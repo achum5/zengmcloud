@@ -4,10 +4,7 @@ import { player } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import type { Player } from "../../common/types.ts";
-import {
-	collegeWatchList,
-	type CollegeWatchInfo,
-} from "./collegeWatchList.ts";
+import { collegeClassLabel, isSchoolTid } from "../../common/college.ts";
 import { defineView, type ViewInput } from "../util/defineView.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { bySport } from "../../common/sportFunctions.ts";
@@ -20,7 +17,7 @@ import {
 
 const processInputs = (params: RouteParams<"watchList">) => {
 	return {
-		// ("college": college stat lines, collegeWatchList.ts.)
+		// ("college": their college stat lines, schools as teams.)
 		playoffs:
 			params.playoffs === "college" && g.get("collegeLevel")
 				? ("college" as const)
@@ -38,6 +35,9 @@ export const formatPlayersWatchList = async (
 		playoffs: SeasonType;
 		statType: ViewInput<typeof processInputs>["statType"];
 	},
+	// The college level: college lines (this season's, else his last), his
+	// school as his team.
+	level: "pro" | "college" = "pro",
 ) => {
 	const stats = bySport({
 		baseball: ["gp", "keyStats", "war"],
@@ -89,12 +89,13 @@ export const formatPlayersWatchList = async (
 			showRetired: true,
 			showDraftProspectRookieRatings: true,
 			oldStats: true,
+			level,
 		}),
 	);
 
 	// Add mood to free agent contracts
 	for (const p of players) {
-		if (p.tid === PLAYER.FREE_AGENT) {
+		if (level === "pro" && p.tid === PLAYER.FREE_AGENT) {
 			const p2 = await idb.cache.players.get(p.pid);
 			if (p2) {
 				const mood = await player.moodInfo(p2, g.get("userTid"));
@@ -104,6 +105,49 @@ export const formatPlayersWatchList = async (
 	}
 
 	return { players, stats };
+};
+
+// The college side's School, NIL and Class, where a pro has his Team,
+// Contract and Exp.
+export type CollegeWatchInfo = {
+	// The school he's at, or the last one he played for.
+	tid?: number;
+	abbrev: string;
+	// NIL this season (thousands), while he's in school.
+	nil?: number;
+	// "Fr"..."Sr", "HS", or where he is now if he's left college.
+	classLabel: string;
+};
+
+const collegeWatchInfo = (
+	raw: Player,
+	p: { tid: number; abbrev: string },
+): CollegeWatchInfo => {
+	const season = g.get("season");
+	const inSchool =
+		raw.tid === PLAYER.COLLEGE &&
+		raw.school !== undefined &&
+		raw.school.year0 <= season;
+	let classLabel;
+	if (inSchool) {
+		classLabel = collegeClassLabel({ collegeYear0: raw.school!.year0 }, season);
+	} else if (raw.tid === PLAYER.COLLEGE) {
+		// A high school senior, signed or still being recruited.
+		classLabel = "HS";
+	} else if (raw.tid === PLAYER.RETIRED) {
+		classLabel = "Left";
+	} else if (raw.tid === PLAYER.UNDRAFTED) {
+		classLabel = raw.school?.exit === undefined ? "HS" : "Draft";
+	} else {
+		classLabel = "Pro";
+	}
+	const school = isSchoolTid(p.tid);
+	return {
+		tid: school ? p.tid : undefined,
+		abbrev: school ? p.abbrev : "",
+		nil: inSchool ? raw.school!.nil : undefined,
+		classLabel,
+	};
 };
 
 export default defineView({
@@ -122,25 +166,26 @@ export default defineView({
 			const playersAll = await idb.merged.players.getAll({ watch: true });
 
 			const college = inputs.playoffs === "college";
-			const { players: proPlayers, stats } = await formatPlayersWatchList(
+			const { players: formatted, stats } = await formatPlayersWatchList(
 				playersAll,
 				{
 					playoffs:
 						inputs.playoffs === "college" ? "regularSeason" : inputs.playoffs,
 					statType: inputs.statType,
 				},
+				college ? "college" : "pro",
 			);
-			const players: (Omit<(typeof proPlayers)[number], "stats"> & {
-				stats: (typeof proPlayers)[number]["stats"];
+			const players: ((typeof formatted)[number] & {
 				college?: CollegeWatchInfo;
 			})[] = college
-				? ((await collegeWatchList(
-						playersAll,
-						proPlayers,
-						stats,
-						inputs.statType,
-					)) as any)
-				: proPlayers;
+				? formatted.map((p) => ({
+						...p,
+						college: collegeWatchInfo(
+							playersAll.find((raw) => raw.pid === p.pid)!,
+							p,
+						),
+					}))
+				: formatted;
 
 			return {
 				college,

@@ -1,7 +1,15 @@
 import { PHASE } from "../../../common/constants.ts";
 import { gameAttributesArrayToObject } from "../../../common/gameAttributesArrayToObject.ts";
 import { unwrapGameAttribute } from "../../../common/unwrapGameAttribute.ts";
-import type { FlatContractInfo, Phase } from "../../../common/types.ts";
+import type {
+	FlatContractInfo,
+	HeadToHead,
+	Phase,
+} from "../../../common/types.ts";
+import {
+	addLegacySchoolHeadToHeads,
+	hasLegacySchoolHeadToHead,
+} from "../../../common/collegeHeadToHead.ts";
 import { idb } from "../../db/index.ts";
 import {
 	addLegacyEvent,
@@ -21,6 +29,8 @@ import type { SyncChange } from "./changeset.ts";
 import type { School } from "../../../common/collegeTypes.ts";
 import { collegeScheduleOfLegacy } from "../../../common/collegeBox.ts";
 import {
+	isSchoolTid,
+	schoolTid,
 	collegeAwardsKey,
 	rowOfCollegeAwards,
 } from "../../../common/college.ts";
@@ -349,6 +359,35 @@ export const upgradeLegacySnapshotStores = (
 				const rows = legacySchoolSeasonRows(old, schools.get(old.sid));
 				teamSeasons.push(rows.teamSeason);
 				teamStats.push(...rows.teamStats);
+			}
+		}
+	}
+
+	// Schools' head-to-head kept on their season rows by an older build: rows
+	// of headToHeads (common/collegeHeadToHead.ts).
+	if (Array.isArray(stores.teamSeasons)) {
+		const olds = (stores.teamSeasons as any[]).filter(
+			(row) => isSchoolTid(row.tid) && hasLegacySchoolHeadToHead(row),
+		);
+		if (olds.length > 0) {
+			const headToHeads = (stores.headToHeads ??= []) as HeadToHead[];
+			for (const [season, rows] of Map.groupBy(olds, (row) => row.season)) {
+				const i = headToHeads.findIndex((row) => row.season === season);
+				const merged = addLegacySchoolHeadToHeads(
+					i >= 0 ? headToHeads[i] : undefined,
+					season,
+					rows,
+					schoolTid,
+				);
+				if (i >= 0) {
+					headToHeads[i] = merged;
+				} else {
+					headToHeads.push(merged);
+				}
+			}
+			for (const row of olds) {
+				delete row.h2h;
+				delete row.h2hPost;
 			}
 		}
 	}

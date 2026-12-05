@@ -22,7 +22,7 @@ import type { processInputs } from "../views/advancedPlayerSearch.ts";
 import { actualPhase } from "../util/actualPhase.ts";
 import { player } from "../core/index.ts";
 import { isSchoolTid } from "../../common/college.ts";
-import { collegeSearchPlayers } from "../views/collegeAdvancedSearch.ts";
+import { getCollegeSeasonPlayers } from "../db/merged/players.ts";
 import { proRatingsOnly } from "../util/proCollege.ts";
 
 const getPlayers = async (
@@ -36,9 +36,13 @@ const getPlayers = async (
 	playoffs: SeasonType = "regularSeason",
 	statType: PlayerStatType = "perGame",
 	seasonRange?: [number, number],
+	// The college level's search: their college lines, schools as teams.
+	level: "pro" | "college" = "pro",
 ) => {
-	// (Pro ratings rows only, not a college-level player's college seasons'.)
-	playersAll = playersAll.map(proRatingsOnly);
+	if (level === "pro") {
+		// (Pro ratings rows only, not a college-level player's college seasons'.)
+		playersAll = playersAll.map(proRatingsOnly);
+	}
 	let tid: number | undefined;
 	if (tidInput !== undefined && tidInput < 0) {
 		// For draft prospets and free agents, use current status
@@ -74,6 +78,7 @@ const getPlayers = async (
 		fuzz: true,
 		statType,
 		seasonType: playoffs,
+		level,
 	} as const;
 
 	if (seasonRange) {
@@ -276,21 +281,58 @@ export const advancedPlayerSearch = async ({
 		});
 
 	if (playoffs === "college") {
-		// The college level's players (collegeAdvancedSearch.ts), a school's
-		// or every school's.
-		const players = await collegeSearchPlayers({
-			seasonStart,
-			seasonEnd,
-			totals: seasonRange !== undefined,
-			statType,
-			tid: tid !== undefined && isSchoolTid(tid) ? tid : undefined,
-			attrs: extraAttrs,
-			ratings: extraRatings,
-			stats: extraStats,
+		// The college level's players: each season's (getCollegeSeasonPlayers,
+		// as the pros' active season), formatted on their college lines, with
+		// the NIL deal where a pro has his contract.
+		const season = g.get("season");
+		const nilOf = (p: Player) => ({
+			amount:
+				p.tid === PLAYER.COLLEGE && p.school && p.school.year0 <= season
+					? (p.school.nil ?? 0) / 1000
+					: 0,
+			exp: undefined as number | undefined,
 		});
-		return addFirstNameShort(
-			(players as unknown as AdvancedPlayerSearchPlayer[]).filter(matchesAll),
-		);
+		const schoolTidFilter =
+			tid !== undefined && isSchoolTid(tid) ? tid : undefined;
+		const search = async (s: number, players: Player[]) => {
+			const rawByPid = new Map(players.map((p) => [p.pid, p]));
+			const formatted = await getPlayers(
+				s,
+				extraAttrs,
+				extraRatings,
+				extraStats,
+				schoolTidFilter,
+				players,
+				"regularSeason",
+				statType,
+				seasonRange,
+				"college",
+			);
+			for (const p of formatted) {
+				const out = {
+					...p,
+					contract: nilOf(rawByPid.get(p.pid)!),
+				} as AdvancedPlayerSearchPlayer;
+				if (matchesAll(out)) {
+					matchedPlayers.push(out);
+				}
+			}
+		};
+		if (seasonRange) {
+			// Everyone with a college season in the range, once each.
+			const byPid = new Map<number, Player>();
+			for (let s = seasonStart; s <= seasonEnd; s++) {
+				for (const p of await getCollegeSeasonPlayers(s)) {
+					byPid.set(p.pid, p);
+				}
+			}
+			await search(seasonEnd, [...byPid.values()]);
+		} else {
+			for (let s = seasonStart; s <= seasonEnd; s++) {
+				await search(s, await getCollegeSeasonPlayers(s));
+			}
+		}
+		return addFirstNameShort(matchedPlayers);
 	}
 
 	let actualSeasonEnd = seasonEnd;

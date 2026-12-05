@@ -6,17 +6,21 @@ import hasTies from "../core/season/hasTies.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateTeam } from "../util/processInputs.ts";
 import { processInputs as processInputsHeadToHeadAll } from "./headToHeadAll.ts";
-import { isSchoolTid } from "../../common/college.ts";
-import { collegeHeadToHead } from "./collegeHeadToHead.ts";
+import { isSchoolTid, schoolTid } from "../../common/college.ts";
+import { idb } from "../db/index.ts";
 
 const processInputs = (params: RouteParams<"headToHead">) => {
-	// A school too (collegeHeadToHead.ts).
+	// A school too: its record against the other schools.
 	const tid = validateTeam(params.team, [], !!g.get("collegeLevel"));
 	return {
 		tid,
 		...processInputsHeadToHeadAll(params),
 	};
 };
+
+// Every school's tid.
+export const schoolTids = async () =>
+	(await idb.cache.schools.getAll()).map((s) => schoolTid(s.sid));
 
 export default defineView({
 	id: "headToHead",
@@ -29,9 +33,8 @@ export default defineView({
 			tid !== prevInputs?.tid ||
 			type !== prevInputs?.type
 		) {
-			if (isSchoolTid(tid)) {
-				return (await collegeHeadToHead({ season, tid, type })) as never;
-			}
+			// The college level: a school against the other schools.
+			const college = isSchoolTid(tid);
 			const simpleSums = [
 				"won",
 				"lost",
@@ -72,6 +75,7 @@ export default defineView({
 					// (A game still being played live on somebody's screen isn't
 					// in these yet.)
 					liveShown: await getLiveShown(),
+					tids: college ? await schoolTids() : undefined,
 				},
 				(info) => {
 					const current = infoByTid.get(info.tid);
@@ -94,6 +98,7 @@ export default defineView({
 				seasonAttrs: ["region", "name", "abbrev", "imgURL", "imgURLSmall"],
 				season: season === "all" ? g.get("season") : season,
 				addDummySeason: true,
+				college,
 			});
 
 			const teams = Array.from(infoByTid.values()).map((info) => {
@@ -128,11 +133,14 @@ export default defineView({
 				season,
 				teams,
 				tid,
-				ties: hasTies(season === "all" ? "current" : season) || ties,
-				otl: g.get("otl", season === "all" ? "current" : season) || otl,
+				ties:
+					(!college && hasTies(season === "all" ? "current" : season)) || ties,
+				otl:
+					(!college && g.get("otl", season === "all" ? "current" : season)) ||
+					otl,
 				totals,
 				type,
-				college: false,
+				college,
 			};
 		}
 	},

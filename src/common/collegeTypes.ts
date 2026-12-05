@@ -127,12 +127,8 @@ export type SchoolSeason = Omit<
 	// Finances page's charts. Not on rows from before they were kept.
 	nilBudget?: number;
 	nilPayroll?: number;
-	// Head-to-head against each opponent, by its sid: [won, lost, pts,
-	// oppPts], regular season (h2h) and postseason games (h2hPost). Not on
-	// rows from seasons that started before they were kept: those come from
-	// the box scores still kept.
-	h2h?: Record<number, number[]>;
-	h2hPost?: Record<number, number[]>;
+	// (Head-to-head is in the headToHeads store, as the pros':
+	// collegeHeadToHead.ts.)
 };
 
 // A school's row as saved before 12-05 (league database version 94), in a

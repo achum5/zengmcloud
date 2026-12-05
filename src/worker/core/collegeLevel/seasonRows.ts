@@ -74,8 +74,6 @@ export const newSchoolSeason = (
 		payrollEndOfSeason: -1,
 		prestige: s.prestige,
 		confTourneyRoundsWon: 0,
-		h2h: {},
-		h2hPost: {},
 	};
 };
 

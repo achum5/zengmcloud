@@ -7,7 +7,8 @@ import { orderBy } from "../../common/utils.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateSeason } from "../util/processInputs.ts";
 import { validateSeasonType } from "../util/processInputs.ts";
-import { collegeHeadToHeadAll } from "./collegeHeadToHead.ts";
+import { schoolTid, sidOfTid } from "../../common/college.ts";
+import { getSchools, getSchoolSeasons } from "../core/collegeLevel/read.ts";
 
 export const processInputs = (params: RouteParams<"headToHeadAll">) => {
 	let season: number | "all";
@@ -19,7 +20,7 @@ export const processInputs = (params: RouteParams<"headToHeadAll">) => {
 	}
 
 	// The college level: head2head_all/<season>/<type>/college[/<cid>], one
-	// conference's schools (collegeHeadToHead.ts).
+	// conference's schools (365 columns wouldn't fit).
 	const college = params.level === "college" && !!g.get("collegeLevel");
 	return {
 		season,
@@ -29,6 +30,49 @@ export const processInputs = (params: RouteParams<"headToHeadAll">) => {
 			college && params.cid !== undefined && /^\d+$/.test(params.cid)
 				? Number.parseInt(params.cid)
 				: undefined,
+	};
+};
+
+// A conference's schools: that season's, or (all seasons, or a season not
+// started) as it is now. The coach's conference if none is picked.
+const confSchools = async (
+	cidInput: number | undefined,
+	season: number | "all",
+) => {
+	const confs = (g.get("collegeConfs") ?? []).filter((conf) => !conf.retired);
+	const schools = await getSchools();
+	const userSid = g.get("userSid");
+	const cid =
+		cidInput !== undefined && confs.some((conf) => conf.cid === cidInput)
+			? cidInput
+			: ((userSid !== undefined ? schools.get(userSid)?.cid : undefined) ??
+				confs[0]?.cid ??
+				0);
+	const now = [...schools.values()]
+		.filter((s) => s.cid === cid)
+		.map((s) => s.sid);
+	let sids = now;
+	if (season !== "all") {
+		const seasonSids = (await getSchoolSeasons(season))
+			.filter((ss) => ss.cid === cid)
+			.map((ss) => sidOfTid(ss.tid));
+		if (seasonSids.length > 0) {
+			sids = seasonSids;
+		}
+	}
+	return {
+		cid,
+		confs: confs.map((conf) => ({ cid: conf.cid, name: conf.name })),
+		teams: sids.map((sid) => {
+			const s = schools.get(sid);
+			return {
+				tid: schoolTid(sid),
+				abbrev: s?.abbrev ?? "???",
+				name: s?.name ?? "",
+				region: s?.region ?? "",
+				disabled: false,
+			};
+		}),
 	};
 };
 
@@ -48,9 +92,8 @@ export default defineView({
 			college !== prevInputs?.college ||
 			cid !== prevInputs?.cid
 		) {
-			if (college) {
-				return collegeHeadToHeadAll({ cid, season, type });
-			}
+			// The college level: one conference's schools.
+			const conf = college ? await confSchools(cid, season) : undefined;
 			const simpleSums = ["won", "lost", "tied", "otl"] as const;
 			type TeamInfo = Record<(typeof simpleSums)[number], number> & {
 				winp: number;
@@ -67,6 +110,7 @@ export default defineView({
 					// (A game still being played live on somebody's screen isn't
 					// in these yet.)
 					liveShown: await getLiveShown(),
+					tids: conf?.teams.map((t) => t.tid),
 				},
 				(info) => {
 					let infoByTid = infoByTidByTid.get(info.tid2);
@@ -92,17 +136,18 @@ export default defineView({
 			);
 
 			let teams = orderBy(
-				g.get("teamInfoCache").map((t, tid) => ({
-					tid,
-					abbrev: t.abbrev,
-					name: t.name,
-					region: t.region,
-					disabled: t.disabled,
-				})),
+				conf?.teams ??
+					g.get("teamInfoCache").map((t, tid) => ({
+						tid,
+						abbrev: t.abbrev,
+						name: t.name,
+						region: t.region,
+						disabled: t.disabled,
+					})),
 				"abbrev",
 			);
 
-			if (season !== "all") {
+			if (season !== "all" && !conf) {
 				const currentSeason = g.get("season");
 				if (
 					season < currentSeason ||
@@ -126,9 +171,9 @@ export default defineView({
 			}
 
 			return {
-				college: false,
-				cid: undefined as number | undefined,
-				confs: undefined as { cid: number; name: string }[] | undefined,
+				college,
+				cid: conf?.cid,
+				confs: conf?.confs,
 				infoByTidByTid,
 				season,
 				teams,

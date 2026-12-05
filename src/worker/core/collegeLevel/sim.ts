@@ -40,6 +40,7 @@ import {
 } from "../player/addGameToStatsRow.ts";
 import { collegeStatsRowFor } from "./stats.ts";
 import { collegeAdvStats } from "./advStats.ts";
+import { addCollegeHeadToHead } from "./headToHead.ts";
 
 // College games run on the pro game engine. The college rules are swapped in
 // around each batch of sims and swapped back before anything else can run
@@ -353,7 +354,6 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 			[away, home, false],
 		] as const) {
 			const sid = t.id - SCHOOL_ID_OFFSET;
-			const otherSid = other.id - SCHOOL_ID_OFFSET;
 			const ss = schoolSeasons.get(sid);
 			if (!ss) {
 				records.push({ won: t.won, lost: t.lost });
@@ -382,14 +382,6 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 				ss.lastTen.pop();
 			}
 			ss.lastTen.unshift(won ? 1 : 0);
-			// Head-to-head (the Head-to-Head page).
-			const h2h = COLLEGE_POSTSEASON_KINDS.has(game.kind) ? ss.h2hPost : ss.h2h;
-			if (h2h) {
-				const row = (h2h[otherSid] ??= [0, 0, 0, 0]);
-				row[won ? 0 : 1] = (row[won ? 0 : 1] ?? 0) + 1;
-				row[2] = (row[2] ?? 0) + pts;
-				row[3] = (row[3] ?? 0) + oppPts;
-			}
 			if (game.kind === "conf") {
 				if (won) {
 					ss.wonConf += 1;
@@ -468,6 +460,8 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 
 		await idb.cache.games.put(collegeGame);
 		await idb.cache.schedule.delete(game.gid);
+		// The two schools' head-to-head, as a pro game's.
+		await addCollegeHeadToHead(collegeGame);
 
 		// Statistical feats (feats.ts).
 		for (const feat of feats) {

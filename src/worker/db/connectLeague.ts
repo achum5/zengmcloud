@@ -84,7 +84,15 @@ import {
 	legacySchoolSeasonRows,
 } from "../core/collegeLevel/seasonRows.ts";
 import { loadLog, loadLogCounter } from "../util/loadLog.ts";
-import { rowOfCollegeAwards } from "../../common/college.ts";
+import {
+	isSchoolTid,
+	rowOfCollegeAwards,
+	schoolTid,
+} from "../../common/college.ts";
+import {
+	addLegacySchoolHeadToHeads,
+	hasLegacySchoolHeadToHead,
+} from "../../common/collegeHeadToHead.ts";
 
 export interface LeagueDB extends DBSchema {
 	allStars: {
@@ -2206,6 +2214,39 @@ const migrate = async ({
 			await awardsStore.put(rowOfCollegeAwards(old as Awards));
 		}
 		db.deleteObjectStore(LEGACY_COLLEGE_AWARDS as any);
+	}
+
+	// Schools' head-to-head as rows of the pro headToHeads store
+	// (common/collegeHeadToHead.ts), not on their season rows.
+	if (
+		oldVersion < 97 &&
+		db.objectStoreNames.contains("teamSeasons") &&
+		db.objectStoreNames.contains("headToHeads")
+	) {
+		const teamSeasonsStore = transaction.objectStore("teamSeasons");
+		const headToHeadsStore = transaction.objectStore("headToHeads");
+		const olds: any[] = [];
+		for await (const cursor of teamSeasonsStore.iterate()) {
+			const row = cursor.value;
+			if (isSchoolTid(row.tid) && hasLegacySchoolHeadToHead(row)) {
+				olds.push(row);
+			}
+		}
+		for (const [season, rows] of Map.groupBy(olds, (row) => row.season)) {
+			await headToHeadsStore.put(
+				addLegacySchoolHeadToHeads(
+					await headToHeadsStore.get(season),
+					season,
+					rows,
+					schoolTid,
+				),
+			);
+			for (const row of rows) {
+				delete row.h2h;
+				delete row.h2hPost;
+				await teamSeasonsStore.put(row);
+			}
+		}
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

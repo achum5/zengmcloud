@@ -7,8 +7,10 @@ import { getLiveGate, unplaySeries } from "../util/liveGameGate.ts";
 import getWinner from "../../common/getWinner.ts";
 import type { Game } from "../../common/types.ts";
 import { branding, findSeries, roundLabel } from "./playoffSeries.ts";
-import { isSchoolTid } from "../../common/college.ts";
-import { collegeRivalry } from "./collegeRivalry.ts";
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
+import { collegeMeetings } from "../core/collegeLevel/rivalryMeetings.ts";
+import { getSchoolGames } from "../core/collegeLevel/read.ts";
 
 // TWO TEAMS, ALL TIME (#/rivalry/<team>/<opp>): the regular season record
 // between them, season by season, every time they met in the playoffs, and
@@ -17,9 +19,13 @@ import { collegeRivalry } from "./collegeRivalry.ts";
 // The records come from the head-to-head table, which every season keeps;
 // the games themselves only as far back as the box scores are kept. A game
 // still being played live hasn't happened yet here (liveGameGate.ts).
+//
+// Two schools the same way: their head-to-head is in the same table, and
+// their postseason meetings are bracket games
+// (collegeLevel/rivalryMeetings.ts).
 
 const processInputs = (params: RouteParams<"rivalry">) => {
-	// (Two schools too: the college level's version, collegeRivalry.ts.)
+	// (Two schools too, on the college level.)
 	const tid = validateTeam(params.team, [], true);
 	const opp = validateTeam(params.opp, [], true);
 	return { tid, opp };
@@ -80,8 +86,8 @@ export default defineView({
 					errorMessage: "Pick two teams or two schools.",
 				};
 			}
-			return collegeRivalry(tid, opp);
 		}
+		const college = isSchoolTid(tid);
 
 		const currentSeason = g.get("season");
 		const gate = await getLiveGate();
@@ -91,6 +97,18 @@ export default defineView({
 		};
 
 		const teamInfo = async (t: number) => {
+			if (college) {
+				const s = await idb.cache.schools.get(sidOfTid(t));
+				return {
+					tid: t,
+					abbrev: s?.abbrev ?? "",
+					region: s?.region ?? "",
+					name: s?.name ?? "",
+					imgURL: s ? schoolLogo(s) : undefined,
+					imgURLSmall: undefined as string | undefined,
+					colors: s?.colors ?? [],
+				};
+			}
 			const teamSeason = await idb.merged.teamSeasons.getByTidSeason(
 				t,
 				currentSeason,
@@ -109,8 +127,19 @@ export default defineView({
 		const teams = [await teamInfo(tid), await teamInfo(opp)] as const;
 
 		// Every time they met in the playoffs.
-		const meetings: RivalryMeeting[] = [];
-		for (const row of await idb.merged.playoffSeries.getAll()) {
+		const meetings: (RivalryMeeting & {
+			// (A college meeting: its box score, and the score.)
+			gid?: number;
+			pts?: [number, number];
+		})[] = college
+			? await collegeMeetings(
+					tid,
+					opp,
+					{ [tid]: teams[0].abbrev, [opp]: teams[1].abbrev },
+					{ [tid]: teams[0].imgURL, [opp]: teams[1].imgURL },
+				)
+			: [];
+		for (const row of college ? [] : await idb.merged.playoffSeries.getAll()) {
 			const series =
 				row.season === currentSeason
 					? unplaySeries(row.series, gate.games.values())
@@ -153,7 +182,9 @@ export default defineView({
 				},
 			});
 		}
-		meetings.sort((x, y) => y.season - x.season);
+		if (!college) {
+			meetings.sort((x, y) => y.season - x.season);
+		}
 
 		// The regular season, season by season, from the first team's side.
 		const lo = Math.min(tid, opp);
@@ -236,23 +267,22 @@ export default defineView({
 			season > currentSeason - RECENT_SEASONS && recent.length < RECENT_GAMES;
 			season--
 		) {
-			const games = await idb.merged.games.getAll(
-				{ season },
-				{ filter: (game) => between(game) && !gate.hidden.has(game.gid) },
-			);
+			// (A school's: the college games, kept by school.)
+			const games = college
+				? (await getSchoolGames(sidOfTid(tid), season)).filter(between)
+				: await idb.merged.games.getAll(
+						{ season },
+						{ filter: (game) => between(game) && !gate.hidden.has(game.gid) },
+					);
 			games.sort((x, y) => (y.day ?? 0) - (x.day ?? 0) || y.gid - x.gid);
 			recent.push(...games);
 		}
 
 		return {
-			college: false as const,
+			college,
 			teams,
 			seasons,
-			meetings: meetings as (RivalryMeeting & {
-				// (A college meeting: its box score, and the score.)
-				gid?: number;
-				pts?: [number, number];
-			})[],
+			meetings,
 			recent: recent.slice(0, RECENT_GAMES).map((game) => ({
 				gid: game.gid,
 				season: game.season,

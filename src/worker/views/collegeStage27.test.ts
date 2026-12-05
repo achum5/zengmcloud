@@ -151,6 +151,9 @@ const addLine = async (
 	for (const key of COLLEGE_BOX_STATS) {
 		values[key] = (line[key] ?? 0) * gp;
 	}
+	// (Advanced stats as collegeLevel/advStats.ts writes them on the row.)
+	values.per = line.pts ?? 0;
+	values.ewa = ((line.pts ?? 0) * gp) / 100;
 	await putCollegeLine({ pid, sid, season, values });
 };
 
@@ -304,13 +307,14 @@ test("Watch List, College: college lines, school, NIL and class", async () => {
 
 	const p2 = byPid.get(2);
 	assert.strictEqual(p2.stats.pts, 15);
-	assert.strictEqual(p2.stats.season, SEASON - 1);
+	// (Last season's line, as the pro page falls back on.)
+	assert.strictEqual(p2.stats.gp, 30);
 	assert.strictEqual(p2.college.abbrev, "S2");
 	assert.strictEqual(p2.college.classLabel, "Pro");
 	assert.isUndefined(p2.college.nil);
 
 	const p3 = byPid.get(3);
-	assert.isUndefined(p3.stats.pts);
+	assert.strictEqual(p3.stats.gp, 0);
 	assert.strictEqual(p3.college.classLabel, "HS");
 
 	// The pro season types are untouched.

@@ -31,6 +31,7 @@ import {
 	sidOfTid,
 } from "../../common/college.ts";
 import { getSchoolSeasons } from "../core/collegeLevel/read.ts";
+import { schoolPostseasonRecords } from "../core/collegeLevel/headToHead.ts";
 import { firstCollegeSeason } from "./collegeStats.ts";
 
 const processInputs = (params: RouteParams<"leaders">) => {
@@ -612,16 +613,15 @@ export const collegeRequirementFactors = () => ({
 });
 
 // Each school's games played, from its school seasons: postseason games are
-// the ones in its postseason head-to-head.
+// the ones in its postseason head-to-head (headToHeads).
 export class CollegeGamesPlayedCache extends GamesPlayedCache {
 	override async loadSeasons(seasons: number[], playoffs: boolean) {
 		for (const season of seasons) {
 			const cache: Record<number, number> = {};
+			const postRecords = await schoolPostseasonRecords(season);
 			for (const ss of await getSchoolSeasons(season)) {
-				let post = 0;
-				for (const row of Object.values(ss.h2hPost ?? {})) {
-					post += (row[0] ?? 0) + (row[1] ?? 0);
-				}
+				const postRecord = postRecords.get(ss.tid);
+				const post = postRecord ? postRecord.won + postRecord.lost : 0;
 				cache[schoolTid(sidOfTid(ss.tid))] = playoffs
 					? post
 					: ss.won + ss.lost - post;

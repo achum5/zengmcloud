@@ -19,7 +19,18 @@ import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { createdPlayerYear0, schoolTid } from "../../common/college.ts";
-import { collegeRivalry } from "./collegeRivalry.ts";
+import rivalry from "./rivalry.ts";
+import { moveLegacySchoolHeadToHeads } from "../core/collegeLevel/headToHead.ts";
+
+// The pro Rivalry view, for two schools.
+const collegeRivalry = async (tid: number, opp: number): Promise<any> =>
+	(rivalry as any).load({
+		inputs: { tid, opp },
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	});
 
 // College stage 36: the two-schools page (the pro Rivalry page), and the
 // class a player made in Create A Player at a school starts in.
@@ -198,15 +209,17 @@ test("two schools' page: seasons, a national tournament meeting, latest games", 
 	await putLegacySchoolSeason(schoolSeason(2, 20, 10));
 	await idb.cache.games.put(game(10_000_005, SEASON, 12, 1, 0, 75, 70));
 	await idb.cache.games.put(game(10_000_009, SEASON, 3, 0, 2, 80, 50));
+	// (Kept on the season rows by an older build: moved to headToHeads.)
+	await moveLegacySchoolHeadToHeads();
 
 	const data = await collegeRivalry(schoolTid(0), schoolTid(1));
 	assert.strictEqual(data.college, true);
 	assert.deepStrictEqual(
-		data.teams.map((t) => t.abbrev),
+		data.teams.map((t: any) => t.abbrev),
 		["S0", "S1"],
 	);
 	assert.deepStrictEqual(
-		data.seasons.map((s) => [s.season, s.won, s.lost, s.playoffs?.label]),
+		data.seasons.map((s: any) => [s.season, s.won, s.lost, s.playoffs?.label]),
 		[
 			[SEASON, 0, 1, undefined],
 			[SEASON - 1, 1, 1, "National Tournament, Round of 64"],
@@ -222,14 +235,14 @@ test("two schools' page: seasons, a national tournament meeting, latest games", 
 	assert.strictEqual(meeting.gid, undefined);
 	// Only their own games, home first.
 	assert.deepStrictEqual(
-		data.recent.map((r) => [r.gid, r.playoffs, r.teams[0].tid]),
+		data.recent.map((r: any) => [r.gid, r.playoffs, r.teams[0].tid]),
 		[[10_000_005, false, schoolTid(1)]],
 	);
 
 	// From the other side, the same, turned around.
 	const other = await collegeRivalry(schoolTid(1), schoolTid(0));
 	assert.deepStrictEqual(
-		other.seasons.map((s) => [s.season, s.won, s.lost]),
+		other.seasons.map((s: any) => [s.season, s.won, s.lost]),
 		[
 			[SEASON, 1, 0],
 			[SEASON - 1, 1, 1],
@@ -258,6 +271,7 @@ test("a meeting in this season's bracket has its score and box score", async () 
 	await idb.cache.games.put(
 		game(10_000_100, SEASON, 60, 0, 1, 66, 70, "confTourney"),
 	);
+	await moveLegacySchoolHeadToHeads();
 	g.setWithoutSavingToDB("collegePostseason", {
 		season: SEASON,
 		nextGid: 0,
@@ -288,7 +302,13 @@ test("a meeting in this season's bracket has its score and box score", async () 
 
 	const data = await collegeRivalry(schoolTid(0), schoolTid(1));
 	assert.deepStrictEqual(
-		data.meetings.map((m) => [m.label, m.winnerTid, m.pts, m.gid, m.finals]),
+		data.meetings.map((m: any) => [
+			m.label,
+			m.winnerTid,
+			m.pts,
+			m.gid,
+			m.finals,
+		]),
 		[
 			[
 				"East Conference Tournament, Final",
@@ -301,7 +321,7 @@ test("a meeting in this season's bracket has its score and box score", async () 
 	);
 	assert.strictEqual(data.seasons[0]!.playoffs?.winnerTid, schoolTid(1));
 	assert.deepStrictEqual(
-		data.recent.map((r) => [r.gid, r.playoffs]),
+		data.recent.map((r: any) => [r.gid, r.playoffs]),
 		[[10_000_100, true]],
 	);
 });

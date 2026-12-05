@@ -22,7 +22,7 @@ import Note from "./Player/Note.tsx";
 import { ActionButton } from "../components/ActionButton.tsx";
 import { showUndoNotification } from "../components/UndoNotification.tsx";
 
-// The college level's season type (collegeWatchList.ts).
+// The college level's season type (college lines, schools as teams).
 const COLLEGE_PLAYOFFS = [{ key: "college", label: "College" }];
 
 const ClearButton = ({
@@ -105,7 +105,7 @@ export const getWatchListColsAndRows = ({
 	stats,
 }: Pick<View<"watchList">, "players" | "playoffs" | "statType" | "stats"> & {
 	challengeNoRatings: boolean;
-	// College stat lines (collegeWatchList.ts): School, NIL and Class where a
+	// College stat lines: School, NIL and Class where a
 	// pro's Team, Contract and Exp are.
 	college?: boolean;
 	currentSeason: number;

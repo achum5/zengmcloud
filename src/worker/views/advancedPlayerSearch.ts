@@ -36,7 +36,7 @@ export const processInputs = (params: RouteParams<"advancedPlayerSearch">) => {
 		seasonStart: validateSeason(params.seasonStart),
 		seasonEnd: validateSeason(params.seasonEnd),
 		singleSeason,
-		// ("college": the college level's players, collegeAdvancedSearch.ts.)
+		// ("college": the college level's players, on their college lines.)
 		playoffs:
 			params.playoffs === "college" && g.get("collegeLevel")
 				? ("college" as const)

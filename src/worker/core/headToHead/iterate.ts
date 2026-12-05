@@ -1,4 +1,6 @@
 import type { HeadToHead, LiveShown } from "../../../common/types.ts";
+import { isSchoolTid } from "../../../common/college.ts";
+import { COLLEGE_PLAYOFF_ROUNDS } from "../../../common/collegeHeadToHead.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 
@@ -26,16 +28,22 @@ const iterate2 = async (
 		// Pages only: games still being played live left out
 		// (liveGameShown.ts).
 		liveShown?: LiveShown;
+		// The teams looked at (and, with tid "all", gone through): the pro
+		// teams if not given. Schools (the college level) by their tids.
+		tids?: number[];
 	},
 	cb: (info: ReturnType<typeof blankInfo>) => void,
 ) => {
-	const processHeadToHeadTeam = (headToHead: HeadToHead, tid2: number) => {
-		const numPlayoffRounds = g.get(
-			"numGamesPlayoffSeries",
-			headToHead.season,
-		).length;
+	const tids =
+		options.tids ?? Array.from({ length: g.get("numTeams") }, (_, tid) => tid);
 
-		for (let tid = 0; tid < g.get("numTeams"); tid++) {
+	const processHeadToHeadTeam = (headToHead: HeadToHead, tid2: number) => {
+		// (A school's: the national tournament's bracket rounds.)
+		const numPlayoffRounds = isSchoolTid(tid2)
+			? COLLEGE_PLAYOFF_ROUNDS
+			: g.get("numGamesPlayoffSeries", headToHead.season).length;
+
+		for (const tid of tids) {
 			if (tid === tid2) {
 				continue;
 			}
@@ -126,7 +134,7 @@ const iterate2 = async (
 
 	const processHeadToHead = (headToHead: HeadToHead) => {
 		if (options.tid === "all") {
-			for (let tid2 = 0; tid2 < g.get("numTeams"); tid2++) {
+			for (const tid2 of tids) {
 				processHeadToHeadTeam(headToHead, tid2);
 			}
 		} else {

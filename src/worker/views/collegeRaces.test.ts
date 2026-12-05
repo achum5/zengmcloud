@@ -3,7 +3,6 @@ import {
 	putLegacySchoolSeason,
 	putLegacySchoolSeasonInDb,
 } from "../../test/college/schoolSeasons.ts";
-import { proGameOfLegacy } from "../../common/collegeBox.ts";
 import { putCollegeLine } from "../../test/college/collegeLines.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
@@ -46,7 +45,18 @@ const collegeLeaders =
 		});
 const collegeLeadersYears = collegeLeaders(leadersYears);
 const collegeLeadersProgressive = collegeLeaders(leadersProgressive);
-import { collegeHeadToHead } from "./collegeHeadToHead.ts";
+import headToHead from "./headToHead.ts";
+import { moveLegacySchoolHeadToHeads } from "../core/collegeLevel/headToHead.ts";
+import { getSchoolSeasonsOf } from "../core/collegeLevel/read.ts";
+
+const load = (view: any, inputs: Record<string, unknown>) =>
+	view.load({
+		inputs,
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	});
 import { collegeSeasonPreview } from "./collegeSeasonPreview.ts";
 
 // Stage 21's college pages: Award Races, Yearly and Progressive Leaders,
@@ -312,33 +322,27 @@ test("yearly and progressive leaders: college seasons and college careers", asyn
 	assert.strictEqual(now.yearByYear.count, 1);
 });
 
-test("head-to-head: kept records, older seasons from box scores, title games", async () => {
+test("head-to-head: a school's records on the pro view, title games", async () => {
+	// Kept on the season rows by an older build, moved to headToHeads.
 	const ss0 = schoolSeason(0, 28, 2, SEASON, 6);
 	ss0.h2h = { 1: [2, 0, 150, 140], 2: [1, 1, 140, 141] };
 	ss0.h2hPost = { 1: [1, 0, 80, 70] };
 	await putLegacySchoolSeason(ss0);
-	// Last season, before records were kept: its box scores.
-	await putLegacySchoolSeasonInDb(schoolSeason(0, 1, 1, SEASON - 1));
-	for (const [gid, winner, kind] of [
-		[1, 0, "reg"],
-		[2, 1, "confTourney"],
-	] as const) {
-		await idb.league.put(
-			"games",
-			proGameOfLegacy({
-				gid: (SEASON - 1) * 100000 + gid,
-				season: SEASON - 1,
-				day: gid,
-				kind,
-				overtimes: 0,
-				teams: [] as any,
-				won: { sid: winner, pts: 70 },
-				lost: { sid: 1 - winner, pts: 60 },
-			}),
-		);
-	}
+	const ss1 = schoolSeason(1, 20, 10, SEASON, 5);
+	ss1.h2h = { 0: [0, 2, 140, 150] };
+	ss1.h2hPost = { 0: [0, 1, 70, 80] };
+	await putLegacySchoolSeason(ss1);
+	const last0 = schoolSeason(0, 1, 1, SEASON - 1);
+	last0.h2h = { 1: [1, 0, 70, 60] };
+	last0.h2hPost = { 1: [0, 1, 60, 70] };
+	await putLegacySchoolSeasonInDb(last0);
+	await moveLegacySchoolHeadToHeads();
+	assert.isUndefined(
+		((await getSchoolSeasonsOf(0)).find((row) => row.season === SEASON) as any)
+			.h2h,
+	);
 
-	const now: any = await collegeHeadToHead({
+	const now: any = await load(headToHead, {
 		season: SEASON,
 		tid: schoolTid(0),
 		type: "combined",
@@ -354,7 +358,7 @@ test("head-to-head: kept records, older seasons from box scores, title games", a
 	assert.strictEqual(now.totals.won, 4);
 	assert.strictEqual(now.totals.lost, 1);
 
-	const regular: any = await collegeHeadToHead({
+	const regular: any = await load(headToHead, {
 		season: SEASON,
 		tid: schoolTid(0),
 		type: "regularSeason",
@@ -364,7 +368,7 @@ test("head-to-head: kept records, older seasons from box scores, title games", a
 		2,
 	);
 
-	const all: any = await collegeHeadToHead({
+	const all: any = await load(headToHead, {
 		season: "all",
 		tid: schoolTid(0),
 		type: "combined",

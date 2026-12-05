@@ -17,7 +17,26 @@ import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
-import { collegeHeadToHeadAll } from "./collegeHeadToHead.ts";
+import headToHeadAll from "./headToHeadAll.ts";
+import { moveLegacySchoolHeadToHeads } from "../core/collegeLevel/headToHead.ts";
+
+// The pro Head-to-Head (all teams) view, on the college side.
+const collegeHeadToHeadAll = async ({
+	cid,
+	season,
+	type,
+}: {
+	cid: number;
+	season: number | "all";
+	type: string;
+}): Promise<any> =>
+	(headToHeadAll as any).load({
+		inputs: { cid, season, type, college: true },
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	});
 import most from "./most.ts";
 import { rowOfCollegeAwards } from "../../common/college.ts";
 
@@ -200,6 +219,8 @@ test("Head-to-Head: a conference's schools against each other", async () => {
 	ss1.h2hPost = { 0: [0, 1, 70, 80] };
 	await putLegacySchoolSeason(ss0);
 	await putLegacySchoolSeason(ss1);
+	// (Kept on the season rows by an older build: moved to headToHeads.)
+	await moveLegacySchoolHeadToHeads();
 
 	const out = await collegeHeadToHeadAll({
 		cid: 0,
@@ -208,7 +229,7 @@ test("Head-to-Head: a conference's schools against each other", async () => {
 	});
 	assert.strictEqual(out.cid, 0);
 	assert.deepEqual(
-		out.teams.map((t) => t.abbrev),
+		out.teams.map((t: any) => t.abbrev),
 		["S0", "S1"],
 	);
 	const s0 = out.infoByTidByTid.get(schoolTid(0))!;

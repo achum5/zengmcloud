@@ -1,3 +1,4 @@
+import { moveLegacySchoolHeadToHeads } from "../collegeLevel/headToHead.ts";
 import {
 	addLegacyCollegeRows,
 	isLegacyCollegeStatsRow,
@@ -2160,6 +2161,12 @@ const afterDBStream = async ({
 		for (const row of teamStats) {
 			await idb.cache.teamStats.add(row);
 		}
+	}
+
+	// Schools' head-to-head kept on their season rows (files before version
+	// 97): rows of headToHeads.
+	if (g.get("collegeLevel")) {
+		await moveLegacySchoolHeadToHeads();
 	}
 
 	await finalizeActivePlayers({

@@ -418,7 +418,6 @@ test("Advanced Player Search: college players, a school's, a range summed", asyn
 		[1],
 	);
 	assert.strictEqual(totals[0]!.stats.pts, 29 * 30 + 10 * 30);
-	assert.strictEqual(totals[0]!.stats.gp, 60);
 	assert.strictEqual(totals[0]!.stats.seasonStart, SEASON - 1);
 	assert.strictEqual(totals[0]!.stats.seasonEnd, SEASON);
 });

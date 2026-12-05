@@ -15,7 +15,7 @@ import {
 } from "../util/processInputs.ts";
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
 import { isSchoolTid } from "../../common/college.ts";
-import type { SchoolSeason } from "../../common/collegeTypes.ts";
+import { schoolPostseasonRecords } from "../core/collegeLevel/headToHead.ts";
 
 export const defaultTeamOpponent = bySport({
 	baseball: "batting",
@@ -107,17 +107,9 @@ export const getStats = async ({
 	// For playoffs, fix W/L to be playoff W/L not regular season
 	if (playoffs && college) {
 		// A school's postseason record: its postseason meetings.
+		const records = await schoolPostseasonRecords(season);
 		for (const t of teams) {
-			const ts = (await idb.merged.teamSeasons.getByTidSeason(
-				t.tid,
-				season,
-			)) as SchoolSeason | undefined;
-			let won = 0;
-			let lost = 0;
-			for (const row of Object.values(ts?.h2hPost ?? {})) {
-				won += row[0] ?? 0;
-				lost += row[1] ?? 0;
-			}
+			const { won = 0, lost = 0 } = records.get(t.tid) ?? {};
 			t.seasonAttrs.won = won;
 			t.seasonAttrs.lost = lost;
 			t.seasonAttrs.winp = helpers.calcWinp(t.seasonAttrs);

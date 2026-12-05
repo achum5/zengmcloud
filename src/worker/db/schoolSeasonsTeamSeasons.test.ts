@@ -183,6 +183,8 @@ test("version 94 turns the schoolSeasons store into team seasons and team stats"
 	assert.strictEqual(ss.prestige, 70);
 	assert.strictEqual(ss.seed, 5);
 	assert.strictEqual(ss.rank, 18);
+	// (Its head-to-head goes on to the headToHeads store at version 97, when
+	// there is one.)
 	assert.deepStrictEqual(ss.h2h, { 4: [1, 0, 70, 60] });
 	// Gone: what the pro row keeps in team stats.
 	for (const key of ["sid", "gp", "pts", "oppPts", "stats", "oppStats"]) {

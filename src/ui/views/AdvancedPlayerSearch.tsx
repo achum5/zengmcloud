@@ -641,7 +641,7 @@ const AdvancedPlayerSearchForm = (props: View<"advancedPlayerSearch">) => {
 			? [{ key: "college", label: "College" }]
 			: []),
 	];
-	// The college level's players (collegeAdvancedSearch.ts): the form, and
+	// The college level's players (their college lines): the form, and
 	// the results shown.
 	const college = playoffs === "college";
 	const renderedCollege = rendered.playoffs === "college";

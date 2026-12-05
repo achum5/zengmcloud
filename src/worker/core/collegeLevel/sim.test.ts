@@ -139,13 +139,17 @@ test("each school's head-to-head records: regular season and postseason apart", 
 
 	const ss0 = (await schoolSeasonOf(0, season))!;
 	const ss1 = (await schoolSeasonOf(1, season))!;
-	const [won, lost, pts, oppPts] = ss0.h2h![1]!;
-	assert.strictEqual(won! + lost!, 2);
-	assert.deepStrictEqual(ss1.h2h![0], [lost, won, oppPts, pts]);
-	assert.strictEqual(ss0.h2hPost![1]![0]! + ss0.h2hPost![1]![1]!, 1);
+	// Head-to-head in the pros' headToHeads store, from the lower tid's side.
+	const h2h = (await idb.cache.headToHeads.get(season))!;
+	const regular = h2h.regularSeason[schoolTid(0)]![schoolTid(1)]!;
+	assert.strictEqual(regular.won + regular.lost, 2);
+	const post = h2h.playoffs[schoolTid(0)]![schoolTid(1)]!;
+	assert.strictEqual(post.won + post.lost, 1);
+	assert.strictEqual(post.result, post.won ? "won" : "lost");
 	assert.strictEqual(ss0.won + ss0.lost, 3);
+	assert.strictEqual(ss1.won + ss1.lost, 3);
 	// Its team stats rows, the postseason's apart, as a pro team's.
 	const stats0 = await schoolStatsNow(0, season);
 	assert.strictEqual(stats0.gp, 3);
-	assert.strictEqual(stats0.pts, pts! + ss0.h2hPost![1]![2]!);
+	assert.strictEqual(stats0.pts, regular.pts + post.pts);
 });
