@@ -12,6 +12,7 @@
 
 import {
 	CLOSE_BAND,
+	CLOSE_GONE_BY,
 	CLOSE_KEEP,
 	CLOSE_TAB,
 	CLOSE_W,
@@ -19,6 +20,7 @@ import {
 	closeClass,
 	normalCdf,
 } from "./closeouts.ts";
+import { BEAT_TAB, BEAT_W, beatAt, beatRank } from "./beat.ts";
 import {
 	type Nets,
 	formLogits,
@@ -903,6 +905,20 @@ export const playLearned = (
 			? Infinity
 			: tenthOf(FAR, tau);
 	let driveRank = -1;
+	// HIS MAN OUT OF HIS WAY (beat.ts): the man with it going in at the rim,
+	// from 3 s out, keeps the place he has among NBA men doing it by how far
+	// his own man is still in his way (goal-side of him, along his line to
+	// the rim) - so he goes by him or round him, and the man chases, not
+	// running on into him as the mover alone has him.
+	const rimShot = kind === KINDS.indexOf("rim");
+	let beatR = -1;
+	const beatW = cfg.beatW ?? BEAT_W;
+	const inWay = (px: number, py: number, mx: number, my: number): number => {
+		const ux = RIM_X - px;
+		const uy = RIM_Y - py;
+		const r = Math.hypot(ux, uy);
+		return r < 1e-6 ? 0 : ((mx - px) * ux + (my - py) * uy) / r;
+	};
 	const driveRow = (tau: number) =>
 		DQ![Math.min(DQ!.length - 1, Math.max(0, Math.round(tau * 10) - 1))]!;
 	const rankOf = (tau: number, dist: number): number => {
@@ -1704,6 +1720,27 @@ export const playLearned = (
 			t * 10,
 		);
 		screenNow(t);
+		// (The man on him while he goes in with it, and his place among NBA
+		// men doing it, from when it counts.)
+		const beatM =
+			beatW > 0 &&
+			rimShot &&
+			holder === shooter &&
+			rel - t >= 1 &&
+			rel - t <= BEAT_TAB.length
+				? S.MU[t * 10 + shooter]!
+				: -1;
+		if (beatM >= 0 && beatR < 0) {
+			beatR = beatRank(
+				rel - t,
+				inWay(
+					gen[(t * 10 + shooter) * 2]!,
+					gen[(t * 10 + shooter) * 2 + 1]!,
+					gen[(t * 10 + beatM) * 2]!,
+					gen[(t * 10 + beatM) * 2 + 1]!,
+				),
+			);
+		}
 		// Who decides now: the offense every 0.4 s, the defense every 0.2 s,
 		// each on his own beat (all ten at the start, none left standing).
 		const due: number[] = [];
@@ -1970,8 +2007,21 @@ export const playLearned = (
 				const cls = closeClass(
 					Math.hypot(S.spot[0] - RIM_X, S.spot[1] - RIM_Y),
 				);
-				cA = d0 + closeBy(toRel, d0, vc, u - band, cls);
-				cB = d0 + closeBy(toRel, d0, vc, u + band, cls);
+				// (At the rim, a man gone by - behind him on his way in -
+				// by how far behind: NBA ones dropped back as they chased.)
+				const g =
+					cls === 1
+						? inWay(
+								gen[(t * 10 + shooter) * 2]!,
+								gen[(t * 10 + shooter) * 2 + 1]!,
+								gen[(t * 10 + i) * 2]!,
+								gen[(t * 10 + i) * 2 + 1]!,
+							)
+						: 0;
+				const tab = g < 0 ? CLOSE_GONE_BY : cls;
+				const col = g < 0 ? g : vc;
+				cA = d0 + closeBy(toRel, d0, col, u - band, tab);
+				cB = d0 + closeBy(toRel, d0, col, u + band, tab);
 				cX = wayAt(shooter, t + cH, 0);
 				cY = wayAt(shooter, t + cH, 1);
 			}
@@ -1986,6 +2036,29 @@ export const playLearned = (
 					);
 					const miss = Math.max(0, e - cB, cA - e);
 					l[k] = l[k]! - (closeW * miss * miss) / (2 * cfg.gsig * cfg.gsig);
+				}
+				if (beatM >= 0 && (i === shooter || i === beatM)) {
+					// (Him no more in his man's way than his place allows,
+					// each tenth of the move - nor the man, going, more in
+					// his: the man in front is gone by, and chases.)
+					const o = i === shooter ? beatM : shooter;
+					let over = 0;
+					for (let d = 1; d <= Math.min(AHEAD, rel - t); d++) {
+						const bx = C4[k * 8 + 2 * (d - 1)]!;
+						const by = C4[k * 8 + 2 * (d - 1) + 1]!;
+						const qx = x0 + bx * c - by * s;
+						const qy = y0 + bx * s + by * c;
+						const ox = wayAt(o, t + d, 0);
+						const oy = wayAt(o, t + d, 1);
+						over = Math.max(
+							over,
+							(i === shooter ? inWay(qx, qy, ox, oy) : inWay(ox, oy, qx, qy)) -
+								beatAt((rel - t - d) / 10, beatR),
+						);
+					}
+					if (over > 0) {
+						l[k] = l[k]! - (beatW * over * over) / (2 * cfg.gsig * cfg.gsig);
+					}
 				}
 				if (keep[k]! > 0) {
 					l[k] =

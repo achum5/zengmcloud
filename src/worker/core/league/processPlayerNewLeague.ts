@@ -1,54 +1,27 @@
 import { draft, player } from "../index.ts";
-import type { FaceConfig } from "facesjs";
 import type {
 	PlayerWithoutKey,
 	RealPlayerPhotos,
 } from "../../../common/types.ts";
-import { g, helpers } from "../../util/index.ts";
+import { g } from "../../util/index.ts";
+import {
+	putRealPlayerPhoto,
+	realPlayerPhotoFor,
+	type PhotoPlayer,
+} from "./realPlayerPhoto.ts";
 import type { PreProcessParams } from "./createStream.ts";
 
 export const applyRealPlayerPhotos = (
 	realPlayerPhotos: RealPlayerPhotos | undefined,
-	p: Pick<PlayerWithoutKey, "imgURL" | "srID"> & {
-		draft: {
-			year: number;
-		};
-		face?: FaceConfig;
-	} & (
-			| {
-					name?: string;
-					firstName: string;
-					lastName: string;
-			  }
-			| {
-					name: string;
-					firstName?: string;
-					lastName?: string;
-			  }
-		),
+	p: PhotoPlayer,
 ) => {
 	if (realPlayerPhotos) {
 		// Do this before augment so it doesn't need to create a face
 		// p.imgURL check means creating a league with specified images does not get overwritten
 		if (p.srID && (!p.imgURL || p.imgURL === "/img/blank-face.png")) {
-			let realPlayerPhoto = realPlayerPhotos[p.srID];
-			if (realPlayerPhoto === undefined) {
-				const name = (p.name ?? `${p.firstName} ${p.lastName}`)
-					.replaceAll(" ", "_")
-					.toLowerCase();
-
-				// Keep in sync with bbgm-rosters
-				realPlayerPhoto =
-					realPlayerPhotos[`dp_${p.draft.year}_${name}`] ??
-					realPlayerPhotos[`dp_${name}`];
-			}
-
-			if (typeof realPlayerPhoto === "string") {
-				p.imgURL = realPlayerPhoto;
-			} else if (realPlayerPhoto !== undefined) {
-				// Empty imgURL so the face is displayed rather than the blank face image
-				p.imgURL = "";
-				p.face = helpers.deepCopy(realPlayerPhoto);
+			const realPlayerPhoto = realPlayerPhotoFor(realPlayerPhotos, p);
+			if (realPlayerPhoto !== undefined) {
+				putRealPlayerPhoto(realPlayerPhoto, p);
 			}
 		}
 	}
