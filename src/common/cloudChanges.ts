@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1025,
+		date: "2026-12-05",
+		text: "3D games: after a layup, dunk or post basket, the player taking the ball out grabs it as it drops out of the net, or off its first bounce, instead of leaving it bouncing under the basket while everyone stands around it.",
+	},
+	{
 		n: 1024,
 		date: "2026-12-04",
 		text: "3D games run smoother on phones with 3D Heads on. The new real hair takes half the memory it did, and the page no longer keeps a second copy of it once it is on the graphics card, so phones stop stalling mid-game to clear memory. The hair looks exactly the same.",
