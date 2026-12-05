@@ -17,6 +17,7 @@ import {
 	schoolRecruitAction,
 	scoutProgress,
 	signingDay,
+	signLeftovers,
 	startRecruitingClass,
 } from "./recruiting.ts";
 import { classSizeFor, genRosters, makeSchools, ROSTER_SIZE } from "./setup.ts";
@@ -120,8 +121,10 @@ test(
 			}
 		}
 		await signingDay();
-		assert.lengthOf(await getRecruits(), 0);
 		assert.isUndefined(g.get("collegeRecruitWeek"));
+		// The rest once the transfer portal has closed (the preseason).
+		await signLeftovers(SEASON);
+		assert.lengthOf(await getRecruits(), 0);
 
 		const roster = new Map<number, number>();
 		const prestigeOf = new Map(schools.map((s) => [s.sid, s.prestige]));

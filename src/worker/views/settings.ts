@@ -25,6 +25,8 @@ const gameAttributeKeys = [
 	"collegeReplaceRealClasses",
 	"collegeTourneyTeams",
 	"collegeTourneyName",
+	"collegeSecondTourneyTeams",
+	"collegeSecondTourneyName",
 	"godMode",
 	"godModeInPast",
 	"numGames",

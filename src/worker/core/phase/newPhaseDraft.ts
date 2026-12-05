@@ -1,3 +1,4 @@
+import { collegeOffseasonTick } from "../collegeLevel/index.ts";
 import { draft, league } from "../index.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
@@ -8,6 +9,9 @@ import { collegeDeaths, probDeath } from "../collegeLevel/deaths.ts";
 const newPhaseDraft = async (conditions: Conditions): Promise<PhaseReturn> => {
 	// In case some weird situation results in games still in the schedule, clear them
 	await idb.cache.schedule.clear();
+
+	// A round of the college level's transfer portal.
+	await collegeOffseasonTick();
 
 	// Kill off old retired players (done here since not much else happens in this phase change, so making it a little
 	// slower is fine). For performance reasons, this assumes that any player drafted more than 110 years ago is dead

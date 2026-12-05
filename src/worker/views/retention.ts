@@ -9,6 +9,7 @@ import { nilAmount } from "../core/college/util.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
+import { stayOrLeave } from "./stayOrLeave.ts";
 
 // The retention period, after the season: your returning players' NIL asks
 // and how likely each is to enter the transfer portal.
@@ -22,7 +23,10 @@ const updateRetention = async ({ updateEvents }: ViewArgs) => {
 	}
 
 	if (!g.get("college")) {
-		return { college: false as const };
+		if (g.get("collegeLevel")) {
+			return stayOrLeave();
+		}
+		return { college: false as const, collegeLevel: false as const };
 	}
 
 	const userTid = g.get("userTid");

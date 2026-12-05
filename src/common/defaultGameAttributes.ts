@@ -545,6 +545,10 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	collegePostseason: undefined,
 	collegeTourneyName: "National Tournament",
 	collegeTourneyTeams: 76,
+	collegeSecondTourneyName: "Invitational",
+	collegeSecondTourneyTeams: 32,
+	collegeStayOpen: undefined,
+	collegePortalRound: undefined,
 	schoolInfoCache: [],
 	salaryCap: 150000, // [thousands of dollars]
 	hardCapAmount: 0, // [thousands of dollars] a second, higher ceiling above salaryCap; 0 = off

@@ -9,6 +9,7 @@ import type { PlayoffSeriesTeamAugmented } from "../../common/types.ts";
 import { g } from "../util/index.ts";
 import { getSchools, getSchoolSeasons } from "../core/collegeLevel/read.ts";
 import {
+	bracketOrder,
 	REGION_NAMES,
 	REGION_ORDER,
 	REGIONS_DOWN,
@@ -109,6 +110,55 @@ const rebuildNational = (rows: SchoolSeason[]): CollegeBracket | undefined => {
 	};
 };
 
+// A past season's second tournament, from seeds and rounds won.
+const rebuildSecond = (rows: SchoolSeason[]): CollegeBracket | undefined => {
+	const field = rows
+		.filter((ss) => ss.secondSeed !== undefined)
+		.sort((a, b) => a.secondSeed! - b.secondSeed!);
+	const size = field.length;
+	if (size < 2 || 2 ** Math.round(Math.log2(size)) !== size) {
+		return;
+	}
+	const order = bracketOrder(size);
+	const won = new Map(field.map((ss) => [ss.sid, ss.secondRoundsWon ?? 0]));
+	let games: BracketGame[] = [];
+	for (let i = 0; i < size; i += 2) {
+		games.push({
+			slots: [
+				{ sid: field[order[i]! - 1]!.sid, seed: order[i] },
+				{ sid: field[order[i + 1]! - 1]!.sid, seed: order[i + 1] },
+			],
+			day: 0,
+		});
+	}
+	const rounds: BracketGame[][] = [];
+	for (let r = 1; games.length > 0; r++) {
+		for (const game of games) {
+			game.winner = game.slots.find(
+				(slot) => slot.sid !== undefined && won.get(slot.sid)! >= r,
+			)?.sid;
+		}
+		rounds.push(games);
+		if (games.length === 1) {
+			break;
+		}
+		const next: BracketGame[] = [];
+		for (let i = 0; i < games.length; i += 2) {
+			const pick = (game: BracketGame) =>
+				game.slots.find((slot) => slot.sid === game.winner) ?? {};
+			next.push({ slots: [pick(games[i]!), pick(games[i + 1]!)], day: 0 });
+		}
+		games = next;
+	}
+	return {
+		id: "second",
+		kind: "nit",
+		name: g.get("collegeSecondTourneyName") || "Invitational",
+		rounds,
+		champion: rounds.at(-1)![0]!.winner,
+	};
+};
+
 export const collegeTournament = async (season: number) => {
 	const live = g.get("collegePostseason");
 	const current = live?.season === season ? live : undefined;
@@ -117,12 +167,17 @@ export const collegeTournament = async (season: number) => {
 	const schools = await getSchools();
 	const national =
 		current?.brackets.find((b) => b.kind === "ncaa") ?? rebuildNational(rows);
+	const secondBracket =
+		current?.brackets.find((b) => b.kind === "nit") ?? rebuildSecond(rows);
 
-	// National tournament games each school has won and lost, to show its
+	// Postseason tournament games each school has won and lost, to show its
 	// record going in.
 	const tourneyWon = new Map<number, number>();
 	const tourneyLost = new Map<number, number>();
-	for (const round of national?.rounds ?? []) {
+	for (const round of [
+		...(national?.rounds ?? []),
+		...(secondBracket?.rounds ?? []),
+	]) {
 		for (const game of round) {
 			if (game.winner === undefined) {
 				continue;
@@ -271,6 +326,18 @@ export const collegeTournament = async (season: number) => {
 		champion: schoolName(national?.champion),
 		mvp: national?.mvp
 			? { pid: national.mvp.pid, name: national.mvp.name }
+			: undefined,
+		second: secondBracket
+			? {
+					name: secondBracket.name,
+					rounds: secondBracket.rounds.map((games) =>
+						games.map((game) => toSeries(game, false)),
+					),
+					champion: schoolName(secondBracket.champion),
+					mvp: secondBracket.mvp
+						? { pid: secondBracket.mvp.pid, name: secondBracket.mvp.name }
+						: undefined,
+				}
 			: undefined,
 		events: otherBrackets("event"),
 		confTourneys: otherBrackets("confTourney"),

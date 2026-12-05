@@ -12,7 +12,7 @@ import { getDefaultSettings } from "../../worker/views/newLeague.ts";
 import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
 import { last } from "../../common/utils.ts";
 import { enableCollegeLevel } from "../../worker/core/collegeLevel/index.ts";
-import type { Conditions } from "../../common/types.ts";
+import type { Conditions, Player } from "../../common/types.ts";
 import { decodeStatsRow } from "../../common/collegeBox.ts";
 
 // The pro + college probe's league and seasons, shared by the Node probe
@@ -440,10 +440,40 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 		),
 		strengthFit,
 		postseason,
+		portal: await portalStats(players),
 		injured,
 		scheduleLeft: (await idb.cache.collegeSchedule.getAll()).length,
 	};
 	return out;
+};
+
+// The transfer portal (stage 10): how many entered it this offseason, out of
+// the players coming back; and the transfers on rosters this season, where
+// they moved from (prestige change, all and the best 30).
+const portalStats = async (players: Player[]) => {
+	const prestige = new Map(
+		(await idb.cache.schools.getAll()).map((s) => [s.sid, s.prestige]),
+	);
+	const entrants = players.filter((p) => p.recruit?.transfer).length;
+	const back = players.filter((p) => !p.recruit && !p.school!.exit).length;
+	const transfers = players
+		.filter((p) => !p.recruit && (p.school!.from?.length ?? 0) > 0)
+		.sort((a, b) => b.value - a.value);
+	const delta = (p: Player) =>
+		prestige.get(p.school!.sid)! - prestige.get(p.school!.from!.at(-1)!)!;
+	const mean = (xs: number[]) =>
+		xs.length > 0
+			? Math.round((10 * xs.reduce((a, b) => a + b, 0)) / xs.length) / 10
+			: 0;
+	return {
+		entrants,
+		share: Math.round((1000 * entrants) / Math.max(1, entrants + back)) / 10,
+		transfers: transfers.length,
+		delta: mean(transfers.map(delta)),
+		top30Delta: mean(transfers.slice(0, 30).map(delta)),
+		up10: transfers.filter((p) => delta(p) >= 10).length,
+		down10: transfers.filter((p) => delta(p) <= -10).length,
+	};
 };
 
 export type RunOptions = {

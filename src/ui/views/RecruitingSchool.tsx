@@ -48,10 +48,12 @@ const ordinal = (n: number) =>
 const OfferModal = ({
 	recruit,
 	nilLeft,
+	portal,
 	onHide,
 }: {
 	recruit: Recruit;
 	nilLeft: number;
+	portal: boolean;
 	onHide: () => void;
 }) => {
 	const [amount, setAmount] = useState(
@@ -82,7 +84,7 @@ const OfferModal = ({
 					<b>{fmtNil(recruit.askRange[1])}</b>/yr in NIL.
 				</p>
 				<label className="form-label" htmlFor="recruit-nil">
-					NIL ({fmtNil(room)} left for this class)
+					NIL ({fmtNil(room)} left{portal ? "" : " for this class"})
 				</label>
 				<div className="input-group mb-3">
 					<span className="input-group-text">$</span>
@@ -111,7 +113,7 @@ const OfferModal = ({
 					<option value="">None</option>
 					{(Object.keys(PROMISE_LABELS) as RecruitPromise[]).map((key) => (
 						<option key={key} value={key}>
-							{PROMISE_LABELS[key]}
+							{portal && key === "starter" ? "Starter" : PROMISE_LABELS[key]}
 						</option>
 					))}
 				</select>
@@ -216,9 +218,14 @@ const statusCell = (r: Recruit) =>
 			}
 		: { value: "Open", sortValue: "~" };
 
-// The columns both tables start with.
-const baseCols = (): Col[] => [
-	{ title: "#", desc: "Class Rank", sortType: "number" },
+// The columns both tables start with. A transfer shows the school he's
+// leaving and his scoring where a recruit shows his hometown and height.
+const baseCols = (portal: boolean): Col[] => [
+	{
+		title: "#",
+		desc: portal ? "Portal Rank" : "Class Rank",
+		sortType: "number",
+	},
 	{ title: "Name", sortType: "name" },
 	{ title: "Pos" },
 	{ title: "Stars", sortSequence: ["desc", "asc"], sortType: "number" },
@@ -234,8 +241,17 @@ const baseCols = (): Col[] => [
 		sortSequence: ["desc", "asc"],
 		sortType: "number",
 	},
-	{ title: "Hgt", sortType: "number" },
-	{ title: "Home", desc: "Hometown" },
+	portal
+		? {
+				title: "PTS",
+				desc: "Points per game last season",
+				sortSequence: ["desc", "asc"],
+				sortType: "number",
+			}
+		: { title: "Hgt", sortType: "number" },
+	portal
+		? { title: "From", desc: "School he's leaving, class next season" }
+		: { title: "Home", desc: "Hometown" },
 	{ title: "Wants", noSearch: true },
 ];
 
@@ -256,17 +272,40 @@ const baseData = (r: Recruit) => [
 		value: <span title={`${r.scouted}% scouted`}>{fmtRange(r.pot)}</span>,
 		sortValue: (r.pot[0] + r.pot[1]) / 2,
 	},
-	{ value: <Height inches={r.hgt} />, sortValue: r.hgt },
-	{
-		value: (
-			<span className="d-flex align-items-center gap-1 text-nowrap">
-				<CountryFlag country={r.bornLoc} />
-				{r.state ?? ""}
-			</span>
-		),
-		sortValue: r.state ?? r.bornLoc,
-		searchValue: r.bornLoc,
-	},
+	r.transfer
+		? {
+				value: helpers.roundStat(r.transfer.ppg, "pts"),
+				sortValue: r.transfer.ppg,
+			}
+		: { value: <Height inches={r.hgt} />, sortValue: r.hgt },
+	r.transfer
+		? {
+				value: (
+					<span className="text-nowrap">
+						<a
+							href={helpers.leagueUrl([
+								"roster",
+								`${r.transfer.abbrev}_${r.transfer.tid}`,
+							])}
+						>
+							{r.transfer.abbrev}
+						</a>{" "}
+						<span className="text-body-secondary">{r.transfer.year}</span>
+					</span>
+				),
+				sortValue: r.transfer.abbrev,
+				searchValue: r.transfer.abbrev,
+			}
+		: {
+				value: (
+					<span className="d-flex align-items-center gap-1 text-nowrap">
+						<CountryFlag country={r.bornLoc} />
+						{r.state ?? ""}
+					</span>
+				),
+				sortValue: r.state ?? r.bornLoc,
+				searchValue: r.bornLoc,
+			},
 	{
 		value: <span className="text-nowrap">{r.wants.join(", ")}</span>,
 		sortValue: r.wants.join(","),
@@ -275,7 +314,7 @@ const baseData = (r: Recruit) => [
 
 const RecruitingSchool = (props: Props) => {
 	const [offerPid, setOfferPid] = useState<number | undefined>();
-	const { school, recruits, week, lastWeek } = props;
+	const { school, recruits, week, lastWeek, portal } = props;
 
 	if (!school) {
 		return (
@@ -296,7 +335,7 @@ const RecruitingSchool = (props: Props) => {
 	// the rest of the scouting report.
 	const ORDER = [0, 1, 3, 2, 4, 5, 10, 9, 13, 14, 12, 11, 6, 7, 8, 15];
 	const targetColsAll: Col[] = [
-		...baseCols(),
+		...baseCols(!!portal),
 		{ title: "Priority" },
 		{
 			title: "You",
@@ -379,7 +418,9 @@ const RecruitingSchool = (props: Props) => {
 					<span className="text-nowrap">
 						{week !== undefined && r.visitWeek <= week
 							? "Done"
-							: `Wk ${r.visitWeek}`}
+							: portal
+								? `Rd ${Math.ceil(r.visitWeek / portal.weeksPerRound)}`
+								: `Wk ${r.visitWeek}`}
 					</span>
 				) : (
 					<button
@@ -424,7 +465,7 @@ const RecruitingSchool = (props: Props) => {
 	}));
 
 	const classCols: Col[] = [
-		...baseCols(),
+		...baseCols(!!portal),
 		{ title: "Status" },
 		{ title: "", noSearch: true, sortSequence: [] },
 	];
@@ -467,6 +508,7 @@ const RecruitingSchool = (props: Props) => {
 					key={offerRecruit.pid}
 					recruit={offerRecruit}
 					nilLeft={nilLeft}
+					portal={!!portal}
 					onHide={() => setOfferPid(undefined)}
 				/>
 			) : null}
@@ -478,13 +520,17 @@ const RecruitingSchool = (props: Props) => {
 					{school.region} {school.name}
 				</a>
 				{" · "}
-				{over
-					? "Recruiting is over for this class"
-					: `Week ${week} of ${lastWeek}, signing day after the season`}
+				{portal
+					? `Transfer portal, round ${portal.round} of ${portal.rounds}, closes at the preseason`
+					: over
+						? "Recruiting is over for this class"
+						: `Week ${week} of ${lastWeek}, signing day after the season`}
 			</p>
 			<p className="mb-3 d-flex flex-wrap column-gap-3">
 				<span className="text-nowrap">Open scholarships: {school.open}</span>
-				<span className="text-nowrap">Commits: {commits.length}</span>
+				<span className="text-nowrap">
+					{portal ? "Transfers" : "Commits"}: {commits.length}
+				</span>
 				<span className="text-nowrap">
 					NIL: {fmtNil(nilLeft)} left of {fmtNil(school.nilBudget)}
 				</span>
@@ -515,7 +561,7 @@ const RecruitingSchool = (props: Props) => {
 
 			{latest.length > 0 ? (
 				<>
-					<h2>This week</h2>
+					<h2>{portal ? "Latest" : "This week"}</h2>
 					{latest.map((d, i) => (
 						<div
 							key={d.week}
@@ -523,7 +569,15 @@ const RecruitingSchool = (props: Props) => {
 						>
 							{i > 0 ? (
 								<div className="small">
-									{d.week > lastWeek ? "Signing day" : `Week ${d.week}`}
+									{portal
+										? d.week === 0
+											? "Opened"
+											: d.week > lastWeek
+												? "Closed"
+												: `Round ${Math.round(d.week / portal.weeksPerRound)}`
+										: d.week > lastWeek
+											? "Signing day"
+											: `Week ${d.week}`}
 								</div>
 							) : null}
 							<ul className="mb-2">
@@ -551,10 +605,12 @@ const RecruitingSchool = (props: Props) => {
 					rows={targetRows}
 				/>
 			) : (
-				<p>Add players from the class below.</p>
+				<p>Add players from the {portal ? "portal" : "class"} below.</p>
 			)}
 
-			<h2 className="mt-3">Class of {props.season + 1}</h2>
+			<h2 className="mt-3">
+				{portal ? "Transfer portal" : `Class of ${props.season + 1}`}
+			</h2>
 			<DataTable
 				cols={classCols}
 				defaultSort={[0, "asc"]}

@@ -154,6 +154,7 @@ export const CollegeTournament = (props: Props) => {
 		regionNames,
 		regions,
 		season,
+		second,
 		userTid,
 	} = props;
 
@@ -181,6 +182,7 @@ export const CollegeTournament = (props: Props) => {
 		...(opening.length > 0 ? ["Opening Round"] : []),
 		...regionNames,
 		"Final Four",
+		...(second ? [second.name] : []),
 	];
 	const regionDone = regions.every((rounds) => rounds[3]?.[0]?.home.won);
 	const openingDone = opening.every(
@@ -253,6 +255,37 @@ export const CollegeTournament = (props: Props) => {
 						</div>
 					) : tab === "Final Four" ? (
 						<Bracket rounds={finalFour} season={season} userTid={userTid} />
+					) : second && tab === second.name ? (
+						<>
+							{second.champion ? (
+								<p>
+									Champion:{" "}
+									<a
+										href={helpers.leagueUrl([
+											"roster",
+											`${second.champion.abbrev}_${second.champion.tid}`,
+											season,
+										])}
+									>
+										{second.champion.name}
+									</a>
+									{second.mvp ? (
+										<>
+											<br />
+											MVP:{" "}
+											<a href={helpers.leagueUrl(["player", second.mvp.pid])}>
+												{second.mvp.name}
+											</a>
+										</>
+									) : null}
+								</p>
+							) : null}
+							<Bracket
+								rounds={second.rounds}
+								season={season}
+								userTid={userTid}
+							/>
+						</>
 					) : (
 						<Bracket
 							rounds={regions[regionNames.indexOf(tab)] ?? []}

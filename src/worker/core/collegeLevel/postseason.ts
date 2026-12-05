@@ -32,6 +32,11 @@ import { finalPoll } from "./polls.ts";
 //   play each other (the 2027 format, 76 teams: 12 games, Alex 12-04).
 //   Then the 64 bracket, rounds on the real dates, the final on day 168
 //   (early April). A Most Outstanding Player.
+// - The second tournament (collegeSecondTourneyName, made-up name: the real
+//   one is the NIT): the best teams left out of the national field, 32 by
+//   default, seeded in one bracket. The better seed hosts until the
+//   semifinals, which are at a neutral site with the final, two days apart
+//   in early April. An MVP.
 //
 // State for the season is g.collegePostseason; each school's seed, region
 // and rounds won go on its season row, and the MVPs get awards.
@@ -94,6 +99,10 @@ const NATIONAL_DAYS: [number, number][] = [
 	[166, 166],
 	[168, 168],
 ];
+// The second tournament's rounds (32 teams): Mar 18, 22, 26, Apr 1, 3.
+const SECOND_DAYS = [149, 153, 157, 163, 165];
+export const SECOND_FIELDS = [32, 16, 0];
+
 // A region's 16 seeds in bracket order: 1 v 16, 8 v 9, ...
 export const REGION_ORDER = [
 	1, 16, 8, 9, 5, 12, 4, 13, 6, 11, 3, 14, 7, 10, 2, 15,
@@ -588,6 +597,71 @@ const makeNational = async (
 	};
 };
 
+// THE SECOND TOURNAMENT
+
+export const secondField = () => {
+	const teams = g.get("collegeSecondTourneyTeams");
+	return SECOND_FIELDS.includes(teams) ? teams : 32;
+};
+
+const makeSecond = async (
+	season: number,
+	national: CollegeBracket,
+	scores: Map<number, number>,
+): Promise<CollegeBracket | undefined> => {
+	const field = secondField();
+	if (field === 0) {
+		return;
+	}
+	const inNational = new Set<number>();
+	for (const round of national.rounds) {
+		for (const game of round) {
+			for (const slot of game.slots) {
+				if (slot.sid !== undefined) {
+					inNational.add(slot.sid);
+				}
+			}
+		}
+	}
+	const teams = [...scores.keys()]
+		.filter((sid) => !inNational.has(sid))
+		.sort((a, b) => (scores.get(b) ?? 0) - (scores.get(a) ?? 0))
+		.slice(0, field);
+	if (teams.length < field) {
+		return;
+	}
+	const order = bracketOrder(field);
+	const first: BracketGame[] = [];
+	for (let i = 0; i < field; i += 2) {
+		first.push({
+			slots: [
+				{ sid: teams[order[i]! - 1], seed: order[i] },
+				{ sid: teams[order[i + 1]! - 1], seed: order[i + 1] },
+			],
+			day: SECOND_DAYS.at(-Math.log2(field))!,
+		});
+	}
+	const offset = SECOND_DAYS.length - Math.log2(field);
+	const seasons = await schoolSeasonsNow(season);
+	for (const [i, sid] of teams.entries()) {
+		const ss = seasons.get(sid);
+		if (ss) {
+			ss.secondSeed = i + 1;
+			ss.secondRoundsWon = 0;
+			await idb.cache.schoolSeasons.put(ss);
+		}
+	}
+	return {
+		id: "second",
+		kind: "nit",
+		name: g.get("collegeSecondTourneyName") || "Invitational",
+		rounds: [
+			first,
+			...winnersRounds(field / 2, (round) => SECOND_DAYS[offset + round]!),
+		],
+	};
+};
+
 // RESULTS
 
 const gameScore = (p: ReturnType<typeof decodeBoxPlayer>) =>
@@ -637,7 +711,7 @@ const awardName = (bracket: CollegeBracket) =>
 
 const finishBracket = async (bracket: CollegeBracket, season: number) => {
 	const ss = await idb.cache.schoolSeasons.get(`${season}-${bracket.champion}`);
-	if (ss && bracket.kind !== "ncaa") {
+	if (ss && (bracket.kind === "confTourney" || bracket.kind === "event")) {
 		if (bracket.kind === "confTourney") {
 			ss.confTourneyWon = true;
 		} else {
@@ -672,6 +746,8 @@ const recordWin = async (
 	}
 	if (bracket.kind === "ncaa" && round === 0) {
 		ss.tourneyOpening = "won";
+	} else if (bracket.kind === "nit") {
+		ss.secondRoundsWon = (ss.secondRoundsWon ?? 0) + 1;
 	} else if (bracket.kind === "confTourney") {
 		ss.confTourneyRoundsWon += 1;
 	} else {
@@ -746,13 +822,16 @@ const advanceBracket = async (
 					(a.seed ?? 99) === (b.seed ?? 99)
 						? Math.random() < 0.5
 						: (a.seed ?? 99) < (b.seed ?? 99);
+				// The second tournament: the better seed hosts until the
+				// semifinals.
+				const atHome = bracket.kind === "nit" && r < bracket.rounds.length - 2;
 				const scheduleGame: CollegeScheduleGame = {
 					gid: state.nextGid++,
 					day: game.day,
 					homeSid: aHome ? a.sid : b.sid,
 					awaySid: aHome ? b.sid : a.sid,
 					kind: bracket.kind,
-					neutralSite: true,
+					neutralSite: atHome ? undefined : true,
 				};
 				game.gid = scheduleGame.gid;
 				await idb.cache.collegeSchedule.put(scheduleGame);
@@ -818,9 +897,12 @@ export const advancePostseason = async () => {
 		const cidBySid = new Map(
 			(await idb.cache.schools.getAll()).map((s) => [s.sid, s.cid]),
 		);
-		state.brackets.push(
-			await makeNational(season, confBrackets, scores, cidBySid),
-		);
+		const national = await makeNational(season, confBrackets, scores, cidBySid);
+		state.brackets.push(national);
+		const second = await makeSecond(season, national, scores);
+		if (second) {
+			state.brackets.push(second);
+		}
 		changed = true;
 		await advanceAll();
 	}

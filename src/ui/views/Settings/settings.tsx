@@ -999,6 +999,25 @@ export const settings: Setting[] = (
 			type: "string",
 		},
 		{
+			category: "College",
+			key: "collegeSecondTourneyTeams",
+			name: "Second Tournament Teams",
+			showOnlyIf: ({ collegeLevel }) => collegeLevel,
+			type: "int",
+			values: [
+				{ key: "32", value: "32" },
+				{ key: "16", value: "16" },
+				{ key: "0", value: "None" },
+			],
+		},
+		{
+			category: "College",
+			key: "collegeSecondTourneyName",
+			name: "Second Tournament Name",
+			showOnlyIf: ({ collegeLevel }) => collegeLevel,
+			type: "string",
+		},
+		{
 			category: "Draft",
 			key: "collegeReplaceRealClasses",
 			name: "College Replaces Real Draft Classes",

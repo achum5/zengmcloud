@@ -33,7 +33,6 @@ import { finalPoll, pollTick, preseasonPoll } from "./polls.ts";
 import { simCollegeGames } from "./sim.ts";
 import { forgetAhead, sendAhead } from "./helper.ts";
 import { noteCollege } from "./speedLog.ts";
-import { drawDeathYear } from "./deaths.ts";
 import { updatePrestige } from "./prestige.ts";
 import { advancePostseason, makeEvents } from "./postseason.ts";
 import {
@@ -45,9 +44,10 @@ import {
 	collegeFeedsDraft,
 	collegeReplacesReal,
 	enterDraft,
-	pickDeclarers,
 	splitLeavers,
 } from "./draftClass.ts";
+import { openStayOrLeave, resolveStayOrLeave } from "./stay.ts";
+import { closePortal, leaveCollege, openPortal, portalTick } from "./portal.ts";
 
 // The college season, driven by the pro one: schools' rows and the schedule
 // when the pro regular season starts, a share of the college calendar after
@@ -236,6 +236,16 @@ export const finishCollegeRegularSeason = async () => {
 	await playThrough(Infinity);
 	await finalPoll(REGULAR_SEASON_LAST_DAY);
 	await recruitingTick(REGULAR_SEASON_LAST_DAY);
+	await openStayOrLeave();
+};
+
+// Each pro offseason phase (the draft, after it, re-signing, free agency):
+// a round of the transfer portal.
+export const collegeOffseasonTick = async () => {
+	if (!collegeLevelOn()) {
+		return;
+	}
+	await portalTick();
 };
 
 // The college season is over (the pro draft lottery): seniors out of
@@ -260,19 +270,18 @@ export const collegeSeasonEnd = async () => {
 		PLAYER.COLLEGE,
 	);
 	const leavers: { p: Player; senior: boolean }[] = [];
-	const underclassmen: { p: Player; year: number }[] = [];
 	for (const p of players) {
-		if (!p.school) {
+		if (!p.school || p.recruit || p.school.exit !== undefined) {
 			continue;
 		}
 		const year = season - p.school.year0 + 1;
 		if (year >= COLLEGE_SEASONS) {
 			leavers.push({ p, senior: true });
-		} else {
-			underclassmen.push({ p, year });
 		}
 	}
-	for (const p of pickDeclarers(underclassmen, PROS_PER_CLASS())) {
+	// Who comes back, who's gone to the draft, who's in the portal (stay.ts).
+	const { declared, portal } = await resolveStayOrLeave();
+	for (const p of declared) {
 		leavers.push({ p, senior: false });
 	}
 
@@ -288,14 +297,12 @@ export const collegeSeasonEnd = async () => {
 		await idb.cache.players.put(p);
 	}
 	for (const { p } of retire) {
-		p.school!.exit = "graduated";
-		p.college = schools.get(p.school!.sid)?.name ?? "";
-		p.draft.year = season;
-		p.school!.deathYear = drawDeathYear(p.born.year, season);
-		await player.retire(p, undefined, { logRetiredEvent: false });
-		await idb.cache.players.put(p);
+		await leaveCollege(p, "graduated", season);
 	}
-	await signingDay();
+	await signingDay(new Set(portal.map((p) => p.pid)));
+	// Underclassmen who declared but had no room in the class go back to
+	// school (splitLeavers' withdraw); the rest of the leavers are gone.
+	await openPortal(portal);
 	noteCollege(performance.now() - t0, 0, 0);
 };
 
@@ -310,6 +317,8 @@ export const collegePreseason = async () => {
 		return;
 	}
 	const t0 = performance.now();
+	// Transfers join their new schools before anyone develops there.
+	await closePortal();
 	const season = g.get("season");
 	const schools = await idb.cache.schools.getAll();
 	const coachingLevels = new Map(

@@ -30,8 +30,10 @@ export type School = {
 	pop: number;
 	stadiumCapacity: number;
 	imgURL?: string;
-	// A school someone coaches: its recruiting this season (recruiting.ts).
+	// A school someone coaches: its recruiting this season (recruiting.ts),
+	// and its transfer portal board (portal.ts).
 	recruiting?: SchoolRecruiting;
+	portal?: SchoolRecruiting;
 };
 
 // Keyed by `${season}-${sid}`, not an auto-incremented number, so rows made
@@ -64,6 +66,10 @@ export type SchoolSeason = {
 	// went if it started there.
 	tourneyRegion?: number;
 	tourneyOpening?: "won" | "lost";
+	// Seed and rounds won in the second tournament (collegeSecondTourneyName),
+	// if it played in it (5 is the champion of 32).
+	secondSeed?: number;
+	secondRoundsWon?: number;
 	// Won its conference tournament, or an early-season event (its name).
 	confTourneyWon?: true;
 	eventWon?: string;
@@ -128,9 +134,9 @@ export type BracketGame = {
 };
 
 export type CollegeBracket = {
-	// "event-3", "conf-12", "national".
+	// "event-3", "conf-12", "national", "second".
 	id: string;
-	kind: "event" | "confTourney" | "ncaa";
+	kind: "event" | "confTourney" | "ncaa" | "nit";
 	name: string;
 	cid?: number;
 	regions?: string[];
@@ -248,6 +254,11 @@ export type PlayerSchool = {
 	stars?: number;
 	// Signed out of high school through recruiting (recruiting.ts).
 	recruited?: true;
+	// NIL a year (thousands) on his one-year deal: what he's paid this
+	// season, or next season's once he's agreed to come back (stay.ts).
+	nil?: number;
+	// Schools he left through the transfer portal, oldest first (portal.ts).
+	from?: number[];
 	// How his college career ended, once it has.
 	exit?: "graduated" | "draft" | "transfer" | "quit";
 	// Retired without reaching the pros: the season he dies, drawn when he
@@ -313,9 +324,34 @@ export type Recruit = {
 	// The week he's ready to commit.
 	ready: number;
 	suitors: RecruitSuitor[];
+	// In the transfer portal (portal.ts): the school he's leaving. Absent for
+	// a high school senior.
+	transfer?: { fromSid: number };
 	// Coached schools' work, by sid.
 	coached?: Record<number, RecruitCoached>;
 	committed?: number;
+};
+
+// STAY OR LEAVE (collegeLevel/stay.ts): a returning player's decision after
+// the season, like a pro's on BBGM's re-sign screen: a one-year NIL deal he
+// asks for, and how likely he is to come back if he gets it.
+export type CollegeStay = {
+	season: number;
+	// NIL a year he asks for next season (thousands).
+	ask: number;
+	// Chance he leaves even at his ask, and why.
+	risk: number;
+	reasons: string[];
+	// Fixed when the screen opens: he comes back if it's under his
+	// willingness at the offer (so asking again can't reroll him).
+	roll: number;
+	// Declared for the draft: he goes unless he's talked out of it.
+	declared?: true;
+	// What his school did: paid him (NIL), or let him go.
+	offer?: number;
+	walk?: true;
+	// His answer to the offer.
+	answer?: "yes" | "no";
 };
 
 export type SchoolRecruiting = {

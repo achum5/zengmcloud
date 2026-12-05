@@ -79,6 +79,9 @@ const FLIP_MARGIN = 12;
 const FLIP_CHANCE = 0.35;
 const COMMITTED_BONUS = 5;
 const DIGEST_WEEKS = 6;
+// Computer schools have been after a transfer since before the portal
+// opened: weeks of work they start with.
+const PORTAL_HEAD_START = 6;
 
 // How well a school has scouted him, 0 to 1, and the error left in the
 // ratings it sees.
@@ -169,7 +172,9 @@ export const interestIn = (
 			x += rec.wants.playingTime * (c.promise === "starter" ? 30 : 18);
 		}
 	} else {
-		x += effortInterest(suitor.rate * week);
+		x += effortInterest(
+			suitor.rate * (rec.transfer ? week + PORTAL_HEAD_START : week),
+		);
 		x += rec.wants.nil * 40 * cpuNilShare(prestige);
 		if (suitor.visit) {
 			x += 6 + (8 * (school?.facilities ?? 50)) / 100;
@@ -188,30 +193,48 @@ const hasOffer = (rec: Recruit, sid: number, school: SchoolCtx | undefined) => {
 	return !c || c.offer !== undefined;
 };
 
-export const loadSchoolCtxs = async () => {
+// Offseason (the transfer portal, portal.ts): rosters as they stand for
+// next season, the players leaving already gone.
+export const loadSchoolCtxs = async (offseason = false) => {
 	const season = g.get("season");
 	const schools = await idb.cache.schools.getAll();
 	const coachedSids = new Set(g.get("collegeUserSids") ?? []);
 
-	// Who'll be back next season: not out of eligibility, and not one of the
-	// players expected to leave for the draft.
-	const collegePlayers = (
-		await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
-	).filter((p) => p.school && p.school.year0 <= season);
-	const projected = projectedDraftYears(
-		collegePlayers,
-		season,
-		PROS_PER_CLASS(),
-	);
 	const returning = new Map<number, number[]>();
-	for (const p of collegePlayers) {
-		const year = season - p.school!.year0 + 1;
-		if (year >= COLLEGE_SEASONS || projected.get(p)?.draftYear === season) {
-			continue;
+	const add = (sid: number, ovr: number) => {
+		const list = returning.get(sid) ?? [];
+		list.push(ovr);
+		returning.set(sid, list);
+	};
+	if (offseason) {
+		for (const p of await idb.cache.players.indexGetAll(
+			"playersByTid",
+			PLAYER.COLLEGE,
+		)) {
+			if (p.recruit?.transfer && p.recruit.committed !== undefined) {
+				add(p.recruit.committed, last(p.ratings).ovr);
+			} else if (onRosterNextSeason(p)) {
+				add(p.school!.sid, last(p.ratings).ovr);
+			}
 		}
-		const list = returning.get(p.school!.sid) ?? [];
-		list.push(last(p.ratings).ovr);
-		returning.set(p.school!.sid, list);
+	} else {
+		// Who'll be back next season: not out of eligibility, and not one of
+		// the players expected to leave for the draft.
+		const collegePlayers = (
+			await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
+		).filter((p) => p.school && !p.recruit && p.school.year0 <= season);
+		const projected = projectedDraftYears(
+			collegePlayers,
+			season,
+			PROS_PER_CLASS(),
+		);
+		for (const p of collegePlayers) {
+			const year = season - p.school!.year0 + 1;
+			if (year >= COLLEGE_SEASONS || projected.get(p)?.draftYear === season) {
+				continue;
+			}
+			add(p.school!.sid, last(p.ratings).ovr);
+		}
 	}
 	// Already committed for next season (made-up draft classes moved to
 	// college when it was turned on), and this class's signees.
@@ -220,15 +243,20 @@ export const loadSchoolCtxs = async () => {
 		PLAYER.UNDRAFTED,
 	)) {
 		if (isCommitted(p) && p.school!.year0 === season + 1) {
-			const list = returning.get(p.school!.sid) ?? [];
-			list.push(last(p.ratings).ovr);
-			returning.set(p.school!.sid, list);
+			add(p.school!.sid, last(p.ratings).ovr);
 		}
 	}
 
 	const ctxs = new Map<number, SchoolCtx>();
 	for (const s of schools) {
-		const prev = await idb.cache.schoolSeasons.get(`${season - 1}-${s.sid}`);
+		// Last season's record: in the offseason, the one just played.
+		let prev = await idb.cache.schoolSeasons.get(`${season - 1}-${s.sid}`);
+		if (offseason) {
+			const now = await idb.cache.schoolSeasons.get(`${season}-${s.sid}`);
+			if (now && now.won + now.lost > 0) {
+				prev = now;
+			}
+		}
 		const gp = prev ? prev.won + prev.lost : 0;
 		const returningOvrs = (returning.get(s.sid) ?? []).sort((a, b) => b - a);
 		ctxs.set(s.sid, {
@@ -247,6 +275,15 @@ export const loadSchoolCtxs = async () => {
 	}
 	return { schools, ctxs };
 };
+
+// On a school's roster for next season, in the offseason: everyone at a
+// school who isn't in the portal (seniors and draft leavers are gone by
+// then), and the high school signees.
+export const onRosterNextSeason = (p: Player) =>
+	p.tid === PLAYER.COLLEGE &&
+	!!p.school &&
+	p.school.exit === undefined &&
+	!p.recruit;
 
 // --- A new class -----------------------------------------------------------
 
@@ -312,7 +349,7 @@ const newSuitor = (
 // This season's recruits (next season's freshmen).
 export const getRecruits = async (season = g.get("season")) =>
 	(await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)).filter(
-		(p) => p.recruit?.season === season,
+		(p) => p.recruit?.season === season && !p.recruit.transfer,
 	);
 
 // The high school class, when the college season starts (startCollegeSeason).
@@ -490,14 +527,33 @@ const rankAt = (
 const ordinal = (n: number) =>
 	`${n}${n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th"}`;
 
-const addDigest = (s: School, week: number, lines: string[]) => {
-	if (!s.recruiting || lines.length === 0) {
+export const addDigest = (
+	rs: SchoolRecruiting | undefined,
+	week: number,
+	lines: string[],
+) => {
+	if (!rs || lines.length === 0) {
 		return;
 	}
-	s.recruiting.digest = [
+	rs.digest = [
 		{ week, lines },
-		...s.recruiting.digest.filter((d) => d.week !== week),
+		...rs.digest.filter((d) => d.week !== week),
 	].slice(0, DIGEST_WEEKS);
+};
+
+// A board of players being recruited: the high school class (a week at a
+// time) or the transfer portal (a round, several weeks, at a time: portal.ts).
+export type Board = {
+	players: Player[];
+	// A coached school's list for this board.
+	listOf: (s: School) => SchoolRecruiting | undefined;
+	season: number;
+	week: number;
+	lastWeek: number;
+	// Weeks of work this step stands for.
+	weeks: number;
+	// Computer schools bring the best in for official visits.
+	cpuVisits: boolean;
 };
 
 const recruitingWeek = async (week: number) => {
@@ -506,7 +562,22 @@ const recruitingWeek = async (week: number) => {
 	if (recruits.length === 0) {
 		return;
 	}
-	const { schools, ctxs } = await loadSchoolCtxs();
+	await boardWeek({
+		players: recruits,
+		listOf: (s) => s.recruiting,
+		season,
+		week,
+		lastWeek: LAST_WEEK,
+		weeks: 1,
+		cpuVisits: true,
+	});
+};
+
+export const boardWeek = async (board: Board) => {
+	const { players: recruits, listOf, season, week, lastWeek, weeks } = board;
+	const { schools, ctxs } = await loadSchoolCtxs(
+		recruits.some((p) => p.recruit?.transfer),
+	);
 	const schoolBySid = new Map(schools.map((s) => [s.sid, s]));
 	const byPid = new Map(recruits.map((p) => [p.pid, p]));
 	const changed = new Set<Player>();
@@ -527,16 +598,16 @@ const recruitingWeek = async (week: number) => {
 
 	// Coached schools' standing with their targets before this week.
 	const coachedSchools = schools.filter(
-		(s) => ctxs.get(s.sid)!.coached && s.recruiting?.season === season,
+		(s) => ctxs.get(s.sid)!.coached && listOf(s)?.season === season,
 	);
 	const rankBefore = new Map<string, number | undefined>();
 	for (const s of coachedSchools) {
-		for (const t of s.recruiting!.targets) {
+		for (const t of listOf(s)!.targets) {
 			const p = byPid.get(t.pid);
 			if (p) {
 				rankBefore.set(
 					`${s.sid}-${t.pid}`,
-					rankAt(p.recruit!, s.sid, week - 1, ctxs),
+					rankAt(p.recruit!, s.sid, week - weeks, ctxs),
 				);
 			}
 		}
@@ -544,24 +615,30 @@ const recruitingWeek = async (week: number) => {
 
 	// The coaches' work: effort split by priority, which also scouts.
 	for (const s of coachedSchools) {
-		const targets = s.recruiting!.targets.filter((t) => byPid.has(t.pid));
+		const targets = listOf(s)!.targets.filter((t) => byPid.has(t.pid));
 		const shares = targets.reduce((a, t) => a + PRIORITY_SHARE[t.priority], 0);
 		for (const t of targets) {
 			const p = byPid.get(t.pid)!;
 			const rec = p.recruit!;
 			const c: RecruitCoached = rec.coached?.[s.sid] ?? { effort: 0, scout: 0 };
-			c.effort += Math.min(
-				MAX_EFFORT_PER_TARGET,
-				(EFFORT_PER_WEEK * PRIORITY_SHARE[t.priority]) / Math.max(1, shares),
-			);
+			c.effort +=
+				weeks *
+				Math.min(
+					MAX_EFFORT_PER_TARGET,
+					(EFFORT_PER_WEEK * PRIORITY_SHARE[t.priority]) / Math.max(1, shares),
+				);
 			c.effort = Math.round(c.effort * 100) / 100;
-			c.scout = Math.min(SCOUT_FULL, c.scout + t.priority);
+			c.scout = Math.min(SCOUT_FULL, c.scout + t.priority * weeks);
 			rec.coached = { ...rec.coached, [s.sid]: c };
 			if (!rec.suitors.some((x) => x.sid === s.sid)) {
 				// (Added before the class's suitors were set; shouldn't happen.)
 				continue;
 			}
-			if (c.visitWeek === week) {
+			if (
+				c.visitWeek !== undefined &&
+				c.visitWeek <= week &&
+				c.visitWeek > week - weeks
+			) {
 				say(s.sid, `${label(p)} took his official visit.`);
 			}
 			changed.add(p);
@@ -577,7 +654,7 @@ const recruitingWeek = async (week: number) => {
 
 		// Computer schools bring the best players in for visits as they get
 		// close to deciding.
-		if (rec.stars >= 4 && week >= rec.ready - 2) {
+		if (board.cpuVisits && rec.stars >= 4 && week >= rec.ready - 2) {
 			const cpu = rec.suitors
 				.filter((x) => !ctxs.get(x.sid)?.coached)
 				.sort((a, b) => interest(b.sid) - interest(a.sid))
@@ -618,7 +695,7 @@ const recruitingWeek = async (week: number) => {
 				!hasOffer(rec, top.sid, topCtx) &&
 				(commits.get(top.sid) ?? 0) < topCtx.open
 			) {
-				if (week === rec.ready) {
+				if (week - weeks < rec.ready) {
 					say(
 						top.sid,
 						`${label(p)} is ready to commit and waiting on your offer.`,
@@ -630,12 +707,12 @@ const recruitingWeek = async (week: number) => {
 			}
 			const margin = Math.max(0, COMMIT_MARGIN - (week - rec.ready));
 			const gap = eligible[0]!.interest - (eligible[1]?.interest ?? -Infinity);
-			if (gap >= margin || week >= LAST_WEEK) {
+			if (gap >= margin || week >= lastWeek) {
 				const sid = eligible[0]!.sid;
 				rec.committed = sid;
 				commits.set(sid, (commits.get(sid) ?? 0) + 1);
 				changed.add(p);
-				announceCommit(p, sid, undefined, coachedSchools, ctxs, say);
+				announceCommit(p, sid, undefined, coachedSchools, listOf, ctxs, say);
 				if (
 					ctxs.get(sid)?.coached &&
 					commits.get(sid) === ctxs.get(sid)!.open
@@ -650,20 +727,20 @@ const recruitingWeek = async (week: number) => {
 			if (
 				best &&
 				best.interest >= interest(now) + FLIP_MARGIN &&
-				Math.random() < FLIP_CHANCE
+				Math.random() < 1 - (1 - FLIP_CHANCE) ** weeks
 			) {
 				rec.committed = best.sid;
 				commits.set(now, (commits.get(now) ?? 1) - 1);
 				commits.set(best.sid, (commits.get(best.sid) ?? 0) + 1);
 				changed.add(p);
-				announceCommit(p, best.sid, now, coachedSchools, ctxs, say);
+				announceCommit(p, best.sid, now, coachedSchools, listOf, ctxs, say);
 			}
 		}
 	}
 
 	// Who moved, for the coached schools' targets.
 	for (const s of coachedSchools) {
-		for (const t of s.recruiting!.targets) {
+		for (const t of listOf(s)!.targets) {
 			const p = byPid.get(t.pid);
 			if (!p || p.recruit!.committed !== undefined) {
 				continue;
@@ -687,7 +764,7 @@ const recruitingWeek = async (week: number) => {
 	for (const [sid, list] of lines) {
 		const s = schoolBySid.get(sid);
 		if (s) {
-			addDigest(s, week, list);
+			addDigest(listOf(s), week, list);
 			await idb.cache.schools.put(s);
 		}
 	}
@@ -698,6 +775,7 @@ const announceCommit = (
 	sid: number,
 	from: number | undefined,
 	coachedSchools: School[],
+	listOf: (s: School) => SchoolRecruiting | undefined,
 	ctxs: Map<number, SchoolCtx>,
 	say: (sid: number, line: string) => void,
 ) => {
@@ -706,7 +784,7 @@ const announceCommit = (
 		return ctx ? `${ctx.region}` : "?";
 	};
 	for (const s of coachedSchools) {
-		const onList = s.recruiting!.targets.some((t) => t.pid === p.pid);
+		const onList = listOf(s)!.targets.some((t) => t.pid === p.pid);
 		if (s.sid === sid) {
 			say(
 				s.sid,
@@ -741,7 +819,9 @@ export const recruitingTick = async (lastDay: number) => {
 // (collegeSeasonEnd): commits sign, then everyone else where there's room -
 // with the schools after him he likes best, or wherever has a spot. Those
 // left over never play college basketball.
-export const signingDay = async () => {
+// (leaving: the players about to enter the transfer portal, whose spots are
+// open.)
+export const signingDay = async (leaving = new Set<number>()) => {
 	const season = g.get("season");
 	const recruits = await getRecruits(season);
 	if (recruits.length === 0) {
@@ -749,85 +829,18 @@ export const signingDay = async () => {
 		return;
 	}
 	const { schools, ctxs } = await loadSchoolCtxs();
-	const roster = new Map(schools.map((s) => [s.sid, 0]));
-	for (const p of await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.COLLEGE,
-	)) {
-		if (p.school && p.school.exit === undefined) {
-			roster.set(p.school.sid, (roster.get(p.school.sid) ?? 0) + 1);
-		}
-	}
-	for (const p of await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.UNDRAFTED,
-	)) {
-		if (isCommitted(p) && p.school!.year0 === season + 1) {
-			roster.set(p.school!.sid, (roster.get(p.school!.sid) ?? 0) + 1);
-		}
-	}
+	const roster = await rosterCounts(season, leaving);
 
 	const signed = new Map<number, Player[]>();
-	const sign = async (p: Player, sid: number) => {
-		const rec = p.recruit!;
-		const c = coachedEntryAny(rec, sid);
-		p.school = {
-			sid,
-			year0: season + 1,
-			stars: rec.stars,
-			recruited: true,
-		};
-		p.college = "";
-		if (c?.promise) {
-			p.collegePromises = [
-				{
-					type: c.promise,
-					tid: schoolTid(sid),
-					season: season + 1,
-					value: c.promise === "minutes" ? 20 : undefined,
-				},
-			];
-		}
-		delete p.recruit;
-		roster.set(sid, (roster.get(sid) ?? 0) + 1);
-		const list = signed.get(sid) ?? [];
-		list.push(p);
-		signed.set(sid, list);
-		await idb.cache.players.put(p);
-	};
-
 	const byValue = [...recruits].sort((a, b) => b.value - a.value);
-	const left: Player[] = [];
 	for (const p of byValue) {
 		const sid = p.recruit!.committed;
 		if (sid !== undefined && (roster.get(sid) ?? 0) < ROSTER_MAX) {
-			await sign(p, sid);
-		} else {
-			left.push(p);
-		}
-	}
-
-	const ctxList = [...ctxs.values()];
-	const week = LAST_WEEK;
-	for (const p of left) {
-		const rec = p.recruit!;
-		const room = (sid: number) => (roster.get(sid) ?? 0) < ROSTER_SIZE;
-		const best = rec.suitors
-			.filter((x) => room(x.sid) && hasOffer(rec, x.sid, ctxs.get(x.sid)))
-			.sort(
-				(a, b) =>
-					interestIn(rec, b, week, ctxs.get(b.sid)) -
-					interestIn(rec, a, week, ctxs.get(a.sid)),
-			)[0];
-		if (best) {
-			await sign(p, best.sid);
-			continue;
-		}
-		const open = ctxList.filter((s) => room(s.sid));
-		if (open.length > 0) {
-			await sign(p, pickWeighted(open, (s) => Math.exp(s.prestige / 15)).sid);
-		} else {
-			await idb.cache.players.delete(p.pid);
+			await signRecruit(p, sid, season + 1, ctxs.get(sid));
+			roster.set(sid, (roster.get(sid) ?? 0) + 1);
+			const list = signed.get(sid) ?? [];
+			list.push(p);
+			signed.set(sid, list);
 		}
 	}
 
@@ -836,7 +849,7 @@ export const signingDay = async () => {
 			continue;
 		}
 		const list = signed.get(s.sid) ?? [];
-		addDigest(s, LAST_WEEK + 1, [
+		addDigest(s.recruiting, LAST_WEEK + 1, [
 			list.length > 0
 				? `Signing day: ${list.length} signed with you (${list
 						.sort((a, b) => b.value - a.value)
@@ -847,6 +860,126 @@ export const signingDay = async () => {
 		await idb.cache.schools.put(s);
 	}
 	await league.setGameAttributes({ collegeRecruitWeek: undefined });
+};
+
+// Players on each school's roster for next season (offseason).
+export const rosterCounts = async (
+	season: number,
+	leaving = new Set<number>(),
+) => {
+	const roster = new Map<number, number>();
+	for (const p of await idb.cache.players.indexGetAll(
+		"playersByTid",
+		PLAYER.COLLEGE,
+	)) {
+		if (onRosterNextSeason(p) && !leaving.has(p.pid)) {
+			roster.set(p.school!.sid, (roster.get(p.school!.sid) ?? 0) + 1);
+		}
+	}
+	for (const p of await idb.cache.players.indexGetAll(
+		"playersByTid",
+		PLAYER.UNDRAFTED,
+	)) {
+		if (isCommitted(p) && p.school!.year0 === season + 1) {
+			roster.set(p.school!.sid, (roster.get(p.school!.sid) ?? 0) + 1);
+		}
+	}
+	return roster;
+};
+
+// NIL a year a computer school pays him: a share of his ask, more at the
+// big programs.
+export const cpuNil = (rec: Recruit, prestige: number) =>
+	Math.round((rec.ask * cpuNilShare(prestige)) / 5) * 5;
+
+// He signs with a school for the season year0 (a high school senior) or
+// joins it from the portal (portal.ts), on its offer.
+export const signRecruit = async (
+	p: Player,
+	sid: number,
+	year0: number,
+	ctx: SchoolCtx | undefined,
+) => {
+	const rec = p.recruit!;
+	const c = coachedEntryAny(rec, sid);
+	const nil =
+		ctx?.coached && c?.offer !== undefined
+			? c.offer
+			: cpuNil(rec, ctx?.prestige ?? 50);
+	if (rec.transfer) {
+		p.school = {
+			...p.school!,
+			sid,
+			nil,
+			from: [...(p.school!.from ?? []), rec.transfer.fromSid],
+		};
+	} else {
+		p.school = {
+			sid,
+			year0,
+			stars: rec.stars,
+			recruited: true,
+			nil,
+		};
+		p.college = "";
+	}
+	const promiseSeason = rec.transfer ? rec.season + 1 : year0;
+	if (c?.promise && ctx?.coached) {
+		p.collegePromises = [
+			...(p.collegePromises ?? []).filter((x) => x.season < promiseSeason),
+			{
+				type: c.promise,
+				tid: schoolTid(sid),
+				season: promiseSeason,
+				value: c.promise === "minutes" ? 20 : undefined,
+			},
+		];
+	}
+	delete p.recruit;
+	await idb.cache.players.put(p);
+};
+
+// The high school seniors who didn't sign on signing day, once the transfer
+// portal has closed (portal.ts): with the schools after him he likes best
+// that still have room, or wherever has a spot. Those left over never play
+// college basketball.
+export const signLeftovers = async (recruitSeason: number) => {
+	const left = (await getRecruits(recruitSeason)).sort(
+		(a, b) => b.value - a.value,
+	);
+	if (left.length === 0) {
+		return;
+	}
+	// The season they play their first season in: now, in the preseason.
+	const year0 = recruitSeason + 1;
+	const { ctxs } = await loadSchoolCtxs(true);
+	const roster = await rosterCounts(recruitSeason);
+	const ctxList = [...ctxs.values()];
+	const week = LAST_WEEK;
+	const room = (sid: number) => (roster.get(sid) ?? 0) < ROSTER_SIZE;
+	for (const p of left) {
+		const rec = p.recruit!;
+		const best = rec.suitors
+			.filter((x) => room(x.sid) && hasOffer(rec, x.sid, ctxs.get(x.sid)))
+			.sort(
+				(a, b) =>
+					interestIn(rec, b, week, ctxs.get(b.sid)) -
+					interestIn(rec, a, week, ctxs.get(a.sid)),
+			)[0];
+		let sid = best?.sid;
+		if (sid === undefined) {
+			const open = ctxList.filter((s) => room(s.sid));
+			if (open.length > 0) {
+				sid = pickWeighted(open, (s) => Math.exp(s.prestige / 15)).sid;
+			}
+		}
+		if (sid === undefined) {
+			await idb.cache.players.delete(p.pid);
+			continue;
+		}
+		await signRecruit(p, sid, year0, ctxs.get(sid));
+		roster.set(sid, (roster.get(sid) ?? 0) + 1);
+	}
 };
 
 // A school someone starts coaching while a class is being recruited starts
@@ -924,8 +1057,42 @@ export const nilPledged = (recruits: Player[], sid: number) => {
 	return total;
 };
 
+// The rules of a board for the coach's moves: the high school class (here)
+// or the transfer portal (portal.ts).
+export type BoardRules = {
+	listOf: (s: School) => SchoolRecruiting | undefined;
+	setList: (s: School, rs: SchoolRecruiting) => void;
+	isOn: (rec: Recruit) => boolean;
+	players: () => Promise<Player[]>;
+	// The week it's at, undefined once it's over.
+	week: number | undefined;
+	overText: string;
+	// NIL the school has left for an offer, counting the one it has out.
+	nilRoom: (s: School, current: number) => Promise<number>;
+	nilText: string;
+	visitWeek: (week: number) => number;
+};
+
+const recruitingRules = (season: number): BoardRules => ({
+	listOf: (s) => s.recruiting,
+	setList: (s, rs) => {
+		s.recruiting = rs;
+	},
+	isOn: (rec) => rec.season === season && !rec.transfer,
+	players: () => getRecruits(season),
+	week: g.get("collegeRecruitWeek"),
+	overText: "Recruiting is over for this class.",
+	nilRoom: async (s, current) =>
+		classNilBudget(s.prestige) -
+		nilPledged(await getRecruits(season), s.sid) +
+		current,
+	nilText: "That's more NIL than you have left for this class.",
+	visitWeek: (week) => week + 1,
+});
+
 export const schoolRecruitAction = async (
 	action: SchoolRecruitAction,
+	rulesIn?: BoardRules,
 ): Promise<{ error?: string }> => {
 	if (action.type === "coach") {
 		const sids = new Set(g.get("collegeUserSids") ?? []);
@@ -959,31 +1126,36 @@ export const schoolRecruitAction = async (
 		return { error: "Pick the school you coach first." };
 	}
 	const season = g.get("season");
-	if (!s.recruiting || s.recruiting.season !== season) {
-		s.recruiting = {
-			season,
-			targets: [],
-			auto: s.recruiting?.auto,
-			digest: [],
-		};
-	}
-	const rs: SchoolRecruiting = s.recruiting;
+	const rules = rulesIn ?? recruitingRules(season);
 
 	if (action.type === "auto") {
-		rs.auto = action.auto;
+		if (!s.recruiting) {
+			s.recruiting = { season, targets: [], digest: [] };
+		}
+		s.recruiting.auto = action.auto;
 		await idb.cache.schools.put(s);
 		return {};
 	}
 
 	const p = await idb.cache.players.get(action.pid);
 	const rec = p?.recruit;
-	if (!p || !rec || rec.season !== season) {
+	if (!p || !rec || !rules.isOn(rec)) {
 		return { error: "He isn't being recruited." };
 	}
-	if (g.get("collegeRecruitWeek") === undefined) {
-		return { error: "Recruiting is over for this class." };
+	if (rules.week === undefined) {
+		return { error: rules.overText };
 	}
-	const week = g.get("collegeRecruitWeek")!;
+	const week = rules.week;
+	let rs = rules.listOf(s);
+	if (!rs || rs.season !== rec.season) {
+		rs = {
+			season: rec.season,
+			targets: [],
+			auto: s.recruiting?.auto,
+			digest: [],
+		};
+		rules.setList(s, rs);
+	}
 	const entry = (): RecruitCoached => {
 		const c = rec.coached?.[sid] ?? { effort: 0, scout: 0 };
 		rec.coached = { ...rec.coached, [sid]: c };
@@ -1001,7 +1173,7 @@ export const schoolRecruitAction = async (
 		rs.targets.push({ pid: p.pid, priority: action.priority ?? 2 });
 		entry();
 		if (!rec.suitors.some((x) => x.sid === sid)) {
-			const { ctxs } = await loadSchoolCtxs();
+			const { ctxs } = await loadSchoolCtxs(!!rec.transfer);
 			const ctx = ctxs.get(sid)!;
 			// His ovr as a freshman (his ratings are already), for playing time.
 			const ovr = last(p.ratings).ovr;
@@ -1022,11 +1194,8 @@ export const schoolRecruitAction = async (
 		}
 		const nil = Math.max(0, Math.round(action.nil));
 		const c = entry();
-		const recruits = await getRecruits(season);
-		const room =
-			classNilBudget(s.prestige) - nilPledged(recruits, sid) + (c.offer ?? 0);
-		if (nil > room) {
-			return { error: "That's more NIL than you have left for this class." };
+		if (nil > (await rules.nilRoom(s, c.offer ?? 0))) {
+			return { error: rules.nilText };
 		}
 		c.offer = nil;
 		c.promise = action.promise;
@@ -1048,11 +1217,10 @@ export const schoolRecruitAction = async (
 		if (c.offer === undefined) {
 			return { error: "Offer him first." };
 		}
-		const recruits = await getRecruits(season);
-		if (visitsUsed(recruits, sid) >= VISITS_PER_CLASS) {
+		if (visitsUsed(await rules.players(), sid) >= VISITS_PER_CLASS) {
 			return { error: `You've used your ${VISITS_PER_CLASS} official visits.` };
 		}
-		c.visitWeek = week + 1;
+		c.visitWeek = rules.visitWeek(week);
 	}
 
 	await idb.cache.players.put(p);
