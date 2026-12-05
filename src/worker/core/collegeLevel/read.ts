@@ -338,3 +338,8 @@ export const lastCollegeGameDay = async (season: number) => {
 	}
 	return last;
 };
+
+// The first season the schools played (collegeDraftFrom: when they arrived),
+// where the college side's season lists start.
+export const firstCollegeSeason = () =>
+	Math.max(g.get("startingSeason"), g.get("collegeDraftFrom") ?? -Infinity);

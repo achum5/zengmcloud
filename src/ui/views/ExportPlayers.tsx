@@ -158,13 +158,7 @@ const ExportPlayers = ({ college, players, season }: View<"exportPlayers">) => {
 			}),
 			p.ratings.pos,
 			p.age,
-			<a
-				href={helpers.leagueUrl([
-					"roster",
-					`${p.abbrev}_${p.teamTid ?? p.tid}`,
-					season,
-				])}
-			>
+			<a href={helpers.leagueUrl(["roster", `${p.abbrev}_${p.tid}`, season])}>
 				{p.abbrev}
 			</a>,
 			showRatings ? p.ratings.ovr : null,

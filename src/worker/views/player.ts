@@ -10,6 +10,7 @@ import {
 	getPlayerStatsTableStats,
 	PLAYER_SUMMARY,
 	DEFAULT_JERSEY,
+	PHASE,
 } from "../../common/constants.ts";
 import { player } from "../core/index.ts";
 import { idb } from "../db/index.ts";
@@ -31,8 +32,13 @@ import type {
 	PlayerStatAttr,
 	PlayerAwardSimple,
 } from "../../common/types.ts";
-import { playerCollege } from "./collegeShared.ts";
-import { schoolTid } from "../../common/college.ts";
+import {
+	collegeClassLabel,
+	collegeStatsRows,
+	schoolTid,
+	sidOfTid,
+} from "../../common/college.ts";
+import { getSchools } from "../core/collegeLevel/read.ts";
 import { defineView, keepType } from "../util/defineView.ts";
 import { last, orderBy } from "../../common/utils.ts";
 import { formatEventText } from "../util/formatEventText.ts";
@@ -771,6 +777,129 @@ export const getCommon = async (
 // Retired players don't change, so no need to update them except on playerMovement
 const keepPrevOutput = {
 	retired: keepType<boolean>(),
+};
+
+// A player's college career for his page: his college lines (the rows in
+// his stats with a school's tid) formatted by the pro formatter exactly as
+// his pro rows are (regular season, postseason as playoffs, careers), the
+// school he's at now if he's still in college. Undefined if he never went to
+// a school. stats: the player page's stat columns.
+export const playerCollege = async (p: Player, stats?: string[]) => {
+	if (!p.school) {
+		return undefined;
+	}
+	const schools = await getSchools();
+	const school = schools.get(p.school.sid);
+	const collegeRows = collegeStatsRows(p.stats);
+	const formatted: any =
+		stats && collegeRows.length > 0
+			? await player.format(p, {
+					attrs: [],
+					ratings: [],
+					stats: ["season", "tid", "abbrev", "age", ...stats] as any,
+					seasonType: ["regularSeason", "playoffs", "combined"],
+					mergeStats: "totAndTeams",
+					level: "college",
+				})
+			: undefined;
+	const rows: any[] = (formatted?.stats ?? []).filter(
+		(row: any) => (row.gp ?? 0) > 0,
+	);
+
+	// His NIL by season, as a pro's Salaries: what each season paid, this
+	// season's in bold and next season's (agreed, or signed out of high
+	// school) in italics.
+	const season = g.get("season");
+	const nil: {
+		season: number;
+		tid: number;
+		abbrev: string;
+		amount: number;
+		type: "past" | "current" | "future";
+	}[] = [];
+	const nilRow = (rowSeason: number, sid: number, amount: number) => {
+		nil.push({
+			season: rowSeason,
+			tid: schoolTid(sid),
+			abbrev: schools.get(sid)?.abbrev ?? "",
+			amount,
+			type:
+				rowSeason < season
+					? "past"
+					: rowSeason === season
+						? "current"
+						: "future",
+		});
+	};
+	for (const row of p.school.paid ?? []) {
+		nilRow(row.season, row.sid, row.nil);
+	}
+	if (
+		p.tid === PLAYER.COLLEGE &&
+		p.school.exit === undefined &&
+		!p.recruit?.transfer
+	) {
+		const last = nil.at(-1)?.season;
+		let next: number | undefined;
+		if (p.school.year0 > season) {
+			next = p.school.year0;
+		} else if (last === undefined || last < season) {
+			// (Before the season starts.)
+			next = season;
+		} else if (
+			g.get("phase") > PHASE.PLAYOFFS &&
+			g.get("collegeStayOpen") !== season
+		) {
+			// He's agreed to come back.
+			next = season + 1;
+		}
+		if (next !== undefined && (last === undefined || next > last)) {
+			nilRow(next, p.school.sid, p.school.nil ?? 0);
+		}
+	}
+
+	return {
+		nil,
+		current:
+			p.tid === PLAYER.COLLEGE && school
+				? {
+						sid: school.sid,
+						abbrev: school.abbrev,
+						region: school.region,
+						name: school.name,
+						classLabel: collegeClassLabel(
+							{ collegeYear0: p.school.year0 },
+							g.get("season"),
+						),
+					}
+				: undefined,
+		rows,
+		// The school he played for last, once he's left (his College line).
+		lastSchool:
+			p.tid !== PLAYER.COLLEGE && collegeRows.length > 0
+				? (() => {
+						const sid = sidOfTid(collegeRows.at(-1)!.tid);
+						const s = schools.get(sid);
+						return s
+							? {
+									tid: schoolTid(sid),
+									abbrev: s.abbrev,
+									region: s.region,
+									name: s.name,
+								}
+							: undefined;
+					})()
+				: undefined,
+		career: (formatted?.careerStats ?? { gp: 0 }) as Record<string, any>,
+		careerPlayoffs: (formatted?.careerStatsPlayoffs ?? { gp: 0 }) as Record<
+			string,
+			any
+		>,
+		careerCombined: (formatted?.careerStatsCombined ?? { gp: 0 }) as Record<
+			string,
+			any
+		>,
+	};
 };
 
 export default defineView({

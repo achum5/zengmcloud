@@ -366,6 +366,39 @@ export const isSchoolTid = (tid: number) => tid >= SCHOOL_TID_OFFSET;
 export const schoolTid = (sid: number) => SCHOOL_TID_OFFSET + sid;
 export const sidOfTid = (tid: number) => tid - SCHOOL_TID_OFFSET;
 
+// A conference's schools in standings order: conference record first, as
+// college standings go (the college rule where BBGM's orderTeams has its
+// tiebreakers), each with its games back in conference play.
+const winPct = (won: number, lost: number) =>
+	won + lost > 0 ? won / (won + lost) : 0;
+export const orderConference = <
+	T extends {
+		won: number;
+		lost: number;
+		wonConf: number;
+		lostConf: number;
+		tid: number;
+	},
+>(
+	rows: T[],
+	regionOf: (sid: number) => string,
+) => {
+	const sorted = [...rows].sort(
+		(a, b) =>
+			winPct(b.wonConf, b.lostConf) - winPct(a.wonConf, a.lostConf) ||
+			b.wonConf - a.wonConf ||
+			winPct(b.won, b.lost) - winPct(a.won, a.lost) ||
+			regionOf(sidOfTid(a.tid)).localeCompare(regionOf(sidOfTid(b.tid))),
+	);
+	const leader = sorted[0];
+	return sorted.map((row) => ({
+		row,
+		gb: leader
+			? (leader.wonConf - row.wonConf + (row.lostConf - leader.lostConf)) / 2
+			: 0,
+	}));
+};
+
 // A college game: two 20 minute halves (the pro math that goes by game
 // length, such as pace and PER, uses this for schools).
 export const COLLEGE_GAME_LENGTH = 40;

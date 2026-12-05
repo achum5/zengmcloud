@@ -21,7 +21,6 @@ import {
 } from "../core/collegeLevel/portal.ts";
 import { nilBudgetOf, nilCommitted } from "../core/collegeLevel/stay.ts";
 import { adMove } from "../core/collegeLevel/athleticDirector.ts";
-import { collegePerOf } from "./collegeShared.ts";
 import {
 	classNilBudget,
 	getRecruits,
@@ -132,7 +131,6 @@ export const schoolRecruiting = async () => {
 	);
 	const abbrevOf = (sid: number) => schoolInfoCache[sid]?.abbrev ?? "";
 	const wk = week ?? LAST_WEEK;
-	const perOf = portal ? await collegePerOf(season) : undefined;
 	const userTid = userSid === undefined ? -1 : schoolTid(userSid);
 
 	const recruits = [];
@@ -231,7 +229,7 @@ export const schoolRecruiting = async () => {
 				pts: per(line?.pts ?? 0),
 				trb: per((line?.orb ?? 0) + (line?.drb ?? 0)),
 				ast: per(line?.ast ?? 0),
-				per: line && perOf ? perOf(line) : 0,
+				per: line?.per ?? 0,
 			};
 		}
 

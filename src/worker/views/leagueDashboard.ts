@@ -1,6 +1,11 @@
 import { confByCid } from "../../common/confs.ts";
 import { collegeSeat as getCollegeSeat } from "../core/college/coach.ts";
-import { collegeNilBudget as nilBudgetFor } from "../../common/college.ts";
+import {
+	collegeNilBudget as nilBudgetFor,
+	schoolTid,
+	schoolUrlPart,
+	orderConference,
+} from "../../common/college.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import { player, season, team } from "../core/index.ts";
 import { idb } from "../db/index.ts";
@@ -10,12 +15,10 @@ import type { Player } from "../../common/types.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { processEvents, schoolTeams } from "./news.ts";
-import { schoolTid, schoolUrlPart } from "../../common/college.ts";
 import type { School } from "../../common/collegeTypes.ts";
 import { schoolAsTeam } from "../core/team/schoolAsTeam.ts";
 import { nilBudgetOf } from "../core/collegeLevel/stay.ts";
 import { rosterOf } from "../util/rosterOf.ts";
-import { orderConference } from "./collegeShared.ts";
 import { collegePlayoffs } from "./playoffs.ts";
 import { COLLEGE_ROUNDS_FROM_END } from "../util/helpers.ts";
 import {

@@ -4,8 +4,10 @@ import { orderBy, range } from "../../common/utils.ts";
 import { defineView } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { isSchoolTid, schoolTid } from "../../common/college.ts";
-import { getCollegeSeasonPlayers } from "../core/collegeLevel/read.ts";
-import { firstCollegeSeason } from "./collegeStats.ts";
+import {
+	getCollegeSeasonPlayers,
+	firstCollegeSeason,
+} from "../core/collegeLevel/read.ts";
 
 // Range includes both seasonStart and seasonEnd
 export async function* iterateActivePlayersSeasonRange(

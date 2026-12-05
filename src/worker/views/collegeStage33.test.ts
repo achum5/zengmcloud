@@ -299,7 +299,7 @@ test("Export Players lists college players on the college side, pros on the pro 
 	const college = await load(exportPlayers, { college: true, season: SEASON });
 	assert.isTrue(college.college);
 	assert.deepStrictEqual(
-		college.players.map((p: any) => [p.pid, p.abbrev, p.teamTid]).sort(),
+		college.players.map((p: any) => [p.pid, p.abbrev, p.tid]).sort(),
 		[
 			[1, "S1", schoolTid(1)],
 			[2, "S2", schoolTid(2)],

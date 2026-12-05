@@ -139,11 +139,16 @@ const addLine = async (
 	gp: number,
 	perGame: Line,
 	season = SEASON,
+	// (PER, as the advanced stats keep it on the row.)
+	per?: number,
 ) => {
 	const line: Line = { min: 30, gs: 1, fg: 4, fga: 9, ...perGame };
 	const values: Record<string, number> = { gp };
 	for (const key of COLLEGE_BOX_STATS) {
 		values[key] = (line[key] ?? 0) * gp;
+	}
+	if (per !== undefined) {
+		values.per = per;
 	}
 	await putCollegeLine({ pid, sid, season, values });
 };
@@ -385,14 +390,21 @@ test("Compare Players: a season's college line and the college career", async ()
 		{ pts: 10, drb: 4, ast: 2, fg: 4, fga: 9 },
 		SEASON - 1,
 	);
-	await addLine(1, 2, 10, { pts: 20, drb: 6, ast: 3, fg: 8, fga: 15 });
+	await addLine(
+		1,
+		2,
+		10,
+		{ pts: 20, drb: 6, ast: 3, fg: 8, fga: 15 },
+		SEASON,
+		21.5,
+	);
 
 	const season = await collegeLine(1, SEASON);
 	assert.strictEqual(season.gp, 10);
 	assert.strictEqual(season.pts, 20);
 	assert.strictEqual(season.trb, 6);
 	assert.strictEqual(season.tid, schoolTid(2));
-	assert.ok(season.per > 0);
+	assert.closeTo(season.per, 21.5, 1e-9);
 
 	const career = await collegeLine(1, "career");
 	assert.strictEqual(career.gp, 40);

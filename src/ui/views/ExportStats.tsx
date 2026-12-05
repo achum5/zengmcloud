@@ -25,48 +25,53 @@ const genFilename = (
 const ExportStats = ({ college, seasons }: View<"exportStats">) => {
 	const [status, setStatus] = useState<string | undefined>();
 
-	const handleSubmit = useCallback(async (event: SubmitEvent) => {
-		event.preventDefault();
+	const handleSubmit = useCallback(
+		async (event: SubmitEvent) => {
+			event.preventDefault();
 
-		setStatus("Exporting...");
+			setStatus("Exporting...");
 
-		// Get array of object stores to export
-		const selectEls = event.target.getElementsByTagName("select");
-		const grouping = selectEls[0]!.value;
-		const season =
-			selectEls[1]!.value === "all"
-				? "all"
-				: Number.parseInt(selectEls[1]!.value);
+			// Get array of object stores to export
+			const selectEls = event.target.getElementsByTagName("select");
+			const grouping = selectEls[0]!.value;
+			const season =
+				selectEls[1]!.value === "all"
+					? "all"
+					: Number.parseInt(selectEls[1]!.value);
 
-		let csvPromise;
-		if (grouping === "averages") {
-			csvPromise = college
-				? toWorker("main", "exportCollegeAveragesCsv", season)
-				: toWorker("main", "exportPlayerAveragesCsv", season);
-		} else if (grouping === "games") {
-			csvPromise = college
-				? toWorker("main", "exportCollegeGamesCsv", season)
-				: toWorker("main", "exportPlayerGamesCsv", season);
-		} else {
-			setStatus("Invalid grouping selected");
-			return;
-		}
+			let csvPromise;
+			if (grouping === "averages") {
+				csvPromise = toWorker("main", "exportPlayerAveragesCsv", {
+					season,
+					level: college ? "college" : "pro",
+				});
+			} else if (grouping === "games") {
+				csvPromise = toWorker("main", "exportPlayerGamesCsv", {
+					season,
+					level: college ? "college" : "pro",
+				});
+			} else {
+				setStatus("Invalid grouping selected");
+				return;
+			}
 
-		try {
-			const [data, leagueName] = await Promise.all([
-				csvPromise,
-				toWorker("main", "getLeagueName", undefined),
-			]);
+			try {
+				const [data, leagueName] = await Promise.all([
+					csvPromise,
+					toWorker("main", "getLeagueName", undefined),
+				]);
 
-			const filename = genFilename(leagueName, season, grouping, college);
+				const filename = genFilename(leagueName, season, grouping, college);
 
-			downloadFile(filename, data, "text/csv");
+				downloadFile(filename, data, "text/csv");
 
-			setStatus(undefined);
-		} catch (error) {
-			setStatus(`Error: ${error.message}`);
-		}
-	}, [college]);
+				setStatus(undefined);
+			} catch (error) {
+				setStatus(`Error: ${error.message}`);
+			}
+		},
+		[college],
+	);
 
 	const resetState = useCallback(() => {
 		setStatus(undefined);

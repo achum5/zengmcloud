@@ -30,9 +30,11 @@ import {
 	type StatsLevel,
 	sidOfTid,
 } from "../../common/college.ts";
-import { getSchoolSeasons } from "../core/collegeLevel/read.ts";
+import {
+	getSchoolSeasons,
+	firstCollegeSeason,
+} from "../core/collegeLevel/read.ts";
 import { schoolPostseasonRecords } from "../core/collegeLevel/headToHead.ts";
-import { firstCollegeSeason } from "./collegeStats.ts";
 
 const processInputs = (params: RouteParams<"leaders">) => {
 	let season: "career" | "all" | number;
@@ -43,7 +45,7 @@ const processInputs = (params: RouteParams<"leaders">) => {
 	}
 
 	return {
-		// The college level (collegeStats.ts), in place of the season type.
+		// The college level, in place of the season type.
 		college: params.playoffs === "college" && !!g.get("collegeLevel"),
 		season,
 		playoffs: validateSeasonType(params.playoffs),

@@ -23,8 +23,7 @@ import { getClinchedPlayoffsBeforeLive } from "../core/team/updateClinchedPlayof
 import type { RouteParams } from "../../ui/router/types.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { validateSeason } from "../util/processInputs.ts";
-import { schoolTid } from "../../common/college.ts";
-import { orderConference } from "./collegeShared.ts";
+import { schoolTid, orderConference } from "../../common/college.ts";
 import {
 	getLiveGate,
 	recordDeltas,

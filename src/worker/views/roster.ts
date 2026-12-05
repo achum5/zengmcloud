@@ -35,7 +35,11 @@ import { getMoreTeamInfo } from "./rosterMoreInfo.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { getPhaseShown } from "../util/liveGameGate.ts";
 import type { LiveShown } from "../../common/types.ts";
-import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import {
+	isSchoolTid,
+	sidOfTid,
+	orderConference,
+} from "../../common/college.ts";
 import type { School } from "../../common/collegeTypes.ts";
 import {
 	getSchoolSeason,
@@ -45,7 +49,6 @@ import { promisesShown } from "../core/collegeLevel/promises.ts";
 import { ROSTER_MAX } from "../core/collegeLevel/recruiting.ts";
 import { rosterOf, userSchool } from "../util/rosterOf.ts";
 import { schoolRoundsWonText } from "../util/schoolRoundsWon.ts";
-import { orderConference } from "./collegeShared.ts";
 
 const processInputs = (params: RouteParams<"roster">) => {
 	// Fix broken links

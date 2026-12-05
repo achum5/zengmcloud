@@ -13,7 +13,7 @@ import { defineView } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { schoolTid } from "../../common/college.ts";
 import { userSidIn } from "../core/collegeLevel/userSidHistory.ts";
-import { firstCollegeSeason } from "./collegeStats.ts";
+import { firstCollegeSeason } from "../core/collegeLevel/read.ts";
 
 export default defineView({
 	id: "gmHistory",

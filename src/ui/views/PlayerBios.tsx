@@ -60,7 +60,7 @@ const PlayerBios = ({
 		"userSid",
 		"userTid",
 	]);
-	// The college level (collegePlayers.ts): the school this user coaches.
+	// The college level: the school this user coaches.
 	const userTid = college
 		? userSid === undefined
 			? undefined

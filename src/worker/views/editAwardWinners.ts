@@ -11,7 +11,6 @@ import { team } from "../core/index.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { schoolTid } from "../../common/college.ts";
 import { getCollegeSeasonLines } from "../core/collegeLevel/read.ts";
-import { collegePerOfRows } from "./collegeShared.ts";
 
 const processInputs = (params: RouteParams<"editAwardWinners">) => ({
 	...validateSeasonOnly(params),
@@ -27,7 +26,6 @@ const collegePlayers = async (season: number) => {
 	const rows = (await getCollegeSeasonLines(season)).filter(
 		(row) => row.gp > 0,
 	);
-	const perOf = collegePerOfRows(rows);
 	const byPid = new Map<
 		number,
 		{ tid: number; stats: Record<string, number> }
@@ -47,7 +45,7 @@ const collegePlayers = async (season: number) => {
 				ast: s.ast / gp,
 				blk: s.blk / gp,
 				stl: s.stl / gp,
-				per: perOf(s),
+				per: s.per ?? 0,
 			},
 		});
 	}

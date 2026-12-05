@@ -16,7 +16,7 @@ import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
 import { startCollegeSeason } from "../core/collegeLevel/season.ts";
 import { schoolTid } from "../../common/college.ts";
-import { playerCollege } from "./collegeShared.ts";
+import { playerCollege } from "./player.ts";
 
 // College stage 35: a college player's NIL by season on his page, as a pro's
 // Salaries.

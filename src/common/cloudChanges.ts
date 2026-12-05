@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1066,
+		date: "2026-12-05",
+		text: "Export Stats: in the individual games file, the second team's players now get the right W or L. Before, every player on the second team listed in a game had the result flipped.",
+	},
+	{
 		n: 1065,
 		date: "2026-12-05",
 		text: "Team day training room: the cold tubs now hold water you can see, blue and rippling, and the player sitting in one has his shirt off, the water up to his chest. Before, the tubs looked like empty gray boxes and he sat in his T-shirt.",

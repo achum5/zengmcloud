@@ -17,7 +17,7 @@ import {
 } from "../util/processInputs.ts";
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
 import { isSchoolTid } from "../../common/college.ts";
-import { firstCollegeSeason } from "./collegeStats.ts";
+import { firstCollegeSeason } from "../core/collegeLevel/read.ts";
 
 const processInputs = (params: RouteParams<"leagueStats">) => {
 	return {

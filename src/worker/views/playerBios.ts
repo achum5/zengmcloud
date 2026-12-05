@@ -38,7 +38,7 @@ export default defineView({
 				),
 			);
 
-			// A season's college players (collegePlayers.ts): their school, class
+			// A season's college players: their school, class
 			// and NIL where a pro's team, contract and mood are.
 			const college = isCollegeTeam(inputs.team);
 

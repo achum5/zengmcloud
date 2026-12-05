@@ -13,7 +13,6 @@ import {
 import { portalOpen } from "../core/collegeLevel/portal.ts";
 import { adMove } from "../core/collegeLevel/athleticDirector.ts";
 import { ROSTER_MAX } from "../core/collegeLevel/recruiting.ts";
-import { collegePerOf } from "./collegeShared.ts";
 import type { MoodTrait } from "../../common/types.ts";
 
 // The Stay or Leave page (the Retention route on a pro league's college
@@ -65,7 +64,6 @@ export const stayOrLeave = async () => {
 		}
 	}
 
-	const perOf = await collegePerOf(season);
 	const schools = await idb.cache.schools.getAll();
 	const nameOf = (sid: number) => {
 		const s = schools.find((s2) => s2.sid === sid);
@@ -119,7 +117,7 @@ export const stayOrLeave = async () => {
 				pts: per(stats?.pts ?? 0),
 				trb: per((stats?.orb ?? 0) + (stats?.drb ?? 0)),
 				ast: per(stats?.ast ?? 0),
-				per: stats ? perOf(stats) : 0,
+				per: stats?.per ?? 0,
 			},
 			acquired,
 			acquiredSeason: joined,

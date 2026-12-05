@@ -87,8 +87,7 @@ const processInputs = (params: RouteParams<"playerStats">) => {
 		season = validateSeason(params.season);
 	}
 
-	// The college level: "college" for every school, or one school's tid
-	// (collegeStats.ts).
+	// The college level: "college" for every school, or one school's tid.
 	if (g.get("collegeLevel")) {
 		// "college_watch": the watched players' college lines.
 		const team =

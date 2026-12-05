@@ -29,7 +29,6 @@ import { schoolTid } from "../../common/college.ts";
 import { COLLEGE_BOX_STATS } from "../../common/collegeTypes.ts";
 import { getPlayerCollegeStats } from "../core/collegeLevel/read.ts";
 import { processPlayerStats } from "../util/processPlayerStats.ts";
-import { collegePerOf } from "./collegeShared.ts";
 
 // A player's college stat lines ("college", "k" in the URL) on a pro league
 // running its college level, beside the pro ones.
@@ -367,19 +366,13 @@ export const collegeLine = async (pid: number, season: number | "career") => {
 	);
 	const totals: Record<string, number> = { gp: 0, ba: 0 };
 	let perMin = 0;
-	const perOfs = new Map<number, Awaited<ReturnType<typeof collegePerOf>>>();
 	for (const row of rows) {
 		const line = row;
 		totals.gp! += line.gp;
 		for (const key of COLLEGE_BOX_STATS) {
 			totals[key] = (totals[key] ?? 0) + line[key];
 		}
-		let perOf = perOfs.get(row.season);
-		if (!perOf) {
-			perOf = await collegePerOf(row.season);
-			perOfs.set(row.season, perOf);
-		}
-		perMin += perOf(line) * line.min;
+		perMin += (line.per ?? 0) * line.min;
 	}
 	const last = rows.at(-1);
 	return {

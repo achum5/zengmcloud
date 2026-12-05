@@ -65,10 +65,6 @@ import { DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS } from "../../common/ownGameSim.ts"
 import { canReleasePlayers } from "../../common/transactionPhases.ts";
 import { isGoldActive } from "../../common/isGoldActive.ts";
 import actions from "./actions.ts";
-import {
-	exportCollegeAveragesCsv,
-	exportCollegeGamesCsv,
-} from "./collegeExport.ts";
 import * as awardSettings from "./awardSettings.ts";
 import leagueFileUpload, {
 	decompressStreamIfNecessary,
@@ -480,10 +476,12 @@ import {
 } from "../core/collegeLevel/budget.ts";
 import {
 	COLLEGE_SEASONS,
+	collegeClassLabel,
 	createdPlayerYear0,
 	isCollegeGid,
 	isSchoolTid,
 	sidOfTid,
+	statsRowsAt,
 } from "../../common/college.ts";
 import { clearCollegeNotes } from "../core/collegeLevel/notes.ts";
 import {
@@ -1949,9 +1947,22 @@ const evalOnWorker = async (code: string) => {
 	}
 };
 
+// The college level's export (export_stats/college): its seasons, players
+// and games, as the pros'.
+type ExportStatsArg =
+	| number
+	| "all"
+	| { season: number | "all"; level: "pro" | "college" };
+const exportStatsArg = (arg: ExportStatsArg) =>
+	typeof arg === "object"
+		? { season: arg.season, college: arg.level === "college" }
+		: { season: arg, college: false };
+
 // exportPlayerAveragesCsv(2015) - just 2015 stats
 // exportPlayerAveragesCsv("all") - all stats
-const exportPlayerAveragesCsv = async (season: number | "all") => {
+// exportPlayerAveragesCsv({ season: "all", level: "college" }) - college stats
+const exportPlayerAveragesCsv = async (arg: ExportStatsArg) => {
+	const { season, college } = exportStatsArg(arg);
 	const ratings = [...RATINGS, ...extraRatings];
 
 	let stats: PlayerStatAttr[] = [];
@@ -2006,14 +2017,16 @@ const exportPlayerAveragesCsv = async (season: number | "all") => {
 	};
 
 	stats = Array.from(new Set(stats));
+	// (College: his class where the draft pick is, NIL where the salary is,
+	// his school as the team.)
 	const columns = [
 		"pid",
 		"Name",
 		"Pos",
-		"DraftPick",
+		college ? "Class" : "DraftPick",
 		"Age",
-		"Salary",
-		"Team",
+		college ? "NIL" : "Salary",
+		college ? "School" : "Team",
 		"Season",
 		...shotLocationsGetCols(stats.map((stat) => `stat:${stat}`)),
 		"Ovr",
@@ -2034,6 +2047,7 @@ const exportPlayerAveragesCsv = async (season: number | "all") => {
 		ratings: ["pos", "ovr", "pot", ...ratings],
 		stats: ["abbrev", ...stats],
 		mergeStats: "totOnly",
+		level: college ? "college" : "pro",
 	} as const;
 
 	// One set of abbrevs, shared by the formatters for every season
@@ -2051,7 +2065,11 @@ const exportPlayerAveragesCsv = async (season: number | "all") => {
 	const getRows = (pRaw: Player) => {
 		const seasons =
 			season === "all"
-				? new Set(pRaw.stats.map((row) => row.season))
+				? new Set(
+						statsRowsAt(pRaw.stats, college ? "college" : "pro").map(
+							(row) => row.season,
+						),
+					)
 				: [season];
 
 		const rows = [];
@@ -2071,11 +2089,17 @@ const exportPlayerAveragesCsv = async (season: number | "all") => {
 					p.pid,
 					p.name,
 					p.ratings.pos,
-					p.draft.round > 0 && p.draft.pick > 0
-						? (p.draft.round - 1) * g.get("numActiveTeams") + p.draft.pick
-						: "",
+					college
+						? pRaw.school
+							? collegeClassLabel({ collegeYear0: pRaw.school.year0 }, s)
+							: ""
+						: p.draft.round > 0 && p.draft.pick > 0
+							? (p.draft.round - 1) * g.get("numActiveTeams") + p.draft.pick
+							: "",
 					p.age,
-					p.salary,
+					college
+						? (pRaw.school?.paid?.find((row) => row.season === s)?.nil ?? "")
+						: p.salary,
 					p.stats.abbrev,
 					s,
 					...stats.map((stat) => p.stats[stat]),
@@ -2097,9 +2121,13 @@ const exportPlayerAveragesCsv = async (season: number | "all") => {
 	};
 
 	const rowsByPlayer = await idb.merged.players.getAll(
-		season === "all"
-			? { activeAndRetired: true }
-			: getActiveSeasonSelector(season),
+		college
+			? season === "all"
+				? { collegePlayers: true }
+				: { collegeSeason: season }
+			: season === "all"
+				? { activeAndRetired: true }
+				: getActiveSeasonSelector(season),
 		{ map: getRows },
 	);
 
@@ -2119,18 +2147,20 @@ const exportPlayerAveragesCsv = async (season: number | "all") => {
 
 // exportPlayerGamesCsv(2015) - just 2015 games
 // exportPlayerGamesCsv("all") - all games
-const exportPlayerGamesCsv = async (season: number | "all") => {
+// exportPlayerGamesCsv({ season: "all", level: "college" }) - college games
+const exportPlayerGamesCsv = async (arg: ExportStatsArg) => {
+	const { season, college } = exportStatsArg(arg);
 	const columns = [
 		"gid",
 		"pid",
 		"Name",
 		"Pos",
-		"Team",
+		college ? "School" : "Team",
 		"Opp",
 		"Score",
 		"WL",
 		"Season",
-		"Playoffs",
+		college ? "Postseason" : "Playoffs",
 		"Min",
 		"FGM",
 		"FGA",
@@ -2172,8 +2202,8 @@ const exportPlayerGamesCsv = async (season: number | "all") => {
 	for await (const cursor of storeOrIndex.iterate(keyRange)) {
 		const { gid, playoffs, season, teams } = cursor.value;
 
-		// Pro games (college games have College Export Stats)
-		if (isCollegeGid(gid)) {
+		// One level's games: the pros', or the college level's (school tids).
+		if (isCollegeGid(gid) !== college) {
 			continue;
 		}
 
@@ -2183,16 +2213,21 @@ const exportPlayerGamesCsv = async (season: number | "all") => {
 			const t2 = teams[j];
 
 			for (const p of t.players) {
+				// (The winner's index is in [t, t2]: 0 is this team.)
 				const winner = getWinner([t, t2]);
-				const result = winner === i ? "W" : winner === j ? "L" : "T";
+				const result = winner === 0 ? "W" : winner === 1 ? "L" : "T";
 
 				rows.push([
 					gid,
 					p.pid,
 					p.name,
 					p.pos,
-					g.get("teamInfoCache")[t.tid]?.abbrev,
-					g.get("teamInfoCache")[t2.tid]?.abbrev,
+					college
+						? helpers.getAbbrev(t.tid)
+						: g.get("teamInfoCache")[t.tid]?.abbrev,
+					college
+						? helpers.getAbbrev(t2.tid)
+						: g.get("teamInfoCache")[t2.tid]?.abbrev,
 					formatScoreWithShootout(t, t2),
 					result,
 					season,
@@ -9056,8 +9091,6 @@ const api = {
 		getExportFilename,
 		exportPlayerAveragesCsv,
 		exportPlayerGamesCsv,
-		exportCollegeAveragesCsv,
-		exportCollegeGamesCsv,
 		generateFace: generateFace2,
 		getAutoPlayPreview,
 		generateJerseyFace,

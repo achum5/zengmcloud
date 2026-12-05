@@ -1,12 +1,12 @@
 import { g } from "../util/index.ts";
 import { defineView } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { firstCollegeSeason } from "./collegeStats.ts";
+import { firstCollegeSeason } from "../core/collegeLevel/read.ts";
 
 export default defineView({
 	id: "exportStats",
 	// export_stats/college: the college level's stat lines and box scores
-	// (api/collegeExport.ts), from the first college season.
+	// (the pro CSVs at the college level), from the first college season.
 	processInputs: (params: RouteParams<"exportStats">) => ({
 		college: params.level === "college" && !!g.get("collegeLevel"),
 	}),

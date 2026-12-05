@@ -26,7 +26,6 @@ import {
 import { player } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
-import { collegePerOf } from "./collegeShared.ts";
 
 const processInputs = (params: RouteParams<"awardRaces">) => ({
 	...validateSeasonOnly(params),
@@ -61,7 +60,6 @@ const collegeAwardsFor = async (season: number) => {
 // Last season's per-game line, for Most Improved's changes.
 const prevSeasonLines = async (season: number, pids: number[]) => {
 	const out = new Map<number, Record<string, number>>();
-	const perOf = await collegePerOf(season - 1);
 	for (const pid of pids) {
 		const row = await getCollegeLine(pid, season - 1);
 		if (!row) {
@@ -75,7 +73,7 @@ const prevSeasonLines = async (season: number, pids: number[]) => {
 			ast: s.ast / gp,
 			blk: s.blk / gp,
 			stl: s.stl / gp,
-			per: perOf(s),
+			per: s.per ?? 0,
 		});
 	}
 	return out;

@@ -18,15 +18,18 @@ import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
-import {
-	exportCollegeAveragesCsv,
-	exportCollegeGamesCsv,
-} from "../api/collegeExport.ts";
+import api from "../api/index.ts";
 import exportStats from "./exportStats.ts";
 
 // College stage 30: Export Stats on the college side (export_stats/college):
-// season averages from the college lines with that season's ratings row, and
-// individual games from the box scores kept.
+// the pro CSVs at the college level, season averages from the college rows
+// with that season's ratings row, and individual games from the box scores
+// kept.
+
+const exportCollegeAveragesCsv = (season: number | "all") =>
+	api.main.exportPlayerAveragesCsv({ season, level: "college" });
+const exportCollegeGamesCsv = (season: number | "all") =>
+	api.main.exportPlayerGamesCsv({ season, level: "college" });
 
 const SEASON = 2030;
 
@@ -216,20 +219,23 @@ test("season averages: a row per college line, that season's ratings", async () 
 
 	const rows = csvParseRows(await exportCollegeAveragesCsv("all"));
 	const header = rows[0]!;
-	assert.deepEqual(header.slice(0, 7), [
+	assert.deepEqual(header.slice(0, 8), [
 		"pid",
 		"Name",
 		"Pos",
 		"Class",
 		"Age",
+		"NIL",
 		"School",
 		"Season",
 	]);
-	assert.notInclude(header, "BA");
 	const col = (name: string) => header.indexOf(name);
-	// (No games: no row.)
-	assert.strictEqual(rows.length, 3);
-	const [old, now] = rows.slice(1);
+	// (As the pros': a row for every season with a stats row, games or not.)
+	assert.strictEqual(rows.length, 4);
+	const old = rows[1];
+	const now = rows.find(
+		(row) => row[0] === "1" && row[col("Season")] === String(SEASON),
+	);
 	assert.strictEqual(old![col("Season")], String(SEASON - 1));
 	assert.strictEqual(old![col("PTS")], "8");
 	assert.strictEqual(old![col("Ovr")], "33");
@@ -240,7 +246,7 @@ test("season averages: a row per college line, that season's ratings", async () 
 	assert.strictEqual(now![col("School")], "S1");
 
 	const one = csvParseRows(await exportCollegeAveragesCsv(SEASON));
-	assert.strictEqual(one.length, 2);
+	assert.strictEqual(one.length, 3);
 });
 
 test("individual games from the box scores", async () => {
@@ -284,9 +290,9 @@ test("individual games from the box scores", async () => {
 	const rows = csvParseRows(await exportCollegeGamesCsv(SEASON));
 	const header = rows[0]!;
 	const col = (name: string) => header.indexOf(name);
-	// (He didn't play: no row.)
-	assert.strictEqual(rows.length, 3);
-	const [a, b] = rows.slice(1);
+	// (As the pros': a row for everyone in the box score.)
+	assert.strictEqual(rows.length, 4);
+	const [a, , b] = rows.slice(1);
 	assert.strictEqual(a![col("School")], "S1");
 	assert.strictEqual(a![col("Opp")], "S2");
 	assert.strictEqual(a![col("Score")], "70-60");

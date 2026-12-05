@@ -147,6 +147,10 @@ beforeEach(async () => {
 	for (const sid of [0, 1, 2]) {
 		await idb.cache.schools.put(school(sid, 30 + 20 * sid));
 	}
+	g.setWithoutSavingToDB(
+		"schoolInfoCache",
+		[0, 1, 2].map((sid) => school(sid, 30 + 20 * sid)) as any,
+	);
 });
 
 test("player ratings: every school's players or one school's, with the school as their team", async () => {

@@ -1,6 +1,7 @@
 import { getLiveShown } from "../util/liveGameShown.ts";
 import {
 	PHASE,
+	PLAYER,
 	RATINGS,
 	REMAINING_PLAYOFF_TEAMS_PHASES,
 } from "../../common/constants.ts";
@@ -28,11 +29,12 @@ import { bySport } from "../../common/sportFunctions.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateTeam } from "../util/processInputs.ts";
 import { validateSeason } from "../util/processInputs.ts";
-import { isSchoolTid } from "../../common/college.ts";
-import { getCollegePlayers } from "./collegePlayers.ts";
+import { collegeClassLabel, isSchoolTid } from "../../common/college.ts";
+import { getCollegeSeasonPlayers } from "../db/merged/players.ts";
 
 // The teams a page of players can show: on a league with the college level,
-// every school ("college") or one too (collegePlayers.ts).
+// every school ("college") or one too: the same pages on the college level,
+// a school as the team.
 export const validatePlayersTeam = (team: string | undefined) =>
 	g.get("collegeLevel")
 		? validateTeam(
@@ -171,15 +173,19 @@ export const getActivePlayoffTids = async () => {
 	return tids;
 };
 
-const getProPlayers = async (
+export const getPlayers = async (
 	season: number,
-	team: number | "all" | "playoffs" | "watch",
+	team: number | "all" | "playoffs" | "watch" | "college" | "college_watch",
 	attrs: Readonly<PlayerAttr[]>,
 	ratings: Readonly<PlayerRatingAttr[]>,
 	stats: Readonly<PlayerStatAttr[]>,
 ) => {
+	// The college level: the season's college players, their college rows
+	// as the stats and the school as the team.
+	const college = isCollegeTeam(team);
+
 	let filter: ((p: Player) => boolean) | undefined;
-	if (team === "watch") {
+	if (team === "watch" || team === "college_watch") {
 		filter = (p) => p.watch !== undefined;
 	} else if (team === "playoffs") {
 		const playoffTids = await getActivePlayoffTids();
@@ -188,12 +194,14 @@ const getProPlayers = async (
 
 	const tid = typeof team === "number" ? team : undefined;
 
-	const playersAll = await idb.merged.players.getAll(
-		g.get("season") === season
-			? { nonRetired: true }
-			: { activeSeason: season },
-		{ filter },
-	);
+	const playersAll = college
+		? (await getCollegeSeasonPlayers(season)).filter(filter ?? (() => true))
+		: await idb.merged.players.getAll(
+				g.get("season") === season
+					? { nonRetired: true }
+					: { activeSeason: season },
+				{ filter },
+			);
 
 	// showNoStats for current season (so draft picks etc show up on their correct team) or for no team (so free agents show up)
 	const showNoStats = season === g.get("season") || tid === undefined;
@@ -221,6 +229,7 @@ const getProPlayers = async (
 		showNoStats,
 		showRookies: true,
 		fuzz: true,
+		level: college ? "college" : "pro",
 	});
 
 	// stats can only be undefined with showRookies and no showNoStats. But showRookies only has an effect for the current season, when showNoStats is always true, so this doesn't actually remove anything. It's just to make the types work
@@ -251,36 +260,26 @@ const getProPlayers = async (
 		}
 	}
 
-	return players;
-};
-
-export const getPlayers = async (
-	season: number,
-	team: number | "all" | "playoffs" | "watch" | "college" | "college_watch",
-	attrs: Readonly<PlayerAttr[]>,
-	ratings: Readonly<PlayerRatingAttr[]>,
-	stats: Readonly<PlayerStatAttr[]>,
-) => {
-	if (isCollegeTeam(team)) {
-		let players = await getCollegePlayers(
-			season,
-			typeof team === "number" ? team : undefined,
-			attrs,
-			ratings,
-			stats,
-		);
-		if (team === "college_watch") {
-			players = players.filter((p) => Boolean(p.watch));
+	// A college player's class, and his NIL where a pro has a contract.
+	const out: ((typeof players)[number] & {
+		classLabel?: string;
+		nil?: number;
+	})[] = players;
+	if (college) {
+		const rawByPid = new Map(playersAll.map((p) => [p.pid, p]));
+		const current = season === g.get("season");
+		for (const p of out) {
+			const raw = rawByPid.get(p.pid)!;
+			p.contract = { ...p.contract, amount: 0, exp: season };
+			p.classLabel = raw.school
+				? collegeClassLabel({ collegeYear0: raw.school.year0 }, season)
+				: "";
+			p.nil =
+				current && raw.tid === PLAYER.COLLEGE ? raw.school?.nil : undefined;
 		}
-		return players as unknown as Awaited<ReturnType<typeof getProPlayers>>;
 	}
-	return getProPlayers(
-		season,
-		team as number | "all" | "playoffs" | "watch",
-		attrs,
-		ratings,
-		stats,
-	);
+
+	return out;
 };
 
 const updatePlayers = async ({

@@ -23,6 +23,7 @@ import {
 	isSchoolTid,
 	schoolTid,
 	sidOfTid,
+	orderConference,
 } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
 import {
@@ -33,7 +34,6 @@ import {
 } from "../core/collegeLevel/read.ts";
 import { REGULAR_SEASON_LAST_DAY } from "../core/collegeLevel/schedule.ts";
 import { orderCollegeGames } from "../core/collegeLevel/ticker.ts";
-import { orderConference } from "./collegeShared.ts";
 import type { HubTeam } from "../../ui/components/LeagueHub/hubTeams.ts";
 import { PHASE } from "../../common/constants.ts";
 import { makeResponsiveDropdownOption } from "../../common/makeResponsiveDropdownOption.tsx";
