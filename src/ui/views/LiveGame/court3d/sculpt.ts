@@ -4645,7 +4645,8 @@ export const sculpt = (
 				const g = gx * gx + gy * gy - 1;
 				dArm = g / (2 * len2(gx / ea, gy / eb) || 1);
 			}
-			const edge = Math.min(dArm, dNeck);
+			// (No shirt on him: all of it him.)
+			const edge = outfit?.bare ? -1 : Math.min(dArm, dNeck);
 			if (edge >= 0) {
 				// His top, hanging: long folds, and gathered at his waist.
 				const low = Math.min(

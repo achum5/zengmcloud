@@ -1,7 +1,7 @@
 import { makeCourtRng } from "../../courtRng.ts";
 import { dress, faceFor, type CrewMember } from "../crew.ts";
 import type { Beat } from "../draftStage.ts";
-import { lightness, shade } from "../figure.ts";
+import { lightness, shade, type Look } from "../figure.ts";
 import type { AnimName } from "../poses.ts";
 import { paintScreen } from "./lockerScene.ts";
 import type { Room, RoomLook, RoomSpot, RoomStyle } from "./room.ts";
@@ -17,6 +17,7 @@ import {
 	type Take,
 	vividOf,
 } from "./stageKit.ts";
+import type { Pool, PoolRoom } from "./water.ts";
 
 // THE TEAM'S TRAINING ROOM ON A DAY OFF (see training.py for the room,
 // TeamDayStage.tsx for the page), as the training facility films have it
@@ -207,6 +208,21 @@ const trainers = (team: TrainingTeam, n: number): CrewMember[] => {
 // Sat up on a table, in a tub, a recliner, on a stool: his hips this high
 // over what he sits on.
 const HIPS_OVER = 0.25;
+// THE TUBS (as training.py has them: TUB_W, TUB_L less its walls; its
+// middle so far back from its spot): the water in one, how high it stands
+// (the room's floor up), where his hips are in it - low enough that it
+// comes up his chest - and what shows in it (the room's ceiling, its lamps,
+// its walls: see training.py LIGHTS).
+const TUB = { w: 2.72, l: 5.32, back: 0.6, water: 2.72, hips: 0.2 };
+export const TUB_ROOM: PoolRoom = {
+	walls: [-21, 21, -14, 14],
+	roof: 9.49,
+	lamps: { x: -15, y: -8, dx: 8, dy: 8, nx: 5, ny: 3, hx: 0.9, hy: 1.9 },
+	deep: "#24505f",
+	ceiling: "#c9cbcc",
+	wall: "#7d8085",
+	lamp: ["#f4f7ff", 4],
+};
 const dirOf = (s: { angle: number }) => ({
 	x: Math.cos(s.angle),
 	y: Math.sin(s.angle),
@@ -353,6 +369,8 @@ export const stageTraining = ({
 	take(sp.mat, "floor");
 	take(tubs[1], "tub");
 	const used = new Map<Kind, RoomSpot[]>();
+	const bare: number[] = [];
+	const inTub = new Map<RoomSpot, { x: number; y: number }>();
 	men.forEach((p, k) => {
 		const place = order[k];
 		if (!place) {
@@ -369,13 +387,16 @@ export const stageTraining = ({
 				true,
 			);
 		} else if (kind === "tub") {
-			// (Back from its spot: his feet well in from its end.)
+			// (Back from its spot: his feet well in from its end. His shirt
+			// off, the water to his chest.)
 			at(
 				p.pid,
 				loopBeats(ahead(s, -1), s.angle, IN_TUB),
 				"planeRest",
-				s.z + HIPS_OVER,
+				s.z + TUB.hips,
 			);
+			bare.push(p.pid);
+			inTub.set(s, ahead(s, -1));
 		} else if (kind === "recliner") {
 			const steps = IN_RECLINER[k % IN_RECLINER.length]!;
 			at(
@@ -594,7 +615,43 @@ export const stageTraining = ({
 			),
 		);
 	}
-	return assemble({ placed, cast: staff, shots });
+	// The water in the tubs, whether a man is in one or not.
+	const water = sp.tubs.map((s): Pool => {
+		const c = ahead(s, -TUB.back);
+		const man = inTub.get(s);
+		return {
+			x: c.x,
+			y: c.y,
+			yaw: s.angle,
+			w: TUB.w,
+			l: TUB.l,
+			z: TUB.water,
+			...(man ? { man } : {}),
+		};
+	});
+	return { ...assemble({ placed, cast: staff, shots }), bare, water };
+};
+
+// A man in a cold tub: his shirt off, whatever he came in wearing on his
+// arms and legs off too; his shorts on.
+export const tubDress = (look: Look): Look => {
+	const next: Look = { ...look, outfit: { bare: true }, lastName: "" };
+	delete next.kitArt;
+	delete next.crest;
+	if (next.gear) {
+		const {
+			sleeve: _s,
+			tights: _t,
+			wrist: _w,
+			elbow: _e,
+			knee: _k,
+			calf: _c,
+			tee: _tee,
+			...gear
+		} = next.gear;
+		next.gear = gear;
+	}
+	return next;
 };
 
 // (Its room's measures, for the tests.)

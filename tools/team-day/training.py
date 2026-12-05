@@ -289,9 +289,18 @@ place(X1 - CAB_D - 1.0, 0.5, 0.0, 0.0, "counter")
 # the panel of the chiller at the window's end; a step at the side and a
 # grab bar on the rim over it.)
 TUB_W, TUB_L, TUB_H = 3.0, 5.6, 3.0
+# (Its walls' thickness; its floor inside, where a man sits.)
+TUB_T, TUB_FLOOR = 0.14, 1.25
 for k, gy in enumerate((-10.5, -4.5)):
     tx = X0 + 0.4 + TUB_W / 2
-    box(P(tx, gy, (TUB_H + 0.3) / 2), (TUB_W, TUB_L, TUB_H - 0.3), "steel", bevel=0.08, segments=2)
+    # (Hollow: its walls and its floor - the water itself is the game's,
+    # over the man in it: see teamDay/water.ts.)
+    zm, zh = (TUB_H + 0.3) / 2, TUB_H - 0.3
+    for s in (-1, 1):
+        box(P(tx + s * (TUB_W / 2 - TUB_T / 2), gy, zm), (TUB_T, TUB_L, zh), "steel", bevel=0.04, segments=2)
+        box(P(tx, gy + s * (TUB_L / 2 - TUB_T / 2), zm), (TUB_W - 2 * TUB_T, TUB_T, zh), "steel", bevel=0.02, segments=1)
+    box(P(tx, gy, (0.3 + TUB_FLOOR - 0.04) / 2), (TUB_W - 2 * TUB_T, TUB_L - 2 * TUB_T, TUB_FLOOR - 0.34), "steel")
+    face([P(tx - TUB_W / 2 + TUB_T, gy - TUB_L / 2 + TUB_T, TUB_FLOOR), P(tx + TUB_W / 2 - TUB_T, gy - TUB_L / 2 + TUB_T, TUB_FLOOR), P(tx + TUB_W / 2 - TUB_T, gy + TUB_L / 2 - TUB_T, TUB_FLOOR), P(tx - TUB_W / 2 + TUB_T, gy + TUB_L / 2 - TUB_T, TUB_FLOOR)], "water", normal=(0, 0, 1))
     for sx in (-1, 1):
         for sy in (-1, 1):
             box(P(tx + sx * (TUB_W / 2 - 0.25), gy + sy * (TUB_L / 2 - 0.25), 0.15), (0.2, 0.2, 0.3), "steel")
@@ -299,10 +308,6 @@ for k, gy in enumerate((-10.5, -4.5)):
     for s in (-1, 1):
         box(P(tx + s * (rim[0] / 2 - 0.12), gy, TUB_H + 0.04), (0.24, rim[1], 0.1), "steel", bevel=0.03, segments=1)
         box(P(tx, gy + s * (rim[1] / 2 - 0.12), TUB_H + 0.04), (rim[0] - 0.48, 0.24, 0.1), "steel", bevel=0.03, segments=1)
-    face([P(tx - TUB_W / 2 + 0.1, gy - TUB_L / 2 + 0.1, TUB_H - 0.4), P(tx + TUB_W / 2 - 0.1, gy - TUB_L / 2 + 0.1, TUB_H - 0.4), P(tx + TUB_W / 2 - 0.1, gy + TUB_L / 2 - 0.1, TUB_H - 0.4), P(tx - TUB_W / 2 + 0.1, gy + TUB_L / 2 - 0.1, TUB_H - 0.4)], "water", normal=(0, 0, 1))
-    for s in (-1, 1):
-        face([P(tx - TUB_W / 2 + 0.1, gy + s * (TUB_L / 2 - 0.1), TUB_H - 0.4), P(tx + TUB_W / 2 - 0.1, gy + s * (TUB_L / 2 - 0.1), TUB_H - 0.4), P(tx + TUB_W / 2 - 0.1, gy + s * (TUB_L / 2 - 0.1), TUB_H), P(tx - TUB_W / 2 + 0.1, gy + s * (TUB_L / 2 - 0.1), TUB_H)], "steel", normal=(0, s, 0))
-        face([P(tx + s * (TUB_W / 2 - 0.1), gy - TUB_L / 2 + 0.1, TUB_H - 0.4), P(tx + s * (TUB_W / 2 - 0.1), gy + TUB_L / 2 - 0.1, TUB_H - 0.4), P(tx + s * (TUB_W / 2 - 0.1), gy + TUB_L / 2 - 0.1, TUB_H), P(tx + s * (TUB_W / 2 - 0.1), gy - TUB_L / 2 + 0.1, TUB_H)], "steel", normal=(-s, 0, 0))
     # (The chiller's panel, its dial.)
     box(P(tx, gy - TUB_L / 2 - 0.35, TUB_H + 0.35), (1.8, 0.6, 0.8), "steel", bevel=0.05, segments=1)
     box(P(tx + 0.4, gy - TUB_L / 2 - 0.04, TUB_H + 0.45), (0.5, 0.04, 0.3), "clock")
