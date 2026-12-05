@@ -44,7 +44,6 @@ export { default as scoreBug } from "./scoreBug.ts";
 export { default as editTeamGear } from "./editTeamGear.ts";
 export { default as editTeamUniform } from "./editTeamUniform.ts";
 export { default as exhibition } from "./exhibition.ts";
-export { default as newCollegeLeague } from "./newCollegeLeague.ts";
 export { default as recruiting } from "./recruiting.ts";
 export { default as retention } from "./retention.ts";
 export { default as walkOns } from "./walkOns.ts";

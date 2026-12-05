@@ -18,6 +18,7 @@ import { AnimatePresence, m } from "framer-motion";
 import { VIDEO_ADS, VIDEO_AD_PADDING } from "../../../common/constants.ts";
 import { hiddenForLeagueType, menuItems } from "../../util/menuItems.tsx";
 import {
+	forCollegeSide,
 	forSchool,
 	getText,
 	makeAnchorProps,
@@ -92,7 +93,10 @@ const MenuItem = ({
 	root: boolean;
 }) => {
 	const collegeSideTid = useCollegeTeamTid();
-	const menuItem = forSchool(menuItemIn, collegeTeamTid);
+	const menuItem = forCollegeSide(
+		forSchool(menuItemIn, collegeTeamTid),
+		collegeSideTid !== undefined,
+	);
 	// Read here rather than threaded from the top: the flag is needed by one
 	// leaf, and passing it down would touch four components that have no other
 	// interest in it. Before every early return, because it is a hook.

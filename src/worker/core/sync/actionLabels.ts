@@ -104,6 +104,8 @@ export const MAIN_SIM_AUTHORITY_LOCKED = new Set([
 	"applyRealTeamInfoNow",
 	// (School Info put on the schools - see collegeLevel/schoolInfo.ts.)
 	"applySchoolInfoNow",
+	// (Manage Confs for the college level - collegeLevel/manage.ts.)
+	"updateCollegeConfs",
 	...ALLSTAR_SIM_AUTHORITY_LOCKED,
 ]);
 

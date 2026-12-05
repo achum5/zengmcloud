@@ -1086,6 +1086,8 @@ export type Conf = {
 	abbrev?: string;
 	// Logo URL, shown beside the name wherever a team's conference is drawn.
 	imgURL?: string;
+	// A college conference's tier (CollegeConf), in Manage Confs.
+	tier?: number;
 };
 export type Div = { cid: number; did: number; name: string; abbrev?: string };
 
@@ -1773,6 +1775,9 @@ export type MenuItemLink = {
 	// A Team menu page with a school version: on the college side of a pro
 	// league running its college level, it opens the school's (LevelSwitch).
 	schoolTeam?: true;
+	// A league page with a college version: the path it opens on the college
+	// side.
+	collegePath?: LeagueUrlParts;
 	nonLeague?: true;
 	commandPalette?: true;
 	commandPaletteOnly?: true;

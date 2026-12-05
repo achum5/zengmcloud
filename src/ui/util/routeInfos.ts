@@ -14,7 +14,6 @@ export const routeInfos = {
 	"/settings/keyboard": "keyboardShortcuts",
 	"/dropbox": "dropbox",
 	"/exhibition": "exhibition",
-	"/new_college_league": "newCollegeLeague",
 	"/exhibition/game": "exhibitionGame",
 
 	// League views
@@ -46,7 +45,9 @@ export const routeInfos = {
 	"/l/:lid/trading_cards/:team": "cardSet",
 	"/l/:lid/trading_cards/:team/:season": "cardSet",
 	"/l/:lid/manage_confs": "manageConfs",
+	"/l/:lid/manage_confs/:type": "manageConfs",
 	"/l/:lid/manage_teams": "manageTeams",
+	"/l/:lid/manage_teams/:type": "manageTeams",
 	"/l/:lid/edit_team_court/:tid": "editTeamCourt",
 	"/l/:lid/edit_team_stadium/:tid": "editTeamStadium",
 	"/l/:lid/court_decals": "courtDecals",

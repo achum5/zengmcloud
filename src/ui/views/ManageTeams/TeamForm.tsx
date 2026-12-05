@@ -81,6 +81,7 @@ export const getNumTeamsByDid = (dids: number[]) => {
 const TeamForm = ({
 	classNamesCol,
 	classNameLabel,
+	college,
 	confs,
 	disablePop,
 	disableStadiumCapacity,
@@ -108,6 +109,9 @@ const TeamForm = ({
 		string,
 	];
 	classNameLabel?: string;
+	// A school: Conference for Division, Prestige for Status, colors without
+	// a jersey.
+	college?: boolean;
 	confs: View<"manageTeams">["confs"];
 	disablePop?: boolean;
 	disableStatus?: boolean;
@@ -148,9 +152,10 @@ const TeamForm = ({
 
 	const divisions = divs.map((div) => {
 		const conf = confs.find((c) => c.cid === div.cid);
-		let name = conf ? `${div.name} (${conf.name})` : div.name;
+		let name =
+			conf && !college ? `${div.name} (${conf.name})` : (conf?.name ?? div.name);
 		const numTeams = numTeamsByDid.get(div.did) ?? 0;
-		name += ` - ${numTeams} ${helpers.plural("team", numTeams)}`;
+		name += ` - ${numTeams} ${helpers.plural(college ? "school" : "team", numTeams)}`;
 
 		return {
 			did: div.did,
@@ -275,7 +280,7 @@ const TeamForm = ({
 						className={classNameLabel}
 						field="did"
 						fieldToggles={fieldToggles}
-						text="Division"
+						text={college ? "Conference" : "Division"}
 						htmlFor={fieldId("did")}
 					/>
 					<select
@@ -318,7 +323,7 @@ const TeamForm = ({
 						className={classNameLabel}
 						field="stadiumCapacity"
 						fieldToggles={fieldToggles}
-						text="Stadium Capacity"
+						text={college ? "Arena Capacity" : "Stadium Capacity"}
 						htmlFor={fieldId("stadiumCapacity")}
 					/>
 					<input
@@ -387,7 +392,9 @@ const TeamForm = ({
 							/>
 						</>
 					) : (
-						<div className={classNameLabel}>Jersey</div>
+						<div className={classNameLabel}>
+							{college ? "Colors" : "Jersey"}
+						</div>
 					)}
 					<div className="input-group">
 						{([0, 1, 2] as const).map((j) => (
@@ -395,7 +402,9 @@ const TeamForm = ({
 								key={j}
 								disabled={isDisabled("colors")}
 								onClick={async () => {
-									await ensureFace();
+									if (!college) {
+										await ensureFace();
+									}
 								}}
 								onChange={(value) => {
 									handleInputChange(`colors${j}`, {
@@ -413,7 +422,7 @@ const TeamForm = ({
 							/>
 						))}
 						<select
-							className="form-select"
+							className={college ? "d-none" : "form-select"}
 							disabled={isDisabled("jersey")}
 							onMouseDown={async () => {
 								// Runs when select is opened
@@ -477,7 +486,23 @@ const TeamForm = ({
 					</div>
 				) : null}
 			</div>
-			{!hideStatus ? (
+			{college ? (
+				<div className={classNamesCol[9]}>
+					<div className="mb-3">
+						<label className={classNameLabel} htmlFor={fieldId("prestige")}>
+							Prestige
+						</label>
+						<input
+							id={fieldId("prestige")}
+							type="text"
+							className="form-control"
+							disabled={disablePop}
+							onChange={(e) => handleInputChange("prestige", e)}
+							value={String((t as { prestige?: unknown }).prestige ?? "")}
+						/>
+					</div>
+				</div>
+			) : !hideStatus ? (
 				<div className={classNamesCol[9]}>
 					<div className="mb-3">
 						<label className={classNameLabel} htmlFor={fieldId("disabled")}>

@@ -227,7 +227,7 @@ export const realignConferences = async () => {
 	if (!g.get("collegeRealignment")) {
 		return;
 	}
-	const confs = g.get("collegeConfs") ?? [];
+	const confs = (g.get("collegeConfs") ?? []).filter((conf) => !conf.retired);
 	const schools = await idb.cache.schools.getAll();
 	if (confs.length === 0 || schools.length === 0) {
 		return;

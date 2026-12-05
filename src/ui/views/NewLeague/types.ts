@@ -18,6 +18,8 @@ export type NewLeagueTeam = {
 	jersey?: string;
 	cid: number;
 	did: number;
+	// A school's prestige (Manage Confs for the college level).
+	prestige?: number;
 
 	// From UpsertTeamModal
 	players?: Player[];

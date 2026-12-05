@@ -278,6 +278,7 @@ const SettingsForm = ({
 	hasPlayers,
 	newLeague,
 	realPlayers,
+	collegeLevelNewLeague,
 	saveDisabled,
 	saveText = "Save settings",
 	initialSettings,
@@ -297,6 +298,8 @@ const SettingsForm = ({
 	onUpdateExtra?: () => void;
 	hasPlayers?: boolean;
 	newLeague?: boolean;
+	// New League's college page: the college settings show.
+	collegeLevelNewLeague?: boolean;
 	realPlayers?: boolean;
 	saveDisabled?: boolean;
 	saveText?: string;
@@ -331,7 +334,9 @@ const SettingsForm = ({
 	const collegeLeague = useLocal(["college"]).college;
 	const college = collegeLeague && !newLeague;
 	// A pro league running its college level.
-	const collegeLevel = useLocal(["collegeLevel"]).collegeLevel && !newLeague;
+	const collegeLevelLocal = useLocal(["collegeLevel"]).collegeLevel;
+	const collegeLevel =
+		(collegeLevelLocal && !newLeague) || !!collegeLevelNewLeague;
 	// (What only the new interface shows.)
 	const newInterface = useLocal(["newInterface"]).newInterface;
 

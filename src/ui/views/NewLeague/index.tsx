@@ -771,6 +771,7 @@ const NewLeague = (props: View<"newLeague">) => {
 
 	const importing = props.lid !== undefined;
 
+
 	const [state, dispatch] = useReducer(
 		reducer,
 		props,
@@ -867,6 +868,18 @@ const NewLeague = (props: View<"newLeague">) => {
 		},
 	);
 
+	// The college page: the school the user coaches, and his pro team, if any
+	// (none: every pro team is the computer's, spectator mode).
+	const college = props.type === "college";
+	const schools = props.schools ?? [];
+	const [sid, setSid] = useState(() => {
+		const prev = Number(safeLocalStorage.getItem("prevSchoolSid"));
+		return schools.some((s) => s.sid === prev)
+			? prev
+			: (schools.length > 0 ? choice(schools).sid : 0);
+	});
+	const [proTeam, setProTeam] = useState(false);
+
 	let title: string;
 	if (importing) {
 		title = "Import League";
@@ -878,6 +891,8 @@ const NewLeague = (props: View<"newLeague">) => {
 		title = "New Legends League";
 	} else if (props.type === "crossEra") {
 		title = "New Cross-Era League";
+	} else if (props.type === "college") {
+		title = "New College League";
 	} else {
 		title = "New Real Players League";
 	}
@@ -911,10 +926,12 @@ const NewLeague = (props: View<"newLeague">) => {
 		});
 
 		// If no settingsOverride, then use difficulty from state, since user may have selected a new value
-		const settings = settingsOverride ?? {
+		const settings0 = settingsOverride ?? {
 			...effectiveSettings,
 			difficulty: state.difficulty,
 		};
+		const settings =
+			college && !proTeam ? { ...settings0, spectator: true } : settings0;
 
 		const actualShuffleRosters = state.keptKeys.includes("players")
 			? settings.randomization === "shuffle"
@@ -985,7 +1002,11 @@ const NewLeague = (props: View<"newLeague">) => {
 					version: state.basicInfo?.version,
 				},
 				leagueCreationID,
+				collegeSid: college ? sid : undefined,
 			});
+			if (college) {
+				safeLocalStorage.setItem("prevSchoolSid", String(sid));
+			}
 
 			// This lid's sync destiny is decided HERE, explicitly. A room code joins
 			// that room once the league loads (pendingJoin marks it as an explicit,
@@ -1290,6 +1311,7 @@ const NewLeague = (props: View<"newLeague">) => {
 					hasPlayers={state.keptKeys.includes("players")}
 					// Don't want legends for this!
 					realPlayers={state.customize === "real"}
+					collegeLevel={college}
 				/>
 			</m.div>
 		);
@@ -1340,6 +1362,8 @@ const NewLeague = (props: View<"newLeague">) => {
 	}
 
 	const sortedDisplayedTeams = orderBy(displayedTeams, ["region", "name"]);
+	const sortedSchools = orderBy(schools, ["region", "name"]);
+	const school = schools.find((s) => s.sid === sid);
 
 	return (
 		<>
@@ -1614,36 +1638,96 @@ const NewLeague = (props: View<"newLeague">) => {
 								</div>
 							) : null}
 
+							{college ? (
+								<div className="mb-3">
+									<label
+										htmlFor="new-league-school"
+										className="form-label me-2"
+									>
+										Pick your school
+									</label>
+									<NextPrevButtons
+										currentItem={sortedSchools.find((s) => s.sid === sid)}
+										items={sortedSchools}
+										onChange={(s) => {
+											setSid(s.sid);
+										}}
+									/>
+									<div className="input-group mb-1">
+										<select
+											id="new-league-school"
+											className="form-select"
+											value={sid}
+											onChange={(event) => {
+												setSid(Number.parseInt(event.target.value));
+											}}
+										>
+											{sortedSchools.map((s) => (
+												<option key={s.sid} value={s.sid}>
+													{s.region} {s.name}
+												</option>
+											))}
+										</select>
+										<button
+											className="btn btn-light-bordered"
+											type="button"
+											onClick={() => {
+												setSid(choice(schools).sid);
+											}}
+										>
+											Random
+										</button>
+									</div>
+									{school ? (
+										<span className="text-body-secondary">
+											Conference: {school.conf}
+											<br />
+											Prestige: {school.prestige} (#{school.prestigeRank})
+										</span>
+									) : null}
+								</div>
+							) : null}
+
 							<div className="mb-3">
 								<label htmlFor="new-league-team" className="form-label me-2">
-									Pick your team
+									{college ? "Pro team" : "Pick your team"}
 								</label>
-								<NextPrevButtons
-									currentItem={sortedDisplayedTeams.find(
-										(t) => t.tid === state.tid,
-									)}
-									items={sortedDisplayedTeams}
-									onChange={(newTeam) => {
-										dispatch({
-											type: "setTid",
-											tid: newTeam.tid,
-										});
-									}}
-									disabled={disableWhileLoadingLeagueFile}
-								/>
+								{college ? null : (
+									<NextPrevButtons
+										currentItem={sortedDisplayedTeams.find(
+											(t) => t.tid === state.tid,
+										)}
+										items={sortedDisplayedTeams}
+										onChange={(newTeam) => {
+											dispatch({
+												type: "setTid",
+												tid: newTeam.tid,
+											});
+										}}
+										disabled={disableWhileLoadingLeagueFile}
+									/>
+								)}
 								<div className="input-group mb-1">
 									<select
 										id="new-league-team"
 										className="form-select"
 										disabled={disableWhileLoadingLeagueFile}
-										value={state.tid}
+										value={college && !proTeam ? -1 : state.tid}
 										onChange={(event) => {
+											const tid = Number.parseInt(event.target.value);
+											if (college) {
+												setProTeam(tid >= 0);
+												if (tid < 0) {
+													return;
+												}
+											}
 											dispatch({
 												type: "setTid",
-												tid: Number.parseInt(event.target.value),
+												tid,
 											});
 										}}
 									>
+										{college ? <option value={-1}>None</option> : null}
 										{sortedDisplayedTeams.map((t) => {
 											return (
 												<option key={t.tid} value={t.tid}>
@@ -1675,13 +1759,16 @@ const NewLeague = (props: View<"newLeague">) => {
 										type="button"
 										onClick={() => {
 											const t = choice(displayedTeams);
+											if (college) {
+												setProTeam(true);
+											}
 											dispatch({ type: "setTid", tid: t.tid });
 										}}
 									>
 										Random
 									</button>
 								</div>
-								{!effectiveSettings.equalizeRegions ? (
+								{college && !proTeam ? null : !effectiveSettings.equalizeRegions ? (
 									<PopText
 										className="text-body-secondary"
 										tid={state.tid}
@@ -1726,7 +1813,7 @@ const NewLeague = (props: View<"newLeague">) => {
 								) : null}
 							</div>
 
-							<div className="mb-3">
+							<div className={college && !proTeam ? "d-none" : "mb-3"}>
 								<label className="form-label" htmlFor="new-league-difficulty">
 									Difficulty
 								</label>

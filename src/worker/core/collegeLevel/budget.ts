@@ -267,7 +267,7 @@ export const updateSchoolBudget = async ({
 	autoTicketPrice: boolean;
 }) => {
 	const sid = g.get("userSid");
-	if (sid === undefined || !coachedSids().has(sid) || g.get("spectator")) {
+	if (sid === undefined || !coachedSids().has(sid)) {
 		return;
 	}
 	const s = await idb.cache.schools.get(sid);

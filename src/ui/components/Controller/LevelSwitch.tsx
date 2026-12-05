@@ -98,6 +98,10 @@ const statsPageUrl = (
 			? helpers.leagueUrl(["playoffs", season, "college"])
 			: helpers.leagueUrl(["playoffs", season]);
 	}
+	if (idLoaded === "manageConfs" || idLoaded === "manageTeams") {
+		const page = idLoaded === "manageConfs" ? "manage_confs" : "manage_teams";
+		return helpers.leagueUrl(toCollege ? [page, "college"] : [page]);
+	}
 	if (idLoaded === "transactions" || idLoaded === "news") {
 		return helpers.leagueUrl([idLoaded, toCollege ? "college" : "all", season]);
 	}

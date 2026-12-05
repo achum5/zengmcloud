@@ -143,8 +143,7 @@ export const schoolFinances = async (tid: number, show: string) => {
 		.sort((a, b) => b - a);
 	const editable =
 		g.get("userSid") === sid &&
-		(g.get("collegeUserSids") ?? []).includes(sid) &&
-		!g.get("spectator");
+		(g.get("collegeUserSids") ?? []).includes(sid);
 
 	return {
 		tid,

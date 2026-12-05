@@ -41,7 +41,7 @@ export const playingTimeOf = (school: School | undefined, pid: number) =>
 // The school whose lineup this device's user may change.
 const ownSchool = async (sid: number) => {
 	const s = await idb.cache.schools.get(sid);
-	if (!s || g.get("userSid") !== sid || !coached(s) || g.get("spectator")) {
+	if (!s || g.get("userSid") !== sid || !coached(s)) {
 		throw new Error("Not your school");
 	}
 	return s;

@@ -18,6 +18,11 @@ export type CollegeConf = {
 	abbrev: string;
 	// 1 power, 2 high-major, 3 mid-major, 4 low-major.
 	tier: 1 | 2 | 3 | 4;
+	// Its logo (Manage Confs), if it has one.
+	imgURL?: string;
+	// Deleted in Manage Confs: kept only so past seasons' standings and
+	// events can still name it. No school is in it.
+	retired?: true;
 };
 
 export type School = {

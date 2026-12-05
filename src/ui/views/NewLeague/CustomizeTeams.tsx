@@ -26,6 +26,14 @@ import { countBy, last, orderBy } from "../../../common/utils.ts";
 import type { Continent } from "../../../common/geographicCoordinates.ts";
 import { REAL_PLAYERS_INFO } from "../../../common/constants.ts";
 
+// College conference tiers, 1 to 4.
+export const COLLEGE_TIER_NAMES = [
+	"Power",
+	"High-major",
+	"Mid-major",
+	"Low-major",
+] as const;
+
 export const makeTIDsSequential = <T extends { tid: number }>({
 	teams,
 	rewriteTids,
@@ -160,6 +168,8 @@ type Action =
 			name: string;
 			abbrev?: string;
 			imgURL?: string;
+			// A college conference's tier.
+			tier?: number;
 	  }
 	| {
 			type: "renameDiv";
@@ -198,6 +208,9 @@ type Action =
 export const makeReducer = (
 	rewriteTids: boolean,
 	setDirty?: Dispatch<SetStateAction<boolean>>,
+	// College conferences keep their cids, which their past seasons point at
+	// (ManageConfs).
+	keepCids?: boolean,
 ) => {
 	return (state: State, action: Action): State => {
 		if (setDirty) {
@@ -289,6 +302,10 @@ export const makeReducer = (
 						}
 
 						const next: Conf = { cid: conf.cid, name: action.name };
+						const tier = action.tier ?? conf.tier;
+						if (tier !== undefined) {
+							next.tier = tier;
+						}
 						const abbrev = action.abbrev?.trim();
 						if (abbrev) {
 							next.abbrev = abbrev;
@@ -341,6 +358,10 @@ export const makeReducer = (
 				}
 
 				const newConfs = arrayMove(state.confs, oldIndex, newIndex);
+
+				if (keepCids) {
+					return { ...state, confs: newConfs };
+				}
 
 				return makeCIDsSequential({
 					confs: newConfs,
@@ -449,6 +470,10 @@ export const makeReducer = (
 				}
 
 				const newConfs = state.confs.filter((conf) => conf.cid !== action.cid);
+
+				if (keepCids) {
+					return { confs: newConfs, divs: newDivs, teams: newTeams };
+				}
 
 				return makeCIDsSequential({
 					confs: newConfs,
@@ -625,7 +650,14 @@ const CardHeader = ({
 	identity?: {
 		abbrev: string | undefined;
 		imgURL: string | undefined;
-		onEdit: (fields: { name: string; abbrev: string; imgURL: string }) => void;
+		// A college conference's tier (1 power to 4 low-major).
+		tier?: number;
+		onEdit: (fields: {
+			name: string;
+			abbrev: string;
+			imgURL: string;
+			tier?: number;
+		}) => void;
 	};
 }) => {
 	const [renaming, setRenaming] = useState(false);
@@ -636,6 +668,7 @@ const CardHeader = ({
 	const [controlledImgURL, setControlledImgURL] = useState(
 		identity?.imgURL ?? "",
 	);
+	const [controlledTier, setControlledTier] = useState(identity?.tier);
 
 	return (
 		<div className={clsx("card-header", renaming ? "p-1" : "px-2")}>
@@ -649,13 +682,20 @@ const CardHeader = ({
 								name: controlledName,
 								abbrev: controlledAbbrev,
 								imgURL: controlledImgURL,
+								tier: controlledTier,
 							});
 						} else {
 							onRename(controlledName);
 						}
 						setRenaming(false);
 					}}
-					style={{ maxWidth: identity ? 640 : 300 }}
+					style={{
+						maxWidth: identity
+							? identity.tier !== undefined
+								? 820
+								: 640
+							: 300,
+					}}
 				>
 					<input
 						ref={selectOnMount}
@@ -692,6 +732,23 @@ const CardHeader = ({
 									setControlledImgURL(event.target.value);
 								}}
 							/>
+							{controlledTier !== undefined ? (
+								<select
+									className="form-select"
+									title="Tier"
+									value={controlledTier}
+									style={{ flex: "0 1 140px" }}
+									onChange={(event) => {
+										setControlledTier(Number(event.target.value));
+									}}
+								>
+									{COLLEGE_TIER_NAMES.map((tierName, i) => (
+										<option key={i} value={i + 1}>
+											{tierName}
+										</option>
+									))}
+								</select>
+							) : null}
 						</>
 					) : null}
 					<button type="submit" className="btn btn-primary">
@@ -724,6 +781,11 @@ const CardHeader = ({
 						{identity?.abbrev ? (
 							<span className="text-body-secondary small">
 								{identity.abbrev}
+							</span>
+						) : null}
+						{identity?.tier !== undefined ? (
+							<span className="text-body-secondary small">
+								{COLLEGE_TIER_NAMES[identity.tier - 1]}
 							</span>
 						) : null}
 					</button>
@@ -897,6 +959,7 @@ const Division = ({
 
 const Conference = ({
 	allowDeleteTeams,
+	college,
 	conf,
 	confs,
 	divs,
@@ -909,6 +972,7 @@ const Conference = ({
 	abbrevsUsedMultipleTimes,
 }: {
 	allowDeleteTeams: boolean;
+	college?: boolean;
 	conf: Conf;
 	confs: Conf[];
 	divs: Div[];
@@ -921,12 +985,18 @@ const Conference = ({
 	abbrevsUsedMultipleTimes: string[];
 }) => {
 	const children = divs.filter((div) => div.cid === conf.cid);
+	// College: its schools, straight under the conference (no divisions).
+	const schools = college ? teams.filter((t) => t.cid === conf.cid) : [];
 
 	return (
 		<div className="card mb-2">
 			<CardHeader
 				name={conf.name}
 				onDelete={async () => {
+					if (college && schools.length === 0) {
+						dispatch({ type: "deleteConf", cid: conf.cid });
+						return;
+					}
 					if (children.length === 0) {
 						dispatch({ type: "deleteConf", cid: conf.cid });
 					} else {
@@ -934,10 +1004,10 @@ const Conference = ({
 							.filter((conf2) => conf2.cid !== conf.cid)
 							.map((conf2) => ({
 								key: conf2.cid,
-								text: `Move divisions to "${conf2.name}" conference`,
+								text: `Move ${college ? "schools" : "divisions"} to "${conf2.name}" conference`,
 							}));
 						const { proceed, key } = await confirmDeleteWithChildren({
-							text: `When the "${conf.name}" conference is deleted, what should happen to its divisions?`,
+							text: `When the "${conf.name}" conference is deleted, what should happen to its ${college ? "schools" : "divisions"}?`,
 							deleteButtonText: "Delete conference",
 							deleteChildrenText: allowDeleteTeams
 								? `Delete all divisions in the "${conf.name}" conference`
@@ -965,13 +1035,50 @@ const Conference = ({
 				identity={{
 					abbrev: conf.abbrev,
 					imgURL: conf.imgURL,
-					onEdit: ({ name, abbrev, imgURL }) => {
-						dispatch({ type: "editConf", cid: conf.cid, name, abbrev, imgURL });
+					tier: college ? (conf.tier ?? 3) : undefined,
+					onEdit: ({ name, abbrev, imgURL, tier }) => {
+						dispatch({
+							type: "editConf",
+							cid: conf.cid,
+							name,
+							abbrev,
+							imgURL,
+							tier,
+						});
 					},
 				}}
 			/>
 
-			<div className="row mx-0">
+			{college ? (
+				<ul className="list-group list-group-flush row flex-row mx-0">
+					{schools.map((t) => (
+						<li
+							key={t.tid}
+							className="list-group-item d-flex px-2 col-sm-6 col-lg-4"
+						>
+							<div className="me-auto">
+								{t.region} {t.name}{" "}
+								<span
+									className={
+										abbrevsUsedMultipleTimes.includes(t.abbrev)
+											? "text-danger"
+											: undefined
+									}
+								>
+									({t.abbrev})
+								</span>
+							</div>
+							<EditButton
+								onClick={() => {
+									editTeam(t.tid, t.did);
+								}}
+							/>
+						</li>
+					))}
+				</ul>
+			) : null}
+
+			<div className={college ? "d-none" : "row mx-0"}>
 				{children.map((div, i) => (
 					<div className="col-sm-6 col-md-4" key={div.did}>
 						<Division
@@ -991,7 +1098,7 @@ const Conference = ({
 				))}
 			</div>
 
-			<div className="card-body p-0 m-2 d-flex">
+			<div className={college ? "d-none" : "card-body p-0 m-2 d-flex"}>
 				<button
 					className="btn btn-light-bordered ms-auto"
 					onClick={() => {
@@ -1010,6 +1117,7 @@ const Conference = ({
 
 export const Conferences = ({
 	allowDeleteTeams,
+	college,
 	confs,
 	divs,
 	teams,
@@ -1019,6 +1127,8 @@ export const Conferences = ({
 	abbrevsUsedMultipleTimes,
 }: {
 	allowDeleteTeams: boolean;
+	// College conferences: schools straight under each, and a tier.
+	college?: boolean;
 	confs: Conf[];
 	divs: Div[];
 	teams: NewLeagueTeamWithoutRank[];
@@ -1032,6 +1142,7 @@ export const Conferences = ({
 			{confs.map((conf, i) => (
 				<Conference
 					key={conf.cid}
+					college={college}
 					conf={conf}
 					confs={confs}
 					divs={divs}

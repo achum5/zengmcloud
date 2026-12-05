@@ -5,7 +5,7 @@ import { Dropdown, Nav } from "react-bootstrap";
 import { helpers } from "../util/helpers.ts";
 import { useLocal } from "../util/local.ts";
 import { useCollegeTeamTid } from "./Controller/LevelSwitch.tsx";
-import { forSchool } from "../util/menuItemLinks.ts";
+import { forCollegeSide, forSchool } from "../util/menuItemLinks.ts";
 import { hiddenForLeagueType } from "../util/menuItems.tsx";
 import type {
 	MenuItemLink,
@@ -152,7 +152,10 @@ const MenuItem = ({
 		"socialFeed",
 	]);
 	const collegeSideTid = useCollegeTeamTid();
-	const menuItem = forSchool(menuItemIn, collegeTeamTid);
+	const menuItem = forCollegeSide(
+		forSchool(menuItemIn, collegeTeamTid),
+		collegeSideTid !== undefined,
+	);
 
 	if (menuItem === null) {
 		return null;

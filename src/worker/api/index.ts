@@ -340,8 +340,6 @@ import { formatPlayerAwardName } from "../../common/awards.ts";
 import { formatScheduleForEditor } from "../views/scheduleEditor.ts";
 import type { KeyboardShortcutsLocal } from "../../ui/util/keyboardShortcuts.ts";
 import { getNumPlayoffTeamsRaw } from "../core/season/getNumPlayoffTeams.ts";
-import { getDefaultSettings } from "../views/newLeague.ts";
-import { COLLEGE_SETTINGS, getCollegeTeams } from "../core/college/setup.ts";
 import {
 	collegeRecruitAction,
 	collegeSetAutoRecruit,
@@ -457,6 +455,12 @@ import { augmentOffers } from "../views/trade.ts";
 import { getTeamColors } from "../util/getTeamColors.ts";
 import { setAutoSave } from "../core/league/setAutoSave.ts";
 import { enableCollegeLevel } from "../core/collegeLevel/index.ts";
+import { startCollegeLeague } from "../core/collegeLevel/newLeague.ts";
+import {
+	type SchoolEdit,
+	updateCollegeConfs,
+	updateSchools,
+} from "../core/collegeLevel/manage.ts";
 import type { SchoolRecruitAction } from "../core/collegeLevel/recruiting.ts";
 import { collegeBoardAction } from "../core/collegeLevel/actions.ts";
 import { schoolLineupAction } from "../core/collegeLevel/lineup.ts";
@@ -993,6 +997,7 @@ const createLeague = async (
 		fromFile,
 		startingSeasonFromInput,
 		leagueCreationID,
+		collegeSid,
 	}: {
 		name: string;
 		tid: number;
@@ -1022,6 +1027,9 @@ const createLeague = async (
 		};
 		startingSeasonFromInput: string | undefined;
 		leagueCreationID: string;
+		// New League's college page: the school the user coaches (the league
+		// runs its college level from the start).
+		collegeSid?: number;
 	},
 	conditions: Conditions,
 ): Promise<number> => {
@@ -1254,6 +1262,11 @@ const createLeague = async (
 
 		if (settings.giveMeWorstRoster) {
 			await league.swapWorstRoster(false);
+		}
+
+		if (collegeSid !== undefined) {
+			setLeagueCreationStatus("Adding schools...");
+			await startCollegeLeague(collegeSid);
 		}
 
 		return lid;
@@ -3163,53 +3176,6 @@ const triviaNewTeamRound = async (options: TeamTriviaOptions | undefined) => {
 // per visit and cached in the UI - it only moves when a season finishes.
 const triviaTeamCatalog = async () => {
 	return getTeamTriviaCatalog();
-};
-
-// A brand new college league: every D1 school, college rules, no money.
-const createCollegeLeague = async (
-	{
-		name,
-		tid,
-		leagueCreationID,
-	}: {
-		name: string;
-		tid: number;
-		leagueCreationID: string;
-	},
-	conditions: Conditions,
-) => {
-	const { confs, divs, teams } = getCollegeTeams();
-	const settings = {
-		...getDefaultSettings(),
-		...COLLEGE_SETTINGS,
-	} as unknown as NewLeagueSettings;
-	return createLeague(
-		{
-			name,
-			tid,
-			file: undefined,
-			url: undefined,
-			shuffleRosters: false,
-			importLid: undefined,
-			getLeagueOptions: undefined,
-			keptKeys: [],
-			confs,
-			divs,
-			teamsFromInput: teams,
-			settings,
-			fromFile: {
-				gameAttributes: undefined,
-				hasRookieContracts: true,
-				maxGid: undefined,
-				startingSeason: undefined,
-				teams: undefined,
-				version: undefined,
-			},
-			startingSeasonFromInput: undefined,
-			leagueCreationID,
-		},
-		conditions,
-	);
 };
 
 // College recruiting: the user's moves on the recruiting board.
@@ -6243,6 +6209,18 @@ const updateMultiTeamMode = async (gameAttributes: {
 	await toUI("realtimeUpdate", [["gameAttributes"]]);
 };
 
+// Manage Teams and Manage Confs for schools (collegeLevel/manage.ts).
+const updateSchoolInfo = async ({ schools }: { schools: SchoolEdit[] }) => {
+	await updateSchools(schools);
+	await toUI("realtimeUpdate", [["gameAttributes"]]);
+};
+const updateCollegeConfsApi = async (
+	args: Parameters<typeof updateCollegeConfs>[0],
+) => {
+	await updateCollegeConfs(args);
+	await toUI("realtimeUpdate", [["gameAttributes"]]);
+};
+
 // League Settings' Apply School Info (collegeLevel/schoolInfo.ts).
 const applySchoolInfoNow = async () => {
 	const result = await applySchoolInfo();
@@ -9057,7 +9035,6 @@ const api = {
 		triviaNewTeamRound,
 		triviaTeamCatalog,
 		triviaSpinQuestion,
-		createCollegeLeague,
 		collegeRecruitAction: collegeRecruitActionApi,
 		collegeSchoolRecruitAction,
 		collegeStayAction: collegeStayActionApi,
@@ -9226,6 +9203,8 @@ const api = {
 		realTeamInfoListed,
 		applySchoolInfoNow,
 		schoolInfoListed,
+		updateSchoolInfo,
+		updateCollegeConfs: updateCollegeConfsApi,
 		updateTrade,
 		upgrade65,
 		upgrade65Estimate,

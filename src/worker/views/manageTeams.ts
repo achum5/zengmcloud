@@ -3,10 +3,24 @@ import { DEFAULT_JERSEY } from "../../common/constants.ts";
 import { orderBy } from "../../common/utils.ts";
 import { defineView } from "../util/defineView.ts";
 import { team } from "../core/index.ts";
+import type { RouteParams } from "../../ui/router/types.ts";
+import { collegeManageTeams } from "./collegeManage.ts";
+
+const processInputs = (params: RouteParams<"manageTeams">) => ({
+	college: params.type === "college",
+});
 
 export default defineView({
 	id: "manageTeams",
-	load: async () => {
+	processInputs,
+	load: async ({ inputs }) => {
+		if (inputs.college && g.get("collegeLevel")) {
+			return {
+				autoRelocate: false,
+				...(await collegeManageTeams()),
+			};
+		}
+
 		const teams = (
 			await team.getFormattedAll({
 				attrs: [
@@ -57,6 +71,7 @@ export default defineView({
 
 		return {
 			autoRelocate: !!g.get("autoRelocate"),
+			college: false as const,
 			confs: g.get("confs"),
 			divs: g.get("divs"),
 			teams: orderBy(teams, [

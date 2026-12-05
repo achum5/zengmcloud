@@ -1,6 +1,9 @@
 import { confByCid } from "../../common/confs.ts";
 import { collegeSeat as getCollegeSeat } from "../core/college/coach.ts";
-import { collegeNilBudget as nilBudgetFor } from "../../common/college.ts";
+import {
+	collegeNilBudget as nilBudgetFor,
+	schoolUrlPart,
+} from "../../common/college.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import { player, season, team } from "../core/index.ts";
 import { idb } from "../db/index.ts";
@@ -709,8 +712,27 @@ const updateSocial = async ({ updateEvents }: ViewArgs) => {
 	}
 };
 
+// A college-only league (New League's college page: no pro team, spectator
+// mode) opens on the coach's school.
+const processInputs = () => {
+	const sid = g.get("userSid");
+	if (g.get("collegeLevel") && g.get("spectator") && sid !== undefined) {
+		const s = g.get("schoolInfoCache")[sid];
+		if (s) {
+			return {
+				redirectUrl: helpers.leagueUrl([
+					"roster",
+					schoolUrlPart({ abbrev: s.abbrev, sid }),
+				]),
+			};
+		}
+	}
+	return {};
+};
+
 export default defineView({
 	id: "leagueDashboard",
+	processInputs,
 	load: async (args) => {
 		// Woo TypeScript, gotta break this up into 3 parts or it just says fuck it and calls it any
 		const part1 = Object.assign(

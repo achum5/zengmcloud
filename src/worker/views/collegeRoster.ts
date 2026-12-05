@@ -92,8 +92,7 @@ export const schoolRoster = async ({
 	const editable =
 		current &&
 		g.get("userSid") === sid &&
-		isCoachedSchool(school) &&
-		!g.get("spectator");
+		isCoachedSchool(school);
 
 	const statRows = await getSchoolStats(sid, season);
 	const statsByPid = new Map(

@@ -22,12 +22,16 @@ import { StickyBottomButtons } from "../components/StickyBottomButtons.tsx";
 import type { NewLeagueTeamWithoutRank } from "./NewLeague/types.ts";
 import { Modal } from "../components/Modal.tsx";
 import TeamForm, { getNumTeamsByDid } from "./ManageTeams/TeamForm.tsx";
-import { nextSeasonWarning } from "./ManageTeams/index.tsx";
+import {
+	collegeNextSeasonWarning,
+	nextSeasonWarning,
+} from "./ManageTeams/index.tsx";
 import { useBlocker } from "../hooks/useBlocker.ts";
 import { confsDivsTeamsProblem } from "../../common/confs.ts";
 import { setTeamFormValue } from "./ManageTeams/teamFormValues.ts";
 
 const EditTeamModal = ({
+	college,
 	t,
 	confs,
 	divs,
@@ -35,6 +39,7 @@ const EditTeamModal = ({
 	onSave,
 	teams,
 }: {
+	college?: boolean;
 	t: NewLeagueTeamWithoutRank | undefined;
 	confs: NonEmptyArray<Conf>;
 	divs: NonEmptyArray<Div>;
@@ -57,6 +62,7 @@ const EditTeamModal = ({
 				did: string;
 				imgURL: string;
 				imgURLSmall: string;
+				prestige?: string;
 		  }
 		| undefined
 	>();
@@ -71,6 +77,7 @@ const EditTeamModal = ({
 			did: String(t.did),
 			imgURL: t.imgURL ?? "",
 			imgURLSmall: t.imgURLSmall ?? "",
+			prestige: t.prestige === undefined ? undefined : String(t.prestige),
 		});
 	}
 
@@ -113,13 +120,16 @@ const EditTeamModal = ({
 				controlledTeam.imgURLSmall === ""
 					? undefined
 					: controlledTeam.imgURLSmall,
+			...(controlledTeam.prestige !== undefined
+				? { prestige: helpers.localeParseFloat(controlledTeam.prestige) }
+				: undefined),
 		});
 	};
 
 	return (
 		<Modal size="lg" show={!!t} onHide={onCancel} enforceFocus={enforceFocus}>
 			<Modal.Header closeButton>
-				<Modal.Title>Edit team</Modal.Title>
+				<Modal.Title>{college ? "Edit school" : "Edit team"}</Modal.Title>
 			</Modal.Header>
 			<Modal.Body>
 				<form
@@ -155,6 +165,7 @@ const EditTeamModal = ({
 							disableStadiumCapacity={!godMode}
 							numTeamsByDid={numTeamsByDid}
 							t={controlledTeam}
+							college={college}
 						/>
 					</div>
 					<button className="d-none" type="submit" />
@@ -169,24 +180,56 @@ const EditTeamModal = ({
 					onClick={save}
 					disabled={!controlledTeam}
 				>
-					Save team
+					{college ? "Save school" : "Save team"}
 				</button>
 			</Modal.Footer>
 		</Modal>
 	);
 };
 
-const ManageConfs = ({
-	actualPhase,
-	autoRelocate,
-	initialConfs,
-	initialDivs,
-	initialTeams,
-}: View<"manageConfs">) => {
+// College: each conference is one division (did = cid), which the page
+// leaves out; after every edit the divisions are made that again, so a
+// school's division is always its conference. A conference added gets a cid
+// no conference ever had (firstFreeCid).
+type Reducer = ReturnType<typeof makeReducer>;
+type ConfsState = Parameters<Reducer>[0];
+const collegeReducer =
+	(base: Reducer, firstFreeCid: number): Reducer =>
+	(state, action) => {
+		let next = base(state, action);
+		if (action.type === "addConf") {
+			const added = next.confs.at(-1)!;
+			const cid = Math.max(
+				added.cid,
+				firstFreeCid,
+				...state.confs.map((conf) => conf.cid + 1),
+			);
+			next = {
+				...next,
+				confs: [...next.confs.slice(0, -1), { ...added, cid, tier: 3 }],
+			};
+		}
+		return {
+			confs: next.confs,
+			divs: next.confs.map((conf) => ({
+				did: conf.cid,
+				cid: conf.cid,
+				name: conf.name,
+			})),
+			teams: next.teams.map((t) => ({ ...t, did: t.cid })),
+		} satisfies ConfsState;
+	};
+
+const ManageConfs = (props: View<"manageConfs">) => {
+	const { actualPhase, autoRelocate, initialConfs, initialDivs, initialTeams } =
+		props;
+	const college = props.college;
 	const { setDirty } = useBlocker();
 
 	const [{ confs, divs, teams }, dispatch] = useReducer(
-		makeReducer(false, setDirty),
+		college
+			? collegeReducer(makeReducer(false, setDirty, true), props.firstFreeCid)
+			: makeReducer(false, setDirty),
 		{
 			confs: [...initialConfs],
 			divs: [...initialDivs],
@@ -215,13 +258,20 @@ const ManageConfs = ({
 
 	return (
 		<>
-			{actualPhase >= PHASE.PLAYOFFS ? (
+			{college ? (
+				props.confChangesNextSeason ? (
+					<p className="alert alert-warning d-inline-block">
+						{collegeNextSeasonWarning}
+					</p>
+				) : null
+			) : actualPhase >= PHASE.PLAYOFFS ? (
 				<p className="alert alert-warning d-inline-block">
 					{nextSeasonWarning}
 				</p>
 			) : null}
 
 			<Conferences
+				college={college}
 				confs={confs}
 				divs={divs}
 				teams={teams}
@@ -253,6 +303,42 @@ const ManageConfs = ({
 						const problem = confsDivsTeamsProblem(confs, divs, teams);
 						if (problem) {
 							showNotification({ type: "error", text: problem });
+							return;
+						}
+
+						if (college) {
+							await run(async () => {
+								await toWorker("main", "updateCollegeConfs", {
+									confs: confs.map((conf) => ({
+										cid: conf.cid,
+										name: conf.name,
+										abbrev: conf.abbrev ?? conf.name,
+										imgURL: conf.imgURL,
+										tier: conf.tier ?? 3,
+									})),
+									schools: teams.map((t) => ({
+										tid: t.tid,
+										region: t.region,
+										name: t.name,
+										abbrev: t.abbrev,
+										imgURL: t.imgURL,
+										imgURLSmall: t.imgURLSmall,
+										colors: t.colors ?? DEFAULT_TEAM_COLORS,
+										pop: t.pop,
+										stadiumCapacity:
+											t.stadiumCapacity ?? DEFAULT_STADIUM_CAPACITY,
+										prestige: t.prestige,
+										cid: t.cid,
+									})),
+								});
+								showNotification({
+									type: "success",
+									text: props.confChangesNextSeason
+										? `Saved conferences.<br /><br />${collegeNextSeasonWarning}`
+										: "Saved conferences.",
+								});
+								setDirty(false);
+							});
 							return;
 						}
 
@@ -300,6 +386,7 @@ const ManageConfs = ({
 
 			<EditTeamModal
 				key={editTeam?.tid}
+				college={college}
 				t={editTeam}
 				// Can never actually get down to 0 confs/divs through ManageConfs, but the reducer function is shared with CustomizeTeams where you can!
 				confs={confs as NonEmptyArray<Conf>}

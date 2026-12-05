@@ -11,9 +11,11 @@ import { getNewLeagueLid } from "../util/getNewLeagueLid.ts";
 import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { getMetaAttribute } from "../db/metaAttributes.ts";
+import { newLeagueSchools } from "../core/collegeLevel/newLeague.ts";
 
 const processInputs = (params: RouteParams<"newLeague">) => {
-	let type: "custom" | "random" | "real" | "legends" | "crossEra" = "custom";
+	let type: "custom" | "random" | "real" | "legends" | "crossEra" | "college" =
+		"custom";
 	let lid;
 	if (params.x === "random") {
 		type = "random";
@@ -23,6 +25,8 @@ const processInputs = (params: RouteParams<"newLeague">) => {
 		type = "legends";
 	} else if (params.x === "cross_era") {
 		type = "crossEra";
+	} else if (params.x === "college") {
+		type = "college";
 	} else if (params.x !== undefined) {
 		lid = Number.parseInt(params.x);
 		if (Number.isNaN(lid)) {
@@ -93,6 +97,8 @@ export default defineView({
 			difficulty: defaultSettings.difficulty,
 			name: `League ${newLid}`,
 			realTeamInfo: await getRealTeamInfo(),
+			// A college league: the schools to pick from.
+			schools: type === "college" ? await newLeagueSchools() : undefined,
 			type,
 			godModeLimits,
 			defaultSettings,

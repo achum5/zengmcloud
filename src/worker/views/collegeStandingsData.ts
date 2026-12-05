@@ -13,8 +13,12 @@ const streakText = (streak: number) =>
 
 export const collegeStandings = async (season: number) => {
 	const schools = await getSchools();
-	const confs = g.get("collegeConfs") ?? [];
 	const schoolSeasons = await getSchoolSeasons(season);
+	// A conference deleted since shows only in the seasons it was played.
+	const confs = (g.get("collegeConfs") ?? []).filter(
+		(conf) =>
+			!conf.retired || schoolSeasons.some((ss) => ss.cid === conf.cid),
+	);
 
 	const ranks = new Map<number, number>();
 	const polls = g.get("schoolPolls");
@@ -103,6 +107,7 @@ export const collegeStandings = async (season: number) => {
 			cid: conf.cid,
 			name: conf.name,
 			abbrev: conf.abbrev,
+			imgURL: conf.imgURL,
 		})),
 		divs: confs.map((conf) => ({
 			did: conf.cid,

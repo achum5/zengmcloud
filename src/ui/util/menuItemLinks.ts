@@ -85,3 +85,21 @@ export const forSchool = <
 		path: [menuItem.path[0], helpers.getTeamUrlPart(collegeTeamTid)],
 	} as T;
 };
+
+// On the college side (LevelSwitch), a page with a college version opens it.
+export const forCollegeSide = <
+	T extends MenuItemLink | MenuItemHeader | MenuItemText,
+>(
+	menuItem: T | null,
+	collegeSide: boolean,
+): T | null => {
+	if (
+		!collegeSide ||
+		menuItem === null ||
+		menuItem.type !== "link" ||
+		!menuItem.collegePath
+	) {
+		return menuItem;
+	}
+	return { ...menuItem, path: menuItem.collegePath } as T;
+};

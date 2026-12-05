@@ -43,7 +43,6 @@ export { default as ScoreBug } from "./ScoreBug.tsx";
 export { default as EditTeamGear } from "./EditTeamGear.tsx";
 export { default as EditTeamUniform } from "./EditTeamUniform.tsx";
 export { default as Exhibition } from "./Exhibition/index.tsx";
-export { default as NewCollegeLeague } from "./NewCollegeLeague.tsx";
 export { default as Recruiting } from "./Recruiting.tsx";
 export { default as Retention } from "./Retention.tsx";
 export { default as WalkOns } from "./WalkOns.tsx";

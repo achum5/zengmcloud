@@ -26,6 +26,10 @@ import { HomeCityInput, HomeCityList } from "./HomeCityInput.tsx";
 export const nextSeasonWarning =
 	"Because the regular season is already over, changes will not be fully applied until next season.";
 
+// Schools: the season under way keeps its conferences.
+export const collegeNextSeasonWarning =
+	"Conference changes take effect next season.";
+
 type State = {
 	saving: boolean;
 	teams: View<"manageTeams">["teams"];
@@ -140,6 +144,7 @@ const getUniqueAbbrevsErrorMessage = (teams: { abbrev: string }[]) => {
 
 const ManageTeams = (props: View<"manageTeams">) => {
 	const { godMode, phase } = useLocal(["godMode", "phase"]);
+	const college = props.college;
 
 	const [state, dispatchUnwrapped] = useReducer(reducer, {
 		saving: false,
@@ -151,7 +156,13 @@ const ManageTeams = (props: View<"manageTeams">) => {
 	// Teams' 3D jersey pictures, saved as they're changed rather than with
 	// the rest of the form.
 	const [skins, setSkins] = useState(
-		() => new Map(props.teams.map((t) => [t.tid, t.jerseySkins])),
+		() =>
+			new Map(
+				props.teams.map((t) => [
+					t.tid,
+					"jerseySkins" in t ? t.jerseySkins : undefined,
+				]),
+			),
 	);
 	const [skinsTid, setSkinsTid] = useState<number>();
 	const skinsTeam =
@@ -179,15 +190,38 @@ const ManageTeams = (props: View<"manageTeams">) => {
 		dispatch({ type: "startSaving" });
 
 		try {
-			await toWorker("main", "updateTeamInfo", {
-				teams: state.teams,
-				from: "manageTeams",
-			});
+			let text;
+			if (college) {
+				await toWorker("main", "updateSchoolInfo", {
+					schools: state.teams.map((t) => ({
+						tid: t.tid,
+						region: t.region,
+						name: t.name,
+						abbrev: t.abbrev,
+						imgURL: t.imgURL,
+						imgURLSmall: t.imgURLSmall,
+						colors: t.colors,
+						pop: t.pop,
+						stadiumCapacity: t.stadiumCapacity,
+						prestige: "prestige" in t ? t.prestige : undefined,
+						did: t.did,
+					})),
+				});
+				text = "Saved school info.";
+				if (props.confChangesNextSeason) {
+					text += `<br /><br />${collegeNextSeasonWarning}`;
+				}
+			} else {
+				await toWorker("main", "updateTeamInfo", {
+					teams: state.teams,
+					from: "manageTeams",
+				});
 
-			let text = "Saved team info.";
+				text = "Saved team info.";
 
-			if (phase >= PHASE.PLAYOFFS) {
-				text += `<br /><br />${nextSeasonWarning}`;
+				if (phase >= PHASE.PLAYOFFS) {
+					text += `<br /><br />${nextSeasonWarning}`;
+				}
 			}
 
 			showNotification({
@@ -205,7 +239,7 @@ const ManageTeams = (props: View<"manageTeams">) => {
 		dispatch({ type: "doneSaving" });
 	};
 
-	useTitleBar({ title: "Manage Teams" });
+	useTitleBar({ title: college ? "Manage Schools" : "Manage Teams" });
 
 	if (props.autoRelocate) {
 		return (
@@ -230,7 +264,7 @@ const ManageTeams = (props: View<"manageTeams">) => {
 
 	return (
 		<>
-			{__SPORT === "basketball" ? (
+			{college ? null : __SPORT === "basketball" ? (
 				<div className="d-flex gap-2 mb-3">
 					<a
 						className="btn btn-light-bordered"
@@ -273,21 +307,40 @@ const ManageTeams = (props: View<"manageTeams">) => {
 			{!godMode ? (
 				<div>
 					<span className="alert alert-warning d-inline-block">
-						Enable <a href={helpers.leagueUrl(["god_mode"])}>God Mode</a> to
-						access additional features, such as creating new teams and
-						activating/inactivating existing teams.
+						{college ? (
+							<>
+								Enable{" "}
+								<a href={helpers.leagueUrl(["god_mode"])}>God Mode</a> to edit
+								prestige, population and arena capacity.
+							</>
+						) : (
+							<>
+								Enable{" "}
+								<a href={helpers.leagueUrl(["god_mode"])}>God Mode</a> to
+								access additional features, such as creating new teams and
+								activating/inactivating existing teams.
+							</>
+						)}
 					</span>
 				</div>
 			) : null}
 
-			{godMode ? (
+			{godMode && !college ? (
 				<>
 					<AddRemove dispatch={dispatch} phase={phase} saving={saving} />
 					<h2 className="mt-sm-3">Edit Teams</h2>
 				</>
 			) : null}
 
-			{phase >= PHASE.PLAYOFFS ? (
+			{college ? (
+				props.confChangesNextSeason ? (
+					<div>
+						<span className="alert alert-warning d-inline-block">
+							{collegeNextSeasonWarning}
+						</span>
+					</div>
+				) : null
+			) : phase >= PHASE.PLAYOFFS ? (
 				<div>
 					<span className="alert alert-warning d-inline-block">
 						{nextSeasonWarning}
@@ -310,7 +363,7 @@ const ManageTeams = (props: View<"manageTeams">) => {
 				</div>
 				<div className="col-lg-1">
 					<br />
-					Division
+					{college ? "Conference" : "Division"}
 				</div>
 				<div className="col-lg-1">
 					Population
@@ -318,7 +371,7 @@ const ManageTeams = (props: View<"manageTeams">) => {
 					(millions)
 				</div>
 				<div className="col-lg-1">
-					Stadium
+					{college ? "Arena" : "Stadium"}
 					<br />
 					Capacity
 				</div>
@@ -332,16 +385,16 @@ const ManageTeams = (props: View<"manageTeams">) => {
 				</div>
 				<div className="col-lg-2">
 					<br />
-					Jersey
+					{college ? "Colors" : "Jersey"}
 				</div>
 				<div className="col-lg-1">
 					<br />
-					Status
+					{college ? "Prestige" : "Status"}
 				</div>
 			</div>
 
 			<form onSubmit={handleSubmit}>
-				{__SPORT === "basketball" ? <HomeCityList /> : null}
+				{__SPORT === "basketball" && !college ? <HomeCityList /> : null}
 				<div className="row gx-2">
 					{teams.map((t) => (
 						<Fragment key={t.tid}>
@@ -366,11 +419,12 @@ const ManageTeams = (props: View<"manageTeams">) => {
 								disablePop={!godMode}
 								disableStatus={disableStatus}
 								disableStadiumCapacity={!godMode}
-								moveButton
+								moveButton={!college}
 								numTeamsByDid={numTeamsByDid}
 								t={t}
+								college={college}
 							/>
-							{__SPORT === "basketball" ? (
+							{college ? null : __SPORT === "basketball" ? (
 								<div className="col-12 mb-1 d-flex flex-wrap gap-2">
 									<a
 										className="btn btn-sm btn-light-bordered"
@@ -458,7 +512,7 @@ const ManageTeams = (props: View<"manageTeams">) => {
 					) : null}
 					<div>
 						<button type="submit" className="btn btn-primary" disabled={saving}>
-							Update Team Info
+							{college ? "Update School Info" : "Update Team Info"}
 						</button>
 					</div>
 				</div>

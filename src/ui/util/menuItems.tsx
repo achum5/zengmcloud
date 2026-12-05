@@ -1088,6 +1088,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["manage_confs"],
+				collegePath: ["manage_confs", "college"],
 				text: "Manage Confs",
 			},
 			{
@@ -1096,6 +1097,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["manage_teams"],
+				collegePath: ["manage_teams", "college"],
 				text: "Manage Teams",
 			},
 			{
