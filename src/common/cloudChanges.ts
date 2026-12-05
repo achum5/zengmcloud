@@ -14,6 +14,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1055,
 		date: "2026-12-05",
+		quiet: true,
 		text: "Player pictures now show each team's real collar shape: a V-neck is a V, a round neck is round, a square-cut neck is square, matched to that year's real jersey. The collar still sits at the same height on the neck as before. If a team's collar looks unchanged, the league owner can press Apply Team Info in League Settings.",
 	},
 	{

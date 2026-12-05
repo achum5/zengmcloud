@@ -127,7 +127,6 @@ export const makePortraitJersey = (
 				href,
 				madeIn: made.madeIn,
 				trim: made.trim,
-				cut: made.cut,
 				idBase: id,
 			}),
 		);
