@@ -742,6 +742,8 @@ export type Frame = {
 	padColor: string;
 	// The home floor's line paint ("" for none: its picture has its own).
 	lineColor: string;
+	// A college floor's lines (see courtMarks.ts), not a pro one's.
+	collegeLines?: boolean;
 	// The floor round the court, past the lines (the court's apron color).
 	apron?: string;
 	// The warm-up tops the bench wears, by team.
@@ -3664,7 +3666,7 @@ export const drawFrame = (f: Frame) => {
 		drawFlashes(ctx, cam, tl, t);
 		// (None when the floor picture has its own - see CourtStyle.floorLines.)
 		if (f.lineColor) {
-			drawCourtLines(ctx, cam, f.lineColor);
+			drawCourtLines(ctx, cam, f.lineColor, f.collegeLines);
 		}
 		// The lights over the far stands, shining back off the floor.
 		drawGlints(painter, cam);

@@ -29,6 +29,13 @@ import type {
 	CourtImageSlot,
 } from "../../../common/types.ts";
 import { pairedAdjust } from "../../../common/courtVersions.ts";
+import {
+	COACHING_BOX,
+	cornerLength,
+	courtMarksFor,
+	schoolCourtColors,
+} from "../../../common/courtMarks.ts";
+import { isSchoolTid } from "../../../common/college.ts";
 import { nextSpinDeg, rimReaction } from "./courtAnimation.ts";
 import { bodyRenderOrder } from "./bodyOrder.ts";
 import { usePlayerFace } from "../../util/playerFaces.ts";
@@ -55,8 +62,6 @@ const RAIL_W = 5; // team-colored strip behind each baseline
 const VIEW = `${-RAIL_W} ${-APRON} ${COURT_W + 2 * RAIL_W} ${COURT_H + 2 * APRON}`;
 
 const THREE_R = 23.75;
-const CORNER_DIST = 22; // rim center to corner-three line (across)
-const CORNER_LEN = RIM_INSET + Math.sqrt(THREE_R ** 2 - CORNER_DIST ** 2);
 
 export { rimXFor, setupBallPath } from "./courtSpots.ts";
 
@@ -1760,8 +1765,16 @@ const LiveCourt = ({
 	}, [scene?.key]);
 
 	// Court styling comes from the home team's custom court (Manage Teams →
-	// Court), falling back to a neutral hardwood + the team's colors.
-	const court = home?.court;
+	// Court), falling back to a neutral hardwood + the team's colors - a
+	// school's in its color in the lane and round the edges, with the college
+	// lines (see courtMarks.ts).
+	const college = home !== undefined && isSchoolTid(home.tid);
+	const marks = courtMarksFor(college);
+	const marksKey = college ? "college" : "pro";
+	const schoolColors = college ? schoolCourtColors(home?.colors) : undefined;
+	const court = schoolColors
+		? { ...schoolColors, ...home?.court }
+		: home?.court;
 	// A picture of the whole floor, laid down as it is (see CourtStyle).
 	const floorImageURL = court?.floorImageURL || undefined;
 	// (A wide one holds more of the apron: laid out past the frame, which
@@ -2036,12 +2049,17 @@ const LiveCourt = ({
 		return <g clipPath={`url(#${clipId})`}>{plankField("hw", fill)}</g>;
 	};
 	// Inside a three-point line, one end or the other.
+	const cornerLen = cornerLength(marks, RIM_INSET);
+	const cornerTop = 25 - marks.corner;
+	const cornerBottom = 25 + marks.corner;
 	const insideThree = (mirror: boolean) => (
 		<path
 			transform={mirror ? `translate(${COURT_W} 0) scale(-1 1)` : undefined}
-			d={`M 0 3 L ${CORNER_LEN} 3 A ${THREE_R} ${THREE_R} 0 0 1 ${CORNER_LEN} 47 L 0 47 Z`}
+			d={`M 0 ${cornerTop} L ${cornerLen} ${cornerTop} A ${marks.arc} ${marks.arc} 0 0 1 ${cornerLen} ${cornerBottom} L 0 ${cornerBottom} Z`}
 		/>
 	);
+	const laneTop = 25 - marks.laneHalf;
+	const laneW = marks.laneHalf * 2;
 
 	// The painted key (NBA-style colored lane), drawn under the lines.
 	const paintFor = (mirror: boolean) => {
@@ -2052,14 +2070,14 @@ const LiveCourt = ({
 		return (
 			<g transform={tx}>
 				{paintColor ? (
-					<rect x={0} y={17} width={19} height={16} fill={paintColor} />
+					<rect x={0} y={laneTop} width={19} height={laneW} fill={paintColor} />
 				) : null}
 				{paintTrim ? (
 					<rect
 						x={0.5}
-						y={17.5}
+						y={laneTop + 0.5}
 						width={18}
-						height={15}
+						height={laneW - 1}
 						fill="none"
 						stroke={paintTrim}
 						strokeWidth={1}
@@ -2081,7 +2099,7 @@ const LiveCourt = ({
 				opacity={0.9}
 			>
 				{/* Paint + free-throw circle */}
-				<rect x={0} y={17} width={19} height={16} />
+				<rect x={0} y={laneTop} width={19} height={laneW} />
 				<circle cx={19} cy={25} r={6} />
 				{/* Backboard + rim */}
 				<line x1={4} y1={22} x2={4} y2={28} strokeWidth={0.4} />
@@ -2089,11 +2107,16 @@ const LiveCourt = ({
 				{/* Restricted area */}
 				<path d={`M ${RIM_INSET} 21 A 4 4 0 0 1 ${RIM_INSET} 29`} />
 				{/* Three-point line: corners + arc */}
-				<line x1={0} y1={3} x2={CORNER_LEN} y2={3} />
-				<line x1={0} y1={47} x2={CORNER_LEN} y2={47} />
+				<line x1={0} y1={cornerTop} x2={cornerLen} y2={cornerTop} />
+				<line x1={0} y1={cornerBottom} x2={cornerLen} y2={cornerBottom} />
 				<path
-					d={`M ${CORNER_LEN} 3 A ${THREE_R} ${THREE_R} 0 0 1 ${CORNER_LEN} 47`}
+					d={`M ${cornerLen} ${cornerTop} A ${marks.arc} ${marks.arc} 0 0 1 ${cornerLen} ${cornerBottom}`}
 				/>
+				{/* A college floor's coaching box line, out past the sideline
+				    on the benches' side */}
+				{marks.college ? (
+					<line x1={COACHING_BOX} y1={0} x2={COACHING_BOX} y2={-2} />
+				) : null}
 			</g>
 		);
 	};
@@ -2703,6 +2726,7 @@ const LiveCourt = ({
 			woodLine,
 			lineColor,
 			paintColor,
+			marksKey,
 			floorPattern,
 			sidelineImageURL,
 			secondaryLogoURL,

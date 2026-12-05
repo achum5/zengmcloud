@@ -1,4 +1,10 @@
 import { levelOf, type CourtRatings, type RatingKey } from "./ratings.ts";
+import { isCollegeGid } from "../../../../common/college.ts";
+import {
+	type CourtMarks,
+	courtMarksFor,
+	PRO_MARKS,
+} from "../../../../common/courtMarks.ts";
 import { type CourtRng, makeCourtRng } from "../courtRng.ts";
 import { fingerprintOf, markOf } from "./takeBack.ts";
 import { lineOf } from "./board.ts";
@@ -2088,28 +2094,39 @@ const ON_THE_LINE = 1;
 // sideline: the corner man stands as wide as his feet stay in (see
 // inPlay), and that is behind it - as a set's corner spot has him.
 const CORNER_WIDE = COURT_H / 2 - SIDELINE_GAP;
+// (On a college floor, its line - see courtMarks.ts: the arc 22 ft 1.75 in,
+// the corners 21 ft 7.875 in, straight along the sideline under 10 ft out.)
+const cornerDeepOf = (m: CourtMarks): number => (m.college ? 10 : 14);
 const CORNER_BEHIND = Math.min(22 + THREE_CLEAR, spotXY("R_corner")[0]);
-const behindArc = (team: Side, p: Pt): Pt | undefined => {
+const cornerBehindOf = (m: CourtMarks): number =>
+	m.college
+		? Math.min(m.corner + THREE_CLEAR, spotXY("R_corner")[0])
+		: CORNER_BEHIND;
+const behindArc = (
+	team: Side,
+	p: Pt,
+	m: CourtMarks = PRO_MARKS,
+): Pt | undefined => {
 	const rim = { x: rimX(team), y: COURT_H / 2 };
 	const depth = depthOf(team, p);
-	if (depth < 14) {
+	if (depth < cornerDeepOf(m)) {
 		const across = Math.abs(p.y - rim.y);
-		if (across >= CORNER_BEHIND) {
+		if (across >= cornerBehindOf(m)) {
 			return undefined;
 		}
 		const side = p.y >= rim.y ? 1 : -1;
 		return onTheFloor({
 			x: p.x,
-			y: rim.y + side * Math.min(22 + THREE_CLEAR + 0.5, CORNER_WIDE),
+			y: rim.y + side * Math.min(m.corner + THREE_CLEAR + 0.5, CORNER_WIDE),
 		});
 	}
 	const d = dist(p, rim);
-	if (d >= 23.75 + THREE_CLEAR) {
+	if (d >= m.arc + THREE_CLEAR) {
 		return undefined;
 	}
 	// A real step, not a shuffle too small to take.
 	const u = unitVec(rim, p);
-	const r = 23.75 + THREE_CLEAR + 0.5;
+	const r = m.arc + THREE_CLEAR + 0.5;
 	return onTheFloor({ x: rim.x + u.x * r, y: rim.y + u.y * r });
 };
 // Moved from `from` to `to`, a man in play goes no further out past the
@@ -3707,6 +3724,9 @@ class Director {
 	// The sim's full shot clock: 24, or a college game's 30 (see
 	// clock.ts shotClockLength).
 	private readonly shotClockFull: number;
+	// The floor's lines: a college game's on a college floor (see
+	// courtMarks.ts).
+	private readonly floorLines: CourtMarks;
 	private readonly gid: number | undefined;
 	private readonly gender: "female" | "male";
 	// Every man moved a step at a time before he is kept off the rest (see
@@ -3730,6 +3750,7 @@ class Director {
 		this.possession = possession;
 		this.events = events;
 		this.shotClockFull = shotClockLength(events);
+		this.floorLines = courtMarksFor(gid !== undefined && isCollegeGid(gid));
 		this.gid = gid;
 		this.gender = gender;
 		this.introKind = intro;
@@ -8398,8 +8419,8 @@ class Director {
 			// to shoot it: not drawn in over it toward the man throwing it,
 			// and caught a step inside to back out of with it.)
 			const meet =
-				dist(b, rim) >= 23.75 - ON_THE_LINE
-					? (behindArc(this.teamOf(to), met) ?? met)
+				dist(b, rim) >= this.floorLines.arc - ON_THE_LINE
+					? (behindArc(this.teamOf(to), met, this.floorLines) ?? met)
 					: met;
 			const arrive0 = start + wind + flight;
 			const cutAt = Math.max(this.free.get(to) ?? 0, start - V_CUT_MS);
@@ -11624,10 +11645,10 @@ class Director {
 				// (Behind the line, he stays well behind it - his toes too.)
 				const deep = Math.abs(P.x - rim.x) + RIM_INSET;
 				const behind =
-					deep < 14
-						? Math.abs(P.y - rim.y) > 22 - ON_THE_LINE
-						: r > 23.75 - ON_THE_LINE;
-				const R = behind ? Math.max(r, 23.75 + 0.75) : r;
+					deep < cornerDeepOf(this.floorLines)
+						? Math.abs(P.y - rim.y) > this.floorLines.corner - ON_THE_LINE
+						: r > this.floorLines.arc - ON_THE_LINE;
+				const R = behind ? Math.max(r, this.floorLines.arc + 0.75) : r;
 				const along = (w: number) => {
 					const to = Math.max(-ARC_EDGE, Math.min(ARC_EDGE, aP + w * step));
 					return inPlay({
@@ -13309,7 +13330,17 @@ class Director {
 		}
 		// A three: far enough out that his toes are behind the line too - in
 		// the corner, the line runs 22 feet out along the sideline.
-		if (zone === "three" && this.rng() < 0.28) {
+		// (On a college floor, behind its line: see common/shotSpots.ts.)
+		const m = this.floorLines;
+		if (m.college && zone === "three" && this.rng() < 0.22) {
+			const across = 25 - m.corner - this.rand(0.75, 1.55);
+			return spot(
+				team,
+				this.rand(2.5, 8.8),
+				this.rng() < 0.5 ? across : 50 - across,
+			);
+		}
+		if (!m.college && zone === "three" && this.rng() < 0.28) {
 			return spot(
 				team,
 				this.rand(2.5, 9),
@@ -13317,13 +13348,15 @@ class Director {
 			);
 		}
 		const [r0, r1, th0, th1] =
-			zone === "atRim" || zone === "tipIn" || zone === "putBack"
-				? [2.4, 4.6, 30, 150]
-				: zone === "lowPost"
-					? [4.5, 9.5, 30, 150]
-					: zone === "midRange"
-						? [11, 19, 20, 160]
-						: [25.4, 27.2, 32, 148];
+			m.college && zone === "three"
+				? [m.arc + 1.2, m.arc + 3, 30, 150]
+				: zone === "atRim" || zone === "tipIn" || zone === "putBack"
+					? [2.4, 4.6, 30, 150]
+					: zone === "lowPost"
+						? [4.5, 9.5, 30, 150]
+						: zone === "midRange"
+							? [11, 19, 20, 160]
+							: [25.4, 27.2, 32, 148];
 		const r = this.rand(r0, r1);
 		const th = (this.rand(th0, th1) * Math.PI) / 180;
 		const depth = Math.max(1.5, 5.25 + r * Math.sin(th));
@@ -13533,7 +13566,7 @@ class Director {
 					x: S.x + across.x * FAKE_BY_FT,
 					y: S.y + across.y * FAKE_BY_FT,
 				});
-				return behindArc(team, q) ?? q;
+				return behindArc(team, q, this.floorLines) ?? q;
 			}
 			return inPlay({
 				x: S.x + toRim.x * 2.5 + across.x * 2.2,
@@ -13751,7 +13784,8 @@ class Director {
 			const three = dist(P, rim) >= 22;
 			if (
 				(d >= HESI_RUN || (!three && dist(B, rim) >= HESI_CLOSEST)) &&
-				(!three || behindArc(this.teamOf(pid), B) === undefined)
+				(!three ||
+					behindArc(this.teamOf(pid), B, this.floorLines) === undefined)
 			) {
 				t = this.go(pid, A, t, DRIBBLE, "dribble", dir);
 				this.hold(pid, t, "dribble");
@@ -14686,7 +14720,9 @@ class Director {
 						? this.deepThree(shooter, t, DEEP_SPOT_UP)
 						: 0;
 				const u0 = unitVec(rim, S0);
-				const r0 = Math.max(dist(S0, rim), 23.75 + THREE_CLEAR + 0.5) + deep;
+				const r0 =
+					Math.max(dist(S0, rim), this.floorLines.arc + THREE_CLEAR + 0.5) +
+					deep;
 				const D =
 					deep > 0
 						? onTheFloor({ x: rim.x + u0.x * r0, y: rim.y + u0.y * r0 })
@@ -14695,7 +14731,7 @@ class Director {
 					D && Math.abs(D.y - COURT_H / 2) < 19
 						? D
 						: o.zone === "three"
-							? behindArc(team, S0)
+							? behindArc(team, S0, this.floorLines)
 							: undefined;
 				if (out) {
 					this.go(
@@ -15940,7 +15976,7 @@ class Director {
 		// further in, takes a retreat dribble or two out to it. Not walked
 		// backward out to it with the ball in his hands.
 		if (zone === "three" && heaveSecs === undefined) {
-			const out = behindArc(team, this.posOf(shooter));
+			const out = behindArc(team, this.posOf(shooter), this.floorLines);
 			if (out && dist(this.posOf(shooter), out) <= STEP_BACK_MOST) {
 				t = Math.max(t, this.hold(shooter, t, "hold"));
 				const hop = t;
@@ -26426,7 +26462,7 @@ class Director {
 				}
 				// In the frontcourt: out on the perimeter (and kept behind the
 				// line), in close round the rim, or anywhere between.
-				const out = behindArc(team, P) === undefined;
+				const out = behindArc(team, P, this.floorLines) === undefined;
 				const big = !out && dist(P, rim) < 17;
 				// (The new sim: up there, each works his spot himself - see
 				// possession/offense.ts.)
@@ -26769,9 +26805,9 @@ class Director {
 						const L = this.rand(2, 3.5);
 						// (Out behind the line, he stays behind it.)
 						const deep =
-							Math.abs(at.x - rim.x) < 14 - 5.25
-								? Math.abs(at.y - rim.y) >= 22 - ON_THE_LINE
-								: dist(at, rim) >= 23.75 - ON_THE_LINE;
+							Math.abs(at.x - rim.x) < cornerDeepOf(this.floorLines) - 5.25
+								? Math.abs(at.y - rim.y) >= this.floorLines.corner - ON_THE_LINE
+								: dist(at, rim) >= this.floorLines.arc - ON_THE_LINE;
 						// (In bounds: down in the corner, the way along the line
 						// toward the baseline runs out of floor in a step - he
 						// goes the other way, up it.)
@@ -26781,7 +26817,9 @@ class Director {
 									x: at.x - u.y * side * L,
 									y: at.y + u.x * side * L,
 								});
-								return (deep ? behindArc(team, q) : undefined) ?? q;
+								return (
+									(deep ? behindArc(team, q, this.floorLines) : undefined) ?? q
+								);
 							})
 							.filter((q) => dist(q, at) >= L * 0.6)
 							.map((q) => ({

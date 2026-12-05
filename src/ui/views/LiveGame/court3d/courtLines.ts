@@ -1,6 +1,12 @@
 import type { Camera } from "./camera.ts";
 import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
 import { RIM_INSET } from "../courtSpots.ts";
+import {
+	COACHING_BOX,
+	COLLEGE_MARKS,
+	type CourtMarks,
+	PRO_MARKS,
+} from "../../../../common/courtMarks.ts";
 
 // THE LINES ON THE FLOOR, drawn as the camera sees them.
 //
@@ -15,10 +21,7 @@ import { RIM_INSET } from "../courtSpots.ts";
 
 // Two inches of paint.
 const LINE_W = 2 / 12;
-const THREE_R = 23.75;
-const CORNER_DIST = 22;
 const LANE_LEN = 19;
-const LANE_HALF = 8;
 const MID = COURT_H / 2;
 
 type Strip = { pts: Pt[]; closed: boolean };
@@ -43,11 +46,14 @@ const arc = (
 	return out;
 };
 
-// One end's markings, for the end whose baseline is at x = 0.
-const halfStrips = (): Strip[] => {
+// One end's markings, for the end whose baseline is at x = 0: a pro floor's
+// or a college one's (see courtMarks.ts).
+const halfStrips = (marks: CourtMarks): Strip[] => {
+	const THREE_R = marks.arc;
+	const CORNER_DIST = marks.corner;
 	const out: Strip[] = [];
-	const top = MID - LANE_HALF;
-	const bottom = MID + LANE_HALF;
+	const top = MID - marks.laneHalf;
+	const bottom = MID + marks.laneHalf;
 	out.push(
 		// The lane.
 		{
@@ -119,6 +125,17 @@ const halfStrips = (): Strip[] => {
 			closed: false,
 		});
 	}
+	// A college floor's coaching box line, 38 feet up, out past the sideline
+	// on the benches' side.
+	if (marks.college) {
+		out.push({
+			pts: [
+				{ x: COACHING_BOX, y: 0 },
+				{ x: COACHING_BOX, y: -2 },
+			],
+			closed: false,
+		});
+	}
 	return out;
 };
 
@@ -127,8 +144,8 @@ const mirror = (s: Strip): Strip => ({
 	pts: s.pts.map((p) => ({ x: COURT_W - p.x, y: p.y })),
 });
 
-const STRIPS: Strip[] = (() => {
-	const half = halfStrips();
+const stripsOf = (marks: CourtMarks): Strip[] => {
+	const half = halfStrips(marks);
 	return [
 		// The boundary and the half-court line.
 		{
@@ -155,7 +172,7 @@ const STRIPS: Strip[] = (() => {
 		...half,
 		...half.map(mirror),
 	];
-})();
+};
 
 // The two edges of a strip of paint along a line, offset half a line width
 // either side with mitered corners.
@@ -199,7 +216,24 @@ const outline = (s: Strip, w: number): { left: Pt[]; right: Pt[] } => {
 	return { left, right };
 };
 
-const OUTLINES = STRIPS.map((s) => ({ strip: s, ...outline(s, LINE_W) }));
+type Outlined = { strip: Strip; left: Pt[]; right: Pt[] };
+// A pro floor's lines, and - once one is wanted - a college floor's.
+const STRIPS = stripsOf(PRO_MARKS);
+const OUTLINES: Outlined[] = STRIPS.map((s) => ({
+	strip: s,
+	...outline(s, LINE_W),
+}));
+let collegeOutlines: Outlined[] | undefined;
+let collegeStrips: Strip[] | undefined;
+const stripsFor = (college: boolean): Strip[] =>
+	college ? (collegeStrips ??= stripsOf(COLLEGE_MARKS)) : STRIPS;
+const outlinesFor = (college: boolean): Outlined[] =>
+	college
+		? (collegeOutlines ??= stripsFor(true).map((s) => ({
+				strip: s,
+				...outline(s, LINE_W),
+			})))
+		: OUTLINES;
 
 // THE FLOOR'S POINTS ONTO THE PICTURE, a thousand-odd a frame: worked out
 // as project does it for a point on the floor, into a buffer kept for it -
@@ -256,6 +290,7 @@ export const drawCourtLines = (
 	ctx: CanvasRenderingContext2D,
 	cam: Camera,
 	color: string,
+	college = false,
 ) => {
 	ctx.save();
 	ctx.fillStyle = color;
@@ -263,7 +298,7 @@ export const drawCourtLines = (
 	ctx.globalAlpha = 0.92;
 	ctx.lineJoin = "round";
 	ctx.lineCap = "round";
-	for (const { strip, left, right } of OUTLINES) {
+	for (const { strip, left, right } of outlinesFor(college)) {
 		const C = onPicture(cam, strip.pts, 0, true);
 		if (!C) {
 			continue;
@@ -298,11 +333,9 @@ export const drawCourtLines = (
 };
 
 // For tests: every line's centerline, in feet.
-export const courtLineStrips = (): readonly Strip[] => STRIPS;
+export const courtLineStrips = (college = false): readonly Strip[] =>
+	stripsFor(college);
 // Every line's paint, its two edges point for point, and its centerline
 // (for the graphics card's: see gpu/floor.ts).
-export const courtLineOutlines = (): readonly {
-	strip: Strip;
-	left: Pt[];
-	right: Pt[];
-}[] => OUTLINES;
+export const courtLineOutlines = (college = false): readonly Outlined[] =>
+	outlinesFor(college);

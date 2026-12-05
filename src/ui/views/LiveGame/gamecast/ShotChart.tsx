@@ -8,22 +8,35 @@ import { TeamLogoInline } from "../../../components/TeamLogoInline.tsx";
 import { helpers } from "../../../util/helpers.ts";
 import { periodLabel, type FeedEntry, type FeedRow } from "./playFeed.ts";
 import type { ShotSpot } from "./shots.ts";
+import { isSchoolTid } from "../../../../common/college.ts";
+import {
+	type CourtMarks,
+	cornerLength,
+	courtMarksFor,
+} from "../../../../common/courtMarks.ts";
 
 const W = 94;
 const H = 50;
-// The rims (feet in from each baseline), the arc, and where the corner three
-// meets it.
+// The rims (feet in from each baseline); the lane, the arc and where the
+// corner three meets it are the floor's own - pro or college (see
+// courtMarks.ts).
 const RIM = 5.25;
-const ARC = 23.75;
-const CORNER = 22;
-const CORNER_X = RIM + Math.sqrt(ARC * ARC - CORNER * CORNER);
 
-const End = ({ right }: { right?: boolean }) => {
+const End = ({ right, marks }: { right?: boolean; marks: CourtMarks }) => {
 	const f = (x: number) => (right ? W - x : x);
 	const sweep = right ? 0 : 1;
+	const ARC = marks.arc;
+	const CORNER = marks.corner;
+	const CORNER_X = cornerLength(marks, RIM);
+	const lane = marks.laneHalf;
 	return (
 		<g className="shot-lines">
-			<rect x={right ? W - 19 : 0} y={H / 2 - 8} width={19} height={16} />
+			<rect
+				x={right ? W - 19 : 0}
+				y={H / 2 - lane}
+				width={19}
+				height={lane * 2}
+			/>
 			<circle cx={f(19)} cy={H / 2} r={6} />
 			<path
 				d={`M${f(0)},${H / 2 - CORNER} L${f(CORNER_X)},${H / 2 - CORNER} A${ARC},${ARC} 0 0 ${sweep} ${f(CORNER_X)},${H / 2 + CORNER} L${f(0)},${H / 2 + CORNER}`}
@@ -65,6 +78,10 @@ export const ShotChart = ({
 	// The play itself in 3D, for a shot clicked (see HighlightClip).
 	clip?: (row: FeedRow) => ReactNode;
 }) => {
+	// A college game on a college floor.
+	const marks = courtMarksFor(
+		typeof teams?.[0]?.tid === "number" && isSchoolTid(teams[0].tid),
+	);
 	// Pointed at, and clicked on (its play shown in the popup, and kept).
 	const [at, setAt] = useState<number | undefined>();
 	const [pinned, setPinned] = useState<number | undefined>();
@@ -135,8 +152,8 @@ export const ShotChart = ({
 						<line x1={W / 2} x2={W / 2} y1={0} y2={H} />
 						<circle cx={W / 2} cy={H / 2} r={6} />
 					</g>
-					<End />
-					<End right />
+					<End marks={marks} />
+					<End right marks={marks} />
 					{spots.map((s, i) => (
 						<g
 							key={i}
