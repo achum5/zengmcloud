@@ -88,9 +88,9 @@ describe("hair cards", () => {
 					const d = Math.hypot(L.pts[o]!, L.pts[o + 1]!, L.pts[o + 2]!);
 					expect(d).toBeCloseTo(1, 2);
 					// (Off his skull, never in it; the cut no taller than a
-					// high top.)
+					// high top - but long hair hanging down to his back.)
 					expect(L.pts[o + 3]!).toBeGreaterThanOrEqual(0);
-					expect(L.pts[o + 3]!).toBeLessThan(120);
+					expect(L.pts[o + 3]!).toBeLessThan(L.pts[o + 6]! > 1.15 ? 500 : 120);
 					expect(L.pts[o + 4]!).toBeGreaterThanOrEqual(0);
 					expect(L.pts[o + 4]!).toBeLessThanOrEqual(1);
 					expect(L.pts[o + 5]!).toBeGreaterThanOrEqual(0);
@@ -99,6 +99,30 @@ describe("hair cards", () => {
 			}
 		}
 	}, 60000);
+
+	test("long cuts hang down past his chin, their ends at different lengths", async () => {
+		const low: Record<string, number> = {};
+		for (const [id, f] of Object.entries(CARD_FILES)) {
+			if (!f.hang) {
+				continue;
+			}
+			const L = (await kitOf(id)).lods[0]!;
+			let hanging = 0;
+			let most = -1;
+			for (let o = 0; o < L.pts.length; o += 7) {
+				if (L.pts[o + 6]! > 1.15) {
+					hanging += 1;
+					most = Math.max(most, L.pts[o + 1]!);
+				}
+			}
+			expect(hanging, id).toBeGreaterThan(100);
+			// (Pointing down from the middle of his skull: below his head.)
+			expect(most, id).toBeGreaterThan(0.6);
+			low[id] = most;
+		}
+		// A bob to the jaw is not hair down the back.
+		expect(low.female6!).toBeLessThan(low.female7!);
+	});
 
 	test("short cuts share one picture of short hair, straight and coiled", async () => {
 		const fs = await import(/* @vite-ignore */ "node:fs" as string);

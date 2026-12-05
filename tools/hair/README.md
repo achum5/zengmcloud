@@ -107,3 +107,18 @@ at their surface, each at its own depth, combed up - inner layers showed
 through as dark flakes. Juice's part is a shaved line along the side under
 the ledge (CARD_FILES `part`, skin in the head shader). Faux hawks' sides
 use CARD_FILES `lift` (drawn lighter there, not thinned).
+
+Long cuts (longHair, female1-7, female9, female10, female12): `groom_long.py`,
+laid with "lock". Each card is a strand that falls in one go: stiff out of
+its root, then toward its cut's gravity (`flare`, `over`, `lean`), lying
+on a shell over the skull (`vol`) and snapped to it on top, steered round
+his face (`frame`, `tuck`), stopped by his neck and shoulders (a body
+proxy) and ending at the cut's `to` (faces.js y; chin 200, shoulders ~380),
+`ragged` and `flip` at the ends. `wave` / `curl` bend whole locks together;
+`fringe`, `part`, `side`/`sweep`, `swoop`, `lockover` and `tail` (a
+ponytail: a ring of cards round its axis; CARD_FILES `tied`, cut short at
+the nape) make each cut its own. Points out past 1.15 are hanging: in
+game dens 1, not thinned or faded (`HANGING`). female11 is cut short and
+swept up (a combed cut in groom.py). `python groom_long.py ref-scalp.json
+<cut> cards.json && python pack.py cards.json - ../../public/img/hair/cards
+lock`.

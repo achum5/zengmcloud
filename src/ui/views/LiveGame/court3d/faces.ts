@@ -940,6 +940,7 @@ export const loadHeadDeep = async (
 					{
 						...tone.style,
 						long: tone.cut === "long",
+						tied: !!CARD_FILES[drawn.hair?.id ?? ""]?.tied,
 						flip: !!drawn.hair?.flip,
 					},
 				)
@@ -997,7 +998,8 @@ export const loadHeadDeep = async (
 // a shag); or hanging down past his neck (long hair).
 export type HairCut = "bald" | "short" | "big" | "long";
 const BIG_HAIR = /^(afro$|shaggy|emo$)/;
-const LONG_HAIR = /^(longHair|female(?!8$))/;
+// (Not female11: swept up, cut short to his ears.)
+const LONG_HAIR = /^(longHair|female(?!(8|11)$))/;
 export const hairCut = (id: string | undefined): HairCut =>
 	!id || id === "bald"
 		? "bald"

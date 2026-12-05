@@ -21,9 +21,11 @@ describe("3D faces", () => {
 		for (const id of ["afro", "shaggy1", "emo"]) {
 			assert.strictEqual(hairCut(id), "big", id);
 		}
-		for (const id of ["longHair", "female3", "female11"]) {
+		for (const id of ["longHair", "female3", "female12"]) {
 			assert.strictEqual(hairCut(id), "long", id);
 		}
+		// Swept up, short to the ears.
+		assert.strictEqual(hairCut("female11"), "short");
 		// Tied up in a bun.
 		assert.strictEqual(hairCut("female8"), "short");
 	});

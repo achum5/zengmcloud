@@ -104,6 +104,9 @@ export const CARD_FILES: Record<
 		// (Each card as groomed, however thin his hair at its root: a loc
 		// is as thick at his hairline as anywhere, and as long.)
 		whole?: boolean;
+		// (Long, pulled back tight - a ponytail: round his nape as a short
+		// cut is.)
+		tied?: boolean;
 	}
 > = {
 	curly: { v: 1 },
@@ -163,6 +166,19 @@ export const CARD_FILES: Record<
 		fade: true,
 		lift: [0.04, 0.5],
 	},
+	// (Long: hanging down - tools/hair/groom_long.py.)
+	longHair: { v: 1, atlas: "lock", hang: true },
+	female1: { v: 1, atlas: "lock", hang: true },
+	female2: { v: 1, atlas: "lock", hang: true },
+	female3: { v: 1, atlas: "lock", hang: true, tied: true },
+	female4: { v: 1, atlas: "lock", hang: true },
+	female5: { v: 1, atlas: "lock", hang: true },
+	female6: { v: 1, atlas: "lock", hang: true },
+	female7: { v: 1, atlas: "lock", hang: true },
+	female9: { v: 1, atlas: "lock", hang: true },
+	female10: { v: 1, atlas: "lock", hang: true },
+	female12: { v: 1, atlas: "lock", hang: true },
+	female11: { v: 1, atlas: "lock" },
 };
 export const cardsUrl = (id: string, ext: string) =>
 	`/img/hair/cards/${id}.${ext}?v=${CARD_FILES[id]?.v ?? 0}`;
@@ -319,6 +335,11 @@ const EDGE = 0.45;
 // are where so much grows, and so much of that at the least.)
 const THIN = { root: 0.14, edge: 0.1, full: [0.1, 0.8], least: 0.25 } as const;
 
+// (A point of long hair hanging off his head is marked as further out of
+// his hair than its top: 1.2 in the shade of the rest of it, to 1.9 out in
+// the light - see tools/hair/groom_long.py.)
+const HANGING = 1.15;
+
 const sm = (a: number, b: number, x: number) => {
 	const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
 	return t * t * (3 - 2 * t);
@@ -393,11 +414,16 @@ export const cardsBuild = (
 				const dz = L.pts[o + 2]!;
 				const [r, d] = at(dx, dy, dz);
 				dens[k] = d;
+				// (Long hair hanging off his head: as far out as it hangs, not
+				// thinner at his hairline.)
 				const h =
 					L.pts[o + 3]! *
-					(thin
-						? THIN.least + (1 - THIN.least) * sm(THIN.full[0], THIN.full[1], d)
-						: 0.55 + 0.45 * less);
+					(L.pts[o + 6]! > HANGING
+						? 1
+						: thin
+							? THIN.least +
+								(1 - THIN.least) * sm(THIN.full[0], THIN.full[1], d)
+							: 0.55 + 0.45 * less);
 				pos[k * 3] = C[0] + dx * (r + h);
 				pos[k * 3 + 1] = C[1] + dy * (r + h);
 				pos[k * 3 + 2] = C[2] + dz * (r + h);
@@ -457,7 +483,6 @@ export const cardsBuild = (
 				const ox = x - C[0];
 				const oy = y - C[1];
 				const oz = z - C[2];
-				const ol = Math.hypot(ox, oy, oz) || 1;
 				reach = Math.max(reach, Math.hypot(x, y, z));
 				const w = nPts * CARD_WORDS;
 				F32[w] = x;
@@ -465,7 +490,30 @@ export const cardsBuild = (
 				F32[w + 2] = z;
 				U32[w + 3] = way(ax, ay, az);
 				U32[w + 4] = way(bx, by, bz);
-				U32[w + 5] = way(ox / ol, oy / ol, oz / ol);
+				// (Hanging below the middle of his head: out of him level, as
+				// hair hanging down his back faces - not toward his feet.)
+				// (And as its card lies there, half: the waves of it catching
+				// the light.)
+				const hang = L.pts[o + 6]! > HANGING;
+				const hy = hang && oy > 0 ? 0.3 : 1;
+				const hl = Math.hypot(ox, oy * hy, oz) || 1;
+				let ux = ox / hl;
+				let uy = (oy * hy) / hl;
+				let uz = oz / hl;
+				if (hang) {
+					let nx = ay * bz - az * by;
+					let ny = az * bx - ax * bz;
+					let nz = ax * by - ay * bx;
+					const s = Math.sign(nx * ux + ny * uy + nz * uz) || 1;
+					nx = ux + nx * s;
+					ny = uy + ny * s;
+					nz = uz + nz * s;
+					const nl = Math.hypot(nx, ny, nz) || 1;
+					ux = nx / nl;
+					uy = ny / nl;
+					uz = nz / nl;
+				}
+				U32[w + 5] = way(ux, uy, uz);
 				const h = w * 2 + 12;
 				I16[h] = sixteen(L.pts[o + 4]!);
 				// (Shortened at his hairline: the whole of its picture, root
@@ -478,7 +526,7 @@ export const cardsBuild = (
 				// - but not its long hair hanging down, off his head.)
 				I16[h + 3] = sixteen(
 					(thin || combed
-						? combed && L.pts[o + 6]! > 1.15
+						? combed && L.pts[o + 6]! > HANGING
 							? 1
 							: dens[k]!
 						: rootD) / 2,
