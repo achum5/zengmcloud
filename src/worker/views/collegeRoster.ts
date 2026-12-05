@@ -14,6 +14,7 @@ import {
 	promiseOnTrack,
 } from "../core/collegeLevel/promises.ts";
 import { isCoachedSchool } from "../core/collegeLevel/stay.ts";
+import { ROSTER_MAX } from "../core/collegeLevel/recruiting.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import {
 	getSchools,
@@ -55,6 +56,22 @@ const RATINGS = [
 ] as const;
 
 export const STATS = ["gp", "min", "pts", "trb", "ast", "per"] as const;
+
+const acquiredText = (
+	p: Player,
+	schools: Map<number, { region: string; name: string }>,
+) => {
+	const ps = p.school!;
+	const from = ps.from?.at(-1);
+	if (from !== undefined) {
+		const s = schools.get(from);
+		return `Transferred from ${s ? `${s.region} ${s.name}` : "another school"} in ${ps.joined ?? ps.year0}`;
+	}
+	if (ps.recruited) {
+		return `Signed out of high school in ${ps.year0}${ps.stars ? ` (${ps.stars}★)` : ""}`;
+	}
+	return `Joined in ${ps.year0}`;
+};
 
 export const schoolRoster = async ({
 	season,
@@ -119,10 +136,13 @@ export const schoolRoster = async ({
 			// team still.
 			tid: raw?.tid === PLAYER.COLLEGE && raw.school?.sid === sid ? tid : p.tid,
 			collegeYear0: raw?.school?.year0,
+			// NIL this season (thousands), as a pro's contract.
+			nil: raw?.school?.nil,
+			// How he got here, the pro page's Acquired column.
+			latestTransaction: raw?.school ? acquiredText(raw, schools) : "",
 			canRelease: false,
 			ptModifier: editable ? playingTimeOf(school, p.pid) : 1,
 			untradable: true,
-			latestTransaction: "",
 			stats: {
 				gp,
 				min: per(row?.min),
@@ -256,11 +276,14 @@ export const schoolRoster = async ({
 			: undefined,
 		editable,
 		moreInfo: undefined,
-		maxRosterSize: players.length,
+		maxRosterSize: current ? ROSTER_MAX : players.length,
 		numPlayersOnCourt: g.get("numPlayersOnCourt"),
 		luxuryTaxAmount: undefined,
 		minPayrollAmount: undefined,
-		payroll: undefined,
+		// NIL paid this season, as a pro team's payroll.
+		payroll: current
+			? players.reduce((sum, p) => sum + (p.nil ?? 0), 0)
+			: undefined,
 		playoffs: "regularSeason" as const,
 		// "Nth in <conference>".
 		playoffsByConf: true,

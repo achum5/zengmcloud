@@ -328,10 +328,10 @@ const TopStuff = ({
 				<MoreTeamInfo info={moreInfo} season={season} />
 			</div>
 
-			{isCurrentSeason && !school ? (
+			{isCurrentSeason ? (
 				<div className="mt-3">{openRosterSpots} open roster spots</div>
 			) : null}
-			{payroll !== undefined && college ? (
+			{payroll !== undefined && (college || school) ? (
 				<div>NIL payroll: {helpers.formatCurrency(payroll / 1000, "M")}</div>
 			) : null}
 			{collegeInfo?.top25Rank !== undefined ? (
@@ -355,7 +355,7 @@ const TopStuff = ({
 					</span>
 				</div>
 			))}
-			{payroll !== undefined && !college ? (
+			{payroll !== undefined && !college && !school ? (
 				<div>
 					{isCurrentSeason ? "Payroll" : "End of season payroll"}:{" "}
 					<PayrollAndPenalties

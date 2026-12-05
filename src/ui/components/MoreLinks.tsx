@@ -46,6 +46,9 @@ const MoreLinksShown = (
 				type: "freeAgents";
 		  }
 		| {
+				type: "recruiting";
+		  }
+		| {
 				type: "league";
 		  }
 		| {
@@ -364,6 +367,13 @@ const MoreLinksShown = (
 				url: ["upcoming_free_agents"],
 				name: "Upcoming Free Agents",
 			},
+		];
+	} else if (props.type === "recruiting") {
+		// The college level's player moves, as Free Agents' links are the
+		// pro ones.
+		links = [
+			{ url: ["recruiting"], name: "Recruiting" },
+			{ url: ["retention"], name: "Stay or Leave" },
 		];
 	} else if (props.type === "league") {
 		links = [

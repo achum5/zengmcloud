@@ -203,7 +203,7 @@ const Roster = ({
 			"Age",
 			"Ovr",
 			"Pot",
-			...(season === currentSeason && !school ? ["Contract"] : []),
+			...(season === currentSeason ? ["Contract"] : []),
 			college ? "Class" : "stat:yearsWithTeam",
 			"Country",
 			...stats.map((stat) => `stat:${stat}`),
@@ -211,7 +211,7 @@ const Roster = ({
 			...(showMood ? ["Mood"] : []),
 			...(showRelease2 ? ["Release"] : []),
 			...(showTradeFor2 || showTradingBlock2 ? ["Trade"] : []),
-			...(school ? [] : ["Acquired"]),
+			"Acquired",
 		],
 		{
 			Country: {
@@ -219,7 +219,7 @@ const Roster = ({
 				desc: "Country",
 			},
 			...(college
-				? { Contract: { title: "NIL", desc: "NIL deal (per year)" } }
+				? { Contract: { title: "NIL", desc: "NIL deal this season" } }
 				: {}),
 			PT: {
 				titleReact: (
@@ -383,7 +383,19 @@ const Roster = ({
 				showRatings
 					? wrappedRatingWithChange(p.ratings.pot, p.ratings.dpot)
 					: null,
-				...(season === currentSeason && !school ? [wrappedContract(p)] : []),
+				...(season === currentSeason
+					? [
+							school
+								? {
+										value:
+											p.nil === undefined
+												? null
+												: helpers.formatCurrency(p.nil / 1000, "M"),
+										sortValue: p.nil ?? 0,
+									}
+								: wrappedContract(p),
+						]
+					: []),
 				college
 					? {
 							value: collegeClassLabel(p, season),
@@ -506,15 +518,11 @@ const Roster = ({
 							})(),
 						]
 					: []),
-				...(school
-					? []
-					: [
-							{
-								value: <SafeHtml dirty={p.latestTransaction} />,
-								sortValue: p.latestTransaction,
-								searchValue: p.latestTransaction,
-							},
-						]),
+				{
+					value: <SafeHtml dirty={p.latestTransaction} />,
+					sortValue: p.latestTransaction,
+					searchValue: p.latestTransaction,
+				},
 			],
 		};
 	});

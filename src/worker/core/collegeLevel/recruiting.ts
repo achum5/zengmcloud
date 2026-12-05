@@ -192,6 +192,109 @@ export const interestIn = (
 	return x;
 };
 
+// What his interest in a school is made of, for the page's mood (the same
+// sum as interestIn, minus its flat 40): each part in interest points.
+export type InterestPart =
+	| "prestige"
+	| "winning"
+	| "home"
+	| "playingTime"
+	| "feel"
+	| "effort"
+	| "nil"
+	| "visit"
+	| "promise"
+	| "committed";
+
+export const interestParts = (
+	rec: Recruit,
+	suitor: RecruitSuitor | undefined,
+	week: number,
+	school: SchoolCtx,
+	ovr: number,
+	recruitState: string | undefined,
+) => {
+	const parts: { key: InterestPart; amount: number }[] = [];
+	const ahead = school.returningOvrs.filter((x) => x >= ovr).length;
+	const home =
+		recruitState === undefined
+			? 0
+			: recruitState === school.state
+				? 30
+				: sameRegion(recruitState, school.state)
+					? 12
+					: 0;
+	const fitNow = {
+		prestige: rec.wants.prestige * (school.prestige - 50) * 0.8,
+		winning: rec.wants.winning * (school.winPct - 0.5) * 80,
+		home: rec.wants.home * home,
+		playingTime: rec.wants.playingTime * Math.max(0, 25 - 6 * ahead),
+	};
+	for (const key of helpers.keys(fitNow)) {
+		parts.push({ key, amount: fitNow[key] });
+	}
+	// His fit was set when the school got in on him: what's changed since,
+	// plus his own feel for the place.
+	if (suitor) {
+		parts.push({
+			key: "feel",
+			amount:
+				suitor.fit -
+				40 -
+				fitNow.prestige -
+				fitNow.winning -
+				fitNow.home -
+				fitNow.playingTime,
+		});
+	}
+	const c = suitor ? coachedEntry(rec, suitor.sid, school) : undefined;
+	if (c || (!suitor && school.coached)) {
+		const entry = c ?? { effort: 0, scout: 0 };
+		parts.push({ key: "effort", amount: effortInterest(entry.effort) });
+		if (entry.offer !== undefined) {
+			parts.push({
+				key: "nil",
+				amount:
+					rec.wants.nil *
+					40 *
+					Math.min(1.25, entry.offer / Math.max(1, rec.ask)),
+			});
+		}
+		if (entry.visitWeek !== undefined && entry.visitWeek <= week) {
+			parts.push({ key: "visit", amount: 6 + (8 * school.facilities) / 100 });
+		}
+		if (entry.promise) {
+			parts.push({
+				key: "promise",
+				amount:
+					rec.wants.playingTime *
+					(entry.promise === "starter" ? 30 : 18) *
+					school.promiseTrust,
+			});
+		}
+	} else if (suitor) {
+		parts.push(
+			{
+				key: "effort",
+				amount: effortInterest(
+					suitor.rate * (rec.transfer ? week + PORTAL_HEAD_START : week),
+				),
+			},
+			{
+				key: "nil",
+				amount: rec.wants.nil * 40 * cpuNilShare(school.prestige),
+			},
+		);
+		if (suitor.visit) {
+			parts.push({ key: "visit", amount: 6 + (8 * school.facilities) / 100 });
+		}
+	}
+	if (suitor && rec.committed === suitor.sid) {
+		parts.push({ key: "committed", amount: COMMITTED_BONUS });
+	}
+	return parts;
+};
+
 // Would he sign there: a computer school always has an offer out to him, a
 // coached one only once its coach makes one.
 const hasOffer = (rec: Recruit, sid: number, school: SchoolCtx | undefined) => {
