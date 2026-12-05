@@ -169,7 +169,7 @@ export const collegeNewTeam = async () => {
 		teams.push({
 			...t,
 			imgURL: schoolLogo(s),
-			imgURLSmall: undefined as string | undefined,
+			imgURLSmall: s.imgURLSmall,
 			cid: s.cid,
 			conf: confs.find((c) => c.cid === s.cid)?.name,
 			prestige: Math.round(s.prestige),

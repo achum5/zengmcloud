@@ -409,6 +409,7 @@ export const dropdownOptions = {
 		{ key: "collegeSigned", label: "Recruits" },
 		{ key: "collegeTransfer", label: "Transfers" },
 		{ key: "collegeDeclared", label: "Left for Draft" },
+		{ key: "collegeRealign", label: "Conference Moves" },
 	],
 	newestOldestFirst: [
 		{ key: "newest", label: "Newest First" },

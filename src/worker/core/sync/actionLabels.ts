@@ -102,6 +102,8 @@ export const MAIN_SIM_AUTHORITY_LOCKED = new Set([
 	// (Every team's name, logo, jerseys and court put on as Real Team Info
 	// has them - see realTeamInfoNow.ts.)
 	"applyRealTeamInfoNow",
+	// (School Info put on the schools - see collegeLevel/schoolInfo.ts.)
+	"applySchoolInfoNow",
 	...ALLSTAR_SIM_AUTHORITY_LOCKED,
 ]);
 

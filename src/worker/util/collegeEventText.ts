@@ -45,6 +45,11 @@ export const collegeEventText = async (event: EventBBGM) => {
 	if (event.type === "collegeTransfer") {
 		return `The ${school(0)} signed ${info.pos} ${player}, a transfer from the ${school(1)}${nilText(info.nil)}.`;
 	}
+	if (event.type === "collegeRealign") {
+		const confName = (cid: number | undefined) =>
+			g.get("collegeConfs")?.find((c) => c.cid === cid)?.name ?? "???";
+		return `The ${school(0)} left the ${confName(info.confs?.[0])} for the ${confName(info.confs?.[1])}.`;
+	}
 	if (event.type === "collegeDeclared") {
 		return `The ${school(0)} lost ${info.pos} ${player} to the draft.`;
 	}

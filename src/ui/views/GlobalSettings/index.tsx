@@ -15,6 +15,7 @@ import { MoreLinks } from "../../components/MoreLinks.tsx";
 import { useBlocker } from "../../hooks/useBlocker.ts";
 import { HelpPopover } from "../../components/HelpPopover.tsx";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
+import { COLLEGE_SEEN_KEY } from "../../../common/college.ts";
 import { local, localActions } from "../../util/local.ts";
 import {
 	HEADS,
@@ -64,6 +65,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 			tradingCards: props.tradingCards ? "show" : ("hide" as const),
 			realPlayerPhotos: props.realPlayerPhotos,
 			realTeamInfo: props.realTeamInfo,
+			realSchoolInfo: props.realSchoolInfo,
 			ownGameSimCutoffSeconds: String(props.ownGameSimCutoffSeconds),
 			recapMaxPlayers: String(props.recapMaxPlayers),
 			theme,
@@ -72,6 +74,8 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 	});
 
 	const { setDirty } = useBlocker();
+
+	const collegeSeen = safeLocalStorage.getItem(COLLEGE_SEEN_KEY) === "1";
 
 	const handleChange =
 		(name: string) =>
@@ -89,7 +93,11 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 		};
 
 	const handleLoad = (
-		name: "realTeamInfo" | "realPlayerPhotos" | "cardTemplates",
+		name:
+			| "realTeamInfo"
+			| "realPlayerPhotos"
+			| "realSchoolInfo"
+			| "cardTemplates",
 		json: string,
 	) => {
 		setState((state2) => ({
@@ -134,6 +142,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 				tradingCards: state.tradingCards === "show",
 				realPlayerPhotos: state.realPlayerPhotos,
 				realTeamInfo: state.realTeamInfo,
+				...(collegeSeen ? { realSchoolInfo: state.realSchoolInfo } : {}),
 				recapMaxPlayers: Number(state.recapMaxPlayers),
 				ownGameSimCutoffSeconds: Number(state.ownGameSimCutoffSeconds),
 				units,
@@ -469,6 +478,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 							handleLoad={handleLoad}
 							realPlayerPhotos={state.realPlayerPhotos}
 							realTeamInfo={state.realTeamInfo}
+							realSchoolInfo={collegeSeen ? state.realSchoolInfo : undefined}
 						/>
 					</details>
 				) : null}

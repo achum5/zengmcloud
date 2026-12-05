@@ -444,7 +444,7 @@ export const collegeTeamStats = async ({
 				region: school.region,
 				name: school.name,
 				imgURL: schoolLogo(school),
-				imgURLSmall: undefined,
+				imgURLSmall: school.imgURLSmall,
 				won: ss.won,
 				lost: ss.lost,
 				tied: 0,

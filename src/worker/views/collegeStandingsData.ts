@@ -75,7 +75,7 @@ export const collegeStandings = async (season: number) => {
 					name: s?.name ?? "",
 					clinchedPlayoffs: undefined,
 					imgURL: s ? schoolLogo(s) : undefined,
-					imgURLSmall: undefined,
+					imgURLSmall: s?.imgURLSmall,
 				},
 				stats: {
 					gp,

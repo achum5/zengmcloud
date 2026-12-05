@@ -1018,6 +1018,38 @@ export const settings: Setting[] = (
 			type: "string",
 		},
 		{
+			category: "College",
+			key: "collegeGameDetail",
+			name: "College Box Scores",
+			showOnlyIf: ({ collegeLevel }) => collegeLevel,
+			type: "string",
+			values: [
+				{ key: "full", value: "Full" },
+				{ key: "slim", value: "Team totals only" },
+			],
+			description: "Regular season games without a user's school.",
+		},
+		{
+			category: "College",
+			key: "collegeBoxScoreSeasons",
+			name: "College Box Score Seasons Kept",
+			showOnlyIf: ({ collegeLevel }) => collegeLevel,
+			type: "int",
+			description: "0 keeps all.",
+			validator: (value) => {
+				if (value < 0) {
+					throw new Error("Value cannot be negative");
+				}
+			},
+		},
+		{
+			category: "College",
+			key: "collegeRealignment",
+			name: "Conference Realignment",
+			showOnlyIf: ({ collegeLevel }) => collegeLevel,
+			type: "bool",
+		},
+		{
 			category: "Draft",
 			key: "collegeReplaceRealClasses",
 			name: "College Replaces Real Draft Classes",

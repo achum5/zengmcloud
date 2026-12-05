@@ -131,7 +131,7 @@ const StatsTable = ({
 				<thead>
 					<tr>
 						<th>Name</th>
-						{typeof t.players[0].abbrev === "string" ? <th>Team</th> : null}
+						{typeof t.players[0]?.abbrev === "string" ? <th>Team</th> : null}
 						<th>Pos</th>
 						<StatsHeader
 							cols={cols}
@@ -162,7 +162,7 @@ const StatsTable = ({
 					<tr>
 						<th>Total</th>
 						<th />
-						{typeof t.players[0].abbrev === "string" ? <th /> : null}
+						{typeof t.players[0]?.abbrev === "string" ? <th /> : null}
 						<th />
 						<th>{Number.isInteger(t.min) ? t.min : t.min.toFixed(1)}</th>
 						<th>{t.pts}</th>
@@ -190,7 +190,7 @@ const StatsTable = ({
 						{/* Pos, game score, minutes, points, rebounds, assists */}
 						<th>Percentages</th>
 						<th />
-						{typeof t.players[0].abbrev === "string" ? <th /> : null}
+						{typeof t.players[0]?.abbrev === "string" ? <th /> : null}
 						<th />
 						<th />
 						<th />

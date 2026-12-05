@@ -49,6 +49,11 @@ test.skipIf(!OUT)(
 		const t0 = performance.now();
 		let profiling: any;
 		await createLeague(8800 + SEED, COLLEGE);
+		// PRO_COLLEGE_ATTRS='{"collegeRealignment":true}': league settings.
+		if (env.PRO_COLLEGE_ATTRS) {
+			const { league } = await import("../../worker/core/index.ts");
+			await league.setGameAttributes(JSON.parse(env.PRO_COLLEGE_ATTRS));
+		}
 		fs.appendFileSync(
 			OUT,
 			JSON.stringify({

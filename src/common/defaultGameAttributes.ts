@@ -535,6 +535,8 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	collegeJobOffers: true,
 	collegeLevel: false,
 	collegeBoxScoreSeasons: 3,
+	collegeGameDetail: "full",
+	collegeRealignment: false,
 	collegeConfs: undefined,
 	collegeProDays: undefined,
 	collegeDraftFrom: undefined,

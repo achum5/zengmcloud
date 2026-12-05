@@ -139,6 +139,8 @@ import {
 	type JerseySkinIds,
 	realPlayerPhotosSchema,
 	realTeamInfoSchema,
+	realSchoolInfoSchema,
+	type RealSchoolInfo,
 	type Awards,
 } from "../../common/types.ts";
 import { getScore } from "../core/player/checkJerseyNumberRetirement.ts";
@@ -440,6 +442,10 @@ import {
 	applyRealTeamInfoNow,
 	realTeamInfoListed,
 } from "../core/league/realTeamInfoNow.ts";
+import {
+	applySchoolInfo,
+	schoolInfoListed,
+} from "../core/collegeLevel/schoolInfo.ts";
 import { getMetaAttribute, putMetaAttribute } from "../db/metaAttributes.ts";
 import {
 	ALL_STAR_GAME_TIDS,
@@ -6237,11 +6243,19 @@ const updateMultiTeamMode = async (gameAttributes: {
 	await toUI("realtimeUpdate", [["gameAttributes"]]);
 };
 
+// League Settings' Apply School Info (collegeLevel/schoolInfo.ts).
+const applySchoolInfoNow = async () => {
+	const result = await applySchoolInfo();
+	await toUI("realtimeUpdate", [["gameAttributes"]]);
+	return result;
+};
+
 const updateOptions = async (
 	options: Options & {
 		cardTemplates: string;
 		realPlayerPhotos: string;
 		realTeamInfo: string;
+		realSchoolInfo?: string;
 	},
 ) => {
 	let cardTemplates;
@@ -6358,6 +6372,25 @@ const updateOptions = async (
 		}
 	}
 
+	// School Info (collegeLevel/schoolInfo.ts). Left as it is when the form
+	// doesn't carry it.
+	let realSchoolInfo: RealSchoolInfo | undefined;
+	if (options.realSchoolInfo !== undefined && options.realSchoolInfo !== "") {
+		let parsedJson;
+		try {
+			parsedJson = JSON.parse(options.realSchoolInfo);
+		} catch {
+			throw new Error("Invalid JSON in School Info");
+		}
+		const result = realSchoolInfoSchema.safeParse(parsedJson);
+		if (!result.success) {
+			throw new Error(
+				`In School Info:<br><span style="white-space: pre-wrap">${z.prettifyError(result.error)}</span>`,
+			);
+		}
+		realSchoolInfo = result.data;
+	}
+
 	// The recap cap must stay a positive integer, or a recap run would bake in
 	// an empty/garbage history. Anything invalid falls back to the default.
 	const coerceRecapCap = (value: unknown, fallback: number) => {
@@ -6392,6 +6425,9 @@ const updateOptions = async (
 	await attributesStore.put(cardTemplates, "cardTemplates");
 	await attributesStore.put(realPlayerPhotos, "realPlayerPhotos");
 	await attributesStore.put(realTeamInfo, "realTeamInfo");
+	if (options.realSchoolInfo !== undefined) {
+		await attributesStore.put(realSchoolInfo, "realSchoolInfo");
+	}
 	await attributesStore.put(realNational, "realNational");
 	await attributesStore.put(realTrophy, "realTrophy");
 	await attributesStore.put(realShoes, "realShoes");
@@ -9188,6 +9224,8 @@ const api = {
 		updateTeamInfo,
 		applyRealTeamInfoNow,
 		realTeamInfoListed,
+		applySchoolInfoNow,
+		schoolInfoListed,
 		updateTrade,
 		upgrade65,
 		upgrade65Estimate,

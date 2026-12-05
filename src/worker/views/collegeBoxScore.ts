@@ -73,7 +73,7 @@ export const collegeBoxScore = async (gid: number) => {
 			name: s?.name ?? "",
 			abbrev: s?.abbrev ?? "",
 			imgURL: s ? (schoolLogo(s) ?? "") : "",
-			imgURLSmall: undefined,
+			imgURLSmall: s?.imgURLSmall,
 			colors: s?.colors ?? DEFAULT_TEAM_COLORS,
 			won: record?.won,
 			lost: record?.lost,

@@ -188,6 +188,22 @@ export const toPlay = (
 	teams: [loaded.get(game.homeSid), loaded.get(game.awaySid)],
 });
 
+// How much of a game is kept (League Settings, collegeGameDetail): full
+// detail for the postseason and any game a human's school plays in.
+export const gameDetail = (
+	game: Pick<CollegeScheduleGame, "kind" | "homeSid" | "awaySid">,
+) => {
+	const detail = g.get("collegeGameDetail") ?? "full";
+	if (detail === "full" || (game.kind !== "reg" && game.kind !== "conf")) {
+		return "full";
+	}
+	const userSids = g.get("collegeUserSids") ?? [];
+	if (userSids.includes(game.homeSid) || userSids.includes(game.awaySid)) {
+		return "full";
+	}
+	return detail;
+};
+
 // Plays these college games (all on one college day, each school once) and
 // saves everything: box scores, school records, player stat lines,
 // injuries.
@@ -241,6 +257,7 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 
 	for (const game of schedule) {
 		const result = played.get(game.gid)!;
+		const detail = gameDetail(game);
 		const box: CollegeBoxTeam[] = [];
 		for (const t of result.teams) {
 			const sid = t.id - SCHOOL_ID_OFFSET;
@@ -259,8 +276,10 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 				pts: t.pts,
 				ptsQtrs: t.ptsQtrs,
 				stats: t.stats,
-				players: [...boxRows.values()],
 			};
+			if (detail !== "slim") {
+				team.players = [...boxRows.values()];
+			}
 			box.push(team);
 
 			// Stat lines and injuries.

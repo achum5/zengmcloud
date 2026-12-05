@@ -6,13 +6,19 @@ const RealData = ({
 	handleLoad,
 	realTeamInfo,
 	realPlayerPhotos,
+	realSchoolInfo,
 }: {
 	handleChange: (
 		name: string,
 	) => (event: ChangeEvent<HTMLSelectElement | HTMLTextAreaElement>) => void;
-	handleLoad: (name: "realTeamInfo" | "realPlayerPhotos", json: string) => void;
+	handleLoad: (
+		name: "realTeamInfo" | "realPlayerPhotos" | "realSchoolInfo",
+		json: string,
+	) => void;
 	realTeamInfo: string;
 	realPlayerPhotos: string;
+	// Undefined: not shown (no college league on this device).
+	realSchoolInfo?: string;
 }) => {
 	return (
 		<>
@@ -74,6 +80,31 @@ const RealData = ({
 						league you create. Existing leagues will not be affected.
 					</div>
 				</div>
+				{realSchoolInfo !== undefined ? (
+					<div className="col-sm-6 col-12 mb-3">
+						<label className="form-label" htmlFor="options-school-info">
+							School Info
+						</label>
+						<LoadFromURL
+							label="School Info"
+							localStorageKey="realSchoolInfoURL"
+							onLoad={(json) => {
+								handleLoad("realSchoolInfo", json);
+							}}
+						/>
+						<textarea
+							id="options-school-info"
+							className="form-control"
+							onChange={handleChange("realSchoolInfo")}
+							value={realSchoolInfo}
+							rows={10}
+						/>
+						<div className="text-body-secondary mt-1">
+							Applied with the Apply School Info button in a league's League
+							Settings.
+						</div>
+					</div>
+				) : null}
 			</div>
 		</>
 	);

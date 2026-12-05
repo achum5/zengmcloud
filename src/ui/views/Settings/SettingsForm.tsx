@@ -18,6 +18,7 @@ import type {
 	TragicDeaths,
 } from "../../../common/types.ts";
 import RealTeamInfoApply from "./RealTeamInfoApply.tsx";
+import SchoolInfoApply from "./SchoolInfoApply.tsx";
 import SettingsFormOptions from "./SettingsFormOptions.tsx";
 import categories from "./categories.tsx";
 import useSettingsFormState from "./useSettingsFormState.ts";
@@ -667,6 +668,9 @@ const SettingsForm = ({
 				) : null}
 
 				{realTeamInfoApply ? <RealTeamInfoApply disabled={submitting} /> : null}
+				{realTeamInfoApply && collegeLevel ? (
+					<SchoolInfoApply disabled={submitting} />
+				) : null}
 
 				<SettingsFormOptions
 					disabled={submitting}

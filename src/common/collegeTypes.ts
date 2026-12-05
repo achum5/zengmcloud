@@ -36,7 +36,10 @@ export type School = {
 	facilities: number;
 	pop: number;
 	stadiumCapacity: number;
+	// Its logo (School Info's, schoolInfo.ts); the built-in letter mark if
+	// none (collegeLogo.ts).
 	imgURL?: string;
+	imgURLSmall?: string;
 	// A school someone coaches: its recruiting this season (recruiting.ts),
 	// and its transfer portal board (portal.ts).
 	recruiting?: SchoolRecruiting;

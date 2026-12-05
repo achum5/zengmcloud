@@ -383,3 +383,7 @@ export const schoolInfoCacheOf = (
 	}
 	return out;
 };
+
+// Device-local (localStorage): this device has had a league with the college
+// level, so Global Settings shows School Info (LevelSwitch.tsx).
+export const COLLEGE_SEEN_KEY = "collegeLevelSeen";

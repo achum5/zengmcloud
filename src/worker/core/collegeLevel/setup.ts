@@ -6,6 +6,8 @@ import type { PlayerWithoutKey } from "../../../common/types.ts";
 import { realGauss, shuffle } from "../../../common/random.ts";
 import { last } from "../../../common/utils.ts";
 import { idb } from "../../db/index.ts";
+import { getMetaAttribute } from "../../db/metaAttributes.ts";
+import { applySchoolInfoTo } from "./schoolInfo.ts";
 import { g, helpers } from "../../util/index.ts";
 import { league, player } from "../index.ts";
 import limitRating from "../player/limitRating.ts";
@@ -285,6 +287,11 @@ export const enableCollegeLevel = async () => {
 		return;
 	}
 	const { confs, schools } = makeSchools();
+	// Real names, colors and logos, if Global Settings has School Info.
+	const info = await getMetaAttribute("realSchoolInfo");
+	if (info) {
+		applySchoolInfoTo(info, schools, confs);
+	}
 	await league.setGameAttributes({
 		collegeConfs: confs,
 		schoolInfoCache: schoolInfoCacheOf(schools),

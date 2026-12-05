@@ -13,6 +13,7 @@ import type {
 	NationalBroadcast,
 	Options,
 	RealPlayerPhotos,
+	RealSchoolInfo,
 	RealTeamInfo,
 } from "../../common/types.ts";
 import type { Settings } from "../views/settings.ts";
@@ -30,6 +31,8 @@ export type MetaAttributes = {
 	options: Partial<Options>;
 	realPlayerPhotos: RealPlayerPhotos;
 	realTeamInfo: RealTeamInfo;
+	// School Info, Team Info for the college level (see realSchoolInfoSchema).
+	realSchoolInfo: RealSchoolInfo;
 	// The national networks the Real Team Info file listed (see
 	// realNationalSchema).
 	realNational: NationalBroadcast[];

@@ -433,8 +433,14 @@ export type EventBBGMWithoutKey = (
 
 			// The college level's moves (collegeLevel/events.ts), kept without
 			// their text (formatEventText writes it): his position, recruiting
-			// stars and NIL a year (thousands).
-			college?: { pos: string; stars?: number; nil?: number };
+			// stars and NIL a year (thousands); a school's conference move,
+			// from and to cid (collegeLevel/realign.ts).
+			college?: {
+				pos: string;
+				stars?: number;
+				nil?: number;
+				confs?: [number, number];
+			};
 
 			// Rumors only (smartCpu/rumors.ts): how far the talk got - someone
 			// wanting him (1), an offer turned down (2), close to a deal (3);
@@ -1274,6 +1280,15 @@ export type GameAttributesLeague = {
 	// Seasons of college box scores kept, this one included (Alex, 12-04:
 	// 3 by default). Standings, stats and records are always kept.
 	collegeBoxScoreSeasons: number;
+	// Box scores of regular season games no human's school plays in (League
+	// Settings): "full", or "slim", team totals only (collegeLevel/sim.ts).
+	// Every game is played out either way and player stat lines count (Alex
+	// 12-05: a legit college sim, no quick results). Postseason games always
+	// keep full box scores.
+	collegeGameDetail: "full" | "slim";
+	// Schools move between conferences over the years
+	// (collegeLevel/realign.ts). Off: conferences stay as they started.
+	collegeRealignment: boolean;
 	// Schools coached by someone in this league, and the one this device's
 	// user coaches (like userTids and userTid).
 	collegeUserSids?: number[];
@@ -1664,6 +1679,7 @@ export type LogEventType =
 	| "award"
 	| "changes"
 	| "collegeDeclared"
+	| "collegeRealign"
 	| "collegeSigned"
 	| "collegeTransfer"
 	| "contract"
@@ -4594,6 +4610,37 @@ export const realTeamInfoSchema = z.record(
 	}),
 );
 export type RealTeamInfo = z.infer<typeof realTeamInfoSchema>;
+
+// SCHOOL INFO (Global Settings), Team Info for the college level: real
+// names, colors and logos for the built-in schools and conferences, each
+// keyed by its built-in abbreviation. Put on a league by League Settings'
+// Apply School Info (collegeLevel/schoolInfo.ts), never built in
+// (licensing).
+export const realSchoolInfoSchema = z.object({
+	schools: z
+		.record(
+			z.string(),
+			z.object({
+				region: z.string().exactOptional(),
+				name: z.string().exactOptional(),
+				abbrev: z.string().exactOptional(),
+				colors: z.tuple([z.string(), z.string(), z.string()]).exactOptional(),
+				imgURL: z.string().exactOptional(),
+				imgURLSmall: z.string().exactOptional(),
+			}),
+		)
+		.exactOptional(),
+	conferences: z
+		.record(
+			z.string(),
+			z.object({
+				name: z.string().exactOptional(),
+				abbrev: z.string().exactOptional(),
+			}),
+		)
+		.exactOptional(),
+});
+export type RealSchoolInfo = z.infer<typeof realSchoolInfoSchema>;
 
 export type RealDraftRatings = (typeof REAL_DRAFT_RATINGS)[number];
 

@@ -162,7 +162,9 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 	// Programs 10+ points above or below where they started.
 	let risen = 0;
 	let fallen = 0;
+	const schoolCid = new Map<number, number>();
 	for (const s of await idb.cache.schools.getAll()) {
+		schoolCid.set(s.sid, s.cid);
 		tierOf.set(s.sid, confTier.get(s.cid) ?? 0);
 		(prestigeByTier[confTier.get(s.cid) ?? 0] ??= []).push(s.prestige);
 		const moved = s.prestige - (s.prestigeHistory ?? s.prestige);
@@ -433,6 +435,15 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 		),
 		prestigeByTier: [1, 2, 3, 4].map((tier) => meanOf(prestigeByTier[tier])),
 		prestigeMoved10: [risen, fallen],
+		// Schools per level and the conferences' sizes (realignment).
+		schoolsByTier: [1, 2, 3, 4].map(
+			(tier) => prestigeByTier[tier]?.length ?? 0,
+		),
+		confSizes: (g.get("collegeConfs") ?? []).map(
+			(c) =>
+				[...tierOf.entries()].filter(([sid]) => schoolCid.get(sid) === c.cid)
+					.length,
+		),
 		bigBeatsSmall:
 			bigGames > 0 ? Math.round((1000 * bigWins) / bigGames) / 10 : 0,
 		fourFiveStarFreshmenByTier: [1, 2, 3, 4].map(

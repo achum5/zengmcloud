@@ -34,6 +34,7 @@ import { simCollegeGames } from "./sim.ts";
 import { forgetAhead, sendAhead } from "./helper.ts";
 import { noteCollege } from "./speedLog.ts";
 import { updatePrestige } from "./prestige.ts";
+import { realignConferences } from "./realign.ts";
 import { gradeSeasons, nilBudgetOf } from "./athleticDirector.ts";
 import {
 	lastThreeRowsAll,
@@ -361,6 +362,8 @@ export const collegePreseason = async () => {
 	const t0 = performance.now();
 	// Transfers join their new schools before anyone develops there.
 	await closePortal();
+	// Before anything reads the schools' conferences this season.
+	await realignConferences();
 	const season = g.get("season");
 	const schools = await idb.cache.schools.getAll();
 	// Coaching levels (budget.ts): a program's size with the Budget setting

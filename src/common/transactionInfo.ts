@@ -92,6 +92,10 @@ export const types: Partial<
 		text: "Draft",
 		category: "draft",
 	},
+	collegeRealign: {
+		text: "Conference",
+		category: "team",
+	},
 	frontOffice: {
 		text: "Front Office",
 		category: "frontOffice",
