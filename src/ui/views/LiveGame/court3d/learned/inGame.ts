@@ -134,6 +134,9 @@ const wordsOf = (
 	frames: LearnedFrame[],
 	off: boolean[],
 	shooter: number,
+	// (Off a board: the man it starts with holding it, chinned - not yet
+	// on his dribble.)
+	chinned = false,
 ): string[][] => {
 	const n = frames.length;
 	const pace = (f: number, m: number) => {
@@ -187,7 +190,8 @@ const wordsOf = (
 		}
 	}
 	// (Caught and still: held, a beat; on the move, or after it, bounced
-	// till he lets it go. The man it starts with is already dribbling. The
+	// till he lets it go. The man it starts with is already dribbling -
+	// unless he has just come down with it off the glass. The
 	// shooter's own last catch, his shot that soon after it: caught and
 	// shot, not bounced first - what steps he takes with it are seen to by
 	// noCarry.ts.)
@@ -201,7 +205,7 @@ const wordsOf = (
 	const shotOff = caught > 0 && n - 1 - caught <= CATCH_SHOOT;
 	let had = frames[0]?.holder ?? -1;
 	let since = 0;
-	let bounced = true;
+	let bounced = !chinned;
 	return frames.map((fr, f) => {
 		if (fr.holder !== had) {
 			had = fr.holder;
@@ -389,6 +393,7 @@ export const learnedFrames = (
 		got,
 		men.map((m) => m.off),
 		shooter,
+		win.chinned === true,
 	);
 	const at = (f: number, m: number, c: 0 | 1) =>
 		got[Math.max(0, Math.min(n, f))]!.xy[2 * m + c]!;

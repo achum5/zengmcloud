@@ -133,6 +133,9 @@ export type ShotWindow = {
 	// and missed - `on` the man who does it, on him as it goes up. What
 	// comes of it is the director's, the glass and the board too.
 	cut?: { on: number };
+	// From an offensive board: the man who has it back down on the floor
+	// with it as it starts, holding it - not on his dribble yet.
+	chinned?: true;
 	// A turnover, not a shot (see Result.lose): `shooter` the man with it
 	// as it is lost, `release` the moment it is - caught by the thief
 	// (`by`, the same), or the game's whistle or throw away; and a pass
@@ -209,7 +212,13 @@ export const tenAt = (
 // Whether the floor can have the play from t: the ball in the hands of a
 // man of `team`, on their end, and all ten up on that end - none still
 // coming back.
-export const canStart = (tl: CourtTimeline, team: Side, t: number): boolean => {
+export const canStart = (
+	tl: CourtTimeline,
+	team: Side,
+	t: number,
+	// (Or anywhere on their end: running the clock out up top.)
+	far = false,
+): boolean => {
 	const rim = { x: rimX(team), y: COURT_H / 2 };
 	const h = holderAt(tl, t);
 	const H = h === undefined ? undefined : tl.tracks.get(h);
@@ -217,13 +226,50 @@ export const canStart = (tl: CourtTimeline, team: Side, t: number): boolean => {
 		return false;
 	}
 	const p = floorSpotOf(H, t);
-	if (!p || Math.hypot(p.x - rim.x, p.y - rim.y) > FRONT) {
+	if (!p || (!far && Math.hypot(p.x - rim.x, p.y - rim.y) > FRONT)) {
 		return false;
 	}
 	const ten = tenAt(tl, t);
 	return (
 		!!ten && ![...ten.values()].some((m) => Math.abs(m.at.x - rim.x) > HALF)
 	);
+};
+
+// The earliest the floor can have it after the line before: once that
+// beat is over - or, off an offensive board, as soon as the man who got it
+// is back down on the floor with it, and anybody up for it with him (not
+// after he has stood there chinning it: the director's beat for that).
+// `chinned` if it is the board's.
+const afterBeat = (
+	tl: CourtTimeline,
+	events: readonly RawEvent[],
+	prev: CourtTimeline["beats"][number] | undefined,
+): { lo: number; chinned?: true } => {
+	if (!prev) {
+		return { lo: -Infinity };
+	}
+	const pid = events[prev.i]?.pid;
+	if (
+		prev.type !== "orb" ||
+		typeof pid !== "number" ||
+		holderAt(tl, prev.actionStart + 1) !== pid
+	) {
+		return { lo: prev.end };
+	}
+	// (Down: the last of anybody's jump for it, in the air as he has it.)
+	let down = prev.actionStart;
+	for (const tr of tl.tracks.values()) {
+		if (tr.pid < 0) {
+			continue;
+		}
+		for (const a of tr.acts) {
+			if (a.jump && a.t0 <= prev.actionStart && a.t1 > prev.actionStart) {
+				down = Math.max(down, a.t0 + a.jump[1] * (a.t1 - a.t0));
+			}
+		}
+	}
+	down = Math.ceil(down);
+	return down < prev.end ? { lo: down, chinned: true } : { lo: prev.end };
 };
 
 // The shots the floor could play up to, each from the earliest moment it
@@ -307,8 +353,8 @@ export const shotWindows = (
 			continue;
 		}
 		// (No other line in between: a foul, a timeout, a substitution.)
-		const prev = beats[bi - 1];
-		let lo = Math.max(release - lead, prev ? prev.end : -Infinity);
+		const after = afterBeat(tl, events, beats[bi - 1]);
+		let lo = Math.max(release - lead, after.lo);
 		for (const [t, s] of tl.poss) {
 			if (t <= release && t > lo - 1 && s === team) {
 				lo = Math.max(lo, t);
@@ -327,6 +373,7 @@ export const shotWindows = (
 		if (ta === undefined) {
 			continue;
 		}
+		const chinned = after.chinned && ta === after.lo;
 		out.push({
 			beat: bi,
 			team,
@@ -337,6 +384,7 @@ export const shotWindows = (
 			...(typeof e.shotClock === "number" ? { scShot: e.shotClock } : {}),
 			res: resAt,
 			...(on !== undefined ? { cut: { on } } : {}),
+			...(chinned ? { chinned } : {}),
 			release,
 			at,
 			ta,
@@ -489,8 +537,8 @@ export const lossWindows = (
 				};
 			}
 		}
-		const prev = beats[bi - 1];
-		let lo = Math.max(L - lead, prev ? prev.end : -Infinity);
+		const after = afterBeat(tl, events, beats[bi - 1]);
+		let lo = Math.max(L - lead, after.lo);
 		for (const [t, sd] of tl.poss) {
 			if (t <= L && t > lo - 1 && sd === team) {
 				lo = Math.max(lo, t);
@@ -506,6 +554,7 @@ export const lossWindows = (
 		if (ta === undefined) {
 			continue;
 		}
+		const chinned = after.chinned && ta === after.lo;
 		// What he is about as he loses it, by where he is: in at the rim
 		// (charged into a man, stripped on the way in), a jumper's range, out
 		// on the line.
@@ -524,6 +573,7 @@ export const lossWindows = (
 			shooter: ender,
 			kind,
 			made: false,
+			...(chinned ? { chinned } : {}),
 			release: L,
 			at,
 			ta,
@@ -593,8 +643,8 @@ export const foulWindows = (
 				continue;
 			}
 		}
-		const prev = beats[bi - 1];
-		let lo = Math.max(L - lead, prev ? prev.end : -Infinity);
+		const after = afterBeat(tl, events, beats[bi - 1]);
+		let lo = Math.max(L - lead, after.lo);
 		for (const [t, sd] of tl.poss) {
 			if (t <= L && t > lo - 1 && sd === team) {
 				lo = Math.max(lo, t);
@@ -603,6 +653,107 @@ export const foulWindows = (
 		let ta: number | undefined;
 		for (let t = lo; t <= L - least; t += START_STEP) {
 			if (canStart(tl, team, t)) {
+				ta = t;
+				break;
+			}
+		}
+		if (ta === undefined) {
+			continue;
+		}
+		const chinned = after.chinned && ta === after.lo;
+		const d = Math.hypot(at.x - rimX(team), at.y - COURT_H / 2);
+		out.push({
+			beat: bi,
+			team,
+			shooter: ender,
+			kind: d <= 9 ? "rim" : d < 21 ? "mid" : "three",
+			made: false,
+			...(chinned ? { chinned } : {}),
+			release: L,
+			at,
+			ta,
+			lose: {
+				how: "keep",
+				by: L,
+				on: { pid: fTr.pid, at: onAt, ...(to !== undefined ? { to } : {}) },
+			},
+		});
+	}
+	return out;
+};
+
+// THE CLOCK RUN OUT at the end of a period with no shot (the sim's
+// "noShot": looking for one, never finding it): the man with it keeps it
+// till the horn - up top, as far out as he likes - and the half court
+// before it is the learned engine's, not the director's script. Or, a shot
+// got up just too late (see the director's lateShot), till he picks it up
+// for that. The end of a game won, run out on purpose ("runOutClock"): the
+// engine's till the last of it, when the defense gives up on it and lets
+// them dribble it out (the director's concede).
+export const hornWindows = (
+	tl: CourtTimeline,
+	events: readonly RawEvent[],
+	lead = LEAD,
+	least = LEAST,
+): ShotWindow[] => {
+	const out: ShotWindow[] = [];
+	const beats = tl.beats;
+	for (let bi = 0; bi < beats.length; bi++) {
+		const b = beats[bi]!;
+		const why = events[b.i]?.reason;
+		if (
+			b.type !== "endOfPeriod" ||
+			(why !== "noShot" && why !== "runOutClock")
+		) {
+			continue;
+		}
+		const horn = b.actionStart;
+		const ender = holderAt(tl, horn - 1);
+		const tr = ender === undefined ? undefined : tl.tracks.get(ender);
+		const team = tr?.team;
+		if (
+			ender === undefined ||
+			!tr ||
+			team === undefined ||
+			sideAt(tl, horn - 1) !== team
+		) {
+			continue;
+		}
+		// (Up with it too late: up to the moment he gathers it for that.)
+		const late = tl.ball.find(
+			(s) =>
+				s.kind === "fly" &&
+				"pid" in s.from &&
+				s.from.pid === ender &&
+				s.t0 > horn - HORN_LATE &&
+				s.t0 < horn + HORN_LATE,
+		);
+		let L = why === "runOutClock" ? horn - RUN_OUT : horn;
+		if (late) {
+			for (const a of tr.acts) {
+				if (a.t0 >= late.t0 - HORN_LATE && a.t0 <= late.t0) {
+					L = Math.min(L, a.t0);
+				}
+			}
+			L = Math.min(L, late.t0) - FRAME_MS;
+		}
+		if (holderAt(tl, L - 1) !== ender) {
+			continue;
+		}
+		const at = floorSpotOf(tr, L);
+		if (!at) {
+			continue;
+		}
+		const after = afterBeat(tl, events, beats[bi - 1]);
+		let lo = Math.max(L - lead, after.lo);
+		for (const [t, sd] of tl.poss) {
+			if (t <= L && t > lo - 1 && sd === team) {
+				lo = Math.max(lo, t);
+			}
+		}
+		let ta: number | undefined;
+		for (let t = lo; t <= L - least; t += START_STEP) {
+			if (canStart(tl, team, t, true)) {
 				ta = t;
 				break;
 			}
@@ -620,15 +771,15 @@ export const foulWindows = (
 			release: L,
 			at,
 			ta,
-			lose: {
-				how: "keep",
-				by: L,
-				on: { pid: fTr.pid, at: onAt, ...(to !== undefined ? { to } : {}) },
-			},
+			lose: { how: "keep", by: L },
 		});
 	}
 	return out;
 };
+// (A shot let go this near the horn is the late one, ms. The last of a
+// game run out, ms: the director's FINAL_DRIBBLE, his concede.)
+const HORN_LATE = 2500;
+const RUN_OUT = 3600;
 // (The man who fouls him this near him as the director has it, feet - or
 // it was away from the ball.)
 const FOUL_ON = 6;
@@ -1157,7 +1308,7 @@ const AWAY = (100 * Math.PI) / 180;
 const RUN_BACK = 8;
 const LOSE_ACT = 300;
 const before = (
-	list: { t0: number; t1: number }[],
+	list: { t0: number; t1: number; jump?: [number, number, number] }[],
 	A: number,
 	B: number,
 	lead = SHOT_ACT,
@@ -1165,11 +1316,14 @@ const before = (
 	list.flatMap((a) => {
 		// (Over before the window, not begun till it is over, or on past its
 		// end - the shot, a hand up at it: kept. Begun before it: cut back
-		// to its start.)
+		// to its start - but a jump he is already down from, kept whole: the
+		// landing from up for a board as the window starts on it, not the
+		// jump played again faster to fit.)
 		if (
 			a.t1 <= A ||
 			a.t0 >= B ||
-			(a.t0 >= Math.max(A, B - lead) && a.t1 > B + 1)
+			(a.t0 >= Math.max(A, B - lead) && a.t1 > B + 1) ||
+			(a.jump && a.t0 < A && a.t0 + a.jump[1] * (a.t1 - a.t0) <= A + 1)
 		) {
 			return [a];
 		}
@@ -3225,6 +3379,7 @@ export const withFloor = (
 						learnedLoss,
 					),
 					...foulWindows(tl, events, LEARNED_LEAD, LEARNED_LEAST),
+					...hornWindows(tl, events, LEARNED_LEAD, LEARNED_LEAST),
 				]
 			: [...shotWindows(tl, events), ...lossWindows(tl, events)]
 	)
