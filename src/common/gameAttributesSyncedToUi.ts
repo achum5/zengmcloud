@@ -42,6 +42,8 @@ export const gameAttributesSyncedToUi = [
 	"salaryCap",
 	"salaryCapType",
 	"schoolInfoCache",
+	// (The first college season: the college pages' season lists.)
+	"collegeDraftFrom",
 	"schoolPolls",
 	"season",
 	"spectator",

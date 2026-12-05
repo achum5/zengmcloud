@@ -11,6 +11,7 @@ import { validateSeason } from "../util/processInputs.ts";
 import { planTradeRevert } from "../core/trade/revertTrade.ts";
 import { planTransactionRevert } from "../core/player/revertTransaction.ts";
 import { pressTidsOf } from "../util/pressConference.ts";
+import { isCollegeEvent, isSchoolTid } from "../../common/college.ts";
 
 // Whether God Mode can take this move back right now - the same test the
 // revert itself runs, so the button and the action can never disagree.
@@ -33,7 +34,11 @@ const processInputs = (params: RouteParams<"transactions">) => {
 	}
 
 	return {
-		team: validateTeam(params.team, ["all", "watch"]),
+		team: validateTeam(
+			params.team,
+			["all", "watch", "college"],
+			g.get("collegeLevel"),
+		),
 		season,
 		eventType: params.eventType ?? "all",
 	};
@@ -52,7 +57,17 @@ export default defineView({
 			const watchPids =
 				inputs.team === "watch" ? await getWatchPids() : undefined;
 
+			// A school's page, or every school's: the college level's moves
+			// (collegeLevel/events.ts), which no team's page lists.
+			const college =
+				inputs.team === "college" ||
+				(typeof inputs.team === "number" && isSchoolTid(inputs.team));
+
 			const filter = (event: EventBBGM) => {
+				if (isCollegeEvent(event) !== college) {
+					return false;
+				}
+
 				if (
 					typeof inputs.team === "number" &&
 					!event.tids?.includes(inputs.team)
@@ -68,6 +83,9 @@ export default defineView({
 				}
 
 				if (inputs.eventType === "all") {
+					if (college) {
+						return true;
+					}
 					return (
 						event.type === "reSigned" ||
 						event.type === "release" ||
@@ -101,19 +119,27 @@ export default defineView({
 					season: event.season,
 					date: event.date,
 					score: event.score,
-					revertable: godMode && (await isRevertable(event)),
+					revertable: godMode && !college && (await isRevertable(event)),
 					// (Its press conferences - this team's, on a team's page.)
-					pressTids: await pressTidsOf(
-						event,
-						typeof inputs.team === "number" ? { tid: inputs.team } : undefined,
-					),
+					pressTids: college
+						? undefined
+						: await pressTidsOf(
+								event,
+								typeof inputs.team === "number"
+									? { tid: inputs.team }
+									: undefined,
+							),
 				});
 			}
 
 			// The reaction under each move, when the feed is on and the season is
 			// one the feed can rebuild.
 			let social;
-			if (g.get("socialFeed") && typeof inputs.season === "number") {
+			if (
+				g.get("socialFeed") &&
+				!college &&
+				typeof inputs.season === "number"
+			) {
 				social = await feedAboutLeagueEvents({
 					textByEid: new Map(
 						events2.map((event) => [
@@ -131,6 +157,7 @@ export default defineView({
 				season: inputs.season,
 				eventType: inputs.eventType,
 				team: inputs.team,
+				college,
 				social,
 			};
 		}

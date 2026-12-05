@@ -10,6 +10,8 @@ import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 // Values of the team URL param that mean something other than a single team
 export type TeamSpecial =
 	| "all"
+	// Every school, on the pages that show the college level.
+	| "college"
 	| "playoffs"
 	| "special"
 	| "watch"

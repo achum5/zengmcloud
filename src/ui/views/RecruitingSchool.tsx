@@ -239,38 +239,6 @@ const NegotiationModal = ({
 	);
 };
 
-const PickSchool = ({
-	schoolsList,
-	userSid,
-}: Pick<Props, "schoolsList" | "userSid">) => {
-	const [sid, setSid] = useState(
-		String(userSid ?? schoolsList.find((s) => !s.taken)?.sid ?? 0),
-	);
-	return (
-		<div className="d-flex flex-wrap gap-2 align-items-center">
-			<select
-				className="form-select w-auto"
-				value={sid}
-				onChange={(event) => setSid(event.target.value)}
-			>
-				{schoolsList.map((s) => (
-					<option key={s.sid} value={s.sid} disabled={s.taken}>
-						{s.name}
-					</option>
-				))}
-			</select>
-			<button
-				type="button"
-				className="btn btn-primary"
-				disabled={Number(sid) === userSid}
-				onClick={() => void act({ type: "coach", sid: Number(sid) })}
-			>
-				Coach this school
-			</button>
-		</div>
-	);
-};
-
 const RecruitingSchool = (props: Props) => {
 	const [negotiatePid, setNegotiatePid] = useState<number | undefined>();
 	const [onlyAffordable, setOnlyAffordable] = useState(false);
@@ -280,8 +248,12 @@ const RecruitingSchool = (props: Props) => {
 	if (!school) {
 		return (
 			<>
-				<p>Pick the school you coach.</p>
-				<PickSchool schoolsList={props.schoolsList} userSid={props.userSid} />
+				<p>
+					<a href={helpers.leagueUrl(["new_team", "college"])}>
+						Pick the school you coach
+					</a>
+					.
+				</p>
 			</>
 		);
 	}
@@ -643,10 +615,6 @@ const RecruitingSchool = (props: Props) => {
 				pagination
 				rows={classRows}
 			/>
-
-			<div className="mt-4">
-				<PickSchool schoolsList={props.schoolsList} userSid={props.userSid} />
-			</div>
 		</>
 	);
 };

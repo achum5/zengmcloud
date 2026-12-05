@@ -10,6 +10,7 @@ import { idb } from "../db/index.ts";
 import g from "./g.ts";
 import { getTeamInfoBySeason } from "./getTeamInfoBySeason.ts";
 import helpers from "./helpers.ts";
+import { collegeEventText } from "./collegeEventText.ts";
 
 type PlayerAsset = {
 	pid: number;
@@ -235,6 +236,11 @@ export const formatEventText = async (event: EventBBGM) => {
 		return `Sisyphus Mode sent ${playerName} from the ${teamNames[1]} to the ${
 			teamNames[0]
 		} after the ${teamNames[event.wonTitle ? 1 : 0]} won the title.`;
+	}
+
+	const college = await collegeEventText(event);
+	if (college !== undefined) {
+		return college;
 	}
 
 	if (event.text) {

@@ -97,15 +97,6 @@ export const schoolRecruiting = async () => {
 	const portal = portalOpen();
 	const week = portal ? portalWeek() : g.get("collegeRecruitWeek");
 	const schoolInfoCache = g.get("schoolInfoCache");
-	const coachedSids = new Set(g.get("collegeUserSids") ?? []);
-
-	const schoolsList = schoolInfoCache
-		.map((s, sid) => ({
-			sid,
-			name: `${s.region} ${s.name}`,
-			taken: coachedSids.has(sid) && sid !== userSid,
-		}))
-		.sort((a, b) => a.name.localeCompare(b.name));
 
 	const base = {
 		college: false as const,
@@ -121,7 +112,6 @@ export const schoolRecruiting = async () => {
 				}
 			: undefined,
 		userSid,
-		schoolsList,
 		maxTargets: MAX_TARGETS,
 	};
 

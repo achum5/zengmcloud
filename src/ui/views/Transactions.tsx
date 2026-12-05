@@ -57,6 +57,7 @@ const RevertButton = ({ eid, type }: { eid: number; type: string }) => {
 };
 
 const Transactions = ({
+	college,
 	eventType,
 	events,
 	season,
@@ -79,7 +80,9 @@ const Transactions = ({
 				},
 				{
 					key: "eventType",
-					options: dropdownOptions.eventType,
+					options: college
+						? dropdownOptions.collegeEventType
+						: dropdownOptions.eventType,
 					value: eventType,
 				},
 			],

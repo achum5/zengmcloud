@@ -1,4 +1,5 @@
 import { idb } from "../db/index.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
 import { g } from "../util/index.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
 import { schoolTid } from "../../common/college.ts";
@@ -29,7 +30,7 @@ const schoolTop25 = async () => {
 			abbrev: s?.abbrev ?? "",
 			region: s?.region ?? "",
 			name: s?.name ?? "",
-			imgURL: schools.get(sid)?.imgURL,
+			imgURL: schoolLogo(schools.get(sid) ?? { abbrev: s?.abbrev ?? "" }),
 			conf: confs.find((c) => c.cid === s?.cid)?.abbrev ?? "",
 			won: ss?.won ?? 0,
 			lost: ss?.lost ?? 0,

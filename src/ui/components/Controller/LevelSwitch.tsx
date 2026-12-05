@@ -93,6 +93,9 @@ const statsPageUrl = (
 			? helpers.leagueUrl(["playoffs", season, "college"])
 			: helpers.leagueUrl(["playoffs", season]);
 	}
+	if (idLoaded === "transactions" || idLoaded === "news") {
+		return helpers.leagueUrl([idLoaded, toCollege ? "college" : "all", season]);
+	}
 	if (idLoaded === "teamStats") {
 		return toCollege
 			? helpers.leagueUrl(["team_stats", season, "team", "college"])

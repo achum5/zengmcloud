@@ -1,4 +1,5 @@
 import { idb } from "../db/index.ts";
+import { isCollegeEvent } from "../../common/college.ts";
 import g from "./g.ts";
 import { toUI } from "./toUI.ts";
 import { formatEventText } from "./formatEventText.ts";
@@ -331,6 +332,8 @@ const newsItems = async (gate: LiveGate): Promise<TickerItem[]> => {
 	const cutoffs = await liveEventCutoffs(gate);
 	const qualifies = (event: EventBBGM) =>
 		!IGNORE_TYPES.has(event.type) &&
+		// (Nor the college level's moves.)
+		!isCollegeEvent(event) &&
 		event.score !== undefined &&
 		event.score >= MIN_NEWS_SCORE &&
 		// (A story about a game still playing out live gives it away.)

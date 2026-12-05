@@ -4,6 +4,7 @@ import {
 	schoolTid,
 	sidOfTid,
 } from "../../common/college.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
 import { decodeBoxTeam } from "../../common/collegeBox.ts";
 import type { CollegeGame } from "../../common/collegeTypes.ts";
 import { DEFAULT_TEAM_COLORS } from "../../common/constants.ts";
@@ -71,7 +72,7 @@ export const collegeBoxScore = async (gid: number) => {
 			region: s?.region ?? "",
 			name: s?.name ?? "",
 			abbrev: s?.abbrev ?? "",
-			imgURL: "",
+			imgURL: s ? (schoolLogo(s) ?? "") : "",
 			imgURLSmall: undefined,
 			colors: s?.colors ?? DEFAULT_TEAM_COLORS,
 			won: record?.won,
@@ -195,7 +196,7 @@ export const schoolSchedule = async (tid: number, season: number) => {
 			region: s?.region ?? "",
 			name: s?.name ?? "",
 			abbrev: s?.abbrev ?? "",
-			imgURL: s?.imgURL,
+			imgURL: s ? schoolLogo(s) : undefined,
 			colors: s?.colors,
 		};
 	};

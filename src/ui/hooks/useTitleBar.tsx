@@ -4,6 +4,7 @@ import {
 	dropdownOptionsStateKeys,
 	findDropdownOption,
 	getDropdownOptions,
+	isCollegeDropdown,
 } from "./useDropdownOptions.tsx";
 import { localActions, useLocal } from "../util/local.ts";
 import type { MenuItemHeader } from "../../common/types.ts";
@@ -95,7 +96,12 @@ const useTitleBar = <
 				}
 
 				const option = findDropdownOption(
-					getDropdownOptions(field.options, state, field.value),
+					getDropdownOptions(
+						field.options,
+						state,
+						field.value,
+						isCollegeDropdown(dropdown.fields),
+					),
 					field.value,
 				);
 				if (option) {

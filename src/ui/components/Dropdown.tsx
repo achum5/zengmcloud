@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 import {
 	dropdownOptionsStateKeys,
 	getDropdownOptions,
+	isCollegeDropdown,
 	getDropdownUrlPart,
 	type DropdownLabel,
 	type DropdownOption,
@@ -195,8 +196,9 @@ const Select = ({
 export const Dropdown = ({ dropdown }: { dropdown: TitleBarDropdown }) => {
 	const state = useLocal([...dropdownOptionsStateKeys]);
 
+	const college = isCollegeDropdown(dropdown.fields);
 	const fieldOptions = dropdown.fields.map((field) =>
-		getDropdownOptions(field.options, state, field.value),
+		getDropdownOptions(field.options, state, field.value, college),
 	);
 
 	const handleChange = (i: number, newOption: DropdownOption) => {

@@ -1,4 +1,5 @@
 import { schoolTid } from "../../common/college.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
 import type {
 	BracketGame,
 	BracketSlot,
@@ -297,7 +298,7 @@ export const collegeTournament = async (season: number) => {
 			abbrev: s?.abbrev ?? "",
 			region: s?.region ?? "",
 			colors: s?.colors ?? ["#000000", "#cccccc", "#ffffff"],
-			imgURL: s?.imgURL,
+			imgURL: s ? schoolLogo(s) : undefined,
 			regularSeason: {
 				won: (ss?.won ?? 0) - (tourneyWon.get(sid) ?? 0),
 				lost: (ss?.lost ?? 0) - (tourneyLost.get(sid) ?? 0),

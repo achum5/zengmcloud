@@ -1147,6 +1147,15 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 			},
 			{
 				type: "link",
+				active: () => false,
+				league: true,
+				commandPalette: true,
+				collegeLevel: true,
+				path: ["new_team", "college"],
+				text: "Switch School",
+			},
+			{
+				type: "link",
 				nonLeague: true,
 				commandPalette: true,
 

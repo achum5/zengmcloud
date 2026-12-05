@@ -66,6 +66,7 @@ export type DynamicDropdownSource =
 export type DropdownOptionsSource = DropdownOption[] | DynamicDropdownSource;
 
 export const dropdownOptionsStateKeys = [
+	"collegeDraftFrom",
 	"hideDisabledTeams",
 	"schoolInfoCache",
 	"nextPhase",
@@ -180,13 +181,19 @@ const NUM_PAST_SEASONS = 20;
 const getSeasonOptions = (
 	source: SeasonsSource,
 	state: DropdownOptionsState,
+	college: boolean,
 ): DropdownOption[] => {
+	// A college page's: the seasons the schools have played (from the season
+	// they arrived, collegeDraftFrom).
+	const firstSeason = college
+		? Math.max(state.startingSeason, state.collegeDraftFrom ?? -Infinity)
+		: state.startingSeason;
 	const seasons: number[] = [];
-	for (let season = state.season; season >= state.startingSeason; season--) {
+	for (let season = state.season; season >= firstSeason; season--) {
 		seasons.push(season);
 	}
 
-	if (source.pastDrafts) {
+	if (source.pastDrafts && !college) {
 		for (
 			let season = state.startingSeason - 1;
 			season >= state.startingSeason - NUM_PAST_SEASONS;
@@ -244,6 +251,8 @@ export const getDropdownOptions = (
 	state: DropdownOptionsState,
 	// The field's value: a school's shows the schools instead of the teams.
 	value?: number | string,
+	// A college page (isCollegeDropdown): its seasons are the college's.
+	college = false,
 ): DropdownOption[] => {
 	if (Array.isArray(source)) {
 		return source;
@@ -254,11 +263,28 @@ export const getDropdownOptions = (
 	}
 
 	if (source.type === "seasons") {
-		return getSeasonOptions(source, state);
+		return getSeasonOptions(source, state, college);
 	}
 
 	return getUpcomingSeasonOptions(state);
 };
+
+// A page of the college level: a team field showing a school or every
+// school, or another field set to "college" (the standings' type...).
+export const isCollegeDropdown = (
+	fields: readonly {
+		options: DropdownOptionsSource;
+		value: number | string;
+	}[],
+) =>
+	fields.some(
+		(field) =>
+			field.value === "college" ||
+			(typeof field.value === "number" &&
+				!Array.isArray(field.options) &&
+				field.options.type === "teams" &&
+				isSchoolTid(field.value)),
+	);
 
 // Compares as strings, like <select> does, so a value read from a <select> matches a numeric key
 export const findDropdownOption = (
@@ -376,6 +402,13 @@ export const dropdownOptions = {
 		{ key: "reSigned", label: "Re-signed" },
 		{ key: "release", label: "Released" },
 		{ key: "trade", label: "Trades" },
+	],
+	// A school's moves (collegeLevel/events.ts).
+	collegeEventType: [
+		{ key: "all", label: makeResponsiveDropdownOption("All", "All Types") },
+		{ key: "collegeSigned", label: "Recruits" },
+		{ key: "collegeTransfer", label: "Transfers" },
+		{ key: "collegeDeclared", label: "Left for Draft" },
 	],
 	newestOldestFirst: [
 		{ key: "newest", label: "Newest First" },

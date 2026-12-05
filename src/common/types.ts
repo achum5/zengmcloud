@@ -431,6 +431,11 @@ export type EventBBGMWithoutKey = (
 			// Releases and draft picks only.
 			revert?: TransactionRevert;
 
+			// The college level's moves (collegeLevel/events.ts), kept without
+			// their text (formatEventText writes it): his position, recruiting
+			// stars and NIL a year (thousands).
+			college?: { pos: string; stars?: number; nil?: number };
+
 			// Rumors only (smartCpu/rumors.ts): how far the talk got - someone
 			// wanting him (1), an offer turned down (2), close to a deal (3);
 			// kind, how it was told (smartCpu/rumors.ts); seller, the player's
@@ -1273,6 +1278,10 @@ export type GameAttributesLeague = {
 	// user coaches (like userTids and userTid).
 	collegeUserSids?: number[];
 	userSid?: number;
+	// The school this device's user coached from each season on (start, and
+	// sid, undefined for none), like userTid's season history: "Under your
+	// control" on the school picker.
+	userSidHistory?: { start: number; sid: number | undefined }[];
 	// The last recruiting week played this season (recruiting.ts).
 	collegeRecruitWeek?: number;
 	// The stay-or-leave screen is open (from the national title game to the
@@ -1654,6 +1663,9 @@ export type LogEventType =
 	| "ageFraud"
 	| "award"
 	| "changes"
+	| "collegeDeclared"
+	| "collegeSigned"
+	| "collegeTransfer"
 	| "contract"
 	| "draft"
 	| "draftLottery"

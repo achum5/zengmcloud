@@ -7,6 +7,9 @@ import { getHistoryTeam } from "./teamHistory.ts";
 import { getPlayoffsByConfBySeason } from "./frivolitiesTeamSeasons.ts";
 import { defineView } from "../util/defineView.ts";
 import { getTeamOvrOverride } from "../util/delayedTeamOvrs.ts";
+import type { RouteParams } from "../../ui/router/types.ts";
+import { collegeNewTeam } from "./collegeNewTeam.ts";
+import { collegeLevelOn } from "../core/collegeLevel/season.ts";
 
 export const getTeamOvr = async (tid: number) => {
 	const playersAll = await idb.cache.players.indexGetAll("playersByTid", tid);
@@ -96,7 +99,22 @@ const addHistoryAndPicksAndPlayers = async <T extends { tid: number }>(
 
 export default defineView({
 	id: "newTeam",
-	load: async ({ updateEvents }) => {
+	// "college": a pro league's college level's school picker.
+	processInputs: (params: RouteParams<"newTeam">) => ({
+		college: params.type === "college",
+	}),
+	load: async ({ inputs, updateEvents }) => {
+		if (inputs.college && collegeLevelOn()) {
+			if (
+				updateEvents.has("firstRun") ||
+				updateEvents.has("gameAttributes") ||
+				updateEvents.has("newPhase")
+			) {
+				return { college: true as const, school: await collegeNewTeam() };
+			}
+			return;
+		}
+
 		// When switching teams, the "leagues" update event is sent out, so we want to ignore that because otherwise the UI flickers before redirecting
 		if (!updateEvents.has("leagues")) {
 			const rawTeams = await team.getFormattedAll({
@@ -230,6 +248,8 @@ export default defineView({
 			const finalTeams = await addHistoryAndPicksAndPlayers(teamsWithDelayed);
 
 			return {
+				college: undefined,
+				school: undefined,
 				confs: g.get("confs"),
 				disabled,
 				expansion,

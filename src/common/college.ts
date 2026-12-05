@@ -350,6 +350,11 @@ export const isSchoolTid = (tid: number) => tid >= SCHOOL_TID_OFFSET;
 export const schoolTid = (sid: number) => SCHOOL_TID_OFFSET + sid;
 export const sidOfTid = (tid: number) => tid - SCHOOL_TID_OFFSET;
 
+// The college level's moves in the league's event log
+// (collegeLevel/events.ts): only a school's pages list them.
+export const isCollegeEvent = (event: { type: string }) =>
+	event.type.startsWith("college");
+
 // College game ids are season * 100000 + n; pro ids never get near.
 export const isCollegeGid = (gid: number) => gid >= 10_000_000;
 

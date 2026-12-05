@@ -7,8 +7,10 @@ import clsx from "clsx";
 import { NewsBlock } from "../components/NewsBlock.tsx";
 import { categories, types } from "../../common/transactionInfo.ts";
 import { useLocal } from "../util/local.ts";
+import { schoolTid } from "../../common/college.ts";
 
 const News = ({
+	college,
 	events,
 	level,
 	order,
@@ -57,7 +59,13 @@ const News = ({
 			view: "news",
 		},
 	});
-	const { userTid } = useLocal(["userTid"]);
+	const { userTid, userSid } = useLocal(["userTid", "userSid"]);
+	// (A school's news: the school you coach is yours.)
+	const yourTid = college
+		? userSid === undefined
+			? -1
+			: schoolTid(userSid)
+		: userTid;
 
 	return (
 		<>
@@ -141,7 +149,7 @@ const News = ({
 									event={event}
 									season={season}
 									teams={teams}
-									userTid={userTid}
+									userTid={yourTid}
 									social={
 										posts && posts.length > 0 && socialTeamByTid
 											? {

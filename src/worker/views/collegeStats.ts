@@ -1,4 +1,5 @@
 import { schoolTid, sidOfTid } from "../../common/college.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
 import { decodeStatsRow } from "../../common/collegeBox.ts";
 import {
 	COLLEGE_BOX_STATS,
@@ -442,7 +443,7 @@ export const collegeTeamStats = async ({
 				abbrev: school.abbrev,
 				region: school.region,
 				name: school.name,
-				imgURL: school.imgURL,
+				imgURL: schoolLogo(school),
 				imgURLSmall: undefined,
 				won: ss.won,
 				lost: ss.lost,

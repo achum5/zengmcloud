@@ -1,9 +1,11 @@
 import { assert, beforeEach, test } from "vitest";
 import { PLAYER } from "../../../common/constants.ts";
+import { isCollegeEvent, schoolTid } from "../../../common/college.ts";
 import { COLLEGE_BOX_STATS } from "../../../common/collegeTypes.ts";
 import { makeSeededRandom } from "../../../common/random.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
+import { formatEventText } from "../../util/formatEventText.ts";
 import { g } from "../../util/index.ts";
 import { player } from "../index.ts";
 import type { Player } from "../../../common/types.ts";
@@ -180,6 +182,24 @@ test(
 		for (const [sid, n] of roster) {
 			assert.isAtMost(n, ROSTER_MAX, `school ${sid}`);
 		}
+
+		// Each transfer in the schools' Transactions (events.ts): the new
+		// school's and the old one's.
+		const events = await idb.cache.events.getAll();
+		const transfers = events.filter((e) => e.type === "collegeTransfer");
+		assert.isAbove(transfers.length, 0);
+		assert.isAtMost(transfers.length, portal.length);
+		for (const e of transfers) {
+			const p = (await idb.cache.players.get(e.pids![0]!))!;
+			assert.deepEqual(e.tids, [
+				schoolTid(p.school!.sid),
+				schoolTid(fromSid.get(p.pid)!),
+			]);
+		}
+		const text = await formatEventText(transfers[0]!);
+		assert.include(text, ", a transfer from the ");
+		assert.include(text, `>${transfers[0]!.college!.pos} `.slice(1));
+		assert.isTrue(events.every((e) => isCollegeEvent(e)));
 	},
 );
 

@@ -1,4 +1,5 @@
 import { sidOfTid } from "../../common/college.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
 import { decodeStatsRow } from "../../common/collegeBox.ts";
 import type { SchoolSeason } from "../../common/collegeTypes.ts";
 import { DEFAULT_TEAM_COLORS } from "../../common/constants.ts";
@@ -73,7 +74,7 @@ export const schoolHistory = async (tid: number) => {
 		tid,
 		abbrev: school.abbrev,
 		colors: school.colors ?? DEFAULT_TEAM_COLORS,
-		imgURL: school.imgURL,
+		imgURL: schoolLogo(school),
 		gp: ss.gp,
 	}));
 	const teamHistory = getHistoryTeam(teamSeasons as any, new Map(), {

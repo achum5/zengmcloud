@@ -1,4 +1,5 @@
 import { getLiveShown } from "../util/liveGameShown.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
 import { g } from "../util/index.ts";
 import type { EventBBGM, LogEventType } from "../../common/types.ts";
 import { defineView } from "../util/defineView.ts";
@@ -12,6 +13,45 @@ import { validateSeason } from "../util/processInputs.ts";
 import { team } from "../core/index.ts";
 import { eventGivesAwayLiveGame, getLiveGate } from "../util/liveGameGate.ts";
 import { pressTidsOf } from "../util/pressConference.ts";
+import {
+	isCollegeEvent,
+	isSchoolTid,
+	schoolTid,
+} from "../../common/college.ts";
+import { getSchools } from "../core/collegeLevel/read.ts";
+
+// The schools as the page's teams (by "tid", like a team's array).
+const schoolTeams = async () => {
+	const teams: Record<
+		number,
+		{
+			abbrev: string;
+			colors: [string, string, string];
+			jersey: string;
+			imgURL: string | undefined;
+			imgURLSmall: string | undefined;
+			region: string;
+		}
+	> = {};
+	for (const s of (await getSchools()).values()) {
+		teams[schoolTid(s.sid)] = {
+			abbrev: s.abbrev,
+			colors: s.colors,
+			jersey: "jersey",
+			imgURL: schoolLogo(s),
+			imgURLSmall: undefined,
+			region: s.region,
+		};
+	}
+	return teams as unknown as {
+		abbrev: string;
+		colors: [string, string, string];
+		jersey: string;
+		imgURL: string | undefined;
+		imgURLSmall: string | undefined;
+		region: string;
+	}[];
+};
 
 const processInputs = (params: RouteParams<"news">) => {
 	const season = validateSeason(params.season);
@@ -31,7 +71,11 @@ const processInputs = (params: RouteParams<"news">) => {
 		level,
 		order,
 		season,
-		team: validateTeam(params.team, ["all", "watch"]),
+		team: validateTeam(
+			params.team,
+			["all", "watch", "college"],
+			g.get("collegeLevel"),
+		),
 	};
 };
 
@@ -64,11 +108,15 @@ export const processEvents = async (
 	{
 		// Matches the News page's default. The dashboard's Headlines block relies
 		// on this one, so the two feeds show the same threshold.
+		college = false,
 		level = "normal",
 		limit = Infinity,
 		tid,
 		watchOnly,
 	}: {
+		// The college level's news (a school's, or every school's) instead of
+		// the league's.
+		college?: boolean;
 		level?: "all" | "big" | "normal";
 		limit?: number;
 		tid?: number;
@@ -80,6 +128,10 @@ export const processEvents = async (
 	let numKept = 0;
 	const events = eventsAll
 		.filter((event) => {
+			if (isCollegeEvent(event) !== college) {
+				return false;
+			}
+
 			if (tid !== undefined && event.tids && !event.tids.includes(tid)) {
 				return false;
 			}
@@ -147,7 +199,7 @@ export const processEvents = async (
 			rumor: event.rumor,
 			// (The teams that held a press conference for it - see
 			// pressConference.ts.)
-			pressTids: await pressTidsOf(event),
+			pressTids: isCollegeEvent(event) ? undefined : await pressTidsOf(event),
 		});
 	}
 
@@ -240,31 +292,38 @@ export default defineView({
 				eventsAll.reverse();
 			}
 
+			const college =
+				inputs.team === "college" ||
+				(typeof inputs.team === "number" && isSchoolTid(inputs.team));
+
 			const events = await processEvents(eventsAll, {
+				college,
 				level,
 				tid: typeof inputs.team === "number" ? inputs.team : undefined,
 				watchOnly: inputs.team === "watch",
 			});
 
-			const teams = (
-				await team.getFormattedAll({
-					seasonAttrs: [
-						"abbrev",
-						"colors",
-						"jersey",
-						"imgURL",
-						"imgURLSmall",
-						"region",
-					],
-					season,
-					addDummySeason: true,
-				})
-			).map((t) => t.seasonAttrs);
+			const teams = college
+				? await schoolTeams()
+				: (
+						await team.getFormattedAll({
+							seasonAttrs: [
+								"abbrev",
+								"colors",
+								"jersey",
+								"imgURL",
+								"imgURLSmall",
+								"region",
+							],
+							season,
+							addDummySeason: true,
+						})
+					).map((t) => t.seasonAttrs);
 
 			// The chatter under each story, when the feed is on: what the league's
 			// accounts said about that trade, that injury, that award.
 			let social;
-			if (g.get("socialFeed")) {
+			if (g.get("socialFeed") && !college) {
 				social = await feedAboutLeagueEvents({
 					textByEid: new Map(
 						events.map((event) => [
@@ -278,6 +337,7 @@ export default defineView({
 			}
 
 			return {
+				college,
 				events,
 				level,
 				order,

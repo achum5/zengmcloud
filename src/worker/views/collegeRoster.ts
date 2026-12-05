@@ -1,4 +1,5 @@
 import { sidOfTid } from "../../common/college.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
 import { decodeStatsRow } from "../../common/collegeBox.ts";
 import { PLAYER } from "../../common/constants.ts";
 import type { Player } from "../../common/types.ts";
@@ -244,7 +245,7 @@ export const schoolRoster = async ({
 			tied: 0,
 			otl: 0,
 			playoffRoundsWon: -1,
-			imgURL: school.imgURL,
+			imgURL: schoolLogo(school),
 			region: school.region,
 			name: school.name,
 			avgAge,

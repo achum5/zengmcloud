@@ -11,6 +11,11 @@ import { PopText } from "../components/PopText.tsx";
 import { SafeHtml } from "../components/SafeHtml.tsx";
 import { RecordAndPlayoffs } from "../components/RecordAndPlayoffs.tsx";
 import { useLocal } from "../util/local.ts";
+import { showNotification } from "../util/showNotification.ts";
+import { SCHOOL_TID_OFFSET } from "../../common/college.ts";
+
+type ProProps = Extract<View<"newTeam">, { school: undefined }>;
+type SchoolProps = NonNullable<View<"newTeam">["school"]>;
 
 const HistoryBlock = ({
 	won,
@@ -21,8 +26,11 @@ const HistoryBlock = ({
 	finalsAppearances,
 	championships,
 	lastChampionship,
+	school,
 	userOrTotal,
-}: View<"newTeam">["teams"][number]["total"] & {
+}: ProProps["teams"][number]["total"] & {
+	// A school's: the national title game for the finals.
+	school?: boolean;
 	userOrTotal: "user" | "total";
 }) => {
 	return (
@@ -36,9 +44,10 @@ const HistoryBlock = ({
 				tied,
 			})}{" "}
 			({helpers.roundWinp(winp)})<br />
-			Finals record: {championships}-{finalsAppearances - championships}
+			{school ? "Title game record" : "Finals record"}: {championships}-
+			{finalsAppearances - championships}
 			<br />
-			Last championship:{" "}
+			{school ? "Last national title" : "Last championship"}:{" "}
 			{lastChampionship === undefined ? (
 				<span className="text-danger">never</span>
 			) : (
@@ -54,7 +63,7 @@ const PlayerList = ({
 	season,
 }: {
 	challengeNoRatings: boolean;
-	players: View<"newTeam">["teams"][number]["players"];
+	players: ProProps["teams"][number]["players"];
 	season: number;
 }) => {
 	if (players.length === 0) {
@@ -94,7 +103,151 @@ const PlayerList = ({
 	);
 };
 
-const NewTeam = ({
+// The college level's school picker (worker collegeNewTeam.ts): the same
+// page, the schools as its teams.
+const NewSchool = ({ numSchools, season, teams, userTid }: SchoolProps) => {
+	const { challengeNoRatings } = useLocal(["challengeNoRatings"]);
+	const [tid, setTid] = useState(teams[0]?.tid);
+	const [submitting, setSubmitting] = useState(false);
+
+	if ((tid === undefined || !teams.some((t) => t.tid === tid)) && teams[0]) {
+		setTid(teams[0].tid);
+	}
+
+	useTitleBar({
+		title: userTid === undefined ? "Pick a School" : "Switch School",
+		hideNewWindow: true,
+	});
+
+	const t = teams.find((t) => t.tid === tid);
+
+	const handleNewTeam = async (event: SubmitEvent) => {
+		event.preventDefault();
+		if (!t) {
+			return;
+		}
+		setSubmitting(true);
+		const result = await toWorker("main", "collegeSchoolRecruitAction", {
+			type: "coach",
+			sid: t.tid - SCHOOL_TID_OFFSET,
+		});
+		setSubmitting(false);
+		if (result.error) {
+			showNotification({ type: "error", text: result.error });
+			return;
+		}
+		realtimeUpdate([], helpers.leagueUrl(["roster", `${t.abbrev}_${t.tid}`]));
+	};
+
+	return (
+		<>
+			{userTid === undefined ? <p>Pick the school you coach.</p> : null}
+
+			<form className="d-flex" onSubmit={handleNewTeam}>
+				<select
+					className="form-select me-2"
+					style={{
+						width: "inherit",
+					}}
+					onChange={(event) =>
+						setTid(Number.parseInt(event.currentTarget.value))
+					}
+					value={tid}
+				>
+					{teams.map((t) => (
+						<option key={t.tid} value={t.tid}>
+							{t.region} {t.name}
+						</option>
+					))}
+				</select>
+
+				<button
+					className="btn btn-primary"
+					disabled={tid === undefined || submitting}
+				>
+					{userTid === undefined ? "Coach This School" : "Switch School"}
+				</button>
+			</form>
+
+			{t ? (
+				<div className="d-flex flex-wrap mt-3 gap-3">
+					{t.imgURL ? (
+						<div className="d-flex flex-column align-items-center gap-4">
+							<div style={{ width: 128 }}>
+								<a href={helpers.leagueUrl(["roster", `${t.abbrev}_${t.tid}`])}>
+									<img className="mw-100 mh-100" src={t.imgURL} alt="Logo" />
+								</a>
+							</div>
+						</div>
+					) : null}
+					<div>
+						<h3>School info</h3>
+						<RecordAndPlayoffs
+							abbrev={t.abbrev}
+							tid={t.tid}
+							lost={t.seasonAttrs.lost}
+							season={t.seasonAttrs.season}
+							won={t.seasonAttrs.won}
+							roundsWonText={t.roundsWonText}
+						/>
+						{t.rank !== undefined ? (
+							<>
+								<br />
+								Top 25: #{t.rank}
+							</>
+						) : null}
+						<br />
+						{t.conf}
+						<br />
+						Prestige: {t.prestige} ({helpers.ordinal(t.prestigeRank)} of{" "}
+						{numSchools})<h3 className="mt-4">Program history</h3>
+						<HistoryBlock {...t.total} school userOrTotal="total" />
+						<div className="mt-2">
+							<HistoryBlock {...t.user} school userOrTotal="user" />
+						</div>
+					</div>
+					<div className="d-flex flex-wrap gap-3">
+						<div>
+							<h3>Top players</h3>
+							<PlayerList
+								challengeNoRatings={challengeNoRatings}
+								players={t.players}
+								season={season}
+							/>
+						</div>
+						<div>
+							<h3>Signed recruits</h3>
+							{t.recruits.length === 0 ? (
+								<p>None</p>
+							) : (
+								<ul className="list-unstyled mb-0">
+									{t.recruits.map((p) => (
+										<li key={p.pid}>
+											<a href={helpers.leagueUrl(["player", p.pid])}>
+												{p.name}
+											</a>{" "}
+											{p.pos}
+											{p.transfer ? ", transfer" : `, ${p.stars}-star`}
+										</li>
+									))}
+								</ul>
+							)}
+						</div>
+					</div>
+				</div>
+			) : null}
+		</>
+	);
+};
+
+const NewTeam = (props: View<"newTeam">) =>
+	props.school ? (
+		<NewSchool {...props.school} />
+	) : (
+		<NewTeamPro {...(props as ProProps)} />
+	);
+
+const NewTeamPro = ({
 	confs,
 	disabled,
 	expansion,
@@ -102,7 +255,7 @@ const NewTeam = ({
 	otherTeamsWantToHire,
 	teamOvr,
 	teams,
-}: View<"newTeam">) => {
+}: ProProps) => {
 	const {
 		challengeNoRatings,
 		college,

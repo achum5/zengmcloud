@@ -102,6 +102,8 @@ const MoreLinksShown = (
 			{ url: ["game_log", team, season], name: "Game Log" },
 			{ url: ["team_history", team], name: "History" },
 			{ url: ["schedule", team, season], name: "Schedule" },
+			{ url: ["transactions", team, season], name: "Transactions" },
+			{ url: ["news", team, season], name: "News Feed" },
 		];
 	} else if (props.type === "team") {
 		const { season, tid } = props;

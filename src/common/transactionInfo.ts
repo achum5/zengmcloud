@@ -80,6 +80,18 @@ export const types: Partial<
 		text: "Free Agent",
 		category: "transaction",
 	},
+	collegeSigned: {
+		text: "Recruit",
+		category: "transaction",
+	},
+	collegeTransfer: {
+		text: "Transfer",
+		category: "transaction",
+	},
+	collegeDeclared: {
+		text: "Draft",
+		category: "draft",
+	},
 	frontOffice: {
 		text: "Front Office",
 		category: "frontOffice",

@@ -1,4 +1,5 @@
 import { COLLEGE_SEASONS } from "../../../common/college.ts";
+import { logDeclared } from "./events.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import {
 	COLLEGE_TEAM_STATS,
@@ -335,6 +336,7 @@ export const collegeSeasonEnd = async () => {
 	for (const { p } of toDraft) {
 		enterDraft(p, schools.get(p.school!.sid)?.name ?? "");
 		await idb.cache.players.put(p);
+		await logDeclared(p, p.school!.sid);
 	}
 	for (const { p } of retire) {
 		await leaveCollege(p, "graduated", season);

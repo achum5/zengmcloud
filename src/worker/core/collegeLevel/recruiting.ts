@@ -4,6 +4,7 @@ import {
 	schoolScoutingEffect,
 } from "../../../common/collegeBudget.ts";
 import { schoolLevelLastThree } from "./budget.ts";
+import { logSigned } from "./events.ts";
 import { promiseTrust } from "./promises.ts";
 import { nilBudgetOf } from "./athleticDirector.ts";
 import {
@@ -1101,6 +1102,7 @@ export const signRecruit = async (
 	}
 	delete p.recruit;
 	await idb.cache.players.put(p);
+	await logSigned(p, sid, rec.transfer?.fromSid);
 };
 
 // The high school seniors who didn't sign on signing day, once the transfer
@@ -1270,9 +1272,15 @@ export const schoolRecruitAction = async (
 		if (action.sid !== undefined) {
 			sids.add(action.sid);
 		}
+		const season = g.get("season");
+		const history = g.get("userSidHistory") ?? [];
 		await league.setGameAttributes({
 			collegeUserSids: [...sids],
 			userSid: action.sid,
+			userSidHistory: [
+				...history.filter((row) => row.start < season),
+				{ start: season, sid: action.sid },
+			],
 		});
 		if (action.sid !== undefined) {
 			await startListMidClass(action.sid);

@@ -1,4 +1,5 @@
 import { schoolTid } from "../../common/college.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
 import { g, helpers } from "../util/index.ts";
 import { getSchools, getSchoolSeasons } from "../core/collegeLevel/read.ts";
 import { orderConference } from "./collegeShared.ts";
@@ -73,7 +74,7 @@ export const collegeStandings = async (season: number) => {
 					region: s?.region ?? "",
 					name: s?.name ?? "",
 					clinchedPlayoffs: undefined,
-					imgURL: s?.imgURL,
+					imgURL: s ? schoolLogo(s) : undefined,
 					imgURLSmall: undefined,
 				},
 				stats: {
