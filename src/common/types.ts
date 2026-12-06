@@ -1324,6 +1324,9 @@ export type GameAttributesLeague = {
 	// Pro regular season days, counted when it started, which the college
 	// season is spread over.
 	collegeProDays?: number;
+	// Each season's college nights on the pro days they're played with
+	// (collegeLevel/proDays.ts), the last few seasons.
+	collegeDayMaps?: Record<number, CollegeDayMap>;
 	// The first draft college players enter (collegeLevel/draftClass.ts): the
 	// season the schools arrived. Undefined until they have.
 	collegeDraftFrom?: number;
@@ -4878,3 +4881,11 @@ export type SavedTradingBlock = {
 };
 
 export type TeamNum = 0 | 1;
+
+// A college season's nights on the pro days (collegeLevel/proDays.ts):
+// days[d - 1] is the pro day college night d is played with. Dated: the
+// pros were on the real calendar, so the nights show their own dates.
+export type CollegeDayMap = {
+	dated: boolean;
+	days: number[];
+};

@@ -46,7 +46,11 @@ import {
 	sidOfTid,
 } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
-import { nextCollegeNight } from "../core/collegeLevel/season.ts";
+import { collegeTonightThrough } from "../core/collegeLevel/season.ts";
+import {
+	collegeNightsDated,
+	shownCollegeDay,
+} from "../core/collegeLevel/proDays.ts";
 import {
 	isAllStarGame,
 	isOffDay,
@@ -780,13 +784,15 @@ export const schoolRanks = (
 
 // Schools' games to come (the college rows of the schedule store), each side
 // with its record and Top 25 rank: one school's, a night's, a conference's.
+// (`nights`: the college nights of a shown day - collegeLevel/proDays.ts.
+// Each row's day is the one it shows as.)
 export const schoolUpcoming = async ({
 	cid,
-	day,
+	nights,
 	tid,
 }: {
 	cid?: number;
-	day?: number;
+	nights?: number[];
 	tid?: number;
 }) => {
 	const season = g.get("season");
@@ -804,7 +810,7 @@ export const schoolUpcoming = async ({
 		.filter(
 			(game) =>
 				(tid === undefined || game.homeTid === tid || game.awayTid === tid) &&
-				(day === undefined || game.day === day) &&
+				(nights === undefined || nights.includes(game.day)) &&
 				(cid === undefined ||
 					records.get(game.homeTid)?.cid === cid ||
 					records.get(game.awayTid)?.cid === cid),
@@ -812,8 +818,10 @@ export const schoolUpcoming = async ({
 		.sort((a, b) => a.day - b.day || a.gid - b.gid);
 	return scheduled.map((game) => ({
 		gid: game.gid,
-		day: game.day,
-		date: collegeDayDate(season, game.day),
+		day: shownCollegeDay(season, game.day),
+		...(collegeNightsDated(season)
+			? { date: collegeDayDate(season, game.day) }
+			: {}),
 		season,
 		teams: [game.homeTid, game.awayTid].map((tid2) => ({
 			tid: tid2,
@@ -866,15 +874,19 @@ const updateUpcoming = async ({
 				inputs.season === g.get("season")
 					? await schoolUpcoming({ tid: inputs.tid })
 					: ([] as UpcomingRow[]);
-			// Its next game, when it's on the college night that's next: watched
-			// live (or simmed) as a pro team's game today is.
-			const nextNight = await nextCollegeNight();
+			// Its next game, when it's one of tonight's (the college nights that
+			// go with the next pro day): watched live (or simmed) as a pro team's
+			// game today is.
+			const tonightThrough = await collegeTonightThrough();
 			return {
 				calendar: undefined,
 				canLiveSimFirstGame:
 					upcoming[0] !== undefined &&
-					nextNight !== undefined &&
-					upcoming[0].day === nextNight,
+					tonightThrough !== undefined &&
+					(await idb.cache.collegeSchedule()).some(
+						(game) =>
+							game.gid === upcoming[0]!.gid && game.day <= tonightThrough,
+					),
 				elam: false,
 				elamASG: false,
 				season: inputs.season,

@@ -14,6 +14,7 @@ import {
 } from "../util/index.ts";
 import { changeTracker } from "../db/changeTracker.ts";
 import { isCollegeGid } from "../../common/college.ts";
+import { shownCollegeDay } from "../core/collegeLevel/proDays.ts";
 import type { Conditions, TradeTeams } from "../../common/types.ts";
 import {
 	playCollegeGameNight,
@@ -329,7 +330,10 @@ const simToGame = async (gid: number, conditions: Conditions) => {
 			(game) => game.gid === gid,
 		);
 		if (game) {
-			await simToCollegeDay(game.day, conditions);
+			await simToCollegeDay(
+				shownCollegeDay(g.get("season"), game.day),
+				conditions,
+			);
 		}
 		return;
 	}
@@ -338,8 +342,9 @@ const simToGame = async (gid: number, conditions: Conditions) => {
 	await game.play(numDays, conditions);
 };
 
-// The college Daily Schedule's Sim to day: pro days until that college night
-// is next (college nights come as the pro days are played).
+// The college Daily Schedule's Sim to day: pro days until that day's college
+// nights are tonight's (college nights come with the pro days they're
+// played with).
 const simToCollegeDay = async (day: number, conditions: Conditions) => {
 	if (g.get("phase") !== PHASE.REGULAR_SEASON) {
 		return;
