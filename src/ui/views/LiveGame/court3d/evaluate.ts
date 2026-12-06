@@ -5300,6 +5300,7 @@ const ARMS_UP = new Set<AnimName>([
 	"block",
 	"blockTwo",
 	"blockSwat",
+	"tipShot",
 	"tip",
 	"rebound",
 	"reach",
@@ -10137,6 +10138,7 @@ const STRIDE_ACTS = new Set<AnimName>([
 	"block",
 	"blockTwo",
 	"blockSwat",
+	"tipShot",
 ]);
 const STRIDE_LEGS: (keyof Pose)[] = [
 	"hipN",

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1114,
+		date: "2026-12-06",
+		text: "3D games: blocks look and play more like real ones. A blocked layup now drops softly off the hand near the rim instead of being fired out, and a blocked jumper flies on up and out the way real swats do. The blocker's arm swings on through the ball and both arms come down to his sides as he lands, instead of staying stuck out in front, and the blocker and the shooter go after the loose ball right away. Chase-down blockers also come up a little wider beside the shooter instead of brushing through him.",
+	},
+	{
 		n: 1113,
 		date: "2026-12-06",
 		text: "The TV lead-in now opens every game you watch, pro and college, in place of the old matchup board. The open is the real 3D game ball, then each team's ball with its logo; a close-up of each team's leading scorer shows his season averages; and the starters bars show the players' own 3D heads instead of drawn faces.",

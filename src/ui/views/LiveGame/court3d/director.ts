@@ -1171,6 +1171,11 @@ const FINISH_OUT = 2.2;
 // And let go from there, the ball goes up this far (feet) over the rim,
 // and down onto it.
 const LAYUP_LOFT = 1;
+// (And never up through the ring from under it on the way: up past the rim
+// at least this far out from the middle of it (feet), in a flight of this
+// long at the most (ms) - see overTheRing.)
+const RING_CLEAR = 0.1;
+const RING_FLIGHT_MOST = 1100;
 // The room round a man going up over another for a dunk (feet): nobody else
 // of theirs nearer him than that.
 const POSTER_ROOM = 3.2;
@@ -1612,13 +1617,38 @@ const HESI_CLOSEST = 10;
 // A travel: how far on he goes with it in his hands after the gather
 // (feet) - steps enough to see.
 const TRAVEL_FT = 5;
+// HOW A BLOCK COMES OFF THE HAND, by how far from the rim (feet) he went up
+// from: at the rim (under BLOCK_NEAR), in close (under BLOCK_MID), out on
+// the floor. Speed along the floor (feet a second), up (+) or down, and how
+// far round (radians, either way) from straight back out at him at the rim
+// - or from on toward the rim, farther out. NBA tracking, 2015-16, 178
+// blocks, the middle half of each: at the rim 4-10 ft/s and any way at
+// all; in close 5-10, mostly on in; out on the floor 7-13, on toward the
+// rim and up (as much as 15 ft/s off the hand) - in the air about 2 s,
+// not down on the floor in under one.
+const BLOCK_NEAR = 4;
+const BLOCK_MID = 8;
+const BLOCK_OFF: {
+	speed: [number, number];
+	vz: [number, number];
+	turn: number;
+	back: boolean;
+}[] = [
+	{ speed: [4, 10], vz: [-3.5, 4], turn: 3.6, back: true },
+	{ speed: [5.5, 10.5], vz: [-3, 4], turn: 2.4, back: false },
+	{ speed: [7, 13], vz: [2.5, 15.5], turn: 1.1, back: false },
+];
+// After it (see afterBlock): no sooner than this (ms) after the block, and
+// at most this far (feet) on his way to the man who comes up with it.
+const AFTER_BLOCK_LEAST = 250;
+const AFTER_BLOCK_MOST = 9;
 // A chase-down: the man blocking it more than this far (feet) behind him
 // going in, he comes from there - up a step behind him and beside him, the
 // hand over his shoulder at it, a beat later than a man in front of him
 // gets to it (ms).
 const CHASE_BEHIND = 3;
 const CHASE_BACK = 1.2;
-const CHASE_SIDE = 1.1;
+const CHASE_SIDE = 1.4;
 const CHASE_LATE = 140;
 // Crossed up so badly his feet go out from under him: this often, the game
 // knowing nothing of either of them - and, if it does, hardly ever but by
@@ -16510,7 +16540,7 @@ class Director {
 			const finish =
 				close && !tip ? this.layupFor(shooter, gather, plan) : undefined;
 			let anim: AnimName = tip
-				? "block"
+				? "tipShot"
 				: finish
 					? finish === "reverseLayup"
 						? "layup"
@@ -17096,8 +17126,13 @@ class Director {
 									y: 25 + this.rand(-0.5, 0.5),
 									z: RIM_Z + 0.12,
 								};
-					this.fly(release, release + flight, { pid: shooter }, target);
-					decided = release + flight;
+					// (Let go of right under the ring, up high enough to come
+					// down through it - never up through it from under it.)
+					const fl = close
+						? this.overTheRing(shooter, release, fingers, target, flight)
+						: flight;
+					this.fly(release, release + fl, { pid: shooter }, target);
+					decided = release + fl;
 					arrive = decided;
 				}
 				// How much room he gets: at the rim, a body on him; out on the
@@ -22614,14 +22649,29 @@ class Director {
 				ATTEMPT_ZONE[after[1]?.e.type ?? ""],
 				resultOf(after[1]?.e.type ?? "")?.zone,
 			].some((z) => z === "putBack" || z === "tipIn");
-		let speed = again ? this.rand(3, 6) : this.rand(11, 19);
-		const vz = again ? this.rand(-2, 3) : this.rand(-7, 1);
+		// Off the hand the way real blocks come off it (NBA tracking, 178
+		// blocks, the first 0.3 s off the hand): at the rim it is only
+		// knocked away - slow, as often up as down, any way at all; from
+		// farther out it is met on its way up and carried on, on toward the
+		// rim and up, still in the air a second or two later (see
+		// BLOCK_OFF).
+		const how =
+			BLOCK_OFF[
+				dist(sp, rim) < BLOCK_NEAR ? 0 : dist(sp, rim) < BLOCK_MID ? 1 : 2
+			]!;
+		let speed = again ? this.rand(3, 6) : this.rand(...how.speed);
+		const vz = again ? this.rand(-2, 3) : this.rand(...how.vz);
 		const B0 = {
 			x: bp.x + (sp.x - bp.x) * 0.3,
 			y: bp.y + (sp.y - bp.y) * 0.3,
 			z: 9.8,
 		};
-		let u = { x: back.x - back.y * off, y: back.y + back.x * off };
+		const turn = again ? off : off * how.turn;
+		const base = again || how.back ? back : { x: -back.x, y: -back.y };
+		let u = {
+			x: base.x * Math.cos(turn) - base.y * Math.sin(turn),
+			y: base.x * Math.sin(turn) + base.y * Math.cos(turn),
+		};
 		// Knocked away toward the man who comes up with it, down on the floor
 		// short of him: he goes after it once it is off the hand (see
 		// reboundOff), and gets to it on the bounce - not waiting where it
@@ -22640,7 +22690,9 @@ class Director {
 				const wide = this.rand(-0.25, 0.25);
 				const d = unitVec(B0, R);
 				u = { x: d.x - d.y * wide, y: d.y + d.x * wide };
-				speed = Math.min(22, Math.max(5, (D - 3) / fall));
+				// (No harder than a block from there comes off the hand: short
+				// of him, if that is where it comes down - he goes and gets it.)
+				speed = Math.min(how.speed[1], Math.max(3, (D - 3) / fall));
 			} else {
 				// (Right there - or his own block: only knocked down, not away.)
 				speed = Math.min(speed, this.rand(3, 6));
@@ -22664,8 +22716,96 @@ class Director {
 			},
 			at,
 		);
+		if (typeof e.pid === "number") {
+			this.afterBlock(e.pid, shot.pid, at, next, r);
+		}
 		this.beat(i, e.type, at, next);
 		this.phase = "loose";
+	}
+
+	// AFTER THE BLOCK: the man who blocked it and the man blocked are each
+	// down off the floor and after it - not stood where they landed watching
+	// it go (in NBA tracking both are on the move at 4-5 ft/s half a second
+	// to a second and a half after it, 178 blocks). Whoever is not the man
+	// who comes up with it runs at where he does, pulling up short of him:
+	// near enough to have been in it, no nearer.
+	private afterBlock(
+		blocker: number,
+		shooter: number,
+		at: number,
+		next: number,
+		r: number | undefined,
+	) {
+		if (r === undefined) {
+			return;
+		}
+		const C = this.posAt(r, next);
+		for (const p of [blocker, shooter]) {
+			const tr = this.track(p);
+			if (p === r || !tr) {
+				continue;
+			}
+			// Down from his part in it: the block, the shot.
+			const done = Math.max(
+				at + AFTER_BLOCK_LEAST,
+				...tr.acts.filter((a) => a.t0 < at + 100 && a.t1 > at).map((a) => a.t1),
+			);
+			const by = next - 60;
+			if (by - done < AFTER_BLOCK_LEAST || (this.free.get(p) ?? 0) > done) {
+				continue;
+			}
+			const P = this.posAt(p, done);
+			const d = dist(P, C);
+			const k = Math.min(
+				AFTER_BLOCK_MOST,
+				d - SCRAMBLE_NEAR - (this.teamOf(p) === this.teamOf(r) ? 1.5 : 0.5),
+			);
+			if (k < 1) {
+				continue;
+			}
+			const u = unitVec(P, C);
+			this.letGo(p, done, true);
+			this.goBy(
+				p,
+				clampPt({ x: P.x + u.x * k, y: P.y + u.y * k }),
+				done,
+				by,
+				"run",
+				(C.x >= P.x ? 1 : -1) as 1 | -1,
+			);
+		}
+	}
+
+	// A shot in close let go of so near under the ring that, at this pace,
+	// it would go up through it from under it on its way up: the flight
+	// (ms) it takes to get up over the ring first, out at least RING_CLEAR
+	// (feet) from the middle of it as it gets up to the rim.
+	private overTheRing(
+		shooter: number,
+		release: number,
+		fingers: { f: number; s: number; u: number },
+		to: { x: number; y: number; z: number },
+		flight: number,
+	): number {
+		const P = this.posAt(shooter, release);
+		const d0 = Math.hypot(dist(P, to) - fingers.f, fingers.s);
+		if (fingers.u >= RIM_Z || d0 <= RIM_R + RING_CLEAR) {
+			return flight;
+		}
+		const g = GRAVITY;
+		for (let ms = flight; ms <= RING_FLIGHT_MOST; ms += 20) {
+			const T = ms / 1000;
+			const vz = (to.z - fingers.u + (g * T * T) / 2) / T;
+			const disc = vz * vz - 2 * g * (RIM_Z - fingers.u);
+			if (disc < 0) {
+				continue;
+			}
+			const up = (vz - Math.sqrt(disc)) / g;
+			if (d0 * (1 - up / T) >= RIM_R + RING_CLEAR) {
+				return ms;
+			}
+		}
+		return flight;
 	}
 
 	// HIS ROUTINE AT THE LINE.
@@ -26066,6 +26206,7 @@ class Director {
 			"windmill",
 			"contest",
 			"block",
+			"tipShot",
 			"tip",
 			// (A hand to the ball as it goes - knocked off the man with it, a
 			// finger to a pass: it goes off his hand where the set has him.)
@@ -30003,6 +30144,7 @@ class Director {
 			"pickup",
 			"poke",
 			"block",
+			"tipShot",
 			"tip",
 			"highFive",
 			"lowFive",
@@ -30318,6 +30460,7 @@ class Director {
 			"reach",
 			"hack",
 			"block",
+			"tipShot",
 			"tip",
 			"contest",
 			"fall",
@@ -30564,6 +30707,7 @@ class Director {
 			"reach",
 			"hack",
 			"block",
+			"tipShot",
 			"tip",
 			"contest",
 			"dunk",
@@ -31293,6 +31437,7 @@ class Director {
 			"hack",
 			"poke",
 			"block",
+			"tipShot",
 			"tip",
 			"dunk",
 			"dunk1",
@@ -32246,6 +32391,7 @@ class Director {
 			"poke",
 			"strip",
 			"block",
+			"tipShot",
 			"tip",
 			"screen",
 			"postUp",
@@ -32280,6 +32426,7 @@ class Director {
 			"poke",
 			"strip",
 			"block",
+			"tipShot",
 			"tip",
 			"contest",
 			"rebound",

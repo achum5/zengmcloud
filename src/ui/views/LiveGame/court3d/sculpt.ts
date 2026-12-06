@@ -1638,6 +1638,7 @@ const SPLAY = new Set<string>([
 	"block",
 	"blockTwo",
 	"blockSwat",
+	"tipShot",
 	"highFive",
 	"hackHandsUp",
 ]);
