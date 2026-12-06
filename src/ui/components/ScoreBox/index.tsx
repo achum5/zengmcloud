@@ -2,7 +2,13 @@ import clsx from "clsx";
 import { PHASE } from "../../../common/constants.ts";
 import { helpers } from "../../util/helpers.ts";
 import { local, useLocal } from "../../util/local.ts";
-import { displaySeed, pollRank, schoolTid } from "../../../common/college.ts";
+import {
+	displaySeed,
+	isSchoolTid,
+	pollRank,
+	schoolTid,
+} from "../../../common/college.ts";
+import { RankTag } from "../SchoolRank.tsx";
 import React, { memo, type ReactNode } from "react";
 import { TeamLogoInline } from "../TeamLogoInline.tsx";
 import { getGameSpread } from "../../../common/getGameSpread.ts";
@@ -34,8 +40,11 @@ type Team = {
 		lost: number;
 	};
 
-	// A school's Top 25 rank, on the college level.
+	// A school's Top 25 rank (going into the game, for one played), on the
+	// college level, and its conference record.
 	rank?: number;
+	wonConf?: number;
+	lostConf?: number;
 
 	// Not needed for current season, just use the ones in teamInfoCache. But for past seasons (like on Daily Schedule), this is nice
 	branding?: {
@@ -65,7 +74,7 @@ const getRecord = (t: Team) => {
 		return "";
 	}
 
-	return helpers.formatRecord({ ...t, won: t.won, lost: t.lost });
+	return helpers.formatTeamRecord({ ...t, won: t.won, lost: t.lost });
 };
 
 // How much wider a box's teams' column is with a network's logo at its end
@@ -201,6 +210,8 @@ export const ScoreBox = memo(
 			!small &&
 			!challengeNoRatings &&
 			!hideTeamRatings &&
+			// (Schools' ratings are on their own scale, not a team ovr.)
+			!isSchoolTid(game.teams[0].tid) &&
 			game.teams[0].ovr !== undefined &&
 			game.teams[1].ovr !== undefined;
 
@@ -503,9 +514,9 @@ export const ScoreBox = memo(
 													)}
 													.{" "}
 												</span>
-											) : rank !== undefined ? (
-												<span className="text-body-secondary">#{rank} </span>
-											) : null}
+											) : (
+												<RankTag rank={rank} />
+											)}
 											<a
 												href={rosterURL}
 												className={!small ? "fw-bold" : undefined}

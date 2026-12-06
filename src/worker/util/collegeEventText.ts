@@ -1,4 +1,5 @@
 import { isCollegeEvent, sidOfTid } from "../../common/college.ts";
+import { pollRanks } from "../../common/collegeTypes.ts";
 import type { EventBBGM } from "../../common/types.ts";
 import { idb } from "../db/index.ts";
 import g from "./g.ts";
@@ -7,12 +8,21 @@ import helpers from "./helpers.ts";
 // The text of a college level move (core/collegeLevel/events.ts), which the
 // log keeps without it - thousands a season - for formatEventText.
 
+// (A school in the news this season: "No. 5" before it while it's ranked,
+// as the papers write it - common/collegeTypes.ts pollRanks.)
+const rankText = (rank: number | undefined) =>
+	rank !== undefined ? `No. ${rank} ` : "";
+
 const schoolLink = (tid: number, season: number) => {
 	const s = g.get("schoolInfoCache")[sidOfTid(tid)];
 	if (!s) {
 		return "???";
 	}
-	return `<a href="${helpers.leagueUrl([
+	const rank =
+		season === g.get("season")
+			? pollRanks(g.get("schoolPolls"), season).get(sidOfTid(tid))
+			: undefined;
+	return `${rankText(rank)}<a href="${helpers.leagueUrl([
 		"roster",
 		`${s.abbrev}_${tid}`,
 		season,
@@ -99,9 +109,9 @@ export const collegeEventText = async (event: EventBBGM) => {
 		]);
 		return `${player} had <a href="${gameUrl}">${partsText}</a> in ${
 			feat.score.startsWith("8") ? "an" : "a"
-		} ${feat.score} ${feat.won ? "win over" : "loss to"} the ${
-			opp ? `${opp.region} ${opp.name}` : "???"
-		}.`;
+		} ${feat.score} ${feat.won ? "win over" : "loss to"} the ${rankText(
+			feat.oppRank,
+		)}${opp ? `${opp.region} ${opp.name}` : "???"}.`;
 	}
 	if (event.type === "collegeDeclared") {
 		return `The ${school(0)} lost ${info.pos} ${player} to the draft.`;

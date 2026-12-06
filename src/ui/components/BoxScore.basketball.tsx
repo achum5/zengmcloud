@@ -1,4 +1,5 @@
 import { ResponsiveTableWrapper } from "./ResponsiveTableWrapper.tsx";
+import { RankTag } from "./SchoolRank.tsx";
 import { SafeHtml } from "../components/SafeHtml.tsx";
 import { helpers } from "../util/helpers.ts";
 import { getCols } from "../../common/getCols.ts";
@@ -264,6 +265,7 @@ const BoxScore = ({
 					>
 						<h2 className="d-flex align-items-center gap-2">
 							<span>
+								<RankTag rank={t.rank} />
 								{t.tid >= 0 ? (
 									<a
 										href={helpers.leagueUrl([

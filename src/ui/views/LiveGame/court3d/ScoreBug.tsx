@@ -23,6 +23,11 @@ export type BugTeam = {
 	timeouts?: number;
 	// Its record going into the game ("41-12"), if it has one.
 	record?: string;
+	// A school's Top 25 rank going in, before its abbreviation ("5 DUR"), as
+	// college broadcasts carry it.
+	top25?: number;
+	// And its conference record going in ("11-5 Conf"), once it has one.
+	confRecord?: string;
 };
 
 export type BugRefs = {
@@ -131,7 +136,22 @@ const Side = ({
 							gap: "0.14em",
 						}}
 					>
-						<span>{team?.abbrev ?? ""}</span>
+						<span>
+							{team?.top25 !== undefined ? (
+								<span
+									style={{
+										marginRight: "0.3em",
+										fontSize: "0.72em",
+										fontWeight: 600,
+										opacity: 0.82,
+										fontVariantNumeric: "tabular-nums",
+									}}
+								>
+									{team.top25}
+								</span>
+							) : null}
+							{team?.abbrev ?? ""}
+						</span>
 						{team?.record ? (
 							<span
 								style={{

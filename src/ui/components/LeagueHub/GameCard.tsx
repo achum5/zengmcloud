@@ -34,6 +34,9 @@ export type GameCardTeam = {
 	playoffs?: { seed: number; won: number; lost: number };
 	// A school's place in the Top 25 (the college Daily Schedule).
 	rank?: number;
+	// And its conference record.
+	wonConf?: number;
+	lostConf?: number;
 	branding?: Branding & {
 		imgURL?: string;
 		imgURLSmall?: string;
@@ -362,7 +365,7 @@ const TeamWords = ({
 	const record = t.playoffs
 		? `No. ${t.playoffs.seed}`
 		: t.won !== undefined && t.lost !== undefined
-			? helpers.formatRecord({ ...t, won: t.won, lost: t.lost })
+			? helpers.formatTeamRecord({ ...t, won: t.won, lost: t.lost })
 			: undefined;
 	return (
 		<div

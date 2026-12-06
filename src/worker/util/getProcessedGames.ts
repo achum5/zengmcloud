@@ -3,6 +3,7 @@ import type { Game } from "../../common/types.ts";
 import { isAllStarGame } from "../../common/specialGames.ts";
 import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 import { getSchoolGames } from "../core/collegeLevel/read.ts";
+import { withGameRanks } from "../core/collegeLevel/ranks.ts";
 
 /**
  * Generate a game log list.
@@ -35,9 +36,12 @@ export const getProcessedGames = async ({
 
 	// A school's (college games, saved as pro games).
 	if (isSchoolTid(tid)) {
-		return (await getSchoolGames(sidOfTid(tid), season))
-			.filter((gm) => gm.gid > maxGid)
-			.sort((a, b) => b.gid - a.gid) as Game[];
+		// (Each side with its Top 25 rank going in.)
+		return withGameRanks(
+			(await getSchoolGames(sidOfTid(tid), season))
+				.filter((gm) => gm.gid > maxGid)
+				.sort((a, b) => b.gid - a.gid),
+		) as Game[];
 	}
 
 	// Only keep new games involving this team, rather than every game this season

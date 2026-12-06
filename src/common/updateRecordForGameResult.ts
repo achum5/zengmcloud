@@ -8,9 +8,14 @@ type TeamRecord = {
 		won: number;
 		lost: number;
 	};
+	// A school's conference record (a college game).
+	wonConf?: number;
+	lostConf?: number;
 };
 
 type GameResult = {
+	// A college game's kind ("conf": a conference game).
+	kind?: string;
 	playoffs?: boolean;
 	overtimes: number;
 	won: {
@@ -50,7 +55,13 @@ export const updateRecordForGameResult = (
 		}
 	} else if (game.won.tid === t.tid) {
 		t.won += sign;
+		if (game.kind === "conf" && t.wonConf !== undefined) {
+			t.wonConf += sign;
+		}
 	} else if (game.lost.tid === t.tid) {
+		if (game.kind === "conf" && t.lostConf !== undefined) {
+			t.lostConf += sign;
+		}
 		if (game.overtimes > 0 && otl && t.otl !== undefined) {
 			t.otl += sign;
 		} else {

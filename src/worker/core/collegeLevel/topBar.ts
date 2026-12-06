@@ -1,4 +1,4 @@
-import { pollWeekRanks } from "../../../common/collegeTypes.ts";
+import { gameRank, schoolRanksNow } from "./ranks.ts";
 import { schoolTid, sidOfTid } from "../../../common/college.ts";
 import { schoolLogo } from "../../../common/collegeLogo.ts";
 import type { LocalStateUI } from "../../../common/types.ts";
@@ -45,19 +45,6 @@ const brandingOf = async () => {
 	};
 };
 
-const ranksNow = () => {
-	const ranks = new Map<number, number>();
-	const polls = g.get("schoolPolls");
-	if (polls?.season === g.get("season") && polls.weeks.length > 0) {
-		for (const [sid, rank] of pollWeekRanks(polls.weeks.at(-1)!)) {
-			if (rank <= 25) {
-				ranks.set(sid, rank);
-			}
-		}
-	}
-	return ranks;
-};
-
 // The school's next game, or undefined once its season is over.
 export const schoolNextBarGame = async (
 	sid: number,
@@ -78,7 +65,7 @@ export const schoolNextBarGame = async (
 		return;
 	}
 	const brand = branding ?? (await brandingOf());
-	const ranks = ranksNow();
+	const ranks = schoolRanksNow();
 	const team = (sid2: number) => ({
 		tid: schoolTid(sid2),
 		rank: ranks.get(sid2),
@@ -103,11 +90,13 @@ export const schoolBarGames = async (sid: number): Promise<BarGame[]> => {
 				{
 					tid: game.teams[0].tid,
 					pts: game.teams[0].pts,
+					rank: gameRank(game, 0),
 					branding: brand(sidOfTid(game.teams[0].tid)),
 				},
 				{
 					tid: game.teams[1].tid,
 					pts: game.teams[1].pts,
+					rank: gameRank(game, 1),
 					branding: brand(sidOfTid(game.teams[1].tid)),
 				},
 			],

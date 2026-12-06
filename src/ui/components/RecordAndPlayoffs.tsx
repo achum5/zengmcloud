@@ -1,5 +1,6 @@
 import { helpers } from "../util/helpers.ts";
 import { isSchoolTid } from "../../common/college.ts";
+import { schoolRecord } from "../../common/collegeTypes.ts";
 
 export const RecordAndPlayoffs = (
 	props: {
@@ -13,6 +14,10 @@ export const RecordAndPlayoffs = (
 		tied?: number;
 		otl?: number;
 		won: number;
+		// A school's conference record, shown beside its record once its
+		// conference games have started.
+		wonConf?: number;
+		lostConf?: number;
 	} & (
 		| {
 				// abbrev and tid are for the link to the roster page for this season
@@ -52,12 +57,20 @@ export const RecordAndPlayoffs = (
 			</span>
 		) : null;
 
-	const record = helpers.formatRecord({
-		won,
-		lost,
-		otl,
-		tied,
-	});
+	const record =
+		props.wonConf !== undefined
+			? schoolRecord({
+					won,
+					lost,
+					wonConf: props.wonConf,
+					lostConf: props.lostConf,
+				})
+			: helpers.formatRecord({
+					won,
+					lost,
+					otl,
+					tied,
+				});
 
 	const recordText = noLinks ? (
 		record

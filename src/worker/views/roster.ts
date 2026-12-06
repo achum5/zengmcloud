@@ -297,6 +297,8 @@ export default defineView({
 				"name",
 				"avgAge",
 				"note",
+				// (A school's conference record, beside its record.)
+				...(school ? (["wonConf", "lostConf"] as const) : []),
 			];
 			const t = await team.getFormatted({
 				season: inputs.season,

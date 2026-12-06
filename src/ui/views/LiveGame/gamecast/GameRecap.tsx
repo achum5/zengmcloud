@@ -6,6 +6,7 @@
 // same switch as the live game's - see local.gamecastLayout).
 
 import { getPeriodName } from "../../../../common/getPeriodName.ts";
+import { RankTag } from "../../../components/SchoolRank.tsx";
 import clsx from "clsx";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { helpers } from "../../../util/helpers.ts";
@@ -199,13 +200,14 @@ const HeaderTeam = ({
 		<div className={clsx("recap-team", { "recap-team-right": right })}>
 			{link(<Logo t={t} size={64} />, "recap-team-logo")}
 			<div className="recap-team-name">
+				<RankTag rank={t.rank} />
 				{link(
 					<>
 						{t.region} {t.name}
 					</>,
 				)}
 				{t.won !== undefined && t.lost !== undefined ? (
-					<div className="recap-record">{helpers.formatRecord(t)}</div>
+					<div className="recap-record">{helpers.formatTeamRecord(t)}</div>
 				) : null}
 			</div>
 			<div className={clsx("recap-score", { won })}>{t.pts}</div>
@@ -399,10 +401,13 @@ const PhoneTeam = ({
 		<>
 			<Logo t={t} size={34} />
 			<div className="recap-phone-text">
-				<div className="fw-bold lh-1">{t.abbrev}</div>
+				<div className="fw-bold lh-1">
+					<RankTag rank={t.rank} />
+					{t.abbrev}
+				</div>
 				<div className={clsx("recap-score", { won })}>{t.pts}</div>
 				{t.won !== undefined && t.lost !== undefined ? (
-					<div className="recap-record lh-1">{helpers.formatRecord(t)}</div>
+					<div className="recap-record lh-1">{helpers.formatTeamRecord(t)}</div>
 				) : null}
 			</div>
 		</>
@@ -880,8 +885,8 @@ const RecapHeader = ({
 							home.tid >= 0 ? teamUrl(home, season) : undefined,
 						]}
 						subs={[
-							away.won !== undefined ? helpers.formatRecord(away) : null,
-							home.won !== undefined ? helpers.formatRecord(home) : null,
+							away.won !== undefined ? helpers.formatTeamRecord(away) : null,
+							home.won !== undefined ? helpers.formatTeamRecord(home) : null,
 						]}
 						leaders={[
 							<TeamLeaders key="away" t={away} />,
@@ -1058,7 +1063,7 @@ const Line = ({ boxScore }: { boxScore: any }) => {
 									<span className="fw-bold">{t.abbrev}</span>
 									{t.won !== undefined ? (
 										<span className="text-body-secondary">
-											{helpers.formatRecord(t)}
+											{helpers.formatTeamRecord(t)}
 										</span>
 									) : null}
 								</div>

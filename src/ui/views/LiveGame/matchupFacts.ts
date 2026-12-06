@@ -19,6 +19,10 @@ export type MatchupTeam = {
 	tied?: number;
 	otl?: number;
 	playoffs?: { seed: number };
+	// A school's Top 25 rank going in and conference record.
+	rank?: number;
+	wonConf?: number;
+	lostConf?: number;
 	// An exhibition's side: the season it is from.
 	season?: number;
 	colors?: string[];

@@ -453,6 +453,8 @@ export type EventBBGMWithoutKey = (
 				feat?: {
 					gid: number;
 					oppTid: number;
+					// The other school's Top 25 rank going in.
+					oppRank?: number;
 					score: string;
 					won: boolean;
 					parts: Record<string, number>;
@@ -555,6 +557,12 @@ type GameTeam = {
 		won: number;
 		lost: number;
 	};
+
+	// A school's (a college game's): its Top 25 rank going into the game, if
+	// ranked, and its conference record after it.
+	rank?: number;
+	wonConf?: number;
+	lostConf?: number;
 
 	// This stat is guaranteed to be here in all sports. Others maybe not
 	pts: number;

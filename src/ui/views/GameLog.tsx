@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { RankTag } from "../components/SchoolRank.tsx";
 import { MoreLinks } from "../components/MoreLinks.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
@@ -154,6 +155,7 @@ const GamesList = ({
 								<td className="game-log-cell">
 									<a href={url} data-no-scroll-reset>
 										{gm.neutralSite || home ? "" : "@"}
+										<RankTag rank={gm.teams[other].rank} />
 										{oppAbbrev}
 									</a>
 								</td>

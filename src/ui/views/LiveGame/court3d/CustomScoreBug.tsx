@@ -36,6 +36,27 @@ export type CustomBugTeam = BugTeam & {
 	conf?: string;
 };
 
+// A school's Top 25 rank going in, small before its abbreviation (its
+// city, its name), as college broadcasts carry it.
+const withTop25 = (t: CustomBugTeam | undefined, said: string): ReactNode =>
+	t?.top25 !== undefined && said !== "" ? (
+		<span>
+			<span
+				style={{
+					marginRight: "0.3em",
+					fontSize: "0.72em",
+					opacity: 0.82,
+					fontVariantNumeric: "tabular-nums",
+				}}
+			>
+				{t.top25}
+			</span>
+			{said}
+		</span>
+	) : (
+		said
+	);
+
 const MAX_TIMEOUTS = 7;
 // The timeouts a team has on TV: basketball's seven, where the game keeps
 // only the last two (see STARTING_NUM_TIMEOUTS) - the five before them
@@ -389,9 +410,11 @@ export const CustomScoreBug = ({
 				: m[2] === "Region"
 					? t?.region
 					: t?.abbrev;
-		return said !== undefined && said.length > p.letters
-			? p.letters / said.length
-			: 1;
+		// (A school's rank before it takes room too - see withTop25.)
+		const length =
+			(said?.length ?? 0) +
+			(m && t?.top25 !== undefined ? 0.72 * String(t.top25).length + 0.3 : 0);
+		return said !== undefined && length > p.letters ? p.letters / length : 1;
 	};
 	// "away0".."home2": that side's colors, wherever they're written;
 	// anything else, as given.
@@ -539,17 +562,17 @@ export const CustomScoreBug = ({
 				break;
 			case "awayAbbrev":
 			case "homeAbbrev":
-				inner = t?.abbrev ?? "";
+				inner = withTop25(t, t?.abbrev ?? "");
 				fit = true;
 				break;
 			case "awayRegion":
 			case "homeRegion":
-				inner = t?.region ?? "";
+				inner = withTop25(t, t?.region ?? "");
 				fit = true;
 				break;
 			case "awayName":
 			case "homeName":
-				inner = t?.name ?? "";
+				inner = withTop25(t, t?.name ?? "");
 				fit = true;
 				break;
 			case "awayScore":

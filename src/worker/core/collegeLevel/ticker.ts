@@ -1,4 +1,4 @@
-import { pollWeekRanks } from "../../../common/collegeTypes.ts";
+import { schoolRanksNow } from "./ranks.ts";
 import { schoolTid, sidOfTid } from "../../../common/college.ts";
 import { schoolLogo } from "../../../common/collegeLogo.ts";
 import { TICKER_LIMITS, type TickerItem } from "../../../common/ticker.ts";
@@ -15,19 +15,6 @@ import { collegeOnlySid } from "./topBar.ts";
 // no pro team): the college level's, as a pro league's is the pro league's -
 // the last night's scores and best lines, the next night's games, the news.
 
-const ranksNow = () => {
-	const ranks = new Map<number, number>();
-	const polls = g.get("schoolPolls");
-	if (polls?.season === g.get("season") && polls.weeks.length > 0) {
-		for (const [sid, rank] of pollWeekRanks(polls.weeks.at(-1)!)) {
-			if (rank <= 25) {
-				ranks.set(sid, rank);
-			}
-		}
-	}
-	return ranks;
-};
-
 // A pro league running its college level has a college ticker too, shown on
 // the college side (schoolTickerItems, LeagueTicker.tsx), as its scores bar
 // is the school's there (topBar.ts sideBarSid).
@@ -42,7 +29,7 @@ export const collegeTickerMarks = async () => {
 	if (collegeOnlySid() === undefined && !collegeSideTickerOn()) {
 		return undefined;
 	}
-	const ranks = ranksNow();
+	const ranks = schoolRanksNow();
 	const marks = new Map<
 		number,
 		{ logo?: string; color: string; rank?: number }
@@ -95,7 +82,7 @@ export const collegeTickerGames = async ({ side = false } = {}) => {
 		}
 	}
 	const season = g.get("season");
-	const ranks = ranksNow();
+	const ranks = schoolRanksNow();
 	const order = orderCollegeGames(userSid, ranks);
 
 	const lastDay = await lastCollegeGameDay(season);

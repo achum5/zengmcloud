@@ -1,4 +1,5 @@
 import useTitleBar from "../hooks/useTitleBar.tsx";
+import { RankTag } from "../components/SchoolRank.tsx";
 import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
 import type { View } from "../../common/types.ts";
 import TopStuff from "./Player/TopStuff.tsx";
@@ -289,6 +290,7 @@ const PlayerGameLog = ({
 					value: (
 						<>
 							{game.oppSeed !== undefined ? `${game.oppSeed}. ` : null}
+							<RankTag rank={game.oppRank} />
 							<a
 								href={helpers.leagueUrl([
 									"roster",
@@ -324,7 +326,7 @@ const PlayerGameLog = ({
 					sortValue: game.diff,
 					searchValue: game.result,
 				},
-				helpers.formatRecord(game),
+				helpers.formatTeamRecord(game),
 				{
 					value: <InjuryIcon asOfGame className="ms-0" injury={game.injury} />,
 					sortValue: game.injury.daysRemaining ?? game.injury.gamesRemaining,

@@ -36,6 +36,7 @@ import {
 	getCollegeGamesOnDay,
 	getSchoolGames,
 } from "../core/collegeLevel/read.ts";
+import { gameRank } from "../core/collegeLevel/ranks.ts";
 import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
 
 // A COLLEGE GAME is a pro game in the games store (collegeTypes.ts
@@ -125,6 +126,8 @@ export const setTeamInfo = async (
 		t.imgURL = info?.imgURL ?? "";
 		t.imgURLSmall = info?.imgURLSmall;
 		t.colors = info?.colors;
+		// Its Top 25 rank going in.
+		t.rank = gameRank(game, i);
 	} else if (allStars) {
 		const ind = t.tid === ALL_STAR_GAME_TIDS[0] ? 0 : 1;
 
@@ -312,6 +315,9 @@ const proBoxScore = async (gid: number) => {
 			tied: game.teams[wonInd].tied,
 			otl: game.teams[wonInd].otl,
 			playoffs: game.teams[wonInd].playoffs,
+			rank: game.teams[wonInd].rank,
+			wonConf: game.teams[wonInd].wonConf,
+			lostConf: game.teams[wonInd].lostConf,
 		},
 		lost: {
 			...game.lost,
@@ -325,6 +331,9 @@ const proBoxScore = async (gid: number) => {
 			tied: game.teams[lostInd].tied,
 			otl: game.teams[lostInd].otl,
 			playoffs: game.teams[lostInd].playoffs,
+			rank: game.teams[lostInd].rank,
+			wonConf: game.teams[lostInd].wonConf,
+			lostConf: game.teams[lostInd].lostConf,
 		},
 	};
 

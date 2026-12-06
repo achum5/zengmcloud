@@ -30,6 +30,7 @@ import {
 	teamsInDisplayOrder,
 } from "../util/boxScoreDisplayOrder.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
+import { RankTag } from "./SchoolRank.tsx";
 
 const TeamNameLink = ({
 	children,
@@ -96,7 +97,7 @@ const TeamLogo = ({
 					<img className="mw-100 mh-100" src={t.imgURL} alt="" />
 				</TeamNameLink>
 				<div className="mt-1 mb-3 fw-bold text-center">
-					{helpers.formatRecord(t)}
+					{helpers.formatTeamRecord(t)}
 				</div>
 			</div>
 		</div>
@@ -169,6 +170,7 @@ const TeamNameAndScore = ({
 					/>
 					<div>
 						{t.season !== undefined ? `${t.season} ` : null}
+						<RankTag rank={t.rank} />
 						<span className="d-none d-xl-inline">
 							{t.region} {t.name}
 						</span>
@@ -189,7 +191,7 @@ const TeamNameAndScore = ({
 								className="text-body-secondary fw-normal lh-1 d-lg-none"
 								style={{ fontSize: "0.75rem", marginTop: -2 }}
 							>
-								{helpers.formatRecord(t)}
+								{helpers.formatTeamRecord(t)}
 							</div>
 						) : null}
 					</div>

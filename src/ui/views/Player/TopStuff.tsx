@@ -1,4 +1,5 @@
 import { last } from "../../../common/utils.ts";
+import { SchoolRank } from "../../components/SchoolRank.tsx";
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 import { WatchBlock } from "../../components/WatchBlock.tsx";
@@ -669,7 +670,14 @@ const TopStuff = ({
 						) : null}
 						<div>
 							<strong>
-								{bestPos},{" "}
+								{bestPos}, {/* (His school's Top 25 rank now.) */}
+								<SchoolRank
+									tid={
+										season === undefined || season === currentSeason
+											? player.tid
+											: undefined
+									}
+								/>
 								{teamURL ? <a href={teamURL}>{teamName}</a> : teamName}
 								{player.jerseyNumber ? (
 									<>

@@ -16,6 +16,7 @@ import {
 	getPlayerCollegeStats,
 	getSchoolGames,
 } from "../core/collegeLevel/read.ts";
+import { gameRank } from "../core/collegeLevel/ranks.ts";
 
 // The seasons he played college games in, newest first.
 export const collegeGameLogSeasons = async (pid: number) =>
@@ -257,6 +258,8 @@ export default defineView({
 					otl: 0,
 					seed: undefined as number | undefined,
 					oppSeed: undefined as number | undefined,
+					wonConf: undefined as number | undefined,
+					lostConf: undefined as number | undefined,
 				};
 				const playoffsInfo = game.playoffs
 					? game.teams[t0].playoffs
@@ -268,7 +271,15 @@ export default defineView({
 					record.oppSeed = game.teams[t1].playoffs?.seed;
 				} else if (!game.playoffs || college) {
 					// (A college postseason game: the school's record after it.)
-					for (const key of ["won", "lost", "tied", "otl"] as const) {
+					for (const key of [
+						"won",
+						"lost",
+						"tied",
+						"otl",
+						// (A school's conference record too.)
+						"wonConf",
+						"lostConf",
+					] as const) {
 						const value = game.teams[t0][key];
 						if (value !== undefined) {
 							record[key] = value;
@@ -284,6 +295,8 @@ export default defineView({
 					abbrev,
 					oppTid,
 					oppAbbrev,
+					// (A school's Top 25 rank going in.)
+					oppRank: gameRank(game, t1),
 					result: `${result} ${formatScoreWithShootout(game.teams[t0], game.teams[t1])}${overtimes}`,
 					diff: game.teams[t0].pts - game.teams[t1].pts,
 					playoffs: game.playoffs,

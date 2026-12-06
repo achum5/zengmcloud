@@ -1,4 +1,5 @@
 import { PlayerPicture } from "./PlayerPicture.tsx";
+import { SchoolRank } from "./SchoolRank.tsx";
 import { PressButton } from "./PressButton.tsx";
 import { SafeHtml } from "./SafeHtml.tsx";
 import clsx from "clsx";
@@ -72,6 +73,7 @@ export const NewsBlock = ({
 						</a>
 					) : null}
 					<a href={rosterURL} className="ps-1">
+						<SchoolRank tid={event.tid} season={event.season} />
 						{teamInfo.region}
 					</a>
 				</>

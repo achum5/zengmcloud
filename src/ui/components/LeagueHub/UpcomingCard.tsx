@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { schoolConfRecord } from "../../../common/collegeTypes.ts";
 import type { CSSProperties } from "react";
 import type { NationalTag as NationalTagType } from "../../../common/types.ts";
 import { showTeamOvr } from "../../../common/teamRatings.ts";
@@ -40,6 +41,9 @@ export type UpcomingCardTeam = {
 	playoffs?: { seed: number; won?: number };
 	// A school's place in the Top 25 (the college Daily Schedule).
 	rank?: number;
+	// And its conference record.
+	wonConf?: number;
+	lostConf?: number;
 };
 
 export type UpcomingCardGame = {
@@ -93,6 +97,7 @@ const UpcomingWords = ({
 }) => {
 	const brand = useBrand(t);
 	const record = recordOf(t);
+	const conf = t.playoffs ? undefined : schoolConfRecord(t);
 	// (Its city, name and record one link to its page.)
 	return (
 		<a
@@ -116,6 +121,8 @@ const UpcomingWords = ({
 			</div>
 			<div className="lh-gc-scoreline">
 				{record ? <div className="lh-gc-up-record">{record}</div> : null}
+				{/* (A school's conference record, small under its record.) */}
+				{conf !== undefined ? <div className="lh-gc-record">{conf}</div> : null}
 				{showOvr && t.ovr !== undefined ? (
 					<div className="lh-gc-record">{t.ovr} ovr</div>
 				) : null}

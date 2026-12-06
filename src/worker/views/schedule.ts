@@ -828,6 +828,8 @@ export const schoolUpcoming = async ({
 			tid: tid2,
 			won: records.get(tid2)?.won ?? 0,
 			lost: records.get(tid2)?.lost ?? 0,
+			wonConf: records.get(tid2)?.wonConf ?? 0,
+			lostConf: records.get(tid2)?.lostConf ?? 0,
 			rank: ranks.get(tid2),
 			branding: brandings.get(tid2),
 		})),

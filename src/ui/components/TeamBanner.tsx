@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { RankTag } from "./SchoolRank.tsx";
 import {
 	useEffect,
 	useLayoutEffect,
@@ -50,6 +51,9 @@ type BannerTeam = {
 	imgURL?: string;
 	imgURLSmall?: string;
 	colors?: string[];
+	// A school's Top 25 rank going in, before its city (on a phone, its
+	// abbreviation).
+	rank?: number;
 };
 
 const link = (href: string | undefined, children: ReactNode) =>
@@ -121,13 +125,19 @@ export const MatchupBanner = ({
 							)}
 						</div>
 						<div className="mb-words">
-							<div className="tb-kicker">{link(hrefs?.[i], t.region)}</div>
+							<div className="tb-kicker">
+								<RankTag rank={t.rank} />
+								{link(hrefs?.[i], t.region)}
+							</div>
 							<div className="mb-name">
 								{link(
 									hrefs?.[i],
 									<>
 										<span className="mb-name-full">{t.name}</span>
-										<span className="mb-name-short">{t.abbrev}</span>
+										<span className="mb-name-short">
+											<RankTag rank={t.rank} />
+											{t.abbrev}
+										</span>
 									</>,
 								)}
 							</div>

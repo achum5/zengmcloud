@@ -253,6 +253,8 @@ const TopStuff = ({
 					lost={t.seasonAttrs.lost}
 					otl={t.seasonAttrs.otl}
 					tied={t.seasonAttrs.tied}
+					wonConf={t.seasonAttrs.wonConf}
+					lostConf={t.seasonAttrs.lostConf}
 					roundsWonText={t.roundsWonText}
 					option="noSeason"
 				/>

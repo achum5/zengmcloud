@@ -126,6 +126,9 @@ const updateTeam = async (
 			),
 			won: latestSeason?.won ?? 0,
 			lost: latestSeason?.lost ?? 0,
+			// (A school's conference record, beside its place in it.)
+			wonConf: school ? (latestSeason?.wonConf ?? 0) : 0,
+			lostConf: school ? (latestSeason?.lostConf ?? 0) : 0,
 			tied: latestSeason?.tied ?? 0,
 			otl: latestSeason?.otl ?? 0,
 			cash: latestSeason ? latestSeason.cash : 0,

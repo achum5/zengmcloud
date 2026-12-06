@@ -124,17 +124,23 @@ export const MatchupLine = ({ boxScore }: { boxScore: MatchupBoxScore }) => {
 	const [home, away] = boxScore.teams;
 	const real = home.tid >= 0 && away.tid >= 0 && !boxScore.exhibition;
 	const playIn = boxScore.gamecast?.playIn;
+	// (A school: its Top 25 rank going in, where a pro team has its seed.)
 	const seedOf = (t: Team) =>
 		real && boxScore.playoffs
-			? (playIn?.seeds[t.tid] ?? t.playoffs?.seed)
-			: undefined;
+			? (playIn?.seeds[t.tid] ?? t.playoffs?.seed ?? t.rank)
+			: real
+				? t.rank
+				: undefined;
 	const recordOf = (t: Team) =>
 		real && !boxScore.playoffs && t.won !== undefined && t.lost !== undefined
-			? helpers.formatRecord({
+			? helpers.formatTeamRecord({
+					tid: t.tid,
 					won: t.won,
 					lost: t.lost,
 					tied: t.tied,
 					otl: t.otl,
+					wonConf: t.wonConf,
+					lostConf: t.lostConf,
 				})
 			: undefined;
 	// (An exhibition's sides: the season each is from. No city.)

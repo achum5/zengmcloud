@@ -13,6 +13,8 @@ import getTeamInfos from "./getTeamInfos.ts";
 import { formatDecimal } from "./formatDecimal.ts";
 import { PHASE } from "./constants.ts";
 import { orderBy } from "./utils.ts";
+import { isSchoolTid } from "./college.ts";
+import { schoolRecord } from "./collegeTypes.ts";
 import type { LeagueUrlParts } from "../ui/router/types.ts";
 
 const getPopRanks = (
@@ -1377,6 +1379,20 @@ const formatRecord = ({
 	return record;
 };
 
+// A team's record: a school's (a college game's side, a college page's)
+// with its conference record beside it once its conference games have
+// started (collegeTypes.ts schoolRecord).
+const formatTeamRecord = (t: {
+	tid?: number;
+	won: number;
+	lost: number;
+	tied?: number;
+	otl?: number;
+	wonConf?: number;
+	lostConf?: number;
+}) =>
+	t.tid !== undefined && isSchoolTid(t.tid) ? schoolRecord(t) : formatRecord(t);
+
 const overtimeText = (
 	numOvertimes: number | undefined,
 	numPeriods: number | undefined,
@@ -1617,6 +1633,7 @@ export const helpers = {
 	ratio,
 	percentage,
 	formatRecord,
+	formatTeamRecord,
 	gbFromBest,
 	overtimeText,
 	sum,

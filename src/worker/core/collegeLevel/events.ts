@@ -1,4 +1,5 @@
-import { schoolTid } from "../../../common/college.ts";
+import { schoolTid, sidOfTid } from "../../../common/college.ts";
+import { schoolRanksNow } from "./ranks.ts";
 import type { Player, PlayerFeatWithoutKey } from "../../../common/types.ts";
 import { helpers, logEvent } from "../../util/index.ts";
 import { collegeFeatParts } from "./feats.ts";
@@ -89,6 +90,12 @@ export const logAward = async (
 // A statistical feat (feats.ts), as the pros' feat news: "X had 46 points
 // and 12 rebounds in a 98-85 win over the ...". News value as the pros':
 // half his game score, 10 more in the postseason.
+// (The other school's rank going in: the latest poll's, as the game's own.)
+const oppRankOf = (oppTid: number) => {
+	const oppRank = schoolRanksNow().get(sidOfTid(oppTid));
+	return oppRank !== undefined ? { oppRank } : {};
+};
+
 export const logFeat = async (feat: PlayerFeatWithoutKey) => {
 	const stats = feat.stats as Parameters<typeof collegeFeatParts>[0];
 	const score = Math.round(
@@ -102,6 +109,7 @@ export const logFeat = async (feat: PlayerFeatWithoutKey) => {
 			feat: {
 				gid: feat.gid,
 				oppTid: feat.oppTid,
+				...oppRankOf(feat.oppTid),
 				score: feat.score,
 				won: feat.result === "W",
 				parts: collegeFeatParts(stats),

@@ -292,6 +292,62 @@ export type SchoolPollBallots = {
 export const pollWeekRanks = (week: SchoolPolls["weeks"][number]) =>
 	new Map(week.sids.map((sid, i) => [sid, week.ranks?.[i] ?? i + 1]));
 
+// THE TOP 25 RANK BESIDE A SCHOOL'S NAME ("5 Durham"), as college TV and
+// sites show it: each ranked school's rank (by sid) in the season's latest
+// poll, or with `day`, in the poll out before that college day - the rank a
+// school took into a game played that day. Only the season being played
+// keeps its polls (a past season's games carry theirs, GameTeam rank).
+export const pollRanks = (
+	polls: SchoolPolls | undefined,
+	season: number,
+	day?: number,
+) => {
+	const ranks = new Map<number, number>();
+	if (polls?.season !== season) {
+		return ranks;
+	}
+	let week = day === undefined ? polls.weeks.at(-1) : undefined;
+	if (day !== undefined) {
+		for (const w of polls.weeks) {
+			if (w.day < day) {
+				week = w;
+			}
+		}
+	}
+	if (week) {
+		for (const [sid, rank] of pollWeekRanks(week)) {
+			if (rank <= 25) {
+				ranks.set(sid, rank);
+			}
+		}
+	}
+	return ranks;
+};
+
+// A SCHOOL'S RECORD as college shows it: overall, then its conference record
+// once its conference games have started ("18-4, 9-2 Conf"; "7-1" before).
+// (schoolConfRecord: the conference part alone, "9-2 Conf", where a page
+// shows it on its own line.)
+export const schoolConfRecord = (t: {
+	wonConf?: number;
+	lostConf?: number;
+}) => {
+	const wonConf = t.wonConf ?? 0;
+	const lostConf = t.lostConf ?? 0;
+	return wonConf + lostConf > 0 ? `${wonConf}-${lostConf} Conf` : undefined;
+};
+export const schoolRecord = (t: {
+	won: number;
+	lost: number;
+	wonConf?: number;
+	lostConf?: number;
+}) => {
+	const conf = schoolConfRecord(t);
+	return conf !== undefined
+		? `${t.won}-${t.lost}, ${conf}`
+		: `${t.won}-${t.lost}`;
+};
+
 // "event": an early-season tournament (neutral site, non-conference).
 export type CollegeGameKind =
 	| "reg"

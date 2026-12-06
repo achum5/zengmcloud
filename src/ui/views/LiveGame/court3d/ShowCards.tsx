@@ -19,6 +19,9 @@ export type ShowTeam = {
 	record?: string;
 	rank?: number;
 	conf?: string;
+	// A school's: its Top 25 rank going in, and its conference record.
+	top25?: number;
+	confRecord?: string;
 };
 
 export type ShowLeader = {
@@ -135,6 +138,9 @@ const Side = ({ t, right }: { t: ShowTeam | undefined; right: boolean }) => {
 			<Logo t={t} size="3.6em" />
 			<div style={{ minWidth: 0 }}>
 				<div style={{ ...caps("0.7em", "0.16em"), opacity: 0.85 }}>
+					{t?.top25 !== undefined ? (
+						<span style={{ marginRight: "0.4em" }}>{t.top25}</span>
+					) : null}
 					{t?.region ?? ""}
 				</div>
 				<div
@@ -167,6 +173,16 @@ const Side = ({ t, right }: { t: ShowTeam | undefined; right: boolean }) => {
 							}}
 						>
 							{helpers.ordinal(t.rank)} {t.conf}
+						</span>
+					) : t?.confRecord ? (
+						<span
+							style={{
+								fontWeight: 700,
+								opacity: 0.85,
+								marginLeft: t.record ? "0.45em" : 0,
+							}}
+						>
+							{t.confRecord}
 						</span>
 					) : null}
 				</div>

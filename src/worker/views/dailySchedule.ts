@@ -32,6 +32,7 @@ import {
 	getSchools,
 	getSchoolSeasons,
 } from "../core/collegeLevel/read.ts";
+import { gameRank } from "../core/collegeLevel/ranks.ts";
 import { collegeCalendar } from "../core/collegeLevel/calendar.ts";
 import {
 	collegeClock,
@@ -686,15 +687,19 @@ export default defineView({
 					.filter((game) => game !== undefined)
 					.filter((game) => !gate?.hidden.has(game.gid));
 				if (college) {
-					// A school's branding that season, its Top 25 rank.
+					// A school's branding that season, its Top 25 rank going in (an
+					// older past season's game kept none: its final rank).
 					const brandings = await schoolBrandings(inputs.season);
 					for (const [i, game] of completed.entries()) {
 						completed[i] = {
 							...game,
 							numPeriods: game.numPeriods ?? 2,
-							teams: game.teams.map((t) => ({
+							teams: game.teams.map((t, j) => ({
 								...t,
-								rank: ranks.get(t.tid),
+								rank:
+									inputs.season === currentSeason || t.rank !== undefined
+										? gameRank(game, j)
+										: ranks.get(t.tid),
 								branding: brandings.get(t.tid),
 							})) as unknown as Game["teams"],
 						};

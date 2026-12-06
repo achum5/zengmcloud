@@ -87,6 +87,8 @@ const LeagueDashboard = ({
 	tied,
 	usePts,
 	won,
+	wonConf,
+	lostConf,
 }: View<"leagueDashboard">) => {
 	useTitleBar({ title: `${region} ${name} Dashboard` });
 
@@ -165,6 +167,11 @@ const LeagueDashboard = ({
 											) : (
 												"league"
 											)}
+											{/* A school's conference record, once its
+											    conference games have started. */}
+											{wonConf + lostConf > 0
+												? ` (${wonConf}-${lostConf})`
+												: null}
 										</span>
 									) : (
 										<span className="d-none d-sm-inline">{roundsWonText}</span>

@@ -5,6 +5,7 @@ import {
 	type CollegeGame,
 	type CollegeScheduleGame,
 	type SchoolSeason,
+	pollRanks,
 } from "../../../common/collegeTypes.ts";
 import type {
 	GameAttributesLeague,
@@ -385,7 +386,12 @@ export const simCollegeGames = async (
 
 		// The two schools' records.
 		let att = 0;
-		const records: { won: number; lost: number }[] = [];
+		const records: {
+			won: number;
+			lost: number;
+			wonConf?: number;
+			lostConf?: number;
+		}[] = [];
 		for (const [t, other, isHome] of [
 			[home, away, true],
 			[away, home, false],
@@ -439,7 +445,12 @@ export const simCollegeGames = async (
 					ss.lostAway += 1;
 				}
 			}
-			records.push({ won: ss.won, lost: ss.lost });
+			records.push({
+				won: ss.won,
+				lost: ss.lost,
+				wonConf: ss.wonConf,
+				lostConf: ss.lostConf,
+			});
 			// The game's money (budget.ts), and the crowd at a home game.
 			const school = await idb.cache.schools.get(sid);
 			if (school) {
@@ -470,10 +481,22 @@ export const simCollegeGames = async (
 		} else {
 			delete collegeGame.playoffs;
 		}
+		// Each side's Top 25 rank going in (the latest poll's) and conference
+		// record after it, kept on the game: the box score, game logs and
+		// schedules show them as they were (common/collegeTypes.ts pollRanks).
+		const ranks = pollRanks(g.get("schoolPolls"), season);
 		for (const [i, t] of collegeGame.teams.entries()) {
 			delete t.playoffs;
 			t.won = records[i]!.won;
 			t.lost = records[i]!.lost;
+			if (records[i]!.wonConf !== undefined) {
+				t.wonConf = records[i]!.wonConf;
+				t.lostConf = records[i]!.lostConf;
+			}
+			const rank = ranks.get(sidOfTid(t.tid));
+			if (rank !== undefined) {
+				t.rank = rank;
+			}
 		}
 		// Every line goes into the feats, slim box score or not.
 		const feats = collegeFeatsOf(collegeGame);

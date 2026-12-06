@@ -1,4 +1,5 @@
 import type { ReactNode, RefObject } from "react";
+import { schoolConfRecord } from "../../../../common/collegeTypes.ts";
 import type { PlayerFace } from "../../../util/playerFaces.ts";
 import type { ReplayLooks, ScoreBugStyle } from "../../../../common/types.ts";
 import { helpers } from "../../../util/helpers.ts";
@@ -121,6 +122,9 @@ export const bugTeamOf = (
 				lost?: number;
 				tied?: number;
 				otl?: number;
+				rank?: number;
+				wonConf?: number;
+				lostConf?: number;
 		  }
 		| undefined,
 	standing?: { rank: number; conf: string },
@@ -139,6 +143,8 @@ export const bugTeamOf = (
 			typeof bt?.won === "number" && typeof bt?.lost === "number"
 				? helpers.formatRecord({ ...bt, won: bt.won, lost: bt.lost })
 				: undefined,
+		top25: bt?.rank,
+		confRecord: bt ? schoolConfRecord(bt) : undefined,
 		...standing,
 	};
 

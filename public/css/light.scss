@@ -5446,6 +5446,24 @@ $league-ticker-toggle-width: 26px;
 	color: var(--ticker-dim);
 }
 
+// A school's Top 25 rank before its name ("5 Durham"), as college TV and
+// sites show it: small and quiet, the name still the thing you read.
+.school-rank {
+	margin-right: 0.3em;
+	font-size: 0.8em;
+	font-weight: 600;
+	color: var(--bs-secondary-color);
+	font-variant-numeric: tabular-nums;
+}
+
+// (On a team's colors - a banner, a header bar - in the lettering's own
+// color.)
+.mb-banner .school-rank,
+.recap-team-name .school-rank {
+	color: inherit;
+	opacity: 0.8;
+}
+
 .league-ticker-rank {
 	font-size: 0.625rem;
 	font-weight: 700;
