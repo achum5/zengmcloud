@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1075,
+		date: "2026-12-06",
+		text: "3D games on phones: less memory in use as a game starts, when a phone was running out and could reload the page. The jersey pictures and the courtside fans' pictures are no longer kept twice, and the worker that prepares the game lets go of its memory right after it finishes instead of 20 seconds later. Nothing looks different.",
+	},
+	{
 		n: 1074,
 		date: "2026-12-06",
 		text: "3D games: the ball handler no longer stands in the backcourt for a few seconds, throws it ahead, and then the catcher always throws an alley-oop. That was a fast break picked for a trip that took too long for one. Those trips are now brought up and played in the half court, and a steal or rebound back in the backcourt is dribbled up instead of held there.",

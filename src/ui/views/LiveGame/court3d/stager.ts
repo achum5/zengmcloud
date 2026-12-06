@@ -25,6 +25,15 @@ const QUIET_FIRST_MS = 240_000;
 // the browser clears up the page's memory it goes through all of it (see
 // gpu/meter.ts) - frames late for as long as the game goes on.
 const IDLE_MS = 20_000;
+// ... and on a phone (see makeStager's `idleMs`), sooner: under Safari's
+// JavaScriptCore, a worker that has just staged a part holds 200-300 MB
+// that it gives back only when it is put down - kept the 20 s, all of it
+// over the first seconds of the game on the screen (a game's key plays,
+// say, shown once every part is in), as a phone that was near the end of
+// its memory as the game came up let go of the page altogether. A game's
+// next part, or the next game staged ahead, is asked for straight away -
+// not left for a fresh worker.
+export const IDLE_PHONE_MS = 2000;
 
 // THE PAGE AWAY (another app, the phone locked): a phone holds the page and
 // its workers meanwhile, so a worker's silence over it says nothing - and a
@@ -85,6 +94,7 @@ export const makeStager = <I, T>({
 	spawn,
 	what,
 	idled,
+	idleMs,
 }: {
 	compile: (input: I) => T | Promise<T>;
 	later?: (out: T) => unknown;
@@ -92,6 +102,9 @@ export const makeStager = <I, T>({
 	what: string;
 	// (Told each time a worker is put down with nothing to do - see IDLE_MS.)
 	idled?: () => void;
+	// (How long a worker is kept with nothing to do, if not IDLE_MS - read
+	// each time.)
+	idleMs?: () => number | undefined;
 }): Stager<I, T> => {
 	let worker: Worker | undefined;
 	// Whether it got going at all.
@@ -120,7 +133,7 @@ export const makeStager = <I, T>({
 					worker = undefined;
 					idled?.();
 				}
-			}, IDLE_MS);
+			}, idleMs?.() ?? IDLE_MS);
 		}
 	};
 	const listen = (ms: number) => {

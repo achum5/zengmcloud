@@ -1,6 +1,6 @@
 import { compileStaged, type CourtInput, type StageInput } from "./director.ts";
 import { type CourtPart, mergeCourt, partsOf, type Staged } from "./parts.ts";
-import { makeStagerPool } from "./stager.ts";
+import { IDLE_PHONE_MS, makeStagerPool } from "./stager.ts";
 import { snapForCursor } from "./timeline.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { stepHere } from "./switches.ts";
@@ -53,6 +53,8 @@ const staged = makeStagerPool<StageInput, Staged>(
 		idled: () => {
 			logLine("staging: a worker put down, nothing left to stage");
 		},
+		// (A phone's put down sooner: see IDLE_PHONE_MS.)
+		idleMs: () => (stagersHere() <= 2 ? IDLE_PHONE_MS : undefined),
 	},
 	stagersHere,
 	(n) => {
