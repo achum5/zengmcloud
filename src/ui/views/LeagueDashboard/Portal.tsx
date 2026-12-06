@@ -1033,7 +1033,7 @@ const Portal = (props: Props) => {
 					playoffsByConf={props.playoffsByConf}
 					pointsFormula={props.pointsFormula}
 					usePts={props.usePts}
-					userTid={userTid}
+					tid={userTid}
 				/>
 				<div className="row mt-3">
 					<div className="col-6 col-lg-12">

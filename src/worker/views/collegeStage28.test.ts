@@ -202,8 +202,8 @@ test("the college dashboard is the user's school", async () => {
 	await addPlayer(4, 0);
 	await addLine(4, 0, 30, { pts: 5 });
 
-	const inputs = leagueDashboard.processInputs!({ type: "college" } as any);
-	assert.deepStrictEqual(inputs, { collegeSid: 2 });
+	const inputs = leagueDashboard.processInputs!({ team: "college" } as any);
+	assert.deepStrictEqual(inputs, { collegeSid: 2, tid: schoolTid(2) });
 	const data: any = await load(leagueDashboard, inputs as any);
 
 	assert.strictEqual(data.college, true);
@@ -269,7 +269,7 @@ test("a school's own news counts for more in its headlines, as the user's team's
 			score: 5,
 		} as any);
 	}
-	const inputs = leagueDashboard.processInputs!({ type: "college" } as any);
+	const inputs = leagueDashboard.processInputs!({ team: "college" } as any);
 	const data: any = await load(leagueDashboard, inputs as any);
 	assert.deepStrictEqual(
 		data.events.map((event: any) => event.tids),
@@ -285,21 +285,22 @@ test("a tournament run shows in place of the conference place", async () => {
 });
 
 test("no school of his own: pick one to follow; pro dashboard as before", async () => {
-	const out: any = leagueDashboard.processInputs!({ type: "college" } as any);
+	const out: any = leagueDashboard.processInputs!({ team: "college" } as any);
 	assert.strictEqual(
 		out.redirectUrl,
 		helpers.leagueUrl(["new_team", "college"]),
 	);
 	assert.deepStrictEqual(leagueDashboard.processInputs!({} as any), {
 		collegeSid: undefined,
+		tid: g.get("userTid"),
 	});
 });
 
 test("following a school: its dashboard", async () => {
 	g.setWithoutSavingToDB("followSid", 1);
 	assert.deepStrictEqual(
-		leagueDashboard.processInputs!({ type: "college" } as any),
-		{ collegeSid: 1 },
+		leagueDashboard.processInputs!({ team: "college" } as any),
+		{ collegeSid: 1, tid: schoolTid(1) },
 	);
 	g.setWithoutSavingToDB("followSid", undefined);
 });

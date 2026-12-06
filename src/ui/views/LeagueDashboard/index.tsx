@@ -7,6 +7,7 @@ import StartingLineup from "./StartingLineup.tsx";
 import TeamStats from "./TeamStats.tsx";
 import type { View } from "../../../common/types.ts";
 import Headlines from "./Headlines.tsx";
+import { Inbox } from "./Inbox.tsx";
 import { useLocal } from "../../util/local.ts";
 import { SocialEmbed } from "../../components/SocialEmbed.tsx";
 import { ConfLogoAndName } from "../../components/ConfLogoAndName.tsx";
@@ -19,19 +20,20 @@ import { collegeTourneyUrlParts } from "../../../common/collegePlayoffSeries.ts"
 const dashboardLinks = (
 	collegeDash: View<"leagueDashboard">["collegeDash"],
 	season: number,
+	teamUrlPart: string,
 ) => {
 	if (!collegeDash) {
 		return {
 			playoffs: helpers.leagueUrl(["playoffs"]),
 			standings: helpers.leagueUrl(["standings"]),
-			roster: helpers.leagueUrl(["roster"]),
+			roster: helpers.leagueUrl(["roster", teamUrlPart]),
 			leaders: helpers.leagueUrl(["leaders"]),
 			playerStats: helpers.leagueUrl(["player_stats"]),
 			teamStats: helpers.leagueUrl(["team_stats"]),
-			teamFinances: helpers.leagueUrl(["team_finances"]),
+			teamFinances: helpers.leagueUrl(["team_finances", teamUrlPart]),
 			leagueFinances: helpers.leagueUrl(["league_finances"]),
 			news: helpers.leagueUrl(["news"]),
-			schedule: helpers.leagueUrl(["schedule"]),
+			schedule: helpers.leagueUrl(["schedule", teamUrlPart]),
 		};
 	}
 	return {
@@ -52,6 +54,7 @@ const dashboardLinks = (
 export type DashboardLinks = ReturnType<typeof dashboardLinks>;
 
 const LeagueDashboard = ({
+	abbrev,
 	att,
 	calendar,
 	cash,
@@ -78,7 +81,6 @@ const LeagueDashboard = ({
 	pointsFormula,
 	profit,
 	rank,
-	region,
 	revenue,
 	roundsWonText,
 	series,
@@ -91,29 +93,29 @@ const LeagueDashboard = ({
 	teamLeaders,
 	teamStats,
 	teams,
+	tid,
 	tied,
 	usePts,
 	won,
 }: View<"leagueDashboard">) => {
-	useTitleBar({ title: `${region} ${name} Dashboard` });
+	useTitleBar({
+		title: "Dashboard",
+		dropdown: {
+			view: "leagueDashboard",
+			fields: [{ key: "team", options: { type: "teams" }, value: tid }],
+		},
+	});
 
-	const {
-		luxuryPayroll,
-		salaryCap,
-		salaryCapType,
-		season,
-		userTid: proUserTid,
-	} = useLocal([
+	const { luxuryPayroll, salaryCap, salaryCapType, season } = useLocal([
 		"luxuryPayroll",
 		"salaryCap",
 		"salaryCapType",
 		"season",
-		"userTid",
 	]);
-	// The college level's dashboard: the user's school, and the college
-	// pages' links.
-	const userTid = collegeDash ? collegeDash.tid : proUserTid;
-	const links = dashboardLinks(collegeDash, season);
+
+	const teamUrlPart = `${abbrev}_${tid}`;
+	// The pro pages' links, or the college level's.
+	const links = dashboardLinks(collegeDash, season, teamUrlPart);
 
 	return (
 		<>
@@ -131,7 +133,7 @@ const LeagueDashboard = ({
 										numGamesToWinSeries={numGamesToWinSeries}
 										season={season}
 										series={series}
-										userTid={userTid}
+										userTid={tid}
 									/>
 									<div className="mt-1 mb-sm-3">
 										<a
@@ -156,7 +158,7 @@ const LeagueDashboard = ({
 									playoffsByConf={playoffsByConf}
 									pointsFormula={pointsFormula}
 									usePts={usePts}
-									userTid={userTid}
+									tid={tid}
 									href={links.standings}
 								/>
 							</div>
@@ -196,39 +198,7 @@ const LeagueDashboard = ({
 										links={links}
 										teamLeaders={teamLeaders}
 									/>
-									<h2>Inbox</h2>
-									{messages.length === 0 ? (
-										<p>No messages!</p>
-									) : (
-										<>
-											<table className="table table-sm messages-table">
-												<tbody>
-													{messages.map((m) => (
-														<tr
-															key={m.mid}
-															className={m.read ? undefined : "fw-bold"}
-														>
-															<td className="year">
-																<a href={helpers.leagueUrl(["message", m.mid])}>
-																	{m.year}
-																</a>
-															</td>
-															<td className="from">
-																<a href={helpers.leagueUrl(["message", m.mid])}>
-																	{m.from}
-																</a>
-															</td>
-														</tr>
-													))}
-												</tbody>
-											</table>
-											<p>
-												<a href={helpers.leagueUrl(["inbox"])}>
-													» All Messages
-												</a>
-											</p>
-										</>
-									)}
+									{messages ? <Inbox messages={messages} /> : null}
 								</div>
 								<div className="col-6">
 									<TeamStats href={links.teamStats} teamStats={teamStats} />
@@ -328,6 +298,7 @@ const LeagueDashboard = ({
 						numPlayersOnCourt={numPlayersOnCourt}
 						starters={starters}
 						startersStats={startersStats}
+						teamUrlPart={collegeDash ? collegeDash.urlPart : teamUrlPart}
 					/>
 				</div>
 				<div className="col-xl-5 col-lg-4 mb-3">
@@ -343,7 +314,7 @@ const LeagueDashboard = ({
 								nightDays={calendar.nightDays}
 								season={season}
 								teams={calendar.teams}
-								tid={userTid}
+								tid={tid}
 								today={calendar.today}
 							/>
 							<a href={links.schedule}>» Full Calendar</a>
@@ -368,7 +339,7 @@ const LeagueDashboard = ({
 						href={links.news}
 						season={season}
 						teams={teams}
-						userTid={userTid}
+						tid={tid}
 					/>
 				</div>
 			</div>
@@ -380,7 +351,8 @@ const LeagueDashboard = ({
 // level's is always the classic one).
 const LeagueHome = (props: View<"leagueDashboard">) => {
 	const { newInterface } = useLocal(["newInterface"]);
-	return newInterface && !props.collegeDash ? (
+	// (The user's own team's: another team's dashboard is the classic one.)
+	return newInterface && !props.collegeDash && props.own ? (
 		<Portal {...props} />
 	) : (
 		<LeagueDashboard {...props} />

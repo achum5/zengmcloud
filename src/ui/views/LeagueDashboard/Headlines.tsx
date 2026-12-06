@@ -32,7 +32,9 @@ const useThrottle = <T extends unknown>(value: T, interval: number): T => {
 type HeadlinesProps = Pick<View<"leagueDashboard">, "events" | "teams"> & {
 	href?: string;
 	season: number;
-	userTid: number;
+
+	// Team whose news is highlighted
+	tid: number;
 };
 
 const Headlines = ({
@@ -40,7 +42,7 @@ const Headlines = ({
 	href = helpers.leagueUrl(["news"]),
 	season,
 	teams,
-	userTid,
+	tid,
 }: HeadlinesProps) => {
 	const throttledEvents = useThrottle(events, 2000);
 
@@ -66,7 +68,7 @@ const Headlines = ({
 									event={event}
 									season={season}
 									teams={teams}
-									userTid={userTid}
+									userTid={tid}
 								/>
 							</m.div>
 						);
@@ -86,7 +88,7 @@ const ThrottledComponent = memo(
 		// Complicated memo function is because we don't want the throttle timer to start when doing a render where nothing changed, and we can't maintain referential equality of props.events because it is passed between the UI and worker.
 		if (
 			prevProps.season !== nextProps.season ||
-			prevProps.userTid !== nextProps.userTid ||
+			prevProps.tid !== nextProps.tid ||
 			prevProps.href !== nextProps.href
 		) {
 			return false;

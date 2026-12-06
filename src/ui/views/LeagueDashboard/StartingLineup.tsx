@@ -2,7 +2,10 @@ import { wrappedPlayerNameLabels } from "../../components/PlayerNameLabels.tsx";
 import { helpers } from "../../util/helpers.ts";
 import { getCols } from "../../../common/getCols.ts";
 import type { View } from "../../../common/types.ts";
-import { DEPTH_CHART_NAME } from "../../../common/constants.ts";
+import {
+	DEPTH_CHART_DEFAULT_POS,
+	DEPTH_CHART_NAME,
+} from "../../../common/constants.ts";
 import { wrappedContract } from "../../components/contract.tsx";
 import { DataTable } from "../../components/DataTable/index.tsx";
 import {
@@ -18,11 +21,13 @@ const StartingLineup = ({
 	school,
 	starters,
 	startersStats,
+	teamUrlPart,
 }: Pick<
 	View<"leagueDashboard">,
 	"numPlayersOnCourt" | "starters" | "startersStats"
 > & {
 	rosterHref?: string;
+	teamUrlPart?: string;
 	// The college level's dashboard: Class and NIL.
 	school?: boolean;
 }) => {
@@ -113,7 +118,15 @@ const StartingLineup = ({
 			/>
 			<div />
 			{DEPTH_CHART_NAME ? (
-				<a href={helpers.leagueUrl(["depth"])}>» {DEPTH_CHART_NAME}</a>
+				<a
+					href={helpers.leagueUrl(
+						teamUrlPart === undefined
+							? ["depth"]
+							: ["depth", DEPTH_CHART_DEFAULT_POS, teamUrlPart],
+					)}
+				>
+					» {DEPTH_CHART_NAME}
+				</a>
 			) : (
 				<a href={rosterHref}>» Full Roster</a>
 			)}

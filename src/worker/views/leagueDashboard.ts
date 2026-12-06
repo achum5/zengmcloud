@@ -3,9 +3,12 @@ import { confByCid } from "../../common/confs.ts";
 import { collegeSeat as getCollegeSeat } from "../core/college/coach.ts";
 import {
 	collegeNilBudget as nilBudgetFor,
+	isSchoolTid,
 	schoolTid,
 	schoolUrlPart,
+	sidOfTid,
 } from "../../common/college.ts";
+import { validateTeam } from "../util/processInputs.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import { player, season, team } from "../core/index.ts";
 import { idb } from "../db/index.ts";
@@ -49,8 +52,15 @@ import { getClinchedPlayoffsBeforeLive } from "../core/team/updateClinchedPlayof
 import { getNumericStat } from "../../common/statValue.ts";
 import { collegeLevelPlayers } from "../core/collegeLevel/players.ts";
 
-const updateInbox = async ({ updateEvents }: ViewArgs) => {
+const updateInbox = async ({ updateEvents }: ViewArgs, { own }: Dash) => {
 	if (updateEvents.has("firstRun") || updateEvents.has("newPhase")) {
+		// The inbox belongs to the user, so it's only shown on the user's team's dashboard
+		if (!own) {
+			return {
+				messages: undefined,
+			};
+		}
+
 		const messages = await idb.merged.messages.getAll({ limit: 2 });
 		messages.reverse();
 		return {
@@ -70,7 +80,9 @@ const updateInbox = async ({ updateEvents }: ViewArgs) => {
 // school doesn't have (playoff seeds, a payroll's contracts, the league
 // feed) is left out, and its conference standings go by conference record,
 // as college standings do.
-type Dash = { tid: number; school?: School };
+// own: the user's team or school (any other team's or school's dashboard
+// can be viewed too, /dashboard/<team>).
+type Dash = { tid: number; school?: School; own: boolean };
 
 // The schools' conferences, as the pro confs.
 const collegeConfs = () => g.get("collegeConfs") ?? [];
@@ -125,6 +137,8 @@ const updateTeam = async (
 		);
 
 		return {
+			tid,
+			abbrev: t?.abbrev ?? "",
 			region: t?.region ?? "",
 			name: t?.name ?? "",
 			// The conference the team is in this season, by cid.
@@ -156,7 +170,7 @@ const updatePayroll = async (
 		let collegePrestige: number | undefined;
 		let collegeCoachExp: number | undefined;
 		let collegeSeat: Awaited<ReturnType<typeof getCollegeSeat>> | undefined;
-		if (g.get("college") && !school) {
+		if (g.get("college") && !school && tid === g.get("userTid")) {
 			const coach = g.get("collegeCoach");
 			if (coach?.tid === g.get("userTid")) {
 				collegeCoachExp = coach.exp;
@@ -793,7 +807,7 @@ const updateStandings = async (
 			}
 		}
 
-		// Keep only up to 16 teams or else it looks ugly, and always keep userTid
+		// Keep only up to 16 teams or else it looks ugly, and always keep the selected team
 		const NUM_TEAMS_TO_SHOW = 16;
 		let seenUserTid = false;
 		confOrAllTeams = confOrAllTeams.filter((t) => {
@@ -942,10 +956,11 @@ const updateSocial = async (
 // college-only league (New League's college page: no pro team, spectator
 // mode) opens on it.
 const processInputs = (params: RouteParams<"leagueDashboard">) => {
+	const team = params.team;
 	const sid = shownSchoolSid();
 	const collegeOnly = g.get("collegeLevel") && g.get("spectator");
 	// (/dashboard/pro: the pro side's, a college-only league's too.)
-	if (params.type === "college" || (collegeOnly && params.type !== "pro")) {
+	if (team === "college" || (collegeOnly && team === undefined)) {
 		if (!g.get("collegeLevel")) {
 			return { redirectUrl: helpers.leagueUrl([]) };
 		}
@@ -953,16 +968,28 @@ const processInputs = (params: RouteParams<"leagueDashboard">) => {
 			// No school yet: pick one to follow (Alex 12-06).
 			return { redirectUrl: helpers.leagueUrl(["new_team", "college"]) };
 		}
-		return { collegeSid: sid };
+		return { collegeSid: sid, tid: schoolTid(sid) };
 	}
-	return { collegeSid: undefined as number | undefined };
+	if (team === undefined || team === "pro") {
+		return {
+			collegeSid: undefined as number | undefined,
+			tid: g.get("userTid"),
+		};
+	}
+
+	// Any team's dashboard (/dashboard/<team>), or any school's.
+	const tid = validateTeam(team, [], !!g.get("collegeLevel"));
+	if (isSchoolTid(tid)) {
+		return { collegeSid: sidOfTid(tid), tid };
+	}
+	return { collegeSid: undefined as number | undefined, tid };
 };
 
 const load = async (args: ViewArgs, dash: Dash) => {
 	// Woo TypeScript, gotta break this up into 3 parts or it just says fuck it and calls it any
 	const part1 = Object.assign(
 		{},
-		await updateInbox(args),
+		await updateInbox(args, dash),
 		await updateTeam(args, dash),
 		await updatePayroll(args, dash),
 	);
@@ -984,7 +1011,7 @@ const load = async (args: ViewArgs, dash: Dash) => {
 	// the classic dashboard draws it).
 	const part5 = Object.assign(
 		{},
-		dash.school
+		dash.school || !dash.own
 			? Object.assign(
 					{},
 					schoolHub(args),
@@ -998,6 +1025,7 @@ const load = async (args: ViewArgs, dash: Dash) => {
 		Object.assign({}, part4, part5),
 		{
 			college: !!dash.school,
+			own: dash.own,
 			collegeDash: dash.school
 				? {
 						tid: dash.tid,
@@ -1012,10 +1040,11 @@ const load = async (args: ViewArgs, dash: Dash) => {
 };
 
 // A school's month calendar, where the team's is (leagueDashboardHub.ts):
-// on a league with dates, while its level's season has games to play.
+// on a league with dates, while its level's season has games to play. (Another
+// team's dashboard, not the user's: its month too.)
 const updateSchoolCalendar = async (
 	{ updateEvents }: ViewArgs,
-	{ tid }: Dash,
+	{ tid, school }: Dash,
 ) => {
 	if (
 		updateEvents.has("firstRun") ||
@@ -1024,7 +1053,11 @@ const updateSchoolCalendar = async (
 		updateEvents.has("playerMovement") ||
 		updateEvents.has("liveGames")
 	) {
-		const gamesToPlay = (await idb.cache.collegeSchedule()).length > 0;
+		const gamesToPlay =
+			(school
+				? await idb.cache.collegeSchedule()
+				: await idb.cache.schedule.getAll()
+			).length > 0;
 		return {
 			calendar: gamesToPlay
 				? await getCalendarIfDated(g.get("season"), tid)
@@ -1060,7 +1093,9 @@ export default defineView({
 		// Pro and college share the page: switching between them is a first
 		// run of the other.
 		const switched =
-			prevInputs !== undefined && prevInputs.collegeSid !== inputs.collegeSid;
+			prevInputs !== undefined &&
+			(prevInputs.collegeSid !== inputs.collegeSid ||
+				prevInputs.tid !== inputs.tid);
 		const updateEvents = switched
 			? new Set([...args.updateEvents, "firstRun" as const])
 			: args.updateEvents;
@@ -1068,9 +1103,14 @@ export default defineView({
 		if (inputs.collegeSid !== undefined) {
 			const school = await idb.cache.schools.get(inputs.collegeSid);
 			if (school) {
-				return load(viewArgs, { tid: schoolTid(school.sid), school });
+				return load(viewArgs, {
+					tid: schoolTid(school.sid),
+					school,
+					own: school.sid === shownSchoolSid(),
+				});
 			}
 		}
-		return load(viewArgs, { tid: g.get("userTid") });
+		const tid = isSchoolTid(inputs.tid) ? g.get("userTid") : inputs.tid;
+		return load(viewArgs, { tid, own: tid === g.get("userTid") });
 	},
 });
