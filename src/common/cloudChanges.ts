@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1111,
+		date: "2026-12-06",
+		text: "College: college awards now show in the Awards column of a player's stats tables (POY, AA1, ALC and so on, like a pro's). Team Graphs draws schools as dots with your school's logo, so 365 schools no longer pile up in one blob. Career Totals and Advanced Search on the college side drop the pro-only columns (contract years, draft, pro experience), and Postseason replaces Playoffs. Opening the transfer portal now warns about your own unpaid returning players instead of pro free agency.",
+	},
+	{
 		n: 1110,
 		date: "2026-12-06",
 		text: "The Save/Cancel bar at the bottom of League Settings (and other settings forms) now sits just above the scores bar instead of hiding under it, open or collapsed.",

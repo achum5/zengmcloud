@@ -116,7 +116,7 @@ const PlayerStats = ({
 					key: "playoffs",
 					// And each playoff series the team played, on its own.
 					options: college
-						? dropdownOptions.playoffsCombined
+						? dropdownOptions.collegePlayoffsCombined
 						: [...dropdownOptions.playoffsCombined, ...seriesOptions],
 					value: playoffs,
 				},
@@ -157,8 +157,14 @@ const PlayerStats = ({
 					: `stat:${stat.endsWith("Max") ? stat.replace("Max", "") : stat}`,
 			),
 		],
-		// (Years in the league - not the Age column next to it.)
-		{ Experience: { title: "YOE" } },
+		// (Years in the league - not the Age column next to it. A school's:
+		// years in college.)
+		college
+			? {
+					Experience: { title: "Yrs", desc: "Years in College" },
+					Team: { title: "School" },
+				}
+			: { Experience: { title: "YOE" } },
 	);
 
 	if (statType === "shotLocations") {

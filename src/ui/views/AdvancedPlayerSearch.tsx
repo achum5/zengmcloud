@@ -269,6 +269,20 @@ const getInitialFilterEditing = (
 
 // The college level has box score stats only.
 const COLLEGE_STAT_TYPES = new Set(["bio", "ratings", "regular"]);
+// (And none of a pro's bio: no contract years, college, draft or pro
+// experience. His contract is his NIL deal.)
+const PRO_ONLY_BIO = new Set([
+	"exp",
+	"college",
+	"draftYear",
+	"draftRound",
+	"draftPick",
+	"experience",
+]);
+const COLLEGE_COL_OVERRIDES = {
+	Contract: { title: "NIL", desc: "NIL deal this season" },
+	Team: { title: "School" },
+};
 
 const Filters = ({
 	college,
@@ -356,17 +370,29 @@ const Filters = ({
 											width: 150,
 										}}
 									>
-										{Object.values(allFilters[filter.category]!.options).map(
-											(row, i) => {
-												const col = getCol(row.colKey, row.colOverrides);
+										{Object.values(allFilters[filter.category]!.options)
+											.filter(
+												(row) =>
+													!college ||
+													filter.category !== "bio" ||
+													!PRO_ONLY_BIO.has(row.key),
+											)
+											.map((row, i) => {
+												const col = getCol(row.colKey, {
+													...row.colOverrides,
+													...(college
+														? COLLEGE_COL_OVERRIDES[
+																row.colKey as keyof typeof COLLEGE_COL_OVERRIDES
+															]
+														: undefined),
+												});
 												return (
 													<option key={i} value={row.key} title={col.desc}>
 														{col.title}
 														{col.desc !== undefined ? ` (${col.desc})` : null}
 													</option>
 												);
-											},
-										)}
+											})}
 									</select>
 								</div>
 								<div className="d-flex gap-2">
@@ -697,6 +723,13 @@ const AdvancedPlayerSearchForm = (props: View<"advancedPlayerSearch">) => {
 			}
 		}
 		uniqueStatTypeInfos = uniqueStatTypeInfos.filter((row) => {
+			if (
+				renderedCollege &&
+				row.category === "bio" &&
+				PRO_ONLY_BIO.has(row.key)
+			) {
+				return false;
+			}
 			if (seenCols.has(row.colKey)) {
 				return false;
 			}
@@ -705,20 +738,16 @@ const AdvancedPlayerSearchForm = (props: View<"advancedPlayerSearch">) => {
 		});
 
 		return { uniqueColFiltersWithInfo, uniqueStatTypeInfos };
-	}, [rendered.filters, rendered.showStatTypes]);
+	}, [renderedCollege, rendered.filters, rendered.showStatTypes]);
 
 	const cols = getCols(
 		[
-			...DEFAULT_COLS,
+			// (A NIL deal is for one season: no Exp.)
+			...DEFAULT_COLS.filter((col) => !renderedCollege || col !== "Exp"),
 			...uniqueColFiltersWithInfo.map((filter) => filter.info.colKey),
 			...uniqueStatTypeInfos.map((row) => row.colKey),
 		],
-		renderedCollege
-			? {
-					Contract: { title: "NIL", desc: "NIL deal this season" },
-					Team: { title: "School" },
-				}
-			: {},
+		renderedCollege ? COLLEGE_COL_OVERRIDES : {},
 	);
 
 	const currentSeasonOnly =
@@ -767,12 +796,16 @@ const AdvancedPlayerSearchForm = (props: View<"advancedPlayerSearch">) => {
 						? wrappedAgeAtDeath(p.age, p.ageAtDeath)
 						: p.age,
 					p.contract.amount > 0 ? wrappedContractAmount(p) : null,
-					p.contract.amount > 0 && currentSeasonOnly && exp !== undefined
-						? wrappedContractExp({
-								draft: p.draft,
-								contract: { ...p.contract, exp },
-							})
-						: null,
+					...(renderedCollege
+						? []
+						: [
+								p.contract.amount > 0 && currentSeasonOnly && exp !== undefined
+									? wrappedContractExp({
+											draft: p.draft,
+											contract: { ...p.contract, exp },
+										})
+									: null,
+							]),
 					p.stats.seasonStart !== undefined && p.stats.seasonEnd !== undefined
 						? formatSeasonRange(p.stats.seasonStart, p.stats.seasonEnd)
 						: p.ratings.season,
@@ -808,6 +841,7 @@ const AdvancedPlayerSearchForm = (props: View<"advancedPlayerSearch">) => {
 		challengeNoRatings,
 		currentSeasonOnly,
 		playoffs,
+		renderedCollege,
 		rendered.players,
 		rendered.singleSeason,
 		rendered.statType,

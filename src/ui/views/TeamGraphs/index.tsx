@@ -15,6 +15,7 @@ import type { Col } from "../../components/DataTable/index.tsx";
 import clsx from "clsx";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { useLocal } from "../../util/local.ts";
+import { isSchoolTid, schoolTid } from "../../../common/college.ts";
 
 const suffixes = {
 	Home: "Home",
@@ -221,6 +222,11 @@ const GraphCreation = <Team extends ViewProps["teamsX"][number]>({
 	minGames: number;
 }) => {
 	const teamsYByTid = groupByUnique<any>(teams[1], "tid");
+	// Schools are dots, as Player Graphs' players (365 logos make one blob),
+	// except this device's school.
+	const { schoolSid } = useLocal(["schoolSid"]);
+	const ownSchoolTid =
+		schoolSid === undefined ? undefined : schoolTid(schoolSid);
 
 	const data: TooltipData<Team>[] = [];
 	for (const t of teams[0]) {
@@ -253,7 +259,11 @@ const GraphCreation = <Team extends ViewProps["teamsX"][number]>({
 			data={data}
 			descShort={descShort}
 			descLong={[titleX.desc, titleY.desc]}
-			getImageUrl={(t) => t.seasonAttrs.imgURLSmall ?? t.seasonAttrs.imgURL}
+			getImageUrl={(t) =>
+				isSchoolTid(t.tid) && t.tid !== ownSchoolTid
+					? undefined
+					: (t.seasonAttrs.imgURLSmall ?? t.seasonAttrs.imgURL)
+			}
 			getKey={(t) => t.tid}
 			getLink={(t) =>
 				helpers.leagueUrl([

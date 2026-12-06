@@ -1,4 +1,8 @@
-import { COLLEGE_HOF_AWARD, isCollegeTid } from "../../../common/college.ts";
+import {
+	COLLEGE_HOF_AWARD,
+	collegeAwardShort,
+	isCollegeTid,
+} from "../../../common/college.ts";
 import { DataTable } from "../../components/DataTable/index.tsx";
 import { dropdownOptions } from "../../hooks/useDropdownOptions.tsx";
 import Injuries from "./Injuries.tsx";
@@ -185,7 +189,10 @@ const Player2 = ({
 					awards: collegeAwards,
 					awardsBySeason: Map.groupBy(
 						collegeAwards.filter(
-							(award) => award.type === undefined || award.type === "All-Star",
+							(award) =>
+								award.type === undefined ||
+								award.type === "All-Star" ||
+								collegeAwardShort(award.type) !== undefined,
 						),
 						(award) => award.season,
 					),
@@ -341,7 +348,11 @@ const Player2 = ({
 	const awardsBySeason = Map.groupBy(
 		orderBy(
 			shownPlayer.awards.filter(
-				(award) => award.type === undefined || award.type === "All-Star",
+				(award) =>
+					award.type === undefined ||
+					award.type === "All-Star" ||
+					// (A college award: on the college side only.)
+					(collegeSide && collegeAwardShort(award.type) !== undefined),
 			),
 			(award) => (award.type === undefined ? 0 : 1),
 		),

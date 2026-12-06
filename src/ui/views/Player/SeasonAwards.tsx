@@ -2,6 +2,7 @@ import { Fragment } from "react/jsx-runtime";
 import type { PlayerAward } from "../../../common/types.ts";
 import { helpers } from "../../util/helpers.ts";
 import { formatPlayerAwardName } from "../../../common/awards.ts";
+import { collegeAwardShort } from "../../../common/college.ts";
 
 const getAwardText = (award: PlayerAward) => {
 	if (award.type === "All-Star") {
@@ -9,6 +10,11 @@ const getAwardText = (award: PlayerAward) => {
 	}
 
 	if (award.type !== undefined) {
+		// (A college award, by its name on his list.)
+		const college = collegeAwardShort(award.type);
+		if (college) {
+			return college.text;
+		}
 		throw new Error("Should never happen");
 	}
 
@@ -44,7 +50,22 @@ const SeasonAwards = ({
 				}
 
 				if (award.type !== undefined) {
-					return;
+					const college = collegeAwardShort(award.type);
+					if (!college) {
+						return;
+					}
+					return (
+						<Fragment key={i}>
+							{i > 0 ? "," : undefined}
+							<a
+								href={helpers.leagueUrl(["history", season, "college"])}
+								className={college.winner ? "fw-bold" : undefined}
+								title={award.type}
+							>
+								{college.text}
+							</a>
+						</Fragment>
+					);
 				}
 
 				const className =

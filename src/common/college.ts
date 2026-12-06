@@ -434,6 +434,56 @@ export const COLLEGE_GAME_LENGTH = 40;
 // The College Hall of Fame on a player's award list (collegeLevel/hallOfFame.ts).
 export const COLLEGE_HOF_AWARD = "Inducted into the College Hall of Fame";
 
+// A college award on a player's own list (collegeLevel/awards.ts
+// playerAwardTypes, postseason.ts MVPs) as the Awards column shows a pro's:
+// the award's short name, with its team's number ("AA1") or, for one winner,
+// "-1" (bold, as a pro MVP's). Undefined for anything else.
+const COLLEGE_NATIONAL_SHORT: Record<string, string> = {
+	"College Player of the Year": "POY",
+	"College Defensive Player of the Year": "DPOY",
+	"College Freshman of the Year": "FOY",
+	"College Sixth Man of the Year": "SMOY",
+	"College Most Improved Player": "MIP",
+};
+const COLLEGE_TEAM_SHORT: Record<string, string> = {
+	"All-America": "AA",
+	"College All-Defensive": "DEF",
+	"All-Freshman": "AF",
+};
+const TEAM_ORDINALS = ["First", "Second", "Third", "Fourth", "Fifth"];
+export const collegeAwardShort = (
+	type: string,
+): { text: string; winner: boolean } | undefined => {
+	const national = COLLEGE_NATIONAL_SHORT[type];
+	if (national) {
+		return { text: `${national}-1`, winner: true };
+	}
+	const team = /^(\w+) Team (.+)$/.exec(type);
+	if (team && COLLEGE_TEAM_SHORT[team[2]!]) {
+		const i = TEAM_ORDINALS.indexOf(team[1]!);
+		const number = i >= 0 ? i + 1 : Number.parseInt(team[1]!);
+		return {
+			text: `${COLLEGE_TEAM_SHORT[team[2]!]}${Number.isNaN(number) ? "" : number}`,
+			winner: false,
+		};
+	}
+	if (/^All-\S+ Team$/.test(type)) {
+		return { text: "ALC", winner: false };
+	}
+	if (type.endsWith(" Player of the Year")) {
+		return { text: "CPOY-1", winner: true };
+	}
+	if (type.endsWith(" Most Outstanding Player")) {
+		return { text: "MOP", winner: true };
+	}
+	if (type.endsWith(" Tournament MVP")) {
+		return { text: "CTMVP", winner: true };
+	}
+	if (type.endsWith(" MVP")) {
+		return { text: "MVP", winner: false };
+	}
+};
+
 export const isCollegeEvent = (event: { type: string }) =>
 	event.type.startsWith("college");
 

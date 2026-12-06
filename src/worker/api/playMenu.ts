@@ -11,6 +11,8 @@ import {
 	sim,
 } from "../util/index.ts";
 import { runDraft } from "./actions.ts";
+import { collegeLevelPlayers } from "../core/collegeLevel/players.ts";
+import { isReturning } from "../core/collegeLevel/stay.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { cleanupAutoPlay } from "../core/league/autoPlay.ts";
 import { capDraftReadyForOnePick } from "../core/sync/draftReady.ts";
@@ -392,9 +394,32 @@ const playMenu = {
 };
 
 // Text for the UI to confirm with before untilFreeAgency, or undefined if there's nothing to warn about
-export const getUntilFreeAgencyWarning = async () => {
+// (On the college side, the step opens the transfer portal: your school's
+// returning players still to be paid walk into it.)
+export const getUntilFreeAgencyWarning = async (side?: "college") => {
 	if (g.get("phase") !== PHASE.RESIGN_PLAYERS) {
 		return;
+	}
+
+	if (side === "college") {
+		const sid = g.get("userSid");
+		const season = g.get("season");
+		const unpaid =
+			sid === undefined || g.get("collegeStayOpen") !== season
+				? 0
+				: (await collegeLevelPlayers()).filter(
+						(p) =>
+							p.school?.sid === sid &&
+							isReturning(p, season) &&
+							p.stay &&
+							p.stay.answer === undefined &&
+							!p.stay.walk,
+					).length;
+		// (None: the pro team's, if you run one - the same step starts the
+		// pros' free agency.)
+		if (unpaid > 0) {
+			return `Are you sure you want to open the transfer portal while ${unpaid} of your players ${unpaid === 1 ? "hasn't" : "haven't"} been paid? If you don't pay them before the portal opens, they will enter the transfer portal.`;
+		}
 	}
 
 	const negotiations = await idb.cache.negotiations.getAll();
