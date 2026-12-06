@@ -235,8 +235,8 @@ MARAVICH = {
     "UR": 22,
     "URD": 2.65,
     "URISE": (1.15, 0.01),
-    "TOP": "dome",
-    "DOME": {
+    "TOP": "shell",
+    "SHELL": {
         "wall": 7.0,
         "crown": 80.0,
         "drum_r": 80.0,

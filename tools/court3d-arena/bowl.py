@@ -295,11 +295,11 @@ for r in range(1, UR):
 # (ROOF_MIN: a smaller building's roof no lower than this - the catwalk,
 # and the board hung from it, are where they are in every building.)
 ZROOF = max(UZ[-1] + SPEC.get("ROOF_GAP", 36.0), SPEC.get("ROOF_MIN", 0.0))
-# (TOP "dome" - the Maravich Center's: no roof deck, trusses or catwalk; a
-# dome over it all, its crown the roof - see DOME below.)
-DOME = SPEC.get("DOME") if SPEC.get("TOP") == "dome" else None
-if DOME:
-    ZROOF = DOME["crown"]
+# (TOP "shell" - the Maravich Center's: no roof deck, trusses or catwalk; a
+# dome over it all, its crown the roof - see SHELL below.)
+SHELL = SPEC.get("SHELL") if SPEC.get("TOP") == "shell" else None
+if SHELL:
+    ZROOF = SHELL["crown"]
 RAIL_H = 2.9  # a handrail's height over the step it is on
 
 print("lower top", round(Z[-1], 1), "suites", [round(sl["zb"], 1) for sl in SLS], "upper", round(ZU, 1), round(UZ[-1], 1), "path", round(L, 1))
@@ -1330,10 +1330,10 @@ elif SPEC.get("TOP") == "soffit":
         x, y, _ = P(u_at(_run, sft), (DSF + DTOP) / 2, 0)
         SUITE_LAMPS.append((x, y, ZSF - 0.3, 0.6, None))
     ZCOVE = None
-elif DOME:
+elif SHELL:
     # (The top row's back wall, dark, up to where the dome springs from it.)
     for run in UPPER:
-        bands("fascia", run, DTOP, ZP, DTOP, ZP + DOME["wall"], 2)
+        bands("fascia", run, DTOP, ZP, DTOP, ZP + SHELL["wall"], 2)
     ZCOVE = None
 else:
     for run in UPPER:
@@ -1483,7 +1483,7 @@ if SPEC.get("TOP") == "rafters":
         box("pilaster", P(a, DBAR - 0.3, (ZBAR + ZUND) / 2), ((nx, ny, 0), (-ny, nx, 0), (0, 0, 1)), (0.3, 1.1, (ZUND - ZBAR) / 2))
 
 
-if not DOME:
+if not SHELL:
     # The deck, in squares (its light baked at each corner: brighter over the
     # court than out over the stands).
     RG = 20.0
@@ -1539,7 +1539,7 @@ CW_LEGS = [
     ((CW_X0, CW_Y1), (CW_X0, CW_Y0)),
 ]
 LIGHTS = []
-if not DOME:
+if not SHELL:
     for (xa, ya), (xb, yb) in CW_LEGS:
         ln = math.hypot(xb - xa, yb - ya)
         dx, dy = (xb - xa) / ln, (yb - ya) / ln
@@ -1583,7 +1583,7 @@ if not DOME:
             A.poly([(x - 0.7, y - 0.7, CZ - 1.6), (x + 0.7, y - 0.7, CZ - 1.6), (x + 0.7, y + 0.7, CZ - 1.6), (x - 0.7, y + 0.7, CZ - 1.6)])
             beam("steel", (x, y, CZ - 1.4), (x, y, CZ), 1.6, 1.6)
 
-# TOP "dome" (the Maravich Center's - Alex's seat views, arenas/college/
+# TOP "shell" (the Maravich Center's - Alex's seat views, arenas/college/
 # 3-large-maravich): from the top of the top row's back wall a concrete
 # dome over the whole building, its underside in radial stripes, light and
 # dark (`stripes` pairs), a thin pale line round it (`line`: how far up it
@@ -1593,11 +1593,11 @@ if not DOME:
 # its rim a pale band (`rim` deep), the court's floodlights along under its
 # edge. (BOOTH: a dark booth on the far side's top - the school's color
 # along its front - a white truss from it up to the rim.)
-DOME_LAMPS = []  # (at, aim): lights washing the dome from the rim
-if DOME:
+SHELL_LAMPS = []  # (at, aim): lights washing the dome from the rim
+if SHELL:
     DCX, DCY = COURT_W / 2, (Y0 + Y1) / 2
-    ZS = ZP + DOME["wall"]
-    RDM, ZDISC, RIM = DOME["drum_r"], DOME["disc"], DOME["rim"]
+    ZS = ZP + SHELL["wall"]
+    RDM, ZDISC, RIM = SHELL["drum_r"], SHELL["disc"], SHELL["rim"]
     _ru = np.linspace(0, L, 3000, endpoint=False)
     _rp = np.array([P(u, DTOP, 0)[:2] for u in _ru])
     _ra = np.unwrap(np.arctan2(_rp[:, 1] - DCY, _rp[:, 0] - DCX))
@@ -1613,16 +1613,16 @@ if DOME:
         y = np.interp(t, _ra, _rp[:, 1]) - DCY
         return math.hypot(x, y)
 
-    def dome_at(th, s):
+    def shell_at(th, s):
         # The dome's underside, th round, s of the way up (0 the wall's top,
         # 1 the crown).
         r = ring_r(th) * (1 - s)
-        return (DCX + r * math.cos(th), DCY + r * math.sin(th), ZS + (ZROOF - ZS) * math.sin(s * math.pi / 2) ** DOME.get("power", 1.0))
+        return (DCX + r * math.cos(th), DCY + r * math.sin(th), ZS + (ZROOF - ZS) * math.sin(s * math.pi / 2) ** SHELL.get("power", 1.0))
 
-    def dome_z(x, y):
+    def shell_z(x, y):
         th = math.atan2(y - DCY, x - DCX)
         s = 1 - math.hypot(x - DCX, y - DCY) / ring_r(th)
-        return dome_at(th, max(0.0, s))[2]
+        return shell_at(th, max(0.0, s))[2]
 
     # (The game hangs its banners - bowlGl.ts bannerRuns - 10 ft over the
     # catwalk anchor, 18 ft behind the balconies' front, along the far side
@@ -1631,25 +1631,25 @@ if DOME:
     _bx, _by = X0 - DB - 18, Y0 - DB - 18
     _along = max(30.0, (Y1 - Y0) * 0.7) / 2
     BANNER_TOP = min(
-        [dome_z(COURT_W / 2 + t, _by) for t in np.linspace(-75, 75, 31)]
-        + [dome_z(x, DCY + t) for x in (_bx, COURT_W - _bx) for t in np.linspace(-_along, _along, 11)]
+        [shell_z(COURT_W / 2 + t, _by) for t in np.linspace(-75, 75, 31)]
+        + [shell_z(x, DCY + t) for x in (_bx, COURT_W - _bx) for t in np.linspace(-_along, _along, 11)]
     ) - 4.0
     print("dome banners' top", round(BANNER_TOP, 1), "balcony", round(DB, 1))
 
-    NS = 2 * DOME["stripes"]
+    NS = 2 * SHELL["stripes"]
     SS = [k / 16 for k in range(17)]
     for k in range(NS):
         mat = "counterTop" if k % 2 == 0 else "column"
         ths = [2 * math.pi * (k + j / 2) / NS for j in range(3)]
         for ta, tb in zip(ths, ths[1:]):
             for sa, sb in zip(SS, SS[1:]):
-                face(mat, [dome_at(ta, sa), dome_at(tb, sa), dome_at(tb, sb), dome_at(ta, sb)], (0, 0, -1))
+                face(mat, [shell_at(ta, sa), shell_at(tb, sa), shell_at(tb, sb), shell_at(ta, sb)], (0, 0, -1))
     # The pale line round it.
-    _ln = DOME.get("line")
+    _ln = SHELL.get("line")
     if _ln:
         for k in range(NS * 2):
             ta, tb = 2 * math.pi * k / (NS * 2), 2 * math.pi * (k + 1) / (NS * 2)
-            pts = [dome_at(ta, _ln - 0.004), dome_at(tb, _ln - 0.004), dome_at(tb, _ln + 0.004), dome_at(ta, _ln + 0.004)]
+            pts = [shell_at(ta, _ln - 0.004), shell_at(tb, _ln - 0.004), shell_at(tb, _ln + 0.004), shell_at(ta, _ln + 0.004)]
             face("suiteCeil", [(x, y, z - 0.25) for x, y, z in pts], (0, 0, -1))
     # The round ceiling: in rings, its holes and lights on it.
     NA = 96
@@ -1672,7 +1672,7 @@ if DOME:
         pts = [(x + rad * math.cos(2 * math.pi * j / n), y + rad * math.sin(2 * math.pi * j / n), ZDISC - dz) for j in range(n)]
         face(name, pts, (0, 0, -1))
 
-    hs = DOME.get("hole", 7.0)
+    hs = SHELL.get("hole", 7.0)
     face("black", [(DCX - hs, DCY - hs, ZDISC - 0.06), (DCX + hs, DCY - hs, ZDISC - 0.06), (DCX + hs, DCY + hs, ZDISC - 0.06), (DCX - hs, DCY + hs, ZDISC - 0.06)], (0, 0, -1))
     for r in np.arange(16.0, RDM - 4, 11.0):
         n = int(2 * math.pi * r / 9.0)
@@ -1684,7 +1684,7 @@ if DOME:
             t = 2 * math.pi * j / n
             disc_dot("suiteLight", DCX + (r + 5.5) * math.cos(t), DCY + (r + 5.5) * math.sin(t), 0.45, 6, 0.08)
     # The floodlights under the rim's edge, each aimed at the court.
-    NFL = DOME.get("floods", 48)
+    NFL = SHELL.get("floods", 48)
     for j in range(NFL):
         t = 2 * math.pi * (j + 0.5) / NFL
         x, y = DCX + (RDM + 0.9) * math.cos(t), DCY + (RDM + 0.9) * math.sin(t)
@@ -1696,10 +1696,10 @@ if DOME:
     for j in range(12):
         t = 2 * math.pi * (j + 0.5) / 12
         at = (DCX + (RDM + 3) * math.cos(t), DCY + (RDM + 3) * math.sin(t), ZDISC - 1.0)
-        DOME_LAMPS.append((at, dome_at(t, 0.35)))
+        SHELL_LAMPS.append((at, shell_at(t, 0.35)))
     # BOOTH: on the far side's top, its middle at x; a white truss up from
     # it to the rim.
-    _bo = DOME.get("BOOTH")
+    _bo = SHELL.get("BOOTH")
     if _bo:
         _run = run_at(DTOP)
         uc = u_of_x_far(_bo["x"])
@@ -1776,12 +1776,12 @@ for x, y, fx, fy in [
     (COURT_W / 2 - 26, CW_Y1, 0, 1), (COURT_W / 2 + 26, CW_Y1, 0, 1),
     (CW_X0, 25.0, -1, 0), (CW_X1, 25.0, 1, 0),
 ]:
-    speaker(x + fx * 0.3, y + fy * 0.3, SPEAKER_TOP, fx, fy, hang=DOME["disc"] if DOME else None)
+    speaker(x + fx * 0.3, y + fy * 0.3, SPEAKER_TOP, fx, fy, hang=SHELL["disc"] if SHELL else None)
 # The banners' pipe (see bannerData.ts: the banners hang from it over the
 # far side's upper deck), clamped under the bottom chords it crosses.
 BAN_Y = Y0 - DBU - 18
 BATTEN_Z = ZROOF - 15.8
-if not DOME:
+if not SHELL:
     pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
     for x in TRUSS_X:
         if COURT_W / 2 - 76 < x < COURT_W / 2 + 76:
@@ -2099,7 +2099,7 @@ for (cx, cy, sx, sy) in [
     (X0 - 95, (Y0 + Y1) / 2, 40, Y1 - Y0 + 150),
     (X1 + 95, (Y0 + Y1) / 2, 40, Y1 - Y0 + 150),
 ]:
-    add_area("houseUp", (cx, cy, (dome_z(cx, cy) - 8) if DOME else ZROOF - 8), (sx, sy), 160000 * HOUSE)
+    add_area("houseUp", (cx, cy, (shell_z(cx, cy) - 8) if SHELL else ZROOF - 8), (sx, sy), 160000 * HOUSE)
 
 # The suites' downlights (warm, as a room's are), in the rooms the game
 # draws.
@@ -2145,18 +2145,18 @@ for i, sft in enumerate(np.arange(15.0, _run[-1], 30.0) if ZCOVE else []):
         continue
     add_area(f"cove{i}", P(u, DTOP - 1.5, ZCOVE), (28.0, 0.6), COVE, color=(1.0, 0.86, 0.7), aim=P(u, DTOP + 0.5, ZP + 2))
 ROOF_WASH = float(os.environ.get("ROOF_WASH", "40000"))
-DOME_WASH = float(os.environ.get("DOME_WASH", "30000"))
-for i, (at, aim) in enumerate(DOME_LAMPS):
-    add_area(f"domeWash{i}", at, (14.0, 3.0), DOME_WASH, color=(1.0, 0.95, 0.86), aim=aim)
+SHELL_WASH = float(os.environ.get("SHELL_WASH", "30000"))
+for i, (at, aim) in enumerate(SHELL_LAMPS):
+    add_area(f"domeWash{i}", at, (14.0, 3.0), SHELL_WASH, color=(1.0, 0.95, 0.86), aim=aim)
 # (And the round ceiling lit from under it, as the photos have it - pale,
 # not dark.)
 DISC_WASH = float(os.environ.get("DISC_WASH", "20000"))
-if DOME:
+if SHELL:
     for j in range(6):
         t = 2 * math.pi * j / 6
-        at = (DCX + 30 * math.cos(t), DCY + 30 * math.sin(t), DOME["disc"] - 14.0)
-        add_area(f"discWash{j}", at, (10.0, 10.0), DISC_WASH, color=(1.0, 0.96, 0.9), aim=(at[0], at[1], DOME["disc"]))
-for i, ((xa, ya), (xb, yb)) in enumerate([] if DOME else CW_LEGS):
+        at = (DCX + 30 * math.cos(t), DCY + 30 * math.sin(t), SHELL["disc"] - 14.0)
+        add_area(f"discWash{j}", at, (10.0, 10.0), DISC_WASH, color=(1.0, 0.96, 0.9), aim=(at[0], at[1], SHELL["disc"]))
+for i, ((xa, ya), (xb, yb)) in enumerate([] if SHELL else CW_LEGS):
     ln = math.hypot(xb - xa, yb - ya)
     mx, my = (xa + xb) / 2, (ya + yb) / 2
     ox, oy = -(yb - ya) / ln, (xb - xa) / ln
@@ -2644,7 +2644,7 @@ def export_bowl(path):
         f.write(struct.pack("<4sIIIIIfffI", b"BOWL", 2, nv, len(opaque), len(clear), len(seats), 1 / POS, 1 / 65535, lmax, 4 if wide else 2))
         # Where things are, for what the game lays on it (see bowlGl.ts
         # ANCHORS - in the same order).
-        anchors = [X0, X1, Y0, Y1, RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ZROOF, BANNER_TOP - 10 if DOME else CZ]
+        anchors = [X0, X1, Y0, Y1, RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ZROOF, BANNER_TOP - 10 if SHELL else CZ]
         f.write(struct.pack("<I", len(anchors)) + struct.pack(f"<{len(anchors)}f", *anchors))
         # The near side's share, written last of each: of the opaque
         # indices, the see-through, the seats.
