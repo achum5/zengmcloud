@@ -646,7 +646,7 @@ for end in ("L", "R"):
 # Hardwood out to the stands and the bleachers (the game's own floor laid
 # over it round the court).
 fx0, fx1 = -EW0 - 10, COURT_W + EW0 + 10
-quad(WOOD, [(fx0, -LV0 - 4, 0.0), (fx1, -LV0 - 4, 0.0), (fx1, COURT_H + LV0 + 4, 0.0), (fx0, COURT_H + LV0 + 4, 0.0)])
+quad(WOOD, [(fx0, -LV0 - 4, -0.25), (fx1, -LV0 - 4, -0.25), (fx1, COURT_H + LV0 + 4, -0.25), (fx0, COURT_H + LV0 + 4, -0.25)])
 
 # ---------------- THE CEILING ----------------
 # Dark slats across the building (a shallow vault, highest over the court),
