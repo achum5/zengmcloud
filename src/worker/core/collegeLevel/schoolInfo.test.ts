@@ -52,6 +52,53 @@ describe("School Info", () => {
 		expect(again.changedConfs).toBe(0);
 	});
 
+	test("moves schools between conferences and adds conferences", () => {
+		const { confs, schools } = makeSchools();
+		const [a, b] = schools.filter((s) => s.cid === 0);
+		const other = confs[1]!.abbrev;
+		const info = realSchoolInfoSchema.parse({
+			schools: {
+				[a!.abbrev]: { conf: "NEWC", state: "ZZ", stadiumCapacity: 9314 },
+				[b!.abbrev]: { conf: other },
+			},
+			conferences: {
+				NEWC: { name: "New Conference", abbrev: "NC", tier: 2 },
+				NOTIER: { name: "No Tier" },
+				[confs[0]!.abbrev]: { tier: 3, imgURL: "https://example.com/c.png" },
+			},
+			tourneyNames: { national: "Big Dance" },
+		});
+		const numConfs = confs.length;
+		const { changedSchools, changedConfs } = applySchoolInfoTo(
+			info,
+			schools,
+			confs,
+		);
+		expect(confs.length).toBe(numConfs + 1);
+		const added = confs.at(-1)!;
+		expect(added).toMatchObject({
+			cid: numConfs,
+			name: "New Conference",
+			abbrev: "NC",
+			tier: 2,
+			key: "NEWC",
+		});
+		expect(a!.cid).toBe(added.cid);
+		expect(a!.state).toBe("ZZ");
+		expect(a!.stadiumCapacity).toBe(9314);
+		expect(b!.cid).toBe(1);
+		expect(confs[0]!.tier).toBe(3);
+		expect(confs[0]!.imgURL).toBe("https://example.com/c.png");
+		expect(changedSchools.length).toBe(2);
+		expect(changedConfs).toBe(2);
+
+		// Again: the added conference is found by its key, not added twice.
+		const again = applySchoolInfoTo(info, schools, confs);
+		expect(confs.length).toBe(numConfs + 1);
+		expect(again.changedSchools.length).toBe(0);
+		expect(again.changedConfs).toBe(0);
+	});
+
 	test("bad file refused", () => {
 		expect(
 			realSchoolInfoSchema.safeParse({ schools: { A: { colors: ["#000"] } } })

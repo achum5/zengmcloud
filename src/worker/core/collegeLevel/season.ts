@@ -17,7 +17,7 @@ import type {
 } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
-import { league, player, season as seasonCore } from "../index.ts";
+import { league, player } from "../index.ts";
 import {
 	calibrateClass,
 	classSizeFor,
@@ -29,11 +29,7 @@ import {
 	PROS_PER_CLASS,
 	ROSTER_SIZE,
 } from "./setup.ts";
-import {
-	makeCollegeSchedule,
-	PRO_SEASON_CALENDAR_DAYS,
-	REGULAR_SEASON_LAST_DAY,
-} from "./schedule.ts";
+import { makeCollegeSchedule, REGULAR_SEASON_LAST_DAY } from "./schedule.ts";
 import { finalPoll, pollTick, preseasonPoll } from "./polls.ts";
 import { simCollegeGames } from "./sim.ts";
 import { forgetAhead, sendAhead } from "./helper.ts";
@@ -67,11 +63,19 @@ import { refreshSchoolBar } from "./topBar.ts";
 import { inductCollegeHof } from "./hallOfFame.ts";
 import { collegeAdvStatsSeason, keepSchoolSeasonEnd } from "./advStats.ts";
 import { closePortal, leaveCollege, openPortal, portalTick } from "./portal.ts";
+import {
+	collegeClock,
+	collegeDaysShownAs,
+	makeCollegeDayMap,
+	proDaysBefore,
+	saveCollegeDayMap,
+} from "./proDays.ts";
 
 // The college season, driven by the pro one: schools' rows and the schedule
-// when the pro regular season starts, a share of the college calendar after
-// every pro day, the rest when the pro playoffs start, and the offseason
-// (players leave, the rest develop, freshmen arrive) with the pro one.
+// when the pro regular season starts, the college nights that go with each
+// pro day as it's played (one clock, proDays.ts), whatever's left when the
+// pro playoffs start, and the offseason (players leave, the rest develop,
+// freshmen arrive) with the pro one.
 
 export const collegeLevelOn = () =>
 	g.get("collegeLevel") && __SPORT === "basketball";
@@ -156,8 +160,8 @@ export const startCollegeSeason = async () => {
 	await startCollegeTournaments(brackets, season);
 	// The events' first games.
 	await advancePostseason();
-	const proDays = await seasonCore.getDaysLeftSchedule();
-	await league.setGameAttributes({ collegeProDays: Math.max(1, proDays) });
+	// Each college night's pro day.
+	await saveCollegeDayMap(await makeCollegeDayMap({ eventDays, fresh: true }));
 	await preseasonPoll();
 	await startRecruitingClass();
 	await refreshSchoolBar();
@@ -219,103 +223,84 @@ const playNight = async (night: CollegeScheduleGame[], live?: number) => {
 	return playByPlay;
 };
 
-// The college night that's next (the earliest one left on the college
-// schedule), while the pro regular season is on: its games can be watched
-// live, as a pro day's can.
-export const nextCollegeNight = async () => {
+// TONIGHT'S COLLEGE NIGHTS (the ones that go with the next pro day), while
+// the pro regular season is on: through which college day. Their games can
+// be watched live or simmed, as tonight's pro games can.
+export const collegeTonightThrough = async () => {
 	if (!collegeLevelOn() || !COLLEGE_PHASES.has(g.get("phase"))) {
 		return undefined;
 	}
-	let day: number | undefined;
-	for (const game of await idb.cache.collegeSchedule()) {
-		if (day === undefined || game.day < day) {
-			day = game.day;
-		}
-	}
-	return day;
+	return (await collegeClock())?.tonightThrough;
 };
 
-// ONE COLLEGE GAME, WATCHED LIVE OR SIMMED (a pro day's game is one game;
-// a college night is played all at once, its games being played on the
-// second worker ahead of it): the next college night is played now, the
-// watched game with every play kept and its replay saved (sim.ts), the rest
-// as they always are. The college calendar runs a night ahead of the pro
-// one until the pro days catch up (playThrough finds it played). Returns
-// whether it was played, and the watched game's play-by-play; nothing if
-// the game isn't on the next night.
+// ONE COLLEGE GAME OF TONIGHT'S, WATCHED LIVE OR SIMMED (a college night is
+// played all at once, its games being played on the second worker ahead of
+// it): tonight's college nights through its own are played now, the watched
+// game with every play kept and its replay saved (sim.ts), the rest as they
+// always are. The pro day is still to play, as it is after one of its own
+// games is watched; its other college nights go with it. Returns the
+// watched game's play-by-play; nothing if the game isn't tonight's.
 export const playCollegeGameNight = async (gid: number, live: boolean) => {
-	const day = await nextCollegeNight();
-	if (day === undefined) {
+	const through = await collegeTonightThrough();
+	if (through === undefined) {
 		return undefined;
 	}
-	const night = (await idb.cache.collegeSchedule()).filter(
-		(game) => game.day === day,
+	const game = (await idb.cache.collegeSchedule()).find(
+		(game) => game.gid === gid,
 	);
-	if (!night.some((game) => game.gid === gid)) {
+	if (!game || game.day > through) {
 		return undefined;
 	}
 	const t0 = performance.now();
+	await playThrough(game.day - 1);
+	const night = (await idb.cache.collegeSchedule()).filter(
+		(other) => other.day === game.day,
+	);
+	if (!night.some((other) => other.gid === gid)) {
+		return undefined;
+	}
 	const playByPlay = await playNight(night, live ? gid : undefined);
-	await advancePostseason(day);
+	await advancePostseason(game.day);
 	await refreshSchoolBar();
 	noteCollege(performance.now() - t0, night.length, 1);
 	return { playByPlay };
 };
 
-const collegeDayAt = (daysLeft: number, proDays: number) => {
-	const done = Math.min(1, Math.max(0, 1 - daysLeft / proDays));
-	return Math.floor(done * PRO_SEASON_CALENDAR_DAYS);
-};
-
-// Pro days to play for the college calendar to reach this college night: its
-// previous nights played, the night itself next (Sim to day on the college
-// Daily Schedule). Several college nights can fall on one pro day, so it can
-// come played already. 0 if it's no later than tonight.
+// Pro days to play for this day's college nights to be tonight's (Sim to
+// day on the college Daily Schedule: a day as it shows, a college night's
+// date or the pro day it goes with). 0 if they already are.
 export const proDaysToCollegeDay = async (day: number) => {
-	const proDays = g.get("collegeProDays");
-	if (proDays === undefined || !collegeLevelOn()) {
+	if (!collegeLevelOn()) {
 		return 0;
 	}
-	const daysLeft = await seasonCore.getDaysLeftSchedule();
-	if (collegeDayAt(daysLeft, proDays) >= day - 1) {
-		return 0;
-	}
-	for (let n = 1; n < daysLeft; n++) {
-		if (collegeDayAt(daysLeft - n, proDays) >= day - 1) {
-			return n;
-		}
-	}
-	return daysLeft;
+	const nights = collegeDaysShownAs(g.get("season"), day);
+	return proDaysBefore(nights[0] ?? day);
 };
 
-// After each pro regular season day: the college calendar catches up to the
-// same share of the season. Then the college games the next pro day will
-// bring (at least the next college day's) go off to the second worker, to
-// be played while this worker plays that pro day (helper.ts).
+// After each pro regular season day: the college nights that went with it.
+// Then tonight's college games (the next pro day's) go off to the second
+// worker, to be played while this worker plays that pro day (helper.ts).
 export const collegeDayTick = async (conditions?: Conditions) => {
 	if (!collegeLevelOn()) {
 		return;
 	}
-	const proDays = g.get("collegeProDays");
-	if (proDays === undefined) {
-		return;
-	}
-	const daysLeft = await seasonCore.getDaysLeftSchedule();
-	const lastDay = collegeDayAt(daysLeft, proDays);
+	const clock = await collegeClock({ save: true });
+	const lastDay = clock?.playedThrough ?? Infinity;
 	const later = await playThrough(lastDay);
-	await pollTick(lastDay);
-	await recruitingTick(lastDay);
+	if (Number.isFinite(lastDay)) {
+		await pollTick(lastDay);
+		await recruitingTick(lastDay);
+	}
 	await placeCollegePlayers();
 	await refreshSchoolBar();
-	if (conditions?.hostID !== undefined && daysLeft > 0 && later.length > 0) {
+	if (
+		conditions?.hostID !== undefined &&
+		clock !== undefined &&
+		later.length > 0
+	) {
 		const t0 = performance.now();
-		let nextDay = Infinity;
-		for (const game of later) {
-			nextDay = Math.min(nextDay, game.day);
-		}
-		const upTo = Math.max(collegeDayAt(daysLeft - 1, proDays), nextDay);
 		await sendAhead(
-			later.filter((game) => game.day <= upTo),
+			later.filter((game) => game.day <= clock.tonightThrough),
 			conditions.hostID,
 		);
 		noteCollege(performance.now() - t0, 0, 0);

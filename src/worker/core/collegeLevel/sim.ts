@@ -1,3 +1,4 @@
+import { collegeNightsDated } from "./proDays.ts";
 import { DEFAULT_PLAY_THROUGH_INJURIES } from "../../../common/constants.ts";
 import {
 	COLLEGE_POSTSEASON_KINDS,
@@ -456,9 +457,10 @@ export const simCollegeGames = async (
 		collegeGame.kind = game.kind;
 		collegeGame.day = game.day;
 		collegeGame.numPeriods = COLLEGE_RULES.numPeriods;
-		const date = collegeDayDate(season, game.day);
-		if (date !== undefined) {
-			collegeGame.date = date;
+		// (Its date when the pros are on the real calendar: otherwise it
+		// shows as the pro day it's played with - proDays.ts.)
+		if (collegeNightsDated(season)) {
+			collegeGame.date = collegeDayDate(season, game.day);
 		}
 		// The pro writer goes by the pro phase: a college game is a playoff
 		// game by its own kind, and each side shows its record after it.

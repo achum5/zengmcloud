@@ -1,0 +1,392 @@
+import { addDays, makeDate } from "../../../common/calendarDates.ts";
+import type { CollegeDayMap } from "../../../common/types.ts";
+import { idb } from "../../db/index.ts";
+import { g } from "../../util/index.ts";
+import { league, season as seasonCore } from "../index.ts";
+import {
+	collegeCalendar,
+	confProfile,
+	confTourneyDays,
+	confTourneyRounds,
+} from "./calendar.ts";
+import { PRO_SEASON_CALENDAR_DAYS } from "./schedule.ts";
+import { nbaCalendarLeague } from "../game/calendarTicks.ts";
+import { schoolTid } from "../../../common/college.ts";
+
+// ONE CLOCK FOR THE PROS AND THE COLLEGE LEVEL. A college night is played
+// with a pro day, never on its own, so the two seasons run side by side:
+// - On the real calendar (the pros' nights have dates) a college night goes
+//   with the pro night of its date; a date the pros don't play (Thanksgiving,
+//   the All-Star break) goes with their next night.
+// - On days (BBGM's numbered days, about 89 of them) the college's ~145
+//   nights are packed onto the pro days in order, about where its date
+//   falls in the pro season, with no school playing twice on one pro day:
+//   "Day 12" is the same day at both levels.
+// The map is made when the season starts and kept (g.collegeDayMaps, by
+// season), as the nights' games are made and played as it goes.
+
+// Schools (by tid, and stand-ins for tournament fields not known yet) that
+// can play on a college night.
+type Night = { day: number; who: Set<number | string> };
+
+// Each night's pro day, by index into proDays. `target`: the index its
+// date's share of the season comes to. Nights in order, contiguous blocks,
+// no one twice in a block, each block as late as its date and as early as
+// the nights after it need.
+export const packNights = (
+	nights: Night[],
+	numProDays: number,
+	target: (day: number) => number,
+): Map<number, number> => {
+	const out = new Map<number, number>();
+	if (nights.length === 0 || numProDays <= 0) {
+		return out;
+	}
+	const clash = (block: Set<number | string>, who: Set<number | string>) => {
+		for (const x of who) {
+			if (block.has(x)) {
+				return true;
+			}
+		}
+		return false;
+	};
+
+	// The latest pro day each night can go on, the ones after it packed in
+	// as tight as they go.
+	const latest = new Map<number, number>();
+	let j = numProDays - 1;
+	let block = new Set<number | string>();
+	for (let k = nights.length - 1; k >= 0; k--) {
+		const night = nights[k]!;
+		if (clash(block, night.who)) {
+			j -= 1;
+			block = new Set();
+		}
+		for (const x of night.who) {
+			block.add(x);
+		}
+		latest.set(night.day, j);
+	}
+
+	if (j < 0) {
+		// More nights that can't share than pro days (a short pro season):
+		// packed as tight as they go, then squeezed onto the days there are.
+		let i = 0;
+		block = new Set();
+		const packed = new Map<number, number>();
+		for (const night of nights) {
+			if (clash(block, night.who)) {
+				i += 1;
+				block = new Set();
+			}
+			for (const x of night.who) {
+				block.add(x);
+			}
+			packed.set(night.day, i);
+		}
+		for (const [day, index] of packed) {
+			out.set(day, Math.floor((index * numProDays) / (i + 1)));
+		}
+		return out;
+	}
+
+	let i = 0;
+	block = new Set();
+	for (const night of nights) {
+		const want = Math.min(
+			Math.max(target(night.day), i),
+			latest.get(night.day)!,
+		);
+		if (want > i) {
+			i = want;
+			block = new Set();
+		} else if (clash(block, night.who)) {
+			i += 1;
+			block = new Set();
+		}
+		for (const x of night.who) {
+			block.add(x);
+		}
+		out.set(night.day, i);
+	}
+	return out;
+};
+
+// Who can play each college night of the season: the games on the schedule,
+// each school in an event on all its event nights and in its conference's
+// tournament on all of its nights, and a half of each national bracket on
+// its nights (its schools not known yet: a half plays once a night at most,
+// the two halves of a round can share a day).
+const seasonNights = async (
+	season: number,
+	eventDays?: Map<number, number[]>,
+): Promise<Night[]> => {
+	const byDay = new Map<number, Set<number | string>>();
+	const at = (day: number) => {
+		let who = byDay.get(day);
+		if (!who) {
+			who = new Set();
+			byDay.set(day, who);
+		}
+		return who;
+	};
+	for (const game of await idb.cache.collegeSchedule()) {
+		at(game.day).add(game.homeTid);
+		at(game.day).add(game.awayTid);
+	}
+	const schools = await idb.cache.schools.getAll();
+	for (const [sid, days] of eventDays ?? []) {
+		for (const day of days) {
+			at(day).add(schoolTid(sid));
+		}
+	}
+	const calendar = collegeCalendar(season);
+	for (const conf of g.get("collegeConfs") ?? []) {
+		if (conf.retired) {
+			continue;
+		}
+		const members = schools.filter((s) => s.cid === conf.cid);
+		if (members.length < 2) {
+			continue;
+		}
+		const profile = confProfile(conf, members.length);
+		const field =
+			profile.field > 0
+				? Math.min(profile.field, members.length)
+				: members.length;
+		for (const day of confTourneyDays(
+			calendar,
+			profile,
+			confTourneyRounds(field),
+		)) {
+			for (const s of members) {
+				at(day).add(schoolTid(s.sid));
+			}
+		}
+	}
+	for (const [kind, rounds] of [
+		["national", calendar.national],
+		["second", calendar.second],
+	] as const) {
+		for (const [first, second] of rounds) {
+			at(first).add(`${kind}0`);
+			at(second).add(`${kind}1`);
+		}
+	}
+	return [...byDay.entries()]
+		.map(([day, who]) => ({ day, who }))
+		.sort((a, b) => a.day - b.day);
+};
+
+// The pro days still to play, in order, with their dates when they have them.
+const proDaysLeft = async () => {
+	const dates = new Map<number, string | undefined>();
+	for (const game of await seasonCore.getSchedule()) {
+		if (game.day !== undefined && dates.get(game.day) === undefined) {
+			dates.set(game.day, game.date);
+		}
+	}
+	return [...dates.entries()]
+		.map(([day, date]) => ({ day, date }))
+		.sort((a, b) => a.day - b.day);
+};
+
+const collegeDate = (season: number, day: number) =>
+	addDays(makeDate(season - 1, 10, 21), day - 1);
+
+// Makes this season's map, for the college nights still to come onto the
+// pro days still to come (nights already played keep the day they had).
+// `fresh`: the season is just starting.
+export const makeCollegeDayMap = async ({
+	eventDays,
+	fresh,
+}: {
+	eventDays?: Map<number, number[]>;
+	fresh?: boolean;
+} = {}): Promise<CollegeDayMap | undefined> => {
+	const season = g.get("season");
+	const proDays = await proDaysLeft();
+	if (proDays.length === 0) {
+		return;
+	}
+	const nights = await seasonNights(season, eventDays);
+	const calendar = collegeCalendar(season);
+	const lastDay = Math.max(
+		calendar.titleGame,
+		...nights.map((night) => night.day),
+	);
+	const old = g.get("collegeDayMaps")?.[season];
+	let firstLeft = Infinity;
+	for (const game of await idb.cache.collegeSchedule()) {
+		firstLeft = Math.min(firstLeft, game.day);
+	}
+	if (fresh || !Number.isFinite(firstLeft)) {
+		firstLeft = 1;
+	}
+	const dated =
+		nbaCalendarLeague() && proDays.some((d) => d.date !== undefined);
+	const proDayOf = new Map<number, number>();
+	if (dated) {
+		// The pro night of its date, or the next one. (Of a date's days, the
+		// last: a trade deadline day comes before its night's games.)
+		let date: string | undefined;
+		const dates = proDays.map((d) => {
+			date = d.date ?? date;
+			return date ?? "";
+		});
+		let k = 0;
+		for (let day = 1; day <= lastDay; day++) {
+			const night = collegeDate(season, day);
+			while (k < proDays.length - 1 && dates[k]! < night) {
+				k += 1;
+			}
+			while (k < proDays.length - 1 && dates[k + 1] === dates[k]) {
+				k += 1;
+			}
+			proDayOf.set(day, proDays[k]!.day);
+		}
+	} else {
+		// Where a night's date falls in what's left of the pro season (it
+		// runs from about Oct 21, college day 1, for PRO_SEASON_CALENDAR_DAYS).
+		const span = Math.max(1, PRO_SEASON_CALENDAR_DAYS - firstLeft + 1);
+		const index = packNights(
+			nights.filter((night) => night.day >= firstLeft),
+			proDays.length,
+			(day) =>
+				Math.floor((Math.max(0, day - firstLeft) / span) * proDays.length),
+		);
+		let next = proDays.at(-1)!.day;
+		for (let day = lastDay; day >= 1; day--) {
+			const i = index.get(day);
+			if (i !== undefined) {
+				next = proDays[i]!.day;
+			}
+			// (A night with nothing on it yet goes with the next one.)
+			proDayOf.set(day, next);
+		}
+	}
+	const days: number[] = [];
+	for (let day = 1; day <= lastDay; day++) {
+		days.push(
+			old && day < firstLeft && old.days[day - 1] !== undefined
+				? old.days[day - 1]!
+				: proDayOf.get(day)!,
+		);
+	}
+	return { dated, days };
+};
+
+// Seasons whose maps are kept (their college pages show their days).
+const MAPS_KEPT = 4;
+
+export const saveCollegeDayMap = async (map: CollegeDayMap | undefined) => {
+	const season = g.get("season");
+	const maps: Record<number, CollegeDayMap> = {};
+	for (const [key, value] of Object.entries(g.get("collegeDayMaps") ?? {})) {
+		if (Number(key) > season - MAPS_KEPT && Number(key) !== season) {
+			maps[Number(key)] = value;
+		}
+	}
+	if (map) {
+		maps[season] = map;
+	}
+	await league.setGameAttributes({ collegeDayMaps: maps });
+};
+
+export const collegeDayMap = (season: number) =>
+	g.get("collegeDayMaps")?.[season];
+
+// The pro day a college night is played with (undefined: a season without a
+// map, played before the shared clock).
+export const proDayOfCollegeDay = (season: number, day: number) => {
+	const map = collegeDayMap(season);
+	if (!map || map.days.length === 0) {
+		return undefined;
+	}
+	return map.days[Math.min(day, map.days.length) - 1]!;
+};
+
+// Whether a season's college nights show dates (the pros' real calendar, or
+// a season from before the shared clock) or the pro day they're played on.
+export const collegeNightsDated = (season: number) =>
+	collegeDayMap(season)?.dated ?? true;
+
+// The day a college night shows as: its own (dated), else its pro day's.
+export const shownCollegeDay = (season: number, day: number) =>
+	collegeNightsDated(season) ? day : (proDayOfCollegeDay(season, day) ?? day);
+
+// The college nights a shown day has.
+export const collegeDaysShownAs = (season: number, shown: number) => {
+	const map = collegeDayMap(season);
+	if (!map || map.dated) {
+		return [shown];
+	}
+	const out: number[] = [];
+	for (const [i, proDay] of map.days.entries()) {
+		if (proDay === shown) {
+			out.push(i + 1);
+		}
+	}
+	return out;
+};
+
+// THE CLOCK: the next pro day to play, the college nights already played
+// with the days before it (through playedThrough), and the ones that go with
+// it (through tonightThrough). Undefined once the pro regular season has no
+// days left. `save`: a season started before the shared clock keeps the
+// map made for it (only where a day is played, not where a page is read).
+export const collegeClock = async ({ save }: { save?: boolean } = {}) => {
+	const season = g.get("season");
+	const schedule = await seasonCore.getSchedule();
+	const proToday = schedule[0]?.day;
+	if (proToday === undefined) {
+		return;
+	}
+	let map = collegeDayMap(season);
+	if (!map) {
+		// (A season started before the shared clock: made now, for what's
+		// left of it.)
+		map = await makeCollegeDayMap();
+		if (!map) {
+			return;
+		}
+		if (save) {
+			await saveCollegeDayMap(map);
+		}
+	}
+	let playedThrough = 0;
+	let tonightThrough = 0;
+	for (const [i, proDay] of map.days.entries()) {
+		if (proDay < proToday) {
+			playedThrough = i + 1;
+		}
+		if (proDay <= proToday) {
+			tonightThrough = i + 1;
+		}
+	}
+	// (Nights past the map, made late, go with the last pro day.)
+	const lastProDay = map.days.at(-1);
+	if (lastProDay === undefined || proToday > lastProDay) {
+		playedThrough = Infinity;
+	}
+	if (lastProDay === undefined || proToday >= lastProDay) {
+		tonightThrough = Infinity;
+	}
+	return { proToday, playedThrough, tonightThrough };
+};
+
+// Pro days to play before this college night is tonight's (0 if it is, or
+// is past): the days on the pro schedule before its pro day.
+export const proDaysBefore = async (collegeDay: number) => {
+	const proDay = proDayOfCollegeDay(g.get("season"), collegeDay);
+	if (proDay === undefined) {
+		return 0;
+	}
+	const days = new Set<number>();
+	for (const game of await seasonCore.getSchedule()) {
+		if (game.day !== undefined && game.day < proDay) {
+			days.add(game.day);
+		}
+	}
+	return days.size;
+};
