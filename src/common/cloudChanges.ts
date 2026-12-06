@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1073,
+		date: "2026-12-06",
+		text: "3D games: the ball handler no longer stands in the backcourt for a few seconds, throws it ahead, and then the catcher always throws an alley-oop. That was a fast break picked for a trip that took too long for one. Those trips are now brought up and played in the half court, and a steal or rebound back in the backcourt is dribbled up instead of held there.",
+	},
+	{
 		n: 1072,
 		date: "2026-12-06",
 		text: 'Live games: the team bar above the 3D court is back, the way it was. Only the "Watching ...\'s live sim" line stays gone; Leave is still on the court with its other buttons.',
