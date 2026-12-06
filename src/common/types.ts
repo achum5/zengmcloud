@@ -446,6 +446,9 @@ export type EventBBGMWithoutKey = (
 				stars?: number;
 				nil?: number;
 				confs?: [number, number];
+				// A collegeDeclared event that isn't his leaving for the draft:
+				// he declared, or withdrew at the deadline.
+				draft?: "declared" | "withdrew";
 				// An award (collegeAward): its name on his award list, and
 				// whether it's a team he made rather than an award he won.
 				award?: string;

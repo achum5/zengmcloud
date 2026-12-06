@@ -12,6 +12,7 @@ import { PlayerPicture } from "../components/PlayerPicture.tsx";
 import { HelpPopover } from "../components/HelpPopover.tsx";
 import { AdMove, fmtNil } from "../components/CollegeNil.tsx";
 import { getCols } from "../../common/getCols.ts";
+import { draftPct } from "../../common/college.ts";
 import type { View } from "../../common/types.ts";
 import type { CollegeStayAction } from "../../worker/core/collegeLevel/stay.ts";
 
@@ -191,6 +192,7 @@ const StayOrLeave = (props: Props) => {
 			"stat:per",
 			"Acquired",
 			"Mood",
+			...(hasDeclared ? ["%"] : []),
 			"Old Salary",
 			"Asking For",
 			"Exp",
@@ -199,6 +201,10 @@ const StayOrLeave = (props: Props) => {
 		{
 			"Old Salary": { title: "Old NIL", desc: "NIL this season" },
 			"Asking For": { desc: "NIL for next season" },
+			"%": {
+				title: "Draft",
+				desc: "Declared: chance he stays in the draft",
+			},
 			Exp: { title: "Yr", desc: "Class next season", sortType: undefined },
 			Actions: { width: "1px" },
 		},
@@ -294,6 +300,21 @@ const StayOrLeave = (props: Props) => {
 						/>
 					),
 				},
+				...(hasDeclared
+					? [
+							p.draft
+								? {
+										value: (
+											<span title={`Projected pick ${p.draft.pick}`}>
+												{draftPct(p.draft.chance)}%
+											</span>
+										),
+										sortValue: p.draft.chance,
+										searchValue: `${draftPct(p.draft.chance)}%`,
+									}
+								: null,
+						]
+					: []),
 				p.nil === undefined
 					? { value: null, classNames: "text-body-secondary" }
 					: {

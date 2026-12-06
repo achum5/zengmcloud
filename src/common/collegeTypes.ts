@@ -656,8 +656,17 @@ export type CollegeStay = {
 	// Fixed when the screen opens: he comes back if it's under his
 	// willingness at the offer (so asking again can't reroll him).
 	roll: number;
-	// Declared for the draft: he goes unless he's talked out of it.
+	// Declared for the draft (collegeLevel/declare.ts): he stays in at the
+	// withdrawal deadline if draft.roll is under his chance there (pick and
+	// log-odds on the board of those still in, before any NIL offer), unless
+	// he's talked out of it.
 	declared?: true;
+	draft?: {
+		pick: number;
+		logit: number;
+		why: { text: string; amount: number }[];
+		roll: number;
+	};
 	// What his school did: paid him (NIL), or let him go.
 	offer?: number;
 	walk?: true;

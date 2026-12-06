@@ -41,7 +41,11 @@ const asNow = (p: Player, draftYear: number): Player => {
 	return { ...p, ratings, draft: { ...p.draft, year: draftYear } };
 };
 
-const getSeason = async (playersAll: Player[], season: number) => {
+const getSeason = async (
+	playersAll: Player[],
+	season: number,
+	draftChances: Map<number, number>,
+) => {
 	const playersAllFiltered = playersAll.filter((p) => p.draft.year === season);
 	const schools = new Map(playersAllFiltered.map((p) => [p.pid, schoolOf(p)]));
 	const players = await player.formatAll(playersAllFiltered, {
@@ -80,6 +84,7 @@ const getSeason = async (playersAll: Player[], season: number) => {
 				pos: ratings.pos,
 				rank: i + 1,
 				school: schools.get(pa.pid),
+				draftChance: draftChances.get(pa.pid),
 			};
 		}),
 	);
@@ -127,11 +132,12 @@ export default defineView({
 						.filter((p) => !isCommitted(p))
 						.map((p) => asNow(p, p.draft.year))
 				: [...players];
+			// Each underclassman's chance of being in the coming draft.
+			let draftChances = new Map<number, number>();
 			if (collegeLevel) {
-				for (const [
-					draftYear,
-					collegePlayers,
-				] of await projectCollegeProspects()) {
+				const projected = await projectCollegeProspects();
+				draftChances = projected.chances;
+				for (const [draftYear, collegePlayers] of projected.classes) {
 					if (draftYear < firstSeason) {
 						continue;
 					}
@@ -154,7 +160,7 @@ export default defineView({
 
 			const seasons: Awaited<ReturnType<typeof getSeason>>[] = [];
 			for (const season of draftYears) {
-				seasons.push(await getSeason(listed, season));
+				seasons.push(await getSeason(listed, season, draftChances));
 			}
 
 			return {

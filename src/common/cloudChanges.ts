@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1118,
+		date: "2026-12-06",
+		text: "College: every underclassman now has a real chance of leaving for the draft, set the way today's NIL-era players decide: where he'd go on a draft board (projected top picks go 99%+, late firsts often, second-rounders mostly come back), his class, mood traits, a Top 25 team, injuries and NIL. After the national title game some declare (a few just testing the waters) and the rest withdraw at the deadline. See the odds on a player's page, in Draft Scouting's Draft column, and on Stay or Leave, where paying a declared player more NIL can talk him into coming back.",
+	},
+	{
 		n: 1117,
 		date: "2026-12-06",
 		text: "Tables line up better, from Basketball GM's latest update: numbers are right-aligned so their digits line up, tables are only as wide as what's in them, and box scores and standings got the same treatment. Pro and college pages both.",

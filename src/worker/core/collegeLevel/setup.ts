@@ -26,9 +26,9 @@ import {
 	isFromCollege,
 	OVERSEAS_SHARE,
 	overseasTarget,
-	pickDeclarers,
 	pickOverseas,
 } from "./draftClass.ts";
+import { turnOnDeclarers } from "./declare.ts";
 import { getDraftClassSize } from "../draft/genPlayersWithoutSaving.ts";
 import type { Player } from "../../../common/types.ts";
 import { schoolTeamRow } from "../../../common/collegeSchoolRow.ts";
@@ -273,10 +273,7 @@ export const genRosters = async (
 		let stayed = pool;
 		for (let year = 1; year <= classIndex; year++) {
 			const declared = new Set(
-				pickDeclarers(
-					stayed.map((p) => ({ p, year })),
-					PROS_PER_CLASS(),
-				),
+				turnOnDeclarers(stayed.map((p) => ({ p, year }))),
 			);
 			stayed = stayed.filter((p) => !declared.has(p));
 		}

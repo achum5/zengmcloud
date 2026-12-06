@@ -98,8 +98,16 @@ const draftAndPro = async (seasonNum: number) => {
 			.sort((a, b) => b - a);
 		top8 += ovrs.slice(0, 8).reduce((a, b) => a + b, 0) / 8;
 	}
+	// Declarations and withdrawals this season (collegeLevel/declare.ts).
+	const draftNews = (await idb.cache.events.getAll()).filter(
+		(e) => e.season === seasonNum && e.type === "collegeDeclared",
+	);
+	const newsCount = (kind: string | undefined) =>
+		draftNews.filter((e) => (e as any).college?.draft === kind).length;
 	return {
 		draft: {
+			declared: newsCount("declared"),
+			withdrew: newsCount("withdrew"),
 			n: prospects.length,
 			college: prospects.filter((p) => p.school?.exit === "draft").length,
 			// Made-up prospects committed to a school, not there yet.
@@ -110,6 +118,26 @@ const draftAndPro = async (seasonNum: number) => {
 			ovrTop30: top(30, (p) => p.ratings.at(-1)!.ovr),
 			potTop30: top(30, (p) => p.ratings.at(-1)!.pot),
 			ageTop30: top(30, (p) => seasonNum - p.born.year),
+			// College leavers in the class by class year (1 = freshman), all
+			// and in the top 30 by value.
+			byYear: [1, 2, 3, 4, 5].map(
+				(y) =>
+					prospects.filter(
+						(p) =>
+							p.school?.exit === "draft" &&
+							seasonNum - p.school.year0 + 1 === y,
+					).length,
+			),
+			byYearTop30: [1, 2, 3, 4, 5].map(
+				(y) =>
+					byValue
+						.slice(0, 30)
+						.filter(
+							(p) =>
+								p.school?.exit === "draft" &&
+								seasonNum - p.school.year0 + 1 === y,
+						).length,
+			),
 		},
 		pro: {
 			ovr: [

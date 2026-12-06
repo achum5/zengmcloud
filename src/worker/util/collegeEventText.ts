@@ -114,6 +114,12 @@ export const collegeEventText = async (event: EventBBGM) => {
 		)}${opp ? `${opp.region} ${opp.name}` : "???"}.`;
 	}
 	if (event.type === "collegeDeclared") {
+		if (info.draft === "declared") {
+			return `${info.pos} ${player} of the ${school(0)} declared for the draft.`;
+		}
+		if (info.draft === "withdrew") {
+			return `${info.pos} ${player} of the ${school(0)} withdrew from the draft.`;
+		}
 		return `The ${school(0)} lost ${info.pos} ${player} to the draft.`;
 	}
 	const stars = info.stars ?? 0;
