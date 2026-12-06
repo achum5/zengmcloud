@@ -1,8 +1,12 @@
 import useTitleBar from "../hooks/useTitleBar.tsx";
+import SchoolBracketology from "./SchoolBracketology.tsx";
 import { helpers } from "../util/helpers.ts";
 import type { View } from "../../common/types.ts";
 
-type Props = Extract<View<"bracketology">, { college: true }>;
+type Props = Extract<
+	View<"bracketology">,
+	{ college: true; collegeLevel: false }
+>;
 type TeamRow = Props["firstFourOut"][number];
 
 const TeamLink = ({
@@ -23,12 +27,8 @@ const TeamLink = ({
 	</a>
 );
 
-const Bracketology = (props: View<"bracketology">) => {
-	useTitleBar({ title: "Projected Bracket" });
-
-	if (!props.college) {
-		return <p>Projected Bracket is only in college leagues.</p>;
-	}
+// The old college mode's page (no way into that mode now).
+const OldBracketology = (props: Props) => {
 	if (props.seedLines.length === 0) {
 		return <p>Check back once the season starts.</p>;
 	}
@@ -175,6 +175,39 @@ const Bracketology = (props: View<"bracketology">) => {
 			) : null}
 		</>
 	);
+};
+
+const Bracketology = (props: View<"bracketology">) => {
+	const level = props.college && props.collegeLevel ? props : undefined;
+	useTitleBar({
+		title: "Projected Bracket",
+		dropdown:
+			level && level.editions.length > 0
+				? {
+						fields: [
+							{
+								key: "edition",
+								options: level.editions,
+								value: level.edition,
+								buttons: "forward",
+								alwaysShow: true,
+							},
+						],
+						urlOverride: ({ edition }) => ["bracketology", edition],
+					}
+				: undefined,
+	});
+
+	if (!props.college) {
+		return <p>Projected Bracket is only in college leagues.</p>;
+	}
+	if (!props.collegeLevel) {
+		return <OldBracketology {...props} />;
+	}
+	if (props.empty) {
+		return <p>The first projection comes out when the season starts.</p>;
+	}
+	return <SchoolBracketology {...props} />;
 };
 
 export default Bracketology;

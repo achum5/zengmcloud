@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1105,
+		date: "2026-12-06",
+		text: "College: a new Projected Bracket page in the League menu, put out like the real bracket projections: once before the season, every Tuesday through January, Tuesdays and Fridays in February, and every day of March through Selection Sunday. It shows the projected field bracket by region, the seed list with each team's record, power rank and quadrant records, the bubble (last four byes, last four in, first and next four out), bids by conference, and who moved since the last one. Once the real field is out, the final projection says how close it came.",
+	},
+	{
 		n: 1104,
 		date: "2026-12-06",
 		text: "With a Team Info file loaded in Global Settings, a new random players league (and the New College League page's pro side) now starts with today's real NBA teams in their real names, logos, jerseys, courts and score bugs, plus the file's trophy and national networks, like a real players league. Customize Teams can still swap them for made-up teams.",

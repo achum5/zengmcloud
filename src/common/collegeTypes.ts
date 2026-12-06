@@ -287,6 +287,30 @@ export type SchoolPollBallots = {
 	}[];
 };
 
+// THE PROJECTED BRACKET (collegeLevel/bracketology.ts): the field as a
+// bracketologist sees it, on the real cadence (weekly, then twice a week in
+// February, daily in March), every edition of the season kept.
+export type BracketologyEdition = {
+	// The college day it's out (the morning: results through `through`).
+	day: number;
+	through: number;
+	// The last one, the morning of Selection Sunday.
+	final?: true;
+	// Down the S-curve: [sid, region, seed line] (an opening round pair
+	// shares its region and seed).
+	field: [number, number, number][];
+	// The projected automatic bids.
+	autos: number[];
+	// The at-large teams in the opening round.
+	openingAtLarge: number[];
+	// The next best at-large teams left out, in order.
+	out: number[];
+};
+export type CollegeBracketology = {
+	season: number;
+	editions: BracketologyEdition[];
+};
+
 // A school's rank in a poll week: shared by ties (1 to 25 down the list in an
 // older save's week).
 export const pollWeekRanks = (week: SchoolPolls["weeks"][number]) =>

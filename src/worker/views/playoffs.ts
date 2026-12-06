@@ -30,9 +30,9 @@ import {
 // THE COLLEGE LEVEL (/playoffs/<season>/college): its tournaments are rows
 // of this store too (common/collegePlayoffSeries.ts), each drawn as the pros'
 // bracket is. Only the teams come from somewhere else: schools, their record
-// going in being the season's less its postseason games.
-export const collegePlayoffs = async (season: number) => {
-	const rows = await idb.merged.playoffSeries.getCollege(season);
+// going in being the season's less its postseason games. (Also the
+// projected brackets' rows, bracketology.ts.)
+export const collegeTournamentOf = async (season: number) => {
 	const schools = await getSchools();
 	const seasonRows = new Map(
 		(await getSchoolSeasons(season)).map((ss) => [ss.tid, ss]),
@@ -82,6 +82,12 @@ export const collegePlayoffs = async (season: number) => {
 		champion: schoolName(row.college.champion),
 		mvp: row.college.mvp,
 	});
+	return { tournament, schools };
+};
+
+export const collegePlayoffs = async (season: number) => {
+	const rows = await idb.merged.playoffSeries.getCollege(season);
+	const { tournament, schools } = await collegeTournamentOf(season);
 	// Before the field is picked: as it would be if the season ended now.
 	const projected =
 		season === g.get("season") ? await projectedNational(season) : undefined;

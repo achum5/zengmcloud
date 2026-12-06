@@ -559,28 +559,28 @@ const REGION_PERMUTATIONS = permutations([0, 1, 2, 3]);
 
 type Entry = { sids: number[]; score: number };
 
-// The national tournament's bracket, and where each entry was placed
-// (`${region}-${seed}`): nothing saved, so it also draws the field as it
-// would be if the season ended now (projectedNational).
-const drawNational = (
-	season: number,
+// Who's in the national field and where (`${region}-${seed}`): automatic
+// bids and the best at-large teams by selection score, the lowest of each
+// in the opening round, seed lines down the S-curve. Also the bubble, for the
+// projected bracket (bracketology.ts): the at-large teams in order and the
+// next ones out.
+export const placeNational = (
 	// The conference tournaments' champions.
 	confChampions: number[],
 	scores: Map<number, number>,
 	cidBySid: Map<number, number>,
-	afterDay: number,
 ) => {
 	const field = tourneyField();
-	const nights = latePairs(collegeCalendar(season).national, afterDay);
 	const score = (sid: number) => scores.get(sid) ?? -100;
 	const autos = [...new Set(confChampions)]
 		.slice(0, field)
 		.sort((a, b) => score(b) - score(a));
 	const autoSet = new Set(autos);
-	const atLarge = [...scores.keys()]
+	const notAuto = [...scores.keys()]
 		.filter((sid) => !autoSet.has(sid))
-		.sort((a, b) => score(b) - score(a))
-		.slice(0, field - autos.length);
+		.sort((a, b) => score(b) - score(a));
+	const atLarge = notAuto.slice(0, field - autos.length);
+	const out = notAuto.slice(atLarge.length);
 
 	const openingGames = field - 64;
 	const aqGames = Math.min(
@@ -647,7 +647,19 @@ const drawNational = (
 			}
 		}
 	}
+	return { placed, entries, autos, atLarge, openingAl, out };
+};
 
+// The national tournament's bracket from where its entries were placed
+// (placeNational): nothing saved, so it also draws the field as it would be
+// if the season ended now (projectedNational) and the projected brackets
+// (bracketology.ts).
+export const bracketOfPlaced = (
+	season: number,
+	placed: ReadonlyMap<string, { sids: number[] }>,
+	afterDay: number,
+) => {
+	const nights = latePairs(collegeCalendar(season).national, afterDay);
 	const half = (region: number) => (region === 0 || region === 3 ? 0 : 1);
 	const openingRound: BracketGame[] = [];
 	const first: BracketGame[] = [];
@@ -712,7 +724,18 @@ const drawNational = (
 		regions: REGION_NAMES,
 		rounds: [openingRound, first, ...later],
 	};
-	return { bracket, placed };
+	return bracket;
+};
+
+const drawNational = (
+	season: number,
+	confChampions: number[],
+	scores: Map<number, number>,
+	cidBySid: Map<number, number>,
+	afterDay: number,
+) => {
+	const { placed } = placeNational(confChampions, scores, cidBySid);
+	return { bracket: bracketOfPlaced(season, placed, afterDay), placed };
 };
 
 const makeNational = async (
@@ -759,15 +782,42 @@ const makeNational = async (
 export const projectedNational = async (
 	season: number,
 ): Promise<CollegePlayoffSeries | undefined> => {
+	const inputs = await projectionInputs(season);
+	if (!inputs) {
+		return undefined;
+	}
+	const { bracket } = drawNational(
+		season,
+		inputs.autoBids,
+		inputs.scores,
+		inputs.cidBySid,
+		-1,
+	);
+	return collegePlayoffRow(
+		bracket,
+		season,
+		(sid) => inputs.cidBySid.get(sid) ?? 0,
+	);
+};
+
+// What a projection of the field goes on, before the field is picked: the
+// selection scores (or, before any games, `preseasonScores`), and an
+// automatic bid for each conference, its champion if its tournament is over,
+// else its leader in conference play (then the better selection score).
+export const projectionInputs = async (
+	season: number,
+	preseasonScores?: Map<number, number>,
+) => {
 	const rows = await getCollegeSeasonTournaments(season);
 	if (rows.some((row) => row.college.kind === "ncaa")) {
 		return undefined;
 	}
 	const seasons = await schoolSeasonsBySid(season);
-	if (![...seasons.values()].some((ss) => ss.won + ss.lost > 0)) {
+	const played = [...seasons.values()].some((ss) => ss.won + ss.lost > 0);
+	if (!played && !preseasonScores) {
 		return undefined;
 	}
-	const scores = await selectionScores(season);
+	const scores = played ? await selectionScores(season) : preseasonScores!;
 	const cidBySid = new Map(
 		(await idb.cache.schools.getAll()).map((s) => [s.sid, s.cid]),
 	);
@@ -799,14 +849,11 @@ export const projectedNational = async (
 			leaders.set(cid, sid);
 		}
 	}
-	const { bracket } = drawNational(
-		season,
-		[...champions.values(), ...leaders.values()],
+	return {
+		autoBids: [...champions.values(), ...leaders.values()],
 		scores,
 		cidBySid,
-		-1,
-	);
-	return collegePlayoffRow(bracket, season, (sid) => cidBySid.get(sid) ?? 0);
+	};
 };
 
 // THE SECOND TOURNAMENT

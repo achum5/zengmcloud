@@ -84,6 +84,7 @@ const pageSide = (
 	if (
 		idLoaded === "top25" ||
 		idLoaded === "top25Ballots" ||
+		idLoaded === "bracketology" ||
 		idLoaded === "recruiting" ||
 		idLoaded === "retention" ||
 		// A player still in school (or a recruit) is on the college side, his
@@ -254,6 +255,9 @@ const statsPageUrl = (
 	}
 	if (idLoaded === "top25" && !toCollege) {
 		return helpers.leagueUrl(["power_rankings", season]);
+	}
+	if (idLoaded === "bracketology" && !toCollege) {
+		return helpers.leagueUrl(["playoffs", season]);
 	}
 	if (idLoaded === "powerRankings") {
 		return toCollege

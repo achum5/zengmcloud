@@ -248,6 +248,7 @@ export const routeInfos = {
 	"/l/:lid/top_25_ballots/:week": "top25Ballots",
 	"/l/:lid/top_25_ballots/:week/:team": "top25Ballots",
 	"/l/:lid/bracketology": "bracketology",
+	"/l/:lid/bracketology/:edition": "bracketology",
 	"/l/:lid/recruiting_classes": "recruitingClasses",
 	"/l/:lid/pro_prospects": "proProspects",
 	"/l/:lid/pro_prospects/:season": "proProspects",

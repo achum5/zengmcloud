@@ -7,6 +7,7 @@ import type {
 	Recruit,
 	PollVoter,
 	SchoolPollBallots,
+	CollegeBracketology,
 	SchoolPolls,
 } from "./collegeTypes.ts";
 import type { TeamRotation } from "./rotation.ts";
@@ -1385,6 +1386,7 @@ export type GameAttributesLeague = {
 	// Its ballots, and the panel voting this season (not sent to the UI).
 	schoolPollBallots?: SchoolPollBallots;
 	schoolPollVoters?: { season: number; voters: PollVoter[] };
+	collegeBracketology?: CollegeBracketology;
 	// The college TV networks a School Info file lists (see
 	// common/collegeNetworks.ts), their pictures kept in the league, and
 	// which list that was (a fingerprint).

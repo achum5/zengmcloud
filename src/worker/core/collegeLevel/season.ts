@@ -1,3 +1,4 @@
+import { bracketologyTick, preseasonBracketology } from "./bracketology.ts";
 import { doCollegeAwards } from "./awards.ts";
 import { collegeLevelPlayers, placeCollegePlayers } from "./players.ts";
 import {
@@ -168,6 +169,7 @@ export const startCollegeSeason = async () => {
 	// Each college night's pro day.
 	await saveCollegeDayMap(await makeCollegeDayMap({ eventDays, fresh: true }));
 	await preseasonPoll();
+	await preseasonBracketology();
 	await startRecruitingClass();
 	await refreshSchoolBar();
 };
@@ -198,6 +200,7 @@ const playThrough = async (lastDay: number) => {
 		numGames += night.length;
 		await playNight(night);
 		await advancePostseason(day);
+		await bracketologyTick(day);
 	}
 };
 
@@ -294,6 +297,7 @@ export const collegeDayTick = async (conditions?: Conditions) => {
 	const later = await playThrough(lastDay);
 	if (Number.isFinite(lastDay)) {
 		await pollTick(lastDay);
+		await bracketologyTick(lastDay);
 		await recruitingTick(lastDay);
 	}
 	await placeCollegePlayers();

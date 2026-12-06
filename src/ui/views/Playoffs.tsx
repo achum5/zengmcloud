@@ -348,7 +348,7 @@ type CollegeProps = Extract<View<"playoffs">, { college: true }>;
 type Tournament = CollegeProps["tournaments"][number];
 type Series = Tournament["series"][number][number];
 
-const Bracket = ({
+export const Bracket = ({
 	rounds,
 	season,
 	userTid,
@@ -405,9 +405,69 @@ const Bracket = ({
 	);
 };
 
+// The national tournament's parts as its tabs show them: the opening
+// round's games, each region's rounds (8 games of the 64, then 4, 2, 1), the
+// semifinals and final. (Also the projected bracket's, Bracketology.tsx.)
+export const nationalParts = (national: Tournament | undefined) => {
+	const regionNames = national?.regions ?? [];
+	const rounds = national?.series ?? [];
+	// The opening round: round 0's places that are games.
+	const opening = (rounds[0] ?? []).flatMap((series, i) =>
+		series.away
+			? [{ region: regionNames[REGIONS_DOWN[Math.floor(i / 16)]!]!, series }]
+			: [],
+	);
+	// Each region: its 8 games of the round of 64, then 4, 2, 1.
+	const regions = regionNames.map((_, region) => {
+		const position = REGIONS_DOWN.indexOf(region);
+		return [1, 2, 3, 4].map((r) => {
+			const perRegion = 8 / 2 ** (r - 1);
+			const games = rounds[r] ?? [];
+			const out: (Series | undefined)[] = games.slice(
+				position * perRegion,
+				(position + 1) * perRegion,
+			);
+			out.length = perRegion;
+			return out;
+		});
+	});
+	const semifinals = [5, 6].map((r) => {
+		const out: (Series | undefined)[] = [...(rounds[r] ?? [])];
+		out.length = r === 5 ? 2 : 1;
+		return out;
+	});
+	return { regionNames, opening, regions, semifinals };
+};
+
+// The opening round's games, a box each.
+export const OpeningRound = ({
+	opening,
+	season,
+	userTid,
+}: {
+	opening: ReturnType<typeof nationalParts>["opening"];
+	season: number;
+	userTid: number;
+}) => (
+	<div className="row g-3 mb-3" style={{ maxWidth: 900 }}>
+		{opening.map(({ region, series }, i) => (
+			<div className="col-12 col-sm-6 col-lg-3" key={i}>
+				<div className="text-body-secondary small">{region}</div>
+				<PlayoffMatchup
+					expandTeamNames
+					numGamesToWinSeries={1}
+					season={season}
+					series={series}
+					userTid={userTid}
+				/>
+			</div>
+		))}
+	</div>
+);
+
 // (Not the NCAA's trademarked name for it.)
 const SEMIFINALS = "Semifinals";
-const OPENING_ROUND = "Opening Round";
+export const OPENING_ROUND = "Opening Round";
 const CONFERENCES = "Conferences";
 const EARLY_SEASON = "Early Season";
 
@@ -541,33 +601,7 @@ const CollegePlayoffs = ({
 		},
 	});
 
-	const regionNames = national?.regions ?? [];
-	const rounds = national?.series ?? [];
-	// The opening round: round 0's places that are games.
-	const opening = (rounds[0] ?? []).flatMap((series, i) =>
-		series.away
-			? [{ region: regionNames[REGIONS_DOWN[Math.floor(i / 16)]!]!, series }]
-			: [],
-	);
-	// Each region: its 8 games of the round of 64, then 4, 2, 1.
-	const regions = regionNames.map((_, region) => {
-		const position = REGIONS_DOWN.indexOf(region);
-		return [1, 2, 3, 4].map((r) => {
-			const perRegion = 8 / 2 ** (r - 1);
-			const games = rounds[r] ?? [];
-			const out: (Series | undefined)[] = games.slice(
-				position * perRegion,
-				(position + 1) * perRegion,
-			);
-			out.length = perRegion;
-			return out;
-		});
-	});
-	const semifinals = [5, 6].map((r) => {
-		const out: (Series | undefined)[] = [...(rounds[r] ?? [])];
-		out.length = r === 5 ? 2 : 1;
-		return out;
-	});
+	const { regionNames, opening, regions, semifinals } = nationalParts(national);
 	// A bracket's rounds, each as many games as it will have.
 	const fullRounds = (t: Tournament) =>
 		t.series.map((games, r) => {
@@ -613,7 +647,10 @@ const CollegePlayoffs = ({
 	return (
 		<>
 			{projected && tab !== CONFERENCES && tab !== EARLY_SEASON ? (
-				<p>This is what the field would be if the season ended now.</p>
+				<p>
+					This is what the field would be if the season ended now.{" "}
+					<a href={helpers.leagueUrl(["bracketology"])}>Projected Bracket</a>
+				</p>
 			) : null}
 			{national && tab !== CONFERENCES && tab !== EARLY_SEASON ? (
 				<ChampionLine
@@ -673,20 +710,7 @@ const CollegePlayoffs = ({
 					<ChampionsTable title="Champions" rows={confs} />
 				</>
 			) : tab === OPENING_ROUND ? (
-				<div className="row g-3 mb-3" style={{ maxWidth: 900 }}>
-					{opening.map(({ region, series }, i) => (
-						<div className="col-12 col-sm-6 col-lg-3" key={i}>
-							<div className="text-body-secondary small">{region}</div>
-							<PlayoffMatchup
-								expandTeamNames
-								numGamesToWinSeries={1}
-								season={season}
-								series={series}
-								userTid={userTid}
-							/>
-						</div>
-					))}
-				</div>
+				<OpeningRound opening={opening} season={season} userTid={userTid} />
 			) : tab === SEMIFINALS ? (
 				<Bracket rounds={semifinals} season={season} userTid={userTid} />
 			) : second && tab === second.name ? (
