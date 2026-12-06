@@ -8,7 +8,12 @@ import type {
 	School,
 } from "../../../common/collegeTypes.ts";
 import { COLLEGE_CONFERENCES } from "../../../common/collegeSchools.ts";
-import { cityLocation, findCity } from "../../../common/teamLocation.ts";
+import { schoolLocation } from "../../../common/collegeTowns.ts";
+import {
+	cityLocation,
+	findCity,
+	type TeamLocation,
+} from "../../../common/teamLocation.ts";
 import { g } from "../../util/index.ts";
 import {
 	collegeCalendar,
@@ -159,7 +164,16 @@ const STATE_CENTER: Record<string, [number, number]> = {
 	PR: [18.2, -66.5],
 };
 type Place = [number, number];
-const placeOf = (school: { region?: string; state?: string }): Place => {
+const placeOf = (school: {
+	sid: number;
+	location?: TeamLocation;
+	region?: string;
+	state?: string;
+}): Place => {
+	const own = schoolLocation(school);
+	if (own) {
+		return [own.latitude, own.longitude];
+	}
 	const city = findCity(school.region);
 	const loc = city ? cityLocation(city) : undefined;
 	if (loc) {

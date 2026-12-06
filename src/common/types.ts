@@ -3223,8 +3223,9 @@ type PlayerFormatOptionValue<
 	Key extends keyof PlayerFormatOptions,
 	Default,
 > = Key extends keyof Options
-	? | Exclude<Options[Key], undefined>
-		| (undefined extends Options[Key] ? Default : never)
+	?
+			| Exclude<Options[Key], undefined>
+			| (undefined extends Options[Key] ? Default : never)
 	: Default;
 
 type PlayerFilteredWithSeasonType<
@@ -4802,6 +4803,14 @@ export const realSchoolInfoSchema = z.object({
 				imgURLSmall: z.string().exactOptional(),
 				// Two-letter state (recruiting and realignment go by region).
 				state: z.string().exactOptional(),
+				// Its home town, for travel.
+				location: z
+					.object({
+						city: z.string(),
+						latitude: z.number().min(-90).max(90),
+						longitude: z.number().min(-180).max(180),
+					})
+					.exactOptional(),
 				// Arena seats.
 				stadiumCapacity: z.number().int().positive().exactOptional(),
 				// Its conference: a key of conferences below, or a built-in

@@ -73,7 +73,12 @@ describe("School Info", () => {
 		const other = COLLEGE_CONFERENCES[1]!.key;
 		const info = realSchoolInfoSchema.parse({
 			schools: {
-				[a!.abbrev]: { conf: "NEWC", state: "ZZ", stadiumCapacity: 9314 },
+				[a!.abbrev]: {
+					conf: "NEWC",
+					state: "ZZ",
+					stadiumCapacity: 9314,
+					location: { city: "Pensacola", latitude: 30.421, longitude: -87.217 },
+				},
 				[b!.abbrev]: { conf: other },
 			},
 			conferences: {
@@ -104,6 +109,9 @@ describe("School Info", () => {
 		expect(a!.cid).toBe(added.cid);
 		expect(a!.state).toBe("ZZ");
 		expect(a!.stadiumCapacity).toBe(9314);
+		expect(a!.location?.city).toBe("Pensacola");
+		// The rest keep their built-in town, saved on them.
+		expect(b!.location?.latitude).toBeTypeOf("number");
 		expect(b!.cid).toBe(1);
 		expect(confs[0]!.tier).toBe(3);
 		expect(confs[0]!.imgURL).toBe("https://example.com/c.png");

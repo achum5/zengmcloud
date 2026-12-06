@@ -9,6 +9,7 @@ import { realGauss, shuffle } from "../../../common/random.ts";
 import { last } from "../../../common/utils.ts";
 import { idb } from "../../db/index.ts";
 import { getMetaAttribute } from "../../db/metaAttributes.ts";
+import { builtInTown } from "../../../common/collegeTowns.ts";
 import { applySchoolInfoTo, putCollegeNetworks } from "./schoolInfo.ts";
 import { rivalriesFromFile } from "./rivalries.ts";
 import { g, helpers } from "../../util/index.ts";
@@ -51,6 +52,7 @@ export const makeSchools = () => {
 					abbrev: s.abbrev,
 					colors: s.colors,
 					state: s.state,
+					location: builtInTown(s.abbrev),
 					prestige: s.prestige,
 					facilities: Math.round(
 						helpers.bound(s.prestige + realGauss(0, 8), 5, 99),

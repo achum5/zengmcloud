@@ -31,6 +31,7 @@ const SCHOOL_FIELDS = [
 	"imgURL",
 	"imgURLSmall",
 	"state",
+	"location",
 	"stadiumCapacity",
 	"arena",
 ] as const;

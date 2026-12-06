@@ -18,6 +18,7 @@ import type {
 	Team,
 	TeamSeason,
 } from "./types.ts";
+import type { TeamLocation } from "./teamLocation.ts";
 
 export type CollegeConf = {
 	cid: number;
@@ -50,6 +51,10 @@ export type School = Omit<
 	// The school's own number: tid is schoolTid(sid).
 	sid: number;
 	state: string;
+	// Its home town, for travel: saved with its coordinates, as most of
+	// them aren't cities a pro team can be put in. Built-in schools' own town
+	// if unset (collegeTowns.ts schoolLocation).
+	location?: TeamLocation;
 	// 1 to 100. Moves with winning, money and the school itself.
 	prestige: number;
 	// Where its prestige started, the program's history, which it is pulled
