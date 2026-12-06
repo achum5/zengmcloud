@@ -25,6 +25,7 @@ import {
 } from "../../common/scoreBug.ts";
 import { STADIUM_PICTURE_KEYS } from "../../common/stadiumLook.ts";
 import { nationalPictureIds } from "../../common/nationalBroadcasts.ts";
+import type { CollegeNetwork } from "../../common/collegeNetworks.ts";
 import {
 	arenaAdPictureIds,
 	withArenaAdPictures,
@@ -552,6 +553,7 @@ export const prunePictures = async (
 		...decalPictureIds(leagueDecals()),
 		...scoreBugPictureIds(g.get("scoreBug")),
 		...(g.get("nationalBroadcasts") ?? []).flatMap(nationalPictureIds),
+		...(g.get("collegeNetworks") ?? []).flatMap(nationalPictureIds),
 		...trophyPictureIds(),
 	]);
 	for (const t of teams) {
@@ -742,20 +744,39 @@ export const applyRealNational = async (
 	if (!national) {
 		return false;
 	}
-	const digest = await crypto.subtle.digest(
-		"SHA-256",
-		new TextEncoder().encode(JSON.stringify(national)),
-	);
-	const putOn = Array.from(new Uint8Array(digest).slice(0, 10), (b) =>
-		b.toString(16).padStart(2, "0"),
-	).join("");
+	const putOn = await fingerprintOf(national);
 	if (!again && putOn === g.get("realNationalPutOn")) {
 		return false;
 	}
+	const networks = await keepNetworkPictures(national);
+	const before = (g.get("nationalBroadcasts") ?? []).flatMap(
+		nationalPictureIds,
+	);
+	await save({ nationalBroadcasts: networks, realNationalPutOn: putOn });
+	await prunePictures(before);
+	return true;
+};
+
+// A short fingerprint of a list, to tell whether it is the one last put on.
+const fingerprintOf = async (list: unknown) => {
+	const digest = await crypto.subtle.digest(
+		"SHA-256",
+		new TextEncoder().encode(JSON.stringify(list)),
+	);
+	return Array.from(new Uint8Array(digest).slice(0, 10), (b) =>
+		b.toString(16).padStart(2, "0"),
+	).join("");
+};
+
+// Networks with the pictures and fonts written into them kept in the league
+// (a link is its own picture); one whose pictures can't be kept left out.
+const keepNetworkPictures = async <T extends NationalBroadcast>(
+	list: T[],
+): Promise<T[]> => {
 	const keep = async (url: string, types?: RegExp) =>
 		url.startsWith("data:") ? `${PIC}${await storePicture(url, types)}` : url;
-	const networks: NationalBroadcast[] = [];
-	for (const n of national) {
+	const networks: T[] = [];
+	for (const n of list) {
 		try {
 			const scoreBug = await mapScoreBugURLs(n.scoreBug, (url) =>
 				keep(url, url.startsWith("data:font/") ? FONT_TYPES : undefined),
@@ -773,10 +794,29 @@ export const applyRealNational = async (
 			console.error(error);
 		}
 	}
-	const before = (g.get("nationalBroadcasts") ?? []).flatMap(
-		nationalPictureIds,
-	);
-	await save({ nationalBroadcasts: networks, realNationalPutOn: putOn });
+	return networks;
+};
+
+// THE COLLEGE NETWORKS A SCHOOL INFO FILE LISTS (see
+// common/collegeNetworks.ts) put on in place of the league's, as
+// applyRealNational does the pro ones. An empty list takes them off. Not
+// when they are the very list last put on, unless `again`. Whether anything
+// changed.
+export const applyCollegeNetworks = async (
+	list: CollegeNetwork[],
+	save: (attributes: {
+		collegeNetworks: CollegeNetwork[];
+		collegeNetworksPutOn: string;
+	}) => Promise<unknown>,
+	{ again = false }: { again?: boolean } = {},
+): Promise<boolean> => {
+	const putOn = await fingerprintOf(list);
+	if (!again && putOn === g.get("collegeNetworksPutOn")) {
+		return false;
+	}
+	const networks = await keepNetworkPictures(list);
+	const before = (g.get("collegeNetworks") ?? []).flatMap(nationalPictureIds);
+	await save({ collegeNetworks: networks, collegeNetworksPutOn: putOn });
 	await prunePictures(before);
 	return true;
 };

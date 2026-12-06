@@ -148,4 +148,10 @@ describe("School Info", () => {
 				.success,
 		).toBe(false);
 	});
+
+	test("its TV networks are kept, not stripped", () => {
+		const networks = [{ network: "X", confs: { ACC: 1 }, scoreBug: {} }];
+		const parsed = realSchoolInfoSchema.parse({ networks });
+		expect(parsed.networks).toEqual(networks);
+	});
 });

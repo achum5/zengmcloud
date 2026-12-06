@@ -35,7 +35,7 @@ const SchoolInfoApply = ({ disabled }: { disabled: boolean }) => {
 				title="School and conference names, colors and logos from the college part of Team Info in Global Settings"
 				onClick={async () => {
 					const proceed = await confirm(
-						"Replace this league's school and conference names, colors and logos (and rivalries, if it has them) with School Info's?",
+						"Replace this league's school and conference names, colors and logos (and rivalries and TV score bugs, if it has them) with School Info's?",
 						{ okText: "Apply School Info" },
 					);
 					if (!proceed) {
@@ -43,14 +43,11 @@ const SchoolInfoApply = ({ disabled }: { disabled: boolean }) => {
 					}
 					setBusy(true);
 					try {
-						const { schools, conferences, rivalries } = await toWorker(
-							"main",
-							"applySchoolInfoNow",
-							undefined,
-						);
+						const { schools, conferences, rivalries, networks } =
+							await toWorker("main", "applySchoolInfoNow", undefined);
 						showNotification({
 							type: "success",
-							text: `School Info applied to ${schools} ${schools === 1 ? "school" : "schools"} and ${conferences} ${conferences === 1 ? "conference" : "conferences"}${rivalries > 0 ? `, ${rivalries} ${rivalries === 1 ? "rivalry" : "rivalries"}` : ""}.`,
+							text: `School Info applied to ${schools} ${schools === 1 ? "school" : "schools"} and ${conferences} ${conferences === 1 ? "conference" : "conferences"}${rivalries > 0 ? `, ${rivalries} ${rivalries === 1 ? "rivalry" : "rivalries"}` : ""}${networks > 0 ? `, ${networks} TV ${networks === 1 ? "network" : "networks"}` : ""}.`,
 						});
 					} catch (error) {
 						showNotification({

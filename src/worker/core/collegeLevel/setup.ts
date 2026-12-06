@@ -9,7 +9,7 @@ import { realGauss, shuffle } from "../../../common/random.ts";
 import { last } from "../../../common/utils.ts";
 import { idb } from "../../db/index.ts";
 import { getMetaAttribute } from "../../db/metaAttributes.ts";
-import { applySchoolInfoTo } from "./schoolInfo.ts";
+import { applySchoolInfoTo, putCollegeNetworks } from "./schoolInfo.ts";
 import { rivalriesFromFile } from "./rivalries.ts";
 import { g, helpers } from "../../util/index.ts";
 import { league, player } from "../index.ts";
@@ -317,6 +317,15 @@ export const enableCollegeLevel = async () => {
 	});
 	for (const s of schools) {
 		await idb.cache.schools.put(s);
+	}
+	// Its TV networks' score bugs (cosmetic: a list that doesn't check out
+	// is left off).
+	if (info) {
+		try {
+			await putCollegeNetworks(info);
+		} catch (error) {
+			console.error(error);
+		}
 	}
 	const taken = await convertMadeUpClasses(schools);
 	const players = await genRosters(schools, taken);

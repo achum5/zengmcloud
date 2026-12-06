@@ -39,6 +39,7 @@ import type { ReactNode } from "react";
 import type { LiveGameChatMessage } from "./liveGameChat.ts";
 import type { RecapReel } from "./recapReel.ts";
 import type { TickerItem } from "./ticker.ts";
+import type { CollegeNetwork } from "./collegeNetworks.ts";
 import type * as views from "../worker/views/index.ts";
 
 import {
@@ -1369,6 +1370,11 @@ export type GameAttributesLeague = {
 	// Its ballots, and the panel voting this season (not sent to the UI).
 	schoolPollBallots?: SchoolPollBallots;
 	schoolPollVoters?: { season: number; voters: PollVoter[] };
+	// The college TV networks a School Info file lists (see
+	// common/collegeNetworks.ts), their pictures kept in the league, and
+	// which list that was (a fingerprint).
+	collegeNetworks?: CollegeNetwork[];
+	collegeNetworksPutOn?: string;
 	// This season's early-season events, conference tournaments and national
 	// tournament (collegeLevel/postseason.ts).
 	collegePostseason?: CollegePostseason;
@@ -4810,6 +4816,9 @@ export const realSchoolInfoSchema = z.object({
 			second: z.string().exactOptional(),
 		})
 		.exactOptional(),
+	// TV networks for college games, each with its score bug (see
+	// common/collegeNetworks.ts, checked when put on).
+	networks: z.array(z.unknown()).exactOptional(),
 	// Rivalries (collegeLevel/rivalries.ts), schools by built-in
 	// abbreviation; listed, they replace the built-in ones.
 	rivalries: z
