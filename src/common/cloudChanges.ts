@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1122,
+		date: "2026-12-06",
+		text: "New League: with College switched on, Pick your team has a None option, so you can coach (or just follow) college while every pro team is run by the computer, like the New College League page.",
+	},
+	{
 		n: 1121,
 		date: "2026-12-06",
 		text: "New leagues now start with Real Calendar on (games on real dates, one night per sim day), college included. You can still turn it off in the new league's settings or later in League Settings. Leagues you already have, and league files that saved the setting, stay as they are.",

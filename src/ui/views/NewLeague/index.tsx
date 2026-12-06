@@ -964,6 +964,10 @@ const NewLeague = (props: View<"newLeague">) => {
 			state.customize === "real" ||
 			state.customize === "legends");
 	const collegeLeague = college || (collegeChoice && collegeOn);
+	// With college on, the pro team can be None: every pro team the
+	// computer's (spectator mode), like the college page's default.
+	const [proNone, setProNone] = useState(false);
+	const noProTeam = college ? !proTeam : collegeLeague && proNone;
 	// (Real players with college start in the preseason, when the schools
 	// arrive.)
 	const realPhase = collegeLeague ? PHASE.PRESEASON : state.phase;
@@ -1019,7 +1023,7 @@ const NewLeague = (props: View<"newLeague">) => {
 			difficulty: state.difficulty,
 		};
 		const settings =
-			college && !proTeam ? { ...settings0, spectator: true } : settings0;
+			noProTeam ? { ...settings0, spectator: true } : settings0;
 
 		const actualShuffleRosters = state.keptKeys.includes("players")
 			? settings.randomization === "shuffle"
@@ -1818,6 +1822,7 @@ const NewLeague = (props: View<"newLeague">) => {
 										)}
 										items={sortedDisplayedTeams}
 										onChange={(newTeam) => {
+											setProNone(false);
 											dispatch({
 												type: "setTid",
 												tid: newTeam.tid,
@@ -1831,11 +1836,16 @@ const NewLeague = (props: View<"newLeague">) => {
 										id="new-league-team"
 										className="form-select"
 										disabled={disableWhileLoadingLeagueFile}
-										value={college && !proTeam ? -1 : state.tid}
+										value={noProTeam ? -1 : state.tid}
 										onChange={(event) => {
 											const tid = Number.parseInt(event.target.value);
 											if (college) {
 												setProTeam(tid >= 0);
+												if (tid < 0) {
+													return;
+												}
+											} else {
+												setProNone(tid < 0);
 												if (tid < 0) {
 													return;
 												}
@@ -1846,7 +1856,7 @@ const NewLeague = (props: View<"newLeague">) => {
 											});
 										}}
 									>
-										{college ? <option value={-1}>None</option> : null}
+										{collegeLeague ? <option value={-1}>None</option> : null}
 										{sortedDisplayedTeams.map((t) => {
 											return (
 												<option key={t.tid} value={t.tid}>
@@ -1881,14 +1891,14 @@ const NewLeague = (props: View<"newLeague">) => {
 											if (college) {
 												setProTeam(true);
 											}
+											setProNone(false);
 											dispatch({ type: "setTid", tid: t.tid });
 										}}
 									>
 										Random
 									</button>
 								</div>
-								{college &&
-								!proTeam ? null : !effectiveSettings.equalizeRegions ? (
+								{noProTeam ? null : !effectiveSettings.equalizeRegions ? (
 									<PopText
 										className="text-body-secondary"
 										tid={state.tid}
@@ -1964,7 +1974,7 @@ const NewLeague = (props: View<"newLeague">) => {
 								</>
 							) : null}
 
-							<div className={college && !proTeam ? "d-none" : "mb-3"}>
+							<div className={noProTeam ? "d-none" : "mb-3"}>
 								<label className="form-label" htmlFor="new-league-difficulty">
 									Difficulty
 								</label>
