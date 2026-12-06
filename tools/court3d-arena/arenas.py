@@ -24,6 +24,10 @@
 #     last rows, a level of glass-fronted rooms with a row of benches out in
 #     front of them, under a canopy of SLATS with a TAN_EDGE (see bowl.py).
 
+# The seats of the neutral copies (see school-* below), the game's as well
+# (arenaSpec.ts NEUTRAL_SEAT).
+NEUTRAL_SEAT = "#3d4048"
+
 ARENAS = {
     # TD Garden, Boston (1995-): the Loge all round (16-26 rows), the club
     # and suite levels (5 and 6) each fronted by a ribbon board, the
@@ -133,7 +137,9 @@ for _tier, _spec in {
     # rows - a walkway behind them under glass boxes, a dark column at each
     # aisle; that slab's face the second ribbon. The 300s over it, set back,
     # steep, ending at a grey block wall (a door at each aisle) under a dark
-    # soffit; the dark roof's trusses over all. Red seats.
+    # soffit; the dark roof's trusses over all. Two copies (Alex,
+    # 2026-12-06): this one neutral (grey seats) for every school that size,
+    # school-MAD below its twin's own (its red seats).
     2: {
         "RC": 6.0,
         "END_BACK": 15.0,
@@ -157,7 +163,7 @@ for _tier, _spec in {
         "SOFFIT": {"over": 3, "high": 10.0},
         "ROOF_GAP": 26.0,
         "COLUMN_MAT": "fascia",
-        "SEAT": "#a5141f",
+        "SEAT": NEUTRAL_SEAT,
         # (The chart's sections: the lower bowl's 106-110 along each side,
         # 108 at center court; two behind one basket (101-102), three
         # behind the other (114-116); three round each corner. The 200s:
@@ -177,6 +183,13 @@ for _tier, _spec in {
     5: {"LR": 18, "SUITES": 0, "UR": 16, "UPPER_WRAP": 1.0},
 }.items():
     ARENAS[f"college{_tier}"] = {"ROOF_MIN": 112.0, **_spec}
+
+# Each real college building twice (Alex, 2026-12-06): college<tier> the
+# neutral copy every school that size plays in, school-<abbrev> its twin's
+# own in the school's colors (bowlData.ts COLLEGE_BOWLS; the seats' color
+# is the game's - arenaSpec.ts - but the bake's light off them is in the
+# file). Rupp's (college1) was baked with dark seats: one file serves both.
+ARENAS["school-MAD"] = {**ARENAS["college2"], "SEAT": "#a5141f"}
 
 
 # THE DEAN DOME (the Dean E. Smith Center: Alex's chart, photos and seat
@@ -228,8 +241,8 @@ DEAN_DOME = {
         "mid": {"x": (-4.0, 22.5, 48.0, 74.0, 98.0), "yl": (11.2, 36.9), "yr": (11.2, 36.9), "corner_f": (0.15, 0.25, 0.42, 0.58, 0.75, 0.85)},
         "upper": {"x": (-4.0, 22.5, 48.0, 74.0, 98.0), "yl": (11.2, 36.9), "yr": (11.2, 36.9), "corner_f": (0.15, 0.25, 0.42, 0.58, 0.75, 0.85)},
     },
-    "SEAT": "#3d4048",
-    "TRIM": "#6b6e75",
+    "SEAT": NEUTRAL_SEAT,
+    "TRIM": "#4a4e56",
 }
 ARENAS["deanDome"] = DEAN_DOME
 ARENAS["school-CHH"] = {**DEAN_DOME, "SEAT": "#7bafd4", "TRIM": "#7bafd4"}

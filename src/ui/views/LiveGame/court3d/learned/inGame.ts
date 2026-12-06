@@ -309,8 +309,10 @@ export const learnedFrames = (
 	const ast = win.ast === undefined ? -1 : (idx.get(win.ast) ?? -1);
 	// (Caught by the time the director has his shot begin - down into his
 	// jumper, gathered into his last strides - not flying in to his hands
-	// up at his set point, the shot already on its way up. Unless the
-	// director has it caught up there: a lob he goes up to meet.)
+	// up at his set point, the shot already on its way up. A lob he goes up
+	// to meet is the floor's to throw, as often as NBA ones are: see
+	// lobs.ts. Not the director's alley-oop kept - caught up there off
+	// whatever pass the engine throws, whenever it gets there.)
 	const shot = win.lose
 		? undefined
 		: tl.tracks
@@ -321,16 +323,6 @@ export const learnedFrames = (
 						a.t1 > win.release &&
 						win.release - a.t0 <= SHOT_LEAD,
 				);
-	const caughtUp =
-		!!shot &&
-		tl.ball.some(
-			(s) =>
-				s.kind === "fly" &&
-				"pid" in s.to &&
-				s.to.pid === win.shooter &&
-				s.t1 > shot.t0 + 1 &&
-				s.t1 < win.release,
-		);
 	// (The man in on it - who blocks it, fouls him, pokes it loose.)
 	const onPid = win.cut?.on ?? win.lose?.on?.pid;
 	const on = onPid === undefined ? undefined : idx.get(onPid);
@@ -354,9 +346,7 @@ export const learnedFrames = (
 		kind: win.kind,
 		t: n / 10,
 		spot: toE(win.at),
-		...(shot && !caughtUp
-			? { catchBy: (win.release - catchedBy(shot)) / 1000 }
-			: {}),
+		...(shot ? { catchBy: (win.release - catchedBy(shot)) / 1000 } : {}),
 	};
 	let got: LearnedFrame[] | undefined;
 	const near = (g: { frames: LearnedFrame[] }) => {

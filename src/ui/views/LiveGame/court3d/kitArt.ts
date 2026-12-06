@@ -1,5 +1,6 @@
 import type { Kit } from "./figure.ts";
 import { TEMPLATE_SEEN } from "./kitSeen.data.ts";
+import { letGoOf } from "./letGo.ts";
 
 // A TEAM'S OWN UNIFORM, FROM A PICTURE: its jersey and shorts laid out flat,
 // the way a Minecraft skin is, and wrapped round every player who wears it.
@@ -748,21 +749,17 @@ export const templateSeen = (): Uint8Array => {
 // or the picture's own trim's, with that swatch left clear.
 const laid = new WeakMap<KitArt, Uint8ClampedArray>();
 // ... each pixel's color times how much of it there is (see sculptGl.ts
-// artTexImage).
-const premultiplied = new WeakMap<KitArt, Uint8Array>();
+// artTexImage). Made each time it is asked for, not kept: it is only ever
+// sent to the card, once a card (7 MB a uniform, kept all game for nothing).
 export const laidPremultiplied = (art: KitArt): Uint8Array => {
-	let data = premultiplied.get(art);
-	if (!data) {
-		const px = laidPixels(art);
-		data = new Uint8Array(px.length);
-		for (let i = 0; i < px.length; i += 4) {
-			const a = px[i + 3]!;
-			data[i] = Math.round((px[i]! * a) / 255);
-			data[i + 1] = Math.round((px[i + 1]! * a) / 255);
-			data[i + 2] = Math.round((px[i + 2]! * a) / 255);
-			data[i + 3] = a;
-		}
-		premultiplied.set(art, data);
+	const px = laidPixels(art);
+	const data = new Uint8Array(px.length);
+	for (let i = 0; i < px.length; i += 4) {
+		const a = px[i + 3]!;
+		data[i] = Math.round((px[i]! * a) / 255);
+		data[i + 1] = Math.round((px[i + 1]! * a) / 255);
+		data[i + 2] = Math.round((px[i + 2]! * a) / 255);
+		data[i + 3] = a;
 	}
 	return data;
 };
@@ -1004,9 +1001,11 @@ export const kitArtOf = (
 	) {
 		return undefined;
 	}
+	const w = img.width;
+	const h = img.height;
 	const cv = document.createElement("canvas");
-	cv.width = img.width;
-	cv.height = img.height;
+	cv.width = w;
+	cv.height = h;
 	const g = cv.getContext("2d", { willReadFrequently: true });
 	if (!g) {
 		return undefined;
@@ -1014,12 +1013,25 @@ export const kitArtOf = (
 	g.drawImage(img, 0, 0);
 	let pixels: Uint8ClampedArray;
 	try {
-		pixels = g.getImageData(0, 0, cv.width, cv.height).data;
+		pixels = g.getImageData(0, 0, w, h).data;
 	} catch {
 		// (A picture from a host that won't let it be read back.)
 		return undefined;
+	} finally {
+		// Read into its pixels: the picture and the canvas it was read off let
+		// go of now (see letGo.ts) - 7 MB each, a uniform's picture, and two
+		// uniforms come in as a game starts, while a phone is shortest of
+		// memory. Left to be collected, they were kept well into the game.
+		cv.width = 0;
+		cv.height = 0;
+		if (
+			typeof HTMLImageElement !== "undefined" &&
+			img instanceof HTMLImageElement
+		) {
+			letGoOf(img);
+		}
 	}
-	return kitArtFromPixels(pixels, cv.width, cv.height, id);
+	return kitArtFromPixels(pixels, w, h, id);
 };
 
 // THE COLOR A PICTURE'S JERSEY OR SHORTS IS MADE IN: the one most of what

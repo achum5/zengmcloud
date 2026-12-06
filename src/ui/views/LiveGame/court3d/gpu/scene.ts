@@ -72,6 +72,7 @@ import {
 	sheetSend,
 	sheetWay,
 	floorSent,
+	floorSentFlat,
 } from "./floor.ts";
 import {
 	type Atlas,
@@ -1230,6 +1231,19 @@ export const prepGpu = (
 			floorScreens(f.arena, screen, !!(table && tableLook), (img) =>
 				floorSent(gl, fl, img),
 			);
+			// The people in the seats on the floor: each of their five pictures
+			// (sat, clapping, up, waving, still) onto the card one a frame once
+			// they are the ones drawn from, not each the first time somebody
+			// does that - the page's own let go of as each goes (23 MB on a
+			// phone, kept as the game began, while a phone is shortest of
+			// memory), and not sent in the middle of a play (everybody up).
+			const unsent =
+				shown && penned && f.arena.courtside?.pics(!!(seats && seatsLook))
+					? f.arena.courtside.unsent(!!(seats && seatsLook))
+					: undefined;
+			if (unsent) {
+				floorSentFlat(gl, fl, unsent);
+			}
 		}
 		propsSend(gl, built ? builtLook : undefined);
 		propsSend(gl, table ? tableLook : undefined);
