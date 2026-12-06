@@ -225,7 +225,7 @@ for r in range(1, LR):
         Z.append(Z[-1] + _FR[1])
     else:
         Z.append(Z[-1] + LRISE[0] + LRISE[1] * (r - _FR[0] if _FR[0] else r))
-ZW = Z[-1] + 1.4  # the walkway round the top of it
+ZW = Z[-1] + SPEC.get("WALK_UP", 1.4)  # the walkway round the top of it
 T_ROW0, T_ROW1 = 8, 13  # a tunnel comes up through these rows
 # THE SUITES: two levels, each a ribbon board along the slab over it.
 DB = D[LR] + 5.0  # the front of the balconies
@@ -283,6 +283,9 @@ for r in range(1, UR):
 # (ROOF_MIN: a smaller building's roof no lower than this - the catwalk,
 # and the board hung from it, are where they are in every building.)
 ZROOF = max(UZ[-1] + SPEC.get("ROOF_GAP", 36.0), SPEC.get("ROOF_MIN", 0.0))
+# (ROOF_Z, CATWALK_Z - a building with no board over center court, whose
+# roof is lower: the roof's deck, and the catwalk under its trusses.)
+ZROOF = SPEC.get("ROOF_Z", ZROOF)
 RAIL_H = 2.9  # a handrail's height over the step it is on
 
 print("lower top", round(Z[-1], 1), "suites", [round(sl["zb"], 1) for sl in SLS], "upper", round(ZU, 1), round(UZ[-1], 1), "path", round(L, 1))
@@ -463,6 +466,9 @@ MATS = {
     "panel": mat_diffuse("panel", hexrgb(SPEC.get("PANEL", "#d8d5cf"))),
     "trim": mat_diffuse("trim", hexrgb(SPEC.get("TRIM", "#b0101e"))),
     "alum": mat_diffuse("alum", hexrgb("#a9adb2"), 0.5),
+    # (For the pictures only - the game colors the seats itself: a
+    # building's black sections, see DARK_X.)
+    "seatDark": mat_diffuse("seatDark", hexrgb("#141518"), 0.7),
 }
 for k in ("ribbon", "wall", "end", "court"):
     p = os.path.join(ASSETS, k + ".png")
@@ -943,9 +949,10 @@ def suites(sl, ribbon_mat):
 
 
 COLUMNS = []  # (u, from, to)
+BRACES = []  # (TOP suites_ribbon) ("col", u, -, from, to) / ("diag", u from, u to, from, to)
 
 
-def rooms(dg, zb2, zc, upper, depth=SUITE_DEPTH, cols=False):
+def rooms(dg, zb2, zc, upper, depth=SUITE_DEPTH, cols=False, span=None, count=None):
     # Each room as wide as a real one at the glass (round the corners
     # too): the walls between, frames up the glass, its back wall (a color
     # of its own in some), the counter along it and a TV over that, the
@@ -953,10 +960,12 @@ def rooms(dg, zb2, zc, upper, depth=SUITE_DEPTH, cols=False):
     db = dg + depth
     glass = run_at(dg)
     back = run_at(db)
-    n = max(1, int(round(glass[-1] / SUITE_W)))
-    w = glass[-1] / n
+    # (span: from u to u only - a run of them along one side.)
+    g0, g1 = (float(np.interp(span[0], _US, glass)), float(np.interp(span[1], _US, glass))) if span else (0.0, glass[-1])
+    n = count or max(1, int(round((g1 - g0) / SUITE_W)))
+    w = (g1 - g0) / n
     for k in range(n):
-        s0, s1 = k * w, (k + 1) * w
+        s0, s1 = g0 + k * w, g0 + (k + 1) * w
         u0, u1 = u_at(glass, s0), u_at(glass, s1)
         side_poly("suiteWall", u0, [(dg, zb2), (db, zb2), (db, zc), (dg, zc)])
         if cols:
@@ -1001,7 +1010,11 @@ def rooms(dg, zb2, zc, upper, depth=SUITE_DEPTH, cols=False):
 
 for sl in SLS:
     suites(sl, "ribbon")
-if not SLS:
+if not SLS and SPEC.get("CROSS_WALL") == "plain":
+    # (CROSS_WALL "plain" - Chaifetz Arena's: no ribbon along the cross
+    # aisle, only the upper deck's grey front over it.)
+    band("alum", ALL, DB, ZW, DB, ZU)
+elif not SLS:
     # (No suites: the cross aisle's back wall up to the upper deck's front,
     # a ribbon board along it.)
     band("fascia", ALL, DB, ZW, DB, ZW + 0.4)
@@ -1103,10 +1116,43 @@ def wrapped(holes):
 # front: the way in is the concourse behind its top row.)
 if SPEC.get("VOMS") is False:
     VOMS, VOM_SEATS = [], []
+# (VOM_AT "lower" - Chaifetz Arena's: its upper deck's ways in at the head
+# of each of the lower bowl's aisles, not halfway along its own sections.)
+if SPEC.get("VOM_AT") == "lower":
+    VOMS, VOM_SEATS = [], []
+    for a in AISLES:
+        lo, hi = u_walk(a, UD[2], -VW / 2), u_walk(a, UD[2], VW / 2)
+        VOMS.append((((lo + hi) / 2) % L, (hi - lo) / 2))
+        lo, hi = u_walk(lo, UD[2], -0.8), u_walk(hi, UD[2], 0.8)
+        VOM_SEATS.append((((lo + hi) / 2) % L, (hi - lo) / 2))
 VOMS = [v for v in VOMS if not in_upper_hole(v[0], VW)]
 VOM_SEATS = [v for v in VOM_SEATS if not in_upper_hole(v[0], VW)]
 vom_cut = wrapped(VOMS)
 UPPER = cut(ALL, UPPER_HOLES) if UPPER_HOLES else [ALL]
+# (UR_SIDES - Chaifetz Arena's: along each side, between these x, only so
+# many rows - the suites behind them - all of UR round the corners and the
+# ends.)
+_URS = SPEC.get("UR_SIDES")
+UR_S = _URS["rows"] if _URS else UR
+SIDE_HOLES = []
+if _URS:
+    _xa, _xb = _URS["x"]
+    SIDE_HOLES = [
+        ((u_of_x_far(_xa) + u_of_x_far(_xb)) / 2, (u_of_x_far(_xb) - u_of_x_far(_xa)) / 2),
+        ((u_of_x_near(_xa) + u_of_x_near(_xb)) / 2, (u_of_x_near(_xa) - u_of_x_near(_xb)) / 2),
+    ]
+
+
+def in_sides(u):
+    return any(abs(((u - c + L / 2) % L) - L / 2) < hw for c, hw in SIDE_HOLES)
+
+
+def upper_runs(r, voms):
+    # Where the upper deck's row r is.
+    holes = (vom_cut if voms else []) + UPPER_HOLES + (SIDE_HOLES if r >= UR_S else [])
+    return cut(ALL, holes) if holes else [ALL]
+
+
 for run in UPPER:
     band("green" if BOXES else "fascia", run, DBU, ZU, DBU, ZU + 1.6)
     band("rail", run, DBU, ZU + 1.6, DBU, ZU + 4.2)
@@ -1114,10 +1160,17 @@ for run in UPPER:
 for run in cut(ALL, vom_cut + UPPER_HOLES):
     band("riser", run, UD[0], ZU, UD[0], UZ[0])
 for r in range(UR):
-    for run in cut(ALL, vom_cut + UPPER_HOLES) if r < U_T1 else UPPER:
+    for run in upper_runs(r, r < U_T1):
         band("tread", run, UD[r], UZ[r], UD[r + 1], UZ[r])
-        if r + 1 < UR:
+    if r + 1 < UR:
+        for run in upper_runs(r + 1, r < U_T1):
             band("riser", run, UD[r + 1], UZ[r], UD[r + 1], UZ[r + 1])
+# (Where the sides' rows stop, the rows round the end over them closed off
+# at their side, row by row, down to the sides' last tread.)
+for c, hw in SIDE_HOLES:
+    for e in (c - hw, c + hw):
+        for r in range(UR_S, UR):
+            side_poly("concrete", e, [(UD[r], UZ[UR_S - 1]), (UD[r + 1], UZ[UR_S - 1]), (UD[r + 1], UZ[r]), (UD[r], UZ[r])])
 UDT1 = UD[U_T1]
 UDBACK = UDT1 + 12.0
 UZCEIL = UZ[U_T1] - 0.5
@@ -1259,6 +1312,68 @@ elif SPEC.get("TOP") == "soffit":
         x, y, _ = P(u_at(_run, sft), (DSF + DTOP) / 2, 0)
         SUITE_LAMPS.append((x, y, ZSF - 0.3, 0.6, None))
     ZCOVE = None
+elif SPEC.get("TOP") == "suites_ribbon":
+    # TOP "suites_ribbon" (Chaifetz Arena's, Alex's photos 03, 04, 06, 10):
+    # along each side (UR_SIDES) behind the last row a step up to the
+    # suites - open at the front over a white parapet, a row of seats in
+    # each, the rooms behind glass; round the corners and the ends the rows
+    # go on to a grey wall. Over it all, out as far as the suites' front,
+    # one slab right round - its face the building's only ribbon board,
+    # over the ends' last rows a soffit - and over that the pale wall, its
+    # steel braces before it, up to the roof.
+    _ST = SPEC.get("SUITE_TOP", {})
+    DS = UD[UR_S]
+    ZS = UZ[UR_S - 1]
+    ZSF = ZS + _ST.get("step", 1.3)  # the suites' floor
+    ZSC = ZSF + _ST.get("high", 10.0)  # the slab's underside
+    DSG = DS + 6.0  # the rooms' glass
+    RIB0, RIB1 = ZSC + 0.2, ZSC + 0.2 + _ST.get("ribbon", 3.4)
+    for c, hw in SIDE_HOLES:
+        us = samples(c - hw, c + hw, 4.0)
+        band("riser", us, DS, ZS, DS, ZSF)
+        # The parapet: its face, its top, its back.
+        band("panel", us, DS - 0.02, ZSF, DS - 0.02, ZSF + 3.4)
+        band("panel", us, DS - 0.02, ZSF + 3.4, DS + 0.6, ZSF + 3.4)
+        band("tread", us, DS + 0.6, ZSF, DSG, ZSF)
+        band("glass", us, DSG, ZSF, DSG, ZSC)
+        bands("suiteFloor", us, DSG + SUITE_DEPTH, ZSF, DSG, ZSF, 4)
+        bands("suiteCeil", us, DSG, ZSC, DSG + SUITE_DEPTH, ZSC, 4)
+        bands("fascia", us, DS, ZSC, DSG, ZSC, 2)
+        for e in (c - hw, c + hw):
+            side_poly("alum", e, [(DS, ZS), (DSG + SUITE_DEPTH, ZS), (DSG + SUITE_DEPTH, ZSC), (DS, ZSC)])
+        # (A post between each suite and the next, at the parapet.)
+        _gr = run_at(DS + 0.3)
+        _s0, _s1 = np.interp(c - hw, _US, _gr), np.interp(c + hw, _US, _gr)
+        _n = SPEC.get("SIDE_SUITES", 8)
+        for k in range(_n + 1):
+            COLUMNS.append((u_at(_gr, _s0 + (_s1 - _s0) * k / _n), ZSF + 3.4, ZSC, DS + 0.3))
+        # The rooms, along this side only.
+        rooms(DSG, ZSF, ZSC, True, span=(c - hw, c + hw), count=SPEC.get("SIDE_SUITES", 8))
+    # The ends' and corners' wall, up to the slab; the slab's soffit over
+    # their last rows.
+    for run in cut(ALL, SIDE_HOLES):
+        bands("alum", run, DTOP, ZP, DTOP, ZSC, 3)
+        bands("fascia", run, DS, ZSC, DTOP, ZSC, 2)
+    # The slab's face: the ribbon, a dark band over and under it.
+    band("fascia", ALL, DS, ZSC, DS, RIB0)
+    band("ribbon", RIB_ALL, DS, RIB0, DS, RIB1, period=BOARD_P)
+    _ZF = RIB1 + _ST.get("over", 0.5)
+    band("fascia", ALL, DS, RIB1, DS, _ZF)
+    # Over it the pale wall up to the roof (in strips, its light baked
+    # down it), its top in the dark under the deck.
+    bands("alum", ALL, DS, _ZF, DS, ZROOF - 14.0, 4)
+    band("black", ALL, DS, ZROOF - 14.0, DS + 30.0, ZROOF)
+    RIBBONS = [(RIB0, RIB1), (RIB0, RIB1)]
+    # Its braces: a column every 30 ft along it, a diagonal across each bay
+    # (one way, then the other), in the steel.
+    _br = run_at(DS - 0.5)
+    _nb = int(_br[-1] / 30.0)
+    _bu = [u_at(_br, _br[-1] * k / _nb) for k in range(_nb)]
+    for k, u in enumerate(_bu):
+        BRACES.append(("col", u, None, _ZF, ZROOF - 14.0))
+        u2 = _bu[(k + 1) % _nb]
+        BRACES.append(("diag", u, u2, _ZF, ZROOF - 14.0) if k % 2 else ("diag", u2, u, _ZF, ZROOF - 14.0))
+    ZCOVE = None
 else:
     for run in UPPER:
         band("concrete", run, DTOP, ZP, DTOP, ZP + 14)
@@ -1278,6 +1393,8 @@ for c, hw in UPPER_HOLES:
         side_poly("concrete", e, [(DTOP, ZU), (DTOP + 30, ZU), (DTOP + 30, ZROOF), (DTOP, ZP + 14)])
 for a in UPPER_AISLES:
     for r in range(UR - 1):
+        if r + 1 >= UR_S and in_sides(a):
+            continue
         rise = UZ[r + 1] - UZ[r]
         dm = UD[r] + URD * 0.5 + 0.2
         us = arc_us(a, AW / 2, (dm + UD[r + 1]) / 2)
@@ -1366,7 +1483,7 @@ def pipe(name, a, b, r, n=6, step=None):
 # in its middle.
 for a in UPPER_AISLES:
     for r0 in range(0, UR - 1, 6):
-        rows = list(range(r0, min(r0 + 5, UR - 1)))
+        rows = list(range(r0, min(r0 + 5, (UR_S if in_sides(a) else UR) - 1)))
         if len(rows) < 2:
             continue
         pts = [P(a, UD[r] + URD * 0.5, UZ[r] + RAIL_H) for r in rows]
@@ -1382,6 +1499,12 @@ for a, b in END_RAIL_LOOPS:
 for u, z0, z1, *dc in COLUMNS:
     (_, _), (nx, ny), _ = base(u)
     box(SPEC.get("COLUMN_MAT", "column"), P(u, dc[0] if dc else DB + 1.0, (z0 + z1) / 2), ((nx, ny, 0), (-ny, nx, 0), (0, 0, 1)), (0.65, 0.65, (z1 - z0) / 2))
+for kind, ua, ub, z0, z1 in BRACES:
+    if kind == "col":
+        (_, _), (nx, ny), _ = base(ua)
+        box("steel", P(ua, DS - 0.7, (z0 + z1) / 2), ((nx, ny, 0), (-ny, nx, 0), (0, 0, 1)), (0.6, 0.8, (z1 - z0) / 2))
+    else:
+        beam("steel", P(ua, DS - 0.6, z0 + 0.5), P(ub, DS - 0.6, z1 - 0.5), 0.6, 0.6, step=10.0)
 GREEN_UPS = []  # (x, y, z) of each post's top: a green light up at the canopy
 for u in RAFTER_POSTS:
     (_, _), (nx, ny), _ = base(u)
@@ -1440,7 +1563,7 @@ if SPEC.get("CEILING") == "vaults":
 # each side, posts every 6 ft), hung from the trusses' bottom chords - and
 # where it runs along a truss's bay, from struts across the bay - the court
 # lights under it.
-CZ = 98.0
+CZ = SPEC.get("CATWALK_Z", 98.0)
 CW_X0, CW_X1, CW_Y0, CW_Y1 = -22.0, COURT_W + 22.0, -26.0, 76.0
 CWW = 4.0
 CW_LEGS = [
@@ -1670,11 +1793,27 @@ if T2:
         row_seats(TD[r + 1] - 1.1, TZ[r], mid_holes, "bal")
 for r in range(UR):
     holes = [(a, AW / 2 + 0.6) for a in UPPER_AISLES] + [(c + k, hw + 0.6) for c, hw in UPPER_HOLES for k in (-L, 0.0, L)]
+    if r >= UR_S:
+        holes += [(c + k, hw) for c, hw in SIDE_HOLES for k in (-L, 0.0, L)]
     row_seats(UD[r + 1] - 1.1, UZ[r], holes, "upper", VOM_SEATS if r < U_T1 else ())
 for d, z in RAFTER_SEATS:
     row_seats(d, z, [], "upper")
 SEATS += FLOOR_SEATS
-print("seats", len(SEATS), {k: sum(1 for st in SEATS if st[5] == k) for k in ("lower", "bal", "upper")})
+# (DARK_X - Chaifetz Arena's: the lower bowl's sections along each side
+# between these x black chairs, "dark" - the game's second seat color;
+# BENCH_END: the lower bowl across the right end (1) or left (-1) bench
+# bleachers, "bench" - the game draws the pan alone, end to end.)
+if SPEC.get("DARK_X") or SPEC.get("BENCH_END"):
+    _dx = SPEC.get("DARK_X")
+    _be = SPEC.get("BENCH_END")
+    for i, (x, y, z, fx, fy, kind) in enumerate(SEATS):
+        if kind != "lower":
+            continue
+        if _dx and abs(fy) > 0.99 and _dx[0] < x < _dx[1]:
+            SEATS[i] = (x, y, z, fx, fy, "dark")
+        elif _be and abs(fx) > 0.99 and fx * _be < 0 and Y0 + RC <= y <= Y1 - RC:
+            SEATS[i] = (x, y, z, fx, fy, "bench")
+print("seats", len(SEATS), {k: sum(1 for st in SEATS if st[5] == k) for k in ("lower", "bal", "upper", "dark", "bench")})
 
 # THE SEAT, modeled (an arena's plastic seat, as the real refs have it):
 # its shell's back leant back, its back behind it and its top; the pan, its front rolled down; at its right the standard down
@@ -1714,13 +1853,21 @@ S = acc("seatm" if EXPORT else "seat")
 for x, y, z, fx, fy, kind in EXPORT_SEATS if EXPORT else SEATS:
     # (fx, fy): the way he faces, toward the floor; (rx, ry) along the row.
     rx, ry = -fy, fx
+    # (In the pictures: the black ones black, a bench the pan alone end to
+    # end - as the game draws them; in the bake every seat the same.)
+    if not EXPORT and kind in ("dark", "bench"):
+        for k, pts in enumerate(SEAT_FACES):
+            if kind == "bench":
+                pts = [(a * 1.19, b, min(c, 0.04)) for a, b, c in pts]
+            acc("seatDark" if kind == "dark" else "seat").poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
+        continue
     for pts in SEAT_FACES:
         S.poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
 
-FILL = {"lower": 0.94, "bal": 0.7, "upper": 0.88}
+FILL = {"lower": 0.94, "bal": 0.7, "upper": 0.88, "dark": 0.94, "bench": 0.97}
 FANS = []
 if EXPORT:
-    FILL = {"lower": 0.0, "bal": 0.0, "upper": 0.0}
+    FILL = {k: 0.0 for k in FILL}
 for i, (x, y, z, fx, fy, kind) in enumerate(SEATS):
     if rng.random() < FILL[kind]:
         FANS.append((x + fx * 0.15 + (rng.random() - 0.5) * 0.3, y + fy * 0.15, z, rng.randrange(CELL["n"])))
@@ -1748,6 +1895,12 @@ def split_near(a):
 
 
 OBJ = {}
+# (STEEL_MAT - a building whose steel is another color: all of it so.)
+if SPEC.get("STEEL_MAT") and "steel" in ACC:
+    _st = ACC.pop("steel")
+    _to = acc(SPEC["STEEL_MAT"])
+    for f in _st.f:
+        _to.poly([_st.v[i] for i in f], [_st.uv[i] for i in f])
 for name, a in ACC.items():
     if EXPORT and name.startswith("_"):
         continue
@@ -1939,7 +2092,7 @@ GAME_MATS = [
     "slats", "tanEdge", "leather", "brick", "panel", "trim", "alum",
 ]
 SEE_THROUGH = {"glass", "rail"}
-KINDS = {"lower": 0, "bal": 1, "upper": 2}
+KINDS = {"lower": 0, "bal": 1, "upper": 2, "dark": 3, "bench": 4}
 
 
 # FACE_FIX=1: every face of the shell turned to the side it is seen from

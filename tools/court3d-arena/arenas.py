@@ -179,6 +179,65 @@ for _tier, _spec in {
     ARENAS[f"college{_tier}"] = {"ROOF_MIN": 112.0, **_spec}
 
 
+# CHAIFETZ ARENA (tier 4, Alex's photos and the concourse chart, 2026-12-06,
+# arenas/college/4-bowl-chaifetz) - two copies: "chaifetz", neutral, any
+# school's; "school-GWY", its twin's own. Far side the south (the scorer's
+# table, 112-117), the west end on the right. One bowl round one
+# concourse: the 100s (rows A-W) from the floor - no wall round it, a rail
+# along row A - none of the corner sections' rows A-G (106, 112, 117 run
+# H-W: a dark way in under each corner); a cross aisle over them, a grey
+# wall with a portal at each aisle; the 200s from its top (A-K along the
+# sides, more round the ends), entered from the front. Along each side
+# behind the 200s the suites (301-316), open at the front over a white
+# parapet; round the ends a grey braced wall. One LED ribbon all round,
+# along the suites' slab; over it the pale braced wall up to the roof's
+# grey steel. The sideline 100s' middle sections (103-104, 114-115) black
+# chairs, the west end's (119-122) blue bench bleachers, the rest blue.
+CHAIFETZ = {
+    "RC": 8.0,
+    "END_BACK": 16.0,
+    "WALL": "plain",
+    "WALL_H": 1.3,
+    "Z0": 0.9,
+    "LR": 23,
+    "RD": 2.65,
+    "LRISE": (0.75, 0.009),
+    "TUNNELS": False,
+    "CORNER_VOIDS": {"rows": 7, "front": 34.0, "back": 16.0},
+    "WALK_UP": 4.0,
+    "SUITES": 0,
+    "CROSS": 2.8,
+    "CROSS_WALL": "plain",
+    "UR": 14,
+    "URD": 2.6,
+    "URISE": (1.4, 0.012),
+    "UR_SIDES": {"rows": 11, "x": (-8.0, 102.0)},
+    "VOM_AT": "lower",
+    "TOP": "suites_ribbon",
+    "SUITE_TOP": {"step": 3.5, "high": 10.5, "ribbon": 2.4, "over": 3.0},
+    # (No board over center court - four in the corners: the roof as low
+    # as the real one's, the catwalk under its trusses.)
+    "ROOF_Z": 96.0,
+    "CATWALK_Z": 82.0,
+    "STEEL_MAT": "alum",
+    "COLUMN_MAT": "panel",
+    "SIDE_SUITES": 8,
+    "DARK_X": (16.0, 78.0),
+    "BENCH_END": 1,
+    # (Photo 04 against the court's own lines: the 100s' aisles at x 16,
+    # 47, 78, a portal into the 200s' front at the head of each; the 200s'
+    # a third of a section west - x 20, 57, 95. The chart: across each
+    # end's middle, two down each corner; the 200s' ends at y 7 and 38.)
+    "AISLES": {
+        "lower": {"x": (16.0, 47.0, 78.0), "yl": (25.0,), "yr": (25.0,), "corner": 2},
+        "upper": {"x": (20.0, 57.0, 95.0), "yl": (7.0, 38.0), "yr": (7.0, 38.0), "corner": 1},
+    },
+}
+NEUTRAL_SEAT = globals().get("NEUTRAL_SEAT", "#3d4048")
+ARENAS["chaifetz"] = {**CHAIFETZ, "SEAT": NEUTRAL_SEAT}
+ARENAS["school-GWY"] = {**CHAIFETZ, "SEAT": "#1d4fb8"}
+
+
 def arena_spec(key):
     if not key:
         return {}
