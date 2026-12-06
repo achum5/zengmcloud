@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1089,
+		date: "2026-12-06",
+		text: "3D games now show 3D heads on every device: each player's head is built around his own face drawing, with a real 3D nose. The flat drawn faces are gone, and so is the 3D Heads choice in Global Settings.",
+	},
+	{
 		n: 1088,
 		date: "2026-12-06",
 		text: "College: schools no longer sit for one or two weeks without a game in November and December. Every school now plays every three or four nights from opening night, about 7 or 8 games in its first four weeks, as real Division I teams do. Longer breaks come only around exams and Christmas. Schedules made from now on, at the start of each college season, get this.",
