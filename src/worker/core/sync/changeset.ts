@@ -1,4 +1,10 @@
-import { diffPaths, type FieldPath } from "./fieldPaths.ts";
+import {
+	applyPatch,
+	diffPaths,
+	patchOf,
+	type FieldPath,
+	type PatchSet,
+} from "./fieldPaths.ts";
 import type { LeagueUrlParts } from "../../../ui/router/types.ts";
 import { idb } from "../../db/index.ts";
 import { noteInjuryApply } from "./injuryForensics.ts";
@@ -91,6 +97,12 @@ export type SyncChange =
 			// applying it sets these on its own copy and leaves the rest. Absent:
 			// the whole record, as always.
 			paths?: FieldPath[];
+			// A sim's record, as what the sim changed in it (fieldPaths.ts
+			// PatchSet): how it goes up (payloadParts.ts wireChange), with
+			// `value` left out. A device applying it builds `value` from its
+			// own copy first (expandPatches), so everything past that point sees
+			// a whole record, as always.
+			patch?: PatchSet[];
 	  }
 	// `value` is a snapshot of the deleted row, carried ONLY for logically-keyed
 	// stores (teamSeasons/teamStats) so the receiver can delete the row matching
@@ -620,10 +632,20 @@ export const captureChangeset = async (): Promise<Changeset> => {
 			// it (an ordinary edit's window only - see changeTracker's bases).
 			const base = changeTracker.takeBase(typedStore, id);
 			const paths = base === undefined ? undefined : diffPaths(base, value);
-			changes.push(
+			// Or what a sim changed, against the record as the sim first read
+			// it, to go up as a patch.
+			const simBase =
 				paths === undefined
-					? { store: typedStore, id, type: "put", value }
-					: { store: typedStore, id, type: "put", value, paths },
+					? changeTracker.takeSimBase(typedStore, id)
+					: undefined;
+			const patch = simBase === undefined ? undefined : patchOf(simBase, value);
+			changeTracker.dropSimBase(typedStore, id);
+			changes.push(
+				paths !== undefined
+					? { store: typedStore, id, type: "put", value, paths }
+					: patch !== undefined
+						? { store: typedStore, id, type: "put", value, patch }
+						: { store: typedStore, id, type: "put", value },
 			);
 		}
 	}
@@ -672,8 +694,7 @@ export const guardDayContiguity = async (
 			continue;
 		}
 		const game = change.value as
-			| { gid?: number; day?: number; season?: number }
-			| undefined;
+			{ gid?: number; day?: number; season?: number } | undefined;
 		if (
 			game &&
 			typeof game.gid === "number" &&
@@ -1307,6 +1328,35 @@ export const summarizeChangesetForRefresh = (
 
 // cache flush. Recording is suppressed so we don't re-broadcast what we just
 // received. If gameAttributes changed, the in-memory `g` mirror is refreshed.
+// Records that arrived as patches, made whole from this device's own copy -
+// the record the sim that wrote them started from, since versions apply in
+// order. Changes in place (value set, patch removed), so whatever reads the
+// changeset after the apply sees whole records. Throws when a patch can't be
+// laid on this device's copy: applying anything else would fork the league,
+// so the version waits, as one that can't be read does.
+export const expandPatches = async (changes: SyncChange[]): Promise<void> => {
+	for (const change of changes) {
+		if (change.type !== "put" || change.patch === undefined) {
+			continue;
+		}
+		let local = await storeAPI(change.store)?.get(change.id);
+		if (local === undefined) {
+			try {
+				local = await (idb.league as any).get(change.store, change.id);
+			} catch {
+				// No such row here either.
+			}
+		}
+		if (local === undefined) {
+			throw new Error(
+				`A patch arrived for ${change.store} ${change.id}, which this device doesn't have`,
+			);
+		}
+		change.value = applyPatch(local, change.patch);
+		delete change.patch;
+	}
+};
+
 export const applyChangeset = async (
 	changesetInput: Changeset,
 	{ refreshUI = true }: { refreshUI?: boolean } = {},
@@ -1314,6 +1364,7 @@ export const applyChangeset = async (
 	if (changesetInput.changes.length === 0) {
 		return;
 	}
+	await expandPatches(changesetInput.changes);
 
 	// Players written by an older build, and its releasedPlayers rows, in the
 	// shape this build stores (see normalizeRecords.ts)

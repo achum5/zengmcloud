@@ -13,6 +13,7 @@ import {
 	type VersionedChangeset,
 } from "./protocol.ts";
 import {
+	expandPatches,
 	isDeviceLocal,
 	preserveLocalWatch,
 	sweepPhantomScheduleRows,
@@ -34,7 +35,8 @@ export type PendingRebase = {
 	save: (entry: PendingEntry) => Promise<void>;
 };
 
-const recordKey = (store: unknown, id: unknown) => `${String(store)}:${String(id)}`;
+const recordKey = (store: unknown, id: unknown) =>
+	`${String(store)}:${String(id)}`;
 
 // This device's copy of a record: the cache (the live truth, unflushed edits
 // included), else the database (a store or row the cache doesn't hold).
@@ -84,6 +86,15 @@ const resolveWrites = async (
 	const writes: Change[] = [];
 	for (const change of changes) {
 		const ours = mine.get(recordKey(change.store, change.id));
+		// A record of ours waiting to go up as a patch: the patch was made
+		// from the copy before this version, which every other device is
+		// about to leave behind too. It goes up whole instead.
+		for (const { entry, change: own } of ours ?? []) {
+			if (own.type === "put" && own.patch !== undefined) {
+				delete own.patch;
+				rewritten.add(entry);
+			}
+		}
 		if (change.type === "delete") {
 			// An edit of ours with fields stands over a delete (it publishes
 			// after it, whole); otherwise as ever.
@@ -172,6 +183,8 @@ const patchCache = async (
 ): Promise<void> => {
 	await changeTracker.runSuppressed(async () => {
 		for (const change of changes) {
+			// (A sim on this device meanwhile can't patch against its older copy.)
+			changeTracker.dropSimBase(String(change.store), change.id);
 			const store = (idb.cache as any)[change.store];
 			if (!store) {
 				continue;
@@ -285,6 +298,10 @@ export const applyVersionedChangeset = async (
 		});
 		return decision.type;
 	}
+
+	// Records that came as patches, made whole from this device's copy - the
+	// one the version was made from - before anything reads them.
+	await expandPatches(vcs.changeset.changes);
 
 	// Same per-record protections the v1 apply gives (see applyChangeset):
 	// never let a peer's device-local state (their controlled team, their

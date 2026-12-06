@@ -122,6 +122,55 @@ const takingBases = (store: string) =>
 	applyDepth === 0 &&
 	BASE_STORES.has(store);
 
+// AND THE RECORD AS A SIM FIRST SAW IT, so the sim's writes to it go up as
+// what changed (sync/fieldPaths.ts PatchSet): a day of games changes a
+// player's stats row and a few fields, and a whole player is his whole
+// career. Players only - nearly all of a sim day's bytes. Opened empty and
+// emptied when the window closes. A record that goes up partway through (a
+// drain inside the window), or that a league mate's version rewrites, loses
+// its base for the rest of the window and goes whole: against the old base, a
+// field changed and changed back would look unchanged, and the room would keep
+// the in-between value.
+//
+// Kept as JSON, not as a copy: a sim day reads every player in the league
+// (7,000+ with the college level on) and writes a fraction of them, and
+// writing JSON is a third of the time of a copy and a fraction of the memory.
+// Only the ones written are read back. Numbers JSON can't hold come back as
+// strings, so a field holding one always counts as changed - never the other
+// way round.
+const SIM_BASE_STORES = new Set(["players"]);
+const MAX_SIM_BASES = 40_000;
+const simBases = new Map<string, string | typeof NO_BASE>();
+const takingSimBases = (store: string) =>
+	enabled && simDepth > 0 && applyDepth === 0 && SIM_BASE_STORES.has(store);
+const nonFinite = (_key: string, value: unknown) =>
+	typeof value === "number" && !Number.isFinite(value)
+		? `__${String(value)}__`
+		: value;
+
+// Note `value` (as read, or as it was before a put - NO_BASE when that's
+// unknown) as the base of whichever window is open.
+const noteBase = (
+	store: string,
+	id: number | string,
+	value: unknown | typeof NO_BASE,
+): void => {
+	if (takingBases(store)) {
+		const k = key(store, id);
+		if (!bases.has(k) && bases.size < MAX_BASES) {
+			bases.set(k, value === NO_BASE ? NO_BASE : structuredClone(value));
+		}
+	} else if (takingSimBases(store)) {
+		const k = key(store, id);
+		if (!simBases.has(k) && simBases.size < MAX_SIM_BASES) {
+			simBases.set(
+				k,
+				value === NO_BASE ? NO_BASE : JSON.stringify(value, nonFinite),
+			);
+		}
+	}
+};
+
 export const changeTracker = {
 	enable() {
 		enabled = true;
@@ -158,7 +207,13 @@ export const changeTracker = {
 
 	// For sync debug logs, so a capture wedge is diagnosable from the console.
 	debugState() {
-		return { enabled, captureDepth, simDepth, advances: [...advances.keys()] };
+		return {
+			enabled,
+			captureDepth,
+			simDepth,
+			advances: [...advances.keys()],
+			simBases: simBases.size,
+		};
 	},
 
 	// Whether writes made right now would be recorded for sync (a cloud-tracked
@@ -202,47 +257,51 @@ export const changeTracker = {
 	// concurrent local sim's writes and leave it unpublished.
 	forget(store: string, id: number | string) {
 		pending.delete(key(store, id));
+		changeTracker.dropSimBase(store, id);
 	},
 
 	// Whether reads from this store are being noted right now (an ordinary
-	// edit's window) - checked once before a bulk read loops over its rows.
+	// edit's window, or a sim's) - checked once before a bulk read loops over
+	// its rows.
 	takingBases(store: string) {
-		return takingBases(store);
+		return takingBases(store) || takingSimBases(store);
 	},
 
 	// A cached record handed to a reader (Cache's reads).
 	noteRead(store: string, id: number | string, value: unknown) {
-		if (!takingBases(store) || value === undefined) {
+		if (value === undefined) {
 			return;
 		}
-		const k = key(store, id);
-		if (bases.has(k) || bases.size >= MAX_BASES) {
-			return;
-		}
-		bases.set(k, structuredClone(value));
+		noteBase(store, id, value);
 	},
 
 	// A put about to replace the cached record `prev` with `next`. If the
 	// record wasn't read in this window, `prev` is what it was - unless it is
 	// the same object, edited in place from a reference held from before.
 	notePut(store: string, id: number | string, prev: unknown, next: unknown) {
-		if (!takingBases(store)) {
-			return;
-		}
-		const k = key(store, id);
-		if (bases.has(k) || bases.size >= MAX_BASES) {
-			return;
-		}
-		bases.set(
-			k,
-			prev === undefined || prev === next ? NO_BASE : structuredClone(prev),
-		);
+		noteBase(store, id, prev === undefined || prev === next ? NO_BASE : prev);
 	},
 
 	// What the record was when this window first saw it, if known.
 	takeBase(store: string, id: number | string): unknown {
 		const base = bases.get(key(store, id));
 		return base === NO_BASE ? undefined : base;
+	},
+
+	// The record went up, or a league mate's version just landed on it: no
+	// patch against an older copy for the rest of this sim window.
+	dropSimBase(store: string, id: number | string) {
+		if (simDepth > 0 && SIM_BASE_STORES.has(store)) {
+			simBases.set(key(store, id), NO_BASE);
+		}
+	},
+
+	// What the record was when this sim window first saw it, if known.
+	takeSimBase(store: string, id: number | string): unknown {
+		const base = simBases.get(key(store, id));
+		return base === NO_BASE || base === undefined
+			? undefined
+			: JSON.parse(base);
 	},
 
 	clearBases() {
@@ -264,6 +323,9 @@ export const changeTracker = {
 	// `advance`: the label a sim that advances the shared timeline publishes
 	// under - the same one passed to endSim (see advanceLabel).
 	beginSim(advance?: string) {
+		if (simDepth === 0) {
+			simBases.clear();
+		}
 		simDepth += 1;
 		if (advance !== undefined) {
 			advances.set(advance, (advances.get(advance) ?? 0) + 1);
@@ -272,6 +334,9 @@ export const changeTracker = {
 
 	endSim(advance?: string) {
 		simDepth = Math.max(0, simDepth - 1);
+		if (simDepth === 0) {
+			simBases.clear();
+		}
 		if (advance !== undefined) {
 			const n = (advances.get(advance) ?? 0) - 1;
 			if (n > 0) {

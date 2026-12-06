@@ -1,5 +1,9 @@
 import type { SyncChange } from "../changeset.ts";
-import { compressSerialized, serializeChangeset } from "../serialize.ts";
+import {
+	compressSerialized,
+	serializeChangeset,
+	SYNC_FORMAT,
+} from "../serialize.ts";
 
 // ONE CHANGE TOO BIG TO GO UP AS ONE VERSION GOES UP AS SEVERAL.
 //
@@ -28,8 +32,25 @@ export type PayloadPart = {
 	rest: SyncChange[];
 };
 
+// A change as it goes up: a record carrying a patch (fieldPaths.ts PatchSet)
+// goes as the patch alone. The outbox keeps it whole.
+export const wireChange = (change: SyncChange): unknown => {
+	if (change.type === "put" && change.patch !== undefined) {
+		return {
+			store: change.store,
+			id: change.id,
+			type: "put",
+			patch: change.patch,
+		};
+	}
+	return change;
+};
+
 const pack = (changes: SyncChange[]) =>
-	compressSerialized(serializeChangeset({ changes }));
+	compressSerialized(
+		serializeChangeset({ changes: changes.map(wireChange) }),
+		SYNC_FORMAT,
+	);
 
 // Packing never does better than this (gzip's ~10x on records, less the
 // third base64 gives back), so a change this much bigger than the limit is
@@ -53,7 +74,9 @@ export const firstPart = async (
 	let sized = 0;
 	const sizeUpTo = (upTo: number) => {
 		while (sizes.length < ordered.length && sized <= upTo) {
-			const size = serializeChangeset(ordered[sizes.length]).length;
+			const size = serializeChangeset(
+				wireChange(ordered[sizes.length]!),
+			).length;
 			sizes.push(size);
 			sized += size;
 		}
@@ -137,7 +160,7 @@ export const queuePieces = (
 	let used = 0;
 	let total = 0;
 	for (const change of ordered) {
-		const size = serializeChangeset(change).length;
+		const size = serializeChangeset(wireChange(change)).length;
 		if (piece.length > 0 && used + size > pieceRaw) {
 			pieces.push(piece);
 			piece = [];

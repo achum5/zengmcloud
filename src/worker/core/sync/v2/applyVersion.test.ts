@@ -214,9 +214,7 @@ describe("applyVersionedChangeset", () => {
 			players: [{ pid: 1, tid: 5, extra: true }],
 			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
 		});
-		const day = vcs(8, [
-			{ ...tradePut(1, 5), paths: [["tid"]] } as any,
-		]);
+		const day = vcs(8, [{ ...tradePut(1, 5), paths: [["tid"]] } as any]);
 		await applyVersionedChangeset(day);
 		const p = (await (idb as any).league.getAll("players"))[0];
 		assert.deepEqual(p, { pid: 1, tid: 5 });
@@ -436,6 +434,124 @@ describe("applyVersionedChangeset", () => {
 			[],
 		);
 		assert.strictEqual(await readAppliedVersion(), 4);
+	});
+
+	// A sim's player sent as what changed (fieldPaths.ts PatchSet) lands as
+	// the whole record, built from this device's copy.
+	test("a patch lands whole, built from this device's copy", async () => {
+		(idb as any).league = makeLeagueDb({
+			players: [
+				{ pid: 1, tid: 5, injury: { gamesRemaining: 0 }, stats: [{ gp: 10 }] },
+			],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
+		});
+		const day = vcs(8, [
+			{
+				store: "players" as any,
+				id: 1,
+				type: "put" as const,
+				value: undefined,
+				patch: [
+					[["stats", 0, "gp"], 11],
+					[["injury", "gamesRemaining"], 2],
+				],
+			},
+		]);
+		assert.strictEqual(await applyVersionedChangeset(day), "apply");
+		const p = (await (idb as any).league.getAll("players"))[0];
+		assert.deepEqual(p, {
+			pid: 1,
+			tid: 5,
+			injury: { gamesRemaining: 2 },
+			stats: [{ gp: 11 }],
+		});
+		// Whatever reads the version after the apply sees it whole too.
+		assert.strictEqual((day.changeset.changes[0] as any).value.stats[0].gp, 11);
+		assert.isUndefined((day.changeset.changes[0] as any).patch);
+	});
+
+	test("a patch with nothing here to lay it on applies nothing", async () => {
+		(idb as any).league = makeLeagueDb({
+			players: [],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
+		});
+		let failed = false;
+		try {
+			await applyVersionedChangeset(
+				vcs(8, [
+					tradePut(9, 2),
+					{
+						store: "players" as any,
+						id: 1,
+						type: "put" as const,
+						value: undefined,
+						patch: [[["tid"], 2]],
+					},
+				]),
+			);
+		} catch {
+			failed = true;
+		}
+		assert.isTrue(failed);
+		assert.strictEqual(await readAppliedVersion(), 7);
+		assert.deepEqual(await (idb as any).league.getAll("players"), []);
+	});
+
+	// Our sim waits to go up as patches, and a version lands on one of its
+	// players first: the patch was made from the copy before it, so ours goes
+	// up whole.
+	test("our waiting sim's patch goes whole when a version lands on it", async () => {
+		(idb as any).league = makeLeagueDb({
+			players: [{ pid: 1, tid: 5, stats: [{ gp: 13 }] }],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
+		});
+		const ours = {
+			id: "sim",
+			authorId: "me",
+			action: "playMenu.day",
+			changeset: {
+				changes: [
+					{
+						store: "players" as any,
+						id: 1,
+						type: "put" as const,
+						value: { pid: 1, tid: 5, stats: [{ gp: 13 }] },
+						patch: [[["stats", 0, "gp"], 13]],
+					},
+				],
+			},
+		};
+		const saved: any[] = [];
+		await applyVersionedChangeset(
+			{
+				version: 8,
+				authorId: "author-2",
+				action: "main.proposeTrade",
+				changeset: {
+					changes: [
+						{
+							store: "players" as any,
+							id: 1,
+							type: "put" as const,
+							value: { pid: 1, tid: 2, stats: [{ gp: 10 }] },
+							paths: [["tid"]],
+						},
+					],
+				},
+				at: 1,
+			},
+			undefined,
+			{
+				entries: [ours as any],
+				save: async (entry) => {
+					saved.push(entry);
+				},
+			},
+		);
+		assert.strictEqual(saved.length, 1);
+		const waiting = saved[0].changeset.changes[0];
+		assert.isUndefined(waiting.patch);
+		assert.strictEqual(waiting.value.tid, 2);
 	});
 });
 

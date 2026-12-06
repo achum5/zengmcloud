@@ -8,6 +8,7 @@ import {
 	decompressSerialized,
 	deserializeChangeset,
 	serializeChangeset,
+	SYNC_FORMAT,
 } from "../serialize.ts";
 import type {
 	Authority,
@@ -2521,6 +2522,31 @@ describe("SyncEngineV2", () => {
 		(idb as any).league = makeLeagueDb({ players: [] });
 		const engine = new SyncEngineV2(new V2Transport("B", room));
 		assert.strictEqual(await engine.catchUp(), false);
+		assert.strictEqual(await readAppliedVersion(), 1);
+		engine.stop();
+	});
+
+	// THE BUILD GATE (serialize.ts SYNC_FORMAT). A version from a newer
+	// build is not applied, nothing after it is, and the engine stops trying
+	// until the page loads the new build.
+	test("a version in a newer format stops the walk for good", async () => {
+		const room = new Room();
+		await seedVersions(room, 3);
+		room.deltas.get(2)!.serialized = `GZ${SYNC_FORMAT + 1}:AAAA`;
+
+		(idb as any).league = makeLeagueDb({ players: [] });
+		const transport = new V2Transport("B", room);
+		const engine = new SyncEngineV2(transport);
+		assert.strictEqual(await engine.catchUp(), false);
+		assert.strictEqual(await readAppliedVersion(), 1);
+		const reads = transport.fetchV2Delta;
+		let readsAfter = 0;
+		transport.fetchV2Delta = (version: number) => {
+			readsAfter += 1;
+			return reads.call(transport, version);
+		};
+		assert.strictEqual(await engine.catchUp(), false);
+		assert.strictEqual(readsAfter, 0);
 		assert.strictEqual(await readAppliedVersion(), 1);
 		engine.stop();
 	});

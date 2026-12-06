@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1085,
+		date: "2026-12-06",
+		text: "Shared leagues: each sim day uploads about a third less, so league mates catch up faster. A player now goes up as what the day changed instead of his whole career. Everyone in a shared league needs this version: an older app stops and asks to update instead of reading the league wrong.",
+	},
+	{
 		n: 1084,
 		date: "2026-12-06",
 		text: "College: on the College side the whole menu is college now. Free Agents is Recruiting (the Transfer Portal in its weeks), Stay or Leave sits under it, Playoffs is Tournament, Top 25 is under League, and trades, the draft and other pro-only pages are gone from it. The Recruiting and Stay or Leave pages show the College side.",

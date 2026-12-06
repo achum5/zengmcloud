@@ -31,7 +31,7 @@ const reviver = (_key: string, value: unknown) => {
 		return -Infinity;
 	}
 	if (value === NAN) {
-		return NaN;
+		return Number.NaN;
 	}
 	return value;
 };
@@ -59,6 +59,43 @@ export const deserializeChangeset = (serialized: string): any =>
 // plain: they save little, and leaving them alone keeps the transport's
 // synchronous entry parsing untouched.
 const GZIP_PREFIX = "GZ1:";
+
+// WHICH BUILDS CAN READ A PAYLOAD.
+//
+// A league mate on an older build reads whatever the room sends with the
+// code it has, and some of it that code reads wrong: a school's row in the
+// teams store is a pro team to a build from before schools moved there (DB
+// version 102), and a player sent as his changed fields (fieldPaths.ts
+// PatchSet) is no player at all. Nothing used to stop that - sync had no
+// build check - so an out-of-date phone could write schools into its league
+// as pro teams.
+//
+// So a version's payload says which format it is in: "GZ<n>:" (gzipped) or
+// "PJ<n>:" (plain JSON, where the browser can't gzip). Format 1 is "GZ1:" and
+// unmarked JSON, the only formats there were. A build reads the formats up to
+// its own SYNC_FORMAT and stops at a newer one (NewerAppNeededError), and the
+// sync engine has the page load the new build before anything is applied.
+// Builds from before this check read any "GZ<n>:" other than "GZ1:" as plain
+// JSON, fail to parse it, and stay put until they update - also without
+// applying anything.
+//
+// Bump SYNC_FORMAT whenever a newer build sends something an older one would
+// read wrong.
+//   2: players as patches; schools as rows of the pro stores (DB 102).
+export const SYNC_FORMAT = 2;
+
+const FORMAT_PREFIX = /^(GZ|PJ)(\d+):/;
+
+export class NewerAppNeededError extends Error {
+	format: number;
+	constructor(format: number) {
+		super(
+			`This league's data needs a newer version of the app (format ${format})`,
+		);
+		this.name = "NewerAppNeededError";
+		this.format = format;
+	}
+}
 
 // Safari only got these in 16.4, so every use is feature-checked and falls back
 // to plain JSON (the format is self-describing, so a mixed room still works).
@@ -88,21 +125,29 @@ const base64ToBytes = (base64: string): Uint8Array => {
 // Compress an already-serialized changeset for shipping as bulk chunks. Returns
 // the input unchanged when compression is unavailable or fails, so a publish can
 // never be blocked by it - the reader detects the format either way.
+//
+// `format`: the payload's SYNC_FORMAT (1, the default, for anything that isn't
+// a sync version: those keep "GZ1:" and plain JSON).
 export const compressSerialized = async (
 	serialized: string,
+	format = 1,
 ): Promise<string> => {
+	const plain = format > 1 ? `PJ${format}:${serialized}` : serialized;
 	if (!compressionSupported()) {
-		return serialized;
+		return plain;
 	}
 	try {
 		const stream = new Blob([serialized])
 			.stream()
 			.pipeThrough(new CompressionStream("gzip"));
 		const buffer = await new Response(stream).arrayBuffer();
-		return GZIP_PREFIX + bytesToBase64(new Uint8Array(buffer));
+		return (
+			(format > 1 ? `GZ${format}:` : GZIP_PREFIX) +
+			bytesToBase64(new Uint8Array(buffer))
+		);
 	} catch (error) {
 		console.error("Sync payload compression failed; sending plain", error);
-		return serialized;
+		return plain;
 	}
 };
 
@@ -112,10 +157,19 @@ export const compressSerialized = async (
 export const decompressSerialized = async (
 	payload: string,
 ): Promise<string> => {
-	if (!payload.startsWith(GZIP_PREFIX)) {
+	const marked = FORMAT_PREFIX.exec(payload.slice(0, 12));
+	if (!marked) {
 		return payload;
 	}
-	const stream = new Blob([base64ToBytes(payload.slice(GZIP_PREFIX.length))])
+	const format = Number(marked[2]);
+	if (format > SYNC_FORMAT) {
+		throw new NewerAppNeededError(format);
+	}
+	const body = payload.slice(marked[0].length);
+	if (marked[1] === "PJ") {
+		return body;
+	}
+	const stream = new Blob([base64ToBytes(body)])
 		.stream()
 		.pipeThrough(new DecompressionStream("gzip"));
 	return await new Response(stream).text();

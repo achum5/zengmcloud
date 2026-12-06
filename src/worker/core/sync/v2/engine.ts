@@ -7,6 +7,7 @@ import {
 	compressSerialized,
 	decompressSerialized,
 	deserializeChangeset,
+	NewerAppNeededError,
 	serializeChangeset,
 } from "../serialize.ts";
 import {
@@ -311,6 +312,9 @@ export class SyncEngineV2 {
 	// inflating it to fire the cycle sooner also raced the ladder to its 15s
 	// rung after two timeouts - lengthening exactly the stalls it meant to cut.
 	private lastCatchupFailureWasTimeout = false;
+	// A version in a format this build can't read (serialize.ts SYNC_FORMAT):
+	// nothing more is read or applied until the page loads the new build.
+	private needsNewerApp: number | undefined;
 	// The step (delta@N / state) the last failure died on, and how many times in
 	// a row it has died there. The SAME read failing twice is ~16s of proof the
 	// channel is wedged rather than blipping, which is what earns the faster
@@ -1762,7 +1766,11 @@ export class SyncEngineV2 {
 	}
 
 	private async doCatchUp(hintState?: V2StateDoc): Promise<boolean> {
-		if (this.stopped || !this.transport.fetchRoomV2State) {
+		if (
+			this.stopped ||
+			!this.transport.fetchRoomV2State ||
+			this.needsNewerApp !== undefined
+		) {
 			return false;
 		}
 		// Same wall as the apply layer, hit BEFORE any network work: remote
@@ -2255,6 +2263,14 @@ export class SyncEngineV2 {
 			}
 			return false;
 		} catch (error) {
+			if (error instanceof NewerAppNeededError) {
+				// Not a failure to retry: this build can't read the room any more.
+				this.needsNewerApp = error.format;
+				syncDebugLog("v2:needs-newer-app", { format: error.format, step });
+				this.clearCatchUpProgress();
+				void toUI("syncNeedsNewerApp", []).catch(() => {});
+				return false;
+			}
 			syncDebugLog("v2:catchup-failed", { error: String(error), step });
 			// A TIMED-OUT read is the wedge signature (the pointer push worked, the
 			// read hangs). It used to count DOUBLE on the streak so the cycle would
@@ -2529,8 +2545,7 @@ export class SyncEngineV2 {
 			return found;
 		}
 		return (await outbox.takeNotifications(id)) as
-			| SyncNotification[]
-			| undefined;
+			SyncNotification[] | undefined;
 	}
 
 	private async doDrain(): Promise<boolean> {
@@ -3016,6 +3031,21 @@ export class SyncEngineV2 {
 			return;
 		}
 		for (const entry of pending) {
+			// Its patches were made from the copy before the restore: whole.
+			let unpatched = false;
+			for (const change of entry.changeset.changes) {
+				if (change.type === "put" && change.patch !== undefined) {
+					delete change.patch;
+					unpatched = true;
+				}
+			}
+			if (unpatched) {
+				try {
+					await this.updatePending(entry);
+				} catch {
+					// Kept in memory as whole either way for this publish.
+				}
+			}
 			try {
 				await reapplyOwnChangesLocally(entry.changeset.changes);
 			} catch (error) {
