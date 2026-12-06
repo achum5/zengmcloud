@@ -715,7 +715,12 @@ export type ArenaPaint = {
 	// The bowl built in Blender, drawn on the graphics card in place of the
 	// stands' pictures (see bowlGl.ts) - and the crowd in its seats, the
 	// seats' color.
-	bowl?: { data: Bowl; crowd: SeatedCrowd; seatColor: string };
+	bowl?: {
+		data: Bowl;
+		crowd: SeatedCrowd;
+		seatColor: string;
+		trimColor?: string;
+	};
 };
 
 // The court picture's plane: where the picture lies, in feet - the 2D
@@ -2892,6 +2897,7 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 	return {
 		crowd: arena.bowl.crowd,
 		seatColor: arena.bowl.seatColor,
+		trimColor: arena.bowl.trimColor,
 		full: seatsAt(tl, t),
 		// (The crowd behind each basket: its own, if it is up to more than
 		// the building is.)

@@ -1398,6 +1398,7 @@ const Court3D = ({
 					night,
 				),
 				seatColor: arenaSpecFor(h).stands.seat,
+				trimColor: arenaSpecFor(h).stands.trim ?? h?.colors?.[0],
 			};
 		},
 		// eslint-disable-next-line react-hooks/exhaustive-deps

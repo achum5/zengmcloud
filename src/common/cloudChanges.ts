@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1077,
+		date: "2026-12-06",
+		text: "College 3D games: schools with 15,000 to 18,000 seats now play in an arena built from a real one. It has a low dark wall around the floor, tunnels at the corners, railings down the aisles behind the baskets, white box fronts, a club level above them, and a steep upper deck. The school it was built from plays in its own copy in its colors. Every other school that size, and every school in the biggest arena except the one it was built from, gets a neutral copy with grey seats.",
+	},
+	{
 		n: 1076,
 		date: "2026-12-06",
 		text: "3D games: real alley-oops in the half court. A cutter or roller going up for a dunk now gets the pass as a lob thrown up over the passer's head, caught up in the air at the top of his jump, about as often as NBA teams throw them (a little over two a game). Before, half-court alley-oops almost never happened, and the few there were came off a chest pass.",

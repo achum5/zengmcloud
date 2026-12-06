@@ -24,6 +24,10 @@
 #     last rows, a level of glass-fronted rooms with a row of benches out in
 #     front of them, under a canopy of SLATS with a TAN_EDGE (see bowl.py).
 
+# The seats of the neutral copies (see school-* below), the game's as well
+# (arenaSpec.ts NEUTRAL_SEAT).
+NEUTRAL_SEAT = "#3d4048"
+
 ARENAS = {
     # TD Garden, Boston (1995-): the Loge all round (16-26 rows), the club
     # and suite levels (5 and 6) each fronted by a ribbon board, the
@@ -121,8 +125,55 @@ for _tier, _spec in {
             "tables": False,
         },
     },
-    # 2, 15,000-18,000: two decks, one ring of suites.
-    2: {"LR": 22, "SUITES": 1, "UR": 20},
+    # 2, 15,000-18,000: the Kohl Center's (Alex's seat views and chart,
+    # 2026-12-06, arenas/college/2-big-kohl) - its own twin's (MAD) and
+    # every school's that size. Along the floor no screens, a low dark wall;
+    # the lower bowl's rows (A-T and the floor rows) all round, none at each
+    # corner's first ten (a gap in to the floor - the chart's white wedges);
+    # behind each basket the rows pulled out on risers, an aluminium rail
+    # each side of each aisle, a loop at every row. Over the lower bowl
+    # boxes fronted in white panels (the school's color in them), glass
+    # behind; their slab's face the first ribbon. Over it the 200s - nine
+    # rows - a walkway behind them under glass boxes, a dark column at each
+    # aisle; that slab's face the second ribbon. The 300s over it, set back,
+    # steep, ending at a grey block wall (a door at each aisle) under a dark
+    # soffit; the dark roof's trusses over all. Two copies (Alex,
+    # 2026-12-06): this one neutral (grey seats) for every school that size,
+    # school-MAD below its twin's own (its red seats).
+    2: {
+        "RC": 6.0,
+        "END_BACK": 15.0,
+        "WALL": "plain",
+        "WALL_H": 1.6,
+        "Z0": 0.6,
+        "LR": 25,
+        "FLOOR_ROWS": (5, 0.45),
+        "LRISE": (0.9, 0.012),
+        "TUNNELS": False,
+        "CORNER_VOIDS": {"rows": 10, "front": 28.0, "back": 12.0},
+        "END_RAILS": True,
+        "SUITES": 1,
+        "BOX_PANELS": True,
+        "TIER2": {"rows": 9, "rd": 2.75, "rise": 1.7, "glass": 9.5},
+        "UR": 12,
+        "URD": 2.7,
+        "URISE": (1.95, 0.02),
+        "VOMS": False,
+        "TOP": "soffit",
+        "SOFFIT": {"over": 3, "high": 10.0},
+        "ROOF_GAP": 26.0,
+        "COLUMN_MAT": "fascia",
+        "SEAT": NEUTRAL_SEAT,
+        # (The chart's sections: the lower bowl's 106-110 along each side,
+        # 108 at center court; two behind one basket (101-102), three
+        # behind the other (114-116); three round each corner. The 200s:
+        # four along each side, the 300s five.)
+        "AISLES": {
+            "lower": {"x": (2.0, 32.0, 62.0, 92.0), "yl": (11.0, 39.0), "yr": (25.0,), "corner": 2},
+            "mid": {"x": (17.0, 47.0, 77.0), "yl": (11.0, 39.0), "yr": (25.0,), "corner": 2},
+            "upper": {"x": (-5.5, 29.5, 64.5, 99.5), "yl": (11.0, 39.0), "yr": (25.0,), "corner": 2},
+        },
+    },
     # 3, 12,500-15,000: one deep bowl, a cross aisle round it.
     3: {"LR": 24, "SUITES": 0, "UR": 15, "URISE": (1.9, 0.02)},
     # 4, 10,500-12,500: the same, smaller.
@@ -132,6 +183,13 @@ for _tier, _spec in {
     5: {"LR": 18, "SUITES": 0, "UR": 16, "UPPER_WRAP": 1.0},
 }.items():
     ARENAS[f"college{_tier}"] = {"ROOF_MIN": 112.0, **_spec}
+
+# Each real college building twice (Alex, 2026-12-06): college<tier> the
+# neutral copy every school that size plays in, school-<abbrev> its twin's
+# own in the school's colors (bowlData.ts COLLEGE_BOWLS; the seats' color
+# is the game's - arenaSpec.ts - but the bake's light off them is in the
+# file). Rupp's (college1) was baked with dark seats: one file serves both.
+ARENAS["school-MAD"] = {**ARENAS["college2"], "SEAT": "#a5141f"}
 
 
 def arena_spec(key):

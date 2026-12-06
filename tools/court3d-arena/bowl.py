@@ -56,7 +56,7 @@ COURT_W = 94.0
 # or, in a real building with floor seats behind the baskets, ENDS["back"]:
 # see FLOOR SEATS below), round at the corners (RC).
 ENDS = SPEC.get("ENDS")
-END_BACK = ENDS["back"] if ENDS else 13.0
+END_BACK = ENDS["back"] if ENDS else SPEC.get("END_BACK", 13.0)
 X0, X1, Y0, Y1 = -END_BACK, COURT_W + END_BACK, -12.0, 62.0
 RC = SPEC.get("RC", 8.0)
 
@@ -150,6 +150,26 @@ for i, s in enumerate(SEGS):
     if s[0] == "arc":
         AISLES.append(SEG_U[i] + s[1] / 2)
 AISLES.sort()
+# (AISLES - a real building's own, deck by deck: "lower", "mid" (a seated
+# tier over the first suites - see TIER2) and "upper", each with x (along
+# both sides), yl / yr (across the left / right end) and corner (down the
+# middle of each corner). Left out: the made-up one's, the same on each.)
+_AS = SPEC.get("AISLES")
+
+
+def aisle_set(k):
+    if not _AS or k not in _AS:
+        return None
+    a = _AS[k]
+    out = [f(x) for x in a.get("x", ()) for f in (u_of_x_far, u_of_x_near)]
+    out += [u_of_y_left(y) for y in a.get("yl", ())] + [u_of_y_right(y) for y in a.get("yr", ())]
+    k = a.get("corner", 0)
+    out += [SEG_U[i] + s[1] * j / (k + 1) for i, s in enumerate(SEGS) if s[0] == "arc" for j in range(1, k + 1)]
+    return sorted(out)
+
+
+AISLES = aisle_set("lower") or AISLES
+MID_AISLES = aisle_set("mid") or AISLES
 AW = 3.4
 # Round a corner the rows are long (a row at the back of the upper deck
 # goes 190 ft round one): more aisles there - in the upper deck a sixth of
@@ -157,7 +177,7 @@ AW = 3.4
 # row CORNER_ROW0 up.
 UPPER_EXTRA, LOWER_EXTRA = [], []
 for i, s in enumerate(SEGS):
-    if s[0] == "arc":
+    if s[0] == "arc" and not _AS:
         UPPER_EXTRA += [SEG_U[i] + s[1] / 6, SEG_U[i] + s[1] * 5 / 6]
         LOWER_EXTRA += [SEG_U[i] + s[1] / 4, SEG_U[i] + s[1] * 3 / 4]
 # (UPPER_WRAP - a college building's: the upper deck along the sides only,
@@ -177,22 +197,34 @@ def in_upper_hole(u, pad=0.0):
     return any(abs(((u - c + L / 2) % L) - L / 2) < hw + pad for c, hw in UPPER_HOLES)
 
 
-UPPER_AISLES = sorted(a for a in AISLES + UPPER_EXTRA if not in_upper_hole(a, AW))
+UPPER_AISLES = sorted(a for a in (aisle_set("upper") or AISLES) + UPPER_EXTRA if not in_upper_hole(a, AW))
 CORNER_ROW0 = 5
 # Tunnels into the lower bowl, each on an aisle.
 TUNNELS = [u_of_x_far(8), u_of_x_far(86), u_of_x_near(8), u_of_x_near(86), u_of_y_left(25), u_of_y_right(25)]
+# (TUNNELS False - a real building whose lower bowl has none: its ways in
+# are at the corners, see CORNER_VOIDS.)
+if SPEC.get("TUNNELS") is False:
+    TUNNELS = []
 TW = 9.0
 
 # THE LOWER BOWL: the LED wall, then the rows.
-WALL_H = 3.6
+# (WALL_H, Z0: a real building's front wall, and its first row's tread, lower.)
+WALL_H = SPEC.get("WALL_H", 3.6)
 CAP = 0.9
 LR = SPEC.get("LR", 20)
 RD = SPEC.get("RD", 2.85)
 LRISE = SPEC.get("LRISE", (1.12, 0.034))
 D = [CAP + r * RD for r in range(LR + 1)]
-Z = [1.9]
+Z = [SPEC.get("Z0", 1.9)]
+# (FLOOR_ROWS - the Kohl Center's: its first rows (AA-EE) on the floor's
+# own low risers, each so much higher than the one in front; the rest as
+# LRISE has them, from there.)
+_FR = SPEC.get("FLOOR_ROWS", (0, 0.0))
 for r in range(1, LR):
-    Z.append(Z[-1] + LRISE[0] + LRISE[1] * r)
+    if r < _FR[0]:
+        Z.append(Z[-1] + _FR[1])
+    else:
+        Z.append(Z[-1] + LRISE[0] + LRISE[1] * (r - _FR[0] if _FR[0] else r))
 ZW = Z[-1] + 1.4  # the walkway round the top of it
 T_ROW0, T_ROW1 = 8, 13  # a tunnel comes up through these rows
 # THE SUITES: two levels, each a ribbon board along the slab over it.
@@ -220,6 +252,23 @@ SL2 = suite_level(SL1["zc"] + 4.2)
 SLS = [SL1, SL2][:SUITES]
 CROSS = SPEC.get("CROSS", 4.6)
 ZU = SLS[-1]["zc"] + 4.2 if SLS else ZW + CROSS
+# TIER2 (the Kohl Center's): over the first suites' slab - its ribbon board
+# the front of it - a tier of seats (`rows`, each `rd` deep and `rise`
+# higher), a walkway behind them under a second slab, boxes behind glass
+# along the walkway (a column at each aisle), the second ribbon board on
+# that slab's face; the upper deck over it, set back that far (DBU).
+T2 = SPEC.get("TIER2")
+DBU = DB  # the upper deck's front: its ribbon board's face
+if T2:
+    T2_ZB = SL1["zc"] + 4.2
+    TR, TRD, TRISE = T2["rows"], T2["rd"], T2["rise"]
+    TD = [DB + T2.get("front", 1.5) + r * TRD for r in range(TR + 1)]
+    TZ = [T2_ZB + 1.0 + r * TRISE for r in range(TR)]
+    T2_ZW = TZ[-1] + 1.3
+    DBU = TD[TR] + T2.get("over", 1.0)
+    T2_DG = DBU + T2.get("walk", 6.5)
+    T2_ZC = T2_ZW + T2.get("glass", 9.0)
+    ZU = T2_ZC + 4.2
 # THE UPPER DECK.
 UR = SPEC.get("UR", 18)
 URD = SPEC.get("URD", 2.75)
@@ -227,7 +276,7 @@ URISE = SPEC.get("URISE", (1.75, 0.02))
 # (A walkway across the front of it, behind the rail: the way along to the
 # tunnels at the foot of its sections.)
 UFRONT = 4.0
-UD = [DB + UFRONT + r * URD for r in range(UR + 1)]
+UD = [DBU + UFRONT + r * URD for r in range(UR + 1)]
 UZ = [ZU + 1.0]
 for r in range(1, UR):
     UZ.append(UZ[-1] + URISE[0] + URISE[1] * r)
@@ -407,6 +456,13 @@ MATS = {
     "slats": mat_diffuse("slats", hexrgb(SPEC.get("SLATS", "#b9a27a"))),
     "tanEdge": mat_diffuse("tanEdge", hexrgb(SPEC.get("TAN_EDGE", "#cdb98f"))),
     "leather": mat_diffuse("leather", hexrgb("#6e3b22"), 0.6),
+    # (The Kohl Center's: its grey block walls, the white panels along the
+    # boxes' fronts and the school's color in them - the game's is the home
+    # school's - and the aluminium rails behind the baskets.)
+    "brick": mat_diffuse("brick", hexrgb(SPEC.get("BRICK", "#56524c"))),
+    "panel": mat_diffuse("panel", hexrgb(SPEC.get("PANEL", "#d8d5cf"))),
+    "trim": mat_diffuse("trim", hexrgb(SPEC.get("TRIM", "#b0101e"))),
+    "alum": mat_diffuse("alum", hexrgb("#a9adb2"), 0.5),
 }
 for k in ("ribbon", "wall", "end", "court"):
     p = os.path.join(ASSETS, k + ".png")
@@ -501,10 +557,44 @@ def cut(us, holes):
 # The LED wall and its cap.
 # (WALL "plain" - TD Garden: no screens round the floor, a plain dark wall
 # under the front row.)
+def side_poly(name, u, pts_dz):
+    acc(name).poly([P(u, d, z) for d, z in pts_dz])
+
+
+# CORNER_VOIDS (a real building's - the Kohl Center's, its chart and seat
+# views): at each corner no seats in the first `rows` rows - the floor runs
+# on in under the rows behind, a way in and out at floor level - the gap
+# `front` ft across at the front, `back` at its back (the sections either
+# side of it end in steps down to the floor).
+CV = SPEC.get("CORNER_VOIDS")
+CV_U = [SEG_U[i] + s[1] / 2 for i, s in enumerate(SEGS) if s[0] == "arc"] if CV else []
+CV_ROWS = CV["rows"] if CV else 0
+
+
+def cv_hw(r):
+    # Half the gap's width (ft) at row r (LR: its back).
+    t = min(1.0, r / max(1, CV_ROWS - 1))
+    return (CV["front"] * (1 - t) + CV["back"] * t) / 2
+
+
+def cv_holes(r, d):
+    # Row r's gaps, in u, as far out as d.
+    if not CV or r >= CV_ROWS:
+        return []
+    return [(c, feet_to_u(c, d, cv_hw(r))) for c in CV_U]
+
+
+def feet_to_u(u, d, ft):
+    # So many feet along a row as far out as d, at u, in u.
+    a, b = P(u - 0.05, d, 0), P(u + 0.05, d, 0)
+    return ft * 0.1 / max(1e-6, math.hypot(b[0] - a[0], b[1] - a[1]))
+
+
 # (WALL_X - Rupp: the screens only along each side, between these x; the
 # corners and the ends a plain dark wall.)
 if SPEC.get("WALL") == "plain":
-    band("fascia", ALL, 0, 0.0, 0, WALL_H)
+    for run in cut(ALL, cv_holes(0, 0.0)) if CV else [ALL]:
+        band("fascia", run, 0, 0.0, 0, WALL_H)
 elif SPEC.get("WALL_X"):
     _wx0, _wx1 = SPEC["WALL_X"]
     _sides = [(u_of_x_far(_wx0), u_of_x_far(_wx1)), (u_of_x_near(_wx1), u_of_x_near(_wx0))]
@@ -514,16 +604,43 @@ elif SPEC.get("WALL_X"):
         band("fascia", run, 0, 0.0, 0, WALL_H)
 else:
     band("wall", WALL_ALL, 0, 0.0, 0, WALL_H, period=BOARD_P)
-band("black", ALL, 0, WALL_H, CAP, WALL_H)
-band("riser", ALL, CAP, WALL_H, CAP, Z[0])
+for run in cut(ALL, cv_holes(0, 0.0)) if CV else [ALL]:
+    band("black", run, 0, WALL_H, CAP, WALL_H)
+    band("riser", run, CAP, WALL_H, CAP, Z[0])
 tunnel_holes = [(t, TW / 2) for t in TUNNELS]
 for r in range(LR):
-    holes = tunnel_holes if T_ROW0 <= r < T_ROW1 else []
+    dm = (D[r] + D[r + 1]) / 2
+    holes = (tunnel_holes if T_ROW0 <= r < T_ROW1 else []) + cv_holes(r, dm)
     runs = cut(ALL, holes) if holes else [ALL]
     for run in runs:
         band("tread", run, D[r], Z[r], D[r + 1], Z[r])
-        if r + 1 < LR:
+    if r + 1 < LR:
+        dn = (D[r + 1] + D[r + 2]) / 2
+        nholes = (tunnel_holes if T_ROW0 <= r < T_ROW1 else []) + cv_holes(r + 1, dn)
+        for run in cut(ALL, nholes) if nholes else [ALL]:
             band("riser", run, D[r + 1], Z[r], D[r + 1], Z[r + 1])
+    if CV and r < CV_ROWS:
+        # The gap: its floor, the steps' ends either side of it, and - where
+        # the row behind runs on over it - that row's front down to the floor.
+        for c, hu in cv_holes(r, dm):
+            band("tunnelFloor", samples(c - hu, c + hu, 2.0), D[r], 0.0, D[r + 1], 0.0)
+            if r == 0:
+                band("tunnelFloor", samples(c - hu, c + hu, 2.0), 0.0, 0.0, D[0], 0.0)
+            for e in (c - hu, c + hu):
+                side_poly("riser", e, [(D[r], 0.0), (D[r + 1], 0.0), (D[r + 1], Z[r]), (D[r], Z[r])])
+            if r == 0:
+                for e in (c - hu, c + hu):
+                    side_poly("riser", e, [(0.0, 0.0), (D[0], 0.0), (D[0], Z[0]), (0.0, Z[0])])
+            nh = cv_holes(r + 1, (D[r + 1] + D[min(LR, r + 2)]) / 2) if r + 1 < CV_ROWS else []
+            nh = [h for h in nh if abs(h[0] - c) < 1e-6]
+            if nh:
+                c2, hu2 = nh[0]
+                for a, b in ((c - hu, c2 - hu2), (c2 + hu2, c + hu)):
+                    if b - a > 1e-4:
+                        band("riser", samples(a, b, 2.0), D[r + 1], 0.0, D[r + 1], Z[r])
+            else:
+                # (Its back: the row behind's front, floor to tread.)
+                band("riser", samples(c - hu, c + hu, 2.0), D[r + 1], 0.0, D[r + 1], Z[r])
 # The riser up to the walkway, its glass rail, the walkway.
 band("riser", ALL, D[LR], Z[-1], D[LR], ZW)
 band("rail", ALL, D[LR], ZW, D[LR], ZW + 3.0)
@@ -532,10 +649,6 @@ band("concrete", ALL, D[LR], ZW, DB, ZW)
 
 # The tunnels: a trench up through rows 8-12, under the rows over it to
 # the lit concourse.
-def side_poly(name, u, pts_dz):
-    acc(name).poly([P(u, d, z) for d, z in pts_dz])
-
-
 EXITS = []  # (x, y, z of its middle, the way it faces (fx, fy)): see exit_sign
 ZT = Z[T_ROW0 - 1]
 DT0 = D[T_ROW0]
@@ -566,10 +679,6 @@ MATS["tunnelFloor"] = MATS["concrete"]
 
 
 # Aisles: a step halfway up each row, and a light on each step.
-def feet_to_u(u, d, ft):
-    # So many feet along a row as far out as d, at u, in u.
-    a, b = P(u - 0.05, d, 0), P(u + 0.05, d, 0)
-    return ft * 0.1 / max(1e-6, math.hypot(b[0] - a[0], b[1] - a[1]))
 
 
 def arc_us(u, hw, d):
@@ -585,6 +694,8 @@ for a in AISLES + LOWER_EXTRA:
             continue
         if a in LOWER_EXTRA and r < CORNER_ROW0:
             continue
+        if any(abs(((a - c + L / 2) % L) - L / 2) < hu + feet_to_u(a, D[r], AW) for c, hu in cv_holes(r, D[r + 1]) + cv_holes(r + 1, D[r + 1])):
+            continue
         rise = Z[r + 1] - Z[r]
         dm = D[r] + RD * 0.5 + 0.2
         us = arc_us(a, AW / 2, (dm + D[r + 1]) / 2)
@@ -593,6 +704,24 @@ for a in AISLES + LOWER_EXTRA:
         band("riser", us, dm, Z[r], dm, Z[r] + rise / 2)
         band("stepLight", lit, dm - 0.02, Z[r] + 0.05, dm - 0.02, Z[r] + 0.25)
         band("stepLight", lit, D[r + 1] - 0.02, Z[r] + rise / 2 + 0.05, D[r + 1] - 0.02, Z[r] + rise / 2 + 0.25)
+
+# END_RAILS (the Kohl Center's: the rows behind each basket are pulled out
+# on risers, a bright aluminium rail each side of each aisle, a loop at the
+# end of every row - two posts and a bar - from the floor up the whole
+# section): made with the steel, once pipe() is.
+END_RAIL_LOOPS = []  # (from, to): each a pipe
+if SPEC.get("END_RAILS"):
+    for a in AISLES:
+        _, (nx, ny), _ = base(a)
+        if abs(nx) < 0.99:
+            continue  # (along the ends only)
+        for r in range(LR - 1):
+            for sd in (-1, 1):
+                for d0, d1 in ((D[r] + 0.25, D[r + 1] - 0.25),):
+                    e = a + sd * feet_to_u(a, d0, AW / 2 + 0.12)
+                    p0, p1 = P(e, d0 + 0.2, Z[r]), P(e, d1, Z[r])
+                    t0, t1 = (p0[0], p0[1], Z[r] + 2.7), (p1[0], p1[1], Z[r] + 2.7)
+                    END_RAIL_LOOPS += [(p0, t0), (p1, t1), (t0, t1)]
 
 
 # ---- FLOOR SEATS behind the baskets (ENDS - TD Garden) ----
@@ -776,6 +905,16 @@ def suites(sl, ribbon_mat):
     # (BOXES: the first level's front a solid wall, the boxes' panels.)
     if BOXES and sl is SL1:
         band("boxFront", ALL, DB, zb, DB, za + 2.6)
+    elif SPEC.get("BOX_PANELS") and sl is SL1:
+        # (BOX_PANELS - the Kohl Center's: the boxes along the top of the
+        # lower bowl fronted in white panels, a row of the school's color
+        # in each, a thin rail on top.)
+        band("panel", ALL, DB, zb, DB, za + 2.4)
+        band("panel", ALL, DB, za + 2.4, DB + 0.5, za + 2.4)
+        _run = run_at(DB - 0.06)
+        for sft in np.arange(1.4, _run[-1] - 1.0, 3.6):
+            strip("trim", _run, sft, sft + 2.4, DB - 0.06, za + 0.4, DB - 0.06, za + 1.6)
+        band("rail", ALL, DB + 0.25, za + 2.4, DB + 0.25, za + 3.4)
     else:
         band("fascia", ALL, DB, zb, DB, za + 1.3)
         band("rail", ALL, DB, za + 1.3, DB, za + 3.6)
@@ -868,9 +1007,49 @@ if not SLS:
     band("fascia", ALL, DB, ZW, DB, ZW + 0.4)
     band("ribbon", RIB_ALL, DB, ZW + 0.4, DB, ZW + 3.8, period=BOARD_P)
     band("fascia", ALL, DB, ZW + 3.8, DB, ZU)
+T2_STEPS = []  # (aisle u, row): see the aisles' steps
+if T2:
+    # The tier: its front rail over the ribbon, the treads and risers.
+    band("rail", ALL, DB + 0.3, T2_ZB, DB + 0.3, T2_ZB + 2.8)
+    band("tread", ALL, DB, T2_ZB, TD[0], T2_ZB)
+    band("riser", ALL, TD[0], T2_ZB, TD[0], TZ[0])
+    for r in range(TR):
+        band("tread", ALL, TD[r], TZ[r], TD[r + 1], TZ[r])
+        band("riser", ALL, TD[r + 1], TZ[r], TD[r + 1], TZ[r + 1] if r + 1 < TR else T2_ZW)
+    for a in MID_AISLES:
+        for r in range(TR - 1):
+            dm = TD[r] + TRD * 0.5 + 0.2
+            us = arc_us(a, AW / 2, (dm + TD[r + 1]) / 2)
+            band("concrete", us, dm, TZ[r] + TRISE / 2, TD[r + 1], TZ[r] + TRISE / 2)
+            band("riser", us, dm, TZ[r], dm, TZ[r] + TRISE / 2)
+            band("stepLight", arc_us(a, 0.2, dm), dm - 0.02, TZ[r] + 0.05, dm - 0.02, TZ[r] + 0.25)
+    # The walkway behind it, the boxes' glass, the slab over them and its
+    # face - the second ribbon board.
+    band("tread", ALL, TD[TR], T2_ZW, T2_DG, T2_ZW)
+    band("glass", ALL, T2_DG, T2_ZW, T2_DG, T2_ZC)
+    bands("suiteFloor", ALL, T2_DG + SUITE_DEPTH, T2_ZW, T2_DG, T2_ZW, 4)
+    bands("suiteCeil", ALL, T2_DG, T2_ZC, T2_DG + SUITE_DEPTH, T2_ZC, 4)
+    rooms(T2_DG, T2_ZW, T2_ZC, True)
+    band("fascia", ALL, DBU, T2_ZC, T2_DG, T2_ZC)
+    band("fascia", ALL, DBU, T2_ZC, DBU, T2_ZC + 0.4)
+    band("ribbon", RIB_ALL, DBU, T2_ZC + 0.4, DBU, T2_ZC + 3.8, period=BOARD_P)
+    band("fascia", ALL, DBU, T2_ZC + 3.8, DBU, ZU)
+    for a in MID_AISLES:
+        COLUMNS.append((a, T2_ZW, T2_ZC, T2_DG - 0.9))
+    # (Downlights in the slab over the walkway.)
+    _run = run_at(TD[TR] + 3.0)
+    for sft in np.arange(6.0, _run[-1], 12.0):
+        uc = u_at(_run, sft)
+        du = feet_to_u(uc, TD[TR] + 3.0, 0.3)
+        band("suiteLight", [uc - du, uc + du], TD[TR] + 2.7, T2_ZC - 0.05, TD[TR] + 3.3, T2_ZC - 0.05)
+    for sft in np.arange(12.0, _run[-1], 24.0):
+        x, y, _ = P(u_at(_run, sft), TD[TR] + 3.0, 0)
+        SUITE_LAMPS.append((x, y, T2_ZC - 0.3, 0.6, None))
 # The ribbon boards' heights (the game's score goes on the first): the
 # suites' slabs, or the cross aisle's.
 RIBBONS = [(sl["zc"] + 0.4, sl["zc"] + 3.8) for sl in SLS] or [(ZW + 0.4, ZW + 3.8)]
+if T2:
+    RIBBONS = [RIBBONS[0], (T2_ZC + 0.4, T2_ZC + 3.8)]
 RIBBONS = (RIBBONS * 2)[:2]
 
 # ---- The upper deck ----
@@ -920,14 +1099,18 @@ def wrapped(holes):
     return [(c + k, hw) for c, hw in holes for k in (-L, 0.0, L)]
 
 
+# (VOMS False - a real building whose upper deck has no tunnels at its
+# front: the way in is the concourse behind its top row.)
+if SPEC.get("VOMS") is False:
+    VOMS, VOM_SEATS = [], []
 VOMS = [v for v in VOMS if not in_upper_hole(v[0], VW)]
 VOM_SEATS = [v for v in VOM_SEATS if not in_upper_hole(v[0], VW)]
 vom_cut = wrapped(VOMS)
 UPPER = cut(ALL, UPPER_HOLES) if UPPER_HOLES else [ALL]
 for run in UPPER:
-    band("green" if BOXES else "fascia", run, DB, ZU, DB, ZU + 1.6)
-    band("rail", run, DB, ZU + 1.6, DB, ZU + 4.2)
-    band("tread", run, DB, ZU, UD[0], ZU)
+    band("green" if BOXES else "fascia", run, DBU, ZU, DBU, ZU + 1.6)
+    band("rail", run, DBU, ZU + 1.6, DBU, ZU + 4.2)
+    band("tread", run, DBU, ZU, UD[0], ZU)
 for run in cut(ALL, vom_cut + UPPER_HOLES):
     band("riser", run, UD[0], ZU, UD[0], UZ[0])
 for r in range(UR):
@@ -980,7 +1163,7 @@ for v, hu in VOMS:
     # mouth over the walkway.)
     PORTAL_LAMPS.append((P(v, (UD[0] + UDBACK) / 2, UZCEIL - 0.3), P(v, (UD[0] + UDBACK) / 2, ZU), (2.0, 6.0), "down"))
     PORTAL_LAMPS.append((P(v, UDBACK - 1.5, UZCEIL - 0.8), P(v, UDBACK, ZU + 2.0), (4.0, 1.0), "wall"))
-    PORTAL_LAMPS.append((P(v, UD[1], UZCEIL - 0.5), P(v, DB - 6, ZU - 4), (4.0, 2.0), "out"))
+    PORTAL_LAMPS.append((P(v, UD[1], UZCEIL - 0.5), P(v, DBU - 6, ZU - 4), (4.0, 2.0), "out"))
 # The back wall behind the top row, up to the roof.
 DTOP = UD[UR]
 ZP = UZ[-1]
@@ -1047,6 +1230,35 @@ if SPEC.get("TOP") == "rafters":
     RAFTER_POSTS = [u_at(_front, sft) for sft in np.arange(7.0, _front[-1], 14.0)]
     RAFTER_SEATS += [(DTOP + 3.2, ZBAR), (DRF + 2.3, ZR - 0.2)]
     ZCOVE = None
+elif SPEC.get("TOP") == "soffit":
+    # TOP "soffit" (the Kohl Center's): the top rows end at a wall of grey
+    # block (BRICK), the concourse's doors in it at each aisle; over the
+    # last few rows a dark soffit, downlights in it, its front a dark band;
+    # over that the dark up to the roof.
+    SOF = SPEC.get("SOFFIT", {})
+    DSF = DTOP - SOF.get("over", 3) * URD
+    ZSF = ZP + SOF.get("high", 10.5)
+    for run in UPPER:
+        band("brick", run, DTOP, ZP, DTOP, ZSF)
+    bands("fascia", ALL, DSF, ZSF, DTOP, ZSF, 3)
+    band("fascia", ALL, DSF, ZSF, DSF, ZSF + 2.5)
+    band("black", ALL, DSF, ZSF + 2.5, DTOP + 30, ZROOF)
+    # The doors: a dark opening at each aisle's top, an EXIT over it.
+    for a in UPPER_AISLES:
+        us = arc_us(a, 2.6, DTOP)
+        band("black", us, DTOP - 0.04, ZP, DTOP - 0.04, ZP + 7.2)
+        (_, _), (nx, ny), _ = base(a)
+        x, y, _ = P(a, DTOP - 0.3, 0)
+        EXITS.append((x, y, ZP + 8.0, -nx, -ny))
+    _run = run_at((DSF + DTOP) / 2)
+    for sft in np.arange(5.0, _run[-1], 10.0):
+        uc = u_at(_run, sft)
+        du = feet_to_u(uc, (DSF + DTOP) / 2, 0.3)
+        band("suiteLight", [uc - du, uc + du], (DSF + DTOP) / 2 - 0.3, ZSF - 0.05, (DSF + DTOP) / 2 + 0.3, ZSF - 0.05)
+    for sft in np.arange(10.0, _run[-1], 20.0):
+        x, y, _ = P(u_at(_run, sft), (DSF + DTOP) / 2, 0)
+        SUITE_LAMPS.append((x, y, ZSF - 0.3, 0.6, None))
+    ZCOVE = None
 else:
     for run in UPPER:
         band("concrete", run, DTOP, ZP, DTOP, ZP + 14)
@@ -1057,10 +1269,10 @@ else:
 # wall down its side, row by row.
 for c, hw in UPPER_HOLES:
     run = samples(c - hw, c + hw, 4.0)
-    band("concrete", run, DB, ZU, DB, ZU + 14)
-    band("black", run, DB, ZU + 14, DB + 30, ZROOF)
+    band("concrete", run, DBU, ZU, DBU, ZU + 14)
+    band("black", run, DBU, ZU + 14, DBU + 30, ZROOF)
     for e in (c - hw, c + hw):
-        side_poly("concrete", e, [(DB, ZU), (UD[0], ZU), (UD[0], ZU + 1.6), (DB, ZU + 1.6)])
+        side_poly("concrete", e, [(DBU, ZU), (UD[0], ZU), (UD[0], ZU + 1.6), (DBU, ZU + 1.6)])
         for r in range(UR):
             side_poly("concrete", e, [(UD[r], ZU), (UD[r + 1], ZU), (UD[r + 1], UZ[r]), (UD[r], UZ[r])])
         side_poly("concrete", e, [(DTOP, ZU), (DTOP + 30, ZU), (DTOP + 30, ZROOF), (DTOP, ZP + 14)])
@@ -1165,9 +1377,11 @@ for a in UPPER_AISLES:
             pipe("steel", (p[0], p[1], UZ[rows[k]]), p, 0.06, 4)
 for a, b, r in VOM_RAILS:
     pipe("steel", a, b, r, 4)
-for u, z0, z1 in COLUMNS:
+for a, b in END_RAIL_LOOPS:
+    pipe("alum", a, b, 0.06, 4)
+for u, z0, z1, *dc in COLUMNS:
     (_, _), (nx, ny), _ = base(u)
-    box("column", P(u, DB + 1.0, (z0 + z1) / 2), ((nx, ny, 0), (-ny, nx, 0), (0, 0, 1)), (0.65, 0.65, (z1 - z0) / 2))
+    box(SPEC.get("COLUMN_MAT", "column"), P(u, dc[0] if dc else DB + 1.0, (z0 + z1) / 2), ((nx, ny, 0), (-ny, nx, 0), (0, 0, 1)), (0.65, 0.65, (z1 - z0) / 2))
 GREEN_UPS = []  # (x, y, z) of each post's top: a green light up at the canopy
 for u in RAFTER_POSTS:
     (_, _), (nx, ny), _ = base(u)
@@ -1323,7 +1537,7 @@ for x, y, fx, fy in [
     speaker(x + fx * 0.3, y + fy * 0.3, SPEAKER_TOP, fx, fy)
 # The banners' pipe (see bannerData.ts: the banners hang from it over the
 # far side's upper deck), clamped under the bottom chords it crosses.
-BAN_Y = Y0 - DB - 18
+BAN_Y = Y0 - DBU - 18
 BATTEN_Z = ZROOF - 15.8
 pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
 for x in TRUSS_X:
@@ -1440,19 +1654,27 @@ for r in range(LR):
         holes += [(a, AW / 2 + 0.6) for a in LOWER_EXTRA]
     if T_ROW0 <= r < T_ROW1:
         holes += [(t, TW / 2 + 0.8) for t in TUNNELS]
+    if r < CV_ROWS:
+        holes += [(c, cv_hw(r) + 0.9) for c in CV_U]
     row_seats(D[r + 1] - 1.1, Z[r], holes, "lower")
 for sl in SLS:
     # (None where a box's column stands.)
-    col_holes = [(u, 1.3) for u, z0, _ in COLUMNS if abs(z0 - sl["za"]) < 0.01]
+    col_holes = [(u, 1.3) for u, z0, *_ in COLUMNS if abs(z0 - sl["za"]) < 0.01]
     for d, z, kind in ((DB + 3.0 - 1.1, sl["za"], "bal"), (sl["dg"] - 1.1, sl["zb2"], "bal")):
+        if SPEC.get("BOX_PANELS") and z == sl["zb2"]:
+            continue  # (one row in each box, at its front)
         row_seats(d, z, aisle_holes + (col_holes if z == sl["za"] else []), kind)
+if T2:
+    mid_holes = [(a, AW / 2 + 0.6) for a in MID_AISLES]
+    for r in range(TR):
+        row_seats(TD[r + 1] - 1.1, TZ[r], mid_holes, "bal")
 for r in range(UR):
     holes = [(a, AW / 2 + 0.6) for a in UPPER_AISLES] + [(c + k, hw + 0.6) for c, hw in UPPER_HOLES for k in (-L, 0.0, L)]
     row_seats(UD[r + 1] - 1.1, UZ[r], holes, "upper", VOM_SEATS if r < U_T1 else ())
 for d, z in RAFTER_SEATS:
     row_seats(d, z, [], "upper")
 SEATS += FLOOR_SEATS
-print("seats", len(SEATS))
+print("seats", len(SEATS), {k: sum(1 for st in SEATS if st[5] == k) for k in ("lower", "bal", "upper")})
 
 # THE SEAT, modeled (an arena's plastic seat, as the real refs have it):
 # its shell's back leant back, its back behind it and its top; the pan, its front rolled down; at its right the standard down
@@ -1714,7 +1936,7 @@ GAME_MATS = [
     "roof", "steel", "fixture", "portal", "banner0", "banner1", "ribbon",
     "wall", "tunnelFloor", "suiteAccent", "counter", "counterTop", "tv",
     "exitSign", "ceiling", "boxFront", "column", "green", "pilaster",
-    "slats", "tanEdge", "leather",
+    "slats", "tanEdge", "leather", "brick", "panel", "trim", "alum",
 ]
 SEE_THROUGH = {"glass", "rail"}
 KINDS = {"lower": 0, "bal": 1, "upper": 2}
