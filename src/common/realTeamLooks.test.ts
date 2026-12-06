@@ -5,7 +5,7 @@ import {
 	realTrophySchema,
 	splitRealTeamInfo,
 } from "./realTeamLooks.ts";
-import { realTeamInfoSchema } from "./types.ts";
+import { realSchoolInfoSchema, realTeamInfoSchema } from "./types.ts";
 
 // A team's real look, season by season, from Real Team Info: checked when
 // the file is loaded, and each part as last listed - or, a new season's,
@@ -170,6 +170,7 @@ describe("Real Team Info looks", () => {
 			shoes: undefined,
 			gear: undefined,
 			ball: undefined,
+			college: undefined,
 		});
 
 		// A trophy beside the teams: kept apart, a picture or nothing.
@@ -193,5 +194,20 @@ describe("Real Team Info looks", () => {
 				{ network: "ABC", logo: "logo.png", scoreBug: BUG },
 			]).success,
 		);
+	});
+
+	test("college schools in the same file, kept apart from the pro teams", () => {
+		const { teams, college } = splitRealTeamInfo({
+			BOS: { region: "Boston" },
+			college: {
+				schools: { CHH: { region: "North Carolina", name: "Tar Heels" } },
+				conferences: { ACC: { name: "Atlantic Coast", abbrev: "ACC" } },
+			},
+		});
+		assert.deepStrictEqual(teams, { BOS: { region: "Boston" } });
+		assert.isTrue(parse(teams).success);
+		const schools = realSchoolInfoSchema.safeParse(college);
+		assert.isTrue(schools.success);
+		assert.strictEqual(schools.data?.schools.CHH?.name, "Tar Heels");
 	});
 });

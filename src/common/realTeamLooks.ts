@@ -151,6 +151,9 @@ export const splitRealTeamInfo = (
 	shoes: unknown;
 	gear: unknown;
 	ball: unknown;
+	// The college schools and conferences (realSchoolInfoSchema), in the same
+	// file as the pro teams.
+	college: unknown;
 } => {
 	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
 		return {
@@ -160,13 +163,12 @@ export const splitRealTeamInfo = (
 			shoes: undefined,
 			gear: undefined,
 			ball: undefined,
+			college: undefined,
 		};
 	}
-	const { national, trophy, shoes, gear, ball, ...teams } = raw as Record<
-		string,
-		unknown
-	>;
-	return { teams, national, trophy, shoes, gear, ball };
+	const { national, trophy, shoes, gear, ball, college, ...teams } =
+		raw as Record<string, unknown>;
+	return { teams, national, trophy, shoes, gear, ball, college };
 };
 
 export type RealTeamLooks = {

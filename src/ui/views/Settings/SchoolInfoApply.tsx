@@ -32,7 +32,7 @@ const SchoolInfoApply = ({ disabled }: { disabled: boolean }) => {
 			<button
 				className="btn btn-secondary"
 				disabled={disabled || busy}
-				title="School and conference names, colors and logos from School Info in Global Settings"
+				title="School and conference names, colors and logos from the college part of Team Info in Global Settings"
 				onClick={async () => {
 					const proceed = await confirm(
 						"Replace this league's school and conference names, colors and logos (and rivalries, if it has them) with School Info's?",
