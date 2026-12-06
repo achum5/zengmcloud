@@ -258,6 +258,8 @@ test("the college Daily Schedule: tonight's games, the coach's school first, las
 			kind: "reg",
 		} as CollegeScheduleGame);
 	}
+	// The pros' next day, which tonight's college nights go with.
+	await idb.cache.schedule.put({ gid: 1, day: 30, homeTid: 0, awayTid: 1 });
 	// Each school's best player, for the cards of games to come.
 	for (const [pid, sid, ovr] of [
 		[200, 6, 50],
