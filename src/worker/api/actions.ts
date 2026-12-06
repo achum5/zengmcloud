@@ -17,6 +17,7 @@ import { isCollegeGid } from "../../common/college.ts";
 import { shownCollegeDay } from "../core/collegeLevel/proDays.ts";
 import type { Conditions, TradeTeams } from "../../common/types.ts";
 import {
+	collegeTonightThrough,
 	playCollegeGameNight,
 	proDaysToCollegeDay,
 } from "../core/collegeLevel/season.ts";
@@ -227,6 +228,23 @@ const playCollegeGame = async (
 	live: boolean,
 	conditions: Conditions,
 ) => {
+	// The next college night a pro day or more ahead (no college games
+	// tonight): the pro days before it first, as Sim to day plays them.
+	const through = await collegeTonightThrough();
+	const scheduled = (await idb.cache.collegeSchedule()).find(
+		(game) => game.gid === gid,
+	);
+	if (
+		through !== undefined &&
+		scheduled &&
+		scheduled.day > through &&
+		!sim.isActive()
+	) {
+		await simToCollegeDay(
+			shownCollegeDay(g.get("season"), scheduled.day),
+			conditions,
+		);
+	}
 	if (live) {
 		// Held from before the page changes, so the scores bar keeps the
 		// school's games (with tonight's results to come) as it showed them.
@@ -346,7 +364,10 @@ const simToGame = async (gid: number, conditions: Conditions) => {
 // nights are tonight's (college nights come with the pro days they're
 // played with).
 const simToCollegeDay = async (day: number, conditions: Conditions) => {
-	if (g.get("phase") !== PHASE.REGULAR_SEASON) {
+	if (
+		g.get("phase") !== PHASE.REGULAR_SEASON &&
+		g.get("phase") !== PHASE.AFTER_TRADE_DEADLINE
+	) {
 		return;
 	}
 	const numDays = await proDaysToCollegeDay(day);

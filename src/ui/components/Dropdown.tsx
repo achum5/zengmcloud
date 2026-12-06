@@ -13,6 +13,38 @@ import {
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { NextPrevButtons } from "./NextPrevButtons.tsx";
 import { useLocal } from "../util/local.ts";
+import { useLevelSide } from "./Controller/LevelSwitch.tsx";
+import { isSchoolTid } from "../../common/college.ts";
+
+// An option of the college level's: a page's "College" type, every school,
+// the college Watch List, a school.
+const COLLEGE_KEYS = new Set([
+	"college",
+	"college_watch",
+	"college_your_teams",
+]);
+const isCollegeOption = (option: DropdownOption) =>
+	COLLEGE_KEYS.has(String(option.key)) ||
+	(typeof option.key === "number" && isSchoolTid(option.key));
+
+// On each side of the Pro/College switch, a dropdown offering both levels
+// (Standings' type: Conference, Division... and College) keeps its side's
+// options only: the other level is reached from the switch.
+const forSide = (
+	options: DropdownOption[],
+	side: "pro" | "college" | undefined,
+) => {
+	if (side === undefined) {
+		return options;
+	}
+	const college = options.filter(isCollegeOption);
+	if (college.length === 0 || college.length === options.length) {
+		return options;
+	}
+	return side === "college"
+		? college
+		: options.filter((option) => !isCollegeOption(option));
+};
 
 type DropdownButtons = "forward" | "reverse";
 
@@ -201,8 +233,12 @@ export const Dropdown = ({ dropdown }: { dropdown: TitleBarDropdown }) => {
 	const state = useLocal([...dropdownOptionsStateKeys]);
 
 	const college = isCollegeDropdown(dropdown.fields);
+	const side = useLevelSide();
 	const fieldOptions = dropdown.fields.map((field) =>
-		getDropdownOptions(field.options, state, field.value, college),
+		forSide(
+			getDropdownOptions(field.options, state, field.value, college),
+			side,
+		),
 	);
 
 	const handleChange = (i: number, newOption: DropdownOption) => {

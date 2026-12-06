@@ -856,8 +856,12 @@ export type RecapDayStandings = {
 	// conference.
 	numGames?: number;
 	race?: { byConf: boolean; direct: number; reach: number };
+	// The one shown first (the college's: the Top 25, or a conference picked).
+	selected?: number;
 	confs: {
 		name: string;
+		// The college Top 25: poll ranks and overall records, no games back.
+		top25?: true;
 		teams: {
 			rank: number;
 			tid?: number;

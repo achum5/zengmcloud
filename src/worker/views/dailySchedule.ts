@@ -213,50 +213,68 @@ export default defineView({
 				userSid !== undefined && schools?.has(userSid)
 					? schoolTid(userSid)
 					: undefined;
-			// A conference's standings by conference record, as college
-			// standings go: the one picked, else the coach's school's, else the
-			// top-ranked school's.
+			// The college standings: the Top 25 first (overall records), then
+			// every conference by conference record, as college standings go.
+			// Shown first: the conference picked on the page, else the Top 25
+			// (else the coach's school's conference, before the first poll).
 			const conferenceStandings = (
 				cid: number | undefined,
 				day: number,
 			): RecapDayStandings | undefined => {
-				const cidOf = (tid: number | undefined) =>
-					schoolSeasons.find((ss) => ss.tid === tid)?.cid;
-				const topTid = [...ranks].find(([, rank]) => rank === 1)?.[0];
 				const confs = g.get("collegeConfs") ?? [];
-				const conf = confs.find(
-					(conf) =>
-						conf.cid ===
-						(cid ?? cidOf(userSchoolTid) ?? cidOf(topTid) ?? confs[0]?.cid),
-				);
-				if (!conf) {
+				const teamOf = (row: (typeof schoolSeasons)[number]) => {
+					const s = schools?.get(sidOfTid(row.tid));
+					return {
+						tid: row.tid,
+						abbrev: s?.abbrev ?? "",
+						region: s?.region ?? "",
+						name: s?.name ?? "",
+					};
+				};
+				const top25 = schoolSeasons
+					.filter((row) => (ranks.get(row.tid) ?? Infinity) <= 25)
+					.sort((a, b) => ranks.get(a.tid)! - ranks.get(b.tid)!)
+					.map((row) => ({
+						...teamOf(row),
+						rank: ranks.get(row.tid)!,
+						won: row.won,
+						lost: row.lost,
+						gb: 0,
+					}));
+				const confRows = confs.map((conf) => ({
+					name: conf.name,
+					cid: conf.cid,
+					teams: orderConference(
+						schoolSeasons.filter((ss) => ss.cid === conf.cid),
+						(sid) => schools?.get(sid)?.region ?? "",
+					).map(({ row, gb }, i) => ({
+						...teamOf(row),
+						rank: i + 1,
+						won: row.wonConf,
+						lost: row.lostConf,
+						gb,
+					})),
+				}));
+				if (confRows.length === 0) {
 					return undefined;
 				}
-				const ordered = orderConference(
-					schoolSeasons.filter((ss) => ss.cid === conf.cid),
-					(sid) => schools?.get(sid)?.region ?? "",
-				);
-				return {
+				const out: RecapDayStandings = {
 					day,
 					confs: [
-						{
-							name: conf.name,
-							teams: ordered.map(({ row, gb }, i) => {
-								const s = schools?.get(sidOfTid(row.tid));
-								return {
-									rank: i + 1,
-									tid: row.tid,
-									abbrev: s?.abbrev ?? "",
-									region: s?.region ?? "",
-									name: s?.name ?? "",
-									won: row.wonConf,
-									lost: row.lostConf,
-									gb,
-								};
-							}),
-						},
+						...(top25.length > 0
+							? [{ name: "Top 25", top25: true as const, teams: top25 }]
+							: []),
+						...confRows.map(({ name, teams }) => ({ name, teams })),
 					],
 				};
+				const offset = top25.length > 0 ? 1 : 0;
+				const cidOf = (tid: number | undefined) =>
+					schoolSeasons.find((ss) => ss.tid === tid)?.cid;
+				const shownCid =
+					cid ?? (offset === 0 ? cidOf(userSchoolTid) : undefined);
+				const index = confRows.findIndex((conf) => conf.cid === shownCid);
+				out.selected = index >= 0 ? index + offset : 0;
+				return out;
 			};
 
 			const process = async (inputsDayOverride?: number) => {
@@ -422,15 +440,20 @@ export default defineView({
 						(!!scheduleDay[0] && schedule[0]!.gid === scheduleDay[0].gid) ||
 						(liveDay !== undefined && day === liveDay);
 					if (college) {
-						// Tonight's: its nights go with the next pro day.
+						// Tonight's (its nights go with the next pro day), or the
+						// next college night with games, as a pro day is "today" when
+						// its games are next: Watch and Sim game play the pro days
+						// before it first (actions.ts playCollegeGame).
 						const clock = await collegeClock();
 						isToday =
 							scheduleDay.length > 0 &&
 							clock !== undefined &&
-							nightsOf(day).some(
-								(night) =>
-									night > clock.playedThrough && night <= clock.tonightThrough,
-							);
+							(schedule[0]!.day === day ||
+								nightsOf(day).some(
+									(night) =>
+										night > clock.playedThrough &&
+										night <= clock.tonightThrough,
+								));
 					}
 				} else {
 					if (day === -1) {
@@ -903,8 +926,7 @@ export default defineView({
 				// regular season's only - the playoffs have their bracket).
 				const dayIsPlayoffs = daysAndPlayoffs.get(day) ?? false;
 				if (college) {
-					// One conference's: the one picked, else the coach's
-					// school's, else the top-ranked school's.
+					// The Top 25, then every conference (conferenceStandings).
 					standings = conferenceStandings(cid, day);
 					recapGames = completed.map(hubGameOfBox);
 				} else if (

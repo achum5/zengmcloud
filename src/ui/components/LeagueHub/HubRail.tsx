@@ -236,11 +236,17 @@ export const HubStandings = ({
 	const userConf = standings.confs.findIndex((conf) =>
 		conf.teams.some((t) => t.tid === userTid),
 	);
-	const [confIndex, setConfIndex] = useState(Math.max(0, userConf));
+	const [confIndex, setConfIndex] = useState(
+		standings.selected ?? Math.max(0, userConf),
+	);
 	const conf = standings.confs[confIndex] ?? standings.confs[0];
 	if (!conf) {
 		return null;
 	}
+	// The college's: the Top 25 (no games back), and a conference picked from
+	// a dropdown, there being too many for tabs.
+	const top25 = conf.top25 === true;
+	const dropdown = standings.confs.length > 3;
 	const short = (name: string) => name.replace(/ Conference$/, "");
 	// Not t.gb: that is from the team listed first, and goes negative for a team
 	// below it with the better won-lost difference.
@@ -249,13 +255,28 @@ export const HubStandings = ({
 		<RailCard
 			title="Standings"
 			more={{
-				href: hub
-					? hub.standingsUrl(season)
-					: helpers.leagueUrl(["standings", season]),
-				text: "Full standings",
+				href: top25
+					? helpers.leagueUrl(["top_25"])
+					: hub
+						? hub.standingsUrl(season)
+						: helpers.leagueUrl(["standings", season]),
+				text: top25 ? "Full poll" : "Full standings",
 			}}
 		>
-			{standings.confs.length > 1 ? (
+			{dropdown ? (
+				<select
+					className="form-select form-select-sm mb-2"
+					aria-label="Standings"
+					value={confIndex}
+					onChange={(event) => setConfIndex(Number(event.target.value))}
+				>
+					{standings.confs.map((c, i) => (
+						<option key={c.name} value={i}>
+							{short(c.name)}
+						</option>
+					))}
+				</select>
+			) : standings.confs.length > 1 ? (
 				<div className="lh-tabs" role="tablist">
 					{standings.confs.map((c, i) => (
 						<button
@@ -277,7 +298,7 @@ export const HubStandings = ({
 						<th colSpan={2} />
 						<th>W</th>
 						<th>L</th>
-						<th>GB</th>
+						<th>{top25 ? null : "GB"}</th>
 						<th />
 					</tr>
 				</thead>
@@ -305,7 +326,7 @@ export const HubStandings = ({
 								</td>
 								<td>{t.won}</td>
 								<td>{t.lost}</td>
-								<td>{gb(t) === 0 ? "-" : gb(t)}</td>
+								<td>{top25 ? null : gb(t) === 0 ? "-" : gb(t)}</td>
 								<td>
 									{played ? (
 										<span

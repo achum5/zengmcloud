@@ -229,7 +229,7 @@ const DailySchedule = ({
 		playable.length > 0 &&
 		!isToday &&
 		season === currentSeason &&
-		phase === PHASE.REGULAR_SEASON
+		(phase === PHASE.REGULAR_SEASON || phase === PHASE.AFTER_TRADE_DEADLINE)
 	) {
 		// College nights come as the pro days are played: as many as it takes
 		// (collegeLevel/season.ts proDaysToCollegeDay).
@@ -792,6 +792,7 @@ const DailySchedule = ({
 							{hub.standings ? (
 								<div className={pane("standings", 5)}>
 									<HubStandings
+										key={hub.standings.selected}
 										playedTids={playedTids}
 										season={season}
 										standings={hub.standings}

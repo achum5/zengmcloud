@@ -15,7 +15,7 @@ import { useViewData } from "../../util/viewManager.tsx";
 import DropdownLinks from "../DropdownLinks.tsx";
 import LogoAndText from "../LogoAndText.tsx";
 import PlayMenu from "../PlayMenu.tsx";
-import { LevelSwitch } from "./LevelSwitch.tsx";
+import { LevelSwitch, useLevelSide } from "./LevelSwitch.tsx";
 import CollegeLogButton from "./CollegeLogButton.tsx";
 import AutoPlayCountdown from "./AutoPlayCountdown.tsx";
 import PhaseReadyControl from "./PhaseReadyControl.tsx";
@@ -201,6 +201,8 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 		"popup",
 	]);
 	const viewInfo = useViewData();
+	// (The Sportsbook is the pros'.)
+	const collegeSide = useLevelSide() === "college";
 
 	// Checking lid too helps with some flicker
 	const inLeague = viewInfo?.inLeague && lid !== undefined;
@@ -265,7 +267,7 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 						)}
 					/>
 				</div>
-				{inLeague ? (
+				{inLeague && !collegeSide ? (
 					<Nav navbar>
 						<Nav.Link
 							href={helpers.leagueUrl(["sportsbook"])}

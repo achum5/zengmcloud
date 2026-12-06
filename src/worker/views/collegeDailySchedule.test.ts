@@ -337,10 +337,19 @@ test("the college Daily Schedule: tonight's games, the coach's school first, las
 		// (How long, as the box score has it: an old one's says 1.)
 		[[102, 1]],
 	);
-	// The coach's school's conference.
+	// Every conference, the coach's school's shown first (no poll yet, so no
+	// Top 25).
 	const standings = yesterday.hub.standings!;
-	assert.strictEqual(standings.confs.length, 1);
-	assert.isTrue(standings.confs[0]!.teams.some((t) => t.tid === schoolTid(6)));
+	assert.strictEqual(
+		standings.confs.length,
+		(g.get("collegeConfs") ?? []).length,
+	);
+	assert.isUndefined(standings.confs[0]!.top25);
+	assert.isTrue(
+		standings.confs[standings.selected!]!.teams.some(
+			(t) => t.tid === schoolTid(6),
+		),
+	);
 
 	// A night with no games goes to the next with some.
 	const empty = await collegeDailySchedule({
