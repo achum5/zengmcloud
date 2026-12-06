@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1073,
+		date: "2026-12-06",
+		text: "3D jerseys: every team's numbers and names are now in that season's real lettering, with its own font, outlines and drop shadow, instead of one plain font on every jersey. Front numbers also sit under the chest wordmark at their real size, where some used to run up into it.",
+	},
+	{
 		n: 1072,
 		date: "2026-12-06",
 		text: 'Live games: the team bar above the 3D court is back, the way it was. Only the "Watching ...\'s live sim" line stays gone; Leave is still on the court with its other buttons.',
