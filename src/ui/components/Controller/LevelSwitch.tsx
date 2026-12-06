@@ -59,6 +59,8 @@ const isCollegePage = (
 	tid: number | undefined,
 ) =>
 	idLoaded === "top25" ||
+	idLoaded === "recruiting" ||
+	idLoaded === "retention" ||
 	// A player still in school (or a recruit) is on the college side, his
 	// page and his Edit Player page.
 	(idLoaded === "player" &&
@@ -163,6 +165,23 @@ const statsPageUrl = (
 		return toCollege
 			? helpers.leagueUrl(["league_finances", season, "college"])
 			: helpers.leagueUrl(["league_finances", season]);
+	}
+	// Each level's twins: Free Agents and Recruiting (the Transfer Portal in
+	// its weeks), re-signing and Stay or Leave, Power Rankings and the Top 25.
+	if (idLoaded === "freeAgents" || idLoaded === "recruiting") {
+		return helpers.leagueUrl(toCollege ? ["recruiting"] : ["free_agents"]);
+	}
+	if (
+		idLoaded === "upcomingFreeAgents" ||
+		idLoaded === "negotiationList" ||
+		idLoaded === "retention"
+	) {
+		return helpers.leagueUrl(
+			toCollege ? ["retention"] : ["upcoming_free_agents"],
+		);
+	}
+	if (idLoaded === "top25" && !toCollege) {
+		return helpers.leagueUrl(["power_rankings", season]);
 	}
 	if (idLoaded === "powerRankings") {
 		return toCollege
