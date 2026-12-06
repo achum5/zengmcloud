@@ -4188,6 +4188,9 @@ export type ScoreBugStyle = {
 	// of the team's own ("NYK": ["#1d428a", "#f58426"]) - a team it shows in
 	// black, say.
 	teamColors?: Record<string, string[]>;
+	// The timeouts it shows a team with, if not TV's seven (college's four):
+	// that many, less those the game has used.
+	timeouts?: number;
 	pieces: ScoreBugPiece[];
 	// Set when a game carries a team's own bug (never in a looks file): the
 	// team whose broadcast it is, whose lead "homeLead" shows.
@@ -4326,6 +4329,8 @@ export type ScoreBugPiece = {
 	// For a record: the size of what follows it - where the team stands -
 	// smaller than the record ("11-3 (2nd IN EAST)").
 	sub?: number;
+	// And its weight: a Top 25 rank before a name ("{poll} {region}").
+	subWeight?: number;
 	limit?: string;
 	off?: string;
 	// How far it moves over (in the bug's units, left if less than 0) while

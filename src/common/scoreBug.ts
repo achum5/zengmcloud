@@ -48,6 +48,7 @@ const PIECE_NUMBERS = new Set([
 	"zoom",
 	"bonusShift",
 	"sub",
+	"subWeight",
 	"lowAt",
 	"letters",
 ]);
@@ -106,6 +107,7 @@ export const parseScoreBug = (raw: unknown): ScoreBugStyle | string => {
 				"font",
 				"fonts",
 				"teamColors",
+				"timeouts",
 				"pieces",
 			].includes(key)
 		) {
@@ -139,7 +141,7 @@ export const parseScoreBug = (raw: unknown): ScoreBugStyle | string => {
 			return `"${key}" should be text.`;
 		}
 	}
-	for (const key of ["radius", "bottom", "edge"] as const) {
+	for (const key of ["radius", "bottom", "edge", "timeouts"] as const) {
 		if (r[key] !== undefined && !isNumber(r[key])) {
 			return `"${key}" should be a number.`;
 		}

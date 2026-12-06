@@ -67,3 +67,63 @@ export const collegeBroadcastOf = async (game: {
 		return undefined;
 	}
 };
+
+// A round of a bracket by how far from its last it is (0 the last).
+const roundName = (kind: string, fromLast: number, numRounds: number) => {
+	if (kind === "ncaa") {
+		return (
+			[
+				"National Championship",
+				"National Semifinal",
+				"Regional Final",
+				"Regional Semifinal",
+				"Second Round",
+				"First Round",
+			][fromLast] ?? "Opening Round"
+		);
+	}
+	return (
+		["Championship", "Semifinal", "Quarterfinal"][fromLast] ??
+		(fromLast === numRounds - 1 ? "First Round" : "Second Round")
+	);
+};
+
+// WHAT KIND OF GAME IT IS, as a broadcast's strip says it: an event's or
+// tournament's name and round, a conference's league play, or a game out of
+// conference.
+export const collegeBugLine = async (game: {
+	gid: number;
+	season: number;
+	kind?: CollegeGameKind;
+	teams: { tid: number }[];
+}): Promise<string> => {
+	const post = g.get("collegePostseason");
+	if (post?.season === game.season) {
+		for (const b of post.brackets) {
+			for (const [r, round] of b.rounds.entries()) {
+				const bg = round.find((x) => x.gid === game.gid);
+				if (!bg) {
+					continue;
+				}
+				if (b.kind === "event") {
+					return bg.label ? `${b.name} · ${bg.label}` : b.name;
+				}
+				const name =
+					b.kind === "ncaa"
+						? g.get("collegeTourneyName")
+						: b.kind === "nit"
+							? g.get("collegeSecondTourneyName")
+							: b.name;
+				return `${name} · ${roundName(b.kind, b.rounds.length - 1 - r, b.rounds.length)}`;
+			}
+		}
+	}
+	if (game.kind === "conf") {
+		const s = await idb.cache.schools.get(sidOfTid(game.teams[0]!.tid));
+		const conf = (g.get("collegeConfs") ?? []).find((c) => c.cid === s?.cid);
+		if (conf) {
+			return `${conf.abbrev} Men's Basketball`;
+		}
+	}
+	return "Men's College Basketball";
+};

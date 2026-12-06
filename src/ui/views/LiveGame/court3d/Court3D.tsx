@@ -4007,12 +4007,16 @@ const Court3D = ({
 				quarter={quarter}
 				late={late}
 				series={
-					boxScore?.teams?.[0] && boxScore?.teams?.[1]
-						? seriesLine(boxScore.gamecast, !!boxScore.playoffs, [
-								boxScore.teams[1],
-								boxScore.teams[0],
-							])
-						: undefined
+					// (A college game's: what kind of game it is - see
+					// collegeBugLine.)
+					typeof boxScore?.bugLine === "string"
+						? boxScore.bugLine
+						: boxScore?.teams?.[0] && boxScore?.teams?.[1]
+							? seriesLine(boxScore.gamecast, !!boxScore.playoffs, [
+									boxScore.teams[1],
+									boxScore.teams[0],
+								])
+							: undefined
 				}
 				day={
 					typeof boxScore?.date === "string"
