@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1084,
+		date: "2026-12-06",
+		text: "College: on the College side the whole menu is college now. Free Agents is Recruiting (the Transfer Portal in its weeks), Stay or Leave sits under it, Playoffs is Tournament, Top 25 is under League, and trades, the draft and other pro-only pages are gone from it. The Recruiting and Stay or Leave pages show the College side.",
+	},
+	{
 		n: 1083,
 		date: "2026-12-06",
 		text: "College 3D games: a second arena for schools with 12,500 to 15,000 seats, built from a real one. It is round, under a concrete dome with striped ribs, with a round light ceiling hung from the middle and the board's long screens along the sides. The lower bowl and the 200s rise from the floor to a walkway, and the 300s go all the way around above it. The school it was built from gets its own copy in purple with the real college School Info file (apply it again).",

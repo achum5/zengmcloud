@@ -90,19 +90,27 @@ export const forSchool = <
 	} as T;
 };
 
-// On the college side (LevelSwitch), a page with a college version opens it:
-// its collegePath, or a team page (schoolTeam) the side's school's.
+// The college side (LevelSwitch) has its own menu: a page with a college
+// version opens it (its collegePath, or a team page (schoolTeam) the side's
+// school's), college pages with no pro twin show up (collegeSide), and pro
+// pages with neither (contracts, trades, the draft) drop out. The pro side
+// has no collegeSide items.
 export const forCollegeSide = <
 	T extends MenuItemLink | MenuItemHeader | MenuItemText,
 >(
 	menuItem: T | null,
 	collegeSideTid: number | undefined,
 ): T | null => {
-	if (
-		collegeSideTid === undefined ||
-		menuItem === null ||
-		menuItem.type !== "link"
-	) {
+	if (menuItem === null || menuItem.type === "text") {
+		return menuItem;
+	}
+	if (collegeSideTid === undefined) {
+		return menuItem.type === "link" && menuItem.collegeSide ? null : menuItem;
+	}
+	if (menuItem.proSide) {
+		return null;
+	}
+	if (menuItem.type === "header") {
 		return menuItem;
 	}
 	if (menuItem.collegePath) {
@@ -117,6 +125,9 @@ export const forCollegeSide = <
 			...menuItem,
 			path: [menuItem.path[0], helpers.getTeamUrlPart(collegeSideTid)],
 		} as T;
+	}
+	if (menuItem.pro) {
+		return null;
 	}
 	return menuItem;
 };

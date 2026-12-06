@@ -1837,6 +1837,11 @@ export type MenuItemLink = {
 	// side (and its name there, if it has another).
 	collegePath?: LeagueUrlParts;
 	collegeText?: string;
+	// Only on the college side (a college page with no pro twin to stand in
+	// for) / only on the pro side (a pro page with no college version; pro:
+	// true items with neither collegePath nor schoolTeam count too).
+	collegeSide?: true;
+	proSide?: true;
 	nonLeague?: true;
 	commandPalette?: true;
 	commandPaletteOnly?: true;
@@ -1861,6 +1866,8 @@ export type MenuItemHeader = {
 	// The Team menu: on the college side, only its schoolTeam pages, for the
 	// school.
 	teamMenu?: true;
+	// Hidden on the college side.
+	proSide?: true;
 	nonLeague?: true;
 	commandPalette?: true;
 	commandPaletteOnly?: true;
