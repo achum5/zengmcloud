@@ -4,27 +4,43 @@ import { idb } from "../../db/index.ts";
 import { COLLEGE_GID_MIN } from "../../../common/college.ts";
 import { g } from "../../util/index.ts";
 
-// THE COLLEGE SPEED LOG (the College Test page): how long each sim and phase
-// change took on this device, how much of it was the college level, and the
-// save's size each season - text to paste. Kept on this device only (the
-// meta database), never synced. Off until the Test page turns it on.
+// THE COLLEGE SPEED LOG: how long each sim and phase change took on this
+// device, how much of it was the college level, and the save's size - text
+// to paste (Copy log in the top bar, CollegeLogButton.tsx, and the College
+// Test page). Always on in a league running its college level (Alex
+// 12-06); the Test page's Start log turns it on anywhere else. Kept on this
+// device only (the meta database), never synced.
 
 const KEY = "collegeSpeedLog";
-const MAX_LINES = 600;
+const MAX_LINES = 2000;
 const SAVE_MS = 2000;
 
-type Saved = { on: boolean; lines: string[] };
+type Saved = { on: boolean; lines: string[]; lid?: number };
 
 let saved: Saved | undefined;
+let loading: Promise<Saved> | undefined;
 let saving: ReturnType<typeof setTimeout> | undefined;
+// Lines told before the saved log was read (the first sim after a reload).
+let pending: string[] = [];
 
 const load = async (): Promise<Saved> => {
-	if (!saved) {
-		const value = (await idb.meta.get("attributes", KEY)) as Saved | undefined;
-		saved =
-			value && Array.isArray(value.lines) ? value : { on: false, lines: [] };
+	if (saved) {
+		return saved;
 	}
-	return saved;
+	if (!loading) {
+		loading = (async () => {
+			const value = (await idb.meta.get("attributes", KEY)) as
+				| Saved
+				| undefined;
+			saved =
+				value && Array.isArray(value.lines) ? value : { on: false, lines: [] };
+			flushPending();
+			return saved;
+		})().finally(() => {
+			loading = undefined;
+		});
+	}
+	return loading;
 };
 
 const save = () => {
@@ -40,23 +56,68 @@ const save = () => {
 
 const secs = (ms: number) => (ms / 1000).toFixed(1);
 
-export const line = (text: string) => {
-	if (!saved?.on) {
+const gameAttribute = <T>(key: string): T | undefined => {
+	try {
+		return (g as any).get(key) as T;
+	} catch {
+		return undefined;
+	}
+};
+
+// On in a league running its college level, or wherever the Test page
+// turned it on.
+const isOn = () =>
+	gameAttribute<boolean>("collegeLevel") === true || saved?.on === true;
+
+const phaseName = (p: number) => (PHASE_TEXT as any)[p] ?? `phase ${p}`;
+
+const deviceLine = () => {
+	const nav = typeof navigator !== "undefined" ? navigator : undefined;
+	return `Device: ${nav?.userAgent ?? "?"}, ${nav?.hardwareConcurrency ?? "?"} cores. League ${g.lid}, ${gameAttribute<number>("season")} ${phaseName(gameAttribute<number>("phase") ?? -1)}, college level ${gameAttribute<boolean>("collegeLevel") ? "on" : "off"}`;
+};
+
+const clock = () => {
+	const d = new Date();
+	return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
+};
+
+const flushPending = () => {
+	if (!saved || pending.length === 0) {
 		return;
 	}
-	const d = new Date();
-	const hhmm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
-	saved.lines.push(`${hhmm} ${text}`);
+	for (const text of pending) {
+		// (A new league, or the first line ever: who is talking.)
+		if (saved.lid !== g.lid || saved.lines.length === 0) {
+			saved.lid = g.lid;
+			saved.lines.push(`${text.slice(0, 8)} ${deviceLine()}`);
+		}
+		saved.lines.push(text);
+	}
+	pending = [];
 	if (saved.lines.length > MAX_LINES) {
 		saved.lines.splice(0, saved.lines.length - MAX_LINES);
 	}
 	save();
 };
 
+export const line = (text: string) => {
+	if (!isOn()) {
+		return;
+	}
+	pending.push(`${clock()} ${text}`);
+	if (saved) {
+		flushPending();
+	} else {
+		void load();
+	}
+};
+
 // What is being timed now: a sim (play) and the phase changes and college
 // games inside it.
 type Span = {
 	t0: number;
+	// Pro days played (play.ts cbPlayGames).
+	days: number;
 	college: number;
 	collegeGames: number;
 	collegeDays: number;
@@ -81,18 +142,18 @@ const newSeason = () => ({
 let season = newSeason();
 let lastUsage: number | undefined;
 
-const phaseName = (p: number) => (PHASE_TEXT as any)[p] ?? `phase ${p}`;
-
-export const speedLogOn = async () => (await load()).on;
+export const speedLogOn = async () => {
+	await load();
+	return isOn();
+};
 
 export const beginPlay = () => {
-	if (!saved?.on) {
-		// Read once, so the first sim after a reload logs too.
-		void load();
-		return;
-	}
+	// (Timed whether or not the log is on: cheap, and the log is read in
+	// the meantime, so the first sim after a reload is told too.)
+	void load();
 	play = {
 		t0: performance.now(),
+		days: 0,
 		college: 0,
 		collegeGames: 0,
 		collegeDays: 0,
@@ -105,7 +166,7 @@ export const beginPlay = () => {
 export const endPlay = (startPhase: number) => {
 	const span = play;
 	play = undefined;
-	if (!span || !saved?.on) {
+	if (!span || !isOn()) {
 		return;
 	}
 	const total = performance.now() - span.t0;
@@ -120,18 +181,39 @@ export const endPlay = (startPhase: number) => {
 		season.regularSeason += own;
 	}
 	let text = `Sim ${g.get("season")} ${phaseName(startPhase)}: ${secs(own)} s`;
-	if (span.collegeGames > 0) {
-		text += ` (pro ${secs(pro)} s, college ${secs(span.college)} s for ${span.collegeGames} games over ${span.collegeDays} days${aheadText(span)})`;
+	if (span.days > 0) {
+		text += `, ${span.days} ${span.days === 1 ? "day" : "days"}`;
 	}
-	line(text);
+	if (span.collegeGames > 0) {
+		text += ` (pro ${secs(pro)} s, college ${secs(span.college)} s for ${span.collegeGames} games over ${span.collegeDays} nights${aheadText(span)})`;
+	}
+	void (async () => {
+		const mb = await storageMB();
+		line(mb === undefined ? text : `${text}, storage ${mb.toFixed(0)} MB`);
+	})();
+};
+
+// A pro day played inside the sim being timed.
+export const noteProDay = () => {
+	if (play) {
+		play.days += 1;
+	}
+};
+
+const storageMB = async () => {
+	try {
+		const estimate = await navigator.storage?.estimate?.();
+		return estimate?.usage === undefined ? undefined : estimate.usage / 1e6;
+	} catch {
+		return undefined;
+	}
 };
 
 export const beginPhase = (to: Phase) => {
-	if (!saved?.on) {
-		return;
-	}
+	void load();
 	phase = {
 		t0: performance.now(),
+		days: 0,
 		college: 0,
 		collegeGames: 0,
 		collegeDays: 0,
@@ -145,7 +227,7 @@ export const beginPhase = (to: Phase) => {
 export const endPhase = async (to: Phase) => {
 	const span = phase;
 	phase = undefined;
-	if (!span || !saved?.on) {
+	if (!span || !isOn()) {
 		return;
 	}
 	const ms = performance.now() - span.t0;
@@ -170,9 +252,6 @@ const aheadText = (span: Span) =>
 
 // College games played on the second worker, and the wait for them.
 export const noteAhead = (games: number, waitMs: number) => {
-	if (!saved?.on) {
-		return;
-	}
 	const span = phase ?? play;
 	if (span) {
 		span.ahead += games;
@@ -183,9 +262,6 @@ export const noteAhead = (games: number, waitMs: number) => {
 
 // College work: games played (or 0 for other college work).
 export const noteCollege = (ms: number, games: number, days: number) => {
-	if (!saved?.on) {
-		return;
-	}
 	const span = phase ?? play;
 	if (span) {
 		span.college += ms;
@@ -218,16 +294,13 @@ const seasonSummary = async () => {
 	line(parts.join(", "));
 
 	const sizes: string[] = [];
-	try {
-		const estimate = await navigator.storage?.estimate?.();
-		if (estimate?.usage !== undefined) {
-			const mb = estimate.usage / 1e6;
-			sizes.push(
-				`storage ${mb.toFixed(0)} MB${lastUsage !== undefined ? ` (${mb - lastUsage >= 0 ? "+" : ""}${(mb - lastUsage).toFixed(0)})` : ""}`,
-			);
-			lastUsage = mb;
-		}
-	} catch {}
+	const mb = await storageMB();
+	if (mb !== undefined) {
+		sizes.push(
+			`storage ${mb.toFixed(0)} MB${lastUsage !== undefined ? ` (${mb - lastUsage >= 0 ? "+" : ""}${(mb - lastUsage).toFixed(0)})` : ""}`,
+		);
+		lastUsage = mb;
+	}
 	const memory = (performance as any).memory;
 	if (memory?.usedJSHeapSize) {
 		sizes.push(`heap ${(memory.usedJSHeapSize / 1e6).toFixed(0)} MB`);
@@ -247,7 +320,7 @@ const seasonSummary = async () => {
 
 export const getSpeedLog = async () => {
 	const s = await load();
-	return { on: s.on, lines: s.lines };
+	return { on: isOn(), lines: s.lines };
 };
 
 export const setSpeedLog = async (on: boolean, clear?: boolean) => {
@@ -255,15 +328,13 @@ export const setSpeedLog = async (on: boolean, clear?: boolean) => {
 	s.on = on;
 	if (clear) {
 		s.lines = [];
+		s.lid = undefined;
 		season = newSeason();
 		lastUsage = undefined;
 	}
-	if (on && s.lines.length === 0) {
-		const nav = typeof navigator !== "undefined" ? navigator : undefined;
-		line(
-			`Device: ${nav?.userAgent ?? "?"}, ${nav?.hardwareConcurrency ?? "?"} cores. League ${g.get("lid")}, ${g.get("season")} ${phaseName(g.get("phase"))}, college level ${g.get("collegeLevel") ? "on" : "off"}`,
-		);
+	if (isOn() && s.lines.length === 0) {
+		line("Log started");
 	}
 	save();
-	return { on: s.on, lines: s.lines };
+	return { on: isOn(), lines: s.lines };
 };

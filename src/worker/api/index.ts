@@ -1055,6 +1055,8 @@ const createLeague = async (
 	},
 	conditions: Conditions,
 ): Promise<number> => {
+	// (The college speed log tells how long a college league took to make.)
+	const createdAt = performance.now();
 	const keys = new Set([
 		...keptKeys,
 		"startingSeason",
@@ -1288,7 +1290,11 @@ const createLeague = async (
 
 		if (collegeSid !== undefined) {
 			setLeagueCreationStatus("Adding schools...");
+			const schoolsAt = performance.now();
 			await startCollegeLeague(collegeSid);
+			speedLogLine(
+				`New college league: ${((performance.now() - createdAt) / 1000).toFixed(1)} s (schools ${((performance.now() - schoolsAt) / 1000).toFixed(1)} s)`,
+			);
 		}
 
 		return lid;

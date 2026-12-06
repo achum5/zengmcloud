@@ -1,5 +1,5 @@
 import { collegeDayTick } from "../collegeLevel/index.ts";
-import { beginPlay, endPlay } from "../collegeLevel/speedLog.ts";
+import { beginPlay, endPlay, noteProDay } from "../collegeLevel/speedLog.ts";
 import {
 	ALL_STAR_GAME_ONLY,
 	PHASE,
@@ -1191,6 +1191,7 @@ const playDays = async (
 	// Simulates a day of games. If there are no games left, it calls cbNoGames.
 	// Promise is resolved after games are run
 	const cbPlayGames = async () => {
+		noteProDay();
 		await updateStatus(`Playing (${helpers.daysLeft(false, numDays)})`);
 
 		// ROWS LEFT FOR DATES WITH NO GAMES, in a season built while those
