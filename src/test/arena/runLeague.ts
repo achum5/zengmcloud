@@ -12,7 +12,7 @@ import {
 import { idb } from "../../worker/db/index.ts";
 import { g, helpers } from "../../worker/util/index.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
-import { getDefaultSettings } from "../../worker/views/newLeague.ts";
+import { testDefaultSettings } from "../../worker/views/newLeague.ts";
 import { last } from "../../common/utils.ts";
 import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
 import type { Conditions, Player } from "../../common/types.ts";
@@ -230,8 +230,9 @@ export const createArenaLeague = async (lid: number) => {
 	// share a process, and its timer could otherwise write that league's
 	// records into this one once its database is open.
 	idb.cache.stopAutoFlush();
-	const settings: Record<string, unknown> =
-		helpers.deepCopy(getDefaultSettings());
+	const settings: Record<string, unknown> = helpers.deepCopy(
+		testDefaultSettings(),
+	);
 	for (const [key, value] of Object.entries(arenaSettings())) {
 		if (Object.hasOwn(settings, key)) {
 			settings[key] = value;

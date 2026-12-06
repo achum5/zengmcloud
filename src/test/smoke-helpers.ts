@@ -2,7 +2,7 @@ import { league } from "../worker/core/index.ts";
 import { g, helpers } from "../worker/util/index.ts";
 import "../worker/index.ts";
 import { LEAGUE_DATABASE_VERSION, PHASE } from "../common/constants.ts";
-import { getDefaultSettings } from "../worker/views/newLeague.ts";
+import { testDefaultSettings } from "../worker/views/newLeague.ts";
 import { last } from "../common/utils.ts";
 import { defaultGameAttributes } from "../common/defaultGameAttributes.ts";
 import { deleteDB } from "@dumbmatter/idb";
@@ -31,7 +31,7 @@ export const createAndSim = async () => {
 				lid: 0,
 				name: "Test",
 				setLeagueCreationStatus: () => {},
-				settings: getDefaultSettings(),
+				settings: testDefaultSettings(),
 				shuffleRosters: false,
 				startingSeasonFromInput: "2016",
 				teamsFromInput: helpers.addPopRank(helpers.getTeamsDefault()),

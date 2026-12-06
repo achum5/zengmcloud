@@ -14,7 +14,7 @@ import {
 } from "../../worker/core/index.ts";
 import { idb } from "../../worker/db/index.ts";
 import { g, helpers } from "../../worker/util/index.ts";
-import { getDefaultSettings } from "../../worker/views/newLeague.ts";
+import { testDefaultSettings } from "../../worker/views/newLeague.ts";
 import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
 import { last } from "../../common/utils.ts";
 import { enableCollegeLevel } from "../../worker/core/collegeLevel/index.ts";
@@ -33,8 +33,9 @@ export const conditions = {} as Conditions;
 
 export const createLeague = async (lid: number, COLLEGE: boolean) => {
 	idb.cache.stopAutoFlush();
-	const settings: Record<string, unknown> =
-		helpers.deepCopy(getDefaultSettings());
+	const settings: Record<string, unknown> = helpers.deepCopy(
+		testDefaultSettings(),
+	);
 	await league.createStream({}, {
 		confs: last(defaultGameAttributes.confs).value,
 		divs: last(defaultGameAttributes.divs).value,

@@ -14,7 +14,7 @@ import type { Player, Team } from "../../common/types.ts";
 import { league, player, team } from "../../worker/core/index.ts";
 import { idb } from "../../worker/db/index.ts";
 import { g, helpers, local } from "../../worker/util/index.ts";
-import { getDefaultSettings } from "../../worker/views/newLeague.ts";
+import { testDefaultSettings } from "../../worker/views/newLeague.ts";
 import {
 	ABSENT,
 	FREE_AGENT,
@@ -44,8 +44,9 @@ export const loadLeague = async (file: string) => {
 	const fs = await importNode("node:fs/promises");
 	const data = JSON.parse(await fs.readFile(file, "utf8"));
 	const ga = data.gameAttributes;
-	const settings: Record<string, unknown> =
-		helpers.deepCopy(getDefaultSettings());
+	const settings: Record<string, unknown> = helpers.deepCopy(
+		testDefaultSettings(),
+	);
 	for (const key of Object.keys(settings)) {
 		if (Object.hasOwn(ga, key)) {
 			settings[key] = unwrap(ga[key]);

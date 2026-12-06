@@ -1,7 +1,7 @@
 import { league } from "../../worker/core/index.ts";
 import { idb } from "../../worker/db/index.ts";
 import { helpers } from "../../worker/util/index.ts";
-import { getDefaultSettings } from "../../worker/views/newLeague.ts";
+import { testDefaultSettings } from "../../worker/views/newLeague.ts";
 
 // A BBGM export loaded into a test league (fake-indexeddb must be set up
 // first), with its own settings - for the smart CPU's checks on the owner's
@@ -67,8 +67,9 @@ export const loadLeagueFile = async (file: string) => {
 	const fs = await importNode("node:fs/promises");
 	const data = JSON.parse(await fs.readFile(file, "utf8"));
 	const ga = data.gameAttributes;
-	const settings: Record<string, unknown> =
-		helpers.deepCopy(getDefaultSettings());
+	const settings: Record<string, unknown> = helpers.deepCopy(
+		testDefaultSettings(),
+	);
 	for (const key of Object.keys(settings)) {
 		if (Object.hasOwn(ga, key)) {
 			settings[key] = unwrap(ga[key]);

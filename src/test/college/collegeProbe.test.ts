@@ -10,7 +10,7 @@ import {
 } from "../../worker/core/index.ts";
 import { idb } from "../../worker/db/index.ts";
 import { g, helpers } from "../../worker/util/index.ts";
-import { getDefaultSettings } from "../../worker/views/newLeague.ts";
+import { testDefaultSettings } from "../../worker/views/newLeague.ts";
 import {
 	COLLEGE_SETTINGS,
 	getCollegeTeams,
@@ -53,7 +53,7 @@ const createCollege = async (lid: number) => {
 	idb.cache.stopAutoFlush();
 	const { confs, divs, teams } = getCollegeTeams();
 	const settings: Record<string, unknown> = {
-		...helpers.deepCopy(getDefaultSettings()),
+		...helpers.deepCopy(testDefaultSettings()),
 		...COLLEGE_SETTINGS,
 	};
 	await league.createStream({}, {

@@ -37,7 +37,7 @@ import { ValueChangeCalculator } from "../../worker/core/team/ValueChangeCalcula
 import { idb } from "../../worker/db/index.ts";
 import { g, helpers } from "../../worker/util/index.ts";
 import { getHardCap } from "../../worker/util/getHardCap.ts";
-import { getDefaultSettings } from "../../worker/views/newLeague.ts";
+import { testDefaultSettings } from "../../worker/views/newLeague.ts";
 import { ARENA_SETTINGS } from "../arena/settings.ts";
 import type {
 	BenchContext,
@@ -117,8 +117,9 @@ export type BenchOptions = {
 export const createBenchLeague = async (options: BenchOptions) => {
 	const settings: Record<string, unknown> = { ...BENCH_SETTINGS };
 	Object.assign(settings, options.league ?? {});
-	const initial: Record<string, unknown> =
-		helpers.deepCopy(getDefaultSettings());
+	const initial: Record<string, unknown> = helpers.deepCopy(
+		testDefaultSettings(),
+	);
 	for (const [key, value] of Object.entries(settings)) {
 		if (Object.hasOwn(initial, key)) {
 			initial[key] = value;

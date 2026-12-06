@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1121,
+		date: "2026-12-06",
+		text: "New leagues now start with Real Calendar on (games on real dates, one night per sim day), college included. You can still turn it off in the new league's settings or later in League Settings. Leagues you already have, and league files that saved the setting, stay as they are.",
+	},
+	{
 		n: 1120,
 		date: "2026-12-06",
 		text: "College: new Efficiency Ratings page (college side menu), the tempo-free ratings college fans follow. Every school's adjusted offense and defense (points per 100 possessions against an average team on a neutral floor), the margin between them, adjusted tempo, luck, and strength of schedule, each with its rank, worked out from the games like the real ones: opponents and home floor accounted for, recent games counting more, blowouts trimmed, and a preseason rating that fades out by late January. Past seasons are kept. College games to come now show the predicted line, total and the favorite's chance to win, and the Projected Bracket seed list has each team's ratings rank.",

@@ -51,8 +51,19 @@ export const getDefaultSettings = (): NewLeagueSettings => {
 			unwrapGameAttribute(defaultGameAttributes, key),
 		),
 		realStats: getDefaultRealStats(),
+		// Real Calendar starts on for every new league (Alex, 12-06). The game
+		// attribute's own default stays off, so leagues made before (and files
+		// without the setting saved) don't switch on by themselves when loaded.
+		nbaCalendar: __SPORT === "basketball",
 	};
 };
+
+// Test leagues keep Real Calendar off, as they were made before it started on;
+// a test that wants it turns it on itself.
+export const testDefaultSettings = (): NewLeagueSettings => ({
+	...getDefaultSettings(),
+	nbaCalendar: false,
+});
 
 export const getRealTeamInfo = async () => {
 	const realTeamInfo = await getMetaAttribute("realTeamInfo");
