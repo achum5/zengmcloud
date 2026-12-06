@@ -317,9 +317,9 @@ export const COLLEGE_BOWLS: Record<
 	college4: { v: 1, tier: 4 },
 	college5: { v: 1, tier: 5 },
 	// Cameron Indoor's (Alex's seat views, arenas/college/5-mid-cameron): a
-	// gym, its bleachers on the floor; grey seats, and its twin's blue.
+	// gym, its bleachers on the floor; grey seats. (Its twin's own copy, in
+	// its blue, is in the custom college file - bbgmhistoric college/arenas.)
 	cameron: { v: 1, tier: 5 },
-	"school-DUR": { v: 1, tier: 5, home: "DUR" },
 };
 export const collegeBowlKey = (
 	seats: number | undefined,

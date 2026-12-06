@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1078,
+		date: "2026-12-06",
+		text: "College 3D games: a new building for schools with 8,500 to 10,500 seats, an old gym built from a real one. Bench bleachers are pulled out onto the floor along both sides, with a press row in front of one of them. Behind the baskets are rows of chairs and low platforms. An oak wall rises from the floor to a steep balcony that runs all the way round, and steel arches hold up a wood ceiling. Schools that size now play either here or in the bowl they had before.",
+	},
+	{
 		n: 1077,
 		date: "2026-12-06",
 		text: "College 3D games: schools with 15,000 to 18,000 seats now play in an arena built from a real one. It has a low dark wall around the floor, tunnels at the corners, railings down the aisles behind the baskets, white box fronts, a club level above them, and a steep upper deck. The school it was built from plays in its own copy in its colors. Every other school that size, and every school in the biggest arena except the one it was built from, gets a neutral copy with grey seats.",

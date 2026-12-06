@@ -98,11 +98,6 @@ const SCHOOL_REAL: Record<
 		stands: { seat: "#b5121b", signShare: 0.03, tunnelEvery: 2 },
 		jumbotron: { style: "cube", board: "cube" },
 	},
-	// Cameron Indoor's: navy seats, the four-sided board over center court.
-	DUR: {
-		stands: { seat: "#203a80", signShare: 0.03, tunnelEvery: 2 },
-		jumbotron: { style: "cube", board: "cube" },
-	},
 };
 
 // A school in a college building's neutral copy (see bowlData.ts
