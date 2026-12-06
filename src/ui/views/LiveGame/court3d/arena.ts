@@ -1610,6 +1610,12 @@ export type Courtside = {
 	// once the card had it (see letGo.ts) and is wanted where no card has
 	// it - the page's own drawing, after the card is lost.
 	again: (bare: boolean) => void;
+	// The pictures drawn from, these (`bare`): those that will not be drawn
+	// from any more let go of (see Courtside's using).
+	using: (bare: boolean) => void;
+	// Of those drawn from (`bare`), one not on the card yet, if any (see
+	// gpu/scene.ts: sent ahead of the picture, and so let go of here).
+	unsent: (bare: boolean) => HTMLCanvasElement | undefined;
 };
 type CourtsideStep = {
 	x0: number;
@@ -2202,6 +2208,43 @@ export const courtsideFor = (
 			rendered[i] = sliced(() => paint3dSteps(bare));
 		}
 	};
+	// THOSE NOT DRAWN FROM ANY MORE, LET GO OF: with the chairs built (`bare`
+	// in use for good - see drawCourtside), the people in their chairs; and
+	// once the people rendered in Blender are in, those painted till then.
+	// Each a set of five pictures, 23 MB on a phone - only let go of once
+	// sent to the card (see letGo.ts), and never sent: kept all game, as a
+	// game began, while a phone is shortest of memory. (Wanted again after
+	// all - the card lost, say - painted again: see `ready`.)
+	const letGoSet = (a: CourtsideAtlases | undefined) => {
+		for (const key of a ? CS_KEYS : []) {
+			a![key].width = 0;
+			a![key].height = 0;
+		}
+	};
+	const using = (bare: boolean) => {
+		const i = bare ? 1 : 0;
+		const inUse = wanted(bare).made();
+		if (!inUse) {
+			return;
+		}
+		if (bare) {
+			for (const [all, steps] of [
+				[painted, paintSteps],
+				[rendered, paint3dSteps],
+			] as const) {
+				const other = all[0]!.made();
+				if (other && other !== inUse) {
+					letGoSet(other);
+					all[0] = sliced(() => steps(false));
+				}
+			}
+		}
+		const fill = painted[i]!.made();
+		if (fill && fill !== inUse && inUse === rendered[i]!.made()) {
+			letGoSet(fill);
+			painted[i] = sliced(() => paintSteps(bare));
+		}
+	};
 	const coming = () =>
 		!paintedFansAsked() && !sheetIn("courtside", COURTSIDE_SHEET);
 	// (Rendered, once they are - their pictures let go of after: see
@@ -2273,6 +2316,12 @@ export const courtsideFor = (
 		pics,
 		coming,
 		again,
+		using,
+		unsent: (bare) => {
+			const a = wanted(bare).made();
+			const key = a ? CS_KEYS.find((k) => drawable(a[k])) : undefined;
+			return key ? a![key] : undefined;
+		},
 	};
 };
 // A cooler on its stand (feet): a drum this wide and tall, its white lid,
@@ -2460,6 +2509,9 @@ export const drawCourtside = (
 ) => {
 	c.ready(built, paintNow);
 	const pics = c.pics(built);
+	if (pics) {
+		c.using(built);
+	}
 	const ch = Math.round(CS_CELL_H * CS_PX);
 	// (The people and the things at the benches, the furthest first.)
 	const placed: {
