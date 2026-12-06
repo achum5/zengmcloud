@@ -190,7 +190,7 @@ for _tier, _spec in {
     # to the roof - at one end (north) six suites over the lower bowl's
     # top, a ribbon board along them, at the other a wall of framed
     # pictures. The 200s end at a light concrete wall, the dark roof's
-    # trusses over all. Crimson seats.
+    # trusses over all. Crimson seats (school-LCR below).
     4: {
         "CHAMFER": 5.5,
         "END_BACK": 13.0,
@@ -205,7 +205,7 @@ for _tier, _spec in {
         "URD": 2.75,
         "URISE": (1.8, 0.02),
         "UPPER_WRAP": 0.85,
-        "SEAT": "#7a1a2a",
+        "SEAT": NEUTRAL_SEAT,
         "WALK": {"row": 8, "w": 3.0, "z": 1.0, "up": 2.0},
         "CORNER_VOIDS": {"rows": 9, "front": 10.0, "back": 40.0},
         "TUNNELS": False,
@@ -240,12 +240,7 @@ for _tier, _spec in {
 # is the game's - arenaSpec.ts - but the bake's light off them is in the
 # file). Rupp's (college1) was baked with dark seats: one file serves both.
 ARENAS["school-MAD"] = {**ARENAS["college2"], "SEAT": "#a5141f"}
-
-
-# The Pan American Center's own (LCR): its crimson seats. (college4, every
-# other school's that size, has them grey - see bowlData.ts COLLEGE_BOWLS.)
 ARENAS["school-LCR"] = {**ARENAS["college4"], "SEAT": "#7a1a2a"}
-ARENAS["college4"] = {**ARENAS["college4"], "SEAT": "#3d4048"}
 
 
 def arena_spec(key):

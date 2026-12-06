@@ -306,7 +306,10 @@ export const COLLEGE_BOWLS: Record<
 	college2: { v: 3, tier: 2 },
 	"school-MAD": { v: 1, tier: 2, home: "MAD" },
 	college3: { v: 1, tier: 3 },
-	college4: { v: 1, tier: 4 },
+	// The Pan American Center's (Alex's photos, arenas/college/4-bowl-pan-am):
+	// grey seats, and its twin's crimson.
+	college4: { v: 2, tier: 4 },
+	"school-LCR": { v: 1, tier: 4, home: "LCR" },
 	college5: { v: 1, tier: 5 },
 };
 export const collegeBowlKey = (
