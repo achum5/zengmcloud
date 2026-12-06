@@ -89,7 +89,13 @@ const ALBEDO: Partial<Record<BowlMaterial, string>> = {
 	slats: "#b9a27a",
 	tanEdge: "#cdb98f",
 	leather: "#6e3b22",
+	brick: "#56524c",
+	panel: "#d8d5cf",
+	// (The home school's color in its building - see BowlLook.trimColor.)
+	trim: "#b0101e",
+	alum: "#a9adb2",
 };
+const TRIM = BOWL_MATERIALS.indexOf("trim");
 const EMIT: Partial<Record<BowlMaterial, [number, number, number, number]>> = {
 	suiteLight: [1, 0.72, 0.45, 9],
 	stepLight: [1, 0.78, 0.5, 0.45],
@@ -1590,8 +1596,10 @@ export type BowlStand = {
 };
 export type BowlLook = {
 	crowd: SeatedCrowd;
-	// The seats' own color (see ArenaSpec.stands).
+	// The seats' own color (see ArenaSpec.stands); and the home team's,
+	// for what in the building is in it (the "trim").
 	seatColor: string;
+	trimColor?: string;
 	// How full it is now (see seatsAt).
 	full: number;
 	// The crowd along the side, and behind each basket.
@@ -2155,6 +2163,10 @@ const paint = (
 	gl.uniform1f(c.shell.u("uUnit"), bowl.unit);
 	gl.uniform1f(c.shell.u("uBright"), bowl.brightest);
 	gl.uniform1i(c.shell.u("uClear"), 0);
+	gl.uniform3fv(
+		c.shell.u(`uAlbedo[${TRIM}]`),
+		linear(look.trimColor ?? ALBEDO.trim!),
+	);
 	gl.activeTexture(gl.TEXTURE1);
 	upload(gl, c.slots.wall, look.wall);
 	gl.activeTexture(gl.TEXTURE2);

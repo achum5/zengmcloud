@@ -80,6 +80,12 @@ export const BOWL_MATERIALS = [
 	"slats",
 	"tanEdge",
 	"leather",
+	// (The Kohl Center's: grey block walls, the boxes' white panels and the
+	// home school's color in them, the aluminium rails behind the baskets.)
+	"brick",
+	"panel",
+	"trim",
+	"alum",
 ] as const;
 export type BowlMaterial = (typeof BOWL_MATERIALS)[number];
 export const SEAT_DECKS = ["lower", "balcony", "upper"] as const;
@@ -290,7 +296,8 @@ export const COLLEGE_BOWLS: Record<
 > = {
 	// Rupp's (Alex's photos, arenas/college/1-mega).
 	college1: { v: 1, tier: 1, home: "LEX" },
-	college2: { v: 1, tier: 2 },
+	// The Kohl Center's (Alex's seat views, arenas/college/2-big-kohl).
+	college2: { v: 2, tier: 2, home: "MAD" },
 	college3: { v: 1, tier: 3 },
 	college4: { v: 1, tier: 4 },
 	college5: { v: 1, tier: 5 },

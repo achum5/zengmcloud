@@ -90,6 +90,11 @@ const SCHOOL_REAL: Record<
 		stands: { seat: "#1f45a8", signShare: 0.03, tunnelEvery: 2 },
 		jumbotron: { style: "cube", board: "cube" },
 	},
+	// The Kohl Center's: red seats, the four-sided board over center court.
+	MAD: {
+		stands: { seat: "#b5121b", signShare: 0.03, tunnelEvery: 2 },
+		jumbotron: { style: "cube", board: "cube" },
+	},
 };
 
 // (Decided by the building - the same seats every game in it.)
