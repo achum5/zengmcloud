@@ -58,6 +58,7 @@ import {
 	getPendingSimStop,
 	isTradeDeadlineGame,
 	isTradeDeadlineGateActive,
+	refreshRoomReadyForStop,
 	shouldStopAtSimStop,
 	singleGameWaitsAtSimStop,
 } from "../sync/tradeDeadlineGate.ts";
@@ -1344,10 +1345,20 @@ const playDays = async (
 			// and - at the deadline - the sentinel in place for whoever does cross.
 			// A single-game sim asks its own question, which never touches the
 			// one-shot crossing permission - see singleGameWaitsAtSimStop.
-			const stopHere =
+			const decideStop = () =>
 				gidOneGame === undefined
 					? shouldStopAtSimStop(start, stop)
 					: singleGameWaitsAtSimStop(stop);
+			let stopHere = decideStop();
+			// Turned away by a room whose ready-ups this device may not have
+			// heard yet (just connected, or a parked listener): ask the server,
+			// then decide again. A first answer of "stop" consumed no one-shot
+			// permission, so asking twice is safe.
+			let readyHeard = true;
+			if (stopHere && isTradeDeadlineGateActive()) {
+				readyHeard = await refreshRoomReadyForStop(true);
+				stopHere = decideStop();
+			}
 			if (stopHere) {
 				// Say why, or a press of Sim Day looks like it did nothing.
 				const what =
@@ -1361,7 +1372,9 @@ const playDays = async (
 					logEvent(
 						{
 							type: "info",
-							text: `${what}. The league sims on once every team has readied up.`,
+							text: readyHeard
+								? `${what}. The league sims on once every team has readied up.`
+								: `${what}. Still checking who has readied up. Try again in a moment.`,
 							saveToDb: false,
 						},
 						conditions,

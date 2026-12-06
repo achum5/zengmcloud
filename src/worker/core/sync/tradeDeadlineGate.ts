@@ -205,6 +205,44 @@ export const setRoomAgreedToStopCheck = (
 	roomAgreedCheck = check;
 };
 
+// FRESH WORD FROM THE SERVER BEFORE A SIM IS TURNED AWAY AT A STOP.
+//
+// What roomAgreedCheck answers from is the ready-up listener's last delivery -
+// and right after connecting (coming back to the app, a reconnect) there is no
+// delivery yet, or iOS has parked the stream. Alex 2026-12-06: the whole room
+// had readied up, the countdown was back, and Play was refused for about a
+// minute with "the league sims on once every team has readied up" until the
+// listener spoke. So a sim standing at a stop asks the server first (the
+// evaluator registers how, see draftReady.ts). One small read, and only when a
+// stop is actually in front of the sim. `force` false asks only while nothing
+// is known yet - for the auto play preview, which the screen reads often.
+// Answers whether the room's ready-ups are known at all afterwards.
+let roomReadyRefresher: ((force: boolean) => Promise<boolean>) | undefined;
+let roomReadyKnown: (() => boolean) | undefined;
+
+export const setRoomReadyRefresher = (
+	refresher: ((force: boolean) => Promise<boolean>) | undefined,
+	known: (() => boolean) | undefined,
+) => {
+	roomReadyRefresher = refresher;
+	roomReadyKnown = known;
+};
+
+// True when this device knows where the room's ready-ups stand.
+export const refreshRoomReadyForStop = async (
+	force: boolean,
+): Promise<boolean> => {
+	if (!gateActive || !roomReadyRefresher) {
+		return true;
+	}
+	try {
+		return await roomReadyRefresher(force);
+	} catch {
+		// No answer: decide on what the listener last said, as before.
+		return roomReadyKnown?.() ?? true;
+	}
+};
+
 export const roomLeftStopToSim = (stop: SimStopPoint | undefined) =>
 	gateActive &&
 	stop !== undefined &&

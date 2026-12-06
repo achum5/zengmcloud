@@ -13,6 +13,7 @@ import {
 import { setRoomAutoPlayNextRunAt } from "./roomAutoPlayClock.ts";
 import {
 	getPendingSimStop,
+	refreshRoomReadyForStop,
 	roomLeftStopToSim,
 	shouldStopAtSimStop,
 	singleGameWaitsAtSimStop,
@@ -43,6 +44,10 @@ const makeRoom = () => {
 	const claimDraftAdvance = vi.fn(async () => true);
 	return {
 		claimDraftAdvance,
+		// On the server, with the listener not (yet) delivering it.
+		quietly(next: Ready) {
+			server = next;
+		},
 		say(next: Ready) {
 			server = next;
 			for (const listener of listeners) {
@@ -146,6 +151,50 @@ describe("a regular-season stop the room has readied up for", () => {
 		await vi.advanceTimersByTimeAsync(10);
 		assert.strictEqual(shownPhaseReady()?.readyTeams, 3);
 		assert.strictEqual(roomLeftStopToSim(await getPendingSimStop()), false);
+	});
+
+	// Alex, 2026-12-06: everyone had readied up and the countdown was back, but
+	// Play was refused for about a minute - this device had connected and not
+	// heard the ready-ups yet. A sim at the stop asks the server first.
+	test("a sim at the stop asks the server when nothing is heard yet", async () => {
+		await gameDay();
+		setRoomAutoPlayNextRunAt(Date.now() + 15 * 60_000);
+		const room = makeRoom();
+		room.quietly(ready(STOP_DAY, 0, 1, 2));
+		setupDraftReady(room.transport as any);
+
+		const stop = await getPendingSimStop();
+		assert.strictEqual(shouldStopAtSimStop(true, stop), true);
+		assert.strictEqual(await refreshRoomReadyForStop(true), true);
+		assert.strictEqual(shouldStopAtSimStop(true, stop), false);
+		assert.strictEqual(singleGameWaitsAtSimStop(stop), false);
+	});
+
+	test("a listener that missed the last ready-up is overruled", async () => {
+		await gameDay();
+		setRoomAutoPlayNextRunAt(Date.now() + 15 * 60_000);
+		const room = makeRoom();
+		setupDraftReady(room.transport as any);
+		room.say(ready(STOP_DAY, 0, 1));
+		await vi.advanceTimersByTimeAsync(10);
+		room.quietly(ready(STOP_DAY, 0, 1, 2));
+
+		const stop = await getPendingSimStop();
+		assert.strictEqual(roomLeftStopToSim(stop), false);
+		await refreshRoomReadyForStop(true);
+		assert.strictEqual(roomLeftStopToSim(stop), true);
+	});
+
+	test("nobody ready on the server still stops", async () => {
+		await gameDay();
+		setRoomAutoPlayNextRunAt(Date.now() + 15 * 60_000);
+		const room = makeRoom();
+		room.quietly(ready(STOP_DAY, 0));
+		setupDraftReady(room.transport as any);
+
+		const stop = await getPendingSimStop();
+		await refreshRoomReadyForStop(true);
+		assert.strictEqual(shouldStopAtSimStop(true, stop), true);
 	});
 
 	// The ready entry for an earlier stop says nothing about this one.
