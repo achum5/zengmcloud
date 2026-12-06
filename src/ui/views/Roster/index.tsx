@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLevelSide } from "../../components/Controller/LevelSwitch.tsx";
 import {
 	collegeClassLabel,
 	collegeYear,
@@ -118,6 +119,8 @@ const Roster = ({
 	tid,
 	usePts,
 }: View<"roster">) => {
+	// (Links to the players of a country: on the college side, its own.)
+	const collegeSide = useLevelSide() === "college";
 	const [sortedPids, setSortedPids] = useState<number[] | undefined>(undefined);
 	const [prevPlayers, setPrevPlayers] = useState(players);
 	const {
@@ -408,12 +411,27 @@ const Roster = ({
 					value: (
 						<>
 							<a
-								href={helpers.leagueUrl([
-									"frivolities",
-									"most",
-									"country",
-									window.encodeURIComponent(helpers.getCountry(p.born.loc)),
-								])}
+								href={helpers.leagueUrl(
+									// (On the college side, its players from there.)
+									collegeSide
+										? [
+												"frivolities",
+												"most",
+												"country",
+												window.encodeURIComponent(
+													helpers.getCountry(p.born.loc),
+												),
+												"college",
+											]
+										: [
+												"frivolities",
+												"most",
+												"country",
+												window.encodeURIComponent(
+													helpers.getCountry(p.born.loc),
+												),
+											],
+								)}
 							>
 								<CountryFlag country={p.born.loc} />
 							</a>

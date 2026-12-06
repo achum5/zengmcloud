@@ -1,4 +1,5 @@
 import { DataTable } from "../components/DataTable/index.tsx";
+import { useLevelSide } from "../components/Controller/LevelSwitch.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
 import { getCols } from "../../common/getCols.ts";
@@ -25,6 +26,8 @@ const PlayerBios = ({
 	stats,
 	team,
 }: View<"playerBios">) => {
+	// (Links to the players of a country: on the college side, its own.)
+	const collegeSide = useLevelSide() === "college";
 	useTitleBar({
 		title: "Player Bios",
 		jumpTo: true,
@@ -143,12 +146,23 @@ const PlayerBios = ({
 		const country = {
 			value: (
 				<a
-					href={helpers.leagueUrl([
-						"frivolities",
-						"most",
-						"country",
-						window.encodeURIComponent(helpers.getCountry(p.born.loc)),
-					])}
+					href={helpers.leagueUrl(
+						// (On the college side, its players from there.)
+						collegeSide
+							? [
+									"frivolities",
+									"most",
+									"country",
+									window.encodeURIComponent(helpers.getCountry(p.born.loc)),
+									"college",
+								]
+							: [
+									"frivolities",
+									"most",
+									"country",
+									window.encodeURIComponent(helpers.getCountry(p.born.loc)),
+								],
+					)}
 				>
 					<CountryFlag className="me-1" country={p.born.loc} />
 					{p.born.loc}

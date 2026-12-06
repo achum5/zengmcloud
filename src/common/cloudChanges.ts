@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1095,
+		date: "2026-12-06",
+		text: "College: a player's country flag on the college side (roster, player page, Player Bios) now opens that country's college players instead of jumping to the pro list.",
+	},
+	{
 		n: 1094,
 		date: "2026-12-06",
 		text: "College: the Daily Schedule's standings start on the Top 25, with a dropdown for any conference. The next college night's games can be watched or simmed even when it's a day or more ahead (the days before it are played first). The Pro/College switch has a new look, and on the college side, page menus no longer offer pro choices and the $ Sportsbook link is gone.",

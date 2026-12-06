@@ -1,4 +1,5 @@
 import { last } from "../../../common/utils.ts";
+import { useLevelSide } from "../../components/Controller/LevelSwitch.tsx";
 import { SchoolRank } from "../../components/SchoolRank.tsx";
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
@@ -360,6 +361,8 @@ const TopStuff = ({
 		name: string;
 	};
 }) => {
+	// (Links to the players of a country: on the college side, its own.)
+	const collegeSide = useLevelSide() === "college";
 	const {
 		college: collegeLeague,
 		gender,
@@ -711,14 +714,27 @@ const TopStuff = ({
 							<br />
 							Born: {player.born.year} -{" "}
 							<a
-								href={helpers.leagueUrl([
-									"frivolities",
-									"most",
-									"country",
-									window.encodeURIComponent(
-										helpers.getCountry(player.born.loc),
-									),
-								])}
+								href={helpers.leagueUrl(
+									// (On the college side, its players from there.)
+									collegeSide
+										? [
+												"frivolities",
+												"most",
+												"country",
+												window.encodeURIComponent(
+													helpers.getCountry(player.born.loc),
+												),
+												"college",
+											]
+										: [
+												"frivolities",
+												"most",
+												"country",
+												window.encodeURIComponent(
+													helpers.getCountry(player.born.loc),
+												),
+											],
+								)}
 							>
 								{player.born.loc}
 								<CountryFlag className="ms-1" country={player.born.loc} />
