@@ -144,7 +144,7 @@ for _tier, _spec in {
         "FLOOR_ROWS": (5, 0.45),
         "LRISE": (0.9, 0.012),
         "TUNNELS": False,
-        "CORNER_VOIDS": {"rows": 10, "front": 34.0, "back": 16.0},
+        "CORNER_VOIDS": {"rows": 10, "front": 28.0, "back": 12.0},
         "END_RAILS": True,
         "SUITES": 1,
         "BOX_PANELS": True,
