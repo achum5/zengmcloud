@@ -176,8 +176,58 @@ for _tier, _spec in {
     },
     # 3, 12,500-15,000: one deep bowl, a cross aisle round it.
     3: {"LR": 24, "SUITES": 0, "UR": 15, "URISE": (1.9, 0.02)},
-    # 4, 10,500-12,500: the same, smaller.
-    4: {"LR": 20, "SUITES": 0, "UR": 15},
+    # 4, 10,500-12,500: the Pan American Center's (Alex's photos and chart,
+    # 2026-12-06, arenas/college/4-bowl-pan-am) - its own twin's (LCR) and
+    # every school's that size. A 1968 dome. Round the floor, pulled-out
+    # stands (eight rows) on every side - at the corners none, the floor
+    # running on in to the corner sections' front; along each side low
+    # boards in front of them, a tunnel through them at center court. Over
+    # them a walkway along the front of the fixed lower bowl (17 rows), its
+    # front and every row behind cut straight across each corner (the
+    # chart's octagon). Round its top a cross aisle, the concourse's doors
+    # in the wall behind it; over that wall the 200s along each side and
+    # round the corners (15 rows), none behind the baskets: there a wall up
+    # to the roof - at one end (north) six suites over the lower bowl's
+    # top, a ribbon board along them, at the other a wall of framed
+    # pictures. The 200s end at a light concrete wall, the dark roof's
+    # trusses over all. Crimson seats.
+    4: {
+        "CHAMFER": 5.5,
+        "END_BACK": 13.0,
+        "LR": 26,
+        "RD": 2.75,
+        "Z0": 1.0,
+        "FLOOR_ROWS": (8, 1.0),
+        "LRISE": (1.3, 0.02),
+        "SUITES": 0,
+        "CROSS": 9.0,
+        "UR": 15,
+        "URD": 2.75,
+        "URISE": (1.8, 0.02),
+        "UPPER_WRAP": 0.85,
+        "SEAT": "#7a1a2a",
+        "WALK": {"row": 8, "w": 3.0, "z": 1.0, "up": 2.0},
+        "CORNER_VOIDS": {"rows": 9, "front": 10.0, "back": 40.0},
+        "TUNNELS": False,
+        "TUNNEL_X": (47.0,),
+        "TUNNEL_ROWS": (0, 11),
+        "TUNNEL_W": 7.0,
+        "WALL_X": (-10.0, 104.0),
+        "WALL_H": 3.0,
+        "WALL_H_ENDS": 1.0,
+        "CROSS_WALL": {"x": (16.0, 78.0), "corner": True},
+        "END_TOPS": {"left": "suites", "right": "pictures"},
+        "PICTURES": {"high": 11.0, "every": 5.5},
+        "TOP_MAT": "panel",
+        # (The chart's sections: the lower bowl's five along each side
+        # (107-111), three across each end (101-103), two round each corner
+        # (104-105) from bend to bend; the 200s' along each side (206-212),
+        # an aisle at center court.)
+        "AISLES": {
+            "lower": {"x": (2.0, 32.0, 62.0, 92.0), "yl": (13.0, 37.0), "yr": (13.0, 37.0), "corner_at": (0.15, 0.5, 0.85)},
+            "upper": {"x": (-8.5, 28.5, 47.0, 65.5, 102.5), "corner_at": (0.15, 0.5, 0.85)},
+        },
+    },
     # 5, 8,500-10,500: the upper rows along the sides and round the
     # corners; the ends low.
     5: {"LR": 18, "SUITES": 0, "UR": 16, "UPPER_WRAP": 1.0},
@@ -190,6 +240,12 @@ for _tier, _spec in {
 # is the game's - arenaSpec.ts - but the bake's light off them is in the
 # file). Rupp's (college1) was baked with dark seats: one file serves both.
 ARENAS["school-MAD"] = {**ARENAS["college2"], "SEAT": "#a5141f"}
+
+
+# The Pan American Center's own (LCR): its crimson seats. (college4, every
+# other school's that size, has them grey - see bowlData.ts COLLEGE_BOWLS.)
+ARENAS["school-LCR"] = {**ARENAS["college4"], "SEAT": "#7a1a2a"}
+ARENAS["college4"] = {**ARENAS["college4"], "SEAT": "#3d4048"}
 
 
 def arena_spec(key):
