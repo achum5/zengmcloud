@@ -424,7 +424,10 @@ describe("the real buildings", () => {
 
 	test("each college building built, its light baked, bigger as the tier goes up", async () => {
 		const fs = await import(/* @vite-ignore */ "node:fs" as string);
+		// (Every neutral one smaller than every one of a bigger size.)
 		let last = Infinity;
+		let tierMin = Infinity;
+		let lastTier = 0;
 		const all = Object.entries(COLLEGE_BOWLS).sort(
 			(a, b) => a[1].tier - b[1].tier,
 		);
@@ -437,16 +440,22 @@ describe("the real buildings", () => {
 			assert.isAbove(bowl.anchors.roof, bowl.anchors.upperTop);
 			assert.isAbove(bowl.anchors.roof, bowl.anchors.catwalk + 10);
 			if (home === undefined) {
+				if (tier !== lastTier) {
+					last = tierMin;
+					lastTier = tier;
+				}
 				assert.isBelow(bowl.seats, last);
-				last = bowl.seats;
+				tierMin = Math.min(tierMin, bowl.seats);
 			} else {
 				// (Its own the same building as a neutral one that size.)
-				const twin = all.find(
+				const twins = all.filter(
 					([k, b]) => b.home === undefined && b.tier === tier && k !== key,
 				);
-				assert.isDefined(twin);
-				const other = await load(`bowl-${twin![1].file ?? twin![0]}.bin`);
-				assert.strictEqual(other.seats, bowl.seats);
+				const seats = [];
+				for (const [k, b] of twins) {
+					seats.push((await load(`bowl-${b.file ?? k}.bin`)).seats);
+				}
+				assert.include(seats, bowl.seats);
 			}
 		}
 	});

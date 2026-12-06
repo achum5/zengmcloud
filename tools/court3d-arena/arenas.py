@@ -231,7 +231,8 @@ DEAN_DOME = {
     "TOP": "ledge",
     "ROOF": "hip",
     "ROOF_GAP": 18.0,
-    "ROOF_RISE": 55.0,
+    "ROOF_MIN": 112.0,
+    "ROOF_RISE": 48.0,
     "END_STAGE": {"side": -1, "b": (13.5, 20.3), "y": (-10.0, 60.0), "steps": 3, "rise": 0.7},
     # (The chart's sections: along each side 107-110 down low, 205A-211A up
     # top, the lower and upper aisles in line; three across each end; round
