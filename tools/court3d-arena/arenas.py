@@ -168,15 +168,78 @@ for _tier, _spec in {
             "upper": {"x": (-5.5, 29.5, 64.5, 99.5), "yl": (11.0, 39.0), "yr": (25.0,), "corner": 2},
         },
     },
-    # 3, 12,500-15,000: one deep bowl, a cross aisle round it.
-    3: {"LR": 24, "SUITES": 0, "UR": 15, "URISE": (1.9, 0.02)},
+    # 3, 12,500-15,000: Mackey Arena's (Alex's seat views and chart,
+    # 2026-12-06, arenas/college/3-large-mackey) - its own twin's (WLA) and
+    # every school's that size; see MACKEY below.
+    3: None,
     # 4, 10,500-12,500: the same, smaller.
     4: {"LR": 20, "SUITES": 0, "UR": 15},
     # 5, 8,500-10,500: the upper rows along the sides and round the
     # corners; the ends low.
     5: {"LR": 18, "SUITES": 0, "UR": 16, "UPPER_WRAP": 1.0},
 }.items():
-    ARENAS[f"college{_tier}"] = {"ROOF_MIN": 112.0, **_spec}
+    if _spec is not None:
+        ARENAS[f"college{_tier}"] = {"ROOF_MIN": 112.0, **_spec}
+
+# Mackey Arena (1967): round, under a ribbed aluminium dome. Its chart: 18
+# lower sections in a ring round the floor, an aisle between each, 18 upper
+# ones over a cross aisle, a tunnel (vomitory) out onto it at the foot of
+# each upper aisle - in line with the lower aisles; a ramp up through the
+# middle of one end's lower bowl (section 14). Rows: the lower 1-18, the
+# upper 1-25. The seat views: the lower bowl gold benches but for the four
+# sections along the side across from the scorer's table (8-11), black
+# chairs, as are the floor seats - on the table's side blocks of folding
+# chairs on the floor behind it (VIS, HOME), on the other the first rows on
+# low risers down to the floor (Floor); the upper deck dark grey chairs. A
+# plain dark wall round the floor, LED screens against it each side of each
+# basket; a black pipe rail along the lower bowl's top; the upper deck's
+# front a dark wall over the cross aisle, a rail on it, its tunnels' mouths
+# in it; behind its last row a walkway and a dark wall up to the dome's
+# foot, four dark video boards round it; under the dome a ring of lights
+# over center court and a light truss each side of it along the court.
+MACKEY = {
+    "ROOF_MIN": 112.0,
+    "END_BACK": 15.0,
+    "SIDE_BACK": 28.0,
+    "RC": 30.0,
+    "WALL": "plain",
+    "WALL_H": 3.4,
+    "Z0": 3.8,
+    "LR": 18,
+    "RD": 2.3,
+    "LRISE": (1.25, 0.004),
+    "TUNNELS": False,
+    "SUITES": 0,
+    "UPPER_FRONT": {"walk": 7.0, "wall": 4.5},
+    "TOP_RAIL": "pipe",
+    "VOMS": "aisles",
+    "VOM_ROWS": 4,
+    "VOM_W": 7.0,
+    "VOM_FACE": "panel",
+    "UR": 25,
+    "URD": 2.4,
+    "URISE": (2.05, 0.008),
+    "AISLES": {
+        "lower": {"angles": [10.0 + 20.0 * k for k in range(18)], "at": 20.0},
+        "upper": {"angles": [10.0 + 20.0 * k for k in range(18)], "at": 70.0},
+    },
+    "SEAT_STYLES": {"lower": {"default": ".b", "c2": [(50.0, 130.0)]}},
+    "SIDES": {
+        "far": {"first": 13.0, "rows": 4, "pitch": 3.0, "rise": 0.0, "aisles": (30.0, 64.0)},
+        "near": {"first": 13.0, "rows": 5, "pitch": 3.0, "rise": 0.6},
+    },
+    "RAMP": {"angle": 0.0, "w": 11.0, "wall": 3.5},
+    "END_SCREENS": [(1.0, 9.0, 0.6, 5.8), (49.0, 9.0, 0.6, 5.8)],
+    "TOP": "dome",
+    "DOME": {"walk": 5.0, "wall": 17.0, "rise": 30.0, "ring": 52.0, "ring_z": 118.0, "truss": 110.0, "boards": (45.0, 135.0, 225.0, 315.0)},
+    "CEIL": "#5d564c",
+    "TAN_EDGE": "#7d7466",
+}
+# TWO COPIES of each (Alex, 2026-12-06): the school's own - its colors -
+# and a neutral one any school that size plays in.
+NEUTRAL_SEAT = "#3d4048"
+ARENAS["college3"] = {**MACKEY, "SEAT": NEUTRAL_SEAT, "SEAT2": NEUTRAL_SEAT, "BENCH": "#8d9096"}
+ARENAS["school-WLA"] = {**MACKEY, "SEAT": "#2a2b2e", "SEAT2": "#141517", "BENCH": "#c99a2e"}
 
 
 def arena_spec(key):
