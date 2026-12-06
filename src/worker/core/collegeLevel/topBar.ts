@@ -6,6 +6,7 @@ import {
 	sidOfTid,
 } from "../../../common/college.ts";
 import { collegeNightsDated } from "./proDays.ts";
+import { collegeEfficiency, predictCollegeGame } from "./efficiency.ts";
 import { schoolLogo } from "../../../common/collegeLogo.ts";
 import type { LocalStateUI } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
@@ -64,12 +65,22 @@ export const schoolNextBarGame = async (
 	});
 	// (On a league with dates: its night's date, for the calendar bar.)
 	const season = g.get("season");
+	// Its line from the efficiency ratings, from the home side (positive =
+	// home favored), to the half point, as the Schedule page's.
+	const p = predictCollegeGame(
+		await collegeEfficiency(season),
+		next.homeTid,
+		next.awayTid,
+		!!next.neutralSite,
+	);
+	const spread = p ? Math.round(2 * (p.pts[0] - p.pts[1])) / 2 : undefined;
 	return {
 		date: collegeNightsDated(season)
 			? collegeDayDate(season, next.day)
 			: undefined,
 		gid: next.gid,
 		numPeriods: NUM_PERIODS,
+		spread,
 		teams: [team(sidOfTid(next.homeTid)), team(sidOfTid(next.awayTid))],
 	};
 };

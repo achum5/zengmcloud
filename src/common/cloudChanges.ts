@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1124,
+		date: "2026-12-06",
+		text: "College: the scores bar on the College side shows your school's games again, with both schools' names, logos and Top 25 ranks, final scores, and the line on the next game, just like the Pro side's.",
+	},
+	{
 		n: 1123,
 		date: "2026-12-06",
 		text: "College with the real Team Info file: pages, the poll and the national awards go by their real names and logos. Efficiency Ratings is KenPom, Projected Bracket is Bracketology, the Top 25 is the AP Top 25, Class Rankings are 247Sports Team Rankings, and the awards are the Naismith Player of the Year, Naismith Defensive Player of the Year, Wayman Tisdale Award, AP All-America and National Collegiate Basketball Hall of Fame (old seasons too). Press Apply School Info in League Settings to put them on.",

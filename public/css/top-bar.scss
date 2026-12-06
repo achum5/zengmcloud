@@ -270,6 +270,12 @@ $tbd-lost: #b4252f;
 		color: inherit;
 	}
 
+	// (A school's Top 25 rank in the lettering's own color.)
+	.school-rank {
+		color: inherit;
+		opacity: 0.8;
+	}
+
 	// (Dimmed piece by piece, not the row: opacity on the row would sink the
 	// team's link under the day's and a click would open the game.)
 	.tbd-row-trailing > *,

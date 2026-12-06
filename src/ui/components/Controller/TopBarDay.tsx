@@ -13,7 +13,7 @@ import {
 } from "../../../common/specialGames.ts";
 import { formatGameDate, weekdayOf } from "../../../common/calendarDates.ts";
 import type { LocalStateUI, MpLiveGame } from "../../../common/types.ts";
-import { isSchoolTid } from "../../../common/college.ts";
+import { RankTag } from "../SchoolRank.tsx";
 
 // ONE DAY OF THE SCORES BAR on the NBA calendar: the strip is the team's
 // calendar laid out in a single row, every day, bye days too. Each game is a
@@ -84,10 +84,14 @@ export const TopBarDay = memo(
 			);
 		}
 
-		const abbrevOf = (tid: number) =>
-			(isSchoolTid(tid)
-				? game.teams.find((t) => t.tid === tid)?.branding?.abbrev
-				: teamInfoCache[tid]?.abbrev) ?? "";
+		// A team's name and logo: a school's come with the game (the college
+		// side's bar, collegeLevel/topBar.ts), a pro team's from the cache.
+		const brandingOf = (t: BarGame["teams"][number]) =>
+			t.branding ?? teamInfoCache[t.tid];
+		const abbrevOf = (tid: number) => {
+			const t = game.teams.find((t2) => t2.tid === tid);
+			return (t ? brandingOf(t) : teamInfoCache[tid])?.abbrev ?? "";
+		};
 		const allStar = isAllStarGame(game.teams[0].tid, game.teams[1].tid);
 		const deadline = isTradeDeadline(game.teams[0].tid, game.teams[1].tid);
 		const userIndex = game.teams[1].tid === userTid ? 1 : 0;
@@ -159,7 +163,13 @@ export const TopBarDay = memo(
 			body = ([1, 0] as const).map((i) => {
 				const t = game.teams[i];
 				const other = game.teams[i === 0 ? 1 : 0];
-				const branding = teamInfoCache[t.tid];
+				const branding: {
+					region: string;
+					name: string;
+					abbrev: string;
+					imgURL?: string;
+					imgURLSmall?: string;
+				} = brandingOf(t) ?? { region: "", name: "", abbrev: "" };
 				const pts = final ? t.pts : livePts?.[i];
 				const otherPts = final ? other.pts : livePts?.[i === 0 ? 1 : 0];
 				const trailing =
@@ -186,16 +196,19 @@ export const TopBarDay = memo(
 								`${abbrevOf(t.tid)}_${t.tid}`,
 								season,
 							])}
-							title={`${branding?.region ?? ""} ${branding?.name ?? ""} roster`}
+							title={`${branding.region} ${branding.name} roster`}
 						>
 							<TeamLogoInline
-								imgURL={branding?.imgURL}
-								imgURLSmall={branding?.imgURLSmall}
+								imgURL={branding.imgURL}
+								imgURLSmall={branding.imgURLSmall}
 								includePlaceholderIfNoLogo
 								size={16}
 								className="tbd-logo"
 							/>
-							<span className="tbd-abbrev">{branding?.abbrev}</span>
+							<span className="tbd-abbrev">
+								<RankTag className="tbd-rank" rank={t.rank} />
+								{branding.abbrev}
+							</span>
 						</a>
 						{pts !== undefined ? (
 							<span className="tbd-pts">{pts}</span>
@@ -212,8 +225,8 @@ export const TopBarDay = memo(
 		const label = `${title}${
 			allStar || deadline
 				? ""
-				: `, ${home ? "vs" : "@"} ${teamInfoCache[opp.tid]?.region ?? ""} ${
-						teamInfoCache[opp.tid]?.name ?? ""
+				: `, ${home ? "vs" : "@"} ${brandingOf(opp)?.region ?? ""} ${
+						brandingOf(opp)?.name ?? ""
 					}`
 		}${game.ifNecessary ? " (if necessary)" : ""}${
 			wl
