@@ -120,7 +120,10 @@ const getSeasonInfoLeague = async ({
 	const isCurrentOngoingSeason =
 		season === currentSeason && currentPhase < PHASE.DRAFT;
 
-	const teams = await league.transaction("teams").store.getAll();
+	// (Pro teams: schools' rows come after them.)
+	const teams = await league
+		.transaction("teams")
+		.store.getAll(IDBKeyRange.upperBound(SCHOOL_TID_OFFSET, true));
 	const teamSeasons = await league
 		.transaction("teamSeasons")
 		.store.index("season, tid")

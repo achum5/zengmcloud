@@ -24,6 +24,7 @@ import {
 } from "./draftClass.ts";
 import { getDraftClassSize } from "../draft/genPlayersWithoutSaving.ts";
 import type { Player } from "../../../common/types.ts";
+import { schoolTeamRow } from "../../../common/collegeSchoolRow.ts";
 
 // Setting up a pro league's college level: the schools in their conferences
 // and five classes of players on every roster.
@@ -40,22 +41,24 @@ export const makeSchools = () => {
 	for (const [cid, conf] of COLLEGE_CONFERENCES.entries()) {
 		confs.push({ cid, name: conf.name, abbrev: conf.abbrev, tier: conf.tier });
 		for (const s of conf.schools) {
-			schools.push({
-				sid: schools.length,
-				cid,
-				region: s.region,
-				name: s.name,
-				abbrev: s.abbrev,
-				colors: s.colors,
-				state: s.state,
-				prestige: s.prestige,
-				facilities: Math.round(
-					helpers.bound(s.prestige + realGauss(0, 8), 5, 99),
-				),
-				pop: Math.round((0.3 + s.prestige / 25) * 100) / 100,
-				stadiumCapacity: Math.round(2500 + s.prestige * 180),
-				keepRosterSorted: true,
-			});
+			schools.push(
+				schoolTeamRow({
+					sid: schools.length,
+					cid,
+					region: s.region,
+					name: s.name,
+					abbrev: s.abbrev,
+					colors: s.colors,
+					state: s.state,
+					prestige: s.prestige,
+					facilities: Math.round(
+						helpers.bound(s.prestige + realGauss(0, 8), 5, 99),
+					),
+					pop: Math.round((0.3 + s.prestige / 25) * 100) / 100,
+					stadiumCapacity: Math.round(2500 + s.prestige * 180),
+					keepRosterSorted: true,
+				}),
+			);
 		}
 	}
 	return { confs, schools };

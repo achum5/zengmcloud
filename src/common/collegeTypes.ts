@@ -1,5 +1,5 @@
-// The college level inside a pro league: its schools live in a store of
-// their own (schools); its schedule is rows of the pro schedule store
+// The college level inside a pro league: its schools are rows of the pro
+// teams store (School below); its schedule is rows of the pro schedule store
 // (CollegeScheduleGame below), its seasons pro team seasons (SchoolSeason below) and its box scores pro games in the games
 // store (CollegeGame below). College players live in the normal players store with
 // tid PLAYER.COLLEGE and their school in p.school (p.college stays the
@@ -11,8 +11,7 @@ import type {
 	SchoolExpenses,
 	SchoolRevenues,
 } from "./collegeBudget.ts";
-import type { TeamRotation } from "./rotation.ts";
-import type { Game, ScheduleGame, TeamSeason } from "./types.ts";
+import type { Game, ScheduleGame, Team, TeamSeason } from "./types.ts";
 
 export type CollegeConf = {
 	cid: number;
@@ -27,13 +26,20 @@ export type CollegeConf = {
 	retired?: true;
 };
 
-export type School = {
+// A SCHOOL IS A PRO TEAM ROW (version 102): a row of the teams store, tid =
+// its school tid (common/college.ts schoolTid), with every field a pro
+// team's row has (did = cid: no divisions in college) and the college's own
+// below. Pro code reads pro rows only (db/Cache.ts SCHOOL: teams.getAll,
+// numTeams and teamInfoCache are the pro teams); idb.cache.schools reads
+// and writes the schools' rows by sid. Before version 102 schools had a
+// store of their own (schools, keyed by sid), turned into rows by
+// common/collegeSchoolRow.ts.
+export type School = Omit<
+	Team,
+	"prestige" | "state" | "budget" | "keepRosterSorted"
+> & {
+	// The school's own number: tid is schoolTid(sid).
 	sid: number;
-	cid: number;
-	region: string;
-	name: string;
-	abbrev: string;
-	colors: [string, string, string];
 	state: string;
 	// 1 to 100. Moves with winning, money and the school itself.
 	prestige: number;
@@ -41,24 +47,20 @@ export type School = {
 	// back toward (collegeLevel/prestige.ts). Set the first time it moves.
 	prestigeHistory?: number;
 	facilities: number;
-	pop: number;
-	stadiumCapacity: number;
-	// Its logo (School Info's, schoolInfo.ts); the built-in letter mark if
-	// none (collegeLogo.ts).
-	imgURL?: string;
-	imgURLSmall?: string;
+	// Its logo (School Info's, schoolInfo.ts) in imgURL; the built-in letter
+	// mark if none (collegeLogo.ts).
 	// A school someone coaches: its recruiting this season (recruiting.ts),
 	// and its transfer portal board (portal.ts).
 	recruiting?: SchoolRecruiting;
 	portal?: SchoolRecruiting;
-	// Its coach keeps its roster sorted (true if unset), as a pro team's
-	// keepRosterSorted; the lineup itself is each player's rosterOrder and
-	// ptModifier, as BBGM saves a team's (collegeLevel/lineup.ts; on the
-	// school as lineup/playingTime before version 101, collegeLineup.ts).
+	// Its coach keeps its roster sorted, as a pro team's keepRosterSorted;
+	// the lineup itself is each player's rosterOrder and ptModifier, as BBGM
+	// saves a team's (collegeLevel/lineup.ts; on the school as
+	// lineup/playingTime before version 101, collegeLineup.ts). Unset only
+	// on an old school whose lineup hasn't been moved yet.
 	keepRosterSorted?: boolean;
-	// Its coach's rotation plan (the Rotation page, common/rotation.ts),
-	// followed when the league runs rotation plans.
-	rotation?: TeamRotation;
+	// (Its coach's rotation plan is rotation, as a pro team's: the Rotation
+	// page, common/rotation.ts, followed when the league runs rotation plans.)
 	// How much its recruits believe its promises (0.3-1, 1 if unset),
 	// lowered by broken ones (collegeLevel/promises.ts).
 	promiseTrust?: number;
@@ -66,12 +68,39 @@ export type School = {
 	// to 3): winning more than a program like it should moves its NIL
 	// budget (collegeLevel/athleticDirector.ts).
 	adGrades?: AdGrade[];
-	// Expense levels and ticket price (common/collegeBudget.ts). Computer
-	// schools' are set each season from their size; a coach sets his own
-	// (auto ticket price unless autoTicketPrice is false).
-	budget?: SchoolBudget;
-	autoTicketPrice?: boolean;
+	// Expense levels and ticket price (common/collegeBudget.ts), a pro
+	// team's budget's. Computer schools' are set each season from their
+	// size; a coach sets his own (auto ticket price unless autoTicketPrice is
+	// false).
+	budget: SchoolBudget;
 };
+
+// The fields a school had in its own store (before version 102); the rest
+// of its team row is filled in by common/collegeSchoolRow.ts.
+export type SchoolFields = Omit<
+	School,
+	| "tid"
+	| "did"
+	| "budget"
+	| "initialBudget"
+	| "strategy"
+	| "adjustForInflation"
+	| "disabled"
+	| "playThroughInjuries"
+> &
+	Partial<
+		Pick<
+			School,
+			| "tid"
+			| "did"
+			| "budget"
+			| "initialBudget"
+			| "strategy"
+			| "adjustForInflation"
+			| "disabled"
+			| "playThroughInjuries"
+		>
+	>;
 
 export type AdGrade = {
 	season: number;

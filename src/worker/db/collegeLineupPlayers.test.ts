@@ -111,6 +111,7 @@ test("version 101 moves school lineups onto the players; checkpoints too", async
 		upgrade(db) {
 			db.createObjectStore("gameAttributes", { keyPath: "key" });
 			db.createObjectStore("schools", { keyPath: "sid" });
+			db.createObjectStore("teams", { keyPath: "tid" });
 			const players = db.createObjectStore("players", {
 				keyPath: "pid",
 				autoIncrement: true,
@@ -130,7 +131,8 @@ test("version 101 moves school lineups onto the players; checkpoints too", async
 	const db = await connectLeague(lid);
 	check(
 		(await db.getAll("players")) as any[],
-		(await db.getAll("schools" as any)) as any[],
+		// (Rows of teams since version 102.)
+		(await db.getAll("teams")) as any[],
 	);
 	db.close();
 
@@ -140,7 +142,7 @@ test("version 101 moves school lineups onto the players; checkpoints too", async
 		players: oldPlayers(),
 	};
 	upgradeLegacySnapshotStores(stores);
-	check(stores.players as any[], stores.schools as any[]);
+	check(stores.players as any[], stores.teams as any[]);
 });
 
 test("a school saved since version 101 is left alone", () => {

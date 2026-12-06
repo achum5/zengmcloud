@@ -1,4 +1,4 @@
-import { sidOfTid } from "../../../common/college.ts";
+import { schoolTid, sidOfTid } from "../../../common/college.ts";
 import {
 	legacyRid,
 	putLegacySchoolSeason,
@@ -60,9 +60,12 @@ test("college rows written on one device arrive on another", async () => {
 
 	const changeset = overTheWire(await captureChangeset());
 	const stores = new Set(changeset.changes.map((c: any) => c.store));
-	for (const store of ["schools", "teamSeasons", "teamStats", "schedule"]) {
+	// (A school is a row of teams, version 102.)
+	for (const store of ["teams", "teamSeasons", "teamStats", "schedule"]) {
 		assert.isTrue(stores.has(store), store);
 	}
+	const schoolChange = changeset.changes.find((c: any) => c.store === "teams");
+	assert.strictEqual(schoolChange.id, schoolTid(school.sid));
 
 	// Another device, without any of it.
 	changeTracker.disable();
