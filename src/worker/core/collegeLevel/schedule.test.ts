@@ -11,6 +11,7 @@ import {
 	NUM_GAMES,
 } from "./schedule.ts";
 import { confProfile } from "./calendar.ts";
+import { COLLEGE_CONFERENCES } from "../../../common/collegeSchools.ts";
 import { makeSchools } from "./setup.ts";
 
 // A whole season's schedule against the real D1 calendar (the audit in
@@ -25,7 +26,7 @@ test("a season like real Division I's", () => {
 		const { eventDays } = makeEvents(schools, season);
 		const schedule = makeCollegeSchedule(schools, season * 100000, eventDays);
 		const cidOf = new Map(schools.map((s) => [s.sid, s.cid]));
-		const ivy = confs.find((c) => c.abbrev === "IVY")!.cid;
+		const ivy = COLLEGE_CONFERENCES.findIndex((c) => c.key === "IVY");
 		const days = new Map<number, number[]>();
 		const confGames = new Map<number, number>();
 		const lastConf = new Map<number, { day: number; opp: number }>();

@@ -1,4 +1,3 @@
-import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import type { ArenaTeam } from "./arena.ts";
 import { shade } from "./figure.ts";
@@ -35,6 +34,12 @@ export type ArenaSpec = {
 		// The stripes along the box fronts (a building's own that has them):
 		// left out, the home team's color.
 		trim?: string;
+		// A building's second seat color, where some sections have their own
+		// (Chaifetz's black chairs at center court - bowl.py DARK_X).
+		seatDark?: string;
+		// Its benches' color, where it has benches (bowl.py kind 4): left
+		// out, the seats'.
+		bench?: string;
 	};
 	// How dark the bowl is round the lit floor, the upper deck darkest (1 as
 	// it is, 0 lit right up).
@@ -82,35 +87,14 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	},
 };
 
-// The college ones (see bowlData.ts COLLEGE_BOWLS), by the built-in abbrev
-// of the school whose twin plays there.
-const SCHOOL_REAL: Record<
-	string,
-	Partial<Pick<ArenaSpec, "stands" | "jumbotron">>
-> = {
-	// Rupp's: royal blue seats, the four-sided board over center court.
-	LEX: {
-		stands: { seat: "#1f45a8", signShare: 0.03, tunnelEvery: 2 },
-		jumbotron: { style: "cube", board: "cube" },
-	},
-	// The Kohl Center's: red seats, the four-sided board over center court.
-	MAD: {
-		stands: { seat: "#b5121b", signShare: 0.03, tunnelEvery: 2 },
-		jumbotron: { style: "cube", board: "cube" },
-	},
-	// The Maravich Center's: purple seats, a board with long screens along
-	// the sides over center court.
-	BTR: {
-		stands: { seat: "#46207f", signShare: 0.03, tunnelEvery: 2 },
-		jumbotron: { style: "wide", board: "wide" },
-	},
-};
-
 // A school in a college building's neutral copy (see bowlData.ts
 // COLLEGE_BOWLS): its seats as baked (arenas.py NEUTRAL_SEAT), grey stripes,
-// black chairs on the floor - no school's colors.
+// black chairs on the floor - no school's colors. (Its sections with their
+// own color, where it has them, black.) In its own building, School Info's
+// (SchoolArena), its seats and stripes in the colors the file gives them.
 const SCHOOL_NEUTRAL = {
 	seat: "#3d4048",
+	seatDark: "#16171b",
 	trim: "#4a4e56",
 	chair: "#16171b",
 };
@@ -119,11 +103,6 @@ const SCHOOL_NEUTRAL = {
 export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
 	const r = makeCourtRng(`arena|${home?.abbrev ?? home?.name ?? ""}`);
 	const main = home?.colors?.[0] || DEFAULT_MAIN;
-	const school =
-		home?.sid === undefined
-			? undefined
-			: SCHOOL_REAL[BUILT_IN_ABBREVS[home.sid] ?? ""];
-	const neutral = home?.sid !== undefined && school === undefined;
 	const spec: ArenaSpec = {
 		courtside: {
 			endRows: 2,
@@ -159,14 +138,18 @@ export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
 		),
 		...(home?.sid === undefined
 			? REAL[`${home?.abbrev}|${home?.region}`]
-			: school),
+			: undefined),
 	};
-	if (neutral) {
+	if (home?.sid !== undefined) {
+		const own = home.own;
 		spec.courtside.chair = SCHOOL_NEUTRAL.chair;
 		spec.stands = {
 			...spec.stands,
-			seat: SCHOOL_NEUTRAL.seat,
-			trim: SCHOOL_NEUTRAL.trim,
+			seat: own?.seat ?? SCHOOL_NEUTRAL.seat,
+			seatDark: own?.seatDark ?? SCHOOL_NEUTRAL.seatDark,
+			...(own?.bench ? { bench: own.bench } : {}),
+			// (Its own building's: the file's, or the school's color.)
+			trim: own ? own.trim : SCHOOL_NEUTRAL.trim,
 		};
 	}
 	return spec;

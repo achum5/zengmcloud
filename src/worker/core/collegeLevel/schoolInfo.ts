@@ -30,11 +30,12 @@ const SCHOOL_FIELDS = [
 	"imgURLSmall",
 	"state",
 	"stadiumCapacity",
+	"arena",
 ] as const;
 
 const CONF_FIELDS = ["name", "abbrev", "tier", "imgURL"] as const;
 
-const BUILT_IN_CONF_ABBREVS = COLLEGE_CONFERENCES.map((conf) => conf.abbrev);
+const BUILT_IN_CONF_ABBREVS = COLLEGE_CONFERENCES.map((conf) => conf.key);
 
 const schoolEntry = (info: RealSchoolInfo, sid: number) => {
 	const key = BUILT_IN_ABBREVS[sid];

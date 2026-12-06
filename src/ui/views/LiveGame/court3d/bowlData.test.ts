@@ -1,12 +1,13 @@
 import { assert, describe, test } from "vitest";
 import { COLLEGE_ARENA_TIERS } from "../../../../common/collegeArenas.ts";
-import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
+import type { SchoolArena } from "../../../../common/types.ts";
 import { FLOOR_EDGE, RIBBON_SCORE_FT } from "./arena.ts";
 import {
 	ARENA_BOWLS,
 	arenaBowlKey,
 	COLLEGE_BOWLS,
 	collegeBowlKey,
+	collegeBuilding,
 	DEFAULT_ARENA,
 	BOWL_MATERIALS,
 	type BowlMaterial,
@@ -393,72 +394,64 @@ describe("the real buildings", () => {
 		assert.strictEqual(school(9314), "college5");
 		// (Smaller ones, until built: the nearest that is.)
 		const sizes = Object.values(COLLEGE_BOWLS).map((b) => b.tier);
-		// Two copies of each real one: a school just as big (any sid) in a
-		// neutral one, never another's own.
-		for (let sid = 0; sid < 40; sid++) {
-			const key = collegeBowlKey(16000, sid + 1000);
-			assert.isUndefined(COLLEGE_BOWLS[key]!.home);
-			assert.strictEqual(COLLEGE_BOWLS[key]!.tier, 2);
-		}
 		assert.strictEqual(collegeBowlKey(900), `college${Math.max(...sizes)}`);
-		// A program's own: its twin there whatever its seats (by sid, so a
-		// School Info rename keeps it), a school just as big in the size's.
-		for (const [key, b] of Object.entries(COLLEGE_BOWLS)) {
-			if (b.home) {
-				const sid = BUILT_IN_ABBREVS.indexOf(b.home);
-				assert.isAtLeast(sid, 0);
-				assert.strictEqual(
-					arenaBowlKey({ abbrev: "XX", region: "Renamed" }, 2026, {
-						seats: 900,
-						sid,
-					}),
-					key,
-				);
-				assert.strictEqual(
-					collegeBowlKey(COLLEGE_ARENA_TIERS[b.tier - 1]),
-					`college${b.tier}`,
-				);
-			}
+		// A size with two buildings: its schools spread over both by sid.
+		const four = new Set<string>();
+		for (let sid = 0; sid < 40; sid++) {
+			const key = collegeBowlKey(11000, sid);
+			assert.strictEqual(COLLEGE_BOWLS[key]!.tier, 4);
+			four.add(key);
 		}
+		assert.sameMembers([...four], ["college4", "chaifetz"]);
+	});
+
+	test("a school's own building, from School Info: the game's, or its branded copy from the file", () => {
+		const school = (own: SchoolArena) =>
+			arenaBowlKey({ abbrev: "XX", region: "Anywhere" }, 2026, {
+				seats: 900,
+				sid: 3,
+				own,
+			});
+		// The game's own copy, whatever its seats.
+		assert.strictEqual(school({ building: "college2" }), "college2");
+		assert.strictEqual(collegeBuilding("college2")!.board, "cube");
+		// Its branded copy: a key of its own, that building's boards.
+		const key = school({
+			building: "chaifetz",
+			bin: "https://example.com/bowl-x.bin",
+			light: "https://example.com/bowl-x-light.webp",
+		});
+		assert.notStrictEqual(key, "chaifetz");
+		assert.strictEqual(collegeBuilding(key)!.board, "corners");
+		// One the game doesn't have: the one its seats put it in.
+		assert.strictEqual(
+			school({ building: "nowhere", bin: "https://example.com/a.bin" }),
+			collegeBowlKey(900, 3),
+		);
 	});
 
 	test("each college building built, its light baked, bigger as the tier goes up", async () => {
 		const fs = await import(/* @vite-ignore */ "node:fs" as string);
+		// (The smallest of the size above's: each of this size's smaller.)
 		let last = Infinity;
-		let sizeLeast = Infinity;
-		let lastTier = 0;
+		let least = Infinity;
+		let at = 0;
 		const all = Object.entries(COLLEGE_BOWLS).sort(
 			(a, b) => a[1].tier - b[1].tier,
 		);
-		for (const [key, { tier, home, file }] of all) {
-			const f = file ?? key;
-			assert.isTrue(fs.existsSync(`public/img/arena/bowl-${f}-light.webp`));
-			const bowl = await load(`bowl-${f}.bin`);
+		for (const [key, { tier }] of all) {
+			assert.isTrue(fs.existsSync(`public/img/arena/bowl-${key}-light.webp`));
+			const bowl = await load(`bowl-${key}.bin`);
 			assert.isDefined(bowl.lm);
 			assert.isAbove(bowl.seats, COLLEGE_ARENA_TIERS[tier - 1]! * 0.75);
 			assert.isAbove(bowl.anchors.roof, bowl.anchors.upperTop);
 			assert.isAbove(bowl.anchors.roof, bowl.anchors.catwalk + 10);
-			if (home === undefined) {
-				// (A size can have more than one: each smaller than every one
-				// a size up.)
-				if (tier !== lastTier) {
-					last = Math.min(last, sizeLeast);
-					sizeLeast = Infinity;
-					lastTier = tier;
-				}
-				assert.isBelow(bowl.seats, last);
-				sizeLeast = Math.min(sizeLeast, bowl.seats);
-			} else {
-				// (Its own the same building as one of the neutral ones that
-				// size.)
-				const seats = [];
-				for (const [k, b] of all) {
-					if (b.home === undefined && b.tier === tier && k !== key) {
-						seats.push((await load(`bowl-${b.file ?? k}.bin`)).seats);
-					}
-				}
-				assert.include(seats, bowl.seats);
+			if (tier !== at) {
+				last = least;
+				at = tier;
 			}
+			assert.isBelow(bowl.seats, last);
+			least = Math.min(least, bowl.seats);
 		}
 	});
 

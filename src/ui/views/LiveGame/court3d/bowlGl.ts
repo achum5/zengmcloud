@@ -94,6 +94,11 @@ const ALBEDO: Partial<Record<BowlMaterial, string>> = {
 	// (The home school's color in its building - see BowlLook.trimColor.)
 	trim: "#b0101e",
 	alum: "#a9adb2",
+	// (Mackey's: the floor round the court; its steps light concrete.)
+	slab: "#6e6d69",
+	treadL: "#8e8b85",
+	riserL: "#77746e",
+	concreteL: "#85827c",
 };
 const TRIM = BOWL_MATERIALS.indexOf("trim");
 const EMIT: Partial<Record<BowlMaterial, [number, number, number, number]>> = {
@@ -264,7 +269,10 @@ void main() {
 }`;
 
 // A seat: its back and its pan, in feet along the row, out from its back
-// toward the floor, and up - turned the way it faces.
+// toward the floor, and up - turned the way it faces. Of what kind (its
+// deck's byte, see bowl.py KINDS): 3 a seat of the building's second color
+// (Chaifetz's black ones at center court), 4 a bench's length of plank (no
+// back, wide enough to meet the next one's).
 const SEAT_VERT = `#version 300 es
 in vec3 aLocal;
 in float aShade;
@@ -273,23 +281,34 @@ in vec4 aSeatL;
 uniform mat4 uM;
 uniform float uUnit;
 uniform float uBright;
+uniform vec3 uSeat;
+uniform vec3 uSeatDark;
+uniform vec3 uBench;
 out vec3 vLight;
+out vec3 vColor;
 void main() {
 	float an = aSeat.w / 32767.0 * 3.14159265;
 	vec2 f = vec2(cos(an), sin(an));
 	vec2 r = vec2(-f.y, f.x);
-	vec3 p = aSeat.xyz * uUnit + vec3(r * aLocal.x + f * aLocal.y, aLocal.z);
+	int kind = int(aSeatL.a * 255.0 + 0.5);
+	vec3 l = aLocal;
+	if (kind == 4) {
+		l.x *= 1.19;
+		l.z = min(l.z, 0.04);
+	}
+	vec3 p = aSeat.xyz * uUnit + vec3(r * l.x + f * l.y, l.z);
 	gl_Position = uM * vec4(p, 1.0);
 	vLight = aSeatL.rgb * aSeatL.rgb * uBright * aShade * 2.0;
+	vColor = kind == 4 ? uBench : kind == 3 ? uSeatDark : uSeat;
 }`;
 const SEAT_FRAG = `#version 300 es
 precision highp float;
 in vec3 vLight;
-uniform vec3 uSeat;
+in vec3 vColor;
 out vec4 o;
 ${TONE}
 void main() {
-	o = vec4(tone(uSeat * vLight), 1.0);
+	o = vec4(tone(vColor * vLight), 1.0);
 }`;
 
 // EACH FAN HIS OWN PERSON (see scene.ts crowdLagAt): from his seat, how
@@ -1352,6 +1371,8 @@ const lightOf = (c: Card): WebGLTexture | undefined => {
 	}
 	if (!lightImg) {
 		lightImg = new Image();
+		// (A school's own building's, School Info's, is from elsewhere.)
+		lightImg.crossOrigin = "anonymous";
 		lightImg.src = url;
 		lightFor = url;
 	}
@@ -1599,6 +1620,10 @@ export type BowlLook = {
 	// The seats' own color (see ArenaSpec.stands); and the home team's,
 	// for what in the building is in it (the "trim").
 	seatColor: string;
+	// (And its second, where it has one: see ArenaSpec.stands.)
+	seatDark?: string;
+	// (And its benches', where it has its own: see ArenaSpec.stands.)
+	benchColor?: string;
 	trimColor?: string;
 	// How full it is now (see seatsAt).
 	full: number;
@@ -2133,7 +2158,11 @@ const paint = (
 	upload(gl, c.slots.wall, look.wall);
 	gl.activeTexture(gl.TEXTURE2);
 	upload(gl, c.slots.ribbon, look.ribbon);
-	const scoreAt = look.score && scoreCorners(bowl, look.score.ft);
+	// (None where the building has no ribbon - see bowl.py UPPER_FRONT.)
+	const scoreAt =
+		look.score &&
+		bowl.anchors.ribbon1Top > bowl.anchors.ribbon1Bottom + 0.5 &&
+		scoreCorners(bowl, look.score.ft);
 	if (look.score && scoreAt && !outOfSight(m, scoreAt)) {
 		gl.activeTexture(gl.TEXTURE4);
 		upload(gl, c.slots.score, look.score.pic());
@@ -2196,6 +2225,11 @@ const paint = (
 	gl.uniform1f(c.seats.u("uUnit"), bowl.unit);
 	gl.uniform1f(c.seats.u("uBright"), bowl.brightest);
 	gl.uniform3fv(c.seats.u("uSeat"), linear(look.seatColor));
+	gl.uniform3fv(
+		c.seats.u("uSeatDark"),
+		linear(look.seatDark ?? look.seatColor),
+	);
+	gl.uniform3fv(c.seats.u("uBench"), linear(look.benchColor ?? look.seatColor));
 	gl.bindVertexArray(c.seatVao);
 	for (let i = 0; i < seats.length; i += 2) {
 		pointFrom(gl, c.seatInst, seats[i]!);

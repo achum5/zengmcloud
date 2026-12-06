@@ -1,10 +1,25 @@
 import { describe, expect, test } from "vitest";
 import { realSchoolInfoSchema } from "../../../common/types.ts";
 import { schoolLogo } from "../../../common/collegeLogo.ts";
+import { COLLEGE_CONFERENCES } from "../../../common/collegeSchools.ts";
 import { makeSchools } from "./setup.ts";
 import { applySchoolInfoTo } from "./schoolInfo.ts";
 
 describe("School Info", () => {
+	test("built-in conferences show made-up names; the file's real keys bring the real ones back", () => {
+		for (const conf of COLLEGE_CONFERENCES) {
+			expect(conf.abbrev).not.toBe(conf.key);
+		}
+		const { schools, confs } = makeSchools();
+		const sec = COLLEGE_CONFERENCES.findIndex((c) => c.key === "SEC");
+		expect(confs[sec]!.name).toBe("Magnolia");
+		const info = realSchoolInfoSchema.parse({
+			conferences: { SEC: { name: "Southeastern", abbrev: "SEC" } },
+		});
+		applySchoolInfoTo(info, schools, confs);
+		expect(confs[sec]).toMatchObject({ name: "Southeastern", abbrev: "SEC" });
+	});
+
 	test("renames listed schools and conferences by built-in abbrev, leaves the rest", () => {
 		const { confs, schools } = makeSchools();
 		const first = schools[0]!;
@@ -21,7 +36,7 @@ describe("School Info", () => {
 				NOPE: { name: "Nobody" },
 			},
 			conferences: {
-				[confs[0]!.abbrev]: { name: "Real Conference" },
+				[COLLEGE_CONFERENCES[0]!.key]: { name: "Real Conference" },
 			},
 		});
 		const secondBefore = { ...second };
@@ -55,7 +70,7 @@ describe("School Info", () => {
 	test("moves schools between conferences and adds conferences", () => {
 		const { confs, schools } = makeSchools();
 		const [a, b] = schools.filter((s) => s.cid === 0);
-		const other = confs[1]!.abbrev;
+		const other = COLLEGE_CONFERENCES[1]!.key;
 		const info = realSchoolInfoSchema.parse({
 			schools: {
 				[a!.abbrev]: { conf: "NEWC", state: "ZZ", stadiumCapacity: 9314 },
@@ -64,7 +79,10 @@ describe("School Info", () => {
 			conferences: {
 				NEWC: { name: "New Conference", abbrev: "NC", tier: 2 },
 				NOTIER: { name: "No Tier" },
-				[confs[0]!.abbrev]: { tier: 3, imgURL: "https://example.com/c.png" },
+				[COLLEGE_CONFERENCES[0]!.key]: {
+					tier: 3,
+					imgURL: "https://example.com/c.png",
+				},
 			},
 			tourneyNames: { national: "Big Dance" },
 		});
@@ -97,6 +115,31 @@ describe("School Info", () => {
 		expect(confs.length).toBe(numConfs + 1);
 		expect(again.changedSchools.length).toBe(0);
 		expect(again.changedConfs).toBe(0);
+	});
+
+	test("a school's own building: the game's building and its branded copy", () => {
+		const { confs, schools } = makeSchools();
+		const a = schools[0]!;
+		const arena = {
+			building: "chaifetz",
+			bin: "https://example.com/bowl-a.bin",
+			light: "https://example.com/bowl-a-light.webp",
+			seat: "#1d4fb8",
+			seatDark: "#141518",
+		};
+		const info = realSchoolInfoSchema.parse({
+			schools: { [a.abbrev]: { arena } },
+		});
+		const { changedSchools } = applySchoolInfoTo(info, schools, confs);
+		expect(changedSchools).toEqual([a]);
+		expect(a.arena).toEqual(arena);
+		expect(applySchoolInfoTo(info, schools, confs).changedSchools).toEqual([]);
+		// (Its files from https only.)
+		expect(
+			realSchoolInfoSchema.safeParse({
+				schools: { A: { arena: { building: "x", bin: "http://a/b.bin" } } },
+			}).success,
+		).toBe(false);
 	});
 
 	test("bad file refused", () => {

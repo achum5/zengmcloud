@@ -11,7 +11,13 @@ import type {
 	SchoolExpenses,
 	SchoolRevenues,
 } from "./collegeBudget.ts";
-import type { Game, ScheduleGame, Team, TeamSeason } from "./types.ts";
+import type {
+	Game,
+	SchoolArena,
+	ScheduleGame,
+	Team,
+	TeamSeason,
+} from "./types.ts";
 
 export type CollegeConf = {
 	cid: number;
@@ -50,6 +56,9 @@ export type School = Omit<
 	// back toward (collegeLevel/prestige.ts). Set the first time it moves.
 	prestigeHistory?: number;
 	facilities: number;
+	// Its own building, from School Info (see SchoolArena): otherwise the
+	// game's neutral one its seats put it in.
+	arena?: SchoolArena;
 	// Its logo (School Info's, schoolInfo.ts) in imgURL; the built-in letter
 	// mark if none (collegeLogo.ts).
 	// A school someone coaches: its recruiting this season (recruiting.ts),
