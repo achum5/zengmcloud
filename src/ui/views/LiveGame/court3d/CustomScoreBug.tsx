@@ -823,7 +823,13 @@ export const CustomScoreBug = ({
 							{n}
 							<span
 								style={{
-									fontSize: p.ordinal === "sup" ? "0.55em" : "0.7em",
+									// (`sub`: its size, where the broadcast's differs.)
+									fontSize:
+										p.sub !== undefined
+											? `${p.sub / (p.size ?? 16)}em`
+											: p.ordinal === "sup"
+												? "0.55em"
+												: "0.7em",
 									position: p.ordinal === "sup" ? "relative" : undefined,
 									top: p.ordinal === "sup" ? "-0.57em" : undefined,
 									marginLeft: "0.04em",
