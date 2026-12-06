@@ -98,6 +98,11 @@ const SCHOOL_REAL: Record<
 		stands: { seat: "#b5121b", signShare: 0.03, tunnelEvery: 2 },
 		jumbotron: { style: "cube", board: "cube" },
 	},
+	// Cameron Indoor's: navy seats, the four-sided board over center court.
+	DUR: {
+		stands: { seat: "#203a80", signShare: 0.03, tunnelEvery: 2 },
+		jumbotron: { style: "cube", board: "cube" },
+	},
 };
 
 // A school in a college building's neutral copy (see bowlData.ts
@@ -151,7 +156,9 @@ export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
 			JUMBO_STYLES[Math.floor(r() * JUMBO_STYLES.length)]!,
 			r(),
 		),
-		...(home?.sid === undefined ? REAL[`${home?.abbrev}|${home?.region}`] : school),
+		...(home?.sid === undefined
+			? REAL[`${home?.abbrev}|${home?.region}`]
+			: school),
 	};
 	if (neutral) {
 		spec.courtside.chair = SCHOOL_NEUTRAL.chair;

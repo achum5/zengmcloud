@@ -86,9 +86,17 @@ export const BOWL_MATERIALS = [
 	"panel",
 	"trim",
 	"alum",
+	// (Cameron Indoor's: its oak, the floor's maple out to the walls, the
+	// plaster walls and the cream steel frames.)
+	"wood",
+	"woodDark",
+	"woodLight",
+	"plaster",
+	"cream",
 ] as const;
 export type BowlMaterial = (typeof BOWL_MATERIALS)[number];
-export const SEAT_DECKS = ["lower", "balcony", "upper"] as const;
+// (A "bench" seat is a place on a bench row: a fan, but no chair drawn.)
+export const SEAT_DECKS = ["lower", "balcony", "upper", "bench"] as const;
 
 // Where things are in it (feet), as bowl.py writes them.
 const ANCHORS = [
@@ -308,6 +316,10 @@ export const COLLEGE_BOWLS: Record<
 	college3: { v: 1, tier: 3 },
 	college4: { v: 1, tier: 4 },
 	college5: { v: 1, tier: 5 },
+	// Cameron Indoor's (Alex's seat views, arenas/college/5-mid-cameron): a
+	// gym, its bleachers on the floor; grey seats, and its twin's blue.
+	cameron: { v: 1, tier: 5 },
+	"school-DUR": { v: 1, tier: 5, home: "DUR" },
 };
 export const collegeBowlKey = (
 	seats: number | undefined,

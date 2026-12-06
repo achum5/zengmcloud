@@ -94,6 +94,11 @@ const ALBEDO: Partial<Record<BowlMaterial, string>> = {
 	// (The home school's color in its building - see BowlLook.trimColor.)
 	trim: "#b0101e",
 	alum: "#a9adb2",
+	wood: "#9a6a3a",
+	woodDark: "#4a3424",
+	woodLight: "#c1915a",
+	plaster: "#a8946f",
+	cream: "#c4ab82",
 };
 const TRIM = BOWL_MATERIALS.indexOf("trim");
 const EMIT: Partial<Record<BowlMaterial, [number, number, number, number]>> = {
@@ -279,7 +284,8 @@ void main() {
 	vec2 f = vec2(cos(an), sin(an));
 	vec2 r = vec2(-f.y, f.x);
 	vec3 p = aSeat.xyz * uUnit + vec3(r * aLocal.x + f * aLocal.y, aLocal.z);
-	gl_Position = uM * vec4(p, 1.0);
+	// (A place on a bench: no chair.)
+	gl_Position = aSeatL.w * 255.0 > 2.5 ? vec4(2.0, 2.0, 2.0, 1.0) : uM * vec4(p, 1.0);
 	vLight = aSeatL.rgb * aSeatL.rgb * uBright * aShade * 2.0;
 }`;
 const SEAT_FRAG = `#version 300 es
@@ -1639,8 +1645,12 @@ export const outOfSight = (
 export const scoreCorners = (
 	bowl: Bowl,
 	ft: number,
-): [number, number, number][] => {
+): [number, number, number][] | undefined => {
 	const a = bowl.anchors;
+	// (A building with no ribbon: no score on it.)
+	if (a.ribbon1Top - a.ribbon1Bottom < 0.5) {
+		return undefined;
+	}
 	const y = a.y0 - a.balcony + 0.08;
 	const x0 = COURT_W / 2 - ft / 2;
 	const x1 = COURT_W / 2 + ft / 2;

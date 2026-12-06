@@ -136,7 +136,7 @@ describe("the suites", () => {
 describe("the score on the ribbon", () => {
 	test("out of sight of the game's camera, in sight of the looks round the building", async () => {
 		const bowl = await load();
-		const corners = scoreCorners(bowl, RIBBON_SCORE_FT);
+		const corners = scoreCorners(bowl, RIBBON_SCORE_FT)!;
 		const sight = (shot: Shot, rig: Rig) => {
 			const cam = makeCamera(shot, 753, 566, rig);
 			return !outOfSight(bowlMatrix({ ...cam, upright: false }), corners);
@@ -441,12 +441,14 @@ describe("the real buildings", () => {
 				last = bowl.seats;
 			} else {
 				// (Its own the same building as a neutral one that size.)
-				const twin = all.find(
+				const twins = all.filter(
 					([k, b]) => b.home === undefined && b.tier === tier && k !== key,
 				);
-				assert.isDefined(twin);
-				const other = await load(`bowl-${twin![1].file ?? twin![0]}.bin`);
-				assert.strictEqual(other.seats, bowl.seats);
+				const seats = [];
+				for (const [k, b] of twins) {
+					seats.push((await load(`bowl-${b.file ?? k}.bin`)).seats);
+				}
+				assert.include(seats, bowl.seats);
 			}
 		}
 	});

@@ -192,6 +192,92 @@ for _tier, _spec in {
 ARENAS["school-MAD"] = {**ARENAS["college2"], "SEAT": "#a5141f"}
 
 
+# Cameron Indoor Stadium (1940), Durham: a gym, not a bowl (Alex's seat views
+# and chart, 2026-12-06, arenas/college/5-mid-cameron). On the floor,
+# telescopic bench bleachers pulled out along both sides - ten rows, the far
+# side's (the students') bare oak, the near side's painted the school's
+# color - their ends cut back toward the corners; the press row along the
+# far sideline in front of them, its tables' fronts a strip of screens.
+# Behind one basket (the left) rows of folding chairs, a barrier, a raised
+# platform with more chairs on it; behind the other two rows of chairs, the
+# band on a carpeted riser at the far side's end, low grey bleachers beside
+# it. Round it all the upper level's front, a wall down to the floor: dark
+# oak, a band of the school's color, an oak parapet between pilasters. Over
+# it the upper level all round - fifteen steep rows of chairs, octagonal
+# (its corners cut off), a portal at row E beside each aisle. Behind the
+# top row the plastered wall up to the ceiling; nine cream steel frames
+# across the building 26 ft apart, up the walls and round a big knee into
+# the rafters; purlins, a ceiling of boards, and rows of hanging lamps.
+# Royal blue seats. (Its own and - grey seats, grey trim - every school
+# that size's: see bowlData.ts COLLEGE_BOWLS.)
+CAMERON = {
+    "SIDE_BACK": 13.0,
+    "END_BACK": 38.7,
+    "CHAMFER": 4.3,
+    "RC": 0.5,
+    "LOWER": False,
+    "SUITES": 0,
+    "RIBBON": False,
+    "DB": 21.5,
+    "ZU": 12.0,
+    "UFRONT": 1.5,
+    "UR": 15,
+    "URD": 1.87,
+    "URISE": (1.72, 0.0),
+    "VOM_ROW": 5,
+    "VOM_BESIDE": 2.0,
+    "VW": 6.0,
+    "BALCONY": {"band": (8.9, 11.3), "top": 15.6, "pilaster": 12.0, "doors": (-2.5, 52.5), "doorW": 6.0, "doorH": 8.0},
+    "TOP": "gym",
+    "ROOF": "frames",
+    "ZROOF": 66.0,
+    "CZ": 51.0,
+    "FRAMES": {"n": 8, "every": 26.0, "bottom": 58.0, "depth": 4.0, "width": 1.6, "spring": 3.0, "drop": 7.0},
+    "ROOF_MAT": "woodDark",
+    "LAMP_POWER": 15000,
+    "LAMP_COLOR": (1.0, 0.86, 0.68),
+    "HOUSE": 0.15,
+    "AISLES": {
+        "upper": {"x": (-25.4, 23.2, 71.5, 119.8), "yl": (-1.3, 50.6), "yr": (-1.3, 50.6), "corner": 1},
+    },
+    "GYM": {
+        "bleachers": {
+            "rows": 10,
+            "rd": 2.15,
+            "rise": 0.96,
+            "x_front": 58.6,
+            "x_back": 43.0,
+            "aisles": (-25.4, 23.2, 71.5, 119.8),
+            "far": {"deck": "woodLight", "riser": "woodDark", "bench": "woodLight"},
+            "near": {"deck": "tread", "riser": "trim", "bench": "trim"},
+        },
+        "booth": {"x": (7.0, 87.0), "y": (109.0, 117.0), "z": (42.0, 47.5), "stair": {"x": (40.0, 54.0), "y": 108.0, "z": 34.0}},
+        "press": {"x": (-5.4, 99.3), "front": 5.4, "deep": 2.2, "h": 2.6, "chairs": 1.4},
+        "ends": {
+            "left": [
+                {"kind": "chairs", "b": 13.2, "rows": 1, "y": (-3.0, 53.0)},
+                {"kind": "fence", "runs": [((23.0, -6.5), (23.0, 22.5)), ((23.0, 27.5), (23.0, 56.5))]},
+                {"kind": "platform", "b": (23.6, 60.2), "y": (-7.0, 57.0), "h": 1.2, "mat": "alum"},
+                {"kind": "chairs", "b": 26.0, "rows": 2, "z": 1.2, "y": (-6.0, 56.0), "aisles": (10.0, 25.0, 40.0)},
+            ],
+            "right": [
+                {"kind": "chairs", "b": 15.0, "rows": 2, "y": (-6.0, 56.0), "aisles": (25.0,)},
+                {"kind": "platform", "b": (24.0, 44.0), "y": (-7.0, 9.0), "h": 1.2, "mat": "fascia"},
+                {"kind": "people", "b": (24.0, 44.0), "y": (-7.0, 9.0), "z": 1.2},
+                {"kind": "fence", "runs": [((23.6, -7.0), (23.6, 9.4)), ((23.6, 9.4), (44.0, 9.4))]},
+                {"kind": "risers", "b": 24.0, "rows": 7, "rd": 2.3, "rise": 0.75, "y": (10.0, 57.0), "deck": "alum", "riser": "riser", "bench": "alum"},
+            ],
+        },
+    },
+    "SEAT": NEUTRAL_SEAT,
+    "TRIM": "#4a4d55",
+}
+ARENAS["cameron"] = CAMERON
+# (The school's own: royal blue seats, its blue on the band and the near
+# side's bleachers.)
+ARENAS["school-DUR"] = {**CAMERON, "SEAT": "#203a80", "TRIM": "#1d47a8"}
+
+
 def arena_spec(key):
     if not key:
         return {}
