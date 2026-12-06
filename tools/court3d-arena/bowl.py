@@ -57,8 +57,21 @@ COURT_W = 94.0
 # see FLOOR SEATS below), round at the corners (RC).
 ENDS = SPEC.get("ENDS")
 END_BACK = ENDS["back"] if ENDS else SPEC.get("END_BACK", 13.0)
-X0, X1, Y0, Y1 = -END_BACK, COURT_W + END_BACK, -12.0, 62.0
+# (END_BACKS - a real building whose ends differ, the Dean Dome's: the
+# left end's front so far back, the right's.)
+_EB = SPEC.get("END_BACKS", (END_BACK, END_BACK))
+X0, X1, Y0, Y1 = -_EB[0], COURT_W + _EB[1], -12.0, 62.0
 RC = SPEC.get("RC", 8.0)
+# CHAMFER (the Dean Dome's): the corners cut square across at 45 degrees,
+# RC each way, not round - and every row behind them the same eight-sided
+# shape (its chart: each side's rows straight to the corner, then a wedge,
+# the corner's own rows straight across it, a wedge, the end's). Round each
+# corner a quarter of the way a wedge (the side's rows carried on, straight,
+# as far as the corner's meet them - nothing at the front), half the way
+# the corner's straight rows, a quarter the end's wedge.
+CHAMFER = bool(SPEC.get("CHAMFER"))
+CH_A = 0.25
+CH_E = math.tan(math.pi / 8)
 
 
 def hexrgb(h, a=1.0):
@@ -90,6 +103,28 @@ for s in SEGS:
 L = _u
 
 
+def chamfer_at(i, t, d):
+    # Corner i, t along it (its share 0-1), d out: the point, the way out.
+    (cx, cy), a0 = SEGS[i][2]
+    na = (math.cos(a0), math.sin(a0))
+    nb = (math.cos(a0 + math.pi / 2), math.sin(a0 + math.pi / 2))
+    ta, tb = (-na[1], na[0]), (-nb[1], nb[0])
+    A = (cx + RC * na[0], cy + RC * na[1])
+    B = (cx + RC * nb[0], cy + RC * nb[1])
+    e = d * CH_E
+    a0p = (A[0] + na[0] * d, A[1] + na[1] * d)
+    m1 = (a0p[0] + ta[0] * e, a0p[1] + ta[1] * e)
+    b0p = (B[0] + nb[0] * d, B[1] + nb[1] * d)
+    m2 = (b0p[0] - tb[0] * e, b0p[1] - tb[1] * e)
+    lerp = lambda p, q, f: (p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f)
+    if t <= CH_A:
+        return lerp(a0p, m1, t / CH_A), na
+    if t >= 1 - CH_A:
+        return lerp(m2, b0p, (t - (1 - CH_A)) / CH_A), nb
+    nd = ((na[0] + nb[0]) / math.sqrt(2), (na[1] + nb[1]) / math.sqrt(2))
+    return lerp(m1, m2, (t - CH_A) / (1 - 2 * CH_A)), nd
+
+
 def base(u):
     u = u % L
     for i, s in enumerate(SEGS):
@@ -99,13 +134,33 @@ def base(u):
             if s[0] == "line":
                 (px, py), (dx, dy) = s[2]
                 return (px + dx * t, py + dy * t), (dy, -dx), False
+            if CHAMFER:
+                p, n = chamfer_at(i, min(1.0, max(0.0, t / s[1])), 0.0)
+                return p, n, True
             (cx, cy), a0 = s[2]
             a = a0 + t / RC
             n = (math.cos(a), math.sin(a))
             return (cx + RC * n[0], cy + RC * n[1]), n, True
 
 
+def N(u, d):
+    # The way out from the floor at u, as far out as d (round a CHAMFER
+    # corner: the wedge's, the corner's or the end's, as d has it there).
+    if CHAMFER:
+        uu = u % L
+        for i, s in enumerate(SEGS):
+            if s[0] == "arc" and SEG_U[i] <= uu < SEG_U[i] + s[1]:
+                return chamfer_at(i, (uu - SEG_U[i]) / s[1], d)[1]
+    return base(u)[1]
+
+
 def P(u, d, z):
+    if CHAMFER:
+        uu = u % L
+        for i, s in enumerate(SEGS):
+            if s[0] == "arc" and SEG_U[i] <= uu < SEG_U[i] + s[1]:
+                (px, py), _ = chamfer_at(i, (uu - SEG_U[i]) / s[1], d)
+                return (px, py, z)
     (px, py), (nx, ny), _ = base(u)
     return (px + nx * d, py + ny * d, z)
 
@@ -165,6 +220,9 @@ def aisle_set(k):
     out += [u_of_y_left(y) for y in a.get("yl", ())] + [u_of_y_right(y) for y in a.get("yr", ())]
     k = a.get("corner", 0)
     out += [SEG_U[i] + s[1] * j / (k + 1) for i, s in enumerate(SEGS) if s[0] == "arc" for j in range(1, k + 1)]
+    # (corner_f: round each corner at these shares of the way - the same
+    # from either end, so the same round every corner.)
+    out += [SEG_U[i] + s[1] * f for i, s in enumerate(SEGS) if s[0] == "arc" for f in a.get("corner_f", ())]
     return sorted(out)
 
 
@@ -257,10 +315,16 @@ ZU = SLS[-1]["zc"] + 4.2 if SLS else ZW + CROSS
 # higher), a walkway behind them under a second slab, boxes behind glass
 # along the walkway (a column at each aisle), the second ribbon board on
 # that slab's face; the upper deck over it, set back that far (DBU).
+# (TIER2 "open" - the Dean Dome's rows A-D: no boxes, no slab over them;
+# behind them only a rail and the walkway along the upper deck's foot,
+# `walk` ft across - the upper deck's own front, its tunnels in its face.
+# With no suites the tier starts over the cross aisle's ribbon board.)
 T2 = SPEC.get("TIER2")
+T2_OPEN = bool(T2 and T2.get("open"))
 DBU = DB  # the upper deck's front: its ribbon board's face
+UFRONT = 4.0
 if T2:
-    T2_ZB = SL1["zc"] + 4.2
+    T2_ZB = ZU
     TR, TRD, TRISE = T2["rows"], T2["rd"], T2["rise"]
     TD = [DB + T2.get("front", 1.5) + r * TRD for r in range(TR + 1)]
     TZ = [T2_ZB + 1.0 + r * TRISE for r in range(TR)]
@@ -269,13 +333,16 @@ if T2:
     T2_DG = DBU + T2.get("walk", 6.5)
     T2_ZC = T2_ZW + T2.get("glass", 9.0)
     ZU = T2_ZC + 4.2
+    if T2_OPEN:
+        DBU = TD[TR]
+        UFRONT = T2.get("walk", 6.0)
+        ZU = T2_ZW
 # THE UPPER DECK.
 UR = SPEC.get("UR", 18)
 URD = SPEC.get("URD", 2.75)
 URISE = SPEC.get("URISE", (1.75, 0.02))
 # (A walkway across the front of it, behind the rail: the way along to the
-# tunnels at the foot of its sections.)
-UFRONT = 4.0
+# tunnels at the foot of its sections - UFRONT.)
 UD = [DBU + UFRONT + r * URD for r in range(UR + 1)]
 UZ = [ZU + 1.0]
 for r in range(1, UR):
@@ -463,6 +530,8 @@ MATS = {
     "panel": mat_diffuse("panel", hexrgb(SPEC.get("PANEL", "#d8d5cf"))),
     "trim": mat_diffuse("trim", hexrgb(SPEC.get("TRIM", "#b0101e"))),
     "alum": mat_diffuse("alum", hexrgb("#a9adb2"), 0.5),
+    # (The Dean Dome's pale roof deck, between its steel.)
+    "deck": mat_diffuse("deck", hexrgb("#b3ada1")),
 }
 for k in ("ribbon", "wall", "end", "court"):
     p = os.path.join(ASSETS, k + ".png")
@@ -862,6 +931,41 @@ if ENDS:
     print("floor seats", len(FLOOR_SEATS))
 
 
+# (A real building whose end is further back than the game's floor runs -
+# the Dean Dome's left end: the floor on out to the stands' front.)
+GAME_FLOOR_X = 13.0
+if not ENDS:
+    for side, back in ((-1, -X0), (1, X1 - COURT_W)):
+        if back < GAME_FLOOR_X + 0.5:
+            continue
+        xw = -GAME_FLOOR_X if side < 0 else COURT_W + GAME_FLOOR_X
+        ring = [P(u, 0, 0.0) for u in samples(0, L, 2.0)[:-1]]
+        ring = [q for q in ring if (q[0] < xw if side < 0 else q[0] > xw)]
+        cx, cy = (xw + (X0 if side < 0 else X1)) / 2, (Y0 + Y1) / 2
+        poly = sorted(ring + [(xw, Y0, 0.0), (xw, Y1, 0.0)], key=lambda q: math.atan2(q[1] - cy, q[0] - cx))
+        for i in range(len(poly)):
+            a, b = poly[i], poly[(i + 1) % len(poly)]
+            tri = [(cx, cy, 0.0), a, b]
+            n = (a[0] - cx) * (b[1] - cy) - (a[1] - cy) * (b[0] - cx)
+            acc("tread").poly(tri if n > 0 else [tri[0], b, a])
+# END_STAGE (the Dean Dome's, its chart and seat views): across one end, in
+# front of the stands, a low dark platform in steps up toward them.
+_ST = SPEC.get("END_STAGE")
+if _ST:
+    sd = _ST["side"]
+    b0, b1 = _ST["b"]
+    y0, y1 = _ST["y"]
+    ns, rise = _ST["steps"], _ST["rise"]
+    dep = (b1 - b0) / ns
+    for k in range(ns):
+        ba, z = b0 + k * dep, (k + 1) * rise
+        end_quad("tread", sd, ba, b1, y0, y1, z, z, "up")
+        end_quad("riser", sd, ba, ba, y0, y1, z - rise, z, "court")
+        for yy, fc in ((y0, "lo"), (y1, "hi")):
+            end_quad("riser", sd, ba, ba + dep, yy, yy, 0.0, z, fc)
+    end_quad("riser", sd, b1, b1, y0, y1, 0.0, ns * rise, "stands")
+
+
 # ---- The suites ----
 # Along a row as far out as `d`: each u, how far along it is there (feet) -
 # round the corners a foot of u is many feet of a row far back.
@@ -1006,9 +1110,25 @@ if not SLS:
     # a ribbon board along it.)
     band("fascia", ALL, DB, ZW, DB, ZW + 0.4)
     band("ribbon", RIB_ALL, DB, ZW + 0.4, DB, ZW + 3.8, period=BOARD_P)
-    band("fascia", ALL, DB, ZW + 3.8, DB, ZU)
+    band("fascia", ALL, DB, ZW + 3.8, DB, T2_ZB if T2 else ZU)
 T2_STEPS = []  # (aisle u, row): see the aisles' steps
-if T2:
+if T2_OPEN:
+    # The tier: its front rail over the ribbon, the treads and risers, up
+    # to the walkway behind it (the upper deck's - see the upper deck).
+    band("rail", ALL, DB + 0.3, T2_ZB, DB + 0.3, T2_ZB + 2.8)
+    band("tread", ALL, DB, T2_ZB, TD[0], T2_ZB)
+    band("riser", ALL, TD[0], T2_ZB, TD[0], TZ[0])
+    for r in range(TR):
+        band("tread", ALL, TD[r], TZ[r], TD[r + 1], TZ[r])
+        band("riser", ALL, TD[r + 1], TZ[r], TD[r + 1], TZ[r + 1] if r + 1 < TR else T2_ZW)
+    for a in MID_AISLES:
+        for r in range(TR - 1):
+            dm = TD[r] + TRD * 0.5 + 0.2
+            us = arc_us(a, AW / 2, (dm + TD[r + 1]) / 2)
+            band("concrete", us, dm, TZ[r] + TRISE / 2, TD[r + 1], TZ[r] + TRISE / 2)
+            band("riser", us, dm, TZ[r], dm, TZ[r] + TRISE / 2)
+            band("stepLight", arc_us(a, 0.2, dm), dm - 0.02, TZ[r] + 0.05, dm - 0.02, TZ[r] + 0.25)
+elif T2:
     # The tier: its front rail over the ribbon, the treads and risers.
     band("rail", ALL, DB + 0.3, T2_ZB, DB + 0.3, T2_ZB + 2.8)
     band("tread", ALL, DB, T2_ZB, TD[0], T2_ZB)
@@ -1048,7 +1168,7 @@ if T2:
 # The ribbon boards' heights (the game's score goes on the first): the
 # suites' slabs, or the cross aisle's.
 RIBBONS = [(sl["zc"] + 0.4, sl["zc"] + 3.8) for sl in SLS] or [(ZW + 0.4, ZW + 3.8)]
-if T2:
+if T2 and not T2_OPEN:
     RIBBONS = [RIBBONS[0], (T2_ZC + 0.4, T2_ZC + 3.8)]
 RIBBONS = (RIBBONS * 2)[:2]
 
@@ -1108,8 +1228,11 @@ VOM_SEATS = [v for v in VOM_SEATS if not in_upper_hole(v[0], VW)]
 vom_cut = wrapped(VOMS)
 UPPER = cut(ALL, UPPER_HOLES) if UPPER_HOLES else [ALL]
 for run in UPPER:
-    band("green" if BOXES else "fascia", run, DBU, ZU, DBU, ZU + 1.6)
-    band("rail", run, DBU, ZU + 1.6, DBU, ZU + 4.2)
+    if T2_OPEN:
+        band("rail", run, DBU + 0.3, ZU, DBU + 0.3, ZU + 3.4)
+    else:
+        band("green" if BOXES else "fascia", run, DBU, ZU, DBU, ZU + 1.6)
+        band("rail", run, DBU, ZU + 1.6, DBU, ZU + 4.2)
     band("tread", run, DBU, ZU, UD[0], ZU)
 for run in cut(ALL, vom_cut + UPPER_HOLES):
     band("riser", run, UD[0], ZU, UD[0], UZ[0])
@@ -1259,6 +1382,23 @@ elif SPEC.get("TOP") == "soffit":
         x, y, _ = P(u_at(_run, sft), (DSF + DTOP) / 2, 0)
         SUITE_LAMPS.append((x, y, ZSF - 0.3, 0.6, None))
     ZCOVE = None
+elif SPEC.get("TOP") == "ledge":
+    # TOP "ledge" (the Dean Dome's, Alex's photo from its top rows): the
+    # top row ends at a dark wall, a pale ledge out along the top of it; over
+    # the ledge the wall on up, a great round duct along it (the steel's
+    # color), and over that the dark to the roof.
+    TL = SPEC.get("LEDGE", {})
+    WH = TL.get("wall", 10.0)
+    ZL = ZP + WH
+    for run in UPPER:
+        band("fascia", run, DTOP, ZP, DTOP, ZL)
+    band("panel", ALL, DTOP - 1.6, ZL - 0.8, DTOP - 1.6, ZL)
+    band("panel", ALL, DTOP - 1.6, ZL, DTOP, ZL)
+    bands("fascia", ALL, DTOP, ZL - 0.8, DTOP - 1.6, ZL - 0.8, 1)
+    band("fascia", ALL, DTOP, ZL, DTOP, ZL + 9.0)
+    band("black", ALL, DTOP, ZL + 9.0, DTOP + 30, ZROOF)
+    DUCT = (DTOP - 2.2, ZL + 3.4, TL.get("duct", 1.6))
+    ZCOVE = ZL - 1.0
 else:
     for run in UPPER:
         band("concrete", run, DTOP, ZP, DTOP, ZP + 14)
@@ -1395,18 +1535,96 @@ if SPEC.get("TOP") == "rafters":
         box("pilaster", P(a, DBAR - 0.3, (ZBAR + ZUND) / 2), ((nx, ny, 0), (-ny, nx, 0), (0, 0, 1)), (0.3, 1.1, (ZUND - ZBAR) / 2))
 
 
+# (The Dean Dome's duct along the top wall: see TOP "ledge".)
+if SPEC.get("TOP") == "ledge":
+    _dd, _dz, _dr = DUCT
+    _run = run_at(_dd)
+    _pts = [P(u_at(_run, sft), _dd, _dz) for sft in np.arange(0.0, _run[-1], 6.0)]
+    for p, q in zip(_pts, _pts[1:] + _pts[:1]):
+        pipe("trim", p, q, _dr, 10)
+    # (Its outlets: a dark round mouth on its face every so often.)
+    for sft in np.arange(4.0, _run[-1], 16.0):
+        u = u_at(_run, sft)
+        nx, ny = N(u, _dd)
+        x, y, _ = P(u, _dd - _dr - 0.02, 0)
+        face("black", [(x - ny * 0.7 * math.cos(2 * math.pi * k / 10), y + nx * 0.7 * math.cos(2 * math.pi * k / 10), _dz + 0.7 * math.sin(2 * math.pi * k / 10)) for k in range(10)], (-nx, -ny, 0))
+# ROOF "hip" (the Dean Dome's, its photos): no flat deck on trusses across
+# it - a low pyramid, its four faces up from the eaves (ZROOF) to a point
+# RISE ft over the middle, a great truss up each hip from the corners (the
+# X seen from the floor), purlins along each face and rafters up it under
+# its pale deck; all its steel the school's color (TRIM in the game).
+HIP = SPEC.get("ROOF") == "hip"
+HCX, HCY = (X0 + X1) / 2, (Y0 + Y1) / 2
+HRISE = SPEC.get("ROOF_RISE", 30.0)
+
+
+def deck_z(x, y):
+    t = max(abs(x - HCX) / ((BX1 - BX0) / 2), abs(y - HCY) / ((BY1 - BY0) / 2))
+    return ZROOF + HRISE * max(0.0, 1.0 - t)
+
+
+if HIP:
+    APEX = (HCX, HCY, ZROOF + HRISE)
+    CORN = [(BX0, BY0, ZROOF), (BX1, BY0, ZROOF), (BX1, BY1, ZROOF), (BX0, BY1, ZROOF)]
+    HN = 14
+    lerp3 = lambda a, b, t: tuple(a[k] + (b[k] - a[k]) * t for k in range(3))
+    for k in range(4):
+        c1, c2 = CORN[k], CORN[(k + 1) % 4]
+        # The deck: the face in little triangles (its light at each corner).
+        for i in range(HN):
+            r0 = [lerp3(lerp3(c1, APEX, i / HN), lerp3(c2, APEX, i / HN), j / max(1, HN - i)) for j in range(HN - i + 1)]
+            r1 = [lerp3(lerp3(c1, APEX, (i + 1) / HN), lerp3(c2, APEX, (i + 1) / HN), j / max(1, HN - i - 1)) for j in range(HN - i)] if i + 1 < HN else [APEX]
+            for j in range(HN - i):
+                face("deck", [r0[j], r0[j + 1], r1[min(j, len(r1) - 1)]], (0, 0, -1))
+                if j + 1 < len(r1):
+                    face("deck", [r0[j + 1], r1[j + 1], r1[j]], (0, 0, -1))
+        # Purlins along it, every 12 ft or so up it, just under the deck.
+        slope = math.dist(lerp3(c1, c2, 0.5), APEX)
+        np_ = int(slope / 12)
+        for i in range(1, np_):
+            t = i / np_
+            a, b = lerp3(c1, APEX, t), lerp3(c2, APEX, t)
+            beam("trim", (a[0], a[1], a[2] - 1.0), (b[0], b[1], b[2] - 1.0), 0.5, 1.0, step=PANEL if False else 12.0)
+        # Rafters up it, square to its eave, each from the eave to a hip.
+        ex, ey = c2[0] - c1[0], c2[1] - c1[1]
+        el = math.hypot(ex, ey)
+        ex, ey = ex / el, ey / el
+        ix, iy = -ey, ex  # (in from the eave)
+        if (HCX - c1[0]) * ix + (HCY - c1[1]) * iy < 0:
+            ix, iy = -ix, -iy
+        for sft in np.arange(18.0, el, 18.0):
+            x0, y0 = c1[0] + ex * sft, c1[1] + ey * sft
+            # Up it till it meets a hip: where it is as far in as it is along
+            # from the nearer end (in the face's own share of the way).
+            depth = abs((HCX - c1[0]) * ix + (HCY - c1[1]) * iy)
+            along = min(sft, el - sft) / (el / 2)
+            reach = depth * along
+            x1, y1 = x0 + ix * reach, y0 + iy * reach
+            beam("trim", (x0, y0, deck_z(x0, y0) - 1.6), (x1, y1, deck_z(x1, y1) - 1.6), 0.6, 1.8, step=14.0)
+        # The hip's truss: two chords, the web between.
+        top0, top1 = (c1[0], c1[1], c1[2] - 1.5), (APEX[0], APEX[1], APEX[2] - 1.5)
+        bot0, bot1 = (c1[0], c1[1], c1[2] - 9.0), (APEX[0], APEX[1], APEX[2] - 9.0)
+        beam("trim", top0, top1, 2.0, 2.0, step=14.0)
+        beam("trim", bot0, bot1, 2.0, 2.0, step=14.0)
+        nw = int(math.dist(top0, top1) / 12)
+        for i in range(nw):
+            a = lerp3(bot0, bot1, i / nw)
+            b = lerp3(top0, top1, (i + 0.5) / nw)
+            c = lerp3(bot0, bot1, (i + 1) / nw)
+            beam("trim", a, b, 0.8, 0.8)
+            beam("trim", b, c, 0.8, 0.8)
 # The deck, in squares (its light baked at each corner: brighter over the
 # court than out over the stands).
 RG = 20.0
 gx = np.linspace(BX0, BX1, int(math.ceil((BX1 - BX0) / RG)) + 1)
 gy = np.linspace(BY0, BY1, int(math.ceil((BY1 - BY0) / RG)) + 1)
-for i in range(len(gx) - 1):
+for i in range(len(gx) - 1) if not HIP else ():
     for j in range(len(gy) - 1):
         face("roof", [(gx[i], gy[j], ZROOF), (gx[i + 1], gy[j], ZROOF), (gx[i + 1], gy[j + 1], ZROOF), (gx[i], gy[j + 1], ZROOF)], (0, 0, -1))
 # The trusses across it: top and bottom chords, the web between them
 # (verticals and diagonals); the purlins along it from truss to truss under
 # the deck.
-TRUSS_X = [float(x) for x in np.arange(-110, 210, 34)]
+TRUSS_X = [float(x) for x in np.arange(-110, 210, 34)] if not HIP else []
 TOP, BOT = ZROOF - 2, ZROOF - 14
 PANEL = 12.0
 for x in TRUSS_X:
@@ -1467,7 +1685,11 @@ for (xa, ya), (xb, yb) in CW_LEGS:
             px, py = xa + (xb - xa) * k / n + ex, ya + (yb - ya) * k / n + ey
             pipe("steel", (px, py, CZ + 0.17), (px, py, CZ + 3.5), 0.07, 4)
     # Its hangers, each side, up to a bottom chord.
-    if abs(dx) > 0.5:
+    if HIP:
+        # (Under the hip roof: hung every 18 ft straight up to its steel.)
+        n = max(1, int(round(ln / 18)))
+        hang = [(xa + (xb - xa) * (k + 0.5) / n, ya + (yb - ya) * (k + 0.5) / n) for k in range(n)]
+    elif abs(dx) > 0.5:
         hang = [(x, ya) for x in TRUSS_X if min(xa, xb) < x < max(xa, xb)]
     else:
         xl = max(x for x in TRUSS_X if x < xa)
@@ -1480,7 +1702,7 @@ for (xa, ya), (xb, yb) in CW_LEGS:
     for hx, hy in hang:
         for sd in (-1, 1):
             px, py = hx + ox * sd * (CWW / 2 + 0.15), hy + oy * sd * (CWW / 2 + 0.15)
-            pipe("steel", (px, py, CZ - 0.1), (px, py, BOT - 0.7), 0.06, 4, step=7)
+            pipe("steel", (px, py, CZ - 0.1), (px, py, (deck_z(px, py) - 2.0) if HIP else BOT - 0.7), 0.06, 4, step=7)
             beam("steel", (px - ox * sd * 0.4, py - oy * sd * 0.4, CZ - 0.25), (px + ox * sd * 0.2, py + oy * sd * 0.2, CZ - 0.25), 0.3, 0.2)
 LIGHTS = []
 for (xa, ya), (xb, yb) in CW_LEGS:
@@ -1540,9 +1762,9 @@ for x, y, fx, fy in [
 BAN_Y = Y0 - DBU - 18
 BATTEN_Z = ZROOF - 15.8
 pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
-for x in TRUSS_X:
+for x in TRUSS_X if not HIP else np.arange(COURT_W / 2 - 68, COURT_W / 2 + 76, 34):
     if COURT_W / 2 - 76 < x < COURT_W / 2 + 76:
-        pipe("steel", (x, BAN_Y, BATTEN_Z), (x, BAN_Y, BOT - 0.7), 0.06, 4)
+        pipe("steel", (x, BAN_Y, BATTEN_Z), (x, BAN_Y, (deck_z(x, BAN_Y) - 2.0) if HIP else BOT - 0.7), 0.06, 4)
 
 
 def text_polys(body, size):
@@ -1621,7 +1843,7 @@ def row_seats(d_back, z_tread, holes, kind, holes_u=()):
     # (And at the ends of the straights and the corners: a step across one
     # of them is a foot of the straight and many of the corner.)
     step = 0.1
-    us = np.unique(np.concatenate([np.arange(0, L, step), SEG_U, [L]]))
+    us = np.unique(np.concatenate([np.arange(0, L, step), SEG_U, corner_us(), [L]]))
     us = us[us <= L]
     pts = [P(u, d_back, 0) for u in us]
     s = 0.0
@@ -1643,8 +1865,9 @@ def row_seats(d_back, z_tread, holes, kind, holes_u=()):
         u = us[j] + (us[j + 1] - us[j]) * min(1.0, max(0.0, f))
         if any(abs(((u - c + L / 2) % L) - L / 2) < hw for c, hw in holes_u):
             continue
-        (px, py), (nx, ny), _ = base(u)
-        SEATS.append((px + nx * d_back, py + ny * d_back, z_tread + 1.45, -nx, -ny, kind))
+        px, py, _ = P(u, d_back, 0)
+        nx, ny = N(u, d_back)
+        SEATS.append((px, py, z_tread + 1.45, -nx, -ny, kind))
 
 
 aisle_holes = [(a, AW / 2 + 0.6) for a in AISLES]
@@ -1937,6 +2160,7 @@ GAME_MATS = [
     "wall", "tunnelFloor", "suiteAccent", "counter", "counterTop", "tv",
     "exitSign", "ceiling", "boxFront", "column", "green", "pilaster",
     "slats", "tanEdge", "leather", "brick", "panel", "trim", "alum",
+    "deck",
 ]
 SEE_THROUGH = {"glass", "rail"}
 KINDS = {"lower": 0, "bal": 1, "upper": 2}

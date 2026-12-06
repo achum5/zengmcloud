@@ -179,6 +179,62 @@ for _tier, _spec in {
     ARENAS[f"college{_tier}"] = {"ROOF_MIN": 112.0, **_spec}
 
 
+# THE DEAN DOME (the Dean E. Smith Center: Alex's chart, photos and seat
+# views, 2026-12-06, arenas/college/1-mega-dean-dome) - the building of
+# its twin (CHH) in its colors, and the same building neutral for any
+# school its size.
+# Eight-sided all the way up: the stands' front square round the floor,
+# each corner cut across, and every row behind the same shape (a side's
+# rows straight, a wedge, the corner's rows straight across it, a wedge,
+# the end's). The lower bowl - rows A to DD - right down to the floor on
+# low risers, a low dark wall in front of them; behind the left basket the
+# stands further back (22 ft), a low stepped platform across the floor in
+# front of them; at each corner a way in at floor level (no seats in its
+# first rows). Over its top a lit ribbon all the way round; behind it the
+# upper level's rows A-D, a rail and the walkway along the foot of the
+# rest, a tunnel in each section's face, and rows E-Y up to a dark wall
+# with a pale ledge and a great round duct along it. The roof a low
+# pyramid, a great truss up each hip (the X seen from the floor), its steel
+# the school's color over a pale deck.
+DEAN_DOME = {
+    "END_BACKS": (21.7, 13.0),
+    "RC": 10.0,
+    "CHAMFER": True,
+    "WALL": "plain",
+    "WALL_H": 1.6,
+    "Z0": 0.6,
+    "LR": 30,
+    "RD": 2.7,
+    "FLOOR_ROWS": (8, 0.5),
+    "LRISE": (1.0, 0.014),
+    "TUNNELS": False,
+    "CORNER_VOIDS": {"rows": 8, "front": 14.0, "back": 8.0},
+    "SUITES": 0,
+    "CROSS": 5.0,
+    "TIER2": {"rows": 4, "rd": 2.7, "rise": 1.5, "open": True, "walk": 6.0, "front": 1.5},
+    "UR": 21,
+    "URD": 2.7,
+    "URISE": (2.0, 0.015),
+    "TOP": "ledge",
+    "ROOF": "hip",
+    "ROOF_GAP": 18.0,
+    "ROOF_RISE": 55.0,
+    "END_STAGE": {"side": -1, "b": (13.5, 20.3), "y": (-10.0, 60.0), "steps": 3, "rise": 0.7},
+    # (The chart's sections: along each side 107-110 down low, 205A-211A up
+    # top, the lower and upper aisles in line; three across each end; round
+    # each corner a wedge, the corner's own sections, a wedge.)
+    "AISLES": {
+        "lower": {"x": (-6.0, 22.0, 48.0, 73.0, 98.0), "yl": (11.2, 36.9), "yr": (11.2, 36.9), "corner_f": (0.25, 0.37, 0.63, 0.75)},
+        "mid": {"x": (-4.0, 22.5, 48.0, 74.0, 98.0), "yl": (11.2, 36.9), "yr": (11.2, 36.9), "corner_f": (0.15, 0.25, 0.42, 0.58, 0.75, 0.85)},
+        "upper": {"x": (-4.0, 22.5, 48.0, 74.0, 98.0), "yl": (11.2, 36.9), "yr": (11.2, 36.9), "corner_f": (0.15, 0.25, 0.42, 0.58, 0.75, 0.85)},
+    },
+    "SEAT": "#3d4048",
+    "TRIM": "#6b6e75",
+}
+ARENAS["deanDome"] = DEAN_DOME
+ARENAS["school-CHH"] = {**DEAN_DOME, "SEAT": "#7bafd4", "TRIM": "#7bafd4"}
+
+
 def arena_spec(key):
     if not key:
         return {}

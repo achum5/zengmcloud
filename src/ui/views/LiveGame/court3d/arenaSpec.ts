@@ -95,6 +95,11 @@ const SCHOOL_REAL: Record<
 		stands: { seat: "#b5121b", signShare: 0.03, tunnelEvery: 2 },
 		jumbotron: { style: "cube", board: "cube" },
 	},
+	// The Dean Dome's: Carolina blue seats, the four-sided board.
+	CHH: {
+		stands: { seat: "#7bafd4", signShare: 0.03, tunnelEvery: 2 },
+		jumbotron: { style: "cube", board: "cube" },
+	},
 };
 
 // (Decided by the building - the same seats every game in it.)
