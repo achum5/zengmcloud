@@ -182,15 +182,16 @@ test("each catch held before it goes on, each shot begun with the ball", () => {
 			if (!shot || pass?.kind !== "fly") {
 				continue;
 			}
-			// (Not one the director has him go up to meet: a lob.)
-			const lob = plain.ball.some(
-				(s) =>
-					s.kind === "fly" &&
-					"pid" in s.to &&
-					s.to.pid === w.shooter &&
-					s.t1 > shot.t0 + 1 &&
-					s.t1 < w.release,
-			);
+			// (Not a lob he goes up to meet - see lobs.ts: thrown up over the
+			// passer's head.)
+			const lob =
+				"pid" in pass.from &&
+				!!tl.tracks
+					.get(pass.from.pid)
+					?.acts.some(
+						(a) =>
+							a.anim === "passOverhead" && a.t0 < pass.t0 && a.t1 > pass.t0,
+					);
 			shots++;
 			// (A finish may be caught on his last strides into it, before he
 			// leaves the floor - see catchedBy.)

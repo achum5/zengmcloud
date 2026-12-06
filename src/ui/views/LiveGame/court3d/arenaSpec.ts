@@ -34,8 +34,8 @@ export type ArenaSpec = {
 		// its second color's chairs, its benches.)
 		seat2?: string;
 		bench?: string;
-		// (What in the building is in the school's color - see bowl.py
-		// "trim" - if not its first color.)
+		// The stripes along the box fronts and what else in the building is
+		// in the school's color (bowl.py "trim"): left out, the home team's.
 		trim?: string;
 		signShare: number;
 		tunnelEvery: number;
@@ -117,11 +117,25 @@ const SCHOOL_REAL: Record<
 	},
 };
 
+// A school in a college building's neutral copy (see bowlData.ts
+// COLLEGE_BOWLS): its seats as baked (arenas.py NEUTRAL_SEAT), grey stripes,
+// black chairs on the floor - no school's colors.
+const SCHOOL_NEUTRAL = {
+	seat: "#3d4048",
+	trim: "#4a4e56",
+	chair: "#16171b",
+};
+
 // (Decided by the building - the same seats every game in it.)
 export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
 	const r = makeCourtRng(`arena|${home?.abbrev ?? home?.name ?? ""}`);
 	const main = home?.colors?.[0] || DEFAULT_MAIN;
-	return {
+	const school =
+		home?.sid === undefined
+			? undefined
+			: SCHOOL_REAL[BUILT_IN_ABBREVS[home.sid] ?? ""];
+	const neutral = home?.sid !== undefined && school === undefined;
+	const spec: ArenaSpec = {
 		courtside: {
 			endRows: 2,
 			cornerRows: 2,
@@ -156,8 +170,17 @@ export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
 		),
 		...(home?.sid === undefined
 			? REAL[`${home?.abbrev}|${home?.region}`]
-			: SCHOOL_REAL[BUILT_IN_ABBREVS[home.sid] ?? ""]),
+			: school),
 	};
+	if (neutral) {
+		spec.courtside.chair = SCHOOL_NEUTRAL.chair;
+		spec.stands = {
+			...spec.stands,
+			seat: SCHOOL_NEUTRAL.seat,
+			trim: SCHOOL_NEUTRAL.trim,
+		};
+	}
+	return spec;
 };
 
 const boardOf = (style: JumboStyle, k: number): ArenaSpec["jumbotron"] => ({
