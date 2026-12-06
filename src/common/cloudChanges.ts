@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1091,
+		date: "2026-12-06",
+		text: 'College: a ranked school\'s Top 25 rank now shows before its name almost everywhere, like "5 Durham" on TV: box scores, schedules, the scores bar, game logs, player pages, news and the 3D game\'s score bug and intro. Games show the rank each school had going in. Records also show the conference record once a school\'s conference games start, like "18-4, 9-2 Conf".',
+	},
+	{
 		n: 1090,
 		date: "2026-12-06",
 		text: "College: a school's Schedule page now has the month calendar, like a pro team's in a Real Calendar league. Its games show on their dates with results in green or red, and tapping any other night opens that night's college games.",
