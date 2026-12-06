@@ -237,8 +237,7 @@ MACKEY = {
     },
     "RAMP": {"angle": 0.0, "w": 11.0, "wall": 3.5},
     "END_SCREENS": [(1.0, 9.0, 0.6, 5.8), (49.0, 9.0, 0.6, 5.8)],
-    "TOP": "dome",
-    "DOME": {"walk": 5.0, "wall": 17.0, "rise": 30.0, "ring": 52.0, "ring_z": 118.0, "truss": 110.0, "boards": (45.0, 135.0, 225.0, 315.0)},
+    "RIBDOME": {"walk": 5.0, "wall": 17.0, "rise": 30.0, "ring": 52.0, "ring_z": 118.0, "truss": 110.0, "boards": (45.0, 135.0, 225.0, 315.0)},
     "CEIL": "#5d564c",
     "TAN_EDGE": "#7d7466",
 }

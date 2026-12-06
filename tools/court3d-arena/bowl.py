@@ -313,16 +313,16 @@ for r in range(1, UR):
 # (ROOF_MIN: a smaller building's roof no lower than this - the catwalk,
 # and the board hung from it, are where they are in every building.)
 ZROOF = max(UZ[-1] + SPEC.get("ROOF_GAP", 36.0), SPEC.get("ROOF_MIN", 0.0))
-# DOME (Mackey's - its seat views): no flat roof on trusses but a shallow
+# RIBDOME (Mackey's - its seat views): no flat roof on trusses but a shallow
 # dome, ribbed, from the top of a wall behind the upper deck's walkway
 # (`walk` ft across, the wall `wall` ft) up `rise` ft to its middle; a
 # ring of court lights hung under it (`ring` ft round, at the catwalk's
 # height), a long light truss each side of it along the court.
-DOME = SPEC.get("DOME")
-if DOME:
-    DS_ = UD[UR] + DOME["walk"]
-    ZS_ = UZ[-1] + DOME["wall"]
-    ZROOF = max(ZS_ + DOME["rise"], SPEC.get("ROOF_MIN", 0.0))
+RIBDOME = SPEC.get("RIBDOME")
+if RIBDOME:
+    DS_ = UD[UR] + RIBDOME["walk"]
+    ZS_ = UZ[-1] + RIBDOME["wall"]
+    ZROOF = max(ZS_ + RIBDOME["rise"], SPEC.get("ROOF_MIN", 0.0))
 ROOF_ANCHOR = None
 RAIL_H = 2.9  # a handrail's height over the step it is on
 
@@ -1499,7 +1499,7 @@ elif SPEC.get("TOP") == "soffit":
         x, y, _ = P(u_at(_run, sft), (DSF + DTOP) / 2, 0)
         SUITE_LAMPS.append((x, y, ZSF - 0.3, 0.6, None))
     ZCOVE = None
-elif DOME:
+elif RIBDOME:
     # Behind the last row a walkway, a black rail along the row's back;
     # then the dark wall up to the dome's foot.
     band("tread", ALL, DTOP, ZP, DS_, ZP)
@@ -1644,53 +1644,53 @@ if SPEC.get("TOP") == "rafters":
         box("pilaster", P(a, DBAR - 0.3, (ZBAR + ZUND) / 2), ((nx, ny, 0), (-ny, nx, 0), (0, 0, 1)), (0.3, 1.1, (ZUND - ZBAR) / 2))
 
 
-if DOME:
+if RIBDOME:
     _drun = run_at(DS_)
-    DOME_N = 144
-    DOME_US = [u_at(_drun, _drun[-1] * k / DOME_N) for k in range(DOME_N)]
-    DOME_RIM = [P(u, DS_, ZS_) for u in DOME_US]
-    _rim_a = np.array([math.atan2(q[1] - CY, q[0] - CX) for q in DOME_RIM])
-    _rim_r = np.array([math.hypot(q[0] - CX, q[1] - CY) for q in DOME_RIM])
+    RIB_N = 144
+    RIB_US = [u_at(_drun, _drun[-1] * k / RIB_N) for k in range(RIB_N)]
+    RIB_RIM = [P(u, DS_, ZS_) for u in RIB_US]
+    _rim_a = np.array([math.atan2(q[1] - CY, q[0] - CX) for q in RIB_RIM])
+    _rim_r = np.array([math.hypot(q[0] - CX, q[1] - CY) for q in RIB_RIM])
     _ord = np.argsort(_rim_a)
     _rim_a, _rim_r = _rim_a[_ord], _rim_r[_ord]
 
 
-def dome_t_z(t):
+def rib_t_z(t):
     return ZS_ + (ZROOF - ZS_) * (1 - t * t)
 
 
-def dome_z(x, y):
+def rib_z(x, y):
     # The dome's underside over (x, y).
     a = math.atan2(y - CY, x - CX)
     r = float(np.interp(a, _rim_a, _rim_r, period=2 * math.pi))
     t = min(1.0, math.hypot(x - CX, y - CY) / r)
-    return dome_t_z(t)
+    return rib_t_z(t)
 
 
-DOME_LAMPS = []  # (x, y, z, aim): the trusses' lights, at the stands
+RIB_LAMPS = []  # (x, y, z, aim): the trusses' lights, at the stands
 
 
-def build_dome():
+def build_ribdome():
     global LIGHTS, CW_LEGS, CZ
-    D_ = DOME
+    D_ = RIBDOME
     T = [1.0, 0.93, 0.86, 0.78, 0.7, 0.61, 0.52, 0.43, 0.34, 0.25, 0.17, 0.1]
 
     def q(k, t):
-        x, y, _ = DOME_RIM[k % DOME_N]
-        return (CX + (x - CX) * t, CY + (y - CY) * t, dome_t_z(t))
+        x, y, _ = RIB_RIM[k % RIB_N]
+        return (CX + (x - CX) * t, CY + (y - CY) * t, rib_t_z(t))
 
     # Its underside, in panels (each its own light at its corners).
-    for k in range(DOME_N):
+    for k in range(RIB_N):
         for ta, tb in zip(T, T[1:]):
             face("ceiling", [q(k, ta), q(k + 1, ta), q(k + 1, tb), q(k, tb)], (0, 0, -1))
         face("ceiling", [q(k, T[-1]), q(k + 1, T[-1]), (CX, CY, ZROOF)], (0, 0, -1))
     # The ribs, out from the hub to the foot; the rings round it.
-    for k in range(0, DOME_N, D_.get("rib_every", 2)):
+    for k in range(0, RIB_N, D_.get("rib_every", 2)):
         for ta, tb in zip(T, T[1:]):
             a, b = q(k, ta), q(k, tb)
             beam("tanEdge", (a[0], a[1], a[2] - 0.6), (b[0], b[1], b[2] - 0.6), 0.45, 1.2)
     for t in D_.get("rings", (0.1, 0.34, 0.61, 0.86)):
-        for k in range(DOME_N):
+        for k in range(RIB_N):
             a, b = q(k, t), q(k + 1, t)
             beam("tanEdge", (a[0], a[1], a[2] - 0.8), (b[0], b[1], b[2] - 0.8), 1.0, 1.6)
     # The ring of court lights: a box beam round, a lamp every so far
@@ -1709,7 +1709,7 @@ def build_dome():
         box("steel", (mx, my, RZ - 0.6), ((1, 0, 0), (0, 1, 0), (0, 0, 1)), (0.9, 0.9, 0.6))
         acc("fixture").poly([(mx - 0.7, my - 0.7, RZ - 1.25), (mx + 0.7, my - 0.7, RZ - 1.25), (mx + 0.7, my + 0.7, RZ - 1.25), (mx - 0.7, my + 0.7, RZ - 1.25)])
         if k % 4 == 0:
-            pipe("steel", (x, y, RZ + 1.2), (x, y, dome_z(x, y)), 0.05, 4)
+            pipe("steel", (x, y, RZ + 1.2), (x, y, rib_z(x, y)), 0.05, 4)
     CW_LEGS = [(ring[k], ring[(k + n // 8) % n]) for k in range(0, n, n // 8)]
     # The two light trusses along the court, each side of the ring: top and
     # bottom chords, the web, lamps under it facing out over the stands.
@@ -1730,9 +1730,9 @@ def build_dome():
         for x in np.arange(xa + 6, xb, 12.0):
             acc("fixture").poly([(x - 0.6, y - 0.6, RZ - 0.9), (x + 0.6, y - 0.6, RZ - 0.9), (x + 0.6, y + 0.6, RZ - 0.9), (x - 0.6, y + 0.6, RZ - 0.9)])
             box("steel", (x, y, RZ - 0.5), ((1, 0, 0), (0, 1, 0), (0, 0, 1)), (0.8, 0.8, 0.4))
-            DOME_LAMPS.append((x, y, RZ - 1.0, (x, y + sd * 60.0, 40.0)))
+            RIB_LAMPS.append((x, y, RZ - 1.0, (x, y + sd * 60.0, 40.0)))
         for x in np.arange(xa + 10, xb, 40.0):
-            pipe("steel", (x, y, RZ + 2.6), (x, y, dome_z(x, y)), 0.05, 4)
+            pipe("steel", (x, y, RZ + 2.6), (x, y, rib_z(x, y)), 0.05, 4)
     # The video boards round the dome's foot (dark, a frame in the
     # school's color - "trim" - round each).
     for ang in D_.get("boards", ()):
@@ -1747,7 +1747,7 @@ def build_dome():
         box("black", (cx + f[0] * 0.15, cy + f[1] * 0.15, zc), (f, side, (0, 0, 1)), (0.6, w / 2, h / 2))
 
 
-if not DOME:
+if not RIBDOME:
     # The deck, in squares (its light baked at each corner: brighter over the
     # court than out over the stands).
     RG = 20.0
@@ -1847,7 +1847,7 @@ if not DOME:
             beam("steel", (x, y, CZ - 1.4), (x, y, CZ), 1.6, 1.6)
 else:
     TRUSS_X = []
-    build_dome()
+    build_ribdome()
 if SPEC.get("TOP") == "rafters":
     # TD Garden's ring of house lights just inside the canopy's edge: rows
     # of three boxes, each out across the ring, hung from the bottom chords.
@@ -1885,7 +1885,7 @@ def speaker(x, y, top, fx, fy, boxes=5, w=2.8, h=1.0, d=1.7):
 
 
 SPEAKER_TOP = CZ - 1.0
-for x, y, fx, fy in [] if DOME else [
+for x, y, fx, fy in [] if RIBDOME else [
     (COURT_W / 2 - 26, CW_Y0, 0, -1), (COURT_W / 2 + 26, CW_Y0, 0, -1),
     (COURT_W / 2 - 26, CW_Y1, 0, 1), (COURT_W / 2 + 26, CW_Y1, 0, 1),
     (CW_X0, 25.0, -1, 0), (CW_X1, 25.0, 1, 0),
@@ -1895,14 +1895,14 @@ for x, y, fx, fy in [] if DOME else [
 # far side's upper deck), clamped under the bottom chords it crosses.
 BAN_Y = Y0 - DBU - 18
 BATTEN_Z = ZROOF - 15.8
-if DOME:
+if RIBDOME:
     # (Under a dome, hung a little under it where it is over the pipe -
     # its ends, the lowest of it - on cables up to it; the game's "roof"
     # so far over the pipe as a flat roof's is.)
-    BATTEN_Z = min(dome_z(x, BAN_Y) for x in (COURT_W / 2 - 76, COURT_W / 2 + 76)) - 2.5
+    BATTEN_Z = min(rib_z(x, BAN_Y) for x in (COURT_W / 2 - 76, COURT_W / 2 + 76)) - 2.5
     ROOF_ANCHOR = BATTEN_Z + 15.8
     for x in np.arange(COURT_W / 2 - 72, COURT_W / 2 + 76, 24.0):
-        pipe("steel", (x, BAN_Y, BATTEN_Z), (x, BAN_Y, dome_z(x, BAN_Y)), 0.05, 4)
+        pipe("steel", (x, BAN_Y, BATTEN_Z), (x, BAN_Y, rib_z(x, BAN_Y)), 0.05, 4)
 pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
 for x in TRUSS_X:
     if COURT_W / 2 - 76 < x < COURT_W / 2 + 76:
@@ -2264,10 +2264,10 @@ for (cx, cy, sx, sy) in [
     (X0 - 95, (Y0 + Y1) / 2, 40, Y1 - Y0 + 150),
     (X1 + 95, (Y0 + Y1) / 2, 40, Y1 - Y0 + 150),
 ]:
-    add_area("houseUp", (cx, cy, (dome_z(cx, cy) - 8) if DOME else ZROOF - 8), (sx, sy), 160000 * HOUSE)
+    add_area("houseUp", (cx, cy, (rib_z(cx, cy) - 8) if RIBDOME else ZROOF - 8), (sx, sy), 160000 * HOUSE)
 # (Under a dome, the light trusses' lamps out over the stands.)
 TRUSS_LAMP = float(os.environ.get("TRUSS_LAMP", "9000"))
-for i, (x, y, z, aim) in enumerate(DOME_LAMPS):
+for i, (x, y, z, aim) in enumerate(RIB_LAMPS):
     add_spot(f"truss{i}", (x, y, z), aim, TRUSS_LAMP, 70, 0.6)
 
 # The suites' downlights (warm, as a room's are), in the rooms the game
@@ -2313,7 +2313,7 @@ for i, sft in enumerate(np.arange(15.0, _run[-1], 30.0) if ZCOVE else []):
     if in_upper_hole(u, 10.0):
         continue
     add_area(f"cove{i}", P(u, DTOP - 1.5, ZCOVE), (28.0, 0.6), COVE, color=(1.0, 0.86, 0.7), aim=P(u, DTOP + 0.5, ZP + 2))
-ROOF_WASH = float(os.environ.get("ROOF_WASH", "40000")) * (DOME.get("wash", 0.15) if DOME else 1.0)
+ROOF_WASH = float(os.environ.get("ROOF_WASH", "40000")) * (RIBDOME.get("wash", 0.15) if RIBDOME else 1.0)
 for i, ((xa, ya), (xb, yb)) in enumerate(CW_LEGS):
     ln = math.hypot(xb - xa, yb - ya)
     mx, my = (xa + xb) / 2, (ya + yb) / 2
