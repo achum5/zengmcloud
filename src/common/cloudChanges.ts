@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1108,
+		date: "2026-12-06",
+		text: "College: every school now plays in its real home town (Durham, Chestnut Hill, Pullman...), saved with its map spot, so game recaps open with the right dateline (\"DURHAM, N.C. —\") and travel in the schedule goes by real distances.",
+	},
+	{
 		n: 1107,
 		date: "2026-12-06",
 		text: "College: your school's news now pops up like your pro team's: recruits signing, transfers in and out, players leaving for the draft, awards, big games, injuries and recoveries, and moves in the Top 25. It only pops up on the college side, and your pro team's news only on the pro side.",
