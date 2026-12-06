@@ -192,7 +192,7 @@ for _tier, _spec in {
     # pictures. The 200s end at a light concrete wall, the dark roof's
     # trusses over all. Crimson seats (school-LCR below).
     4: {
-        "CHAMFER": 5.5,
+        "OCTAGON": 5.5,
         "END_BACK": 13.0,
         "LR": 26,
         "RD": 2.75,
@@ -215,7 +215,7 @@ for _tier, _spec in {
         "WALL_X": (-10.0, 104.0),
         "WALL_H": 3.0,
         "WALL_H_ENDS": 1.0,
-        "CROSS_WALL": {"x": (16.0, 78.0), "corner": True},
+        "CROSS_DOORS": {"x": (16.0, 78.0), "corner": True},
         "END_TOPS": {"left": "suites", "right": "pictures"},
         "PICTURES": {"high": 11.0, "every": 5.5},
         "TOP_MAT": "panel",

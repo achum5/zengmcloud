@@ -59,14 +59,14 @@ ENDS = SPEC.get("ENDS")
 END_BACK = ENDS["back"] if ENDS else SPEC.get("END_BACK", 13.0)
 X0, X1, Y0, Y1 = -END_BACK, COURT_W + END_BACK, -12.0, 62.0
 RC = SPEC.get("RC", 8.0)
-# (CHAMFER - the Pan American Center's: each corner of the stands cut
+# (OCTAGON - the Pan American Center's: each corner of the stands cut
 # straight across at 45 degrees, so far along each side from where they
 # would meet (ft), not round - each row behind, out to the back of the
 # upper deck, cut the same way: a long straight section across each corner,
 # as its chart has them. See base and P.)
-CHAMFER = SPEC.get("CHAMFER")
-if CHAMFER:
-    RC = CHAMFER
+OCTAGON = SPEC.get("OCTAGON")
+if OCTAGON:
+    RC = OCTAGON
 
 
 def hexrgb(h, a=1.0):
@@ -82,7 +82,7 @@ def hexrgb(h, a=1.0):
 # corner's end, along the far side); every point has its way out from the
 # floor.
 SEGS = []  # (kind, length, data)
-_CA = RC * math.sqrt(2) if CHAMFER else RC * math.pi / 2  # a corner's length
+_CA = RC * math.sqrt(2) if OCTAGON else RC * math.pi / 2  # a corner's length
 SEGS.append(("line", X1 - X0 - 2 * RC, ((X0 + RC, Y0), (1, 0))))
 SEGS.append(("arc", _CA, ((X1 - RC, Y0 + RC), -math.pi / 2)))
 SEGS.append(("line", Y1 - Y0 - 2 * RC, ((X1, Y0 + RC), (0, 1))))
@@ -108,23 +108,23 @@ def base(u):
             if s[0] == "line":
                 (px, py), (dx, dy) = s[2]
                 return (px + dx * t, py + dy * t), (dy, -dx), False
-            if CHAMFER:
-                return chamfer_at(i, t, 0.0)[1:]
+            if OCTAGON:
+                return octagon_at(i, t, 0.0)[1:]
             (cx, cy), a0 = s[2]
             a = a0 + t / RC
             n = (math.cos(a), math.sin(a))
             return (cx + RC * n[0], cy + RC * n[1]), n, True
 
 
-# A chamfered corner (CHAMFER), so far out (d): the side before it run on
+# A chamfered corner (OCTAGON), so far out (d): the side before it run on
 # out to where it meets the cut across (its miter), the cut across, and on
 # along the next side to where that starts - each a piece of the corner's u
-# (CH_K of it, the rest, CH_K), so every row's bends are at the same u (the
+# (OCT_K of it, the rest, OCT_K), so every row's bends are at the same u (the
 # samples have them) and the sides' rows stay square to the sides.
-CH_K = 0.15
+OCT_K = 0.15
 
 
-def chamfer_at(i, t, d):
+def octagon_at(i, t, d):
     (cx, cy), a0 = SEGS[i][2]
     n_in = (math.cos(a0), math.sin(a0))
     n_out = (math.cos(a0 + math.pi / 2), math.sin(a0 + math.pi / 2))
@@ -138,25 +138,25 @@ def chamfer_at(i, t, d):
     c1 = (v2[0] + n_out[0] * d, v2[1] + n_out[1] * d)
     f = t / SEGS[i][1]
     lerp = lambda p, q, k: (p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k)
-    if f < CH_K:
-        q, n = lerp(a1, m1, f / CH_K), n_in
+    if f < OCT_K:
+        q, n = lerp(a1, m1, f / OCT_K), n_in
         b = v1
-    elif f <= 1 - CH_K:
-        k = (f - CH_K) / (1 - 2 * CH_K)
+    elif f <= 1 - OCT_K:
+        k = (f - OCT_K) / (1 - 2 * OCT_K)
         q, n = lerp(m1, m2, k), n_dg
         b = lerp(v1, v2, k)
     else:
-        q, n = lerp(m2, c1, (f - 1 + CH_K) / CH_K), n_out
+        q, n = lerp(m2, c1, (f - 1 + OCT_K) / OCT_K), n_out
         b = v2
     return q, b, n, True
 
 
 def P(u, d, z):
-    if CHAMFER:
+    if OCTAGON:
         u = u % L
         for i, s in enumerate(SEGS):
             if s[0] == "arc" and SEG_U[i] <= u <= SEG_U[i] + s[1]:
-                q = chamfer_at(i, u - SEG_U[i], d)[0]
+                q = octagon_at(i, u - SEG_U[i], d)[0]
                 return (q[0], q[1], z)
     (px, py), (nx, ny), _ = base(u)
     return (px + nx * d, py + ny * d, z)
@@ -166,10 +166,10 @@ def corner_us():
     out = []
     for i, s in enumerate(SEGS):
         if s[0] == "arc":
-            if CHAMFER:
+            if OCTAGON:
                 # (Its bends, and the cut across in pieces.)
-                out += [SEG_U[i] + s[1] * CH_K, SEG_U[i] + s[1] * (1 - CH_K)]
-                out += [SEG_U[i] + s[1] * (CH_K + (1 - 2 * CH_K) * k / 6) for k in range(1, 6)]
+                out += [SEG_U[i] + s[1] * OCT_K, SEG_U[i] + s[1] * (1 - OCT_K)]
+                out += [SEG_U[i] + s[1] * (OCT_K + (1 - 2 * OCT_K) * k / 6) for k in range(1, 6)]
                 continue
             for k in range(1, 12):
                 out.append(SEG_U[i] + s[1] * k / 12)
@@ -222,8 +222,8 @@ def aisle_set(k):
     out += [u_of_y_left(y) for y in a.get("yl", ())] + [u_of_y_right(y) for y in a.get("yr", ())]
     k = a.get("corner", 0)
     out += [SEG_U[i] + s[1] * j / (k + 1) for i, s in enumerate(SEGS) if s[0] == "arc" for j in range(1, k + 1)]
-    # (corner_at: at these shares of each corner's u - with CHAMFER its
-    # bends are at CH_K and 1 - CH_K.)
+    # (corner_at: at these shares of each corner's u - with OCTAGON its
+    # bends are at OCT_K and 1 - OCT_K.)
     out += [SEG_U[i] + s[1] * f for i, s in enumerate(SEGS) if s[0] == "arc" for f in a.get("corner_at", ())]
     return sorted(out)
 
@@ -1136,12 +1136,12 @@ for sl in SLS:
 # seats out in front of the glass, the ribbon board along the slab over
 # them, a white band over it - or "pictures"; over either a wall of framed
 # pictures up to PICTURES["high"] over the walkway, the dark over it.
-# CROSS_WALL: round the rest the wall behind the cross aisle up to the
+# CROSS_DOORS: round the rest the wall behind the cross aisle up to the
 # upper deck in the school's color (trim), the concourse's doors in it -
 # at these x along each side, and in the middle of each corner - door_w
 # wide, door_h high.)
 END_TOPS = SPEC.get("END_TOPS", {})
-CW = SPEC.get("CROSS_WALL")
+CW = SPEC.get("CROSS_DOORS")
 END_SUITE_SEATS = []  # (d, z, the run): one row of seats along it
 ZEND_PIC = None
 if not SLS and CW:
@@ -1848,7 +1848,7 @@ def row_seats(d_back, z_tread, holes, kind, holes_u=()):
     # (And at the ends of the straights and the corners: a step across one
     # of them is a foot of the straight and many of the corner.)
     step = 0.1
-    us = np.unique(np.concatenate([np.arange(0, L, step), SEG_U, corner_us() if CHAMFER else [], [L]]))
+    us = np.unique(np.concatenate([np.arange(0, L, step), SEG_U, corner_us() if OCTAGON else [], [L]]))
     us = us[us <= L]
     pts = [P(u, d_back, 0) for u in us]
     s = 0.0
@@ -2623,9 +2623,9 @@ def export_bowl(path):
         f.write(struct.pack("<4sIIIIIfffI", b"BOWL", 2, nv, len(opaque), len(clear), len(seats), 1 / POS, 1 / 65535, lmax, 4 if wide else 2))
         # Where things are, for what the game lays on it (see bowlGl.ts
         # ANCHORS - in the same order).
-        # (CHAMFER: the game's floor round at its corners inside the cut
+        # (OCTAGON: the game's floor round at its corners inside the cut
         # across them - a circle that just touches it.)
-        anchors = [X0, X1, Y0, Y1, RC * 1.71 if CHAMFER else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ZROOF, CZ]
+        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ZROOF, CZ]
         f.write(struct.pack("<I", len(anchors)) + struct.pack(f"<{len(anchors)}f", *anchors))
         # The near side's share, written last of each: of the opaque
         # indices, the see-through, the seats.
