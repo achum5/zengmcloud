@@ -276,6 +276,15 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 			},
 			{
 				type: "link",
+				active: (pageID) => pageID === "efficiencyRatings",
+				league: true,
+				collegeLevel: true,
+				collegeSide: true,
+				path: ["efficiency_ratings"],
+				text: "Efficiency Ratings",
+			},
+			{
+				type: "link",
 				active: (pageID) => pageID === "transactions",
 				league: true,
 				commandPalette: true,

@@ -1,5 +1,6 @@
 import { bracketologyTick, preseasonBracketology } from "./bracketology.ts";
 import { doCollegeAwards } from "./awards.ts";
+import { saveFinalEfficiency, savePreseasonEfficiency } from "./efficiency.ts";
 import { collegeLevelPlayers, placeCollegePlayers } from "./players.ts";
 import {
 	COLLEGE_GID_MIN,
@@ -168,6 +169,7 @@ export const startCollegeSeason = async () => {
 	await advancePostseason();
 	// Each college night's pro day.
 	await saveCollegeDayMap(await makeCollegeDayMap({ eventDays, fresh: true }));
+	await savePreseasonEfficiency();
 	await preseasonPoll();
 	await preseasonBracketology();
 	await startRecruitingClass();
@@ -360,6 +362,7 @@ export const collegeSeasonEnd = async () => {
 	// rating, kept on its season as a pro team's are when its season ends.
 	await collegeAdvStatsSeason(season);
 	await keepSchoolSeasonEnd(season);
+	await saveFinalEfficiency(season);
 	// (Graded when the national title game was played, unless the college
 	// level arrived since.)
 	await gradeSeasons(season);

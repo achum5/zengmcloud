@@ -53,7 +53,7 @@ const zScores = (values: Map<number, number>) => {
 };
 
 // How good each roster looks (team ovr of its healthy players), by sid.
-const rosterStrength = async () => {
+export const rosterStrength = async () => {
 	const rosters = new Map<number, any[]>();
 	for (const p of await collegeLevelPlayers()) {
 		if (!p.school) {

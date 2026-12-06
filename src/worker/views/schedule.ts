@@ -49,6 +49,10 @@ import {
 import { schoolLogo } from "../../common/collegeLogo.ts";
 import { collegeTonightThrough } from "../core/collegeLevel/season.ts";
 import {
+	collegeEfficiency,
+	predictCollegeGame,
+} from "../core/collegeLevel/efficiency.ts";
+import {
 	collegeNightsDated,
 	shownCollegeDay,
 } from "../core/collegeLevel/proDays.ts";
@@ -429,6 +433,8 @@ export const getUpcoming = async ({
 		numGamesToWinSeries?: number;
 		season: number;
 		spread?: number;
+		// A college game's: the favorite's chance to win (efficiency ratings).
+		winProb?: number;
 		total?: number;
 		teams: [ReturnType<typeof getTeam>, ReturnType<typeof getTeam>];
 	}[] = filteredSchedule.map(
@@ -823,7 +829,27 @@ export const schoolUpcoming = async ({
 					records.get(game.awayTid)?.cid === cid),
 		)
 		.sort((a, b) => a.day - b.day || a.gid - b.gid);
+	// Each game's line from the efficiency ratings (collegeLevel/
+	// efficiency.ts): the predicted margin as a spread from the home side,
+	// the predicted points as the total, the favorite's chance to win.
+	const eff =
+		scheduled.length > 0 ? await collegeEfficiency(season) : undefined;
+	const line = (game: (typeof scheduled)[number]) => {
+		const p = eff
+			? predictCollegeGame(eff, game.homeTid, game.awayTid, !!game.neutralSite)
+			: undefined;
+		if (!p) {
+			return {};
+		}
+		const half = (x: number) => Math.round(2 * x) / 2;
+		return {
+			spread: half(p.pts[0] - p.pts[1]),
+			total: half(p.pts[0] + p.pts[1]),
+			winProb: Math.round(100 * Math.max(p.winProb, 1 - p.winProb)),
+		};
+	};
 	return scheduled.map((game) => ({
+		...line(game),
 		gid: game.gid,
 		day: shownCollegeDay(season, game.day),
 		...(collegeNightsDated(season)

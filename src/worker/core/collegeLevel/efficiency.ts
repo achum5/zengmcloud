@@ -1,0 +1,293 @@
+import { idb } from "../../db/index.ts";
+import { g } from "../../util/index.ts";
+import { schoolTid, sidOfTid } from "../../../common/college.ts";
+import type { SchoolEfficiency } from "../../../common/collegeTypes.ts";
+import type { Game } from "../../../common/types.ts";
+import { collegeCalendar } from "./calendar.ts";
+import { rosterStrength } from "./polls.ts";
+import { getSchoolSeasons, putSchoolSeason, schoolSeasonsNow } from "./read.ts";
+import {
+	computeEfficiency,
+	predictGame,
+	type EffGame,
+	type EffLeague,
+	type EffPrior,
+	type EffRating,
+} from "./efficiencyMath.ts";
+
+// EFFICIENCY RATINGS (the math: efficiencyMath.ts): this season's, worked
+// out from its games when asked for (and kept until another game is
+// played), each school's preseason rating saved on its season row when the
+// season starts, and the final ratings saved there when it ends (box
+// scores go after a few seasons; the ratings stay).
+
+// The preseason rating, fitted on the sim's own seasons (probe:
+// src/test/college/efficiencyProbe.test.ts): points per 100 better than
+// average from the roster's team ovr and last season's final margin, how
+// much of last season's lean to offense and its pace carry over.
+const PRIOR = {
+	ovrOnly: 0.3,
+	ovr: 0.24,
+	last: 0.2,
+	lean: 0.3,
+	tempo: 0.12,
+};
+
+// League averages before a season's first game, when there's no last
+// season to go by (the sim's: efficiencyProbe).
+const DEFAULT_BASELINE = { avgO: 102, avgT: 69 };
+
+// How many games the preseason rating counts as on a day: about five at
+// first, from two weeks in less each day, gone by late January.
+const PRIOR_GAMES = 5;
+export const priorGamesOn = (season: number, day: number) => {
+	const { opener } = collegeCalendar(season);
+	const from = opener + 14;
+	const to = opener + 80;
+	if (day <= from) {
+		return PRIOR_GAMES;
+	}
+	return Math.max(0, (PRIOR_GAMES * (to - day)) / (to - from));
+};
+
+const round2 = (x: number) => Math.round(100 * x) / 100;
+
+// Last season's averages (its saved final ratings), for the preseason.
+const baselineOf = (lastRows: { eff?: SchoolEfficiency }[]) => {
+	const effs = lastRows.flatMap((ss) => (ss.eff ? [ss.eff] : []));
+	if (effs.length === 0) {
+		return undefined;
+	}
+	return {
+		avgO: effs.reduce((a, e) => a + e.o, 0) / effs.length,
+		avgT: effs.reduce((a, e) => a + e.t, 0) / effs.length,
+	};
+};
+
+// Every school's preseason rating, from its roster now and last season.
+const makePriors = async (season: number) => {
+	const ovrs = await rosterStrength();
+	const lastRows = await getSchoolSeasons(season - 1);
+	const last = baselineOf(lastRows);
+	const lastBySid = new Map(
+		lastRows.flatMap((ss) => (ss.eff ? [[sidOfTid(ss.tid), ss.eff]] : [])),
+	);
+	const meanOvr =
+		[...ovrs.values()].reduce((a, b) => a + b, 0) / Math.max(1, ovrs.size);
+	const priors = new Map<number, EffPrior>();
+	for (const ss of await schoolSeasonsNow(season)) {
+		const sid = sidOfTid(ss.tid);
+		const ovr = (ovrs.get(sid) ?? meanOvr) - meanOvr;
+		const prev = last ? lastBySid.get(sid) : undefined;
+		let em = PRIOR.ovrOnly * ovr;
+		let lean = 0;
+		let tempo = 1;
+		if (prev && last) {
+			em = PRIOR.ovr * ovr + PRIOR.last * (prev.o - prev.d);
+			lean = (PRIOR.lean * (prev.o - last.avgO + prev.d - last.avgO)) / 2;
+			tempo = 1 + PRIOR.tempo * (prev.t / last.avgT - 1);
+		}
+		priors.set(sid, {
+			o: round2(em / 2 + lean),
+			d: round2(-em / 2 + lean),
+			t: Math.round(10000 * tempo) / 10000,
+		});
+	}
+	return { priors, baseline: last ?? DEFAULT_BASELINE };
+};
+
+// When the season starts (after the new players arrive): each school's
+// preseason rating on its row, with last season's averages.
+export const savePreseasonEfficiency = async () => {
+	const season = g.get("season");
+	const { priors, baseline } = await makePriors(season);
+	for (const ss of await schoolSeasonsNow(season)) {
+		const prior = priors.get(sidOfTid(ss.tid));
+		if (prior) {
+			ss.effPrior = { ...prior, avgO: baseline.avgO, avgT: baseline.avgT };
+			await putSchoolSeason(ss);
+		}
+	}
+	forgetEfficiency();
+};
+
+export type CollegeEfficiency = {
+	season: number;
+	league: EffLeague;
+	// By school tid.
+	ratings: Map<number, EffRating>;
+	// Through this college day.
+	asOfDay: number;
+	numGames: number;
+};
+
+let cached: { key: string; value: CollegeEfficiency } | undefined;
+
+// When the preseason ratings change (a played game changes the key).
+export const forgetEfficiency = () => {
+	cached = undefined;
+	seasonGames = undefined;
+};
+
+const effGameOf = (game: Game): EffGame => ({
+	day: game.day ?? 0,
+	neutral: !!game.neutralSite,
+	teams: [0, 1].map((i) => {
+		const t = game.teams[i] as any;
+		return {
+			tid: t.tid,
+			pts: t.pts,
+			fga: t.fga ?? 0,
+			orb: t.orb ?? 0,
+			tov: t.tov ?? 0,
+			fta: t.fta ?? 0,
+			min: t.min ?? 0,
+		};
+	}) as unknown as EffGame["teams"],
+});
+
+// This season's games so far, by day, kept between nights: after a night
+// only the new nights are read (a page showing the ratings or lines must
+// not slow a sim down).
+let seasonGames:
+	| {
+			lid: number;
+			season: number;
+			byDay: Map<number, EffGame[]>;
+			count: number;
+	  }
+	| undefined;
+
+const readGames = async (season: number, numGames: number) => {
+	const kept = seasonGames;
+	if (
+		kept?.lid === g.get("lid") &&
+		kept.season === season &&
+		kept.count <= numGames
+	) {
+		let day = Math.max(0, ...kept.byDay.keys());
+		const lastDay = collegeCalendar(season).titleGame + 30;
+		while (kept.count < numGames && day <= lastDay) {
+			const games = await idb.merged.games.getAll(
+				{ collegeDay: day, season },
+				{ map: effGameOf },
+			);
+			kept.count += games.length - (kept.byDay.get(day)?.length ?? 0);
+			kept.byDay.set(day, games);
+			day += 1;
+		}
+		if (kept.count === numGames) {
+			return [...kept.byDay.values()].flat();
+		}
+	}
+	const games = await idb.merged.games.getAll(
+		{ collegeSeason: season },
+		{ map: effGameOf },
+	);
+	if (season === g.get("season")) {
+		seasonGames = {
+			lid: g.get("lid"),
+			season,
+			byDay: Map.groupBy(games, (game) => game.day),
+			count: games.length,
+		};
+	}
+	return games;
+};
+
+// A season's ratings from its games (this season's: through the last
+// night played, with the preseason ratings while they count), or from its
+// games through a day.
+export const collegeEfficiency = async (
+	season: number,
+	through: number = Infinity,
+): Promise<CollegeEfficiency> => {
+	const current = season === g.get("season");
+	const rows = current
+		? await schoolSeasonsNow(season)
+		: await getSchoolSeasons(season);
+	// Changes with every game played (and a season's rows).
+	const key = `${g.get("lid")}:${season}:${through}:${rows.reduce((a, ss) => a + ss.won + ss.lost, 0)}:${rows.length}:${rows.some((ss) => ss.effPrior)}`;
+	if (cached?.key === key) {
+		return cached.value;
+	}
+	const cidOf = new Map(rows.map((ss) => [ss.tid, ss.cid]));
+	// (Each game has two rows' worth of wins and losses.)
+	const numGames = rows.reduce((a, ss) => a + ss.won + ss.lost, 0) / 2;
+	const games = (await readGames(season, numGames)).filter(
+		(game) => game.day <= through,
+	);
+	let asOfDay = 0;
+	for (const game of games) {
+		asOfDay = Math.max(asOfDay, game.day);
+	}
+
+	// The preseason ratings: saved, or (a season that started before they
+	// were) made from the rosters now.
+	let priors = new Map<number, EffPrior>();
+	let baseline = DEFAULT_BASELINE;
+	if (rows.some((ss) => ss.effPrior)) {
+		for (const ss of rows) {
+			if (ss.effPrior) {
+				priors.set(ss.tid, ss.effPrior);
+				baseline = { avgO: ss.effPrior.avgO, avgT: ss.effPrior.avgT };
+			}
+		}
+	} else if (current) {
+		const made = await makePriors(season);
+		baseline = made.baseline;
+		priors = new Map(
+			[...made.priors].map(([sid, prior]) => [schoolTid(sid), prior]),
+		);
+	}
+
+	const { league, ratings } = computeEfficiency({
+		games,
+		asOfDay,
+		priors,
+		priorGames: games.length === 0 ? 1 : priorGamesOn(season, asOfDay),
+		confOf: (tid) => cidOf.get(tid),
+		baseline,
+	});
+	const value = { season, league, ratings, asOfDay, numGames: games.length };
+	cached = { key, value };
+	return value;
+};
+
+// When the season ends: each school's final ratings on its row.
+export const saveFinalEfficiency = async (season: number) => {
+	const { ratings } = await collegeEfficiency(season);
+	for (const ss of await schoolSeasonsNow(season)) {
+		const r = ratings.get(ss.tid);
+		if (!r || r.gp === 0) {
+			continue;
+		}
+		ss.eff = {
+			o: round2(r.o),
+			d: round2(r.d),
+			t: round2(r.t),
+			luck: Math.round(10000 * r.luck) / 10000,
+			sos: round2(r.sos),
+			oppO: round2(r.oppO),
+			oppD: round2(r.oppD),
+			ncsos: round2(r.ncsos),
+		};
+		await putSchoolSeason(ss);
+	}
+};
+
+// A game to come's prediction (home first): each side's points, the home
+// side's chance to win.
+export const predictCollegeGame = (
+	eff: CollegeEfficiency,
+	homeTid: number,
+	awayTid: number,
+	neutral: boolean,
+) => {
+	const h = eff.ratings.get(homeTid);
+	const a = eff.ratings.get(awayTid);
+	if (!h || !a) {
+		return;
+	}
+	return predictGame(eff.league, h, a, neutral);
+};

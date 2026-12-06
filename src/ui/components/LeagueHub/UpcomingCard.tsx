@@ -52,6 +52,8 @@ export type UpcomingCardGame = {
 	// Home's side, positive when home is favored (see getUpcoming).
 	spread?: number;
 	total?: number;
+	// A college game's: the favorite's chance to win, in percent.
+	winProb?: number;
 	national?: NationalTagType;
 	// A playoff game's: the wins its series takes.
 	numGamesToWinSeries?: number;
@@ -326,8 +328,18 @@ export const UpcomingCard = ({
 								<div className="lh-gc-final lh-gc-when">{heading}</div>
 							) : null}
 							{line ? (
-								<div className="lh-gc-line" title="Spread">
+								<div
+									className="lh-gc-line"
+									title={
+										game.winProb !== undefined
+											? "Spread (chance to win)"
+											: "Spread"
+									}
+								>
 									{line}
+									{game.winProb !== undefined && line !== "PK"
+										? ` (${game.winProb}%)`
+										: null}
 								</div>
 							) : null}
 							{hasTotal ? (

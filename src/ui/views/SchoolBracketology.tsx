@@ -50,6 +50,12 @@ const SeedList = ({ props }: { props: Props }) => {
 			sortSequence: ["asc", "desc"],
 			sortType: "number",
 		},
+		{
+			title: "Eff",
+			desc: "Efficiency Ratings rank",
+			sortSequence: ["asc", "desc"],
+			sortType: "number",
+		},
 		...[1, 2, 3, 4].map(
 			(q) =>
 				({
@@ -109,6 +115,7 @@ const SeedList = ({ props }: { props: Props }) => {
 			r.won,
 			r.lost,
 			{ value: r.rank ?? null, sortValue: r.rank ?? 999 },
+			{ value: r.effRank ?? null, sortValue: r.effRank ?? 999 },
 			...r.quadrants.map((q) => ({ value: record(q), sortValue: q[0] })),
 			r.auto ? "Auto" : null,
 			...(showPrev

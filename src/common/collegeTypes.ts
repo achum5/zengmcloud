@@ -180,8 +180,35 @@ export type SchoolSeason = Omit<
 	// Finances page's charts. Not on rows from before they were kept.
 	nilBudget?: number;
 	nilPayroll?: number;
+	// Efficiency ratings (collegeLevel/efficiency.ts): the preseason rating
+	// (offense/defense per 100 against the average, tempo as a share of it,
+	// with last season's averages), and the final ratings once the season
+	// is over.
+	effPrior?: {
+		o: number;
+		d: number;
+		t: number;
+		avgO: number;
+		avgT: number;
+	};
+	eff?: SchoolEfficiency;
 	// (Head-to-head is in the headToHeads store, as the pros':
 	// collegeHeadToHead.ts.)
+};
+
+// A school's final efficiency ratings for a season: adjusted offense and
+// defense (points per 100 possessions), adjusted tempo (possessions per 40
+// minutes), luck, and its schedule's strength (opponents' average margin,
+// offense, defense, and the non-conference opponents' margin).
+export type SchoolEfficiency = {
+	o: number;
+	d: number;
+	t: number;
+	luck: number;
+	sos: number;
+	oppO: number;
+	oppD: number;
+	ncsos: number;
 };
 
 // A school's row as saved before 12-05 (league database version 94), in a

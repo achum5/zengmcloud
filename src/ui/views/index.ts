@@ -47,6 +47,7 @@ export { default as Recruiting } from "./Recruiting.tsx";
 export { default as Retention } from "./Retention.tsx";
 export { default as WalkOns } from "./WalkOns.tsx";
 export { default as Top25 } from "./Top25.tsx";
+export { default as EfficiencyRatings } from "./EfficiencyRatings.tsx";
 export { default as Top25Ballots } from "./Top25Ballots.tsx";
 export { default as Bracketology } from "./Bracketology.tsx";
 export { default as RecruitingClasses } from "./RecruitingClasses.tsx";

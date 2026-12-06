@@ -169,7 +169,8 @@ export const ScoreBox = memo(
 
 		// The user's team, or on the college level the school they coach.
 		const isUser = (tid: number) =>
-			tid === userTid || (schoolSid !== undefined && tid === schoolTid(schoolSid));
+			tid === userTid ||
+			(schoolSid !== undefined && tid === schoolTid(schoolSid));
 
 		const winner = getWinner(game.teams);
 
@@ -219,8 +220,12 @@ export const ScoreBox = memo(
 
 		let spreads: [string | undefined, string | undefined] | undefined;
 		if (
-			game.teams[0].ovr !== undefined &&
-			game.teams[1].ovr !== undefined &&
+			// (A school's game to come: its line from the efficiency ratings,
+			// with no ovr.)
+			((game.teams[0].ovr !== undefined && game.teams[1].ovr !== undefined) ||
+				(!final &&
+					game.spread !== undefined &&
+					isSchoolTid(game.teams[0].tid))) &&
 			(!small || (!final && !livePts))
 		) {
 			// Neutral site drops home-court advantage: a completed neutral game, or an

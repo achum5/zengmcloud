@@ -1,3 +1,4 @@
+import { collegeEfficiency } from "../core/collegeLevel/efficiency.ts";
 import {
 	collegeRegionNames,
 	nationalTabNames,
@@ -81,6 +82,14 @@ const schoolBracketology = async (editionIn: number | "latest") => {
 	const confOf = (sid: number) =>
 		confs.find((c) => c.cid === schools.get(sid)?.cid);
 	const { sheetOf } = await teamSheets(season, edition.through);
+	// Efficiency ratings rank through the same night (collegeLevel/
+	// efficiency.ts), with the power rating on the team sheet as the real
+	// ones list the predictive ratings beside the committee's.
+	const effRanks = new Map(
+		[...(await collegeEfficiency(season, edition.through)).ratings]
+			.sort(([, a], [, b]) => b.o - b.d - (a.o - a.d))
+			.map(([tid], i) => [sidOfTid(tid), i + 1]),
+	);
 	const autos = new Set(edition.autos);
 	const openingAtLarge = new Set(edition.openingAtLarge);
 	const prevSeeds = previous
@@ -105,6 +114,7 @@ const schoolBracketology = async (editionIn: number | "latest") => {
 			won: sheet.won,
 			lost: sheet.lost,
 			rank: sheet.rank,
+			effRank: effRanks.get(sid),
 			quadrants: sheet.quadrants,
 		};
 	};

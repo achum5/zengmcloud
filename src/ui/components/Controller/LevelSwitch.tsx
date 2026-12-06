@@ -118,6 +118,7 @@ const pageSide = (
 		idLoaded === "top25" ||
 		idLoaded === "top25Ballots" ||
 		idLoaded === "bracketology" ||
+		idLoaded === "efficiencyRatings" ||
 		idLoaded === "recruiting" ||
 		idLoaded === "retention" ||
 		(idLoaded === "customizePlayer" && data.college !== undefined) ||
@@ -173,9 +174,7 @@ export const useLevelSide = (): Side | undefined => {
 	}
 	const tid = typeof data.tid === "number" ? data.tid : undefined;
 	return (
-		pageSide(idLoaded, data, tid) ??
-		stored ??
-		(spectator ? "college" : "pro")
+		pageSide(idLoaded, data, tid) ?? stored ?? (spectator ? "college" : "pro")
 	);
 };
 
@@ -283,6 +282,9 @@ const statsPageUrl = (
 		);
 	}
 	if (idLoaded === "top25" && !toCollege) {
+		return helpers.leagueUrl(["power_rankings", season]);
+	}
+	if (idLoaded === "efficiencyRatings" && !toCollege) {
 		return helpers.leagueUrl(["power_rankings", season]);
 	}
 	if (idLoaded === "bracketology" && !toCollege) {
