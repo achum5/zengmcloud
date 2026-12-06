@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1100,
+		date: "2026-12-06",
+		text: "College: in the offseason the college side's Play menu says Until Stay or Leave and Open the transfer portal instead of the pro re-signing and free agency steps.",
+	},
+	{
 		n: 1099,
 		date: "2026-12-06",
 		text: "College: on the college side the Play menu has the college season's stops instead of the trade deadline, All-Star and playoffs: Until conference tournaments, Until the national tournament, and Through it. One day (live) opens the college Daily Schedule.",

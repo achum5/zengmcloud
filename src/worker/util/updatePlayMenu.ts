@@ -468,8 +468,26 @@ const updatePlayMenu = async () => {
 			}
 		}
 	}
-	const collegeOptions =
+	let collegeOptions =
 		collegeKeys === keys ? someOptions : toOptions(collegeKeys);
+	// And the offseason's steps by their college names (the college's
+	// offseason runs on the pros' phases: Stay or Leave while they re-sign,
+	// the transfer portal in free agency).
+	if (g.get("collegeLevel")) {
+		const collegeLabels: Partial<Record<string, Partial<Option>>> = {
+			untilResignPlayers: { label: "Until Stay or Leave" },
+			untilFreeAgency: { label: "Open the transfer portal" },
+			contractNegotiationList: {
+				label: "Continue Stay or Leave",
+				url: helpers.leagueUrl(["retention"]),
+			},
+		};
+		collegeOptions = collegeOptions.map((option) =>
+			collegeLabels[option.id]
+				? { ...option, ...collegeLabels[option.id] }
+				: option,
+		);
+	}
 
 	toUI("updateLocal", [
 		{
