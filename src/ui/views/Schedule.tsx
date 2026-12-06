@@ -125,11 +125,13 @@ const Schedule = ({
 			{calendar ? (
 				<MonthCalendar
 					className="mb-4"
+					college={calendar.college}
 					games={calendar.games}
 					keyDates={calendar.keyDates}
 					nightDays={calendar.nightDays}
 					monthChips
 					season={season}
+					teams={calendar.teams}
 					tid={tid}
 					today={calendar.today}
 				/>

@@ -47,36 +47,16 @@ export const setMeter = (on: boolean) => {
 	}
 };
 
-// THE PLAYERS' HEADS ON THIS DEVICE (Global Settings, "3D Heads"): his head
-// built round his face's drawing, the drawing on the front of it, each part
-// of his face its own 3D object (see headGeo.ts HeadTone.drawn,
-// faceParts.ts); or his face's drawing, as ever (off, till it is turned
-// on). The sculpted heads are gone: a device that had them has these.
-// (Read once, kept: asked for each man each frame.)
-const HEADS_KEY = "court3dHeads";
+// THE PLAYERS' HEADS, ON EVERY DEVICE: his head built round his face's
+// drawing, the drawing on the front of it, each part of his face its own 3D
+// object (see headGeo.ts HeadTone.drawn, faceParts.ts). No longer a setting
+// (the owner, 2026-12-06): a device that kept "Drawn" (court3dHeads unset)
+// has them too, the old key read by nothing. (Still a flag, for a trial by
+// hand - his face's drawing alone, as before - and for tests.)
 export const HEADS = {
-	on: (() => {
-		try {
-			return localStorage.getItem(HEADS_KEY) !== null;
-		} catch {
-			return false;
-		}
-	})(),
+	on: true as boolean,
 	// (Built round his drawing: the only 3D heads there are.)
 	get drawn() {
 		return HEADS.on;
 	},
-};
-
-export const setHeads = (on: boolean) => {
-	HEADS.on = on;
-	try {
-		if (on) {
-			localStorage.setItem(HEADS_KEY, "drawn");
-		} else {
-			localStorage.removeItem(HEADS_KEY);
-		}
-	} catch {
-		// (Nowhere to keep it: for now only.)
-	}
 };

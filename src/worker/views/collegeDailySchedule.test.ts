@@ -10,7 +10,7 @@ import {
 } from "../../common/collegeBox.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
-import { schoolTid } from "../../common/college.ts";
+import { collegeDayDate, schoolTid } from "../../common/college.ts";
 import {
 	COLLEGE_BOX_STATS,
 	type LegacySchoolSeason,
@@ -30,6 +30,7 @@ import { makeSchools } from "../core/collegeLevel/setup.ts";
 import { collegeTickerGames } from "../core/collegeLevel/ticker.ts";
 import type { View } from "../../common/types.ts";
 import dailySchedule from "./dailySchedule.ts";
+import { getSchoolCalendar } from "./schedule.ts";
 
 // The pro Daily Schedule view, on a college night (route type "college").
 const collegeDailySchedule = async (
@@ -440,4 +441,73 @@ test("a college-only league's ticker: last night's games and the next night's, t
 		ticker.upcoming.map((item) => item.key),
 		[`up-${SEASON * 100000 + 10}`],
 	);
+});
+
+test("a school's Schedule: its month calendar, played and to come, on its nights' dates", async () => {
+	await idb.league.put("games", makeGame(1, 14, 0, 1, 70, 60));
+	await idb.league.put("games", makeGame(2, 14, 2, 3, 70, 60));
+	await idb.cache.games.put(makeGame(3, 16, 4, 5, 70, 60));
+	await idb.cache.schedule.put({
+		gid: SEASON * 100000 + 10,
+		day: 20,
+		homeTid: schoolTid(3),
+		awayTid: schoolTid(0),
+		kind: "reg",
+	} as CollegeScheduleGame);
+	await idb.cache.schedule.put({
+		gid: SEASON * 100000 + 11,
+		day: 22,
+		homeTid: schoolTid(4),
+		awayTid: schoolTid(5),
+		kind: "reg",
+	} as CollegeScheduleGame);
+
+	const calendar = (await getSchoolCalendar(SEASON, schoolTid(0)))!;
+	assert.isTrue(calendar.college);
+	assert.deepStrictEqual(
+		calendar.games.map((game) => [
+			game.date,
+			game.day,
+			game.homeTid,
+			game.awayTid,
+			game.homePts,
+			game.awayPts,
+		]),
+		[
+			[collegeDayDate(SEASON, 14), 14, schoolTid(0), schoolTid(1), 70, 60],
+			[
+				collegeDayDate(SEASON, 20),
+				20,
+				schoolTid(3),
+				schoolTid(0),
+				undefined,
+				undefined,
+			],
+		],
+	);
+	// Every college night opens its Daily Schedule, its own or not.
+	assert.deepStrictEqual(calendar.nightDays, {
+		[collegeDayDate(SEASON, 14)]: 14,
+		[collegeDayDate(SEASON, 16)]: 16,
+		[collegeDayDate(SEASON, 20)]: 20,
+		[collegeDayDate(SEASON, 22)]: 22,
+	});
+	// Its opponents' names, which the page doesn't have by tid.
+	assert.strictEqual(
+		calendar.teams?.[schoolTid(1)]?.abbrev,
+		schools[1]!.abbrev,
+	);
+	assert.strictEqual(
+		calendar.teams?.[schoolTid(3)]?.abbrev,
+		schools[3]!.abbrev,
+	);
+
+	// Real Calendar off: games without dates, and no calendar, as a pro
+	// team's.
+	g.setWithoutSavingToDB("collegeDayMaps", {
+		[SEASON]: { dated: false, days: [] },
+	});
+	const { date: _, ...undated } = makeGame(1, 14, 0, 1, 70, 60);
+	await idb.league.put("games", undated);
+	assert.strictEqual(await getSchoolCalendar(SEASON, schoolTid(0)), undefined);
 });

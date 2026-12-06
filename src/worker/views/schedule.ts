@@ -60,7 +60,13 @@ import {
 import { injuryTicksUntil } from "../core/game/calendarTicks.ts";
 import { getInjuryClock } from "../core/game/classicDays.ts";
 import { calendarPlayThrough } from "../core/game/calendarPlayThrough.ts";
-import { getCalendarIfDated } from "./calendar.ts";
+import {
+	getCalendarIfDated,
+	type CalendarData,
+	type CalendarGame,
+	type CalendarTeam,
+} from "./calendar.ts";
+import { getCollegeGameDays } from "../core/collegeLevel/read.ts";
 import { nationalTags } from "./nationalBroadcast.ts";
 import {
 	getLiveGate,
@@ -836,6 +842,101 @@ export const schoolUpcoming = async ({
 	})) as unknown as UpcomingRow[];
 };
 
+// A SCHOOL'S MONTH CALENDAR, as a pro team's on a league with dates: its
+// games played and to come on their nights, its nights off opening that
+// night's college Daily Schedule. Undefined when its nights have no dates
+// (Real Calendar off), as a pro team's.
+export const getSchoolCalendar = async (
+	calendarSeason: number,
+	tid: number,
+): Promise<CalendarData | undefined> => {
+	const current = calendarSeason === g.get("season");
+	const brandings = await schoolBrandings(calendarSeason);
+	const teams: Record<number, CalendarTeam> = {};
+	const games: CalendarGame[] = [];
+	const add = (game: Omit<CalendarGame, "playoffs">) => {
+		games.push({ ...game, playoffs: false });
+		for (const t of [game.homeTid, game.awayTid]) {
+			const branding = brandings.get(t);
+			if (branding && !teams[t]) {
+				teams[t] = {
+					abbrev: branding.abbrev,
+					region: branding.region,
+					name: branding.name,
+					imgURL: branding.imgURL,
+					imgURLSmall: branding.imgURLSmall,
+				};
+			}
+		}
+	};
+	for (const game of await idb.merged.games.getAll({
+		schoolTid: tid,
+		season: calendarSeason,
+	})) {
+		// (Played on a league with dates.)
+		if (game.date === undefined) {
+			continue;
+		}
+		const [home, away] = game.teams;
+		add({
+			gid: game.gid,
+			date: game.date,
+			day: shownCollegeDay(calendarSeason, game.day),
+			homeTid: home.tid,
+			awayTid: away.tid,
+			homePts: home.pts,
+			awayPts: away.pts,
+			overtimes: game.overtimes,
+		});
+	}
+	const dated = collegeNightsDated(calendarSeason);
+	const schedule = current ? await idb.cache.collegeSchedule() : [];
+	if (dated) {
+		const listed = new Set(games.map((game) => game.gid));
+		for (const game of schedule) {
+			if (
+				(game.homeTid === tid || game.awayTid === tid) &&
+				!listed.has(game.gid)
+			) {
+				add({
+					gid: game.gid,
+					date: collegeDayDate(calendarSeason, game.day),
+					day: shownCollegeDay(calendarSeason, game.day),
+					homeTid: game.homeTid,
+					awayTid: game.awayTid,
+				});
+			}
+		}
+	}
+	if (games.length === 0) {
+		return;
+	}
+	games.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+
+	// Every college night, played or to come.
+	const nightDays: Record<string, number> = {};
+	const nights = new Set([
+		...(await getCollegeGameDays(calendarSeason)).keys(),
+		...(dated ? schedule.map((game) => game.day) : []),
+	]);
+	for (const night of nights) {
+		nightDays[collegeDayDate(calendarSeason, night)] = shownCollegeDay(
+			calendarSeason,
+			night,
+		);
+	}
+
+	return {
+		college: true,
+		games,
+		keyDates: [],
+		nightDays,
+		teams,
+		today: current ? await season.getCalendarDate() : undefined,
+		undated: false,
+	};
+};
+
 // Each school's branding that season (its season row's, its letter mark if
 // it has no logo), for the score boxes: the page looks pro teams up by tid.
 export const schoolBrandings = async (season: number) => {
@@ -864,8 +965,8 @@ const updateUpcoming = async ({
 	updateEvents,
 	prevInputs,
 }: ViewArgs<typeof processInputs>) => {
-	// A school (the college level): no point spreads, calendar or top
-	// players; its games to come.
+	// A school (the college level): no point spreads or top players; its
+	// games to come and its calendar.
 	if (isSchoolTid(inputs.tid)) {
 		if (
 			updateEvents.has("firstRun") ||
@@ -882,7 +983,7 @@ const updateUpcoming = async ({
 			// game today is.
 			const tonightThrough = await collegeTonightThrough();
 			return {
-				calendar: undefined,
+				calendar: await getSchoolCalendar(inputs.season, inputs.tid),
 				canLiveSimFirstGame:
 					upcoming[0] !== undefined &&
 					tonightThrough !== undefined &&

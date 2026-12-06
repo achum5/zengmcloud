@@ -73,6 +73,19 @@ export type CalendarData = {
 	// Games on classic numbered days, before the league went on the
 	// calendar.
 	undated: boolean;
+	// A school's (the college level, see getSchoolCalendar in schedule.ts):
+	// its nights open the college Daily Schedule, and its opponents' names
+	// and logos come with it (the page has pro teams' by tid).
+	college?: true;
+	teams?: Record<number, CalendarTeam>;
+};
+
+export type CalendarTeam = {
+	abbrev: string;
+	region: string;
+	name: string;
+	imgURL: string | undefined;
+	imgURLSmall: string | undefined;
 };
 
 // A season's dated games and key dates: every game, or one team's.

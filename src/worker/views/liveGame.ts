@@ -101,6 +101,7 @@ export const looksThatNight = async (
 import { isAllStarTid } from "../../common/specialGames.ts";
 import { isSchoolTid } from "../../common/college.ts";
 import { COLLEGE_RULES } from "../core/collegeLevel/sim.ts";
+import { collegeBroadcastOf } from "../core/collegeLevel/networks.ts";
 import { updateRecordForGameResult } from "../../common/updateRecordForGameResult.ts";
 
 const processInputs = (params: RouteParams<"liveGame">, ctxBBGM: any) => {
@@ -612,12 +613,17 @@ export default defineView({
 			}
 			// The broadcast's own score bug, if it has one: a national network's
 			// (see nationalBroadcastOf), or the teams' (see scoreBugForGame).
-			const national = await nationalBroadcastOf(boxScore);
+			// A college game: never the pro networks, but one of the college
+			// networks a School Info file lists (collegeLevel/networks.ts).
+			const collegeGame = isSchoolTid(boxScore.teams[0].tid);
+			const national = collegeGame
+				? await collegeBroadcastOf(boxScore as any)
+				: await nationalBroadcastOf(boxScore);
 			(out.initialBoxScore as any).scoreBug = await resolveScoreBug(
 				national?.scoreBug ?? (await scoreBugOfGame(boxScore.teams)),
 			);
 			// Or each team's own, for the viewer to pick from.
-			if (!national && __SPORT === "basketball") {
+			if (!national && !collegeGame && __SPORT === "basketball") {
 				(out.initialBoxScore as any).localBroadcasts =
 					await localBroadcastsOfGame(boxScore.teams);
 			}

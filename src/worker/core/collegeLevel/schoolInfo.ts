@@ -8,6 +8,8 @@ import { getMetaAttribute } from "../../db/metaAttributes.ts";
 import { g } from "../../util/index.ts";
 import { league } from "../index.ts";
 import { rivalriesFromFile } from "./rivalries.ts";
+import { parseCollegeNetworks } from "../../../common/collegeNetworks.ts";
+import { applyCollegeNetworks } from "../../util/courtPictures.ts";
 
 // SCHOOL INFO, Team Info for the college level (Alex 12-04: made-up names
 // built in, real ones only from a file). Global Settings keeps the file;
@@ -157,15 +159,34 @@ export const schoolInfoListed = async () => {
 		confs.filter((c) => c.key === undefined && confEntry(info, c.cid)).length +
 		addedConfKeys(info).length +
 		(info.rivalries?.length ?? 0) +
-		(info.tourneyNames ? 1 : 0)
+		(info.tourneyNames ? 1 : 0) +
+		(info.networks?.length ?? 0)
 	);
+};
+
+// The file's TV networks for college games (common/collegeNetworks.ts), if
+// it lists any, put on this league: how many. `again`: even if they are the
+// list last put on. A list that doesn't check out throws.
+export const putCollegeNetworks = async (
+	info: RealSchoolInfo,
+	{ again = false }: { again?: boolean } = {},
+) => {
+	if (!info.networks) {
+		return 0;
+	}
+	const networks = parseCollegeNetworks(info.networks);
+	if (typeof networks === "string") {
+		throw new Error(`School Info networks: ${networks}`);
+	}
+	await applyCollegeNetworks(networks, league.setGameAttributes, { again });
+	return networks.length;
 };
 
 // Puts the file on this league's schools and conferences now.
 export const applySchoolInfo = async (info?: RealSchoolInfo) => {
 	info ??= await getMetaAttribute("realSchoolInfo");
 	if (!info) {
-		return { schools: 0, conferences: 0, rivalries: 0 };
+		return { schools: 0, conferences: 0, rivalries: 0, networks: 0 };
 	}
 	const schools = await idb.cache.schools.getAll();
 	const confs = (g.get("collegeConfs") ?? []).map((conf) => ({ ...conf }));
@@ -197,9 +218,12 @@ export const applySchoolInfo = async (info?: RealSchoolInfo) => {
 			schoolInfoCache: schoolInfoCacheOf(schools),
 		});
 	}
+	// Its TV networks' score bugs, for college games.
+	const networks = await putCollegeNetworks(info, { again: true });
 	return {
 		schools: changedSchools.length,
 		conferences: changedConfs,
 		rivalries,
+		networks,
 	};
 };

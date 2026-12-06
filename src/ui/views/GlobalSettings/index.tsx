@@ -16,12 +16,7 @@ import { useBlocker } from "../../hooks/useBlocker.ts";
 import { HelpPopover } from "../../components/HelpPopover.tsx";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { local, localActions } from "../../util/local.ts";
-import {
-	HEADS,
-	meterHere,
-	setHeads,
-	setMeter,
-} from "../LiveGame/court3d/gpu/setting.ts";
+import { meterHere, setMeter } from "../LiveGame/court3d/gpu/setting.ts";
 import {
 	SOUND_SHOWN,
 	setSound,
@@ -57,7 +52,6 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 			fullNames,
 			depthChart: local.getState().showDepthChart ? "show" : ("hide" as const),
 			frameRate: meterHere() ? "show" : ("hide" as const),
-			heads3d: HEADS.on ? "show" : ("hide" as const),
 			gameSound: soundHere() ? "show" : ("hide" as const),
 			phaseChangeRedirects: props.phaseChangeRedirects,
 			cardTemplates: props.cardTemplates,
@@ -117,7 +111,6 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 		// game.)
 		localActions.setShowDepthChart(state.depthChart === "show");
 		setMeter(state.frameRate === "show");
-		setHeads(state.heads3d === "show");
 		if (soundHere() !== (state.gameSound === "show")) {
 			setSound(state.gameSound === "show");
 			if (state.gameSound !== "show") {
@@ -188,12 +181,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 				onChange={handleChange(name)}
 				value={
 					state[
-						name as
-							| "depthChart"
-							| "frameRate"
-							| "heads3d"
-							| "gameSound"
-							| "tradingCards"
+						name as "depthChart" | "frameRate" | "gameSound" | "tradingCards"
 					]
 				}
 			>
@@ -297,9 +285,6 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 					})}
 					{__SPORT === "basketball"
 						? showHide("frameRate", "3D Frame Rate", "On this device")
-						: null}
-					{__SPORT === "basketball"
-						? showHide("heads3d", "3D Heads", "On this device", ["3D", "Drawn"])
 						: null}
 					{__SPORT === "basketball" && SOUND_SHOWN
 						? showHide("gameSound", "Game Sound", "On this device", [
