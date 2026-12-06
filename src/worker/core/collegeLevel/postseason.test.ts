@@ -22,6 +22,11 @@ test("early-season events: 4 or 8 teams, nobody in two, no conference mates", ()
 	const { brackets, eventDays } = makeEvents(schools, 2026);
 	const { thanksgiving, noGames } = collegeCalendar(2026);
 	assert.isAbove(brackets.length, 20);
+	// Every event has its own name.
+	assert.strictEqual(
+		new Set(brackets.map((bracket) => bracket.name)).size,
+		brackets.length,
+	);
 	const seen = new Set<number>();
 	const cidOf = new Map(schools.map((s) => [s.sid, s.cid]));
 	for (const bracket of brackets) {

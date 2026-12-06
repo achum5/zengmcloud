@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1096,
+		date: "2026-12-06",
+		text: "College: every early-season event gets its own name (some names were used twice in a season). Starts with next season's events.",
+	},
+	{
 		n: 1095,
 		date: "2026-12-06",
 		text: "College: a player's country flag on the college side (roster, player page, Player Bios) now opens that country's college players instead of jumping to the pro list.",

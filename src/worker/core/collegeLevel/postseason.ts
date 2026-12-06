@@ -110,6 +110,27 @@ const EVENT_NAMES = [
 	"Island Breeze Invitational",
 	"Canyon Ridge Classic",
 	"Stonebridge Classic",
+	// (About 40 events a season: more names than that, so none repeats.)
+	"Granite Peak Classic",
+	"Willow Creek Invitational",
+	"Ocean Crest Classic",
+	"Summit Showcase",
+	"Maple Grove Classic",
+	"Sandstone Invitational",
+	"Silver Pines Invitational",
+	"Red Mesa Classic",
+	"Juniper Invitational",
+	"Driftwood Classic",
+	"Thunder Valley Classic",
+	"Aurora Showcase",
+	"Harborview Invitational",
+	"Prairie Wind Classic",
+	"Sugar Sand Invitational",
+	"Old Mill Classic",
+	"Coastline Invitational",
+	"Lantern Bay Classic",
+	"Sagebrush Classic",
+	"Foxglove Invitational",
 ];
 
 // Chance a school plays in an early-season event, by conference tier.
