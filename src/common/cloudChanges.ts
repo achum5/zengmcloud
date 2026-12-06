@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1112,
+		date: "2026-12-06",
+		text: "From BBGM: tables space their columns out more on bigger screens and squeeze to fit on phones, sort arrows only show on the column you sorted by (or when you point at one), long table titles wrap instead of getting cut off, and the All-Star draft picks the right captain when a player has been deleted.",
+	},
+	{
 		n: 1111,
 		date: "2026-12-06",
 		text: "College: college awards now show in the Awards column of a player's stats tables (POY, AA1, ALC and so on, like a pro's). Team Graphs draws schools as dots with your school's logo, so 365 schools no longer pile up in one blob. Career Totals and Advanced Search on the college side drop the pro-only columns (contract years, draft, pro experience), and Postseason replaces Playoffs. Opening the transfer portal now warns about your own unpaid returning players instead of pro free agency.",
