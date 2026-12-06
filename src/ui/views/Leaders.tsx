@@ -8,7 +8,8 @@ import type { View } from "../../common/types.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { PlayerNameLabels } from "../components/PlayerNameLabels.tsx";
-import type { LeagueUrlParts } from "../router/types.ts";
+import { TeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
+import { wrappedActionCell } from "../components/wrappedActionCell.ts";
 
 export const LeadersTopText = ({
 	includeHighlight,
@@ -138,16 +139,10 @@ const Leaders = ({
 										? p.season
 										: season;
 
-							let teamUrlParts: LeagueUrlParts;
-							if (season === "career") {
-								teamUrlParts = ["team_history", `${p.abbrev}_${p.tid}`];
-							} else {
-								teamUrlParts = [
-									"roster",
-									`${p.abbrev}_${p.tid}`,
-									numericSeason,
-								];
-							}
+							const teamLinkTarget =
+								season === "career"
+									? ({ page: "team_history" } as const)
+									: { season: numericSeason };
 
 							const seasonText = p.season !== undefined ? ` ${p.season}` : "";
 
@@ -167,24 +162,31 @@ const Leaders = ({
 											width: 1,
 										},
 									},
-									<>
-										<PlayerNameLabels
-											pid={p.pid}
-											injury={p.injury}
-											season={numericSeason}
-											skills={p.skills}
-											defaultWatch={p.watch}
-											firstName={p.firstName}
-											firstNameShort={p.firstNameShort}
-											lastName={p.lastName}
-											alwaysUseFirstNameShort
-										/>
-										<a href={helpers.leagueUrl(teamUrlParts)} className="mx-2">
-											{p.abbrev}
-											{seasonText}
-										</a>
-										{p.pos}
-									</>,
+									// Not sortable or searchable because of disableSort and controls="menu"
+									wrappedActionCell(
+										<>
+											<PlayerNameLabels
+												pid={p.pid}
+												injury={p.injury}
+												season={numericSeason}
+												skills={p.skills}
+												defaultWatch={p.watch}
+												firstName={p.firstName}
+												firstNameShort={p.firstNameShort}
+												lastName={p.lastName}
+												alwaysUseFirstNameShort
+											/>
+											<span className="mx-2">
+												<TeamAbbrevLink
+													tid={p.tid}
+													abbrev={p.abbrev}
+													{...teamLinkTarget}
+												/>
+												{seasonText}
+											</span>
+											{p.pos}
+										</>,
+									),
 									{
 										value: helpers.roundStat(p.stat, cat.stat, totals),
 										classNames: "text-end",
@@ -206,12 +208,14 @@ const Leaders = ({
 								style={{ marginTop: 14 }}
 							>
 								<DataTable
+									// Tighter spacing than the default margin, since these tables are in a grid
+									classNameWrapper="mb-2"
 									cols={cols}
+									controls="menu"
 									defaultSort={"disableSort"}
+									fluid
 									hideHeader
-									hideAllControls
 									name={`LeagueLeaders_${cat.stat}`}
-									pagination
 									rows={rows}
 									title={
 										<h3 title={desc}>

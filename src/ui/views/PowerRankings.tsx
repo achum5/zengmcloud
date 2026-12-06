@@ -244,13 +244,17 @@ const PowerRankings = ({
 				...(college ? [] : [div ? div.name : null]),
 				...(showTeamRatings
 					? [
-							t.powerRankings.ovr !== t.powerRankings.ovrCurrent ? (
-								<span className="text-danger">
-									{coarseOvr(t.powerRankings.ovrCurrent)}
-								</span>
-							) : (
-								coarseOvr(t.powerRankings.ovrCurrent)
-							),
+							t.powerRankings.ovr !== t.powerRankings.ovrCurrent
+								? {
+										value: (
+											<span className="text-danger">
+												{coarseOvr(t.powerRankings.ovrCurrent)}
+											</span>
+										),
+										searchValue: coarseOvr(t.powerRankings.ovrCurrent),
+										sortValue: coarseOvr(t.powerRankings.ovrCurrent),
+									}
+								: coarseOvr(t.powerRankings.ovrCurrent),
 							coarseOvr(t.powerRankings.ovr),
 						]
 					: delayedSeason !== undefined
@@ -329,7 +333,6 @@ const PowerRankings = ({
 				defaultSort={[0, "asc"]}
 				defaultStickyCols={2}
 				name="PowerRankings"
-				nonfluid
 				rows={rows}
 				superCols={superCols}
 			/>

@@ -4,7 +4,7 @@ import { showNotification } from "../util/showNotification.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
 import type { Col, DataTableRow } from "../components/DataTable/index.tsx";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
-import { Height } from "../components/Height.tsx";
+import { wrappedHeight } from "../components/Height.tsx";
 import type { View } from "../../common/types.ts";
 
 const WalkOns = (props: View<"walkOns">) => {
@@ -44,22 +44,28 @@ const WalkOns = (props: View<"walkOns">) => {
 			}),
 			p.ratings.pos,
 			p.classLabel,
-			{ value: <Height inches={p.hgt} />, sortValue: p.hgt },
+			wrappedHeight(p.hgt),
 			p.ratings.ovr,
 			p.ratings.pot,
-			<button
-				type="button"
-				className="btn btn-xs btn-light-bordered"
-				disabled={full}
-				onClick={async () => {
-					const error = await toWorker("main", "collegeSignWalkOn", p.pid);
-					if (error) {
-						showNotification({ type: "error", text: error });
-					}
-				}}
-			>
-				Sign
-			</button>,
+			{
+				value: (
+					<button
+						type="button"
+						className="btn btn-xs btn-light-bordered"
+						disabled={full}
+						onClick={async () => {
+							const error = await toWorker("main", "collegeSignWalkOn", p.pid);
+							if (error) {
+								showNotification({ type: "error", text: error });
+							}
+						}}
+					>
+						Sign
+					</button>
+				),
+				searchValue: undefined,
+				sortValue: undefined,
+			},
 		],
 	}));
 

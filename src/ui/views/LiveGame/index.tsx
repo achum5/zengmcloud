@@ -127,12 +127,14 @@ const flipT = <T,>(t: T): T => (t === 0 ? 1 : t === 1 ? 0 : t) as T;
 import { updateRecordForGameResult } from "../../../common/updateRecordForGameResult.ts";
 
 type PlayerRowProps = {
+	colAlignClasses: (string | undefined)[];
 	exhibition?: boolean;
 	forceUpdate?: boolean;
 	i: number;
 	liveGameInProgress?: boolean;
 	p: any;
 	season: number;
+	stats: string[];
 };
 
 class PlayerRow extends Component<PlayerRowProps> {

@@ -825,6 +825,7 @@ const ScheduleEditor = ({
 						</Dropdown>
 					),
 					searchValue: row.day,
+					sortValue: row.day,
 					classNames: "p-0",
 				},
 				...(row.special
@@ -978,6 +979,7 @@ const ScheduleEditor = ({
 									: gameAway
 										? `@${gameAway.homeAbbrev}`
 										: undefined,
+								sortValue: undefined,
 								classNames: "p-0",
 							};
 						})),
@@ -1010,8 +1012,8 @@ const ScheduleEditor = ({
 				className="text-center"
 				clickable={false}
 				cols={cols}
+				controls="menu"
 				defaultSort="disableSort"
-				hideAllControls
 				name="ScheduleEditor"
 				rows={rows}
 				sortableRows={

@@ -536,8 +536,6 @@ const Depth = ({
 					defaultStickyCols={window.mobile ? 0 : __SPORT === "baseball" ? 3 : 2}
 					name={`Depth${pos}`}
 					rows={rows}
-					hideAllControls={editable}
-					nonfluid
 					showRowLabels={!!rowLabels}
 					sortableRows={
 						editable

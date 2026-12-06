@@ -10,7 +10,7 @@ import {
 import { wrappedPlayerNameLabels } from "../../components/PlayerNameLabels.tsx";
 import type { HandleToggle } from "./index.tsx";
 import { range } from "../../../common/utils.ts";
-import { SafeHtml } from "../../components/SafeHtml.tsx";
+import { wrappedSafeHtml } from "../../components/SafeHtml.tsx";
 
 type HandleBulk = (
 	type: "check" | "clear" | "checkUntouchable",
@@ -37,17 +37,23 @@ const genPlayerRows = (
 		return {
 			key: p.pid,
 			data: [
-				<input
-					className="form-check-input"
-					type="checkbox"
-					aria-label={`Include ${p.firstName} ${p.lastName} in trade`}
-					title={p.untradableMsg}
-					checked={p.included}
-					disabled={p.untradable}
-					onChange={() => {
-						handleToggle(userOrOther, "player", "include", p.pid);
-					}}
-				/>,
+				{
+					value: (
+						<input
+							className="form-check-input"
+							type="checkbox"
+							aria-label={`Include ${p.firstName} ${p.lastName} in trade`}
+							title={p.untradableMsg}
+							checked={p.included}
+							disabled={p.untradable}
+							onChange={() => {
+								handleToggle(userOrOther, "player", "include", p.pid);
+							}}
+						/>
+					),
+					searchValue: undefined,
+					sortValue: undefined,
+				},
 				{
 					title: p.untradableMsg ?? "Exclude this player from counter offers",
 					value: (
@@ -62,6 +68,8 @@ const genPlayerRows = (
 							}}
 						/>
 					),
+					searchValue: undefined,
+					sortValue: undefined,
 				},
 				wrappedPlayerNameLabels({
 					pid: p.pid,
@@ -98,31 +106,39 @@ const genPickRows = (
 		return {
 			key: pick.dpid,
 			data: [
-				<input
-					className="form-check-input"
-					name="other-dpids"
-					type="checkbox"
-					aria-label="Include this pick in trade"
-					checked={pick.included}
-					onChange={() => {
-						handleToggle(userOrOther, "pick", "include", pick.dpid);
-					}}
-				/>,
-				<input
-					className="form-check-input"
-					type="checkbox"
-					aria-label="Exclude this pick from counter offers"
-					title="Exclude this pick from counter offers"
-					checked={pick.excluded}
-					onChange={() => {
-						handleToggle(userOrOther, "pick", "exclude", pick.dpid);
-					}}
-				/>,
 				{
-					value: <SafeHtml dirty={pick.desc} />,
-					searchValue: pick.desc,
-					sortValue: pick.desc,
+					value: (
+						<input
+							className="form-check-input"
+							name="other-dpids"
+							type="checkbox"
+							aria-label="Include this pick in trade"
+							checked={pick.included}
+							onChange={() => {
+								handleToggle(userOrOther, "pick", "include", pick.dpid);
+							}}
+						/>
+					),
+					searchValue: undefined,
+					sortValue: undefined,
 				},
+				{
+					value: (
+						<input
+							className="form-check-input"
+							type="checkbox"
+							aria-label="Exclude this pick from counter offers"
+							title="Exclude this pick from counter offers"
+							checked={pick.excluded}
+							onChange={() => {
+								handleToggle(userOrOther, "pick", "exclude", pick.dpid);
+							}}
+						/>
+					),
+					searchValue: undefined,
+					sortValue: undefined,
+				},
+				wrappedSafeHtml(pick.desc),
 			],
 			classNames: {
 				"table-danger": pick.excluded && !pick.included,
@@ -241,6 +257,7 @@ const AssetList = ({
 					cols={playerCols}
 					defaultSort={[5, "desc"]}
 					defaultStickyCols={window.mobile ? 2 : 3}
+					fluid
 					name={`Trade:${userOrOtherKey}`}
 					rows={playerRows}
 				/>
@@ -284,8 +301,9 @@ const AssetList = ({
 				<DataTable
 					className="datatable-negative-margin-top"
 					cols={pickCols}
+					controls="menu"
 					defaultSort={[1, "asc"]}
-					hideAllControls
+					fluid
 					name={`Trade:Picks:${userOrOtherKey}`}
 					rows={pickRows}
 				/>

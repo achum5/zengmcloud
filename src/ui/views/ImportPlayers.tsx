@@ -12,7 +12,7 @@ import { useLocal } from "../util/local.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
 import { MoreLinks } from "../components/MoreLinks.tsx";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
-import { orderBy } from "../../common/utils.ts";
+import { last, orderBy } from "../../common/utils.ts";
 import { useSelectedRows } from "../components/DataTable/useBulkSelectRows.ts";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { CurrencyInputGroup } from "../components/CurrencyInputGroup.tsx";
@@ -26,7 +26,8 @@ import {
 	getCurrentContract,
 	getNearestContractAmount,
 } from "../../common/contracts.ts";
-import type { Contract } from "../../common/types.ts";
+import type { Contract, Player } from "../../common/types.ts";
+import { wrappedActionCell } from "../components/wrappedActionCell.ts";
 
 // For a player from a player export (either the current format with embedded contracts, or the legacy format with contract and salaries), the contract he had in some season, to use as the default when importing him. undefined if unknown.
 const getExportedPlayerContract = (
@@ -111,7 +112,7 @@ export const ImportPlayersInner = ({ real }: { real: boolean }) => {
 	>();
 	const [players, setPlayers] = useState<
 		{
-			p: any;
+			p: Player;
 			contractAmount: string;
 			contractExp: string;
 			draftYear: string;
@@ -226,17 +227,12 @@ export const ImportPlayersInner = ({ real }: { real: boolean }) => {
 
 		// const abbrev = helpers.getAbbrev(tid, teamInfoCache);
 
-		let ratings = p.ratings.at(-1);
-
-		for (let i = p.ratings.length - 1; i >= 0; i--) {
-			if (p.ratings[i].season + seasonOffset === season) {
-				ratings = p.ratings[i];
-				break;
-			}
-		}
+		const ratings =
+			p.ratings.findLast((pr) => pr.season + seasonOffset === season) ??
+			last(p.ratings);
 
 		const ratingsSeasons: number[] = Array.from(
-			new Set(p.ratings.map((ratings: any) => ratings.season)),
+			new Set(p.ratings.map((pr) => pr.season)),
 		);
 
 		const ages: {
@@ -263,35 +259,37 @@ export const ImportPlayersInner = ({ real }: { real: boolean }) => {
 					firstName: p.firstName,
 					lastName: p.lastName,
 				}),
-				<button
-					className="btn btn-secondary btn-sm"
-					disabled={disableButtons}
-					onClick={() => {
-						const newPlayers = [...players];
-						newPlayers.splice(i, 0, helpers.deepCopy(player));
-						setPlayers(newPlayers);
+				wrappedActionCell(
+					<button
+						className="btn btn-secondary btn-sm"
+						disabled={disableButtons}
+						onClick={() => {
+							const newPlayers = [...players];
+							newPlayers.splice(i, 0, helpers.deepCopy(player));
+							setPlayers(newPlayers);
 
-						// Hacky! We're using row index as the primary key for the bulkSelect checkboxes, so we need to adjust that
-						const checked = [];
-						for (const key of selectedRows.map.keys()) {
-							let newKey = key as number;
-							if (newKey > i) {
-								newKey += 1;
+							// Hacky! We're using row index as the primary key for the bulkSelect checkboxes, so we need to adjust that
+							const checked = [];
+							for (const key of selectedRows.map.keys()) {
+								let newKey = key as number;
+								if (newKey > i) {
+									newKey += 1;
+								}
+								checked.push({ key: newKey, metadata });
 							}
-							checked.push({ key: newKey, metadata });
-						}
 
-						// If cloned row was checked, check the clone too
-						if (selectedRows.map.has(i)) {
-							checked.push({ key: i + 1, metadata });
-						}
+							// If cloned row was checked, check the clone too
+							if (selectedRows.map.has(i)) {
+								checked.push({ key: i + 1, metadata });
+							}
 
-						selectedRows.clear();
-						selectedRows.setAll(checked);
-					}}
-				>
-					Clone
-				</button>,
+							selectedRows.clear();
+							selectedRows.setAll(checked);
+						}}
+					>
+						Clone
+					</button>,
+				),
 				ratings.pos,
 				showRatings ? ratings.ovr : null,
 				showRatings ? ratings.pot : null,
@@ -312,6 +310,7 @@ export const ImportPlayersInner = ({ real }: { real: boolean }) => {
 							})}
 						</select>
 					),
+					searchValue: undefined,
 					sortValue: age,
 				},
 				{
@@ -341,41 +340,40 @@ export const ImportPlayersInner = ({ real }: { real: boolean }) => {
 							) : null}
 						</div>
 					),
+					searchValue: undefined,
 					sortValue: tid,
 				},
-				tid >= PLAYER.FREE_AGENT ? (
-					{
-						value: (
-							<CurrencyInputGroup displayUnit="M" style={{ minWidth: 180 }}>
+				tid >= PLAYER.FREE_AGENT
+					? {
+							value: (
+								<CurrencyInputGroup displayUnit="M" style={{ minWidth: 180 }}>
+									<input
+										type="text"
+										className="form-control"
+										onChange={handleChange("contractAmount", i)}
+										value={contractAmount}
+									/>
+								</CurrencyInputGroup>
+							),
+							searchValue: undefined,
+							sortValue: contractAmount,
+						}
+					: wrappedActionCell(<div style={{ minWidth: 180 }} />),
+				tid >= PLAYER.FREE_AGENT
+					? {
+							value: (
 								<input
 									type="text"
 									className="form-control"
-									onChange={handleChange("contractAmount", i)}
-									value={contractAmount}
+									onChange={handleChange("contractExp", i)}
+									style={{ minWidth: 60 }}
+									value={contractExp}
 								/>
-							</CurrencyInputGroup>
-						),
-						sortValue: contractAmount,
-					}
-				) : (
-					<div style={{ minWidth: 180 }} />
-				),
-				tid >= PLAYER.FREE_AGENT ? (
-					{
-						value: (
-							<input
-								type="text"
-								className="form-control"
-								onChange={handleChange("contractExp", i)}
-								style={{ minWidth: 60 }}
-								value={contractExp}
-							/>
-						),
-						sortValue: Number.parseInt(contractExp),
-					}
-				) : (
-					<div style={{ minWidth: 60 }} />
-				),
+							),
+							searchValue: undefined,
+							sortValue: Number.parseInt(contractExp),
+						}
+					: wrappedActionCell(<div style={{ minWidth: 60 }} />),
 			],
 		};
 	});

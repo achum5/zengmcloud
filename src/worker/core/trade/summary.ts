@@ -57,7 +57,6 @@ const summary = async (teams: TradeTeams): Promise<TradeSummary> => {
 				trade: [],
 			},
 		],
-		warning: null,
 	};
 
 	// Calculate properties of the trade

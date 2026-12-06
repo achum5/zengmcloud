@@ -80,6 +80,22 @@ describe("collegeNetworkFor", () => {
 		);
 	});
 
+	test("a season's look: networks with from/to only in those seasons", () => {
+		const old = { ...MADNESS, network: "March Madness 2010", to: 2011 };
+		const now = { ...MADNESS, from: 2012 };
+		const at = (season: number) =>
+			collegeNetworkFor([old, now], {
+				gid: 7,
+				kind: "ncaa",
+				conf: "ACC",
+				ranked: false,
+				season,
+			})?.network;
+		assert.strictEqual(at(2008), "March Madness 2010");
+		assert.strictEqual(at(2011), "March Madness 2010");
+		assert.strictEqual(at(2026), "March Madness");
+	});
+
 	test("the same game, the same network", () => {
 		assert.strictEqual(pick(12345678, "ACC"), pick(12345678, "ACC"));
 	});

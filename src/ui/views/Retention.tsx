@@ -25,13 +25,17 @@ const act = async (action: RetentionAction) => {
 	return result.outcome;
 };
 
+const riskText = (risk: number) =>
+	risk >= 0.35 ? "Considering it" : risk >= 0.15 ? "Medium" : "Low";
+
 const Risk = ({ risk, reasons }: { risk: number; reasons: string[] }) => {
-	const [text, className] =
+	const text = riskText(risk);
+	const className =
 		risk >= 0.35
-			? ["Considering it", "text-danger fw-bold"]
+			? "text-danger fw-bold"
 			: risk >= 0.15
-				? ["Medium", "text-warning"]
-				: ["Low", "text-success"];
+				? "text-warning"
+				: "text-success";
 	return (
 		<span className={className} title={reasons.join(", ")}>
 			{text}
@@ -131,6 +135,9 @@ const Retention = (props: View<"retention">) => {
 						{r.priorities.map((key) => COLLEGE_PRIORITY_LABELS[key]).join(", ")}
 					</span>
 				),
+				searchValue: r.priorities
+					.map((key) => COLLEGE_PRIORITY_LABELS[key])
+					.join(", "),
 				sortValue: r.priorities.join(","),
 			},
 			{ value: fmtNil(r.nil), sortValue: r.nil },
@@ -148,43 +155,63 @@ const Retention = (props: View<"retention">) => {
 						{fmtNil(r.demandRange[0])}–{fmtNil(r.demandRange[1])}
 					</button>
 				),
+				searchValue: r.settled
+					? "Settled"
+					: r.walked
+						? "No deal"
+						: `${fmtNil(r.demandRange[0])}–${fmtNil(r.demandRange[1])}`,
 				sortValue: r.settled ? 0 : r.demandRange[1],
 			},
 			{
 				value: <Risk risk={r.risk} reasons={r.reasons} />,
+				searchValue: riskText(r.risk),
 				sortValue: r.risk,
 			},
-			r.promise ? (
-				<span className="text-success">
-					{r.promise.type === "starter" ? "Starter" : `${r.promise.value}+ mpg`}
-				</span>
-			) : (
-				<span className="d-flex gap-1">
-					<button
-						type="button"
-						className="btn btn-xs btn-light-bordered"
-						onClick={() =>
-							void act({
-								type: "promise",
-								pid: r.pid,
-								promise: "minutes",
-								value: 20,
-							})
-						}
-					>
-						20+ mpg
-					</button>
-					<button
-						type="button"
-						className="btn btn-xs btn-light-bordered"
-						onClick={() =>
-							void act({ type: "promise", pid: r.pid, promise: "starter" })
-						}
-					>
-						Starter
-					</button>
-				</span>
-			),
+			{
+				value: r.promise ? (
+					<span className="text-success">
+						{r.promise.type === "starter"
+							? "Starter"
+							: `${r.promise.value}+ mpg`}
+					</span>
+				) : (
+					<span className="d-flex gap-1">
+						<button
+							type="button"
+							className="btn btn-xs btn-light-bordered"
+							onClick={() =>
+								void act({
+									type: "promise",
+									pid: r.pid,
+									promise: "minutes",
+									value: 20,
+								})
+							}
+						>
+							20+ mpg
+						</button>
+						<button
+							type="button"
+							className="btn btn-xs btn-light-bordered"
+							onClick={() =>
+								void act({ type: "promise", pid: r.pid, promise: "starter" })
+							}
+						>
+							Starter
+						</button>
+					</span>
+				),
+				searchValue: r.promise
+					? r.promise.type === "starter"
+						? "Starter"
+						: `${r.promise.value}+ mpg`
+					: undefined,
+				sortValue: r.promise
+					? r.promise.type === "starter"
+						? "Starter"
+						: `${r.promise.value}+ mpg`
+					: undefined,
+			},
 		],
 	}));
 

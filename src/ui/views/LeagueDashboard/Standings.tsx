@@ -1,7 +1,8 @@
 import clsx from "clsx";
 import { helpers } from "../../util/helpers.ts";
-import { ColPtsOrGB, TeamColumn } from "../Standings.tsx";
+import { ColHeader, getPtsOrGBCol, TeamColumn } from "../Standings.tsx";
 import type { View } from "../../../common/types.ts";
+import { getColAlignClass } from "../../util/getColAlignClass.ts";
 
 const width100 = {
 	width: "100%",
@@ -29,6 +30,7 @@ const Standings = ({
 	href?: string;
 }) => {
 	const maxRank = Math.max(...confOrAllTeams.map((t) => t.rank));
+	const ptsOrGBCol = getPtsOrGBCol({ pointsFormula, usePts });
 
 	return (
 		<>
@@ -36,11 +38,7 @@ const Standings = ({
 				<thead>
 					<tr>
 						<th style={width100}>{playoffsByConf ? "Conference" : "League"}</th>
-						<ColPtsOrGB
-							alignRight
-							pointsFormula={pointsFormula}
-							usePts={usePts}
-						/>
+						<ColHeader col={ptsOrGBCol} />
 					</tr>
 				</thead>
 				<tbody>
@@ -57,7 +55,7 @@ const Standings = ({
 								})}
 							>
 								<TeamColumn rank={t.rank} maxRank={maxRank} t={t} />
-								<td className="text-end">
+								<td className={getColAlignClass(ptsOrGBCol)}>
 									{usePts ? Math.round(t.seasonAttrs.pts) : t.gb}
 								</td>
 							</tr>

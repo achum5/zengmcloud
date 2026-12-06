@@ -127,6 +127,7 @@ const SeedList = ({ props }: { props: Props }) => {
 									<Movement rank={r.seed} prevRank={r.prevSeed} />
 								</span>
 							),
+							searchValue: r.prevSeed ?? "",
 							sortValue: r.prevSeed ?? 99,
 						},
 					]
@@ -140,6 +141,7 @@ const SeedList = ({ props }: { props: Props }) => {
 								) : (
 									r.actualSeed
 								),
+							searchValue: r.actualSeed === null ? "Out" : r.actualSeed,
 							sortValue: r.actualSeed ?? 99,
 						},
 					]

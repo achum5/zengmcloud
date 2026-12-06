@@ -1775,7 +1775,12 @@ const LiveCourt = ({
 		home !== undefined && (isSchoolTid(home.tid) || !!home.collegeFloor);
 	const marks = courtMarksFor(college);
 	const marksKey = college ? "college" : "pro";
-	const schoolColors = college ? schoolCourtColors(home?.colors) : undefined;
+	// (A school's own floor picture is the whole floor: its lane is whatever
+	// the picture has, never painted over in the school's color.)
+	const schoolColors =
+		college && !home?.court?.floorImageURL
+			? schoolCourtColors(home?.colors)
+			: undefined;
 	const court = schoolColors
 		? { ...schoolColors, ...home?.court }
 		: home?.court;

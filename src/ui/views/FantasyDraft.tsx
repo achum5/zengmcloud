@@ -56,9 +56,15 @@ const FantasyDraft = ({ teams }: View<"fantasyDraft">) => {
 			key: t.tid,
 			data: [
 				i + 1,
-				<a href={helpers.leagueUrl(["roster", `${t.abbrev}_${t.tid}`])}>
-					{t.region} {t.name}
-				</a>,
+				{
+					value: (
+						<a href={helpers.leagueUrl(["roster", `${t.abbrev}_${t.tid}`])}>
+							{t.region} {t.name}
+						</a>
+					),
+					searchValue: `${t.region} ${t.name}`,
+					sortValue: `${t.region} ${t.name}`,
+				},
 			],
 		};
 	});
@@ -89,12 +95,10 @@ const FantasyDraft = ({ teams }: View<"fantasyDraft">) => {
 
 			<DataTable
 				cols={cols}
+				controls="none"
 				defaultSort={"disableSort"}
 				name="FantasyDraft"
 				rows={rows}
-				hideAllControls
-				hideMenuToo
-				nonfluid
 				sortableRows={{
 					highlightHandle: ({ row }) => userTids.includes(row.key as number),
 					onChange: ({ oldIndex, newIndex }) => {

@@ -83,6 +83,7 @@ const Top25Ballots = ({
 			data: [
 				{
 					value: <span className="text-nowrap">{v.name}</span>,
+					searchValue: v.name,
 					sortValue: v.name,
 				},
 				...v.ballot.map((tid) => {
@@ -97,6 +98,7 @@ const Top25Ballots = ({
 								{t.abbrev}
 							</a>
 						) : null,
+						searchValue: t?.abbrev ?? "",
 						sortValue: t?.abbrev ?? "",
 						classNames: { "table-info": tid === userTid },
 					};
@@ -107,6 +109,7 @@ const Top25Ballots = ({
 							{v.medium}, {from(v)}
 						</span>
 					),
+					searchValue: `${v.medium}, ${from(v)}`,
 					sortValue: `${v.medium} ${from(v)}`,
 				},
 			],
@@ -153,7 +156,7 @@ const Top25Ballots = ({
 		return {
 			key: v.vid,
 			data: [
-				{ value: place ?? "–", sortValue: place ?? null },
+				{ value: place ?? "–", sortValue: place },
 				v.name,
 				v.medium,
 				from(v),

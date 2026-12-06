@@ -10,6 +10,7 @@ import playerRetireJerseyNumberDialog, {
 import { wrappedPlayerNameLabels } from "../../components/PlayerNameLabels.tsx";
 import type { DataTableRow } from "../../components/DataTable/index.tsx";
 import { styleGrid11 } from "../../components/ActionButton.tsx";
+import { wrappedActionCell } from "../../components/wrappedActionCell.ts";
 
 const Players = ({
 	gmHistory,
@@ -84,6 +85,10 @@ const Players = ({
 			"Actions",
 		],
 		{
+			// On GM History this includes the team, like "2027 ATL"
+			"Last Season": {
+				align: "left",
+			},
 			Titles: {
 				titleReact: <span className="ring" />,
 			},
@@ -130,28 +135,30 @@ const Players = ({
 				...(includeRetireJerseyButton
 					? [
 							// d-inline-grid stuff is from https://x.com/wesbos/status/1834242925401694490
-							<button
-								className="btn btn-light-bordered btn-xs d-inline-grid text-start"
-								disabled={!canRetireJerseyNumber}
-								onClick={() => {
-									if (retirableJerseyNumbers) {
-										retireJerseyNumber({ ...p, retirableJerseyNumbers });
-									}
-								}}
-							>
-								<span
-									style={styleGrid11}
-									className={hasMultipleNumbers ? "opacity-0" : "opacity-100"}
+							wrappedActionCell(
+								<button
+									className="btn btn-light-bordered btn-xs d-inline-grid text-start"
+									disabled={!canRetireJerseyNumber}
+									onClick={() => {
+										if (retirableJerseyNumbers) {
+											retireJerseyNumber({ ...p, retirableJerseyNumbers });
+										}
+									}}
 								>
-									Retire jersey
-								</span>
-								<span
-									style={styleGrid11}
-									className={hasMultipleNumbers ? "opacity-100" : "opacity-0"}
-								>
-									Retire jersey...
-								</span>
-							</button>,
+									<span
+										style={styleGrid11}
+										className={hasMultipleNumbers ? "opacity-0" : "opacity-100"}
+									>
+										Retire jersey
+									</span>
+									<span
+										style={styleGrid11}
+										className={hasMultipleNumbers ? "opacity-100" : "opacity-0"}
+									>
+										Retire jersey...
+									</span>
+								</button>,
+							),
 						]
 					: []),
 			],

@@ -10,6 +10,8 @@ import {
 	getSortClassName,
 } from "./DataTable/Header.tsx";
 import type { SortEvent } from "./DataTable/updateSortBys.ts";
+import clsx from "clsx";
+import { getColAlignClass } from "../util/getColAlignClass.ts";
 import {
 	getScoreInfo,
 	getScoreInfoOld,
@@ -81,7 +83,7 @@ export const StatsHeader = ({
 
 				return (
 					<th
-						className={className}
+						className={clsx(getColAlignClass(col), className)}
 						key={i}
 						onClick={onSort}
 						title={desc}
@@ -140,6 +142,7 @@ const StatsTableIndividual = ({
 }) => {
 	const stats = PLAYER_GAME_STATS[type].stats;
 	const cols = getCols(stats.map((stat) => `stat:${stat}`));
+	const colAlignClasses = cols.map(getColAlignClass);
 
 	const { onClick, sortBys } = useBoxScoreSortBys({
 		cols,
@@ -190,6 +193,7 @@ const StatsTableIndividual = ({
 								exhibition={exhibition}
 								i={i}
 								p={p}
+								colAlignClasses={colAlignClasses}
 								stats={stats}
 								highlightCols={highlightCols}
 								season={season}

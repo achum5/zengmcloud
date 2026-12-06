@@ -14,11 +14,12 @@ import { PLAYER } from "../../common/constants.ts";
 import { wrappedAgeAtDeath } from "../components/AgeAtDeath.tsx";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import { PlayerFaceEditButton } from "../components/PlayerFaceEditButton.tsx";
+import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 import { orderBy } from "../../common/utils.ts";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { wrappedDraftAbbrev } from "../components/DraftAbbrev.tsx";
 import { downloadFile } from "../util/downloadFile.ts";
-import { SkillsBlock } from "../components/SkillsBlock.tsx";
+import { wrappedSkillsBlock } from "../components/SkillsBlock.tsx";
 import { getCol } from "../../common/getCol.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { SeasonNoteButton } from "../components/SeasonNoteButton.tsx";
@@ -463,7 +464,7 @@ const DraftHistory = ({
 					searchValue:
 						p.draft.round >= 1 ? `${p.draft.round}-${p.draft.pick}` : "",
 					sortValue:
-						p.draft.round >= 1 ? `${p.draft.round}-${p.draft.pick}` : null,
+						p.draft.round >= 1 ? `${p.draft.round}-${p.draft.pick}` : undefined,
 				},
 				...(redraft
 					? [
@@ -493,7 +494,7 @@ const DraftHistory = ({
 													</>
 												);
 											})(),
-								sortValue: p.redraft ?? null,
+								sortValue: p.redraft,
 								searchValue: p.redraft === undefined ? "" : String(p.redraft),
 							},
 						]
@@ -513,29 +514,25 @@ const DraftHistory = ({
 				p.draft.age,
 				showRatings ? p.draft.ovr : null,
 				showRatings ? p.draft.pot : null,
-				<span className="skills-alone">
-					<SkillsBlock skills={p.draft.skills} />
-				</span>,
-				<a
-					href={helpers.leagueUrl([
-						"roster",
-						`${p.currentAbbrev}_${p.currentTid}`,
-					])}
-				>
-					{p.currentAbbrev}
-				</a>,
+				wrappedSkillsBlock({
+					className: "skills-alone",
+					skills: p.draft.skills,
+				}),
+				wrappedTeamAbbrevLink({
+					tid: p.currentTid,
+					abbrev: p.currentAbbrev,
+				}),
 				wrappedAgeAtDeath(p.currentAge, p.ageAtDeath),
 				showRatings ? p.currentOvr : null,
 				showRatings ? p.currentPot : null,
-				<span className="skills-alone">
-					<SkillsBlock skills={p.currentSkills} />
-				</span>,
+				wrappedSkillsBlock({
+					className: "skills-alone",
+					skills: p.currentSkills,
+				}),
 				p.peakAge,
 				showRatings ? p.peakOvr : null,
 				showRatings ? p.peakPot : null,
-				<span className="skills-alone">
-					<SkillsBlock skills={p.peakSkills} />
-				</span>,
+				wrappedSkillsBlock({ className: "skills-alone", skills: p.peakSkills }),
 				...stats.map((stat) => helpers.roundStat(p.careerStats[stat], stat)),
 			],
 			classNames: {

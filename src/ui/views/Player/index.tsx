@@ -12,7 +12,10 @@ import { helpers } from "../../util/helpers.ts";
 import { formatGameDate } from "../../../common/calendarDates.ts";
 import { getCols } from "../../../common/getCols.ts";
 import type { View } from "../../../common/types.ts";
-import { SeasonIcons } from "../../components/SeasonIcons.tsx";
+import {
+	SeasonIcons,
+	seasonWithIconsCol,
+} from "../../components/SeasonIcons.tsx";
 import TopStuff from "./TopStuff.tsx";
 import { wrappedSalaryPayers } from "./SalaryPayers.tsx";
 import { PLAYER } from "../../../common/constants.ts";
@@ -24,12 +27,16 @@ import { useLevelSide } from "../../components/Controller/LevelSwitch.tsx";
 import { useIncludeCollege } from "../../util/includeCollege.ts";
 import { IncludeCollegeCheckbox } from "../../components/IncludeCollegeCheckbox.tsx";
 import { usePlayerTeamStats } from "./usePlayerTeamStats.ts";
-import { highlightLeaderText, MaybeBold, SeasonLink } from "./common.tsx";
+import {
+	highlightLeaderText,
+	SeasonLink,
+	wrappedMaybeBold,
+} from "./common.tsx";
 import { wrappedTeamAbbrevLink } from "../../components/TeamAbbrevLink.tsx";
 import { wrappedCurrency } from "../../components/wrappedCurrency.ts";
 import { groupAwards } from "../../util/groupAwards.ts";
 import { InjuryIcon } from "../../components/InjuryIcon.tsx";
-import { SkillsBlock } from "../../components/SkillsBlock.tsx";
+import { wrappedSkillsBlock } from "../../components/SkillsBlock.tsx";
 import { SafeHtml } from "../../components/SafeHtml.tsx";
 import { PressButton } from "../../components/PressButton.tsx";
 import { SeasonNoteButton } from "../../components/SeasonNoteButton.tsx";
@@ -58,6 +65,7 @@ const NilSection = ({
 			className="datatable-negative-margin-top mb-3"
 			cols={getCols(["Year", "Team", "Amount"], {
 				Team: { title: "School" },
+				Year: seasonWithIconsCol,
 			})}
 			defaultSort={[0, "asc"]}
 			footer={{
@@ -70,7 +78,7 @@ const NilSection = ({
 					),
 				],
 			}}
-			hideAllControls
+			controls="menu"
 			name="Player:NIL"
 			rows={rows.map((row, i) => ({
 				key: i,
@@ -458,12 +466,15 @@ const Player2 = ({
 							"Skills",
 							"Awards",
 						],
-						// The college side: his rows' teams are schools.
-						collegeSide ? { Team: { title: "School" } } : undefined,
+						{
+							Year: seasonWithIconsCol,
+							// The college side: his rows' teams are schools.
+							...(collegeSide ? { Team: { title: "School" } } : {}),
+						},
 					)}
 					defaultSort={[0, "asc"]}
 					defaultStickyCols={2}
-					hideAllControls
+					controls="menu"
 					name="Player:Ratings"
 					rows={ratingsRows.map(({ r, i }) => {
 						return {
@@ -523,19 +534,14 @@ const Player2 = ({
 												tid: r.tid,
 											},
 								),
-								<MaybeBold bold={leaders[r.season]?.attrs.has("age")}>
-									{r.age}
-								</MaybeBold>,
+								wrappedMaybeBold(leaders[r.season]?.attrs.has("age"), r.age),
 								r.pos,
 								...(["ovr", "pot", ...ratings] as const).map((rating) =>
 									showRatings
 										? {
-												value: (
-													<MaybeBold
-														bold={leaders[r.season]?.ratings.has(rating)}
-													>
-														{r[rating]}
-													</MaybeBold>
+												...wrappedMaybeBold(
+													leaders[r.season]?.ratings.has(rating),
+													r[rating],
 												),
 												classNames: ratingChangeClass(
 													r[rating],
@@ -546,7 +552,10 @@ const Player2 = ({
 											}
 										: null,
 								),
-								<SkillsBlock className="skills-alone" skills={r.skills} />,
+								wrappedSkillsBlock({
+									className: "skills-alone",
+									skills: r.skills,
+								}),
 								wrappedSeasonAwards({
 									awards: awardsBySeason.get(r.season),
 									season: r.season,
@@ -590,6 +599,7 @@ const Player2 = ({
 									showContractValue
 										? ["Year", "Team", "Amount", "Contract Value"]
 										: ["Year", "Team", "Amount"],
+									{ Year: seasonWithIconsCol },
 								)}
 								defaultSort={[0, "asc"]}
 								footer={{
@@ -600,7 +610,7 @@ const Player2 = ({
 										...(showContractValue ? [null] : []),
 									],
 								}}
-								hideAllControls
+								controls="menu"
 								name="Player:Salaries"
 								rows={player.salaries.map((s, i) => {
 									return {

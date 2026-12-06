@@ -19,6 +19,7 @@ import { getCols } from "../../common/getCols.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
+import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 import {
 	allFilters,
 	getExtraStatTypeKeys,
@@ -30,7 +31,7 @@ import {
 import clsx from "clsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { wrappedAgeAtDeath } from "../components/AgeAtDeath.tsx";
-import { PlusMinus } from "../components/PlusMinus.tsx";
+import { wrappedPlusMinus } from "../components/PlusMinus.tsx";
 import { ActionButton } from "../components/ActionButton.tsx";
 import { getCol } from "../../common/getCol.ts";
 import { useLocal } from "../util/local.ts";
@@ -783,15 +784,11 @@ const AdvancedPlayerSearchForm = (props: View<"advancedPlayerSearch">) => {
 						lastName: p.lastName,
 					}),
 					p.ratings.pos,
-					<a
-						href={helpers.leagueUrl([
-							"roster",
-							`${p.stats.abbrev}_${p.stats.tid}`,
-							p.stats.seasonEnd ?? p.stats.season,
-						])}
-					>
-						{p.stats.abbrev}
-					</a>,
+					wrappedTeamAbbrevLink({
+						tid: p.stats.tid,
+						abbrev: p.stats.abbrev,
+						season: p.stats.seasonEnd ?? p.stats.season,
+					}),
 					rendered.singleSeason === "totals"
 						? wrappedAgeAtDeath(p.age, p.ageAtDeath)
 						: p.age,
@@ -825,7 +822,7 @@ const AdvancedPlayerSearchForm = (props: View<"advancedPlayerSearch">) => {
 								__SPORT === "basketball" &&
 								(info.key === "pm100" || info.key === "onOff100")
 							) {
-								return <PlusMinus>{value as number}</PlusMinus>;
+								return wrappedPlusMinus(value as number);
 							}
 							return helpers.roundStat(
 								value,

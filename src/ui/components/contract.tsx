@@ -29,9 +29,11 @@ const NON_GUARANTEED_CONTRACT_TEXT =
 // For a contract with different amounts in different seasons, since the amount shown is only this season's. Clicking it shows the amount in each remaining season.
 const RemainingSeasons = ({
 	children,
+	hangingAsterisk,
 	remainingSeasons,
 }: {
 	children: ReactNode;
+	hangingAsterisk?: boolean;
 	remainingSeasons: NonNullable<FormattedContract["remainingSeasons"]>;
 }) => {
 	return (
@@ -58,20 +60,44 @@ const RemainingSeasons = ({
 			rootClose
 		>
 			<button
-				className="btn btn-link p-0 border-0 align-baseline text-reset"
+				className={clsx(
+					"btn btn-link p-0 border-0 align-baseline text-reset",
+					hangingAsterisk ? "position-relative" : undefined,
+				)}
 				title="Different amounts in different seasons"
 				type="button"
 			>
-				{children}*
+				{children}
+				{hangingAsterisk ? <span className="position-absolute">*</span> : "*"}
 			</button>
 		</OverlayTrigger>
 	);
 };
 
+// Shared by ContractAmount and its text version, so the search text (also used to estimate column width) matches what is displayed
+const formatAmount = (
+	p: ContractAmountPlayer,
+	override: number | undefined,
+	fixedDecimals: boolean | undefined,
+) => {
+	return helpers.formatCurrency(override ?? p.contract.amount, "M", undefined, {
+		fixedDecimals,
+	});
+};
+
+type ContractFormatOptions = {
+	// Always the same number of decimal places, so amounts line up in a table column
+	fixedDecimals?: boolean;
+};
+
 export const ContractAmount = ({
+	fixedDecimals,
+	hangingAsterisk,
 	p,
 	override,
-}: {
+}: ContractFormatOptions & {
+	// The asterisk for different amounts in different seasons takes no width, so amounts line up in a right aligned column. Only use this when nothing comes after the amount, otherwise the asterisk will overlap it.
+	hangingAsterisk?: boolean;
 	p: ContractAmountPlayer;
 	override?: number;
 }) => {
@@ -82,13 +108,16 @@ export const ContractAmount = ({
 			className={justDrafted ? "fst-italic" : undefined}
 			title={justDrafted ? NON_GUARANTEED_CONTRACT_TEXT : undefined}
 		>
-			{helpers.formatCurrency(override ?? p.contract.amount, "M")}
+			{formatAmount(p, override, fixedDecimals)}
 		</span>
 	);
 
 	if (override === undefined && p.contract.remainingSeasons) {
 		return (
-			<RemainingSeasons remainingSeasons={p.contract.remainingSeasons}>
+			<RemainingSeasons
+				hangingAsterisk={hangingAsterisk}
+				remainingSeasons={p.contract.remainingSeasons}
+			>
 				{amount}
 			</RemainingSeasons>
 		);
@@ -98,8 +127,14 @@ export const ContractAmount = ({
 };
 
 // Text version of ContractAmount, for searching
-const formatContractAmount = (p: ContractAmountPlayer, override?: number) => {
-	const formatted = helpers.formatCurrency(override ?? p.contract.amount, "M");
+const formatContractAmount = (
+	p: ContractAmountPlayer,
+	{
+		fixedDecimals,
+		override,
+	}: ContractFormatOptions & { override?: number } = {},
+) => {
+	const formatted = formatAmount(p, override, fixedDecimals);
 	if (override === undefined && p.contract.remainingSeasons) {
 		return `${formatted}*`;
 	}
@@ -111,9 +146,11 @@ export const wrappedContractAmount = (
 	override?: number,
 ) => {
 	return {
-		value: <ContractAmount p={p} override={override} />,
+		value: (
+			<ContractAmount fixedDecimals hangingAsterisk p={p} override={override} />
+		),
 		sortValue: p.contract.amount,
-		searchValue: formatContractAmount(p, override),
+		searchValue: formatContractAmount(p, { fixedDecimals: true, override }),
 	};
 };
 
@@ -158,12 +195,15 @@ export const wrappedContractExp = (p: ContractPlayer, override?: number) => {
 	};
 };
 
-export const Contract = ({ p }: { p: ContractPlayer }) => {
+export const Contract = ({
+	fixedDecimals,
+	p,
+}: ContractFormatOptions & { p: ContractPlayer }) => {
 	const justDrafted = useJustDrafted(p);
 
 	return (
 		<>
-			<ContractAmount p={p} />
+			<ContractAmount fixedDecimals={fixedDecimals} p={p} />
 			<span
 				className={justDrafted ? "fst-italic" : undefined}
 				title={justDrafted ? NON_GUARANTEED_CONTRACT_TEXT : undefined}
@@ -178,8 +218,8 @@ export const Contract = ({ p }: { p: ContractPlayer }) => {
 
 export const wrappedContract = (p: ContractPlayer) => {
 	return {
-		value: <Contract p={p} />,
+		value: <Contract fixedDecimals p={p} />,
 		sortValue: p.contract.amount,
-		searchValue: `${formatContractAmount(p)} thru ${p.contract.exp}`,
+		searchValue: `${formatContractAmount(p, { fixedDecimals: true })} thru ${p.contract.exp}`,
 	};
 };

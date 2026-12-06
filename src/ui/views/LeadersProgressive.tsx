@@ -2,13 +2,18 @@ import useTitleBar from "../hooks/useTitleBar.tsx";
 import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
 import { helpers } from "../util/helpers.ts";
 import { getCols } from "../../common/getCols.ts";
-import { DataTable } from "../components/DataTable/index.tsx";
+import {
+	DataTable,
+	type DataTableCell,
+} from "../components/DataTable/index.tsx";
 import { MoreLinks } from "../components/MoreLinks.tsx";
 import type { View } from "../../common/types.ts";
 import { COLLEGE_PLAYOFFS, LeadersTopText } from "./Leaders.tsx";
 import { formatStatsDropdown } from "./LeadersYears.tsx";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
+import { wrappedLink } from "../components/wrappedLink.tsx";
+import { wrappedActionCell } from "../components/wrappedActionCell.ts";
 
 const LeadersProgressive = ({
 	allLeaders,
@@ -83,7 +88,7 @@ const LeadersProgressive = ({
 		"singleSeason",
 	] as const;
 
-	const spacer = <div style={{ width: 20 }} />;
+	const spacer = wrappedActionCell(<div style={{ width: 20 }} />);
 
 	const rows: DataTableRow<"player">[] = allLeaders.map(
 		({ season, ...row }) => {
@@ -98,21 +103,20 @@ const LeadersProgressive = ({
 						}
 					: undefined,
 				data: [
-					row.linkSeason ? (
-						<a
-							href={helpers.leagueUrl(
-								college ? ["history", season, "college"] : ["history", season],
-							)}
-						>
-							{season}
-						</a>
-					) : (
-						season
-					),
+					row.linkSeason
+						? wrappedLink(
+								helpers.leagueUrl(
+									college
+										? ["history", season, "college"]
+										: ["history", season],
+								),
+								season,
+							)
+						: season,
 					...leaderTypes.flatMap((type, i) => {
 						const p = row[type];
 
-						let tableRow: any[];
+						let tableRow: DataTableCell[];
 						if (!p) {
 							tableRow = [undefined, undefined];
 						} else {
@@ -176,7 +180,6 @@ const LeadersProgressive = ({
 					defaultSort={[0, "asc"]}
 					defaultStickyCols={1}
 					name="LeadersProgressive"
-					nonfluid
 					pagination={rows.length > 100}
 					rows={rows}
 				/>

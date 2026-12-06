@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import type { MouseEvent } from "react";
 import { PlayerNameLabels } from "./PlayerNameLabels.tsx";
 import { helpers } from "../util/helpers.ts";
@@ -10,6 +11,7 @@ const width100 = {
 const BoxScoreRow = ({
 	allStarGame,
 	className,
+	colAlignClasses,
 	exhibition,
 	highlightCols,
 	onClick,
@@ -20,6 +22,7 @@ const BoxScoreRow = ({
 }: {
 	allStarGame?: boolean;
 	className?: string;
+	colAlignClasses: (string | undefined)[];
 	exhibition?: boolean;
 	highlightCols?: number[];
 	onClick?: (event: MouseEvent<HTMLTableRowElement>) => void;
@@ -50,30 +53,28 @@ const BoxScoreRow = ({
 					/>
 				) : null}
 			</td>
-			{stats.map((stat, i) => (
-				<td
-					key={stat}
-					className={
-						highlightCols?.includes(i) ? "sorting_highlight" : undefined
-					}
-				>
-					{__SPORT === "baseball" && stat === "gmsc" && p.gsPit === 0
-						? null
-						: helpers.roundStat(p.processed[stat], stat, true)}
-				</td>
-			))}
-			{seasonStats
-				? seasonStats.map((stat, i) => (
-						<td
-							key={stat}
-							className={
-								highlightCols?.includes(i) ? "sorting_highlight" : undefined
-							}
-						>
-							{helpers.roundStat(p.seasonStats[stat], stat, true)}
-						</td>
-					))
-				: null}
+			{[...stats, ...(seasonStats ?? [])].map((stat, i) => {
+				// Season stats come after game stats
+				let value;
+				if (i >= stats.length) {
+					value = helpers.roundStat(p.seasonStats[stat], stat, true);
+				} else if (__SPORT === "baseball" && stat === "gmsc" && p.gsPit === 0) {
+					value = null;
+				} else {
+					value = helpers.roundStat(p.processed[stat], stat, true);
+				}
+
+				return (
+					<td
+						key={i}
+						className={clsx(colAlignClasses[i], {
+							sorting_highlight: highlightCols?.includes(i),
+						})}
+					>
+						{value}
+					</td>
+				);
+			})}
 		</tr>
 	);
 };

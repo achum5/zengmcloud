@@ -8,7 +8,7 @@ import type { Col, DataTableRow } from "../components/DataTable/index.tsx";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import { CountryFlag } from "../components/CountryFlag.tsx";
 import { Modal } from "../components/Modal.tsx";
-import { Height } from "../components/Height.tsx";
+import { wrappedHeight } from "../components/Height.tsx";
 import {
 	fmtNil,
 	fmtRange,
@@ -311,7 +311,7 @@ const Recruiting = (props: View<"recruiting">) => {
 				searchValue: `${r.stars}`,
 			},
 			r.pos,
-			{ value: <Height inches={r.hgt} />, sortValue: r.hgt },
+			wrappedHeight(r.hgt),
 			{
 				value: (
 					<span className="d-flex align-items-center gap-1">
@@ -324,10 +324,12 @@ const Recruiting = (props: View<"recruiting">) => {
 			},
 			{
 				value: <span title={`${r.scouted}% scouted`}>{fmtRange(r.ovr)}</span>,
+				searchValue: fmtRange(r.ovr),
 				sortValue: (r.ovr[0] + r.ovr[1]) / 2,
 			},
 			{
 				value: <span title={`${r.scouted}% scouted`}>{fmtRange(r.pot)}</span>,
+				searchValue: fmtRange(r.pot),
 				sortValue: (r.pot[0] + r.pot[1]) / 2,
 			},
 			{
@@ -336,9 +338,16 @@ const Recruiting = (props: View<"recruiting">) => {
 						{r.priorities.map((key) => COLLEGE_PRIORITY_LABELS[key]).join(", ")}
 					</span>
 				),
+				searchValue: r.priorities
+					.map((key) => COLLEGE_PRIORITY_LABELS[key])
+					.join(", "),
 				sortValue: r.priorities.join(","),
 			},
-			{ value: <InterestBar value={r.interest} />, sortValue: r.interest },
+			{
+				value: <InterestBar value={r.interest} />,
+				searchValue: Math.round(r.interest),
+				sortValue: r.interest,
+			},
 			{
 				value: (
 					<span className="small text-nowrap">
@@ -353,6 +362,9 @@ const Recruiting = (props: View<"recruiting">) => {
 						))}
 					</span>
 				),
+				searchValue: r.top
+					.map((t) => `${t.abbrev} ${Math.round(t.interest)}`)
+					.join(", "),
 				sortValue: r.top[0]?.interest ?? 0,
 			},
 			r.committed !== undefined
@@ -366,6 +378,7 @@ const Recruiting = (props: View<"recruiting">) => {
 								{r.committedAbbrev}
 							</span>
 						),
+						searchValue: r.committedAbbrev ?? "",
 						sortValue: r.committedAbbrev ?? "",
 					}
 				: r.portalFrom
@@ -373,6 +386,7 @@ const Recruiting = (props: View<"recruiting">) => {
 					: "Open",
 			{
 				value: <HoursInput recruit={r} max={team.maxHoursPerRecruit} />,
+				searchValue: r.hours,
 				sortValue: r.hours,
 			},
 			{
@@ -391,20 +405,34 @@ const Recruiting = (props: View<"recruiting">) => {
 									: "Offer"}
 					</button>
 				),
+				searchValue:
+					r.offer !== undefined
+						? fmtNil(r.offer)
+						: r.walked
+							? "Done"
+							: r.counter !== undefined
+								? "Talks"
+								: "Offer",
 				sortValue: r.offer ?? -1,
 			},
-			r.visited ? (
-				<span className="text-success">Visited</span>
-			) : (
-				<button
-					type="button"
-					className="btn btn-xs btn-light-bordered"
-					disabled={r.offer === undefined || team.visitsUsed >= team.visitsMax}
-					onClick={() => void act({ type: "visit", pid: r.pid })}
-				>
-					Invite
-				</button>
-			),
+			{
+				value: r.visited ? (
+					<span className="text-success">Visited</span>
+				) : (
+					<button
+						type="button"
+						className="btn btn-xs btn-light-bordered"
+						disabled={
+							r.offer === undefined || team.visitsUsed >= team.visitsMax
+						}
+						onClick={() => void act({ type: "visit", pid: r.pid })}
+					>
+						Invite
+					</button>
+				),
+				searchValue: r.visited ? "Visited" : "Invite",
+				sortValue: r.visited ? "Visited" : "Invite",
+			},
 		],
 	}));
 

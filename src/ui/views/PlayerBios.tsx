@@ -13,11 +13,13 @@ import {
 	wrappedContractExp,
 } from "../components/contract.tsx";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
+import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { CountryFlag } from "../components/CountryFlag.tsx";
 import { useLocal } from "../util/local.ts";
 import { exemptFromCoarseRatings } from "../../common/coarsenRating.ts";
 import { schoolTid } from "../../common/college.ts";
+import { wrappedLink } from "../components/wrappedLink.tsx";
 
 const PlayerBios = ({
 	college,
@@ -132,17 +134,11 @@ const PlayerBios = ({
 			awardsSeason: season,
 			neverShowCountry: true,
 		});
-		const teamLink = (
-			<a
-				href={helpers.leagueUrl([
-					"roster",
-					`${p.stats.abbrev}_${p.stats.tid}`,
-					season,
-				])}
-			>
-				{p.stats.abbrev}
-			</a>
-		);
+		const teamLink = wrappedTeamAbbrevLink({
+			tid: p.stats.tid,
+			abbrev: p.stats.abbrev,
+			season,
+		});
 		const country = {
 			value: (
 				<a
@@ -215,16 +211,15 @@ const PlayerBios = ({
 				: [
 						name,
 						p.ratings.pos,
-						<a
-							href={helpers.leagueUrl([
+						wrappedLink(
+							helpers.leagueUrl([
 								"frivolities",
 								"most",
 								"jersey_number",
 								p.stats.jerseyNumber,
-							])}
-						>
-							{p.stats.jerseyNumber}
-						</a>,
+							]),
+							p.stats.jerseyNumber,
+						),
 						teamLink,
 						p.age,
 						wrappedHeight(p.hgt),
@@ -242,16 +237,15 @@ const PlayerBios = ({
 							? wrappedContractExp(p)
 							: null,
 						country,
-						<a
-							href={helpers.leagueUrl([
+						wrappedLink(
+							helpers.leagueUrl([
 								"frivolities",
 								"most",
 								"college",
 								window.encodeURIComponent(collegeName),
-							])}
-						>
-							{collegeName}
-						</a>,
+							]),
+							collegeName,
+						),
 						p.draft.year,
 						p.draft.round > 0 ? `${p.draft.round}-${p.draft.pick}` : null,
 						p.experience,

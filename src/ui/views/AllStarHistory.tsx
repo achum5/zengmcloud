@@ -5,7 +5,9 @@ import { helpers } from "../util/helpers.ts";
 import { getCols } from "../../common/getCols.ts";
 import type { View } from "../../common/types.ts";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
+import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 import { useLocal } from "../util/local.ts";
+import { wrappedActionCell } from "../components/wrappedActionCell.ts";
 
 const playerName = (p?: { pid: number; name: string; count: number }) => {
 	if (!p) {
@@ -22,28 +24,28 @@ const playerName = (p?: { pid: number; name: string; count: number }) => {
 	});
 };
 
-const PlayerTeam = ({
-	p,
-	season,
-}: {
-	children: unknown;
-	p:
-		| {
-				abbrev: string;
-				tid: number;
-		  }
-		| undefined;
-	season: number;
-}) => {
-	if (!p) {
-		return "";
-	}
+// Player name and team cells, highlighted if the player is on the user's team
+const playerAndTeamCells = (
+	p: View<"allStarHistory">["allAllStars"][number]["mvp"],
+	season: number,
+	userTid: number,
+) => {
+	const classNames = p && p.tid === userTid ? "table-info" : "";
 
-	return (
-		<a href={helpers.leagueUrl(["roster", `${p.abbrev}_${p.tid}`, season])}>
-			{p.abbrev}
-		</a>
-	);
+	return [
+		{
+			...playerName(p),
+			classNames,
+		},
+		{
+			...wrappedTeamAbbrevLink({
+				tid: p?.tid,
+				abbrev: p?.abbrev,
+				season,
+			}),
+			classNames,
+		},
+	];
 };
 
 const getOvertimeText = (overtimes: number) => {
@@ -138,17 +140,6 @@ const AllStarHistory = ({ allAllStars }: View<"allStarHistory">) => {
 	]);
 
 	const rows = allAllStars.map((row) => {
-		const classNamesCaptain1 =
-			row.captain1 && row.captain1.tid === userTid ? "table-info" : "";
-		const classNamesCaptain2 =
-			row.captain2 && row.captain2.tid === userTid ? "table-info" : "";
-		const classNamesMVP =
-			row.mvp && row.mvp.tid === userTid ? "table-info" : "";
-		const classNamesDunk =
-			row.dunk && row.dunk.tid === userTid ? "table-info" : "";
-		const classNamesThree =
-			row.three && row.three.tid === userTid ? "table-info" : "";
-
 		const rowResultText = resultText(row);
 
 		return {
@@ -169,99 +160,52 @@ const AllStarHistory = ({ allAllStars }: View<"allStarHistory">) => {
 						/>
 					),
 				},
-				{
-					...playerName(row.captain1),
-					classNames: classNamesCaptain1,
-				},
-				{
-					classNames: classNamesCaptain1,
-					value: (
-						<PlayerTeam p={row.captain1} season={row.season}>
-							{row.captain1?.abbrev ?? "???"}
-						</PlayerTeam>
-					),
-				},
-				{
-					...playerName(row.captain2),
-					classNames: classNamesCaptain2,
-				},
-				{
-					classNames: classNamesCaptain2,
-					value: (
-						<PlayerTeam p={row.captain2} season={row.season}>
-							{row.captain2?.abbrev ?? "???"}
-						</PlayerTeam>
-					),
-				},
-				{
-					...playerName(row.mvp),
-					classNames: classNamesMVP,
-				},
-				{
-					classNames: classNamesMVP,
-					value: (
-						<PlayerTeam p={row.mvp} season={row.season}>
-							{row.mvp?.abbrev ?? "???"}
-						</PlayerTeam>
-					),
-				},
+				...playerAndTeamCells(row.captain1, row.season, userTid),
+				...playerAndTeamCells(row.captain2, row.season, userTid),
+				...playerAndTeamCells(row.mvp, row.season, userTid),
 				...(__SPORT === "basketball"
 					? [
-							{
-								...playerName(row.dunk),
-								classNames: classNamesDunk,
-							},
-							{
-								classNames: classNamesDunk,
-								value: (
-									<PlayerTeam p={row.dunk} season={row.season}>
-										{row.dunk?.abbrev ?? "???"}
-									</PlayerTeam>
-								),
-							},
-							{
-								...playerName(row.three),
-								classNames: classNamesThree,
-							},
-							{
-								classNames: classNamesThree,
-								value: (
-									<PlayerTeam p={row.three} season={row.season}>
-										{row.three?.abbrev ?? "???"}
-									</PlayerTeam>
-								),
-							},
+							...playerAndTeamCells(row.dunk, row.season, userTid),
+							...playerAndTeamCells(row.three, row.season, userTid),
 						]
 					: []),
-				<>
-					<a href={helpers.leagueUrl(["all_star", "teams", row.season])}>
-						{row.type === "draft" ? "Draft Results" : "View Teams"}
-					</a>
-					{__SPORT === "basketball" ? (
-						<>
-							{row.dunk ? (
-								<>
-									{" "}
-									|{" "}
-									<a href={helpers.leagueUrl(["all_star", "dunk", row.season])}>
-										Dunk Contest
-									</a>
-								</>
-							) : null}
-							{row.three ? (
-								<>
-									{" "}
-									|{" "}
-									<a
-										href={helpers.leagueUrl(["all_star", "three", row.season])}
-									>
-										Three-Point Contest
-									</a>
-								</>
-							) : null}
-						</>
-					) : null}
-				</>,
+				wrappedActionCell(
+					<>
+						<a href={helpers.leagueUrl(["all_star", "teams", row.season])}>
+							{row.type === "draft" ? "Draft Results" : "View Teams"}
+						</a>
+						{__SPORT === "basketball" ? (
+							<>
+								{row.dunk ? (
+									<>
+										{" "}
+										|{" "}
+										<a
+											href={helpers.leagueUrl(["all_star", "dunk", row.season])}
+										>
+											Dunk Contest
+										</a>
+									</>
+								) : null}
+								{row.three ? (
+									<>
+										{" "}
+										|{" "}
+										<a
+											href={helpers.leagueUrl([
+												"all_star",
+												"three",
+												row.season,
+											])}
+										>
+											Three-Point Contest
+										</a>
+									</>
+								) : null}
+							</>
+						) : null}
+					</>,
+				),
 			],
 		};
 	});

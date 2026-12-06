@@ -3,7 +3,7 @@ import useTitleBar from "../hooks/useTitleBar.tsx";
 import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
 import { DataTable } from "../components/DataTable/index.tsx";
 import { MoreLinks } from "../components/MoreLinks.tsx";
-import { PlusMinus } from "../components/PlusMinus.tsx";
+import { wrappedPlusMinus } from "../components/PlusMinus.tsx";
 import { getCols } from "../../common/getCols.ts";
 import { LineupFaces } from "../components/LineupFaces.tsx";
 import type { View } from "../../common/types.ts";
@@ -99,13 +99,10 @@ const Lineups = ({
 				line.gp,
 				number(line.sec / 60),
 				line.poss,
-				{ value: <PlusMinus decimalPlaces={0}>{pm}</PlusMinus>, sortValue: pm },
+				wrappedPlusMinus(pm, 0),
 				number(ortg),
 				number(drtg),
-				{
-					value: <PlusMinus>{nrtg}</PlusMinus>,
-					sortValue: nrtg ?? -Infinity,
-				},
+				wrappedPlusMinus(nrtg),
 			],
 		};
 	});

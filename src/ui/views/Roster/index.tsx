@@ -36,16 +36,20 @@ import { SeasonNoteButton } from "../../components/SeasonNoteButton.tsx";
 import { seasonNoteSectionsFor } from "../../../common/seasonNote.ts";
 import { buildPlayerNoteLinks } from "../../util/linkifyRecap.ts";
 import { wrappedMood } from "../../components/Mood.tsx";
-import { wrappedRatingWithChange } from "../../components/RatingWithChange.tsx";
+import {
+	ratingWithChangeCol,
+	wrappedRatingWithChange,
+} from "../../components/RatingWithChange.tsx";
 import type { BulkAction } from "../../components/DataTable/BulkActions.tsx";
 import { groupByUnique } from "../../../common/utils.ts";
 import { CountryFlag } from "../../components/CountryFlag.tsx";
-import { SafeHtml } from "../../components/SafeHtml.tsx";
+import { wrappedSafeHtml } from "../../components/SafeHtml.tsx";
 import { HelpPopover } from "../../components/HelpPopover.tsx";
 import { showUndoNotification } from "../../components/UndoNotification.tsx";
 import { confirm } from "../../util/confirm.tsx";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { AsyncButton } from "../../components/AsyncButton.tsx";
+import { wrappedActionCell } from "../../components/wrappedActionCell.ts";
 
 const handleRelease = async (
 	p: View<"roster">["players"][number],
@@ -225,6 +229,12 @@ const Roster = ({
 			...(college
 				? { Contract: { title: "NIL", desc: "NIL deal this season" } }
 				: {}),
+			// Left aligned to match its neighbors Pos and Ovr
+			Age: {
+				align: "left",
+			},
+			Ovr: ratingWithChangeCol,
+			Pot: ratingWithChangeCol,
 			PT: {
 				titleReact: (
 					<>
@@ -311,6 +321,7 @@ const Roster = ({
 
 	const rows: DataTableRow<"player">[] = playersSorted.map((p, i) => {
 		const showRatings = !challengeNoRatings || p.tid === PLAYER.RETIRED;
+		const nextPlayer = playersSorted[i + 1];
 
 		// His writeup for the season this roster is showing, opened from his name
 		// - the same piece his own page hangs off that season's stats row.
@@ -372,8 +383,8 @@ const Roster = ({
 						i === numPlayersOnCourt - 1 &&
 						season === currentSeason) ||
 						(__SPORT !== "basketball" &&
-							playersSorted[i + 1] &&
-							p.ratings.pos !== playersSorted[i + 1].ratings.pos)),
+							nextPlayer !== undefined &&
+							p.ratings.pos !== nextPlayer.ratings.pos)),
 				"table-danger": p.hof,
 				"table-info": p.tid === tid && season !== currentSeason,
 			}),
@@ -444,10 +455,12 @@ const Roster = ({
 				...stats.map((stat) => helpers.roundStat(p.stats[stat], stat)),
 				...(editable
 					? [
-							<PlayingTime
-								p={p}
-								userTid={collegeInfo?.lineup ? tid : userTid}
-							/>,
+							wrappedActionCell(
+								<PlayingTime
+									p={p}
+									userTid={collegeInfo?.lineup ? tid : userTid}
+								/>,
+							),
 						]
 					: []),
 				...(showMood
@@ -461,26 +474,32 @@ const Roster = ({
 					: []),
 				...(showRelease2
 					? [
-							<AsyncButton
-								className="btn btn-light-bordered btn-xs"
-								disabled={!p.canRelease}
-								onClick={() => handleRelease(p, phase, currentSeason, college)}
-							>
-								Release
-							</AsyncButton>,
+							wrappedActionCell(
+								<AsyncButton
+									className="btn btn-light-bordered btn-xs"
+									disabled={!p.canRelease}
+									onClick={() =>
+										handleRelease(p, phase, currentSeason, college)
+									}
+								>
+									Release
+								</AsyncButton>,
+							),
 						]
 					: []),
 				...(showTradeFor2
 					? [
-							<button
-								className="btn btn-light-bordered btn-xs"
-								disabled={p.untradable}
-								onClick={() => {
-									toWorker("actions", "tradeFor", { pid: p.pid });
-								}}
-							>
-								Trade for
-							</button>,
+							wrappedActionCell(
+								<button
+									className="btn btn-light-bordered btn-xs"
+									disabled={p.untradable}
+									onClick={() => {
+										toWorker("actions", "tradeFor", { pid: p.pid });
+									}}
+								>
+									Trade for
+								</button>,
+							),
 						]
 					: []),
 				...(showTradingBlock2
@@ -491,57 +510,57 @@ const Roster = ({
 							// current tid.
 							(() => {
 								const isUntouchable = p.untouchableTid === tid;
-								return (
-									<Dropdown as="span" className="btn-group">
-										<button
-											className="btn btn-light-bordered btn-xs"
-											disabled={p.untradable}
-											title={isUntouchable ? "Marked untouchable" : undefined}
-											onClick={() => {
-												toWorker("actions", "addToTradingBlock", {
-													pids: [p.pid],
-												});
-											}}
-										>
-											{isUntouchable ? (
-												<span className="glyphicon glyphicon-lock me-1" />
-											) : null}
-											Trade away
-										</button>
-										<Dropdown.Toggle
-											split
-											id={`roster-untouchable-${p.pid}`}
-											className="btn-light-bordered btn-xs"
-											variant={"no-class" as any}
-										/>
-										<Dropdown.Menu>
-											<Dropdown.Item
+								return {
+									value: (
+										<Dropdown as="span" className="btn-group">
+											<button
+												className="btn btn-light-bordered btn-xs"
+												disabled={p.untradable}
+												title={isUntouchable ? "Marked untouchable" : undefined}
 												onClick={() => {
-													toWorker("main", "updatePlayerUntouchable", {
-														pid: p.pid,
-														untouchable: !isUntouchable,
+													toWorker("actions", "addToTradingBlock", {
+														pids: [p.pid],
 													});
 												}}
 											>
-												<span
-													className="glyphicon glyphicon-lock me-2"
-													style={{ opacity: isUntouchable ? 1 : 0.35 }}
-												/>
-												{isUntouchable
-													? "Remove untouchable"
-													: "Mark untouchable"}
-											</Dropdown.Item>
-										</Dropdown.Menu>
-									</Dropdown>
-								);
+												{isUntouchable ? (
+													<span className="glyphicon glyphicon-lock me-1" />
+												) : null}
+												Trade away
+											</button>
+											<Dropdown.Toggle
+												split
+												id={`roster-untouchable-${p.pid}`}
+												className="btn-light-bordered btn-xs"
+												variant={"no-class" as any}
+											/>
+											<Dropdown.Menu>
+												<Dropdown.Item
+													onClick={() => {
+														toWorker("main", "updatePlayerUntouchable", {
+															pid: p.pid,
+															untouchable: !isUntouchable,
+														});
+													}}
+												>
+													<span
+														className="glyphicon glyphicon-lock me-2"
+														style={{ opacity: isUntouchable ? 1 : 0.35 }}
+													/>
+													{isUntouchable
+														? "Remove untouchable"
+														: "Mark untouchable"}
+												</Dropdown.Item>
+											</Dropdown.Menu>
+										</Dropdown>
+									),
+									searchValue: undefined,
+									sortValue: undefined,
+								};
 							})(),
 						]
 					: []),
-				{
-					value: <SafeHtml dirty={p.latestTransaction} />,
-					sortValue: p.latestTransaction,
-					searchValue: p.latestTransaction,
-				},
+				wrappedSafeHtml(p.latestTransaction),
 			],
 		};
 	});
@@ -659,7 +678,7 @@ const Roster = ({
 												return metadata.pid;
 											})
 											.filter((pid) => {
-												if (playersByPid[pid].untradable) {
+												if (playersByPid[pid]?.untradable) {
 													numUntradeable += 1;
 													return false;
 												}
@@ -698,8 +717,6 @@ const Roster = ({
 				]}
 				name="Roster"
 				rows={rows}
-				hideAllControls={editable}
-				nonfluid
 				sortableRows={
 					editable
 						? {
@@ -714,9 +731,14 @@ const Roster = ({
 									await toWorker("main", "reorderRosterDrag", newSortedPids);
 								},
 								onSwap: async (index1, index2) => {
+									const player1 = players[index1];
+									const player2 = players[index2];
+									if (!player1 || !player2) {
+										throw new Error("Invalid index");
+									}
 									const newSortedPids = players.map((p) => p.pid);
-									newSortedPids[index1] = players[index2].pid;
-									newSortedPids[index2] = players[index1].pid;
+									newSortedPids[index1] = player2.pid;
+									newSortedPids[index2] = player1.pid;
 									setSortedPids(newSortedPids);
 									await toWorker("main", "reorderRosterDrag", newSortedPids);
 								},

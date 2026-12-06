@@ -97,6 +97,7 @@ const signedFreeAgentWrapped = (
 		freeAgentTransaction.date !== undefined
 			? formatGameDate(freeAgentTransaction.date, "monthDay")
 			: PHASE_TEXT[freeAgentTransaction.phase];
+	const text = `${freeAgentTransaction.abbrev}, ${when}`;
 
 	return {
 		value: (
@@ -113,7 +114,8 @@ const signedFreeAgentWrapped = (
 				, {when}
 			</>
 		),
-		searchValue: `${freeAgentTransaction.abbrev}, ${when}`,
+		searchValue: text,
+		sortValue: text,
 	};
 };
 
@@ -535,6 +537,7 @@ const FreeAgents = ({
 										</button>
 									),
 									searchValue: "Board",
+									sortValue: "Board",
 								}
 							: {
 									value: (
@@ -555,6 +558,9 @@ const FreeAgents = ({
 									searchValue: p.mood.user.willing
 										? "Negotiate Sign"
 										: "Refuses!",
+									sortValue: p.mood.user.willing
+										? "Negotiate Sign"
+										: "Refuses!",
 								}
 					: signedFreeAgentWrapped(
 							p.freeAgentTransaction,
@@ -568,39 +574,39 @@ const FreeAgents = ({
 
 	return (
 		<>
-			{season === "current" ? (
-				<RosterComposition className="float-end mb-3" players={userPlayers} />
-			) : null}
 			<MoreLinks type="freeAgents" page="free_agents" />
 			{season === "current" ? (
-				<>
-					<RosterSalarySummary
-						capSpace={capSpace}
-						numRosterSpots={numRosterSpots}
-						payroll={payroll}
-					/>
+				<div className="d-flex gap-5">
+					<div>
+						<RosterSalarySummary
+							capSpace={capSpace}
+							numRosterSpots={numRosterSpots}
+							payroll={payroll}
+						/>
 
-					<SalaryCapInfo className="mb-3" />
+						<SalaryCapInfo className="mb-3" />
 
-					{showShowPlayersAffordButton ? (
+						{showShowPlayersAffordButton ? (
+							<button
+								className="btn btn-secondary mb-3 me-2"
+								onClick={toggleShowAffordablePlayers}
+							>
+								{showAffordablePlayersFilterApplied
+									? "Show players with any asking price"
+									: "Show players you can afford now"}
+							</button>
+						) : null}
 						<button
-							className="btn btn-secondary mb-3 me-2"
-							onClick={toggleShowAffordablePlayers}
+							className="btn btn-secondary mb-3"
+							onClick={() => setHideRefusals((prev) => !prev)}
 						>
-							{showAffordablePlayersFilterApplied
-								? "Show players with any asking price"
-								: "Show players you can afford now"}
+							{hideRefusals
+								? "Show players who refuse to sign"
+								: "Hide players who refuse to sign"}
 						</button>
-					) : null}
-					<button
-						className="btn btn-secondary mb-3"
-						onClick={() => setHideRefusals((prev) => !prev)}
-					>
-						{hideRefusals
-							? "Show players who refuse to sign"
-							: "Hide players who refuse to sign"}
-					</button>
-				</>
+					</div>
+					<RosterComposition players={userPlayers} />
+				</div>
 			) : null}
 
 			{faBoard ? (

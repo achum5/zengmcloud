@@ -2,18 +2,18 @@ import { ConfLogoAndName } from "../components/ConfLogoAndName.tsx";
 import type { ConfIdentity } from "../../common/confs.ts";
 import clsx from "clsx";
 import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
-import { type CSSProperties, Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { TeamLogoInline } from "../components/TeamLogoInline.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
 import useClickable from "../hooks/useClickable.tsx";
-import type { ByConf, TeamSeason, View } from "../../common/types.ts";
+import type { ByConf, Col, TeamSeason, View } from "../../common/types.ts";
 import { TIEBREAKERS } from "../../common/constants.ts";
-import { TeamMovOrDiff } from "../components/MovOrDiff.tsx";
+import { TeamMovOrDiff, teamMovOrDiffStat } from "../components/MovOrDiff.tsx";
 import { ResponsiveTableWrapper } from "../components/ResponsiveTableWrapper.tsx";
 import { getCol } from "../../common/getCol.ts";
-import { bySport } from "../../common/sportFunctions.ts";
 import { useLocal } from "../util/local.ts";
+import { getColAlignClass } from "../util/getColAlignClass.ts";
 
 type StandingsTeam =
 	View<"standings">["rankingGroups"]["league"][number][number];
@@ -118,29 +118,23 @@ const sosTitle = (sos: StandingsTeam["sos"]) =>
 		: undefined;
 
 const GroupStandingsRow = ({
+	cols,
 	maxRank,
 	season,
 	separator,
 	showTiebreakers,
 	t,
-	ties,
-	otl,
-	type,
-	usePts,
 	userTid,
-}: Pick<
-	View<"standings">,
-	"season" | "showTiebreakers" | "ties" | "otl" | "type" | "usePts"
-> & {
+	college,
+}: Pick<View<"standings">, "season" | "showTiebreakers"> & {
+	cols: StandingsCol[];
 	maxRank: number;
 	separator: boolean;
 	t: StandingsTeam;
 	userTid: number;
+	college: boolean;
 }) => {
 	const { clicked, toggleClicked } = useClickable();
-	// The college level: games back in conference play, and nothing about
-	// divisions, lines or tiebreakers.
-	const college = (type as string) === "college";
 
 	return (
 		<tr
@@ -159,65 +153,136 @@ const GroupStandingsRow = ({
 				t={t}
 				includeName
 			/>
-			<td>{t.seasonAttrs.won}</td>
-			<td>{t.seasonAttrs.lost}</td>
-			{otl ? <td>{t.seasonAttrs.otl}</td> : null}
-			{ties ? <td>{t.seasonAttrs.tied}</td> : null}
-			{usePts ? null : <td>{helpers.roundWinp(t.seasonAttrs.winp)}</td>}
-			<td>
-				{usePts ? Math.round(t.seasonAttrs.pts) : t.gb[college ? "conf" : type]}
-			</td>
-			{usePts ? <td>{helpers.roundWinp(t.seasonAttrs.ptsPct)}</td> : null}
-			<td>{record(t.seasonAttrs, "Home")}</td>
-			<td>{record(t.seasonAttrs, "Away")}</td>
-			{college ? null : <td>{record(t.seasonAttrs, "Div")}</td>}
-			<td>{record(t.seasonAttrs, "Conf")}</td>
-			<td>{helpers.roundStat(t.stats.pts, "pts")}</td>
-			<td>{helpers.roundStat(t.stats.oppPts, "oppPts")}</td>
-			<td>
-				<TeamMovOrDiff stats={t.stats} />
-			</td>
-			<td>{t.seasonAttrs.streak}</td>
+			{cols.map(({ col, title, value }) => (
+				<td
+					key={col.title}
+					className={getColAlignClass(col)}
+					title={title?.(t)}
+				>
+					{value(t)}
+				</td>
+			))}
 			{college ? null : (
-				<>
-					<td>{t.seasonAttrs.lastTen}</td>
-					<td>{t.over500}</td>
-					<td>{t.ats}</td>
-					<td title={sosTitle(t.sos)}>
-						{t.sos ? helpers.roundWinp(t.sos.sos) : null}
-					</td>
-					<td>
-						{showTiebreakers && t.tiebreaker ? TIEBREAKERS[t.tiebreaker] : null}
-					</td>
-				</>
+				<td>
+					{showTiebreakers && t.tiebreaker ? TIEBREAKERS[t.tiebreaker] : null}
+				</td>
 			)}
 		</tr>
 	);
 };
 
-export const ColPtsOrGB = ({
-	alignRight,
+export const getPtsOrGBCol = ({
 	pointsFormula,
 	usePts,
-}: {
-	alignRight?: true;
-	pointsFormula: string;
-	usePts: boolean;
-}) => {
-	const col = getCol(usePts ? "PTS" : "GB");
+}: Pick<View<"standings">, "pointsFormula" | "usePts">) => {
 	if (usePts) {
-		col.desc = `Points (${pointsFormula})`;
+		return getCol("PTS", { desc: `Points (${pointsFormula})` });
 	}
+	return getCol("GB");
+};
 
-	const style: CSSProperties | undefined = alignRight
-		? { textAlign: "right" }
-		: undefined;
-
+export const ColHeader = ({ col }: { col: Col }) => {
 	return (
-		<th style={style} title={col.desc}>
+		<th className={getColAlignClass(col)} title={col.desc}>
 			{col.title}
 		</th>
 	);
+};
+
+// A column of the main standings table, after the team column
+type StandingsCol = {
+	col: Col;
+	title?: (t: StandingsTeam) => string | undefined;
+	value: (t: StandingsTeam) => ReactNode;
+};
+
+const getStandingsCols = ({
+	otl,
+	pointsFormula,
+	ties,
+	type,
+	usePts,
+}: Pick<
+	View<"standings">,
+	"otl" | "pointsFormula" | "ties" | "type" | "usePts"
+>) => {
+	// The college level: games back in conference play, and nothing about
+	// divisions, lines or tiebreakers.
+	const college = (type as string) === "college";
+
+	const cols: (StandingsCol | false)[] = [
+		{ col: getCol("W"), value: (t) => t.seasonAttrs.won },
+		{ col: getCol("L"), value: (t) => t.seasonAttrs.lost },
+		otl && { col: getCol("OTL"), value: (t) => t.seasonAttrs.otl },
+		ties && { col: getCol("T"), value: (t) => t.seasonAttrs.tied },
+		!usePts && {
+			col: getCol("%"),
+			value: (t) => helpers.roundWinp(t.seasonAttrs.winp),
+		},
+		{
+			col: getPtsOrGBCol({ pointsFormula, usePts }),
+			value: (t) =>
+				usePts ? Math.round(t.seasonAttrs.pts) : t.gb[college ? "conf" : type],
+		},
+		usePts && {
+			col: getCol("PTS%"),
+			value: (t) => helpers.roundWinp(t.seasonAttrs.ptsPct),
+		},
+		{
+			col: getCol("Home Record"),
+			value: (t) => record(t.seasonAttrs, "Home"),
+		},
+		{
+			col: getCol("Road Record"),
+			value: (t) => record(t.seasonAttrs, "Away"),
+		},
+		!college && {
+			col: getCol("Div Record"),
+			value: (t) => record(t.seasonAttrs, "Div"),
+		},
+		{
+			col: getCol("Conf Record"),
+			value: (t) => record(t.seasonAttrs, "Conf"),
+		},
+		{ col: getCol("PS"), value: (t) => helpers.roundStat(t.stats.pts, "pts") },
+		{
+			col: getCol("PA"),
+			value: (t) => helpers.roundStat(t.stats.oppPts, "oppPts"),
+		},
+		{
+			col: getCol(`stat:${teamMovOrDiffStat}`),
+			value: (t) => <TeamMovOrDiff stats={t.stats} />,
+		},
+		{ col: getCol("Streak"), value: (t) => t.seasonAttrs.streak },
+		!college && { col: getCol("L10"), value: (t) => t.seasonAttrs.lastTen },
+		!college && {
+			col: {
+				title: ">.500",
+				desc: "Record against teams with a winning record. Opponents are judged on the record they hold now, so this re-reads itself as the season sorts out who is actually good.",
+				sortType: "record",
+			},
+			value: (t) => t.over500,
+		},
+		!college && {
+			col: {
+				title: "ATS",
+				desc: "Against the Spread record",
+				sortType: "record",
+			},
+			value: (t) => t.ats,
+		},
+		!college && {
+			col: {
+				title: "SOS",
+				desc: "Strength of remaining schedule: the average winning percentage of the opponents still to play, weighted by how often each is played. Higher is harder.",
+				sortType: "number",
+			},
+			title: (t) => sosTitle(t.sos),
+			value: (t) => (t.sos ? helpers.roundWinp(t.sos.sos) : null),
+		},
+	];
+
+	return cols.filter((col) => col !== false);
 };
 
 const width100 = {
@@ -252,6 +317,7 @@ const GroupStandings = ({
 	userTid: number;
 }) => {
 	const maxRank = Math.max(...teams.map((t) => t.rank.playoffs));
+	const cols = getStandingsCols({ otl, pointsFormula, ties, type, usePts });
 	const college = (type as string) === "college";
 
 	return (
@@ -260,62 +326,23 @@ const GroupStandings = ({
 				<thead>
 					<tr>
 						<th className="standings-name">{name}</th>
-						<th>W</th>
-						<th>L</th>
-						{otl ? <th>OTL</th> : null}
-						{ties ? <th>T</th> : null}
-						{usePts ? null : <th>%</th>}
-						<ColPtsOrGB pointsFormula={pointsFormula} usePts={usePts} />
-						{usePts ? <th>PTS%</th> : null}
-						<th>Home</th>
-						<th>Road</th>
-						{college ? null : <th>Div</th>}
-						<th>Conf</th>
-						{bySport({
-							baseball: <th title="Runs Scored">RS</th>,
-							hockey: <th title="Goals For">GF</th>,
-							default: <th title="Points Scored">PS</th>,
-						})}
-						{bySport({
-							baseball: <th title="Runs Allowed">RA</th>,
-							hockey: <th title="Goals Against">GA</th>,
-							default: <th title="Points Against">PA</th>,
-						})}
-						{bySport({
-							baseball: <th title="Run Differential">Diff</th>,
-							basketball: <th title="Average Margin of Victory">MOV</th>,
-							football: <th title="Point Differential">Diff</th>,
-							hockey: <th title="Goal Differential">Diff</th>,
-						})}
-						<th>Streak</th>
-						{college ? null : (
-							<>
-								<th>L10</th>
-								<th title="Record against teams with a winning record. Opponents are judged on the record they hold now, so this re-reads itself as the season sorts out who is actually good.">
-									&gt;.500
-								</th>
-								<th title="Against the Spread record">ATS</th>
-								<th title="Strength of remaining schedule: the average winning percentage of the opponents still to play, weighted by how often each is played. Higher is harder.">
-									SOS
-								</th>
-								<th style={{ minWidth: 191 }}>Tiebreaker</th>
-							</>
-						)}
+						{cols.map(({ col }) => (
+							<ColHeader key={col.title} col={col} />
+						))}
+						{college ? null : <th style={{ minWidth: 191 }}>Tiebreaker</th>}
 					</tr>
 				</thead>
 				<tbody>
 					{teams.map((t, i) => (
 						<GroupStandingsRow
 							key={t.tid}
+							college={college}
+							cols={cols}
 							maxRank={maxRank}
 							t={t}
 							season={season}
 							separator={separatorIndexes.includes(i)}
 							showTiebreakers={showTiebreakers}
-							otl={otl}
-							ties={ties}
-							type={type}
-							usePts={usePts}
 							userTid={userTid}
 						/>
 					))}
@@ -331,6 +358,7 @@ const SmallStandingsRow = ({
 	maxPlayoffSeedNoPlayIn,
 	maxRank,
 	playoffsByConf,
+	ptsOrGBCol,
 	season,
 	t,
 	usePts,
@@ -341,6 +369,7 @@ const SmallStandingsRow = ({
 	maxPlayoffSeedNoPlayIn: number;
 	maxRank: number;
 	playoffsByConf: ByConf;
+	ptsOrGBCol: Col;
 	season: number;
 	t: StandingsTeam;
 	usePts: boolean;
@@ -364,7 +393,7 @@ const SmallStandingsRow = ({
 				season={season}
 				t={t}
 			/>
-			<td className="text-end">
+			<td className={getColAlignClass(ptsOrGBCol)}>
 				{usePts
 					? Math.round(t.seasonAttrs.pts)
 					: playoffsByConf !== false
@@ -399,17 +428,14 @@ const SmallStandings = ({
 	const maxRank = Math.max(
 		...teams.map((t) => (playoffsByConf ? t.rank.conf : t.rank.league)),
 	);
+	const ptsOrGBCol = getPtsOrGBCol({ pointsFormula, usePts });
 
 	return (
 		<table className="table table-striped table-borderless table-hover table-sm">
 			<thead>
 				<tr>
 					<th style={width100}>Team</th>
-					<ColPtsOrGB
-						alignRight
-						pointsFormula={pointsFormula}
-						usePts={usePts}
-					/>
+					<ColHeader col={ptsOrGBCol} />
 				</tr>
 			</thead>
 			<tbody>
@@ -421,6 +447,7 @@ const SmallStandings = ({
 						maxPlayoffSeedNoPlayIn={maxPlayoffSeedNoPlayIn}
 						maxRank={maxRank}
 						playoffsByConf={playoffsByConf}
+						ptsOrGBCol={ptsOrGBCol}
 						season={season}
 						t={t}
 						usePts={usePts}

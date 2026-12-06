@@ -8,8 +8,12 @@ import { PLAYER } from "../../common/constants.ts";
 import { schoolTid } from "../../common/college.ts";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
-import { RatingWithChange } from "../components/RatingWithChange.tsx";
-import { StatWithChange } from "../components/StatWithChange.tsx";
+import {
+	ratingWithChangeCol,
+	wrappedRatingWithChange,
+} from "../components/RatingWithChange.tsx";
+import { wrappedStatWithChange } from "../components/StatWithChange.tsx";
+import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 import { useLocal } from "../util/local.ts";
 import { getCol } from "../../common/getCol.ts";
 import { Fragment, useState, type ReactNode } from "react";
@@ -28,6 +32,7 @@ const roundAwardStat = (value: unknown, stat: string) =>
 	stat === "score" && typeof value === "number"
 		? value.toFixed(2)
 		: helpers.roundStat(value, stat);
+import { wrappedActionCell } from "../components/wrappedActionCell.ts";
 
 const MARGIN = 14;
 
@@ -221,6 +226,7 @@ const getRows = ({
 								score={score}
 							/>
 						),
+						searchValue: roundAwardStat(score, "score"),
 						sortValue: score,
 					}
 				: roundAwardStat(score, "score");
@@ -258,11 +264,7 @@ const getRows = ({
 			}),
 			p.pos,
 			p.age,
-			<>
-				<a href={helpers.leagueUrl(["roster", `${abbrev}_${tid}`, season])}>
-					{abbrev}
-				</a>
-			</>,
+			wrappedTeamAbbrevLink({ tid, abbrev, season }),
 			...(priced
 				? [
 						typeof p.odds === "number"
@@ -272,6 +274,7 @@ const getRows = ({
 											{formatAmerican(p.odds)}
 										</span>
 									),
+									searchValue: formatAmerican(p.odds),
 									sortValue: americanToImpliedProb(p.odds),
 								}
 							: null,
@@ -284,9 +287,7 @@ const getRows = ({
 
 		if (mip) {
 			data.push(
-				pr && showRatings ? (
-					<RatingWithChange change={pr.dovr}>{pr.ovr}</RatingWithChange>
-				) : null,
+				pr && showRatings ? wrappedRatingWithChange(pr.ovr, pr.dovr) : null,
 			);
 
 			const ps2 = p.stats.findLast((row) => {
@@ -327,23 +328,21 @@ const getRows = ({
 						return roundAwardStat(ps[stat], stat);
 					}
 
-					return (
-						<StatWithChange change={ps[stat] - ps2[stat]} stat={stat}>
-							{ps[stat]}
-						</StatWithChange>
-					);
+					return wrappedStatWithChange(ps[stat], ps[stat] - ps2[stat], stat);
 				}),
 			);
 			if (!college) {
 				data.push(
-					<a
-						href={helpers.leagueUrl([
-							"compare_players",
-							`${p.pid}-${season - 1}-${comparePlayersRange},${p.pid}-${season}-${comparePlayersRange}`,
-						])}
-					>
-						Compare
-					</a>,
+					wrappedActionCell(
+						<a
+							href={helpers.leagueUrl([
+								"compare_players",
+								`${p.pid}-${season - 1}-${comparePlayersRange},${p.pid}-${season}-${comparePlayersRange}`,
+							])}
+						>
+							Compare
+						</a>,
+					),
 				);
 			}
 		} else {
@@ -425,16 +424,21 @@ export const AwardRaceTable = ({
 		award.opoyFormula !== undefined;
 
 	const priced = award.players.some((p) => typeof p.odds === "number");
-	const cols = getCols([
-		"#",
-		"Name",
-		"Pos",
-		"Age",
-		"Team",
-		rookie && !college ? "Pick" : "Record",
-		"Ovr",
-		...stats.map((stat) => `stat:${stat}`),
-	]);
+	const cols = getCols(
+		[
+			"#",
+			"Name",
+			"Pos",
+			"Age",
+			"Team",
+			rookie && !college ? "Pick" : "Record",
+			"Ovr",
+			...stats.map((stat) => `stat:${stat}`),
+		],
+		{
+			Ovr: ratingWithChangeCol,
+		},
+	);
 	if (priced) {
 		cols.splice(5, 0, {
 			...getCol("Odds"),
@@ -480,9 +484,10 @@ export const AwardRaceTable = ({
 				<DataTable
 					classNameWrapper="mb-1"
 					cols={cols}
+					controls="menu"
 					defaultSort={[0, "asc"]}
 					defaultStickyCols={window.mobile ? 0 : 2}
-					hideAllControls
+					fluid={!mip}
 					name={`AwardRaces${getAwardKey(award)}`}
 					rows={rows}
 					title={title}

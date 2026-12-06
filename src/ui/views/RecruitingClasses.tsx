@@ -36,15 +36,21 @@ const RecruitingClasses = (props: View<"recruitingClasses">) => {
 		classNames: { "table-info": r.tid === props.userTid },
 		data: [
 			r.rank,
-			<a
-				href={helpers.leagueUrl([
-					"roster",
-					`${r.abbrev}_${r.tid}`,
-					props.season,
-				])}
-			>
-				{r.region} {r.name}
-			</a>,
+			{
+				value: (
+					<a
+						href={helpers.leagueUrl([
+							"roster",
+							`${r.abbrev}_${r.tid}`,
+							props.season,
+						])}
+					>
+						{r.region} {r.name}
+					</a>
+				),
+				searchValue: `${r.region} ${r.name}`,
+				sortValue: `${r.region} ${r.name}`,
+			},
 			r.count,
 			r.fiveStars,
 			r.fourStars,

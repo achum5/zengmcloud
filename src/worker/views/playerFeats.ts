@@ -9,7 +9,10 @@ import { getWatchPids } from "./news.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateTeam } from "../util/processInputs.ts";
 import { validateSeason } from "../util/processInputs.ts";
-import { isAllStarTid } from "../../common/specialGames.ts";
+import {
+	ALL_STAR_GAME_ABBREV,
+	isAllStarTid,
+} from "../../common/specialGames.ts";
 import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 import { COLLEGE_FEAT_FACTOR } from "../core/collegeLevel/feats.ts";
 
@@ -124,8 +127,10 @@ export default defineView({
 					...feat,
 					stats: featStats,
 					score,
-					abbrev: abbrevOf(feat.tid),
-					oppAbbrev: abbrevOf(feat.oppTid),
+					abbrev:
+						type === "allStar" ? ALL_STAR_GAME_ABBREV : abbrevOf(feat.tid),
+					oppAbbrev:
+						type === "allStar" ? ALL_STAR_GAME_ABBREV : abbrevOf(feat.oppTid),
 					type,
 				};
 			});

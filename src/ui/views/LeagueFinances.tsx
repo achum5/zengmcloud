@@ -10,6 +10,7 @@ import { wrappedCurrency } from "../components/wrappedCurrency.ts";
 import { useLocal } from "../util/local.ts";
 import { SalaryCapInfo } from "../components/SalaryCapInfo.tsx";
 import { schoolTid } from "../../common/college.ts";
+import { wrappedActionCell } from "../components/wrappedActionCell.ts";
 
 // The college level (views/leagueFinances.ts): schools, with NIL where a team has
 // its payroll and the NIL budget left where it has cap space.
@@ -159,14 +160,16 @@ const LeagueFinances = ({ college, season, teams }: View<"leagueFinances">) => {
 
 		if (!college) {
 			data.push(
-				<button
-					className="btn btn-light-bordered btn-xs"
-					onClick={async () => {
-						await toWorker("actions", "tradeFor", { tid: t.seasonAttrs.tid });
-					}}
-				>
-					Trade With
-				</button>,
+				wrappedActionCell(
+					<button
+						className="btn btn-light-bordered btn-xs"
+						onClick={async () => {
+							await toWorker("actions", "tradeFor", { tid: t.seasonAttrs.tid });
+						}}
+					>
+						Trade With
+					</button>,
+				),
 			);
 		}
 		data.push(
@@ -194,7 +197,6 @@ const LeagueFinances = ({ college, season, teams }: View<"leagueFinances">) => {
 				defaultSort={[5, "desc"]}
 				defaultStickyCols={1}
 				name="LeagueFinances"
-				nonfluid
 				rows={rows}
 			/>
 		</>

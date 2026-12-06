@@ -1,7 +1,8 @@
+import { helpers } from "../util/helpers.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
+import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 import { MoreLinks } from "../components/MoreLinks.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
-import { helpers } from "../util/helpers.ts";
 import { getCols } from "../../common/getCols.ts";
 import { POSITIONS, PLAYER } from "../../common/constants.ts";
 import type { View } from "../../common/types.ts";
@@ -165,15 +166,11 @@ const PlayerRatings = ({
 			data: [
 				wrappedName,
 				p.ratings.pos,
-				<a
-					href={helpers.leagueUrl([
-						"roster",
-						`${p.stats.abbrev}_${p.stats.tid}`,
-						season,
-					])}
-				>
-					{p.stats.abbrev}
-				</a>,
+				wrappedTeamAbbrevLink({
+					tid: p.stats.tid,
+					abbrev: p.stats.abbrev,
+					season,
+				}),
 				p.age,
 				...(college
 					? [

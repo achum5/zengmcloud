@@ -88,8 +88,39 @@ table.table thead .sorting:not(:hover, :focus-visible) {
 	}
 }
 
+// Set by getColAlignClass. Not !important (unlike Bootstrap's .text-end), so a cell's own text alignment class can override it
+.cell-align-center {
+	text-align: center;
+}
+.cell-align-right {
+	text-align: right;
+}
+
+// Text is against the right edge of right aligned headers, so put the sort arrow on the left. ::after is for dark mode (see dark.scss)
+table.table thead th.cell-align-right {
+	background-position: center left;
+
+	&::after {
+		background-position: center left;
+	}
+}
+
 // Use this on a DataTable if you want to ignore the ... menu on the right because if there's nothing else on the left part (no other controls, no title) then it looks like an extra gap. Sometimes you can achieve the same result just by not having a bottom margin on the element above the table, but sometimes you want things to come down even further.
 .datatable-negative-margin-top {
 	// Keep in sync with minHeight in DataTable/index.tsx
 	margin-top: -35px;
+}
+
+// Hidden rows that only affect column widths, see SizerRows.tsx. Zero height rather than visibility: collapse, which Safari does not support for table rows
+table.table .datatable-sizer-row {
+	visibility: hidden;
+	> td {
+		border-width: 0;
+		padding-bottom: 0;
+		padding-top: 0;
+		> div {
+			height: 0;
+			overflow: hidden;
+		}
+	}
 }

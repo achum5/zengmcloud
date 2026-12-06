@@ -150,6 +150,10 @@ const Top25 = (props: View<"top25">) => {
 								) : (
 									helpers.numberWithCommas(r.points)
 								),
+							searchValue:
+								r.points === undefined
+									? undefined
+									: helpers.numberWithCommas(r.points),
 							sortValue: r.points ?? 0,
 						},
 						{
@@ -164,6 +168,7 @@ const Top25 = (props: View<"top25">) => {
 						{r.prevRank ?? ""} <Movement rank={r.rank} prevRank={r.prevRank} />
 					</span>
 				),
+				searchValue: r.prevRank ?? "",
 				sortValue: r.prevRank ?? 99,
 			},
 			r.conf,
@@ -185,6 +190,10 @@ const Top25 = (props: View<"top25">) => {
 										{r.mov.toFixed(1)}
 									</span>
 								),
+							searchValue:
+								r.mov === undefined
+									? undefined
+									: `${r.mov > 0 ? "+" : ""}${r.mov.toFixed(1)}`,
 							sortValue: r.mov ?? 0,
 						},
 					]

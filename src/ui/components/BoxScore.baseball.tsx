@@ -28,6 +28,7 @@ import {
 import { processPlayerStats } from "../util/processPlayerStats.ts";
 import { filterPlayerStats } from "../../common/filterPlayerStats.ts";
 import { isAllStarTid } from "../../common/specialGames.ts";
+import { getColAlignClass } from "../util/getColAlignClass.ts";
 
 type Team = {
 	abbrev: string;
@@ -72,6 +73,7 @@ const StatsTable = ({
 	const cols = getCols(
 		[...stats, ...seasonStats].map((stat) => `stat:${stat}`),
 	);
+	const colAlignClasses = cols.map(getColAlignClass);
 
 	const { onClick, sortBys } = useBoxScoreSortBys({ cols });
 
@@ -163,6 +165,7 @@ const StatsTable = ({
 								i={i}
 								p={p}
 								season={season}
+								colAlignClasses={colAlignClasses}
 								stats={stats}
 								seasonStats={seasonStats}
 								forceUpdate={forceRowUpdate}
@@ -174,8 +177,8 @@ const StatsTable = ({
 						<tfoot>
 							<tr>
 								<th colSpan={2}>Total</th>
-								{stats.map((stat) => (
-									<th key={stat}>
+								{stats.map((stat, i) => (
+									<th className={colAlignClasses[i]} key={stat}>
 										{stat === "gmsc"
 											? null
 											: helpers.roundStat(sumsByStat[stat], stat, true)}

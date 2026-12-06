@@ -7,6 +7,7 @@ import { frivolitiesMenu } from "../../util/frivolities.ts";
 import GOATFormula from "./GOATFormula.tsx";
 import { wrappedPlayerNameLabels } from "../../components/PlayerNameLabels.tsx";
 import type { Col, DataTableRow } from "../../components/DataTable/index.tsx";
+import { wrappedTeamAbbrevLink } from "../../components/TeamAbbrevLink.tsx";
 import { wrappedCurrency } from "../../components/wrappedCurrency.ts";
 import { SafeHtml } from "../../components/SafeHtml.tsx";
 import { useLocal } from "../../util/local.ts";
@@ -163,16 +164,11 @@ const Most = ({
 						return helpers.roundStat(value, stat);
 					}
 					if (x.colName === "Team") {
-						return (
-							<a
-								href={helpers.leagueUrl([
-									"team_history",
-									`${value.abbrev}_${value.tid}`,
-								])}
-							>
-								{value.abbrev}
-							</a>
-						);
+						return wrappedTeamAbbrevLink({
+							tid: value.tid,
+							abbrev: value.abbrev,
+							page: "team_history",
+						});
 					}
 					if (x.colName === "Ovr" && !showRatings) {
 						return null;
@@ -185,17 +181,13 @@ const Most = ({
 				draftPick,
 				showRatings ? p.peakOvr : null,
 				p.bestStats.season,
-				hasBestStats ? (
-					<a
-						href={helpers.leagueUrl([
-							"roster",
-							`${p.bestStats.abbrev}_${p.bestStats.tid}`,
-							p.bestStats.season,
-						])}
-					>
-						{p.bestStats.abbrev}
-					</a>
-				) : null,
+				hasBestStats
+					? wrappedTeamAbbrevLink({
+							tid: p.bestStats.tid,
+							abbrev: p.bestStats.abbrev,
+							season: p.bestStats.season,
+						})
+					: null,
 				...stats.map((stat) =>
 					hasBestStats ? helpers.roundStat(p.bestStats[stat], stat) : null,
 				),

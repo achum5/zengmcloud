@@ -20,9 +20,11 @@ const StatsRow = ({
 	p,
 	...props
 }: {
+	colAlignClasses: (string | undefined)[];
 	i: number;
 	p: unknown;
 	season: number;
+	stats: string[];
 }) => {
 	const { clicked, toggleClicked } = useClickable();
 

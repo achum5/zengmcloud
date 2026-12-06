@@ -15,6 +15,7 @@ import { displaySeed, schoolTid } from "../../common/college.ts";
 
 // The college level: national champions and awards.
 const COLLEGE_TYPE = [{ key: "college", label: "College" }];
+import { wrappedLink } from "../components/wrappedLink.tsx";
 
 const awardName = (
 	award: {
@@ -97,6 +98,9 @@ const formatTeam = (
 				<CountBadge count={t.count} />
 			</div>
 		),
+		searchValue: `${t.seed !== undefined ? `${t.seed}. ` : ""}${
+			t.missing ? t.region : `${t.region} (${helpers.formatRecord(t)})`
+		}`,
 		sortValue: t.missing
 			? `${t.region} ${season}`
 			: `${t.region} ${t.name} ${season}`,
@@ -145,18 +149,15 @@ const HistoryAll = ({ awards, college, seasons }: View<"historyAll">) => {
 	const rows = seasons.map((s) => {
 		let seasonLink;
 		if (s.champ) {
-			seasonLink = (
-				<a
-					href={helpers.leagueUrl(
-						college ? ["history", s.season, "college"] : ["history", s.season],
-					)}
-				>
-					{s.season}
-				</a>
+			seasonLink = wrappedLink(
+				helpers.leagueUrl(
+					college ? ["history", s.season, "college"] : ["history", s.season],
+				),
+				s.season,
 			);
 		} else {
 			// This happens if there is missing data, such as from Delete Old Data
-			seasonLink = String(s.season);
+			seasonLink = s.season;
 		}
 
 		const champEl = formatTeam(s.champ, s.season, userTid);
