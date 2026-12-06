@@ -57,6 +57,14 @@ const withTop25 = (t: CustomBugTeam | undefined, said: string): ReactNode =>
 		said
 	);
 
+// A team's name written by a piece's `text`: {region}, {name}, {abbrev}.
+const nameText = (text: string, t: CustomBugTeam | undefined) =>
+	text
+		.replaceAll("{region}", t?.region ?? "")
+		.replaceAll("{name}", t?.name ?? "")
+		.replaceAll("{abbrev}", t?.abbrev ?? "")
+		.replaceAll("{poll}", t?.top25 === undefined ? "" : String(t.top25));
+
 const MAX_TIMEOUTS = 7;
 // The timeouts a team has on TV: basketball's seven, where the game keeps
 // only the last two (see STARTING_NUM_TIMEOUTS) - the five before them
@@ -82,8 +90,9 @@ const MIN_PICTURE = 580;
 const TEAM_COLOR = /(?<![\w./-])(away|home)([0-2]|Ink)(?![\w.-])/g;
 
 // "Q3" as "3rd" ("OT", "2OT" as they are).
+// (A half too: H2 as "2nd", the way college broadcasts write it.)
 const ordinal = (period: string) => {
-	const m = /^Q(\d+)$/.exec(period);
+	const m = /^[HQ](\d+)$/.exec(period);
 	if (!m) {
 		return { n: period, suffix: "" };
 	}
@@ -405,15 +414,19 @@ export const CustomScoreBug = ({
 		const t = m ? team(m[1] as "away" | "home") : undefined;
 		const said = !m
 			? series
-			: m[2] === "Name"
-				? t?.name
-				: m[2] === "Region"
-					? t?.region
-					: t?.abbrev;
+			: p.text !== undefined
+				? nameText(p.text, t)
+				: m[2] === "Name"
+					? t?.name
+					: m[2] === "Region"
+						? t?.region
+						: t?.abbrev;
 		// (A school's rank before it takes room too - see withTop25.)
 		const length =
 			(said?.length ?? 0) +
-			(m && t?.top25 !== undefined ? 0.72 * String(t.top25).length + 0.3 : 0);
+			(m && p.text === undefined && t?.top25 !== undefined
+				? 0.72 * String(t.top25).length + 0.3
+				: 0);
 		return said !== undefined && length > p.letters ? p.letters / length : 1;
 	};
 	// "away0".."home2": that side's colors, wherever they're written;
@@ -456,7 +469,9 @@ export const CustomScoreBug = ({
 		const onMark =
 			p.show === "shotClock" ||
 			p.show === "awayBonus" ||
-			p.show === "homeBonus";
+			p.show === "homeBonus" ||
+			((p.show === "awayBall" || p.show === "homeBall") &&
+				p.text !== undefined);
 		// Lettering in a gradient ("linear-gradient(#fff, #b9bcc2)"), on a
 		// piece with no background of its own: the gradient cut to the
 		// letters, its shadow under them.
@@ -562,19 +577,50 @@ export const CustomScoreBug = ({
 				break;
 			case "awayAbbrev":
 			case "homeAbbrev":
-				inner = withTop25(t, t?.abbrev ?? "");
-				fit = true;
-				break;
 			case "awayRegion":
 			case "homeRegion":
-				inner = withTop25(t, t?.region ?? "");
-				fit = true;
-				break;
 			case "awayName":
-			case "homeName":
-				inner = withTop25(t, t?.name ?? "");
+			case "homeName": {
+				const own = p.show.endsWith("Abbrev")
+					? t?.abbrev
+					: p.show.endsWith("Region")
+						? t?.region
+						: t?.name;
+				// ("{poll} {region}": a school's Top 25 rank before it, at
+				// `sub` size and `subWeight`, gone when it has none.)
+				if (p.text?.includes("{poll}")) {
+					const [before, after] = p.text.split("{poll}") as [string, string];
+					inner = (
+						<span>
+							{nameText(before, t)}
+							{t?.top25 !== undefined ? (
+								<>
+									<span
+										style={{
+											fontSize:
+												p.sub === undefined
+													? undefined
+													: `${p.sub / (p.size ?? 16)}em`,
+											fontWeight: p.subWeight,
+										}}
+									>
+										{t.top25}
+									</span>
+									{nameText(after, t)}
+								</>
+							) : (
+								nameText(after, t).trimStart()
+							)}
+						</span>
+					);
+				} else if (p.text !== undefined) {
+					inner = nameText(p.text, t);
+				} else {
+					inner = withTop25(t, own ?? "");
+				}
 				fit = true;
 				break;
+			}
 			case "awayScore":
 			case "homeScore":
 				// (Made smaller to fit, three digits, by fitScores.)
@@ -664,32 +710,62 @@ export const CustomScoreBug = ({
 				break;
 			case "awayBall":
 			case "homeBall":
-				inner = (
-					<span
-						ref={refs.ball[k]}
-						style={{
-							width: 0,
-							height: 0,
-							borderTop: `${u(p.h * 0.3)} solid transparent`,
-							borderBottom: `${u(p.h * 0.3)} solid transparent`,
-							borderLeft: `${u(p.h * 0.45)} solid currentColor`,
-							visibility: "hidden",
-						}}
-					/>
-				);
+				// (With `text`, a mark of its own - its box, background and
+				// border gone with it - in place of the arrow.)
+				inner =
+					p.text !== undefined ? (
+						<span
+							ref={refs.ball[k]}
+							style={{
+								visibility: "hidden",
+								display: "flex",
+								alignItems: "center",
+								justifyContent: justify(p),
+								width: "100%",
+								height: "100%",
+								background: color(p.background),
+								border: color(p.border),
+								borderRadius: "inherit",
+								boxSizing: "border-box",
+							}}
+						>
+							{p.text}
+						</span>
+					) : (
+						<span
+							ref={refs.ball[k]}
+							style={{
+								width: 0,
+								height: 0,
+								borderTop: `${u(p.h * 0.3)} solid transparent`,
+								borderBottom: `${u(p.h * 0.3)} solid transparent`,
+								borderLeft: `${u(p.h * 0.45)} solid currentColor`,
+								visibility: "hidden",
+							}}
+						/>
+					);
 				break;
 			case "awayTimeouts":
 			case "homeTimeouts": {
+				// (A bug with its own count - college's four - shows that many,
+				// less those the game has used.)
 				const total =
-					totalTimeouts === undefined
-						? undefined
-						: Math.max(TV_TIMEOUTS, totalTimeouts);
+					style.timeouts !== undefined
+						? style.timeouts
+						: totalTimeouts === undefined
+							? undefined
+							: Math.max(TV_TIMEOUTS, totalTimeouts);
 				const left =
 					t?.timeouts === undefined
 						? undefined
-						: late || quarter.endsWith("OT")
-							? t.timeouts
-							: t.timeouts + (total ?? 0) - (totalTimeouts ?? 0);
+						: style.timeouts !== undefined
+							? Math.max(
+									0,
+									style.timeouts - ((totalTimeouts ?? 0) - t.timeouts),
+								)
+							: late || quarter.endsWith("OT")
+								? t.timeouts
+								: t.timeouts + (total ?? 0) - (totalTimeouts ?? 0);
 				if (left !== undefined && p.text !== undefined) {
 					inner = p.text.replace("{n}", String(left));
 					fit = true;
@@ -710,6 +786,8 @@ export const CustomScoreBug = ({
 									style={{
 										flex: 1,
 										borderRadius: 1,
+										// (Slanted, as italic lettering is.)
+										transform: p.italic ? "skewX(-18deg)" : undefined,
 										background:
 											j < left
 												? (color(p.color) ?? "#f2c14e")

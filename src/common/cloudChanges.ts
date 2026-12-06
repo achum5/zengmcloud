@@ -12,9 +12,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1097,
+		n: 1098,
 		date: "2026-12-06",
 		text: "College: during the season the Tournament page shows the national tournament field as it would be if the season ended now (conference leaders get the automatic bids), region by region, like the pro Playoffs page.",
+	},
+	{
+		n: 1097,
+		date: "2026-12-06",
+		text: "College: a watched college game's score bug now says what kind of game it is (conference play, an event, a tournament round) and shows a Top 25 school's rank before its name. With the Team Info file applied, college games carry real TV network bugs, starting with ESPN.",
 	},
 	{
 		n: 1096,
