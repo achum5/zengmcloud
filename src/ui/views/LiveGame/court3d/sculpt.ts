@@ -1436,7 +1436,8 @@ const letterSheet = (
 			0,
 			backTop,
 		);
-	const lastName = look.lastName.toUpperCase();
+	// (None, on a jersey that has no names - see KitFit.noName.)
+	const lastName = fit.noName ? "" : look.lastName.toUpperCase();
 	let nameK = 1;
 	if (over) {
 		// As close under his name as most teams set it - or lower, as far as
@@ -1491,7 +1492,7 @@ const letterSheet = (
 		// (Under his number: as the picture has it.)
 		for (const x of [0, w]) {
 			text(
-				look.lastName.toUpperCase(),
+				lastName,
 				x,
 				nameU,
 				nameSize,

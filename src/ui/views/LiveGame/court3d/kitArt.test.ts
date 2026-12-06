@@ -198,8 +198,10 @@ describe("uniforms drawn from a picture", () => {
 					for (const k of Object.keys(fit.neck!) as (keyof KitNeck)[]) {
 						assert.closeTo(read.neck![k], fit.neck![k], 0.01, k);
 					}
+				} else if (key === "noName") {
+					assert.strictEqual(read.noName, fit.noName);
 				} else {
-					assert.closeTo(read[key], fit[key], 0.01, key);
+					assert.closeTo(read[key] as number, fit[key] as number, 0.01, key);
 				}
 			}
 			writeFit(data, W, scale, DEFAULT_FIT);
@@ -278,6 +280,11 @@ describe("uniforms drawn from a picture", () => {
 		assert.strictEqual(read.trim, "game");
 		assert.closeTo(read.trimWidth, 1.45, 0.01);
 		assert.isTrue(read.neckTrim);
+		assert.isUndefined(read.noName);
+		writeFit(data, W, scale, { ...DEFAULT_FIT, neckTrim: true, noName: true });
+		const bare = readFit(data, W, scale)!;
+		assert.isTrue(bare.noName);
+		assert.isTrue(bare.neckTrim);
 		writeFit(data, W, scale, { ...DEFAULT_FIT, trimWidth: 0 });
 		assert.strictEqual(readFit(data, W, scale)!.trimWidth, 0);
 		const i = FIT_SQUARES - 1;
