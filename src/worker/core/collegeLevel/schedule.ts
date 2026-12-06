@@ -260,12 +260,161 @@ const nightWeight = (cal: CollegeCalendar, day: number) => {
 	} else if (day > cal.examsTo && day < cal.newYear - 7) {
 		w = 1.2;
 	} else if (day >= cal.newYear - 7) {
-		w = 0.8;
+		// The week after Christmas: real non-conference games nearly stop
+		// (leagues start up around New Year's).
+		w = 0.35;
 	}
 	return w * WEEKDAY_SHARE[collegeWeekday(cal.season, day)]!;
 };
+// A night in the middle of a long stretch without a game is wanted most,
+// so nobody sits for weeks (real schools play every 3 or 4 nights through
+// November and December).
 const spacing = (gap: number) =>
-	gap >= 4 ? 1 : gap === 3 ? 0.8 : gap === 2 ? 0.4 : 0;
+	gap >= 4 ? Math.min(gap, 9) / 4 : gap === 3 ? 0.6 : gap === 2 ? 0.25 : 0;
+
+// NO LONG STRETCHES WITHOUT A GAME. Real schools play every 3 or 4 nights
+// from opening night on: in 2025-26 no D1 team went more than 10 days
+// without a game before the exam lull (98% of them; the longest 15), and
+// only the exams and Christmas make longer ones. Placed one pair at a time,
+// some schools came out with 3 or 4 November games and two- or three-week
+// holes, so afterwards each school's longest stretch is filled by moving
+// one of its ordinary non-conference games (and its opponent's) into it,
+// as long as that helps both, until nothing more does.
+// A stretch counts from the night before opening night to the school's
+// first league game; its allowance grows by most of the exam and Christmas
+// nights it spans.
+export const STRETCH_ALLOWED = 7;
+const stretchAllowed = (cal: CollegeCalendar, from: number, to: number) => {
+	let quiet = 0;
+	for (let day = from + 1; day < to; day++) {
+		if ((day >= cal.examsFrom && day <= cal.examsTo) || cal.noGames.has(day)) {
+			quiet += 1;
+		}
+	}
+	return STRETCH_ALLOWED + 0.7 * quiet;
+};
+const stretchCost = (cal: CollegeCalendar, from: number, to: number) => {
+	const over = Math.max(0, to - from - stretchAllowed(cal, from, to));
+	// (Two nights apart is legal but crowded.)
+	return over * over + (to - from === 2 ? 0.5 : 0);
+};
+const fillGaps = ({
+	cal,
+	games,
+	nights,
+	windowEnd,
+	sids,
+}: {
+	cal: CollegeCalendar;
+	games: { home: number; away: number; day: number; movable?: boolean }[];
+	nights: Nights;
+	windowEnd: (sid: number) => number;
+	sids: number[];
+}) => {
+	const movableOf = new Map<number, number[]>();
+	for (const [i, game] of games.entries()) {
+		if (game.movable) {
+			for (const sid of [game.home, game.away]) {
+				const list = movableOf.get(sid) ?? [];
+				list.push(i);
+				movableOf.set(sid, list);
+			}
+		}
+	}
+	// A school's nights up to its first league game (its window's end plus
+	// what follows it), with opening night's eve in front.
+	const daysOf = (sid: number, moved?: [number, number]) => {
+		const end = windowEnd(sid);
+		const days = [...nights.of(sid)]
+			.filter((day) => day !== moved?.[0])
+			.concat(moved ? [moved[1]] : [])
+			.sort((a, b) => a - b);
+		const out = [cal.opener - 1];
+		for (const day of days) {
+			if (day >= cal.opener) {
+				out.push(day);
+				if (day > end) {
+					break;
+				}
+			}
+		}
+		return out;
+	};
+	const costOf = (days: number[]) => {
+		let cost = 0;
+		for (let i = 1; i < days.length; i++) {
+			cost += stretchCost(cal, days[i - 1]!, days[i]!);
+		}
+		return cost;
+	};
+	const worstStretch = (days: number[]) => {
+		let worst: [number, number] | undefined;
+		let worstCost = 0;
+		for (let i = 1; i < days.length; i++) {
+			const cost = stretchCost(cal, days[i - 1]!, days[i]!);
+			if (cost >= 1 && cost > worstCost) {
+				worstCost = cost;
+				worst = [days[i - 1]!, days[i]!];
+			}
+		}
+		return worst;
+	};
+
+	for (let pass = 0; pass < 30; pass++) {
+		let moves = 0;
+		for (const sid of sids) {
+			const days = daysOf(sid);
+			const stretch = worstStretch(days);
+			if (!stretch) {
+				continue;
+			}
+			const [from, to] = stretch;
+			const before = costOf(days);
+			let best: { i: number; day: number; gain: number } | undefined;
+			for (const i of movableOf.get(sid) ?? []) {
+				const game = games[i]!;
+				if (game.day > from && game.day < to) {
+					continue;
+				}
+				const other = game.home === sid ? game.away : game.home;
+				const otherDays = daysOf(other);
+				const otherBefore = costOf(otherDays);
+				const last = Math.min(windowEnd(sid), windowEnd(other), to - 2);
+				for (let day = Math.max(from + 2, cal.opener); day <= last; day++) {
+					if (
+						cal.noGames.has(day) ||
+						!nights.free(sid, day) ||
+						!nights.free(other, day)
+					) {
+						continue;
+					}
+					const gain =
+						before -
+						costOf(daysOf(sid, [game.day, day])) +
+						otherBefore -
+						costOf(daysOf(other, [game.day, day])) +
+						// (Of equal moves, the busier real night.)
+						0.1 * nightWeight(cal, day);
+					if (gain > 0.5 && (!best || gain > best.gain)) {
+						best = { i, day, gain };
+					}
+				}
+			}
+			if (best) {
+				const game = games[best.i]!;
+				nights.remove(game.home, game.day);
+				nights.remove(game.away, game.day);
+				game.day = best.day;
+				nights.add(game.home, game.day);
+				nights.add(game.away, game.day);
+				moves += 1;
+			}
+		}
+		if (moves === 0) {
+			break;
+		}
+	}
+};
 
 // A rivalry's usual nights.
 const rivalryWindow = (
@@ -365,6 +514,8 @@ export const makeCollegeSchedule = (
 		day: number;
 		conf: boolean;
 		neutral?: boolean;
+		// An ordinary non-conference game, free to go to another night.
+		movable?: boolean;
 	}[] = [];
 	const gamesOf = new Map(
 		schools.map((s) => [s.sid, eventDays.get(s.sid)?.length ?? 0]),
@@ -376,8 +527,9 @@ export const makeCollegeSchedule = (
 		day: number,
 		conf: boolean,
 		neutral?: boolean,
+		movable?: boolean,
 	) => {
-		out.push({ home, away, day, conf, neutral });
+		out.push({ home, away, day, conf, neutral, movable });
 		nights.add(home, day);
 		nights.add(away, day);
 		gamesOf.set(home, gamesOf.get(home)! + 1);
@@ -681,9 +833,9 @@ export const makeCollegeSchedule = (
 	};
 	shuffle(pairs);
 	const late: Pair[] = [];
-	const placeGame = (a: number, b: number, day: number) => {
+	const placeGame = (a: number, b: number, day: number, movable?: boolean) => {
 		const { home, away, neutral } = homeAway(a, b);
-		put(home, away, day, false, neutral);
+		put(home, away, day, false, neutral, movable);
 	};
 	// Opening night.
 	for (const [a, b] of pairs) {
@@ -751,8 +903,16 @@ export const makeCollegeSchedule = (
 				}
 			}
 		}
-		placeGame(a, b, day ?? cal.opener);
+		placeGame(a, b, day ?? cal.opener, true);
 	}
+
+	fillGaps({
+		cal,
+		games: out,
+		nights,
+		windowEnd: (sid) => windowEnd.get(sid)!,
+		sids: schools.map((s) => s.sid),
+	});
 
 	// Who hosts: the better level almost always (buy games), equals by
 	// prestige, some at a neutral floor (power programs' December

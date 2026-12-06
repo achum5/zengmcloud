@@ -112,3 +112,54 @@ test("rivalries from a School Info file, by built-in abbreviation", () => {
 	assert.strictEqual(list[0]!.name, "Tobacco Road");
 	assert.isTrue(list[1]!.neutral);
 });
+
+// No school sits for weeks in the non-conference season (Alex 12-06: a first
+// game on opening night, then nothing for about three weeks). Real 2025-26
+// D1: no team went more than 15 days without a game before the exam lull
+// (98% at 10 or less), and teams played 6-9 games in November (7.7 in the
+// first four weeks). Every
+// school's games, its early-season event nights counted, from opening night
+// to its first league game, over a few seasons (the weekdays move about).
+test("no long stretches without a game before league play", () => {
+	resetG();
+	const { confs, schools } = makeSchools();
+	g.setWithoutSavingToDB("collegeConfs", confs);
+	for (const season of [2026, 2028, 2029]) {
+		const cal = collegeCalendar(season);
+		const { eventDays } = makeEvents(schools, season);
+		const schedule = makeCollegeSchedule(schools, season * 100000, eventDays, {
+			season,
+		});
+		const days = new Map<number, number[]>();
+		const firstConf = new Map<number, number>();
+		for (const game of schedule) {
+			for (const tid of [game.homeTid, game.awayTid]) {
+				const sid = sidOfTid(tid);
+				days.set(sid, [...(days.get(sid) ?? []), game.day]);
+				if (game.kind === "conf") {
+					firstConf.set(sid, Math.min(firstConf.get(sid) ?? 999, game.day));
+				}
+			}
+		}
+		for (const s of schools) {
+			const mine = [
+				...(days.get(s.sid) ?? []),
+				...(eventDays.get(s.sid) ?? []),
+			].sort((a, b) => a - b);
+			assert.isAtMost(mine[0]! - cal.opener, 6, `${s.abbrev} first game`);
+			const fourWeeks = mine.filter((day) => day < cal.opener + 28).length;
+			assert.isAtLeast(fourWeeks, 4, `${s.abbrev} first four weeks' games`);
+			const end = firstConf.get(s.sid) ?? cal.newYear;
+			for (let i = 1; i < mine.length && mine[i - 1]! < end; i++) {
+				const gap = mine[i]! - mine[i - 1]!;
+				const where = `${s.abbrev} ${season}: nights ${mine[i - 1]}-${mine[i]}`;
+				if (mine[i]! <= cal.examsFrom) {
+					assert.isAtMost(gap, 10, where);
+				} else {
+					// Across the exams and Christmas.
+					assert.isAtMost(gap, 16, where);
+				}
+			}
+		}
+	}
+});

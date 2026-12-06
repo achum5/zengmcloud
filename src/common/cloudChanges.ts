@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1088,
+		date: "2026-12-06",
+		text: "College: schools no longer sit for one or two weeks without a game in November and December. Every school now plays every three or four nights from opening night, about 7 or 8 games in its first four weeks, as real Division I teams do. Longer breaks come only around exams and Christmas. Schedules made from now on, at the start of each college season, get this.",
+	},
+	{
 		n: 1087,
 		date: "2026-12-06",
 		text: "College: the Top 25 is now a media poll voted like the real one. About 60 made-up writers and broadcasters each rank 25 schools every week (25 points for first down to 1 for 25th), and the page shows points, first-place votes, others receiving votes and who dropped out. Tap a school's points or Ballots to see every voter's ballot. Polls come out every Monday, the last one after Selection Sunday and the final one after the title game. College standings also show every school at 0-0 in the preseason now.",
