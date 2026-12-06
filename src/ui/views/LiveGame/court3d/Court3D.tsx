@@ -11,6 +11,7 @@ import {
 	useState,
 	type ReactNode,
 } from "react";
+import { helpers } from "../../../util/helpers.ts";
 import { useLocal } from "../../../util/local.ts";
 import type { ArenaLooks, ReplayLooks } from "../../../../common/types.ts";
 import { weekdayName } from "../../../../common/calendarDates.ts";
@@ -124,7 +125,19 @@ import {
 } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
 import { type HouseNight, houseEnergy, houseFill } from "./houseNight.ts";
-import { dropGpu, gpuScene, prepGpu } from "./gpu/scene.ts";
+import { dropGpu, type GpuScene, gpuScene, prepGpu } from "./gpu/scene.ts";
+import {
+	bandRows,
+	cutHead,
+	headshotCamera,
+	headshotFrame,
+	readBand,
+	SHOT_H,
+	SHOT_W,
+	targetDrop,
+	targetOf,
+} from "./leadInHeads.ts";
+import { STARTERS_AT } from "./leadIn.ts";
 import { LOOK } from "./gpu/look.ts";
 import { benchOn, benchStart, benchStep, benchTick } from "./gpu/bench.ts";
 import {
@@ -291,21 +304,13 @@ import {
 	type ShowPlan,
 } from "./pregameShow.ts";
 import {
-	MatchupBoard,
-	type ShowCardsInfo,
-	type ShowLeader,
-} from "./ShowCards.tsx";
-import {
 	LeadIn,
 	type LeadInInfo,
+	type LeadInKey,
 	type LeadInStarter,
 	type LeadInTeam,
 } from "./LeadIn.tsx";
-import { matchupFacts } from "../matchupFacts.ts";
-import type {
-	GameLeader,
-	GamecastInfo,
-} from "../../../../worker/views/liveGameInfo.ts";
+import type { GameLeader } from "../../../../worker/views/liveGameInfo.ts";
 import {
 	awayIn,
 	copyLog,
@@ -348,6 +353,9 @@ import {
 // In close on a man, the building behind him this far out of focus
 // (picture pixels - see drawFrame).
 const CLOSE_SOFT = 1.1;
+// The lead-in's headshots taken only this far into it (ms): before the
+// first of the starters' bars is up (see shootHeads).
+const HEADS_UNTIL = STARTERS_AT - 800;
 // WHAT IS OVER THE PICTURE: the score bug along its foot (see boxOf, and
 // camera.ts's dodgeFor).
 const bugBoxOf = (wrap: HTMLElement | null, holder: HTMLElement | null) =>
@@ -802,11 +810,9 @@ const Court3D = ({
 	const cutSeen = useRef(-1);
 	const onStagedRef = useRef(onStaged);
 	onStagedRef.current = onStaged;
-	const { lid, gender, mpSyncUpload } = useLocal([
-		"lid",
-		"gender",
-		"mpSyncUpload",
-	]);
+	const { lid, gender, mpSyncUpload, leagueLogo, collegeLeagueLogo } = useLocal(
+		["lid", "gender", "mpSyncUpload", "leagueLogo", "collegeLeagueLogo"],
+	);
 	// (Into the log: the device uploading to the league while the game is on
 	// - its work shares the phone with the court's.)
 	const uploading = mpSyncUpload !== undefined;
@@ -976,6 +982,21 @@ const Court3D = ({
 		typeof boxScore?.teams?.[0]?.tid === "number" &&
 		isSchoolTid(boxScore.teams[0].tid);
 	const leadInTick = useRef<((t: number) => void) | undefined>(undefined);
+	// (The lead-in's own time, as of the last frame: see shootHeads.)
+	const leadInAt = useRef(Infinity);
+	// The starters' headshots for the lead-in's bars, off the 3D men (see
+	// leadInHeads.ts): each side's five to take, and the pictures taken.
+	const headsPlan = useRef<
+		| {
+				sides: [number[], number[]];
+				done: [boolean, boolean];
+				at: number;
+				// (Its pictures, let go of with it.)
+				urls: string[];
+		  }
+		| undefined
+	>(undefined);
+	const [headshots, setHeadshots] = useState<Record<number, string>>({});
 	// (The picture up out of black: see warming.)
 	const pictureUp = useRef(false);
 	const [showPlan, setShowPlan] = useState<ShowPlan | undefined>();
@@ -996,6 +1017,12 @@ const Court3D = ({
 	useEffect(() => {
 		setShowPlan(undefined);
 		setShowOver(false);
+		// (The last game's headshots let go of.)
+		for (const url of headsPlan.current?.urls ?? []) {
+			URL.revokeObjectURL(url);
+		}
+		headsPlan.current = undefined;
+		setHeadshots({});
 		if (!showWanted || !hasEvents) {
 			return;
 		}
@@ -1004,20 +1031,26 @@ const Court3D = ({
 		let plan: ShowPlan | undefined;
 		if (evs && eventsMatchRoster(evs, roster)) {
 			try {
-				// A college game: its broadcast's lead-in (see leadIn.ts).
-				plan = planShow(
-					roster,
-					gid ?? 0,
-					college
-						? { starters: [startersOf(away), startersOf(home)] }
-						: undefined,
-				);
+				// Its broadcast's lead-in (see leadIn.ts): in close on each
+				// side's key man, where he is warming up.
+				plan = planShow(roster, gid ?? 0, {
+					starters: [startersOf(away), startersOf(home)],
+					keys: [leaders?.[0]?.pid, leaders?.[1]?.pid],
+				});
 			} catch (error) {
 				console.error("3D pregame show failed to stage", error);
 			}
 		}
 		if (plan) {
 			setShowPlan(plan);
+			// (Its starters' headshots, taken under the open.)
+			headsPlan.current = {
+				sides: [startersOf(away), startersOf(home)],
+				done: [false, false],
+				at: 0,
+				urls: [],
+			};
+			leadInAt.current = 0;
 		} else {
 			setShowOver(true);
 		}
@@ -1047,7 +1080,9 @@ const Court3D = ({
 				if (readyAt === undefined && readyRef.current) {
 					readyAt = t;
 				}
-				leadInTick.current?.(leadInTime(plan, t, pictureUp.current));
+				const lt = leadInTime(plan, t, pictureUp.current);
+				leadInAt.current = lt;
+				leadInTick.current?.(lt);
 			},
 			onEnd: () => setShowOver(true),
 			run: 1,
@@ -1590,6 +1625,86 @@ const Court3D = ({
 		(n, p) => n + (faces.current.has(p.pid) ? 0 : 1),
 		0,
 	);
+	// THE LEAD-IN'S HEADSHOTS, a side at a time, each once all its men's 3D
+	// heads are in - drawn into a picture of their own on the card, never
+	// seen, before the first starters' bar is up. A man with a photo keeps
+	// it.
+	const shootHeads = useRef((_card: GpuScene, _frame: Frame) => {});
+	shootHeads.current = (card, frame) => {
+		const plan = headsPlan.current;
+		if (!plan || leadInAt.current > HEADS_UNTIL) {
+			return;
+		}
+		const side = !plan.done[0] ? 0 : !plan.done[1] ? 1 : undefined;
+		const now = performance.now();
+		if (side === undefined || now - plan.at < 250) {
+			return;
+		}
+		const pids = plan.sides[side].filter(
+			(pid) => !faces.current.get(pid)?.imgURL,
+		);
+		if (
+			!pids.every(
+				(pid) => faces.current.has(pid) && heads.current.get(pid)?.sprite?.deep,
+			)
+		) {
+			return;
+		}
+		plan.at = now;
+		plan.done[side] = true;
+		if (pids.length === 0) {
+			return;
+		}
+		const { gl } = card;
+		const target = targetOf(gl, SHOT_W, SHOT_H);
+		if (!target) {
+			return;
+		}
+		try {
+			const cam = headshotCamera(SHOT_W, SHOT_H);
+			const rows = bandRows(cam, target);
+			const shot = (white: boolean) => {
+				card.target = target.fb;
+				gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
+				const drawn = prepGpu(
+					card,
+					headshotFrame(frame, pids, side, cam, white),
+					SHOT_W,
+					SHOT_H,
+				)();
+				return drawn ? readBand(gl, target, rows) : undefined;
+			};
+			const black = shot(false);
+			const white = black ? shot(true) : undefined;
+			if (black && white) {
+				// (Each man cut out and his picture made a frame apart, after:
+				// the page's thread not held up all at once.)
+				pids.forEach((pid, i) => {
+					setTimeout(
+						() => {
+							const cv = cutHead(black, white, cam, i, pids.length);
+							cv?.toBlob((blob) => {
+								if (!blob || headsPlan.current !== plan) {
+									return;
+								}
+								const url = URL.createObjectURL(blob);
+								plan.urls.push(url);
+								setHeadshots((was) => ({ ...was, [pid]: url }));
+							});
+						},
+						20 * (i + 1),
+					);
+				});
+			}
+		} catch (error) {
+			logLine(`lead-in headshots failed: ${String(error)}`);
+		} finally {
+			card.target = undefined;
+			gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+			targetDrop(gl, target);
+		}
+	};
+
 	// (A long render of its own told in the log: how many of the men's
 	// heads were in by then.)
 	useLayoutEffect(() => {
@@ -3283,6 +3398,11 @@ const Court3D = ({
 				if (!card || failed) {
 					drawFrame(frame);
 				}
+				// The lead-in's headshots of the starters, off the 3D men -
+				// under the open, never seen (see leadInHeads.ts).
+				if (card && drawnOn && !failed) {
+					shootHeads.current(card, frame);
+				}
 				// (Its first frames, under black: coming in on time now? - see
 				// warming.)
 				if (warm && drawnOn) {
@@ -3651,67 +3771,20 @@ const Court3D = ({
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [intro.call, timeline, roster, facesVersion]);
-	// The matchup board over the show (see ShowCards).
-	const showInfo = useMemo((): ShowCardsInfo | undefined => {
-		if (!showPlan) {
-			return undefined;
-		}
-		const bt = boxScore?.teams;
-		const info = boxScore?.gamecast;
-		const real =
-			bt?.[0] &&
-			bt?.[1] &&
-			bt[0].tid >= 0 &&
-			bt[1].tid >= 0 &&
-			!boxScore?.exhibition;
-		// (Over it, a playoff game's series; under it, the line, the total and
-		// the season series, as the header has them.)
-		const series =
-			real && boxScore?.playoffs
-				? seriesLine(info, true, [bt[1], bt[0]])
-				: undefined;
-		const facts = real
-			? matchupFacts(boxScore).filter((x) => x !== series && x !== "Play-In")
-			: [];
-		const tape: GamecastInfo["tape"] = info?.tape;
-		const tapeOf = (tid: number | undefined) =>
-			tape?.find((x) => x?.tid === tid);
-		const road = tapeOf(bt?.[1]?.tid);
-		const homeTape = tapeOf(bt?.[0]?.tid);
-		return {
-			teams: [
-				bugTeamOf(away, 0, bt?.[1], standingOf(info, bt?.[1]?.tid)),
-				bugTeamOf(home, 0, bt?.[0], standingOf(info, bt?.[0]?.tid)),
-			],
-			...(road && homeTape ? { tape: [road, homeTape] } : {}),
-			...(leaders
-				? {
-						leaders: leaders.map((l) => {
-							const p = roster.find((r) => r.pid === l.pid);
-							const f = faces.current.get(l.pid) ?? undefined;
-							return {
-								name: p?.name ?? l.name,
-								jerseyNumber: f?.jerseyNumber ?? p?.jerseyNumber,
-								pts: l.pts,
-								trb: l.trb,
-								ast: l.ast,
-							};
-						}) as [ShowLeader, ShowLeader],
-					}
-				: {}),
-			title: series ?? (boxScore?.playoffs ? "Playoffs" : "Regular season"),
-			facts,
-		};
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [showPlan, roster, away, home, leaders, facesVersion]);
-	// The college lead-in's graphics (see LeadIn.tsx).
+	// The lead-in's graphics (see LeadIn.tsx).
 	const leadInInfo = useMemo((): LeadInInfo | undefined => {
 		if (!showPlan?.leadIn) {
 			return undefined;
 		}
 		const bt = boxScore?.teams;
+		const info = boxScore?.gamecast;
 		const confs: (string | undefined)[] = boxScore?.leadIn?.confs ?? [];
 		const classes: Record<number, string> = boxScore?.leadIn?.classes ?? {};
+		// (A pro team's place: "3rd West".)
+		const placeOf = (tid: number | undefined) => {
+			const st = college ? undefined : standingOf(info, tid);
+			return st ? `${helpers.ordinal(st.rank)} ${st.conf}` : undefined;
+		};
 		const teamOf = (t: any, b: any, conf: string | undefined): LeadInTeam => {
 			const bug = bugTeamOf(t, 0, b);
 			return {
@@ -3735,6 +3808,8 @@ const Court3D = ({
 					name: p?.name ?? "",
 					jerseyNumber: f?.jerseyNumber ?? p?.jerseyNumber,
 					cls: classes[pid],
+					...(p?.pos ? { pos: p.pos } : {}),
+					...(headshots[pid] ? { head: headshots[pid] } : {}),
 					hgt: f?.hgt,
 					face: f?.face,
 					imgURL: f?.imgURL,
@@ -3742,20 +3817,67 @@ const Court3D = ({
 					jersey: f?.jersey,
 				};
 			});
-		// Over the bar: the game's own line (its conference, event or round -
-		// see the college score bug's), else its conference, or none.
-		const title: string =
-			boxScore?.bugLine ||
-			(confs[0] && confs[0] === confs[1]
-				? `${confs[0]} play`
-				: "Non-conference");
+		// Over the bar: a college game's own line (its conference, event or
+		// round - see the college score bug's), else its conference, or none;
+		// a pro playoff game's series.
+		const real =
+			bt?.[0] &&
+			bt?.[1] &&
+			bt[0].tid >= 0 &&
+			bt[1].tid >= 0 &&
+			!boxScore?.exhibition;
+		const title: string = college
+			? boxScore?.bugLine ||
+				(confs[0] && confs[0] === confs[1]
+					? `${confs[0]} play`
+					: "Non-conference")
+			: ((real && boxScore?.playoffs
+					? seriesLine(info, true, [bt[1], bt[0]])
+					: undefined) ?? (boxScore?.playoffs ? "Playoffs" : ""));
+		// Each side's key man, in close on him (see planShow): his line going
+		// in.
+		const keyOf = (side: 0 | 1): LeadInKey | undefined => {
+			const l = leaders?.[side];
+			if (!l || showPlan.leadIn?.closeOn[side] !== l.pid || !(l.gp > 0)) {
+				return undefined;
+			}
+			const p = roster.find((r) => r.pid === l.pid);
+			const f = faces.current.get(l.pid) ?? undefined;
+			const per = (n: number) => n.toFixed(1);
+			const cls = classes[l.pid];
+			const hgt = f?.hgt;
+			return {
+				pid: l.pid,
+				name: p?.name ?? l.name,
+				jerseyNumber: f?.jerseyNumber ?? p?.jerseyNumber,
+				sub: [
+					cls ?? p?.pos,
+					hgt ? `${Math.floor(hgt / 12)}'${Math.round(hgt) % 12}"` : undefined,
+				]
+					.filter(Boolean)
+					.join(" "),
+				label: boxScore?.playoffs ? "Playoffs" : "Season",
+				stats: [
+					[per(l.pts), "PPG"],
+					[per(l.trb), "RPG"],
+					[per(l.ast), "APG"],
+				],
+			};
+		};
+		const logo = college ? collegeLeagueLogo : leagueLogo;
 		return {
-			teams: [teamOf(away, bt?.[1], confs[1]), teamOf(home, bt?.[0], confs[0])],
+			level: college ? "college" : "pro",
+			teams: [
+				teamOf(away, bt?.[1], college ? confs[1] : placeOf(bt?.[1]?.tid)),
+				teamOf(home, bt?.[0], college ? confs[0] : placeOf(bt?.[0]?.tid)),
+			],
 			title,
 			starters: [menOf(away), menOf(home)],
+			keys: [keyOf(0), keyOf(1)],
+			...(logo ? { leagueLogo: logo } : {}),
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [showPlan, roster, away, home, facesVersion]);
+	}, [showPlan, roster, away, home, leaders, facesVersion, headshots]);
 	const skipIntro = useCallback(() => {
 		const s = play.current;
 		const end = timeline?.intro?.t1;
@@ -4001,8 +4123,6 @@ const Court3D = ({
 			) : null}
 			{showOn && showPlan?.leadIn && leadInInfo ? (
 				<LeadIn info={leadInInfo} tickRef={leadInTick} />
-			) : showOn && showInfo ? (
-				<MatchupBoard info={showInfo} />
 			) : null}
 			{showOn && showPlan && stagedTl && !follower && !along ? (
 				<button
@@ -4011,7 +4131,7 @@ const Court3D = ({
 					style={{
 						position: "absolute",
 						right: "2cqw",
-						bottom: "2cqw",
+						top: "2cqw",
 						padding: "0.4em 0.9em",
 						fontFamily:
 							"system-ui, -apple-system, Segoe UI, Roboto, sans-serif",

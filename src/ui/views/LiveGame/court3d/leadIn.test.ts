@@ -20,9 +20,20 @@ const leadIn = (seed: string) => {
 	) as [number[], number[]];
 	return planShow(players, gidOf(seed), { starters });
 };
+const keyed = (seed: string) => {
+	const { players } = fakeGame(seed, 30);
+	const starters = ([0, 1] as const).map((side) =>
+		players
+			.filter((p) => p.team === side)
+			.slice(0, 5)
+			.map((p) => p.pid),
+	) as [number[], number[]];
+	const keys: [number, number] = [starters[0][3]!, starters[1][1]!];
+	return { plan: planShow(players, gidOf(seed), { starters, keys }), keys };
+};
 
-describe("the college broadcast's lead-in", () => {
-	test("the open, the matchup bar, then each school's starters", () => {
+describe("the broadcast's lead-in", () => {
+	test("the open, the matchup bar, each side's key man, then each side's starters", () => {
 		assert.strictEqual(graphicAt(0), "open");
 		assert.strictEqual(segAt(0).kind, "open");
 		const seen = new Set<string | undefined>();
@@ -31,7 +42,7 @@ describe("the college broadcast's lead-in", () => {
 		}
 		assert.deepEqual(
 			[...seen],
-			["open", undefined, "matchup", "starters0", "starters1"],
+			["open", undefined, "matchup", "key0", "key1", "starters0", "starters1"],
 		);
 		// Still staging: more looks round the building, the bar back up.
 		assert.strictEqual(segAt(CORE_MS).kind, "wide");
@@ -76,5 +87,15 @@ describe("the college broadcast's lead-in", () => {
 		assert.isBelow(Math.hypot(aim.shot.x - man!.x, aim.shot.y - man!.y), 0.01);
 		const at = aim.rig.at!;
 		assert.isBelow(Math.hypot(at.x - man!.x, at.y - man!.y), 12);
+	});
+
+	test("in close on each side's key man, when he is out warming up", () => {
+		const { plan, keys } = keyed("lead-d");
+		for (const side of [0, 1] as const) {
+			const out = plan.warm.parts.some((p) => p.tracks.has(keys[side]));
+			if (out) {
+				assert.strictEqual(plan.leadIn?.closeOn[side], keys[side]);
+			}
+		}
 	});
 });

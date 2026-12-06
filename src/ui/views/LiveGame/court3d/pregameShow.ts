@@ -12,15 +12,16 @@ import type { Moment } from "./scene.ts";
 // out warming up under it, the lights up. Once the game is staged and the
 // board has been up long enough to read, the game, from its tip. (It can be
 // skipped from when the game is staged.)
-// A college game's is its broadcast's lead-in instead (see leadIn.ts): the
-// network's open, the matchup bar, the starters - its own cameras.
+// Its broadcast's lead-in instead, where it has one (see leadIn.ts): the
+// network's open, the matchup bar, the key men, the starters - its own
+// cameras.
 
 export type ShowPlan = {
 	// Both teams warming up, under the board.
 	warm: Warmup;
 	// Which of the looks round the building goes first.
 	lookFrom: number;
-	// The college broadcast's lead-in: each side's man it is in close on.
+	// The broadcast's lead-in: each side's man it is in close on.
 	// Its own clock: `from`, the show's time its own began (held back while
 	// the picture is still coming up out of black - see leadInTime).
 	leadIn?: {
@@ -51,8 +52,12 @@ const LOOK_MS = 7000;
 export const planShow = (
 	players: CourtPlayer[],
 	seed: number,
-	// The college lead-in: each side's starters, road first.
-	leadIn?: { starters: [number[], number[]] },
+	// The lead-in: each side's starters, road first - and its key man, if it
+	// has one (see LeadIn.tsx: in close on him, his line under him).
+	leadIn?: {
+		starters: [number[], number[]];
+		keys?: [number | undefined, number | undefined];
+	},
 ): ShowPlan => {
 	const warm = stageWarmup(players, seed);
 	const plan: ShowPlan = {
@@ -63,6 +68,10 @@ export const planShow = (
 		// In close on a starter out warming up - one of the game's seed's.
 		const out = (pid: number) => warm.parts.some((p) => p.tracks.has(pid));
 		const pick = (side: Side) => {
+			const key = leadIn.keys?.[side];
+			if (key !== undefined && out(key)) {
+				return key;
+			}
 			const mine = leadIn.starters[side].filter(out);
 			const rest = players
 				.filter((p) => p.team === side && out(p.pid))

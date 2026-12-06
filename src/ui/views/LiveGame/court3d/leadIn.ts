@@ -4,14 +4,15 @@ import { COURT_H, COURT_W, endX, type Pt3, type Side } from "./geometry.ts";
 import type { Warmup } from "./pregame.ts";
 import type { Moment } from "./scene.ts";
 
-// THE COLLEGE BROADCAST'S LEAD-IN, in place of the matchup board while the
-// game is staged (see pregameShow.ts), laid out off a real network's lead-in
-// to a college game (Alex's clips, 2026-12-06): the network's open over
-// black, the two schools' logos up; then a look over the whole building
-// with the matchup bar up under it; the crowd; a man warming up, in close;
-// each school's starters across the bottom of the picture in turn. Then the
-// game - or, still staging, more looks round the building, the matchup bar
-// back up over the wide one, till it is.
+// THE BROADCAST'S LEAD-IN, in place of the matchup board while the game is
+// staged (see pregameShow.ts), laid out off a real network's lead-in to a
+// college game (Alex's clips, 2026-12-06) - a pro game's too: the network's
+// open over black, the two teams' logos up; then a look over the whole
+// building with the matchup bar up under it; the crowd; each side's key man
+// warming up, in close, his line under him; each side's starters across the
+// bottom of the picture in turn. Then the game - or, still staging, more
+// looks round the building, the matchup bar back up over the wide one, till
+// it is.
 // The graphics themselves: LeadIn.tsx. Its own clock: the show's.
 
 export type LeadInKind =
@@ -30,6 +31,7 @@ const CORE: [LeadInKind, number][] = [
 	["open", 5600],
 	["wide", 7000],
 	["crowd", 4300],
+	["close0", 4500],
 	["close1", 4500],
 	["starters0", 6000],
 	["starters1", 6000],
@@ -44,6 +46,11 @@ const LOOP: [LeadInKind, number][] = [
 // coming up out of black (see pregameShow.ts leadInTime).
 export const OPEN_HOLD = 3400;
 export const CORE_MS = CORE.reduce((n, [, ms]) => n + ms, 0);
+// When the first of the starters' bars comes on.
+export const STARTERS_AT = CORE.slice(
+	0,
+	CORE.findIndex(([kind]) => kind === "starters0"),
+).reduce((n, [, ms]) => n + ms, 0);
 const LOOP_MS = LOOP.reduce((n, [, ms]) => n + ms, 0);
 
 // The shot on at t (its own time).
@@ -74,12 +81,18 @@ export const segAt = (t: number): LeadInSeg => {
 export const leadInEndsAt = (readyAt: number | undefined): number =>
 	readyAt === undefined ? Infinity : Math.max(CORE_MS, readyAt);
 
-// What is up over the picture at t: the open, the matchup bar, a school's
-// starters. (Each up a moment after its shot comes on, and down a moment
-// before it goes.)
-export type LeadInGraphic = "open" | "matchup" | "starters0" | "starters1";
+// What is up over the picture at t: the open, the matchup bar, a side's key
+// man's line (over the look in close on him), a side's starters. (Each up a
+// moment after its shot comes on, and down a moment before it goes.)
+export type LeadInGraphic =
+	| "open"
+	| "matchup"
+	| "key0"
+	| "key1"
+	| "starters0"
+	| "starters1";
 const MATCHUP_FROM = CORE[0]![1] + 700;
-const MATCHUP_TO = CORE.slice(0, 4).reduce((n, [, ms]) => n + ms, 0) - 400;
+const MATCHUP_TO = CORE.slice(0, 3).reduce((n, [, ms]) => n + ms, 0) - 400;
 export const graphicAt = (t: number): LeadInGraphic | undefined => {
 	const seg = segAt(t);
 	if (seg.kind === "open") {
@@ -98,6 +111,14 @@ export const graphicAt = (t: number): LeadInGraphic | undefined => {
 		t < seg.t1 - 300
 	) {
 		return seg.kind;
+	}
+	if (
+		t < CORE_MS &&
+		(seg.kind === "close0" || seg.kind === "close1") &&
+		t >= seg.t0 + 700 &&
+		t < seg.t1 - 300
+	) {
+		return seg.kind === "close0" ? "key0" : "key1";
 	}
 	return undefined;
 };

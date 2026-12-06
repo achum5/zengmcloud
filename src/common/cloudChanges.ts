@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1113,
+		date: "2026-12-06",
+		text: "The TV lead-in now opens every game you watch, pro and college, in place of the old matchup board. The open is the real 3D game ball, then each team's ball with its logo; a close-up of each team's leading scorer shows his season averages; and the starters bars show the players' own 3D heads instead of drawn faces.",
+	},
+	{
 		n: 1112,
 		date: "2026-12-06",
 		text: "From BBGM: tables space their columns out more on bigger screens and squeeze to fit on phones, sort arrows only show on the column you sorted by (or when you point at one), long table titles wrap instead of getting cut off, and the All-Star draft picks the right captain when a player has been deleted.",
@@ -38,7 +43,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1108,
 		date: "2026-12-06",
-		text: "College: every school now plays in its real home town (Durham, Chestnut Hill, Pullman...), saved with its map spot, so game recaps open with the right dateline (\"DURHAM, N.C. —\") and travel in the schedule goes by real distances.",
+		text: 'College: every school now plays in its real home town (Durham, Chestnut Hill, Pullman...), saved with its map spot, so game recaps open with the right dateline ("DURHAM, N.C. —") and travel in the schedule goes by real distances.',
 	},
 	{
 		n: 1107,

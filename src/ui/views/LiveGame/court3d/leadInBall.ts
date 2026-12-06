@@ -1,0 +1,440 @@
+import { ballMapOn } from "./gpu/ballMap.ts";
+import { compile, type Prog } from "./gpu/gl.ts";
+import { BALL_GLSL } from "./sculptGl.ts";
+
+// THE LEAD-IN'S OPEN, ON A GRAPHICS CARD OF ITS OWN (see LeadInOpen.tsx):
+// the game ball as built in Blender (its channels and pebbles - see
+// gpu/ballMap.ts, sculptGl.ts BALL_GLSL), big in the picture, lit as a
+// studio lights it, a school's or a team's logo printed on its face and its
+// leather in that team's color; the set behind it - dark, the team's color
+// in it, beams of light down through it, a glossy floor the balls show in;
+// and the grain of a camera's picture over all of it.
+
+export type V3 = [number, number, number];
+// Which way the ball's own frame points in the picture (right, up, toward
+// the camera): its printed side's way, its up, and the third.
+export type Turn = [V3, V3, V3];
+
+export type OpenBall = {
+	// CSS px, the picture's: its middle, its radius.
+	x: number;
+	y: number;
+	r: number;
+	turn: Turn;
+	// Its leather and its channels (0 - 255).
+	leather: V3;
+	channel: V3;
+	logo?: WebGLTexture;
+	alpha: number;
+	// Seen in the floor, that far down the picture (CSS px), if there is one.
+	floor?: number;
+};
+
+export type OpenSet = {
+	// Each side's color (0 - 255), road and home; how much the two halves
+	// show (0: the dark set alone, 1: all theirs); where the seam between
+	// them is (a share of the way across, at the middle of the picture);
+	// where the floor is (a share of the way down); and the clock (ms) for
+	// the beams and the grain.
+	sides: [V3, V3];
+	split: number;
+	seam: number;
+	floor: number;
+	t: number;
+};
+
+const QUAD_VERT = `#version 300 es
+out vec2 vUv;
+void main() {
+	vec2 k = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+	vUv = k;
+	gl_Position = vec4(k * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const SET_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform vec2 uSize;
+uniform vec3 uL;
+uniform vec3 uR;
+uniform float uSplit;
+uniform float uSeam;
+uniform float uFloor;
+uniform float uT;
+out vec4 o;
+float hash(vec2 p) {
+	p = fract(p * vec2(443.897, 441.423));
+	p += dot(p, p.yx + 19.19);
+	return fract((p.x + p.y) * p.x);
+}
+vec3 lin(vec3 c) { return pow(c / 255.0, vec3(2.2)); }
+void main() {
+	vec2 px = vec2(vUv.x, 1.0 - vUv.y) * uSize;
+	float y = px.y / uSize.y;
+	float x = px.x / uSize.x;
+	// The seam, leaning: the road's side left of it, the home's right.
+	float seamX = uSeam * uSize.x + (px.y - uSize.y * 0.5) * 0.22;
+	float d = px.x - seamX;
+	float side = smoothstep(-1.0, 1.0, d);
+	vec3 team = mix(lin(uL), lin(uR), side);
+	// The set: near black, the team's color deep in it; brighter up top,
+	// where the light comes down.
+	vec3 dark = vec3(0.010, 0.012, 0.018);
+	vec3 deep = team * 0.16 + dark;
+	vec3 c = mix(dark, deep, uSplit);
+	// Beams of light down through haze, slowly turning.
+	float beams = 0.0;
+	for (int i = 0; i < 4; i++) {
+		float fi = float(i);
+		float bx = 0.12 + fi * 0.26 + 0.05 * sin(uT * 0.00031 + fi * 1.7);
+		float w = 0.05 + 0.02 * fi;
+		float lean = (x - bx) + (y - 0.0) * (0.18 - fi * 0.1);
+		beams += exp(-lean * lean / (w * w)) * (1.0 - y) * (0.6 + 0.4 * sin(uT * 0.0007 + fi * 2.3));
+	}
+	vec3 beamC = mix(vec3(0.55, 0.6, 0.7), team * 1.4 + 0.08, uSplit * 0.7);
+	c += beamC * beams * 0.075;
+	// The floor: glossy black, a line of light where it meets the back.
+	float fy = uFloor;
+	if (y > fy) {
+		float down = (y - fy) / max(0.001, 1.0 - fy);
+		c *= mix(0.55, 0.25, down);
+	}
+	float edge = exp(-abs(y - fy) * uSize.y / 2.5) * 0.35 + exp(-abs(y - fy) * uSize.y / 28.0) * 0.07;
+	c += mix(vec3(0.7), team * 1.6 + 0.1, uSplit) * edge * (1.0 - abs(x - 0.5) * 1.2);
+	// The seam itself: a cut of light.
+	float line = exp(-abs(d) / 1.2) * uSplit;
+	c += vec3(0.9, 0.92, 0.95) * line * 0.6 + team * exp(-abs(d) / 14.0) * uSplit * 0.25;
+	// Darker to the corners.
+	vec2 q = vUv - 0.5;
+	c *= 1.0 - dot(q, q) * 1.1;
+	vec3 srgb = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+	// A camera's grain.
+	srgb += (hash(px + fract(uT * 0.001) * 97.0) - 0.5) * 0.035;
+	o = vec4(srgb, 1.0);
+}`;
+
+const BALL_VERT = `#version 300 es
+uniform vec2 uSize;
+uniform vec3 uBall;
+out vec2 vPx;
+void main() {
+	vec2 k = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
+	vec2 p = uBall.xy + k * (uBall.z + 2.0);
+	vPx = p;
+	gl_Position = vec4(p.x / uSize.x * 2.0 - 1.0, 1.0 - p.y / uSize.y * 2.0, 0.0, 1.0);
+}`;
+
+const f1 = (x: number) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
+const BALL_FRAG = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+#define HELD0 0
+#define HELD1 1
+#define BALL_MAP 1
+uniform vec4 uP[2];
+uniform sampler2D uPrint;
+uniform sampler2D uLogo;
+uniform float uHasLogo;
+uniform vec3 uBall;
+uniform vec3 uX;
+uniform vec3 uY;
+uniform vec3 uZr;
+uniform float uAlpha;
+// Seen in the floor: 1, its middle this far up from it (px).
+uniform float uMirror;
+uniform float uLift;
+in vec2 vPx;
+out vec4 o;
+float atan2s(float y, float x) {
+	return (x == 0.0 && y == 0.0) ? 0.0 : atan(y, x);
+}
+${BALL_GLSL}
+// The logo printed on its face (the ball's +x): as wide as so much of the
+// ball.
+const float LOGO = ${f1(0.62)};
+void main() {
+	float r = uBall.z;
+	float sx = (vPx.x - uBall.x) / r;
+	float sy = (uBall.y - vPx.y) / r;
+	float fade = 1.0;
+	if (uMirror > 0.5) {
+		// (Upside down, under the floor: what of it shows there, less the
+		// further down.)
+		sy = -sy;
+		float below = (vPx.y - (uBall.y - uLift)) / r;
+		fade = 0.3 * clamp(1.0 - below / 1.6, 0.0, 1.0);
+	}
+	float qq = sx * sx + sy * sy;
+	float dist = sqrt(qq);
+	float cover = clamp((1.0 - dist) * r + 0.5, 0.0, 1.0);
+	if (cover <= 0.0) {
+		discard;
+	}
+	vec3 n = qq < 1.0 ? vec3(sx, sy, sqrt(1.0 - qq)) : vec3(sx / dist, sy / dist, 0.0);
+	vec3 b = vec3(dot(uX, n), dot(uY, n), dot(uZr, n));
+	float pixel = 1.0 / (r * max(0.3, sqrt(n.z)));
+	vec3 nb;
+	float leather;
+	float pebbled;
+	vec3 c = ballLook(b, pixel, 1.0 / r, nb, leather, pebbled);
+	if (uHasLogo > 0.5 && b.x > 0.0) {
+		vec2 uv = vec2(-b.z, b.y) / LOGO * 0.5 + 0.5;
+		if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) {
+			vec4 lg = texture(uLogo, vec2(uv.x, 1.0 - uv.y));
+			// (Premultiplied: printed over the leather and its channels.)
+			c = c * (1.0 - lg.a) + lg.rgb * 255.0;
+			leather = mix(leather, 0.85, lg.a);
+		}
+	}
+	vec3 nm = nb.x * uX + nb.y * uY + nb.z * uZr;
+	vec3 rgb = ballLit(c, nm, vec3(0.0, 0.0, 1.0), vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), leather, pebbled) / 255.0;
+	// A rim of light off its edge, from behind.
+	float rim = pow(1.0 - n.z, 3.0) * max(0.0, 0.4 + 0.6 * n.y);
+	rgb += vec3(0.75, 0.8, 0.9) * rim * 0.35;
+	float a = cover * uAlpha * fade;
+	o = vec4(clamp(rgb, 0.0, 1.0) * a, a);
+}`;
+
+export type OpenGl = {
+	gl: WebGL2RenderingContext;
+	set: Prog;
+	ball: Prog;
+	print: WebGLTexture;
+	logos: Map<string, WebGLTexture | "coming" | "refused">;
+	lost: boolean;
+};
+
+export const openGlOnto = (canvas: HTMLCanvasElement): OpenGl | undefined => {
+	const gl = canvas.getContext("webgl2", {
+		alpha: false,
+		antialias: false,
+		depth: false,
+		premultipliedAlpha: true,
+		powerPreference: "low-power",
+	});
+	if (!gl) {
+		return undefined;
+	}
+	const set = compile(gl, QUAD_VERT, SET_FRAG);
+	const ball = compile(gl, BALL_VERT, BALL_FRAG);
+	const print = gl.createTexture();
+	if (!set || !ball || !print) {
+		return undefined;
+	}
+	gl.bindTexture(gl.TEXTURE_2D, print);
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		gl.RGBA,
+		1,
+		1,
+		0,
+		gl.RGBA,
+		gl.UNSIGNED_BYTE,
+		new Uint8Array(4),
+	);
+	const out: OpenGl = { gl, set, ball, print, logos: new Map(), lost: false };
+	canvas.addEventListener("webglcontextlost", () => {
+		out.lost = true;
+	});
+	return out;
+};
+
+// A logo for a ball's face: its picture, once in (undefined till then; null
+// if it can't be had - a site that won't let it be read back).
+export const logoTexture = (
+	o: OpenGl,
+	url: string | undefined,
+): WebGLTexture | undefined => {
+	if (!url) {
+		return undefined;
+	}
+	const had = o.logos.get(url);
+	if (had !== undefined) {
+		return typeof had === "string" ? undefined : had;
+	}
+	o.logos.set(url, "coming");
+	const refused = () => o.logos.set(url, "refused");
+	const img = new Image();
+	img.crossOrigin = "anonymous";
+	img.decoding = "async";
+	img.onload = () => {
+		const { gl } = o;
+		if (o.lost) {
+			return;
+		}
+		try {
+			// (Square, the logo kept to its own shape in the middle of it -
+			// a picture of any size, an SVG's too.)
+			const N = 512;
+			const cv = document.createElement("canvas");
+			cv.width = N;
+			cv.height = N;
+			const g = cv.getContext("2d");
+			if (!g) {
+				refused();
+				return;
+			}
+			const w = img.naturalWidth || N;
+			const h = img.naturalHeight || N;
+			const k = Math.min(N / w, N / h) * 0.94;
+			g.drawImage(img, (N - w * k) / 2, (N - h * k) / 2, w * k, h * k);
+			const tex = gl.createTexture();
+			gl.bindTexture(gl.TEXTURE_2D, tex);
+			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+			gl.generateMipmap(gl.TEXTURE_2D);
+			gl.texParameteri(
+				gl.TEXTURE_2D,
+				gl.TEXTURE_MIN_FILTER,
+				gl.LINEAR_MIPMAP_LINEAR,
+			);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+			o.logos.set(url, tex);
+		} catch {
+			// (Read back refused: the logo over it on the page instead.)
+			refused();
+		}
+	};
+	img.onerror = refused;
+	img.src = url;
+	return undefined;
+};
+// Whether a logo will never be on the card (for the page to put it up).
+export const logoRefused = (o: OpenGl | undefined, url: string | undefined) =>
+	!o || (!!url && o.logos.get(url) === "refused");
+
+export const openDraw = (
+	o: OpenGl,
+	// The canvas's pixels, and how many to a CSS px.
+	W: number,
+	H: number,
+	dpr: number,
+	set: OpenSet,
+	balls: readonly OpenBall[],
+) => {
+	const { gl } = o;
+	if (o.lost || gl.isContextLost()) {
+		return;
+	}
+	gl.viewport(0, 0, W, H);
+	gl.disable(gl.DEPTH_TEST);
+	gl.disable(gl.BLEND);
+	gl.bindVertexArray(null);
+	const sp = o.set;
+	gl.useProgram(sp.p);
+	gl.uniform2f(sp.u("uSize"), W, H);
+	gl.uniform3f(sp.u("uL"), ...set.sides[0]);
+	gl.uniform3f(sp.u("uR"), ...set.sides[1]);
+	gl.uniform1f(sp.u("uSplit"), set.split);
+	gl.uniform1f(sp.u("uSeam"), set.seam);
+	gl.uniform1f(sp.u("uFloor"), set.floor);
+	gl.uniform1f(sp.u("uT"), set.t);
+	gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+	const bp = o.ball;
+	gl.useProgram(bp.p);
+	gl.enable(gl.BLEND);
+	gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+	gl.uniform2f(bp.u("uSize"), W, H);
+	gl.uniform1i(bp.u("uPrint"), 1);
+	gl.uniform1i(bp.u("uBallMap"), 2);
+	gl.uniform1i(bp.u("uLogo"), 3);
+	gl.activeTexture(gl.TEXTURE1);
+	gl.bindTexture(gl.TEXTURE_2D, o.print);
+	gl.activeTexture(gl.TEXTURE2);
+	const map = ballMapOn(gl);
+	gl.bindTexture(gl.TEXTURE_CUBE_MAP, map.tex);
+	for (const pass of [1, 0]) {
+		for (const b of balls) {
+			if (b.alpha <= 0 || (pass === 1 && b.floor === undefined)) {
+				continue;
+			}
+			const r = b.r * dpr;
+			// (In the floor: as far under it as the ball is over it.)
+			const lift = b.floor === undefined ? 0 : (b.floor - b.y) * dpr;
+			const y = pass === 1 ? b.y * dpr + lift * 2 : b.y * dpr;
+			gl.uniform3f(bp.u("uBall"), b.x * dpr, y, r);
+			gl.uniform1f(bp.u("uMirror"), pass);
+			gl.uniform1f(bp.u("uLift"), lift);
+			gl.uniform1f(bp.u("uAlpha"), b.alpha);
+			gl.uniform4f(
+				bp.u("uBallLeather"),
+				b.leather[0],
+				b.leather[1],
+				b.leather[2],
+				map.ready ? 1 : 0,
+			);
+			gl.uniform3f(bp.u("uBallChannel"), ...b.channel);
+			// (As the game's ball is seen from close: its grain and its
+			// channels' width - see gameBall.ts surfaceFor.)
+			gl.uniform4fv(bp.u("uP"), [
+				0,
+				0,
+				0,
+				Math.min(70, r / 1.5),
+				0.06,
+				Math.max(0.016, 0.55 / r),
+				1,
+				0,
+			]);
+			gl.uniform3f(bp.u("uX"), ...b.turn[0]);
+			gl.uniform3f(bp.u("uY"), ...b.turn[1]);
+			gl.uniform3f(bp.u("uZr"), ...b.turn[2]);
+			gl.activeTexture(gl.TEXTURE3);
+			gl.bindTexture(gl.TEXTURE_2D, b.logo ?? o.print);
+			gl.uniform1f(bp.u("uHasLogo"), b.logo ? 1 : 0);
+			gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+		}
+	}
+	gl.disable(gl.BLEND);
+};
+
+export const openDrop = (o: OpenGl) => {
+	const { gl } = o;
+	for (const t of o.logos.values()) {
+		if (typeof t !== "string") {
+			gl.deleteTexture(t);
+		}
+	}
+	gl.deleteTexture(o.print);
+	gl.deleteProgram(o.set.p);
+	gl.deleteProgram(o.ball.p);
+	gl.getExtension("WEBGL_lose_context")?.loseContext();
+};
+
+// TURNS: the ball's frame in the picture, turned `yaw` round the picture's
+// up (positive: its face to the right) after being tipped `tip` toward the
+// camera (radians), and rolled `roll` round its own face's way first.
+const rot = (v: V3, axis: V3, a: number): V3 => {
+	const c = Math.cos(a);
+	const s = Math.sin(a);
+	const [x, y, z] = axis;
+	const d = (x * v[0] + y * v[1] + z * v[2]) * (1 - c);
+	return [
+		v[0] * c + (y * v[2] - z * v[1]) * s + x * d,
+		v[1] * c + (z * v[0] - x * v[2]) * s + y * d,
+		v[2] * c + (x * v[1] - y * v[0]) * s + z * d,
+	];
+};
+export const turnOf = (yaw: number, tip: number, roll = 0): Turn => {
+	// Face to the camera, up up.
+	let X: V3 = [0, 0, 1];
+	let Y: V3 = [0, 1, 0];
+	Y = rot(Y, X, roll);
+	const toward: V3 = [1, 0, 0];
+	X = rot(X, toward, -tip);
+	Y = rot(Y, toward, -tip);
+	const up: V3 = [0, 1, 0];
+	X = rot(X, up, yaw);
+	Y = rot(Y, up, yaw);
+	const Z: V3 = [
+		X[1] * Y[2] - X[2] * Y[1],
+		X[2] * Y[0] - X[0] * Y[2],
+		X[0] * Y[1] - X[1] * Y[0],
+	];
+	return [X, Y, Z];
+};

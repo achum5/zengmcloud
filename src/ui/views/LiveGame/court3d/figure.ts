@@ -306,6 +306,9 @@ const parse = (c: string): [number, number, number] => {
 	return [128, 128, 128];
 };
 
+// A color's red, green and blue (0 - 255).
+export const rgbOf = (c: string): [number, number, number] => parse(c);
+
 // A color a little darker (f < 0) or lighter (f > 0).
 const shades = new Map<string, string>();
 // How light a color is, 0 (black) to 1 (white).

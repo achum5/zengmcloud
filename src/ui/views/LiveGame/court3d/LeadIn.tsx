@@ -3,20 +3,21 @@ import {
 	useEffect,
 	useRef,
 	useState,
-	type CSSProperties,
 	type ReactNode,
 	type RefObject,
 } from "react";
 import { PlayerPicture } from "../../../components/PlayerPicture.tsx";
 import { lightness, shade } from "./figure.ts";
 import { graphicAt, type LeadInGraphic } from "./leadIn.ts";
+import { LeadInOpen, type OpenInfo } from "./LeadInOpen.tsx";
 
-// THE COLLEGE BROADCAST'S LEAD-IN, its graphics (the shots: leadIn.ts): the
-// open over black - the title on a ball, then the two schools' logos on
-// balls of their colors, each with its rank; the matchup bar under the look
-// over the building; each school's starters across the bottom. The game's
-// own look, nothing of a real network's (a network's own comes with the
-// league's file).
+// THE BROADCAST'S LEAD-IN, its graphics (the shots: leadIn.ts): the open
+// over black (LeadInOpen.tsx - the game ball, then each team's logo on a
+// ball of its colors); the matchup bar under the look over the building;
+// each side's key man's line under him, in close; each side's starters
+// across the bottom. A college game's and a pro one's. The game's own look,
+// nothing of a real network's (a network's own comes with the league's
+// file).
 
 export type LeadInTeam = {
 	abbrev?: string;
@@ -34,22 +35,42 @@ export type LeadInStarter = {
 	pid: number;
 	name: string;
 	jerseyNumber?: string;
-	// "FR" to "5TH".
+	// "FR" to "5TH" (a college man's); his position (a pro's).
 	cls?: string;
+	pos?: string;
 	// Inches.
 	hgt?: number;
 	face?: FaceConfig;
 	imgURL?: string;
+	// His headshot off his 3D man (see leadInHeads.ts), once taken.
+	head?: string;
 	colors?: [string, string, string];
 	jersey?: string;
 };
 
+// A side's key man, in close: his season's line going in.
+export type LeadInKey = {
+	pid: number;
+	name: string;
+	jerseyNumber?: string;
+	// His class or his position, his height.
+	sub?: string;
+	// "Season averages", "Playoff averages".
+	label: string;
+	stats: [string, string][];
+};
+
 export type LeadInInfo = {
+	// "college" or "pro": the open's title.
+	level: "college" | "pro";
 	// Road first.
 	teams: [LeadInTeam | undefined, LeadInTeam | undefined];
-	// Over the matchup bar: the game's conference, event or round.
+	// Over the matchup bar: the game's conference, event or round ("": none).
 	title: string;
 	starters: [LeadInStarter[], LeadInStarter[]];
+	keys?: [LeadInKey | undefined, LeadInKey | undefined];
+	// The league's own logo, on the open's game ball.
+	leagueLogo?: string;
 };
 
 const HEAVY = "Lead In Heavy";
@@ -152,99 +173,16 @@ const Logo = ({ t, size }: { t: LeadInTeam | undefined; size: string }) => {
 	);
 };
 
-// A basketball, drawn: the open's and the bar's mark.
-const Ball = ({ size, style }: { size: string; style?: CSSProperties }) => (
-	<svg
-		viewBox="0 0 100 100"
-		style={{ width: size, height: size, flex: "none", ...style }}
-		aria-hidden
-	>
-		<defs>
-			<radialGradient id="leadin-ball" cx="38%" cy="32%" r="75%">
-				<stop offset="0%" stopColor="#ffb36b" />
-				<stop offset="55%" stopColor="#e2661a" />
-				<stop offset="100%" stopColor="#7a2c06" />
-			</radialGradient>
-		</defs>
-		<circle cx="50" cy="50" r="48" fill="url(#leadin-ball)" />
-		<g fill="none" stroke="#2a1205" strokeWidth="2.6" strokeLinecap="round">
-			<path d="M50 2v96M2 50h96" />
-			<path d="M16 16Q40 50 16 84M84 16Q60 50 84 84" />
-		</g>
-	</svg>
-);
-
-// THE OPEN.
-const KEYFRAMES = `
-@keyframes leadin-in { from { opacity: 0 } to { opacity: 1 } }
-@keyframes leadin-sweep { from { transform: translateX(-60%) skewX(-24deg) } to { transform: translateX(160%) skewX(-24deg) } }
-@keyframes leadin-ball { 0% { transform: scale(0.2) rotate(-200deg); opacity: 0 } 60% { transform: scale(1.06) rotate(8deg); opacity: 1 } 100% { transform: scale(1) rotate(0deg); opacity: 1 } }
-@keyframes leadin-up { 0% { transform: translateY(0) scale(1) } 100% { transform: translateY(-5.4em) scale(0.6) } }
-@keyframes leadin-word { 0% { transform: scale(1.5); opacity: 0; letter-spacing: 0.3em } 100% { transform: scale(1); opacity: 1; letter-spacing: 0.04em } }
-@keyframes leadin-from-left { 0% { transform: translateX(-60cqw) rotate(-260deg) } 80% { transform: translateX(0.4em) rotate(6deg) } 100% { transform: translateX(0) rotate(0deg) } }
-@keyframes leadin-from-right { 0% { transform: translateX(60cqw) rotate(260deg) } 80% { transform: translateX(-0.4em) rotate(-6deg) } 100% { transform: translateX(0) rotate(0deg) } }
-@keyframes leadin-ring { from { transform: scale(0.6); opacity: 0.9 } to { transform: scale(1.9); opacity: 0 } }
-`;
-
-const anim = (
-	name: string,
-	ms: number,
-	delay: number,
-	easing = "cubic-bezier(.2,.8,.2,1)",
-): CSSProperties => ({
-	animation: `${name} ${ms}ms ${easing} ${delay}ms both`,
-});
-
-// A school's logo on a ball of its colors, its rank by it.
-const TeamBall = ({
-	t,
-	right,
+// THE OPEN, faded out as the first look comes on.
+const Open = ({
+	info,
+	leaving,
+	tRef,
 }: {
-	t: LeadInTeam | undefined;
-	right: boolean;
+	info: LeadInInfo;
+	leaving: boolean;
+	tRef: RefObject<number>;
 }) => {
-	const c = mainOf(t);
-	return (
-		<div
-			style={{
-				position: "relative",
-				...anim(right ? "leadin-from-right" : "leadin-from-left", 900, 2300),
-			}}
-		>
-			<div
-				style={{
-					width: "8.4em",
-					height: "8.4em",
-					borderRadius: "50%",
-					display: "flex",
-					alignItems: "center",
-					justifyContent: "center",
-					background: `radial-gradient(circle at 36% 30%, ${shade(c, 0.32)} 0%, ${c} 46%, ${shade(c, -0.55)} 100%)`,
-					boxShadow: `0 0 0 0.16em ${shade(c, -0.6)}, 0 0.8em 2.4em rgba(0,0,0,0.7)`,
-				}}
-			>
-				<Logo t={t} size="5.2em" />
-			</div>
-			{t?.rank !== undefined ? (
-				<span
-					style={{
-						position: "absolute",
-						top: "0.3em",
-						[right ? "right" : "left"]: "-0.2em",
-						fontFamily: heavy,
-						fontSize: "1.7em",
-						color: LIGHT,
-						textShadow: "0 0.05em 0.3em rgba(0,0,0,0.8)",
-					}}
-				>
-					{t.rank}
-				</span>
-			) : null}
-		</div>
-	);
-};
-
-const Open = ({ info, leaving }: { info: LeadInInfo; leaving: boolean }) => {
 	const ref = useRef<HTMLDivElement | null>(null);
 	useEffect(() => {
 		if (leaving) {
@@ -255,98 +193,27 @@ const Open = ({ info, leaving }: { info: LeadInInfo; leaving: boolean }) => {
 			});
 		}
 	}, [leaving]);
+	const teamOf = (t: LeadInTeam | undefined): OpenInfo["teams"][number] => ({
+		name: schoolName(t),
+		...(t?.rank !== undefined ? { rank: t.rank } : {}),
+		line: [t?.record, t?.conf ? `(${t.conf})` : undefined]
+			.filter(Boolean)
+			.join(" "),
+		color: mainOf(t),
+		...(t?.imgURL || t?.imgURLSmall ? { logo: t.imgURL ?? t.imgURLSmall } : {}),
+		...(t?.abbrev ? { abbrev: t.abbrev } : {}),
+	});
+	const open: OpenInfo = {
+		title:
+			info.level === "college"
+				? ["College", "Basketball"]
+				: ["Pro", "Basketball"],
+		...(info.leagueLogo ? { leagueLogo: info.leagueLogo } : {}),
+		teams: [teamOf(info.teams[0]), teamOf(info.teams[1])],
+	};
 	return (
-		<div
-			ref={ref}
-			style={{
-				position: "absolute",
-				inset: 0,
-				overflow: "hidden",
-				display: "flex",
-				alignItems: "center",
-				justifyContent: "center",
-				background: `radial-gradient(ellipse at 50% 42%, #1b2a40 0%, ${NAVY} 55%, #04070b 100%)`,
-				fontSize: "clamp(7px, 1.55cqw, 17px)",
-			}}
-		>
-			{/* Light sweeping across. */}
-			<div
-				style={{
-					position: "absolute",
-					top: "-20%",
-					bottom: "-20%",
-					left: 0,
-					width: "38%",
-					background:
-						"linear-gradient(90deg, transparent, rgba(243,122,31,0.16), rgba(255,255,255,0.1), transparent)",
-					...anim("leadin-sweep", 2600, 200, "ease-in-out"),
-				}}
-			/>
-			<div
-				style={{
-					position: "absolute",
-					left: "50%",
-					top: "50%",
-					width: "18em",
-					height: "18em",
-					margin: "-9em 0 0 -9em",
-					borderRadius: "50%",
-					border: `0.22em solid ${EDGE}`,
-					...anim("leadin-ring", 1400, 500, "ease-out"),
-				}}
-			/>
-			<div
-				style={{
-					position: "relative",
-					display: "flex",
-					flexDirection: "column",
-					alignItems: "center",
-					...anim("leadin-up", 600, 2100, "cubic-bezier(.5,0,.2,1)"),
-				}}
-			>
-				<Ball size="7em" style={anim("leadin-ball", 900, 150)} />
-				<div
-					style={{
-						marginTop: "0.45em",
-						fontFamily: heavy,
-						fontSize: "3em",
-						lineHeight: 1,
-						color: LIGHT,
-						textTransform: "uppercase",
-						whiteSpace: "nowrap",
-						textShadow: "0 0.06em 0.4em rgba(0,0,0,0.7)",
-						...anim("leadin-word", 600, 850),
-					}}
-				>
-					College Basketball
-				</div>
-			</div>
-			<div
-				style={{
-					position: "absolute",
-					left: 0,
-					right: 0,
-					top: "50%",
-					transform: "translateY(-0.4em)",
-					display: "flex",
-					alignItems: "center",
-					justifyContent: "center",
-					gap: "2.2em",
-				}}
-			>
-				<TeamBall t={info.teams[0]} right={false} />
-				<span
-					style={{
-						fontFamily: heavy,
-						fontSize: "2em",
-						color: EDGE,
-						...anim("leadin-in", 400, 2900),
-					}}
-				>
-					AT
-				</span>
-				<TeamBall t={info.teams[1]} right />
-			</div>
+		<div ref={ref} style={{ position: "absolute", inset: 0 }}>
+			<LeadInOpen info={open} tRef={tRef} />
 		</div>
 	);
 };
@@ -418,10 +285,13 @@ const Bar = ({
 	children,
 	state,
 	width,
+	left,
 }: {
 	children: ReactNode;
 	state: BarState;
 	width: string;
+	// Low on the left, not across the middle.
+	left?: boolean;
 }) => {
 	const ref = useRef<HTMLDivElement | null>(null);
 	useEffect(() => {
@@ -450,10 +320,10 @@ const Bar = ({
 			ref={ref}
 			style={{
 				position: "absolute",
-				left: "50%",
+				left: left ? "4cqw" : "50%",
 				bottom: "4cqw",
 				width,
-				marginLeft: `calc(${width} / -2)`,
+				marginLeft: left ? undefined : `calc(${width} / -2)`,
 				fontSize: "clamp(7.5px, 1.55cqw, 20px)",
 				lineHeight: 1.1,
 				color: LIGHT,
@@ -468,23 +338,25 @@ const Bar = ({
 
 const Matchup = ({ info, state }: { info: LeadInInfo; state: BarState }) => (
 	<Bar state={state} width="min(94cqw, 46em)">
-		<div
-			style={{
-				background: NAVY,
-				textAlign: "center",
-				fontFamily: heavy,
-				fontSize: "1.15em",
-				letterSpacing: "0.08em",
-				textTransform: "uppercase",
-				padding: "0.3em 1em 0.2em",
-				whiteSpace: "nowrap",
-				overflow: "hidden",
-				textOverflow: "ellipsis",
-				borderTop: `0.14em solid ${EDGE}`,
-			}}
-		>
-			{info.title}
-		</div>
+		{info.title ? (
+			<div
+				style={{
+					background: NAVY,
+					textAlign: "center",
+					fontFamily: heavy,
+					fontSize: "1.15em",
+					letterSpacing: "0.08em",
+					textTransform: "uppercase",
+					padding: "0.3em 1em 0.2em",
+					whiteSpace: "nowrap",
+					overflow: "hidden",
+					textOverflow: "ellipsis",
+					borderTop: `0.14em solid ${EDGE}`,
+				}}
+			>
+				{info.title}
+			</div>
+		) : null}
 		<div
 			style={{
 				display: "grid",
@@ -500,9 +372,12 @@ const Matchup = ({ info, state }: { info: LeadInInfo; state: BarState }) => (
 					justifyContent: "center",
 					padding: "0 0.8em",
 					background: NAVY,
+					fontFamily: heavy,
+					fontSize: "1.5em",
+					color: LIGHT,
 				}}
 			>
-				<Ball size="2.6em" />
+				AT
 			</div>
 			<Side t={info.teams[1]} right />
 		</div>
@@ -559,7 +434,7 @@ const Starters = ({
 				</div>
 				{men.map((p, k) => {
 					const [first, last] = splitName(p.name);
-					const cls = p.cls ? (CLASS_WORDS[p.cls] ?? p.cls) : undefined;
+					const cls = p.cls ? (CLASS_WORDS[p.cls] ?? p.cls) : p.pos;
 					return (
 						<div
 							key={p.pid}
@@ -571,7 +446,8 @@ const Starters = ({
 									k > 0 ? "1px solid rgba(255,255,255,0.18)" : undefined,
 							}}
 						>
-							{/* His head, over the bar. */}
+							{/* His head, over the bar: his headshot off his 3D man, or
+							    (till it is taken, or with a photo) his picture. */}
 							<div
 								style={{
 									position: "absolute",
@@ -584,14 +460,26 @@ const Starters = ({
 									pointerEvents: "none",
 								}}
 							>
-								<div style={{ width: "5.4em", height: "8.1em" }}>
-									<PlayerPicture
-										face={p.face}
-										imgURL={p.imgURL}
-										colors={p.colors ?? t?.colors}
-										jersey={p.jersey}
+								{p.head ? (
+									<img
+										src={p.head}
+										alt=""
+										style={{
+											display: "block",
+											width: "100%",
+											height: "100%",
+										}}
 									/>
-								</div>
+								) : (
+									<div style={{ width: "5.4em", height: "8.1em" }}>
+										<PlayerPicture
+											face={p.face}
+											imgURL={p.imgURL}
+											colors={p.colors ?? t?.colors}
+											jersey={p.jersey}
+										/>
+									</div>
+								)}
 							</div>
 							{p.jerseyNumber ? (
 								<span
@@ -650,6 +538,139 @@ const Starters = ({
 	);
 };
 
+// A SIDE'S KEY MAN, in close: low on the left, his team's color, his
+// number, his name, and his line going in - each figure on its own.
+const Key = ({
+	t,
+	k,
+	state,
+}: {
+	t: LeadInTeam | undefined;
+	k: LeadInKey;
+	state: BarState;
+}) => {
+	const c = mainOf(t);
+	const [first, last] = splitName(k.name);
+	return (
+		<Bar state={state} width="min(92cqw, 40em)" left>
+			<div
+				style={{ display: "flex", alignItems: "stretch", background: PANEL }}
+			>
+				<div
+					style={{
+						display: "flex",
+						alignItems: "center",
+						justifyContent: "center",
+						flex: "none",
+						width: "4.6em",
+						background: `linear-gradient(180deg, ${c}, ${shade(c, -0.45)})`,
+						color: inkOn(c),
+					}}
+				>
+					<Logo t={t} size="3.6em" />
+				</div>
+				<div
+					style={{
+						flex: "1 1 auto",
+						minWidth: 0,
+						padding: "0.45em 0.9em 0.4em",
+						borderTop: `0.16em solid ${c}`,
+					}}
+				>
+					<div
+						style={{
+							display: "flex",
+							alignItems: "baseline",
+							gap: "0.45em",
+							whiteSpace: "nowrap",
+							overflow: "hidden",
+						}}
+					>
+						{k.jerseyNumber ? (
+							<span
+								style={{
+									fontFamily: heavy,
+									fontSize: "1.5em",
+									color: DIM,
+								}}
+							>
+								{k.jerseyNumber}
+							</span>
+						) : null}
+						<span
+							style={{
+								fontFamily: heavy,
+								fontSize: "2.1em",
+								lineHeight: 1,
+								textTransform: "uppercase",
+								overflow: "hidden",
+								textOverflow: "ellipsis",
+							}}
+						>
+							{first ? (
+								<span style={{ fontSize: "0.62em", marginRight: "0.25em" }}>
+									{first}
+								</span>
+							) : null}
+							{last}
+						</span>
+						{k.sub ? (
+							<span
+								style={{
+									fontFamily: bold,
+									fontSize: "1em",
+									color: DIM,
+									textTransform: "uppercase",
+								}}
+							>
+								{k.sub}
+							</span>
+						) : null}
+					</div>
+					<div
+						style={{
+							display: "flex",
+							alignItems: "baseline",
+							gap: "1.1em",
+							marginTop: "0.2em",
+							whiteSpace: "nowrap",
+						}}
+					>
+						<span
+							style={{
+								fontFamily: bold,
+								fontSize: "0.9em",
+								letterSpacing: "0.08em",
+								color: DIM,
+								textTransform: "uppercase",
+							}}
+						>
+							{k.label}
+						</span>
+						{k.stats.map(([v, what]) => (
+							<span key={what} style={{ fontVariantNumeric: "tabular-nums" }}>
+								<span style={{ fontFamily: heavy, fontSize: "1.55em" }}>
+									{v}
+								</span>
+								<span
+									style={{
+										fontFamily: bold,
+										fontSize: "0.95em",
+										marginLeft: "0.2em",
+										color: DIM,
+									}}
+								>
+									{what}
+								</span>
+							</span>
+						))}
+					</div>
+				</div>
+			</div>
+		</Bar>
+	);
+};
+
 // What is up, and what is on its way down.
 type Up = { now?: LeadInGraphic; was?: LeadInGraphic };
 
@@ -665,8 +686,11 @@ export const LeadIn = ({
 	const [up, setUp] = useState<Up>({ now: "open" });
 	const upRef = useRef(up);
 	upRef.current = up;
+	// (The lead-in's time, for the open's own frames.)
+	const tRef = useRef(0);
 	useEffect(() => {
 		tickRef.current = (t: number) => {
+			tRef.current = t;
 			const now = graphicAt(t);
 			const cur = upRef.current;
 			if (now !== cur.now) {
@@ -705,13 +729,19 @@ export const LeadIn = ({
 				fontFamily: bold,
 			}}
 		>
-			<style>{KEYFRAMES}</style>
 			{up.now === "open" || up.was === "open" ? (
-				<Open info={info} leaving={up.now !== "open"} />
+				<Open info={info} leaving={up.now !== "open"} tRef={tRef} />
 			) : null}
 			{stateOf("matchup") !== "hidden" ? (
 				<Matchup info={info} state={stateOf("matchup")} />
 			) : null}
+			{([0, 1] as const).map((side) => {
+				const k = info.keys?.[side];
+				const st = stateOf(side === 0 ? "key0" : "key1");
+				return k && st !== "hidden" ? (
+					<Key key={side} t={info.teams[side]} k={k} state={st} />
+				) : null;
+			})}
 			{/* (The starters there from the first, out of sight: their faces
 			    drawn under the open, not as the bar goes up.) */}
 			<Starters

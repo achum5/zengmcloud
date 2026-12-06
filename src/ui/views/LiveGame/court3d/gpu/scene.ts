@@ -397,6 +397,9 @@ type Scene = {
 	pen: Pen;
 	penGl?: PenGl | null;
 	// The shadows the men cast, drawn small (see softOf).
+	// Where the frame is drawn, if not on the canvas: a picture of its own
+	// (the lead-in's headshots - see leadInHeads.ts).
+	target?: WebGLFramebuffer | null;
 	soft?: Soft;
 	// Each man as last made ready, by pid (see readied).
 	ready: Map<number, Readied>;
@@ -1380,7 +1383,7 @@ export const prepGpu = (
 				}
 				gl.depthFunc(gl.LEQUAL);
 				gl.disable(gl.BLEND);
-				gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+				gl.bindFramebuffer(gl.FRAMEBUFFER, sc.target ?? null);
 				gl.viewport(0, 0, W, H);
 				lap("under", "casts");
 			}
@@ -1639,7 +1642,7 @@ export const prepGpu = (
 					}
 					gl.depthMask(false);
 					gl.depthFunc(gl.LEQUAL);
-					gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+					gl.bindFramebuffer(gl.FRAMEBUFFER, sc.target ?? null);
 					gl.viewport(0, 0, W, H);
 				} else {
 					gl.enable(gl.STENCIL_TEST);
