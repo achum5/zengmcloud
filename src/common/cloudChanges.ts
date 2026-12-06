@@ -12,6 +12,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1072,
+		date: "2026-12-06",
+		text: 'Live games: the team bar above the 3D court is back, the way it was. Only the "Watching ...\'s live sim" line stays gone; Leave is still on the court with its other buttons.',
+	},
+	{
+		n: 1071,
+		date: "2026-12-06",
+		text: "Team day: road practices in a local college's small gym are now on a college court, with the shorter college three-point line and the narrower 12-foot lane painted in the school's color. Practice in the team's own gym at home stays on the team's pro court.",
+	},
+	{
 		n: 1070,
 		date: "2026-12-06",
 		text: "Daily Schedule: the game of the team you have picked on this device is now always at the top, then your league mates' games, then everyone else's. Before, all user teams' games were mixed together at the top in schedule order.",
@@ -20,6 +30,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 1069,
 		date: "2026-12-06",
 		text: "Team day practice gym: the floor is now a college court, since it's a practice gym and not the arena. It has the shorter college three-point line, the narrower 12-foot lane painted in the team's color, and no arena floor picture. Road practices at a local college's gym use the same court.",
+		quiet: true,
 	},
 	{
 		n: 1068,
@@ -84,7 +95,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1056,
 		date: "2026-12-05",
-		text: "Live games: the team bar above the 3D court is gone, along with the \"Watching ...'s live sim\" line, so the game sits right under the scores. Watching a league mate's game, Leave is now on the court with its other buttons (tap the picture to bring them up).",
+		text: "Live games: the \"Watching ...'s live sim\" line above the 3D court is gone. Watching a league mate's game, Leave is now on the court with its other buttons (tap the picture to bring them up).",
 	},
 	{
 		n: 1055,

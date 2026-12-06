@@ -1,3 +1,4 @@
+import { isSchoolTid } from "../../../common/college.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
@@ -82,7 +83,9 @@ export const findIntegrityProblems = ({
 
 	const shorted: string[] = [];
 	for (const t of teams) {
-		if (t.disabled) {
+		// (Pro teams: a payload's teams has the schools' rows too, version
+		// 102, and their rosters are the college level's business.)
+		if (t.disabled || isSchoolTid(t.tid)) {
 			continue;
 		}
 		const count = countByTid.get(t.tid) ?? 0;

@@ -19,7 +19,16 @@ import {
 	isLegacyCollegeGame,
 	proGameOfLegacy,
 } from "../../../common/collegeBox.ts";
-import { isCollegeGid, rowOfCollegeAwards } from "../../../common/college.ts";
+import {
+	isCollegeGid,
+	isSchoolTid,
+	rowOfCollegeAwards,
+	sidOfTid,
+} from "../../../common/college.ts";
+import {
+	isLegacySchool,
+	schoolTeamRow,
+} from "../../../common/collegeSchoolRow.ts";
 import { applyFaceAgingToLeague } from "../player/applyFaceAgingToLeague.ts";
 import type { IDBPDatabase, IDBPTransaction } from "@dumbmatter/idb";
 import {
@@ -499,7 +508,18 @@ type ExtraFromStream = {
 	// From league files before schools' seasons were pro team seasons (version
 	// 94): the old schoolSeasons store's rows.
 	legacySchoolSeasons: LegacySchoolSeason[];
+
+	// The schools' rows of teams (a school's tid), with their seasons and
+	// stats as a team's are in a file, and the schools of files before
+	// schools were rows of teams (version 102, the old schools store): written
+	// after the pro teams, which are the only ones made from the file's
+	// teams.
+	schools: any[];
 };
+
+// Not a store anymore (schools are rows of teams), but can be in old league
+// files
+const LEGACY_SCHOOLS = "schools" as LeagueDBStoreNames;
 
 // Not a store anymore, but can be in old league files
 const LEGACY_COLLEGE_STATS = "collegeStats" as LeagueDBStoreNames;
@@ -580,6 +600,7 @@ const getSaveToDB = ({
 		teamHasRosterOrder: new Set(),
 		legacyCollegeStats: [],
 		legacySchoolSeasons: [],
+		schools: [],
 	};
 
 	let currentScheduleGid = maxGid ?? -1;
@@ -601,6 +622,22 @@ const getSaveToDB = ({
 		}
 		const key = row.key;
 		const value = row.value;
+
+		if (
+			key === "teams" &&
+			keptKeys.has("teams") &&
+			typeof value?.tid === "number" &&
+			isSchoolTid(value.tid)
+		) {
+			extraFromStream.schools.push(value);
+			return;
+		}
+		if (key === LEGACY_SCHOOLS) {
+			if (keptKeys.has(key) && isLegacySchool(value)) {
+				extraFromStream.schools.push(value);
+			}
+			return;
+		}
 
 		if (CUMULATIVE_OBJECTS.has(key) || key === "teams") {
 			// Currently skipped:
@@ -1788,6 +1825,40 @@ const adjustSeasonPlayer = (p: Partial<PlayerWithoutKey>) => {
 	}
 };
 
+// A league file's schools (rows of teams, or an old file's schools store),
+// with the seasons and team stats an export keeps on each team row, the
+// same as a pro team's (processTeamInfos): their rids kept only for a synced
+// league's file.
+export const addSchoolsFromFile = async (
+	schools: any[],
+	preserveAutoIncrementKeys: boolean,
+) => {
+	const teamSeasons: any[] = [];
+	const teamStats: any[] = [];
+	for (const value of schools) {
+		const { seasons, stats, ...row } = value;
+		if (typeof row.sid !== "number") {
+			row.sid = sidOfTid(row.tid);
+		}
+		const s = schoolTeamRow(row);
+		for (const ts of Array.isArray(seasons) ? seasons : []) {
+			teamSeasons.push({ ...ts, tid: s.tid });
+		}
+		for (const ts of Array.isArray(stats) ? stats : []) {
+			teamStats.push({ ...ts, tid: s.tid });
+		}
+		await idb.cache.schools.put(s);
+	}
+	applyTeamSeasonRidPolicy(teamSeasons, preserveAutoIncrementKeys);
+	applyTeamSeasonRidPolicy(teamStats, preserveAutoIncrementKeys);
+	for (const ts of teamSeasons) {
+		await idb.cache.teamSeasons.add(ts);
+	}
+	for (const ts of teamStats) {
+		await idb.cache.teamStats.add(ts);
+	}
+};
+
 const afterDBStream = async ({
 	activeTids,
 	db,
@@ -2153,6 +2224,13 @@ const afterDBStream = async ({
 	if (extraFromStream.legacyCollegeStats.length > 0) {
 		await applyLegacyCollegeStats(extraFromStream.legacyCollegeStats);
 	}
+
+	// The schools, rows of teams after the pro ones, and the seasons and stats
+	// a file keeps on them as on a team.
+	await addSchoolsFromFile(
+		extraFromStream.schools,
+		!!fromFile.hasSyncCheckpoint,
+	);
 
 	// Old schools' seasons as pro team seasons and team stats.
 	for (const old of extraFromStream.legacySchoolSeasons) {

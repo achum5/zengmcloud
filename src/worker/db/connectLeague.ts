@@ -106,6 +106,10 @@ import {
 	orphanCollegePostseasonGids,
 } from "../../common/collegePlayoffSeries.ts";
 import type { CollegePostseason } from "../../common/collegeTypes.ts";
+import {
+	isLegacySchool,
+	schoolTeamRow,
+} from "../../common/collegeSchoolRow.ts";
 
 export interface LeagueDB extends DBSchema {
 	allStars: {
@@ -169,11 +173,6 @@ export interface LeagueDB extends DBSchema {
 	recapReels: {
 		key: number;
 		value: RecapReelRow;
-	};
-	// The college level (collegeLevel/). Synced like any other store.
-	schools: {
-		key: number;
-		value: School;
 	};
 	// College statistical feats (collegeLevel/feats.ts), like playerFeats.
 	collegeFeats: {
@@ -855,15 +854,23 @@ const createCollegeFeatsStore = (db: IDBPDatabase<LeagueDB>) => {
 
 // The college level's stores (collegeLevel/).
 const createCollegeStores = (db: IDBPDatabase<LeagueDB>) => {
-	db.createObjectStore("schools", {
-		keyPath: "sid",
-	});
 	// (College games are in the games store, version 93; schools' seasons in
 	// teamSeasons and teamStats, version 94; the college schedule in the
 	// schedule store, version 95; college awards in the awards store,
-	// version 96.)
+	// version 96; schools in the teams store, version 102.)
 	createCollegeFeatsStore(db);
 };
+
+// The schools' own store of versions 83-101 (keyed by sid; now rows of the
+// teams store, common/collegeSchoolRow.ts).
+export const LEGACY_SCHOOLS = "schools";
+const legacySchoolsStore = (transaction: any) =>
+	transaction.objectStore(LEGACY_SCHOOLS) as IDBPObjectStore<
+		LeagueDB,
+		any,
+		"teams",
+		"versionchange"
+	>;
 
 // Players who played (or will play) college ball, by freshman season.
 const createSchoolYear0Index = (
@@ -2174,9 +2181,9 @@ const migrate = async ({
 		db.objectStoreNames.contains(LEGACY_SCHOOL_SEASONS as any)
 	) {
 		const schools = new Map<number, School>();
-		if (db.objectStoreNames.contains("schools")) {
-			for (const s of await transaction.objectStore("schools").getAll()) {
-				schools.set(s.sid, s);
+		if (db.objectStoreNames.contains(LEGACY_SCHOOLS as any)) {
+			for (const s of await legacySchoolsStore(transaction).getAll()) {
+				schools.set((s as any).sid, s as any);
 			}
 		}
 		const oldStore = transaction.objectStore(LEGACY_SCHOOL_SEASONS as any);
@@ -2323,8 +2330,8 @@ const migrate = async ({
 			| undefined;
 		if (postseason?.brackets) {
 			const cids = new Map<number, number>();
-			if (db.objectStoreNames.contains("schools")) {
-				for (const s of await transaction.objectStore("schools").getAll()) {
+			if (db.objectStoreNames.contains(LEGACY_SCHOOLS as any)) {
+				for (const s of await legacySchoolsStore(transaction).getAll()) {
 					cids.set((s as any).sid, (s as any).cid);
 				}
 			}
@@ -2382,10 +2389,10 @@ const migrate = async ({
 	// the coach's was on the school (common/collegeLineup.ts).
 	if (
 		oldVersion < 101 &&
-		db.objectStoreNames.contains("schools") &&
+		db.objectStoreNames.contains(LEGACY_SCHOOLS as any) &&
 		db.objectStoreNames.contains("players")
 	) {
-		const schoolsStore = transaction.objectStore("schools");
+		const schoolsStore = legacySchoolsStore(transaction);
 		const playersStore = transaction.objectStore("players");
 		let moved = 0;
 		for (const s of await schoolsStore.getAll()) {
@@ -2402,6 +2409,24 @@ const migrate = async ({
 			await schoolsStore.put(s);
 		}
 		loadLog(`v101 school lineups onto players: ${moved}`);
+	}
+
+	// Schools are rows of the pro teams store since version 102 (tid = the
+	// school's tid, common/collegeTypes.ts School), not a store of their own.
+	if (
+		oldVersion < 102 &&
+		db.objectStoreNames.contains(LEGACY_SCHOOLS as any) &&
+		db.objectStoreNames.contains("teams")
+	) {
+		const teamsStore = transaction.objectStore("teams");
+		const olds = await legacySchoolsStore(transaction).getAll();
+		for (const s of olds) {
+			if (isLegacySchool(s)) {
+				await teamsStore.put(schoolTeamRow(s) as any);
+			}
+		}
+		loadLog(`v102 schools onto teams: ${olds.length}`);
+		db.deleteObjectStore(LEGACY_SCHOOLS as any);
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

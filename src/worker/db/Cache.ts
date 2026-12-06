@@ -8,7 +8,9 @@ import {
 	isCollegeGid,
 	isSchoolTid,
 	SCHOOL_TID_OFFSET,
+	schoolTid,
 } from "../../common/college.ts";
+import { schoolTeamRow } from "../../common/collegeSchoolRow.ts";
 import { collegePlayoffKeyRange } from "../../common/collegePlayoffSeries.ts";
 import { idb } from "./index.ts";
 import cmp from "./cmp.ts";
@@ -59,6 +61,7 @@ import type {
 	CollegeGame,
 	CollegeScheduleGame,
 	School,
+	SchoolFields,
 } from "../../common/collegeTypes.ts";
 import type { SocialAccount } from "../../common/socialAccounts.ts";
 import type { IDBPDatabase, IDBPTransaction } from "@dumbmatter/idb";
@@ -101,7 +104,6 @@ export type Store =
 	| "teamStats"
 	| "teams"
 	| "trade"
-	| "schools"
 	| "collegeFeats";
 export type Index =
 	| "draftPicksBySeason"
@@ -143,14 +145,14 @@ export const STORES: Store[] = [
 	"teamStats",
 	"teams",
 	"trade",
-	"schools",
 	"collegeFeats",
 ];
 const AUTO_FLUSH_INTERVAL = 4000; // 4 seconds
 
-// SCHOOLS' ROWS (the college level): a school's season and its team stats are
-// rows of the pro teamSeasons and teamStats stores, tid = its school tid
-// (common/college.ts), saved exactly as a pro team's. The cache keeps them
+// SCHOOLS' ROWS (the college level): a school is a row of the pro teams
+// store, and its season and its team stats rows of the pro teamSeasons and
+// teamStats stores, tid = its school tid (common/college.ts), saved exactly
+// as a pro team's. The cache keeps them
 // apart from the pro rows, as it keeps college games apart (_collegeGames):
 // getAll, getAllByKey and every index read that doesn't name a school tid see
 // pro rows only, the way pro code (loops over a season's teams, standings,
@@ -159,9 +161,11 @@ const AUTO_FLUSH_INTERVAL = 4000; // 4 seconds
 // a school tid ([season, tid], [tid, season], [playoffs, tid], or a range
 // starting at one) reads the schools' rows. getAllSchools and schoolsByKey
 // read all of them.
-type SchoolRowStore = "teamSeasons" | "teamStats";
+// (teams: getAll, getAllByKey and so numTeams, teamInfoCache and every loop
+// over the teams are the pro teams; get by a school tid is the school.)
+type SchoolRowStore = "teamSeasons" | "teamStats" | "teams";
 const isSchoolRowStore = (store: Store): store is SchoolRowStore =>
-	store === "teamSeasons" || store === "teamStats";
+	store === "teamSeasons" || store === "teamStats" || store === "teams";
 
 // Where an index's key has the tid.
 const INDEX_TID_POS: Partial<Record<Index, number>> = {
@@ -545,13 +549,6 @@ export const storeInfos: Record<Store, StoreInfo> = {
 			},
 		],
 	},
-	// The college level (collegeLevel/). Empty in a league without it.
-	schools: {
-		pk: "sid",
-		pkType: "number",
-		autoIncrement: false,
-		getData: (tx) => tx.objectStore("schools").getAll(),
-	},
 	// Like playerFeats.
 	collegeFeats: {
 		pk: "fid",
@@ -725,6 +722,35 @@ export class StoreAPI<
 
 	clear(): Promise<void> {
 		return this.cache._clear(this.store);
+	}
+}
+
+// The schools (the college level): rows of the teams store on its school
+// shelf (see SCHOOL above), read and written by sid. Not a store of its
+// own: idb.cache.teams.get(schoolTid(sid)) is the same row.
+export class SchoolsAPI {
+	cache: Cache;
+
+	constructor(cache: Cache) {
+		this.cache = cache;
+	}
+
+	get(sid: number): Promise<School | undefined> {
+		return this.cache._get("teams", schoolTid(sid));
+	}
+
+	getAll(): Promise<School[]> {
+		return this.cache._getAllSchools("teams");
+	}
+
+	// Kept a whole team row (common/collegeSchoolRow.ts): tid from its sid,
+	// did its conference, a pro team's other fields filled in when missing.
+	put(s: SchoolFields): Promise<number | string> {
+		return this.cache._put("teams", schoolTeamRow(s));
+	}
+
+	delete(sid: number): Promise<void> {
+		return this.cache._delete("teams", schoolTid(sid));
 	}
 }
 
@@ -923,7 +949,8 @@ class Cache {
 
 	trade: StoreAPI<Trade, Trade, number>;
 
-	schools: StoreAPI<School, School, number>;
+	// The teams store's schools' rows, by sid (see SCHOOL above).
+	schools: SchoolsAPI;
 
 	collegeFeats: StoreAPI<PlayerFeatWithoutKey, PlayerFeat, number>;
 
@@ -932,7 +959,7 @@ class Cache {
 		this._data = {} as Record<Store, any>;
 		this._collegeGames = {};
 		this._collegeSchedule = {};
-		this._schoolRows = { teamSeasons: {}, teamStats: {} };
+		this._schoolRows = { teamSeasons: {}, teamStats: {}, teams: {} };
 		this._db = undefined;
 		this._deletes = {} as Record<Store, Set<number | string>>;
 		this._dirty = false;
@@ -971,7 +998,7 @@ class Cache {
 		this.schedule = new StoreAPI(this, "schedule");
 		this.scheduledEvents = new StoreAPI(this, "scheduledEvents");
 		this.seasonLeaders = new StoreAPI(this, "seasonLeaders");
-		this.schools = new StoreAPI(this, "schools");
+		this.schools = new SchoolsAPI(this);
 		this.collegeFeats = new StoreAPI(this, "collegeFeats");
 		this.teamSeasons = new StoreAPI(this, "teamSeasons");
 		this.teamStats = new StoreAPI(this, "teamStats");
@@ -1231,7 +1258,7 @@ class Cache {
 		}
 		this._collegeGames = {};
 		this._collegeSchedule = {};
-		this._schoolRows = { teamSeasons: {}, teamStats: {} };
+		this._schoolRows = { teamSeasons: {}, teamStats: {}, teams: {} };
 		this._dirtyIndexes = new Set();
 		this._dirty = false;
 		this._setStatus("empty");

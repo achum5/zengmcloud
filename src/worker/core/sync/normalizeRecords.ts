@@ -44,6 +44,10 @@ import type {
 } from "../../../common/collegeTypes.ts";
 import { collegeScheduleOfLegacy } from "../../../common/collegeBox.ts";
 import {
+	isLegacySchool,
+	schoolTeamRow,
+} from "../../../common/collegeSchoolRow.ts";
+import {
 	collegeTidOf,
 	isCollegeGid,
 	isSchoolTid,
@@ -193,6 +197,8 @@ const getCurrentRecord = async (pid: number) => {
 const LEGACY_COLLEGE_GAMES = "collegeGames";
 const LEGACY_COLLEGE_SCHEDULE = "collegeSchedule";
 const LEGACY_COLLEGE_AWARDS = "collegeAwards";
+// And its schools (its schools store, by sid): rows of teams.
+const LEGACY_SCHOOLS = "schools";
 const legacyCollegeChange = (change: SyncChange): SyncChange => {
 	const store = change.store as string;
 	if (store === LEGACY_COLLEGE_GAMES) {
@@ -204,6 +210,20 @@ const legacyCollegeChange = (change: SyncChange): SyncChange => {
 			store: "schedule" as const,
 			...(change.type === "put" && change.value
 				? { value: collegeScheduleOfLegacy(change.value as any) }
+				: {}),
+		} as SyncChange;
+	}
+	if (store === LEGACY_SCHOOLS) {
+		// Its schools (its schools store, by sid): rows of teams. A put of a
+		// school still carrying an old lineup keeps it until the next
+		// checkpoint or the school's next save (the lineup is on the
+		// players since version 101).
+		return {
+			...change,
+			store: "teams" as const,
+			...(typeof change.id === "number" ? { id: schoolTid(change.id) } : {}),
+			...(change.type === "put" && isLegacySchool(change.value)
+				? { value: schoolTeamRow({ ...change.value }) }
 				: {}),
 		} as SyncChange;
 	}
@@ -225,6 +245,7 @@ const LEGACY_COLLEGE_STORES = new Set([
 	LEGACY_COLLEGE_GAMES,
 	LEGACY_COLLEGE_SCHEDULE,
 	LEGACY_COLLEGE_AWARDS,
+	LEGACY_SCHOOLS,
 ]);
 const renameLegacyCollegeGames = (changes: SyncChange[]) =>
 	changes.some((change) => LEGACY_COLLEGE_STORES.has(change.store as string))
@@ -523,6 +544,19 @@ export const upgradeLegacySnapshotStores = (
 		for (const s of stores.schools as any[]) {
 			if (isLegacySchoolLineup(s)) {
 				moveLegacySchoolLineup(s, rosters.get(schoolTid(s.sid)) ?? []);
+			}
+		}
+	}
+
+	// Schools an older build kept in a store of their own (before version
+	// 102): rows of teams (common/collegeSchoolRow.ts).
+	const schools = stores[LEGACY_SCHOOLS];
+	delete stores[LEGACY_SCHOOLS];
+	if (Array.isArray(schools) && schools.length > 0) {
+		const teams = (stores.teams ??= []) as any[];
+		for (const s of schools) {
+			if (isLegacySchool(s)) {
+				teams.push(schoolTeamRow(s));
 			}
 		}
 	}

@@ -698,15 +698,12 @@ const TeamDayStage = ({
 			// (Somebody else's floor: theirs, and their baskets - none of its
 			// own building's.)
 			const host = parts.hostOf?.({ made, day });
-			// (A gym's court: a college floor - a lesser place than the
-			// arena's. See gymScene.ts practiceCourt.)
-			const floor = parts.court
+			// (A college's gym on the road: a college floor. At home, the
+			// team's own court. See gymScene.ts practiceCourt.)
+			const floor = host
 				? {
 						collegeFloor: true,
-						court: practiceCourt(
-							host ? host.court : made.team.court,
-							host ? host.colors : made.team.colors,
-						),
+						court: practiceCourt(host.court, host.colors),
 					}
 				: {};
 			return {

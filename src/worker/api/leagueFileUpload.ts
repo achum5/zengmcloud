@@ -4,7 +4,7 @@ import { JSONParseStream, type JSONPath } from "json-web-streams";
 import schema from "../../../build/files/league-schema.json";
 import { helpers, toUIWithoutWaiting } from "../util/index.ts";
 import type { Conditions } from "../../common/types.ts";
-import { isCollegeGid } from "../../common/college.ts";
+import { isCollegeGid, isSchoolTid } from "../../common/college.ts";
 import { fetchUserURL } from "../../common/fetchUserURL.ts";
 import {
 	DEFAULT_TEAM_COLORS,
@@ -17,11 +17,11 @@ import {
 } from "../core/league/leagueFileObjects.ts";
 
 // releasedPlayers is only in old league files, from before p.contracts;
-// collegeGames, collegeStats, schoolSeasons, collegeSchedule and
-// collegeAwards only in ones from before college games, stat lines, schools'
-// seasons, the college schedule and college awards were saved in the games
-// store, p.stats, teamSeasons/teamStats, the schedule store and the awards
-// store.
+// collegeGames, collegeStats, schoolSeasons, collegeSchedule,
+// collegeAwards and schools only in ones from before college games, stat
+// lines, schools' seasons, the college schedule, college awards and schools
+// were saved in the games store, p.stats, teamSeasons/teamStats, the
+// schedule store, the awards store and the teams store.
 type LeagueFileKey =
 	| LeagueDBStoreNames
 	| CumulativeObjects
@@ -30,7 +30,8 @@ type LeagueFileKey =
 	| "collegeStats"
 	| "schoolSeasons"
 	| "collegeSchedule"
-	| "collegeAwards";
+	| "collegeAwards"
+	| "schools";
 
 export const parseJSON = () => {
 	// This is an object rather than an array so we can easily confirm that all LeagueDBStoreNames are present
@@ -257,6 +258,12 @@ const getBasicInfo = async ({
 		if (cumulative) {
 			(basicInfo as any)[key] = value;
 		} else if (key === "teams") {
+			// A school's row (the college level) isn't one of the league's
+			// teams: createStream adds the schools after them.
+			if (isSchoolTid(value?.tid)) {
+				continue;
+			}
+
 			if (!basicInfo.teams) {
 				basicInfo.teams = [];
 			}

@@ -481,6 +481,7 @@ import {
 	createdPlayerYear0,
 	isCollegeGid,
 	isSchoolTid,
+	SCHOOL_TID_OFFSET,
 	sidOfTid,
 	statsRowsAt,
 } from "../../common/college.ts";
@@ -1365,7 +1366,10 @@ const deleteOldData = async (options: {
 			}
 		}
 
-		for await (const cursor of tx.objectStore("teams")) {
+		// (Pro teams: schools' rows come after them.)
+		for await (const cursor of tx
+			.objectStore("teams")
+			.iterate(IDBKeyRange.upperBound(SCHOOL_TID_OFFSET, true))) {
 			const t = cursor.value;
 			t.retiredJerseyNumbers = [];
 			await cursor.update(t);

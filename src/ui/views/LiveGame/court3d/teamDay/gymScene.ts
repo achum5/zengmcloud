@@ -868,10 +868,11 @@ export const gymDress = (
 	return next;
 };
 
-// ITS FLOOR: a practice court, not the arena's - laid out as a college floor
-// (see courtMarks.ts), the team's color in the lane and round the edges
-// unless its court has its own; its wood, colors and logo, none of the arena
-// floor's pictures (a floor picture has the pro lines in it).
+// A COLLEGE'S FLOOR, for the road gym (see roadGymScene.ts): laid out as a
+// college floor (see courtMarks.ts), the school's color in the lane and
+// round the edges unless its court has its own; its wood, colors and logo,
+// none of an arena floor's pictures (a floor picture has the pro lines in
+// it). The team's own gym at home keeps the team's own court.
 const PRACTICE_KEEPS = [
 	"floor",
 	"floorPattern",
@@ -897,6 +898,15 @@ export const practiceCourt = (
 		if (court?.[k] !== undefined && court[k] !== "") {
 			(out as Record<string, unknown>)[k] = court[k];
 		}
+	}
+	// (Lines the lane's own color would be lost on it: white, as on a
+	// college floor.)
+	if (
+		out.lines &&
+		out.paint &&
+		out.lines.toLowerCase() === out.paint.toLowerCase()
+	) {
+		delete out.lines;
 	}
 	return out;
 };
