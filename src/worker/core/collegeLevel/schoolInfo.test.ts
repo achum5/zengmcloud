@@ -3,7 +3,11 @@ import { realSchoolInfoSchema } from "../../../common/types.ts";
 import { schoolLogo } from "../../../common/collegeLogo.ts";
 import { COLLEGE_CONFERENCES } from "../../../common/collegeSchools.ts";
 import { makeSchools } from "./setup.ts";
-import { applySchoolInfoTo, putSchoolLooks } from "./schoolInfo.ts";
+import {
+	applySchoolInfoTo,
+	collegeTourneyNamesOf,
+	putSchoolLooks,
+} from "./schoolInfo.ts";
 
 describe("School Info", () => {
 	test("built-in conferences show made-up names; the file's real keys bring the real ones back", () => {
@@ -192,6 +196,43 @@ describe("School Info", () => {
 		expect(
 			realSchoolInfoSchema.safeParse({
 				schools: { X: { jerseySkins: { home: "nope" } } },
+			}).success,
+		).toBe(false);
+	});
+});
+
+describe("School Info tournament names", () => {
+	test("kept by the schema; a conference's tournament put on it", () => {
+		const { schools, confs } = makeSchools();
+		const sec = COLLEGE_CONFERENCES.findIndex((c) => c.key === "SEC");
+		const info = realSchoolInfoSchema.parse({
+			conferences: { SEC: { name: "Southeastern", tourney: "SEC Tournament" } },
+			tourneyNames: {
+				national: "NCAA Tournament",
+				regions: ["East", "West", "South", "Midwest"],
+				rounds: { national: ["National Championship", "Final Four"] },
+				bug: { national: "NCAA {region} {round}" },
+				events: [{ name: "Maui", size: 8, when: "feast" }],
+				challenges: [{ confs: ["ACC", "SEC"], name: "ACC/SEC Challenge" }],
+			},
+		});
+		applySchoolInfoTo(info, schools, confs);
+		expect(confs[sec]!.tourney).toBe("SEC Tournament");
+		expect(collegeTourneyNamesOf(info)).toEqual({
+			regions: ["East", "West", "South", "Midwest"],
+			rounds: { national: ["National Championship", "Final Four"] },
+			bug: { national: "NCAA {region} {round}" },
+			events: [{ name: "Maui", size: 8, when: "feast" }],
+			challenges: [{ confs: ["ACC", "SEC"], name: "ACC/SEC Challenge" }],
+		});
+		expect(
+			collegeTourneyNamesOf(
+				realSchoolInfoSchema.parse({ tourneyNames: { national: "X" } }),
+			),
+		).toBeUndefined();
+		expect(
+			realSchoolInfoSchema.safeParse({
+				tourneyNames: { events: [{ name: "Six", size: 6 }] },
 			}).success,
 		).toBe(false);
 	});

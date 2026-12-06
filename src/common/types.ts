@@ -41,6 +41,7 @@ import type { LiveGameChatMessage } from "./liveGameChat.ts";
 import type { RecapReel } from "./recapReel.ts";
 import type { TickerItem } from "./ticker.ts";
 import type { CollegeNetwork } from "./collegeNetworks.ts";
+import type { CollegeTourneyNames } from "./collegeTourneyNames.ts";
 import type * as views from "../worker/views/index.ts";
 
 import {
@@ -1405,6 +1406,10 @@ export type GameAttributesLeague = {
 	// with a 12-game opening round, Alex 12-04; 68, 65, 64 the older ones).
 	collegeTourneyName: string;
 	collegeTourneyTeams: number;
+	// The rest of what a School Info file calls the tournaments, their rounds
+	// and regions, the events and challenges (common/collegeTourneyNames.ts);
+	// unset, the game's own.
+	collegeTourneyNames?: CollegeTourneyNames;
 	// The second tournament for the best teams left out (0 teams: none).
 	collegeSecondTourneyName: string;
 	collegeSecondTourneyTeams: number;
@@ -3230,9 +3235,8 @@ type PlayerFormatOptionValue<
 	Key extends keyof PlayerFormatOptions,
 	Default,
 > = Key extends keyof Options
-	?
-			| Exclude<Options[Key], undefined>
-			| (undefined extends Options[Key] ? Default : never)
+	? | Exclude<Options[Key], undefined>
+		| (undefined extends Options[Key] ? Default : never)
 	: Default;
 
 type PlayerFilteredWithSeasonType<
@@ -4797,6 +4801,13 @@ export type RealTeamInfo = z.infer<typeof realTeamInfoSchema>;
 // keyed by its built-in abbreviation. Put on a league by League Settings'
 // Apply School Info (collegeLevel/schoolInfo.ts), never built in
 // (licensing).
+const collegeTourneyRoundsSchema = z.object({
+	national: z.array(z.string()).exactOptional(),
+	second: z.array(z.string()).exactOptional(),
+	conf: z.array(z.string()).exactOptional(),
+	event: z.array(z.string()).exactOptional(),
+});
+
 export const realSchoolInfoSchema = z.object({
 	schools: z
 		.record(
@@ -4854,14 +4865,46 @@ export const realSchoolInfoSchema = z.object({
 					.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)])
 					.exactOptional(),
 				imgURL: z.string().exactOptional(),
+				// Its tournament's name.
+				tourney: z.string().exactOptional(),
 			}),
 		)
 		.exactOptional(),
-	// League Settings' tournament names.
+	// League Settings' tournament names, and the rest of what the college
+	// level calls its tournaments and events (common/collegeTourneyNames.ts).
 	tourneyNames: z
 		.object({
 			national: z.string().exactOptional(),
 			second: z.string().exactOptional(),
+			regions: z.array(z.string()).length(4).exactOptional(),
+			rounds: collegeTourneyRoundsSchema.exactOptional(),
+			bug: z
+				.object({
+					national: z.string().exactOptional(),
+					second: z.string().exactOptional(),
+					conf: z.string().exactOptional(),
+					event: z.string().exactOptional(),
+					challenge: z.string().exactOptional(),
+				})
+				.exactOptional(),
+			bugRounds: collegeTourneyRoundsSchema.exactOptional(),
+			events: z
+				.array(
+					z.object({
+						name: z.string(),
+						size: z.union([z.literal(4), z.literal(8)]),
+						when: z.enum(["early", "feast", "xmas"]).exactOptional(),
+					}),
+				)
+				.exactOptional(),
+			challenges: z
+				.array(
+					z.object({
+						confs: z.tuple([z.string(), z.string()]),
+						name: z.string(),
+					}),
+				)
+				.exactOptional(),
 		})
 		.exactOptional(),
 	// TV networks for college games, each with its score bug (see

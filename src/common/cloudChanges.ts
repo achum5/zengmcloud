@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1115,
+		date: "2026-12-06",
+		text: "College: the real School Info file now names every tournament and event: each conference's tournament (SEC Tournament, Big East Tournament...), the NCAA Tournament's rounds and regions (Opening Round, Sweet 16, Final Four...), the NIT's rounds, the early-season events (Maui Invitational, Battle 4 Atlantis, Players Era...) on their real weeks, and the conference challenges. Apply School Info renames this season's too. The TV strip on a college game names the event and round again.",
+	},
+	{
 		n: 1114,
 		date: "2026-12-06",
 		text: "3D games: blocks look and play more like real ones. A blocked layup now drops softly off the hand near the rim instead of being fired out, and a blocked jumper flies on up and out the way real swats do. The blocker's arm swings on through the ball and both arms come down to his sides as he lands, instead of staying stuck out in front, and the blocker and the shooter go after the loose ball right away. Chase-down blockers also come up a little wider beside the shooter instead of brushing through him.",

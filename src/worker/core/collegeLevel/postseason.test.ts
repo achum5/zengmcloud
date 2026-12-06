@@ -92,3 +92,43 @@ test("ladder brackets: top 4 straight to the quarterfinals", () => {
 		Array.from({ length: 15 }, (_, i) => i + 1),
 	);
 });
+
+test("a School Info file's events: its names, sizes and weeks, best schools to the first", () => {
+	resetG();
+	const { confs, schools } = makeSchools();
+	g.setWithoutSavingToDB("collegeConfs", confs);
+	g.setWithoutSavingToDB("collegeTourneyNames", {
+		events: [
+			{ name: "Big Island Invitational", size: 8, when: "feast" },
+			{ name: "Harbor Duo", size: 4, when: "early" },
+			{ name: "Holiday Eight", size: 8, when: "xmas" },
+			{ name: "Holiday Four", size: 4, when: "xmas" },
+		],
+	});
+	const { brackets } = makeEvents(schools, 2026);
+	const { thanksgiving, noGames } = collegeCalendar(2026);
+	const xmasWeek = Math.min(...noGames) - 6;
+	assert.deepEqual(
+		brackets.map((b) => [b.name, b.rounds[0]!.length * 2]),
+		[
+			["Big Island Invitational", 8],
+			["Harbor Duo", 4],
+			["Holiday Eight", 8],
+			["Holiday Four", 4],
+		],
+	);
+	const days = (i: number) => brackets[i]!.rounds.map((r) => r[0]!.day);
+	assert.isTrue(days(0).every((d) => Math.abs(d - thanksgiving) <= 3));
+	assert.isTrue(days(1).every((d) => d < thanksgiving - 3));
+	assert.isTrue(days(2).every((d) => d >= xmasWeek && d < xmasWeek + 6));
+	assert.isTrue(days(3).every((d) => d >= xmasWeek && d < xmasWeek + 6));
+	const prestige = new Map(schools.map((s) => [s.sid, s.prestige]));
+	const mean = (i: number) => {
+		const sids = brackets[i]!.rounds[0]!.flatMap((game) =>
+			game.slots.map((slot) => slot.sid!),
+		);
+		return sids.reduce((sum, sid) => sum + prestige.get(sid)!, 0) / sids.length;
+	};
+	assert.isAbove(mean(0), mean(2));
+	g.setWithoutSavingToDB("collegeTourneyNames", undefined);
+});

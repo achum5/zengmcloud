@@ -28,6 +28,9 @@ export type CollegeConf = {
 	tier: 1 | 2 | 3 | 4;
 	// Its logo (Manage Confs), if it has one.
 	imgURL?: string;
+	// Its tournament's name, if not "<name> Tournament" (a School Info
+	// file's, common/collegeTourneyNames.ts).
+	tourney?: string;
 	// Added by a School Info file: its key there, so pressing Apply School
 	// Info again finds it.
 	key?: string;

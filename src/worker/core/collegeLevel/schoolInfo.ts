@@ -8,6 +8,8 @@ import { getMetaAttribute } from "../../db/metaAttributes.ts";
 import { g } from "../../util/index.ts";
 import { league } from "../index.ts";
 import { rivalriesFromFile } from "./rivalries.ts";
+import { renameSeasonTournaments } from "./postseason.ts";
+import type { CollegeTourneyNames } from "../../../common/collegeTourneyNames.ts";
 import { parseCollegeNetworks } from "../../../common/collegeNetworks.ts";
 import {
 	applyCollegeNetworks,
@@ -41,7 +43,7 @@ const SCHOOL_FIELDS = [
 	"arena",
 ] as const;
 
-const CONF_FIELDS = ["name", "abbrev", "tier", "imgURL"] as const;
+const CONF_FIELDS = ["name", "abbrev", "tier", "imgURL", "tourney"] as const;
 
 const BUILT_IN_CONF_ABBREVS = COLLEGE_CONFERENCES.map((conf) => conf.key);
 
@@ -179,6 +181,17 @@ export const putSchoolLooks = async (
 	return { changed, letGo };
 };
 
+// What the file calls the tournaments' rounds and regions, the events and
+// challenges (common/collegeTourneyNames.ts): undefined, the game's own.
+export const collegeTourneyNamesOf = (
+	info: RealSchoolInfo,
+): CollegeTourneyNames | undefined => {
+	const { national, second, ...rest } = info.tourneyNames ?? {};
+	return Object.keys(rest).length > 0
+		? (rest as CollegeTourneyNames)
+		: undefined;
+};
+
 // How many of this league's schools and conferences the file lists.
 export const schoolInfoListed = async () => {
 	if (!g.get("collegeLevel")) {
@@ -251,10 +264,11 @@ export const applySchoolInfo = async (info?: RealSchoolInfo) => {
 		await league.setGameAttributes({ collegeRivalries: list });
 	}
 	const { national, second } = info.tourneyNames ?? {};
-	if (national || second) {
+	if (info.tourneyNames) {
 		await league.setGameAttributes({
 			...(national ? { collegeTourneyName: national } : {}),
 			...(second ? { collegeSecondTourneyName: second } : {}),
+			collegeTourneyNames: collegeTourneyNamesOf(info),
 		});
 	}
 	if (changedSchools.length > 0 || changedConfs > 0) {
@@ -263,6 +277,9 @@ export const applySchoolInfo = async (info?: RealSchoolInfo) => {
 			schoolInfoCache: schoolInfoCacheOf(schools),
 		});
 	}
+	// This season's tournaments and events go by the names now too (past
+	// seasons keep theirs).
+	await renameSeasonTournaments(g.get("season"));
 	// Its TV networks' score bugs, for college games.
 	const networks = await putCollegeNetworks(info, { again: true });
 	return {

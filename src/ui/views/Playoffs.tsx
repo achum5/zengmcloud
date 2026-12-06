@@ -465,9 +465,8 @@ export const OpeningRound = ({
 	</div>
 );
 
-// (Not the NCAA's trademarked name for it.)
-const SEMIFINALS = "Semifinals";
-export const OPENING_ROUND = "Opening Round";
+// (The game's own names: "Semifinals", not the NCAA's trademarked one;
+// a School Info file's otherwise, the view's tabNames.)
 const CONFERENCES = "Conferences";
 const EARLY_SEASON = "Early Season";
 
@@ -565,6 +564,7 @@ const ChampionsTable = ({
 
 const CollegePlayoffs = ({
 	nationalName,
+	tabNames,
 	projected,
 	season,
 	tournaments,
@@ -580,6 +580,7 @@ const CollegePlayoffs = ({
 		.filter((t) => t.kind === "event")
 		.sort((a, b) => a.name.localeCompare(b.name));
 	const name = national?.name ?? nationalName;
+	const { opening: OPENING_ROUND, semifinals: SEMIFINALS } = tabNames;
 
 	useTitleBar({
 		title: name,

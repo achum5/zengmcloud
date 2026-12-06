@@ -1,13 +1,14 @@
 import {
+	collegeRegionNames,
+	nationalTabNames,
+} from "../../common/collegeTourneyNames.ts";
+import {
 	collegeDayDate,
 	collegeSeedLine,
 	schoolTid,
 } from "../../common/college.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
-import {
-	collegePlayoffRow,
-	REGION_NAMES,
-} from "../../common/collegePlayoffSeries.ts";
+import { collegePlayoffRow } from "../../common/collegePlayoffSeries.ts";
 import { editionDays, teamSheets } from "../core/collegeLevel/bracketology.ts";
 import { bracketOfPlaced } from "../core/collegeLevel/postseason.ts";
 import {
@@ -111,7 +112,7 @@ const schoolBracketology = async (editionIn: number | "latest") => {
 		...teamRow(sid),
 		overall: i + 1,
 		seed,
-		regionName: REGION_NAMES[region] ?? "",
+		regionName: collegeRegionNames(g.get("collegeTourneyNames"))[region] ?? "",
 		auto: autos.has(sid),
 		opening:
 			edition.field.filter(([, r, s]) => r === region && s === seed).length > 1,
@@ -252,6 +253,7 @@ const schoolBracketology = async (editionIn: number | "latest") => {
 		conferences,
 		grade,
 		userTid,
+		tabNames: nationalTabNames(g.get("collegeTourneyNames")),
 	};
 };
 

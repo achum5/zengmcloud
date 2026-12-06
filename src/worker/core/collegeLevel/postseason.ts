@@ -26,12 +26,18 @@ import {
 
 export { bracketOrder, REGION_NAMES, REGION_ORDER, REGIONS_DOWN };
 import {
+	collegeRegionNames,
+	confTourneyName,
+	type CollegeEventWhen,
+} from "../../../common/collegeTourneyNames.ts";
+import {
 	collegeCalendar,
 	confProfile,
 	confTourneyDays,
 	confTourneyRounds,
 	type CollegeCalendar,
 } from "./calendar.ts";
+import { confMainStart } from "./leaguePlay.ts";
 import { finalPoll } from "./polls.ts";
 import {
 	getCollegeGame,
@@ -264,29 +270,46 @@ const eventRounds = (sids: number[], days: number[]): BracketGame[][] => {
 // style), or Mon-Tue-Thu; some the weekend before; 4 teams two nights,
 // a few in the two weeks before that and in the week before Christmas.
 // Thanksgiving Day itself has only a few games.
-const eventNights = (calendar: CollegeCalendar, size: number): number[] => {
+const eventNights = (
+	calendar: CollegeCalendar,
+	size: number,
+	// A School Info file's event: the week before Feast Week (or earlier),
+	// Feast Week, the week before Christmas.
+	when?: CollegeEventWhen,
+): number[] => {
 	const tg = calendar.thanksgiving;
 	const xmasWeek = Math.min(...calendar.noGames) - 6;
-	const options: { days: number[]; share: number }[] =
+	const all: { days: number[]; share: number; when: CollegeEventWhen }[] =
 		size === 8
 			? [
-					{ days: [tg - 3, tg - 2, tg - 1], share: 4 },
-					{ days: [tg - 1, tg + 1, tg + 3], share: 3 },
-					{ days: [tg + 1, tg + 2, tg + 3], share: 1 },
-					{ days: [tg - 3, tg - 2, tg], share: 1 },
-					{ days: [tg - 6, tg - 5, tg - 4], share: 2 },
+					{ days: [tg - 3, tg - 2, tg - 1], share: 4, when: "feast" },
+					{ days: [tg - 1, tg + 1, tg + 3], share: 3, when: "feast" },
+					{ days: [tg + 1, tg + 2, tg + 3], share: 1, when: "feast" },
+					{ days: [tg - 3, tg - 2, tg], share: 1, when: "feast" },
+					{ days: [tg - 6, tg - 5, tg - 4], share: 2, when: "early" },
+					// (Only a file's December event: Frisco, Honolulu.)
+					{
+						days: [xmasWeek, xmasWeek + 1, xmasWeek + 3],
+						share: 0,
+						when: "xmas",
+					},
 				]
 			: [
-					{ days: [tg - 3, tg - 2], share: 3 },
-					{ days: [tg - 2, tg - 1], share: 2 },
-					{ days: [tg + 1, tg + 2], share: 2 },
-					{ days: [tg + 2, tg + 3], share: 1 },
-					{ days: [tg - 7, tg - 6], share: 2 },
-					{ days: [tg - 6, tg - 4], share: 1 },
-					{ days: [tg - 14, tg - 13], share: 1 },
-					{ days: [tg - 13, tg - 11], share: 1 },
-					{ days: [xmasWeek, xmasWeek + 1], share: 1 },
+					{ days: [tg - 3, tg - 2], share: 3, when: "feast" },
+					{ days: [tg - 2, tg - 1], share: 2, when: "feast" },
+					{ days: [tg + 1, tg + 2], share: 2, when: "feast" },
+					{ days: [tg + 2, tg + 3], share: 1, when: "feast" },
+					{ days: [tg - 7, tg - 6], share: 2, when: "early" },
+					{ days: [tg - 6, tg - 4], share: 1, when: "early" },
+					{ days: [tg - 14, tg - 13], share: 1, when: "early" },
+					{ days: [tg - 13, tg - 11], share: 1, when: "early" },
+					{ days: [xmasWeek, xmasWeek + 1], share: 1, when: "xmas" },
 				];
+	const options = when
+		? all
+				.filter((o) => o.when === when)
+				.map((o) => ({ ...o, share: o.share || 1 }))
+		: all;
 	let r = Math.random() * options.reduce((sum, o) => sum + o.share, 0);
 	for (const option of options) {
 		r -= option.share;
@@ -316,39 +339,82 @@ export const makeEvents = (
 		.map(({ s }) => s);
 	const n = Math.floor(chosen.length / 4) * 4;
 	const pool = chosen.slice(0, n);
-	const sizes: number[] = [];
-	const eights = Math.min(MAX_EIGHT_TEAM_EVENTS, Math.floor(n / 8));
-	for (let i = 0; i < eights; i++) {
-		sizes.push(8);
-	}
-	for (let left = n - 8 * eights; left >= 4; left -= 4) {
-		sizes.push(4);
+	// A School Info file's events (most prestigious first), else the game's
+	// own: as many 8-school ones as fit (up to 12), the rest of 4.
+	const fileEvents = g.get("collegeTourneyNames")?.events ?? [];
+	const plan: { size: number; name: string; when?: CollegeEventWhen }[] =
+		fileEvents.filter((e) => e.size === 4 || e.size === 8);
+	if (plan.length === 0) {
+		const eights = Math.min(MAX_EIGHT_TEAM_EVENTS, Math.floor(n / 8));
+		for (let i = 0; i < eights; i++) {
+			plan.push({ size: 8, name: "" });
+		}
+		for (let left = n - 8 * eights; left >= 4; left -= 4) {
+			plan.push({ size: 4, name: "" });
+		}
+		for (const [i, event] of plan.entries()) {
+			event.name = EVENT_NAMES[i % EVENT_NAMES.length]!;
+		}
 	}
 
 	const brackets: CollegeBracket[] = [];
 	const calendar = collegeCalendar(season);
 	const eventDays = new Map<number, number[]>();
-	for (const [i, size] of sizes.entries()) {
+	// A conference whose league play has a night in or next to an event's
+	// isn't in it (the week before Christmas: the Big East's early rounds,
+	// the travel-partner leagues' first weekend).
+	const confs = g.get("collegeConfs") ?? [];
+	const confSize = new Map<number, number>();
+	for (const s of schools) {
+		confSize.set(s.cid, (confSize.get(s.cid) ?? 0) + 1);
+	}
+	const profiles = new Map<number, ReturnType<typeof confProfile>>();
+	const leagueBusy = (cid: number, days: number[]) => {
+		let profile = profiles.get(cid);
+		if (!profile) {
+			const conf = confs.find((c) => c.cid === cid);
+			profile = confProfile(conf, confSize.get(cid) ?? 0);
+			profiles.set(cid, profile);
+		}
+		const from = Math.min(...days) - 1;
+		const to = Math.max(...days) + 1;
+		return (
+			confMainStart(calendar, profile) <= to + (profile.pods ? 14 : 0) ||
+			(profile.early ?? []).some((round) =>
+				round.some((d) => {
+					const day = calendar.thanksgiving + d;
+					return day >= from && day <= to;
+				}),
+			)
+		);
+	};
+	for (const [i, { size, name, when }] of plan.entries()) {
+		const days = eventNights(calendar, size, when);
 		const picked: typeof pool = [];
-		for (let j = 0; j < pool.length && picked.length < size; j++) {
-			const s = pool[j]!;
-			if (!picked.some((other) => other.cid === s.cid)) {
+		for (const s of pool) {
+			if (picked.length === size) {
+				break;
+			}
+			if (
+				!picked.some((other) => other.cid === s.cid) &&
+				!leagueBusy(s.cid, days)
+			) {
 				picked.push(s);
-				pool.splice(j, 1);
-				j -= 1;
 			}
 		}
 		if (picked.length < size) {
-			// Not enough schools from different conferences left: no more
-			// events (the rest play a normal non-conference schedule).
-			break;
+			// Not enough schools from different conferences left: not this
+			// one (the rest play a normal non-conference schedule).
+			continue;
+		}
+		for (const s of picked) {
+			pool.splice(pool.indexOf(s), 1);
 		}
 		picked.sort((a, b) => b.prestige - a.prestige);
-		const days = eventNights(calendar, size);
 		brackets.push({
 			id: `event-${i}`,
 			kind: "event",
-			name: EVENT_NAMES[i % EVENT_NAMES.length]!,
+			name,
 			rounds: eventRounds(
 				picked.map((s) => s.sid),
 				days,
@@ -463,7 +529,7 @@ export const ladderSlots = (n: number, numRounds: number) => {
 
 // A conference's tournament, made once its regular season is over.
 const makeConfTourney = async (
-	conf: { cid: number; name: string; tier: 1 | 2 | 3 | 4 },
+	conf: { cid: number; name: string; tier: 1 | 2 | 3 | 4; tourney?: string },
 	season: number,
 	scores: Map<number, number>,
 	afterDay: number,
@@ -489,7 +555,7 @@ const makeConfTourney = async (
 	const bracket: CollegeBracket = {
 		id: `conf-${conf.cid}`,
 		kind: "confTourney",
-		name: `${conf.name} Tournament`,
+		name: confTourneyName(conf),
 		cid: conf.cid,
 		rounds: [],
 	};
@@ -721,7 +787,7 @@ export const bracketOfPlaced = (
 		id: "national",
 		kind: "ncaa",
 		name: g.get("collegeTourneyName") || "National Tournament",
-		regions: REGION_NAMES,
+		regions: collegeRegionNames(g.get("collegeTourneyNames")),
 		rounds: [openingRound, first, ...later],
 	};
 	return bracket;
@@ -1542,4 +1608,57 @@ export const advancePostseason = async (today?: number) => {
 		);
 	}
 	return scheduled;
+};
+
+// A season's tournaments called what this league calls them now (a School
+// Info file just put on): the national and second tournaments, the
+// national's regions, each conference's tournament, and the early-season
+// events - a file's events in its order, 8-school and 4-school ones apart
+// (the first of each size got the best schools, as a file's first event
+// does). Awards already given keep the name they were given under.
+export const renameSeasonTournaments = async (season: number) => {
+	const names = g.get("collegeTourneyNames");
+	const confs = g.get("collegeConfs") ?? [];
+	const fileEvents = names?.events ?? [];
+	const eventRows = (await getCollegeSeasonTournaments(season))
+		.filter((row) => row.college.kind === "event")
+		.sort((a, b) => a.season - b.season);
+	const eventName = new Map<CollegePlayoffSeries, string>();
+	// (Events already made from the file keep their names.)
+	const taken = new Set(eventRows.map((row) => row.college.name));
+	for (const size of [4, 8]) {
+		const named = fileEvents.filter(
+			(e) => e.size === size && !taken.has(e.name),
+		);
+		const rows = eventRows.filter(
+			(row) =>
+				(row.series[0]?.length ?? 0) * 2 === size &&
+				!fileEvents.some((e) => e.name === row.college.name),
+		);
+		for (const [i, row] of rows.entries()) {
+			if (named[i]) {
+				eventName.set(row, named[i].name);
+			}
+		}
+	}
+	for (const row of await getCollegeSeasonTournaments(season)) {
+		const info = row.college;
+		const before = JSON.stringify([info.name, info.regions]);
+		if (info.kind === "ncaa") {
+			info.name = g.get("collegeTourneyName") || info.name;
+			info.regions = collegeRegionNames(names);
+		} else if (info.kind === "nit") {
+			info.name = g.get("collegeSecondTourneyName") || info.name;
+		} else if (info.kind === "confTourney") {
+			const conf = confs.find((c) => c.cid === info.cid);
+			if (conf) {
+				info.name = confTourneyName(conf);
+			}
+		} else {
+			info.name = eventName.get(row) ?? info.name;
+		}
+		if (JSON.stringify([info.name, info.regions]) !== before) {
+			await idb.cache.playoffSeries.put(row);
+		}
+	}
 };

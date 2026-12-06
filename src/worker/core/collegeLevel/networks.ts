@@ -8,6 +8,19 @@ import {
 	pollWeekRanks,
 	type CollegeGameKind,
 } from "../../../common/collegeTypes.ts";
+import {
+	REGIONS_DOWN,
+	type CollegePlayoffSeries,
+} from "../../../common/collegePlayoffSeries.ts";
+import {
+	collegeBugText,
+	collegeRoundName,
+	placingName,
+	TOURNEY_KEY_OF_KIND,
+	type CollegeTourneyNames,
+} from "../../../common/collegeTourneyNames.ts";
+import { getCollegeSeasonTournaments } from "./read.ts";
+import { isChallengeNight } from "./schedule.ts";
 import { networksIn } from "../../../common/nationalBroadcasts.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
@@ -68,62 +81,99 @@ export const collegeBroadcastOf = async (game: {
 	}
 };
 
-// A round of a bracket by how far from its last it is (0 the last).
-const roundName = (kind: string, fromLast: number, numRounds: number) => {
-	if (kind === "ncaa") {
-		return (
-			[
-				"National Championship",
-				"National Semifinal",
-				"Regional Final",
-				"Regional Semifinal",
-				"Second Round",
-				"First Round",
-			][fromLast] ?? "Opening Round"
-		);
-	}
-	return (
-		["Championship", "Semifinal", "Quarterfinal"][fromLast] ??
-		(fromLast === numRounds - 1 ? "First Round" : "Second Round")
-	);
-};
-
 // WHAT KIND OF GAME IT IS, as a broadcast's strip says it: an event's or
-// tournament's name and round, a conference's league play, or a game out of
-// conference.
+// tournament's name, region and round (a School Info file's names and
+// line, common/collegeTourneyNames.ts), a conference challenge, a
+// conference's league play, or a game out of conference.
 export const collegeBugLine = async (game: {
 	gid: number;
 	season: number;
+	day?: number;
 	kind?: CollegeGameKind;
 	teams: { tid: number }[];
 }): Promise<string> => {
-	const post = g.get("collegePostseason");
-	if (post?.season === game.season) {
-		for (const b of post.brackets) {
-			for (const [r, round] of b.rounds.entries()) {
-				const bg = round.find((x) => x.gid === game.gid);
-				if (!bg) {
-					continue;
-				}
-				if (b.kind === "event") {
-					return bg.label ? `${b.name} · ${bg.label}` : b.name;
-				}
-				const name =
-					b.kind === "ncaa"
-						? g.get("collegeTourneyName")
-						: b.kind === "nit"
-							? g.get("collegeSecondTourneyName")
-							: b.name;
-				return `${name} · ${roundName(b.kind, b.rounds.length - 1 - r, b.rounds.length)}`;
+	const names = g.get("collegeTourneyNames");
+	if (game.kind !== "reg" && game.kind !== "conf") {
+		for (const row of await getCollegeSeasonTournaments(game.season)) {
+			const line = bugLineInRow(row, game.gid, names);
+			if (line !== undefined) {
+				return line;
 			}
 		}
 	}
+	const confs = await Promise.all(
+		game.teams.slice(0, 2).map((t) => confKeyOf(t.tid)),
+	);
 	if (game.kind === "conf") {
 		const s = await idb.cache.schools.get(sidOfTid(game.teams[0]!.tid));
 		const conf = (g.get("collegeConfs") ?? []).find((c) => c.cid === s?.cid);
 		if (conf) {
 			return `${conf.abbrev} Men's Basketball`;
 		}
+	} else if (
+		confs[0] !== undefined &&
+		confs[1] !== undefined &&
+		game.day !== undefined
+	) {
+		const challenge = names?.challenges?.find(
+			(c) =>
+				(c.confs[0] === confs[0] && c.confs[1] === confs[1]) ||
+				(c.confs[0] === confs[1] && c.confs[1] === confs[0]),
+		);
+		if (
+			challenge &&
+			isChallengeNight([confs[0], confs[1]], game.day, game.season)
+		) {
+			return collegeBugText(names?.bug?.challenge || "{name}", {
+				name: challenge.name,
+			});
+		}
 	}
 	return "Men's College Basketball";
+};
+
+// The strip's line for game `gid` if it's one of this tournament's.
+export const bugLineInRow = (
+	row: CollegePlayoffSeries,
+	gid: number,
+	names: CollegeTourneyNames | undefined,
+) => {
+	const info = row.college;
+	const template = names?.bug?.[TOURNEY_KEY_OF_KIND[info.kind]];
+	const numRounds = row.series.length;
+	for (const [r, round] of row.series.entries()) {
+		const i = round.findIndex((m) => m.gids?.includes(gid));
+		if (i < 0) {
+			continue;
+		}
+		let region: string | undefined;
+		if (info.kind === "ncaa" && info.regions) {
+			// Round 0's 64 places and the rounds of 64 to 8, region by region
+			// down the bracket.
+			const perRegion = r === 0 ? 16 : 8 / 2 ** (r - 1);
+			if (perRegion >= 1) {
+				region = info.regions[REGIONS_DOWN[Math.floor(i / perRegion)]!];
+			}
+		}
+		return collegeBugText(template, {
+			name: info.name,
+			region,
+			round: collegeRoundName(info.kind, numRounds - 1 - r, numRounds, names, {
+				bug: true,
+			}),
+		});
+	}
+	// An event's placing games: the last round's for 3rd, 5th, 7th place,
+	// earlier ones consolation games.
+	for (const [r, round] of (info.placing ?? []).entries()) {
+		const i = round.findIndex((m) => m.gids?.includes(gid));
+		if (i < 0) {
+			continue;
+		}
+		return collegeBugText(template, {
+			name: info.name,
+			round: r === numRounds - 1 ? placingName(3 + 2 * i) : "Consolation",
+		});
+	}
+	return undefined;
 };

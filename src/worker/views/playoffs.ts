@@ -1,3 +1,4 @@
+import { nationalTabNames } from "../../common/collegeTourneyNames.ts";
 import { PHASE } from "../../common/constants.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { confByCid, type ConfIdentity } from "../../common/confs.ts";
@@ -97,6 +98,7 @@ export const collegePlayoffs = async (season: number) => {
 		projected: projected ? tournament(projected) : undefined,
 		season,
 		nationalName: g.get("collegeTourneyName") || "National Tournament",
+		tabNames: nationalTabNames(g.get("collegeTourneyNames")),
 		tournaments: rows
 			.sort((a, b) => a.season - b.season)
 			.map((row) => tournament(row)),

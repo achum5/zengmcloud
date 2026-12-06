@@ -4,7 +4,8 @@ import {
 	COLLEGE_POSTSEASON_KINDS,
 	type CollegeGame,
 } from "../../../common/collegeTypes.ts";
-import type { CollegePlayoffInfo } from "../../../common/types.ts";
+import { collegeRoundName } from "../../../common/collegeTourneyNames.ts";
+import { g } from "../../util/index.ts";
 import { idb } from "../../db/index.ts";
 import type { RivalryMeeting } from "../../views/rivalry.ts";
 import { findSeries } from "../../views/playoffSeries.ts";
@@ -19,37 +20,6 @@ import { getSchoolGames } from "./read.ts";
 export type CollegeMeeting = RivalryMeeting & {
 	gid?: number;
 	pts?: [number, number];
-};
-
-// A round's name from the number of schools still in it.
-const roundName = (
-	kind: CollegePlayoffInfo["kind"],
-	round: number,
-	games: number,
-) => {
-	const left = games * 2;
-	if (kind === "ncaa") {
-		if (round === 0) {
-			return "Opening Round";
-		}
-		if (left === 8) {
-			return "Regional Final";
-		}
-		if (left === 4) {
-			return "National Semifinal";
-		}
-		if (left === 2) {
-			return "Championship";
-		}
-		return `Round of ${left}`;
-	}
-	return left === 2
-		? "Final"
-		: left === 4
-			? "Semifinal"
-			: left === 8
-				? "Quarterfinal"
-				: `Round of ${left}`;
 };
 
 // The schools' game in one tournament's row, if they met in it.
@@ -98,7 +68,7 @@ export const collegeMeeting = async (
 		season,
 		round: hit.round,
 		finals: kind === "ncaa" && hit.round === row.series.length - 1,
-		label: `${name}, ${roundName(kind, hit.round, row.series[hit.round]!.length)}`,
+		label: `${name}, ${collegeRoundName(kind, row.series.length - 1 - hit.round, row.series.length, g.get("collegeTourneyNames"))}`,
 		winnerTid: mine.won ? tid : theirs.won ? opp : undefined,
 		won: mine.won,
 		lost: theirs.won,

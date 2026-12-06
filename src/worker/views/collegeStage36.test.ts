@@ -23,6 +23,7 @@ import rivalry from "./rivalry.ts";
 import { moveLegacySchoolHeadToHeads } from "../core/collegeLevel/headToHead.ts";
 import { moveLegacyCollegeTournaments } from "../core/collegeLevel/playoffSeries.ts";
 import { collegePlayoffRows } from "../../common/collegePlayoffSeries.ts";
+import { renameSeasonTournaments } from "../core/collegeLevel/postseason.ts";
 
 // The pro Rivalry view, for two schools.
 const collegeRivalry = async (tid: number, opp: number): Promise<any> =>
@@ -241,7 +242,7 @@ test("two schools' page: seasons, a national tournament meeting, latest games", 
 		data.seasons.map((s: any) => [s.season, s.won, s.lost, s.playoffs?.label]),
 		[
 			[SEASON, 0, 1, undefined],
-			[SEASON - 1, 1, 1, "National Tournament, Round of 64"],
+			[SEASON - 1, 1, 1, "National Tournament, First Round"],
 		],
 	);
 	assert.strictEqual(data.meetings.length, 1);
@@ -337,7 +338,7 @@ test("a meeting in this season's bracket has its score and box score", async () 
 		]),
 		[
 			[
-				"East Conference Tournament, Final",
+				"East Conference Tournament, Championship",
 				schoolTid(1),
 				[66, 70],
 				10_000_100,
@@ -368,4 +369,72 @@ test("Create A Player at a school: his class from his age", () => {
 	// After the season: counted from next season's age.
 	assert.strictEqual(createdPlayerYear0(SEASON - 18, SEASON, true), SEASON + 1);
 	assert.strictEqual(createdPlayerYear0(SEASON - 19, SEASON, true), SEASON);
+});
+
+test("a School Info file put on mid-season renames this season's tournaments", async () => {
+	const game4 = (sids: number[], gid: number) => [
+		[
+			{ slots: [{ sid: sids[0] }, { sid: sids[1] }], day: 30, gid },
+			{ slots: [{ sid: sids[2] }, { sid: sids[3] }], day: 30, gid: gid + 1 },
+		],
+		[],
+	];
+	const rows = collegePlayoffRows(
+		{
+			season: SEASON,
+			nextGid: 0,
+			brackets: [
+				{
+					id: "conf-0",
+					kind: "confTourney",
+					name: "East Conference Tournament",
+					cid: 0,
+					rounds: game4([0, 1, 2, 3], 1),
+				},
+				{
+					id: "event-0",
+					kind: "event",
+					name: "Harbor Lights Classic",
+					rounds: game4([0, 1, 2, 3], 11),
+				},
+				{
+					id: "event-1",
+					kind: "event",
+					name: "Coral Bay Invitational",
+					rounds: game4([0, 1, 2, 3], 21),
+				},
+			],
+		} as any,
+		() => 0,
+	);
+	for (const row of rows) {
+		await idb.cache.playoffSeries.put(row);
+	}
+	g.setWithoutSavingToDB("collegeConfs", [
+		{
+			cid: 0,
+			name: "East Conference",
+			abbrev: "E",
+			tier: 1,
+			tourney: "East Classic",
+		},
+		{ cid: 1, name: "West Conference", abbrev: "W", tier: 1 },
+	] as any);
+	g.setWithoutSavingToDB("collegeTourneyNames", {
+		events: [
+			{ name: "Big Eight", size: 8 },
+			{ name: "First Four-Team", size: 4 },
+			{ name: "Second Four-Team", size: 4 },
+		],
+	});
+	await renameSeasonTournaments(SEASON);
+	const names = (await idb.cache.playoffSeries.getAll())
+		.sort((a, b) => a.season - b.season)
+		.map((row: any) => row.college.name);
+	assert.deepStrictEqual(names, [
+		"East Classic",
+		"First Four-Team",
+		"Second Four-Team",
+	]);
+	g.setWithoutSavingToDB("collegeTourneyNames", undefined);
 });

@@ -485,6 +485,34 @@ const CHALLENGES: Challenge[] = [
 	},
 ];
 
+// Whether two conferences (built-in abbreviations) meet in one of the
+// challenges on `day` of `season` (a game between their schools that night
+// is a challenge game: the score bug names it, networks.ts).
+export const isChallengeNight = (
+	confs: [string, string],
+	day: number,
+	season: number,
+) => {
+	const challenge = CHALLENGES.find(
+		(c) =>
+			(c.confs[0] === confs[0] && c.confs[1] === confs[1]) ||
+			(c.confs[0] === confs[1] && c.confs[1] === confs[0]),
+	);
+	if (!challenge) {
+		return false;
+	}
+	const cal = collegeCalendar(season);
+	return challenge.rounds.some((round) => {
+		const base =
+			round.from === "tg"
+				? cal.thanksgiving
+				: round.from === "opener"
+					? cal.opener
+					: cal.selectionSunday;
+		return round.nights.some((d) => base + d === day);
+	});
+};
+
 // THE SCHEDULE
 
 type ScheduleSchool = Pick<School, "sid" | "cid" | "prestige"> &

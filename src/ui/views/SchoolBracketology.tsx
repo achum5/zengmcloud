@@ -7,12 +7,7 @@ import { wrappedTeamLogoAndName } from "../components/TeamLogoAndName.tsx";
 import { getCols } from "../../common/getCols.ts";
 import type { View } from "../../common/types.ts";
 import { helpers } from "../util/helpers.ts";
-import {
-	Bracket,
-	nationalParts,
-	OPENING_ROUND,
-	OpeningRound,
-} from "./Playoffs.tsx";
+import { Bracket, nationalParts, OpeningRound } from "./Playoffs.tsx";
 import { Movement } from "./Top25.tsx";
 
 // The college level's Projected Bracket (worker/views/bracketology.ts): the
@@ -275,6 +270,7 @@ const Conferences = ({ props }: { props: Props }) => (
 const SchoolBracketology = (props: Props) => {
 	const { season, userTid } = props;
 	const { regionNames, opening, regions } = nationalParts(props.bracket);
+	const OPENING_ROUND = props.tabNames.opening;
 	const tabs = [
 		...(opening.length > 0 ? [OPENING_ROUND] : []),
 		...regionNames,

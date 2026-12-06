@@ -12,6 +12,7 @@ import { getMetaAttribute } from "../../db/metaAttributes.ts";
 import { builtInTown } from "../../../common/collegeTowns.ts";
 import {
 	applySchoolInfoTo,
+	collegeTourneyNamesOf,
 	putCollegeNetworks,
 	putSchoolLooks,
 } from "./schoolInfo.ts";
@@ -320,6 +321,9 @@ export const enableCollegeLevel = async () => {
 			: {}),
 		...(info?.tourneyNames?.second
 			? { collegeSecondTourneyName: info.tourneyNames.second }
+			: {}),
+		...(info?.tourneyNames
+			? { collegeTourneyNames: collegeTourneyNamesOf(info) }
 			: {}),
 	});
 	for (const s of schools) {
