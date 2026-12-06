@@ -14,6 +14,7 @@ import { wrappedSalaryPayers } from "./SalaryPayers.tsx";
 import { PLAYER } from "../../../common/constants.ts";
 import HideableSection from "../../components/HideableSection.tsx";
 import { PlayerTradingCards } from "../../components/PlayerTradingCards.tsx";
+import { TRADING_CARDS_SHOWN } from "../../../common/tradingCardsShown.ts";
 import { StatsTable, type CollegeLines } from "./StatsTable.tsx";
 import { useLevelSide } from "../../components/Controller/LevelSwitch.tsx";
 import { useIncludeCollege } from "../../util/includeCollege.ts";
@@ -731,7 +732,10 @@ const Player2 = ({
 				<Milestones pid={player.pid} />
 			) : null}
 
-			{__SPORT === "basketball" && tradingCards && !collegeSide ? (
+			{__SPORT === "basketball" &&
+			TRADING_CARDS_SHOWN &&
+			tradingCards &&
+			!collegeSide ? (
 				<div className="row" style={{ marginBottom: "-1rem" }}>
 					<div className="col">
 						<HideableSection title="Cards">

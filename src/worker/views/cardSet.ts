@@ -2,7 +2,8 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { PHASE } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
 import { defineView } from "../util/defineView.ts";
-import { g } from "../util/index.ts";
+import { g, helpers } from "../util/index.ts";
+import { TRADING_CARDS_SHOWN } from "../../common/tradingCardsShown.ts";
 import { validateTeam } from "../util/processInputs.ts";
 import { getSeasonCards } from "../util/tradingCards.ts";
 
@@ -56,6 +57,12 @@ export default defineView({
 	id: "cardSet",
 	processInputs,
 	load: async ({ inputs, updateEvents, prevInputs }) => {
+		if (!TRADING_CARDS_SHOWN) {
+			const returnValue = {
+				redirectUrl: helpers.leagueUrl([]),
+			};
+			return returnValue;
+		}
 		if (
 			updateEvents.has("firstRun") ||
 			updateEvents.has("gameAttributes") ||

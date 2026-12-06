@@ -15,6 +15,7 @@ import {
 } from "../../common/constants.ts";
 import { player } from "../core/index.ts";
 import { idb } from "../db/index.ts";
+import { TRADING_CARDS_SHOWN } from "../../common/tradingCardsShown.ts";
 import coarsenInjuryDrops, {
 	type ShownInjuryDrop,
 } from "../core/player/coarsenInjuryDrops.ts";
@@ -1014,6 +1015,7 @@ export default defineView({
 					event.type === "playerFeat" ||
 					event.type === "collegeFeat" ||
 					event.type === "tragedy" ||
+					(event.type === "tradingCard" && !TRADING_CARDS_SHOWN) ||
 					event.type === undefined
 				);
 			});

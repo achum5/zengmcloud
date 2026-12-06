@@ -1,3 +1,5 @@
+import { TRADING_CARDS_SHOWN } from "./tradingCardsShown.ts";
+
 // WHAT'S CHANGED in this game, newest first - shown once to everybody, the
 // first time they load it after (see checkCloudChanges). Every update adds
 // one: a number one past the last, the day, and what changed in a sentence
@@ -8,6 +10,8 @@ export type CloudChange = {
 	date: string;
 	text: string;
 	quiet?: boolean;
+	// About trading cards: not shown while they are hidden (TRADING_CARDS_SHOWN).
+	cards?: boolean;
 };
 
 export const CLOUD_CHANGES: CloudChange[] = [
@@ -913,6 +917,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 928,
 		date: "2026-12-02",
 		text: "Trading cards: Big Season cards. A player gets one for a season of 30 points, 13 rebounds, 10 assists, 2.5 steals or 2.5 blocks a game, for 2,000 points or 300 threes, for averaging a triple-double and for a 50-40-90 season. The marks are lower in leagues with shorter seasons or shorter games. They have their own foil and their own filter on the Trading Cards page.",
+		cards: true,
 	},
 	{
 		n: 927,
@@ -933,6 +938,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 924,
 		date: "2026-12-02",
 		text: "Trading cards: two more kinds of cards. A Team Leader card goes to each team's leader in points, rebounds and assists a game. A Final Season card comes with the last season of a player who retires after twelve years or more in the league, or after fewer if he was ever an All-Star. Each has its own foil, and the Trading Cards page has a filter for each.",
+		cards: true,
 	},
 	{
 		n: 923,
@@ -948,6 +954,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 921,
 		date: "2026-12-02",
 		text: "Trading cards: the seasons before 2019 now change their look from year to year too, with six new designs. Album (a photo held in an album by corner mounts, the name on label tape) and Newsprint (a clipping from the sports page) take turns with Classic up to 1988. Zigzag (loud shapes and a tilted name slab) and Marble (polished stone and a gold-lettered plaque) take turns with Hardwood from 1989 to 2002. Carbon (woven carbon, a metal bezel and a brushed nameplate) and Facet (the team's color cut into facets) take turns with Chrome from 2003 to 2018.",
+		cards: true,
 	},
 	{
 		n: 920,
@@ -998,6 +1005,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 911,
 		date: "2026-12-01",
 		text: "Trading cards: each season's set now has its own look, so a player's cards change from year to year. Five new designs join Clean for the seasons from 2019 on: Rafters (the team's banner hanging beside the player), Arch (cream stock with an arched window), Mesh (a jersey with a stitched name tag), Disc (a round portrait on white) and Slate (dark, with the season's numbers on the front). 2026 stays Clean, 2027 is Rafters, and after six seasons the looks come round again.",
+		cards: true,
 	},
 	{
 		n: 910,
@@ -1033,6 +1041,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 904,
 		date: "2026-12-01",
 		text: "Trading cards: a season now brings players more kinds of cards besides their own. There are milestone cards (10,000 career points and the like), big-game cards (50-point games, quadruple-doubles and the other Statistical Feats), playoff cards named for how far the team went, draft pick cards for rookies in the uniform of the team that picked them, and traded cards in the uniform of the team a player left in mid-season. Each kind has its own look, and the Trading Cards page has a filter for each.",
+		cards: true,
 	},
 	{
 		n: 903,
@@ -1093,6 +1102,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 892,
 		date: "2026-12-01",
 		text: "Trading cards: nothing is printed over a player's face any more. On every design the whole head shows, tall hair and long beards included, and the name bar, award label, card number and rookie mark sit under or beside him. The lines pressed into the Chrome and Clean cards now run behind the player instead of across him.",
+		cards: true,
 	},
 	{
 		n: 891,
@@ -1183,6 +1193,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 874,
 		date: "2026-12-01",
 		text: "Trading cards now look like real ones. Their card stock, wood, gold and chrome, the gloss on them and every shiny version's foil are rendered in Blender, and each version has its own foil pattern. Open a card and it leans toward your pointer or your finger, and the foil shifts as it moves.",
+		cards: true,
 	},
 	{
 		n: 873,
@@ -1603,6 +1614,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 790,
 		date: "2026-11-30",
 		text: "Trading cards no longer show a player's ratings (OVR, POT or the rating boxes) in a league that shows only the tens digit of ratings.",
+		cards: true,
 	},
 	{
 		n: 789,
@@ -1613,6 +1625,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 788,
 		date: "2026-11-30",
 		text: "Trading cards: every player now has a card for every season he played, drawn by the game in the look of its era (70s-80s, 90s, 2000s-10s, today). The better his season (win shares, against the whole league), the rarer the card: Base, a shiny Silver, numbered Blue /199, Green /99, Orange /25 and Gold /10, and one Black 1/1 for the season's best. His first card is marked RC, and every award he wins, a No. 1 pick, the Hall of Fame and a retired number get cards of their own. Find them on player pages (tap one to see it big, tap again to turn it over) and on the new Trading Cards page in the Players menu, a season's whole set. Global Settings has a Trading Cards switch and a place to load your own card designs.",
+		cards: true,
 	},
 	{
 		n: 787,
@@ -1653,6 +1666,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 780,
 		date: "2026-11-30",
 		text: "The AI trading cards are gone: the Create Cards page, the card lists on Season History and Draft History, and the Cards section on player pages. A new card system the game draws itself, with packs, is on the way.",
+		cards: true,
 	},
 	{
 		n: 779,
@@ -5563,4 +5577,9 @@ export const CLOUD_CHANGES: CloudChange[] = [
 // The changes somebody who has seen up to `last` has not (all of them if
 // he has never seen any), newest first.
 export const unseenChanges = (last: number | undefined): CloudChange[] =>
-	CLOUD_CHANGES.filter((c) => !c.quiet && (last === undefined || c.n > last));
+	CLOUD_CHANGES.filter(
+		(c) =>
+			!c.quiet &&
+			(!c.cards || TRADING_CARDS_SHOWN) &&
+			(last === undefined || c.n > last),
+	);

@@ -3,6 +3,7 @@ import { schoolLogo } from "../../common/collegeLogo.ts";
 import { g } from "../util/index.ts";
 import type { EventBBGM, LogEventType } from "../../common/types.ts";
 import { defineView } from "../util/defineView.ts";
+import { TRADING_CARDS_SHOWN } from "../../common/tradingCardsShown.ts";
 import { idb } from "../db/index.ts";
 import type { FaceConfig } from "facesjs";
 import { formatEventText } from "../util/formatEventText.ts";
@@ -129,6 +130,10 @@ export const processEvents = async (
 	const events = eventsAll
 		.filter((event) => {
 			if (isCollegeEvent(event) !== college) {
+				return false;
+			}
+
+			if (event.type === "tradingCard" && !TRADING_CARDS_SHOWN) {
 				return false;
 			}
 

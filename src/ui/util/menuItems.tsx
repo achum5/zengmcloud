@@ -12,6 +12,7 @@ import type { MenuItemLink, MenuItemHeader } from "../../common/types.ts";
 import { frivolities } from "./frivolities.ts";
 import { takeScreenshot } from "./takeScreenshot.ts";
 import { bySport } from "../../common/sportFunctions.ts";
+import { TRADING_CARDS_SHOWN } from "../../common/tradingCardsShown.ts";
 
 const depthChart: MenuItemLink[] =
 	DEPTH_CHART_NAME !== undefined
@@ -667,15 +668,19 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				collegePath: ["hall_of_fame", "college"],
 				text: "Hall of Fame",
 			},
-			{
-				type: "link",
-				active: (pageID) => pageID === "cardSet",
-				league: true,
-				commandPalette: true,
-				proSide: true,
-				path: ["trading_cards"],
-				text: "Trading Cards",
-			},
+			...((TRADING_CARDS_SHOWN
+				? [
+						{
+							type: "link",
+							active: (pageID) => pageID === "cardSet",
+							league: true,
+							commandPalette: true,
+							proSide: true,
+							path: ["trading_cards"],
+							text: "Trading Cards",
+						},
+					]
+				: []) satisfies MenuItemLink[]),
 		],
 	},
 	{

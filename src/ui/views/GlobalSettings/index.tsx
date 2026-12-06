@@ -24,6 +24,7 @@ import {
 } from "../LiveGame/court3d/sound/setting.ts";
 import { sleepSound } from "../LiveGame/court3d/sound/context.ts";
 import { reloadCardTemplates } from "../../util/cardTemplates.ts";
+import { TRADING_CARDS_SHOWN } from "../../../common/tradingCardsShown.ts";
 
 const GlobalSettings = (props: View<"globalSettings">) => {
 	const [state, setState] = useState(() => {
@@ -303,7 +304,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 					})}
 				</div>
 
-				{__SPORT === "basketball" ? (
+				{__SPORT === "basketball" && TRADING_CARDS_SHOWN ? (
 					<>
 						<h2>Trading Cards</h2>
 						<div className="row">
