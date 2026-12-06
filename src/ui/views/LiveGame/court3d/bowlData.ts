@@ -315,10 +315,9 @@ export const COLLEGE_BOWLS: Record<
 	college3: { v: 1, tier: 3 },
 	college4: { v: 1, tier: 4 },
 	college5: { v: 1, tier: 5 },
-	// Assembly Hall's (Alex's seat views, arenas/college/2-big-assembly-hall):
-	// its twin's (BLO) in its colors, and the same building in grey for
-	// anyone.
-	"school-BLO": { v: 1, tier: 2, home: "BLO" },
+	// Assembly Hall's (Alex's seat views, arenas/college/2-big-assembly-hall),
+	// in grey for anyone (its twin's crimson copy is the custom college
+	// file's, not the game's).
 	assembly: { v: 1, tier: 2 },
 };
 export const collegeBowlKey = (

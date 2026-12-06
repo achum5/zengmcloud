@@ -98,12 +98,6 @@ const SCHOOL_REAL: Record<
 		stands: { seat: "#b5121b", signShare: 0.03, tunnelEvery: 2 },
 		jumbotron: { style: "cube", board: "cube" },
 	},
-	// Assembly Hall's: crimson seats, the four-sided board over center
-	// court.
-	BLO: {
-		stands: { seat: "#a5141f", signShare: 0.03, tunnelEvery: 2 },
-		jumbotron: { style: "cube", board: "cube" },
-	},
 };
 
 // A school in a college building's neutral copy (see bowlData.ts
