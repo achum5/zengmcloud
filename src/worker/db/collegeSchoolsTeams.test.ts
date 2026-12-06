@@ -218,7 +218,7 @@ test("version 102 moves the schools store into teams; checkpoints too", async ()
 		(stores.teams as any[]).map((t) => t.tid),
 		[0, schoolTid(3), schoolTid(5)],
 	);
-	checkRow(stores.teams[1], duke);
+	checkRow(stores.teams![1], duke);
 });
 
 test("an old build's change to a school is a change to its teams row", async () => {
