@@ -602,6 +602,12 @@ export const CustomScoreBug = ({
 													? undefined
 													: `${p.sub / (p.size ?? 16)}em`,
 											fontWeight: p.subWeight,
+											position:
+												p.subRaise === undefined ? undefined : "relative",
+											top:
+												p.subRaise === undefined
+													? undefined
+													: `-${p.subRaise / (p.sub ?? p.size ?? 16)}em`,
 										}}
 									>
 										{t.top25}

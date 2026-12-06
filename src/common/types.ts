@@ -4338,7 +4338,8 @@ export type ScoreBugPiece = {
 	zoom?: number;
 	// For "text": what it says. For a record, what it says, with {rec} the
 	// record, {rank} where the team stands in its conference ("2nd") and
-	// {conf} which ("East", {CONF} "EAST") - "{rec} ({rank} in {CONF})"; with
+	// {conf} which ("East", {CONF} "EAST") - "{rec} ({rank} in {CONF})"; {crec}
+	// a school's conference record ("{rec}, {crec}": 26-2, 16-1); with
 	// no {rec}, nothing till the standing is known. For the fouls,
 	// what they say ("FOULS: {n}"), and `limit`, what they say once the
 	// other side is in the bonus ("FOUL LIMIT"). For the timeouts, what they
@@ -4355,6 +4356,9 @@ export type ScoreBugPiece = {
 	sub?: number;
 	// And its weight: a Top 25 rank before a name ("{poll} {region}").
 	subWeight?: number;
+	// And how far it stands up off the name's baseline (in the bug's units -
+	// a raised rank, as FOX writes it).
+	subRaise?: number;
 	limit?: string;
 	off?: string;
 	// How far it moves over (in the bug's units, left if less than 0) while

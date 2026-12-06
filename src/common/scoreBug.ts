@@ -49,6 +49,7 @@ const PIECE_NUMBERS = new Set([
 	"bonusShift",
 	"sub",
 	"subWeight",
+	"subRaise",
 	"lowAt",
 	"letters",
 ]);
@@ -702,17 +703,23 @@ export const ordinalSuffix = (n: number) =>
 		: (["th", "st", "nd", "rd"][n % 10] ?? "th");
 
 // A record as a bug writes it (see ScoreBugPiece's `text`): {rec}, and
-// {rank} and {conf} ({CONF} in capitals) - the record alone where the
+// {rank} and {conf} ({CONF} in capitals), {crec} a school's conference record - the record alone where the
 // standing isn't known, and nothing for a standing alone.
 export const recordText = (
 	text: string | undefined,
-	t: { record?: string; rank?: number; conf?: string } | undefined,
+	t:
+		| { record?: string; rank?: number; conf?: string; confRecord?: string }
+		| undefined,
 ) => {
 	const rec = t?.record ?? "";
 	if (text === undefined || rec === "") {
 		return rec;
 	}
+	// ({crec}: a school's record in its conference, "16-1" - once it has
+	// played a conference game.)
+	const crec = t?.confRecord?.replace(/ Conf$/, "");
 	if (
+		(text.includes("{crec}") && crec === undefined) ||
 		(text.includes("{rank}") && t?.rank === undefined) ||
 		(text.toLowerCase().includes("{conf}") && t?.conf === undefined)
 	) {
@@ -724,6 +731,7 @@ export const recordText = (
 			"{rank}",
 			t?.rank === undefined ? "" : `${t.rank}${ordinalSuffix(t.rank)}`,
 		)
+		.replaceAll("{crec}", crec ?? "")
 		.replaceAll("{conf}", t?.conf ?? "")
 		.replaceAll("{CONF}", (t?.conf ?? "").toUpperCase());
 };

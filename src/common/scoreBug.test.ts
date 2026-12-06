@@ -6,6 +6,7 @@ import {
 	mapScoreBugURLs,
 	NOT_TEAM_LOOKS,
 	parseScoreBug,
+	recordText,
 	SCORE_BUG_PRESETS,
 	scoreBugForGame,
 	leadText,
@@ -462,5 +463,15 @@ describe("leadText", () => {
 		assert.strictEqual(leadText(undefined, away, home), "-2");
 		assert.strictEqual(leadText(9, away, home), "-2");
 		assert.strictEqual(leadText(5, { ...away, pts: 12 }, home), "0");
+	});
+});
+
+describe("recordText", () => {
+	test("{crec}: a school's conference record, once it has one", () => {
+		assert.strictEqual(
+			recordText("{rec}, {crec}", { record: "26-2", confRecord: "16-1 Conf" }),
+			"26-2, 16-1",
+		);
+		assert.strictEqual(recordText("{rec}, {crec}", { record: "5-0" }), "5-0");
 	});
 });
