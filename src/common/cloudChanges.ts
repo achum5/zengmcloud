@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1091,
+		date: "2026-12-06",
+		text: 'College is now on the New League page: "New league » College" on the Leagues page makes a league where you coach a school (a pro team too, if you want one). Every other new league has a College switch under your team, which adds the college level, with a school of your own to coach or none.',
+	},
+	{
 		n: 1090,
 		date: "2026-12-06",
 		text: "College: a school's Schedule page now has the month calendar, like a pro team's in a Real Calendar league. Its games show on their dates with results in green or red, and tapping any other night opens that night's college games.",

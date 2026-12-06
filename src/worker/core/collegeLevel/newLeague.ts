@@ -34,10 +34,14 @@ export const newLeagueSchools = async () => {
 };
 
 // Run once the new league is made and open (api createLeague): it starts in
-// a preseason, so the schools and their rosters arrive at once.
-export const startCollegeLeague = async (sid: number) => {
+// a preseason, so the schools and their rosters arrive at once. No sid: the
+// user coaches no school (New League's College switch with no school).
+export const startCollegeLeague = async (sid: number | undefined) => {
 	await league.setGameAttributes({ collegeLevel: true });
 	await enableCollegeLevel();
+	if (sid === undefined) {
+		return;
+	}
 	const result = await collegeBoardAction({ type: "coach", sid });
 	if (result.error) {
 		throw new Error(result.error);
