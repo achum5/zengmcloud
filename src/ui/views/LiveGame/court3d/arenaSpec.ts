@@ -30,6 +30,13 @@ export type ArenaSpec = {
 	// every how many aisles (none, 0).
 	stands: {
 		seat: string;
+		// (A building whose seats aren't all one - see bowl.py SEAT_STYLES:
+		// its second color's chairs, its benches.)
+		seat2?: string;
+		bench?: string;
+		// (What in the building is in the school's color - see bowl.py
+		// "trim" - if not its first color.)
+		trim?: string;
 		signShare: number;
 		tunnelEvery: number;
 	};
@@ -88,6 +95,19 @@ const SCHOOL_REAL: Record<
 	// Rupp's: royal blue seats, the four-sided board over center court.
 	LEX: {
 		stands: { seat: "#1f45a8", signShare: 0.03, tunnelEvery: 2 },
+		jumbotron: { style: "cube", board: "cube" },
+	},
+	// Mackey Arena's: gold benches, black chairs along the side across from
+	// the scorer's table and on the floor, dark grey ones up top.
+	WLA: {
+		stands: {
+			seat: "#2a2b2e",
+			seat2: "#141517",
+			bench: "#c99a2e",
+			trim: "#cfb991",
+			signShare: 0.03,
+			tunnelEvery: 2,
+		},
 		jumbotron: { style: "cube", board: "cube" },
 	},
 	// The Kohl Center's: red seats, the four-sided board over center court.

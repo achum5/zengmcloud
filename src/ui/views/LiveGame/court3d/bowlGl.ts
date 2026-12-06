@@ -94,8 +94,17 @@ const ALBEDO: Partial<Record<BowlMaterial, string>> = {
 	// (The home school's color in its building - see BowlLook.trimColor.)
 	trim: "#b0101e",
 	alum: "#a9adb2",
+	// (Mackey's: the floor round the court; its steps light concrete.)
+	slab: "#6e6d69",
+	treadL: "#8e8b85",
+	riserL: "#77746e",
+	concreteL: "#85827c",
 };
 const TRIM = BOWL_MATERIALS.indexOf("trim");
+// A bench's own color where the building has none of its own: aluminium.
+const BENCH = "#8d9096";
+// (A seat's room on its row, ft - bowl.py SEAT_W: a bench's planks meet.)
+const SEAT_W = 1.75;
 const EMIT: Partial<Record<BowlMaterial, [number, number, number, number]>> = {
 	suiteLight: [1, 0.72, 0.45, 9],
 	stepLight: [1, 0.78, 0.5, 0.45],
@@ -274,22 +283,40 @@ uniform mat4 uM;
 uniform float uUnit;
 uniform float uBright;
 out vec3 vLight;
+flat out int vStyle;
 void main() {
 	float an = aSeat.w / 32767.0 * 3.14159265;
 	vec2 f = vec2(cos(an), sin(an));
 	vec2 r = vec2(-f.y, f.x);
-	vec3 p = aSeat.xyz * uUnit + vec3(r * aLocal.x + f * aLocal.y, aLocal.z);
+	// Its style over its deck (see bowl.py SEAT_STYLES): 1 the second
+	// color's chair, 2 a bench - the pan alone (the model's corners 12-19),
+	// as wide as the seat's room on the row, the rest of the chair folded
+	// away into it.
+	vStyle = int(aSeatL.a * 255.0 + 0.5) >> 2;
+	vec3 l = aLocal;
+	if (vStyle == 2) {
+		if (gl_VertexID >= 12 && gl_VertexID < 20) {
+			l.x = sign(l.x) * ${(SEAT_W / 2).toFixed(3)};
+		} else {
+			l = vec3(0.0, 0.0, 0.0);
+		}
+	}
+	vec3 p = aSeat.xyz * uUnit + vec3(r * l.x + f * l.y, l.z);
 	gl_Position = uM * vec4(p, 1.0);
 	vLight = aSeatL.rgb * aSeatL.rgb * uBright * aShade * 2.0;
 }`;
 const SEAT_FRAG = `#version 300 es
 precision highp float;
 in vec3 vLight;
+flat in int vStyle;
 uniform vec3 uSeat;
+uniform vec3 uSeat2;
+uniform vec3 uBench;
 out vec4 o;
 ${TONE}
 void main() {
-	o = vec4(tone(uSeat * vLight), 1.0);
+	vec3 c = vStyle == 2 ? uBench : vStyle == 1 ? uSeat2 : uSeat;
+	o = vec4(tone(c * vLight), 1.0);
 }`;
 
 // EACH FAN HIS OWN PERSON (see scene.ts crowdLagAt): from his seat, how
@@ -1596,9 +1623,12 @@ export type BowlStand = {
 };
 export type BowlLook = {
 	crowd: SeatedCrowd;
-	// The seats' own color (see ArenaSpec.stands); and the home team's,
-	// for what in the building is in it (the "trim").
+	// The seats' own color (see ArenaSpec.stands) - and, where a building
+	// has them (bowl.py SEAT_STYLES), its second color's and its benches';
+	// and the home team's, for what in the building is in it (the "trim").
 	seatColor: string;
+	seat2Color?: string;
+	benchColor?: string;
 	trimColor?: string;
 	// How full it is now (see seatsAt).
 	full: number;
@@ -2133,7 +2163,11 @@ const paint = (
 	upload(gl, c.slots.wall, look.wall);
 	gl.activeTexture(gl.TEXTURE2);
 	upload(gl, c.slots.ribbon, look.ribbon);
-	const scoreAt = look.score && scoreCorners(bowl, look.score.ft);
+	// (None where the building has no ribbon - see bowl.py UPPER_FRONT.)
+	const scoreAt =
+		look.score &&
+		bowl.anchors.ribbon1Top > bowl.anchors.ribbon1Bottom + 0.5 &&
+		scoreCorners(bowl, look.score.ft);
 	if (look.score && scoreAt && !outOfSight(m, scoreAt)) {
 		gl.activeTexture(gl.TEXTURE4);
 		upload(gl, c.slots.score, look.score.pic());
@@ -2196,6 +2230,8 @@ const paint = (
 	gl.uniform1f(c.seats.u("uUnit"), bowl.unit);
 	gl.uniform1f(c.seats.u("uBright"), bowl.brightest);
 	gl.uniform3fv(c.seats.u("uSeat"), linear(look.seatColor));
+	gl.uniform3fv(c.seats.u("uSeat2"), linear(look.seat2Color ?? look.seatColor));
+	gl.uniform3fv(c.seats.u("uBench"), linear(look.benchColor ?? BENCH));
 	gl.bindVertexArray(c.seatVao);
 	for (let i = 0; i < seats.length; i += 2) {
 		pointFrom(gl, c.seatInst, seats[i]!);

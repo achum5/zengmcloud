@@ -1387,6 +1387,7 @@ const Court3D = ({
 				playoffs,
 				houseEnergy({ ...night, playoffs }),
 			);
+			const stands = arenaSpecFor(h).stands;
 			return {
 				data: bowlData,
 				crowd: seatCrowd(
@@ -1397,8 +1398,10 @@ const Court3D = ({
 					playoffs,
 					night,
 				),
-				seatColor: arenaSpecFor(h).stands.seat,
-				trimColor: h?.colors?.[0],
+				seatColor: stands.seat,
+				seat2Color: stands.seat2,
+				benchColor: stands.bench,
+				trimColor: stands.trim ?? h?.colors?.[0],
 			};
 		},
 		// eslint-disable-next-line react-hooks/exhaustive-deps

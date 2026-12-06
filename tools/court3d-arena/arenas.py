@@ -216,6 +216,7 @@ MACKEY = {
     "VOM_ROWS": 4,
     "VOM_W": 7.0,
     "VOM_FACE": "panel",
+    "LIGHT_STEPS": True,
     "UR": 25,
     "URD": 2.4,
     "URISE": (2.05, 0.008),

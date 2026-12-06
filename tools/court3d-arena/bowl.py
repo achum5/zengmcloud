@@ -508,6 +508,10 @@ MATS = {
     "alum": mat_diffuse("alum", hexrgb("#a9adb2"), 0.5),
     # (Mackey's: the floor round the court out to the stands.)
     "slab": mat_diffuse("slab", hexrgb(SPEC.get("SLAB", "#6e6d69"))),
+    # (And its steps light concrete - see LIGHT_STEPS.)
+    "treadL": mat_diffuse("treadL", hexrgb("#8e8b85")),
+    "riserL": mat_diffuse("riserL", hexrgb("#77746e")),
+    "concreteL": mat_diffuse("concreteL", hexrgb("#85827c")),
 }
 for k in ("ribbon", "wall", "end", "court"):
     p = os.path.join(ASSETS, k + ".png")
@@ -2134,6 +2138,13 @@ for sl in SLS:
         u += SUITE_W
 print("fans", len(FANS))
 
+# LIGHT_STEPS (Mackey's): its treads, risers and walkways light concrete,
+# not the dark of the others'.
+if SPEC.get("LIGHT_STEPS"):
+    for _a in ("tread", "riser", "concrete"):
+        if _a in ACC:
+            ACC[_a + "L"] = ACC.pop(_a)
+
 # ---- Build it ----
 def split_near(a):
     """The faces past the near sideline's stands' front, and the rest."""
@@ -2338,7 +2349,7 @@ GAME_MATS = [
     "wall", "tunnelFloor", "suiteAccent", "counter", "counterTop", "tv",
     "exitSign", "ceiling", "boxFront", "column", "green", "pilaster",
     "slats", "tanEdge", "leather", "brick", "panel", "trim", "alum",
-    "slab",
+    "slab", "treadL", "riserL", "concreteL",
 ]
 SEE_THROUGH = {"glass", "rail"}
 KINDS = {"lower": 0, "bal": 1, "upper": 2}
@@ -2355,6 +2366,8 @@ SEEN_FROM = [(47, 25, 10), (47, 25, 35), (12, 25, 20), (82, 25, 20), (47, 2, 22)
 # of what stands on them look at the stands.)
 if ENDS:
     SEEN_FROM += [(-END_BACK + 8, 25, 18), (COURT_W + END_BACK - 8, 25, 18)]
+if SIDES:
+    SEEN_FROM += [(47, -_SB + 6, 12), (47, 50 + _SB - 6, 12)]
 
 
 def face_the_floor(objs):
@@ -2420,7 +2433,7 @@ LM_MATS = {
     "tread", "riser", "concrete", "black", "fascia", "apron", "mullion",
     "suiteWall", "suiteFloor", "suiteCeil", "suiteAccent", "counter", "counterTop",
     "ceiling", "boxFront", "column", "green", "pilaster", "slats", "tanEdge",
-    "leather", "slab",
+    "leather", "slab", "treadL", "riserL", "concreteL",
 }
 
 

@@ -86,6 +86,12 @@ export const BOWL_MATERIALS = [
 	"panel",
 	"trim",
 	"alum",
+	// (Mackey's: the floor round the court out to the stands, and its
+	// steps in light concrete.)
+	"slab",
+	"treadL",
+	"riserL",
+	"concreteL",
 ] as const;
 export type BowlMaterial = (typeof BOWL_MATERIALS)[number];
 export const SEAT_DECKS = ["lower", "balcony", "upper"] as const;
@@ -298,7 +304,11 @@ export const COLLEGE_BOWLS: Record<
 	college1: { v: 1, tier: 1, home: "LEX" },
 	// The Kohl Center's (Alex's seat views, arenas/college/2-big-kohl).
 	college2: { v: 2, tier: 2, home: "MAD" },
-	college3: { v: 1, tier: 3 },
+	// Mackey Arena's (Alex's seat views, arenas/college/3-large-mackey):
+	// in neutral colors for every school that size, and in its own for its
+	// twin (WLA) - its seats' colors baked into the light they throw.
+	college3: { v: 2, tier: 3 },
+	"school-WLA": { v: 1, tier: 3, home: "WLA" },
 	college4: { v: 1, tier: 4 },
 	college5: { v: 1, tier: 5 },
 };
