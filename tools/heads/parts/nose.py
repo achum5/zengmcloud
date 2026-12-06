@@ -11,8 +11,11 @@ from kit import ellipsoid, pressed, smin
 PART = "nose"
 # (Skin, the drawing's lines on it where it faces ahead; standing out of
 # the face's own shape; the face's own nose relief left off under it -
-# see faceParts.ts.)
-HEAD = {"paint": "skin", "rest": "face", "replaces": ["nose"]}
+# see faceParts.ts - and its root too: that bulged out under the top third
+# of its bridge, a hump on every nose; its own `rootZ` stands in for it.
+# Bridges straight, or a little scooped (`rise` over 1), never humped or
+# hooked: those read as an ugly nose (Alex, 12-06).)
+HEAD = {"paint": "skin", "rest": "face", "replaces": ["nose", "root"]}
 LODS = [1400, 450, 140]
 AT = np.array([200.0, 370.0, 0.0])
 
@@ -34,7 +37,7 @@ def along(pts, y):
 # tip turned up (its underside back to the lip rising so much).
 AVG = dict(
     root=-50,
-    rootZ=3,
+    rootZ=7,
     tip=(8, 30),
     sub=16,
     hump=0.0,
@@ -57,18 +60,17 @@ def spec(**kw):
 IDS = NOSES = {
     # A long, narrow nose, its tip a big round bulb (a tall U).
     "honker": spec(
-        root=-50, tip=(16, 40), sub=30, hump=0.05, rise=1.1, bridge=(10, 13),
+        root=-50, tip=(16, 40), sub=30, rise=1.1, bridge=(10, 13),
         lobe=(15, 13, 15), wing=(13, 20, 7, 9, 8, 13), nostril=(6.5, 26, 4.2, 2.2, 6),
     ),
     # Wide and flat: its wings far apart, low, a short nose.
     "nose1": spec(
-        root=-50, tip=(-1, 25), sub=7, rise=0.85, bridge=(7, 10),
+        root=-50, tip=(-1, 25), sub=7, bridge=(7, 10),
         lobe=(11, 9, 9), wing=(24, 0, 10, 8, 9, 13), nostril=(10, 5, 5.5, 2.5, 6),
     ),
     # Drawn from the side: a long straight nose, its tip round.
     "nose2": spec(
-        root=-46, tip=(12, 32), sub=27,
-        profile=[(-46, 3), (-32, 6), (-22, 12), (-11, 19), (-1, 26), (8, 31), (12, 32)],
+        root=-46, tip=(12, 32), sub=27, rise=1.05,
         bridge=(6.5, 8.5), lobe=(9, 9, 10), wing=(17, 21, 8, 9, 9, 12),
         nostril=(7, 23, 4.5, 2.2, 6),
     ),
@@ -80,14 +82,13 @@ IDS = NOSES = {
     ),
     # Drawn from the side: small, turned up.
     "nose4": spec(
-        root=-42, tip=(12, 23), sub=22,
-        profile=[(-42, 3), (-25, 5), (-12, 8), (-1, 13), (7, 19), (12, 23)],
+        root=-42, tip=(12, 23), sub=22, rise=1.15,
         bridge=(6, 8), lobe=(8.5, 7.5, 8), wing=(15, 17, 7, 7, 7, 10),
         nostril=(6, 19, 4, 2, 5), up=0.35,
     ),
     # Wide nostrils, its wings flared.
     "nose5": spec(
-        root=-48, tip=(1, 27), sub=11, rise=0.9, bridge=(7, 10),
+        root=-48, tip=(1, 27), sub=11, bridge=(7, 10),
         lobe=(11, 9, 9.5), wing=(26, 0, 11, 9, 9, 14), nostril=(11, 7, 6, 2.6, 6),
     ),
     # A big nose all drawn: its bridge's sides, its wide wings round a bulb.
@@ -109,13 +110,12 @@ IDS = NOSES = {
     # Drawn from the side: a little hook to it.
     "nose9": spec(
         root=-46, tip=(12, 28), sub=22,
-        profile=[(-46, 3), (-22, 6), (-16, 10), (-10, 15), (-4, 19), (2, 23), (7, 26), (12, 28)],
         bridge=(6, 8), lobe=(8.5, 8, 9), wing=(15, 18, 7, 7.5, 8, 11),
         nostril=(6.5, 19, 4, 2, 5.5), up=-0.15,
     ),
     # A little button.
     "nose10": spec(
-        root=-46, tip=(-2, 22), sub=6, rise=0.9, bridge=(5.5, 7),
+        root=-46, tip=(-2, 22), sub=6, bridge=(5.5, 7),
         lobe=(8, 7, 7.5), wing=(13, -1, 6.5, 6.5, 7, 9), nostril=(6, 3, 3.5, 1.8, 4.5),
         up=0.2,
     ),
@@ -131,27 +131,26 @@ IDS = NOSES = {
     ),
     # Drawn from the side: a big round nose, a hook down its bridge.
     "nose13": spec(
-        root=-46, tip=(14, 42), sub=30,
-        profile=[(-46, 3), (-32, 4), (-25, 12), (-18, 21), (-9, 31), (3, 39), (14, 42)],
+        root=-46, tip=(14, 42), sub=30, rise=1.05,
         bridge=(7.5, 11), lobe=(12, 11, 12), wing=(20, 24, 9.5, 10, 10, 14),
         nostril=(8.5, 27, 5, 2.4, 6.5), up=-0.1,
     ),
     # Tiny, turned up (an arch seen from below).
     "nose14": spec(
-        root=-44, tip=(-2, 21), sub=10, rise=0.85, bridge=(5, 6.5),
+        root=-44, tip=(-2, 21), sub=10, rise=1.1, bridge=(5, 6.5),
         lobe=(8.5, 7.5, 8.5), wing=(10, 2, 5.5, 5.5, 6, 8.5), nostril=(5, 6, 3, 1.8, 4.5),
         up=0.35,
     ),
     # Drawn from the side: long and pointed, out far, its tip turned up -
     # a real long nose (see LONGEST), not the drawing's spike.
     "pinocchio": spec(
-        root=-48, tip=(-2, 44), sub=14, hump=0.08, rise=1.05, bridge=(5.5, 7),
+        root=-48, tip=(-2, 44), sub=14, rise=1.05, bridge=(5.5, 7),
         lobe=(7, 7, 8), wing=(14, 9, 7, 8, 7, 10), nostril=(5.5, 11, 3.6, 2, 5),
         up=0.25, col=3.8, long=True,
     ),
     # Small (a crescent under it).
     "small": spec(
-        root=-46, tip=(2, 24), sub=10, rise=0.9, bridge=(5.5, 7.5),
+        root=-46, tip=(2, 24), sub=10, bridge=(5.5, 7.5),
         lobe=(8.5, 7.5, 8), wing=(17, 2, 7.5, 7, 7.5, 10), nostril=(7, 7, 4, 2, 5),
         up=0.15,
     ),

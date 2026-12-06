@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1116,
+		date: "2026-12-06",
+		text: "3D faces: noses look like normal noses. The bump partway down the bridge is gone: the face under every nose was bulging out under its top, and a few noses had a hump or a hook of their own. Bridges now run straight (or dip a little) from between the eyes down to the tip, and noses still come long, short, wide, narrow, pointed, round and turned up.",
+	},
+	{
 		n: 1115,
 		date: "2026-12-06",
 		text: "College: the real School Info file now names every tournament and event: each conference's tournament (SEC Tournament, Big East Tournament...), the NCAA Tournament's rounds and regions (Opening Round, Sweet 16, Final Four...), the NIT's rounds, the early-season events (Maui Invitational, Battle 4 Atlantis, Players Era...) on their real weeks, and the conference challenges. Apply School Info renames this season's too. The TV strip on a college game names the event and round again.",

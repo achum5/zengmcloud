@@ -13,7 +13,7 @@ import type { FaceConfig } from "facesjs";
 // THE PARTS THERE ARE (public/img/heads/parts/<part>.bin): `v` bumped with
 // each build of one.
 export const PART_FILES: Record<string, { v: number }> = {
-	nose: { v: 2 },
+	nose: { v: 3 },
 	eyeLine: { v: 2 },
 	smileLine: { v: 2 },
 	miscLine: { v: 2 },
