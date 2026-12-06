@@ -2271,7 +2271,10 @@ const ownPut = (g: MenGl, k: number, man: ManReady) => {
 	// (His lettering read from the coarse part of his sheet on the card, if
 	// that is all that is wanted of it - see SHEET_COARSE.)
 	const lod = man.params[SHEET_LOD_AT]!;
-	if (man.sheet && !(Math.floor(lod) < SHEET_COARSE && g.sheets.get(man.sheet)?.fine)) {
+	if (
+		man.sheet &&
+		!(Math.floor(lod) < SHEET_COARSE && g.sheets.get(man.sheet)?.fine)
+	) {
 		const o = g.ownAt.uP;
 		if (o) {
 			const e = Math.floor(SHEET_LOD_AT / 4);
@@ -2442,7 +2445,11 @@ const sheetFull = (
 	pixels: HTMLCanvasElement,
 ) => {
 	const t = tex(gl, g, UNITS.uSheet, gl.LINEAR);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+	gl.texParameteri(
+		gl.TEXTURE_2D,
+		gl.TEXTURE_MIN_FILTER,
+		gl.LINEAR_MIPMAP_LINEAR,
+	);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
 	gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
 	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
@@ -2460,7 +2467,11 @@ const sheetCoarse = (
 	h: number,
 ) => {
 	const t = tex(gl, g, UNITS.uSheet, gl.LINEAR);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+	gl.texParameteri(
+		gl.TEXTURE_2D,
+		gl.TEXTURE_MIN_FILTER,
+		gl.LINEAR_MIPMAP_LINEAR,
+	);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
 	const was = gl.getParameter(
 		gl.READ_FRAMEBUFFER_BINDING,
@@ -2477,7 +2488,16 @@ const sheetCoarse = (
 			full,
 			l,
 		);
-		gl.copyTexImage2D(gl.TEXTURE_2D, l - SHEET_COARSE, gl.RGBA, 0, 0, lw, lh, 0);
+		gl.copyTexImage2D(
+			gl.TEXTURE_2D,
+			l - SHEET_COARSE,
+			gl.RGBA,
+			0,
+			0,
+			lw,
+			lh,
+			0,
+		);
 		if (lw === 1 && lh === 1) {
 			break;
 		}
@@ -2527,18 +2547,30 @@ const sheetOn = (
 const sheetTex = (on: SheetOnCard | undefined, lod: number) =>
 	on && (Math.floor(lod) < SHEET_COARSE && on.fine ? on.fine.tex : on.coarse);
 // Sheets all of them kept for a man near, none near a while: back to the
-// coarse part only.
-const sheetsLetGo = (gl: WebGL2RenderingContext, g: MenGl) => {
+// coarse part only. (`all`: every one, now - see menFineLetGo.)
+const sheetsLetGo = (gl: WebGL2RenderingContext, g: MenGl, all = false) => {
+	let n = 0;
 	for (const on of g.fineSheets) {
-		if (on.fine && g.sheetFrame - on.fine.seen > SHEET_FINE_KEPT) {
+		if (on.fine && (all || g.sheetFrame - on.fine.seen > SHEET_FINE_KEPT)) {
 			gl.deleteTexture(on.fine.tex);
 			const gone = on.fine.tex;
 			g.bound = g.bound.map((b) => (b === gone ? null : b));
 			on.fine = undefined;
 			g.fineSheets.delete(on);
+			n += 1;
 		}
 	}
+	return n;
 };
+// EVERY SHEET KEPT WHOLE FOR A CLOSE LOOK, LET GO OF AT ONCE: those the
+// lead-in's close-ups and headshots wanted (see Court3D.tsx fineAfterShow),
+// not kept a minute and more into the game - twenty-odd MB on the card
+// just as the rest of the game is staged, enough on Alex's iPhone
+// (2026-12-06) to have it clearing through all of the page's memory ten
+// times every ten seconds. Laid out again for the next man in close.
+// (How many.)
+export const menFineLetGo = (gl: WebGL2RenderingContext, g: MenGl) =>
+	sheetsLetGo(gl, g, true);
 // (All of his pictures, as drawMan binds them.)
 const picturesSent = (gl: WebGL2RenderingContext, g: MenGl, man: ManReady) => {
 	const ft = man.look.faceTex ?? man.look.head?.tex;
@@ -2813,8 +2845,7 @@ export const drawMan = (
 			gl,
 			g,
 			UNITS.uSheet,
-			man.sheet &&
-				sheetTex(g.sheets.get(man.sheet), man.params[SHEET_LOD_AT]!),
+			man.sheet && sheetTex(g.sheets.get(man.sheet), man.params[SHEET_LOD_AT]!),
 			g.blank,
 		);
 		bind(gl, g, UNITS.uArt, man.art && artTex(gl, g, man.art), g.blank);

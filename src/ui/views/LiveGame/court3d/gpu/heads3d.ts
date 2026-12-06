@@ -807,6 +807,21 @@ const drop = (gl: WebGL2RenderingContext, m: Made) => {
 		gl.deleteTexture(m.crest);
 	}
 };
+// EVERY HEAD'S FINEST HAIR LET GO OF AT ONCE (see fineCards): those the
+// lead-in's close-ups and headshots wanted, not kept on into the game (see
+// men.ts menFineLetGo). Laid again the next time he is that close.
+// (How many.)
+export const headsFineLetGo = (gl: WebGL2RenderingContext, h: HeadsGl) => {
+	let n = 0;
+	for (const m of h.made.values()) {
+		if (m.fine?.got) {
+			fineDrop(gl, m.fine);
+			n += 1;
+		}
+	}
+	fineKits.clear();
+	return n;
+};
 export const headsDrop = (gl: WebGL2RenderingContext, h: HeadsGl) => {
 	for (const [deep, m] of h.made) {
 		drop(gl, m);

@@ -123,6 +123,7 @@ import { LOOK } from "./look.ts";
 import {
 	headsDeepDraw,
 	deepDrawable,
+	headsFineLetGo,
 	headsOnto,
 	type HeadDrawn,
 	type HeadsGl,
@@ -139,6 +140,7 @@ import {
 	type ManReady,
 	type MenBatch,
 	menCamera,
+	menFineLetGo,
 	menOnto,
 	type MenGl,
 	menPaint,
@@ -608,6 +610,15 @@ export const dropGpu = (sc: GpuScene) => {
 		// Let go of with the canvas, then.
 	}
 };
+
+// What was kept whole only for men seen close - their lettering, their
+// hair at its finest - let go of all at once (see men.ts menFineLetGo):
+// once the lead-in's close-ups are over. (How many sheets, how many heads
+// of hair.)
+export const fineLetGo = (sc: GpuScene): [number, number] => [
+	sc.men ? menFineLetGo(sc.gl, sc.men) : 0,
+	sc.deep ? headsFineLetGo(sc.gl, sc.deep) : 0,
+];
 
 const flatQuad = (
 	sc: Scene,

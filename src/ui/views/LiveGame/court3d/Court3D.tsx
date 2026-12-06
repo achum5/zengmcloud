@@ -125,7 +125,13 @@ import {
 } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
 import { type HouseNight, houseEnergy, houseFill } from "./houseNight.ts";
-import { dropGpu, type GpuScene, gpuScene, prepGpu } from "./gpu/scene.ts";
+import {
+	dropGpu,
+	fineLetGo,
+	type GpuScene,
+	gpuScene,
+	prepGpu,
+} from "./gpu/scene.ts";
 import {
 	bandRows,
 	cutHead,
@@ -2117,9 +2123,13 @@ const Court3D = ({
 			logLine("pregame show up");
 		}
 	}, [showPlan]);
+	// (Once it is over, what its close-ups and headshots had the card keep
+	// whole let go of, on the next frame drawn on the card: see fineLetGo.)
+	const fineAfterShow = useRef(false);
 	useEffect(() => {
 		if (showOver && showWanted) {
 			logLine("pregame show over");
+			fineAfterShow.current = true;
 		}
 	}, [showOver, showWanted]);
 	const onShowableRef = useRef(onShowable);
@@ -3402,6 +3412,15 @@ const Court3D = ({
 				// under the open, never seen (see leadInHeads.ts).
 				if (card && drawnOn && !failed) {
 					shootHeads.current(card, frame);
+					if (fineAfterShow.current && !staging) {
+						fineAfterShow.current = false;
+						const [sheets, hair] = fineLetGo(card);
+						if (sheets + hair > 0) {
+							logLine(
+								`the pregame show's close-ups let go of: ${sheets} lettering sheets, ${hair} heads of hair`,
+							);
+						}
+					}
 				}
 				// (Its first frames, under black: coming in on time now? - see
 				// warming.)
