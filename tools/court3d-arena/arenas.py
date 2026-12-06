@@ -192,6 +192,63 @@ for _tier, _spec in {
 ARENAS["school-MAD"] = {**ARENAS["college2"], "SEAT": "#a5141f"}
 
 
+# REDBIRD ARENA, Normal, Illinois (1989-) - tier 5 (8,500-10,500): its
+# twin's (NML) and, neutral, any school's that size (Alex's photos and the
+# 2019 seating chart, 2026-12-06, arenas/college/5-mid-redbird). One bowl
+# of sixteen rows down to the floor - a low dark wall along its front, the
+# first rows on the pull-out risers - its front 12 ft off each sideline and
+# 17.5 off each baseline, round at the corners; at one end, by the corner,
+# a way in from the floor cut up through every row to the walkway. Round
+# its top a walkway behind a white parapet (a gap at each aisle, a tan
+# column at the middle of each section), the open concourse behind it under
+# the upper deck, TVs along its ceiling; the upper deck's front over it a
+# ribbon board under a warm grey band. Fourteen rows of upper deck all
+# round, ending at a red wall behind tan columns under the grey ring beam,
+# air drums round it. Over all the fabric roof: a low dome of white
+# fabric pleated between steel cables to a red hub at its crown, a red
+# ring truss of court lights hung under it over the walkway. Red seats.
+REDBIRD = {
+    "END_BACK": 17.5,
+    "RC": 14.0,
+    "WALL": "plain",
+    "WALL_H": 2.8,
+    "Z0": 2.2,
+    "LR": 16,
+    "LRISE": (1.05, 0.03),
+    "TUNNELS": False,
+    # (Photos 02, 03 and 12: up through the end's rows by its corner.)
+    "SLOTS": [{"end": "r", "y": 46.0, "front": 13.0, "back": 12.0}],
+    "SUITES": 0,
+    "PARAPET": {"h": 5.0, "open": 5.5, "deep": 14.0, "gap": 4.6},
+    "CROSS": 15.3,
+    "FRONT_MAT": "column",
+    "UR": 14,
+    "URD": 2.75,
+    "URISE": (1.95, 0.02),
+    "VOMS": False,
+    "TOP": "dome",
+    "DOME": {"wall": 11.0, "beam": 3.0, "cables": 64, "pleat": 6.0, "ring": 0.0},
+    "CZ": 70.0,
+    "ROOF_MIN": 118.0,
+    "ROOF_GAP": 0.0,
+    "SEAT": "#8e1a22",
+    "TRIM": "#b0101e",
+    # (The chart's sections: along each side 115-119 / 103-107, 117 and
+    # 104 at center court; one aisle down the middle of each end; two round
+    # each corner. Up top 38 sections, an aisle at center court.)
+    "AISLES": {
+        "lower": {"x": (3.0, 21.0, 38.0, 56.0, 73.0, 91.0), "yl": (25.0,), "yr": (25.0,), "corner": 2},
+        "upper": {"x": (4.5, 25.5, 47.0, 68.5, 89.5), "yl": (13.5, 25.0, 36.5), "yr": (17.0, 33.0), "corner": 5},
+    },
+}
+# Two copies (Alex, 2026-12-06): "school-NML", its own - red seats, the
+# ring truss, hub and top wall in the school's red (game side: its color) -
+# and "redbird", any school's that size: grey seats, the red gone grey.
+ARENAS["school-NML"] = REDBIRD
+# (Its grey as the game's, arenaSpec.ts SCHOOL_NEUTRAL.)
+ARENAS["redbird"] = {**REDBIRD, "SEAT": NEUTRAL_SEAT, "TRIM": "#4a4e56"}
+
+
 def arena_spec(key):
     if not key:
         return {}

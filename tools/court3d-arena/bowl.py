@@ -566,22 +566,30 @@ def side_poly(name, u, pts_dz):
 # on in under the rows behind, a way in and out at floor level - the gap
 # `front` ft across at the front, `back` at its back (the sections either
 # side of it end in steps down to the floor).
+# SLOTS (Redbird Arena's): the same at an end - "end" (l / r), across it
+# at "y" - but up through every row ("rows", all left out) to the walkway,
+# its back a dark way on in under it.
 CV = SPEC.get("CORNER_VOIDS")
-CV_U = [SEG_U[i] + s[1] / 2 for i, s in enumerate(SEGS) if s[0] == "arc"] if CV else []
-CV_ROWS = CV["rows"] if CV else 0
+VOIDS = []  # each: u, rows, front, back, slot
+if CV:
+    VOIDS += [{"u": SEG_U[i] + s[1] / 2, "rows": CV["rows"], "front": CV["front"], "back": CV["back"], "slot": False} for i, s in enumerate(SEGS) if s[0] == "arc"]
+for _sl in SPEC.get("SLOTS", ()):
+    VOIDS.append({
+        "u": (u_of_y_left if _sl["end"] == "l" else u_of_y_right)(_sl["y"]),
+        "rows": _sl.get("rows", LR), "front": _sl["front"], "back": _sl["back"], "slot": True,
+    })
+CV_ROWS = max((v["rows"] for v in VOIDS), default=0)
 
 
-def cv_hw(r):
-    # Half the gap's width (ft) at row r (LR: its back).
-    t = min(1.0, r / max(1, CV_ROWS - 1))
-    return (CV["front"] * (1 - t) + CV["back"] * t) / 2
+def void_hw(v, r):
+    # Half the gap's width (ft) at row r (its last: its back).
+    t = min(1.0, r / max(1, v["rows"] - 1))
+    return (v["front"] * (1 - t) + v["back"] * t) / 2
 
 
 def cv_holes(r, d):
     # Row r's gaps, in u, as far out as d.
-    if not CV or r >= CV_ROWS:
-        return []
-    return [(c, feet_to_u(c, d, cv_hw(r))) for c in CV_U]
+    return [(v["u"], feet_to_u(v["u"], d, void_hw(v, r))) for v in VOIDS if r < v["rows"]]
 
 
 def feet_to_u(u, d, ft):
@@ -593,7 +601,7 @@ def feet_to_u(u, d, ft):
 # (WALL_X - Rupp: the screens only along each side, between these x; the
 # corners and the ends a plain dark wall.)
 if SPEC.get("WALL") == "plain":
-    for run in cut(ALL, cv_holes(0, 0.0)) if CV else [ALL]:
+    for run in cut(ALL, cv_holes(0, 0.0)) if VOIDS else [ALL]:
         band("fascia", run, 0, 0.0, 0, WALL_H)
 elif SPEC.get("WALL_X"):
     _wx0, _wx1 = SPEC["WALL_X"]
@@ -604,7 +612,7 @@ elif SPEC.get("WALL_X"):
         band("fascia", run, 0, 0.0, 0, WALL_H)
 else:
     band("wall", WALL_ALL, 0, 0.0, 0, WALL_H, period=BOARD_P)
-for run in cut(ALL, cv_holes(0, 0.0)) if CV else [ALL]:
+for run in cut(ALL, cv_holes(0, 0.0)) if VOIDS else [ALL]:
     band("black", run, 0, WALL_H, CAP, WALL_H)
     band("riser", run, CAP, WALL_H, CAP, Z[0])
 tunnel_holes = [(t, TW / 2) for t in TUNNELS]
@@ -619,7 +627,7 @@ for r in range(LR):
         nholes = (tunnel_holes if T_ROW0 <= r < T_ROW1 else []) + cv_holes(r + 1, dn)
         for run in cut(ALL, nholes) if nholes else [ALL]:
             band("riser", run, D[r + 1], Z[r], D[r + 1], Z[r + 1])
-    if CV and r < CV_ROWS:
+    if VOIDS and r < CV_ROWS:
         # The gap: its floor, the steps' ends either side of it, and - where
         # the row behind runs on over it - that row's front down to the floor.
         for c, hu in cv_holes(r, dm):
@@ -638,6 +646,9 @@ for r in range(LR):
                 for a, b in ((c - hu, c2 - hu2), (c2 + hu2, c + hu)):
                     if b - a > 1e-4:
                         band("riser", samples(a, b, 2.0), D[r + 1], 0.0, D[r + 1], Z[r])
+            elif any(v["slot"] and abs(v["u"] - c) < 1e-6 for v in VOIDS):
+                # (A slot's back: dark, the way on in under the walkway.)
+                band("black", samples(c - hu, c + hu, 2.0), D[r + 1], 0.0, D[r + 1], Z[r])
             else:
                 # (Its back: the row behind's front, floor to tread.)
                 band("riser", samples(c - hu, c + hu, 2.0), D[r + 1], 0.0, D[r + 1], Z[r])
@@ -1001,7 +1012,42 @@ def rooms(dg, zb2, zc, upper, depth=SUITE_DEPTH, cols=False):
 
 for sl in SLS:
     suites(sl, "ribbon")
-if not SLS:
+PA = SPEC.get("PARAPET")
+TVS = []  # (x, y, z, the way it faces): see the concourse's TVs
+if not SLS and PA:
+    # (PARAPET - Redbird Arena's: behind the walkway a white parapet, `h`
+    # high, a gap `gap` ft across at each aisle - its steps on up through
+    # it - and a tan column at the middle of each section; behind it the
+    # concourse, `deep`, open to the bowl `open` ft over the parapet, under
+    # the upper deck. Its face the ribbon board, the upper deck's front -
+    # its band of FRONT_MAT - over that.)
+    ZPT = ZW + PA["h"]
+    ZCC = ZPT + PA["open"]  # the concourse's ceiling
+    DCC = DB + PA["deep"]
+    gaps = [(a + k, feet_to_u(a, DB, PA["gap"] / 2)) for a in AISLES for k in (-L, 0.0, L)]
+    for run in cut(ALL, gaps):
+        band("panel", run, DB, ZW, DB, ZPT)
+        band("panel", run, DB, ZPT, DB + 0.7, ZPT)
+        band("panel", run, DB + 0.7, ZPT, DB + 0.7, ZW)
+    for i, a in enumerate(AISLES):
+        b = AISLES[(i + 1) % len(AISLES)] + (L if i + 1 == len(AISLES) else 0)
+        m = ((a + b) / 2) % L
+        COLUMNS.append((m, ZW, ZCC, DB + 0.9, 1.1))
+    bands("concrete", ALL, DB, ZW, DCC, ZW, 3)
+    band("concourse", ALL, DCC, ZW, DCC, ZCC)
+    bands("black", ALL, DCC, ZCC, DB, ZCC, 3)
+    band("black", ALL, DB, ZCC, DB, ZCC + 0.3)
+    band("ribbon", RIB_ALL, DB, ZCC + 0.3, DB, ZCC + 3.5, period=BOARD_P)
+    band("black", ALL, DB, ZCC + 3.5, DB, ZCC + 3.7)
+    band(SPEC.get("FRONT_MAT", "fascia"), ALL, DB, ZCC + 3.7, DB, ZU)
+    # The TVs hung along its ceiling, one a section, facing the bowl.
+    _run = run_at(DB + 2.0)
+    for sft in np.arange(20.0, _run[-1], 40.0):
+        u = u_at(_run, sft)
+        (_, _), (nx, ny), _ = base(u)
+        x, y, _ = P(u, DB + 2.0, 0)
+        TVS.append((x, y, ZCC - 1.4, -nx, -ny))
+elif not SLS:
     # (No suites: the cross aisle's back wall up to the upper deck's front,
     # a ribbon board along it.)
     band("fascia", ALL, DB, ZW, DB, ZW + 0.4)
@@ -1047,7 +1093,7 @@ if T2:
         SUITE_LAMPS.append((x, y, T2_ZC - 0.3, 0.6, None))
 # The ribbon boards' heights (the game's score goes on the first): the
 # suites' slabs, or the cross aisle's.
-RIBBONS = [(sl["zc"] + 0.4, sl["zc"] + 3.8) for sl in SLS] or [(ZW + 0.4, ZW + 3.8)]
+RIBBONS = [(sl["zc"] + 0.4, sl["zc"] + 3.8) for sl in SLS] or ([(ZCC + 0.3, ZCC + 3.5)] if PA else [(ZW + 0.4, ZW + 3.8)])
 if T2:
     RIBBONS = [RIBBONS[0], (T2_ZC + 0.4, T2_ZC + 3.8)]
 RIBBONS = (RIBBONS * 2)[:2]
@@ -1108,7 +1154,7 @@ VOM_SEATS = [v for v in VOM_SEATS if not in_upper_hole(v[0], VW)]
 vom_cut = wrapped(VOMS)
 UPPER = cut(ALL, UPPER_HOLES) if UPPER_HOLES else [ALL]
 for run in UPPER:
-    band("green" if BOXES else "fascia", run, DBU, ZU, DBU, ZU + 1.6)
+    band("green" if BOXES else SPEC.get("FRONT_MAT", "fascia"), run, DBU, ZU, DBU, ZU + 1.6)
     band("rail", run, DBU, ZU + 1.6, DBU, ZU + 4.2)
     band("tread", run, DBU, ZU, UD[0], ZU)
 for run in cut(ALL, vom_cut + UPPER_HOLES):
@@ -1259,6 +1305,26 @@ elif SPEC.get("TOP") == "soffit":
         x, y, _ = P(u_at(_run, sft), (DSF + DTOP) / 2, 0)
         SUITE_LAMPS.append((x, y, ZSF - 0.3, 0.6, None))
     ZCOVE = None
+elif SPEC.get("TOP") == "dome":
+    # TOP "dome" (Redbird Arena's): behind the top row a walkway, then a
+    # wall in the school's color (`wall` high) behind tan columns, up to the
+    # grey ring beam (`beam` deep) the roof's fabric springs from - air
+    # drums hung under it, aimed in at the floor (see DOME for the roof).
+    DM = SPEC["DOME"]
+    DWALL = DTOP + 4.0
+    ZRB = ZP + DM["wall"]  # the ring beam's underside
+    ZEDGE = ZRB + DM["beam"]  # the fabric's edge
+    DEDGE = DTOP + 1.0
+    band("tread", ALL, DTOP, ZP, DWALL, ZP)
+    bands("trim", ALL, DWALL, ZP, DWALL, ZRB, 3)
+    bands("column", ALL, DWALL, ZRB, DEDGE, ZRB, 2)
+    band("column", ALL, DEDGE, ZRB, DEDGE, ZEDGE)
+    band("column", ALL, DEDGE, ZEDGE, DWALL + 2.0, ZEDGE)
+    _run = run_at(DTOP + 1.5)
+    for sft in np.arange(12.0, _run[-1], 24.0):
+        COLUMNS.append((u_at(_run, sft), ZP, ZRB, DTOP + 1.5, 1.0))
+    DRUMS = [u_at(_run, sft) for sft in np.arange(24.0, _run[-1], 48.0)]
+    ZCOVE = None
 else:
     for run in UPPER:
         band("concrete", run, DTOP, ZP, DTOP, ZP + 14)
@@ -1381,7 +1447,8 @@ for a, b in END_RAIL_LOOPS:
     pipe("alum", a, b, 0.06, 4)
 for u, z0, z1, *dc in COLUMNS:
     (_, _), (nx, ny), _ = base(u)
-    box(SPEC.get("COLUMN_MAT", "column"), P(u, dc[0] if dc else DB + 1.0, (z0 + z1) / 2), ((nx, ny, 0), (-ny, nx, 0), (0, 0, 1)), (0.65, 0.65, (z1 - z0) / 2))
+    hw = dc[1] if len(dc) > 1 else 0.65
+    box(SPEC.get("COLUMN_MAT", "column"), P(u, dc[0] if dc else DB + 1.0, (z0 + z1) / 2), ((nx, ny, 0), (-ny, nx, 0), (0, 0, 1)), (hw, hw, (z1 - z0) / 2))
 GREEN_UPS = []  # (x, y, z) of each post's top: a green light up at the canopy
 for u in RAFTER_POSTS:
     (_, _), (nx, ny), _ = base(u)
@@ -1395,154 +1462,273 @@ if SPEC.get("TOP") == "rafters":
         box("pilaster", P(a, DBAR - 0.3, (ZBAR + ZUND) / 2), ((nx, ny, 0), (-ny, nx, 0), (0, 0, 1)), (0.3, 1.1, (ZUND - ZBAR) / 2))
 
 
-# The deck, in squares (its light baked at each corner: brighter over the
-# court than out over the stands).
-RG = 20.0
-gx = np.linspace(BX0, BX1, int(math.ceil((BX1 - BX0) / RG)) + 1)
-gy = np.linspace(BY0, BY1, int(math.ceil((BY1 - BY0) / RG)) + 1)
-for i in range(len(gx) - 1):
-    for j in range(len(gy) - 1):
-        face("roof", [(gx[i], gy[j], ZROOF), (gx[i + 1], gy[j], ZROOF), (gx[i + 1], gy[j + 1], ZROOF), (gx[i], gy[j + 1], ZROOF)], (0, 0, -1))
-# The trusses across it: top and bottom chords, the web between them
-# (verticals and diagonals); the purlins along it from truss to truss under
-# the deck.
-TRUSS_X = [float(x) for x in np.arange(-110, 210, 34)]
-TOP, BOT = ZROOF - 2, ZROOF - 14
-PANEL = 12.0
-for x in TRUSS_X:
-    beam("steel", (x, BY0 + 10, TOP), (x, BY1 - 10, TOP), 1.4, 1.4, step=PANEL)
-    beam("steel", (x, BY0 + 10, BOT), (x, BY1 - 10, BOT), 1.4, 1.4, step=PANEL)
-    ys = np.arange(BY0 + 10, BY1 - 10, PANEL)
-    for i, y in enumerate(ys[:-1]):
-        z0, z1 = (TOP, BOT) if i % 2 else (BOT, TOP)
-        beam("steel", (x, y, z0), (x, ys[i + 1], z1), 0.6, 0.6)
-        beam("steel", (x, y, BOT + 0.7), (x, y, TOP - 0.7), 0.5, 0.5)
-for xa, xb in zip(TRUSS_X, TRUSS_X[1:]):
-    for y in np.arange(BY0 + 16, BY1 - 10, 24):
-        beam("steel", (xa + 0.7, y, TOP - 1.2), (xb - 0.7, y, TOP - 1.2), 0.5, 1.0, step=PANEL)
-# CEILING "vaults": the roof's underside in grey vaults between the
-# trusses, VAULTS a bay, each from under the top chords up to the deck -
-# in pieces 10 ft along, so its light is baked down each.
-if SPEC.get("CEILING") == "vaults":
-    VZ0, VZ1 = ZROOF - SPEC.get("VAULT_RISE", 5.5), ZROOF - 0.4
-    VSEG = 8
-    NV = SPEC.get("VAULTS", 3)
-    vy = np.linspace(BY0 + 10, BY1 - 10, int(math.ceil((BY1 - BY0 - 20) / 10)) + 1)
-    for xa, xb in zip(TRUSS_X, TRUSS_X[1:]):
-        for h in range(NV):
-            x0 = xa + (xb - xa) * h / NV
-            x1 = xa + (xb - xa) * (h + 1) / NV
-            prof = [(x0 + (x1 - x0) * k / VSEG, VZ0 + (VZ1 - VZ0) * math.sin(math.pi * k / VSEG)) for k in range(VSEG + 1)]
-            for (pa, za), (pb, zb) in zip(prof, prof[1:]):
-                for ya, yb in zip(vy, vy[1:]):
-                    face("ceiling", [(pa, ya, za), (pb, ya, zb), (pb, yb, zb), (pa, yb, za)], (0, 0, -1))
-# The catwalk: a ring of grating over the floor (a toe board and two rails
-# each side, posts every 6 ft), hung from the trusses' bottom chords - and
-# where it runs along a truss's bay, from struts across the bay - the court
-# lights under it.
-CZ = 98.0
-CW_X0, CW_X1, CW_Y0, CW_Y1 = -22.0, COURT_W + 22.0, -26.0, 76.0
-CWW = 4.0
-CW_LEGS = [
-    ((CW_X0, CW_Y0), (CW_X1, CW_Y0)),
-    ((CW_X1, CW_Y0), (CW_X1, CW_Y1)),
-    ((CW_X1, CW_Y1), (CW_X0, CW_Y1)),
-    ((CW_X0, CW_Y1), (CW_X0, CW_Y0)),
-]
-for (xa, ya), (xb, yb) in CW_LEGS:
-    ln = math.hypot(xb - xa, yb - ya)
-    dx, dy = (xb - xa) / ln, (yb - ya) / ln
-    ox, oy = -dy, dx
-    # (Past the corners by half its width, so the legs meet.)
-    a0 = (xa - dx * CWW / 2, ya - dy * CWW / 2)
-    b0 = (xb + dx * CWW / 2, yb + dy * CWW / 2)
-    beam("steel", (a0[0], a0[1], CZ), (b0[0], b0[1], CZ), CWW, 0.35, step=9)
-    for sd in (-1, 1):
-        ex, ey = ox * sd * (CWW / 2 - 0.05), oy * sd * (CWW / 2 - 0.05)
-        beam("steel", (a0[0] + ex, a0[1] + ey, CZ + 0.42), (b0[0] + ex, b0[1] + ey, CZ + 0.42), 0.08, 0.5, step=9)
-        for hz in (1.9, 3.5):
-            pipe("steel", (a0[0] + ex, a0[1] + ey, CZ + hz), (b0[0] + ex, b0[1] + ey, CZ + hz), 0.08, 4, step=9)
-        n = max(1, int(round(ln / 6)))
-        for k in range(n + 1):
-            px, py = xa + (xb - xa) * k / n + ex, ya + (yb - ya) * k / n + ey
-            pipe("steel", (px, py, CZ + 0.17), (px, py, CZ + 3.5), 0.07, 4)
-    # Its hangers, each side, up to a bottom chord.
-    if abs(dx) > 0.5:
-        hang = [(x, ya) for x in TRUSS_X if min(xa, xb) < x < max(xa, xb)]
-    else:
-        xl = max(x for x in TRUSS_X if x < xa)
-        xr = min(x for x in TRUSS_X if x > xa)
-        hang = []
-        for k in range(1, 6):
-            y = ya + (yb - ya) * k / 6
-            beam("steel", (xl + 0.7, y, BOT - 0.4), (xr - 0.7, y, BOT - 0.4), 0.6, 0.8, step=PANEL)
-            hang.append((xa, y))
-    for hx, hy in hang:
+# (TOP "dome" - Redbird Arena's - DOME: the fabric roof. From the ring
+# beam's top all round, a low dome of white fabric up to its crown over
+# center court (ZROOF), pleated between `cables` steel cables - each panel
+# bowed up between its two, `pleat` ft at most - to a red hub (in the
+# school's color) at its crown; the court lights on a red ring truss hung
+# under it at CZ, over the walkway (`ring` ft back from its front); the
+# air drums round its foot.)
+DOME = SPEC.get("TOP") == "dome"
+CZ = SPEC.get("CZ", 98.0)
+DOME_C = (COURT_W / 2, 25.0)
+
+
+def dome_at(u, t, s=0.0):
+    # The fabric at u round its foot, t of the way in to the crown (0-1), s
+    # across from the cable at u to the next (the pleat's bow).
+    ex, ey, _ = P(u, DEDGE, 0)
+    x = ex + (DOME_C[0] - ex) * t
+    y = ey + (DOME_C[1] - ey) * t
+    f = 1 - (1 - t) ** 1.35
+    # (Folded sharp, a ridge between each two cables - deepest in over the
+    # ring, where the panels narrow.)
+    z = ZEDGE + (ZROOF - ZEDGE) * f + DM["pleat"] * (1 - abs(2 * s - 1)) * (0.35 + 0.65 * min(1.0, t / 0.45)) * (1 - t) ** 0.5
+    return (x, y, z)
+
+
+def dome_z(x, y):
+    # How high the fabric is over (x, y) (at a cable).
+    best = None
+    for u in np.arange(0.0, L, 1.0):
+        ex, ey, _ = P(u, DEDGE, 0)
+        vx, vy = DOME_C[0] - ex, DOME_C[1] - ey
+        n2 = vx * vx + vy * vy
+        t = ((x - ex) * vx + (y - ey) * vy) / n2
+        off = abs((x - ex) * vy - (y - ey) * vx) / math.sqrt(n2)
+        if 0 <= t <= 1 and (best is None or off < best[0]):
+            best = (off, dome_at(u, t)[2])
+    return best[1] if best else ZEDGE
+
+
+if DOME:
+    _edge = run_at(DEDGE)
+    NCAB = DM["cables"]
+    CAB_U = [u_at(_edge, _edge[-1] * k / NCAB) for k in range(NCAB)]
+    TS = [0.0, 0.04, 0.09, 0.15, 0.22, 0.3, 0.38, 0.47, 0.56, 0.65, 0.74, 0.82, 0.89, 0.95]
+    SS = [0.0, 0.25, 0.5, 0.75, 1.0]
+    for k in range(NCAB):
+        ua = CAB_U[k]
+        ub = CAB_U[(k + 1) % NCAB] + (L if k + 1 == NCAB else 0.0)
+        for ta, tb in zip(TS, TS[1:]):
+            for sa, sb in zip(SS, SS[1:]):
+                pa, pb = ua + (ub - ua) * sa, ua + (ub - ua) * sb
+                face("suiteCeil", [dome_at(pa, ta, sa), dome_at(pb, ta, sb), dome_at(pb, tb, sb), dome_at(pa, tb, sa)], (0, 0, -1))
+        # Its cable, down the valley to the crown.
+        for ta, tb in zip(TS, TS[1:]):
+            pipe("steel", dome_at(ua, ta), dome_at(ua, tb), 0.18, 4)
+    # The crown: a disc over the last ring of panels.
+    crown = [dome_at(u, TS[-1]) for u in CAB_U]
+    for k in range(NCAB):
+        face("suiteCeil", [(DOME_C[0], DOME_C[1], ZROOF), crown[k], crown[(k + 1) % NCAB]], (0, 0, -1))
+    # The hub under it: a red box truss, square, turned to the court's
+    # diagonals, hung from the crown - the board's cables come up to it.
+    HZ0, HZ1, HH = 98.0, 103.0, 8.0
+    hub = [(DOME_C[0] + HH * math.cos(a), DOME_C[1] + HH * math.sin(a)) for a in (0, math.pi / 2, math.pi, 3 * math.pi / 2)]
+    for i in range(4):
+        (xa, ya), (xb, yb) = hub[i], hub[(i + 1) % 4]
+        for z in (HZ0, HZ1):
+            beam("trim", (xa, ya, z), (xb, yb, z), 0.9, 0.9)
+        beam("trim", (xa, ya, HZ0), (xa, ya, HZ1), 0.7, 0.7)
+        beam("trim", (xa, ya, HZ0), (xb, yb, HZ1), 0.5, 0.5)
+        pipe("steel", (xa, ya, HZ1), (DOME_C[0] + (xa - DOME_C[0]) * 0.4, DOME_C[1] + (ya - DOME_C[1]) * 0.4, ZROOF - 0.5), 0.12, 4)
+    beam("trim", (hub[0][0], hub[0][1], HZ0), (hub[2][0], hub[2][1], HZ0), 0.6, 0.6)
+    beam("trim", (hub[1][0], hub[1][1], HZ0), (hub[3][0], hub[3][1], HZ0), 0.6, 0.6)
+    # The ring truss: two chords a side, posts and diagonals between them,
+    # the catwalk's grating on its top, a rail each side; hung from the
+    # fabric's cables; the court lights under it.
+    DRING = DB + DM["ring"]
+    _ring = run_at(DRING)
+    RW, RH = 4.0, 6.0
+    RING_U = [u_at(_ring, sft) for sft in np.arange(0.0, _ring[-1], 8.0)]
+    def ring_pt(u, side, z):
+        (_, _), (nx, ny), _ = base(u)
+        x, y, _ = P(u, DRING + side * RW / 2, 0)
+        return (x, y, z)
+    for i, ua in enumerate(RING_U):
+        ub = RING_U[(i + 1) % len(RING_U)]
         for sd in (-1, 1):
-            px, py = hx + ox * sd * (CWW / 2 + 0.15), hy + oy * sd * (CWW / 2 + 0.15)
-            pipe("steel", (px, py, CZ - 0.1), (px, py, BOT - 0.7), 0.06, 4, step=7)
-            beam("steel", (px - ox * sd * 0.4, py - oy * sd * 0.4, CZ - 0.25), (px + ox * sd * 0.2, py + oy * sd * 0.2, CZ - 0.25), 0.3, 0.2)
-LIGHTS = []
-for (xa, ya), (xb, yb) in CW_LEGS:
-    n = int(math.hypot(xb - xa, yb - ya) / 9)
-    for k in range(n):
-        t = (k + 0.5) / n
-        x, y = xa + (xb - xa) * t, ya + (yb - ya) * t
+            for z in (CZ, CZ + RH):
+                beam("trim", ring_pt(ua, sd, z), ring_pt(ub, sd, z), 0.55, 0.55)
+            beam("trim", ring_pt(ua, sd, CZ), ring_pt(ua, sd, CZ + RH), 0.4, 0.4)
+            beam("trim", ring_pt(ua, sd, CZ) if i % 2 else ring_pt(ua, sd, CZ + RH), ring_pt(ub, sd, CZ + RH) if i % 2 else ring_pt(ub, sd, CZ), 0.3, 0.3)
+            pipe("steel", ring_pt(ua, sd * 1.05, CZ + RH + 3.4), ring_pt(ub, sd * 1.05, CZ + RH + 3.4), 0.07, 4)
+        beam("trim", ring_pt(ua, -1, CZ), ring_pt(ua, 1, CZ), 0.4, 0.4)
+        a, b = ring_pt(ua, -1, CZ + RH + 0.1), ring_pt(ua, 1, CZ + RH + 0.1)
+        c, d = ring_pt(ub, 1, CZ + RH + 0.1), ring_pt(ub, -1, CZ + RH + 0.1)
+        face("steel", [a, b, c, d], (0, 0, -1))
+    # (Its hangers: red posts up to the cables.)
+    for k in range(0, NCAB, 4):
+        x, y, _ = P(CAB_U[k], DRING, 0)
+        beam("trim", (x, y, CZ + RH), (x, y, dome_z(x, y) - 0.2), 0.45, 0.45, step=10)
+    LIGHTS = []
+    for sft in np.arange(4.5, _ring[-1], 9.0):
+        u = u_at(_ring, sft)
+        (_, _), (nx, ny), _ = base(u)
+        x, y, _ = P(u, DRING - RW / 2 - 0.9, 0)
         LIGHTS.append((x, y, CZ - 1.2))
-        A = acc("fixture")
-        A.poly([(x - 0.7, y - 0.7, CZ - 1.6), (x + 0.7, y - 0.7, CZ - 1.6), (x + 0.7, y + 0.7, CZ - 1.6), (x - 0.7, y + 0.7, CZ - 1.6)])
-        beam("steel", (x, y, CZ - 1.4), (x, y, CZ), 1.6, 1.6)
-if SPEC.get("TOP") == "rafters":
-    # TD Garden's ring of house lights just inside the canopy's edge: rows
-    # of three boxes, each out across the ring, hung from the bottom chords.
-    for dd, gap in ((DCF - 6.0, 18.0), (DCF - 16.0, 22.0)):
-        _run = run_at(dd)
-        for sft in np.arange(gap / 2, _run[-1], gap):
-            u = u_at(_run, sft)
-            (_, _), (nx, ny), _ = base(u)
-            for k in (-1, 0, 1):
-                x, y, _ = P(u, dd + k * 2.4, 0)
-                z = BOT - 1.5
-                tx, ty = -ny * 1.0, nx * 1.0
-                ox, oy = nx * 0.8, ny * 0.8
-                face("fixture", [(x - tx - ox, y - ty - oy, z), (x + tx - ox, y + ty - oy, z), (x + tx + ox, y + ty + oy, z), (x - tx + ox, y - ty + oy, z)], (0, 0, -1))
-                box("steel", (x, y, z + 0.4), ((nx, ny, 0), (-ny, nx, 0), (0, 0, 1)), (0.9, 1.1, 0.38))
+        box("fixture", (x, y, CZ - 1.4), ((1, 0, 0), (0, 1, 0), (0, 0, 1)), (0.7, 0.7, 0.2))
+        beam("steel", (x, y, CZ - 1.2), (x - nx * 0.9, y - ny * 0.9, CZ), 0.25, 0.25)
+    CW_LEGS = []
+    # The air drums round the foot of the roof: each a fat round barrel
+    # out from the ring beam, aimed in and a little down.
+    for u in DRUMS:
+        (_, _), (nx, ny), _ = base(u)
+        x, y, _ = P(u, DTOP - 1.0, 0)
+        z = ZRB - 2.6
+        a = (x + nx * 3.0, y + ny * 3.0, z + 0.5)
+        b = (x - nx * 3.5, y - ny * 3.5, z - 0.4)
+        pipe("alum", a, b, 2.1, 10)
+        face("black", [(b[0] + ny * 1.6 * c, b[1] - nx * 1.6 * c, b[2] + 1.6 * s_) for c, s_ in ((math.cos(q), math.sin(q)) for q in np.linspace(0, 2 * math.pi, 10)[:-1])], (-nx, -ny, 0))
+        pipe("steel", (x, y, z + 2.0), (x, y, ZRB), 0.15, 4)
+else:
+    # The deck, in squares (its light baked at each corner: brighter over the
+    # court than out over the stands).
+    RG = 20.0
+    gx = np.linspace(BX0, BX1, int(math.ceil((BX1 - BX0) / RG)) + 1)
+    gy = np.linspace(BY0, BY1, int(math.ceil((BY1 - BY0) / RG)) + 1)
+    for i in range(len(gx) - 1):
+        for j in range(len(gy) - 1):
+            face("roof", [(gx[i], gy[j], ZROOF), (gx[i + 1], gy[j], ZROOF), (gx[i + 1], gy[j + 1], ZROOF), (gx[i], gy[j + 1], ZROOF)], (0, 0, -1))
+    # The trusses across it: top and bottom chords, the web between them
+    # (verticals and diagonals); the purlins along it from truss to truss under
+    # the deck.
+    TRUSS_X = [float(x) for x in np.arange(-110, 210, 34)]
+    TOP, BOT = ZROOF - 2, ZROOF - 14
+    PANEL = 12.0
+    for x in TRUSS_X:
+        beam("steel", (x, BY0 + 10, TOP), (x, BY1 - 10, TOP), 1.4, 1.4, step=PANEL)
+        beam("steel", (x, BY0 + 10, BOT), (x, BY1 - 10, BOT), 1.4, 1.4, step=PANEL)
+        ys = np.arange(BY0 + 10, BY1 - 10, PANEL)
+        for i, y in enumerate(ys[:-1]):
+            z0, z1 = (TOP, BOT) if i % 2 else (BOT, TOP)
+            beam("steel", (x, y, z0), (x, ys[i + 1], z1), 0.6, 0.6)
+            beam("steel", (x, y, BOT + 0.7), (x, y, TOP - 0.7), 0.5, 0.5)
+    for xa, xb in zip(TRUSS_X, TRUSS_X[1:]):
+        for y in np.arange(BY0 + 16, BY1 - 10, 24):
+            beam("steel", (xa + 0.7, y, TOP - 1.2), (xb - 0.7, y, TOP - 1.2), 0.5, 1.0, step=PANEL)
+    # CEILING "vaults": the roof's underside in grey vaults between the
+    # trusses, VAULTS a bay, each from under the top chords up to the deck -
+    # in pieces 10 ft along, so its light is baked down each.
+    if SPEC.get("CEILING") == "vaults":
+        VZ0, VZ1 = ZROOF - SPEC.get("VAULT_RISE", 5.5), ZROOF - 0.4
+        VSEG = 8
+        NV = SPEC.get("VAULTS", 3)
+        vy = np.linspace(BY0 + 10, BY1 - 10, int(math.ceil((BY1 - BY0 - 20) / 10)) + 1)
+        for xa, xb in zip(TRUSS_X, TRUSS_X[1:]):
+            for h in range(NV):
+                x0 = xa + (xb - xa) * h / NV
+                x1 = xa + (xb - xa) * (h + 1) / NV
+                prof = [(x0 + (x1 - x0) * k / VSEG, VZ0 + (VZ1 - VZ0) * math.sin(math.pi * k / VSEG)) for k in range(VSEG + 1)]
+                for (pa, za), (pb, zb) in zip(prof, prof[1:]):
+                    for ya, yb in zip(vy, vy[1:]):
+                        face("ceiling", [(pa, ya, za), (pb, ya, zb), (pb, yb, zb), (pa, yb, za)], (0, 0, -1))
+    # The catwalk: a ring of grating over the floor (a toe board and two rails
+    # each side, posts every 6 ft), hung from the trusses' bottom chords - and
+    # where it runs along a truss's bay, from struts across the bay - the court
+    # lights under it.
+    CW_X0, CW_X1, CW_Y0, CW_Y1 = -22.0, COURT_W + 22.0, -26.0, 76.0
+    CWW = 4.0
+    CW_LEGS = [
+        ((CW_X0, CW_Y0), (CW_X1, CW_Y0)),
+        ((CW_X1, CW_Y0), (CW_X1, CW_Y1)),
+        ((CW_X1, CW_Y1), (CW_X0, CW_Y1)),
+        ((CW_X0, CW_Y1), (CW_X0, CW_Y0)),
+    ]
+    for (xa, ya), (xb, yb) in CW_LEGS:
+        ln = math.hypot(xb - xa, yb - ya)
+        dx, dy = (xb - xa) / ln, (yb - ya) / ln
+        ox, oy = -dy, dx
+        # (Past the corners by half its width, so the legs meet.)
+        a0 = (xa - dx * CWW / 2, ya - dy * CWW / 2)
+        b0 = (xb + dx * CWW / 2, yb + dy * CWW / 2)
+        beam("steel", (a0[0], a0[1], CZ), (b0[0], b0[1], CZ), CWW, 0.35, step=9)
+        for sd in (-1, 1):
+            ex, ey = ox * sd * (CWW / 2 - 0.05), oy * sd * (CWW / 2 - 0.05)
+            beam("steel", (a0[0] + ex, a0[1] + ey, CZ + 0.42), (b0[0] + ex, b0[1] + ey, CZ + 0.42), 0.08, 0.5, step=9)
+            for hz in (1.9, 3.5):
+                pipe("steel", (a0[0] + ex, a0[1] + ey, CZ + hz), (b0[0] + ex, b0[1] + ey, CZ + hz), 0.08, 4, step=9)
+            n = max(1, int(round(ln / 6)))
+            for k in range(n + 1):
+                px, py = xa + (xb - xa) * k / n + ex, ya + (yb - ya) * k / n + ey
+                pipe("steel", (px, py, CZ + 0.17), (px, py, CZ + 3.5), 0.07, 4)
+        # Its hangers, each side, up to a bottom chord.
+        if abs(dx) > 0.5:
+            hang = [(x, ya) for x in TRUSS_X if min(xa, xb) < x < max(xa, xb)]
+        else:
+            xl = max(x for x in TRUSS_X if x < xa)
+            xr = min(x for x in TRUSS_X if x > xa)
+            hang = []
+            for k in range(1, 6):
+                y = ya + (yb - ya) * k / 6
+                beam("steel", (xl + 0.7, y, BOT - 0.4), (xr - 0.7, y, BOT - 0.4), 0.6, 0.8, step=PANEL)
+                hang.append((xa, y))
+        for hx, hy in hang:
+            for sd in (-1, 1):
+                px, py = hx + ox * sd * (CWW / 2 + 0.15), hy + oy * sd * (CWW / 2 + 0.15)
+                pipe("steel", (px, py, CZ - 0.1), (px, py, BOT - 0.7), 0.06, 4, step=7)
+                beam("steel", (px - ox * sd * 0.4, py - oy * sd * 0.4, CZ - 0.25), (px + ox * sd * 0.2, py + oy * sd * 0.2, CZ - 0.25), 0.3, 0.2)
+    LIGHTS = []
+    for (xa, ya), (xb, yb) in CW_LEGS:
+        n = int(math.hypot(xb - xa, yb - ya) / 9)
+        for k in range(n):
+            t = (k + 0.5) / n
+            x, y = xa + (xb - xa) * t, ya + (yb - ya) * t
+            LIGHTS.append((x, y, CZ - 1.2))
+            A = acc("fixture")
+            A.poly([(x - 0.7, y - 0.7, CZ - 1.6), (x + 0.7, y - 0.7, CZ - 1.6), (x + 0.7, y + 0.7, CZ - 1.6), (x - 0.7, y + 0.7, CZ - 1.6)])
+            beam("steel", (x, y, CZ - 1.4), (x, y, CZ), 1.6, 1.6)
+    if SPEC.get("TOP") == "rafters":
+        # TD Garden's ring of house lights just inside the canopy's edge: rows
+        # of three boxes, each out across the ring, hung from the bottom chords.
+        for dd, gap in ((DCF - 6.0, 18.0), (DCF - 16.0, 22.0)):
+            _run = run_at(dd)
+            for sft in np.arange(gap / 2, _run[-1], gap):
+                u = u_at(_run, sft)
+                (_, _), (nx, ny), _ = base(u)
+                for k in (-1, 0, 1):
+                    x, y, _ = P(u, dd + k * 2.4, 0)
+                    z = BOT - 1.5
+                    tx, ty = -ny * 1.0, nx * 1.0
+                    ox, oy = nx * 0.8, ny * 0.8
+                    face("fixture", [(x - tx - ox, y - ty - oy, z), (x + tx - ox, y + ty - oy, z), (x + tx + ox, y + ty + oy, z), (x - tx + ox, y - ty + oy, z)], (0, 0, -1))
+                    box("steel", (x, y, z + 0.4), ((nx, ny, 0), (-ny, nx, 0), (0, 0, 1)), (0.9, 1.1, 0.38))
 
 
-def speaker(x, y, top, fx, fy, boxes=5, w=2.8, h=1.0, d=1.7):
-    # A line array hung under the catwalk at (x, y), aimed out at the upper
-    # deck: its frame, the boxes each hinged at its back top on the one
-    # over it, a little more down each.
-    ax, ay = (fx, fy, 0.0), (-fy, fx, 0.0)
-    box("steel", (x, y, top - 0.12), (ax, ay, (0, 0, 1)), (d * 0.55, w * 0.55, 0.12))
-    for sd in (-1, 1):
-        px, py = x + ay[0] * sd * w * 0.4, y + ay[1] * sd * w * 0.4
-        pipe("steel", (px, py, top), (px, py, CZ - 0.17), 0.04, 4)
-    tilt = math.radians(4)
-    hinge = Vector((x - fx * d * 0.5, y - fy * d * 0.5, top - 0.25))
-    for k in range(boxes):
-        tilt += math.radians(2.0 + 2.5 * k)
-        down = Vector((fx * math.sin(tilt), fy * math.sin(tilt), -math.cos(tilt)))
-        fwd = Vector((fx * math.cos(tilt), fy * math.cos(tilt), math.sin(tilt)))
-        box("black", tuple(hinge + fwd * (d / 2) + down * (h / 2)), (fwd, ay, -down), (d / 2, w / 2, h / 2 * 0.96))
-        hinge = hinge + down * h
+    def speaker(x, y, top, fx, fy, boxes=5, w=2.8, h=1.0, d=1.7):
+        # A line array hung under the catwalk at (x, y), aimed out at the upper
+        # deck: its frame, the boxes each hinged at its back top on the one
+        # over it, a little more down each.
+        ax, ay = (fx, fy, 0.0), (-fy, fx, 0.0)
+        box("steel", (x, y, top - 0.12), (ax, ay, (0, 0, 1)), (d * 0.55, w * 0.55, 0.12))
+        for sd in (-1, 1):
+            px, py = x + ay[0] * sd * w * 0.4, y + ay[1] * sd * w * 0.4
+            pipe("steel", (px, py, top), (px, py, CZ - 0.17), 0.04, 4)
+        tilt = math.radians(4)
+        hinge = Vector((x - fx * d * 0.5, y - fy * d * 0.5, top - 0.25))
+        for k in range(boxes):
+            tilt += math.radians(2.0 + 2.5 * k)
+            down = Vector((fx * math.sin(tilt), fy * math.sin(tilt), -math.cos(tilt)))
+            fwd = Vector((fx * math.cos(tilt), fy * math.cos(tilt), math.sin(tilt)))
+            box("black", tuple(hinge + fwd * (d / 2) + down * (h / 2)), (fwd, ay, -down), (d / 2, w / 2, h / 2 * 0.96))
+            hinge = hinge + down * h
 
 
-SPEAKER_TOP = CZ - 1.0
-for x, y, fx, fy in [
-    (COURT_W / 2 - 26, CW_Y0, 0, -1), (COURT_W / 2 + 26, CW_Y0, 0, -1),
-    (COURT_W / 2 - 26, CW_Y1, 0, 1), (COURT_W / 2 + 26, CW_Y1, 0, 1),
-    (CW_X0, 25.0, -1, 0), (CW_X1, 25.0, 1, 0),
-]:
-    speaker(x + fx * 0.3, y + fy * 0.3, SPEAKER_TOP, fx, fy)
-# The banners' pipe (see bannerData.ts: the banners hang from it over the
-# far side's upper deck), clamped under the bottom chords it crosses.
-BAN_Y = Y0 - DBU - 18
-BATTEN_Z = ZROOF - 15.8
-pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
-for x in TRUSS_X:
-    if COURT_W / 2 - 76 < x < COURT_W / 2 + 76:
-        pipe("steel", (x, BAN_Y, BATTEN_Z), (x, BAN_Y, BOT - 0.7), 0.06, 4)
+    SPEAKER_TOP = CZ - 1.0
+    for x, y, fx, fy in [
+        (COURT_W / 2 - 26, CW_Y0, 0, -1), (COURT_W / 2 + 26, CW_Y0, 0, -1),
+        (COURT_W / 2 - 26, CW_Y1, 0, 1), (COURT_W / 2 + 26, CW_Y1, 0, 1),
+        (CW_X0, 25.0, -1, 0), (CW_X1, 25.0, 1, 0),
+    ]:
+        speaker(x + fx * 0.3, y + fy * 0.3, SPEAKER_TOP, fx, fy)
+    # The banners' pipe (see bannerData.ts: the banners hang from it over the
+    # far side's upper deck), clamped under the bottom chords it crosses.
+    BAN_Y = Y0 - DBU - 18
+    BATTEN_Z = ZROOF - 15.8
+    pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
+    for x in TRUSS_X:
+        if COURT_W / 2 - 76 < x < COURT_W / 2 + 76:
+            pipe("steel", (x, BAN_Y, BATTEN_Z), (x, BAN_Y, BOT - 0.7), 0.06, 4)
 
 
 def text_polys(body, size):
@@ -1596,6 +1782,15 @@ def exit_sign(x, y, z, fx, fy):
 
 for e in EXITS:
     exit_sign(*e)
+for x, y, z, fx, fy in TVS:
+    # A TV under the concourse's ceiling: its dark case, its lit face.
+    f = Vector((fx, fy, 0)).normalized()
+    r = Vector((f.y, -f.x, 0))
+    c = Vector((x, y, z))
+    box("black", c, (f, r, (0, 0, 1)), (0.2, 1.7, 1.0))
+    o = c + f * 0.22
+    face("tv", [o - r * 1.55 - Vector((0, 0, 0.88)), o + r * 1.55 - Vector((0, 0, 0.88)), o + r * 1.55 + Vector((0, 0, 0.88)), o - r * 1.55 + Vector((0, 0, 0.88))], f)
+    pipe("steel", (x, y, z + 1.0), (x, y, ZCC), 0.06, 4)
 print("exit signs", len(EXITS), "letters", len(EXIT_TEXT), "triangles each")
 
 # ---- Seats and fans ----
@@ -1654,8 +1849,7 @@ for r in range(LR):
         holes += [(a, AW / 2 + 0.6) for a in LOWER_EXTRA]
     if T_ROW0 <= r < T_ROW1:
         holes += [(t, TW / 2 + 0.8) for t in TUNNELS]
-    if r < CV_ROWS:
-        holes += [(c, cv_hw(r) + 0.9) for c in CV_U]
+    holes += [(v["u"], void_hw(v, r) + 0.9) for v in VOIDS if r < v["rows"]]
     row_seats(D[r + 1] - 1.1, Z[r], holes, "lower")
 for sl in SLS:
     # (None where a box's column stands.)
@@ -1856,6 +2050,11 @@ for (cx, cy, sx, sy) in [
     (X0 - 95, (Y0 + Y1) / 2, 40, Y1 - Y0 + 150),
     (X1 + 95, (Y0 + Y1) / 2, 40, Y1 - Y0 + 150),
 ]:
+    if DOME:
+        # (Under the fabric, over the upper deck.)
+        cx, cy = DOME_C[0] + (cx - DOME_C[0]) * 0.72, DOME_C[1] + (cy - DOME_C[1]) * 0.72
+        add_area("houseUp", (cx, cy, dome_z(cx, cy) - 5), (sx * 0.8, sy * 0.8), 160000 * HOUSE)
+        continue
     add_area("houseUp", (cx, cy, ZROOF - 8), (sx, sy), 160000 * HOUSE)
 
 # The suites' downlights (warm, as a room's are), in the rooms the game
@@ -1902,6 +2101,13 @@ for i, sft in enumerate(np.arange(15.0, _run[-1], 30.0) if ZCOVE else []):
         continue
     add_area(f"cove{i}", P(u, DTOP - 1.5, ZCOVE), (28.0, 0.6), COVE, color=(1.0, 0.86, 0.7), aim=P(u, DTOP + 0.5, ZP + 2))
 ROOF_WASH = float(os.environ.get("ROOF_WASH", "40000"))
+if DOME:
+    # (The fabric washed from on top of the ring truss, all round.)
+    _ring = run_at(DRING)
+    for i, sft in enumerate(np.arange(0.0, _ring[-1], 40.0)):
+        u = u_at(_ring, sft)
+        x, y, _ = P(u, DRING, 0)
+        add_area(f"roofWash{i}", (x, y, CZ + 5.0), (30.0, 3.0), ROOF_WASH * 40.0 / 140.0, color=(0.9, 0.94, 1.0), aim=(x, y, CZ + 40))
 for i, ((xa, ya), (xb, yb)) in enumerate(CW_LEGS):
     ln = math.hypot(xb - xa, yb - ya)
     mx, my = (xa + xb) / 2, (ya + yb) / 2

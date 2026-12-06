@@ -308,6 +308,10 @@ export const COLLEGE_BOWLS: Record<
 	college3: { v: 1, tier: 3 },
 	college4: { v: 1, tier: 4 },
 	college5: { v: 1, tier: 5 },
+	// Redbird Arena's (Alex's photos and chart, arenas/college/5-mid-redbird):
+	// its twin's own, in the school's colors, and the same building neutral.
+	"school-NML": { v: 1, tier: 5, home: "NML" },
+	redbird: { v: 1, tier: 5 },
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
