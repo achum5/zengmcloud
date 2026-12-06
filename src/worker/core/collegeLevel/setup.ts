@@ -304,6 +304,12 @@ export const enableCollegeLevel = async () => {
 		...(info?.rivalries && info.rivalries.length > 0
 			? { collegeRivalries: rivalriesFromFile(info.rivalries) }
 			: {}),
+		...(info?.tourneyNames?.national
+			? { collegeTourneyName: info.tourneyNames.national }
+			: {}),
+		...(info?.tourneyNames?.second
+			? { collegeSecondTourneyName: info.tourneyNames.second }
+			: {}),
 	});
 	for (const s of schools) {
 		await idb.cache.schools.put(s);

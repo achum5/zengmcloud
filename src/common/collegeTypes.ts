@@ -22,6 +22,9 @@ export type CollegeConf = {
 	tier: 1 | 2 | 3 | 4;
 	// Its logo (Manage Confs), if it has one.
 	imgURL?: string;
+	// Added by a School Info file: its key there, so pressing Apply School
+	// Info again finds it.
+	key?: string;
 	// Deleted in Manage Confs: kept only so past seasons' standings and
 	// events can still name it. No school is in it.
 	retired?: true;

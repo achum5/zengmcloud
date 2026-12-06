@@ -17,7 +17,9 @@ import { rivalriesFromFile } from "./rivalries.ts";
 // stays theirs by sid/cid whatever the file renames them to. Only what the
 // file lists is written. Its rivalries (pairs of built-in abbreviations,
 // with a name, a usual weekend and a neutral floor if it has them) replace
-// the built-in ones.
+// the built-in ones. A school's conf moves it (now, as Manage Teams does:
+// the season being played keeps the conference it started in); a
+// conference keyed by anything but a built-in abbreviation is added.
 
 const SCHOOL_FIELDS = [
 	"region",
@@ -26,7 +28,11 @@ const SCHOOL_FIELDS = [
 	"colors",
 	"imgURL",
 	"imgURLSmall",
+	"state",
+	"stadiumCapacity",
 ] as const;
+
+const CONF_FIELDS = ["name", "abbrev", "tier", "imgURL"] as const;
 
 const BUILT_IN_CONF_ABBREVS = COLLEGE_CONFERENCES.map((conf) => conf.abbrev);
 
@@ -40,13 +46,71 @@ const confEntry = (info: RealSchoolInfo, cid: number) => {
 	return key === undefined ? undefined : info.conferences?.[key];
 };
 
-// In place: the schools and conferences the file lists. How many of each
-// changed.
+// The conferences the file adds (keys that aren't built-in ones), each
+// with a name and a tier.
+const addedConfKeys = (info: RealSchoolInfo) =>
+	Object.entries(info.conferences ?? {})
+		.filter(
+			([key, entry]) =>
+				!BUILT_IN_CONF_ABBREVS.includes(key) &&
+				entry.name !== undefined &&
+				entry.tier !== undefined,
+		)
+		.map(([key]) => key);
+
+// In place: the schools and conferences the file lists (conferences it adds
+// pushed onto confs). How many of each changed.
 export const applySchoolInfoTo = (
 	info: RealSchoolInfo,
 	schools: School[],
 	confs: CollegeConf[],
 ) => {
+	let changedConfs = 0;
+	for (const key of addedConfKeys(info)) {
+		if (!confs.some((conf) => conf.key === key && !conf.retired)) {
+			const entry = info.conferences![key]!;
+			confs.push({
+				cid: Math.max(-1, ...confs.map((conf) => conf.cid)) + 1,
+				name: entry.name!,
+				abbrev: entry.abbrev ?? entry.name!,
+				tier: entry.tier!,
+				key,
+			});
+			changedConfs += 1;
+		}
+	}
+	for (const conf of confs) {
+		const entry =
+			conf.key !== undefined
+				? conf.retired
+					? undefined
+					: info.conferences?.[conf.key]
+				: confEntry(info, conf.cid);
+		if (!entry) {
+			continue;
+		}
+		let changed = false;
+		for (const key of CONF_FIELDS) {
+			const value = entry[key];
+			if (value !== undefined && value !== conf[key]) {
+				(conf as any)[key] = value;
+				changed = true;
+			}
+		}
+		if (changed) {
+			changedConfs += 1;
+		}
+	}
+	const cidOfKey = (key: string) => {
+		const added = confs.find((conf) => conf.key === key && !conf.retired);
+		if (added) {
+			return added.cid;
+		}
+		const cid = BUILT_IN_CONF_ABBREVS.indexOf(key);
+		return cid >= 0 && confs.some((conf) => conf.cid === cid && !conf.retired)
+			? cid
+			: undefined;
+	};
 	const changedSchools: School[] = [];
 	for (const s of schools) {
 		const entry = schoolEntry(info, s.sid);
@@ -64,26 +128,13 @@ export const applySchoolInfoTo = (
 				changed = true;
 			}
 		}
+		const cid = entry.conf === undefined ? undefined : cidOfKey(entry.conf);
+		if (cid !== undefined && cid !== s.cid) {
+			s.cid = cid;
+			changed = true;
+		}
 		if (changed) {
 			changedSchools.push(s);
-		}
-	}
-	let changedConfs = 0;
-	for (const conf of confs) {
-		const entry = confEntry(info, conf.cid);
-		if (!entry) {
-			continue;
-		}
-		let changed = false;
-		for (const key of ["name", "abbrev"] as const) {
-			const value = entry[key];
-			if (value !== undefined && value !== conf[key]) {
-				conf[key] = value;
-				changed = true;
-			}
-		}
-		if (changed) {
-			changedConfs += 1;
 		}
 	}
 	return { changedSchools, changedConfs };
@@ -102,8 +153,10 @@ export const schoolInfoListed = async () => {
 	const confs = g.get("collegeConfs") ?? [];
 	return (
 		schools.filter((s) => schoolEntry(info, s.sid)).length +
-		confs.filter((c) => confEntry(info, c.cid)).length +
-		(info.rivalries?.length ?? 0)
+		confs.filter((c) => c.key === undefined && confEntry(info, c.cid)).length +
+		addedConfKeys(info).length +
+		(info.rivalries?.length ?? 0) +
+		(info.tourneyNames ? 1 : 0)
 	);
 };
 
@@ -129,6 +182,13 @@ export const applySchoolInfo = async (info?: RealSchoolInfo) => {
 		const list = rivalriesFromFile(info.rivalries);
 		rivalries = list.length;
 		await league.setGameAttributes({ collegeRivalries: list });
+	}
+	const { national, second } = info.tourneyNames ?? {};
+	if (national || second) {
+		await league.setGameAttributes({
+			...(national ? { collegeTourneyName: national } : {}),
+			...(second ? { collegeSecondTourneyName: second } : {}),
+		});
 	}
 	if (changedSchools.length > 0 || changedConfs > 0) {
 		await league.setGameAttributes({
