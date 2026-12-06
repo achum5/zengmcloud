@@ -17,7 +17,7 @@ import {
 	schoolTid,
 	isCollegeTid,
 } from "../../../common/college.ts";
-import { PLAYER } from "../../../common/constants.ts";
+import { PHASE, PLAYER } from "../../../common/constants.ts";
 import {
 	RECRUIT_WANTS,
 	type Recruit,
@@ -1271,14 +1271,17 @@ export const schoolRecruitAction = async (
 		if (action.sid !== undefined) {
 			sids.add(action.sid);
 		}
-		const season = g.get("season");
+		// Once this season's games are over, a new job starts with next
+		// season (this one's record stays the old school's), as BBGM's
+		// userTid does.
+		const start = g.get("season") + (g.get("phase") >= PHASE.PLAYOFFS ? 1 : 0);
 		const history = getUserSidHistory();
 		await league.setGameAttributes({
 			collegeUserSids: [...sids],
 			userSid: action.sid,
 			userSidHistory: [
-				...history.filter((row) => row.start < season),
-				{ start: season, sid: action.sid },
+				...history.filter((row) => row.start < start),
+				{ start, sid: action.sid },
 			],
 		});
 		if (action.sid !== undefined) {

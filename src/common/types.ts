@@ -1314,6 +1314,12 @@ export type GameAttributesLeague = {
 	// sid, undefined for none), like userTid's season history: "Under your
 	// control" on the school picker.
 	userSidHistory?: { start: number; sid: number | undefined }[];
+	// The coaching carousel (collegeLevel/carousel.ts): the season the
+	// athletic director last judged the coach of school sid, and what came of
+	// it. Not fired: the schools offering him their job, until the pro draft
+	// (BBGM's otherTeamsWantToHire). Fired: the schools that would still hire
+	// him, until he picks one (BBGM's gameOver).
+	collegeCarousel?: CollegeCarousel;
 	// The last recruiting week played this season (recruiting.ts).
 	collegeRecruitWeek?: number;
 	// The stay-or-leave screen is open (from the national title game to the
@@ -1761,6 +1767,13 @@ export type LogEventType =
 export type DistributiveOmit<T, K extends keyof T> = T extends any
 	? Omit<T, K>
 	: never;
+
+export type CollegeCarousel = {
+	season: number;
+	sid: number;
+	offers: number[];
+	fired?: boolean;
+};
 
 export type OwnerMood = {
 	money: number;
