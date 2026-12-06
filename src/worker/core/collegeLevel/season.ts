@@ -37,6 +37,7 @@ import { noteCollege } from "./speedLog.ts";
 import { updatePrestige } from "./prestige.ts";
 import { realignConferences } from "./realign.ts";
 import { gradeSeasons, nilBudgetOf } from "./athleticDirector.ts";
+import { carriedMood, evaluateCoach } from "./carousel.ts";
 import {
 	lastThreeRowsAll,
 	refreshSchoolBudgets,
@@ -136,6 +137,7 @@ export const startCollegeSeason = async () => {
 		}
 	}
 	await refreshSchoolBudgets();
+	const coached = new Set(g.get("collegeUserSids") ?? []);
 	for (const s of schools) {
 		if (!(await schoolSeasonNow(s.sid, season))) {
 			// The pro maker's row (seasonRows.ts). Cash carries over, as a
@@ -145,6 +147,9 @@ export const startCollegeSeason = async () => {
 				...newSchoolSeason(s, season, prev?.cash ?? 0),
 				nilBudget: nilBudgetOf(s),
 				nilPayroll: payrolls.get(s.sid) ?? 0,
+				// A coached school's: the athletic director's mood so far
+				// (carousel.ts), as BBGM carries the user's team's.
+				...(coached.has(s.sid) ? { ownerMood: carriedMood(prev) } : {}),
 			} as any);
 		}
 	}
@@ -316,6 +321,8 @@ export const finishCollegeRegularSeason = async () => {
 	await finalPoll(REGULAR_SEASON_LAST_DAY);
 	await recruitingTick(REGULAR_SEASON_LAST_DAY);
 	await gradeSeasons(g.get("season"));
+	// The coach's letter and the carousel (carousel.ts).
+	await evaluateCoach(g.get("season"));
 	await openStayOrLeave();
 	await placeCollegePlayers();
 	await refreshSchoolBar();

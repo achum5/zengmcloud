@@ -79,6 +79,8 @@ export { TABLE_X0, TABLE_X1 };
 // one part of the building that moves, drawn every frame.
 
 export type ArenaTeam = {
+	// A school's (see common/college.ts sidOfTid).
+	sid?: number;
 	abbrev?: string;
 	name?: string;
 	region?: string;

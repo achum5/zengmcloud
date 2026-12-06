@@ -28,7 +28,14 @@ const Message = ({ message }: View<"message">) => {
 			<SafeHtml dirty={message.text} />
 
 			{message.ownerMoods && message.ownerMoods.length > 2 ? (
-				<OwnerMoodsChart ownerMoods={message.ownerMoods} />
+				<OwnerMoodsChart
+					boss={
+						message.from === "The Athletic Director"
+							? "athletic director"
+							: "owner"
+					}
+					ownerMoods={message.ownerMoods}
+				/>
 			) : null}
 
 			<div className="mt-3">

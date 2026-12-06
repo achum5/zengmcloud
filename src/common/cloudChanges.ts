@@ -12,9 +12,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1073,
+		n: 1074,
 		date: "2026-12-06",
 		text: "3D games: the ball handler no longer stands in the backcourt for a few seconds, throws it ahead, and then the catcher always throws an alley-oop. That was a fast break picked for a trip that took too long for one. Those trips are now brought up and played in the half court, and a steal or rebound back in the backcourt is dribbled up instead of held there.",
+	},
+	{
+		n: 1073,
+		date: "2026-12-06",
+		text: "3D jerseys: every team's numbers and names are now in that season's real lettering, with its own font, outlines and drop shadow, instead of one plain font on every jersey. Front numbers also sit under the chest wordmark at their real size, where some used to run up into it.",
 	},
 	{
 		n: 1072,

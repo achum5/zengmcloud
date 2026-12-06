@@ -113,13 +113,15 @@ const EVENT_NAMES = [
 ];
 
 // Chance a school plays in an early-season event, by conference tier.
+// Real 2025-26: 80% of power schools in one, 85% of high-majors, half the
+// mid-majors, a third of the low-majors.
 const EVENT_CHANCE: Record<number, number> = {
-	1: 0.85,
-	2: 0.6,
-	3: 0.3,
-	4: 0.15,
+	1: 0.8,
+	2: 0.82,
+	3: 0.48,
+	4: 0.35,
 };
-const MAX_EIGHT_TEAM_EVENTS = 8;
+const MAX_EIGHT_TEAM_EVENTS = 12;
 
 export const TOURNEY_FIELDS = [76, 68, 65, 64];
 // Days of the tournaments in rows made before the real calendar (version
@@ -236,26 +238,33 @@ const eventRounds = (sids: number[], days: number[]): BracketGame[][] => {
 	];
 };
 
-// An event's nights, as real ones go: 8 teams Mon-Wed or Wed-Fri of
-// Thanksgiving week (Maui, Bahamas style), Thu-Fri-Sun of it or of the
-// week before; 4 teams two nights, most in Thanksgiving week.
+// An event's nights, as real ones go (2025-26's, by week): most in Feast
+// Week, 8 teams Mon-Wed (Maui style), Wed-Fri or Thu-Fri-Sun (Bahamas
+// style), or Mon-Tue-Thu; some the weekend before; 4 teams two nights,
+// a few in the two weeks before that and in the week before Christmas.
+// Thanksgiving Day itself has only a few games.
 const eventNights = (calendar: CollegeCalendar, size: number): number[] => {
 	const tg = calendar.thanksgiving;
+	const xmasWeek = Math.min(...calendar.noGames) - 6;
 	const options: { days: number[]; share: number }[] =
 		size === 8
 			? [
-					{ days: [tg - 3, tg - 2, tg - 1], share: 3 },
-					{ days: [tg - 1, tg, tg + 1], share: 3 },
-					{ days: [tg, tg + 1, tg + 3], share: 2 },
-					{ days: [tg - 7, tg - 6, tg - 4], share: 2 },
+					{ days: [tg - 3, tg - 2, tg - 1], share: 4 },
+					{ days: [tg - 1, tg + 1, tg + 3], share: 3 },
+					{ days: [tg + 1, tg + 2, tg + 3], share: 1 },
+					{ days: [tg - 3, tg - 2, tg], share: 1 },
+					{ days: [tg - 6, tg - 5, tg - 4], share: 2 },
 				]
 			: [
-					{ days: [tg - 3, tg - 2], share: 2 },
+					{ days: [tg - 3, tg - 2], share: 3 },
+					{ days: [tg - 2, tg - 1], share: 2 },
 					{ days: [tg + 1, tg + 2], share: 2 },
-					{ days: [tg, tg + 1], share: 1 },
 					{ days: [tg + 2, tg + 3], share: 1 },
-					{ days: [tg - 6, tg - 5], share: 2 },
-					{ days: [tg - 7, tg - 5], share: 1 },
+					{ days: [tg - 7, tg - 6], share: 2 },
+					{ days: [tg - 6, tg - 4], share: 1 },
+					{ days: [tg - 14, tg - 13], share: 1 },
+					{ days: [tg - 13, tg - 11], share: 1 },
+					{ days: [xmasWeek, xmasWeek + 1], share: 1 },
 				];
 	let r = Math.random() * options.reduce((sum, o) => sum + o.share, 0);
 	for (const option of options) {
@@ -471,10 +480,13 @@ const makeConfTourney = async (
 	const field =
 		profile.field > 0 ? Math.min(profile.field, teams.length) : teams.length;
 	const numRounds = confTourneyRounds(field);
-	const days = lateDays(
+	const nights = latePairs(
 		confTourneyDays(collegeCalendar(season), profile, numRounds),
 		afterDay,
 	);
+	// A round's game for the first or second half of its bracket.
+	const dayOf = (round: number, game: number, games: number) =>
+		nights[round]![game < games / 2 ? 0 : 1];
 	const order =
 		field <= 8 ? bracketOrder(2 ** numRounds) : ladderSlots(field, numRounds);
 	const first: BracketGame[] = [];
@@ -485,22 +497,23 @@ const makeConfTourney = async (
 				: {};
 		first.push({
 			slots: [slot(order[i]!), slot(order[i + 1]!)],
-			day: days[0]!,
+			day: dayOf(0, i / 2, order.length / 2),
 		});
 	}
-	bracket.rounds = [first, ...winnersRounds(order.length / 2, (r) => days[r]!)];
-	if (profile.campusRounds) {
-		bracket.campusRounds = profile.campusRounds;
+	bracket.rounds = [
+		first,
+		...winnersRounds(order.length / 2, (r, i) =>
+			dayOf(r, i, order.length / 2 ** (r + 1)),
+		),
+	];
+	if (profile.campus) {
+		bracket.campusRounds = Math.min(profile.campus, numRounds);
 	}
 	return bracket;
 };
 
 // Nights made after some already went by (a season whose schedule was made
 // before the real calendar, a late switch-on): moved on, keeping the gaps.
-const lateDays = (days: number[], afterDay: number) => {
-	const shift = Math.max(0, afterDay + 1 - (days[0] ?? Infinity));
-	return days.map((day) => day + shift);
-};
 const latePairs = (pairs: [number, number][], afterDay: number) => {
 	const shift = Math.max(0, afterDay + 1 - pairs[0]![0]);
 	return pairs.map(([a, b]) => [a + shift, b + shift] as [number, number]);

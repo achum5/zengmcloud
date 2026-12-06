@@ -71,6 +71,9 @@ export type School = Omit<
 	// to 3): winning more than a program like it should moves its NIL
 	// budget (collegeLevel/athleticDirector.ts).
 	adGrades?: AdGrade[];
+	// A school someone coaches: the season its athletic director starts
+	// judging him (BBGM's gracePeriodEnd, collegeLevel/carousel.ts).
+	gracePeriodEnd?: number;
 	// Expense levels and ticket price (common/collegeBudget.ts), a pro
 	// team's budget's. Computer schools' are set each season from their
 	// size; a coach sets his own (auto ticket price unless autoTicketPrice is

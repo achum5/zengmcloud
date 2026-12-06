@@ -154,13 +154,15 @@ const seasonNights = async (
 			profile.field > 0
 				? Math.min(profile.field, members.length)
 				: members.length;
-		for (const day of confTourneyDays(
+		for (const nights of confTourneyDays(
 			calendar,
 			profile,
 			confTourneyRounds(field),
 		)) {
-			for (const s of members) {
-				at(day).add(schoolTid(s.sid));
+			for (const day of new Set(nights)) {
+				for (const s of members) {
+					at(day).add(schoolTid(s.sid));
+				}
 			}
 		}
 	}

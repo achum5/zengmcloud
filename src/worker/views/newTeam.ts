@@ -16,6 +16,7 @@ import { getTeamOvrOverride } from "../util/delayedTeamOvrs.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { collegeLevelOn } from "../core/collegeLevel/season.ts";
 import { collegeLevelPlayers } from "../core/collegeLevel/players.ts";
+import { collegeCarouselState } from "../util/collegeCarouselState.ts";
 
 export const getTeamOvr = async (tid: number) => {
 	const playersAll = await idb.cache.players.indexGetAll("playersByTid", tid);
@@ -165,10 +166,35 @@ const newSchool = async <
 			i + 1,
 		]),
 	);
-	const teams = orderBy(
+	// The coaching carousel (collegeLevel/carousel.ts), as BBGM's page:
+	// fired, the schools that would still hire you; with offers, your school
+	// first, then the offers; otherwise a coach with a school switches only in
+	// God Mode.
+	const state = collegeCarouselState();
+	const offers = new Set(
+		(g.get("collegeCarousel")?.offers ?? []).map((sid) => schoolTid(sid)),
+	);
+	const carousel =
+		state ??
+		(userTid !== undefined && !g.get("godMode")
+			? ("locked" as const)
+			: undefined);
+	let list = orderBy(
 		teamsAll.filter((t) => t.tid !== userTid && !coached.has(t.tid)),
 		["region", "name", "tid"],
-	).map((t) => {
+	);
+	if (state !== undefined) {
+		list = list.filter((t) => offers.has(t.tid));
+	} else if (carousel === "locked") {
+		list = [];
+	}
+	if (state === "offers") {
+		const own = teamsAll.find((t) => t.tid === userTid);
+		if (own) {
+			list = [own, ...list];
+		}
+	}
+	const teams = list.map((t) => {
 		const ss = schoolSeasons.get(t.tid);
 		return {
 			...t,
@@ -183,6 +209,7 @@ const newSchool = async <
 
 	return {
 		college: true as const,
+		carousel,
 		confs: (g.get("collegeConfs") ?? []).map((conf) => ({
 			cid: conf.cid,
 			name: conf.name,
@@ -371,6 +398,7 @@ export default defineView({
 
 			return {
 				college: false as const,
+				carousel: undefined,
 				schoolUserTid: undefined,
 				confs: g.get("confs"),
 				disabled,
