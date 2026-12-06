@@ -4483,6 +4483,7 @@ const ratingsStatsPopoverInfo = async ({
 		tid: undefined,
 		type: undefined,
 		coarseRatings: undefined,
+		ratingsLevel: undefined,
 	};
 
 	if (Number.isNaN(pid) || typeof pid !== "number") {
@@ -4695,10 +4696,14 @@ const ratingsStatsPopoverInfo = async ({
 	// back a drafted player's prospect season at full resolution, painting every
 	// number green. One source of truth so the two can't drift again.
 	const exceptProspects = g.get("hideRatingsOnesDigitExceptProspects");
+	// (A school season's row is coloured against college players.)
+	const ratingsLevel = ratingsRowLevel(
+		p.tid,
+		ratingsRow?.season,
+		proRatingsFrom(p),
+	);
 	const coarseRatings =
-		coarseRatingsAt(
-			ratingsRowLevel(p.tid, ratingsRow?.season, proRatingsFrom(p)),
-		) &&
+		coarseRatingsAt(ratingsLevel) &&
 		!exemptFromCoarseRatings(p.tid, exceptProspects, "both") &&
 		!prospectRatingsSeason(p.draft.year, ratingsRow?.season, exceptProspects);
 
@@ -4710,6 +4715,7 @@ const ratingsStatsPopoverInfo = async ({
 		stats: statsOutput,
 		type,
 		coarseRatings,
+		ratingsLevel,
 	};
 };
 

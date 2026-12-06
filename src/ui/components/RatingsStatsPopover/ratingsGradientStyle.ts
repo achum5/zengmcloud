@@ -6,9 +6,25 @@ import {
 	exemptFromCoarseRatings,
 	prospectRatingsSeason,
 	ratingsRowLevel,
+	type RatingsLevel,
 } from "../../../common/coarsenRating.ts";
+import {
+	ratingsColorThresholds,
+	type RatingsColorThresholds,
+} from "../../../common/ratingsColorScale.ts";
 
-const gradient = gradientStyleFactory(25, 45, 55, 75);
+const gradients = new Map<
+	RatingsColorThresholds,
+	ReturnType<typeof gradientStyleFactory>
+>();
+const gradientFor = (thresholds: RatingsColorThresholds) => {
+	let gradient = gradients.get(thresholds);
+	if (!gradient) {
+		gradient = gradientStyleFactory(...thresholds);
+		gradients.set(thresholds, gradient);
+	}
+	return gradient;
+};
 
 // Are the ratings on screen for this player coarse (floored to the tens digit)?
 // Not simply "is coarse mode on": a draft class can be exempt from it, and
@@ -50,7 +66,17 @@ export const ratingsAreCoarse = (
 // Colors a rating on the usual 0-100 gradient. Coarse values are 0-10, so scale
 // them back to the middle of their decile (5 -> 55) before coloring - otherwise
 // every rating would fall below the low threshold and show up uniformly red.
-export const ratingsGradientStyle = (rating: number, coarse?: boolean) => {
+//
+// A college ratings row (`level`) is coloured against college players, rating
+// by rating (`key`, "ovr", "spd"...): common/ratingsColorScale.ts.
+export const ratingsGradientStyle = (
+	rating: number,
+	coarse?: boolean,
+	level?: RatingsLevel,
+	key?: string,
+) => {
 	const isCoarse = coarse ?? ratingsAreCoarse();
-	return gradient(isCoarse ? rating * 10 + 5 : rating);
+	return gradientFor(ratingsColorThresholds(level, key))(
+		isCoarse ? rating * 10 + 5 : rating,
+	);
 };

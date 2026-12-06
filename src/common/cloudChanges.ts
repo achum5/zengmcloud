@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1126,
+		date: "2026-12-06",
+		text: "College: the green and red behind ratings (player page, ratings popup) now compare a college player with other college players, not with the pros. A top college player looks as green as a top pro, an average one stays plain. Pro ratings look the same as before.",
+	},
+	{
 		n: 1125,
 		date: "2026-12-06",
 		text: "3D games on phones: smoother once the lead-in is over. Its close-ups kept every player's jersey lettering and finest hair loaded on your phone's graphics card well into the game, right while the rest of the game was still loading, and that pushed some phones into stutters (around 40 fps for the first half). They're let go of the moment the game comes on and reload only when a player is in close again.",

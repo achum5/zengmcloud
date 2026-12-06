@@ -1,6 +1,7 @@
 import { helpers } from "../../util/helpers.ts";
 import type { RatingKey } from "../../../common/types.basketball.ts";
 import { ratingsGradientStyle } from "./ratingsGradientStyle.ts";
+import type { RatingsLevel } from "../../../common/coarsenRating.ts";
 
 type Props = {
 	ratings?: {
@@ -13,17 +14,20 @@ type Props = {
 	challengeNoRatings: boolean;
 	// Whether these particular ratings are the coarse, tens-digit kind.
 	coarseRatings: boolean;
+	// A school season's ratings are coloured against college players.
+	ratingsLevel: RatingsLevel;
 };
 
 const RatingsStats = ({
 	challengeNoRatings,
 	coarseRatings,
 	ratings,
+	ratingsLevel,
 	stats,
 	type,
 }: Props) => {
-	const gradient = (rating: number) =>
-		ratingsGradientStyle(rating, coarseRatings);
+	const gradient = (rating: number, key: string) =>
+		ratingsGradientStyle(rating, coarseRatings, ratingsLevel, key);
 	const seasonPrefix =
 		typeof type === "number" ? `${type} ` : type === "career" ? "Peak " : "";
 	const seasonPrefix2 =
@@ -39,43 +43,47 @@ const RatingsStats = ({
 				<div className="col-4">
 					<b>{seasonPrefix}Ratings</b>
 					<br />
-					<span style={gradient(ratings.hgt)}>Hgt: {ratings.hgt}</span>
+					<span style={gradient(ratings.hgt, "hgt")}>Hgt: {ratings.hgt}</span>
 					<br />
-					<span style={gradient(ratings.stre)}>Str: {ratings.stre}</span>
+					<span style={gradient(ratings.stre, "stre")}>
+						Str: {ratings.stre}
+					</span>
 					<br />
-					<span style={gradient(ratings.spd)}>Spd: {ratings.spd}</span>
+					<span style={gradient(ratings.spd, "spd")}>Spd: {ratings.spd}</span>
 					<br />
-					<span style={gradient(ratings.jmp)}>Jmp: {ratings.jmp}</span>
+					<span style={gradient(ratings.jmp, "jmp")}>Jmp: {ratings.jmp}</span>
 					<br />
-					<span style={gradient(ratings.endu)}>End: {ratings.endu}</span>
+					<span style={gradient(ratings.endu, "endu")}>
+						End: {ratings.endu}
+					</span>
 				</div>
 				<div className="col-4">
-					<span style={gradient(ratings.ovr)}>Ovr: {ratings.ovr}</span>
+					<span style={gradient(ratings.ovr, "ovr")}>Ovr: {ratings.ovr}</span>
 					<br />
-					<span style={gradient(ratings.ins)}>Ins: {ratings.ins}</span>
+					<span style={gradient(ratings.ins, "ins")}>Ins: {ratings.ins}</span>
 					<br />
-					<span style={gradient(ratings.dnk)}>Dnk: {ratings.dnk}</span>
+					<span style={gradient(ratings.dnk, "dnk")}>Dnk: {ratings.dnk}</span>
 					<br />
-					<span style={gradient(ratings.ft)}>Ft: {ratings.ft}</span>
+					<span style={gradient(ratings.ft, "ft")}>Ft: {ratings.ft}</span>
 					<br />
-					<span style={gradient(ratings.fg)}>2Pt: {ratings.fg}</span>
+					<span style={gradient(ratings.fg, "fg")}>2Pt: {ratings.fg}</span>
 					<br />
-					<span style={gradient(ratings.tp)}>3Pt: {ratings.tp}</span>
+					<span style={gradient(ratings.tp, "tp")}>3Pt: {ratings.tp}</span>
 				</div>
 				<div className="col-4">
-					<span style={gradient(ratings.pot)}>
+					<span style={gradient(ratings.pot, "pot")}>
 						Pot: {Math.round(ratings.pot)}
 					</span>
 					<br />
-					<span style={gradient(ratings.oiq)}>oIQ: {ratings.oiq}</span>
+					<span style={gradient(ratings.oiq, "oiq")}>oIQ: {ratings.oiq}</span>
 					<br />
-					<span style={gradient(ratings.diq)}>dIQ: {ratings.diq}</span>
+					<span style={gradient(ratings.diq, "diq")}>dIQ: {ratings.diq}</span>
 					<br />
-					<span style={gradient(ratings.drb)}>Drb: {ratings.drb}</span>
+					<span style={gradient(ratings.drb, "drb")}>Drb: {ratings.drb}</span>
 					<br />
-					<span style={gradient(ratings.pss)}>Pss: {ratings.pss}</span>
+					<span style={gradient(ratings.pss, "pss")}>Pss: {ratings.pss}</span>
 					<br />
-					<span style={gradient(ratings.reb)}>Reb: {ratings.reb}</span>
+					<span style={gradient(ratings.reb, "reb")}>Reb: {ratings.reb}</span>
 				</div>
 			</div>
 		);

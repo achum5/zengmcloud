@@ -5,7 +5,10 @@ import {
 	ratingsAreCoarse,
 	ratingsGradientStyle,
 } from "../../components/RatingsStatsPopover/ratingsGradientStyle.ts";
-import { onShownScale } from "../../../common/coarsenRating.ts";
+import {
+	onShownScale,
+	ratingsRowLevel,
+} from "../../../common/coarsenRating.ts";
 import { RatingWithChange } from "../../components/RatingWithChange.tsx";
 import { TextUnderlineBar } from "../../components/TextUnderlineBar.tsx";
 import { type ReactNode } from "react";
@@ -45,6 +48,9 @@ export const RatingsOverview = ({
 		draftYear,
 		proFrom,
 	);
+
+	// A school season's ratings are coloured against college players.
+	const level = ratingsRowLevel(tid, currentSeason?.season, proFrom);
 
 	// A rookie's progs are everyone else's progs: what the tens digit did across
 	// the year flip. The wrinkle is that his draft-year row is shown exact (68)
@@ -561,7 +567,12 @@ export const RatingsOverview = ({
 									<tbody>
 										{categories.map(({ label, rating }, j) => {
 											const highlightStyle = toHighlight.has(rating)
-												? ratingsGradientStyle(currentSeason[rating], coarse)
+												? ratingsGradientStyle(
+														currentSeason[rating],
+														coarse,
+														level,
+														rating,
+													)
 												: undefined;
 											const current = currentSeason[rating];
 											return (
