@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1106,
+		date: "2026-12-06",
+		text: "College: a player's page now follows the Pro/College switch. On the college side it's his college career (every stats table, his ratings by school, NIL, college awards, feats and moves); on the pro side it's his pro career, and an \"Include college\" checkbox on his tables adds his college seasons (remembered on your device). Players on the Draft and Draft Scouting pages open on the college side.",
+	},
+	{
 		n: 1105,
 		date: "2026-12-06",
 		text: "College: a new Projected Bracket page in the League menu, put out like the real bracket projections: once before the season, every Tuesday through January, Tuesdays and Fridays in February, and every day of March through Selection Sunday. It shows the projected field bracket by region, the seed list with each team's record, power rank and quadrant records, the bubble (last four byes, last four in, first and next four out), bids by conference, and who moved since the last one. Once the real field is out, the final projection says how close it came.",

@@ -12,6 +12,7 @@ import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { useViewData } from "../../util/viewManager.tsx";
 import type { LocalStateUI } from "../../../common/types.ts";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
+import { PLAYER } from "../../../common/constants.ts";
 
 // A pro league running its college level: the same pages show either, and
 // this flips between them - a team page to the same page for a school, the
@@ -75,22 +76,48 @@ const NEUTRAL_PAGES = new Set([
 	"settings",
 ]);
 
+// A player's page: in school (or a recruit), the college side; never in
+// school, the pro side; a pro who went to college, the side its URL names
+// (/college, /pro), else a draft prospect's college side, else the side you
+// were on (his college career on the college side, his pro one on the pro
+// side - Player/index.tsx).
+const playerPageSide = (data: Record<string, unknown>): Side | undefined => {
+	const tid = (data.player as { tid?: number } | undefined)?.tid;
+	if (tid === undefined) {
+		return "pro";
+	}
+	if (isCollegeTid(tid)) {
+		return "college";
+	}
+	const collegeRows = (data.college as { rows?: unknown[] } | undefined)?.rows
+		?.length;
+	if (!collegeRows) {
+		return "pro";
+	}
+	if (data.level === "college" || data.level === "pro") {
+		return data.level;
+	}
+	if (tid === PLAYER.UNDRAFTED) {
+		return "college";
+	}
+	return undefined;
+};
+
 // The side a page is on: college, pro, or neither (undefined).
 const pageSide = (
 	idLoaded: string | undefined,
 	data: Record<string, unknown>,
 	tid: number | undefined,
 ): Side | undefined => {
+	if (idLoaded === "player") {
+		return playerPageSide(data);
+	}
 	if (
 		idLoaded === "top25" ||
 		idLoaded === "top25Ballots" ||
 		idLoaded === "bracketology" ||
 		idLoaded === "recruiting" ||
 		idLoaded === "retention" ||
-		// A player still in school (or a recruit) is on the college side, his
-		// page and his Edit Player page.
-		(idLoaded === "player" &&
-			isCollegeTid((data.player as { tid?: number } | undefined)?.tid ?? 0)) ||
 		(idLoaded === "customizePlayer" && data.college !== undefined) ||
 		data.type === "college" ||
 		data.college === true ||
@@ -163,14 +190,15 @@ export const useCollegeTeamTid = () => {
 	if (tid !== undefined && isSchoolTid(tid)) {
 		return tid;
 	}
-	// A player's page or Edit Player: his school.
+	// A player's page or Edit Player: his school (or his last one).
 	const playerCollege = data.college as
-		| { current?: { sid: number }; sid?: number }
+		| { current?: { sid: number }; sid?: number; lastSchool?: { tid: number } }
 		| undefined;
 	const playerSid = playerCollege?.current?.sid ?? playerCollege?.sid;
 	return playerSid !== undefined
 		? schoolTid(playerSid)
-		: defaultSchoolTid(userSid, schoolPolls);
+		: (playerCollege?.lastSchool?.tid ??
+				defaultSchoolTid(userSid, schoolPolls));
 };
 
 // Every team or every school, and the Watch List stays the Watch List.
@@ -483,6 +511,21 @@ export const LevelSwitch = () => {
 			return;
 		}
 		saveSide(lid, toCollege ? "college" : "pro");
+		// A pro who went to college: his page on the other side.
+		const pid = (data.player as { pid?: number } | undefined)?.pid;
+		if (
+			idLoaded === "player" &&
+			pid !== undefined &&
+			((data.college as { rows?: unknown[] } | undefined)?.rows?.length ?? 0) >
+				0 &&
+			!isCollegeTid((data.player as { tid: number }).tid)
+		) {
+			realtimeUpdate(
+				[],
+				helpers.leagueUrl(["player", pid, toCollege ? "college" : "pro"]),
+			);
+			return;
+		}
 		// A page of neither level stays put; its menus change sides.
 		if (page === undefined) {
 			return;

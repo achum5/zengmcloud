@@ -25,6 +25,20 @@ import type { SeasonNoteSection } from "../../../common/seasonNote.ts";
 import type { RecapLink } from "../../util/linkifyRecap.ts";
 import { wrappedSeasonAwards } from "./SeasonAwards.tsx";
 import { hasNonZeroStat } from "../../../common/statValue.ts";
+import { useIncludeCollege } from "../../util/includeCollege.ts";
+import { IncludeCollegeCheckbox } from "../../components/IncludeCollegeCheckbox.tsx";
+
+type PlayerView = View<"player">["player"];
+
+// A pro's college lines, for "Include college" on his pro tables.
+export type CollegeLines = {
+	rows: PlayerView["stats"];
+	career: PlayerView["careerStats"];
+	careerPlayoffs: PlayerView["careerStatsPlayoffs"];
+	careerCombined: PlayerView["careerStatsCombined"];
+	awards: PlayerAward[];
+	awardsBySeason: Map<number, PlayerAward[]>;
+};
 
 const hasStats = (
 	careerStats: View<"player">["player"][
@@ -64,6 +78,8 @@ export const StatsTable = ({
 	noteLinksBySeason,
 	disableSelection,
 	teamTitle,
+	college,
+	playoffsLabel = "Playoffs",
 }: {
 	awardsBySeason: Map<number, PlayerAward[]>;
 	name: string;
@@ -80,11 +96,24 @@ export const StatsTable = ({
 	noteLinksBySeason?: (season: number | undefined) => RecapLink[];
 	// (No subtotals of picked seasons: they're worked out from his pro stats.)
 	disableSelection?: boolean;
-	// The Team column's title ("School" in his College table).
+	// The Team column's title ("School" on the college side).
 	teamTitle?: string;
+	// His college lines: an "Include college" checkbox puts them in.
+	college?: CollegeLines;
+	// ("Postseason" on the college side.)
+	playoffsLabel?: string;
 }) => {
-	const hasRegularSeasonStats = hasStats(p.careerStats, onlyShowIf);
-	const hasPlayoffStats = hasStats(p.careerStatsPlayoffs, onlyShowIf);
+	const [includeCollege] = useIncludeCollege();
+	const isBaseballFielding = __SPORT === "baseball" && name === "Fielding";
+	const withCollege =
+		college !== undefined && includeCollege && !isBaseballFielding;
+
+	const hasRegularSeasonStats =
+		hasStats(p.careerStats, onlyShowIf) ||
+		(withCollege && hasStats(college.career, onlyShowIf));
+	const hasPlayoffStats =
+		hasStats(p.careerStatsPlayoffs, onlyShowIf) ||
+		(withCollege && hasStats(college.careerPlayoffs, onlyShowIf));
 
 	// Show playoffs by default if that's all we have
 	const [playoffs, setPlayoffs] = useState<boolean | "combined">(
@@ -100,6 +129,9 @@ export const StatsTable = ({
 	}
 
 	let playerStats = p.stats.filter((ps) => ps.playoffs === playoffs);
+	const collegeStats = withCollege
+		? college.rows.filter((ps) => ps.playoffs === playoffs)
+		: [];
 
 	const selection = useSelectedSeasonsFooter(p.pid);
 
@@ -157,8 +189,6 @@ export const StatsTable = ({
 		cols.at(-1)!.title = "%";
 	}
 
-	const isBaseballFielding = __SPORT === "baseball" && name === "Fielding";
-
 	let footer: FooterRow[];
 	if (isBaseballFielding) {
 		playerStats = expandFieldingStats({
@@ -180,17 +210,40 @@ export const StatsTable = ({
 			],
 		}));
 	} else {
-		footer = [
-			{
-				data: [
-					"Career",
-					null,
-					null,
-					...stats.map((stat) => formatStatGameHigh(careerStats, stat)),
-					null,
-				],
-			},
-		];
+		// (No pro line yet, with only his college lines shown: no pro Career.)
+		footer = hasStats(careerStats, undefined)
+			? [
+					{
+						data: [
+							"Career",
+							null,
+							null,
+							...stats.map((stat) => formatStatGameHigh(careerStats, stat)),
+							null,
+						],
+					},
+				]
+			: [];
+		if (withCollege) {
+			const collegeCareer =
+				playoffs === "combined"
+					? college.careerCombined
+					: playoffs
+						? college.careerPlayoffs
+						: college.career;
+			if (hasStats(collegeCareer, undefined)) {
+				footer.push({
+					classNames: "text-body-secondary",
+					data: [
+						"College",
+						null,
+						null,
+						...stats.map((stat) => formatStatGameHigh(collegeCareer, stat)),
+						null,
+					],
+				});
+			}
+		}
 
 		// Per-team career totals (like the team rows basketball-reference shows
 		// under a career line). Only when the player suited up for more than one
@@ -333,8 +386,14 @@ export const StatsTable = ({
 
 	const rows = [];
 
+	// His college lines first (they came first), then his pro ones.
+	const shownRows = [
+		...collegeStats.map((ps) => ({ ps, isCollege: true })),
+		...playerStats.map((ps) => ({ ps, isCollege: false })),
+	];
+
 	let prevSeason;
-	for (const [i, ps] of playerStats.entries()) {
+	for (const [i, { ps, isCollege }] of shownRows.entries()) {
 		// Add blank rows for gap years if necessary
 		if (prevSeason !== undefined && prevSeason < ps.season - 1) {
 			const gapSeason = prevSeason + 1;
@@ -361,12 +420,14 @@ export const StatsTable = ({
 		prevSeason = ps.season;
 
 		const className = ps.hasTot ? "text-body-secondary" : undefined;
-		if (showSelection) {
+		if (showSelection && !isCollege) {
 			rowKeyToSeason.set(i, ps.season);
 		}
+		const rowAwards = isCollege ? college!.awardsBySeason : awardsBySeason;
+		const rowLeaders = isCollege ? undefined : leaders[ps.season];
 
 		rows.push({
-			key: i,
+			key: isCollege ? `college-${i}` : i,
 			data: [
 				{
 					searchValue: ps.season,
@@ -380,7 +441,7 @@ export const StatsTable = ({
 							/>{" "}
 							<SeasonIcons
 								season={ps.season}
-								awards={p.awards}
+								awards={isCollege ? college!.awards : p.awards}
 								playoffs={playoffs === true}
 							/>
 							{seasonNotes?.get(ps.season) ? (
@@ -401,20 +462,16 @@ export const StatsTable = ({
 					season: ps.season,
 					tid: ps.tid,
 				}),
-				<MaybeBold bold={leaders[ps.season]?.attrs.has("age")}>
-					{ps.age}
-				</MaybeBold>,
+				<MaybeBold bold={rowLeaders?.attrs.has("age")}>{ps.age}</MaybeBold>,
 				...stats.map((stat) => (
-					<MaybeBold
-						bold={!ps.hasTot && leaders[ps.season]?.[leadersType].has(stat)}
-					>
+					<MaybeBold bold={!ps.hasTot && rowLeaders?.[leadersType].has(stat)}>
 						{formatStatGameHigh(ps, stat)}
 					</MaybeBold>
 				)),
 				ps.hasTot
 					? undefined
 					: wrappedSeasonAwards({
-							awards: awardsBySeason.get(ps.season),
+							awards: rowAwards.get(ps.season),
 							season: ps.season,
 						}),
 			],
@@ -461,53 +518,56 @@ export const StatsTable = ({
 				rowSelect={rowSelect}
 				superCols={superCols}
 				title={
-					<ul className="nav nav-tabs border-bottom-0">
-						{hasRegularSeasonStats ? (
-							<li className="nav-item">
-								<button
-									className={clsx("nav-link", {
-										active: playoffs === false,
-										"border-bottom": playoffs === false,
-									})}
-									onClick={() => {
-										setPlayoffs(false);
-									}}
-								>
-									Regular Season
-								</button>
-							</li>
-						) : null}
-						{hasPlayoffStats ? (
-							<li className="nav-item">
-								<button
-									className={clsx("nav-link", {
-										active: playoffs === true,
-										"border-bottom": playoffs === true,
-									})}
-									onClick={() => {
-										setPlayoffs(true);
-									}}
-								>
-									Playoffs
-								</button>
-							</li>
-						) : null}
-						{hasRegularSeasonStats && hasPlayoffStats ? (
-							<li className="nav-item">
-								<button
-									className={clsx("nav-link", {
-										active: playoffs === "combined",
-										"border-bottom": playoffs === "combined",
-									})}
-									onClick={() => {
-										setPlayoffs("combined");
-									}}
-								>
-									Combined
-								</button>
-							</li>
-						) : null}
-					</ul>
+					<div className="d-flex flex-wrap align-items-center column-gap-3">
+						<ul className="nav nav-tabs border-bottom-0">
+							{hasRegularSeasonStats ? (
+								<li className="nav-item">
+									<button
+										className={clsx("nav-link", {
+											active: playoffs === false,
+											"border-bottom": playoffs === false,
+										})}
+										onClick={() => {
+											setPlayoffs(false);
+										}}
+									>
+										Regular Season
+									</button>
+								</li>
+							) : null}
+							{hasPlayoffStats ? (
+								<li className="nav-item">
+									<button
+										className={clsx("nav-link", {
+											active: playoffs === true,
+											"border-bottom": playoffs === true,
+										})}
+										onClick={() => {
+											setPlayoffs(true);
+										}}
+									>
+										{playoffsLabel}
+									</button>
+								</li>
+							) : null}
+							{hasRegularSeasonStats && hasPlayoffStats ? (
+								<li className="nav-item">
+									<button
+										className={clsx("nav-link", {
+											active: playoffs === "combined",
+											"border-bottom": playoffs === "combined",
+										})}
+										onClick={() => {
+											setPlayoffs("combined");
+										}}
+									>
+										Combined
+									</button>
+								</li>
+							) : null}
+						</ul>
+						{college ? <IncludeCollegeCheckbox /> : null}
+					</div>
 				}
 			/>
 		</HideableSection>

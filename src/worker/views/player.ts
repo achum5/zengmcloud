@@ -39,6 +39,7 @@ import {
 	collegeStatsRows,
 	schoolTid,
 	sidOfTid,
+	isCollegeEvent,
 	isCollegeTid,
 	isSchoolTid,
 } from "../../common/college.ts";
@@ -69,8 +70,15 @@ import type { RouteParams } from "../../ui/router/types.ts";
 export const processInputs = (
 	params: RouteParams<"player"> | RouteParams<"relatives">,
 ) => {
+	// (His page on one side: /college his college career, /pro his pro one.
+	// Neither: the page's own side - see LevelSwitch.tsx pageSide.)
+	const level =
+		"level" in params && (params.level === "college" || params.level === "pro")
+			? params.level
+			: undefined;
 	return {
 		pid: params.pid !== undefined ? Number.parseInt(params.pid) : undefined,
+		level,
 	};
 };
 
@@ -920,7 +928,8 @@ export default defineView({
 			updateEvents.has("firstRun") ||
 			updateEvents.has("playerMovement") ||
 			!prevOutput.retired ||
-			prevInputs?.pid !== inputs.pid
+			prevInputs?.pid !== inputs.pid ||
+			prevInputs?.level !== inputs.level
 		) {
 			const topStuff = await getCommon(inputs.pid, undefined, "player");
 
@@ -957,6 +966,8 @@ export default defineView({
 				if (event.type === "playerFeat" || event.type === "collegeFeat") {
 					feats.push({
 						eid: event.eid,
+						// (Shown on the college side of his page only.)
+						college: event.type === "collegeFeat",
 						season: event.season,
 						date: event.date,
 						text:
@@ -1011,6 +1022,8 @@ export default defineView({
 			for (const event of eventsFiltered) {
 				events.push({
 					eid: event.eid,
+					// (A college move: on the college side of his page only.)
+					college: isCollegeEvent(event),
 					text: await formatEventText(event),
 					season: event.season,
 					date: event.date,
@@ -1065,6 +1078,7 @@ export default defineView({
 				...topStuff,
 				college,
 				events,
+				level: inputs.level,
 				feats,
 				leaders,
 				ratings: RATINGS,

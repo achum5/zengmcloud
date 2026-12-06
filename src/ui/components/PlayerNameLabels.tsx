@@ -42,6 +42,10 @@ type Props = {
 	// For when we supply a pid, but we want no link to player page, like an exhibition game
 	disableNameLink?: boolean;
 
+	// The draft pages: a prospect's (or a pick's) college side of his page -
+	// the bridge to the college side (LevelSwitch.tsx playerPageSide).
+	collegeSideLink?: boolean;
+
 	// Allow overriding settings, for places where we're sure there is always room
 	fullNames?: boolean;
 
@@ -171,7 +175,11 @@ export const PlayerNameLabels = (props: Props) => {
 	// the link a keyboard or a screen reader gets.)
 	const playerHref =
 		!props.disableNameLink && props.pid !== undefined
-			? helpers.leagueUrl(["player", props.pid])
+			? helpers.leagueUrl(
+					props.collegeSideLink
+						? ["player", props.pid, "college"]
+						: ["player", props.pid],
+				)
 			: undefined;
 	const faceStyle = {
 		height: "2em",

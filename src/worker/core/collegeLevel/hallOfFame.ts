@@ -1,4 +1,4 @@
-import { schoolTid } from "../../../common/college.ts";
+import { COLLEGE_HOF_AWARD, schoolTid } from "../../../common/college.ts";
 import type { CollegeLine } from "../../../common/collegeTypes.ts";
 import type { Player } from "../../../common/types.ts";
 import { g, logEvent } from "../../util/index.ts";
@@ -12,7 +12,7 @@ import { getPlayerCollegeStats, getSchoolSeason } from "./read.ts";
 // year. Inductees are kept in order in g.collegeHof, and the induction goes
 // on his award list, with the news, as the pros' does.
 
-export const COLLEGE_HOF_AWARD = "Inducted into the College Hall of Fame";
+export { COLLEGE_HOF_AWARD };
 
 const AWARD_POINTS: Record<string, number> = {
 	"College Player of the Year": 4,
