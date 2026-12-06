@@ -1602,8 +1602,8 @@ describe("a cove's light", () => {
 	});
 });
 
-describe("the practice gym's court", () => {
-	test("is the team's colors on a college floor, none of the arena floor's pictures", () => {
+describe("the road gym's college court", () => {
+	test("is the school's colors on a college floor, none of an arena floor's pictures", () => {
 		const c = practiceCourt(
 			{
 				floorImageURL: "https://example.com/floor.jpg",
@@ -1629,5 +1629,15 @@ describe("the practice gym's court", () => {
 		]);
 		assert.strictEqual(c.paint, "#123456");
 		assert.strictEqual(c.apron, "#654321");
+	});
+
+	test("draws white lines over a lane painted the lines' color", () => {
+		const c = practiceCourt({ lines: "#7a1f2b" }, [
+			"#7a1f2b",
+			"#d8b26a",
+			"#fff",
+		]);
+		assert.strictEqual(c.paint, "#7a1f2b");
+		assert.isUndefined(c.lines);
 	});
 });
