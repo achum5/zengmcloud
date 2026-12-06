@@ -1,3 +1,4 @@
+import { collegeBrandsOf } from "../../../common/collegeBrands.ts";
 import { placeCollegePlayer, placeCollegePlayers } from "./players.ts";
 import { COLLEGE_CONFERENCES } from "../../../common/collegeSchools.ts";
 import { defaultCollegeSeats } from "../../../common/collegeArenas.ts";
@@ -322,6 +323,7 @@ export const enableCollegeLevel = async () => {
 		...(info?.tourneyNames
 			? { collegeTourneyNames: collegeTourneyNamesOf(info) }
 			: {}),
+		...(info?.brands ? { collegeBrands: collegeBrandsOf(info.brands) } : {}),
 	});
 	for (const s of schools) {
 		await idb.cache.schools.put(s);

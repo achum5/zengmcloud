@@ -1,4 +1,5 @@
 import useTitleBar from "../hooks/useTitleBar.tsx";
+import { useCollegeBrand } from "../components/CollegeBrand.tsx";
 import { helpers } from "../util/helpers.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
@@ -19,8 +20,9 @@ const Top25Ballots = ({
 }: View<"top25Ballots">) => {
 	const teamPart = (t: { abbrev: string; tid: number }) =>
 		`${t.abbrev}_${t.tid}`;
+	const brand = useCollegeBrand("top25");
 	useTitleBar({
-		title: "Top 25 Ballots",
+		title: `${brand.name} Ballots`,
 		dropdown: {
 			fields: [
 				{

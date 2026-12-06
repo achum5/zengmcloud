@@ -3,6 +3,8 @@ import type { PlayerAward } from "../../../common/types.ts";
 import { helpers } from "../../util/helpers.ts";
 import { formatPlayerAwardName } from "../../../common/awards.ts";
 import { collegeAwardShort } from "../../../common/college.ts";
+import { collegeAwardTypeShown } from "../../../common/collegeBrands.ts";
+import { useLocal } from "../../util/local.ts";
 
 const getAwardText = (award: PlayerAward) => {
 	if (award.type === "All-Star") {
@@ -28,6 +30,7 @@ const SeasonAwards = ({
 	awards: PlayerAward[];
 	season: number;
 }) => {
+	const { collegeBrands } = useLocal(["collegeBrands"]);
 	if (awards.length === 0) {
 		return;
 	}
@@ -60,7 +63,7 @@ const SeasonAwards = ({
 							<a
 								href={helpers.leagueUrl(["history", season, "college"])}
 								className={college.winner ? "fw-bold" : undefined}
-								title={award.type}
+								title={collegeAwardTypeShown(collegeBrands, award.type)}
 							>
 								{college.text}
 							</a>

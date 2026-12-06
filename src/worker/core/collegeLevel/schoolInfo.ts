@@ -11,6 +11,7 @@ import { rivalriesFromFile } from "./rivalries.ts";
 import { renameSeasonTournaments } from "./postseason.ts";
 import type { CollegeTourneyNames } from "../../../common/collegeTourneyNames.ts";
 import { parseCollegeNetworks } from "../../../common/collegeNetworks.ts";
+import { collegeBrandsOf } from "../../../common/collegeBrands.ts";
 import {
 	applyCollegeNetworks,
 	lookPictureIds,
@@ -209,6 +210,7 @@ export const schoolInfoListed = async () => {
 		addedConfKeys(info).length +
 		(info.rivalries?.length ?? 0) +
 		(info.tourneyNames ? 1 : 0) +
+		(info.brands ? 1 : 0) +
 		(info.networks?.length ?? 0)
 	);
 };
@@ -269,6 +271,12 @@ export const applySchoolInfo = async (info?: RealSchoolInfo) => {
 			...(national ? { collegeTourneyName: national } : {}),
 			...(second ? { collegeSecondTourneyName: second } : {}),
 			collegeTourneyNames: collegeTourneyNamesOf(info),
+		});
+	}
+	// The real names and logos of the pages, poll and national awards.
+	if (info.brands) {
+		await league.setGameAttributes({
+			collegeBrands: collegeBrandsOf(info.brands),
 		});
 	}
 	if (changedSchools.length > 0 || changedConfs > 0) {

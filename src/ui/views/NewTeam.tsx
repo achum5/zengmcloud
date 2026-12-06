@@ -11,6 +11,7 @@ import { PopText } from "../components/PopText.tsx";
 import { SafeHtml } from "../components/SafeHtml.tsx";
 import { RecordAndPlayoffs } from "../components/RecordAndPlayoffs.tsx";
 import { useLocal } from "../util/local.ts";
+import { collegeBrandName } from "../../common/collegeBrands.ts";
 import { showNotification } from "../util/showNotification.ts";
 import { SCHOOL_TID_OFFSET } from "../../common/college.ts";
 
@@ -127,8 +128,10 @@ const NewTeam = ({
 		phase,
 		season,
 		userTid,
+		collegeBrands,
 	} = useLocal([
 		"challengeNoRatings",
+		"collegeBrands",
 		"college",
 		"gameOver",
 		"godMode",
@@ -427,9 +430,7 @@ const NewTeam = ({
 						type="button"
 						className="btn btn-secondary ms-2 text-nowrap"
 						disabled={
-							tid === undefined ||
-							submitting ||
-							coachedTids.includes(tid)
+							tid === undefined || submitting || coachedTids.includes(tid)
 						}
 						title={
 							tid !== undefined && coachedTids.includes(tid)
@@ -493,7 +494,7 @@ const NewTeam = ({
 								{t.rank !== undefined ? (
 									<>
 										<br />
-										Top 25: #{t.rank}
+										{collegeBrandName(collegeBrands, "top25")}: #{t.rank}
 									</>
 								) : null}
 								{teamOvr.type === "current" ? (
@@ -534,11 +535,7 @@ const NewTeam = ({
 						<HistoryBlock {...t.total} school={schools} userOrTotal="total" />
 						{follow ? null : (
 							<div className="mt-2">
-								<HistoryBlock
-									{...t.user}
-									school={schools}
-									userOrTotal="user"
-								/>
+								<HistoryBlock {...t.user} school={schools} userOrTotal="user" />
 							</div>
 						)}
 					</div>

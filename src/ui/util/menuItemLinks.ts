@@ -1,3 +1,4 @@
+import { collegeBrandName } from "../../common/collegeBrands.ts";
 import type { ReactNode } from "react";
 import type {
 	MenuItemHeader,
@@ -96,9 +97,7 @@ export const forSchool = <
 // school's), college pages with no pro twin show up (collegeSide), and pro
 // pages with neither (contracts, trades, the draft) drop out. The pro side
 // has no collegeSide items.
-export const forCollegeSide = <
-	T extends MenuItemLink | MenuItemHeader | MenuItemText,
->(
+const sideItem = <T extends MenuItemLink | MenuItemHeader | MenuItemText>(
 	menuItem: T | null,
 	collegeSideTid: number | undefined,
 ): T | null => {
@@ -139,4 +138,21 @@ export const forCollegeSide = <
 		return null;
 	}
 	return menuItem;
+};
+
+export const forCollegeSide = <
+	T extends MenuItemLink | MenuItemHeader | MenuItemText,
+>(
+	menuItem: T | null,
+	collegeSideTid: number | undefined,
+): T | null => {
+	const out = sideItem(menuItem, collegeSideTid);
+	// (A college page a School Info file names: its real name.)
+	if (out?.type === "link" && out.collegeBrand) {
+		return {
+			...out,
+			text: collegeBrandName(local.getState().collegeBrands, out.collegeBrand),
+		};
+	}
+	return out;
 };

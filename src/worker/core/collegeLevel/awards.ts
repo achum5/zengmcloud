@@ -1,3 +1,4 @@
+import { collegeAwardBrandName } from "../../../common/collegeBrands.ts";
 import {
 	rowOfCollegeAwards,
 	schoolTid,
@@ -229,7 +230,7 @@ const individual = (
 	extra: Partial<AwardInfoIndividual> = {},
 ): AwardInfoIndividual => ({
 	shortName: info.shortName,
-	name: info.name,
+	name: collegeAwardBrandName(g.get("collegeBrands"), info),
 	formula: "",
 	showStats,
 	...extra,
@@ -251,7 +252,7 @@ const teams = (
 	}
 	return {
 		shortName: info.shortName,
-		name: info.name,
+		name: collegeAwardBrandName(g.get("collegeBrands"), info),
 		formula: "",
 		showStats,
 		numTeams,

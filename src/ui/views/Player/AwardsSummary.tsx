@@ -2,6 +2,8 @@ import { OverlayTrigger, Tooltip } from "react-bootstrap";
 import type { Player } from "../../../common/types.ts";
 import { groupAwards } from "../../util/groupAwards.ts";
 import { orderBy } from "../../../common/utils.ts";
+import { collegeAwardTypeShown } from "../../../common/collegeBrands.ts";
+import { useLocal } from "../../util/local.ts";
 
 const style = {
 	fontSize: "120%",
@@ -9,11 +11,25 @@ const style = {
 };
 
 export const AwardsSummary = ({ awards }: { awards: Player["awards"] }) => {
+	const { collegeBrands } = useLocal(["collegeBrands"]);
 	if (awards.length === 0) {
 		return null;
 	}
 
-	const awardsGrouped = groupAwards(awards, true);
+	// (College awards by a School Info file's names, common/collegeBrands.ts.)
+	const awardsGrouped = groupAwards(
+		collegeBrands
+			? awards.map((award) =>
+					award.type === undefined
+						? award
+						: {
+								...award,
+								type: collegeAwardTypeShown(collegeBrands, award.type),
+							},
+				)
+			: awards,
+		true,
+	);
 
 	return (
 		<div style={style}>

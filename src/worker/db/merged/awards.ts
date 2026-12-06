@@ -5,6 +5,7 @@ import {
 	isCollegeAwardsRow,
 } from "../../../common/college.ts";
 import type { Awards } from "../../../common/types.ts";
+import { collegeAwardBrandName } from "../../../common/collegeBrands.ts";
 import { g } from "../../util/index.ts";
 import { normalizeAwardsRow } from "../normalizeAwardsRow.ts";
 import { MergedStore, type GetAllOptions } from "./engine.ts";
@@ -23,6 +24,22 @@ const relabel = (row: Awards): Awards => {
 // it. See normalizeAwardsRow. Neither step mutates the stored row.
 const normalize = (row: Awards) => relabel(normalizeAwardsRow(row));
 
+// A college season's national awards go by the names a School Info file
+// gives them now (common/collegeBrands.ts), whatever they were called then.
+const relabelCollege = (row: Awards): Awards => {
+	const brands = g.get("collegeBrands");
+	if (!brands) {
+		return row;
+	}
+	return {
+		...row,
+		awards: row.awards.map((award) => {
+			const name = collegeAwardBrandName(brands, award);
+			return name === award.name ? award : { ...award, name };
+		}),
+	};
+};
+
 // The college level's seasons are rows of this store too, keyed apart
 // (common/college.ts collegeAwardsKey): get, getAll and forEach are the pro
 // seasons only, getCollege and getAllCollege the college ones, with their
@@ -39,7 +56,7 @@ class AwardsStore extends MergedStore<"awards"> {
 		const row = await super.get(collegeAwardsKey(season));
 		return row === undefined
 			? undefined
-			: collegeAwardsOfRow(normalizeAwardsRow(row));
+			: relabelCollege(collegeAwardsOfRow(normalizeAwardsRow(row)));
 	}
 
 	// In season order.
@@ -47,7 +64,9 @@ class AwardsStore extends MergedStore<"awards"> {
 		const output: Awards[] = [];
 		await super.forEach(undefined, (row) => {
 			if (isCollegeAwardsRow(row)) {
-				output.push(collegeAwardsOfRow(normalizeAwardsRow(row)));
+				output.push(
+					relabelCollege(collegeAwardsOfRow(normalizeAwardsRow(row))),
+				);
 			}
 		});
 		return output.sort((a, b) => a.season - b.season);

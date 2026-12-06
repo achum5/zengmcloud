@@ -1,12 +1,17 @@
 import { useState } from "react";
 import useTitleBar from "../hooks/useTitleBar.tsx";
+import {
+	CollegeBrandLogo,
+	useCollegeBrand,
+} from "../components/CollegeBrand.tsx";
 import { helpers } from "../util/helpers.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
 import type { Col, DataTableRow } from "../components/DataTable/index.tsx";
 import type { View } from "../../common/types.ts";
 
 const RecruitingClasses = (props: View<"recruitingClasses">) => {
-	useTitleBar({ title: "Class Rankings" });
+	const brand = useCollegeBrand("classRankings");
+	useTitleBar({ title: brand.name });
 	const [which, setWhich] = useState<"current" | "last">("current");
 
 	if (!props.college) {
@@ -62,6 +67,7 @@ const RecruitingClasses = (props: View<"recruitingClasses">) => {
 
 	return (
 		<>
+			<CollegeBrandLogo brand={brand} />
 			<div className="btn-group mb-3">
 				<button
 					type="button"

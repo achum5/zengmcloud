@@ -237,6 +237,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				college: true,
 				path: ["top_25"],
 				text: "Top 25",
+				collegeBrand: "top25",
 			},
 			{
 				type: "link",
@@ -246,6 +247,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				college: true,
 				path: ["bracketology"],
 				text: "Projected Bracket",
+				collegeBrand: "bracketology",
 			},
 			{
 				type: "link",
@@ -264,6 +266,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				collegeSide: true,
 				path: ["top_25"],
 				text: "Top 25",
+				collegeBrand: "top25",
 			},
 			{
 				type: "link",
@@ -273,6 +276,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				collegeSide: true,
 				path: ["bracketology"],
 				text: "Projected Bracket",
+				collegeBrand: "bracketology",
 			},
 			{
 				type: "link",
@@ -282,6 +286,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				collegeSide: true,
 				path: ["efficiency_ratings"],
 				text: "Efficiency Ratings",
+				collegeBrand: "efficiencyRatings",
 			},
 			{
 				type: "link",
@@ -541,6 +546,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				college: true,
 				path: ["recruiting_classes"],
 				text: "Class Rankings",
+				collegeBrand: "classRankings",
 			},
 			{
 				type: "link",

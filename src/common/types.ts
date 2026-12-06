@@ -42,6 +42,7 @@ import type { RecapReel } from "./recapReel.ts";
 import type { TickerItem } from "./ticker.ts";
 import type { CollegeNetwork } from "./collegeNetworks.ts";
 import type { CollegeTourneyNames } from "./collegeTourneyNames.ts";
+import type { CollegeBrandKey, CollegeBrands } from "./collegeBrands.ts";
 import type * as views from "../worker/views/index.ts";
 
 import {
@@ -1413,6 +1414,10 @@ export type GameAttributesLeague = {
 	// and regions, the events and challenges (common/collegeTourneyNames.ts);
 	// unset, the game's own.
 	collegeTourneyNames?: CollegeTourneyNames;
+	// The real names and logos of the college pages, poll and national
+	// awards from a School Info file (common/collegeBrands.ts); unset, the
+	// game's own.
+	collegeBrands?: CollegeBrands;
 	// The second tournament for the best teams left out (0 teams: none).
 	collegeSecondTourneyName: string;
 	collegeSecondTourneyTeams: number;
@@ -1877,6 +1882,9 @@ export type MenuItemLink = {
 	// side (and its name there, if it has another).
 	collegePath?: LeagueUrlParts;
 	collegeText?: string;
+	// A college page a School Info file can give its real name
+	// (common/collegeBrands.ts): that name in place of text.
+	collegeBrand?: CollegeBrandKey;
 	// The path it opens on the pro side of a league running its college level,
 	// if not path (the dashboard: a college-only league's "/" is the school's).
 	proPath?: LeagueUrlParts;
@@ -4915,6 +4923,17 @@ export const realSchoolInfoSchema = z.object({
 				)
 				.exactOptional(),
 		})
+		.exactOptional(),
+	// The real names and logos of the college pages, poll and national
+	// awards (common/collegeBrands.ts, unknown keys left off when put on).
+	brands: z
+		.record(
+			z.string(),
+			z.object({
+				name: z.string().exactOptional(),
+				imgURL: z.string().exactOptional(),
+			}),
+		)
 		.exactOptional(),
 	// TV networks for college games, each with its score bug (see
 	// common/collegeNetworks.ts, checked when put on).

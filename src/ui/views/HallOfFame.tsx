@@ -1,4 +1,5 @@
 import useTitleBar from "../hooks/useTitleBar.tsx";
+import { useCollegeBrand } from "../components/CollegeBrand.tsx";
 import { helpers } from "../util/helpers.ts";
 import { getCols } from "../../common/getCols.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
@@ -6,12 +7,18 @@ import type { View } from "../../common/types.ts";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { useLocal } from "../util/local.ts";
+import { collegeAwardTypeShown } from "../../common/collegeBrands.ts";
 import { schoolTid } from "../../common/college.ts";
 import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 
 const HallOfFame = ({ college, players, stats }: View<"hallOfFame">) => {
-	useTitleBar({ title: college ? "College Hall of Fame" : "Hall of Fame" });
-	const { schoolSid, userTid: proUserTid } = useLocal(["schoolSid", "userTid"]);
+	const brand = useCollegeBrand("hallOfFame");
+	useTitleBar({ title: college ? brand.name : "Hall of Fame" });
+	const {
+		collegeBrands,
+		schoolSid,
+		userTid: proUserTid,
+	} = useLocal(["collegeBrands", "schoolSid", "userTid"]);
 	// (On the college page: the school this user coaches.)
 	const userTid = college
 		? schoolSid === undefined
@@ -52,7 +59,13 @@ const HallOfFame = ({ college, players, stats }: View<"hallOfFame">) => {
 		college
 			? {
 					Retired: { title: "Left", desc: "Last College Season" },
-					MVP: { title: "POY", desc: "College Player of the Year" },
+					MVP: {
+						title: "POY",
+						desc: collegeAwardTypeShown(
+							collegeBrands,
+							"College Player of the Year",
+						),
+					},
 					Titles: { desc: "National Titles" },
 					Team: { title: "School" },
 				}
@@ -117,9 +130,9 @@ const HallOfFame = ({ college, players, stats }: View<"hallOfFame">) => {
 		<>
 			{college ? (
 				<p>
-					Players are inducted into the College Hall of Fame when their college
-					careers end, for national awards, national titles and big scoring
-					careers. Hall of Famers who played for your school are{" "}
+					Players are inducted into the {brand.name} when their college careers
+					end, for national awards, national titles and big scoring careers.
+					Hall of Famers who played for your school are{" "}
 					<span className="text-info">highlighted in blue</span>. Hall of Famers
 					who left your school are{" "}
 					<span className="text-success">highlighted in green</span>. Hall of

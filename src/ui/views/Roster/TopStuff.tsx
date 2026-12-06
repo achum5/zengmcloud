@@ -17,6 +17,7 @@ import { buildTeamSeasonRecapLinks } from "../../util/linkifyRecap.ts";
 import { RosterComposition } from "../../components/RosterComposition.tsx";
 import { PlusMinus } from "../../components/PlusMinus.tsx";
 import { useLocal } from "../../util/local.ts";
+import { collegeBrandName } from "../../../common/collegeBrands.ts";
 import { hardCapForTid } from "../../../common/getHardCap.ts";
 import { MoreTeamInfo } from "./MoreTeamInfo.tsx";
 import { getTeamMov } from "../../components/MovOrDiff.tsx";
@@ -215,8 +216,10 @@ const TopStuff = ({
 		salaryCapType,
 		teamInfoCache,
 		userTid,
+		collegeBrands,
 	} = useLocal([
 		"budget",
+		"collegeBrands",
 		"college",
 		"godMode",
 		"hardCapAmount",
@@ -339,7 +342,9 @@ const TopStuff = ({
 				<div>NIL payroll: {helpers.formatCurrency(payroll / 1000, "M")}</div>
 			) : null}
 			{collegeInfo?.top25Rank !== undefined ? (
-				<div>Top 25: #{collegeInfo.top25Rank}</div>
+				<div>
+					{collegeBrandName(collegeBrands, "top25")}: #{collegeInfo.top25Rank}
+				</div>
 			) : null}
 			{collegeInfo ? (
 				<div>

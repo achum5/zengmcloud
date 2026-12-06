@@ -45,6 +45,8 @@ export const gameAttributesSyncedToUi = [
 	"schoolInfoCache",
 	// (The college league's logo, on the Pro/College switch.)
 	"collegeLeagueLogo",
+	// (The college pages' real names and logos, from a School Info file.)
+	"collegeBrands",
 	// (The first college season: the college pages' season lists.)
 	"collegeDraftFrom",
 	"schoolPolls",

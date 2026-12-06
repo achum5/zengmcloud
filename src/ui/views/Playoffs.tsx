@@ -1,4 +1,5 @@
 import { ConfLogoAndName } from "../components/ConfLogoAndName.tsx";
+import { useCollegeBrand } from "../components/CollegeBrand.tsx";
 import { ResponsiveTableWrapper } from "../components/ResponsiveTableWrapper.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import type { View } from "../../common/types.ts";
@@ -645,13 +646,14 @@ const CollegePlayoffs = ({
 		confs.find((t) => t.cid === userCid)?.cid ?? confs[0]?.cid,
 	);
 	const conf = confs.find((t) => t.cid === cid) ?? confs[0];
+	const bracketology = useCollegeBrand("bracketology");
 
 	return (
 		<>
 			{projected && tab !== CONFERENCES && tab !== EARLY_SEASON ? (
 				<p>
 					This is what the field would be if the season ended now.{" "}
-					<a href={helpers.leagueUrl(["bracketology"])}>Projected Bracket</a>
+					<a href={helpers.leagueUrl(["bracketology"])}>{bracketology.name}</a>
 				</p>
 			) : null}
 			{national && tab !== CONFERENCES && tab !== EARLY_SEASON ? (
