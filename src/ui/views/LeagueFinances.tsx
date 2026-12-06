@@ -1,4 +1,5 @@
 import useTitleBar from "../hooks/useTitleBar.tsx";
+import { useLeagueWord } from "../hooks/useLeagueWord.ts";
 import { helpers } from "../util/helpers.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { getCols } from "../../common/getCols.ts";
@@ -17,8 +18,9 @@ import { wrappedActionCell } from "../components/wrappedActionCell.ts";
 const COLLEGE_TYPE = [{ key: "college", label: "College" }];
 
 const LeagueFinances = ({ college, season, teams }: View<"leagueFinances">) => {
+	const word = useLeagueWord(!!college);
 	useTitleBar({
-		title: "League Finances",
+		title: `${word} Finances`,
 		jumpTo: true,
 		jumpToSeason: season,
 		dropdown: {

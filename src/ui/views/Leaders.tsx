@@ -1,4 +1,5 @@
 import useTitleBar from "../hooks/useTitleBar.tsx";
+import { useLeagueWord } from "../hooks/useLeagueWord.ts";
 import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
 import { helpers } from "../util/helpers.ts";
 import { getCols } from "../../common/getCols.ts";
@@ -64,8 +65,9 @@ const Leaders = ({
 	season,
 	statType,
 }: View<"leaders">) => {
+	const word = useLeagueWord(!!college);
 	useTitleBar({
-		title: "League Leaders",
+		title: `${word} Leaders`,
 		jumpTo: true,
 		jumpToSeason: season,
 		dropdown: {

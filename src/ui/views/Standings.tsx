@@ -5,6 +5,7 @@ import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
 import { Fragment, type ReactNode } from "react";
 import { TeamLogoInline } from "../components/TeamLogoInline.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
+import { useLeagueWord } from "../hooks/useLeagueWord.ts";
 import { helpers } from "../util/helpers.ts";
 import useClickable from "../hooks/useClickable.tsx";
 import type { ByConf, Col, TeamSeason, View } from "../../common/types.ts";
@@ -478,6 +479,14 @@ const Standings = ({
 	usePts,
 }: View<"standings">) => {
 	const { collegeLevel, userTid } = useLocal(["collegeLevel", "userTid"]);
+	// (The whole league's table: by its own name, NBA, when it has one.)
+	const word = useLeagueWord(false);
+	const standingsType =
+		word === "League"
+			? dropdownOptions.standingsType
+			: dropdownOptions.standingsType.map((option) =>
+					option.key === "league" ? { ...option, label: word } : option,
+				);
 	useTitleBar({
 		title: "Standings",
 		jumpTo: true,
@@ -490,13 +499,13 @@ const Standings = ({
 					label: "Standings type",
 					options: collegeLevel
 						? [
-								...dropdownOptions.standingsType,
+								...standingsType,
 								{
 									key: "college",
 									label: "College",
 								},
 							]
-						: dropdownOptions.standingsType,
+						: standingsType,
 					value: type,
 				},
 			],

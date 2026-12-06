@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1128,
+		date: "2026-12-06",
+		text: 'With the real Team Info file, the league goes by its real name: the League menu is NBA on the Pro side and NCAA on the College side, and so are League Leaders, League Stats, League Finances, League History, the dashboard\'s leaders and headlines, the Standings "League" view and "league champs". To put it on, load the Team Info link again in Global Settings, then press Apply Team Info in League Settings. League Settings also has League Name and College League Name to set or clear them by hand.',
+	},
+	{
 		n: 1127,
 		date: "2026-12-06",
 		text: "College schedules closer to real life. A school's Schedule and calendar now show every game, its early-season event's later rounds too (opponent TBD until the round before is over), and the calendar opens on November before the season starts. December plays like real D1: games through the exams with Saturday the big night, a quiet night just before Christmas and only one or two games over the holidays. And the big programs meet every year on a neutral floor in two showcases (the real Team Info file names them the Champions Classic and the CBS Sports Classic). New seasons' schedules.",

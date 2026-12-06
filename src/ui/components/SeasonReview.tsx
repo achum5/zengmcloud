@@ -6,6 +6,7 @@ import {
 	type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { LeagueWord } from "./LeagueWord.tsx";
 import { toWorker } from "../util/toWorker.ts";
 import { helpers } from "../util/helpers.ts";
 import { useLocal } from "../util/local.ts";
@@ -216,7 +217,9 @@ const buildSlides = (review: Review, onClose: () => void) => {
 			colors: champ?.colors,
 			body: (
 				<div className="sr-top">
-					<div className="sr-kicker">League leaders</div>
+					<div className="sr-kicker">
+						<LeagueWord college={false} /> leaders
+					</div>
 					<div className="sr-rows">
 						{review.leaders.map((row) => (
 							<div key={row.label} className="sr-row">

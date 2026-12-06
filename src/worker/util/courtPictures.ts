@@ -16,6 +16,7 @@ import type {
 import { mapCourtURLs } from "../../common/courtFile.ts";
 import type {
 	RealLeagueLogos,
+	RealLeagueNames,
 	RealTeamLooks,
 } from "../../common/realTeamLooks.ts";
 import type { BannerSet } from "../../common/realBanners.ts";
@@ -488,6 +489,33 @@ export const applyRealLeagueLogos = async (
 		logos.college !== g.get("collegeLeagueLogo")
 	) {
 		attributes.collegeLeagueLogo = logos.college;
+	}
+	if (Object.keys(attributes).length === 0) {
+		return false;
+	}
+	await save(attributes);
+	return true;
+};
+
+// THE LEAGUES' NAMES REAL TEAM INFO CARRIES (see realLeagueNamesSchema) put
+// on as the league's, in place of "League" in the menus, titles and news.
+// Nothing when the file has none, or they're the ones already on.
+export const applyRealLeagueNames = async (
+	names: RealLeagueNames | undefined,
+	save: (attributes: {
+		leagueName?: string;
+		collegeLeagueName?: string;
+	}) => Promise<unknown>,
+): Promise<boolean> => {
+	const attributes: { leagueName?: string; collegeLeagueName?: string } = {};
+	if (names?.pro !== undefined && names.pro !== g.get("leagueName")) {
+		attributes.leagueName = names.pro;
+	}
+	if (
+		names?.college !== undefined &&
+		names.college !== g.get("collegeLeagueName")
+	) {
+		attributes.collegeLeagueName = names.college;
 	}
 	if (Object.keys(attributes).length === 0) {
 		return false;

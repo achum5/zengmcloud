@@ -17,6 +17,7 @@ import type {
 } from "../../common/types.ts";
 import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
 import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import { leagueWordInProse } from "../../common/leagueWord.ts";
 import hasTies from "../core/season/hasTies.ts";
 import { roundContract as roundContractRaw } from "../../common/roundContract.ts";
 import { timeBetweenGames } from "../../common/timeBetweenGames.ts";
@@ -455,7 +456,12 @@ const roundsWonText = ({
 	const college = Object.hasOwn(g, "college") && g.get("college");
 	if (playoffRoundsWon >= 0) {
 		if (playoffRoundsWon === numPlayoffRounds) {
-			return college ? "national champions" : "league champs";
+			return college
+				? "national champions"
+				: `${leagueWordInProse(
+						(key) => (Object.hasOwn(g, key) ? g.get(key) : undefined),
+						false,
+					)} champs`;
 		}
 		if (college) {
 			if (playoffRoundsWon === numPlayoffRounds - 1) {

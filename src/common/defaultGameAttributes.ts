@@ -612,6 +612,8 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	finalsTrophyURL: "",
 	leagueLogo: "",
 	collegeLeagueLogo: "",
+	leagueName: "",
+	collegeLeagueName: "",
 	realShoeList: {},
 	realBalls: {},
 	stopOnInjury: false,

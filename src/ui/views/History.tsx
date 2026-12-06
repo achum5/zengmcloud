@@ -5,6 +5,7 @@ import { PlayerRecaps } from "../components/PlayerRecaps.tsx";
 import { SeasonReviewButton } from "../components/SeasonReview.tsx";
 import { TeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
+import { LeagueWord } from "../components/LeagueWord.tsx";
 import { LeagueLogo } from "../components/LeagueLogo.tsx";
 import type { View } from "../../common/types.ts";
 import { useLocal } from "../util/local.ts";
@@ -281,7 +282,15 @@ const History = (props: View<"history">) => {
 				<div className="col-md-3 col-sm-4 col-12">
 					<div className="row">
 						<div className="col-sm-12 col-6">
-							<h2>{college ? "National Champion" : "League Champs"}</h2>
+							<h2>
+								{college ? (
+									"National Champion"
+								) : (
+									<>
+										<LeagueWord college={false} /> Champs
+									</>
+								)}
+							</h2>
 							{champ ? (
 								<div>
 									<div className="mb-3">

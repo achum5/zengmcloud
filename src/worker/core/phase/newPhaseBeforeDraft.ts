@@ -1,6 +1,7 @@
 import { collegeSeasonEnd } from "../collegeLevel/index.ts";
 import { clearPaidReleasedContracts } from "../contract/index.ts";
 import { PLAYER } from "../../../common/constants.ts";
+import { leagueWordInProse } from "../../../common/leagueWord.ts";
 import { draft, player, season, team, league } from "../index.ts";
 import { idb } from "../../db/index.ts";
 import {
@@ -166,7 +167,7 @@ const setChampNoPlayoffs = async (conditions: Conditions) => {
 				g.get("season"),
 			])}">${
 				g.get("teamInfoCache")[tid]?.name
-			}</a> finished in 1st place and are league champions!`,
+			}</a> finished in 1st place and are ${leagueWordInProse((key) => g.get(key), false)} champions!`,
 			showNotification: true,
 			hideInLiveGame: true,
 			tids: [tid],

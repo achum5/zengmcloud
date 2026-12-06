@@ -7,6 +7,8 @@ import {
 import type { DraftType, PlayerStatType } from "../../common/types.ts";
 import { helpers } from "../util/helpers.ts";
 import { useLocal } from "../util/local.ts";
+import { useLeagueWord } from "../hooks/useLeagueWord.ts";
+import { withLeagueWord } from "../../common/leagueWord.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { isSchoolTid } from "../../common/college.ts";
 import type { LeagueUrlParts } from "../router/types.ts";
@@ -97,6 +99,12 @@ const MoreLinksShown = (
 		rotationPlans,
 		season: currentSeason,
 	} = useLocal(["college", "godMode", "rotationPlans", "season"]);
+	// (The league's own name for "League": NBA Stats, NCAA History.)
+	const word = useLeagueWord(
+		"college" in props && props.college !== undefined
+			? props.college
+			: undefined,
+	);
 
 	let links: {
 		url: string | Readonly<LeagueUrlParts>;
@@ -614,7 +622,7 @@ const MoreLinksShown = (
 								className={className}
 								href={typeof url === "string" ? url : helpers.leagueUrl(url)}
 							>
-								{name}
+								{name.startsWith("League ") ? withLeagueWord(name, word) : name}
 							</a>
 						</Fragment>
 					);

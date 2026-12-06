@@ -1201,6 +1201,11 @@ export type GameAttributesLeague = {
 	// Pro/College switch and the history pages, as leagueLogo is the pro
 	// league's.
 	collegeLeagueLogo: string;
+	// The pro and college leagues' names (e.g. "NBA", "NCAA"; "" none: the
+	// word "League"), from League Settings or Real Team Info's leagueNames:
+	// in the menus, page titles and news (common/leagueWord.ts).
+	leagueName: string;
+	collegeLeagueName: string;
 	// The real shoes Real Team Info lists, by "brand/shoe" (see
 	// common/realShoes.ts): to pick from in Customize Player.
 	realShoeList: Record<string, RealShoe>;
@@ -1885,6 +1890,9 @@ export type MenuItemLink = {
 	// A college page a School Info file can give its real name
 	// (common/collegeBrands.ts): that name in place of text.
 	collegeBrand?: CollegeBrandKey;
+	// "League" in its text is the league's own name when it has one
+	// (common/leagueWord.ts): "NBA Leaders".
+	leagueWord?: true;
 	// The path it opens on the pro side of a league running its college level,
 	// if not path (the dashboard: a college-only league's "/" is the school's).
 	proPath?: LeagueUrlParts;
@@ -1912,6 +1920,9 @@ export type MenuItemHeader = {
 	long: string;
 	short: string;
 	league?: true;
+	// The League menu: named for the league when it has a name
+	// (common/leagueWord.ts).
+	leagueWord?: true;
 	// Hidden unless a pro league runs its college level (collegeLevel/).
 	collegeLevel?: true;
 	// The Team menu: on the college side, only its schoolTeam pages, for the
@@ -2218,6 +2229,8 @@ export type LocalStateUI = {
 	ownLiveSim: boolean;
 	socialFeed: boolean;
 	leagueLogo: string;
+	leagueName: string;
+	collegeLeagueName: string;
 	// The new interface (League Hub shell) is on for this device.
 	newInterface: boolean;
 	// The refreshed look (team banners, the one-page box score): on this

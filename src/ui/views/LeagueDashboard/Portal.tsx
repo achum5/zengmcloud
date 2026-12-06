@@ -20,6 +20,7 @@ import { HeadlineScene } from "../LiveGame/court3d/HeadlineScene.tsx";
 import HeadlinePlay from "./HeadlinePlay.tsx";
 import NightlyRecap from "../../components/NightlyRecap/index.tsx";
 import Leaders from "./Leaders.tsx";
+import { LeagueWord } from "../../components/LeagueWord.tsx";
 import Standings from "./Standings.tsx";
 import StartingLineup from "./StartingLineup.tsx";
 import TeamStats from "./TeamStats.tsx";
@@ -379,7 +380,9 @@ const TopStories = ({
 	return (
 		<div className="mb-3" ref={block}>
 			<div className="d-flex align-items-center mb-2">
-				<h2 className="mb-0 me-auto">League Headlines</h2>
+				<h2 className="mb-0 me-auto">
+					<LeagueWord /> Headlines
+				</h2>
 				{eids.length > 1 ? (
 					<NextPrevButtons
 						currentItem={shown}

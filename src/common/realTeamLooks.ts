@@ -158,6 +158,24 @@ export const realLeagueLogosSchema = z.object({
 });
 export type RealLeagueLogos = z.infer<typeof realLeagueLogosSchema>;
 
+// THE LEAGUES' NAMES a Real Team Info file can carry beside its teams, as
+// "leagueNames": {"pro": "NBA", "college": "NCAA"}, each optional. Put on in
+// a league along with the rest of the file (applyRealLeagueNames), in place
+// of the word "League" in the menus, page titles and news. The game has
+// none of its own.
+const leagueNameField = (side: string) =>
+	z
+		.string()
+		.trim()
+		.min(1, { message: `leagueNames: ${side} should not be blank` })
+		.max(20, { message: `leagueNames: ${side} should be 20 letters at most` })
+		.optional();
+export const realLeagueNamesSchema = z.object({
+	pro: leagueNameField("pro"),
+	college: leagueNameField("college"),
+});
+export type RealLeagueNames = z.infer<typeof realLeagueNamesSchema>;
+
 // A Real Team Info file's teams, and its national networks, trophy, shoes
 // (see common/realShoes.ts), players' gear (common/realGear.ts) and game
 // balls (common/realBall.ts) apart (each undefined: none listed).
@@ -175,6 +193,8 @@ export const splitRealTeamInfo = (
 	college: unknown;
 	// The pro and college leagues' logos (realLeagueLogosSchema).
 	leagueLogos: unknown;
+	// And names (realLeagueNamesSchema).
+	leagueNames: unknown;
 } => {
 	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
 		return {
@@ -186,6 +206,7 @@ export const splitRealTeamInfo = (
 			ball: undefined,
 			college: undefined,
 			leagueLogos: undefined,
+			leagueNames: undefined,
 		};
 	}
 	const {
@@ -196,9 +217,20 @@ export const splitRealTeamInfo = (
 		ball,
 		college,
 		leagueLogos,
+		leagueNames,
 		...teams
 	} = raw as Record<string, unknown>;
-	return { teams, national, trophy, shoes, gear, ball, college, leagueLogos };
+	return {
+		teams,
+		national,
+		trophy,
+		shoes,
+		gear,
+		ball,
+		college,
+		leagueLogos,
+		leagueNames,
+	};
 };
 
 export type RealTeamLooks = {

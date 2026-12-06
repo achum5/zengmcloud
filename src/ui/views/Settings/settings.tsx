@@ -1002,6 +1002,14 @@ export const settings: Setting[] = (
 		},
 		{
 			category: "College",
+			key: "collegeLeagueName",
+			name: "College League Name",
+			showOnlyIf: ({ collegeLevel }) => collegeLevel,
+			type: "string",
+			description: 'In place of "League" (e.g. NCAA)',
+		},
+		{
+			category: "College",
 			key: "collegeTourneyName",
 			name: "National Tournament Name",
 			showOnlyIf: ({ collegeLevel }) => collegeLevel,
@@ -3664,6 +3672,13 @@ export const settings: Setting[] = (
 					value={state.leagueLogo}
 				/>
 			),
+		},
+		{
+			category: "UI",
+			key: "leagueName",
+			name: "League Name",
+			type: "string",
+			description: 'In place of "League" in menus and titles (e.g. NBA)',
 		},
 		{
 			category: "UI",

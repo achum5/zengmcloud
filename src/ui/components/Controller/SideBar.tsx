@@ -105,6 +105,9 @@ const MenuItem = ({
 		"collegeLevel",
 		"rotationPlans",
 		"socialFeed",
+		// (Not read here: forCollegeSide's league names, kept current.)
+		"leagueName",
+		"collegeLeagueName",
 	]);
 
 	if (menuItem === null || menuItem.type === "text") {

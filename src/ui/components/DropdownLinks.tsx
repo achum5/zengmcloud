@@ -150,6 +150,9 @@ const MenuItem = ({
 		"collegeLevel",
 		"rotationPlans",
 		"socialFeed",
+		// (Not read here: forCollegeSide's league names, kept current.)
+		"leagueName",
+		"collegeLeagueName",
 	]);
 	const collegeSideTid = useCollegeTeamTid();
 	const menuItem = forCollegeSide(

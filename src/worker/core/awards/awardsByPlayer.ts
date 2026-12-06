@@ -23,6 +23,7 @@ import type { getPlayers } from "./getPlayers.ts";
 import { groupByUnique } from "../../../common/utils.ts";
 import type { processAwards } from "./processAwards.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
+import { leagueWordInProse } from "../../../common/leagueWord.ts";
 
 type AwardByPlayer = {
 	pid: number;
@@ -53,7 +54,7 @@ const logEventAwardsByPlayer = ({
 
 	let score;
 	if (p.award.type?.includes("Leader")) {
-		text += `led the league in ${p.award.type
+		text += `led the ${leagueWordInProse((key) => g.get(key), false)} in ${p.award.type
 			.replace("League ", "")
 			.replace(" Leader", "")
 			.toLowerCase()}.`;

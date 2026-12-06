@@ -1,6 +1,7 @@
 import { DataTable } from "../components/DataTable/index.tsx";
 import { MoreLinks } from "../components/MoreLinks.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
+import { useLeagueWord } from "../hooks/useLeagueWord.ts";
 import { LeagueLogo } from "../components/LeagueLogo.tsx";
 import { helpers } from "../util/helpers.ts";
 import { getCols } from "../../common/getCols.ts";
@@ -108,8 +109,9 @@ const formatTeam = (
 };
 
 const HistoryAll = ({ awards, college, seasons }: View<"historyAll">) => {
+	const word = useLeagueWord(!!college);
 	useTitleBar({
-		title: "League History",
+		title: `${word} History`,
 		dropdown: college
 			? {
 					fields: [
@@ -135,7 +137,9 @@ const HistoryAll = ({ awards, college, seasons }: View<"historyAll">) => {
 		"Season",
 		college
 			? { ...getCols(["League Champion"])[0]!, title: "National Champion" }
-			: "League Champion",
+			: word === "League"
+				? "League Champion"
+				: { ...getCols(["League Champion"])[0]!, title: `${word} Champion` },
 		"Runner Up",
 		...awards.map((award) => {
 			return {

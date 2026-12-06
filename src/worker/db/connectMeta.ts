@@ -1,7 +1,10 @@
 import type { CardTemplate } from "../../common/cardTemplate.ts";
 import type { RealGear } from "../../common/realGear.ts";
 import type { RealBalls } from "../../common/realBall.ts";
-import type { RealLeagueLogos } from "../../common/realTeamLooks.ts";
+import type {
+	RealLeagueLogos,
+	RealLeagueNames,
+} from "../../common/realTeamLooks.ts";
 import type { RealShoes } from "../../common/realShoes.ts";
 import type {
 	DBSchema,
@@ -41,6 +44,8 @@ export type MetaAttributes = {
 	realTrophy: string;
 	// The pro and college leagues' logos it carried (realLeagueLogosSchema).
 	realLeagueLogos: RealLeagueLogos;
+	// And names (realLeagueNamesSchema).
+	realLeagueNames: RealLeagueNames;
 	// The real shoes it listed, and who wore them (see realShoesSchema).
 	realShoes: RealShoes;
 	// What it listed the real players in, season by season (see

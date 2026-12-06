@@ -177,8 +177,9 @@ const getResultsGroupedDefault = ({
 					menuItem,
 				};
 			}),
-		...nested.map((header) => {
-			if (forCollegeSide(header, collegeSideTid) === null) {
+		...nested.map((headerIn) => {
+			const header = forCollegeSide(headerIn, collegeSideTid);
+			if (header === null) {
 				return [];
 			}
 			return (

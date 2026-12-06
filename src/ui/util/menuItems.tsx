@@ -169,6 +169,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 		type: "header",
 		long: "League",
 		short: "L",
+		leagueWord: true,
 		league: true,
 		commandPalette: true,
 		children: [
@@ -725,6 +726,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				path: ["leaders"],
 				collegePath: ["leaders", "current", "perGame", "college"],
 				text: "League Leaders",
+				leagueWord: true,
 			},
 			...(__SPORT === "basketball"
 				? ([
@@ -904,6 +906,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				path: ["league_stats"],
 				collegePath: ["league_stats", "college"],
 				text: "League Stats",
+				leagueWord: true,
 			},
 			{
 				type: "link",

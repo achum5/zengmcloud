@@ -73,3 +73,21 @@ test("the pro side's menu keeps its pro pages and has no college-side-only ones"
 	assert.isUndefined(pro.College);
 	assert.notInclude(pro.Tools!, "Switch School");
 });
+
+test("the League menu and its League pages take the league's own name on each side", async () => {
+	const { local } = await import("./local.ts");
+	local.setState({ leagueName: "NBA", collegeLeagueName: "NCAA" });
+	try {
+		const pro = sideMenu(undefined);
+		assert.isUndefined(pro.League);
+		assert.include(pro.NBA!, "Standings");
+		assert.include(pro.Stats!, "NBA Leaders");
+		assert.include(pro.Stats!, "NBA Stats");
+		const college = sideMenu(100000);
+		assert.include(college.NCAA!, "Tournament");
+		assert.include(college.Stats!, "NCAA Leaders");
+	} finally {
+		local.setState({ leagueName: "", collegeLeagueName: "" });
+	}
+	assert.include(sideMenu(undefined).Stats!, "League Leaders");
+});

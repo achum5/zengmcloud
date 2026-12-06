@@ -50,6 +50,7 @@ import {
 	applyRealNational,
 	applyRealTrophy,
 	applyRealLeagueLogos,
+	applyRealLeagueNames,
 	applyRealTeamLooks,
 	prunePictures,
 } from "../../util/courtPictures.ts";
@@ -237,6 +238,9 @@ const newPhasePreseason = async (
 			league.setGameAttributes(x),
 		);
 		await applyRealLeagueLogos(await getMetaAttribute("realLeagueLogos"), (x) =>
+			league.setGameAttributes(x),
+		);
+		await applyRealLeagueNames(await getMetaAttribute("realLeagueNames"), (x) =>
 			league.setGameAttributes(x),
 		);
 		await applyRealShoes(await getMetaAttribute("realShoes"), (x) =>

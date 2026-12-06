@@ -1,4 +1,5 @@
 import { collegeBrandName } from "../../common/collegeBrands.ts";
+import { leagueWord, withLeagueWord } from "../../common/leagueWord.ts";
 import type { ReactNode } from "react";
 import type {
 	MenuItemHeader,
@@ -153,6 +154,18 @@ export const forCollegeSide = <
 			...out,
 			text: collegeBrandName(local.getState().collegeBrands, out.collegeBrand),
 		};
+	}
+	// (The league's own name for "League": NBA, or NCAA on the college side.)
+	if (out !== null && out.type !== "text" && out.leagueWord) {
+		const word = leagueWord(local.getState(), collegeSideTid !== undefined);
+		if (word !== "League") {
+			if (out.type === "header") {
+				return { ...out, long: word, short: word.slice(0, 1) };
+			}
+			if (typeof out.text === "string") {
+				return { ...out, text: withLeagueWord(out.text, word) };
+			}
+		}
 	}
 	return out;
 };

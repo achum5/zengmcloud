@@ -3,6 +3,7 @@ import type { View } from "../../../common/types.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { PlayerNameLabels } from "../../components/PlayerNameLabels.tsx";
 import type { DashboardLinks } from "./index.tsx";
+import { LeagueWord } from "../../components/LeagueWord.tsx";
 
 const Leader = ({
 	abbrev,
@@ -71,12 +72,16 @@ const Leaders = ({
 			))}
 			<a href={links.roster}>» Full Roster</a>
 		</div>
-		<h2>League Leaders</h2>
+		<h2>
+			<LeagueWord /> Leaders
+		</h2>
 		<div className="mb-3">
 			{leagueLeaders.map((leader) => (
 				<Leader key={leader.stat} {...leader} />
 			))}
-			<a href={links.leaders}>» League Leaders</a>
+			<a href={links.leaders}>
+				» <LeagueWord /> Leaders
+			</a>
 			<br />
 			<a href={links.playerStats}>» Player Stats</a>
 		</div>

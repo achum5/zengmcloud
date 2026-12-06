@@ -287,6 +287,7 @@ import {
 	realNationalSchema,
 	realTrophySchema,
 	realLeagueLogosSchema,
+	realLeagueNamesSchema,
 	splitRealTeamInfo,
 } from "../../common/realTeamLooks.ts";
 import { realGearFor, realGearSchema } from "../../common/realGear.ts";
@@ -6393,6 +6394,7 @@ const updateOptions = async (
 	let realNational;
 	let realTrophy;
 	let realLeagueLogos;
+	let realLeagueNames;
 	let realShoes;
 	let realGear;
 	let realBall;
@@ -6426,8 +6428,26 @@ const updateOptions = async (
 
 		// (Its national networks, trophy, shoes and college schools, if it
 		// lists them, kept apart.)
-		const { teams, national, trophy, shoes, gear, ball, college, leagueLogos } =
-			splitRealTeamInfo(parsedJson);
+		const {
+			teams,
+			national,
+			trophy,
+			shoes,
+			gear,
+			ball,
+			college,
+			leagueLogos,
+			leagueNames,
+		} = splitRealTeamInfo(parsedJson);
+		if (leagueNames !== undefined) {
+			const parsed = realLeagueNamesSchema.safeParse(leagueNames);
+			if (!parsed.success) {
+				throw new Error(
+					`In real team info:<br><span style="white-space: pre-wrap">${z.prettifyError(parsed.error)}</span>`,
+				);
+			}
+			realLeagueNames = parsed.data;
+		}
 		if (leagueLogos !== undefined) {
 			const parsed = realLeagueLogosSchema.safeParse(leagueLogos);
 			if (!parsed.success) {
@@ -6541,6 +6561,7 @@ const updateOptions = async (
 	await attributesStore.put(realNational, "realNational");
 	await attributesStore.put(realTrophy, "realTrophy");
 	await attributesStore.put(realLeagueLogos, "realLeagueLogos");
+	await attributesStore.put(realLeagueNames, "realLeagueNames");
 	await attributesStore.put(realShoes, "realShoes");
 	await attributesStore.put(realGear, "realGear");
 	await attributesStore.put(realBall, "realBall");

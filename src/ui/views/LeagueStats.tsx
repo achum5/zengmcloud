@@ -2,6 +2,7 @@ import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
 import { helpers } from "../util/helpers.ts";
 import { getCols } from "../../common/getCols.ts";
 import useTitleBar from "../hooks/useTitleBar.tsx";
+import { useLeagueWord } from "../hooks/useLeagueWord.ts";
 import {
 	DataTable,
 	type DataTableCell,
@@ -33,8 +34,9 @@ const LeagueStats = ({
 }: View<"leagueStats">) => {
 	const collegePlayoffsKey =
 		playoffs === "playoffs" ? "collegePlayoffs" : "college";
+	const word = useLeagueWord(!!college);
 	useTitleBar({
-		title: "League Stats",
+		title: `${word} Stats`,
 		dropdown: {
 			fields: [
 				{
