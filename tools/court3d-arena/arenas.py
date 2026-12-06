@@ -192,6 +192,82 @@ for _tier, _spec in {
 ARENAS["school-MAD"] = {**ARENAS["college2"], "SEAT": "#a5141f"}
 
 
+# The Maravich Center, Baton Rouge (1972-): tier 3's dome (Alex's seat
+# views and chart, 2026-12-06, arenas/college/3-large-maravich) - the
+# branded copy its twin's (BTR, purple seats), the neutral one any
+# school's. Round the floor the 100s on retractable risers - a skirt of
+# the school's color along their foot, black rails up every aisle - a
+# walkway behind their top row, a dark wall (a stripe of the school's color
+# along its foot, a small board on it over each corner); the 200s over it
+# (14 rows), the walkway round the top of them - its portals into the 300s
+# where the chart's letters are - and the 300s (22 rows) behind a wall up
+# from it, steep, ending at a dark wall. No ribbon board. Over it all the
+# concrete dome, its underside in radial stripes, a pale line round it;
+# hung under its middle a round ceiling, the court's floodlights round its
+# rim; a booth on the far side's top, a white truss from it up to the rim.
+MARAVICH = {
+    # (Sizes from its seat views: the cameras of three of them solved from
+    # the court's lines, the stands' edges in them traced out - the
+    # stands' front 17.5 ft off each sideline, the 100s' top 8 ft up 48 ft
+    # out, the walkway round the 200s' top 20 ft up 90 ft out, the 300s'
+    # top row 50 ft up 155 ft out; the round ceiling 69 ft up, 80 ft
+    # across from the middle.)
+    "SIDE_BACK": 17.5,
+    "END_BACK": 24.0,
+    "FLOOR_RING": True,
+    "RC": 16.0,
+    "WALL": "plain",
+    "WALL_H": 1.0,
+    "WALL_MAT": "trim",
+    "Z0": 0.9,
+    "LR": 13,
+    "RD": 2.4,
+    "LRISE": (0.55, 0.008),
+    "TUNNELS": False,
+    "END_RAILS": "all",
+    "SUITES": 0,
+    "RIBBON": False,
+    "WALL_STRIPE": (0.2, 0.9),
+    "CORNER_BOARDS": (12.0, 2.0, 0.15),
+    "TIER2": {"rows": 14, "rd": 2.6, "rise": 0.62, "boxes": False, "wall": 2.2},
+    "UFRONT": 6.0,
+    "UZ0": 2.4,
+    "UR": 22,
+    "URD": 2.65,
+    "URISE": (1.15, 0.01),
+    "TOP": "dome",
+    "DOME": {
+        "wall": 7.0,
+        "crown": 80.0,
+        "drum_r": 80.0,
+        "disc": 69.0,
+        "rim": 4.5,
+        "stripes": 60,
+        "line": 0.42,
+        "floods": 48,
+        "BOOTH": {"x": 47.0, "w": 34.0, "h": 10.0, "over": 3.0},
+    },
+    "COLUMN": "#8a8172",
+    "SEAT": "#46207f",
+    "TRIM": "#46207f",
+    # (The chart's sections: the 100s four along each side, two behind one
+    # basket, three (the students') behind the other, two round each
+    # corner; the 200s four along each side, two at each end, four round
+    # each corner; the 300s three along each side's straight, two at each
+    # end, nine round each corner. Its 22 portals.)
+    "AISLES": {
+        "lower": {"x": (0.0, 22.0, 47.0, 72.0, 94.0), "yl": (4.0, 25.0, 46.0), "yr": (4.0, 13.0, 37.0, 46.0), "corner": 1},
+        "mid": {"x": (0.0, 22.0, 47.0, 72.0, 94.0), "yl": (4.0, 25.0, 46.0), "yr": (4.0, 25.0, 46.0), "corner": 3},
+        "upper": {"x": (11.0, 34.0, 60.0, 83.0), "yl": (14.0, 36.0), "yr": (14.0, 36.0), "corner": 8},
+    },
+    "VOM_AT": {"x": (2.0, 47.0, 92.0), "yl": (25.0,), "yr": (25.0,), "corner": (0.167, 0.389, 0.611, 0.833)},
+}
+# Its two copies: college3-dome the neutral one (grey seats, grey trim),
+# school-BTR its twin's own (purple seats, the purple wall round the floor).
+ARENAS["college3-dome"] = {**MARAVICH, "SEAT": NEUTRAL_SEAT, "TRIM": "#4a4e56"}
+ARENAS["school-BTR"] = MARAVICH
+
+
 def arena_spec(key):
     if not key:
         return {}

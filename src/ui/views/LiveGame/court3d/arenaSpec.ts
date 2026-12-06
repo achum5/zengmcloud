@@ -98,6 +98,12 @@ const SCHOOL_REAL: Record<
 		stands: { seat: "#b5121b", signShare: 0.03, tunnelEvery: 2 },
 		jumbotron: { style: "cube", board: "cube" },
 	},
+	// The Maravich Center's: purple seats, a board with long screens along
+	// the sides over center court.
+	BTR: {
+		stands: { seat: "#46207f", signShare: 0.03, tunnelEvery: 2 },
+		jumbotron: { style: "wide", board: "wide" },
+	},
 };
 
 // A school in a college building's neutral copy (see bowlData.ts
@@ -151,7 +157,9 @@ export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
 			JUMBO_STYLES[Math.floor(r() * JUMBO_STYLES.length)]!,
 			r(),
 		),
-		...(home?.sid === undefined ? REAL[`${home?.abbrev}|${home?.region}`] : school),
+		...(home?.sid === undefined
+			? REAL[`${home?.abbrev}|${home?.region}`]
+			: school),
 	};
 	if (neutral) {
 		spec.courtside.chair = SCHOOL_NEUTRAL.chair;

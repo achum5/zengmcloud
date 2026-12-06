@@ -306,6 +306,10 @@ export const COLLEGE_BOWLS: Record<
 	college2: { v: 3, tier: 2 },
 	"school-MAD": { v: 1, tier: 2, home: "MAD" },
 	college3: { v: 1, tier: 3 },
+	// The Maravich Center's (Alex's seat views, arenas/college/3-large-
+	// maravich): its dome, grey seats; and its twin's purple.
+	"college3-dome": { v: 1, tier: 3 },
+	"school-BTR": { v: 1, tier: 3, home: "BTR" },
 	college4: { v: 1, tier: 4 },
 	college5: { v: 1, tier: 5 },
 };
