@@ -43,8 +43,7 @@ export const gameAttributesSyncedToUi = [
 	"salaryCap",
 	"salaryCapType",
 	"schoolInfoCache",
-	// (The league logos, on the Pro/College switch.)
-	"leagueLogo",
+	// (The college league's logo, on the Pro/College switch.)
 	"collegeLeagueLogo",
 	// (The first college season: the college pages' season lists.)
 	"collegeDraftFrom",

@@ -3333,13 +3333,6 @@ export const settings: Setting[] = (
 		},
 		{
 			category: "General",
-			key: "leagueLogo",
-			name: "League Logo",
-			type: "string",
-			description: "Picture link (https://...)",
-		},
-		{
-			category: "General",
 			key: "difficultyRevenue",
 			name: "Revenue Difficulty",
 			type: "floatOrNull",
@@ -3658,7 +3651,6 @@ export const settings: Setting[] = (
 			name: "League Logo",
 			type: "custom",
 			description: "Blank for the game's logo.",
-			showOnlyIf: ({ newInterface }) => newInterface,
 			customForm: ({ disabled, handleChangeRaw, id, state }) => (
 				<LeagueLogoField
 					disabled={disabled}

@@ -1190,10 +1190,10 @@ export type GameAttributesLeague = {
 	// Info ("pic:<id>" or a link; "" none - the game has none of its own). A
 	// court's own trophyURL comes first.
 	finalsTrophyURL: string;
-	// The pro and college leagues' logos (links, "" none: the words), from
-	// League Settings, a league file or Real Team Info's leagueLogos: on the
-	// Pro/College switch and the history pages.
-	leagueLogo: string;
+	// The college league's logo (a link, "" none: the word), from League
+	// Settings, a league file or Real Team Info's leagueLogos: on the
+	// Pro/College switch and the history pages, as leagueLogo is the pro
+	// league's.
 	collegeLeagueLogo: string;
 	// The real shoes Real Team Info lists, by "brand/shoe" (see
 	// common/realShoes.ts): to pick from in Customize Player.
@@ -1420,8 +1420,9 @@ export type GameAttributesLeague = {
 	// rather than find it switched on one day. Nothing is stored either way -
 	// the feed is derived - so turning it off simply stops rendering it.
 	socialFeed: boolean;
-	// The league's logo for the new interface's top bar: an image URL, or ""
-	// for the game's own logo.
+	// The league's logo for the new interface's top bar, the Pro/College
+	// switch and the history pages: an image URL, or "" for the game's own
+	// logo (the switch: the word).
 	leagueLogo: string;
 	hofFactor: number;
 	homeCourtAdvantage: number;
