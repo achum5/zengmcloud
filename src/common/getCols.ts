@@ -3160,6 +3160,8 @@ const cols: {
 		sortType: "number",
 	},
 	Class: {
+		// FR/SO/JR/SR labels, sorted by year
+		align: "left",
 		desc: "Class Year",
 		sortSequence: ["asc", "desc"],
 		sortType: "number",

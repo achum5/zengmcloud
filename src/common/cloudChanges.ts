@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1117,
+		date: "2026-12-06",
+		text: "Tables line up better, from Basketball GM's latest update: numbers are right-aligned so their digits line up, tables are only as wide as what's in them, and box scores and standings got the same treatment. Pro and college pages both.",
+	},
+	{
 		n: 1116,
 		date: "2026-12-06",
 		text: "3D faces: noses look like normal noses. The bump partway down the bridge is gone: the face under every nose was bulging out under its top, and a few noses had a hump or a hook of their own. Bridges now run straight (or dip a little) from between the eyes down to the tip, and noses still come long, short, wide, narrow, pointed, round and turned up.",
