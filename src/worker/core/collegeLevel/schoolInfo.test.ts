@@ -99,6 +99,31 @@ describe("School Info", () => {
 		expect(again.changedConfs).toBe(0);
 	});
 
+	test("a school's own building: the game's building and its branded copy", () => {
+		const { confs, schools } = makeSchools();
+		const a = schools[0]!;
+		const arena = {
+			building: "chaifetz",
+			bin: "https://example.com/bowl-a.bin",
+			light: "https://example.com/bowl-a-light.webp",
+			seat: "#1d4fb8",
+			seatDark: "#141518",
+		};
+		const info = realSchoolInfoSchema.parse({
+			schools: { [a.abbrev]: { arena } },
+		});
+		const { changedSchools } = applySchoolInfoTo(info, schools, confs);
+		expect(changedSchools).toEqual([a]);
+		expect(a.arena).toEqual(arena);
+		expect(applySchoolInfoTo(info, schools, confs).changedSchools).toEqual([]);
+		// (Its files from https only.)
+		expect(
+			realSchoolInfoSchema.safeParse({
+				schools: { A: { arena: { building: "x", bin: "http://a/b.bin" } } },
+			}).success,
+		).toBe(false);
+	});
+
 	test("bad file refused", () => {
 		expect(
 			realSchoolInfoSchema.safeParse({ schools: { A: { colors: ["#000"] } } })

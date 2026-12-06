@@ -176,20 +176,133 @@ for _tier, _spec in {
     },
     # 3, 12,500-15,000: one deep bowl, a cross aisle round it.
     3: {"LR": 24, "SUITES": 0, "UR": 15, "URISE": (1.9, 0.02)},
-    # 4, 10,500-12,500: the same, smaller.
-    4: {"LR": 20, "SUITES": 0, "UR": 15},
+    # 4, 10,500-12,500: the Pan American Center's (Alex's photos and chart,
+    # 2026-12-06, arenas/college/4-bowl-pan-am) - its own twin's (LCR) and
+    # every school's that size. A 1968 dome. Round the floor, pulled-out
+    # stands (eight rows) on every side - at the corners none, the floor
+    # running on in to the corner sections' front; along each side low
+    # boards in front of them, a tunnel through them at center court. Over
+    # them a walkway along the front of the fixed lower bowl (17 rows), its
+    # front and every row behind cut straight across each corner (the
+    # chart's octagon). Round its top a cross aisle, the concourse's doors
+    # in the wall behind it; over that wall the 200s along each side and
+    # round the corners (15 rows), none behind the baskets: there a wall up
+    # to the roof - at one end (north) six suites over the lower bowl's
+    # top, a ribbon board along them, at the other a wall of framed
+    # pictures. The 200s end at a light concrete wall, the dark roof's
+    # trusses over all. Crimson seats (school-LCR below).
+    4: {
+        "OCTAGON": 5.5,
+        "END_BACK": 13.0,
+        "LR": 26,
+        "RD": 2.75,
+        "Z0": 1.0,
+        "FLOOR_ROWS": (8, 1.0),
+        "LRISE": (1.3, 0.02),
+        "SUITES": 0,
+        "CROSS": 9.0,
+        "UR": 15,
+        "URD": 2.75,
+        "URISE": (1.8, 0.02),
+        "UPPER_WRAP": 0.85,
+        "SEAT": NEUTRAL_SEAT,
+        "WALK": {"row": 8, "w": 3.0, "z": 1.0, "up": 2.0},
+        "CORNER_VOIDS": {"rows": 9, "front": 10.0, "back": 40.0},
+        "TUNNELS": False,
+        "TUNNEL_X": (47.0,),
+        "TUNNEL_ROWS": (0, 11),
+        "TUNNEL_W": 7.0,
+        "WALL_X": (-10.0, 104.0),
+        "WALL_H": 3.0,
+        "WALL_H_ENDS": 1.0,
+        "CROSS_DOORS": {"x": (16.0, 78.0), "corner": True},
+        "END_TOPS": {"left": "suites", "right": "pictures"},
+        "PICTURES": {"high": 11.0, "every": 5.5},
+        "TOP_MAT": "panel",
+        # (The chart's sections: the lower bowl's five along each side
+        # (107-111), three across each end (101-103), two round each corner
+        # (104-105) from bend to bend; the 200s' along each side (206-212),
+        # an aisle at center court.)
+        "AISLES": {
+            "lower": {"x": (2.0, 32.0, 62.0, 92.0), "yl": (13.0, 37.0), "yr": (13.0, 37.0), "corner_at": (0.15, 0.5, 0.85)},
+            "upper": {"x": (-8.5, 28.5, 47.0, 65.5, 102.5), "corner_at": (0.15, 0.5, 0.85)},
+        },
+    },
     # 5, 8,500-10,500: the upper rows along the sides and round the
     # corners; the ends low.
     5: {"LR": 18, "SUITES": 0, "UR": 16, "UPPER_WRAP": 1.0},
 }.items():
     ARENAS[f"college{_tier}"] = {"ROOF_MIN": 112.0, **_spec}
 
-# Each real college building twice (Alex, 2026-12-06): college<tier> the
-# neutral copy every school that size plays in, school-<abbrev> its twin's
-# own in the school's colors (bowlData.ts COLLEGE_BOWLS; the seats' color
-# is the game's - arenaSpec.ts - but the bake's light off them is in the
-# file). Rupp's (college1) was baked with dark seats: one file serves both.
+# Each real college building twice (Alex, 2026-12-06): college<tier> (or
+# its own name) the neutral copy, the game's, every school that size plays
+# in; school-<abbrev> its twin's own in the school's colors - the custom
+# college file's, not the game's: its bake goes to achum5/bbgmhistoric
+# college/arenas/ and the file's school entry points at it (School Info
+# "arena": building, bin, light, seat colors - see SchoolArena). The seats'
+# color is drawn by the game, but the bake's light off them is in the file.
+# Rupp's (college1) was baked with dark seats: its twin's entry needs no
+# files of its own, only its seat color.
 ARENAS["school-MAD"] = {**ARENAS["college2"], "SEAT": "#a5141f"}
+ARENAS["school-LCR"] = {**ARENAS["college4"], "SEAT": "#7a1a2a"}
+
+
+# CHAIFETZ ARENA (tier 4, Alex's photos and the concourse chart, 2026-12-06,
+# arenas/college/4-bowl-chaifetz) - two copies: "chaifetz", neutral, any
+# school's; "school-GWY", its twin's own. Far side the south (the scorer's
+# table, 112-117), the west end on the right. One bowl round one
+# concourse: the 100s (rows A-W) from the floor - no wall round it, a rail
+# along row A - none of the corner sections' rows A-G (106, 112, 117 run
+# H-W: a dark way in under each corner); a cross aisle over them, a grey
+# wall with a portal at each aisle; the 200s from its top (A-K along the
+# sides, more round the ends), entered from the front. Along each side
+# behind the 200s the suites (301-316), open at the front over a white
+# parapet; round the ends a grey braced wall. One LED ribbon all round,
+# along the suites' slab; over it the pale braced wall up to the roof's
+# grey steel. The sideline 100s' middle sections (103-104, 114-115) black
+# chairs, the west end's (119-122) blue bench bleachers, the rest blue.
+CHAIFETZ = {
+    "RC": 8.0,
+    "END_BACK": 16.0,
+    "WALL": "plain",
+    "WALL_H": 1.3,
+    "Z0": 0.9,
+    "LR": 23,
+    "RD": 2.65,
+    "LRISE": (0.75, 0.009),
+    "TUNNELS": False,
+    "CORNER_VOIDS": {"rows": 7, "front": 34.0, "back": 16.0},
+    "WALK_UP": 4.0,
+    "SUITES": 0,
+    "CROSS": 2.8,
+    "CROSS_WALL": "plain",
+    "UR": 14,
+    "URD": 2.6,
+    "URISE": (1.4, 0.012),
+    "UR_SIDES": {"rows": 11, "x": (-8.0, 102.0)},
+    "VOM_AT": "lower",
+    "TOP": "suites_ribbon",
+    "SUITE_TOP": {"step": 3.5, "high": 10.5, "ribbon": 2.4, "over": 3.0},
+    # (No board over center court - four in the corners: the roof as low
+    # as the real one's, the catwalk under its trusses.)
+    "ROOF_Z": 96.0,
+    "CATWALK_Z": 82.0,
+    "STEEL_MAT": "alum",
+    "COLUMN_MAT": "panel",
+    "SIDE_SUITES": 8,
+    "DARK_X": (16.0, 78.0),
+    "BENCH_END": 1,
+    # (Photo 04 against the court's own lines: the 100s' aisles at x 16,
+    # 47, 78, a portal into the 200s' front at the head of each; the 200s'
+    # a third of a section west - x 20, 57, 95. The chart: across each
+    # end's middle, two down each corner; the 200s' ends at y 7 and 38.)
+    "AISLES": {
+        "lower": {"x": (16.0, 47.0, 78.0), "yl": (25.0,), "yr": (25.0,), "corner": 2},
+        "upper": {"x": (20.0, 57.0, 95.0), "yl": (7.0, 38.0), "yr": (7.0, 38.0), "corner": 1},
+    },
+}
+ARENAS["chaifetz"] = {**CHAIFETZ, "SEAT": NEUTRAL_SEAT}
+ARENAS["school-GWY"] = {**CHAIFETZ, "SEAT": "#1d4fb8"}
 
 
 # REDBIRD ARENA, Normal, Illinois (1989-) - tier 5 (8,500-10,500): its
@@ -228,7 +341,7 @@ REDBIRD = {
     "VOMS": False,
     "TOP": "dome",
     "DOME": {"wall": 11.0, "beam": 3.0, "cables": 64, "pleat": 6.0, "ring": 0.0},
-    "CZ": 70.0,
+    "CATWALK_Z": 70.0,
     "ROOF_MIN": 118.0,
     "ROOF_GAP": 0.0,
     "SEAT": "#8e1a22",
@@ -242,8 +355,10 @@ REDBIRD = {
     },
 }
 # Two copies (Alex, 2026-12-06): "school-NML", its own - red seats, the
-# ring truss, hub and top wall in the school's red (game side: its color) -
-# and "redbird", any school's that size: grey seats, the red gone grey.
+# ring truss, hub and top wall in the school's red (game side: its color),
+# baked for the School Info file (bbgmhistoric college/arenas/) - and
+# "redbird", the game's, any school's that size: grey seats, the red gone
+# grey.
 ARENAS["school-NML"] = REDBIRD
 # (Its grey as the game's, arenaSpec.ts SCHOOL_NEUTRAL.)
 ARENAS["redbird"] = {**REDBIRD, "SEAT": NEUTRAL_SEAT, "TRIM": "#4a4e56"}
