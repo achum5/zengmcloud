@@ -119,7 +119,7 @@ import {
 	arenaBowlKey,
 	type Bowl,
 	bowlLoaded,
-	COLLEGE_BOWLS,
+	collegeBuilding,
 	loadBowl,
 } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
@@ -640,6 +640,7 @@ const paintBuilding = (
 			typeof home?.tid === "number" && isSchoolTid(home.tid)
 				? sidOfTid(home.tid)
 				: undefined,
+		own: boxScore?.arena?.own,
 		abbrev: home?.abbrev,
 		name: home?.name,
 		region: home?.region,
@@ -1294,7 +1295,11 @@ const Court3D = ({
 		home,
 		season,
 		typeof home?.tid === "number" && isSchoolTid(home.tid)
-			? { seats: boxScore?.arena?.capacity, sid: schoolSid }
+			? {
+					seats: boxScore?.arena?.capacity,
+					sid: schoolSid,
+					own: boxScore?.arena?.own,
+				}
 			: undefined,
 	);
 	// The board over center court, its screens painted as they come up -
@@ -1304,6 +1309,7 @@ const Court3D = ({
 		() => {
 			const h = {
 				sid: schoolSid,
+				own: boxScore?.arena?.own,
 				abbrev: home?.abbrev,
 				name: home?.name,
 				region: home?.region,
@@ -1316,7 +1322,7 @@ const Court3D = ({
 				colors: away?.colors,
 			};
 			const spec = arenaSpecFor(h).jumbotron;
-			const board = COLLEGE_BOWLS[bowlKey]?.board ?? spec.board;
+			const board = collegeBuilding(bowlKey)?.board ?? spec.board;
 			// (Built in Blender, for the card: fetched now.)
 			if (gpuHere()) {
 				boardFetch(board);
@@ -1369,6 +1375,7 @@ const Court3D = ({
 			}
 			const h = {
 				sid: schoolSid,
+				own: boxScore?.arena?.own,
 				abbrev: home?.abbrev,
 				name: home?.name,
 				region: home?.region,

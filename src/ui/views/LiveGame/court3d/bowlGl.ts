@@ -1365,6 +1365,8 @@ const lightOf = (c: Card): WebGLTexture | undefined => {
 	}
 	if (!lightImg) {
 		lightImg = new Image();
+		// (A school's own building's, School Info's, is from elsewhere.)
+		lightImg.crossOrigin = "anonymous";
 		lightImg.src = url;
 		lightFor = url;
 	}

@@ -184,11 +184,15 @@ for _tier, _spec in {
 }.items():
     ARENAS[f"college{_tier}"] = {"ROOF_MIN": 112.0, **_spec}
 
-# Each real college building twice (Alex, 2026-12-06): college<tier> the
-# neutral copy every school that size plays in, school-<abbrev> its twin's
-# own in the school's colors (bowlData.ts COLLEGE_BOWLS; the seats' color
-# is the game's - arenaSpec.ts - but the bake's light off them is in the
-# file). Rupp's (college1) was baked with dark seats: one file serves both.
+# Each real college building twice (Alex, 2026-12-06): college<tier> (or
+# its own name) the neutral copy, the game's, every school that size plays
+# in; school-<abbrev> its twin's own in the school's colors - the custom
+# college file's, not the game's: its bake goes to achum5/bbgmhistoric
+# college/arenas/ and the file's school entry points at it (School Info
+# "arena": building, bin, light, seat colors - see SchoolArena). The seats'
+# color is drawn by the game, but the bake's light off them is in the file.
+# Rupp's (college1) was baked with dark seats: its twin's entry needs no
+# files of its own, only its seat color.
 ARENAS["school-MAD"] = {**ARENAS["college2"], "SEAT": "#a5141f"}
 
 

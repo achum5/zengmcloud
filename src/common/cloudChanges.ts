@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1078,
+		date: "2026-12-06",
+		text: "College 3D games: a new arena for schools with 10,500 to 12,500 seats, built from a real one. It is one bowl with black seats at center court, bench bleachers at one end, suites along the sides under a ribbon board, and four video boards hanging in the corners instead of one over center court. A school's own colored arena (like Wisconsin's red seats or Kentucky's blue ones) now comes with the real college School Info file: apply it again to get them. Without it, every school plays in the grey copies.",
+	},
+	{
 		n: 1077,
 		date: "2026-12-06",
 		text: "College 3D games: schools with 15,000 to 18,000 seats now play in an arena built from a real one. It has a low dark wall around the floor, tunnels at the corners, railings down the aisles behind the baskets, white box fronts, a club level above them, and a steep upper deck. The school it was built from plays in its own copy in its colors. Every other school that size, and every school in the biggest arena except the one it was built from, gets a neutral copy with grey seats.",
