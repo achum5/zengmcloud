@@ -27,7 +27,7 @@ import { addGameToTeamStatsRow } from "../game/addGameToTeamStatsRow.ts";
 import { type CollegeGameToPlay, playCollegeGame } from "./simGame.ts";
 import { playedAhead } from "./helper.ts";
 import { schoolGameMoney, schoolLevelLastThree } from "./budget.ts";
-import { lineupOrder, playingTimeOf, rotationOf } from "./lineup.ts";
+import { playingTimeOf, rotationOf, sortSchoolRoster } from "./lineup.ts";
 import { collegeFeatsOf } from "./feats.ts";
 import { logFeat } from "./events.ts";
 import { gameSimToBoxScore } from "../game/writeGameStats.ts";
@@ -105,14 +105,13 @@ const loadSchool = async (
 	players: Player[],
 	ss: SchoolSeason | undefined,
 ) => {
-	// Best first (or as its coach set the lineup): the sim starts the first
-	// five and leans on the top of the roster. (Copies, so the cached
-	// players aren't changed unsaved.)
+	// Sorted by BBGM's rule before every game unless its coach set the
+	// lineup himself (as a CPU team is, team/checkRosterSizes.ts); the sim
+	// starts the first five by rosterOrder and leans on the top of the
+	// roster. (These are the cached players: the sort saves what changed.)
 	const school = await idb.cache.schools.get(sid);
-	const sorted = lineupOrder(players, school).map((p, i) => ({
-		...p,
-		rosterOrder: i,
-	}));
+	await sortSchoolRoster(school);
+	const sorted = [...players];
 	const t = await processTeam(
 		{
 			tid: SCHOOL_ID_OFFSET + sid,
@@ -131,9 +130,12 @@ const loadSchool = async (
 		},
 		sorted,
 	);
-	// (processTeam sets every non-user team's playing time back to 1.)
+	// (processTeam sets every non-user team's playing time back to 1: its
+	// coach's settings, while he runs it.)
+	const byPid = new Map(players.map((p) => [p.pid, p]));
 	for (const p of t.player) {
-		p.ptModifier = playingTimeOf(school, p.id);
+		const p0 = byPid.get(p.id);
+		p.ptModifier = p0 ? playingTimeOf(school, p0) : 1;
 	}
 	return t;
 };

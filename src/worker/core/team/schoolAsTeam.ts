@@ -39,7 +39,7 @@ export const schoolAsTeam = (s: School): Team => {
 		state: s.state,
 		adjustForInflation: false,
 		disabled: false,
-		keepRosterSorted: s.lineup === undefined,
+		keepRosterSorted: s.keepRosterSorted ?? true,
 		playThroughInjuries: DEFAULT_PLAY_THROUGH_INJURIES,
 		autoTicketPrice: s.autoTicketPrice,
 	};

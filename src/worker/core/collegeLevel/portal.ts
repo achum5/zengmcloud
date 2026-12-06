@@ -1,4 +1,5 @@
 import { placeCollegePlayer } from "./players.ts";
+import { leaveSchoolLineup } from "./lineup.ts";
 import { homeState } from "../../../common/college.ts";
 import {
 	RECRUIT_WANTS,
@@ -197,7 +198,9 @@ export const openPortal = async (entrants: Player[]) => {
 			transfer: { fromSid },
 		};
 		p.recruit = rec;
-		// Off his school's roster, in the portal.
+		// Off his school's roster, in the portal, his place in its lineup
+		// and his minutes left behind.
+		leaveSchoolLineup(p);
 		placeCollegePlayer(p);
 		await idb.cache.players.put(p);
 	}

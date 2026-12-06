@@ -85,6 +85,10 @@ import {
 } from "../core/collegeLevel/seasonRows.ts";
 import { loadLog, loadLogCounter } from "../util/loadLog.ts";
 import {
+	isLegacySchoolLineup,
+	moveLegacySchoolLineup,
+} from "../../common/collegeLineup.ts";
+import {
 	COLLEGE_GID_MIN,
 	collegeTidOf,
 	isSchoolTid,
@@ -2371,6 +2375,33 @@ const migrate = async ({
 			}
 			loadLog(`v100 college players onto school tids: ${moved}`);
 		}
+	}
+
+	// A school's lineup is its players' rosterOrder and ptModifier since
+	// version 101 (collegeLevel/lineup.ts), as BBGM keeps a team's; before,
+	// the coach's was on the school (common/collegeLineup.ts).
+	if (
+		oldVersion < 101 &&
+		db.objectStoreNames.contains("schools") &&
+		db.objectStoreNames.contains("players")
+	) {
+		const schoolsStore = transaction.objectStore("schools");
+		const playersStore = transaction.objectStore("players");
+		let moved = 0;
+		for (const s of await schoolsStore.getAll()) {
+			if (!isLegacySchoolLineup(s)) {
+				continue;
+			}
+			const roster = await playersStore
+				.index("tid")
+				.getAll(schoolTid((s as any).sid));
+			for (const p of moveLegacySchoolLineup(s as any, roster)) {
+				await playersStore.put(p);
+				moved += 1;
+			}
+			await schoolsStore.put(s);
+		}
+		loadLog(`v101 school lineups onto players: ${moved}`);
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

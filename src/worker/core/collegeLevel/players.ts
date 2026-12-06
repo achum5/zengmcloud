@@ -1,12 +1,15 @@
 import {
 	collegeTidOf,
 	isCollegeTid,
+	isSchoolTid,
 	SCHOOL_TID_OFFSET,
+	sidOfTid,
 } from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import type { Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import g from "../../util/g.ts";
+import { markSchoolUnsorted, sortChangedSchools } from "./lineup.ts";
 
 // The college level's players are saved as BBGM saves a team's (conversion
 // step 8): one on a school's roster has its tid, everyone else at the
@@ -23,7 +26,8 @@ export const collegeLevelPlayers = async (): Promise<Player[]> => [
 ];
 
 // His tid from where he is (his school, his recruiting, his class): true if
-// it changed, for the caller to put him.
+// it changed, for the caller to put him. A school he joins sorts its roster
+// at the next sweep (BBGM sorts a CPU team's after a signing).
 export const placeCollegePlayer = (
 	p: Pick<Player, "tid" | "school" | "recruit">,
 	season = g.get("season"),
@@ -36,6 +40,9 @@ export const placeCollegePlayer = (
 		return false;
 	}
 	p.tid = tid;
+	if (isSchoolTid(tid)) {
+		markSchoolUnsorted(sidOfTid(tid));
+	}
 	return true;
 };
 
@@ -48,4 +55,5 @@ export const placeCollegePlayers = async () => {
 			await idb.cache.players.put(p);
 		}
 	}
+	await sortChangedSchools();
 };

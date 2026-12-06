@@ -1,4 +1,5 @@
 import { COLLEGE_SEASONS } from "../../../common/college.ts";
+import { leaveSchoolLineup } from "./lineup.ts";
 import { PHASE, PLAYER } from "../../../common/constants.ts";
 import type { Player, PlayerWithoutKey } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
@@ -126,6 +127,8 @@ export const enterDraft = (p: Player, schoolName: string) => {
 	p.college = schoolName;
 	p.draft.year = season;
 	p.school!.exit = "draft";
+	// His school's lineup and minutes stay behind.
+	leaveSchoolLineup(p);
 	// His ratings are as of this season, as a prospect's are as of his draft.
 	p.ratings.at(-1)!.season = season;
 };

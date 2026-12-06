@@ -53,6 +53,7 @@ export const makeSchools = () => {
 				),
 				pop: Math.round((0.3 + s.prestige / 25) * 100) / 100,
 				stadiumCapacity: Math.round(2500 + s.prestige * 180),
+				keepRosterSorted: true,
 			});
 		}
 	}
