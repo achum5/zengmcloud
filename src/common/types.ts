@@ -2275,6 +2275,8 @@ export type LocalStateUI = {
 		| undefined;
 	phaseText: string;
 	playMenuOptions: Option[];
+	// The Play menu on the college side (the college season's stops).
+	collegePlayMenuOptions: Option[];
 	popup: boolean;
 	showLeagueTopBar: boolean;
 	// The depth chart over the roster table, on THIS device (Global Settings).
@@ -3211,8 +3213,9 @@ type PlayerFormatOptionValue<
 	Key extends keyof PlayerFormatOptions,
 	Default,
 > = Key extends keyof Options
-	? | Exclude<Options[Key], undefined>
-		| (undefined extends Options[Key] ? Default : never)
+	?
+			| Exclude<Options[Key], undefined>
+			| (undefined extends Options[Key] ? Default : never)
 	: Default;
 
 type PlayerFilteredWithSeasonType<

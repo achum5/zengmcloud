@@ -52,6 +52,11 @@ const GATED_STEP_IDS: Partial<Record<number, Set<string>>> = {
 		"untilAllStarGame",
 		"untilTradeDeadline",
 		"untilPlayoffs",
+		// The college side's (collegeLevel/playStops.ts).
+		"dayLiveCollege",
+		"untilConfTourneys",
+		"untilNationalTourney",
+		"throughNationalTourney",
 	]),
 };
 

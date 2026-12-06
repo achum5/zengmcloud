@@ -17,6 +17,7 @@ import { bySport } from "../../common/sportFunctions.ts";
 import { isAllStarGame, isTradeDeadline } from "../../common/specialGames.ts";
 import { getLiveGate, nightShown } from "./liveGameGate.ts";
 import { collegeCarouselState } from "./collegeCarouselState.ts";
+import { collegeStops } from "../core/collegeLevel/playStops.ts";
 
 const updatePlayMenu = async () => {
 	if (__NODE_ENV === "test") {
@@ -60,6 +61,24 @@ const updatePlayMenu = async () => {
 		untilPlayoffs: {
 			label: "Until playoffs",
 			keyboardShortcut: "secondary",
+		},
+		// The college side's stops (collegeLevel/playStops.ts).
+		untilConfTourneys: {
+			label: "Until conference tournaments",
+			keyboardShortcut: "tradeDeadline",
+		},
+		untilNationalTourney: {
+			label: `Until ${g.get("collegeTourneyName") || "National Tournament"}`,
+			keyboardShortcut: "allStarGame",
+		},
+		throughNationalTourney: {
+			label: `Through ${g.get("collegeTourneyName") || "National Tournament"}`,
+			keyboardShortcut: "secondary",
+		},
+		dayLiveCollege: {
+			url: helpers.leagueUrl(["daily_schedule", "today", 0, "all", "college"]),
+			label: `One ${TIME_BETWEEN_GAMES} (live)`,
+			keyboardShortcut: "live",
 		},
 		untilEndOfRound: {
 			label: "Until end of round",
@@ -400,17 +419,57 @@ const updatePlayMenu = async () => {
 		keys = ["stopAuto"];
 	}
 
-	const someOptions: Option[] = keys.map((id) => {
-		return {
-			...allOptions[id],
-			id,
-		};
-	});
+	const toOptions = (ids: typeof keys) => {
+		const out: Option[] = ids.map((id) => {
+			return {
+				...allOptions[id],
+				id,
+			};
+		});
 
-	// Set first option to always be primary
-	if (someOptions[0]) {
-		someOptions[0].keyboardShortcut = "primary";
+		// Set first option to always be primary
+		if (out[0]) {
+			out[0].keyboardShortcut = "primary";
+		}
+		return out;
+	};
+	const someOptions = toOptions(keys);
+
+	// The college side's menu: the regular season's pro stops (trade
+	// deadline, All-Star, playoffs) give way to the college season's.
+	let collegeKeys = keys;
+	if (g.get("collegeLevel") && keys.includes("untilPlayoffs")) {
+		const stops = await collegeStops();
+		collegeKeys = [];
+		for (const key of keys) {
+			if (key === "dayLive") {
+				collegeKeys.push("dayLiveCollege");
+			} else if (key === "untilPlayoffs") {
+				// (The college season over: on to the pros' playoffs, the next
+				// stop on the clock both play on.)
+				if (Object.keys(stops).length === 0) {
+					collegeKeys.push(key);
+				}
+				for (const stop of [
+					"untilConfTourneys",
+					"untilNationalTourney",
+					"throughNationalTourney",
+				] as const) {
+					if (stops[stop] !== undefined) {
+						collegeKeys.push(stop);
+					}
+				}
+			} else if (
+				key !== "untilTradeDeadline" &&
+				key !== "untilAllStarGame" &&
+				key !== "viewAllStar"
+			) {
+				collegeKeys.push(key);
+			}
+		}
 	}
+	const collegeOptions =
+		collegeKeys === keys ? someOptions : toOptions(collegeKeys);
 
 	toUI("updateLocal", [
 		{
@@ -421,6 +480,7 @@ const updatePlayMenu = async () => {
 			calendarDate: nightShown(await season.getCalendarDate(), gate),
 			calendarOpeningNight: await season.getOpeningNight(),
 			playMenuOptions: someOptions,
+			collegePlayMenuOptions: collegeOptions,
 		},
 	]);
 };

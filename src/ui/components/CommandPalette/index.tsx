@@ -30,7 +30,7 @@ import {
 } from "../../util/keyboardShortcuts.ts";
 import { hiddenForLeagueType, menuItems } from "../../util/menuItems.tsx";
 import { forCollegeSide } from "../../util/menuItemLinks.ts";
-import { useCollegeTeamTid } from "../Controller/LevelSwitch.tsx";
+import { useCollegeTeamTid, useLevelSide } from "../Controller/LevelSwitch.tsx";
 import { schoolTid } from "../../../common/college.ts";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { local, useLocal } from "../../util/local.ts";
@@ -810,7 +810,8 @@ const CommandPaletteInner = ({ onHide }: { onHide: () => void }) => {
 		rotationPlans,
 		hideDisabledTeams,
 		lid,
-		playMenuOptions,
+		playMenuOptions: proPlayMenuOptions,
+		collegePlayMenuOptions,
 		teamInfoCache,
 	} = useLocal([
 		"challengeNoRatings",
@@ -820,10 +821,16 @@ const CommandPaletteInner = ({ onHide }: { onHide: () => void }) => {
 		"hideDisabledTeams",
 		"lid",
 		"playMenuOptions",
+		"collegePlayMenuOptions",
 		"teamInfoCache",
 	]);
 	const inLeague = lid !== undefined;
 	const collegeSideTid = useCollegeTeamTid();
+	// (The college side's Play menu has the college season's stops.)
+	const playMenuOptions =
+		useLevelSide() === "college" && collegePlayMenuOptions.length > 0
+			? collegePlayMenuOptions
+			: proPlayMenuOptions;
 
 	const [searchTextInput, setSearchTextInput] = useState("");
 	const [mode, setMode] = useState<undefined | Mode>();

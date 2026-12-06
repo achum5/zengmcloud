@@ -188,7 +188,8 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 		mpLiveGames,
 		sidebarOpen,
 		spectator,
-		playMenuOptions,
+		playMenuOptions: proPlayMenuOptions,
+		collegePlayMenuOptions,
 		popup,
 	} = useLocal([
 		"lid",
@@ -198,11 +199,17 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 		"sidebarOpen",
 		"spectator",
 		"playMenuOptions",
+		"collegePlayMenuOptions",
 		"popup",
 	]);
 	const viewInfo = useViewData();
 	// (The Sportsbook is the pros'.)
 	const collegeSide = useLevelSide() === "college";
+	// (The college side's Play menu has the college season's stops.)
+	const playMenuOptions =
+		collegeSide && collegePlayMenuOptions.length > 0
+			? collegePlayMenuOptions
+			: proPlayMenuOptions;
 
 	// Checking lid too helps with some flicker
 	const inLeague = viewInfo?.inLeague && lid !== undefined;
