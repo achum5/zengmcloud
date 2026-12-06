@@ -94,6 +94,11 @@ const ALBEDO: Partial<Record<BowlMaterial, string>> = {
 	// (The home school's color in its building - see BowlLook.trimColor.)
 	trim: "#b0101e",
 	alum: "#a9adb2",
+	// (Mackey's: the floor round the court; its steps light concrete.)
+	slab: "#6e6d69",
+	treadL: "#8e8b85",
+	riserL: "#77746e",
+	concreteL: "#85827c",
 };
 const TRIM = BOWL_MATERIALS.indexOf("trim");
 const EMIT: Partial<Record<BowlMaterial, [number, number, number, number]>> = {
@@ -278,6 +283,7 @@ uniform float uUnit;
 uniform float uBright;
 uniform vec3 uSeat;
 uniform vec3 uSeatDark;
+uniform vec3 uBench;
 out vec3 vLight;
 out vec3 vColor;
 void main() {
@@ -293,7 +299,7 @@ void main() {
 	vec3 p = aSeat.xyz * uUnit + vec3(r * l.x + f * l.y, l.z);
 	gl_Position = uM * vec4(p, 1.0);
 	vLight = aSeatL.rgb * aSeatL.rgb * uBright * aShade * 2.0;
-	vColor = kind == 3 ? uSeatDark : uSeat;
+	vColor = kind == 4 ? uBench : kind == 3 ? uSeatDark : uSeat;
 }`;
 const SEAT_FRAG = `#version 300 es
 precision highp float;
@@ -1616,6 +1622,8 @@ export type BowlLook = {
 	seatColor: string;
 	// (And its second, where it has one: see ArenaSpec.stands.)
 	seatDark?: string;
+	// (And its benches', where it has its own: see ArenaSpec.stands.)
+	benchColor?: string;
 	trimColor?: string;
 	// How full it is now (see seatsAt).
 	full: number;
@@ -2150,7 +2158,11 @@ const paint = (
 	upload(gl, c.slots.wall, look.wall);
 	gl.activeTexture(gl.TEXTURE2);
 	upload(gl, c.slots.ribbon, look.ribbon);
-	const scoreAt = look.score && scoreCorners(bowl, look.score.ft);
+	// (None where the building has no ribbon - see bowl.py UPPER_FRONT.)
+	const scoreAt =
+		look.score &&
+		bowl.anchors.ribbon1Top > bowl.anchors.ribbon1Bottom + 0.5 &&
+		scoreCorners(bowl, look.score.ft);
 	if (look.score && scoreAt && !outOfSight(m, scoreAt)) {
 		gl.activeTexture(gl.TEXTURE4);
 		upload(gl, c.slots.score, look.score.pic());
@@ -2217,6 +2229,7 @@ const paint = (
 		c.seats.u("uSeatDark"),
 		linear(look.seatDark ?? look.seatColor),
 	);
+	gl.uniform3fv(c.seats.u("uBench"), linear(look.benchColor ?? look.seatColor));
 	gl.bindVertexArray(c.seatVao);
 	for (let i = 0; i < seats.length; i += 2) {
 		pointFrom(gl, c.seatInst, seats[i]!);

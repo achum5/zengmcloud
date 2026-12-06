@@ -87,6 +87,12 @@ export const BOWL_MATERIALS = [
 	"panel",
 	"trim",
 	"alum",
+	// (Mackey's: the floor round the court out to the stands, and its
+	// steps in light concrete.)
+	"slab",
+	"treadL",
+	"riserL",
+	"concreteL",
 ] as const;
 export type BowlMaterial = (typeof BOWL_MATERIALS)[number];
 export const SEAT_DECKS = ["lower", "balcony", "upper"] as const;
@@ -310,7 +316,10 @@ export const COLLEGE_BOWLS: Record<
 	// The Kohl Center's (Alex's seat views, arenas/college/2-big-kohl); the
 	// four-sided board over center court.
 	college2: { v: 3, tier: 2, board: "cube" },
-	college3: { v: 1, tier: 3 },
+	// Mackey Arena's (Alex's seat views, arenas/college/3-large-mackey):
+	// round, under a ribbed dome; benches in the lower bowl, chairs on one
+	// side of it and on the floor, the four-sided board over center court.
+	college3: { v: 2, tier: 3, board: "cube" },
 	// The Pan American Center's (Alex's photos, arenas/college/4-bowl-pan-am):
 	// its corners cut across, the floor's pulled-out stands; the four-sided
 	// board over center court.

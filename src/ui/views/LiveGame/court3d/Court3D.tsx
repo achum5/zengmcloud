@@ -1416,6 +1416,7 @@ const Court3D = ({
 				),
 				seatColor: arenaSpecFor(h).stands.seat,
 				seatDark: arenaSpecFor(h).stands.seatDark,
+				benchColor: arenaSpecFor(h).stands.bench,
 				trimColor: arenaSpecFor(h).stands.trim ?? h?.colors?.[0],
 			};
 		},

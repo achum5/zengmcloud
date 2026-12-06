@@ -37,6 +37,9 @@ export type ArenaSpec = {
 		// A building's second seat color, where some sections have their own
 		// (Chaifetz's black chairs at center court - bowl.py DARK_X).
 		seatDark?: string;
+		// Its benches' color, where it has benches (bowl.py kind 4): left
+		// out, the seats'.
+		bench?: string;
 	};
 	// How dark the bowl is round the lit floor, the upper deck darkest (1 as
 	// it is, 0 lit right up).
@@ -144,6 +147,7 @@ export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
 			...spec.stands,
 			seat: own?.seat ?? SCHOOL_NEUTRAL.seat,
 			seatDark: own?.seatDark ?? SCHOOL_NEUTRAL.seatDark,
+			...(own?.bench ? { bench: own.bench } : {}),
 			// (Its own building's: the file's, or the school's color.)
 			trim: own ? own.trim : SCHOOL_NEUTRAL.trim,
 		};

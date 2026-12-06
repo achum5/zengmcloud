@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1082,
+		date: "2026-12-06",
+		text: "College 3D games: schools with 12,500 to 15,000 seats now play in an arena built from a real one. It is round, under a ribbed dome with a ring of lights and two light trusses, with bench seats in the lower bowl, chairs on one side and on the floor, a ramp through one end, and an upper deck all the way around over a walkway. The school it was built from gets its own copy in black and gold with the real college School Info file (apply it again).",
+	},
+	{
 		n: 1081,
 		date: "2026-12-06",
 		text: "College: the built-in conferences and the nicknames that belong to one real school now have made-up names (the Atlantic Coast is the Coastal Piedmont, Chapel Hill Tar Heels are the Chapel Hill Longleafs). The real college School Info file brings every real name back. Leagues you already have keep their names.",

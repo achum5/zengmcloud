@@ -720,6 +720,7 @@ export type ArenaPaint = {
 		crowd: SeatedCrowd;
 		seatColor: string;
 		seatDark?: string;
+		benchColor?: string;
 		trimColor?: string;
 	};
 };
@@ -2899,6 +2900,7 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 		crowd: arena.bowl.crowd,
 		seatColor: arena.bowl.seatColor,
 		...(arena.bowl.seatDark ? { seatDark: arena.bowl.seatDark } : {}),
+		...(arena.bowl.benchColor ? { benchColor: arena.bowl.benchColor } : {}),
 		trimColor: arena.bowl.trimColor,
 		full: seatsAt(tl, t),
 		// (The crowd behind each basket: its own, if it is up to more than
