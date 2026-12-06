@@ -501,8 +501,17 @@ def cut(us, holes):
 # The LED wall and its cap.
 # (WALL "plain" - TD Garden: no screens round the floor, a plain dark wall
 # under the front row.)
+# (WALL_X - Rupp: the screens only along each side, between these x; the
+# corners and the ends a plain dark wall.)
 if SPEC.get("WALL") == "plain":
     band("fascia", ALL, 0, 0.0, 0, WALL_H)
+elif SPEC.get("WALL_X"):
+    _wx0, _wx1 = SPEC["WALL_X"]
+    _sides = [(u_of_x_far(_wx0), u_of_x_far(_wx1)), (u_of_x_near(_wx1), u_of_x_near(_wx0))]
+    for _a, _b in _sides:
+        band("wall", [_a] + [u for u in WALL_ALL if _a < u < _b] + [_b], 0, 0.0, 0, WALL_H, period=BOARD_P)
+    for run in cut(ALL, [((_a + _b) / 2, (_b - _a) / 2) for _a, _b in _sides]):
+        band("fascia", run, 0, 0.0, 0, WALL_H)
 else:
     band("wall", WALL_ALL, 0, 0.0, 0, WALL_H, period=BOARD_P)
 band("black", ALL, 0, WALL_H, CAP, WALL_H)
