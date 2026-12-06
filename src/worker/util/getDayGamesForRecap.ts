@@ -19,6 +19,9 @@ import { getPlayoffsByConf } from "../core/season/getPlayoffsByConf.ts";
 import type { GameFlow } from "../../common/gameFlow.ts";
 import type { Game, GamesOut } from "../../common/types.ts";
 import { idb } from "../db/index.ts";
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import { schoolLocation } from "../../common/collegeTowns.ts";
+import { townDateline } from "./townDateline.ts";
 import {
 	addTotals,
 	boxTotals,
@@ -248,6 +251,9 @@ export type RecapTeam = {
 	// claiming it over a two-season league.
 	titleHistory?: { titles: number[]; seasons: number; season: number };
 	seed?: number;
+	// A school's dateline, from its home town ("DURHAM, N.C."): its region
+	// is the school's name, no place (recapWire.ts townDateline).
+	dateline?: string;
 	// Regular-season home and road records through this game.
 	homeRecord?: { won: number; lost: number };
 	awayRecord?: { won: number; lost: number };
@@ -325,6 +331,16 @@ export type RecapPlayIn = {
 };
 
 // Everything an AI needs to write a recap of one completed game.
+// Where a school plays, as a wire dateline. Undefined for a pro team.
+const schoolDateline = async (tid: number) => {
+	if (!isSchoolTid(tid)) {
+		return undefined;
+	}
+	const s = await idb.cache.schools.get(sidOfTid(tid));
+	const town = s ? schoolLocation(s) : undefined;
+	return town && s ? townDateline(town.city, s.state) : undefined;
+};
+
 export type RecapGame = {
 	gid: number;
 	day: number;
@@ -1332,6 +1348,7 @@ export const getDayGamesForRecap = async ({
 
 			teams.push({
 				tid: t.tid,
+				dateline: await schoolDateline(t.tid),
 				region: info?.region ?? "",
 				name: info?.name ?? "Team",
 				abbrev: info?.abbrev ?? "???",
@@ -2105,6 +2122,7 @@ const createAutoRecapContext = async (season: number, games?: Game[]) => {
 
 			teams.push({
 				tid: t.tid,
+				dateline: await schoolDateline(t.tid),
 				region: info?.region ?? "",
 				name: info?.name ?? "Team",
 				abbrev: info?.abbrev ?? "???",
