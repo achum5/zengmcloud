@@ -1,5 +1,5 @@
 import type { CourtStyle, ScoreBugStyle } from "../../../../common/types.ts";
-import { isSchoolTid } from "../../../../common/college.ts";
+import { isSchoolTid, sidOfTid } from "../../../../common/college.ts";
 import { schoolCourtColors } from "../../../../common/courtMarks.ts";
 import { adsFor } from "./arenaAds.ts";
 import {
@@ -630,6 +630,10 @@ const paintBuilding = (
 		colors: away?.colors,
 	};
 	const h = {
+		sid:
+			typeof home?.tid === "number" && isSchoolTid(home.tid)
+				? sidOfTid(home.tid)
+				: undefined,
 		abbrev: home?.abbrev,
 		name: home?.name,
 		region: home?.region,
@@ -809,6 +813,10 @@ const Court3D = ({
 	// Display order, same as the 2D court: [away (attacks left), home].
 	const away = raw[1];
 	const home = raw[0];
+	const schoolSid: number | undefined =
+		typeof home?.tid === "number" && isSchoolTid(home.tid)
+			? sidOfTid(home.tid)
+			: undefined;
 
 	// The roster is fixed for the game - read it once.
 	const roster = useMemo(
@@ -1278,6 +1286,7 @@ const Court3D = ({
 	const jumbotron = useMemo(
 		() => {
 			const h = {
+				sid: schoolSid,
 				abbrev: home?.abbrev,
 				name: home?.name,
 				region: home?.region,
@@ -1318,8 +1327,14 @@ const Court3D = ({
 	// graphics card (see gpu/setting.ts), fetched once a visit - and the
 	// crowd sat in it once a game, with faces once there are.
 	// (The home team's own building, if it is one of the real ones built -
-	// see bowlData.ts ARENA_BOWLS.)
-	const bowlKey = arenaBowlKey(home, season);
+	// see bowlData.ts ARENA_BOWLS - or a school's, by its seats that night.)
+	const bowlKey = arenaBowlKey(
+		home,
+		season,
+		typeof home?.tid === "number" && isSchoolTid(home.tid)
+			? { seats: boxScore?.arena?.capacity, sid: schoolSid }
+			: undefined,
+	);
 	const [bowlData, setBowlData] = useState<Bowl | undefined>(() =>
 		gpuHere() ? bowlLoaded(bowlKey) : undefined,
 	);
@@ -1343,6 +1358,7 @@ const Court3D = ({
 				return undefined;
 			}
 			const h = {
+				sid: schoolSid,
 				abbrev: home?.abbrev,
 				name: home?.name,
 				region: home?.region,

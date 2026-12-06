@@ -160,7 +160,24 @@ for i, s in enumerate(SEGS):
     if s[0] == "arc":
         UPPER_EXTRA += [SEG_U[i] + s[1] / 6, SEG_U[i] + s[1] * 5 / 6]
         LOWER_EXTRA += [SEG_U[i] + s[1] / 4, SEG_U[i] + s[1] * 3 / 4]
-UPPER_AISLES = sorted(AISLES + UPPER_EXTRA)
+# (UPPER_WRAP - a college building's: the upper deck along the sides only,
+# round so much of each corner (0 to 1), none behind the baskets; left out,
+# all the way round.)
+UPPER_WRAP = SPEC.get("UPPER_WRAP")
+UPPER_HOLES = []  # (u, half width) where the upper deck isn't
+if UPPER_WRAP is not None:
+    _w = SEGS[1][1] * UPPER_WRAP
+    UPPER_HOLES = [
+        ((SEG_U[1] + SEG_U[4]) / 2, (SEG_U[4] - SEG_U[1]) / 2 - _w),
+        ((SEG_U[5] + L) / 2, (L - SEG_U[5]) / 2 - _w),
+    ]
+
+
+def in_upper_hole(u, pad=0.0):
+    return any(abs(((u - c + L / 2) % L) - L / 2) < hw + pad for c, hw in UPPER_HOLES)
+
+
+UPPER_AISLES = sorted(a for a in AISLES + UPPER_EXTRA if not in_upper_hole(a, AW))
 CORNER_ROW0 = 5
 # Tunnels into the lower bowl, each on an aisle.
 TUNNELS = [u_of_x_far(8), u_of_x_far(86), u_of_x_near(8), u_of_x_near(86), u_of_y_left(25), u_of_y_right(25)]
@@ -193,9 +210,16 @@ def suite_level(zb):
     return {"zb": zb, "za": za, "zb2": zb2, "dg": DB + 6.5, "zc": zb2 + 9.5}
 
 
+# (SUITES - a college building's: how many levels of them, 2 to none. With
+# none the upper deck rises from just behind the walkway round the top of
+# the lower bowl - CROSS ft over it, a ribbon board along the face between
+# - one bowl with a cross aisle.)
+SUITES = SPEC.get("SUITES", 2)
 SL1 = suite_level(ZW)
 SL2 = suite_level(SL1["zc"] + 4.2)
-ZU = SL2["zc"] + 4.2
+SLS = [SL1, SL2][:SUITES]
+CROSS = SPEC.get("CROSS", 4.6)
+ZU = SLS[-1]["zc"] + 4.2 if SLS else ZW + CROSS
 # THE UPPER DECK.
 UR = SPEC.get("UR", 18)
 URD = SPEC.get("URD", 2.75)
@@ -207,10 +231,12 @@ UD = [DB + UFRONT + r * URD for r in range(UR + 1)]
 UZ = [ZU + 1.0]
 for r in range(1, UR):
     UZ.append(UZ[-1] + URISE[0] + URISE[1] * r)
-ZROOF = UZ[-1] + SPEC.get("ROOF_GAP", 36.0)
+# (ROOF_MIN: a smaller building's roof no lower than this - the catwalk,
+# and the board hung from it, are where they are in every building.)
+ZROOF = max(UZ[-1] + SPEC.get("ROOF_GAP", 36.0), SPEC.get("ROOF_MIN", 0.0))
 RAIL_H = 2.9  # a handrail's height over the step it is on
 
-print("lower top", round(Z[-1], 1), "suites", round(SL1["zb"], 1), round(SL2["zb"], 1), "upper", round(ZU, 1), round(UZ[-1], 1), "path", round(L, 1))
+print("lower top", round(Z[-1], 1), "suites", [round(sl["zb"], 1) for sl in SLS], "upper", round(ZU, 1), round(UZ[-1], 1), "path", round(L, 1))
 
 
 # MESHES, gathered by material.
@@ -825,8 +851,18 @@ def rooms(dg, zb2, zc, upper, depth=SUITE_DEPTH, cols=False):
         SUITE_LAMPS.append((x, y, zc - 0.4, lit / 8, P(um, db, zb2 + 4.0)))
 
 
-bal1 = suites(SL1, "ribbon")
-bal2 = suites(SL2, "ribbon")
+for sl in SLS:
+    suites(sl, "ribbon")
+if not SLS:
+    # (No suites: the cross aisle's back wall up to the upper deck's front,
+    # a ribbon board along it.)
+    band("fascia", ALL, DB, ZW, DB, ZW + 0.4)
+    band("ribbon", RIB_ALL, DB, ZW + 0.4, DB, ZW + 3.8, period=BOARD_P)
+    band("fascia", ALL, DB, ZW + 3.8, DB, ZU)
+# The ribbon boards' heights (the game's score goes on the first): the
+# suites' slabs, or the cross aisle's.
+RIBBONS = [(sl["zc"] + 0.4, sl["zc"] + 3.8) for sl in SLS] or [(ZW + 0.4, ZW + 3.8)]
+RIBBONS = (RIBBONS * 2)[:2]
 
 # ---- The upper deck ----
 # Its tunnels: one at the foot of each section, halfway between its
@@ -875,14 +911,18 @@ def wrapped(holes):
     return [(c + k, hw) for c, hw in holes for k in (-L, 0.0, L)]
 
 
+VOMS = [v for v in VOMS if not in_upper_hole(v[0], VW)]
+VOM_SEATS = [v for v in VOM_SEATS if not in_upper_hole(v[0], VW)]
 vom_cut = wrapped(VOMS)
-band("green" if BOXES else "fascia", ALL, DB, ZU, DB, ZU + 1.6)
-band("rail", ALL, DB, ZU + 1.6, DB, ZU + 4.2)
-band("tread", ALL, DB, ZU, UD[0], ZU)
-for run in cut(ALL, vom_cut):
+UPPER = cut(ALL, UPPER_HOLES) if UPPER_HOLES else [ALL]
+for run in UPPER:
+    band("green" if BOXES else "fascia", run, DB, ZU, DB, ZU + 1.6)
+    band("rail", run, DB, ZU + 1.6, DB, ZU + 4.2)
+    band("tread", run, DB, ZU, UD[0], ZU)
+for run in cut(ALL, vom_cut + UPPER_HOLES):
     band("riser", run, UD[0], ZU, UD[0], UZ[0])
 for r in range(UR):
-    for run in cut(ALL, vom_cut) if r < U_T1 else [ALL]:
+    for run in cut(ALL, vom_cut + UPPER_HOLES) if r < U_T1 else UPPER:
         band("tread", run, UD[r], UZ[r], UD[r + 1], UZ[r])
         if r + 1 < UR:
             band("riser", run, UD[r + 1], UZ[r], UD[r + 1], UZ[r + 1])
@@ -999,9 +1039,22 @@ if SPEC.get("TOP") == "rafters":
     RAFTER_SEATS += [(DTOP + 3.2, ZBAR), (DRF + 2.3, ZR - 0.2)]
     ZCOVE = None
 else:
-    band("concrete", ALL, DTOP, ZP, DTOP, ZP + 14)
-    band("black", ALL, DTOP, ZP + 14, DTOP + 30, ZROOF)
+    for run in UPPER:
+        band("concrete", run, DTOP, ZP, DTOP, ZP + 14)
+        band("black", run, DTOP, ZP + 14, DTOP + 30, ZROOF)
     ZCOVE = ZP + 13.5
+# Where there's no upper deck (UPPER_WRAP): over the walkway's back wall a
+# plain wall up to the roof, and each end of the upper deck closed - a
+# wall down its side, row by row.
+for c, hw in UPPER_HOLES:
+    run = samples(c - hw, c + hw, 4.0)
+    band("concrete", run, DB, ZU, DB, ZU + 14)
+    band("black", run, DB, ZU + 14, DB + 30, ZROOF)
+    for e in (c - hw, c + hw):
+        side_poly("concrete", e, [(DB, ZU), (UD[0], ZU), (UD[0], ZU + 1.6), (DB, ZU + 1.6)])
+        for r in range(UR):
+            side_poly("concrete", e, [(UD[r], ZU), (UD[r + 1], ZU), (UD[r + 1], UZ[r]), (UD[r], UZ[r])])
+        side_poly("concrete", e, [(DTOP, ZU), (DTOP + 30, ZU), (DTOP + 30, ZROOF), (DTOP, ZP + 14)])
 for a in UPPER_AISLES:
     for r in range(UR - 1):
         rise = UZ[r + 1] - UZ[r]
@@ -1379,13 +1432,13 @@ for r in range(LR):
     if T_ROW0 <= r < T_ROW1:
         holes += [(t, TW / 2 + 0.8) for t in TUNNELS]
     row_seats(D[r + 1] - 1.1, Z[r], holes, "lower")
-for sl in (SL1, SL2):
+for sl in SLS:
     # (None where a box's column stands.)
     col_holes = [(u, 1.3) for u, z0, _ in COLUMNS if abs(z0 - sl["za"]) < 0.01]
     for d, z, kind in ((DB + 3.0 - 1.1, sl["za"], "bal"), (sl["dg"] - 1.1, sl["zb2"], "bal")):
         row_seats(d, z, aisle_holes + (col_holes if z == sl["za"] else []), kind)
 for r in range(UR):
-    holes = [(a, AW / 2 + 0.6) for a in UPPER_AISLES]
+    holes = [(a, AW / 2 + 0.6) for a in UPPER_AISLES] + [(c + k, hw + 0.6) for c, hw in UPPER_HOLES for k in (-L, 0.0, L)]
     row_seats(UD[r + 1] - 1.1, UZ[r], holes, "upper", VOM_SEATS if r < U_T1 else ())
 for d, z in RAFTER_SEATS:
     row_seats(d, z, [], "upper")
@@ -1441,7 +1494,7 @@ for i, (x, y, z, fx, fy, kind) in enumerate(SEATS):
     if rng.random() < FILL[kind]:
         FANS.append((x + fx * 0.15 + (rng.random() - 0.5) * 0.3, y + fy * 0.15, z, rng.randrange(CELL["n"])))
 # A few up in the suites, stood about behind the glass.
-for sl in (SL1, SL2):
+for sl in SLS:
     u = 0.0
     while u < L and not EXPORT:
         if rng.random() < 0.6:
@@ -1614,6 +1667,8 @@ COVE = float(os.environ.get("COVE", "400"))
 _run = run_at(DTOP)
 for i, sft in enumerate(np.arange(15.0, _run[-1], 30.0) if ZCOVE else []):
     u = u_at(_run, sft)
+    if in_upper_hole(u, 10.0):
+        continue
     add_area(f"cove{i}", P(u, DTOP - 1.5, ZCOVE), (28.0, 0.6), COVE, color=(1.0, 0.86, 0.7), aim=P(u, DTOP + 0.5, ZP + 2))
 ROOF_WASH = float(os.environ.get("ROOF_WASH", "40000"))
 for i, ((xa, ya), (xb, yb)) in enumerate(CW_LEGS):
@@ -2104,7 +2159,7 @@ def export_bowl(path):
         f.write(struct.pack("<4sIIIIIfffI", b"BOWL", 2, nv, len(opaque), len(clear), len(seats), 1 / POS, 1 / 65535, lmax, 4 if wide else 2))
         # Where things are, for what the game lays on it (see bowlGl.ts
         # ANCHORS - in the same order).
-        anchors = [X0, X1, Y0, Y1, RC, DB, SL1["zc"] + 0.4, SL1["zc"] + 3.8, SL2["zc"] + 0.4, SL2["zc"] + 3.8, ZU, UZ[-1], DTOP, ZROOF, CZ]
+        anchors = [X0, X1, Y0, Y1, RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ZROOF, CZ]
         f.write(struct.pack("<I", len(anchors)) + struct.pack(f"<{len(anchors)}f", *anchors))
         # The near side's share, written last of each: of the opaque
         # indices, the see-through, the seats.

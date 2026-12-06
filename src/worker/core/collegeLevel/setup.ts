@@ -1,5 +1,6 @@
 import { placeCollegePlayer, placeCollegePlayers } from "./players.ts";
 import { COLLEGE_CONFERENCES } from "../../../common/collegeSchools.ts";
+import { defaultCollegeSeats } from "../../../common/collegeArenas.ts";
 import { COLLEGE_SEASONS, schoolInfoCacheOf } from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import type { CollegeConf, School } from "../../../common/collegeTypes.ts";
@@ -53,7 +54,7 @@ export const makeSchools = () => {
 					helpers.bound(s.prestige + realGauss(0, 8), 5, 99),
 				),
 				pop: Math.round((0.3 + s.prestige / 25) * 100) / 100,
-				stadiumCapacity: Math.round(2500 + s.prestige * 180),
+				stadiumCapacity: defaultCollegeSeats(s.abbrev, s.prestige),
 				keepRosterSorted: true,
 			});
 		}

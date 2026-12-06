@@ -1,3 +1,5 @@
+import { collegeArenaTier } from "../../../../common/collegeArenas.ts";
+import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
 import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
 import type { Camera } from "./camera.ts";
 
@@ -274,10 +276,56 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	garden: { v: 4, homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }] },
 };
 export const DEFAULT_ARENA = "garden";
+
+// THE COLLEGE BUILDINGS (bowl.py ARENA=<key>): each one a real program's
+// arena, built from photos of it (arenas/college/ in the project files).
+// That program's twin plays in it whatever its seats (by its built-in
+// abbrev, which is its by sid whatever School Info renames it), and so does
+// every other school its size (see common/collegeArenas.ts) - or, until
+// that size's is built, the nearest size that is. Each built one: its
+// file's v (bump it when it is exported again), its size, and whose it is.
+export const COLLEGE_BOWLS: Record<
+	string,
+	{ v: number; tier: number; home?: string }
+> = {
+	// Rupp's (Alex's photos, arenas/college/1-mega).
+	college1: { v: 1, tier: 1, home: "LEX" },
+	college2: { v: 1, tier: 2 },
+	college3: { v: 1, tier: 3 },
+	college4: { v: 1, tier: 4 },
+	college5: { v: 1, tier: 5 },
+};
+export const collegeBowlKey = (
+	seats: number | undefined,
+	sid?: number,
+): string => {
+	const builtIn = sid === undefined ? undefined : BUILT_IN_ABBREVS[sid];
+	const entries = Object.entries(COLLEGE_BOWLS);
+	const own = entries.find(([, b]) => builtIn && b.home === builtIn);
+	if (own) {
+		return own[0];
+	}
+	const tier = collegeArenaTier(seats);
+	let best: [string, number] | undefined;
+	for (const [key, b] of entries) {
+		const d = Math.abs(b.tier - tier);
+		// (A size's own, not a school's that is that size too.)
+		if (!best || d < best[1] || (d === best[1] && key === `college${b.tier}`)) {
+			best = [key, d];
+		}
+	}
+	return best ? best[0] : DEFAULT_ARENA;
+};
+
 export const arenaBowlKey = (
 	home: { abbrev?: string; region?: string } | undefined,
 	season: number | undefined,
+	// A school's (see collegeBowlKey): its seats that night, and its sid.
+	school?: { seats: number | undefined; sid?: number },
 ): string => {
+	if (school) {
+		return collegeBowlKey(school.seats, school.sid);
+	}
 	if (home) {
 		for (const [key, a] of Object.entries(ARENA_BOWLS)) {
 			if (
@@ -295,7 +343,10 @@ export const arenaBowlKey = (
 	return DEFAULT_ARENA;
 };
 const urlsOf = (key: string | undefined) => {
-	const a = key ? ARENA_BOWLS[key] : undefined;
+	const college = key ? COLLEGE_BOWLS[key] : undefined;
+	const a = key
+		? (ARENA_BOWLS[key] ?? (college ? { v: college.v, homes: [] } : undefined))
+		: undefined;
 	return a
 		? {
 				bin: `/img/arena/bowl-${key}.bin?v=${a.v}`,

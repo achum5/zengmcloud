@@ -1,8 +1,12 @@
 import { assert, describe, test } from "vitest";
+import { COLLEGE_ARENA_TIERS } from "../../../../common/collegeArenas.ts";
+import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
 import { FLOOR_EDGE, RIBBON_SCORE_FT } from "./arena.ts";
 import {
 	ARENA_BOWLS,
 	arenaBowlKey,
+	COLLEGE_BOWLS,
+	collegeBowlKey,
 	DEFAULT_ARENA,
 	BOWL_MATERIALS,
 	type BowlMaterial,
@@ -376,6 +380,55 @@ describe("the real buildings", () => {
 			assert.isDefined(bowl.lm);
 			assert.isAbove(bowl.seats, 10000);
 			assert.isAbove(bowl.anchors.roof, bowl.anchors.upperTop);
+		}
+	});
+
+	test("a school plays in the college building its seats put it in", () => {
+		const school = (seats: number) =>
+			arenaBowlKey({ abbrev: "DUR", region: "Durham" }, 2026, { seats });
+		assert.strictEqual(school(22090), "college1");
+		assert.strictEqual(school(16000), "college2");
+		assert.strictEqual(school(13000), "college3");
+		assert.strictEqual(school(11000), "college4");
+		assert.strictEqual(school(9314), "college5");
+		// (Smaller ones, until built: the nearest that is.)
+		const sizes = Object.values(COLLEGE_BOWLS).map((b) => b.tier);
+		assert.strictEqual(collegeBowlKey(900), `college${Math.max(...sizes)}`);
+		// A program's own: its twin there whatever its seats (by sid, so a
+		// School Info rename keeps it), a school just as big in the size's.
+		for (const [key, b] of Object.entries(COLLEGE_BOWLS)) {
+			if (b.home) {
+				const sid = BUILT_IN_ABBREVS.indexOf(b.home);
+				assert.isAtLeast(sid, 0);
+				assert.strictEqual(
+					arenaBowlKey({ abbrev: "XX", region: "Renamed" }, 2026, {
+						seats: 900,
+						sid,
+					}),
+					key,
+				);
+				assert.strictEqual(
+					collegeBowlKey(COLLEGE_ARENA_TIERS[b.tier - 1]),
+					`college${b.tier}`,
+				);
+			}
+		}
+	});
+
+	test("each college building built, its light baked, bigger as the tier goes up", async () => {
+		const fs = await import(/* @vite-ignore */ "node:fs" as string);
+		let last = Infinity;
+		for (const [key, { tier }] of Object.entries(COLLEGE_BOWLS).sort(
+			(a, b) => a[1].tier - b[1].tier,
+		)) {
+			assert.isTrue(fs.existsSync(`public/img/arena/bowl-${key}-light.webp`));
+			const bowl = await load(`bowl-${key}.bin`);
+			assert.isDefined(bowl.lm);
+			assert.isBelow(bowl.seats, last);
+			assert.isAbove(bowl.seats, COLLEGE_ARENA_TIERS[tier - 1]! * 0.75);
+			assert.isAbove(bowl.anchors.roof, bowl.anchors.upperTop);
+			assert.isAbove(bowl.anchors.roof, bowl.anchors.catwalk + 10);
+			last = bowl.seats;
 		}
 	});
 

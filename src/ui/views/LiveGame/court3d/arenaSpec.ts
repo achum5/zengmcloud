@@ -1,3 +1,4 @@
+import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import type { ArenaTeam } from "./arena.ts";
 import { shade } from "./figure.ts";
@@ -78,6 +79,19 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	},
 };
 
+// The college ones (see bowlData.ts COLLEGE_BOWLS), by the built-in abbrev
+// of the school whose twin plays there.
+const SCHOOL_REAL: Record<
+	string,
+	Partial<Pick<ArenaSpec, "stands" | "jumbotron">>
+> = {
+	// Rupp's: royal blue seats, the four-sided board over center court.
+	LEX: {
+		stands: { seat: "#1f45a8", signShare: 0.03, tunnelEvery: 2 },
+		jumbotron: { style: "cube", board: "cube" },
+	},
+};
+
 // (Decided by the building - the same seats every game in it.)
 export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
 	const r = makeCourtRng(`arena|${home?.abbrev ?? home?.name ?? ""}`);
@@ -115,7 +129,9 @@ export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
 			JUMBO_STYLES[Math.floor(r() * JUMBO_STYLES.length)]!,
 			r(),
 		),
-		...REAL[`${home?.abbrev}|${home?.region}`],
+		...(home?.sid === undefined
+			? REAL[`${home?.abbrev}|${home?.region}`]
+			: SCHOOL_REAL[BUILT_IN_ABBREVS[home.sid] ?? ""]),
 	};
 };
 
