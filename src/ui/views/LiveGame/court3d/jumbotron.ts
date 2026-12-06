@@ -2,7 +2,7 @@ import { type ArenaAd, paintAd } from "./arenaAds.ts";
 import type { ArenaTeam, BoardScreen } from "./arena.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
 import { shade } from "./figure.ts";
-import type { BoardStyle } from "./gpu/scoreboard.ts";
+import type { BoardStyle, BuildingBoard } from "./gpu/scoreboard.ts";
 import { COURT_H, COURT_W, type Pt3 } from "./geometry.ts";
 import { drawTexturedPlane, type TexturedPlane } from "./planes.ts";
 
@@ -190,7 +190,7 @@ const skinsFor = (
 	// Each run of sides facing the same way shares one picture, a slice each
 	// by its length.
 	const out: Skin[] = [];
-	for (let i = 0; i < n; ) {
+	for (let i = 0; i < n;) {
 		let j = i;
 		while (j + 1 < n && kinds[j + 1] === kinds[i]) {
 			j++;
@@ -1176,14 +1176,15 @@ export type Jumbotron = {
 	// The pictures made so far, by what is on them.
 	made: Map<string, HTMLCanvasElement>;
 	// Built in Blender, drawn by the graphics card (see gpu/scoreboard.ts):
-	// which.
-	board?: BoardStyle;
+	// which (a building's own, see bowlData.ts COLLEGE_BOWLS, where it has
+	// one).
+	board?: BoardStyle | BuildingBoard;
 };
 
 export const makeJumbotron = (
 	style: JumboStyle,
 	teams: JumboTeams,
-	board?: BoardStyle,
+	board?: BoardStyle | BuildingBoard,
 ): Jumbotron => ({
 	shape: jumboShape(style),
 	teams,

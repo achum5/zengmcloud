@@ -2,6 +2,7 @@ import {
 	BANNER_SHAPES,
 	type BannerShape,
 } from "../../../../common/realBanners.ts";
+import type { SchoolArena } from "../../../../common/types.ts";
 import type { BannerFace } from "./bannerStyle.ts";
 import { type ArenaAd, paintAd } from "./arenaAds.ts";
 import { makeCourtRng } from "../courtRng.ts";
@@ -79,8 +80,10 @@ export { TABLE_X0, TABLE_X1 };
 // one part of the building that moves, drawn every frame.
 
 export type ArenaTeam = {
-	// A school's (see common/college.ts sidOfTid).
+	// A school's (see common/college.ts sidOfTid), and its own building, if
+	// School Info gives it one.
 	sid?: number;
+	own?: SchoolArena;
 	abbrev?: string;
 	name?: string;
 	region?: string;

@@ -26,9 +26,14 @@ import { buffer, compileSoon, css, type Prog } from "./gl.ts";
 
 export const BOARD_STYLES = ["cube", "tower", "halo", "ring", "wide"] as const;
 export type BoardStyle = (typeof BOARD_STYLES)[number];
+// One building's own, not hung over center court (see bowlData.ts
+// COLLEGE_BOWLS): Chaifetz Arena's four boards over the bowl's corners
+// (scoreboard.py's build_corners).
+export const BUILDING_BOARDS = ["corners"] as const;
+export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
 // stanchions (built the same way - see scoreboard.py's build_clocks).
-export type BoardFile = BoardStyle | "clocks";
+export type BoardFile = BoardStyle | BuildingBoard | "clocks";
 
 // The materials, by number (as scoreboard.py's MATS has them).
 export const BOARD_MATERIALS = [
@@ -144,6 +149,7 @@ const FILES: Record<BoardFile, number> = {
 	halo: 1,
 	ring: 1,
 	wide: 1,
+	corners: 1,
 	clocks: 1,
 };
 type Loaded = { data: BoardData; light: HTMLImageElement };

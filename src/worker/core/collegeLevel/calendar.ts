@@ -748,7 +748,7 @@ const PROFILES: Record<string, ConfProfile> = {
 	},
 };
 
-const BUILT_IN_CONF_ABBREVS = COLLEGE_CONFERENCES.map((conf) => conf.abbrev);
+const BUILT_IN_CONF_ABBREVS = COLLEGE_CONFERENCES.map((conf) => conf.key);
 
 // A conference's profile: its built-in one (by cid, whatever it's been
 // renamed to), else one by its tier and size. League games are kept to what

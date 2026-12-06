@@ -12,9 +12,39 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1084,
+		date: "2026-12-06",
+		text: "College 3D games: a third arena for schools with 8,500 to 10,500 seats, an old gym built from a real one. Bench bleachers are pulled out onto the floor along both sides, with a press row in front of one of them, and rows of chairs and low platforms behind the baskets. An oak wall rises from the floor to a steep balcony that runs all the way round, and steel arches hold up a wood ceiling.",
+	},
+	{
+		n: 1083,
+		date: "2026-12-06",
+		text: "College 3D games: a second arena for schools with 12,500 to 15,000 seats, built from a real one. It is round, under a concrete dome with striped ribs, with a round light ceiling hung from the middle and the board's long screens along the sides. The lower bowl and the 200s rise from the floor to a walkway, and the 300s go all the way around above it. The school it was built from gets its own copy in purple with the real college School Info file (apply it again).",
+	},
+	{
+		n: 1082,
+		date: "2026-12-06",
+		text: "College 3D games: schools with 12,500 to 15,000 seats now play in an arena built from a real one. It is round, under a ribbed dome with a ring of lights and two light trusses, with bench seats in the lower bowl, chairs on one side and on the floor, a ramp through one end, and an upper deck all the way around over a walkway. The school it was built from gets its own copy in black and gold with the real college School Info file (apply it again).",
+	},
+	{
+		n: 1081,
+		date: "2026-12-06",
+		text: "College: the built-in conferences and the nicknames that belong to one real school now have made-up names (the Atlantic Coast is the Coastal Piedmont, Chapel Hill Tar Heels are the Chapel Hill Longleafs). The real college School Info file brings every real name back. Leagues you already have keep their names.",
+	},
+	{
+		n: 1080,
+		date: "2026-12-06",
+		text: "College 3D games: a second arena for schools with 8,500 to 10,500 seats, built from a real one. It has a low dark wall around the floor, pulled-out first rows, a white wall with an open concourse and TVs behind the lower bowl, an upper deck all the way around, and a white fabric roof on cables with one board hanging over center court. Schools that size now split between the two arenas. The school it was built from gets its own copy in red with the real college School Info file (apply it again).",
+	},
+	{
+		n: 1079,
+		date: "2026-12-06",
+		text: "College 3D games: a second arena for schools with 10,500 to 12,500 seats, built from a real one. Its corners are cut off at an angle, the first rows are pulled-out stands on the floor with a walkway behind them, there are boxes at one end and a wall of framed pictures at the other, and one board hangs over center court. Schools that size now split between the two arenas. The school it was built from gets its own copy in crimson with the real college School Info file (apply it again).",
+	},
+	{
 		n: 1078,
 		date: "2026-12-06",
-		text: "College 3D games: a new building for schools with 8,500 to 10,500 seats, an old gym built from a real one. Bench bleachers are pulled out onto the floor along both sides, with a press row in front of one of them. Behind the baskets are rows of chairs and low platforms. An oak wall rises from the floor to a steep balcony that runs all the way round, and steel arches hold up a wood ceiling. Schools that size now play either here or in the bowl they had before.",
+		text: "College 3D games: a new arena for schools with 10,500 to 12,500 seats, built from a real one. It is one bowl with black seats at center court, bench bleachers at one end, suites along the sides under a ribbon board, and four video boards hanging in the corners instead of one over center court. A school's own colored arena (like Wisconsin's red seats or Kentucky's blue ones) now comes with the real college School Info file: apply it again to get them. Without it, every school plays in the grey copies.",
 	},
 	{
 		n: 1077,

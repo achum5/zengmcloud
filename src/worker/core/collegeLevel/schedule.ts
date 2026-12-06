@@ -393,7 +393,7 @@ export const makeCollegeSchedule = (
 	}
 	const windowEnd = new Map<number, number>();
 	const cidOfAbbrev = (abbrev: string) => {
-		const i = COLLEGE_CONFERENCES.findIndex((c) => c.abbrev === abbrev);
+		const i = COLLEGE_CONFERENCES.findIndex((c) => c.key === abbrev);
 		return i >= 0 && confByCid.has(i) ? i : undefined;
 	};
 

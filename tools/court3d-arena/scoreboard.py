@@ -27,8 +27,9 @@
 # colors in it), the screens lighting the housing round them.
 #
 #   python runbpy.py tools/court3d-arena/scoreboard.py -- <out dir>
-#     STYLE=cube (or tower, halo, ring, wide; or clocks: the clocks on
-#       the backs of the stanchions - see build_clocks)
+#     STYLE=cube (or tower, halo, ring, wide; corners: one building's
+#       four boards over the bowl's corners - see build_corners; or clocks:
+#       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
 #       board-cube-light.png beside it (LM, BAKE_SAMPLES)
@@ -656,6 +657,48 @@ def build_wide():
     return main, z0
 
 
+# ---- ONE BUILDING'S OWN (not hung over center court): Chaifetz Arena's
+# four video boards, one hung over each corner of the bowl, facing center
+# court (Alex's photos, arenas/college/4-bowl-chaifetz, 08: where each
+# hangs and how big - 45 ft across, 14 high - found by fitting the camera
+# to the court's lines). Each a flat box: the big screen, the score's strip
+# under it (one LED face, as the real ones: the stats and sponsors are the
+# game's to paint), black housing behind, two cables up to the roof steel.
+CORNER_OUT = (46.3, 42.6)  # out past the baseline, out past the sideline
+CORNER_Z = 41.4  # its middle
+CORNER_W, CORNER_H, CORNER_D = 45.0, 14.0, 3.6
+CORNER_BAR = 3.2  # the score's strip, along the bottom
+CORNER_CABLE = 92.0
+
+
+def build_corners():
+    z0 = CORNER_Z - CORNER_H / 2
+    zb = z0 + CORNER_BAR
+    z1 = CORNER_Z + CORNER_H / 2
+    for cx, sx in ((0.0, -1), (COURT_W, 1)):
+        for cy, sy in ((0.0, -1), (COURT_H, 1)):
+            c = (cx + sx * CORNER_OUT[0], cy + sy * CORNER_OUT[1])
+            nx, ny = norm2(CX - c[0], CY - c[1])
+            # (Read left to right from in front: its right, square to the
+            # way it faces - see box_foot.)
+            rx, ry = ny, -nx
+            hw, hd = CORNER_W / 2, CORNER_D / 2
+            fl = (c[0] + nx * hd - rx * hw, c[1] + ny * hd - ry * hw)
+            fr = (c[0] + nx * hd + rx * hw, c[1] + ny * hd + ry * hw)
+            br = (c[0] - nx * hd + rx * hw, c[1] - ny * hd + ry * hw)
+            bl = (c[0] - nx * hd - rx * hw, c[1] - ny * hd - ry * hw)
+            foot = [fl, fr, br, bl]
+            level(foot, foot, z0, zb, ["barLong", None, None, None], lip=0.22, cap_top=False)
+            level(foot, foot, zb, z1, ["mainLong", None, None, None], lip=0.28, cap_bottom=False)
+            for t in (-0.3, 0.3):
+                px, py = c[0] + rx * hw * 2 * t, c[1] + ry * hw * 2 * t
+                rod((px, py, z1), (px, py, CORNER_CABLE), 0.06, "cable", 5)
+                box((px - 0.5, py - 0.5, z1), (px + 0.5, py + 0.5, z1 + 0.5), "steel")
+    region("mainLong", CORNER_W - 2 * RECESS, z1 - zb - 2 * 0.28, "main")
+    region("barLong", CORNER_W - 2 * RECESS, CORNER_BAR - 2 * 0.22, "bar")
+    return None, z0
+
+
 # ---- THE CLOCKS ON THE BACKS OF THE STANCHIONS (STYLE=clocks): one over
 # each stanchion's post, where its arm leaves it (as props.py's POST and
 # ELBOW have them), on a short stem - the round face with the game clock
@@ -734,7 +777,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "clocks": build_clocks}
+BUILD = {"cube": build_cube, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "clocks": build_clocks}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -812,7 +855,9 @@ def slab(name, pts_list, mat):
 X0, X1, Y0, Y1 = -13.0, COURT_W + 13.0, -12.0, 62.0
 slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], hexmat("floorMat", "#9a7452"))
 wall = hexmat("standsMat", "#16171b")
-for (xa, ya), (xb, yb) in (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+# (Not round the corners' boards: out over the stands, these would cut
+# them - and their camera is in the near stands.)
+for (xa, ya), (xb, yb) in () if STYLE == "corners" else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60
@@ -892,6 +937,9 @@ CAMS = {
     "clock": ((-1, 38, 11), (-8.7, 25, 13), 30),
     # And from the far side, toward the right end.
     "clockFar": ((90, 10, 12), (102.7, 25, 13), 30),
+    # Where Alex's photo 08 of Chaifetz Arena was taken (its camera fit to
+    # the court's lines), for the corners.
+    "photo08": ((32.3, 109.8, 30.5), (44.2, 15.5, -0.5), 86.3),
 }
 
 
@@ -1104,7 +1152,9 @@ def export_board(path):
             tris.extend(reversed(ids))
     nv = len(pos)
     wide = nv > 65535
-    POS = 256.0
+    # (Feet in units of 1/256 - or, a board out over the corners of the
+    # bowl, 1/128.)
+    POS = 256.0 if np.abs(np.array(pos)).max() < 120 else 128.0
     p = np.array(pos) * POS
     assert np.abs(p).max() < 32767, "too big for its units"
     P = np.array(pos)
