@@ -1,4 +1,8 @@
 import { PHASE, PLAYER } from "../../../common/constants.ts";
+import {
+	isLegacySchoolLineup,
+	moveLegacySchoolLineup,
+} from "../../../common/collegeLineup.ts";
 import { gameAttributesArrayToObject } from "../../../common/gameAttributesArrayToObject.ts";
 import { unwrapGameAttribute } from "../../../common/unwrapGameAttribute.ts";
 import type {
@@ -501,6 +505,24 @@ export const upgradeLegacySnapshotStores = (
 				if (p?.tid === PLAYER.COLLEGE) {
 					p.tid = collegeTidOf(p, season);
 				}
+			}
+		}
+	}
+
+	// Coaches' lineups an older build kept on the school (before version
+	// 101): on the players, as BBGM keeps a team's (common/collegeLineup.ts).
+	if (
+		Array.isArray(stores.schools) &&
+		Array.isArray(stores.players) &&
+		stores.schools.some(isLegacySchoolLineup)
+	) {
+		const rosters = Map.groupBy(
+			(stores.players as any[]).filter((p) => isSchoolTid(p?.tid)),
+			(p) => p.tid as number,
+		);
+		for (const s of stores.schools as any[]) {
+			if (isLegacySchoolLineup(s)) {
+				moveLegacySchoolLineup(s, rosters.get(schoolTid(s.sid)) ?? []);
 			}
 		}
 	}

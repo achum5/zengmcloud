@@ -21,7 +21,13 @@ import {
 	gradeSeasons,
 	nilBudgetOf,
 } from "./athleticDirector.ts";
-import { lineupOrder, playingTimeOf, schoolLineupAction } from "./lineup.ts";
+import {
+	keepsSchoolSorted,
+	leaveSchoolLineup,
+	playingTimeOf,
+	schoolLineupAction,
+	sortSchoolRoster,
+} from "./lineup.ts";
 import { checkPromises, promiseTrust } from "./promises.ts";
 import { genRosters, makeSchools } from "./setup.ts";
 import { collegeLevelPlayers } from "./players.ts";
@@ -62,52 +68,70 @@ const setUp = async (numSchools: number) => {
 const rosterOf = async (sid: number) =>
 	(await collegeLevelPlayers()).filter((p) => p.school?.sid === sid);
 
-test("lineup: best first, unless the school's coach set it", async () => {
+test("lineup: on the players like BBGM, sorted unless the school's coach set it", async () => {
 	const [s] = await setUp(4);
 	const sid = s!.sid;
-	const roster = await rosterOf(sid);
-	const best = lineupOrder(roster, s);
-	for (let i = 1; i < best.length; i++) {
-		assert.isAtLeast(best[i - 1]!.value, best[i]!.value);
-	}
+	const order = async () =>
+		(await rosterOf(sid))
+			.sort((a, b) => a.rosterOrder - b.rosterOrder)
+			.map((p) => p.pid);
 
-	// Not coached: his lineup is ignored.
-	const reversed = best.map((p) => p.pid).reverse();
-	s!.lineup = reversed;
+	// Computer school: BBGM's sort (team.rosterAutoSort), saved on the
+	// players.
+	await sortSchoolRoster(s);
+	const sorted = await order();
 	assert.deepEqual(
-		lineupOrder(roster, s).map((p) => p.pid),
-		best.map((p) => p.pid),
+		(await rosterOf(sid)).map((p) => p.rosterOrder).sort((a, b) => a - b),
+		sorted.map((_, i) => i),
 	);
+
+	// Not coached: a lineup set some other way is sorted again.
+	const reversed = [...sorted].reverse();
+	for (const [i, pid] of reversed.entries()) {
+		(await idb.cache.players.get(pid))!.rosterOrder = i;
+	}
+	s!.keepRosterSorted = false;
+	assert.isTrue(keepsSchoolSorted(s));
+	await sortSchoolRoster(s);
+	assert.deepEqual(await order(), sorted);
 
 	g.setWithoutSavingToDB("collegeUserSids", [sid]);
 	g.setWithoutSavingToDB("userSid", sid);
-	assert.deepEqual(
-		lineupOrder(roster, s).map((p) => p.pid),
-		reversed,
-	);
-	// A player new since: end of the bench.
-	s!.lineup = reversed.slice(1);
-	assert.strictEqual(lineupOrder(roster, s).at(-1)!.pid, reversed[0]);
-
-	// Through the roster page's actions.
-	delete s!.lineup;
+	s!.keepRosterSorted = true;
 	await idb.cache.schools.put(s!);
+
+	// Through the roster page's actions: the order on the players, kept.
 	await schoolLineupAction({ type: "order", pids: reversed });
+	assert.deepEqual(await order(), reversed);
 	const saved = (await idb.cache.schools.get(sid))!;
-	assert.deepEqual(saved.lineup, reversed);
+	assert.isFalse(saved.keepRosterSorted);
+	assert.isFalse(keepsSchoolSorted(saved));
+	await sortSchoolRoster(saved);
+	assert.deepEqual(await order(), reversed);
+
 	await schoolLineupAction({
 		type: "playingTime",
 		pid: reversed[0]!,
 		ptModifier: 0,
 	});
-	assert.strictEqual(playingTimeOf(saved, reversed[0]!), 0);
+	const benched = (await idb.cache.players.get(reversed[0]!))!;
+	assert.strictEqual(benched.ptModifier, 0);
+	assert.strictEqual(playingTimeOf(saved, benched), 0);
+	// (A computer school's minutes are 1, as processTeam makes a CPU team's.)
+	assert.strictEqual(playingTimeOf(undefined, benched), 1);
+
 	await schoolLineupAction({ type: "keepSorted", sid, keepSorted: true });
-	assert.isUndefined((await idb.cache.schools.get(sid))!.lineup);
+	assert.isTrue((await idb.cache.schools.get(sid))!.keepRosterSorted);
+	assert.deepEqual(await order(), sorted);
 	await schoolLineupAction({ type: "resetPlayingTime", sid });
-	assert.strictEqual(
-		playingTimeOf((await idb.cache.schools.get(sid))!, reversed[0]!),
-		1,
-	);
+	assert.strictEqual((await idb.cache.players.get(reversed[0]!))!.ptModifier, 1);
+
+	// He leaves (the draft, the portal): end of the next bench, normal
+	// minutes.
+	benched.ptModifier = 0.75;
+	leaveSchoolLineup(benched);
+	assert.strictEqual(benched.rosterOrder, 666);
+	assert.strictEqual(benched.ptModifier, 1);
 
 	// Someone else's school.
 	const [, other] = await idb.cache.schools.getAll();

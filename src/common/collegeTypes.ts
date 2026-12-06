@@ -51,10 +51,11 @@ export type School = {
 	// and its transfer portal board (portal.ts).
 	recruiting?: SchoolRecruiting;
 	portal?: SchoolRecruiting;
-	// Its coach's lineup (pids, starters first) unless it's kept auto
-	// sorted, and playing time settings by pid (collegeLevel/lineup.ts).
-	lineup?: number[];
-	playingTime?: Record<number, number>;
+	// Its coach keeps its roster sorted (true if unset), as a pro team's
+	// keepRosterSorted; the lineup itself is each player's rosterOrder and
+	// ptModifier, as BBGM saves a team's (collegeLevel/lineup.ts; on the
+	// school as lineup/playingTime before version 101, collegeLineup.ts).
+	keepRosterSorted?: boolean;
 	// Its coach's rotation plan (the Rotation page, common/rotation.ts),
 	// followed when the league runs rotation plans.
 	rotation?: TeamRotation;

@@ -2,29 +2,28 @@ import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 import type { School } from "../../common/collegeTypes.ts";
 import type { Player } from "../../common/types.ts";
 import { idb } from "../db/index.ts";
-import { lineupOrder, playingTimeOf } from "../core/collegeLevel/lineup.ts";
+import { playingTimeOf } from "../core/collegeLevel/lineup.ts";
 import { isCoachedSchool } from "../core/collegeLevel/stay.ts";
 import g from "./g.ts";
 
 // A team's players now, as the pro pages read them (playersByTid), for a
-// school too: its players this season (not next season's signees), with the
-// roster order and playing time its games take, which its coach keeps on the
-// school (collegeLevel/lineup.ts). A school's are copies: change nothing on
-// them.
+// school too: its players this season (not next season's signees), in the
+// roster order its coach or the sort left them (p.rosterOrder, as a pro
+// team's), with the playing time its games take: a computer school's are 1,
+// as processTeam treats a CPU team's (copies then: change nothing on them).
 export const rosterOf = async (tid: number): Promise<Player[]> => {
+	const players = await idb.cache.players.indexGetAll("playersByTid", tid);
 	if (!isSchoolTid(tid)) {
-		return idb.cache.players.indexGetAll("playersByTid", tid);
+		return players;
 	}
 	const school = await idb.cache.schools.get(sidOfTid(tid));
 	if (!school) {
 		return [];
 	}
-	const players = await idb.cache.players.indexGetAll("playersByTid", tid);
-	return lineupOrder(players, school).map((p, i) => ({
-		...p,
-		rosterOrder: i,
-		ptModifier: playingTimeOf(school, p.pid),
-	}));
+	return players.map((p) => {
+		const ptModifier = playingTimeOf(school, p);
+		return ptModifier === p.ptModifier ? p : { ...p, ptModifier };
+	});
 };
 
 // The school this device's user coaches, if tid is it: he sets its lineup
