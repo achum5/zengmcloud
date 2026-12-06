@@ -3,8 +3,8 @@ import { resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
 import {
 	collegeFeedsDraft,
+	LEAVERS_BY_YEAR,
 	overseasTarget,
-	pickDeclarers,
 	pickOverseas,
 	projectedDraftYears,
 	splitLeavers,
@@ -60,10 +60,9 @@ test("projected draft years: the best of a class leave first, the rest as senior
 	for (let i = 1; i < years.length; i++) {
 		assert.isAtMost(years[i - 1]!, years[i]!);
 	}
-	// About half the class's 56 pros go after their first season.
+	// As many as usually go after their first season (LEAVERS_BY_YEAR).
 	const firstYear = years.filter((year) => year === 2026).length;
-	assert.isAtLeast(firstYear, 28);
-	assert.isAtMost(firstYear, 33);
+	assert.strictEqual(firstYear, LEAVERS_BY_YEAR[0]);
 	// Everyone else is gone by his last season.
 	assert.strictEqual(Math.max(...years), 2030);
 	assert.isTrue(out.get(freshmen.at(-1)!)!.senior);
@@ -128,33 +127,6 @@ test("declared underclassmen make the class first, then the best seniors", () =>
 	// College players already in the class don't take up room.
 	const withCollege = [...classPlayers, { school: {} }, { school: {} }];
 	assert.strictEqual(splitLeavers(leavers, withCollege).toDraft.length, 4);
-});
-
-test("about half of a class's pros declare each year, from the top of the class", () => {
-	const rows = [];
-	for (let year = 1; year <= 4; year++) {
-		for (let i = 0; i < 300; i++) {
-			rows.push({ p: { value: 1000 * year + i }, year });
-		}
-	}
-	let total = [0, 0, 0, 0];
-	for (let trial = 0; trial < 50; trial++) {
-		for (const p of pickDeclarers(rows, 56)) {
-			const year = Math.floor(p.value / 1000);
-			total[year - 1]! += 1;
-			// Only the top of a class goes.
-			assert.isAtLeast(
-				p.value % 1000,
-				300 - Math.round(56 * 0.5 ** (year - 1)),
-			);
-		}
-	}
-	total = total.map((n) => n / 50);
-	// 56 * 0.5 (+ the top 5 more often), 28 * 0.5, 14 * 0.5, all 7 left.
-	assert.approximately(total[0]!, 29.5, 4);
-	assert.approximately(total[1]!, 15.4, 3);
-	assert.approximately(total[2]!, 8.5, 2);
-	assert.approximately(total[3]!, 6.65, 1);
 });
 
 test("the overseas pick keeps n, and leans international", () => {

@@ -405,6 +405,8 @@ export const collegeSeasonEnd = async () => {
 	);
 	for (const { p } of toDraft) {
 		enterDraft(p, schools.get(p.school!.sid)?.name ?? "");
+		// (Valued as the draft takes him: as of now.)
+		await player.updateValues(p);
 		await idb.cache.players.put(p);
 		await logDeclared(p, p.school!.sid);
 	}

@@ -67,6 +67,7 @@ import { getGroupPrefix } from "../core/awards/prefixes.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import type { LeagueUrlParts } from "../../ui/router/types.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
+import { draftBoardNow } from "../core/collegeLevel/declare.ts";
 
 export const processInputs = (
 	params: RouteParams<"player"> | RouteParams<"relatives">,
@@ -876,11 +877,39 @@ export const playerCollege = async (p: Player, stats?: string[]) => {
 		}
 	}
 
+	// His odds for the coming draft (collegeLevel/declare.ts): an
+	// underclassman's chance of going, or once he's declared, of staying in.
+	let draft:
+		| {
+				season: number;
+				chance: number;
+				// (Undefined: projected to go undrafted.)
+				pick?: number;
+				declared: boolean;
+		  }
+		| undefined;
+	if (isCollegeTid(p.tid) && school) {
+		const board = await draftBoardNow();
+		const odds = board.odds.get(p.pid);
+		if (odds) {
+			draft = {
+				season: board.draftSeason,
+				chance: odds.chance,
+				pick:
+					odds.pick <= g.get("numActiveTeams") * g.get("numDraftRounds")
+						? Math.round(odds.pick)
+						: undefined,
+				declared: board.declared,
+			};
+		}
+	}
+
 	return {
 		nil,
 		current:
 			isCollegeTid(p.tid) && school
 				? {
+						draft,
 						sid: school.sid,
 						abbrev: school.abbrev,
 						region: school.region,

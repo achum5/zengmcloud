@@ -41,7 +41,11 @@ import {
 	useNegotiationModal,
 } from "../../components/NegotiationModal.tsx";
 import { useLocal } from "../../util/local.ts";
-import { collegeClassLabel, isSchoolTid } from "../../../common/college.ts";
+import {
+	collegeClassLabel,
+	draftPct,
+	isSchoolTid,
+} from "../../../common/college.ts";
 import { buildPlayerNoteLinks } from "../../util/linkifyRecap.ts";
 
 const Relatives = ({
@@ -352,6 +356,14 @@ const TopStuff = ({
 		abbrev: string;
 		region: string;
 		classLabel: string;
+		// His odds for the coming draft (collegeLevel/declare.ts).
+		draft?: {
+			season: number;
+			chance: number;
+			// Undefined: projected to go undrafted.
+			pick?: number;
+			declared: boolean;
+		};
 	};
 	// Left school in a pro league's college level: his College line is it.
 	lastSchool?: {
@@ -423,12 +435,37 @@ const TopStuff = ({
 	let draftInfo: ReactNode = null;
 	if (inSchool) {
 		// (His school is on the line above, where a pro's team is.)
-		draftInfo = inSchool.classLabel ? (
+		const draft = inSchool.draft;
+		const pickText = draft
+			? draft.pick !== undefined
+				? `proj. pick ${draft.pick}`
+				: "proj. undrafted"
+			: "";
+		draftInfo = (
 			<>
-				Class: {inSchool.classLabel}
-				<br />
+				{inSchool.classLabel ? (
+					<>
+						Class: {inSchool.classLabel}
+						<br />
+					</>
+				) : null}
+				{draft ? (
+					<>
+						<span
+							title={
+								draft.declared
+									? `Chance he stays in the ${draft.season} draft`
+									: `Chance he leaves school for the ${draft.season} draft`
+							}
+						>
+							{draft.declared ? "Declared, stays in" : "Draft odds"}:{" "}
+							{draftPct(draft.chance)}% ({pickText})
+						</span>
+						<br />
+					</>
+				) : null}
 			</>
-		) : null;
+		);
 	} else if (collegeLeague) {
 		const classLabel = collegeClassLabel(player, season ?? currentLeagueSeason);
 		draftInfo = (

@@ -11,6 +11,7 @@ import {
 	willingAt,
 } from "../core/collegeLevel/stay.ts";
 import { portalOpen } from "../core/collegeLevel/portal.ts";
+import { chanceAtOffer } from "../core/collegeLevel/declare.ts";
 import { adMove } from "../core/collegeLevel/athleticDirector.ts";
 import { ROSTER_MAX } from "../core/collegeLevel/recruiting.ts";
 import type { MoodTrait } from "../../common/types.ts";
@@ -139,7 +140,10 @@ export const stayOrLeave = async () => {
 						relatives: 0,
 						custom: why.map(({ text, risk }) => ({
 							text,
-							amount: -Math.max(1, Math.round(risk * 10)),
+							amount:
+								risk >= 0
+									? -Math.max(1, Math.round(risk * 10))
+									: Math.max(1, Math.round(-risk * 10)),
 						})),
 					},
 					probWilling: willingAt(stay),
@@ -154,6 +158,18 @@ export const stayOrLeave = async () => {
 				pct: Math.round(willingAt(stay, stay.ask * x) * 100),
 			})),
 			declared: !!stay.declared,
+			// Declared: his chance of staying in the draft at what he's been
+			// offered (declare.ts), and his projected pick.
+			draft: stay.draft
+				? {
+						chance: chanceAtOffer(
+							stay.draft,
+							stay.ask,
+							stay.answer === "no" ? stay.offer : undefined,
+						),
+						pick: Math.round(stay.draft.pick),
+					}
+				: undefined,
 			status,
 			offer: stay.offer,
 		});

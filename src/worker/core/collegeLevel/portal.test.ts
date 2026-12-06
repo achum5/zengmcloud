@@ -256,8 +256,15 @@ test(
 			assert.strictEqual(await nilCommitted(small.sid), aAfter.offer);
 		}
 		await collegeStayAction({ type: "walk", pid: b!.pid });
-		// Everyone else but one.
-		const unpaid = rest.pop()!;
+		// Everyone else but one (who didn't declare for the draft: a declared
+		// player not paid goes if he stays in; and not one seasonEnd below
+		// graduates).
+		const unpaid = rest.splice(
+			rest.findLastIndex(
+				(p) => !p.stay!.declared && SEASON - p.school!.year0 + 1 < 4,
+			),
+			1,
+		)[0]!;
 		const paid = await collegeStayAction({ type: "payAll" });
 		assert.isUndefined(paid.error);
 		const unpaidNow = (await idb.cache.players.get(unpaid.pid))!;

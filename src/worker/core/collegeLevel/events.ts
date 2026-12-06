@@ -110,6 +110,24 @@ export const logDeclared = async (p: Player, sid: number) => {
 	});
 };
 
+// He declared for the draft, or withdrew from it at the deadline
+// (declare.ts), as the pros' news of a move.
+export const logDraftMove = async (
+	p: Player,
+	sid: number,
+	draft: "declared" | "withdrew",
+) => {
+	await logCollegeEvent({
+		type: "collegeDeclared",
+		text: "",
+		college: { pos: p.ratings.at(-1)?.pos ?? "", draft },
+		showNotification: false,
+		pids: [p.pid],
+		tids: [schoolTid(sid)],
+		score: scoreOf(p),
+	});
+};
+
 // An award won or a team made (awards.ts, postseason.ts, a god mode edit),
 // as the pros' award news.
 export const logAward = async (

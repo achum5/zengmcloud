@@ -65,6 +65,7 @@ import {
 	getPendingSimStop,
 	getTradeDeadlineGame,
 	setRoomAgreedToStopCheck,
+	setRoomReadyRefresher,
 	setTradeDeadlineGateActive,
 	type SimStopPoint,
 } from "./tradeDeadlineGate.ts";
@@ -79,6 +80,9 @@ const EVALUATE_INTERVAL_MS = 2000;
 // new one is built, and how long after this device publishes its own ready
 // the server's copy is let catch up before it is compared.
 const READY_PROBE_MS = 15_000;
+// Sooner while nothing has been heard at all (just connected): until then the
+// ready-up is off the screen and a sim at a stop is turned away.
+const READY_UNKNOWN_PROBE_MS = 3000;
 const READY_PROBE_TIMEOUT_MS = 8000;
 const READY_RESUBSCRIBE_MS = 5000;
 const READY_PUBLISH_SETTLE_MS = 5000;
@@ -906,7 +910,8 @@ const probeReady = async (transport: SyncTransport) => {
 	if (
 		!transport.fetchDraftReady ||
 		readyProbing ||
-		now - readyProbedAt < READY_PROBE_MS ||
+		now - readyProbedAt <
+			(readyKnown ? READY_PROBE_MS : READY_UNKNOWN_PROBE_MS) ||
 		// Our own ready may still be on its way up: the listener shows it, the
 		// server doesn't yet.
 		now - readyPublishedAt < READY_PUBLISH_SETTLE_MS
@@ -945,6 +950,64 @@ const probeReady = async (transport: SyncTransport) => {
 	} finally {
 		readyProbing = false;
 	}
+};
+
+// A sim (or the auto play preview) standing at a regular-season stop asks the
+// server for everyone's ready entries before it is decided - see
+// refreshRoomReadyForStop in tradeDeadlineGate.ts. Not forced: only while
+// nothing is known yet. Short timeout, because a press of Play waits on it.
+const READY_REFRESH_TIMEOUT_MS = 4000;
+let refreshInFlight: Promise<boolean> | undefined;
+const refreshReadyForStop = (force: boolean): Promise<boolean> => {
+	if (!force && readyKnown) {
+		return Promise.resolve(true);
+	}
+	// One read at a time, shared by whoever asks meanwhile.
+	refreshInFlight ??= refreshReadyFromServer().finally(() => {
+		refreshInFlight = undefined;
+	});
+	return refreshInFlight;
+};
+const refreshReadyFromServer = async (): Promise<boolean> => {
+	const transport = currentTransport;
+	if (!transport?.fetchDraftReady) {
+		return readyKnown;
+	}
+	// Our own ready may still be on its way up: the listener is newer.
+	if (readyKnown && Date.now() - readyPublishedAt < READY_PUBLISH_SETTLE_MS) {
+		return true;
+	}
+	const deliveries = readyDeliveries;
+	const ready = await withTimeout(
+		transport.fetchDraftReady(),
+		READY_REFRESH_TIMEOUT_MS,
+	);
+	if (currentTransport !== transport) {
+		return readyKnown;
+	}
+	readyProbedAt = Date.now();
+	if (readyDeliveries !== deliveries) {
+		// The listener spoke while this was out - its word is newer.
+		readyKnown = true;
+		return true;
+	}
+	const wasKnown = readyKnown;
+	readyKnown = true;
+	if (wasKnown && readyMapKey(ready) === readyMapKey(latestReady)) {
+		return true;
+	}
+	syncDebugLog("phaseReady:refreshed-for-sim", {
+		wasKnown,
+		listener: readyMapKey(latestReady),
+		server: readyMapKey(ready),
+	});
+	latestReady = ready;
+	if (wasKnown) {
+		// The listener had it wrong: rebuild it, as probeReady does.
+		subscribeReady(transport);
+	}
+	void evaluate();
+	return true;
 };
 
 // Coming back to the app: ask the server now, not at the next probe.
@@ -1408,6 +1471,7 @@ export const setupDraftReady = (transport: SyncTransport) => {
 		Boolean(transport.claimDraftAdvance && transport.publishDraftReady),
 	);
 	setRoomAgreedToStopCheck(roomReadyForTimerStop);
+	setRoomReadyRefresher(refreshReadyForStop, () => readyKnown);
 	latestReady = undefined;
 	lastHoldoutNotifKey = undefined;
 	lastOnClockNotifKey = undefined;
@@ -1427,6 +1491,7 @@ export const setupDraftReady = (transport: SyncTransport) => {
 export const teardownDraftReady = () => {
 	setTradeDeadlineGateActive(false);
 	setRoomAgreedToStopCheck(undefined);
+	setRoomReadyRefresher(undefined, undefined);
 	unsubscribe?.();
 	unsubscribe = undefined;
 	unsubscribeClaim?.();

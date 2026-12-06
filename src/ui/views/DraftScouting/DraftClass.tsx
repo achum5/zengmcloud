@@ -11,6 +11,7 @@ import type { DataTableRow } from "../../components/DataTable/index.tsx";
 import { downloadFile } from "../../util/downloadFile.ts";
 import { LeagueFileUpload } from "../../components/LeagueFileUpload.tsx";
 import { PlayerFaceEditButton } from "../../components/PlayerFaceEditButton.tsx";
+import { draftPct } from "../../../common/college.ts";
 
 const DraftClass = ({
 	challengeNoRatings,
@@ -32,10 +33,28 @@ const DraftClass = ({
 	const [showImportForm, setShowImportForm] = useState(false);
 	const [status, setStatus] = useState<"exporting" | "loading" | undefined>();
 
+	// The coming draft's college underclassmen: each one's chance of being
+	// in it.
+	const showChance = players.some((p) => p.draftChance !== undefined);
 	const cols = getCols(
 		collegeLevel
-			? ["#", "Name", "Pos", "College", "Age", "Ovr", "Pot"]
+			? [
+					"#",
+					"Name",
+					"Pos",
+					"College",
+					...(showChance ? ["%"] : []),
+					"Age",
+					"Ovr",
+					"Pot",
+				]
 			: ["#", "Name", "Pos", "Age", "Ovr", "Pot"],
+		{
+			"%": {
+				title: "Draft",
+				desc: "Chance he leaves school for this draft",
+			},
+		},
 	);
 
 	const rows: DataTableRow<"player">[] = players.map((p) => {
@@ -98,6 +117,16 @@ const DraftClass = ({
 										searchValue: `${p.school.abbrev} ${p.school.region}`,
 									}
 								: null,
+							...(showChance
+								? [
+										p.draftChance === undefined
+											? null
+											: {
+													value: `${draftPct(p.draftChance)}%`,
+													sortValue: p.draftChance,
+												},
+									]
+								: []),
 						]
 					: []),
 				p.age,

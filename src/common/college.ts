@@ -573,3 +573,16 @@ export const atLevel = <P extends { stats: { tid: number }[] }>(
 	const stats = statsRowsAt(p.stats, level);
 	return stats === p.stats ? p : { ...p, stats };
 };
+
+// A college player's chance of leaving for the draft as a whole percent,
+// never rounded to a sure thing: 99.6% shows as >99, 0.3% as <1.
+export const draftPct = (chance: number) => {
+	const pct = chance * 100;
+	if (pct > 99 && pct < 100) {
+		return ">99";
+	}
+	if (pct > 0 && pct < 1) {
+		return "<1";
+	}
+	return String(Math.round(pct));
+};

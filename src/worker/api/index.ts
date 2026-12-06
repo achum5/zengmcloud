@@ -417,6 +417,7 @@ import {
 	allowCrossingNextSimStop,
 	getPendingSimStop,
 	lastNightPlayed,
+	refreshRoomReadyForStop,
 	roomLeftStopToSim,
 } from "../core/sync/tradeDeadlineGate.ts";
 import {
@@ -8501,6 +8502,8 @@ const getAutoPlayPreview = async () => {
 	const first = upcomingDays[0];
 	if (first?.simStop) {
 		const pending = await getPendingSimStop();
+		// Nothing heard of the room's ready-ups yet (just connected): ask.
+		await refreshRoomReadyForStop(false);
 		if (pending?.day === first.day && roomLeftStopToSim(pending)) {
 			first.simStop = false;
 		}

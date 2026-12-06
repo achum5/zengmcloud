@@ -1,11 +1,12 @@
 import { COLLEGE_SEASONS } from "../../../common/college.ts";
 import { leaveSchoolLineup } from "./lineup.ts";
-import { PHASE, PLAYER } from "../../../common/constants.ts";
+import { PLAYER } from "../../../common/constants.ts";
 import type { Player, PlayerWithoutKey } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { getDraftClassSize } from "../draft/genPlayersWithoutSaving.ts";
 import { collegeLevelPlayers } from "./players.ts";
+import { draftBoardNow } from "./declare.ts";
 
 // The pro draft class in a league with a college level: the college players
 // who leave school, plus about 1 in 5 from overseas or pro development
@@ -60,35 +61,6 @@ export const pickOverseas = <T extends PlayerWithoutKey>(
 		kept: keyed.slice(0, n).map((row) => row.p),
 		dropped: keyed.slice(n).map((row) => row.p),
 	};
-};
-
-// The underclassmen who declare: in each class, the players a normal draft
-// class would still have in college, best first, each going with a
-// chance of a half, as normal draft classes are made (half of those left
-// each year, genPlayersWithoutSaving); the very best of a class more
-// likely. So a freshman class's top 56 or so lose about half in their first
-// year, a quarter of the rest the next...
-export const pickDeclarers = <T extends { value: number }>(
-	underclassmen: { p: T; year: number }[],
-	prosPerClass: number,
-) => {
-	const declared: T[] = [];
-	const rate = g.get("collegeDepartureRate");
-	for (const [year, rows] of Map.groupBy(underclassmen, (row) => row.year)) {
-		const left = Math.round(prosPerClass * 0.5 ** (year - 1));
-		const ranked = rows
-			.map((row) => row.p)
-			.sort((a, b) => b.value - a.value)
-			.slice(0, left);
-		for (const [i, p] of ranked.entries()) {
-			// The last year a normal class takes anyone, everyone left goes.
-			const chance = year >= COLLEGE_SEASONS - 1 ? 0.95 : i < 5 ? 0.8 : 0.5;
-			if (Math.random() < Math.min(0.95, chance * rate)) {
-				declared.push(p);
-			}
-		}
-	}
-	return declared;
 };
 
 // The college players leaving school this season (seniors out of
@@ -167,29 +139,26 @@ export const collegeProspectValues = async (
 	return out;
 };
 
-// How many of a class's remaining players are expected to leave after its
-// `year`th season, as pickDeclarers takes them (the chances added up).
-const expectedDeclarers = (year: number, prosPerClass: number) => {
-	const left = Math.round(prosPerClass * 0.5 ** (year - 1));
-	const rate = g.get("collegeDepartureRate");
-	let n = 0;
-	for (let i = 0; i < left; i++) {
-		const chance = year >= COLLEGE_SEASONS - 1 ? 0.95 : i < 5 ? 0.8 : 0.5;
-		n += Math.min(0.95, chance * rate);
-	}
-	return Math.round(n);
-};
+// Underclassmen leaving for a draft by class year (freshman first), on a
+// 30-team board with a class of 56 from college, as the declare odds
+// (declare.ts) have them in 20-season probes.
+export const LEAVERS_BY_YEAR = [15, 7, 4, 3];
+
+const leaversByYear = (prosPerClass: number) =>
+	LEAVERS_BY_YEAR.map((n) => (n * prosPerClass) / 56);
 
 // The draft year each college player is expected to leave school in: the
-// best of each class (by first season) go first, as pickDeclarers takes
-// them, the rest when their eligibility runs out. `firstSeason` is the first
-// college season still to be played.
+// best of each class (by first season) go first, as many as are expected
+// to leave in each class year (`perYear`, freshman first: by default the
+// usual numbers, LEAVERS_BY_YEAR), the rest when their eligibility runs
+// out. `firstSeason` is the first college season still to be played.
 export const projectedDraftYears = <
 	T extends { value: number; school?: { year0: number } },
 >(
 	players: T[],
 	firstSeason: number,
 	prosPerClass: number,
+	perYear = leaversByYear(prosPerClass),
 ) => {
 	const out = new Map<T, { draftYear: number; senior: boolean }>();
 	for (const [year0, rows] of Map.groupBy(
@@ -203,7 +172,7 @@ export const projectedDraftYears = <
 			season < year0 + COLLEGE_SEASONS - 1;
 			season++
 		) {
-			const n = expectedDeclarers(season - year0 + 1, prosPerClass);
+			const n = Math.round(perYear[season - year0] ?? 0);
 			for (const p of ranked.slice(i, i + n)) {
 				out.set(p, { draftYear: season, senior: false });
 			}
@@ -222,18 +191,21 @@ export const isCommitted = (p: { tid: number; school?: { exit?: string } }) =>
 	p.tid === PLAYER.UNDRAFTED && !!p.school && p.school.exit === undefined;
 
 // The college players (and committed high schoolers) expected in each draft
-// class that college fills, for Draft Scouting: each class's room after its
-// overseas share and those already declared, filled as splitLeavers fills
-// it, underclassmen first.
+// class that college fills, for Draft Scouting. The coming draft's: the
+// underclassmen with a real chance of going (declare.ts; once they've
+// declared, those who did), each with his chance, then as many seniors as
+// fill the class after its overseas share and the underclassmen expected
+// in it. Later drafts': each class's best as many as usually leave in each
+// class year (this board's expected numbers), then its seniors, as
+// splitLeavers fills a class, underclassmen first.
 export const projectCollegeProspects = async () => {
 	const out = new Map<number, Player[]>();
+	const chances = new Map<number, number>();
 	if (!collegeOn()) {
-		return out;
+		return { classes: out, chances };
 	}
-	const season = g.get("season");
-	// The college season ends at the draft lottery (collegeSeasonEnd).
-	const firstSeason =
-		g.get("phase") >= PHASE.DRAFT_LOTTERY ? season + 1 : season;
+	const board = await draftBoardNow();
+	const firstSeason = board.draftSeason;
 	const prospects = await idb.cache.players.indexGetAll(
 		"playersByTid",
 		PLAYER.UNDRAFTED,
@@ -243,15 +215,56 @@ export const projectCollegeProspects = async () => {
 		...prospects.filter(isCommitted),
 	];
 	const { baseNumPlayers } = getDraftClassSize();
+	const prosPerClass = Math.round(baseNumPlayers * (1 - OVERSEAS_SHARE));
+
+	// Expected leavers by class year on this board, for later drafts.
+	const byPid = new Map(pool.map((p) => [p.pid, p]));
+	const perYear = [0, 0, 0, 0];
+	for (const [pid, odds] of board.odds) {
+		const p = byPid.get(pid);
+		if (p?.school) {
+			const i = firstSeason - p.school.year0;
+			if (i >= 0 && i < perYear.length) {
+				perYear[i]! += odds.chance;
+			}
+		}
+	}
+	// The coming draft: its underclassmen from the board, and everyone at
+	// school out of eligibility after this season.
+	const coming: { p: Player; draftYear: number; senior: boolean }[] = [];
+	let expectedUnder = 0;
+	for (const p of pool) {
+		const odds = board.odds.get(p.pid);
+		if (odds) {
+			expectedUnder += odds.chance;
+			if (odds.chance >= (board.declared ? 0 : 0.05)) {
+				coming.push({ p, draftYear: firstSeason, senior: false });
+				chances.set(p.pid, odds.chance);
+			}
+		} else if (
+			p.school &&
+			p.school.exit === undefined &&
+			!p.recruit &&
+			p.school.year0 <= firstSeason &&
+			firstSeason - p.school.year0 + 1 >= COLLEGE_SEASONS
+		) {
+			coming.push({ p, draftYear: firstSeason, senior: true });
+		}
+	}
+	const comingSet = new Set(coming.map((row) => row.p));
+	const usual = leaversByYear(prosPerClass);
 	const projected = projectedDraftYears(
-		pool,
-		firstSeason,
-		Math.round(baseNumPlayers * (1 - OVERSEAS_SHARE)),
+		pool.filter((p) => !comingSet.has(p)),
+		firstSeason + 1,
+		prosPerClass,
+		perYear.some((n) => n > 0) ? perYear : usual,
 	);
 	const byYear = Map.groupBy(
 		[...projected].map(([p, info]) => ({ p, ...info })),
 		(row) => row.draftYear,
 	);
+	byYear.set(firstSeason, coming);
+
 	const classes = Map.groupBy(prospects, (p) => p.draft.year);
 	const byValue = (a: { p: Player }, b: { p: Player }) => b.p.value - a.p.value;
 	for (const [year, rows] of byYear) {
@@ -269,10 +282,20 @@ export const projectCollegeProspects = async () => {
 		);
 		const under = rows.filter((row) => !row.senior).sort(byValue);
 		const seniors = rows.filter((row) => row.senior).sort(byValue);
-		out.set(
-			year,
-			[...under, ...seniors].slice(0, room).map((row) => row.p),
-		);
+		if (year === firstSeason) {
+			// Every underclassman with a chance, and the seniors the class
+			// is expected to have room for.
+			const seniorRoom = Math.max(0, room - Math.round(expectedUnder));
+			out.set(year, [
+				...under.map((row) => row.p),
+				...seniors.slice(0, seniorRoom).map((row) => row.p),
+			]);
+		} else {
+			out.set(
+				year,
+				[...under, ...seniors].slice(0, room).map((row) => row.p),
+			);
+		}
 	}
-	return out;
+	return { classes: out, chances };
 };
