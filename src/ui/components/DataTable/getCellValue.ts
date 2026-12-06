@@ -26,6 +26,16 @@ const describeCell = (cell: object) => {
 	return `object with keys ${JSON.stringify(Object.keys(cell))}`;
 };
 
+// Fork: a bad cell logs once instead of throwing, so one missed cell can't take down a whole page for league mates
+const reported = new Set<string>();
+const reportBadCell = (message: string) => {
+	if (!reported.has(message)) {
+		reported.add(message);
+		console.error(new Error(message));
+	}
+	return undefined;
+};
+
 // Get the primitive value of a cell used for sorting or searching. React elements can't be sorted/searched, so they need an explicit sortValue/searchValue, which is enforced by the DataTableCell type.
 export const getCellValue = (
 	cell: DataTableCell,
@@ -37,7 +47,7 @@ export const getCellValue = (
 
 	// Catches React elements used directly as cells, which the type check misses when the row data is inferred as any
 	if (!Object.hasOwn(cell, "value")) {
-		throw new Error(
+		return reportBadCell(
 			`DataTable cell has no value (${describeCell(cell)}). React elements need to be wrapped with an explicit sortValue and searchValue.`,
 		);
 	}
@@ -48,7 +58,7 @@ export const getCellValue = (
 
 	const { value } = cell;
 	if (!isDataTablePrimitive(value)) {
-		throw new Error(
+		return reportBadCell(
 			`DataTable cell with a non-primitive value has no ${key} (${describeCell(cell)})`,
 		);
 	}
