@@ -393,6 +393,13 @@ describe("the real buildings", () => {
 		assert.strictEqual(school(9314), "college5");
 		// (Smaller ones, until built: the nearest that is.)
 		const sizes = Object.values(COLLEGE_BOWLS).map((b) => b.tier);
+		// Two copies of each real one: a school just as big (any sid) in a
+		// neutral one, never another's own.
+		for (let sid = 0; sid < 40; sid++) {
+			const key = collegeBowlKey(16000, sid + 1000);
+			assert.isUndefined(COLLEGE_BOWLS[key]!.home);
+			assert.strictEqual(COLLEGE_BOWLS[key]!.tier, 2);
+		}
 		assert.strictEqual(collegeBowlKey(900), `college${Math.max(...sizes)}`);
 		// A program's own: its twin there whatever its seats (by sid, so a
 		// School Info rename keeps it), a school just as big in the size's.
@@ -418,17 +425,29 @@ describe("the real buildings", () => {
 	test("each college building built, its light baked, bigger as the tier goes up", async () => {
 		const fs = await import(/* @vite-ignore */ "node:fs" as string);
 		let last = Infinity;
-		for (const [key, { tier }] of Object.entries(COLLEGE_BOWLS).sort(
+		const all = Object.entries(COLLEGE_BOWLS).sort(
 			(a, b) => a[1].tier - b[1].tier,
-		)) {
-			assert.isTrue(fs.existsSync(`public/img/arena/bowl-${key}-light.webp`));
-			const bowl = await load(`bowl-${key}.bin`);
+		);
+		for (const [key, { tier, home, file }] of all) {
+			const f = file ?? key;
+			assert.isTrue(fs.existsSync(`public/img/arena/bowl-${f}-light.webp`));
+			const bowl = await load(`bowl-${f}.bin`);
 			assert.isDefined(bowl.lm);
-			assert.isBelow(bowl.seats, last);
 			assert.isAbove(bowl.seats, COLLEGE_ARENA_TIERS[tier - 1]! * 0.75);
 			assert.isAbove(bowl.anchors.roof, bowl.anchors.upperTop);
 			assert.isAbove(bowl.anchors.roof, bowl.anchors.catwalk + 10);
-			last = bowl.seats;
+			if (home === undefined) {
+				assert.isBelow(bowl.seats, last);
+				last = bowl.seats;
+			} else {
+				// (Its own the same building as a neutral one that size.)
+				const twin = all.find(
+					([k, b]) => b.home === undefined && b.tier === tier && k !== key,
+				);
+				assert.isDefined(twin);
+				const other = await load(`bowl-${twin![1].file ?? twin![0]}.bin`);
+				assert.strictEqual(other.seats, bowl.seats);
+			}
 		}
 	});
 

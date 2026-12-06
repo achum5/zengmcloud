@@ -3632,6 +3632,14 @@ class Director {
 	// A trip over only seconds in has been staged (see onlyUntil): staged
 	// again, knowing when it happens (see onTime's stage).
 	private goOn = false;
+	// NO BREAK THAT STANDS WAITING (see onTime): a trip the sim has up too
+	// long after the board, the steal or the basket for a break to take is
+	// brought up into the half court instead - not a break run and then
+	// the man with it stood in the backcourt holding it till the rest of
+	// the time is gone (Alex 2026-12-06). `broke`: the trip just staged
+	// was a break.
+	private noBreak = false;
+	private broke = false;
 	private postUps = 0;
 	// The man the ball just went in to off an inbound with no time for
 	// anything but his shot (see develop).
@@ -9325,10 +9333,11 @@ class Director {
 			!heave &&
 			!plain &&
 			(fast ||
-				(shot
-					? simGap !== undefined &&
-						simGap < Math.min(12, BREAK_GAP[start] + BREAK_FROM[shot])
-					: this.rng() < BREAK_SHARE[start]));
+				(!this.noBreak &&
+					(shot
+						? simGap !== undefined &&
+							simGap < Math.min(12, BREAK_GAP[start] + BREAK_FROM[shot])
+						: this.rng() < BREAK_SHARE[start])));
 		if (phase === "inboundBase" && !changed) {
 			// After a basket: taken out under the basket and inbounded, then up
 			// the floor - every man back on his own man. Now and then - right
@@ -9565,6 +9574,7 @@ class Director {
 		}
 		if (transition) {
 			this.breaks.push(t);
+			this.broke = !fast;
 			run = fast ? undefined : call?.("break");
 			t = run
 				? this.startBreak(run, t)
@@ -10682,12 +10692,16 @@ class Director {
 		// the floor, not thrown the length of it to a man still on his way
 		// there. A big who has it gets it to a guard first (see outlet), and
 		// the guard brings it up - straight into the set, if it starts in his
-		// hands.
+		// hands. (Back in the backcourt with it at all - a steal near half
+		// court, say - it is brought up too: not held there till the man the
+		// set starts with is on his spot, then thrown up to him - Alex
+		// 2026-12-06.)
 		let up: number | undefined;
 		if (
 			had !== undefined &&
 			had !== bh &&
-			dist(this.posOf(had), spotOf[f.ball]!) > ENTRY_FAR
+			(dist(this.posOf(had), spotOf[f.ball]!) > ENTRY_FAR ||
+				this.inBackcourt(team, this.posOf(had)))
 		) {
 			const g = this.handlerOf(team);
 			up = this.handles(had) || !run.roles.includes(g) ? had : g;
@@ -20488,6 +20502,7 @@ class Director {
 			this.paceK = as.pace ?? 1;
 			this.pacedMs = undefined;
 			this.goOn = false;
+			this.broke = false;
 			this.handle(e, i);
 			this.paceK = 1;
 			this.tempo = undefined;
@@ -20545,11 +20560,11 @@ class Director {
 		// nearer by a good deal.)
 		const worth = (o: number, as: Tempo) =>
 			cost(o) + (as.plain || as.fast !== undefined ? PLAIN_COSTS : 0);
-		type Tried = { as: Tempo; off: number; paced: number };
+		type Tried = { as: Tempo; off: number; paced: number; broke: boolean };
 		// (How long the part of it that goes at the trip's pace took.)
 		const paced = () =>
 			this.pacedMs ?? (this.beats.at(-1)?.actionStart ?? T0) - T0;
-		let best: Tried = { as: now, off, paced: paced() };
+		let best: Tried = { as: now, off, paced: paced(), broke: this.broke };
 		// (The nearest of the ways that came out early: time in hand, to be
 		// taken up.)
 		let early: Tried | undefined = off < soonest ? best : undefined;
@@ -20561,7 +20576,7 @@ class Director {
 			now = as;
 			off = stage(as);
 			if (off !== undefined) {
-				const tried = { as, off, paced: paced() };
+				const tried = { as, off, paced: paced(), broke: this.broke };
 				if (worth(off, as) < worth(best.off, best.as)) {
 					best = tried;
 				}
@@ -20763,7 +20778,7 @@ class Director {
 		if (!fits()) {
 			const o = again({ wait: 0, plain: true });
 			if (o !== undefined && !fitsAt(o)) {
-				fill({ as: now, off: o, paced: paced() });
+				fill({ as: now, off: o, paced: paced(), broke: this.broke });
 			}
 		}
 		// Still longer, and a shot: pushed - no play at all, the ball up the
@@ -20781,7 +20796,7 @@ class Director {
 				// it was got back in, say: nothing to have him there later by.
 				// The time in hand is the ball's before he goes up with it.)
 				if (o !== undefined && o < soonest && this.upAt === undefined) {
-					fill({ as: now, off: o, paced: paced() });
+					fill({ as: now, off: o, paced: paced(), broke: this.broke });
 					break;
 				}
 				for (let k = 0; k < FAST_TRIES && o !== undefined && o < soonest; k++) {
@@ -20892,10 +20907,21 @@ class Director {
 		if (!fits() && early) {
 			fill(early);
 		}
+		// A break kept only by the man with it standing there with it, back
+		// in the backcourt, for what time is left: staged again, no break -
+		// brought up into the half court, and played from there.
+		if (!this.noBreak && best.broke && best.as.wait > BREAK_WAIT) {
+			back();
+			this.noBreak = true;
+			this.onTime(e, i);
+			this.noBreak = false;
+			return;
+		}
 		if (now !== best.as) {
 			back();
 			stage(best.as);
 		}
+		this.broke = false;
 		this.inAt = undefined;
 		this.readClock(e, i);
 	}
@@ -36002,6 +36028,11 @@ const PACE_TRIES = 3;
 // (Early by more than this (ms) is too long to stand waiting: staged for
 // a time between, down to this fine (s).)
 const WAIT_MOST = 1500;
+// (A break that would have the man with it stand waiting with it longer
+// than this (ms) is none - see Director.noBreak. NBA, 21 SportVU games: the
+// man with it still in his backcourt for 3 s or more, the clock running,
+// 0.05 times a game.)
+const BREAK_WAIT = 600;
 const TEMPO_FINE = 0.4;
 // PUSHED (see Director.pushBreak, a shot only seconds on): the ball up the
 // floor at no less and no more than these (feet a second), got out to the
@@ -36024,7 +36055,13 @@ const FEED_LATE = 120;
 // staging never touches, the draws, kept by where they are - and when the
 // man a ball is pushed up to has it, which a try at that is staged again
 // from (see onTime).
-const MARK_SKIP: ReadonlySet<string> = new Set(["events", "rng", "upAt"]);
+const MARK_SKIP: ReadonlySet<string> = new Set([
+	"events",
+	"rng",
+	"upAt",
+	"noBreak",
+	"broke",
+]);
 // A mark watches what was staged this long back (ms) and since; before
 // that it is over and done with.
 const MARK_BACK = 180_000;

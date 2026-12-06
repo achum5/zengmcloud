@@ -1,6 +1,6 @@
 import { withBaskets } from "./geometry.ts";
 import type { KeptSteps } from "./director.ts";
-import { keptStepsOf, stageStarts } from "./evaluate.ts";
+import { forgetTurns, keptStepsOf, stageStarts } from "./evaluate.ts";
 import type { Staged } from "./parts.ts";
 import { sameEverywhere } from "./sameMath.ts";
 
@@ -36,6 +36,9 @@ export const startsOf = (tl: Staged): Starts => {
 	withBaskets(tl.switchedFrom !== undefined, () =>
 		sameEverywhere(() => stageStarts(tl)),
 	);
+	// (Not what those sums left kept on him - which way he glanced back at a
+	// moment of it, say: the page works him out in its own - see withSpots.)
+	forgetTurns(tl.tracks.values());
 	const pids: number[] = [];
 	const legs: Float64Array[] = [];
 	const steps: (Float64Array | undefined)[] = [];
