@@ -8,6 +8,7 @@ import type {
 	Team,
 	TeamSeason,
 } from "../../../common/types.ts";
+import { isSchoolTid, sidOfTid } from "../../../common/college.ts";
 import { bannersWantNames } from "../../../common/realBanners.ts";
 import { courtOf } from "../../../common/stockCourts.ts";
 import { hurtsOf } from "../../../common/hurtGear.ts";
@@ -192,6 +193,13 @@ export const takeArenaLooks = async (
 		const looks: ArenaLooks = { titles: [], retired: [] };
 		const teamSeasons = await idb.merged.teamSeasons.getAll({ tid });
 		const t = await idb.cache.teams.get(tid);
+		// A school's own building, from School Info.
+		if (isSchoolTid(tid)) {
+			const own = (await idb.cache.schools.get(sidOfTid(tid)))?.arena;
+			if (own) {
+				looks.own = own;
+			}
+		}
 		// Each title's banner as the team was that season (see the team
 		// history page's).
 		const won: {
