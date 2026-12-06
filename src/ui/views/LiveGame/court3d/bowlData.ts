@@ -2,6 +2,7 @@ import { collegeArenaTier } from "../../../../common/collegeArenas.ts";
 import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
 import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
 import type { Camera } from "./camera.ts";
+import type { BuildingBoard } from "./gpu/scoreboard.ts";
 
 // THE BOWL OF THE BUILDING, BUILT IN BLENDER (see tools/court3d-arena/
 // bowl.py, EXPORT): the lower bowl's rows, its aisles and tunnels, the two
@@ -284,23 +285,43 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 export const DEFAULT_ARENA = "garden";
 
 // THE COLLEGE BUILDINGS (bowl.py ARENA=<key>): each one a real program's
-// arena, built from photos of it (arenas/college/ in the project files).
-// That program's twin plays in it whatever its seats (by its built-in
-// abbrev, which is its by sid whatever School Info renames it), and so does
+// arena, built from photos of it (arenas/college/ in the project files), in
+// two copies (Alex, 2026-12-06): its twin's own in the school's colors
+// (home: by its built-in abbrev, which is its by sid whatever School Info
+// renames it), there whatever its seats; and a neutral one (no home) for
 // every other school its size (see common/collegeArenas.ts) - or, until
-// that size's is built, the nearest size that is. Each built one: its
-// file's v (bump it when it is exported again), its size, and whose it is.
+// that size's is built, the nearest size that is; schools that size spread
+// over that size's neutral ones by sid. Each one: its file's v (bump it
+// when it is exported again), its size, whose it is, the file when two
+// share one (bowl-<file>.bin, else bowl-<key>.bin), and its own boards
+// where it has them, in place of the one over center court (see
+// gpu/scoreboard.ts BUILDING_BOARDS).
 export const COLLEGE_BOWLS: Record<
 	string,
-	{ v: number; tier: number; home?: string }
+	{
+		v: number;
+		tier: number;
+		home?: string;
+		file?: string;
+		board?: BuildingBoard;
+	}
 > = {
-	// Rupp's (Alex's photos, arenas/college/1-mega).
-	college1: { v: 1, tier: 1, home: "LEX" },
-	// The Kohl Center's (Alex's seat views, arenas/college/2-big-kohl).
-	college2: { v: 2, tier: 2, home: "MAD" },
+	// Rupp's (Alex's photos, arenas/college/1-mega): baked with dark seats,
+	// so one file for both (the seats' color is the game's, arenaSpec.ts).
+	college1: { v: 1, tier: 1 },
+	"school-LEX": { v: 1, tier: 1, home: "LEX", file: "college1" },
+	// The Kohl Center's (Alex's seat views, arenas/college/2-big-kohl): grey
+	// seats, and its twin's red.
+	college2: { v: 3, tier: 2 },
+	"school-MAD": { v: 1, tier: 2, home: "MAD" },
 	college3: { v: 1, tier: 3 },
 	college4: { v: 1, tier: 4 },
 	college5: { v: 1, tier: 5 },
+	// Chaifetz Arena's (Alex's photos, arenas/college/4-bowl-chaifetz): its
+	// twin's, blue seats; and the same building, grey, for anyone else that
+	// size. Its four boards over the corners, none over center court.
+	"school-GWY": { v: 1, tier: 4, home: "GWY", board: "corners" },
+	chaifetz: { v: 1, tier: 4, board: "corners" },
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
@@ -313,15 +334,12 @@ export const collegeBowlKey = (
 		return own[0];
 	}
 	const tier = collegeArenaTier(seats);
-	let best: [string, number] | undefined;
-	for (const [key, b] of entries) {
-		const d = Math.abs(b.tier - tier);
-		// (A size's own, not a school's that is that size too.)
-		if (!best || d < best[1] || (d === best[1] && key === `college${b.tier}`)) {
-			best = [key, d];
-		}
-	}
-	return best ? best[0] : DEFAULT_ARENA;
+	const neutral = entries.filter(([, b]) => b.home === undefined);
+	const d = Math.min(...neutral.map(([, b]) => Math.abs(b.tier - tier)));
+	const nearest = neutral.filter(([, b]) => Math.abs(b.tier - tier) === d);
+	return nearest.length > 0
+		? nearest[(sid ?? 0) % nearest.length]![0]
+		: DEFAULT_ARENA;
 };
 
 export const arenaBowlKey = (
@@ -356,8 +374,8 @@ const urlsOf = (key: string | undefined) => {
 		: undefined;
 	return a
 		? {
-				bin: `/img/arena/bowl-${key}.bin?v=${a.v}`,
-				light: `/img/arena/bowl-${key}-light.webp?v=${a.v}`,
+				bin: `/img/arena/bowl-${college?.file ?? key}.bin?v=${a.v}`,
+				light: `/img/arena/bowl-${college?.file ?? key}-light.webp?v=${a.v}`,
 			}
 		: { bin: URL, light: LIGHT_URL };
 };

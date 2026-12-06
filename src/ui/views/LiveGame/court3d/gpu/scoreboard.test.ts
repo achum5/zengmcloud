@@ -144,6 +144,39 @@ describe("the boards over center court built in Blender", () => {
 	});
 });
 
+describe("a building's own boards", () => {
+	test("Chaifetz's: four boards, one out over each corner of the bowl, their screens facing center court", async () => {
+		const b = await load("corners");
+		assert.strictEqual(b.style, "corners");
+		assert.strictEqual(b.count % 3, 0);
+		for (const i of b.index) {
+			assert.isBelow(i, b.points);
+		}
+		assert.sameMembers(Object.keys(b.regions), ["mainLong", "barLong"]);
+		const screen = BOARD_MATERIALS.indexOf("screen");
+		const corners = new Set<string>();
+		for (let k = 0; k < b.points; k++) {
+			assert.isBelow(b.mat[k * 4]!, BOARD_MATERIALS.length);
+			if (b.mat[k * 4] !== screen) {
+				continue;
+			}
+			const x = b.pos[k * 4]! * b.unit;
+			const y = b.pos[k * 4 + 1]! * b.unit;
+			const z = b.pos[k * 4 + 2]! * b.unit;
+			// (Out past the court's corner, up over the stands.)
+			assert.isTrue(x < -20 || x > 114, `x ${x}`);
+			assert.isTrue(y < -20 || y > 70, `y ${y}`);
+			assert.isAbove(z, 30);
+			corners.add(`${x < 47}|${y < 25}`);
+			// Facing in toward center court.
+			const nx = b.mat[k * 4 + 1]! / 127.5 - 1;
+			const ny = b.mat[k * 4 + 2]! / 127.5 - 1;
+			assert.isAbove(nx * (47 - x) + ny * (25 - y), 0);
+		}
+		assert.strictEqual(corners.size, 4);
+	});
+});
+
 describe("the clocks on the backs of the stanchions", () => {
 	test("read as the card draws them, their faces in their pictures", async () => {
 		const b = await load("clocks");

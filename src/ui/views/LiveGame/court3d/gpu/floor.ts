@@ -217,6 +217,15 @@ export const floorSent = (
 	picOf(gl, fl, img, true);
 };
 
+// ... and one only ever drawn as it is (a sprite: see `sprite`).
+export const floorSentFlat = (
+	gl: WebGL2RenderingContext,
+	fl: FloorGl,
+	img: HTMLCanvasElement,
+) => {
+	picOf(gl, fl, img, false);
+};
+
 // Room on the list for `n` more points.
 const room = (fl: FloorGl, n: number) => {
 	if ((fl.n + n) * STRIDE <= fl.data.length) {

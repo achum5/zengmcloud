@@ -81,6 +81,14 @@ import {
 } from "../learned/inGame.ts";
 import type { Nets } from "../learned/nets.ts";
 import { stagingBeat } from "../stagingTick.ts";
+import {
+	LOB_FOLLOW,
+	LOB_HELD,
+	LOB_WIND,
+	lobAir,
+	lobbed,
+	lobCatchOf,
+} from "../learned/lobs.ts";
 import type { Start, TapeFrame } from "./floor.ts";
 import type { Kind, Result } from "./world.ts";
 
@@ -3102,6 +3110,10 @@ export const spliceFloor = (
 	}
 	// The ball: as the floor has it from the window's start till the shot.
 	const segs: BallSeg[] = [];
+	// (The last pass, caught on his way up into his finish - and the throw.)
+	let fin:
+		| { fly: number; act: Act; passer: Track | undefined; thrown: Act }
+		| undefined;
 	let holder = inWin[0]!.b[3];
 	let style: "hold" | "dribble" | undefined;
 	let flyFrom: { pid: number; t: number } | undefined;
@@ -3190,12 +3202,13 @@ export const spliceFloor = (
 			const catcher = stolen ? undefined : tl.tracks.get(h);
 			const pf = f.p.find((q) => q[0] === flyFrom!.pid);
 			const pc = f.p.find((q) => q[0] === h);
-			passer?.acts.push({
+			const thrown: Act = {
 				t0: t0 - WIND,
 				t1: t0 + FOLLOW,
 				anim: "pass",
 				...(pc ? { look: { x: pc[1], y: pc[2] } } : {}),
-			});
+			};
+			passer?.acts.push(thrown);
 			// (Caught on his last strides into his finish - the cut, the
 			// dump-off: his hands out for it in the finish, not a catch
 			// stood up in the middle of it. See Act.caught.)
@@ -3211,6 +3224,7 @@ export const spliceFloor = (
 					: undefined;
 			if (into) {
 				into.caught = t1;
+				fin = { fly: segs.length - 1, act: into, passer, thrown };
 			} else {
 				catcher?.acts.push({
 					t0: t1 - CATCH[0],
@@ -3223,6 +3237,86 @@ export const spliceFloor = (
 			style = "hold";
 			segs.push({ kind: "hold", t0: t1, pid: h, style: "hold" });
 			flyFrom = undefined;
+		}
+	}
+	// THE ALLEY-OOP (see learned/lobs.ts): that pass a lob instead, as often
+	// as NBA ones are thrown so - meeting him up in his jump.
+	if (fin && fin.passer && !win.lose && !win.cut) {
+		const { act, passer, thrown } = fin;
+		const fly = segs[fin.fly]!;
+		const Tc = lobCatchOf(act);
+		const kp = pids.indexOf(passer.pid);
+		const ks = pids.indexOf(win.shooter);
+		if (
+			fly.kind === "fly" &&
+			Tc !== undefined &&
+			Tc < R &&
+			Tc > fly.t1 &&
+			kp >= 0 &&
+			ks >= 0
+		) {
+			const rim = { x: rimX(win.team), y: COURT_H / 2 };
+			const S = floorOf(ks, Tc);
+			let T0 = fly.t0;
+			for (let k = 0; k < 2; k++) {
+				const P = floorOf(kp, T0);
+				T0 = Tc - lobAir(Math.hypot(S.x - P.x, S.y - P.y));
+			}
+			const P = floorOf(kp, T0);
+			const S0 = floorOf(ks, T0);
+			// (His since he last got it, by then: up over his head with it.)
+			let j = fin.fly;
+			while (j > 0) {
+				const s = segs[j - 1]!;
+				if (s.kind !== "hold" || s.pid !== passer.pid) {
+					break;
+				}
+				j--;
+			}
+			const had = j < fin.fly ? segs[j]!.t0 : Infinity;
+			if (
+				T0 - had >= LOB_HELD &&
+				lobbed(
+					Math.hypot(S0.x - rim.x, S0.y - rim.y),
+					Math.hypot(P.x - rim.x, P.y - rim.y),
+					hash01(win.shooter * 67 + passer.pid, Math.round(R)),
+				)
+			) {
+				// In his hands, not on his dribble, as his arms go up.
+				const arms = T0 - LOB_WIND;
+				const his = segs.slice(j, fin.fly).filter((s) => s.t0 < arms);
+				const last = his.at(-1);
+				if (last?.kind === "hold" && last.style !== "hold") {
+					his.push({
+						kind: "hold",
+						t0: Math.max(last.t0 + 1, heldUp(passer.pid, arms)?.t0 ?? arms),
+						pid: passer.pid,
+						style: "hold",
+					});
+				}
+				// Caught up there: his from then on, nothing of his before.
+				let k = fin.fly + 1;
+				while (
+					k < segs.length &&
+					segs[k]!.kind === "hold" &&
+					(segs[k] as { pid: number }).pid === win.shooter &&
+					(segs[k + 1]?.t0 ?? Infinity) <= Tc
+				) {
+					k++;
+				}
+				const caught = segs[k];
+				if (caught?.kind === "hold" && caught.pid === win.shooter) {
+					caught.t0 = Math.max(caught.t0, Tc);
+				}
+				fly.t0 = T0;
+				fly.t1 = Tc;
+				segs.splice(j, k - j, ...his, fly);
+				thrown.anim = "passOverhead";
+				thrown.t0 = T0 - LOB_WIND;
+				thrown.t1 = T0 + LOB_FOLLOW;
+				thrown.look = { ...rim };
+				delete act.caught;
+			}
 		}
 	}
 	// The shot gathered: the ball in his hands from the director's gather on

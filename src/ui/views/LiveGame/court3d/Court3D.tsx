@@ -115,7 +115,13 @@ import {
 	crowdFacesMade,
 	type CrowdFace,
 } from "./crowdFaces.ts";
-import { arenaBowlKey, type Bowl, bowlLoaded, loadBowl } from "./bowlData.ts";
+import {
+	arenaBowlKey,
+	type Bowl,
+	bowlLoaded,
+	COLLEGE_BOWLS,
+	loadBowl,
+} from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
 import { type HouseNight, houseEnergy, houseFill } from "./houseNight.ts";
 import { dropGpu, gpuScene, prepGpu } from "./gpu/scene.ts";
@@ -1281,8 +1287,19 @@ const Court3D = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[gid, bannerLogos],
 	);
+	// The bowl built in Blender, by its key (see below):
+	// (The home team's own building, if it is one of the real ones built -
+	// see bowlData.ts ARENA_BOWLS - or a school's, by its seats that night.)
+	const bowlKey = arenaBowlKey(
+		home,
+		season,
+		typeof home?.tid === "number" && isSchoolTid(home.tid)
+			? { seats: boxScore?.arena?.capacity, sid: schoolSid }
+			: undefined,
+	);
 	// The board over center court, its screens painted as they come up -
-	// again once the logos are in.
+	// again once the logos are in. (Or, a building with its own boards,
+	// those - see bowlData.ts COLLEGE_BOWLS.)
 	const jumbotron = useMemo(
 		() => {
 			const h = {
@@ -1299,9 +1316,10 @@ const Court3D = ({
 				colors: away?.colors,
 			};
 			const spec = arenaSpecFor(h).jumbotron;
+			const board = COLLEGE_BOWLS[bowlKey]?.board ?? spec.board;
 			// (Built in Blender, for the card: fetched now.)
 			if (gpuHere()) {
-				boardFetch(spec.board);
+				boardFetch(board);
 				boardFetch("clocks");
 			}
 			return makeJumbotron(
@@ -1317,24 +1335,16 @@ const Court3D = ({
 						(url) => adPictures.get(url),
 					),
 				},
-				spec.board,
+				board,
 			);
 		},
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[gid, crests, adPictures],
+		[gid, crests, adPictures, bowlKey],
 	);
 	// The bowl built in Blender (see bowlGl.ts), for the game drawn on the
 	// graphics card (see gpu/setting.ts), fetched once a visit - and the
-	// crowd sat in it once a game, with faces once there are.
-	// (The home team's own building, if it is one of the real ones built -
-	// see bowlData.ts ARENA_BOWLS - or a school's, by its seats that night.)
-	const bowlKey = arenaBowlKey(
-		home,
-		season,
-		typeof home?.tid === "number" && isSchoolTid(home.tid)
-			? { seats: boxScore?.arena?.capacity, sid: schoolSid }
-			: undefined,
-	);
+	// crowd sat in it once a game, with faces once there are. (Its key
+	// worked out above, with the board.)
 	const [bowlData, setBowlData] = useState<Bowl | undefined>(() =>
 		gpuHere() ? bowlLoaded(bowlKey) : undefined,
 	);
@@ -1398,7 +1408,8 @@ const Court3D = ({
 					night,
 				),
 				seatColor: arenaSpecFor(h).stands.seat,
-				trimColor: h?.colors?.[0],
+				seatDark: arenaSpecFor(h).stands.seatDark,
+				trimColor: arenaSpecFor(h).stands.trim ?? h?.colors?.[0],
 			};
 		},
 		// eslint-disable-next-line react-hooks/exhaustive-deps
