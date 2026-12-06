@@ -1314,6 +1314,68 @@ const NewLeague = (props: View<"newLeague">) => {
 		generateInitialCrossEraTeams();
 	}, []);
 
+	// With Team Info listing the real teams, a random players league (and the
+	// college page's pro side) starts with today's real teams in their real
+	// looks, as the schools start as the real ones School Info lists - not
+	// the made-up default teams.
+	const [realDefault, setRealDefault] = useState<
+		Pick<State, "confs" | "divs" | "teams"> | undefined
+	>();
+	const wantsRealDefault =
+		!!REAL_PLAYERS_INFO &&
+		!importing &&
+		state.customize === "default" &&
+		!!props.realTeamInfo &&
+		Object.keys(props.realTeamInfo).length > 0;
+	useEffect(() => {
+		if (!wantsRealDefault || realDefault || !REAL_PLAYERS_INFO) {
+			return;
+		}
+		let cancelled = false;
+		(async () => {
+			const leagueInfo = await toWorker("main", "getLeagueInfo", {
+				type: "real",
+				season: REAL_PLAYERS_INFO.MAX_SEASON,
+				phase: PHASE.PRESEASON,
+				randomDebuts: false,
+				randomDebutsKeepCurrent: false,
+				realDraftRatings: "rookie",
+				includePlayers: false,
+				realStats: "none",
+			});
+			const teams = applyRealTeamInfos(
+				helpers.addPopRank(helpers.deepCopy(leagueInfo.teams)),
+				props.realTeamInfo,
+				leagueInfo.startingSeason,
+			);
+			if (
+				cancelled ||
+				!teams.some((t) => t.srID && props.realTeamInfo?.[t.srID])
+			) {
+				return;
+			}
+			setRealDefault({
+				confs: unwrapGameAttribute(leagueInfo.gameAttributes, "confs"),
+				divs: unwrapGameAttribute(leagueInfo.gameAttributes, "divs"),
+				teams,
+			});
+		})();
+		return () => {
+			cancelled = true;
+		};
+	}, [wantsRealDefault, realDefault, props.realTeamInfo]);
+	useEffect(() => {
+		// (Only in place of the untouched default teams: customized teams, or
+		// a league file's, stay.)
+		if (
+			realDefault &&
+			state.customize === "default" &&
+			state.teams === teamsDefault
+		) {
+			dispatch({ type: "setTeams", ...realDefault });
+		}
+	}, [realDefault, state.customize, state.teams]);
+
 	// Start loading historical stats before the league is actually created, since it's a large file
 	const prefetchRealPlayerStats =
 		state.customize === "real" &&

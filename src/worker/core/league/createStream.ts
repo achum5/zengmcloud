@@ -1741,7 +1741,9 @@ const beforeDBStream = async ({
 				keptKeys.has("players") ||
 				teamInfos.some((t) => t.usePlayers) ||
 				isRandomDebuts(randomization),
-			fileHasTeams: !!filteredFromFile.teams,
+			// (Or a random players league's real teams - see NewLeague's
+			// realDefault - which get Team Info too.)
+			fileHasTeams: !!filteredFromFile.teams || teamInfos.some((t) => t.srID),
 		},
 		conditions,
 	);
@@ -1792,6 +1794,10 @@ const beforeDBStream = async ({
 		noStartingInjuries,
 		realPlayerPhotos,
 		realTeamInfo,
+		// Team Info's looks go on a new real players league's teams, or a
+		// random players league's real teams - not a league file's, which
+		// come as they were.
+		realLooksOnCreate: !!getLeagueOptions || !filteredFromFile.teams,
 		repeatSeason,
 		scoutingLevel,
 		teamInfos,
@@ -1874,6 +1880,7 @@ const afterDBStream = async ({
 	randomization,
 	realPlayerPhotos,
 	realTeamInfo,
+	realLooksOnCreate,
 	repeatSeason,
 	scoutingLevel,
 	shuffleRosters,
@@ -1898,6 +1905,7 @@ const afterDBStream = async ({
 		| "db"
 		| "gameAttributes"
 		| "realTeamInfo"
+		| "realLooksOnCreate"
 		| "repeatSeason"
 		| "scoutingLevel"
 		| "teamInfos"
@@ -2196,9 +2204,9 @@ const afterDBStream = async ({
 		skipDraftGenPicks: true,
 	});
 
-	// A new real players league's teams in their real looks for the season
-	// (see realTeamLooks) - not a league file's, which come as they were.
-	if (realTeamInfo && getLeagueOptions) {
+	// A new league's teams in their real looks for the season (see
+	// realTeamLooks and realLooksOnCreate).
+	if (realTeamInfo && realLooksOnCreate) {
 		for (const t of await idb.cache.teams.getAll()) {
 			await applyRealTeamLooks(
 				t,
@@ -2447,6 +2455,7 @@ export const createStream = async (
 		noStartingInjuries,
 		realPlayerPhotos,
 		realTeamInfo,
+		realLooksOnCreate,
 		repeatSeason,
 		scoutingLevel,
 		teamInfos,
@@ -2530,6 +2539,7 @@ export const createStream = async (
 			randomization: settings.randomization,
 			realPlayerPhotos,
 			realTeamInfo,
+			realLooksOnCreate,
 			repeatSeason,
 			scoutingLevel,
 			shuffleRosters,
