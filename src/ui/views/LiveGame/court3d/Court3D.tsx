@@ -152,7 +152,12 @@ import {
 import type { PlayerFace } from "../../../util/playerFaces.ts";
 import { headbandWorn } from "./gearEra.ts";
 import { bareFace } from "./offCourt.ts";
-import { courtRosterOf, courtTeamsOf, introKindOf } from "./courtInput.ts";
+import {
+	courtRosterOf,
+	courtTeamsOf,
+	introKindOf,
+	startersOf,
+} from "./courtInput.ts";
 import { dressKit } from "./kitArt.ts";
 import { logoPicture } from "./logoPicture.ts";
 import { toWorker } from "../../../util/toWorker.ts";
@@ -278,6 +283,7 @@ import { IntroCard, IntroTitle } from "./IntroCard.tsx";
 import { onCard, type Authored } from "./authored.ts";
 import { callAt, TITLE_MS } from "./intro.ts";
 import {
+	leadInTime,
 	planShow,
 	showAim,
 	showEndsAt,
@@ -289,6 +295,12 @@ import {
 	type ShowCardsInfo,
 	type ShowLeader,
 } from "./ShowCards.tsx";
+import {
+	LeadIn,
+	type LeadInInfo,
+	type LeadInStarter,
+	type LeadInTeam,
+} from "./LeadIn.tsx";
 import { matchupFacts } from "../matchupFacts.ts";
 import type {
 	GameLeader,
@@ -959,6 +971,13 @@ const Court3D = ({
 		};
 	}
 	const showWanted = showFor.current?.wanted ?? false;
+	// A college game: its broadcast's lead-in in place of the board.
+	const college =
+		typeof boxScore?.teams?.[0]?.tid === "number" &&
+		isSchoolTid(boxScore.teams[0].tid);
+	const leadInTick = useRef<((t: number) => void) | undefined>(undefined);
+	// (The picture up out of black: see warming.)
+	const pictureUp = useRef(false);
 	const [showPlan, setShowPlan] = useState<ShowPlan | undefined>();
 	// (Over or skipped - or not to be had: no tip in the play-by-play, or it
 	// would not stage.)
@@ -985,7 +1004,14 @@ const Court3D = ({
 		let plan: ShowPlan | undefined;
 		if (evs && eventsMatchRoster(evs, roster)) {
 			try {
-				plan = planShow(roster, gid ?? 0);
+				// A college game: its broadcast's lead-in (see leadIn.ts).
+				plan = planShow(
+					roster,
+					gid ?? 0,
+					college
+						? { starters: [startersOf(away), startersOf(home)] }
+						: undefined,
+				);
 			} catch (error) {
 				console.error("3D pregame show failed to stage", error);
 			}
@@ -995,6 +1021,7 @@ const Court3D = ({
 		} else {
 			setShowOver(true);
 		}
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [gid, roster, showWanted, hasEvents]);
 	const showOn = showWanted && !showOver;
 	// The game, once the show is over: till then, as if still staging.
@@ -1011,15 +1038,16 @@ const Court3D = ({
 		return {
 			show: plan.warm,
 			get ms() {
-				return showEndsAt(readyAt);
+				return showEndsAt(readyAt, plan);
 			},
 			// (In their warm-up tops.)
 			moment: (t, bodyFor) => warmupMoment(plan.warm, warmAt(t), bodyFor),
-			aim: (t, narrow) => showAim(plan, t, narrow),
+			aim: (t, narrow, m) => showAim(plan, t, narrow, m),
 			onTick: (t) => {
 				if (readyAt === undefined && readyRef.current) {
 					readyAt = t;
 				}
+				leadInTick.current?.(leadInTime(plan, t, pictureUp.current));
 			},
 			onEnd: () => setShowOver(true),
 			run: 1,
@@ -3295,6 +3323,7 @@ const Court3D = ({
 				}
 				if (!warming && !saidShown) {
 					saidShown = true;
+					pictureUp.current = true;
 					live.current.onShown?.();
 				}
 				const done = performance.now();
@@ -3675,6 +3704,58 @@ const Court3D = ({
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [showPlan, roster, away, home, leaders, facesVersion]);
+	// The college lead-in's graphics (see LeadIn.tsx).
+	const leadInInfo = useMemo((): LeadInInfo | undefined => {
+		if (!showPlan?.leadIn) {
+			return undefined;
+		}
+		const bt = boxScore?.teams;
+		const confs: (string | undefined)[] = boxScore?.leadIn?.confs ?? [];
+		const classes: Record<number, string> = boxScore?.leadIn?.classes ?? {};
+		const teamOf = (t: any, b: any, conf: string | undefined): LeadInTeam => {
+			const bug = bugTeamOf(t, 0, b);
+			return {
+				abbrev: bug?.abbrev,
+				region: bug?.region,
+				name: bug?.name,
+				colors: bug?.colors,
+				imgURL: bug?.imgURL,
+				imgURLSmall: bug?.imgURLSmall,
+				record: bug?.record,
+				...(typeof b?.rank === "number" ? { rank: b.rank } : {}),
+				...(conf ? { conf } : {}),
+			};
+		};
+		const menOf = (t: any): LeadInStarter[] =>
+			startersOf(t).map((pid) => {
+				const p = roster.find((r) => r.pid === pid);
+				const f = faces.current.get(pid) ?? undefined;
+				return {
+					pid,
+					name: p?.name ?? "",
+					jerseyNumber: f?.jerseyNumber ?? p?.jerseyNumber,
+					cls: classes[pid],
+					hgt: f?.hgt,
+					face: f?.face,
+					imgURL: f?.imgURL,
+					colors: f?.colors,
+					jersey: f?.jersey,
+				};
+			});
+		// Over the bar: the game's own line (its conference, event or round -
+		// see the college score bug's), else its conference, or none.
+		const title: string =
+			boxScore?.bugLine ||
+			(confs[0] && confs[0] === confs[1]
+				? `${confs[0]} play`
+				: "Non-conference");
+		return {
+			teams: [teamOf(away, bt?.[1], confs[1]), teamOf(home, bt?.[0], confs[0])],
+			title,
+			starters: [menOf(away), menOf(home)],
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [showPlan, roster, away, home, facesVersion]);
 	const skipIntro = useCallback(() => {
 		const s = play.current;
 		const end = timeline?.intro?.t1;
@@ -3918,7 +3999,11 @@ const Court3D = ({
 			{intro.title && (!authored || showOn) ? (
 				<IntroTitle playoffs={!!timeline?.intro?.big} />
 			) : null}
-			{showOn && showInfo ? <MatchupBoard info={showInfo} /> : null}
+			{showOn && showPlan?.leadIn && leadInInfo ? (
+				<LeadIn info={leadInInfo} tickRef={leadInTick} />
+			) : showOn && showInfo ? (
+				<MatchupBoard info={showInfo} />
+			) : null}
 			{showOn && showPlan && stagedTl && !follower && !along ? (
 				<button
 					type="button"

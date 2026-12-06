@@ -99,7 +99,11 @@ export const looksThatNight = async (
 	}
 };
 import { isAllStarTid } from "../../common/specialGames.ts";
-import { isSchoolTid } from "../../common/college.ts";
+import {
+	collegeClassLabel,
+	isSchoolTid,
+	sidOfTid,
+} from "../../common/college.ts";
 import { COLLEGE_RULES } from "../core/collegeLevel/sim.ts";
 import {
 	collegeBroadcastOf,
@@ -506,6 +510,39 @@ export const liveSimOf = async (playByPlay: unknown[], boxScore: Game) => {
 	return out;
 };
 
+// THE COLLEGE BROADCAST'S LEAD-IN (court3d/LeadIn.tsx): each school's
+// conference by its abbreviation, home first, and each man's class
+// ("FR" to "5TH") that season, for the starters' bars.
+const collegeLeadIn = async (boxScore: {
+	season: number;
+	teams: { tid: number; players?: { pid: number }[] }[];
+}) => {
+	const confs = g.get("collegeConfs") ?? [];
+	const confOf = async (tid: number) => {
+		const s = await idb.cache.schools.get(sidOfTid(tid));
+		return s ? confs.find((c) => c.cid === s.cid)?.abbrev : undefined;
+	};
+	const classes: Record<number, string> = {};
+	for (const t of boxScore.teams) {
+		for (const { pid } of t.players ?? []) {
+			const p = await idb.cache.players.get(pid);
+			const label = p?.school
+				? collegeClassLabel({ collegeYear0: p.school.year0 }, boxScore.season)
+				: "";
+			if (label) {
+				classes[pid] = label;
+			}
+		}
+	}
+	return {
+		confs: [
+			await confOf(boxScore.teams[0]!.tid),
+			await confOf(boxScore.teams[1]!.tid),
+		],
+		classes,
+	};
+};
+
 export default defineView({
 	id: "liveGame",
 	processInputs,
@@ -687,6 +724,17 @@ export default defineView({
 			(out.initialBoxScore as any).arena =
 				arenaThen ??
 				(await takeArenaLooks(boxScore.teams[0].tid, boxScore.season));
+
+			// The college broadcast's lead-in (court3d/LeadIn.tsx).
+			if (collegeGame && __SPORT === "basketball") {
+				try {
+					(out.initialBoxScore as any).leadIn = await collegeLeadIn(
+						out.initialBoxScore as any,
+					);
+				} catch (error) {
+					console.error("Failed to load the lead-in", error);
+				}
+			}
 
 			// A college game: the page is on the college side of the header
 			// switch (its scores bar and ticker the school's).

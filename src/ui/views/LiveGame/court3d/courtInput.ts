@@ -98,3 +98,16 @@ export const stakesOf = (bs: SeriesBox): Stakes | undefined => {
 		finals: !!bs.finals,
 	};
 };
+
+// A box score team's starters (pids), for the college lead-in's starters
+// bar (see LeadIn.tsx): those who started - or, not known, the first five
+// dressed.
+export const startersOf = (t: any): number[] => {
+	const ps: any[] = (t?.players ?? []).filter(
+		(p: any) => typeof p?.pid === "number",
+	);
+	const started = ps.filter((p) => p.gs > 0);
+	return (started.length > 0 ? started : ps.filter((p) => !outHurt(p)))
+		.slice(0, 5)
+		.map((p) => p.pid);
+};

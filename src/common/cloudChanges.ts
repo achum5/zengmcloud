@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1101,
+		date: "2026-12-06",
+		text: "College: a watched college game now opens like a TV broadcast while it loads: an open with both schools' logos and ranks, a look over the building with the matchup bar, the crowd, a player warming up in close, then each school's starters across the bottom before the tip.",
+	},
+	{
 		n: 1100,
 		date: "2026-12-06",
 		text: "College: in the offseason the college side's Play menu says Until Stay or Leave and Open the transfer portal instead of the pro re-signing and free agency steps.",

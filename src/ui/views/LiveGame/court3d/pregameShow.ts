@@ -1,7 +1,9 @@
 import { MAIN_RIG, type Rig, type Shot } from "./camera.ts";
 import type { CourtPlayer } from "./director.ts";
-import { COURT_H, COURT_W, type Pt3 } from "./geometry.ts";
+import { COURT_H, COURT_W, type Pt3, type Side } from "./geometry.ts";
+import { leadInAim, leadInEndsAt, OPEN_HOLD } from "./leadIn.ts";
 import { stageWarmup, WARMUP_MS, type Warmup } from "./pregame.ts";
+import type { Moment } from "./scene.ts";
 
 // THE PREGAME SHOW, while the game itself is still being staged (a phone
 // takes the better part of a minute over a whole game - see stageCourt.ts):
@@ -10,12 +12,21 @@ import { stageWarmup, WARMUP_MS, type Warmup } from "./pregame.ts";
 // out warming up under it, the lights up. Once the game is staged and the
 // board has been up long enough to read, the game, from its tip. (It can be
 // skipped from when the game is staged.)
+// A college game's is its broadcast's lead-in instead (see leadIn.ts): the
+// network's open, the matchup bar, the starters - its own cameras.
 
 export type ShowPlan = {
 	// Both teams warming up, under the board.
 	warm: Warmup;
 	// Which of the looks round the building goes first.
 	lookFrom: number;
+	// The college broadcast's lead-in: each side's man it is in close on.
+	// Its own clock: `from`, the show's time its own began (held back while
+	// the picture is still coming up out of black - see leadInTime).
+	leadIn?: {
+		closeOn: [number | undefined, number | undefined];
+		from: number;
+	};
 };
 
 // A little seeded random, the same on every device for the same game.
@@ -37,10 +48,34 @@ const rngOf = (seed: number) => {
 const LOOKS = 3;
 const LOOK_MS = 7000;
 
-export const planShow = (players: CourtPlayer[], seed: number): ShowPlan => ({
-	warm: stageWarmup(players, seed),
-	lookFrom: Math.floor(rngOf(seed)() * LOOKS),
-});
+export const planShow = (
+	players: CourtPlayer[],
+	seed: number,
+	// The college lead-in: each side's starters, road first.
+	leadIn?: { starters: [number[], number[]] },
+): ShowPlan => {
+	const warm = stageWarmup(players, seed);
+	const plan: ShowPlan = {
+		warm,
+		lookFrom: Math.floor(rngOf(seed)() * LOOKS),
+	};
+	if (leadIn) {
+		// In close on a starter out warming up - one of the game's seed's.
+		const out = (pid: number) => warm.parts.some((p) => p.tracks.has(pid));
+		const pick = (side: Side) => {
+			const mine = leadIn.starters[side].filter(out);
+			const rest = players
+				.filter((p) => p.team === side && out(p.pid))
+				.map((p) => p.pid);
+			const pool = mine.length > 0 ? mine : rest;
+			return pool.length > 0
+				? pool[Math.floor(rngOf(seed + 11 * (side + 1))() * pool.length)]
+				: undefined;
+		};
+		plan.leadIn = { closeOn: [pick(0), pick(1)], from: 0 };
+	}
+	return plan;
+};
 
 // The warm-ups at the show's t: round again from the top if the game takes
 // longer than they were worked out for.
@@ -51,8 +86,18 @@ export const BOARD_MS = 10_000;
 
 // When the show is over (its own time): never, till the game is staged -
 // `readyAt`, the show's time when it was.
-export const showEndsAt = (readyAt: number | undefined): number =>
-	readyAt === undefined ? Infinity : Math.max(BOARD_MS, readyAt);
+export const showEndsAt = (
+	readyAt: number | undefined,
+	plan?: ShowPlan,
+): number =>
+	plan?.leadIn
+		? plan.leadIn.from +
+			leadInEndsAt(
+				readyAt === undefined ? undefined : readyAt - plan.leadIn.from,
+			)
+		: readyAt === undefined
+			? Infinity
+			: Math.max(BOARD_MS, readyAt);
 
 const ease = (u: number) => {
 	const c = Math.min(1, Math.max(0, u));
@@ -67,7 +112,35 @@ const from = (at: Pt3, look: Pt3, width: number): Aim => ({
 	rig: { back: 0, high: 0, slide: 0, upright: false, at },
 });
 
-export const showAim = (plan: ShowPlan, t: number, narrow: boolean): Aim => {
+// The lead-in's own time at the show's t - its open held, the schools'
+// logos up, till the picture is up out of black (`up`): never begun with
+// the building still black under it. (Each frame, in order.)
+export const leadInTime = (plan: ShowPlan, t: number, up: boolean): number => {
+	const li = plan.leadIn;
+	if (!li) {
+		return t;
+	}
+	if (!up && t - li.from > OPEN_HOLD) {
+		li.from = t - OPEN_HOLD;
+	}
+	return Math.max(0, t - li.from);
+};
+
+export const showAim = (
+	plan: ShowPlan,
+	t: number,
+	narrow: boolean,
+	m?: Moment,
+): Aim & { close?: boolean } => {
+	if (plan.leadIn && m) {
+		return leadInAim(
+			plan.warm,
+			plan.leadIn.closeOn,
+			Math.max(0, t - plan.leadIn.from),
+			narrow,
+			m,
+		);
+	}
 	const i = Math.floor(Math.max(0, t) / LOOK_MS);
 	const u = ease((Math.max(0, t) % LOOK_MS) / LOOK_MS);
 	switch ((i + plan.lookFrom) % LOOKS) {
