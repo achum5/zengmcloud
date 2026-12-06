@@ -71,14 +71,22 @@ const EfficiencyRatings = (props: View<"efficiencyRatings">) => {
 			"AdjT",
 			"Adjusted tempo: possessions per 40 minutes against an average opponent",
 		),
-		col("Luck", "Wins per game above what each game's efficiencies would give"),
-		col("SOS", "Strength of schedule: opponents' average AdjEM"),
-		col("OppO", "Opponents' average AdjO"),
-		col("OppD", "Opponents' average AdjD", true),
-		col(
-			"NCSOS",
-			"Non-conference strength of schedule: non-conference opponents' average AdjEM",
-		),
+		// (Nothing played yet: no luck or schedule.)
+		...(props.preseason
+			? []
+			: [
+					col(
+						"Luck",
+						"Wins per game above what each game's efficiencies would give",
+					),
+					col("SOS", "Strength of schedule: opponents' average AdjEM"),
+					col("OppO", "Opponents' average AdjO"),
+					col("OppD", "Opponents' average AdjD", true),
+					col(
+						"NCSOS",
+						"Non-conference strength of schedule: non-conference opponents' average AdjEM",
+					),
+				]),
 	]);
 
 	const cell = (t: (typeof props.teams)[number], stat: Stat, text: string) => ({
@@ -119,11 +127,15 @@ const EfficiencyRatings = (props: View<"efficiencyRatings">) => {
 			cell(t, "o", t.stats.o.toFixed(1)),
 			cell(t, "d", t.stats.d.toFixed(1)),
 			cell(t, "t", t.stats.t.toFixed(1)),
-			cell(t, "luck", luckText(t.stats.luck)),
-			cell(t, "sos", signed(t.stats.sos, 2)),
-			cell(t, "oppO", t.stats.oppO.toFixed(1)),
-			cell(t, "oppD", t.stats.oppD.toFixed(1)),
-			cell(t, "ncsos", signed(t.stats.ncsos, 2)),
+			...(props.preseason
+				? []
+				: [
+						cell(t, "luck", luckText(t.stats.luck)),
+						cell(t, "sos", signed(t.stats.sos, 2)),
+						cell(t, "oppO", t.stats.oppO.toFixed(1)),
+						cell(t, "oppD", t.stats.oppD.toFixed(1)),
+						cell(t, "ncsos", signed(t.stats.ncsos, 2)),
+					]),
 		],
 	}));
 
@@ -134,12 +146,18 @@ const EfficiencyRatings = (props: View<"efficiencyRatings">) => {
 				cols={cols}
 				defaultSort={[0, "asc"]}
 				defaultStickyCols={window.mobile ? 1 : 2}
-				name="EfficiencyRatings"
+				name={
+					props.preseason ? "EfficiencyRatingsPreseason" : "EfficiencyRatings"
+				}
 				rows={rows}
-				superCols={[
-					{ title: "", colspan: 10 },
-					{ title: "Strength of Schedule", colspan: 4 },
-				]}
+				superCols={
+					props.preseason
+						? undefined
+						: [
+								{ title: "", colspan: 10 },
+								{ title: "Strength of Schedule", colspan: 4 },
+							]
+				}
 			/>
 		</>
 	);
