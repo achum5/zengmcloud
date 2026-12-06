@@ -6324,7 +6324,6 @@ const updateOptions = async (
 		cardTemplates: string;
 		realPlayerPhotos: string;
 		realTeamInfo: string;
-		realSchoolInfo?: string;
 	},
 ) => {
 	let cardTemplates;
@@ -6354,6 +6353,7 @@ const updateOptions = async (
 	let realShoes;
 	let realGear;
 	let realBall;
+	let realSchoolInfo: RealSchoolInfo | undefined;
 	if (options.realPlayerPhotos !== "") {
 		let parsedJson;
 		try {
@@ -6381,10 +6381,20 @@ const updateOptions = async (
 			throw new Error("Invalid JSON in real team info");
 		}
 
-		// (Its national networks, trophy and shoes, if it lists them, kept
-		// apart.)
-		const { teams, national, trophy, shoes, gear, ball } =
+		// (Its national networks, trophy, shoes and college schools, if it
+		// lists them, kept apart.)
+		const { teams, national, trophy, shoes, gear, ball, college } =
 			splitRealTeamInfo(parsedJson);
+		if (college !== undefined) {
+			// School Info (collegeLevel/schoolInfo.ts).
+			const parsed = realSchoolInfoSchema.safeParse(college);
+			if (!parsed.success) {
+				throw new Error(
+					`In real team info's college:<br><span style="white-space: pre-wrap">${z.prettifyError(parsed.error)}</span>`,
+				);
+			}
+			realSchoolInfo = parsed.data;
+		}
 		if (ball !== undefined) {
 			const parsed = realBallsSchema.safeParse(ball);
 			if (!parsed.success) {
@@ -6441,25 +6451,6 @@ const updateOptions = async (
 		}
 	}
 
-	// School Info (collegeLevel/schoolInfo.ts). Left as it is when the form
-	// doesn't carry it.
-	let realSchoolInfo: RealSchoolInfo | undefined;
-	if (options.realSchoolInfo !== undefined && options.realSchoolInfo !== "") {
-		let parsedJson;
-		try {
-			parsedJson = JSON.parse(options.realSchoolInfo);
-		} catch {
-			throw new Error("Invalid JSON in School Info");
-		}
-		const result = realSchoolInfoSchema.safeParse(parsedJson);
-		if (!result.success) {
-			throw new Error(
-				`In School Info:<br><span style="white-space: pre-wrap">${z.prettifyError(result.error)}</span>`,
-			);
-		}
-		realSchoolInfo = result.data;
-	}
-
 	// The recap cap must stay a positive integer, or a recap run would bake in
 	// an empty/garbage history. Anything invalid falls back to the default.
 	const coerceRecapCap = (value: unknown, fallback: number) => {
@@ -6494,9 +6485,7 @@ const updateOptions = async (
 	await attributesStore.put(cardTemplates, "cardTemplates");
 	await attributesStore.put(realPlayerPhotos, "realPlayerPhotos");
 	await attributesStore.put(realTeamInfo, "realTeamInfo");
-	if (options.realSchoolInfo !== undefined) {
-		await attributesStore.put(realSchoolInfo, "realSchoolInfo");
-	}
+	await attributesStore.put(realSchoolInfo, "realSchoolInfo");
 	await attributesStore.put(realNational, "realNational");
 	await attributesStore.put(realTrophy, "realTrophy");
 	await attributesStore.put(realShoes, "realShoes");

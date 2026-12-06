@@ -492,10 +492,6 @@ export const schoolInfoCacheOf = (
 	return out;
 };
 
-// Device-local (localStorage): this device has had a league with the college
-// level, so Global Settings shows School Info (LevelSwitch.tsx).
-export const COLLEGE_SEEN_KEY = "collegeLevelSeen";
-
 // A college stat line is a row in the player's own stats (p.stats, as BBGM
 // saves a pro's), its tid his school's. Pro code that adds up a career or
 // reads "his latest row" reads the pro rows; the college pages read the

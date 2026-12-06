@@ -110,8 +110,7 @@ export const diffPaths = (
 	return out;
 };
 
-const clone = <T>(x: T): T =>
-	x === undefined ? x : (structuredClone(x) as T);
+const clone = <T>(x: T): T => (x === undefined ? x : (structuredClone(x) as T));
 
 // `target` with each path set to `source`'s value there (removed where
 // `source` has none). A path that doesn't line up with `target` (a parent
@@ -168,6 +167,87 @@ export const applyPaths = <T>(
 		} else if (Array.isArray(t)) {
 			// (An index the source lacks: the source array is shorter, which
 			// diffPaths ships as the whole array - not reached in practice.)
+			t[last as number] = undefined;
+		} else {
+			delete t[last];
+		}
+	}
+	return out as T;
+};
+
+// WHAT A SIM CHANGED IN A RECORD, AS THE WIRE CARRIES IT.
+//
+// A sim day rewrites hundreds of player records (thousands with the college
+// level on), and a whole player is his whole career: every season's stats and
+// ratings, every contract. The day changed one stats row and a few fields. So
+// a record the sim read before it wrote travels as its changed fields and
+// their new values - a patch - and each device applying the version sets them
+// on its own copy, which (versions apply in order, each exactly once) is the
+// record the sim started from. Same record on every device, a fraction of the
+// bytes. The record stays whole everywhere else: in the outbox, in every store,
+// on every device once applied.
+//
+// [path, value] sets the value there; [path] removes it.
+export type PatchSet = [FieldPath, unknown] | [FieldPath];
+
+const valueAt = (record: unknown, path: FieldPath): unknown => {
+	let v: unknown = record;
+	for (const k of path) {
+		if (!isObject(v)) {
+			return undefined;
+		}
+		v = (v as Record<string | number, unknown>)[k];
+	}
+	return v;
+};
+
+// `value` as changes to `base`, or undefined when it should travel whole.
+export const patchOf = (
+	base: unknown,
+	value: unknown,
+): PatchSet[] | undefined => {
+	const paths = diffPaths(base, value);
+	if (paths === undefined) {
+		return undefined;
+	}
+	return paths.map((path) => {
+		const v = valueAt(value, path);
+		return v === undefined ? [path] : [path, clone(v)];
+	});
+};
+
+export class PatchMismatchError extends Error {}
+
+// `target` (this device's copy) with the patch set on it. Throws when the
+// patch doesn't line up with it - this device's copy isn't the record the sim
+// started from, which a version applied in order can't produce. Returns a new
+// object; `target` is unchanged.
+export const applyPatch = <T>(target: T, sets: readonly PatchSet[]): T => {
+	if (!isObject(target)) {
+		throw new PatchMismatchError("no record to patch");
+	}
+	const out = structuredClone(target) as Record<string | number, any>;
+	for (const set of sets) {
+		const path = set[0];
+		if (path.length === 0) {
+			throw new PatchMismatchError("empty path");
+		}
+		let t: any = out;
+		for (let i = 0; i < path.length - 1; i++) {
+			t = t[path[i]!];
+			if (!isObject(t)) {
+				throw new PatchMismatchError(`no ${path.slice(0, i + 1).join(".")}`);
+			}
+		}
+		const last = path.at(-1)!;
+		if (Array.isArray(t)) {
+			if (typeof last !== "number" || last > t.length) {
+				throw new PatchMismatchError(`past the end at ${path.join(".")}`);
+			}
+		}
+		if (set.length === 2) {
+			t[last] = clone(set[1]);
+		} else if (Array.isArray(t)) {
 			t[last as number] = undefined;
 		} else {
 			delete t[last];

@@ -189,6 +189,16 @@ const startCollegeSim = (port: MessagePort) => {
 	collegeSim.postMessage({ port }, [port]);
 };
 
+// This build can't read the league's newest synced data (sync/serialize.ts
+// SYNC_FORMAT): update and reload.
+const syncNeedsNewerApp = () => {
+	void import("../util/initServiceWorker.tsx").then(
+		({ updateForNewerLeagueData }) => {
+			updateForNewerLeagueData();
+		},
+	);
+};
+
 const api = {
 	analyticsEvent,
 	loadLogLine: loadLogWorkerLine,
@@ -209,6 +219,7 @@ const api = {
 	startCollegeSim,
 	syncLog,
 	syncDebugLog,
+	syncNeedsNewerApp,
 	updateLocal,
 };
 

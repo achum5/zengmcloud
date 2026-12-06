@@ -12,9 +12,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1085,
+		n: 1086,
 		date: "2026-12-06",
 		text: "College 3D games: a third arena for schools with 8,500 to 10,500 seats, an old gym built from a real one. Bench bleachers are pulled out onto the floor along both sides, with a press row in front of one of them, and rows of chairs and low platforms behind the baskets. An oak wall rises from the floor to a steep balcony that runs all the way round, and steel arches hold up a wood ceiling.",
+	},
+	{
+		n: 1085,
+		date: "2026-12-06",
+		text: "Shared leagues: each sim day uploads about a third less, so league mates catch up faster. A player now goes up as what the day changed instead of his whole career. Everyone in a shared league needs this version: an older app stops and asks to update instead of reading the league wrong.",
 	},
 	{
 		n: 1084,

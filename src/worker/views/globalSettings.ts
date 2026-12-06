@@ -30,27 +30,27 @@ export default defineView({
 					realPlayerPhotos === undefined
 						? ""
 						: JSON.stringify(realPlayerPhotos, null, 2),
+				// (The college schools too, as "college" at the end.)
 				realTeamInfo:
-					realTeamInfo === undefined
+					realTeamInfo === undefined && realSchoolInfo === undefined
 						? ""
 						: JSON.stringify(
 								{
 									...(realTrophy === undefined ? {} : { trophy: realTrophy }),
-									...(realTeamInfo as object),
+									...((realTeamInfo ?? {}) as object),
 									...(realNational === undefined
 										? {}
 										: { national: realNational }),
 									...(realShoes === undefined ? {} : { shoes: realShoes }),
 									...(realGear === undefined ? {} : { gear: realGear }),
 									...(realBall === undefined ? {} : { ball: realBall }),
+									...(realSchoolInfo === undefined
+										? {}
+										: { college: realSchoolInfo }),
 								},
 								null,
 								2,
 							),
-				realSchoolInfo:
-					realSchoolInfo === undefined
-						? ""
-						: JSON.stringify(realSchoolInfo, null, 2),
 				cardTemplates:
 					cardTemplates === undefined
 						? ""

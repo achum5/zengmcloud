@@ -1,7 +1,6 @@
 import clsx from "clsx";
 import { useEffect } from "react";
 import {
-	COLLEGE_SEEN_KEY,
 	isSchoolTid,
 	schoolTid,
 	isCollegeTid,
@@ -11,7 +10,6 @@ import { useLocal } from "../../util/local.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { useViewData } from "../../util/viewManager.tsx";
 import type { LocalStateUI } from "../../../common/types.ts";
-import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 
 // A pro league running its college level: the same pages show either, and
 // this flips between them - a team page to the same page for a school, the
@@ -376,14 +374,6 @@ export const LevelSwitch = () => {
 			lastSchoolTid = tid;
 		}
 	}, [tid]);
-
-	// Global Settings shows School Info on a device that has a college league
-	// (the college switch is hidden till the pages are OK'd).
-	useEffect(() => {
-		if (collegeLevel && schoolInfoCache.length > 0) {
-			safeLocalStorage.setItem(COLLEGE_SEEN_KEY, "1");
-		}
-	}, [collegeLevel, schoolInfoCache.length]);
 
 	if (!collegeLevel || schoolInfoCache.length === 0) {
 		return null;
