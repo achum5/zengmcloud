@@ -3511,6 +3511,9 @@ const cols: {
 		sortSequence: ["desc", "asc"],
 		sortType: "number",
 	},
+	"Prev Team": {
+		desc: "Previous Team",
+	},
 	Prog: {
 		desc: "Progression From Previous Season",
 		sortSequence: ["desc", "asc"],

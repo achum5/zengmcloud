@@ -12,13 +12,13 @@ import { faBoardActive, getMyFaBoard } from "../core/sync/index.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
-import { loadAbbrevs } from "./gameLog.ts";
+import { AbbrevsCache } from "../util/AbbrevsCache.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { helpers } from "../util/index.ts";
 import { validateSeason, validateTeam } from "../util/processInputs.ts";
 import { recruitingBoard } from "../core/collegeLevel/recruitingBoard.ts";
-import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import { isSchoolTid, sidOfTid, statsRowsAt } from "../../common/college.ts";
 
 const processInputs = (params: RouteParams<"freeAgents">) => {
 	// The college level's Recruiting (the Transfer Portal in its weeks), or
@@ -125,6 +125,41 @@ export type FreeAgentTransaction = Extract<
 	NonNullable<Player["transactions"]>[number],
 	{ type: "freeAgent" }
 >;
+
+// Last team the player played a game for before becoming a free agent, from his stats rows, since releases and expired contracts are not stored as transactions. For a player who was already signed, only stats rows from before his signing are considered. Undefined if he never played a game, like an undrafted player.
+const getPrevTeamStatsRow = (
+	p: Player,
+	freeAgentTransaction: FreeAgentTransaction | undefined,
+) => {
+	let prevStatsRow;
+	// (Pro rows only: a college line's school is not a previous team.)
+	for (const ps of statsRowsAt(p.stats, "pro")) {
+		if (freeAgentTransaction) {
+			const { season, phase, tid } = freeAgentTransaction;
+			if (ps.season > season) {
+				break;
+			}
+
+			// Signed during the regular season, so a row from that season might be from after the signing, either for the signing team or from the playoffs
+			if (
+				ps.season === season &&
+				phase < PHASE.PLAYOFFS &&
+				(ps.playoffs || ps.tid === tid)
+			) {
+				break;
+			}
+		}
+
+		prevStatsRow = ps;
+	}
+
+	if (prevStatsRow) {
+		return {
+			season: prevStatsRow.season,
+			tid: prevStatsRow.tid,
+		};
+	}
+};
 
 const getPlayers = async (
 	season: number | "current",
@@ -331,6 +366,42 @@ export default defineView({
 					mergeStats: "totOnly",
 				});
 
+			const prevTeamStatsRowsByPid = new Map<
+				number,
+				ReturnType<typeof getPrevTeamStatsRow>
+			>();
+			for (const p of playersByType.available) {
+				prevTeamStatsRowsByPid.set(p.pid, getPrevTeamStatsRow(p, undefined));
+			}
+			for (const { p, freeAgentTransaction } of playersByType.signed) {
+				prevTeamStatsRowsByPid.set(
+					p.pid,
+					getPrevTeamStatsRow(p, freeAgentTransaction),
+				);
+			}
+
+			const abbrevsCache = new AbbrevsCache();
+			for (const statsRow of prevTeamStatsRowsByPid.values()) {
+				if (statsRow) {
+					abbrevsCache.add(statsRow.season, statsRow.tid);
+				}
+			}
+			for (const { freeAgentTransaction } of playersByType.signed) {
+				// + 1 because it should consider abbrevs from the next game actually played, which will be the following calendar year after free agency starts
+				abbrevsCache.add(freeAgencySeason + 1, freeAgentTransaction.tid);
+			}
+			await abbrevsCache.load();
+
+			const getPrevTeam = (pid: number) => {
+				const statsRow = prevTeamStatsRowsByPid.get(pid);
+				if (statsRow) {
+					return {
+						...statsRow,
+						abbrev: abbrevsCache.get(statsRow.season, statsRow.tid),
+					};
+				}
+			};
+
 			const availablePlayers = (
 				await addMood(
 					await getPlayersFiltered(playersByType.available),
@@ -339,18 +410,13 @@ export default defineView({
 			).map((p) => ({
 				...p,
 				freeAgentType: "available" as const,
+				prevTeam: getPrevTeam(p.pid),
 			}));
 
 			const signedByPid = groupByUnique(
 				playersByType.signed,
 				(row) => row.p.pid,
 			);
-
-			// + 1 because it should consider abbrevs from the next game actually played, which will be the following calendar year after free agency starts
-			const abbrevs =
-				playersByType.signed.length > 0
-					? await loadAbbrevs(freeAgencySeason + 1)
-					: {};
 
 			const signedPlayers = [];
 			for (const p of await getPlayersFiltered(
@@ -367,7 +433,10 @@ export default defineView({
 					date?: string;
 				} = {
 					...row.freeAgentTransaction,
-					abbrev: abbrevs[row.freeAgentTransaction.tid] ?? "???",
+					abbrev: abbrevsCache.get(
+						freeAgencySeason + 1,
+						row.freeAgentTransaction.tid,
+					),
 					date:
 						eid === undefined
 							? undefined
@@ -377,6 +446,7 @@ export default defineView({
 					...p,
 					freeAgentType: "signed" as const,
 					freeAgentTransaction,
+					prevTeam: getPrevTeam(p.pid),
 				});
 			}
 

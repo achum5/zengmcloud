@@ -32,6 +32,7 @@ import {
 	NegotiationModal,
 	useNegotiationModal,
 } from "../components/NegotiationModal.tsx";
+import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 import { canSignFreeAgentsInPhase } from "../../common/transactionPhases.ts";
 import type { Col } from "../components/DataTable/index.tsx";
 import { CountryFlag } from "../components/CountryFlag.tsx";
@@ -915,6 +916,7 @@ const FreeAgents = (props: View<"freeAgents">) => {
 				"Age",
 				"Ovr",
 				"Pot",
+				"Prev Team",
 				...stats.map((stat) => `stat:${stat}`),
 				"Mood",
 				askingForText,
@@ -1108,6 +1110,13 @@ const FreeAgents = (props: View<"freeAgents">) => {
 				p.age,
 				!challengeNoRatings ? p.ratings.ovr : null,
 				!challengeNoRatings ? p.ratings.pot : null,
+				p.prevTeam
+					? wrappedTeamAbbrevLink({
+							tid: p.prevTeam.tid,
+							abbrev: p.prevTeam.abbrev,
+							season: p.prevTeam.season,
+						})
+					: "None",
 				...stats.map((stat) => helpers.roundStat(p.stats[stat], stat)),
 				p.freeAgentType === "available"
 					? wrappedMood({
