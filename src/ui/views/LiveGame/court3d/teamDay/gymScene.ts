@@ -1,4 +1,6 @@
+import { schoolCourtColors } from "../../../../../common/courtMarks.ts";
 import type { TeamDay } from "../../../../../common/teamDay.ts";
+import type { CourtStyle } from "../../../../../common/types.ts";
 import { makeCourtRng } from "../../courtRng.ts";
 import { crewBody } from "../crew.ts";
 import { castState, shotOf } from "../draftStage.ts";
@@ -864,4 +866,37 @@ export const gymDress = (
 		};
 	}
 	return next;
+};
+
+// ITS FLOOR: a practice court, not the arena's - laid out as a college floor
+// (see courtMarks.ts), the team's color in the lane and round the edges
+// unless its court has its own; its wood, colors and logo, none of the arena
+// floor's pictures (a floor picture has the pro lines in it).
+const PRACTICE_KEEPS = [
+	"floor",
+	"floorPattern",
+	"lines",
+	"paint",
+	"paintTrim",
+	"insideFloor",
+	"centerCircle",
+	"apron",
+	"apronText",
+	"railText",
+	"railText2",
+	"hideRailText",
+	"lettering",
+	"logoURL",
+] as const satisfies readonly (keyof CourtStyle)[];
+export const practiceCourt = (
+	court: CourtStyle | undefined,
+	colors: readonly string[] | undefined,
+): CourtStyle => {
+	const out: CourtStyle = { ...schoolCourtColors(colors) };
+	for (const k of PRACTICE_KEEPS) {
+		if (court?.[k] !== undefined && court[k] !== "") {
+			(out as Record<string, unknown>)[k] = court[k];
+		}
+	}
+	return out;
 };

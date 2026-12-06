@@ -2266,9 +2266,12 @@ const Court3D = ({
 		home?.court?.floorImageURL && home.court.floorLines === "picture"
 			? ""
 			: home?.court?.lines || "#f8f5f0";
-	// A school's floor: the college lines, and its color round the edges
+	// A school's floor (or a practice gym's - see CourtTeam.collegeFloor):
+	// the college lines, and its color round the edges
 	// (see courtMarks.ts).
-	const collegeLines = typeof home?.tid === "number" && isSchoolTid(home.tid);
+	const collegeLines =
+		!!home?.collegeFloor ||
+		(typeof home?.tid === "number" && isSchoolTid(home.tid));
 	const apron: string =
 		home?.court?.apron ||
 		(collegeLines ? schoolCourtColors(home?.colors)?.apron : undefined) ||

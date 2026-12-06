@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1069,
+		date: "2026-12-06",
+		text: "Team day practice gym: the floor is now a college court, since it's a practice gym and not the arena. It has the shorter college three-point line, the narrower 12-foot lane painted in the team's color, and no arena floor picture. Road practices at a local college's gym use the same court.",
+	},
+	{
 		n: 1068,
 		date: "2026-12-05",
 		text: "Tiered lottery: switching a league to it now gives teams their bonus balls for the dry years they already had. Each straight past season without a top 7 pick or a conference finals trip counts, going back through the league's history, and shows in the Bonus column on the Draft Lottery page. Before, everybody started at 0.",
