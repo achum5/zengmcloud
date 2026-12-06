@@ -738,6 +738,77 @@ const reducer = (state: State, action: Action): State => {
 	}
 };
 
+type NewLeagueSchool = NonNullable<View<"newLeague">["schools"]>[number];
+
+// The school the user coaches: the college page's, and the pro page's with
+// its College switch on (there None, every school the computer's).
+const SchoolPicker = ({
+	allowNone,
+	label,
+	onChange,
+	schools,
+	sid,
+}: {
+	allowNone: boolean;
+	label: string;
+	onChange: (sid: number) => void;
+	schools: NewLeagueSchool[];
+	// -1: none.
+	sid: number;
+}) => {
+	const sortedSchools = orderBy(schools, ["region", "name"]);
+	const school = schools.find((s) => s.sid === sid);
+	return (
+		<div className="mb-3">
+			<label htmlFor="new-league-school" className="form-label me-2">
+				{label}
+			</label>
+			{allowNone ? null : (
+				<NextPrevButtons
+					currentItem={school}
+					items={sortedSchools}
+					onChange={(s) => {
+						onChange(s.sid);
+					}}
+				/>
+			)}
+			<div className="input-group mb-1">
+				<select
+					id="new-league-school"
+					className="form-select"
+					value={sid}
+					onChange={(event) => {
+						onChange(Number.parseInt(event.target.value));
+					}}
+				>
+					{allowNone ? <option value={-1}>None</option> : null}
+					{sortedSchools.map((s) => (
+						<option key={s.sid} value={s.sid}>
+							{s.region} {s.name}
+						</option>
+					))}
+				</select>
+				<button
+					className="btn btn-light-bordered"
+					type="button"
+					onClick={() => {
+						onChange(choice(schools).sid);
+					}}
+				>
+					Random
+				</button>
+			</div>
+			{school ? (
+				<span className="text-body-secondary">
+					Conference: {school.conf}
+					<br />
+					Prestige: {school.prestige} (#{school.prestigeRank})
+				</span>
+			) : null}
+		</div>
+	);
+};
+
 const NewLeague = (props: View<"newLeague">) => {
 	const [startingSeason, setStartingSeason] = useState(
 		String(new Date().getFullYear()),
@@ -880,9 +951,22 @@ const NewLeague = (props: View<"newLeague">) => {
 				: 0;
 	});
 	const [proTeam, setProTeam] = useState(false);
+	// The pro page's College switch: the league gets the college level too,
+	// and the user coaches a school if he picks one (-1: none). Random, real
+	// and legends leagues, which start in a preseason, when schools arrive.
+	const [collegeOn, setCollegeOn] = useState(false);
+	const [proPageSid, setProPageSid] = useState(-1);
+	const collegeChoice =
+		!college &&
+		!importing &&
+		schools.length > 0 &&
+		(state.customize === "default" ||
+			state.customize === "real" ||
+			state.customize === "legends");
+	const collegeLeague = college || (collegeChoice && collegeOn);
 	// (Real players with college start in the preseason, when the schools
 	// arrive.)
-	const realPhase = college ? PHASE.PRESEASON : state.phase;
+	const realPhase = collegeLeague ? PHASE.PRESEASON : state.phase;
 
 	let title: string;
 	if (importing) {
@@ -976,7 +1060,7 @@ const NewLeague = (props: View<"newLeague">) => {
 			safeLocalStorage.setItem("prevTeamRegionName", teamRegionName);
 			if (state.customize === "real") {
 				safeLocalStorage.setItem("prevSeason", String(state.season));
-				if (!college) {
+				if (!collegeLeague) {
 					safeLocalStorage.setItem("prevPhase", String(state.phase));
 				}
 			}
@@ -1008,7 +1092,12 @@ const NewLeague = (props: View<"newLeague">) => {
 					version: state.basicInfo?.version,
 				},
 				leagueCreationID,
-				collegeSid: college ? sid : undefined,
+				collegeLevel: collegeLeague,
+				collegeSid: college
+					? sid
+					: collegeLeague && proPageSid >= 0
+						? proPageSid
+						: undefined,
 			});
 			if (college) {
 				safeLocalStorage.setItem("prevSchoolSid", String(sid));
@@ -1317,7 +1406,7 @@ const NewLeague = (props: View<"newLeague">) => {
 					hasPlayers={state.keptKeys.includes("players")}
 					// Don't want legends for this!
 					realPlayers={state.customize === "real"}
-					collegeLevel={college}
+					collegeLevel={collegeLeague}
 				/>
 			</m.div>
 		);
@@ -1368,8 +1457,6 @@ const NewLeague = (props: View<"newLeague">) => {
 	}
 
 	const sortedDisplayedTeams = orderBy(displayedTeams, ["region", "name"]);
-	const sortedSchools = orderBy(schools, ["region", "name"]);
-	const school = schools.find((s) => s.sid === sid);
 
 	return (
 		<>
@@ -1553,7 +1640,7 @@ const NewLeague = (props: View<"newLeague">) => {
 													{
 														type: "real",
 														season: Number.parseInt(value),
-														phase: college ? PHASE.PRESEASON : value2,
+														phase: collegeLeague ? PHASE.PRESEASON : value2,
 														randomDebuts:
 															effectiveSettings.randomization === "debuts" ||
 															effectiveSettings.randomization ===
@@ -1594,7 +1681,7 @@ const NewLeague = (props: View<"newLeague">) => {
 											value2={realPhase}
 											values2={phases}
 											onNewValue2={
-												college
+												collegeLeague
 													? undefined
 													: (phase) => {
 															dispatch({
@@ -1649,53 +1736,13 @@ const NewLeague = (props: View<"newLeague">) => {
 							) : null}
 
 							{college ? (
-								<div className="mb-3">
-									<label
-										htmlFor="new-league-school"
-										className="form-label me-2"
-									>
-										Pick your school
-									</label>
-									<NextPrevButtons
-										currentItem={sortedSchools.find((s) => s.sid === sid)}
-										items={sortedSchools}
-										onChange={(s) => {
-											setSid(s.sid);
-										}}
-									/>
-									<div className="input-group mb-1">
-										<select
-											id="new-league-school"
-											className="form-select"
-											value={sid}
-											onChange={(event) => {
-												setSid(Number.parseInt(event.target.value));
-											}}
-										>
-											{sortedSchools.map((s) => (
-												<option key={s.sid} value={s.sid}>
-													{s.region} {s.name}
-												</option>
-											))}
-										</select>
-										<button
-											className="btn btn-light-bordered"
-											type="button"
-											onClick={() => {
-												setSid(choice(schools).sid);
-											}}
-										>
-											Random
-										</button>
-									</div>
-									{school ? (
-										<span className="text-body-secondary">
-											Conference: {school.conf}
-											<br />
-											Prestige: {school.prestige} (#{school.prestigeRank})
-										</span>
-									) : null}
-								</div>
+								<SchoolPicker
+									allowNone={false}
+									label="Pick your school"
+									onChange={setSid}
+									schools={schools}
+									sid={sid}
+								/>
 							) : null}
 
 							<div className="mb-3">
@@ -1823,6 +1870,37 @@ const NewLeague = (props: View<"newLeague">) => {
 									</div>
 								) : null}
 							</div>
+
+							{collegeChoice ? (
+								<>
+									<div className="form-check form-switch mb-3">
+										<input
+											className="form-check-input"
+											type="checkbox"
+											id="new-league-college"
+											checked={collegeOn}
+											onChange={(event) => {
+												setCollegeOn(event.target.checked);
+											}}
+										/>
+										<label
+											className="form-check-label"
+											htmlFor="new-league-college"
+										>
+											College
+										</label>
+									</div>
+									{collegeOn ? (
+										<SchoolPicker
+											allowNone
+											label="Your school"
+											onChange={setProPageSid}
+											schools={schools}
+											sid={proPageSid}
+										/>
+									) : null}
+								</>
+							) : null}
 
 							<div className={college && !proTeam ? "d-none" : "mb-3"}>
 								<label className="form-label" htmlFor="new-league-difficulty">

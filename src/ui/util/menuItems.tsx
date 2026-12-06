@@ -100,6 +100,18 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 							},
 						]
 					: []),
+				...(__SPORT === "basketball"
+					? [
+							{
+								type: "link",
+								nonLeague: true,
+								commandPalette: true,
+								commandPaletteOnly: true,
+								path: "/new_league/college",
+								text: "New League > College",
+							},
+						]
+					: []),
 				{
 					type: "link",
 					nonLeague: true,

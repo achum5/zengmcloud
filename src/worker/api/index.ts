@@ -1019,6 +1019,7 @@ const createLeague = async (
 		fromFile,
 		startingSeasonFromInput,
 		leagueCreationID,
+		collegeLevel,
 		collegeSid,
 	}: {
 		name: string;
@@ -1049,8 +1050,10 @@ const createLeague = async (
 		};
 		startingSeasonFromInput: string | undefined;
 		leagueCreationID: string;
-		// New League's college page: the school the user coaches (the league
-		// runs its college level from the start).
+		// New League's college page, or its College switch: the league runs
+		// its college level from the start, and the user coaches collegeSid's
+		// school (none: every school is the computer's).
+		collegeLevel?: boolean;
 		collegeSid?: number;
 	},
 	conditions: Conditions,
@@ -1288,7 +1291,7 @@ const createLeague = async (
 			await league.swapWorstRoster(false);
 		}
 
-		if (collegeSid !== undefined) {
+		if (collegeLevel || collegeSid !== undefined) {
 			setLeagueCreationStatus("Adding schools...");
 			const schoolsAt = performance.now();
 			await startCollegeLeague(collegeSid);

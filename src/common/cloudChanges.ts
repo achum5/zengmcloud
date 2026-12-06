@@ -12,9 +12,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1091,
+		n: 1092,
 		date: "2026-12-06",
 		text: 'College: a ranked school\'s Top 25 rank now shows before its name almost everywhere, like "5 Durham" on TV: box scores, schedules, the scores bar, game logs, player pages, news and the 3D game\'s score bug and intro. Games show the rank each school had going in. Records also show the conference record once a school\'s conference games start, like "18-4, 9-2 Conf".',
+	},
+	{
+		n: 1091,
+		date: "2026-12-06",
+		text: 'College is now on the New League page: "New league » College" on the Leagues page makes a league where you coach a school (a pro team too, if you want one). Every other new league has a College switch under your team, which adds the college level, with a school of your own to coach or none.',
 	},
 	{
 		n: 1090,

@@ -500,14 +500,25 @@ const Dashboard = ({ leagues }: View<"dashboard">) => {
 								<div className="d-sm-none" />
 							</>
 						) : null}
+						{__SPORT === "basketball" ? (
+							<a
+								href="/new_league/college"
+								className="btn btn-primary dashboard-top-link dashboard-top-link-new me-3 mb-3"
+							>
+								New league
+								<br />
+								<span className="dashboard-top-link-small">» College</span>
+							</a>
+						) : null}
 						<a
 							href="/new_league"
-							className="btn btn-primary dashboard-top-link dashboard-top-link-new me-3 mb-3"
+							className={`btn btn-primary dashboard-top-link dashboard-top-link-new ${__SPORT === "basketball" ? "me-sm-3" : "me-3"} mb-3`}
 						>
 							New league
 							<br />
 							<span className="dashboard-top-link-small">» Custom</span>
 						</a>
+						{__SPORT === "basketball" ? <div className="d-sm-none" /> : null}
 						<a
 							href="/exhibition"
 							className="btn btn-secondary dashboard-top-link dashboard-top-link-new me-sm-3 mb-3"

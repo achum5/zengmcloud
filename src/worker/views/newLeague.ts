@@ -97,8 +97,12 @@ export default defineView({
 			difficulty: defaultSettings.difficulty,
 			name: `League ${newLid}`,
 			realTeamInfo: await getRealTeamInfo(),
-			// A college league: the schools to pick from.
-			schools: type === "college" ? await newLeagueSchools() : undefined,
+			// The schools to pick from: the college page's, and the College
+			// switch's on the others.
+			schools:
+				type === "college" || __SPORT === "basketball"
+					? await newLeagueSchools()
+					: undefined,
 			type,
 			godModeLimits,
 			defaultSettings,
