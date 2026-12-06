@@ -19,6 +19,7 @@ import { schoolLogo } from "../../common/collegeLogo.ts";
 import type { CollegePlayoffSeries } from "../../common/collegePlayoffSeries.ts";
 import { getSchools, getSchoolSeasons } from "../core/collegeLevel/read.ts";
 import { schoolPostseasonRecords } from "../core/collegeLevel/headToHead.ts";
+import { projectedNational } from "../core/collegeLevel/postseason.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import {
 	getLiveGate,
@@ -81,9 +82,13 @@ export const collegePlayoffs = async (season: number) => {
 		champion: schoolName(row.college.champion),
 		mvp: row.college.mvp,
 	});
+	// Before the field is picked: as it would be if the season ended now.
+	const projected =
+		season === g.get("season") ? await projectedNational(season) : undefined;
 	const userSid = g.get("userSid");
 	return {
 		college: true as const,
+		projected: projected ? tournament(projected) : undefined,
 		season,
 		nationalName: g.get("collegeTourneyName") || "National Tournament",
 		tournaments: rows

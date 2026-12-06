@@ -559,14 +559,17 @@ const REGION_PERMUTATIONS = permutations([0, 1, 2, 3]);
 
 type Entry = { sids: number[]; score: number };
 
-const makeNational = async (
+// The national tournament's bracket, and where each entry was placed
+// (`${region}-${seed}`): nothing saved, so it also draws the field as it
+// would be if the season ended now (projectedNational).
+const drawNational = (
 	season: number,
 	// The conference tournaments' champions.
 	confChampions: number[],
 	scores: Map<number, number>,
 	cidBySid: Map<number, number>,
 	afterDay: number,
-): Promise<CollegeBracket> => {
+) => {
 	const field = tourneyField();
 	const nights = latePairs(collegeCalendar(season).national, afterDay);
 	const score = (sid: number) => scores.get(sid) ?? -100;
@@ -702,6 +705,32 @@ const makeNational = async (
 		}
 	}
 
+	const bracket: CollegeBracket = {
+		id: "national",
+		kind: "ncaa",
+		name: g.get("collegeTourneyName") || "National Tournament",
+		regions: REGION_NAMES,
+		rounds: [openingRound, first, ...later],
+	};
+	return { bracket, placed };
+};
+
+const makeNational = async (
+	season: number,
+	// The conference tournaments' champions.
+	confChampions: number[],
+	scores: Map<number, number>,
+	cidBySid: Map<number, number>,
+	afterDay: number,
+): Promise<CollegeBracket> => {
+	const { bracket, placed } = drawNational(
+		season,
+		confChampions,
+		scores,
+		cidBySid,
+		afterDay,
+	);
+
 	// Season rows: in the field, seed line, region.
 	const seasons = await schoolSeasonsBySid(season);
 	for (const [key, entry] of placed) {
@@ -720,13 +749,64 @@ const makeNational = async (
 		}
 	}
 
-	return {
-		id: "national",
-		kind: "ncaa",
-		name: g.get("collegeTourneyName") || "National Tournament",
-		regions: REGION_NAMES,
-		rounds: [openingRound, first, ...later],
+	return bracket;
+};
+
+// The national field as it would be if the season ended now, like the pros'
+// playoffs page before the playoffs: each conference's champion if its
+// tournament is over, else its leader in conference play (then the better
+// selection score), and the at-large teams by selection score.
+export const projectedNational = async (
+	season: number,
+): Promise<CollegePlayoffSeries | undefined> => {
+	const rows = await getCollegeSeasonTournaments(season);
+	if (rows.some((row) => row.college.kind === "ncaa")) {
+		return undefined;
+	}
+	const seasons = await schoolSeasonsBySid(season);
+	if (![...seasons.values()].some((ss) => ss.won + ss.lost > 0)) {
+		return undefined;
+	}
+	const scores = await selectionScores(season);
+	const cidBySid = new Map(
+		(await idb.cache.schools.getAll()).map((s) => [s.sid, s.cid]),
+	);
+	const champions = new Map<number, number>();
+	for (const row of rows) {
+		if (
+			row.college.kind === "confTourney" &&
+			row.college.champion !== undefined
+		) {
+			champions.set(row.college.cid!, sidOfTid(row.college.champion));
+		}
+	}
+	const confPct = (sid: number) => {
+		const ss = seasons.get(sid);
+		return ss ? winPct(ss.wonConf ?? 0, ss.lostConf ?? 0) : 0;
 	};
+	const leaders = new Map<number, number>();
+	for (const [sid, cid] of cidBySid) {
+		if (champions.has(cid) || !seasons.has(sid)) {
+			continue;
+		}
+		const best = leaders.get(cid);
+		if (
+			best === undefined ||
+			confPct(sid) > confPct(best) ||
+			(confPct(sid) === confPct(best) &&
+				(scores.get(sid) ?? -100) > (scores.get(best) ?? -100))
+		) {
+			leaders.set(cid, sid);
+		}
+	}
+	const { bracket } = drawNational(
+		season,
+		[...champions.values(), ...leaders.values()],
+		scores,
+		cidBySid,
+		-1,
+	);
+	return collegePlayoffRow(bracket, season, (sid) => cidBySid.get(sid) ?? 0);
 };
 
 // THE SECOND TOURNAMENT

@@ -505,12 +505,13 @@ const ChampionsTable = ({
 
 const CollegePlayoffs = ({
 	nationalName,
+	projected,
 	season,
 	tournaments,
 	userCid,
 	userTid,
 }: CollegeProps) => {
-	const national = tournaments.find((t) => t.kind === "ncaa");
+	const national = tournaments.find((t) => t.kind === "ncaa") ?? projected;
 	const second = tournaments.find((t) => t.kind === "nit");
 	const confs = tournaments
 		.filter((t) => t.kind === "confTourney")
@@ -592,15 +593,17 @@ const CollegePlayoffs = ({
 		({ series }) => series.home.won || series.away?.won,
 	);
 	const [tab, setTab] = useState(
-		!national
-			? confs.length > 0
-				? CONFERENCES
-				: EARLY_SEASON
-			: national.champion || regionDone
-				? SEMIFINALS
-				: !openingDone
-					? tabs[0]!
-					: regionNames[0]!,
+		projected
+			? regionNames[0]!
+			: !national
+				? confs.length > 0
+					? CONFERENCES
+					: EARLY_SEASON
+				: national.champion || regionDone
+					? SEMIFINALS
+					: !openingDone
+						? tabs[0]!
+						: regionNames[0]!,
 	);
 	const [cid, setCid] = useState(
 		confs.find((t) => t.cid === userCid)?.cid ?? confs[0]?.cid,
@@ -609,6 +612,9 @@ const CollegePlayoffs = ({
 
 	return (
 		<>
+			{projected && tab !== CONFERENCES && tab !== EARLY_SEASON ? (
+				<p>This is what the field would be if the season ended now.</p>
+			) : null}
 			{national && tab !== CONFERENCES && tab !== EARLY_SEASON ? (
 				<ChampionLine
 					tournament={national}
