@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1090,
+		date: "2026-12-06",
+		text: "College: a school's Schedule page now has the month calendar, like a pro team's in a Real Calendar league. Its games show on their dates with results in green or red, and tapping any other night opens that night's college games.",
+	},
+	{
 		n: 1089,
 		date: "2026-12-06",
 		text: "3D games now show 3D heads on every device: each player's head is built around his own face drawing, with a real 3D nose. The flat drawn faces are gone, and so is the 3D Heads choice in Global Settings.",

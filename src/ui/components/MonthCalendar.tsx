@@ -32,7 +32,10 @@ import { NationalTag } from "./NationalTag.tsx";
 // night. Full size on the Schedule page, compact on Daily Schedule and the
 // dashboard.
 
-type TeamInfo = LocalStateUI["teamInfoCache"][number];
+type TeamInfo = Pick<
+	LocalStateUI["teamInfoCache"][number],
+	"abbrev" | "imgURL" | "imgURLSmall" | "name" | "region"
+>;
 
 const WEEKDAYS = [
 	"Sunday",
@@ -177,6 +180,7 @@ const lineText = (abbrev: string | undefined, spread: number) =>
 // or @, and the score - or before tip-off, the line. A game played green if
 // the team won, red if it lost; a day with no game just the date, faded.
 const TeamDay = ({
+	college,
 	compact,
 	date,
 	game,
@@ -188,6 +192,8 @@ const TeamDay = ({
 	teams,
 	tid,
 }: {
+	// A school's: its nights open the college Daily Schedule.
+	college: boolean;
 	compact: boolean;
 	date: string;
 	game: CalendarGame | undefined;
@@ -198,10 +204,16 @@ const TeamDay = ({
 	season: number;
 	// The next game's line, home's (see TopBarDay).
 	spread: number | undefined;
-	teams: TeamInfo[];
+	teams: Record<number, TeamInfo | undefined>;
 	tid: number;
 }) => {
 	const dayNum = Number(date.slice(8));
+	const dayUrl = (day: number) =>
+		helpers.leagueUrl(
+			college
+				? ["daily_schedule", season, day, "all", "college"]
+				: ["daily_schedule", season, day],
+		);
 
 	if (!game) {
 		return (
@@ -209,7 +221,7 @@ const TeamDay = ({
 				{nightDay !== undefined ? (
 					<a
 						className="lc-cover"
-						href={helpers.leagueUrl(["daily_schedule", season, nightDay])}
+						href={dayUrl(nightDay)}
 						aria-label={`Games on ${formatGameDate(date, "full")}`}
 					/>
 				) : null}
@@ -237,7 +249,7 @@ const TeamDay = ({
 				game.gid,
 			])
 		: game.day !== undefined
-			? helpers.leagueUrl(["daily_schedule", season, game.day])
+			? dayUrl(game.day)
 			: game.planned
 				? helpers.leagueUrl(["playoffs", season])
 				: undefined;
@@ -596,6 +608,7 @@ const MonthSwipe = ({
 
 export const MonthCalendar = ({
 	className,
+	college = false,
 	compact = false,
 	games,
 	keyDates,
@@ -604,10 +617,13 @@ export const MonthCalendar = ({
 	plain = false,
 	season,
 	selected,
+	teams,
 	tid,
 	today,
 }: {
 	className?: string;
+	// A school's calendar (see TeamDay).
+	college?: boolean;
 	compact?: boolean;
 	games: CalendarGame[];
 	keyDates: CalendarKeyDate[];
@@ -620,6 +636,8 @@ export const MonthCalendar = ({
 	season: number;
 	// The night a page is showing, like Daily Schedule's day.
 	selected?: string;
+	// Teams not in teamInfoCache (schools), by tid.
+	teams?: Record<number, TeamInfo>;
 	tid: number | "all";
 	today: string | undefined;
 }) => {
@@ -819,6 +837,7 @@ export const MonthCalendar = ({
 					data-sim-time={simTime}
 				>
 					<TeamDay
+						college={college}
 						compact={compact}
 						date={date}
 						game={game}
@@ -827,7 +846,7 @@ export const MonthCalendar = ({
 						playoffGame={game ? playoffGameNumbers.get(game.gid) : undefined}
 						season={season}
 						spread={game ? spreads.get(game.gid) : undefined}
-						teams={teamInfoCache}
+						teams={teams ?? teamInfoCache}
 						tid={tid}
 					/>
 				</td>
