@@ -105,6 +105,7 @@ const PlayerList = ({
 // The college level's school picker (/new_team/college) is this page too,
 // the schools as its teams.
 const NewTeam = ({
+	carousel,
 	college: schools,
 	schoolUserTid,
 	confs,
@@ -187,7 +188,14 @@ const NewTeam = ({
 
 	let title;
 	if (schools) {
-		title = schoolUserTid === undefined ? "Pick a School" : "Switch School";
+		title =
+			carousel === "fired"
+				? "Pick a New School"
+				: carousel === "offers"
+					? "Job Offers"
+					: schoolUserTid === undefined
+						? "Pick a School"
+						: "Switch School";
 	} else if (expansion && disabled) {
 		title = "Pick an Expansion Team";
 	} else if (expansion) {
@@ -218,6 +226,18 @@ const NewTeam = ({
 		);
 	}
 
+	if (schools && carousel === "locked") {
+		return (
+			<div>
+				<h2>Error</h2>
+				<p>
+					You cannot switch to a new school now unless you enable{" "}
+					<a href={helpers.leagueUrl(["god_mode"])}>God Mode</a>.
+				</p>
+			</div>
+		);
+	}
+
 	if (!schools && phase === PHASE.RESIGN_PLAYERS) {
 		return (
 			<div>
@@ -232,8 +252,34 @@ const NewTeam = ({
 
 	let message;
 	if (schools) {
-		message =
-			schoolUserTid === undefined ? <p>Pick the school you coach.</p> : null;
+		if (carousel === "fired") {
+			message = (
+				<p>
+					After you were fired, your agent tried to get you job offers from
+					other schools. Unfortunately, he was only able to secure offers from
+					some of the smallest programs in the country. Are you interested in
+					coaching any of these schools?
+				</p>
+			);
+		} else if (carousel === "offers") {
+			message = (
+				<p>
+					You've had so much success that some other schools are interested in
+					hiring you to be their head coach. Accept an offer below, or ignore
+					this to continue with your current school.
+				</p>
+			);
+		} else if (schoolUserTid === undefined) {
+			message = <p>Pick the school you coach.</p>;
+		} else {
+			message = (
+				<p>
+					Because you're in{" "}
+					<a href={helpers.leagueUrl(["god_mode"])}>God Mode</a>, you can coach
+					any school.
+				</p>
+			);
+		}
 	} else if (expansion) {
 		if (disabled) {
 			message = (
@@ -300,7 +346,15 @@ const NewTeam = ({
 	let submitText;
 	if (schools) {
 		submitText =
-			schoolUserTid === undefined ? "Coach This School" : "Switch School";
+			carousel === "fired"
+				? "Accept New Job"
+				: carousel === "offers"
+					? tid === schoolUserTid
+						? "Turn Down Job Offers"
+						: "Accept New Job"
+					: schoolUserTid === undefined
+						? "Coach This School"
+						: "Switch School";
 	} else if (expansion) {
 		submitText = "Continue With Expansion Draft";
 	} else if (godMode) {
@@ -329,7 +383,9 @@ const NewTeam = ({
 							<option key={t.tid} value={t.tid}>
 								{(expansion || otherTeamsWantToHire) && t.tid === userTid
 									? `Stay with my current team in ${t.region}`
-									: `${t.region} ${t.name}`}
+									: carousel === "offers" && t.tid === schoolUserTid
+										? `Stay with my current school, ${t.region}`
+										: `${t.region} ${t.name}`}
 							</option>
 						);
 					})}

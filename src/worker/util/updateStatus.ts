@@ -4,6 +4,7 @@ import g from "./g.ts";
 import local from "./local.ts";
 import { toUI } from "./toUI.ts";
 import { helpers } from "./index.ts";
+import { collegeCarouselState } from "./collegeCarouselState.ts";
 
 const updateStatusIfNew = (statusText: string) => {
 	if (statusText !== local.statusText) {
@@ -27,6 +28,8 @@ const updateStatus = async (statusText?: string) => {
 			} else {
 				computedStatusText = "You're fired!";
 			}
+		} else if (collegeCarouselState() === "fired") {
+			computedStatusText = "You're fired!";
 		} else if (g.get("phase") === PHASE.FREE_AGENCY) {
 			computedStatusText = helpers.daysLeft(true);
 		} else if (g.get("phase") === PHASE.DRAFT) {

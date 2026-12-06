@@ -16,6 +16,7 @@ import { idb } from "../db/index.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { isAllStarGame, isTradeDeadline } from "../../common/specialGames.ts";
 import { getLiveGate, nightShown } from "./liveGameGate.ts";
+import { collegeCarouselState } from "./collegeCarouselState.ts";
 
 const updatePlayMenu = async () => {
 	if (__NODE_ENV === "test") {
@@ -137,6 +138,15 @@ const updatePlayMenu = async () => {
 		newTeamGood: {
 			url: helpers.leagueUrl(["new_team"]),
 			label: "Other teams want to hire you!",
+		},
+		// The college coaching carousel (collegeLevel/carousel.ts).
+		newSchool: {
+			url: helpers.leagueUrl(["new_team", "college"]),
+			label: "Try again with a new school",
+		},
+		newSchoolGood: {
+			url: helpers.leagueUrl(["new_team", "college"]),
+			label: "Other schools want to hire you!",
 		},
 		seasonSummary: {
 			url: helpers.leagueUrl(["history"]),
@@ -331,6 +341,15 @@ const updatePlayMenu = async () => {
 		keys = ["day", "week", "untilPreseason"];
 	}
 
+	// College job offers, from the national title game to the pro draft.
+	const carousel = collegeCarouselState();
+	if (
+		carousel === "offers" &&
+		(phase === PHASE.PLAYOFFS || phase === PHASE.DRAFT_LOTTERY)
+	) {
+		keys.push("newSchoolGood");
+	}
+
 	// (And nothing the season's end brought: the owner's message, a summary
 	// of the season, a new job, all made at the tip-off of its last game.)
 	const unreadMessage = !phaseHeld && (await lock.unreadMessage());
@@ -370,6 +389,11 @@ const updatePlayMenu = async () => {
 	// If there is an unread message, it's from the owner saying the player is fired, so let the user see that first.
 	if (g.get("gameOver") && !unreadMessage && !phaseHeld) {
 		keys = ["newTeam", "newLeague"];
+	}
+
+	// Fired as a school's coach: a new school first, as BBGM's game over.
+	if (carousel === "fired" && !unreadMessage && !phaseHeld) {
+		keys = ["newSchool", "newLeague"];
 	}
 
 	if (local.autoPlayUntil) {

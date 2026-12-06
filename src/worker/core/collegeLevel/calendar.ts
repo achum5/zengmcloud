@@ -112,343 +112,674 @@ export const collegeCalendar = (season: number): CollegeCalendar => {
 
 // CONFERENCE PROFILES
 
-// A conference's two game nights a week: [midweek nights, weekend nights],
-// each night with its share. Every pattern leaves a night off between games
-// except the Ivy's Friday/Saturday weekends, as the real one does.
-type Nights = [number, number][];
-export type ConfPattern =
-	| "tueSat"
-	| "wedSat"
-	| "thuSat"
-	| "monSat"
-	| "friSun"
-	| "ivy";
-export const PATTERNS: Record<ConfPattern, [Nights, Nights]> = {
-	// Tue/Wed (a few Thu) and Sat (some Sun): the power leagues' TV nights.
-	tueSat: [
-		[
-			[2, 0.45],
-			[3, 0.4],
-			[4, 0.15],
-		],
-		[
-			[6, 0.75],
-			[0, 0.25],
-		],
-	],
-	wedSat: [
-		[
-			[3, 0.65],
-			[2, 0.2],
-			[4, 0.15],
-		],
-		[
-			[6, 0.85],
-			[0, 0.15],
-		],
-	],
-	thuSat: [
-		[
-			[4, 0.85],
-			[3, 0.15],
-		],
-		[
-			[6, 0.9],
-			[0, 0.1],
-		],
-	],
-	monSat: [
-		[
-			[1, 0.85],
-			[2, 0.15],
-		],
-		[[6, 1]],
-	],
-	friSun: [
-		[
-			[5, 0.8],
-			[4, 0.2],
-		],
-		[
-			[0, 0.7],
-			[6, 0.3],
-		],
-	],
-	ivy: [[[5, 1]], [[6, 1]]],
-};
-
-// When league play starts: two (or one) games the first week of December
-// and the rest from the end of December (Big Ten style), mid-December (Big
-// East), the last days of December, or the first days of January.
-export type ConfStart = "earlyDec" | "midDec" | "lateDec" | "newYear";
-
+// Each conference's league season, measured from the real 2025-26 one it
+// stands for (every Division I game of 2024-25 and 2025-26 from ESPN's
+// schedule data; the audit tools are in /mnt/project-files/college/calendar/):
+// - games: league games per school
+// - early: league rounds before Christmas, each round's nights as days from
+//   Thanksgiving (so a Tuesday stays a Tuesday): the Big Ten's two in the
+//   first weeks of December, the Big East's two the week before Christmas
+// - start: when the rest begins, about New Year's Day + start
+// - end: its last night, days from Selection Sunday (the Saturday a week
+//   before for the power leagues, the last Saturday of February for most
+//   low-majors, a Monday for the Sat/Mon leagues...)
+// - weeks: the league's two nights a week as real schedules have them,
+//   [first weekday, second weekday, share] (0 Sunday): Tue/Sat and Wed/Sat
+//   for the SEC, Wed/Sun and Thu/Sun for the American, Thu/Sat out West,
+//   Mon/Sat for the SWAC, Fri/Sun for the MAAC, the Ivy's Fri/Sat
+// - single: the night of a week with one league game
+// - pods: travel partners (Big Sky, SWAC, Southland, OVC, Conference USA,
+//   Ivy, ASUN): two schools visit two others on one trip, the first of these
+//   nights at one and the second at the other, then swap
+// - field (0 = everyone), days (its nights, days from Selection Sunday)
+//   and campus (rounds at the higher seed's floor) of its tournament.
 export type ConfProfile = {
-	// Conference games each school plays (never more than a double round
-	// robin).
 	games: number;
-	start: ConfStart;
-	// League games in early December (start "earlyDec").
-	earlyGames?: number;
-	pattern: ConfPattern;
-	// The tournament: how many teams (0 = all), its round nights as days
-	// from Selection Sunday (first round first; if the bracket has a
-	// different number of rounds they're spread from the first to the
-	// last), and how many rounds the higher seed hosts.
+	early?: number[][];
+	start: number;
+	end: number;
+	weeks: [number, number, number][];
+	single?: [number, number][];
+	pods?: [number, number];
 	field: number;
 	days: number[];
-	campusRounds?: number;
+	campus?: number;
 };
 
-// The real 2025-26 leagues, by the built-in conference each stands for.
 const PROFILES: Record<string, ConfProfile> = {
+	// 18 schools
 	ACC: {
-		games: 20,
-		start: "earlyDec",
-		earlyGames: 1,
-		pattern: "tueSat",
+		games: 18,
+		start: -1,
+		end: -8,
+		weeks: [
+			[3, 6, 0.49],
+			[2, 6, 0.43],
+			[1, 6, 0.08],
+		],
+		single: [
+			[6, 0.9],
+			[2, 0.1],
+		],
 		field: 15,
 		days: [-5, -4, -3, -2, -1],
 	},
+	// 18 schools
 	B1G: {
 		games: 20,
-		start: "earlyDec",
-		earlyGames: 2,
-		pattern: "tueSat",
-		field: 15,
-		days: [-4, -3, -2, -1, 0],
+		early: [
+			[5, 6, 9],
+			[9, 12, 13, 16],
+		],
+		start: 2,
+		end: -7,
+		weeks: [
+			[3, 6, 0.28],
+			[2, 6, 0.24],
+			[4, 0, 0.15],
+			[3, 0, 0.12],
+			[2, 0, 0.12],
+			[2, 5, 0.09],
+		],
+		single: [
+			[6, 0.41],
+			[5, 0.29],
+			[3, 0.1],
+			[0, 0.09],
+			[4, 0.06],
+			[2, 0.05],
+		],
+		field: 0,
+		days: [-5, -4, -3, -2, -1, 0],
 	},
+	// 16 schools
 	B12: {
 		games: 18,
-		start: "newYear",
-		pattern: "tueSat",
+		start: 2,
+		end: -8,
+		weeks: [
+			[2, 6, 0.46],
+			[3, 6, 0.34],
+			[1, 6, 0.11],
+			[2, 0, 0.05],
+			[3, 0, 0.04],
+		],
+		single: [[6, 1.0]],
 		field: 0,
 		days: [-5, -4, -3, -2, -1],
 	},
+	// 16 schools
 	SEC: {
 		games: 18,
-		start: "newYear",
-		pattern: "tueSat",
+		start: 2,
+		end: -8,
+		weeks: [
+			[2, 6, 0.52],
+			[3, 6, 0.48],
+		],
+		single: [[6, 1.0]],
 		field: 0,
 		days: [-4, -3, -2, -1, 0],
 	},
+	// 11 schools
 	BE: {
 		games: 20,
-		start: "midDec",
-		pattern: "wedSat",
+		early: [
+			[16, 19, 20],
+			[22, 23, 24, 26],
+		],
+		start: -1,
+		end: -8,
+		weeks: [
+			[3, 6, 0.49],
+			[2, 6, 0.28],
+			[2, 5, 0.12],
+			[2, 0, 0.06],
+			[3, 0, 0.05],
+		],
+		single: [
+			[6, 0.41],
+			[3, 0.36],
+			[2, 0.13],
+			[5, 0.1],
+		],
 		field: 0,
 		days: [-4, -3, -2, -1],
 	},
+	// 13 schools
 	AAC: {
 		games: 18,
-		start: "lateDec",
-		pattern: "wedSat",
-		field: 0,
+		start: -1,
+		end: -7,
+		weeks: [
+			[3, 0, 0.4],
+			[3, 6, 0.25],
+			[4, 0, 0.21],
+			[2, 6, 0.06],
+			[2, 0, 0.05],
+			[3, 5, 0.03],
+		],
+		single: [
+			[0, 0.29],
+			[6, 0.27],
+			[3, 0.26],
+			[4, 0.12],
+			[5, 0.06],
+		],
+		field: 10,
 		days: [-4, -3, -2, -1, 0],
 	},
+	// 14 schools
 	A10: {
 		games: 18,
-		start: "lateDec",
-		pattern: "wedSat",
+		start: -1,
+		end: -8,
+		weeks: [
+			[3, 6, 0.57],
+			[2, 6, 0.2],
+			[2, 5, 0.18],
+			[3, 0, 0.05],
+		],
+		single: [
+			[3, 0.46],
+			[6, 0.33],
+			[2, 0.12],
+			[5, 0.08],
+		],
 		field: 0,
 		days: [-4, -3, -2, -1, 0],
 	},
+	// 12 schools
 	MWC: {
 		games: 20,
-		start: "lateDec",
-		pattern: "tueSat",
+		early: [[20, 23]],
+		start: -2,
+		end: -8,
+		weeks: [
+			[2, 6, 0.61],
+			[3, 6, 0.25],
+			[2, 5, 0.14],
+		],
+		single: [
+			[6, 0.71],
+			[2, 0.13],
+			[3, 0.09],
+			[5, 0.07],
+		],
 		field: 0,
 		days: [-4, -3, -2, -1],
 	},
+	// 12 schools
 	WCC: {
 		games: 18,
-		start: "lateDec",
-		pattern: "thuSat",
+		start: -4,
+		end: -15,
+		weeks: [
+			[3, 6, 0.59],
+			[4, 6, 0.37],
+			[2, 6, 0.04],
+		],
+		single: [
+			[6, 0.47],
+			[0, 0.22],
+			[4, 0.14],
+			[3, 0.11],
+			[2, 0.06],
+		],
 		field: 0,
-		days: [-10, -9, -8, -6, -5],
+		days: [-10, -9, -8, -7, -6, -5],
 	},
+	// 11 schools
 	MVC: {
 		games: 20,
-		start: "earlyDec",
-		earlyGames: 2,
-		pattern: "wedSat",
+		early: [
+			[16, 19, 20, 21],
+			[21, 24],
+		],
+		start: -3,
+		end: -14,
+		weeks: [
+			[3, 6, 0.59],
+			[2, 6, 0.14],
+			[3, 0, 0.13],
+			[2, 5, 0.1],
+			[2, 0, 0.04],
+		],
+		single: [
+			[0, 0.33],
+			[3, 0.23],
+			[6, 0.23],
+			[2, 0.2],
+		],
 		field: 0,
 		days: [-10, -9, -8, -7],
 	},
+	// 12 schools
 	CUSA: {
-		games: 18,
-		start: "lateDec",
-		pattern: "thuSat",
-		field: 0,
-		days: [-5, -4, -2, -1],
+		games: 20,
+		start: -3,
+		end: -8,
+		weeks: [
+			[4, 6, 0.67],
+			[3, 6, 0.29],
+			[5, 0, 0.04],
+		],
+		single: [
+			[6, 0.74],
+			[5, 0.16],
+			[0, 0.11],
+		],
+		pods: [4, 6],
+		field: 10,
+		days: [-5, -4, -3, -2, -1],
 	},
+	// 14 schools
 	SBC: {
 		games: 18,
-		start: "lateDec",
-		pattern: "thuSat",
+		early: [[20, 21, 23]],
+		start: -1,
+		end: -16,
+		weeks: [
+			[4, 6, 0.53],
+			[3, 6, 0.34],
+			[2, 5, 0.09],
+			[3, 5, 0.05],
+		],
+		single: [
+			[3, 0.63],
+			[6, 0.25],
+			[4, 0.12],
+		],
 		field: 0,
-		days: [-12, -11, -9, -7, -6],
+		days: [-12, -11, -10, -9, -8, -7, -6],
 	},
+	// 13 schools
 	MAC: {
 		games: 18,
-		start: "newYear",
-		pattern: "tueSat",
+		start: -2,
+		end: -9,
+		weeks: [
+			[2, 6, 0.58],
+			[2, 5, 0.35],
+			[3, 6, 0.06],
+		],
+		single: [
+			[2, 0.55],
+			[6, 0.33],
+			[5, 0.12],
+		],
 		field: 8,
 		days: [-3, -2, -1],
 	},
+	// 11 schools
 	BW: {
 		games: 20,
-		start: "newYear",
-		pattern: "thuSat",
+		early: [[7], [9]],
+		start: 0,
+		end: -8,
+		weeks: [[4, 6, 1.0]],
+		single: [
+			[6, 0.5],
+			[4, 0.5],
+		],
 		field: 8,
-		days: [-3, -2, -1],
+		days: [-4, -3, -2, -1],
 	},
+	// 7 schools
 	WAC: {
-		games: 12,
-		start: "newYear",
-		pattern: "thuSat",
+		games: 18,
+		start: -3,
+		end: -8,
+		weeks: [
+			[4, 6, 0.94],
+			[3, 6, 0.06],
+		],
+		single: [
+			[6, 0.5],
+			[4, 0.42],
+			[3, 0.08],
+		],
 		field: 0,
-		days: [-4, -2, -1],
+		days: [-4, -3, -2, -1],
 	},
+	// 10 schools
 	BSKY: {
 		games: 18,
-		start: "lateDec",
-		pattern: "thuSat",
+		start: 0,
+		end: -13,
+		weeks: [
+			[4, 6, 0.94],
+			[1, 6, 0.06],
+		],
+		single: [
+			[6, 0.58],
+			[1, 0.42],
+		],
+		pods: [4, 6],
 		field: 0,
-		days: [-8, -7, -5, -4],
+		days: [-8, -7, -6, -5, -4],
 	},
+	// 9 schools
 	SUM: {
 		games: 16,
-		start: "lateDec",
-		pattern: "thuSat",
-		field: 8,
-		days: [-11, -8, -7],
+		start: 0,
+		end: -15,
+		weeks: [
+			[4, 6, 0.63],
+			[3, 6, 0.29],
+			[4, 0, 0.05],
+			[3, 0, 0.04],
+		],
+		single: [
+			[6, 0.48],
+			[3, 0.29],
+			[4, 0.23],
+		],
+		field: 0,
+		days: [-11, -10, -9, -8, -7],
 	},
+	// 11 schools
 	HOR: {
 		games: 20,
-		start: "earlyDec",
-		earlyGames: 2,
-		pattern: "thuSat",
+		early: [
+			[6, 7],
+			[9, 10],
+			[14, 17, 20, 24],
+		],
+		start: -3,
+		end: -15,
+		weeks: [
+			[3, 6, 0.36],
+			[5, 0, 0.21],
+			[4, 6, 0.2],
+			[4, 0, 0.14],
+			[3, 0, 0.09],
+		],
+		single: [
+			[3, 0.26],
+			[0, 0.25],
+			[4, 0.21],
+			[6, 0.17],
+			[5, 0.11],
+		],
 		field: 0,
-		days: [-11, -9, -6, -5],
-		campusRounds: 2,
+		days: [-13, -12, -11, -7, -6, -5],
+		campus: 2,
 	},
+	// 12 schools
 	ASUN: {
 		games: 18,
-		start: "newYear",
-		pattern: "thuSat",
+		start: 0,
+		end: -15,
+		weeks: [
+			[4, 6, 0.64],
+			[3, 6, 0.28],
+			[1, 3, 0.04],
+			[2, 4, 0.04],
+		],
+		single: [
+			[4, 0.5],
+			[3, 0.5],
+		],
+		pods: [4, 6],
 		field: 0,
 		days: [-11, -9, -8, -7],
 	},
+	// 12 schools
 	SLC: {
-		games: 20,
-		start: "earlyDec",
-		earlyGames: 2,
-		pattern: "monSat",
+		games: 22,
+		early: [
+			[4, 6, 8, 9, 10, 11],
+			[15, 16, 18, 19, 20],
+		],
+		start: -3,
+		end: -13,
+		weeks: [
+			[1, 6, 0.91],
+			[2, 6, 0.09],
+		],
+		single: [
+			[1, 0.78],
+			[6, 0.22],
+		],
+		pods: [6, 1],
 		field: 8,
-		days: [-7, -5, -4],
+		days: [-7, -6, -5, -4],
 	},
+	// 12 schools
 	SWAC: {
 		games: 18,
-		start: "newYear",
-		pattern: "monSat",
-		field: 8,
-		days: [-4, -2, -1],
+		start: 2,
+		end: -10,
+		weeks: [
+			[1, 6, 0.81],
+			[4, 6, 0.08],
+			[2, 4, 0.07],
+			[2, 6, 0.04],
+		],
+		single: [
+			[6, 0.83],
+			[1, 0.09],
+			[4, 0.08],
+		],
+		pods: [6, 1],
+		field: 0,
+		days: [-6, -5, -4, -3, -2, -1],
 	},
+	// 8 schools
 	MEAC: {
 		games: 14,
-		start: "newYear",
-		pattern: "monSat",
+		start: 2,
+		end: -10,
+		weeks: [
+			[1, 6, 0.68],
+			[1, 4, 0.26],
+			[3, 6, 0.06],
+		],
+		single: [
+			[6, 0.87],
+			[1, 0.13],
+		],
 		field: 0,
-		days: [-3, -2, -1],
+		days: [-4, -3, -2, -1],
 	},
+	// 13 schools
 	CAA: {
 		games: 18,
-		start: "newYear",
-		pattern: "thuSat",
+		start: -3,
+		end: -12,
+		weeks: [
+			[4, 6, 0.92],
+			[4, 0, 0.04],
+			[1, 6, 0.04],
+		],
+		single: [
+			[4, 0.6],
+			[2, 0.22],
+			[6, 0.18],
+		],
 		field: 0,
 		days: [-9, -8, -7, -6, -5],
 	},
+	// 10 schools
 	PAT: {
 		games: 18,
-		start: "newYear",
-		pattern: "wedSat",
+		start: -1,
+		end: -15,
+		weeks: [
+			[3, 6, 0.77],
+			[1, 6, 0.1],
+			[3, 0, 0.09],
+			[4, 0, 0.04],
+		],
 		field: 0,
 		days: [-12, -10, -7, -4],
-		campusRounds: 4,
+		campus: 4,
 	},
-	IVY: { games: 14, start: "newYear", pattern: "ivy", field: 4, days: [-1, 0] },
+	// 8 schools
+	IVY: {
+		games: 14,
+		start: 4,
+		end: -8,
+		weeks: [
+			[5, 6, 0.66],
+			[1, 6, 0.34],
+		],
+		single: [
+			[6, 0.81],
+			[5, 0.19],
+		],
+		pods: [5, 6],
+		field: 4,
+		days: [-1, 0],
+	},
+	// 13 schools
 	MAAC: {
 		games: 20,
-		start: "earlyDec",
-		earlyGames: 2,
-		pattern: "friSun",
+		early: [
+			[6, 7, 8],
+			[8, 10],
+		],
+		start: -3,
+		end: -14,
+		weeks: [
+			[5, 0, 0.68],
+			[4, 6, 0.26],
+			[3, 6, 0.06],
+		],
+		single: [
+			[0, 0.32],
+			[5, 0.32],
+			[6, 0.18],
+			[3, 0.13],
+			[4, 0.05],
+		],
 		field: 10,
-		days: [-5, -4, -2, -1],
+		days: [-10, -9, -8, -7, -5],
 	},
+	// 10 schools
 	NEC: {
-		games: 16,
-		start: "lateDec",
-		pattern: "thuSat",
+		games: 18,
+		start: 1,
+		end: -15,
+		weeks: [
+			[4, 6, 0.71],
+			[5, 0, 0.2],
+			[1, 5, 0.09],
+		],
+		single: [
+			[6, 0.92],
+			[4, 0.08],
+		],
 		field: 8,
 		days: [-11, -8, -5],
-		campusRounds: 3,
+		campus: 3,
 	},
+	// 11 schools
 	OVC: {
 		games: 20,
-		start: "midDec",
-		pattern: "thuSat",
+		early: [
+			[9, 19, 21],
+			[21, 23, 25],
+		],
+		start: 0,
+		end: -15,
+		weeks: [
+			[4, 6, 0.82],
+			[2, 4, 0.09],
+			[2, 6, 0.08],
+		],
+		single: [
+			[4, 0.5],
+			[2, 0.25],
+			[6, 0.25],
+		],
+		pods: [4, 6],
 		field: 8,
-		days: [-11, -9, -8],
+		days: [-11, -10, -9, -8],
 	},
+	// 10 schools
 	SOCON: {
 		games: 18,
-		start: "lateDec",
-		pattern: "wedSat",
+		start: -1,
+		end: -15,
+		weeks: [
+			[3, 6, 0.69],
+			[4, 6, 0.22],
+			[4, 0, 0.05],
+			[3, 0, 0.03],
+		],
+		single: [[3, 1.0]],
 		field: 0,
 		days: [-9, -8, -7, -6],
 	},
+	// 9 schools
 	BSO: {
 		games: 16,
-		start: "newYear",
-		pattern: "wedSat",
+		start: -1,
+		end: -15,
+		weeks: [
+			[3, 6, 0.58],
+			[4, 6, 0.37],
+			[3, 5, 0.05],
+		],
+		single: [
+			[6, 0.44],
+			[3, 0.33],
+			[4, 0.23],
+		],
 		field: 0,
-		days: [-11, -10, -8, -7],
+		days: [-11, -9, -8, -7],
 	},
+	// 9 schools
 	AE: {
 		games: 16,
-		start: "newYear",
-		pattern: "thuSat",
+		start: 2,
+		end: -12,
+		weeks: [[4, 6, 1.0]],
+		single: [
+			[6, 0.43],
+			[4, 0.34],
+			[2, 0.23],
+		],
 		field: 8,
 		days: [-8, -5, -1],
-		campusRounds: 3,
+		campus: 3,
 	},
 };
 
 const BUILT_IN_CONF_ABBREVS = COLLEGE_CONFERENCES.map((conf) => conf.abbrev);
 
 // A conference's profile: its built-in one (by cid, whatever it's been
-// renamed to), else one by its tier and size. Conference games are kept to
-// what its size allows (realignment grows and shrinks conferences), and
-// never fewer than a round robin.
+// renamed to), else one by its tier and size. League games are kept to what
+// its size allows (realignment grows and shrinks conferences: never fewer
+// than a round robin, never more than three times through), and travel
+// partners only for an even number of schools playing everyone twice or
+// fewer.
 export const confProfile = (
 	conf: Pick<CollegeConf, "cid" | "tier"> | undefined,
 	numTeams: number,
 ): ConfProfile => {
 	const key = conf ? BUILT_IN_CONF_ABBREVS[conf.cid] : undefined;
 	const tier = conf?.tier ?? 3;
-	const base: ConfProfile = (key !== undefined ? PROFILES[key] : undefined) ?? {
-		games: numTeams >= 17 ? 20 : numTeams >= 12 ? 18 : 2 * (numTeams - 1),
-		start: tier <= 2 ? "lateDec" : "newYear",
-		pattern: tier <= 2 ? "tueSat" : "thuSat",
-		field: 0,
-		days: tier <= 2 ? [-4, -3, -2, -1, 0] : [-11, -10, -9, -8, -7],
-	};
-	// (At least everyone once: a conference grown by realignment plays a
-	// full round robin.)
-	return {
-		...base,
-		games: Math.max(numTeams - 1, Math.min(base.games, 2 * (numTeams - 1)), 0),
-	};
+	const base: ConfProfile =
+		(key !== undefined ? PROFILES[key] : undefined) ??
+		(tier <= 2 ? PROFILES.A10! : tier === 3 ? PROFILES.SUM! : PROFILES.NEC!);
+	const games = Math.max(
+		numTeams - 1,
+		Math.min(base.games, 3 * (numTeams - 1)),
+		0,
+	);
+	const out: ConfProfile = { ...base, games };
+	if (
+		out.pods &&
+		(numTeams < 6 ||
+			(numTeams % 2 === 1 && games !== 2 * (numTeams - 1)) ||
+			games > 2 * (numTeams - 1))
+	) {
+		delete out.pods;
+	}
+	return out;
 };
 
 // Rounds of a conference tournament of n teams: up to 8 a normal bracket
@@ -458,26 +789,50 @@ export const confProfile = (
 export const confTourneyRounds = (n: number) =>
 	n <= 1 ? 0 : n <= 8 ? Math.ceil(Math.log2(n)) : 3 + Math.ceil((n - 8) / 4);
 
-// The nights of a conference tournament with this many rounds.
+// The nights of a conference tournament with this many rounds, each round's
+// [first half of the bracket, second half]: when it has more nights than
+// rounds, its early rounds are split over two nights in a row (the SWAC's
+// first round Monday and Tuesday, its quarterfinals Wednesday and Thursday);
+// with fewer, the later rounds on its last nights and the earlier ones
+// spread before them.
 export const confTourneyDays = (
 	calendar: CollegeCalendar,
-	profile: ConfProfile,
+	profile: Pick<ConfProfile, "days">,
 	numRounds: number,
-) => {
+): [number, number][] => {
 	const ss = calendar.selectionSunday;
 	const days = profile.days;
-	if (numRounds <= 0) {
+	if (numRounds <= 0 || days.length === 0) {
 		return [];
 	}
-	if (days.length === numRounds) {
-		return days.map((d) => ss + d);
+	let groups = days.map((d) => [ss + d]);
+	while (groups.length > numRounds) {
+		const pairable = (j: number, nextNight: boolean) =>
+			groups[j]!.length === 1 &&
+			groups[j + 1]!.length === 1 &&
+			(!nextNight || groups[j + 1]![0]! - groups[j]![0]! === 1);
+		let i = groups.findIndex(
+			(_, j) => j < groups.length - 1 && pairable(j, true),
+		);
+		if (i < 0) {
+			i = groups.findIndex(
+				(_, j) => j < groups.length - 1 && pairable(j, false),
+			);
+		}
+		if (i < 0) {
+			groups = groups.slice(groups.length - numRounds);
+			break;
+		}
+		groups.splice(i, 2, [groups[i]![0]!, groups[i + 1]![0]!]);
+	}
+	if (groups.length === numRounds) {
+		return groups.map((g) => [g[0]!, g.at(-1)!]);
 	}
 	const first = days[0]!;
 	const last = days.at(-1)!;
 	if (numRounds === 1) {
-		return [ss + last];
+		return [[ss + last, ss + last]];
 	}
-	// Later rounds on the last nights, earlier ones spread before them.
 	const out: number[] = [];
 	for (let i = 0; i < numRounds; i++) {
 		const back = numRounds - 1 - i;
@@ -492,5 +847,5 @@ export const confTourneyDays = (
 	for (let i = 1; i < out.length; i++) {
 		out[i] = Math.max(out[i]!, out[i - 1]! + 1);
 	}
-	return out;
+	return out.map((d) => [d, d]);
 };

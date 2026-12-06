@@ -1,4 +1,5 @@
 import { collegeOffseasonTick } from "../collegeLevel/index.ts";
+import { expireJobOffers } from "../collegeLevel/carousel.ts";
 import { draft, league } from "../index.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
@@ -12,6 +13,8 @@ const newPhaseDraft = async (conditions: Conditions): Promise<PhaseReturn> => {
 
 	// A round of the college level's transfer portal.
 	await collegeOffseasonTick();
+	// College job offers not taken run out, as BBGM's do.
+	await expireJobOffers();
 
 	// Kill off old retired players (done here since not much else happens in this phase change, so making it a little
 	// slower is fine). For performance reasons, this assumes that any player drafted more than 110 years ago is dead

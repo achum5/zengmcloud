@@ -29,6 +29,132 @@ const getMoodScore = (total: number, deltas: boolean = false) => {
 	return 0;
 };
 
+// The owner's annual evaluation, BBGM's: the letter's lines from his mood
+// (currentMood, this season's change in deltas/cappedDeltas), whether you're
+// fired (a Total of -1 or less once he's judging you), and how likely other
+// teams are to want you. `college`: a school's athletic director's letter to
+// its coach (collegeLevel/carousel.ts), in his words.
+export const ownerEvaluation = (
+	currentMood: OwnerMood,
+	deltas: OwnerMood,
+	cappedDeltas: OwnerMood,
+	{
+		judged,
+		godMode,
+		college = false,
+	}: {
+		// Past the grace period: his mood counts.
+		judged: boolean;
+		godMode: boolean;
+		college?: boolean;
+	},
+) => {
+	let m = "";
+	const currentTotal =
+		currentMood.wins + currentMood.playoffs + currentMood.money;
+	const fired = currentTotal <= -1 && judged && !godMode;
+
+	if (!fired) {
+		let overall;
+
+		if (!judged) {
+			overall = "It's too early to judge you.";
+		} else if (godMode) {
+			overall = "You're using God Mode, so who cares what I think?";
+		} else {
+			overall = moodTexts[getMoodScore(currentTotal)];
+		}
+
+		const deltasTotal = deltas.wins + deltas.playoffs + deltas.money;
+		const deltasMoodScore = getMoodScore(deltasTotal, true);
+		const cappedDeltasTotal =
+			cappedDeltas.wins + cappedDeltas.playoffs + cappedDeltas.money;
+		const cappedDeltasMoodScore = getMoodScore(cappedDeltasTotal, true); // Average the capped and uncapped scores, unless perfect
+
+		const avgMoodScore =
+			currentTotal >= 2.99
+				? deltasMoodScore
+				: Math.round((deltasMoodScore + cappedDeltasMoodScore) / 2);
+		const thisYear = moodTexts[avgMoodScore];
+		let text;
+
+		if (currentTotal >= 0) {
+			if (deltas.playoffs >= 0 && deltas.wins >= 0) {
+				if (deltas.money < 0) {
+					text = `Keep it up on the ${COURT}, but I need more money.`;
+				} else {
+					text = "Keep it up.";
+				}
+			} else {
+				text = "Hopefully you'll win some more games next season.";
+
+				if (deltas.money < 0) {
+					text += " And try to make some more money too!";
+				}
+			}
+		} else if (deltas.playoffs >= 0 && deltas.wins >= 0 && deltas.money >= 0) {
+			text = "Keep it up.";
+		} else if (deltas.playoffs < 0 && deltas.money < 0) {
+			text = "Somehow you need to win more and make more money.";
+		} else if (deltas.playoffs < 0) {
+			text = "Win some more games next season.";
+		} else if (deltas.money < 0) {
+			text = "Be careful about losing too much money.";
+		}
+
+		if (judged) {
+			if (currentTotal + deltas.money + deltas.playoffs + deltas.wins < -1) {
+				text = "Another season like that and you're fired!";
+			} else if (
+				currentTotal + 2 * (deltas.money + deltas.playoffs + deltas.wins) <
+				-1
+			) {
+				text = "A couple more seasons like that and you're fired!";
+			}
+		}
+
+		m += `<p>This year: ${thisYear}</p><p>Overall: ${overall}</p>`;
+
+		if (text) {
+			m += `<p>${text}</p>`;
+		}
+	} else {
+		// Fired!
+		if (
+			currentMood.wins < 0 &&
+			currentMood.playoffs < 0 &&
+			currentMood.money < 0
+		) {
+			m += "<p>You've been an all-around disappointment. You're fired.</p>";
+		} else if (
+			currentMood.money < 0 &&
+			currentMood.wins >= 0 &&
+			currentMood.playoffs >= 0
+		) {
+			m += college
+				? "<p>You've won some games, but you're just not making this department enough money. It's not all about wins and losses, dollars matter too. You're fired.</p>"
+				: "<p>You've won some games, but you're just not making me enough profit. It's not all about wins and losses, dollars matter too. You're fired.</p>";
+		} else if (
+			currentMood.money >= 0 &&
+			currentMood.wins < 0 &&
+			currentMood.playoffs < 0
+		) {
+			m += college
+				? `<p>I like that you've made this department some money, but you're not putting a competitive team on the ${COURT}. We need a new direction. You're fired.</p>`
+				: `<p>I like that you've made a nice profit for me, but you're not putting a competitive team on the ${COURT}. We need a new direction. You're fired.</p>`;
+		} else {
+			m += "<p>You're fired.</p>";
+		}
+	}
+
+	return {
+		text: m,
+		fired,
+		// How likely other teams are to want to hire you.
+		wantedProb: fired ? 0 : helpers.bound(currentTotal, 0, 3) / 3,
+	};
+};
+
 export const genMessage = async (
 	deltas: OwnerMood,
 	cappedDeltas: OwnerMood,
@@ -94,112 +220,19 @@ export const genMessage = async (
 			playoffs: 0,
 			wins: 0,
 		};
-		const currentTotal =
-			currentMood.wins + currentMood.playoffs + currentMood.money;
-		fired =
-			currentTotal <= -1 &&
-			g.get("season") >= g.get("gracePeriodEnd") &&
-			!g.get("godMode");
+		const evaluation = ownerEvaluation(currentMood, deltas, cappedDeltas, {
+			judged: g.get("season") >= g.get("gracePeriodEnd"),
+			godMode: g.get("godMode"),
+		});
+		m += evaluation.text;
+		fired = evaluation.fired;
 
 		if (!fired) {
-			let overall;
-
-			if (g.get("season") < g.get("gracePeriodEnd")) {
-				overall = "It's too early to judge you.";
-			} else if (g.get("godMode")) {
-				overall = "You're using God Mode, so who cares what I think?";
-			} else {
-				overall = moodTexts[getMoodScore(currentTotal)];
-			}
-
-			const deltasTotal = deltas.wins + deltas.playoffs + deltas.money;
-			const deltasMoodScore = getMoodScore(deltasTotal, true);
-			const cappedDeltasTotal =
-				cappedDeltas.wins + cappedDeltas.playoffs + cappedDeltas.money;
-			const cappedDeltasMoodScore = getMoodScore(cappedDeltasTotal, true); // Average the capped and uncapped scores, unless perfect
-
-			const avgMoodScore =
-				currentTotal >= 2.99
-					? deltasMoodScore
-					: Math.round((deltasMoodScore + cappedDeltasMoodScore) / 2);
-			const thisYear = moodTexts[avgMoodScore];
-			let text;
-
-			if (currentTotal >= 0) {
-				if (deltas.playoffs >= 0 && deltas.wins >= 0) {
-					if (deltas.money < 0) {
-						text = `Keep it up on the ${COURT}, but I need more money.`;
-					} else {
-						text = "Keep it up.";
-					}
-				} else {
-					text = "Hopefully you'll win some more games next season.";
-
-					if (deltas.money < 0) {
-						text += " And try to make some more money too!";
-					}
-				}
-			} else if (
-				deltas.playoffs >= 0 &&
-				deltas.wins >= 0 &&
-				deltas.money >= 0
-			) {
-				text = "Keep it up.";
-			} else if (deltas.playoffs < 0 && deltas.money < 0) {
-				text = "Somehow you need to win more and make more money.";
-			} else if (deltas.playoffs < 0) {
-				text = "Win some more games next season.";
-			} else if (deltas.money < 0) {
-				text = "Be careful about losing too much money.";
-			}
-
-			if (g.get("season") >= g.get("gracePeriodEnd")) {
-				if (currentTotal + deltas.money + deltas.playoffs + deltas.wins < -1) {
-					text = "Another season like that and you're fired!";
-				} else if (
-					currentTotal + 2 * (deltas.money + deltas.playoffs + deltas.wins) <
-					-1
-				) {
-					text = "A couple more seasons like that and you're fired!";
-				}
-			}
-
-			m += `<p>This year: ${thisYear}</p><p>Overall: ${overall}</p>`;
-
-			if (text) {
-				m += `<p>${text}</p>`;
-			}
-
-			const prob = helpers.bound(currentTotal, 0, 3) / 3;
-			const otherTeamsWantToHire = Math.random() < prob;
+			const otherTeamsWantToHire = Math.random() < evaluation.wantedProb;
 
 			await league.setGameAttributes({
 				otherTeamsWantToHire,
 			});
-		} else {
-			// Fired!
-			if (
-				currentMood.wins < 0 &&
-				currentMood.playoffs < 0 &&
-				currentMood.money < 0
-			) {
-				m += "<p>You've been an all-around disappointment. You're fired.</p>";
-			} else if (
-				currentMood.money < 0 &&
-				currentMood.wins >= 0 &&
-				currentMood.playoffs >= 0
-			) {
-				m +=
-					"<p>You've won some games, but you're just not making me enough profit. It's not all about wins and losses, dollars matter too. You're fired.</p>";
-			} else if (
-				currentMood.money >= 0 &&
-				currentMood.wins < 0 &&
-				currentMood.playoffs < 0
-			) {
-				m += `<p>I like that you've made a nice profit for me, but you're not putting a competitive team on the ${COURT}. We need a new direction. You're fired.</p>`;
-			} else {
-				m += "<p>You're fired.</p>";
-			}
 		}
 	}
 

@@ -15,8 +15,11 @@ export const REFERENCE_LINE_DASHARRAY = "5 5";
 export const LINE_CURVE = d3Curve(curveMonotoneX);
 
 const OwnerMoodsChart = ({
+	boss = "owner",
 	ownerMoods,
 }: {
+	// Who's judging: a school's coach hears from its athletic director.
+	boss?: string;
 	ownerMoods: NonNullable<
 		NonNullable<View<"message">["message"]>["ownerMoods"]
 	>;
@@ -189,7 +192,11 @@ const OwnerMoodsChart = ({
 	return (
 		<div className="position-relative mt-n1" style={{ maxWidth: MAX_WIDTH }}>
 			<HelpPopover
-				title="Owner Mood History"
+				title={
+					boss === "owner"
+						? "Owner Mood History"
+						: "Athletic Director Mood History"
+				}
 				style={{
 					position: "absolute",
 					left: 15,
@@ -198,7 +205,7 @@ const OwnerMoodsChart = ({
 				}}
 			>
 				<p>
-					This plot shows what the owner thinks of you and how that's changed
+					This plot shows what the {boss} thinks of you and how that's changed
 					over time.
 				</p>
 				<p>
@@ -211,7 +218,7 @@ const OwnerMoodsChart = ({
 					individually get you fired. You only get fired based on the
 					combination, which is the <b>Total</b> line.
 				</p>
-				<p>The owner only starts judging you two years after you're hired.</p>
+				<p>The {boss} only starts judging you two years after you're hired.</p>
 			</HelpPopover>
 			<Chart
 				definition={definition}

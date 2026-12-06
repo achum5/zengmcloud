@@ -7,17 +7,30 @@ import type {
 	CollegeScheduleGame,
 	School,
 } from "../../../common/collegeTypes.ts";
+import { COLLEGE_CONFERENCES } from "../../../common/collegeSchools.ts";
+import { cityLocation, findCity } from "../../../common/teamLocation.ts";
 import { g } from "../../util/index.ts";
 import {
 	collegeCalendar,
 	collegeWeekday,
 	confProfile,
-	PATTERNS,
 	type CollegeCalendar,
-	type ConfPattern,
-	type ConfProfile,
 } from "./calendar.ts";
+import {
+	confLastRegularDay,
+	confMainStart,
+	confRounds,
+	leagueSlots,
+	pairKey,
+	podRounds,
+	podSlots,
+	weekShares,
+	type Pair,
+	type Slot,
+} from "./leaguePlay.ts";
 import { collegeRivalries } from "./rivalries.ts";
+
+export { confLastRegularDay, confRounds } from "./leaguePlay.ts";
 
 // The college season on the pro calendar. Days count from the pro regular
 // season's opening night (day 1, October 21), so a college day is a
@@ -34,16 +47,6 @@ export const REGULAR_SEASON_LAST_DAY = 139;
 // event, the real D1 limit), conference games by its conference's profile
 // (calendar.ts), the rest non-conference.
 export const NUM_GAMES = 31;
-
-// Big programs host smaller ones (buy games): the chance the one with more
-// prestige is at home, by how far apart they are. A power program hosts
-// about 85-90% of its games against low-majors, as real ones do; equals
-// share home games evenly.
-export const bigHostChance = (prestigeA: number, prestigeB: number) =>
-	0.5 + 0.42 * Math.tanh((prestigeA - prestigeB) / 25);
-
-type Pair = [number, number];
-const pairKey = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
 
 const weightedPick = <T>(items: [T, number][]): T | undefined => {
 	let total = 0;
@@ -77,6 +80,9 @@ class Nights {
 	add(sid: number, day: number) {
 		this.of(sid).add(day);
 	}
+	remove(sid: number, day: number) {
+		this.of(sid).delete(day);
+	}
 	// Free to play this night: no game that night, nor (unless back-to-backs
 	// are allowed) the night before or after.
 	free(sid: number, day: number, backToBack = false) {
@@ -95,453 +101,168 @@ class Nights {
 	}
 }
 
-// CONFERENCE PLAY
-
-// Circle-method round robin over an already ordered list (even length, -1 a
-// bye): round 0 pairs list[i] with list[n-1-i].
-const circleRounds = (list: number[]) => {
-	const order = [...list];
-	const n = order.length;
-	const rounds: Pair[][] = [];
-	for (let r = 0; r < n - 1; r++) {
-		const round: Pair[] = [];
-		for (let i = 0; i < n / 2; i++) {
-			const a = order[i]!;
-			const b = order[n - 1 - i]!;
-			if (a !== -1 && b !== -1) {
-				round.push(r % 2 === 0 ? [a, b] : [b, a]);
-			}
-		}
-		rounds.push(round);
-		order.splice(1, 0, order.pop()!);
+// WHERE SCHOOLS ARE: the campus town if it's on the map, else the middle of
+// its state (non-conference opponents are mostly near ones, as real
+// schedules go).
+const STATE_CENTER: Record<string, [number, number]> = {
+	AL: [32.8, -86.8],
+	AK: [61.4, -152.3],
+	AZ: [33.7, -111.4],
+	AR: [35.0, -92.4],
+	CA: [36.1, -119.7],
+	CO: [39.1, -105.3],
+	CT: [41.6, -72.8],
+	DE: [39.3, -75.5],
+	DC: [38.9, -77.0],
+	FL: [27.8, -81.7],
+	GA: [33.0, -83.6],
+	HI: [21.1, -157.5],
+	ID: [44.2, -114.5],
+	IL: [40.3, -89.0],
+	IN: [39.8, -86.3],
+	IA: [42.0, -93.2],
+	KS: [38.5, -96.7],
+	KY: [37.7, -84.7],
+	LA: [31.2, -91.9],
+	ME: [44.7, -69.4],
+	MD: [39.1, -76.8],
+	MA: [42.2, -71.5],
+	MI: [43.3, -84.5],
+	MN: [45.7, -93.9],
+	MS: [32.7, -89.7],
+	MO: [38.5, -92.3],
+	MT: [46.9, -110.5],
+	NE: [41.1, -98.3],
+	NV: [38.3, -117.1],
+	NH: [43.5, -71.6],
+	NJ: [40.3, -74.5],
+	NM: [34.8, -106.2],
+	NY: [42.2, -74.9],
+	NC: [35.6, -79.8],
+	ND: [47.5, -99.8],
+	OH: [40.4, -82.8],
+	OK: [35.6, -96.9],
+	OR: [44.6, -122.1],
+	PA: [40.6, -77.2],
+	RI: [41.7, -71.5],
+	SC: [33.9, -80.9],
+	SD: [44.3, -99.4],
+	TN: [35.7, -86.7],
+	TX: [31.1, -97.6],
+	UT: [40.2, -111.9],
+	VT: [44.0, -72.7],
+	VA: [37.8, -78.2],
+	WA: [47.4, -121.5],
+	WV: [38.5, -81.0],
+	WI: [44.3, -89.6],
+	WY: [42.8, -107.3],
+	PR: [18.2, -66.5],
+};
+type Place = [number, number];
+const placeOf = (school: { region?: string; state?: string }): Place => {
+	const city = findCity(school.region);
+	const loc = city ? cityLocation(city) : undefined;
+	if (loc) {
+		return [loc.latitude, loc.longitude];
 	}
-	return rounds;
+	return STATE_CENTER[school.state ?? ""] ?? [39, -95];
+};
+const miles = ([la1, lo1]: Place, [la2, lo2]: Place) => {
+	const p = Math.PI / 180;
+	const x = (lo2 - lo1) * p * Math.cos(((la1 + la2) * p) / 2);
+	return 3959 * Math.hypot(x, (la2 - la1) * p);
 };
 
-// A perfect matching of these schools using these games (small, so a plain
-// search), or undefined.
-const perfectMatching = (sids: number[], games: Pair[]) => {
-	const out: Pair[] = [];
-	const left = new Set(sids);
-	const search = (): boolean => {
-		if (left.size === 0) {
-			return true;
-		}
-		const a = left.values().next().value!;
-		for (const game of games) {
-			const b = game[0] === a ? game[1] : game[1] === a ? game[0] : undefined;
-			if (b !== undefined && left.has(b)) {
-				left.delete(a);
-				left.delete(b);
-				out.push(game);
-				if (search()) {
-					return true;
-				}
-				out.pop();
-				left.add(a);
-				left.add(b);
-			}
-		}
-		return false;
-	};
-	return search() ? out : undefined;
+// LEVELS: P power (tier 1), H high-major (2), M mid-major (3), L low-major
+// (4). From every non-conference game of 2024-25 and 2025-26:
+// - AFFINITY: how often two schools of these levels meet (per pair of
+//   schools); real low- and mid-majors also play two or so games against
+//   non-Division I schools, which this level has none of, so they fill
+//   those dates with each other
+// - REACH: how far they go for it (miles; a power school buys games from
+//   further away, two low-majors take the bus, half under 150 miles)
+// - who hosts: the better level almost always (a power school hosts all but
+//   a handful of its games against mid- and low-majors, the buy games), at
+//   a neutral floor sometimes (powers among themselves: showcases)
+type Level = "P" | "H" | "M" | "L";
+const LEVELS: Level[] = ["P", "H", "M", "L"];
+const levelOf = (tier: number | undefined): Level =>
+	LEVELS[Math.min(3, Math.max(0, (tier ?? 3) - 1))]!;
+const levelKey = (a: Level, b: Level) =>
+	LEVELS.indexOf(a) <= LEVELS.indexOf(b) ? `${a}${b}` : `${b}${a}`;
+const AFFINITY: Record<string, number> = {
+	PP: 55,
+	PH: 24,
+	PM: 22,
+	PL: 34,
+	HH: 27,
+	HM: 28,
+	HL: 23,
+	MM: 22,
+	ML: 20,
+	LL: 29,
+};
+const REACH: Record<string, number> = {
+	PP: 800,
+	PH: 400,
+	PM: 480,
+	PL: 450,
+	HH: 2000,
+	HM: 400,
+	HL: 450,
+	MM: 260,
+	ML: 170,
+	LL: 140,
+};
+const NEUTRAL: Record<string, number> = {
+	PP: 0.37,
+	PH: 0.16,
+	PM: 0.02,
+	PL: 0,
+	HH: 0.12,
+	HM: 0.04,
+	HL: 0.02,
+	MM: 0.04,
+	ML: 0.03,
+	LL: 0.06,
+};
+// The better level's home share of games not on a neutral floor.
+const BETTER_HOSTS: Record<string, number> = {
+	PH: 0.75,
+	PM: 0.99,
+	PL: 1,
+	HM: 0.78,
+	HL: 0.92,
+	ML: 0.62,
 };
 
-// Home and away for games two schools play once: along an Euler tour, so
-// each school is home in half of them (one over, at most).
-const balanceHomes = (games: Pair[]) => {
-	const adj = new Map<number, { to: number; i: number }[]>();
-	const add = (a: number, b: number, i: number) => {
-		let list = adj.get(a);
-		if (!list) {
-			list = [];
-			adj.set(a, list);
-		}
-		list.push({ to: b, i });
-	};
-	const edges: Pair[] = games.map(([a, b]) => [a, b]);
-	for (const [i, [a, b]] of edges.entries()) {
-		add(a, b, i);
-		add(b, a, i);
-	}
-	// Odd schools to a dummy, so every school has an even number of games
-	// (a copy: the dummy joins adj in the loop).
-	const DUMMY = -2;
-	for (const [sid, list] of Array.from(adj)) {
-		if (list.length % 2 === 1) {
-			const i = edges.length;
-			edges.push([sid, DUMMY]);
-			add(sid, DUMMY, i);
-			add(DUMMY, sid, i);
-		}
-	}
-	const used = new Set<number>();
-	const oriented: Pair[] = [];
-	for (const start of adj.keys()) {
-		// Hierholzer, walking edges in order: each walked edge is "from home".
-		const stack = [start];
-		while (stack.length > 0) {
-			const v = stack.at(-1)!;
-			const list = adj.get(v)!;
-			let next: { to: number; i: number } | undefined;
-			while (list.length > 0) {
-				const e = list.pop()!;
-				if (!used.has(e.i)) {
-					next = e;
-					break;
-				}
-			}
-			if (next) {
-				used.add(next.i);
-				if (next.i < games.length) {
-					oriented[next.i] = [v, next.to];
-				}
-				stack.push(next.to);
-			} else {
-				stack.pop();
-			}
-		}
-	}
-	return games.map((game, i) => oriented[i] ?? game);
-};
-
-// A conference's rounds: everyone once (circle method), then the
-// rematches its profile calls for, the last round of them the rivals'
-// (their second meeting, the season finale). Rivals are put where the
-// circle pairs them in its round 0, which is played mid-season the first
-// time around.
-export const confRounds = (
-	sids: number[],
-	games: number,
-	rivals: Pair[] = [],
-) => {
-	const n = sids.length;
-	const size = n % 2 === 0 ? n : n + 1;
-	const list: number[] = new Array(size).fill(undefined);
-	const placed = new Set<number>();
-	const rivalKeys = new Set<string>();
-	let i = 0;
-	for (const [a, b] of rivals) {
-		if (i >= size / 2) {
-			break;
-		}
-		if (
-			!sids.includes(a) ||
-			!sids.includes(b) ||
-			placed.has(a) ||
-			placed.has(b)
-		) {
-			continue;
-		}
-		list[i] = a;
-		list[size - 1 - i] = b;
-		placed.add(a);
-		placed.add(b);
-		rivalKeys.add(pairKey(a, b));
-		i += 1;
-	}
-	const rest = sids.filter((sid) => !placed.has(sid));
-	shuffle(rest);
-	if (size > n) {
-		rest.push(-1);
-	}
-	for (let j = 0; j < size; j++) {
-		if (list[j] === undefined) {
-			list[j] = rest.shift()!;
-		}
-	}
-	const single = circleRounds(list);
-	const m = single.length;
-
-	// Rematches: each school plays `extra` more league games.
-	const extra = Math.max(0, games - (n - 1));
-	// Rounds of the second time through, round 0 last.
-	const second = Array.from({ length: m }, (_, j) =>
-		single[(j + 1) % m]!.map(([a, b]) => [b, a] as Pair),
-	);
-	let block: Pair[][] = [];
-	if (extra > 0) {
-		const odd = n % 2 === 1;
-		// An odd conference: in any set of rounds each school sits out at
-		// most once, so one more round than the rematches and a game dropped
-		// for each school that would have one too many (a perfect matching
-		// of them: tried over other sets of rounds until one is found).
-		const numRounds = Math.min(m, odd ? extra + 1 : extra);
-		const consecutive = Array.from(
-			{ length: numRounds },
-			(_, j) => m - numRounds + j,
-		);
-		block = consecutive.map((j) => [...second[j]!]);
-		if (odd && numRounds > extra) {
-			for (let attempt = 0; attempt < 300; attempt++) {
-				let idx = consecutive;
-				if (attempt > 0) {
-					const others = Array.from({ length: m - 1 }, (_, j) => j);
-					shuffle(others);
-					idx = [
-						...others.slice(0, numRounds - 1).sort((x, y) => x - y),
-						m - 1,
-					];
-				}
-				const tryBlock = idx.map((j) => [...second[j]!]);
-				const count = new Map<number, number>();
-				for (const round of tryBlock) {
-					for (const [a, b] of round) {
-						count.set(a, (count.get(a) ?? 0) + 1);
-						count.set(b, (count.get(b) ?? 0) + 1);
-					}
-				}
-				const over = sids.filter((sid) => (count.get(sid) ?? 0) > extra);
-				if (over.length % 2 === 1) {
-					continue;
-				}
-				const overSet = new Set(over);
-				const candidates = tryBlock
-					.flat()
-					.filter(
-						([a, b]) =>
-							overSet.has(a) && overSet.has(b) && !rivalKeys.has(pairKey(a, b)),
-					);
-				shuffle(candidates);
-				const drop = perfectMatching(over, candidates);
-				if (drop) {
-					const dropKeys = new Set(drop.map(([a, b]) => pairKey(a, b)));
-					block = tryBlock.map((round) =>
-						round.filter(([a, b]) => !dropKeys.has(pairKey(a, b))),
-					);
-					break;
-				}
-			}
-		}
-	}
-
-	// The first time through: round 0 (the rivals') about mid-season, or
-	// last if they only meet once; not right before its own rematch.
-	const rematch = new Set(block.flat().map(([a, b]) => pairKey(a, b)));
-	let first: Pair[][] = single;
-	if (games < n - 1) {
-		// Fewer games than a round robin: the first rounds, round 0 last.
-		first = [...single.slice(1, games), single[0]!];
-	} else {
-		const target = extra > 0 ? Math.floor(m * 0.55) : m - 1;
-		for (const p of [target, target - 1, target + 1, target - 2]) {
-			const order = Array.from(
-				{ length: m },
-				(_, j) => single[(((j - p) % m) + m) % m]!,
-			);
-			const last = order.at(-1)!;
-			const next = block[0] ?? [];
-			const nextKeys = new Set(next.map(([a, b]) => pairKey(a, b)));
-			first = order;
-			if (!last.some(([a, b]) => nextKeys.has(pairKey(a, b)))) {
-				break;
-			}
-		}
-	}
-
-	// Home and away: rematches are home and home; games played once are
-	// balanced over each school's schedule.
-	const once: { r: number; k: number }[] = [];
-	for (const [r, round] of first.entries()) {
-		for (const [k, [a, b]] of round.entries()) {
-			if (!rematch.has(pairKey(a, b))) {
-				once.push({ r, k });
-			}
-		}
-	}
-	const firstCopy = first.map((round) => [...round]);
-	const balanced = balanceHomes(once.map(({ r, k }) => firstCopy[r]![k]!));
-	for (const [j, { r, k }] of once.entries()) {
-		firstCopy[r]![k] = balanced[j]!;
-	}
-	// A rematch's home team is the first meeting's away team.
-	const homeOfFirst = new Map<string, number>();
-	for (const round of firstCopy) {
-		for (const [a, b] of round) {
-			homeOfFirst.set(pairKey(a, b), a);
-		}
-	}
-	const blockCopy = block.map((round) =>
-		round.map(([a, b]) => {
-			const home = homeOfFirst.get(pairKey(a, b));
-			return (home === a ? [b, a] : [a, b]) as Pair;
-		}),
-	);
-	return { rounds: [...firstCopy, ...blockCopy], rivalKeys };
-};
-
-// A week's league nights: [nights, share][] per game slot.
-type Slot = { nights: [number, number][] };
-
-const DAY_MS_WEEKDAY = (cal: CollegeCalendar, day: number) =>
-	collegeWeekday(cal.season, day);
-
-// Three-game weeks (when a conference has more rounds than two-game weeks
-// hold): single nights a night apart.
-const THREE: Record<ConfPattern, number[]> = {
-	tueSat: [2, 4, 6],
-	wedSat: [1, 3, 6],
-	thuSat: [2, 4, 6],
-	monSat: [1, 3, 6],
-	friSun: [2, 5, 0],
-	ivy: [2, 5, 6],
-};
-
-// Days of the week's nights (weekday 0 Sunday) for the week starting on
-// Monday `monday`.
-const nightOf = (monday: number, weekday: number) =>
-	monday + ((weekday + 6) % 7);
-
-const weekSlots = (
-	pattern: ConfPattern,
-	monday: number,
-	three: boolean,
-): Slot[] => {
-	if (three) {
-		return THREE[pattern].map((w) => ({ nights: [[nightOf(monday, w), 1]] }));
-	}
-	const [mid, end] = PATTERNS[pattern];
-	return [mid, end].map((nights) => ({
-		nights: nights.map(([w, share]) => [nightOf(monday, w), share]),
-	}));
-};
-
-// The nights a conference's rounds are played on, one slot a round.
-const confSlots = (
-	cal: CollegeCalendar,
-	profile: ConfProfile,
-	numRounds: number,
-	lastDay: number,
-) => {
-	const clip = (slot: Slot, from: number, to: number): Slot => ({
-		nights: slot.nights.filter(
-			([day]) => day >= from && day <= to && !cal.noGames.has(day),
-		),
-	});
-	const mondayOf = (day: number) => day - ((DAY_MS_WEEKDAY(cal, day) + 6) % 7);
-
-	// Early December games (Big Ten style): the week after Feast Week.
-	const early: Slot[] = [];
-	if (profile.start === "earlyDec" && (profile.earlyGames ?? 0) > 0) {
-		const monday = cal.feastWeek[1] + 1;
-		early.push(
-			...weekSlots(profile.pattern, monday, false).slice(0, profile.earlyGames),
-		);
-	}
-	const startDay = confMainStart(cal, profile);
-	const wanted = Math.max(0, numRounds - early.length);
-
-	const weeks: number[] = [];
-	for (let monday = mondayOf(startDay); monday <= lastDay; monday += 7) {
-		weeks.push(monday);
-	}
-	const build = (threes: Set<number>) => {
-		const slots: Slot[] = [];
-		for (const monday of weeks) {
-			for (const slot of weekSlots(
-				profile.pattern,
-				monday,
-				threes.has(monday),
-			)) {
-				const clipped = clip(slot, startDay, lastDay);
-				if (clipped.nights.length > 0) {
-					slots.push(clipped);
-				}
-			}
-		}
-		return slots;
-	};
-	let slots = build(new Set());
-	if (slots.length < wanted) {
-		// Three-game weeks, spread out (not the first or last week).
-		const inner = weeks.slice(1, -1);
-		const need = wanted - slots.length;
-		const threes = new Set<number>();
-		for (let i = 0; i < Math.min(need, inner.length); i++) {
-			threes.add(
-				inner[
-					Math.floor(((i + 0.5) * inner.length) / Math.min(need, inner.length))
-				]!,
-			);
-		}
-		slots = build(threes);
-	}
-	if (slots.length > wanted) {
-		// Weeks with one game: drop midweek nights spread over the season,
-		// never the last weekend (the finale).
-		const drop = slots.length - wanted;
-		const midweek = slots
-			.map((slot, i) => ({ slot, i }))
-			.filter(
-				({ slot, i }) =>
-					i < slots.length - 1 &&
-					!slot.nights.some(([day]) =>
-						[0, 6].includes(DAY_MS_WEEKDAY(cal, day)),
-					),
-			);
-		const pool =
-			midweek.length >= drop
-				? midweek
-				: slots.slice(0, -1).map((slot, i) => ({ slot, i }));
-		const dropped = new Set<number>();
-		for (let k = 0; k < drop && k < pool.length; k++) {
-			dropped.add(pool[Math.floor(((k + 0.5) * pool.length) / drop)]!.i);
-		}
-		slots = slots.filter((_, i) => !dropped.has(i));
-	}
-	return [...early, ...slots];
-};
-
-// The last night of a conference's regular season: two nights before its
-// tournament starts (power leagues: the Sunday a week before Selection
-// Sunday).
-export const confLastRegularDay = (
-	cal: CollegeCalendar,
-	profile: ConfProfile,
-) => {
-	const limit = Math.min(
-		cal.lastRegularDay,
-		cal.selectionSunday + profile.days[0]! - 2,
-	);
-	// The finale on the weekend: its main weekend night (and the night
-	// after, if that's a weekend night of the conference's too).
-	const weekend = PATTERNS[profile.pattern][1].map(([w]) => w);
-	let day = limit;
-	while (collegeWeekday(cal.season, day) !== weekend[0]) {
-		day -= 1;
-	}
-	const next = (weekend[0]! + 1) % 7;
-	return weekend.includes(next) && day + 1 <= limit ? day + 1 : day;
-};
-
-// When league play is on for a conference (non-conference games stop the
-// night before), early December games aside.
-const confMainStart = (cal: CollegeCalendar, profile: ConfProfile) =>
-	profile.start === "midDec"
-		? cal.examsTo - 1
-		: profile.start === "newYear"
-			? cal.newYear + 1
-			: cal.newYear - 4;
+// Big programs host smaller ones of their own level too: the chance the one
+// with more prestige is at home, by how far apart they are.
+export const bigHostChance = (prestigeA: number, prestigeB: number) =>
+	0.5 + 0.42 * Math.tanh((prestigeA - prestigeB) / 25);
 
 // NON-CONFERENCE NIGHTS
 
-// How busy a night is in real Division I, before conference play: opening
-// week full, the exam lull, the holidays, Saturdays biggest.
-const WEEKDAY_SHARE = [0.9, 0.9, 1, 1, 0.8, 1, 1.3];
+// How busy a night is in real Division I before league play (2025-26:
+// Mondays to Wednesdays and Saturdays busiest, Thursdays quietest,
+// Thanksgiving Day itself about 20 games, the exam lull, holiday week).
+const WEEKDAY_SHARE = [0.7, 1, 0.95, 0.85, 0.45, 0.8, 1.3];
 const nightWeight = (cal: CollegeCalendar, day: number) => {
 	let w = 1;
-	if (day < cal.opener + 7) {
-		w = 1.6;
+	if (day === cal.thanksgiving) {
+		w = 0.25;
+	} else if (day < cal.opener + 7) {
+		w = 1.3;
 	} else if (day >= cal.feastWeek[0] && day <= cal.feastWeek[1]) {
 		w = 0.8;
 	} else if (day >= cal.examsFrom && day <= cal.examsTo) {
-		w = 0.45;
+		w = 0.5;
 	} else if (day > cal.examsTo && day < cal.newYear - 7) {
 		w = 1.2;
 	} else if (day >= cal.newYear - 7) {
 		w = 0.8;
 	}
-	return w * WEEKDAY_SHARE[DAY_MS_WEEKDAY(cal, day)]!;
+	return w * WEEKDAY_SHARE[collegeWeekday(cal.season, day)]!;
 };
 const spacing = (gap: number) =>
 	gap >= 4 ? 1 : gap === 3 ? 0.8 : gap === 2 ? 0.4 : 0;
@@ -557,10 +278,57 @@ const rivalryWindow = (
 			? [cal.examsTo + 1, cal.newYear - 3]
 			: [cal.feastWeek[1] + 1, cal.examsTo];
 
+// CONFERENCE CHALLENGES (2025-26's, by the built-in conferences they stand
+// for): one league's schools against the other's, a game each on the same
+// nights. Nights as days from Thanksgiving, the opener (0 = opening night)
+// or Selection Sunday.
+type Challenge = {
+	confs: [string, string];
+	rounds: { from: "tg" | "opener" | "ss"; nights: number[] }[];
+	// Best against best (TV), else nearest against nearest.
+	byRank?: boolean;
+};
+const CHALLENGES: Challenge[] = [
+	// ACC/SEC Challenge: the Tuesday and Wednesday after Thanksgiving.
+	{
+		confs: ["ACC", "SEC"],
+		rounds: [{ from: "tg", nights: [5, 6] }],
+		byRank: true,
+	},
+	// MAC-Sun Belt: opening night, and a Saturday in February in the middle
+	// of league play.
+	{
+		confs: ["MAC", "SBC"],
+		rounds: [
+			{ from: "opener", nights: [0] },
+			{ from: "ss", nights: [-36] },
+		],
+	},
+	// ASUN-SoCon: two November weekends.
+	{
+		confs: ["ASUN", "SOCON"],
+		rounds: [
+			{ from: "opener", nights: [12, 11, 13] },
+			{ from: "opener", nights: [19, 18, 20] },
+		],
+	},
+	// Big Sky-Summit: the Wednesday and Saturday a week after Thanksgiving.
+	{
+		confs: ["BSKY", "SUM"],
+		rounds: [
+			{ from: "tg", nights: [6] },
+			{ from: "tg", nights: [9, 10] },
+		],
+	},
+];
+
 // THE SCHEDULE
 
+type ScheduleSchool = Pick<School, "sid" | "cid" | "prestige"> &
+	Partial<Pick<School, "region" | "state">>;
+
 export const makeCollegeSchedule = (
-	schools: Pick<School, "sid" | "cid" | "prestige">[],
+	schools: ScheduleSchool[],
 	firstGid: number,
 	// Each school's early-season event nights (postseason.ts makeEvents).
 	eventDays: Map<number, number[]> = new Map(),
@@ -579,6 +347,12 @@ export const makeCollegeSchedule = (
 	const prestigeBySid = new Map(schools.map((s) => [s.sid, s.prestige]));
 	const cidBySid = new Map(schools.map((s) => [s.sid, s.cid]));
 	const bySid = new Set(schools.map((s) => s.sid));
+	const placeBySid = new Map(schools.map((s) => [s.sid, placeOf(s)]));
+	const distance = (a: number, b: number) =>
+		miles(placeBySid.get(a)!, placeBySid.get(b)!);
+	const levelBySid = new Map(
+		schools.map((s) => [s.sid, levelOf(confByCid.get(s.cid)?.tier)]),
+	);
 	const nights = new Nights();
 	for (const [sid, days] of eventDays) {
 		for (const day of days) {
@@ -618,7 +392,30 @@ export const makeCollegeSchedule = (
 		byConf.set(s.cid, list);
 	}
 	const windowEnd = new Map<number, number>();
-	const tierOf = (sid: number) => confByCid.get(cidBySid.get(sid)!)?.tier ?? 3;
+	const cidOfAbbrev = (abbrev: string) => {
+		const i = COLLEGE_CONFERENCES.findIndex((c) => c.abbrev === abbrev);
+		return i >= 0 && confByCid.has(i) ? i : undefined;
+	};
+
+	// A challenge night in the middle of league play is kept clear of league
+	// games (the MAC and Sun Belt leave that Saturday open).
+	const held: [number, number][] = [];
+	for (const challenge of CHALLENGES) {
+		for (const round of challenge.rounds) {
+			if (round.from !== "ss") {
+				continue;
+			}
+			for (const abbrev of challenge.confs) {
+				const cid = cidOfAbbrev(abbrev);
+				for (const sid of cid === undefined ? [] : (byConf.get(cid) ?? [])) {
+					for (const d of round.nights) {
+						held.push([sid, cal.selectionSunday + d]);
+						nights.add(sid, cal.selectionSunday + d);
+					}
+				}
+			}
+		}
+	}
 
 	// League play first: every conference on its own nights.
 	for (const [cid, sids] of byConf) {
@@ -638,18 +435,57 @@ export const makeCollegeSchedule = (
 			)
 			.map(({ sids: [a, b] }) => [a, b] as Pair);
 		shuffle(rivals);
-		const { rounds } = confRounds(sids, profile.games, rivals);
-		const slots = confSlots(cal, profile, rounds.length, lastDay);
-		const backToBack = profile.pattern === "ivy";
+		let rounds: Pair[][] | undefined;
+		let slots: Slot[] | undefined;
+		if (profile.pods) {
+			const pods = podRounds(sids, profile.games, rivals, distance);
+			if (pods) {
+				slots = podSlots(cal, profile, pods.rounds, pods.podStarts, lastDay);
+				rounds = slots ? pods.rounds : undefined;
+			}
+		}
+		if (!rounds || !slots) {
+			rounds = confRounds(sids, profile.games, rivals).rounds;
+			slots = leagueSlots(cal, profile, rounds.length, lastDay);
+		}
+		const backToBack = profile.pods?.[0] === 5;
+		// A week's second night follows the first as the league's weeks do
+		// (Tue then Fri or Sat, Wed then Sat...).
+		const { first: firstShare } = weekShares(profile);
+		const joint = new Map<string, number>();
+		for (const [a, b, share] of profile.weeks) {
+			joint.set(`${a}-${b}`, (joint.get(`${a}-${b}`) ?? 0) + share);
+		}
+		const firstNight = new Map<number, number>();
 		for (const [r, round] of rounds.entries()) {
 			const slot = slots[Math.min(r, slots.length - 1)]!;
+			const prev = r > 0 ? slots[Math.min(r - 1, slots.length - 1)] : undefined;
 			const order = [...round];
 			shuffle(order);
 			for (const [home, away] of order) {
 				const ok = (day: number) =>
+					day <= lastDay &&
+					!cal.noGames.has(day) &&
 					nights.free(home, day, backToBack) &&
 					nights.free(away, day, backToBack);
-				let day = weightedPick(slot.nights.filter(([d]) => ok(d)));
+				let options = slot.nights.filter(([d]) => ok(d));
+				if (slot.pos === "B" && prev?.pos === "A" && prev.week === slot.week) {
+					options = options.map(([d, share]) => {
+						const b = collegeWeekday(season, d);
+						let w = share;
+						for (const sid of [home, away]) {
+							const day = firstNight.get(sid);
+							if (day !== undefined) {
+								const a = collegeWeekday(season, day);
+								w *=
+									((joint.get(`${a}-${b}`) ?? 0) + 0.02) /
+									((firstShare.get(a) ?? 0) + 0.02);
+							}
+						}
+						return [d, w] as [number, number];
+					});
+				}
+				let day = weightedPick(options);
 				if (day === undefined) {
 					// Off the usual nights, as near as it can be.
 					const near = slot.nights[0]![0];
@@ -661,19 +497,114 @@ export const makeCollegeSchedule = (
 						near + 3,
 						near - 3,
 					]) {
-						if (d <= lastDay && !cal.noGames.has(d) && ok(d)) {
+						if (ok(d)) {
 							day = d;
 							break;
 						}
 					}
 				}
-				put(home, away, day ?? slot.nights[0]![0], true);
+				day ??= slot.nights[0]![0];
+				put(home, away, day, true);
+				if (slot.pos === "A") {
+					firstNight.set(home, day);
+					firstNight.set(away, day);
+				}
+			}
+		}
+	}
+
+	for (const [sid, day] of held) {
+		nights.remove(sid, day);
+	}
+
+	// Conference challenges.
+	const needed = (sid: number) => NUM_GAMES - gamesOf.get(sid)!;
+	for (const challenge of CHALLENGES) {
+		const [ca, cb] = challenge.confs.map(cidOfAbbrev);
+		if (ca === undefined || cb === undefined) {
+			continue;
+		}
+		const sideA = [...(byConf.get(ca) ?? [])];
+		const sideB = [...(byConf.get(cb) ?? [])];
+		if (sideA.length === 0 || sideB.length === 0) {
+			continue;
+		}
+		const played = new Map<number, number>();
+		for (const [r, round] of challenge.rounds.entries()) {
+			const base =
+				round.from === "tg"
+					? cal.thanksgiving
+					: round.from === "opener"
+						? cal.opener
+						: cal.selectionSunday;
+			const days = round.nights.map((d) => base + d);
+			const fewer = (list: number[]) =>
+				[...list].sort(
+					(x, y) =>
+						(played.get(x) ?? 0) - (played.get(y) ?? 0) ||
+						(challenge.byRank
+							? prestigeBySid.get(y)! - prestigeBySid.get(x)!
+							: Math.random() - 0.5),
+				);
+			// The side with more schools sits some out, those who've played
+			// the most first.
+			const n = Math.min(sideA.length, sideB.length);
+			const a = fewer(sideA).slice(0, n);
+			const b = fewer(sideB).slice(0, n);
+			const pairs: Pair[] = [];
+			if (challenge.byRank) {
+				a.sort((x, y) => prestigeBySid.get(y)! - prestigeBySid.get(x)!);
+				b.sort((x, y) => prestigeBySid.get(y)! - prestigeBySid.get(x)!);
+				for (let i = 0; i < n; i++) {
+					pairs.push([a[i]!, b[i]!]);
+				}
+			} else {
+				// Nearest first.
+				const left = new Set(b);
+				shuffle(a);
+				for (const x of a) {
+					let best: number | undefined;
+					for (const y of left) {
+						if (
+							!met.has(pairKey(x, y)) &&
+							(best === undefined || distance(x, y) < distance(x, best))
+						) {
+							best = y;
+						}
+					}
+					if (best !== undefined) {
+						left.delete(best);
+						pairs.push([x, best]);
+					}
+				}
+			}
+			for (const [i, [x, y]] of pairs.entries()) {
+				const options = days.filter(
+					(d) => !cal.noGames.has(d) && nights.free(x, d) && nights.free(y, d),
+				);
+				// Half each night, in order.
+				const day =
+					options.length === 0
+						? undefined
+						: days.length > 1 &&
+							  options.includes(
+									days[Math.floor((i * days.length) / pairs.length)]!,
+							  )
+							? days[Math.floor((i * days.length) / pairs.length)]!
+							: options[0]!;
+				if (day === undefined || needed(x) <= 0 || needed(y) <= 0) {
+					continue;
+				}
+				// Homes split down the middle, the other way round next time.
+				const [home, away] = (i + r) % 2 === 0 ? [x, y] : [y, x];
+				put(home, away, day, false);
+				played.set(x, (played.get(x) ?? 0) + 1);
+				played.set(y, (played.get(y) ?? 0) + 1);
 			}
 		}
 	}
 
 	// Non-conference rivals on their usual weekend.
-	const needed = (sid: number) => NUM_GAMES - gamesOf.get(sid)!;
 	for (const rivalry of rivalries) {
 		const [a, b] = rivalry.sids;
 		if (
@@ -694,7 +625,7 @@ export const makeCollegeSchedule = (
 			day++
 		) {
 			if (!cal.noGames.has(day) && nights.free(a, day) && nights.free(b, day)) {
-				const w = DAY_MS_WEEKDAY(cal, day);
+				const w = collegeWeekday(season, day);
 				options.push([day, w === 6 ? 4 : w === 0 ? 1 : 0.4]);
 			}
 		}
@@ -708,22 +639,200 @@ export const makeCollegeSchedule = (
 		put(home, away, day, false, rivalry.neutral ? true : undefined);
 	}
 
-	// Non-conference pairs: everyone up to 31 games, against other
-	// conferences, nobody twice.
+	// Non-conference opponents: everyone up to 31 games, against other
+	// conferences, nobody twice, by level and distance as real schedules go.
+	const pairs = nonConfPairs(
+		schools.map((s) => s.sid),
+		(sid) => Math.max(0, needed(sid)),
+		{
+			cidOf: (sid) => cidBySid.get(sid)!,
+			levelOf: (sid) => levelBySid.get(sid)!,
+			distance,
+			met,
+			noExtra: (sid) => eventDays.has(sid),
+		},
+	);
+
+	// Their nights: opening night first (nearly everyone plays on it), then
+	// the rest of the opening week, then the most crowded schedules first,
+	// each on a night both are free, well spaced, by how busy real nights
+	// are.
+	const range = (sid: number) => [cal.opener, windowEnd.get(sid)!] as const;
+	const openerDone = new Set<number>();
+	const dayFor = (a: number, b: number, from: number, to: number) => {
+		const options: [number, number][] = [];
+		for (let day = from; day <= to; day++) {
+			if (
+				cal.noGames.has(day) ||
+				!nights.free(a, day) ||
+				!nights.free(b, day)
+			) {
+				continue;
+			}
+			const w =
+				nightWeight(cal, day) *
+				spacing(nights.gap(a, day)) *
+				spacing(nights.gap(b, day));
+			if (w > 0) {
+				options.push([day, w * w]);
+			}
+		}
+		return weightedPick(options);
+	};
+	shuffle(pairs);
+	const late: Pair[] = [];
+	const placeGame = (a: number, b: number, day: number) => {
+		const { home, away, neutral } = homeAway(a, b);
+		put(home, away, day, false, neutral);
+	};
+	// Opening night.
+	for (const [a, b] of pairs) {
+		if (
+			!openerDone.has(a) &&
+			!openerDone.has(b) &&
+			nights.free(a, cal.opener) &&
+			nights.free(b, cal.opener) &&
+			Math.random() < 0.95
+		) {
+			openerDone.add(a);
+			openerDone.add(b);
+			placeGame(a, b, cal.opener);
+			continue;
+		}
+		late.push([a, b]);
+	}
+	for (const s of schools) {
+		if (nights.of(s.sid).has(cal.opener)) {
+			openerDone.add(s.sid);
+		}
+	}
+	// The rest of the opening week: everyone's first game in it.
+	const week: Pair[] = [];
+	const firstWeek = new Set(openerDone);
+	const rest: Pair[] = [];
+	for (const [a, b] of late) {
+		if (!firstWeek.has(a) || !firstWeek.has(b)) {
+			const day = dayFor(a, b, cal.opener + 1, cal.opener + 6);
+			if (day !== undefined) {
+				firstWeek.add(a);
+				firstWeek.add(b);
+				placeGame(a, b, day);
+				week.push([a, b]);
+				continue;
+			}
+		}
+		rest.push([a, b]);
+	}
+	// (Games to fit over the nights a school has before league play.)
+	const nonConf = new Map<number, number>();
+	for (const [a, b] of rest) {
+		nonConf.set(a, (nonConf.get(a) ?? 0) + 1);
+		nonConf.set(b, (nonConf.get(b) ?? 0) + 1);
+	}
+	const crowd = (sid: number) =>
+		(nonConf.get(sid) ?? 0) / Math.max(1, windowEnd.get(sid)! - cal.opener);
+	rest.sort(
+		(x, y) =>
+			Math.max(crowd(y[0]), crowd(y[1])) - Math.max(crowd(x[0]), crowd(x[1])),
+	);
+	for (const [a, b] of rest) {
+		const to = Math.min(range(a)[1], range(b)[1]);
+		let day = dayFor(a, b, cal.opener, to);
+		if (day === undefined) {
+			// Nowhere well spaced: any night both are free, even back to back.
+			for (let d = cal.opener; d <= to; d++) {
+				if (
+					!cal.noGames.has(d) &&
+					!nights.of(a).has(d) &&
+					!nights.of(b).has(d)
+				) {
+					day = d;
+					break;
+				}
+			}
+		}
+		placeGame(a, b, day ?? cal.opener);
+	}
+
+	// Who hosts: the better level almost always (buy games), equals by
+	// prestige, some at a neutral floor (power programs' December
+	// showcases).
+	function homeAway(a: number, b: number) {
+		const la = levelBySid.get(a)!;
+		const lb = levelBySid.get(b)!;
+		const key = levelKey(la, lb);
+		if (Math.random() < (NEUTRAL[key] ?? 0)) {
+			const [home, away] = Math.random() < 0.5 ? [a, b] : [b, a];
+			return { home, away, neutral: true as const };
+		}
+		let aHosts: boolean;
+		if (la === lb) {
+			aHosts =
+				Math.random() <
+				bigHostChance(prestigeBySid.get(a)!, prestigeBySid.get(b)!);
+		} else {
+			const aBetter = LEVELS.indexOf(la) < LEVELS.indexOf(lb);
+			const better = BETTER_HOSTS[key] ?? 0.5;
+			aHosts = Math.random() < (aBetter ? better : 1 - better);
+		}
+		return aHosts
+			? { home: a, away: b, neutral: undefined }
+			: { home: b, away: a, neutral: undefined };
+	}
+
+	out.sort((x, y) => x.day - y.day);
+	let gid = firstGid;
+	return out.map(({ home, away, day, conf, neutral }): CollegeScheduleGame => {
+		const game: CollegeScheduleGame = {
+			gid: gid++,
+			day,
+			homeTid: schoolTid(home),
+			awayTid: schoolTid(away),
+			kind: conf ? "conf" : "reg",
+		};
+		if (neutral) {
+			game.neutralSite = true;
+		}
+		return game;
+	});
+};
+
+// Non-conference pairs: each school its number of games against schools of
+// other conferences, nobody twice. A first pass pairs the neediest with
+// anyone left; then pairs are swapped round (a-b and c-d to a-c and b-d)
+// toward the real mix of levels and distances: each pair's weight is its
+// levels' affinity times how near they are for those levels, and swaps
+// are taken in proportion to the change (Metropolis, a little cooled), so
+// the pairs come out about as often as real ones do.
+export const nonConfPairs = (
+	sids: number[],
+	needOf: (sid: number) => number,
+	{
+		cidOf,
+		levelOf: levelOfSid,
+		distance,
+		met,
+		noExtra,
+	}: {
+		cidOf: (sid: number) => number;
+		levelOf: (sid: number) => Level;
+		distance: (a: number, b: number) => number;
+		met: Set<string>;
+		noExtra: (sid: number) => boolean;
+	},
+) => {
+	const need = new Map(sids.map((sid) => [sid, needOf(sid)]));
 	const pairs: Pair[] = [];
-	const need = new Map(schools.map((s) => [s.sid, Math.max(0, needed(s.sid))]));
-	const takePair = (a: number, b: number) => {
+	const allowed = (a: number, b: number) =>
+		a !== b && cidOf(a) !== cidOf(b) && !met.has(pairKey(a, b));
+	const take = (a: number, b: number) => {
 		pairs.push([a, b]);
 		met.add(pairKey(a, b));
 		need.set(a, need.get(a)! - 1);
 		need.set(b, need.get(b)! - 1);
 	};
-	const allowed = (a: number, b: number) =>
-		a !== b && cidBySid.get(a) !== cidBySid.get(b) && !met.has(pairKey(a, b));
 	for (let pass = 0; pass < NUM_GAMES * 3; pass++) {
-		const pending = schools
-			.map((s) => s.sid)
-			.filter((sid) => need.get(sid)! > 0);
+		const pending = sids.filter((sid) => need.get(sid)! > 0);
 		if (pending.length < 2) {
 			break;
 		}
@@ -743,7 +852,7 @@ export const makeCollegeSchedule = (
 			}
 			used.add(a);
 			used.add(b);
-			takePair(a, b);
+			take(a, b);
 			any = true;
 		}
 		if (!any) {
@@ -752,7 +861,7 @@ export const makeCollegeSchedule = (
 	}
 	// Whoever is still short: swap into a pair already made.
 	for (let guard = 0; guard < 2000; guard++) {
-		const short = schools.map((s) => s.sid).filter((sid) => need.get(sid)! > 0);
+		const short = sids.filter((sid) => need.get(sid)! > 0);
 		if (short.length === 0) {
 			break;
 		}
@@ -760,7 +869,7 @@ export const makeCollegeSchedule = (
 		const a = short[0]!;
 		const b = short.find((b) => b !== a && allowed(a, b));
 		if (b !== undefined) {
-			takePair(a, b);
+			take(a, b);
 			continue;
 		}
 		// A pair (c, d) becomes (a, c) and (x, d), x another short school
@@ -786,8 +895,8 @@ export const makeCollegeSchedule = (
 					met.delete(pairKey(c, d));
 					need.set(c, need.get(c)! + 1);
 					need.set(d, need.get(d)! + 1);
-					takePair(a, p);
-					takePair(x, q);
+					take(a, p);
+					take(x, q);
 					done = true;
 					break;
 				}
@@ -797,135 +906,79 @@ export const makeCollegeSchedule = (
 			break;
 		}
 	}
-
 	// One school left a game short (an odd number of games to go round): a
 	// 32nd game for a school that has room, as the 2026-27 limit allows.
-	for (const a of schools
-		.map((s) => s.sid)
-		.filter((sid) => need.get(sid)! > 0)) {
-		const b = schools
-			.map((s) => s.sid)
-			.filter((b) => allowed(a, b) && !eventDays.has(b))
+	for (const a of sids.filter((sid) => need.get(sid)! > 0)) {
+		const b = sids
+			.filter((b) => allowed(a, b) && !noExtra(b))
 			.sort((x, y) => need.get(y)! - need.get(x)!)[0];
 		if (b !== undefined) {
-			takePair(a, b);
+			take(a, b);
 		}
 	}
 
-	// Their nights: the opening week first (everyone plays in it), then the
-	// most crowded schedules first, each on a night both are free, well
-	// spaced, by how busy real nights are.
-	const range = (sid: number) => [cal.opener, windowEnd.get(sid)!] as const;
-	const openerDone = new Set<number>();
-	const dayFor = (a: number, b: number, openingWeek: boolean) => {
-		const from = cal.opener;
-		const to = openingWeek
-			? cal.opener + 6
-			: Math.min(range(a)[1], range(b)[1]);
-		const options: [number, number][] = [];
-		for (let day = from; day <= to; day++) {
-			if (
-				cal.noGames.has(day) ||
-				!nights.free(a, day) ||
-				!nights.free(b, day)
-			) {
-				continue;
-			}
-			const w =
-				nightWeight(cal, day) *
-				spacing(nights.gap(a, day)) *
-				spacing(nights.gap(b, day));
-			if (w > 0) {
-				options.push([day, w * w]);
+	// Toward the real mix. Each level pair's distance weight is taken
+	// relative to its average over every pair of schools that could meet,
+	// so how near opponents are doesn't change how often levels meet.
+	const levels = new Map(sids.map((sid) => [sid, levelOfSid(sid)]));
+	const keyOf = (a: number, b: number) =>
+		levelKey(levels.get(a)!, levels.get(b)!);
+	const near = (a: number, b: number) =>
+		0.001 + Math.exp(-distance(a, b) / REACH[keyOf(a, b)]!);
+	const sum = new Map<string, number>();
+	const count = new Map<string, number>();
+	for (let i = 0; i < sids.length; i++) {
+		for (let j = i + 1; j < sids.length; j++) {
+			const a = sids[i]!;
+			const b = sids[j]!;
+			if (cidOf(a) !== cidOf(b)) {
+				const key = keyOf(a, b);
+				sum.set(key, (sum.get(key) ?? 0) + near(a, b));
+				count.set(key, (count.get(key) ?? 0) + 1);
 			}
 		}
-		return weightedPick(options);
+	}
+	const logWeight = (a: number, b: number) => {
+		const key = keyOf(a, b);
+		return (
+			Math.log(AFFINITY[key]!) +
+			Math.log(near(a, b) / (sum.get(key)! / count.get(key)!))
+		);
 	};
-	shuffle(pairs);
-	const late: Pair[] = [];
-	for (const [a, b] of pairs) {
-		if (!openerDone.has(a) && !openerDone.has(b)) {
-			const day = dayFor(a, b, true);
-			if (day !== undefined) {
-				openerDone.add(a);
-				openerDone.add(b);
-				const [home, away] = homeAway(a, b);
-				put(home, away, day, false, neutralChance(a, b, day));
-				continue;
-			}
+	const n = pairs.length;
+	const TEMPERATURE = 0.5;
+	for (let it = 0; it < n * 150 && n > 1; it++) {
+		const i = Math.floor(Math.random() * n);
+		const j = Math.floor(Math.random() * n);
+		if (i === j) {
+			continue;
 		}
-		late.push([a, b]);
-	}
-	// (Games to fit over the nights a school has before league play.)
-	const nonConf = new Map<number, number>();
-	for (const [a, b] of pairs) {
-		nonConf.set(a, (nonConf.get(a) ?? 0) + 1);
-		nonConf.set(b, (nonConf.get(b) ?? 0) + 1);
-	}
-	const crowd = (sid: number) =>
-		(nonConf.get(sid) ?? 0) / Math.max(1, windowEnd.get(sid)! - cal.opener);
-	late.sort(
-		(x, y) =>
-			Math.max(crowd(y[0]), crowd(y[1])) - Math.max(crowd(x[0]), crowd(x[1])),
-	);
-	for (const [a, b] of late) {
-		let day = dayFor(a, b, false);
-		if (day === undefined) {
-			// Nowhere well spaced: any night both are free, even back to back.
-			const to = Math.min(range(a)[1], range(b)[1]);
-			for (let d = cal.opener; d <= to; d++) {
-				if (
-					!cal.noGames.has(d) &&
-					!nights.of(a).has(d) &&
-					!nights.of(b).has(d)
-				) {
-					day = d;
-					break;
-				}
-			}
+		const [a, b] = pairs[i]!;
+		let [c, d] = pairs[j]!;
+		if (Math.random() < 0.5) {
+			[c, d] = [d, c];
 		}
-		const [home, away] = homeAway(a, b);
-		put(
-			home,
-			away,
-			day ?? cal.opener,
-			false,
-			neutralChance(a, b, day ?? cal.opener),
-		);
-	}
-
-	function homeAway(a: number, b: number): Pair {
-		const hostChance = bigHostChance(
-			prestigeBySid.get(a)!,
-			prestigeBySid.get(b)!,
-		);
-		return Math.random() < hostChance ? [a, b] : [b, a];
-	}
-	// Big programs' December showcases at neutral floors.
-	function neutralChance(a: number, b: number, day: number) {
-		return tierOf(a) <= 2 &&
-			tierOf(b) <= 2 &&
-			prestigeBySid.get(a)! >= 60 &&
-			prestigeBySid.get(b)! >= 60 &&
-			day >= cal.dec1 &&
-			Math.random() < 0.4
-			? true
-			: undefined;
-	}
-
-	out.sort((x, y) => x.day - y.day);
-	let gid = firstGid;
-	return out.map(({ home, away, day, conf, neutral }): CollegeScheduleGame => {
-		const game: CollegeScheduleGame = {
-			gid: gid++,
-			day,
-			homeTid: schoolTid(home),
-			awayTid: schoolTid(away),
-			kind: conf ? "conf" : "reg",
-		};
-		if (neutral) {
-			game.neutralSite = true;
+		// (a, b), (c, d) -> (a, c), (b, d)
+		if (
+			a === c ||
+			a === d ||
+			b === c ||
+			b === d ||
+			!allowed(a, c) ||
+			!allowed(b, d)
+		) {
+			continue;
 		}
-		return game;
-	});
+		const delta =
+			logWeight(a, c) + logWeight(b, d) - logWeight(a, b) - logWeight(c, d);
+		if (delta >= 0 || Math.random() < Math.exp(delta / TEMPERATURE)) {
+			met.delete(pairKey(a, b));
+			met.delete(pairKey(c, d));
+			met.add(pairKey(a, c));
+			met.add(pairKey(b, d));
+			pairs[i] = [a, c];
+			pairs[j] = [b, d];
+		}
+	}
+	return pairs;
 };

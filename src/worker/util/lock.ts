@@ -3,6 +3,8 @@ import { toUI } from "./toUI.ts";
 import helpers from "./helpers.ts";
 import local from "./local.ts";
 import * as sim from "./sim.ts";
+import g from "./g.ts";
+import { isSchoolTid, schoolTid } from "../../common/college.ts";
 
 type Locks = {
 	drafting: boolean;
@@ -140,7 +142,16 @@ const set = async (name: keyof Locks, value: boolean) => {
 const unreadMessage = async () => {
 	const messages = await idb.merged.messages.getAll({ limit: 10 });
 
-	return messages.some((message) => !message.read);
+	// A school's athletic director writes to its coach: only his device
+	// waits on the letter (a shared league's other devices get it too).
+	const userSid = g.get("userSid");
+	return messages.some(
+		(message) =>
+			!message.read &&
+			(message.tid === undefined ||
+				!isSchoolTid(message.tid) ||
+				(userSid !== undefined && message.tid === schoolTid(userSid))),
+	);
 };
 
 export default {
