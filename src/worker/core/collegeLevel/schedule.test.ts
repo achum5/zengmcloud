@@ -2,13 +2,16 @@ import { assert, test } from "vitest";
 import { sidOfTid } from "../../../common/college.ts";
 import { resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
-import { collegeCalendar } from "./calendar.ts";
+import { collegeCalendar, collegeWeekday } from "./calendar.ts";
 import { makeEvents } from "./postseason.ts";
 import { collegeRivalries, rivalriesFromFile } from "./rivalries.ts";
 import {
+	collegeShowcases,
 	confLastRegularDay,
 	makeCollegeSchedule,
 	NUM_GAMES,
+	showcaseGames,
+	showcaseOf,
 } from "./schedule.ts";
 import { confProfile } from "./calendar.ts";
 import { COLLEGE_CONFERENCES } from "../../../common/collegeSchools.ts";
@@ -159,6 +162,68 @@ test("no long stretches without a game before league play", () => {
 					// Across the exams and Christmas.
 					assert.isAtMost(gap, 16, where);
 				}
+			}
+		}
+	}
+});
+
+// Alex 12-06 (a Kentucky fan): "just not close to real life scheduling for
+// Kentucky". Real power schools play through the exams (2025-26: 4 or 5
+// games Dec 1-21, then about one in Christmas week), and the same big
+// programs meet every year in showcases on a neutral floor.
+test("December like real power schools', and the showcases", () => {
+	resetG();
+	const { confs, schools } = makeSchools();
+	g.setWithoutSavingToDB("collegeConfs", confs);
+	const tierOf = new Map(confs.map((c) => [c.cid, c.tier]));
+	const power = schools.filter((s) => tierOf.get(s.cid) === 1);
+	for (const season of [2026, 2027, 2028]) {
+		const cal = collegeCalendar(season);
+		const christmas = Math.min(...cal.noGames) + 1;
+		const { eventDays } = makeEvents(schools, season);
+		const schedule = makeCollegeSchedule(schools, season * 100000, eventDays, {
+			season,
+		});
+		let early = 0;
+		let late = 0;
+		for (const s of power) {
+			const tid = s.sid;
+			const mine = schedule.filter(
+				(game) =>
+					sidOfTid(game.homeTid) === tid || sidOfTid(game.awayTid) === tid,
+			);
+			early += mine.filter(
+				(game) => game.day > cal.feastWeek[1] && game.day <= christmas - 4,
+			).length;
+			late += mine.filter(
+				(game) => game.day > christmas - 4 && game.day < cal.newYear,
+			).length;
+		}
+		assert.isAtLeast(early / power.length, 3.9, `${season} Dec 1-21`);
+		assert.isAtMost(late / power.length, 1.85, `${season} Christmas week`);
+		// The night before the Christmas break is a quiet one.
+		const eve = schedule.filter((game) => game.day === christmas - 2).length;
+		const sat = schedule.filter(
+			(game) =>
+				game.day > cal.feastWeek[1] + 4 &&
+				game.day < christmas - 2 &&
+				collegeWeekday(season, game.day) === 6,
+		).length;
+		assert.isBelow(eve, sat / 3, `${season} night before the break`);
+
+		for (const showcase of collegeShowcases()) {
+			const { day, games } = showcaseGames(showcase, season);
+			assert.strictEqual(games.length, 2);
+			for (const [a, b] of games) {
+				const game = schedule.find(
+					(game) =>
+						game.day === day &&
+						[a, b].includes(sidOfTid(game.homeTid)) &&
+						[a, b].includes(sidOfTid(game.awayTid)),
+				);
+				assert.isDefined(game, `${showcase.name} ${season}`);
+				assert.isTrue(game!.neutralSite);
+				assert.strictEqual(showcaseOf([a, b], day, season), showcase);
 			}
 		}
 	}

@@ -158,9 +158,12 @@ const Schedule = ({
 								const live = isLive(game);
 								const liveGame = liveGameByGid.get(game.gid);
 
+								// (An event game whose opponent isn't decided yet has no
+								// gid of its own.)
+								const tbd = game.gid < 0;
 								const actions = live
 									? [watchLiveAction(game.gid, liveGame?.byName)]
-									: canWatch && tradeDeadline
+									: (canWatch && tradeDeadline) || tbd
 										? undefined
 										: [
 												canWatch
@@ -240,6 +243,8 @@ const Schedule = ({
 										/>
 										{live ? (
 											<LiveGameStatus className="mt-1 mb-3" gid={game.gid} />
+										) : tbd ? (
+											<div className="mb-3" />
 										) : (
 											<ForceWin
 												key={forceWinKey}

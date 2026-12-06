@@ -88,6 +88,15 @@ const defaultMonth = (
 	if (anchor !== undefined && months.includes(monthOf(anchor))) {
 		return monthOf(anchor);
 	}
+	// (Before the first game, as a school's calendar in late October: its
+	// first month, not its last.)
+	if (
+		anchor !== undefined &&
+		months[0] !== undefined &&
+		monthOf(anchor) < months[0]
+	) {
+		return months[0];
+	}
 	return currentSeason ? months.at(-1) : months[0];
 };
 
@@ -274,6 +283,8 @@ const TeamDay = ({
 				: game.awayTid;
 
 	const label = `${home ? "vs" : "@"} ${t?.region ?? ""} ${t?.name ?? ""}${
+		game.event ? ` (${game.event})` : ""
+	}${
 		final ? `, ${won ? "W" : "L"} ${pts}-${oppPts}${ot ? ` ${ot}` : ""}` : ""
 	}${game.ifNecessary ? " (if necessary)" : ""}${
 		game.national ? `, on ${game.national.network}` : ""
@@ -303,18 +314,34 @@ const TeamDay = ({
 				<div className="lc-d-opp">
 					<a
 						className="lc-d-team"
-						href={helpers.leagueUrl([
-							"roster",
-							`${t?.abbrev ?? opp}_${opp}`,
-							season,
-						])}
-						title={`${t?.region ?? ""} ${t?.name ?? ""} roster`}
+						href={
+							opp < 0
+								? undefined
+								: helpers.leagueUrl([
+										"roster",
+										`${t?.abbrev ?? opp}_${opp}`,
+										season,
+									])
+						}
+						title={
+							opp < 0 ? label : `${t?.region ?? ""} ${t?.name ?? ""} roster`
+						}
 					>
 						<span className="lc-d-at">{home ? "vs" : "@"}</span>
-						<span className="lc-d-logo">
-							{logo ? <img src={logo} alt="" /> : null}
-						</span>
-						<span className="lc-d-abbrev">{t?.abbrev}</span>
+						{opp < 0 ? (
+							// (An event opponent still to be decided: no logo, so
+							// TBD on a phone too.)
+							<span className="lc-d-abbrev" style={{ display: "inline" }}>
+								{t?.abbrev}
+							</span>
+						) : (
+							<>
+								<span className="lc-d-logo">
+									{logo ? <img src={logo} alt="" /> : null}
+								</span>
+								<span className="lc-d-abbrev">{t?.abbrev}</span>
+							</>
+						)}
 					</a>
 				</div>
 				{final ? (

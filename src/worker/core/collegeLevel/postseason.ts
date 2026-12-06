@@ -38,6 +38,7 @@ import {
 	type CollegeCalendar,
 } from "./calendar.ts";
 import { confMainStart } from "./leaguePlay.ts";
+import { collegeShowcases, showcaseGames } from "./schedule.ts";
 import { finalPoll } from "./polls.ts";
 import {
 	getCollegeGame,
@@ -203,7 +204,10 @@ const winnersRounds = (
 
 // EARLY-SEASON EVENTS
 
-const eventRounds = (sids: number[], days: number[]): BracketGame[][] => {
+export const eventRounds = (
+	sids: number[],
+	days: number[],
+): BracketGame[][] => {
 	const day = days[0]!;
 	const dayAt = (r: number) => days[r] ?? day + r;
 	const seeded = sids.map((sid, i) => ({ sid, seed: i + 1 }));
@@ -388,6 +392,18 @@ export const makeEvents = (
 			)
 		);
 	};
+	// A school in a showcase isn't in an event on or next to its night.
+	const showcaseDays = new Map<number, number[]>();
+	for (const showcase of collegeShowcases()) {
+		const { day, games } = showcaseGames(showcase, season);
+		for (const sid of games.flat()) {
+			showcaseDays.set(sid, [...(showcaseDays.get(sid) ?? []), day]);
+		}
+	}
+	const showcaseBusy = (sid: number, days: number[]) =>
+		(showcaseDays.get(sid) ?? []).some((day) =>
+			days.some((d) => Math.abs(d - day) <= 1),
+		);
 	for (const [i, { size, name, when }] of plan.entries()) {
 		const days = eventNights(calendar, size, when);
 		const picked: typeof pool = [];
@@ -397,7 +413,8 @@ export const makeEvents = (
 			}
 			if (
 				!picked.some((other) => other.cid === s.cid) &&
-				!leagueBusy(s.cid, days)
+				!leagueBusy(s.cid, days) &&
+				!showcaseBusy(s.sid, days)
 			) {
 				picked.push(s);
 			}
@@ -1268,6 +1285,46 @@ const matchupDay = (row: CollegePlayoffSeries, round: number, i: number) => {
 		return pair(0)[half(index, opening.length)];
 	}
 	return pair(round)[half(i, row.series[round]!.length)];
+};
+
+// EARLY-SEASON EVENT NIGHTS STILL TO BE DRAWN: each school in an event
+// plays every round (the winners on, the others in the placing games), but
+// a round's games are only made once the one before is over. Until then a
+// school's schedule shows those nights against an opponent to be decided,
+// as real ones do.
+export const eventNightsToCome = async (season: number) => {
+	const out = new Map<number, { day: number; name: string }[]>();
+	for (const row of await getCollegeSeasonTournaments(season)) {
+		const info = row.college;
+		if (info.kind !== "event" || info.champion !== undefined) {
+			continue;
+		}
+		const tids = new Set<number>();
+		for (const m of [...row.series[0]!, ...(info.placing?.[0] ?? [])]) {
+			tids.add(m.home.tid);
+			if (m.away) {
+				tids.add(m.away.tid);
+			}
+		}
+		for (let r = 1; r < row.series.length; r++) {
+			const drawn = new Set<number>();
+			for (const m of [...row.series[r]!, ...(info.placing?.[r] ?? [])]) {
+				drawn.add(m.home.tid);
+				if (m.away) {
+					drawn.add(m.away.tid);
+				}
+			}
+			const day = matchupDay(row, r, 0);
+			for (const tid of tids) {
+				if (!drawn.has(tid)) {
+					const list = out.get(tid) ?? [];
+					list.push({ day, name: info.name });
+					out.set(tid, list);
+				}
+			}
+		}
+	}
+	return out;
 };
 
 const GAME_KIND = {

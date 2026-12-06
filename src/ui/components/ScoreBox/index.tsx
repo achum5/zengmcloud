@@ -404,11 +404,15 @@ export const ScoreBox = memo(
 									teamName = small
 										? branding.abbrev
 										: `${branding.region} ${branding.name}`;
-									rosterURL = helpers.leagueUrl([
-										"roster",
-										`${branding.abbrev}_${t.tid}`,
-										gameSeason,
-									]);
+									// (Not an opponent still to be decided.)
+									rosterURL =
+										t.tid < 0
+											? undefined
+											: helpers.leagueUrl([
+													"roster",
+													`${branding.abbrev}_${t.tid}`,
+													gameSeason,
+												]);
 								}
 							}
 
@@ -523,13 +527,20 @@ export const ScoreBox = memo(
 											) : (
 												<RankTag rank={rank} />
 											)}
-											<a
-												href={rosterURL}
-												className={!small ? "fw-bold" : undefined}
-											>
-												{teamName}
-											</a>
-											{!small ? (
+											{t.tid < 0 ? (
+												// (An event opponent still to be decided.)
+												<span className={!small ? "fw-bold" : undefined}>
+													{teamName}
+												</span>
+											) : (
+												<a
+													href={rosterURL}
+													className={!small ? "fw-bold" : undefined}
+												>
+													{teamName}
+												</a>
+											)}
+											{!small && t.tid >= 0 ? (
 												<div className="text-body-secondary text-truncate">
 													{getRecord(t)}
 													{hasOvrs ? (

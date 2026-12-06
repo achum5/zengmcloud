@@ -1,4 +1,6 @@
 import { shuffle } from "../../../common/random.ts";
+import { BUILT_IN_ABBREVS } from "../../../common/collegeLogo.ts";
+import type { CollegeShowcase } from "../../../common/collegeTourneyNames.ts";
 import { schoolTid } from "../../../common/college.ts";
 import type {
 	CollegeConf,
@@ -261,24 +263,46 @@ export const bigHostChance = (prestigeA: number, prestigeB: number) =>
 // Mondays to Wednesdays and Saturdays busiest, Thursdays quietest,
 // Thanksgiving Day itself about 20 games, the exam lull, holiday week).
 const WEEKDAY_SHARE = [0.7, 1, 0.95, 0.85, 0.45, 0.8, 1.3];
+// From the Monday after Feast Week on, December's own week (2024-25 and
+// 2025-26 alike): Saturday the big night (about 95 games), Tuesday and
+// Wednesday about half that, Monday, Thursday and Friday nearly empty.
+// The exams thin out the weeknights by a third, not the Saturdays.
+const DECEMBER_SHARE = [0.65, 0.35, 0.8, 0.85, 0.35, 0.4, 1.4];
 const nightWeight = (cal: CollegeCalendar, day: number) => {
-	let w = 1;
+	const weekday = collegeWeekday(cal.season, day);
+	const christmas = Math.min(...cal.noGames) + 1;
 	if (day === cal.thanksgiving) {
-		w = 0.25;
-	} else if (day < cal.opener + 7) {
-		w = 1.3;
-	} else if (day >= cal.feastWeek[0] && day <= cal.feastWeek[1]) {
-		w = 0.8;
-	} else if (day >= cal.examsFrom && day <= cal.examsTo) {
-		w = 0.5;
-	} else if (day > cal.examsTo && day < cal.newYear - 7) {
-		w = 1.2;
-	} else if (day >= cal.newYear - 7) {
-		// The week after Christmas: real non-conference games nearly stop
-		// (leagues start up around New Year's).
-		w = 0.35;
+		return 0.25 * WEEKDAY_SHARE[weekday]!;
 	}
-	return w * WEEKDAY_SHARE[collegeWeekday(cal.season, day)]!;
+	if (day < cal.opener + 7) {
+		return 1.3 * WEEKDAY_SHARE[weekday]!;
+	}
+	if (day <= cal.feastWeek[1]) {
+		return (day >= cal.feastWeek[0] ? 0.8 : 1) * WEEKDAY_SHARE[weekday]!;
+	}
+	let w = DECEMBER_SHARE[weekday]!;
+	if (
+		day >= cal.examsFrom &&
+		day <= cal.examsTo &&
+		weekday !== 0 &&
+		weekday !== 6
+	) {
+		w *= 0.65;
+	} else if (day === christmas - 2) {
+		// The night before the break: teams head home (about 10 games).
+		w = 0.2;
+	} else if (day > christmas - 2 && day < christmas + 7) {
+		// After it, a dead night, two busy ones, then New Year's Eve and
+		// leagues starting up.
+		const after = day - christmas;
+		w = after <= 2 ? 0.1 : after <= 4 ? 0.5 : 0.2;
+	} else if (day >= christmas + 7) {
+		w = 0.1;
+	} else if (day > cal.examsTo) {
+		// The weekend and Monday before Christmas: a busy stretch.
+		w = Math.max(w, 0.9);
+	}
+	return w;
 };
 // A night in the middle of a long stretch without a game is wanted most,
 // so nobody sits for weeks (real schools play every 3 or 4 nights through
@@ -299,13 +323,19 @@ const spacing = (gap: number) =>
 // nights it spans.
 export const STRETCH_ALLOWED = 7;
 const stretchAllowed = (cal: CollegeCalendar, from: number, to: number) => {
+	// (Real teams keep playing through the exams, a game or two less, and
+	// stop for Christmas.)
 	let quiet = 0;
 	for (let day = from + 1; day < to; day++) {
-		if ((day >= cal.examsFrom && day <= cal.examsTo) || cal.noGames.has(day)) {
-			quiet += 1;
+		if (cal.noGames.has(day)) {
+			// (Real power schools: Dec 22 or 23, then nothing till league
+			// play starts around New Year's.)
+			quiet += 1.5;
+		} else if (day >= cal.examsFrom && day <= cal.examsTo) {
+			quiet += 0.25;
 		}
 	}
-	return STRETCH_ALLOWED + 0.7 * quiet;
+	return STRETCH_ALLOWED + quiet;
 };
 const stretchCost = (cal: CollegeCalendar, from: number, to: number) => {
 	const over = Math.max(0, to - from - stretchAllowed(cal, from, to));
@@ -513,6 +543,93 @@ export const isChallengeNight = (
 	});
 };
 
+// SHOWCASES: the same four big programs every season, two games on a
+// neutral floor the same night, the pairings in turn (real: the Champions
+// Classic, the second Tuesday, Duke, Kansas, Kentucky and Michigan State;
+// the CBS Sports Classic, the last Saturday before Christmas, Kentucky,
+// St. John's, North Carolina and Ohio State, UCLA's place since it went
+// to the Big Ten). The game's own names; a School Info
+// file can name them, or list its own.
+const SHOWCASES: CollegeShowcase[] = [
+	{
+		name: "Blue Blood Classic",
+		schools: ["DUR", "LAW", "LEX", "ELA"],
+		when: "nov",
+	},
+	{
+		name: "Holiday Hardwood Classic",
+		schools: ["LEX", "QNS", "CHH", "COL"],
+		when: "dec",
+	},
+];
+export const collegeShowcases = () =>
+	g.get("collegeTourneyNames")?.showcases ?? SHOWCASES;
+
+// A showcase's night and its two games that season (schools as sids, the
+// ones not in this league left out).
+export const showcaseGames = (showcase: CollegeShowcase, season: number) => {
+	const cal = collegeCalendar(season);
+	let day: number;
+	if (showcase.when === "nov") {
+		day = cal.opener + 8;
+		while (collegeWeekday(season, day) !== 2) {
+			day += 1;
+		}
+	} else {
+		day = Math.min(...cal.noGames) - 1;
+		while (collegeWeekday(season, day) !== 6) {
+			day -= 1;
+		}
+	}
+	const sids = showcase.schools.map((abbrev) => {
+		const sid = BUILT_IN_ABBREVS.indexOf(abbrev);
+		return sid >= 0 ? sid : undefined;
+	});
+	// (2025-26: 1st and 2nd, 3rd and 4th; then 1st and 3rd...; then 1st and
+	// 4th...)
+	const turn = (((2026 - season) % 3) + 3) % 3;
+	const pairings = [
+		[
+			[0, 1],
+			[2, 3],
+		],
+		[
+			[0, 2],
+			[1, 3],
+		],
+		[
+			[0, 3],
+			[1, 2],
+		],
+	][turn]!;
+	const games: Pair[] = [];
+	for (const [i, j] of pairings) {
+		const a = sids[i!];
+		const b = sids[j!];
+		if (a !== undefined && b !== undefined) {
+			games.push(season % 2 === 0 ? [a, b] : [b, a]);
+		}
+	}
+	return { day, games };
+};
+
+// The showcase a game of `season` between two schools on `day` is part of.
+export const showcaseOf = (
+	sids: [number, number],
+	day: number,
+	season: number,
+) =>
+	collegeShowcases().find((showcase) => {
+		const made = showcaseGames(showcase, season);
+		return (
+			made.day === day &&
+			made.games.some(
+				([a, b]) =>
+					(a === sids[0] && b === sids[1]) || (a === sids[1] && b === sids[0]),
+			)
+		);
+	});
+
 // THE SCHEDULE
 
 type ScheduleSchool = Pick<School, "sid" | "cid" | "prestige"> &
@@ -607,6 +724,18 @@ export const makeCollegeSchedule = (
 						nights.add(sid, cal.selectionSunday + d);
 					}
 				}
+			}
+		}
+	}
+
+	// So are showcase nights (the Big East's December league nights move
+	// round St. John's).
+	for (const showcase of collegeShowcases()) {
+		const { day, games } = showcaseGames(showcase, season);
+		for (const sid of games.flat()) {
+			if (bySid.has(sid) && nights.free(sid, day)) {
+				held.push([sid, day]);
+				nights.add(sid, day);
 			}
 		}
 	}
@@ -711,8 +840,30 @@ export const makeCollegeSchedule = (
 		nights.remove(sid, day);
 	}
 
-	// Conference challenges.
 	const needed = (sid: number) => NUM_GAMES - gamesOf.get(sid)!;
+
+	// Showcases on their night.
+	for (const showcase of collegeShowcases()) {
+		const { day, games } = showcaseGames(showcase, season);
+		for (const [home, away] of games) {
+			if (
+				bySid.has(home) &&
+				bySid.has(away) &&
+				cidBySid.get(home) !== cidBySid.get(away) &&
+				!met.has(pairKey(home, away)) &&
+				needed(home) > 0 &&
+				needed(away) > 0 &&
+				!cal.noGames.has(day) &&
+				day <= Math.min(windowEnd.get(home)!, windowEnd.get(away)!) &&
+				nights.free(home, day) &&
+				nights.free(away, day)
+			) {
+				put(home, away, day, false, true);
+			}
+		}
+	}
+
+	// Conference challenges.
 	for (const challenge of CHALLENGES) {
 		const [ca, cb] = challenge.confs.map(cidOfAbbrev);
 		if (ca === undefined || cb === undefined) {
@@ -749,8 +900,14 @@ export const makeCollegeSchedule = (
 			if (challenge.byRank) {
 				a.sort((x, y) => prestigeBySid.get(y)! - prestigeBySid.get(x)!);
 				b.sort((x, y) => prestigeBySid.get(y)! - prestigeBySid.get(x)!);
-				for (let i = 0; i < n; i++) {
-					pairs.push([a[i]!, b[i]!]);
+				// (Not two who've met already, in a showcase.)
+				const left = [...b];
+				for (const x of a) {
+					const k = left.findIndex((y) => !met.has(pairKey(x, y)));
+					if (k >= 0) {
+						pairs.push([x, left[k]!]);
+						left.splice(k, 1);
+					}
 				}
 			} else {
 				// Nearest first.

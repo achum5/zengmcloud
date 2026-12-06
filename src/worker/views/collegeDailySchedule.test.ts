@@ -30,7 +30,13 @@ import { makeSchools } from "../core/collegeLevel/setup.ts";
 import { collegeTickerGames } from "../core/collegeLevel/ticker.ts";
 import type { View } from "../../common/types.ts";
 import dailySchedule from "./dailySchedule.ts";
-import { getSchoolCalendar } from "./schedule.ts";
+import { getSchoolCalendar, schoolUpcoming } from "./schedule.ts";
+import {
+	advancePostseason,
+	eventNightsToCome,
+	eventRounds,
+	startCollegeTournaments,
+} from "../core/collegeLevel/postseason.ts";
 
 // The pro Daily Schedule view, on a college night (route type "college").
 const collegeDailySchedule = async (
@@ -516,4 +522,48 @@ test("a school's Schedule: its month calendar, played and to come, on its nights
 	const { date: _, ...undated } = makeGame(1, 14, 0, 1, 70, 60);
 	await idb.league.put("games", undated);
 	assert.strictEqual(await getSchoolCalendar(SEASON, schoolTid(0)), undefined);
+});
+
+// Alex 12-06: Kentucky's November looked empty, its event's later games
+// not on its schedule (their opponents are drawn once a round is over).
+// They're shown on their nights, against an opponent to be decided.
+test("an early-season event's later rounds on a school's schedule, opponent TBD", async () => {
+	g.setWithoutSavingToDB("collegeDayMaps", {
+		[SEASON]: { dated: true, days: [] },
+	} as any);
+	await startCollegeTournaments(
+		[
+			{
+				id: "event-0",
+				kind: "event",
+				name: "Harbor Lights Classic",
+				rounds: eventRounds([0, 1, 2, 3], [30, 32]),
+			},
+		],
+		SEASON,
+	);
+	await advancePostseason();
+	const tbd = await eventNightsToCome(SEASON);
+	for (const sid of [0, 1, 2, 3]) {
+		assert.deepStrictEqual(tbd.get(schoolTid(sid)), [
+			{ day: 32, name: "Harbor Lights Classic" },
+		]);
+	}
+	const upcoming = await schoolUpcoming({ tid: schoolTid(0) });
+	assert.deepStrictEqual(
+		upcoming.map((game) => [game.gid < 0, game.teams[1]!.tid]),
+		[
+			[false, upcoming[0]!.teams[1]!.tid],
+			[true, -1],
+		],
+	);
+	assert.strictEqual(
+		(upcoming[1]!.teams[1] as any).branding.name,
+		"(Harbor Lights Classic)",
+	);
+	const calendar = (await getSchoolCalendar(SEASON, schoolTid(0)))!;
+	const last = calendar.games.at(-1)!;
+	assert.strictEqual(last.awayTid, -1);
+	assert.strictEqual(last.event, "Harbor Lights Classic");
+	assert.strictEqual(last.date, collegeDayDate(SEASON, 32));
 });

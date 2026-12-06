@@ -48,6 +48,7 @@ import {
 } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
 import { collegeTonightThrough } from "../core/collegeLevel/season.ts";
+import { eventNightsToCome } from "../core/collegeLevel/postseason.ts";
 import {
 	collegeEfficiency,
 	predictCollegeGame,
@@ -848,7 +849,7 @@ export const schoolUpcoming = async ({
 			winProb: Math.round(100 * Math.max(p.winProb, 1 - p.winProb)),
 		};
 	};
-	return scheduled.map((game) => ({
+	const rows = scheduled.map((game) => ({
 		...line(game),
 		gid: game.gid,
 		day: shownCollegeDay(season, game.day),
@@ -865,8 +866,48 @@ export const schoolUpcoming = async ({
 			rank: ranks.get(tid2),
 			branding: brandings.get(tid2),
 		})),
-	})) as unknown as UpcomingRow[];
+		collegeDay: game.day,
+	}));
+	// One school's: its early-season event's later rounds too, against an
+	// opponent still to be decided (no gid of its own, a negative one).
+	if (tid !== undefined) {
+		const tbd = (await eventNightsToCome(season)).get(tid) ?? [];
+		for (const [i, { day, name }] of tbd.entries()) {
+			rows.push({
+				gid: -1 - i,
+				day: shownCollegeDay(season, day),
+				...(collegeNightsDated(season)
+					? { date: collegeDayDate(season, day) }
+					: {}),
+				season,
+				teams: [tid, -1].map((tid2) => ({
+					tid: tid2,
+					won: records.get(tid2)?.won ?? 0,
+					lost: records.get(tid2)?.lost ?? 0,
+					wonConf: records.get(tid2)?.wonConf ?? 0,
+					lostConf: records.get(tid2)?.lostConf ?? 0,
+					rank: ranks.get(tid2),
+					branding: tid2 === -1 ? tbdBranding(name) : brandings.get(tid2),
+				})),
+				collegeDay: day,
+			} as (typeof rows)[number]);
+		}
+		rows.sort((a, b) => a.collegeDay - b.collegeDay);
+	}
+	return rows.map(
+		({ collegeDay: _, ...row }) => row,
+	) as unknown as UpcomingRow[];
 };
+
+// An event game's opponent still to be decided.
+const tbdBranding = (eventName: string) => ({
+	region: "TBD",
+	name: `(${eventName})`,
+	abbrev: "TBD",
+	imgURL: undefined,
+	imgURLSmall: undefined,
+	colors: ["#888888", "#cccccc", "#ffffff"] as [string, string, string],
+});
 
 // A SCHOOL'S MONTH CALENDAR, as a pro team's on a league with dates: its
 // games played and to come on their nights, its nights off opening that
@@ -932,6 +973,30 @@ export const getSchoolCalendar = async (
 					awayTid: game.awayTid,
 				});
 			}
+		}
+	}
+	// Its early-season event's later rounds, opponent to be decided.
+	if (dated && current) {
+		const tbd = (await eventNightsToCome(calendarSeason)).get(tid) ?? [];
+		for (const [i, { day, name }] of tbd.entries()) {
+			games.push({
+				gid: -1 - i,
+				date: collegeDayDate(calendarSeason, day),
+				day: shownCollegeDay(calendarSeason, day),
+				homeTid: tid,
+				awayTid: -1,
+				playoffs: false,
+				event: name,
+			});
+		}
+		if (tbd.length > 0) {
+			teams[-1] = {
+				abbrev: "TBD",
+				region: "TBD",
+				name: "",
+				imgURL: undefined,
+				imgURLSmall: undefined,
+			};
 		}
 	}
 	if (games.length === 0) {

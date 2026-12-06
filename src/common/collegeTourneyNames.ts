@@ -32,6 +32,17 @@ export type CollegeTourneyNames = {
 	// Conference challenges, by the two conferences' keys (a built-in
 	// abbreviation or the file's key), in either order.
 	challenges?: { confs: [string, string]; name: string }[];
+	// Showcases: the same four schools every season (built-in
+	// abbreviations), two games on a neutral floor the same night, the
+	// pairings in turn (collegeLevel/schedule.ts SHOWCASES, the game's own).
+	showcases?: CollegeShowcase[];
+};
+
+export type CollegeShowcase = {
+	name: string;
+	schools: [string, string, string, string];
+	// The Tuesday of the second week, or the last Saturday before Christmas.
+	when: "nov" | "dec";
 };
 
 export const TOURNEY_KEY_OF_KIND = {

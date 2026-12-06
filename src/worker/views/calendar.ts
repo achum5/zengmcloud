@@ -50,6 +50,9 @@ export type CalendarGame = {
 	overtimes?: number;
 	// The network, for a team's national game (this season's).
 	national?: NationalTag;
+	// A school's early-season event game whose opponent is still to be
+	// decided (awayTid -1): the event's name.
+	event?: string;
 };
 
 export type CalendarKeyDate = {

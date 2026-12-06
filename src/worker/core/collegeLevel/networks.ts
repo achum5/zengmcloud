@@ -20,7 +20,7 @@ import {
 	type CollegeTourneyNames,
 } from "../../../common/collegeTourneyNames.ts";
 import { getCollegeSeasonTournaments } from "./read.ts";
-import { isChallengeNight } from "./schedule.ts";
+import { isChallengeNight, showcaseOf } from "./schedule.ts";
 import { networksIn } from "../../../common/nationalBroadcasts.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
@@ -128,6 +128,16 @@ export const collegeBugLine = async (game: {
 			return collegeBugText(names?.bug?.challenge || "{name}", {
 				name: challenge.name,
 			});
+		}
+	}
+	if (game.kind === "reg" && game.day !== undefined) {
+		const showcase = showcaseOf(
+			[sidOfTid(game.teams[0]!.tid), sidOfTid(game.teams[1]!.tid)],
+			game.day,
+			game.season,
+		);
+		if (showcase) {
+			return showcase.name;
 		}
 	}
 	return "Men's College Basketball";

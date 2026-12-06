@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1127,
+		date: "2026-12-06",
+		text: "College schedules closer to real life. A school's Schedule and calendar now show every game, its early-season event's later rounds too (opponent TBD until the round before is over), and the calendar opens on November before the season starts. December plays like real D1: games through the exams with Saturday the big night, a quiet night just before Christmas and only one or two games over the holidays. And the big programs meet every year on a neutral floor in two showcases (the real Team Info file names them the Champions Classic and the CBS Sports Classic). New seasons' schedules.",
+	},
+	{
 		n: 1126,
 		date: "2026-12-06",
 		text: "College: the green and red behind ratings (player page, ratings popup) now compare a college player with other college players, not with the pros. A top college player looks as green as a top pro, an average one stays plain. Pro ratings look the same as before.",

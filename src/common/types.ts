@@ -4922,6 +4922,15 @@ export const realSchoolInfoSchema = z.object({
 					}),
 				)
 				.exactOptional(),
+			showcases: z
+				.array(
+					z.object({
+						name: z.string(),
+						schools: z.tuple([z.string(), z.string(), z.string(), z.string()]),
+						when: z.enum(["nov", "dec"]),
+					}),
+				)
+				.exactOptional(),
 		})
 		.exactOptional(),
 	// The real names and logos of the college pages, poll and national
