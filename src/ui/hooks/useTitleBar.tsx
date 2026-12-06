@@ -69,7 +69,7 @@ const useTitleBar = <
 	customMenu?: MenuItemHeader;
 	hideNewWindow?: boolean;
 	jumpTo?: boolean;
-	jumpToSeason?: number | "all" | "career";
+	jumpToSeason?: number | "all" | "career" | "peak";
 	dropdown?: DropdownArg<V, Key, ParamKey>;
 	moreInfoSeason?: number;
 	moreInfoTid?: number;

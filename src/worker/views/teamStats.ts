@@ -1,9 +1,9 @@
 import { getLiveShown } from "../util/liveGameShown.ts";
+import { PHASE, TEAM_STATS_TABLES } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import type { TeamStatAttr, TeamSeasonAttr } from "../../common/types.ts";
 import { defineView } from "../util/defineView.ts";
-import { TEAM_STATS_TABLES } from "../../common/constants.ts";
 import { player, season, team } from "../core/index.ts";
 import { lowerIsBetter } from "../../common/lowerIsBetter.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
@@ -16,6 +16,8 @@ import {
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
 import { isSchoolTid } from "../../common/college.ts";
 import { COLLEGE_POSTSEASON_KINDS } from "../../common/collegeTypes.ts";
+import { range } from "../../common/utils.ts";
+import { firstCollegeSeason } from "../core/collegeLevel/read.ts";
 
 export const defaultTeamOpponent = bySport({
 	baseball: "batting",
@@ -32,7 +34,10 @@ const processInputs = (params: RouteParams<"teamStats">) => {
 			(params.playoffs === "college" ||
 				params.playoffs === "collegePlayoffs") &&
 			!!g.get("collegeLevel"),
-		season: validateSeason(params.season),
+		season:
+			params.season === "all"
+				? ("all" as const)
+				: validateSeason(params.season),
 		teamOpponent: validateOption(
 			params.teamOpponent,
 			dropdownKeys.teamOpponentAdvanced,
@@ -43,6 +48,46 @@ const processInputs = (params: RouteParams<"teamStats">) => {
 				? ("playoffs" as const)
 				: validatePlayoffs(params.playoffs),
 	};
+};
+
+// Every season with games of this type, for views showing all seasons. Before games start this season, it's not included.
+// (College: from the first college season, and the college postseason is
+// played during the pro regular season.)
+export const getSeasonsWithGames = (playoffs: boolean, college?: boolean) => {
+	let maxSeason = g.get("season");
+	const phase = g.get("phase");
+	if (
+		phase >= 0 &&
+		phase < (playoffs && !college ? PHASE.PLAYOFFS : PHASE.REGULAR_SEASON)
+	) {
+		maxSeason -= 1;
+	}
+
+	return range(
+		college ? firstCollegeSeason() : g.get("startingSeason"),
+		maxSeason + 1,
+	);
+};
+
+export const getSeasonAttrs = (usePts: boolean) => {
+	const seasonAttrs: TeamSeasonAttr[] = [
+		"abbrev",
+		"region",
+		"name",
+		"imgURL",
+		"imgURLSmall",
+		"won",
+		"lost",
+		"tied",
+		"otl",
+		"avgAge",
+	];
+	if (usePts) {
+		seasonAttrs.push("pts", "ptsPct");
+	} else {
+		seasonAttrs.push("winp");
+	}
+	return seasonAttrs;
 };
 
 export const getStats = async ({
@@ -68,23 +113,7 @@ export const getStats = async ({
 	const stats = statsTable.stats;
 	// (A game still being played live on somebody's screen isn't in these yet.)
 	const liveShown = college ? undefined : await getLiveShown();
-	const seasonAttrs: TeamSeasonAttr[] = [
-		"abbrev",
-		"region",
-		"name",
-		"imgURL",
-		"imgURLSmall",
-		"won",
-		"lost",
-		"tied",
-		"otl",
-		"avgAge",
-	];
-	if (usePts) {
-		seasonAttrs.push("pts", "ptsPct");
-	} else {
-		seasonAttrs.push("winp");
-	}
+	const seasonAttrs = getSeasonAttrs(usePts);
 	const teams = (
 		await team.getFormattedAll({
 			attrs: ["tid"],
@@ -299,7 +328,7 @@ export default defineView({
 	load: async ({ inputs, updateEvents, prevInputs }) => {
 		if (
 			updateEvents.has("firstRun") ||
-			(inputs.season === g.get("season") &&
+			((inputs.season === "all" || inputs.season === g.get("season")) &&
 				(updateEvents.has("gameSim") || updateEvents.has("playerMovement"))) ||
 			inputs.playoffs !== prevInputs?.playoffs ||
 			inputs.season !== prevInputs?.season ||
@@ -312,19 +341,39 @@ export default defineView({
 				throw new Error(`Invalid statType: "${inputs.teamOpponent}"`);
 			}
 
-			const pointsFormula = g.get("pointsFormula", inputs.season);
+			// For all seasons, settings that determine columns come from the current season
+			const settingsSeason =
+				inputs.season === "all" ? ("current" as const) : inputs.season;
+			const playoffs = inputs.playoffs === "playoffs";
+
+			const pointsFormula = g.get("pointsFormula", settingsSeason);
 			const usePts = pointsFormula !== "";
 
-			const { seasonAttrs, stats, teams } = await getStats({
-				season: inputs.season,
-				playoffs: inputs.playoffs === "playoffs",
-				statsTable,
-				usePts,
-				college: inputs.college,
-			});
+			const stats = statsTable.stats;
+			const seasonAttrs = getSeasonAttrs(usePts);
 
-			let ties = season.hasTies(inputs.season);
-			let otl = g.get("otl", inputs.season);
+			// One row per team per season
+			const seasons =
+				inputs.season === "all"
+					? getSeasonsWithGames(playoffs, inputs.college)
+					: [inputs.season];
+			const teams = [];
+			for (const s of seasons) {
+				const output = await getStats({
+					season: s,
+					playoffs,
+					statsTable,
+					usePts,
+					noDynamicAvgAge: inputs.season === "all",
+					college: inputs.college,
+				});
+				for (const t of output.teams) {
+					teams.push({ ...t, season: s });
+				}
+			}
+
+			let ties = season.hasTies(settingsSeason);
+			let otl = g.get("otl", settingsSeason);
 			for (const t of teams) {
 				if (t.seasonAttrs.tied > 0) {
 					ties = true;

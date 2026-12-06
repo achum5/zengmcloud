@@ -42,7 +42,11 @@ const PlayerRatings = ({
 					},
 					value: team,
 				},
-				{ key: "season", options: { type: "seasons" }, value: season },
+				{
+					key: "season",
+					options: { type: "seasons", all: true, peak: true },
+					value: season,
+				},
 			],
 			view: "playerRatings",
 		},
@@ -88,6 +92,8 @@ const PlayerRatings = ({
 		}
 	}
 
+	const showSeasonCol = typeof season !== "number";
+
 	// A college player has a class and an NIL deal where a pro has a
 	// contract.
 	const cols = getCols(
@@ -95,6 +101,7 @@ const PlayerRatings = ({
 			"Name",
 			"Pos",
 			"Team",
+			...(showSeasonCol ? ["Season"] : []),
 			"Age",
 			...(college
 				? ["Class", "Contract"]
@@ -135,7 +142,7 @@ const PlayerRatings = ({
 		const wrappedName = wrappedPlayerNameLabels({
 			pid: p.pid,
 			injury: p.injury,
-			season,
+			season: p.season,
 			skills: p.ratings.skills,
 			jerseyNumber: p.stats.jerseyNumber,
 			defaultWatch: p.watch,
@@ -143,15 +150,15 @@ const PlayerRatings = ({
 			firstNameShort: p.firstNameShort,
 			lastName: p.lastName,
 			awards: p.awards,
-			awardsSeason: season,
+			awardsSeason: p.season,
 		});
 
 		return {
-			key: p.pid,
+			key: `${p.pid}-${p.season}`,
 			metadata: {
 				type: "player",
 				pid: p.pid,
-				season,
+				season: p.season,
 				playoffs: "regularSeason",
 			},
 			// Undrafted prospects keep their exact ratings when the ones digit is
@@ -169,8 +176,9 @@ const PlayerRatings = ({
 				wrappedTeamAbbrevLink({
 					tid: p.stats.tid,
 					abbrev: p.stats.abbrev,
-					season,
+					season: p.season,
 				}),
+				...(showSeasonCol ? [p.season] : []),
 				p.age,
 				...(college
 					? [
@@ -185,7 +193,7 @@ const PlayerRatings = ({
 						]
 					: [
 							p.contract.amount > 0 ? wrappedContractAmount(p) : null,
-							p.contract.amount > 0 && season === currentSeason
+							p.contract.amount > 0 && p.season === currentSeason
 								? wrappedContractExp(p)
 								: null,
 							contractValueCell(p.contractValue),
@@ -207,7 +215,7 @@ const PlayerRatings = ({
 			<MoreLinks
 				type="playerRatings"
 				page="player_ratings"
-				season={season}
+				season={typeof season === "number" ? season : undefined}
 				college={college}
 			/>
 
@@ -228,7 +236,7 @@ const PlayerRatings = ({
 			<DataTable
 				cols={cols}
 				currentPage={page}
-				defaultSort={[6, "desc"]}
+				defaultSort={[showSeasonCol ? 7 : 6, "desc"]}
 				defaultStickyCols={window.mobile ? 0 : 1}
 				name="PlayerRatings"
 				pagination

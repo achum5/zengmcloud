@@ -33,7 +33,7 @@ const MoreLinksShown = (
 		  }
 		| {
 				type: "playerRatings";
-				season: number;
+				season?: number;
 				// The college level's versions.
 				college?: boolean;
 		  }
@@ -45,7 +45,7 @@ const MoreLinksShown = (
 		  }
 		| {
 				type: "teamStats";
-				season: number;
+				season?: number;
 				college?: boolean;
 		  }
 		| {
@@ -353,7 +353,7 @@ const MoreLinksShown = (
 			});
 		}
 	} else if (props.type === "playerRatings" && props.college) {
-		const { season } = props;
+		const season = props.season ?? currentSeason;
 		links = [
 			{
 				url: ["player_ratings", "college", season],
@@ -377,7 +377,7 @@ const MoreLinksShown = (
 			},
 		];
 	} else if (props.type === "teamStats" && props.college) {
-		const { season } = props;
+		const season = props.season ?? currentSeason;
 		links = [
 			{
 				url: ["team_stats", season, "team", "college"],

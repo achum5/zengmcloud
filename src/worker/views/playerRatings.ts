@@ -9,6 +9,7 @@ import { g } from "../util/index.ts";
 import type {
 	Player,
 	PlayerAttr,
+	PlayerFormatOptions,
 	PlayerRatingAttr,
 	PlayerStatAttr,
 	PlayInTournament,
@@ -26,19 +27,21 @@ import { actualPhase } from "../util/actualPhase.ts";
 import { player, season } from "../core/index.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { validateTeam } from "../util/processInputs.ts";
-import { validateSeason } from "../util/processInputs.ts";
+import { validateSeason, validateTeam } from "../util/processInputs.ts";
+import { maxBy } from "../../common/utils.ts";
 import {
 	collegeClassLabel,
 	isSchoolTid,
 	isCollegeTid,
+	statsRowsAt,
 } from "../../common/college.ts";
+import { proRatingsFrom, ratingsRowLevel } from "../../common/coarsenRating.ts";
 import { getCollegeSeasonPlayers } from "../db/merged/players.ts";
 import { onProSide } from "../util/proCollege.ts";
 
-// The teams a page of players can show: on a league with the college level,
-// every school ("college") or one too: the same pages on the college level,
-// a school as the team.
+// The team options supported by getPlayers. On a league with the college
+// level, every school ("college") or one too: the same pages on the college
+// level, a school as the team.
 export const validatePlayersTeam = (team: string | undefined) =>
 	g.get("collegeLevel")
 		? validateTeam(
@@ -53,22 +56,24 @@ export const isCollegeTeam = (team: number | string) =>
 	team === "college_watch" ||
 	(typeof team === "number" && isSchoolTid(team));
 
-export const processInputs = (
-	params: RouteParams<"playerBios"> | RouteParams<"playerRatings">,
-) => {
+const processInputs = (params: RouteParams<"playerRatings">) => {
 	// The table's page lives in the URL so it can be linked to. Anything that
 	// isn't a positive integer means page 1 - the table clamps to the last real
 	// page itself, since how many there are depends on the per-page setting and
 	// any active filter, which the worker doesn't know about.
-	// Only the ratings routes carry a page; this handler also serves playerBios
-	const parsedPage = Number.parseInt(
-		("page" in params ? params.page : undefined) as string,
-	);
+	const parsedPage = Number.parseInt(params.page as string);
 	const page = Number.isNaN(parsedPage) || parsedPage < 1 ? 1 : parsedPage;
+
+	let season: "all" | "peak" | number;
+	if (params.season === "all" || params.season === "peak") {
+		season = params.season;
+	} else {
+		season = validateSeason(params.season);
+	}
 
 	return {
 		page,
-		season: validateSeason(params.season),
+		season,
 		team: validatePlayersTeam(params.team),
 	};
 };
@@ -177,47 +182,33 @@ export const getActivePlayoffTids = async () => {
 	return tids;
 };
 
-export const getPlayers = async (
-	season: number,
-	team: number | "all" | "playoffs" | "watch" | "college" | "college_watch",
+type PlayersTeam =
+	| number
+	| "all"
+	| "playoffs"
+	| "watch"
+	| "college"
+	| "college_watch";
+
+const getTeamFilter = async (
+	team: PlayersTeam,
+): Promise<((p: Player) => boolean) | undefined> => {
+	if (team === "watch" || team === "college_watch") {
+		return (p) => p.watch !== undefined;
+	} else if (team === "playoffs") {
+		const playoffTids = await getActivePlayoffTids();
+		return (p) => playoffTids.has(p.tid);
+	}
+};
+
+// What each row includes: the columns every page using getPlayers needs, plus the extra ones requested. This also determines which abbrevs formatting needs, so it's used for both loading abbrevs and formatting.
+const getRowColumns = (
 	attrs: Readonly<PlayerAttr[]>,
 	ratings: Readonly<PlayerRatingAttr[]>,
 	stats: Readonly<PlayerStatAttr[]>,
+	college: boolean,
 ) => {
-	// The college level: the season's college players, their college rows
-	// as the stats and the school as the team.
-	const college = isCollegeTeam(team);
-
-	let filter: ((p: Player) => boolean) | undefined;
-	if (team === "watch" || team === "college_watch") {
-		filter = (p) => p.watch !== undefined;
-	} else if (team === "playoffs") {
-		const playoffTids = await getActivePlayoffTids();
-		filter = (p) => playoffTids.has(p.tid);
-	}
-
-	const tid = typeof team === "number" ? team : undefined;
-
-	const playersAll = college
-		? (await getCollegeSeasonPlayers(season)).filter(filter ?? (() => true))
-		: await idb.merged.players.getAll(
-				g.get("season") === season
-					? { nonRetired: true }
-					: { activeSeason: season },
-				{
-					// With the college level on, its players (high school recruits
-					// too) are on the college side until they leave for the draft.
-					filter: g.get("collegeLevel")
-						? (p) => onProSide(p) && (!filter || filter(p))
-						: filter,
-				},
-			);
-
-	// showNoStats for current season (so draft picks etc show up on their correct team) or for no team (so free agents show up)
-	const showNoStats = season === g.get("season") || tid === undefined;
-
-	const playersMaybeWithoutStats = await player.formatAll(playersAll, {
-		liveShown: await getLiveShown(),
+	return {
 		attrs: [
 			"pid",
 			"firstName",
@@ -235,60 +226,239 @@ export const getPlayers = async (
 		],
 		ratings: ["ovr", "pot", "skills", "pos", ...ratings],
 		stats: ["abbrev", "tid", "jerseyNumber", ...stats],
-		season,
-		showNoStats,
-		showRookies: true,
-		fuzz: true,
+		// The college level: their college rows as the stats and the school as
+		// the team.
 		level: college ? "college" : "pro",
-	});
+	} satisfies PlayerFormatOptions;
+};
 
-	// stats can only be undefined with showRookies and no showNoStats. But showRookies only has an effect for the current season, when showNoStats is always true, so this doesn't actually remove anything. It's just to make the types work
-	let players = playersMaybeWithoutStats.filter(
-		(p): p is typeof p & { stats: NonNullable<(typeof p)["stats"]> } =>
-			p.stats !== undefined,
+type LiveShown = Awaited<ReturnType<typeof getLiveShown>>;
+
+// Formats one player for one season, returning undefined if the player should not be shown for that season and team
+const createSeasonRowFormatter = (
+	season: number,
+	team: PlayersTeam,
+	columns: ReturnType<typeof getRowColumns>,
+	abbrevs: Awaited<ReturnType<typeof player.loadAbbrevs>>,
+	liveShown: LiveShown,
+) => {
+	const tid = typeof team === "number" ? team : undefined;
+	const currentSeason = season === g.get("season");
+	const college = columns.level === "college";
+
+	const formatPlayer = player.createFormatter(
+		{
+			...columns,
+			season,
+			liveShown,
+
+			// showNoStats for current season (so draft picks etc show up on their correct team) or for no team (so free agents show up)
+			showNoStats: currentSeason || tid === undefined,
+			showRookies: true,
+			fuzz: true,
+		},
+		abbrevs,
 	);
 
-	// player.formatAll `tid` option doesn't work well enough (factoring in showNoStats and showRookies), so let's do it manually
-	// For the current season, use the current abbrev (including FA), not the last stats abbrev
-	// For other seasons, use the stats abbrev for filtering
-	if (g.get("season") === season) {
-		if (tid !== undefined) {
-			players = players.filter((p) => p.tid === tid);
+	return (pRaw: Player) => {
+		const p = formatPlayer(pRaw);
+
+		// stats can only be undefined with showRookies and no showNoStats. But showRookies only has an effect for the current season, when showNoStats is always true, so this doesn't actually remove anything. It's just to make the types work
+		if (!p || p.stats === undefined) {
+			return;
+		}
+		const pStats = p.stats;
+
+		// player.format `tid` option doesn't work well enough (factoring in showNoStats and showRookies), so let's do it manually
+		// For the current season, use the current abbrev (including FA), not the last stats abbrev
+		// For other seasons, use the stats abbrev for filtering
+		if (currentSeason) {
+			if (tid !== undefined && p.tid !== tid) {
+				return;
+			}
+
+			pStats.abbrev = p.abbrev;
+			pStats.tid = p.tid;
+		} else if (tid !== undefined && pStats.tid !== tid) {
+			return;
 		}
 
-		for (const p of players) {
-			p.stats.abbrev = p.abbrev;
-			p.stats.tid = p.tid;
-		}
-	} else if (tid !== undefined) {
-		players = players.filter((p) => p.stats.tid === tid);
-	}
-
-	if (__SPORT === "baseball") {
-		for (const p of players) {
+		if (__SPORT === "baseball") {
 			buffOvrDH(p);
 		}
-	}
 
-	// A college player's class, and his NIL where a pro has a contract.
-	const out: ((typeof players)[number] & {
-		classLabel?: string;
-		nil?: number;
-	})[] = players;
+		// A college player's class, and his NIL where a pro has a contract.
+		const collegeInfo:
+			| {
+					classLabel?: string;
+					nil?: number;
+			  }
+			| undefined = college
+			? {
+					classLabel: pRaw.school
+						? collegeClassLabel({ collegeYear0: pRaw.school.year0 }, season)
+						: "",
+					nil:
+						currentSeason && isCollegeTid(pRaw.tid)
+							? pRaw.school?.nil
+							: undefined,
+				}
+			: undefined;
+
+		return {
+			...p,
+			...collegeInfo,
+			...(college
+				? { contract: { ...p.contract, amount: 0, exp: season } }
+				: {}),
+			stats: pStats,
+			season,
+		};
+	};
+};
+
+export const getPlayers = async (
+	season: number,
+	team: PlayersTeam,
+	attrs: Readonly<PlayerAttr[]>,
+	ratings: Readonly<PlayerRatingAttr[]>,
+	stats: Readonly<PlayerStatAttr[]>,
+) => {
+	const college = isCollegeTeam(team);
+	const filter = await getTeamFilter(team);
+	const columns = getRowColumns(attrs, ratings, stats, college);
+	const abbrevs = await player.loadAbbrevs({ ...columns, season });
+	const formatRow = createSeasonRowFormatter(
+		season,
+		team,
+		columns,
+		abbrevs,
+		await getLiveShown(),
+	);
+
+	const rows = college
+		? (await getCollegeSeasonPlayers(season))
+				.filter(filter ?? (() => true))
+				.map(formatRow)
+		: await idb.merged.players.getAll(
+				g.get("season") === season
+					? { nonRetired: true }
+					: { activeSeason: season },
+				{
+					// With the college level on, its players (high school recruits
+					// too) are on the college side until they leave for the draft.
+					filter: g.get("collegeLevel")
+						? (p) => onProSide(p) && (!filter || filter(p))
+						: filter,
+					map: formatRow,
+				},
+			);
+
+	return rows.filter((row) => row !== undefined);
+};
+
+// The seasons a player has a row for on getPlayersMultiSeason's pages. Future seasons are draft prospects who have not played yet. With the college level on, only his seasons at the level asked for: college seasons are the ones with a college line (or the current one, if he's at a school now), pro seasons the ratings rows from his draft on.
+const playerSeasons = (p: Player, college: boolean) => {
+	const currentSeason = g.get("season");
 	if (college) {
-		const rawByPid = new Map(playersAll.map((p) => [p.pid, p]));
-		const current = season === g.get("season");
-		for (const p of out) {
-			const raw = rawByPid.get(p.pid)!;
-			p.contract = { ...p.contract, amount: 0, exp: season };
-			p.classLabel = raw.school
-				? collegeClassLabel({ collegeYear0: raw.school.year0 }, season)
-				: "";
-			p.nil = current && isCollegeTid(raw.tid) ? raw.school?.nil : undefined;
+		const seasons = new Set(
+			statsRowsAt(p.stats, "college").map((row) => row.season),
+		);
+		if (isCollegeTid(p.tid) && p.school && p.school.year0 <= currentSeason) {
+			seasons.add(currentSeason);
 		}
+		return seasons;
 	}
 
-	return out;
+	const proFrom = g.get("collegeLevel") ? proRatingsFrom(p) : undefined;
+	return new Set(
+		p.ratings
+			.map((pr) => pr.season)
+			.filter(
+				(season) =>
+					season <= currentSeason &&
+					(proFrom === undefined ||
+						ratingsRowLevel(p.tid, season, proFrom) === "pro"),
+			),
+	);
+};
+
+// Like getPlayers, but with rows from every season a player was in the league. "all" returns all of those rows, "peak" returns only the one with the highest ovr for each player. Ratings are fuzzed, so peak is the season that looks best to the user.
+const getPlayersMultiSeason = async (
+	type: "all" | "peak",
+	team: PlayersTeam,
+	attrs: Readonly<PlayerAttr[]>,
+	ratings: Readonly<PlayerRatingAttr[]>,
+	stats: Readonly<PlayerStatAttr[]>,
+) => {
+	const college = isCollegeTeam(team);
+	let filter = await getTeamFilter(team);
+	if (typeof team === "number") {
+		// Anyone who ever played for this team, or who is on it now but hasn't played for it yet. The row formatter does the exact filtering for each season.
+		filter = (p) => p.tid === team || p.stats.some((ps) => ps.tid === team);
+	}
+	if (g.get("collegeLevel")) {
+		// Every college-level player on the college side; on the pro side, those
+		// who have left for the draft (as getPlayers).
+		const levelFilter = college
+			? (p: Player) => playerSeasons(p, true).size > 0
+			: onProSide;
+		const teamFilter = filter;
+		filter = (p) => levelFilter(p) && (!teamFilter || teamFilter(p));
+	}
+
+	// Rows can be from any season, so load abbrevs for all seasons
+	const columns = getRowColumns(attrs, ratings, stats, college);
+	const abbrevs = await player.loadAbbrevs(columns);
+	const liveShown = await getLiveShown();
+	const formatRowBySeason = new Map<
+		number,
+		ReturnType<typeof createSeasonRowFormatter>
+	>();
+	const getRowFormatter = (season: number) => {
+		let formatRow = formatRowBySeason.get(season);
+		if (!formatRow) {
+			formatRow = createSeasonRowFormatter(
+				season,
+				team,
+				columns,
+				abbrevs,
+				liveShown,
+			);
+			formatRowBySeason.set(season, formatRow);
+		}
+		return formatRow;
+	};
+
+	const rowsByPlayer = await idb.merged.players.getAll(
+		team === "watch" || team === "college_watch"
+			? { watch: true }
+			: college
+				? // Every player, as current college players aren't in activeAndRetired
+					undefined
+				: { activeAndRetired: true },
+		{
+			filter,
+			map: (p) => {
+				const rows = [];
+				for (const season of playerSeasons(p, college)) {
+					const row = getRowFormatter(season)(p);
+					if (row) {
+						rows.push(row);
+					}
+				}
+
+				if (type === "peak") {
+					const peakRow = maxBy(rows, (row) => row.ratings.ovr);
+					return peakRow ? [peakRow] : [];
+				}
+
+				return rows;
+			},
+		},
+	);
+
+	return rowsByPlayer.flat();
 };
 
 const updatePlayers = async ({
@@ -298,7 +468,8 @@ const updatePlayers = async ({
 }: ViewArgs<typeof processInputs>) => {
 	if (
 		updateEvents.has("firstRun") ||
-		(inputs.season === g.get("season") && updateEvents.has("playerMovement")) ||
+		((typeof inputs.season !== "number" || inputs.season === g.get("season")) &&
+			updateEvents.has("playerMovement")) ||
 		(updateEvents.has("newPhase") && g.get("phase") === PHASE.PRESEASON) ||
 		(inputs.team === "playoffs" && updateEvents.has("gameSim")) ||
 		inputs.season !== prevInputs?.season ||
@@ -364,29 +535,43 @@ const updatePlayers = async ({
 			],
 		} as const);
 
+		const ratingsAttrs = [...ratings, ...extraRatings];
 		const playersRaw = addFirstNameShort(
-			await getPlayers(
-				inputs.season,
-				inputs.team,
-				["salary"],
-				[...ratings, ...extraRatings],
-				["vorp", "gp"],
-			),
+			typeof inputs.season === "number"
+				? await getPlayers(
+						inputs.season,
+						inputs.team,
+						["salary"],
+						ratingsAttrs,
+						["vorp", "gp"],
+					)
+				: await getPlayersMultiSeason(
+						inputs.season,
+						inputs.team,
+						["salary"],
+						ratingsAttrs,
+						["vorp", "gp"],
+					),
 		);
 
 		// Priced against the whole league, deliberately loaded separately rather
 		// than reusing the rows above: those have already been filtered to a team
 		// or the playoff field, and calibrating off a subset would re-price wins
 		// against that subset's own payroll.
+		// (All Seasons/Peak Season show contracts only in the current season's
+		// rows, so only those are priced.)
 		const college = isCollegeTeam(inputs.team);
+		const valueSeason =
+			typeof inputs.season === "number" ? inputs.season : g.get("season");
 		const contractValueContext = college
 			? undefined
-			: await loadContractValueContext(inputs.season);
+			: await loadContractValueContext(valueSeason);
 		const players = playersRaw.map((p) => ({
 			...p,
-			contractValue: contractValueContext
-				? valueForPlayer(p, contractValueContext)
-				: undefined,
+			contractValue:
+				contractValueContext && p.season === valueSeason
+					? valueForPlayer(p, contractValueContext)
+					: undefined,
 		}));
 
 		return {

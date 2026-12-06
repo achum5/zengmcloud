@@ -3,12 +3,12 @@ import { defineView } from "../util/defineView.ts";
 import {
 	averageTeamStats,
 	defaultTeamOpponent,
+	getSeasonsWithGames,
 	getStats,
 	ignoreStats,
 } from "./teamStats.ts";
-import { PHASE, TEAM_STATS_TABLES } from "../../common/constants.ts";
+import { TEAM_STATS_TABLES } from "../../common/constants.ts";
 import { season } from "../core/index.ts";
-import { range } from "../../common/utils.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import {
 	validateOption,
@@ -17,7 +17,6 @@ import {
 } from "../util/processInputs.ts";
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
 import { isSchoolTid } from "../../common/college.ts";
-import { firstCollegeSeason } from "../core/collegeLevel/read.ts";
 
 const processInputs = (params: RouteParams<"leagueStats">) => {
 	return {
@@ -71,31 +70,13 @@ const proLeagueStats = async (inputs: ReturnType<typeof processInputs>) => {
 
 	let stats: string[] = [];
 
-	let maxSeason = g.get("season");
-	// (The college postseason is played during the pro regular season.)
-	if (
-		inputs.playoffs === "playoffs" &&
-		!college &&
-		g.get("phase") >= 0 &&
-		g.get("phase") < PHASE.PLAYOFFS
-	) {
-		maxSeason -= 1;
-	}
-	if (
-		(inputs.playoffs !== "playoffs" || college) &&
-		g.get("phase") >= 0 &&
-		g.get("phase") < PHASE.REGULAR_SEASON
-	) {
-		maxSeason -= 1;
-	}
-
 	const pointsFormula = college ? "" : g.get("pointsFormula");
 	const usePts = pointsFormula !== "";
 
 	const seasons = [];
-	for (const season of range(
-		college ? firstCollegeSeason() : g.get("startingSeason"),
-		maxSeason + 1,
+	for (const season of getSeasonsWithGames(
+		inputs.playoffs === "playoffs",
+		college,
 	)) {
 		// Get all team stats for this season
 		// Would be nice to do all seasons in one call....
