@@ -7,6 +7,7 @@ import {
 	loadKitPicture,
 	madeInOf,
 } from "../views/LiveGame/court3d/kitArt.ts";
+import { letGoOf } from "../views/LiveGame/court3d/letGo.ts";
 import { safeColor } from "../../common/uniform.ts";
 import { portraitJerseySvg, portraitOf } from "./portraitJersey.ts";
 import { toWorker } from "./toWorker.ts";
@@ -90,6 +91,13 @@ export const makePortraitJersey = (
 					best = d;
 					picture = p;
 				}
+			}
+		}
+		// (The one not taken let go of now: see letGo.ts. The one taken, once
+		// read - see kitArtOf.)
+		for (const p of pictures) {
+			if (p !== picture) {
+				letGoOf(p.img);
 			}
 		}
 		if (!picture) {

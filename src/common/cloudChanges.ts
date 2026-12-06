@@ -12,6 +12,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1076,
+		date: "2026-12-06",
+		text: "3D games: real alley-oops in the half court. A cutter or roller going up for a dunk now gets the pass as a lob thrown up over the passer's head, caught up in the air at the top of his jump, about as often as NBA teams throw them (a little over two a game). Before, half-court alley-oops almost never happened, and the few there were came off a chest pass.",
+	},
+	{
+		n: 1075,
+		date: "2026-12-06",
+		text: "3D games on phones: less memory in use as a game starts, when a phone was running out and could reload the page. The jersey pictures and the courtside fans' pictures are no longer kept twice, and the worker that prepares the game lets go of its memory right after it finishes instead of 20 seconds later. Nothing looks different.",
+	},
+	{
+		n: 1074,
+		date: "2026-12-06",
+		text: "3D games: the ball handler no longer stands in the backcourt for a few seconds, throws it ahead, and then the catcher always throws an alley-oop. That was a fast break picked for a trip that took too long for one. Those trips are now brought up and played in the half court, and a steal or rebound back in the backcourt is dribbled up instead of held there.",
+	},
+	{
 		n: 1073,
 		date: "2026-12-06",
 		text: "3D jerseys: every team's numbers and names are now in that season's real lettering, with its own font, outlines and drop shadow, instead of one plain font on every jersey. Front numbers also sit under the chest wordmark at their real size, where some used to run up into it.",
