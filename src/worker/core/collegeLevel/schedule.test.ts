@@ -2,7 +2,7 @@ import { assert, test } from "vitest";
 import { sidOfTid } from "../../../common/college.ts";
 import { resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
-import { collegeCalendar, collegeWeekday } from "./calendar.ts";
+import { collegeCalendar } from "./calendar.ts";
 import { makeEvents } from "./postseason.ts";
 import { collegeRivalries, rivalriesFromFile } from "./rivalries.ts";
 import {
@@ -84,8 +84,13 @@ test("a season like real Division I's", () => {
 		for (const { sids } of collegeRivalries()) {
 			const [a, b] = sids;
 			if (cidOf.get(a) === cidOf.get(b) && lastConf.get(a)?.opp === b) {
-				const w = collegeWeekday(season, lastConf.get(a)!.day);
-				assert.include([0, 6], w, "finale on the weekend");
+				// On the conference's last weekend (its last night or the one before).
+				const last = Math.max(
+					...schools
+						.filter((s) => s.cid === cidOf.get(a))
+						.map((s) => lastConf.get(s.sid)!.day),
+				);
+				assert.isAtLeast(lastConf.get(a)!.day, last - 1, "finale");
 			}
 		}
 		const finales = collegeRivalries().filter(

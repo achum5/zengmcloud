@@ -590,12 +590,21 @@ def feet_to_u(u, d, ft):
     return ft * 0.1 / max(1e-6, math.hypot(b[0] - a[0], b[1] - a[1]))
 
 
-_front = cut(ALL, cv_holes(0, 0.0)) if CV else [ALL]
-for run in _front:
-    if SPEC.get("WALL") == "plain":
+# (WALL_X - Rupp: the screens only along each side, between these x; the
+# corners and the ends a plain dark wall.)
+if SPEC.get("WALL") == "plain":
+    for run in cut(ALL, cv_holes(0, 0.0)) if CV else [ALL]:
         band("fascia", run, 0, 0.0, 0, WALL_H)
-    else:
-        band("wall", run, 0, 0.0, 0, WALL_H, period=BOARD_P)
+elif SPEC.get("WALL_X"):
+    _wx0, _wx1 = SPEC["WALL_X"]
+    _sides = [(u_of_x_far(_wx0), u_of_x_far(_wx1)), (u_of_x_near(_wx1), u_of_x_near(_wx0))]
+    for _a, _b in _sides:
+        band("wall", [_a] + [u for u in WALL_ALL if _a < u < _b] + [_b], 0, 0.0, 0, WALL_H, period=BOARD_P)
+    for run in cut(ALL, [((_a + _b) / 2, (_b - _a) / 2) for _a, _b in _sides]):
+        band("fascia", run, 0, 0.0, 0, WALL_H)
+else:
+    band("wall", WALL_ALL, 0, 0.0, 0, WALL_H, period=BOARD_P)
+for run in cut(ALL, cv_holes(0, 0.0)) if CV else [ALL]:
     band("black", run, 0, WALL_H, CAP, WALL_H)
     band("riser", run, CAP, WALL_H, CAP, Z[0])
 tunnel_holes = [(t, TW / 2) for t in TUNNELS]

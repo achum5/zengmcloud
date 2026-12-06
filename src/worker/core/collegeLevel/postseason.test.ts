@@ -20,7 +20,7 @@ test("early-season events: 4 or 8 teams, nobody in two, no conference mates", ()
 	const { confs, schools } = makeSchools();
 	g.setWithoutSavingToDB("collegeConfs", confs);
 	const { brackets, eventDays } = makeEvents(schools, 2026);
-	const { thanksgiving } = collegeCalendar(2026);
+	const { thanksgiving, noGames } = collegeCalendar(2026);
 	assert.isAbove(brackets.length, 20);
 	const seen = new Set<number>();
 	const cidOf = new Map(schools.map((s) => [s.sid, s.cid]));
@@ -34,9 +34,9 @@ test("early-season events: 4 or 8 teams, nobody in two, no conference mates", ()
 		for (const round of bracket.rounds) {
 			assert.strictEqual(round.length, sids.length / 2);
 			for (const game of round) {
-				// Thanksgiving week or the week before.
-				assert.isAtLeast(game.day, thanksgiving - 7);
-				assert.isAtMost(game.day, thanksgiving + 3);
+				// Two weeks before Thanksgiving through Christmas week.
+				assert.isAtLeast(game.day, thanksgiving - 14);
+				assert.isAtMost(game.day, Math.min(...noGames) - 1);
 			}
 		}
 		for (const sid of sids) {

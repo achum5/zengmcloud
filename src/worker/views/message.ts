@@ -4,6 +4,12 @@ import { defineView, keepType } from "../util/defineView.ts";
 import { getPlayoffsByConf } from "../core/season/getPlayoffsByConf.ts";
 import { getRoundsWonText } from "./frivolitiesTeamSeasons.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
+import { isSchoolTid } from "../../common/college.ts";
+import {
+	SCHOOL_TOURNEY_ROUNDS,
+	schoolRoundsWonText,
+} from "../util/schoolRoundsWon.ts";
+import { collegeCarouselState } from "../util/collegeCarouselState.ts";
 
 const processInputs = (params: RouteParams<"message">) => {
 	return {
@@ -64,7 +70,7 @@ export default defineView({
 			}
 
 			if (readThisPageview) {
-				if (g.get("gameOver")) {
+				if (g.get("gameOver") || collegeCarouselState() === "fired") {
 					await updateStatus("You're fired!");
 				}
 
@@ -96,10 +102,15 @@ export default defineView({
 								.reduce((memo, rev) => memo + teamSeason.expenses[rev], 0);
 							const profit = (revenue - expense) / 1000; // [millions of dollars]
 
-							const roundsWonText = getRoundsWonText(
-								teamSeason,
-								await getPlayoffsByConf(teamSeason.season),
-							);
+							// (A school's, from its athletic director: its
+							// national tournament run.)
+							const school = isSchoolTid(teamSeason.tid);
+							const roundsWonText = school
+								? schoolRoundsWonText(teamSeason as any)
+								: getRoundsWonText(
+										teamSeason,
+										await getPlayoffsByConf(teamSeason.season),
+									);
 
 							seasonInfo = {
 								won: teamSeason.won,
@@ -108,7 +119,9 @@ export default defineView({
 								otl: teamSeason.otl,
 								champ:
 									teamSeason.playoffRoundsWon ===
-									g.get("numGamesPlayoffSeries", teamSeason.season).length,
+									(school
+										? SCHOOL_TOURNEY_ROUNDS
+										: g.get("numGamesPlayoffSeries", teamSeason.season).length),
 								profit,
 								roundsWonText,
 							};

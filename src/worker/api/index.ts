@@ -3257,6 +3257,12 @@ const collegeRecruitActionApi = async (action: RecruitAction) => {
 // he coaches).
 const collegeSchoolRecruitAction = async (action: SchoolRecruitAction) => {
 	const result = await collegeBoardAction(action);
+	if (action.type === "coach") {
+		// (A fired coach's new job, or offers taken or turned down: the play
+		// menu and status, as switchTeam's.)
+		await updateStatus();
+		await updatePlayMenu();
+	}
 	await toUI("realtimeUpdate", [["playerMovement"]]);
 	return result;
 };

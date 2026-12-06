@@ -92,7 +92,7 @@ for _tier, _spec in {
     # 1, 18,000 seats and more (Alex's photos of the biggest, 2026-12-06,
     # arenas/college/1-mega): no suites - the lower bowl, a walkway round
     # its top under a lit ribbon all the way round, and over it a huge steep
-    # upper deck all round; the corners cut wide (an octagon, near enough);
+    # upper deck all round;
     # behind each basket a flat floor of chairs on low risers before the
     # lower bowl starts.
     1: {
@@ -102,7 +102,12 @@ for _tier, _spec in {
         "UR": 26,
         "URD": 2.7,
         "URISE": (1.95, 0.02),
-        "RC": 28.0,
+        # The front of the stands square at the corners (the seating
+        # chart: each side's sections run on past the baseline to the ends'
+        # floor seats, a walkway between), the screens only along the sides
+        # (the photos: a plain dark wall round the corners and ends).
+        "RC": 8.0,
+        "WALL_X": (-6.0, 100.0),
         "ENDS": {
             "back": 34.0,
             "wall": (12.0, 2.6),
