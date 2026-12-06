@@ -78,11 +78,11 @@ const HeadToHeadAll = ({
 						],
 					},
 	});
-	const local = useLocal(["userTid", "userSid"]);
+	const local = useLocal(["userTid", "schoolSid"]);
 	// (The college level: the coach's school.)
 	const userTid =
-		college && local.userSid !== undefined
-			? schoolTid(local.userSid)
+		college && local.schoolSid !== undefined
+			? schoolTid(local.schoolSid)
 			: local.userTid;
 
 	const [showInactive, setShowInactive] = useState(true);

@@ -36,20 +36,20 @@ const LeagueFinances = ({ college, season, teams }: View<"leagueFinances">) => {
 		salaryCap,
 		salaryCapType,
 		season: currentSeason,
-		userSid,
+		schoolSid,
 		userTid: proUserTid,
 	} = useLocal([
 		"budget",
 		"salaryCap",
 		"salaryCapType",
 		"season",
-		"userSid",
+		"schoolSid",
 		"userTid",
 	]);
 	const userTid = college
-		? userSid === undefined
+		? schoolSid === undefined
 			? undefined
-			: schoolTid(userSid)
+			: schoolTid(schoolSid)
 		: proUserTid;
 
 	const showCapSpaceForReal = college || salaryCapType !== "none";

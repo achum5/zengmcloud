@@ -59,12 +59,12 @@ const News = ({
 			view: "news",
 		},
 	});
-	const { userTid, userSid } = useLocal(["userTid", "userSid"]);
+	const { userTid, schoolSid } = useLocal(["userTid", "schoolSid"]);
 	// (A school's news: the school you coach is yours.)
 	const yourTid = college
-		? userSid === undefined
+		? schoolSid === undefined
 			? -1
-			: schoolTid(userSid)
+			: schoolTid(schoolSid)
 		: userTid;
 
 	return (

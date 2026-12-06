@@ -42,13 +42,14 @@ const NO_SEASON = new Set([
 let lastSchoolTid: number | undefined;
 
 // The school the college side shows when a page doesn't name one: the one
-// this device's user coaches, the last one looked at, or the top-ranked one.
+// this device's user coaches or follows, else (not picked yet) the last one
+// looked at, or the top-ranked one.
 const defaultSchoolTid = (
-	userSid: number | undefined,
+	schoolSid: number | undefined,
 	schoolPolls: LocalStateUI["schoolPolls"],
 ) =>
-	userSid !== undefined
-		? schoolTid(userSid)
+	schoolSid !== undefined
+		? schoolTid(schoolSid)
 		: (lastSchoolTid ??
 			(schoolPolls?.weeks.at(-1)?.sids[0] !== undefined
 				? schoolTid(schoolPolls.weeks.at(-1)!.sids[0]!)
@@ -157,12 +158,11 @@ const saveSide = (lid: number, side: Side) => {
 // level, or on a page of neither, the side you were last on (a college-only
 // league starts on the college side). Undefined with no college level.
 export const useLevelSide = (): Side | undefined => {
-	const { collegeLevel, lid, schoolInfoCache, spectator, userSid } = useLocal([
+	const { collegeLevel, lid, schoolInfoCache, spectator } = useLocal([
 		"collegeLevel",
 		"lid",
 		"schoolInfoCache",
 		"spectator",
-		"userSid",
 	]);
 	const { idLoaded, data } = useViewData();
 	const stored = useSides((state) =>
@@ -175,14 +175,14 @@ export const useLevelSide = (): Side | undefined => {
 	return (
 		pageSide(idLoaded, data, tid) ??
 		stored ??
-		(spectator && userSid !== undefined ? "college" : "pro")
+		(spectator ? "college" : "pro")
 	);
 };
 
 // On the college side, the school the Team menu opens (its page's, or
 // defaultSchoolTid); undefined on the pro side.
 export const useCollegeTeamTid = () => {
-	const { schoolPolls, userSid } = useLocal(["schoolPolls", "userSid"]);
+	const { schoolPolls, schoolSid } = useLocal(["schoolPolls", "schoolSid"]);
 	const { data } = useViewData();
 	if (useLevelSide() !== "college") {
 		return undefined;
@@ -199,7 +199,7 @@ export const useCollegeTeamTid = () => {
 	return playerSid !== undefined
 		? schoolTid(playerSid)
 		: (playerCollege?.lastSchool?.tid ??
-				defaultSchoolTid(userSid, schoolPolls));
+				defaultSchoolTid(schoolSid, schoolPolls));
 };
 
 // Every team or every school, and the Watch List stays the Watch List.
@@ -465,16 +465,16 @@ export const LevelSwitch = () => {
 		leagueLogo,
 		lid,
 		schoolPolls,
+		schoolSid,
 		season,
-		userSid,
 		userTid,
 	} = useLocal([
 		"collegeLeagueLogo",
 		"leagueLogo",
 		"lid",
 		"schoolPolls",
+		"schoolSid",
 		"season",
-		"userSid",
 		"userTid",
 	]);
 	const { idLoaded, data } = useViewData();
@@ -514,6 +514,12 @@ export const LevelSwitch = () => {
 			return;
 		}
 		saveSide(lid, toCollege ? "college" : "pro");
+		// No school coached or followed yet on this device: pick one to follow
+		// first (Alex 12-06).
+		if (toCollege && schoolSid === undefined) {
+			realtimeUpdate([], helpers.leagueUrl(["new_team", "college"]));
+			return;
+		}
 		// A pro who went to college: his page on the other side.
 		const pid = (data.player as { pid?: number } | undefined)?.pid;
 		if (
@@ -655,7 +661,7 @@ export const LevelSwitch = () => {
 		if (statsUrl) {
 			url = statsUrl;
 		} else if (toCollege) {
-			const school = defaultSchoolTid(userSid, schoolPolls);
+			const school = defaultSchoolTid(schoolSid, schoolPolls);
 			url = teamPage
 				? helpers.leagueUrl(
 						NO_SEASON.has(teamPage)

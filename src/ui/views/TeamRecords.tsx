@@ -83,11 +83,11 @@ const TeamRecords = ({
 			view: "teamRecords",
 		},
 	});
-	const local = useLocal(["userSid", "userTid"]);
+	const local = useLocal(["schoolSid", "userTid"]);
 	const userTid = college
-		? local.userSid === undefined
+		? local.schoolSid === undefined
 			? -1
-			: schoolTid(local.userSid)
+			: schoolTid(local.schoolSid)
 		: local.userTid;
 
 	let displayName: string;

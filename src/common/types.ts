@@ -1347,6 +1347,9 @@ export type GameAttributesLeague = {
 	// user coaches (like userTids and userTid).
 	collegeUserSids?: number[];
 	userSid?: number;
+	// Coaching no school, the one this device follows on the college side
+	// (like a spectator's userTid): its games, news and pages. Per device.
+	followSid?: number;
 	// The school this device's user coached from each season on (start, and
 	// sid, undefined for none), like userTid's season history: "Under your
 	// control" on the school picker.
@@ -2162,6 +2165,10 @@ export type LocalStateUI = {
 	// the school's games, for the scores bar on the college side (the
 	// college-only league's are `games` itself). See collegeLevel/topBar.ts.
 	schoolGames: LocalStateUI["games"];
+	// This device's school on the college side: the one its user coaches, or
+	// coaching none, the one it follows (userSid ?? followSid), highlighted
+	// like a team's user on every list.
+	schoolSid: number | undefined;
 	fullNames: boolean;
 	tradingCards: boolean;
 	// Everything the bottom ticker shows, built league-wide in the worker: every

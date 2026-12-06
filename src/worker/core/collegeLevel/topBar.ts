@@ -1,4 +1,5 @@
 import { gameRank, schoolRanksNow } from "./ranks.ts";
+import { shownSchoolSid } from "./shownSchool.ts";
 import {
 	collegeDayDate,
 	schoolTid,
@@ -105,13 +106,13 @@ export const schoolBarGames = async (sid: number): Promise<BarGame[]> => {
 	return games;
 };
 
-// The user's school, whose games the college side's bar shows.
+// The user's school (coached or followed), whose games the college side's
+// bar shows.
 export const sideBarSid = () => {
 	if (!g.get("collegeLevel") || __SPORT !== "basketball") {
 		return undefined;
 	}
-	const sid = g.get("userSid");
-	return sid !== undefined && g.get("schoolInfoCache")[sid] ? sid : undefined;
+	return shownSchoolSid();
 };
 
 export const refreshSideBarGames = async () => {

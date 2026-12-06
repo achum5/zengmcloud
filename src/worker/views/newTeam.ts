@@ -179,8 +179,13 @@ const newSchool = async <
 		(userTid !== undefined && !g.get("godMode")
 			? ("locked" as const)
 			: undefined);
+	// Coaching no school: every school, to follow (or coach, where no one
+	// does), like a spectator's Switch Team (Alex 12-06).
+	const follow = userTid === undefined && state === undefined;
 	let list = orderBy(
-		teamsAll.filter((t) => t.tid !== userTid && !coached.has(t.tid)),
+		teamsAll.filter(
+			(t) => t.tid !== userTid && (follow || !coached.has(t.tid)),
+		),
 		["region", "name", "tid"],
 	);
 	if (state !== undefined) {
@@ -207,9 +212,25 @@ const newSchool = async <
 		};
 	});
 
+	// (The school followed now, else the top-ranked one.)
+	const followSid = g.get("followSid");
+	const topSid = g.get("schoolPolls")?.weeks.at(-1)?.sids[0];
+	const followTid = !follow
+		? undefined
+		: followSid !== undefined && g.get("schoolInfoCache")[followSid]
+			? schoolTid(followSid)
+			: topSid !== undefined
+				? schoolTid(topSid)
+				: orderBy(teamsAll, (t) => t.prestige ?? 0, "desc")[0]?.tid;
+
 	return {
 		college: true as const,
 		carousel,
+		follow,
+		followTid,
+		followed: follow && followSid !== undefined,
+		// (Schools someone else coaches: followed only.)
+		coachedTids: follow ? [...coached] : [],
 		confs: (g.get("collegeConfs") ?? []).map((conf) => ({
 			cid: conf.cid,
 			name: conf.name,
@@ -399,6 +420,10 @@ export default defineView({
 			return {
 				college: false as const,
 				carousel: undefined,
+				follow: false,
+				followTid: undefined,
+				followed: false,
+				coachedTids: [] as number[],
 				schoolUserTid: undefined,
 				confs: g.get("confs"),
 				disabled,

@@ -107,6 +107,9 @@ const PlayerList = ({
 const NewTeam = ({
 	carousel,
 	college: schools,
+	coachedTids,
+	follow,
+	followTid,
 	schoolUserTid,
 	confs,
 	disabled,
@@ -134,12 +137,44 @@ const NewTeam = ({
 		"userTid",
 	]);
 
-	const [tid, setTid] = useState(teams?.[0]?.tid ?? undefined);
+	const [tid, setTid] = useState(followTid ?? teams?.[0]?.tid ?? undefined);
 	const [submitting, setSubmitting] = useState(false);
 
 	if (tid === undefined && teams?.[0]) {
-		setTid(teams[0].tid);
+		setTid(followTid ?? teams[0].tid);
 	}
+
+	// Coaching no school: follow one (this device's college side), per
+	// device like a spectator's team.
+	const handleFollow = async () => {
+		const t = teams.find((t) => t.tid === tid);
+		if (!t) {
+			return;
+		}
+		setSubmitting(true);
+		await toWorker("main", "collegeFollowSchool", t.tid - SCHOOL_TID_OFFSET);
+		setSubmitting(false);
+		realtimeUpdate([], helpers.leagueUrl(["dashboard", "college"]));
+	};
+
+	// Coach the school.
+	const handleCoach = async () => {
+		const t = teams.find((t) => t.tid === tid);
+		if (!t) {
+			return;
+		}
+		setSubmitting(true);
+		const result = await toWorker("main", "collegeSchoolRecruitAction", {
+			type: "coach",
+			sid: t.tid - SCHOOL_TID_OFFSET,
+		});
+		setSubmitting(false);
+		if (result.error) {
+			showNotification({ type: "error", text: result.error });
+			return;
+		}
+		realtimeUpdate([], helpers.leagueUrl(["roster", `${t.abbrev}_${t.tid}`]));
+	};
 
 	const handleTidChange = (event: ChangeEvent<HTMLSelectElement>) => {
 		setTid(Number.parseInt(event.currentTarget.value));
@@ -148,23 +183,13 @@ const NewTeam = ({
 	const handleNewTeam = async (event: SubmitEvent) => {
 		event.preventDefault();
 
+		if (schools && follow) {
+			await handleFollow();
+			return;
+		}
+
 		if (schools) {
-			// Coach the school.
-			const t = teams.find((t) => t.tid === tid);
-			if (!t) {
-				return;
-			}
-			setSubmitting(true);
-			const result = await toWorker("main", "collegeSchoolRecruitAction", {
-				type: "coach",
-				sid: t.tid - SCHOOL_TID_OFFSET,
-			});
-			setSubmitting(false);
-			if (result.error) {
-				showNotification({ type: "error", text: result.error });
-				return;
-			}
-			realtimeUpdate([], helpers.leagueUrl(["roster", `${t.abbrev}_${t.tid}`]));
+			await handleCoach();
 			return;
 		}
 
@@ -193,8 +218,8 @@ const NewTeam = ({
 				? "Pick a New School"
 				: carousel === "offers"
 					? "Job Offers"
-					: schoolUserTid === undefined
-						? "Pick a School"
+					: follow
+						? "Follow a School"
 						: "Switch School";
 	} else if (expansion && disabled) {
 		title = "Pick an Expansion Team";
@@ -269,8 +294,8 @@ const NewTeam = ({
 					this to continue with your current school.
 				</p>
 			);
-		} else if (schoolUserTid === undefined) {
-			message = <p>Pick the school you coach.</p>;
+		} else if (follow) {
+			message = undefined;
 		} else {
 			message = (
 				<p>
@@ -352,8 +377,8 @@ const NewTeam = ({
 					? tid === schoolUserTid
 						? "Turn Down Job Offers"
 						: "Accept New Job"
-					: schoolUserTid === undefined
-						? "Coach This School"
+					: follow
+						? "Follow"
 						: "Switch School";
 	} else if (expansion) {
 		submitText = "Continue With Expansion Draft";
@@ -392,11 +417,30 @@ const NewTeam = ({
 				</select>
 
 				<button
-					className="btn btn-primary"
+					className="btn btn-primary text-nowrap"
 					disabled={tid === undefined || submitting}
 				>
 					{submitText}
 				</button>
+				{follow ? (
+					<button
+						type="button"
+						className="btn btn-secondary ms-2 text-nowrap"
+						disabled={
+							tid === undefined ||
+							submitting ||
+							coachedTids.includes(tid)
+						}
+						title={
+							tid !== undefined && coachedTids.includes(tid)
+								? "Someone else coaches this school"
+								: undefined
+						}
+						onClick={handleCoach}
+					>
+						Coach
+					</button>
+				) : null}
 			</form>
 
 			{t ? (
@@ -488,9 +532,15 @@ const NewTeam = ({
 							{schools ? "Program history" : "Franchise history"}
 						</h3>
 						<HistoryBlock {...t.total} school={schools} userOrTotal="total" />
-						<div className="mt-2">
-							<HistoryBlock {...t.user} school={schools} userOrTotal="user" />
-						</div>
+						{follow ? null : (
+							<div className="mt-2">
+								<HistoryBlock
+									{...t.user}
+									school={schools}
+									userOrTotal="user"
+								/>
+							</div>
+						)}
 					</div>
 					<div className="d-flex flex-wrap gap-3">
 						<div>

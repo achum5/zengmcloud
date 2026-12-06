@@ -254,15 +254,21 @@ test("a tournament run shows in place of the conference place", async () => {
 	assert.strictEqual(data.roundsWonText, "National champions");
 });
 
-test("no school of his own: the college standings; pro dashboard as before", async () => {
+test("no school of his own: pick one to follow; pro dashboard as before", async () => {
 	const out: any = leagueDashboard.processInputs!({ type: "college" } as any);
-	assert.strictEqual(
-		out.redirectUrl,
-		helpers.leagueUrl(["standings", SEASON, "college"]),
-	);
+	assert.strictEqual(out.redirectUrl, helpers.leagueUrl(["new_team", "college"]));
 	assert.deepStrictEqual(leagueDashboard.processInputs!({} as any), {
 		collegeSid: undefined,
 	});
+});
+
+test("following a school: its dashboard", async () => {
+	g.setWithoutSavingToDB("followSid", 1);
+	assert.deepStrictEqual(
+		leagueDashboard.processInputs!({ type: "college" } as any),
+		{ collegeSid: 1 },
+	);
+	g.setWithoutSavingToDB("followSid", undefined);
 });
 
 test("Relatives: a college player's row shows his school", async () => {

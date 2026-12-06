@@ -150,7 +150,7 @@ export const ScoreBox = memo(
 			quarterLength,
 			season,
 			teamInfoCache,
-			userSid,
+			schoolSid,
 			userTid,
 		} = useLocal([
 			"challengeNoRatings",
@@ -163,13 +163,13 @@ export const ScoreBox = memo(
 			"quarterLength",
 			"season",
 			"teamInfoCache",
-			"userSid",
+			"schoolSid",
 			"userTid",
 		]);
 
 		// The user's team, or on the college level the school they coach.
 		const isUser = (tid: number) =>
-			tid === userTid || (userSid !== undefined && tid === schoolTid(userSid));
+			tid === userTid || (schoolSid !== undefined && tid === schoolTid(schoolSid));
 
 		const winner = getWinner(game.teams);
 

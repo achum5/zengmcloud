@@ -1,4 +1,5 @@
 import { schoolRanksNow } from "./ranks.ts";
+import { shownSchoolSid } from "./shownSchool.ts";
 import { schoolTid, sidOfTid } from "../../../common/college.ts";
 import { schoolLogo } from "../../../common/collegeLogo.ts";
 import { TICKER_LIMITS, type TickerItem } from "../../../common/ticker.ts";
@@ -68,9 +69,7 @@ export const collegeTickerGames = async () => {
 	if (!collegeSideTickerOn()) {
 		return undefined;
 	}
-	const sid = g.get("userSid");
-	const userSid =
-		sid !== undefined && g.get("schoolInfoCache")[sid] ? sid : undefined;
+	const userSid = shownSchoolSid();
 	const season = g.get("season");
 	const ranks = schoolRanksNow();
 	const order = orderCollegeGames(userSid, ranks);

@@ -184,12 +184,12 @@ const History = (props: View<"history">) => {
 			view: "history",
 		},
 	});
-	const local = useLocal(["college", "userSid", "userTid"]);
+	const local = useLocal(["college", "schoolSid", "userTid"]);
 	const college = local.college || collegeLevel;
 	const userTid = collegeLevel
-		? local.userSid === undefined
+		? local.schoolSid === undefined
 			? -1
-			: schoolTid(local.userSid)
+			: schoolTid(local.schoolSid)
 		: local.userTid;
 
 	if (invalidSeason) {

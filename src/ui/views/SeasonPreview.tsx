@@ -262,21 +262,21 @@ const SeasonPreview = ({
 		challengeNoRatings,
 		college: collegeLeague,
 		hideTeamRatings,
-		userSid,
+		schoolSid,
 		userTid: userProTid,
 	} = useLocal([
 		"challengeNoRatings",
 		"college",
 		"hideTeamRatings",
-		"userSid",
+		"schoolSid",
 		"userTid",
 	]);
 	const college = collegeLeague || collegeLevelPage;
 	// The college level: the coach's school.
 	const userTid = collegeLevelPage
-		? userSid === undefined
+		? schoolSid === undefined
 			? Number.NaN
-			: schoolTid(userSid)
+			: schoolTid(schoolSid)
 		: userProTid;
 
 	// Ordering the league's teams by strength is the one thing a league that

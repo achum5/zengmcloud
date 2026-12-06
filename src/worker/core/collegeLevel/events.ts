@@ -7,12 +7,14 @@ import type {
 } from "../../../common/types.ts";
 import { g, helpers, logEvent, toUI } from "../../util/index.ts";
 import { collegeFeatParts } from "./feats.ts";
+import { shownSchoolSid } from "./shownSchool.ts";
 import { collegeEventText } from "../../util/collegeEventText.ts";
 
-// The schools people here coach (each device's, in a shared league).
+// The schools whose news pops up here: those people here coach, and this
+// device's own (coached or followed).
 export const userSchoolTids = () => {
 	const sids = new Set(g.get("collegeUserSids") ?? []);
-	const userSid = g.get("userSid");
+	const userSid = shownSchoolSid();
 	if (userSid !== undefined) {
 		sids.add(userSid);
 	}

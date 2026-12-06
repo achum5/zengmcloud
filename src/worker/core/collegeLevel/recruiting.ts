@@ -1279,6 +1279,8 @@ export const schoolRecruitAction = async (
 		await league.setGameAttributes({
 			collegeUserSids: [...sids],
 			userSid: action.sid,
+			// (Leaving a job, this device follows the school it left.)
+			followSid: action.sid ?? mine ?? g.get("followSid"),
 			userSidHistory: [
 				...history.filter((row) => row.start < start),
 				{ start, sid: action.sid },

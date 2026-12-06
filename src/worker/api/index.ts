@@ -42,7 +42,6 @@ import type {
 	Contract,
 	FlatContractInfo,
 	GamesOut,
-	LocalStateUI,
 	PlayerStatAttr,
 	ScoreBugStyle,
 } from "../../common/types.ts";
@@ -492,7 +491,8 @@ import {
 	statsRowsAt,
 } from "../../common/college.ts";
 import { clearCollegeNotes } from "../core/collegeLevel/notes.ts";
-import { schoolBarGames } from "../core/collegeLevel/topBar.ts";
+import { refreshSideBarGames } from "../core/collegeLevel/topBar.ts";
+import { updateTickerItems } from "../util/updateTickerItems.ts";
 import {
 	collegeStayAction,
 	type CollegeStayAction,
@@ -3117,15 +3117,20 @@ const getTeamGraphStat = ({
 	};
 };
 
-// The college side's scores bar for a user who coaches no school: the school
-// the Team menu opens (LeagueTopBar.tsx).
-const getSchoolBarGames = async (
-	sid: number,
-): Promise<LocalStateUI["games"]> => {
+// Coaching no school, the school this device follows on the college side
+// (followSid, per device, like a spectator's userTid): its games in the
+// scores bar, its news, the college dashboard.
+const collegeFollowSchool = async (sid: number) => {
 	if (!g.get("collegeLevel") || !g.get("schoolInfoCache")[sid]) {
-		return [];
+		return;
 	}
-	return await schoolBarGames(sid);
+	if (g.get("userSid") !== undefined) {
+		throw new Error("You follow the school you coach.");
+	}
+	await league.setGameAttributes({ followSid: sid });
+	await refreshSideBarGames();
+	await updateTickerItems({ fresh: true });
+	await toUI("realtimeUpdate", [["playerMovement"]]);
 };
 
 // (On the college side of the Pro/College switch, the players in school;
@@ -9185,7 +9190,6 @@ const api = {
 		getNumPlayoffTeams,
 		getPlayerGraphStat,
 		getPlayersCommandPalette,
-		getSchoolBarGames,
 		getLocal,
 		getPlayerBioInfoDefaults,
 		getPlayerSelectedStats,
@@ -9208,6 +9212,7 @@ const api = {
 		triviaSpinQuestion,
 		collegeRecruitAction: collegeRecruitActionApi,
 		collegeSchoolRecruitAction,
+		collegeFollowSchool,
 		collegeStayAction: collegeStayActionApi,
 		collegeRetentionAction: collegeRetentionActionApi,
 		collegeSignWalkOn,

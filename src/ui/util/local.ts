@@ -157,6 +157,8 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 		collegeDraftFrom: undefined,
 		schoolPolls: undefined,
 		userSid: undefined,
+		followSid: undefined,
+		schoolSid: undefined,
 		units: defaultUnits,
 		userTid: 0,
 		userTids: [],
@@ -278,6 +280,8 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 					collegeDraftFrom: undefined,
 					schoolPolls: undefined,
 					userSid: undefined,
+					followSid: undefined,
+					schoolSid: undefined,
 					userTid: 0,
 					userTids: [],
 				});
@@ -388,6 +392,23 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 					) {
 						// @ts-expect-error
 						updates[key] = gameAttributes[key];
+						update = true;
+					}
+				}
+
+				if (
+					Object.hasOwn(gameAttributes, "userSid") ||
+					Object.hasOwn(gameAttributes, "followSid")
+				) {
+					const userSid = Object.hasOwn(gameAttributes, "userSid")
+						? gameAttributes.userSid
+						: state.userSid;
+					const followSid = Object.hasOwn(gameAttributes, "followSid")
+						? gameAttributes.followSid
+						: state.followSid;
+					const schoolSid = userSid ?? followSid;
+					if (schoolSid !== state.schoolSid) {
+						updates.schoolSid = schoolSid;
 						update = true;
 					}
 				}

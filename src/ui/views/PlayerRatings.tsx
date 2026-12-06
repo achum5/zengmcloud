@@ -55,20 +55,20 @@ const PlayerRatings = ({
 		challengeNoRatings,
 		hideRatingsOnesDigitExceptProspects,
 		season: currentSeason,
-		userSid,
+		schoolSid,
 		userTid: proUserTid,
 	} = useLocal([
 		"challengeNoRatings",
 		"hideRatingsOnesDigitExceptProspects",
 		"season",
-		"userSid",
+		"schoolSid",
 		"userTid",
 	]);
 	// The college level: the school this user coaches.
 	const userTid = college
-		? userSid === undefined
+		? schoolSid === undefined
 			? undefined
-			: schoolTid(userSid)
+			: schoolTid(schoolSid)
 		: proUserTid;
 
 	const ovrsPotsColNames: string[] = [];

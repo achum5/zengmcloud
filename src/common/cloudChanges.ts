@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1109,
+		date: "2026-12-06",
+		text: "College: if you don't coach a school, you now follow one, like spectator mode follows a team. The first time you open the College side it asks which school (Tools > Switch School changes it, or lets you coach it). Its games fill the scores bar, its news pops up, it's highlighted on every list, and the college dashboard is its page. In shared and online leagues each device follows its own school.",
+	},
+	{
 		n: 1108,
 		date: "2026-12-06",
 		text: "College: every school now plays in its real home town (Durham, Chestnut Hill, Pullman...), saved with its map spot, so game recaps open with the right dateline (\"DURHAM, N.C. —\") and travel in the schedule goes by real distances.",

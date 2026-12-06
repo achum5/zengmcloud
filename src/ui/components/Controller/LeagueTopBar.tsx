@@ -6,9 +6,8 @@ import { isAllStarGame } from "../../../common/specialGames.ts";
 import { addDays } from "../../../common/calendarDates.ts";
 import type { LocalStateUI } from "../../../common/types.ts";
 import { TopBarDay } from "./TopBarDay.tsx";
-import { useCollegeTeamTid, useLevelSide } from "./LevelSwitch.tsx";
-import { toWorker } from "../../util/toWorker.ts";
-import { schoolTid, sidOfTid } from "../../../common/college.ts";
+import { useLevelSide } from "./LevelSwitch.tsx";
+import { schoolTid } from "../../../common/college.ts";
 
 // The strip of recent scores under the navbar. Shown or hidden from Global
 // Settings (Scores Bar) rather than by a chevron pinned to its own right edge -
@@ -113,9 +112,8 @@ export const LeagueTopBar = memo(() => {
 		liveGameInProgress,
 		mpLiveGames,
 		schoolGames,
-		schoolTickerItems,
+		schoolSid,
 		showLeagueTopBar,
-		userSid,
 	} = useLocal([
 		"calendarDate",
 		"calendarOpeningNight",
@@ -124,41 +122,15 @@ export const LeagueTopBar = memo(() => {
 		"liveGameInProgress",
 		"mpLiveGames",
 		"schoolGames",
-		"schoolTickerItems",
+		"schoolSid",
 		"showLeagueTopBar",
-		"userSid",
 	]);
 
-	// On the college side of the Pro/College switch, the user's school's
-	// games, and the day buttons open the college Daily Schedule. Coaching no
-	// school, the school the Team menu opens (read when the college nights'
-	// ticker changes, after each night).
+	// On the college side of the Pro/College switch, this device's school's
+	// games (coached or followed), and the day buttons open the college Daily
+	// Schedule.
 	const collegeSide = useLevelSide() === "college";
-	const collegeTeamTid = useCollegeTeamTid();
-	const viewSid =
-		collegeSide && userSid === undefined && collegeTeamTid !== undefined
-			? sidOfTid(collegeTeamTid)
-			: undefined;
-	const [viewSchoolGames, setViewSchoolGames] = useState<BarGame[]>([]);
-	useEffect(() => {
-		if (viewSid === undefined) {
-			return;
-		}
-		let active = true;
-		void toWorker("main", "getSchoolBarGames", viewSid).then((games) => {
-			if (active) {
-				setViewSchoolGames(games as unknown as BarGame[]);
-			}
-		});
-		return () => {
-			active = false;
-		};
-	}, [viewSid, schoolTickerItems]);
-	const games = collegeSide
-		? viewSid !== undefined
-			? viewSchoolGames
-			: schoolGames
-		: proGames;
+	const games = collegeSide ? schoolGames : proGames;
 
 	// (A league mate's game being played live: as it stands.)
 	const liveOf = (game: BarGame) =>
@@ -293,13 +265,8 @@ export const LeagueTopBar = memo(() => {
 		calendarDate,
 		collegeSide ? undefined : calendarOpeningNight,
 	);
-	const barSchoolTid = !collegeSide
-		? undefined
-		: viewSid !== undefined
-			? collegeTeamTid
-			: userSid !== undefined
-				? schoolTid(userSid)
-				: undefined;
+	const barSchoolTid =
+		collegeSide && schoolSid !== undefined ? schoolTid(schoolSid) : undefined;
 
 	// (The buttons sit beside the scrolling days, not inside them: pinned
 	// inside with position: sticky, iPhones sometimes left them blank.)

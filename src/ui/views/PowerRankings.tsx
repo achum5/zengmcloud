@@ -83,20 +83,20 @@ const PowerRankings = ({
 		hideRatingsOnesDigit,
 		hideTeamRatings,
 		season: currentSeason,
-		userSid,
+		schoolSid,
 		userTid: proUserTid,
 	} = useLocal([
 		"hideRatingsOnesDigit",
 		"hideTeamRatings",
 		"season",
-		"userSid",
+		"schoolSid",
 		"userTid",
 	]);
 	const coarseLevel = useCoarseLevel();
 	const userTid = college
-		? userSid === undefined
+		? schoolSid === undefined
 			? undefined
-			: schoolTid(userSid)
+			: schoolTid(schoolSid)
 		: proUserTid;
 
 	// Coarse ratings: floor team ratings to the tens digit for display.

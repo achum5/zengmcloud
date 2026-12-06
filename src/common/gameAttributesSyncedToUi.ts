@@ -54,6 +54,7 @@ export const gameAttributesSyncedToUi = [
 	"teamInfoCache",
 	"tradesAfterDeadline",
 	"userSid",
+	"followSid",
 	"userTid",
 	"userTids",
 ] as const;

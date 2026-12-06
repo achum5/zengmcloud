@@ -455,9 +455,9 @@ export const AwardRaceTable = ({
 	const {
 		challengeNoRatings,
 		season: currentSeason,
-		userSid,
+		schoolSid,
 		userTid,
-	} = useLocal(["challengeNoRatings", "season", "userSid", "userTid"]);
+	} = useLocal(["challengeNoRatings", "season", "schoolSid", "userTid"]);
 
 	const rows = getRows({
 		award,
@@ -468,9 +468,9 @@ export const AwardRaceTable = ({
 		teams,
 		// The college level: the coach's school.
 		userTid: college
-			? userSid === undefined
+			? schoolSid === undefined
 				? Number.NaN
-				: schoolTid(userSid)
+				: schoolTid(schoolSid)
 			: userTid,
 	});
 

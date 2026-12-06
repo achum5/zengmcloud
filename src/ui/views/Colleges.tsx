@@ -35,14 +35,14 @@ export const genView = (
 			"challengeNoRatings",
 			"schoolInfoCache",
 			"teamInfoCache",
-			"userSid",
+			"schoolSid",
 			"userTid",
 		]);
 		const { challengeNoRatings, teamInfoCache } = local;
 		// The college side's Countries: schools where a pro list has teams.
 		const userTid = college
-			? local.userSid !== undefined
-				? schoolTid(local.userSid)
+			? local.schoolSid !== undefined
+				? schoolTid(local.schoolSid)
 				: undefined
 			: local.userTid;
 		const abbrevOf = (tid: number) =>

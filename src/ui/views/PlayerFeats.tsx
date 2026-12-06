@@ -35,12 +35,12 @@ const PlayerFeats = ({
 			view: "playerFeats",
 		},
 	});
-	const { userSid, userTid: proUserTid } = useLocal(["userSid", "userTid"]);
+	const { schoolSid, userTid: proUserTid } = useLocal(["schoolSid", "userTid"]);
 	// The college level's: the school this user coaches.
 	const userTid = college
-		? userSid === undefined
+		? schoolSid === undefined
 			? undefined
-			: schoolTid(userSid)
+			: schoolTid(schoolSid)
 		: proUserTid;
 
 	const cols = getCols(

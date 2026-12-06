@@ -233,7 +233,12 @@ export const gameDetail = (
 	if (detail === "full" || (game.kind !== "reg" && game.kind !== "conf")) {
 		return "full";
 	}
-	const userSids = g.get("collegeUserSids") ?? [];
+	// (The schools coached here, and the one this device follows.)
+	const userSids = [...(g.get("collegeUserSids") ?? [])];
+	const followSid = g.get("followSid");
+	if (followSid !== undefined) {
+		userSids.push(followSid);
+	}
 	if (
 		userSids.includes(sidOfTid(game.homeTid)) ||
 		userSids.includes(sidOfTid(game.awayTid))

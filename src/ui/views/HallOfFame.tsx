@@ -10,12 +10,12 @@ import { schoolTid } from "../../common/college.ts";
 
 const HallOfFame = ({ college, players, stats }: View<"hallOfFame">) => {
 	useTitleBar({ title: college ? "College Hall of Fame" : "Hall of Fame" });
-	const { userSid, userTid: proUserTid } = useLocal(["userSid", "userTid"]);
+	const { schoolSid, userTid: proUserTid } = useLocal(["schoolSid", "userTid"]);
 	// (On the college page: the school this user coaches.)
 	const userTid = college
-		? userSid === undefined
+		? schoolSid === undefined
 			? undefined
-			: schoolTid(userSid)
+			: schoolTid(schoolSid)
 		: proUserTid;
 
 	const superCols = [

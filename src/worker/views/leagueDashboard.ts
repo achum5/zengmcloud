@@ -1,3 +1,4 @@
+import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { confByCid } from "../../common/confs.ts";
 import { collegeSeat as getCollegeSeat } from "../core/college/coach.ts";
 import {
@@ -944,26 +945,20 @@ const updateSocial = async (
 };
 
 // The college level's dashboard (/dashboard/college, collegeDashboard.ts):
-// the school this device's user coaches. A college-only league (New League's
-// college page: no pro team, spectator mode) opens on it.
+// the school this device's user coaches, or coaching none, follows. A
+// college-only league (New League's college page: no pro team, spectator
+// mode) opens on it.
 const processInputs = (params: RouteParams<"leagueDashboard">) => {
-	const sid = g.get("userSid");
-	const collegeOnly =
-		g.get("collegeLevel") && g.get("spectator") && sid !== undefined;
+	const sid = shownSchoolSid();
+	const collegeOnly = g.get("collegeLevel") && g.get("spectator");
 	// (/dashboard/pro: the pro side's, a college-only league's too.)
 	if (params.type === "college" || (collegeOnly && params.type !== "pro")) {
 		if (!g.get("collegeLevel")) {
 			return { redirectUrl: helpers.leagueUrl([]) };
 		}
-		if (sid === undefined || !g.get("schoolInfoCache")[sid]) {
-			// No school of his own: the college standings.
-			return {
-				redirectUrl: helpers.leagueUrl([
-					"standings",
-					g.get("season"),
-					"college",
-				]),
-			};
+		if (sid === undefined) {
+			// No school yet: pick one to follow (Alex 12-06).
+			return { redirectUrl: helpers.leagueUrl(["new_team", "college"]) };
 		}
 		return { collegeSid: sid };
 	}

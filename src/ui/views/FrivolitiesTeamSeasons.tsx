@@ -32,14 +32,14 @@ const FrivolitiesTeamSeasons = ({
 		hideTeamRatings,
 		season,
 		teamRatingsDelaySeasons,
-		userSid,
+		schoolSid,
 		userTid,
 	} = useLocal([
 		"challengeNoRatings",
 		"hideTeamRatings",
 		"season",
 		"teamRatingsDelaySeasons",
-		"userSid",
+		"schoolSid",
 		"userTid",
 	]);
 
@@ -145,7 +145,7 @@ const FrivolitiesTeamSeasons = ({
 			],
 			classNames: {
 				"table-info": college
-					? userSid !== undefined && ts.tid === schoolTid(userSid)
+					? schoolSid !== undefined && ts.tid === schoolTid(schoolSid)
 					: ts.tid === userTid,
 			},
 		};

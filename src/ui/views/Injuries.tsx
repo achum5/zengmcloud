@@ -47,20 +47,20 @@ const Injuries = ({
 	const {
 		challengeNoRatings,
 		season: currentSeason,
-		userSid,
+		schoolSid,
 		userTid: proUserTid,
 	} = useLocal([
 		"challengeNoRatings",
 		"godMode",
 		"season",
-		"userSid",
+		"schoolSid",
 		"userTid",
 	]);
 	// The college level: the school this user coaches.
 	const userTid = college
-		? userSid === undefined
+		? schoolSid === undefined
 			? undefined
-			: schoolTid(userSid)
+			: schoolTid(schoolSid)
 		: proUserTid;
 
 	const cols = getCols(

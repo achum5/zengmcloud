@@ -417,6 +417,8 @@ export const DEVICE_LOCAL_GAME_ATTRIBUTES = new Set([
 	// The school this device's user coaches on the college level (the synced
 	// list of coached schools is collegeUserSids).
 	"userSid",
+	// The school it follows when it coaches none (each friend their own).
+	"followSid",
 	// (And the schools it coached, season by season.)
 	"userSidHistory",
 	// The seed behind "show me a fresh set of AI trade proposals" on the Trade

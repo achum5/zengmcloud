@@ -37,13 +37,13 @@ const Most = ({
 }: View<"most">) => {
 	useTitleBar({ title, customMenu: frivolitiesMenu });
 
-	const local = useLocal(["challengeNoRatings", "userSid", "userTid"]);
+	const local = useLocal(["challengeNoRatings", "schoolSid", "userTid"]);
 	const { challengeNoRatings } = local;
 	// (The college level: the coach's school.)
 	const userTid = college
-		? local.userSid === undefined
+		? local.schoolSid === undefined
 			? undefined
-			: schoolTid(local.userSid)
+			: schoolTid(local.schoolSid)
 		: local.userTid;
 
 	const hasBestSeasonOverride = players.some(

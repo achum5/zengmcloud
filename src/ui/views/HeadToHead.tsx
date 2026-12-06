@@ -42,17 +42,17 @@ const HeadToHead = ({
 			view: "headToHead",
 		},
 	});
-	const { schoolInfoCache, teamInfoCache, userSid, userTid } = useLocal([
+	const { schoolInfoCache, teamInfoCache, schoolSid, userTid } = useLocal([
 		"schoolInfoCache",
 		"teamInfoCache",
-		"userSid",
+		"schoolSid",
 		"userTid",
 	]);
 	// The college level: the coach's school.
 	const highlightTid = college
-		? userSid === undefined
+		? schoolSid === undefined
 			? undefined
-			: schoolTid(userSid)
+			: schoolTid(schoolSid)
 		: userTid;
 
 	const cols = getCols([
