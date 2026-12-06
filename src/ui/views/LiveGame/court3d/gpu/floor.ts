@@ -75,9 +75,12 @@ export type FloorGl = {
 	pool?: WebGLTexture;
 	// The widest and tallest picture the card takes.
 	most: number;
-	// The court's lines: so many points of paint, then of their middles.
-	lines: { vao: WebGLVertexArrayObject; paint: number; all: number };
+	// The court's lines: so many points of paint, then of their middles - a
+	// pro floor's, and a college floor's the first time one is drawn.
+	lines: FloorLines;
+	collegeLines?: FloorLines;
 };
+type FloorLines = { vao: WebGLVertexArrayObject; paint: number; all: number };
 
 export const floorOnto = (gl: WebGL2RenderingContext): FloorGl | undefined => {
 	const prog = compile(gl, VERT, FRAG);
@@ -126,11 +129,15 @@ export const floorOnto = (gl: WebGL2RenderingContext): FloorGl | undefined => {
 // THE COURT'S LINES (see courtLines.ts): each strip of paint in pieces, a
 // piece from each point to the next - then each line's middle, a hair wide,
 // so one far off and nearly edge-on is still there.
-const linesOnto = (gl: WebGL2RenderingContext, prog: Prog) => {
+const linesOnto = (
+	gl: WebGL2RenderingContext,
+	prog: Prog,
+	college = false,
+): FloorLines => {
 	const pts: number[] = [];
 	const at = (p: { x: number; y: number }) =>
 		pts.push(p.x, p.y, 0, 1, 1, 1, 1, 0, 0);
-	for (const { strip, left, right } of courtLineOutlines()) {
+	for (const { strip, left, right } of courtLineOutlines(college)) {
 		const n = left.length;
 		for (let i = 0; i < (strip.closed ? n : n - 1); i++) {
 			const j = (i + 1) % n;
@@ -145,7 +152,7 @@ const linesOnto = (gl: WebGL2RenderingContext, prog: Prog) => {
 	const paint = pts.length / STRIDE;
 	// (Each middle in separate pieces: the end of one line never joined to
 	// the next.)
-	for (const { strip } of courtLineOutlines()) {
+	for (const { strip } of courtLineOutlines(college)) {
 		const n = strip.pts.length;
 		for (let i = 0; i < (strip.closed ? n : n - 1); i++) {
 			at(strip.pts[i]!);
@@ -484,8 +491,12 @@ export const linesDraw = (
 	fl: FloorGl,
 	m: Float32Array,
 	color: string,
+	college = false,
 ) => {
-	const { prog, lines } = fl;
+	const { prog } = fl;
+	const lines = college
+		? (fl.collegeLines ??= linesOnto(gl, prog, true))
+		: fl.lines;
 	const [r, g, b] = css(color);
 	// (As the page has them: not quite solid.)
 	const a = 0.92;

@@ -39,9 +39,7 @@ describe("shot spots picked at sim time", () => {
 		expect(fromRim(mid)).toBeGreaterThan(10);
 		expect(fromRim(mid)).toBeLessThan(20);
 		// A three: past the arc, or in a corner.
-		expect(fromRim(three) > 23.75 || three[1] < 3 || three[1] > 47).toBe(
-			true,
-		);
+		expect(fromRim(three) > 23.75 || three[1] < 3 || three[1] > 47).toBe(true);
 		for (const s of [rim, three, mid]) {
 			expect(s[0]).toBeGreaterThanOrEqual(1.5);
 			expect(s[0]).toBeLessThanOrEqual(44);
@@ -106,5 +104,30 @@ describe("shot spots picked at sim time", () => {
 		expect(at[4].at).toEqual({ x: shots[1]!.x, y: shots[1]!.y });
 		expect(at[7]).toBe(ev[7]);
 		expect(at[11].at).toBeUndefined();
+	});
+
+	// A college game's threes from behind the college line (22 ft 1.75 in
+	// round the arc, 21 ft 7.875 in in the corners), and not out where a pro
+	// three would be; its twos inside it.
+	test("a college game's spots fit the college floor", () => {
+		const behind = ([d, a]: [number, number]) =>
+			d < 5.25 + Math.sqrt(22.146 ** 2 - 21.656 ** 2)
+				? Math.abs(a - 25) - 21.656
+				: Math.hypot(d - 5.25, a - 25) - 22.146;
+		const threes: number[] = [];
+		for (let gid = 10_000_000; gid < 10_000_200; gid++) {
+			const ev: any[] = game();
+			pickShotSpots(ev, gid);
+			threes.push(behind(ev[4].spot));
+			expect(behind(ev[9].spot)).toBeLessThan(-1);
+		}
+		for (const b of threes) {
+			expect(b).toBeGreaterThan(0.4);
+			expect(b).toBeLessThan(3.2);
+		}
+		threes.sort((a, b) => a - b);
+		const median = threes[threes.length >> 1]!;
+		// (A pro three's spot, from the college line, would be ~3.4 ft out.)
+		expect(median).toBeLessThan(2.6);
 	});
 });

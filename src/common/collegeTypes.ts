@@ -250,6 +250,9 @@ export type CollegeBracket = {
 	rounds: BracketGame[][];
 	champion?: number;
 	mvp?: { pid: number; name: string; sid: number };
+	// Rounds played at the better seed's home (the second tournament's until
+	// the semifinals, some conference tournaments' early rounds).
+	campusRounds?: number;
 };
 
 export type CollegePostseason = {
@@ -257,6 +260,17 @@ export type CollegePostseason = {
 	brackets: CollegeBracket[];
 	// The next game id for a game made once the teams are known.
 	nextGid: number;
+};
+
+// Two schools that play every season (collegeLevel/rivalries.ts): in one
+// conference twice, the second in the last round of league play; else on
+// their usual weekend.
+export type CollegeRivalryWhen = "nov" | "dec" | "holiday";
+export type CollegeRivalry = {
+	sids: [number, number];
+	name?: string;
+	when?: CollegeRivalryWhen;
+	neutral?: boolean;
 };
 
 // A college game to be played: a row of the pro schedule store (since

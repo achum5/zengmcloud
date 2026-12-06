@@ -15,6 +15,9 @@
 // and last-second heaves get none: the court places those from the rebound
 // and the clock (the chart puts them where they would be - see chartShots).
 
+import { isCollegeGid } from "./college.ts";
+import { COLLEGE_MARKS, cornerLength } from "./courtMarks.ts";
+
 export type ShotSpotPair = [depth: number, across: number];
 
 type Zone = "atRim" | "lowPost" | "midRange" | "three";
@@ -61,11 +64,43 @@ const streamOf = (seed: number) => {
 
 const tenth = (v: number) => Math.round(v * 10) / 10;
 
+// A college game's threes, behind the college line (see courtMarks.ts): the
+// arc 22 ft 1.75 in, the corners 21 ft 7.875 in from the basket - out past it
+// by as much as a pro three is past the pro line, the corner ones in the
+// shorter straight part along the sideline (under 10 ft from the baseline).
+const COLLEGE_CORNER_DEPTH = cornerLength(COLLEGE_MARKS, RIM_DEPTH) - 1;
+const COLLEGE_CORNER_ACROSS = COURT_H / 2 - COLLEGE_MARKS.corner;
+const collegeThree = (rng: () => number): ShotSpotPair => {
+	const rand = (lo: number, hi: number) => lo + rng() * (hi - lo);
+	if (rng() < 0.22) {
+		const off = rand(0.75, 1.55);
+		const across = COLLEGE_CORNER_ACROSS - off;
+		return [
+			tenth(rand(2.5, COLLEGE_CORNER_DEPTH)),
+			tenth(rng() < 0.5 ? across : COURT_H - across),
+		];
+	}
+	const r = rand(COLLEGE_MARKS.arc + 1.2, COLLEGE_MARKS.arc + 3);
+	const th = (rand(30, 150) * Math.PI) / 180;
+	return [
+		tenth(Math.min(44, Math.max(1.5, RIM_DEPTH + r * Math.sin(th)))),
+		tenth(Math.min(47, Math.max(3, COURT_H / 2 + r * Math.cos(th)))),
+	];
+};
+
 // A place in the zone, drawn as the 3D court has always drawn one (see its
 // director's shotSpot): round the rim, out to the zone's distance - a three
-// from the corner a little over a quarter of the time.
-const drawSpot = (zone: Zone, rng: () => number): ShotSpotPair => {
+// from the corner a little over a quarter of the time. A college game's
+// threes from behind the college line.
+const drawSpot = (
+	zone: Zone,
+	rng: () => number,
+	college = false,
+): ShotSpotPair => {
 	const rand = (lo: number, hi: number) => lo + rng() * (hi - lo);
+	if (zone === "three" && college) {
+		return collegeThree(rng);
+	}
 	if (zone === "three" && rng() < 0.28) {
 		return [
 			tenth(rand(2.5, 9)),
@@ -106,6 +141,7 @@ export const pickShotSpots = (events: unknown, gid: number): void => {
 		return;
 	}
 	const rng = streamOf(Math.imul(gid + 1, 2654435761) ^ 0x5bd1e995);
+	const college = isCollegeGid(gid);
 	for (const e of events) {
 		if (!e || typeof e !== "object") {
 			continue;
@@ -114,7 +150,7 @@ export const pickShotSpots = (events: unknown, gid: number): void => {
 		if (zone === undefined || isHeave(e) || spotOf(e)) {
 			continue;
 		}
-		(e as any).spot = drawSpot(zone, rng);
+		(e as any).spot = drawSpot(zone, rng, college);
 	}
 };
 

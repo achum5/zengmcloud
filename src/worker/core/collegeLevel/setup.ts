@@ -9,6 +9,7 @@ import { last } from "../../../common/utils.ts";
 import { idb } from "../../db/index.ts";
 import { getMetaAttribute } from "../../db/metaAttributes.ts";
 import { applySchoolInfoTo } from "./schoolInfo.ts";
+import { rivalriesFromFile } from "./rivalries.ts";
 import { g, helpers } from "../../util/index.ts";
 import { league, player } from "../index.ts";
 import limitRating from "../player/limitRating.ts";
@@ -299,6 +300,10 @@ export const enableCollegeLevel = async () => {
 		collegeConfs: confs,
 		schoolInfoCache: schoolInfoCacheOf(schools),
 		collegeDraftFrom: g.get("season"),
+		// (Its rivalries too, if it lists any - rivalries.ts.)
+		...(info?.rivalries && info.rivalries.length > 0
+			? { collegeRivalries: rivalriesFromFile(info.rivalries) }
+			: {}),
 	});
 	for (const s of schools) {
 		await idb.cache.schools.put(s);

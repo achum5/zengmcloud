@@ -88,4 +88,42 @@ describe("the shot chart's spots", () => {
 		assert.isAbove(checked, 10);
 		assert.strictEqual(off, 0);
 	}, 300_000);
+
+	// A college game (see common/courtMarks.ts): its threes go up from behind
+	// the college line - not stepped back out to where a pro three is - and
+	// its twos from inside it.
+	test("a college game's shots on the college floor", () => {
+		const gid = 10_000_001;
+		const { events, players } = fakeGame("college", 90);
+		pickShotSpots(events, gid);
+		const tl = compileCourt({ events: withShotsAt(events), players, gid });
+		const behind = (s: { x: number; y: number; side: 0 | 1 }) => {
+			const depth = Math.abs(s.x - rimX(s.side)) + 5.25;
+			return depth < 5.25 + Math.sqrt(22.146 ** 2 - 21.656 ** 2)
+				? Math.abs(s.y - COURT_H / 2) - 21.656
+				: Math.hypot(s.x - rimX(s.side), s.y - COURT_H / 2) - 22.146;
+		};
+		const threes: number[] = [];
+		let twosOut = 0;
+		let twos = 0;
+		for (const s of shotSpots(tl)) {
+			const b = behind(s);
+			if (b > 15) {
+				continue;
+			}
+			if (s.three) {
+				threes.push(b);
+			} else {
+				twos += 1;
+				if (b > 0) {
+					twosOut += 1;
+				}
+			}
+		}
+		threes.sort((a, b) => a - b);
+		assert.isAbove(threes.length, 10);
+		assert.isAbove(threes[Math.floor(threes.length * 0.05)]!, 0);
+		assert.isBelow(threes[threes.length >> 1]!, 2.8);
+		assert.isBelow(twosOut / twos, 0.03);
+	}, 300_000);
 });

@@ -7,6 +7,7 @@ import { idb } from "../../db/index.ts";
 import { getMetaAttribute } from "../../db/metaAttributes.ts";
 import { g } from "../../util/index.ts";
 import { league } from "../index.ts";
+import { rivalriesFromFile } from "./rivalries.ts";
 
 // SCHOOL INFO, Team Info for the college level (Alex 12-04: made-up names
 // built in, real ones only from a file). Global Settings keeps the file;
@@ -14,7 +15,9 @@ import { league } from "../index.ts";
 // League Settings' Apply School Info is pressed, like Team Info's button.
 // Schools and conferences are keyed by their BUILT-IN abbreviation, which
 // stays theirs by sid/cid whatever the file renames them to. Only what the
-// file lists is written.
+// file lists is written. Its rivalries (pairs of built-in abbreviations,
+// with a name, a usual weekend and a neutral floor if it has them) replace
+// the built-in ones.
 
 const SCHOOL_FIELDS = [
 	"region",
@@ -99,7 +102,8 @@ export const schoolInfoListed = async () => {
 	const confs = g.get("collegeConfs") ?? [];
 	return (
 		schools.filter((s) => schoolEntry(info, s.sid)).length +
-		confs.filter((c) => confEntry(info, c.cid)).length
+		confs.filter((c) => confEntry(info, c.cid)).length +
+		(info.rivalries?.length ?? 0)
 	);
 };
 
@@ -107,7 +111,7 @@ export const schoolInfoListed = async () => {
 export const applySchoolInfo = async (info?: RealSchoolInfo) => {
 	info ??= await getMetaAttribute("realSchoolInfo");
 	if (!info) {
-		return { schools: 0, conferences: 0 };
+		return { schools: 0, conferences: 0, rivalries: 0 };
 	}
 	const schools = await idb.cache.schools.getAll();
 	const confs = (g.get("collegeConfs") ?? []).map((conf) => ({ ...conf }));
@@ -119,11 +123,22 @@ export const applySchoolInfo = async (info?: RealSchoolInfo) => {
 	for (const s of changedSchools) {
 		await idb.cache.schools.put(s);
 	}
+	// Its rivalries, if it lists any, from next season's schedule on.
+	let rivalries = 0;
+	if (info.rivalries && info.rivalries.length > 0) {
+		const list = rivalriesFromFile(info.rivalries);
+		rivalries = list.length;
+		await league.setGameAttributes({ collegeRivalries: list });
+	}
 	if (changedSchools.length > 0 || changedConfs > 0) {
 		await league.setGameAttributes({
 			collegeConfs: confs,
 			schoolInfoCache: schoolInfoCacheOf(schools),
 		});
 	}
-	return { schools: changedSchools.length, conferences: changedConfs };
+	return {
+		schools: changedSchools.length,
+		conferences: changedConfs,
+		rivalries,
+	};
 };

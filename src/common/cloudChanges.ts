@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1068,
+		date: "2026-12-05",
+		text: "Tiered lottery: switching a league to it now gives teams their bonus balls for the dry years they already had. Each straight past season without a top 7 pick or a conference finals trip counts, going back through the league's history, and shows in the Bonus column on the Draft Lottery page. Before, everybody started at 0.",
+	},
+	{
 		n: 1067,
 		date: "2026-12-05",
 		text: "3D games: after an offensive rebound, the play now goes on with the moves learned from NBA tracking as soon as the rebounder lands with the ball, instead of everyone standing still while he holds it for most of a second. And when a team that's ahead dribbles out the end of a game, that possession is played the learned way too, until the last few seconds when the defense stops guarding.",

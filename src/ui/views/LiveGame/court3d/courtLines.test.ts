@@ -43,4 +43,45 @@ describe("3D court lines", () => {
 			}
 		}
 	});
+
+	// A college floor: the arc at 22 ft 1.75 in, the corners at 21 ft 7.875
+	// in, a 12 ft lane, and the coaching box line out past the benches'
+	// sideline.
+	test("a college floor's lines", () => {
+		const strips = courtLineStrips(true);
+		const arc = 22 + 1.75 / 12;
+		const corner = 21 + 7.875 / 12;
+		const threes = strips.filter((s) =>
+			s.pts.some(
+				(p) =>
+					Math.abs(p.y - (COURT_H / 2 - corner)) < 1e-9 &&
+					(p.x < 1e-9 || p.x > COURT_W - 1e-9),
+			),
+		);
+		assert.strictEqual(threes.length, 2);
+		for (const strip of threes) {
+			const left = strip.pts[0]!.x < COURT_W / 2;
+			const rim = { x: left ? RIM_INSET : COURT_W - RIM_INSET, y: COURT_H / 2 };
+			for (const p of strip.pts.slice(1, -1)) {
+				assert.closeTo(Math.hypot(p.x - rim.x, p.y - rim.y), arc, 1e-9);
+			}
+		}
+		const lanes = strips.filter(
+			(s) =>
+				s.pts.length === 4 &&
+				s.pts.every((p) => Math.abs(Math.abs(p.y - COURT_H / 2) - 6) < 1e-9),
+		);
+		assert.strictEqual(lanes.length, 2);
+		const off = strips.filter((s) => s.pts.some((p) => p.y < -1e-9));
+		assert.strictEqual(off.length, 2);
+		for (const s of off) {
+			assert.closeTo(Math.min(s.pts[0]!.x, COURT_W - s.pts[0]!.x), 38, 1e-9);
+		}
+		// The pro floor's untouched.
+		assert.isTrue(
+			courtLineStrips().some((s) =>
+				s.pts.some((p) => Math.abs(p.y - (COURT_H / 2 - 22)) < 1e-9),
+			),
+		);
+	});
 });

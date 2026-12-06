@@ -1,4 +1,6 @@
 import type { CourtStyle, ScoreBugStyle } from "../../../../common/types.ts";
+import { isSchoolTid } from "../../../../common/college.ts";
+import { schoolCourtColors } from "../../../../common/courtMarks.ts";
 import { adsFor } from "./arenaAds.ts";
 import {
 	useCallback,
@@ -2264,7 +2266,13 @@ const Court3D = ({
 		home?.court?.floorImageURL && home.court.floorLines === "picture"
 			? ""
 			: home?.court?.lines || "#f8f5f0";
-	const apron: string = home?.court?.apron || homePad;
+	// A school's floor: the college lines, and its color round the edges
+	// (see courtMarks.ts).
+	const collegeLines = typeof home?.tid === "number" && isSchoolTid(home.tid);
+	const apron: string =
+		home?.court?.apron ||
+		(collegeLines ? schoolCourtColors(home?.colors)?.apron : undefined) ||
+		homePad;
 	const warmups = useMemo(
 		(): [string, string] => [
 			shade(kits[0].jersey, -0.3),
@@ -2355,6 +2363,7 @@ const Court3D = ({
 		narrow,
 		homePad,
 		lineColor,
+		collegeLines,
 		apron,
 		warmups,
 		teamColors,
@@ -2400,6 +2409,7 @@ const Court3D = ({
 		narrow,
 		homePad,
 		lineColor,
+		collegeLines,
 		apron,
 		warmups,
 		teamColors,
@@ -3114,6 +3124,7 @@ const Court3D = ({
 					: lookOf,
 				padColor: p.homePad,
 				lineColor: p.lineColor,
+				collegeLines: p.collegeLines,
 				apron: p.apron,
 				warmups: p.warmups,
 				shotClock: shotText,

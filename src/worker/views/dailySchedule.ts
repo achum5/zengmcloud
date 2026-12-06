@@ -32,7 +32,7 @@ import {
 	getSchools,
 	getSchoolSeasons,
 } from "../core/collegeLevel/read.ts";
-import { REGULAR_SEASON_LAST_DAY } from "../core/collegeLevel/schedule.ts";
+import { collegeCalendar } from "../core/collegeLevel/calendar.ts";
 import { orderCollegeGames } from "../core/collegeLevel/ticker.ts";
 import type { HubTeam } from "../../ui/components/LeagueHub/hubTeams.ts";
 import { PHASE } from "../../common/constants.ts";
@@ -502,7 +502,10 @@ export default defineView({
 						inputs.season,
 					)) {
 						numGamesByDay.set(gameDay, numGames);
-						daysAndPlayoffs.set(gameDay, gameDay > REGULAR_SEASON_LAST_DAY);
+						daysAndPlayoffs.set(
+							gameDay,
+							gameDay > collegeCalendar(inputs.season).lastRegularDay,
+						);
 						dateByDay.set(gameDay, collegeDayDate(inputs.season, gameDay));
 					}
 					if (userSid !== undefined && userSchoolTid !== undefined) {
@@ -541,7 +544,11 @@ export default defineView({
 							}
 							daysAndPlayoffs.set(
 								game.day,
-								college ? game.day > REGULAR_SEASON_LAST_DAY : isPlayoffs,
+								college
+									? !["reg", "conf", "event"].includes(
+											(game as { kind?: string }).kind ?? "reg",
+										)
+									: isPlayoffs,
 							);
 							if (college) {
 								dateByDay.set(
