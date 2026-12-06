@@ -9,7 +9,11 @@ import { realGauss, shuffle } from "../../../common/random.ts";
 import { last } from "../../../common/utils.ts";
 import { idb } from "../../db/index.ts";
 import { getMetaAttribute } from "../../db/metaAttributes.ts";
-import { applySchoolInfoTo, putCollegeNetworks } from "./schoolInfo.ts";
+import {
+	applySchoolInfoTo,
+	putCollegeNetworks,
+	putSchoolLooks,
+} from "./schoolInfo.ts";
 import { rivalriesFromFile } from "./rivalries.ts";
 import { g, helpers } from "../../util/index.ts";
 import { league, player } from "../index.ts";
@@ -299,6 +303,7 @@ export const enableCollegeLevel = async () => {
 	const info = await getMetaAttribute("realSchoolInfo");
 	if (info) {
 		applySchoolInfoTo(info, schools, confs);
+		await putSchoolLooks(info, schools);
 	}
 	await league.setGameAttributes({
 		collegeConfs: confs,

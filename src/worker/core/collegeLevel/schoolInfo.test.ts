@@ -3,7 +3,7 @@ import { realSchoolInfoSchema } from "../../../common/types.ts";
 import { schoolLogo } from "../../../common/collegeLogo.ts";
 import { COLLEGE_CONFERENCES } from "../../../common/collegeSchools.ts";
 import { makeSchools } from "./setup.ts";
-import { applySchoolInfoTo } from "./schoolInfo.ts";
+import { applySchoolInfoTo, putSchoolLooks } from "./schoolInfo.ts";
 
 describe("School Info", () => {
 	test("built-in conferences show made-up names; the file's real keys bring the real ones back", () => {
@@ -153,5 +153,38 @@ describe("School Info", () => {
 		const networks = [{ network: "X", confs: { ACC: 1 }, scoreBug: {} }];
 		const parsed = realSchoolInfoSchema.parse({ networks });
 		expect(parsed.networks).toEqual(networks);
+	});
+
+	test("puts the file's uniforms on its schools, links kept as links; others left as they are", async () => {
+		const { schools } = makeSchools();
+		const first = schools[0]!;
+		const second = schools[1]!;
+		const info = realSchoolInfoSchema.parse({
+			schools: {
+				[first.abbrev]: {
+					jerseySkins: {
+						home: "https://example.com/a-home.png",
+						away: "https://example.com/a-away.png",
+					},
+				},
+				[second.abbrev]: { name: "No looks" },
+			},
+		});
+		const { changed, letGo } = await putSchoolLooks(info, schools);
+		expect(changed).toEqual([first]);
+		expect(letGo).toEqual([]);
+		expect(first.jerseySkins).toEqual({
+			home: "https://example.com/a-home.png",
+			away: "https://example.com/a-away.png",
+		});
+		expect(second.jerseySkins).toBeUndefined();
+		// The same again: nothing changes.
+		expect((await putSchoolLooks(info, schools)).changed).toEqual([]);
+		// Not a picture: refused by the file's check.
+		expect(
+			realSchoolInfoSchema.safeParse({
+				schools: { X: { jerseySkins: { home: "nope" } } },
+			}).success,
+		).toBe(false);
 	});
 });

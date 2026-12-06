@@ -4807,6 +4807,10 @@ export const realSchoolInfoSchema = z.object({
 				// Its conference: a key of conferences below, or a built-in
 				// conference's abbreviation.
 				conf: z.string().exactOptional(),
+				// Its uniforms and floor, as Real Team Info's (put on by
+				// schoolInfo.ts putSchoolLooks).
+				jerseySkins: realJerseySkinsSchema.exactOptional(),
+				court: realCourtSchema.exactOptional(),
 				// Its own building (see SchoolArena).
 				arena: z
 					.object({
