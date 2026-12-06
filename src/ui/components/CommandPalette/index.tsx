@@ -29,6 +29,9 @@ import {
 	useKeyboardShortcuts,
 } from "../../util/keyboardShortcuts.ts";
 import { hiddenForLeagueType, menuItems } from "../../util/menuItems.tsx";
+import { forCollegeSide } from "../../util/menuItemLinks.ts";
+import { useCollegeTeamTid } from "../Controller/LevelSwitch.tsx";
+import { schoolTid } from "../../../common/college.ts";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { local, useLocal } from "../../util/local.ts";
 import { relativeTime } from "../../util/relativeTime.ts";
@@ -93,6 +96,7 @@ type Mode = (typeof MODES)[number];
 const baseSort = () => 0;
 
 const getResultsGroupedDefault = ({
+	collegeSideTid,
 	godMode,
 	socialFeed,
 	rotationPlans,
@@ -101,6 +105,7 @@ const getResultsGroupedDefault = ({
 	playMenuOptions,
 	searchText,
 }: {
+	collegeSideTid: number | undefined;
 	godMode: boolean;
 	socialFeed: boolean;
 	rotationPlans: boolean;
@@ -109,6 +114,9 @@ const getResultsGroupedDefault = ({
 	playMenuOptions: LocalStateUI["playMenuOptions"];
 	searchText: string;
 }) => {
+	// (The side of the Pro/College switch you're on: its menu's pages only.)
+	const onSide = <T extends MenuItemLink | MenuItemText>(menuItem: T) =>
+		forCollegeSide(menuItem, collegeSideTid);
 	const filterMenuItem = (menuItem: MenuItemLink | MenuItemText) => {
 		if (menuItem.type === "text") {
 			return false;
@@ -159,21 +167,31 @@ const getResultsGroupedDefault = ({
 	) as MenuItemHeader[];
 
 	const results = [
-		...flat.filter(filterMenuItem).map((menuItem) => {
-			return {
-				category: "",
-				menuItem,
-			};
-		}),
+		...flat
+			.map(onSide)
+			.filter((menuItem) => menuItem !== null)
+			.filter(filterMenuItem)
+			.map((menuItem) => {
+				return {
+					category: "",
+					menuItem,
+				};
+			}),
 		...nested.map((header) => {
-			return (header.children.filter(filterMenuItem) as MenuItemLink[]).map(
-				(menuItem) => {
-					return {
-						category: header.long,
-						menuItem,
-					};
-				},
-			);
+			if (forCollegeSide(header, collegeSideTid) === null) {
+				return [];
+			}
+			return (
+				header.children
+					.map(onSide)
+					.filter((menuItem) => menuItem !== null)
+					.filter(filterMenuItem) as MenuItemLink[]
+			).map((menuItem) => {
+				return {
+					category: header.long,
+					menuItem,
+				};
+			});
 		}),
 	]
 		.flat()
@@ -256,24 +274,37 @@ const getResultsGroupedDefault = ({
 type AnchorProps = ReturnType<typeof makeAnchorProps>;
 
 const getResultsGroupedTeams = ({
+	college,
 	hideDisabledTeams,
 	onHide,
 	searchText,
 	teamInfoCache,
 }: {
+	college: boolean;
 	hideDisabledTeams: LocalStateUI["hideDisabledTeams"];
 	onHide: () => void;
 	searchText: string;
 	teamInfoCache: LocalStateUI["teamInfoCache"];
 }) => {
-	const teamInfos = teamInfoCache
-		.map((t, tid) => ({
+	// On the college side, the schools.
+	const teamInfos = (
+		college
+			? local.getState().schoolInfoCache.map((s, sid) => ({
+					region: s.region,
+					name: s.name,
+					abbrev: s.abbrev,
+					disabled: false,
+					tid: schoolTid(sid),
+				}))
+			: teamInfoCache.map((t, tid) => ({ ...t, tid }))
+	)
+		.map((t) => ({
 			text: `${t.region} ${t.name} (${t.abbrev}${
 				t.disabled ? ", disabled" : ""
 			})`,
 			disabled: t.disabled,
 			anchorProps: {
-				href: helpers.leagueUrl(["roster", `${t.abbrev}_${tid}`]),
+				href: helpers.leagueUrl(["roster", `${t.abbrev}_${t.tid}`]),
 				onClick: onHide,
 			},
 		}))
@@ -399,14 +430,18 @@ const getResultsGroupedLeagues = async ({
 
 const getResultsGroupedPlayers = async ({
 	challengeNoRatings,
+	college,
 	onHide,
 	searchText,
 }: {
 	challengeNoRatings: LocalStateUI["challengeNoRatings"];
+	college: boolean;
 	onHide: () => void;
 	searchText: string;
 }) => {
-	const players = await toWorker("main", "getPlayersCommandPalette", undefined);
+	const players = await toWorker("main", "getPlayersCommandPalette", {
+		college,
+	});
 
 	const playerInfos = orderBy(players, ["lastName", "firstName", "abbrev"]).map(
 		(p) => {
@@ -443,6 +478,7 @@ const getResultsGroupedPlayers = async ({
 
 const getResultsGrouped = async ({
 	challengeNoRatings,
+	collegeSideTid,
 	godMode,
 	socialFeed,
 	rotationPlans,
@@ -455,6 +491,7 @@ const getResultsGrouped = async ({
 	teamInfoCache,
 }: {
 	challengeNoRatings: LocalStateUI["challengeNoRatings"];
+	collegeSideTid: number | undefined;
 	godMode: boolean;
 	socialFeed: boolean;
 	rotationPlans: boolean;
@@ -478,6 +515,7 @@ const getResultsGrouped = async ({
 	}[];
 	if (mode?.key === "/") {
 		resultsGrouped = getResultsGroupedTeams({
+			college: collegeSideTid !== undefined,
 			hideDisabledTeams,
 			onHide,
 			searchText,
@@ -491,11 +529,13 @@ const getResultsGrouped = async ({
 	} else if (mode?.key === "@") {
 		resultsGrouped = await getResultsGroupedPlayers({
 			challengeNoRatings,
+			college: collegeSideTid !== undefined,
 			onHide,
 			searchText,
 		});
 	} else {
 		resultsGrouped = getResultsGroupedDefault({
+			collegeSideTid,
 			godMode,
 			socialFeed,
 			rotationPlans,
@@ -783,6 +823,7 @@ const CommandPaletteInner = ({ onHide }: { onHide: () => void }) => {
 		"teamInfoCache",
 	]);
 	const inLeague = lid !== undefined;
+	const collegeSideTid = useCollegeTeamTid();
 
 	const [searchTextInput, setSearchTextInput] = useState("");
 	const [mode, setMode] = useState<undefined | Mode>();
@@ -801,6 +842,7 @@ const CommandPaletteInner = ({ onHide }: { onHide: () => void }) => {
 		const update = async () => {
 			const newResults = await getResultsGrouped({
 				challengeNoRatings,
+				collegeSideTid,
 				godMode,
 				socialFeed,
 				rotationPlans,
@@ -825,6 +867,7 @@ const CommandPaletteInner = ({ onHide }: { onHide: () => void }) => {
 		};
 	}, [
 		challengeNoRatings,
+		collegeSideTid,
 		godMode,
 		socialFeed,
 		rotationPlans,

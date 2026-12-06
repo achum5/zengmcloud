@@ -411,10 +411,7 @@ test("last night, before any college game is played: the first night", async () 
 });
 
 test("a college-only league's ticker: last night's games and the next night's, the coach's school first", async () => {
-	// A pro league with college on: the pro ticker.
 	g.setWithoutSavingToDB("userSid", 6);
-	assert.strictEqual(await collegeTickerGames(), undefined);
-
 	g.setWithoutSavingToDB("spectator", true);
 	await idb.league.put("games", makeGame(1, 10, 0, 1, 70, 60));
 	await idb.league.put("games", makeGame(2, 12, 2, 3, 80, 61));

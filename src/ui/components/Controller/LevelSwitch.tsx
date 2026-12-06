@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import { useEffect } from "react";
+import { createWithEqualityFn } from "zustand/traditional";
 import {
 	isSchoolTid,
 	schoolTid,
@@ -10,6 +11,7 @@ import { useLocal } from "../../util/local.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { useViewData } from "../../util/viewManager.tsx";
 import type { LocalStateUI } from "../../../common/types.ts";
+import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 
 // A pro league running its college level: the same pages show either, and
 // this flips between them - a team page to the same page for a school, the
@@ -50,41 +52,113 @@ const defaultSchoolTid = (
 				? schoolTid(schoolPolls.weeks.at(-1)!.sids[0]!)
 				: schoolTid(0)));
 
-// The page shown is on the college side.
-const isCollegePage = (
+// Pages that belong to neither level (notes, settings, tools): they keep
+// whichever side you were on, menus and scores bar included.
+const NEUTRAL_PAGES = new Set([
+	"account",
+	"achievements",
+	"autoPlaySchedule",
+	"collegeTest",
+	"comparePlayers",
+	"courtDecals",
+	"dangerZone",
+	"deleteOldData",
+	"exportLeague",
+	"faceConverter",
+	"godMode",
+	"globalSettings",
+	"inbox",
+	"keyboardShortcuts",
+	"message",
+	"multiplayerSync",
+	"notes",
+	"settings",
+]);
+
+// The side a page is on: college, pro, or neither (undefined).
+const pageSide = (
 	idLoaded: string | undefined,
 	data: Record<string, unknown>,
 	tid: number | undefined,
-) =>
-	idLoaded === "top25" ||
-	idLoaded === "recruiting" ||
-	idLoaded === "retention" ||
-	// A player still in school (or a recruit) is on the college side, his
-	// page and his Edit Player page.
-	(idLoaded === "player" &&
-		isCollegeTid((data.player as { tid?: number } | undefined)?.tid ?? 0)) ||
-	(idLoaded === "customizePlayer" && data.college !== undefined) ||
-	data.type === "college" ||
-	data.college === true ||
-	(tid !== undefined && isSchoolTid(tid));
+): Side | undefined => {
+	if (
+		idLoaded === "top25" ||
+		idLoaded === "top25Ballots" ||
+		idLoaded === "recruiting" ||
+		idLoaded === "retention" ||
+		// A player still in school (or a recruit) is on the college side, his
+		// page and his Edit Player page.
+		(idLoaded === "player" &&
+			isCollegeTid((data.player as { tid?: number } | undefined)?.tid ?? 0)) ||
+		(idLoaded === "customizePlayer" && data.college !== undefined) ||
+		data.type === "college" ||
+		data.college === true ||
+		(tid !== undefined && isSchoolTid(tid))
+	) {
+		return "college";
+	}
+	if (idLoaded === undefined || NEUTRAL_PAGES.has(idLoaded)) {
+		return undefined;
+	}
+	return "pro";
+};
 
-// On the college side, the school the Team menu opens (its page's, or
-// defaultSchoolTid); undefined on the pro side.
-export const useCollegeTeamTid = () => {
-	const { collegeLevel, schoolInfoCache, schoolPolls, userSid } = useLocal([
+type Side = "pro" | "college";
+
+// The side each league was last on, on this device.
+const SIDE_KEY = "bbgmLevelSide";
+const readSides = (): Record<string, Side> => {
+	try {
+		const saved = JSON.parse(safeLocalStorage.getItem(SIDE_KEY) ?? "{}");
+		return saved && typeof saved === "object" ? saved : {};
+	} catch {
+		return {};
+	}
+};
+const useSides = createWithEqualityFn<{ sides: Record<string, Side> }>(() => ({
+	sides: readSides(),
+}));
+const saveSide = (lid: number, side: Side) => {
+	const sides = { ...useSides.getState().sides, [lid]: side };
+	useSides.setState({ sides });
+	safeLocalStorage.setItem(SIDE_KEY, JSON.stringify(sides));
+};
+
+// Which side of a pro league with a college level is shown: the page's own
+// level, or on a page of neither, the side you were last on (a college-only
+// league starts on the college side). Undefined with no college level.
+export const useLevelSide = (): Side | undefined => {
+	const { collegeLevel, lid, schoolInfoCache, spectator, userSid } = useLocal([
 		"collegeLevel",
+		"lid",
 		"schoolInfoCache",
-		"schoolPolls",
+		"spectator",
 		"userSid",
 	]);
 	const { idLoaded, data } = useViewData();
+	const stored = useSides((state) =>
+		lid === undefined ? undefined : state.sides[lid],
+	);
 	if (!collegeLevel || schoolInfoCache.length === 0) {
 		return undefined;
 	}
 	const tid = typeof data.tid === "number" ? data.tid : undefined;
-	if (!isCollegePage(idLoaded, data, tid)) {
+	return (
+		pageSide(idLoaded, data, tid) ??
+		stored ??
+		(spectator && userSid !== undefined ? "college" : "pro")
+	);
+};
+
+// On the college side, the school the Team menu opens (its page's, or
+// defaultSchoolTid); undefined on the pro side.
+export const useCollegeTeamTid = () => {
+	const { schoolPolls, userSid } = useLocal(["schoolPolls", "userSid"]);
+	const { data } = useViewData();
+	if (useLevelSide() !== "college") {
 		return undefined;
 	}
+	const tid = typeof data.tid === "number" ? data.tid : undefined;
 	if (tid !== undefined && isSchoolTid(tid)) {
 		return tid;
 	}
@@ -341,7 +415,9 @@ const statsPageUrl = (
 		);
 	}
 	if (idLoaded === "leagueDashboard") {
-		return helpers.leagueUrl(toCollege ? ["dashboard", "college"] : []);
+		return helpers.leagueUrl(
+			toCollege ? ["dashboard", "college"] : ["dashboard", "pro"],
+		);
 	}
 	if (idLoaded === "teamStats") {
 		return toCollege
@@ -351,22 +427,15 @@ const statsPageUrl = (
 };
 
 export const LevelSwitch = () => {
-	const {
-		collegeLevel,
-		schoolInfoCache,
-		schoolPolls,
-		season,
-		userSid,
-		userTid,
-	} = useLocal([
-		"collegeLevel",
-		"schoolInfoCache",
+	const { lid, schoolPolls, season, userSid, userTid } = useLocal([
+		"lid",
 		"schoolPolls",
 		"season",
 		"userSid",
 		"userTid",
 	]);
 	const { idLoaded, data } = useViewData();
+	const side = useLevelSide();
 
 	const tid = typeof data.tid === "number" ? data.tid : undefined;
 	useEffect(() => {
@@ -375,17 +444,33 @@ export const LevelSwitch = () => {
 		}
 	}, [tid]);
 
-	if (!collegeLevel || schoolInfoCache.length === 0) {
+	// A page of one level puts you on its side, and you stay there on pages
+	// of neither.
+	const page = pageSide(idLoaded, data, tid);
+	useEffect(() => {
+		if (side !== undefined && page !== undefined && lid !== undefined) {
+			if (useSides.getState().sides[lid] !== page) {
+				saveSide(lid, page);
+			}
+		}
+	}, [side, page, lid]);
+
+	if (side === undefined || lid === undefined) {
 		return null;
 	}
 
 	const pageSeason = typeof data.season === "number" ? data.season : season;
-	const college = isCollegePage(idLoaded, data, tid);
+	const college = side === "college";
 
 	const teamPage = idLoaded ? TEAM_PAGES[idLoaded] : undefined;
 
 	const go = (toCollege: boolean) => {
 		if (toCollege === college) {
+			return;
+		}
+		saveSide(lid, toCollege ? "college" : "pro");
+		// A page of neither level stays put; its menus change sides.
+		if (page === undefined) {
 			return;
 		}
 		let url;

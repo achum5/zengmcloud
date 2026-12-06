@@ -24,7 +24,6 @@ import {
 	collegeTickerGames,
 	collegeTickerMarks,
 } from "../core/collegeLevel/ticker.ts";
-import { collegeOnlySid } from "../core/collegeLevel/topBar.ts";
 import {
 	eventGivesAwayLiveGame,
 	getLiveGate,
@@ -56,14 +55,9 @@ let markByTid = new Map<
 
 const loadTeamMarks = async () => {
 	try {
-		// (A college-only league's are its schools - collegeLevel/ticker.ts.)
-		// (A pro league running its college level: both, the schools' for its
+		// (A league running its college level: both, the schools' for its
 		// college side's ticker.)
 		const schoolMarks = await collegeTickerMarks();
-		if (schoolMarks && collegeOnlySid() !== undefined) {
-			markByTid = schoolMarks;
-			return;
-		}
 		const teams = await idb.cache.teams.getAll();
 		markByTid = new Map<
 			number,
@@ -540,21 +534,6 @@ export const updateTickerItems = async ({ fresh = false } = {}) => {
 		await loadTeamMarks();
 		// (Nothing from a game still playing out live - see liveSpoilers.ts.)
 		const gate = await getLiveGate();
-		// A college-only league's ticker is the college level's: the last
-		// night's scores and best lines, the next night's games, its news.
-		const college = await collegeTickerGames();
-		if (college) {
-			items = [
-				...scoreItems(college.played),
-				...performanceItems(college.played),
-				...college.upcoming,
-				...(await newsItems(gate, true)),
-			];
-			await toUI("updateLocal", [
-				{ tickerItems: items, schoolTickerItems: [] },
-			]);
-			return;
-		}
 		const games = (await recentGames()).filter(
 			(game) => !gate.hidden.has(game.gid),
 		);
@@ -564,9 +543,10 @@ export const updateTickerItems = async ({ fresh = false } = {}) => {
 			...(await newsItems(gate)),
 			...(await upcomingAndRaces(fresh)),
 		];
-		// A pro league running its college level: the college side's ticker,
-		// as a college-only league's is.
-		const side = await collegeTickerGames({ side: true });
+		// A league running its college level: the college side's ticker (the
+		// last night's scores and best lines, the next night's games, its
+		// news), the pros' staying on the pro side.
+		const side = await collegeTickerGames();
 		if (side) {
 			schoolItems = [
 				...scoreItems(side.played),

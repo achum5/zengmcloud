@@ -69,5 +69,7 @@ test("the pro side's menu keeps its pro pages and has no college-side-only ones"
 	assert.include(pro.Players!, "Trade");
 	assert.notInclude(pro.Players!, "Stay or Leave");
 	assert.notInclude(pro.League!, "Top 25");
-	assert.isDefined(pro.College);
+	// (Nothing college on the pro side: the switch is the way over.)
+	assert.isUndefined(pro.College);
+	assert.notInclude(pro.Tools!, "Switch School");
 });

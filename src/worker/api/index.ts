@@ -41,6 +41,7 @@ import type {
 	Contract,
 	FlatContractInfo,
 	GamesOut,
+	LocalStateUI,
 	PlayerStatAttr,
 	ScoreBugStyle,
 } from "../../common/types.ts";
@@ -480,12 +481,14 @@ import {
 	collegeClassLabel,
 	createdPlayerYear0,
 	isCollegeGid,
+	isCollegeTid,
 	isSchoolTid,
 	SCHOOL_TID_OFFSET,
 	sidOfTid,
 	statsRowsAt,
 } from "../../common/college.ts";
 import { clearCollegeNotes } from "../core/collegeLevel/notes.ts";
+import { schoolBarGames } from "../core/collegeLevel/topBar.ts";
 import {
 	collegeStayAction,
 	type CollegeStayAction,
@@ -3109,11 +3112,28 @@ const getTeamGraphStat = ({
 	};
 };
 
-const getPlayersCommandPalette = async () => {
-	const playersAll = await idb.cache.players.indexGetAll("playersByTid", [
-		PLAYER.FREE_AGENT,
-		Infinity,
-	]);
+// The college side's scores bar for a user who coaches no school: the school
+// the Team menu opens (LeagueTopBar.tsx).
+const getSchoolBarGames = async (
+	sid: number,
+): Promise<LocalStateUI["games"]> => {
+	if (!g.get("collegeLevel") || !g.get("schoolInfoCache")[sid]) {
+		return [];
+	}
+	return await schoolBarGames(sid);
+};
+
+// (On the college side of the Pro/College switch, the players in school;
+// on the pro side, the pros.)
+const getPlayersCommandPalette = async ({
+	college = false,
+}: { college?: boolean } = {}) => {
+	const playersAll = (
+		await idb.cache.players.indexGetAll("playersByTid", [
+			PLAYER.FREE_AGENT,
+			Infinity,
+		])
+	).filter((p) => isCollegeTid(p.tid) === college);
 
 	return player.formatAll(playersAll, {
 		attrs: ["pid", "firstName", "lastName", "abbrev", "age"],
@@ -9147,6 +9167,7 @@ const api = {
 		getNumPlayoffTeams,
 		getPlayerGraphStat,
 		getPlayersCommandPalette,
+		getSchoolBarGames,
 		getLocal,
 		getPlayerBioInfoDefaults,
 		getPlayerSelectedStats,

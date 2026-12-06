@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1093,
+		date: "2026-12-06",
+		text: "College: the Pro/College switch at the top now keeps you on your side. Notes, settings, tools and search stay on whichever side you picked, the scores bar and ticker only show that level's games, and the pro side no longer has a College menu. Each league remembers its side on this device.",
+	},
+	{
 		n: 1092,
 		date: "2026-12-06",
 		text: 'College: a ranked school\'s Top 25 rank now shows before its name almost everywhere, like "5 Durham" on TV: box scores, schedules, the scores bar, game logs, player pages, news and the 3D game\'s score bug and intro. Games show the rank each school had going in. Records also show the conference record once a school\'s conference games start, like "18-4, 9-2 Conf".',

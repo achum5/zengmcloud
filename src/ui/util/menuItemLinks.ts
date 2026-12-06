@@ -5,6 +5,7 @@ import type {
 	MenuItemText,
 } from "../../common/types.ts";
 import { helpers } from "./helpers.ts";
+import { local } from "./local.ts";
 
 export const getText = (
 	text: MenuItemLink["text"],
@@ -105,7 +106,15 @@ export const forCollegeSide = <
 		return menuItem;
 	}
 	if (collegeSideTid === undefined) {
-		return menuItem.type === "link" && menuItem.collegeSide ? null : menuItem;
+		if (menuItem.type === "link") {
+			if (menuItem.collegeSide) {
+				return null;
+			}
+			if (menuItem.proPath && local.getState().collegeLevel) {
+				return { ...menuItem, path: menuItem.proPath } as T;
+			}
+		}
+		return menuItem;
 	}
 	if (menuItem.proSide) {
 		return null;

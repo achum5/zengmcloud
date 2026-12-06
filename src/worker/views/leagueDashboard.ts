@@ -950,7 +950,8 @@ const processInputs = (params: RouteParams<"leagueDashboard">) => {
 	const sid = g.get("userSid");
 	const collegeOnly =
 		g.get("collegeLevel") && g.get("spectator") && sid !== undefined;
-	if (params.type === "college" || collegeOnly) {
+	// (/dashboard/pro: the pro side's, a college-only league's too.)
+	if (params.type === "college" || (collegeOnly && params.type !== "pro")) {
 		if (!g.get("collegeLevel")) {
 			return { redirectUrl: helpers.leagueUrl([]) };
 		}

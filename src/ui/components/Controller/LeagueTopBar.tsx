@@ -6,7 +6,9 @@ import { isAllStarGame } from "../../../common/specialGames.ts";
 import { addDays } from "../../../common/calendarDates.ts";
 import type { LocalStateUI } from "../../../common/types.ts";
 import { TopBarDay } from "./TopBarDay.tsx";
-import { useCollegeTeamTid } from "./LevelSwitch.tsx";
+import { useCollegeTeamTid, useLevelSide } from "./LevelSwitch.tsx";
+import { toWorker } from "../../util/toWorker.ts";
+import { schoolTid, sidOfTid } from "../../../common/college.ts";
 
 // The strip of recent scores under the navbar. Shown or hidden from Global
 // Settings (Scores Bar) rather than by a chevron pinned to its own right edge -
@@ -106,37 +108,57 @@ export const LeagueTopBar = memo(() => {
 	const {
 		calendarDate,
 		calendarOpeningNight,
-		collegeLevel,
 		games: proGames,
 		lid,
 		liveGameInProgress,
 		mpLiveGames,
 		schoolGames,
+		schoolTickerItems,
 		showLeagueTopBar,
-		spectator,
 		userSid,
 	} = useLocal([
 		"calendarDate",
 		"calendarOpeningNight",
-		"collegeLevel",
 		"games",
 		"lid",
 		"liveGameInProgress",
 		"mpLiveGames",
 		"schoolGames",
+		"schoolTickerItems",
 		"showLeagueTopBar",
-		"spectator",
 		"userSid",
 	]);
 
-	// A college-only league's bar is the school's games, and the day buttons
-	// open the college Daily Schedule.
-	const collegeOnly = collegeLevel && spectator && userSid !== undefined;
-	// A pro league whose user coaches a school too: on the college side, the
-	// school's games, as in a college-only league.
-	const collegeSide =
-		useCollegeTeamTid() !== undefined && schoolGames.length > 0;
-	const games = collegeSide ? schoolGames : proGames;
+	// On the college side of the Pro/College switch, the user's school's
+	// games, and the day buttons open the college Daily Schedule. Coaching no
+	// school, the school the Team menu opens (read when the college nights'
+	// ticker changes, after each night).
+	const collegeSide = useLevelSide() === "college";
+	const collegeTeamTid = useCollegeTeamTid();
+	const viewSid =
+		collegeSide && userSid === undefined && collegeTeamTid !== undefined
+			? sidOfTid(collegeTeamTid)
+			: undefined;
+	const [viewSchoolGames, setViewSchoolGames] = useState<BarGame[]>([]);
+	useEffect(() => {
+		if (viewSid === undefined) {
+			return;
+		}
+		let active = true;
+		void toWorker("main", "getSchoolBarGames", viewSid).then((games) => {
+			if (active) {
+				setViewSchoolGames(games as unknown as BarGame[]);
+			}
+		});
+		return () => {
+			active = false;
+		};
+	}, [viewSid, schoolTickerItems]);
+	const games = collegeSide
+		? viewSid !== undefined
+			? viewSchoolGames
+			: schoolGames
+		: proGames;
 
 	// (A league mate's game being played live: as it stands.)
 	const liveOf = (game: BarGame) =>
@@ -258,14 +280,26 @@ export const LeagueTopBar = memo(() => {
 						/>
 					))}
 					{games2.length > 0 ? (
-						<DayButtons college={!!collegeOnly || collegeSide} height={56} />
+						<DayButtons college={collegeSide} height={56} />
 					) : null}
 				</div>
 			</div>
 		);
 	}
 
-	const nights = nightsOf(games2, calendarDate, calendarOpeningNight);
+	// (The college side's from its school's first game.)
+	const nights = nightsOf(
+		games2,
+		calendarDate,
+		collegeSide ? undefined : calendarOpeningNight,
+	);
+	const barSchoolTid = !collegeSide
+		? undefined
+		: viewSid !== undefined
+			? collegeTeamTid
+			: userSid !== undefined
+				? schoolTid(userSid)
+				: undefined;
 
 	// (The buttons sit beside the scrolling days, not inside them: pinned
 	// inside with position: sticky, iPhones sometimes left them blank.)
@@ -283,6 +317,7 @@ export const LeagueTopBar = memo(() => {
 								date={date}
 								game={game}
 								live={game ? liveOf(game) : undefined}
+								teamTid={barSchoolTid}
 								today={calendarDate}
 							/>
 						))}
@@ -290,7 +325,7 @@ export const LeagueTopBar = memo(() => {
 				</div>
 			</div>
 			<div className="tbd-buttons d-flex align-items-center ps-2">
-				<DayButtons college={false} height={64} />
+				<DayButtons college={collegeSide} height={64} />
 			</div>
 		</div>
 	);

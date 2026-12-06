@@ -168,17 +168,15 @@ const makeGame = (...args: Parameters<typeof makeGameLegacy>) =>
 // College gids are season * 100000 + n.
 const GID = SEASON * 100000;
 
-test("a pro league running its college level has a college ticker for its college side", async () => {
-	// A college-only league's ticker is the college's itself: no side one.
+test("a league running its college level has a college ticker for its college side", async () => {
+	// A college-only league's too (its pro side keeps the pro ticker).
 	g.setWithoutSavingToDB("spectator", true);
 	g.setWithoutSavingToDB("userSid", 6);
-	assert.isFalse(collegeSideTickerOn());
-	assert.strictEqual(await collegeTickerGames({ side: true }), undefined);
+	assert.isTrue(collegeSideTickerOn());
 
 	// A pro league whose user coaches school 6.
 	g.setWithoutSavingToDB("spectator", false);
 	assert.isTrue(collegeSideTickerOn());
-	assert.strictEqual(await collegeTickerGames(), undefined);
 	await idb.league.put("games", makeGame(GID + 1, 12, 2, 3, 80, 61));
 	await idb.cache.games.put(makeGame(GID + 2, 12, 6, 4, 55, 71));
 	await idb.cache.schedule.put({
@@ -188,7 +186,7 @@ test("a pro league running its college level has a college ticker for its colleg
 		awayTid: schoolTid(9),
 		kind: "reg",
 	} as CollegeScheduleGame);
-	const side = (await collegeTickerGames({ side: true }))!;
+	const side = (await collegeTickerGames())!;
 	// The coach's school's game first.
 	assert.deepStrictEqual(
 		side.played.map((game) => game.gid),
@@ -203,13 +201,13 @@ test("a pro league running its college level has a college ticker for its colleg
 	// One who coaches no school: the same nights, ranked schools first.
 	g.setWithoutSavingToDB("userSid", undefined);
 	assert.deepStrictEqual(
-		(await collegeTickerGames({ side: true }))!.played.map((game) => game.gid),
+		(await collegeTickerGames())!.played.map((game) => game.gid),
 		[GID + 1, GID + 2],
 	);
 
 	// No college level, no college ticker.
 	g.setWithoutSavingToDB("collegeLevel", false);
-	assert.strictEqual(await collegeTickerGames({ side: true }), undefined);
+	assert.strictEqual(await collegeTickerGames(), undefined);
 });
 
 test("notes on a college game: its box score, the Notes page, Clear all and its undo", async () => {

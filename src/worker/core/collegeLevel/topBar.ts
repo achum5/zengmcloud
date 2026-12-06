@@ -1,5 +1,10 @@
 import { gameRank, schoolRanksNow } from "./ranks.ts";
-import { schoolTid, sidOfTid } from "../../../common/college.ts";
+import {
+	collegeDayDate,
+	schoolTid,
+	sidOfTid,
+} from "../../../common/college.ts";
+import { collegeNightsDated } from "./proDays.ts";
 import { schoolLogo } from "../../../common/collegeLogo.ts";
 import type { LocalStateUI } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
@@ -7,28 +12,13 @@ import g from "../../util/g.ts";
 import { toUI } from "../../util/toUI.ts";
 import { getSchoolGames, getSchools } from "./read.ts";
 
-// The scores bar under the navbar in a college-only league (New League's
-// college page with no pro team: spectator mode on the pro side). There the
-// bar is the coach's school's games, as a pro league's is the user's team's:
-// its results this season and its next game. Pro paths that would put the
-// spectator pro team's games on it stay out (writeGameStats,
-// getUpcomingGamesForUI).
+// The scores bar under the navbar on the college side of the Pro/College
+// switch (schoolGames, LeagueTopBar.tsx): the coach's school's games, as the
+// pro side's is the user's team's - its results this season and its next
+// game. A college-only league (New League's college page with no pro team)
+// is the same: its pro side keeps the pro bar.
 
 const NUM_PERIODS = 2;
-
-export const collegeOnlySid = () => {
-	// (season.ts's collegeLevelOn, without importing season.ts, which calls
-	// refreshSchoolBar.)
-	if (
-		!g.get("collegeLevel") ||
-		__SPORT !== "basketball" ||
-		!g.get("spectator")
-	) {
-		return undefined;
-	}
-	const sid = g.get("userSid");
-	return sid !== undefined && g.get("schoolInfoCache")[sid] ? sid : undefined;
-};
 
 type BarGame = LocalStateUI["games"][number];
 
@@ -71,7 +61,12 @@ export const schoolNextBarGame = async (
 		rank: ranks.get(sid2),
 		branding: brand(sid2),
 	});
+	// (On a league with dates: its night's date, for the calendar bar.)
+	const season = g.get("season");
 	return {
+		date: collegeNightsDated(season)
+			? collegeDayDate(season, next.day)
+			: undefined,
 		gid: next.gid,
 		numPeriods: NUM_PERIODS,
 		teams: [team(sidOfTid(next.homeTid)), team(sidOfTid(next.awayTid))],
@@ -83,6 +78,7 @@ export const schoolBarGames = async (sid: number): Promise<BarGame[]> => {
 	const brand = await brandingOf();
 	const games: BarGame[] = (await getSchoolGames(sid, g.get("season"))).map(
 		(game) => ({
+			date: (game as { date?: string }).date,
 			gid: game.gid,
 			numPeriods: NUM_PERIODS,
 			overtimes: game.overtimes,
@@ -109,14 +105,9 @@ export const schoolBarGames = async (sid: number): Promise<BarGame[]> => {
 	return games;
 };
 
-// A pro league whose user also coaches a school: its scores bar on the
-// college side is the school's games (schoolGames, LeagueTopBar.tsx).
+// The user's school, whose games the college side's bar shows.
 export const sideBarSid = () => {
-	if (
-		!g.get("collegeLevel") ||
-		__SPORT !== "basketball" ||
-		g.get("spectator")
-	) {
+	if (!g.get("collegeLevel") || __SPORT !== "basketball") {
 		return undefined;
 	}
 	const sid = g.get("userSid");
@@ -133,12 +124,7 @@ export const refreshSideBarGames = async () => {
 // After a night of college games (or the schedule being made): the bar as
 // it stands.
 export const refreshSchoolBar = async () => {
-	const sid = collegeOnlySid();
-	if (sid === undefined) {
-		if (sideBarSid() !== undefined) {
-			await refreshSideBarGames();
-		}
-		return;
+	if (sideBarSid() !== undefined) {
+		await refreshSideBarGames();
 	}
-	await toUI("updateLocal", [{ games: await schoolBarGames(sid) }]);
 };

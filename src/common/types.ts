@@ -1856,6 +1856,9 @@ export type MenuItemLink = {
 	// side (and its name there, if it has another).
 	collegePath?: LeagueUrlParts;
 	collegeText?: string;
+	// The path it opens on the pro side of a league running its college level,
+	// if not path (the dashboard: a college-only league's "/" is the school's).
+	proPath?: LeagueUrlParts;
 	// Only on the college side (a college page with no pro twin to stand in
 	// for) / only on the pro side (a pro page with no college version; pro:
 	// true items with neither collegePath nor schoolTeam count too).

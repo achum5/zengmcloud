@@ -13,6 +13,7 @@ import {
 } from "../../../common/specialGames.ts";
 import { formatGameDate, weekdayOf } from "../../../common/calendarDates.ts";
 import type { LocalStateUI, MpLiveGame } from "../../../common/types.ts";
+import { isSchoolTid } from "../../../common/college.ts";
 
 // ONE DAY OF THE SCORES BAR on the NBA calendar: the strip is the team's
 // calendar laid out in a single row, every day, bye days too. Each game is a
@@ -37,19 +38,23 @@ export const TopBarDay = memo(
 		date,
 		game,
 		live,
+		teamTid,
 		today,
 	}: {
 		date: string;
 		game: BarGame | undefined;
 		// A league mate's game being played live, as it stands.
 		live?: MpLiveGame;
+		// The bar's team, if not the user's: on the college side, a school.
+		teamTid?: number;
 		today: string | undefined;
 	}) => {
-		const { season, teamInfoCache, userTid } = useLocal([
-			"season",
-			"teamInfoCache",
-			"userTid",
-		]);
+		const {
+			season,
+			teamInfoCache,
+			userTid: userTidLocal,
+		} = useLocal(["season", "teamInfoCache", "userTid"]);
+		const userTid = teamTid ?? userTidLocal;
 		// When auto play sims the day, on this device's clock.
 		const simTimes = useSimTimes();
 
@@ -79,7 +84,10 @@ export const TopBarDay = memo(
 			);
 		}
 
-		const abbrevOf = (tid: number) => teamInfoCache[tid]?.abbrev ?? "";
+		const abbrevOf = (tid: number) =>
+			(isSchoolTid(tid)
+				? game.teams.find((t) => t.tid === tid)?.branding?.abbrev
+				: teamInfoCache[tid]?.abbrev) ?? "";
 		const allStar = isAllStarGame(game.teams[0].tid, game.teams[1].tid);
 		const deadline = isTradeDeadline(game.teams[0].tid, game.teams[1].tid);
 		const userIndex = game.teams[1].tid === userTid ? 1 : 0;
@@ -99,7 +107,11 @@ export const TopBarDay = memo(
 					season,
 					game.gid,
 				])
-			: helpers.leagueUrl(["schedule"]);
+			: helpers.leagueUrl(
+					teamTid === undefined
+						? ["schedule"]
+						: ["schedule", `${abbrevOf(teamTid)}_${teamTid}`],
+				);
 
 		// The result, for the user's team: the whole day green on a win, red
 		// on a loss.

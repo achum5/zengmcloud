@@ -269,13 +269,13 @@ test("a school's Lineups page", async () => {
 	assert.strictEqual(post.numGames, 0);
 });
 
-test("the college side's scores bar: a pro league whose user coaches a school", () => {
+test("the college side's scores bar: the user's school, pro team or not", () => {
 	g.setWithoutSavingToDB("userSid", 2);
 	g.setWithoutSavingToDB("spectator", false);
 	assert.strictEqual(sideBarSid(), 2);
-	// A college-only league's bar is the school's already.
+	// A college-only league's too (its pro side keeps the pro bar).
 	g.setWithoutSavingToDB("spectator", true);
-	assert.isUndefined(sideBarSid());
+	assert.strictEqual(sideBarSid(), 2);
 	g.setWithoutSavingToDB("spectator", false);
 	g.setWithoutSavingToDB("userSid", undefined as any);
 	assert.isUndefined(sideBarSid());
