@@ -14,7 +14,8 @@ import type {
 } from "../../../common/collegeTypes.ts";
 import { makeSeededRandom, realGauss } from "../../../common/random.ts";
 import { idb } from "../../db/index.ts";
-import { g } from "../../util/index.ts";
+import { g, helpers } from "../../util/index.ts";
+import { notifySchoolNews, userSchoolTids } from "./events.ts";
 import { league, player, team } from "../index.ts";
 import { collegeCalendar } from "./calendar.ts";
 import { collegeLevelPlayers } from "./players.ts";
@@ -444,8 +445,7 @@ const publish = async (day: number, final?: boolean, champion?: number) => {
 	const weeks = prev?.season === season ? [...prev.weeks] : [];
 	const prevBallots = g.get("schoolPollBallots");
 	const ballotWeeks =
-		prevBallots?.season === season &&
-		prevBallots.weeks.length === weeks.length
+		prevBallots?.season === season && prevBallots.weeks.length === weeks.length
 			? [...prevBallots.weeks]
 			: // (A save from before ballots: its weeks kept, with none.)
 				weeks.map(() => ({ vids: [], ballots: [] }));
@@ -539,9 +539,7 @@ const publish = async (day: number, final?: boolean, champion?: number) => {
 	});
 
 	// Each school's latest rank, on its season row.
-	const rankBySid = new Map(
-		tally.sids.map((sid, i) => [sid, tally.ranks[i]!]),
-	);
+	const rankBySid = new Map(tally.sids.map((sid, i) => [sid, tally.ranks[i]!]));
 	for (const ss of await schoolSeasonsNow(season)) {
 		const rank = rankBySid.get(sidOfTid(ss.tid));
 		if (rank !== ss.rank) {
@@ -553,6 +551,46 @@ const publish = async (day: number, final?: boolean, champion?: number) => {
 			await putSchoolSeason(ss);
 		}
 	}
+
+	// Your school's move in the poll pops up, as your team's news does.
+	for (const tid of userSchoolTids()) {
+		const sid = sidOfTid(tid);
+		const lastIndex = lastPoll?.sids.indexOf(sid) ?? -1;
+		const text = pollMoveText(
+			sid,
+			lastIndex >= 0
+				? (lastPoll!.ranks?.[lastIndex] ?? lastIndex + 1)
+				: undefined,
+			rankBySid.get(sid),
+			weeks.length === 0,
+		);
+		if (text) {
+			notifySchoolNews(text, "info");
+		}
+	}
+};
+
+// "The Duke Blue Devils moved up to No. 8 in the Top 25 (from No. 12)."
+// Nothing when it didn't move.
+const pollMoveText = (
+	sid: number,
+	before: number | undefined,
+	after: number | undefined,
+	preseason: boolean,
+) => {
+	const s = g.get("schoolInfoCache")[sid];
+	if (!s || before === after) {
+		return;
+	}
+	const top25 = `<a href="${helpers.leagueUrl(["top_25"])}">Top 25</a>`;
+	const name = `The ${s.region} ${s.name}`;
+	if (after === undefined) {
+		return `${name} fell out of the ${top25} (they were No. ${before}).`;
+	}
+	if (preseason || before === undefined) {
+		return `${name} are No. ${after} in the ${preseason ? "preseason " : ""}${top25}.`;
+	}
+	return `${name} moved ${after < before ? "up" : "down"} to No. ${after} in the ${top25} (from No. ${before}).`;
 };
 
 // When the season's school rows are made.

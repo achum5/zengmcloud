@@ -19,7 +19,7 @@ import {
 	sidOfTid,
 } from "../../../common/college.ts";
 import { idb } from "../../db/index.ts";
-import { g } from "../../util/index.ts";
+import { g, helpers } from "../../util/index.ts";
 import { GameSim, player } from "../index.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import { processTeam } from "../game/loadTeams.ts";
@@ -31,7 +31,7 @@ import { playedAhead } from "./helper.ts";
 import { schoolGameMoney, schoolLevelLastThree } from "./budget.ts";
 import { playingTimeOf, rotationOf, sortSchoolRoster } from "./lineup.ts";
 import { collegeFeatsOf } from "./feats.ts";
-import { logFeat } from "./events.ts";
+import { logFeat, notifySchoolNews, userSchoolTids } from "./events.ts";
 import { gameSimToBoxScore } from "../game/writeGameStats.ts";
 import {
 	addGameToStatsRow,
@@ -331,6 +331,17 @@ export const simCollegeGames = async (
 		return level;
 	};
 
+	// Your school's injured and healed, as a pro team's (game/play.ts).
+	const mine = userSchoolTids();
+	const injuryTexts: string[] = [];
+	const healedTexts: string[] = [];
+	const playerLink = (pp: {
+		pid: number;
+		firstName: string;
+		lastName: string;
+	}) =>
+		`<a href="${helpers.leagueUrl(["player", pp.pid])}">${pp.firstName} ${pp.lastName}</a>`;
+
 	for (const game of schedule) {
 		const result = played.get(game.gid)!;
 		const detail = game.gid === live ? "full" : gameDetail(game);
@@ -358,11 +369,21 @@ export const simCollegeGames = async (
 					if (injury.gamesRemaining > pp.injury.gamesRemaining) {
 						pp.injury = injury;
 					}
+					if (mine.has(t.id) && injury.gamesRemaining > 0) {
+						injuryTexts.push(
+							`${pp.ratings.at(-1)?.pos ?? ""} ${playerLink(pp)} - ${injury.type}, ${injury.gamesRemaining} ${injury.gamesRemaining === 1 ? "game" : "games"}`,
+						);
+					}
 					touched.add(pp);
 				} else if (pp.injury.gamesRemaining > 0) {
 					pp.injury.gamesRemaining -= 1;
 					if (pp.injury.gamesRemaining <= 0) {
 						pp.injury = { type: "Healthy", gamesRemaining: 0 };
+						if (mine.has(t.id)) {
+							healedTexts.push(
+								`${pp.ratings.at(-1)?.pos ?? ""} ${playerLink(pp)}`,
+							);
+						}
 					}
 					touched.add(pp);
 				}
@@ -566,6 +587,13 @@ export const simCollegeGames = async (
 
 	for (const p of touched) {
 		await idb.cache.players.put(p);
+	}
+
+	if (injuryTexts.length > 0) {
+		notifySchoolNews(injuryTexts.join("<br>"), "injuredList");
+	}
+	if (healedTexts.length > 0) {
+		notifySchoolNews(healedTexts.join("<br>"), "healedList");
 	}
 
 	return liveResult?.playByPlay;

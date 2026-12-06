@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1107,
+		date: "2026-12-06",
+		text: "College: your school's news now pops up like your pro team's: recruits signing, transfers in and out, players leaving for the draft, awards, big games, injuries and recoveries, and moves in the Top 25. It only pops up on the college side, and your pro team's news only on the pro side.",
+	},
+	{
 		n: 1106,
 		date: "2026-12-06",
 		text: "College: a player's page now follows the Pro/College switch. On the college side it's his college career (every stats table, his ratings by school, NIL, college awards, feats and moves); on the pro side it's his pro career, and an \"Include college\" checkbox on his tables adds his college seasons (remembered on your device). Players on the Draft and Draft Scouting pages open on the college side.",

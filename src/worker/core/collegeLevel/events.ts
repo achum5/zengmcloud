@@ -1,8 +1,52 @@
 import { schoolTid, sidOfTid } from "../../../common/college.ts";
 import { schoolRanksNow } from "./ranks.ts";
-import type { Player, PlayerFeatWithoutKey } from "../../../common/types.ts";
-import { helpers, logEvent } from "../../util/index.ts";
+import type {
+	EventBBGM,
+	Player,
+	PlayerFeatWithoutKey,
+} from "../../../common/types.ts";
+import { g, helpers, logEvent, toUI } from "../../util/index.ts";
 import { collegeFeatParts } from "./feats.ts";
+import { collegeEventText } from "../../util/collegeEventText.ts";
+
+// The schools people here coach (each device's, in a shared league).
+export const userSchoolTids = () => {
+	const sids = new Set(g.get("collegeUserSids") ?? []);
+	const userSid = g.get("userSid");
+	if (userSid !== undefined) {
+		sids.add(userSid);
+	}
+	return new Set([...sids].map(schoolTid));
+};
+
+// Your school's news pops up as a pro team's does, on the college side only
+// (ui/util/showNotification.ts, level "college").
+export const notifySchoolNews = (
+	text: string,
+	type: EventBBGM["type"],
+	persistent = false,
+) => {
+	toUI("showNotification", [
+		{ text, type, level: "college", persistent },
+	]).catch(() => {});
+};
+
+const logCollegeEvent = async (
+	event: Parameters<typeof logEvent>[0] & { tids: number[] },
+) => {
+	await logEvent(event);
+	const mine = userSchoolTids();
+	if (event.tids.some((tid) => mine.has(tid))) {
+		const text = await collegeEventText({
+			...event,
+			eid: -1,
+			season: g.get("season"),
+		} as EventBBGM);
+		if (text) {
+			notifySchoolNews(text, event.type);
+		}
+	}
+};
 
 // The college level's moves in the league's event log, for a school's
 // Transactions and News pages and a player's page, like a team's signings
@@ -28,7 +72,7 @@ export const logSigned = async (
 	const pos = p.ratings.at(-1)?.pos ?? "";
 	const nil = p.school?.nil || undefined;
 	if (transferFrom !== undefined) {
-		await logEvent({
+		await logCollegeEvent({
 			type: "collegeTransfer",
 			text: "",
 			college: { pos, nil },
@@ -40,7 +84,7 @@ export const logSigned = async (
 		return;
 	}
 	const stars = p.school?.stars ?? 0;
-	await logEvent({
+	await logCollegeEvent({
 		type: "collegeSigned",
 		text: "",
 		college: { pos, stars, nil },
@@ -53,7 +97,7 @@ export const logSigned = async (
 
 // Left school for the draft (season.ts).
 export const logDeclared = async (p: Player, sid: number) => {
-	await logEvent({
+	await logCollegeEvent({
 		type: "collegeDeclared",
 		text: "",
 		college: { pos: p.ratings.at(-1)?.pos ?? "" },
@@ -72,7 +116,7 @@ export const logAward = async (
 	award: string,
 	{ team = false, score }: { team?: boolean; score: number },
 ) => {
-	await logEvent({
+	await logCollegeEvent({
 		type: "collegeAward",
 		text: "",
 		college: {
@@ -101,7 +145,7 @@ export const logFeat = async (feat: PlayerFeatWithoutKey) => {
 	const score = Math.round(
 		helpers.gameScore(feat.stats) / 2 + (feat.playoffs ? 10 : 0),
 	);
-	await logEvent({
+	await logCollegeEvent({
 		type: "collegeFeat",
 		text: "",
 		college: {

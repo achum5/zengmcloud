@@ -4,6 +4,37 @@ import { notify } from "./notify.ts";
 import { toWorker } from "./toWorker.ts";
 import type { LogEventType } from "../../common/types.ts";
 import { registerGlobal } from "../../common/registerGlobal.ts";
+import { getLevelSideNow } from "./levelSideNow.ts";
+
+// A pro team's news, which the college side doesn't pop up (and the pro side
+// doesn't pop up a school's, level "college"): on each side of the
+// Pro/College switch the other level isn't there (Alex 12-06).
+const PRO_TEAM_NEWS = new Set<LogEventType>([
+	"ageFraud",
+	"award",
+	"contract",
+	"draft",
+	"freeAgent",
+	"gameLost",
+	"gameTied",
+	"gameWon",
+	"hallOfFame",
+	"healed",
+	"healedList",
+	"injured",
+	"injuredList",
+	"madePlayoffs",
+	"playerFeat",
+	"playoffs",
+	"reSigned",
+	"refuseToSign",
+	"release",
+	"retired",
+	"retiredList",
+	"rumor",
+	"trade",
+	"tragedy",
+]);
 
 export type ShowNotificationOptions = {
 	extraClass?: string;
@@ -12,6 +43,8 @@ export type ShowNotificationOptions = {
 	persistent?: boolean;
 	text: ReactNode;
 	type: LogEventType;
+	// A school's news (core/collegeLevel/events.ts): the college side only.
+	level?: "college";
 };
 
 export const showNotification = ({
@@ -21,8 +54,20 @@ export const showNotification = ({
 	persistent,
 	text,
 	type,
+	level,
 }: ShowNotificationOptions) => {
 	let title;
+
+	if (!persistent) {
+		const side = getLevelSideNow();
+		if (
+			level === "college"
+				? side !== "college"
+				: side === "college" && PRO_TEAM_NEWS.has(type)
+		) {
+			return;
+		}
+	}
 
 	if (type === "gameWon" || type === "gameLost" || type === "gameTied") {
 		if (local.getState().showLeagueTopBar) {

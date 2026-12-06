@@ -13,6 +13,7 @@ import { useViewData } from "../../util/viewManager.tsx";
 import type { LocalStateUI } from "../../../common/types.ts";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { PLAYER } from "../../../common/constants.ts";
+import { setLevelSideNow } from "../../util/levelSideNow.ts";
 
 // A pro league running its college level: the same pages show either, and
 // this flips between them - a team page to the same page for a school, the
@@ -478,6 +479,8 @@ export const LevelSwitch = () => {
 	]);
 	const { idLoaded, data } = useViewData();
 	const side = useLevelSide();
+	// (For notifications, util/showNotification.ts.)
+	setLevelSideNow(side);
 
 	const tid = typeof data.tid === "number" ? data.tid : undefined;
 	useEffect(() => {
