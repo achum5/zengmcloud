@@ -74,6 +74,7 @@ export const collegeBroadcastOf = async (game: {
 			kind: game.kind ?? "reg",
 			conf: await confKeyOf(tids[0]!),
 			ranked: rankedGoingIn(game.season, game.day ?? 0, tids),
+			season: game.season,
 		});
 	} catch (error) {
 		console.error(error);

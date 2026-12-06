@@ -113,8 +113,19 @@ export const collegeNetworkFor = (
 		kind: CollegeGameKind;
 		conf: string | undefined;
 		ranked: boolean;
+		// (Its season: a network with `from`/`to` only in those - the look
+		// it had then.)
+		season?: number;
 	},
 ): CollegeNetwork | undefined => {
+	const season = game.season;
+	if (season !== undefined) {
+		networks = networks.filter(
+			(n) =>
+				(n.from === undefined || season >= n.from) &&
+				(n.to === undefined || season <= n.to),
+		);
+	}
 	const tourney =
 		game.kind === "ncaa"
 			? "national"
