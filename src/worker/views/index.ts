@@ -48,6 +48,7 @@ export { default as recruiting } from "./recruiting.ts";
 export { default as retention } from "./retention.ts";
 export { default as walkOns } from "./walkOns.ts";
 export { default as top25 } from "./top25.ts";
+export { default as top25Ballots } from "./top25Ballots.ts";
 export { default as bracketology } from "./bracketology.ts";
 export { default as recruitingClasses } from "./recruitingClasses.ts";
 export { default as proProspects } from "./proProspects.ts";

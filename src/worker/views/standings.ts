@@ -1,3 +1,4 @@
+import { pollWeekRanks } from "../../common/collegeTypes.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
@@ -98,8 +99,8 @@ const schoolRanks = (
 	const ranks = new Map<number, number>();
 	const polls = g.get("schoolPolls");
 	if (polls?.season === season && polls.weeks.length > 0) {
-		for (const [i, sid] of polls.weeks.at(-1)!.sids.entries()) {
-			ranks.set(schoolTid(sid), i + 1);
+		for (const [sid, rank] of pollWeekRanks(polls.weeks.at(-1)!)) {
+			ranks.set(schoolTid(sid), rank);
 		}
 	} else {
 		for (const ts of schoolRows) {
@@ -336,6 +337,10 @@ export default defineView({
 					stats: ORDER_TEAMS_STATS,
 					season: inputs.season,
 					showNoStats: true,
+					// Before the college season starts (its rows come with the
+					// pro regular season), every school at 0-0, as pro teams
+					// show in the preseason.
+					addDummySeason: college && inputs.season === g.get("season"),
 					college,
 				})
 			).map((t) => ({

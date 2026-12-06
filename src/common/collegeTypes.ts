@@ -233,12 +233,64 @@ export type SchoolPolls = {
 	weeks: {
 		// College day of the season it came out after.
 		day: number;
-		// Ranked 1 to 25.
+		// Ranked 1 to 25, best first (more than 25 when schools tie for 25th).
 		sids: number[];
-		// After the regular season.
+		// Each one's rank, shared by schools tied on points (1 to 25 down sids
+		// if unset, an older save's).
+		ranks?: number[];
+		// Each one's points (25 for a first-place vote down to 1 for 25th) and
+		// first-place votes.
+		points?: number[];
+		firstPlace?: number[];
+		// Each one's record when the poll came out.
+		won?: number[];
+		lost?: number[];
+		// The rest of the schools with a vote, [sid, points], most first.
+		others?: [number, number][];
+		// Ballots cast.
+		voters?: number;
+		// After the national tournament (the regular season, without one).
 		final?: true;
 	}[];
 };
+
+// One of the poll's voters: a made-up writer or broadcaster from a college
+// town, with the leanings real voters show (collegeLevel/polls.ts).
+export type PollVoter = {
+	vid: number;
+	name: string;
+	medium: "Newspaper" | "Website" | "Radio" | "TV" | "Podcast";
+	town: string;
+	state: string;
+	// First season on the panel.
+	since: number;
+	// In standard deviations of the poll's own scores: how far his read of a
+	// team wanders from everyone's, how much a program's name sways him, the
+	// big conferences, teams from his state (half for his part of the
+	// country), how much last week's ballot holds, and how hard this week's
+	// results hit.
+	noise: number;
+	brand: number;
+	power: number;
+	home: number;
+	stick: number;
+	recency: number;
+};
+
+// Every ballot of the season's polls, week by week as SchoolPolls.weeks:
+// each voter who voted (vids) and his 25 schools, first to 25th.
+export type SchoolPollBallots = {
+	season: number;
+	weeks: {
+		vids: number[];
+		ballots: number[][];
+	}[];
+};
+
+// A school's rank in a poll week: shared by ties (1 to 25 down the list in an
+// older save's week).
+export const pollWeekRanks = (week: SchoolPolls["weeks"][number]) =>
+	new Map(week.sids.map((sid, i) => [sid, week.ranks?.[i] ?? i + 1]));
 
 // "event": an early-season tournament (neutral site, non-conference).
 export type CollegeGameKind =

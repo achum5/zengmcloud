@@ -1,3 +1,4 @@
+import { pollWeekRanks } from "../../../common/collegeTypes.ts";
 import { schoolTid, sidOfTid } from "../../../common/college.ts";
 import { schoolLogo } from "../../../common/collegeLogo.ts";
 import { TICKER_LIMITS, type TickerItem } from "../../../common/ticker.ts";
@@ -18,8 +19,10 @@ const ranksNow = () => {
 	const ranks = new Map<number, number>();
 	const polls = g.get("schoolPolls");
 	if (polls?.season === g.get("season") && polls.weeks.length > 0) {
-		for (const [i, sid] of polls.weeks.at(-1)!.sids.entries()) {
-			ranks.set(sid, i + 1);
+		for (const [sid, rank] of pollWeekRanks(polls.weeks.at(-1)!)) {
+			if (rank <= 25) {
+				ranks.set(sid, rank);
+			}
 		}
 	}
 	return ranks;

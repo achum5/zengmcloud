@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1087,
+		date: "2026-12-06",
+		text: "College: the Top 25 is now a media poll voted like the real one. About 60 made-up writers and broadcasters each rank 25 schools every week (25 points for first down to 1 for 25th), and the page shows points, first-place votes, others receiving votes and who dropped out. Tap a school's points or Ballots to see every voter's ballot. Polls come out every Monday, the last one after Selection Sunday and the final one after the title game. College standings also show every school at 0-0 in the preseason now.",
+	},
+	{
 		n: 1086,
 		date: "2026-12-06",
 		text: "College 3D games: a third arena for schools with 8,500 to 10,500 seats, an old gym built from a real one. Bench bleachers are pulled out onto the floor along both sides, with a press row in front of one of them, and rows of chairs and low platforms behind the baskets. An oak wall rises from the floor to a steep balcony that runs all the way round, and steel arches hold up a wood ceiling.",

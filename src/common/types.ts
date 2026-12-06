@@ -5,6 +5,8 @@ import type {
 	CollegeStay,
 	PlayerSchool,
 	Recruit,
+	PollVoter,
+	SchoolPollBallots,
 	SchoolPolls,
 } from "./collegeTypes.ts";
 import type { TeamRotation } from "./rotation.ts";
@@ -1364,6 +1366,9 @@ export type GameAttributesLeague = {
 	collegeReplaceRealClasses: boolean;
 	// This season's Top 25 polls (collegeLevel/polls.ts).
 	schoolPolls?: SchoolPolls;
+	// Its ballots, and the panel voting this season (not sent to the UI).
+	schoolPollBallots?: SchoolPollBallots;
+	schoolPollVoters?: { season: number; voters: PollVoter[] };
 	// This season's early-season events, conference tournaments and national
 	// tournament (collegeLevel/postseason.ts).
 	collegePostseason?: CollegePostseason;

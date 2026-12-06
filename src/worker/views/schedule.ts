@@ -1,3 +1,4 @@
+import { pollWeekRanks } from "../../common/collegeTypes.ts";
 import { player, season, team } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
@@ -769,8 +770,8 @@ export const schoolRanks = (
 	const ranks = new Map<number, number>();
 	const polls = g.get("schoolPolls");
 	if (polls?.season === season && polls.weeks.length > 0) {
-		for (const [i, sid] of polls.weeks.at(-1)!.sids.entries()) {
-			ranks.set(schoolTid(sid), i + 1);
+		for (const [sid, rank] of pollWeekRanks(polls.weeks.at(-1)!)) {
+			ranks.set(schoolTid(sid), rank);
 		}
 	} else {
 		for (const row of rows) {

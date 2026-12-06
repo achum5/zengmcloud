@@ -30,8 +30,49 @@ const Movement = ({
 	);
 };
 
+// A list of schools as the real poll prints them: "Region 112, Region 87".
+export const SchoolList = ({
+	schools,
+	season,
+	value,
+}: {
+	schools: { tid: number; abbrev: string; region: string }[];
+	season: number;
+	value: (i: number) => number;
+}) => (
+	<>
+		{schools.map((t, i) => (
+			<span key={t.tid}>
+				{i > 0 ? ", " : null}
+				<a href={helpers.leagueUrl(["roster", `${t.abbrev}_${t.tid}`, season])}>
+					{t.region}
+				</a>{" "}
+				{helpers.numberWithCommas(value(i))}
+			</span>
+		))}
+	</>
+);
+
 const Top25 = (props: View<"top25">) => {
-	useTitleBar({ title: "Top 25" });
+	const weeks = props.college ? props.weeks : [];
+	useTitleBar({
+		title: "Top 25",
+		dropdown:
+			weeks.length > 0
+				? {
+						fields: [
+							{
+								key: "week",
+								options: weeks,
+								value: props.college ? props.week : 0,
+								buttons: "forward",
+								alwaysShow: true,
+							},
+						],
+						urlOverride: ({ week }) => ["top_25", week],
+					}
+				: undefined,
+	});
 
 	if (!props.college) {
 		return <p>The Top 25 is only in college leagues.</p>;
@@ -40,21 +81,41 @@ const Top25 = (props: View<"top25">) => {
 		return <p>The first poll comes out when the season starts.</p>;
 	}
 
+	const ballotsUrl = (team: string) =>
+		helpers.leagueUrl(["top_25_ballots", props.week, team]);
+
 	// BBGM's Power Rankings page (PowerRankings.tsx), the poll's order as
-	// its rank.
+	// its rank, with the media poll's points.
 	const showMov = props.rows.some((r) => r.mov !== undefined);
+	const showPoints = props.rows.some((r) => r.points !== undefined);
 	const cols = getCols([
 		"#",
 		"Team",
-		"Conference",
+		"W",
+		"L",
+		...(showPoints
+			? [
+					{
+						title: "Pts",
+						desc: "Poll points (25 for a first-place vote down to 1 for 25th)",
+						sortSequence: ["desc", "asc"],
+						sortType: "number",
+					} as const,
+					{
+						title: "1st",
+						desc: "First-place votes",
+						sortSequence: ["desc", "asc"],
+						sortType: "number",
+					} as const,
+				]
+			: []),
 		{
 			title: "Prev",
-			desc: "Rank last week",
+			desc: "Rank in the poll before",
 			sortSequence: ["asc", "desc"],
 			sortType: "number",
 		},
-		"W",
-		"L",
+		"Conference",
 		...(showMov ? ["stat:mov"] : []),
 	]);
 
@@ -62,7 +123,7 @@ const Top25 = (props: View<"top25">) => {
 		key: r.tid,
 		classNames: { "table-info": r.tid === props.userTid },
 		data: [
-			r.rank,
+			{ value: r.tied ? `T-${r.rank}` : r.rank, sortValue: r.rank },
 			wrappedTeamLogoAndName(
 				{
 					tid: r.tid,
@@ -75,7 +136,27 @@ const Top25 = (props: View<"top25">) => {
 				},
 				helpers.leagueUrl(["roster", `${r.abbrev}_${r.tid}`, props.season]),
 			),
-			r.conf,
+			r.won,
+			r.lost,
+			...(showPoints
+				? [
+						{
+							value:
+								r.points === undefined ? null : props.hasBallots ? (
+									<a href={ballotsUrl(`${r.abbrev}_${r.tid}`)}>
+										{helpers.numberWithCommas(r.points)}
+									</a>
+								) : (
+									helpers.numberWithCommas(r.points)
+								),
+							sortValue: r.points ?? 0,
+						},
+						{
+							value: r.firstPlace ? r.firstPlace : null,
+							sortValue: r.firstPlace ?? 0,
+						},
+					]
+				: []),
 			{
 				value: (
 					<span className="text-nowrap">
@@ -84,8 +165,7 @@ const Top25 = (props: View<"top25">) => {
 				),
 				sortValue: r.prevRank ?? 99,
 			},
-			r.won,
-			r.lost,
+			r.conf,
 			...(showMov
 				? [
 						{
@@ -113,13 +193,17 @@ const Top25 = (props: View<"top25">) => {
 
 	return (
 		<>
-			<p>
-				{props.final
-					? "Final poll"
-					: props.week === 0
-						? "Preseason poll"
-						: `Week ${props.week} poll`}
-			</p>
+			{props.voters !== undefined ? (
+				<p>
+					{props.voters} voters
+					{props.hasBallots ? (
+						<>
+							{" "}
+							· <a href={ballotsUrl("all")}>Ballots</a>
+						</>
+					) : null}
+				</p>
+			) : null}
 			<DataTable
 				cols={cols}
 				defaultSort={[0, "asc"]}
@@ -127,6 +211,26 @@ const Top25 = (props: View<"top25">) => {
 				name="Top25"
 				rows={rows}
 			/>
+			{props.others.length > 0 ? (
+				<p className="mt-3">
+					<b>Others receiving votes:</b>{" "}
+					<SchoolList
+						schools={props.others}
+						season={props.season}
+						value={(i) => props.others[i]!.points}
+					/>
+				</p>
+			) : null}
+			{props.dropped.length > 0 ? (
+				<p>
+					<b>Dropped from rankings:</b>{" "}
+					<SchoolList
+						schools={props.dropped}
+						season={props.season}
+						value={(i) => props.dropped[i]!.prevRank}
+					/>
+				</p>
+			) : null}
 		</>
 	);
 };

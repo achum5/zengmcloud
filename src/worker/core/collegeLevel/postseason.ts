@@ -1390,6 +1390,7 @@ export const advancePostseason = async (today?: number) => {
 		// The final poll, after the title game, as real voters do.
 		await finalPoll(
 			national.college.nights?.at(-1)?.[0] ?? LEGACY_NATIONAL_DAYS.at(-1)![0],
+			sidOfTid(national.college.champion),
 		);
 	}
 	return scheduled;

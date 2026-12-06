@@ -212,6 +212,24 @@ test("the Top 25: preseason from rosters, then weekly with results", async () =>
 	assert.strictEqual(polls.weeks[0]!.sids.length, 25);
 	assert.strictEqual(polls.weeks[0]!.sids[0], few[7]!.sid);
 	assert.strictEqual((await schoolSeasonOf(few[7]!.sid, SEASON))?.rank, 1);
+	// A panel's ballots: 25 different schools each, 25 points down to 1.
+	const week0 = polls.weeks[0]!;
+	const ballots0 = g.get("schoolPollBallots")!.weeks[0]!;
+	assert.isAtLeast(week0.voters!, 50);
+	assert.strictEqual(ballots0.ballots.length, week0.voters);
+	for (const ballot of ballots0.ballots) {
+		assert.strictEqual(new Set(ballot).size, 25);
+	}
+	assert.strictEqual(
+		week0.points!.reduce((a, b) => a + b, 0) +
+			week0.others!.reduce((a, [, p]) => a + p, 0),
+		week0.voters! * 325,
+	);
+	assert.strictEqual(
+		week0.firstPlace!.reduce((a, b) => a + b, 0),
+		week0.voters,
+	);
+	assert.strictEqual(g.get("schoolPollVoters")!.voters.length, 62);
 
 	// Before a week of games, no new poll.
 	await pollTick(15);
