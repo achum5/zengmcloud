@@ -1,6 +1,7 @@
 import { DataTable } from "../components/DataTable/index.tsx";
 import { MoreLinks } from "../components/MoreLinks.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
+import { LeagueLogo } from "../components/LeagueLogo.tsx";
 import { helpers } from "../util/helpers.ts";
 import { getCols } from "../../common/getCols.ts";
 import type { View } from "../../common/types.ts";
@@ -180,6 +181,7 @@ const HistoryAll = ({ awards, college, seasons }: View<"historyAll">) => {
 
 	return (
 		<>
+			<LeagueLogo college={college} />
 			<MoreLinks type="league" page="history_all" college={college} />
 
 			<DataTable

@@ -21,6 +21,8 @@ export default defineView({
 			// its teams.)
 			const realNational: unknown = await attributesStore.get("realNational");
 			const realTrophy: unknown = await attributesStore.get("realTrophy");
+			const realLeagueLogos: unknown =
+				await attributesStore.get("realLeagueLogos");
 			const realShoes: unknown = await attributesStore.get("realShoes");
 			const realGear: unknown = await attributesStore.get("realGear");
 			const realBall: unknown = await attributesStore.get("realBall");
@@ -32,10 +34,15 @@ export default defineView({
 						: JSON.stringify(realPlayerPhotos, null, 2),
 				// (The college schools too, as "college" at the end.)
 				realTeamInfo:
-					realTeamInfo === undefined && realSchoolInfo === undefined
+					realTeamInfo === undefined &&
+					realSchoolInfo === undefined &&
+					realLeagueLogos === undefined
 						? ""
 						: JSON.stringify(
 								{
+									...(realLeagueLogos === undefined
+										? {}
+										: { leagueLogos: realLeagueLogos }),
 									...(realTrophy === undefined ? {} : { trophy: realTrophy }),
 									...((realTeamInfo ?? {}) as object),
 									...(realNational === undefined

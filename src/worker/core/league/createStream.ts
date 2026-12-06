@@ -118,6 +118,7 @@ import { realTeamLooks } from "../../../common/realTeamLooks.ts";
 import {
 	applyRealNational,
 	applyRealTrophy,
+	applyRealLeagueLogos,
 	applyRealTeamLooks,
 } from "../../util/courtPictures.ts";
 import { applyRealGear } from "../../util/realGear.ts";
@@ -2210,6 +2211,9 @@ const afterDBStream = async ({
 			league.setGameAttributes(x),
 		);
 		await applyRealTrophy(await getMetaAttribute("realTrophy"), (x) =>
+			league.setGameAttributes(x),
+		);
+		await applyRealLeagueLogos(await getMetaAttribute("realLeagueLogos"), (x) =>
 			league.setGameAttributes(x),
 		);
 		await applyRealShoes(await getMetaAttribute("realShoes"), (x) =>

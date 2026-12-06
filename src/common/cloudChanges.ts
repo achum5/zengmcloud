@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1102,
+		date: "2026-12-06",
+		text: "The Pro/College switch is now a two-way switch with the side you're on raised. A league can have its own logos: League Settings has League Logo and College League Logo (a picture link), a league file can carry them, and Team Info can list them as \"leagueLogos\": {\"pro\": link, \"college\": link}. A logo takes the place of its word on the switch and shows on League History and Season Summary.",
+	},
+	{
 		n: 1101,
 		date: "2026-12-06",
 		text: "College: a watched college game now opens like a TV broadcast while it loads: an open with both schools' logos and ranks, a look over the building with the matchup bar, the crowd, a player warming up in close, then each school's starters across the bottom before the tip.",

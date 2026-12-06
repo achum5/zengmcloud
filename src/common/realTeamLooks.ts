@@ -139,6 +139,25 @@ export const realTrophySchema = z
 		message: `trophy: the picture ${PICTURE_PROBLEM}.`,
 	});
 
+// THE LEAGUES' LOGOS a Real Team Info file can carry beside its teams, as
+// "leagueLogos": {"pro": link, "college": link}, each optional. Put on in
+// a league along with the rest of the file (applyRealLeagueLogos), shown in
+// place of the words on the Pro/College switch and beside the league's
+// name on its history pages. The game has none of its own.
+export const realLeagueLogosSchema = z.object({
+	pro: z
+		.string()
+		.regex(LINK, { message: "leagueLogos: pro should be a link (https://...)" })
+		.optional(),
+	college: z
+		.string()
+		.regex(LINK, {
+			message: "leagueLogos: college should be a link (https://...)",
+		})
+		.optional(),
+});
+export type RealLeagueLogos = z.infer<typeof realLeagueLogosSchema>;
+
 // A Real Team Info file's teams, and its national networks, trophy, shoes
 // (see common/realShoes.ts), players' gear (common/realGear.ts) and game
 // balls (common/realBall.ts) apart (each undefined: none listed).
@@ -154,6 +173,8 @@ export const splitRealTeamInfo = (
 	// The college schools and conferences (realSchoolInfoSchema), in the same
 	// file as the pro teams.
 	college: unknown;
+	// The pro and college leagues' logos (realLeagueLogosSchema).
+	leagueLogos: unknown;
 } => {
 	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
 		return {
@@ -164,11 +185,20 @@ export const splitRealTeamInfo = (
 			gear: undefined,
 			ball: undefined,
 			college: undefined,
+			leagueLogos: undefined,
 		};
 	}
-	const { national, trophy, shoes, gear, ball, college, ...teams } =
-		raw as Record<string, unknown>;
-	return { teams, national, trophy, shoes, gear, ball, college };
+	const {
+		national,
+		trophy,
+		shoes,
+		gear,
+		ball,
+		college,
+		leagueLogos,
+		...teams
+	} = raw as Record<string, unknown>;
+	return { teams, national, trophy, shoes, gear, ball, college, leagueLogos };
 };
 
 export type RealTeamLooks = {

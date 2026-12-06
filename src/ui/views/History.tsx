@@ -4,6 +4,7 @@ import { SeasonRecap } from "../components/SeasonRecap.tsx";
 import { PlayerRecaps } from "../components/PlayerRecaps.tsx";
 import { SeasonReviewButton } from "../components/SeasonReview.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
+import { LeagueLogo } from "../components/LeagueLogo.tsx";
 import type { View } from "../../common/types.ts";
 import { useLocal } from "../util/local.ts";
 import { helpers } from "../util/helpers.ts";
@@ -265,6 +266,7 @@ const History = (props: View<"history">) => {
 
 	return (
 		<>
+			<LeagueLogo college={collegeLevel} />
 			{collegeLevel ? (
 				<MoreLinks type="league" page="history" college />
 			) : (

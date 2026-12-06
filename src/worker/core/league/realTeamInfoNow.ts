@@ -14,6 +14,7 @@ import { getMetaAttribute } from "../../db/metaAttributes.ts";
 import {
 	applyRealNational,
 	applyRealTrophy,
+	applyRealLeagueLogos,
 	lookPictureIds,
 	prunePictures,
 	putRealLooks,
@@ -326,6 +327,9 @@ export const applyRealTeamInfoNow = async (): Promise<{
 		{ again: true },
 	);
 	await applyRealTrophy(await getMetaAttribute("realTrophy"), (x) =>
+		setGameAttributes(x),
+	);
+	await applyRealLeagueLogos(await getMetaAttribute("realLeagueLogos"), (x) =>
 		setGameAttributes(x),
 	);
 	await applyRealShoes(await getMetaAttribute("realShoes"), (x) =>

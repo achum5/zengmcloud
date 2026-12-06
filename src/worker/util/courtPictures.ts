@@ -14,7 +14,10 @@ import type {
 	TeamSeason,
 } from "../../common/types.ts";
 import { mapCourtURLs } from "../../common/courtFile.ts";
-import type { RealTeamLooks } from "../../common/realTeamLooks.ts";
+import type {
+	RealLeagueLogos,
+	RealTeamLooks,
+} from "../../common/realTeamLooks.ts";
 import type { BannerSet } from "../../common/realBanners.ts";
 import {
 	localBroadcasts,
@@ -463,6 +466,33 @@ export const applyRealTrophy = async (
 	}
 	await save({ finalsTrophyURL: url });
 	await prunePictures(before);
+	return true;
+};
+
+// THE LEAGUES' LOGOS REAL TEAM INFO CARRIES (see realLeagueLogosSchema) put
+// on as the league's, for the Pro/College switch and the history pages.
+// Nothing when the file has none, or they're the ones already on.
+export const applyRealLeagueLogos = async (
+	logos: RealLeagueLogos | undefined,
+	save: (attributes: {
+		leagueLogo?: string;
+		collegeLeagueLogo?: string;
+	}) => Promise<unknown>,
+): Promise<boolean> => {
+	const attributes: { leagueLogo?: string; collegeLeagueLogo?: string } = {};
+	if (logos?.pro !== undefined && logos.pro !== g.get("leagueLogo")) {
+		attributes.leagueLogo = logos.pro;
+	}
+	if (
+		logos?.college !== undefined &&
+		logos.college !== g.get("collegeLeagueLogo")
+	) {
+		attributes.collegeLeagueLogo = logos.college;
+	}
+	if (Object.keys(attributes).length === 0) {
+		return false;
+	}
+	await save(attributes);
 	return true;
 };
 

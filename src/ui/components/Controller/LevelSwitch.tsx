@@ -105,9 +105,6 @@ const pageSide = (
 
 type Side = "pro" | "college";
 
-// Which look the switch has (seg, logos, tabs, old), while one is picked.
-const LEVEL_SWITCH_STYLE_KEY = "bbgmLevelSwitchStyle";
-
 // The side each league was last on, on this device.
 const SIDE_KEY = "bbgmLevelSide";
 const readSides = (): Record<string, Side> => {
@@ -431,19 +428,19 @@ const statsPageUrl = (
 
 export const LevelSwitch = () => {
 	const {
+		collegeLeagueLogo,
+		leagueLogo,
 		lid,
-		schoolGames,
 		schoolPolls,
 		season,
-		teamInfoCache,
 		userSid,
 		userTid,
 	} = useLocal([
+		"collegeLeagueLogo",
+		"leagueLogo",
 		"lid",
-		"schoolGames",
 		"schoolPolls",
 		"season",
-		"teamInfoCache",
 		"userSid",
 		"userTid",
 	]);
@@ -637,69 +634,26 @@ export const LevelSwitch = () => {
 		realtimeUpdate([], url);
 	};
 
-	// (Which look: being picked, LEVEL_SWITCH_STYLE_KEY.)
-	const style = safeLocalStorage.getItem(LEVEL_SWITCH_STYLE_KEY) ?? "seg";
-	if (style === "old") {
-		return (
-			<div className="btn-group btn-group-sm mx-1 flex-shrink-0" role="group">
-				<button
-					type="button"
-					className={clsx(
-						"btn",
-						college ? "btn-light-bordered" : "btn-primary",
-					)}
-					onClick={() => go(false)}
-				>
-					Pro
-				</button>
-				<button
-					type="button"
-					className={clsx(
-						"btn",
-						college ? "btn-primary" : "btn-light-bordered",
-					)}
-					onClick={() => go(true)}
-				>
-					College
-				</button>
-			</div>
-		);
-	}
-	const proLogo =
-		teamInfoCache[userTid]?.imgURLSmall ?? teamInfoCache[userTid]?.imgURL;
-	const schoolLogoURL =
-		userSid !== undefined
-			? schoolGames
-					.flatMap((game) => game.teams)
-					.find((t) => t.tid === schoolTid(userSid))?.branding?.imgURL
-			: undefined;
-	const logos = style === "logos";
-	return (
-		<div
-			className={clsx("level-switch", `level-switch-${style}`)}
-			role="group"
-			aria-label="Pro or college"
+	// The words, or the leagues' logos where Real Team Info gave them.
+	const sideButton = (
+		isCollege: boolean,
+		label: string,
+		logo: string | undefined,
+	) => (
+		<button
+			type="button"
+			className={clsx(isCollege === college && "active")}
+			aria-pressed={isCollege === college}
+			onClick={() => go(isCollege)}
+			title={logo ? label : undefined}
 		>
-			<button
-				type="button"
-				className={clsx(!college && "active")}
-				aria-pressed={!college}
-				onClick={() => go(false)}
-				title={logos ? "Pro" : undefined}
-			>
-				{logos && proLogo ? <img src={proLogo} alt="" /> : null}
-				<span className="level-switch-label">Pro</span>
-			</button>
-			<button
-				type="button"
-				className={clsx(college && "active")}
-				aria-pressed={college}
-				onClick={() => go(true)}
-				title={logos ? "College" : undefined}
-			>
-				{logos && schoolLogoURL ? <img src={schoolLogoURL} alt="" /> : null}
-				<span className="level-switch-label">College</span>
-			</button>
+			{logo ? <img src={logo} alt={label} /> : label}
+		</button>
+	);
+	return (
+		<div className="level-switch" role="group" aria-label="Pro or college">
+			{sideButton(false, "Pro", leagueLogo || undefined)}
+			{sideButton(true, "College", collegeLeagueLogo || undefined)}
 		</div>
 	);
 };

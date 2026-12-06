@@ -4,6 +4,7 @@ import {
 	realTeamLooks,
 	realTrophySchema,
 	splitRealTeamInfo,
+	realLeagueLogosSchema,
 } from "./realTeamLooks.ts";
 import { realSchoolInfoSchema, realTeamInfoSchema } from "./types.ts";
 
@@ -171,7 +172,21 @@ describe("Real Team Info looks", () => {
 			gear: undefined,
 			ball: undefined,
 			college: undefined,
+			leagueLogos: undefined,
 		});
+
+		// The leagues' logos beside the teams: links only.
+		const withLogos = splitRealTeamInfo({
+			leagueLogos: { pro: "https://example.com/pro.png" },
+			BOS: {},
+		});
+		assert.deepStrictEqual(withLogos.teams, { BOS: {} });
+		assert.deepStrictEqual(realLeagueLogosSchema.parse(withLogos.leagueLogos), {
+			pro: "https://example.com/pro.png",
+		});
+		assert.isFalse(
+			realLeagueLogosSchema.safeParse({ college: "ncaa.png" }).success,
+		);
 
 		// A trophy beside the teams: kept apart, a picture or nothing.
 		const withTrophy = splitRealTeamInfo({ trophy: PNG, BOS: {} });

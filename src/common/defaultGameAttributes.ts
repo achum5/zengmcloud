@@ -602,6 +602,8 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	nationalBroadcasts: [],
 	realNationalPutOn: "",
 	finalsTrophyURL: "",
+	leagueLogo: "",
+	collegeLeagueLogo: "",
 	realShoeList: {},
 	realBalls: {},
 	stopOnInjury: false,

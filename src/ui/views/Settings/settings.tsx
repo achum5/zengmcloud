@@ -993,6 +993,14 @@ export const settings: Setting[] = (
 		},
 		{
 			category: "College",
+			key: "collegeLeagueLogo",
+			name: "College League Logo",
+			showOnlyIf: ({ collegeLevel }) => collegeLevel,
+			type: "string",
+			description: "Picture link (https://...)",
+		},
+		{
+			category: "College",
 			key: "collegeTourneyName",
 			name: "National Tournament Name",
 			showOnlyIf: ({ collegeLevel }) => collegeLevel,
@@ -3310,6 +3318,13 @@ export const settings: Setting[] = (
 			name: "Signing Difficulty",
 			type: "floatOrNull",
 			hidden: true,
+		},
+		{
+			category: "General",
+			key: "leagueLogo",
+			name: "League Logo",
+			type: "string",
+			description: "Picture link (https://...)",
 		},
 		{
 			category: "General",
