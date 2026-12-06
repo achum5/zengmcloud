@@ -83,6 +83,9 @@ ARENAS = {
 }
 
 
+COURT_W_ = 94.0
+
+
 # THE COLLEGE BUILDINGS: ten made-up ones by size, for the schools (see
 # src/common/collegeArenas.ts - a school plays in the one its seats put it
 # in). 1 to 5 are bowls, smaller each step:
@@ -190,6 +193,73 @@ for _tier, _spec in {
 # is the game's - arenaSpec.ts - but the bake's light off them is in the
 # file). Rupp's (college1) was baked with dark seats: one file serves both.
 ARENAS["school-MAD"] = {**ARENAS["college2"], "SEAT": "#a5141f"}
+
+
+# ASSEMBLY HALL (Bloomington, 1971; Alex's seat views and chart,
+# 2026-12-06, arenas/college/2-big-assembly-hall): not a bowl - see
+# hall.py. NEUTRAL: grey seats, for any school; school-BLO the twin's.
+ASSEMBLY = {
+    "SHAPE": "hall",
+    # (The bowl's own, built and put aside: as little of it as can be.)
+    "SUITES": 0, "LR": 14, "UR": 6, "TUNNELS": False, "VOMS": False, "WALL": "plain",
+    "SEAT": NEUTRAL_SEAT,
+    "HALL": {
+        # Low bleachers along each side, in front of the lower stand's wall
+        # (sections 3-4, 8-9): 7 rows from 12 ft off the sideline, two
+        # blocks, a cream pier between.
+        "FLOOR": {"front": 12.0, "rows": 7, "z0": 0.55, "rise": 0.72, "blocks": ((-7.0, 42.0), (52.0, 101.0)), "pier": (43.0, 51.0)},
+        # The lower stand (A-F, G-M): its wall 28 ft off the sideline, 9 ft
+        # high at center court, 16 at the doors (bump); 40 rows; its front
+        # 200 ft long - on past the doors, over the ends' bleachers' sides -
+        # the sides fanning out 0.35 ft a ft back; a tunnel in
+        # each inner aisle, rows 28-31; a walkway over the top.
+        "LOWER": {
+            "front": 28.0, "rows": 40, "rd": 2.75, "z0": 9.5, "rise": (0.98, 0.0065),
+            "bump": (7.0, 63.0), "hw": (100.0, 0.35), "walk": 6.0,
+            "doors": (-15.5, COURT_W_ + 15.5),
+            "aisles": (-0.9, -0.49, -0.16, 0.18, 0.52, 0.9),
+            "voms": (28, 31, (1, 2, 3, 4)),
+        },
+        # The balcony (AA-FF, GG-MM): a white band its front, 16 steep rows,
+        # a tunnel at each inner aisle at row 9; its ends round further.
+        "BALCONY": {
+            "rows": 16, "rd": 2.8, "front": 3.0, "z0": 63.0, "rise": (2.1, 0.03),
+            "band": (58.0, 65.0), "hw": (130.0, 0.53),
+            "aisles": (-0.9, -0.59, -0.17, 0.18, 0.59, 0.89),
+            "voms": (8, 10, (1, 2, 3, 4)),
+            # The bench side's notch at the top of its middle, between the
+            # two middle aisles, rows 8 up (chart: CC-DD; seat view 24).
+            "notch": {"side": "near", "aisles": (2, 3), "row": 7},
+        },
+        # How far the stands' ends come round toward the floor, by how far
+        # back (the chart).
+        "ARC": ((28.9, 0.0), (139.0, 18.0), (145.0, 20.0), (195.0, 42.0)),
+        "STRAIGHT": 30.0,
+        # The bench side's press row along the wall's top at center court.
+        "PRESS": (34.0, 61.0),
+        # Behind each basket: bleachers up from the floor (sections 1-2, 10
+        # and 5-7; 19 rows - their front behind the game's two rows of
+        # courtside chairs), a walkway along the end, the end's wall; their
+        # sides along the stands' front walls. At the right end the little deck of seats over glass;
+        # at the left, tall bands of the school's color along the wall.
+        "ENDS": {
+            "front": 12.5, "rows": 19, "pitch": 2.0, "rise": 1.15, "z0": 0.6,
+            "sides": ((-27.0, -28.5), (77.0, 78.5)),
+            "aisles": (-1.0, 25.0, 51.0),
+            "wall": 66.0, "walkY": (-28.5, 78.5), "wallY": (-28.5, 78.5),
+            "mezzEnd": "R",
+            "mezz": {"y": (-30.0, 80.0), "front": 52.5, "z": 34.0, "glass": 56.0, "rows": 5, "pitch": 2.4, "rise": 1.9, "sign": (10.0, 40.0)},
+            "stripes": 32.0,
+        },
+        # The black ring of lights over the court (seat views 02, 07, 24).
+        "RING": {"a": 56.0, "b": 38.0, "z": 86.0, "h": 8.0, "n": 3.0},
+        "CEIL_LOW": 112.0,
+        "CEIL_HIGH": 124.0,
+        "RIB": 6.0,
+    },
+}
+ARENAS["assembly"] = ASSEMBLY
+ARENAS["school-BLO"] = {**ASSEMBLY, "SEAT": "#a5141f"}
 
 
 def arena_spec(key):

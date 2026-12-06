@@ -94,6 +94,7 @@ const ALBEDO: Partial<Record<BowlMaterial, string>> = {
 	// (The home school's color in its building - see BowlLook.trimColor.)
 	trim: "#b0101e",
 	alum: "#a9adb2",
+	bleacher: "#c49a55",
 };
 const TRIM = BOWL_MATERIALS.indexOf("trim");
 const EMIT: Partial<Record<BowlMaterial, [number, number, number, number]>> = {
@@ -275,6 +276,12 @@ uniform float uUnit;
 uniform float uBright;
 out vec3 vLight;
 void main() {
+	// (A bleacher's place: no seat - its plank is the shell's.)
+	if (aSeatL.w > 2.5 / 255.0) {
+		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+		vLight = vec3(0.0);
+		return;
+	}
 	float an = aSeat.w / 32767.0 * 3.14159265;
 	vec2 f = vec2(cos(an), sin(an));
 	vec2 r = vec2(-f.y, f.x);
@@ -1832,6 +1839,31 @@ const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 	const z = a.catwalk + 10;
 	const midY = (a.y0 + a.y1) / 2;
 	const along = Math.max(30, (a.y1 - a.y0) * 0.7);
+	if (a.endWall > 0) {
+		// (A hall's: on the ends' walls, none over the stands, their tops
+		// a little over the balconies' fronts.)
+		const zw = a.upperFront + 9;
+		return [
+			{
+				x: -a.endWall + 1.5,
+				y: midY,
+				z: zw,
+				dx: 0,
+				dy: -1,
+				length: along,
+				yaw: -Math.PI / 2,
+			},
+			{
+				x: COURT_W + a.endWall - 1.5,
+				y: midY,
+				z: zw,
+				dx: 0,
+				dy: 1,
+				length: along,
+				yaw: Math.PI / 2,
+			},
+		];
+	}
 	return [
 		{
 			x: COURT_W / 2,

@@ -86,9 +86,12 @@ export const BOWL_MATERIALS = [
 	"panel",
 	"trim",
 	"alum",
+	// (Assembly Hall's: its bleachers' wooden planks - see hall.py.)
+	"bleacher",
 ] as const;
 export type BowlMaterial = (typeof BOWL_MATERIALS)[number];
-export const SEAT_DECKS = ["lower", "balcony", "upper"] as const;
+// (bench: a bleacher's place - the plank is the shell's, no seat drawn.)
+export const SEAT_DECKS = ["lower", "balcony", "upper", "bench"] as const;
 
 // Where things are in it (feet), as bowl.py writes them.
 const ANCHORS = [
@@ -113,6 +116,10 @@ const ANCHORS = [
 	"upperBack",
 	"roof",
 	"catwalk",
+	// A hall's (hall.py): how far behind each baseline the end's wall is -
+	// the banners hang on it. 0 (and in a bowl's file, which has none): no
+	// such wall.
+	"endWall",
 ] as const;
 export type BowlAnchors = Record<(typeof ANCHORS)[number], number>;
 
@@ -308,6 +315,11 @@ export const COLLEGE_BOWLS: Record<
 	college3: { v: 1, tier: 3 },
 	college4: { v: 1, tier: 4 },
 	college5: { v: 1, tier: 5 },
+	// Assembly Hall's (Alex's seat views, arenas/college/2-big-assembly-hall):
+	// its twin's (BLO) in its colors, and the same building in grey for
+	// anyone.
+	"school-BLO": { v: 1, tier: 2, home: "BLO" },
+	assembly: { v: 1, tier: 2 },
 };
 export const collegeBowlKey = (
 	seats: number | undefined,

@@ -46,6 +46,11 @@ from arenas import arena_spec  # noqa: E402
 
 ARENA = os.environ.get("ARENA", "")
 SPEC = arena_spec(ARENA)
+# (SHAPE "hall" - Assembly Hall's: not a bowl round the floor at all, two
+# great stands and bleachers at the ends. hall.py builds it in place of
+# the bowl's rows, suites, upper deck and roof - see the hook before THE
+# FLOOR; what the bowl builds before that is put aside.)
+HALL = SPEC.get("SHAPE") == "hall"
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -554,6 +559,8 @@ def cut(us, holes):
 
 
 # ---- The lower bowl ----
+if HALL:
+    _RING_ACC, ACC = ACC, {}
 # The LED wall and its cap.
 # (WALL "plain" - TD Garden: no screens round the floor, a plain dark wall
 # under the front row.)
@@ -1285,6 +1292,10 @@ for a in UPPER_AISLES:
         band("riser", us, dm, UZ[r], dm, UZ[r] + rise / 2)
         band("stepLight", arc_us(a, 0.2, dm), dm - 0.02, UZ[r] + 0.05, dm - 0.02, UZ[r] + 0.25)
 
+if HALL:
+    ACC = _RING_ACC
+    exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "hall.py")).read())
+
 # ---- The floor ----
 # (Not for the game, which has its own.)
 F = acc("floor" if not EXPORT else "_floor")
@@ -1395,6 +1406,8 @@ if SPEC.get("TOP") == "rafters":
         box("pilaster", P(a, DBAR - 0.3, (ZBAR + ZUND) / 2), ((nx, ny, 0), (-ny, nx, 0), (0, 0, 1)), (0.3, 1.1, (ZUND - ZBAR) / 2))
 
 
+if HALL:
+    _RING_ACC, ACC = ACC, {}
 # The deck, in squares (its light baked at each corner: brighter over the
 # court than out over the stands).
 RG = 20.0
@@ -1436,6 +1449,7 @@ if SPEC.get("CEILING") == "vaults":
             for (pa, za), (pb, zb) in zip(prof, prof[1:]):
                 for ya, yb in zip(vy, vy[1:]):
                     face("ceiling", [(pa, ya, za), (pb, ya, zb), (pb, yb, zb), (pa, yb, za)], (0, 0, -1))
+# (A hall's: none of it - its own ring of lights, hall.py HALL_LIGHTS.)
 # The catwalk: a ring of grating over the floor (a toe board and two rails
 # each side, posts every 6 ft), hung from the trusses' bottom chords - and
 # where it runs along a truss's bay, from struts across the bay - the court
@@ -1543,6 +1557,9 @@ pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BAT
 for x in TRUSS_X:
     if COURT_W / 2 - 76 < x < COURT_W / 2 + 76:
         pipe("steel", (x, BAN_Y, BATTEN_Z), (x, BAN_Y, BOT - 0.7), 0.06, 4)
+if HALL:
+    ACC = _RING_ACC
+    LIGHTS = HALL_LIGHTS
 
 
 def text_polys(body, size):
@@ -1674,7 +1691,9 @@ for r in range(UR):
 for d, z in RAFTER_SEATS:
     row_seats(d, z, [], "upper")
 SEATS += FLOOR_SEATS
-print("seats", len(SEATS), {k: sum(1 for st in SEATS if st[5] == k) for k in ("lower", "bal", "upper")})
+if HALL:
+    SEATS[:] = HALL_SEATS
+print("seats", len(SEATS), {k: sum(1 for st in SEATS if st[5] == k) for k in ("lower", "bal", "upper", "bench")})
 
 # THE SEAT, modeled (an arena's plastic seat, as the real refs have it):
 # its shell's back leant back, its back behind it and its top; the pan, its front rolled down; at its right the standard down
@@ -1712,15 +1731,17 @@ EXPORT_SEATS = [st for st in SEATS if st[1] <= Y1 + 0.5] + [st for st in SEATS i
 NEAR_SEATS = len(SEATS) - sum(1 for st in SEATS if st[1] <= Y1 + 0.5)
 S = acc("seatm" if EXPORT else "seat")
 for x, y, z, fx, fy, kind in EXPORT_SEATS if EXPORT else SEATS:
+    if kind == "bench":
+        continue  # (a bleacher's: its plank is the shell's)
     # (fx, fy): the way he faces, toward the floor; (rx, ry) along the row.
     rx, ry = -fy, fx
     for pts in SEAT_FACES:
         S.poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
 
-FILL = {"lower": 0.94, "bal": 0.7, "upper": 0.88}
+FILL = {"lower": 0.94, "bal": 0.7, "upper": 0.88, "bench": 0.95}
 FANS = []
 if EXPORT:
-    FILL = {"lower": 0.0, "bal": 0.0, "upper": 0.0}
+    FILL = {"lower": 0.0, "bal": 0.0, "upper": 0.0, "bench": 0.0}
 for i, (x, y, z, fx, fy, kind) in enumerate(SEATS):
     if rng.random() < FILL[kind]:
         FANS.append((x + fx * 0.15 + (rng.random() - 0.5) * 0.3, y + fy * 0.15, z, rng.randrange(CELL["n"])))
@@ -1937,9 +1958,11 @@ GAME_MATS = [
     "wall", "tunnelFloor", "suiteAccent", "counter", "counterTop", "tv",
     "exitSign", "ceiling", "boxFront", "column", "green", "pilaster",
     "slats", "tanEdge", "leather", "brick", "panel", "trim", "alum",
+    "bleacher",
 ]
 SEE_THROUGH = {"glass", "rail"}
-KINDS = {"lower": 0, "bal": 1, "upper": 2}
+# (bench: a bleacher's - no seat drawn, the plank is the shell's.)
+KINDS = {"lower": 0, "bal": 1, "upper": 2, "bench": 3}
 
 
 # FACE_FIX=1: every face of the shell turned to the side it is seen from
@@ -1953,6 +1976,8 @@ SEEN_FROM = [(47, 25, 10), (47, 25, 35), (12, 25, 20), (82, 25, 20), (47, 2, 22)
 # of what stands on them look at the stands.)
 if ENDS:
     SEEN_FROM += [(-END_BACK + 8, 25, 18), (COURT_W + END_BACK - 8, 25, 18)]
+if HALL:
+    SEEN_FROM += [(-4, 25, 30), (COURT_W + 4, 25, 30), (47, -10, 60), (47, 60, 60)]
 
 
 def face_the_floor(objs):
@@ -2018,7 +2043,7 @@ LM_MATS = {
     "tread", "riser", "concrete", "black", "fascia", "apron", "mullion",
     "suiteWall", "suiteFloor", "suiteCeil", "suiteAccent", "counter", "counterTop",
     "ceiling", "boxFront", "column", "green", "pilaster", "slats", "tanEdge",
-    "leather",
+    "leather", "bleacher",
 }
 
 
@@ -2335,8 +2360,10 @@ def export_bowl(path):
     # the other way round), each seat's kept under 2.5 so that no one seat
     # in an odd spot swings it.
     nF = len(SEAT_FACES)
-    sl = light_of(OBJ["seatm"]).reshape(len(seats), nF, 4, 3)[:, :, ::-1, :].mean(axis=3)
-    seat_shade = np.clip(sl / np.maximum(pl.mean(axis=1), 1e-6)[:, None, None], 0, 2.5).mean(axis=0)
+    # (A bleacher's place has no seat modeled: its plank is the shell's.)
+    chair = np.array([st[5] != "bench" for st in seats])
+    sl = light_of(OBJ["seatm"]).reshape(int(chair.sum()), nF, 4, 3)[:, :, ::-1, :].mean(axis=3)
+    seat_shade = np.clip(sl / np.maximum(pl[chair].mean(axis=1), 1e-6)[:, None, None], 0, 2.5).mean(axis=0)
     print("seat shade", np.round(seat_shade, 2).tolist())
 
     pos, uvs, lms, lights, mats, opaque, clear = [], [], [], [], [], [], []
@@ -2391,6 +2418,8 @@ def export_bowl(path):
         # Where things are, for what the game lays on it (see bowlGl.ts
         # ANCHORS - in the same order).
         anchors = [X0, X1, Y0, Y1, RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ZROOF, CZ]
+        if HALL:
+            anchors = HALL_ANCHORS
         f.write(struct.pack("<I", len(anchors)) + struct.pack(f"<{len(anchors)}f", *anchors))
         # The near side's share, written last of each: of the opaque
         # indices, the see-through, the seats.
