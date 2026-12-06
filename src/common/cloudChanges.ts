@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1069,
+		date: "2026-12-05",
+		text: 'Live games: the team bar above the 3D court is back, the way it was. Only the "Watching ...\'s live sim" line stays gone; Leave is still on the court with its other buttons.',
+	},
+	{
 		n: 1068,
 		date: "2026-12-05",
 		text: "Tiered lottery: switching a league to it now gives teams their bonus balls for the dry years they already had. Each straight past season without a top 7 pick or a conference finals trip counts, going back through the league's history, and shows in the Bonus column on the Draft Lottery page. Before, everybody started at 0.",
@@ -74,7 +79,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1056,
 		date: "2026-12-05",
-		text: "Live games: the team bar above the 3D court is gone, along with the \"Watching ...'s live sim\" line, so the game sits right under the scores. Watching a league mate's game, Leave is now on the court with its other buttons (tap the picture to bring them up).",
+		text: "Live games: the \"Watching ...'s live sim\" line above the 3D court is gone. Watching a league mate's game, Leave is now on the court with its other buttons (tap the picture to bring them up).",
 	},
 	{
 		n: 1055,

@@ -21,6 +21,7 @@ import {
 } from "react";
 import { TeamLogoInline } from "../../components/TeamLogoInline.tsx";
 import { useHideTitleBar } from "../../components/TeamBanner.tsx";
+import { MatchupLine } from "./MatchupLine.tsx";
 import WatchMenu, {
 	type BroadcastPick,
 	type FollowTeam,
@@ -3505,6 +3506,10 @@ export const LiveGame = (props: View<"liveGame">) => {
 		<div>
 			{confetti.display ? <Confetti colors={confetti.colors} /> : null}
 
+			{matchupLine && boxScore.current.gid >= 0 ? (
+				<MatchupLine boxScore={boxScore.current} />
+			) : null}
+
 			{/* A follower was navigated here by someone else's sim, so there has to
 			    be a way out (see leaveButton) - in the tabbed layout on the court
 			    with its other controls, here otherwise. */}
@@ -3848,8 +3853,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 	);
 };
 
-// A basketball game between two teams: no title bar (the 3D court's
-// pregame board names the game) and no "Replay" label.
+// The matchup in place of the title bar (see MatchupLine).
 const hasMatchupLine = (boxScore: any) =>
 	__SPORT === "basketball" &&
 	Array.isArray(boxScore?.teams) &&
