@@ -133,6 +133,7 @@ export const routeInfos = {
 	"/l/:lid/league_stats/:team/:teamOpponent": "leagueStats",
 	"/l/:lid/league_stats/:team/:teamOpponent/:playoffs": "leagueStats",
 	"/l/:lid/player/:pid": "player",
+	"/l/:lid/player/:pid/:level": "player",
 	"/l/:lid/player_game_log/:pid": "playerGameLog",
 	"/l/:lid/player_game_log/:pid/:season": "playerGameLog",
 	"/l/:lid/player_game_log/:pid/:season/:page": "playerGameLog",

@@ -431,6 +431,9 @@ export const COLLEGE_GAME_LENGTH = 40;
 
 // The college level's moves in the league's event log
 // (collegeLevel/events.ts): only a school's pages list them.
+// The College Hall of Fame on a player's award list (collegeLevel/hallOfFame.ts).
+export const COLLEGE_HOF_AWARD = "Inducted into the College Hall of Fame";
+
 export const isCollegeEvent = (event: { type: string }) =>
 	event.type.startsWith("college");
 

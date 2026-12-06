@@ -9,7 +9,12 @@ import { g } from "../../util/index.ts";
 import { league } from "../index.ts";
 import { rivalriesFromFile } from "./rivalries.ts";
 import { parseCollegeNetworks } from "../../../common/collegeNetworks.ts";
-import { applyCollegeNetworks } from "../../util/courtPictures.ts";
+import {
+	applyCollegeNetworks,
+	lookPictureIds,
+	prunePictures,
+	putRealLooks,
+} from "../../util/courtPictures.ts";
 
 // SCHOOL INFO, Team Info for the college level (Alex 12-04: made-up names
 // built in, real ones only from a file). Global Settings keeps the file;
@@ -144,6 +149,36 @@ export const applySchoolInfoTo = (
 	return { changedSchools, changedConfs };
 };
 
+// The uniforms and floors the file lists put on its schools (in place, a
+// part not listed left as it is), as Apply Team Info does a pro team's: a
+// link stays a link, a picture written in is kept in the league. The
+// schools that changed, and the pictures they wore before (for the caller
+// to let go once they are saved, see prunePictures).
+export const putSchoolLooks = async (
+	info: RealSchoolInfo,
+	schools: School[],
+) => {
+	const changed: School[] = [];
+	const letGo: string[] = [];
+	for (const s of schools) {
+		const entry = schoolEntry(info, s.sid);
+		if (!entry || (!entry.jerseySkins && !entry.court)) {
+			continue;
+		}
+		const before = JSON.stringify([s.jerseySkins, s.court]);
+		const ids = lookPictureIds(s);
+		await putRealLooks(s, {
+			...(entry.jerseySkins ? { jerseySkins: entry.jerseySkins } : {}),
+			...(entry.court ? { court: entry.court } : {}),
+		});
+		if (JSON.stringify([s.jerseySkins, s.court]) !== before) {
+			changed.push(s);
+			letGo.push(...ids);
+		}
+	}
+	return { changed, letGo };
+};
+
 // How many of this league's schools and conferences the file lists.
 export const schoolInfoListed = async () => {
 	if (!g.get("collegeLevel")) {
@@ -196,8 +231,17 @@ export const applySchoolInfo = async (info?: RealSchoolInfo) => {
 		schools,
 		confs,
 	);
+	const looks = await putSchoolLooks(info, schools);
+	for (const s of looks.changed) {
+		if (!changedSchools.includes(s)) {
+			changedSchools.push(s);
+		}
+	}
 	for (const s of changedSchools) {
 		await idb.cache.schools.put(s);
+	}
+	if (looks.letGo.length > 0) {
+		await prunePictures(looks.letGo);
 	}
 	// Its rivalries, if it lists any, from next season's schedule on.
 	let rivalries = 0;

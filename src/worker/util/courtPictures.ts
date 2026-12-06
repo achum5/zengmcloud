@@ -577,7 +577,11 @@ export const prunePictures = async (
 	ids: Iterable<string>,
 	{ replaysShow }: { replaysShow?: Iterable<string> } = {},
 ) => {
-	const teams = await idb.cache.teams.getAll();
+	// (The schools' rows too: getAll is the pro teams only.)
+	const teams = [
+		...(await idb.cache.teams.getAll()),
+		...(await idb.cache.schools.getAll()),
+	];
 	const used = new Set<string>([
 		...(replaysShow ?? []),
 		...decalPictureIds(leagueDecals()),
