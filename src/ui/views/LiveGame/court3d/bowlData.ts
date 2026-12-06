@@ -1,7 +1,8 @@
 import { collegeArenaTier } from "../../../../common/collegeArenas.ts";
-import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
+import type { SchoolArena } from "../../../../common/types.ts";
 import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
 import type { Camera } from "./camera.ts";
+import type { BoardStyle, BuildingBoard } from "./gpu/scoreboard.ts";
 
 // THE BOWL OF THE BUILDING, BUILT IN BLENDER (see tools/court3d-arena/
 // bowl.py, EXPORT): the lower bowl's rows, its aisles and tunnels, the two
@@ -291,60 +292,92 @@ export const DEFAULT_ARENA = "garden";
 
 // THE COLLEGE BUILDINGS (bowl.py ARENA=<key>): each one a real program's
 // arena, built from photos of it (arenas/college/ in the project files), in
-// two copies (Alex, 2026-12-06): its twin's own in the school's colors
-// (home: by its built-in abbrev, which is its by sid whatever School Info
-// renames it), there whatever its seats; and a neutral one (no home) for
-// every other school its size (see common/collegeArenas.ts) - or, until
-// that size's is built, the nearest size that is; schools that size spread
-// over that size's neutral ones by sid. Each one: its file's v (bump it
-// when it is exported again), its size, whose it is, and the file when two
-// share one (bowl-<file>.bin, else bowl-<key>.bin).
+// its neutral copy (grey seats) for every school its size (see
+// common/collegeArenas.ts) - or, until that size's is built, the nearest
+// size that is; schools that size spread over that size's by sid. The
+// branded copy (Alex, 2026-12-06: its twin's colors) isn't the game's: it
+// is the custom college file's, a school's own building (School Info's
+// arena, see SchoolArena) - this building baked again in its colors, kept
+// with the file. Each one: its file's v (bump it when it is exported
+// again), its size, and its own boards where it has them, in place of a
+// board picked for the home team (see gpu/scoreboard.ts).
 export const COLLEGE_BOWLS: Record<
 	string,
-	{ v: number; tier: number; home?: string; file?: string }
+	{
+		v: number;
+		tier: number;
+		board?: BoardStyle | BuildingBoard;
+	}
 > = {
-	// Rupp's (Alex's photos, arenas/college/1-mega): baked with dark seats,
-	// so one file for both (the seats' color is the game's, arenaSpec.ts).
-	college1: { v: 1, tier: 1 },
-	"school-LEX": { v: 1, tier: 1, home: "LEX", file: "college1" },
-	// The Kohl Center's (Alex's seat views, arenas/college/2-big-kohl): grey
-	// seats, and its twin's red.
-	college2: { v: 3, tier: 2 },
-	"school-MAD": { v: 1, tier: 2, home: "MAD" },
+	// Rupp's (Alex's photos, arenas/college/1-mega): baked with dark seats
+	// (its seats' color is the game's, arenaSpec.ts); the four-sided board
+	// over center court.
+	college1: { v: 1, tier: 1, board: "cube" },
+	// The Kohl Center's (Alex's seat views, arenas/college/2-big-kohl); the
+	// four-sided board over center court.
+	college2: { v: 3, tier: 2, board: "cube" },
 	// Mackey Arena's (Alex's seat views, arenas/college/3-large-mackey):
-	// grey seats and aluminium benches, and its twin's black and gold.
-	college3: { v: 2, tier: 3 },
-	"school-WLA": { v: 1, tier: 3, home: "WLA" },
-	college4: { v: 1, tier: 4 },
+	// round, under a ribbed dome; benches in the lower bowl, chairs on one
+	// side of it and on the floor, the four-sided board over center court.
+	college3: { v: 2, tier: 3, board: "cube" },
+	// The Pan American Center's (Alex's photos, arenas/college/4-bowl-pan-am):
+	// its corners cut across, the floor's pulled-out stands; the four-sided
+	// board over center court.
+	college4: { v: 2, tier: 4, board: "cube" },
 	college5: { v: 1, tier: 5 },
+	// Chaifetz Arena's (Alex's photos, arenas/college/4-bowl-chaifetz): its
+	// four boards over the corners, none over center court.
+	chaifetz: { v: 1, tier: 4, board: "corners" },
+	// Redbird Arena's (Alex's photos and chart, arenas/college/5-mid-redbird):
+	// a fabric dome on cables over a two-deck bowl; the four-sided board over
+	// center court.
+	redbird: { v: 1, tier: 5, board: "cube" },
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
 	sid?: number,
 ): string => {
-	const builtIn = sid === undefined ? undefined : BUILT_IN_ABBREVS[sid];
 	const entries = Object.entries(COLLEGE_BOWLS);
-	const own = entries.find(([, b]) => builtIn && b.home === builtIn);
-	if (own) {
-		return own[0];
-	}
 	const tier = collegeArenaTier(seats);
-	const neutral = entries.filter(([, b]) => b.home === undefined);
-	const d = Math.min(...neutral.map(([, b]) => Math.abs(b.tier - tier)));
-	const nearest = neutral.filter(([, b]) => Math.abs(b.tier - tier) === d);
+	const d = Math.min(...entries.map(([, b]) => Math.abs(b.tier - tier)));
+	const nearest = entries.filter(([, b]) => Math.abs(b.tier - tier) === d);
 	return nearest.length > 0
 		? nearest[(sid ?? 0) % nearest.length]![0]
 		: DEFAULT_ARENA;
 };
 
+// A school's own building from School Info (see SchoolArena): the game's
+// building it is - under a key of its own when the file has its branded
+// copy, that copy's files kept by it - or undefined, a building the game
+// doesn't have.
+const OWN_FILES = new Map<string, { bin: string; light: string }>();
+export const ownBowlKey = (own: SchoolArena): string | undefined => {
+	if (!Object.hasOwn(COLLEGE_BOWLS, own.building)) {
+		return undefined;
+	}
+	if (!own.bin || !own.light) {
+		return own.building;
+	}
+	const key = `${own.building}|${own.bin}`;
+	OWN_FILES.set(key, { bin: own.bin, light: own.light });
+	return key;
+};
+// The college building a key is (a school's own copy of one, that one).
+export const collegeBuilding = (key: string) =>
+	COLLEGE_BOWLS[key.split("|")[0]!];
+
 export const arenaBowlKey = (
 	home: { abbrev?: string; region?: string } | undefined,
 	season: number | undefined,
-	// A school's (see collegeBowlKey): its seats that night, and its sid.
-	school?: { seats: number | undefined; sid?: number },
+	// A school's (see collegeBowlKey): its seats that night, its sid, its
+	// own building if School Info gives it one.
+	school?: { seats: number | undefined; sid?: number; own?: SchoolArena },
 ): string => {
 	if (school) {
-		return collegeBowlKey(school.seats, school.sid);
+		return (
+			(school.own ? ownBowlKey(school.own) : undefined) ??
+			collegeBowlKey(school.seats, school.sid)
+		);
 	}
 	if (home) {
 		for (const [key, a] of Object.entries(ARENA_BOWLS)) {
@@ -363,14 +396,18 @@ export const arenaBowlKey = (
 	return DEFAULT_ARENA;
 };
 const urlsOf = (key: string | undefined) => {
+	const own = key ? OWN_FILES.get(key) : undefined;
+	if (own) {
+		return own;
+	}
 	const college = key ? COLLEGE_BOWLS[key] : undefined;
 	const a = key
 		? (ARENA_BOWLS[key] ?? (college ? { v: college.v, homes: [] } : undefined))
 		: undefined;
 	return a
 		? {
-				bin: `/img/arena/bowl-${college?.file ?? key}.bin?v=${a.v}`,
-				light: `/img/arena/bowl-${college?.file ?? key}-light.webp?v=${a.v}`,
+				bin: `/img/arena/bowl-${key}.bin?v=${a.v}`,
+				light: `/img/arena/bowl-${key}-light.webp?v=${a.v}`,
 			}
 		: { bin: URL, light: LIGHT_URL };
 };
@@ -391,8 +428,14 @@ export const loadBowl = (key?: string): Promise<Bowl | undefined> => {
 	};
 	loadingKey = key;
 	loaded = undefined;
-	// (A real building that won't load: the made-up one in its place.)
+	// (A real building that won't load: the made-up one in its place - a
+	// school's own copy, the game's copy of it first.)
 	const p: Promise<Bowl | undefined> = fetchBowl(key)
+		.catch(() =>
+			key && OWN_FILES.has(key)
+				? fetchBowl(key.split("|")[0])
+				: Promise.reject(),
+		)
 		.catch(() => (key ? fetchBowl(undefined) : Promise.reject()))
 		.then((b) => {
 			if (loading === p) {

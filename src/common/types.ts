@@ -762,8 +762,26 @@ export type ReplayLooks = {
 // town is behind its team, and what hangs in its rafters - the
 // championships won before that season, and the jersey numbers retired by
 // then.
+// A school's own building, from School Info (collegeLevel/schoolInfo.ts):
+// one of the game's college buildings (court3d/bowlData.ts COLLEGE_BOWLS,
+// its neutral copy) by key, and - its branded copy, kept with the file,
+// not the game (Alex, 2026-12-06) - that building baked again in its
+// colors (bowl .bin and lightmap .webp, https) and the colors its seats
+// (and second seats, benches, and box-front stripes) are drawn in.
+export type SchoolArena = {
+	building: string;
+	bin?: string;
+	light?: string;
+	seat?: string;
+	seatDark?: string;
+	bench?: string;
+	trim?: string;
+};
+
 export type ArenaLooks = {
 	capacity?: number;
+	// A school's own building (School Info), if it has one.
+	own?: SchoolArena;
 	// The home team's hype that night (0 to 1): how full the seats are and
 	// how loud the crowd is in the 3D game (see court3d/houseNight.ts).
 	// Missing on replays saved before it was kept: a full house, as then.
@@ -3164,9 +3182,8 @@ type PlayerFormatOptionValue<
 	Key extends keyof PlayerFormatOptions,
 	Default,
 > = Key extends keyof Options
-	?
-			| Exclude<Options[Key], undefined>
-			| (undefined extends Options[Key] ? Default : never)
+	? | Exclude<Options[Key], undefined>
+		| (undefined extends Options[Key] ? Default : never)
 	: Default;
 
 type PlayerFilteredWithSeasonType<
@@ -4744,6 +4761,18 @@ export const realSchoolInfoSchema = z.object({
 				// Its conference: a key of conferences below, or a built-in
 				// conference's abbreviation.
 				conf: z.string().exactOptional(),
+				// Its own building (see SchoolArena).
+				arena: z
+					.object({
+						building: z.string(),
+						bin: z.string().startsWith("https://").exactOptional(),
+						light: z.string().startsWith("https://").exactOptional(),
+						seat: z.string().exactOptional(),
+						seatDark: z.string().exactOptional(),
+						bench: z.string().exactOptional(),
+						trim: z.string().exactOptional(),
+					})
+					.exactOptional(),
 			}),
 		)
 		.exactOptional(),
