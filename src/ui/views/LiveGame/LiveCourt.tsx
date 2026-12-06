@@ -544,6 +544,9 @@ export type CourtTeam = {
 	colors?: [string, string, string];
 	imgURL?: string;
 	court?: import("../../../common/types.ts").CourtStyle;
+	// Laid out as a college floor though no school's (a practice gym's: see
+	// teamDay/gymScene.ts practiceCourt).
+	collegeFloor?: boolean;
 };
 
 const FLIGHT_MS = 650;
@@ -1768,7 +1771,8 @@ const LiveCourt = ({
 	// Court), falling back to a neutral hardwood + the team's colors - a
 	// school's in its color in the lane and round the edges, with the college
 	// lines (see courtMarks.ts).
-	const college = home !== undefined && isSchoolTid(home.tid);
+	const college =
+		home !== undefined && (isSchoolTid(home.tid) || !!home.collegeFloor);
 	const marks = courtMarksFor(college);
 	const marksKey = college ? "college" : "pro";
 	const schoolColors = college ? schoolCourtColors(home?.colors) : undefined;

@@ -816,11 +816,22 @@ export default defineView({
 					completed.splice(0, Infinity, ...order(completed, sidsOf));
 					upcoming = order(upcoming, sidsOf);
 				}
-				const userTids = new Set(g.get("userTids"));
-				const isMine = (game: { teams: { tid: number }[] }) =>
-					game.teams.some((t) => userTids.has(t.tid));
-				const userFirst = (a: any, b: any) =>
-					(isMine(b) ? 1 : 0) - (isMine(a) ? 1 : 0);
+				// The team picked on this device first (userTid is per device in a
+				// cloud room), then the other user teams' (league mates', or the
+				// rest in multi team mode), then everybody else.
+				const myTid = college ? userSchoolTid : g.get("userTid");
+				const userTids = new Set(
+					college
+						? (g.get("collegeUserSids") ?? []).map((sid) => schoolTid(sid))
+						: g.get("userTids"),
+				);
+				const tier = (game: { teams: { tid: number }[] }) =>
+					game.teams.some((t) => t.tid === myTid)
+						? 0
+						: game.teams.some((t) => userTids.has(t.tid))
+							? 1
+							: 2;
+				const userFirst = (a: any, b: any) => tier(a) - tier(b);
 				completed.sort(userFirst);
 				upcoming.sort(userFirst);
 				planned.sort(userFirst);

@@ -360,6 +360,36 @@ test("the college Daily Schedule: tonight's games, the coach's school first, las
 	);
 });
 
+test("tonight's college games: this device's school first, then the other coaches' schools", async () => {
+	g.setWithoutSavingToDB("userSid", 6);
+	g.setWithoutSavingToDB("collegeUserSids", [4, 6]);
+	for (const [gid, homeSid, awaySid] of [
+		[10, 8, 9],
+		[11, 5, 4],
+		[12, 10, 6],
+	] as const) {
+		await idb.cache.schedule.put({
+			gid: SEASON * 100000 + gid,
+			day: 15,
+			homeTid: schoolTid(homeSid),
+			awayTid: schoolTid(awaySid),
+			kind: "reg",
+		} as CollegeScheduleGame);
+	}
+	await idb.cache.schedule.put({ gid: 1, day: 30, homeTid: 0, awayTid: 1 });
+
+	const today = await collegeDailySchedule({
+		season: SEASON,
+		day: undefined,
+		cid: undefined,
+		today: true,
+	});
+	assert.deepStrictEqual(
+		today.upcoming.map((game) => game.gid - SEASON * 100000),
+		[12, 11, 10],
+	);
+});
+
 test("last night, before any college game is played: the first night", async () => {
 	await idb.cache.schedule.put({
 		gid: SEASON * 100000 + 1,

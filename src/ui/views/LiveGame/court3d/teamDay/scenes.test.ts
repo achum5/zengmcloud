@@ -5,6 +5,7 @@ import {
 	GYM_STYLE,
 	gymDayOf,
 	gymLook,
+	practiceCourt,
 	stageGym,
 	type GymPlayer,
 } from "./gymScene.ts";
@@ -1598,5 +1599,45 @@ describe("a cove's light", () => {
 		assert.isAbove(red, 0.2);
 		assert.isBelow(red, white);
 		assert.closeTo(white, 1, 1e-6);
+	});
+});
+
+describe("the road gym's college court", () => {
+	test("is the school's colors on a college floor, none of an arena floor's pictures", () => {
+		const c = practiceCourt(
+			{
+				floorImageURL: "https://example.com/floor.jpg",
+				floorLines: "picture",
+				sidelineImageURL: "https://example.com/side.png",
+				lines: "#ffffff",
+			},
+			["#007a33", "#ba9653", "#ffffff"],
+		);
+		assert.isUndefined(c.floorImageURL);
+		assert.isUndefined(c.floorLines);
+		assert.isUndefined(c.sidelineImageURL);
+		assert.strictEqual(c.lines, "#ffffff");
+		assert.strictEqual(c.paint, "#007a33");
+		assert.strictEqual(c.apron, "#007a33");
+	});
+
+	test("keeps a court's own paint and apron", () => {
+		const c = practiceCourt({ paint: "#123456", apron: "#654321" }, [
+			"#007a33",
+			"#ba9653",
+			"#ffffff",
+		]);
+		assert.strictEqual(c.paint, "#123456");
+		assert.strictEqual(c.apron, "#654321");
+	});
+
+	test("draws white lines over a lane painted the lines' color", () => {
+		const c = practiceCourt({ lines: "#7a1f2b" }, [
+			"#7a1f2b",
+			"#d8b26a",
+			"#fff",
+		]);
+		assert.strictEqual(c.paint, "#7a1f2b");
+		assert.isUndefined(c.lines);
 	});
 });

@@ -20,6 +20,7 @@ import {
 	gymDayOf,
 	gymDress,
 	gymLook,
+	practiceCourt,
 	stageGym,
 } from "./gymScene.ts";
 import {
@@ -697,12 +698,22 @@ const TeamDayStage = ({
 			// (Somebody else's floor: theirs, and their baskets - none of its
 			// own building's.)
 			const host = parts.hostOf?.({ made, day });
+			// (A college's gym on the road: a college floor. At home, the
+			// team's own court. See gymScene.ts practiceCourt.)
+			const floor = host
+				? {
+						collegeFloor: true,
+						court: practiceCourt(host.court, host.colors),
+					}
+				: {};
 			return {
 				...box,
 				gid: -400_000 - tid,
 				arena: host ? undefined : made.arena,
 				teams: [
-					host ? { ...mine, ...host, imgURL: undefined } : mine,
+					host
+						? { ...mine, ...host, imgURL: undefined, ...floor }
+						: { ...mine, ...floor },
 					undefined,
 				],
 			};
