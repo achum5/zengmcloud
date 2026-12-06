@@ -2069,6 +2069,18 @@ export const settings: Setting[] = (
 		},
 		{
 			category: "Challenge Modes",
+			key: "hideRatingsOnesDigitLevel",
+			name: "Coarse Ratings For",
+			showOnlyIf: ({ collegeLevel }) => collegeLevel,
+			type: "string",
+			values: [
+				{ key: "both", value: "Pro and college" },
+				{ key: "pro", value: "Pro only" },
+				{ key: "college", value: "College only" },
+			],
+		},
+		{
+			category: "Challenge Modes",
 			key: "challengeLoseBestPlayer",
 			name: "Lose Best Player",
 			type: "bool",

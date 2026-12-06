@@ -1,3 +1,4 @@
+import { coarseLevel } from "../util/proCollege.ts";
 import { shownFuzz } from "../core/collegeLevel/recruiting.ts";
 import {
 	amateurUniform,
@@ -22,6 +23,7 @@ import {
 	coarsenRating,
 	exemptFromCoarseRatings,
 	prospectRatingsSeason,
+	proRatingsFrom,
 } from "../../common/coarsenRating.ts";
 import { g, helpers } from "../util/index.ts";
 import type {
@@ -98,7 +100,7 @@ const shownInjuries = (p: Player): ShownInjury[] => {
 	const exceptProspects = g.get("hideRatingsOnesDigitExceptProspects");
 	const coarse =
 		g.get("hideRatingsOnesDigit") &&
-		!exemptFromCoarseRatings(p.tid, exceptProspects);
+		!exemptFromCoarseRatings(p.tid, exceptProspects, coarseLevel());
 	if (!coarse) {
 		return p.injuries;
 	}
@@ -226,6 +228,10 @@ export const getPlayer = async <
 
 	return {
 		...p,
+
+		// Where his pro ratings rows start, if he went to a school: coarse
+		// ratings can cover one level only.
+		proRatingsFrom: proRatingsFrom(pRaw),
 
 		// Filter out rows with no games played
 		stats: p.stats.filter((row) => (row.gp ?? 0) > 0),
@@ -582,6 +588,7 @@ export const getCommon = async (
 						!exemptFromCoarseRatings(
 							p2.tid,
 							g.get("hideRatingsOnesDigitExceptProspects"),
+							coarseLevel(),
 						)
 						? coarsenRating(fuzzed)
 						: fuzzed;

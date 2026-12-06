@@ -1,3 +1,4 @@
+import { coarseRatingsAt } from "../../util/proCollege.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers, local, logEvent } from "../../util/index.ts";
@@ -61,7 +62,7 @@ export const highUpsideSigningPot = (
 	if (pot < HIGH_UPSIDE_POT) {
 		return undefined;
 	}
-	return g.get("hideRatingsOnesDigit") ? coarsenRating(pot) : pot;
+	return coarseRatingsAt("pro") ? coarsenRating(pot) : pot;
 };
 
 const sign = async (

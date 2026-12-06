@@ -897,6 +897,7 @@ const TopStuff = ({
 							season={season}
 							tid={player.tid}
 							draftYear={player.draft?.year}
+							proFrom={player.proRatingsFrom}
 						/>
 					) : null}
 					{jerseyNumberInfos.length > 0 ? (

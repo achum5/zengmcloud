@@ -1,8 +1,11 @@
+import { getCoarseLevel } from "../../util/coarseLevel.ts";
 import { gradientStyleFactory } from "../../util/gradientStyleFactory.ts";
 import { local } from "../../util/local.ts";
 import {
+	coarseAtLevel,
 	exemptFromCoarseRatings,
 	prospectRatingsSeason,
+	ratingsRowLevel,
 } from "../../../common/coarsenRating.ts";
 
 const gradient = gradientStyleFactory(25, 45, 55, 75);
@@ -22,12 +25,20 @@ export const ratingsAreCoarse = (
 	// per-player answer.
 	season?: number,
 	draftYear?: number,
+	// The season his pro rows start at, if he went to a school (the rows
+	// before are college rows, coarse or not by the league's level setting).
+	proFrom?: number,
 ): boolean => {
 	const { hideRatingsOnesDigit, hideRatingsOnesDigitExceptProspects } =
 		local.getState();
 	return (
 		hideRatingsOnesDigit &&
-		!exemptFromCoarseRatings(tid, hideRatingsOnesDigitExceptProspects) &&
+		coarseAtLevel(getCoarseLevel(), ratingsRowLevel(tid, season, proFrom)) &&
+		!exemptFromCoarseRatings(
+			tid,
+			hideRatingsOnesDigitExceptProspects,
+			"both",
+		) &&
 		!prospectRatingsSeason(
 			draftYear,
 			season,

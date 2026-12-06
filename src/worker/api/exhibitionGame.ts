@@ -1,3 +1,4 @@
+import { coarseAtLevel, shownCoarseLevel } from "../../common/coarsenRating.ts";
 import { SCHOOL_TID_OFFSET } from "../../common/college.ts";
 import {
 	DEFAULT_PLAY_THROUGH_INJURIES,
@@ -109,7 +110,16 @@ const getSeasonInfoLeague = async ({
 
 	// Same idea for Coarse Ratings: a league that shows ratings to the tens digit
 	// shouldn't have the exact numbers readable through Exhibition.
-	const coarseRatings = await getGameAttribute("hideRatingsOnesDigit");
+	// (Pro teams, so not when that league's coarse ratings are college only.)
+	const coarseRatings =
+		(await getGameAttribute("hideRatingsOnesDigit")) &&
+		coarseAtLevel(
+			shownCoarseLevel(
+				await getGameAttribute("collegeLevel"),
+				await getGameAttribute("hideRatingsOnesDigitLevel"),
+			),
+			"pro",
+		);
 
 	const numGamesPlayoffSeries = await getGameAttribute("numGamesPlayoffSeries");
 	const currentSeason = await getGameAttribute("season");

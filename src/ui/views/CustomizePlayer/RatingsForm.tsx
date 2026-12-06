@@ -1,3 +1,4 @@
+import { useCoarseLevel } from "../../util/coarseLevel.ts";
 import { Fragment, type ChangeEvent, useState, useEffect } from "react";
 import { RATINGS } from "../../../common/constants.ts";
 import { helpers } from "../../util/helpers.ts";
@@ -78,6 +79,7 @@ const RatingsForm = ({
 		"hideRatingsOnesDigitExceptProspects",
 	]);
 
+	const coarseLevel = useCoarseLevel();
 	const [ovr, setOvr] = useState(ratingsRow.ovr);
 
 	useEffect(() => {
@@ -116,7 +118,11 @@ const RatingsForm = ({
 		hideRatingsOnesDigit &&
 		// One player on his own, same as his player page - a retired career reads
 		// exact here because there is no other player's column to disagree with.
-		!exemptFromCoarseRatings(tid, hideRatingsOnesDigitExceptProspects);
+		!exemptFromCoarseRatings(
+			tid,
+			hideRatingsOnesDigitExceptProspects,
+			coarseLevel,
+		);
 
 	const fuzzRating = (
 		ratingsRow: any,

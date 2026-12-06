@@ -1,3 +1,4 @@
+import { useCoarseLevel } from "../../util/coarseLevel.ts";
 import RatingsStatsBaseball from "./RatingsStats.baseball.tsx";
 import RatingsStatsBasketball from "./RatingsStats.basketball.tsx";
 import RatingsStatsFootball from "./RatingsStats.football.tsx";
@@ -27,10 +28,15 @@ export const RatingsStats = (props: {
 		"hideRatingsOnesDigit",
 		"hideRatingsOnesDigitExceptProspects",
 	]);
+	const coarseLevel = useCoarseLevel();
 	const coarseRatings =
 		props.coarseRatings ??
 		(hideRatingsOnesDigit &&
-			!exemptFromCoarseRatings(props.tid, hideRatingsOnesDigitExceptProspects));
+			!exemptFromCoarseRatings(
+				props.tid,
+				hideRatingsOnesDigitExceptProspects,
+				coarseLevel,
+			));
 
 	return bySport({
 		baseball: RatingsStatsBaseball({

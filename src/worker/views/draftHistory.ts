@@ -1,3 +1,4 @@
+import { coarseRatingsAt } from "../util/proCollege.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
@@ -271,9 +272,7 @@ export default defineView({
 				};
 				// What the table shows (a tens digit when the ones are hidden).
 				const shown = (rating: number) =>
-					g.get("hideRatingsOnesDigit") && rating <= 10
-						? rating * 10 + 4.5
-						: rating;
+					coarseRatingsAt("pro") && rating <= 10 ? rating * 10 + 4.5 : rating;
 				const rawByPid = new Map(playersRaw.map((p) => [p.pid, p]));
 				const values = new Map<number, number>();
 				for (const p of players) {

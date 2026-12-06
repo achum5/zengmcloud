@@ -1,3 +1,4 @@
+import { coarseRatingsAt } from "../util/proCollege.ts";
 import { confByCid } from "../../common/confs.ts";
 import { PHASE, PLAYER, POSITIONS } from "../../common/constants.ts";
 import { finances, player, season, team } from "../core/index.ts";
@@ -661,12 +662,14 @@ export default defineView({
 				playoffs: inputs.playoffs,
 				playoffsByConf,
 				players: addFirstNameShort(
-					g.get("hideRatingsOnesDigit")
+					// (By the page's level: a school's old roster has pros on it now.)
+					coarseRatingsAt(school ? "college" : "pro")
 						? players.map((p) =>
 								coarsenPlayerForDisplay(
 									p,
 									ratings,
 									g.get("hideRatingsOnesDigitExceptProspects"),
+									"both",
 								),
 							)
 						: players,

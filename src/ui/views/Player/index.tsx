@@ -242,7 +242,12 @@ const Player2 = ({
 	// Which of his ratings rows are shown coarse, to compare each with the one
 	// before it on the same scale.
 	const ratingsCoarse = player.ratings.map((r) =>
-		ratingsAreCoarse(player.tid, r.season, player.draft?.year),
+		ratingsAreCoarse(
+			player.tid,
+			r.season,
+			player.draft?.year,
+			player.proRatingsFrom,
+		),
 	);
 
 	const awardsBySeason = Map.groupBy(

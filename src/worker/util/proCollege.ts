@@ -1,3 +1,8 @@
+import {
+	coarseAtLevel,
+	type RatingsLevel,
+	shownCoarseLevel,
+} from "../../common/coarsenRating.ts";
 import { isCollegeTid } from "../../common/college.ts";
 import g from "./g.ts";
 
@@ -60,3 +65,10 @@ export const proRatingsOnly = <
 		ratings: rows.length > 0 ? rows : p.ratings.slice(-1),
 	};
 };
+
+// Which level(s) the league's coarse ratings cover ("both" without the
+// college level), and whether a level's ratings are shown coarse.
+export const coarseLevel = () =>
+	shownCoarseLevel(g.get("collegeLevel"), g.get("hideRatingsOnesDigitLevel"));
+export const coarseRatingsAt = (at: RatingsLevel) =>
+	g.get("hideRatingsOnesDigit") && coarseAtLevel(coarseLevel(), at);

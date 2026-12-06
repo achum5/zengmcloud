@@ -156,9 +156,11 @@ const PlayerRatings = ({
 			// Undrafted prospects keep their exact ratings when the ones digit is
 			// hidden, so this table mixes 78s with 7s. Sorting needs to know which
 			// is which.
+			// (The page's level decides the rest: the table is coarse or not.)
 			coarseExempt: exemptFromCoarseRatings(
 				p.tid,
 				hideRatingsOnesDigitExceptProspects,
+				"both",
 			),
 			data: [
 				wrappedName,

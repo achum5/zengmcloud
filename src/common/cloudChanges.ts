@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1103,
+		date: "2026-12-06",
+		text: "Coarse Ratings can now cover pro players only, college players only, or both: League Settings > Challenge Modes > Coarse Ratings For (in leagues with college). A pro's college seasons follow the college choice.",
+	},
+	{
 		n: 1102,
 		date: "2026-12-06",
 		text: "The Pro/College switch is now a two-way switch with the side you're on raised. A league can have its own logos: League Settings has League Logo and College League Logo (a picture link), a league file can carry them, and Team Info can list them as \"leagueLogos\": {\"pro\": link, \"college\": link}. A logo takes the place of its word on the switch and shows on League History and Season Summary.",

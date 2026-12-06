@@ -1,5 +1,6 @@
 import { assert, describe, test } from "vitest";
 import {
+	coarseAtLevel,
 	coarsenPlayerForDisplay,
 	coarsenRating,
 	coarsenRatingChange,
@@ -10,6 +11,9 @@ import {
 	comparisonEntryExact,
 	onShownScale,
 	prospectRatingsSeason,
+	proRatingsFrom,
+	ratingsRowLevel,
+	shownCoarseLevel,
 } from "./coarsenRating.ts";
 
 describe("coarsenRating", () => {
@@ -109,6 +113,8 @@ describe("coarsenPlayerForDisplay", () => {
 		const out = coarsenPlayerForDisplay(
 			{ pid: 1, ratings: { ovr: 74, pot: 81, dovr: 4, pos: "SF" } },
 			ratings,
+			false,
+			"both",
 		);
 		assert.strictEqual(out.ratings.ovr, 7);
 		assert.strictEqual(out.ratings.pot, 8);
@@ -120,6 +126,8 @@ describe("coarsenPlayerForDisplay", () => {
 		const out = coarsenPlayerForDisplay(
 			{ ratings: [{ ovr: 44 }, { ovr: 63 }] },
 			["ovr"],
+			false,
+			"both",
 		);
 		assert.deepStrictEqual(out.ratings, [{ ovr: 4 }, { ovr: 6 }]);
 	});
@@ -131,6 +139,8 @@ describe("coarsenPlayerForDisplay", () => {
 				draft: { year: 2011, round: 1, pick: 3, ovr: 47, pot: 72 },
 			},
 			["ovr"],
+			false,
+			"both",
 		);
 		assert.strictEqual(out.draft.ovr, 4);
 		assert.strictEqual(out.draft.pot, 7);
@@ -140,7 +150,7 @@ describe("coarsenPlayerForDisplay", () => {
 
 	test("does not mutate the player it was given", () => {
 		const p = { ratings: { ovr: 74 }, draft: { ovr: 47 } };
-		coarsenPlayerForDisplay(p, ["ovr"]);
+		coarsenPlayerForDisplay(p, ["ovr"], false, "both");
 		assert.strictEqual(p.ratings.ovr, 74);
 		assert.strictEqual(p.draft.ovr, 47);
 	});
@@ -150,22 +160,22 @@ describe("exemptFromCoarseRatings", () => {
 	// Scouting a draft class is the one place the tens digit really matters, so
 	// prospects can be spared. That ends the moment they're drafted.
 	test("an undrafted prospect is exempt", () => {
-		assert.strictEqual(exemptFromCoarseRatings(-2, true), true);
+		assert.strictEqual(exemptFromCoarseRatings(-2, true, "both"), true);
 	});
 
 	test("so are the legacy future draft classes", () => {
-		assert.strictEqual(exemptFromCoarseRatings(-4, true), true);
-		assert.strictEqual(exemptFromCoarseRatings(-5, true), true);
+		assert.strictEqual(exemptFromCoarseRatings(-4, true, "both"), true);
+		assert.strictEqual(exemptFromCoarseRatings(-5, true, "both"), true);
 	});
 
 	test("a player on a team is not, however good he was as a prospect", () => {
 		for (const tid of [0, 1, 29]) {
-			assert.strictEqual(exemptFromCoarseRatings(tid, true), false);
+			assert.strictEqual(exemptFromCoarseRatings(tid, true, "both"), false);
 		}
 	});
 
 	test("a free agent is not a prospect", () => {
-		assert.strictEqual(exemptFromCoarseRatings(-1, true), false);
+		assert.strictEqual(exemptFromCoarseRatings(-1, true, "both"), false);
 	});
 
 	// A retiree is never a prospect, so the prospects option has nothing to say
@@ -173,23 +183,23 @@ describe("exemptFromCoarseRatings", () => {
 	// hide - so it reads exact wherever he shows up: his own page, an old
 	// team's roster, any list.
 	test("a retired player is exact everywhere, whatever the option says", () => {
-		assert.strictEqual(exemptFromCoarseRatings(-3, true), true);
-		assert.strictEqual(exemptFromCoarseRatings(-3, false), true);
+		assert.strictEqual(exemptFromCoarseRatings(-3, true, "both"), true);
+		assert.strictEqual(exemptFromCoarseRatings(-3, false, "both"), true);
 	});
 
 	// Only the retired rule - it doesn't make an active player or a free agent
 	// exact.
 	test("the retired exemption does not spill onto anyone else", () => {
-		assert.strictEqual(exemptFromCoarseRatings(7, false), false);
-		assert.strictEqual(exemptFromCoarseRatings(-1, false), false);
+		assert.strictEqual(exemptFromCoarseRatings(7, false, "both"), false);
+		assert.strictEqual(exemptFromCoarseRatings(-1, false, "both"), false);
 	});
 
 	test("no prospect is exempt with the option off", () => {
-		assert.strictEqual(exemptFromCoarseRatings(-2, false), false);
+		assert.strictEqual(exemptFromCoarseRatings(-2, false, "both"), false);
 	});
 
 	test("an unknown team is not exempt", () => {
-		assert.strictEqual(exemptFromCoarseRatings(undefined, true), false);
+		assert.strictEqual(exemptFromCoarseRatings(undefined, true, "both"), false);
 	});
 });
 
@@ -198,18 +208,23 @@ describe("coarsenPlayerForDisplay honours the exemption", () => {
 	const drafted = { tid: 3, ratings: { ovr: 74, pot: 81 } };
 
 	test("a prospect comes back untouched", () => {
-		const out = coarsenPlayerForDisplay(prospect, ["ovr", "pot"], true);
+		const out = coarsenPlayerForDisplay(prospect, ["ovr", "pot"], true, "both");
 		assert.strictEqual(out.ratings.ovr, 74);
 		assert.strictEqual(out.ratings.pot, 81);
 	});
 
 	test("a drafted player is still rounded", () => {
-		const out = coarsenPlayerForDisplay(drafted, ["ovr", "pot"], true);
+		const out = coarsenPlayerForDisplay(drafted, ["ovr", "pot"], true, "both");
 		assert.strictEqual(out.ratings.ovr, 7);
 	});
 
 	test("without the option, a prospect is rounded like anyone else", () => {
-		const out = coarsenPlayerForDisplay(prospect, ["ovr", "pot"]);
+		const out = coarsenPlayerForDisplay(
+			prospect,
+			["ovr", "pot"],
+			false,
+			"both",
+		);
 		assert.strictEqual(out.ratings.ovr, 7);
 	});
 
@@ -223,7 +238,12 @@ describe("coarsenPlayerForDisplay honours the exemption", () => {
 	});
 
 	test("a retired player's whole career comes back untouched", () => {
-		const out = coarsenPlayerForDisplay(retired(), ["ovr", "pot"]);
+		const out = coarsenPlayerForDisplay(
+			retired(),
+			["ovr", "pot"],
+			false,
+			"both",
+		);
 		assert.strictEqual(out.ratings[0]!.ovr, 74);
 		assert.strictEqual(out.ratings[1]!.ovr, 68);
 		assert.strictEqual(out.draft.ovr, 47);
@@ -233,10 +253,12 @@ describe("coarsenPlayerForDisplay honours the exemption", () => {
 	// The same in a list - an old team's roster, the Hall of Fame - as on his
 	// own page.
 	test("an active player beside him is still rounded", () => {
-		const out = coarsenPlayerForDisplay({ ...retired(), tid: 4 }, [
-			"ovr",
-			"pot",
-		]);
+		const out = coarsenPlayerForDisplay(
+			{ ...retired(), tid: 4 },
+			["ovr", "pot"],
+			false,
+			"both",
+		);
 		assert.strictEqual(out.ratings[0]!.ovr, 7);
 		assert.strictEqual(out.ratings[1]!.ovr, 6);
 		assert.strictEqual(out.draft.ovr, 4);
@@ -294,35 +316,62 @@ describe("comparisonEntryExact", () => {
 	const ACTIVE = 5;
 
 	test("a retired player reads exact at any season, career included", () => {
-		assert.strictEqual(comparisonEntryExact(RETIRED, 2002, 2002, true), true);
-		assert.strictEqual(comparisonEntryExact(RETIRED, 2002, 2010, true), true);
 		assert.strictEqual(
-			comparisonEntryExact(RETIRED, 2002, "career", true),
+			comparisonEntryExact(RETIRED, 2002, 2002, true, "both"),
+			true,
+		);
+		assert.strictEqual(
+			comparisonEntryExact(RETIRED, 2002, 2010, true, "both"),
+			true,
+		);
+		assert.strictEqual(
+			comparisonEntryExact(RETIRED, 2002, "career", true, "both"),
 			true,
 		);
 		// And with the prospects option off - his career is a record either way.
-		assert.strictEqual(comparisonEntryExact(RETIRED, 2002, 2010, false), true);
+		assert.strictEqual(
+			comparisonEntryExact(RETIRED, 2002, 2010, false, "both"),
+			true,
+		);
 	});
 
 	test("an undrafted prospect reads exact only with the option on", () => {
-		assert.strictEqual(comparisonEntryExact(UNDRAFTED, 2015, 2015, true), true);
 		assert.strictEqual(
-			comparisonEntryExact(UNDRAFTED, 2015, 2015, false),
+			comparisonEntryExact(UNDRAFTED, 2015, 2015, true, "both"),
+			true,
+		);
+		assert.strictEqual(
+			comparisonEntryExact(UNDRAFTED, 2015, 2015, false, "both"),
 			false,
 		);
 	});
 
 	test("a drafted player's own scouting row reads exact", () => {
-		assert.strictEqual(comparisonEntryExact(ACTIVE, 2015, 2015, true), true);
-		assert.strictEqual(comparisonEntryExact(ACTIVE, 2015, 2014, true), true);
-		assert.strictEqual(comparisonEntryExact(ACTIVE, 2015, 2015, false), false);
+		assert.strictEqual(
+			comparisonEntryExact(ACTIVE, 2015, 2015, true, "both"),
+			true,
+		);
+		assert.strictEqual(
+			comparisonEntryExact(ACTIVE, 2015, 2014, true, "both"),
+			true,
+		);
+		assert.strictEqual(
+			comparisonEntryExact(ACTIVE, 2015, 2015, false, "both"),
+			false,
+		);
 	});
 
 	test("an active player's pro season or career never does", () => {
-		assert.strictEqual(comparisonEntryExact(ACTIVE, 2015, 2016, true), false);
-		assert.strictEqual(comparisonEntryExact(ACTIVE, 2015, 2020, true), false);
 		assert.strictEqual(
-			comparisonEntryExact(ACTIVE, 2015, "career", true),
+			comparisonEntryExact(ACTIVE, 2015, 2016, true, "both"),
+			false,
+		);
+		assert.strictEqual(
+			comparisonEntryExact(ACTIVE, 2015, 2020, true, "both"),
+			false,
+		);
+		assert.strictEqual(
+			comparisonEntryExact(ACTIVE, 2015, "career", true, "both"),
 			false,
 		);
 	});
@@ -386,5 +435,69 @@ describe("onShownScale", () => {
 
 	test("exactness cannot be recovered from a floored value", () => {
 		assert.strictEqual(onShownScale(6, true, false), undefined);
+	});
+});
+
+// With the college level, coarse ratings can cover pro players only, college
+// players only, or both.
+describe("coarse ratings by level", () => {
+	const SCHOOL = 100003;
+	const RECRUIT = -9;
+	const PRO = 5;
+
+	test("a player is exempt at a level the league doesn't cover", () => {
+		assert.strictEqual(exemptFromCoarseRatings(SCHOOL, false, "pro"), true);
+		assert.strictEqual(exemptFromCoarseRatings(RECRUIT, false, "pro"), true);
+		assert.strictEqual(exemptFromCoarseRatings(PRO, false, "pro"), false);
+		assert.strictEqual(exemptFromCoarseRatings(PRO, false, "college"), true);
+		assert.strictEqual(
+			exemptFromCoarseRatings(SCHOOL, false, "college"),
+			false,
+		);
+		assert.strictEqual(exemptFromCoarseRatings(SCHOOL, false, "both"), false);
+	});
+
+	test("a pro's rows before his draft year are his school seasons", () => {
+		assert.strictEqual(ratingsRowLevel(PRO, 2019, 2020), "college");
+		assert.strictEqual(ratingsRowLevel(PRO, 2020, 2020), "pro");
+		assert.strictEqual(ratingsRowLevel(PRO, 2019, undefined), "pro");
+		assert.strictEqual(ratingsRowLevel(SCHOOL, 2030, 2020), "college");
+		assert.strictEqual(
+			proRatingsFrom({ school: {}, draft: { year: 2020 } }),
+			2020,
+		);
+		assert.strictEqual(proRatingsFrom({ draft: { year: 2020 } }), undefined);
+	});
+
+	test("comparisons follow the level of the season shown", () => {
+		// Pro only: his school season is exact, his pro season coarse.
+		assert.strictEqual(
+			comparisonEntryExact(PRO, 2020, 2019, false, "pro", 2020),
+			true,
+		);
+		assert.strictEqual(
+			comparisonEntryExact(PRO, 2020, 2021, false, "pro", 2020),
+			false,
+		);
+		// A career with both levels is exact only if neither is covered.
+		assert.strictEqual(
+			comparisonEntryExact(PRO, 2020, "career", false, "college", 2020),
+			false,
+		);
+		assert.strictEqual(
+			comparisonEntryExact(PRO, 2020, "career", false, "college"),
+			true,
+		);
+		assert.strictEqual(
+			comparisonEntryExact(SCHOOL, 2030, "career", false, "pro"),
+			true,
+		);
+	});
+
+	test("without the college level everything is covered", () => {
+		assert.strictEqual(shownCoarseLevel(false, "college"), "both");
+		assert.strictEqual(shownCoarseLevel(true, "college"), "college");
+		assert.strictEqual(coarseAtLevel("both", "college"), true);
+		assert.strictEqual(coarseAtLevel("pro", "college"), false);
 	});
 });

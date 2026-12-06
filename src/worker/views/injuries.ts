@@ -1,3 +1,4 @@
+import { coarseLevel } from "../util/proCollege.ts";
 import { PHASE } from "../../common/constants.ts";
 import { g } from "../util/index.ts";
 import { defineView } from "../util/defineView.ts";
@@ -87,7 +88,10 @@ export default defineView({
 				: undefined;
 			const drops = (p: (typeof players)[number], index: number) => {
 				const raw = rawPlayers?.get(p.pid);
-				if (raw && !exemptFromCoarseRatings(raw.tid, exceptProspects)) {
+				if (
+					raw &&
+					!exemptFromCoarseRatings(raw.tid, exceptProspects, coarseLevel())
+				) {
 					return coarsenInjuryDrops(raw, index, { fuzz: true });
 				}
 				const injury = p.injuries[index];

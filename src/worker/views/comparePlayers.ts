@@ -1,3 +1,4 @@
+import { coarseLevel } from "../util/proCollege.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { PLAYER, RATINGS } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
@@ -23,6 +24,7 @@ import {
 	coarsenRating,
 	coarsenRatingsRow,
 	comparisonEntryExact,
+	proRatingsFrom,
 } from "../../common/coarsenRating.ts";
 import { player } from "../core/index.ts";
 import { schoolTid, isCollegeTid } from "../../common/college.ts";
@@ -569,6 +571,8 @@ export default defineView({
 						pRaw.draft.year,
 						season,
 						g.get("hideRatingsOnesDigitExceptProspects"),
+						coarseLevel(),
+						proRatingsFrom(pRaw),
 					),
 				);
 				players.push({

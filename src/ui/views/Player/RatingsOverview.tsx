@@ -15,6 +15,7 @@ export const RatingsOverview = ({
 	season,
 	tid,
 	draftYear,
+	proFrom,
 }: {
 	ratings: any[];
 	season?: number;
@@ -24,6 +25,8 @@ export const RatingsOverview = ({
 	// Which of his seasons were prospect seasons. The exemption survives being
 	// drafted, so it's the ROW on screen that decides, not the player.
 	draftYear?: number;
+	// Where his pro rows start, if he went to a school.
+	proFrom?: number;
 }) => {
 	let currentSeason;
 	if (season === undefined) {
@@ -36,7 +39,12 @@ export const RatingsOverview = ({
 
 	// (A retired career comes back at full resolution, so its colour scale is
 	// the 0-100 one.)
-	const coarse = ratingsAreCoarse(tid, currentSeason?.season, draftYear);
+	const coarse = ratingsAreCoarse(
+		tid,
+		currentSeason?.season,
+		draftYear,
+		proFrom,
+	);
 
 	// A rookie's progs are everyone else's progs: what the tens digit did across
 	// the year flip. The wrinkle is that his draft-year row is shown exact (68)
@@ -50,7 +58,7 @@ export const RatingsOverview = ({
 	const previousCoarse =
 		previous === undefined
 			? coarse
-			: ratingsAreCoarse(tid, previous.season, draftYear);
+			: ratingsAreCoarse(tid, previous.season, draftYear, proFrom);
 
 	const change = (rating: string) => {
 		if (previous === undefined) {

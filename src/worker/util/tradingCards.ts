@@ -1,3 +1,5 @@
+import { tidRatingsLevel } from "../../common/coarsenRating.ts";
+import { coarseRatingsAt } from "./proCollege.ts";
 import type { Player } from "../../common/types.ts";
 import type {
 	CardStatRow,
@@ -458,7 +460,7 @@ const buildCards = async (
 	// him as of a season he played, so no retired-player exception either.
 	const ratingsHidden =
 		(g.get("challengeNoRatings") && raw.tid !== g.get("userTid")) ||
-		g.get("hideRatingsOnesDigit");
+		coarseRatingsAt(tidRatingsLevel(raw.tid));
 	const draft = raw.draft
 		? {
 				year: raw.draft.year,

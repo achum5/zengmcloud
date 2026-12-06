@@ -1,3 +1,4 @@
+import { coarseRatingsAt } from "../../util/proCollege.ts";
 import { PHASE, PHASE_TEXT, PLAYER } from "../../../common/constants.ts";
 import { helpers } from "../../../common/helpers.ts";
 import { g } from "../../util/index.ts";
@@ -135,7 +136,8 @@ const displayRating = (
 	if (g.get("challengeNoRatings")) {
 		return undefined;
 	}
-	if (!g.get("hideRatingsOnesDigit")) {
+	// (These are all pro players: free agents, re-signings, the draft.)
+	if (!coarseRatingsAt("pro")) {
 		return value;
 	}
 	if (prospect && g.get("hideRatingsOnesDigitExceptProspects")) {
@@ -163,7 +165,11 @@ const ratingPair = (
 
 // Is this player spared the coarsening because he's still an undrafted prospect?
 const isProspect = (p: any): boolean =>
-	exemptFromCoarseRatings(p?.tid, g.get("hideRatingsOnesDigitExceptProspects"));
+	exemptFromCoarseRatings(
+		p?.tid,
+		g.get("hideRatingsOnesDigitExceptProspects"),
+		"both",
+	);
 
 // The current best available free agents, as "Name (ovr/pot)" lines.
 const topFreeAgentsText = async (): Promise<string> => {

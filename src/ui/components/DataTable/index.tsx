@@ -1,3 +1,4 @@
+import { useCoarseRatingsHere } from "../../util/coarseLevel.ts";
 import clsx, { type ClassValue } from "clsx";
 import { csvFormatRows } from "d3-dsv";
 import {
@@ -32,7 +33,6 @@ import { useStickyXX } from "./useStickyXX.ts";
 import { useDataTableState } from "./useDataTableState.ts";
 import { processRows } from "./processRows.ts";
 import { useBulkSelectRows, type SelectedRows } from "./useBulkSelectRows.ts";
-import { useLocal } from "../../util/local.ts";
 import { BulkActions, type BulkAction } from "./BulkActions.tsx";
 import {
 	DraggableRow,
@@ -250,7 +250,8 @@ export const DataTable = <Type extends MetadataType = undefined>({
 		}
 	}
 
-	const { hideRatingsOnesDigit } = useLocal(["hideRatingsOnesDigit"]);
+	// (On this page's side: coarse ratings can cover pro or college only.)
+	const hideRatingsOnesDigit = useCoarseRatingsHere();
 
 	const hideAllControlsBool = !!hideAllControls;
 	const { state, setStatePartial, resetState } = useDataTableState({

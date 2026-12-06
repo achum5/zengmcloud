@@ -1,3 +1,5 @@
+import { coarseAtLevel } from "../../common/coarsenRating.ts";
+import { useCoarseLevel } from "../util/coarseLevel.ts";
 import { useState, type ReactNode } from "react";
 import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
@@ -90,6 +92,7 @@ const PowerRankings = ({
 		"userSid",
 		"userTid",
 	]);
+	const coarseLevel = useCoarseLevel();
 	const userTid = college
 		? userSid === undefined
 			? undefined
@@ -97,8 +100,11 @@ const PowerRankings = ({
 		: proUserTid;
 
 	// Coarse ratings: floor team ratings to the tens digit for display.
+	const coarseHere =
+		hideRatingsOnesDigit &&
+		coarseAtLevel(coarseLevel, college ? "college" : "pro");
 	const coarseOvr = (value: number) =>
-		hideRatingsOnesDigit ? Math.floor(value / 10) : value;
+		coarseHere ? Math.floor(value / 10) : value;
 
 	// Team ratings can be hidden by the challenge setting, or by the broader
 	// "no visible player ratings" one (a team rating is just its players').

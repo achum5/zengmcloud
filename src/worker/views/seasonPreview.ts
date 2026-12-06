@@ -1,3 +1,4 @@
+import { coarseRatingsAt } from "../util/proCollege.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import { defineView } from "../util/defineView.ts";
@@ -316,7 +317,8 @@ export default defineView({
 
 			// Everything above ranked on the true ratings; from here on they're only
 			// looked at, so round them the way the league displays them.
-			const coarse = g.get("hideRatingsOnesDigit");
+			// (By the page's level: last season's college players can be pros now.)
+			const coarse = coarseRatingsAt(level);
 			const forDisplay = <T extends { ratings: any }>(list: T[]): T[] =>
 				coarse
 					? list.map((p) =>
@@ -324,6 +326,7 @@ export default defineView({
 								p,
 								RATINGS,
 								g.get("hideRatingsOnesDigitExceptProspects"),
+								"both",
 							),
 						)
 					: list;

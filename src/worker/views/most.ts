@@ -26,7 +26,11 @@ import {
 } from "../../common/coarsenRating.ts";
 import { formatPlayerAwardName } from "../../common/awards.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { proCollege, proRatingsOnly } from "../util/proCollege.ts";
+import {
+	coarseRatingsAt,
+	proCollege,
+	proRatingsOnly,
+} from "../util/proCollege.ts";
 import { isSchoolTid, schoolTid, isCollegeTid } from "../../common/college.ts";
 import { collegeCareers } from "../core/collegeLevel/career.ts";
 import { NUM_GAMES as COLLEGE_SEASON_GAMES } from "../core/collegeLevel/schedule.ts";
@@ -335,7 +339,7 @@ const getMostXPlayers = async ({
 	// Every sortParams tiebreak reads most.extra.ovr, so this has to come after
 	// the ordering - coarsening first would tie a whole decade together and make
 	// the tiebreak meaningless.
-	const coarsenMost = g.get("hideRatingsOnesDigit");
+	const coarsenMost = coarseRatingsAt(college ? "college" : "pro");
 	const ranked = [];
 	for (const [i, p] of ordered.entries()) {
 		const most = after ? await after(p.most) : p.most;

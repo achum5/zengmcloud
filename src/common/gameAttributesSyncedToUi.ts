@@ -20,6 +20,7 @@ export const gameAttributesSyncedToUi = [
 	"leagueLogo",
 	"hideRatingsOnesDigit",
 	"hideRatingsOnesDigitExceptProspects",
+	"hideRatingsOnesDigitLevel",
 	"hideTeamRatings",
 	"teamRatingsDelaySeasons",
 	"homeCourtAdvantage",

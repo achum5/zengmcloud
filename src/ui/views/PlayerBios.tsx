@@ -185,9 +185,11 @@ const PlayerBios = ({
 			},
 			// Same mix as Player Ratings: undrafted prospects keep their exact Ovr
 			// and Pot while everyone else shows a tens digit.
+			// (The page's level decides the rest: the table is coarse or not.)
 			coarseExempt: exemptFromCoarseRatings(
 				p.tid,
 				hideRatingsOnesDigitExceptProspects,
+				"both",
 			),
 			data: college
 				? [

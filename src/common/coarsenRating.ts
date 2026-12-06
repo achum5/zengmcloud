@@ -18,6 +18,47 @@ const UNDRAFTED_TIDS = new Set([-2, -4, -5]);
 // number's worth of code.
 const RETIRED_TID = -3;
 
+// Which level(s) a league with the college level shows coarse: pro players,
+// college players, or both. A league without it is all pro, so "both".
+export type CoarseRatingsLevel = "both" | "pro" | "college";
+export type RatingsLevel = "pro" | "college";
+export const shownCoarseLevel = (
+	collegeLevel: boolean | undefined,
+	level: CoarseRatingsLevel | undefined,
+): CoarseRatingsLevel => (collegeLevel ? (level ?? "both") : "both");
+export const coarseAtLevel = (
+	level: CoarseRatingsLevel,
+	at: RatingsLevel,
+): boolean => level === "both" || level === at;
+
+// common/college.ts's SCHOOL_TID_OFFSET and PLAYER.COLLEGE, written out for
+// the same reason as RETIRED_TID.
+const SCHOOL_TID_OFFSET = 100000;
+const COLLEGE_TID = -9;
+export const tidRatingsLevel = (tid: number | undefined): RatingsLevel =>
+	tid !== undefined && (tid === COLLEGE_TID || tid >= SCHOOL_TID_OFFSET)
+		? "college"
+		: "pro";
+
+// The season a college-level player's pro rows start at (his draft row, as a
+// prospect's): rows before it are his school seasons. undefined for a player
+// who never went to a school.
+export const proRatingsFrom = (p: {
+	school?: unknown;
+	draft: { year: number };
+}): number | undefined => (p.school ? p.draft.year : undefined);
+
+// The level one of his ratings rows is at.
+export const ratingsRowLevel = (
+	tid: number | undefined,
+	season: number | undefined,
+	proFrom: number | undefined,
+): RatingsLevel =>
+	tidRatingsLevel(tid) === "college" ||
+	(proFrom !== undefined && season !== undefined && season < proFrom)
+		? "college"
+		: "pro";
+
 // Is this player spared the coarse display RIGHT NOW?
 //
 // Two ways in. An undrafted prospect, when the "prospects exempt" option is on -
@@ -30,14 +71,21 @@ const RETIRED_TID = -3;
 // hide. In a list he shares a column with active players' tens digits, so a
 // table marks his row exempt (DataTable's `coarseExempt`) and sorts it by the
 // decade it would have shown, the way it already does a prospect's.
+//
+// And a player at a level the league doesn't show coarse (pro only, or college
+// only), by where he is now.
 export const exemptFromCoarseRatings = (
 	tid: number | undefined,
 	exceptProspects: boolean,
+	level: CoarseRatingsLevel,
 ): boolean => {
 	if (tid === undefined) {
 		return false;
 	}
 	if (tid === RETIRED_TID) {
+		return true;
+	}
+	if (!coarseAtLevel(level, tidRatingsLevel(tid))) {
 		return true;
 	}
 	return exceptProspects && UNDRAFTED_TIDS.has(tid);
@@ -75,15 +123,32 @@ export const prospectRatingsSeason = (
 // prospect season (that same report, after the fact). An active player's pro
 // season - or his career, which contains pro seasons - is exactly what the
 // coarse mode exists to hide.
+//
+// A season at a level the league doesn't show coarse is exact too; a career
+// is exact only if every level in it is.
 export const comparisonEntryExact = (
 	tid: number | undefined,
 	draftYear: number | undefined,
 	season: number | "career",
 	exceptProspects: boolean,
+	level: CoarseRatingsLevel,
+	proFrom?: number,
 ): boolean =>
-	exemptFromCoarseRatings(tid, exceptProspects) ||
-	(season !== "career" &&
-		prospectRatingsSeason(draftYear, season, exceptProspects));
+	exemptFromCoarseRatings(tid, exceptProspects, "both") ||
+	(season === "career"
+		? careerLevels(tid, proFrom).every((at) => !coarseAtLevel(level, at))
+		: !coarseAtLevel(level, ratingsRowLevel(tid, season, proFrom)) ||
+			prospectRatingsSeason(draftYear, season, exceptProspects));
+
+const careerLevels = (
+	tid: number | undefined,
+	proFrom: number | undefined,
+): RatingsLevel[] =>
+	tidRatingsLevel(tid) === "college"
+		? ["college"]
+		: proFrom !== undefined
+			? ["college", "pro"]
+			: ["pro"];
 
 // The change to show alongside a coarsened rating. It has to be the difference
 // of the two DISPLAYED values, or a 56 -> 58 bump reads as "5 (+2)".
@@ -212,9 +277,11 @@ export const coarsenPlayerForDisplay = <T extends Record<string, any>>(
 	ratings: readonly string[],
 	// The "prospects exempt" option. Requires `tid` to have been requested -
 	// which a retired player's exemption needs as well.
-	exceptProspects = false,
+	exceptProspects: boolean,
+	// The level(s) shown coarse, by where he is now (tid).
+	level: CoarseRatingsLevel,
 ): T => {
-	if (exemptFromCoarseRatings(p.tid, exceptProspects)) {
+	if (exemptFromCoarseRatings(p.tid, exceptProspects, level)) {
 		return p;
 	}
 	const out: Record<string, any> = { ...p };

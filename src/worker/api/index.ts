@@ -1,3 +1,4 @@
+import { coarseLevel, coarseRatingsAt } from "../util/proCollege.ts";
 import { placeCollegePlayer } from "../core/collegeLevel/players.ts";
 import { playThroughCalendar } from "../core/game/classicDays.ts";
 import { getTeamDay, getTeamDayScene } from "../util/teamDay.ts";
@@ -94,6 +95,8 @@ import {
 	coarsenPlayerForDisplay,
 	exemptFromCoarseRatings,
 	prospectRatingsSeason,
+	proRatingsFrom,
+	ratingsRowLevel,
 } from "../../common/coarsenRating.ts";
 import {
 	achievement,
@@ -2977,6 +2980,7 @@ const getNegotiationProps = async (pid: number) => {
 			p,
 			["ovr", "pot"],
 			g.get("hideRatingsOnesDigitExceptProspects"),
+			coarseLevel(),
 		);
 	}
 
@@ -4686,8 +4690,10 @@ const ratingsStatsPopoverInfo = async ({
 	// number green. One source of truth so the two can't drift again.
 	const exceptProspects = g.get("hideRatingsOnesDigitExceptProspects");
 	const coarseRatings =
-		g.get("hideRatingsOnesDigit") &&
-		!exemptFromCoarseRatings(p.tid, exceptProspects) &&
+		coarseRatingsAt(
+			ratingsRowLevel(p.tid, ratingsRow?.season, proRatingsFrom(p)),
+		) &&
+		!exemptFromCoarseRatings(p.tid, exceptProspects, "both") &&
 		!prospectRatingsSeason(p.draft.year, ratingsRow?.season, exceptProspects);
 
 	return {

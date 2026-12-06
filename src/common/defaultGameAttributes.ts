@@ -679,6 +679,7 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	challengeNoRatings: false,
 	hideRatingsOnesDigit: false, // display-only: show ratings floored to the tens digit (56 -> 5)
 	hideRatingsOnesDigitExceptProspects: false, // display-only: undrafted prospects keep their exact ratings
+	hideRatingsOnesDigitLevel: "both", // with the college level: coarse for pro players, college players, or both
 	hideTeamRatings: false, // display-only: hide team overall ratings (trades show the change instead)
 	teamRatingsDelaySeasons: 0, // display-only: when team ratings are hidden, show each team's rating from N seasons ago instead (0 = keep them hidden)
 	challengeNoTrades: false,

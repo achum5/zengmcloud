@@ -1,3 +1,5 @@
+import { coarseAtLevel } from "../../common/coarsenRating.ts";
+import { useCoarseLevel } from "../util/coarseLevel.ts";
 import clsx from "clsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
@@ -133,10 +135,13 @@ const TeamList = ({
 	season: number;
 	userTid: number;
 }) => {
-	const { hideRatingsOnesDigit, hideTeamRatings } = useLocal([
+	const { hideRatingsOnesDigit: coarseOn, hideTeamRatings } = useLocal([
 		"hideRatingsOnesDigit",
 		"hideTeamRatings",
 	]);
+	const coarseLevel = useCoarseLevel();
+	const hideRatingsOnesDigit =
+		coarseOn && coarseAtLevel(coarseLevel, college ? "college" : "pro");
 
 	if (teams.length === 0) {
 		return <p>None</p>;

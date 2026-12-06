@@ -1238,6 +1238,8 @@ export type GameAttributesLeague = {
 	challengeNoRatings: boolean;
 	hideRatingsOnesDigit: boolean;
 	hideRatingsOnesDigitExceptProspects: boolean;
+	// With the college level: which level(s) the coarse ratings cover.
+	hideRatingsOnesDigitLevel: "both" | "pro" | "college";
 	hideTeamRatings: boolean;
 	teamRatingsDelaySeasons: number;
 	challengeNoTrades: boolean;
@@ -3218,9 +3220,8 @@ type PlayerFormatOptionValue<
 	Key extends keyof PlayerFormatOptions,
 	Default,
 > = Key extends keyof Options
-	?
-			| Exclude<Options[Key], undefined>
-			| (undefined extends Options[Key] ? Default : never)
+	? | Exclude<Options[Key], undefined>
+		| (undefined extends Options[Key] ? Default : never)
 	: Default;
 
 type PlayerFilteredWithSeasonType<
