@@ -1443,6 +1443,13 @@ export const prepGpu = (
 			);
 			gl.depthFunc(endsBack ? gl.LEQUAL : gl.ALWAYS);
 			gl.depthMask(!endsBack);
+			// (Tested, it is still over the bowl's own floor where that lies
+			// level with it - a gym's, Cameron Indoor's, its wood out to the
+			// walls under the court too - nudged that little nearer.)
+			if (endsBack) {
+				gl.enable(gl.POLYGON_OFFSET_FILL);
+				gl.polygonOffset(-2, -8);
+			}
 			gl.useProgram(sc.flat.p);
 			gl.uniformMatrix4fv(sc.flat.u("uM"), false, m);
 			gl.uniform1i(sc.flat.u("uPic"), 0);
@@ -1492,6 +1499,7 @@ export const prepGpu = (
 				floorFan(sc, corner);
 				gl.disable(gl.BLEND);
 			}
+			gl.disable(gl.POLYGON_OFFSET_FILL);
 		}
 		gl.depthFunc(gl.LEQUAL);
 		gl.depthMask(true);
