@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1110,
+		date: "2026-12-06",
+		text: "The Save/Cancel bar at the bottom of League Settings (and other settings forms) now sits just above the scores bar instead of hiding under it, open or collapsed.",
+	},
+	{
 		n: 1109,
 		date: "2026-12-06",
 		text: "College: if you don't coach a school, you now follow one, like spectator mode follows a team. The first time you open the College side it asks which school (Tools > Switch School changes it, or lets you coach it). Its games fill the scores bar, its news pops up, it's highlighted on every list, and the college dashboard is its page. In shared and online leagues each device follows its own school.",

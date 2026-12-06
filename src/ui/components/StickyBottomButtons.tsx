@@ -15,10 +15,8 @@ export const StickyBottomButtons = ({
 	if (isInsideModal) {
 		bottom = -15;
 	} else {
-		bottom = 0;
-		if (stickyFooterAd) {
-			bottom += MOBILE_AD_BOTTOM_MARGIN;
-		}
+		// Stand on the league ticker rather than slide under it.
+		bottom = `calc(${stickyFooterAd ? MOBILE_AD_BOTTOM_MARGIN : 0}px + var(--league-ticker-space, 0px))`;
 	}
 
 	return (

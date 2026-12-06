@@ -5557,6 +5557,19 @@ body.has-league-ticker-collapsed .sidebar-inner {
 	);
 }
 
+// What the bar takes off the bottom of the window, for things stuck to the
+// bottom (the save/cancel bar of a form, the multi-team switcher) to stand on.
+body.has-league-ticker {
+	--league-ticker-space: calc(
+		#{$league-ticker-height} + env(safe-area-inset-bottom, 0px)
+	);
+}
+body.has-league-ticker-collapsed {
+	--league-ticker-space: calc(
+		#{$league-ticker-collapsed-height} + env(safe-area-inset-bottom, 0px)
+	);
+}
+
 // Spin Streak: a slot machine in BBGM colors. Three reels land on season,
 // player and category; three answer tiles below; a shot-clock bar between.
 .spin-machine {

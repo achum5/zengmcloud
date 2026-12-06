@@ -64,10 +64,8 @@ export const MultiTeamMenu = () => {
 		}
 	};
 
-	let bottom = 0;
-	if (state.stickyFooterAd) {
-		bottom += MOBILE_AD_BOTTOM_MARGIN;
-	}
+	// Above the league ticker rather than under it.
+	const bottom = `calc(${state.stickyFooterAd ? MOBILE_AD_BOTTOM_MARGIN : 0}px + var(--league-ticker-space, 0px))`;
 
 	return (
 		<div className="multi-team-menu d-flex align-items-end" style={{ bottom }}>
