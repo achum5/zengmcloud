@@ -1690,10 +1690,9 @@ const signalOf = (
 // Hung on the rim this far (see onRim): his hands hooked over it.
 const HOOK_ON = 0.5;
 // Hands clasped with another man's, from when to when, and which: a dap's
-// right hand (or a handshake's); both, pulling a man up off the floor or being pulled up.
+// right hand; both, pulling a man up off the floor or being pulled up.
 const CLASP = new Map<string, readonly [number, number, "R" | "RL"]>([
 	["dap", [0.28, 0.78, "R"]],
-	["shake", [0.28, 0.8, "R"]],
 	["dapPat", [0.28, 0.78, "R"]],
 	["dapHug", [0.14, 0.86, "R"]],
 	["helpUp", [0.2, 0.82, "RL"]],

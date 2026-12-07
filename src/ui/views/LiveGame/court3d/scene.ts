@@ -4417,7 +4417,7 @@ export const arenaAim = (
 	tl: CourtTimeline,
 	t: number,
 	narrow: boolean,
-): { shot: Shot; rig: Rig; close?: boolean; focus?: number[] } | undefined => {
+): { shot: Shot; rig: Rig } | undefined => {
 	const s = arenaShotAt(tl, t);
 	if (!s) {
 		return undefined;
@@ -4426,33 +4426,8 @@ export const arenaAim = (
 	// by then, and held there.)
 	const t1 = Math.min(s.t1, tl.end);
 	const u = Math.min(1, Math.max(0, (t - s.t0) / Math.max(1, t1 - s.t0)));
-	// The game's opening tip (see director.ts tipDap): in close on the two
-	// jumping it as they dap up, low from the near side on a long lens, the
-	// official with the ball behind them - pushing slowly in; then high over
-	// the middle of the floor, in on the circle, easing out for the toss.
-	if (s.kind === "dap") {
-		const k = u * u * (3 - 2 * u);
-		const mid = COURT_W / 2;
-		return {
-			shot: {
-				x: mid,
-				y: COURT_H / 2 + 2.6,
-				z: 5,
-				width: (narrow ? 8.5 : 10.5) - 1.5 * k,
-			},
-			// (Straight across the floor at them, through the gap the two
-			// teams leave round the near side of the circle.)
-			rig: {
-				back: 0,
-				high: 0,
-				slide: 0,
-				upright: false,
-				at: { x: mid + 0.3 - 0.6 * k, y: COURT_H + 3, z: 4.8 },
-			},
-			close: true,
-			...(s.pids ? { focus: s.pids } : {}),
-		};
-	}
+	// The game's opening tip: high over the middle of the floor, in on the
+	// circle, easing out for the toss.
 	if (s.kind === "circle") {
 		return {
 			shot: {
@@ -4505,7 +4480,7 @@ export const arenaKindAt = (
 	if (!s) {
 		return undefined;
 	}
-	if (s.kind === "dap" || s.kind === "circle") {
+	if (s.kind === "circle") {
 		return "tip";
 	}
 	if (s.kind !== "wide") {

@@ -1256,7 +1256,6 @@ const refTargets = (tl: CourtTimeline, t: number): [Pt, Pt, Pt] => {
 	if (
 		(shot &&
 			shot !== tl.shots[0] &&
-			shot.kind !== "dap" &&
 			shot.kind !== "circle" &&
 			beat?.type !== "gameOver") ||
 		(beat?.type === "timeout" && t >= beat.actionStart)
@@ -1309,9 +1308,7 @@ const refTargets = (tl: CourtTimeline, t: number): [Pt, Pt, Pt] => {
 		if (toss && t < toss.t + 150) {
 			// Out to the circle once they are there and the ball is coming
 			// out to him.
-			// (The game's opening tip: out there with it from the first, the
-			// two jumping it shaking hands in front of him - see director.ts
-			// tipDap.)
+			// (The game's opening tip: out there with it from the first.)
 			const sent =
 				beat === tl.beats[0] ? undefined : tossBallSent(tl, beat.preStart);
 			const out: [Pt, Pt, Pt] = [

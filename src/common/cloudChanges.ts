@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1185,
+		date: "2026-12-07",
+		text: "3D games: the two big men no longer meet at center court for a handshake and a close-up before the opening tip. They walk straight to the circle and the ball goes up, about 3 seconds sooner.",
+	},
+	{
 		n: 1184,
 		date: "2026-12-07",
 		text: "College: the Projected Bracket is now part of the national Tournament page instead of its own page. Until the field is picked, the Tournament page shows the latest projection (pick an older one beside the season), with Seed List, Bubble and Conferences tabs and the Full Bracket. Once the field is set, it's the real bracket.",
