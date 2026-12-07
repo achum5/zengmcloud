@@ -43,6 +43,8 @@ type Team = {
 	// A school's Top 25 rank (going into the game, for one played), on the
 	// college level, and its conference record.
 	rank?: number;
+	// Its seed in a college tournament game, shown in the rank's place.
+	seed?: number;
 	wonConf?: number;
 	lostConf?: number;
 
@@ -525,7 +527,7 @@ export const ScoreBox = memo(
 													.{" "}
 												</span>
 											) : (
-												<RankTag rank={rank} />
+												<RankTag rank={rank} seed={t.seed} />
 											)}
 											{t.tid < 0 ? (
 												// (An event opponent still to be decided.)

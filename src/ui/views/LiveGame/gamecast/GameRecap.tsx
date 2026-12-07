@@ -8,7 +8,7 @@
 import { getPeriodName } from "../../../../common/getPeriodName.ts";
 import { RankTag } from "../../../components/SchoolRank.tsx";
 import clsx from "clsx";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { helpers } from "../../../util/helpers.ts";
 import { toWorker } from "../../../util/toWorker.ts";
 import { realtimeUpdate } from "../../../util/realtimeUpdate.ts";
@@ -200,7 +200,7 @@ const HeaderTeam = ({
 		<div className={clsx("recap-team", { "recap-team-right": right })}>
 			{link(<Logo t={t} size={64} />, "recap-team-logo")}
 			<div className="recap-team-name">
-				<RankTag rank={t.rank} />
+				<RankTag rank={t.rank} seed={t.seed} />
 				{link(
 					<>
 						{t.region} {t.name}
@@ -402,7 +402,7 @@ const PhoneTeam = ({
 			<Logo t={t} size={34} />
 			<div className="recap-phone-text">
 				<div className="fw-bold lh-1">
-					<RankTag rank={t.rank} />
+					<RankTag rank={t.rank} seed={t.seed} />
 					{t.abbrev}
 				</div>
 				<div className={clsx("recap-score", { won })}>{t.pts}</div>
@@ -768,12 +768,12 @@ const RecapHeader = ({
 	const winner =
 		home.pts > away.pts ? home.tid : away.pts > home.pts ? away.tid : undefined;
 	const season = boxScore.season;
-	const series = seriesLine(
-		boxScore.gamecast,
-		!!boxScore.playoffs,
-		[away, home],
-		true,
-	);
+	// (A college tournament game: its tournament, region and round.)
+	const tourney: string | undefined =
+		typeof boxScore.tourney === "string" ? boxScore.tourney : undefined;
+	const series =
+		tourney ??
+		seriesLine(boxScore.gamecast, !!boxScore.playoffs, [away, home], true);
 	const gameDay: number | undefined =
 		typeof boxScore.day === "number" && !boxScore.exhibition
 			? boxScore.day
@@ -788,7 +788,12 @@ const RecapHeader = ({
 		!!boxScore.teams[1]?.playoffs;
 	// (To the bracket.)
 	const seriesLink = series ? (
-		<a className="recap-series" href={helpers.leagueUrl(["playoffs", season])}>
+		<a
+			className="recap-series"
+			href={helpers.leagueUrl(
+				tourney ? ["playoffs", season, "college"] : ["playoffs", season],
+			)}
+		>
 			{series}
 		</a>
 	) : null;
@@ -806,7 +811,7 @@ const RecapHeader = ({
 						// schedule), and in the playoffs BBGM's own "DAL leads series
 						// 1-0" by it (the team to its page, the record to the bracket).
 						tag={
-							tagDay !== undefined || inSeries ? (
+							tagDay !== undefined || inSeries || tourney ? (
 								<span>
 									{tagDay !== undefined ? (
 										<a
@@ -822,9 +827,32 @@ const RecapHeader = ({
 												: `${season} Day ${tagDay}`}
 										</a>
 									) : null}
-									{tagDay !== undefined && inSeries ? (
+									{tagDay !== undefined && (inSeries || tourney) ? (
 										<span className="mb-tag-dot"> · </span>
 									) : null}
+									{/* (The tournament, then its region and round: on a
+									    phone, each on a line of its own.) */}
+									{tourney
+										? tourney.split(" · ").map((part, i, parts) =>
+												i > 1 ? null : (
+													<Fragment key={i}>
+														{i > 0 ? (
+															<span className="mb-tag-dot"> · </span>
+														) : null}
+														<a
+															className="mb-tag-part"
+															href={helpers.leagueUrl([
+																"playoffs",
+																season,
+																"college",
+															])}
+														>
+															{i === 0 ? part : parts.slice(1).join(" · ")}
+														</a>
+													</Fragment>
+												),
+											)
+										: null}
 									{inSeries ? (
 										<span className="mb-tag-part">
 											<PlayoffRecord

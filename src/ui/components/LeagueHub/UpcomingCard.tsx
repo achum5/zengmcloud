@@ -15,6 +15,7 @@ import {
 	SeriesTag,
 	seriesUrl,
 	Side,
+	tourneyUrl,
 	useBrand,
 	type PhonePlayer,
 } from "./GameCard.tsx";
@@ -41,6 +42,8 @@ export type UpcomingCardTeam = {
 	playoffs?: { seed: number; won?: number };
 	// A school's place in the Top 25 (the college Daily Schedule).
 	rank?: number;
+	// Its seed in a college tournament game, in the rank's place.
+	seed?: number;
 	// And its conference record.
 	wonConf?: number;
 	lostConf?: number;
@@ -55,6 +58,9 @@ export type UpcomingCardGame = {
 	// A college game's: the favorite's chance to win, in percent.
 	winProb?: number;
 	national?: NationalTagType;
+	// A college tournament game's tournament, region and round
+	// (collegeLevel/tourneyGames.ts).
+	tourney?: string;
 	// A playoff game's: the wins its series takes.
 	numGamesToWinSeries?: number;
 	// A playoff game on the round's plan, not yet on the schedule: its number
@@ -110,7 +116,7 @@ const UpcomingWords = ({
 			href={teamUrl(t, brand.abbrev, season)}
 		>
 			<div className="lh-gc-region">
-				<RankTag rank={t.rank} />
+				<RankTag rank={t.rank} seed={t.seed} />
 				{brand.region}
 			</div>
 			<div
@@ -246,21 +252,23 @@ export const UpcomingCard = ({
 	const homeBrand = useBrand(home);
 	const awayBrand = useBrand(away);
 	const line = spreadLine(game.spread, homeBrand.abbrev, awayBrand.abbrev);
-	const series: [string, string | undefined] | undefined = game.planned
-		? game.planned.number !== undefined
-			? [
-					`Game ${game.planned.number}`,
-					game.planned.ifNecessary ? "If necessary" : undefined,
-				]
-			: undefined
-		: home.playoffs?.won !== undefined && away.playoffs?.won !== undefined
-			? seriesLine({
-					won: [home.playoffs.won, away.playoffs.won],
-					abbrevs: [homeBrand.abbrev, awayBrand.abbrev],
-					toWin: game.numGamesToWinSeries,
-					upcoming: true,
-				})
-			: undefined;
+	const series: [string, string | undefined] | undefined = game.tourney
+		? [game.tourney, undefined]
+		: game.planned
+			? game.planned.number !== undefined
+				? [
+						`Game ${game.planned.number}`,
+						game.planned.ifNecessary ? "If necessary" : undefined,
+					]
+				: undefined
+			: home.playoffs?.won !== undefined && away.playoffs?.won !== undefined
+				? seriesLine({
+						won: [home.playoffs.won, away.playoffs.won],
+						abbrevs: [homeBrand.abbrev, awayBrand.abbrev],
+						toWin: game.numGamesToWinSeries,
+						upcoming: true,
+					})
+				: undefined;
 	const hasTotal = game.total !== undefined;
 	// Over the line, its network; with no line at all, when it is.
 	const heading = game.national ? (
@@ -290,6 +298,7 @@ export const UpcomingCard = ({
 							"lh-gc-card",
 							actions && "lh-gc-has-acts",
 							series && "lh-gc-has-series",
+							game.tourney && "lh-gc-has-tourney",
 						)}
 						style={halves}
 					>
@@ -313,14 +322,17 @@ export const UpcomingCard = ({
 							<SeriesTag
 								text={series[1] ? `${series[0]} · ${series[1]}` : series[0]}
 								href={
-									seriesLink
-										? seriesUrl(
-												season,
-												{ tid: home.tid, abbrev: homeBrand.abbrev },
-												{ tid: away.tid, abbrev: awayBrand.abbrev },
-											)
-										: undefined
+									game.tourney
+										? tourneyUrl(season)
+										: seriesLink
+											? seriesUrl(
+													season,
+													{ tid: home.tid, abbrev: homeBrand.abbrev },
+													{ tid: away.tid, abbrev: awayBrand.abbrev },
+												)
+											: undefined
 								}
+								title={game.tourney ? "Bracket" : undefined}
 							/>
 						) : null}
 						<div className={clsx("lh-gc-mid", !heading && "lh-gc-mid-lines")}>

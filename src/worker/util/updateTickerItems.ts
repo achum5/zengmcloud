@@ -23,6 +23,7 @@ import type { EventBBGM, Game } from "../../common/types.ts";
 import {
 	collegeTickerGames,
 	collegeTickerMarks,
+	seedScoreItems,
 } from "../core/collegeLevel/ticker.ts";
 import {
 	eventGivesAwayLiveGame,
@@ -549,7 +550,7 @@ export const updateTickerItems = async ({ fresh = false } = {}) => {
 		const side = await collegeTickerGames();
 		if (side) {
 			schoolItems = [
-				...scoreItems(side.played),
+				...seedScoreItems(scoreItems(side.played), side.tourneys),
 				...performanceItems(side.played),
 				...side.upcoming,
 				...(await newsItems(gate, true)),

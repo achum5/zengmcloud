@@ -41,6 +41,10 @@ import {
 	shownCollegeDay,
 } from "../core/collegeLevel/proDays.ts";
 import { orderCollegeGames } from "../core/collegeLevel/ticker.ts";
+import {
+	collegeTourneyGames,
+	withTourney,
+} from "../core/collegeLevel/tourneyGames.ts";
 import type { HubTeam } from "../../ui/components/LeagueHub/hubTeams.ts";
 import { PHASE } from "../../common/constants.ts";
 import { makeResponsiveDropdownOption } from "../../common/makeResponsiveDropdownOption.tsx";
@@ -738,6 +742,17 @@ export default defineView({
 				})[] = [];
 				if (inputs.season === currentSeason && college) {
 					upcoming = await schoolUpcoming({ cid, nights: nightsOf(day) });
+				}
+				// A tournament game's: its tournament, region and round, each
+				// side's seed.
+				if (college) {
+					const tourneys = await collegeTourneyGames(inputs.season);
+					if (tourneys.size > 0) {
+						for (const [i, game] of completed.entries()) {
+							completed[i] = withTourney(game, tourneys);
+						}
+						upcoming = upcoming.map((game) => withTourney(game, tourneys));
+					}
 				} else if (inputs.season === currentSeason) {
 					// If it's the current season, get any upcoming games
 					upcoming =

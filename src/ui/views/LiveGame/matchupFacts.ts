@@ -19,8 +19,10 @@ export type MatchupTeam = {
 	tied?: number;
 	otl?: number;
 	playoffs?: { seed: number };
-	// A school's Top 25 rank going in and conference record.
+	// A school's Top 25 rank going in and conference record - and in a
+	// tournament game, its seed.
 	rank?: number;
+	seed?: number;
 	wonConf?: number;
 	lostConf?: number;
 	// An exhibition's side: the season it is from.
@@ -39,6 +41,9 @@ export type MatchupBoxScore = {
 	spread?: number;
 	gamecast?: GamecastInfo;
 	national?: NationalTag;
+	// A college tournament game's tournament, region and round
+	// (collegeLevel/tourneyGames.ts).
+	tourney?: string;
 };
 
 // The regular season's meetings so far: "CLE leads season series 2-1",
@@ -132,6 +137,10 @@ export const matchupBar = (
 	}
 	if (info?.total !== undefined) {
 		lines.push(`O/U ${info.total}`);
+	}
+	// A college tournament game: the tournament, its region and the round.
+	if (boxScore.tourney) {
+		return { kind: ofSeason(boxScore.tourney), lines };
 	}
 	if (!boxScore.playoffs) {
 		return {

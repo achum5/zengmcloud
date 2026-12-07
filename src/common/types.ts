@@ -2009,6 +2009,8 @@ type LocalStateUIGameTeam = {
 		imgURL?: string;
 	};
 	rank?: number;
+	// Its seed in a college tournament game, shown in place of its rank.
+	seed?: number;
 	playoffs?: {
 		seed: number;
 		won: number;

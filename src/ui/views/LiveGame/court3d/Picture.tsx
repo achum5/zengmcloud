@@ -123,6 +123,7 @@ export const bugTeamOf = (
 				tied?: number;
 				otl?: number;
 				rank?: number;
+				seed?: number;
 				wonConf?: number;
 				lostConf?: number;
 		  }
@@ -143,7 +144,8 @@ export const bugTeamOf = (
 			typeof bt?.won === "number" && typeof bt?.lost === "number"
 				? helpers.formatRecord({ ...bt, won: bt.won, lost: bt.lost })
 				: undefined,
-		top25: bt?.rank,
+		// (A tournament game: its seed, as the tournament's broadcasts show.)
+		top25: bt?.seed ?? bt?.rank,
 		confRecord: bt ? schoolConfRecord(bt) : undefined,
 		...standing,
 	};

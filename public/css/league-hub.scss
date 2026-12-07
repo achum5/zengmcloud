@@ -853,6 +853,10 @@
 .lh-gc-has-series .lh-gc-team {
 	padding-top: 1.15rem;
 }
+// (A tournament's tag reaches over each side's city: clear of it.)
+.lh-gc-has-tourney .lh-gc-team {
+	padding-top: 1.35rem;
+}
 .lh-gc-has-series .lh-gc-mid {
 	margin-top: 1rem;
 }
@@ -868,6 +872,10 @@
 	text-transform: uppercase;
 	color: #fff;
 	white-space: nowrap;
+	// (A long tournament's line cut short, not over the stripes.)
+	max-width: calc(100% - 5rem);
+	overflow: hidden;
+	text-overflow: ellipsis;
 	background: rgb(16 18 22 / 0.72);
 	border-radius: 0 0 0.4rem 0.4rem;
 	z-index: 3;
@@ -1341,6 +1349,9 @@
 	}
 	.lh-gc-has-series .lh-gc-team {
 		padding-top: 0.85rem;
+	}
+	.lh-gc-has-tourney .lh-gc-team {
+		padding-top: 1.05rem;
 	}
 	.lh-gc-has-series .lh-gc-mid {
 		margin-top: 0.8rem;

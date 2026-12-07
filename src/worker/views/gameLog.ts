@@ -41,6 +41,7 @@ import {
 	getSchoolGames,
 } from "../core/collegeLevel/read.ts";
 import { gameRank } from "../core/collegeLevel/ranks.ts";
+import { addTourney } from "../core/collegeLevel/tourneyGames.ts";
 import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
 
 // A COLLEGE GAME is a pro game in the games store (collegeTypes.ts
@@ -293,6 +294,11 @@ const proBoxScore = async (gid: number) => {
 		});
 	}
 	makeAbbrevsUnique(game.teams as any);
+	// A college tournament game: its tournament, region and round, each
+	// side's seed.
+	if (college) {
+		await addTourney(game as any);
+	}
 
 	const wonInd = game.won.tid === game.teams[0].tid ? 0 : 1;
 	const lostInd = wonInd === 0 ? 1 : 0;
@@ -320,6 +326,7 @@ const proBoxScore = async (gid: number) => {
 			otl: game.teams[wonInd].otl,
 			playoffs: game.teams[wonInd].playoffs,
 			rank: game.teams[wonInd].rank,
+			seed: (game.teams[wonInd] as { seed?: number }).seed,
 			wonConf: game.teams[wonInd].wonConf,
 			lostConf: game.teams[wonInd].lostConf,
 		},
@@ -336,6 +343,7 @@ const proBoxScore = async (gid: number) => {
 			otl: game.teams[lostInd].otl,
 			playoffs: game.teams[lostInd].playoffs,
 			rank: game.teams[lostInd].rank,
+			seed: (game.teams[lostInd] as { seed?: number }).seed,
 			wonConf: game.teams[lostInd].wonConf,
 			lostConf: game.teams[lostInd].lostConf,
 		},

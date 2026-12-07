@@ -1,5 +1,9 @@
 import type { CollegeConf } from "./collegeTypes.ts";
-import { REGION_NAMES } from "./collegePlayoffSeries.ts";
+import {
+	REGION_NAMES,
+	REGIONS_DOWN,
+	type CollegePlayoffSeries,
+} from "./collegePlayoffSeries.ts";
 
 // WHAT THE COLLEGE LEVEL CALLS ITS TOURNAMENTS, their rounds and regions,
 // its early-season events and conference challenges. The game's own names
@@ -124,3 +128,114 @@ export const nationalTabNames = (names: CollegeTourneyNames | undefined) => ({
 	opening: collegeRoundName("ncaa", 6, 7, names),
 	semifinals: names?.rounds?.national?.[1] || "Semifinals",
 });
+
+// A TOURNAMENT GAME, as everything that labels one says it (the Daily
+// Schedule's cards, the scores bar, the box score, the live game's header,
+// the broadcast's strip): its tournament, the national tournament's region,
+// its round (an event's placing game its place), and each side's seed by
+// tid where the tournament is seeded for all to see (not an early-season
+// event's).
+export type CollegeTourneyGame = {
+	kind: CollegePlayoffSeries["college"]["kind"];
+	name: string;
+	region?: string;
+	round: string;
+	// The round as the score bug's strip says it.
+	bugRound: string;
+	seeds?: Record<number, number>;
+};
+
+// Game `gid`, if it's one of this tournament's.
+export const tourneyGameInRow = (
+	row: CollegePlayoffSeries,
+	gid: number,
+	names: CollegeTourneyNames | undefined,
+): CollegeTourneyGame | undefined => {
+	const info = row.college;
+	const numRounds = row.series.length;
+	const seedsOf = (m: CollegePlayoffSeries["series"][number][number]) => {
+		if (info.kind === "event") {
+			return undefined;
+		}
+		const seeds: Record<number, number> = {};
+		for (const t of [m.home, m.away]) {
+			if (t && t.tid >= 0 && t.seed > 0) {
+				seeds[t.tid] = t.seed;
+			}
+		}
+		return Object.keys(seeds).length > 0 ? seeds : undefined;
+	};
+	for (const [r, round] of row.series.entries()) {
+		const i = round.findIndex((m) => m.gids?.includes(gid));
+		if (i < 0) {
+			continue;
+		}
+		let region: string | undefined;
+		if (info.kind === "ncaa" && info.regions) {
+			// Round 0's 64 places and the rounds of 64 to 8, region by region
+			// down the bracket.
+			const perRegion = r === 0 ? 16 : 8 / 2 ** (r - 1);
+			if (perRegion >= 1) {
+				region = info.regions[REGIONS_DOWN[Math.floor(i / perRegion)]!];
+			}
+		}
+		const fromLast = numRounds - 1 - r;
+		const out: CollegeTourneyGame = {
+			kind: info.kind,
+			name: info.name,
+			round: collegeRoundName(info.kind, fromLast, numRounds, names),
+			bugRound: collegeRoundName(info.kind, fromLast, numRounds, names, {
+				bug: true,
+			}),
+		};
+		if (region !== undefined) {
+			out.region = region;
+		}
+		const seeds = seedsOf(round[i]!);
+		if (seeds) {
+			out.seeds = seeds;
+		}
+		return out;
+	}
+	// An event's placing games: the last round's for 3rd, 5th, 7th place,
+	// earlier ones consolation games.
+	for (const [r, round] of (info.placing ?? []).entries()) {
+		const i = round.findIndex((m) => m.gids?.includes(gid));
+		if (i < 0) {
+			continue;
+		}
+		const place = r === numRounds - 1 ? placingName(3 + 2 * i) : "Consolation";
+		return { kind: info.kind, name: info.name, round: place, bugRound: place };
+	}
+	return undefined;
+};
+
+// Every game of a season's tournaments, by gid.
+export const tourneyGamesOfRows = (
+	rows: readonly CollegePlayoffSeries[],
+	names: CollegeTourneyNames | undefined,
+) => {
+	const out = new Map<number, CollegeTourneyGame>();
+	for (const row of rows) {
+		for (const rounds of [row.series, row.college.placing ?? []]) {
+			for (const round of rounds) {
+				for (const m of round) {
+					for (const gid of m.gids ?? []) {
+						const game = tourneyGameInRow(row, gid, names);
+						if (game) {
+							out.set(gid, game);
+						}
+					}
+				}
+			}
+		}
+	}
+	return out;
+};
+
+// "NCAA Tournament · East · First Round", "SEC Tournament · Quarterfinals",
+// "Maui Invitational · 3rd Place": the tournament, its region, the round.
+export const tourneyGameLine = (game: CollegeTourneyGame) =>
+	[game.name, game.region, game.round]
+		.filter((x) => x !== undefined && x !== "")
+		.join(" · ");

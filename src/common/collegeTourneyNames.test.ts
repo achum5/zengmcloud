@@ -1,10 +1,14 @@
 import { assert, test } from "vitest";
+import type { CollegePlayoffSeries } from "./collegePlayoffSeries.ts";
 import {
 	collegeBugText,
 	collegeRegionNames,
 	collegeRoundName,
 	confTourneyName,
 	nationalTabNames,
+	tourneyGameInRow,
+	tourneyGameLine,
+	tourneyGamesOfRows,
 } from "./collegeTourneyNames.ts";
 
 test("the game's own round names, and a file's over them", () => {
@@ -113,4 +117,93 @@ test("regions, conference tournaments, the bug's line", () => {
 		collegeBugText("{region} · {round}", { name: "X", round: "Final Four" }),
 		"Final Four",
 	);
+});
+
+test("a tournament game: its tournament, region, round and seeds, by gid", () => {
+	const row: CollegePlayoffSeries = {
+		season: 1_000_000_000 + 2027 * 10_000,
+		currentRound: 1,
+		series: [
+			// Round 0: four places of the East (two through, an opening game),
+			// then the rest of the bracket's.
+			[
+				{ home: { tid: 1001, cid: 0, seed: 1, won: 0 } },
+				{
+					home: { tid: 1016, cid: 0, seed: 16, won: 0 },
+					away: { tid: 1017, cid: 0, seed: 16, won: 0 },
+					gids: [500],
+				},
+				...Array.from({ length: 62 }, (_, i) => ({
+					home: { tid: 2000 + i, cid: 0, seed: 1, won: 0 },
+				})),
+			],
+			[
+				{
+					home: { tid: 1001, cid: 0, seed: 1, won: 0 },
+					away: { tid: -1, cid: -1, seed: 16, won: 0, pendingPlayIn: true },
+					gids: [600],
+				},
+			],
+			[],
+			[],
+			[],
+			[],
+			[],
+		],
+		college: {
+			season: 2027,
+			kind: "ncaa" as const,
+			name: "NCAA Tournament",
+			regions: ["East", "West", "South", "Midwest"],
+		},
+	};
+	const games = tourneyGamesOfRows([row], undefined);
+	const opening = games.get(500)!;
+	assert.strictEqual(
+		tourneyGameLine(opening),
+		"NCAA Tournament · East · Opening Round",
+	);
+	assert.deepEqual(opening.seeds, { 1016: 16, 1017: 16 });
+	// (The opponent still to be decided has no seed yet.)
+	const first = games.get(600)!;
+	assert.strictEqual(
+		tourneyGameLine(first),
+		"NCAA Tournament · East · First Round",
+	);
+	assert.deepEqual(first.seeds, { 1001: 1 });
+	assert.strictEqual(games.get(700), undefined);
+
+	// A file's round names.
+	assert.strictEqual(
+		tourneyGameLine(
+			tourneyGameInRow(row, 600, {
+				rounds: { national: ["Title", "Semis", "E8", "S16", "R32", "R64"] },
+			})!,
+		),
+		"NCAA Tournament · East · R64",
+	);
+
+	// An early-season event: no seeds.
+	const event: CollegePlayoffSeries = {
+		season: 1_000_000_000 + 2027 * 10_000 + 1000,
+		currentRound: 0,
+		series: [
+			[
+				{
+					home: { tid: 1, cid: 0, seed: 1, won: 0 },
+					away: { tid: 4, cid: 0, seed: 4, won: 0 },
+					gids: [11],
+				},
+			],
+			[],
+		],
+		college: {
+			season: 2027,
+			kind: "event" as const,
+			name: "Maui Invitational",
+		},
+	};
+	const semi = tourneyGameInRow(event, 11, undefined)!;
+	assert.strictEqual(tourneyGameLine(semi), "Maui Invitational · Semifinal");
+	assert.strictEqual(semi.seeds, undefined);
 });

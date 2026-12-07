@@ -3,6 +3,7 @@ import { TeamLogoInline } from "../../components/TeamLogoInline.tsx";
 import { NationalTag } from "../../components/NationalTag.tsx";
 import { matchupVars } from "../../components/TeamBanner.tsx";
 import { helpers } from "../../util/helpers.ts";
+import { isSchoolTid } from "../../../common/college.ts";
 import {
 	matchupBar,
 	type MatchupBoxScore,
@@ -54,7 +55,10 @@ const MatchupTeam = ({
 				{seed !== undefined ? (
 					<span className="live-matchup-seed">{seed}</span>
 				) : null}
-				<span className="live-matchup-name-full">{t.name || t.abbrev}</span>
+				{/* (A school by its name, not its nickname.) */}
+				<span className="live-matchup-name-full">
+					{(isSchoolTid(t.tid) ? t.region : t.name) || t.abbrev}
+				</span>
 				<span className="live-matchup-name-short">{t.abbrev}</span>
 			</div>
 			{record ? <div className="live-matchup-record">{record}</div> : null}
@@ -124,12 +128,13 @@ export const MatchupLine = ({ boxScore }: { boxScore: MatchupBoxScore }) => {
 	const [home, away] = boxScore.teams;
 	const real = home.tid >= 0 && away.tid >= 0 && !boxScore.exhibition;
 	const playIn = boxScore.gamecast?.playIn;
-	// (A school: its Top 25 rank going in, where a pro team has its seed.)
+	// (A school: its Top 25 rank going in, where a pro team has its seed - in
+	// a tournament game, its seed.)
 	const seedOf = (t: Team) =>
 		real && boxScore.playoffs
-			? (playIn?.seeds[t.tid] ?? t.playoffs?.seed ?? t.rank)
+			? (playIn?.seeds[t.tid] ?? t.playoffs?.seed ?? t.seed ?? t.rank)
 			: real
-				? t.rank
+				? (t.seed ?? t.rank)
 				: undefined;
 	const recordOf = (t: Team) =>
 		real && !boxScore.playoffs && t.won !== undefined && t.lost !== undefined
@@ -181,14 +186,29 @@ export const MatchupLine = ({ boxScore }: { boxScore: MatchupBoxScore }) => {
 							/>
 						) : null}
 						<div className="live-matchup-text">
-							<div className="live-matchup-kind">
-								{/* (Too long for a phone: onto two lines between its
-								    parts, not inside one.) */}
-								{kind
-									.split(" · ")
-									.map((x) => x.replaceAll(" ", "\u00a0"))
-									.join("\u00a0· ")}
-							</div>
+							{boxScore.tourney ? (
+								// A college tournament game: the season and the
+								// tournament, then the region and the round (on a
+								// phone, each on a line of its own).
+								<div className="live-matchup-kind live-matchup-kind-tourney">
+									<span>{kind.split(" · ")[0]}</span>
+									{kind.includes(" · ") ? (
+										<>
+											<span className="live-matchup-kind-dot"> · </span>
+											<span>{kind.split(" · ").slice(1).join(" · ")}</span>
+										</>
+									) : null}
+								</div>
+							) : (
+								<div className="live-matchup-kind">
+									{/* (Too long for a phone: onto two lines between its
+									    parts, not inside one.) */}
+									{kind
+										.split(" · ")
+										.map((x) => x.replaceAll(" ", "\u00a0"))
+										.join("\u00a0· ")}
+								</div>
+							)}
 							{series || lines.length > 0 ? (
 								<div className="live-matchup-facts">
 									{series ? (

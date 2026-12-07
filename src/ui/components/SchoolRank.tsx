@@ -9,14 +9,22 @@ import { useLocal } from "../util/local.ts";
 // rank they took into it (RankTag with the game's rank); everything else the
 // school's rank now, in the latest poll (SchoolRank).
 
+// (In a tournament game, its seed in the rank's place, as the tournament's
+// broadcasts show it.)
 export const RankTag = ({
 	className,
 	rank,
+	seed,
 }: {
 	className?: string;
 	rank: number | undefined;
+	seed?: number;
 }) =>
-	rank !== undefined ? (
+	seed !== undefined ? (
+		<span className={clsx("school-rank", className)} title="Seed">
+			{seed}
+		</span>
+	) : rank !== undefined ? (
 		<span className={clsx("school-rank", className)}>{rank}</span>
 	) : null;
 

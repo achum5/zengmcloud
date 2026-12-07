@@ -10,6 +10,8 @@ import {
 	getSchools,
 	lastCollegeGameDay,
 } from "./read.ts";
+import { collegeTourneyGames } from "./tourneyGames.ts";
+import type { CollegeTourneyGame } from "../../../common/collegeTourneyNames.ts";
 
 // The bottom ticker on the college side of the Pro/College switch: the
 // college level's, as the pro side's is the pro league's - the last night's
@@ -91,7 +93,8 @@ export const collegeTickerGames = async () => {
 	}
 	const marks = (await collegeTickerMarks()) ?? new Map();
 	const abbrevs = g.get("schoolInfoCache");
-	const team = (sid: number) => {
+	const tourneys = await collegeTourneyGames(season);
+	const team = (sid: number, gid: number) => {
 		const tid = schoolTid(sid);
 		const mark = marks.get(tid);
 		return {
@@ -99,7 +102,8 @@ export const collegeTickerGames = async () => {
 			abbrev: abbrevs[sid]?.abbrev ?? "???",
 			logo: mark?.logo,
 			color: mark?.color,
-			rank: mark?.rank,
+			// (A tournament game: its seed, in its rank's place.)
+			rank: tourneys.get(gid)?.seeds?.[tid] ?? mark?.rank,
 		};
 	};
 	const upcoming: TickerItem[] = order(
@@ -110,8 +114,8 @@ export const collegeTickerGames = async () => {
 		.map((game) => ({
 			type: "upcoming" as const,
 			key: `up-${game.gid}`,
-			away: team(sidOfTid(game.awayTid)),
-			home: team(sidOfTid(game.homeTid)),
+			away: team(sidOfTid(game.awayTid), game.gid),
+			home: team(sidOfTid(game.homeTid), game.gid),
 			college: true as const,
 		}));
 
@@ -120,5 +124,23 @@ export const collegeTickerGames = async () => {
 		// count for the night's best.)
 		played,
 		upcoming,
+		tourneys,
 	};
 };
+
+// The last night's scores with each tournament game's seeds in the ranks'
+// place.
+export const seedScoreItems = (
+	items: TickerItem[],
+	tourneys: Map<number, CollegeTourneyGame>,
+): TickerItem[] =>
+	items.map((item) => {
+		const seeds =
+			item.type === "score" ? tourneys.get(item.gid)?.seeds : undefined;
+		if (item.type !== "score" || !seeds) {
+			return item;
+		}
+		const seeded = (t: typeof item.away) =>
+			seeds[t.tid] !== undefined ? { ...t, rank: seeds[t.tid] } : t;
+		return { ...item, away: seeded(item.away), home: seeded(item.home) };
+	});

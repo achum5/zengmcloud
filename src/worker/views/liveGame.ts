@@ -109,6 +109,7 @@ import {
 	collegeBroadcastOf,
 	collegeBugLine,
 } from "../core/collegeLevel/networks.ts";
+import { addTourney } from "../core/collegeLevel/tourneyGames.ts";
 import { updateRecordForGameResult } from "../../common/updateRecordForGameResult.ts";
 
 const processInputs = (params: RouteParams<"liveGame">, ctxBBGM: any) => {
@@ -675,6 +676,10 @@ export default defineView({
 				// Its line for the header, the efficiency ratings' (the one the
 				// schedule and scores bar quoted), never the pro total's math.
 				await putCollegeLine(out.initialBoxScore as any, boxScore);
+				// A tournament game's tournament, region and round (the header,
+				// the recap), each side's seed (by its name everywhere, in its
+				// Top 25 rank's place).
+				await addTourney(out.initialBoxScore as any);
 			}
 			// Or each team's own, for the viewer to pick from.
 			if (!national && !collegeGame && __SPORT === "basketball") {
@@ -698,9 +703,13 @@ export default defineView({
 				if (inputs.startAt !== undefined) {
 					(out as any).startAt = inputs.startAt;
 				}
-				const label = boxScore.playoffs
-					? `${boxScore.season} Playoffs`
-					: `${boxScore.season} Regular Season`;
+				const tourney: string | undefined = (out.initialBoxScore as any)
+					.tourney;
+				const label = tourney
+					? `${boxScore.season} ${tourney}`
+					: boxScore.playoffs
+						? `${boxScore.season} Playoffs`
+						: `${boxScore.season} Regular Season`;
 				(out.initialBoxScore as any).replayLabel = label;
 				// How everyone looked that night, for the 3D court.
 				const then = await looksThatNight(gid, boxScore);

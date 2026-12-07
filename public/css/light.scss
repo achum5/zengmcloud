@@ -1543,6 +1543,14 @@ tr.table-warning:hover > td {
 	.live-matchup-dot {
 		display: none;
 	}
+	// (A college tournament game's: the tournament over its region and
+	// round, the teams' room left them.)
+	.live-matchup-kind-tourney > span {
+		display: block;
+	}
+	.live-matchup-kind-tourney > .live-matchup-kind-dot {
+		display: none;
+	}
 }
 
 // The live game's tabbed layout (LiveGame/gamecast). On a phone, the court,

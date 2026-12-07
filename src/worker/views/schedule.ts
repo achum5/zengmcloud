@@ -73,6 +73,10 @@ import {
 	type CalendarTeam,
 } from "./calendar.ts";
 import { getCollegeGameDays } from "../core/collegeLevel/read.ts";
+import {
+	collegeTourneyGames,
+	withTourney,
+} from "../core/collegeLevel/tourneyGames.ts";
 import { nationalTags } from "./nationalBroadcast.ts";
 import {
 	getLiveGate,
@@ -1058,10 +1062,14 @@ const updateUpcoming = async ({
 			inputs.tid !== prevInputs?.tid ||
 			inputs.season !== prevInputs?.season
 		) {
-			const upcoming =
+			let upcoming =
 				inputs.season === g.get("season")
 					? await schoolUpcoming({ tid: inputs.tid })
 					: ([] as UpcomingRow[]);
+			if (upcoming.length > 0) {
+				const tourneys = await collegeTourneyGames(inputs.season);
+				upcoming = upcoming.map((game) => withTourney(game, tourneys));
+			}
 			// Its next game, when it's one of tonight's (the college nights that
 			// go with the next pro day): watched live (or simmed) as a pro team's
 			// game today is.
@@ -1235,6 +1243,16 @@ const updateCompleted = async ({
 					);
 				}
 				completed.push({ ...game, teams: teams as Game["teams"] });
+			}
+			// A school's tournament games: the tournament, region and round,
+			// each side's seed.
+			if (school) {
+				const tourneys = await collegeTourneyGames(inputs.season);
+				if (tourneys.size > 0) {
+					for (const [i, game] of completed.entries()) {
+						completed[i] = withTourney(game, tourneys);
+					}
+				}
 			}
 			return { completed };
 		}

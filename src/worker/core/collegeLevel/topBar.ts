@@ -17,6 +17,8 @@ import { idb } from "../../db/index.ts";
 import g from "../../util/g.ts";
 import { toUI } from "../../util/toUI.ts";
 import { getSchoolGames, getSchools } from "./read.ts";
+import { collegeTourneyGames } from "./tourneyGames.ts";
+import type { CollegeTourneyGame } from "../../../common/collegeTourneyNames.ts";
 
 // The scores bar under the navbar on the college side of the Pro/College
 // switch (schoolGames, LeagueTopBar.tsx): the coach's school's games, as the
@@ -45,6 +47,7 @@ const brandingOf = async () => {
 export const schoolNextBarGame = async (
 	sid: number,
 	branding?: Awaited<ReturnType<typeof brandingOf>>,
+	tourneys?: Map<number, CollegeTourneyGame>,
 ): Promise<BarGame | undefined> => {
 	let next;
 	for (const game of await idb.cache.collegeSchedule()) {
@@ -62,13 +65,18 @@ export const schoolNextBarGame = async (
 	}
 	const brand = branding ?? (await brandingOf());
 	const ranks = schoolRanksNow();
+	// (On a league with dates: its night's date, for the calendar bar.)
+	const season = g.get("season");
+	// A tournament game's seeds, in the ranks' place.
+	const seeds = (tourneys ?? (await collegeTourneyGames(season))).get(
+		next.gid,
+	)?.seeds;
 	const team = (sid2: number) => ({
 		tid: schoolTid(sid2),
 		rank: ranks.get(sid2),
+		...withSeed(seeds, schoolTid(sid2)),
 		branding: brand(sid2),
 	});
-	// (On a league with dates: its night's date, for the calendar bar.)
-	const season = g.get("season");
 	// Its line from the efficiency ratings, from the home side (positive =
 	// home favored), to the half point, as the Schedule page's.
 	const p = predictCollegeGame(
@@ -89,11 +97,18 @@ export const schoolNextBarGame = async (
 	};
 };
 
+// A side's seed in a tournament game, if it has one.
+const withSeed = (seeds: Record<number, number> | undefined, tid: number) =>
+	seeds?.[tid] !== undefined ? { seed: seeds[tid] } : {};
+
 // Its results this season, oldest first, then its next game.
 export const schoolBarGames = async (sid: number): Promise<BarGame[]> => {
 	const brand = await brandingOf();
-	const games: BarGame[] = (await getSchoolGames(sid, g.get("season"))).map(
-		(game) => ({
+	const season = g.get("season");
+	const tourneys = await collegeTourneyGames(season);
+	const games: BarGame[] = (await getSchoolGames(sid, season)).map((game) => {
+		const seeds = tourneys.get(game.gid)?.seeds;
+		return {
 			date: (game as { date?: string }).date,
 			gid: game.gid,
 			numPeriods: NUM_PERIODS,
@@ -103,18 +118,20 @@ export const schoolBarGames = async (sid: number): Promise<BarGame[]> => {
 					tid: game.teams[0].tid,
 					pts: game.teams[0].pts,
 					rank: gameRank(game, 0),
+					...withSeed(seeds, game.teams[0].tid),
 					branding: brand(sidOfTid(game.teams[0].tid)),
 				},
 				{
 					tid: game.teams[1].tid,
 					pts: game.teams[1].pts,
 					rank: gameRank(game, 1),
+					...withSeed(seeds, game.teams[1].tid),
 					branding: brand(sidOfTid(game.teams[1].tid)),
 				},
 			],
-		}),
-	);
-	const next = await schoolNextBarGame(sid, brand);
+		};
+	});
+	const next = await schoolNextBarGame(sid, brand, tourneys);
 	if (next) {
 		games.push(next);
 	}

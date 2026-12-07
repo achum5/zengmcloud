@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1146,
+		date: "2026-12-07",
+		text: "College tournament games now say which tournament, region and round they are (\"NCAA Tournament · East · First Round\", \"NIT · First Round\", \"SEC Tournament · Quarterfinals\", with the real names when the league uses the Team Info file) on the Daily Schedule cards, the box score, a school's schedule and the live game header (no more \"Game 1\"). In tournament games each school's seed shows before its name in place of its Top 25 rank, everywhere the game is shown, and the live game header names the schools instead of their nicknames.",
+	},
+	{
 		n: 1145,
 		date: "2026-12-07",
 		text: "Pro/College switch fixed: tapping NBA on the college Daily Schedule now opens the NBA's Daily Schedule on today's games with the switch on NBA (it stayed on NCAA and showed a mix of both with no team names). Every page now switches cleanly both ways. The date and season at the top follow the side you're on: on the college side they show where the college season is (Preseason, Regular season, Conference tournaments, the national tournament, Offseason, Stay or Leave, Transfer portal) and open the college page for it, and the date opens the college Daily Schedule.",

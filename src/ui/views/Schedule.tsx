@@ -220,7 +220,10 @@ const Schedule = ({
 
 								return (
 									<Fragment key={game.gid}>
-										<GameDate date={game.date} />
+										<GameDate
+											date={game.date}
+											tourney={(game as { tourney?: string }).tourney}
+										/>
 										<ScoreBox
 											game={{
 												// Leave out forceTie, since ScoreBox wants the value for finished games
@@ -264,7 +267,10 @@ const Schedule = ({
 						<h2>Completed Games</h2>
 						{completed.map((game) => (
 							<Fragment key={game.gid}>
-								<GameDate date={game.date} />
+								<GameDate
+									date={game.date}
+									tourney={(game as { tourney?: string }).tourney}
+								/>
 								<ScoreBox
 									boxScoreTeamOverride={helpers.getTeamUrlPart(tid)}
 									className="mb-3"

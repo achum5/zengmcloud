@@ -234,3 +234,18 @@ test("the header's middle: the All-Star Game, an exhibition, a scrimmage", () =>
 		"Intrasquad scrimmage",
 	);
 });
+
+test("the header's middle: a college tournament game is its tournament, region and round", () => {
+	// (Not "Game 1": one game, its tournament's.)
+	assert.deepEqual(
+		matchupBar({
+			gid: 10,
+			season: 2027,
+			playoffs: true,
+			teams: [NOP, CLE],
+			gamecast: info(0),
+			tourney: "NCAA Tournament · East · First Round",
+		}),
+		{ kind: "2027 NCAA Tournament · East · First Round", lines: [] },
+	);
+});

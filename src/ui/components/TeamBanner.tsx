@@ -52,8 +52,9 @@ type BannerTeam = {
 	imgURLSmall?: string;
 	colors?: string[];
 	// A school's Top 25 rank going in, before its city (on a phone, its
-	// abbreviation).
+	// abbreviation) - in a tournament game, its seed.
 	rank?: number;
+	seed?: number;
 };
 
 const link = (href: string | undefined, children: ReactNode) =>
@@ -126,7 +127,7 @@ export const MatchupBanner = ({
 						</div>
 						<div className="mb-words">
 							<div className="tb-kicker">
-								<RankTag rank={t.rank} />
+								<RankTag rank={t.rank} seed={t.seed} />
 								{link(hrefs?.[i], t.region)}
 							</div>
 							<div className="mb-name">
@@ -135,7 +136,7 @@ export const MatchupBanner = ({
 									<>
 										<span className="mb-name-full">{t.name}</span>
 										<span className="mb-name-short">
-											<RankTag rank={t.rank} />
+											<RankTag rank={t.rank} seed={t.seed} />
 											{t.abbrev}
 										</span>
 									</>,

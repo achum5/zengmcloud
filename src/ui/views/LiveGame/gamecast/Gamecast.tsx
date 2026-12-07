@@ -1102,16 +1102,19 @@ export const Series = ({
 	}
 	// The record so far, away team first as everywhere here.
 	const [away, home] = TEAM_NUMS_DISPLAY_ORDER.map((ti) => boxScore.teams[ti]);
+	// (A college tournament game is one game: its meetings with this team
+	// this season are a season series.)
+	const playoffSeries = boxScore.playoffs && !boxScore.tourney;
 	const summary = recordText(
 		seriesWins(info, away.tid, home.tid),
 		[away, home],
-		boxScore.playoffs
+		playoffSeries
 			? info.bracket?.find((r) => r.series.some((x) => x.now))?.toWin
 			: undefined,
 	);
 	return (
 		<Section
-			title={boxScore.playoffs ? "Series" : "Season Series"}
+			title={playoffSeries ? "Series" : "Season Series"}
 			action={<span className="text-body-secondary">{summary}</span>}
 		>
 			<table className="table table-sm gamecast-table gamecast-series">

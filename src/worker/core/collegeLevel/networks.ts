@@ -8,15 +8,11 @@ import {
 	pollWeekRanks,
 	type CollegeGameKind,
 } from "../../../common/collegeTypes.ts";
-import {
-	REGIONS_DOWN,
-	type CollegePlayoffSeries,
-} from "../../../common/collegePlayoffSeries.ts";
+import type { CollegePlayoffSeries } from "../../../common/collegePlayoffSeries.ts";
 import {
 	collegeBugText,
-	collegeRoundName,
-	placingName,
 	TOURNEY_KEY_OF_KIND,
+	tourneyGameInRow,
 	type CollegeTourneyNames,
 } from "../../../common/collegeTourneyNames.ts";
 import { getCollegeSeasonTournaments } from "./read.ts";
@@ -149,42 +145,13 @@ export const bugLineInRow = (
 	gid: number,
 	names: CollegeTourneyNames | undefined,
 ) => {
-	const info = row.college;
-	const template = names?.bug?.[TOURNEY_KEY_OF_KIND[info.kind]];
-	const numRounds = row.series.length;
-	for (const [r, round] of row.series.entries()) {
-		const i = round.findIndex((m) => m.gids?.includes(gid));
-		if (i < 0) {
-			continue;
-		}
-		let region: string | undefined;
-		if (info.kind === "ncaa" && info.regions) {
-			// Round 0's 64 places and the rounds of 64 to 8, region by region
-			// down the bracket.
-			const perRegion = r === 0 ? 16 : 8 / 2 ** (r - 1);
-			if (perRegion >= 1) {
-				region = info.regions[REGIONS_DOWN[Math.floor(i / perRegion)]!];
-			}
-		}
-		return collegeBugText(template, {
-			name: info.name,
-			region,
-			round: collegeRoundName(info.kind, numRounds - 1 - r, numRounds, names, {
-				bug: true,
-			}),
-		});
+	const game = tourneyGameInRow(row, gid, names);
+	if (!game) {
+		return undefined;
 	}
-	// An event's placing games: the last round's for 3rd, 5th, 7th place,
-	// earlier ones consolation games.
-	for (const [r, round] of (info.placing ?? []).entries()) {
-		const i = round.findIndex((m) => m.gids?.includes(gid));
-		if (i < 0) {
-			continue;
-		}
-		return collegeBugText(template, {
-			name: info.name,
-			round: r === numRounds - 1 ? placingName(3 + 2 * i) : "Consolation",
-		});
-	}
-	return undefined;
+	return collegeBugText(names?.bug?.[TOURNEY_KEY_OF_KIND[game.kind]], {
+		name: game.name,
+		region: game.region,
+		round: game.bugRound,
+	});
 };

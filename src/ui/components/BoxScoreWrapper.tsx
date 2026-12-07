@@ -170,7 +170,7 @@ const TeamNameAndScore = ({
 					/>
 					<div>
 						{t.season !== undefined ? `${t.season} ` : null}
-						<RankTag rank={t.rank} />
+						<RankTag rank={t.rank} seed={t.seed} />
 						<span className="d-none d-xl-inline">
 							{t.region} {t.name}
 						</span>
@@ -1397,6 +1397,13 @@ export const BoxScoreWrapper = ({
 					{typeof boxScore.date === "string" ? (
 						<div className="mt-sm-1 text-center text-body-secondary">
 							{formatGameDate(boxScore.date, "shortWithYear")}
+						</div>
+					) : null}
+					{typeof boxScore.tourney === "string" ? (
+						// A college tournament game: its tournament, region and
+						// round.
+						<div className="mt-sm-1 text-center text-body-secondary">
+							{boxScore.tourney}
 						</div>
 					) : null}
 					<div className="mt-sm-1 text-center">

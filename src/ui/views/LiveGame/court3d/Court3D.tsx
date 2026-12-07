@@ -3869,7 +3869,12 @@ const Court3D = ({
 				imgURL: bug?.imgURL,
 				imgURLSmall: bug?.imgURLSmall,
 				record: bug?.record,
-				...(typeof b?.rank === "number" ? { rank: b.rank } : {}),
+				// (Its Top 25 rank - a tournament game: its seed.)
+				...(typeof b?.seed === "number"
+					? { rank: b.seed }
+					: typeof b?.rank === "number"
+						? { rank: b.rank }
+						: {}),
 				...(conf ? { conf } : {}),
 			};
 		};

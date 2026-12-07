@@ -34,6 +34,8 @@ export type GameCardTeam = {
 	playoffs?: { seed: number; won: number; lost: number };
 	// A school's place in the Top 25 (the college Daily Schedule).
 	rank?: number;
+	// Its seed in a college tournament game, in the rank's place.
+	seed?: number;
 	// And its conference record.
 	wonConf?: number;
 	lostConf?: number;
@@ -56,6 +58,9 @@ export type GameCardGame = {
 	spread?: number;
 	// The national network it was on, if any (see nationalTagsPlayed).
 	national?: NationalTagType;
+	// A college tournament game's tournament, region and round
+	// (collegeLevel/tourneyGames.ts).
+	tourney?: string;
 	teams: [GameCardTeam, GameCardTeam];
 };
 
@@ -98,9 +103,19 @@ export const Logo = ({
 		/>
 	) : null;
 
-// A school's Top 25 rank, before its name.
-export const RankTag = ({ rank }: { rank?: number }) =>
-	rank !== undefined ? <span className="lh-gc-rank">{rank}</span> : null;
+// A school's Top 25 rank, before its name - in a tournament game, its seed.
+export const RankTag = ({ rank, seed }: { rank?: number; seed?: number }) =>
+	seed !== undefined ? (
+		<span className="lh-gc-rank" title="Seed">
+			{seed}
+		</span>
+	) : rank !== undefined ? (
+		<span className="lh-gc-rank">{rank}</span>
+	) : null;
+
+// A college tournament's page, for a tournament game's tag.
+export const tourneyUrl = (season: number) =>
+	helpers.leagueUrl(["playoffs", season, "college"]);
 
 // "Game 5", "SAS leads 3-2": the series after the game.
 const seriesAfter = (game: GameCardGame, abbrevs: [string, string]) => {
@@ -376,7 +391,7 @@ const TeamWords = ({
 			)}
 		>
 			<div className="lh-gc-region">
-				<RankTag rank={t.rank} />
+				<RankTag rank={t.rank} seed={t.seed} />
 				{brand.region}
 			</div>
 			<div
@@ -410,9 +425,17 @@ export const seriesUrl = (
 
 // The series, on a tag hung from the top of the card over the seam: a link
 // to its page, where there is one.
-export const SeriesTag = ({ text, href }: { text: string; href?: string }) =>
+export const SeriesTag = ({
+	text,
+	href,
+	title = "Series",
+}: {
+	text: string;
+	href?: string;
+	title?: string;
+}) =>
 	href ? (
-		<a className="lh-gc-series" href={href} title="Series">
+		<a className="lh-gc-series" href={href} title={title}>
 			{text}
 		</a>
 	) : (
@@ -438,7 +461,9 @@ export const GameCard = ({
 	const awayBrand = useBrand(away);
 	const winner = getWinner(game.teams);
 	const ot = helpers.overtimeText(game.overtimes, game.numPeriods);
-	const series = seriesAfter(game, [homeBrand.abbrev, awayBrand.abbrev]);
+	const series: [string, string | undefined] | undefined = game.tourney
+		? [game.tourney, undefined]
+		: seriesAfter(game, [homeBrand.abbrev, awayBrand.abbrev]);
 	const line = spreadLine(game.spread, homeBrand.abbrev, awayBrand.abbrev);
 	const boxScore = helpers.leagueUrl([
 		"game_log",
@@ -472,6 +497,7 @@ export const GameCard = ({
 							"lh-gc-card",
 							"lh-gc-played",
 							series && "lh-gc-has-series",
+							game.tourney && "lh-gc-has-tourney",
 						)}
 						style={halves}
 					>
@@ -495,14 +521,17 @@ export const GameCard = ({
 							<SeriesTag
 								text={series[1] ? `${series[0]} · ${series[1]}` : series[0]}
 								href={
-									seriesLink
-										? seriesUrl(
-												season,
-												{ tid: home.tid, abbrev: homeBrand.abbrev },
-												{ tid: away.tid, abbrev: awayBrand.abbrev },
-											)
-										: undefined
+									game.tourney
+										? tourneyUrl(season)
+										: seriesLink
+											? seriesUrl(
+													season,
+													{ tid: home.tid, abbrev: homeBrand.abbrev },
+													{ tid: away.tid, abbrev: awayBrand.abbrev },
+												)
+											: undefined
 								}
+								title={game.tourney ? "Bracket" : undefined}
 							/>
 						) : null}
 						<div className="lh-gc-mid">
