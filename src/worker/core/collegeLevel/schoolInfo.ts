@@ -23,7 +23,7 @@ import {
 // SCHOOL INFO, Team Info for the college level (Alex 12-04: made-up names
 // built in, real ones only from a file). Global Settings keeps the file;
 // it reaches a league when the college level arrives (setup.ts) and when
-// League Settings' Apply School Info is pressed, like Team Info's button.
+// League Settings' Apply Team Info is pressed (with the pro teams' part).
 // Schools and conferences are keyed by their BUILT-IN abbreviation, which
 // stays theirs by sid/cid whatever the file renames them to. Only what the
 // file lists is written. Its rivalries (pairs of built-in abbreviations,

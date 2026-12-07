@@ -66,7 +66,7 @@ describe("smart CPU trade market, run now", () => {
 
 describe("college turned on in an existing league", () => {
 	// Every school and thousands of players written at once: only the device
-	// in charge of simming does it, like Apply School Info.
+	// in charge of simming does it, like Apply Team Info.
 	test("needs authority", () => {
 		assert.isTrue(isSimAuthorityLockedCall("main", "turnOnCollegeLevel"));
 		assert.isTrue(isSimAuthorityLockedCall("main", "collegeTestTurnOn"));

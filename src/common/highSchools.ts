@@ -10,7 +10,7 @@ export type HighSchool = {
 	town?: string;
 	state: string;
 	// One of the game's own (no real list): a real one replaces it when a
-	// list arrives (Apply School Info).
+	// list arrives (Apply Team Info).
 	madeUp?: true;
 };
 

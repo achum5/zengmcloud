@@ -6363,20 +6363,19 @@ const updateCollegeConfsApi = async (
 	await toUI("realtimeUpdate", [["gameAttributes"]]);
 };
 
-// League Settings' Apply School Info (collegeLevel/schoolInfo.ts).
-const applySchoolInfoNow = async () => {
-	// (Global Settings' copy as its link has it now: realTeamInfoFile.ts.)
-	await refreshRealTeamInfo({ now: true });
-	const result = await applySchoolInfo();
-	await toUI("realtimeUpdate", [["gameAttributes", "playerMovement"]]);
-	return result;
-};
-
-// Apply Team Info (realTeamInfoNow.ts), with Global Settings' copy as its
-// link has it now (realTeamInfoFile.ts).
+// League Settings' Apply Team Info (realTeamInfoNow.ts), with Global
+// Settings' copy as its link has it now (realTeamInfoFile.ts), and in a
+// league with the college level its college part, School Info, as well
+// (collegeLevel/schoolInfo.ts) - one button for both (Alex 12-07).
 const applyRealTeamInfoNowApi = async () => {
 	await refreshRealTeamInfo({ now: true });
-	return applyRealTeamInfoNow();
+	const pro = await applyRealTeamInfoNow();
+	if (!g.get("collegeLevel") || !(await getMetaAttribute("realSchoolInfo"))) {
+		return { ...pro, college: undefined };
+	}
+	const college = await applySchoolInfo();
+	await toUI("realtimeUpdate", [["gameAttributes", "playerMovement"]]);
+	return { ...pro, college };
 };
 
 // Global Settings' Team Info brought up to date with the link it was loaded
@@ -9469,7 +9468,6 @@ const api = {
 		realTeamInfoListed,
 		applyRealPlayerPhotosNow,
 		realPlayerPhotosListed,
-		applySchoolInfoNow,
 		schoolInfoListed,
 		updateSchoolInfo,
 		updateCollegeConfs: updateCollegeConfsApi,

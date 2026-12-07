@@ -53,7 +53,7 @@ const RealData = ({
 					<div className="text-body-secondary mt-1">
 						These settings will be applied for each new season in all of your
 						"Real Players" and "Legends" leagues, including existing leagues.
-						Its "college" part is applied with Apply School Info in a league's
+						Its "college" part is applied with Apply Team Info in a league's
 						League Settings.
 					</div>
 				</div>

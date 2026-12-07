@@ -26,7 +26,6 @@ import type {
 import CollegeTurnOn from "./CollegeTurnOn.tsx";
 import RealPlayerPhotosApply from "./RealPlayerPhotosApply.tsx";
 import RealTeamInfoApply from "./RealTeamInfoApply.tsx";
-import SchoolInfoApply from "./SchoolInfoApply.tsx";
 import SettingsFormOptions from "./SettingsFormOptions.tsx";
 import categories from "./categories.tsx";
 import useSettingsFormState from "./useSettingsFormState.ts";
@@ -695,10 +694,12 @@ const SettingsForm = ({
 
 				{realTeamInfoApply ? (
 					<div>
-						<RealTeamInfoApply disabled={submitting} />
+						<RealTeamInfoApply
+							collegeLevel={collegeLevel}
+							disabled={submitting}
+						/>
 						<RealPlayerPhotosApply disabled={submitting} />
 						<CollegeTurnOn disabled={submitting} />
-						{collegeLevel ? <SchoolInfoApply disabled={submitting} /> : null}
 					</div>
 				) : null}
 

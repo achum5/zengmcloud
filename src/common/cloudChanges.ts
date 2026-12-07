@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1202,
+		date: "2026-12-07",
+		text: "League Settings: Apply School Info is gone. Apply Team Info now does both, the pro teams and, in a league with college, the schools and conferences too.",
+	},
+	{
 		n: 1201,
 		date: "2026-12-07",
 		text: "Real players leagues with college: in a year whose draft class is real, made-up college players no longer declare. They stay in school, and only made-up seniors finish their careers.",
@@ -73,7 +78,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1190,
 		date: "2026-12-07",
-		text: "Team Info loaded from a link in Global Settings now stays up to date with that link, so new leagues get everything the file has today (like the real college uniforms and TV score bugs), not the copy from the day you pressed Load. For a league you already made, press Apply School Info (college) or Apply Team Info (pro) in League Settings.",
+		text: "Team Info loaded from a link in Global Settings now stays up to date with that link, so new leagues get everything the file has today (like the real college uniforms and TV score bugs), not the copy from the day you pressed Load. For a league you already made, press Apply Team Info in League Settings.",
 	},
 	{
 		n: 1189,
@@ -168,7 +173,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1171,
 		date: "2026-12-07",
-		text: "College: every recruit now comes out of a high school, shown on his player page and in a High School column on the Recruiting page. Home states follow where real D1 players come from, and the best recruits go to national prep schools and powerhouse programs far more often. With the real Team Info file they're real schools, every US high school (load the file again in Global Settings, then press Apply School Info in League Settings); without it they're made-up ones.",
+		text: "College: every recruit now comes out of a high school, shown on his player page and in a High School column on the Recruiting page. Home states follow where real D1 players come from, and the best recruits go to national prep schools and powerhouse programs far more often. With the real Team Info file they're real schools, every US high school (load the file again in Global Settings, then press Apply Team Info in League Settings); without it they're made-up ones.",
 	},
 	{
 		n: 1170,
@@ -178,7 +183,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1169,
 		date: "2026-12-07",
-		text: "College: the NCAA Tournament now has its real March Madness score bug in the real School Info file (2025 on): one bar on CBS, TBS, TNT and truTV with the network's mark at the left, the seed on its own darker tile, and the round on two lines when it's long (\"NCAA East / 2nd Round\"). Load the real Team Info file again in Global Settings, then press Apply School Info in League Settings, to get it.",
+		text: "College: the NCAA Tournament now has its real March Madness score bug in the real School Info file (2025 on): one bar on CBS, TBS, TNT and truTV with the network's mark at the left, the seed on its own darker tile, and the round on two lines when it's long (\"NCAA East / 2nd Round\"). Load the real Team Info file again in Global Settings, then press Apply Team Info in League Settings, to get it.",
 	},
 	{
 		n: 1168,
@@ -408,7 +413,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1123,
 		date: "2026-12-06",
-		text: "College with the real Team Info file: pages, the poll and the national awards go by their real names and logos. Efficiency Ratings is KenPom, Projected Bracket is Bracketology, the Top 25 is the AP Top 25, Class Rankings are 247Sports Team Rankings, and the awards are the Naismith Player of the Year, Naismith Defensive Player of the Year, Wayman Tisdale Award, AP All-America and National Collegiate Basketball Hall of Fame (old seasons too). Press Apply School Info in League Settings to put them on.",
+		text: "College with the real Team Info file: pages, the poll and the national awards go by their real names and logos. Efficiency Ratings is KenPom, Projected Bracket is Bracketology, the Top 25 is the AP Top 25, Class Rankings are 247Sports Team Rankings, and the awards are the Naismith Player of the Year, Naismith Defensive Player of the Year, Wayman Tisdale Award, AP All-America and National Collegiate Basketball Hall of Fame (old seasons too). Press Apply Team Info in League Settings to put them on.",
 	},
 	{
 		n: 1122,
@@ -448,7 +453,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1115,
 		date: "2026-12-06",
-		text: "College: the real School Info file now names every tournament and event: each conference's tournament (SEC Tournament, Big East Tournament...), the NCAA Tournament's rounds and regions (Opening Round, Sweet 16, Final Four...), the NIT's rounds, the early-season events (Maui Invitational, Battle 4 Atlantis, Players Era...) on their real weeks, and the conference challenges. Apply School Info renames this season's too. The TV strip on a college game names the event and round again.",
+		text: "College: the real School Info file now names every tournament and event: each conference's tournament (SEC Tournament, Big East Tournament...), the NCAA Tournament's rounds and regions (Opening Round, Sweet 16, Final Four...), the NIT's rounds, the early-season events (Maui Invitational, Battle 4 Atlantis, Players Era...) on their real weeks, and the conference challenges. Apply Team Info renames this season's too. The TV strip on a college game names the event and round again.",
 	},
 	{
 		n: 1114,

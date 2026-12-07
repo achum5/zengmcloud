@@ -4992,7 +4992,7 @@ export type RealTeamInfo = z.infer<typeof realTeamInfoSchema>;
 // SCHOOL INFO (Global Settings), Team Info for the college level: real
 // names, colors and logos for the built-in schools and conferences, each
 // keyed by its built-in abbreviation. Put on a league by League Settings'
-// Apply School Info (collegeLevel/schoolInfo.ts), never built in
+// Apply Team Info (collegeLevel/schoolInfo.ts), never built in
 // (licensing).
 const collegeTourneyRoundsSchema = z.object({
 	national: z.array(z.string()).exactOptional(),

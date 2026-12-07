@@ -35,7 +35,7 @@ export type CollegeConf = {
 	// Where its tournament's neutral rounds are played (a School Info file's;
 	// else the game picks a city - common/collegeSites.ts).
 	tourneySite?: GameSite;
-	// Added by a School Info file: its key there, so pressing Apply School
+	// Added by a School Info file: its key there, so pressing Apply Team
 	// Info again finds it.
 	key?: string;
 	// Deleted in Manage Confs: kept only so past seasons' standings and
