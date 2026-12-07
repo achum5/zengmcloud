@@ -474,6 +474,7 @@ const minutes = (night: RecapNight, length: RecapLength, speed: number) => {
 const NightlyRecap = ({
 	season,
 	day,
+	college = false,
 	autoplay = false,
 	hold = false,
 	headline = false,
@@ -482,6 +483,8 @@ const NightlyRecap = ({
 }: {
 	season: number;
 	day: number;
+	// The college level's night (a college Daily Schedule day).
+	college?: boolean;
 	// Start on its own (once), when not held.
 	autoplay?: boolean;
 	// Held where it is: off the screen, games being simmed.
@@ -502,6 +505,7 @@ const NightlyRecap = ({
 				const got = (await toWorker("main", "getNightlyRecap", {
 					season,
 					day,
+					...(college ? { college } : {}),
 				})) as RecapNight | undefined;
 				if (live) {
 					setNight(got);
@@ -513,10 +517,10 @@ const NightlyRecap = ({
 		return () => {
 			live = false;
 		};
-	}, [season, day]);
+	}, [season, day, college]);
 	// (A night's own.)
 	// eslint-disable-next-line react-hooks/exhaustive-deps
-	const feeds = useMemo((): Feeds => new Map(), [season, day]);
+	const feeds = useMemo((): Feeds => new Map(), [season, day, college]);
 
 	const wrapRef = useRef<HTMLDivElement | null>(null);
 	const [narrow, setNarrow] = useState(false);

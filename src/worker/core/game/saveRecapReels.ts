@@ -3,6 +3,7 @@ import { getBestPlayerBoxScore } from "../../../common/getBestPlayerBoxScore.ts"
 import { slimGame } from "../../../common/recapGame.ts";
 import { makeRecapReel } from "../../../common/recapReel.ts";
 import { isAllStarGame } from "../../../common/specialGames.ts";
+import { isCollegeGid } from "../../../common/college.ts";
 import type { FrozenRatings, GameResults } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
@@ -32,11 +33,13 @@ export const wantsRecapReel = (homeTid: number, awayTid: number) =>
 	!isAllStarGame(homeTid, awayTid);
 
 // Each team's best player in the game, as the box score picks them.
-const starsOf = (result: GameResults) => {
+export const starsOf = (result: {
+	team: readonly { player: readonly { id: number; stat: unknown }[] }[];
+}) => {
 	const stars: number[] = [];
 	for (const t of result.team) {
 		const best = getBestPlayerBoxScore(
-			t.player.map((p: any) => ({ ...p.stat, pid: p.id })),
+			t.player.map((p: any) => ({ ...(p.stat as any), pid: p.id })),
 		);
 		if (best) {
 			stars.push((best.p as any).pid);
@@ -90,9 +93,13 @@ export const saveRecapReels = async (
 };
 
 // Every night's but this season's last RECAP_NIGHTS (a schedule day is a
-// night with games).
+// night with games). (A college night's are its own: collegeLevel/
+// recapReels.ts.)
 const pruneRecapReels = async (season: number, day: number) => {
 	for (const row of await idb.cache.recapReels.getAll()) {
+		if (isCollegeGid(row.gid)) {
+			continue;
+		}
 		if (row.season !== season || row.day <= day - RECAP_NIGHTS) {
 			await idb.cache.recapReels.delete(row.gid);
 		}

@@ -357,7 +357,12 @@ const DailySchedule = ({
 		completed.length > 0 ? (
 			<div style={{ maxWidth: 960 }}>
 				{/* (Fetched again when a game played live goes final.) */}
-				<NightlyRecap key={completed.length} season={season} day={day} />
+				<NightlyRecap
+					key={completed.length}
+					season={season}
+					day={day}
+					college={college}
+				/>
 			</div>
 		) : null;
 
@@ -775,12 +780,13 @@ const DailySchedule = ({
 							    width, over the day's leaders - first of all on a
 							    phone. (Fetched again when a game played live goes
 							    final.) */}
-							{completed.length > 0 && !college ? (
+							{completed.length > 0 ? (
 								<div className={pane("recap", 0, "lh-video")}>
 									<NightlyRecap
 										key={completed.length}
 										season={season}
 										day={day}
+										college={college}
 									/>
 								</div>
 							) : null}

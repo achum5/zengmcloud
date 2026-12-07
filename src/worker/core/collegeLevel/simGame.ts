@@ -13,6 +13,10 @@ export type CollegeGameToPlay = {
 	neutralSite?: boolean;
 	// Two teams from processTeam (loadTeams.ts), home first.
 	teams: [unknown, unknown];
+	// Played with every play kept: a game the night's recap video cuts
+	// (recapReels.ts). Generating them rolls no dice, so the game comes out
+	// the same either way.
+	playByPlay?: true;
 };
 
 export type PlayedCollegePlayer = {
@@ -52,8 +56,9 @@ export type PlayedCollegeGame = {
 	onFloor?: unknown[];
 	timeline?: unknown;
 	scoringSummary?: unknown;
-	// Only for a game watched live (live.ts): every play, as the live game
-	// page and the 3D court read a pro game's.
+	// Only for a game watched live (live.ts) or cut for the night's recap
+	// video (recapReels.ts): every play, as the live game page and the 3D
+	// court read a pro game's.
 	playByPlay?: unknown[];
 };
 
@@ -167,7 +172,9 @@ export const serveCollegeSim = (
 			}
 		}
 		const play = () =>
-			job.games.map((game) => playCollegeGame(GameSim, game, job.injuryRate));
+			job.games.map((game) =>
+				playCollegeGame(GameSim, game, job.injuryRate, !!game.playByPlay),
+			);
 		const reply: CollegeSimReply = {
 			id: job.id,
 			played: around ? around(play) : play(),

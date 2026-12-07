@@ -3840,7 +3840,10 @@ class Director {
 		this.step = step;
 		this.possession = possession;
 		this.events = events;
-		this.shotClockFull = shotClockLength(events);
+		this.shotClockFull = shotClockLength(
+			events,
+			gid !== undefined && isCollegeGid(gid),
+		);
 		this.floorLines = courtMarksFor(gid !== undefined && isCollegeGid(gid));
 		this.kept = this.floorLines.college ? ASSISTANTS : 0;
 		this.gid = gid;

@@ -8,7 +8,13 @@ import { getTeamInfoBySeason } from "./getTeamInfoBySeason.ts";
 import { notability } from "./getAutoRecap.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
 import { getLiveGate } from "./liveGameGate.ts";
-import { recapGamesForDay } from "./getDayGamesForRecap.ts";
+import {
+	getAutoRecapsForCollegeDay,
+	recapGamesForDay,
+} from "./getDayGamesForRecap.ts";
+import { isCollegeGid } from "../../common/college.ts";
+import { collegeDaysShownAs } from "../core/collegeLevel/proDays.ts";
+import { collegeTourneyGames } from "../core/collegeLevel/tourneyGames.ts";
 
 // A NIGHT'S RECAP, as its graphics need it: the night's games that have recap
 // plays (see core/game/saveRecapReels.ts), the night's biggest first - the
@@ -41,6 +47,9 @@ export type RecapCardTeam = {
 	before: string;
 	after: string;
 	seed?: number;
+	// A college game's number before its name, as its score bug has it: its
+	// Top 25 rank going in (a tournament game: its seed).
+	rank?: number;
 	leaders: RecapLeader[];
 };
 
@@ -99,9 +108,16 @@ const record = (t: any, playoffs: boolean) =>
 				otl: t.otl,
 			});
 
-const cardTeam = async (game: Game, i: 0 | 1): Promise<RecapCardTeam> => {
+const cardTeam = async (
+	game: Game,
+	i: 0 | 1,
+	// A college game's: each side's seed in its tournament, by tid.
+	seeds?: Record<number, number>,
+): Promise<RecapCardTeam> => {
 	const t: any = game.teams[i];
-	const playoffs = game.playoffs === true;
+	// (A college tournament game's records are its schools' seasons'.)
+	const college = isCollegeGid(game.gid);
+	const playoffs = game.playoffs === true && !college;
 	const before = helpers.deepCopy(t);
 	updateRecordForGameResult(
 		before,
@@ -122,6 +138,11 @@ const cardTeam = async (game: Game, i: 0 | 1): Promise<RecapCardTeam> => {
 		before: record(before, playoffs),
 		after: record(t, playoffs),
 		...(playoffs && t.playoffs ? { seed: t.playoffs.seed } : {}),
+		...(college && seeds?.[t.tid] !== undefined
+			? { rank: seeds[t.tid] }
+			: college && typeof t.rank === "number"
+				? { rank: t.rank }
+				: {}),
 		leaders: await leadersOf(t.players ?? []),
 	};
 };
@@ -133,23 +154,64 @@ export type RecapNight = {
 };
 
 // The days of this season still to be played, in all or in part: a night
-// with one or a few of its games simmed has no recap till it is over.
-const daysLeft = async (): Promise<Set<number>> =>
-	new Set((await idb.cache.schedule.getAll()).map((game) => game.day));
+// with one or a few of its games simmed has no recap till it is over. (The
+// college level's nights are its own: collegeLevel/recapReels.ts.)
+const daysLeft = async (college = false): Promise<Set<number>> =>
+	new Set(
+		(college
+			? await idb.cache.collegeSchedule()
+			: await idb.cache.schedule.getAll()
+		).map((game) => game.day),
+	);
+
+// A college game's place on a night: its Top 25 sides ahead of a game of
+// the same size otherwise (No. 1 most), and a ranked school beaten by one
+// ranked below it, or not at all, the night's news.
+const collegeWeight = (game: Game) => {
+	let n = 0;
+	const rankOf = (t: { rank?: number }) =>
+		typeof t.rank === "number" ? t.rank : undefined;
+	for (const t of game.teams) {
+		const rank = rankOf(t);
+		if (rank !== undefined) {
+			n += 26 - rank;
+		}
+	}
+	const loser = game.teams.find((t) => t.tid === game.lost.tid);
+	const winner = game.teams.find((t) => t.tid === game.won.tid);
+	const lost = loser ? rankOf(loser) : undefined;
+	if (
+		game.won.pts !== game.lost.pts &&
+		lost !== undefined &&
+		(winner ? (rankOf(winner) ?? Infinity) : Infinity) > lost
+	) {
+		n += 40 + (26 - lost);
+	}
+	return n;
+};
 
 export const nightlyRecap = async ({
 	season,
 	day,
+	college = false,
 }: {
 	season: number;
+	// A college day as the college Daily Schedule shows it: a night's own
+	// date, or (the pros on days) the pro day its nights go with
+	// (collegeLevel/proDays.ts).
 	day: number;
+	college?: boolean;
 }): Promise<RecapNight> => {
 	const when = `Day ${day}`;
-	if (
-		__SPORT !== "basketball" ||
-		(season === g.get("season") && (await daysLeft()).has(day))
-	) {
+	const nights = college ? collegeDaysShownAs(season, day) : [day];
+	if (__SPORT !== "basketball") {
 		return { when, games: [] };
+	}
+	if (season === g.get("season")) {
+		const left = await daysLeft(college);
+		if (nights.some((night) => left.has(night))) {
+			return { when, games: [] };
+		}
 	}
 	// (Not a game still being played live: no highlights till its final.)
 	const hidden =
@@ -158,7 +220,10 @@ export const nightlyRecap = async ({
 		(await idb.cache.recapReels.getAll())
 			.filter(
 				(row) =>
-					row.season === season && row.day === day && !hidden?.has(row.gid),
+					isCollegeGid(row.gid) === college &&
+					row.season === season &&
+					nights.includes(row.day) &&
+					!hidden?.has(row.gid),
 			)
 			.map((row) => [row.gid, row.reel.plays]),
 	);
@@ -169,11 +234,24 @@ export const nightlyRecap = async ({
 	// (The night's biggest first, as its written recap has them.)
 	const weight = new Map<number, number>();
 	try {
-		for (const game of await recapGamesForDay({ season, day })) {
+		const recapGames = college
+			? (await getAutoRecapsForCollegeDay({ season, gids: [...reels.keys()] }))
+					.games
+			: await recapGamesForDay({ season, day });
+		for (const game of recapGames) {
 			weight.set(game.gid, notability(game));
 		}
 	} catch (error) {
 		console.error("Failed to order the night's recap", error);
+	}
+	// (A college tournament's seeds - cosmetic.)
+	let tourneys: Awaited<ReturnType<typeof collegeTourneyGames>> | undefined;
+	if (college) {
+		try {
+			tourneys = await collegeTourneyGames(season);
+		} catch (error) {
+			console.error(error);
+		}
 	}
 
 	const out: RecapNightGame[] = [];
@@ -184,6 +262,10 @@ export const nightlyRecap = async ({
 			continue;
 		}
 		date ??= game.date;
+		if (college) {
+			weight.set(gid, (weight.get(gid) ?? 0) + collegeWeight(game));
+		}
+		const seeds = tourneys?.get(gid)?.seeds;
 		const winner = game.teams.find((t) => t.tid === game.won.tid);
 		const best =
 			game.won.pts !== game.lost.pts && winner
@@ -192,9 +274,10 @@ export const nightlyRecap = async ({
 		out.push({
 			gid,
 			numPlays: reelPlays.length,
-			teams: [await cardTeam(game, 0), await cardTeam(game, 1)],
+			teams: [await cardTeam(game, 0, seeds), await cardTeam(game, 1, seeds)],
 			overtimes: game.overtimes ?? 0,
-			playoffs: game.playoffs === true,
+			// (A college tournament game's cards show the seasons' records.)
+			playoffs: game.playoffs === true && !college,
 			...(best ? { mvp: (best.p as any).pid } : {}),
 		});
 	}
@@ -216,7 +299,11 @@ export const recapNights = async (): Promise<
 	const left = await daysLeft();
 	const seen = new Map<string, { season: number; day: number }>();
 	for (const row of await idb.cache.recapReels.getAll()) {
-		if (row.season === g.get("season") && left.has(row.day)) {
+		// (The pros' nights: a college one isn't the pro dashboard's.)
+		if (
+			isCollegeGid(row.gid) ||
+			(row.season === g.get("season") && left.has(row.day))
+		) {
 			continue;
 		}
 		seen.set(`${row.season}:${row.day}`, { season: row.season, day: row.day });

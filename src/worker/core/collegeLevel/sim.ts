@@ -27,7 +27,11 @@ import { processTeam } from "../game/loadTeams.ts";
 import { schoolSeasonNow } from "./read.ts";
 import { newSchoolStatsRow } from "./seasonRows.ts";
 import { addGameToTeamStatsRow } from "../game/addGameToTeamStatsRow.ts";
-import { type CollegeGameToPlay, playCollegeGame } from "./simGame.ts";
+import {
+	type CollegeGameToPlay,
+	type PlayedCollegeGame,
+	playCollegeGame,
+} from "./simGame.ts";
 import { playedAhead } from "./helper.ts";
 import { schoolGameMoney, schoolLevelLastThree } from "./budget.ts";
 import {
@@ -52,6 +56,13 @@ import { ratingsAtTipOff } from "../../util/courtRatings.ts";
 import { takeReplayLooks } from "../game/replayLooks.ts";
 import { siteOfGame } from "./sites.ts";
 import type { FrozenRatings } from "../../../common/types.ts";
+import { getGameSpread } from "../../../common/getGameSpread.ts";
+import {
+	type CollegeReelGame,
+	cutCollegeReels,
+	saveCollegeRecapReels,
+} from "./recapReels.ts";
+import type { RecapReel } from "../../../common/recapReel.ts";
 
 // College games run on the pro game engine. The college rules are swapped in
 // around each batch of sims and swapped back before anything else can run
@@ -263,6 +274,8 @@ export const loadSchools = async (
 export const toPlay = (
 	game: CollegeScheduleGame,
 	loaded: Map<number, unknown>,
+	// With every play kept (recapReels.ts).
+	playByPlay?: boolean,
 ): CollegeGameToPlay => ({
 	gid: game.gid,
 	day: game.day,
@@ -271,7 +284,20 @@ export const toPlay = (
 		loaded.get(sidOfTid(game.homeTid)),
 		loaded.get(sidOfTid(game.awayTid)),
 	],
+	...(playByPlay ? { playByPlay: true as const } : {}),
 });
+
+// Points the home side was expected to win by, from the two sides' ratings
+// going in, by the college rules (as a pro game's pregame spread is - play.ts).
+const collegeSpread = (result: PlayedCollegeGame) =>
+	getGameSpread({
+		ovr0: result.team[0].ovr,
+		ovr1: result.team[1].ovr,
+		homeCourtAdvantage: COLLEGE_RULES.homeCourtAdvantage!,
+		neutralSite: !!result.neutralSite,
+		numPeriods: COLLEGE_RULES.numPeriods!,
+		quarterLength: COLLEGE_RULES.quarterLength!,
+	});
 
 // How much of a game is kept (League Settings, collegeGameDetail): full
 // detail for the postseason and any game a human's school plays in.
@@ -301,10 +327,13 @@ export const gameDetail = (
 // saves everything: box scores, school records, player stat lines,
 // injuries. `live`: the game among them being watched (live.ts), played
 // here with every play kept, and saved with its replay as a pro live game's
-// is (play.ts saveReplay). Its play-by-play comes back.
+// is (play.ts saveReplay). Its play-by-play comes back. `reels`: the night's
+// games for its recap video (recapReels.ts collegeReelPicks), played with
+// every play kept and cut to their recap plays.
 export const simCollegeGames = async (
 	schedule: CollegeScheduleGame[],
 	live?: number,
+	reels?: ReadonlySet<number>,
 ): Promise<unknown[] | undefined> => {
 	if (schedule.length === 0) {
 		return;
@@ -321,6 +350,13 @@ export const simCollegeGames = async (
 	if (live !== undefined) {
 		played.delete(live);
 	}
+	// (One for the recap video sent off before it was picked - its plays
+	// not kept: played again here.)
+	for (const [gid, result] of played) {
+		if (reels?.has(gid) && result.playByPlay === undefined) {
+			played.delete(gid);
+		}
+	}
 	const toPlayHere = schedule.filter((game) => !played.has(game.gid));
 	if (toPlayHere.length > 0) {
 		const loaded = await loadSchools(toPlayHere, rosters, schoolSeasons);
@@ -333,34 +369,60 @@ export const simCollegeGames = async (
 						GameSim as any,
 						toPlay(game, loaded),
 						injuryRate,
-						game.gid === live,
+						game.gid === live || !!reels?.has(game.gid),
 					),
 				);
 			}
 		});
 	}
 
-	// The watched game: where every shot was taken from, on its line, and
-	// each man's 3D ratings at tip-off (before his injuries are written), as
-	// for a pro live game (play.ts cbSaveResults).
+	// The games with every play kept (the watched one, the recap video's):
+	// where every shot was taken from, on its line, and each man's 3D
+	// ratings at tip-off (before his injuries are written), as for a pro
+	// game's (play.ts cbSaveResults).
 	const liveResult = live === undefined ? undefined : played.get(live);
-	let tipOff: FrozenRatings | undefined;
-	if (liveResult?.playByPlay !== undefined) {
-		pickShotSpots(liveResult.playByPlay, liveResult.gid);
+	const withPlays = schedule.flatMap((game) => {
+		const result = played.get(game.gid);
+		return result?.playByPlay !== undefined &&
+			(game.gid === live || reels?.has(game.gid))
+			? [{ game, result }]
+			: [];
+	});
+	for (const { result } of withPlays) {
+		pickShotSpots(result.playByPlay!, result.gid);
+	}
+	let tipOffs = new Map<number, FrozenRatings>();
+	if (withPlays.length > 0) {
 		try {
-			tipOff = (
-				await ratingsAtTipOff(
-					[
-						{
-							gid: liveResult.gid,
-							pids: liveResult.team.flatMap((t) => t.player.map((p) => p.id)),
-						},
-					],
-					season,
-				)
-			).get(liveResult.gid);
+			tipOffs = await ratingsAtTipOff(
+				withPlays.map(({ result }) => ({
+					gid: result.gid,
+					pids: result.team.flatMap((t) => t.player.map((p) => p.id)),
+				})),
+				season,
+			);
 		} catch (error) {
 			console.error("Failed to read the 3D ratings at tip-off", error);
+		}
+	}
+	const tipOff = liveResult ? tipOffs.get(liveResult.gid) : undefined;
+
+	// The night's recap video's games: cut to their recap plays now, while
+	// their plays are at hand (recapReels.ts), the rest let go.
+	let cut = new Map<number, RecapReel>();
+	if (reels) {
+		try {
+			cut = await cutCollegeReels(
+				withPlays
+					.filter(({ game }) => reels.has(game.gid))
+					.map(({ game, result }): CollegeReelGame => ({
+						game,
+						result,
+						spread: collegeSpread(result),
+					})),
+			);
+		} catch (error) {
+			console.error("Failed to cut the recap plays", error);
 		}
 	}
 
@@ -398,7 +460,9 @@ export const simCollegeGames = async (
 
 	for (const game of schedule) {
 		const result = played.get(game.gid)!;
-		const detail = game.gid === live ? "full" : gameDetail(game);
+		// (Every line for the recap video's: its cards and court show them.)
+		const detail =
+			game.gid === live || cut.has(game.gid) ? "full" : gameDetail(game);
 		const [home, away] = result.team;
 
 		// Injuries and stat lines.
@@ -647,6 +711,21 @@ export const simCollegeGames = async (
 
 	for (const p of touched) {
 		await idb.cache.players.put(p);
+	}
+
+	// The recap video's games, their box scores saved. Best-effort, as a pro
+	// night's are (play.ts).
+	try {
+		await saveCollegeRecapReels(
+			[...cut].map(([gid, reel]) => ({
+				gid,
+				day: played.get(gid)!.day,
+				reel,
+				...(tipOffs.has(gid) ? { ratings: tipOffs.get(gid)! } : {}),
+			})),
+		);
+	} catch (error) {
+		console.error("Failed to save recap plays", error);
 	}
 
 	if (injuryTexts.length > 0) {

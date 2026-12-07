@@ -1171,8 +1171,11 @@ const Court3D = ({
 		}
 	}, [events, roster, gid, preview, authoredShow, showComing]);
 	const clocks = useMemo(
-		() => (timeline && events ? buildClocks(timeline, events) : undefined),
-		[timeline, events],
+		() =>
+			timeline && events
+				? buildClocks(timeline, events, gid !== undefined && isCollegeGid(gid))
+				: undefined,
+		[timeline, events, gid],
 	);
 	// Key plays only: the stretches of the game shown.
 	const numPeriods: number = boxScore?.numPeriods ?? 4;

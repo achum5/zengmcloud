@@ -35,6 +35,7 @@ import {
 import { makeCollegeSchedule, REGULAR_SEASON_LAST_DAY } from "./schedule.ts";
 import { finalPoll, pollTick, preseasonPoll } from "./polls.ts";
 import { simCollegeGames } from "./sim.ts";
+import { collegeReelPicks } from "./recapReels.ts";
 import { forgetAhead, sendAhead } from "./helper.ts";
 import { noteCollege } from "./speedLog.ts";
 import { updatePrestige } from "./prestige.ts";
@@ -251,6 +252,8 @@ const playNight = async (night: CollegeScheduleGame[], live?: number) => {
 	let left = [...night].sort(
 		(a, b) => Number(b.gid === live) - Number(a.gid === live),
 	);
+	// Its recap video's games (recapReels.ts).
+	const reels = collegeReelPicks(night);
 	let playByPlay: unknown[] | undefined;
 	while (left.length > 0) {
 		const seen = new Set<number>();
@@ -265,7 +268,7 @@ const playNight = async (night: CollegeScheduleGame[], live?: number) => {
 				batch.push(game);
 			}
 		}
-		playByPlay = (await simCollegeGames(batch, live)) ?? playByPlay;
+		playByPlay = (await simCollegeGames(batch, live, reels)) ?? playByPlay;
 		left = later;
 	}
 	return playByPlay;

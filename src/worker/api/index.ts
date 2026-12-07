@@ -280,6 +280,11 @@ import { getPlayer } from "../views/player.ts";
 import { nationalBroadcastOf } from "../views/nationalBroadcast.ts";
 import { nightlyRecap } from "../util/nightlyRecap.ts";
 import {
+	collegeBroadcastOf,
+	collegeBugLine,
+} from "../core/collegeLevel/networks.ts";
+import { addTourney } from "../core/collegeLevel/tourneyGames.ts";
+import {
 	nationalPictureIds,
 	parseNationalBroadcasts,
 } from "../../common/nationalBroadcasts.ts";
@@ -8832,10 +8837,13 @@ const getRecapFeed = async (ask: number | { gid: number; whole?: boolean }) => {
 const getNightlyRecap = async ({
 	season,
 	day,
+	college,
 }: {
 	season: number;
 	day: number;
-}) => nightlyRecap({ season, day });
+	// The college level's night (the college Daily Schedule's day).
+	college?: boolean;
+}) => nightlyRecap({ season, day, college });
 
 // A game's play-by-play (all of it, or some) with the box score it plays
 // into in 3D: as everyone looked that night, in the building as it was, under
@@ -8880,10 +8888,26 @@ const playbackOf = async (gid: number, playByPlay: any[]) => {
 			boxScore.season,
 			boxScore.site,
 		));
+	// A college game's: one of the college networks', what kind of game it
+	// is over it, and a tournament game's seeds (as on the live game page -
+	// views/liveGame.ts).
+	const college = isSchoolTid(boxScore.teams[0].tid);
 	(out.initialBoxScore as any).scoreBug = await resolveScoreBug(
-		(await nationalBroadcastOf(boxScore))?.scoreBug ??
-			(await scoreBugOfGame(boxScore.teams)),
+		(college
+			? await collegeBroadcastOf(boxScore as any)
+			: await nationalBroadcastOf(boxScore)
+		)?.scoreBug ?? (await scoreBugOfGame(boxScore.teams)),
 	);
+	if (college) {
+		try {
+			(out.initialBoxScore as any).bugLine = await collegeBugLine(
+				boxScore as any,
+			);
+		} catch (error) {
+			console.error(error);
+		}
+		await addTourney(out.initialBoxScore as any);
+	}
 	return {
 		events: out.events,
 		initialBoxScore: out.initialBoxScore,

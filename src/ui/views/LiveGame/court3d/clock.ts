@@ -28,8 +28,16 @@ const SHOT_CLOCK_PRO = 24;
 const SHOT_CLOCK_COLLEGE = 30;
 
 // The game's full shot clock, as its lines show it: a college game's run
-// from 30, so some line reads more than a pro clock ever can.
-export const shotClockLength = (events: RawEvent[]): number => {
+// from 30, so some line reads more than a pro clock ever can. (`college`:
+// a college game's for sure - a recap clip's few lines may never read
+// past 24.)
+export const shotClockLength = (
+	events: RawEvent[],
+	college = false,
+): number => {
+	if (college) {
+		return SHOT_CLOCK_COLLEGE;
+	}
 	for (const e of events) {
 		if (typeof e?.shotClock === "number" && e.shotClock > SHOT_CLOCK_PRO) {
 			return SHOT_CLOCK_COLLEGE;
@@ -175,8 +183,13 @@ export type Clocks = {
 	elam?: { t: number; target: number };
 };
 
-export const buildClocks = (tl: CourtTimeline, events: RawEvent[]): Clocks => {
-	const SHOT_CLOCK = shotClockLength(events);
+export const buildClocks = (
+	tl: CourtTimeline,
+	events: RawEvent[],
+	// A college game (see shotClockLength).
+	college = false,
+): Clocks => {
+	const SHOT_CLOCK = shotClockLength(events, college);
 	const RESET_ORB = SHOT_CLOCK === SHOT_CLOCK_PRO ? 14 : 20;
 	const marks: Mark[] = [];
 	const resets: Clocks["resets"] = [];

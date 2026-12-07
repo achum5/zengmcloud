@@ -17,6 +17,7 @@ import type {
 	PlayedCollegeGame,
 } from "./simGame.ts";
 import { noteAhead } from "./speedLog.ts";
+import { collegeReelPicks } from "./recapReels.ts";
 
 // THE COLLEGE GAMES' SECOND WORKER (src/collegeSim): after each pro day's
 // college games are saved, the next college day's games are sent off to be
@@ -224,10 +225,12 @@ export const sendAhead = async (
 	}
 	const schoolSeasons = await schoolSeasonsOf(sids);
 	const loaded = await loadSchools(toSend, undefined, schoolSeasons);
+	// (The nights' recap video's with every play kept - recapReels.ts.)
+	const reels = collegeReelPicks(games);
 	const job: CollegeSimJob = {
 		id: nextId++,
 		injuryRate: g.get("injuryRate"),
-		games: toSend.map((game) => toPlay(game, loaded)),
+		games: toSend.map((game) => toPlay(game, loaded, reels.has(game.gid))),
 	};
 	const attrs = collegeAttrs();
 	const attrsText = JSON.stringify(attrs);

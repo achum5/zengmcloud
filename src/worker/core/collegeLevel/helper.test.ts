@@ -5,7 +5,11 @@ import {
 	putSchoolSeason,
 	schoolSeasonOf,
 } from "../../../test/college/schoolSeasons.ts";
-import { sidOfTid, schoolTid } from "../../../common/college.ts";
+import {
+	COLLEGE_GID_MIN,
+	sidOfTid,
+	schoolTid,
+} from "../../../common/college.ts";
 import { afterEach, assert, test } from "vitest";
 import { PLAYER } from "../../../common/constants.ts";
 import type {
@@ -19,6 +23,7 @@ import { GameSim, player } from "../index.ts";
 import { playedAhead, sendAhead, setCollegeSimStarter } from "./helper.ts";
 import { simCollegeGames, withCollegeRules } from "./sim.ts";
 import { serveCollegeSim } from "./simGame.ts";
+import { collegeReelPicks } from "./recapReels.ts";
 
 // College games sent to the second worker come back and are saved as if
 // played here, and a game whose school has played since it was sent is
@@ -227,4 +232,41 @@ test("each school goes off once a send; a page that can't start one plays here",
 	await sendAhead(games, 0);
 	await simCollegeGames(games);
 	assert.isDefined(await idb.cache.games.get(7));
+});
+
+// A game for the night's recap video (recapReels.ts) goes off with every
+// play kept and is saved from what comes back, its reel cut - not played
+// again here.
+test("a recap video's game played on the second worker keeps its plays", async () => {
+	await setUp();
+	startHere();
+	g.setWithoutSavingToDB("collegeUserSids", [0]);
+	const games = [
+		{
+			gid: COLLEGE_GID_MIN + 1,
+			day: 1,
+			homeTid: schoolTid(0),
+			awayTid: schoolTid(1),
+			kind: "reg" as const,
+		},
+		{
+			gid: COLLEGE_GID_MIN + 2,
+			day: 1,
+			homeTid: schoolTid(2),
+			awayTid: schoolTid(3),
+			kind: "conf" as const,
+		},
+	];
+	const picks = collegeReelPicks(games);
+	assert.deepEqual([...picks], [COLLEGE_GID_MIN + 1]);
+	await sendAhead(games, 0);
+	await simCollegeGames(games, undefined, picks);
+	// Both played there, none again here.
+	assert.strictEqual(served, 2);
+	const rows = await idb.cache.recapReels.getAll();
+	assert.deepEqual(
+		rows.map((row) => row.gid),
+		[COLLEGE_GID_MIN + 1],
+	);
+	assert.isAbove(rows[0]!.reel.plays.length, 0);
 });

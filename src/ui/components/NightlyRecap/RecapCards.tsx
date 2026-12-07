@@ -167,6 +167,27 @@ const Split = ({
 	</div>
 );
 
+// Its abbreviation, a college school's Top 25 rank (or seed) before it, as
+// a college score bug has it.
+const Abbrev = ({
+	team,
+	style,
+}: {
+	team: RecapCardTeam;
+	style: CSSProperties;
+}) => (
+	<Condensed style={style}>
+		{team.rank !== undefined ? (
+			<span
+				style={{ fontSize: "0.55em", marginRight: "0.15em", opacity: 0.85 }}
+			>
+				{team.rank}
+			</span>
+		) : null}
+		{team.abbrev}
+	</Condensed>
+);
+
 // A team's tag by the title: its abbreviation, and its record.
 const Tag = ({
 	team,
@@ -199,7 +220,7 @@ const Tag = ({
 				fontSize: "clamp(10px, 1.9cqw, 22px)",
 			}}
 		>
-			<Condensed style={{ fontSize: "2.4em" }}>{team.abbrev}</Condensed>
+			<Abbrev team={team} style={{ fontSize: "2.4em" }} />
 			{label ? (
 				<span
 					style={{
@@ -510,7 +531,7 @@ export const FinalCard = ({
 					color: inkOn(bg),
 				}}
 			>
-				<Condensed style={{ fontSize: "1.8em" }}>{t.abbrev}</Condensed>
+				<Abbrev team={t} style={{ fontSize: "1.8em" }} />
 				<span
 					style={{
 						fontSize: "0.52em",
