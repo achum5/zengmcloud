@@ -1076,6 +1076,15 @@ export const settings: Setting[] = (
 			description: "Real draft prospects go to college first.",
 		},
 		{
+			category: "College",
+			key: "collegeRealPlayerDeterminism",
+			name: "College Real Player Determinism",
+			showOnlyIf: ({ collegeLevel }) => collegeLevel,
+			type: "rangePercent",
+			description:
+				"0%: random college progs. 100%: real players reach their real draft ratings at the age they were drafted.",
+		},
+		{
 			category: "Draft",
 			key: "numSeasonsFutureDraftPicks",
 			name: "# Tradable Draft Pick Seasons",

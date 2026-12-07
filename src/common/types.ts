@@ -1448,6 +1448,10 @@ export type GameAttributesLeague = {
 	// (collegeLevel/setup.ts convertMadeUpClasses). Off: college feeds the
 	// draft once the real classes run out.
 	collegeReplaceRealClasses: boolean;
+	// How much real players' college progs follow the path to their real
+	// draft-day ratings, 0 to 1 (collegeLevel/realProgs.ts), like
+	// realPlayerDeterminism for pros.
+	collegeRealPlayerDeterminism: number;
 	// This season's Top 25 polls (collegeLevel/polls.ts).
 	schoolPolls?: SchoolPolls;
 	// Its ballots, and the panel voting this season (not sent to the UI).
@@ -2637,6 +2641,9 @@ export type PlayerWithoutKey<PlayerRatings = MinimalPlayerRatings> = {
 	// the class whose first college season this is
 	// (collegeLevel/realRecruits.ts).
 	collegeRecruitYear0?: number;
+	// A real player's ratings on his real draft day (season), which his
+	// college progs head for (collegeLevel/realProgs.ts).
+	collegeRealTarget?: { season: number; ratings: Record<string, number> };
 	// A returning player's stay-or-leave decision after the season
 	// (collegeLevel/stay.ts).
 	stay?: CollegeStay;

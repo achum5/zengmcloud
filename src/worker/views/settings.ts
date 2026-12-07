@@ -23,6 +23,7 @@ const gameAttributeKeys = [
 	"collegeCoachFiring",
 	"collegeJobOffers",
 	"collegeReplaceRealClasses",
+	"collegeRealPlayerDeterminism",
 	"collegeTourneyTeams",
 	"collegeTourneyName",
 	"collegeLeagueLogo",

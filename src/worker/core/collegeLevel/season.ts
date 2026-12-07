@@ -76,6 +76,7 @@ import { refreshSchoolBar } from "./topBar.ts";
 import { inductCollegeHof } from "./hallOfFame.ts";
 import { collegeAdvStatsSeason, keepSchoolSeasonEnd } from "./advStats.ts";
 import { closePortal, leaveCollege, openPortal, portalTick } from "./portal.ts";
+import { keepRealTarget, steerRealProgs } from "./realProgs.ts";
 import {
 	collegeClock,
 	collegeDaysShownAs,
@@ -611,6 +612,7 @@ export const collegePreseason = async () => {
 		// (recruiting.ts). Everyone else keeps last season's ratings and gets
 		// a new row for this one, as pros do (Alex's stage 26 card).
 		const signee = p.school.recruited && p.school.year0 === season;
+		await keepRealTarget(p);
 		const lastRow = p.ratings.at(-1)!;
 		if (signee || lastRow.season >= season || lastRow.season < season - 1) {
 			// (A signee's high school row, or a row that isn't last season's:
@@ -621,6 +623,10 @@ export const collegePreseason = async () => {
 		}
 		if (!signee) {
 			await player.develop(p, 1, false, coachingLevels.get(p.school.sid));
+			// College Real Player Determinism (realProgs.ts).
+			if (await steerRealProgs(p, season)) {
+				await player.develop(p, 0);
+			}
 		}
 		await player.updateValues(p);
 		await idb.cache.players.put(p);

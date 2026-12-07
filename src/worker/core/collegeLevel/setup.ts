@@ -11,7 +11,7 @@ import {
 	SCHOOL_TID_OFFSET,
 	schoolInfoCacheOf,
 } from "../../../common/college.ts";
-import { PLAYER } from "../../../common/constants.ts";
+import { PLAYER, RATINGS } from "../../../common/constants.ts";
 import type { CollegeConf, School } from "../../../common/collegeTypes.ts";
 import type { PlayerWithoutKey } from "../../../common/types.ts";
 import { realGauss, shuffle } from "../../../common/random.ts";
@@ -476,10 +476,24 @@ export const ovrNow = (
 	return Math.max(0, Math.round(out));
 };
 
+// A real player's ratings as of his real draft day, before they're taken
+// back to now: what his college progs head for (realProgs.ts).
+export const rememberRealTarget = (p: Player) => {
+	if (!p.real || p.collegeRealTarget) {
+		return;
+	}
+	const ratings: Record<string, number> = {};
+	for (const key of RATINGS) {
+		ratings[key] = (last(p.ratings) as any)[key];
+	}
+	p.collegeRealTarget = { season: p.draft.year, ratings };
+};
+
 // A draft prospect's ratings are as of his draft day; this takes them back
 // to this season's, by what he'd gain between now and then, so his college
 // seasons bring him to about the same place.
 export const ratingsBackToNow = (p: Player, years: number) => {
+	rememberRealTarget(p);
 	if (years <= 0) {
 		return;
 	}

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1204,
+		date: "2026-12-07",
+		text: "New College Real Player Determinism setting (League Settings, College). At 0% college progs are random. At 100% real players reach their real draft ratings at the age they were really drafted.",
+	},
+	{
 		n: 1203,
 		date: "2026-12-07",
 		text: "3D games: the defense guards the man with the ball. His defender no longer drifts off and stays off while he holds it out top. With the ball 22-30 ft from the rim in the half court, the man with it had nobody within 8 ft 26% of the time; now 17% (NBA 13%), and once he has held it a second and a half, 4% (NBA 7%).",

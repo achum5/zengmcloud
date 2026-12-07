@@ -565,6 +565,7 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	collegeCarousel: undefined,
 	collegeRecruitWeek: undefined,
 	collegeReplaceRealClasses: false,
+	collegeRealPlayerDeterminism: 0,
 	schoolPolls: undefined,
 	schoolPollBallots: undefined,
 	schoolPollVoters: undefined,
