@@ -1,3 +1,4 @@
+import { firstCollegeSeason } from "../core/collegeLevel/read.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
@@ -77,7 +78,11 @@ export default defineView({
 
 			const cat = categories[0]!;
 
-			const seasons = range(g.get("startingSeason"), g.get("season") + 1);
+			// (The college's from the schools' first season.)
+			const seasons = range(
+				inputs.college ? firstCollegeSeason() : g.get("startingSeason"),
+				g.get("season") + 1,
+			);
 
 			let allLeaders = seasons.map((season) => ({
 				season,

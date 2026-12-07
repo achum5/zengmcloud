@@ -160,6 +160,10 @@ export default defineView({
 			if (awards[0] && awards[0].season < minSeason) {
 				minSeason = awards[0].season;
 			}
+			// No seasons yet (schools just arrived): none to list.
+			if (minSeason === Infinity) {
+				minSeason = maxSeason + 1;
+			}
 
 			const awardTypes: {
 				name: string;

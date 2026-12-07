@@ -1,5 +1,9 @@
 import { collegeBrandsOf } from "../../../common/collegeBrands.ts";
-import { placeCollegePlayer, placeCollegePlayers } from "./players.ts";
+import {
+	collegeLevelPlayers,
+	placeCollegePlayer,
+	placeCollegePlayers,
+} from "./players.ts";
 import { COLLEGE_CONFERENCES } from "../../../common/collegeSchools.ts";
 import { defaultCollegeSeats } from "../../../common/collegeArenas.ts";
 import { COLLEGE_SEASONS, schoolInfoCacheOf } from "../../../common/college.ts";
@@ -21,7 +25,13 @@ import { rivalriesFromFile } from "./rivalries.ts";
 import { g, helpers } from "../../util/index.ts";
 import { league, player } from "../index.ts";
 import limitRating from "../player/limitRating.ts";
-import { collegeStarsForPercentile } from "../college/util.ts";
+import {
+	askForRank,
+	collegeStarsForPercentile,
+	cpuNilShare,
+	returningNilAsk,
+	starsForRank,
+} from "../college/util.ts";
 import {
 	collegeFeedsDraft,
 	isFromCollege,
@@ -344,6 +354,60 @@ export const enableCollegeLevel = async () => {
 		await idb.cache.players.add(p);
 	}
 	await placeCollegePlayers();
+	await seedStartingNil();
+};
+
+// Everyone on a roster when the schools arrive is on a one-year NIL deal,
+// as if the league had always been running: a returning player what his
+// ask was (stay.ts, which computer schools pay: his value rank among college
+// players), a freshman what a computer school pays a recruit of his rank
+// (recruiting.ts cpuNil), ranked by value as recruiting ranks a class (a
+// prospect moved from a made-up draft class too, whatever his stars). Only
+// players without a deal get one. Before 2026-12-07 nobody had one, so every
+// NIL payroll was $0 until the next season.
+export const seedStartingNil = async () => {
+	const season = g.get("season");
+	const nilScale = g.get("collegeNilScale");
+	const prestige = new Map(
+		(await idb.cache.schools.getAll()).map((s) => [s.sid, s.prestige]),
+	);
+	const onRosters = (await collegeLevelPlayers()).filter(
+		(p) =>
+			p.school &&
+			p.school.exit === undefined &&
+			!p.recruit &&
+			p.school.year0 <= season,
+	);
+	const pct = new Map(
+		[...onRosters]
+			.sort((a, b) => b.value - a.value)
+			.map((p, i) => [p.pid, i / onRosters.length]),
+	);
+	// Freshmen ranked as a recruiting class is (recruiting.ts, by value), in
+	// a class of a recruiting class's size.
+	const classSize = classSizeFor(prestige.size);
+	const freshmen = onRosters
+		.filter((p) => p.school!.year0 === season)
+		.sort((a, b) => b.value - a.value);
+	const rank = new Map(freshmen.map((p, i) => [p.pid, i + 1]));
+	for (const p of onRosters) {
+		const ps = p.school!;
+		if (ps.nil !== undefined) {
+			continue;
+		}
+		const r = rank.get(p.pid);
+		if (r !== undefined) {
+			const ask = Math.max(
+				1,
+				Math.round(askForRank(starsForRank(r, classSize), r) * nilScale),
+			);
+			ps.nil =
+				Math.round((ask * cpuNilShare(prestige.get(ps.sid) ?? 50)) / 5) * 5;
+		} else {
+			ps.nil = returningNilAsk(pct.get(p.pid)!, nilScale);
+		}
+		await idb.cache.players.put(p);
+	}
 };
 
 // Ratings a player gains in a season at each age (player.develop, measured

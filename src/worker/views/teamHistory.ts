@@ -31,6 +31,18 @@ type PlayoffsByConfBySeason = Awaited<
 	ReturnType<typeof getPlayoffsByConfBySeason>
 >;
 
+// A school's other titles: conference tournaments, and the second
+// tournament (the Invitational).
+export const schoolTitles = (teamSeasons: TeamSeason[]) => ({
+	confTourneyTitles: teamSeasons.filter(
+		(ts) => (ts as unknown as SchoolSeason).confTourneyWon,
+	).length,
+	secondTitles: teamSeasons.filter((ts) =>
+		schoolRoundsWonText(ts as unknown as SchoolSeason).startsWith("won "),
+	).length,
+	secondName: g.get("collegeSecondTourneyName") || "Invitational",
+});
+
 export const getHistoryTeam = (
 	teamSeasons: TeamSeason[],
 	playoffsByConfBySeason: Pick<PlayoffsByConfBySeason, "get">,
@@ -513,21 +525,7 @@ export default defineView({
 					: undefined,
 				userSeasons,
 				userTotals,
-				// A school's other titles: conference tournaments, and the
-				// second tournament (the Invitational).
-				school: school
-					? {
-							confTourneyTitles: teamSeasons.filter(
-								(ts) => (ts as unknown as SchoolSeason).confTourneyWon,
-							).length,
-							secondTitles: teamSeasons.filter((ts) =>
-								schoolRoundsWonText(ts as unknown as SchoolSeason).startsWith(
-									"won ",
-								),
-							).length,
-							secondName: g.get("collegeSecondTourneyName") || "Invitational",
-						}
-					: undefined,
+				school: school ? schoolTitles(teamSeasons) : undefined,
 			};
 		}
 	},

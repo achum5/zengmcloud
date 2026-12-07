@@ -372,13 +372,14 @@ const PickStat = ({
 		row.stat = stat;
 	}
 
-	const dropdownSeasons = useDropdownOptions({ type: "seasons" });
 	const { collegeLevel, schoolInfoCache } = useLocal([
 		"collegeLevel",
 		"schoolInfoCache",
 	]);
 	// The college level's schools on this axis.
 	const college = state.playoffs === "college";
+	// (A college axis's seasons are the schools'.)
+	const dropdownSeasons = useDropdownOptions({ type: "seasons" }, college);
 	const statTypes = [
 		// Keep in sync with statTypes in teamGraphs.ts
 		...dropdownOptions.teamOpponentAdvanced.map(addStatsSuffix),

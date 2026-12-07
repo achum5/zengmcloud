@@ -15,6 +15,7 @@ const GmHistory = ({
 	finalsAppearances,
 	players,
 	playoffAppearances,
+	school,
 	stats,
 	teamHistories,
 	tid,
@@ -75,6 +76,7 @@ const GmHistory = ({
 									teamHistories.map((row) => row.history.length),
 								)}
 								playoffAppearances={playoffAppearances}
+								school={school}
 								totalLost={totalLost}
 								totalTied={totalTied}
 								totalOtl={totalOtl}
@@ -101,6 +103,7 @@ const GmHistory = ({
 									finalsAppearances={teamHistory.finalsAppearances}
 									numSeasons={teamHistory.history.length}
 									playoffAppearances={teamHistory.playoffAppearances}
+									school={teamHistory.school}
 									totalLost={teamHistory.totalLost}
 									totalTied={teamHistory.totalTied}
 									totalOtl={teamHistory.totalOtl}
@@ -141,6 +144,7 @@ const GmHistory = ({
 					)}
 					<Championships
 						history={teamHistories.flatMap((row) => row.history)}
+						school={!!school}
 					/>
 					<HideableSection title="Players">
 						<Players

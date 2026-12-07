@@ -193,7 +193,6 @@ const PickStat = ({
 		row.stat = stat;
 	}
 
-	const seasons = useDropdownOptions({ type: "seasons" });
 	const { collegeLevel, schoolInfoCache } = useLocal([
 		"collegeLevel",
 		"schoolInfoCache",
@@ -201,6 +200,8 @@ const PickStat = ({
 	// The college level's players on this axis: no shot locations or game
 	// highs (COLLEGE_GRAPH_STAT_TYPES in playerGraphs.ts).
 	const college = state.playoffs === "college";
+	// (A college axis's seasons are the schools'.)
+	const seasons = useDropdownOptions({ type: "seasons" }, college);
 	const statTypes = [
 		// Keep in sync with statTypes in playerGraphs.ts
 		...(college

@@ -326,9 +326,10 @@ export const getDropdownUrlPart = (
 	return value;
 };
 
-const useDropdownOptions = (source: DynamicDropdownSource) => {
+// college: a college page's options (its seasons from the schools' first).
+const useDropdownOptions = (source: DynamicDropdownSource, college = false) => {
 	const state = useLocal([...dropdownOptionsStateKeys]);
-	return getDropdownOptions(source, state);
+	return getDropdownOptions(source, state, undefined, college);
 };
 
 export default useDropdownOptions;

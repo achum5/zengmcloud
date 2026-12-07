@@ -3,7 +3,7 @@ import {
 	getCurrentContract,
 } from "../../../common/contracts.ts";
 import type { PlayerWithoutKey } from "../../../common/types.ts";
-import { g } from "../../util/index.ts";
+import { g, helpers } from "../../util/index.ts";
 import { getContractSummary } from "../contract/index.ts";
 
 // Recruiting stars by rank in a class, scaled so a full D1 class has about
@@ -51,6 +51,16 @@ export const collegeNilForPercentile = (pct: number) => {
 	const rank = Math.max(1, Math.round(pct * 1460));
 	return askForRank(starsForRank(rank, 1460), rank);
 };
+
+// What a returning player asks for next season (collegeLevel/stay.ts), by
+// where he ranks among college players (0 = the best).
+export const returningNilAsk = (pct: number, nilScale: number) =>
+	Math.max(5, Math.round((collegeNilForPercentile(pct) * nilScale) / 5) * 5);
+
+// NIL as a computer school offers it to a recruit, as a share of his ask
+// (collegeLevel/recruiting.ts): the big programs have more to spend.
+export const cpuNilShare = (prestige: number) =>
+	helpers.bound(0.5 + prestige / 100, 0.5, 1.2);
 
 // High school seniors generated each year: more than there are scholarships,
 // so the bottom of every class goes unsigned.

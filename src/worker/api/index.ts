@@ -465,7 +465,7 @@ import {
 import { augmentOffers } from "../views/trade.ts";
 import { getTeamColors } from "../util/getTeamColors.ts";
 import { setAutoSave } from "../core/league/setAutoSave.ts";
-import { enableCollegeLevel } from "../core/collegeLevel/index.ts";
+import { enableCollegeLevelNow } from "../core/collegeLevel/index.ts";
 import { startCollegeLeague } from "../core/collegeLevel/newLeague.ts";
 import {
 	type SchoolEdit,
@@ -9115,7 +9115,7 @@ const turnOnCollegeLevel = async () => {
 		if (g.get("phase") === PHASE.PRESEASON) {
 			const t0 = performance.now();
 			await league.setGameAttributes({ collegeLevel: true });
-			await enableCollegeLevel();
+			await enableCollegeLevelNow();
 			speedLogLine(
 				`College level turned on: ${((performance.now() - t0) / 1000).toFixed(1)} s`,
 			);

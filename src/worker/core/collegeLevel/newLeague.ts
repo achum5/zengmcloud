@@ -4,7 +4,8 @@ import { getMetaAttribute } from "../../db/metaAttributes.ts";
 import { league } from "../index.ts";
 import { collegeBoardAction } from "./actions.ts";
 import { applySchoolInfoTo } from "./schoolInfo.ts";
-import { enableCollegeLevel, makeSchools } from "./setup.ts";
+import { makeSchools } from "./setup.ts";
+import { enableCollegeLevelNow } from "./season.ts";
 
 // A new college league (New League's college page): the schools to pick
 // from, as the league will make them (School Info's names if Global Settings
@@ -38,7 +39,7 @@ export const newLeagueSchools = async () => {
 // user coaches no school (New League's College switch with no school).
 export const startCollegeLeague = async (sid: number | undefined) => {
 	await league.setGameAttributes({ collegeLevel: true });
-	await enableCollegeLevel();
+	await enableCollegeLevelNow();
 	if (sid === undefined) {
 		return;
 	}

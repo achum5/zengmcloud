@@ -7,6 +7,7 @@ import {
 	getHistoryPlayerProcessor,
 	getHistoryTeam,
 	historyStats,
+	schoolTitles,
 } from "./teamHistory.ts";
 import { getPlayoffsByConfBySeason } from "./frivolitiesTeamSeasons.ts";
 import { defineView } from "../util/defineView.ts";
@@ -77,7 +78,11 @@ export default defineView({
 			const playoffsByConfBySeason = await getPlayoffsByConfBySeason();
 			const teamHistories = [];
 			for (const teamSeasons of teamSeasonsByTeam) {
-				const group = getHistoryTeam(teamSeasons, playoffsByConfBySeason);
+				const group = {
+					...getHistoryTeam(teamSeasons, playoffsByConfBySeason),
+					// (The college's wording and its other titles.)
+					school: college ? schoolTitles(teamSeasons) : undefined,
+				};
 
 				// This is to filter out when tid is DOES_NOT_EXIST when realStats=="all"
 				if (group.history.length > 0) {
@@ -151,6 +156,7 @@ export default defineView({
 				stats: historyStats,
 				teamHistories,
 				college,
+				school: college ? schoolTitles(allTeamSeasons) : undefined,
 				// (The school this device's user coaches now.)
 				tid: (college && g.get("userSid") !== undefined
 					? schoolTid(g.get("userSid")!)

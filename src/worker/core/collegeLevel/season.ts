@@ -30,6 +30,7 @@ import {
 	placeClass,
 	PROS_PER_CLASS,
 	ROSTER_SIZE,
+	seedStartingNil,
 } from "./setup.ts";
 import { makeCollegeSchedule, REGULAR_SEASON_LAST_DAY } from "./schedule.ts";
 import { finalPoll, pollTick, preseasonPoll } from "./polls.ts";
@@ -111,6 +112,59 @@ const pruneBoxScores = async () => {
 	}
 };
 
+// Each roster's NIL this season (thousands), for the Finances page's
+// charts.
+const nilPayrolls = async (season: number) => {
+	const payrolls = new Map<number, number>();
+	for (const p of await collegeLevelPlayers()) {
+		if (p.school && p.school.exit === undefined && p.school.year0 <= season) {
+			const sid = p.school.sid;
+			payrolls.set(sid, (payrolls.get(sid) ?? 0) + (p.school.nil ?? 0));
+		}
+	}
+	return payrolls;
+};
+
+// Every school's row for this season, made at the preseason as BBGM makes
+// each team's (newPhasePreseason), so the school's pages have the season
+// from its start, and made again as the regular season starts, with its NIL
+// payroll then and any change to the school since. A season under way keeps
+// its row. (Before 2026-12-07 the rows came with the regular season only, so
+// in a preseason League History threw and Coach History had nothing.)
+export const putSchoolSeasonRows = async () => {
+	const season = g.get("season");
+	const payrolls = await nilPayrolls(season);
+	const coached = new Set(g.get("collegeUserSids") ?? []);
+	for (const s of await idb.cache.schools.getAll()) {
+		const now = await schoolSeasonNow(s.sid, season);
+		if (now && now.won + now.lost > 0) {
+			continue;
+		}
+		// The pro maker's row (seasonRows.ts). Cash carries over, as a pro
+		// team's.
+		const prev = await getSchoolSeason(s.sid, season - 1);
+		await idb.cache.teamSeasons.put({
+			...(now ? { rid: now.rid } : {}),
+			...newSchoolSeason(s, season, prev?.cash ?? 0),
+			nilBudget: nilBudgetOf(s),
+			nilPayroll: payrolls.get(s.sid) ?? 0,
+			// A coached school's: the athletic director's mood so far
+			// (carousel.ts), as BBGM carries the user's team's.
+			...(coached.has(s.sid)
+				? { ownerMood: now?.ownerMood ?? carriedMood(prev) }
+				: {}),
+		} as any);
+	}
+};
+
+// The schools arriving in this league in a preseason (a new college league,
+// League Settings' Turn On College, or the preseason after it was turned on
+// mid-season): their rosters, and their rows for the season.
+export const enableCollegeLevelNow = async () => {
+	await enableCollegeLevel();
+	await putSchoolSeasonRows();
+};
+
 // Pro regular season start: every school's row for the season, and the
 // college schedule over the pro calendar.
 export const startCollegeSeason = async () => {
@@ -123,38 +177,22 @@ export const startCollegeSeason = async () => {
 	}
 	const season = g.get("season");
 	await placeCollegePlayers();
-	// Each roster's NIL this season, for the Finances page's charts.
-	const payrolls = new Map<number, number>();
+	// The schools' first season: a league whose schools arrived before
+	// starting rosters had NIL deals (2026-12-07) gets them now.
+	if (season === g.get("collegeDraftFrom")) {
+		await seedStartingNil();
+	}
+	// Each player's NIL this season, kept for his player page.
 	for (const p of await collegeLevelPlayers()) {
 		if (p.school && p.school.exit === undefined && p.school.year0 <= season) {
-			const nil = p.school.nil ?? 0;
-			if (nil) {
-				payrolls.set(p.school.sid, (payrolls.get(p.school.sid) ?? 0) + nil);
-			}
-			// His NIL this season, kept for his player page.
 			const paid = (p.school.paid ?? []).filter((row) => row.season < season);
-			paid.push({ season, sid: p.school.sid, nil });
+			paid.push({ season, sid: p.school.sid, nil: p.school.nil ?? 0 });
 			p.school.paid = paid;
 			await idb.cache.players.put(p);
 		}
 	}
 	await refreshSchoolBudgets();
-	const coached = new Set(g.get("collegeUserSids") ?? []);
-	for (const s of schools) {
-		if (!(await schoolSeasonNow(s.sid, season))) {
-			// The pro maker's row (seasonRows.ts). Cash carries over, as a
-			// pro team's.
-			const prev = await getSchoolSeason(s.sid, season - 1);
-			await idb.cache.teamSeasons.put({
-				...newSchoolSeason(s, season, prev?.cash ?? 0),
-				nilBudget: nilBudgetOf(s),
-				nilPayroll: payrolls.get(s.sid) ?? 0,
-				// A coached school's: the athletic director's mood so far
-				// (carousel.ts), as BBGM carries the user's team's.
-				...(coached.has(s.sid) ? { ownerMood: carriedMood(prev) } : {}),
-			} as any);
-		}
-	}
+	await putSchoolSeasonRows();
 	await pruneBoxScores();
 	await idb.cache.clearCollegeSchedule();
 	forgetAhead();
@@ -436,7 +474,7 @@ export const collegePreseason = async () => {
 		return;
 	}
 	if ((await idb.cache.schools.getAll()).length === 0) {
-		await enableCollegeLevel();
+		await enableCollegeLevelNow();
 		return;
 	}
 	const t0 = performance.now();
@@ -543,5 +581,6 @@ export const collegePreseason = async () => {
 	}
 	// This season's signees and transfers onto their schools' rosters.
 	await placeCollegePlayers();
+	await putSchoolSeasonRows();
 	noteCollege(performance.now() - t0, 0, 0);
 };

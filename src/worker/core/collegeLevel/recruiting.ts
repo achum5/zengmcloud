@@ -35,7 +35,7 @@ import { last } from "../../../common/utils.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { league, player } from "../index.ts";
-import { askForRank, starsForRank } from "../college/util.ts";
+import { askForRank, cpuNilShare, starsForRank } from "../college/util.ts";
 import { gamma } from "../college/profile.ts";
 import {
 	calibrateClass,
@@ -132,11 +132,6 @@ export type SchoolCtx = {
 	name: string;
 	region: string;
 };
-
-// NIL as a computer school offers it, as a share of his ask: the big
-// programs have more to spend.
-const cpuNilShare = (prestige: number) =>
-	helpers.bound(0.5 + prestige / 100, 0.5, 1.2);
 
 export const fitFor = (
 	wants: Record<RecruitWant, number>,

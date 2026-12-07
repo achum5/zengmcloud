@@ -4,6 +4,7 @@ export {
 	collegeOffseasonTick,
 	collegePreseason,
 	collegeSeasonEnd,
+	enableCollegeLevelNow,
 	finishCollegeRegularSeason,
 	startCollegeSeason,
 } from "./season.ts";

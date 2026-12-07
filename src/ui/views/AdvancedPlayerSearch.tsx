@@ -661,7 +661,6 @@ const AdvancedPlayerSearchForm = (props: View<"advancedPlayerSearch">) => {
 		loadInitialPlayers();
 	}, []);
 
-	const seasons = useDropdownOptions({ type: "seasons" });
 	const playoffsOptions = [
 		...dropdownOptions.playoffsCombined,
 		...(collegeLevel && schoolInfoCache.length > 0
@@ -671,6 +670,8 @@ const AdvancedPlayerSearchForm = (props: View<"advancedPlayerSearch">) => {
 	// The college level's players (their college lines): the form, and
 	// the results shown.
 	const college = playoffs === "college";
+	// (The college's seasons: from the schools' first.)
+	const seasons = useDropdownOptions({ type: "seasons" }, college);
 	const renderedCollege = rendered.playoffs === "college";
 	const statTypes = dropdownOptions.statTypesStrict;
 

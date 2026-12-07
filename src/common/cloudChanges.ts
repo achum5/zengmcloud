@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1138,
+		date: "2026-12-07",
+		text: "College players start with NIL deals: when college is turned on (or a new college league starts), every school's roster is paid like a league that's been running, so NIL payrolls are no longer $0 the first season. A league already showing $0 gets its deals when the regular season starts. Also fixed for college that's just been turned on: League History no longer errors before the first season, Coach History shows your school right away with college wording, and graphs, Advanced Search and Yearly/Progressive Leaders no longer list seasons from before the schools arrived.",
+	},
+	{
 		n: 1137,
 		date: "2026-12-07",
 		text: "The Skip button on the TV lead-in before a game is now in the bottom right corner, with the lead-in's bars moved up a little to clear it.",

@@ -5,7 +5,7 @@ import type { Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { league } from "../index.ts";
-import { collegeNilForPercentile } from "../college/util.ts";
+import { returningNilAsk } from "../college/util.ts";
 import {
 	boardRows,
 	chanceAtOffer,
@@ -174,14 +174,8 @@ const riskFor = async (p: Player, ctx: Context) => {
 	};
 };
 
-const askFor = (p: Player, ctx: Context) => {
-	const pct = ctx.pctByPid.get(p.pid) ?? 1;
-	return Math.max(
-		5,
-		Math.round((collegeNilForPercentile(pct) * g.get("collegeNilScale")) / 5) *
-			5,
-	);
-};
+const askFor = (p: Player, ctx: Context) =>
+	returningNilAsk(ctx.pctByPid.get(p.pid) ?? 1, g.get("collegeNilScale"));
 
 // A declared player's stay: his chance of staying in the draft at his ask
 // is his risk, his roll the one he declared on (turned round, so he comes
