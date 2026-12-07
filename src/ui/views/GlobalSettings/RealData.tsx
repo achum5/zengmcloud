@@ -10,7 +10,11 @@ const RealData = ({
 	handleChange: (
 		name: string,
 	) => (event: ChangeEvent<HTMLSelectElement | HTMLTextAreaElement>) => void;
-	handleLoad: (name: "realTeamInfo" | "realPlayerPhotos", json: string) => void;
+	handleLoad: (
+		name: "realTeamInfo" | "realPlayerPhotos",
+		json: string,
+		url?: string,
+	) => void;
 	realTeamInfo: string;
 	realPlayerPhotos: string;
 }) => {
@@ -35,8 +39,8 @@ const RealData = ({
 					<LoadFromURL
 						label="Team Info"
 						localStorageKey="realTeamInfoURL"
-						onLoad={(json) => {
-							handleLoad("realTeamInfo", json);
+						onLoad={(json, url) => {
+							handleLoad("realTeamInfo", json, url);
 						}}
 					/>
 					<textarea

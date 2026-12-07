@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1190,
+		date: "2026-12-07",
+		text: "Team Info loaded from a link in Global Settings now stays up to date with that link, so new leagues get everything the file has today (like the real college uniforms and TV score bugs), not the copy from the day you pressed Load. For a league you already made, press Apply School Info (college) or Apply Team Info (pro) in League Settings.",
+	},
+	{
 		n: 1189,
 		date: "2026-12-07",
 		text: "3D games: help defenders stop sagging onto the man with the ball. They stay between their own man and the ball the way NBA help does in real tracking, and only collapse when he drives or goes up in close. With the ball 8-15 ft from the rim, a second defender on him went from 48% of the time to 33% (NBA 26%), so you see far fewer phantom double teams that leave a man wide open.",

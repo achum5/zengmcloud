@@ -35,6 +35,9 @@ export type MetaAttributes = {
 	options: Partial<Options>;
 	realPlayerPhotos: RealPlayerPhotos;
 	realTeamInfo: RealTeamInfo;
+	// The link Team Info was loaded from, kept up to date with
+	// (core/league/realTeamInfoFile.ts); null: none (edited by hand).
+	realTeamInfoLink: { url: string; hash?: string; at?: number } | null;
 	// School Info, Team Info for the college level (see realSchoolInfoSchema).
 	realSchoolInfo: RealSchoolInfo;
 	// The real high school list last fetched (collegeLevel/highSchools.ts).

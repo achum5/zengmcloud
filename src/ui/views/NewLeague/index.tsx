@@ -1,6 +1,7 @@
 import fastDeepEqual from "fast-deep-equal";
 import { OverlayTrigger, Popover } from "react-bootstrap";
 import { m, AnimatePresence } from "framer-motion";
+import { refreshTeamInfoLink } from "../../util/refreshTeamInfoLink.ts";
 import {
 	Activity,
 	useState,
@@ -810,6 +811,11 @@ const SchoolPicker = ({
 };
 
 const NewLeague = (props: View<"newLeague">) => {
+	// Global Settings' Team Info as its link has it now, before the league is
+	// made with it (its create waits for this).
+	useEffect(() => {
+		void refreshTeamInfoLink(true);
+	}, []);
 	const [startingSeason, setStartingSeason] = useState(
 		String(new Date().getFullYear()),
 	);
@@ -1022,8 +1028,7 @@ const NewLeague = (props: View<"newLeague">) => {
 			...effectiveSettings,
 			difficulty: state.difficulty,
 		};
-		const settings =
-			noProTeam ? { ...settings0, spectator: true } : settings0;
+		const settings = noProTeam ? { ...settings0, spectator: true } : settings0;
 
 		const actualShuffleRosters = state.keptKeys.includes("players")
 			? settings.randomization === "shuffle"

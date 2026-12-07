@@ -143,8 +143,6 @@ import {
 	type Image,
 	type JerseySkinIds,
 	realPlayerPhotosSchema,
-	realTeamInfoSchema,
-	realSchoolInfoSchema,
 	type RealSchoolInfo,
 	type Awards,
 } from "../../common/types.ts";
@@ -289,17 +287,14 @@ import {
 	nationalPictureIds,
 	parseNationalBroadcasts,
 } from "../../common/nationalBroadcasts.ts";
+import { realGearFor } from "../../common/realGear.ts";
 import {
-	realNationalSchema,
-	realTrophySchema,
-	realLeagueLogosSchema,
-	realLeagueNamesSchema,
-	splitRealTeamInfo,
-} from "../../common/realTeamLooks.ts";
-import { realGearFor, realGearSchema } from "../../common/realGear.ts";
+	parseRealTeamInfo,
+	realTeamInfoChecked,
+	refreshRealTeamInfo,
+} from "../core/league/realTeamInfoFile.ts";
 import { putHands } from "../util/courtHands.ts";
-import { realShoeFor, realShoesSchema } from "../../common/realShoes.ts";
-import { realBallsSchema } from "../../common/realBall.ts";
+import { realShoeFor } from "../../common/realShoes.ts";
 import {
 	placeBet as sportsbookPlaceBetCore,
 	placeBetSlip as sportsbookPlaceBetSlipCore,
@@ -1097,6 +1092,10 @@ const createLeague = async (
 	};
 
 	setLeagueCreationStatus("Initializing...");
+
+	// Global Settings' Team Info as its link has it now, if its page started
+	// checking (realTeamInfoFile.ts).
+	await realTeamInfoChecked();
 
 	// A sync session belongs to ONE league file. Kill any live session BEFORE the
 	// import starts - not when the new league later loads - or the old room keeps
@@ -6363,9 +6362,34 @@ const updateCollegeConfsApi = async (
 
 // League Settings' Apply School Info (collegeLevel/schoolInfo.ts).
 const applySchoolInfoNow = async () => {
+	// (Global Settings' copy as its link has it now: realTeamInfoFile.ts.)
+	await refreshRealTeamInfo({ now: true });
 	const result = await applySchoolInfo();
 	await toUI("realtimeUpdate", [["gameAttributes", "playerMovement"]]);
 	return result;
+};
+
+// Apply Team Info (realTeamInfoNow.ts), with Global Settings' copy as its
+// link has it now (realTeamInfoFile.ts).
+const applyRealTeamInfoNowApi = async () => {
+	await refreshRealTeamInfo({ now: true });
+	return applyRealTeamInfoNow();
+};
+
+// Global Settings' Team Info brought up to date with the link it was loaded
+// from (realTeamInfoFile.ts). `fallbackURL`: the link in its box here.
+const refreshRealTeamInfoApi = async ({
+	fallbackURL,
+	now,
+}: {
+	fallbackURL?: string;
+	now?: boolean;
+}) => {
+	const changed = await refreshRealTeamInfo({ fallbackURL, now });
+	if (changed) {
+		await toUI("realtimeUpdate", [["options"]]);
+	}
+	return changed;
 };
 
 const updateOptions = async (
@@ -6373,6 +6397,9 @@ const updateOptions = async (
 		cardTemplates: string;
 		realPlayerPhotos: string;
 		realTeamInfo: string;
+		// The link it was loaded from (null: edited by hand since; undefined:
+		// as before).
+		realTeamInfoURL?: string | null;
 	},
 ) => {
 	let cardTemplates;
@@ -6431,102 +6458,17 @@ const updateOptions = async (
 			console.log(error);
 			throw new Error("Invalid JSON in real team info");
 		}
-
-		// (Its national networks, trophy, shoes and college schools, if it
-		// lists them, kept apart.)
-		const {
-			teams,
-			national,
-			trophy,
-			shoes,
-			gear,
-			ball,
-			college,
-			leagueLogos,
-			leagueNames,
-		} = splitRealTeamInfo(parsedJson);
-		if (leagueNames !== undefined) {
-			const parsed = realLeagueNamesSchema.safeParse(leagueNames);
-			if (!parsed.success) {
-				throw new Error(
-					`In real team info:<br><span style="white-space: pre-wrap">${z.prettifyError(parsed.error)}</span>`,
-				);
-			}
-			realLeagueNames = parsed.data;
-		}
-		if (leagueLogos !== undefined) {
-			const parsed = realLeagueLogosSchema.safeParse(leagueLogos);
-			if (!parsed.success) {
-				throw new Error(
-					`In real team info:<br><span style="white-space: pre-wrap">${z.prettifyError(parsed.error)}</span>`,
-				);
-			}
-			realLeagueLogos = parsed.data;
-		}
-		if (college !== undefined) {
-			// School Info (collegeLevel/schoolInfo.ts).
-			const parsed = realSchoolInfoSchema.safeParse(college);
-			if (!parsed.success) {
-				throw new Error(
-					`In real team info's college:<br><span style="white-space: pre-wrap">${z.prettifyError(parsed.error)}</span>`,
-				);
-			}
-			realSchoolInfo = parsed.data;
-		}
-		if (ball !== undefined) {
-			const parsed = realBallsSchema.safeParse(ball);
-			if (!parsed.success) {
-				throw new Error(
-					`In real team info:<br><span style="white-space: pre-wrap">${z.prettifyError(parsed.error)}</span>`,
-				);
-			}
-			realBall = parsed.data;
-		}
-		if (gear !== undefined) {
-			const parsed = realGearSchema.safeParse(gear);
-			if (!parsed.success) {
-				throw new Error(
-					`In real team info:<br><span style="white-space: pre-wrap">${z.prettifyError(parsed.error)}</span>`,
-				);
-			}
-			realGear = parsed.data;
-		}
-		if (shoes !== undefined) {
-			const parsed = realShoesSchema.safeParse(shoes);
-			if (!parsed.success) {
-				throw new Error(
-					`In real team info:<br><span style="white-space: pre-wrap">${z.prettifyError(parsed.error)}</span>`,
-				);
-			}
-			realShoes = parsed.data;
-		}
-		if (trophy !== undefined) {
-			const parsed = realTrophySchema.safeParse(trophy);
-			if (!parsed.success) {
-				throw new Error(
-					`In real team info:<br><span style="white-space: pre-wrap">${z.prettifyError(parsed.error)}</span>`,
-				);
-			}
-			realTrophy = parsed.data;
-		}
-		if (national !== undefined) {
-			const parsed = realNationalSchema.safeParse(national);
-			if (!parsed.success) {
-				throw new Error(
-					`In real team info:<br><span style="white-space: pre-wrap">${z.prettifyError(parsed.error)}</span>`,
-				);
-			}
-			realNational = parsed.data;
-		}
-
-		const result = realTeamInfoSchema.safeParse(teams);
-		if (result.success) {
-			realTeamInfo = result.data;
-		} else {
-			throw new Error(
-				`In real team info:<br><span style="white-space: pre-wrap">${z.prettifyError(result.error)}</span>`,
-			);
-		}
+		({
+			realTeamInfo,
+			realSchoolInfo,
+			realNational,
+			realTrophy,
+			realLeagueLogos,
+			realLeagueNames,
+			realShoes,
+			realGear,
+			realBall,
+		} = parseRealTeamInfo(parsedJson));
 	}
 
 	// The recap cap must stay a positive integer, or a recap run would bake in
@@ -6564,6 +6506,18 @@ const updateOptions = async (
 	await attributesStore.put(realPlayerPhotos, "realPlayerPhotos");
 	await attributesStore.put(realTeamInfo, "realTeamInfo");
 	await attributesStore.put(realSchoolInfo, "realSchoolInfo");
+	// The link it was loaded from, kept up to date with (realTeamInfoFile.ts):
+	// none once it's edited by hand or emptied.
+	if (options.realTeamInfo === "") {
+		await attributesStore.put(null, "realTeamInfoLink");
+	} else if (options.realTeamInfoURL !== undefined) {
+		await attributesStore.put(
+			options.realTeamInfoURL === null
+				? null
+				: { url: options.realTeamInfoURL },
+			"realTeamInfoLink",
+		);
+	}
 	await attributesStore.put(realNational, "realNational");
 	await attributesStore.put(realTrophy, "realTrophy");
 	await attributesStore.put(realLeagueLogos, "realLeagueLogos");
@@ -9481,7 +9435,8 @@ const api = {
 		getTeamBanners,
 		getPortraitJerseys,
 		updateTeamInfo,
-		applyRealTeamInfoNow,
+		applyRealTeamInfoNow: applyRealTeamInfoNowApi,
+		refreshRealTeamInfo: refreshRealTeamInfoApi,
 		realTeamInfoListed,
 		applyRealPlayerPhotosNow,
 		realPlayerPhotosListed,

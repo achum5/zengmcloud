@@ -9,7 +9,7 @@ export const LoadFromURL = ({
 }: {
 	label: string;
 	localStorageKey: string;
-	onLoad: (json: string) => void;
+	onLoad: (json: string, url: string) => void;
 }) => {
 	const [url, setURL] = useLocalStorageState(localStorageKey, {
 		defaultValue: "",
@@ -31,7 +31,7 @@ export const LoadFromURL = ({
 			} catch {
 				throw new Error("Invalid JSON");
 			}
-			onLoad(JSON.stringify(json, null, 2));
+			onLoad(JSON.stringify(json, null, 2), url.trim());
 			setStatus({ type: "done" });
 		} catch (error) {
 			setStatus({ type: "error", message: error.message });

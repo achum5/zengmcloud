@@ -29,6 +29,7 @@ import { unregisterServiceWorkers } from "./util/unregisterServiceWorkers.ts";
 import { safeLocalStorage } from "./util/safeLocalStorage.ts";
 import { showNotification } from "./util/showNotification.ts";
 import { toWorker } from "./util/toWorker.ts";
+import { refreshTeamInfoLink } from "./util/refreshTeamInfoLink.ts";
 import { trackVercelPageview } from "./util/vercelAnalytics.ts";
 import { watchForStaleChunks } from "./util/staleChunk.ts";
 import { installTranslationResilience } from "translation-resilience";
@@ -131,6 +132,8 @@ const setupEnv = async () => {
 		useSharedWorker: window.useSharedWorker,
 	};
 	await toWorker("main", "init", env);
+	// (Global Settings' Team Info as its link has it now.)
+	void refreshTeamInfoLink();
 };
 
 const render = () => {

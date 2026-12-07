@@ -59,6 +59,9 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 			tradingCards: props.tradingCards ? "show" : ("hide" as const),
 			realPlayerPhotos: props.realPlayerPhotos,
 			realTeamInfo: props.realTeamInfo,
+			// The link Team Info was loaded from this time (null: edited by hand
+			// since; undefined: as saved before).
+			realTeamInfoURL: undefined as string | null | undefined,
 			ownGameSimCutoffSeconds: String(props.ownGameSimCutoffSeconds),
 			recapMaxPlayers: String(props.recapMaxPlayers),
 			theme,
@@ -79,6 +82,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 			setState((state2) => ({
 				...state2,
 				[name]: value,
+				...(name === "realTeamInfo" ? { realTeamInfoURL: null } : {}),
 			}));
 			setDirty(true);
 		};
@@ -86,10 +90,12 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 	const handleLoad = (
 		name: "realTeamInfo" | "realPlayerPhotos" | "cardTemplates",
 		json: string,
+		url?: string,
 	) => {
 		setState((state2) => ({
 			...state2,
 			[name]: json,
+			...(name === "realTeamInfo" ? { realTeamInfoURL: url ?? null } : {}),
 		}));
 		setDirty(true);
 	};
@@ -128,6 +134,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 				tradingCards: state.tradingCards === "show",
 				realPlayerPhotos: state.realPlayerPhotos,
 				realTeamInfo: state.realTeamInfo,
+				realTeamInfoURL: state.realTeamInfoURL,
 				recapMaxPlayers: Number(state.recapMaxPlayers),
 				ownGameSimCutoffSeconds: Number(state.ownGameSimCutoffSeconds),
 				units,
