@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1205,
+		date: "2026-12-07",
+		text: "College games on ESPN: the score bug now glows in each school's own color the way ESPN shows them (Wake Forest gold, Louisville red), not the same blue on both sides, and the tops of the scores and clock aren't cut off anymore. In a league you already have, press Apply School Info in League Settings to get it.",
+	},
+	{
 		n: 1204,
 		date: "2026-12-07",
 		text: "New College Real Player Determinism setting (League Settings, College). At 0% college progs are random. At 100% real players reach their real draft ratings at the age they were really drafted.",

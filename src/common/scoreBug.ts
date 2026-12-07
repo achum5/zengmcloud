@@ -76,7 +76,8 @@ const ORDINALS = new Set(["plain", "sup", "small"]);
 const WHENS = new Set(["noBonus", "bonus", "awayBonus", "homeBonus"]);
 const MAX_PIECES = 80;
 const MAX_FONTS = 6;
-const MAX_TEAM_COLORS = 100;
+// (Enough for every school a college file has - 365 in D1.)
+const MAX_TEAM_COLORS = 1000;
 
 const isNumber = (v: unknown): v is number =>
 	typeof v === "number" && Number.isFinite(v);
