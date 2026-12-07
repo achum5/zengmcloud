@@ -254,6 +254,80 @@ export const collegeEfficiency = async (
 	return value;
 };
 
+const RANKED_STATS = [
+	"em",
+	"o",
+	"d",
+	"t",
+	"luck",
+	"sos",
+	"oppO",
+	"oppD",
+	"ncsos",
+] as const;
+export type EfficiencyStat = (typeof RANKED_STATS)[number];
+// Lower is better for these (points allowed).
+const LOW_BEST = new Set<EfficiencyStat>(["d", "oppD"]);
+
+// A season's ratings as the Efficiency Ratings page shows them, best first:
+// each school's numbers (as saved when a past season ended, else worked out
+// from its games), each ranked among all the schools. The roster page shows
+// a school's ranks from the same list.
+export const rankedEfficiency = async (season: number) => {
+	const current = season === g.get("season");
+	const rows = current
+		? await schoolSeasonsNow(season)
+		: await getSchoolSeasons(season);
+
+	const effs = new Map<number, SchoolEfficiency>();
+	let preseason = false;
+	if (!current && rows.some((ss) => ss.eff)) {
+		for (const ss of rows) {
+			if (ss.eff) {
+				effs.set(ss.tid, ss.eff);
+			}
+		}
+	} else {
+		const eff = await collegeEfficiency(season);
+		preseason = eff.numGames === 0;
+		for (const [tid, r] of eff.ratings) {
+			effs.set(tid, r);
+		}
+	}
+
+	const teams = rows.flatMap((ss) => {
+		const e = effs.get(ss.tid);
+		if (!e) {
+			return [];
+		}
+		const stats: Record<EfficiencyStat, number> = {
+			em: e.o - e.d,
+			o: e.o,
+			d: e.d,
+			t: e.t,
+			luck: e.luck,
+			sos: e.sos,
+			oppO: e.oppO,
+			oppD: e.oppD,
+			ncsos: e.ncsos,
+		};
+		return [{ ss, stats, ranks: {} as Record<EfficiencyStat, number> }];
+	});
+	for (const stat of RANKED_STATS) {
+		const sorted = [...teams].sort((a, b) =>
+			LOW_BEST.has(stat)
+				? a.stats[stat] - b.stats[stat]
+				: b.stats[stat] - a.stats[stat],
+		);
+		for (const [i, t] of sorted.entries()) {
+			t.ranks[stat] = i + 1;
+		}
+	}
+	teams.sort((a, b) => a.ranks.em - b.ranks.em);
+
+	return { preseason, teams };
+};
+
 // When the season ends: each school's final ratings on its row.
 export const saveFinalEfficiency = async (season: number) => {
 	const { ratings } = await collegeEfficiency(season);

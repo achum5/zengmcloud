@@ -42,6 +42,39 @@ export const collegeBrandLogo = (
 	key: CollegeBrandKey,
 ) => brands?.[key]?.imgURL || undefined;
 
+// A page titled by a brand with a logo shows the logo as its title, with
+// the words of the name the logo doesn't say after it. A logo's picture is
+// named for what it says: kenpom.png is all of "KenPom" (logo alone),
+// ap.png the "AP" of "AP Top 25" (logo, then "Top 25"); a name it doesn't
+// start with follows it whole (espn.png, then "Bracketology").
+export const collegeBrandTitleText = (name: string, imgURL: string) => {
+	const file = imgURL.split(/[#?]/)[0]!.split("/").pop() ?? "";
+	const said = file
+		.replace(/\.[\da-z]+$/i, "")
+		.toLowerCase()
+		.replace(/[^\da-z]/g, "");
+	if (said === "") {
+		return name;
+	}
+	let matched = 0;
+	let i = 0;
+	for (; i < name.length && matched < said.length; i++) {
+		const c = name[i]!.toLowerCase();
+		if (!/[\da-z]/.test(c)) {
+			continue;
+		}
+		if (c !== said[matched]) {
+			return name;
+		}
+		matched += 1;
+	}
+	// (Only whole words: "AP" isn't the start of "APR Rankings".)
+	if (matched < said.length || /[\da-z]/i.test(name[i] ?? "")) {
+		return name;
+	}
+	return name.slice(i).replace(/^[^\da-z]+/i, "");
+};
+
 // Only the keys the game knows, each with a name or a logo; undefined if
 // none.
 export const collegeBrandsOf = (raw: unknown): CollegeBrands | undefined => {

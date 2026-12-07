@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1141,
+		date: "2026-12-07",
+		text: "College pages named by the real-names file now use the logo as the page title: the kenpom.com logo stands in for the word KenPom (no second logo under it), and AP Top 25 shows the AP logo, then Top 25. Bracketology no longer shows the ESPN logo. A school's roster page now lists its KenPom ranks (overall, offense, defense), linked to the full ratings.",
+	},
+	{
 		n: 1140,
 		date: "2026-12-07",
 		text: "College pages' school dropdown shows each ranked school's Top 25 rank before its name, like \"#3 UK\" (the full name on a computer). It follows each new poll, and pages for a past season show none.",

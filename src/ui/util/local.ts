@@ -168,6 +168,7 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 		username: undefined,
 		workerBusy: false,
 		title: undefined,
+		titleLogo: undefined,
 		titleBarHidden: 0,
 		hideNewWindow: false,
 		jumpTo: false,

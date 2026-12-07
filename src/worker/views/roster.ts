@@ -47,6 +47,7 @@ import {
 	getSchoolSeasons,
 } from "../core/collegeLevel/read.ts";
 import { promisesShown } from "../core/collegeLevel/promises.ts";
+import { rankedEfficiency } from "../core/collegeLevel/efficiency.ts";
 import { ROSTER_MAX } from "../core/collegeLevel/recruiting.ts";
 import { rosterOf, userSchool } from "../util/rosterOf.ts";
 import { schoolRoundsWonText } from "../util/schoolRoundsWon.ts";
@@ -591,6 +592,9 @@ export default defineView({
 						prestige: number;
 						coachExp?: number;
 						top25Rank?: number;
+						// Its ranks on the Efficiency Ratings page: margin,
+						// offense, defense.
+						effRanks?: { em: number; o: number; d: number };
 						// The college level's own school: its coach sets the lineup,
 						// and the promises he made for this season.
 						lineup?: boolean;
@@ -624,9 +628,20 @@ export default defineView({
 						: "";
 					p.untradable = true;
 				}
+				// (This season's as of tonight; a past one's as saved when it
+				// ended, not worked out again from its games.)
+				const eff =
+					current || schoolSeason?.eff
+						? (await rankedEfficiency(inputs.season)).teams.find(
+								(row) => row.ss.tid === inputs.tid,
+							)
+						: undefined;
 				collegeInfo = {
 					prestige: Math.round(schoolRow.prestige),
 					top25Rank: schoolSeason?.rank,
+					effRanks: eff
+						? { em: eff.ranks.em, o: eff.ranks.o, d: eff.ranks.d }
+						: undefined,
 					lineup: editable,
 					promises: editable
 						? await promisesShown([...rawByPid.values()], inputs.season)

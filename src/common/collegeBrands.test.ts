@@ -4,6 +4,7 @@ import {
 	collegeAwardTypeShown,
 	collegeBrandName,
 	collegeBrandsOf,
+	collegeBrandTitleText,
 } from "./collegeBrands.ts";
 import { realSchoolInfoSchema } from "./types.ts";
 
@@ -29,6 +30,25 @@ describe("collegeBrands", () => {
 		]);
 		expect(collegeBrandsOf({})).toBeUndefined();
 		expect(realSchoolInfoSchema.safeParse({ brands: file }).success).toBe(true);
+	});
+
+	test("a logo stands for the words of the name its picture is named for", () => {
+		const base = "https://raw.githubusercontent.com/x/main/college/brands/";
+		expect(collegeBrandTitleText("KenPom", `${base}kenpom.png`)).toBe("");
+		expect(collegeBrandTitleText("AP Top 25", `${base}ap.png`)).toBe("Top 25");
+		expect(collegeBrandTitleText("Bracketology", `${base}espn.png`)).toBe(
+			"Bracketology",
+		);
+		expect(
+			collegeBrandTitleText("247Sports Team Rankings", `${base}247sports.png`),
+		).toBe("Team Rankings");
+		expect(collegeBrandTitleText("APR Rankings", `${base}ap.png?v=2`)).toBe(
+			"APR Rankings",
+		);
+		expect(collegeBrandTitleText("ESPN: Bracketology", "espn.svg")).toBe(
+			"Bracketology",
+		);
+		expect(collegeBrandTitleText("Top 25", "https://x/")).toBe("Top 25");
 	});
 
 	test("names fall back to the game's", () => {

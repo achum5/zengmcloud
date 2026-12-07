@@ -1,30 +1,29 @@
+import { useMemo } from "react";
 import {
 	collegeBrandLogo,
 	collegeBrandName,
+	collegeBrandTitleText,
 	type CollegeBrandKey,
 } from "../../common/collegeBrands.ts";
 import { useLocal } from "../util/local.ts";
 
 // A college page's name and logo: a School Info file's real ones
-// (common/collegeBrands.ts), else the game's own name and no logo.
-export const useCollegeBrand = (key: CollegeBrandKey) => {
+// (common/collegeBrands.ts), else the game's own name and no logo. With a
+// logo, `titleLogo` is the page's title for useTitleBar: the logo, then
+// what's left of the name (and `titleAfter`, a page of its own: "Ballots").
+export const useCollegeBrand = (key: CollegeBrandKey, titleAfter = "") => {
 	const { collegeBrands } = useLocal(["collegeBrands"]);
-	return {
-		name: collegeBrandName(collegeBrands, key),
-		imgURL: collegeBrandLogo(collegeBrands, key),
-	};
+	const name = collegeBrandName(collegeBrands, key);
+	const imgURL = collegeBrandLogo(collegeBrands, key);
+	const titleLogo = useMemo(
+		() =>
+			imgURL
+				? {
+						imgURL,
+						text: `${collegeBrandTitleText(name, imgURL)} ${titleAfter}`.trim(),
+					}
+				: undefined,
+		[imgURL, name, titleAfter],
+	);
+	return { name, imgURL, titleLogo };
 };
-
-export const CollegeBrandLogo = ({
-	brand,
-}: {
-	brand: { name: string; imgURL: string | undefined };
-}) =>
-	brand.imgURL ? (
-		<img
-			src={brand.imgURL}
-			alt={brand.name}
-			className="d-block mb-3"
-			style={{ height: 32, maxWidth: "100%", objectFit: "contain" }}
-		/>
-	) : null;

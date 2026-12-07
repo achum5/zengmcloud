@@ -13,7 +13,10 @@ import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 
 const HallOfFame = ({ college, players, stats }: View<"hallOfFame">) => {
 	const brand = useCollegeBrand("hallOfFame");
-	useTitleBar({ title: college ? brand.name : "Hall of Fame" });
+	useTitleBar({
+		title: college ? brand.name : "Hall of Fame",
+		titleLogo: college ? brand.titleLogo : undefined,
+	});
 	const {
 		collegeBrands,
 		schoolSid,

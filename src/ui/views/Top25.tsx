@@ -1,8 +1,5 @@
 import useTitleBar from "../hooks/useTitleBar.tsx";
-import {
-	CollegeBrandLogo,
-	useCollegeBrand,
-} from "../components/CollegeBrand.tsx";
+import { useCollegeBrand } from "../components/CollegeBrand.tsx";
 import { helpers } from "../util/helpers.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
@@ -62,6 +59,7 @@ const Top25 = (props: View<"top25">) => {
 	const brand = useCollegeBrand("top25");
 	useTitleBar({
 		title: brand.name,
+		titleLogo: brand.titleLogo,
 		dropdown:
 			weeks.length > 0
 				? {
@@ -208,7 +206,6 @@ const Top25 = (props: View<"top25">) => {
 
 	return (
 		<>
-			<CollegeBrandLogo brand={brand} />
 			{props.voters !== undefined ? (
 				<p>
 					{props.voters} voters

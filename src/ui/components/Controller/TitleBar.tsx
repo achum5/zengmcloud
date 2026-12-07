@@ -48,6 +48,7 @@ const NewWindowLink = ({ parts }: Props) => {
 export const TitleBar = () => {
 	const {
 		title,
+		titleLogo,
 		customMenu,
 		hideNewWindow,
 		jumpTo,
@@ -59,6 +60,7 @@ export const TitleBar = () => {
 		titleBarHidden,
 	} = useLocal([
 		"title",
+		"titleLogo",
 		"customMenu",
 		"hideNewWindow",
 		"jumpTo",
@@ -196,7 +198,18 @@ export const TitleBar = () => {
 	return (
 		<aside className="navbar navbar-border navbar-light justify-content-start title-bar flex-shrink-0  py-0">
 			<h1>
-				{title}
+				{titleLogo ? (
+					<>
+						<img
+							src={titleLogo.imgURL}
+							alt={title}
+							className="title-bar-logo"
+						/>
+						{titleLogo.text !== "" ? ` ${titleLogo.text}` : null}
+					</>
+				) : (
+					title
+				)}
 				{!hideNewWindow ? <NewWindowLink /> : null}
 			</h1>
 			{dropdown ? <Dropdown dropdown={dropdown} /> : null}

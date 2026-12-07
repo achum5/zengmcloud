@@ -346,6 +346,15 @@ const TopStuff = ({
 					{collegeBrandName(collegeBrands, "top25")}: #{collegeInfo.top25Rank}
 				</div>
 			) : null}
+			{collegeInfo?.effRanks ? (
+				<div>
+					<a href={helpers.leagueUrl(["efficiency_ratings", season])}>
+						{collegeBrandName(collegeBrands, "efficiencyRatings")}
+					</a>
+					: #{collegeInfo.effRanks.em} · AdjO #{collegeInfo.effRanks.o} · AdjD #
+					{collegeInfo.effRanks.d}
+				</div>
+			) : null}
 			{collegeInfo ? (
 				<div>
 					Prestige: {collegeInfo.prestige}

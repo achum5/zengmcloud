@@ -1,8 +1,5 @@
 import useTitleBar from "../hooks/useTitleBar.tsx";
-import {
-	CollegeBrandLogo,
-	useCollegeBrand,
-} from "../components/CollegeBrand.tsx";
+import { useCollegeBrand } from "../components/CollegeBrand.tsx";
 import SchoolBracketology from "./SchoolBracketology.tsx";
 import { helpers } from "../util/helpers.ts";
 import type { View } from "../../common/types.ts";
@@ -183,6 +180,7 @@ const OldBracketology = (props: Props) => {
 
 const Bracketology = (props: View<"bracketology">) => {
 	const level = props.college && props.collegeLevel ? props : undefined;
+	// (Its name only, never a file's logo: Alex 12-07.)
 	const brand = useCollegeBrand("bracketology");
 	useTitleBar({
 		title: brand.name,
@@ -213,12 +211,7 @@ const Bracketology = (props: View<"bracketology">) => {
 	if (props.empty) {
 		return <p>The first projection comes out when the season starts.</p>;
 	}
-	return (
-		<>
-			<CollegeBrandLogo brand={brand} />
-			<SchoolBracketology {...props} />
-		</>
-	);
+	return <SchoolBracketology {...props} />;
 };
 
 export default Bracketology;

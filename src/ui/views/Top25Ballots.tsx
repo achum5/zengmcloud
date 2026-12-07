@@ -20,9 +20,10 @@ const Top25Ballots = ({
 }: View<"top25Ballots">) => {
 	const teamPart = (t: { abbrev: string; tid: number }) =>
 		`${t.abbrev}_${t.tid}`;
-	const brand = useCollegeBrand("top25");
+	const brand = useCollegeBrand("top25", "Ballots");
 	useTitleBar({
 		title: `${brand.name} Ballots`,
+		titleLogo: brand.titleLogo,
 		dropdown: {
 			fields: [
 				{

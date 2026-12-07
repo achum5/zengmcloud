@@ -2347,6 +2347,10 @@ export type LocalStateUI = {
 	username?: string;
 	workerBusy: boolean;
 	title?: string;
+	// A logo drawn as the title (a School Info file's brand, useCollegeBrand),
+	// with the words of the title it doesn't say after it; `title` stays the
+	// tab's name.
+	titleLogo?: { imgURL: string; text: string };
 	// Banners showing the page's own title and dropdowns (see PageBanner):
 	// while there are any, no title bar.
 	titleBarHidden: number;

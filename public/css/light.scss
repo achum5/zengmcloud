@@ -2970,6 +2970,14 @@ tr.table-warning:hover > td {
 		font-size: 20px;
 		margin-bottom: 7px; // Needed in addition to .title-bar min-height when it wraps onto multiple lines
 	}
+	// A School Info file's logo as the page's title (useCollegeBrand).
+	.title-bar-logo {
+		height: 26px;
+		max-width: 60vw;
+		object-fit: contain;
+		object-position: left center;
+		vertical-align: -6px;
+	}
 	option {
 		font-size: 12px;
 	}
@@ -3033,6 +3041,10 @@ tr.table-warning:hover > td {
 		min-height: 38px;
 		h1 {
 			font-size: 24px;
+		}
+		.title-bar-logo {
+			height: 30px;
+			vertical-align: -7px;
 		}
 	}
 	.title-bar-right-links {

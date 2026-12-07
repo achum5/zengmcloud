@@ -52,6 +52,7 @@ const useTitleBar = <
 >({
 	title,
 	titleLong,
+	titleLogo,
 	customMenu,
 	hideNewWindow,
 	jumpTo,
@@ -62,6 +63,9 @@ const useTitleBar = <
 }: {
 	title?: string;
 	titleLong?: string;
+	// Drawn in the title's place (the tab keeps `title`): see
+	// useCollegeBrand.
+	titleLogo?: { imgURL: string; text: string };
 	customMenu?: MenuItemHeader;
 	hideNewWindow?: boolean;
 	jumpTo?: boolean;
@@ -136,6 +140,7 @@ const useTitleBar = <
 
 		localActions.update({
 			title,
+			titleLogo,
 			customMenu,
 			hideNewWindow,
 			jumpTo,
@@ -146,6 +151,7 @@ const useTitleBar = <
 		});
 	}, [
 		title,
+		titleLogo,
 		customMenu,
 		hideNewWindow,
 		jumpTo,

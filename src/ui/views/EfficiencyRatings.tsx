@@ -1,8 +1,5 @@
 import useTitleBar from "../hooks/useTitleBar.tsx";
-import {
-	CollegeBrandLogo,
-	useCollegeBrand,
-} from "../components/CollegeBrand.tsx";
+import { useCollegeBrand } from "../components/CollegeBrand.tsx";
 import { helpers } from "../util/helpers.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
@@ -34,6 +31,7 @@ const EfficiencyRatings = (props: View<"efficiencyRatings">) => {
 	const brand = useCollegeBrand("efficiencyRatings");
 	useTitleBar({
 		title: brand.name,
+		titleLogo: brand.titleLogo,
 		dropdown: {
 			view: "efficiencyRatings",
 			fields: [
@@ -146,7 +144,6 @@ const EfficiencyRatings = (props: View<"efficiencyRatings">) => {
 
 	return (
 		<>
-			<CollegeBrandLogo brand={brand} />
 			{props.preseason ? <p>Preseason ratings</p> : null}
 			<DataTable
 				cols={cols}
