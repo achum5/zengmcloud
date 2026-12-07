@@ -133,6 +133,14 @@ export type Settings = {
 	beatW?: number;
 	closeBand?: number;
 	closeKeep?: number;
+	// (How hard the man on the man with it is kept to staying on him as NBA
+	// ones did - onBall.ts; ON_BALL_W if unsaid, 0 off - and his band.)
+	onBallW?: number;
+	onBallBand?: number;
+	// (And how hard the defender nearest the way to the rim is kept to it -
+	// onBall.ts LINE_W; 0 off.)
+	lineW?: number;
+	lineBand?: number;
 	// (A jump shooter with the ball, on his way to his spot: no farther off
 	// it than nearly all NBA ones were that long before the shot (spotFar,
 	// their 90%), nor further in toward the rim than his spot than all but

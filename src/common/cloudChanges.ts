@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1158,
+		date: "2026-12-07",
+		text: "3D games: defenders no longer leave the man with the ball alone. The man guarding him stays on him, and the nearest help steps into his way to the rim, both the way NBA defenders do in real tracking. A wide-open drive lane for a second or more now happens about half as often, and kick-outs to the top aren't caught with the whole defense still in the paint.",
+	},
+	{
 		n: 1157,
 		date: "2026-12-07",
 		text: "The college tournament pages' title is now a dropdown: pick the kind of tournament (national, Invitational, Conference Tournaments, Early Season) right in the title, then the conference or event beside it, then the season. The repeated name under the title is gone.",

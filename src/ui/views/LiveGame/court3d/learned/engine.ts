@@ -23,6 +23,18 @@ import {
 import { BEAT_TAB, BEAT_W, CUT_TAB, beatAt, beatRank } from "./beat.ts";
 import { holdLogs } from "./rimHold.ts";
 import {
+	LINE_FROM,
+	LINE_TO,
+	LINE_W,
+	ON_BALL_HAD,
+	ON_BALL_W,
+	lineBy,
+	lineClass,
+	offLine,
+	onBallBy,
+	onBallClass,
+} from "./onBall.ts";
+import {
 	type Nets,
 	formLogits,
 	moverLogits,
@@ -734,6 +746,8 @@ export const playLearned = (
 	// closeouts.ts - from a stream of its own, the rest drawn as before.)
 	const hustleRng = rngOf((seed ^ 0x5bd1e995) >>> 0);
 	const hustle = Array.from({ length: 10 }, () => hustleRng.normal());
+	// (And each man's draw on the line to the rim: onBall.ts LINE_TAB.)
+	const lineU = Array.from({ length: 10 }, () => hustleRng.normal());
 	const onShooter = r.on ?? -1;
 	const onTo = r.onTo ?? r.shooter;
 	const onAt = r.onAt;
@@ -2091,6 +2105,103 @@ export const playLearned = (
 				cX = spot ? spot[0] : wayAt(to, t + cH, 0);
 				cY = spot ? spot[1] : wayAt(to, t + cH, 1);
 			}
+			// THE MAN ON THE BALL (onBall.ts): not closing out on a shot, the
+			// man on the one with it - or on the one it is flying to - as far
+			// from him 0.4 s on as NBA men in his place were.
+			let cW = closeW;
+			const obW = cfg.onBallW ?? ON_BALL_W;
+			const ob = holder >= 0 ? holder : flight ? flight.to : -1;
+			if (
+				cH === 0 &&
+				obW > 0 &&
+				!off[i] &&
+				ob >= 0 &&
+				i === S.MU[t * 10 + ob]
+			) {
+				cH = AHEAD;
+				cW = obW;
+				const apart = (f: number) =>
+					Math.hypot(
+						gen[(f * 10 + i) * 2]! - gen[(f * 10 + ob) * 2]!,
+						gen[(f * 10 + i) * 2 + 1]! - gen[(f * 10 + ob) * 2 + 1]!,
+					);
+				const d0 = apart(t);
+				const vc = (apart(Math.max(0, t - 2)) - d0) / 0.2;
+				const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+				hustle[i] =
+					keepU * hustle[i]! +
+					Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
+				const u = normalCdf(hustle[i]!);
+				const band = cfg.onBallBand ?? cfg.closeBand ?? CLOSE_BAND;
+				const rc = onBallClass(
+					Math.hypot(
+						gen[(t * 10 + ob) * 2]! - RIM_X,
+						gen[(t * 10 + ob) * 2 + 1]! - RIM_Y,
+					),
+				);
+				const had = holder < 0 ? 0 : t - caughtAt < ON_BALL_HAD ? 1 : 2;
+				cA = d0 + onBallBy(rc, had, d0, vc, u - band);
+				cB = d0 + onBallBy(rc, had, d0, vc, u + band);
+				cX = wayAt(ob, t + cH, 0);
+				cY = wayAt(ob, t + cH, 1);
+			}
+			// THE LINE (onBall.ts): the defender nearest the way from the man
+			// with it to the rim as far off it 0.4 s on as the nearest NBA man
+			// to it was.
+			const lnW = cfg.lineW ?? LINE_W;
+			let lineOn = false;
+			let lA = 0;
+			let lB = 0;
+			let lX = 0;
+			let lY = 0;
+			if (lnW > 0 && !off[i] && holder >= 0) {
+				const hx = gen[(t * 10 + holder) * 2]!;
+				const hy = gen[(t * 10 + holder) * 2 + 1]!;
+				const r = Math.hypot(hx - RIM_X, hy - RIM_Y);
+				if (r >= LINE_FROM && r <= LINE_TO) {
+					// (The nearest to it at tenth f, and who.)
+					let who = -1;
+					const coverAt = (f: number) => {
+						const ax = gen[(f * 10 + holder) * 2]!;
+						const ay = gen[(f * 10 + holder) * 2 + 1]!;
+						let best = Infinity;
+						for (let j = 0; j < 10; j++) {
+							if (!off[j]) {
+								const e = offLine(
+									gen[(f * 10 + j) * 2]!,
+									gen[(f * 10 + j) * 2 + 1]!,
+									ax,
+									ay,
+									RIM_X,
+									RIM_Y,
+								);
+								if (e < best) {
+									best = e;
+									who = j;
+								}
+							}
+						}
+						return best;
+					};
+					const c0 = coverAt(t);
+					if (who === i && Number.isFinite(c0)) {
+						const c2 = coverAt(Math.max(0, t - 2));
+						const vc = Number.isFinite(c2) ? (c2 - c0) / 0.2 : 0;
+						const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+						lineU[i] =
+							keepU * lineU[i]! +
+							Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
+						const u = normalCdf(lineU[i]!);
+						const band = cfg.lineBand ?? cfg.closeBand ?? CLOSE_BAND;
+						const rc = lineClass(r);
+						lA = c0 + lineBy(rc, c0, vc, u - band);
+						lB = c0 + lineBy(rc, c0, vc, u + band);
+						lX = wayAt(holder, t + AHEAD, 0);
+						lY = wayAt(holder, t + AHEAD, 1);
+						lineOn = true;
+					}
+				}
+			}
 			for (let k = 0; k < K; k++) {
 				l[k] = lg[k]! / temp + pairs[k]!;
 				if (cH > 0) {
@@ -2101,7 +2212,21 @@ export const playLearned = (
 						y0 + mx * s + my * c - cY,
 					);
 					const miss = Math.max(0, e - cB, cA - e);
-					l[k] = l[k]! - (closeW * miss * miss) / (2 * cfg.gsig * cfg.gsig);
+					l[k] = l[k]! - (cW * miss * miss) / (2 * cfg.gsig * cfg.gsig);
+				}
+				if (lineOn) {
+					const mx = C4[k * 8 + 2 * (AHEAD - 1)]!;
+					const my = C4[k * 8 + 2 * (AHEAD - 1) + 1]!;
+					const px = x0 + mx * c - my * s;
+					const py = y0 + mx * s + my * c;
+					let e = offLine(px, py, lX, lY, RIM_X, RIM_Y);
+					if (!Number.isFinite(e)) {
+						// (Level with him or behind: off it by as far as he is
+						// from him.)
+						e = Math.hypot(px - lX, py - lY);
+					}
+					const miss = Math.max(0, e - lB, lA - e);
+					l[k] = l[k]! - (lnW * miss * miss) / (2 * cfg.gsig * cfg.gsig);
 				}
 				if (beatM >= 0 && (i === shooter || i === beatM)) {
 					// (Him no more in his man's way than his place allows,
