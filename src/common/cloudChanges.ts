@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1137,
+		date: "2026-12-07",
+		text: "The Skip button on the TV lead-in before a game is now in the bottom right corner, with the lead-in's bars moved up a little to clear it.",
+	},
+	{
 		n: 1136,
 		date: "2026-12-07",
 		text: "College can now be turned on in a league you already have: League Settings, Turn On College. In a preseason the schools arrive right away and you pick a school to coach or follow; any other time college starts at the next preseason. Once it's on, it stays on.",

@@ -321,7 +321,9 @@ const Bar = ({
 			style={{
 				position: "absolute",
 				left: left ? "4cqw" : "50%",
-				bottom: "4cqw",
+				// (Clear of the Skip button in the corner under it - see
+				// Court3D.tsx.)
+				bottom: "calc(3cqw + clamp(24px, 3.8cqw, 34px))",
 				width,
 				marginLeft: left ? undefined : `calc(${width} / -2)`,
 				fontSize: "clamp(7.5px, 1.55cqw, 20px)",

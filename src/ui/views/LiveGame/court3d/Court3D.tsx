@@ -4205,7 +4205,8 @@ const Court3D = ({
 					style={{
 						position: "absolute",
 						right: "2cqw",
-						top: "2cqw",
+						bottom: "2cqw",
+						zIndex: 2,
 						padding: "0.4em 0.9em",
 						fontFamily:
 							"system-ui, -apple-system, Segoe UI, Roboto, sans-serif",
