@@ -18,7 +18,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1155,
 		date: "2026-12-07",
-		text: "A school's \"made Invitational\" or \"won Invitational\" (on its roster, history, season preview and the school picker) now opens the Invitational's own bracket instead of the national tournament's.",
+		text: 'A school\'s "made Invitational" or "won Invitational" (on its roster, history, season preview and the school picker) now opens the Invitational\'s own bracket instead of the national tournament\'s.',
 	},
 	{
 		n: 1154,
