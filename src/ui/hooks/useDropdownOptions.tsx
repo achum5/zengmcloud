@@ -29,6 +29,14 @@ export type DropdownOption = {
 
 	// What goes in the URL when this option is selected, if it's different than key. Team options have the tid as their key and `${abbrev}_${tid}` in the URL.
 	urlPart?: string;
+
+	// Spelled out whenever there's room: a title bar dropdown shows `full`
+	// when it fits on the bar's lines, `short` only when it doesn't (in
+	// place of label's width breakpoints). The list shows `full`.
+	fit?: {
+		short: string;
+		full: string;
+	};
 };
 
 type TeamsSource = {
@@ -93,16 +101,29 @@ const COLLEGE_WATCH_OPTION: DropdownOption = {
 };
 
 // A school's pages list the other schools where a team's list the teams.
+// Named in words on every width: "Kentucky Wildcats" whenever it fits,
+// "Kentucky" when it doesn't (a school's abbrev means little to most). Two
+// schools of one town (the made-up names' Oxford, Tallahassee) keep their
+// nicknames.
 const getSchoolOptions = (state: DropdownOptionsState): DropdownOption[] => {
 	const schools = state.schoolInfoCache.map((s, sid) => ({
 		...s,
 		tid: schoolTid(sid),
 	}));
-	return orderBy(schools, ["region", "name"]).map((s) => ({
-		key: s.tid,
-		label: makeResponsiveDropdownOption(s.abbrev, `${s.region} ${s.name}`),
-		urlPart: `${s.abbrev}_${s.tid}`,
-	}));
+	const regionCounts = new Map<string, number>();
+	for (const s of schools) {
+		regionCounts.set(s.region, (regionCounts.get(s.region) ?? 0) + 1);
+	}
+	return orderBy(schools, ["region", "name"]).map((s) => {
+		const full = `${s.region} ${s.name}`;
+		const short = regionCounts.get(s.region)! > 1 ? full : s.region;
+		return {
+			key: s.tid,
+			label: makeResponsiveDropdownOption(short, full),
+			urlPart: `${s.abbrev}_${s.tid}`,
+			fit: { short, full },
+		};
+	});
 };
 
 const getTeamOptions = (

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1182,
+		date: "2026-12-07",
+		text: 'College: the school dropdown in page titles spells the school out whenever there\'s room ("#3 Kentucky Wildcats"), and shows just "#3 Kentucky" when the full name won\'t fit, instead of the abbreviation. The list itself always shows full names.',
+	},
+	{
 		n: 1181,
 		date: "2026-12-07",
 		text: "3D game intro: the awkward camera shots are fixed. The shot of a player's shoes and the tight shot of only the crowd are gone, the close-ups of each team's key player now show him from the waist up instead of just his head, the low shot on the floor finds a spot where nobody walks in front of the camera, and there's a new shot from up in a corner of a team shooting at its basket.",

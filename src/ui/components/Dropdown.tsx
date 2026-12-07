@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import type { CSSProperties } from "react";
 import {
 	dropdownOptionsStateKeys,
@@ -136,14 +142,21 @@ const getResponsiveValue2 = (val: DropdownLabel) => {
 	return getResponsiveValue(val, window.innerWidth);
 };
 
-// A RANKED SCHOOL WITH ITS TOP 25 RANK FIRST ("#3 UK", "#3 Kentucky
+// A RANKED SCHOOL WITH ITS TOP 25 RANK FIRST ("#3 Kentucky", "#3 Kentucky
 // Wildcats"), as the roster's "AP Top 25: #3". Only the text shown: the
 // option's value, its URL part and the page's tab title stay the school's.
+// An option with `fit` is spelled out ("Kentucky Wildcats") in the list,
+// and when it is the one shown, unless `short` ("Kentucky") is asked for.
 const optionText = (
 	option: DropdownOption,
 	ranks: ReadonlyMap<number, number> | undefined,
+	short = false,
 ) => {
-	const text = getResponsiveValue2(option.label);
+	const text = option.fit
+		? short
+			? option.fit.short
+			: option.fit.full
+		: getResponsiveValue2(option.label);
 	const rank =
 		ranks !== undefined && typeof option.key === "number"
 			? ranks.get(option.key)
@@ -161,6 +174,33 @@ const TITLE_CLASS_NAME = "dropdown-select dropdown-select-title";
 
 // Chrome 123, Firefox 152, Safari 26.2 - use this always, get rid of manual width calculation
 const SUPPORTS_FIELD_SIZING_CONTENT = CSS.supports("field-sizing", "content");
+
+const selectClassName = (asTitle: boolean | undefined) =>
+	asTitle ? TITLE_CLASS_NAME : "dropdown-select";
+
+// Where a select is measured: a title's in the title, whose size it takes.
+const measureParent = (
+	select: HTMLSelectElement | null,
+	asTitle: boolean | undefined,
+) => (asTitle ? select?.parentElement : undefined) ?? document.body;
+
+// The width a select needs to show text, measured in a copy of it.
+const measureSelectWidth = (
+	text: string,
+	className: string,
+	parent: HTMLElement,
+) => {
+	const el = document.createElement("select");
+	el.style.display = "inline";
+	el.className = className;
+	const el2 = document.createElement("option");
+	el2.textContent = text;
+	el.append(el2);
+	parent.append(el);
+	const width = el.offsetWidth;
+	parent.removeChild(el);
+	return width;
+};
 
 const Select = ({
 	alwaysShow,
@@ -185,33 +225,89 @@ const Select = ({
 
 	const currentOption = findDropdownOption(options, value);
 
+	// The shown option's short text: its full one doesn't fit on the title
+	// bar's lines.
+	const [short, setShort] = useState(false);
+	const shownText = currentOption
+		? optionText(currentOption, ranks, short)
+		: "";
+
 	const updateWidth = useCallback(() => {
 		if (SUPPORTS_FIELD_SIZING_CONTENT) {
 			return;
 		}
 
-		const el = document.createElement("select");
-		el.style.display = "inline";
-		el.className = asTitle ? TITLE_CLASS_NAME : "dropdown-select";
-		const el2 = document.createElement("option");
-		el2.textContent = currentOption ? optionText(currentOption, ranks) : "";
-		el.append(el2);
-
-		// (A title's is measured in the title, whose size it takes.)
-		const parent =
-			(asTitle ? selectRef.current?.parentElement : undefined) ?? document.body;
-		parent.append(el);
-		const width = el.offsetWidth;
-		parent.removeChild(el);
+		const width = measureSelectWidth(
+			currentOption ? optionText(currentOption, ranks, short) : "",
+			selectClassName(asTitle),
+			measureParent(selectRef.current, asTitle),
+		);
 
 		if (selectRef.current) {
 			selectRef.current.style.width = `${width}px`;
 		}
-	}, [asTitle, currentOption, ranks]);
+	}, [asTitle, currentOption, ranks, short]);
 
 	useLayoutEffect(() => {
 		updateWidth();
 	}, [updateWidth]);
+
+	// SPELLED OUT WHENEVER THERE'S ROOM. Tried both ways before paint: the
+	// full text fits when the title bar takes no more lines with it than
+	// with the short one and nothing runs past the bar's edge. Again when
+	// the window's width changes.
+	const fullText = currentOption?.fit
+		? optionText(currentOption, ranks)
+		: undefined;
+	const shortText = currentOption?.fit
+		? optionText(currentOption, ranks, true)
+		: undefined;
+	useLayoutEffect(() => {
+		if (fullText === undefined || shortText === undefined) {
+			setShort(false);
+			return;
+		}
+
+		let lastWidth: number | undefined;
+		const decide = () => {
+			const select = selectRef.current;
+			const bar = select?.closest<HTMLElement>(".title-bar");
+			const textNode = select?.selectedOptions[0]?.firstChild;
+			if (!select || !bar || !textNode || textNode.nodeType !== 3) {
+				return;
+			}
+			if (window.innerWidth === lastWidth) {
+				return;
+			}
+			lastWidth = window.innerWidth;
+
+			const shown = textNode.nodeValue;
+			const shownWidth = select.style.width;
+			const tryText = (text: string) => {
+				textNode.nodeValue = text;
+				if (!SUPPORTS_FIELD_SIZING_CONTENT) {
+					select.style.width = `${measureSelectWidth(text, selectClassName(asTitle), measureParent(select, asTitle))}px`;
+				}
+				const barRect = bar.getBoundingClientRect();
+				return {
+					height: barRect.height,
+					over: select.getBoundingClientRect().right > barRect.right + 0.5,
+				};
+			};
+			const withShort = tryText(shortText);
+			const withFull = tryText(fullText);
+			textNode.nodeValue = shown;
+			select.style.width = shownWidth;
+
+			setShort(withFull.over || withFull.height > withShort.height + 0.5);
+		};
+
+		decide();
+		window.addEventListener("resize", decide);
+		return () => {
+			window.removeEventListener("resize", decide);
+		};
+	}, [asTitle, fullText, shortText]);
 
 	useEffect(() => {
 		if (SUPPORTS_FIELD_SIZING_CONTENT) {
@@ -262,7 +358,7 @@ const Select = ({
 		<select
 			aria-label={label}
 			value={String(value)}
-			className={asTitle ? TITLE_CLASS_NAME : "dropdown-select"}
+			className={selectClassName(asTitle)}
 			onChange={(event) => {
 				const option = findDropdownOption(options, event.currentTarget.value);
 				if (option) {
@@ -275,7 +371,7 @@ const Select = ({
 			{options.map((option) => {
 				return (
 					<option key={option.key} value={String(option.key)}>
-						{optionText(option, ranks)}
+						{option === currentOption ? shownText : optionText(option, ranks)}
 					</option>
 				);
 			})}
