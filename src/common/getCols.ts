@@ -3170,6 +3170,8 @@ const cols: {
 		sortType: "country",
 	},
 	Created: {
+		// Relative time like "3 days ago", which is text, even though it sorts as a number
+		align: "left",
 		desc: "Created Date",
 		searchType: "string",
 		sortSequence: ["desc", "asc"],
@@ -3337,6 +3339,8 @@ const cols: {
 		sortType: "number",
 	},
 	"Last Played": {
+		// Relative time like "3 days ago", which is text, even though it sorts as a number
+		align: "left",
 		desc: "Last Played Date",
 		sortSequence: ["desc", "asc"],
 		searchType: "string",
@@ -3470,7 +3474,9 @@ const cols: {
 		sortType: "number",
 	},
 	"Playing Through?": {
-		desc: "Playing Through Injuyr?",
+		// Checkmark, even though it sorts as a number
+		align: "left",
+		desc: "Playing Through Injury?",
 		sortSequence: ["desc", "asc"],
 		sortType: "number",
 	},
