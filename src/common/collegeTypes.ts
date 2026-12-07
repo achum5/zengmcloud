@@ -35,6 +35,9 @@ export type CollegeConf = {
 	// Where its tournament's neutral rounds are played (a School Info file's;
 	// else the game picks a city - common/collegeSites.ts).
 	tourneySite?: GameSite;
+	// Its own site season by season ("2026": a School Info file's, where its
+	// tournament moves or has a real floor that year), before tourneySite.
+	tourneySites?: Record<string, GameSite>;
 	// Added by a School Info file: its key there, so pressing Apply Team
 	// Info again finds it.
 	key?: string;

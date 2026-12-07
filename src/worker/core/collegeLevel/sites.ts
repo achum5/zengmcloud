@@ -110,11 +110,13 @@ const firstWeekend = async (row: CollegePlayoffSeries) => {
 	return (k: number) => sites[picked[k]!] ?? sites[k % sites.length];
 };
 
-// A conference's tournament city: the file's, or the game's pick.
-const confSiteOf = async (cid: number | undefined) => {
+// A conference's tournament city: the file's that season, the file's, or
+// the game's pick.
+const confSiteOf = async (cid: number | undefined, season: number) => {
 	const conf = (g.get("collegeConfs") ?? []).find((c) => c.cid === cid);
-	if (conf?.tourneySite) {
-		return { site: conf.tourneySite, tier: conf.tier };
+	const own = conf?.tourneySites?.[String(season)] ?? conf?.tourneySite;
+	if (own) {
+		return { site: own, tier: conf?.tier ?? 3 };
 	}
 	const homes = (await idb.cache.schools.getAll())
 		.filter((s) => s.cid === cid)
@@ -195,7 +197,7 @@ const placeOf = async (
 		);
 	}
 	if (info.kind === "confTourney") {
-		const { site, tier } = await confSiteOf(info.cid);
+		const { site, tier } = await confSiteOf(info.cid, info.season);
 		const from = info.campusRounds ?? 0;
 		const stage =
 			numRounds - 1 > from ? (r - from) / (numRounds - 1 - from) : 1;

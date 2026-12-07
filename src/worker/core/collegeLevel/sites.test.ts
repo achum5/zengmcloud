@@ -104,6 +104,31 @@ test("a conference's tournament: the file's site, else a city its size", async (
 	const small = await tournamentSite(row(1), 0, 0, game);
 	assert.isAtMost(small!.seats, 6000);
 	assert.isBelow(small!.crowd!.att, file!.crowd!.att);
+
+	// A season of its own (the file's site and floor that year) comes first.
+	const court = { floorImageURL: "https://x/acc-2027.jpg" };
+	g.setWithoutSavingToDB("collegeConfs", [
+		{
+			cid: 0,
+			name: "One",
+			abbrev: "ONE",
+			tier: 1,
+			tourneySite: own,
+			tourneySites: {
+				"2027": { city: "Greensboro", state: "NC", seats: 21000, court },
+			},
+		},
+	]);
+	const moved = await tournamentSite(row(0), 0, 0, game);
+	assert.strictEqual(moved!.city, "Greensboro");
+	assert.strictEqual(moved!.court?.floorImageURL, court.floorImageURL);
+	const later = await tournamentSite(
+		{ ...row(0), college: { ...row(0).college, season: 2028 } },
+		0,
+		0,
+		game,
+	);
+	assert.strictEqual(later!.city, "Kansas City");
 });
 
 test("an early-season event: the file's site by its name", async () => {

@@ -52,6 +52,7 @@ const CONF_FIELDS = [
 	"imgURL",
 	"tourney",
 	"tourneySite",
+	"tourneySites",
 ] as const;
 
 const BUILT_IN_CONF_ABBREVS = COLLEGE_CONFERENCES.map((conf) => conf.key);

@@ -5088,6 +5088,9 @@ export const realSchoolInfoSchema = z.object({
 				// Its tournament's name, and where it's played.
 				tourney: z.string().exactOptional(),
 				tourneySite: collegeSiteSchema.exactOptional(),
+				// Season by season ("2026"), where it moves or has its real
+				// floor that year: before tourneySite.
+				tourneySites: z.record(z.string(), collegeSiteSchema).exactOptional(),
 			}),
 		)
 		.exactOptional(),
