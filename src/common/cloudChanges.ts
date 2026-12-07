@@ -18,7 +18,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1205,
 		date: "2026-12-07",
-		text: "College games on ESPN: the score bug now glows in each school's own color the way ESPN shows them (Wake Forest gold, Louisville red), not the same blue on both sides, and the tops of the scores and clock aren't cut off anymore. In a league you already have, press Apply School Info in League Settings to get it.",
+		text: "College games on ESPN: the score bug now glows in each school's own color the way ESPN shows them (Wake Forest gold, Louisville red), not the same blue on both sides, and the tops of the scores and clock aren't cut off anymore. In a league you already have, press Apply Team Info in League Settings to get it.",
 	},
 	{
 		n: 1204,
