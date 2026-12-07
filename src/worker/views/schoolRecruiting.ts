@@ -157,6 +157,20 @@ export const schoolRecruiting = async () => {
 		const others = standings
 			.filter((x) => x.sid !== userSid)
 			.map((x) => x.interest);
+		// Every school after him, with its odds of landing him.
+		const top = standings[0]?.interest ?? 0;
+		const weightSum = standings.reduce(
+			(sum, x) => sum + Math.exp((x.interest - top) / ODDS_SPREAD),
+			0,
+		);
+		const schools = standings.map((x) => ({
+			tid: schoolTid(x.sid),
+			abbrev: abbrevOf(x.sid),
+			pct: Math.round(
+				(100 * Math.exp((x.interest - top) / ODDS_SPREAD)) / weightSum,
+			),
+			you: x.sid === userSid,
+		}));
 		const c = userSid === undefined ? undefined : rec.coached?.[userSid];
 		const topWants = [...RECRUIT_WANTS]
 			.sort((a, b) => rec.wants[b] - rec.wants[a])
@@ -264,10 +278,9 @@ export const schoolRecruiting = async () => {
 			// Your place among the schools after him (1 = leading).
 			place: mineIndex >= 0 ? mineIndex + 1 : undefined,
 			suitors: standings.length,
-			leaders: standings.slice(0, 3).map((x) => ({
-				tid: schoolTid(x.sid),
-				abbrev: abbrevOf(x.sid),
-			})),
+			schools,
+			// The week he's ready to commit (a portal week in the offseason).
+			ready: rec.ready,
 			committed:
 				rec.committed === undefined
 					? undefined

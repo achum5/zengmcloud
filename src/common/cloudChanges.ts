@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1161,
+		date: "2026-12-07",
+		text: "College recruiting shows where you stand with every recruit: a Standing column (\"2nd of 6, Durham leads\", \"1st of 5\", \"Committed\"), and the Negotiate window lists every school after him with its odds, what he wants, when he's ready to commit, and warns you when you lead without an offer. On phones, Standing and your buttons sit right next to the name.",
+	},
+	{
 		n: 1160,
 		date: "2026-12-07",
 		text: "The Auto Play Scheduler lists every sim to come under your rules: when it runs, which league day it plays and how many games. In a shared league the list ends at the next day everyone has to ready up for.",

@@ -186,6 +186,56 @@ const NegotiationModal = ({
 						</button>
 					)}
 				</div>
+				<div className="mb-3" style={widthStyle}>
+					{recruit.wants.length > 0 ? (
+						<div>Wants: {recruit.wants.join(", ")}</div>
+					) : null}
+					{week !== undefined && recruit.committed === undefined ? (
+						<div>
+							Ready to commit:{" "}
+							{recruit.ready <= week
+								? "now"
+								: portal
+									? `round ${Math.ceil(recruit.ready / portal.weeksPerRound)}`
+									: `week ${recruit.ready}`}
+						</div>
+					) : null}
+					{recruit.offer === undefined && recruit.place === 1 && !over ? (
+						<div className="text-warning">
+							He won't commit to you without an offer.
+						</div>
+					) : null}
+				</div>
+				{recruit.schools.length > 0 ? (
+					<table className="table table-sm table-nonfluid mb-3">
+						<thead>
+							<tr>
+								<th>School</th>
+								<th className="text-end" title="Odds he picks each school">
+									Odds
+								</th>
+							</tr>
+						</thead>
+						<tbody>
+							{recruit.schools.map((x) => (
+								<tr key={x.tid} className={clsx({ "fw-bold": x.you })}>
+									<td>
+										<a
+											href={helpers.leagueUrl([
+												"roster",
+												`${x.abbrev}_${x.tid}`,
+											])}
+										>
+											{x.abbrev}
+										</a>
+										{recruit.committed?.tid === x.tid ? " (committed)" : null}
+									</td>
+									<td className="text-end">{x.pct < 1 ? "<1" : x.pct}%</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				) : null}
 				<div className="list-group" style={widthStyle}>
 					{recruit.offerOdds.map(({ nil, pct }) => {
 						const current =
@@ -264,37 +314,41 @@ const RecruitingSchool = (props: Props) => {
 	const negotiateRecruit = recruits.find((r) => r.pid === negotiatePid);
 	const latest = school.digest[0];
 
-	const cols = getCols(
-		[
-			"Name",
-			"Pos",
-			"Age",
-			"Ovr",
-			"Pot",
-			...(portal
-				? ["stat:min", "stat:pts", "stat:trb", "stat:ast", "stat:per"]
-				: [
-						{
-							title: "Stars",
-							desc: "Recruiting rating (class rank)",
-							sortSequence: ["desc", "asc"],
-							sortType: "number",
-						} satisfies Col,
-						{ title: "Home", desc: "Hometown" } satisfies Col,
-					]),
-			"Mood",
-			"Asking For",
-			...(portal ? ["Exp"] : []),
-			"Actions",
-		],
-		{
-			Ovr: { desc: "Overall rating, as well as you've scouted him" },
-			Pot: { desc: "Potential rating, as well as you've scouted him" },
-			"Asking For": { desc: "NIL a year" },
-			Exp: { title: "Yr", desc: "Class next season", sortType: undefined },
-			Actions: { width: "1px" },
-		},
-	);
+	const standingCol = {
+		title: "Standing",
+		desc: "Your place among the schools after him",
+		sortType: "number",
+	} satisfies Col;
+	const starsCol = {
+		title: "Stars",
+		desc: "Recruiting rating (class rank)",
+		sortSequence: ["desc", "asc"],
+		sortType: "number",
+	} satisfies Col;
+	const homeCol = { title: "Home", desc: "Hometown" } satisfies Col;
+	const colNames = [
+		"Name",
+		...(window.mobile ? [standingCol, "Actions", "Asking For"] : []),
+		"Pos",
+		"Age",
+		"Ovr",
+		"Pot",
+		...(portal
+			? ["stat:min", "stat:pts", "stat:trb", "stat:ast", "stat:per"]
+			: [starsCol, homeCol]),
+		...(window.mobile ? [] : [standingCol]),
+		"Mood",
+		...(window.mobile ? [] : ["Asking For"]),
+		...(portal ? ["Exp"] : []),
+		...(window.mobile ? [] : ["Actions"]),
+	];
+	const cols = getCols(colNames, {
+		Ovr: { desc: "Overall rating, as well as you've scouted him" },
+		Pot: { desc: "Potential rating, as well as you've scouted him" },
+		"Asking For": { desc: "NIL a year" },
+		Exp: { title: "Yr", desc: "Class next season", sortType: undefined },
+		Actions: { width: "1px" },
+	});
 
 	const shown = recruits.filter(
 		(r) => !onlyAffordable || r.ask <= nilLeft || r.offer !== undefined,
@@ -304,19 +358,6 @@ const RecruitingSchool = (props: Props) => {
 		const onList = r.priority !== undefined;
 		const actions = (
 			<>
-				{r.committedToYou ? (
-					<span className="text-success fw-bold">Committed</span>
-				) : r.committed ? (
-					<a
-						href={helpers.leagueUrl([
-							"roster",
-							`${r.committed.abbrev}_${r.committed.tid}`,
-						])}
-						title="Committed"
-					>
-						{r.committed.abbrev}
-					</a>
-				) : null}
 				{over ? null : onList ? (
 					<>
 						<select
@@ -395,6 +436,116 @@ const RecruitingSchool = (props: Props) => {
 			</>
 		);
 
+		const leader = r.schools[0];
+		const standing = r.committedToYou ? (
+			<span className="text-success fw-bold">Committed</span>
+		) : r.committed ? (
+			<span className="text-nowrap">
+				Committed to{" "}
+				<a
+					href={helpers.leagueUrl([
+						"roster",
+						`${r.committed.abbrev}_${r.committed.tid}`,
+					])}
+				>
+					{r.committed.abbrev}
+				</a>
+			</span>
+		) : r.place === undefined ? (
+			<span className="text-body-secondary text-nowrap">Not in on him</span>
+		) : (
+			<span
+				className={clsx("text-nowrap", { "text-success": r.place === 1 })}
+				title={
+					r.place === 1 && r.offer === undefined
+						? "He won't commit to you without an offer"
+						: undefined
+				}
+			>
+				{helpers.ordinal(r.place)} of {r.suitors}
+				{r.place > 1 && leader ? (
+					<>
+						,{" "}
+						<a
+							href={helpers.leagueUrl([
+								"roster",
+								`${leader.abbrev}_${leader.tid}`,
+							])}
+						>
+							{leader.abbrev}
+						</a>{" "}
+						leads
+					</>
+				) : null}
+			</span>
+		);
+		const moodCell = r.mood
+			? {
+					searchValue: wrappedMood({ defaultType: "user", p: r })?.searchValue,
+					sortValue: wrappedMood({ defaultType: "user", p: r })?.sortValue,
+					value: (
+						<Mood
+							defaultType="user"
+							maxWidth
+							p={r}
+							school={{ abbrev: school.abbrev }}
+						/>
+					),
+				}
+			: null;
+		const cells: Record<string, DataTableRow["data"][number]> = {
+			Name: wrappedPlayerNameLabels({
+				pid: r.pid,
+				injury: r.injury,
+				skills: r.ratings.skills,
+				defaultWatch: r.watch,
+				firstName: r.firstName,
+				lastName: r.lastName,
+			}),
+			Pos: r.ratings.pos,
+			Age: r.age,
+			Ovr: { value: r.ratings.ovr, title: `${r.scouted}% scouted` },
+			Pot: { value: r.ratings.pot, title: `${r.scouted}% scouted` },
+			"stat:min": r.stats ? helpers.roundStat(r.stats.min, "min") : null,
+			"stat:pts": r.stats ? helpers.roundStat(r.stats.pts, "pts") : null,
+			"stat:trb": r.stats ? helpers.roundStat(r.stats.trb, "trb") : null,
+			"stat:ast": r.stats ? helpers.roundStat(r.stats.ast, "ast") : null,
+			"stat:per": r.stats ? helpers.roundStat(r.stats.per, "per") : null,
+			Stars: {
+				value: (
+					<span title={`#${r.rank} in the class`}>
+						<Stars stars={r.stars} />
+					</span>
+				),
+				sortValue: -r.rank,
+				searchValue: r.stars,
+			},
+			Home: {
+				value: (
+					<span className="d-flex align-items-center gap-1 text-nowrap">
+						<CountryFlag country={r.bornLoc} />
+						{r.state ?? ""}
+					</span>
+				),
+				sortValue: r.state ?? r.bornLoc,
+				searchValue: r.bornLoc,
+			},
+			Standing: {
+				value: standing,
+				sortValue: r.committedToYou ? 0 : r.committed ? 1000 : (r.place ?? 999),
+				searchValue: r.committed?.abbrev ?? leader?.abbrev,
+			},
+			Mood: moodCell,
+			"Asking For": { value: fmtNil(r.ask), sortValue: r.ask },
+			Exp: r.transfer?.year ?? null,
+			Actions: {
+				value: actions,
+				classNames: "d-flex align-items-center gap-2",
+				searchValue: onList ? "Negotiate" : "Recruit",
+				sortValue: onList ? "Negotiate" : "Recruit",
+			},
+		};
+
 		return {
 			key: r.pid,
 			metadata: {
@@ -404,79 +555,7 @@ const RecruitingSchool = (props: Props) => {
 				playoffs: "regularSeason",
 			},
 			classNames: { "table-success": r.committedToYou },
-			data: [
-				wrappedPlayerNameLabels({
-					pid: r.pid,
-					injury: r.injury,
-					skills: r.ratings.skills,
-					defaultWatch: r.watch,
-					firstName: r.firstName,
-					lastName: r.lastName,
-				}),
-				r.ratings.pos,
-				r.age,
-				{
-					value: r.ratings.ovr,
-					title: `${r.scouted}% scouted`,
-				},
-				{
-					value: r.ratings.pot,
-					title: `${r.scouted}% scouted`,
-				},
-				...(r.stats
-					? [
-							helpers.roundStat(r.stats.min, "min"),
-							helpers.roundStat(r.stats.pts, "pts"),
-							helpers.roundStat(r.stats.trb, "trb"),
-							helpers.roundStat(r.stats.ast, "ast"),
-							helpers.roundStat(r.stats.per, "per"),
-						]
-					: [
-							{
-								value: (
-									<span title={`#${r.rank} in the class`}>
-										<Stars stars={r.stars} />
-									</span>
-								),
-								sortValue: -r.rank,
-								searchValue: r.stars,
-							},
-							{
-								value: (
-									<span className="d-flex align-items-center gap-1 text-nowrap">
-										<CountryFlag country={r.bornLoc} />
-										{r.state ?? ""}
-									</span>
-								),
-								sortValue: r.state ?? r.bornLoc,
-								searchValue: r.bornLoc,
-							},
-						]),
-				r.mood
-					? {
-							searchValue: wrappedMood({ defaultType: "user", p: r })
-								?.searchValue,
-							sortValue: wrappedMood({ defaultType: "user", p: r })?.sortValue,
-							value: (
-								<Mood
-									defaultType="user"
-									maxWidth
-									p={r}
-									school={{ abbrev: school.abbrev }}
-								/>
-							),
-						}
-					: null,
-				{ value: fmtNil(r.ask), sortValue: r.ask },
-				...(r.transfer ? [r.transfer.year] : []),
-				{
-					value: actions,
-					classNames: "d-flex align-items-center gap-2",
-					searchValue:
-						r.committed?.abbrev ?? (onList ? "Negotiate" : "Recruit"),
-					sortValue: r.committed?.abbrev ?? (onList ? "Negotiate" : "Recruit"),
-				},
-			],
+			data: cols.map((col) => cells[col.key ?? col.title]),
 		};
 	};
 	const askingForIndex = cols.findIndex((col) => col.key === "Asking For");
