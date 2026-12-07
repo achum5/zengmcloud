@@ -366,16 +366,6 @@ const TopStuff = ({
 						: null}
 				</div>
 			) : null}
-			{collegeInfo?.promises?.map((row) => (
-				<div key={row.pid}>
-					Promised{" "}
-					<a href={helpers.leagueUrl(["player", row.pid])}>{row.name}</a>{" "}
-					{row.label}:{" "}
-					<span className={row.onTrack ? "text-success" : "text-danger"}>
-						{row.progress}
-					</span>
-				</div>
-			))}
 			{payroll !== undefined && !college && !school ? (
 				<div>
 					{isCurrentSeason ? "Payroll" : "End of season payroll"}:{" "}

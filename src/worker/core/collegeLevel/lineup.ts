@@ -1,8 +1,4 @@
-import {
-	isSchoolTid,
-	schoolTid,
-	sidOfTid,
-} from "../../../common/college.ts";
+import { isSchoolTid, schoolTid, sidOfTid } from "../../../common/college.ts";
 import type { School } from "../../../common/collegeTypes.ts";
 import type { Player } from "../../../common/types.ts";
 import {
@@ -162,7 +158,9 @@ export const schoolLineupAction = async (action: SchoolLineupAction) => {
 // its lineup and his minutes stay behind, as a pro's do when he's traded or
 // released (processTrade, addToFreeAgents). A new team or school puts him at
 // the end of its bench, as it does a rookie (player.generate).
-export const leaveSchoolLineup = (p: Pick<Player, "rosterOrder" | "ptModifier">) => {
+export const leaveSchoolLineup = (
+	p: Pick<Player, "rosterOrder" | "ptModifier">,
+) => {
 	p.rosterOrder = 666;
 	p.ptModifier = 1;
 };

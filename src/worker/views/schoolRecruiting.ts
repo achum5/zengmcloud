@@ -4,7 +4,6 @@ import { getCollegeLine } from "../core/collegeLevel/read.ts";
 import {
 	RECRUIT_WANTS,
 	type RecruitPriority,
-	type RecruitPromise,
 	type RecruitWant,
 } from "../../common/collegeTypes.ts";
 import { last } from "../../common/utils.ts";
@@ -74,7 +73,6 @@ const PART_TEXT: Record<InterestPart, [string, string | undefined]> = {
 	effort: ["Likes how hard you've recruited him", undefined],
 	nil: ["Likes the NIL offer", undefined],
 	visit: ["Enjoyed his official visit", undefined],
-	promise: ["Believes your promise", undefined],
 	committed: ["Committed", undefined],
 };
 
@@ -365,7 +363,6 @@ export const schoolRecruiting = async (onlyPid?: number) => {
 				: undefined,
 			stats,
 			offer: c?.offer,
-			promise: c?.promise as RecruitPromise | undefined,
 			visitWeek: c?.visitWeek,
 		});
 	}

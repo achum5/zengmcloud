@@ -1,14 +1,10 @@
-import { useState } from "react";
 import clsx from "clsx";
 import { toWorker } from "../util/toWorker.ts";
 import { helpers } from "../util/helpers.ts";
 import { showNotification } from "../util/showNotification.ts";
 import { fmtNil } from "./CollegeNil.tsx";
 import { Mood } from "./Mood.tsx";
-import type {
-	RecruitPriority,
-	RecruitPromise,
-} from "../../common/collegeTypes.ts";
+import type { RecruitPriority } from "../../common/collegeTypes.ts";
 import type { View } from "../../common/types.ts";
 import type { SchoolRecruitAction } from "../../worker/core/collegeLevel/recruiting.ts";
 
@@ -36,11 +32,6 @@ export const PRIORITY_LABELS: Record<RecruitPriority, string> = {
 	3: "High",
 	2: "Medium",
 	1: "Low",
-};
-
-export const PROMISE_LABELS: Record<RecruitPromise, string> = {
-	starter: "Start as a freshman",
-	minutes: "20+ minutes",
 };
 
 const rosterUrl = (x: { abbrev: string; tid: number }) =>
@@ -101,9 +92,6 @@ export const RecruitPanel = ({
 	// His mood about your school (the Negotiate window has it up top).
 	showMood?: boolean;
 }) => {
-	const [promise, setPromise] = useState<RecruitPromise | "">(
-		recruit.promise ?? "",
-	);
 	const nilLeft = school.nilBudget - school.nilPledged;
 	const room = nilLeft + (recruit.offer ?? 0);
 	const over = week === undefined;
@@ -202,24 +190,6 @@ export const RecruitPanel = ({
 			{onList ? (
 				<>
 					<div className="d-flex flex-wrap gap-2 mb-3">
-						<select
-							className="form-select w-auto"
-							aria-label="Promise"
-							value={promise}
-							disabled={over}
-							onChange={(event) =>
-								setPromise(event.target.value as RecruitPromise | "")
-							}
-						>
-							<option value="">No promise</option>
-							{(Object.keys(PROMISE_LABELS) as RecruitPromise[]).map((key) => (
-								<option key={key} value={key}>
-									{portal && key === "starter"
-										? "Starter"
-										: PROMISE_LABELS[key]}
-								</option>
-							))}
-						</select>
 						{recruit.visitWeek !== undefined ? (
 							<span className="align-self-center">
 								Official visit:{" "}
@@ -249,8 +219,7 @@ export const RecruitPanel = ({
 					</div>
 					<div className="list-group mb-3" style={{ maxWidth: 575 }}>
 						{recruit.offerOdds.map(({ nil, pct }) => {
-							const current =
-								recruit.offer === nil && (recruit.promise ?? "") === promise;
+							const current = recruit.offer === nil;
 							const disabled = over || nil > room || current;
 							return (
 								<div
@@ -272,7 +241,6 @@ export const RecruitPanel = ({
 												type: "offer",
 												pid: recruit.pid,
 												nil,
-												promise: promise === "" ? undefined : promise,
 											})
 										}
 									>

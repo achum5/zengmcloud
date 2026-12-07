@@ -12,7 +12,6 @@ import { HelpPopover } from "../components/HelpPopover.tsx";
 import { AdMove, fmtNil, Stars } from "../components/CollegeNil.tsx";
 import {
 	PRIORITY_LABELS,
-	PROMISE_LABELS,
 	RecruitPanel,
 	recruitAct,
 	Standing,
@@ -30,8 +29,8 @@ import type { RecruitPriority } from "../../common/collegeTypes.ts";
 // the high school class, or the transfer portal in the offseason, with each
 // player's mood about your school and his NIL ask. Recruit puts him on your
 // list (where your weekly effort and scouting go, split by priority);
-// Negotiate is BBGM's negotiation window, with NIL offers, a promise and an
-// official visit.
+// Negotiate is BBGM's negotiation window, with NIL offers and an official
+// visit.
 
 type Props = RecruitingProps;
 type Recruit = RecruitRow;
@@ -47,7 +46,7 @@ const SUGGESTED_SHOT = 50;
 const POSITIONS = ["PG", "SG", "G", "GF", "SF", "F", "PF", "FC", "C"];
 
 // BBGM's negotiation window (NegotiationModal.tsx): NIL offers, each with
-// his odds of picking you, plus a promise and an official visit.
+// his odds of picking you, plus an official visit.
 const NegotiationModal = ({
 	recruit,
 	school,
@@ -268,11 +267,6 @@ const RecruitingSchool = (props: Props) => {
 					: `Visit ${roundOf(r.visitWeek)}`,
 			);
 		}
-		if (r.promise) {
-			notes.push(
-				r.promise === "starter" ? "Promised a start" : "Promised minutes",
-			);
-		}
 		return notes;
 	};
 
@@ -323,12 +317,8 @@ const RecruitingSchool = (props: Props) => {
 								Offer
 							</button>
 						) : (
-							<span
-								className="text-success text-nowrap"
-								title={r.promise ? PROMISE_LABELS[r.promise] : undefined}
-							>
+							<span className="text-success text-nowrap">
 								Offered {fmtNil(r.offer)}
-								{r.promise ? "*" : ""}
 							</span>
 						)}
 						<button

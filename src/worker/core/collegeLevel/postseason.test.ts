@@ -229,8 +229,10 @@ test("national tournament nights: pods split over Thursday and Friday in every r
 			}
 
 			// The row keeps each matchup's night.
-			const row = collegePlayoffRow(bracket, season, (sid) =>
-				cidBySid.get(sid)!,
+			const row = collegePlayoffRow(
+				bracket,
+				season,
+				(sid) => cidBySid.get(sid)!,
 			);
 			const { gameNights } = row.college;
 			assert.isDefined(gameNights);

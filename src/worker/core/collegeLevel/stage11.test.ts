@@ -3,12 +3,7 @@ import {
 	putSchoolSeason,
 } from "../../../test/college/schoolSeasons.ts";
 import { assert, beforeEach, test } from "vitest";
-import { putCollegeLine } from "../../../test/college/collegeLines.ts";
-import { schoolTid } from "../../../common/college.ts";
-import {
-	COLLEGE_BOX_STATS,
-	type School,
-} from "../../../common/collegeTypes.ts";
+import { type School } from "../../../common/collegeTypes.ts";
 import { makeSeededRandom } from "../../../common/random.ts";
 import type { Player } from "../../../common/types.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
@@ -28,11 +23,10 @@ import {
 	schoolLineupAction,
 	sortSchoolRoster,
 } from "./lineup.ts";
-import { checkPromises, promiseTrust } from "./promises.ts";
 import { genRosters, makeSchools } from "./setup.ts";
 import { collegeLevelPlayers } from "./players.ts";
 
-// Stage 11: a coach's own lineup, promises checked against it, and the
+// Stage 11: a coach's own lineup and the
 // athletic director's NIL budget moving with winning.
 
 const SEASON = 2026;
@@ -124,7 +118,10 @@ test("lineup: on the players like BBGM, sorted unless the school's coach set it"
 	assert.isTrue((await idb.cache.schools.get(sid))!.keepRosterSorted);
 	assert.deepEqual(await order(), sorted);
 	await schoolLineupAction({ type: "resetPlayingTime", sid });
-	assert.strictEqual((await idb.cache.players.get(reversed[0]!))!.ptModifier, 1);
+	assert.strictEqual(
+		(await idb.cache.players.get(reversed[0]!))!.ptModifier,
+		1,
+	);
 
 	// He leaves (the draft, the portal): end of the next bench, normal
 	// minutes.
@@ -142,48 +139,6 @@ test("lineup: on the players like BBGM, sorted unless the school's coach set it"
 		threw = true;
 	}
 	assert.isTrue(threw);
-});
-
-test("promises: checked against starts and minutes; broken ones cost trust", async () => {
-	const [s] = await setUp(4);
-	const sid = s!.sid;
-	const roster = (await rosterOf(sid)).sort((a, b) => b.value - a.value);
-	const starter = roster[0]!;
-	const benched = roster.at(-1)!;
-	for (const [i, p] of [starter, benched].entries()) {
-		p.collegePromises = [
-			{ type: "starter", tid: schoolTid(sid), season: SEASON },
-		];
-		await idb.cache.players.put(p);
-		const gp = 30;
-		await putCollegeLine({
-			pid: p.pid,
-			sid,
-			season: SEASON,
-			values: {
-				gp,
-				...Object.fromEntries(
-					COLLEGE_BOX_STATS.map((key, j) => [
-						key,
-						COLLEGE_BOX_STATS.map((key) =>
-							key === "gs" ? (i === 0 ? gp : 3) : key === "min" ? gp * 10 : 0,
-						)[j] ?? 0,
-					]),
-				),
-			},
-		});
-	}
-	await checkPromises(SEASON);
-	const status = async (pid: number) =>
-		(await idb.cache.players.get(pid))!.collegePromises![0]!.status;
-	assert.strictEqual(await status(starter.pid), "kept");
-	assert.strictEqual(await status(benched.pid), "broken");
-	// -0.15 + 0.05 from full trust.
-	assert.closeTo(promiseTrust(await idb.cache.schools.get(sid)), 0.85, 1e-9);
-
-	// Checked once.
-	await checkPromises(SEASON);
-	assert.closeTo(promiseTrust(await idb.cache.schools.get(sid)), 0.85, 1e-9);
 });
 
 test("athletic director: winning more than expected raises the budget, up to 40%", async () => {

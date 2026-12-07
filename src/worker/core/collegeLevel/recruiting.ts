@@ -8,13 +8,11 @@ import {
 } from "../../../common/collegeBudget.ts";
 import { schoolLevelLastThree } from "./budget.ts";
 import { logSigned } from "./events.ts";
-import { promiseTrust } from "./promises.ts";
 import { nilBudgetOf } from "./athleticDirector.ts";
 import {
 	COLLEGE_SEASONS,
 	homeState,
 	sameRegion,
-	schoolTid,
 	isCollegeTid,
 } from "../../../common/college.ts";
 import { PHASE, PLAYER } from "../../../common/constants.ts";
@@ -23,7 +21,6 @@ import {
 	type Recruit,
 	type RecruitCoached,
 	type RecruitPriority,
-	type RecruitPromise,
 	type RecruitSuitor,
 	type RecruitWant,
 	type School,
@@ -60,8 +57,8 @@ import { collegeLevelPlayers } from "./players.ts";
 //
 // His interest in a school is how well it fits what he wants (prestige,
 // winning, close to home, playing time, NIL), plus the work the school puts
-// in (with diminishing returns), an official visit, its NIL offer and a
-// promise. Computer schools put in the same work every week. Once he's ready
+// in (with diminishing returns), an official visit and its NIL offer
+// (no promises: Alex 12-07). Computer schools put in the same work every week. Once he's ready
 // he commits to the school well ahead with an offer and a spot for him; a
 // school can still flip him by getting far ahead before signing day, at the
 // end of the college season, when the rest sign where there's room.
@@ -69,8 +66,8 @@ import { collegeLevelPlayers } from "./players.ts";
 // A coached school keeps a short target list instead (about 12), each kid
 // High, Medium or Low: its weekly effort is split by those, and the list
 // also scouts them (his ratings sharpen week by week, High fastest: Alex's
-// pick, 2026-12-04). The coach decides the scholarship offers (NIL and a
-// promise) and the official visits; a weekly digest says who moved.
+// pick, 2026-12-04). The coach decides the scholarship offers (NIL) and
+// the official visits; a weekly digest says who moved.
 //
 // Interest is worked out from what's stored rather than stored itself, so a
 // week only rewrites the recruits something happened to (a shared league
@@ -126,8 +123,6 @@ export type SchoolCtx = {
 	open: number;
 	// Someone coaches it, and isn't leaving recruiting to the computer.
 	coached: boolean;
-	// How much recruits believe its promises (promises.ts).
-	promiseTrust: number;
 	abbrev: string;
 	name: string;
 	region: string;
@@ -178,12 +173,6 @@ export const interestIn = (
 		if (c.visitWeek !== undefined && c.visitWeek <= week) {
 			x += 6 + (8 * (school?.facilities ?? 50)) / 100;
 		}
-		if (c.promise) {
-			x +=
-				rec.wants.playingTime *
-				(c.promise === "starter" ? 30 : 18) *
-				(school?.promiseTrust ?? 1);
-		}
 	} else {
 		x += effortInterest(
 			suitor.rate * (rec.transfer ? week + PORTAL_HEAD_START : week),
@@ -210,7 +199,6 @@ export type InterestPart =
 	| "effort"
 	| "nil"
 	| "visit"
-	| "promise"
 	| "committed";
 
 export const interestParts = (
@@ -269,15 +257,6 @@ export const interestParts = (
 		}
 		if (entry.visitWeek !== undefined && entry.visitWeek <= week) {
 			parts.push({ key: "visit", amount: 6 + (8 * school.facilities) / 100 });
-		}
-		if (entry.promise) {
-			parts.push({
-				key: "promise",
-				amount:
-					rec.wants.playingTime *
-					(entry.promise === "starter" ? 30 : 18) *
-					school.promiseTrust,
-			});
 		}
 	} else if (suitor) {
 		parts.push(
@@ -390,7 +369,6 @@ export const loadSchoolCtxs = async (offseason = false) => {
 			returningOvrs,
 			open: Math.max(0, ROSTER_SIZE - returningOvrs.length),
 			coached: coachedSids.has(s.sid) && !s.recruiting?.auto,
-			promiseTrust: promiseTrust(s),
 			abbrev: s.abbrev,
 			name: s.name,
 			region: s.region,
@@ -1079,18 +1057,6 @@ export const signRecruit = async (
 		};
 		p.college = "";
 	}
-	const promiseSeason = rec.transfer ? rec.season + 1 : year0;
-	if (c?.promise && ctx?.coached) {
-		p.collegePromises = [
-			...(p.collegePromises ?? []).filter((x) => x.season < promiseSeason),
-			{
-				type: c.promise,
-				tid: schoolTid(sid),
-				season: promiseSeason,
-				value: c.promise === "minutes" ? 20 : undefined,
-			},
-		];
-	}
 	delete p.recruit;
 	// A transfer is on his new school's roster now; a high schooler once
 	// his freshman season starts.
@@ -1190,7 +1156,7 @@ export type SchoolRecruitAction =
 	| { type: "add"; pid: number; priority?: RecruitPriority }
 	| { type: "remove"; pid: number }
 	| { type: "priority"; pid: number; priority: RecruitPriority }
-	| { type: "offer"; pid: number; nil: number; promise?: RecruitPromise }
+	| { type: "offer"; pid: number; nil: number }
 	| { type: "pull"; pid: number }
 	| { type: "visit"; pid: number }
 	| { type: "auto"; auto: boolean };
@@ -1365,11 +1331,9 @@ export const schoolRecruitAction = async (
 			return { error: rules.nilText };
 		}
 		c.offer = nil;
-		c.promise = action.promise;
 	} else if (action.type === "pull") {
 		const c = entry();
 		delete c.offer;
-		delete c.promise;
 		if (rec.committed === sid) {
 			delete rec.committed;
 		}

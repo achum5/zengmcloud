@@ -37,7 +37,10 @@ test("schools past 25th receive votes; a tie for 25th keeps them all", () => {
 	assert.deepEqual(tally.others, []);
 
 	const c = tallyBallots([a, a, b]);
-	assert.strictEqual(tally.points.reduce((x, y) => x + y, 0), 650);
+	assert.strictEqual(
+		tally.points.reduce((x, y) => x + y, 0),
+		650,
+	);
 	assert.strictEqual(c.sids.length, 25);
 	assert.deepEqual(c.others, [[500, 1]]);
 });

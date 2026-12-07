@@ -198,7 +198,6 @@ test("a coach's list, offers and visits", { timeout: 120_000 }, async () => {
 				type: "offer",
 				pid: star.pid,
 				nil: 0,
-				promise: "starter",
 			})
 		).error,
 	);

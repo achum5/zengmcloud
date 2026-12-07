@@ -14,7 +14,6 @@ import {
 } from "./declare.ts";
 import { logDraftMove } from "./events.ts";
 import { schoolRanksNow } from "./ranks.ts";
-import { checkPromises, promiseFor } from "./promises.ts";
 import { nilBudgetOf } from "./athleticDirector.ts";
 import { nextSeasonNil } from "./nilNext.ts";
 import { collegeLevelPlayers } from "./players.ts";
@@ -24,8 +23,8 @@ import { collegeLevelPlayers } from "./players.ts";
 // From the national title game to the portal opening (the pro playoffs),
 // every returning player has a one-year NIL deal he asks for next season and
 // a chance he'd come back at it: lower for players who barely played, stars
-// at small programs who want a bigger stage, losing seasons and broken
-// promises; underclassmen who declared for the draft only rarely come back.
+// at small programs who want a bigger stage, and losing seasons;
+// underclassmen who declared for the draft only rarely come back.
 // A coach pays him (his ask or more, from the athletic director's NIL
 // budget, a hard limit: Alex 12-05), lets him go, or he refuses. Anyone a
 // coach never pays walks into the transfer portal (Alex 12-05), as BBGM's
@@ -126,13 +125,6 @@ const riskFor = async (p: Player, ctx: Context) => {
 	let risk = 0.14;
 
 	const line = await seasonLineOf(p.pid, season);
-	// Checked when the screen opened (promises.ts).
-	const broken = promiseFor(p, season)?.status === "broken";
-	if (broken) {
-		risk += 0.35;
-		reasons.push("Broken promise");
-		why.push({ text: "Upset about a broken promise", risk: 0.35 });
-	}
 
 	let minutes = 0;
 	if (line.mpg < 8) {
@@ -142,7 +134,7 @@ const riskFor = async (p: Player, ctx: Context) => {
 	} else if (line.mpg < 22) {
 		minutes = 0.06;
 	}
-	if (minutes >= 0.06 && !broken) {
+	if (minutes >= 0.06) {
 		reasons.push("Wants minutes");
 	}
 	if (minutes > 0) {
@@ -276,7 +268,6 @@ export const openStayOrLeave = async () => {
 	if (g.get("collegeStayOpen") === season) {
 		return;
 	}
-	await checkPromises(season);
 	const returning = await returningPlayers(season);
 	if (returning.length === 0) {
 		return;
@@ -421,7 +412,6 @@ export const collegeStayAction = async (
 // their chance of leaving. Those who stay get their deal for next season.
 export const resolveStayOrLeave = async () => {
 	const season = g.get("season");
-	await checkPromises(season);
 	const returning = await returningPlayers(season);
 	const ctx = await loadContext(await allCollegePlayers(season));
 	// A screen that never opened this season (the college level arrived

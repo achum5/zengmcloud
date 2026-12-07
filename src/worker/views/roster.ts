@@ -46,7 +46,6 @@ import {
 	getSchoolSeason,
 	getSchoolSeasons,
 } from "../core/collegeLevel/read.ts";
-import { promisesShown } from "../core/collegeLevel/promises.ts";
 import { rankedEfficiency } from "../core/collegeLevel/efficiency.ts";
 import { ROSTER_MAX } from "../core/collegeLevel/recruiting.ts";
 import { rosterOf, userSchool } from "../util/rosterOf.ts";
@@ -603,16 +602,8 @@ export default defineView({
 						// Its ranks on the Efficiency Ratings page: margin,
 						// offense, defense.
 						effRanks?: { em: number; o: number; d: number };
-						// The college level's own school: its coach sets the lineup,
-						// and the promises he made for this season.
+						// The college level's own school: its coach sets the lineup.
 						lineup?: boolean;
-						promises?: {
-							pid: number;
-							name: string;
-							label: string;
-							progress: string;
-							onTrack: boolean;
-						}[];
 				  }
 				| undefined;
 			if (schoolRow) {
@@ -651,9 +642,6 @@ export default defineView({
 						? { em: eff.ranks.em, o: eff.ranks.o, d: eff.ranks.d }
 						: undefined,
 					lineup: editable,
-					promises: editable
-						? await promisesShown([...rawByPid.values()], inputs.season)
-						: [],
 				};
 			} else if (g.get("college")) {
 				const coach = g.get("collegeCoach");

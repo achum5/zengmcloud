@@ -415,11 +415,13 @@ export const simCollegeGames = async (
 			cut = await cutCollegeReels(
 				withPlays
 					.filter(({ game }) => reels.has(game.gid))
-					.map(({ game, result }): CollegeReelGame => ({
-						game,
-						result,
-						spread: collegeSpread(result),
-					})),
+					.map(
+						({ game, result }): CollegeReelGame => ({
+							game,
+							result,
+							spread: collegeSpread(result),
+						}),
+					),
 			);
 		} catch (error) {
 			console.error("Failed to cut the recap plays", error);

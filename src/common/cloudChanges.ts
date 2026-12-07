@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1167,
+		date: "2026-12-07",
+		text: "College promises are gone. Recruits and transfers no longer take promises of a starting job or minutes, so promising every kid a start stopped being the best play. NIL offers, official visits and how hard you recruit him are what win him over. Promises already made don't count any more.",
+	},
+	{
 		n: 1166,
 		date: "2026-12-07",
 		text: "College recruiting is easier to work: a Shot column gives your odds of landing each kid by the time he decides if you go after him, a Notes column says what's next with him (needs an offer, decides week 13, visit, promise), Suggested targets lists the best kids you have a real shot at and can afford, and filters for position, stars, home (your state or region) and shot narrow the class and the suggestions. The transfer portal gets the same.",
