@@ -2,6 +2,7 @@ import {
 	COURT,
 	GAME_NAME,
 	isValidSaveReplaysTid,
+	isValidCollegeSaveReplaysTid,
 	REAL_DRAFT_RATINGS,
 	REAL_PLAYERS_INFO,
 	TIEBREAKERS,
@@ -3642,9 +3643,14 @@ export const settings: Setting[] = (
 						disabled={disabled}
 						value={state.saveReplaysTids}
 						onChange={handleChangeRaw("saveReplaysTids")}
+						collegeValue={state.collegeSaveReplaysTids}
+						onCollegeChange={handleChangeRaw("collegeSaveReplaysTids")}
+						nationalName={state.collegeTourneyName}
+						secondName={state.collegeSecondTourneyName}
 					/>
 				);
 			},
+			partners: ["collegeSaveReplaysTids"],
 			validator: (value) => {
 				if (!Array.isArray(value)) {
 					throw new Error("Must be a list of team IDs");
@@ -3656,6 +3662,23 @@ export const settings: Setting[] = (
 				for (const num of value) {
 					if (!isValidSaveReplaysTid(num)) {
 						throw new Error("Must contain only team ID numbers");
+					}
+				}
+			},
+		},
+		{
+			category: "General",
+			key: "collegeSaveReplaysTids",
+			name: "Auto-Save Replays (College)",
+			type: "jsonString",
+			hidden: true,
+			validator: (value) => {
+				if (!Array.isArray(value)) {
+					throw new Error("Must be a list of school IDs");
+				}
+				for (const num of value) {
+					if (!isValidCollegeSaveReplaysTid(num)) {
+						throw new Error("Must contain only school ID numbers");
 					}
 				}
 			},

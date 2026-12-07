@@ -212,6 +212,7 @@ const gameAttributeKeys = [
 	"rpdPot",
 	"saveOldBoxScores",
 	"saveReplaysTids",
+	"collegeSaveReplaysTids",
 	"currencyFormat",
 	"overtimeLength",
 	"overtimeLengthPlayoffs",

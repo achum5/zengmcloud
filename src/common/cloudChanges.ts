@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1174,
+		date: "2026-12-07",
+		text: "College games can auto-save replays too: League Settings > Auto-Save Replays now has a College box beside the Pro one. Pick conference tournaments, the National Tournament, the Invitational, events, feats & game winners, or any schools one by one (there's a box to find a school). Their games save a rewatchable replay just like picked pro teams' games do.",
+	},
+	{
 		n: 1173,
 		date: "2026-12-07",
 		text: "A draft prospect's college now opens that school's college roster, switched to the College side, instead of the list of everyone who ever played there. The same goes for the college of any player who came through your college level on Player Bios and Relatives.",

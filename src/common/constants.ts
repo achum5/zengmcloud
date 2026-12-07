@@ -559,6 +559,32 @@ export const isValidSaveReplaysTid = (value: unknown): boolean =>
 			value as (typeof SAVE_REPLAYS_SENTINELS)[number],
 		));
 
+// THE COLLEGE BOX of the same setting (collegeSaveReplaysTids), beside the
+// pro one: school tids (100000+sid) and these, one per kind of college
+// game that can be picked whole, and the college feats & game winners.
+export const COLLEGE_SAVE_REPLAYS_CONF_TOURNEYS = -1;
+export const COLLEGE_SAVE_REPLAYS_NATIONAL = -2;
+export const COLLEGE_SAVE_REPLAYS_SECOND = -3;
+export const COLLEGE_SAVE_REPLAYS_EVENTS = -4;
+export const COLLEGE_SAVE_REPLAYS_DRAMATIC = -5;
+
+export const COLLEGE_SAVE_REPLAYS_SENTINELS = [
+	COLLEGE_SAVE_REPLAYS_CONF_TOURNEYS,
+	COLLEGE_SAVE_REPLAYS_NATIONAL,
+	COLLEGE_SAVE_REPLAYS_SECOND,
+	COLLEGE_SAVE_REPLAYS_EVENTS,
+	COLLEGE_SAVE_REPLAYS_DRAMATIC,
+] as const;
+
+// A school's tid (common/college.ts SCHOOL_TID_OFFSET, not imported here to
+// keep this file's imports as they are) or one of the sentinels above.
+export const isValidCollegeSaveReplaysTid = (value: unknown): boolean =>
+	Number.isInteger(value) &&
+	((value as number) >= 100000 ||
+		COLLEGE_SAVE_REPLAYS_SENTINELS.includes(
+			value as (typeof COLLEGE_SAVE_REPLAYS_SENTINELS)[number],
+		));
+
 export const DEPTH_CHART_NAME = bySport({
 	baseball: "Batting Order",
 	basketball: undefined,

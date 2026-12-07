@@ -1636,6 +1636,9 @@ export type GameAttributesLeague = {
 	// Teams whose every game auto-saves a live-sim replay (rewatchable even
 	// though it was never live-simmed). Empty = no team auto-saves.
 	saveReplaysTids: number[];
+	// The college games that do (Auto-Save Replays' college box): school
+	// tids and constants.ts COLLEGE_SAVE_REPLAYS_* (collegeLevel/replays.ts).
+	collegeSaveReplaysTids: number[];
 	// Comma-separated days the sim pauses before playing, optionally including
 	// "deadline". See common/simStopDays.ts.
 	simStopDays: string;

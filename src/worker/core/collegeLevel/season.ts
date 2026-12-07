@@ -112,6 +112,20 @@ const pruneBoxScores = async () => {
 	for (const gid of gids) {
 		await idb.cache.games.delete(gid);
 	}
+	// Their replays with them (Auto-Save Replays, watched games), as the
+	// pros' go with their box scores (newPhaseRegularSeason).
+	const replayGids = await idb.league.getAllKeys(
+		"liveGamePlayByPlay",
+		IDBKeyRange.bound(
+			COLLEGE_GID_MIN,
+			collegeGidRange(g.get("season") - keep + 1)[0],
+			false,
+			true,
+		),
+	);
+	for (const gid of replayGids) {
+		await idb.cache.liveGamePlayByPlay.delete(gid as number);
+	}
 };
 
 // Each roster's NIL this season (thousands), for the Finances page's
