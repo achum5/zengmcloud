@@ -84,20 +84,8 @@ export const planShow = (
 				? pool[Math.floor(rngOf(seed + 11 * (side + 1))() * pool.length)]
 				: undefined;
 		};
-		// And a man out on his handle, for his shoes: the home side's, if
-		// it has one out (or the road's).
-		const handlers = warm.parts.flatMap((p) =>
-			p.tracks.size === 1 &&
-			p.ball.some((b) => b.kind === "hold" && b.style === "cross")
-				? [...p.tracks.keys()]
-				: [],
-		);
-		const feetOn =
-			handlers.find((pid) => players.find((p) => p.pid === pid)?.team === 1) ??
-			handlers[0];
 		plan.leadIn = {
 			closeOn: [pick(0), pick(1)],
-			...(feetOn !== undefined ? { feetOn } : {}),
 			from: 0,
 		};
 	}

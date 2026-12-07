@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1181,
+		date: "2026-12-07",
+		text: "3D game intro: the awkward camera shots are fixed. The shot of a player's shoes and the tight shot of only the crowd are gone, the close-ups of each team's key player now show him from the waist up instead of just his head, the low shot on the floor finds a spot where nobody walks in front of the camera, and there's a new shot from up in a corner of a team shooting at its basket.",
+	},
+	{
 		n: 1180,
 		date: "2026-12-07",
 		text: "Live game: the 3D speed now has 1.25x and 1.75x too, so it's 1x, 1.25x, 1.5x, 1.75x or 2x.",
