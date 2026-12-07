@@ -3,7 +3,7 @@ import { highSchoolText } from "../../../common/highSchools.ts";
 import type { RecruitRow } from "../../components/RecruitPanel.tsx";
 import { last } from "../../../common/utils.ts";
 import { useLevelSide } from "../../components/Controller/LevelSwitch.tsx";
-import { SchoolRank } from "../../components/SchoolRank.tsx";
+import { useSchoolRank } from "../../components/SchoolRank.tsx";
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 import { WatchBlock } from "../../components/WatchBlock.tsx";
@@ -407,6 +407,13 @@ const TopStuff = ({
 
 	const [showGallery, setShowGallery] = useState(false);
 
+	// His school's Top 25 rank now, in his team's link ("#17 BYU Cougars").
+	const schoolRank = useSchoolRank(
+		season === undefined || season === currentSeason ? player.tid : undefined,
+	);
+	const teamText =
+		schoolRank !== undefined ? `#${schoolRank} ${teamName}` : teamName;
+
 	// Every season the player existed, from his ratings rows - the stored
 	// appearance history only holds the seasons that CHANGED, so a gallery
 	// built from that would skip most of a career.
@@ -764,15 +771,8 @@ const TopStuff = ({
 						) : null}
 						<div>
 							<strong>
-								{bestPos}, {/* (His school's Top 25 rank now.) */}
-								<SchoolRank
-									tid={
-										season === undefined || season === currentSeason
-											? player.tid
-											: undefined
-									}
-								/>
-								{teamURL ? <a href={teamURL}>{teamName}</a> : teamName}
+								{bestPos},{" "}
+								{teamURL ? <a href={teamURL}>{teamText}</a> : teamText}
 								{player.jerseyNumber ? (
 									<>
 										,{" "}

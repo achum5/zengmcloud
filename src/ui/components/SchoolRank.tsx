@@ -40,19 +40,14 @@ export const useSchoolRanks = () => {
 	}, [schoolPolls, season]);
 };
 
-// (`season`: what's shown is from that season - a rank only if it's this
-// one.)
-export const SchoolRank = ({
-	className,
-	season: shownSeason,
-	tid,
-}: {
-	className?: string;
-	season?: number;
-	tid: number | undefined;
-}) => {
+// A school's rank now (undefined: unranked, or not a school). (`season`:
+// what's shown is from that season - a rank only if it's this one.)
+export const useSchoolRank = (
+	tid: number | undefined,
+	shownSeason?: number,
+) => {
 	const { schoolPolls, season } = useLocal(["schoolPolls", "season"]);
-	const rank = useMemo(
+	return useMemo(
 		() =>
 			tid !== undefined &&
 			isSchoolTid(tid) &&
@@ -61,5 +56,17 @@ export const SchoolRank = ({
 				: undefined,
 		[schoolPolls, season, shownSeason, tid],
 	);
+};
+
+export const SchoolRank = ({
+	className,
+	season,
+	tid,
+}: {
+	className?: string;
+	season?: number;
+	tid: number | undefined;
+}) => {
+	const rank = useSchoolRank(tid, season);
 	return <RankTag className={className} rank={rank} />;
 };
