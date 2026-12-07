@@ -92,6 +92,16 @@ type Feed = {
 const pickedOf = (feed: Feed, length: RecapLength, mvp: number | undefined) =>
 	pickRecapPlays(feed.plays, playsPerGame(length), mvp);
 
+// EACH PLAY STAGED FROM ITS OWN POSSESSION (see common/recapReel.ts's
+// clipLines), not as it happened in the whole game (Alex 2026-12-07). Shown
+// as it happened, every period a play is in had to be staged whole, start
+// to end (see stageCourt.ts's partsWanted; staged only up to the play, a
+// period comes out another game): about 22 s of staging a period on a cloud
+// computer - a Short recap's game one to three of them, a Full one's all
+// four - the recap held on its GAME RECAP cards for it. A game's plays each
+// from its own possession: 0.5 s (Short) to 3 s (Full).
+const EXACT_CLIPS = false;
+
 // The plays picked, where they are in the whole game, in order - if the
 // game is kept whole and every one of them says where (see
 // common/recapGame.ts): shown as they happened in it. (If not, staged from
@@ -112,6 +122,14 @@ const picksOf = (
 	}
 	return out.sort((a, b) => a.from - b.from);
 };
+// The plays picked, cut out of the game's reel: each from the lines of its
+// own possession that lead into it (see common/recapReel.ts).
+const clipOf = (feed: Feed, picked: readonly RecapPlay[]): RecapReel => {
+	const ids = new Set(picked.map((p) => p.i));
+	return subReel({ events: feed.events, plays: feed.plays }, (p) =>
+		ids.has(p.i),
+	);
+};
 // (From the first's first line to one past the last's last.)
 const picksSpan = (picks: readonly RecapPick[]): [number, number] => [
 	picks[0]!.from,
@@ -125,7 +143,10 @@ const loadFeed = (feeds: Feeds, gid: number) => {
 	if (!had) {
 		had = (async () => {
 			try {
-				const got: any = await toWorker("main", "getRecapFeed", gid);
+				const got: any = await toWorker("main", "getRecapFeed", {
+					gid,
+					whole: EXACT_CLIPS,
+				});
 				return got && got.plays?.length > 0 ? (got as Feed) : null;
 			} catch (error) {
 				console.error(error);
@@ -198,9 +219,10 @@ const useHold = (
 	}, [on, paused, ms]);
 };
 
-// The 3D court is set up under the GAME RECAP card once that has come on
-// and is still: its building painted, its men drawn. Setting it up takes the
-// page a moment, and the card coming on would stutter through it.
+// The 3D court is set up under the card before its game - the open, or the
+// FINAL card of the game before - once that has come on and is still: its
+// building painted, its men drawn. Setting it up takes the page a moment,
+// and the card coming on would stutter through it.
 const SETTLE_MS = 900;
 // (Games staged ahead of their turn, the one on the screen aside - see
 // stageCourt.ts's CLIPS_KEPT.)
@@ -271,6 +293,8 @@ type Playing = {
 	onDone: () => void;
 };
 
+// (`active`: its turn - not yet, its court set up under the card before
+// it: see NightlyRecap's `readying`.)
 const RecapGame = ({
 	game,
 	length,
@@ -279,9 +303,14 @@ const RecapGame = ({
 	rate,
 	narrow,
 	onDone,
+	active,
+	onFinal,
 }: Playing & {
 	game: RecapNightGame;
 	length: RecapLength;
+	active: boolean;
+	// Its FINAL card up.
+	onFinal: () => void;
 }) => {
 	const feed = useFeed(feeds, game.gid);
 
@@ -291,18 +320,14 @@ const RecapGame = ({
 	);
 	// As they happened in the game - or staged from the reel alone.
 	const picks = useMemo(
-		() => (feed && picked ? picksOf(feed, picked) : undefined),
+		() => (EXACT_CLIPS && feed && picked ? picksOf(feed, picked) : undefined),
 		[feed, picked],
 	);
-	const clip = useMemo((): RecapReel | undefined => {
-		if (!feed || !picked || picks) {
-			return;
-		}
-		const ids = new Set(picked.map((p) => p.i));
-		return subReel({ events: feed.events, plays: feed.plays }, (p) =>
-			ids.has(p.i),
-		);
-	}, [feed, picked, picks]);
+	const clip = useMemo(
+		(): RecapReel | undefined =>
+			feed && picked && !picks ? clipOf(feed, picked) : undefined,
+		[feed, picked, picks],
+	);
 
 	const [start, end] = useMemo(
 		() => (picks ? picksSpan(picks) : spanOf(clip)),
@@ -316,7 +341,7 @@ const RecapGame = ({
 	const [cardDone, setCardDone] = useState(false);
 	const [showable, setShowable] = useState(false);
 	useHold(
-		phase === "card" && feed !== undefined && !cardDone,
+		active && phase === "card" && feed !== undefined && !cardDone,
 		CARD_MS,
 		paused,
 		() => {
@@ -335,15 +360,22 @@ const RecapGame = ({
 		}
 	}, [cardDone]);
 	useEffect(() => {
-		if (phase === "card" && cardDone && showable) {
+		if (active && phase === "card" && cardDone && showable) {
 			const held = performance.now() - (cardUp.current ?? performance.now());
 			logLine(
 				`recap: game ${game.gid} on${held > 250 ? `, its card held ${(held / 1000).toFixed(1)} s for the court` : ""}`,
 			);
 			setPhase("plays");
 		}
-	}, [phase, cardDone, showable, game.gid]);
-	useHold(phase === "final", FINAL_MS, paused, onDone);
+	}, [active, phase, cardDone, showable, game.gid]);
+	useHold(active && phase === "final", FINAL_MS, paused, onDone);
+	const onFinalRef = useRef(onFinal);
+	onFinalRef.current = onFinal;
+	useEffect(() => {
+		if (active && phase === "final") {
+			onFinalRef.current();
+		}
+	}, [active, phase]);
 
 	// A stinger called for by the period just begun, up as the picture gets
 	// to it (the last play of the half over), the court held under it.
@@ -355,7 +387,23 @@ const RecapGame = ({
 
 	const [home, away] = game.teams;
 	return (
-		<div style={{ position: "relative" }}>
+		<div
+			style={
+				active
+					? { position: "relative", zIndex: 1 }
+					: {
+							// (Under the picture on: all of it, the court's own
+							// layers too.)
+							position: "absolute",
+							left: 0,
+							top: 0,
+							width: "100%",
+							zIndex: 0,
+							pointerEvents: "none",
+						}
+			}
+			aria-hidden={active ? undefined : true}
+		>
 			{events && feed && settled && phase !== "final" ? (
 				<Suspense fallback={<Frame narrow={narrow} />}>
 					<ClipCourt
@@ -380,7 +428,7 @@ const RecapGame = ({
 			) : (
 				<Frame narrow={narrow} />
 			)}
-			{phase === "card" ? (
+			{phase === "card" && active ? (
 				<Frame narrow={narrow} over>
 					<GameRecapCard away={away} home={home} playoffs={game.playoffs} />
 				</Frame>
@@ -495,7 +543,8 @@ const NightlyRecap = ({
 	// Which segment (0: the open), or none yet (the poster).
 	const [at, setAt] = useState<number | undefined>();
 	const [paused, setPaused] = useState(false);
-	// (Bumped to start a segment over: a new length, a step back to it.)
+	// (Bumped to start a segment over: a new length, the one on asked for
+	// again.)
 	const [take, setTake] = useState(0);
 
 	const segments = useMemo(() => (night ? segmentsOf(night) : []), [night]);
@@ -550,22 +599,32 @@ const NightlyRecap = ({
 				if (!live) {
 					return;
 				}
-				const picks = feed
-					? picksOf(feed, pickedOf(feed, length, next.mvp))
-					: undefined;
-				if (feed?.game && picks) {
+				if (!feed) {
+					continue;
+				}
+				const picked = pickedOf(feed, length, next.mvp);
+				const picks = EXACT_CLIPS ? picksOf(feed, picked) : undefined;
+				const told = `${next.gid}|${length}`;
+				if (!toldAhead.has(told)) {
+					toldAhead.add(told);
+					logLine(
+						`recap: game ${next.gid} staged ahead, ${picked.length} plays`,
+					);
+				}
+				if (feed.game && picks) {
 					const [from, to] = picksSpan(picks);
-					const told = `${next.gid}|${length}`;
-					if (!toldAhead.has(told)) {
-						toldAhead.add(told);
-						logLine(
-							`recap: game ${next.gid} staged ahead, ${picks.length} plays`,
-						);
-					}
 					prestageClip(feed.game, feed.initialBoxScore, gender, {
 						from,
 						to: to - 1,
 						picks,
+						rank: k + 1,
+					}).catch(() => {});
+				} else if (picked.length > 0) {
+					const clip = clipOf(feed, picked);
+					const [from, to] = spanOf(clip);
+					prestageClip(clip.events, feed.initialBoxScore, gender, {
+						from,
+						to: to - 1,
 						rank: k + 1,
 					}).catch(() => {});
 				}
@@ -576,9 +635,26 @@ const NightlyRecap = ({
 		};
 	}, [at, segments, feeds, length, gender, hold]);
 
+	// THE NEXT GAME'S COURT SET UP BEFORE ITS TURN: under the open, and under
+	// the FINAL card of the game before it. Set up under its own GAME RECAP
+	// card - the arena built, the men and their kits sent to the graphics
+	// card - the card waited on it, seconds a game on a slow graphics card.
+	// The court is never up twice: the game before's is gone once its FINAL
+	// card is.
+	const [finalAt, setFinalAt] = useState<number | undefined>();
+	const readying =
+		at !== undefined &&
+		segments[at + 1]?.kind === "game" &&
+		(segment?.kind === "open" || finalAt === at)
+			? at + 1
+			: undefined;
+
 	const onEndRef = useRef(onEnd);
 	onEndRef.current = onEnd;
+	// (A segment begun anew only when asked for again - see `take`: the next
+	// game, already set up, goes on as it is.)
 	const go = (k: number) => {
+		setFinalAt(undefined);
 		if (k < 0 || k >= segments.length) {
 			setAt(undefined);
 			if (k >= segments.length) {
@@ -586,9 +662,11 @@ const NightlyRecap = ({
 			}
 			return;
 		}
+		if (k === at) {
+			setTake((n) => n + 1);
+		}
 		setAt(k);
 		setPaused(false);
-		setTake((n) => n + 1);
 	};
 	// (Held, as well as paused - but not full size, where nothing else is
 	// on the screen.)
@@ -662,7 +740,15 @@ const NightlyRecap = ({
 		narrow,
 		onDone: () => go(at! + 1),
 	};
-	const key = `${at}|${length}|${take}`;
+	// The game on, and the next being set up (see `readying`) - each kept
+	// as it is from the one to the other.
+	const games: number[] = [];
+	if (at !== undefined && segment?.kind === "game") {
+		games.push(at);
+	}
+	if (readying !== undefined) {
+		games.push(readying);
+	}
 
 	return (
 		<div ref={rootRef} style={big ? FULL_SIZE : undefined}>
@@ -675,18 +761,24 @@ const NightlyRecap = ({
 				onPointerMove={shown.wake}
 				onPointerDown={shown.wake}
 			>
+				{games.map((k) => {
+					const s = segments[k];
+					return s?.kind === "game" ? (
+						<RecapGame
+							key={`${k}|${length}|${take}`}
+							game={s.game}
+							length={length}
+							{...playing}
+							active={k === at}
+							onFinal={() => setFinalAt(k)}
+						/>
+					) : null;
+				})}
 				{segment?.kind === "open" ? (
 					<Frame narrow={narrow}>
 						<RecapPoster key={take} when={night.when} narrow={narrow} open />
 					</Frame>
-				) : segment?.kind === "game" ? (
-					<RecapGame
-						key={key}
-						game={segment.game}
-						length={length}
-						{...playing}
-					/>
-				) : (
+				) : segment?.kind === "game" ? null : (
 					<Frame narrow={narrow}>
 						<RecapPoster when={night.when} narrow={narrow}>
 							<button

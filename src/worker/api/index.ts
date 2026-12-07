@@ -8800,8 +8800,11 @@ const getReplayFeed = async (gid: number) => {
 };
 
 // A game's recap plays (see core/game/saveRecapReels.ts), to play back in 3D
-// the way a replay is.
-const getRecapFeed = async (gid: number) => {
+// the way a replay is. (`whole`: and the whole game, if the row kept it -
+// for each play shown as it happened in it; a recap that stages each play
+// from its own possession has no use for it.)
+const getRecapFeed = async (ask: number | { gid: number; whole?: boolean }) => {
+	const { gid, whole = true } = typeof ask === "number" ? { gid: ask } : ask;
 	const row = await idb.cache.recapReels.get(gid);
 	if (!row) {
 		return undefined;
@@ -8813,7 +8816,7 @@ const getRecapFeed = async (gid: number) => {
 	// The whole game, if the row kept it (see common/recapGame.ts): each play
 	// shown as it happened in it.
 	let game: unknown[] | undefined;
-	if (row.game !== undefined) {
+	if (whole && row.game !== undefined) {
 		try {
 			const read = JSON.parse(await decompressSerialized(row.game));
 			game = Array.isArray(read) ? read : undefined;

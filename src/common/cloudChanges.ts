@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1134,
+		date: "2026-12-07",
+		text: "The day recap loads much faster. Each highlight now plays out from its own possession instead of the whole game being set up first, and the next game's court gets ready while the FINAL card is up, so every GAME RECAP card is just its few seconds and the plays start right after.",
+	},
+	{
 		n: 1133,
 		date: "2026-12-07",
 		text: "Releasing a player from your roster asks you to confirm first again, with what you'll still owe him. Releasing several at once asks too, and the Undo button still shows after a release.",
