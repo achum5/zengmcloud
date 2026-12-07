@@ -146,6 +146,10 @@ export type Settings = {
 	// scaled, HELP_SCALE if unsaid.)
 	helpW?: number;
 	helpScale?: number;
+	// (How hard the help nearest a three shooter whose man is far off him
+	// is kept to coming out at him as NBA help did - xOut.ts; closeW if
+	// unsaid, 0 off.)
+	xOutW?: number;
 	onBallBand?: number;
 	// (And how hard the defender nearest the way to the rim is kept to it -
 	// onBall.ts LINE_W; 0 off.)

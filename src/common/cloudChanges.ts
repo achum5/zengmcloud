@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1196,
+		date: "2026-12-07",
+		text: "3D games: the defense rotates to shooters. When a three is about to go up and the shooter's own defender is still far off him, the nearest teammate now runs out at him the way NBA help does in real tracking, instead of watching. Open threes (nobody within 6 ft) went from 40% to 37% (NBA 33%).",
+	},
+	{
 		n: 1195,
 		date: "2026-12-07",
 		text: "Auto Play Schedule: the list no longer ends at a ready-up. The ready-up line stays where the league stops, and the sims after it are listed with the times they'd have if everyone readied up right away. Auto play still waits there for everyone, like before.",

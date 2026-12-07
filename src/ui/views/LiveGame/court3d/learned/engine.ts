@@ -50,6 +50,7 @@ import {
 	helpClass,
 	helpFloor,
 } from "./helpRoom.ts";
+import { XOUT_MU, xOutBy } from "./xOut.ts";
 import {
 	type Nets,
 	formLogits,
@@ -2128,10 +2129,60 @@ export const playLearned = (
 				cX = spot ? spot[0] : wayAt(to, t + cH, 0);
 				cY = spot ? spot[1] : wayAt(to, t + cH, 1);
 			}
+			let cW = closeW;
+			// THE ROTATION (xOut.ts): a three about to go up with the man on
+			// the shooter still far off him, the next nearest comes out at him
+			// as NBA help did.
+			const xoW = cfg.xOutW ?? closeW;
+			if (
+				cH === 0 &&
+				xoW > 0 &&
+				!off[i] &&
+				toRel >= 1 &&
+				toRel <= CLOSE_TAB[0]!.length &&
+				i !== onShooter &&
+				closeClass(Math.hypot(S.spot[0] - RIM_X, S.spot[1] - RIM_Y)) === 0
+			) {
+				const m = S.MU[t * 10 + shooter]!;
+				const sx = gen[(t * 10 + shooter) * 2]!;
+				const sy = gen[(t * 10 + shooter) * 2 + 1]!;
+				const from = (j: number, f = t) =>
+					Math.hypot(
+						gen[(f * 10 + j) * 2]! - gen[(f * 10 + shooter) * 2]!,
+						gen[(f * 10 + j) * 2 + 1]! - gen[(f * 10 + shooter) * 2 + 1]!,
+					);
+				let near = -1;
+				for (let j = 0; j < 10; j++) {
+					if (!off[j] && j !== m && (near < 0 || from(j) < from(near))) {
+						near = j;
+					}
+				}
+				if (
+					i !== m &&
+					near === i &&
+					Math.hypot(
+						gen[(t * 10 + m) * 2]! - sx,
+						gen[(t * 10 + m) * 2 + 1]! - sy,
+					) >= XOUT_MU
+				) {
+					cH = Math.min(AHEAD, toRel);
+					cW = xoW;
+					const d0 = from(i);
+					const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+					hustle[i] =
+						keepU * hustle[i]! +
+						Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
+					const u = normalCdf(hustle[i]!);
+					const band = cfg.closeBand ?? CLOSE_BAND;
+					cA = d0 + xOutBy(toRel, d0, u - band, cH);
+					cB = d0 + xOutBy(toRel, d0, u + band, cH);
+					cX = wayAt(shooter, t + cH, 0);
+					cY = wayAt(shooter, t + cH, 1);
+				}
+			}
 			// THE MAN ON THE BALL (onBall.ts): not closing out on a shot, the
 			// man on the one with it - or on the one it is flying to - as far
 			// from him 0.4 s on as NBA men in his place were.
-			let cW = closeW;
 			const obW = cfg.onBallW ?? ON_BALL_W;
 			const ob = holder >= 0 ? holder : flight ? flight.to : -1;
 			if (
