@@ -844,9 +844,21 @@ const Court3D = ({
 	const cutSeen = useRef(-1);
 	const onStagedRef = useRef(onStaged);
 	onStagedRef.current = onStaged;
-	const { lid, gender, mpSyncUpload, leagueLogo, collegeLeagueLogo } = useLocal(
-		["lid", "gender", "mpSyncUpload", "leagueLogo", "collegeLeagueLogo"],
-	);
+	const {
+		lid,
+		gender,
+		mpSyncUpload,
+		leagueLogo,
+		collegeLeagueLogo,
+		leagueName,
+	} = useLocal([
+		"lid",
+		"gender",
+		"mpSyncUpload",
+		"leagueLogo",
+		"collegeLeagueLogo",
+		"leagueName",
+	]);
 	// (Into the log: the device uploading to the league while the game is on
 	// - its work shares the phone with the court's.)
 	const uploading = mpSyncUpload !== undefined;
@@ -4005,6 +4017,7 @@ const Court3D = ({
 			starters: [menOf(away), menOf(home)],
 			keys: [keyOf(0), keyOf(1)],
 			...(logo ? { leagueLogo: logo } : {}),
+			...(!college && leagueName ? { leagueName } : {}),
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [showPlan, roster, away, home, leaders, facesVersion, headshots]);

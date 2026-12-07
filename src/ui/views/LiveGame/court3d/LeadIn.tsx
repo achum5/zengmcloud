@@ -61,8 +61,12 @@ export type LeadInKey = {
 };
 
 export type LeadInInfo = {
-	// "college" or "pro": the open's title.
+	// "college" or "pro": the open's title ("College Basketball"; a pro
+	// game's "<league name> Basketball", "Pro Basketball" with none).
 	level: "college" | "pro";
+	// The pro league's own name (League Settings or Real Team Info's
+	// leagueNames, e.g. "NBA"; none: "Pro").
+	leagueName?: string;
 	// Road first.
 	teams: [LeadInTeam | undefined, LeadInTeam | undefined];
 	// Over the matchup bar: the game's conference, event or round ("": none).
@@ -207,7 +211,7 @@ const Open = ({
 		title:
 			info.level === "college"
 				? ["College", "Basketball"]
-				: ["Pro", "Basketball"],
+				: [info.leagueName?.trim() || "Pro", "Basketball"],
 		...(info.leagueLogo ? { leagueLogo: info.leagueLogo } : {}),
 		teams: [teamOf(info.teams[0]), teamOf(info.teams[1])],
 	};
