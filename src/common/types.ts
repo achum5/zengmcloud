@@ -820,6 +820,10 @@ export type GameSite = {
 	// What's played there, for its boards and floor (a tournament's name,
 	// an event's): kept with a game's site, not a file's.
 	event?: string;
+	// Its own floor there (a file's: the tournament's floor that season, a
+	// picture from above as a school's court is), else the game's plain
+	// neutral one (court3d/neutralSite.ts).
+	court?: { floorImageURL: string; floorLines?: "picture" };
 	// The crowd that night: each side's share of it in its colors (in the
 	// box score's order, home side first), and how loud the building is (0
 	// to 1, as a home team's hype - see court3d/houseNight.ts).
@@ -4945,6 +4949,12 @@ const collegeSiteSchema = z.object({
 	longitude: z.number().min(-180).max(180).exactOptional(),
 	kind: z.enum(["arena", "dome", "gym", "ballroom"]).exactOptional(),
 	building: z.string().exactOptional(),
+	court: z
+		.object({
+			floorImageURL: z.string(),
+			floorLines: z.literal("picture").exactOptional(),
+		})
+		.exactOptional(),
 });
 // Each round's sites (common/collegeSites.ts NationalSites).
 const collegeNationalSitesSchema = z.object({

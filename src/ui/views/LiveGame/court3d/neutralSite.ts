@@ -26,8 +26,9 @@ export const NEUTRAL_COLORS: [string, string, string] = [
 	"#8a9bb5",
 ];
 
-// Its floor: natural wood, the lane unpainted, dark borders - the city on
-// one rail, what's played there on the other.
+// Its floor: the file's picture of the real one there, if it has one; else
+// natural wood, the lane unpainted, dark borders - the city on one rail,
+// what's played there on the other.
 export const neutralFloor = (site: GameSite): CourtStyle => ({
 	floor: "#cfa168",
 	lines: "#f8f5f0",
@@ -37,6 +38,12 @@ export const neutralFloor = (site: GameSite): CourtStyle => ({
 	apronText: "#ffffff",
 	railText: site.city.toUpperCase(),
 	railText2: (site.event ?? site.city).toUpperCase(),
+	...(site.court?.floorImageURL
+		? {
+				floorImageURL: site.court.floorImageURL,
+				...(site.court.floorLines ? { floorLines: site.court.floorLines } : {}),
+			}
+		: {}),
 });
 
 // The building's "home team" (whose name its boards and floor carry): the
