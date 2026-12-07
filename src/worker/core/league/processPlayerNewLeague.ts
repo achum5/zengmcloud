@@ -4,6 +4,7 @@ import type {
 	RealPlayerPhotos,
 } from "../../../common/types.ts";
 import { g } from "../../util/index.ts";
+import { isSchoolTid } from "../../../common/college.ts";
 import {
 	putRealPlayerPhoto,
 	realPlayerPhotoFor,
@@ -62,7 +63,10 @@ const processPlayerNewLeague = async ({
 	}
 
 	// Impute rookie contract status if there is no contract for this player, or if the entire league file has no rookie contracts. Don't check draftPickAutoContract here because we want all rookie contracts to be labeled as such, not just rookie scale contracts.
-	if (p2.tid >= 0 && (noContractInfo || !hasRookieContracts)) {
+	// (A school's players are a school's: school tids, college.ts.)
+	const pro = p2.tid >= 0 && !isSchoolTid(p2.tid);
+
+	if (pro && (noContractInfo || !hasRookieContracts)) {
 		const rookieContractLength = draft.getRookieContractLength(p2.draft.round);
 		const rookieContractExp = p2.draft.year + rookieContractLength;
 
@@ -71,7 +75,7 @@ const processPlayerNewLeague = async ({
 		}
 	}
 
-	if (p2.tid >= 0 && !activeTids.includes(p2.tid)) {
+	if (pro && !activeTids.includes(p2.tid)) {
 		// His team was removed from the league
 		player.addToFreeAgents(p2, {}, undefined);
 	}

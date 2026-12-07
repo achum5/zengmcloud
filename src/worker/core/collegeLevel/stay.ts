@@ -17,6 +17,7 @@ import { schoolRanksNow } from "./ranks.ts";
 import { nilBudgetOf } from "./athleticDirector.ts";
 import { nextSeasonNil } from "./nilNext.ts";
 import { collegeLevelPlayers } from "./players.ts";
+import { keepsRealDraftYear, realDraftYear } from "./realDraft.ts";
 
 // STAY OR LEAVE (Alex, 2026-12-04: BBGM's re-sign screen for college)
 //
@@ -32,14 +33,16 @@ import { collegeLevelPlayers } from "./players.ts";
 // the players they lose are the ones who'd rather leave.
 
 // Players at a school next season who aren't decided yet: everyone but
-// seniors out of eligibility.
+// seniors out of eligibility, and real players going to their real draft
+// (draftClass.ts keepsRealDraftYear).
 export const isReturning = (p: Player, season: number) =>
 	isCollegeTid(p.tid) &&
 	!!p.school &&
 	p.school.exit === undefined &&
 	!p.recruit &&
 	p.school.year0 <= season &&
-	season - p.school.year0 + 1 < COLLEGE_SEASONS;
+	season - p.school.year0 + 1 < COLLEGE_SEASONS &&
+	!(keepsRealDraftYear(p) && realDraftYear(p) <= season);
 
 export const collegeStayOpen = () => g.get("collegeStayOpen") !== undefined;
 

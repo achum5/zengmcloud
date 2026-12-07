@@ -358,3 +358,198 @@ export const BBGM_COLLEGE_KEYS: Record<string, string> = {
 	Yale: "NHV",
 	"Youngstown State": "YOU",
 };
+
+// How real players' data names colleges where it differs from BBGM's names
+// (UNC, UConn, NC State...), and the Division I schools BBGM has no college
+// for (Alex, 2026-12-07: a real players league's prospects go to their real
+// colleges too). Names like "Utah State University" or "University of
+// Akron" are found without one (collegeKeyOf).
+const OTHER_NAMES: Record<string, string> = {
+	UNC: "North Carolina",
+	"UNC Chapel Hill": "North Carolina",
+	UConn: "Connecticut",
+	"NC State": "North Carolina State",
+	Pitt: "Pittsburgh",
+	UMass: "Massachusetts",
+	"UMass Lowell": "Massachusetts-Lowell",
+	"Texas-El Paso": "UTEP",
+	"Texas-San Antonio": "UTSA",
+	"Central Florida": "UCF",
+	"NC Central": "North Carolina Central",
+	"NC A&T": "North Carolina A&T",
+	"Purdue-Fort Wayne": "Purdue Fort Wayne",
+	"Fort Wayne": "Purdue Fort Wayne",
+	IPFW: "Purdue Fort Wayne",
+	"UNC Wilmington": "North Carolina-Wilmington",
+	"UW-Milwaukee": "Milwaukee",
+	"Wisconsin-Milwaukee": "Milwaukee",
+	"UW-Green Bay": "Green Bay",
+	"Wisconsin-Green Bay": "Green Bay",
+	Miami: "Miami (FL)",
+	"Miami (Ohio)": "Miami (OH)",
+	"Brigham Young": "BYU",
+	"Southern Methodist": "SMU",
+	"Texas Christian": "TCU",
+	"Southern California": "USC",
+	"Southern Cal": "USC",
+	"Louisiana State": "LSU",
+	Mississippi: "Ole Miss",
+	"Virginia Commonwealth": "VCU",
+	"Nevada-Las Vegas": "UNLV",
+	"Alabama-Birmingham": "UAB",
+	"Maryland-Baltimore County": "UMBC",
+	"Southern Mississippi": "Southern Miss",
+	Louisiana: "Louisiana-Lafayette",
+	"Louisiana Lafayette": "Louisiana-Lafayette",
+	"Little Rock": "Arkansas-Little Rock",
+	"Arkansas Little Rock": "Arkansas-Little Rock",
+	"Saint Joseph's": "Saint Joseph's (PA)",
+	"St. Joseph's": "Saint Joseph's (PA)",
+	"St. Mary's": "Saint Mary's",
+	"Saint Mary's (CA)": "Saint Mary's",
+	"St. Mary's (CA)": "Saint Mary's",
+	"St. Louis": "Saint Louis",
+	"Saint Peter's": "St. Peter's",
+	"Saint John's": "St. John's",
+	"Saint Bonaventure": "St. Bonaventure",
+	"Austin Peay State": "Austin Peay",
+	"University of California, Riverside": "UC Riverside",
+	"California-Riverside": "UC Riverside",
+	"California-Irvine": "UC Irvine",
+	"California-Davis": "UC Davis",
+	"California-Santa Barbara": "UC Santa Barbara",
+	"UC Berkeley": "California",
+	Cal: "California",
+	"Long Beach St.": "Long Beach State",
+	"Cal State Long Beach": "Long Beach State",
+	Detroit: "Detroit Mercy",
+	"Loyola-Chicago": "Loyola Chicago",
+	"Loyola (IL)": "Loyola Chicago",
+	"Loyola-Maryland": "Loyola (MD)",
+	"Loyola (CA)": "Loyola Marymount",
+	"Long Island": "LIU",
+	"Long Island University": "LIU",
+	"LIU Brooklyn": "LIU",
+	"Illinois Chicago": "Illinois-Chicago",
+	UIC: "Illinois-Chicago",
+	FIU: "Florida International",
+	FAU: "Florida Atlantic",
+	FGCU: "Florida Gulf Coast",
+	ETSU: "East Tennessee State",
+	"Hawai'i": "Hawaii",
+	UMKC: "Kansas City",
+	"Missouri-Kansas City": "Kansas City",
+	Omaha: "Nebraska-Omaha",
+	"IU Indy": "IUPUI",
+	"IU Indianapolis": "IUPUI",
+	"Tennessee-Chattanooga": "Chattanooga",
+	"UT Chattanooga": "Chattanooga",
+	"UT Martin": "Tennessee-Martin",
+	"UT Arlington": "Texas-Arlington",
+	UTRGV: "Texas Rio Grande Valley",
+	"Texas-Pan American": "Texas Rio Grande Valley",
+	"Texas A&M-Corpus Christi": "Texas A&M-CC",
+	"Sam Houston": "Sam Houston State",
+	McNeese: "McNeese State",
+	Nicholls: "Nicholls State",
+	"SE Louisiana": "Southeastern Louisiana",
+	"Southeast Missouri": "Southeast Missouri State",
+	SIUE: "SIU-Edwardsville",
+	"SIU Edwardsville": "SIU-Edwardsville",
+	"Southern Illinois-Edwardsville": "SIU-Edwardsville",
+	NJIT: "N.J.I.T.",
+	VMI: "Virginia Military",
+	"The Citadel": "Citadel",
+	"College of Charleston": "Charleston",
+	"Charleston (SC)": "Charleston",
+	"Houston Christian": "Houston Baptist",
+	Penn: "Pennsylvania",
+	American: "American University",
+	Bryant: "Bryant University",
+	"Mount Saint Mary's": "Mount St. Mary's",
+	"Cal State Sacramento": "Sacramento State",
+	"Albany (NY)": "Albany",
+	UAlbany: "Albany",
+	"Bethune Cookman": "Bethune-Cookman",
+	"Gardner Webb": "Gardner-Webb",
+	"Utah Valley State": "Utah Valley",
+	"Stephen F Austin": "Stephen F. Austin",
+	SFA: "Stephen F. Austin",
+	"Middle Tennessee State": "Middle Tennessee",
+	"North Carolina-Asheville": "UNC Asheville",
+	"North Carolina-Greensboro": "UNC Greensboro",
+	Kent: "Kent State",
+	"Ohio U": "Ohio",
+};
+
+// Division I schools BBGM has no college for, by key.
+const NEW_SCHOOLS: Record<string, string> = {
+	"UC San Diego": "LAJ",
+	"California-San Diego": "LAJ",
+	"Tarleton State": "STV",
+	Tarleton: "STV",
+	"Utah Tech": "STG",
+	"Dixie State": "STG",
+	"St. Thomas": "STP",
+	"St. Thomas (MN)": "STP",
+	Bellarmine: "HGL",
+	Queens: "MYP",
+	"Queens (NC)": "MYP",
+	"West Georgia": "CAR",
+	"East Texas A&M": "COM",
+	"Texas A&M-Commerce": "COM",
+	"Le Moyne": "DEW",
+	Mercyhurst: "ERI",
+	"New Haven": "WHV",
+	"West Florida": "LRT",
+	Stonehill: "BKT",
+	Lindenwood: "STL",
+	"Southern Indiana": "VAN",
+};
+
+// Lower case, without punctuation, "Saint" as "St".
+const plain = (name: string) =>
+	name
+		.toLowerCase()
+		.replaceAll("&", " and ")
+		.replace(/['(),.’]/g, " ")
+		.replace(/\bsaint\b/g, "st")
+		.replace(/\s+/g, " ")
+		.trim();
+
+const BY_PLAIN = new Map<string, string>();
+for (const [name, key] of Object.entries(BBGM_COLLEGE_KEYS)) {
+	BY_PLAIN.set(plain(name), key);
+}
+for (const [name, key] of Object.entries(NEW_SCHOOLS)) {
+	BY_PLAIN.set(plain(name), key);
+}
+for (const [name, bbgmName] of Object.entries(OTHER_NAMES)) {
+	const key = BBGM_COLLEGE_KEYS[bbgmName];
+	if (key !== undefined && !BY_PLAIN.has(plain(name))) {
+		BY_PLAIN.set(plain(name), key);
+	}
+}
+
+// The school key of a College line (BBGM's names, real players' data), if
+// it names a Division I school.
+export const collegeKeyOf = (college: string | undefined) => {
+	if (!college) {
+		return;
+	}
+	const exact = BBGM_COLLEGE_KEYS[college];
+	if (exact !== undefined) {
+		return exact;
+	}
+	const name = plain(college);
+	return (
+		BY_PLAIN.get(name) ??
+		BY_PLAIN.get(
+			name
+				.replace(/^the /, "")
+				.replace(/^university of /, "")
+				.replace(/ (university|college)$/, "")
+				.trim(),
+		)
+	);
+};

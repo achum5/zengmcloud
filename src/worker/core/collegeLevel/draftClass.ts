@@ -7,6 +7,13 @@ import { g, helpers } from "../../util/index.ts";
 import { getDraftClassSize } from "../draft/genPlayersWithoutSaving.ts";
 import { collegeLevelPlayers } from "./players.ts";
 import { draftBoardNow } from "./declare.ts";
+import { isRealAtCollege, realDraftYear } from "./realDraft.ts";
+
+export {
+	isRealAtCollege,
+	keepsRealDraftYear,
+	realDraftYear,
+} from "./realDraft.ts";
 
 // The pro draft class in a league with a college level: the college players
 // who leave school, plus about 1 in 5 from overseas or pro development
@@ -118,18 +125,27 @@ export const collegeProspectValues = async (
 	}
 	let collegeValues: number[] | undefined;
 	const { baseNumPlayers } = getDraftClassSize();
+	const collegePlayers = await collegeLevelPlayers();
+	// Real players at school whose real classes are kept: in their own (the
+	// committed ones are in their classes already).
+	const realKept = Map.groupBy(collegePlayers.filter(isRealAtCollege), (p) =>
+		realDraftYear(p),
+	);
 	for (const draftYear of draftYears) {
 		const classPlayers = classes.get(draftYear) ?? [];
+		const real = realKept.get(draftYear) ?? [];
 		if (
-			!collegeFeedsDraft(draftYear, classPlayers) ||
+			!collegeFeedsDraft(draftYear, [...classPlayers, ...real]) ||
 			classPlayers.some((p) => p.school?.exit === "draft")
 		) {
+			if (real.length > 0) {
+				out.set(draftYear, real.map(valueOf));
+			}
 			continue;
 		}
 		if (!collegeValues) {
-			const collegePlayers = await collegeLevelPlayers();
 			collegeValues = collegePlayers
-				.filter((p) => p.school)
+				.filter((p) => p.school && !isRealAtCollege(p))
 				.map(valueOf)
 				.sort((a, b) => b - a);
 		}
@@ -210,10 +226,16 @@ export const projectCollegeProspects = async () => {
 		"playersByTid",
 		PLAYER.UNDRAFTED,
 	);
-	const pool = [
+	const all = [
 		...(await collegeLevelPlayers()),
 		...prospects.filter(isCommitted),
 	];
+	// Real players whose real classes are kept go in their own draft years
+	// (realDraft.ts), the rest as projected here.
+	const realKept = Map.groupBy(all.filter(isRealAtCollege), (p) =>
+		Math.max(firstSeason, realDraftYear(p)),
+	);
+	const pool = all.filter((p) => !isRealAtCollege(p));
 	const { baseNumPlayers } = getDraftClassSize();
 	const prosPerClass = Math.round(baseNumPlayers * (1 - OVERSEAS_SHARE));
 
@@ -269,7 +291,9 @@ export const projectCollegeProspects = async () => {
 	const byValue = (a: { p: Player }, b: { p: Player }) => b.p.value - a.p.value;
 	for (const [year, rows] of byYear) {
 		const classPlayers = classes.get(year) ?? [];
-		if (!collegeFeedsDraft(year, classPlayers)) {
+		if (
+			!collegeFeedsDraft(year, [...classPlayers, ...(realKept.get(year) ?? [])])
+		) {
 			continue;
 		}
 		const overseas = classPlayers.filter((p) => !isFromCollege(p)).length;
@@ -296,6 +320,9 @@ export const projectCollegeProspects = async () => {
 				[...under, ...seniors].slice(0, room).map((row) => row.p),
 			);
 		}
+	}
+	for (const [year, players] of realKept) {
+		out.set(year, [...(out.get(year) ?? []), ...players]);
 	}
 	return { classes: out, chances };
 };

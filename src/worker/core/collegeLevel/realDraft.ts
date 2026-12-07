@@ -1,0 +1,30 @@
+import { COLLEGE_SEASONS } from "../../../common/college.ts";
+import { g } from "../../util/index.ts";
+
+// A real players league keeping its real classes (Alex, 2026-12-07: "real
+// drafts stay real"): a real prospect plays at the school his real college
+// is, and goes to the draft in his real draft year (p.draft.year, kept),
+// not by the declare odds - or sooner, once he's out of eligibility. With
+// college replacing real classes, real players go like anyone.
+export const keepsRealDraftYear = (p: { real?: boolean }) =>
+	!!p.real &&
+	!(
+		g.get("collegeLevel") &&
+		__SPORT === "basketball" &&
+		g.get("collegeReplaceRealClasses")
+	);
+
+export const realDraftYear = (p: {
+	draft: { year: number };
+	school?: { year0: number };
+}) =>
+	Math.min(
+		p.draft.year,
+		p.school ? p.school.year0 + COLLEGE_SEASONS - 1 : Infinity,
+	);
+
+// Such a player at school or committed to one, still to go to the draft.
+export const isRealAtCollege = (p: {
+	real?: boolean;
+	school?: { exit?: string };
+}) => !!p.school && p.school.exit === undefined && keepsRealDraftYear(p);

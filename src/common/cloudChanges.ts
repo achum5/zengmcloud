@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1188,
+		date: "2026-12-07",
+		text: "College in a real players league: real draft prospects now play at their real colleges (Cameron Boozer at Duke, AJ Dybantsa at BYU), placed before the rest of the rosters are made so every roster is still its usual size. The real draft classes stay real: each real prospect plays college ball until his real draft year, then the whole class goes to that draft. A league that already has its schools gets them when its first college season starts. Loading a league file with college no longer turns every school's players into free agents.",
+	},
+	{
 		n: 1187,
 		date: "2026-12-07",
 		text: 'Pro teams too: the team dropdown in page titles spells the team out whenever there\'s room ("Atlanta Hawks", "All Teams"), and only shows the abbreviation when the full name won\'t fit. The list itself always shows full names.',

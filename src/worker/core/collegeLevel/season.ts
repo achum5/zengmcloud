@@ -28,6 +28,7 @@ import {
 	enrollCommitted,
 	genFreshman,
 	placeClass,
+	placeRealProspects,
 	PROS_PER_CLASS,
 	ROSTER_SIZE,
 	seedStartingNil,
@@ -62,6 +63,8 @@ import {
 	collegeFeedsDraft,
 	collegeReplacesReal,
 	enterDraft,
+	keepsRealDraftYear,
+	realDraftYear,
 	splitLeavers,
 } from "./draftClass.ts";
 import { openStayOrLeave, resolveStayOrLeave } from "./stay.ts";
@@ -192,6 +195,9 @@ export const startCollegeSeason = async () => {
 		return;
 	}
 	const season = g.get("season");
+	// The schools' first season: a league whose schools arrived before real
+	// prospects went to college (2026-12-07) gets them now.
+	await placeRealProspects();
 	await placeCollegePlayers();
 	// The schools' first season: a league whose schools arrived before
 	// starting rosters had NIL deals (2026-12-07) gets them now.
@@ -441,12 +447,19 @@ export const collegeSeasonEnd = async () => {
 	);
 	const players = await collegeLevelPlayers();
 	const leavers: { p: Player; senior: boolean }[] = [];
+	// Real players whose real class the league keeps, in their draft year
+	// (or out of eligibility): all to the draft.
+	const realToDraft: { p: Player; senior: boolean }[] = [];
 	for (const p of players) {
 		if (!p.school || p.recruit || p.school.exit !== undefined) {
 			continue;
 		}
 		const year = season - p.school.year0 + 1;
-		if (year >= COLLEGE_SEASONS) {
+		if (keepsRealDraftYear(p)) {
+			if (realDraftYear(p) <= season || year >= COLLEGE_SEASONS) {
+				realToDraft.push({ p, senior: true });
+			}
+		} else if (year >= COLLEGE_SEASONS) {
 			leavers.push({ p, senior: true });
 		}
 	}
@@ -459,9 +472,14 @@ export const collegeSeasonEnd = async () => {
 	const classPlayers = (
 		await idb.cache.players.indexGetAll("playersByTid", PLAYER.UNDRAFTED)
 	).filter((p) => p.draft.year === season);
-	const { toDraft, retire } = collegeFeedsDraft(season, classPlayers)
+	const split = collegeFeedsDraft(season, [
+		...classPlayers,
+		...realToDraft.map(({ p }) => p),
+	])
 		? splitLeavers(leavers, classPlayers)
 		: { toDraft: [], retire: leavers };
+	const toDraft = [...realToDraft, ...split.toDraft];
+	const { retire } = split;
 
 	// Careers over: the great ones into the College Hall of Fame
 	// (hallOfFame.ts), saved below.

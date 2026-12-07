@@ -6,8 +6,15 @@ import { mockIDBLeague, resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { draft } from "../index.ts";
-import { BBGM_COLLEGE_KEYS } from "./bbgmColleges.ts";
-import { enableCollegeLevel, ROSTER_SIZE } from "./setup.ts";
+import { BBGM_COLLEGE_KEYS, collegeKeyOf } from "./bbgmColleges.ts";
+import {
+	enableCollegeLevel,
+	placeRealProspects,
+	ROSTER_SIZE,
+} from "./setup.ts";
+import { isReturning } from "./stay.ts";
+import { boardRows } from "./declare.ts";
+import { realDraftYear } from "./realDraft.ts";
 import defaultColleges from "../../data/defaultColleges.ts";
 
 // College turned on in a league with draft classes already made (Alex,
@@ -102,5 +109,131 @@ test(
 			);
 			assert.isAtMost(roster.length, ROSTER_SIZE, s.abbrev);
 		}
+	},
+);
+
+// A real players league keeping its real classes (Alex, 2026-12-07: "real
+// drafts stay real"): real prospects play at their real colleges, in their
+// real draft years.
+const realProspects = async () => {
+	// Real players' data's names first, then BBGM's.
+	const names = [
+		"UNC",
+		"UConn",
+		"NC State",
+		"Pitt",
+		"Brigham Young",
+		"Utah State University",
+		"University of Akron",
+		"Iona College",
+		...Object.keys(BBGM_COLLEGE_KEYS),
+	];
+	const prospects = await idb.cache.players.indexGetAll(
+		"playersByTid",
+		PLAYER.UNDRAFTED,
+	);
+	for (const [i, p] of prospects.entries()) {
+		p.real = true;
+		p.born.loc = "Ohio, USA";
+		// Mostly D1 colleges, some abroad.
+		p.college = i % 5 === 4 ? "France" : names[i % names.length]!;
+		await idb.cache.players.put(p);
+	}
+	return new Map(
+		prospects.map((p) => [p.pid, { college: p.college, year: p.draft.year }]),
+	);
+};
+
+const checkReal = async (
+	before: Map<number, { college: string; year: number }>,
+) => {
+	let atCollege = 0;
+	for (const [pid, { college, year }] of before) {
+		const p = (await idb.cache.players.get(pid))!;
+		// Every one keeps his real draft year.
+		assert.strictEqual(p.draft.year, year);
+		const key = collegeKeyOf(college);
+		// (Not one who'd start college after his draft.)
+		const year0 = Math.max(SEASON - 4, p.born.year + 19);
+		if (key === undefined || year0 > year) {
+			assert.isUndefined(p.school);
+			assert.strictEqual(p.tid, PLAYER.UNDRAFTED);
+			continue;
+		}
+		assert.strictEqual(BUILT_IN_ABBREVS[p.school!.sid], key, college);
+		atCollege += 1;
+	}
+	return atCollege;
+};
+
+test(
+	"a real players league: real prospects play at their real colleges, real draft years kept",
+	{ timeout: 300_000 },
+	async () => {
+		for (let year = SEASON; year < SEASON + 3; year++) {
+			await draft.genPlayers(year, DEFAULT_LEVEL);
+		}
+		const before = await realProspects();
+		g.setWithoutSavingToDB("collegeLevel", true);
+		await enableCollegeLevel();
+		assert.isAbove(await checkReal(before), 100);
+
+		// Due now: not returning; the rest never declare early.
+		for (const pid of before.keys()) {
+			const p = (await idb.cache.players.get(pid))!;
+			if (p.school && p.tid !== PLAYER.UNDRAFTED) {
+				assert.strictEqual(isReturning(p, SEASON), realDraftYear(p) > SEASON);
+			}
+		}
+		const board = await boardRows(SEASON);
+		for (const row of board) {
+			if (row.p.real) {
+				assert.isUndefined(row.year);
+				assert.isAtMost(realDraftYear(row.p), SEASON);
+			}
+		}
+
+		const schools = await idb.cache.schools.getAll();
+		for (const s of schools) {
+			const roster = await idb.cache.players.indexGetAll(
+				"playersByTid",
+				100000 + s.sid,
+			);
+			assert.isAtMost(roster.length, ROSTER_SIZE, s.abbrev);
+		}
+	},
+);
+
+test(
+	"a league whose schools came before: real prospects placed at the first season's start, rosters kept their size",
+	{ timeout: 300_000 },
+	async () => {
+		g.setWithoutSavingToDB("collegeLevel", true);
+		await enableCollegeLevel();
+		// Whole classes, as before college fed the draft.
+		g.setWithoutSavingToDB("collegeLevel", false);
+		for (let year = SEASON; year < SEASON + 3; year++) {
+			await draft.genPlayers(year, DEFAULT_LEVEL);
+		}
+		g.setWithoutSavingToDB("collegeLevel", true);
+		const before = await realProspects();
+		const sizes = async () => {
+			const out = new Map<number, number>();
+			for (const s of await idb.cache.schools.getAll()) {
+				out.set(
+					s.sid,
+					(await idb.cache.players.indexGetAll("playersByTid", 100000 + s.sid))
+						.length,
+				);
+			}
+			return out;
+		};
+		const sizesBefore = await sizes();
+		await placeRealProspects();
+		assert.isAbove(await checkReal(before), 100);
+		assert.deepEqual(await sizes(), sizesBefore);
+		// Again: nothing more to do.
+		await placeRealProspects();
+		assert.deepEqual(await sizes(), sizesBefore);
 	},
 );

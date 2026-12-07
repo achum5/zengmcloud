@@ -6,7 +6,11 @@ import {
 } from "./players.ts";
 import { COLLEGE_CONFERENCES } from "../../../common/collegeSchools.ts";
 import { defaultCollegeSeats } from "../../../common/collegeArenas.ts";
-import { COLLEGE_SEASONS, schoolInfoCacheOf } from "../../../common/college.ts";
+import {
+	COLLEGE_SEASONS,
+	SCHOOL_TID_OFFSET,
+	schoolInfoCacheOf,
+} from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import type { CollegeConf, School } from "../../../common/collegeTypes.ts";
 import type { PlayerWithoutKey } from "../../../common/types.ts";
@@ -36,6 +40,7 @@ import {
 import {
 	collegeFeedsDraft,
 	isFromCollege,
+	keepsRealDraftYear,
 	OVERSEAS_SHARE,
 	overseasTarget,
 	pickOverseas,
@@ -45,7 +50,7 @@ import { getDraftClassSize } from "../draft/genPlayersWithoutSaving.ts";
 import type { Player } from "../../../common/types.ts";
 import { schoolTeamRow } from "../../../common/collegeSchoolRow.ts";
 import { BUILT_IN_ABBREVS } from "../../../common/collegeLogo.ts";
-import { BBGM_COLLEGE_KEYS } from "./bbgmColleges.ts";
+import { collegeKeyOf } from "./bbgmColleges.ts";
 
 // Setting up a pro league's college level: the schools in their conferences
 // and five classes of players on every roster.
@@ -249,7 +254,10 @@ const putAtSchool = (
 	percentile: number,
 ) => {
 	p.tid = PLAYER.COLLEGE;
-	p.draft.year = year0 + COLLEGE_SEASONS - 1;
+	// (A real player whose real class is kept goes in his real draft year.)
+	if (!keepsRealDraftYear(p)) {
+		p.draft.year = year0 + COLLEGE_SEASONS - 1;
+	}
 	p.school = {
 		sid,
 		year0,
@@ -261,13 +269,13 @@ const putAtSchool = (
 // Each class's places on a roster, freshmen first (genRosters).
 export const PER_CLASS = [3, 3, 3, 3, 2];
 
-// The school a prospect's College line names (BBGM's college names), if the
-// league has it.
+// The school a prospect's College line names (BBGM's college names, real
+// players' data), if the league has it.
 const ownSchoolSid = (
 	p: PlayerWithoutKey,
 	sids: ReadonlySet<number>,
 ): number | undefined => {
-	const key = BBGM_COLLEGE_KEYS[p.college];
+	const key = collegeKeyOf(p.college);
 	if (key === undefined) {
 		return;
 	}
@@ -503,7 +511,9 @@ export const enrollProspect = async (p: Player) => {
 	p.tid = PLAYER.COLLEGE;
 	placeCollegePlayer(p);
 	p.college = "";
-	p.draft.year = p.school!.year0 + COLLEGE_SEASONS - 1;
+	if (!keepsRealDraftYear(p)) {
+		p.draft.year = p.school!.year0 + COLLEGE_SEASONS - 1;
+	}
 	last(p.ratings).season = season;
 	await player.develop(p, 0);
 	await player.updateValues(p);
@@ -515,15 +525,19 @@ export const enrollProspect = async (p: Player) => {
 // school; the rest go to college (Alex, 2026-12-04). Those 19 or older
 // enroll now, in the class their age puts them in; younger ones commit to a
 // school and stay in their draft class until they're 19, when they enroll
-// (collegePreseason). Real classes are left alone unless the league has
-// college replace them, when their players go the same way (Alex,
-// 2026-12-04). Each goes to the school his College
-// line names while its class has places (Alex, 2026-12-07: "Kentucky" to
-// Kentucky), the rest as recruiting would place them. Placed before the
-// rosters are made: genRosters makes only the places left. Returns the
-// spots taken now in each class (by its first season) at each school.
+// (collegePreseason). With college replacing real classes, their players go
+// the same way (Alex, 2026-12-04). Each goes to the school his College line
+// names while its class has places (Alex, 2026-12-07: "Kentucky" to
+// Kentucky), the rest as recruiting would place them. A real class the
+// league keeps stays a class, but its players whose college is a school
+// play there until their real draft (keepsRealDraftYear; Alex, 2026-12-07),
+// always at their own school. Placed before the rosters are made:
+// genRosters makes only the places left. Returns the spots taken now in
+// each class (by its first season) at each school. `realOnly`: only those
+// real players (placeRealProspects).
 export const convertMadeUpClasses = async (
 	schools: Pick<School, "sid" | "prestige" | "name">[],
+	{ realOnly = false } = {},
 ) => {
 	const season = g.get("season");
 	const prospects = await idb.cache.players.indexGetAll(
@@ -531,12 +545,30 @@ export const convertMadeUpClasses = async (
 		PLAYER.UNDRAFTED,
 	);
 	const sids = new Set(schools.map((s) => s.sid));
+	const year0Of = (p: Player) =>
+		Math.max(season - COLLEGE_SEASONS + 1, p.born.year + FRESHMAN_AGE);
 	const toCollege: Player[] = [];
 	for (const [draftYear, classPlayers] of Map.groupBy(
 		prospects,
 		(p) => p.draft.year,
 	)) {
-		if (draftYear < season || !collegeFeedsDraft(draftYear, classPlayers)) {
+		if (draftYear < season) {
+			continue;
+		}
+		if (!collegeFeedsDraft(draftYear, classPlayers)) {
+			// (Not one who'd start college after his draft.)
+			toCollege.push(
+				...classPlayers.filter(
+					(p) =>
+						p.real &&
+						!isFromCollege(p) &&
+						ownSchoolSid(p, sids) !== undefined &&
+						year0Of(p) <= draftYear,
+				),
+			);
+			continue;
+		}
+		if (realOnly) {
 			continue;
 		}
 		// Everyone whose College line is a school goes to college; the 1 in 5
@@ -564,24 +596,32 @@ export const convertMadeUpClasses = async (
 	const classSize = classSizeFor(schools.length);
 	const giveHighSchool = await highSchoolPicker();
 	const taken = new Map<number, Map<number, number>>();
-	const byYear0 = Map.groupBy(toCollege, (p) =>
-		Math.max(season - COLLEGE_SEASONS + 1, p.born.year + FRESHMAN_AGE),
-	);
+	const byYear0 = Map.groupBy(toCollege, year0Of);
 	for (const [year0, players] of byYear0) {
 		players.sort((a, b) => b.value - a.value);
 		const rankOf = new Map(players.map((p, i) => [p, i]));
 		// His own college first, up to its whole class (one on a roster that
-		// already has all its places is placed like the rest).
+		// already has all its places is placed like the rest), real players
+		// first.
 		const classPlaces = PER_CLASS[season - year0] ?? PER_CLASS[0]!;
 		const own = new Map<number, number>();
 		const placed: Player[] = [];
 		const rest: Player[] = [];
-		for (const p of players) {
+		const realFirst = [
+			...players.filter((p) => p.real),
+			...players.filter((p) => !p.real),
+		];
+		for (const p of realFirst) {
 			const sid = ownSchoolSid(p, sids);
-			if (sid !== undefined && (own.get(sid) ?? 0) < classPlaces) {
+			// (A real player one past it too.)
+			const places = classPlaces + (p.real ? 1 : 0);
+			if (sid !== undefined && (own.get(sid) ?? 0) < places) {
 				own.set(sid, (own.get(sid) ?? 0) + 1);
 				putAtSchool(p, sid, year0, rankOf.get(p)! / players.length);
 				placed.push(p);
+			} else if (keepsRealDraftYear(p)) {
+				// No room at his own school: a draft prospect still.
+				continue;
 			} else {
 				rest.push(p);
 			}
@@ -612,6 +652,47 @@ export const convertMadeUpClasses = async (
 		taken.set(year0, takenHere);
 	}
 	return taken;
+};
+
+// A league whose schools arrived before real prospects went to college
+// (before 2026-12-07, like Alex's League 38): at its first college season's
+// start, before any game, each real prospect whose college is a school goes
+// there (convertMadeUpClasses realOnly), in place of the weakest made-up
+// player of his class there, who never played - as if the rosters had been
+// made around him, so they stay their size. Nothing to do in a league that
+// placed them when the schools arrived.
+export const placeRealProspects = async () => {
+	const season = g.get("season");
+	if (g.get("collegeDraftFrom") !== season || !g.get("collegeLevel")) {
+		return;
+	}
+	const schools = await idb.cache.schools.getAll();
+	const taken = await convertMadeUpClasses(schools, { realOnly: true });
+	const gone: number[] = [];
+	for (const [year0, bySchool] of taken) {
+		for (const [sid, n] of bySchool) {
+			const madeUp = (
+				await idb.cache.players.indexGetAll(
+					"playersByTid",
+					SCHOOL_TID_OFFSET + sid,
+				)
+			)
+				.filter(
+					(p) =>
+						!p.real &&
+						p.school &&
+						p.school.exit === undefined &&
+						!p.stats.some((row) => (row.gp ?? 0) > 0),
+				)
+				.sort(
+					(a, b) =>
+						Number(b.school!.year0 === year0) -
+							Number(a.school!.year0 === year0) || a.value - b.value,
+				);
+			gone.push(...madeUp.slice(0, n).map((p) => p.pid));
+		}
+	}
+	await player.remove(gone);
 };
 
 // Committed prospects whose first college season this is, enrolled.

@@ -7,6 +7,7 @@ import value from "../player/value.ts";
 import updateOvrMeanStd from "../player/updateOvrMeanStd.ts";
 import { collegeLevelPlayers } from "./players.ts";
 import { schoolRanksNow } from "./ranks.ts";
+import { keepsRealDraftYear, realDraftYear } from "./realDraft.ts";
 
 // WHO DECLARES FOR THE DRAFT (Alex, 2026-12-06: every college player has a
 // real chance, as realistic as possible, the top guys 99-100%).
@@ -295,6 +296,14 @@ export const boardRows = async (draftSeason: number) => {
 			continue;
 		}
 		const year = draftSeason - p.school.year0 + 1;
+		if (keepsRealDraftYear(p)) {
+			// A real player whose real class is kept: in his class's draft, and
+			// never declaring before it (realDraft.ts).
+			if (realDraftYear(p) <= draftSeason || year >= COLLEGE_SEASONS) {
+				rows.push({ p, value: valueNow(p) });
+			}
+			continue;
+		}
 		rows.push({
 			p,
 			value: valueNow(p),
