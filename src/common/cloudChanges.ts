@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1133,
+		date: "2026-12-07",
+		text: "Releasing a player from your roster asks you to confirm first again, with what you'll still owe him. Releasing several at once asks too, and the Undo button still shows after a release.",
+	},
+	{
 		n: 1132,
 		date: "2026-12-07",
 		text: "3D games: a shooter's name now stays under him after he lets the ball go, until it hits the rim or goes in (a blocked shot, until the block). A dunker's name stays under him until somebody else has the ball, usually the other team taking it out. Catch-and-shoots and alley-oops no longer flash the name for a split second.",

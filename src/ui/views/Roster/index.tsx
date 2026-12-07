@@ -59,12 +59,28 @@ const handleRelease = async (
 ) => {
 	const justDrafted = helpers.justDrafted(p, phase, season);
 
-	// A college release can't be undone, so it still asks first
+	// What the release costs: shown when asking, and again with Undo after
+	const contractNote = justDrafted ? (
+		<span className="text-success">Non-guaranteed rookie contract</span>
+	) : (
+		<span className="text-danger">Owed money through {p.contract.exp}</span>
+	);
+
 	if (
-		college &&
-		!(await confirm(`Release ${p.firstName} ${p.lastName}?`, {
-			okText: "Release player",
-		}))
+		!(await confirm(
+			<>
+				Release {p.firstName} {p.lastName}?
+				{college ? null : (
+					<>
+						<br />
+						{contractNote}
+					</>
+				)}
+			</>,
+			{
+				okText: "Release player",
+			},
+		))
 	) {
 		return;
 	}
@@ -85,13 +101,7 @@ const handleRelease = async (
 				<>
 					Released {p.firstName} {p.lastName}
 					<br />
-					{justDrafted ? (
-						<span className="text-success">Non-guaranteed rookie contract</span>
-					) : (
-						<span className="text-danger">
-							Owed money through {p.contract.exp}
-						</span>
-					)}
+					{contractNote}
 				</>
 			),
 		});
@@ -622,7 +632,6 @@ const Roster = ({
 								{
 									onClick: async (selectedRows) => {
 										if (
-											college &&
 											!(await confirm(
 												`Release ${helpers.numberWithCommas(selectedRows.map.size)} ${helpers.plural("player", selectedRows.map.size)}?`,
 												{
