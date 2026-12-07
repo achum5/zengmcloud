@@ -63,6 +63,9 @@ uniform float uSplit;
 uniform float uSeam;
 uniform float uFloor;
 uniform float uT;
+// A ball over all of this pixel (its middle, its radius less a pixel, the
+// canvas's px; r 0: none): nothing of the set shows there.
+uniform vec3 uOver;
 out vec4 o;
 float hash(vec2 p) {
 	p = fract(p * vec2(443.897, 441.423));
@@ -72,6 +75,9 @@ float hash(vec2 p) {
 vec3 lin(vec3 c) { return pow(c / 255.0, vec3(2.2)); }
 void main() {
 	vec2 px = vec2(vUv.x, 1.0 - vUv.y) * uSize;
+	if (uOver.z > 0.0 && distance(px, uOver.xy) < uOver.z) {
+		discard;
+	}
 	float y = px.y / uSize.y;
 	float x = px.x / uSize.x;
 	// The seam, leaning: the road's side left of it, the home's right.
@@ -166,6 +172,11 @@ void main() {
 		sy = -sy;
 		float below = (vPx.y - (uBall.y - uLift)) / r;
 		fade = 0.3 * clamp(1.0 - below / 1.6, 0.0, 1.0);
+		// (None of it that far down; none where the ball itself is over it
+		// whole - it is drawn over this after.)
+		if (fade <= 0.0 || (uAlpha >= 1.0 && distance(vPx, vec2(uBall.x, uBall.y - 2.0 * uLift)) < r - 1.0)) {
+			discard;
+		}
 	}
 	float qq = sx * sx + sy * sy;
 	float dist = sqrt(qq);
@@ -313,6 +324,52 @@ export const logoTexture = (
 export const logoRefused = (o: OpenGl | undefined, url: string | undefined) =>
 	!o || (!!url && o.logos.get(url) === "refused");
 
+// WHAT IS DRAWN, ONLY WHERE IT CAN SHOW (a phone's card has the whole
+// picture to fill several times over in the open's first moments, the game
+// ball over all of it): the set and a ball's reflection left out, a box at a
+// time, where a ball is all there over them.
+type Rect = [number, number, number, number];
+// The biggest box in a ball (canvas px: its middle, its radius) that is all
+// of it ball: every pixel's middle in it a pixel inside its edge.
+const within = (x: number, y: number, r: number): Rect | undefined => {
+	const h = (r - 1.5) * Math.SQRT1_2;
+	return h > 0 ? [x - h, y - h, x + h, y + h] : undefined;
+};
+// The box a, less the box b in it: what of a's pixels are left, in up to
+// four boxes (whole pixels, a's to the pixel out, b's to the pixel in).
+const around = (a: Rect, b: Rect | undefined): Rect[] => {
+	const [x0, y0, x1, y1] = [
+		Math.floor(a[0]),
+		Math.floor(a[1]),
+		Math.ceil(a[2]),
+		Math.ceil(a[3]),
+	];
+	if (x1 <= x0 || y1 <= y0) {
+		return [];
+	}
+	if (!b) {
+		return [[x0, y0, x1, y1]];
+	}
+	const hx0 = Math.max(x0, Math.ceil(b[0]));
+	const hy0 = Math.max(y0, Math.ceil(b[1]));
+	const hx1 = Math.min(x1, Math.floor(b[2]));
+	const hy1 = Math.min(y1, Math.floor(b[3]));
+	if (hx1 <= hx0 || hy1 <= hy0) {
+		return [[x0, y0, x1, y1]];
+	}
+	const out: Rect[] = [
+		[x0, y0, x1, hy0],
+		[x0, hy1, x1, y1],
+		[x0, hy0, hx0, hy1],
+		[hx1, hy0, x1, hy1],
+	];
+	return out.filter(([l, t, r, btm]) => r > l && btm > t);
+};
+// (The card counts its rows up from the bottom.)
+const scissor = (gl: WebGL2RenderingContext, H: number, r: Rect) => {
+	gl.scissor(r[0], H - r[3], r[2] - r[0], r[3] - r[1]);
+};
+
 export const openDraw = (
 	o: OpenGl,
 	// The canvas's pixels, and how many to a CSS px.
@@ -339,7 +396,27 @@ export const openDraw = (
 	gl.uniform1f(sp.u("uSeam"), set.seam);
 	gl.uniform1f(sp.u("uFloor"), set.floor);
 	gl.uniform1f(sp.u("uT"), set.t);
-	gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+	// (Under the biggest ball that is all there, none of the set drawn.)
+	let over: OpenBall | undefined;
+	for (const b of balls) {
+		if (b.alpha >= 1 && b.r > (over?.r ?? 0)) {
+			over = b;
+		}
+	}
+	gl.uniform3f(
+		sp.u("uOver"),
+		over ? over.x * dpr : 0,
+		over ? over.y * dpr : 0,
+		over ? Math.max(0, over.r * dpr - 1) : 0,
+	);
+	gl.enable(gl.SCISSOR_TEST);
+	for (const band of around(
+		[0, 0, W, H],
+		over ? within(over.x * dpr, over.y * dpr, over.r * dpr) : undefined,
+	)) {
+		scissor(gl, H, band);
+		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+	}
 
 	const bp = o.ball;
 	gl.useProgram(bp.p);
@@ -363,6 +440,21 @@ export const openDraw = (
 			// (In the floor: as far under it as the ball is over it.)
 			const lift = b.floor === undefined ? 0 : (b.floor - b.y) * dpr;
 			const y = pass === 1 ? b.y * dpr + lift * 2 : b.y * dpr;
+			// (Only where it can show: in the floor, not as far down as it
+			// fades out to, nor under the ball itself.)
+			const x = b.x * dpr;
+			const bands =
+				pass === 1
+					? around(
+							[
+								x - r - 2,
+								y - r - 2,
+								x + r + 2,
+								Math.min(y + r + 2, y - lift + r * 1.6 + 1),
+							],
+							b.alpha >= 1 ? within(x, b.y * dpr, r) : undefined,
+						)
+					: [[x - r - 2, y - r - 2, x + r + 2, y + r + 2] as Rect];
 			gl.uniform3f(bp.u("uBall"), b.x * dpr, y, r);
 			gl.uniform1f(bp.u("uMirror"), pass);
 			gl.uniform1f(bp.u("uLift"), lift);
@@ -393,9 +485,13 @@ export const openDraw = (
 			gl.activeTexture(gl.TEXTURE3);
 			gl.bindTexture(gl.TEXTURE_2D, b.logo ?? o.print);
 			gl.uniform1f(bp.u("uHasLogo"), b.logo ? 1 : 0);
-			gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+			for (const band of bands) {
+				scissor(gl, H, band);
+				gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+			}
 		}
 	}
+	gl.disable(gl.SCISSOR_TEST);
 	gl.disable(gl.BLEND);
 };
 

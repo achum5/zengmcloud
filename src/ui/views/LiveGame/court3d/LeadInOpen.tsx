@@ -12,6 +12,7 @@ import {
 	turnOf,
 	type V3,
 } from "./leadInBall.ts";
+import { logLine } from "./runLog.ts";
 
 // THE LEAD-IN'S OPEN (see LeadIn.tsx; its time, leadIn.ts): the game ball,
 // filling the picture as the camera pulls back off it, the broadcast's
@@ -102,10 +103,20 @@ export const LeadInOpen = ({
 			o = undefined;
 		}
 		let raf = 0;
+		// (How it kept time, for the log: its frames, the longest between
+		// two.)
+		const pace = { first: 0, last: 0, n: 0, worst: 0 };
 		const frame = () => {
 			raf = requestAnimationFrame(frame);
 			const t = tRef.current ?? 0;
 			const now = performance.now();
+			if (pace.n > 0) {
+				pace.worst = Math.max(pace.worst, now - pace.last);
+			} else {
+				pace.first = now;
+			}
+			pace.last = now;
+			pace.n += 1;
 			const W = wrap.clientWidth;
 			const H = wrap.clientHeight;
 			if (W <= 0 || H <= 0) {
@@ -239,6 +250,12 @@ export const LeadInOpen = ({
 		raf = requestAnimationFrame(frame);
 		return () => {
 			cancelAnimationFrame(raf);
+			if (pace.n > 1) {
+				const s = (pace.last - pace.first) / 1000;
+				logLine(
+					`lead-in open: ${Math.round((pace.n - 1) / s)} fps over ${s.toFixed(1)} s, longest frame ${Math.round(pace.worst)} ms`,
+				);
+			}
 			if (o) {
 				openDrop(o);
 			}

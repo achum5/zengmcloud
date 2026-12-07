@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1172,
+		date: "2026-12-07",
+		text: "The basketball at the start of a game's lead-in is much lighter on your phone: the big ball, its reflection and the set behind it are no longer drawn where nothing of them shows, and its pebbles take a fraction of the work. It looks exactly the same, and the 3D game getting ready under it isn't slowed down as much.",
+	},
+	{
 		n: 1171,
 		date: "2026-12-07",
 		text: "College: every recruit now comes out of a high school, shown on his player page and in a High School column on the Recruiting page. Home states follow where real D1 players come from, and the best recruits go to national prep schools and powerhouse programs far more often. With the real Team Info file they're real schools, every US high school (load the file again in Global Settings, then press Apply School Info in League Settings); without it they're made-up ones.",

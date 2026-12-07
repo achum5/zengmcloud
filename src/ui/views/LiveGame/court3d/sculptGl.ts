@@ -310,6 +310,8 @@ const byGarb = (m: Partial<Record<keyof typeof STREET_GARB, number>>) =>
 			`garb == ${STREET_GARB[g as keyof typeof STREET_GARB]} ? ${f1(x!)} : (${rest})`,
 		"0.0",
 	);
+// (A pebble's reach, a little over: see pebbles.)
+const PEBBLE_REACH = 0.63;
 const v3 = (c: readonly number[]) => `vec3(${c.map(f1).join(", ")})`;
 
 const VERT = `#version 300 es
@@ -420,9 +422,14 @@ vec4 pebbles(vec3 p) {
 	ivec3 ci = ivec3(cf);
 	float best = 1e9;
 	vec3 bd = vec3(0.0);
-	for (int k = -1; k <= 1; k++) {
-		for (int j = -1; j <= 1; j++) {
-			for (int i = -1; i <= 1; i++) {
+	// (Only the cells a pebble's reach - 0.62 - gets into: one whose point
+	// is further off than that raises nothing here, nearest or not. The
+	// same pebbles, a good part of the work.)
+	ivec3 lo = ivec3(lessThan(f, vec3(${f1(PEBBLE_REACH)}))) * -1;
+	ivec3 hi = ivec3(greaterThan(f, vec3(${f1(1 - PEBBLE_REACH)})));
+	for (int k = lo.z; k <= hi.z; k++) {
+		for (int j = lo.y; j <= hi.y; j++) {
+			for (int i = lo.x; i <= hi.x; i++) {
 				ivec3 o = ivec3(i, j, k);
 				vec3 d = vec3(o) + pebbleAt(ci + o) - f;
 				float dd = dot(d, d);
