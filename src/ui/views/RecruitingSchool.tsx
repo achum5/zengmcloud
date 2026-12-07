@@ -292,6 +292,7 @@ const NegotiationModal = ({
 const RecruitingSchool = (props: Props) => {
 	const [negotiatePid, setNegotiatePid] = useState<number | undefined>();
 	const [onlyAffordable, setOnlyAffordable] = useState(false);
+	const [allWeeks, setAllWeeks] = useState(false);
 	const { gameSimInProgress } = useLocal(["gameSimInProgress"]);
 	const { school, recruits, week, lastWeek, portal } = props;
 
@@ -313,6 +314,16 @@ const RecruitingSchool = (props: Props) => {
 	const targets = recruits.filter((r) => r.priority !== undefined);
 	const negotiateRecruit = recruits.find((r) => r.pid === negotiatePid);
 	const latest = school.digest[0];
+	const weekLabel = (wk: number) =>
+		portal
+			? wk === 0
+				? "Portal opened"
+				: wk > lastWeek
+					? "Portal closed"
+					: `Round ${Math.round(wk / portal.weeksPerRound)}`
+			: wk > lastWeek
+				? "Signing day"
+				: `Week ${wk}`;
 
 	const standingCol = {
 		title: "Standing",
@@ -451,9 +462,7 @@ const RecruitingSchool = (props: Props) => {
 					{r.committed.abbrev}
 				</a>
 			</span>
-		) : r.place === undefined ? (
-			<span className="text-body-secondary text-nowrap">Not in on him</span>
-		) : (
+		) : r.place === undefined ? null : (
 			<span
 				className={clsx("text-nowrap", { "text-success": r.place === 1 })}
 				title={
@@ -558,7 +567,8 @@ const RecruitingSchool = (props: Props) => {
 			data: cols.map((col) => cells[col.key ?? col.title]),
 		};
 	};
-	const askingForIndex = cols.findIndex((col) => col.key === "Asking For");
+	const colIndex = (key: string) =>
+		cols.findIndex((col) => (col.key ?? col.title) === key);
 	const listRows = shown.filter((r) => r.priority !== undefined).map(toRow);
 	const classRows = shown.filter((r) => r.priority === undefined).map(toRow);
 
@@ -644,23 +654,25 @@ const RecruitingSchool = (props: Props) => {
 
 			{latest ? (
 				<div className="mb-3">
-					<b>
-						{portal
-							? latest.week === 0
-								? "Portal opened"
-								: latest.week > lastWeek
-									? "Portal closed"
-									: `Round ${Math.round(latest.week / portal.weeksPerRound)}`
-							: latest.week > lastWeek
-								? "Signing day"
-								: `Week ${latest.week}`}
-						:
-					</b>
-					<ul className="mb-0">
-						{latest.lines.map((line, j) => (
-							<li key={j}>{line}</li>
-						))}
-					</ul>
+					{(allWeeks ? school.digest : [latest]).map((entry) => (
+						<div key={entry.week}>
+							<b>{weekLabel(entry.week)}:</b>
+							<ul className="mb-1">
+								{entry.lines.map((line, j) => (
+									<li key={j}>{line}</li>
+								))}
+							</ul>
+						</div>
+					))}
+					{school.digest.length > 1 ? (
+						<button
+							type="button"
+							className="btn btn-link p-0"
+							onClick={() => setAllWeeks((x) => !x)}
+						>
+							{allWeeks ? "Show only the latest" : "Show all weeks"}
+						</button>
+					) : null}
 				</div>
 			) : null}
 
@@ -668,35 +680,47 @@ const RecruitingSchool = (props: Props) => {
 				<p className="text-danger">Stop game simulation to make offers.</p>
 			) : null}
 
-			<h2>
-				Your list{" "}
-				<span className="text-body-secondary fs-6">
-					{targets.length} of {props.maxTargets}
-				</span>
-			</h2>
-			{listRows.length > 0 ? (
-				<DataTable
-					cols={cols}
-					defaultSort={[askingForIndex, "desc"]}
-					defaultStickyCols={window.mobile ? 0 : 1}
-					name={portal ? "TransferPortalList" : "RecruitingList"}
-					rows={listRows}
-				/>
+			{!portal && recruits.length === 0 ? (
+				<p>
+					The class of{" "}
+					{latest && latest.week > lastWeek ? props.season + 1 : props.season}{" "}
+					arrives when the regular season starts.
+				</p>
 			) : (
-				<p>Recruit players from the {portal ? "portal" : "class"} below.</p>
-			)}
+				<>
+					<h2>
+						Your list{" "}
+						<span className="text-body-secondary fs-6">
+							{targets.length} of {props.maxTargets}
+						</span>
+					</h2>
+					{listRows.length > 0 ? (
+						<DataTable
+							cols={cols}
+							defaultSort={[colIndex("Standing"), "asc"]}
+							defaultStickyCols={window.mobile ? 0 : 1}
+							name={portal ? "TransferPortalList" : "RecruitingList"}
+							rows={listRows}
+						/>
+					) : (
+						<p>Recruit players from the {portal ? "portal" : "class"} below.</p>
+					)}
 
-			<h2 className="mt-3">
-				{portal ? "Transfer portal" : `Class of ${props.season + 1}`}
-			</h2>
-			<DataTable
-				cols={cols}
-				defaultSort={[askingForIndex, "desc"]}
-				defaultStickyCols={window.mobile ? 0 : 1}
-				name={portal ? "TransferPortal" : "Recruiting"}
-				pagination
-				rows={classRows}
-			/>
+					<h2 className="mt-3">
+						{portal ? "Transfer portal" : `Class of ${props.season}`}
+					</h2>
+					<DataTable
+						cols={cols}
+						defaultSort={
+							portal ? [colIndex("Ovr"), "desc"] : [colIndex("Stars"), "desc"]
+						}
+						defaultStickyCols={window.mobile ? 0 : 1}
+						name={portal ? "TransferPortal" : "Recruiting"}
+						pagination
+						rows={classRows}
+					/>
+				</>
+			)}
 		</>
 	);
 };

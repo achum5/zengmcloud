@@ -91,7 +91,7 @@ const COMMIT_MARGIN = 8;
 const FLIP_MARGIN = 12;
 const FLIP_CHANCE = 0.35;
 const COMMITTED_BONUS = 5;
-const DIGEST_WEEKS = 6;
+const DIGEST_WEEKS = 25;
 // Computer schools have been after a transfer since before the portal
 // opened: weeks of work they start with.
 const PORTAL_HEAD_START = 6;

@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1162,
+		date: "2026-12-07",
+		text: "College recruiting: the class is named for its graduating year like real recruiting (a 2025-26 season's seniors are the Class of 2026), the class table starts with the best-ranked kids, your list with the ones you're closest to landing, and the weekly report keeps every week of the class behind \"Show all weeks\". Before the season the page says when the class arrives instead of showing an empty table.",
+	},
+	{
 		n: 1161,
 		date: "2026-12-07",
-		text: "College recruiting shows where you stand with every recruit: a Standing column (\"2nd of 6, Durham leads\", \"1st of 5\", \"Committed\"), and the Negotiate window lists every school after him with its odds, what he wants, when he's ready to commit, and warns you when you lead without an offer. On phones, Standing and your buttons sit right next to the name.",
+		text: "College recruiting shows where you stand with every recruit: a Standing column (\"2nd of 6, DUR leads\", \"1st of 5\", \"Committed\"), and the Negotiate window lists every school after him with its odds, what he wants, when he's ready to commit, and warns you when you lead without an offer. On phones, Standing and your buttons sit right next to the name.",
 	},
 	{
 		n: 1160,
