@@ -17,6 +17,15 @@ import {
 	REGIONS_DOWN,
 } from "../../common/collegePlayoffSeries.ts";
 import { FullBracket } from "./PlayoffsFullBracket.tsx";
+import {
+	BUBBLE,
+	Bubble,
+	CONFERENCES as BIDS_BY_CONF,
+	Conferences as BidsByConf,
+	SEED_LIST,
+	SeedList,
+	type Projection,
+} from "./PlayoffsProjection.tsx";
 import { makeResponsiveDropdownOption } from "../../common/makeResponsiveDropdownOption.tsx";
 
 type ProProps = Exclude<View<"playoffs">, { college: true }>;
@@ -414,7 +423,7 @@ export const Bracket = ({
 
 // The national tournament's parts as its tabs show them: the opening
 // round's games, each region's rounds (8 games of the 64, then 4, 2, 1), the
-// semifinals and final. (Also the projected bracket's, Bracketology.tsx.)
+// semifinals and final. (Also the projected bracket's.)
 export const nationalParts = (national: Tournament | undefined) => {
 	const regionNames = national?.regions ?? [];
 	const rounds = national?.series ?? [];
@@ -622,13 +631,19 @@ const CollegePlayoffs = ({
 	secondName,
 	tabNames,
 	projected,
+	projection,
 	season,
 	tournaments,
 	userCid,
 	userTid,
 }: CollegeProps) => {
 	const { season: currentSeason } = useLocal(["season"]);
-	const national = tournaments.find((t) => t.kind === "ncaa") ?? projected;
+	// Before the field is picked, the projected bracket.
+	const national =
+		tournaments.find((t) => t.kind === "ncaa") ??
+		projection?.bracket ??
+		projected;
+	const bracketology = useCollegeBrand("bracketology");
 	const second = tournaments.find((t) => t.kind === "nit");
 	const confs = tournaments
 		.filter((t) => t.kind === "confTourney")
@@ -727,6 +742,19 @@ const CollegePlayoffs = ({
 					value: season,
 					alwaysShow: true,
 				},
+				// The projected bracket's editions.
+				...(projection && page.kind === "national"
+					? [
+							{
+								key: "edition",
+								label: bracketology.name,
+								options: projection.editions,
+								value: projection.edition,
+								buttons: "forward" as const,
+								alwaysShow: true,
+							},
+						]
+					: []),
 				{
 					key: "type",
 					label: "Pro or college",
@@ -743,6 +771,16 @@ const CollegePlayoffs = ({
 					return ["playoffs", toSeason] as LeagueUrlParts;
 				}
 				const tourney = String(values.tourney);
+				if (
+					tourney === "national" &&
+					values.edition !== undefined &&
+					String(toSeason) === String(season)
+				) {
+					return collegeTourneyUrlParts(
+						toSeason as number,
+						`projection_${values.edition}`,
+					);
+				}
 				// The same conference's in another season, not an event's
 				// (events are told apart by their place in a season).
 				const which = String(values.which ?? "");
@@ -806,6 +844,7 @@ const CollegePlayoffs = ({
 			national={national}
 			opening={OPENING_ROUND}
 			projected={!!projected}
+			projection={projection}
 			season={season}
 			semifinalsName={SEMIFINALS}
 			userTid={userTid}
@@ -827,6 +866,7 @@ const NationalPage = ({
 	national,
 	opening: OPENING_ROUND,
 	projected,
+	projection,
 	season,
 	semifinalsName: SEMIFINALS,
 	userTid,
@@ -834,6 +874,7 @@ const NationalPage = ({
 	national: Tournament | undefined;
 	opening: string;
 	projected: boolean;
+	projection: Projection | undefined;
 	season: number;
 	semifinalsName: string;
 	userTid: number;
@@ -847,6 +888,7 @@ const NationalPage = ({
 				...(opening.length > 0 ? [OPENING_ROUND] : []),
 				...regionNames,
 				SEMIFINALS,
+				...(projection ? [SEED_LIST, BUBBLE, BIDS_BY_CONF] : []),
 			]
 		: [];
 	const regionDone = regions.every((r) => r[3]?.[0]?.home.won);
@@ -854,7 +896,7 @@ const NationalPage = ({
 		({ series }) => series.home.won || series.away?.won,
 	);
 	const [tab, setTab] = useState(
-		projected
+		projected || projection
 			? regionNames[0]!
 			: !national
 				? ""
@@ -869,14 +911,19 @@ const NationalPage = ({
 	if (!national) {
 		return <p>The field is picked after the conference tournaments.</p>;
 	}
+	const projectionProps = projection
+		? { ...projection, season, userTid }
+		: undefined;
 
 	return (
 		<>
-			{projected ? (
+			{projection ? (
 				<p>
-					This is what the field would be if the season ended now.{" "}
-					<a href={helpers.leagueUrl(["bracketology"])}>{bracketology.name}</a>
+					{bracketology.name}
+					{projection.next ? ` · Next update ${projection.next}` : null}
 				</p>
+			) : projected ? (
+				<p>This is what the field would be if the season ended now.</p>
 			) : null}
 			<ChampionLine
 				tournament={national}
@@ -907,6 +954,12 @@ const NationalPage = ({
 				/>
 			) : tab === OPENING_ROUND ? (
 				<OpeningRound opening={opening} season={season} userTid={userTid} />
+			) : projectionProps && tab === SEED_LIST ? (
+				<SeedList props={projectionProps} />
+			) : projectionProps && tab === BUBBLE ? (
+				<Bubble props={projectionProps} />
+			) : projectionProps && tab === BIDS_BY_CONF ? (
+				<BidsByConf props={projectionProps} />
 			) : tab === SEMIFINALS ? (
 				<Bracket rounds={semifinals} season={season} userTid={userTid} />
 			) : (

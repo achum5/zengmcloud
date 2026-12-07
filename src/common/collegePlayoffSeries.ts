@@ -77,7 +77,8 @@ export type CollegePlayoffSeries = PlayoffSeries & {
 // event "event_<n>"). "conf" and "event" alone are the conference
 // tournaments' and the events' pages, opened on yours.
 export type CollegeTourneyPage =
-	| { kind: "national" }
+	// (edition: a projected bracket's, before the field is picked.)
+	| { kind: "national"; edition?: number }
 	| { kind: "second" }
 	| { kind: "conf" | "event"; id?: number };
 
@@ -108,6 +109,10 @@ export const parseCollegeTourneyPage = (
 ): CollegeTourneyPage => {
 	if (page === "invitational") {
 		return { kind: "second" };
+	}
+	const projection = /^projection_(\d+)$/.exec(page ?? "");
+	if (projection) {
+		return { kind: "national", edition: Number(projection[1]) };
 	}
 	const match = /^(conf|event)(?:_(\d+))?$/.exec(page ?? "");
 	if (match) {

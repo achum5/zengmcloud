@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1184,
+		date: "2026-12-07",
+		text: "College: the Projected Bracket is now part of the national Tournament page instead of its own page. Until the field is picked, the Tournament page shows the latest projection (pick an older one beside the season), with Seed List, Bubble and Conferences tabs and the Full Bracket. Once the field is set, it's the real bracket.",
+	},
+	{
 		n: 1183,
 		date: "2026-12-07",
 		text: "Old replays now show the real look of their own season: the jerseys, court, team score bug and banners Team Info has for that team that season, and each player's real shoes and gear from then, even if the game was saved before Team Info was in the league. College replays get their school's School Info uniforms and floor. A jersey, court or score bug someone uploaded for the team stays on its replays. Press Apply Team Info in League Settings once to bring it in.",

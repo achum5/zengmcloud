@@ -1,5 +1,4 @@
-import clsx from "clsx";
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 import { DataTable } from "../components/DataTable/index.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { ResponsiveTableWrapper } from "../components/ResponsiveTableWrapper.tsx";
@@ -7,29 +6,28 @@ import { wrappedTeamLogoAndName } from "../components/TeamLogoAndName.tsx";
 import { getCols } from "../../common/getCols.ts";
 import type { View } from "../../common/types.ts";
 import { helpers } from "../util/helpers.ts";
-import { Bracket, nationalParts, OpeningRound } from "./Playoffs.tsx";
 import { Movement } from "./Top25.tsx";
 
-// The college level's Projected Bracket (worker/views/bracketology.ts): the
-// bracket drawn as the Tournament page draws the real one, then the seed
-// list, the bubble and bids by conference, in BBGM's tables.
+// The national tournament page's tabs before the field is picked
+// (worker/views/collegeTournaments.ts collegeProjection), after the
+// projected bracket's own: the seed list, the bubble and bids by conference,
+// in BBGM's tables.
 
-type Props = Extract<
-	View<"bracketology">,
-	{ collegeLevel: true; empty: false }
+export type Projection = NonNullable<
+	Extract<View<"playoffs">, { college: true }>["projection"]
 >;
+type Props = Projection & { season: number; userTid: number };
 
-const SEED_LIST = "Seed List";
-const BUBBLE = "Bubble";
-const CONFERENCES = "Conferences";
+export const SEED_LIST = "Seed List";
+export const BUBBLE = "Bubble";
+export const CONFERENCES = "Conferences";
 
 const rosterUrl = (t: { abbrev: string; tid: number }, season: number) =>
 	helpers.leagueUrl(["roster", `${t.abbrev}_${t.tid}`, season]);
 
 const record = ([won, lost]: [number, number]) => `${won}-${lost}`;
 
-const SeedList = ({ props }: { props: Props }) => {
-	const showActual = props.seedList.some((r) => r.actualSeed !== undefined);
+export const SeedList = ({ props }: { props: Props }) => {
 	const showPrev = props.seedList.some((r) => r.prevSeed !== undefined);
 	const cols = getCols([
 		{
@@ -80,16 +78,6 @@ const SeedList = ({ props }: { props: Props }) => {
 					} as const,
 				]
 			: []),
-		...(showActual
-			? [
-					{
-						title: "Actual",
-						desc: "Seed in the real field",
-						sortSequence: ["asc", "desc"],
-						sortType: "number",
-					} as const,
-				]
-			: []),
 	]);
 
 	const rows: DataTableRow[] = props.seedList.map((r) => ({
@@ -129,20 +117,6 @@ const SeedList = ({ props }: { props: Props }) => {
 							),
 							searchValue: r.prevSeed ?? "",
 							sortValue: r.prevSeed ?? 99,
-						},
-					]
-				: []),
-			...(showActual
-				? [
-						{
-							value:
-								r.actualSeed === null ? (
-									<span className="text-danger">Out</span>
-								) : (
-									r.actualSeed
-								),
-							searchValue: r.actualSeed === null ? "Out" : r.actualSeed,
-							sortValue: r.actualSeed ?? 99,
 						},
 					]
 				: []),
@@ -234,7 +208,7 @@ const SchoolNames = ({
 	</>
 );
 
-const Conferences = ({ props }: { props: Props }) => (
+export const Conferences = ({ props }: { props: Props }) => (
 	<div style={{ maxWidth: 900 }}>
 		<ResponsiveTableWrapper>
 			<table className="table table-striped table-borderless table-sm table-hover">
@@ -276,91 +250,32 @@ const Conferences = ({ props }: { props: Props }) => (
 	</div>
 );
 
-const SchoolBracketology = (props: Props) => {
+export const Bubble = ({ props }: { props: Props }) => {
 	const { season, userTid } = props;
-	const { regionNames, opening, regions } = nationalParts(props.bracket);
-	const OPENING_ROUND = props.tabNames.opening;
-	const tabs = [
-		...(opening.length > 0 ? [OPENING_ROUND] : []),
-		...regionNames,
-		SEED_LIST,
-		BUBBLE,
-		CONFERENCES,
-	];
-	const [tab, setTab] = useState(regionNames[0] ?? SEED_LIST);
-
 	return (
 		<>
-			{props.next || props.grade ? (
+			<div className="row">
+				{props.bubble.map((group) => (
+					<BubbleTable
+						key={group.title}
+						{...group}
+						season={season}
+						userTid={userTid}
+					/>
+				))}
+			</div>
+			{props.movingIn.length > 0 ? (
 				<p>
-					{props.next ? <>Next update {props.next}</> : null}
-					{props.grade ? (
-						<>
-							Final projection: {props.grade.teams} of {props.grade.field} teams
-							in the field, {props.grade.exact} on their seed line,{" "}
-							{props.grade.withinOne} within one.{" "}
-							<a href={helpers.leagueUrl(["playoffs", season, "college"])}>
-								Tournament
-							</a>
-						</>
-					) : null}
+					<b>Moving in:</b>{" "}
+					<SchoolNames schools={props.movingIn} season={season} />
 				</p>
 			) : null}
-			<ul className="nav nav-tabs mb-3 flex-nowrap overflow-x-auto text-nowrap">
-				{tabs.map((t) => (
-					<li className="nav-item" key={t}>
-						<button
-							type="button"
-							className={clsx("nav-link", { active: tab === t })}
-							onClick={() => {
-								setTab(t);
-							}}
-						>
-							{t}
-						</button>
-					</li>
-				))}
-			</ul>
-			{tab === SEED_LIST ? (
-				<SeedList props={props} />
-			) : tab === BUBBLE ? (
-				<>
-					<div className="row">
-						{props.bubble.map((group) => (
-							<BubbleTable
-								key={group.title}
-								{...group}
-								season={season}
-								userTid={userTid}
-							/>
-						))}
-					</div>
-					{props.movingIn.length > 0 ? (
-						<p>
-							<b>Moving in:</b>{" "}
-							<SchoolNames schools={props.movingIn} season={season} />
-						</p>
-					) : null}
-					{props.movingOut.length > 0 ? (
-						<p>
-							<b>Moving out:</b>{" "}
-							<SchoolNames schools={props.movingOut} season={season} />
-						</p>
-					) : null}
-				</>
-			) : tab === CONFERENCES ? (
-				<Conferences props={props} />
-			) : tab === OPENING_ROUND ? (
-				<OpeningRound opening={opening} season={season} userTid={userTid} />
-			) : (
-				<Bracket
-					rounds={regions[regionNames.indexOf(tab)] ?? []}
-					season={season}
-					userTid={userTid}
-				/>
-			)}
+			{props.movingOut.length > 0 ? (
+				<p>
+					<b>Moving out:</b>{" "}
+					<SchoolNames schools={props.movingOut} season={season} />
+				</p>
+			) : null}
 		</>
 	);
 };
-
-export default SchoolBracketology;

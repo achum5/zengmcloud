@@ -1,14 +1,10 @@
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { useCollegeBrand } from "../components/CollegeBrand.tsx";
-import SchoolBracketology from "./SchoolBracketology.tsx";
 import { helpers } from "../util/helpers.ts";
 import type { View } from "../../common/types.ts";
 import { collegeTourneyUrlParts } from "../../common/collegePlayoffSeries.ts";
 
-type Props = Extract<
-	View<"bracketology">,
-	{ college: true; collegeLevel: false }
->;
+type Props = Extract<View<"bracketology">, { college: true }>;
 type TeamRow = Props["firstFourOut"][number];
 
 const TeamLink = ({
@@ -187,40 +183,17 @@ const OldBracketology = (props: Props) => {
 	);
 };
 
+// (The college level's projected bracket is the national tournament page's:
+// worker/views/bracketology.ts sends its links there.)
 const Bracketology = (props: View<"bracketology">) => {
-	const level = props.college && props.collegeLevel ? props : undefined;
 	// (Its name only, never a file's logo: Alex 12-07.)
 	const brand = useCollegeBrand("bracketology");
-	useTitleBar({
-		title: brand.name,
-		dropdown:
-			level && level.editions.length > 0
-				? {
-						fields: [
-							{
-								key: "edition",
-								label: "Edition",
-								options: level.editions,
-								value: level.edition,
-								buttons: "forward",
-								alwaysShow: true,
-							},
-						],
-						urlOverride: ({ edition }) => ["bracketology", edition],
-					}
-				: undefined,
-	});
+	useTitleBar({ title: brand.name });
 
 	if (!props.college) {
 		return <p>Projected Bracket is only in college leagues.</p>;
 	}
-	if (!props.collegeLevel) {
-		return <OldBracketology {...props} />;
-	}
-	if (props.empty) {
-		return <p>The first projection comes out when the season starts.</p>;
-	}
-	return <SchoolBracketology {...props} />;
+	return <OldBracketology {...props} />;
 };
 
 export default Bracketology;

@@ -290,16 +290,6 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 			},
 			{
 				type: "link",
-				active: (pageID) => pageID === "bracketology",
-				league: true,
-				collegeLevel: true,
-				collegeSide: true,
-				path: ["bracketology"],
-				text: "Projected Bracket",
-				collegeBrand: "bracketology",
-			},
-			{
-				type: "link",
 				active: (pageID) => pageID === "transactions",
 				league: true,
 				commandPalette: true,

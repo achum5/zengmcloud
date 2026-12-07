@@ -6,7 +6,7 @@ import { season, team } from "../core/index.ts";
 import { InvalidPlayoffSettingsError } from "../core/season/genPlayoffSeries.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
-import type { PlayoffSeries, PlayoffSeriesTeam } from "../../common/types.ts";
+import type { PlayoffSeries } from "../../common/types.ts";
 import { defineView } from "../util/defineView.ts";
 import {
 	ORDER_TEAMS_SEASON_ATTRS,
@@ -15,17 +15,13 @@ import {
 } from "../util/orderTeams.ts";
 import { validateSeasonOnly } from "../util/processInputs.ts";
 import { playoffBracketCells } from "../../common/playoffBracketCells.ts";
-import { schoolTid, sidOfTid } from "../../common/college.ts";
-import { schoolLogo } from "../../common/collegeLogo.ts";
-import {
-	collegeTourneyIdOfRow,
-	collegeTourneyPageOfRow,
-	parseCollegeTourneyPage,
-	type CollegePlayoffSeries,
-} from "../../common/collegePlayoffSeries.ts";
-import { getSchools, getSchoolSeasons } from "../core/collegeLevel/read.ts";
-import { schoolPostseasonRecords } from "../core/collegeLevel/headToHead.ts";
+import { schoolTid } from "../../common/college.ts";
+import { parseCollegeTourneyPage } from "../../common/collegePlayoffSeries.ts";
 import { projectedNational } from "../core/collegeLevel/postseason.ts";
+import {
+	collegeProjection,
+	collegeTournamentOf,
+} from "./collegeTournaments.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import {
 	getLiveGate,
@@ -33,81 +29,30 @@ import {
 	unplaySeries,
 } from "../util/liveGameGate.ts";
 
-// THE COLLEGE LEVEL (/playoffs/<season>/college): its tournaments are rows
-// of this store too (common/collegePlayoffSeries.ts), each drawn as the pros'
-// bracket is. Only the teams come from somewhere else: schools, their record
-// going in being the season's less its postseason games. (Also the
-// projected brackets' rows, bracketology.ts.)
-export const collegeTournamentOf = async (season: number) => {
-	const schools = await getSchools();
-	const seasonRows = new Map(
-		(await getSchoolSeasons(season)).map((ss) => [ss.tid, ss]),
-	);
-	const postseason = await schoolPostseasonRecords(season);
-	const augmentTeam = (team: PlayoffSeriesTeam) => {
-		const s = team.tid >= 0 ? schools.get(sidOfTid(team.tid)) : undefined;
-		const ss = seasonRows.get(team.tid);
-		const post = postseason.get(team.tid);
-		return {
-			...team,
-			abbrev: s?.abbrev ?? "",
-			region: s?.region ?? "",
-			colors:
-				s?.colors ??
-				(["#000000", "#cccccc", "#ffffff"] as [string, string, string]),
-			imgURL: s ? schoolLogo(s) : undefined,
-			regularSeason: {
-				won: (ss?.won ?? 0) - (post?.won ?? 0),
-				lost: (ss?.lost ?? 0) - (post?.lost ?? 0),
-			},
-		};
-	};
-	const schoolName = (tid: number | undefined) => {
-		const s = tid === undefined ? undefined : schools.get(sidOfTid(tid));
-		return s
-			? {
-					tid: schoolTid(s.sid),
-					abbrev: s.abbrev,
-					name: `${s.region} ${s.name}`,
-				}
-			: undefined;
-	};
-	const tournament = (row: CollegePlayoffSeries) => ({
-		key: row.season,
-		page: collegeTourneyPageOfRow(row),
-		id: collegeTourneyIdOfRow(row),
-		kind: row.college.kind,
-		name: row.college.name,
-		cid: row.college.cid,
-		regions: row.college.regions,
-		series: row.series.map((round) =>
-			round.map(({ home, away, ...matchup }) => ({
-				...matchup,
-				home: augmentTeam(home),
-				away: away ? augmentTeam(away) : undefined,
-			})),
-		),
-		champion: schoolName(row.college.champion),
-		mvp: row.college.mvp,
-	});
-	return { tournament, schools };
-};
-
-export const collegePlayoffs = async (season: number, page: string) => {
+export const collegePlayoffs = async (season: number, pageIn: string) => {
 	const rows = await idb.merged.playoffSeries.getCollege(season);
 	const { tournament, schools } = await collegeTournamentOf(season);
-	// Before the field is picked: as it would be if the season ended now.
+	const page = parseCollegeTourneyPage(pageIn);
+	// Before the field is picked: the projected bracket's latest edition (or
+	// the one asked for), else as it would be if the season ended now.
+	const projection =
+		season === g.get("season") && page.kind === "national"
+			? await collegeProjection(season, page.edition ?? "latest")
+			: undefined;
 	const projected =
-		season === g.get("season") ? await projectedNational(season) : undefined;
+		season === g.get("season") && !projection
+			? await projectedNational(season)
+			: undefined;
 	const userSid = g.get("userSid");
 	return {
 		college: true as const,
+		projection,
 		projected: projected ? tournament(projected) : undefined,
 		season,
 		nationalName: g.get("collegeTourneyName") || "National Tournament",
 		secondName: g.get("collegeSecondTourneyName") || "Invitational",
 		// Which tournament's page this is (collegeTourneyPageOfRow).
-		page: parseCollegeTourneyPage(page),
+		page,
 		tabNames: nationalTabNames(g.get("collegeTourneyNames")),
 		tournaments: rows
 			.sort((a, b) => a.season - b.season)
