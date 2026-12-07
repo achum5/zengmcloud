@@ -44,6 +44,8 @@ import { turnOnDeclarers } from "./declare.ts";
 import { getDraftClassSize } from "../draft/genPlayersWithoutSaving.ts";
 import type { Player } from "../../../common/types.ts";
 import { schoolTeamRow } from "../../../common/collegeSchoolRow.ts";
+import { BUILT_IN_ABBREVS } from "../../../common/collegeLogo.ts";
+import { BBGM_COLLEGE_KEYS } from "./bbgmColleges.ts";
 
 // Setting up a pro league's college level: the schools in their conferences
 // and five classes of players on every roster.
@@ -234,17 +236,43 @@ export const placeClass = (
 		}
 		const s = pickWeighted(open, (s2) => Math.exp(s2.prestige / 15));
 		openSpots.set(s.sid, openSpots.get(s.sid)! - 1);
-		p.tid = PLAYER.COLLEGE;
-		p.draft.year = year0 + COLLEGE_SEASONS - 1;
-		p.school = {
-			sid: s.sid,
-			year0,
-			stars: collegeStarsForPercentile(rank / ranked.length),
-		};
-		placeCollegePlayer(p);
+		putAtSchool(p, s.sid, year0, rank / ranked.length);
 		placed.push(p);
 	}
 	return placed;
+};
+
+const putAtSchool = (
+	p: PlayerWithoutKey,
+	sid: number,
+	year0: number,
+	percentile: number,
+) => {
+	p.tid = PLAYER.COLLEGE;
+	p.draft.year = year0 + COLLEGE_SEASONS - 1;
+	p.school = {
+		sid,
+		year0,
+		stars: collegeStarsForPercentile(percentile),
+	};
+	placeCollegePlayer(p);
+};
+
+// Each class's places on a roster, freshmen first (genRosters).
+export const PER_CLASS = [3, 3, 3, 3, 2];
+
+// The school a prospect's College line names (BBGM's college names), if the
+// league has it.
+const ownSchoolSid = (
+	p: PlayerWithoutKey,
+	sids: ReadonlySet<number>,
+): number | undefined => {
+	const key = BBGM_COLLEGE_KEYS[p.college];
+	if (key === undefined) {
+		return;
+	}
+	const sid = BUILT_IN_ABBREVS.indexOf(key);
+	return sid >= 0 && sids.has(sid) ? sid : undefined;
 };
 
 // Five classes on every roster, as if the league had always been running:
@@ -256,7 +284,7 @@ export const genRosters = async (
 ) => {
 	const season = g.get("season");
 	const classSize = classSizeFor(schools.length);
-	const perClass = [3, 3, 3, 3, 2];
+	const perClass = PER_CLASS;
 	const players: PlayerWithoutKey[] = [];
 	for (let classIndex = 0; classIndex < COLLEGE_SEASONS; classIndex++) {
 		const pool: PlayerWithoutKey[] = [];
@@ -483,13 +511,17 @@ export const enrollProspect = async (p: Player) => {
 };
 
 // Made-up draft classes already in the league when the schools arrive keep
-// about 1 in 5, mostly international; the rest go to college (Alex,
-// 2026-12-04). Those 19 or older enroll now, in the class their age puts
-// them in; younger ones commit to a school and stay in their draft class
-// until they're 19, when they enroll (collegePreseason). Real classes are
-// left alone unless the league has college replace them, when their players
-// go the same way (Alex, 2026-12-04). Returns the spots taken now in each class (by its first
-// season) at each school.
+// about 1 in 5, mostly international and never one whose College line is a
+// school; the rest go to college (Alex, 2026-12-04). Those 19 or older
+// enroll now, in the class their age puts them in; younger ones commit to a
+// school and stay in their draft class until they're 19, when they enroll
+// (collegePreseason). Real classes are left alone unless the league has
+// college replace them, when their players go the same way (Alex,
+// 2026-12-04). Each goes to the school his College
+// line names while its class has places (Alex, 2026-12-07: "Kentucky" to
+// Kentucky), the rest as recruiting would place them. Placed before the
+// rosters are made: genRosters makes only the places left. Returns the
+// spots taken now in each class (by its first season) at each school.
 export const convertMadeUpClasses = async (
 	schools: Pick<School, "sid" | "prestige" | "name">[],
 ) => {
@@ -498,6 +530,7 @@ export const convertMadeUpClasses = async (
 		"playersByTid",
 		PLAYER.UNDRAFTED,
 	);
+	const sids = new Set(schools.map((s) => s.sid));
 	const toCollege: Player[] = [];
 	for (const [draftYear, classPlayers] of Map.groupBy(
 		prospects,
@@ -506,9 +539,16 @@ export const convertMadeUpClasses = async (
 		if (draftYear < season || !collegeFeedsDraft(draftYear, classPlayers)) {
 			continue;
 		}
+		// Everyone whose College line is a school goes to college; the 1 in 5
+		// kept come from the rest (a class short of them is topped up at the
+		// draft, genPlayers).
+		const candidates = classPlayers.filter((p) => !isFromCollege(p));
 		const { kept, dropped } = pickOverseas(
-			classPlayers.filter((p) => !isFromCollege(p)),
+			candidates.filter((p) => ownSchoolSid(p, sids) === undefined),
 			overseasTarget(),
+		);
+		dropped.push(
+			...candidates.filter((p) => ownSchoolSid(p, sids) !== undefined),
 		);
 		for (const p of kept) {
 			// A real prospect keeps his real college.
@@ -529,12 +569,34 @@ export const convertMadeUpClasses = async (
 	);
 	for (const [year0, players] of byYear0) {
 		players.sort((a, b) => b.value - a.value);
-		const openSpots = new Map(schools.map((s) => [s.sid, 2]));
-		const placed = placeClass(players, schools, openSpots, year0) as Player[];
+		const rankOf = new Map(players.map((p, i) => [p, i]));
+		// His own college first, up to its whole class (one on a roster that
+		// already has all its places is placed like the rest).
+		const classPlaces = PER_CLASS[season - year0] ?? PER_CLASS[0]!;
+		const own = new Map<number, number>();
+		const placed: Player[] = [];
+		const rest: Player[] = [];
+		for (const p of players) {
+			const sid = ownSchoolSid(p, sids);
+			if (sid !== undefined && (own.get(sid) ?? 0) < classPlaces) {
+				own.set(sid, (own.get(sid) ?? 0) + 1);
+				putAtSchool(p, sid, year0, rankOf.get(p)! / players.length);
+				placed.push(p);
+			} else {
+				rest.push(p);
+			}
+		}
+		// The rest, as before: up to 2 a school in a class, counting those
+		// already there.
+		const openSpots = new Map(
+			schools.map((s) => [s.sid, Math.max(0, 2 - (own.get(s.sid) ?? 0))]),
+		);
+		placed.push(...(placeClass(rest, schools, openSpots, year0) as Player[]));
+		placed.sort((a, b) => rankOf.get(a)! - rankOf.get(b)!);
 		const takenHere = new Map<number, number>();
-		for (const [i, p] of placed.entries()) {
+		for (const p of placed) {
 			// The top of his high school class.
-			p.school!.stars = collegeStarsForPercentile(i / classSize);
+			p.school!.stars = collegeStarsForPercentile(rankOf.get(p)! / classSize);
 			giveHighSchool(p, p.school!.stars);
 			if (year0 <= season) {
 				await enrollProspect(p);
