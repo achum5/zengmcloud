@@ -34,6 +34,8 @@ import {
 	huddleCoach,
 	other,
 	RIM_Z,
+	BENCH_SEATS,
+	seatSpot,
 	spot,
 	type Pt,
 	type Pt3,
@@ -52,6 +54,14 @@ import {
 } from "./poses.ts";
 import { arenaSpecFor, type ArenaSpec } from "./arenaSpec.ts";
 import { STAFF_ON, STAFF_OVER } from "./staffWear.ts";
+import { type BenchSeat, benchLife } from "./benchLife.ts";
+import {
+	ASSISTANTS,
+	type HandshakeLine,
+	type LineMan,
+	lineState,
+	STAFF_IN_LINE,
+} from "./handshake.ts";
 
 // THE PEOPLE ON THE FLOOR WHO DON'T PLAY: three officials working the game,
 // each team's head coach in front of his bench, and the photographers down
@@ -66,6 +76,8 @@ import { STAFF_ON, STAFF_OVER } from "./staffWear.ts";
 export type CrewRole =
 	| "ref"
 	| "coach"
+	// A college bench's assistant coaches (see handshake.ts ASSISTANTS).
+	| "assistant"
 	| "photo"
 	| "table"
 	| "media"
@@ -289,6 +301,9 @@ export const crewFor = (
 	// The season it is played in: what the officials and the coaches wear
 	// (today's, if not said).
 	season?: number,
+	// A college game: each bench's assistant coaches too, sat at its end
+	// nearest the table.
+	college = false,
 ): CrewMember[] => {
 	const out: CrewMember[] = [];
 	const rng = makeCourtRng(`crew|${gid}`);
@@ -325,6 +340,20 @@ export const crewFor = (
 			face: faceFor(`coach|${key}`, r() < 0.12),
 			dress: clothes,
 		});
+		for (let j = 0; college && j < ASSISTANTS; j++) {
+			const seed = `assistant|${key}|${j}`;
+			const ra = makeCourtRng(seed);
+			out.push({
+				pid: assistantPid(t as Side, j),
+				role: "assistant",
+				team: t as Side,
+				spot: seatSpot(t as Side, assistantChair(t as Side, j)),
+				hgt: 69 + ra() * 9,
+				weight: 170 + ra() * 60,
+				face: faceFor(seed, ra() < 0.12),
+				dress: coachDress(makeCourtRng(`${seed}|dress`), team, season),
+			});
+		}
 	});
 	// A row of them along each baseline either side of the basket, shoulder
 	// to shoulder - a gap here and there - just off the floor.
@@ -2682,6 +2711,7 @@ const coachState = (
 	const last = tl.beats.at(-1);
 	if (
 		!paced &&
+		!tl.line &&
 		last?.type === "gameOver" &&
 		t >= last.actionStart + COACH_OFF
 	) {
@@ -3234,6 +3264,93 @@ const flashOf = (
 
 // The build each of them is drawn with (in trousers made as cloth, a hand
 // on his knee on them - see poses.ts Body.over).
+// ---- a college bench's assistant coaches ---------------------------------------
+
+// Their numbers (below the rest of the crew's), and each one's chair: the
+// first nearest the table (see benchChairs.ts chairRange).
+const assistantPid = (team: Side, j: number): number =>
+	-101 - team * ASSISTANTS - j;
+const assistantChair = (team: Side, j: number): number =>
+	team === 0 ? BENCH_SEATS - 1 - j : j;
+const assistantOf = (m: CrewMember): number =>
+	-101 - m.pid - m.team * ASSISTANTS;
+// Sat in his chair, his own way, as the men along the bench from him are
+// (see benchLife.ts) - talking to the next of them along.
+const assistantState = (
+	tl: CourtTimeline,
+	t: number,
+	m: CrewMember,
+	crew: CrewMember[],
+): PlayerState => {
+	const chair = assistantChair(m.team, assistantOf(m));
+	const at = seatSpot(m.team, chair);
+	const sat: BenchSeat = (k) => {
+		for (const q of crew) {
+			if (
+				q.role === "assistant" &&
+				q.team === m.team &&
+				assistantChair(q.team, assistantOf(q)) === k
+			) {
+				return q.pid;
+			}
+		}
+		return undefined;
+	};
+	const pose = benchLife(tl, m.pid, m.team, chair, t, t, sat);
+	return {
+		pid: m.pid,
+		team: m.team,
+		shown: true,
+		z: 0,
+		x: at.x,
+		y: at.y,
+		yaw: Math.PI / 2,
+		anim: pose.anim,
+		phase: pose.phase,
+		moving: false,
+		...(pose.lookW > 0 ? { look: pose.look * pose.lookW } : {}),
+		...(pose.from ? { from: pose.from } : {}),
+		...(pose.mirror ? { mirror: true } : {}),
+	};
+};
+// The coaches at the back of each team's handshake line: the head coach,
+// then his assistants - from where each is as he sets off for it, back
+// after to in front of the chairs at the table end of his bench.
+const staffLines = new WeakMap<HandshakeLine, Map<number, LineMan>>();
+const lineStaff = (
+	tl: CourtTimeline,
+	line: HandshakeLine,
+	crew: CrewMember[],
+	ball: Pt,
+): Map<number, LineMan> => {
+	let out = staffLines.get(line);
+	if (out) {
+		return out;
+	}
+	out = new Map();
+	for (const m of crew) {
+		const j =
+			m.role === "coach" ? 0 : m.role === "assistant" ? 1 + assistantOf(m) : -1;
+		if (j < 0) {
+			continue;
+		}
+		const set = line.t0 + 300 + j * 350;
+		const from =
+			m.role === "coach"
+				? coachState(tl, set, m, ball)
+				: seatSpot(m.team, assistantChair(m.team, j - 1));
+		out.set(m.pid, {
+			pid: m.pid,
+			team: m.team,
+			k: line.n[m.team] - STAFF_IN_LINE + j,
+			from: { x: from.x, y: from.y },
+			set,
+		});
+	}
+	staffLines.set(line, out);
+	return out;
+};
+
 export const crewBody = (m: CrewMember): Body => {
 	const b = bodyOf(m.hgt, m.weight);
 	return m.dress.outfit?.cloth && STAFF_ON
@@ -3262,9 +3379,27 @@ export const crewAt = (
 		states.push(...refStates(tl, t, refs, ball, 0, lift));
 	}
 	const flashes: Pt3[] = [];
+	// (The handshake line after a college game: the coaches at the back of
+	// it - see handshake.ts.)
+	const line = tl.line && t >= tl.line.t0 ? tl.line : undefined;
+	const staff = line ? lineStaff(tl, line, crew, ball) : undefined;
 	for (const m of crew) {
-		if (m.role === "coach") {
+		const lm = staff?.get(m.pid);
+		const lined = lm
+			? lineState(line!, lm, t, (at) =>
+					m.role === "coach"
+						? coachState(tl, at, m, ball)
+						: assistantState(tl, at, m, crew),
+				)
+			: undefined;
+		if (lined) {
+			if (lined.shown) {
+				states.push(lined);
+			}
+		} else if (m.role === "coach") {
 			states.push(coachState(tl, t, m, ball));
+		} else if (m.role === "assistant") {
+			states.push(assistantState(tl, t, m, crew));
 		} else if (m.role === "table") {
 			states.push(tableState(m, ball, t));
 		} else if (m.role === "media") {

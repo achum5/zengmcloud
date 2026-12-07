@@ -73,6 +73,7 @@ import { callAt, darkAt, rowSpot } from "./intro.ts";
 import { drawLights } from "./lights.ts";
 import { ctxPainter, type Painter } from "./painter.ts";
 import { atTable } from "./crew.ts";
+import { lineManOf, lineState } from "./handshake.ts";
 import {
 	drawTableBack,
 	drawTableItems,
@@ -463,7 +464,12 @@ const momentNow = (
 		if (!shownAt(tl, p.pid, t)) {
 			continue;
 		}
-		const st = evalPlayer(tl, p.pid, t);
+		// (In the handshake line after a college game: see handshake.ts.)
+		const lm =
+			tl.line && t >= tl.line.t0 ? lineManOf(tl.line, p.pid) : undefined;
+		const st =
+			(lm && lineState(tl.line!, lm, t, (at) => evalPlayer(tl, p.pid, at))) ||
+			evalPlayer(tl, p.pid, t);
 		if (st.shown) {
 			players.push(
 				withBody(
@@ -2484,9 +2490,27 @@ export const benchStates = (
 					)
 					.sort((a, b) => chairs.at(a, t)! - chairs.at(b, t)!)
 			: [];
+	const line = tl.line && t >= tl.line.t0 ? tl.line : undefined;
 	for (const p of f.roster) {
 		if (onFloor.has(p.pid)) {
 			continue;
+		}
+		// Up off the bench for the handshake line after a college game (see
+		// handshake.ts): out of how he sat.
+		const lm = line ? lineManOf(line, p.pid) : undefined;
+		if (lm) {
+			const i = chairs.at(p.pid, lm.set);
+			const st = lineState(line!, lm, t, (at) =>
+				i === undefined
+					? undefined
+					: benchLife(tl, p.pid, p.team, i, at, at, satIn[p.team]!),
+			);
+			if (st) {
+				if (st.shown) {
+					out.push({ st, warm: false });
+				}
+				continue;
+			}
 		}
 		const warm = inWarmup(tl, p.pid, t);
 		const ci = checkInAt(tl, p.pid, t);

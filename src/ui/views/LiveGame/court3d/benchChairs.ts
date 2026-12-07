@@ -21,13 +21,28 @@ export const FROM_THE_START = -1e9;
 // A man's chair, from a moment on: none, a man with no chair to go to.
 export type ChairAt = { pid: number; t: number; chair: number | undefined };
 
+// A college bench keeps chairs at its end nearest the table for the
+// assistant coaches (see crew.ts STAFF_CHAIRS): this many, of each team's.
+// The players' own run from the bench's far end for the left team (its
+// chair 0 out by the baseline) and from past the kept ones for the right
+// team (its chair 0 by the table) - each team's chairs it sits in.
+export const chairRange = (
+	team: Side,
+	kept: number,
+): readonly [number, number] =>
+	team === 0 ? [0, BENCH_SEATS - kept] : [kept, BENCH_SEATS];
+
 // Each man's own chair: his place in his team's roster order (some past
 // the end of the bench, on a long roster).
 export const homeChairs = (
 	roster: readonly { pid: number; team: Side }[],
+	kept = 0,
 ): Map<number, number> => {
 	const out = new Map<number, number>();
-	const count: [number, number] = [0, 0];
+	const count: [number, number] = [
+		chairRange(0, kept)[0],
+		chairRange(1, kept)[0],
+	];
 	for (const p of roster) {
 		out.set(p.pid, count[p.team]++);
 	}
@@ -43,16 +58,18 @@ export const pickChair = (
 	home: number,
 	held: ReadonlySet<number>,
 	chairs = BENCH_SEATS,
+	// (The first of them he may sit in - see chairRange.)
+	lo = 0,
 ): number | undefined => {
-	if (had !== undefined && had < chairs && !held.has(had)) {
+	if (had !== undefined && had >= lo && had < chairs && !held.has(had)) {
 		return had;
 	}
-	if (home < chairs && !held.has(home)) {
+	if (home >= lo && home < chairs && !held.has(home)) {
 		return home;
 	}
-	const h = Math.min(home, chairs - 1);
+	const h = Math.max(lo, Math.min(home, chairs - 1));
 	let best: number | undefined;
-	for (let k = 0; k < chairs; k++) {
+	for (let k = lo; k < chairs; k++) {
 		if (
 			!held.has(k) &&
 			(best === undefined || Math.abs(k - h) <= Math.abs(best - h))
@@ -71,14 +88,20 @@ export const firstChairs = (
 	roster: readonly { pid: number; team: Side }[],
 	onFloor: (pid: number) => boolean,
 	chairs = BENCH_SEATS,
+	kept = 0,
 ): Map<number, number> => {
-	const home = homeChairs(roster);
+	const home = homeChairs(roster, kept);
+	// (Each team's own chairs: see chairRange.)
+	const range = (t: Side): readonly [number, number] => {
+		const [lo, hi] = chairRange(t, kept);
+		return [lo, Math.min(hi, chairs)];
+	};
 	const out = new Map<number, number>();
 	const held: [Set<number>, Set<number>] = [new Set(), new Set()];
 	const off = roster.filter((p) => !onFloor(p.pid));
 	for (const p of off) {
 		const k = home.get(p.pid)!;
-		if (k < chairs) {
+		if (k < range(p.team)[1]) {
 			out.set(p.pid, k);
 			held[p.team].add(k);
 		}
@@ -87,7 +110,8 @@ export const firstChairs = (
 		if (out.has(p.pid)) {
 			continue;
 		}
-		const k = pickChair(undefined, home.get(p.pid)!, held[p.team], chairs);
+		const [lo, hi] = range(p.team);
+		const k = pickChair(undefined, home.get(p.pid)!, held[p.team], hi, lo);
 		if (k !== undefined) {
 			out.set(p.pid, k);
 			held[p.team].add(k);
@@ -95,7 +119,7 @@ export const firstChairs = (
 	}
 	for (const p of roster) {
 		const k = home.get(p.pid)!;
-		if (onFloor(p.pid) && k < chairs && !held[p.team].has(k)) {
+		if (onFloor(p.pid) && k < range(p.team)[1] && !held[p.team].has(k)) {
 			out.set(p.pid, k);
 		}
 	}
@@ -116,7 +140,7 @@ export type Chairs = {
 type Entry = { t: number; chair: number | undefined };
 const made = new WeakMap<object, { key: string; chairs: Chairs }>();
 export const chairsFor = (
-	tl: { chairs?: ChairAt[] },
+	tl: { chairs?: ChairAt[]; staffChairs?: number },
 	roster: readonly { pid: number; team: Side }[],
 	onFloor: ReadonlySet<number>,
 ): Chairs => {
@@ -141,7 +165,12 @@ export const chairsFor = (
 			list.sort((a, b) => a.t - b.t);
 		}
 	} else {
-		for (const [pid, chair] of firstChairs(roster, (pid) => onFloor.has(pid))) {
+		for (const [pid, chair] of firstChairs(
+			roster,
+			(pid) => onFloor.has(pid),
+			BENCH_SEATS,
+			tl.staffChairs ?? 0,
+		)) {
 			by.set(pid, [{ t: FROM_THE_START, chair }]);
 		}
 	}

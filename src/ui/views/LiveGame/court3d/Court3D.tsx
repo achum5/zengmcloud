@@ -1,5 +1,9 @@
 import type { CourtStyle, ScoreBugStyle } from "../../../../common/types.ts";
-import { isSchoolTid, sidOfTid } from "../../../../common/college.ts";
+import {
+	isCollegeGid,
+	isSchoolTid,
+	sidOfTid,
+} from "../../../../common/college.ts";
 import { schoolCourtColors } from "../../../../common/courtMarks.ts";
 import { adsFor } from "./arenaAds.ts";
 import {
@@ -1916,7 +1920,14 @@ const Court3D = ({
 	// (And a scene's own people - see authored.ts.)
 	const crew = useMemo(
 		() => [
-			...crewFor(gid ?? 0, away, home, undefined, season),
+			...crewFor(
+				gid ?? 0,
+				away,
+				home,
+				undefined,
+				season,
+				gid !== undefined && isCollegeGid(gid),
+			),
 			...(authored?.cast ?? []),
 		],
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1943,7 +1954,11 @@ const Court3D = ({
 					return;
 				}
 				const team =
-					m.role === "coach" ? (m.team === 0 ? away : home) : undefined;
+					m.role === "coach" || m.role === "assistant"
+						? m.team === 0
+							? away
+							: home
+						: undefined;
 				crewHeads.current.set(
 					m.pid,
 					await loadHead(m.face, team?.colors, false, false, LOOK.head3d),
@@ -2000,7 +2015,7 @@ const Court3D = ({
 					style: c.style,
 					profile: profileOf(
 						m.face,
-						m.role === "coach"
+						m.role === "coach" || m.role === "assistant"
 							? (m.team === 0 ? away : home)?.colors
 							: undefined,
 					),

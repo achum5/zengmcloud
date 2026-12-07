@@ -1158,7 +1158,8 @@ type RunMode =
 	| "shuffle"
 	| "sideStep"
 	| "closeout"
-	| "backWalk";
+	| "backWalk"
+	| "shakeWalk";
 // A defensive slide: how far he goes each step-and-close (feet), and how
 // far apart his feet are, closed up (see "shuffle").
 const SLIDE_STRIDE = 1.8;
@@ -1841,6 +1842,18 @@ const stride = (ph: number, mode: RunMode): Pose => {
 	}
 	if (mode === "backWalk") {
 		return gaitPose("backWalk", -ph);
+	}
+	if (mode === "shakeWalk") {
+		// The handshake line after a college game: walking on, his right hand
+		// held out low to the side for each of theirs coming by (see
+		// handshake.ts), his left swinging with his stride.
+		return {
+			...gaitPose("walk", ph),
+			shN: 34,
+			elN: 24,
+			abN: 24,
+			wrN: 6,
+		};
 	}
 	if (isGait(mode)) {
 		const q = gaitPose(mode, ph);
@@ -5148,6 +5161,13 @@ export const ANIMS = {
 		n: 6,
 		stride: 4.8,
 		pose: (i) => runPose(i / 6, "walk"),
+	},
+	// Walking along the handshake line, a hand out (see handshake.ts).
+	shakeWalk: {
+		kind: "cycle",
+		n: 6,
+		stride: 4.8,
+		pose: (i) => runPose(i / 6, "shakeWalk"),
 	},
 	carry: {
 		kind: "cycle",

@@ -158,6 +158,10 @@ export const KEPT = new Set([
 	"lastFtShooter",
 	"outOffMiss",
 	"interview",
+	// (A college game's chairs kept for its assistant coaches, and its
+	// handshake line - see handshake.ts.)
+	"kept",
+	"line",
 	// (The sim's own time for the trip in hand - see director's onTime.)
 	"shownClock",
 	"tempo",
@@ -654,6 +658,9 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 	};
 	if (b.interview) {
 		out.interview = b.interview;
+	}
+	if (b.line) {
+		out.line = b.line;
 	}
 	if (out.switchedFrom === undefined && b.switchedFrom !== undefined) {
 		out.switchedFrom = b.switchedFrom;

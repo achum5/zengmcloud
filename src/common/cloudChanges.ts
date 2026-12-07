@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1130,
+		date: "2026-12-07",
+		text: "College 3D games: after the final horn both teams now line up along the sideline in front of the scorer's table and walk past each other shaking hands, players first and the coaches at the back of each line. Each college bench also has three assistant coaches now, sitting at the end by the table, and they join the line behind the head coach. Pro games keep their dap-ups.",
+	},
+	{
 		n: 1129,
 		date: "2026-12-07",
 		text: "College: the Sportsbook is on the College side too, built like the pros' book. Every college game has a spread, moneyline, total and props off the Efficiency Ratings, and futures cover the national title, the Final Four, each conference's tournament and regular season, regular season win totals and the national awards. Each school has its own $1M wallet a season; you bet from the school you coach (following a school, you can see the lines but not bet).",
