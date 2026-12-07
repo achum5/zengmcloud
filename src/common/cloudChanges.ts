@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1149,
+		date: "2026-12-07",
+		text: "College tournament games are now played at neutral sites with real crowds. The national tournament goes to real host cities (the opening round in Dayton, the first weekend in pro arenas near the top seeds, then the regions, and the Final Four in a football dome with 70,000), conference tournaments go to a city near their schools, and November events have their own places. Attendance goes by the round and how big and how near the two schools are. In 3D the building, floor and boards belong to the event and its city, not either school: plain wood floor, no school banners, no color-out. Each school's fans sit at their own end and behind their bench, with neutral fans in between, and the box score says where the game was played. The Final Four's dome isn't built in 3D yet, so for now it plays in a big arena.",
+	},
+	{
 		n: 1148,
 		date: "2026-12-07",
 		text: "College Daily Schedule now knows what day it is. Before the college opener (or any night the pros play without college games), the next college night's games no longer show Watch and Sim, and that day isn't marked as today: it shows Sim to day instead, like a future day on the NBA side. Watch and Sim come back on the college games of the actual day. The college Play menu also only offers One day (live) when there are college games that day.",

@@ -8875,7 +8875,11 @@ const playbackOf = async (gid: number, playByPlay: any[]) => {
 	}
 	(out.initialBoxScore as any).arena =
 		then?.looks.arena ??
-		(await takeArenaLooks(boxScore.teams[0].tid, boxScore.season));
+		(await takeArenaLooks(
+			boxScore.teams[0].tid,
+			boxScore.season,
+			boxScore.site,
+		));
 	(out.initialBoxScore as any).scoreBug = await resolveScoreBug(
 		(await nationalBroadcastOf(boxScore))?.scoreBug ??
 			(await scoreBugOfGame(boxScore.teams)),

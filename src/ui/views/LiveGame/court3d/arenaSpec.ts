@@ -140,6 +140,21 @@ export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
 			? REAL[`${home?.abbrev}|${home?.region}`]
 			: undefined),
 	};
+	// A neutral floor's (see neutralSite.ts): grey seats, black chairs on
+	// the floor and few in either team's colors there, no dance team - the
+	// tournament's name on the baskets.
+	if (home?.neutral) {
+		spec.courtside.chair = SCHOOL_NEUTRAL.chair;
+		spec.courtside.homeShare = 0.12;
+		spec.stands = {
+			...spec.stands,
+			seat: SCHOOL_NEUTRAL.seat,
+			seatDark: SCHOOL_NEUTRAL.seatDark,
+			trim: SCHOOL_NEUTRAL.trim,
+		};
+		spec.entertainment = { dancers: 0, danceShare: 0 };
+		return spec;
+	}
 	if (home?.sid !== undefined) {
 		const own = home.own;
 		spec.courtside.chair = SCHOOL_NEUTRAL.chair;

@@ -41,6 +41,7 @@ import {
 import { confMainStart } from "./leaguePlay.ts";
 import { collegeShowcases, showcaseGames } from "./schedule.ts";
 import { finalPoll } from "./polls.ts";
+import { tournamentSite } from "./sites.ts";
 import {
 	getCollegeGame,
 	getCollegeSeasonTournaments,
@@ -1608,6 +1609,18 @@ const advanceRow = async (
 					kind: GAME_KIND[info.kind],
 					neutralSite: atHome ? undefined : true,
 				};
+				// Where it's played, and who came (sites.ts).
+				if (!atHome) {
+					const site = await tournamentSite(
+						row,
+						r,
+						rounds === row.series ? list.indexOf(m) : 0,
+						scheduleGame,
+					);
+					if (site) {
+						scheduleGame.site = site;
+					}
+				}
 				m.gids = [scheduleGame.gid];
 				await idb.cache.schedule.put(scheduleGame);
 				scheduled = true;

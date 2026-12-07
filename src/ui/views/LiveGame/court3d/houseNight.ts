@@ -14,6 +14,9 @@ export type HouseNight = {
 	// was kept: the crowd as it was then).
 	hype?: number;
 	playoffs?: boolean;
+	// The gate is who came, not who bought (a neutral floor's announced
+	// crowd - see neutralSite.ts): the hype says only how loud.
+	sold?: true;
 };
 
 // Even a sellout has a few seats empty; a gate unknown, a few more.
@@ -36,7 +39,7 @@ export const houseFill = (n?: HouseNight): number => {
 		n?.att !== undefined && n.capacity
 			? Math.min(SOLD_OUT, Math.max(FEWEST, n.att / n.capacity))
 			: GATE_UNKNOWN;
-	if (n?.hype === undefined) {
+	if (n?.hype === undefined || n.sold) {
 		return gate;
 	}
 	const cold = (1 - clamp01(n.hype)) ** 2;

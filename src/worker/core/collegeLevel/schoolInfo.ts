@@ -44,7 +44,14 @@ const SCHOOL_FIELDS = [
 	"arena",
 ] as const;
 
-const CONF_FIELDS = ["name", "abbrev", "tier", "imgURL", "tourney"] as const;
+const CONF_FIELDS = [
+	"name",
+	"abbrev",
+	"tier",
+	"imgURL",
+	"tourney",
+	"tourneySite",
+] as const;
 
 const BUILT_IN_CONF_ABBREVS = COLLEGE_CONFERENCES.map((conf) => conf.key);
 
@@ -104,7 +111,10 @@ export const applySchoolInfoTo = (
 		let changed = false;
 		for (const key of CONF_FIELDS) {
 			const value = entry[key];
-			if (value !== undefined && value !== conf[key]) {
+			if (
+				value !== undefined &&
+				JSON.stringify(value) !== JSON.stringify(conf[key])
+			) {
 				(conf as any)[key] = value;
 				changed = true;
 			}

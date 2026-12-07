@@ -736,7 +736,11 @@ export default defineView({
 			// on a replay that kept it, otherwise as of the game's season.
 			(out.initialBoxScore as any).arena =
 				arenaThen ??
-				(await takeArenaLooks(boxScore.teams[0].tid, boxScore.season));
+				(await takeArenaLooks(
+					boxScore.teams[0].tid,
+					boxScore.season,
+					boxScore.site,
+				));
 
 			// The college broadcast's lead-in (court3d/LeadIn.tsx).
 			if (collegeGame && __SPORT === "basketball") {

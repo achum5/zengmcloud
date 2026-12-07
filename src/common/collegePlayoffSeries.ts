@@ -62,6 +62,10 @@ export const collegePlayoffSlot = (
 	return EVENT_SLOT + (Number(bracket.id.split("-")[1]) || 0);
 };
 
+// An early-season event's place in its season's list (its row's slot).
+export const collegeEventSlot = (row: { season: number }) =>
+	((row.season - COLLEGE_PLAYOFF_SERIES_OFFSET) % PER_SEASON) - EVENT_SLOT;
+
 export type CollegePlayoffSeries = PlayoffSeries & {
 	college: CollegePlayoffInfo;
 };

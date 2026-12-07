@@ -50,6 +50,7 @@ import { addCollegeHeadToHead } from "./headToHead.ts";
 import { pickShotSpots } from "../../../common/shotSpots.ts";
 import { ratingsAtTipOff } from "../../util/courtRatings.ts";
 import { takeReplayLooks } from "../game/replayLooks.ts";
+import { siteOfGame } from "./sites.ts";
 import type { FrozenRatings } from "../../../common/types.ts";
 
 // College games run on the pro game engine. The college rules are swapped in
@@ -458,8 +459,10 @@ export const simCollegeGames = async (
 			}
 		}
 
-		// The two schools' records.
-		let att = 0;
+		// The two schools' records. (A game on a neutral floor: its site's
+		// crowd - sites.ts.)
+		const site = await siteOfGame(game);
+		let att = site?.crowd?.att ?? 0;
 		const records: {
 			won: number;
 			lost: number;
@@ -541,6 +544,9 @@ export const simCollegeGames = async (
 		const collegeGame = gameStats as CollegeGame;
 		collegeGame.kind = game.kind;
 		collegeGame.day = game.day;
+		if (site) {
+			collegeGame.site = site;
+		}
 		collegeGame.numPeriods = COLLEGE_RULES.numPeriods;
 		// (Its date when the pros are on the real calendar: otherwise it
 		// shows as the pro day it's played with - proDays.ts.)
@@ -605,6 +611,7 @@ export const simCollegeGames = async (
 					looks: await takeReplayLooks(
 						result.team.map((t) => t.id),
 						result.team.flatMap((t) => t.player.map((p) => p.id)),
+						site,
 					),
 					liveAt: Date.now(),
 					...(tipOff ? { ratings: tipOff } : {}),

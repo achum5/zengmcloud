@@ -368,8 +368,10 @@ export type RecapGame = {
 	runs?: RecapRuns;
 	// The night it was played ("YYYY-MM-DD"), on an NBA-calendar schedule.
 	date?: string;
-	// Played at a neutral site: no home city to put it in.
+	// Played at a neutral site: no home city to put it in - but the site's
+	// city, where it has one (a college tournament's, collegeLevel/sites.ts).
 	neutral?: true;
+	siteDateline?: string;
 	// The regular season's length in games, so an injury that outlasts it is
 	// "the rest of the season" and not "about 175 games".
 	seasonGames?: number;
@@ -1433,6 +1435,9 @@ export const getDayGamesForRecap = async ({
 			runs: allStar ? undefined : runsOf(game),
 			...(typeof game.date === "string" ? { date: game.date } : {}),
 			...(game.neutralSite ? { neutral: true as const } : {}),
+			...(game.site
+				? { siteDateline: townDateline(game.site.city, game.site.state ?? "") }
+				: {}),
 			seasonGames: allStar ? undefined : g.get("numGames"),
 			allStar: allStar ? allStarPayload() : undefined,
 			...(g.get("gender") === "female" ? { gender: "female" as const } : {}),
@@ -2259,6 +2264,9 @@ const createAutoRecapContext = async (season: number, games?: Game[]) => {
 			runs: allStar ? undefined : runsOf(game),
 			...(typeof game.date === "string" ? { date: game.date } : {}),
 			...(game.neutralSite ? { neutral: true as const } : {}),
+			...(game.site
+				? { siteDateline: townDateline(game.site.city, game.site.state ?? "") }
+				: {}),
 			seasonGames: allStar ? undefined : g.get("numGames"),
 			allStar: allStar ? allStarPayload() : undefined,
 			...(g.get("gender") === "female" ? { gender: "female" as const } : {}),

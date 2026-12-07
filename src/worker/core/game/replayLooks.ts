@@ -4,6 +4,7 @@ import { DEFAULT_TEAM_COLORS } from "../../../common/constants.ts";
 import type {
 	ArenaLooks,
 	BannerHonor,
+	GameSite,
 	ReplayLooks,
 	Team,
 	TeamSeason,
@@ -185,9 +186,21 @@ const honorsOf = async (
 export const takeArenaLooks = async (
 	tid: number,
 	season: number,
+	site?: GameSite,
 ): Promise<ArenaLooks | undefined> => {
 	if (tid < 0) {
 		return undefined;
+	}
+	// A neutral floor (a college tournament's, an event's): the site's
+	// building, its crowd, nobody's banners.
+	if (site) {
+		return {
+			capacity: site.seats,
+			...(site.crowd ? { hype: site.crowd.energy } : {}),
+			site,
+			titles: [],
+			retired: [],
+		};
 	}
 	try {
 		const looks: ArenaLooks = { titles: [], retired: [] };
@@ -307,6 +320,7 @@ export const takeArenaLooks = async (
 export const takeReplayLooks = async (
 	tids: number[],
 	pids: number[],
+	site?: GameSite,
 ): Promise<ReplayLooks> => {
 	const looks: ReplayLooks = { players: {}, teams: {} };
 	for (const pid of pids) {
@@ -362,7 +376,7 @@ export const takeReplayLooks = async (
 	}
 	// The first team is at home.
 	if (tids[0] !== undefined) {
-		looks.arena = await takeArenaLooks(tids[0], g.get("season"));
+		looks.arena = await takeArenaLooks(tids[0], g.get("season"), site);
 	}
 	return looks;
 };

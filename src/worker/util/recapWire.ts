@@ -1465,7 +1465,7 @@ export const wireOf = (game: RecapGame, story: string): Wire | undefined => {
 	}
 	return {
 		dateline: game.neutral
-			? undefined
+			? game.siteDateline
 			: (game.teams[0].dateline ?? datelineOf(game.teams[0].region)),
 		closing: parts.join("\n\n"),
 	};

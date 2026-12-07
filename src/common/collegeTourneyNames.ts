@@ -1,4 +1,5 @@
 import type { CollegeConf } from "./collegeTypes.ts";
+import type { GameSite } from "./types.ts";
 import {
 	REGION_NAMES,
 	REGIONS_DOWN,
@@ -32,7 +33,13 @@ export type CollegeTourneyNames = {
 	// The early-season events, the most prestigious first (the best schools
 	// go to the first): each made from next season's schedule on, with its
 	// size (the game's events are 4 or 8 schools) and when it's played.
-	events?: { name: string; size: 4 | 8; when?: CollegeEventWhen }[];
+	events?: {
+		name: string;
+		size: 4 | 8;
+		when?: CollegeEventWhen;
+		// Where it's played (common/collegeSites.ts).
+		site?: GameSite;
+	}[];
 	// Conference challenges, by the two conferences' keys (a built-in
 	// abbreviation or the file's key), in either order.
 	challenges?: { confs: [string, string]; name: string }[];
@@ -40,6 +47,25 @@ export type CollegeTourneyNames = {
 	// abbreviations), two games on a neutral floor the same night, the
 	// pairings in turn (collegeLevel/schedule.ts SHOWCASES, the game's own).
 	showcases?: CollegeShowcase[];
+	// The national tournament's sites, each round's (and the second one's
+	// semifinals and final): by season ("2027"), and in turn from the pool
+	// for the seasons not listed (common/collegeSites.ts).
+	sites?: {
+		seasons?: Record<string, NationalSites>;
+		pool?: NationalSites;
+	};
+};
+
+// A season's national tournament sites: its opening round's; its first
+// weekend's, the first half of them the first two nights' (each takes two
+// four-team groups); each region's, in the regions' order; its semifinals
+// and title game's; and the second tournament's last rounds'.
+export type NationalSites = {
+	opening?: GameSite[];
+	first?: GameSite[];
+	regional?: GameSite[];
+	final?: GameSite;
+	second?: GameSite;
 };
 
 export type CollegeShowcase = {
@@ -47,6 +73,8 @@ export type CollegeShowcase = {
 	schools: [string, string, string, string];
 	// The Tuesday of the second week, or the last Saturday before Christmas.
 	when: "nov" | "dec";
+	// Where, season by season in turn.
+	sites?: GameSite[];
 };
 
 export const TOURNEY_KEY_OF_KIND = {

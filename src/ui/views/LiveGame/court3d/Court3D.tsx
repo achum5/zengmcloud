@@ -113,6 +113,12 @@ const MESH_HEAD = MESH_KINDS.includes("head");
 // (see resolution.ts adjust): his points, skinned and set on the screen.
 const MESH_FIXED = 0.6;
 import { arenaSpecFor } from "./arenaSpec.ts";
+import {
+	type NeutralHost,
+	neutralBowlKey,
+	neutralHost,
+	siteOf,
+} from "./neutralSite.ts";
 import { makeJumbotron } from "./jumbotron.ts";
 import {
 	crowdFaces,
@@ -668,6 +674,10 @@ const paintBuilding = (
 	adPictures: Map<string, HTMLCanvasElement>,
 	gid: number | undefined,
 	fans: CrowdFace[] | undefined,
+	// A neutral floor's building (see neutralSite.ts): its boards, table
+	// staff, baskets and seats the event's - the teams keep their benches
+	// and their fans.
+	host?: NeutralHost,
 ) => {
 	const a = {
 		abbrev: away?.abbrev,
@@ -687,10 +697,12 @@ const paintBuilding = (
 		colors: home?.colors,
 	};
 	const table = paintTable(h, a);
+	// (Whose the building is.)
+	const b = host ?? h;
 	// The building's sponsors (see adsFor).
 	const ads = adsFor(
-		home?.abbrev ?? home?.name ?? "",
-		home?.colors,
+		host ? `site|${host.region}` : (home?.abbrev ?? home?.name ?? ""),
+		b.colors,
 		ownAds,
 		(url) => adPictures.get(url),
 	);
@@ -701,12 +713,14 @@ const paintBuilding = (
 		att: boxScore?.att,
 		capacity: building?.capacity,
 		hype: building?.hype,
+		...(host ? { sold: true as const } : {}),
 	};
 	const nobody = boxScore?.att === 0;
 	const seed = String(gid ?? 0);
-	const spec = arenaSpecFor(h);
-	// A playoff game: the home crowd's color-out (see paintStands).
-	const playoffs = !!boxScore?.playoffs;
+	const spec = arenaSpecFor(b);
+	// A playoff game: the home crowd's color-out (see paintStands) - not on
+	// a neutral floor.
+	const playoffs = !!boxScore?.playoffs && !host;
 	// Half of them, for when the seats are emptier (see seatsAt).
 	const sparse: HouseNight = {
 		att: 0.5 * houseFill({ ...crowd, playoffs }),
@@ -730,9 +744,9 @@ const paintBuilding = (
 			? { ...courtsideFor(h, a, spec, fans), fans: [] }
 			: courtsideFor(h, a, spec, fans),
 		scorersTable: nobody
-			? { ...scorersTableFor(h, fans), people: [] }
-			: scorersTableFor(h, fans),
-		stanchion: paintStanchionPanel(h, h?.colors?.[0] ?? "#8c1d40"),
+			? { ...scorersTableFor(b, fans), people: [] }
+			: scorersTableFor(b, fans),
+		stanchion: paintStanchionPanel(b, b?.colors?.[0] ?? "#8c1d40"),
 		crowd: () =>
 			(crowdPaint ??= {
 				stands: stands(0, crowd, undefined),
@@ -747,7 +761,7 @@ const paintBuilding = (
 					HTMLCanvasElement,
 				],
 			}),
-		boards: boardsWhenSeen(() => paintBoards(h, a, ads)),
+		boards: boardsWhenSeen(() => paintBoards(b, a, ads)),
 		stanchionAds: ads.map((ad) => paintStanchionAd(ad)),
 		tableTop: table.top,
 		tableFront: table.front,
@@ -862,6 +876,20 @@ const Court3D = ({
 		typeof home?.tid === "number" && isSchoolTid(home.tid)
 			? sidOfTid(home.tid)
 			: undefined;
+	// A neutral floor (a college tournament's, an event's - see
+	// neutralSite.ts): the building and its floor the event's, in its city,
+	// never the better seed's.
+	const site = siteOf(boxScore?.arena);
+	const host = useMemo(
+		() =>
+			site && typeof home?.tid === "number"
+				? neutralHost(home.tid, site)
+				: undefined,
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[gid, site?.city, site?.event, home?.tid],
+	);
+	// (Whose floor it is.)
+	const floorHome = host ?? home;
 
 	// The roster is fixed for the game - read it once.
 	const roster = useMemo(
@@ -1251,7 +1279,9 @@ const Court3D = ({
 	}, [awayLogo, homeLogo]);
 
 	// The team's own pictures for its arena ads, once loaded (see adsFor).
-	const ownAds: CourtStyle["arenaAds"] = home?.court?.arenaAds;
+	const ownAds: CourtStyle["arenaAds"] = host
+		? undefined
+		: home?.court?.arenaAds;
 	const adPictures = useAdPictures(ownAds);
 
 	// The building, painted once a game.
@@ -1272,7 +1302,8 @@ const Court3D = ({
 	}, []);
 
 	const paint = useMemo(
-		() => paintBuilding(away, home, boxScore, ownAds, adPictures, gid, fans),
+		() =>
+			paintBuilding(away, home, boxScore, ownAds, adPictures, gid, fans, host),
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[gid, fans, adPictures],
 	);
@@ -1374,17 +1405,19 @@ const Court3D = ({
 	// The bowl built in Blender, by its key (see below):
 	// (The home team's own building, if it is one of the real ones built -
 	// see bowlData.ts ARENA_BOWLS - or a school's, by its seats that night.)
-	const bowlKey = arenaBowlKey(
-		home,
-		season,
-		typeof home?.tid === "number" && isSchoolTid(home.tid)
-			? {
-					seats: boxScore?.arena?.capacity,
-					sid: schoolSid,
-					own: boxScore?.arena?.own,
-				}
-			: undefined,
-	);
+	const bowlKey = site
+		? neutralBowlKey(site)
+		: arenaBowlKey(
+				home,
+				season,
+				typeof home?.tid === "number" && isSchoolTid(home.tid)
+					? {
+							seats: boxScore?.arena?.capacity,
+							sid: schoolSid,
+							own: boxScore?.arena?.own,
+						}
+					: undefined,
+			);
 	// The board over center court, its screens painted as they come up -
 	// again once the logos are in. (Or, a building with its own boards,
 	// those - see bowlData.ts COLLEGE_BOWLS.)
@@ -1404,7 +1437,7 @@ const Court3D = ({
 				region: away?.region,
 				colors: away?.colors,
 			};
-			const spec = arenaSpecFor(h).jumbotron;
+			const spec = arenaSpecFor(host ?? h).jumbotron;
 			const board = collegeBuilding(bowlKey)?.board ?? spec.board;
 			// (Built in Blender, for the card: fetched now.)
 			if (gpuHere()) {
@@ -1416,10 +1449,11 @@ const Court3D = ({
 				{
 					home: h,
 					away: a,
+					...(host ? { host } : {}),
 					logos: crests,
 					ads: adsFor(
-						home?.abbrev ?? home?.name ?? "",
-						home?.colors,
+						host ? `site|${host.region}` : (home?.abbrev ?? home?.name ?? ""),
+						(host ?? home)?.colors,
 						ownAds,
 						(url) => adPictures.get(url),
 					),
@@ -1471,13 +1505,17 @@ const Court3D = ({
 				colors: away?.colors,
 			};
 			const seed = String(gid ?? 0);
-			const playoffs = !!boxScore?.playoffs;
 			const building: ArenaLooks | undefined = boxScore?.arena;
-			// How full and how loud, by the home team's hype (houseNight.ts).
+			// (A neutral floor: no color-out, its crowd's sides by section.)
+			const split = building?.site?.crowd?.fans;
+			const playoffs = !!boxScore?.playoffs && !host;
+			// How full and how loud, by the home team's hype (houseNight.ts) -
+			// or, on a neutral floor, by the night (its crowd as announced).
 			const night: HouseNight = {
 				att: boxScore?.att,
 				capacity: building?.capacity,
 				hype: building?.hype,
+				...(host ? { sold: true as const } : {}),
 			};
 			const looks = fanLooks(
 				h,
@@ -1486,7 +1524,10 @@ const Court3D = ({
 				fans,
 				playoffs,
 				houseEnergy({ ...night, playoffs }),
+				undefined,
+				!!host,
 			);
+			const spec = arenaSpecFor(host ?? h);
 			return {
 				data: bowlData,
 				crowd: seatCrowd(
@@ -1496,11 +1537,12 @@ const Court3D = ({
 					seed,
 					playoffs,
 					night,
+					host ? (split ?? [0.25, 0.2]) : undefined,
 				),
-				seatColor: arenaSpecFor(h).stands.seat,
-				seatDark: arenaSpecFor(h).stands.seatDark,
-				benchColor: arenaSpecFor(h).stands.bench,
-				trimColor: arenaSpecFor(h).stands.trim ?? h?.colors?.[0],
+				seatColor: spec.stands.seat,
+				seatDark: spec.stands.seatDark,
+				benchColor: spec.stands.bench,
+				trimColor: spec.stands.trim ?? h?.colors?.[0],
 			};
 		},
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1934,7 +1976,7 @@ const Court3D = ({
 				gid ?? 0,
 				away,
 				home,
-				undefined,
+				host ? arenaSpecFor(host) : undefined,
 				season,
 				gid !== undefined && isCollegeGid(gid),
 			),
@@ -2224,7 +2266,7 @@ const Court3D = ({
 	// carried on out, or the apron's color (see floorAround.ts).
 	const aroundRef = useRef<FloorAround | undefined>(undefined);
 	// (A floor picture is laid out once its shape is known: see useWideFloor.)
-	const floorWide = useWideFloor(home?.court?.floorImageURL || undefined);
+	const floorWide = useWideFloor(floorHome?.court?.floorImageURL || undefined);
 	useEffect(() => {
 		courtPicture.current = undefined;
 		aroundRef.current = undefined;
@@ -2248,8 +2290,8 @@ const Court3D = ({
 					courtPicture.current = pic;
 					aroundRef.current = floorAround(
 						FLOOR_EDGE,
-						home?.court?.apron || home?.colors?.[0] || DEFAULT_PAD,
-						home?.court?.floorImageURL ? pic : undefined,
+						floorHome?.court?.apron || floorHome?.colors?.[0] || DEFAULT_PAD,
+						floorHome?.court?.floorImageURL ? pic : undefined,
 					);
 				}
 				if (short) {
@@ -2272,9 +2314,9 @@ const Court3D = ({
 		};
 	}, [
 		gid,
-		home?.court,
-		home?.colors,
-		home?.imgURL,
+		floorHome?.court,
+		floorHome?.colors,
+		floorHome?.imgURL,
 		boxScore?.finals,
 		floorWide,
 	]);
@@ -2475,11 +2517,11 @@ const Court3D = ({
 		onLost?.();
 	}, [along?.fp, fp, onLost]);
 
-	const homePad = home?.colors?.[0] ?? DEFAULT_PAD;
+	const homePad = floorHome?.colors?.[0] ?? DEFAULT_PAD;
 	const lineColor: string =
-		home?.court?.floorImageURL && home.court.floorLines === "picture"
+		floorHome?.court?.floorImageURL && floorHome.court.floorLines === "picture"
 			? ""
-			: home?.court?.lines || "#f8f5f0";
+			: floorHome?.court?.lines || "#f8f5f0";
 	// A school's floor (or a practice gym's - see CourtTeam.collegeFloor):
 	// the college lines, and its color round the edges
 	// (see courtMarks.ts).
@@ -2487,8 +2529,8 @@ const Court3D = ({
 		!!home?.collegeFloor ||
 		(typeof home?.tid === "number" && isSchoolTid(home.tid));
 	const apron: string =
-		home?.court?.apron ||
-		(collegeLines ? schoolCourtColors(home?.colors)?.apron : undefined) ||
+		floorHome?.court?.apron ||
+		(collegeLines ? schoolCourtColors(floorHome?.colors)?.apron : undefined) ||
 		homePad;
 	const warmups = useMemo(
 		(): [string, string] => [
@@ -4002,7 +4044,7 @@ const Court3D = ({
 			>
 				<LiveCourt
 					scene={undefined}
-					teams={[away, home]}
+					teams={[away, floorHome]}
 					finals={!!boxScore?.finals}
 					season={season}
 					sceneMs={undefined}

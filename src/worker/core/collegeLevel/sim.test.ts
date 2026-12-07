@@ -156,3 +156,60 @@ test("each school's head-to-head records: regular season and postseason apart", 
 	assert.strictEqual(stats0.gp, 3);
 	assert.strictEqual(stats0.pts, regular.pts + post.pts);
 });
+
+test("a game on a neutral floor: played at its site, its crowd the box score's", async () => {
+	resetG();
+	const season = 2016;
+	g.setWithoutSavingToDB("season", season);
+	const players = [];
+	let pid = 0;
+	for (const sid of [0, 1, 2, 3]) {
+		for (let i = 0; i < 13; i++) {
+			const p: any = player.generate(PLAYER.COLLEGE, 19, season + 2, false, 0, {
+				firstName: "A",
+				lastName: `B${pid}`,
+			} as any);
+			await player.develop(p, 0);
+			p.pid = pid;
+			pid += 1;
+			p.school = { sid, year0: season };
+			placeCollegePlayer(p, season);
+			players.push(p);
+		}
+	}
+	await resetCache({ players });
+	const site = {
+		city: "Pittsburgh",
+		state: "PA",
+		seats: 19000,
+		event: "National Tournament",
+		crowd: { att: 17321, fans: [0.3, 0.2] as [number, number], energy: 0.8 },
+	};
+	await simCollegeGames([
+		{
+			gid: 1,
+			day: 1,
+			homeTid: schoolTid(0),
+			awayTid: schoolTid(1),
+			kind: "ncaa",
+			neutralSite: true,
+			site,
+		},
+		// (One scheduled before games had sites: given one now.)
+		{
+			gid: 2,
+			day: 1,
+			homeTid: schoolTid(2),
+			awayTid: schoolTid(3),
+			kind: "confTourney",
+			neutralSite: true,
+		},
+	]);
+	const placed = await idb.cache.games.get(1);
+	assert.deepEqual(placed!.site, site);
+	assert.strictEqual(placed!.att, 17321);
+	const unplaced = await idb.cache.games.get(2);
+	assert.isString(unplaced!.site?.city);
+	assert.isAbove(unplaced!.att, 0);
+	assert.strictEqual(unplaced!.att, unplaced!.site!.crowd!.att);
+});

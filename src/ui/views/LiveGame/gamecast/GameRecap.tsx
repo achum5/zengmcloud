@@ -31,6 +31,7 @@ import { teamsInDisplayOrder } from "../../../util/boxScoreDisplayOrder.ts";
 import { roundHalf } from "../../../../common/getGameSpread.ts";
 import { formatGameDate } from "../../../../common/calendarDates.ts";
 import type { GamecastInfo } from "../../../../worker/views/liveGameInfo.ts";
+import { siteLine } from "../../../../common/collegeSites.ts";
 import {
 	Leaders,
 	AllPlays,
@@ -1128,7 +1129,12 @@ const GameInfo = ({ boxScore }: { boxScore: any }) => {
 							<td>{helpers.numberWithCommas(boxScore.att)}</td>
 						</tr>
 					) : null}
-					{boxScore.neutralSite ? (
+					{boxScore.site ? (
+						<tr>
+							<td>Site</td>
+							<td>{siteLine(boxScore.site)}</td>
+						</tr>
+					) : boxScore.neutralSite ? (
 						<tr>
 							<td colSpan={2}>Played at a neutral site</td>
 						</tr>

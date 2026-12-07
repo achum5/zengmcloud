@@ -13,6 +13,7 @@ import type {
 } from "./collegeBudget.ts";
 import type {
 	Game,
+	GameSite,
 	SchoolArena,
 	ScheduleGame,
 	Team,
@@ -31,6 +32,9 @@ export type CollegeConf = {
 	// Its tournament's name, if not "<name> Tournament" (a School Info
 	// file's, common/collegeTourneyNames.ts).
 	tourney?: string;
+	// Where its tournament's neutral rounds are played (a School Info file's;
+	// else the game picks a city - common/collegeSites.ts).
+	tourneySite?: GameSite;
 	// Added by a School Info file: its key there, so pressing Apply School
 	// Info again finds it.
 	key?: string;

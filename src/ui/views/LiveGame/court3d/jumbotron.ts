@@ -618,6 +618,9 @@ const burst = (
 export type JumboTeams = {
 	home: ArenaTeam | undefined;
 	away: ArenaTeam | undefined;
+	// A neutral floor's building (see neutralSite.ts): its screens the
+	// event's, in its city, between the score - never a side's cheers.
+	host?: ArenaTeam;
 	// [road, home], once loaded.
 	logos: [HTMLCanvasElement?, HTMLCanvasElement?];
 	ads: ArenaAd[];
@@ -883,6 +886,26 @@ export const paintMainOn = (
 		}
 		screen = "name";
 		alt = true;
+	}
+	if (teams.host && (screen !== "name" || alt || !live?.score)) {
+		const c = colorsOf(teams.host, "#14233d");
+		streaks(ctx, w, h, c, 3);
+		const city = (teams.host.region || "").toUpperCase();
+		if (city) {
+			fitText(ctx, city, w / 2, h * 0.3, h * 0.17, w * 0.66, c.accent);
+		}
+		// (Kept in from the edges: a long name, and boards whose screens
+		// wrap round a corner.)
+		fitText(
+			ctx,
+			(teams.host.name || "").toUpperCase(),
+			w / 2,
+			h * 0.58,
+			h * 0.24,
+			w * 0.66,
+			inkOn(c.main),
+		);
+		return;
 	}
 	switch (screen) {
 		case "name": {
@@ -1275,7 +1298,8 @@ const picture = (
 	ribbon: HTMLCanvasElement,
 ): HTMLCanvasElement => {
 	const s = j.shape;
-	const home = colorsOf(j.teams.home, "#8c1d40");
+	// (The building's colors: a neutral floor's its own.)
+	const home = colorsOf(j.teams.host ?? j.teams.home, "#8c1d40");
 	switch (kind) {
 		case "ribbon":
 			return ribbon;
@@ -1307,8 +1331,8 @@ const picture = (
 					s.cornerW * MAIN_PX,
 					s.mainH * MAIN_PX,
 					home,
-					j.teams.home,
-					j.teams.logos[1],
+					j.teams.host ?? j.teams.home,
+					j.teams.host ? undefined : j.teams.logos[1],
 				),
 			);
 	}
@@ -1342,8 +1366,8 @@ export const boardPicture = (
 	live: JumboLive | undefined,
 	ribbon: HTMLCanvasElement | undefined,
 ): BoardPic => {
-	const home = colorsOf(j.teams.home, "#8c1d40");
-	const logo = j.teams.logos[1];
+	const home = colorsOf(j.teams.host ?? j.teams.home, "#8c1d40");
+	const logo = j.teams.host ? undefined : j.teams.logos[1];
 	switch (name) {
 		case "mainLong":
 		case "mainEnd":
@@ -1389,7 +1413,14 @@ export const boardPicture = (
 			return {
 				key: `cornerMain|${!!logo}`,
 				paint: (ctx, w, h) =>
-					paintCornerMainOn(ctx, w, h, home, j.teams.home, logo),
+					paintCornerMainOn(
+						ctx,
+						w,
+						h,
+						home,
+						j.teams.host ?? j.teams.home,
+						logo,
+					),
 			};
 		case "topSide":
 			return {

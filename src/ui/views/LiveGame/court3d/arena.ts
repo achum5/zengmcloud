@@ -88,6 +88,9 @@ export type ArenaTeam = {
 	name?: string;
 	region?: string;
 	colors?: [string, string, string];
+	// A neutral floor's building (see neutralSite.ts): the event's, in its
+	// city - its boards never cheer for either side.
+	neutral?: true;
 };
 
 // A flat picture in the world: its top-left corner, how far one of its px
@@ -2837,6 +2840,10 @@ const paintScreen = (
 		ctx.fillText(t, x, h * 0.53);
 	};
 	const ad = adOf(screen, ads);
+	// (A neutral floor's boards: the event and its city, and the sponsors.)
+	if (home?.neutral && !screen.startsWith("ad")) {
+		screen = "name";
+	}
 	if (screen.startsWith("ad")) {
 		panels(adFt, (_i, x, sw) => {
 			if (ad) {

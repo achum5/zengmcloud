@@ -15,6 +15,7 @@ import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { BoxScore } from "./BoxScore.tsx";
 import { GameCharts } from "./GameCharts.basketball.tsx";
 import { range } from "../../common/utils.ts";
+import { siteLine } from "../../common/collegeSites.ts";
 import getWinner from "../../common/getWinner.ts";
 import { OverlayTrigger, Popover } from "react-bootstrap";
 import Note from "../views/Player/Note.tsx";
@@ -1450,7 +1451,12 @@ export const BoxScoreWrapper = ({
 			/>
 			<GameCharts boxScore={boxScore} live={live} />
 			Attendance: {helpers.numberWithCommas(boxScore.att)}
-			{boxScore.neutralSite ? (
+			{boxScore.site ? (
+				<>
+					<br />
+					Played at {siteLine(boxScore.site)}
+				</>
+			) : boxScore.neutralSite ? (
 				<>
 					<br />
 					Played at a neutral site

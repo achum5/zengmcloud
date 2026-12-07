@@ -87,6 +87,10 @@ export type FanLook = {
 	// In the visitors' colors: up for their team's big plays, not the home
 	// team's (see scene.ts roadAt).
 	roadFan?: boolean;
+	// On a neutral floor, for neither side: those who get up at all go with
+	// the underdog (the lower seed, the visitors - see scene.ts roadAt), as
+	// a tournament's neutral crowd does.
+	neutralFan?: boolean;
 	kid: boolean;
 	claps: boolean;
 	fan: Omit<Fan, "x" | "yb" | "arms" | "holding" | "fist">;
@@ -120,6 +124,9 @@ export const fanLooks = (
 	// its fans on their phones.
 	energy?: number,
 	n = POOL,
+	// A neutral floor (see neutralSite.ts): the fans a third each - the home
+	// side's, the visitors', and neutrals - for seatCrowd to sit by section.
+	neutral = false,
 ): FanLook[] => {
 	const rng = makeCourtRng(`bowl-fans|${seed}`);
 	// (Who of the rest is on his phone tonight, decided apart.)
@@ -135,24 +142,40 @@ export const fanLooks = (
 	const out: FanLook[] = [];
 	for (let i = 0; i < n; i++) {
 		const r = rng();
+		// (On a neutral floor, which third he is in decides whose he is: in
+		// his team's colors, most in the first of them.)
+		const third = neutral ? Math.floor((3 * i) / n) : -1;
 		const picked =
-			r < 0.26
-				? homeC[0]!
-				: r < 0.36
-					? homeC[1]!
-					: r < 0.41
+			third === 0
+				? r < 0.68
+					? homeC[0]!
+					: homeC[1]!
+				: third === 1
+					? r < 0.68
 						? awayC[0]!
-						: clothes(rng());
+						: awayC[1]!
+					: third === 2
+						? clothes(rng())
+						: r < 0.26
+							? homeC[0]!
+							: r < 0.36
+								? homeC[1]!
+								: r < 0.41
+									? awayC[0]!
+									: clothes(rng());
 		const inShirt = !!shirts && outRng() < COLOR_OUT_SHARE;
 		const color = inShirt ? shirts[i < n / 2 ? 0 : 1]! : picked;
-		const homeFan = inShirt || color === homeC[0] || color === homeC[1];
+		const homeFan = neutral
+			? third === 0
+			: inShirt || color === homeC[0] || color === homeC[1];
+		const awayFan = neutral && third === 1;
 		const kid = rng() < 0.05;
 		const face =
 			faces && faces.length > 0
 				? faces[Math.floor(rng() * faces.length)]!
 				: undefined;
 		const own = SKINS[Math.floor(rng() * SKINS.length)]!;
-		const jersey = homeFan && rng() < JERSEY_SHARE;
+		const jersey = (homeFan || awayFan) && rng() < JERSEY_SHARE;
 		const number = Math.floor(rng() * 40);
 		const jacket =
 			!jersey && rng() < 0.16 && !playoffs
@@ -169,10 +192,12 @@ export const fanLooks = (
 		const phone =
 			anyway || (!fist && morePhones > 0 && phoneRng() < morePhones);
 		const towel =
-			homeFan && rng() < 0.35
+			(homeFan || awayFan) && rng() < 0.35
 				? rng() < 0.5
 					? "#f4f4f4"
-					: homeC[0]!
+					: awayFan
+						? awayC[0]!
+						: homeC[0]!
 				: undefined;
 		const coat = jacket && jacket !== color ? jacket : undefined;
 		const female = face?.female ?? realRng() < 0.35;
@@ -188,8 +213,11 @@ export const fanLooks = (
 		const hair = fanHair(realRng(), female, kid);
 		const shoes = FAN_SHOES[Math.floor(realRng() * FAN_SHOES.length)]!;
 		// (A jersey's trim in the team's other color; anybody else's white.)
-		const trim =
-			color === homeC[0]
+		const trim = awayFan
+			? color === awayC[0]
+				? awayC[1]!
+				: awayC[0]!
+			: color === homeC[0]
 				? homeC[1]!
 				: color === homeC[1]
 					? homeC[0]!
@@ -199,7 +227,10 @@ export const fanLooks = (
 		out.push({
 			color,
 			homeFan,
-			...(!homeFan && !inShirt && color === awayC[0] ? { roadFan: true } : {}),
+			...(awayFan || (!neutral && !homeFan && !inShirt && color === awayC[0])
+				? { roadFan: true }
+				: {}),
+			...(third === 2 ? { neutralFan: true } : {}),
 			kid,
 			claps: homeFan && rng() < CLAP_SHARE,
 			phone,
@@ -373,6 +404,11 @@ export const seatCrowd = (
 	// How many came, of how many it seats - a full house if unknown - and
 	// the home team's hype (see houseNight.ts).
 	crowd?: HouseNight,
+	// A neutral floor (see neutralSite.ts, fanLooks): each side's share of
+	// the crowd [home, visitors], sat by section - the home side's at the
+	// right end and its half (its bench's), the visitors' at the left, the
+	// neutrals between and among them.
+	split?: [number, number],
 ): SeatedCrowd => {
 	const rng = makeCourtRng(`bowl-seats|${seed}`);
 	// (How loud the home team's hype has it, and who of those who clap
@@ -394,9 +430,11 @@ export const seatCrowd = (
 		// it, the next section over in its other (see fanLooks).
 		const section =
 			stands === 0 ? Math.floor((x + 13) / 26) : Math.floor((y + 12) / 25);
-		const who = playoffs
-			? (((section % 2) + 2) % 2) * half + Math.floor(rng() * half)
-			: Math.floor(rng() * pool.n);
+		const who = split
+			? neutralWho(x, split, rng, pool.n)
+			: playoffs
+				? (((section % 2) + 2) % 2) * half + Math.floor(rng() * half)
+				: Math.floor(rng() * pool.n);
 		const look = looks[who]!;
 		// The best seats taken first - low and near half court - and the
 		// rest scattered up the upper deck. (With the hype known, the empty
@@ -418,7 +456,8 @@ export const seatCrowd = (
 		seat[j * 4] = who;
 		seat[j * 4 + 1] = Math.round(Math.min(1, want / WANT_MAX) * KEEP);
 		seat[j * 4 + 2] = rise >= 1 ? KEEP : Math.floor(rise * (KEEP - 1));
-		seat[j * 4 + 3] = stands | (claps ? 4 : 0) | (look.roadFan ? 8 : 0);
+		seat[j * 4 + 3] =
+			stands | (claps ? 4 : 0) | (look.roadFan || look.neutralFan ? 8 : 0);
 	}
 	const wants = new Uint16Array(n);
 	for (let j = 0; j < n; j++) {
@@ -428,6 +467,31 @@ export const seatCrowd = (
 	// (Nobody at all, where nobody came: the building with no game on in it
 	// - see teamDay/shootaroundScene.ts.)
 	return { pool, seat, wants, fill: houseFill(night) };
+};
+
+// Who sits at `x` on a neutral floor (fanLooks' thirds): a side's fans
+// thickest at its end (that end's stands mostly its, the side's share
+// doubled, a few of the other's among them), even at half court.
+const NEUTRAL_MOST = 0.92;
+const neutralWho = (
+	x: number,
+	split: [number, number],
+	rng: () => number,
+	n: number,
+) => {
+	const along = (x - COURT_W / 2) / (COURT_W / 2);
+	const lean = 0.08 + 0.84 * Math.min(1, Math.max(0, 0.5 + 0.8 * along));
+	let home = 2 * split[0] * lean;
+	let road = 2 * split[1] * (1 - lean);
+	if (home + road > NEUTRAL_MOST) {
+		const k = NEUTRAL_MOST / (home + road);
+		home *= k;
+		road *= k;
+	}
+	const r = rng();
+	const third = r < home ? 0 : r < home + road ? 1 : 2;
+	const size = Math.floor(n / 3);
+	return Math.min(n - 1, third * size + Math.floor(rng() * size));
 };
 
 // The want a fan needs to be in his seat, with this share of the house

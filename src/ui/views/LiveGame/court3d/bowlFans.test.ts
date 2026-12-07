@@ -382,3 +382,74 @@ describe("the people rendered in Blender", () => {
 		assert.isTrue(looks.some((l) => l.towel));
 	});
 });
+
+describe("a neutral floor's crowd (a college tournament's)", () => {
+	test("each school's fans at its own end, neutrals between, no color-out", async () => {
+		const b = await bowl();
+		const looks = fanLooks(
+			HOME,
+			AWAY,
+			"neutral",
+			undefined,
+			false,
+			0.8,
+			undefined,
+			true,
+		);
+		const third = looks.length / 3;
+		// The thirds: the home side's, the visitors', and neutrals.
+		for (const [i, l] of looks.entries()) {
+			if (i < third) {
+				assert.isTrue(l.homeFan);
+				assert.include(HOME.colors.slice(0, 2), l.color);
+			} else if (i < 2 * third) {
+				assert.isTrue(l.roadFan);
+				assert.include(AWAY.colors.slice(0, 2), l.color);
+			} else {
+				assert.isTrue(l.neutralFan);
+				assert.isFalse(l.homeFan);
+			}
+		}
+		// The visitors' fans in jerseys and with towels too.
+		assert.isTrue(
+			looks.slice(third, 2 * third).some((l) => l.fan.number !== undefined),
+		);
+		const c = seatCrowd(
+			b,
+			looks,
+			pool(looks.length),
+			"neutral",
+			false,
+			{ att: 15000, capacity: 18000, hype: 0.8, sold: true },
+			[0.3, 0.25],
+		);
+		// By end: the home side's at the right (its bench's end), the
+		// visitors' at the left.
+		const ends = [
+			{ home: 0, road: 0, n: 0 },
+			{ home: 0, road: 0, n: 0 },
+		];
+		for (let j = 0; j < b.seats; j++) {
+			const flags = c.seat[j * 4 + 3]!;
+			const stands = flags & 3;
+			if (stands === 0) {
+				continue;
+			}
+			const who = c.seat[j * 4]!;
+			const e = ends[stands - 1]!;
+			e.n += 1;
+			if (who < third) {
+				e.home += 1;
+			} else if (who < 2 * third) {
+				e.road += 1;
+			}
+			// Visitors and neutrals both go by the visitors' crowd.
+			assert.strictEqual((flags & 8) !== 0, who >= third);
+		}
+		assert.isAbove(ends[1]!.home / ends[1]!.n, 0.45);
+		assert.isBelow(ends[1]!.road / ends[1]!.n, 0.15);
+		assert.isAbove(ends[0]!.road / ends[0]!.n, 0.35);
+		assert.isBelow(ends[0]!.home / ends[0]!.n, 0.15);
+		assert.closeTo(c.fill, 15000 / 18000, 1e-9);
+	});
+});

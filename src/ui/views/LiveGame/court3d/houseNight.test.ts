@@ -41,3 +41,16 @@ describe("the home crowd by its team's hype", () => {
 		assert.isAtLeast(houseEnergy({ hype: 0, playoffs: true })!, 0.6);
 	});
 });
+
+describe("a neutral floor's crowd", () => {
+	test("is as many as came, however loud", () => {
+		const night = {
+			att: 9000,
+			capacity: 18000,
+			hype: 0.1,
+			sold: true as const,
+		};
+		assert.closeTo(houseFill(night), 0.5, 1e-9);
+		assert.closeTo(houseEnergy(night)!, 0.1, 1e-9);
+	});
+});

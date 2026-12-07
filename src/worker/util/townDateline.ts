@@ -107,5 +107,10 @@ export const townDateline = (city: string, state: string): string => {
 		return town;
 	}
 	const abbrev = AP_STATES[st];
-	return abbrev ? `${town}, ${abbrev}` : town;
+	// (Abroad: the country as it's written, "PARADISE ISLAND, Bahamas".)
+	return abbrev
+		? `${town}, ${abbrev}`
+		: st.length > 2
+			? `${town}, ${state.trim()}`
+			: town;
 };

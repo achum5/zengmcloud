@@ -596,6 +596,9 @@ export type Game = {
 		sPts?: number;
 	};
 	neutralSite?: boolean;
+	// Where a game on a neutral floor was played (see GameSite): a college
+	// tournament's, an event's.
+	site?: GameSite;
 	note?: string;
 	noteBool?: 1; // Keep in sync with note - for indexing
 	// A "Day in the League" AI recap for the whole league day. Stored on the
@@ -795,8 +798,38 @@ export type SchoolArena = {
 	trim?: string;
 };
 
+// A NEUTRAL FLOOR: where a game neither team is at home for is played (the
+// college level's tournaments and events - collegeLevel/sites.ts). Its city;
+// its building's name (a School Info file's only - the game's own name none);
+// its seats; what kind of building it is; and, once played, who was there.
+export type GameSite = {
+	city: string;
+	// Two-letter state, or a country.
+	state?: string;
+	arena?: string;
+	seats: number;
+	latitude?: number;
+	longitude?: number;
+	// A football dome (the national semifinals), an arena, a gym, a hotel
+	// ballroom (some November events).
+	kind?: "arena" | "dome" | "gym" | "ballroom";
+	// One of the game's 3D buildings (court3d/bowlData.ts) to draw it as, if
+	// not the one its seats give it.
+	building?: string;
+	// What's played there, for its boards and floor (a tournament's name,
+	// an event's): kept with a game's site, not a file's.
+	event?: string;
+	// The crowd that night: each side's share of it in its colors (in the
+	// box score's order, home side first), and how loud the building is (0
+	// to 1, as a home team's hype - see court3d/houseNight.ts).
+	crowd?: { att: number; fans: [number, number]; energy: number };
+};
+
 export type ArenaLooks = {
 	capacity?: number;
+	// A neutral floor's building (see GameSite): where, and the crowd that
+	// night - no home team's banners, seats or name in it.
+	site?: GameSite;
 	// A school's own building (School Info), if it has one.
 	own?: SchoolArena;
 	// The home team's hype that night (0 to 1): how full the seats are and
@@ -3595,6 +3628,8 @@ export type ScheduleGameWithoutKey = {
 	homeTid: number;
 	forceWin?: number | "tie"; // either awayTid or homeTid, if defined
 	finals?: boolean; // Used for easily checking neutralSite "finals" setting
+	// Where a game on a neutral floor is played (college: see GameSite).
+	site?: GameSite;
 	day: number; // In the playoffs the values are kind of weird
 	// The night it's played ("YYYY-MM-DD"), on a calendar schedule. Absent on
 	// classic numbered days.
@@ -4875,6 +4910,27 @@ const collegeTourneyRoundsSchema = z.object({
 	event: z.array(z.string()).exactOptional(),
 });
 
+// A neutral floor in a School Info file (see GameSite): where a
+// tournament's round, a conference's tournament or an event is played.
+const collegeSiteSchema = z.object({
+	city: z.string(),
+	state: z.string().exactOptional(),
+	arena: z.string().exactOptional(),
+	seats: z.number().int().positive(),
+	latitude: z.number().min(-90).max(90).exactOptional(),
+	longitude: z.number().min(-180).max(180).exactOptional(),
+	kind: z.enum(["arena", "dome", "gym", "ballroom"]).exactOptional(),
+	building: z.string().exactOptional(),
+});
+// Each round's sites (common/collegeSites.ts NationalSites).
+const collegeNationalSitesSchema = z.object({
+	opening: z.array(collegeSiteSchema).exactOptional(),
+	first: z.array(collegeSiteSchema).exactOptional(),
+	regional: z.array(collegeSiteSchema).exactOptional(),
+	final: collegeSiteSchema.exactOptional(),
+	second: collegeSiteSchema.exactOptional(),
+});
+
 export const realSchoolInfoSchema = z.object({
 	schools: z
 		.record(
@@ -4932,8 +4988,9 @@ export const realSchoolInfoSchema = z.object({
 					.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)])
 					.exactOptional(),
 				imgURL: z.string().exactOptional(),
-				// Its tournament's name.
+				// Its tournament's name, and where it's played.
 				tourney: z.string().exactOptional(),
+				tourneySite: collegeSiteSchema.exactOptional(),
 			}),
 		)
 		.exactOptional(),
@@ -4961,6 +5018,7 @@ export const realSchoolInfoSchema = z.object({
 						name: z.string(),
 						size: z.union([z.literal(4), z.literal(8)]),
 						when: z.enum(["early", "feast", "xmas"]).exactOptional(),
+						site: collegeSiteSchema.exactOptional(),
 					}),
 				)
 				.exactOptional(),
@@ -4978,8 +5036,21 @@ export const realSchoolInfoSchema = z.object({
 						name: z.string(),
 						schools: z.tuple([z.string(), z.string(), z.string(), z.string()]),
 						when: z.enum(["nov", "dec"]),
+						// Where, season by season in turn.
+						sites: z.array(collegeSiteSchema).exactOptional(),
 					}),
 				)
+				.exactOptional(),
+			// The national tournament's sites (and the second one's last
+			// rounds'): by season ("2027"), and for the seasons not listed, in
+			// turn from the pool.
+			sites: z
+				.object({
+					seasons: z
+						.record(z.string(), collegeNationalSitesSchema)
+						.exactOptional(),
+					pool: collegeNationalSitesSchema.exactOptional(),
+				})
 				.exactOptional(),
 		})
 		.exactOptional(),
