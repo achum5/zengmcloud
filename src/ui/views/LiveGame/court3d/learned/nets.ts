@@ -141,6 +141,11 @@ export type Settings = {
 	// scaled, 1 if unsaid.)
 	mateW?: number;
 	mateScale?: number;
+	// (How hard a defender off the ball is kept as far from the man with it
+	// as NBA help were - helpRoom.ts; HELP_W if unsaid, 0 off - and his floor
+	// scaled, HELP_SCALE if unsaid.)
+	helpW?: number;
+	helpScale?: number;
 	onBallBand?: number;
 	// (And how hard the defender nearest the way to the rim is kept to it -
 	// onBall.ts LINE_W; 0 off.)

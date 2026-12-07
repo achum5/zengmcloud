@@ -42,6 +42,15 @@ import {
 	mateFloor,
 } from "./mateRoom.ts";
 import {
+	HELP_RIM,
+	HELP_SCALE,
+	HELP_SHOT,
+	HELP_SHOT_R,
+	HELP_W,
+	helpClass,
+	helpFloor,
+} from "./helpRoom.ts";
+import {
 	type Nets,
 	formLogits,
 	moverLogits,
@@ -759,6 +768,9 @@ export const playLearned = (
 	// stream, so the rest play as they did.)
 	const mateRng = rngOf((seed ^ 0x27d4eb2f) >>> 0);
 	const mateU = Array.from({ length: 10 }, () => mateRng.normal());
+	// (And each helper's for his from it: helpRoom.ts.)
+	const helpRng = rngOf((seed ^ 0x165667b1) >>> 0);
+	const helpU = Array.from({ length: 10 }, () => helpRng.normal());
 	const onShooter = r.on ?? -1;
 	const onTo = r.onTo ?? r.shooter;
 	const onAt = r.onAt;
@@ -2185,6 +2197,58 @@ export const playLearned = (
 					if (Math.hypot(x0 - hx, y0 - hy) < fl + cfg.vmax * 0.4) {
 						cH = AHEAD;
 						cW = mtW;
+						cA = fl;
+						cB = Infinity;
+						cX = wayAt(holder, t + cH, 0);
+						cY = wayAt(holder, t + cH, 1);
+					}
+				}
+			}
+			// HELP STAYS HOME (helpRoom.ts): a defender off the ball no nearer
+			// the man with it 0.4 s on than his own share of NBA help were,
+			// for how far his own man is from him - till the man with it goes
+			// up in close.
+			const hpW = cfg.helpW ?? HELP_W;
+			if (
+				cH === 0 &&
+				hpW > 0 &&
+				!off[i] &&
+				holder >= 0 &&
+				i !== S.MU[t * 10 + holder] &&
+				!(
+					holder === shooter &&
+					toRel <= HELP_SHOT &&
+					Math.hypot(S.spot[0] - RIM_X, S.spot[1] - RIM_Y) < HELP_SHOT_R
+				)
+			) {
+				const hx = gen[(t * 10 + holder) * 2]!;
+				const hy = gen[(t * 10 + holder) * 2 + 1]!;
+				const hr = Math.hypot(hx - RIM_X, hy - RIM_Y);
+				if (hr >= HELP_RIM[0]! && hr < HELP_RIM.at(-1)!) {
+					const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+					helpU[i] =
+						keepU * helpU[i]! + Math.sqrt(1 - keepU * keepU) * helpRng.normal();
+					const m = S.MU[t * 10 + i]!;
+					const fl =
+						(cfg.helpScale ?? HELP_SCALE) *
+						helpFloor(
+							helpClass(hr),
+							(Math.hypot(
+								gen[(Math.max(0, t - 2) * 10 + holder) * 2]! - RIM_X,
+								gen[(Math.max(0, t - 2) * 10 + holder) * 2 + 1]! - RIM_Y,
+							) -
+								hr) /
+								0.2,
+							Math.hypot(
+								gen[(t * 10 + m) * 2]! - hx,
+								gen[(t * 10 + m) * 2 + 1]! - hy,
+							),
+							normalCdf(helpU[i]!),
+						);
+					// (Only if he could be inside it by then.)
+					if (Math.hypot(x0 - hx, y0 - hy) < fl + cfg.vmax * 0.4) {
+						cH = AHEAD;
+						cW = hpW;
 						cA = fl;
 						cB = Infinity;
 						cX = wayAt(holder, t + cH, 0);

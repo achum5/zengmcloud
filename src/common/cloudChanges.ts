@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1189,
+		date: "2026-12-07",
+		text: "3D games: help defenders stop sagging onto the man with the ball. They stay between their own man and the ball the way NBA help does in real tracking, and only collapse when he drives or goes up in close. With the ball 8-15 ft from the rim, a second defender on him went from 48% of the time to 33% (NBA 26%), so you see far fewer phantom double teams that leave a man wide open.",
+	},
+	{
 		n: 1188,
 		date: "2026-12-07",
 		text: "College in a real players league: real draft prospects now play at their real colleges (Cameron Boozer at Duke, AJ Dybantsa at BYU), placed before the rest of the rosters are made so every roster is still its usual size. The real draft classes stay real: each real prospect plays college ball until his real draft year, then the whole class goes to that draft. A league that already has its schools gets them when its first college season starts. Loading a league file with college no longer turns every school's players into free agents.",
