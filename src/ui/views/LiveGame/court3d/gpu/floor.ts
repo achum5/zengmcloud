@@ -2,7 +2,7 @@ import { BOWL_FAR, BOWL_NEAR } from "../bowlData.ts";
 import { depthOf, project, type Camera } from "../camera.ts";
 import { courtLineOutlines } from "../courtLines.ts";
 import type { Pt3 } from "../geometry.ts";
-import { drawable, paintedSize, sentToCard } from "../letGo.ts";
+import { drawable, onCard, paintedSize, sentToCard } from "../letGo.ts";
 import type { Painter } from "../painter.ts";
 import type { FrameItem } from "../scene.ts";
 import { attrib, buffer, compile, css, type Prog } from "./gl.ts";
@@ -202,6 +202,14 @@ const picOf = (
 			gl.generateMipmap(gl.TEXTURE_2D);
 		}
 		fl.pics.set(img, t);
+		// (Let go of here too once the page is done with it - see letGo.ts.)
+		const made = t;
+		onCard(img, () => {
+			if (fl.pics.get(img) === made) {
+				fl.pics.delete(img);
+				gl.deleteTexture(made);
+			}
+		});
 		sentToCard(img);
 	}
 	return t;

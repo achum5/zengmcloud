@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1192,
+		date: "2026-12-07",
+		text: "3D games on phones: the courtside fans' pictures from before the crowd's faces come in are now cleared off the graphics card once the new ones are up, about 28 MB less memory in every game. That memory was never drawn again, and an iPhone page that holds too much memory slows its frames down.",
+	},
+	{
 		n: 1191,
 		date: "2026-12-07",
 		text: "Roster injury badges: yellow now only means a player will play through his injury in the next game under your Play Through Injuries setting. A player who will be healed by the next game stays red until then.",

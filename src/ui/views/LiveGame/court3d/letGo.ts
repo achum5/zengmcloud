@@ -60,6 +60,30 @@ export const sentToCard = (c: HTMLCanvasElement) => {
 	c.width = 0;
 	c.height = 0;
 };
+// AND THE CARD'S COPIES, LET GO OF WITH THEM: a picture the page is done
+// with for good (a set of the people in the seats on the floor no longer
+// drawn from - see arena.ts Courtside.using) let go of on each card that
+// has it too. Kept by the card all game till 2026-12-07 - the page's own
+// picture of it still held somewhere, the card's with it: 33 MB on the card
+// never drawn from, and a phone's page over the browser's line for
+// clearing up through all of its memory every time (Alex's iPhone log).
+const onCards = new WeakMap<HTMLCanvasElement, (() => void)[]>();
+// (A card's copy of it, and how that card lets go of it.)
+export const onCard = (c: HTMLCanvasElement, drop: () => void) => {
+	const drops = onCards.get(c);
+	if (drops) {
+		drops.push(drop);
+	} else {
+		onCards.set(c, [drop]);
+	}
+};
+export const letGoOfCards = (c: HTMLCanvasElement) => {
+	const drops = onCards.get(c);
+	onCards.delete(c);
+	for (const drop of drops ?? []) {
+		drop();
+	}
+};
 // Its size as it was painted, let go of or not.
 export const paintedSize = (c: HTMLCanvasElement) =>
 	sentAs.get(c) ?? { w: c.width, h: c.height };

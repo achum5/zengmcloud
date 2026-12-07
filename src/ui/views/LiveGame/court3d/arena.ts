@@ -28,7 +28,7 @@ import {
 	sheetIn,
 	sheetPixelSteps,
 } from "./fanPictures.ts";
-import { cardOnlyOnceSent, drawable } from "./letGo.ts";
+import { cardOnlyOnceSent, drawable, letGoOfCards } from "./letGo.ts";
 import { sliced } from "./slices.ts";
 import {
 	CROWD_LAG_N,
@@ -1622,6 +1622,10 @@ export type Courtside = {
 	// Of those drawn from (`bare`), one not on the card yet, if any (see
 	// gpu/scene.ts: sent ahead of the picture, and so let go of here).
 	unsent: (bare: boolean) => HTMLCanvasElement | undefined;
+	// All of its pictures let go of, the cards' copies too: the same people
+	// painted again in the next one made, and its own in (see
+	// lastCourtside).
+	letGo: () => void;
 };
 type CourtsideStep = {
 	x0: number;
@@ -1774,10 +1778,14 @@ const BUILT_BOX = { half: 0.76, front: 0.75, back: -1.05, top: 3.4 };
 // the building painted again (the crowd's faces in - see Court3D.tsx), the
 // same people in the same seats, shown as they were painted till they are
 // painted again. (Not kept for it once the game is gone.)
+// (And, once the new ones' own are in, the old ones' let go of, the card's
+// copies with them: drawn from no more - see letGo.ts letGoOfCards. Kept
+// on the card all game till 2026-12-07, never drawn: 33 MB.)
 let lastCourtside:
 	| {
 			key: string;
 			pics: WeakRef<(bare: boolean) => CourtsideAtlases | undefined>;
+			letGo: WeakRef<() => void>;
 	  }
 	| undefined;
 export const courtsideFor = (
@@ -2223,6 +2231,7 @@ export const courtsideFor = (
 	// all - the card lost, say - painted again: see `ready`.)
 	const letGoSet = (a: CourtsideAtlases | undefined) => {
 		for (const key of a ? CS_KEYS : []) {
+			letGoOfCards(a![key]);
 			a![key].width = 0;
 			a![key].height = 0;
 		}
@@ -2264,6 +2273,8 @@ export const courtsideFor = (
 	const key = `${home?.abbrev ?? home?.name ?? ""}|${away?.abbrev ?? away?.name ?? ""}|${at.length}|${nearN}`;
 	let before =
 		lastCourtside?.key === key ? lastCourtside.pics.deref() : undefined;
+	let beforeGo =
+		lastCourtside?.key === key ? lastCourtside.letGo.deref() : undefined;
 	const pics = (bare: boolean) => {
 		const own =
 			wanted(bare).made() ??
@@ -2271,10 +2282,22 @@ export const courtsideFor = (
 			painted[bare ? 1 : 0]!.made();
 		if (own) {
 			before = undefined;
+			beforeGo?.();
+			beforeGo = undefined;
 		}
 		return own ?? before?.(bare);
 	};
-	lastCourtside = { key, pics: new WeakRef(pics) };
+	// (All of these let go of: painted again, with the people in.)
+	const letGoAll = () => {
+		for (const set of [...painted, ...rendered]) {
+			letGoSet(set.made());
+		}
+	};
+	lastCourtside = {
+		key,
+		pics: new WeakRef(pics),
+		letGo: new WeakRef(letGoAll),
+	};
 	// Each bench's two coolers, side by side in its second row; the towels,
 	// a stack on the floor at each end of the table.
 	const props: Courtside["props"] = [];
@@ -2323,6 +2346,7 @@ export const courtsideFor = (
 		coming,
 		again,
 		using,
+		letGo: letGoAll,
 		unsent: (bare) => {
 			const a = wanted(bare).made();
 			const key = a ? CS_KEYS.find((k) => drawable(a[k])) : undefined;

@@ -374,6 +374,9 @@ import {
 // animation, not a timer, sets the pace, and every line's text appears as its
 // play happens on screen.
 
+// (3D games shown on this page so far - see the log's head.)
+let gamesOnPage = 0;
+
 // In close on a man, the building behind him this far out of focus
 // (picture pixels - see drawFrame).
 const CLOSE_SOFT = 1.1;
@@ -2136,6 +2139,7 @@ const Court3D = ({
 		if (gid === undefined) {
 			return;
 		}
+		gamesOnPage += 1;
 		logRun(
 			[
 				`${away?.abbrev ?? "?"} @ ${home?.abbrev ?? "?"}`,
@@ -2160,6 +2164,10 @@ const Court3D = ({
 				`3D plays ${{ learned: "learned", floor: "on", off: "off" }[playsHere()]}`,
 				cameraText(getCamera()),
 				...(cursor > 0 ? [`from line ${cursor}`] : []),
+				// (How long the page has been up, and how many games it has
+				// shown: what earlier ones left behind counts against the
+				// phone's memory too.)
+				`page up ${Math.round(performance.now() / 60_000)} min, 3D game ${gamesOnPage} on it`,
 			].join(" · "),
 		);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
