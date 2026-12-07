@@ -12,6 +12,7 @@ import {
 	type SceneId,
 } from "../views/LiveGame/court3d/teamDay/scenes.ts";
 import { gpuHere } from "../views/LiveGame/court3d/gpu/setting.ts";
+import { freeCard } from "../views/LiveGame/court3d/gpu/cardFree.ts";
 import { ErrorBoundary } from "./ErrorBoundary.tsx";
 import { blankIn, inkOf, type Box } from "./teamDayBlank.ts";
 import { idleSlice, onTouched, whenQuiet } from "./teamDayQuiet.ts";
@@ -25,8 +26,15 @@ let cardHere: boolean | undefined;
 const hasCard = () => {
 	if (cardHere === undefined) {
 		try {
-			cardHere =
-				gpuHere() && !!document.createElement("canvas").getContext("webgl2");
+			const gl = gpuHere()
+				? document.createElement("canvas").getContext("webgl2")
+				: null;
+			cardHere = !!gl;
+			// (Only asked whether there is one: let go of now, not whenever the
+			// page's memory is next cleared through - see cardFree.ts.)
+			if (gl) {
+				freeCard(gl);
+			}
 		} catch {
 			cardHere = false;
 		}

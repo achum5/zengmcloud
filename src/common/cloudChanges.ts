@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1154,
+		date: "2026-12-07",
+		text: "iPhone fix: starting a second 3D game (or a game after a team's day on the roster) without reloading the page could crash the page. Safari held on to everything the last 3D scene had put on the graphics card long after you left it, so the next game started with two scenes' worth. Now it's all let go of the moment you leave a 3D scene.",
+	},
+	{
 		n: 1153,
 		date: "2026-12-07",
 		text: "College links stay on the college side. A school's record on its roster now opens the college standings (it opened the NBA's), and the years on a college player's page open his college game log. The same goes for Export Players' links, a college game's \"All games this day\", standings and bracket, and the school calendar.",

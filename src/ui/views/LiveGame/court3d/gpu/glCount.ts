@@ -369,7 +369,9 @@ export const glCounted = (gl: WebGL2RenderingContext): GlCount => {
 				continue;
 			}
 			seen.add(k);
-			const f = d.value as (...a: unknown[]) => unknown;
+			// (Its own, if it has one already - see cardFree.ts - else the
+			// prototype's.)
+			const f = own[k] as (...a: unknown[]) => unknown;
 			own[k] = k.startsWith("draw")
 				? function (...a: unknown[]) {
 						n.calls++;

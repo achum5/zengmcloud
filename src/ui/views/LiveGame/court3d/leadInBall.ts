@@ -1,5 +1,6 @@
 import { ballMapOn } from "./gpu/ballMap.ts";
 import { compile, type Prog } from "./gpu/gl.ts";
+import { freeCard, keepTrackOf } from "./gpu/cardFree.ts";
 import { BALL_GLSL } from "./sculptGl.ts";
 import { withReadableImage } from "./readableImage.ts";
 
@@ -217,6 +218,7 @@ export const openGlOnto = (canvas: HTMLCanvasElement): OpenGl | undefined => {
 	if (!gl) {
 		return undefined;
 	}
+	keepTrackOf(gl);
 	const set = compile(gl, QUAD_VERT, SET_FRAG);
 	const ball = compile(gl, BALL_VERT, BALL_FRAG);
 	const print = gl.createTexture();
@@ -397,17 +399,10 @@ export const openDraw = (
 	gl.disable(gl.BLEND);
 };
 
+// (Everything on its card let go of now - losing the context alone frees
+// none of it in Safari: see gpu/cardFree.ts.)
 export const openDrop = (o: OpenGl) => {
-	const { gl } = o;
-	for (const t of o.logos.values()) {
-		if (typeof t !== "string") {
-			gl.deleteTexture(t);
-		}
-	}
-	gl.deleteTexture(o.print);
-	gl.deleteProgram(o.set.p);
-	gl.deleteProgram(o.ball.p);
-	gl.getExtension("WEBGL_lose_context")?.loseContext();
+	freeCard(o.gl);
 };
 
 // TURNS: the ball's frame in the picture, turned `yaw` round the picture's

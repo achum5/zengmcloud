@@ -3856,7 +3856,13 @@ const Court3D = ({
 			releaseSprites(sprites);
 			farm?.stop();
 			if (gpuMade) {
-				dropGpu(gpuMade);
+				// (How much, as near as the meter's count can tell - see
+				// glCount.ts.)
+				const held = glCount?.held;
+				const n = dropGpu(gpuMade);
+				logLine(
+					`the card let go of ${n} things${held ? ` (${Math.round((held.pics + held.points) / 1e6)} MB)` : ""}`,
+				);
 			}
 		};
 	}, [bugRefs]);

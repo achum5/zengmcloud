@@ -120,6 +120,7 @@ import {
 	PER_ONE,
 } from "./gear.ts";
 import { LOOK } from "./look.ts";
+import { freeCard, keepTrackOf } from "./cardFree.ts";
 import {
 	headsDeepDraw,
 	deepDrawable,
@@ -493,6 +494,8 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 	if (!gl) {
 		return undefined;
 	}
+	// (All it is given noted, to be let go of when done with: see dropGpu.)
+	keepTrackOf(gl);
 	const flat = compile(gl, FLAT_VERT, FLAT_FRAG);
 	const head = compile(gl, HEAD_VERT, HEAD_FRAG);
 	if (!flat || !head) {
@@ -602,14 +605,10 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 // The card let go of, the page done with it: everything on it - the men,
 // the floor, the bowl and its boards, every picture - freed now, not
 // whenever the browser gets round to collecting the canvas. A phone kept a
-// game's worth of it on into the next game watched.
-export const dropGpu = (sc: GpuScene) => {
-	try {
-		sc.gl.getExtension("WEBGL_lose_context")?.loseContext();
-	} catch {
-		// Let go of with the canvas, then.
-	}
-};
+// game's worth of it on into the next game watched - losing the context
+// alone frees none of it in Safari (see cardFree.ts). How many things on it
+// were let go of.
+export const dropGpu = (sc: GpuScene): number => freeCard(sc.gl);
 
 // What was kept whole only for men seen close - their lettering, their
 // hair at its finest - let go of all at once (see men.ts menFineLetGo):
