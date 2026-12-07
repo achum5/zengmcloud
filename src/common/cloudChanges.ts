@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1169,
+		date: "2026-12-07",
+		text: "College: the NCAA Tournament now has its real March Madness score bug in the real School Info file (2025 on): one bar on CBS, TBS, TNT and truTV with the network's mark at the left, the seed on its own darker tile, and the round on two lines when it's long (\"NCAA East / 2nd Round\"). Load the real Team Info file again in Global Settings, then press Apply School Info in League Settings, to get it.",
+	},
+	{
 		n: 1168,
 		date: "2026-12-07",
 		text: "College now has its own difficulty: League Settings > General > College Difficulty (Easy, Normal, Hard, Insane or a custom number, like BBGM's Difficulty). Harder makes a coach's recruiting work count for less with recruits and transfers (Hard 80%, Insane half) and makes his players likelier to leave after the season; Easy does the opposite. Normal plays as before.",
@@ -53,7 +58,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1161,
 		date: "2026-12-07",
-		text: "College recruiting shows where you stand with every recruit: a Standing column (\"2nd of 6, DUR leads\", \"1st of 5\", \"Committed\"), and the Negotiate window lists every school after him with its odds, what he wants, when he's ready to commit, and warns you when you lead without an offer. On phones, Standing and your buttons sit right next to the name.",
+		text: 'College recruiting shows where you stand with every recruit: a Standing column ("2nd of 6, DUR leads", "1st of 5", "Committed"), and the Negotiate window lists every school after him with its odds, what he wants, when he\'s ready to commit, and warns you when you lead without an offer. On phones, Standing and your buttons sit right next to the name.',
 	},
 	{
 		n: 1160,

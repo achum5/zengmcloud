@@ -406,7 +406,35 @@ export const CustomScoreBug = ({
 	const team = (side: "away" | "home") => (side === "away" ? away : home);
 	// (A name, or a playoff series, longer than the letters its piece has
 	// room for, smaller to fit.)
+	// A series too long for its letters, on two lines (see `lines`): split at
+	// the space nearest its middle.
+	const twoLines = (p: ScoreBugPiece): [string, string] | undefined => {
+		if (
+			p.lines !== 2 ||
+			series === undefined ||
+			p.letters === undefined ||
+			series.length <= p.letters
+		) {
+			return undefined;
+		}
+		let best: number | undefined;
+		for (let i = 0; i < series.length; i++) {
+			if (
+				series[i] === " " &&
+				(best === undefined ||
+					Math.abs(i - series.length / 2) < Math.abs(best - series.length / 2))
+			) {
+				best = i;
+			}
+		}
+		return best === undefined
+			? undefined
+			: [series.slice(0, best), series.slice(best + 1)];
+	};
 	const fitted = (p: ScoreBugPiece) => {
+		if (p.show === "series" && twoLines(p) !== undefined) {
+			return 1;
+		}
 		const m = /^(away|home)(Name|Region|Abbrev)$/.exec(p.show);
 		if (p.letters === undefined || (!m && p.show !== "series")) {
 			return 1;
@@ -532,7 +560,8 @@ export const CustomScoreBug = ({
 						color: ink,
 						// (The shot clock's and a bonus mark's on the mark itself,
 						// gone with it when it's off.)
-						background: onMark ? undefined : color(p.background),
+						background:
+							onMark || p.hug !== undefined ? undefined : color(p.background),
 					}),
 			// (A series longer than the words it stands in for fitted to their
 			// room, measured - see fitText.ts.)
@@ -655,10 +684,55 @@ export const CustomScoreBug = ({
 				fit = true;
 				break;
 			}
-			case "series":
-				inner = series ?? dayText(p.text, p.undated, day) ?? "";
+			case "series": {
+				// (`ordinal` "small": a round's "2nd" with its letters small, as
+				// the March Madness bug writes it.)
+				const said = (text: string): ReactNode =>
+					p.ordinal === "small"
+						? text.split(/(\d+(?:st|nd|rd|th)\b)/i).map((part, i) => {
+								const m = /^(\d+)(st|nd|rd|th)$/i.exec(part);
+								return m ? (
+									<span key={i}>
+										{m[1]}
+										<span style={{ fontSize: "0.72em" }}>{m[2]}</span>
+									</span>
+								) : (
+									part
+								);
+							})
+						: text;
+				const split = twoLines(p);
+				if (split) {
+					inner = (
+						<span
+							style={{
+								display: "flex",
+								flexDirection: "column",
+								alignItems: justify(p),
+								lineHeight: 1.08,
+								fontSize:
+									p.sub === undefined
+										? undefined
+										: `${p.sub / (p.size ?? 16)}em`,
+								// (`subRaise`: the two lines up from the one line's
+								// middle, in the bug's units.)
+								position: p.subRaise === undefined ? undefined : "relative",
+								top:
+									p.subRaise === undefined
+										? undefined
+										: `-${p.subRaise / (p.sub ?? p.size ?? 16)}em`,
+							}}
+						>
+							<span>{said(split[0])}</span>
+							<span>{said(split[1])}</span>
+						</span>
+					);
+					break;
+				}
+				inner = said(series ?? dayText(p.text, p.undated, day) ?? "");
 				fit = true;
 				break;
+			}
 			case "homeLead": {
 				const n = leadText(style.ownTid, away, home);
 				inner = p.text === undefined ? n : p.text.replace("{n}", n);
@@ -971,7 +1045,27 @@ export const CustomScoreBug = ({
 						: { ...box, visibility: "hidden" }
 				}
 			>
-				{inner}
+				{p.hug === undefined ? (
+					inner
+				) : (
+					// (`hug`: its background behind its writing only, the box's
+					// height - gone with a rank a school hasn't got.)
+					<span
+						style={{
+							alignSelf: "stretch",
+							display: "flex",
+							alignItems: "center",
+							paddingLeft: u(p.hug[0]),
+							paddingRight: u(p.hug[1]),
+							background:
+								p.text?.includes("{poll}") && t?.top25 === undefined
+									? undefined
+									: color(p.background),
+						}}
+					>
+						{inner}
+					</span>
+				)}
 			</div>
 		);
 	};

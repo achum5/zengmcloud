@@ -3327,9 +3327,8 @@ type PlayerFormatOptionValue<
 	Key extends keyof PlayerFormatOptions,
 	Default,
 > = Key extends keyof Options
-	?
-			| Exclude<Options[Key], undefined>
-			| (undefined extends Options[Key] ? Default : never)
+	? | Exclude<Options[Key], undefined>
+		| (undefined extends Options[Key] ? Default : never)
 	: Default;
 
 type PlayerFilteredWithSeasonType<
@@ -4464,6 +4463,14 @@ export type ScoreBugPiece = {
 	// And how far it stands up off the name's baseline (in the bug's units -
 	// a raised rank, as FOX writes it).
 	subRaise?: number;
+	// For "series": 2 - a line longer than its `letters` set on two lines (split
+	// at the space nearest its middle) at `sub` size, as the March Madness
+	// bug's "NCAA EAST / 2ND ROUND" (`subRaise` lifts the two).
+	lines?: number;
+	// Its background behind its writing only (the box's height), with this
+	// room [left, right] in the bug's units - the March Madness bug's tile
+	// under a seed, as wide as the seed.
+	hug?: [number, number];
 	limit?: string;
 	off?: string;
 	// How far it moves over (in the bug's units, left if less than 0) while
@@ -4482,7 +4489,7 @@ export type ScoreBugPiece = {
 	image?: string;
 	fit?: "contain" | "cover" | "fill";
 	// For "period": "Q3" as "3rd" - its letters raised ("sup") or smaller
-	// ("small").
+	// ("small"). For "series" "small": a round's "2nd" so.
 	ordinal?: "plain" | "sup" | "small";
 	// For "clock" and "shotClock": the way the broadcasts write them,
 	// ":09.2" and ":24".

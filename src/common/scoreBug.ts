@@ -50,6 +50,7 @@ const PIECE_NUMBERS = new Set([
 	"sub",
 	"subWeight",
 	"subRaise",
+	"lines",
 	"lowAt",
 	"letters",
 ]);
@@ -232,6 +233,10 @@ export const parseScoreBug = (raw: unknown): ScoreBugStyle | string => {
 			} else if (k === "when") {
 				if (typeof v !== "string" || !WHENS.has(v)) {
 					return `${at}: "when" should be one of ${[...WHENS].join(", ")}.`;
+				}
+			} else if (k === "hug") {
+				if (!Array.isArray(v) || v.length !== 2 || !v.every(isNumber)) {
+					return `${at}: "hug" should be two numbers (room left, right).`;
 				}
 			} else if (k === "side") {
 				if (v !== "away" && v !== "home") {

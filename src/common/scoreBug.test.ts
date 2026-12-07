@@ -198,6 +198,30 @@ describe("parseScoreBug", () => {
 					h: 6,
 					text: "THE DIFF {n}",
 				},
+				// March Madness's: the seed on a tile as wide as it, the round
+				// on two lines when long.
+				{
+					show: "awayRegion",
+					x: 0,
+					y: 0,
+					w: 40,
+					h: 28,
+					text: "{poll}",
+					background: "rgba(0,0,0,.16)",
+					hug: [6.6, 2.6],
+				},
+				{
+					show: "series",
+					x: 0,
+					y: 0,
+					w: 200,
+					h: 40,
+					letters: 17,
+					lines: 2,
+					sub: 18,
+					subRaise: 3.6,
+					ordinal: "small",
+				},
 			],
 		};
 		assert.deepStrictEqual(parseScoreBug(bug), bug as unknown);
@@ -220,6 +244,8 @@ describe("parseScoreBug", () => {
 			[{ ...ok, pieces: [{ ...ok.pieces[0], ordinal: "big" }] }, /"ordinal"/],
 			[{ ...ok, pieces: [{ ...ok.pieces[0], colon: 1 }] }, /"colon"/],
 			[{ ...ok, pieces: [{ ...ok.pieces[0], side: "left" }] }, /"side"/],
+			[{ ...ok, pieces: [{ ...ok.pieces[0], hug: [1] }] }, /"hug"/],
+			[{ ...ok, pieces: [{ ...ok.pieces[0], hug: 2 }] }, /"hug"/],
 			[{ ...ok, bottom: "low" }, /"bottom"/],
 			[{ ...ok, fonts: [{ name: "A" }] }, /font 1/],
 			[{ ...ok, fonts: "A" }, /"fonts"/],
