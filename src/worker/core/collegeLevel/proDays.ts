@@ -1,4 +1,8 @@
-import { addDays, makeDate } from "../../../common/calendarDates.ts";
+import {
+	addDays,
+	daysBetween,
+	makeDate,
+} from "../../../common/calendarDates.ts";
 import type { CollegeDayMap } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
@@ -384,6 +388,33 @@ export const collegeClock = async ({ save }: { save?: boolean } = {}) => {
 		tonightThrough = Infinity;
 	}
 	return { proToday, playedThrough, tonightThrough };
+};
+
+// WHETHER A COLLEGE NIGHT IS TONIGHT'S: played with the next pro day. A
+// night further ahead isn't, even with no college games before it (the
+// opener with the pros' first week still to play): the pro days come first.
+export const isCollegeTonight = (
+	clock: { playedThrough: number; tonightThrough: number },
+	night: number,
+) => night > clock.playedThrough && night <= clock.tonightThrough;
+
+// The day the college side is on, as a season's pages show its days (see
+// shownCollegeDay): the night of the pros' date, or the pro day the clock
+// is on. Undefined when the clock has no pro day left.
+export const collegeShownToday = async (
+	clock: { proToday: number } | undefined,
+) => {
+	if (!clock) {
+		return undefined;
+	}
+	const season = g.get("season");
+	if (!collegeNightsDated(season)) {
+		return clock.proToday;
+	}
+	const date = await seasonCore.getCalendarDate();
+	return date === undefined
+		? undefined
+		: daysBetween(collegeDate(season, 1), date) + 1;
 };
 
 // Pro days to play before this college night is tonight's (0 if it is, or

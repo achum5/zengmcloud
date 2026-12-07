@@ -15,7 +15,7 @@ import {
 	COLLEGE_BOX_STATS,
 	type LegacySchoolSeason,
 } from "../../common/collegeTypes.ts";
-import { PLAYER } from "../../common/constants.ts";
+import { PHASE, PLAYER } from "../../common/constants.ts";
 import { resetCache, resetG } from "../../test/helpers.ts";
 import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";
@@ -28,6 +28,7 @@ import {
 } from "../core/collegeLevel/read.ts";
 import { makeSchools } from "../core/collegeLevel/setup.ts";
 import { collegeTickerGames } from "../core/collegeLevel/ticker.ts";
+import { collegeGamesTonight } from "../core/collegeLevel/season.ts";
 import type { View } from "../../common/types.ts";
 import dailySchedule from "./dailySchedule.ts";
 import { getSchoolCalendar, schoolUpcoming } from "./schedule.ts";
@@ -621,4 +622,72 @@ test("from a college night to the pros' Daily Schedule: the pros' own night, non
 	assert.isUndefined(pro.schools);
 	assert.isUndefined(pro.userSchoolTid);
 	assert.isUndefined(pro.todayDate);
+});
+
+test("the college opener with the pros' first week still to play: not today until its date is the pros'", async () => {
+	g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
+	// Real calendar: college night 8 is Oct 28, the pros' next night; the
+	// opener, night 14 (Nov 3), goes with the pros' Nov 3.
+	g.setWithoutSavingToDB("collegeDayMaps", {
+		[SEASON]: {
+			dated: true,
+			days: Array.from({ length: 20 }, (_, i) =>
+				i + 1 <= 8 ? 5 : i + 1 <= 14 ? 9 : 10,
+			),
+		},
+	});
+	for (const [n, night, homeSid, awaySid] of [
+		[1, 14, 0, 1],
+		[2, 14, 2, 3],
+		[3, 15, 4, 5],
+	] as const) {
+		await idb.cache.schedule.put({
+			gid: SEASON * 100000 + n,
+			day: night,
+			homeTid: schoolTid(homeSid),
+			awayTid: schoolTid(awaySid),
+			kind: "reg",
+		} as CollegeScheduleGame);
+	}
+	for (const [gid, day, date] of [
+		[1, 5, "2025-10-28"],
+		[2, 9, "2025-11-03"],
+		[3, 10, "2025-11-04"],
+	] as const) {
+		await idb.cache.schedule.put({ gid, day, date, homeTid: 0, awayTid: 1 });
+	}
+
+	// The pros on Oct 28: the opener's night is the one shown, but it isn't
+	// today, and the strip's today is Oct 28.
+	const before = await collegeDailySchedule({
+		season: SEASON,
+		day: undefined,
+		cid: undefined,
+		today: true,
+	});
+	assert.strictEqual(before.day, 14);
+	assert.isFalse(before.isToday);
+	assert.strictEqual(before.todayDay, 8);
+	assert.strictEqual(before.todayDate, "2025-10-28");
+	assert.isFalse(await collegeGamesTonight());
+
+	// The pros' Oct 28 played: the opener is tonight, the night after isn't.
+	await idb.cache.schedule.delete(1);
+	const tonight = await collegeDailySchedule({
+		season: SEASON,
+		day: undefined,
+		cid: undefined,
+		today: true,
+	});
+	assert.strictEqual(tonight.day, 14);
+	assert.isTrue(tonight.isToday);
+	assert.strictEqual(tonight.todayDate, collegeDayDate(SEASON, 14));
+	assert.isTrue(await collegeGamesTonight());
+	const next = await collegeDailySchedule({
+		season: SEASON,
+		day: 15,
+		cid: undefined,
+	});
+	assert.strictEqual(next.day, 15);
+	assert.isFalse(next.isToday);
 });

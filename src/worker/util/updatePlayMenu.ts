@@ -18,6 +18,7 @@ import { isAllStarGame, isTradeDeadline } from "../../common/specialGames.ts";
 import { getLiveGate, nightShown } from "./liveGameGate.ts";
 import { collegeCarouselState } from "./collegeCarouselState.ts";
 import { collegeStage, collegeStops } from "../core/collegeLevel/playStops.ts";
+import { collegeGamesTonight } from "../core/collegeLevel/season.ts";
 
 // The college season's stretch by its own words, for the top bar on the
 // college side.
@@ -459,10 +460,15 @@ const updatePlayMenu = async () => {
 	let collegeKeys = keys;
 	if (g.get("collegeLevel") && keys.includes("untilPlayoffs")) {
 		const stops = await collegeStops();
+		const gamesTonight = await collegeGamesTonight();
 		collegeKeys = [];
 		for (const key of keys) {
 			if (key === "dayLive") {
-				collegeKeys.push("dayLiveCollege");
+				// (Only with college games tonight: before the opener, or on a
+				// night with none, there's nothing to watch yet.)
+				if (gamesTonight) {
+					collegeKeys.push("dayLiveCollege");
+				}
 			} else if (key === "untilPlayoffs") {
 				// (The college season over: on to the pros' playoffs, the next
 				// stop on the clock both play on.)

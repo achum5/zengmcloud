@@ -38,6 +38,8 @@ import {
 	collegeClock,
 	collegeDaysShownAs,
 	collegeNightsDated,
+	collegeShownToday,
+	isCollegeTonight,
 	shownCollegeDay,
 } from "../core/collegeLevel/proDays.ts";
 import { orderCollegeGames } from "../core/collegeLevel/ticker.ts";
@@ -283,6 +285,8 @@ export default defineView({
 
 			const process = async (inputsDayOverride?: number) => {
 				let isToday = false;
+				// The day the college side is on (a night with games or not).
+				let collegeToday: number | undefined;
 
 				let day: number;
 				if (inputs.today) {
@@ -448,20 +452,15 @@ export default defineView({
 						(!!scheduleDay[0] && schedule[0]!.gid === scheduleDay[0].gid) ||
 						(liveDay !== undefined && day === liveDay);
 					if (college) {
-						// Tonight's (its nights go with the next pro day), or the
-						// next college night with games, as a pro day is "today" when
-						// its games are next: Watch and Sim game play the pro days
-						// before it first (actions.ts playCollegeGame).
+						// Only tonight's (its nights go with the next pro day): the
+						// next college night with games is no more today than the
+						// pros' next week is while they have days to play first.
 						const clock = await collegeClock();
 						isToday =
 							scheduleDay.length > 0 &&
 							clock !== undefined &&
-							(schedule[0]!.day === day ||
-								nightsOf(day).some(
-									(night) =>
-										night > clock.playedThrough &&
-										night <= clock.tonightThrough,
-								));
+							nightsOf(day).some((night) => isCollegeTonight(clock, night));
+						collegeToday = await collegeShownToday(clock);
 					}
 				} else {
 					if (day === -1) {
@@ -991,11 +990,13 @@ export default defineView({
 					// The night the league is on, for the strip's "today" (at the
 					// deadline, its night's).
 					todayDay:
-						inputs.season === currentSeason
-							? deadline && schedule?.[0]?.day === deadline.day
-								? deadline.gamesDay
-								: schedule?.[0]?.day
-							: undefined,
+						inputs.season !== currentSeason
+							? undefined
+							: college
+								? collegeToday
+								: deadline && schedule?.[0]?.day === deadline.day
+									? deadline.gamesDay
+									: schedule?.[0]?.day,
 					// The trade deadline still to come before this night's games, and
 					// whether it is the next thing the league does.
 					deadline:

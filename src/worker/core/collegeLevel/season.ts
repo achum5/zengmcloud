@@ -281,6 +281,16 @@ export const collegeTonightThrough = async () => {
 	return (await collegeClock())?.tonightThrough;
 };
 
+// Whether the next pro day has college games with it (the college side's
+// "One day (live)" goes to them).
+export const collegeGamesTonight = async () => {
+	const through = await collegeTonightThrough();
+	return (
+		through !== undefined &&
+		(await idb.cache.collegeSchedule()).some((game) => game.day <= through)
+	);
+};
+
 // ONE COLLEGE GAME OF TONIGHT'S, WATCHED LIVE OR SIMMED (a college night is
 // played all at once, its games being played on the second worker ahead of
 // it): tonight's college nights through its own are played now, the watched
