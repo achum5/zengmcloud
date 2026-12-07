@@ -4,7 +4,9 @@ import {
 	nextFires,
 	projectFires,
 	projectSchedule,
+	projectScheduleRows,
 	type PreviewDay,
+	type ScheduleRow,
 } from "./autoPlayPreview.ts";
 import {
 	newRule,
@@ -261,6 +263,123 @@ describe("projectSchedule", () => {
 				["after", "09:45"],
 				["after", "10:00"],
 			],
+		);
+	});
+});
+
+describe("projectScheduleRows", () => {
+	// 20 min before the trade deadline, 15 after, 9 AM to 11:59 PM.
+	const before = rule({
+		id: "before",
+		everyMinutes: 20,
+		start: "09:00",
+		end: "23:59",
+		season: "before",
+	});
+	const after = rule({
+		id: "after",
+		everyMinutes: 15,
+		start: "09:00",
+		end: "23:59",
+		season: "after",
+	});
+	const clock = (ts: number) => new Date(ts).toTimeString().slice(0, 5);
+	const show = (rows: ScheduleRow[]) =>
+		rows.map((row) =>
+			row.type === "stop"
+				? `stop ${row.day.day}`
+				: `${row.sim.fromDay} ${clock(row.sim.at)} ${row.sim.numGames}`,
+		);
+	const project = (days: PreviewDay[], afterDeadline = false) =>
+		show(
+			projectScheduleRows({
+				rules: [before, after],
+				from: new Date("2026-01-05T09:00:00"),
+				max: 50,
+				upcomingDays: days,
+				amountDays,
+				afterDeadline,
+			}),
+		);
+
+	test("no stops: the same sims as projectSchedule", () => {
+		const days: PreviewDay[] = [
+			{ day: 1, numGames: 5 },
+			{ day: 2, numGames: 0, tradeDeadline: true },
+			{ day: 3, numGames: 5 },
+		];
+		assert.deepStrictEqual(project(days), [
+			"1 09:20 5",
+			"2 09:40 0",
+			"3 09:45 5",
+		]);
+	});
+
+	test("a day stop keeps its row and the timer plays on after it", () => {
+		const days: PreviewDay[] = [
+			{ day: 1, numGames: 5 },
+			{ day: 2, numGames: 6, simStop: true },
+			{ day: 3, numGames: 7 },
+		];
+		assert.deepStrictEqual(project(days), [
+			"1 09:20 5",
+			"stop 2",
+			"2 09:40 6",
+			"3 10:00 7",
+		]);
+	});
+
+	test("a trade deadline stop is crossed at the ready-up, with no sim of its own", () => {
+		const days: PreviewDay[] = [
+			{ day: 1, numGames: 5 },
+			{ day: 2, numGames: 0, tradeDeadline: true, simStop: true },
+			{ day: 3, numGames: 7 },
+			{ day: 4, numGames: 8 },
+		];
+		assert.deepStrictEqual(project(days), [
+			"1 09:20 5",
+			"stop 2",
+			"2 09:20 0",
+			"3 09:30 7",
+			"4 09:45 8",
+		]);
+	});
+
+	test("standing at a stop now, and more than one stop", () => {
+		const days: PreviewDay[] = [
+			{ day: 1, numGames: 5, simStop: true },
+			{ day: 2, numGames: 6 },
+			{ day: 3, numGames: 7, simStop: true },
+			{ day: 4, numGames: 8 },
+		];
+		assert.deepStrictEqual(project(days), [
+			"stop 1",
+			"1 09:20 5",
+			"2 09:40 6",
+			"stop 3",
+			"3 10:00 7",
+			"4 10:20 8",
+		]);
+	});
+
+	test("ends where the rules stop simming", () => {
+		const days: PreviewDay[] = [
+			{ day: 1, numGames: 5 },
+			{ day: 2, numGames: 0, tradeDeadline: true, simStop: true },
+			{ day: 3, numGames: 7 },
+		];
+		assert.deepStrictEqual(
+			show(
+				projectScheduleRows({
+					rules: [before],
+					from: new Date("2026-01-05T09:00:00"),
+					max: 50,
+					upcomingDays: days,
+					amountDays,
+					afterDeadline: false,
+				}),
+			),
+			["1 09:20 5", "stop 2", "2 09:20 0"],
 		);
 	});
 });

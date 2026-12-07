@@ -209,3 +209,89 @@ export const projectSchedule = ({
 	}
 	return out;
 };
+
+// One line of the Auto Play Schedule table: a sim, or a stop the room has to
+// ready up for.
+export type ScheduleRow =
+	| { type: "sim"; sim: ProjectedFire }
+	| { type: "stop"; day: PreviewDay };
+
+// projectSchedule over every day left, stops and all. The league still waits
+// at a stop until everyone readies up, but the times after it are shown as if
+// everyone had readied up the moment the league got there (Alex, 2026-12-07).
+// A day stop is then played by the timer's next sim, like any other day
+// (sync/draftReady.ts, timerCrossesStop). The trade deadline is crossed the
+// moment the room is ready, not by the timer, so it takes no sim of its own:
+// it sits at the time of the sim before it, and the after-deadline interval
+// counts from there.
+export const projectScheduleRows = ({
+	rules,
+	from,
+	max,
+	upcomingDays,
+	amountDays,
+	afterDeadline,
+}: {
+	rules: ScheduleRule[];
+	from: Date;
+	max: number;
+	upcomingDays: PreviewDay[];
+	amountDays: AmountDays;
+	afterDeadline: boolean;
+}): ScheduleRow[] => {
+	const rows: ScheduleRow[] = [];
+	let numSims = 0;
+	// When the league last moved, and where the next fire is looked for.
+	let last = from.getTime();
+	let cursor = last;
+	let pastDeadline = afterDeadline;
+	let days = upcomingDays;
+	while (days.length > 0 && numSims < max) {
+		const first = days[0]!;
+		if (first.simStop) {
+			rows.push({ type: "stop", day: first });
+			if (first.tradeDeadline) {
+				const [crossed] = projectFires(
+					[{ at: last, amount: "day", numDays: 1, ruleId: "" }],
+					[first],
+					amountDays,
+					undefined,
+				);
+				rows.push({ type: "sim", sim: crossed! });
+				numSims += 1;
+				pastDeadline = true;
+				days = days.slice(1);
+				continue;
+			}
+		}
+
+		// Up to the next stop: a sim never plays across one.
+		const next = days.findIndex((day, i) => i > 0 && day.simStop);
+		const stretch = next === -1 ? days : days.slice(0, next);
+		const sims = projectSchedule({
+			rules,
+			from: new Date(cursor),
+			max: max - numSims,
+			upcomingDays: stretch,
+			amountDays,
+			phaseEndNote: undefined,
+			afterDeadline: pastDeadline,
+		});
+		for (const sim of sims) {
+			rows.push({ type: "sim", sim });
+		}
+		numSims += sims.length;
+		const played = sims.reduce((sum, sim) => sum + sim.numLeagueDays, 0);
+		if (sims.length === 0 || played < stretch.length) {
+			// No more fires (or enough rows).
+			break;
+		}
+		if (stretch.some((day) => day.tradeDeadline)) {
+			pastDeadline = true;
+		}
+		last = sims.at(-1)!.at;
+		cursor = last + 1;
+		days = days.slice(stretch.length);
+	}
+	return rows;
+};

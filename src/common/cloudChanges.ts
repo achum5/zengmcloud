@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1195,
+		date: "2026-12-07",
+		text: "Auto Play Schedule: the list no longer ends at a ready-up. The ready-up line stays where the league stops, and the sims after it are listed with the times they'd have if everyone readied up right away. Auto play still waits there for everyone, like before.",
+	},
+	{
 		n: 1194,
 		date: "2026-12-07",
 		text: "College in a real players league: a real prospect who's still in high school when college starts shows no college until he commits. He's recruited with his high school class like everyone else, in place of a made-up recruit, and plays wherever he signs, so in a league from 2000 Carmelo Anthony might end up at Kentucky instead of Syracuse. He still goes to the draft in his real year. Today's real high schoolers are recruited the same way, and players already in college when it starts stay at their real schools.",

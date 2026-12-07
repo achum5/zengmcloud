@@ -4,7 +4,7 @@ import { formatGameDate } from "../../common/calendarDates.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { useLeagueRefresh } from "../util/leagueRefresh.ts";
 import {
-	projectSchedule,
+	projectScheduleRows,
 	type AutoPlayPreviewData,
 } from "../util/autoPlayPreview.ts";
 import useTitleBar from "../hooks/useTitleBar.tsx";
@@ -317,33 +317,22 @@ const AutoPlaySchedule = () => {
 		};
 	}, [lid, leagueRefresh, state.runCount]);
 
-	// Each sim to come, up to a stop the room has to ready up for: the timer
-	// can't play past it until then, so later times aren't known.
+	// Each sim to come. A stop the room has to ready up for keeps its row, and
+	// the sims after it are timed as if everyone readied up at once.
 	const minute = Math.floor(now / 60_000);
 	const rulesKey = JSON.stringify(rules);
 	const schedule = useMemo(() => {
 		if (!preview) {
 			return undefined;
 		}
-		const stop = preview.upcomingDays.findIndex((day) => day.simStop);
-		const days =
-			stop === -1 ? preview.upcomingDays : preview.upcomingDays.slice(0, stop);
-		const sims = projectSchedule({
+		return projectScheduleRows({
 			rules,
 			from: new Date(),
-			max: Math.min(MAX_SIMS, days.length),
-			upcomingDays: days,
+			max: MAX_SIMS,
+			upcomingDays: preview.upcomingDays,
 			amountDays: preview.amountDays,
-			phaseEndNote: undefined,
 			afterDeadline: preview.phase === PHASE.AFTER_TRADE_DEADLINE,
 		});
-		return {
-			sims,
-			stopDay:
-				stop === -1 || sims.length < days.length
-					? undefined
-					: preview.upcomingDays[stop],
-		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [preview, rulesKey, minute]);
 
@@ -452,7 +441,7 @@ const AutoPlaySchedule = () => {
 				</button>
 			)}
 
-			{schedule && schedule.sims.length > 0 ? (
+			{schedule && schedule.length > 0 ? (
 				<>
 					<h2 className="h5 mt-4">Schedule</h2>
 					<div
@@ -468,7 +457,18 @@ const AutoPlaySchedule = () => {
 								</tr>
 							</thead>
 							<tbody>
-								{schedule.sims.map((sim, i) => {
+								{schedule.map((row, i) => {
+									if (row.type === "stop") {
+										return (
+											<tr key={i}>
+												<td colSpan={3} className="text-body-secondary">
+													Stops before {dayName(row.day)} until everyone readies
+													up
+												</td>
+											</tr>
+										);
+									}
+									const { sim } = row;
 									const time = new Date(sim.at).toLocaleTimeString([], {
 										hour: "numeric",
 										minute: "2-digit",
@@ -493,14 +493,6 @@ const AutoPlaySchedule = () => {
 										</tr>
 									);
 								})}
-								{schedule.stopDay ? (
-									<tr>
-										<td colSpan={3} className="text-body-secondary">
-											Stops before {dayName(schedule.stopDay)} until everyone
-											readies up
-										</td>
-									</tr>
-								) : null}
 							</tbody>
 						</table>
 					</div>
