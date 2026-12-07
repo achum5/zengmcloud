@@ -343,8 +343,16 @@ export const resolveScoreBug = async (
 
 // The bug a game carries (see scoreBugForGame), its pictures not yet filled
 // in. `teams`: the game's, home first.
-export const scoreBugOfGame = async (teams: { tid: number }[]) =>
-	scoreBugForGame(g.get("scoreBug"), await teamBugs(teams), g.get("userTid"));
+// (`bugs`: the teams' own as a replay shows them - see replayTeamBugs.)
+export const scoreBugOfGame = async (
+	teams: { tid: number }[],
+	bugs?: { tid: number; scoreBug?: ScoreBugStyle }[],
+) =>
+	scoreBugForGame(
+		g.get("scoreBug"),
+		bugs ?? (await teamBugs(teams)),
+		g.get("userTid"),
+	);
 
 const teamBugs = async (teams: { tid: number }[]) => {
 	const looked = [];
@@ -358,10 +366,11 @@ const teamBugs = async (teams: { tid: number }[]) => {
 // filled in - for the viewer to pick one to watch it on.
 export const localBroadcastsOfGame = async (
 	teams: { tid: number }[],
+	shown?: { tid: number; scoreBug?: ScoreBugStyle }[],
 ): Promise<LocalBroadcasts | undefined> => {
 	const local = localBroadcasts(
 		g.get("scoreBug"),
-		await teamBugs(teams),
+		shown ?? (await teamBugs(teams)),
 		g.get("userTid"),
 	);
 	if (!local) {
@@ -696,7 +705,7 @@ export const applyRealTeamLooks = async (
 export const lookPictureIds = (look: {
 	jerseySkins?: JerseySkinIds;
 	court?: CourtStyle;
-	scoreBug?: ScoreBugStyle;
+	scoreBug?: ScoreBugStyle | null;
 }) =>
 	[
 		look.jerseySkins?.home,
@@ -712,7 +721,7 @@ export const putRealLooks = async (
 	t: {
 		jerseySkins?: JerseySkinIds;
 		court?: CourtStyle;
-		scoreBug?: ScoreBugStyle;
+		scoreBug?: ScoreBugStyle | null;
 		banners?: BannerSet;
 	},
 	looks: RealTeamLooks,

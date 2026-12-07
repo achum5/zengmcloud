@@ -25,6 +25,11 @@ import { applyRealGear } from "../../util/realGear.ts";
 import { applyRealBalls } from "../../util/realBall.ts";
 import { applyRealShoes } from "../../util/realShoes.ts";
 import { toUI } from "../../util/toUI.ts";
+import {
+	realPictureIds,
+	uploadedCourt,
+	uploadedSkins,
+} from "../../util/replayRealLooks.ts";
 import { getTeamInfoCache } from "../team/getTeamInfoCache.ts";
 import setGameAttributes from "./setGameAttributes.ts";
 import updateMeta from "./updateMeta.ts";
@@ -127,8 +132,8 @@ export const srIDThen = (
 		: undefined;
 };
 
-// The floor and uniforms Team Info has `srID` in `season` (see realLooks),
-// their pictures kept.
+// The floor, uniforms, team score bug and banners' style Team Info has
+// `srID` in `season` (see realLooks), their pictures kept.
 const realLooksThen = async (
 	info: RealTeamInfo,
 	srID: string,
@@ -136,12 +141,10 @@ const realLooksThen = async (
 ): Promise<NonNullable<TeamSeason["realLooks"]>> => {
 	const out: NonNullable<TeamSeason["realLooks"]> = {};
 	const looks = realTeamLooks(info, srID, season);
-	if (looks?.court || looks?.jerseySkins) {
-		await putRealLooks(out, {
-			...(looks.court ? { court: looks.court } : {}),
-			...(looks.jerseySkins ? { jerseySkins: looks.jerseySkins } : {}),
-		});
+	if (looks) {
+		await putRealLooks(out, looks);
 	}
+	out.teamInfo = true;
 	return out;
 };
 
@@ -279,10 +282,23 @@ export const applyRealTeamInfoNow = async (): Promise<{
 				next = structuredClone(look);
 				nameThen(next, info, srID, row.season);
 				const looks = realTeamLooks(info, srID, row.season);
-				if (looks?.court || looks?.jerseySkins) {
+				// (But a picture someone uploaded for it stays - see
+				// replayRealLooks.ts.)
+				const ids = realPictureIds([
+					...(rowsByTid.get(Number(key))?.values() ?? []),
+				]);
+				const court =
+					looks?.court && !uploadedCourt(look.court, ids)
+						? looks.court
+						: undefined;
+				const jerseySkins =
+					looks?.jerseySkins && !uploadedSkins(look.jerseySkins, ids)
+						? looks.jerseySkins
+						: undefined;
+				if (court || jerseySkins) {
 					await putRealLooks(next, {
-						...(looks.court ? { court: looks.court } : {}),
-						...(looks.jerseySkins ? { jerseySkins: looks.jerseySkins } : {}),
+						...(court ? { court } : {}),
+						...(jerseySkins ? { jerseySkins } : {}),
 					});
 				}
 			}

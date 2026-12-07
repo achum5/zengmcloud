@@ -234,11 +234,10 @@ describe("Team Info put on an open league", () => {
 			{ colors: OLD, imgURL: "https://example.com/mil-old.png" },
 		]);
 
+		// (Its floor a picture someone uploaded: theirs, it stays - Alex
+		// 2026-12-07. Its uniforms Team Info's.)
 		const now = (await idb.cache.liveGamePlayByPlay.get(8))!;
-		assert.strictEqual(
-			now.looks!.teams[0]!.court?.floorImageURL,
-			"https://example.com/mil-wide.jpg",
-		);
+		assert.strictEqual(now.looks!.teams[0]!.court?.floorImageURL, oldFloor);
 		assert.strictEqual(
 			now.looks!.teams[0]!.jerseySkins?.home,
 			"https://example.com/mil-home.png",
@@ -270,10 +269,15 @@ describe("Team Info put on an open league", () => {
 		assert.deepStrictEqual((await rowOf(0, 2019))!.realLooks, {
 			court: { floorImageURL: "https://example.com/mil-wide.jpg" },
 			jerseySkins: { home: "https://example.com/mil-home.png" },
+			teamInfo: true,
 		});
 		// Nothing listed by then: as then all the same (its stock floor).
-		assert.deepStrictEqual((await rowOf(0, 2017))!.realLooks, {});
-		assert.deepStrictEqual((await rowOf(1, 2007))!.realLooks, {});
+		assert.deepStrictEqual((await rowOf(0, 2017))!.realLooks, {
+			teamInfo: true,
+		});
+		assert.deepStrictEqual((await rowOf(1, 2007))!.realLooks, {
+			teamInfo: true,
+		});
 		// This season's replays keep their own.
 		assert.isUndefined((await rowOf(0, SEASON))!.realLooks);
 

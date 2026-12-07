@@ -10,7 +10,10 @@ import type {
 	TeamSeason,
 } from "../../../common/types.ts";
 import { isSchoolTid, sidOfTid } from "../../../common/college.ts";
-import { bannersWantNames } from "../../../common/realBanners.ts";
+import {
+	bannersWantNames,
+	type BannerSet,
+} from "../../../common/realBanners.ts";
 import { courtOf } from "../../../common/stockCourts.ts";
 import { hurtsOf } from "../../../common/hurtGear.ts";
 import { cleanPlayerGear } from "../../../common/playerGear.ts";
@@ -183,10 +186,13 @@ const honorsOf = async (
 // capacity and the team's hype that season, the titles it won before it, and
 // the numbers it had retired by then. Cosmetic, like the rest: undefined when there's no real
 // home team (an All-Star side), or nothing can be read.
+// (`bannerStyle`: its banners' style that season, as Apply Team Info has it
+// - null, none; left out, the team's own today.)
 export const takeArenaLooks = async (
 	tid: number,
 	season: number,
 	site?: GameSite,
+	{ bannerStyle }: { bannerStyle?: BannerSet | null } = {},
 ): Promise<ArenaLooks | undefined> => {
 	if (tid < 0) {
 		return undefined;
@@ -248,7 +254,8 @@ export const takeArenaLooks = async (
 		}));
 		// (Its banners in a style of its own, from Team Info: what they say
 		// beyond the game's own.)
-		const styled = t?.banners;
+		const styled =
+			bannerStyle === undefined ? t?.banners : (bannerStyle ?? undefined);
 		for (const row of t?.retiredJerseyNumbers ?? []) {
 			if (row.seasonRetired > season) {
 				continue;
@@ -369,6 +376,8 @@ export const takeReplayLooks = async (
 			court: __SPORT === "basketball" ? courtOf(t) : t.court,
 			jerseySkins: t.jerseySkins,
 			...(t.gear ? { gear: t.gear } : {}),
+			// (Its score bug: none is kept as none, so it isn't today's.)
+			...(__SPORT === "basketball" ? { scoreBug: t.scoreBug ?? null } : {}),
 			...(__SPORT === "football"
 				? { helmet: t.helmet, stadium: t.stadium }
 				: {}),

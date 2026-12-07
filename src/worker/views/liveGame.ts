@@ -47,6 +47,11 @@ import { bySport } from "../../common/sportFunctions.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { courtOf, stockCourt } from "../../common/stockCourts.ts";
 import { realLooksThen } from "../util/realLooksThen.ts";
+import {
+	replayBannerStyle,
+	replayTeamBugs,
+	withRealLooks,
+} from "../util/replayRealLooks.ts";
 
 // How everyone looked the night of a saved game, for the 3D court: each
 // court's uploaded pictures filled in, to draw. Undefined when the replay
@@ -62,7 +67,11 @@ export const looksThatNight = async (
 		if (!row?.looks) {
 			return undefined;
 		}
-		const looks: ReplayLooks = row.looks;
+		// (In its season's real look - see replayRealLooks.ts.)
+		const looks: ReplayLooks =
+			__SPORT === "basketball"
+				? await withRealLooks(row.looks, boxScore)
+				: row.looks;
 		const homeTid = boxScore.teams[0]?.tid;
 		const teams = Object.fromEntries(
 			await Promise.all(
@@ -660,8 +669,18 @@ export default defineView({
 			const national = collegeGame
 				? await collegeBroadcastOf(boxScore as any)
 				: await nationalBroadcastOf(boxScore);
+			// A rewatch: how everyone looked that night, for the 3D court (see
+			// looksThatNight) - and the teams' own bugs as it shows them.
+			const then = inputs.replay
+				? await looksThatNight(gid, boxScore)
+				: undefined;
+			const replayBugs =
+				inputs.replay && __SPORT === "basketball"
+					? await replayTeamBugs(boxScore, then?.looks)
+					: undefined;
 			(out.initialBoxScore as any).scoreBug = await resolveScoreBug(
-				national?.scoreBug ?? (await scoreBugOfGame(boxScore.teams)),
+				national?.scoreBug ??
+					(await scoreBugOfGame(boxScore.teams, replayBugs)),
 			);
 			// A college game's bug: what kind of game it is
 			// (collegeLevel/networks.ts). (Each side's Top 25 rank going in is
@@ -684,7 +703,7 @@ export default defineView({
 			// Or each team's own, for the viewer to pick from.
 			if (!national && !collegeGame && __SPORT === "basketball") {
 				(out.initialBoxScore as any).localBroadcasts =
-					await localBroadcastsOfGame(boxScore.teams);
+					await localBroadcastsOfGame(boxScore.teams, replayBugs);
 			}
 			// And its logo, for the header. (Not a college game's: its score
 			// bug and lead-in carry the network.)
@@ -712,7 +731,6 @@ export default defineView({
 						: `${boxScore.season} Regular Season`;
 				(out.initialBoxScore as any).replayLabel = label;
 				// How everyone looked that night, for the 3D court.
-				const then = await looksThatNight(gid, boxScore);
 				if (then) {
 					(out.initialBoxScore as any).replayLooks = then.looks;
 					arenaThen = then.looks.arena;
@@ -740,6 +758,16 @@ export default defineView({
 					boxScore.teams[0].tid,
 					boxScore.season,
 					boxScore.site,
+					// (A replay that kept none: its banners in its season's
+					// style, as Apply Team Info has it.)
+					inputs.replay && __SPORT === "basketball"
+						? {
+								bannerStyle: await replayBannerStyle(
+									boxScore.teams[0].tid,
+									boxScore.season,
+								),
+							}
+						: {},
 				));
 
 			// The college broadcast's lead-in (court3d/LeadIn.tsx).

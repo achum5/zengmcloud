@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1183,
+		date: "2026-12-07",
+		text: "Old replays now show the real look of their own season: the jerseys, court, team score bug and banners Team Info has for that team that season, and each player's real shoes and gear from then, even if the game was saved before Team Info was in the league. College replays get their school's School Info uniforms and floor. A jersey, court or score bug someone uploaded for the team stays on its replays. Press Apply Team Info in League Settings once to bring it in.",
+	},
+	{
 		n: 1182,
 		date: "2026-12-07",
 		text: 'College: the school dropdown in page titles spells the school out whenever there\'s room ("#3 Kentucky Wildcats"), and shows just "#3 Kentucky" when the full name won\'t fit, instead of the abbreviation. The list itself always shows full names.',

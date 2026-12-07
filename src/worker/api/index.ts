@@ -1,3 +1,4 @@
+import { replayBannerStyle, replayTeamBugs } from "../util/replayRealLooks.ts";
 import { coarseLevel, coarseRatingsAt } from "../util/proCollege.ts";
 import { placeCollegePlayer } from "../core/collegeLevel/players.ts";
 import { playThroughCalendar } from "../core/game/classicDays.ts";
@@ -8887,6 +8888,14 @@ const playbackOf = async (gid: number, playByPlay: any[]) => {
 			boxScore.teams[0].tid,
 			boxScore.season,
 			boxScore.site,
+			__SPORT === "basketball"
+				? {
+						bannerStyle: await replayBannerStyle(
+							boxScore.teams[0].tid,
+							boxScore.season,
+						),
+					}
+				: {},
 		));
 	// A college game's: one of the college networks', what kind of game it
 	// is over it, and a tournament game's seeds (as on the live game page -
@@ -8896,7 +8905,13 @@ const playbackOf = async (gid: number, playByPlay: any[]) => {
 		(college
 			? await collegeBroadcastOf(boxScore as any)
 			: await nationalBroadcastOf(boxScore)
-		)?.scoreBug ?? (await scoreBugOfGame(boxScore.teams)),
+		)?.scoreBug ??
+			(await scoreBugOfGame(
+				boxScore.teams,
+				__SPORT === "basketball"
+					? await replayTeamBugs(boxScore, then?.looks)
+					: undefined,
+			)),
 	);
 	if (college) {
 		try {

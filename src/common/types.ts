@@ -769,6 +769,10 @@ export type ReplayLooks = {
 			jerseySkins?: JerseySkinIds;
 			// Its own gear that night (Team Gear - see common/playerGear.ts).
 			gear?: TeamGear;
+			// Its own score bug that night (null: none). Missing on replays
+			// saved before it was kept: today's, or its season's from Apply
+			// Team Info (see replayRealLooks.ts).
+			scoreBug?: ScoreBugStyle | null;
 			// (Football: its helmet and uniform, and its stadium.)
 			helmet?: HelmetLook;
 			stadium?: StadiumLook;
@@ -4739,7 +4743,17 @@ export type TeamSeasonWithoutKey = {
 	// replays that kept no looks of their own (see ReplayLooks). There: as that
 	// season - no court is the stock floor of the team as named then, no
 	// jerseys today's. Not there: as today.
-	realLooks?: { court?: CourtStyle; jerseySkins?: JerseySkinIds };
+	// `teamInfo`: put on by Apply Team Info - the whole of Team Info's look
+	// that season, its team score bug and banners' style too (none listed:
+	// none), which every saved replay of the season shows over what it kept,
+	// but for a picture someone uploaded (see replayRealLooks.ts).
+	realLooks?: {
+		court?: CourtStyle;
+		jerseySkins?: JerseySkinIds;
+		scoreBug?: ScoreBugStyle;
+		banners?: BannerSet;
+		teamInfo?: true;
+	};
 
 	// Only used in historical leagues when realStats="all"
 	srID?: string;
