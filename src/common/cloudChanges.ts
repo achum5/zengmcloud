@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1145,
+		date: "2026-12-07",
+		text: "Pro/College switch fixed: tapping NBA on the college Daily Schedule now opens the NBA's Daily Schedule on today's games with the switch on NBA (it stayed on NCAA and showed a mix of both with no team names). Every page now switches cleanly both ways. The date and season at the top follow the side you're on: on the college side they show where the college season is (Preseason, Regular season, Conference tournaments, the national tournament, Offseason, Stay or Leave, Transfer portal) and open the college page for it, and the date opens the college Daily Schedule.",
+	},
+	{
 		n: 1144,
 		date: "2026-12-07",
 		text: "College tournament page: a new Full Bracket tab shows the whole national tournament the way it's printed, two regions down each side flowing in to the semifinals and final in the middle, with winners moving on as soon as their game ends. On a phone it shows one region at a time: swipe to go across the bracket (the left side's two regions, the middle, then the right side's two), with a small map of the bracket at the top showing where you are (tap it to jump).",

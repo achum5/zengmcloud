@@ -20,7 +20,7 @@ import { resetCache, resetG } from "../../test/helpers.ts";
 import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
-import { player } from "../core/index.ts";
+import { player, team } from "../core/index.ts";
 import {
 	getCollegeGameDays,
 	getCollegeGamesOnDay,
@@ -566,4 +566,59 @@ test("an early-season event's later rounds on a school's schedule, opponent TBD"
 	assert.strictEqual(last.awayTid, -1);
 	assert.strictEqual(last.event, "Harbor Lights Classic");
 	assert.strictEqual(last.date, collegeDayDate(SEASON, 32));
+});
+
+test("from a college night to the pros' Daily Schedule: the pros' own night, none of the college night left", async () => {
+	await idb.cache.schedule.put({
+		gid: SEASON * 100000 + 1,
+		day: 15,
+		homeTid: schoolTid(8),
+		awayTid: schoolTid(9),
+		kind: "reg",
+	} as CollegeScheduleGame);
+	// Two pro teams and their next game.
+	g.setWithoutSavingToDB("numTeams", 2);
+	g.setWithoutSavingToDB("numActiveTeams", 2);
+	for (const tid of [0, 1]) {
+		const t = team.generate({
+			tid,
+			cid: 0,
+			did: 0,
+			region: `R${tid}`,
+			name: `T${tid}`,
+			abbrev: `T${tid}`,
+			pop: 3,
+			popRank: tid + 1,
+		});
+		await idb.cache.teams.put(t);
+		const row: any = team.genSeasonRow(t);
+		row.season = SEASON;
+		await idb.cache.teamSeasons.put(row);
+	}
+	await idb.cache.schedule.put({ gid: 1, day: 3, homeTid: 0, awayTid: 1 });
+	// (And one on the day number the college night shows as.)
+	await idb.cache.schedule.put({ gid: 2, day: 15, homeTid: 1, awayTid: 0 });
+	const collegeInputs = {
+		season: SEASON,
+		day: undefined,
+		cid: undefined,
+		today: true,
+		college: true,
+	};
+	const college = await collegeDailySchedule(collegeInputs);
+	assert.strictEqual(college.day, 15);
+
+	// (The page's previous night kept, as a refresh of the same page does.)
+	const pro: any = await (dailySchedule as any).load({
+		inputs: { season: SEASON, day: undefined, cid: undefined, college: false },
+		updateEvents: new Set(),
+		prevInputs: collegeInputs,
+		prevOutput: { day: college.day },
+		conditions: {} as any,
+	});
+	assert.strictEqual(pro.day, 3);
+	assert.isFalse(pro.college);
+	assert.isUndefined(pro.schools);
+	assert.isUndefined(pro.userSchoolTid);
+	assert.isUndefined(pro.todayDate);
 });

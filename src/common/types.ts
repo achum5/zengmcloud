@@ -2168,6 +2168,16 @@ export type MpPhaseReady = {
 	teams: { tid: number; name: string; ready: boolean; onClock: boolean }[];
 };
 
+// The college season's stretches, on the pros' phases.
+export type CollegeStage =
+	| "preseason"
+	| "regularSeason"
+	| "confTourneys"
+	| "national"
+	| "over"
+	| "stayOrLeave"
+	| "portal";
+
 export type LocalStateUI = {
 	// Today on the league's calendar ("YYYY-MM-DD"), for the top bar: the
 	// night of the next games, on an NBA calendar. See getCalendarDate.
@@ -2333,6 +2343,9 @@ export type LocalStateUI = {
 	playMenuOptions: Option[];
 	// The Play menu on the college side (the college season's stops).
 	collegePlayMenuOptions: Option[];
+	// Where the college season is, for the top bar on the college side
+	// (collegeLevel/playStops.ts collegeStage): its words and its page.
+	collegePhase: { stage: CollegeStage; name: string } | undefined;
 	popup: boolean;
 	showLeagueTopBar: boolean;
 	// The depth chart over the roster table, on THIS device (Global Settings).

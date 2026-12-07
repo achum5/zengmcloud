@@ -15,7 +15,11 @@ import { useViewData } from "../../util/viewManager.tsx";
 import DropdownLinks from "../DropdownLinks.tsx";
 import LogoAndText from "../LogoAndText.tsx";
 import PlayMenu from "../PlayMenu.tsx";
-import { LevelSwitch, useLevelSide } from "./LevelSwitch.tsx";
+import {
+	LevelSwitch,
+	useCollegeTeamTid,
+	useLevelSide,
+} from "./LevelSwitch.tsx";
 import CollegeLogButton from "./CollegeLogButton.tsx";
 import AutoPlayCountdown from "./AutoPlayCountdown.tsx";
 import PhaseReadyControl from "./PhaseReadyControl.tsx";
@@ -25,7 +29,7 @@ import SyncPausedIndicator from "./SyncPausedIndicator.tsx";
 import SyncCatchUpIndicator from "./SyncCatchUpIndicator.tsx";
 import { LiveScoresStrip } from "../LiveGames.tsx";
 import { menuItems } from "../../util/menuItems.tsx";
-import type { Phase } from "../../../common/types.ts";
+import type { CollegeStage, Phase } from "../../../common/types.ts";
 import type { LeagueUrlParts } from "../../router/types.ts";
 
 // Today's date, as a page off a desk calendar: the weekday on its band, the
@@ -40,22 +44,54 @@ const DateTile = ({ date }: { date: string }) => (
 	</span>
 );
 
+// On the college side, the college season's stretch opens its own page: the
+// school's roster, the tournaments, Stay or Leave, the transfer portal.
+const collegeUrls = (
+	season: number,
+	schoolTid: number,
+): Record<CollegeStage, LeagueUrlParts> => {
+	const roster: LeagueUrlParts = [
+		"roster",
+		helpers.getTeamUrlPart(schoolTid),
+		season,
+	];
+	const tournaments: LeagueUrlParts = ["playoffs", season, "college"];
+	return {
+		preseason: roster,
+		regularSeason: roster,
+		confTourneys: tournaments,
+		national: tournaments,
+		over: tournaments,
+		stayOrLeave: ["retention"],
+		portal: ["recruiting"],
+	};
+};
+
 const PhaseStatusBlock = () => {
 	const {
 		calendarDate,
+		collegePhase: collegePhaseAll,
 		liveGameInProgress,
 		phase,
-		phaseText,
+		phaseText: proPhaseText,
 		season,
 		statusText,
 	} = useLocal([
 		"calendarDate",
+		"collegePhase",
 		"liveGameInProgress",
 		"phase",
 		"phaseText",
 		"season",
 		"statusText",
 	]);
+	// (The college side's: the college season's own stretch, its pages.)
+	const collegeTeamTid = useCollegeTeamTid();
+	const collegePhase =
+		collegeTeamTid !== undefined ? collegePhaseAll : undefined;
+	const phaseText = collegePhase
+		? `${season} ${collegePhase.name}`
+		: proPhaseText;
 
 	// On the NBA calendar, today's date leads, as a desk calendar's page, and
 	// the season is named the NBA's way ("2025-26"). The date holds still while a live
@@ -78,7 +114,7 @@ const PhaseStatusBlock = () => {
 		[PHASE.AFTER_TRADE_DEADLINE]: ["roster"],
 		[PHASE.PLAYOFFS]: ["playoffs"],
 		// Hack because we don't know repeatSeason and draftType, see updatePhase
-		[PHASE.DRAFT_LOTTERY]: phaseText.includes("after playoffs")
+		[PHASE.DRAFT_LOTTERY]: proPhaseText.includes("after playoffs")
 			? ["draft_scouting"]
 			: ["draft_lottery"],
 		[PHASE.DRAFT]: ["draft"],
@@ -86,7 +122,16 @@ const PhaseStatusBlock = () => {
 		[PHASE.RESIGN_PLAYERS]: ["negotiation"],
 		[PHASE.FREE_AGENCY]: ["free_agents"],
 	};
-	const urlParts = urls[phase];
+	const urlParts =
+		collegePhase && collegeTeamTid !== undefined
+			? collegeUrls(season, collegeTeamTid)[collegePhase.stage]
+			: urls[phase];
+	// The night's games, of the side you're on.
+	const dayUrl = helpers.leagueUrl(
+		collegePhase
+			? ["daily_schedule", "today", 0, "all", "college"]
+			: ["daily_schedule"],
+	);
 
 	if (date !== undefined) {
 		const seasonPrefix = `${season} `;
@@ -110,7 +155,7 @@ const PhaseStatusBlock = () => {
 					style={{ padding: "4px 0 4px 16px" }}
 				>
 					<a
-						href={helpers.leagueUrl(["daily_schedule"])}
+						href={dayUrl}
 						className={clsx("league-date-tile-link", simTime && "sim-time-day")}
 						title={`Daily Schedule: ${formatGameDate(date, "full")}`}
 						data-sim-time={simTime}

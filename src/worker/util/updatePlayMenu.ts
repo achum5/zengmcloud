@@ -17,7 +17,26 @@ import { bySport } from "../../common/sportFunctions.ts";
 import { isAllStarGame, isTradeDeadline } from "../../common/specialGames.ts";
 import { getLiveGate, nightShown } from "./liveGameGate.ts";
 import { collegeCarouselState } from "./collegeCarouselState.ts";
-import { collegeStops } from "../core/collegeLevel/playStops.ts";
+import { collegeStage, collegeStops } from "../core/collegeLevel/playStops.ts";
+
+// The college season's stretch by its own words, for the top bar on the
+// college side.
+const collegePhaseNow = async () => {
+	const stage = await collegeStage();
+	if (stage === undefined) {
+		return undefined;
+	}
+	const names = {
+		preseason: "preseason",
+		regularSeason: "regular season",
+		confTourneys: "conference tournaments",
+		national: g.get("collegeTourneyName") || "National Tournament",
+		over: "offseason",
+		stayOrLeave: "Stay or Leave",
+		portal: "transfer portal",
+	};
+	return { stage, name: names[stage] };
+};
 
 const updatePlayMenu = async () => {
 	if (__NODE_ENV === "test") {
@@ -499,6 +518,7 @@ const updatePlayMenu = async () => {
 			calendarOpeningNight: await season.getOpeningNight(),
 			playMenuOptions: someOptions,
 			collegePlayMenuOptions: collegeOptions,
+			collegePhase: await collegePhaseNow(),
 		},
 	]);
 };

@@ -274,7 +274,13 @@ class ViewManager {
 
 		// Worker views say which properties of their previous data they need, to avoid sending everything back every time
 		let keepPrevOutputKeys: string[] | undefined;
-		if (this.idLoaded !== id) {
+		// (A navigation that asks for a first run starts afresh on the same page
+		// too: the Pro/College switch, another league - nothing of the page it
+		// left is kept.)
+		if (
+			this.idLoaded !== id ||
+			context.state.updateEvents?.includes("firstRun")
+		) {
 			// This is the initial load of a page, so reset viewData and add firstRun update event
 			if (!updateEvents.includes("firstRun")) {
 				updateEvents.push("firstRun");

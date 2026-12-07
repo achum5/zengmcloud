@@ -293,7 +293,11 @@ export default defineView({
 						} else if (prevInputs?.day !== undefined) {
 							// If this is a refresh and we're moving from day in URL to no day in URL, go to current day (current season) or day 1 (past season)
 							day = -1;
-						} else if (prevOutput.day !== undefined) {
+						} else if (
+							prevOutput.day !== undefined &&
+							// (A college night's day isn't the pros'.)
+							!!prevInputs?.college === college
+						) {
 							// If this is a refresh and we already had a day loaded even with no day in the URL, keep that day the same
 							day = prevOutput.day;
 						}
@@ -1021,6 +1025,8 @@ export default defineView({
 				: await getTopPlayers(undefined, 1, info.day);
 
 			// The hub's schools by tid (pro teams come from teamInfoCache).
+			// (The pros' night says it has none of these, so a college night's
+			// aren't left behind on the page.)
 			let collegeInfo:
 				| {
 						college: true;
@@ -1028,7 +1034,17 @@ export default defineView({
 						todayDate: string;
 						userSchoolTid: number | undefined;
 				  }
-				| undefined;
+				| {
+						college: false;
+						schools: undefined;
+						todayDate: undefined;
+						userSchoolTid: undefined;
+				  } = {
+				college: false,
+				schools: undefined,
+				todayDate: undefined,
+				userSchoolTid: undefined,
+			};
 			if (college) {
 				const schoolsOut: Record<number, HubTeam> = {};
 				const tidsShown = new Set<number>([

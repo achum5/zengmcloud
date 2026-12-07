@@ -136,6 +136,11 @@ const pageSide = (
 
 type Side = "pro" | "college";
 
+// To the other side's page as a page of its own: nothing of this one is
+// kept (a college night's schools, its day, its switch), even where both
+// sides are the same page.
+const switchTo = (url: string) => realtimeUpdate(["firstRun"], url);
+
 // The side each league was last on, on this device.
 const SIDE_KEY = "bbgmLevelSide";
 const readSides = (): Record<string, Side> => {
@@ -524,7 +529,7 @@ export const LevelSwitch = () => {
 		// No school coached or followed yet on this device: pick one to follow
 		// first (Alex 12-06).
 		if (toCollege && schoolSid === undefined) {
-			realtimeUpdate([], helpers.leagueUrl(["new_team", "college"]));
+			switchTo(helpers.leagueUrl(["new_team", "college"]));
 			return;
 		}
 		// A pro who went to college: his page on the other side.
@@ -536,8 +541,7 @@ export const LevelSwitch = () => {
 				0 &&
 			!isCollegeTid((data.player as { tid: number }).tid)
 		) {
-			realtimeUpdate(
-				[],
+			switchTo(
 				helpers.leagueUrl(["player", pid, toCollege ? "college" : "pro"]),
 			);
 			return;
@@ -552,8 +556,7 @@ export const LevelSwitch = () => {
 			idLoaded === "customizePlayer" &&
 			(data.p as { pid?: number } | undefined)?.pid === undefined
 		) {
-			realtimeUpdate(
-				[],
+			switchTo(
 				helpers.leagueUrl(
 					toCollege ? ["customize_player", "college"] : ["customize_player"],
 				),
@@ -569,8 +572,7 @@ export const LevelSwitch = () => {
 			) as number[] | undefined;
 			const newest = seasons?.[0];
 			if (pid !== undefined && newest !== undefined) {
-				realtimeUpdate(
-					[],
+				switchTo(
 					helpers.leagueUrl(
 						toCollege
 							? ["player_game_log", pid, newest, "college"]
@@ -640,7 +642,7 @@ export const LevelSwitch = () => {
 			);
 		}
 		if (frivolityUrl) {
-			realtimeUpdate([], frivolityUrl);
+			switchTo(frivolityUrl);
 			return;
 		}
 		// Your Teams stays Your Teams: the picks from your teams, or the pros
@@ -649,8 +651,7 @@ export const LevelSwitch = () => {
 			idLoaded === "draftTeamHistory" &&
 			(data.team === "your_teams" || data.team === "college_your_teams")
 		) {
-			realtimeUpdate(
-				[],
+			switchTo(
 				helpers.leagueUrl([
 					"draft_team_history",
 					toCollege ? "college_your_teams" : "your_teams",
@@ -694,7 +695,7 @@ export const LevelSwitch = () => {
 						)
 					: helpers.leagueUrl(["standings", pageSeason]);
 		}
-		realtimeUpdate([], url);
+		switchTo(url);
 	};
 
 	// The words, or the leagues' logos where Real Team Info gave them.
