@@ -83,6 +83,7 @@ export const nextFires = (
 	rules: ScheduleRule[],
 	from: Date,
 	max: number,
+	afterDeadline = false,
 ): Fire[] => {
 	const enabled = rules.filter((rule) => rule.enabled);
 	const out: Fire[] = [];
@@ -90,7 +91,7 @@ export const nextFires = (
 	for (let i = 0; i < max; i++) {
 		let best: Fire | undefined;
 		for (const rule of enabled) {
-			const at = nextFireForRule(rule, new Date(cursor));
+			const at = nextFireForRule(rule, new Date(cursor), afterDeadline);
 			if (at !== undefined && (best === undefined || at < best.at)) {
 				best = {
 					at,
@@ -159,6 +160,52 @@ export const projectFires = (
 			endsPhase,
 		});
 		cursor = end;
+	}
+	return out;
+};
+
+// The schedule's sims over the days left, as projectFires does, except that
+// the interval switches to the after-deadline one from the sim that plays the
+// trade deadline onwards (or from the start, when the league is already past
+// it). One fire at a time, since where the deadline falls on the clock depends
+// on the fires before it.
+export const projectSchedule = ({
+	rules,
+	from,
+	max,
+	upcomingDays,
+	amountDays,
+	phaseEndNote,
+	afterDeadline,
+}: {
+	rules: ScheduleRule[];
+	from: Date;
+	max: number;
+	upcomingDays: PreviewDay[];
+	amountDays: AmountDays;
+	phaseEndNote: string | undefined;
+	afterDeadline: boolean;
+}): ProjectedFire[] => {
+	const out: ProjectedFire[] = [];
+	let cursor = from.getTime();
+	let days = upcomingDays;
+	let pastDeadline = afterDeadline;
+	while (out.length < max && days.length > 0) {
+		const fire = nextFires(rules, new Date(cursor), 1, pastDeadline)[0];
+		if (!fire) {
+			break;
+		}
+		const projected = projectFires([fire], days, amountDays, phaseEndNote)[0];
+		if (!projected) {
+			break;
+		}
+		out.push(projected);
+		const played = projected.numLeagueDays;
+		if (days.slice(0, played).some((day) => day.tradeDeadline)) {
+			pastDeadline = true;
+		}
+		days = days.slice(played);
+		cursor = fire.at + 1;
 	}
 	return out;
 };

@@ -3,6 +3,7 @@ import {
 	hasPassedStop,
 	nextFires,
 	projectFires,
+	projectSchedule,
 	type PreviewDay,
 } from "./autoPlayPreview.ts";
 import {
@@ -200,5 +201,66 @@ describe("hasPassedStop", () => {
 
 	test("passed once the season has moved on", () => {
 		assert.strictEqual(hasPassedStop(target, 2027, 1), true);
+	});
+});
+
+describe("projectSchedule", () => {
+	// 20 min before the trade deadline, 15 after, 9 AM to 11:59 PM.
+	const before = rule({
+		id: "before",
+		everyMinutes: 20,
+		start: "09:00",
+		end: "23:59",
+		season: "before",
+	});
+	const after = rule({
+		id: "after",
+		everyMinutes: 15,
+		start: "09:00",
+		end: "23:59",
+		season: "after",
+	});
+	const days: PreviewDay[] = [
+		{ day: 1, numGames: 5 },
+		{ day: 2, numGames: 5, tradeDeadline: true },
+		{ day: 3, numGames: 5 },
+		{ day: 4, numGames: 5 },
+	];
+	const project = (afterDeadline: boolean) =>
+		projectSchedule({
+			rules: [before, after],
+			from: new Date("2026-01-05T09:00:00"),
+			max: 10,
+			upcomingDays: days,
+			amountDays,
+			phaseEndNote: undefined,
+			afterDeadline,
+		});
+	const clock = (ts: number) => new Date(ts).toTimeString().slice(0, 5);
+
+	test("switches rules after the sim that plays the trade deadline", () => {
+		const p = project(false);
+		assert.deepStrictEqual(
+			p.map((f) => [f.toDay, f.ruleId, clock(f.at)]),
+			[
+				[1, "before", "09:20"],
+				[2, "before", "09:40"],
+				[3, "after", "09:45"],
+				[4, "after", "10:00"],
+			],
+		);
+	});
+
+	test("already past the deadline, only the after rule runs", () => {
+		const p = project(true);
+		assert.deepStrictEqual(
+			p.map((f) => [f.ruleId, clock(f.at)]),
+			[
+				["after", "09:15"],
+				["after", "09:30"],
+				["after", "09:45"],
+				["after", "10:00"],
+			],
+		);
 	});
 });

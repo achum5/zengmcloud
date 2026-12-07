@@ -1,6 +1,6 @@
+import { PHASE } from "../../common/constants.ts";
 import {
-	nextFires,
-	projectFires,
+	projectSchedule,
 	type AutoPlayPreviewData,
 } from "./autoPlayPreview.ts";
 import { prevFireForRule, type ScheduleRule } from "./scheduleTime.ts";
@@ -30,10 +30,11 @@ export type SimWindowStops = {
 export const prevFire = (
 	rules: ScheduleRule[],
 	now: Date,
+	afterDeadline = false,
 ): number | undefined => {
 	let best: number | undefined;
 	for (const rule of rules) {
-		const at = prevFireForRule(rule, now);
+		const at = prevFireForRule(rule, now, afterDeadline);
 		if (at !== undefined && (best === undefined || at > best)) {
 			best = at;
 		}
@@ -75,7 +76,16 @@ export const simWindows = ({
 		return out;
 	}
 
-	let fires = nextFires(rules, now, Math.min(MAX_FIRES, days.length));
+	const afterDeadline = preview.phase === PHASE.AFTER_TRADE_DEADLINE;
+	let fires = projectSchedule({
+		rules,
+		from: now,
+		max: Math.min(MAX_FIRES, days.length),
+		upcomingDays: days,
+		amountDays: preview.amountDays,
+		phaseEndNote: undefined,
+		afterDeadline,
+	});
 	if (stops.stopAt !== undefined) {
 		fires = fires.filter((fire) => fire.at < stops.stopAt!);
 	}
@@ -83,8 +93,8 @@ export const simWindows = ({
 		fires = fires.slice(0, Math.max(0, stops.stopAfterSims));
 	}
 
-	let start = prevFire(rules, now);
-	for (const fire of projectFires(fires, days, preview.amountDays, undefined)) {
+	let start = prevFire(rules, now, afterDeadline);
+	for (const fire of fires) {
 		// (A sim that starts past the stop never happens; the one that reaches
 		// it plays all its days.)
 		if (

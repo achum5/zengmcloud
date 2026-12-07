@@ -167,3 +167,49 @@ describe("summarizeRule", () => {
 		assert.ok(summarizeRule(r).includes("sim day"));
 	});
 });
+
+describe("nextFireForRule — part of the season", () => {
+	const every = {
+		mode: "every" as const,
+		everyMinutes: 20,
+		start: "09:00",
+		end: "23:59",
+	};
+
+	test("a before-deadline rule stops at the deadline", () => {
+		const r = rule({ ...every, season: "before" });
+		assert.strictEqual(
+			nextFireForRule(r, at(5, 10, 5)),
+			at(5, 10, 20).getTime(),
+		);
+		assert.strictEqual(nextFireForRule(r, at(5, 10, 5), true), undefined);
+	});
+
+	test("an after-deadline rule only runs past it", () => {
+		const r = rule({ ...every, season: "after" });
+		assert.strictEqual(nextFireForRule(r, at(5, 10, 5)), undefined);
+		assert.strictEqual(
+			nextFireForRule(r, at(5, 10, 5), true),
+			at(5, 10, 20).getTime(),
+		);
+	});
+
+	test("a whole-season rule runs on both sides", () => {
+		const r = rule(every);
+		assert.strictEqual(
+			nextFireForRule(r, at(5, 10, 5)),
+			at(5, 10, 20).getTime(),
+		);
+		assert.strictEqual(
+			nextFireForRule(r, at(5, 10, 5), true),
+			at(5, 10, 20).getTime(),
+		);
+	});
+
+	test("the summary says which part", () => {
+		assert.match(
+			summarizeRule(rule({ ...every, season: "after" })),
+			/^after the trade deadline, every day, every 20 min/,
+		);
+	});
+});

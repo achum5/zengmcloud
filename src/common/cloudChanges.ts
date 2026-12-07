@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1159,
+		date: "2026-12-07",
+		text: "The Auto Play Scheduler page is much simpler: Start/Stop with the next sim's countdown, then your rules. Each rule sims a day every so many minutes, on the days you pick, between two times, for the whole season or only before or after the trade deadline (say every 20 minutes before it and every 15 after). Add rule adds another. Set times, stop conditions and the sim log are gone.",
+	},
+	{
 		n: 1158,
 		date: "2026-12-07",
 		text: "3D games: defenders no longer leave the man with the ball alone. The man guarding him stays on him, and the nearest help steps into his way to the rim, both the way NBA defenders do in real tracking. A wide-open drive lane for a second or more now happens about half as often, and kick-outs to the top aren't caught with the whole defense still in the paint.",

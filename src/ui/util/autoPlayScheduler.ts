@@ -111,6 +111,14 @@ const DEFAULT_LOG_LIMIT = 50;
 // How many times a schedule snapshot that did not reach the room is sent again.
 const PUBLISH_TRIES = 5;
 
+// The shape of rule the page sets (see migrate).
+export const simpleRule = ({ label, ...rule }: ScheduleRule): ScheduleRule => ({
+	...rule,
+	enabled: true,
+	mode: "every",
+	amount: "day",
+});
+
 const DEFAULT_SETTINGS = (): AutoPlaySettings => ({
 	enabled: false,
 	rules: [newRule()],
@@ -284,39 +292,32 @@ class AutoPlayScheduler {
 		}
 	}
 
-	// Accept both the new (rules) shape and the legacy (intervalMinutes) one.
+	// Accept both the new (rules) shape and the legacy (intervalMinutes) one,
+	// and boil either down to what the page sets: rules that each sim a day
+	// every N minutes, on some days of the week, in a daily window, in all or
+	// one part of the season. Older settings could also hold set-time rules,
+	// switched-off rules, other sim lengths and stop conditions that the page
+	// no longer shows, and a hidden setting must not keep steering the timer.
 	private migrate(loaded: any): AutoPlaySettings {
 		const base = DEFAULT_SETTINGS();
+		let rules: ScheduleRule[] | undefined;
 		if (loaded && Array.isArray(loaded.rules)) {
-			return {
-				enabled: !!loaded.enabled,
-				rules: loaded.rules.map((r: any) => ({ ...newRule(), ...r })),
-				pauseAtPhaseBoundaries: loaded.pauseAtPhaseBoundaries ?? true,
-				keepAwake: loaded.keepAwake ?? true,
-				logLimit: loaded.logLimit ?? DEFAULT_LOG_LIMIT,
-				stopAfter: loaded.stopAfter,
-				stopAfterSims: loaded.stopAfterSims,
-				stopAt: loaded.stopAt,
-				stopAtPhaseEnd: loaded.stopAtPhaseEnd,
-			};
+			rules = loaded.rules
+				.map((r: any): ScheduleRule => ({ ...newRule(), ...r }))
+				.filter((r: ScheduleRule) => r.enabled && r.mode === "every")
+				.map(simpleRule);
+		} else if (loaded && typeof loaded.intervalMinutes === "number") {
+			rules = [{ ...newRule(), everyMinutes: loaded.intervalMinutes }];
 		}
-		if (loaded && typeof loaded.intervalMinutes === "number") {
-			return {
-				enabled: !!loaded.enabled,
-				rules: [
-					{
-						...newRule(),
-						mode: "every",
-						everyMinutes: loaded.intervalMinutes,
-						amount: loaded.amount ?? "day",
-					},
-				],
-				pauseAtPhaseBoundaries: loaded.pauseAtPhaseBoundaries ?? true,
-				keepAwake: loaded.keepAwake ?? true,
-				logLimit: DEFAULT_LOG_LIMIT,
-			};
+		if (!loaded || !rules) {
+			return base;
 		}
-		return base;
+		return {
+			...base,
+			enabled: !!loaded.enabled,
+			rules: rules.length > 0 ? rules : base.rules,
+			logLimit: loaded.logLimit ?? DEFAULT_LOG_LIMIT,
+		};
 	}
 
 	loadForLeague(lid: number) {
@@ -600,11 +601,14 @@ class AutoPlayScheduler {
 		| { at: number; amount: AutoPlayAmount; numDays: number }
 		| undefined {
 		const now = new Date();
+		// Past the deadline the rule's after-deadline interval takes over. Read
+		// off the UI's phase, which the once-a-minute re-arm keeps up with.
+		const afterDeadline = local.getState().phase === PHASE.AFTER_TRADE_DEADLINE;
 		let best:
 			| { at: number; amount: AutoPlayAmount; numDays: number }
 			| undefined;
 		for (const rule of this.settings.rules) {
-			const at = nextFireForRule(rule, now);
+			const at = nextFireForRule(rule, now, afterDeadline);
 			if (at !== undefined && (best === undefined || at < best.at)) {
 				best = { at, amount: rule.amount, numDays: rule.numDays };
 			}

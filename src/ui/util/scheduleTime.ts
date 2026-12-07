@@ -22,6 +22,9 @@ export type ScheduleRule = {
 	start: string; // "HH:MM"
 	end: string; // "HH:MM"
 	everyMinutes: number;
+	// Part of the season the rule runs in: "before" the trade deadline, "after"
+	// it (PHASE.AFTER_TRADE_DEADLINE), or absent for the whole season.
+	season?: "before" | "after";
 	amount: AutoPlayAmount;
 	// Only meaningful when amount is "days".
 	numDays: number;
@@ -88,7 +91,13 @@ export const summarizeRule = (rule: ScheduleRule): string => {
 		return `${days} at ${rule.times.map(to12h).join(", ")} — ${amount}`;
 	}
 	const overnight = crossesMidnight(rule.start, rule.end) ? " (overnight)" : "";
-	return `${days}, every ${rule.everyMinutes} min ${to12h(rule.start)}–${to12h(rule.end)}${overnight} — ${amount}`;
+	const season =
+		rule.season === "before"
+			? "before the trade deadline, "
+			: rule.season === "after"
+				? "after the trade deadline, "
+				: "";
+	return `${season}${days}, every ${rule.everyMinutes} min ${to12h(rule.start)}–${to12h(rule.end)}${overnight} — ${amount}`;
 };
 
 const parseHHMM = (s: string): { h: number; m: number } | undefined => {
@@ -129,13 +138,24 @@ const atOffset = (
 const dayMatches = (days: number[], dow: number): boolean =>
 	days.length === 0 || days.includes(dow);
 
+// Whether a rule runs now: enabled, and in its part of the season.
+export const ruleRuns = (
+	rule: Pick<ScheduleRule, "enabled" | "season">,
+	afterDeadline: boolean,
+): boolean =>
+	rule.enabled &&
+	(rule.season === undefined || (rule.season === "after") === afterDeadline);
+
 // The next time a rule should fire, strictly after `now`, or undefined if it
-// never will (e.g. no valid times). Looks up to a week ahead.
+// never will (e.g. no valid times). Looks up to a week ahead. afterDeadline:
+// the league is past the trade deadline, which decides whether a rule kept to
+// one side of it runs.
 export const nextFireForRule = (
 	rule: ScheduleRule,
 	now: Date,
+	afterDeadline = false,
 ): number | undefined => {
-	if (!rule.enabled) {
+	if (!ruleRuns(rule, afterDeadline)) {
 		return undefined;
 	}
 	const nowMs = now.getTime();
@@ -206,8 +226,9 @@ export const nextFireForRule = (
 export const prevFireForRule = (
 	rule: ScheduleRule,
 	now: Date,
+	afterDeadline = false,
 ): number | undefined => {
-	if (!rule.enabled) {
+	if (!ruleRuns(rule, afterDeadline)) {
 		return undefined;
 	}
 	const nowMs = now.getTime();

@@ -392,9 +392,9 @@ export class FirebaseTransport implements SyncTransport {
 		// followers kept a stale countdown forever. Store null instead.
 		//
 		// The same trap, one level deeper, for the structured rules: ScheduleRule
-		// has an optional `label`, so an unnamed rule carries `label: undefined`
-		// and would take the whole write down with it - silently, leaving every
-		// follower on a stale schedule. Drop the key rather than send undefined.
+		// has optional keys (`label`, `season`), and one carried as
+		// undefined would take the whole write down with it - silently, leaving
+		// every follower on a stale schedule. Drop such keys rather than send them.
 		await setDoc(
 			doc(this.db, "leagues", this.code, "control", AUTHORITY_DOC_ID),
 			{
@@ -402,10 +402,12 @@ export class FirebaseTransport implements SyncTransport {
 					enabled: state.enabled,
 					nextRunAt: state.nextRunAt ?? null,
 					rules: state.rules,
-					scheduleRules: (state.scheduleRules ?? []).map((rule) => {
-						const { label, ...rest } = rule;
-						return label === undefined ? rest : { ...rest, label };
-					}),
+					scheduleRules: (state.scheduleRules ?? []).map(
+						(rule) =>
+							Object.fromEntries(
+								Object.entries(rule).filter(([, v]) => v !== undefined),
+							) as typeof rule,
+					),
 					// (null, not left out: a merge write would keep the last one.)
 					stopAfter: state.stopAfter
 						? { season: state.stopAfter.season, day: state.stopAfter.day }
