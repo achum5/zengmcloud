@@ -1,4 +1,6 @@
 import { helpers } from "./helpers.ts";
+import { local } from "./local.ts";
+import { isSchoolTid, SCHOOL_TID_OFFSET } from "../../common/college.ts";
 import {
 	displaySectionHeader,
 	displaySectionHeaderWithoutSeason,
@@ -44,10 +46,34 @@ export const buildRecapLinks = (
 	}
 	// (An exhibition's clubs are from other leagues.)
 	if (league && !boxScore?.exhibition) {
-		entries.push(...leagueTeamLinks(league, boxScore?.season));
+		entries.push(...otherClubLinks(teams, league, boxScore?.season));
 	}
 	return entries;
 };
+
+// A college game's recap names schools ("Visit the Indiana Hoosiers"), never
+// pro clubs: the "Indiana" in it is the school, not the Pacers.
+const isCollegeGame = (teams: any[]) =>
+	teams.some((t) => typeof t?.tid === "number" && isSchoolTid(t.tid));
+
+// A school tid's names, from the college level's schools.
+const schoolInfoOf = (tid: number) =>
+	isSchoolTid(tid)
+		? local.getState().schoolInfoCache[tid - SCHOOL_TID_OFFSET]
+		: undefined;
+
+// Every school's name pointing at its college roster for one season.
+export const schoolTeamLinks = (season: number | undefined): RecapLink[] =>
+	leagueTeamLinks(local.getState().schoolInfoCache, season, SCHOOL_TID_OFFSET);
+
+const otherClubLinks = (
+	teams: any[],
+	league: TeamInfoCache,
+	season: number | undefined,
+): RecapLink[] =>
+	isCollegeGame(teams)
+		? schoolTeamLinks(season)
+		: leagueTeamLinks(league, season);
 
 // Same name→link map as buildRecapLinks, but for a raw game record (e.g. on the
 // Daily Schedule) whose teams carry only tid + box-score players, not the
@@ -66,7 +92,7 @@ export const buildRecapLinksForGame = (
 		if (typeof t?.tid !== "number" || t.tid < 0) {
 			continue;
 		}
-		const info = t.branding ?? teamInfo(t.tid);
+		const info = t.branding ?? teamInfo(t.tid) ?? schoolInfoOf(t.tid);
 		if (info?.abbrev) {
 			const teamHref = helpers.leagueUrl([
 				"roster",
@@ -92,7 +118,13 @@ export const buildRecapLinksForGame = (
 	}
 	// After the game's own two, which keep their branding for the season.
 	if (league) {
-		entries.push(...leagueTeamLinks(league, game.season));
+		entries.push(
+			...otherClubLinks(
+				Array.isArray(game?.teams) ? game.teams : [],
+				league,
+				game.season,
+			),
+		);
 	}
 	return entries;
 };
@@ -120,7 +152,10 @@ export const buildSentenceGamesForDay = (
 			if (typeof t?.tid !== "number") {
 				continue;
 			}
-			const info = t.tid >= 0 ? (t.branding ?? teamInfo(t.tid)) : undefined;
+			const info =
+				t.tid >= 0
+					? (t.branding ?? teamInfo(t.tid) ?? schoolInfoOf(t.tid))
+					: undefined;
 			// Any real team's abbrev anchors the URL; the All-Star Game's roster
 			// tids are negative and use the "special" slug like everywhere else.
 			if (href === undefined) {
@@ -165,9 +200,11 @@ export type TeamInfoCache = {
 // name being matched in the text has to be current. A city or nickname two
 // clubs share ("Los Angeles") links to neither: there is no telling which is
 // meant, and the recaps call such a club by its nickname anyway.
+// (`tidOffset`: a list indexed from it - the schools, by sid.)
 export const leagueTeamLinks = (
 	teamInfoCache: TeamInfoCache,
 	season: number | undefined,
+	tidOffset = 0,
 ): RecapLink[] => {
 	const clubs = new Map<string, number>();
 	for (const info of teamInfoCache) {
@@ -180,11 +217,12 @@ export const leagueTeamLinks = (
 	}
 	const entries: RecapLink[] = [];
 	// teamInfoCache is indexed by tid.
-	for (let tid = 0; tid < teamInfoCache.length; tid++) {
-		const info = teamInfoCache[tid];
+	for (let i = 0; i < teamInfoCache.length; i++) {
+		const info = teamInfoCache[i];
 		if (!info?.abbrev) {
 			continue;
 		}
+		const tid = i + tidOffset;
 		const href = helpers.leagueUrl(
 			season === undefined
 				? ["roster", `${info.abbrev}_${tid}`]
@@ -214,12 +252,18 @@ export const buildTeamSeasonRecapLinks = ({
 	season,
 	players,
 	teamInfoCache,
+	tid,
 }: {
 	season: number;
 	players: { pid?: number; firstName?: string; lastName?: string }[];
 	teamInfoCache: TeamInfoCache;
+	// A school's season (its college roster) names schools.
+	tid?: number;
 }): RecapLink[] => {
-	const entries: RecapLink[] = leagueTeamLinks(teamInfoCache, season);
+	const entries: RecapLink[] =
+		tid !== undefined && isSchoolTid(tid)
+			? schoolTeamLinks(season)
+			: leagueTeamLinks(teamInfoCache, season);
 
 	for (const p of players ?? []) {
 		if (typeof p?.pid === "number" && p.pid >= 0) {

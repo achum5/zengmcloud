@@ -396,3 +396,96 @@ describe("a retirement writeup reads as an article", () => {
 		assert.ok(linked.includes("[Boston](/l/1/roster/BOS_1/2003)"), linked);
 	});
 });
+
+describe("college recap links", () => {
+	beforeAll(() => {
+		local.setState({
+			lid: 1,
+			schoolInfoCache: [
+				{ abbrev: "UK", region: "Kentucky", name: "Wildcats", cid: 0 },
+				{ abbrev: "MORE", region: "Morehead State", name: "Eagles", cid: 1 },
+				{ abbrev: "IU", region: "Indiana", name: "Hoosiers", cid: 2 },
+				{ abbrev: "ECU", region: "East Carolina", name: "Pirates", cid: 3 },
+			],
+		});
+	});
+
+	// The pro league has an Indiana too.
+	const pros = [
+		{ abbrev: "IND", region: "Indiana", name: "Pacers" },
+		{ abbrev: "BOS", region: "Boston", name: "Celtics" },
+	];
+
+	const boxScore = {
+		season: 2026,
+		teams: [
+			{
+				tid: 100000,
+				abbrev: "UK",
+				region: "Kentucky",
+				name: "Wildcats",
+				players: [{ pid: 5, name: "Mike Owen" }],
+			},
+			{
+				tid: 100001,
+				abbrev: "MORE",
+				region: "Morehead State",
+				name: "Eagles",
+				players: [],
+			},
+		],
+	};
+
+	test("the next opponent is the school, never a pro club", () => {
+		const out = linkifyRecap(
+			"Eagles: Visit the Indiana Hoosiers.\n\nWildcats: Host the East Carolina Pirates.",
+			buildRecapLinks(boxScore, pros),
+		);
+		assert.include(out, "[Indiana Hoosiers](/l/1/roster/IU_100002/2026)");
+		assert.include(out, "[East Carolina Pirates](/l/1/roster/ECU_100003/2026)");
+		assert.notInclude(out, "IND_0");
+	});
+
+	test("a school's own names resolve from the schools on a raw game", () => {
+		const game = {
+			season: 2026,
+			teams: [
+				{ tid: 100002, players: [] },
+				{ tid: 100000, players: [] },
+			],
+		};
+		const out = linkifyRecap(
+			"Indiana fell to Kentucky.",
+			buildRecapLinksForGame(game, () => undefined, pros),
+		);
+		assert.include(out, "[Indiana](/l/1/roster/IU_100002/2026)");
+		assert.include(out, "[Kentucky](/l/1/roster/UK_100000/2026)");
+	});
+
+	test("a school's season note names schools", () => {
+		const out = linkifyRecap(
+			"Swept Indiana.",
+			buildTeamSeasonRecapLinks({
+				season: 2026,
+				players: [],
+				teamInfoCache: pros,
+				tid: 100000,
+			}),
+		);
+		assert.include(out, "IU_100002");
+	});
+
+	test("a pro game still names pro clubs", () => {
+		const out = linkifyRecap(
+			"Visit the Indiana Pacers.",
+			buildRecapLinks(
+				{
+					season: 2026,
+					teams: [{ tid: 1, abbrev: "BOS", region: "Boston", name: "Celtics" }],
+				},
+				pros,
+			),
+		);
+		assert.include(out, "[Indiana Pacers](/l/1/roster/IND_0/2026)");
+	});
+});

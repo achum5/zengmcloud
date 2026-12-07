@@ -507,6 +507,7 @@ const TopStuff = ({
 							season,
 							players,
 							teamInfoCache,
+							tid,
 						})}
 					/>
 				</div>

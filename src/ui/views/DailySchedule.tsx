@@ -16,6 +16,7 @@ import {
 	buildRecapLinksForGame,
 	buildSentenceGamesForDay,
 	leagueTeamLinks,
+	schoolTeamLinks,
 	type TeamInfoCache,
 } from "../util/linkifyRecap.ts";
 import {
@@ -343,12 +344,15 @@ const DailySchedule = ({
 	// (A school by the night's own schools.)
 	const teamInfoOf = (tid: number) =>
 		teamInfoCache[tid] ?? collegeView?.schools?.[tid];
+	// (A college night's are schools: its standings, then every school.)
 	const recapLinks = [
 		...completed.flatMap((game) => buildRecapLinksForGame(game, teamInfoOf)),
-		...leagueTeamLinks(
-			nightTeams.length > 0 ? nightTeams : teamInfoCache,
-			season,
-		),
+		...(college
+			? [...leagueTeamLinks(nightTeams, season), ...schoolTeamLinks(season)]
+			: leagueTeamLinks(
+					nightTeams.length > 0 ? nightTeams : teamInfoCache,
+					season,
+				)),
 	];
 	const sentenceGames = buildSentenceGamesForDay(completed, teamInfoOf);
 
