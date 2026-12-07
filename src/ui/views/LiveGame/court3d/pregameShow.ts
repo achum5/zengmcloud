@@ -1,7 +1,13 @@
 import { MAIN_RIG, type Rig, type Shot } from "./camera.ts";
 import type { CourtPlayer } from "./director.ts";
 import { COURT_H, COURT_W, type Pt3, type Side } from "./geometry.ts";
-import { leadInAim, leadInEndsAt, OPEN_HOLD } from "./leadIn.ts";
+import {
+	leadInAim,
+	leadInEndsAt,
+	type LeadInAim,
+	type LeadInCast,
+	OPEN_HOLD,
+} from "./leadIn.ts";
 import { stageWarmup, WARMUP_MS, type Warmup } from "./pregame.ts";
 import type { Moment } from "./scene.ts";
 
@@ -24,10 +30,7 @@ export type ShowPlan = {
 	// The broadcast's lead-in: each side's man it is in close on.
 	// Its own clock: `from`, the show's time its own began (held back while
 	// the picture is still coming up out of black - see leadInTime).
-	leadIn?: {
-		closeOn: [number | undefined, number | undefined];
-		from: number;
-	};
+	leadIn?: LeadInCast & { from: number };
 };
 
 // A little seeded random, the same on every device for the same game.
@@ -81,7 +84,22 @@ export const planShow = (
 				? pool[Math.floor(rngOf(seed + 11 * (side + 1))() * pool.length)]
 				: undefined;
 		};
-		plan.leadIn = { closeOn: [pick(0), pick(1)], from: 0 };
+		// And a man out on his handle, for his shoes: the home side's, if
+		// it has one out (or the road's).
+		const handlers = warm.parts.flatMap((p) =>
+			p.tracks.size === 1 &&
+			p.ball.some((b) => b.kind === "hold" && b.style === "cross")
+				? [...p.tracks.keys()]
+				: [],
+		);
+		const feetOn =
+			handlers.find((pid) => players.find((p) => p.pid === pid)?.team === 1) ??
+			handlers[0];
+		plan.leadIn = {
+			closeOn: [pick(0), pick(1)],
+			...(feetOn !== undefined ? { feetOn } : {}),
+			from: 0,
+		};
 	}
 	return plan;
 };
@@ -140,11 +158,11 @@ export const showAim = (
 	t: number,
 	narrow: boolean,
 	m?: Moment,
-): Aim & { close?: boolean } => {
+): LeadInAim => {
 	if (plan.leadIn && m) {
 		return leadInAim(
 			plan.warm,
-			plan.leadIn.closeOn,
+			plan.leadIn,
 			Math.max(0, t - plan.leadIn.from),
 			narrow,
 			m,

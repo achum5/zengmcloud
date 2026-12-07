@@ -695,7 +695,16 @@ const blocksShownAgain = (fx: Fx[]) => {
 // through a timeout, between periods: the whole arena wide, or low in the
 // seats looking up at the crowd and the rafters. The picture cuts in and out
 // of it.
-export type ArenaShot = { t0: number; t1: number; kind: "wide" | "crowd" };
+// "dap": in close on the two jumping the game's opening tip as they shake
+// hands
+// (`pids`); "circle": high over the middle of the floor, in on the circle,
+// for the toss (see tipDap).
+export type ArenaShot = {
+	t0: number;
+	t1: number;
+	kind: "wide" | "crowd" | "dap" | "circle";
+	pids?: number[];
+};
 // (Each line's beat, and reading the page's cursor: see timeline.ts.)
 export {
 	linesBetween,
@@ -1887,6 +1896,12 @@ const [DAP_APART, DAP_SIDE] = (() => {
 	const sk = skeleton(bodyOf(), poseAt("dap", 0.5));
 	return [2 * sk.armR.end.f, -2 * sk.armR.end.s];
 })();
+// And shaking hands before the opening tip (see tipDap): as far apart, and
+// over, as their gripped hands put them.
+const [SHAKE_APART, SHAKE_SIDE] = (() => {
+	const sk = skeleton(bodyOf(), poseAt("shake", 0.45));
+	return [2 * sk.armR.end.f, -2 * sk.armR.end.s];
+})();
 // (Pulled into a hug, nearer - see HUG_APART.)
 const DAP_MS = 800;
 // The interview after the game (see interviewStar): of a man with this many
@@ -1921,6 +1936,16 @@ const DAP_SPOTS: Pt[] = [-7.5, 0, 7.5].flatMap((dy) =>
 		y: COURT_H / 2 + dy,
 	})),
 );
+// The game's opening tip (see tipDap): the two jumping it meet this far
+// (feet) nearer the near sideline than the circle's middle, in front of
+// the official with the ball; the picture in close on them from this long
+// (ms) before they meet till this long after they are through.
+const TIP_DAP_Y = 2.6;
+const TIP_DAP_LEAD = 1300;
+const TIP_DAP_TAIL = 350;
+// (And high over the middle, in on the circle, at least this long before it
+// is thrown up.)
+const TIP_CIRCLE_MS = 1800;
 // The ball held in front of him, both hands on it, at the line.
 const FT_HOLD = releaseAt("hold", 0);
 // Lost with no set run: how far off him (feet) the man he means the pass
@@ -2923,6 +2948,7 @@ const IN_PLACE = new Set<AnimName>([
 	"chestBump",
 	"waitFive",
 	"dap",
+	"shake",
 	"dapPat",
 	"dapHug",
 ]);
@@ -25306,6 +25332,55 @@ class Director {
 		return { at: horn, still: this.lateShot(team, pid, at, horn, form) };
 	}
 
+	// The two jumping the opening tip walk out to meet just this side of the
+	// circle's middle (the official there with the ball), shake hands, and
+	// part:
+	// when they meet, and when they are through.
+	private tipDap(
+		T: number,
+		a: number,
+		b: number,
+	): { met: number; done: number } {
+		const M = { x: COURT_W / 2, y: COURT_H / 2 + TIP_DAP_Y };
+		// Square to each other along the floor - each his own team's way.
+		const ta = this.teamOf(a);
+		const u = { x: ta === 0 ? 1 : -1, y: 0 };
+		// (His right, facing u - see bodyPoint.)
+		const q = { x: -u.y, y: u.x };
+		const A = {
+			x: M.x - (u.x * SHAKE_APART) / 2 - (q.x * SHAKE_SIDE) / 2,
+			y: M.y - (u.y * SHAKE_APART) / 2 - (q.y * SHAKE_SIDE) / 2,
+		};
+		const B = {
+			x: M.x + (u.x * SHAKE_APART) / 2 + (q.x * SHAKE_SIDE) / 2,
+			y: M.y + (u.y * SHAKE_APART) / 2 + (q.y * SHAKE_SIDE) / 2,
+		};
+		const aw = this.go(a, A, T, WALK, "walk");
+		const bw = this.go(b, B, T, WALK, "walk");
+		const met = Math.max(aw, bw) + 120;
+		const key = `${Math.min(a, b)}|${Math.max(a, b)}`;
+		this.meets.set(key, [
+			...(this.meets.get(key) ?? []),
+			[Math.min(aw, bw) - DAP_HOLD, met + DAP_MS],
+		]);
+		for (const [p, at, me, them, way] of [
+			[a, aw, A, B, 1],
+			[b, bw, B, A, -1],
+		] as const) {
+			this.meeting.set(p, [
+				...(this.meeting.get(p) ?? []),
+				[at - DAP_HOLD, met + DAP_MS],
+			]);
+			if (met - at > 200) {
+				this.act(p, "waitFive", at, met, { look: them });
+			}
+			this.act(p, "shake", met, met + DAP_MS, {
+				look: { x: me.x + way * u.x * 8, y: me.y + way * u.y * 8 },
+			});
+		}
+		return { met, done: met + DAP_MS + 150 };
+	}
+
 	private beatJumpBall(e: RawEvent, i: number) {
 		// The opening tip: the picture starts on the whole building while
 		// they take their places, then cuts in for the toss - or, with the
@@ -25330,12 +25405,17 @@ class Director {
 		let out = T;
 		let ready = T;
 		const there = new Map<number, number>();
+		// THE GAME'S OPENING TIP: the two jumping it meet in front of the
+		// official and the ball first and shake hands (in close, on a
+		// long lens - see scene.ts arenaAim), then go to their places.
+		const shake =
+			opening && !this.intro ? this.tipDap(T, jumper, loser) : undefined;
 		for (const t of [0, 1] as const) {
 			const j0 = t === winnerTeam ? jumper : loser;
 			const atCircle = this.go(
 				j0,
 				{ x: c.x + side(t) * 1.3, y: c.y },
-				T,
+				shake ? shake.done : T,
 				WALK,
 				"walk",
 				attackDir(t),
@@ -25394,10 +25474,39 @@ class Director {
 			T + 600,
 			ready + 200,
 			opening && !this.intro ? T + 3000 : 0,
+			// (Long enough after the handshake for the look in on the circle.)
+			shake ? shake.met + DAP_MS + TIP_DAP_TAIL + TIP_CIRCLE_MS + 600 : 0,
 			handed + 800,
 		);
 		if (opening && !this.intro) {
-			this.shots.push({ t0: T, t1: toss - 600, kind: "wide", stretch: false });
+			// The whole building while they take their places; in close on the
+			// two at the circle as they dap up; then high over the middle of
+			// the floor, in on the circle, for the toss.
+			if (shake) {
+				const inClose = Math.max(T, shake.met - TIP_DAP_LEAD);
+				const wide = inClose - T >= 1200;
+				const t1 = Math.min(toss - 1400, shake.met + DAP_MS + TIP_DAP_TAIL);
+				this.shots.push(
+					...(wide
+						? [{ t0: T, t1: inClose, kind: "wide" as const, stretch: false }]
+						: []),
+					{
+						t0: wide ? inClose : T,
+						t1,
+						kind: "dap",
+						stretch: false,
+						pids: [jumper, loser],
+					},
+					{ t0: t1, t1: toss - 600, kind: "circle", stretch: false },
+				);
+			} else {
+				this.shots.push({
+					t0: T,
+					t1: toss - 600,
+					kind: "wide",
+					stretch: false,
+				});
+			}
 		}
 		const apex = { x: c.x, y: c.y, z: TIP_TOP };
 		this.effect("toss", toss);
@@ -30151,6 +30260,7 @@ class Director {
 			"chestBump",
 			"waitFive",
 			"dap",
+			"shake",
 			"dapPat",
 			"dapHug",
 			"fall",
@@ -31431,6 +31541,7 @@ class Director {
 			"chestBump",
 			"waitFive",
 			"dap",
+			"shake",
 			"dapPat",
 			"dapHug",
 			"reach",
@@ -32348,6 +32459,7 @@ class Director {
 		// dapping a man up after the game.
 		const FIXED = new Set<AnimName>([
 			"dap",
+			"shake",
 			"dapPat",
 			"dapHug",
 			"shoot",
@@ -35945,7 +36057,12 @@ class Director {
 			if (prev && sh.t0 < prev.t1) {
 				prev.t1 = Math.max(prev.t1, t1);
 			} else if (t1 > sh.t0 + 300) {
-				shots.push({ t0: sh.t0, t1, kind: sh.kind });
+				shots.push({
+					t0: sh.t0,
+					t1,
+					kind: sh.kind,
+					...(sh.pids ? { pids: sh.pids } : {}),
+				});
 			}
 		}
 		// Each man's own dribble, by his handle: a fine handler keeps it low,

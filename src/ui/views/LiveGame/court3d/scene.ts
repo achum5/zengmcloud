@@ -128,6 +128,7 @@ import {
 	benchLaneY,
 	benchX,
 	pathAt,
+	COURT_H,
 	COURT_W,
 	HUDDLE_Y,
 	huddleCoach,
@@ -872,6 +873,9 @@ export type Venue = {
 		H: number,
 		t: number,
 	) => void;
+	// Not a place at all: the game's own picture, out of focus behind a man
+	// in close on a long lens (see gpu/focus.ts) - him as he is there.
+	focus?: true;
 	// The light on the people in it, over the court's (each of its colors
 	// so much of it - on the graphics card): a cabin at night's, dim and
 	// warm.
@@ -4381,11 +4385,12 @@ export const boardAt = (tl: CourtTimeline, t: number): BoardScreen => {
 // run - from courtside, pushing slowly in.
 const ARENA_RIG: Rig = { back: 60, high: 22, slide: 0.5, upright: false };
 const HUDDLE_RIG: Rig = { back: 24, high: 14, slide: 0.92, upright: false };
+const WIDE_PAN_LEAST = 3500;
 export const arenaAim = (
 	tl: CourtTimeline,
 	t: number,
 	narrow: boolean,
-): { shot: Shot; rig: Rig } | undefined => {
+): { shot: Shot; rig: Rig; close?: boolean; focus?: number[] } | undefined => {
 	const s = arenaShotAt(tl, t);
 	if (!s) {
 		return undefined;
@@ -4394,6 +4399,43 @@ export const arenaAim = (
 	// by then, and held there.)
 	const t1 = Math.min(s.t1, tl.end);
 	const u = Math.min(1, Math.max(0, (t - s.t0) / Math.max(1, t1 - s.t0)));
+	// The game's opening tip (see director.ts tipDap): in close on the two
+	// jumping it as they dap up, low from the near side on a long lens, the
+	// official with the ball behind them - pushing slowly in; then high over
+	// the middle of the floor, in on the circle, easing out for the toss.
+	if (s.kind === "dap") {
+		const k = u * u * (3 - 2 * u);
+		const mid = COURT_W / 2;
+		return {
+			shot: {
+				x: mid,
+				y: COURT_H / 2 + 2.6,
+				z: 5,
+				width: (narrow ? 8.5 : 10.5) - 1.5 * k,
+			},
+			// (Straight across the floor at them, through the gap the two
+			// teams leave round the near side of the circle.)
+			rig: {
+				back: 0,
+				high: 0,
+				slide: 0,
+				upright: false,
+				at: { x: mid + 0.3 - 0.6 * k, y: COURT_H + 3, z: 4.8 },
+			},
+			close: true,
+			...(s.pids ? { focus: s.pids } : {}),
+		};
+	}
+	if (s.kind === "circle") {
+		return {
+			shot: {
+				x: COURT_W / 2,
+				width: (narrow ? 58 : 66) + 10 * u,
+				y: COURT_H / 2 + 1,
+			},
+			rig: MAIN_RIG,
+		};
+	}
 	const huddle = s.kind === "wide" ? huddleOf(tl, s.t0) : undefined;
 	if (huddle !== undefined) {
 		const k = u * u * (3 - 2 * u);
@@ -4408,9 +4450,12 @@ export const arenaAim = (
 		};
 	}
 	if (s.kind === "wide") {
+		// (Across at no quicker than over WIDE_PAN_LEAST - a short one, as
+		// before the game's opening tip, pans less.)
+		const v = Math.min(1, (t - s.t0) / Math.max(WIDE_PAN_LEAST, t1 - s.t0));
 		return {
 			shot: {
-				x: 40 + 14 * u,
+				x: 40 + 14 * Math.max(0, v),
 				width: narrow ? 142 : 158,
 				y: narrow ? -38 : -27,
 			},
@@ -4428,10 +4473,13 @@ export const arenaAim = (
 export const arenaKindAt = (
 	tl: CourtTimeline,
 	t: number,
-): "huddle" | "building" | "crowd" | undefined => {
+): "huddle" | "building" | "crowd" | "tip" | undefined => {
 	const s = arenaShotAt(tl, t);
 	if (!s) {
 		return undefined;
+	}
+	if (s.kind === "dap" || s.kind === "circle") {
+		return "tip";
 	}
 	if (s.kind !== "wide") {
 		return "crowd";

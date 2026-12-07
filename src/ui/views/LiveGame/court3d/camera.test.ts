@@ -12,7 +12,7 @@ import {
 import { benchX, COURT_H, COURT_W, HUDDLE_Y, type Side } from "./geometry.ts";
 import { evalBall } from "./evaluate.ts";
 import { bodyOf } from "./poses.ts";
-import { aimFor, arenaAim, boardAt, momentAt } from "./scene.ts";
+import { aimFor, arenaAim, arenaKindAt, boardAt, momentAt } from "./scene.ts";
 import { compile } from "./testGame.ts";
 
 // The games staged for these tests, staged once.
@@ -231,7 +231,12 @@ describe("3D camera operator", () => {
 	// without it.
 	test("the look round the building pans with it", () => {
 		const { tl } = game("a");
-		const shot = tl.shots[0]!;
+		// (A full one: the game's opening one is cut short by the tip.)
+		const shot = tl.shots.find(
+			(s) =>
+				s.t1 - s.t0 >= 3500 &&
+				arenaKindAt(tl, (s.t0 + s.t1) / 2) === "building",
+		)!;
 		const op: Operator = {
 			camX: 0,
 			camW: 0,

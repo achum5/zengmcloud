@@ -12056,6 +12056,22 @@ export const ANIMS = {
 			[1, P.ready],
 		],
 	},
+	// THE HANDSHAKE BEFORE THE OPENING TIP (see director.ts tipDap): the
+	// right hand out at his waist to the other man's, the arm all but
+	// straight, gripped, a pump or two - and let go. (A step apart: their
+	// heads well clear of each other.)
+	shake: {
+		kind: "act",
+		n: 6,
+		keys: [
+			[0, P.ready],
+			[0.28, pose({ shN: 40, elN: 34, abN: -6, wrN: -6, lean: 3 })],
+			[0.45, pose({ shN: 34, elN: 36, abN: -6, wrN: -10, lean: 3 })],
+			[0.6, pose({ shN: 42, elN: 32, abN: -6, wrN: -4, lean: 3 })],
+			[0.78, pose({ shN: 36, elN: 34, abN: -6, wrN: -8, lean: 2 })],
+			[1, P.ready],
+		],
+	},
 	// The same with his other hand on the man's shoulder.
 	dapPat: {
 		kind: "act",

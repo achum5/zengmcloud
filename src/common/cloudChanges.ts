@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1130,
+		date: "2026-12-07",
+		text: "The TV lead-in before a game you watch has new camera shots, more like a real national broadcast: a low shot moving along the floor past the stands, the crowd from courtside, close-ups of each team's key player with the crowd soft and out of focus behind him, a close-up of a player's shoes as he dribbles, and a high look over the starters. Before the opening tip, the two players jumping it now shake hands at center court, and the picture goes up high over the circle for the toss.",
+	},
+	{
 		n: 1129,
 		date: "2026-12-07",
 		text: "College: the Sportsbook is on the College side too, built like the pros' book. Every college game has a spread, moneyline, total and props off the Efficiency Ratings, and futures cover the national title, the Final Four, each conference's tournament and regular season, regular season win totals and the national awards. Each school has its own $1M wallet a season; you bet from the school you coach (following a school, you can see the lines but not bet).",
