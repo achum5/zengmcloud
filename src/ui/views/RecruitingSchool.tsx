@@ -21,6 +21,7 @@ import {
 	type RecruitSchool,
 } from "../components/RecruitPanel.tsx";
 import { getCols } from "../../common/getCols.ts";
+import { sameRegion } from "../../common/college.ts";
 import { useLocal } from "../util/local.ts";
 import type { RecruitPriority } from "../../common/collegeTypes.ts";
 
@@ -38,6 +39,12 @@ type SchoolInfo = RecruitSchool;
 const act = recruitAct;
 
 const widthStyle = { maxWidth: 575 };
+
+// Suggested targets: up to this many, with at least this shot (%).
+const NUM_SUGGESTED = 10;
+const SUGGESTED_SHOT = 50;
+
+const POSITIONS = ["PG", "SG", "G", "GF", "SF", "F", "PF", "FC", "C"];
 
 // BBGM's negotiation window (NegotiationModal.tsx): NIL offers, each with
 // his odds of picking you, plus a promise and an official visit.
@@ -134,6 +141,11 @@ const NegotiationModal = ({
 const RecruitingSchool = (props: Props) => {
 	const [negotiatePid, setNegotiatePid] = useState<number | undefined>();
 	const [onlyAffordable, setOnlyAffordable] = useState(false);
+	// Filters on the class (or portal) and the suggested targets.
+	const [posFilter, setPosFilter] = useState("");
+	const [starsFilter, setStarsFilter] = useState(0);
+	const [homeFilter, setHomeFilter] = useState<"" | "state" | "region">("");
+	const [shotFilter, setShotFilter] = useState(0);
 	const [allWeeks, setAllWeeks] = useState(false);
 	const { gameSimInProgress } = useLocal(["gameSimInProgress"]);
 	const { school, recruits, week, lastWeek, portal } = props;
@@ -172,6 +184,16 @@ const RecruitingSchool = (props: Props) => {
 		desc: "Your place among the schools after him",
 		sortType: "number",
 	} satisfies Col;
+	const shotCol = {
+		title: "Shot",
+		desc: "Your odds when he decides if you go after him (High priority if he isn't on your list, an offer at his ask)",
+		sortSequence: ["desc", "asc"],
+		sortType: "number",
+	} satisfies Col;
+	const notesCol = {
+		title: "Notes",
+		desc: "What's next with him",
+	} satisfies Col;
 	const starsCol = {
 		title: "Stars",
 		desc: "Recruiting rating (class rank)",
@@ -181,7 +203,9 @@ const RecruitingSchool = (props: Props) => {
 	const homeCol = { title: "Home", desc: "Hometown" } satisfies Col;
 	const colNames = [
 		"Name",
-		...(window.mobile ? [standingCol, "Actions", "Asking For"] : []),
+		...(window.mobile
+			? [standingCol, shotCol, "Actions", notesCol, "Asking For"]
+			: []),
 		"Pos",
 		"Age",
 		"Ovr",
@@ -191,6 +215,7 @@ const RecruitingSchool = (props: Props) => {
 			: [starsCol, homeCol]),
 		...(window.mobile ? [] : [standingCol]),
 		"Mood",
+		...(window.mobile ? [] : [shotCol, notesCol]),
 		...(window.mobile ? [] : ["Asking For"]),
 		...(portal ? ["Exp"] : []),
 		...(window.mobile ? [] : ["Actions"]),
@@ -204,8 +229,52 @@ const RecruitingSchool = (props: Props) => {
 	});
 
 	const shown = recruits.filter(
-		(r) => !onlyAffordable || r.ask <= nilLeft || r.offer !== undefined,
+		(r) =>
+			r.priority !== undefined ||
+			((!onlyAffordable || r.ask <= nilLeft || r.offer !== undefined) &&
+				(posFilter === "" || r.ratings.pos === posFilter) &&
+				(starsFilter === 0 || r.stars >= starsFilter) &&
+				(homeFilter === "" ||
+					(r.state !== undefined &&
+						(homeFilter === "state"
+							? r.state === school.state
+							: sameRegion(r.state, school.state)))) &&
+				(shotFilter === 0 || (r.shot ?? 0) >= shotFilter)),
 	);
+
+	// Quick hitters: what's next with him.
+	const roundOf = (wk: number) =>
+		portal ? `round ${Math.ceil(wk / portal.weeksPerRound)}` : `wk ${wk}`;
+	const notesFor = (r: Recruit) => {
+		const notes: string[] = [];
+		if (r.committedToYou || over) {
+			return notes;
+		}
+		const onList = r.priority !== undefined;
+		if (onList && r.offer === undefined) {
+			notes.push("Needs an offer");
+		}
+		if (r.committed === undefined) {
+			notes.push(
+				week !== undefined && r.ready <= week
+					? "Deciding now"
+					: `Decides ${roundOf(r.ready)}`,
+			);
+		}
+		if (r.visitWeek !== undefined) {
+			notes.push(
+				week !== undefined && r.visitWeek <= week
+					? "Visited"
+					: `Visit ${roundOf(r.visitWeek)}`,
+			);
+		}
+		if (r.promise) {
+			notes.push(
+				r.promise === "starter" ? "Promised a start" : "Promised minutes",
+			);
+		}
+		return notes;
+	};
 
 	const toRow = (r: Recruit): DataTableRow<"player"> => {
 		const onList = r.priority !== undefined;
@@ -305,6 +374,7 @@ const RecruitingSchool = (props: Props) => {
 					),
 				}
 			: null;
+		const notes = notesFor(r);
 		const cells: Record<string, DataTableRow["data"][number]> = {
 			Name: wrappedPlayerNameLabels({
 				pid: r.pid,
@@ -348,6 +418,19 @@ const RecruitingSchool = (props: Props) => {
 				searchValue: r.committed?.abbrev ?? leader?.abbrev,
 			},
 			Mood: moodCell,
+			Notes: {
+				value: <span className="text-nowrap">{notes.join(", ")}</span>,
+				searchValue: notes.join(", "),
+				sortValue: notes.join(", "),
+			},
+			Shot:
+				r.shot === undefined
+					? null
+					: {
+							value: r.shot < 1 ? "<1%" : `${r.shot}%`,
+							sortValue: r.shot,
+							searchValue: r.shot,
+						},
 			"Asking For": { value: fmtNil(r.ask), sortValue: r.ask },
 			Exp: r.transfer?.year ?? null,
 			Actions: {
@@ -373,7 +456,76 @@ const RecruitingSchool = (props: Props) => {
 	const colIndex = (key: string) =>
 		cols.findIndex((col) => (col.key ?? col.title) === key);
 	const listRows = shown.filter((r) => r.priority !== undefined).map(toRow);
-	const classRows = shown.filter((r) => r.priority === undefined).map(toRow);
+	const classShown = shown.filter((r) => r.priority === undefined);
+	const classRows = classShown.map(toRow);
+	// The best kids you have a real shot at, not on your list yet.
+	const suggestedRows = over
+		? []
+		: classShown
+				.filter(
+					(r) =>
+						r.committed === undefined &&
+						(r.shot ?? 0) >= SUGGESTED_SHOT &&
+						r.ask <= nilLeft,
+				)
+				.sort((a, b) => a.rank - b.rank)
+				.slice(0, NUM_SUGGESTED)
+				.map(toRow);
+	const positions = POSITIONS.filter((pos) =>
+		recruits.some((r) => r.ratings.pos === pos),
+	);
+	const filterSelect = (
+		label: string,
+		value: string | number,
+		onChange: (value: string) => void,
+		options: [string | number, string][],
+	) => (
+		<select
+			className="form-select w-auto"
+			aria-label={label}
+			title={label}
+			value={value}
+			onChange={(event) => onChange(event.target.value)}
+		>
+			{options.map(([key, text]) => (
+				<option key={key} value={key}>
+					{text}
+				</option>
+			))}
+		</select>
+	);
+	const filters = (
+		<div className="d-flex flex-wrap gap-2 mb-3">
+			{filterSelect("Position", posFilter, setPosFilter, [
+				["", "All positions"],
+				...positions.map((pos) => [pos, pos] as [string, string]),
+			])}
+			{portal
+				? null
+				: filterSelect("Stars", starsFilter, (x) => setStarsFilter(Number(x)), [
+						[0, "All stars"],
+						[5, "5 stars"],
+						[4, "4+ stars"],
+						[3, "3+ stars"],
+					])}
+			{filterSelect(
+				"Home",
+				homeFilter,
+				(x) => setHomeFilter(x as typeof homeFilter),
+				[
+					["", "Anywhere"],
+					["state", `From ${school.state}`],
+					["region", "Your region"],
+				],
+			)}
+			{filterSelect("Shot", shotFilter, (x) => setShotFilter(Number(x)), [
+				[0, "Any shot"],
+				[25, "Shot 25%+"],
+				[50, "Shot 50%+"],
+				[75, "Shot 75%+"],
+			])}
+		</div>
+	);
 
 	return (
 		<>
@@ -520,13 +672,31 @@ const RecruitingSchool = (props: Props) => {
 							cols={cols}
 							defaultSort={[colIndex("Standing"), "asc"]}
 							defaultStickyCols={window.mobile ? 0 : 1}
-							name={portal ? "TransferPortalList" : "RecruitingList"}
+							name={portal ? "TransferPortalTargets" : "RecruitingTargets"}
 							rows={listRows}
 						/>
 					) : (
 						<p>Recruit players from the {portal ? "portal" : "class"} below.</p>
 					)}
 
+					<div className="mt-3">{filters}</div>
+					{suggestedRows.length > 0 ? (
+						<>
+							<h2>Suggested targets</h2>
+							<DataTable
+								cols={cols}
+								defaultSort={[
+									portal ? colIndex("Ovr") : colIndex("Stars"),
+									"desc",
+								]}
+								defaultStickyCols={window.mobile ? 0 : 1}
+								name={
+									portal ? "TransferPortalSuggested" : "RecruitingSuggested"
+								}
+								rows={suggestedRows}
+							/>
+						</>
+					) : null}
 					<h2 className="mt-3">
 						{portal ? "Transfer portal" : `Class of ${props.season}`}
 					</h2>
@@ -536,7 +706,7 @@ const RecruitingSchool = (props: Props) => {
 							portal ? [colIndex("Ovr"), "desc"] : [colIndex("Stars"), "desc"]
 						}
 						defaultStickyCols={window.mobile ? 0 : 1}
-						name={portal ? "TransferPortal" : "Recruiting"}
+						name={portal ? "TransferPortalPlayers" : "RecruitingClass"}
 						pagination
 						rows={classRows}
 					/>

@@ -23,12 +23,15 @@ import { nilBudgetOf, nilCommitted } from "../core/collegeLevel/stay.ts";
 import { adMove } from "../core/collegeLevel/athleticDirector.ts";
 import {
 	classNilBudget,
+	EFFORT_PER_WEEK,
+	fitFor,
 	getRecruits,
 	interestIn,
 	interestParts,
 	type InterestPart,
 	LAST_WEEK,
 	loadSchoolCtxs,
+	MAX_EFFORT_PER_TARGET,
 	MAX_TARGETS,
 	nilPledged,
 	scoutProgress,
@@ -135,6 +138,9 @@ export const schoolRecruiting = async (onlyPid?: number) => {
 	const wk = week ?? LAST_WEEK;
 	const userTid = userSid === undefined ? -1 : schoolTid(userSid);
 
+	// Your list's priorities, for what a week of your recruiting gives each.
+	const listShares = (rs?.targets ?? []).reduce((a, t) => a + t.priority, 0);
+
 	const recruits = [];
 	for (const p of recruitsRaw) {
 		if (onlyPid !== undefined && p.pid !== onlyPid) {
@@ -191,6 +197,43 @@ export const schoolRecruiting = async (onlyPid?: number) => {
 		// His mood about your school: what his interest in you is made of,
 		// and his odds of picking you.
 		let mood;
+		// Your shot at him: your odds when he decides if you go after him -
+		// at his priority on your list (High if he isn't on it), with your
+		// offer or one at his ask.
+		let shot: number | undefined;
+		if (ctx && userSid !== undefined && week !== undefined) {
+			const priority = priorityOf.get(p.pid);
+			const perWeek = Math.min(
+				MAX_EFFORT_PER_TARGET,
+				(EFFORT_PER_WEEK * (priority ?? 3)) /
+					Math.max(1, listShares + (priority === undefined ? 3 : 0)),
+			);
+			const decideWeek = Math.max(wk, rec.ready);
+			const entry = c ?? { effort: 0, scout: 0 };
+			const recAt = {
+				...rec,
+				coached: {
+					...rec.coached,
+					[userSid]: {
+						...entry,
+						effort: entry.effort + perWeek * (decideWeek - wk),
+						offer: entry.offer ?? rec.ask,
+					},
+				},
+			};
+			const suitor = mySuitor ?? {
+				sid: userSid,
+				fit: fitFor(rec.wants, state, ratings.ovr, ctx),
+				rate: 1,
+			};
+			shot = oddsOf(
+				interestIn(recAt, suitor, decideWeek, ctx),
+				rec.suitors
+					.filter((x) => x.sid !== userSid)
+					.map((x) => interestIn(rec, x, decideWeek, ctxs.get(x.sid))),
+			);
+		}
+
 		let offerOdds: { nil: number; pct: number }[] = [];
 		if (ctx && userSid !== undefined) {
 			const parts = interestParts(rec, mySuitor, wk, ctx, ratings.ovr, state);
@@ -296,6 +339,7 @@ export const schoolRecruiting = async (onlyPid?: number) => {
 			place: mineIndex >= 0 ? mineIndex + 1 : undefined,
 			suitors: standings.length,
 			schools,
+			shot: shot === undefined ? undefined : Math.round(shot * 100),
 			// The week he's ready to commit (a portal week in the offseason).
 			ready: rec.ready,
 			committed:
@@ -356,6 +400,7 @@ export const schoolRecruiting = async (onlyPid?: number) => {
 					region: school.region,
 					name: school.name,
 					prestige: Math.round(school.prestige),
+					state: ctx.state,
 					open: ctx.open,
 					commits: recruitsRaw.filter((p) => p.recruit!.committed === userSid)
 						.length,

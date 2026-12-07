@@ -84,8 +84,8 @@ export const VISITS_PER_CLASS = 5;
 export const ROSTER_MAX = 15;
 // Weeks of Low priority it takes to scout a kid exactly (High is 3 a week).
 export const SCOUT_FULL = 12;
-const EFFORT_PER_WEEK = 40;
-const MAX_EFFORT_PER_TARGET = 10;
+export const EFFORT_PER_WEEK = 40;
+export const MAX_EFFORT_PER_TARGET = 10;
 const PRIORITY_SHARE: Record<RecruitPriority, number> = { 1: 1, 2: 2, 3: 3 };
 const COMMIT_MARGIN = 8;
 const FLIP_MARGIN = 12;

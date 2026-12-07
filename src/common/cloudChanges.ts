@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1166,
+		date: "2026-12-07",
+		text: "College recruiting is easier to work: a Shot column gives your odds of landing each kid by the time he decides if you go after him, a Notes column says what's next with him (needs an offer, decides week 13, visit, promise), Suggested targets lists the best kids you have a real shot at and can afford, and filters for position, stars, home (your state or region) and shot narrow the class and the suggestions. The transfer portal gets the same.",
+	},
+	{
 		n: 1165,
 		date: "2026-12-07",
 		text: "A college recruit's player page now has everything about his recruitment in a Recruiting section: his mood about your school, where you stand, what he wants, when he's ready to commit, every school after him with its odds and who's had him on a visit, and all your moves right there (Recruit, priority, offers with your odds at each, promise, official visit, pull offer). The top of his page shows his class, stars and rank and his NIL ask instead of a made-up contract and draft year. Portal players get the same.",
