@@ -15,6 +15,7 @@ import { NextPrevButtons } from "./NextPrevButtons.tsx";
 import { useLocal } from "../util/local.ts";
 import { useLevelSide } from "./Controller/LevelSwitch.tsx";
 import { isSchoolTid } from "../../common/college.ts";
+import { useSchoolRanks } from "./SchoolRank.tsx";
 
 // An option of the college level's: a page's "College" type, every school,
 // the college Watch List, a school.
@@ -130,6 +131,27 @@ const getResponsiveValue2 = (val: DropdownLabel) => {
 	return getResponsiveValue(val, window.innerWidth);
 };
 
+// A RANKED SCHOOL WITH ITS TOP 25 RANK FIRST ("#3 UK", "#3 Kentucky
+// Wildcats"), as the roster's "AP Top 25: #3". Only the text shown: the
+// option's value, its URL part and the page's tab title stay the school's.
+const optionText = (
+	option: DropdownOption,
+	ranks: ReadonlyMap<number, number> | undefined,
+) => {
+	const text = getResponsiveValue2(option.label);
+	const rank =
+		ranks !== undefined && typeof option.key === "number"
+			? ranks.get(option.key)
+			: undefined;
+	return rank !== undefined ? `#${rank} ${text}` : text;
+};
+
+const isSeasonField = (field: TitleBarDropdownField) =>
+	field.key === "season" ||
+	(!Array.isArray(field.options) &&
+		(field.options.type === "seasons" ||
+			field.options.type === "upcomingSeasons"));
+
 // Chrome 123, Firefox 152, Safari 26.2 - use this always, get rid of manual width calculation
 const SUPPORTS_FIELD_SIZING_CONTENT = CSS.supports("field-sizing", "content");
 
@@ -139,6 +161,7 @@ const Select = ({
 	handleChange,
 	label,
 	options,
+	ranks,
 	value,
 }: {
 	alwaysShow?: boolean;
@@ -146,6 +169,7 @@ const Select = ({
 	handleChange: (option: DropdownOption) => void;
 	label: string;
 	options: DropdownOption[];
+	ranks?: ReadonlyMap<number, number>;
 	value: number | string;
 }) => {
 	const selectRef = useRef<HTMLSelectElement>(null);
@@ -161,9 +185,7 @@ const Select = ({
 		el.style.display = "inline";
 		el.className = "dropdown-select";
 		const el2 = document.createElement("option");
-		el2.textContent = currentOption
-			? getResponsiveValue2(currentOption.label)
-			: "";
+		el2.textContent = currentOption ? optionText(currentOption, ranks) : "";
 		el.append(el2);
 
 		document.body.append(el);
@@ -173,7 +195,7 @@ const Select = ({
 		if (selectRef.current) {
 			selectRef.current.style.width = `${width}px`;
 		}
-	}, [currentOption]);
+	}, [currentOption, ranks]);
 
 	useLayoutEffect(() => {
 		updateWidth();
@@ -251,7 +273,7 @@ const Select = ({
 				{options.map((option) => {
 					return (
 						<option key={option.key} value={String(option.key)}>
-							{getResponsiveValue2(option.label)}
+							{optionText(option, ranks)}
 						</option>
 					);
 				})}
@@ -270,6 +292,16 @@ export const Dropdown = ({ dropdown }: { dropdown: TitleBarDropdown }) => {
 			getDropdownOptions(field.options, state, field.value, college),
 			side,
 		),
+	);
+
+	// The schools' ranks now - not on a page of another season (a past
+	// roster), whose polls aren't kept.
+	const schoolRanks = useSchoolRanks();
+	const otherSeason = dropdown.fields.some(
+		(field) =>
+			isSeasonField(field) &&
+			(typeof field.value === "number" || /^\d+$/.test(field.value)) &&
+			Number(field.value) !== state.season,
 	);
 
 	const handleChange = (i: number, newOption: DropdownOption) => {
@@ -295,6 +327,13 @@ export const Dropdown = ({ dropdown }: { dropdown: TitleBarDropdown }) => {
 						handleChange={(option) => handleChange(i, option)}
 						label={getLabel(field)}
 						options={fieldOptions[i]!}
+						ranks={
+							!otherSeason &&
+							!Array.isArray(field.options) &&
+							field.options.type === "teams"
+								? schoolRanks
+								: undefined
+						}
 						value={field.value}
 					/>
 				);

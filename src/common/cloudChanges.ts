@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1140,
+		date: "2026-12-07",
+		text: "College pages' school dropdown shows each ranked school's Top 25 rank before its name, like \"#3 UK\" (the full name on a computer). It follows each new poll, and pages for a past season show none.",
+	},
+	{
 		n: 1139,
 		date: "2026-12-07",
 		text: "Coaching a school with no pro team, the Play button is green again (red is for leagues where you only watch), and the Leagues list shows your school instead of a pro team. Running a pro team and coaching a school, the Leagues list shows both.",
