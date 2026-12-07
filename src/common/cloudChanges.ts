@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1180,
+		date: "2026-12-07",
+		text: "Live game: the 3D speed now has 1.25x and 1.75x too, so it's 1x, 1.25x, 1.5x, 1.75x or 2x.",
+	},
+	{
 		n: 1179,
 		date: "2026-12-07",
 		text: "When College starts in a league (Turn On College, or a new league with College), the draft prospects already made go to the schools their College lines name: a prospect listed at Kentucky starts out on Kentucky's roster. They're placed before the rest of the rosters are made, so every roster is still its usual size.",

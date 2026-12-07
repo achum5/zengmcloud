@@ -439,15 +439,17 @@ const Court3DSpeeds = ({
 // The same, as one small button (the controls laid over the gamecast's
 // court).
 const Court3DSpeedMenu = ({
+	id = "court3d-speed",
 	value,
 	onChange,
 }: {
+	id?: string;
 	value: Court3DSpeed;
 	onChange: (speed: Court3DSpeed) => void;
 }) => (
 	<Dropdown align="end">
 		<Dropdown.Toggle
-			id="court3d-speed"
+			id={id}
 			className="btn-light-bordered"
 			variant={"no-class" as any}
 			title="Speed"
@@ -3796,12 +3798,25 @@ export const LiveGame = (props: View<"liveGame">) => {
 									{reelButtons && court3d ? (
 										<>
 											<div className="me-2">{reelButtons}</div>
-											<Court3DSpeeds
-												value={rate3d}
-												onChange={(s) => {
-													setSpeed3d(String(s));
-												}}
-											/>
+											{/* (All five speeds as buttons don't fit the
+											    column till it's lg wide.) */}
+											<div className="d-lg-none">
+												<Court3DSpeedMenu
+													id="court3d-speed-side"
+													value={rate3d}
+													onChange={(s) => {
+														setSpeed3d(String(s));
+													}}
+												/>
+											</div>
+											<div className="d-none d-lg-block">
+												<Court3DSpeeds
+													value={rate3d}
+													onChange={(s) => {
+														setSpeed3d(String(s));
+													}}
+												/>
+											</div>
 										</>
 									) : (
 										<>

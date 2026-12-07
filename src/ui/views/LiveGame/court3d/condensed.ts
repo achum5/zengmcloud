@@ -7,7 +7,7 @@ import { ballOf, merge, reelCursors, type KeySegment } from "./keyPlays.ts";
 // none of the time in between: no ball walked up, no timeout, no sub. Each
 // trip from a couple of seconds before what ends it to the ball coming
 // down, then straight on to the next. (A game takes about 20 minutes at 1x,
-// 13 at 1.5x, 10 at 2x.)
+// 16 at 1.25x, 13 at 1.5x, 11 at 1.75x, 10 at 2x.)
 //
 // Planned as the key plays are (see keyPlays.ts) - stretches of the
 // timeline, the page caught up to each as it starts - and played by the
