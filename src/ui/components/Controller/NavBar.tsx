@@ -188,6 +188,7 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 		mpLiveGames,
 		sidebarOpen,
 		spectator,
+		userSid,
 		playMenuOptions: proPlayMenuOptions,
 		collegePlayMenuOptions,
 		popup,
@@ -198,6 +199,7 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 		"mpLiveGames",
 		"sidebarOpen",
 		"spectator",
+		"userSid",
 		"playMenuOptions",
 		"collegePlayMenuOptions",
 		"popup",
@@ -248,7 +250,8 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 					<Nav navbar>
 						<PlayMenu
 							lid={lid}
-							spectator={spectator}
+							// (No pro team but a school coached: not a spectator.)
+							spectator={spectator && userSid === undefined}
 							options={playMenuOptions}
 						/>
 					</Nav>

@@ -114,6 +114,9 @@ const clone = async (lidOld: number, { boxScores = true } = {}) => {
 			startingSeason: leagueOld.startingSeason,
 			season: leagueOld.season,
 			imgURL: leagueOld.imgURL,
+			schoolName: leagueOld.schoolName,
+			schoolRegion: leagueOld.schoolRegion,
+			schoolImgURL: leagueOld.schoolImgURL,
 			created: new Date(),
 			lastPlayed: new Date(),
 		};

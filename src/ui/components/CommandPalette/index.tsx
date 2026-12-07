@@ -378,13 +378,14 @@ const getResultsGroupedLeagues = async ({
 			const lastPlayed = `last played ${
 				l.lastPlayed ? relativeTime(l.lastPlayed) : "???"
 			}`;
+			// (And the school coached, with a pro team.)
+			const team = `${l.teamRegion} ${l.teamName}${
+				l.schoolName !== undefined ? `, ${l.schoolRegion} ${l.schoolName}` : ""
+			}`;
 			return {
 				category: "Leagues",
-				text: [
-					`${l.name} - ${lastPlayed}`,
-					`${l.phaseText} - ${l.teamRegion} ${l.teamName}`,
-				],
-				search: `${l.name} - ${lastPlayed} ${l.phaseText} - ${l.teamRegion} ${l.teamName}`,
+				text: [`${l.name} - ${lastPlayed}`, `${l.phaseText} - ${team}`],
+				search: `${l.name} - ${lastPlayed} ${l.phaseText} - ${team}`,
 				anchorProps: {
 					href: `/l/${l.lid}`,
 					onClick: onHide,

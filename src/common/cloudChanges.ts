@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1139,
+		date: "2026-12-07",
+		text: "Coaching a school with no pro team, the Play button is green again (red is for leagues where you only watch), and the Leagues list shows your school instead of a pro team. Running a pro team and coaching a school, the Leagues list shows both.",
+	},
+	{
 		n: 1138,
 		date: "2026-12-07",
 		text: "College players start with NIL deals: when college is turned on (or a new college league starts), every school's roster is paid like a league that's been running, so NIL payrolls are no longer $0 the first season. A league already showing $0 gets its deals when the regular season starts. Also fixed for college that's just been turned on: League History no longer errors before the first season, Coach History shows your school right away with college wording, and graphs, Advanced Search and Yearly/Progressive Leaders no longer list seasons from before the schools arrived.",

@@ -1740,6 +1740,12 @@ export type League = {
 	startingSeason?: number;
 	season?: number;
 	imgURL?: string; // Should contain imgURLSmall if it exists
+	// The school this device's user coaches, when a pro team is run too:
+	// the Leagues list shows both (with no pro team, the school is in
+	// teamName/teamRegion/imgURL above). See league/updateMeta.ts.
+	schoolName?: string;
+	schoolRegion?: string;
+	schoolImgURL?: string;
 
 	// Multiplayer sync (per-league, per-device): the server-timestamp watermark
 	// of the last change we've applied from the shared log, so we only catch up

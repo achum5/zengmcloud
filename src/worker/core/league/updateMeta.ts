@@ -1,6 +1,34 @@
 import type { League } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g, local } from "../../util/index.ts";
+import { schoolLogo } from "../../../common/collegeLogo.ts";
+
+// The school this device's user coaches, for the Leagues list: name, region
+// and logo. Read before the meta transaction opens, which a read of the
+// league's cache could otherwise outlast.
+const coachedSchool = async () => {
+	try {
+		const userSid = g.get("collegeLevel") ? g.get("userSid") : undefined;
+		const school =
+			userSid === undefined ? undefined : await idb.cache.schools.get(userSid);
+		if (!school) {
+			return;
+		}
+		return {
+			name: school.name,
+			region: school.region,
+			imgURL:
+				school.imgURLSmall ??
+				schoolLogo({
+					sid: school.sid,
+					abbrev: school.abbrev,
+					imgURL: school.imgURL,
+				}),
+		};
+	} catch {
+		// (No league open.)
+	}
+};
 
 const updateMeta = async (
 	updates?: Partial<Exclude<League, "lid">>,
@@ -12,6 +40,8 @@ const updateMeta = async (
 	}
 
 	if (local.autoSave) {
+		const school = noExtraStuff ? undefined : await coachedSchool();
+
 		const tx = await idb.meta.transaction("leagues", "readwrite");
 
 		const lid = lidInput ?? g.get("lid");
@@ -47,6 +77,23 @@ const updateMeta = async (
 							l.teamName = teamInfo.name;
 							l.teamRegion = teamInfo.region;
 							l.imgURL = teamInfo.imgURLSmall ?? teamInfo.imgURL;
+						}
+					}
+
+					// A school coached: in place of a pro team only watched
+					// (spectator mode), or beside one the user runs.
+					delete l.schoolName;
+					delete l.schoolRegion;
+					delete l.schoolImgURL;
+					if (school) {
+						if (g.get("spectator")) {
+							l.teamName = school.name;
+							l.teamRegion = school.region;
+							l.imgURL = school.imgURL;
+						} else {
+							l.schoolName = school.name;
+							l.schoolRegion = school.region;
+							l.schoolImgURL = school.imgURL;
 						}
 					}
 				}

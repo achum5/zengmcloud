@@ -304,19 +304,48 @@ const Dashboard = ({ leagues }: View<"dashboard">) => {
 					sortValue: league.name,
 				},
 				{
-					value: (
-						<div className="d-flex align-items-center">
-							<TeamLogoInline
-								imgURL={league.imgURL}
-								size={48}
-								className="me-2"
-							/>
+					value:
+						league.schoolName !== undefined ? (
+							// A pro team and a school: one line each.
 							<div>
-								{league.teamRegion} {league.teamName}
+								<div className="d-flex align-items-center">
+									<TeamLogoInline
+										imgURL={league.imgURL}
+										size={24}
+										className="me-2 flex-shrink-0"
+									/>
+									<div>
+										{league.teamRegion} {league.teamName}
+									</div>
+								</div>
+								<div className="d-flex align-items-center">
+									<TeamLogoInline
+										imgURL={league.schoolImgURL}
+										size={24}
+										className="me-2 flex-shrink-0"
+									/>
+									<div>
+										{league.schoolRegion} {league.schoolName}
+									</div>
+								</div>
 							</div>
-						</div>
-					),
-					searchValue: `${league.teamRegion} ${league.teamName}`,
+						) : (
+							<div className="d-flex align-items-center">
+								<TeamLogoInline
+									imgURL={league.imgURL}
+									size={48}
+									className="me-2"
+								/>
+								<div>
+									{league.teamRegion} {league.teamName}
+								</div>
+							</div>
+						),
+					searchValue: `${league.teamRegion} ${league.teamName}${
+						league.schoolName !== undefined
+							? ` ${league.schoolRegion} ${league.schoolName}`
+							: ""
+					}`,
 					sortValue: `${league.teamRegion} ${league.teamName}`,
 					classNames: "py-0",
 				},
