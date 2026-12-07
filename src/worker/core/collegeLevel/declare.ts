@@ -481,10 +481,41 @@ export type DeclaredInfo = {
 	combine?: boolean;
 };
 
+// A real player at school whose real class is this draft's (the league
+// keeps real classes): he's going, 100% (Alex, 2026-12-07), at his place on
+// the board - everyone above him who's going, or his chance of it.
+const realClassOdds = <T extends DraftOdds>(
+	rows: BoardRow<Player>[],
+	odds: Map<number, T>,
+	made: (pick: number) => T,
+) => {
+	const valueOf = (row: BoardRow<Player>) => row.value ?? row.p.value;
+	const sorted = [...rows].sort((a, b) => valueOf(b) - valueOf(a));
+	let above = 0;
+	for (const { p, year } of sorted) {
+		if (year === undefined) {
+			if (isCollegeTid(p.tid) && keepsRealDraftYear(p)) {
+				odds.set(p.pid, made(1 + above));
+			}
+			above += 1;
+		} else {
+			above += odds.get(p.pid)?.chance ?? 0;
+		}
+	}
+	return odds;
+};
+const certain = (pick: number) => ({
+	pick,
+	chance: 1,
+	logit: 10,
+	declare: 1,
+	why: [],
+});
+
 // Each underclassman's odds for the coming draft, as the pages show them:
 // before declarations, his chance to go; once they're in, a declared
 // player's chance to stay in (the board of those still in) and nothing for
-// those going back.
+// those going back. A real player in his real class: 100%.
 export const draftBoardNow = async () => {
 	const draftSeason = boardSeason();
 	const rows = await boardRows(draftSeason);
@@ -510,8 +541,13 @@ export const draftBoardNow = async () => {
 				});
 			}
 		}
+		realClassOdds(rows, odds, (pick) => ({
+			...certain(pick),
+			plan: "in" as const,
+		}));
 		return { draftSeason, declared: true, odds };
 	}
 	const odds: Map<number, DraftOdds & DeclaredInfo> = rankBoard(rows, rankOf);
+	realClassOdds(rows, odds, certain);
 	return { draftSeason, declared: false, odds };
 };

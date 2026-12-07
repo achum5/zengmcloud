@@ -324,5 +324,12 @@ export const projectCollegeProspects = async () => {
 	for (const [year, players] of realKept) {
 		out.set(year, [...(out.get(year) ?? []), ...players]);
 	}
+	// Those in the coming draft's real class are going: 100%.
+	for (const p of realKept.get(firstSeason) ?? []) {
+		const odds = board.odds.get(p.pid);
+		if (odds) {
+			chances.set(p.pid, odds.chance);
+		}
+	}
 	return { classes: out, chances };
 };

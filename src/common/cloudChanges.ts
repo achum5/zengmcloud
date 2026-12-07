@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1200,
+		date: "2026-12-07",
+		text: "Real players leagues with college: every player in this year's real draft class now shows 100% to declare on his player page and in Draft Scouting.",
+	},
+	{
 		n: 1199,
 		date: "2026-12-07",
 		text: 'College player pages: a ranked school now reads "#17 BYU Cougars" at the top, and the rank and school name are one link to the school\'s roster.',
