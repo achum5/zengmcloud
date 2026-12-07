@@ -466,7 +466,10 @@ import {
 import { augmentOffers } from "../views/trade.ts";
 import { getTeamColors } from "../util/getTeamColors.ts";
 import { setAutoSave } from "../core/league/setAutoSave.ts";
-import { enableCollegeLevelNow } from "../core/collegeLevel/index.ts";
+import {
+	catchUpCollegeSeason,
+	enableCollegeLevelNow,
+} from "../core/collegeLevel/index.ts";
 import { startCollegeLeague } from "../core/collegeLevel/newLeague.ts";
 import {
 	type SchoolEdit,
@@ -9116,6 +9119,32 @@ const turnOnCollegeLevel = async () => {
 			speedLogLine(
 				`College level turned on: ${((performance.now() - t0) / 1000).toFixed(1)} s`,
 			);
+		} else if (
+			g.get("phase") === PHASE.REGULAR_SEASON ||
+			g.get("phase") === PHASE.AFTER_TRADE_DEADLINE
+		) {
+			// The pro season under way: the college one starts now and plays
+			// up to today (catchUpCollegeSeason), the play menu held till it's
+			// done, as in a phase change.
+			const t0 = performance.now();
+			await lock.set("newPhase", true);
+			await updatePlayMenu();
+			await updateStatus("Catching up college...");
+			try {
+				await league.setGameAttributes({ collegeLevel: true });
+				const days = await catchUpCollegeSeason(async (done, of) => {
+					await updateStatus(
+						`Catching up college ${Math.round((100 * done) / of)}%`,
+					);
+				});
+				speedLogLine(
+					`College level turned on, caught up ${days} pro days: ${((performance.now() - t0) / 1000).toFixed(1)} s`,
+				);
+			} finally {
+				await lock.set("newPhase", false);
+				await updatePlayMenu();
+				await updateStatus();
+			}
 		} else {
 			await league.setGameAttributes({ collegeLevelPending: true });
 			speedLogLine("College level turned on, starts next preseason");

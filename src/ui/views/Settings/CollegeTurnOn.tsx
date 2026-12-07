@@ -10,7 +10,8 @@ import { toWorker } from "../../util/toWorker.ts";
 // THE COLLEGE LEVEL TURNED ON IN THIS LEAGUE, when pressed (worker api
 // turnOnCollegeLevel), as New League's College switch does for a new one: in
 // a preseason the schools arrive at once and the school picker opens (coach
-// one, or follow one); otherwise they arrive at the next preseason. It
+// one, or follow one); in the regular season too, with the college season
+// so far simmed up to today; otherwise they arrive at the next preseason. It
 // can't be turned off (Alex, 2026-12-07).
 const CollegeTurnOn = ({ disabled }: { disabled: boolean }) => {
 	const { college, collegeLevel, phase } = useLocal([
@@ -53,6 +54,10 @@ const CollegeTurnOn = ({ disabled }: { disabled: boolean }) => {
 	}
 
 	const now = phase === PHASE.PRESEASON;
+	// The season under way: the college one plays up to today
+	// (catchUpCollegeSeason).
+	const catchUp =
+		phase === PHASE.REGULAR_SEASON || phase === PHASE.AFTER_TRADE_DEADLINE;
 
 	return (
 		<div className="d-inline-block me-2 mb-3">
@@ -63,7 +68,9 @@ const CollegeTurnOn = ({ disabled }: { disabled: boolean }) => {
 					const proceed = await confirm(
 						now
 							? "Turn on college in this league? It can't be turned off."
-							: "Turn on college in this league? It starts next preseason and can't be turned off.",
+							: catchUp
+								? "Turn on college in this league? Its season so far gets simmed up to today. It can't be turned off."
+								: "Turn on college in this league? It starts next preseason and can't be turned off.",
 						{ okText: "Turn On College" },
 					);
 					if (!proceed) {
@@ -104,7 +111,7 @@ const CollegeTurnOn = ({ disabled }: { disabled: boolean }) => {
 				}}
 				type="button"
 			>
-				Turn On College
+				{busy && catchUp ? "Catching up college..." : "Turn On College"}
 			</button>
 		</div>
 	);

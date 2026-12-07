@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1193,
+		date: "2026-12-07",
+		text: "Turn On College in League Settings now works in the middle of the regular season. College starts right away and its season so far is simmed from opening night up to today, as if it had been on all along: every game, the weekly Top 25, bracketology, recruiting, injuries, and news dated to the night it happened. Then you pick a school to follow or coach. In the playoffs or the offseason it still starts next preseason.",
+	},
+	{
 		n: 1192,
 		date: "2026-12-07",
 		text: "3D games on phones: the courtside fans' pictures from before the crowd's faces come in are now cleared off the graphics card once the new ones are up, about 28 MB less memory in every game. That memory was never drawn again, and an iPhone page that holds too much memory slows its frames down.",

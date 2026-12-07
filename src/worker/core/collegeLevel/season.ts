@@ -19,6 +19,7 @@ import type {
 } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
+import { duringNight } from "../../util/eventDate.ts";
 import { league, player } from "../index.ts";
 import {
 	calibrateClass,
@@ -74,9 +75,11 @@ import { collegeAdvStatsSeason, keepSchoolSeasonEnd } from "./advStats.ts";
 import { closePortal, leaveCollege, openPortal, portalTick } from "./portal.ts";
 import {
 	collegeClock,
+	collegeDayMap,
 	collegeDaysShownAs,
 	makeCollegeDayMap,
 	proDaysBefore,
+	proDaysPlayed,
 	saveCollegeDayMap,
 } from "./proDays.ts";
 
@@ -388,6 +391,48 @@ export const collegeDayTick = async (conditions?: Conditions) => {
 		);
 		noteCollege(performance.now() - t0, 0, 0);
 	}
+};
+
+// TURNED ON WITH THE PRO SEASON UNDER WAY (League Settings' Turn On College
+// in the regular season, Alex 2026-12-07): the schools arrive as at a
+// preseason, the college season starts as it would have with the pros' first
+// day, and every pro day already played is played again for the college
+// side, in order - its nights, the week's Top 25, bracketology and
+// recruiting, news dated to the night - as collegeDayTick would have after
+// each. Then it carries on with the pros' next day. `progress`: the pro day
+// done, of how many.
+export const catchUpCollegeSeason = async (
+	progress?: (done: number, of: number, date?: string) => Promise<void>,
+) => {
+	await enableCollegeLevelNow();
+	await startCollegeSeason();
+	const season = g.get("season");
+	const map = collegeDayMap(season);
+	const played = await proDaysPlayed();
+	if (!map) {
+		// (No pro days left in the regular season: the college one is played
+		// out as the playoffs start, finishCollegeRegularSeason.)
+		return 0;
+	}
+	for (const [i, proDay] of played.entries()) {
+		// The nights that go with this pro day and every one before it.
+		let lastNight = 0;
+		for (const [j, day] of map.days.entries()) {
+			if (day <= proDay.day) {
+				lastNight = j + 1;
+			}
+		}
+		await duringNight(proDay.date, async () => {
+			await playThrough(lastNight);
+			await pollTick(lastNight);
+			await bracketologyTick(lastNight);
+			await recruitingTick(lastNight);
+		});
+		await progress?.(i + 1, played.length, proDay.date);
+	}
+	await placeCollegePlayers();
+	await refreshSchoolBar();
+	return played.length;
 };
 
 // The pro regular season is over: whatever's left of the college one.

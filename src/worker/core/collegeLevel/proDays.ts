@@ -15,7 +15,7 @@ import {
 } from "./calendar.ts";
 import { PRO_SEASON_CALENDAR_DAYS } from "./schedule.ts";
 import { nbaCalendarLeague } from "../game/calendarTicks.ts";
-import { schoolTid } from "../../../common/college.ts";
+import { isCollegeGid, schoolTid } from "../../../common/college.ts";
 
 // ONE CLOCK FOR THE PROS AND THE COLLEGE LEVEL. A college night is played
 // with a pro day, never on its own, so the two seasons run side by side:
@@ -194,16 +194,46 @@ const seasonNights = async (
 };
 
 // The pro days still to play, in order, with their dates when they have them.
-const proDaysLeft = async () => {
+// `played`: the season's days already played first (a college season started
+// with the pros' under way, Turn On College mid-season: its first nights go
+// with the days the pros already played, catchUpCollegeSeason).
+const proDaysLeft = async (played?: boolean) => {
 	const dates = new Map<number, string | undefined>();
-	for (const game of await seasonCore.getSchedule()) {
+	const add = (game: { day?: number; date?: string }) => {
 		if (game.day !== undefined && dates.get(game.day) === undefined) {
 			dates.set(game.day, game.date);
+		}
+	};
+	for (const game of await seasonCore.getSchedule()) {
+		add(game);
+	}
+	const left = dates.size;
+	if (played && left > 0) {
+		const season = g.get("season");
+		const firstLeft = Math.min(...dates.keys());
+		for (const game of await idb.cache.games.getAll()) {
+			if (
+				game.season === season &&
+				!isCollegeGid(game.gid) &&
+				game.day !== undefined &&
+				game.day < firstLeft
+			) {
+				add(game);
+			}
 		}
 	}
 	return [...dates.entries()]
 		.map(([day, date]) => ({ day, date }))
 		.sort((a, b) => a.day - b.day);
+};
+
+// The pro days already played this season, in order, with their dates
+// (catchUpCollegeSeason plays their college nights).
+export const proDaysPlayed = async () => {
+	const schedule = await seasonCore.getSchedule();
+	const firstLeft = schedule[0]?.day ?? Infinity;
+	const all = await proDaysLeft(true);
+	return all.filter((d) => d.day < firstLeft);
 };
 
 const collegeDate = (season: number, day: number) =>
@@ -220,7 +250,9 @@ export const makeCollegeDayMap = async ({
 	fresh?: boolean;
 } = {}): Promise<CollegeDayMap | undefined> => {
 	const season = g.get("season");
-	const proDays = await proDaysLeft();
+	// (A fresh season's nights from the pros' first day: the days already
+	// played too, when it starts with theirs under way.)
+	const proDays = await proDaysLeft(fresh);
 	if (proDays.length === 0) {
 		return;
 	}
