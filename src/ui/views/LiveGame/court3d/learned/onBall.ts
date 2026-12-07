@@ -246,6 +246,66 @@ export const onBallBy = (
 	u: number,
 ): number => tabBy(ON_BALL_TAB[r]![s]!, d, vc, u, 2);
 
+// NO FARTHER OFF HIM than NBA men on the ball were: kept to the table above
+// he drifted no differently from them, but from farther off - the table
+// keeps a man who has wandered off where he is - and with it 15-30 ft out
+// in the half court the man with it had nobody within 8 ft of him 19% of
+// the time (NBA 10%), most of it long after his catch. So each man on the
+// ball has a draw of his own (kept a while, as closeouts.ts's) and is no
+// farther from him 0.4 s on than the u-th share of NBA men on the ball
+// were, by how near the rim he has it and how long he has had it - times
+// ON_BALL_CEIL_SCALE. With it, nobody within 8 ft of him 22-30 ft out 26%
+// to 17%, and only 4% once he has had it 1.5 s (NBA 7%).
+//
+// Same 15 training games: 111,600 tenths of set half court.
+
+// (How long he has had it: under the first, tenths; under the second; past.)
+export const ON_BALL_CEIL_HELD = [5, 15];
+// (The NBA ceiling, scaled: a ceiling at his draw on top of where the mover
+// would have him anyway, at the whole of it, kept him tighter than NBA men -
+// nobody within 6 ft of the man with it 25-32 ft out 56% of the time to 28%,
+// NBA 47%; at 1.6, 41%.)
+export const ON_BALL_CEIL_SCALE = 1.6;
+
+// ON_BALL_CEIL[r][h][q]: rim class r (onBallClass), had it h (above), how
+// far from him the 5q-th percentile of NBA men on the ball were (q 0..20;
+// the ends the 2nd and 98th), ft.
+// prettier-ignore
+export const ON_BALL_CEIL: number[][][] = [
+	[
+		[0.3,0.8,1.4,1.7,1.9,2.1,2.3,2.5,2.7,2.9,3.2,3.5,3.8,4.2,4.6,5.2,5.9,6.8,8.2,9.9,11.8],
+		[0.3,0.8,1.3,1.6,1.7,1.9,2,2.1,2.3,2.4,2.6,2.9,3.1,3.4,3.8,4.4,5.1,6.1,7.4,10,13.3],
+		[0.3,0.7,1.1,1.4,1.6,1.7,1.9,2,2.1,2.2,2.3,2.5,2.7,2.9,3.1,3.4,3.7,4.3,5.1,6.4,7.9],
+	],
+	[
+		[1.2,1.6,1.9,2.1,2.3,2.6,2.8,3,3.3,3.5,3.8,4.1,4.4,4.8,5.2,5.7,6.4,7.4,8.8,11.1,13.7],
+		[1.1,1.5,1.8,2,2.2,2.4,2.6,2.7,3,3.2,3.4,3.6,3.9,4.1,4.5,4.8,5.2,5.8,6.7,9.2,12.9],
+		[0.9,1.4,1.7,1.8,2,2.1,2.3,2.5,2.6,2.8,3,3.2,3.4,3.7,3.9,4.2,4.5,5,5.8,6.9,8.5],
+	],
+	[
+		[1.8,2.2,2.8,3.3,3.7,4.1,4.5,4.9,5.3,5.6,6,6.4,6.8,7.2,7.6,8.2,8.9,9.8,10.9,13.7,16.8],
+		[1.5,1.9,2.3,2.7,3,3.3,3.6,3.9,4.2,4.4,4.7,5,5.3,5.7,6,6.4,6.9,7.7,8.7,10.7,13.9],
+		[1.4,1.8,2.2,2.5,2.9,3.2,3.5,3.8,4.1,4.4,4.6,4.9,5.1,5.4,5.8,6.1,6.5,7,7.7,9.2,11],
+	],
+	[
+		[2,2.6,3.5,4.2,4.7,5.1,5.5,5.8,6.1,6.3,6.6,6.9,7.2,7.5,7.9,8.3,8.9,9.6,10.6,12.5,16.1],
+		[1.6,2.2,2.8,3.4,3.9,4.3,4.7,4.9,5.2,5.5,5.8,6.1,6.4,6.7,7,7.3,7.7,8.3,9.1,10.3,12.5],
+		[1.7,2.2,2.8,3.4,3.8,4.3,4.7,5,5.3,5.6,5.8,6.1,6.3,6.6,6.9,7.2,7.6,8,8.5,9.4,10.6],
+	],
+];
+
+// The ceiling for the man on the ball at draw u (0..1), rim class r, the
+// man with it had it `had` tenths, ft.
+export const onBallCeil = (r: number, had: number, u: number): number => {
+	const row =
+		ON_BALL_CEIL[r]![
+			had < ON_BALL_CEIL_HELD[0]! ? 0 : had < ON_BALL_CEIL_HELD[1]! ? 1 : 2
+		]!;
+	const q = Math.min(row.length - 1, Math.max(0, u * (row.length - 1)));
+	const q0 = Math.min(row.length - 2, Math.floor(q));
+	return row[q0]! + (row[q0 + 1]! - row[q0]!) * (q - q0);
+};
+
 // THE LINE: help steps onto the way to the rim as NBA help did. The
 // defender nearest the line from the man with it to the rim (past its first
 // twentieth) - his own man or help - c ft off it, that line coming to him

@@ -27,11 +27,13 @@ import {
 	LINE_TO,
 	LINE_W,
 	ON_BALL_HAD,
+	ON_BALL_CEIL_SCALE,
 	ON_BALL_W,
 	lineBy,
 	lineClass,
 	offLine,
 	onBallBy,
+	onBallCeil,
 	onBallClass,
 } from "./onBall.ts";
 import {
@@ -772,6 +774,10 @@ export const playLearned = (
 	// (And each helper's for his from it: helpRoom.ts.)
 	const helpRng = rngOf((seed ^ 0x165667b1) >>> 0);
 	const helpU = Array.from({ length: 10 }, () => helpRng.normal());
+	// (And each man's for how far off the man with it he may be: onBall.ts
+	// ON_BALL_CEIL.)
+	const ceilRng = rngOf((seed ^ 0x3c6ef372) >>> 0);
+	const ceilU = Array.from({ length: 10 }, () => ceilRng.normal());
 	const onShooter = r.on ?? -1;
 	const onTo = r.onTo ?? r.shooter;
 	const onAt = r.onAt;
@@ -2216,6 +2222,18 @@ export const playLearned = (
 				const had = holder < 0 ? 0 : t - caughtAt < ON_BALL_HAD ? 1 : 2;
 				cA = d0 + onBallBy(rc, had, d0, vc, u - band);
 				cB = d0 + onBallBy(rc, had, d0, vc, u + band);
+				// (And no farther off him than his own share of NBA men on
+				// the ball were.)
+				const cs = cfg.onBallCeil ?? ON_BALL_CEIL_SCALE;
+				if (holder >= 0 && cs > 0) {
+					ceilU[i] =
+						keepU * ceilU[i]! + Math.sqrt(1 - keepU * keepU) * ceilRng.normal();
+					const ceil = cs * onBallCeil(rc, t - caughtAt, normalCdf(ceilU[i]!));
+					if (ceil < cB) {
+						cB = ceil;
+						cA = Math.min(cA, cB);
+					}
+				}
 				cX = wayAt(ob, t + cH, 0);
 				cY = wayAt(ob, t + cH, 1);
 			}
