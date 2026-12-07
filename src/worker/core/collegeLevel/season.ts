@@ -476,7 +476,8 @@ export const collegeOffseasonTick = async () => {
 // eligibility leave, and so do the underclassmen who declare for the draft.
 // The best of them make the draft class (draftClass.ts), up to its size;
 // underclassmen who don't withdraw and stay in school, seniors who don't
-// retire. In a season whose class is real players, they all retire. Those
+// retire. In a season whose class is real players, seniors retire and
+// underclassmen stay (Alex, 2026-12-07). Those
 // who retire stay full players (Alex, 2026-12-04), their death years drawn
 // now (deaths.ts).
 export const collegeSeasonEnd = async () => {
@@ -533,7 +534,9 @@ export const collegeSeasonEnd = async () => {
 		...realToDraft.map(({ p }) => p),
 	])
 		? splitLeavers(leavers, classPlayers)
-		: { toDraft: [], retire: leavers };
+		: // A class of real players: underclassmen stay in school (none
+			// declare then: declare.ts boardRows), seniors' careers end.
+			{ toDraft: [], retire: leavers.filter(({ senior }) => senior) };
 	const toDraft = [...realToDraft, ...split.toDraft];
 	const { retire } = split;
 

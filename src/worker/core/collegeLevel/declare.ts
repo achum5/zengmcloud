@@ -11,7 +11,11 @@ import value from "../player/value.ts";
 import updateOvrMeanStd from "../player/updateOvrMeanStd.ts";
 import { collegeLevelPlayers } from "./players.ts";
 import { schoolRanksNow } from "./ranks.ts";
-import { keepsRealDraftYear, realDraftYear } from "./realDraft.ts";
+import {
+	collegeFeedsDraft,
+	keepsRealDraftYear,
+	realDraftYear,
+} from "./realDraft.ts";
 import { collegeLineOf } from "./stats.ts";
 import { logDraftMove } from "./events.ts";
 
@@ -402,6 +406,20 @@ export const boardRows = async (draftSeason: number) => {
 		) {
 			rows.push({ p, value: valueNow(p) });
 		}
+	}
+	// A draft whose class is real players (the league keeps real classes):
+	// made-up players stay in school, and made-up seniors finish their
+	// careers (collegeSeasonEnd), so neither is on its board (Alex,
+	// 2026-12-07).
+	if (
+		!collegeFeedsDraft(
+			draftSeason,
+			rows.map(({ p }) => p),
+		)
+	) {
+		return rows.filter(
+			({ p }) => !isCollegeTid(p.tid) || keepsRealDraftYear(p),
+		);
 	}
 	return rows;
 };

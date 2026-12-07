@@ -7,7 +7,12 @@ import { g, helpers } from "../../util/index.ts";
 import { getDraftClassSize } from "../draft/genPlayersWithoutSaving.ts";
 import { collegeLevelPlayers } from "./players.ts";
 import { draftBoardNow } from "./declare.ts";
-import { isRealAtCollege, realDraftYear } from "./realDraft.ts";
+import {
+	collegeFeedsDraft,
+	collegeReplacesReal,
+	isRealAtCollege,
+	realDraftYear,
+} from "./realDraft.ts";
 
 export {
 	isRealAtCollege,
@@ -32,26 +37,8 @@ export const overseasTarget = () =>
 export const isFromCollege = (p: { school?: unknown }) =>
 	p.school !== undefined;
 
-// College fills real draft classes too (a league setting; Alex, 2026-12-04).
-export const collegeReplacesReal = () =>
-	collegeOn() && g.get("collegeReplaceRealClasses");
-
-// Does this draft class come from the college level? From the season the
-// schools arrived, unless the class has real players and the league keeps
-// real classes.
-export const collegeFeedsDraft = (
-	draftYear: number,
-	classPlayers: { real?: boolean }[],
-) => {
-	if (!collegeOn()) {
-		return false;
-	}
-	const from = g.get("collegeDraftFrom");
-	if (from === undefined || draftYear < from) {
-		return false;
-	}
-	return collegeReplacesReal() || !classPlayers.some((p) => p.real);
-};
+// (Moved to realDraft.ts, which declare.ts reads too.)
+export { collegeFeedsDraft, collegeReplacesReal };
 
 // n of a generated class, international players more likely than American
 // ones (most Americans go to college), keeping the class's spread of talent.

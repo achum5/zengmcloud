@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1201,
+		date: "2026-12-07",
+		text: "Real players leagues with college: in a year whose draft class is real, made-up college players no longer declare. They stay in school, and only made-up seniors finish their careers.",
+	},
+	{
 		n: 1200,
 		date: "2026-12-07",
 		text: "Real players leagues with college: every player in this year's real draft class now shows 100% to declare on his player page and in Draft Scouting.",

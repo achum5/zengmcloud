@@ -33,3 +33,26 @@ export const isRealAtCollege = (p: {
 	((!!p.school && p.school.exit === undefined) ||
 		(!!p.recruit && !p.recruit.transfer)) &&
 	keepsRealDraftYear(p);
+
+const collegeOn = () => g.get("collegeLevel") && __SPORT === "basketball";
+
+// College fills real draft classes too (a league setting; Alex, 2026-12-04).
+export const collegeReplacesReal = () =>
+	collegeOn() && g.get("collegeReplaceRealClasses");
+
+// Does this draft class come from the college level? From the season the
+// schools arrived, unless the class has real players and the league keeps
+// real classes.
+export const collegeFeedsDraft = (
+	draftYear: number,
+	classPlayers: { real?: boolean }[],
+) => {
+	if (!collegeOn()) {
+		return false;
+	}
+	const from = g.get("collegeDraftFrom");
+	if (from === undefined || draftYear < from) {
+		return false;
+	}
+	return collegeReplacesReal() || !classPlayers.some((p) => p.real);
+};
