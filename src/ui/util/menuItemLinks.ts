@@ -148,8 +148,13 @@ export const forCollegeSide = <
 	collegeSideTid: number | undefined,
 ): T | null => {
 	const out = sideItem(menuItem, collegeSideTid);
-	// (A college page a School Info file names: its real name.)
-	if (out?.type === "link" && out.collegeBrand) {
+	// (A college page a School Info file names: its real name. A page with a
+	// pro twin (collegePath) is branded on the college side only.)
+	if (
+		out?.type === "link" &&
+		out.collegeBrand &&
+		(collegeSideTid !== undefined || !out.collegePath)
+	) {
 		return {
 			...out,
 			text: collegeBrandName(local.getState().collegeBrands, out.collegeBrand),

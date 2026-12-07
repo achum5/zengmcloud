@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1178,
+		date: "2026-12-07",
+		text: "College Power Rankings and the efficiency ratings are now one page. On the College side, Power Rankings (KenPom with the real School Info file) leads with AdjEM, AdjO, AdjD, tempo, luck and strength of schedule, ranked by AdjEM, and keeps the team rating, last 10, margin, age and rating ranks to the right. Pro Power Rankings is unchanged.",
+	},
+	{
 		n: 1177,
 		date: "2026-12-07",
 		text: "College scores bar with Real Calendar on: the days before your school's opener now show as off days, starting from the pros' opening night, since those are real days the NBA is playing. Before, the bar jumped straight to the opener.",

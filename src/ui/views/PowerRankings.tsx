@@ -1,6 +1,7 @@
 import { coarseAtLevel } from "../../common/coarsenRating.ts";
 import { useCoarseLevel } from "../util/coarseLevel.ts";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
+import RankWithInjuries from "../components/RankWithInjuries.tsx";
 import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
@@ -22,32 +23,6 @@ import { schoolTid } from "../../common/college.ts";
 // The college level (collegePowerRankings.ts): the schools, as the season
 // type, with their conferences and no divisions or betting lines.
 const COLLEGE_PLAYOFFS = [{ key: "college", label: "College" }];
-
-const Other = ({
-	actualShowHealthy,
-	current,
-	currentIsBetter,
-	healthy,
-	same,
-}: {
-	actualShowHealthy: boolean;
-	current: ReactNode;
-	// Compared on the underlying RANKS, not on what is rendered - once these are
-	// letter grades, comparing them would be a string comparison.
-	currentIsBetter: boolean;
-	healthy: ReactNode;
-	same: boolean;
-}) => {
-	if (actualShowHealthy || same) {
-		return <>{healthy}</>;
-	}
-
-	return (
-		<span className={currentIsBetter ? "text-success" : "text-danger"}>
-			{current}
-		</span>
-	);
-};
 
 const PowerRankings = ({
 	college,
@@ -283,7 +258,7 @@ const PowerRankings = ({
 						hideTeamRatings ? gradeFromRank(rank, teams.length) : rank;
 					return {
 						value: (
-							<Other
+							<RankWithInjuries
 								actualShowHealthy={actualShowHealthy}
 								current={render(current)}
 								currentIsBetter={current < healthy}

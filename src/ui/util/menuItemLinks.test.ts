@@ -92,3 +92,26 @@ test("the League menu and its League pages take the league's own name on each si
 	}
 	assert.include(sideMenu(undefined).Stats!, "League Leaders");
 });
+
+test("Power Rankings opens the efficiency ratings on the college side, branded there only", async () => {
+	const { local } = await import("./local.ts");
+	local.setState({
+		collegeBrands: {
+			efficiencyRatings: { name: "KenPom", imgURL: "https://x/kenpom.png" },
+		},
+	});
+	const pr = (collegeSideTid: number | undefined) =>
+		menuItems
+			.flatMap((item) => (item.type === "header" ? item.children : [item]))
+			.map((item) => forCollegeSide(item, collegeSideTid))
+			.find(
+				(item): item is MenuItemLink =>
+					item?.type === "link" && item.active?.("powerRankings") === true,
+			)!;
+	assert.strictEqual(pr(100000).text, "KenPom");
+	assert.deepEqual(pr(100000).path, ["efficiency_ratings"]);
+	assert.strictEqual(pr(undefined).text, "Power Rankings");
+	assert.deepEqual(pr(undefined).path, ["power_rankings"]);
+	assert.notInclude(sideMenu(100000).League!, "Efficiency Ratings");
+	local.setState({ collegeBrands: undefined });
+});

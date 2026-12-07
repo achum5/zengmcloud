@@ -6,9 +6,23 @@ import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { wrappedTeamLogoAndName } from "../components/TeamLogoAndName.tsx";
 import { getCols } from "../../common/getCols.ts";
 import type { Col, View } from "../../common/types.ts";
+import { useState } from "react";
+import { RATINGS } from "../../common/constants.ts";
+import { coarseAtLevel } from "../../common/coarsenRating.ts";
+import { gradeFromRank } from "../../common/teamRatingGrade.ts";
+import { powerRankingIsJustTeamOvr } from "../../common/teamRatings.ts";
+import { useCoarseLevel } from "../util/coarseLevel.ts";
+import { useLocal } from "../util/local.ts";
+import {
+	teamMovOrDiffStat,
+	wrappedTeamMovOrDiff,
+} from "../components/MovOrDiff.tsx";
+import RankWithInjuries from "../components/RankWithInjuries.tsx";
 
 // The college level's efficiency ratings (collegeLevel/efficiency.ts), each
-// number with its rank beside it.
+// number with its rank beside it. It is the college side's power rankings
+// too: the Power Rankings columns (team rating, last ten, margin, age, rating
+// ranks) follow the efficiency numbers.
 
 type Stat = "em" | "o" | "d" | "t" | "luck" | "sos" | "oppO" | "oppD" | "ncsos";
 
@@ -44,53 +58,91 @@ const EfficiencyRatings = (props: View<"efficiencyRatings">) => {
 		},
 	});
 
+	const {
+		hideRatingsOnesDigit,
+		hideTeamRatings,
+		season: currentSeason,
+	} = useLocal(["hideRatingsOnesDigit", "hideTeamRatings", "season"]);
+	const coarseLevel = useCoarseLevel();
+	const [showHealthy, setShowHealthy] = useState(true);
+
 	if (!props.collegeLevel) {
-		return <p>Efficiency ratings are only for the college level.</p>;
+		return <p>This page is only for the college level.</p>;
 	}
 	if (props.teams.length === 0) {
 		return <p>No ratings for this season.</p>;
 	}
 
-	const cols = getCols([
-		"#",
-		"Team",
-		"Conference",
-		"W",
-		"L",
-		col(
-			"AdjEM",
-			"Adjusted efficiency margin: points per 100 possessions better than an average team on a neutral floor",
-		),
-		col(
-			"AdjO",
-			"Adjusted offense: points scored per 100 possessions against an average defense",
-		),
-		col(
-			"AdjD",
-			"Adjusted defense: points allowed per 100 possessions against an average offense",
-			true,
-		),
-		col(
-			"AdjT",
-			"Adjusted tempo: possessions per 40 minutes against an average opponent",
-		),
-		// (Nothing played yet: no luck or schedule.)
-		...(props.preseason
-			? []
-			: [
-					col(
-						"Luck",
-						"Wins per game above what each game's efficiencies would give",
-					),
-					col("SOS", "Strength of schedule: opponents' average AdjEM"),
-					col("OppO", "Opponents' average AdjO"),
-					col("OppD", "Opponents' average AdjD", true),
-					col(
-						"NCSOS",
-						"Non-conference strength of schedule: non-conference opponents' average AdjEM",
-					),
-				]),
-	]);
+	// Power Rankings' rules: team ratings shown only when the league shows
+	// them, category ranks as grades when it hides them, and nothing from the
+	// rosters at all before games when it hides them.
+	const showTeamRatings = props.teamOvr.type === "current";
+	const noGamesYet = props.teams.every(
+		(t) => (t.powerRankings?.stats.gp ?? 0) === 0,
+	);
+	const showRatingRanks = !powerRankingIsJustTeamOvr({
+		display: props.teamOvr,
+		noGamesYet,
+	});
+	const coarseOvr = (value: number) =>
+		hideRatingsOnesDigit && coarseAtLevel(coarseLevel, "college")
+			? Math.floor(value / 10)
+			: value;
+	const actualShowHealthy = showHealthy || currentSeason !== props.season;
+	const ratingKeys = showRatingRanks ? RATINGS : [];
+
+	const cols = getCols(
+		[
+			"#",
+			"Team",
+			"Conference",
+			"W",
+			"L",
+			col(
+				"AdjEM",
+				"Adjusted efficiency margin: points per 100 possessions better than an average team on a neutral floor",
+			),
+			col(
+				"AdjO",
+				"Adjusted offense: points scored per 100 possessions against an average defense",
+			),
+			col(
+				"AdjD",
+				"Adjusted defense: points allowed per 100 possessions against an average offense",
+				true,
+			),
+			col(
+				"AdjT",
+				"Adjusted tempo: possessions per 40 minutes against an average opponent",
+			),
+			// (Nothing played yet: no luck or schedule.)
+			...(props.preseason
+				? []
+				: [
+						col(
+							"Luck",
+							"Wins per game above what each game's efficiencies would give",
+						),
+						col("SOS", "Strength of schedule: opponents' average AdjEM"),
+						col("OppO", "Opponents' average AdjO"),
+						col("OppD", "Opponents' average AdjD", true),
+						col(
+							"NCSOS",
+							"Non-conference strength of schedule: non-conference opponents' average AdjEM",
+						),
+					]),
+			...(showTeamRatings ? ["Current", "Healthy"] : []),
+			"L10",
+			`stat:${teamMovOrDiffStat}`,
+			"AvgAge",
+			...ratingKeys.map((key) => `rating:${key}`),
+		],
+		{ Team: { title: "School" } },
+	);
+	// (Rating ranks: 1 is best.)
+	for (const c of cols.slice(cols.length - ratingKeys.length)) {
+		c.sortSequence = ["asc", "desc"];
+	}
 
 	const cell = (t: (typeof props.teams)[number], stat: Stat, text: string) => ({
 		value: (
@@ -102,6 +154,57 @@ const EfficiencyRatings = (props: View<"efficiencyRatings">) => {
 		sortValue: t.stats[stat],
 		searchValue: text,
 	});
+
+	const powerRankingsCells = (
+		pr: (typeof props.teams)[number]["powerRankings"],
+	) => {
+		const width = (showTeamRatings ? 2 : 0) + 3 + ratingKeys.length;
+		if (pr === undefined) {
+			return Array.from({ length: width }, () => null);
+		}
+		return [
+			...(showTeamRatings
+				? [
+						{
+							value:
+								pr.ovr !== pr.ovrCurrent ? (
+									<span className="text-danger">
+										{coarseOvr(pr.ovrCurrent)}
+									</span>
+								) : (
+									coarseOvr(pr.ovrCurrent)
+								),
+							searchValue: coarseOvr(pr.ovrCurrent),
+							sortValue: pr.ovrCurrent,
+						},
+						coarseOvr(pr.ovr),
+					]
+				: []),
+			pr.lastTen,
+			wrappedTeamMovOrDiff(pr.stats),
+			pr.avgAge?.toFixed(1),
+			...ratingKeys.map((key) => {
+				// (Already the school's rank in the category, 1 best.)
+				const current = pr.otherCurrent[key]!;
+				const healthy = pr.other[key]!;
+				const render = (rank: number) =>
+					hideTeamRatings ? gradeFromRank(rank, props.teams.length) : rank;
+				return {
+					value: (
+						<RankWithInjuries
+							actualShowHealthy={actualShowHealthy}
+							current={render(current)}
+							currentIsBetter={current < healthy}
+							healthy={render(healthy)}
+							same={render(current) === render(healthy)}
+						/>
+					),
+					searchValue: render(actualShowHealthy ? healthy : current),
+					sortValue: actualShowHealthy ? healthy : current,
+				};
+			}),
+		];
+	};
 
 	const rows: DataTableRow[] = props.teams.map((t) => ({
 		key: t.tid,
@@ -139,8 +242,41 @@ const EfficiencyRatings = (props: View<"efficiencyRatings">) => {
 						cell(t, "oppD", t.stats.oppD.toFixed(1)),
 						cell(t, "ncsos", signed(t.stats.ncsos, 2)),
 					]),
+			...powerRankingsCells(t.powerRankings),
 		],
 	}));
+
+	const superCols = [
+		{ title: "", colspan: props.preseason ? 9 : 10 },
+		...(props.preseason ? [] : [{ title: "Strength of Schedule", colspan: 4 }]),
+		...(showTeamRatings ? [{ title: "Team Rating", colspan: 2 }] : []),
+		{ title: "", colspan: 3 },
+		...(ratingKeys.length > 0
+			? [
+					{
+						title: (
+							<>
+								Rating Ranks
+								{currentSeason === props.season ? (
+									<button
+										type="button"
+										className="btn btn-link p-0 border-0 align-baseline fw-bold ms-2"
+										onClick={() => {
+											setShowHealthy((val) => !val);
+										}}
+									>
+										{showHealthy
+											? "(Show with injuries)"
+											: "(Show without injuries)"}
+									</button>
+								) : null}
+							</>
+						),
+						colspan: ratingKeys.length,
+					},
+				]
+			: []),
+	];
 
 	return (
 		<>
@@ -148,19 +284,14 @@ const EfficiencyRatings = (props: View<"efficiencyRatings">) => {
 			<DataTable
 				cols={cols}
 				defaultSort={[0, "asc"]}
-				defaultStickyCols={window.mobile ? 1 : 2}
+				defaultStickyCols={2}
 				name={
-					props.preseason ? "EfficiencyRatingsPreseason" : "EfficiencyRatings"
+					props.preseason
+						? "CollegePowerRankingsPreseason"
+						: "CollegePowerRankings"
 				}
 				rows={rows}
-				superCols={
-					props.preseason
-						? undefined
-						: [
-								{ title: "", colspan: 10 },
-								{ title: "Strength of Schedule", colspan: 4 },
-							]
-				}
+				superCols={superCols}
 			/>
 		</>
 	);

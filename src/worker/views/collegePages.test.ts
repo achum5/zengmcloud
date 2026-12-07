@@ -16,7 +16,7 @@ import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
 import { getPlayers } from "./playerRatings.ts";
 import injuries from "./injuries.ts";
-import powerRankings from "./powerRankings.ts";
+import powerRankings, { loadPowerRankings } from "./powerRankings.ts";
 import leagueFinances from "./leagueFinances.ts";
 
 // The college level on the Player Ratings, Injuries, Power Rankings and
@@ -231,13 +231,21 @@ test("power rankings: the pro view ranks schools, results leading", async () => 
 		await addPlayer(pid, pid <= 4 ? 0 : 1, 4, 10);
 	}
 
-	const out: any = await powerRankings.load({
+	// (The page itself is the college side's Efficiency Ratings now.)
+	const redirect: any = await powerRankings.load({
 		inputs: { college: true, playoffs: "regularSeason", season: SEASON },
 		updateEvents: new Set(["firstRun"]),
 		prevInputs: undefined,
 		prevOutput: {},
 		conditions: {} as any,
 	} as any);
+	assert.ok(redirect.redirectUrl.endsWith(`/efficiency_ratings/${SEASON}`));
+
+	const out: any = await loadPowerRankings({
+		college: true,
+		playoffs: "regularSeason",
+		season: SEASON,
+	});
 	assert.strictEqual(out.college, true);
 	assert.deepStrictEqual(
 		out.teams.map((t: any) => t.tid),

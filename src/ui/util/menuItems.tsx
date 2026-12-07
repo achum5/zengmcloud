@@ -268,11 +268,14 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 			},
 			{
 				type: "link",
-				active: (pageID) => pageID === "powerRankings",
+				active: (pageID) =>
+					pageID === "powerRankings" || pageID === "efficiencyRatings",
 				league: true,
 				commandPalette: true,
 				path: ["power_rankings"],
-				collegePath: ["power_rankings", "current", "college"],
+				// (The college side's power rankings are its efficiency ratings.)
+				collegePath: ["efficiency_ratings"],
+				collegeBrand: "efficiencyRatings",
 				text: "Power Rankings",
 			},
 			{
@@ -294,16 +297,6 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				path: ["bracketology"],
 				text: "Projected Bracket",
 				collegeBrand: "bracketology",
-			},
-			{
-				type: "link",
-				active: (pageID) => pageID === "efficiencyRatings",
-				league: true,
-				collegeLevel: true,
-				collegeSide: true,
-				path: ["efficiency_ratings"],
-				text: "Efficiency Ratings",
-				collegeBrand: "efficiencyRatings",
 			},
 			{
 				type: "link",

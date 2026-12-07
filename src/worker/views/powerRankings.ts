@@ -1,5 +1,5 @@
 import { idb } from "../db/index.ts";
-import { g } from "../util/index.ts";
+import { g, helpers } from "../util/index.ts";
 import type {
 	LiveShown,
 	PlayThroughPlan,
@@ -331,6 +331,128 @@ const rankTeams = <
 	return teamsWithRankings;
 };
 
+// The whole page's data. The college level's schools are read here too, for
+// the Efficiency Ratings page (views/efficiencyRatings.ts), which is the
+// college side's power rankings: power_rankings/:season/college goes there.
+export const loadPowerRankings = async ({
+	college,
+	playoffs,
+	season,
+}: {
+	college: boolean;
+	playoffs: "regularSeason" | "playoffs";
+	season: number;
+}) => {
+	// A game still being played live on somebody's screen isn't in the
+	// records, margins or injuries yet.
+	const liveShown = college ? undefined : await getLiveShown();
+
+	const teams = await team.getFormattedAll({
+		attrs: ["tid", "depth", "playThroughInjuries", "playThroughPlan"],
+		seasonAttrs: [
+			"won",
+			"lost",
+			"tied",
+			"otl",
+			"lastTen",
+			"abbrev",
+			"region",
+			"name",
+			"cid",
+			"did",
+			"imgURL",
+			"imgURLSmall",
+		],
+		stats: ["gp", "mov", "pts", "oppPts"],
+		season,
+		showNoStats: true,
+		liveShown,
+		college,
+	});
+
+	const teamsWithRankings = await addPowerRankingsStuffToTeams(
+		teams,
+		season,
+		// (A school's season: its regular season's games.)
+		college ? "regularSeason" : playoffs,
+		liveShown,
+		college,
+	);
+
+	// (No point spreads in college.)
+	const atsRecords = college
+		? new Map()
+		: await getTeamAtsRecords(
+				season,
+				liveShown
+					? (await idb.merged.games.getAll({ season })).filter(
+							(game) => !liveShown.hides(game.gid),
+						)
+					: undefined,
+			);
+
+	// "Team Ratings Delay": when this page may not show its own season's
+	// ratings, it shows the newest ones it is allowed to instead. The rankings
+	// themselves are untouched - they are still computed from the real current
+	// roster, because the delay is about what you can SEE, not about how good
+	// the teams actually are.
+	const { display: teamOvrPro, ovrs: delayedOvrs } =
+		await getTeamOvrOverride(season);
+	// Hidden for schools as the pro teams' are; there are no old school
+	// ratings to show in their place.
+	const teamOvr =
+		college && teamOvrPro.type === "delayed"
+			? ({ type: "hidden" } as const)
+			: teamOvrPro;
+
+	const teamsWithAts = teamsWithRankings.map((t) => ({
+		...t,
+		ats: formatAtsRecord(atsRecords.get(t.tid)),
+		powerRankings: {
+			...t.powerRankings,
+			ovrDelayed: college ? undefined : delayedOvrs.get(t.tid),
+		},
+	}));
+
+	let ties = false;
+	let otl = false;
+	for (const t of teams) {
+		if (t.seasonAttrs.tied > 0) {
+			ties = true;
+		}
+		if (t.seasonAttrs.otl > 0) {
+			otl = true;
+		}
+		if (ties && otl) {
+			break;
+		}
+	}
+
+	// A school's conference where a team has its conference and
+	// division; a conference deleted since shows only in the seasons
+	// it was played.
+	const confs = college
+		? (g.get("collegeConfs") ?? [])
+				.filter(
+					(conf) =>
+						!conf.retired || teams.some((t) => t.seasonAttrs.cid === conf.cid),
+				)
+				.map((conf) => ({ cid: conf.cid, name: conf.name }))
+		: g.get("confs", season);
+
+	return {
+		college,
+		confs,
+		divs: college ? [] : g.get("divs", season),
+		playoffs: college ? ("college" as never) : playoffs,
+		season,
+		teams: teamsWithAts,
+		teamOvr,
+		ties: hasTies(season) || ties,
+		otl: g.get("otl", season) || otl,
+	};
+};
+
 export default defineView({
 	id: "powerRankings",
 	processInputs,
@@ -339,121 +461,18 @@ export default defineView({
 		updateEvents,
 		prevInputs,
 	}) => {
+		if (college) {
+			return {
+				redirectUrl: helpers.leagueUrl(["efficiency_ratings", season]),
+			};
+		}
 		if (
 			(season === g.get("season") && updateEvents.has("gameSim")) ||
 			season !== prevInputs?.season ||
 			playoffs !== prevInputs?.playoffs ||
 			college !== prevInputs?.college
 		) {
-			// A game still being played live on somebody's screen isn't in the
-			// records, margins or injuries yet.
-			const liveShown = college ? undefined : await getLiveShown();
-
-			const teams = await team.getFormattedAll({
-				attrs: ["tid", "depth", "playThroughInjuries", "playThroughPlan"],
-				seasonAttrs: [
-					"won",
-					"lost",
-					"tied",
-					"otl",
-					"lastTen",
-					"abbrev",
-					"region",
-					"name",
-					"cid",
-					"did",
-					"imgURL",
-					"imgURLSmall",
-				],
-				stats: ["gp", "mov", "pts", "oppPts"],
-				season,
-				showNoStats: true,
-				liveShown,
-				college,
-			});
-
-			const teamsWithRankings = await addPowerRankingsStuffToTeams(
-				teams,
-				season,
-				// (A school's season: its regular season's games.)
-				college ? "regularSeason" : playoffs,
-				liveShown,
-				college,
-			);
-
-			// (No point spreads in college.)
-			const atsRecords = college
-				? new Map()
-				: await getTeamAtsRecords(
-						season,
-						liveShown
-							? (await idb.merged.games.getAll({ season })).filter(
-									(game) => !liveShown.hides(game.gid),
-								)
-							: undefined,
-					);
-
-			// "Team Ratings Delay": when this page may not show its own season's
-			// ratings, it shows the newest ones it is allowed to instead. The rankings
-			// themselves are untouched - they are still computed from the real current
-			// roster, because the delay is about what you can SEE, not about how good
-			// the teams actually are.
-			const { display: teamOvrPro, ovrs: delayedOvrs } =
-				await getTeamOvrOverride(season);
-			// Hidden for schools as the pro teams' are; there are no old school
-			// ratings to show in their place.
-			const teamOvr =
-				college && teamOvrPro.type === "delayed"
-					? ({ type: "hidden" } as const)
-					: teamOvrPro;
-
-			const teamsWithAts = teamsWithRankings.map((t) => ({
-				...t,
-				ats: formatAtsRecord(atsRecords.get(t.tid)),
-				powerRankings: {
-					...t.powerRankings,
-					ovrDelayed: college ? undefined : delayedOvrs.get(t.tid),
-				},
-			}));
-
-			let ties = false;
-			let otl = false;
-			for (const t of teams) {
-				if (t.seasonAttrs.tied > 0) {
-					ties = true;
-				}
-				if (t.seasonAttrs.otl > 0) {
-					otl = true;
-				}
-				if (ties && otl) {
-					break;
-				}
-			}
-
-			// A school's conference where a team has its conference and
-			// division; a conference deleted since shows only in the seasons
-			// it was played.
-			const confs = college
-				? (g.get("collegeConfs") ?? [])
-						.filter(
-							(conf) =>
-								!conf.retired ||
-								teams.some((t) => t.seasonAttrs.cid === conf.cid),
-						)
-						.map((conf) => ({ cid: conf.cid, name: conf.name }))
-				: g.get("confs", season);
-
-			return {
-				college,
-				confs,
-				divs: college ? [] : g.get("divs", season),
-				playoffs: college ? ("college" as never) : playoffs,
-				season,
-				teams: teamsWithAts,
-				teamOvr,
-				ties: hasTies(season) || ties,
-				otl: g.get("otl", season) || otl,
-			};
+			return loadPowerRankings({ college, playoffs, season });
 		}
 	},
 });

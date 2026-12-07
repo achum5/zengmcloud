@@ -2,12 +2,13 @@
 // their logos. The game's own names are plain ones (Alex 12-04: no real
 // names built in); a School Info file can give each its real name and logo
 // (its `brands`, put on as the game attribute collegeBrands by
-// collegeLevel/schoolInfo.ts): Efficiency Ratings as the real ratings site,
-// the Projected Bracket as the real bracket forecast, the Top 25 as the real
-// media poll, the national awards as the real trophies.
+// collegeLevel/schoolInfo.ts): Power Rankings (the efficiency ratings) as
+// the real ratings site, the Projected Bracket as the real bracket forecast,
+// the Top 25 as the real media poll, the national awards as the real
+// trophies.
 
 export const COLLEGE_BRAND_NAMES = {
-	efficiencyRatings: "Efficiency Ratings",
+	efficiencyRatings: "Power Rankings",
 	bracketology: "Projected Bracket",
 	top25: "Top 25",
 	classRankings: "Class Rankings",

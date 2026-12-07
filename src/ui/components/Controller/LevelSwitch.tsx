@@ -302,7 +302,7 @@ const statsPageUrl = (
 	}
 	if (idLoaded === "powerRankings") {
 		return toCollege
-			? helpers.leagueUrl(["power_rankings", season, "college"])
+			? helpers.leagueUrl(["efficiency_ratings", season])
 			: helpers.leagueUrl(["power_rankings", season]);
 	}
 	if (idLoaded === "awardRaces" || idLoaded === "seasonPreview") {
