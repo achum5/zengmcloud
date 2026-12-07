@@ -20,6 +20,7 @@ import {
 	type TotalsPrior,
 } from "../../common/sportsbookOdds.ts";
 import { getTotalsPrior } from "../core/sportsbook/gameLines.ts";
+import { collegeGameLine } from "../core/collegeLevel/efficiency.ts";
 import { BASKETBALL_PLAYOFF_TOTAL_FACTOR } from "../../common/getGameSpread.ts";
 
 export type SeriesGame = {
@@ -606,6 +607,34 @@ export const bracketAsOf = (
 		}
 	});
 	return rounds.length > 0 ? rounds : undefined;
+};
+
+// A college game's line on its page's box score (the live game's header, a
+// finished game's banner): its spread, and the efficiency ratings' total in
+// place of totalAsOf's (pro math, off the pros' scoring). None for a game
+// of a season gone by (collegeGameLine), rather than the wrong one.
+export const putCollegeLine = async (
+	box: { spread?: number; gamecast?: { total?: number } },
+	game: Game,
+) => {
+	let line;
+	try {
+		line = await collegeGameLine(game);
+	} catch (error) {
+		console.error(error);
+	}
+	if (line) {
+		box.spread = line.spread;
+	} else {
+		delete box.spread;
+	}
+	if (box.gamecast) {
+		if (line) {
+			box.gamecast.total = line.total;
+		} else {
+			delete box.gamecast.total;
+		}
+	}
 };
 
 export const gamecastInfo = async (

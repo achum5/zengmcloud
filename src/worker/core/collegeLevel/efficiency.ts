@@ -365,3 +365,32 @@ export const predictCollegeGame = (
 	}
 	return predictGame(eff.league, h, a, neutral);
 };
+
+// A prediction as the schedule, the scores bar and the live game's header
+// quote it: the home side's spread (positive = home favored) and the total,
+// each to the half point, and the favorite's chance to win.
+export const collegeLineOf = (p: ReturnType<typeof predictGame>) => {
+	const half = (x: number) => Math.round(2 * x) / 2;
+	return {
+		spread: half(p.pts[0] - p.pts[1]),
+		total: half(p.pts[0] + p.pts[1]),
+		winProb: Math.round(100 * Math.max(p.winProb, 1 - p.winProb)),
+	};
+};
+
+// A played college game's line as it was quoted going in: from the ratings
+// through the night before its own (the schedule's and the scores bar's
+// number for it). This season's only: an old season's games aren't kept,
+// and reading them all for one game's line would slow its page down.
+export const collegeGameLine = async (game: Game) => {
+	if (game.season !== g.get("season") || game.day === undefined) {
+		return;
+	}
+	const p = predictCollegeGame(
+		await collegeEfficiency(game.season, game.day - 1),
+		game.teams[0].tid,
+		game.teams[1].tid,
+		!!game.neutralSite,
+	);
+	return p ? collegeLineOf(p) : undefined;
+};

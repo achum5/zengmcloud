@@ -1,5 +1,5 @@
 import { idb } from "../db/index.ts";
-import { gamecastInfo } from "./liveGameInfo.ts";
+import { gamecastInfo, putCollegeLine } from "./liveGameInfo.ts";
 import { nationalBroadcastOf, nationalTag } from "./nationalBroadcast.ts";
 import { feedAbout } from "../util/socialFeed.ts";
 import { g, helpers } from "../util/index.ts";
@@ -398,6 +398,10 @@ const proBoxScore = async (gid: number) => {
 			);
 		} catch {
 			// The cards just don't show.
+		}
+		// A college game's line: the efficiency ratings' (as the live game's).
+		if (college) {
+			await putCollegeLine(game2 as any, game);
 		}
 		// The national network it was on, if any, for the banner's final (the
 		// same pick as the live game's header - see nationalBroadcastOf). (No

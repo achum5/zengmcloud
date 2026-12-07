@@ -18,7 +18,7 @@ import {
 import { primeTimeFor } from "../core/game/primeTime.ts";
 import { takeArenaLooks } from "../core/game/replayLooks.ts";
 import { putHands } from "../util/courtHands.ts";
-import { gamecastInfo } from "./liveGameInfo.ts";
+import { gamecastInfo, putCollegeLine } from "./liveGameInfo.ts";
 import { nationalBroadcastOf, nationalTag } from "./nationalBroadcast.ts";
 import { leagueBalls } from "../util/realBall.ts";
 import { realBallOf } from "../../common/realBall.ts";
@@ -672,14 +672,18 @@ export default defineView({
 				} catch (error) {
 					console.error(error);
 				}
+				// Its line for the header, the efficiency ratings' (the one the
+				// schedule and scores bar quoted), never the pro total's math.
+				await putCollegeLine(out.initialBoxScore as any, boxScore);
 			}
 			// Or each team's own, for the viewer to pick from.
 			if (!national && !collegeGame && __SPORT === "basketball") {
 				(out.initialBoxScore as any).localBroadcasts =
 					await localBroadcastsOfGame(boxScore.teams);
 			}
-			// And its logo, for the header.
-			if (national && __SPORT === "basketball") {
+			// And its logo, for the header. (Not a college game's: its score
+			// bug and lead-in carry the network.)
+			if (national && !collegeGame && __SPORT === "basketball") {
 				try {
 					(out.initialBoxScore as any).national = await nationalTag(national);
 				} catch {}

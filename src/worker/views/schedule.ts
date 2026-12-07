@@ -52,6 +52,7 @@ import { eventNightsToCome } from "../core/collegeLevel/postseason.ts";
 import {
 	collegeEfficiency,
 	predictCollegeGame,
+	collegeLineOf,
 } from "../core/collegeLevel/efficiency.ts";
 import {
 	collegeNightsDated,
@@ -839,15 +840,7 @@ export const schoolUpcoming = async ({
 		const p = eff
 			? predictCollegeGame(eff, game.homeTid, game.awayTid, !!game.neutralSite)
 			: undefined;
-		if (!p) {
-			return {};
-		}
-		const half = (x: number) => Math.round(2 * x) / 2;
-		return {
-			spread: half(p.pts[0] - p.pts[1]),
-			total: half(p.pts[0] + p.pts[1]),
-			winProb: Math.round(100 * Math.max(p.winProb, 1 - p.winProb)),
-		};
+		return p ? collegeLineOf(p) : {};
 	};
 	const rows = scheduled.map((game) => ({
 		...line(game),

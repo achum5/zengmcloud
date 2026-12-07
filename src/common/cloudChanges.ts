@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1143,
+		date: "2026-12-07",
+		text: "College live games: the header above the game no longer shows the TV network's logo (the score bug and the lead-in already carry it), and it now shows the spread next to the over/under, the same line the schedule and scores bar quoted (like \"MUR -12.5 · O/U 141\"). The over/under was also wrong for college games, a pro-sized number like 219.5; it's now the college line. Finished college box scores show the same line.",
+	},
+	{
 		n: 1142,
 		date: "2026-12-07",
 		text: 'The scores bar no longer cuts off a ranked school\'s name when its betting line or score is long (like "11 MUR -5.5"). That day gets a little wider instead.',

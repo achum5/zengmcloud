@@ -6,7 +6,11 @@ import {
 	sidOfTid,
 } from "../../../common/college.ts";
 import { collegeNightsDated } from "./proDays.ts";
-import { collegeEfficiency, predictCollegeGame } from "./efficiency.ts";
+import {
+	collegeEfficiency,
+	collegeLineOf,
+	predictCollegeGame,
+} from "./efficiency.ts";
 import { schoolLogo } from "../../../common/collegeLogo.ts";
 import type { LocalStateUI } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
@@ -73,7 +77,7 @@ export const schoolNextBarGame = async (
 		next.awayTid,
 		!!next.neutralSite,
 	);
-	const spread = p ? Math.round(2 * (p.pts[0] - p.pts[1])) / 2 : undefined;
+	const spread = p ? collegeLineOf(p).spread : undefined;
 	return {
 		date: collegeNightsDated(season)
 			? collegeDayDate(season, next.day)
