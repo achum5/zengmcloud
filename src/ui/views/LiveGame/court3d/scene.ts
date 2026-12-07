@@ -143,6 +143,7 @@ import {
 	type Side,
 } from "./geometry.ts";
 import { drawPixelText, pixelTextWidth } from "./pixelFont.ts";
+import { namedAt } from "./tagged.ts";
 import { chairsFor, type Chairs } from "./benchChairs.ts";
 import { isBreak, isFinal } from "./scoreBug.ts";
 import type { Replay } from "./playback.ts";
@@ -3441,11 +3442,13 @@ export const overlays = (
 		});
 	}
 	// Whoever has the ball, named under his feet - following the play, not
-	// looking round the building, in on a huddle or showing it again.
+	// looking round the building, in on a huddle or showing it again. (And
+	// the man who just shot it, till it gets to the rim; who dunked it, till
+	// somebody has it again: see tagged.ts.)
+	const named =
+		f.moment.warm || f.away ? undefined : namedAt(tl, t, ball.holder);
 	const holder =
-		ball.holder === undefined || f.moment.warm || f.away
-			? undefined
-			: players.find((p) => p.pid === ball.holder);
+		named === undefined ? undefined : players.find((p) => p.pid === named);
 	if (holder) {
 		const look = f.lookFor(holder.pid);
 		const tag = tagAt(cam, holder, look, f.textScale, f.tagClear);

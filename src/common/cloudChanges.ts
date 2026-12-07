@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1132,
+		date: "2026-12-07",
+		text: "3D games: a shooter's name now stays under him after he lets the ball go, until it hits the rim or goes in (a blocked shot, until the block). A dunker's name stays under him until somebody else has the ball, usually the other team taking it out. Catch-and-shoots and alley-oops no longer flash the name for a split second.",
+	},
+	{
 		n: 1131,
 		date: "2026-12-07",
 		text: "College 3D games: after the final horn both teams now line up along the sideline in front of the scorer's table and walk past each other shaking hands, players first and the coaches at the back of each line. Each college bench also has three assistant coaches now, sitting at the end by the table, and they join the line behind the head coach. Pro games keep their dap-ups.",
