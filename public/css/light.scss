@@ -3042,6 +3042,18 @@ tr.table-warning:hover > td {
 		color: $black;
 	}
 }
+// A dropdown that is the page's title (asTitle): the heading's size.
+.dropdown-select.dropdown-select-title {
+	display: inline-block;
+	margin: 0;
+	padding: 0 0.8em 0 0;
+	font-size: inherit;
+	font-weight: inherit;
+	line-height: inherit;
+	background-size:
+		0.5em auto,
+		100%;
+}
 @include media-breakpoint-up(md) {
 	.dropdown-select {
 		font-size: 14px;

@@ -62,6 +62,11 @@ export type TitleBarDropdownField<Key extends string = string> = {
 	// A field of a college page whose values don't say so (a conference):
 	// the page's seasons are the college's.
 	college?: boolean;
+
+	// The page's title is this dropdown: drawn at the title's size in its
+	// place (the tournaments' "Conference Tournaments ▾"), the page's other
+	// fields after it as usual.
+	asTitle?: boolean;
 } & (
 	| {
 			options: DynamicDropdownSource;
@@ -152,11 +157,14 @@ const isSeasonField = (field: TitleBarDropdownField) =>
 		(field.options.type === "seasons" ||
 			field.options.type === "upcomingSeasons"));
 
+const TITLE_CLASS_NAME = "dropdown-select dropdown-select-title";
+
 // Chrome 123, Firefox 152, Safari 26.2 - use this always, get rid of manual width calculation
 const SUPPORTS_FIELD_SIZING_CONTENT = CSS.supports("field-sizing", "content");
 
 const Select = ({
 	alwaysShow,
+	asTitle,
 	buttons,
 	handleChange,
 	label,
@@ -165,6 +173,7 @@ const Select = ({
 	value,
 }: {
 	alwaysShow?: boolean;
+	asTitle?: boolean;
 	buttons: DropdownButtons | undefined;
 	handleChange: (option: DropdownOption) => void;
 	label: string;
@@ -183,19 +192,22 @@ const Select = ({
 
 		const el = document.createElement("select");
 		el.style.display = "inline";
-		el.className = "dropdown-select";
+		el.className = asTitle ? TITLE_CLASS_NAME : "dropdown-select";
 		const el2 = document.createElement("option");
 		el2.textContent = currentOption ? optionText(currentOption, ranks) : "";
 		el.append(el2);
 
-		document.body.append(el);
+		// (A title's is measured in the title, whose size it takes.)
+		const parent =
+			(asTitle ? selectRef.current?.parentElement : undefined) ?? document.body;
+		parent.append(el);
 		const width = el.offsetWidth;
-		document.body.removeChild(el);
+		parent.removeChild(el);
 
 		if (selectRef.current) {
 			selectRef.current.style.width = `${width}px`;
 		}
-	}, [currentOption, ranks]);
+	}, [asTitle, currentOption, ranks]);
 
 	useLayoutEffect(() => {
 		updateWidth();
@@ -246,6 +258,35 @@ const Select = ({
 		return null;
 	}
 
+	const select = (
+		<select
+			aria-label={label}
+			value={String(value)}
+			className={asTitle ? TITLE_CLASS_NAME : "dropdown-select"}
+			onChange={(event) => {
+				const option = findDropdownOption(options, event.currentTarget.value);
+				if (option) {
+					handleChange(option);
+				}
+			}}
+			ref={selectRef}
+			style={style}
+		>
+			{options.map((option) => {
+				return (
+					<option key={option.key} value={String(option.key)}>
+						{optionText(option, ranks)}
+					</option>
+				);
+			})}
+		</select>
+	);
+
+	// The title's: in the title bar's heading, on its own.
+	if (asTitle) {
+		return select;
+	}
+
 	return (
 		<div className="d-flex dropdown-select-wrapper">
 			{buttons && options.length > 1 ? (
@@ -257,32 +298,20 @@ const Select = ({
 					style={{ marginLeft: 2 }}
 				/>
 			) : null}
-			<select
-				aria-label={label}
-				value={String(value)}
-				className="dropdown-select"
-				onChange={(event) => {
-					const option = findDropdownOption(options, event.currentTarget.value);
-					if (option) {
-						handleChange(option);
-					}
-				}}
-				ref={selectRef}
-				style={style}
-			>
-				{options.map((option) => {
-					return (
-						<option key={option.key} value={String(option.key)}>
-							{optionText(option, ranks)}
-						</option>
-					);
-				})}
-			</select>
+			{select}
 		</div>
 	);
 };
 
-export const Dropdown = ({ dropdown }: { dropdown: TitleBarDropdown }) => {
+// asTitle: only the field that is the page's title (TitleBar draws it in
+// its heading); otherwise every other field.
+export const Dropdown = ({
+	asTitle = false,
+	dropdown,
+}: {
+	asTitle?: boolean;
+	dropdown: TitleBarDropdown;
+}) => {
 	const state = useLocal([...dropdownOptionsStateKeys]);
 
 	const college = isCollegeDropdown(dropdown.fields);
@@ -319,10 +348,14 @@ export const Dropdown = ({ dropdown }: { dropdown: TitleBarDropdown }) => {
 	return (
 		<>
 			{dropdown.fields.map((field, i) => {
+				if (!!field.asTitle !== asTitle) {
+					return null;
+				}
 				return (
 					<Select
 						key={field.key}
 						alwaysShow={field.alwaysShow}
+						asTitle={field.asTitle}
 						buttons={getButtons(field)}
 						handleChange={(option) => handleChange(i, option)}
 						label={getLabel(field)}

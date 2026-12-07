@@ -94,8 +94,8 @@ const useTitleBar = <
 
 		if (dropdown) {
 			for (const field of dropdown.fields) {
-				// Not much use showing "All X" in the title
-				if (field.value === "all") {
+				// Not much use showing "All X" in the title, nor the title again
+				if (field.value === "all" || field.asTitle) {
 					continue;
 				}
 

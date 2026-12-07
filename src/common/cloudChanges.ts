@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1157,
+		date: "2026-12-07",
+		text: "The college tournament pages' title is now a dropdown: pick the kind of tournament (national, Invitational, Conference Tournaments, Early Season) right in the title, then the conference or event beside it, then the season. The repeated name under the title is gone.",
+	},
+	{
 		n: 1156,
 		date: "2026-12-07",
 		text: "College nights now have a Nightly Recap video on the college Daily Schedule (the Recap tab on phones): your school's game and every game with a Top 25 team, national tournament games too, biggest first, up to 12 a night. The plays are on the college floor under the college score bug, in halves with the 30-second shot clock, and the cards show each school's Top 25 rank (a tournament game's seed). Nights played before this update have no video.",

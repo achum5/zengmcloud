@@ -195,10 +195,17 @@ export const TitleBar = () => {
 		menuItems.push(customMenu);
 	}
 
+	// (A dropdown that is the page's title, in the heading in its place.)
+	const titleDropdown = dropdown?.fields.some((field) => field.asTitle)
+		? dropdown
+		: undefined;
+
 	return (
 		<aside className="navbar navbar-border navbar-light justify-content-start title-bar flex-shrink-0  py-0">
 			<h1>
-				{titleLogo ? (
+				{titleDropdown ? (
+					<Dropdown asTitle dropdown={titleDropdown} />
+				) : titleLogo ? (
 					<>
 						<img
 							src={titleLogo.imgURL}

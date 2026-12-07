@@ -17,6 +17,7 @@ import {
 	REGIONS_DOWN,
 } from "../../common/collegePlayoffSeries.ts";
 import { FullBracket } from "./PlayoffsFullBracket.tsx";
+import { makeResponsiveDropdownOption } from "../../common/makeResponsiveDropdownOption.tsx";
 
 type ProProps = Exclude<View<"playoffs">, { college: true }>;
 type TeamToEdit = ProProps["teamsToEdit"][number];
@@ -659,7 +660,17 @@ const CollegePlayoffs = ({
 			? [{ key: "invitational", label: second?.name ?? secondName }]
 			: []),
 		...(confs.length > 0 || page.kind === "conf"
-			? [{ key: "conf", label: CONFERENCES }]
+			? [
+					{
+						key: "conf",
+						// (The menu's name on a phone, so the conference and
+						// season fit beside it.)
+						label: makeResponsiveDropdownOption(
+							"Conf Tournaments",
+							CONFERENCES,
+						),
+					},
+				]
 			: []),
 		...(events.length > 0 || page.kind === "event"
 			? [{ key: "event", label: EARLY_SEASON }]
@@ -685,23 +696,17 @@ const CollegePlayoffs = ({
 						: EARLY_SEASON,
 		jumpTo: true,
 		jumpToSeason: season,
+		// The title is the tournament's kind, a dropdown; then the conference
+		// or event, if any; then the season.
 		dropdown: {
 			fields: [
-				{ key: "season", options: { type: "seasons" }, value: season },
-				{
-					key: "type",
-					label: "Pro or college",
-					options: [
-						{ key: "pro", label: "Pro" },
-						{ key: "college", label: "College" },
-					],
-					value: "college",
-				},
 				{
 					key: "tourney",
 					label: "Tournament",
 					options: pages,
 					value: pageKey,
+					asTitle: true,
+					alwaysShow: true,
 				},
 				...(shown
 					? [
@@ -716,6 +721,21 @@ const CollegePlayoffs = ({
 							},
 						]
 					: []),
+				{
+					key: "season",
+					options: { type: "seasons" },
+					value: season,
+					alwaysShow: true,
+				},
+				{
+					key: "type",
+					label: "Pro or college",
+					options: [
+						{ key: "pro", label: "Pro" },
+						{ key: "college", label: "College" },
+					],
+					value: "college",
+				},
 			],
 			urlOverride: (values) => {
 				const toSeason = values.season as number | string;
