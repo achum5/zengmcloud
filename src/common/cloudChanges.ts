@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1142,
+		date: "2026-12-07",
+		text: 'The scores bar no longer cuts off a ranked school\'s name when its betting line or score is long (like "11 MUR -5.5"). That day gets a little wider instead.',
+	},
+	{
 		n: 1141,
 		date: "2026-12-07",
 		text: "College pages named by the real-names file now use the logo as the page title: the kenpom.com logo stands in for the word KenPom (no second logo under it), and AP Top 25 shows the AP logo, then Top 25. Bracketology no longer shows the ESPN logo. A school's roster page now lists its KenPom ranks (overall, offense, defense), linked to the full ratings.",

@@ -61,6 +61,18 @@ $tbd-lost: #b4252f;
 	border-bottom: 1px solid var(--bs-border-color);
 }
 
+// A game's day grows past 6rem when its teams need it (a ranked school with
+// a long line, "25 WASH -12.5"), so nothing is cut off. Its head doesn't
+// widen it.
+.tbd-link {
+	width: auto;
+	min-width: 6rem;
+}
+
+.tbd-link .tbd-head {
+	contain: inline-size;
+}
+
 // The game's link over the whole day; the opponent's logo and abbreviation
 // above it, to the team's roster.
 .tbd-cover {
