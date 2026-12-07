@@ -1,5 +1,11 @@
 import { assert, test } from "vitest";
-import type { CollegePlayoffSeries } from "./collegePlayoffSeries.ts";
+import {
+	collegeTourneyIdOfRow,
+	collegeTourneyPageOfRow,
+	collegeTourneyUrlParts,
+	parseCollegeTourneyPage,
+	type CollegePlayoffSeries,
+} from "./collegePlayoffSeries.ts";
 import {
 	collegeBugText,
 	collegeRegionNames,
@@ -206,4 +212,53 @@ test("a tournament game: its tournament, region, round and seeds, by gid", () =>
 	const semi = tourneyGameInRow(event, 11, undefined)!;
 	assert.strictEqual(tourneyGameLine(semi), "Maui Invitational · Semifinal");
 	assert.strictEqual(semi.seeds, undefined);
+
+	// Each game links to its own tournament's page: the national one's has
+	// none of its own (/playoffs/<season>/college), the others' do.
+	assert.strictEqual(opening.page, undefined);
+	assert.strictEqual(semi.page, "event_0");
+	const conf: CollegePlayoffSeries = {
+		...event,
+		season: 1_000_000_000 + 2027 * 10_000 + 100 + 7,
+		college: {
+			season: 2027,
+			kind: "confTourney" as const,
+			name: "SEC Tournament",
+			cid: 7,
+		},
+	};
+	assert.strictEqual(tourneyGameInRow(conf, 11, undefined)!.page, "conf_7");
+	const second: CollegePlayoffSeries = {
+		...event,
+		season: 1_000_000_000 + 2027 * 10_000 + 1,
+		college: { season: 2027, kind: "nit" as const, name: "NIT" },
+	};
+	assert.strictEqual(
+		tourneyGameInRow(second, 11, undefined)!.page,
+		"invitational",
+	);
+	for (const r of [row, event, conf, second]) {
+		const parsed = parseCollegeTourneyPage(collegeTourneyPageOfRow(r));
+		assert.strictEqual(
+			parsed.kind,
+			{ ncaa: "national", nit: "second", confTourney: "conf", event: "event" }[
+				r.college.kind
+			],
+		);
+		if (parsed.kind === "conf" || parsed.kind === "event") {
+			assert.strictEqual(parsed.id, collegeTourneyIdOfRow(r));
+		}
+	}
+	assert.deepEqual(parseCollegeTourneyPage("conf"), { kind: "conf" });
+	assert.deepEqual(collegeTourneyUrlParts(2027, "conf_7"), [
+		"playoffs",
+		2027,
+		"college",
+		"conf_7",
+	]);
+	assert.deepEqual(collegeTourneyUrlParts(2027, undefined), [
+		"playoffs",
+		2027,
+		"college",
+	]);
 });

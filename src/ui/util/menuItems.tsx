@@ -14,6 +14,11 @@ import { takeScreenshot } from "./takeScreenshot.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { TRADING_CARDS_SHOWN } from "../../common/tradingCardsShown.ts";
 
+// The college conference tournaments' page (/playoffs/<season>/college/conf),
+// apart from the national tournament's.
+const isConfTourneysPath = (pathname: string | undefined) =>
+	!!pathname && /\/playoffs\/[^/]+\/college\/conf(_\d+)?\/?$/.test(pathname);
+
 const depthChart: MenuItemLink[] =
 	DEPTH_CHART_NAME !== undefined
 		? [
@@ -194,13 +199,24 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 			},
 			{
 				type: "link",
-				active: (pageID) => pageID === "playoffs",
+				active: (pageID, pathname) =>
+					pageID === "playoffs" && !isConfTourneysPath(pathname),
 				league: true,
 				commandPalette: true,
 				path: ["playoffs"],
 				collegePath: ["playoffs", "current", "college"],
 				collegeText: "Tournament",
 				text: "Playoffs",
+			},
+			{
+				type: "link",
+				active: (pageID, pathname) =>
+					pageID === "playoffs" && isConfTourneysPath(pathname),
+				league: true,
+				collegeLevel: true,
+				collegeSide: true,
+				path: ["playoffs", "current", "college", "conf"],
+				text: "Conf Tournaments",
 			},
 			{
 				type: "link",

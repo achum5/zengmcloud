@@ -13,6 +13,7 @@ import { bannerColors, useAllTeamColors } from "../TeamBanner.tsx";
 import { seriesLine } from "./seriesLine.ts";
 import { spreadLine } from "./spreadLine.ts";
 import { useHubContext, useHubTeam } from "./hubTeams.ts";
+import { collegeTourneyUrlParts } from "../../../common/collegePlayoffSeries.ts";
 
 // A NIGHT'S GAME IN THE HUB, as NBA.com's scoreboard shows one: a card with
 // each team's colors at its end, its city, name and score, "Final" (under
@@ -58,9 +59,10 @@ export type GameCardGame = {
 	spread?: number;
 	// The national network it was on, if any (see nationalTagsPlayed).
 	national?: NationalTagType;
-	// A college tournament game's tournament, region and round
-	// (collegeLevel/tourneyGames.ts).
+	// A college tournament game's tournament, region and round, and its
+	// tournament's page (collegeLevel/tourneyGames.ts).
 	tourney?: string;
+	tourneyPage?: string;
 	teams: [GameCardTeam, GameCardTeam];
 };
 
@@ -113,9 +115,11 @@ export const RankTag = ({ rank, seed }: { rank?: number; seed?: number }) =>
 		<span className="lh-gc-rank">{rank}</span>
 	) : null;
 
-// A college tournament's page, for a tournament game's tag.
-export const tourneyUrl = (season: number) =>
-	helpers.leagueUrl(["playoffs", season, "college"]);
+// A college tournament's page, for a tournament game's tag: its own
+// bracket (a conference's, the Invitational's, an event's), else the
+// national tournament's.
+export const tourneyUrl = (season: number, page: string | undefined) =>
+	helpers.leagueUrl(collegeTourneyUrlParts(season, page));
 
 // "Game 5", "SAS leads 3-2": the series after the game.
 const seriesAfter = (game: GameCardGame, abbrevs: [string, string]) => {
@@ -522,7 +526,7 @@ export const GameCard = ({
 								text={series[1] ? `${series[0]} · ${series[1]}` : series[0]}
 								href={
 									game.tourney
-										? tourneyUrl(season)
+										? tourneyUrl(season, game.tourneyPage)
 										: seriesLink
 											? seriesUrl(
 													season,

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1152,
+		date: "2026-12-07",
+		text: "College tournaments each have their own page now. The conference tournaments have their own Conf Tournaments page in the League menu, one conference's bracket at a time, so you can look them up during the national tournament too. The Invitational and the early-season events are their own pages as well, picked from the dropdown at the top. Tapping a tournament game's line (\"SEC Tournament · First Round\") on its box score, recap or Daily Schedule card now opens that tournament's own bracket, not the national one.",
+	},
+	{
 		n: 1151,
 		date: "2026-12-07",
 		text: 'College tournament on a phone: the Full Bracket\'s swipes now follow its map. Swipe up or down between the two regions on the same side (East and Midwest, West and South), and sideways to the middle and across to the other side. Also, on the Opening Round and region tabs a long school name like "North Carolina Central" stays on one line (cut short on a narrow box, with the full name when you hover or long-press), so it no longer runs into the record and the row below. On a phone the Opening Round boxes now use the full width, so most names fit whole.',

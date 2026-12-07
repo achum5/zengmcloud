@@ -12,6 +12,7 @@ import { SocialEmbed } from "../../components/SocialEmbed.tsx";
 import { ConfLogoAndName } from "../../components/ConfLogoAndName.tsx";
 import Portal from "./Portal.tsx";
 import { MonthCalendar } from "../../components/MonthCalendar.tsx";
+import { collegeTourneyUrlParts } from "../../../common/collegePlayoffSeries.ts";
 
 // Where the dashboard's "»" links go: the pro pages, or the college level's.
 const dashboardLinks = (
@@ -77,6 +78,7 @@ const LeagueDashboard = ({
 	roundsWonText,
 	series,
 	seriesTitle,
+	seriesPage,
 	showPlayoffSeries,
 	social,
 	starters,
@@ -129,7 +131,17 @@ const LeagueDashboard = ({
 										userTid={userTid}
 									/>
 									<div className="mt-1 mb-sm-3">
-										<a href={links.playoffs}>» Playoffs</a>
+										<a
+											href={
+												collegeDash
+													? helpers.leagueUrl(
+															collegeTourneyUrlParts(season, seriesPage),
+														)
+													: links.playoffs
+											}
+										>
+											» Playoffs
+										</a>
 									</div>
 								</>
 							) : null}

@@ -3,6 +3,7 @@ import { useCollegeBrand } from "../components/CollegeBrand.tsx";
 import { ResponsiveTableWrapper } from "../components/ResponsiveTableWrapper.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import type { View } from "../../common/types.ts";
+import type { LeagueUrlParts } from "../router/types.ts";
 import { helpers } from "../util/helpers.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -11,7 +12,10 @@ import { range } from "../../common/utils.ts";
 import { PlayoffMatchup } from "../components/PlayoffMatchup.tsx";
 import { useLocal } from "../util/local.ts";
 import { playoffBracketCells } from "../../common/playoffBracketCells.ts";
-import { REGIONS_DOWN } from "../../common/collegePlayoffSeries.ts";
+import {
+	collegeTourneyUrlParts,
+	REGIONS_DOWN,
+} from "../../common/collegePlayoffSeries.ts";
 import { FullBracket } from "./PlayoffsFullBracket.tsx";
 
 type ProProps = Exclude<View<"playoffs">, { college: true }>;
@@ -489,7 +493,7 @@ export const OpeningRound = ({
 // (The game's own names: "Semifinals", not the NCAA's trademarked one;
 // a School Info file's otherwise, the view's tabNames.)
 const FULL_BRACKET = "Full Bracket";
-const CONFERENCES = "Conferences";
+const CONFERENCES = "Conference Tournaments";
 const EARLY_SEASON = "Early Season";
 
 const ChampionLine = ({
@@ -528,9 +532,14 @@ const ChampionLine = ({
 const ChampionsTable = ({
 	title,
 	rows,
+	season,
+	shownKey,
 }: {
 	title?: string;
 	rows: Tournament[];
+	season: number;
+	// The one whose bracket is above.
+	shownKey?: number;
 }) => {
 	if (rows.length === 0) {
 		return null;
@@ -550,14 +559,26 @@ const ChampionsTable = ({
 					</thead>
 					<tbody>
 						{rows.map((row) => (
-							<tr key={row.key}>
-								<td>{row.name}</td>
+							<tr
+								key={row.key}
+								className={clsx({ "table-info": row.key === shownKey })}
+							>
+								<td>
+									<a
+										href={helpers.leagueUrl(
+											collegeTourneyUrlParts(season, row.page),
+										)}
+									>
+										{row.name}
+									</a>
+								</td>
 								<td>
 									{row.champion ? (
 										<a
 											href={helpers.leagueUrl([
 												"roster",
 												`${row.champion.abbrev}_${row.champion.tid}`,
+												season,
 											])}
 										>
 											{row.champion.name}
@@ -584,8 +605,20 @@ const ChampionsTable = ({
 	);
 };
 
+// Which early-season event a school played in, if any.
+const playedIn = (t: Tournament, tid: number) =>
+	t.series.some((round) =>
+		round.some((m) => m.home.tid === tid || m.away?.tid === tid),
+	);
+
+// THE COLLEGE LEVEL'S TOURNAMENTS, a page each: the national tournament's
+// (/playoffs/<season>/college), the Invitational's, the conference
+// tournaments' (a conference's bracket at a time) and the early-season
+// events' (collegeTourneyPageOfRow).
 const CollegePlayoffs = ({
 	nationalName,
+	page,
+	secondName,
 	tabNames,
 	projected,
 	season,
@@ -593,6 +626,7 @@ const CollegePlayoffs = ({
 	userCid,
 	userTid,
 }: CollegeProps) => {
+	const { season: currentSeason } = useLocal(["season"]);
 	const national = tournaments.find((t) => t.kind === "ncaa") ?? projected;
 	const second = tournaments.find((t) => t.kind === "nit");
 	const confs = tournaments
@@ -604,8 +638,51 @@ const CollegePlayoffs = ({
 	const name = national?.name ?? nationalName;
 	const { opening: OPENING_ROUND, semifinals: SEMIFINALS } = tabNames;
 
+	// A conference's tournament or an event: the one asked for, else
+	// yours, else the first.
+	const conf =
+		page.kind === "conf"
+			? (confs.find((t) => t.id === page.id) ??
+				confs.find((t) => t.cid === userCid) ??
+				confs[0])
+			: undefined;
+	const event =
+		page.kind === "event"
+			? (events.find((t) => t.id === page.id) ??
+				events.find((t) => playedIn(t, userTid)) ??
+				events[0])
+			: undefined;
+
+	const pages = [
+		{ key: "national", label: name },
+		...(second || page.kind === "second" || season === currentSeason
+			? [{ key: "invitational", label: second?.name ?? secondName }]
+			: []),
+		...(confs.length > 0 || page.kind === "conf"
+			? [{ key: "conf", label: CONFERENCES }]
+			: []),
+		...(events.length > 0 || page.kind === "event"
+			? [{ key: "event", label: EARLY_SEASON }]
+			: []),
+	];
+	const pageKey =
+		page.kind === "second"
+			? "invitational"
+			: page.kind === "national"
+				? "national"
+				: page.kind;
+	const list = page.kind === "conf" ? confs : events;
+	const shown = conf ?? event;
+
 	useTitleBar({
-		title: name,
+		title:
+			page.kind === "national"
+				? name
+				: page.kind === "second"
+					? (second?.name ?? secondName)
+					: page.kind === "conf"
+						? CONFERENCES
+						: EARLY_SEASON,
 		jumpTo: true,
 		jumpToSeason: season,
 		dropdown: {
@@ -620,34 +697,138 @@ const CollegePlayoffs = ({
 					],
 					value: "college",
 				},
+				{
+					key: "tourney",
+					label: "Tournament",
+					options: pages,
+					value: pageKey,
+				},
+				...(shown
+					? [
+							{
+								key: "which",
+								label: page.kind === "conf" ? "Conference" : "Event",
+								options: list.map((t) => ({
+									key: t.page!,
+									label: t.name,
+								})),
+								value: shown.page!,
+							},
+						]
+					: []),
 			],
-			view: "playoffs",
+			urlOverride: (values) => {
+				const toSeason = values.season as number | string;
+				if (values.type !== "college") {
+					return ["playoffs", toSeason] as LeagueUrlParts;
+				}
+				const tourney = String(values.tourney);
+				// The same conference's in another season, not an event's
+				// (events are told apart by their place in a season).
+				const which = String(values.which ?? "");
+				const keepWhich =
+					which.startsWith(`${tourney}_`) &&
+					(tourney === "conf" || String(toSeason) === String(season));
+				return collegeTourneyUrlParts(
+					toSeason as number,
+					tourney === "national" ? undefined : keepWhich ? which : tourney,
+				);
+			},
 		},
 	});
 
+	if (page.kind === "second") {
+		return second ? (
+			<>
+				<ChampionLine tournament={second} mvpLabel="MVP" season={season} />
+				<Bracket
+					rounds={fullRounds(second)}
+					season={season}
+					userTid={userTid}
+				/>
+			</>
+		) : (
+			<p>The field is picked after the conference tournaments.</p>
+		);
+	}
+
+	if (page.kind === "conf" || page.kind === "event") {
+		return (
+			<>
+				{shown ? (
+					<>
+						<ChampionLine tournament={shown} mvpLabel="MVP" season={season} />
+						<Bracket
+							rounds={fullRounds(shown)}
+							season={season}
+							userTid={userTid}
+						/>
+					</>
+				) : (
+					<p>
+						{page.kind === "conf"
+							? "No conference tournaments yet."
+							: "No early-season events yet."}
+					</p>
+				)}
+				<ChampionsTable
+					title="Champions"
+					rows={list}
+					season={season}
+					shownKey={shown?.key}
+				/>
+			</>
+		);
+	}
+
+	return (
+		<NationalPage
+			national={national}
+			opening={OPENING_ROUND}
+			projected={!!projected}
+			season={season}
+			semifinalsName={SEMIFINALS}
+			userTid={userTid}
+		/>
+	);
+};
+
+// A bracket's rounds, each as many games as it will have.
+const fullRounds = (t: Tournament) =>
+	t.series.map((games, r) => {
+		const out: (Series | undefined)[] = [...games];
+		out.length = (t.series[0]?.length ?? 1) / 2 ** r;
+		return out;
+	});
+
+// The national tournament: the whole bracket, its opening round, each
+// region and its semifinals on tabs.
+const NationalPage = ({
+	national,
+	opening: OPENING_ROUND,
+	projected,
+	season,
+	semifinalsName: SEMIFINALS,
+	userTid,
+}: {
+	national: Tournament | undefined;
+	opening: string;
+	projected: boolean;
+	season: number;
+	semifinalsName: string;
+	userTid: number;
+}) => {
 	const parts = useMemo(() => nationalParts(national), [national]);
 	const { regionNames, opening, regions, semifinals } = parts;
-	// A bracket's rounds, each as many games as it will have.
-	const fullRounds = (t: Tournament) =>
-		t.series.map((games, r) => {
-			const out: (Series | undefined)[] = [...games];
-			out.length = (t.series[0]?.length ?? 1) / 2 ** r;
-			return out;
-		});
 
-	const tabs = [
-		...(national
-			? [
-					FULL_BRACKET,
-					...(opening.length > 0 ? [OPENING_ROUND] : []),
-					...regionNames,
-					SEMIFINALS,
-					...(second ? [second.name] : []),
-				]
-			: []),
-		...(confs.length > 0 ? [CONFERENCES] : []),
-		...(events.length > 0 ? [EARLY_SEASON] : []),
-	];
+	const tabs = national
+		? [
+				FULL_BRACKET,
+				...(opening.length > 0 ? [OPENING_ROUND] : []),
+				...regionNames,
+				SEMIFINALS,
+			]
+		: [];
 	const regionDone = regions.every((r) => r[3]?.[0]?.home.won);
 	const openingDone = opening.every(
 		({ series }) => series.home.won || series.away?.won,
@@ -656,87 +837,48 @@ const CollegePlayoffs = ({
 		projected
 			? regionNames[0]!
 			: !national
-				? confs.length > 0
-					? CONFERENCES
-					: EARLY_SEASON
+				? ""
 				: national.champion || regionDone
 					? SEMIFINALS
 					: !openingDone
 						? tabs[0]!
 						: regionNames[0]!,
 	);
-	const [cid, setCid] = useState(
-		confs.find((t) => t.cid === userCid)?.cid ?? confs[0]?.cid,
-	);
-	const conf = confs.find((t) => t.cid === cid) ?? confs[0];
 	const bracketology = useCollegeBrand("bracketology");
+
+	if (!national) {
+		return <p>The field is picked after the conference tournaments.</p>;
+	}
 
 	return (
 		<>
-			{projected && tab !== CONFERENCES && tab !== EARLY_SEASON ? (
+			{projected ? (
 				<p>
 					This is what the field would be if the season ended now.{" "}
 					<a href={helpers.leagueUrl(["bracketology"])}>{bracketology.name}</a>
 				</p>
 			) : null}
-			{national && tab !== CONFERENCES && tab !== EARLY_SEASON ? (
-				<ChampionLine
-					tournament={national}
-					mvpLabel="Most Outstanding Player"
-					season={season}
-				/>
-			) : null}
-			{tabs.length > 0 ? (
-				<ul className="nav nav-tabs mb-3 flex-nowrap overflow-x-auto text-nowrap">
-					{tabs.map((t) => (
-						<li className="nav-item" key={t}>
-							<button
-								type="button"
-								className={clsx("nav-link", { active: tab === t })}
-								onClick={() => {
-									setTab(t);
-								}}
-							>
-								{t}
-							</button>
-						</li>
-					))}
-				</ul>
-			) : null}
-			{tabs.length === 0 ||
-			(!national && tab !== CONFERENCES && tab !== EARLY_SEASON) ? (
-				<p>The field is picked after the conference tournaments.</p>
-			) : tab === EARLY_SEASON ? (
-				<ChampionsTable rows={events} />
-			) : tab === CONFERENCES ? (
-				<>
-					{conf ? (
-						<>
-							<select
-								className="form-select mb-3"
-								style={{ maxWidth: 400 }}
-								value={conf.cid}
-								onChange={(event) => {
-									setCid(Number(event.target.value));
-								}}
-							>
-								{confs.map((t) => (
-									<option key={t.key} value={t.cid}>
-										{t.name}
-									</option>
-								))}
-							</select>
-							<ChampionLine tournament={conf} mvpLabel="MVP" season={season} />
-							<Bracket
-								rounds={fullRounds(conf)}
-								season={season}
-								userTid={userTid}
-							/>
-						</>
-					) : null}
-					<ChampionsTable title="Champions" rows={confs} />
-				</>
-			) : tab === FULL_BRACKET ? (
+			<ChampionLine
+				tournament={national}
+				mvpLabel="Most Outstanding Player"
+				season={season}
+			/>
+			<ul className="nav nav-tabs mb-3 flex-nowrap overflow-x-auto text-nowrap">
+				{tabs.map((t) => (
+					<li className="nav-item" key={t}>
+						<button
+							type="button"
+							className={clsx("nav-link", { active: tab === t })}
+							onClick={() => {
+								setTab(t);
+							}}
+						>
+							{t}
+						</button>
+					</li>
+				))}
+			</ul>
+			{tab === FULL_BRACKET ? (
 				<FullBracket
 					parts={parts}
 					season={season}
@@ -747,15 +889,6 @@ const CollegePlayoffs = ({
 				<OpeningRound opening={opening} season={season} userTid={userTid} />
 			) : tab === SEMIFINALS ? (
 				<Bracket rounds={semifinals} season={season} userTid={userTid} />
-			) : second && tab === second.name ? (
-				<>
-					<ChampionLine tournament={second} mvpLabel="MVP" season={season} />
-					<Bracket
-						rounds={fullRounds(second)}
-						season={season}
-						userTid={userTid}
-					/>
-				</>
 			) : (
 				<Bracket
 					rounds={regions[regionNames.indexOf(tab)] ?? []}

@@ -549,7 +549,7 @@ const updatePlayers = async (
 // playoff series store too): the national one newest round first, then the
 // second one, then its conference's, as a team's latest playoff series.
 const schoolPlayoffs = async (tid: number, cid: number | undefined) => {
-	const { tournaments } = await collegePlayoffs(g.get("season"));
+	const { tournaments } = await collegePlayoffs(g.get("season"), "");
 	const brackets = [
 		tournaments.find((row) => row.kind === "ncaa"),
 		tournaments.find((row) => row.kind === "nit"),
@@ -580,6 +580,8 @@ const schoolPlayoffs = async (tid: number, cid: number | undefined) => {
 					numGamesToWinSeries: 1,
 					series,
 					seriesTitle,
+					// Its tournament's page (collegeTourneyPageOfRow).
+					seriesPage: bracket.page,
 					showPlayoffSeries: true,
 				};
 			}
@@ -614,6 +616,7 @@ const updatePlayoffs = async (
 					ReturnType<typeof helpers.augmentSeries>
 				>[number][number];
 				seriesTitle: string;
+				seriesPage?: string;
 				showPlayoffSeries: boolean;
 			};
 		}
@@ -710,6 +713,7 @@ const updatePlayoffs = async (
 			numGamesToWinSeries,
 			series: foundSeries,
 			seriesTitle,
+			seriesPage: undefined as string | undefined,
 			showPlayoffSeries,
 		};
 	}

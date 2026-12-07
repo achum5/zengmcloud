@@ -12,6 +12,7 @@ import type {
 	PlayoffSeries,
 	PlayoffSeriesTeam,
 } from "./types.ts";
+import type { LeagueUrlParts } from "../ui/router/types.ts";
 
 // THE COLLEGE LEVEL'S TOURNAMENTS are kept as the pros' playoffs are: rows of
 // the playoffSeries store (since 12-05, league database version 98), in the
@@ -69,6 +70,60 @@ export const collegeEventSlot = (row: { season: number }) =>
 export type CollegePlayoffSeries = PlayoffSeries & {
 	college: CollegePlayoffInfo;
 };
+
+// EACH TOURNAMENT'S OWN PAGE: /playoffs/<season>/college is the national
+// tournament's, /playoffs/<season>/college/<page> the others' (the second
+// tournament "invitational", a conference's "conf_<cid>", an early-season
+// event "event_<n>"). "conf" and "event" alone are the conference
+// tournaments' and the events' pages, opened on yours.
+export type CollegeTourneyPage =
+	| { kind: "national" }
+	| { kind: "second" }
+	| { kind: "conf" | "event"; id?: number };
+
+// A conference's tournament's id on its page is the cid, an event's its
+// place in the season's events.
+export const collegeTourneyIdOfRow = (
+	row: Pick<CollegePlayoffSeries, "season" | "college">,
+) =>
+	row.college.kind === "confTourney"
+		? (row.college.cid ?? 0)
+		: row.season - collegePlayoffKey(row.college.season, EVENT_SLOT);
+
+export const collegeTourneyPageOfRow = (
+	row: Pick<CollegePlayoffSeries, "season" | "college">,
+): string | undefined => {
+	const { kind } = row.college;
+	if (kind === "ncaa") {
+		return undefined;
+	}
+	if (kind === "nit") {
+		return "invitational";
+	}
+	return `${kind === "confTourney" ? "conf" : "event"}_${collegeTourneyIdOfRow(row)}`;
+};
+
+export const parseCollegeTourneyPage = (
+	page: string | undefined,
+): CollegeTourneyPage => {
+	if (page === "invitational") {
+		return { kind: "second" };
+	}
+	const match = /^(conf|event)(?:_(\d+))?$/.exec(page ?? "");
+	if (match) {
+		const kind = match[1] as "conf" | "event";
+		return match[2] !== undefined ? { kind, id: Number(match[2]) } : { kind };
+	}
+	return { kind: "national" };
+};
+
+export const collegeTourneyUrlParts = (
+	season: number | "current",
+	page: string | undefined,
+) =>
+	(page
+		? ["playoffs", season, "college", page]
+		: ["playoffs", season, "college"]) as LeagueUrlParts;
 
 // The national tournament's regions, and how its bracket is laid out.
 export const REGION_NAMES = ["East", "West", "South", "Midwest"];

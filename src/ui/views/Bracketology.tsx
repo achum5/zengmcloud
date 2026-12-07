@@ -3,6 +3,7 @@ import { useCollegeBrand } from "../components/CollegeBrand.tsx";
 import SchoolBracketology from "./SchoolBracketology.tsx";
 import { helpers } from "../util/helpers.ts";
 import type { View } from "../../common/types.ts";
+import { collegeTourneyUrlParts } from "../../common/collegePlayoffSeries.ts";
 
 type Props = Extract<
 	View<"bracketology">,
@@ -112,7 +113,15 @@ const OldBracketology = (props: Props) => {
 							<tbody>
 								{props.confTourneys.map((conf) => (
 									<tr key={conf.cid}>
-										<td>{conf.name}</td>
+										<td>
+											<a
+												href={helpers.leagueUrl(
+													collegeTourneyUrlParts(season, `conf_${conf.cid}`),
+												)}
+											>
+												{conf.name}
+											</a>
+										</td>
 										<td>
 											{conf.champ ? (
 												<>

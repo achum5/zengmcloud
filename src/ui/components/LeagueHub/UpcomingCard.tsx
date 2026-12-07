@@ -58,9 +58,10 @@ export type UpcomingCardGame = {
 	// A college game's: the favorite's chance to win, in percent.
 	winProb?: number;
 	national?: NationalTagType;
-	// A college tournament game's tournament, region and round
-	// (collegeLevel/tourneyGames.ts).
+	// A college tournament game's tournament, region and round, and its
+	// tournament's page (collegeLevel/tourneyGames.ts).
 	tourney?: string;
+	tourneyPage?: string;
 	// A playoff game's: the wins its series takes.
 	numGamesToWinSeries?: number;
 	// A playoff game on the round's plan, not yet on the schedule: its number
@@ -323,7 +324,7 @@ export const UpcomingCard = ({
 								text={series[1] ? `${series[0]} · ${series[1]}` : series[0]}
 								href={
 									game.tourney
-										? tourneyUrl(season)
+										? tourneyUrl(season, game.tourneyPage)
 										: seriesLink
 											? seriesUrl(
 													season,

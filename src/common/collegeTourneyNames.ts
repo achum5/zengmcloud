@@ -1,6 +1,7 @@
 import type { CollegeConf } from "./collegeTypes.ts";
 import type { GameSite } from "./types.ts";
 import {
+	collegeTourneyPageOfRow,
 	REGION_NAMES,
 	REGIONS_DOWN,
 	type CollegePlayoffSeries,
@@ -171,6 +172,9 @@ export type CollegeTourneyGame = {
 	// The round as the score bug's strip says it.
 	bugRound: string;
 	seeds?: Record<number, number>;
+	// Its tournament's page, if not the national one's
+	// (collegeTourneyPageOfRow).
+	page?: string;
 };
 
 // Game `gid`, if it's one of this tournament's.
@@ -181,6 +185,7 @@ export const tourneyGameInRow = (
 ): CollegeTourneyGame | undefined => {
 	const info = row.college;
 	const numRounds = row.series.length;
+	const page = collegeTourneyPageOfRow(row);
 	const seedsOf = (m: CollegePlayoffSeries["series"][number][number]) => {
 		if (info.kind === "event") {
 			return undefined;
@@ -223,6 +228,9 @@ export const tourneyGameInRow = (
 		if (seeds) {
 			out.seeds = seeds;
 		}
+		if (page !== undefined) {
+			out.page = page;
+		}
 		return out;
 	}
 	// An event's placing games: the last round's for 3rd, 5th, 7th place,
@@ -233,7 +241,13 @@ export const tourneyGameInRow = (
 			continue;
 		}
 		const place = r === numRounds - 1 ? placingName(3 + 2 * i) : "Consolation";
-		return { kind: info.kind, name: info.name, round: place, bugRound: place };
+		return {
+			kind: info.kind,
+			name: info.name,
+			round: place,
+			bugRound: place,
+			...(page !== undefined ? { page } : {}),
+		};
 	}
 	return undefined;
 };

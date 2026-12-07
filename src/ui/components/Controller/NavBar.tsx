@@ -59,7 +59,7 @@ const collegeUrls = (
 	return {
 		preseason: roster,
 		regularSeason: roster,
-		confTourneys: tournaments,
+		confTourneys: ["playoffs", season, "college", "conf"],
 		national: tournaments,
 		over: tournaments,
 		stayOrLeave: ["retention"],

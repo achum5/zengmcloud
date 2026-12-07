@@ -170,8 +170,12 @@ export const Controller = () => {
 		document.body.classList.toggle("ni", ni);
 	}, [ni]);
 
+	// (The college Tournament and Conf Tournaments links are both the
+	// playoffs page: the path tells them apart.)
 	const pathname =
-		__SPORT === "baseball" ? document.location.pathname : undefined;
+		__SPORT === "baseball" || sidebarPageID === "playoffs"
+			? document.location.pathname
+			: undefined;
 
 	// Scroll to top each time a load says it should, see ViewManager.processUpdate
 	useEffect(() => {

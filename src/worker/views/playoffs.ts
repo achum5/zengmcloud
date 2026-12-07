@@ -17,7 +17,12 @@ import { validateSeasonOnly } from "../util/processInputs.ts";
 import { playoffBracketCells } from "../../common/playoffBracketCells.ts";
 import { schoolTid, sidOfTid } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
-import type { CollegePlayoffSeries } from "../../common/collegePlayoffSeries.ts";
+import {
+	collegeTourneyIdOfRow,
+	collegeTourneyPageOfRow,
+	parseCollegeTourneyPage,
+	type CollegePlayoffSeries,
+} from "../../common/collegePlayoffSeries.ts";
 import { getSchools, getSchoolSeasons } from "../core/collegeLevel/read.ts";
 import { schoolPostseasonRecords } from "../core/collegeLevel/headToHead.ts";
 import { projectedNational } from "../core/collegeLevel/postseason.ts";
@@ -69,6 +74,8 @@ export const collegeTournamentOf = async (season: number) => {
 	};
 	const tournament = (row: CollegePlayoffSeries) => ({
 		key: row.season,
+		page: collegeTourneyPageOfRow(row),
+		id: collegeTourneyIdOfRow(row),
 		kind: row.college.kind,
 		name: row.college.name,
 		cid: row.college.cid,
@@ -86,7 +93,7 @@ export const collegeTournamentOf = async (season: number) => {
 	return { tournament, schools };
 };
 
-export const collegePlayoffs = async (season: number) => {
+export const collegePlayoffs = async (season: number, page: string) => {
 	const rows = await idb.merged.playoffSeries.getCollege(season);
 	const { tournament, schools } = await collegeTournamentOf(season);
 	// Before the field is picked: as it would be if the season ended now.
@@ -98,6 +105,9 @@ export const collegePlayoffs = async (season: number) => {
 		projected: projected ? tournament(projected) : undefined,
 		season,
 		nationalName: g.get("collegeTourneyName") || "National Tournament",
+		secondName: g.get("collegeSecondTourneyName") || "Invitational",
+		// Which tournament's page this is (collegeTourneyPageOfRow).
+		page: parseCollegeTourneyPage(page),
 		tabNames: nationalTabNames(g.get("collegeTourneyNames")),
 		tournaments: rows
 			.sort((a, b) => a.season - b.season)
@@ -124,6 +134,8 @@ export default defineView({
 		...validateSeasonOnly(params),
 		// The college level's tournaments (collegePlayoffs).
 		college: params.type === "college" && g.get("collegeLevel"),
+		// Its tournament (/playoffs/<season>/college/<tourney>).
+		tourney: params.tourney ?? "",
 	}),
 	load: async ({
 		inputs,
@@ -157,11 +169,12 @@ export default defineView({
 				updateEvents.has("firstRun") ||
 				inputs.season !== prevInputs?.season ||
 				!prevInputs?.college ||
+				inputs.tourney !== prevInputs.tourney ||
 				updateEvents.has("gameSim") ||
 				updateEvents.has("playoffs") ||
 				updateEvents.has("gameAttributes")
 			) {
-				return collegePlayoffs(inputs.season);
+				return collegePlayoffs(inputs.season, inputs.tourney);
 			}
 			return;
 		}

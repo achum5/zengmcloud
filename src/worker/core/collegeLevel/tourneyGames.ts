@@ -29,9 +29,11 @@ export const collegeTourneyGame = async (gid: number, season: number) => {
 };
 
 // What a game's card, box score and header show: the tournament's line
-// ("NCAA Tournament · East · First Round") and each side's seed.
+// ("NCAA Tournament · East · First Round") and each side's seed, and where
+// the line links: its tournament's page (none: the national one's).
 export type TourneyLabel = {
 	tourney?: string;
+	tourneyPage?: string;
 };
 
 // A game (a copy) with its line, and each side with its seed.
@@ -48,6 +50,7 @@ export const withTourney = <
 	return {
 		...game,
 		tourney: tourneyGameLine(info),
+		...(info.page !== undefined ? { tourneyPage: info.page } : {}),
 		teams: game.teams.map((t) => {
 			const seed = info.seeds?.[t.tid];
 			return seed !== undefined ? { ...t, seed } : t;
@@ -61,6 +64,7 @@ export const addTourney = async (game: {
 	season: number;
 	teams: { tid: number; seed?: number }[];
 	tourney?: string;
+	tourneyPage?: string;
 }) => {
 	try {
 		const info = await collegeTourneyGame(game.gid, game.season);
@@ -68,6 +72,9 @@ export const addTourney = async (game: {
 			return;
 		}
 		game.tourney = tourneyGameLine(info);
+		if (info.page !== undefined) {
+			game.tourneyPage = info.page;
+		}
 		for (const t of game.teams) {
 			const seed = info.seeds?.[t.tid];
 			if (seed !== undefined) {

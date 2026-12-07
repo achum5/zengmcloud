@@ -30,6 +30,7 @@ import Note from "../../Player/Note.tsx";
 import { teamsInDisplayOrder } from "../../../util/boxScoreDisplayOrder.ts";
 import { roundHalf } from "../../../../common/getGameSpread.ts";
 import { formatGameDate } from "../../../../common/calendarDates.ts";
+import { collegeTourneyUrlParts } from "../../../../common/collegePlayoffSeries.ts";
 import type { GamecastInfo } from "../../../../worker/views/liveGameInfo.ts";
 import { siteLine } from "../../../../common/collegeSites.ts";
 import {
@@ -772,6 +773,15 @@ const RecapHeader = ({
 	// (A college tournament game: its tournament, region and round.)
 	const tourney: string | undefined =
 		typeof boxScore.tourney === "string" ? boxScore.tourney : undefined;
+	// (Its bracket: the tournament's own page.)
+	const tourneyHref = helpers.leagueUrl(
+		collegeTourneyUrlParts(
+			season,
+			typeof boxScore.tourneyPage === "string"
+				? boxScore.tourneyPage
+				: undefined,
+		),
+	);
 	const series =
 		tourney ??
 		seriesLine(boxScore.gamecast, !!boxScore.playoffs, [away, home], true);
@@ -791,9 +801,7 @@ const RecapHeader = ({
 	const seriesLink = series ? (
 		<a
 			className="recap-series"
-			href={helpers.leagueUrl(
-				tourney ? ["playoffs", season, "college"] : ["playoffs", season],
-			)}
+			href={tourney ? tourneyHref : helpers.leagueUrl(["playoffs", season])}
 		>
 			{series}
 		</a>
@@ -840,14 +848,7 @@ const RecapHeader = ({
 														{i > 0 ? (
 															<span className="mb-tag-dot"> · </span>
 														) : null}
-														<a
-															className="mb-tag-part"
-															href={helpers.leagueUrl([
-																"playoffs",
-																season,
-																"college",
-															])}
-														>
+														<a className="mb-tag-part" href={tourneyHref}>
 															{i === 0 ? part : parts.slice(1).join(" · ")}
 														</a>
 													</Fragment>
