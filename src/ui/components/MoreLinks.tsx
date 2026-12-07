@@ -447,6 +447,7 @@ const MoreLinksShown = (
 		// pro ones.
 		links = [
 			{ url: ["recruiting"], name: "Recruiting" },
+			{ url: ["recruiting_classes"], name: "Class Rankings" },
 			{ url: ["retention"], name: "Stay or Leave" },
 		];
 	} else if (props.type === "league" && props.college) {

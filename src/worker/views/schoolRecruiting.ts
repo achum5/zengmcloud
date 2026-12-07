@@ -1,4 +1,4 @@
-import { homeState, schoolTid } from "../../common/college.ts";
+import { classPoints, homeState, schoolTid } from "../../common/college.ts";
 import { getCollegeLine } from "../core/collegeLevel/read.ts";
 
 import {
@@ -310,6 +310,26 @@ export const schoolRecruiting = async () => {
 	}
 	recruits.sort((a, b) => a.rank - b.rank);
 
+	// Your class's national rank (Class Rankings), by its commits so far.
+	let classRank;
+	if (!portal && userSid !== undefined) {
+		const starsBySid = new Map<number, number[]>();
+		for (const p of recruitsRaw) {
+			const sid = p.recruit!.committed;
+			if (sid !== undefined) {
+				starsBySid.set(sid, [...(starsBySid.get(sid) ?? []), p.recruit!.stars]);
+			}
+		}
+		const mine = starsBySid.get(userSid);
+		if (mine) {
+			const myPoints = classPoints(mine);
+			classRank =
+				1 +
+				[...starsBySid.values()].filter((x) => classPoints(x) > myPoints)
+					.length;
+		}
+	}
+
 	const schoolOut =
 		school && ctx
 			? {
@@ -321,6 +341,7 @@ export const schoolRecruiting = async () => {
 					prestige: Math.round(school.prestige),
 					open: ctx.open,
 					commits: recruits.filter((r) => r.committedToYou).length,
+					classRank,
 					nilBudget: portal ? nilBudgetOf(school) : classNilBudget(school),
 					adMove: Math.round(adMove(school) * 100),
 					nilPledged: portal

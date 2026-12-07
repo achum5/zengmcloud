@@ -589,7 +589,24 @@ const RecruitingSchool = (props: Props) => {
 			<MoreLinks type="recruiting" page="recruiting" />
 
 			<div className="mb-3">
-				You currently have <b>{school.open}</b> open scholarships and{" "}
+				You currently have{" "}
+				{portal ? null : (
+					<>
+						<b>{school.commits}</b> commit{school.commits === 1 ? "" : "s"}
+						{school.classRank !== undefined ? (
+							<>
+								{" "}
+								(
+								<a href={helpers.leagueUrl(["recruiting_classes"])}>
+									#{school.classRank} class
+								</a>
+								)
+							</>
+						) : null}{" "}
+						for{" "}
+					</>
+				)}
+				<b>{school.open}</b> open scholarship{school.open === 1 ? "" : "s"} and{" "}
 				<b className={nilLeft > 0 ? "text-success" : undefined}>
 					{fmtNil(nilLeft)}
 				</b>{" "}

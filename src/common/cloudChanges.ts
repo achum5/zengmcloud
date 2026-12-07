@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1164,
+		date: "2026-12-07",
+		text: "College recruiting: the top of the Recruiting page counts your commits against your open scholarships and shows your class's national rank, which links to a Class Rankings page (also under \"More\" beside Recruiting and Stay or Leave): every school's class this year and last year by stars.",
+	},
+	{
 		n: 1163,
 		date: "2026-12-07",
 		text: "League mates who aren't simming see the same Auto Play Scheduler as the person who is: the room's rules (read only), the countdown and the list of sims to come. When the room's auto play is off, it just says so.",

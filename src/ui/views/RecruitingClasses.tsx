@@ -5,6 +5,7 @@ import { helpers } from "../util/helpers.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
 import type { Col, DataTableRow } from "../components/DataTable/index.tsx";
 import type { View } from "../../common/types.ts";
+import { MoreLinks } from "../components/MoreLinks.tsx";
 
 const RecruitingClasses = (props: View<"recruitingClasses">) => {
 	const brand = useCollegeBrand("classRankings");
@@ -64,20 +65,25 @@ const RecruitingClasses = (props: View<"recruitingClasses">) => {
 
 	return (
 		<>
+			{props.collegeLevel ? (
+				<MoreLinks type="recruiting" page="recruiting_classes" />
+			) : null}
 			<div className="btn-group mb-3">
 				<button
 					type="button"
 					className={`btn btn-sm ${which === "current" ? "btn-primary" : "btn-light-bordered"}`}
 					onClick={() => setWhich("current")}
 				>
-					Commitments
+					{props.collegeLevel ? `Class of ${props.season}` : "Commitments"}
 				</button>
 				<button
 					type="button"
 					className={`btn btn-sm ${which === "last" ? "btn-primary" : "btn-light-bordered"}`}
 					onClick={() => setWhich("last")}
 				>
-					Signed last year
+					{props.collegeLevel
+						? `Class of ${props.season - 1}`
+						: "Signed last year"}
 				</button>
 			</div>
 			<DataTable

@@ -4,6 +4,8 @@ import type { Player } from "../../common/types.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
+import { schoolTid } from "../../common/college.ts";
+import { collegeLevelPlayers } from "../core/collegeLevel/players.ts";
 
 // Team recruiting class rankings: this cycle's commitments, and last year's
 // signed class.
@@ -16,12 +18,13 @@ const updateRecruitingClasses = async ({ updateEvents }: ViewArgs) => {
 	) {
 		return;
 	}
-	if (!g.get("college")) {
+	if (!g.get("college") && !g.get("collegeLevel")) {
 		return { college: false as const };
 	}
 
 	const season = g.get("season");
 	const teamInfoCache = g.get("teamInfoCache");
+	const collegeLevel = !!g.get("collegeLevel") && !g.get("college");
 
 	const rank = (byTid: Map<number, number[]>) => {
 		const rows = [...byTid].map(([tid, stars]) => ({
@@ -40,6 +43,69 @@ const updateRecruitingClasses = async ({ updateEvents }: ViewArgs) => {
 		rows.sort((a, b) => b.points - a.points);
 		return rows.map((row, i) => ({ ...row, rank: i + 1 }));
 	};
+
+	// A pro league's college level (collegeLevel/recruiting.ts): this
+	// class's commits (or signees, after signing day), and the class before,
+	// now freshmen.
+	if (collegeLevel) {
+		const schoolInfoCache = g.get("schoolInfoCache");
+		const bySchool = (pairs: [number, number][]) => {
+			const out = new Map<number, number[]>();
+			for (const [sid, stars] of pairs) {
+				out.set(sid, [...(out.get(sid) ?? []), stars]);
+			}
+			const rows = [...out].map(([sid, stars]) => {
+				const info = schoolInfoCache[sid];
+				return {
+					tid: schoolTid(sid),
+					abbrev: info?.abbrev ?? "",
+					region: info?.region ?? "",
+					name: info?.name ?? "",
+					count: stars.length,
+					fiveStars: stars.filter((x) => x === 5).length,
+					fourStars: stars.filter((x) => x === 4).length,
+					threeStars: stars.filter((x) => x === 3).length,
+					avgStars: stars.reduce((a, b) => a + b, 0) / stars.length,
+					points: Math.round(classPoints(stars) * 10) / 10,
+				};
+			});
+			rows.sort((a, b) => b.points - a.points);
+			return rows.map((row, i) => ({ ...row, rank: i + 1 }));
+		};
+		const current: [number, number][] = [];
+		const last: [number, number][] = [];
+		// (Signees wait for their first season with the draft prospects.)
+		for (const p of [
+			...(await collegeLevelPlayers()),
+			...(await idb.cache.players.indexGetAll(
+				"playersByTid",
+				PLAYER.UNDRAFTED,
+			)),
+		]) {
+			const rec = p.recruit;
+			if (rec && !rec.transfer && rec.season === season) {
+				if (rec.committed !== undefined) {
+					current.push([rec.committed, rec.stars]);
+				}
+			} else if (p.school?.recruited && p.school.stars !== undefined) {
+				if (p.school.year0 === season + 1) {
+					// Signed on signing day, enrolling next season.
+					current.push([p.school.sid, p.school.stars]);
+				} else if (p.school.year0 === season) {
+					last.push([p.school.sid, p.school.stars]);
+				}
+			}
+		}
+		const userSid = g.get("userSid");
+		return {
+			college: true as const,
+			collegeLevel: true as const,
+			season,
+			current: bySchool(current),
+			last: bySchool(last),
+			userTid: userSid === undefined ? undefined : schoolTid(userSid),
+		};
+	}
 
 	// This cycle: high schoolers committed so far.
 	const current = new Map<number, number[]>();
@@ -67,6 +133,7 @@ const updateRecruitingClasses = async ({ updateEvents }: ViewArgs) => {
 
 	return {
 		college: true as const,
+		collegeLevel: false as const,
 		season,
 		current: rank(current),
 		last: rank(last),
