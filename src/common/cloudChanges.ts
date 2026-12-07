@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1163,
+		date: "2026-12-07",
+		text: "League mates who aren't simming see the same Auto Play Scheduler as the person who is: the room's rules (read only), the countdown and the list of sims to come. When the room's auto play is off, it just says so.",
+	},
+	{
 		n: 1162,
 		date: "2026-12-07",
 		text: "College recruiting: the class is named for its graduating year like real recruiting (a 2025-26 season's seniors are the Class of 2026), the class table starts with the best-ranked kids, your list with the ones you're closest to landing, and the weekly report keeps every week of the class behind \"Show all weeks\". Before the season the page says when the class arrives instead of showing an empty table.",

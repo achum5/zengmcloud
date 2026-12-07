@@ -281,12 +281,16 @@ const AutoPlaySchedule = () => {
 		return () => clearInterval(id);
 	}, []);
 
-	// Somebody else runs the room's timer: show theirs, read only.
-	const following = !!mpSyncActive && !mpSyncIsHost && !!mpAutoPlay?.enabled;
+	// Somebody else is in charge of simming: this device shows the room's
+	// schedule, read only, whatever its own saved rules say.
+	const following = !!mpSyncActive && !mpSyncIsHost;
+	const roomOn = !!mpAutoPlay?.enabled;
 	const rules: ScheduleRule[] = following
-		? (mpAutoPlay?.scheduleRules ?? [])
+		? roomOn
+			? (mpAutoPlay?.scheduleRules ?? [])
+			: []
 		: settings.rules;
-	const on = following || settings.enabled;
+	const on = following ? roomOn : settings.enabled;
 	const nextRunAt = following ? mpAutoPlay?.nextRunAt : state.nextRunAt;
 
 	// The days left, asked again whenever the league moves on.
@@ -362,12 +366,12 @@ const AutoPlaySchedule = () => {
 			</>
 		);
 	} else if (on) {
-		status = state.pausedReason ?? "Paused";
+		status = following ? "Paused" : (state.pausedReason ?? "Paused");
 	} else {
 		status = (
 			<>
 				Auto play is <b>off</b>
-				{state.pausedReason && state.pausedReason !== "Turned off"
+				{!following && state.pausedReason && state.pausedReason !== "Turned off"
 					? `. ${state.pausedReason}`
 					: null}
 			</>
