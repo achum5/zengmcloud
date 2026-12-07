@@ -256,7 +256,10 @@ test("a tournament run shows in place of the conference place", async () => {
 
 test("no school of his own: pick one to follow; pro dashboard as before", async () => {
 	const out: any = leagueDashboard.processInputs!({ type: "college" } as any);
-	assert.strictEqual(out.redirectUrl, helpers.leagueUrl(["new_team", "college"]));
+	assert.strictEqual(
+		out.redirectUrl,
+		helpers.leagueUrl(["new_team", "college"]),
+	);
 	assert.deepStrictEqual(leagueDashboard.processInputs!({} as any), {
 		collegeSid: undefined,
 	});
@@ -334,4 +337,36 @@ test("the school's latest tournament game, as a playoff series", async () => {
 	assert.strictEqual(data.series.home.tid, schoolTid(2));
 	assert.strictEqual(data.series.away.tid, schoolTid(1));
 	assert.strictEqual(data.numGamesToWinSeries, 1);
+});
+
+// Alex 12-07: a school the college level sent to the draft links to its
+// college roster (his last season there), not Best Players From.
+test("Relatives: a declared prospect's school links its roster", async () => {
+	const kid = await addPlayer(1, 2);
+	await addLine(1, 2, 30, { pts: 12 });
+	kid.tid = PLAYER.UNDRAFTED;
+	kid.school.exit = "draft";
+	kid.draft.year = SEASON;
+	const pro = await addPlayer(5, 0);
+	pro.tid = 0;
+	pro.school.exit = "draft";
+	pro.draft.year = SEASON - 1;
+	kid.relatives = [{ type: "brother", pid: 5, name: "A B5" }];
+	pro.relatives = [{ type: "brother", pid: 1, name: "A B1" }];
+	await idb.cache.players.put(kid);
+	await idb.cache.players.put(pro);
+
+	const data: any = await load(relatives, { pid: 1 });
+	const row = (pid: number) => data.players.find((p: any) => p.pid === pid);
+	assert.deepEqual(row(1).collegeSchool, {
+		tid: schoolTid(2),
+		abbrev: "S2",
+		season: SEASON,
+	});
+	assert.deepEqual(row(5).collegeSchool, {
+		tid: schoolTid(0),
+		abbrev: "S0",
+		season: SEASON - 1,
+	});
+	assert.strictEqual(row(5).college, "Region0 Name0");
 });

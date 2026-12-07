@@ -11,6 +11,7 @@ import {
 import { processInputs } from "./player.ts";
 import { player } from "../core/index.ts";
 import { schoolTid } from "../../common/college.ts";
+import { collegeSchoolLink } from "../util/proCollege.ts";
 import {
 	getPlayerCollegeStats,
 	getSchools,
@@ -103,6 +104,7 @@ const withSchools = async <
 	T extends {
 		pid: number;
 		college?: string;
+		collegeSchool?: { tid: number; abbrev: string; season: number };
 		bestStats: Record<string, any> | undefined;
 	},
 >(
@@ -142,6 +144,7 @@ const withSchools = async <
 		if (!p.college) {
 			p.college = `${s.region} ${s.name}`;
 		}
+		p.collegeSchool = { tid: schoolTid(s.sid), abbrev: s.abbrev, season };
 	}
 	return players;
 };
@@ -167,6 +170,8 @@ export default defineView({
 					"numFathers",
 					"numSons",
 					"college",
+					// (His school, on a league with the college level.)
+					"school",
 					"jerseyNumber",
 				],
 				ratings: ["season", "ovr", "pos"],
@@ -303,6 +308,7 @@ export default defineView({
 				const generation = generationsByPid.get(p.pid);
 				return {
 					...p,
+					collegeSchool: collegeSchoolLink(p),
 					relationText:
 						generation === undefined
 							? undefined

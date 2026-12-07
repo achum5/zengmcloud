@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1173,
+		date: "2026-12-07",
+		text: "A draft prospect's college now opens that school's college roster, switched to the College side, instead of the list of everyone who ever played there. The same goes for the college of any player who came through your college level on Player Bios and Relatives.",
+	},
+	{
 		n: 1172,
 		date: "2026-12-07",
 		text: "The basketball at the start of a game's lead-in is much lighter on your phone: the big ball, its reflection and the set behind it are no longer drawn where nothing of them shows, and its pebbles take a fraction of the work. It looks exactly the same, and the 3D game getting ready under it isn't slowed down as much.",

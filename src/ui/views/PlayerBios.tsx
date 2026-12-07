@@ -2,6 +2,7 @@ import { DataTable } from "../components/DataTable/index.tsx";
 import { useLevelSide } from "../components/Controller/LevelSwitch.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
+import { collegeUrl } from "../util/collegeUrl.ts";
 import { getCols } from "../../common/getCols.ts";
 import type { View } from "../../common/types.ts";
 import { PLAYER } from "../../common/constants.ts";
@@ -237,15 +238,7 @@ const PlayerBios = ({
 							? wrappedContractExp(p)
 							: null,
 						country,
-						wrappedLink(
-							helpers.leagueUrl([
-								"frivolities",
-								"most",
-								"college",
-								window.encodeURIComponent(collegeName),
-							]),
-							collegeName,
-						),
+						wrappedLink(collegeUrl(collegeName, p.collegeSchool), collegeName),
 						p.draft.year,
 						p.draft.round > 0 ? `${p.draft.round}-${p.draft.pick}` : null,
 						p.experience,

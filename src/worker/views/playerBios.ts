@@ -7,6 +7,7 @@ import { idb } from "../db/index.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { isCollegeTeam, processInputs } from "./playerRatings.ts";
+import { collegeSchoolLink } from "../util/proCollege.ts";
 
 export default defineView({
 	id: "playerBios",
@@ -32,7 +33,17 @@ export default defineView({
 					inputs.season,
 					inputs.team,
 					// name is for the mood popover
-					["born", "college", "hgt", "weight", "draft", "experience", "name"],
+					[
+						"born",
+						"college",
+						"hgt",
+						"weight",
+						"draft",
+						"experience",
+						"name",
+						// (His school, on a league with the college level.)
+						"school",
+					],
 					["ovr", "pot"],
 					[...stats, "jerseyNumber"],
 				),
@@ -44,7 +55,9 @@ export default defineView({
 
 			// No mood for retired players
 			const players = [];
-			for (const p of playersWithoutMood) {
+			for (const p0 of playersWithoutMood) {
+				// (The school he left for the draft, linked to its college roster.)
+				const p = { ...p0, collegeSchool: collegeSchoolLink(p0) };
 				const p2 =
 					p.tid !== PLAYER.RETIRED && !college
 						? await idb.cache.players.get(p.pid)

@@ -3,7 +3,7 @@ import {
 	type RatingsLevel,
 	shownCoarseLevel,
 } from "../../common/coarsenRating.ts";
-import { isCollegeTid } from "../../common/college.ts";
+import { isCollegeTid, schoolTid } from "../../common/college.ts";
 import g from "./g.ts";
 
 // Whether a player is on the pro side of a league with the college level:
@@ -34,6 +34,21 @@ export const proCollege = (p: {
 	}
 	const s = g.get("schoolInfoCache")[p.school.sid];
 	return s ? { name: `${s.region} ${s.name}`, sid: p.school.sid } : plain;
+};
+
+// The school a player left for the draft, as pro pages link it: its college
+// roster in his last season there (his draft year). undefined where his
+// college is just a name (no college level, or never at one of its schools).
+export const collegeSchoolLink = (p: {
+	college?: string;
+	school?: { sid: number; exit?: string };
+	draft: { year: number };
+}) => {
+	const sid = p.school ? proCollege(p)?.sid : undefined;
+	const s = sid === undefined ? undefined : g.get("schoolInfoCache")[sid];
+	return sid === undefined || !s
+		? undefined
+		: { tid: schoolTid(sid), abbrev: s.abbrev, season: p.draft.year };
 };
 
 // His ratings rows as the pro lists count them (Player Rankings, Advanced

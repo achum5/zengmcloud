@@ -378,6 +378,7 @@ const TopStuff = ({
 		abbrev: string;
 		region: string;
 		name: string;
+		season: number;
 	};
 }) => {
 	// (Links to the players of a country: on the college side, its own.)
@@ -841,8 +842,9 @@ const TopStuff = ({
 									{lastSchool ? (
 										<a
 											href={helpers.leagueUrl([
-												"team_history",
+												"roster",
 												`${lastSchool.abbrev}_${lastSchool.tid}`,
+												lastSchool.season,
 											])}
 										>
 											{lastSchool.region} {lastSchool.name}

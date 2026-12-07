@@ -938,6 +938,9 @@ export const playerCollege = async (p: Player, stats?: string[]) => {
 									abbrev: s.abbrev,
 									region: s.region,
 									name: s.name,
+									// His last season there (the roster his College line
+									// opens).
+									season: collegeRows.at(-1)!.season,
 								}
 							: undefined;
 					})()

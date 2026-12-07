@@ -1,5 +1,6 @@
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
+import { collegeUrl } from "../util/collegeUrl.ts";
 import { getCols } from "../../common/getCols.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
 import type { View } from "../../common/types.ts";
@@ -102,15 +103,7 @@ const Relatives = ({ pid, players, stats }: View<"relatives">) => {
 				last(p.ratings).pos,
 				p.draft.year,
 				p.retiredYear === Infinity ? null : p.retiredYear,
-				wrappedLink(
-					helpers.leagueUrl([
-						"frivolities",
-						"most",
-						"college",
-						window.encodeURIComponent(college),
-					]),
-					college,
-				),
+				wrappedLink(collegeUrl(college, p.collegeSchool), college),
 				p.draft.round > 0 ? `${p.draft.round}-${p.draft.pick}` : "",
 				showRatings ? p.peakOvr : null,
 				...relationArray,
