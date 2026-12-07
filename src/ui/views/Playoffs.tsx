@@ -5,13 +5,14 @@ import useTitleBar from "../hooks/useTitleBar.tsx";
 import type { View } from "../../common/types.ts";
 import { helpers } from "../util/helpers.ts";
 import { toWorker } from "../util/toWorker.ts";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { range } from "../../common/utils.ts";
 import { PlayoffMatchup } from "../components/PlayoffMatchup.tsx";
 import { useLocal } from "../util/local.ts";
 import { playoffBracketCells } from "../../common/playoffBracketCells.ts";
 import { REGIONS_DOWN } from "../../common/collegePlayoffSeries.ts";
+import { FullBracket } from "./PlayoffsFullBracket.tsx";
 
 type ProProps = Exclude<View<"playoffs">, { college: true }>;
 type TeamToEdit = ProProps["teamsToEdit"][number];
@@ -432,12 +433,30 @@ export const nationalParts = (national: Tournament | undefined) => {
 			return out;
 		});
 	});
+	// Each region's opening games, by its first round's 8 games: the game
+	// played for a place in it, if any.
+	const openingFor = regionNames.map((_, region) => {
+		const position = REGIONS_DOWN.indexOf(region);
+		return range(8).map((i) =>
+			(rounds[0] ?? [])
+				.slice(position * 16 + 2 * i, position * 16 + 2 * i + 2)
+				.find((series) => series.away),
+		);
+	});
 	const semifinals = [5, 6].map((r) => {
 		const out: (Series | undefined)[] = [...(rounds[r] ?? [])];
 		out.length = r === 5 ? 2 : 1;
 		return out;
 	});
-	return { regionNames, opening, regions, semifinals };
+	return {
+		regionNames,
+		// The regions down the bracket: the first two meet in one semifinal.
+		regionsDown: REGIONS_DOWN,
+		opening,
+		openingFor,
+		regions,
+		semifinals,
+	};
 };
 
 // The opening round's games, a box each.
@@ -468,6 +487,7 @@ export const OpeningRound = ({
 
 // (The game's own names: "Semifinals", not the NCAA's trademarked one;
 // a School Info file's otherwise, the view's tabNames.)
+const FULL_BRACKET = "Full Bracket";
 const CONFERENCES = "Conferences";
 const EARLY_SEASON = "Early Season";
 
@@ -604,7 +624,8 @@ const CollegePlayoffs = ({
 		},
 	});
 
-	const { regionNames, opening, regions, semifinals } = nationalParts(national);
+	const parts = useMemo(() => nationalParts(national), [national]);
+	const { regionNames, opening, regions, semifinals } = parts;
 	// A bracket's rounds, each as many games as it will have.
 	const fullRounds = (t: Tournament) =>
 		t.series.map((games, r) => {
@@ -616,6 +637,7 @@ const CollegePlayoffs = ({
 	const tabs = [
 		...(national
 			? [
+					FULL_BRACKET,
 					...(opening.length > 0 ? [OPENING_ROUND] : []),
 					...regionNames,
 					SEMIFINALS,
@@ -713,6 +735,13 @@ const CollegePlayoffs = ({
 					) : null}
 					<ChampionsTable title="Champions" rows={confs} />
 				</>
+			) : tab === FULL_BRACKET ? (
+				<FullBracket
+					parts={parts}
+					season={season}
+					semifinalsName={SEMIFINALS}
+					userTid={userTid}
+				/>
 			) : tab === OPENING_ROUND ? (
 				<OpeningRound opening={opening} season={season} userTid={userTid} />
 			) : tab === SEMIFINALS ? (

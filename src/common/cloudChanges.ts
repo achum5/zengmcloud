@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1144,
+		date: "2026-12-07",
+		text: "College tournament page: a new Full Bracket tab shows the whole national tournament the way it's printed, two regions down each side flowing in to the semifinals and final in the middle, with winners moving on as soon as their game ends. On a phone it shows one region at a time: swipe to go across the bracket (the left side's two regions, the middle, then the right side's two), with a small map of the bracket at the top showing where you are (tap it to jump).",
+	},
+	{
 		n: 1143,
 		date: "2026-12-07",
 		text: "College live games: the header above the game no longer shows the TV network's logo (the score bug and the lead-in already carry it), and it now shows the spread next to the over/under, the same line the schedule and scores bar quoted (like \"MUR -12.5 · O/U 141\"). The over/under was also wrong for college games, a pro-sized number like 219.5; it's now the college line. Finished college box scores show the same line.",

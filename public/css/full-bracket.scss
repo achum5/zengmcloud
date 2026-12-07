@@ -1,0 +1,164 @@
+// The college national tournament as one bracket (PlayoffsFullBracket.tsx):
+// whole, or a region a page in a strip a swipe moves along.
+.full-bracket {
+	display: flex;
+}
+.full-bracket-side {
+	flex: 4 1 0;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1.5rem;
+}
+.full-bracket-middle {
+	flex: 3 1 0;
+	min-width: 0;
+	display: flex;
+	> .full-bracket-slot {
+		flex: 1 1 0;
+		min-width: 0;
+	}
+}
+.full-bracket-region {
+	display: flex;
+	&.right {
+		flex-direction: row-reverse;
+	}
+}
+.full-bracket-round {
+	flex: 1 1 0;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+.full-bracket-slot {
+	flex: 1 1 0;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	padding: 4px 2px;
+}
+.playoff-matchup.full-bracket-game {
+	max-width: none;
+	font-size: 0.8125rem;
+	li {
+		height: 24px;
+	}
+	.playoff-matchup-logo {
+		width: 22px;
+		height: 22px;
+		img {
+			padding: 2px;
+		}
+	}
+}
+.full-bracket-seed {
+	flex: 0 0 auto;
+	min-width: 1.1em;
+	margin-right: 3px;
+	text-align: right;
+	font-weight: normal;
+	font-size: 0.9em;
+}
+.full-bracket-name {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+.full-bracket-opening {
+	margin-left: 4px;
+	font-size: 0.9em;
+}
+.full-bracket-pts {
+	flex: 0 0 auto;
+	margin-left: auto;
+	padding: 0 4px 0 3px;
+}
+.full-bracket-region-name {
+	position: absolute;
+	bottom: 100%;
+	left: 0;
+	right: 0;
+	padding-bottom: 4px;
+	text-align: center;
+	font-weight: bold;
+	white-space: nowrap;
+}
+.full-bracket-champion {
+	position: absolute;
+	top: 100%;
+	left: 0;
+	right: 0;
+	padding-top: 10px;
+	svg {
+		width: 100%;
+		max-width: 110px;
+	}
+}
+.full-bracket-track {
+	display: flex;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	scroll-snap-type: x mandatory;
+	scrollbar-width: none;
+	&::-webkit-scrollbar {
+		display: none;
+	}
+}
+.full-bracket-page {
+	flex: 0 0 100%;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	scroll-snap-align: start;
+	scroll-snap-stop: always;
+	> * {
+		flex: 1 1 auto;
+	}
+}
+.full-bracket-map-part {
+	cursor: pointer;
+	rect {
+		fill: transparent;
+	}
+	path {
+		fill: none;
+		stroke: var(--bs-secondary-color);
+		stroke-width: 1.2;
+		opacity: 0.6;
+	}
+	&.active {
+		rect {
+			fill: var(--bs-secondary-bg);
+		}
+		path {
+			stroke: var(--bs-emphasis-color);
+			stroke-width: 1.6;
+			opacity: 1;
+		}
+	}
+}
+// A region a page on a phone: four rounds across, so every bit of room.
+@media (max-width: 575.98px) {
+	.full-bracket-track .full-bracket-slot {
+		padding: 4px 1px;
+	}
+	.playoff-matchup.full-bracket-game {
+		font-size: 0.75rem;
+		.playoff-matchup-logo {
+			width: 18px;
+			height: 18px;
+			margin-left: 1px;
+			img {
+				padding: 1px;
+			}
+		}
+	}
+	.full-bracket-seed {
+		min-width: 0;
+		margin: 0 2px;
+	}
+	.full-bracket-pts {
+		padding: 0 3px 0 2px;
+	}
+}
