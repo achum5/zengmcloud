@@ -3,7 +3,17 @@ import { idb } from "../db/index.ts";
 import type { SportsbookBet } from "../../common/types.ts";
 import { defineView, keepType, type ViewArgs } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { allRookieSpots, getLines } from "../core/sportsbook/getLines.ts";
+import {
+	allRookieSpots,
+	getLines,
+	type SportsbookBoard,
+} from "../core/sportsbook/getLines.ts";
+import {
+	collegeBettorTid,
+	collegeUserTids,
+	getCollegeLines,
+} from "../core/sportsbook/collegeLines.ts";
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 import { walletBeforeLiveGames } from "../core/sportsbook/liveHold.ts";
 import { getLiveGate } from "../util/liveGameGate.ts";
 import {
@@ -19,11 +29,13 @@ const processInputs = (params: RouteParams<"sportsbook">) => ({
 	tab: SPORTSBOOK_TABS.includes(params.tab as any)
 		? (params.tab as SportsbookTab)
 		: "games",
+	// The college book (collegeLines.ts), on the College side.
+	college: params.level === "college" && !!g.get("collegeLevel"),
 });
 
 // The priced board is reused across tab switches (see below).
 const keepPrevOutput = {
-	board: keepType<Awaited<ReturnType<typeof getLines>> | undefined>(),
+	board: keepType<SportsbookBoard | undefined>(),
 };
 
 const updateSportsbook = async ({
@@ -47,7 +59,9 @@ const updateSportsbook = async ({
 	// Switching tabs changes only the URL, so without this the view returns
 	// undefined, the UI keeps the props it already had, and the page stays on
 	// whatever tab it first rendered.
-	const tabChanged = inputs.tab !== prevInputs?.tab;
+	const tabChanged =
+		inputs.tab !== prevInputs?.tab || inputs.college !== prevInputs?.college;
+	const { college } = inputs;
 
 	if (dataChanged || tabChanged) {
 		// Catch-up settlement (a bet whose outcome is already known but that a
@@ -68,11 +82,12 @@ const updateSportsbook = async ({
 		// clicked a different tab, and recomputing it on every tab click is what
 		// made this page feel slow. Reuse the board unless something actually
 		// moved.
-		let board: Awaited<ReturnType<typeof getLines>> | undefined = dataChanged
-			? undefined
-			: prevOutput.board;
+		let board: SportsbookBoard | undefined =
+			dataChanged || inputs.college !== prevInputs?.college
+				? undefined
+				: prevOutput.board;
 		try {
-			board ??= await getLines();
+			board ??= college ? await getCollegeLines() : await getLines();
 		} catch (error) {
 			console.error("Sportsbook board failed to compute", error);
 			logEvent({
@@ -96,11 +111,20 @@ const updateSportsbook = async ({
 				allStarRosterSize: g.get("allStarNum") * 2,
 				allRookieSpots: allRookieSpots(),
 				liveHold: false,
+				college,
+				finalFour: [],
+				names: undefined,
+				teamInfo: undefined,
+				confNames: undefined,
 			};
 		}
 
-		const userTid = g.get("userTid");
-		const teams = await idb.cache.teams.getAll();
+		// The college book's bettor is the school this device coaches (a
+		// follower coaching none only sees the lines: -1).
+		const userTid = college ? (collegeBettorTid() ?? -1) : g.get("userTid");
+		const teams = college
+			? await idb.cache.teams.getAllSchools()
+			: await idb.cache.teams.getAll();
 
 		// Bets graded on a game still being played out live are shown open, and
 		// their payouts not in the balances yet.
@@ -129,6 +153,7 @@ const updateSportsbook = async ({
 		// placed.
 		const sb = sbOf(teams.find((team) => team.tid === userTid));
 		const wallet = {
+			canBet: userTid >= 0,
 			tid: userTid,
 			balance: sb.balance,
 			bets: sb.bets,
@@ -136,7 +161,7 @@ const updateSportsbook = async ({
 		};
 
 		// The human-managed teams' balances, just for fun (a little leaderboard).
-		const userTids = new Set(g.get("userTids"));
+		const userTids = college ? collegeUserTids() : new Set(g.get("userTids"));
 		const userWallets = teams
 			.filter((t) => userTids.has(t.tid))
 			.map((t) => ({ tid: t.tid, sb: sbOf(t) }));
@@ -185,6 +210,11 @@ const updateSportsbook = async ({
 		}
 
 		const teamInfoCache = g.get("teamInfoCache");
+		const schoolInfoCache = g.get("schoolInfoCache") ?? [];
+		const abbrevOf = (tid: number) =>
+			isSchoolTid(tid)
+				? (schoolInfoCache[sidOfTid(tid)]?.abbrev ?? "")
+				: (teamInfoCache[tid]?.abbrev ?? "");
 		const gameLinks: Record<number, { abbrevTid: string; season: number }> = {};
 		for (const gid of gidsReferenced) {
 			if (hidden.has(gid)) {
@@ -195,7 +225,7 @@ const updateSportsbook = async ({
 				continue; // not played yet, or box score pruned - nothing to link to
 			}
 			const tid = game.teams[0].tid;
-			const abbrev = teamInfoCache[tid]?.abbrev ?? "";
+			const abbrev = abbrevOf(tid);
 			gameLinks[gid] = {
 				abbrevTid: `${abbrev}_${tid}`,
 				season: game.season,
@@ -213,6 +243,7 @@ const updateSportsbook = async ({
 			season: g.get("season"),
 			// Which tab the URL asked for - each one is its own route.
 			tab: inputs.tab ?? "games",
+			college,
 		};
 	}
 };

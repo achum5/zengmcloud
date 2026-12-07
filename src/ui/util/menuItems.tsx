@@ -940,8 +940,9 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				active: (pageID) => pageID === "sportsbook",
 				league: true,
 				commandPalette: true,
-				proSide: true,
 				path: ["sportsbook"],
+				// The college book on the College side (collegeLines.ts).
+				collegePath: ["sportsbook", "college"],
 				text: "Sportsbook",
 			},
 		],

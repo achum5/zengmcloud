@@ -51,12 +51,21 @@ const signed = (n: number) => (n === 0 ? "PK" : n > 0 ? `+${n}` : `${n}`);
 
 // A team's logo by tid - module level, so it isn't re-created (and its image
 // reset) on every render.
-const Logo = ({ tid, size = 24 }: { tid: number; size?: number }) => {
+// (A school's logo comes with the board: schools aren't in teamInfoCache.)
+const Logo = ({
+	tid,
+	size = 24,
+	imgURL,
+}: {
+	tid: number;
+	size?: number;
+	imgURL?: string;
+}) => {
 	const { teamInfoCache } = useLocal(["teamInfoCache"]);
 	const t = teamInfoCache[tid];
 	return (
 		<TeamLogoInline
-			imgURL={t?.imgURL}
+			imgURL={imgURL ?? t?.imgURL}
 			imgURLSmall={t?.imgURLSmall}
 			size={size}
 			includePlaceholderIfNoLogo
@@ -69,10 +78,16 @@ const SportsbookGame = ({
 	board,
 	wallet,
 	season,
+	college,
 }: View<"sportsbookGame">) => {
 	useTitleBar({ title: "Game Props" });
 
 	const slip = useBetSlip(wallet.tid);
+	const bookPath = college
+		? (["sportsbook", "college"] as const)
+		: (["sportsbook"] as const);
+	const playerHref = (pid: number) =>
+		helpers.leagueUrl(college ? ["player", pid, "college"] : ["player", pid]);
 	const [tab, setTab] = useState<string>("game");
 	const [slipOpenMobile, setSlipOpenMobile] = useState(false);
 
@@ -82,7 +97,7 @@ const SportsbookGame = ({
 				<p className="text-body-secondary">
 					No lines for this game — it may have already been played.
 				</p>
-				<a href={helpers.leagueUrl(["sportsbook"])}>Back to Sportsbook</a>
+				<a href={helpers.leagueUrl(bookPath)}>Back to Sportsbook</a>
 			</>
 		);
 	}
@@ -95,6 +110,10 @@ const SportsbookGame = ({
 	];
 
 	const togglePick: typeof slip.togglePick = (pick) => {
+		// (Only someone coaching a school bets on the college book.)
+		if (!wallet.canBet) {
+			return;
+		}
 		slip.togglePick(pick);
 		setSlipOpenMobile(true);
 	};
@@ -152,7 +171,7 @@ const SportsbookGame = ({
 								<tr key={r.side.tid}>
 									<td>
 										<div className="d-flex align-items-center gap-2">
-											<Logo tid={r.side.tid} size={20} />
+											<Logo tid={r.side.tid} size={20} imgURL={r.side.imgURL} />
 											<span className="fw-medium">
 												{r.side.region} {r.side.name}
 											</span>
@@ -223,7 +242,7 @@ const SportsbookGame = ({
 	const teamPropsCard = (team: GameBoard["home"]) => (
 		<div className="card mb-3">
 			<div className="card-header py-2 d-flex align-items-center gap-2">
-				<Logo tid={team.tid} size={20} />
+				<Logo tid={team.tid} size={20} imgURL={team.imgURL} />
 				<span className="fw-bold">{team.abbrev} Team Props</span>
 			</div>
 			<div className="card-body p-2">
@@ -354,9 +373,7 @@ const SportsbookGame = ({
 									return (
 										<tr key={p.pid}>
 											<td>
-												<a href={helpers.leagueUrl(["player", p.pid])}>
-													{p.name}
-												</a>{" "}
+												<a href={playerHref(p.pid)}>{p.name}</a>{" "}
 												<span className="text-body-secondary small">
 													{p.abbrev}
 												</span>
@@ -417,9 +434,7 @@ const SportsbookGame = ({
 								return (
 									<tr key={p.pid}>
 										<td>
-											<a href={helpers.leagueUrl(["player", p.pid])}>
-												{p.name}
-											</a>{" "}
+											<a href={playerHref(p.pid)}>{p.name}</a>{" "}
 											<span className="text-body-secondary small">
 												{p.abbrev}
 											</span>
@@ -459,28 +474,38 @@ const SportsbookGame = ({
 	);
 
 	// (Drawn last, once the board above has filled in `live`.)
-	const betslip = () => (
-		<BetSlipCard slip={slip} balance={wallet.balance} live={live} />
-	);
+	const betslip = () =>
+		wallet.canBet ? (
+			<BetSlipCard slip={slip} balance={wallet.balance} live={live} />
+		) : (
+			<div className="sb-panel p-3 text-body-secondary small">
+				Coach a school to bet.
+			</div>
+		);
 
 	return (
 		<>
 			<div className="d-flex flex-wrap align-items-center gap-2 mb-1">
-				<Logo tid={board.away.tid} size={32} />
+				<Logo tid={board.away.tid} size={32} imgURL={board.away.imgURL} />
 				<span className="h5 mb-0 fw-bold">
 					{board.away.region} {board.away.name}
 				</span>
 				<span className="text-body-secondary">@</span>
-				<Logo tid={board.home.tid} size={32} />
+				<Logo tid={board.home.tid} size={32} imgURL={board.home.imgURL} />
 				<span className="h5 mb-0 fw-bold">
 					{board.home.region} {board.home.name}
 				</span>
-				<span className="badge text-bg-secondary ms-auto" title="Your balance">
-					{formatSportsbookMoneyFull(wallet.balance)}
-				</span>
+				{wallet.canBet ? (
+					<span
+						className="badge text-bg-secondary ms-auto"
+						title="Your balance"
+					>
+						{formatSportsbookMoneyFull(wallet.balance)}
+					</span>
+				) : null}
 			</div>
 			<p className="mb-3">
-				<a href={helpers.leagueUrl(["sportsbook"])}>← All games</a>
+				<a href={helpers.leagueUrl(bookPath)}>← All games</a>
 			</p>
 
 			<div className="row">

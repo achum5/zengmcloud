@@ -22,6 +22,15 @@ import type {
 } from "../../../common/types.ts";
 import { team } from "../index.ts";
 import { orderTeams } from "../../util/orderTeams.ts";
+import { isCollegeGid, isSchoolTid } from "../../../common/college.ts";
+import {
+	ALL_FRESHMAN_SPOTS,
+	collegeBettorTid,
+	collegeUserTids,
+	getCollegeLines,
+} from "./collegeLines.ts";
+import { resolveCollegeMarket } from "./collegeBets.ts";
+import { notifySchoolNews } from "../collegeLevel/events.ts";
 
 const HISTORY_LIMIT = 60;
 
@@ -171,7 +180,13 @@ const validatePropAgainstBoard = async (
 const validateAgainstBoard = async (
 	market: SportsbookMarket,
 	americanOdds: number,
+	// A school's wallet bets on the college book (collegeLines.ts), a pro
+	// team's on the pros'.
+	college = false,
 ) => {
+	if ("gid" in market && isCollegeGid(market.gid) !== college) {
+		throw new Error(LINE_GONE);
+	}
 	if (
 		market.type === "playerProp" ||
 		market.type === "playerMilestone" ||
@@ -188,7 +203,7 @@ const validateAgainstBoard = async (
 		market.season = g.get("season");
 	}
 
-	const board = await getLines();
+	const board = college ? await getCollegeLines() : await getLines();
 
 	if (
 		market.type === "gameMoneyline" ||
@@ -243,6 +258,17 @@ const validateAgainstBoard = async (
 
 	if (market.type === "champion") {
 		const row = board.championship.find((r) => r.tid === market.pickTid);
+		if (!row) {
+			throw new Error(LINE_GONE);
+		}
+		if (!oddsOk(americanOdds, row.americanOdds)) {
+			throw new Error(LINE_MOVED);
+		}
+		return;
+	}
+
+	if (market.type === "finalFour") {
+		const row = board.finalFour.find((r) => r.tid === market.pickTid);
 		if (!row) {
 			throw new Error(LINE_GONE);
 		}
@@ -372,7 +398,9 @@ export const placeBetSlip = async ({
 	withSportsbookLock(async () => {
 		// This device's own team. (In a room every friend's team is a user team
 		// too, so "a user team" would let one device bet another's money.)
-		if (tid !== g.get("userTid")) {
+		// Or the school it coaches, on the college book.
+		const college = isSchoolTid(tid);
+		if (tid !== (college ? collegeBettorTid() : g.get("userTid"))) {
 			throw new Error("You can only bet from your own team.");
 		}
 		if (picks.length === 0) {
@@ -383,7 +411,7 @@ export const placeBetSlip = async ({
 		// than the board's. Rejects stale lines (a game that simmed since the page
 		// loaded) before any money moves.
 		for (const pick of picks) {
-			await validateAgainstBoard(pick.market, pick.americanOdds);
+			await validateAgainstBoard(pick.market, pick.americanOdds, college);
 		}
 
 		const t = await idb.cache.teams.get(tid);
@@ -401,10 +429,12 @@ export const placeBetSlip = async ({
 			}
 			const conflict = parlayConflict(
 				picks.map((p) => p.market),
-				{
-					allStarRosterSize: g.get("allStarNum") * 2,
-					allRookieSpots: allRookieSpots(),
-				},
+				college
+					? { allStarRosterSize: 0, allRookieSpots: ALL_FRESHMAN_SPOTS }
+					: {
+							allStarRosterSize: g.get("allStarNum") * 2,
+							allRookieSpots: allRookieSpots(),
+						},
 			);
 			if (conflict) {
 				throw new Error(conflict);
@@ -511,6 +541,14 @@ const findGameForMarket = async (
 	if (byGid?.won && byGid.lost) {
 		return { game: byGid, stillScheduled: false };
 	}
+	// A college game keeps its gid from schedule to box score (the pro
+	// matchup search below reads only pro rows).
+	if (isCollegeGid(m.gid)) {
+		return {
+			game: undefined,
+			stillScheduled: !!byGid || !!(await idb.cache.schedule.get(m.gid)),
+		};
+	}
 	let homeTid = m.homeTid;
 	let awayTid = m.awayTid;
 	if (homeTid === undefined || awayTid === undefined) {
@@ -572,7 +610,13 @@ const resolveMarket = async (
 	m: SportsbookMarket,
 	// The bet's own season and label, for grading a game market whose gid no
 	// longer finds its game.
-	context: { season: number; label?: string; localOnly?: boolean },
+	context: {
+		season: number;
+		label?: string;
+		localOnly?: boolean;
+		// A school's bet: the college season's results (collegeBets.ts).
+		college?: boolean;
+	},
 ): Promise<"won" | "lost" | "push" | "void" | undefined> => {
 	if (
 		m.type === "gameMoneyline" ||
@@ -635,6 +679,16 @@ const resolveMarket = async (
 	// simming may hold stale; those markets wait for the simmer.
 	if (context.localOnly) {
 		return undefined;
+	}
+
+	if (
+		context.college &&
+		m.type !== "playerProp" &&
+		m.type !== "playerMilestone" &&
+		m.type !== "teamGameProp" &&
+		m.type !== "gameProp"
+	) {
+		return resolveCollegeMarket(m, context.season);
 	}
 
 	if (m.type === "winTotal") {
@@ -886,8 +940,9 @@ type BetResolution = {
 const resolveBet = async (
 	bet: SportsbookBet,
 	localOnly = false,
+	college = false,
 ): Promise<BetResolution> => {
-	const context = { season: bet.season, label: bet.label, localOnly };
+	const context = { season: bet.season, label: bet.label, localOnly, college };
 	if (!bet.legs || bet.legs.length === 0) {
 		return { result: await resolveMarket(bet.market, context) };
 	}
@@ -936,8 +991,17 @@ export const settleBets = async (
 	{ localOnly = false }: { localOnly?: boolean } = {},
 ) =>
 	withSportsbookLock(async () => {
-		const teams = await idb.cache.teams.getAll();
-		const userTids = new Set(g.get("userTids"));
+		// Pro teams, and the schools with bets open (their wallets bet on
+		// the college book).
+		const teams = [
+			...(await idb.cache.teams.getAll()),
+			...(g.get("collegeLevel")
+				? (await idb.cache.teams.getAllSchools()).filter(
+						(t) => (t.sportsbook?.bets?.length ?? 0) > 0,
+					)
+				: []),
+		];
+		const userTids = new Set([...g.get("userTids"), ...collegeUserTids()]);
 		let anySettled = false;
 
 		for (const t of teams) {
@@ -960,7 +1024,7 @@ export const settleBets = async (
 				// it stays open, and the rest settle.
 				let resolution: BetResolution;
 				try {
-					resolution = await resolveBet(bet, localOnly);
+					resolution = await resolveBet(bet, localOnly, isSchoolTid(t.tid));
 				} catch (error) {
 					console.error(`Sportsbook: could not grade bet ${bet.betID}`, error);
 					stillOpen.push(bet);
@@ -1020,16 +1084,15 @@ export const settleBets = async (
 				const net = netWinnings;
 				const voidPart =
 					voidCount > 0 ? `, ${voidCount} voided (refunded)` : "";
-				logEvent(
-					{
-						type: "info",
-						text: `Sportsbook: ${settled.length} bet${settled.length === 1 ? "" : "s"} settled (${wonCount} won${voidPart}), ${
-							net >= 0 ? "+" : ""
-						}${formatSportsbookMoney(net)}.`,
-						saveToDb: false,
-					},
-					conditions,
-				);
+				const text = `Sportsbook: ${settled.length} bet${settled.length === 1 ? "" : "s"} settled (${wonCount} won${voidPart}), ${
+					net >= 0 ? "+" : ""
+				}${formatSportsbookMoney(net)}.`;
+				if (isSchoolTid(t.tid)) {
+					// (A school's: shown on the College side only.)
+					notifySchoolNews(text, "info");
+				} else {
+					logEvent({ type: "info", text, saveToDb: false }, conditions);
+				}
 			}
 		}
 

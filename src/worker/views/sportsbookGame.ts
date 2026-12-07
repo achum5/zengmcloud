@@ -6,6 +6,8 @@ import { getGameProps } from "../core/sportsbook/getGameProps.ts";
 import { SPORTSBOOK_PRESEASON_GRANT } from "../../common/sportsbook.ts";
 import { walletBeforeLiveGames } from "../core/sportsbook/liveHold.ts";
 import { getLiveGate } from "../util/liveGameGate.ts";
+import { isCollegeGid } from "../../common/college.ts";
+import { collegeBettorTid } from "../core/sportsbook/collegeLines.ts";
 
 // The "click into a game" prop board - one specific game's full player/team/
 // game props, computed on demand (see getGameProps.ts for why this is kept
@@ -37,12 +39,16 @@ const updateSportsbookGame = async ({
 			board = undefined;
 		}
 
-		const userTid = g.get("userTid");
+		// A college game's bets come from the school this device coaches
+		// (none: -1, lines only).
+		const college = isCollegeGid(inputs.gid);
+		const userTid = college ? (collegeBettorTid() ?? -1) : g.get("userTid");
 		const t = await idb.cache.teams.get(userTid);
 		const sb = t?.sportsbook;
 		const gate = await getLiveGate();
 		const wallet = {
 			tid: userTid,
+			canBet: userTid >= 0,
 			// (Without what a game still shown live paid - see liveHold.ts.)
 			balance: walletBeforeLiveGames(
 				{
@@ -62,6 +68,7 @@ const updateSportsbookGame = async ({
 			board,
 			wallet,
 			season: g.get("season"),
+			college,
 		};
 	}
 };

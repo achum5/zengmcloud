@@ -4,6 +4,7 @@ import {
 	COLLEGE_POSTSEASON_KINDS,
 	type CollegeGame,
 	type CollegeScheduleGame,
+	type School,
 	type SchoolSeason,
 	pollRanks,
 } from "../../../common/collegeTypes.ts";
@@ -29,7 +30,13 @@ import { addGameToTeamStatsRow } from "../game/addGameToTeamStatsRow.ts";
 import { type CollegeGameToPlay, playCollegeGame } from "./simGame.ts";
 import { playedAhead } from "./helper.ts";
 import { schoolGameMoney, schoolLevelLastThree } from "./budget.ts";
-import { playingTimeOf, rotationOf, sortSchoolRoster } from "./lineup.ts";
+import {
+	keepsSchoolSorted,
+	playingTimeOf,
+	rotationOf,
+	sortSchoolRoster,
+} from "./lineup.ts";
+import { getRosterOrderByPid } from "../team/rosterAutoSort.basketball.ts";
 import { collegeFeatsOf } from "./feats.ts";
 import { logFeat, notifySchoolNews, userSchoolTids } from "./events.ts";
 import { gameSimToBoxScore } from "../game/writeGameStats.ts";
@@ -113,6 +120,47 @@ const loadSchool = async (
 	// roster. (These are the cached players: the sort saves what changed.)
 	const school = await idb.cache.schools.get(sid);
 	await sortSchoolRoster(school);
+	return processSchool(sid, school, players, ss);
+};
+
+// A school as its next game will see it, written nowhere: the sort its
+// roster gets before the game done on copies (as team/rosterAtTipoff.ts does
+// for a pro team), for the sportsbook's game props (sportsbook/
+// simGameOutcomes.ts).
+export const loadSchoolAtTipoff = async (sid: number) => {
+	const tid = schoolTid(sid);
+	const school = await idb.cache.schools.get(sid);
+	let players = await idb.cache.players.indexGetAll("playersByTid", tid);
+	if (keepsSchoolSorted(school) && players.length > 0) {
+		const rows = await player.formatAll(players, {
+			attrs: ["pid", "valueNoPot", "valueNoPotFuzz"],
+			ratings: ["pos"],
+			season: g.get("season"),
+			showNoStats: true,
+			showRookies: true,
+		});
+		const order = getRosterOrderByPid(rows, tid, true);
+		players = players.map((p) => {
+			const rosterOrder = order.get(p.pid);
+			return rosterOrder === undefined || rosterOrder === p.rosterOrder
+				? p
+				: { ...p, rosterOrder };
+		});
+	}
+	return processSchool(
+		sid,
+		school,
+		players,
+		await schoolSeasonNow(sid, g.get("season")),
+	);
+};
+
+const processSchool = async (
+	sid: number,
+	school: School | undefined,
+	players: Player[],
+	ss: SchoolSeason | undefined,
+) => {
 	const sorted = [...players];
 	const t = await processTeam(
 		{

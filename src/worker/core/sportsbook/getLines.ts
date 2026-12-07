@@ -127,7 +127,7 @@ type TierCandidate = {
 // tier N"), via the shared tier-membership Monte Carlo. Capped to the
 // top-priced 10 per tier so the board stays readable - a candidate with
 // effectively 0 chance at a given tier just isn't shown for it.
-const buildTierBoard = (
+export const buildTierBoard = (
 	field: TierCandidate[],
 	tierSizes: number[],
 	seed: number,
@@ -313,15 +313,16 @@ const LEGACY_BRACKET_UNCERTAINTY = 3.5;
 // guaranteed ~1% payout - literal free money, riskless. Exported for the EV
 // harness.
 export const SETTLED_PRICE = -9000;
-const notSettled = <T extends { americanOdds: number }>(rows: T[]): T[] =>
-	rows.filter((r) => r.americanOdds > SETTLED_PRICE);
+export const notSettled = <T extends { americanOdds: number }>(
+	rows: T[],
+): T[] => rows.filter((r) => r.americanOdds > SETTLED_PRICE);
 // A SINGLE-winner market (a title, a conference, a division, an award) comes
 // down whole once its winner is as good as known - as a real book pulls it -
 // rather than losing just the favourite and leaving the rest of the field up
 // at the longest prices it offers, for an outcome already decided against
 // them. (A tier board, five places to a tier, takes a decided man off and
 // keeps going: see notSettled.)
-const openUnlessDecided = <T extends { americanOdds: number }>(
+export const openUnlessDecided = <T extends { americanOdds: number }>(
 	rows: T[],
 ): T[] => (rows.some((r) => r.americanOdds <= SETTLED_PRICE) ? [] : rows);
 
@@ -356,13 +357,13 @@ export const priceFuture = (
 // with last season's race to go on as well (see below), 1.3; on ratings
 // alone, 0.8. And nothing is a lock before the season: no favourite past
 // 90%, or an injury-free year is taken for granted.
-const PRESEASON_AWARD_POWER = {
+export const PRESEASON_AWARD_POWER = {
 	mvp: 1.8,
 	dpoy: 1.3,
 	dpoyRatingsOnly: 0.8,
 	roy: 3.2,
 };
-const PRESEASON_AWARD_MAX_PROB = 0.9;
+export const PRESEASON_AWARD_MAX_PROB = 0.9;
 
 // A player's overall rating, from either an array of season ratings (getPlayers)
 // or a single season's ratings object (player.formatAll with a fixed season).
@@ -1723,5 +1724,37 @@ export const getLines = async () => {
 		allStarRosterSize: g.get("allStarNum") * 2,
 		// The same for the All-Rookie team(s).
 		allRookieSpots: allRookieSpots(),
+		// The college book's own (collegeLines.ts): none here.
+		college: false as boolean,
+		finalFour: [] as typeof championship,
+		names: undefined as SportsbookBoardNames | undefined,
+		teamInfo: undefined as SportsbookTeamInfo | undefined,
+		// The college book's conferences (cid -> name), for its picker.
+		confNames: undefined as Record<number, string> | undefined,
 	};
 };
+
+// The college book (collegeLines.ts) is this board with college names on
+// its cards, and the schools' names and logos (schools aren't in the UI's
+// teamInfoCache).
+export type SportsbookBoardNames = {
+	championship: string;
+	finalFour: string;
+	confSuffix: string;
+	divSuffix: string;
+	allLeague: string;
+	allDefensive: string;
+	allRookie: string;
+	allRookieCard: string;
+};
+export type SportsbookTeamInfo = Record<
+	number,
+	{
+		abbrev: string;
+		region: string;
+		name: string;
+		imgURL?: string;
+		cid?: number;
+	}
+>;
+export type SportsbookBoard = Awaited<ReturnType<typeof getLines>>;

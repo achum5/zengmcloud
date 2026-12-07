@@ -208,7 +208,7 @@ export const talentWeight = (fractionComplete: number): number =>
 // which has no principled answer, while still saying the useful thing - early
 // on, expect the finish to look more like the talent order than like ten games
 // of box score.
-const talentScores = (scores: number[], talent: number[]): number[] => {
+export const talentScores = (scores: number[], talent: number[]): number[] => {
 	const sortedScores = [...scores].sort((a, b) => b - a);
 	const order = talent
 		.map((value, i) => ({ value, i }))

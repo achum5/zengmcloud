@@ -3875,6 +3875,8 @@ export type SportsbookMarket =
 			line: number;
 	  } & SportsbookGameRef)
 	| { type: "champion"; pickTid: number; season: number }
+	// The college book's: reaches the national tournament's semifinals.
+	| { type: "finalFour"; pickTid: number; season: number }
 	| { type: "conf"; pickTid: number; cid: number; season: number }
 	| { type: "div"; pickTid: number; did: number; season: number }
 	| {

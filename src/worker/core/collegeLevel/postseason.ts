@@ -659,9 +659,12 @@ export const placeNational = (
 		.slice(0, field)
 		.sort((a, b) => score(b) - score(a));
 	const autoSet = new Set(autos);
-	const notAuto = [...scores.keys()]
-		.filter((sid) => !autoSet.has(sid))
-		.sort((a, b) => score(b) - score(a));
+	// (Sorted as pairs: the sportsbook places a field thousands of times a
+	// board, sportsbook/collegeLines.ts.)
+	const notAuto = [...scores]
+		.filter(([sid]) => !autoSet.has(sid))
+		.sort((a, b) => b[1] - a[1])
+		.map(([sid]) => sid);
 	const atLarge = notAuto.slice(0, field - autos.length);
 	const out = notAuto.slice(atLarge.length);
 
@@ -702,9 +705,7 @@ export const placeNational = (
 	for (let line = 0; line < 16; line++) {
 		const four = entries.slice(4 * line, 4 * line + 4);
 		const preferred = line % 2 === 0 ? [0, 1, 2, 3] : [3, 2, 1, 0];
-		let best = preferred;
-		let bestCost = Infinity;
-		for (const perm of REGION_PERMUTATIONS) {
+		const costOf = (perm: number[]) => {
 			let cost = 0;
 			for (const [i, entry] of four.entries()) {
 				const region = perm[i]!;
@@ -713,9 +714,18 @@ export const placeNational = (
 				}
 				cost += Math.abs(perm[i]! - preferred[i]!);
 			}
-			if (cost < bestCost) {
-				bestCost = cost;
-				best = perm;
+			return cost;
+		};
+		let best = preferred;
+		// (No conference mates together the curve's way: nothing beats it.)
+		if (costOf(preferred) > 0) {
+			let bestCost = Infinity;
+			for (const perm of REGION_PERMUTATIONS) {
+				const cost = costOf(perm);
+				if (cost < bestCost) {
+					bestCost = cost;
+					best = perm;
+				}
 			}
 		}
 		for (const [i, entry] of four.entries()) {

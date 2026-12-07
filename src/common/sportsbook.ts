@@ -319,6 +319,17 @@ export const parlayConflict = (
 			teamCounts.set(tc.key, cur);
 		}
 	}
+	const finalFours = countByKey((m) =>
+		m.type === "finalFour" ? `${m.season}` : undefined,
+	);
+	const finalFourConflict = anyOver(
+		finalFours,
+		4,
+		"A parlay can't back more than 4 teams to make the Final Four.",
+	);
+	if (finalFourConflict) {
+		return finalFourConflict;
+	}
 	for (const { n, cap } of teamCounts.values()) {
 		if (n > cap) {
 			return `A parlay can't have more than ${cap} players making the same team — only ${cap} spots exist.`;
@@ -328,6 +339,7 @@ export const parlayConflict = (
 	// Legs that lean on each other (see above).
 	const teamFutures = countByKey((m) =>
 		m.type === "champion" ||
+		m.type === "finalFour" ||
 		m.type === "conf" ||
 		m.type === "div" ||
 		m.type === "winTotal"

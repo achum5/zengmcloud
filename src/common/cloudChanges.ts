@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1129,
+		date: "2026-12-07",
+		text: "College: the Sportsbook is on the College side too, built like the pros' book. Every college game has a spread, moneyline, total and props off the Efficiency Ratings, and futures cover the national title, the Final Four, each conference's tournament and regular season, regular season win totals and the national awards. Each school has its own $1M wallet a season; you bet from the school you coach (following a school, you can see the lines but not bet).",
+	},
+	{
 		n: 1128,
 		date: "2026-12-06",
 		text: 'With the real Team Info file, the league goes by its real name: the League menu is NBA on the Pro side and NCAA on the College side, and so are League Leaders, League Stats, League Finances, League History, the dashboard\'s leaders and headlines, the Standings "League" view and "league champs". To put it on, load the Team Info link again in Global Settings, then press Apply Team Info in League Settings. League Settings also has League Name and College League Name to set or clear them by hand.',

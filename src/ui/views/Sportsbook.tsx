@@ -1,4 +1,11 @@
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import {
+	createContext,
+	Fragment,
+	useContext,
+	useEffect,
+	useState,
+	type ReactNode,
+} from "react";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
 import { toWorker } from "../util/toWorker.ts";
@@ -10,6 +17,7 @@ import { PHASE } from "../../common/constants.ts";
 import { addDays, formatGameDate } from "../../common/calendarDates.ts";
 import { useLocal } from "../util/local.ts";
 import { TeamLogoInline } from "../components/TeamLogoInline.tsx";
+import { SchoolRank } from "../components/SchoolRank.tsx";
 import {
 	BetSlipCard,
 	OddsCell,
@@ -63,15 +71,21 @@ const cleanLabel = (label: string): string => {
 	return out.join(" — ");
 };
 
+// The college book's schools (not in teamInfoCache): names and logos from
+// the board.
+type BookTeamInfo = View<"sportsbook">["board"]["teamInfo"];
+export const BookTeams = createContext<BookTeamInfo>(undefined);
+
 // A team's logo by tid. Module level (rather than defined inside the page) so
 // it isn't re-created on every render, which would reset the image's state.
-const Logo = ({ tid, size = 20 }: { tid: number; size?: number }) => {
+export const Logo = ({ tid, size = 20 }: { tid: number; size?: number }) => {
 	const { teamInfoCache } = useLocal(["teamInfoCache"]);
-	const t = teamInfoCache[tid];
+	const schools = useContext(BookTeams);
+	const t = schools?.[tid] ?? teamInfoCache[tid];
 	return (
 		<TeamLogoInline
 			imgURL={t?.imgURL}
-			imgURLSmall={t?.imgURLSmall}
+			imgURLSmall={(t as { imgURLSmall?: string } | undefined)?.imgURLSmall}
 			size={size}
 			includePlaceholderIfNoLogo
 		/>
@@ -87,22 +101,46 @@ const Sportsbook = ({
 	season,
 	phase,
 	tab,
+	college,
 }: View<"sportsbook">) => {
 	useTitleBar({ title: "Sportsbook" });
 
 	const { teamInfoCache } = useLocal(["teamInfoCache"]);
+	// The college book's own names for its markets (collegeLines.ts).
+	const names = board.names;
+	const base = college
+		? (["sportsbook", "college"] as const)
+		: (["sportsbook"] as const);
+	const playerHref = (pid: number) =>
+		helpers.leagueUrl(college ? ["player", pid, "college"] : ["player", pid]);
 
 	// The tab comes from the URL, not from component state, so the back button
 	// and a reload land where you left off rather than resetting to Games.
 	const setTab = (next: SportsbookTab) => {
 		realtimeUpdate(
 			[],
-			helpers.leagueUrl(
-				next === "games" ? ["sportsbook"] : ["sportsbook", "tab", next],
-			),
+			helpers.leagueUrl(next === "games" ? base : [...base, "tab", next]),
 		);
 	};
 	const [slipOpenMobile, setSlipOpenMobile] = useState(false);
+	// The college book's conference markets, one conference at a time (your
+	// school's first): ~30 of them would run the page on for screens.
+	const confOptions = board.confNames
+		? Object.entries(board.confNames)
+				.map(([cid, name]) => ({ cid: Number(cid), name }))
+				.filter(
+					({ cid }) =>
+						board.conferences.some((c) => c.cid === cid) ||
+						board.divisions.some((d) => d.did === cid),
+				)
+				.sort((a, b) => a.name.localeCompare(b.name))
+		: undefined;
+	const [pickedCid, setPickedCid] = useState<number | undefined>();
+	const shownCid = confOptions?.some(({ cid }) => cid === pickedCid)
+		? pickedCid
+		: confOptions?.some(({ cid }) => cid === board.teamInfo?.[wallet.tid]?.cid)
+			? board.teamInfo?.[wallet.tid]?.cid
+			: confOptions?.[0]?.cid;
 	const slip = useBetSlip(wallet.tid, {
 		allStarRosterSize: board.allStarRosterSize,
 		allRookieSpots: board.allRookieSpots,
@@ -117,11 +155,12 @@ const Sportsbook = ({
 		void toWorker("main", "sportsbookSettle", undefined);
 	}, []);
 
+	const infoOf = (tid: number) => board.teamInfo?.[tid] ?? teamInfoCache[tid];
 	const teamName = (tid: number) => {
-		const t = teamInfoCache[tid];
+		const t = infoOf(tid);
 		return t ? `${t.region} ${t.name}` : "?";
 	};
-	const teamAbbrev = (tid: number) => teamInfoCache[tid]?.abbrev ?? "???";
+	const teamAbbrev = (tid: number) => infoOf(tid)?.abbrev ?? "???";
 	const teamLink = (tid: number, text: ReactNode) => (
 		<a
 			href={helpers.leagueUrl(["roster", `${teamAbbrev(tid)}_${tid}`])}
@@ -133,6 +172,10 @@ const Sportsbook = ({
 
 	const selectedKeys = slip.selectedKeys;
 	const togglePick = (pick: Pick) => {
+		// (Only someone coaching a school bets on the college book.)
+		if (!wallet.canBet) {
+			return;
+		}
 		slip.togglePick(pick);
 		setSlipOpenMobile(true);
 	};
@@ -148,9 +191,14 @@ const Sportsbook = ({
 	const signed = (n: number) => (n === 0 ? "PK" : n > 0 ? `+${n}` : `${n}`);
 
 	// (Drawn last, once every tab has filled in `live` - see below.)
-	const betslip = () => (
-		<BetSlipCard slip={slip} balance={wallet.balance} live={live} />
-	);
+	const betslip = () =>
+		wallet.canBet ? (
+			<BetSlipCard slip={slip} balance={wallet.balance} live={live} />
+		) : (
+			<div className="sb-panel p-3 text-body-secondary small">
+				Coach a school to bet.
+			</div>
+		);
 
 	const emptyState = (text: string) => (
 		<div className="sb-panel p-4 text-center text-body-secondary">{text}</div>
@@ -307,6 +355,7 @@ const Sportsbook = ({
 										<Logo tid={r.t.tid} />
 										<div className="lh-sm" style={{ minWidth: 0 }}>
 											<div className="text-truncate">
+												<SchoolRank className="me-1" tid={r.t.tid} />
 												{teamLink(
 													r.t.tid,
 													<>
@@ -403,6 +452,7 @@ const Sportsbook = ({
 							style={{ minWidth: 0 }}
 						>
 							<Logo tid={r.tid} />
+							<SchoolRank tid={r.tid} />
 							{teamLink(r.tid, `${r.region} ${r.name}`)}
 						</div>,
 						r.americanOdds,
@@ -423,40 +473,86 @@ const Sportsbook = ({
 
 	const liveHoldNote = emptyState("Off the board while a game is live.");
 
+	// (The college book's sit under its conference picker, by its tournament
+	// winner.)
+	const divisionCards = board.divisions
+		.filter((div) => !confOptions || div.did === shownCid)
+		.map((div) => (
+			<div className="mb-3" key={div.did}>
+				{teamFuturesCard(
+					`${div.name} ${names?.divSuffix ?? "Winner"}`,
+					div.teams,
+					(tid) => ({ type: "div", pickTid: tid, did: div.did, season }),
+					`div${div.did}`,
+				)}
+			</div>
+		));
+
 	const futuresTab = board.liveHold ? (
 		liveHoldNote
+	) : college &&
+	  board.championship.length === 0 &&
+	  board.conferences.length === 0 &&
+	  board.winTotals.length === 0 ? (
+		emptyState("Futures open when the college season starts.")
 	) : (
 		<div className="row g-3">
 			<div className="col-xl-6">
 				<div className="mb-3">
 					{teamFuturesCard(
-						"Championship",
+						names?.championship ?? "Championship",
 						board.championship,
 						(tid) => ({ type: "champion", pickTid: tid, season }),
 						"champ",
 					)}
 				</div>
-				{board.conferences.map((conf) => (
-					<div className="mb-3" key={conf.cid}>
+				{board.finalFour.length > 0 ? (
+					<div className="mb-3">
 						{teamFuturesCard(
-							`${conf.name} Winner`,
-							conf.teams,
-							(tid) => ({
-								type: "conf",
-								pickTid: tid,
-								cid: conf.cid,
-								season,
-							}),
-							`conf${conf.cid}`,
+							names?.finalFour ?? "Final Four",
+							board.finalFour,
+							(tid) => ({ type: "finalFour", pickTid: tid, season }),
+							"ff",
 						)}
 					</div>
-				))}
+				) : null}
+				{confOptions && confOptions.length > 0 ? (
+					<select
+						className="form-select form-select-sm mb-2"
+						value={shownCid}
+						onChange={(e) => setPickedCid(Number(e.target.value))}
+					>
+						{confOptions.map(({ cid, name }) => (
+							<option key={cid} value={cid}>
+								{name}
+							</option>
+						))}
+					</select>
+				) : null}
+				{board.conferences
+					.filter((conf) => !confOptions || conf.cid === shownCid)
+					.map((conf) => (
+						<div className="mb-3" key={conf.cid}>
+							{teamFuturesCard(
+								`${conf.name} ${names?.confSuffix ?? "Winner"}`,
+								conf.teams,
+								(tid) => ({
+									type: "conf",
+									pickTid: tid,
+									cid: conf.cid,
+									season,
+								}),
+								`conf${conf.cid}`,
+							)}
+						</div>
+					))}
+				{confOptions ? divisionCards : null}
 			</div>
 			<div className="col-xl-6">
 				{board.winTotals.length > 0 ? (
 					<div className="mb-3">
 						{boardCard(
-							"Season Win Totals",
+							college ? "Regular Season Win Totals" : "Season Win Totals",
 							<div style={{ maxHeight: 420, overflowY: "auto" }}>
 								{board.winTotals.map((t) => (
 									<div
@@ -468,6 +564,7 @@ const Sportsbook = ({
 											style={{ minWidth: 0 }}
 										>
 											<Logo tid={t.tid} />
+											<SchoolRank tid={t.tid} />
 											{teamLink(t.tid, `${t.region} ${t.name}`)}
 										</div>
 										<div className="text-body-secondary flex-shrink-0 me-1">
@@ -488,7 +585,7 @@ const Sportsbook = ({
 												},
 												odds,
 												title: `${teamAbbrev(t.tid)} ${side === "over" ? "Over" : "Under"} ${t.line}`,
-												sub: "Season wins",
+												sub: college ? "Regular season wins" : "Season wins",
 											};
 											return (
 												<div
@@ -511,16 +608,7 @@ const Sportsbook = ({
 						)}
 					</div>
 				) : null}
-				{board.divisions.map((div) => (
-					<div className="mb-3" key={div.did}>
-						{teamFuturesCard(
-							`${div.name} Winner`,
-							div.teams,
-							(tid) => ({ type: "div", pickTid: tid, did: div.did, season }),
-							`div${div.did}`,
-						)}
-					</div>
-				))}
+				{confOptions ? null : divisionCards}
 			</div>
 		</div>
 	);
@@ -555,7 +643,7 @@ const Sportsbook = ({
 							marketRow(
 								`${keyPrefix}-${c.pid}`,
 								<>
-									<a href={helpers.leagueUrl(["player", c.pid])}>{c.name}</a>{" "}
+									<a href={playerHref(c.pid)}>{c.name}</a>{" "}
 									<span className="text-body-secondary small">
 										{teamAbbrev(c.tid)}
 									</span>
@@ -636,7 +724,7 @@ const Sportsbook = ({
 
 			{board.allLeague.some((t) => t.candidates.length > 0)
 				? awardsSection(
-						"All-League Team",
+						names?.allLeague ?? "All-League Team",
 						board.allLeague.map((t) =>
 							playerCandidateCard(
 								t.title,
@@ -655,7 +743,7 @@ const Sportsbook = ({
 
 			{board.allDefensive.some((t) => t.candidates.length > 0)
 				? awardsSection(
-						"All-Defensive Team",
+						names?.allDefensive ?? "All-Defensive Team",
 						board.allDefensive.map((t) =>
 							playerCandidateCard(
 								t.title,
@@ -674,9 +762,9 @@ const Sportsbook = ({
 
 			{board.allRookie.length > 0
 				? awardsSection(
-						"All-Rookie Team",
+						names?.allRookie ?? "All-Rookie Team",
 						playerCandidateCard(
-							"Makes the All-Rookie Team",
+							names?.allRookieCard ?? "Makes the All-Rookie Team",
 							board.allRookie,
 							(pid) => ({ type: "allRookieTeam", pid, season }),
 							"ar",
@@ -878,62 +966,67 @@ const Sportsbook = ({
 		return sum;
 	}, 0);
 
+	const showHeader = wallet.canBet || balances.length > 0;
 	return (
-		<>
-			<div className="sb-panel p-3 mb-3">
-				<div className="d-flex align-items-center gap-3 flex-wrap">
-					<Logo tid={wallet.tid} size={32} />
-					<div style={{ minWidth: 0 }}>
-						<div className="text-body-secondary small lh-1 text-truncate">
-							{teamName(wallet.tid)}
-						</div>
-						<div className="fs-3 fw-bold lh-1 mt-1">
-							{formatSportsbookMoneyFull(wallet.balance)}
-						</div>
-					</div>
-					<div className="ms-sm-auto small text-body-secondary">
-						{wallet.bets.length > 0 ? (
-							<div>
-								{wallet.bets.length}{" "}
-								{helpers.plural("open bet", wallet.bets.length)} ·{" "}
-								{formatSportsbookMoney(atRisk)} at risk
+		<BookTeams.Provider value={board.teamInfo}>
+			{showHeader ? (
+				<div className="sb-panel p-3 mb-3">
+					{wallet.canBet ? (
+						<div className="d-flex align-items-center gap-3 flex-wrap">
+							<Logo tid={wallet.tid} size={32} />
+							<div style={{ minWidth: 0 }}>
+								<div className="text-body-secondary small lh-1 text-truncate">
+									{teamName(wallet.tid)}
+								</div>
+								<div className="fs-3 fw-bold lh-1 mt-1">
+									{formatSportsbookMoneyFull(wallet.balance)}
+								</div>
 							</div>
-						) : null}
-						{settledWon + settledLost > 0 ? (
-							<div title="Your most recent settled bets">
-								{settledWon}-{settledLost} settled ·{" "}
+							<div className="ms-sm-auto small text-body-secondary">
+								{wallet.bets.length > 0 ? (
+									<div>
+										{wallet.bets.length}{" "}
+										{helpers.plural("open bet", wallet.bets.length)} ·{" "}
+										{formatSportsbookMoney(atRisk)} at risk
+									</div>
+								) : null}
+								{settledWon + settledLost > 0 ? (
+									<div title="Your most recent settled bets">
+										{settledWon}-{settledLost} settled ·{" "}
+										<span
+											className={
+												net > 0
+													? "text-success"
+													: net < 0
+														? "text-danger"
+														: undefined
+											}
+										>
+											{net >= 0 ? "+" : "−"}
+											{formatSportsbookMoney(Math.abs(net))}
+										</span>
+									</div>
+								) : null}
+							</div>
+						</div>
+					) : null}
+					{balances.length > (wallet.canBet ? 1 : 0) ? (
+						<div className="d-flex flex-wrap gap-2 mt-3">
+							{balances.map((b) => (
 								<span
-									className={
-										net > 0
-											? "text-success"
-											: net < 0
-												? "text-danger"
-												: undefined
-									}
+									key={b.tid}
+									className={`badge d-inline-flex align-items-center gap-1 ${b.tid === wallet.tid ? "text-bg-primary" : "text-bg-secondary"}`}
+									style={{ fontWeight: 400 }}
+									title={teamName(b.tid)}
 								>
-									{net >= 0 ? "+" : "−"}
-									{formatSportsbookMoney(Math.abs(net))}
+									<Logo tid={b.tid} size={14} />
+									{teamAbbrev(b.tid)} {formatSportsbookMoneyFull(b.balance)}
 								</span>
-							</div>
-						) : null}
-					</div>
+							))}
+						</div>
+					) : null}
 				</div>
-				{balances.length > 1 ? (
-					<div className="d-flex flex-wrap gap-2 mt-3">
-						{balances.map((b) => (
-							<span
-								key={b.tid}
-								className={`badge d-inline-flex align-items-center gap-1 ${b.tid === wallet.tid ? "text-bg-primary" : "text-bg-secondary"}`}
-								style={{ fontWeight: 400 }}
-								title={teamName(b.tid)}
-							>
-								<Logo tid={b.tid} size={14} />
-								{teamAbbrev(b.tid)} {formatSportsbookMoneyFull(b.balance)}
-							</span>
-						))}
-					</div>
-				) : null}
-			</div>
+			) : null}
 
 			<ul className="nav nav-tabs mb-3 flex-nowrap overflow-x-auto">
 				{(
@@ -947,22 +1040,24 @@ const Sportsbook = ({
 						],
 						["leaguebets", "League Bets"],
 					] as const
-				).map(([key, label]) => (
-					<li className="nav-item" key={key}>
-						<a
-							className={`nav-link text-nowrap ${tab === key ? "active" : ""}`}
-							href={helpers.leagueUrl(
-								key === "games" ? ["sportsbook"] : ["sportsbook", "tab", key],
-							)}
-							onClick={(event) => {
-								event.preventDefault();
-								setTab(key);
-							}}
-						>
-							{label}
-						</a>
-					</li>
-				))}
+				)
+					.filter(([key]) => wallet.canBet || key !== "mybets")
+					.map(([key, label]) => (
+						<li className="nav-item" key={key}>
+							<a
+								className={`nav-link text-nowrap ${tab === key ? "active" : ""}`}
+								href={helpers.leagueUrl(
+									key === "games" ? base : [...base, "tab", key],
+								)}
+								onClick={(event) => {
+									event.preventDefault();
+									setTab(key);
+								}}
+							>
+								{label}
+							</a>
+						</li>
+					))}
 			</ul>
 
 			<div className="row">
@@ -1015,9 +1110,10 @@ const Sportsbook = ({
 
 			<p className="text-body-secondary small mt-3">
 				Play money — completely separate from the real game. Every preseason
-				each team gets {formatSportsbookMoney(1_000_000)} more.
+				each {college ? "school" : "team"} gets{" "}
+				{formatSportsbookMoney(1_000_000)} more.
 			</p>
-		</>
+		</BookTeams.Provider>
 	);
 };
 

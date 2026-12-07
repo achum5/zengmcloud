@@ -56,7 +56,8 @@ test("the college side's menu has college pages where their pro twins sit, and n
 	]) {
 		assert.notInclude(college.Players!, pro);
 	}
-	assert.notInclude(college.Stats!, "Sportsbook");
+	// The college book (sportsbook/college).
+	assert.include(college.Stats!, "Sportsbook");
 	for (const pro of ["Expansion Draft", "Fantasy Draft", "Switch Team"]) {
 		assert.notInclude(college.Tools!, pro);
 	}

@@ -25,6 +25,11 @@ import {
 import { team } from "../index.ts";
 import { offBoardWhileLive } from "./liveHold.ts";
 import { getLiveGate } from "../../util/liveGameGate.ts";
+import { idb } from "../../db/index.ts";
+import { isCollegeGid, sidOfTid } from "../../../common/college.ts";
+import { schoolLogo } from "../../../common/collegeLogo.ts";
+import { collegeEfficiency } from "../collegeLevel/efficiency.ts";
+import { priceCollegeGame } from "./collegeLines.ts";
 
 // Per-game player/team prop odds - the "click into a game" deep board. Kept
 // SEPARATE from getLines()'s whole-league board on purpose: this prices ONE
@@ -184,6 +189,9 @@ export const getGameProps = async (gid: number) => {
 	if (__SPORT !== "basketball") {
 		return undefined;
 	}
+	if (isCollegeGid(gid)) {
+		return getCollegeGameProps(gid);
+	}
 
 	const season = g.get("season");
 
@@ -266,6 +274,7 @@ export const getGameProps = async (gid: number) => {
 		abbrev: t.abbrev,
 		region: t.region,
 		name: t.name,
+		imgURL: undefined as string | undefined,
 		players: playerField(simTeam).map((p) => playerRow(p, t.abbrev, numSims)),
 		teamProps: teamPropRows(simTeam),
 	});
@@ -276,6 +285,82 @@ export const getGameProps = async (gid: number) => {
 		away: side(away, awaySim),
 		// How often the simulated game actually needed an extra period, rather
 		// than a guess at how often a projected margin lands near zero.
+		overtime: priceOdds(eventProb(simmed.overtimes, simmed.numSims)),
+		main: main
+			? {
+					moneyline: main.moneyline,
+					spread: main.spread,
+					total: main.total,
+				}
+			: undefined,
+	};
+};
+
+// A college game's props (the college book, collegeLines.ts): its lines
+// from the efficiency ratings, the game played out under the college rules
+// with the schools as they'll tip off.
+const getCollegeGameProps = async (gid: number) => {
+	const season = g.get("season");
+	const game = (await idb.cache.collegeSchedule()).find(
+		(row) => row.gid === gid,
+	);
+	if (!game || game.homeTid < 0 || game.awayTid < 0) {
+		return undefined;
+	}
+	const gate = await getLiveGate();
+	if (gate.hidden.has(gid)) {
+		return undefined;
+	}
+	for (const live of gate.games.values()) {
+		for (const t of live.teams) {
+			if (t.tid === game.homeTid || t.tid === game.awayTid) {
+				return undefined;
+			}
+		}
+	}
+
+	const main = priceCollegeGame(await collegeEfficiency(season), game);
+	let simmed: SimmedGame | undefined;
+	try {
+		simmed = await simGameOutcomes({
+			gid,
+			homeTid: game.homeTid,
+			awayTid: game.awayTid,
+			neutralSite: !!game.neutralSite,
+			college: true,
+		});
+	} catch (error) {
+		console.error("Failed to simulate college game for props", error);
+	}
+	if (!simmed) {
+		return undefined;
+	}
+	const numSims = simmed.numSims;
+	const [homeSim, awaySim] = main
+		? [
+				centredOn(simmed.teams[0], (main.expectedTotal + main.margin) / 2),
+				centredOn(simmed.teams[1], (main.expectedTotal - main.margin) / 2),
+			]
+		: simmed.teams;
+	const infoCache = g.get("schoolInfoCache") ?? [];
+	const side = async (tid: number, simTeam: SimmedTeam) => {
+		const sid = sidOfTid(tid);
+		const school = await idb.cache.schools.get(sid);
+		const abbrev = infoCache[sid]?.abbrev ?? school?.abbrev ?? "";
+		return {
+			tid,
+			abbrev,
+			region: infoCache[sid]?.region ?? school?.region ?? "",
+			name: infoCache[sid]?.name ?? school?.name ?? "",
+			imgURL: school ? schoolLogo(school) : undefined,
+			players: playerField(simTeam).map((p) => playerRow(p, abbrev, numSims)),
+			teamProps: teamPropRows(simTeam),
+		};
+	};
+	return {
+		gid,
+		home: await side(game.homeTid, homeSim),
+		away: await side(game.awayTid, awaySim),
 		overtime: priceOdds(eventProb(simmed.overtimes, simmed.numSims)),
 		main: main
 			? {

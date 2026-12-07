@@ -1,3 +1,4 @@
+import { sidOfTid } from "../../../common/college.ts";
 import fastDeepEqual from "fast-deep-equal";
 import { collegePreseason } from "../collegeLevel/index.ts";
 import {
@@ -211,6 +212,23 @@ const newPhasePreseason = async (
 			history: t.sportsbook?.history ?? [],
 		};
 		await idb.cache.teams.put(t);
+	}
+	// And every school with a wallet, or a coach here, on the college book
+	// (sportsbook/collegeLines.ts): a school no one has bet from gets its
+	// grant when its first bet is placed.
+	if (g.get("collegeLevel")) {
+		const coached = new Set(g.get("collegeUserSids") ?? []);
+		for (const school of await idb.cache.teams.getAllSchools()) {
+			if (!school.sportsbook && !coached.has(sidOfTid(school.tid))) {
+				continue;
+			}
+			school.sportsbook = {
+				balance: (school.sportsbook?.balance ?? 0) + SPORTSBOOK_PRESEASON_GRANT,
+				bets: school.sportsbook?.bets ?? [],
+				history: school.sportsbook?.history ?? [],
+			};
+			await idb.cache.teams.put(school);
+		}
 	}
 
 	const realTeamInfo = await getMetaAttribute("realTeamInfo");

@@ -290,6 +290,11 @@ const statsPageUrl = (
 	if (idLoaded === "bracketology" && !toCollege) {
 		return helpers.leagueUrl(["playoffs", season]);
 	}
+	if (idLoaded === "sportsbook" || idLoaded === "sportsbookGame") {
+		return helpers.leagueUrl(
+			toCollege ? ["sportsbook", "college"] : ["sportsbook"],
+		);
+	}
 	if (idLoaded === "powerRankings") {
 		return toCollege
 			? helpers.leagueUrl(["power_rankings", season, "college"])

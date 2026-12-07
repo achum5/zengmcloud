@@ -5,6 +5,16 @@ import { rosterAtTipoff } from "../team/rosterAtTipoff.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { mulberry32 } from "../../../common/sportsbookOdds.ts";
+import { sidOfTid } from "../../../common/college.ts";
+import {
+	COLLEGE_RULES,
+	loadSchoolAtTipoff,
+	withCollegeRules,
+} from "../collegeLevel/sim.ts";
+import {
+	COLLEGE_SHOT_CLOCK,
+	COLLEGE_THREE_TENDENCY_SHIFT,
+} from "../collegeLevel/simGame.ts";
 
 // Prop pricing by simulating the actual game, over and over.
 //
@@ -274,7 +284,11 @@ export const simGameOutcomes = async ({
 	neutralSite,
 	daysInFuture = 0,
 	calendarDaysAhead = 0,
+	college = false,
 }: {
+	// A college game: the schools as they'll tip off, played under the
+	// college rules as the college level plays them (collegeLevel/sim.ts).
+	college?: boolean;
 	gid: number;
 	homeTid: number;
 	awayTid: number;
@@ -290,22 +304,29 @@ export const simGameOutcomes = async ({
 		typeof daysInFuture === "number"
 			? [daysInFuture, daysInFuture]
 			: daysInFuture;
-	const [home, away] = await Promise.all([
-		loadSide(homeTid, homeDays, calendarDaysAhead),
-		loadSide(awayTid, awayDays, calendarDaysAhead),
-	]);
+	const [home, away] = college
+		? await Promise.all([
+				loadSchoolAtTipoff(sidOfTid(homeTid)),
+				loadSchoolAtTipoff(sidOfTid(awayTid)),
+			])
+		: await Promise.all([
+				loadSide(homeTid, homeDays, calendarDaysAhead),
+				loadSide(awayTid, awayDays, calendarDaysAhead),
+			]);
 	if (!home || !away) {
 		return undefined;
 	}
 	const base = [home, away] as [any, any];
 
-	const key = fingerprint(gid, neutralSite, base);
+	const key = `${college ? "college|" : ""}${fingerprint(gid, neutralSite, base)}`;
 	const cached = cacheGet(key);
 	if (cached) {
 		return cached;
 	}
 
-	const regulationMinutes = g.get("numPeriods") * g.get("quarterLength");
+	const regulationMinutes = college
+		? COLLEGE_RULES.numPeriods! * COLLEGE_RULES.quarterLength!
+		: g.get("numPeriods") * g.get("quarterLength");
 	const numSims = Math.max(
 		MIN_SIMS,
 		Math.min(
@@ -330,9 +351,7 @@ export const simGameOutcomes = async ({
 	// while it's in place. Restored unconditionally.
 	const realRandom = Math.random;
 	const rng = mulberry32(hashString(key));
-	try {
-		Math.random = rng;
-
+	const runAll = () => {
 		for (let i = 0; i < numSims; i++) {
 			const copy = helpers.deepCopy(base);
 			const result = new GameSim({
@@ -344,6 +363,12 @@ export const simGameOutcomes = async ({
 				neutralSite,
 				allStarGame: false,
 				baseInjuryRate: g.get("injuryRate"),
+				...(college
+					? {
+							threePointTendencyShift: COLLEGE_THREE_TENDENCY_SHIFT,
+							shotClock: COLLEGE_SHOT_CLOCK,
+						}
+					: {}),
 			} as any).run() as any;
 
 			if (result.overtimes > 0) {
@@ -395,6 +420,14 @@ export const simGameOutcomes = async ({
 					}
 				}
 			}
+		}
+	};
+	try {
+		Math.random = rng;
+		if (college) {
+			withCollegeRules(runAll);
+		} else {
+			runAll();
 		}
 	} finally {
 		Math.random = realRandom;

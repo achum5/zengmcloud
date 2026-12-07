@@ -235,6 +235,8 @@ export const routeInfos = {
 	"/l/:lid/sportsbook": "sportsbook",
 	"/l/:lid/sportsbook/tab/:tab": "sportsbook",
 	"/l/:lid/sportsbook/game/:gid": "sportsbookGame",
+	"/l/:lid/sportsbook/:level": "sportsbook",
+	"/l/:lid/sportsbook/:level/tab/:tab": "sportsbook",
 	"/l/:lid/trivia_grids": "triviaGrids",
 	"/l/:lid/82_0": "trivia82",
 	"/l/:lid/team_trivia": "triviaTeam",
