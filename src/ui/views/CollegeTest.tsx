@@ -55,16 +55,16 @@ const CollegeTest = () => {
 	};
 
 	const status = state.collegeLevel
-		? state.schools > 0
-			? `College level on (${state.schools} schools)`
-			: "College level on, starts next preseason"
-		: "College level off";
+		? `College level on (${state.schools} schools)`
+		: state.pending
+			? "College level on, starts next preseason"
+			: "College level off";
 
 	return (
 		<div style={{ maxWidth: 900 }}>
 			<div className="d-flex flex-wrap align-items-center gap-2 mb-3">
 				<span className="me-2">{status}</span>
-				{!state.collegeLevel ? (
+				{!state.collegeLevel && !state.pending ? (
 					<button
 						className="btn btn-primary"
 						disabled={busy}

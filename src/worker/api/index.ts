@@ -9085,6 +9085,7 @@ const setSyncDeviceName = async (name: string) => {
 const collegeTestState = async () => ({
 	...(await getSpeedLog()),
 	collegeLevel: !!g.get("collegeLevel"),
+	pending: !!g.get("collegeLevelPending"),
 	schools: (await idb.cache.schools.getAll()).length,
 	phase: g.get("phase"),
 	season: g.get("season"),
@@ -9099,17 +9100,43 @@ const collegeTestSetLog = async ({
 	await setSpeedLog(on, clear);
 	return collegeTestState();
 };
-const collegeTestTurnOn = async () => {
-	await league.setGameAttributes({ collegeLevel: true });
-	if (g.get("phase") === PHASE.PRESEASON) {
-		const t0 = performance.now();
-		await enableCollegeLevel();
-		speedLogLine(
-			`College level turned on: ${((performance.now() - t0) / 1000).toFixed(1)} s`,
-		);
-	} else {
-		speedLogLine("College level turned on, starts next preseason");
+// The college level turned on in this league (League Settings' Turn On
+// College): the schools and their rosters at once in a preseason, as a new
+// college league gets them. Any other time collegeLevel itself waits for the
+// next preseason (collegeLevelPending, collegePreseason), so nothing college
+// runs in a season the schools aren't in. It can't be turned off.
+// Sim-authority locked (actionLabels.ts): it writes every school and
+// thousands of players.
+const turnOnCollegeLevel = async () => {
+	if (__SPORT !== "basketball" || g.get("college")) {
+		throw new Error("College can't be turned on in this league");
 	}
+	if (!g.get("collegeLevel") && !g.get("collegeLevelPending")) {
+		if (g.get("phase") === PHASE.PRESEASON) {
+			const t0 = performance.now();
+			await league.setGameAttributes({ collegeLevel: true });
+			await enableCollegeLevel();
+			speedLogLine(
+				`College level turned on: ${((performance.now() - t0) / 1000).toFixed(1)} s`,
+			);
+		} else {
+			await league.setGameAttributes({ collegeLevelPending: true });
+			speedLogLine("College level turned on, starts next preseason");
+		}
+		// (A reload before the cache's own flush would lose it all.)
+		await idb.cache.flush();
+		await toUI("realtimeUpdate", [["gameAttributes"]]);
+	}
+	return {
+		pending: !!g.get("collegeLevelPending"),
+		schools: (await idb.cache.schools.getAll()).length,
+	};
+};
+// Whether League Settings shows "starts next preseason" in place of the
+// button.
+const collegeLevelPendingNow = async () => !!g.get("collegeLevelPending");
+const collegeTestTurnOn = async () => {
+	await turnOnCollegeLevel();
 	return collegeTestState();
 };
 
@@ -9133,6 +9160,8 @@ const api = {
 		collegeTestState,
 		collegeTestSetLog,
 		collegeTestTurnOn: whileWorkerBusy(collegeTestTurnOn),
+		turnOnCollegeLevel: whileWorkerBusy(turnOnCollegeLevel),
+		collegeLevelPendingNow,
 		addTeam,
 		advancedPlayerSearch,
 		allStarDraftAll,

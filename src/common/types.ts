@@ -1340,6 +1340,10 @@ export type GameAttributesLeague = {
 	// season alongside the pro one, in stores of its own. A league setting;
 	// switched on, the schools arrive at the next preseason.
 	collegeLevel: boolean;
+	// Turned on in League Settings outside a preseason (api
+	// turnOnCollegeLevel): collegeLevel goes on at the next preseason, when
+	// the schools arrive (collegePreseason). Until then nothing college runs.
+	collegeLevelPending?: boolean;
 	collegeConfs?: CollegeConf[];
 	// Seasons of college box scores kept, this one included (Alex, 12-04:
 	// 3 by default). Standings, stats and records are always kept.

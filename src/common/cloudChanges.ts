@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1136,
+		date: "2026-12-07",
+		text: "College can now be turned on in a league you already have: League Settings, Turn On College. In a preseason the schools arrive right away and you pick a school to coach or follow; any other time college starts at the next preseason. Once it's on, it stays on.",
+	},
+	{
 		n: 1135,
 		date: "2026-12-07",
 		text: "Team logos are back in the 3D pictures. The Celtics, Hornets, Nuggets, Pistons, Rockets, Pacers, Bucks, Timberwolves, 76ers, Raptors, Wizards and many old teams had no logo in 3D (an empty dark circle on the locker room carpet, a blank locker room TV, plain warm-up tops and banners), and on iPhones any team's logo could go missing. They all show now.",

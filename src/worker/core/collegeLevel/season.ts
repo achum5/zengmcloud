@@ -424,6 +424,14 @@ export const collegeSeasonEnd = async () => {
 // Preseason: the college level arrives if it was just switched on; otherwise
 // everyone develops a year and the freshman class fills the open spots.
 export const collegePreseason = async () => {
+	// Turned on in League Settings since the last preseason (api
+	// turnOnCollegeLevel): it starts now.
+	if (g.get("collegeLevelPending") && __SPORT === "basketball") {
+		await league.setGameAttributes({
+			collegeLevel: true,
+			collegeLevelPending: false,
+		});
+	}
 	if (!collegeLevelOn()) {
 		return;
 	}

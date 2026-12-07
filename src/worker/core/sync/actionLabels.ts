@@ -110,6 +110,10 @@ export const MAIN_SIM_AUTHORITY_LOCKED = new Set([
 	"applySchoolInfoNow",
 	// (Manage Confs for the college level - collegeLevel/manage.ts.)
 	"updateCollegeConfs",
+	// (The college level turned on: every school and its roster written -
+	// League Settings' Turn On College, and the College Test page's.)
+	"turnOnCollegeLevel",
+	"collegeTestTurnOn",
 	...ALLSTAR_SIM_AUTHORITY_LOCKED,
 ]);
 
