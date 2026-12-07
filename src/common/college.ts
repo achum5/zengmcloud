@@ -578,6 +578,36 @@ export const atLevel = <P extends { stats: { tid: number }[] }>(
 	return stats === p.stats ? p : { ...p, stats };
 };
 
+// Where a pick falls, as a draft board says it ("late first round"), on a
+// board of so many teams and rounds, read as on a 30-team one.
+export const draftStockText = (
+	pick: number,
+	numTeams: number,
+	numRounds: number,
+) => {
+	const teams = Math.max(1, numTeams);
+	if (pick > teams * numRounds) {
+		return "undrafted";
+	}
+	const pick30 = (pick * 30) / teams;
+	if (pick30 <= 5) {
+		return "top 5";
+	}
+	if (pick30 <= 14) {
+		return "lottery";
+	}
+	if (pick30 <= 20) {
+		return "mid first round";
+	}
+	if (pick30 <= 30) {
+		return "late first round";
+	}
+	if (pick30 <= 45) {
+		return "early second round";
+	}
+	return pick30 <= 60 ? "late second round" : "late rounds";
+};
+
 // A college player's chance of leaving for the draft as a whole percent,
 // never rounded to a sure thing: 99.6% shows as >99, 0.3% as <1.
 export const draftPct = (chance: number) => {

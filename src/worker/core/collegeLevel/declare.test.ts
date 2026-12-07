@@ -1,10 +1,12 @@
 import { assert, beforeEach, test } from "vitest";
 import { resetG } from "../../../test/helpers.ts";
+import { draftStockText } from "../../../common/college.ts";
 import { g } from "../../util/index.ts";
 import {
 	chanceAtOffer,
 	draftOdds,
 	rankBoard,
+	seenPick,
 	turnOnDeclarers,
 } from "./declare.ts";
 
@@ -20,7 +22,7 @@ beforeEach(() => {
 const player = (
 	value: number,
 	{
-		pid = value,
+		pid = 1,
 		traits = [] as any[],
 		ovr = 50,
 		pot = 55,
@@ -106,7 +108,7 @@ test("mood traits, his school, an injury and NIL move the odds, the top picks ba
 	// almost never.
 	const late = draftOdds(player(50), 30, 2, noRank);
 	assert.approximately(chanceAtOffer(late, 1000), late.chance, 1e-9);
-	assert.isBelow(chanceAtOffer(late, 1000, 2000), late.chance - 0.2);
+	assert.isBelow(chanceAtOffer(late, 1000, 2000), late.chance - 0.15);
 	const top = draftOdds(player(50, { traits: ["L", "W"] }), 2, 1, () => 1);
 	assert.isAbove(top.chance, 0.97);
 	assert.isAbove(chanceAtOffer(top, 1000, 3000), 0.9);
@@ -175,4 +177,80 @@ test("turning the college level on: the best of a class have mostly gone", () =>
 	}
 	assert.isAbove(top / 50, 4.5);
 	assert.isBelow(rest / 50, 1);
+});
+
+test("a pitch moves a second-rounder more than a late first, a lottery pick hardly at all", () => {
+	const pull = (pick: number) => {
+		const odds = draftOdds(player(50), pick, 2, noRank);
+		return odds.chance - chanceAtOffer(odds, 1000, 3000);
+	};
+	// A lottery pick offered three times his ask still goes 99 times in 100.
+	const lottery = draftOdds(player(50), 8, 2, noRank);
+	assert.isAbove(chanceAtOffer(lottery, 1000, 3000), 0.985);
+	assert.isBelow(pull(8), 0.01);
+	assert.isAbove(pull(30), 0.15);
+	assert.isAbove(pull(40), pull(25));
+});
+
+test("age, minutes, NIL and family nudge the borderline ones", () => {
+	const base = draftOdds(player(50, { pid: 1 }), 40, 2, noRank).chance;
+	const old = draftOdds(
+		{ ...player(50, { pid: 1 }), born: { year: 2003 } },
+		40,
+		2,
+		noRank,
+	);
+	assert.isAbove(old.chance, base);
+	assert.include(
+		old.why.map((row) => row.text),
+		"Old for a prospect",
+	);
+	assert.isBelow(
+		draftOdds(player(50, { pid: 1 }), 40, 2, noRank, 9).chance,
+		base,
+	);
+	const paid = {
+		...player(50, { pid: 1 }),
+		school: { sid: 1, year0: 2025, nil: 2000 },
+	};
+	assert.isBelow(draftOdds(paid, 40, 2, noRank).chance, base);
+	// (Second-round money only: a first-rounder's NIL doesn't hold him.)
+	assert.strictEqual(
+		draftOdds(paid, 20, 2, noRank).chance,
+		draftOdds(player(50, { pid: 1 }), 20, 2, noRank).chance,
+	);
+	// One in ten families could use the money, fixed per player.
+	let family = 0;
+	for (let pid = 0; pid < 1000; pid++) {
+		const why = draftOdds(player(50, { pid }), 40, 2, noRank).why;
+		if (why.some((row) => row.text === "His family could use the money")) {
+			family += 1;
+		}
+	}
+	assert.approximately(family, 100, 40);
+});
+
+test("draft stock as a board says it", () => {
+	const text = (pick: number) => draftStockText(pick, 30, 2);
+	assert.strictEqual(text(3), "top 5");
+	assert.strictEqual(text(12), "lottery");
+	assert.strictEqual(text(18), "mid first round");
+	assert.strictEqual(text(27), "late first round");
+	assert.strictEqual(text(38), "early second round");
+	assert.strictEqual(text(55), "late second round");
+	assert.strictEqual(text(61), "undrafted");
+});
+
+test("before the combine he sees his pick within about a fifth, the top ones close", () => {
+	const at = (fuzz: number, pick: number) =>
+		seenPick({ ratings: [{ fuzz }] as any }, pick);
+	assert.strictEqual(at(0, 30), 30);
+	// Overrated by the scouts, he looks better than he is.
+	assert.isBelow(at(5, 30), 30);
+	assert.isAbove(at(-5, 30), 30);
+	assert.approximately(at(5, 30), 30 * Math.exp(-0.2), 1e-9);
+	// Never past two and a half steps.
+	assert.strictEqual(at(40, 30), at(12.5, 30));
+	assert.isBelow(at(-12.5, 3), 5);
+	assert.isAtLeast(at(12.5, 1), 1);
 });

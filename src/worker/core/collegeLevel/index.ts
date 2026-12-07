@@ -3,6 +3,7 @@ export {
 	collegeDayTick,
 	collegeLevelOn,
 	collegeOffseasonTick,
+	collegePlayoffsDay,
 	collegePreseason,
 	collegeSeasonEnd,
 	enableCollegeLevelNow,

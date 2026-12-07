@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1197,
+		date: "2026-12-07",
+		text: "College: leaving for the draft is now a stay-or-leave decision on the Stay or Leave page. A declared player's mood shows his draft stock against his reasons to stay (his priorities, age, minutes, NIL, a title shot, an injury, family) and his odds of coming back. He's either going pro or testing the waters, and when the pros reach their second round he hears at the draft combine where teams really have him, which can move him up or down. You can offer him NIL any time before the withdrawal deadline, when the pro playoffs end, and he answers then. A projected lottery pick still goes about 99 times in 100; a pitch mostly sways late first-rounders and second-rounders, as in real life.",
+	},
+	{
 		n: 1196,
 		date: "2026-12-07",
 		text: "3D games: the defense rotates to shooters. When a three is about to go up and the shooter's own defender is still far off him, the nearest teammate now runs out at him the way NBA help does in real tracking, instead of watching. Open threes (nobody within 6 ft) went from 40% to 37% (NBA 33%).",

@@ -892,6 +892,10 @@ export const playerCollege = async (p: Player, stats?: string[]) => {
 				// (Undefined: projected to go undrafted.)
 				pick?: number;
 				declared: boolean;
+				// Declared: going pro or testing the waters, and whether his
+				// pick is teams' word at the combine.
+				plan?: "in" | "testing";
+				combine?: boolean;
 		  }
 		| undefined;
 	if (isCollegeTid(p.tid) && school) {
@@ -906,6 +910,8 @@ export const playerCollege = async (p: Player, stats?: string[]) => {
 						? Math.round(odds.pick)
 						: undefined,
 				declared: board.declared,
+				plan: odds.plan,
+				combine: odds.combine,
 			};
 		}
 	}

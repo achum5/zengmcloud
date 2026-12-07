@@ -697,8 +697,15 @@ export type CollegeStay = {
 		logit: number;
 		why: { text: string; amount: number }[];
 		roll: number;
+		// Going pro (hiring an agent), or testing the waters (keeping his
+		// eligibility). Undefined: going pro (saved before 12-07).
+		plan?: "in" | "testing";
+		// Teams' word at the draft combine: pick and log-odds above are
+		// theirs from then on; his projected pick before it.
+		combine?: { before: number };
 	};
-	// What his school did: paid him (NIL), or let him go.
+	// What his school did: paid him (NIL), or let him go. A declared
+	// player's offer waits for his answer at the withdrawal deadline.
 	offer?: number;
 	walk?: true;
 	// His answer to the offer.

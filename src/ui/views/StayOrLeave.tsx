@@ -37,6 +37,53 @@ const act = async (action: CollegeStayAction) => {
 
 const widthStyle = { maxWidth: 575 };
 
+// A draft stock, short for the table: "Late 1st".
+const STOCK_SHORT: Record<string, string> = {
+	"top 5": "Top 5",
+	lottery: "Lottery",
+	"mid first round": "Mid 1st",
+	"late first round": "Late 1st",
+	"early second round": "Early 2nd",
+	"late second round": "Late 2nd",
+	"late rounds": "Late rds",
+	undrafted: "Undrafted",
+};
+
+const STOCK_ORDER = Object.keys(STOCK_SHORT);
+
+type DraftInfo = NonNullable<Row["draft"]>;
+
+const planText = (draft: DraftInfo) =>
+	draft.plan === "testing" ? "Testing the waters" : "Declared";
+
+// His stock moved a step at the combine: +1 up, -1 down.
+const combineMove = (draft: DraftInfo) => {
+	if (!draft.combine || draft.combine.stockBefore === draft.stock) {
+		return 0;
+	}
+	return STOCK_ORDER.indexOf(draft.stock) <
+		STOCK_ORDER.indexOf(draft.combine.stockBefore)
+		? 1
+		: -1;
+};
+
+// Where he stands, and how the combine moved him.
+const stockLine = (draft: DraftInfo) => {
+	const where =
+		draft.stock === "undrafted"
+			? "undrafted"
+			: `${draft.stock} (pick ${draft.pick})`;
+	if (!draft.combine) {
+		return `${planText(draft)}, projected ${draft.stock === "undrafted" ? "to go undrafted" : where}`;
+	}
+	const moved = combineMove(draft);
+	return `${planText(draft)}. Combine: ${where}${
+		moved === 0
+			? ""
+			: `, ${moved > 0 ? "up" : "down"} from ${draft.combine.stockBefore}`
+	}`;
+};
+
 // BBGM's negotiation modal (NegotiationModal.tsx): one-year deals only, each
 // with his odds of coming back at it.
 const NegotiationModal = ({
@@ -90,16 +137,30 @@ const NegotiationModal = ({
 						{row.age} years old; Overall: {row.ratings.ovr}; Potential:{" "}
 						{row.ratings.pot}
 					</div>
-					<div>
-						Re-signing
-						<HelpPopover className="ms-1">
-							<b>
-								If you don't come to an agreement here, {row.name} will enter
-								the transfer portal.
-							</b>{" "}
-							He'll then be free to sign with any school.
-						</HelpPopover>
-					</div>
+					{row.draft ? (
+						<div>
+							{stockLine(row.draft)}
+							<HelpPopover className="ms-1">
+								<b>
+									He answers at the withdrawal deadline, when the pro playoffs
+									end.
+								</b>{" "}
+								If he withdraws without an offer from you, he'll enter the
+								transfer portal.
+							</HelpPopover>
+						</div>
+					) : (
+						<div>
+							Re-signing
+							<HelpPopover className="ms-1">
+								<b>
+									If you don't come to an agreement here, {row.name} will enter
+									the transfer portal.
+								</b>{" "}
+								He'll then be free to sign with any school.
+							</HelpPopover>
+						</div>
+					)}
 				</div>
 				<div className="ms-auto d-none d-sm-flex flex-column justify-content-end align-items-end text-nowrap">
 					<div>NIL Budget: {fmtNil(school.nilBudget)}</div>
@@ -109,13 +170,19 @@ const NegotiationModal = ({
 			</div>
 			<div className="list-group" style={widthStyle}>
 				{row.willingAt.map(({ nil, pct }) => {
+					// (An offer he's still mulling is NIL you get back.)
+					const pending = row.status === "offered" ? (row.offer ?? 0) : 0;
+					const offered = row.status === "offered" && nil === row.offer;
 					const disabled =
-						nil > room || (row.status === "no" && nil <= (row.offer ?? 0));
+						offered ||
+						nil > room + pending ||
+						(row.status === "no" && nil <= (row.offer ?? 0));
 					return (
 						<div
 							key={nil}
 							className={clsx("d-flex align-items-center list-group-item", {
-								"list-group-item-success": nil === row.ask,
+								"list-group-item-success":
+									offered || (nil === row.ask && row.status !== "offered"),
 							})}
 						>
 							<div className="flex-grow-1">
@@ -126,7 +193,7 @@ const NegotiationModal = ({
 								type="button"
 								className={`btn ${disabled ? "btn-secondary" : "btn-success"}`}
 								disabled={disabled}
-								title={nil > room ? "Not enough NIL left" : undefined}
+								title={nil > room + pending ? "Not enough NIL left" : undefined}
 								onClick={async () => {
 									const result = await act({
 										type: "pay",
@@ -138,7 +205,7 @@ const NegotiationModal = ({
 									}
 								}}
 							>
-								Sign
+								{offered ? "Offered" : row.draft ? "Offer" : "Sign"}
 							</button>
 						</div>
 					);
@@ -173,42 +240,52 @@ const StayOrLeave = (props: Props) => {
 
 	const room = school.nilBudget - school.nilCommitted;
 	const negotiateRow = players.find((row) => row.pid === negotiatePid);
-	const unsigned = players.filter((row) => row.status === undefined);
+	// (Re-sign all leaves those declared for the draft alone.)
+	const unsigned = players.filter(
+		(row) => row.status === undefined && !row.draft,
+	);
 	const sumAsks = unsigned.reduce((sum, row) => sum + row.ask, 0);
 	const hasDeclared = players.some((row) => row.declared);
 
-	const cols = getCols(
-		[
-			"Name",
-			"Pos",
-			"Age",
-			"Ovr",
-			"Pot",
-			"stat:yearsWithTeam",
-			"stat:min",
-			"stat:pts",
-			"stat:trb",
-			"stat:ast",
-			"stat:per",
-			"Acquired",
-			"Mood",
-			...(hasDeclared ? ["%"] : []),
-			"Old Salary",
-			"Asking For",
-			"Exp",
-			"Actions",
-		],
-		{
-			"Old Salary": { title: "Old NIL", desc: "NIL this season" },
-			"Asking For": { desc: "NIL for next season" },
-			"%": {
-				title: "Draft",
-				desc: "Declared: chance he stays in the draft",
-			},
-			Exp: { title: "Yr", desc: "Class next season", sortType: undefined },
-			Actions: { width: "1px" },
+	// Phones put what you act on next to the name: his mood, his draft
+	// plans, your buttons and his ask.
+	const front = [
+		"Mood",
+		...(hasDeclared ? ["Draft"] : []),
+		"Actions",
+		"Asking For",
+	];
+	const colNames = [
+		"Name",
+		...(window.mobile ? front : []),
+		"Pos",
+		"Age",
+		"Ovr",
+		"Pot",
+		"stat:yearsWithTeam",
+		"stat:min",
+		"stat:pts",
+		"stat:trb",
+		"stat:ast",
+		"stat:per",
+		"Acquired",
+		...(window.mobile ? [] : ["Mood", ...(hasDeclared ? ["Draft"] : [])]),
+		"Old Salary",
+		...(window.mobile ? [] : ["Asking For"]),
+		"Exp",
+		...(window.mobile ? [] : ["Actions"]),
+	];
+	const cols = getCols(colNames, {
+		"Old Salary": { title: "Old NIL", desc: "NIL this season" },
+		"Asking For": { desc: "NIL for next season" },
+		Draft: {
+			desc: "Declared for the draft or testing the waters, and his projected stock (teams' word after the combine)",
+			sortSequence: ["asc", "desc"],
+			sortType: "number",
 		},
-	);
+		Exp: { title: "Yr", desc: "Class next season", sortType: undefined },
+		Actions: { width: "1px" },
+	});
 
 	const rows: DataTableRow<"player">[] = players.map((p) => {
 		let actions;
@@ -225,6 +302,14 @@ const StayOrLeave = (props: Props) => {
 					{p.status === "walk" ? (
 						<span className="text-body-secondary">Released</span>
 					) : null}
+					{p.status === "offered" ? (
+						<span
+							className="text-body-secondary text-nowrap"
+							title="He answers at the withdrawal deadline"
+						>
+							Offered {fmtNil(p.offer ?? p.ask)}
+						</span>
+					) : null}
 					<button
 						type="button"
 						className="btn btn-light-bordered btn-xs"
@@ -232,7 +317,18 @@ const StayOrLeave = (props: Props) => {
 					>
 						Negotiate
 					</button>
-					{p.status === undefined ? (
+					{p.status === undefined && p.draft ? (
+						<button
+							type="button"
+							className="btn btn-light-bordered btn-xs"
+							disabled={p.ask > room}
+							title="Offer his ask; he answers at the withdrawal deadline"
+							onClick={() => void act({ type: "pay", pid: p.pid, nil: p.ask })}
+						>
+							Offer
+						</button>
+					) : null}
+					{p.status === undefined && !p.draft ? (
 						<>
 							<button
 								type="button"
@@ -257,6 +353,82 @@ const StayOrLeave = (props: Props) => {
 			);
 		}
 
+		const cells: Record<string, DataTableRow<"player">["data"][number]> = {
+			Name: wrappedPlayerNameLabels({
+				pid: p.pid,
+				injury: p.injury,
+				skills: p.ratings.skills,
+				defaultWatch: p.watch,
+				firstName: p.firstName,
+				lastName: p.lastName,
+			}),
+			Pos: p.ratings.pos,
+			Age: p.age,
+			Ovr: p.ratings.ovr,
+			Pot: p.ratings.pot,
+			"stat:yearsWithTeam": p.stats.yearsWithTeam,
+			"stat:min": helpers.roundStat(p.stats.min, "min"),
+			"stat:pts": helpers.roundStat(p.stats.pts, "pts"),
+			"stat:trb": helpers.roundStat(p.stats.trb, "trb"),
+			"stat:ast": helpers.roundStat(p.stats.ast, "ast"),
+			"stat:per": helpers.roundStat(p.stats.per, "per"),
+			Acquired: {
+				value: p.acquired,
+				sortValue: p.acquiredSeason,
+			},
+			Mood: {
+				searchValue: wrappedMood({ defaultType: "user", p })?.searchValue,
+				sortValue: wrappedMood({ defaultType: "user", p })?.sortValue,
+				value: (
+					<Mood
+						defaultType="user"
+						maxWidth
+						p={p}
+						school={{ abbrev: school.abbrev }}
+					/>
+				),
+			},
+			Draft: p.draft
+				? {
+						value: (
+							<span
+								className="text-nowrap"
+								title={`${stockLine(p.draft)}. ${draftPct(p.draft.chance)}% to stay in the draft.`}
+							>
+								{p.draft.plan === "testing" ? "Testing" : "Declared"}{" "}
+								<span
+									className={clsx({
+										"text-body-secondary": combineMove(p.draft) === 0,
+										"text-success": combineMove(p.draft) > 0,
+										"text-danger": combineMove(p.draft) < 0,
+									})}
+								>
+									{STOCK_SHORT[p.draft.stock] ?? p.draft.stock}
+								</span>
+							</span>
+						),
+						sortValue: p.draft.pick,
+						searchValue: `${planText(p.draft)} ${p.draft.stock}`,
+					}
+				: null,
+			"Old Salary":
+				p.nil === undefined
+					? { value: null, classNames: "text-body-secondary" }
+					: {
+							value: fmtNil(p.nil),
+							sortValue: p.nil,
+							classNames: "text-body-secondary",
+						},
+			"Asking For": { value: fmtNil(p.ask), sortValue: p.ask },
+			Exp: p.year,
+			Actions: {
+				value: actions,
+				classNames: "d-flex align-items-center gap-2",
+				searchValue: p.status ?? "Negotiate Sign Release",
+				sortValue: p.status ?? "Negotiate Sign Release",
+			},
+		};
+
 		return {
 			key: p.pid,
 			metadata: {
@@ -265,74 +437,10 @@ const StayOrLeave = (props: Props) => {
 				season,
 				playoffs: "regularSeason",
 			},
-			data: [
-				wrappedPlayerNameLabels({
-					pid: p.pid,
-					injury: p.injury,
-					skills: p.ratings.skills,
-					defaultWatch: p.watch,
-					firstName: p.firstName,
-					lastName: p.lastName,
-				}),
-				p.ratings.pos,
-				p.age,
-				p.ratings.ovr,
-				p.ratings.pot,
-				p.stats.yearsWithTeam,
-				helpers.roundStat(p.stats.min, "min"),
-				helpers.roundStat(p.stats.pts, "pts"),
-				helpers.roundStat(p.stats.trb, "trb"),
-				helpers.roundStat(p.stats.ast, "ast"),
-				helpers.roundStat(p.stats.per, "per"),
-				{
-					value: p.acquired,
-					sortValue: p.acquiredSeason,
-				},
-				{
-					searchValue: wrappedMood({ defaultType: "user", p })?.searchValue,
-					sortValue: wrappedMood({ defaultType: "user", p })?.sortValue,
-					value: (
-						<Mood
-							defaultType="user"
-							maxWidth
-							p={p}
-							school={{ abbrev: school.abbrev }}
-						/>
-					),
-				},
-				...(hasDeclared
-					? [
-							p.draft
-								? {
-										value: (
-											<span title={`Projected pick ${p.draft.pick}`}>
-												{draftPct(p.draft.chance)}%
-											</span>
-										),
-										sortValue: p.draft.chance,
-										searchValue: `${draftPct(p.draft.chance)}%`,
-									}
-								: null,
-						]
-					: []),
-				p.nil === undefined
-					? { value: null, classNames: "text-body-secondary" }
-					: {
-							value: fmtNil(p.nil),
-							sortValue: p.nil,
-							classNames: "text-body-secondary",
-						},
-				{ value: fmtNil(p.ask), sortValue: p.ask },
-				p.year,
-				{
-					value: actions,
-					classNames: "d-flex align-items-center gap-2",
-					searchValue: p.status ?? "Negotiate Sign Release",
-					sortValue: p.status ?? "Negotiate Sign Release",
-				},
-			],
+			data: colNames.map((name) => cells[name]!),
 			classNames: {
-				"table-info": p.declared && p.status === undefined,
+				"table-info":
+					p.declared && (p.status === undefined || p.status === "offered"),
 				"table-success": p.status === "yes",
 			},
 		};
@@ -374,7 +482,8 @@ const StayOrLeave = (props: Props) => {
 					<>
 						{" "}
 						Players who declared for the draft are{" "}
-						<span className="text-info">highlighted in blue</span>.
+						<span className="text-info">highlighted in blue</span>. They answer
+						your offers at the withdrawal deadline, when the pro playoffs end.
 					</>
 				) : null}
 			</p>
@@ -407,7 +516,8 @@ const StayOrLeave = (props: Props) => {
 
 			<DataTable
 				cols={cols}
-				defaultSort={[10, "desc"]}
+				defaultSort={[colNames.indexOf("stat:per"), "desc"]}
+				defaultStickyCols={window.mobile ? 0 : 1}
 				name="StayOrLeave"
 				rows={rows}
 			/>

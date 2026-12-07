@@ -8,10 +8,11 @@ import {
 	isReturning,
 	nilBudgetOf,
 	nilCommitted,
+	stayWhy,
 	willingAt,
 } from "../core/collegeLevel/stay.ts";
 import { portalOpen } from "../core/collegeLevel/portal.ts";
-import { chanceAtOffer } from "../core/collegeLevel/declare.ts";
+import { chanceAtOffer, stockText } from "../core/collegeLevel/declare.ts";
 import { adMove } from "../core/collegeLevel/athleticDirector.ts";
 import { ROSTER_MAX } from "../core/collegeLevel/recruiting.ts";
 import type { MoodTrait } from "../../common/types.ts";
@@ -91,8 +92,17 @@ export const stayOrLeave = async () => {
 				: p.school!.recruited
 					? `Signed out of high school in ${p.school!.year0}${p.school!.stars ? ` (${p.school!.stars}★)` : ""}`
 					: `Joined in ${p.school!.year0}`;
-		const why = stay.why ?? stay.reasons.map((text) => ({ text, risk: 0.2 }));
-		const status = stay.answer ?? (stay.walk ? ("walk" as const) : undefined);
+		const why = stayWhy(stay);
+		// A declared player's offer waits for the withdrawal deadline.
+		const status =
+			stay.answer ??
+			(stay.walk
+				? ("walk" as const)
+				: stay.draft && stay.offer !== undefined
+					? ("offered" as const)
+					: undefined);
+		// His odds of coming back: at his ask, or at the offer he's mulling.
+		const atNow = willingAt(stay, status === "offered" ? stay.offer : stay.ask);
 		rows.push({
 			pid: p.pid,
 			// A school's tid, so the mood reads as with you.
@@ -146,28 +156,35 @@ export const stayOrLeave = async () => {
 									: Math.max(1, Math.round(-risk * 10)),
 						})),
 					},
-					probWilling: willingAt(stay),
-					traits: [] as MoodTrait[],
+					probWilling: atNow,
+					traits: (p.moodTraits ?? []) as MoodTrait[],
 					willing: status !== "no",
 				},
 			},
 			nil: p.school!.nil,
 			ask: stay.ask,
-			willingAt: [1, 1.25, 1.5, 2].map((x) => ({
+			// (A declared player's pitch can go higher: his NIL pull tops
+			// out at three times his ask.)
+			willingAt: (stay.draft ? [1, 1.5, 2, 3] : [1, 1.25, 1.5, 2]).map((x) => ({
 				nil: Math.round((stay.ask * x) / 5) * 5,
 				pct: Math.round(willingAt(stay, stay.ask * x) * 100),
 			})),
 			declared: !!stay.declared,
-			// Declared: his chance of staying in the draft at what he's been
-			// offered (declare.ts), and his projected pick.
+			// Declared: going pro or testing the waters, where he stands (teams'
+			// word once he's been to the combine), and his chance of staying in
+			// the draft at what he's been offered (declare.ts).
 			draft: stay.draft
 				? {
-						chance: chanceAtOffer(
-							stay.draft,
-							stay.ask,
-							stay.answer === "no" ? stay.offer : undefined,
-						),
+						plan: stay.draft.plan ?? ("in" as const),
+						chance: chanceAtOffer(stay.draft, stay.ask, stay.offer),
 						pick: Math.round(stay.draft.pick),
+						stock: stockText(stay.draft.pick),
+						combine: stay.draft.combine
+							? {
+									before: Math.round(stay.draft.combine.before),
+									stockBefore: stockText(stay.draft.combine.before),
+								}
+							: undefined,
 					}
 				: undefined,
 			status,

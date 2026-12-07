@@ -1,4 +1,4 @@
-import { collegeDayTick } from "../collegeLevel/index.ts";
+import { collegeDayTick, collegePlayoffsDay } from "../collegeLevel/index.ts";
 import { beginPlay, endPlay, noteProDay } from "../collegeLevel/speedLog.ts";
 import {
 	ALL_STAR_GAME_ONLY,
@@ -574,6 +574,8 @@ const playDays = async (
 				g.get("phase") === PHASE.AFTER_TRADE_DEADLINE
 			) {
 				await collegeDayTick(conditions);
+			} else if (g.get("phase") === PHASE.PLAYOFFS) {
+				await collegePlayoffsDay();
 			}
 
 			// On a calendar: the days each injury and trade wait has left, as

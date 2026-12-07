@@ -370,6 +370,8 @@ const TopStuff = ({
 			// Undefined: projected to go undrafted.
 			pick?: number;
 			declared: boolean;
+			plan?: "in" | "testing";
+			combine?: boolean;
 		};
 	};
 	// Left school in a pro league's college level: his College line is it.
@@ -470,8 +472,8 @@ const TopStuff = ({
 		const draft = inSchool.draft;
 		const pickText = draft
 			? draft.pick !== undefined
-				? `proj. pick ${draft.pick}`
-				: "proj. undrafted"
+				? `${draft.combine ? "combine" : "proj."} pick ${draft.pick}`
+				: `${draft.combine ? "combine" : "proj."} undrafted`
 			: "";
 		draftInfo = (
 			<>
@@ -490,8 +492,16 @@ const TopStuff = ({
 									: `Chance he leaves school for the ${draft.season} draft`
 							}
 						>
-							{draft.declared ? "Declared, stays in" : "Draft odds"}:{" "}
-							{draftPct(draft.chance)}% ({pickText})
+							{draft.declared ? (
+								<>
+									{draft.plan === "testing" ? "Testing the waters" : "Declared"}
+									: {draftPct(draft.chance)}% to stay in ({pickText})
+								</>
+							) : (
+								<>
+									Draft odds: {draftPct(draft.chance)}% ({pickText})
+								</>
+							)}
 						</span>
 						<br />
 					</>

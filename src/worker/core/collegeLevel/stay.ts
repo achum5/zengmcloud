@@ -11,6 +11,10 @@ import {
 	chanceAtOffer,
 	type DraftOdds,
 	rankBoard,
+	runCombine,
+	sigmoid,
+	stillDeclared,
+	stockText,
 } from "./declare.ts";
 import { logDraftMove } from "./events.ts";
 import { schoolRanksNow } from "./ranks.ts";
@@ -191,28 +195,40 @@ const declaredStay = (
 	ask: number,
 	odds: DraftOdds,
 	roll: number,
-): CollegeStay => {
-	const risk = chanceAtOffer(odds, ask);
-	const pick = Math.round(odds.pick);
-	return {
-		season,
-		ask,
-		risk,
-		reasons: ["Declared for the draft"],
-		why: [
-			{
-				text:
-					pick <= g.get("numActiveTeams") * g.get("numDraftRounds")
-						? `Projected pick ${pick}`
-						: "Projected to go undrafted",
-				risk,
-			},
-			...odds.why.map(({ text, amount }) => ({ text, risk: amount / 4 })),
-		],
-		roll: 1 - roll,
-		declared: true,
-		draft: { pick: odds.pick, logit: odds.logit, why: odds.why, roll },
-	};
+	plan: "in" | "testing",
+): CollegeStay => ({
+	season,
+	ask,
+	risk: chanceAtOffer(odds, ask),
+	reasons: ["Declared for the draft"],
+	roll: 1 - roll,
+	declared: true,
+	draft: { pick: odds.pick, logit: odds.logit, why: odds.why, roll, plan },
+});
+
+// His mood about coming back, as the page shows it: each reason with what it
+// adds to his chance of leaving. A declared player's: the pull of his draft
+// stock (his chance of staying in on it alone), then what nudges it.
+export const stayWhy = (stay: CollegeStay) => {
+	const draft = stay.draft;
+	if (!draft) {
+		return stay.why ?? stay.reasons.map((text) => ({ text, risk: 0.2 }));
+	}
+	const nudges = draft.why.reduce((sum, row) => sum + row.amount, 0);
+	const pick = Math.round(draft.pick);
+	const stock = stockText(draft.pick);
+	const where = stock === "undrafted" ? stock : `${stock} (pick ${pick})`;
+	return [
+		{
+			text: draft.combine
+				? `Combine: ${where}`
+				: stock === "undrafted"
+					? "Projected to go undrafted"
+					: `Projected ${where}`,
+			risk: sigmoid(draft.logit - nudges),
+		},
+		...draft.why.map(({ text, amount }) => ({ text, risk: amount / 4 })),
+	];
 };
 
 // Who declares for this season's draft, among the returning players: each
@@ -224,16 +240,21 @@ const declareRound = async (season: number) => {
 	);
 	const ranks = schoolRanksNow();
 	const rankOf = (sid: number) => ranks.get(sid);
-	const rolls = new Map<number, number>();
-	for (const [pid, odds] of rankBoard(rows, rankOf)) {
+	// Going pro if his roll is under his chance of ending up in the draft,
+	// testing the waters if it's under his chance to declare at all.
+	const rolls = new Map<number, { roll: number; plan: "in" | "testing" }>();
+	for (const [pid, odds] of rankBoard(rows, rankOf, undefined, true)) {
 		const roll = Math.random();
 		if (roll < odds.declare) {
-			rolls.set(pid, roll);
+			rolls.set(pid, { roll, plan: roll < odds.chance ? "in" : "testing" });
 		}
 	}
-	const final = rankBoard(rows, rankOf, new Set(rolls.keys()));
+	const final = rankBoard(rows, rankOf, new Set(rolls.keys()), true);
 	return new Map(
-		[...rolls].map(([pid, roll]) => [pid, { roll, odds: final.get(pid)! }]),
+		[...rolls].map(([pid, { roll, plan }]) => [
+			pid,
+			{ roll, plan, odds: final.get(pid)! },
+		]),
 	);
 };
 
@@ -247,7 +268,7 @@ const makeStay = async (
 	const ask = askFor(p, ctx);
 	const draft = declared.get(p.pid);
 	if (draft) {
-		return declaredStay(ctx.season, ask, draft.odds, draft.roll);
+		return declaredStay(ctx.season, ask, draft.odds, draft.roll, draft.plan);
 	}
 	const { risk, reasons, why } = await riskFor(p, ctx);
 	return {
@@ -294,8 +315,13 @@ export const openStayOrLeave = async () => {
 			p.stay = await makeStay(p, ctx, declared);
 			await idb.cache.players.put(p);
 		}
-		if (declared.has(p.pid)) {
-			await logDraftMove(p, p.school!.sid, "declared");
+		const draft = declared.get(p.pid);
+		if (draft) {
+			await logDraftMove(
+				p,
+				p.school!.sid,
+				draft.plan === "testing" ? "testing" : "declared",
+			);
 		}
 	}
 	await league.setGameAttributes({ collegeStayOpen: season });
@@ -336,7 +362,10 @@ export const nilCommitted = async (sid: number) => {
 		if (p.school?.sid !== sid || p.school.exit !== undefined) {
 			continue;
 		}
-		total += nextSeasonNil(p, season) ?? 0;
+		// (An offer out to a declared player is set aside till he answers.)
+		total +=
+			nextSeasonNil(p, season) ??
+			(p.stay && stillDeclared(p, season) ? (p.stay.offer ?? 0) : 0);
 	}
 	return total;
 };
@@ -348,10 +377,15 @@ export type CollegeStayAction =
 	| { type: "walk"; pid: number }
 	| { type: "payAll" };
 
+// He answers now, or, declared for the draft, at the withdrawal deadline.
 const pay = (p: Player, nil: number) => {
 	const stay = p.stay!;
 	stay.offer = nil;
 	delete stay.walk;
+	if (stay.draft) {
+		delete stay.answer;
+		return undefined;
+	}
 	stay.answer = stay.roll < willingAt(stay, nil) ? "yes" : "no";
 	return stay.answer;
 };
@@ -371,8 +405,16 @@ export const collegeStayAction = async (
 	const room = nilBudgetOf(s) - (await nilCommitted(sid));
 
 	if (action.type === "payAll") {
+		// (Not those declared for the draft: an offer to one is a pitch.)
 		const players = (await returningPlayers(season))
-			.filter((p) => p.school!.sid === sid && p.stay && !p.stay.answer)
+			.filter(
+				(p) =>
+					p.school!.sid === sid &&
+					p.stay &&
+					!p.stay.answer &&
+					!p.stay.draft &&
+					!p.stay.walk,
+			)
 			.sort((a, b) => b.value - a.value);
 		let left = room;
 		let agreed = 0;
@@ -406,7 +448,9 @@ export const collegeStayAction = async (
 		delete p.stay.answer;
 	} else {
 		const nil = Math.max(0, Math.round(action.nil));
-		if (nil > room) {
+		// (An offer he hasn't answered yet is his room back.)
+		const pending = p.stay.draft ? (p.stay.offer ?? 0) : 0;
+		if (nil > room + pending) {
 			return { error: "That's more NIL than you have left." };
 		}
 		if (p.stay.answer === "no" && nil <= (p.stay.offer ?? 0)) {
@@ -434,6 +478,11 @@ export const resolveStayOrLeave = async () => {
 	const declaredNow: Declared = screenOpened
 		? new Map()
 		: await declareRound(season);
+	// Teams' word for anyone who hasn't had it (a playoffs too short for a
+	// combine).
+	if (screenOpened) {
+		await runCombine();
+	}
 
 	const declared: Player[] = [];
 	const portal: Player[] = [];
@@ -451,11 +500,16 @@ export const resolveStayOrLeave = async () => {
 		let inDraft = false;
 		const wasDeclared = !!stay.draft;
 		if (stay.draft && !(coached && stay.answer === "yes")) {
-			const offer = stay.answer === "no" ? stay.offer : undefined;
+			// (A computer school pays his ask.)
+			const offer = coached ? stay.offer : undefined;
 			inDraft = stay.draft.roll < chanceAtOffer(stay.draft, stay.ask, offer);
 		}
 		if (coached) {
-			back = stay.answer === "yes";
+			// A declared player who withdraws takes his school's offer; with
+			// none he walks into the portal.
+			back =
+				stay.answer === "yes" ||
+				(wasDeclared && !inDraft && stay.offer !== undefined);
 			nil = stay.offer ?? stay.ask;
 		} else if (inDraft) {
 			back = false;

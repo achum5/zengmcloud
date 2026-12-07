@@ -1,4 +1,8 @@
-import { isCollegeEvent, sidOfTid } from "../../common/college.ts";
+import {
+	draftStockText,
+	isCollegeEvent,
+	sidOfTid,
+} from "../../common/college.ts";
 import { pollRanks } from "../../common/collegeTypes.ts";
 import type { EventBBGM } from "../../common/types.ts";
 import { idb } from "../db/index.ts";
@@ -116,6 +120,23 @@ export const collegeEventText = async (event: EventBBGM) => {
 	if (event.type === "collegeDeclared") {
 		if (info.draft === "declared") {
 			return `${info.pos} ${player} of the ${school(0)} declared for the draft.`;
+		}
+		if (info.draft === "testing") {
+			return `${info.pos} ${player} of the ${school(0)} declared for the draft, keeping his college eligibility.`;
+		}
+		if (info.draft === "combine") {
+			const stock =
+				info.pick !== undefined
+					? draftStockText(
+							info.pick,
+							g.get("numActiveTeams"),
+							g.get("numDraftRounds"),
+						)
+					: undefined;
+			if (stock === undefined) {
+				return `${info.pos} ${player} of the ${school(0)} went through the draft combine.`;
+			}
+			return `${info.pos} ${player} of the ${school(0)} heard at the draft combine that he projects to go ${stock === "undrafted" ? stock : `in the ${stock}`}.`;
 		}
 		if (info.draft === "withdrew") {
 			return `${info.pos} ${player} of the ${school(0)} withdrew from the draft.`;

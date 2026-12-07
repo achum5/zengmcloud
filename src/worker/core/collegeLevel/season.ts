@@ -70,6 +70,7 @@ import {
 	splitLeavers,
 } from "./draftClass.ts";
 import { openStayOrLeave, resolveStayOrLeave } from "./stay.ts";
+import { combineDue, runCombine } from "./declare.ts";
 import { refreshSchoolBar } from "./topBar.ts";
 import { inductCollegeHof } from "./hallOfFame.ts";
 import { collegeAdvStatsSeason, keepSchoolSeasonEnd } from "./advStats.ts";
@@ -436,6 +437,16 @@ export const catchUpCollegeSeason = async (
 	await placeCollegePlayers();
 	await refreshSchoolBar();
 	return played.length;
+};
+
+// Each day of the pro playoffs: the draft combine once it's time.
+export const collegePlayoffsDay = async () => {
+	if (!collegeLevelOn()) {
+		return;
+	}
+	if (await combineDue()) {
+		await runCombine();
+	}
 };
 
 // The pro regular season is over: whatever's left of the college one.

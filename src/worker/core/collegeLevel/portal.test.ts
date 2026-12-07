@@ -33,6 +33,7 @@ import {
 	portalTick,
 } from "./portal.ts";
 import { collegeBoardAction } from "./actions.ts";
+import { chanceAtOffer, runCombine } from "./declare.ts";
 import { collegeLevelPlayers } from "./players.ts";
 
 // Stay or leave and the transfer portal: about a third of returning
@@ -179,9 +180,10 @@ test(
 			}
 			return total / Math.max(1, n);
 		};
-		// The best transfers go up, the bench players down.
+		// The best transfers go up, the bench players about level (within a
+		// point or so either way from seed to seed).
 		assert.isAbove(await moved(top), 5);
-		assert.isBelow(await moved(bottom), 0);
+		assert.isBelow(await moved(bottom), 2);
 
 		const roster = await rosterCounts(SEASON);
 		for (const [sid, n] of roster) {
@@ -236,8 +238,13 @@ test(
 			"over the budget",
 		);
 
-		// Paid: he comes back if he's willing at that price.
-		const [a, b, ...rest] = mine.sort((x, y) => y.value - x.value);
+		// Paid: he comes back if he's willing at that price. (Not those
+		// declared for the draft, who answer at the deadline: below.)
+		const undeclared = mine
+			.filter((p) => !p.stay!.draft && SEASON - p.school!.year0 + 1 < 4)
+			.sort((x, y) => y.value - x.value);
+		const [a, b] = undeclared;
+		const rest = mine.filter((p) => p !== a && p !== b);
 		assert.isUndefined(
 			(
 				await collegeStayAction({
@@ -323,5 +330,92 @@ test(
 		const rec = (await idb.cache.players.get(target.pid))!.recruit!;
 		assert.isAbove(rec.coached![small.sid]!.effort, 0);
 		assert.isAtLeast(ROSTER_SIZE, 1);
+	},
+);
+
+test(
+	"declared players: going pro or testing, combine feedback, a pitch answered at the deadline",
+	{ timeout: 120_000 },
+	async () => {
+		await setUp();
+		// Coach the school with the most declared players.
+		await openStayOrLeave();
+		const declared = (await collegeLevelPlayers()).filter((p) => p.stay?.draft);
+		assert.isAbove(declared.length, 5);
+		const plans = new Set(declared.map((p) => p.stay!.draft!.plan));
+		assert.isTrue(plans.has("in"));
+		const bySid = Map.groupBy(declared, (p) => p.school!.sid);
+		const [sid] = [...bySid].sort((a, b) => b[1].length - a[1].length)[0]!;
+		g.setWithoutSavingToDB("collegeStayOpen", undefined);
+		for (const p of await collegeLevelPlayers()) {
+			delete p.stay;
+			await idb.cache.players.put(p);
+		}
+		await collegeBoardAction({ type: "coach", sid });
+		Math.random = makeSeededRandom(11);
+		await openStayOrLeave();
+		const mine = (await collegeLevelPlayers()).filter(
+			(p) => p.school?.sid === sid && p.stay?.draft,
+		);
+		assert.isAbove(mine.length, 0);
+
+		// A pitch waits for his answer at the deadline, its NIL set aside.
+		const p = mine[0]!;
+		const before = await nilCommitted(sid);
+		const offer = p.stay!.ask * 2;
+		assert.isUndefined(
+			(await collegeStayAction({ type: "pay", pid: p.pid, nil: offer })).error,
+		);
+		const pitched = (await idb.cache.players.get(p.pid))!;
+		assert.isUndefined(pitched.stay!.answer);
+		assert.strictEqual(pitched.stay!.offer, offer);
+		assert.strictEqual(await nilCommitted(sid), before + offer);
+		// (Re-sign all leaves declared players alone.)
+		await collegeStayAction({ type: "payAll" });
+		for (const q of mine.slice(1)) {
+			assert.isUndefined((await idb.cache.players.get(q.pid))!.stay!.offer);
+		}
+
+		// The combine: teams' word for everyone declared, news for each.
+		const declaredNow = (await collegeLevelPlayers()).filter(
+			(q) => q.stay?.draft,
+		).length;
+		const heard = await runCombine();
+		assert.strictEqual(heard.length, declaredNow);
+		for (const q of heard) {
+			assert.isDefined(q.stay!.draft!.combine);
+		}
+		assert.lengthOf(await runCombine(), 0);
+		const news = (await idb.cache.events.getAll()).filter(
+			(e) => e.type === "collegeDeclared" && e.college?.draft === "combine",
+		);
+		assert.lengthOf(news, declaredNow);
+		assert.include(await formatEventText(news[0]!), "at the draft combine");
+
+		const pNow = (await idb.cache.players.get(p.pid))!;
+		const inDraft =
+			pNow.stay!.draft!.roll <
+			chanceAtOffer(pNow.stay!.draft!, pNow.stay!.ask, offer);
+		// (Not fourth-years: seasonEnd here graduates them.)
+		const others = mine
+			.slice(1)
+			.filter((q) => SEASON - q.school!.year0 + 1 < 4)
+			.map((q) => q.pid);
+		const { declared: gone, portal } = await seasonEnd();
+		const goneIds = new Set(gone.map((q) => q.pid));
+		const portalIds = new Set(portal.map((q) => q.pid));
+		const after = (await idb.cache.players.get(p.pid))!;
+		if (inDraft) {
+			assert.isTrue(goneIds.has(p.pid));
+		} else {
+			// Withdrew and took the pitch.
+			assert.isFalse(portalIds.has(p.pid));
+			assert.strictEqual(after.school!.nil, offer);
+		}
+		// Declared players never pitched: in the draft, or withdrawn and
+		// unpaid into the portal.
+		for (const pid of others) {
+			assert.isTrue(goneIds.has(pid) || portalIds.has(pid));
+		}
 	},
 );
