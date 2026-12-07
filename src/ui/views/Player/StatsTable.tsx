@@ -86,6 +86,7 @@ export const StatsTable = ({
 	disableSelection,
 	teamTitle,
 	college,
+	collegeSeasons,
 	playoffsLabel = "Playoffs",
 }: {
 	awardsBySeason: Map<number, PlayerAward[]>;
@@ -109,6 +110,9 @@ export const StatsTable = ({
 	college?: CollegeLines;
 	// ("Postseason" on the college side.)
 	playoffsLabel?: string;
+	// The college side: every row is a college season, its year opening his
+	// college games.
+	collegeSeasons?: boolean;
 }) => {
 	const [includeCollege] = useIncludeCollege();
 	const isBaseballFielding = __SPORT === "baseball" && name === "Fielding";
@@ -446,6 +450,7 @@ export const StatsTable = ({
 						<>
 							<SeasonLink
 								className={className}
+								college={isCollege || collegeSeasons}
 								pid={p.pid}
 								season={ps.season}
 							/>{" "}

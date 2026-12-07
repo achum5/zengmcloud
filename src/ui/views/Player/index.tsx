@@ -88,7 +88,7 @@ const NilSection = ({
 						sortValue: i,
 						value: (
 							<>
-								<SeasonLink pid={pid} season={row.season} />{" "}
+								<SeasonLink college pid={pid} season={row.season} />{" "}
 								<SeasonIcons season={row.season} awards={awards} />
 							</>
 						),
@@ -419,6 +419,7 @@ const Player2 = ({
 						leaders={{}}
 						teamTitle="School"
 						playoffsLabel="Postseason"
+						collegeSeasons
 					/>
 				) : (
 					<StatsTable
@@ -485,7 +486,11 @@ const Player2 = ({
 									sortValue: i,
 									value: (
 										<>
-											<SeasonLink pid={player.pid} season={r.season} />{" "}
+											<SeasonLink
+												college={collegeSide || schoolBySeason.has(r.season)}
+												pid={player.pid}
+												season={r.season}
+											/>{" "}
 											<SeasonIcons
 												season={r.season}
 												awards={

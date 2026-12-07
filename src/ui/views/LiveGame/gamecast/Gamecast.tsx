@@ -57,6 +57,7 @@ import {
 import { BoxScorePhone, useIsPhone } from "./BoxScorePhone.tsx";
 import { Lineups, OnOff, Rotations, WithStints } from "./LineupViews.tsx";
 import { daysAndGamesText } from "../../../../common/gamesOut.ts";
+import { isSchoolTid } from "../../../../common/college.ts";
 
 type Tab = "gamecast" | "box" | "plays" | "stats" | "flow";
 
@@ -79,6 +80,14 @@ const shortName = (name: string | undefined) => {
 };
 
 const playerUrl = (pid: number) => helpers.leagueUrl(["player", pid]);
+
+// A college game's standings and bracket are the college level's.
+const levelUrl = (page: "standings" | "playoffs", boxScore: any) =>
+	helpers.leagueUrl(
+		isSchoolTid(boxScore.teams[0].tid)
+			? [page, boxScore.season, "college"]
+			: [page, boxScore.season],
+	);
 
 export const Logo = ({ t, size = 24 }: { t: any; size?: number }) => (
 	<TeamLogoInline
@@ -1250,9 +1259,7 @@ export const Standings = ({
 				))}
 			</table>
 			<div className="text-center">
-				<a href={helpers.leagueUrl(["standings", boxScore.season])}>
-					Full standings
-				</a>
+				<a href={levelUrl("standings", boxScore)}>Full standings</a>
 			</div>
 		</Section>
 	);
@@ -1336,9 +1343,7 @@ export const Bracket = ({
 				</div>
 			))}
 			<div className="text-center">
-				<a href={helpers.leagueUrl(["playoffs", boxScore.season])}>
-					Full bracket
-				</a>
+				<a href={levelUrl("playoffs", boxScore)}>Full bracket</a>
 			</div>
 		</Section>
 	);

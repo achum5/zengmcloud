@@ -61,6 +61,8 @@ const MoreLinksShown = (
 		  }
 		| {
 				type: "importExport";
+				// The college side's exports (no importing pros there).
+				college?: boolean;
 		  }
 		| {
 				type: "awards";
@@ -488,6 +490,15 @@ const MoreLinksShown = (
 			},
 			{ url: ["season_preview"], name: "Season Previews" },
 			{ url: ["notes", "teamSeason"], name: "Team Notes" },
+		];
+	} else if (props.type === "importExport" && props.college) {
+		links = [
+			{
+				url: ["export_players", currentSeason, "college"],
+				name: "Export Players",
+			},
+			{ url: ["export_stats", "college"], name: "Export Stats" },
+			{ url: ["export_league"], name: "Export League" },
 		];
 	} else if (props.type === "importExport") {
 		links = [

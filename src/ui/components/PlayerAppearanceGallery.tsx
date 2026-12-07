@@ -23,6 +23,8 @@ export type AppearanceTeam = {
 	name: string;
 	region: string;
 	jerseyNumber?: string;
+	// A school: that season's game log is his college games.
+	college?: boolean;
 };
 
 export type UniformStint = {
@@ -257,11 +259,16 @@ export const PlayerAppearanceGallery = ({
 											<Card
 												href={
 													team
-														? helpers.leagueUrl([
-																"player_game_log",
-																player.pid,
-																season,
-															])
+														? helpers.leagueUrl(
+																team.college
+																	? [
+																			"player_game_log",
+																			player.pid,
+																			season,
+																			"college",
+																		]
+																	: ["player_game_log", player.pid, season],
+															)
 														: undefined
 												}
 												// Deliberately no onClick handler: the router picks the

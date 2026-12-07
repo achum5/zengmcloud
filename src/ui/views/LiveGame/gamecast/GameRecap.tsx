@@ -7,6 +7,7 @@
 
 import { getPeriodName } from "../../../../common/getPeriodName.ts";
 import { RankTag } from "../../../components/SchoolRank.tsx";
+import { isSchoolTid } from "../../../../common/college.ts";
 import clsx from "clsx";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { helpers } from "../../../util/helpers.ts";
@@ -620,7 +621,12 @@ const DayGames = ({
 		date !== undefined
 			? formatGameDate(date, "shortWithYear")
 			: `${season} Day ${day}`;
-	const dayUrl = helpers.leagueUrl(["daily_schedule", season, day]);
+	// (A college night's: the college Daily Schedule.)
+	const dayUrl = helpers.leagueUrl(
+		games.some((gm) => isSchoolTid(gm.teams[0].tid))
+			? ["daily_schedule", season, day, "all", "college"]
+			: ["daily_schedule", season, day],
+	);
 	if (games.length < 2) {
 		return (
 			<div className="recap-day">

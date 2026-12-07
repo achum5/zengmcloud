@@ -4,17 +4,24 @@ import type { DataTableWrappedCell } from "../../components/DataTable/index.tsx"
 
 export const SeasonLink = ({
 	className,
+	college,
 	pid,
 	season,
 }: {
 	className?: string;
+	// A college season: his college games that season.
+	college?: boolean;
 	pid: number;
 	season: number;
 }) => {
 	return (
 		<a
 			className={className}
-			href={helpers.leagueUrl(["player_game_log", pid, season])}
+			href={helpers.leagueUrl(
+				college
+					? ["player_game_log", pid, season, "college"]
+					: ["player_game_log", pid, season],
+			)}
 		>
 			{season}
 		</a>

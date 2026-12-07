@@ -227,7 +227,7 @@ const ExportPlayers = ({ college, players, season }: View<"exportPlayers">) => {
 
 	return (
 		<>
-			<MoreLinks type="importExport" page="export_players" />
+			<MoreLinks type="importExport" page="export_players" college={college} />
 
 			<p>
 				Here you can export any number of players to a JSON file which can be

@@ -33,12 +33,15 @@ const Leader = ({
 
 	return (
 		<>
-			<PlayerNameLabels
-				pid={pid}
-				firstName={firstName}
-				firstNameShort={firstNameShort}
-				lastName={lastName}
-			/>
+			{/* (No players yet: no one to link to - its pid is a stand-in.) */}
+			{firstName || lastName ? (
+				<PlayerNameLabels
+					pid={pid}
+					firstName={firstName}
+					firstNameShort={firstNameShort}
+					lastName={lastName}
+				/>
+			) : null}
 			{abbrev && tid !== undefined ? (
 				<>
 					{" "}

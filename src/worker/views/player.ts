@@ -427,6 +427,7 @@ export const getCommon = async (
 			name: string;
 			region: string;
 			jerseyNumber?: string;
+			college?: boolean;
 		}
 	> = {};
 	{
@@ -464,6 +465,7 @@ export const getCommon = async (
 				name: ts.name,
 				region: ts.region,
 				jerseyNumber: ps.jerseyNumber,
+				college: isSchoolTid(ps.tid) || undefined,
 			};
 		}
 
@@ -499,6 +501,7 @@ export const getCommon = async (
 				region: ts.region,
 				jerseyNumber:
 					pr.season === g.get("season") ? p.jerseyNumber : undefined,
+				college: isSchoolTid(pr.tid) || undefined,
 			};
 		}
 	}

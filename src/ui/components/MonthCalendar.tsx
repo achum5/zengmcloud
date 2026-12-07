@@ -260,7 +260,9 @@ const TeamDay = ({
 		: game.day !== undefined
 			? dayUrl(game.day)
 			: game.planned
-				? helpers.leagueUrl(["playoffs", season])
+				? helpers.leagueUrl(
+						college ? ["playoffs", season, "college"] : ["playoffs", season],
+					)
 				: undefined;
 	const t = teams[opp];
 	const logo = t?.imgURLSmall ?? t?.imgURL;

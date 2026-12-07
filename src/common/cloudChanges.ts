@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1153,
+		date: "2026-12-07",
+		text: "College links stay on the college side. A school's record on its roster now opens the college standings (it opened the NBA's), and the years on a college player's page open his college game log. The same goes for Export Players' links, a college game's \"All games this day\", standings and bracket, and the school calendar.",
+	},
+	{
 		n: 1152,
 		date: "2026-12-07",
 		text: "College tournaments each have their own page now. The conference tournaments have their own Conf Tournaments page in the League menu, one conference's bracket at a time, so you can look them up during the national tournament too. The Invitational and the early-season events are their own pages as well, picked from the dropdown at the top. Tapping a tournament game's line (\"SEC Tournament · First Round\") on its box score, recap or Daily Schedule card now opens that tournament's own bracket, not the national one.",
