@@ -1,8 +1,5 @@
 import { useState } from "react";
-import clsx from "clsx";
-import { toWorker } from "../util/toWorker.ts";
 import { helpers } from "../util/helpers.ts";
-import { showNotification } from "../util/showNotification.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
 import type { Col, DataTableRow } from "../components/DataTable/index.tsx";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
@@ -13,14 +10,19 @@ import { MoreLinks } from "../components/MoreLinks.tsx";
 import { PlayerPicture } from "../components/PlayerPicture.tsx";
 import { HelpPopover } from "../components/HelpPopover.tsx";
 import { AdMove, fmtNil, Stars } from "../components/CollegeNil.tsx";
+import {
+	PRIORITY_LABELS,
+	PROMISE_LABELS,
+	RecruitPanel,
+	recruitAct,
+	Standing,
+	type RecruitingProps,
+	type RecruitRow,
+	type RecruitSchool,
+} from "../components/RecruitPanel.tsx";
 import { getCols } from "../../common/getCols.ts";
 import { useLocal } from "../util/local.ts";
-import type {
-	RecruitPriority,
-	RecruitPromise,
-} from "../../common/collegeTypes.ts";
-import type { View } from "../../common/types.ts";
-import type { SchoolRecruitAction } from "../../worker/core/collegeLevel/recruiting.ts";
+import type { RecruitPriority } from "../../common/collegeTypes.ts";
 
 // Recruiting on a pro league's college level (worker/core/collegeLevel/
 // recruiting.ts), laid out like BBGM's Free Agents page (FreeAgents.tsx):
@@ -30,28 +32,10 @@ import type { SchoolRecruitAction } from "../../worker/core/collegeLevel/recruit
 // Negotiate is BBGM's negotiation window, with NIL offers, a promise and an
 // official visit.
 
-type Props = Extract<View<"recruiting">, { collegeLevel: true }>;
-type Recruit = Props["recruits"][number];
-type SchoolInfo = NonNullable<Props["school"]>;
-
-const act = async (action: SchoolRecruitAction) => {
-	const result = await toWorker("main", "collegeSchoolRecruitAction", action);
-	if (result.error) {
-		showNotification({ type: "error", text: result.error });
-	}
-	return !result.error;
-};
-
-const PRIORITY_LABELS: Record<RecruitPriority, string> = {
-	3: "High",
-	2: "Medium",
-	1: "Low",
-};
-
-const PROMISE_LABELS: Record<RecruitPromise, string> = {
-	starter: "Start as a freshman",
-	minutes: "20+ minutes",
-};
+type Props = RecruitingProps;
+type Recruit = RecruitRow;
+type SchoolInfo = RecruitSchool;
+const act = recruitAct;
 
 const widthStyle = { maxWidth: 575 };
 
@@ -60,24 +44,20 @@ const widthStyle = { maxWidth: 575 };
 const NegotiationModal = ({
 	recruit,
 	school,
-	nilLeft,
 	portal,
 	week,
+	maxTargets,
+	listCount,
 	onHide,
 }: {
 	recruit: Recruit;
 	school: SchoolInfo;
-	nilLeft: number;
 	portal: Props["portal"];
 	week: number | undefined;
+	maxTargets: number;
+	listCount: number;
 	onHide: () => void;
 }) => {
-	const [promise, setPromise] = useState<RecruitPromise | "">(
-		recruit.promise ?? "",
-	);
-	const room = nilLeft + (recruit.offer ?? 0);
-	const over = week === undefined;
-
 	return (
 		<Modal show onHide={onHide}>
 			<Modal.Body>
@@ -136,154 +116,16 @@ const NegotiationModal = ({
 							</HelpPopover>
 						</div>
 					</div>
-					<div className="ms-auto d-none d-sm-flex flex-column justify-content-end align-items-end text-nowrap">
-						<div>NIL Budget: {fmtNil(school.nilBudget)}</div>
-						<div>Pledged: {fmtNil(school.nilPledged)}</div>
-						<div>NIL Left: {fmtNil(nilLeft)}</div>
-					</div>
 				</div>
-				<div className="d-flex flex-wrap gap-2 mb-3" style={widthStyle}>
-					<select
-						className="form-select w-auto"
-						aria-label="Promise"
-						value={promise}
-						disabled={over}
-						onChange={(event) =>
-							setPromise(event.target.value as RecruitPromise | "")
-						}
-					>
-						<option value="">No promise</option>
-						{(Object.keys(PROMISE_LABELS) as RecruitPromise[]).map((key) => (
-							<option key={key} value={key}>
-								{portal && key === "starter" ? "Starter" : PROMISE_LABELS[key]}
-							</option>
-						))}
-					</select>
-					{recruit.visitWeek !== undefined ? (
-						<span className="align-self-center">
-							Official visit:{" "}
-							{week !== undefined && recruit.visitWeek <= week
-								? "done"
-								: portal
-									? `round ${Math.ceil(recruit.visitWeek / portal.weeksPerRound)}`
-									: `week ${recruit.visitWeek}`}
-						</span>
-					) : (
-						<button
-							type="button"
-							className="btn btn-light-bordered"
-							disabled={
-								over ||
-								recruit.offer === undefined ||
-								school.visitsUsed >= school.visitsMax
-							}
-							title={
-								recruit.offer === undefined ? "Offer him first" : undefined
-							}
-							onClick={() => void act({ type: "visit", pid: recruit.pid })}
-						>
-							Official visit ({school.visitsMax - school.visitsUsed} left)
-						</button>
-					)}
-				</div>
-				<div className="mb-3" style={widthStyle}>
-					{recruit.wants.length > 0 ? (
-						<div>Wants: {recruit.wants.join(", ")}</div>
-					) : null}
-					{week !== undefined && recruit.committed === undefined ? (
-						<div>
-							Ready to commit:{" "}
-							{recruit.ready <= week
-								? "now"
-								: portal
-									? `round ${Math.ceil(recruit.ready / portal.weeksPerRound)}`
-									: `week ${recruit.ready}`}
-						</div>
-					) : null}
-					{recruit.offer === undefined && recruit.place === 1 && !over ? (
-						<div className="text-warning">
-							He won't commit to you without an offer.
-						</div>
-					) : null}
-				</div>
-				{recruit.schools.length > 0 ? (
-					<table className="table table-sm table-nonfluid mb-3">
-						<thead>
-							<tr>
-								<th>School</th>
-								<th className="text-end" title="Odds he picks each school">
-									Odds
-								</th>
-							</tr>
-						</thead>
-						<tbody>
-							{recruit.schools.map((x) => (
-								<tr key={x.tid} className={clsx({ "fw-bold": x.you })}>
-									<td>
-										<a
-											href={helpers.leagueUrl([
-												"roster",
-												`${x.abbrev}_${x.tid}`,
-											])}
-										>
-											{x.abbrev}
-										</a>
-										{recruit.committed?.tid === x.tid ? " (committed)" : null}
-									</td>
-									<td className="text-end">{x.pct < 1 ? "<1" : x.pct}%</td>
-								</tr>
-							))}
-						</tbody>
-					</table>
-				) : null}
-				<div className="list-group" style={widthStyle}>
-					{recruit.offerOdds.map(({ nil, pct }) => {
-						const current =
-							recruit.offer === nil && (recruit.promise ?? "") === promise;
-						const disabled = over || nil > room || current;
-						return (
-							<div
-								key={nil}
-								className={clsx("d-flex align-items-center list-group-item", {
-									"list-group-item-success": nil === recruit.ask,
-								})}
-							>
-								<div className="flex-grow-1">
-									<b>{fmtNil(nil)}</b>/year, {pct}% odds he picks you
-								</div>
-								<button
-									type="button"
-									className={`btn ${disabled ? "btn-secondary" : "btn-success"}`}
-									disabled={disabled}
-									title={nil > room ? "Not enough NIL left" : undefined}
-									onClick={() =>
-										void act({
-											type: "offer",
-											pid: recruit.pid,
-											nil,
-											promise: promise === "" ? undefined : promise,
-										})
-									}
-								>
-									{current ? "Offered" : "Offer"}
-								</button>
-							</div>
-						);
-					})}
-				</div>
-				{recruit.offer !== undefined && !over ? (
-					<button
-						type="button"
-						className="btn btn-danger mt-3"
-						onClick={async () => {
-							if (await act({ type: "pull", pid: recruit.pid })) {
-								onHide();
-							}
-						}}
-					>
-						Pull offer
-					</button>
-				) : null}
+				<RecruitPanel
+					recruit={recruit}
+					school={school}
+					portal={portal}
+					week={week}
+					maxTargets={maxTargets}
+					listCount={listCount}
+					onPull={onHide}
+				/>
 			</Modal.Body>
 		</Modal>
 	);
@@ -448,46 +290,7 @@ const RecruitingSchool = (props: Props) => {
 		);
 
 		const leader = r.schools[0];
-		const standing = r.committedToYou ? (
-			<span className="text-success fw-bold">Committed</span>
-		) : r.committed ? (
-			<span className="text-nowrap">
-				Committed to{" "}
-				<a
-					href={helpers.leagueUrl([
-						"roster",
-						`${r.committed.abbrev}_${r.committed.tid}`,
-					])}
-				>
-					{r.committed.abbrev}
-				</a>
-			</span>
-		) : r.place === undefined ? null : (
-			<span
-				className={clsx("text-nowrap", { "text-success": r.place === 1 })}
-				title={
-					r.place === 1 && r.offer === undefined
-						? "He won't commit to you without an offer"
-						: undefined
-				}
-			>
-				{helpers.ordinal(r.place)} of {r.suitors}
-				{r.place > 1 && leader ? (
-					<>
-						,{" "}
-						<a
-							href={helpers.leagueUrl([
-								"roster",
-								`${leader.abbrev}_${leader.tid}`,
-							])}
-						>
-							{leader.abbrev}
-						</a>{" "}
-						leads
-					</>
-				) : null}
-			</span>
-		);
+		const standing = <Standing r={r} />;
 		const moodCell = r.mood
 			? {
 					searchValue: wrappedMood({ defaultType: "user", p: r })?.searchValue,
@@ -579,9 +382,10 @@ const RecruitingSchool = (props: Props) => {
 					key={negotiateRecruit.pid}
 					recruit={negotiateRecruit}
 					school={school}
-					nilLeft={nilLeft}
 					portal={portal}
 					week={week}
+					maxTargets={props.maxTargets}
+					listCount={targets.length}
 					onHide={() => setNegotiatePid(undefined)}
 				/>
 			) : null}

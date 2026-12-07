@@ -89,7 +89,9 @@ const oddsOf = (mine: number, others: number[]) => {
 
 const CLASS_NEXT = ["", "Fr", "So", "Jr", "Sr"];
 
-export const schoolRecruiting = async () => {
+// onlyPid: just that player's row (his player page), with the school's
+// numbers from the whole board.
+export const schoolRecruiting = async (onlyPid?: number) => {
 	const season = g.get("season");
 	const userSid = g.get("userSid");
 	// The offseason: the transfer portal instead of the high school class.
@@ -135,16 +137,24 @@ export const schoolRecruiting = async () => {
 
 	const recruits = [];
 	for (const p of recruitsRaw) {
+		if (onlyPid !== undefined && p.pid !== onlyPid) {
+			continue;
+		}
 		const rec = p.recruit!;
 		const ratings = last(p.ratings);
 		const progress = scoutProgress(rec, userSid);
 		const fuzz = shownFuzz(rec, userSid);
 		const state = homeState(p.born.loc);
 		const standings = rec.suitors
-			.map((x) => ({
-				sid: x.sid,
-				interest: interestIn(rec, x, wk, ctxs.get(x.sid)),
-			}))
+			.map((x) => {
+				const visitWeek = rec.coached?.[x.sid]?.visitWeek;
+				return {
+					sid: x.sid,
+					interest: interestIn(rec, x, wk, ctxs.get(x.sid)),
+					// Had him on an official visit.
+					visit: !!x.visit || (visitWeek !== undefined && visitWeek <= wk),
+				};
+			})
 			.sort((a, b) => b.interest - a.interest);
 		const mineIndex =
 			userSid === undefined
@@ -169,6 +179,8 @@ export const schoolRecruiting = async () => {
 			pct: Math.round(
 				(100 * Math.exp((x.interest - top) / ODDS_SPREAD)) / weightSum,
 			),
+			name: `${schoolInfoCache[x.sid]?.region ?? ""} ${schoolInfoCache[x.sid]?.name ?? ""}`.trim(),
+			visit: x.visit,
 			you: x.sid === userSid,
 		}));
 		const c = userSid === undefined ? undefined : rec.coached?.[userSid];
@@ -215,8 +227,13 @@ export const schoolRecruiting = async () => {
 			};
 			// The negotiation window's offers: his odds at each.
 			if (mySuitor) {
-				offerOdds = [0.5, 0.75, 1, 1.25].map((x) => {
-					const nil = Math.round((rec.ask * x) / 5) * 5;
+				// (A small ask rounds the same: each amount once.)
+				const amounts = [
+					...new Set(
+						[0.5, 0.75, 1, 1.25].map((x) => Math.round((rec.ask * x) / 5) * 5),
+					),
+				];
+				offerOdds = amounts.map((nil) => {
 					const entry = c ?? { effort: 0, scout: 0 };
 					const recAt = {
 						...rec,
@@ -340,7 +357,8 @@ export const schoolRecruiting = async () => {
 					name: school.name,
 					prestige: Math.round(school.prestige),
 					open: ctx.open,
-					commits: recruits.filter((r) => r.committedToYou).length,
+					commits: recruitsRaw.filter((p) => p.recruit!.committed === userSid)
+						.length,
 					classRank,
 					nilBudget: portal ? nilBudgetOf(school) : classNilBudget(school),
 					adMove: Math.round(adMove(school) * 100),
@@ -359,5 +377,6 @@ export const schoolRecruiting = async () => {
 		...base,
 		school: schoolOut,
 		recruits,
+		listCount: rs?.targets.length ?? 0,
 	};
 };

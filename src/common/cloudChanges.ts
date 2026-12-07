@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1165,
+		date: "2026-12-07",
+		text: "A college recruit's player page now has everything about his recruitment in a Recruiting section: his mood about your school, where you stand, what he wants, when he's ready to commit, every school after him with its odds and who's had him on a visit, and all your moves right there (Recruit, priority, offers with your odds at each, promise, official visit, pull offer). The top of his page shows his class, stars and rank and his NIL ask instead of a made-up contract and draft year. Portal players get the same.",
+	},
+	{
 		n: 1164,
 		date: "2026-12-07",
 		text: "College recruiting: the top of the Recruiting page counts your commits against your open scholarships and shows your class's national rank, which links to a Class Rankings page (also under \"More\" beside Recruiting and Stay or Leave): every school's class this year and last year by stars.",

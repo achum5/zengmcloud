@@ -1,3 +1,4 @@
+import { RecruitPanel } from "../../components/RecruitPanel.tsx";
 import {
 	COLLEGE_HOF_AWARD,
 	collegeAwardShort,
@@ -116,6 +117,7 @@ const Player2 = ({
 	appearanceTeams,
 	bestPos,
 	college,
+	recruiting,
 	social,
 	contractValues,
 	customMenu,
@@ -402,7 +404,24 @@ const Player2 = ({
 				willingToSign={willingToSign}
 				inSchool={college?.current}
 				lastSchool={college?.lastSchool}
+				recruit={recruiting?.recruit}
 			/>
+
+			{recruiting ? (
+				<div className="mb-3">
+					<h2>Recruiting</h2>
+					<RecruitPanel
+						key={recruiting.recruit.pid}
+						recruit={recruiting.recruit}
+						school={recruiting.school}
+						portal={recruiting.portal}
+						week={recruiting.week}
+						maxTargets={recruiting.maxTargets}
+						listCount={recruiting.listCount}
+						showMood
+					/>
+				</div>
+			) : null}
 
 			{statTables.map(({ key, name, onlyShowIf, stats, superCols }, i) =>
 				collegeSide ? (

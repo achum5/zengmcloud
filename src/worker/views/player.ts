@@ -1,5 +1,6 @@
 import { coarseLevel } from "../util/proCollege.ts";
 import { shownFuzz } from "../core/collegeLevel/recruiting.ts";
+import { schoolRecruiting } from "./schoolRecruiting.ts";
 import {
 	amateurUniform,
 	prospectUniform,
@@ -1108,9 +1109,28 @@ export default defineView({
 				}
 			}
 
+			// Being recruited (or in the portal) on the college level: what the
+			// Recruiting page knows about him, and your moves.
+			let recruiting;
+			if (g.get("collegeLevel") && topStuff.pRaw.recruit) {
+				const board = await schoolRecruiting(topStuff.pRaw.pid);
+				const recruit = board.recruits[0];
+				if (recruit && board.school) {
+					recruiting = {
+						recruit,
+						school: board.school,
+						portal: board.portal,
+						week: board.week,
+						maxTargets: board.maxTargets,
+						listCount: board.listCount,
+					};
+				}
+			}
+
 			return {
 				...topStuff,
 				college,
+				recruiting,
 				events,
 				level: inputs.level,
 				feats,

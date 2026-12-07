@@ -1,3 +1,5 @@
+import { fmtNil, Stars } from "../../components/CollegeNil.tsx";
+import type { RecruitRow } from "../../components/RecruitPanel.tsx";
 import { last } from "../../../common/utils.ts";
 import { useLevelSide } from "../../components/Controller/LevelSwitch.tsx";
 import { SchoolRank } from "../../components/SchoolRank.tsx";
@@ -318,6 +320,7 @@ const TopStuff = ({
 	willingToSign,
 	inSchool,
 	lastSchool,
+	recruit,
 }: Pick<
 	View<"player">,
 	| "amateurUniform"
@@ -350,6 +353,9 @@ const TopStuff = ({
 	// dumped in the note block - it is about that one line.
 	draftRecap?: SeasonNoteSection[];
 	noteLinksBySeason?: (season: number | undefined) => RecapLink[];
+	// Being recruited (or in the transfer portal) on a pro league's college
+	// level: his class, stars and NIL ask in place of a draft and contract.
+	recruit?: RecruitRow;
 	// At a school in a pro league's college level, not yet in the pros.
 	inSchool?: {
 		sid: number;
@@ -433,7 +439,31 @@ const TopStuff = ({
 		) : null;
 
 	let draftInfo: ReactNode = null;
-	if (inSchool) {
+	if (recruit) {
+		draftInfo = (
+			<>
+				{recruit.transfer ? (
+					<>
+						Transfer portal, from{" "}
+						<a
+							href={helpers.leagueUrl([
+								"roster",
+								`${recruit.transfer.abbrev}_${recruit.transfer.tid}`,
+							])}
+						>
+							{recruit.transfer.abbrev}
+						</a>
+					</>
+				) : (
+					<>
+						Class of {currentLeagueSeason}: <Stars stars={recruit.stars} /> #
+						{recruit.rank}
+					</>
+				)}
+				<br />
+			</>
+		);
+	} else if (inSchool) {
 		// (His school is on the line above, where a pro's team is.)
 		const draft = inSchool.draft;
 		const pickText = draft
@@ -511,7 +541,14 @@ const TopStuff = ({
 	}
 
 	let contractInfo: ReactNode = null;
-	if (!inSchool && (season !== undefined || showContract)) {
+	if (recruit) {
+		contractInfo = (
+			<>
+				Asking for: {fmtNil(recruit.ask)}/yr NIL
+				<br />
+			</>
+		);
+	} else if (!inSchool && (season !== undefined || showContract)) {
 		let amount: ReactNode;
 		let exp;
 		if (season === undefined || season === currentSeason) {
@@ -796,7 +833,8 @@ const TopStuff = ({
 							{draftInfo}
 							{(__SPORT === "hockey" && college === "None") ||
 							collegeLeague ||
-							inSchool ? null : (
+							inSchool ||
+							(recruit && !recruit.transfer) ? null : (
 								<>
 									College:{" "}
 									{lastSchool ? (
@@ -823,7 +861,7 @@ const TopStuff = ({
 									<br />
 								</>
 							)}
-							{inSchool ? null : (
+							{inSchool || recruit ? null : (
 								<>
 									Experience:{" "}
 									{player.experience === 0
