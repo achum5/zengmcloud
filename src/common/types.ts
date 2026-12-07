@@ -5062,6 +5062,10 @@ export const realSchoolInfoSchema = z.object({
 						when: z.enum(["nov", "dec"]),
 						// Where, season by season in turn.
 						sites: z.array(collegeSiteSchema).exactOptional(),
+						// A season's own pairings ("2027": two pairs).
+						seasons: z
+							.record(z.string(), z.array(z.tuple([z.string(), z.string()])))
+							.exactOptional(),
 					}),
 				)
 				.exactOptional(),

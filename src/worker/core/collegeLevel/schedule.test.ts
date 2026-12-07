@@ -1,5 +1,6 @@
 import { assert, test } from "vitest";
 import { sidOfTid } from "../../../common/college.ts";
+import { BUILT_IN_ABBREVS } from "../../../common/collegeLogo.ts";
 import { resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
 import { collegeCalendar, collegeWeekday } from "./calendar.ts";
@@ -227,4 +228,47 @@ test("December like real power schools', and the showcases", () => {
 			}
 		}
 	}
+});
+
+// A file's showcase whose field changed (the CBS Sports Classic: Kansas in
+// for St. John's from 2026-27) pairs that season itself, the turn after.
+test("a showcase's own pairings for a season", () => {
+	resetG();
+	g.setWithoutSavingToDB("collegeTourneyNames", {
+		showcases: [
+			{
+				name: "Showcase",
+				schools: ["LAW", "LEX", "CHH", "COL"],
+				when: "dec",
+				seasons: {
+					"2026": [
+						["LEX", "QNS"],
+						["CHH", "COL"],
+					],
+				},
+			},
+		],
+	});
+	const [showcase] = collegeShowcases();
+	const sid = (abbrev: string) => BUILT_IN_ABBREVS.indexOf(abbrev);
+	const pairs = (season: number) =>
+		showcaseGames(showcase!, season)
+			.games.map((pair) => [...pair].sort((x, y) => x - y).join("-"))
+			.sort();
+	const key = (a: string, b: string) =>
+		[sid(a), sid(b)].sort((x, y) => x - y).join("-");
+	assert.deepStrictEqual(
+		pairs(2026),
+		[key("LEX", "QNS"), key("CHH", "COL")].sort(),
+	);
+	assert.deepStrictEqual(
+		pairs(2027),
+		[key("LAW", "COL"), key("LEX", "CHH")].sort(),
+	);
+	assert.deepStrictEqual(
+		pairs(2028),
+		[key("LAW", "CHH"), key("LEX", "COL")].sort(),
+	);
+	const { day, games } = showcaseGames(showcase!, 2026);
+	assert.strictEqual(showcaseOf(games[0]!, day, 2026), showcase);
 });

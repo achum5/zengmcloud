@@ -76,6 +76,10 @@ export type CollegeShowcase = {
 	when: "nov" | "dec";
 	// Where, season by season in turn.
 	sites?: GameSite[];
+	// A season's own pairings (by season, "2027": two pairs of the
+	// abbreviations), where a real field changes (a school in for another)
+	// or doesn't go by the turn.
+	seasons?: Record<string, [string, string][]>;
 };
 
 export const TOURNEY_KEY_OF_KIND = {

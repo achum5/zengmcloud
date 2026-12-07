@@ -549,7 +549,8 @@ export const isChallengeNight = (
 // the CBS Sports Classic, the last Saturday before Christmas, Kentucky,
 // St. John's, North Carolina and Ohio State, UCLA's place since it went
 // to the Big Ten). The game's own names; a School Info
-// file can name them, or list its own.
+// file can name them, or list its own (and pair a season itself, where a
+// real field changes).
 const SHOWCASES: CollegeShowcase[] = [
 	{
 		name: "Blue Blood Classic",
@@ -581,10 +582,24 @@ export const showcaseGames = (showcase: CollegeShowcase, season: number) => {
 			day -= 1;
 		}
 	}
-	const sids = showcase.schools.map((abbrev) => {
+	const sidOf = (abbrev: string) => {
 		const sid = BUILT_IN_ABBREVS.indexOf(abbrev);
 		return sid >= 0 ? sid : undefined;
-	});
+	};
+	const games: Pair[] = [];
+	// (A season the file pairs itself.)
+	const own = showcase.seasons?.[String(season)];
+	if (own) {
+		for (const pair of own) {
+			const a = sidOf(pair[0]);
+			const b = sidOf(pair[1]);
+			if (a !== undefined && b !== undefined) {
+				games.push(season % 2 === 0 ? [a, b] : [b, a]);
+			}
+		}
+		return { day, games };
+	}
+	const sids = showcase.schools.map(sidOf);
 	// (2025-26: 1st and 2nd, 3rd and 4th; then 1st and 3rd...; then 1st and
 	// 4th...)
 	const turn = (((2026 - season) % 3) + 3) % 3;
@@ -602,7 +617,6 @@ export const showcaseGames = (showcase: CollegeShowcase, season: number) => {
 			[1, 2],
 		],
 	][turn]!;
-	const games: Pair[] = [];
 	for (const [i, j] of pairings) {
 		const a = sids[i!];
 		const b = sids[j!];
