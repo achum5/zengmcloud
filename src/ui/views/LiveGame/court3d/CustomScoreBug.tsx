@@ -417,19 +417,20 @@ export const CustomScoreBug = ({
 		) {
 			return undefined;
 		}
+		// (At a " · " between its parts if it has one, the dot dropped.)
+		const gap = series.includes(" · ") ? " · " : " ";
 		let best: number | undefined;
-		for (let i = 0; i < series.length; i++) {
+		for (let i = series.indexOf(gap); i >= 0; i = series.indexOf(gap, i + 1)) {
 			if (
-				series[i] === " " &&
-				(best === undefined ||
-					Math.abs(i - series.length / 2) < Math.abs(best - series.length / 2))
+				best === undefined ||
+				Math.abs(i - series.length / 2) < Math.abs(best - series.length / 2)
 			) {
 				best = i;
 			}
 		}
 		return best === undefined
 			? undefined
-			: [series.slice(0, best), series.slice(best + 1)];
+			: [series.slice(0, best), series.slice(best + gap.length)];
 	};
 	const fitted = (p: ScoreBugPiece) => {
 		if (p.show === "series" && twoLines(p) !== undefined) {
