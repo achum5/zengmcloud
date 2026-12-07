@@ -112,6 +112,9 @@ type Lates = {
 	onClocks: number;
 	onCleared: number;
 	onPage: number[];
+	// (The page's thread free after each frame's work and before the next:
+	// the time the browser clears up in when it can - see idleText.)
+	idle: number[];
 };
 const noLates = (): Lates => ({
 	frames: 0,
@@ -131,6 +134,7 @@ const noLates = (): Lates => ({
 	onClocks: 0,
 	onCleared: 0,
 	onPage: [],
+	idle: [],
 });
 const median = (xs: number[]) =>
 	xs.length === 0 ? 0 : [...xs].sort((a, b) => a - b)[xs.length >> 1]!;
@@ -140,6 +144,22 @@ const lateText = (l: Lates): string | undefined => {
 	}
 	const share = (k: number) => `${Math.round((k / Math.max(1, l.on)) * 100)}%`;
 	return `late, not the page: ${l.free} of ${l.frames} (after pictures sent ${l.freeSent}, on time ${share(l.onSent)}; after the scoreboard painted ${l.freeBoard}, on time ${share(l.onBoard)}; after the shot clocks painted ${l.freeClocks}, on time ${share(l.onClocks)}; after memory cleared ${l.freeCleared}, on time ${share(l.onCleared)}; page ${median(l.freePage).toFixed(1)} ms, on time ${median(l.onPage).toFixed(1)}; 25 ms apart ${l.freeHalf}${l.freeAsked > 0 ? `; card still on the one before ${l.freeCard} of ${l.freeAsked}, asking took ${median(l.freeAskedMs).toFixed(1)} ms` : ""})`;
+};
+// THE PAGE'S THREAD FREE BETWEEN FRAMES: a frame's time less the page's
+// own on it - the frame's work, the wait for the next to be worked out
+// ahead, the working out, the browser's own after it (see Court3D's frame
+// loop), the page drawn. Safari clears up the page's memory in that time
+// when it fits (its "opportunistic" clear-ups - WebKit's VM.cpp
+// performOpportunisticallyScheduledTasks); when it no longer does, it clears
+// up while the page works instead, and through all of it (see watchClears).
+// The middle of them, and how many under IDLE_SHORT_MS.
+const IDLE_SHORT_MS = 4;
+const idleText = (l: Lates): string | undefined => {
+	if (l.idle.length < 10) {
+		return undefined;
+	}
+	const short = l.idle.filter((ms) => ms < IDLE_SHORT_MS).length;
+	return `the page free between frames ${median(l.idle).toFixed(1)} ms (under ${IDLE_SHORT_MS} ms ${Math.round((short / l.idle.length) * 100)}%)`;
 };
 export const makeMeter = (): Meter => ({
 	at: [],
@@ -440,6 +460,7 @@ export const meterTick = (
 			(parts.other ?? 0);
 		const l = m.lates;
 		l.frames += 1;
+		l.idle.push(Math.max(0, gap - page - (parts.page ?? 0)));
 		if (gap <= due * 1.5) {
 			l.on += 1;
 			l.onSent += sentJust ? 1 : 0;
@@ -625,12 +646,13 @@ export const meterTick = (
 		m.loggedAt = now;
 		const since = sinceText(m, now);
 		const lates = lateText(m.lates);
+		const idle = idleText(m.lates);
 		const starts =
 			m.speeds.length > 0
 				? ` · card speed check ${median(m.speeds).toFixed(1)} ms (${m.speeds.length} looks)`
 				: "";
 		logLine(
-			`${where ? `${where} · ` : ""}${text} · ${speedCheck()}${clearsText()}${lates ? ` · ${lates}` : ""}${starts}${since ? ` · ${since}` : ""}`,
+			`${where ? `${where} · ` : ""}${text} · ${speedCheck()}${clearsText(now)}${idle ? ` · ${idle}` : ""}${lates ? ` · ${lates}` : ""}${starts}${since ? ` · ${since}` : ""}`,
 		);
 		m.lates = noLates();
 		m.speeds = [];
@@ -692,19 +714,26 @@ const speedCheck = (): string => {
 
 // THE BROWSER CLEARING UP AFTER THE PAGE (its garbage collection), watched:
 // a little thing made each frame and let go of at once - gone at the next
-// clear-up, and told so (FinalizationRegistry); and one a second kept a few
-// seconds first, long enough to be counted among what the page keeps - gone
-// only when the browser clears up through all of that (most of all the
-// game's staged moves), the long kind. How many of each since the log's
-// last line; and a slow frame with one in it says so. (Told a little after
-// each, and two told together counted once: at least so many.)
+// clear-up, and told so (FinalizationRegistry); and one every tenth of a
+// second kept a few seconds first, long enough to be counted among what the
+// page keeps - gone only when the browser clears up through all of that
+// (most of all the game's staged moves), the long kind. How many of each
+// since the log's last line, and of the long kind how many each second; and
+// a slow frame with one in it says so. (Told a little after each, and two
+// told together counted once: at least so many. One kept every tenth of a
+// second tells ten of the long kind a second apart: one kept a second, as
+// till 2026-12-07, told one a second at most - Alex's phone's "10 through
+// all of it" every 10 s was that ceiling, not how many there were.)
 const KEEP_MS = 3000;
+const LONG_EVERY_MS = 100;
 // (Told this near together: one clear-up.)
 const TOGETHER_MS = 4;
 const clears = { n: 0, full: 0, at: -Infinity, fullAt: -Infinity };
 // (And when each of the last few was told - for a slow frame's line, told
-// a little after it: see slowOut.)
+// a little after it: see slowOut. The long kind's kept a minute: see
+// fullsIn, the memory test's.)
 const CLEARS_KEPT = 16;
+const FULLS_KEPT_MS = 60_000;
 const clearsAt: number[] = [];
 const fullsAt: number[] = [];
 const keepAt = (list: number[], at: number) => {
@@ -721,7 +750,10 @@ const gone =
 				if (longKept) {
 					if (now - clears.fullAt > TOGETHER_MS) {
 						clears.full += 1;
-						keepAt(fullsAt, now);
+						fullsAt.push(now);
+						while (fullsAt.length > 0 && now - fullsAt[0]! > FULLS_KEPT_MS) {
+							fullsAt.shift();
+						}
 					}
 					clears.fullAt = now;
 				} else {
@@ -738,7 +770,7 @@ const watchClears = (now: number) => {
 		return;
 	}
 	gone.register({}, false);
-	if (now - (longKept.at(-1)?.at ?? -Infinity) >= 1000) {
+	if (now - (longKept.at(-1)?.at ?? -Infinity) >= LONG_EVERY_MS) {
 		const it = {};
 		gone.register(it, true);
 		longKept.push({ at: now, it });
@@ -747,14 +779,26 @@ const watchClears = (now: number) => {
 		longKept.shift();
 	}
 };
-// (Into the log: since its last line - then counted from 0 again.)
-const clearsText = (): string => {
+// The browser's clear-ups through all of it from `from` to `to` (ms, the
+// page's clock) - the last minute's, at most. (Undefined: not told here.)
+export const fullsIn = (from: number, to: number): number | undefined =>
+	gone ? fullsAt.filter((at) => at >= from && at < to).length : undefined;
+// (Into the log: since its last line - then counted from 0 again; the long
+// kind a second each, the oldest first.)
+let clearsFrom = -Infinity;
+const clearsText = (now: number): string => {
 	if (!gone) {
 		return "";
 	}
-	const text = ` · memory cleared ${clears.n} times (${clears.full} through all of it)`;
+	const secs = Math.min(10, Math.max(1, Math.round((now - clearsFrom) / 1000)));
+	const each: number[] = [];
+	for (let i = secs; i >= 1; i--) {
+		each.push(fullsIn(now - i * 1000, now - (i - 1) * 1000) ?? 0);
+	}
+	const text = ` · memory cleared ${clears.n} times (${clears.full} through all of it${clears.full > 0 && Number.isFinite(clearsFrom) ? `; a second: ${each.join(" ")}` : ""})`;
 	clears.n = 0;
 	clears.full = 0;
+	clearsFrom = now;
 	return text;
 };
 // (A slow frame: the browser cleared up while it was waited for.)
