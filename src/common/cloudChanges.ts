@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1187,
+		date: "2026-12-07",
+		text: 'Pro teams too: the team dropdown in page titles spells the team out whenever there\'s room ("Atlanta Hawks", "All Teams"), and only shows the abbreviation when the full name won\'t fit. The list itself always shows full names.',
+	},
+	{
 		n: 1186,
 		date: "2026-12-07",
 		text: "College game recaps link schools, never pro teams: in \"Up next: Visit the Indiana Hoosiers\", Indiana opens the Hoosiers' college roster instead of the Indiana Pacers. The same goes for the night's recap on the college Daily Schedule, game notes on college tournament pages and a school's season note.",

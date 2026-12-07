@@ -65,6 +65,12 @@ type UpcomingSeasonsSource = {
 	type: "upcomingSeasons";
 };
 
+// A label spelled out whenever there's room (DropdownOption.fit).
+const fitOption = (short: string, full: string) => ({
+	label: makeResponsiveDropdownOption(short, full),
+	fit: { short, full },
+});
+
 // Options that depend on the current league state, so they can't be a static list
 export type DynamicDropdownSource =
 	| TeamsSource
@@ -97,7 +103,7 @@ const ALL_SCHOOLS_OPTION: DropdownOption = {
 // The watched players, on the college side (player_stats/college_watch).
 const COLLEGE_WATCH_OPTION: DropdownOption = {
 	key: "college_watch",
-	label: makeResponsiveDropdownOption("Watch", "Watch List"),
+	...fitOption("Watch", "Watch List"),
 };
 
 // A school's pages list the other schools where a team's list the teams.
@@ -157,7 +163,7 @@ const getTeamOptions = (
 	if (source.all) {
 		options.push({
 			key: "all",
-			label: makeResponsiveDropdownOption("All", "All Teams"),
+			...fitOption("All", "All Teams"),
 		});
 	}
 	if (
@@ -166,16 +172,13 @@ const getTeamOptions = (
 	) {
 		options.push({
 			key: "playoffs",
-			label: makeResponsiveDropdownOption(
-				"Playoffs",
-				"Remaining Playoff Teams",
-			),
+			...fitOption("Playoffs", "Remaining Playoff Teams"),
 		});
 	}
 	if (source.watch) {
 		options.push({
 			key: "watch",
-			label: makeResponsiveDropdownOption("Watch", "Watch List"),
+			...fitOption("Watch", "Watch List"),
 		});
 	}
 	if (source.yourTeams) {
@@ -196,15 +199,17 @@ const getTeamOptions = (
 				)),
 	];
 
+	// Spelled out whenever there's room ("Boston Celtics"), the abbrev when
+	// the full name won't fit.
 	for (const t of sortedTeams) {
 		const inactiveText = t.disabled ? " (inactive)" : "";
+		const short = `${t.abbrev}${inactiveText}`;
+		const full = `${t.region} ${t.name}${inactiveText}`;
 		options.push({
 			key: t.tid,
-			label: makeResponsiveDropdownOption(
-				`${t.abbrev}${inactiveText}`,
-				`${t.region} ${t.name}${inactiveText}`,
-			),
+			label: makeResponsiveDropdownOption(short, full),
 			urlPart: `${t.abbrev}_${t.tid}`,
+			fit: { short, full },
 		});
 	}
 
