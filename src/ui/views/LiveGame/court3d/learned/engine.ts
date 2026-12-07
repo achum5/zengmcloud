@@ -35,6 +35,13 @@ import {
 	onBallClass,
 } from "./onBall.ts";
 import {
+	MATE_RIM,
+	MATE_RIM_MAX,
+	MATE_W,
+	mateClass,
+	mateFloor,
+} from "./mateRoom.ts";
+import {
 	type Nets,
 	formLogits,
 	moverLogits,
@@ -748,6 +755,10 @@ export const playLearned = (
 	const hustle = Array.from({ length: 10 }, () => hustleRng.normal());
 	// (And each man's draw on the line to the rim: onBall.ts LINE_TAB.)
 	const lineU = Array.from({ length: 10 }, () => hustleRng.normal());
+	// (Each mate's own draw for his room from the man with it: its own
+	// stream, so the rest play as they did.)
+	const mateRng = rngOf((seed ^ 0x27d4eb2f) >>> 0);
+	const mateU = Array.from({ length: 10 }, () => mateRng.normal());
 	const onShooter = r.on ?? -1;
 	const onTo = r.onTo ?? r.shooter;
 	const onAt = r.onAt;
@@ -2144,6 +2155,42 @@ export const playLearned = (
 				cB = d0 + onBallBy(rc, had, d0, vc, u + band);
 				cX = wayAt(ob, t + cH, 0);
 				cY = wayAt(ob, t + cH, 1);
+			}
+			// ROOM FOR THE MAN WITH IT (mateRoom.ts): a mate off the ball no
+			// nearer him 0.4 s on than his own share of NBA mates were - not
+			// one with somewhere to be (a screen to set, a pass coming, his
+			// shot).
+			const mtW = cfg.mateW ?? MATE_W;
+			if (
+				cH === 0 &&
+				mtW > 0 &&
+				off[i] &&
+				holder >= 0 &&
+				i !== holder &&
+				!goal &&
+				!(scrNext && scrNext.s === i) &&
+				!(scrHeld && scrHeld.s === i)
+			) {
+				const hx = gen[(t * 10 + holder) * 2]!;
+				const hy = gen[(t * 10 + holder) * 2 + 1]!;
+				const hr = Math.hypot(hx - RIM_X, hy - RIM_Y);
+				if (hr >= MATE_RIM[0]! && hr < MATE_RIM_MAX) {
+					const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+					mateU[i] =
+						keepU * mateU[i]! + Math.sqrt(1 - keepU * keepU) * mateRng.normal();
+					const fl =
+						(cfg.mateScale ?? 1) *
+						mateFloor(mateClass(hr), normalCdf(mateU[i]!));
+					// (Only if he could be inside it by then.)
+					if (Math.hypot(x0 - hx, y0 - hy) < fl + cfg.vmax * 0.4) {
+						cH = AHEAD;
+						cW = mtW;
+						cA = fl;
+						cB = Infinity;
+						cX = wayAt(holder, t + cH, 0);
+						cY = wayAt(holder, t + cH, 1);
+					}
+				}
 			}
 			// THE LINE (onBall.ts): the defender nearest the way from the man
 			// with it to the rim as far off it 0.4 s on as the nearest NBA man

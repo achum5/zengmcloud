@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1175,
+		date: "2026-12-07",
+		text: "3D games: teammates stop crowding the man with the ball. When he gets inside the arc, the other four give him room the way NBA teammates do in real tracking instead of standing a few feet behind him on his side of the floor. With the ball 8-15 ft from the rim, a teammate hanging within 8 ft of him is down from about 30% of the time to under 20%, close to the NBA's 12%, so drives and post-ups draw fewer extra defenders.",
+	},
+	{
 		n: 1174,
 		date: "2026-12-07",
 		text: "College games can auto-save replays too: League Settings > Auto-Save Replays now has a College box beside the Pro one. Pick conference tournaments, the National Tournament, the Invitational, events, feats & game winners, or any schools one by one (there's a box to find a school). Their games save a rewatchable replay just like picked pro teams' games do.",

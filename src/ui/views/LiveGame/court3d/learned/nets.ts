@@ -136,6 +136,11 @@ export type Settings = {
 	// (How hard the man on the man with it is kept to staying on him as NBA
 	// ones did - onBall.ts; ON_BALL_W if unsaid, 0 off - and his band.)
 	onBallW?: number;
+	// (How hard a mate off the ball is kept as far from the man with it as
+	// NBA mates were - mateRoom.ts; MATE_W if unsaid, 0 off - and his floor
+	// scaled, 1 if unsaid.)
+	mateW?: number;
+	mateScale?: number;
 	onBallBand?: number;
 	// (And how hard the defender nearest the way to the rim is kept to it -
 	// onBall.ts LINE_W; 0 off.)
