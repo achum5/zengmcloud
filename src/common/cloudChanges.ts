@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1150,
+		date: "2026-12-07",
+		text: 'College game recaps now read like college games: halves instead of quarters, Top 25 ranks before ranked schools ("the No. 12 Blue Herons"), records with the conference record ("15-3, 3-1 CPC"), ranked upsets, where a school sits in its conference, and in tournament games the round, region and seeds, who moves on, who\'s out and who wins it all (with the real tournament names when the league uses the Team Info file). The college Daily Schedule now has a recap of the day, a Top 25 roundup (the Recap tab on phones), a line under each of the night\'s biggest games, and Headlines.',
+	},
+	{
 		n: 1149,
 		date: "2026-12-07",
 		text: "College tournament games are now played at neutral sites with real crowds. The national tournament goes to real host cities (the opening round in Dayton, the first weekend in pro arenas near the top seeds, then the regions, and the Final Four in a football dome with 70,000), conference tournaments go to a city near their schools, and November events have their own places. Attendance goes by the round and how big and how near the two schools are. In 3D the building, floor and boards belong to the event and its city, not either school: plain wood floor, no school banners, no color-out. Each school's fans sit at their own end and behind their bench, with neutral fans in between, and the box score says where the game was played. The Final Four's dome isn't built in 3D yet, so for now it plays in a big arena.",

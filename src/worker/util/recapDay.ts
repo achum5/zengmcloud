@@ -70,6 +70,13 @@ import {
 } from "./recapBeats.ts";
 import { surnameOf } from "./recapNames.ts";
 import {
+	collegeHeadTail,
+	headName as collegeHeadName,
+	rankUpset,
+	roundWord,
+	seedUpset,
+} from "./recapCollegeText.ts";
+import {
 	byTheNumbers,
 	milestonesSection,
 	movesSection,
@@ -175,6 +182,9 @@ export type Story = {
 	comeback: number;
 	// Points the winners were getting from the books, when it was an upset.
 	dog?: number;
+	// An upset big enough to stun: a long shot by the books, a top-5 school
+	// beaten by one outside the Top 25, a seed four lines or more worse.
+	stun: boolean;
 	// The losers' man with a line that is a story of its own, and their
 	// leading scorer when the game was close enough for him to matter.
 	loserStar?: RecapPlayer;
@@ -254,6 +264,16 @@ const storyOf = (game: RecapGame): Story => {
 		!game.playoffs && isUpset(game, shape) && game.spread
 			? game.spread.points
 			: undefined;
+	// A college upset is by the poll or the bracket, whatever the line said.
+	const collegeUpset =
+		!!game.college && (rankUpset(game, shape) || seedUpset(game, shape));
+	const stun =
+		(dog ?? 0) >= 9 ||
+		(collegeUpset &&
+			((L.college?.rank !== undefined &&
+				L.college.rank <= 5 &&
+				W.college?.rank === undefined) ||
+				(W.college?.seed ?? 0) - (L.college?.seed ?? 99) >= 8));
 	const lBest = bestOf(L.players);
 	const lTop = [...L.players].sort((a, b) => b.pts - a.pts)[0];
 	// A night told by its points goes to the man with the most of them:
@@ -360,7 +380,7 @@ const storyOf = (game: RecapGame): Story => {
 						? "big"
 						: comeback >= 12
 							? "comeback"
-							: dog !== undefined
+							: dog !== undefined || collegeUpset
 								? "upset"
 								: !game.playoffs && (snappedSkid(shape) ?? 0) >= 5
 									? "snap"
@@ -398,7 +418,9 @@ const storyOf = (game: RecapGame): Story => {
 		wn: nick(W),
 		ln: nick(L),
 		score: `${W.pts}-${L.pts}${shape.ot > 0 ? ` in ${otPhrase(shape.ot)}` : ""}`,
-		header: `${nick(W)} ${W.pts}, ${nick(L)} ${L.pts}${ot}${game.shootout ? `, ${nick(W)} win shootout` : ""}`,
+		header: game.college
+			? `${collegeHeadName(W, game)} ${W.pts}, ${collegeHeadName(L, game)} ${L.pts}${ot}`
+			: `${nick(W)} ${W.pts}, ${nick(L)} ${L.pts}${ot}${game.shootout ? `, ${nick(W)} win shootout` : ""}`,
 		kind,
 		gameKind,
 		shot,
@@ -406,6 +428,7 @@ const storyOf = (game: RecapGame): Story => {
 		...decisiveRuns(game, shape),
 		comeback,
 		dog,
+		stun,
 		loserStar,
 		loserLead,
 		outplayed,
@@ -580,15 +603,16 @@ const howWon = (s: Story, rng: Rng): string | undefined => {
 	const q = sh.bigRun;
 	const quarterBigger =
 		!!q && !!b && q.margin >= b.pts - b.opp + 5 && q.period === b.period;
-	if (b && b.period <= 4 && !quarterBigger) {
+	const reg = sh.regPeriods;
+	if (b && b.period <= reg && !quarterBigger) {
 		const when =
 			b.period === b.endPeriod
-				? ` in the ${ordinal(b.period)} quarter`
-				: b.endPeriod === b.period + 1 && b.period < 4
-					? ` spanning the ${ordinal(b.period)} and ${ordinal(b.endPeriod)} quarters`
+				? ` in the ${ordinal(b.period)} ${reg === 2 ? "half" : "quarter"}`
+				: b.endPeriod === b.period + 1 && b.period < reg
+					? ` spanning the ${ordinal(b.period)} and ${ordinal(b.endPeriod)} ${reg === 2 ? "halves" : "quarters"}`
 					: "";
 		const run = `${aFigure(`${b.pts}-${b.opp}`)} run${when}`;
-		return b.period <= 2
+		return b.period <= reg / 2
 			? pick(
 					rng,
 					[`took control with ${run}`, `took over with ${run}`],
@@ -603,11 +627,11 @@ const howWon = (s: Story, rng: Rng): string | undefined => {
 	const r = sh.bigRun;
 	const role = bigQuarterRole(sh);
 	const quarter = r
-		? `${aFigure(`${r.wpts}-${r.lpts}`)} ${ordinal(r.period)} quarter`
+		? `${aFigure(`${r.wpts}-${r.lpts}`)} ${ordinal(r.period)} ${reg === 2 ? "half" : "quarter"}`
 		: "";
 	if (r && role === "broke" && r.margin >= 9 && sh.margin >= 8) {
 		// A first or second quarter builds a lead; a later one pulls away.
-		return r.period <= 2
+		return r.period <= reg / 2
 			? pick(
 					rng,
 					[
@@ -895,8 +919,21 @@ const seedsOf = (s: Story): { w: string; l: string } | undefined => {
 	};
 };
 
+// A college game's schools as its headline names them, rank or seed in
+// front: "No. 12 Blue Herons", "No. 3 seed Seahawks".
+const collegeHeads = (s: Story): { w: string; l: string } | undefined => {
+	const w = collegeHeadName(s.W, s.game);
+	const l = collegeHeadName(s.L, s.game);
+	// Two 16 seeds in an opening game: the seeds say nothing.
+	const sameSeed =
+		s.W.college?.seed !== undefined &&
+		s.W.college.seed === s.L.college?.seed &&
+		w.endsWith(` seed ${s.wn}`);
+	return sameSeed || (w === s.wn && l === s.ln) ? undefined : { w, l };
+};
+
 const headlineOf = (s: Story, rng: Rng, themes: Theme[] = []): string => {
-	const seeds = seedsOf(s);
+	const seeds = s.game.college ? collegeHeads(s) : seedsOf(s);
 	const W = seeds?.w ?? s.wn;
 	const L = seeds?.l ?? s.ln;
 	const sc = headScore(s);
@@ -910,7 +947,26 @@ const headlineOf = (s: Story, rng: Rng, themes: Theme[] = []): string => {
 	// Whole names here; `surnamesIn` makes them a headline's.
 	const nm = (name: string) => name;
 	const options: string[] = [];
-	switch (s.kind) {
+	// A college tournament game that won it, or reached a late round: "No. 2
+	// seed Seahawks beat Owls 70-64, reach Final Four".
+	const tail = s.kind === "tie" ? undefined : collegeHeadTail(s.game);
+	if (tail) {
+		options.push(
+			`${W} beat ${L} ${sc} to ${tail}`,
+			`${W} top ${L} ${sc}, ${tail}`,
+			...(s.shot
+				? [
+						`${poss(nm(s.shot.name))} ${headShot(s.shot.shot)} lifts ${W} past ${L}, ${tail}`,
+					]
+				: []),
+			...(star && star.pts >= 25
+				? [`${nm(star.name)} scores ${star.pts}, ${W} ${tail}`]
+				: []),
+		);
+	}
+	switch (tail ? "tail" : s.kind) {
+		case "tail":
+			break;
 		case "title": {
 			const games = ser ? ser.wAfter + ser.lAfter : 0;
 			options.push(
@@ -1086,7 +1142,7 @@ const headlineOf = (s: Story, rng: Rng, themes: Theme[] = []): string => {
 			options.push(
 				`${Wt} upset ${Lt} ${sc}`,
 				`${Wt} knock off ${Lt} ${sc}`,
-				...(s.dog! >= 9 ? [`${Wt} stun ${Lt} ${sc}`] : []),
+				...(s.stun ? [`${Wt} stun ${Lt} ${sc}`] : []),
 				...(star && star.pts >= 25
 					? [`${nm(star.name)} scores ${star.pts}, ${Wt} upset ${Lt} ${sc}`]
 					: star && star.pts >= 18
@@ -1606,14 +1662,23 @@ const ledeSentence = (s: Story, rng: Rng, night = ""): string => {
 		case "upset":
 			return pick(
 				rng,
-				[
-					`${cap(w)} upset ${l} ${score} as ${s.dog}-point underdogs${by}.`,
-					...(star
-						? [
-								`${star.name} ${did(star, rng)}, and ${w}, ${s.dog}-point underdogs, beat ${l} ${score}.`,
-							]
-						: []),
-				],
+				s.dog === undefined
+					? [
+							`${cap(w)} ${s.stun ? "stunned" : "upset"} ${l} ${score}${by}.`,
+							...(star
+								? [
+										`${star.name} ${did(star, rng)}, and ${w} ${s.stun ? "stunned" : "upset"} ${l} ${score}.`,
+									]
+								: []),
+						]
+					: [
+							`${cap(w)} upset ${l} ${score} as ${s.dog}-point underdogs${by}.`,
+							...(star
+								? [
+										`${star.name} ${did(star, rng)}, and ${w}, ${s.dog}-point underdogs, beat ${l} ${score}.`,
+									]
+								: []),
+						],
 				"day:lede:upset",
 			);
 		case "snap":
@@ -1940,6 +2005,14 @@ const itemShapes = (s: Story, rng: Rng): Shaped[] => {
 					: []),
 			];
 		case "upset":
+			if (s.dog === undefined) {
+				return [
+					sx(
+						"dogs",
+						`${W} pulled the upset${star ? ` behind ${poss(star.name)} ${lineOf(star)}` : ""}.`,
+					),
+				];
+			}
 			return [
 				sx(
 					"dogs",
@@ -2075,6 +2148,23 @@ const contextParts = (
 	const W = cap(w);
 	const L = cap(l);
 	const sr = s.series;
+	// A college tournament's: a title won, a late round reached.
+	const ct = s.game.college?.tourney;
+	if (ct && !ct.placing) {
+		if (ct.fromLast === 0) {
+			const what = ct.kind === "ncaa" ? ct.round : ct.name;
+			if (!told.includes(what)) {
+				push(`${W} won the ${what}.`);
+			}
+		} else if (ct.kind === "ncaa" && ct.fromLast <= 3 && ct.nextRound) {
+			const next = roundWord(ct.nextRound);
+			if (!told.includes(next)) {
+				push(`${W} advanced to the ${next}.`);
+			}
+		} else if (ct.fromLast === 1 && ct.kind !== "ncaa") {
+			push(`${W} advanced to the ${ct.name} championship game.`);
+		}
+	}
 	if (sr) {
 		if (s.kind === "title") {
 			if (!/champion/.test(told)) {
@@ -2293,10 +2383,10 @@ const hurtSentence = (
 		const whose = told.includes(first.p.name)
 			? ""
 			: `${cap(poss(theNick(first.t)))} `;
-		return `${whose}${first.p.name} ${hurtInGame(first.p.injury!.type)} and is expected to miss ${gamesOut(first.n, first.left, playoffs)}.`;
+		return `${whose}${first.p.name} ${hurtInGame(first.p.injury!.type)} and is expected to miss ${gamesOut(first.n, first.left, playoffs, !!first.t.college)}.`;
 	}
 	const each = mates.map((h) => {
-		const out = gamesOut(h.n, h.left, playoffs)
+		const out = gamesOut(h.n, h.left, playoffs, !!h.t.college)
 			.replace(/^the rest of the (?:regular )?season$/, "for the season")
 			.replace(/^the rest of the playoffs$/, "for the playoffs")
 			.replace(/^the next game$/, "for the next game");
@@ -2309,7 +2399,7 @@ const hurtSentence = (
 // "they" the second time, when the first named no other club: "Corey Vance
 // scored 49 points for the Spurs. They were 10-point underdogs."
 const theyNext = (sentences: string[], clubs: string[]): string => {
-	const parts = sentences.join(" ").split(/(?<=\.) (?=[A-Z])/);
+	const parts = sentences.join(" ").split(/(?<=\.)(?<!\bNo\.) (?=[A-Z])/);
 	for (let i = 1; i < parts.length; i++) {
 		const before = parts[i - 1]!;
 		for (const club of clubs) {
@@ -2491,7 +2581,7 @@ const headClause = (
 				: `${W} rally from ${s.comeback} down to beat ${L}`;
 			break;
 		case "upset":
-			result = `${W} ${s.dog! >= 9 ? "stun" : "upset"} ${L}`;
+			result = `${W} ${s.stun ? "stun" : "upset"} ${L}`;
 			break;
 		case "snap":
 			result = `${W} snap ${s.skid}-game skid`;
@@ -3035,7 +3125,13 @@ export const writeDayRecap = (input: AutoDayRecapInput, rng: Rng): string => {
 	const intro = themeText && !themeInLede ? themeText : undefined;
 	if (items.length > 0) {
 		paragraphs.push(
-			[`### Around the league`, ...(intro ? [intro] : []), ...items].join("\n"),
+			[
+				games.some((g) => g.college)
+					? "### Around the country"
+					: "### Around the league",
+				...(intro ? [intro] : []),
+				...items,
+			].join("\n"),
 		);
 	}
 

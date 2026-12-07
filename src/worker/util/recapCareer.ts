@@ -340,7 +340,11 @@ export const stretchOf = (
 	}
 	for (const s of schedule) {
 		if (s.homeTid === tid || s.awayTid === tid) {
-			stops.push({ gid: s.gid, day: s.day, home: s.homeTid === tid });
+			stops.push({
+				gid: s.gid,
+				day: s.day,
+				home: s.neutralSite ? undefined : s.homeTid === tid,
+			});
 		}
 	}
 	stops.sort((a, b) => a.day - b.day || a.gid - b.gid);

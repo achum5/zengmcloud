@@ -19,9 +19,24 @@ import { getPlayoffsByConf } from "../core/season/getPlayoffsByConf.ts";
 import type { GameFlow } from "../../common/gameFlow.ts";
 import type { Game, GamesOut } from "../../common/types.ts";
 import { idb } from "../db/index.ts";
-import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import {
+	isCollegeGid,
+	isSchoolTid,
+	schoolTid as schoolTidOf,
+	sidOfTid,
+} from "../../common/college.ts";
 import { schoolLocation } from "../../common/collegeTowns.ts";
 import { townDateline } from "./townDateline.ts";
+import { getSchoolGames } from "../core/collegeLevel/read.ts";
+import { withCollegeDayTags } from "./recapCollegeText.ts";
+import {
+	classYearOf,
+	makeCollegeRecapContext,
+	transferredFrom,
+	type RecapClassYear,
+	type RecapCollegeGame,
+	type RecapCollegeTeam,
+} from "./recapCollege.ts";
 import {
 	addTotals,
 	boxTotals,
@@ -135,6 +150,10 @@ export type RecapPlayer = {
 	// scoring): his age this season, and whether it is his first.
 	age?: number;
 	rookie?: boolean;
+	// A college player's class this season, and the school he transferred
+	// from in his first season after it (see recapCollege.ts).
+	classYear?: RecapClassYear;
+	transferFrom?: { region: string; name: string };
 	// Also for them: his career before tonight (regular season, when the
 	// league holds all of it), where he was drafted (first two seasons), his
 	// first game for this club after another, and his first against the club
@@ -266,6 +285,8 @@ export type RecapTeam = {
 		date?: string;
 		daysAway: number;
 		home: boolean;
+		// At a neutral site (a college event or tournament).
+		neutral?: true;
 		oppTid: number;
 		oppName: string;
 		oppAbbrev: string;
@@ -296,6 +317,9 @@ export type RecapTeam = {
 	// What the night settled in the race: a clinch, an elimination, the
 	// first team to a win total.
 	race?: StandingsNews;
+	// A school's: its rank, conference record and standing, seed (see
+	// recapCollege.ts).
+	college?: RecapCollegeTeam;
 };
 
 // A playoff series' state for context (bracket entry the game belongs to).
@@ -372,6 +396,11 @@ export type RecapGame = {
 	// city, where it has one (a college tournament's, collegeLevel/sites.ts).
 	neutral?: true;
 	siteDateline?: string;
+	// A college game's: its kind, and the tournament or event it is in (see
+	// recapCollege.ts). The engine reads a college game as a regular-season
+	// one (its postseason counts in its record and its season), and says the
+	// rest from this.
+	college?: RecapCollegeGame;
 	// The regular season's length in games, so an injury that outlasts it is
 	// "the rest of the season" and not "about 175 games".
 	seasonGames?: number;
@@ -1581,8 +1610,27 @@ export const getDayGamesForRecap = async ({
 // skipped to avoid the per-player lookups they'd cost.
 // (`games`: the season's games to go by when not the pro league's - a
 // college game's, its two schools' games, saved as pro games.)
-const createAutoRecapContext = async (season: number, games?: Game[]) => {
-	const allGames = games ?? (await idb.merged.games.getAll({ season }));
+// (`college`: the games are a college season's - schools, a postseason that
+// counts in each school's record and season, read here as regular-season
+// games and told as tournament games from their `college` part.)
+const createAutoRecapContext = async (
+	season: number,
+	games?: Game[],
+	college = false,
+) => {
+	const allGames = college
+		? (games ?? []).map((game) => {
+				if (!game.playoffs) {
+					return game;
+				}
+				const copy = { ...game };
+				delete copy.playoffs;
+				return copy;
+			})
+		: (games ?? (await idb.merged.games.getAll({ season })));
+	const collegeContext = college
+		? await makeCollegeRecapContext(season, allGames as any)
+		: undefined;
 
 	const allStars = await idb.merged.allStars.get(season);
 	const isAllStarGame = (game: { teams: { tid: number }[] }): boolean =>
@@ -1820,9 +1868,13 @@ const createAutoRecapContext = async (season: number, games?: Game[]) => {
 	// are read once per player.
 	let scheduleRows: ContextScheduleRow[] = [];
 	try {
-		scheduleRows = ((await idb.cache.schedule.getAll()) as any[]).filter(
-			(row) => typeof row?.day === "number",
-		);
+		scheduleRows = (
+			(college
+				? season === g.get("season")
+					? await idb.cache.collegeSchedule()
+					: []
+				: await idb.cache.schedule.getAll()) as any[]
+		).filter((row) => typeof row?.day === "number");
 	} catch {
 		scheduleRows = [];
 	}
@@ -1969,6 +2021,21 @@ const createAutoRecapContext = async (season: number, games?: Game[]) => {
 		}
 	};
 
+	// A school's season in games: those played and those still on its
+	// schedule (the longer of the two schools').
+	const collegeSeasonGames = (teams: RecapTeam[]) => {
+		let most = 0;
+		for (const t of teams) {
+			const n =
+				teamGamesOf(t.tid).filter((x) => x.won && x.lost).length +
+				scheduleRows.filter(
+					(row) => row.homeTid === t.tid || row.awayTid === t.tid,
+				).length;
+			most = Math.max(most, n);
+		}
+		return most > 0 ? most : undefined;
+	};
+
 	const buildRecapGame = async (
 		game: any,
 		effectiveDay: number,
@@ -2070,6 +2137,22 @@ const createAutoRecapContext = async (season: number, games?: Game[]) => {
 						}
 						if (!playoffs && !allStar) {
 							await addCareer(base, full, t.tid, game);
+						}
+						if (college) {
+							const year = classYearOf(full, season);
+							if (year) {
+								base.classYear = year;
+							}
+							const from = transferredFrom(full, season);
+							if (from !== undefined) {
+								const fromInfo = await teamInfo(schoolTidOf(from));
+								if (fromInfo) {
+									base.transferFrom = {
+										region: fromInfo.region,
+										name: fromInfo.name,
+									};
+								}
+							}
 						}
 					}
 					if (playoffs) {
@@ -2196,11 +2279,13 @@ const createAutoRecapContext = async (season: number, games?: Game[]) => {
 					if (stretch) {
 						team.stretch = stretch;
 					}
-					const race = await raceOf(team.tid, day2);
+					const race = college ? undefined : await raceOf(team.tid, day2);
 					if (race) {
 						team.race = race;
 					}
-					const after = standingOf(await standingsOn(day2), team.tid);
+					const after = college
+						? undefined
+						: standingOf(await standingsOn(day2), team.tid);
 					if (after) {
 						const before = standingOf(await standingsOn(day2 - 1), team.tid);
 						team.standing = {
@@ -2244,6 +2329,28 @@ const createAutoRecapContext = async (season: number, games?: Game[]) => {
 				t.titleHistory = await titleHistoryFor(t.tid, season);
 			}
 		}
+		// A college game's rank, conference, standing and tournament.
+		const collegeInfo = await collegeContext?.build(game);
+		if (collegeInfo) {
+			for (const [i, t] of teams.entries()) {
+				const c = collegeInfo.teams[i];
+				if (c && Object.keys(c).length > 0) {
+					t.college = c;
+				}
+			}
+			// Two Tigers: each by its school, "the Starkville Tigers".
+			if (
+				teams.length === 2 &&
+				teams[0]!.name &&
+				teams[0]!.name === teams[1]!.name
+			) {
+				for (const t of teams) {
+					if (t.region) {
+						t.name = `${t.region} ${t.name}`;
+					}
+				}
+			}
+		}
 		return {
 			gid: game.gid,
 			day: game.day ?? effectiveDay,
@@ -2267,7 +2374,12 @@ const createAutoRecapContext = async (season: number, games?: Game[]) => {
 			...(game.site
 				? { siteDateline: townDateline(game.site.city, game.site.state ?? "") }
 				: {}),
-			seasonGames: allStar ? undefined : g.get("numGames"),
+			seasonGames: allStar
+				? undefined
+				: college
+					? collegeSeasonGames(teams)
+					: g.get("numGames"),
+			...(collegeInfo ? { college: collegeInfo.game } : {}),
 			allStar: allStar ? allStarPayload() : undefined,
 			...(g.get("gender") === "female" ? { gender: "female" as const } : {}),
 		};
@@ -2480,6 +2592,99 @@ export const getAutoRecapsForDay = async ({
 	return { notes, dayRecap, games, standings };
 };
 
+// A COLLEGE NIGHT'S RECAPS: a note under the card of each game it picks
+// (the user's school's and every game with a Top 25 team - a night has a
+// hundred and more, every school's), and the night told as a Top 25
+// roundup of them. Read from the picked schools' own seasons, not the
+// whole college season.
+export const getAutoRecapsForCollegeDay = async ({
+	season,
+	gids,
+}: {
+	season: number;
+	gids: number[];
+}): Promise<{
+	notes: Record<number, string>;
+	dayRecap: string;
+	games: RecapGame[];
+}> => {
+	if (__SPORT !== "basketball" || gids.length === 0) {
+		return { notes: {}, dayRecap: "", games: [] };
+	}
+	const wanted = new Set(gids);
+	const seasonGames = new Map<number, Game>();
+	const picked: Game[] = [];
+	const read = new Set<number>();
+	for (const gid of gids) {
+		const game =
+			(await idb.cache.games.get(gid)) ?? (await idb.league.get("games", gid));
+		if (!game || !game.won || !game.lost) {
+			continue;
+		}
+		for (const t of game.teams) {
+			if (!isSchoolTid(t.tid) || read.has(t.tid)) {
+				continue;
+			}
+			read.add(t.tid);
+			for (const x of await getSchoolGames(sidOfTid(t.tid), season)) {
+				seasonGames.set(x.gid, x as unknown as Game);
+			}
+		}
+		picked.push(game);
+	}
+	if (picked.length === 0) {
+		return { notes: {}, dayRecap: "", games: [] };
+	}
+	const ctx = await createAutoRecapContext(
+		season,
+		[...seasonGames.values()],
+		true,
+	);
+	const games: RecapGame[] = [];
+	for (const game of ctx.allGames
+		.filter((x) => wanted.has(x.gid) && x.won && x.lost)
+		.sort((a, b) => a.gid - b.gid)) {
+		games.push(await ctx.buildRecapGame(game, game.day ?? 0));
+	}
+	const notes: Record<number, string> = {};
+	beginRecapBatch();
+	try {
+		for (const recapGame of games) {
+			notes[recapGame.gid] = getAutoRecap(recapGame, { wire: true });
+		}
+	} finally {
+		endRecapBatch();
+	}
+	// The night together: two Wildcats on it are each their school's.
+	const night = structuredClone(games);
+	const byNick = new Map<string, Set<number>>();
+	for (const game of night) {
+		for (const t of game.teams) {
+			const set = byNick.get(t.name) ?? new Set<number>();
+			set.add(t.tid);
+			byNick.set(t.name, set);
+		}
+	}
+	for (const game of night) {
+		for (const t of game.teams) {
+			if ((byNick.get(t.name)?.size ?? 0) > 1 && t.region) {
+				t.name = `${t.region} ${t.name}`;
+			}
+		}
+	}
+	const day = games[0]!.day;
+	const dayRecap = withCollegeDayTags(
+		getAutoDayRecap({
+			season,
+			day,
+			playoffs: false,
+			games: night,
+		}),
+		night,
+	);
+	return { notes, dayRecap, games };
+};
+
 // The auto recap for a single completed game, for the box score page.
 export const getAutoRecapForGid = async ({
 	season,
@@ -2493,7 +2698,11 @@ export const getAutoRecapForGid = async ({
 	if (__SPORT !== "basketball") {
 		return undefined;
 	}
-	const ctx = await createAutoRecapContext(season, games);
+	const ctx = await createAutoRecapContext(
+		season,
+		games,
+		games !== undefined && isCollegeGid(gid),
+	);
 	const game = ctx.allGames.find((g2) => g2.gid === gid && g2.won && g2.lost);
 	if (!game) {
 		return undefined;

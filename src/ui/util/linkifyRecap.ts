@@ -253,7 +253,9 @@ const escapeRegex = (s: string): string =>
 export const splitSentences = (
 	text: string,
 ): { text: string; boundary: boolean }[] => {
-	const parts = text.split(/(\s*·\s*|(?<=[!.?])\s+(?=[\d"'(*A-Z[_\uE000]))/);
+	const parts = text.split(
+		/(\s*·\s*|(?<=[!.?])(?<!\bNo\.)\s+(?=[\d"'(*A-Z[_\uE000]))/,
+	);
 	const out: { text: string; boundary: boolean }[] = [];
 	for (const [i, part] of parts.entries()) {
 		if (part !== undefined && part !== "") {

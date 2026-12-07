@@ -34,7 +34,7 @@ import {
 	numWord,
 	ordinal,
 	pick,
-	placeName,
+	placeOf,
 	pickByDay,
 	plural,
 	poss,
@@ -353,7 +353,7 @@ export const homeRoadBeat = (
 	ctx: BeatContext,
 	rng: Rng,
 ): string | undefined => {
-	if (ctx.game.playoffs) {
+	if (ctx.game.playoffs || ctx.game.neutral) {
 		return undefined;
 	}
 	// A record has already been given ("improved to 30-8"); a venue record on
@@ -539,7 +539,7 @@ export const playerCountBeat = (
 	// The streak beat has already put his run of big games on the page.
 	if (
 		written
-			.split(/(?<=[!.?])\s+/)
+			.split(/(?<=[!.?])(?<!\bNo\.)\s+/)
 			.some(
 				(s) => s.includes(p.name) && /-plus|or more|straight|in a row/.test(s),
 			)
@@ -669,7 +669,7 @@ export const foldSeasonHigh = (
 	);
 	for (const texts of paragraphs) {
 		for (let i = 0; i < texts.length; i++) {
-			const sentences = texts[i]!.split(/(?<=[!.?])\s+/);
+			const sentences = texts[i]!.split(/(?<=[!.?])(?<!\bNo\.)\s+/);
 			for (let j = 0; j < sentences.length; j++) {
 				const s = sentences[j]!;
 				const at = s.indexOf(p.name);
@@ -715,7 +715,7 @@ export const playerHighBeat = (
 	written = "",
 ): string | undefined => {
 	const scoringTold = written
-		.split(/(?<=[!.?])\s+/)
+		.split(/(?<=[!.?])(?<!\bNo\.)\s+/)
 		.some(
 			(sentence) =>
 				sentence.includes(p.name) &&
@@ -1059,7 +1059,7 @@ const nextPlayoffGame = (ctx: BeatContext, rng: Rng): string | undefined => {
 	const gameNo = ser.homeWon + ser.awayWon + 2;
 	const host = next.home ? ctx.winner : ctx.loser;
 	// "Game 2 in Golden State" is not a place; "at the Warriors' place" is.
-	const city = placeName(host.region);
+	const city = placeOf(host);
 	const where = city ? ` in ${city}` : ` at ${poss(theNick(host))} place`;
 	const hostNick = theNick(host);
 	// The stakes sentence already named the game - "Nothing short of four
@@ -1153,8 +1153,8 @@ export const nextGameBeat = (
 			[
 				`The two go again next, with ${host} at home.`,
 				`The two meet again in the next game, ${host} hosting.`,
-				placeName(hostTeam.region)
-					? `The teams meet again next, in ${placeName(hostTeam.region)!}.`
+				placeOf(hostTeam)
+					? `The teams meet again next, in ${placeOf(hostTeam)!}.`
 					: `The teams meet again next, at ${poss(host)} place.`,
 			],
 			"nextGameRematch",
@@ -1842,6 +1842,10 @@ export const dayNextSlate = (
 	rng: Rng,
 ): string | undefined => {
 	type Fixture = { home: RecapTeam; awayName: string; weight: number };
+	// (Not a college night's: a hundred games follow it, not these schools'.)
+	if (ctx.games.some((game) => game.college)) {
+		return undefined;
+	}
 	const fixtures: Fixture[] = [];
 	for (const game of realGames(ctx.games)) {
 		if (game.playoffs) {

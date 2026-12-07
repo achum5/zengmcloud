@@ -713,7 +713,7 @@ export const milestonesSection = (
 	games: RecapGame[],
 	said: string,
 ): string | undefined => {
-	const sentences = said.split(/(?<=[!.?])\s+/);
+	const sentences = said.split(/(?<=[!.?])(?<!\bNo\.)\s+/);
 	const toldOf = (p: RecapPlayer) =>
 		CAREER_TOLD.test(sentences.filter((s) => s.includes(p.name)).join(" "));
 	const marks: Mark[] = [];
@@ -806,7 +806,7 @@ export const movesSection = (
 	said: string,
 	rng: Rng,
 ): string | undefined => {
-	const sentences = said.split(/(?<=[!.?])\s+/);
+	const sentences = said.split(/(?<=[!.?])(?<!\bNo\.)\s+/);
 	const out: { text: string; weight: number }[] = [];
 	for (const g of games) {
 		if (g.allStar) {

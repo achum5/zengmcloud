@@ -311,9 +311,9 @@ export const cityReferences = (
 	const rng = rngFromSeed(seed);
 	const { head, body } = splitHead(text);
 	// The opening sentence is the wire lede, nickname and record and all.
-	const ledeEnd = body.split(/(?<=[!.?])\s+(?=[A-Z])/)[0]!.length;
+	const ledeEnd = body.split(/(?<=[!.?])(?<!\bNo\.)\s+(?=[A-Z])/)[0]!.length;
 	const sentenceOf = (text: string, at: number) =>
-		text.slice(0, at).split(/(?<=[!.?])\s+(?=[A-Z])/).length;
+		text.slice(0, at).split(/(?<=[!.?])(?<!\bNo\.)\s+(?=[A-Z])/).length;
 	const used = new Set<number>();
 	let out = body;
 	for (const t of teams) {
@@ -364,7 +364,7 @@ export const cityReferences = (
 			// Nor beside one that names the city already: "Game 6 is
 			// win-or-go-home for Oklahoma City. The series shifts to Oklahoma
 			// City."
-			const sentences = out.split(/(?<=[!.?])\s+(?=[A-Z])/);
+			const sentences = out.split(/(?<=[!.?])(?<!\bNo\.)\s+(?=[A-Z])/);
 			const near = [sentence - 1, sentence, sentence + 1].some(
 				(n) =>
 					used.has(n) || (sentences[n - 1] ?? "").includes(t.region.trim()),

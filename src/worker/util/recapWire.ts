@@ -28,6 +28,7 @@ import type {
 	RecapTeam,
 } from "./getDayGamesForRecap.ts";
 import { countSpan, highScopes } from "./recapContext.ts";
+import { roundWord } from "./recapCollegeText.ts";
 import { shotName } from "./recapFinish.ts";
 import {
 	careerHighOf,
@@ -48,6 +49,7 @@ import {
 	ordinal,
 	pick,
 	placeName,
+	placeOf,
 	poss,
 	rngFromSeed,
 } from "./recapText.ts";
@@ -235,7 +237,7 @@ const pctOf = (made: number, att: number): string =>
 const esc = (s: string) => s.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`);
 
 const sentencesOf = (text: string): string[] =>
-	text.split(/(?<=[!.?])\s+(?=["A-Z])/);
+	text.split(/(?<=[!.?])(?<!\bNo\.)\s+(?=["A-Z])/);
 
 // The sentences of the story about a team: its nickname or its city.
 const aboutTeam = (story: string, t: RecapTeam): string =>
@@ -1021,7 +1023,7 @@ const takeawayOf = (
 
 const quarterName = (period: number, regPeriods: number): string =>
 	period <= regPeriods
-		? `${ordinal(period)} quarter`
+		? `${ordinal(period)} ${regPeriods === 4 ? "quarter" : regPeriods === 2 ? "half" : "period"}`
 		: period === regPeriods + 1
 			? "overtime"
 			: `${ordinal(period - regPeriods)} overtime`;
@@ -1110,7 +1112,7 @@ const keyMomentOf = (
 		r.period === r.endPeriod
 			? inQuarter(r.period, reg)
 			: r.endPeriod <= reg
-				? `spanning the ${ordinal(r.period)} and ${ordinal(r.endPeriod)} quarters`
+				? `spanning the ${ordinal(r.period)} and ${ordinal(r.endPeriod)} ${reg === 2 ? "halves" : "quarters"}`
 				: `spanning the ${quarterName(r.period, reg)} and ${quarterName(r.endPeriod, reg)}`;
 	// A run that took a game in the balance and made it a lead: where it
 	// stood, the run, where it left it. (Never "in the first quarter turned
@@ -1386,8 +1388,12 @@ const upNextOf = (game: RecapGame, shape: Shape): string[] => {
 		l.oppTid === shape.winner.tid
 	) {
 		const host = w.home ? shape.winner : shape.loser;
-		const city = placeName(host.region);
-		const at = city ? ` in ${city}` : `, at ${poss(`the ${host.name}`)} place`;
+		const city = placeOf(host);
+		const at = w.neutral
+			? ""
+			: city
+				? ` in ${city}`
+				: `, at ${poss(`the ${host.name}`)} place`;
 		if (game.series) {
 			const s = game.series;
 			return [`Game ${s.homeWon + s.awayWon + 2} is${on(w.date)}${at}.`];
@@ -1401,12 +1407,42 @@ const upNextOf = (game: RecapGame, shape: Shape): string[] => {
 		if (!n.oppName) {
 			return undefined;
 		}
+		// A school by its school and nickname: many are Tigers.
 		const opp =
-			n.oppRegion && placeName(n.oppRegion)
+			n.oppRegion && (game.college || placeName(n.oppRegion))
 				? `the ${n.oppRegion} ${n.oppName}`
 				: `the ${n.oppName}`;
-		return `${t.name}: ${n.home ? "Host" : "Visit"} ${opp}${on(n.date)}.`;
+		const verb = n.neutral ? "Play" : n.home ? "Host" : "Visit";
+		return `${t.name}: ${verb} ${opp}${on(n.date)}.`;
 	};
+	// A college tournament: the winner's next round, when the bracket knows
+	// it; a loser out of a bracket with no game for it has none.
+	const tourney = game.college?.tourney;
+	if (tourney && !tourney.placing) {
+		const out: string[] = [];
+		const next = tourney.next;
+		if (tourney.fromLast > 0 && tourney.nextRound && next) {
+			const who =
+				"name" in next
+					? next.name
+					: `the winner of ${next.either[0]} and ${next.either[1]}`;
+			out.push(
+				`${shape.winner.name}: ${"name" in next ? "Face" : "Play"} ${who} in the ${roundWord(tourney.nextRound)}${on(w?.date)}.`,
+			);
+		} else if (w) {
+			const text = line(shape.winner, w);
+			if (text) {
+				out.push(text);
+			}
+		}
+		if (l && tourney.kind !== "ncaa" && tourney.kind !== "nit") {
+			const text = line(shape.loser, l);
+			if (text) {
+				out.push(text);
+			}
+		}
+		return out;
+	}
 	return [
 		...(w ? [line(shape.winner, w)] : []),
 		...(l ? [line(shape.loser, l)] : []),

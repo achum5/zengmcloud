@@ -67,7 +67,7 @@ import {
 	naturalList,
 	pick,
 	pickKeyed,
-	placeName,
+	placeOf,
 	plural,
 	poss,
 	statPhrase,
@@ -613,6 +613,15 @@ const starBits = (
 	} else if (star.rookie && star.pts >= 20 && rng() < 0.5) {
 		subject = `Rookie ${star.name}`;
 	} else if (
+		// A college man's class, as a college lede puts it: "Freshman Jalen
+		// Green". (Only the first and last of the five years: a junior is no
+		// news.)
+		(star.classYear === "freshman" || star.classYear === "senior") &&
+		star.pts >= 20 &&
+		rng() < 0.4
+	) {
+		subject = `${cap(star.classYear)} ${star.name}`;
+	} else if (
 		star.age !== undefined &&
 		star.age >= 34 &&
 		star.pts >= 24 &&
@@ -644,9 +653,11 @@ const starBits = (
 		// 36-year-old Vince Carter".
 		named: subject.startsWith("Rookie ")
 			? `rookie ${star.name}`
-			: subject === `${star.name}, ${star.age},`
-				? `${star.age}-year-old ${star.name}`
-				: star.name,
+			: /^(?:Freshman|Senior) /.test(subject)
+				? `${subject.charAt(0).toLowerCase()}${subject.slice(1)}`
+				: subject === `${star.name}, ${star.age},`
+					? `${star.age}-year-old ${star.name}`
+					: star.name,
 	};
 };
 
@@ -719,6 +730,12 @@ const predicates = (input: StoryInput, f: Facts): Predicate[] => {
 	const theWin = headline.spentScore
 		? "the win"
 		: `${aFigure(scoreTag(shape))} win`;
+	// "on the way to their fourth straight win", never "on the way to the
+	// win for their fourth straight win".
+	const toWin =
+		theWin === "the win" && /^ for their /.test(where)
+			? where.slice(5)
+			: `${theWin}${where}`;
 	const out: Predicate[] = [];
 	const add = (p: Predicate) => {
 		if (!(p.noun && stakes)) {
@@ -971,7 +988,7 @@ const predicates = (input: StoryInput, f: Facts): Predicate[] => {
 			tell,
 		});
 		add({
-			text: `outscored ${L} ${r.wpts}-${r.lpts} ${inP(f, r.period)} on the way to ${theWin}${where}`,
+			text: `outscored ${L} ${r.wpts}-${r.lpts} ${inP(f, r.period)} on the way to ${toWin}`,
 			noun: true,
 			tell,
 		});
@@ -1009,7 +1026,7 @@ const predicates = (input: StoryInput, f: Facts): Predicate[] => {
 			tell,
 		});
 		add({
-			text: `outscored ${L} ${a}-${b} in the fourth quarter on the way to ${theWin}${where}`,
+			text: `outscored ${L} ${a}-${b} in the fourth quarter on the way to ${toWin}`,
 			noun: true,
 			tell,
 		});
@@ -1040,7 +1057,7 @@ const predicates = (input: StoryInput, f: Facts): Predicate[] => {
 			});
 		} else if (f.mh <= 4 && sa - sb >= 10) {
 			add({
-				text: `outscored ${L} ${sa}-${sb} after halftime on the way to ${theWin}${where}`,
+				text: `outscored ${L} ${sa}-${sb} after halftime on the way to ${toWin}`,
 				noun: true,
 				tell: (t) => {
 					t.secondHalf = true;
@@ -1066,7 +1083,7 @@ const predicates = (input: StoryInput, f: Facts): Predicate[] => {
 	// Where it was won, when nothing else is in the way.
 	if (!game.playoffs && where === "" && tail.text === "") {
 		const winnerHome = game.teams[0].tid === shape.winner.tid;
-		const place = placeName(shape.loser.region);
+		const place = placeOf(shape.loser);
 		if (winnerHome) {
 			add({
 				text: `${beat()} the visiting ${nick(shape.loser)}${sc}`,

@@ -682,6 +682,14 @@ export const placeName = (region: string | undefined): string | undefined => {
 		: undefined;
 };
 
+// Where a team plays at home, as a game is played IN it: a club's city, a
+// school's town ("in Durham") - a school's region is its name, no place.
+export const placeOf = (t: {
+	region?: string;
+	college?: { town?: string };
+	tid?: number;
+}): string | undefined => (t.college ? t.college.town : placeName(t.region));
+
 // Possessive that reads right for plural team nicknames ("the Kings'", "the
 // 76ers'") and singular names ("Kobe Bryant's").
 export const poss = (s: string): string =>

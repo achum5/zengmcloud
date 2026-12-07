@@ -13,6 +13,7 @@ import {
 } from "./schedule.ts";
 import {
 	computeStandingsAsOf,
+	getAutoRecapsForCollegeDay,
 	getAutoRecapsForDay,
 	type RecapDayStandings,
 	type RecapGame,
@@ -72,9 +73,14 @@ import type { Game, NationalTag } from "../../common/types.ts";
 
 // THE COLLEGE LEVEL'S NIGHTS ARE THIS PAGE'S TOO (route type "college"):
 // its schools' games (college gids, school tids) from the same stores, read
-// by the college selectors. A college night has no recaps, spreads, live
-// games or trade deadline; its standings are one conference's (conference
-// record), its order the coach's school's game, then the ranked schools'.
+// by the college selectors. A college night has no spreads, live games or
+// trade deadline; its recaps are its Top 25 and coach's school's games'
+// (getAutoRecapsForCollegeDay); its standings are one conference's
+// (conference record), its order the coach's school's game, then the
+// ranked schools'.
+
+// A college night's games told in its recap: the most a night reads.
+const COLLEGE_RECAP_GAMES = 24;
 
 // A college box score as the hub reads a night's games (dailyScheduleHub.ts):
 // its stat lines, who won.
@@ -908,6 +914,32 @@ export default defineView({
 				let autoDayRecap = "";
 				let recapGames: RecapGame[] = [];
 				let standings: RecapDayStandings | undefined;
+				if (completed.length > 0 && !dayStillPlaying && college) {
+					// A college night's: the coach's school's game, every game
+					// with a Top 25 school, the national tournament's (in the
+					// order the page puts them: the coach's, then by rank).
+					const picked = completed
+						.filter(
+							(game) =>
+								game.teams.some(
+									(t: { tid: number; rank?: number }) =>
+										t.rank !== undefined ||
+										t.tid === myTid ||
+										userTids.has(t.tid),
+								) || (game as { kind?: string }).kind === "ncaa",
+						)
+						.slice(0, COLLEGE_RECAP_GAMES);
+					const recaps = await getAutoRecapsForCollegeDay({
+						season: inputs.season,
+						gids: picked.map((game) => game.gid),
+					});
+					autoDayRecap = recaps.dayRecap;
+					for (const [i, game] of completed.entries()) {
+						if (!game.note && recaps.notes[game.gid]) {
+							completed[i] = { ...game, note: recaps.notes[game.gid] };
+						}
+					}
+				}
 				if (completed.length > 0 && !dayStillPlaying && !college) {
 					const recaps = await getAutoRecapsForDay({
 						season: inputs.season,

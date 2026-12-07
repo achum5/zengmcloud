@@ -8,6 +8,7 @@
 // notes, the Takeaways as lines, with a subject each passes in: the story
 // says "The Nuggets", a takeaway "Denver".
 
+import { isSchoolTid } from "../../common/college.ts";
 import type { RecapPlayer, RecapTeam } from "./getDayGamesForRecap.ts";
 import { doublesOf } from "./recapCareer.ts";
 import { numWord, ordinal, pick, poss, statPhrase } from "./recapText.ts";
@@ -98,11 +99,12 @@ export const draftTag = (p: RecapPlayer): string | undefined => {
 // Sentences of his that already say one of these things.
 const toldOf = (written: string, p: RecapPlayer): string =>
 	written
-		.split(/(?<=[!.?])\s+/)
+		.split(/(?<=[!.?])(?<!\bNo\.)\s+/)
 		.filter((s) => s.includes(p.name))
 		.join(" ");
 
-const CAREER_TOLD = /career|debut|first game|since they traded|since leaving/;
+const CAREER_TOLD =
+	/career|debut|first game|since they traded|since leaving|transferred/;
 
 // One note on who he is tonight: a first, a career high (unless his line
 // already calls it one), a debut, a new club or an old one. Undefined when
@@ -171,6 +173,11 @@ export const moveNote = (
 ): string | undefined => {
 	const n = p.name;
 	const line = !lined && p.pts > 0 ? statPhrase(p) : undefined;
+	// A school's man: a college debut, a transfer's first game for his new
+	// school, his first against the one he left.
+	if (isSchoolTid(t.tid)) {
+		return collegeMoveNote(p, t, line);
+	}
 	if (isDebut(p)) {
 		const tag = draftTag(p);
 		if (line) {
@@ -207,6 +214,30 @@ export const moveNote = (
 		return former.via === "trade"
 			? `${n} was facing the ${former.name} for the first time since they traded him${with_}.`
 			: `It was ${poss(n)} first game against the ${former.name} since leaving them${line ? `. He had ${line}` : ""}.`;
+	}
+	return undefined;
+};
+
+const collegeMoveNote = (
+	p: RecapPlayer,
+	t: RecapTeam,
+	line: string | undefined,
+): string | undefined => {
+	const n = p.name;
+	if (isDebut(p)) {
+		const who = p.classYear === "freshman" ? `${n}, a freshman,` : n;
+		return line
+			? `${who} had ${line} in his college debut.`
+			: `${who} was making his college debut.`;
+	}
+	const move = p.newTeam;
+	if (move) {
+		const had = line ? `, finishing with ${line}` : "";
+		return `${n} made his ${t.name} debut after transferring from ${move.region}${had}.`;
+	}
+	if (p.formerTeam) {
+		const with_ = line ? `, and had ${line}` : "";
+		return `${n} faced ${p.formerTeam.region}, the school he transferred from, for the first time${with_}.`;
 	}
 	return undefined;
 };

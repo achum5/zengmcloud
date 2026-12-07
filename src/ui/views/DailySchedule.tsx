@@ -340,19 +340,17 @@ const DailySchedule = ({
 			}
 		}
 	}
+	// (A school by the night's own schools.)
+	const teamInfoOf = (tid: number) =>
+		teamInfoCache[tid] ?? collegeView?.schools?.[tid];
 	const recapLinks = [
-		...completed.flatMap((game) =>
-			buildRecapLinksForGame(game, (tid) => teamInfoCache[tid]),
-		),
+		...completed.flatMap((game) => buildRecapLinksForGame(game, teamInfoOf)),
 		...leagueTeamLinks(
 			nightTeams.length > 0 ? nightTeams : teamInfoCache,
 			season,
 		),
 	];
-	const sentenceGames = buildSentenceGamesForDay(
-		completed,
-		(tid) => teamInfoCache[tid],
-	);
+	const sentenceGames = buildSentenceGamesForDay(completed, teamInfoOf);
 
 	// (Nothing for a night with no recap plays.)
 	const recapVideo =
@@ -628,7 +626,7 @@ const DailySchedule = ({
 											note={game.note}
 											links={buildRecapLinksForGame(
 												game,
-												(tid) => teamInfoCache[tid],
+												teamInfoOf,
 												teamInfoCache,
 											)}
 										/>
@@ -791,7 +789,7 @@ const DailySchedule = ({
 									<TopPerformers performers={hub.performers} season={season} />
 								</div>
 							) : null}
-							{completed.length > 0 && !college ? (
+							{completed.length > 0 ? (
 								<div className={pane("recap", 4, "lh-wide-only")}>
 									<Headlines games={completed} season={season} />
 								</div>

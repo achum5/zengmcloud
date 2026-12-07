@@ -46,6 +46,11 @@ import {
 } from "./recapText.ts";
 export { beginRecapBatch, endRecapBatch, pick } from "./recapText.ts";
 import {
+	collegeStakes,
+	collegeWhere,
+	withCollegeTags,
+} from "./recapCollegeText.ts";
+import {
 	benchBeat,
 	homeRoadBeat,
 	milestoneBeat,
@@ -383,6 +388,11 @@ export const joinShortPairs = (sentences: string[]): string[] => {
 		// ...and so does the next game: "The Pelicans were beaten at the line,
 		// 3 attempts to 24, and play the Pacers next, at home."
 		!/\bnext\b/.test(t) &&
+		// ...and so does a line in another tense: "The Seahawks lead the CPC
+		// by two games" and "will play the Owls" are not "improved to 11-3".
+		!/\bwill\b|\bare tied for\b|\blead the [A-Z]{2,}|\bseason (?:ended|is over)\b/.test(
+			t,
+		) &&
 		// ...and so does who was out: "The Mavericks ran their streak to four
 		// and were missing Scoot Dunn (sore back)", "took both meetings with
 		// the Suns this season and were without Jaden Mathis".
@@ -991,6 +1001,17 @@ export const isUpset = (game: RecapGame, shape: Shape): boolean => {
 	// tonight, the reader reads the standings: "Trail Blazers pull the upset
 	// over the 76ers" of a 22-8 team beating a 10-21 one reads as a mistake,
 	// whatever the books thought.
+	// Nor when the bracket or the poll says otherwise: a 4 seed beating a
+	// 13, a ranked school beating one that isn't, is no upset whatever the
+	// line was.
+	const wc = shape.winner.college;
+	const lc = shape.loser.college;
+	if (
+		(wc?.seed !== undefined && lc?.seed !== undefined && wc.seed < lc.seed) ||
+		(wc?.rank !== undefined && (lc?.rank === undefined || wc.rank < lc.rank))
+	) {
+		return false;
+	}
 	const wr = shape.winner.record;
 	const lr = shape.loser.record;
 	if (!game.playoffs && wr && lr) {
@@ -2393,11 +2414,13 @@ export const gamesOut = (
 	n: number,
 	left: number | undefined,
 	playoffs: boolean,
+	// A school's: its season runs on into tournaments no schedule holds yet.
+	college = false,
 ): string =>
 	left !== undefined && n > left
 		? playoffs
 			? "the rest of the playoffs"
-			: n > left + 10
+			: college || n > left + 10
 				? "the rest of the season"
 				: "the rest of the regular season"
 		: n === 1
@@ -2462,6 +2485,7 @@ const injurySentence = (
 					p.injury.gamesRemaining,
 					gamesLeft(shape.game, t),
 					shape.game.playoffs,
+					!!shape.game.college,
 				);
 				bits.push(
 					span === lastSpan
@@ -2845,7 +2869,7 @@ const formNote = (
 	// "That was nine wins in nine games for the Nets coming in."
 	const STREAK =
 		/in a row|straight|ran their streak|winning streak|losing streak|streak to \d|skid|first win in|-game run/;
-	const sentences = alreadyWritten.split(/(?<=[!.?])\s+/);
+	const sentences = alreadyWritten.split(/(?<=[!.?])(?<!\bNo\.)\s+/);
 	const formTold = (t: RecapTeam): boolean => {
 		const nickname = nick(t);
 		return sentences.some((x) => x.includes(nickname) && STREAK.test(x));
@@ -3173,7 +3197,7 @@ export const nameOfPid = (
 // "the fourth", "overtime", "the second overtime".
 const periodTag = (period: number, regPeriods: number): string =>
 	period <= regPeriods
-		? `the ${ordinal(period)}`
+		? `the ${ordinal(period)}${regPeriods === 2 ? " half" : ""}`
 		: period === regPeriods + 1
 			? "overtime"
 			: `the ${ordinal(period - regPeriods)} overtime`;
@@ -3461,9 +3485,12 @@ const buildGameRecap = (game: RecapGame, wire = false): string => {
 	// said: "The Magic rallied past the Grizzlies 113-111" opened Game 1 of
 	// the Finals, and the round turned up three sentences on in "The Magic
 	// are up 1-0 in the Finals".
-	const where = post.state
-		? ` in Game ${post.state.gameNo} of ${post.state.round}`
-		: (clinchLede?.text ?? post.playInLede);
+	// (A college game's: its tournament, event or challenge.)
+	const where = game.college
+		? collegeWhere(game) || undefined
+		: post.state
+			? ` in Game ${post.state.gameNo} of ${post.state.round}`
+			: (clinchLede?.text ?? post.playInLede);
 
 	// THE ORDER A REPORTER WRITES IN. What happened - one sentence with the
 	// result, the man of the night and what made the game what it was. Then
@@ -3752,6 +3779,13 @@ const buildGameRecap = (game: RecapGame, wire = false): string => {
 			addContext(() => text);
 		}
 	}
+	// A college game's meaning: its tournament, a ranked school beaten, the
+	// conference race (recapCollegeText.ts).
+	if (game.college) {
+		for (const text of collegeStakes(game, shape, beatCtx.written)) {
+			addContext(() => text, 4);
+		}
+	}
 	const seriesCount = context.length;
 	// What the night settled in the race: a clinch, an elimination, the
 	// first team to a round number of wins - the result's meaning, first.
@@ -3949,13 +3983,12 @@ const buildGameRecap = (game: RecapGame, wire = false): string => {
 	// "...a 60-49 lead into the break. Neither team could shake the other
 	// after the break" - one word for halftime at a time.
 	const varied = paragraphs.map((para) =>
-		varyHalfWords(para.split(/(?<=[!.?]) (?=[A-Z])/)).join(" "),
+		varyHalfWords(para.split(/(?<=[!.?])(?<!\bNo\.) (?=[A-Z])/)).join(" "),
 	);
-	return `**${headline.display ?? headline.text}**\n\n${withStandingTag(
-		withRecords(teamTheSwitch(varied, shape, settled), game, shape),
-		game,
-		shape,
-		rng,
+	const switched = teamTheSwitch(varied, shape, settled);
+	return `**${headline.display ?? headline.text}**\n\n${(game.college
+		? withCollegeTags(switched, game, shape)
+		: withStandingTag(withRecords(switched, game, shape), game, shape, rng)
 	).join("\n\n")}`;
 };
 
@@ -3983,7 +4016,7 @@ export const teamTheSwitch = (
 	const names = [...sideOfName.keys()].sort((a, b) => b.length - a.length);
 	let prev = "";
 	return paragraphs.map((para, at) => {
-		const sentences = para.split(/(?<=[!.?])\s+(?=[A-Z])/);
+		const sentences = para.split(/(?<=[!.?])(?<!\bNo\.)\s+(?=[A-Z])/);
 		if (settled.has(at)) {
 			prev = sentences.at(-1) ?? prev;
 			return para;
@@ -4051,7 +4084,7 @@ export const varyRuns = (text: string, seed: number): string => {
 	// "they outscored the Bulls 64-38, scored 18 unanswered points".
 	const body = text
 		.slice(cut)
-		.split(/(?<=[!.?])(?=\s)/)
+		.split(/(?<=[!.?])(?<!\bNo\.)(?=\s)/)
 		.map((sentence) =>
 			sentence.replaceAll(
 				/\bran off (\d+) straight points\b/g,
@@ -4080,7 +4113,7 @@ export const tiedScores = (text: string): string => {
 	}
 	const body = text
 		.slice(cut)
-		.split(/(?<=[!.?])(?=\s)/)
+		.split(/(?<=[!.?])(?<!\bNo\.)(?=\s)/)
 		.map((sentence) => {
 			let out = sentence.replaceAll(
 				/\b([Ii]t was) (\d{2,3})-\2(?= (?:at halftime|at the break|at the half\b|going into the|with (?:two minutes|\d)))/g,
@@ -4123,7 +4156,7 @@ export const teamOpeners = (
 			[" ", ", ", "' ", "'s "].some((end) => t.startsWith(`The ${n}${end}`)),
 		);
 	};
-	const parts = text.slice(cut).split(/(?<=[!.?])(?=\s)/);
+	const parts = text.slice(cut).split(/(?<=[!.?])(?<!\bNo\.)(?=\s)/);
 	for (let i = 1; i < parts.length; i++) {
 		const prev = parts[i - 1]!;
 		const cur = parts[i]!;
@@ -4928,7 +4961,7 @@ export const leagueNotes = (
 			String.raw`${nick(biggest.shape.winner).replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`)}.*(?:by ${biggest.margin}\b|${biggest.margin}-point)`,
 		).test(written) ||
 			written
-				.split(/(?<=[!.?])\s+/)
+				.split(/(?<=[!.?])(?<!\bNo\.)\s+/)
 				.some(
 					(t) =>
 						t.includes(nick(biggest!.shape.winner)) &&

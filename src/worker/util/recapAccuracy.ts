@@ -85,7 +85,7 @@ const splitSentences = (text: string): string[] =>
 		.replaceAll("**", "")
 		.replaceAll(/([^!.?])\n\n/g, "$1. ")
 		.replaceAll("\n", " ")
-		.split(/(?<=[!.?])\s+/)
+		.split(/(?<=[!.?])(?<!\bNo\.)\s+/)
 		.map((s) => s.trim())
 		.filter(Boolean);
 

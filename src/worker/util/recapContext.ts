@@ -26,6 +26,7 @@ export type ContextGameRow = {
 	won?: { tid: number; pts: number };
 	lost?: { tid: number; pts: number };
 	teams: { tid: number; pts?: number; players?: any[] }[];
+	neutralSite?: boolean;
 };
 
 export type ContextScheduleRow = {
@@ -34,6 +35,8 @@ export type ContextScheduleRow = {
 	date?: string;
 	homeTid: number;
 	awayTid: number;
+	// A college game at a neutral site (an event, a tournament).
+	neutralSite?: boolean;
 };
 
 export type WonLost = { won: number; lost: number };
@@ -160,6 +163,8 @@ export type NextGame = {
 	date?: string;
 	home: boolean;
 	oppTid: number;
+	// At a neutral site: nobody's home.
+	neutral?: true;
 };
 
 // The team's next game after this one: a later game already in the log (when
@@ -178,6 +183,7 @@ export const nextGameFor = (
 				home: boolean;
 				oppTid: number;
 				date?: string;
+				neutral?: boolean;
 		  }
 		| undefined;
 	const consider = (cand: {
@@ -186,6 +192,7 @@ export const nextGameFor = (
 		home: boolean;
 		oppTid: number;
 		date?: string;
+		neutral?: boolean;
 	}) => {
 		if (
 			!best ||
@@ -207,6 +214,7 @@ export const nextGameFor = (
 				home,
 				oppTid: opp.tid,
 				date: g.date,
+				neutral: g.neutralSite,
 			});
 		}
 	}
@@ -221,6 +229,7 @@ export const nextGameFor = (
 			home,
 			oppTid: home ? s.awayTid : s.homeTid,
 			date: s.date,
+			neutral: s.neutralSite,
 		});
 	}
 	return best
@@ -229,6 +238,7 @@ export const nextGameFor = (
 				home: best.home,
 				oppTid: best.oppTid,
 				...(typeof best.date === "string" ? { date: best.date } : {}),
+				...(best.neutral ? { neutral: true as const } : {}),
 			}
 		: undefined;
 };
@@ -247,6 +257,7 @@ export const homeAwayRecords = (
 		if (
 			!completed(g) ||
 			g.playoffs ||
+			g.neutralSite ||
 			!involves(g, tid) ||
 			dayOf(g) > upToDay
 		) {
