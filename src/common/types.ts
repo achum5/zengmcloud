@@ -829,11 +829,37 @@ export type GameSite = {
 	// Its own floor there (a file's: the tournament's floor that season, a
 	// picture from above as a school's court is), else the game's plain
 	// neutral one (court3d/neutralSite.ts).
-	court?: { floorImageURL: string; floorLines?: "picture" };
+	court?: {
+		floorImageURL: string;
+		floorLines?: "picture";
+		// Where the two teams' logos go on it (see CourtTeamSlot) - and, for
+		// the game being shown, those logos (put there by the game, never
+		// saved with a site).
+		teamSlots?: CourtTeamSlot[];
+		decals?: CourtDecalPlaced[];
+	};
 	// The crowd that night: each side's share of it in its colors (in the
 	// box score's order, home side first), and how loud the building is (0
 	// to 1, as a home team's hype - see court3d/houseNight.ts).
 	crowd?: { att: number; fans: [number, number]; energy: number };
+};
+
+// WHERE A TEAM'S LOGO GOES ON A NEUTRAL FLOOR: as the real one has the two
+// teams', each in front of its own bench - the logo of the team on that
+// bench ("left": the visitors', "right": the home side's, as the game seats
+// them), fitted to the box (feet on the 94 x 50 court, x from the left
+// baseline, y from the far sideline; turned `rot` degrees clockwise) and
+// painted in `ink`, its light parts in `light` or let go (see
+// CourtConfSlot) - or in its own colors, with neither.
+export type CourtTeamSlot = {
+	bench: "left" | "right";
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	rot?: number;
+	ink?: string;
+	light?: string;
 };
 
 export type ArenaLooks = {
@@ -5023,6 +5049,20 @@ const collegeSiteSchema = z.object({
 		.object({
 			floorImageURL: z.string(),
 			floorLines: z.literal("picture").exactOptional(),
+			teamSlots: z
+				.array(
+					z.object({
+						bench: z.enum(["left", "right"]),
+						x: z.number(),
+						y: z.number(),
+						w: z.number().positive(),
+						h: z.number().positive(),
+						rot: z.number().exactOptional(),
+						ink: z.string().exactOptional(),
+						light: z.string().exactOptional(),
+					}),
+				)
+				.exactOptional(),
 		})
 		.exactOptional(),
 });

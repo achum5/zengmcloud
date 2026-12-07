@@ -17,6 +17,7 @@ import {
 } from "./gameLog.ts";
 import { primeTimeFor } from "../core/game/primeTime.ts";
 import { takeArenaLooks } from "../core/game/replayLooks.ts";
+import { siteTeamDecals } from "../util/confMarks.ts";
 import { putHands } from "../util/courtHands.ts";
 import { gamecastInfo, putCollegeLine } from "./liveGameInfo.ts";
 import { nationalBroadcastOf, nationalTag } from "./nationalBroadcast.ts";
@@ -769,6 +770,23 @@ export default defineView({
 							}
 						: {},
 				));
+
+			// A neutral floor with the two teams' logos on it (see
+			// CourtTeamSlot): this game's, painted in.
+			const arena = (out.initialBoxScore as any).arena as
+				| ArenaLooks
+				| undefined;
+			if (arena?.site?.court?.teamSlots?.length) {
+				try {
+					const decals = await siteTeamDecals(arena.site, boxScore);
+					(out.initialBoxScore as any).arena = {
+						...arena,
+						site: { ...arena.site, court: { ...arena.site.court, decals } },
+					};
+				} catch {
+					// Cosmetic: the floor without them.
+				}
+			}
 
 			// The college broadcast's lead-in (court3d/LeadIn.tsx).
 			if (collegeGame && __SPORT === "basketball") {

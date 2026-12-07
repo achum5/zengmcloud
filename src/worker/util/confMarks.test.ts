@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { lightParts, slotFill } from "./confMarks.ts";
+import { benchTid, lightParts, slotFill } from "./confMarks.ts";
 import { checkCourt } from "../../common/courtFile.ts";
 import type { CourtConfSlot } from "../../common/types.ts";
 
@@ -57,5 +57,14 @@ describe("conference marks on a school's floor", () => {
 		assert.isString(checkCourt({ confSlots: [{ ...slot, x: "14" }] }));
 		assert.isString(checkCourt({ confSlots: [{ x: 1, y: 1, w: 1, h: 1 }] }));
 		assert.isString(checkCourt({ confSlots: [{ ...slot, color: "#fff" }] }));
+	});
+});
+
+describe("the two teams' logos on a neutral floor", () => {
+	test("each in front of its own bench: the home side's on the right", () => {
+		const teams = [{ tid: -1003 }, { tid: -1040 }];
+		assert.strictEqual(benchTid({ bench: "right" }, teams), -1003);
+		assert.strictEqual(benchTid({ bench: "left" }, teams), -1040);
+		assert.isUndefined(benchTid({ bench: "left" }, [{ tid: 5 }]));
 	});
 });

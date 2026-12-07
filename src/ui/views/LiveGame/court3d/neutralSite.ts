@@ -42,6 +42,8 @@ export const neutralFloor = (site: GameSite): CourtStyle => ({
 		? {
 				floorImageURL: site.court.floorImageURL,
 				...(site.court.floorLines ? { floorLines: site.court.floorLines } : {}),
+				// (The two teams' logos on it, where it has places for them.)
+				...(site.court.decals?.length ? { decals: site.court.decals } : {}),
 			}
 		: {}),
 });

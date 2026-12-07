@@ -4,10 +4,13 @@ import type {
 	CourtConfSlot,
 	CourtDecalPlaced,
 	CourtStyle,
+	CourtTeamSlot,
+	GameSite,
 } from "../../common/types.ts";
 import type { CollegeConf } from "../../common/collegeTypes.ts";
 import { COLLEGE_CONFERENCES } from "../../common/collegeSchools.ts";
 import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import { getTeamInfoBySeason } from "./getTeamInfoBySeason.ts";
 
 // A SCHOOL'S CONFERENCE ON ITS FLOOR (see CourtConfSlot): a real floor is
 // painted with its conference's marks - a logo in each lane, say - and a
@@ -107,6 +110,43 @@ export const confDecals = async (
 				},
 			});
 		}
+	}
+	return out;
+};
+
+// THE TWO TEAMS' LOGOS ON A NEUTRAL FLOOR (see CourtTeamSlot), for a game
+// (its box score's order, home side first): each slot's team, by the bench
+// it is in front of - the home side's on the right, as the game seats them.
+export const benchTid = (
+	slot: Pick<CourtTeamSlot, "bench">,
+	teams: { tid: number }[],
+): number | undefined => teams[slot.bench === "right" ? 0 : 1]?.tid;
+
+export const siteTeamDecals = async (
+	site: GameSite | undefined,
+	game: { season: number; teams: { tid: number }[] },
+): Promise<CourtDecalPlaced[]> => {
+	const out: CourtDecalPlaced[] = [];
+	for (const slot of site?.court?.teamSlots ?? []) {
+		const tid = benchTid(slot, game.teams);
+		const src =
+			tid === undefined
+				? undefined
+				: (await getTeamInfoBySeason(tid, game.season))?.imgURL;
+		if (!src) {
+			continue;
+		}
+		const painted = await paintedLogo(src, { conf: "", ...slot });
+		out.push({
+			href: painted?.href ?? src,
+			at: {
+				x: slot.x,
+				y: slot.y,
+				w: painted?.w ?? slot.w,
+				h: painted?.h ?? slot.h,
+				rot: slot.rot ?? 0,
+			},
+		});
 	}
 	return out;
 };

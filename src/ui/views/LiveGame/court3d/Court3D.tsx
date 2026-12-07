@@ -902,7 +902,14 @@ const Court3D = ({
 				? neutralHost(home.tid, site)
 				: undefined,
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[gid, site?.city, site?.event, site?.court?.floorImageURL, home?.tid],
+		[
+			gid,
+			site?.city,
+			site?.event,
+			site?.court?.floorImageURL,
+			site?.court?.decals,
+			home?.tid,
+		],
 	);
 	// (Whose floor it is.)
 	const floorHome = host ?? home;
