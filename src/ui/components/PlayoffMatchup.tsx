@@ -204,26 +204,29 @@ const Team = ({
 				</div>
 			) : (
 				<div className="me-1 overflow-hidden">
-					<a
-						className={clsx({
-							"text-body-secondary": lost,
-						})}
-						href={helpers.leagueUrl([
-							"roster",
-							`${team.abbrev}_${team.tid}`,
-							season,
-						])}
-					>
-						{expandTeamName ? (
-							team.region
-						) : (
-							<>
-								<span className="d-xxl-none">{team.abbrev}</span>
-								<span className="d-none d-xxl-inline">{team.region}</span>
-							</>
-						)}
-					</a>
-					<br />
+					{/* (One line: a long name cut short, not over the record.) */}
+					<div className="text-truncate">
+						<a
+							className={clsx({
+								"text-body-secondary": lost,
+							})}
+							href={helpers.leagueUrl([
+								"roster",
+								`${team.abbrev}_${team.tid}`,
+								season,
+							])}
+							title={team.region}
+						>
+							{expandTeamName ? (
+								team.region
+							) : (
+								<>
+									<span className="d-xxl-none">{team.abbrev}</span>
+									<span className="d-none d-xxl-inline">{team.region}</span>
+								</>
+							)}
+						</a>
+					</div>
 					<span className="text-body-secondary">
 						{helpers.formatRecord(team.regularSeason)}
 					</span>
@@ -289,6 +292,7 @@ export const PlayoffMatchup = ({
 	editing,
 	expandTeamNames = false,
 	extraHighlight,
+	fullWidth,
 	numGamesToWinSeries = 7,
 	season,
 	series,
@@ -299,6 +303,8 @@ export const PlayoffMatchup = ({
 	editing?: Editing;
 	expandTeamNames?: boolean;
 	extraHighlight?: boolean;
+	// As wide as where it is, not the bracket's 200px.
+	fullWidth?: boolean;
 	numGamesToWinSeries?: number;
 	season: number;
 	series?: {
@@ -350,7 +356,10 @@ export const PlayoffMatchup = ({
 
 	return (
 		<div className="position-relative">
-			<ul className="playoff-matchup border-bottom">
+			<ul
+				className="playoff-matchup border-bottom"
+				style={fullWidth ? { maxWidth: "none" } : undefined}
+			>
 				<Team
 					expandTeamName={expandTeamNames}
 					extraHighlight={extraHighlight}

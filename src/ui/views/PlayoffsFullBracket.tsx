@@ -350,28 +350,51 @@ const BracketMap = ({
 	</svg>
 );
 
-// The strip of pages: which one is showing, and the way to another.
-// (`mode`: the strip is put back on `start` whenever it comes to be shown.)
-const usePager = (start: number, mode: string) => {
+// The pages laid out as the map is, a page a cell: the left side's two
+// regions down the first column, the middle in the second (both rows: the
+// row it was come to from, so across goes on along that row), the right
+// side's two down the third. A swipe moves a cell: down from the top region
+// of a side to the one under it, across to the middle and on to the other
+// side. (The browser's own scrolling, snapped a cell at a time: smooth.)
+const cellOf = (page: Page): [number, number | undefined] =>
+	page === "middle" ? [1, undefined] : [page < 2 ? 0 : 2, page % 2];
+const pageAt = (column: number, row: number): Page =>
+	column === 1 ? "middle" : (column === 0 ? 0 : 2) + row;
+
+// Which page is showing, and the way to another. (`mode`, `height`: put
+// back where it was whenever the grid comes to be shown or is resized.)
+const usePager = (start: number, mode: string, height: number | undefined) => {
 	const ref = useRef<HTMLDivElement>(null);
 	const [shown, setShown] = useState(start);
+	const shownRef = useRef(start);
+	shownRef.current = shown;
+	const rowRef = useRef(0);
 	useLayoutEffect(() => {
 		const track = ref.current;
-		if (track) {
-			track.scrollLeft = start * track.clientWidth;
+		if (track && height !== undefined) {
+			const [column, row = rowRef.current] = cellOf(PAGES[shownRef.current]!);
+			track.scrollLeft = column * track.clientWidth;
+			track.scrollTop = row * track.clientHeight;
 		}
-		setShown(start);
-	}, [start, mode]);
+	}, [mode, height]);
 	const onScroll = () => {
 		const track = ref.current;
-		if (track && track.clientWidth > 0) {
-			setShown(Math.round(track.scrollLeft / track.clientWidth));
+		if (track && track.clientWidth > 0 && track.clientHeight > 0) {
+			const column = Math.round(track.scrollLeft / track.clientWidth);
+			const row = Math.round(track.scrollTop / track.clientHeight);
+			rowRef.current = row;
+			setShown(PAGES.indexOf(pageAt(column, row)));
 		}
 	};
 	const go = (page: number) => {
 		const track = ref.current;
 		if (track) {
-			track.scrollTo({ left: page * track.clientWidth, behavior: "smooth" });
+			const [column, row = rowRef.current] = cellOf(PAGES[page]!);
+			track.scrollTo({
+				left: column * track.clientWidth,
+				top: row * track.clientHeight,
+				behavior: "smooth",
+			});
 		}
 	};
 	return { go, onScroll, ref, shown };
@@ -451,9 +474,31 @@ export const FullBracket = ({
 	}, []);
 	const whole = width !== undefined && width >= FULL_MIN_WIDTH;
 
+	// A cell's height: a region's.
+	const grid = useRef<HTMLDivElement>(null);
+	const [height, setHeight] = useState<number | undefined>();
+	const paged = width !== undefined && !whole;
+	useLayoutEffect(() => {
+		const div = grid.current;
+		if (!div) {
+			setHeight(undefined);
+			return;
+		}
+		const measure = () => {
+			setHeight(div.offsetHeight / 2);
+		};
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(div);
+		return () => {
+			observer.disconnect();
+		};
+	}, [paged]);
+
 	const pager = usePager(
 		start,
 		width === undefined ? "none" : whole ? "whole" : "pages",
+		height,
 	);
 
 	const regionAt = (position: number, named: boolean) => (
@@ -493,12 +538,27 @@ export const FullBracket = ({
 						className="full-bracket-track"
 						ref={pager.ref}
 						onScroll={pager.onScroll}
+						style={{ height }}
 					>
-						{PAGES.map((page) => (
-							<div className="full-bracket-page" key={page}>
-								{page === "middle" ? middleShown : regionAt(page, false)}
+						<div className="full-bracket-grid" ref={grid}>
+							{([0, 1, 2, 3] as const).map((position) => {
+								const [column, row] = cellOf(position);
+								return (
+									<div
+										className="full-bracket-page"
+										key={position}
+										style={{ gridColumn: column + 1, gridRow: row! + 1 }}
+									>
+										{regionAt(position, false)}
+									</div>
+								);
+							})}
+							<div className="full-bracket-page-middle">
+								<div className="full-bracket-snap" />
+								<div className="full-bracket-snap" style={{ top: "50%" }} />
+								<div className="full-bracket-pinned">{middleShown}</div>
 							</div>
-						))}
+						</div>
 					</div>
 				</>
 			)}

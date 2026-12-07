@@ -95,23 +95,55 @@
 		max-width: 110px;
 	}
 }
+// The pages laid out as the map is (PlayoffsFullBracket.tsx cellOf), the
+// track a cell high: it scrolls both ways, a cell at a time.
 .full-bracket-track {
-	display: flex;
-	overflow-x: auto;
+	overflow: auto;
 	overscroll-behavior-x: contain;
-	scroll-snap-type: x mandatory;
+	scroll-snap-type: both mandatory;
 	scrollbar-width: none;
 	&::-webkit-scrollbar {
 		display: none;
 	}
 }
+.full-bracket-grid {
+	display: grid;
+	width: 300%;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-rows: repeat(2, auto);
+}
 .full-bracket-page {
-	flex: 0 0 100%;
 	min-width: 0;
 	display: flex;
 	flex-direction: column;
 	scroll-snap-align: start;
 	scroll-snap-stop: always;
+	> * {
+		flex: 1 1 auto;
+	}
+}
+// The middle, both rows: a snap for each, and the semifinals pinned to
+// whichever row is showing.
+.full-bracket-page-middle {
+	grid-column: 2;
+	grid-row: 1 / span 2;
+	position: relative;
+	min-width: 0;
+}
+.full-bracket-snap {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 50%;
+	scroll-snap-align: start;
+	scroll-snap-stop: always;
+}
+.full-bracket-pinned {
+	position: sticky;
+	top: 0;
+	height: 50%;
+	display: flex;
 	> * {
 		flex: 1 1 auto;
 	}

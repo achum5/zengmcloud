@@ -475,6 +475,7 @@ export const OpeningRound = ({
 				<div className="text-body-secondary small">{region}</div>
 				<PlayoffMatchup
 					expandTeamNames
+					fullWidth
 					numGamesToWinSeries={1}
 					season={season}
 					series={series}

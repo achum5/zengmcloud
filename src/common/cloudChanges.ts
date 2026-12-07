@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1151,
+		date: "2026-12-07",
+		text: 'College tournament on a phone: the Full Bracket\'s swipes now follow its map. Swipe up or down between the two regions on the same side (East and Midwest, West and South), and sideways to the middle and across to the other side. Also, on the Opening Round and region tabs a long school name like "North Carolina Central" stays on one line (cut short on a narrow box, with the full name when you hover or long-press), so it no longer runs into the record and the row below. On a phone the Opening Round boxes now use the full width, so most names fit whole.',
+	},
+	{
 		n: 1150,
 		date: "2026-12-07",
 		text: 'College game recaps now read like college games: halves instead of quarters, Top 25 ranks before ranked schools ("the No. 12 Blue Herons"), records with the conference record ("15-3, 3-1 CPC"), ranked upsets, where a school sits in its conference, and in tournament games the round, region and seeds, who moves on, who\'s out and who wins it all (with the real tournament names when the league uses the Team Info file). The college Daily Schedule now has a recap of the day, a Top 25 roundup (the Recap tab on phones), a line under each of the night\'s biggest games, and Headlines.',
