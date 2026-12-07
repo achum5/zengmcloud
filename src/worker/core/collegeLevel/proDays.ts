@@ -196,7 +196,10 @@ const seasonNights = async (
 // The pro days still to play, in order, with their dates when they have them.
 // `played`: the season's days already played first (a college season started
 // with the pros' under way, Turn On College mid-season: its first nights go
-// with the days the pros already played, catchUpCollegeSeason).
+// with the days the pros already played, catchUpCollegeSeason). Their dates
+// come from their box scores; a league without them (not saved, or a file
+// exported without them) gets them spread evenly from the season's first
+// date to the day before the next one, a pro day being a date with games.
 const proDaysLeft = async (played?: boolean) => {
 	const dates = new Map<number, string | undefined>();
 	const add = (game: { day?: number; date?: string }) => {
@@ -207,10 +210,10 @@ const proDaysLeft = async (played?: boolean) => {
 	for (const game of await seasonCore.getSchedule()) {
 		add(game);
 	}
-	const left = dates.size;
-	if (played && left > 0) {
+	if (played && dates.size > 0) {
 		const season = g.get("season");
 		const firstLeft = Math.min(...dates.keys());
+		const firstDate = dates.get(firstLeft);
 		for (const game of await idb.cache.games.getAll()) {
 			if (
 				game.season === season &&
@@ -221,19 +224,37 @@ const proDaysLeft = async (played?: boolean) => {
 				add(game);
 			}
 		}
+		// (BBGM's days are numbered from 1, one a day with games.)
+		const start = collegeDate(season, 1);
+		const span =
+			firstDate !== undefined ? Math.max(0, daysBetween(start, firstDate)) : 0;
+		for (let day = 1; day < firstLeft; day++) {
+			if (dates.get(day) === undefined) {
+				dates.set(
+					day,
+					firstDate !== undefined
+						? addDays(
+								start,
+								Math.min(
+									span - 1,
+									Math.floor(((day - 1) * span) / (firstLeft - 1)),
+								),
+							)
+						: undefined,
+				);
+			}
+		}
 	}
 	return [...dates.entries()]
 		.map(([day, date]) => ({ day, date }))
 		.sort((a, b) => a.day - b.day);
 };
 
-// The pro days already played this season, in order, with their dates
-// (catchUpCollegeSeason plays their college nights).
+// The pro days already played this season, in order, with their dates.
 export const proDaysPlayed = async () => {
 	const schedule = await seasonCore.getSchedule();
 	const firstLeft = schedule[0]?.day ?? Infinity;
-	const all = await proDaysLeft(true);
-	return all.filter((d) => d.day < firstLeft);
+	return (await proDaysLeft(true)).filter((d) => d.day < firstLeft);
 };
 
 const collegeDate = (season: number, day: number) =>

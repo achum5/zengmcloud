@@ -9132,13 +9132,13 @@ const turnOnCollegeLevel = async () => {
 			await updateStatus("Catching up college...");
 			try {
 				await league.setGameAttributes({ collegeLevel: true });
-				const days = await catchUpCollegeSeason(async (done, of) => {
+				const nights = await catchUpCollegeSeason(async (done, of) => {
 					await updateStatus(
 						`Catching up college ${Math.round((100 * done) / of)}%`,
 					);
 				});
 				speedLogLine(
-					`College level turned on, caught up ${days} pro days: ${((performance.now() - t0) / 1000).toFixed(1)} s`,
+					`College level turned on, caught up ${nights} college nights: ${((performance.now() - t0) / 1000).toFixed(1)} s`,
 				);
 			} finally {
 				await lock.set("newPhase", false);

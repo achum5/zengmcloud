@@ -6,6 +6,7 @@ import { hideRealProspects } from "./realRecruits.ts";
 import {
 	COLLEGE_GID_MIN,
 	COLLEGE_SEASONS,
+	collegeDayDate,
 	collegeGidRange,
 } from "../../../common/college.ts";
 import { logDeclared } from "./events.ts";
@@ -77,11 +78,10 @@ import { collegeAdvStatsSeason, keepSchoolSeasonEnd } from "./advStats.ts";
 import { closePortal, leaveCollege, openPortal, portalTick } from "./portal.ts";
 import {
 	collegeClock,
-	collegeDayMap,
 	collegeDaysShownAs,
 	makeCollegeDayMap,
 	proDaysBefore,
-	proDaysPlayed,
+	collegeNightsDated,
 	saveCollegeDayMap,
 } from "./proDays.ts";
 
@@ -400,43 +400,40 @@ export const collegeDayTick = async (conditions?: Conditions) => {
 // TURNED ON WITH THE PRO SEASON UNDER WAY (League Settings' Turn On College
 // in the regular season, Alex 2026-12-07): the schools arrive as at a
 // preseason, the college season starts as it would have with the pros' first
-// day, and every pro day already played is played again for the college
-// side, in order - its nights, the week's Top 25, bracketology and
-// recruiting, news dated to the night - as collegeDayTick would have after
-// each. Then it carries on with the pros' next day. `progress`: the pro day
-// done, of how many.
+// day (each night with the pro day it would have gone with, proDays.ts), and
+// every night already past is played, in order - with the week's Top 25,
+// bracketology and recruiting after it, and its news dated to it - as the
+// pro days played would have. Then it carries on with the pros' next day.
+// `progress`: the nights done, of how many. Returns how many.
 export const catchUpCollegeSeason = async (
-	progress?: (done: number, of: number, date?: string) => Promise<void>,
+	progress?: (done: number, of: number) => Promise<void>,
 ) => {
 	await enableCollegeLevelNow();
 	await startCollegeSeason();
 	const season = g.get("season");
-	const map = collegeDayMap(season);
-	const played = await proDaysPlayed();
-	if (!map) {
+	const clock = await collegeClock({ save: true });
+	if (!clock) {
 		// (No pro days left in the regular season: the college one is played
 		// out as the playoffs start, finishCollegeRegularSeason.)
 		return 0;
 	}
-	for (const [i, proDay] of played.entries()) {
-		// The nights that go with this pro day and every one before it.
-		let lastNight = 0;
-		for (const [j, day] of map.days.entries()) {
-			if (day <= proDay.day) {
-				lastNight = j + 1;
-			}
-		}
-		await duringNight(proDay.date, async () => {
-			await playThrough(lastNight);
-			await pollTick(lastNight);
-			await bracketologyTick(lastNight);
-			await recruitingTick(lastNight);
-		});
-		await progress?.(i + 1, played.length, proDay.date);
+	const nights = clock.playedThrough;
+	const dated = collegeNightsDated(season);
+	for (let night = 1; night <= nights; night++) {
+		await duringNight(
+			dated ? collegeDayDate(season, night) : undefined,
+			async () => {
+				await playThrough(night);
+				await pollTick(night);
+				await bracketologyTick(night);
+				await recruitingTick(night);
+			},
+		);
+		await progress?.(night, nights);
 	}
 	await placeCollegePlayers();
 	await refreshSchoolBar();
-	return played.length;
+	return nights;
 };
 
 // Each day of the pro playoffs: the draft combine once it's time.

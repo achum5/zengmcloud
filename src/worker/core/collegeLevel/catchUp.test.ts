@@ -73,7 +73,13 @@ beforeEach(() => {
 // A pro schedule of PRO_DAYS days (a night apart every other date from the
 // college season's first date when `dated`), the first `played` of them
 // already played: their games in the games store, the rest on the schedule.
-const putProSeason = async (played: number, dated: boolean) => {
+// `boxScores`: false, the played days' games aren't in the games store (not
+// saved, or a league file exported without them: Alex's 2026-12-07 file).
+const putProSeason = async (
+	played: number,
+	dated: boolean,
+	boxScores = true,
+) => {
 	const opener = collegeDayDate(SEASON, 1);
 	for (let day = 1; day <= PRO_DAYS; day++) {
 		const row = {
@@ -84,6 +90,9 @@ const putProSeason = async (played: number, dated: boolean) => {
 			...(dated ? { date: addDays(opener, 2 * (day - 1)) } : {}),
 		};
 		if (day <= played) {
+			if (!boxScores) {
+				continue;
+			}
 			await idb.cache.games.put({
 				...row,
 				season: SEASON,
@@ -132,57 +141,59 @@ for (const dated of [false, true]) {
 	});
 }
 
-test(
-	"turned on at mid-January: the college season so far is played, nothing after today",
-	{ timeout: 600_000 },
-	async () => {
-		resetG();
-		g.setWithoutSavingToDB("season", SEASON);
-		g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
-		g.setWithoutSavingToDB("nbaCalendar", true);
-		g.setWithoutSavingToDB("collegeLevel", true);
-		// (No Global Settings School Info.)
-		idb.meta = {
-			get: async () => undefined,
-			put: async () => {},
-		} as any;
-		await resetCache({});
-		// Pro day 43 is Jan 15 (2 dates a day from Oct 21 of 2026).
-		const playedDays = 42;
-		await putProSeason(playedDays, true);
-		const opener = collegeDayDate(SEASON, 1);
-		const lastPlayed = addDays(opener, 2 * (playedDays - 1));
+for (const boxScores of [true, false]) {
+	test(
+		`turned on at mid-January (${boxScores ? "with" : "without"} the pros' box scores): the college season so far is played, nothing after today`,
+		{ timeout: 600_000 },
+		async () => {
+			resetG();
+			g.setWithoutSavingToDB("season", SEASON);
+			g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
+			g.setWithoutSavingToDB("nbaCalendar", true);
+			g.setWithoutSavingToDB("collegeLevel", true);
+			// (No Global Settings School Info.)
+			idb.meta = {
+				get: async () => undefined,
+				put: async () => {},
+			} as any;
+			await resetCache({});
+			// Pro day 43 is Jan 15 (2 dates a day from Oct 21 of 2026).
+			const playedDays = 42;
+			await putProSeason(playedDays, true, boxScores);
+			const opener = collegeDayDate(SEASON, 1);
+			const lastPlayed = addDays(opener, 2 * (playedDays - 1));
 
-		const days = await catchUpCollegeSeason();
-		assert.strictEqual(days, playedDays);
-		assert.strictEqual((await idb.cache.schools.getAll()).length, 365);
+			const nights = await catchUpCollegeSeason();
+			assert.strictEqual((await idb.cache.schools.getAll()).length, 365);
 
-		// Every night before today played, none from today on.
-		const cal = collegeCalendar(SEASON);
-		const clock = (await collegeClock())!;
-		assert.strictEqual(clock.proToday, playedDays + 1);
-		const left = await idb.cache.collegeSchedule();
-		const firstLeft = Math.min(...left.map((game) => game.day));
-		assert.isAbove(firstLeft, clock.playedThrough);
-		assert.isTrue(collegeDayDate(SEASON, firstLeft) > lastPlayed);
-		// ~365 schools x 14-16 games by mid-January.
-		let games = 0;
-		for (const school of await idb.cache.schools.getAll()) {
-			const row = (await schoolSeasonNow(school.sid, SEASON))!;
-			games += row.won + row.lost;
-		}
-		assert.isAbove(games / 365, 13);
-		assert.isBelow(games / 365, 19);
+			// Every night before today played, none from today on.
+			const cal = collegeCalendar(SEASON);
+			const clock = (await collegeClock())!;
+			assert.strictEqual(clock.proToday, playedDays + 1);
+			const left = await idb.cache.collegeSchedule();
+			const firstLeft = Math.min(...left.map((game) => game.day));
+			assert.isAbove(firstLeft, clock.playedThrough);
+			assert.strictEqual(nights, clock.playedThrough);
+			assert.isTrue(collegeDayDate(SEASON, firstLeft) > lastPlayed);
+			// ~365 schools x 14-16 games by mid-January.
+			let games = 0;
+			for (const school of await idb.cache.schools.getAll()) {
+				const row = (await schoolSeasonNow(school.sid, SEASON))!;
+				games += row.won + row.lost;
+			}
+			assert.isAbove(games / 365, 13);
+			assert.isBelow(games / 365, 19);
 
-		// A Top 25 every week since the opener, recruiting through last week.
-		const polls = g.get("schoolPolls")!;
-		const weeks = Math.floor(
-			(clock.playedThrough - (cal.opener - 1)) / DAYS_PER_WEEK,
-		);
-		assert.strictEqual(polls.weeks.length, weeks + 1);
-		assert.strictEqual(
-			g.get("collegeRecruitWeek"),
-			Math.floor(clock.playedThrough / DAYS_PER_WEEK),
-		);
-	},
-);
+			// A Top 25 every week since the opener, recruiting through last week.
+			const polls = g.get("schoolPolls")!;
+			const weeks = Math.floor(
+				(clock.playedThrough - (cal.opener - 1)) / DAYS_PER_WEEK,
+			);
+			assert.strictEqual(polls.weeks.length, weeks + 1);
+			assert.strictEqual(
+				g.get("collegeRecruitWeek"),
+				Math.floor(clock.playedThrough / DAYS_PER_WEEK),
+			);
+		},
+	);
+}

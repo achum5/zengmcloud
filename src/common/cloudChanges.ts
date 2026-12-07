@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1198,
+		date: "2026-12-07",
+		text: "Turn On College in the middle of the season now plays the college season so far in every league. In a league without this season's box scores it left every school at 0-0.",
+	},
+	{
 		n: 1197,
 		date: "2026-12-07",
 		text: "College: leaving for the draft is now a stay-or-leave decision on the Stay or Leave page. A declared player's mood shows his draft stock against his reasons to stay (his priorities, age, minutes, NIL, a title shot, an injury, family) and his odds of coming back. He's either going pro or testing the waters, and when the pros reach their second round he hears at the draft combine where teams really have him, which can move him up or down. You can offer him NIL any time before the withdrawal deadline, when the pro playoffs end, and he answers then. A projected lottery pick still goes about 99 times in 100; a pitch mostly sways late first-rounders and second-rounders, as in real life.",
