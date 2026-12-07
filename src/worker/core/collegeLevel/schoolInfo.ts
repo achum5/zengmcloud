@@ -8,6 +8,7 @@ import { getMetaAttribute } from "../../db/metaAttributes.ts";
 import { g } from "../../util/index.ts";
 import { league } from "../index.ts";
 import { rivalriesFromFile } from "./rivalries.ts";
+import { backfillHighSchools } from "./highSchools.ts";
 import { renameSeasonTournaments } from "./postseason.ts";
 import type { CollegeTourneyNames } from "../../../common/collegeTourneyNames.ts";
 import { parseCollegeNetworks } from "../../../common/collegeNetworks.ts";
@@ -221,6 +222,7 @@ export const schoolInfoListed = async () => {
 		(info.rivalries?.length ?? 0) +
 		(info.tourneyNames ? 1 : 0) +
 		(info.brands ? 1 : 0) +
+		(info.highSchools ? 1 : 0) +
 		(info.networks?.length ?? 0)
 	);
 };
@@ -247,7 +249,13 @@ export const putCollegeNetworks = async (
 export const applySchoolInfo = async (info?: RealSchoolInfo) => {
 	info ??= await getMetaAttribute("realSchoolInfo");
 	if (!info) {
-		return { schools: 0, conferences: 0, rivalries: 0, networks: 0 };
+		return {
+			schools: 0,
+			conferences: 0,
+			rivalries: 0,
+			networks: 0,
+			highSchools: 0,
+		};
 	}
 	const schools = await idb.cache.schools.getAll();
 	const confs = (g.get("collegeConfs") ?? []).map((conf) => ({ ...conf }));
@@ -289,6 +297,13 @@ export const applySchoolInfo = async (info?: RealSchoolInfo) => {
 			collegeBrands: collegeBrandsOf(info.brands),
 		});
 	}
+	// The real high schools: everyone at a school or headed to one gets a
+	// real one in place of a made-up one (or none yet).
+	let highSchools = 0;
+	if (info.highSchools) {
+		await league.setGameAttributes({ collegeHighSchools: info.highSchools });
+		highSchools = await backfillHighSchools({ again: true });
+	}
 	if (changedSchools.length > 0 || changedConfs > 0) {
 		await league.setGameAttributes({
 			collegeConfs: confs,
@@ -305,5 +320,6 @@ export const applySchoolInfo = async (info?: RealSchoolInfo) => {
 		conferences: changedConfs,
 		rivalries,
 		networks,
+		highSchools,
 	};
 };

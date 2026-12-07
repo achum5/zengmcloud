@@ -327,6 +327,10 @@ const STATES: Record<string, string> = {
 	Wyoming: "WY",
 };
 
+// "Kentucky" for "KY" (undefined for anything else).
+export const stateName = (abbrev: string) =>
+	Object.keys(STATES).find((name) => STATES[name] === abbrev);
+
 // Census divisions, for "close to home".
 const REGIONS: string[][] = [
 	["ME", "NH", "VT", "MA", "RI", "CT"],

@@ -22,6 +22,7 @@ import {
 	putSchoolLooks,
 } from "./schoolInfo.ts";
 import { rivalriesFromFile } from "./rivalries.ts";
+import { giveHighSchools, highSchoolPicker } from "./highSchools.ts";
 import { g, helpers } from "../../util/index.ts";
 import { league, player } from "../index.ts";
 import limitRating from "../player/limitRating.ts";
@@ -272,6 +273,8 @@ export const genRosters = async (
 			converted += n;
 		}
 		await calibrateClass(pool, Math.max(0, PROS_PER_CLASS() - converted));
+		// Their high schools, by how good they were as seniors.
+		await giveHighSchools([...pool].sort((a, b) => b.value - a.value));
 		// Placed by how good they were as high school seniors, as recruiting
 		// places them, not by how they turned out.
 		const recruitValue = new Map(pool.map((p) => [p, p.value]));
@@ -334,6 +337,8 @@ export const enableCollegeLevel = async () => {
 			? { collegeTourneyNames: collegeTourneyNamesOf(info) }
 			: {}),
 		...(info?.brands ? { collegeBrands: collegeBrandsOf(info.brands) } : {}),
+		// The real high schools' list (highSchools.ts).
+		...(info?.highSchools ? { collegeHighSchools: info.highSchools } : {}),
 	});
 	for (const s of schools) {
 		await idb.cache.schools.put(s);
@@ -517,6 +522,7 @@ export const convertMadeUpClasses = async (
 
 	const names = new Map(schools.map((s) => [s.sid, s.name]));
 	const classSize = classSizeFor(schools.length);
+	const giveHighSchool = await highSchoolPicker();
 	const taken = new Map<number, Map<number, number>>();
 	const byYear0 = Map.groupBy(toCollege, (p) =>
 		Math.max(season - COLLEGE_SEASONS + 1, p.born.year + FRESHMAN_AGE),
@@ -529,6 +535,7 @@ export const convertMadeUpClasses = async (
 		for (const [i, p] of placed.entries()) {
 			// The top of his high school class.
 			p.school!.stars = collegeStarsForPercentile(i / classSize);
+			giveHighSchool(p, p.school!.stars);
 			if (year0 <= season) {
 				await enrollProspect(p);
 				const sid = p.school!.sid;

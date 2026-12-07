@@ -315,6 +315,7 @@ export const schoolRecruiting = async (onlyPid?: number) => {
 			hgt: p.hgt,
 			bornLoc: p.born.loc,
 			state,
+			highSchool: p.highSchool ?? undefined,
 			face: p.face,
 			imgURL: p.imgURL,
 			injury: p.injury,

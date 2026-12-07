@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1171,
+		date: "2026-12-07",
+		text: "College: every recruit now comes out of a high school, shown on his player page and in a High School column on the Recruiting page. Home states follow where real D1 players come from, and the best recruits go to national prep schools and powerhouse programs far more often. With the real Team Info file they're real schools, every US high school (load the file again in Global Settings, then press Apply School Info in League Settings); without it they're made-up ones.",
+	},
+	{
 		n: 1170,
 		date: "2026-12-07",
 		text: 'The 3D game\'s opening title now uses your league\'s name: a league named NBA opens with "NBA Basketball" instead of "Pro Basketball". Leagues with no name still say "Pro Basketball", and college games still say "College Basketball".',

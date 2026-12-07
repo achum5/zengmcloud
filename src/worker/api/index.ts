@@ -6363,7 +6363,7 @@ const updateCollegeConfsApi = async (
 // League Settings' Apply School Info (collegeLevel/schoolInfo.ts).
 const applySchoolInfoNow = async () => {
 	const result = await applySchoolInfo();
-	await toUI("realtimeUpdate", [["gameAttributes"]]);
+	await toUI("realtimeUpdate", [["gameAttributes", "playerMovement"]]);
 	return result;
 };
 

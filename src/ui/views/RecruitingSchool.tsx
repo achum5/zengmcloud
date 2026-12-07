@@ -20,6 +20,7 @@ import {
 	type RecruitSchool,
 } from "../components/RecruitPanel.tsx";
 import { getCols } from "../../common/getCols.ts";
+import { highSchoolText } from "../../common/highSchools.ts";
 import { sameRegion } from "../../common/college.ts";
 import { useLocal } from "../util/local.ts";
 import type { RecruitPriority } from "../../common/collegeTypes.ts";
@@ -200,6 +201,7 @@ const RecruitingSchool = (props: Props) => {
 		sortType: "number",
 	} satisfies Col;
 	const homeCol = { title: "Home", desc: "Hometown" } satisfies Col;
+	const highSchoolCol = { title: "High School" } satisfies Col;
 	const colNames = [
 		"Name",
 		...(window.mobile
@@ -211,7 +213,7 @@ const RecruitingSchool = (props: Props) => {
 		"Pot",
 		...(portal
 			? ["stat:min", "stat:pts", "stat:trb", "stat:ast", "stat:per"]
-			: [starsCol, homeCol]),
+			: [starsCol, homeCol, highSchoolCol]),
 		...(window.mobile ? [] : [standingCol]),
 		"Mood",
 		...(window.mobile ? [] : [shotCol, notesCol]),
@@ -401,6 +403,15 @@ const RecruitingSchool = (props: Props) => {
 				),
 				sortValue: r.state ?? r.bornLoc,
 				searchValue: r.bornLoc,
+			},
+			"High School": {
+				value: r.highSchool ? (
+					<span className="text-nowrap" title={highSchoolText(r.highSchool)}>
+						{r.highSchool.name}
+					</span>
+				) : null,
+				sortValue: r.highSchool?.name ?? "",
+				searchValue: r.highSchool ? highSchoolText(r.highSchool) : "",
 			},
 			Standing: {
 				value: standing,

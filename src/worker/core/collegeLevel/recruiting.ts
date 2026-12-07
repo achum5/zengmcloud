@@ -45,6 +45,7 @@ import {
 import { isCommitted, projectedDraftYears } from "./draftClass.ts";
 import { REGULAR_SEASON_LAST_DAY } from "./schedule.ts";
 import { collegeLevelPlayers } from "./players.ts";
+import { backfillHighSchools, giveHighSchools } from "./highSchools.ts";
 
 // RECRUITING (Alex, 2026-12-04: fun, not micro-managing, with control)
 //
@@ -507,6 +508,10 @@ export const startRecruitingClass = async () => {
 		.map((p) => ({ p, publicValue: p.value + realGauss(0, 3) }))
 		.sort((a, b) => b.publicValue - a.publicValue)
 		.map((row) => row.p);
+	// Their high schools (and home states), by their stars.
+	await giveHighSchools(ranked);
+	// (And anyone at a school from before high schools.)
+	await backfillHighSchools();
 
 	// Where each would have gone before recruiting: the best players to the
 	// biggest programs, more often than not (setup.ts placeClass).
