@@ -1362,7 +1362,10 @@ export const prepGpu = (
 			// Sharp, if that can't be: one at a time. Lit as a render has it -
 			// see look.ts - their reflections on that small sheet too, under
 			// the shadows: soft in the floor's polish, not a mirror's.)
-			const soft = cut === "casts" ? undefined : softOf(sc, W, H);
+			// (Not in a shot in focus on a man - see focus.ts: the floor is in
+			// the soft picture laid down under him.)
+			const soft =
+				cut === "casts" || f.venue?.focus ? undefined : softOf(sc, W, H);
 			// (The sheet, made anew, was on the card's first texture unit.)
 			menUnknown(g, false);
 			const glossy = soft !== undefined && LOOK.light;
@@ -2460,7 +2463,7 @@ const levelled = (
 	mid: { x: number; y: number; z: number },
 	q: ManReady["b"]["q"],
 ): ManReady["b"]["q"] => {
-	if (!f.venue || q.nod <= 0) {
+	if (!f.venue || f.venue.focus || q.nod <= 0) {
 		return q;
 	}
 	const { pos } = f.cam;

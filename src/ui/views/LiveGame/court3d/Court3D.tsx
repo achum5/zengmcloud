@@ -137,6 +137,13 @@ import {
 	prepGpu,
 } from "./gpu/scene.ts";
 import {
+	focusIdle,
+	focusOnto,
+	focusSoften,
+	focusSplit,
+	focusVenue,
+} from "./gpu/focus.ts";
+import {
 	bandRows,
 	cutHead,
 	headshotCamera,
@@ -363,6 +370,9 @@ import {
 // In close on a man, the building behind him this far out of focus
 // (picture pixels - see drawFrame).
 const CLOSE_SOFT = 1.1;
+// On the card, on a long lens (see gpu/focus.ts): how far it is spread, a
+// share of the picture's width.
+const FOCUS_SOFT = 0.012;
 // The lead-in's headshots taken only this far into it (ms): before the
 // first of the starters' bars is up (see shootHeads).
 const HEADS_UNTIL = STARTERS_AT - 800;
@@ -3365,8 +3375,7 @@ const Court3D = ({
 				cssPx: dpr / art,
 				tagClear: s.covers,
 				away: !!view || !!replay,
-				...(closeView ||
-				(staging && p.authored && (view as { close?: boolean })?.close)
+				...(closeView || (view as { close?: boolean } | undefined)?.close
 					? { soft: CLOSE_SOFT }
 					: {}),
 				crew: [
@@ -3393,7 +3402,38 @@ const Court3D = ({
 				black: o >= 0.999 || flash >= 0.999 || s.wipe.hold === now,
 				...(warm ? { warm: true } : {}),
 			};
-			const go = card ? prepGpu(card, frame, fw, fh) : undefined;
+			// In close on a man on a long lens (the lead-in's - see leadIn.ts):
+			// on the card, everything but him drawn small and made soft
+			// first, him sharp over it (see gpu/focus.ts).
+			const focusOn = (view as { focus?: number | number[] } | undefined)
+				?.focus;
+			let cardFrame = frame;
+			if (card && focusOn !== undefined && !frame.black && !frame.warm) {
+				const { gl } = card;
+				const fo = focusOnto(gl, fw, fh);
+				if (fo) {
+					const [back, front] = focusSplit(frame, focusOn);
+					try {
+						card.target = fo.fb;
+						gl.bindFramebuffer(gl.FRAMEBUFFER, fo.fb);
+						const drew = prepGpu(card, back, fo.w, fo.h)();
+						card.target = undefined;
+						gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+						if (drew) {
+							focusSoften(gl, fo, fw * FOCUS_SOFT);
+							cardFrame = { ...front, venue: focusVenue(fo) };
+						}
+					} catch (error) {
+						logLine(`close-up focus failed: ${String(error)}`);
+					} finally {
+						card.target = undefined;
+						gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+					}
+				}
+			} else if (card) {
+				focusIdle(card.gl, now);
+			}
+			const go = card ? prepGpu(card, cardFrame, fw, fh) : undefined;
 			const prepped = performance.now();
 			const show = (shownAt: number) => {
 				const from = performance.now();

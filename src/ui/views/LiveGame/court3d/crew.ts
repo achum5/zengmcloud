@@ -1254,7 +1254,11 @@ const refTargets = (tl: CourtTimeline, t: number): [Pt, Pt, Pt] => {
 	// last look round the building, the game over. The one under the basket
 	// with the ball for a free throw stays there with it.)
 	if (
-		(shot && shot !== tl.shots[0] && beat?.type !== "gameOver") ||
+		(shot &&
+			shot !== tl.shots[0] &&
+			shot.kind !== "dap" &&
+			shot.kind !== "circle" &&
+			beat?.type !== "gameOver") ||
 		(beat?.type === "timeout" && t >= beat.actionStart)
 	) {
 		const out: [Pt, Pt, Pt] = [...BREAK_OFFICIALS];
@@ -1305,7 +1309,11 @@ const refTargets = (tl: CourtTimeline, t: number): [Pt, Pt, Pt] => {
 		if (toss && t < toss.t + 150) {
 			// Out to the circle once they are there and the ball is coming
 			// out to him.
-			const sent = tossBallSent(tl, beat.preStart);
+			// (The game's opening tip: out there with it from the first, the
+			// two jumping it shaking hands in front of him - see director.ts
+			// tipDap.)
+			const sent =
+				beat === tl.beats[0] ? undefined : tossBallSent(tl, beat.preStart);
 			const out: [Pt, Pt, Pt] = [
 				{ x: COURT_W / 2 - 7, y: 0.9 },
 				{ x: COURT_W / 2 - 7, y: 0.9 },
@@ -1650,6 +1658,34 @@ const signalPos = (s: Signal, t: number, liveAt: (when: number) => Pt): Pt => {
 	return alongEdge(s.still, goal, (m - 2) * u * u * u + (3 - m) * u * u);
 };
 
+// The cues signalsAt plays through for `t`: those CUE_MS * 2 back, and
+// before them any one could still be signaling or running back from when
+// the next began - so that how one still to be seen is made never changes
+// as an older one goes out of it (one long run of them back to back once
+// had an official jump three feet). At most CUE_MS * 6 back.
+const settledCues = (tl: CourtTimeline, t: number): Cue[] => {
+	const cues = cuesBefore(tl, t, CUE_MS * 6);
+	let s = cues.findIndex((c) => c.t0 >= t - CUE_MS * 2);
+	if (s < 0) {
+		return cues;
+	}
+	// (The latest any before each could still be going: ends[i] for those
+	// before i.)
+	const ends: number[] = [];
+	let end = -Infinity;
+	for (const c of cues) {
+		ends.push(end);
+		end = Math.max(
+			end,
+			c.moves.at(-1)!.t1 + ((c.onto ?? 0) / WAVE_PACE) * 1000 + 6500,
+		);
+	}
+	while (s > 0 && ends[s]! > cues[s]!.t0) {
+		s--;
+	}
+	return cues.slice(s);
+};
+
 // Everything the officials have had to signal lately: each whistle's call,
 // a three going up (an arm raised while it is in the air) and going in
 // (both arms). Some he runs in this far toward to make (feet) - and some go
@@ -1883,7 +1919,7 @@ const signalsAt = (
 	const made = new Map<number, number>();
 	// (Back further than any is seen: who made each one still to be seen
 	// is settled by those before it, gone or not.)
-	for (const cue of cuesBefore(tl, t, CUE_MS * 2)) {
+	for (const cue of settledCues(tl, t)) {
 		if (cue.t0 < cut) {
 			continue;
 		}

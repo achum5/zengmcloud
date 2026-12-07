@@ -6987,6 +6987,7 @@ const FLOOR_ACTS = new Set<AnimName>([
 	"lowFive",
 	"waitFive",
 	"dap",
+	"shake",
 	"dapPat",
 	"dapHug",
 	"helpUp",
@@ -8261,6 +8262,7 @@ const curveThrough = (
 // the floor by the hands.)
 const EMBRACES = new Set<AnimName>([
 	"dap",
+	"shake",
 	"dapPat",
 	"dapHug",
 	"embrace",
@@ -9928,6 +9930,7 @@ const PIVOTS = new Set<AnimName>([
 	"lowFive",
 	"waitFive",
 	"dap",
+	"shake",
 	"dapPat",
 	"dapHug",
 	"signalUp",
