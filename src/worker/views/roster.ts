@@ -17,7 +17,7 @@ import {
 	getActualPlayThroughInjuries,
 	getPlayThroughLimits,
 } from "../core/game/loadTeams.ts";
-import { playsNextGame } from "../core/game/nextGamePlayThrough.ts";
+import { nextGameCalls } from "../core/game/nextGamePlayThrough.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import {
 	ORDER_TEAMS_SEASON_ATTRS,
@@ -422,13 +422,13 @@ export default defineView({
 				if (!school) {
 					players = await addMood(players, playersAll);
 
-					// The hurt players who play their next game (back by then, or
-					// playing through under the team's setting): their badges in
-					// yellow.
-					const plays = await playsNextGame(t, playersAll);
+					// The hurt players who play through their next game under the
+					// team's setting: their badges in yellow. (Back by then is still
+					// out now: red.)
+					const { playingThrough } = await nextGameCalls(t, playersAll);
 					for (const p of players) {
-						if (plays.has(p.pid) && p.injury.gamesRemaining > 0) {
-							p.injury = { ...p.injury, playsNextGame: true };
+						if (playingThrough.has(p.pid) && p.injury.gamesRemaining > 0) {
+							p.injury = { ...p.injury, playsThroughNextGame: true };
 						}
 					}
 				}

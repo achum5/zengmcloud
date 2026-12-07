@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1191,
+		date: "2026-12-07",
+		text: "Roster injury badges: yellow now only means a player will play through his injury in the next game under your Play Through Injuries setting. A player who will be healed by the next game stays red until then.",
+	},
+	{
 		n: 1190,
 		date: "2026-12-07",
 		text: "Team Info loaded from a link in Global Settings now stays up to date with that link, so new leagues get everything the file has today (like the real college uniforms and TV score bugs), not the copy from the day you pressed Load. For a league you already made, press Apply School Info (college) or Apply Team Info (pro) in League Settings.",

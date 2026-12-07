@@ -25,9 +25,9 @@ export const InjuryIcon = ({
 	className?: string;
 	injury?: PlayerInjury & {
 		playingThrough?: boolean;
-		// On a roster: he plays his team's next game (back by then, or playing
-		// through under its Play Through Injuries setting).
-		playsNextGame?: boolean;
+		// On a roster: still hurt at his team's next game, he plays through it
+		// under its Play Through Injuries setting.
+		playsThroughNextGame?: boolean;
 	};
 }) => {
 	const tooltipId = useId();
@@ -40,7 +40,7 @@ export const InjuryIcon = ({
 	}
 
 	const colorClass =
-		injury.playingThrough || injury.playsNextGame ? "warning" : "danger";
+		injury.playingThrough || injury.playsThroughNextGame ? "warning" : "danger";
 
 	let info;
 	if (injury.gamesRemaining === -1) {
@@ -65,8 +65,8 @@ export const InjuryIcon = ({
 					: `${injury.type}, out ${days} more ${helpers.plural("day", days)}${games}`;
 		if (injury.playingThrough) {
 			title += ", played through injury";
-		} else if (injury.playsNextGame) {
-			title += ", plays next game";
+		} else if (injury.playsThroughNextGame) {
+			title += ", plays through next game";
 		}
 
 		info = {

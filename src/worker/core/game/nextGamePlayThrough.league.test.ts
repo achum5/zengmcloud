@@ -5,11 +5,11 @@ import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { createArenaLeague } from "../../../test/arena/runLeague.ts";
 import { game, league, phase } from "../index.ts";
-import { playsNextGame } from "./nextGamePlayThrough.ts";
+import { nextGameCalls } from "./nextGamePlayThrough.ts";
 import { refreshCalendarDaysNow } from "./refreshCalendarDays.ts";
 
-// The roster's yellow injury badge says a hurt player plays his team's next
-// game. Said before it - his team off for a few nights, or in the playoffs
+// What's said of a hurt player's next game (he plays it; the roster's yellow
+// badge: he plays through it, still hurt). Said before it - his team off for a few nights, or in the playoffs
 // its series off the night drawn up - it has to be what that game then does:
 // users' teams by their setting in days, CPU teams by the default.
 
@@ -63,9 +63,14 @@ const hurtSome = async (chance: number) => {
 
 test("a yellow badge is the next game's call", async () => {
 	// pid -> what was said about his team's next game, the night before it.
-	const said = new Map<number, { tid: number; plays: boolean }>();
+	const said = new Map<
+		number,
+		{ tid: number; plays: boolean; playingThrough?: boolean }
+	>();
 	let checked = 0;
 	let played = 0;
+	let backByThen = 0;
+	let playedThroughCount = 0;
 	let nights = 0;
 
 	const ask = async () => {
@@ -75,10 +80,17 @@ test("a yellow badge is the next game's call", async () => {
 		]);
 		for (const t of await idb.cache.teams.getAll()) {
 			const own = players.filter((p) => p.tid === t.tid);
-			const plays = await playsNextGame(t, own);
+			const calls = await nextGameCalls(t, own);
 			for (const p of own) {
 				if (p.injury.gamesRemaining > 0) {
-					said.set(p.pid, { tid: t.tid, plays: plays.has(p.pid) });
+					said.set(p.pid, {
+						tid: t.tid,
+						plays: calls.plays.has(p.pid),
+						// (Next game not known yet: whether he's healed by then isn't.)
+						playingThrough: calls.nextGameKnown
+							? calls.playingThrough.has(p.pid)
+							: undefined,
+					});
 				}
 			}
 		}
@@ -103,9 +115,26 @@ test("a yellow badge is the next game's call", async () => {
 						!!box.injury.playingThrough ||
 						!!box.injury.newThisGame;
 					assert.strictEqual(plays, was.plays, `pid ${box.pid} ${row.date}`);
+					// Yellow only for a man still hurt that night. (Hurt again in it:
+					// the injury he started with.)
+					const playedThrough = box.injury.newThisGame
+						? (box.injuryAtStart?.gamesRemaining ?? 0) > 0
+						: !!box.injury.playingThrough;
+					if (was.playingThrough !== undefined) {
+						assert.strictEqual(
+							playedThrough,
+							was.playingThrough,
+							`pid ${box.pid} ${row.date} playing through`,
+						);
+					}
 					checked += 1;
 					if (plays) {
 						played += 1;
+						if (was.playingThrough === false) {
+							backByThen += 1;
+						} else if (was.playingThrough) {
+							playedThroughCount += 1;
+						}
 					}
 				}
 			}
@@ -143,4 +172,6 @@ test("a yellow badge is the next game's call", async () => {
 	// Some of each.
 	assert.isAbove(played, 0);
 	assert.isAbove(checked - played, 0);
+	assert.isAbove(backByThen, 0);
+	assert.isAbove(playedThroughCount, 0);
 }, 600_000);

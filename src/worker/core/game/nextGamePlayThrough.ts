@@ -83,21 +83,31 @@ const nextGameAhead = async (tid: number): Promise<GameAhead | undefined> => {
 	};
 };
 
-// WHO PLAYS HIS NEXT GAME, of a team's hurt players: back by then, or
-// playing through under the team's Play Through Injuries setting (a CPU
-// team's, the default, or with the smart CPU its call on each man) - judged
-// as that game will judge him (injuryAtGame), by the days he'll have left
-// that day. For the roster's injury badges. Nobody while one of the team's
+// WHO PLAYS HIS NEXT GAME, of a team's hurt players, judged as that game
+// will judge him (injuryAtGame), by the days he'll have left that day:
+// `plays` = back by then, or playing through under the team's Play Through
+// Injuries setting (a CPU team's, the default, or with the smart CPU its call
+// on each man); `playingThrough` = of those, the ones still hurt that night.
+// The roster's yellow badges are `playingThrough`: a man back by then is still
+// out now and stays red (Alex 2026-12-07). Nobody while one of the team's
 // games is still being played live (the page shows it as it stood at
 // tip-off).
-export const playsNextGame = async (
+export const nextGameCalls = async (
 	t: PlayThroughTeam,
 	players: readonly {
 		pid: number;
 		injury: { gamesRemaining: number; daysRemaining?: number };
 	}[],
-): Promise<Set<number>> => {
-	const out = new Set<number>();
+): Promise<{
+	plays: Set<number>;
+	playingThrough: Set<number>;
+	nextGameKnown: boolean;
+}> => {
+	const out = {
+		plays: new Set<number>(),
+		playingThrough: new Set<number>(),
+		nextGameKnown: false,
+	};
 	const hurt = players.filter((p) => p.injury.gamesRemaining > 0);
 	const phase = g.get("phase");
 	if (
@@ -114,8 +124,10 @@ export const playsNextGame = async (
 	}
 	// (Its next game not known yet - waiting on the round after this one, or
 	// on the play-in: by the days he has now, which only go down, so the
-	// game will say the same or let him play.)
-	const ahead = (await nextGameAhead(t.tid)) ?? { games: 0, days: 0 };
+	// game will say the same or let him play - healed by then, maybe.)
+	const known = await nextGameAhead(t.tid);
+	out.nextGameKnown = known !== undefined;
+	const ahead = known ?? { games: 0, days: 0 };
 	const playoffs = phase === PHASE.PLAYOFFS;
 	const injuryClock = await getInjuryClock();
 	const byDays = injuryClock
@@ -124,10 +136,17 @@ export const playsNextGame = async (
 	const setting = getActualPlayThroughInjuries(t)[playoffs ? 1 : 0];
 	const limits = getPlayThroughLimits(t, playoffs);
 	for (const p of hurt) {
-		if (
-			injuryAtGame(p.injury, limits?.get(p.pid) ?? setting, byDays, ahead).plays
-		) {
-			out.add(p.pid);
+		const { healthy, plays } = injuryAtGame(
+			p.injury,
+			limits?.get(p.pid) ?? setting,
+			byDays,
+			ahead,
+		);
+		if (plays) {
+			out.plays.add(p.pid);
+			if (!healthy) {
+				out.playingThrough.add(p.pid);
+			}
 		}
 	}
 	return out;
