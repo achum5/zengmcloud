@@ -2,6 +2,7 @@ import { bracketologyTick, preseasonBracketology } from "./bracketology.ts";
 import { doCollegeAwards } from "./awards.ts";
 import { saveFinalEfficiency, savePreseasonEfficiency } from "./efficiency.ts";
 import { collegeLevelPlayers, placeCollegePlayers } from "./players.ts";
+import { hideRealProspects } from "./realRecruits.ts";
 import {
 	COLLEGE_GID_MIN,
 	COLLEGE_SEASONS,
@@ -201,6 +202,8 @@ export const startCollegeSeason = async () => {
 	// The schools' first season: a league whose schools arrived before real
 	// prospects went to college (2026-12-07) gets them now.
 	await placeRealProspects();
+	// Real high schoolers' colleges hidden till they're recruited.
+	await hideRealProspects();
 	await placeCollegePlayers();
 	// The schools' first season: a league whose schools arrived before
 	// starting rosters had NIL deals (2026-12-07) gets them now.

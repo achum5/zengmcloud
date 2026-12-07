@@ -480,6 +480,14 @@ const OTHER_NAMES: Record<string, string> = {
 	"North Carolina-Greensboro": "UNC Greensboro",
 	Kent: "Kent State",
 	"Ohio U": "Ohio",
+	"UNC Charlotte": "Charlotte",
+	"University of the Pacific": "Pacific",
+	"SE Missouri State": "Southeast Missouri State",
+	"University of Illinois at Chicago": "Illinois-Chicago",
+	"University of Tennessee at Martin": "Tennessee-Martin",
+	"Tennessee Technological University": "Tennessee Tech",
+	"Southern University and A&M College": "Southern University",
+	"Cal State-Bakersfield": "Cal State Bakersfield",
 };
 
 // Division I schools BBGM has no college for, by key.

@@ -51,6 +51,7 @@ import type { Player } from "../../../common/types.ts";
 import { schoolTeamRow } from "../../../common/collegeSchoolRow.ts";
 import { BUILT_IN_ABBREVS } from "../../../common/collegeLogo.ts";
 import { collegeKeyOf } from "./bbgmColleges.ts";
+import { hideRealProspects, recruitedLater } from "./realRecruits.ts";
 
 // Setting up a pro league's college level: the schools in their conferences
 // and five classes of players on every roster.
@@ -389,6 +390,8 @@ export const enableCollegeLevel = async () => {
 		}
 	}
 	const taken = await convertMadeUpClasses(schools);
+	// Real prospects still in high school: recruited when their class comes.
+	await hideRealProspects();
 	const players = await genRosters(schools, taken);
 	for (const p of players) {
 		await player.updateValues(p as Player);
@@ -476,7 +479,7 @@ export const ovrNow = (
 // A draft prospect's ratings are as of his draft day; this takes them back
 // to this season's, by what he'd gain between now and then, so his college
 // seasons bring him to about the same place.
-const ratingsBackToNow = (p: Player, years: number) => {
+export const ratingsBackToNow = (p: Player, years: number) => {
 	if (years <= 0) {
 		return;
 	}
@@ -531,7 +534,9 @@ export const enrollProspect = async (p: Player) => {
 // Kentucky), the rest as recruiting would place them. A real class the
 // league keeps stays a class, but its players whose college is a school
 // play there until their real draft (keepsRealDraftYear; Alex, 2026-12-07),
-// always at their own school. Placed before the rosters are made:
+// always at their own school - those already in college then: real high
+// schoolers are recruited when their class comes (realRecruits.ts; Alex,
+// 2026-12-07). Placed before the rosters are made:
 // genRosters makes only the places left. Returns the spots taken now in
 // each class (by its first season) at each school. `realOnly`: only those
 // real players (placeRealProspects).
@@ -563,7 +568,8 @@ export const convertMadeUpClasses = async (
 						p.real &&
 						!isFromCollege(p) &&
 						ownSchoolSid(p, sids) !== undefined &&
-						year0Of(p) <= draftYear,
+						year0Of(p) <= draftYear &&
+						!recruitedLater(p, season),
 				),
 			);
 			continue;
@@ -574,7 +580,10 @@ export const convertMadeUpClasses = async (
 		// Everyone whose College line is a school goes to college; the 1 in 5
 		// kept come from the rest (a class short of them is topped up at the
 		// draft, genPlayers).
-		const candidates = classPlayers.filter((p) => !isFromCollege(p));
+		// (Real high schoolers are recruited instead: realRecruits.ts.)
+		const candidates = classPlayers.filter(
+			(p) => !isFromCollege(p) && !recruitedLater(p, season),
+		);
 		const { kept, dropped } = pickOverseas(
 			candidates.filter((p) => ownSchoolSid(p, sids) === undefined),
 			overseasTarget(),

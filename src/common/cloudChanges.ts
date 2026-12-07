@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1194,
+		date: "2026-12-07",
+		text: "College in a real players league: a real prospect who's still in high school when college starts shows no college until he commits. He's recruited with his high school class like everyone else, in place of a made-up recruit, and plays wherever he signs, so in a league from 2000 Carmelo Anthony might end up at Kentucky instead of Syracuse. He still goes to the draft in his real year. Today's real high schoolers are recruited the same way, and players already in college when it starts stay at their real schools.",
+	},
+	{
 		n: 1193,
 		date: "2026-12-07",
 		text: "Turn On College in League Settings now works in the middle of the regular season. College starts right away and its season so far is simmed from opening night up to today, as if it had been on all along: every game, the weekly Top 25, bracketology, recruiting, injuries, and news dated to the night it happened. Then you pick a school to follow or coach. In the playoffs or the offseason it still starts next preseason.",

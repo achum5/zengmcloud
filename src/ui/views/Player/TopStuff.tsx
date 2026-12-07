@@ -550,7 +550,12 @@ const TopStuff = ({
 				<br />
 			</>
 		);
-	} else if (!inSchool && (season !== undefined || showContract)) {
+	} else if (
+		!inSchool &&
+		// (A high schooler on the college level has no pro contract.)
+		player.tid !== PLAYER.COLLEGE &&
+		(season !== undefined || showContract)
+	) {
 		let amount: ReactNode;
 		let exp;
 		if (season === undefined || season === currentSeason) {
@@ -836,7 +841,10 @@ const TopStuff = ({
 							{(__SPORT === "hockey" && college === "None") ||
 							collegeLeague ||
 							inSchool ||
-							(recruit && !recruit.transfer) ? null : (
+							(recruit && !recruit.transfer) ||
+							// (Still to be recruited, or being recruited: no college yet.)
+							player.collegeRecruitYear0 !== undefined ||
+							(player.tid === PLAYER.COLLEGE && !lastSchool) ? null : (
 								<>
 									College:{" "}
 									{lastSchool ? (

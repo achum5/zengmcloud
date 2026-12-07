@@ -23,8 +23,13 @@ export const realDraftYear = (p: {
 		p.school ? p.school.year0 + COLLEGE_SEASONS - 1 : Infinity,
 	);
 
-// Such a player at school or committed to one, still to go to the draft.
+// Such a player at school or committed to one (or a high schooler being
+// recruited: realRecruits.ts), still to go to the draft.
 export const isRealAtCollege = (p: {
 	real?: boolean;
 	school?: { exit?: string };
-}) => !!p.school && p.school.exit === undefined && keepsRealDraftYear(p);
+	recruit?: { transfer?: unknown };
+}) =>
+	((!!p.school && p.school.exit === undefined) ||
+		(!!p.recruit && !p.recruit.transfer)) &&
+	keepsRealDraftYear(p);

@@ -46,6 +46,11 @@ import { isCommitted, projectedDraftYears } from "./draftClass.ts";
 import { REGULAR_SEASON_LAST_DAY } from "./schedule.ts";
 import { collegeLevelPlayers } from "./players.ts";
 import { backfillHighSchools, giveHighSchools } from "./highSchools.ts";
+import {
+	backToProspects,
+	realRecruitsFor,
+	realSigneeDraftYear,
+} from "./realRecruits.ts";
 
 // RECRUITING (Alex, 2026-12-04: fun, not micro-managing, with control)
 //
@@ -496,13 +501,20 @@ export const startRecruitingClass = async () => {
 		}
 	}
 
+	// Real high schoolers in a real players league (realRecruits.ts), in
+	// place of made-up ones; nearly all of them pros.
+	const real = await realRecruitsFor(year0);
 	const classSize = classSizeFor(schools.length);
 	const players: PlayerWithoutKey[] = [];
-	for (let i = 0; i < classSize; i++) {
+	for (let i = 0; i < classSize - real.length; i++) {
 		players.push(await genFreshman(year0, 0));
 	}
 	// As good as freshman classes have always been.
-	await calibrateClass(players, Math.max(0, PROS_PER_CLASS() - arrived));
+	await calibrateClass(
+		players,
+		Math.max(0, PROS_PER_CLASS() - arrived - real.length),
+	);
+	players.push(...real);
 	const freshmanOvr = new Map(players.map((p) => [p, last(p.ratings).ovr]));
 	const ranked = players
 		.map((p) => ({ p, publicValue: p.value + realGauss(0, 3) }))
@@ -608,7 +620,11 @@ export const startRecruitingClass = async () => {
 
 	for (const p of ranked) {
 		await player.updateValues(p as Player);
-		await idb.cache.players.add(p);
+		if ((p as Player).pid !== undefined) {
+			await idb.cache.players.put(p as Player);
+		} else {
+			await idb.cache.players.add(p);
+		}
 	}
 	for (const s of schools) {
 		const list = startingLists.get(s.sid);
@@ -1080,6 +1096,7 @@ export const signRecruit = async (
 			nil,
 		};
 		p.college = "";
+		realSigneeDraftYear(p, year0);
 	}
 	delete p.recruit;
 	// A transfer is on his new school's roster now; a high schooler once
@@ -1124,7 +1141,12 @@ export const signLeftovers = async (recruitSeason: number) => {
 			}
 		}
 		if (sid === undefined) {
-			await idb.cache.players.delete(p.pid);
+			if (p.real) {
+				// A real one is still a draft prospect.
+				await backToProspects(p);
+			} else {
+				await idb.cache.players.delete(p.pid);
+			}
 			continue;
 		}
 		await signRecruit(p, sid, year0, ctxs.get(sid));

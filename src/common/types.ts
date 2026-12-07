@@ -2630,6 +2630,11 @@ export type PlayerWithoutKey<PlayerRatings = MinimalPlayerRatings> = {
 	// A high school senior being recruited (tid PLAYER.COLLEGE, no school
 	// yet): collegeLevel/recruiting.ts.
 	recruit?: Recruit;
+	// A real prospect (real players league) not in college yet when the
+	// schools arrived: his real college is hidden, and he's recruited with
+	// the class whose first college season this is
+	// (collegeLevel/realRecruits.ts).
+	collegeRecruitYear0?: number;
 	// A returning player's stay-or-leave decision after the season
 	// (collegeLevel/stay.ts).
 	stay?: CollegeStay;

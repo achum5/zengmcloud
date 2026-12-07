@@ -146,8 +146,10 @@ const realProspects = async () => {
 
 const checkReal = async (
 	before: Map<number, { college: string; year: number }>,
+	{ hidden = true } = {},
 ) => {
 	let atCollege = 0;
+	let later = 0;
 	for (const [pid, { college, year }] of before) {
 		const p = (await idb.cache.players.get(pid))!;
 		// Every one keeps his real draft year.
@@ -160,9 +162,23 @@ const checkReal = async (
 			assert.strictEqual(p.tid, PLAYER.UNDRAFTED);
 			continue;
 		}
+		// Still in high school: no college till he's recruited
+		// (realRecruits.ts).
+		if (year0 > SEASON) {
+			assert.isUndefined(p.school);
+			assert.strictEqual(p.tid, PLAYER.UNDRAFTED);
+			if (hidden) {
+				assert.strictEqual(p.college, "");
+				assert.strictEqual(p.collegeRecruitYear0, year0);
+			}
+			later += 1;
+			continue;
+		}
 		assert.strictEqual(BUILT_IN_ABBREVS[p.school!.sid], key, college);
 		atCollege += 1;
 	}
+	// (Some still in high school.)
+	assert.isAbove(later, 10);
 	return atCollege;
 };
 
@@ -176,7 +192,7 @@ test(
 		const before = await realProspects();
 		g.setWithoutSavingToDB("collegeLevel", true);
 		await enableCollegeLevel();
-		assert.isAbove(await checkReal(before), 100);
+		assert.isAbove(await checkReal(before), 80);
 
 		// Due now: not returning; the rest never declare early.
 		for (const pid of before.keys()) {
@@ -230,7 +246,7 @@ test(
 		};
 		const sizesBefore = await sizes();
 		await placeRealProspects();
-		assert.isAbove(await checkReal(before), 100);
+		assert.isAbove(await checkReal(before, { hidden: false }), 80);
 		assert.deepEqual(await sizes(), sizesBefore);
 		// Again: nothing more to do.
 		await placeRealProspects();
