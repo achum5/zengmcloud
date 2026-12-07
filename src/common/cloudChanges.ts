@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1177,
+		date: "2026-12-07",
+		text: "College scores bar with Real Calendar on: the days before your school's opener now show as off days, starting from the pros' opening night, since those are real days the NBA is playing. Before, the bar jumped straight to the opener.",
+	},
+	{
 		n: 1176,
 		date: "2026-12-07",
-		text: "League History and Season Summary: the league's logo is now part of the page title instead of floating off to the right of the links. With the NBA or NCAA logo, League History reads as the logo then \"History\", on both the pro and college sides.",
+		text: 'League History and Season Summary: the league\'s logo is now part of the page title instead of floating off to the right of the links. With the NBA or NCAA logo, League History reads as the logo then "History", on both the pro and college sides.',
 	},
 	{
 		n: 1175,

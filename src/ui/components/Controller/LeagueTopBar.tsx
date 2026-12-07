@@ -259,12 +259,9 @@ export const LeagueTopBar = memo(() => {
 		);
 	}
 
-	// (The college side's from its school's first game.)
-	const nights = nightsOf(
-		games2,
-		calendarDate,
-		collegeSide ? undefined : calendarOpeningNight,
-	);
+	// (The college side's too: the pros' opening night is a day both levels
+	// live through, so the days before the school's opener show as off days.)
+	const nights = nightsOf(games2, calendarDate, calendarOpeningNight);
 	const barSchoolTid =
 		collegeSide && schoolSid !== undefined ? schoolTid(schoolSid) : undefined;
 
