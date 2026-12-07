@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1160,
+		date: "2026-12-07",
+		text: "The Auto Play Scheduler lists every sim to come under your rules: when it runs, which league day it plays and how many games. In a shared league the list ends at the next day everyone has to ready up for.",
+	},
+	{
 		n: 1159,
 		date: "2026-12-07",
 		text: "The Auto Play Scheduler page is much simpler: Start/Stop with the next sim's countdown, then your rules. Each rule sims a day every so many minutes, on the days you pick, between two times, for the whole season or only before or after the trade deadline (say every 20 minutes before it and every 15 after). Add rule adds another. Set times, stop conditions and the sim log are gone.",

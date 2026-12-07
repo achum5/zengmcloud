@@ -1,4 +1,12 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { PHASE } from "../../common/constants.ts";
+import { formatGameDate } from "../../common/calendarDates.ts";
+import { toWorker } from "../util/toWorker.ts";
+import { useLeagueRefresh } from "../util/leagueRefresh.ts";
+import {
+	projectSchedule,
+	type AutoPlayPreviewData,
+} from "../util/autoPlayPreview.ts";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { useLocal } from "../util/local.ts";
 import {
@@ -26,6 +34,8 @@ const formatCountdown = (ms: number) => {
 	return `${m}:${sec.toString().padStart(2, "0")}`;
 };
 
+const startOfDay = (ts: number) => new Date(ts).setHours(0, 0, 0, 0);
+
 // "2:15 PM", or "Tue 9:00 AM" when it isn't today.
 const formatWhen = (ts: number) => {
 	const d = new Date(ts);
@@ -34,6 +44,25 @@ const formatWhen = (ts: number) => {
 		? time
 		: `${d.toLocaleDateString([], { weekday: "short" })} ${time}`;
 };
+
+// The real day a sim falls on: "Today", "Tomorrow", "Wed", or "Wed 12/16"
+// beyond the coming week.
+const formatSimDay = (ts: number, now: number) => {
+	const days = Math.round((startOfDay(ts) - startOfDay(now)) / 86_400_000);
+	if (days <= 0) {
+		return "Today";
+	}
+	if (days === 1) {
+		return "Tomorrow";
+	}
+	const weekday = new Date(ts).toLocaleDateString([], { weekday: "short" });
+	return days < 7
+		? weekday
+		: `${weekday} ${new Date(ts).toLocaleDateString([], { month: "numeric", day: "numeric" })}`;
+};
+
+// Far enough for the rest of a regular season at one sim a night.
+const MAX_SIMS = 400;
 
 // A minutes box that can be cleared while typing; only whole numbers of at
 // least 1 reach the schedule.
@@ -260,6 +289,65 @@ const AutoPlaySchedule = () => {
 	const on = following || settings.enabled;
 	const nextRunAt = following ? mpAutoPlay?.nextRunAt : state.nextRunAt;
 
+	// The days left, asked again whenever the league moves on.
+	const leagueRefresh = useLeagueRefresh();
+	const [preview, setPreview] = useState<AutoPlayPreviewData | undefined>();
+	useEffect(() => {
+		let cancelled = false;
+		(async () => {
+			try {
+				const data = (await toWorker(
+					"main",
+					"getAutoPlayPreview",
+					undefined,
+				)) as AutoPlayPreviewData;
+				if (!cancelled) {
+					setPreview(data);
+				}
+			} catch (error) {
+				console.error("Failed to load auto play schedule", error);
+			}
+		})();
+		return () => {
+			cancelled = true;
+		};
+	}, [lid, leagueRefresh, state.runCount]);
+
+	// Each sim to come, up to a stop the room has to ready up for: the timer
+	// can't play past it until then, so later times aren't known.
+	const minute = Math.floor(now / 60_000);
+	const rulesKey = JSON.stringify(rules);
+	const schedule = useMemo(() => {
+		if (!preview) {
+			return undefined;
+		}
+		const stop = preview.upcomingDays.findIndex((day) => day.simStop);
+		const days =
+			stop === -1 ? preview.upcomingDays : preview.upcomingDays.slice(0, stop);
+		const sims = projectSchedule({
+			rules,
+			from: new Date(),
+			max: Math.min(MAX_SIMS, days.length),
+			upcomingDays: days,
+			amountDays: preview.amountDays,
+			phaseEndNote: undefined,
+			afterDeadline: preview.phase === PHASE.AFTER_TRADE_DEADLINE,
+		});
+		return {
+			sims,
+			stopDay:
+				stop === -1 || sims.length < days.length
+					? undefined
+					: preview.upcomingDays[stop],
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [preview, rulesKey, minute]);
+
+	const dayName = (day: { day: number; date?: string }) =>
+		day.date !== undefined
+			? formatGameDate(day.date, "monthDay")
+			: `Day ${day.day}`;
+
 	const setRules = (next: ScheduleRule[]) =>
 		autoPlayScheduler.setRules(next.map(simpleRule));
 	const setRule = (id: string, patch: Partial<ScheduleRule>) =>
@@ -359,6 +447,61 @@ const AutoPlaySchedule = () => {
 					Add rule
 				</button>
 			)}
+
+			{schedule && schedule.sims.length > 0 ? (
+				<>
+					<h2 className="h5 mt-4">Schedule</h2>
+					<div
+						className="table-responsive table-scrollbox"
+						style={{ maxHeight: 480 }}
+					>
+						<table className="table table-sm table-striped mb-0">
+							<thead>
+								<tr>
+									<th>Sim</th>
+									<th>League day</th>
+									<th className="text-end">Games</th>
+								</tr>
+							</thead>
+							<tbody>
+								{schedule.sims.map((sim, i) => {
+									const time = new Date(sim.at).toLocaleTimeString([], {
+										hour: "numeric",
+										minute: "2-digit",
+									});
+									return (
+										<tr key={i}>
+											<td className="text-nowrap">
+												{formatSimDay(sim.at, now)} {time}
+											</td>
+											<td>
+												{sim.fromDate !== undefined
+													? formatGameDate(sim.fromDate, "monthDay")
+													: `Day ${sim.fromDay}`}
+												{sim.events.length > 0 ? (
+													<span className="text-body-secondary">
+														{" "}
+														{sim.events.join(", ")}
+													</span>
+												) : null}
+											</td>
+											<td className="text-end">{sim.numGames}</td>
+										</tr>
+									);
+								})}
+								{schedule.stopDay ? (
+									<tr>
+										<td colSpan={3} className="text-body-secondary">
+											Stops before {dayName(schedule.stopDay)} until everyone
+											readies up
+										</td>
+									</tr>
+								) : null}
+							</tbody>
+						</table>
+					</div>
+				</>
+			) : null}
 		</div>
 	);
 };
