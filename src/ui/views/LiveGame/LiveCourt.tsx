@@ -2613,6 +2613,22 @@ const LiveCourt = ({
 				) : null}
 
 				{decals?.flatMap((d, k) => {
+					if (d.at) {
+						// (In a place of its own - a school's conference mark:
+						// see CourtConfSlot.)
+						const { x, y, w, h, rot } = d.at;
+						return [
+							<image
+								key={k}
+								href={d.href}
+								x={x - w / 2}
+								y={y - h / 2}
+								width={w}
+								height={h}
+								{...(rot ? { transform: `rotate(${rot} ${x} ${y})` } : {})}
+							/>,
+						];
+					}
 					const box = {
 						x: COURT_W / 2 - 10,
 						y: 25 - 10,

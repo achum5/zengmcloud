@@ -14,6 +14,7 @@ import type {
 	TeamSeason,
 } from "../../common/types.ts";
 import { mapCourtURLs } from "../../common/courtFile.ts";
+import { confDecals } from "./confMarks.ts";
 import type {
 	RealLeagueLogos,
 	RealLeagueNames,
@@ -414,6 +415,9 @@ export const homeCourtForGame = async <T extends CourtStyle | StadiumLook>(
 		homeOpener,
 	});
 	const decaled = withDecals(court, [
+		// (A school's conference marks first, painted on the floor under
+		// anything laid on it.)
+		...(await confDecals(court as CourtStyle | undefined, game)),
 		...versionDecals(court, version),
 		...(await decalsForGame(game)),
 	]);

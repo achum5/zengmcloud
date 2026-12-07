@@ -1,6 +1,7 @@
 import { idb } from "../db/index.ts";
 import { courtOf } from "../../common/stockCourts.ts";
-import { resolveCourt } from "./courtPictures.ts";
+import { resolveCourt, withDecals } from "./courtPictures.ts";
+import { confDecals } from "./confMarks.ts";
 
 // A team as it looked in a season: its colors, logo and floor.
 export const teamThen = async (tid: number, season: number) => {
@@ -23,6 +24,17 @@ export const teamThen = async (tid: number, season: number) => {
 		jerseySkins: t.jerseySkins,
 		// (Its own court, or its stock floor - see stockCourts - with its
 		// uploaded pictures filled in, to draw.)
-		court: await resolveCourt(courtOf(t)),
+		// (A school's, its conference's marks that season painted on - see
+		// confMarks.ts.)
+		court: await withConfMarks(await resolveCourt(courtOf(t)), tid, season),
 	};
 };
+
+const withConfMarks = async (
+	court: Awaited<ReturnType<typeof resolveCourt>>,
+	tid: number,
+	season: number,
+) =>
+	court?.confSlots
+		? withDecals(court, await confDecals(court, { season, teams: [{ tid }] }))
+		: court;

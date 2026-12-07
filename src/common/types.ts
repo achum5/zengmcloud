@@ -4170,6 +4170,44 @@ export type CourtStyle = {
 	// CourtDecal) - and its own version's pictures - put there by the game,
 	// never saved with a team.
 	decals?: CourtDecalPlaced[];
+	// A school's floor picture painted without its conference's marks: where
+	// they go (see CourtConfSlot), for the game to paint in the conference
+	// the school is in that season.
+	confSlots?: CourtConfSlot[];
+};
+
+// WHERE A CONFERENCE'S MARK GOES ON A SCHOOL'S FLOOR (a lane, say): the
+// mark as the real floor has it, while the school is still in that
+// conference; else the logo of the one it is in now, fitted to the room
+// there and painted in the floor's colors; none, a bare floor.
+export type CourtConfSlot = {
+	// The conference the floor was painted for (its School Info key).
+	conf: string;
+	// Its center, in feet on the 94 x 50 court (x from the left baseline, y
+	// from the far sideline), and the room a logo has there (w x h, upright:
+	// before it is turned).
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	// Degrees clockwise the top of the mark is turned from the far sideline.
+	rot?: number;
+	// The mark as painted (upright), and its size in feet - and the
+	// conference logo it was painted from: the conference's logo changed
+	// since, the new one is painted in.
+	mark?: string;
+	markW?: number;
+	markH?: number;
+	logo?: string;
+	// A new logo's colors: its main (dark) parts, its light parts (left out,
+	// the floor shows through), and a ring round the whole of it (ringW feet
+	// wide, gapW feet out from it, the gap in `gap` or the floor).
+	ink?: string;
+	light?: string;
+	ring?: string;
+	ringW?: number;
+	gap?: string;
+	gapW?: number;
 };
 
 // A COURT FOR AN OCCASION: the team's home opener (its first home game of
@@ -4523,6 +4561,10 @@ export type CourtDecalPlaced = {
 	href: string;
 	adjust?: CourtImageAdjust;
 	pair?: CourtPair;
+	// Put in a box of its own instead (a conference's mark, see
+	// CourtConfSlot): its center and size in feet on the court, turned `rot`
+	// degrees clockwise, the picture fitted inside it.
+	at?: { x: number; y: number; w: number; h: number; rot: number };
 };
 
 export type TeamAttr = keyof Team;

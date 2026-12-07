@@ -55,6 +55,58 @@ const SLOTS = new Set<string>([
 	"cover",
 ]);
 
+// A school floor's conference marks (see CourtConfSlot): what is wrong with
+// them, if anything.
+const SLOT_NUMBERS = new Set([
+	"x",
+	"y",
+	"w",
+	"h",
+	"rot",
+	"markW",
+	"markH",
+	"ringW",
+	"gapW",
+]);
+const SLOT_STRINGS = new Set([
+	"conf",
+	"mark",
+	"logo",
+	"ink",
+	"light",
+	"ring",
+	"gap",
+]);
+const confSlotsProblem = (value: unknown): string | undefined => {
+	if (!Array.isArray(value) || value.length > 12) {
+		return `"confSlots" should be a list of up to 12 places.`;
+	}
+	for (const slot of value) {
+		if (typeof slot !== "object" || slot === null || Array.isArray(slot)) {
+			return `Each of "confSlots" should be an object.`;
+		}
+		for (const [k, v] of Object.entries(slot)) {
+			if (SLOT_NUMBERS.has(k)) {
+				if (typeof v !== "number" || !Number.isFinite(v)) {
+					return `"confSlots.${k}" should be a number.`;
+				}
+			} else if (SLOT_STRINGS.has(k)) {
+				if (typeof v !== "string") {
+					return `"confSlots.${k}" should be text.`;
+				}
+			} else {
+				return `Unknown field "${k}" in "confSlots".`;
+			}
+		}
+		for (const k of ["conf", "x", "y", "w", "h"]) {
+			if (!(k in slot)) {
+				return `Each of "confSlots" needs "${k}".`;
+			}
+		}
+	}
+	return undefined;
+};
+
 // A court, checked field by field - or why not.
 export const checkCourt = (raw: unknown): CourtStyle | string => {
 	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
@@ -100,6 +152,11 @@ export const checkCourt = (raw: unknown): CourtStyle | string => {
 						return `"arenaAds.${k}" should be text.`;
 					}
 				}
+			}
+		} else if (key === "confSlots") {
+			const problem = confSlotsProblem(value);
+			if (problem !== undefined) {
+				return problem;
 			}
 		} else if (key === "versions") {
 			const versions = parseVersions(value);
@@ -150,6 +207,7 @@ export const courtURLs = (court: CourtStyle): string[] => [
 		(url): url is string => typeof url === "string",
 	),
 	...(court.arenaAds ?? []).flatMap((a) => (a.imageURL ? [a.imageURL] : [])),
+	...(court.confSlots ?? []).flatMap((slot) => (slot.mark ? [slot.mark] : [])),
 	...COURT_VERSIONS.flatMap(
 		(name) => court.versions?.[name]?.pictures?.map((p) => p.image) ?? [],
 	),
