@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1135,
+		date: "2026-12-07",
+		text: "Team logos are back in the 3D pictures. The Celtics, Hornets, Nuggets, Pistons, Rockets, Pacers, Bucks, Timberwolves, 76ers, Raptors, Wizards and many old teams had no logo in 3D (an empty dark circle on the locker room carpet, a blank locker room TV, plain warm-up tops and banners), and on iPhones any team's logo could go missing. They all show now.",
+	},
+	{
 		n: 1134,
 		date: "2026-12-07",
 		text: "The day recap loads much faster. Each highlight now plays out from its own possession instead of the whole game being set up first, and the next game's court gets ready while the FINAL card is up, so every GAME RECAP card is just its few seconds and the plays start right after.",

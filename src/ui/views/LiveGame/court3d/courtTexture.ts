@@ -11,6 +11,7 @@
 // separately, exactly where the SVG puts it.
 
 import { coverCenter } from "./coverCenter.ts";
+import { mirrorOf } from "./readableImage.ts";
 
 // (A picture hosted elsewhere asked for as one we may read back, where its
 // host allows that - so the floor picture stays readable; if not, as it is.)
@@ -62,6 +63,10 @@ const fetchFile = async (src: string): Promise<Blob | undefined> => {
 			if (res.ok) {
 				return await res.blob();
 			}
+			// (Not there: not asked for again a moment later.)
+			if (res.status === 404) {
+				return undefined;
+			}
 		} catch {}
 	}
 	return undefined;
@@ -88,7 +93,11 @@ const fileOf = (src: string): Promise<Blob | undefined> => {
 };
 const loadReadable = async (src: string): Promise<HTMLImageElement> => {
 	if (/^https?:\/\//.test(src) && typeof fetch === "function") {
-		const blob = await fileOf(src);
+		// (A logo from a site whose leave never comes through, its copy - see
+		// readableImage.ts.)
+		const mirror = mirrorOf(src);
+		const blob =
+			(mirror ? await fileOf(mirror) : undefined) ?? (await fileOf(src));
 		if (blob) {
 			const url = URL.createObjectURL(blob);
 			try {

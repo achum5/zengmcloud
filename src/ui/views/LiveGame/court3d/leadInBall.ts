@@ -1,6 +1,7 @@
 import { ballMapOn } from "./gpu/ballMap.ts";
 import { compile, type Prog } from "./gpu/gl.ts";
 import { BALL_GLSL } from "./sculptGl.ts";
+import { withReadableImage } from "./readableImage.ts";
 
 // THE LEAD-IN'S OPEN, ON A GRAPHICS CARD OF ITS OWN (see LeadInOpen.tsx):
 // the game ball as built in Blender (its channels and pebbles - see
@@ -255,31 +256,37 @@ export const logoTexture = (
 		return typeof had === "string" ? undefined : had;
 	}
 	o.logos.set(url, "coming");
-	const refused = () => o.logos.set(url, "refused");
-	const img = new Image();
-	img.crossOrigin = "anonymous";
-	img.decoding = "async";
-	img.onload = () => {
+	// (Square, the logo kept to its own shape in the middle of it - a
+	// picture of any size, an SVG's too. Had as readableImage.ts has it: a
+	// copy of one from a site that won't let it be read back, Safari's own
+	// copy from the page passed by.)
+	const N = 512;
+	void withReadableImage(url, (img) => {
+		const cv = document.createElement("canvas");
+		cv.width = N;
+		cv.height = N;
+		const g = cv.getContext("2d", { willReadFrequently: true });
+		if (!g) {
+			return undefined;
+		}
+		const w = img.naturalWidth || N;
+		const h = img.naturalHeight || N;
+		const k = Math.min(N / w, N / h) * 0.94;
+		g.drawImage(img, (N - w * k) / 2, (N - h * k) / 2, w * k, h * k);
+		// (Throws for one that can't be read back.)
+		g.getImageData(0, 0, 1, 1);
+		return cv;
+	}).then((cv) => {
 		const { gl } = o;
 		if (o.lost) {
 			return;
 		}
+		if (!cv) {
+			// (Read back refused: the logo over it on the page instead.)
+			o.logos.set(url, "refused");
+			return;
+		}
 		try {
-			// (Square, the logo kept to its own shape in the middle of it -
-			// a picture of any size, an SVG's too.)
-			const N = 512;
-			const cv = document.createElement("canvas");
-			cv.width = N;
-			cv.height = N;
-			const g = cv.getContext("2d");
-			if (!g) {
-				refused();
-				return;
-			}
-			const w = img.naturalWidth || N;
-			const h = img.naturalHeight || N;
-			const k = Math.min(N / w, N / h) * 0.94;
-			g.drawImage(img, (N - w * k) / 2, (N - h * k) / 2, w * k, h * k);
 			const tex = gl.createTexture();
 			gl.bindTexture(gl.TEXTURE_2D, tex);
 			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -295,12 +302,9 @@ export const logoTexture = (
 			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 			o.logos.set(url, tex);
 		} catch {
-			// (Read back refused: the logo over it on the page instead.)
-			refused();
+			o.logos.set(url, "refused");
 		}
-	};
-	img.onerror = refused;
-	img.src = url;
+	});
 	return undefined;
 };
 // Whether a logo will never be on the card (for the page to put it up).
