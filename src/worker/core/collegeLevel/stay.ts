@@ -159,6 +159,17 @@ const riskFor = async (p: Player, ctx: Context) => {
 		reasons.push("Losing");
 		why.push({ text: "Unhappy with the team's performance", risk: 0.08 });
 	}
+	// College Difficulty (Alex 12-07): a coached school's players are
+	// likelier to leave when it's harder, less when easier.
+	if (isCoachedSchool(school)) {
+		const d = g.get("collegeDifficulty") ?? 0;
+		const extra = risk * (d >= 0 ? d : 1 / (1 - d) - 1);
+		if (extra !== 0) {
+			risk += extra;
+			why.push({ text: "Difficulty", risk: extra });
+		}
+	}
+
 	return {
 		risk: helpers.bound(risk * g.get("collegePortalRate"), 0, 0.95),
 		reasons,

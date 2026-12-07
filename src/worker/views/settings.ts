@@ -31,6 +31,7 @@ const gameAttributeKeys = [
 	"collegeSecondTourneyName",
 	"collegeBoxScoreSeasons",
 	"collegeGameDetail",
+	"collegeDifficulty",
 	"collegeRealignment",
 	"godMode",
 	"godModeInPast",

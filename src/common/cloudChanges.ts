@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1168,
+		date: "2026-12-07",
+		text: "College now has its own difficulty: League Settings > General > College Difficulty (Easy, Normal, Hard, Insane or a custom number, like BBGM's Difficulty). Harder makes a coach's recruiting work count for less with recruits and transfers (Hard 80%, Insane half) and makes his players likelier to leave after the season; Easy does the opposite. Normal plays as before.",
+	},
+	{
 		n: 1167,
 		date: "2026-12-07",
 		text: "College promises are gone. Recruits and transfers no longer take promises of a starting job or minutes, so promising every kid a start stopped being the best play. NIL offers, official visits and how hard you recruit him are what win him over. Promises already made don't count any more.",

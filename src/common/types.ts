@@ -1387,6 +1387,12 @@ export type GameAttributesLeague = {
 	// 12-05: a legit college sim, no quick results). Postseason games always
 	// keep full box scores.
 	collegeGameDetail: "full" | "slim";
+	// How hard it is for coached schools (Alex 12-07: its own, beside BBGM's
+	// Difficulty): BBGM's scale (Easy -0.25, Normal 0, Hard 0.25, Insane 1).
+	// A coach's recruiting work counts 1/(1+d) as much (collegeLevel/
+	// recruiting.ts collegeWork) and his returners' chance of leaving is
+	// x(1+d) (stay.ts), as BBGM's difficulty works on a user team's mood.
+	collegeDifficulty: number;
 	// Schools move between conferences over the years
 	// (collegeLevel/realign.ts). Off: conferences stay as they started.
 	collegeRealignment: boolean;
@@ -3321,8 +3327,9 @@ type PlayerFormatOptionValue<
 	Key extends keyof PlayerFormatOptions,
 	Default,
 > = Key extends keyof Options
-	? | Exclude<Options[Key], undefined>
-		| (undefined extends Options[Key] ? Default : never)
+	?
+			| Exclude<Options[Key], undefined>
+			| (undefined extends Options[Key] ? Default : never)
 	: Default;
 
 type PlayerFilteredWithSeasonType<

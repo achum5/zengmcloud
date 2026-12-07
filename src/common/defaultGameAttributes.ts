@@ -549,6 +549,7 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	collegeLevel: false,
 	collegeBoxScoreSeasons: 3,
 	collegeGameDetail: "full",
+	collegeDifficulty: 0,
 	collegeRealignment: false,
 	collegeConfs: undefined,
 	collegeProDays: undefined,

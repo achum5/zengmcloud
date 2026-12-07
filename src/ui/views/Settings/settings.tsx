@@ -3328,6 +3328,16 @@ export const settings: Setting[] = (
 		},
 		{
 			category: "General",
+			key: "collegeDifficulty",
+			name: "College Difficulty",
+			showOnlyIf: ({ collegeLevel }) => collegeLevel,
+			type: "floatValuesOrCustom",
+			values: DIFFICULTY_VALUES,
+			description:
+				"For coached schools: recruiting, the portal and players leaving.",
+		},
+		{
+			category: "General",
 			key: "difficultyTrade",
 			name: "Trade Difficulty",
 			type: "floatOrNull",

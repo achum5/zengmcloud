@@ -7,6 +7,7 @@ import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { player } from "../index.ts";
 import {
+	collegeWork,
 	DAYS_PER_WEEK,
 	effortInterest,
 	getRecruits,
@@ -249,4 +250,17 @@ test("a coach's list, offers and visits", { timeout: 120_000 }, async () => {
 		listed.map((t) => t.pid),
 		star.pid,
 	);
+});
+
+test("College Difficulty scales a coach's work like BBGM's difficulty", () => {
+	for (const [d, work] of [
+		[0, 1],
+		[-0.25, 1.25],
+		[0.25, 0.8],
+		[1, 0.5],
+	] as const) {
+		g.setWithoutSavingToDB("collegeDifficulty", d);
+		assert.closeTo(collegeWork(), work, 1e-9);
+	}
+	g.setWithoutSavingToDB("collegeDifficulty", 0);
 });

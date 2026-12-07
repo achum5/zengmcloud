@@ -107,6 +107,15 @@ export const shownFuzz = (rec: Recruit, sid: number | undefined) =>
 export const effortInterest = (effort: number) =>
 	40 * (1 - Math.exp(-effort / 40));
 
+// College Difficulty (Alex 12-07, its own setting): how much a coach's work
+// (effort, NIL offer, visit) counts with a recruit, the way BBGM's
+// difficulty scales a user team's good mood: 1/(1+d) when harder, (1-d)
+// when easier. Normal (0) is 1.
+export const collegeWork = () => {
+	const d = g.get("collegeDifficulty") ?? 0;
+	return d >= 0 ? 1 / (1 + d) : 1 - d;
+};
+
 // --- What schools look like to recruits ----------------------------------
 
 export type SchoolCtx = {
@@ -166,12 +175,17 @@ export const interestIn = (
 	const c = coachedEntry(rec, suitor.sid, school);
 	let x = suitor.fit;
 	if (c) {
-		x += effortInterest(c.effort);
+		const work = collegeWork();
+		x += work * effortInterest(c.effort);
 		if (c.offer !== undefined) {
-			x += rec.wants.nil * 40 * Math.min(1.25, c.offer / Math.max(1, rec.ask));
+			x +=
+				work *
+				rec.wants.nil *
+				40 *
+				Math.min(1.25, c.offer / Math.max(1, rec.ask));
 		}
 		if (c.visitWeek !== undefined && c.visitWeek <= week) {
-			x += 6 + (8 * (school?.facilities ?? 50)) / 100;
+			x += work * (6 + (8 * (school?.facilities ?? 50)) / 100);
 		}
 	} else {
 		x += effortInterest(
@@ -245,18 +259,23 @@ export const interestParts = (
 	const c = suitor ? coachedEntry(rec, suitor.sid, school) : undefined;
 	if (c || (!suitor && school.coached)) {
 		const entry = c ?? { effort: 0, scout: 0 };
-		parts.push({ key: "effort", amount: effortInterest(entry.effort) });
+		const work = collegeWork();
+		parts.push({ key: "effort", amount: work * effortInterest(entry.effort) });
 		if (entry.offer !== undefined) {
 			parts.push({
 				key: "nil",
 				amount:
+					work *
 					rec.wants.nil *
 					40 *
 					Math.min(1.25, entry.offer / Math.max(1, rec.ask)),
 			});
 		}
 		if (entry.visitWeek !== undefined && entry.visitWeek <= week) {
-			parts.push({ key: "visit", amount: 6 + (8 * school.facilities) / 100 });
+			parts.push({
+				key: "visit",
+				amount: work * (6 + (8 * school.facilities) / 100),
+			});
 		}
 	} else if (suitor) {
 		parts.push(
