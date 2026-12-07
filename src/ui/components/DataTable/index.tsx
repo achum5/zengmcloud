@@ -622,6 +622,7 @@ export const DataTable = <Type extends MetadataType = undefined>({
 
 	const wrapperRef = useRef<HTMLDivElement>(null);
 	const responsiveTableWrapperRef = useRef<HTMLDivElement>(null);
+	const availableSpaceRef = useRef<HTMLDivElement>(null);
 
 	useStickyTableHeader({
 		className,
@@ -768,7 +769,7 @@ export const DataTable = <Type extends MetadataType = undefined>({
 				}}
 				stickyCols={state.stickyCols}
 			/>
-			<div className={className} style={style}>
+			<div className={className} ref={availableSpaceRef} style={style}>
 				<div
 					className={clsx({
 						"d-inline-block mw-100": !fluid,
@@ -837,6 +838,8 @@ export const DataTable = <Type extends MetadataType = undefined>({
 							classNameWrapper,
 							pagination ? "fix-margin-pagination" : null,
 						)}
+						// If nonfluid, the wrapper's width depends on the table, because of d-inline-block
+						availableSpaceRef={fluid ? undefined : availableSpaceRef}
 						nonfluid={!fluid}
 						ref={responsiveTableWrapperRef}
 					>

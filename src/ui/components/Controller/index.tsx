@@ -22,6 +22,7 @@ import { toWorker } from "../../util/toWorker.ts";
 import { tellCourtSwitches } from "../../util/tellCourtSwitches.ts";
 import api from "../../api/index.ts";
 import { ErrorBoundary } from "../ErrorBoundary.tsx";
+import { MAIN_CONTENT_ID } from "../../util/mainContent.ts";
 
 const loadFramerMotionFeatures = () =>
 	import("../../util/framerMotionFeatures.ts").then((res) => res.default);
@@ -199,7 +200,7 @@ export const Controller = () => {
 						<div className="d-flex" style={minHeight100}>
 							<div className="w-100 d-flex flex-column" style={minWidth0}>
 								<Header />
-								<main id="actual-actual-content" className="clearfix">
+								<main id={MAIN_CONTENT_ID} className="clearfix">
 									<ErrorBoundary key={idLoaded}>
 										{Component ? (
 											<KeepPreviousRenderWhileUpdating updating={updating}>
