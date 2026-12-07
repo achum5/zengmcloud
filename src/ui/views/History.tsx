@@ -6,7 +6,7 @@ import { SeasonReviewButton } from "../components/SeasonReview.tsx";
 import { TeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { LeagueWord } from "../components/LeagueWord.tsx";
-import { LeagueLogo } from "../components/LeagueLogo.tsx";
+import { useLeagueTitleLogo } from "../components/LeagueLogo.tsx";
 import type { View } from "../../common/types.ts";
 import { useLocal } from "../util/local.ts";
 import { helpers } from "../util/helpers.ts";
@@ -163,9 +163,11 @@ const splitTeamAwards = <T extends { numTeams: number }>(teamAwards: T[]) => {
 const History = (props: View<"history">) => {
 	const { invalidSeason, season } = props;
 	const collegeLevel = props.college;
+	const titleLogo = useLeagueTitleLogo(!!collegeLevel, "Season Summary");
 
 	useTitleBar({
 		title: "Season Summary",
+		titleLogo,
 		jumpTo: true,
 		jumpToSeason: season,
 		dropdown: {
@@ -271,7 +273,6 @@ const History = (props: View<"history">) => {
 
 	return (
 		<>
-			<LeagueLogo college={collegeLevel} />
 			{collegeLevel ? (
 				<MoreLinks type="league" page="history" college />
 			) : (

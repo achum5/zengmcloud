@@ -2,7 +2,7 @@ import { DataTable } from "../components/DataTable/index.tsx";
 import { MoreLinks } from "../components/MoreLinks.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { useLeagueWord } from "../hooks/useLeagueWord.ts";
-import { LeagueLogo } from "../components/LeagueLogo.tsx";
+import { useLeagueTitleLogo } from "../components/LeagueLogo.tsx";
 import { helpers } from "../util/helpers.ts";
 import { getCols } from "../../common/getCols.ts";
 import type { View } from "../../common/types.ts";
@@ -110,8 +110,11 @@ const formatTeam = (
 
 const HistoryAll = ({ awards, college, seasons }: View<"historyAll">) => {
 	const word = useLeagueWord(!!college);
+	const title = `${word} History`;
+	const titleLogo = useLeagueTitleLogo(!!college, title);
 	useTitleBar({
-		title: `${word} History`,
+		title,
+		titleLogo,
 		dropdown: college
 			? {
 					fields: [
@@ -193,7 +196,6 @@ const HistoryAll = ({ awards, college, seasons }: View<"historyAll">) => {
 
 	return (
 		<>
-			<LeagueLogo college={college} />
 			<MoreLinks type="league" page="history_all" college={college} />
 
 			<DataTable
