@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1147,
+		date: "2026-12-07",
+		text: "College national tournament days now follow the real schedule. The first and second rounds are played in pods, so every region plays both Thursday and Friday (and Saturday and Sunday) instead of two whole regions a day, and the opening round is split over Tuesday and Wednesday (a Wednesday winner always plays Friday). The regional rounds stay two regions Thursday and Saturday, two Friday and Sunday. Starts with the next tournament drawn; one already under way keeps its days.",
+	},
+	{
 		n: 1146,
 		date: "2026-12-07",
 		text: "College tournament games now say which tournament, region and round they are (\"NCAA Tournament · East · First Round\", \"NIT · First Round\", \"SEC Tournament · Quarterfinals\", with the real names when the league uses the Team Info file) on the Daily Schedule cards, the box score, a school's schedule and the live game header (no more \"Game 1\"). In tournament games each school's seed shows before its name in place of its Top 25 rank, everywhere the game is shown, and the live game header names the schools instead of their nicknames.",

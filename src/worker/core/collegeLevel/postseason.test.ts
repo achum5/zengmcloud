@@ -3,7 +3,15 @@ import { assert, test } from "vitest";
 import { resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
 import { makeSchools } from "./setup.ts";
-import { bracketOrder, ladderSlots, makeEvents } from "./postseason.ts";
+import {
+	bracketOfPlaced,
+	bracketOrder,
+	ladderSlots,
+	makeEvents,
+	placeNational,
+} from "./postseason.ts";
+import { collegePlayoffRow } from "../../../common/collegePlayoffSeries.ts";
+import type { BracketGame } from "../../../common/collegeTypes.ts";
 import { makeCollegeSchedule, NUM_GAMES } from "./schedule.ts";
 import { collegeCalendar } from "./calendar.ts";
 
@@ -131,4 +139,120 @@ test("a School Info file's events: its names, sizes and weeks, best schools to t
 	};
 	assert.isAbove(mean(0), mean(2));
 	g.setWithoutSavingToDB("collegeTourneyNames", undefined);
+});
+
+test("national tournament nights: pods split over Thursday and Friday in every region, as the real one", () => {
+	resetG();
+	const { confs, schools } = makeSchools();
+	g.setWithoutSavingToDB("collegeConfs", confs);
+	const cidBySid = new Map(schools.map((s) => [s.sid, s.cid]));
+	const scores = new Map(schools.map((s) => [s.sid, s.prestige]));
+	const confChampions = confs.map(
+		(conf) =>
+			schools
+				.filter((s) => s.cid === conf.cid)
+				.sort((a, b) => b.prestige - a.prestige)[0]!.sid,
+	);
+	for (const field of [76, 68]) {
+		g.setWithoutSavingToDB("collegeTourneyTeams", field);
+		for (let season = 2027; season < 2047; season++) {
+			const { placed } = placeNational(confChampions, scores, cidBySid);
+			const bracket = bracketOfPlaced(season, placed, -1);
+			const nights = collegeCalendar(season).national;
+			const [opening, first, second, sweet, elite, semis, final] =
+				bracket.rounds as BracketGame[][];
+			const regionOf = (round: BracketGame[], i: number) =>
+				Math.floor(i / (round.length / 4));
+
+			// The round of 64: 16 games each night, every region both nights,
+			// one region with 3 of its 4 pods Thursday, one with 1, two with 2.
+			assert.strictEqual(
+				first!.filter((game) => game.day === nights[1]![0]).length,
+				16,
+			);
+			assert.strictEqual(
+				first!.filter((game) => game.day === nights[1]![1]).length,
+				16,
+			);
+			const thursdayPods = [0, 1, 2, 3].map(
+				(r) =>
+					first!.filter(
+						(game, i) =>
+							regionOf(first!, i) === r && game.day === nights[1]![0],
+					).length / 2,
+			);
+			assert.deepEqual(
+				[...thursdayPods].sort(),
+				[1, 2, 2, 3],
+				`${season} ${thursdayPods}`,
+			);
+			for (let i = 0; i < 32; i += 2) {
+				// A pod's two games the same night, its round of 32 game two
+				// nights later.
+				assert.strictEqual(first![i]!.day, first![i + 1]!.day);
+				assert.strictEqual(second![i / 2]!.day, first![i]!.day + 2);
+			}
+			// A 1 seed each night.
+			const oneSeedNights = new Set([0, 8, 16, 24].map((i) => first![i]!.day));
+			assert.strictEqual(oneSeedNights.size, 2);
+
+			// Regionals: two regions Thursday-Saturday, two Friday-Sunday.
+			const regionalNight = [0, 1, 2, 3].map((r) => sweet![2 * r]!.day);
+			assert.deepEqual(
+				[...regionalNight].sort(),
+				[nights[3]![0], nights[3]![0], nights[3]![1], nights[3]![1]].sort(),
+			);
+			for (const [i, game] of sweet!.entries()) {
+				assert.strictEqual(game.day, regionalNight[regionOf(sweet!, i)]);
+			}
+			for (const [i, game] of elite!.entries()) {
+				assert.strictEqual(game.day, regionalNight[i]! + 2);
+			}
+			assert.isTrue(semis!.every((game) => game.day === nights[5]![0]));
+			assert.strictEqual(final![0]!.day, nights[6]![0]);
+
+			// Opening games: half each night, a Wednesday winner never plays
+			// Thursday.
+			assert.strictEqual(opening!.length, field - 64);
+			assert.strictEqual(
+				opening!.filter((game) => game.day === nights[0]![0]).length,
+				Math.ceil(opening!.length / 2),
+			);
+			for (const [k, game] of first!.entries()) {
+				for (const slot of game.slots) {
+					if (slot.from) {
+						assert.isAtMost(opening![slot.from.game]!.day, game.day - 2);
+						assert.strictEqual(opening![slot.from.game]!.region, game.region);
+						assert.isAtLeast(k, 0);
+					}
+				}
+			}
+
+			// The row keeps each matchup's night.
+			const row = collegePlayoffRow(bracket, season, (sid) =>
+				cidBySid.get(sid)!,
+			);
+			const { gameNights } = row.college;
+			assert.isDefined(gameNights);
+			for (let r = 1; r < bracket.rounds.length; r++) {
+				for (const [i, game] of bracket.rounds[r]!.entries()) {
+					assert.strictEqual(
+						row.college.nights![r]![gameNights![r]![i]!],
+						game.day,
+					);
+				}
+			}
+			for (const [k, game] of first!.entries()) {
+				for (const [j, slot] of game.slots.entries()) {
+					if (slot.from) {
+						assert.strictEqual(
+							row.college.nights![0]![gameNights![0]![2 * k + j]!],
+							opening![slot.from.game]!.day,
+						);
+					}
+				}
+			}
+		}
+	}
+	g.setWithoutSavingToDB("collegeTourneyTeams", 76);
 });

@@ -194,12 +194,15 @@ export const collegePlayoffRow = (
 
 	let series: PlayoffSeries["series"];
 	let placing: PlayoffSeries["series"] | undefined;
+	// The national tournament's: each place of round 0's opening game.
+	let openingOfPlace: (BracketGame | undefined)[] | undefined;
 	if (bracket.kind === "ncaa") {
 		const [opening = [], first = [], ...later] = bracket.rounds;
 		// Round 0: the 64 places of the round of 64, each a school or its
 		// opening game.
 		const round0: Matchup[] = [];
 		let complete = first.length > 0;
+		openingOfPlace = [];
 		for (const game of first) {
 			for (const slot of game.slots) {
 				const og = slot.from
@@ -209,6 +212,7 @@ export const collegePlayoffRow = (
 							(row) =>
 								row.region === game.region && row.slots[0].seed === slot.seed,
 						);
+				openingOfPlace.push(og);
 				const m = og
 					? matchup(og, false)
 					: slot.sid !== undefined
@@ -276,11 +280,30 @@ export const collegePlayoffRow = (
 			college.placing = placing;
 		}
 	}
-	const nights = bracket.rounds.map(
-		(games) => [games[0]?.day ?? 0, games.at(-1)?.day ?? 0] as [number, number],
+	// (The national tournament's games aren't in order of their nights:
+	// pods and regions, collegeLevel/postseason.ts bracketOfPlaced.)
+	const nights = bracket.rounds.map((games) =>
+		bracket.kind === "ncaa" && games.length > 0
+			? ([
+					Math.min(...games.map((game) => game.day)),
+					Math.max(...games.map((game) => game.day)),
+				] as [number, number])
+			: ([games[0]?.day ?? 0, games.at(-1)?.day ?? 0] as [number, number]),
 	);
 	if (nights.length > 0 && nights.every(([a, b]) => a > 0 && b > 0)) {
 		college.nights = nights;
+		if (bracket.kind === "ncaa" && openingOfPlace) {
+			const nightOf = (r: number, game: BracketGame | undefined) =>
+				game && game.day === nights[r]![1] && game.day !== nights[r]![0]
+					? 1
+					: 0;
+			college.gameNights = [
+				openingOfPlace.map((game) => nightOf(0, game)),
+				...bracket.rounds
+					.slice(1)
+					.map((games, i) => games.map((game) => nightOf(i + 1, game))),
+			];
+		}
 	}
 	if (bracket.campusRounds !== undefined) {
 		college.campusRounds = bracket.campusRounds;

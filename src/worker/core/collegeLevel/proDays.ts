@@ -116,7 +116,8 @@ export const packNights = (
 // each school in an event on all its event nights and in its conference's
 // tournament on all of its nights, and a half of each national bracket on
 // its nights (its schools not known yet: a half plays once a night at most,
-// the two halves of a round can share a day).
+// the two halves of a round can share a day; the national tournament's
+// halves are its pods' and regions' nights).
 const seasonNights = async (
 	season: number,
 	eventDays?: Map<number, number[]>,
@@ -174,6 +175,14 @@ const seasonNights = async (
 			at(first).add(`${kind}0`);
 			at(second).add(`${kind}1`);
 		}
+	}
+	// A national region's teams come to its regional from both nights of
+	// the round of 32 (its pods play both, postseason.ts), so the round of
+	// 32's second night and the regionals' first don't share a day either.
+	const [, , [, sunday] = [0, 0], [thursday] = [0, 0]] = calendar.national;
+	if (sunday > 0 && thursday > 0) {
+		at(sunday).add("nationalRegionals");
+		at(thursday).add("nationalRegionals");
 	}
 	return [...byDay.entries()]
 		.map(([day, who]) => ({ day, who }))

@@ -3560,6 +3560,12 @@ export type CollegePlayoffInfo = {
 	// second half's (made on the real calendar, collegeLevel/calendar.ts;
 	// rows from before have none).
 	nights?: [number, number][];
+	// The national tournament's (from 12-07): which of its round's two
+	// nights each matchup is played on (0 the first), by its place in the
+	// round (round 0's 64 places, an opening game's or 0), drawn by pod and
+	// region as the real one's are (collegeLevel/postseason.ts). Without it,
+	// a round's first half of matchups plays the first night.
+	gameNights?: number[][];
 	// Rounds played at the better seed's home.
 	campusRounds?: number;
 };

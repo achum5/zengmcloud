@@ -15,6 +15,7 @@ import type {
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { sidOfTid } from "../../../common/college.ts";
+import { makeSeededRandom } from "../../../common/random.ts";
 import {
 	bracketOrder,
 	collegePlayoffRow,
@@ -743,6 +744,75 @@ export const placeNational = (
 	return { placed, entries, autos, atLarge, openingAl, out };
 };
 
+// THE NATIONAL TOURNAMENT'S NIGHTS, as the real one has them (every game
+// of 2022-2026 in ESPN's data): the round of 64 is played in pods, a
+// region's 1-16 and 8-9 games one pod, 5-12 and 4-13 the next, then 6-11
+// and 3-14, 7-10 and 2-15. A pod plays the Thursday or the Friday and its
+// round of 32 game two nights later, half the pods each night, and every
+// year one region has three of its four pods on the Thursday, one has one
+// and two have two (so all four regions play both nights), a 1 seed or
+// more each night. An opening round game is played the Tuesday before a
+// Thursday pod, the Tuesday or the Wednesday before a Friday one (a
+// Wednesday winner never plays the Thursday), half the games each night,
+// the automatic bids' and the at-large teams' shared out. The regionals:
+// two regions Thursday and Saturday, the other two Friday and Sunday.
+const PODS_ON_FIRST_NIGHT = [3, 1, 2, 2];
+
+// A region's pod (0-3) of a seed line.
+const podOfSeed = (seed: number) => Math.floor(REGION_ORDER.indexOf(seed) / 4);
+
+// Each region's pods' night (0 the first, Thursday; 1 the second) and its
+// regionals' night, for a field with `opening[region][pod]` opening round
+// places. Drawn from the season, so the projected brackets play on the
+// nights the real one will.
+export const drawNationalNights = (season: number, opening: number[][]) => {
+	const rand = makeSeededRandom(season);
+	const shuffled = <T>(items: T[]) => {
+		const out = [...items];
+		for (let i = out.length - 1; i > 0; i--) {
+			const j = Math.floor(rand() * (i + 1));
+			[out[i], out[j]] = [out[j]!, out[i]!];
+		}
+		return out;
+	};
+	const total = opening.flat().reduce((sum, n) => sum + n, 0);
+	const openingFirstNight = Math.ceil(total / 2);
+	let best: { pods: number[][]; cost: number } | undefined;
+	for (let attempt = 0; attempt < 200; attempt++) {
+		const counts = shuffled(PODS_ON_FIRST_NIGHT);
+		const pods = counts.map((count) => {
+			const first = new Set(shuffled([0, 1, 2, 3]).slice(0, count));
+			return [0, 1, 2, 3].map((pod) => (first.has(pod) ? 0 : 1));
+		});
+		let openingThursday = 0;
+		for (const [region, nights] of pods.entries()) {
+			for (const [pod, night] of nights.entries()) {
+				if (night === 0) {
+					openingThursday += opening[region]?.[pod] ?? 0;
+				}
+			}
+		}
+		const oneSeedsThursday = pods.filter((nights) => nights[0] === 0).length;
+		const cost =
+			10 * Math.max(0, openingThursday - openingFirstNight) +
+			(oneSeedsThursday === 0 || oneSeedsThursday === 4 ? 1 : 0);
+		if (!best || cost < best.cost) {
+			best = { pods, cost };
+		}
+		if (cost === 0) {
+			break;
+		}
+	}
+	const thursdayRegions = new Set(shuffled([0, 1, 2, 3]).slice(0, 2));
+	return {
+		pods: best!.pods,
+		regions: [0, 1, 2, 3].map((region) =>
+			thursdayRegions.has(region) ? 0 : 1,
+		),
+		rand,
+	};
+};
+
 // The national tournament's bracket from where its entries were placed
 // (placeNational): nothing saved, so it also draws the field as it would be
 // if the season ended now (projectedNational) and the projected brackets
@@ -753,8 +823,20 @@ export const bracketOfPlaced = (
 	afterDay: number,
 ) => {
 	const nights = latePairs(collegeCalendar(season).national, afterDay);
-	const half = (region: number) => (region === 0 || region === 3 ? 0 : 1);
+	const opening = [0, 1, 2, 3].map((region) => {
+		const pods = [0, 0, 0, 0];
+		for (let seed = 1; seed <= 16; seed++) {
+			if ((placed.get(`${region}-${seed}`)?.sids.length ?? 0) > 1) {
+				pods[podOfSeed(seed)]! += 1;
+			}
+		}
+		return pods;
+	});
+	const draw = drawNationalNights(season, opening);
+	const podNight = (region: number, pod: number) => draw.pods[region]![pod]!;
 	const openingRound: BracketGame[] = [];
+	// Each opening game's pod's night.
+	const openingPodNight: number[] = [];
 	const first: BracketGame[] = [];
 	const slotFor = (region: number, seed: number): BracketSlot => {
 		const entry = placed.get(`${region}-${seed}`);
@@ -772,6 +854,7 @@ export const bracketOfPlaced = (
 			day: 0,
 			region,
 		});
+		openingPodNight.push(podNight(region, podOfSeed(seed)));
 		return { ...fromGame(0, openingRound.length - 1), seed };
 	};
 	for (const region of REGIONS_DOWN) {
@@ -781,19 +864,56 @@ export const bracketOfPlaced = (
 					slotFor(region, REGION_ORDER[i]!),
 					slotFor(region, REGION_ORDER[i + 1]!),
 				],
-				day: nights[1]![half(region)],
+				day: nights[1]![podNight(region, Math.floor(i / 4))]!,
 				region,
 			});
 		}
 	}
-	for (const [i, game] of openingRound.entries()) {
-		game.day = nights[0]![i < openingRound.length / 2 ? 0 : 1];
+
+	// Opening games: the Thursday pods' the first night, then the Friday
+	// pods' until half are, the lowest seed lines' (automatic bids) and the
+	// others' shared out between the nights; the rest the second night.
+	const firstNight = new Set<number>();
+	openingPodNight.forEach((night, i) => {
+		if (night === 0) {
+			firstNight.add(i);
+		}
+	});
+	const low = (i: number) => (openingRound[i]!.slots[0].seed ?? 0) >= 13;
+	const lowTotal = openingRound.filter((_, i) => low(i)).length;
+	const others = openingRound
+		.map((_, i) => i)
+		.filter((i) => !firstNight.has(i))
+		.map((i) => ({ i, r: draw.rand() }))
+		.sort((a, b) => a.r - b.r)
+		.map(({ i }) => i);
+	while (firstNight.size < Math.ceil(openingRound.length / 2)) {
+		const lowFirst = [...firstNight].filter(low).length;
+		const wantLow =
+			lowTotal / 2 - lowFirst >=
+			(openingRound.length - lowTotal) / 2 - (firstNight.size - lowFirst);
+		const pick =
+			others.find((i) => !firstNight.has(i) && low(i) === wantLow) ??
+			others.find((i) => !firstNight.has(i))!;
+		firstNight.add(pick);
 	}
-	// Rounds after the 64: games in bracket order, the first half of each
-	// round being regions 0 and 3 (until the semifinals).
+	for (const [i, game] of openingRound.entries()) {
+		game.day = nights[0]![firstNight.has(i) ? 0 : 1];
+	}
+
+	// Rounds after the 64: games in bracket order, regions down the bracket
+	// (until the semifinals). The round of 32 on its pod's second night, the
+	// regionals on their region's.
 	const later = winnersRounds(32, (round, game) => {
 		const games = 32 / 2 ** round;
-		return nights[round + 1]![game < games / 2 ? 0 : 1];
+		const perRegion = games / 4;
+		if (perRegion < 1) {
+			return nights[round + 1]![0];
+		}
+		const region = REGIONS_DOWN[Math.floor(game / perRegion)]!;
+		return nights[round + 1]![
+			round === 1 ? podNight(region, game % perRegion) : draw.regions[region]!
+		]!;
 	});
 	for (const games of later) {
 		const perRegion = games.length / 4;
@@ -1264,8 +1384,9 @@ const eventRound = (games: Matchup[], groupSize: number) => {
 	return out;
 };
 
-// The day a matchup is played: its round's nights (the first for the
-// first half of the bracket), or for a row made before them the old days.
+// The day a matchup is played: its round's nights (the national
+// tournament's drawn per matchup, else the first for the first half of the
+// bracket), or for a row made before them the old days.
 const matchupDay = (row: CollegePlayoffSeries, round: number, i: number) => {
 	const { kind, nights } = row.college;
 	const numRounds = row.series.length;
@@ -1288,6 +1409,10 @@ const matchupDay = (row: CollegePlayoffSeries, round: number, i: number) => {
 							(row.college.firstDay ?? LEGACY_EVENT_FIRST_DAY) + r,
 							(row.college.firstDay ?? LEGACY_EVENT_FIRST_DAY) + r,
 						] as const));
+	const night = row.college.gameNights?.[round]?.[i];
+	if (night !== undefined) {
+		return pair(round)[night === 1 ? 1 : 0];
+	}
 	if (kind === "ncaa" && round === 0) {
 		// Opening games: the first half (bracket order) the first day.
 		const opening = row.series[0]!.filter((m) => m.away);
