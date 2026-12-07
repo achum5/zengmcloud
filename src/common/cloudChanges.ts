@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1155,
+		date: "2026-12-07",
+		text: "A school's \"made Invitational\" or \"won Invitational\" (on its roster, history, season preview and the school picker) now opens the Invitational's own bracket instead of the national tournament's.",
+	},
+	{
 		n: 1154,
 		date: "2026-12-07",
 		text: "iPhone fix: starting a second 3D game (or a game after a team's day on the roster) without reloading the page could crash the page. Safari held on to everything the last 3D scene had put on the graphics card long after you left it, so the next game started with two scenes' worth. Now it's all let go of the moment you leave a 3D scene.",

@@ -1,6 +1,7 @@
 import { helpers } from "../util/helpers.ts";
 import { isSchoolTid } from "../../common/college.ts";
 import { schoolRecord } from "../../common/collegeTypes.ts";
+import { collegeTourneyUrlParts } from "../../common/collegePlayoffSeries.ts";
 
 export const RecordAndPlayoffs = (
 	props: {
@@ -10,6 +11,9 @@ export const RecordAndPlayoffs = (
 		lost: number;
 		noLinks?: boolean;
 		roundsWonText?: string;
+		// A school's tournament page for roundsWonText ("invitational"), else
+		// the national tournament's.
+		roundsWonPage?: string;
 		season: number;
 		tied?: number;
 		otl?: number;
@@ -92,7 +96,9 @@ export const RecordAndPlayoffs = (
 				) : (
 					<a
 						href={helpers.leagueUrl(
-							college ? ["playoffs", season, "college"] : ["playoffs", season],
+							college
+								? collegeTourneyUrlParts(season, props.roundsWonPage)
+								: ["playoffs", season],
 						)}
 					>
 						{roundsWonText}

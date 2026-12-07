@@ -19,7 +19,10 @@ import {
 } from "../../common/college.ts";
 import { centeredScale } from "./powerRankings.ts";
 import { getCollegeSeasonPlayers } from "../db/merged/players.ts";
-import { schoolRoundsWonText } from "../util/schoolRoundsWon.ts";
+import {
+	schoolRoundsWonPage,
+	schoolRoundsWonText,
+} from "../util/schoolRoundsWon.ts";
 import type { Player } from "../../common/types.ts";
 
 const processInputs = (params: RouteParams<"seasonPreview">) => ({
@@ -264,6 +267,9 @@ export default defineView({
 							lost: teamSeasonPrev.lost,
 							tied: teamSeasonPrev.tied,
 							otl: teamSeasonPrev.otl,
+							roundsWonPage: levelCollege
+								? schoolRoundsWonPage(teamSeasonPrev)
+								: undefined,
 							roundsWonText: levelCollege
 								? schoolRoundsWonText(teamSeasonPrev)
 								: helpers.roundsWonText({

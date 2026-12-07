@@ -50,7 +50,10 @@ import { promisesShown } from "../core/collegeLevel/promises.ts";
 import { rankedEfficiency } from "../core/collegeLevel/efficiency.ts";
 import { ROSTER_MAX } from "../core/collegeLevel/recruiting.ts";
 import { rosterOf, userSchool } from "../util/rosterOf.ts";
-import { schoolRoundsWonText } from "../util/schoolRoundsWon.ts";
+import {
+	schoolRoundsWonPage,
+	schoolRoundsWonText,
+} from "../util/schoolRoundsWon.ts";
 
 const processInputs = (params: RouteParams<"roster">) => {
 	// Fix broken links
@@ -546,6 +549,11 @@ export default defineView({
 						}),
 				ovrDelayed: delayedOvrs.get(inputs.tid),
 				playThroughCalendar: school ? undefined : await playThroughCalendar(t),
+				// (A school's Invitational run opens the Invitational's page.)
+				roundsWonPage:
+					school && schoolSeason
+						? schoolRoundsWonPage(schoolSeason)
+						: undefined,
 				roundsWonText: school
 					? schoolSeason
 						? schoolRoundsWonText(schoolSeason)

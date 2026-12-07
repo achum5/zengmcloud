@@ -199,6 +199,7 @@ const TeamList = ({
 								option="noSeason"
 								otl={t.lastSeason.otl}
 								roundsWonText={t.lastSeason.roundsWonText}
+								roundsWonPage={t.lastSeason.roundsWonPage}
 								season={season - 1}
 								tied={t.lastSeason.tied}
 								won={t.lastSeason.won}

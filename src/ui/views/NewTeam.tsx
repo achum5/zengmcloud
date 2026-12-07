@@ -490,6 +490,7 @@ const NewTeam = ({
 									otl={t.seasonAttrs.otl}
 									won={t.seasonAttrs.won}
 									roundsWonText={t.roundsWonText}
+									roundsWonPage={t.roundsWonPage}
 								/>
 								{t.rank !== undefined ? (
 									<>

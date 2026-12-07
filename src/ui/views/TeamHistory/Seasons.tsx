@@ -22,6 +22,7 @@ const Seasons = ({
 				lost={h.lost}
 				otl={h.otl}
 				roundsWonText={h.roundsWonText}
+				roundsWonPage={h.roundsWonPage}
 				season={h.season}
 				tid={h.tid}
 				tied={h.tied}

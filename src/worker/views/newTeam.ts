@@ -6,7 +6,10 @@ import type { Player } from "../../common/types.ts";
 import { rosterOf } from "../util/rosterOf.ts";
 import { userSidOf } from "../core/collegeLevel/userSidHistory.ts";
 import { getSchoolSeasons } from "../core/collegeLevel/read.ts";
-import { schoolRoundsWonText } from "../util/schoolRoundsWon.ts";
+import {
+	schoolRoundsWonPage,
+	schoolRoundsWonText,
+} from "../util/schoolRoundsWon.ts";
 import { player, season, team } from "../core/index.ts";
 import { orderBy } from "../../common/utils.ts";
 import { getHistoryTeam } from "./teamHistory.ts";
@@ -209,6 +212,7 @@ const newSchool = async <
 			prestigeRank: prestigeRank.get(t.tid)!,
 			rank: ss?.rank,
 			roundsWonText: ss ? schoolRoundsWonText(ss) : "",
+			roundsWonPage: ss ? schoolRoundsWonPage(ss) : undefined,
 		};
 	});
 
@@ -396,6 +400,7 @@ export default defineView({
 				rank: undefined as number | undefined,
 				prestigeRank: undefined as number | undefined,
 				ovr: 0,
+				roundsWonPage: undefined as string | undefined,
 				roundsWonText: helpers.roundsWonText({
 					playoffRoundsWon: t.seasonAttrs.playoffRoundsWon,
 					numPlayoffRounds,

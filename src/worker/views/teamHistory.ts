@@ -18,6 +18,7 @@ import type { SchoolSeason } from "../../common/collegeTypes.ts";
 import { schoolAsTeam } from "../core/team/schoolAsTeam.ts";
 import {
 	SCHOOL_TOURNEY_ROUNDS,
+	schoolRoundsWonPage,
 	schoolRoundsWonText,
 } from "../util/schoolRoundsWon.ts";
 import { userSidIn } from "../core/collegeLevel/userSidHistory.ts";
@@ -61,6 +62,8 @@ export const getHistoryTeam = (
 		playoffRoundsWon: number;
 		numPlayoffRounds: number;
 		roundsWonText: string;
+		// (A school's Invitational run: its page.)
+		roundsWonPage?: string;
 		name?: string;
 		tid: number;
 		abbrev: string;
@@ -101,6 +104,9 @@ export const getHistoryTeam = (
 						numPlayoffRounds,
 						playoffsByConf: playoffsByConfBySeason.get(teamSeason.season),
 					}),
+			roundsWonPage: school
+				? schoolRoundsWonPage(teamSeason as unknown as SchoolSeason)
+				: undefined,
 			numPlayoffRounds,
 			name:
 				teamSeason.region && teamSeason.name

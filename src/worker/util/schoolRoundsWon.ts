@@ -33,3 +33,13 @@ export const schoolRoundsWonText = (
 	}
 	return "";
 };
+
+// The tournament page that run's words open: the Invitational's own
+// (/playoffs/<season>/college/invitational), or undefined for the national
+// tournament's.
+export const schoolRoundsWonPage = (
+	ss: Pick<SchoolSeason, "playoffRoundsWon" | "secondSeed">,
+) =>
+	ss.playoffRoundsWon < 0 && ss.secondSeed !== undefined
+		? "invitational"
+		: undefined;
