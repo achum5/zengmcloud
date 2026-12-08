@@ -2,6 +2,7 @@ import { assert, beforeEach, test } from "vitest";
 import { putCollegeLine } from "../../../test/college/collegeLines.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import {
+	COLLEGE_SEASONS,
 	isCollegeEvent,
 	isSchoolTid,
 	schoolTid,
@@ -466,6 +467,24 @@ test(
 			assert.isDefined(o.mood);
 			assert.strictEqual(o.mood!.probWilling, o.back);
 		}
+		// A 5th-year can't come back: 0%, saying why.
+		const fifth = (await collegeLevelPlayers()).find(
+			(p) =>
+				p.school?.sid === small.sid &&
+				p.school.exit === undefined &&
+				!p.recruit &&
+				SEASON - p.school.year0 + 1 === COLLEGE_SEASONS,
+		);
+		assert.isDefined(fifth);
+		if (fifth) {
+			const m = (await rosterStayOdds([fifth])).get(fifth.pid)!.mood!;
+			assert.strictEqual(m.probWilling, 0);
+			assert.isFalse(m.willing);
+			assert.deepEqual(m.components.custom, [
+				{ text: "5th year, out of eligibility", amount: -10 },
+			]);
+		}
+
 		// The bench (4 minutes a game) wants more playing time, as BBGM says
 		// it; the starters don't.
 		const bench = roster.at(-1)!;

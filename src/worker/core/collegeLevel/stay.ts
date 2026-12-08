@@ -58,6 +58,15 @@ export const isReturning = (p: Player, season: number) =>
 	season - p.school.year0 + 1 < COLLEGE_SEASONS &&
 	!(keepsRealDraftYear(p) && realDraftYear(p) <= season);
 
+// In school now, in his last season of eligibility.
+const outOfEligibility = (p: Player, season: number) =>
+	isCollegeTid(p.tid) &&
+	!!p.school &&
+	p.school.exit === undefined &&
+	!p.recruit &&
+	p.school.year0 <= season &&
+	season - p.school.year0 + 1 >= COLLEGE_SEASONS;
+
 export const collegeStayOpen = () => g.get("collegeStayOpen") !== undefined;
 
 // A school someone coaches and isn't leaving to the computer.
@@ -730,7 +739,23 @@ export const rosterStayOdds = async (
 			board.draftSeason === season ? board.odds.get(p.pid) : undefined;
 		const draft = odds?.chance;
 		if (!isReturning(p, season)) {
-			out.set(p.pid, { draft });
+			// A 5th-year can't come back: 0% (Alex 2026-12-08), as BBGM shows
+			// a pro who won't re-sign.
+			out.set(
+				p.pid,
+				outOfEligibility(p, season)
+					? {
+							draft,
+							back: 0,
+							mood: collegeMood(
+								p,
+								[{ text: "5th year, out of eligibility", risk: 1 }],
+								0,
+								0,
+							),
+						}
+					: { draft },
+			);
 			continue;
 		}
 		const stay = p.stay?.season === season ? p.stay : undefined;
