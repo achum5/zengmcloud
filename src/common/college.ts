@@ -1,4 +1,4 @@
-import { addDays, makeDate } from "./calendarDates.ts";
+import { addDays, daysBetween, makeDate } from "./calendarDates.ts";
 import { PLAYER } from "./constants.ts";
 import type { LeagueUrlParts } from "../ui/router/types.ts";
 
@@ -362,6 +362,9 @@ export const sameRegion = (a: string, b: string) =>
 // days from the pro opening night, about October 21).
 export const collegeDayDate = (season: number, day: number) =>
 	addDays(makeDate(season - 1, 10, 21), day - 1);
+// And the college day of a date.
+export const collegeDayOf = (season: number, date: string) =>
+	daysBetween(makeDate(season - 1, 10, 21), date) + 1;
 
 // A pro league's college level shows its schools on the pro pages (roster,
 // box score, standings...) as if they were teams numbered from

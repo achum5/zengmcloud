@@ -4,13 +4,13 @@ import { addDays } from "../../../common/calendarDates.ts";
 import { collegeDayDate } from "../../../common/college.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { makeSeededRandom } from "../../../common/random.ts";
+import { saveCollegeSchedule } from "../../../test/college/schedule.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { connectLeague, idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { collegeCalendar } from "./calendar.ts";
 import { makeEvents } from "./postseason.ts";
 import { collegeClock, makeCollegeDayMap, proDaysPlayed } from "./proDays.ts";
-import { makeCollegeSchedule } from "./schedule.ts";
 import { catchUpCollegeSeason } from "./season.ts";
 import { makeSchools } from "./setup.ts";
 import { schoolSeasonNow } from "./read.ts";
@@ -124,14 +124,7 @@ for (const dated of [false, true]) {
 				await idb.cache.schools.put(s);
 			}
 			const { eventDays } = makeEvents(schools, SEASON);
-			for (const game of makeCollegeSchedule(
-				schools,
-				SEASON * 100000,
-				eventDays,
-				{ season: SEASON },
-			)) {
-				await idb.cache.schedule.put(game);
-			}
+			await saveCollegeSchedule(schools, { eventDays });
 			await putProSeason(played, dated);
 			assert.strictEqual((await proDaysPlayed()).length, played);
 			maps.push(await makeCollegeDayMap({ eventDays, fresh: true }));

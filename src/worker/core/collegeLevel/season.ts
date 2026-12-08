@@ -23,7 +23,7 @@ import type {
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { duringNight } from "../../util/eventDate.ts";
-import { league, player } from "../index.ts";
+import { league, player, season as seasonCore } from "../index.ts";
 import {
 	calibrateClass,
 	classSizeFor,
@@ -38,7 +38,7 @@ import {
 	seedStartingNil,
 } from "./setup.ts";
 import { giveHighSchools } from "./highSchools.ts";
-import { makeCollegeSchedule, REGULAR_SEASON_LAST_DAY } from "./schedule.ts";
+import { REGULAR_SEASON_LAST_DAY } from "./schedule.ts";
 import { finalPoll, pollTick, preseasonPoll } from "./polls.ts";
 import { simCollegeGames } from "./sim.ts";
 import { collegeReelPicks } from "./recapReels.ts";
@@ -230,14 +230,18 @@ export const startCollegeSeason = async () => {
 	await refreshSchoolBudgets();
 	await putSchoolSeasonRows();
 	await pruneBoxScores();
-	await idb.cache.clearCollegeSchedule();
 	forgetAhead();
 	const { brackets, eventDays } = makeEvents(schools, season);
-	for (const game of makeCollegeSchedule(schools, season * 100000, eventDays, {
-		season,
-	})) {
-		await idb.cache.schedule.put(game);
-	}
+	// The season's games, by BBGM's schedule maker with the college rules
+	// (collegeLevel/schedule.ts), into the schedule store in place of last
+	// season's, as the pros' are.
+	const { tids, dates, college } = seasonCore.newCalendarSchedule(
+		schools,
+		undefined,
+		undefined,
+		{ eventDays, season },
+	);
+	await seasonCore.setSchedule(tids, dates, college);
 	await startCollegeTournaments(brackets, season);
 	// The events' first games.
 	await advancePostseason();

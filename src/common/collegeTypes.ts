@@ -504,6 +504,13 @@ export type CollegeScheduleGame = ScheduleGame & {
 	neutralSite?: boolean;
 };
 
+// What a college game's row keeps beyond a pro one's, as the schedule maker
+// hands it to setSchedule (season/setSchedule.ts).
+export type CollegeScheduleRow = Pick<
+	CollegeScheduleGame,
+	"kind" | "neutralSite"
+>;
+
 // One as saved before, in a store of its own (collegeSchedule, by sids).
 // Turned into a schedule row by common/collegeBox.ts
 // collegeScheduleOfLegacy (database upgrade, league files, an old build's

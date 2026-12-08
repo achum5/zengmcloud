@@ -1,12 +1,12 @@
 import { shuffle } from "../../../common/random.ts";
 import { BUILT_IN_ABBREVS } from "../../../common/collegeLogo.ts";
 import type { CollegeShowcase } from "../../../common/collegeTourneyNames.ts";
-import { schoolTid } from "../../../common/college.ts";
+import { collegeDayDate, schoolTid } from "../../../common/college.ts";
 import type {
 	CollegeConf,
 	CollegeRivalry,
 	CollegeRivalryWhen,
-	CollegeScheduleGame,
+	CollegeScheduleRow,
 	School,
 } from "../../../common/collegeTypes.ts";
 import { COLLEGE_CONFERENCES } from "../../../common/collegeSchools.ts";
@@ -17,6 +17,7 @@ import {
 	type TeamLocation,
 } from "../../../common/teamLocation.ts";
 import { g } from "../../util/index.ts";
+import type { CollegeDatedSchedule } from "../season/newCalendarSchedule.ts";
 import {
 	collegeCalendar,
 	collegeWeekday,
@@ -644,28 +645,42 @@ export const showcaseOf = (
 		);
 	});
 
-// THE SCHEDULE
+// THE SCHEDULE: the college level's rules for BBGM's schedule maker
+// (season/newCalendarSchedule.ts), which hands its games to setSchedule as
+// it does the pros'. Each game comes with its night, as a real NBA season
+// comes with its dates (getRealSchedule).
 
-type ScheduleSchool = Pick<School, "sid" | "cid" | "prestige"> &
-	Partial<Pick<School, "region" | "state">>;
+// Its teams: the schools (rows of the teams store), with what its rules go
+// by: conference, prestige, where they are.
+export type CollegeScheduleTeam = Pick<
+	School,
+	"tid" | "sid" | "cid" | "prestige"
+> &
+	Partial<Pick<School, "region" | "state" | "location">>;
 
-export const makeCollegeSchedule = (
-	schools: ScheduleSchool[],
-	firstGid: number,
-	// Each school's early-season event nights (postseason.ts makeEvents).
-	eventDays: Map<number, number[]> = new Map(),
-	options: {
-		season?: number;
-		confs?: CollegeConf[];
-		rivalries?: CollegeRivalry[];
-	} = {},
-) => {
-	const season =
-		options.season ?? (Math.floor(firstGid / 100000) || g.get("season"));
+// The season's rules beyond the schools: each school's early-season event
+// nights (postseason.ts makeEvents), and the conferences and rivalries (the
+// league's when not given).
+export type CollegeScheduleRules = {
+	eventDays?: Map<number, number[]>;
+	season?: number;
+	confs?: CollegeConf[];
+	rivalries?: CollegeRivalry[];
+};
+
+export const collegeSchedule = (
+	schools: CollegeScheduleTeam[],
+	{
+		eventDays = new Map(),
+		season = g.get("season"),
+		confs,
+		rivalries: rivalriesGiven,
+	}: CollegeScheduleRules = {},
+): CollegeDatedSchedule => {
 	const cal = collegeCalendar(season);
-	const confList = options.confs ?? g.get("collegeConfs") ?? [];
+	const confList = confs ?? g.get("collegeConfs") ?? [];
 	const confByCid = new Map(confList.map((c) => [c.cid, c]));
-	const rivalries = options.rivalries ?? collegeRivalries();
+	const rivalries = rivalriesGiven ?? collegeRivalries();
 	const prestigeBySid = new Map(schools.map((s) => [s.sid, s.prestige]));
 	const cidBySid = new Map(schools.map((s) => [s.sid, s.cid]));
 	const bySid = new Set(schools.map((s) => s.sid));
@@ -1153,21 +1168,20 @@ export const makeCollegeSchedule = (
 			: { home: b, away: a, neutral: undefined };
 	}
 
+	// In night order, each on its date (the college night's, whether or not
+	// the league is on the real calendar: setSchedule keeps the night).
 	out.sort((x, y) => x.day - y.day);
-	let gid = firstGid;
-	return out.map(({ home, away, day, conf, neutral }): CollegeScheduleGame => {
-		const game: CollegeScheduleGame = {
-			gid: gid++,
-			day,
-			homeTid: schoolTid(home),
-			awayTid: schoolTid(away),
-			kind: conf ? "conf" : "reg",
-		};
-		if (neutral) {
-			game.neutralSite = true;
-		}
-		return game;
-	});
+	return {
+		tids: out.map(({ home, away }): [number, number] => [
+			schoolTid(home),
+			schoolTid(away),
+		]),
+		dates: out.map(({ day }) => collegeDayDate(season, day)),
+		college: out.map(({ conf, neutral }): CollegeScheduleRow => {
+			const kind = conf ? "conf" : "reg";
+			return neutral ? { kind, neutralSite: true } : { kind };
+		}),
+	};
 };
 
 // Non-conference pairs: each school its number of games against schools of

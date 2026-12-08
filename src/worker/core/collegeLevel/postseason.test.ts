@@ -1,6 +1,7 @@
 import { sidOfTid } from "../../../common/college.ts";
 import { assert, test } from "vitest";
-import { resetG } from "../../../test/helpers.ts";
+import { saveCollegeSchedule } from "../../../test/college/schedule.ts";
+import { resetCache, resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
 import { makeSchools } from "./setup.ts";
 import {
@@ -15,7 +16,7 @@ import {
 import { builtInConfKey } from "./calendar.ts";
 import { collegePlayoffRow } from "../../../common/collegePlayoffSeries.ts";
 import type { BracketGame } from "../../../common/collegeTypes.ts";
-import { makeCollegeSchedule, NUM_GAMES } from "./schedule.ts";
+import { NUM_GAMES } from "./schedule.ts";
 import { collegeCalendar } from "./calendar.ts";
 
 test("bracket order: 1 v last, and the top two seeds meet only in the final", () => {
@@ -26,7 +27,7 @@ test("bracket order: 1 v last, and the top two seeds meet only in the final", ()
 	assert.isAtLeast(order16.indexOf(2), 8);
 });
 
-test("early-season events: 4 or 8 teams, nobody in two, no conference mates", () => {
+test("early-season events: 4 or 8 teams, nobody in two, no conference mates", async () => {
 	resetG();
 	const { confs, schools } = makeSchools();
 	g.setWithoutSavingToDB("collegeConfs", confs);
@@ -68,7 +69,9 @@ test("early-season events: 4 or 8 teams, nobody in two, no conference mates", ()
 
 	// The rest of the schedule makes up a full season around the event
 	// nights.
-	const schedule = makeCollegeSchedule(schools, 2026 * 100000, eventDays);
+	g.setWithoutSavingToDB("season", 2026);
+	await resetCache();
+	const schedule = await saveCollegeSchedule(schools, { eventDays });
 	const games = new Map<number, number>();
 	for (const game of schedule) {
 		for (const sid of [game.homeTid, game.awayTid].map(sidOfTid)) {

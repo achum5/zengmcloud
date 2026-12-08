@@ -19,6 +19,12 @@ import { teamLocation, type HomeCity } from "../../../common/teamLocation.ts";
 import { countClassicDays } from "../game/calendarTicks.ts";
 import { featureMarqueeNights, type MarqueeDraw } from "./marqueeNights.ts";
 import { rankRivalries } from "./rivalries.ts";
+import type { CollegeScheduleRow } from "../../../common/collegeTypes.ts";
+import {
+	collegeSchedule,
+	type CollegeScheduleRules,
+	type CollegeScheduleTeam,
+} from "../collegeLevel/schedule.ts";
 
 // THE REGULAR SEASON ON REAL DATES (basketball): every game gets the night
 // it's played on, and each night is one sim day. A league shaped like the
@@ -26,6 +32,11 @@ import { rankRivalries } from "./rivalries.ts";
 // generated NBA-style calendar of its usual matchups. Without the calendar
 // (setting off, college, series grouping, other sports) it's the classic
 // numbered days, exactly as before.
+// A pro league's college level gets its schedule here too, made by its own
+// rules (real Division I's, collegeLevel/schedule.ts) the way a real NBA
+// season comes with its dates: every game on its night, whatever the
+// setting (the college calendar is its own, and its pages date its nights
+// by it).
 
 export type DatedSchedule = {
 	tids: [number, number][];
@@ -36,7 +47,13 @@ export type DatedSchedule = {
 	classicDays?: number;
 	// With dates: the rivalries Rivals Week has (marqueeNights.ts).
 	rivals?: [number, number][];
+	// The college level's: what else each game's row keeps (its kind, a
+	// neutral floor), parallel to tids, for setSchedule.
+	college?: CollegeScheduleRow[];
 };
+
+export type CollegeDatedSchedule = DatedSchedule &
+	Required<Pick<DatedSchedule, "dates" | "college">>;
 
 type CalendarScheduleTeam = {
 	tid: number;
@@ -155,7 +172,7 @@ export const assembleDatedSchedule = (
 	games: { homeTid: number; awayTid: number; date: string }[],
 	allStarDate: string | undefined,
 	tradeDeadline: number,
-): Required<Omit<DatedSchedule, "classicDays" | "rivals">> => {
+): Required<Pick<DatedSchedule, "tids" | "dates">> => {
 	const sorted = games
 		.map((game, i) => ({ ...game, i }))
 		.sort((a, b) => (a.date === b.date ? a.i - b.i : a.date < b.date ? -1 : 1));
@@ -201,7 +218,35 @@ export const assembleDatedSchedule = (
 
 // `marquee`: who the league wants to see, for opening night, Christmas and
 // Rivals Week (see marqueeNights.ts) - without it, they're as they fall.
-const newCalendarSchedule = (
+// `college`: the college level's season - `teams` are its schools.
+function newCalendarSchedule(
+	teams: CollegeScheduleTeam[],
+	conditions: Conditions | undefined,
+	marquee: undefined,
+	college: CollegeScheduleRules,
+): CollegeDatedSchedule;
+function newCalendarSchedule(
+	teams: CalendarScheduleTeam[],
+	conditions?: Conditions,
+	marquee?: MarqueeDraw,
+): DatedSchedule;
+function newCalendarSchedule(
+	teams: CalendarScheduleTeam[] | CollegeScheduleTeam[],
+	conditions?: Conditions,
+	marquee?: MarqueeDraw,
+	college?: CollegeScheduleRules,
+): DatedSchedule {
+	if (college) {
+		return collegeSchedule(teams as CollegeScheduleTeam[], college);
+	}
+	return proCalendarSchedule(
+		teams as CalendarScheduleTeam[],
+		conditions,
+		marquee,
+	);
+}
+
+const proCalendarSchedule = (
 	teams: CalendarScheduleTeam[],
 	conditions?: Conditions,
 	marquee?: MarqueeDraw,
