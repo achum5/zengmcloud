@@ -1239,7 +1239,8 @@ export type TeamFinancesPlan = {
 	[tid: number]: {
 		// Players whose SIGNED salary has been taken off the books ("what do we
 		// look like without him"). Stored as the exceptions, so a player joining
-		// the roster counts by default.
+		// the roster counts by default. (A school's offers to recruits count by
+		// default too, so one unticked is here.)
 		droppedPids: number[];
 		// Players and picks whose PROJECTED salary is being counted - the ones the
 		// user intends to keep at that price. Stored as inclusions, since counting
@@ -3429,9 +3430,8 @@ type PlayerFormatOptionValue<
 	Key extends keyof PlayerFormatOptions,
 	Default,
 > = Key extends keyof Options
-	?
-			| Exclude<Options[Key], undefined>
-			| (undefined extends Options[Key] ? Default : never)
+	? | Exclude<Options[Key], undefined>
+		| (undefined extends Options[Key] ? Default : never)
 	: Default;
 
 type PlayerFilteredWithSeasonType<

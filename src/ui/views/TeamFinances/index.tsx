@@ -973,10 +973,13 @@ const TeamFinances = ({
 	// checkboxes. Every other team, human or not, is a CPU team here: no
 	// columns, and the totals are the plain committed money.
 	//
-	// A school (worker views/teamFinances.ts): its players' NIL deals, no
-	// plan, and its offers out to recruits count in next season's totals,
-	// since they come out of the same NIL budget.
-	const canPlan = !school && tid === userTid && !spectator;
+	// A school (worker views/teamFinances.ts): its players' NIL deals, the
+	// plan on the school this device coaches, and its offers out to recruits
+	// count in next season's totals unless unticked, since they come out of
+	// the same NIL budget. (Spectator mode is the pros' - a college league
+	// with no pro team is one.)
+	const canPlan = school ? school.editable : tid === userTid && !spectator;
+	const money = school ? "NIL" : "salary";
 
 	// Draft picks share the players' key space, sitting after them, so one set
 	// of checkboxes and one totals calculation covers both.
@@ -1005,6 +1008,13 @@ const TeamFinances = ({
 		const excludedSigned = new Set<number>();
 		const projected = new Set<number>();
 		for (const [i, p] of contracts.entries()) {
+			// (A school's offer counts unless it's been dropped.)
+			if (p.offered) {
+				if (!droppedPids.has(p.pid)) {
+					projected.add(i);
+				}
+				continue;
+			}
 			if (droppedPids.has(p.pid)) {
 				excludedSigned.add(i);
 			}
@@ -1015,13 +1025,6 @@ const TeamFinances = ({
 		for (const [j, dp] of draftPicks.entries()) {
 			if (keptDpids.has(dp.dpid)) {
 				projected.add(pickKey(j));
-			}
-		}
-		if (school) {
-			for (const [i, p] of contracts.entries()) {
-				if ((p.amountsProjected ?? []).some((x) => x !== undefined)) {
-					projected.add(i);
-				}
 			}
 		}
 		return { excludedSigned, projected };
@@ -1057,6 +1060,12 @@ const TeamFinances = ({
 		const keptPids: number[] = [];
 		const keptDpids: number[] = [];
 		for (const [i, p] of contracts.entries()) {
+			if (p.offered) {
+				if (!next.projected.has(i)) {
+					droppedPids.push(p.pid);
+				}
+				continue;
+			}
 			if (next.excludedSigned.has(i)) {
 				droppedPids.push(p.pid);
 			}
@@ -1149,7 +1158,7 @@ const TeamFinances = ({
 	const cols: Col[] = dropPlanCols([
 		{
 			title: "",
-			desc: "Count this player's signed salary in the totals",
+			desc: `Count this player's signed ${money} in the totals`,
 			noSearch: true,
 			sortSequence: [],
 			width: "1%",
@@ -1159,14 +1168,14 @@ const TeamFinances = ({
 					className="form-check-input m-0"
 					checked={allSigned}
 					disabled={signedKeys.length === 0}
-					title="Include every signed salary"
+					title={`Include every signed ${money}`}
 					onChange={toggleAllSigned}
 				/>
 			),
 		},
 		{
 			title: "",
-			desc: "Count this player's projected salary in the totals",
+			desc: `Count this player's projected ${money} in the totals`,
 			noSearch: true,
 			sortSequence: [],
 			width: "1%",
@@ -1176,7 +1185,7 @@ const TeamFinances = ({
 					className="form-check-input m-0"
 					checked={allProjected}
 					disabled={projectableKeys.length === 0}
-					title="Include every projected salary"
+					title={`Include every projected ${money}`}
 					onChange={toggleAll}
 				/>
 			),
@@ -1206,7 +1215,7 @@ const TeamFinances = ({
 								type="checkbox"
 								className="form-check-input m-0"
 								checked={signedCounts}
-								title={`Count ${p.firstName} ${p.lastName}'s signed salary in the totals`}
+								title={`Count ${p.firstName} ${p.lastName}'s signed ${money} in the totals`}
 								onChange={() => toggleOneSigned(i)}
 							/>
 						),
@@ -1221,7 +1230,7 @@ const TeamFinances = ({
 								type="checkbox"
 								className="form-check-input m-0"
 								checked={projectedKeys.has(i)}
-								title={`Count ${p.firstName} ${p.lastName}'s projected salary in the totals`}
+								title={`Count ${p.firstName} ${p.lastName}'s projected ${money} in the totals`}
 								onChange={() => toggleOne(i)}
 							/>
 						),
@@ -1284,9 +1293,11 @@ const TeamFinances = ({
 						value: `${formattedAmount}*`,
 						sortValue: projected,
 						searchValue: formattedAmount,
-						title: projectedCounts
-							? `Planning to keep ${p.firstName} ${p.lastName} at this projected price in ${salariesSeasons[j]}`
-							: `Projected: ${p.firstName} ${p.lastName} is not under contract in ${salariesSeasons[j]}`,
+						title: p.offered
+							? `Offered to ${p.firstName} ${p.lastName} for ${salariesSeasons[j]}`
+							: projectedCounts
+								? `Planning to keep ${p.firstName} ${p.lastName} at this projected price in ${salariesSeasons[j]}`
+								: `Projected: ${p.firstName} ${p.lastName} is not under contract in ${salariesSeasons[j]}`,
 					});
 				} else {
 					data.push(null);
@@ -1556,7 +1567,11 @@ const TeamFinances = ({
 						Stay or Leave
 					</a>{" "}
 					page. NIL marked <span className="text-body-secondary">*</span> is
-					offered, not signed.
+					projected or offered, not signed: a returning player's ask for next
+					season, or an offer to a recruit.
+					{canPlan
+						? " The first column counts signed NIL in the totals, the second counts projected."
+						: null}
 				</p>
 			) : (
 				<p>
@@ -1577,7 +1592,9 @@ const TeamFinances = ({
 				defaultSort={[canPlan ? 5 : 3, "desc"]}
 				name={
 					school
-						? "TeamFinancesSchool"
+						? canPlan
+							? "TeamFinancesSchoolPlan"
+							: "TeamFinancesSchool"
 						: canPlan
 							? "TeamFinances"
 							: "TeamFinancesOtherTeam"

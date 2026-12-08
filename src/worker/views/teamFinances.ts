@@ -32,7 +32,7 @@ import {
 	baseNilBudget,
 	nilBudgetOf,
 } from "../core/collegeLevel/athleticDirector.ts";
-import { nilCommitted } from "../core/collegeLevel/stay.ts";
+import { nilCommitted, projectedNilAsks } from "../core/collegeLevel/stay.ts";
 import { SCHOOL_TOURNEY_ROUNDS } from "../util/schoolRoundsWon.ts";
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
 import {
@@ -45,6 +45,11 @@ import {
 	valueForPlayer,
 } from "../util/contractValues.ts";
 import { collegeLevelPlayers } from "../core/collegeLevel/players.ts";
+
+// The school (by its tid) this device coaches.
+const coachesHere = (tid: number) =>
+	g.get("userSid") === sidOfTid(tid) &&
+	(g.get("collegeUserSids") ?? []).includes(sidOfTid(tid));
 
 const processInputs = (params: RouteParams<"teamFinances">) => {
 	const show = validateOption(params.show, dropdownKeys.shows, "10");
@@ -149,9 +154,15 @@ const updateTeamFinances = async ({
 		// projections, not commitments, so they are marked with an asterisk in the
 		// UI and deliberately left OUT of the totals and cap space rows below -
 		// those stay strictly what the team has actually committed.
+		//
+		// A school's players' deals are a year long, so theirs is next season's
+		// NIL if he's back: what he'd ask (collegeLevel/stay.ts).
 		const projectedAmounts = school
 			? undefined
 			: await getProjectedContractAmounts();
+		const projectedNil = school
+			? await projectedNilAsks(school.sid)
+			: undefined;
 		const rosterByPid = new Map(
 			(await idb.cache.players.indexGetAll("playersByTid", inputs.tid)).map(
 				(p) => [p.pid, p],
@@ -197,7 +208,10 @@ const updateTeamFinances = async ({
 				const projected: (number | undefined)[] =
 					Array(numSeasons).fill(undefined);
 				const p = rosterByPid.get(contract.pid);
-				if (
+				const nextNil = projectedNil?.get(contract.pid);
+				if (nextNil !== undefined && contract.exp < lastSeasonShown) {
+					projected[contract.exp + 1 - season] = nextNil / 1000;
+				} else if (
 					p &&
 					projectedAmounts &&
 					!contract.released &&
@@ -231,6 +245,7 @@ const updateTeamFinances = async ({
 					jerseyNumber: contract.jerseyNumber,
 					watch: contract.watch,
 					released: contract.released,
+					offered: false,
 					amounts,
 					amountsProjected: projected,
 					// (A school's: of its NIL budget.)
@@ -257,7 +272,8 @@ const updateTeamFinances = async ({
 		);
 
 		// A school's offers out to recruits and transfers: not signed, so shown
-		// like a projected salary, for next season.
+		// like a projected salary, for next season, but counted unless the coach
+		// unticks one, since they come out of its NIL budget.
 		if (school) {
 			const offered = (await collegeLevelPlayers()).filter(
 				(p) => p.recruit?.coached?.[school.sid]?.offer !== undefined,
@@ -280,6 +296,7 @@ const updateTeamFinances = async ({
 					jerseyNumber: undefined,
 					watch: p.watch ?? 0,
 					released: false,
+					offered: true,
 					amounts: [],
 					amountsProjected: [undefined, offer],
 					capPct: (100 * offer * 1000) / Math.max(nilBudget, 1),
@@ -456,8 +473,7 @@ const updateTeamFinances = async ({
 
 		// Only a school's own coach sets its budget.
 		const editable = school
-			? g.get("userSid") === school.sid &&
-				(g.get("collegeUserSids") ?? []).includes(school.sid)
+			? coachesHere(inputs.tid)
 			: g.get("userTids").includes(inputs.tid);
 
 		// undefined is true (for upgrades), and AI teams are always true
@@ -562,11 +578,16 @@ const updateTeamFinances = async ({
 // check looser than this would put a league-mate's cap sheet on your screen
 // with their ticks in it. Every other team - human or not - reads as a plain
 // CPU team here.
+//
+// A school's: only the one this device coaches.
 const updatePlan = (inputs: ViewInput<typeof processInputs>) => ({
-	plan:
-		inputs.tid === g.get("userTid")
-			? g.get("teamFinancesPlan")[inputs.tid]
-			: undefined,
+	plan: (
+		isSchoolTid(inputs.tid)
+			? coachesHere(inputs.tid)
+			: inputs.tid === g.get("userTid")
+	)
+		? g.get("teamFinancesPlan")[inputs.tid]
+		: undefined,
 });
 
 export default defineView({

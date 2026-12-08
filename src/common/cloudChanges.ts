@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1265,
+		date: "2026-12-08",
+		text: "College: your school's Team Finances now has the pros' salary table. Next season's column shows what each returning player would ask to come back (his Stay or Leave ask once that's open), and the same two checkbox columns pros have let you pick who you plan to bring back: tick a player and his NIL for next season counts in the totals and Under Budget. Offers out to recruits count too unless you untick them.",
+	},
+	{
 		n: 1264,
 		date: "2026-12-08",
 		text: "College recruiting: a committed recruit's odds now match his commitment. His school shows his real chance of staying, 100% unless another school is far enough ahead to flip him before signing day, and a school with no scholarships left shows 0% (hover for why). Before, a recruit committed to one school could show 1% there and 89% at a school that had no room for him. The schools after him are listed most likely first.",

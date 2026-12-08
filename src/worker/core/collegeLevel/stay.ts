@@ -381,6 +381,35 @@ export const nilCommitted = async (sid: number) => {
 	return total;
 };
 
+// What each of a school's players would cost next season if he's back, for
+// Team Finances' projected column (as a pro's next contract is there): his
+// Stay or Leave ask once that's open, otherwise what his ask would be now.
+// None for a player who can't be back, has been let go or said no, or whose
+// NIL for next season is settled.
+export const projectedNilAsks = async (sid: number) => {
+	const season = g.get("season");
+	const out = new Map<number, number>();
+	const players = (await collegeLevelPlayers()).filter(
+		(p) =>
+			p.school?.sid === sid &&
+			isReturning(p, season) &&
+			nextSeasonNil(p, season) === undefined,
+	);
+	let ctx: Context | undefined;
+	for (const p of players) {
+		const stay = p.stay?.season === season ? p.stay : undefined;
+		if (stay) {
+			if (!stay.walk && stay.answer !== "no") {
+				out.set(p.pid, stay.offer ?? stay.ask);
+			}
+			continue;
+		}
+		ctx ??= await loadContext(await allCollegePlayers(season), new Set([sid]));
+		out.set(p.pid, askFor(p, ctx));
+	}
+	return out;
+};
+
 // --- The coach's moves ---------------------------------------------------------
 
 export type CollegeStayAction =

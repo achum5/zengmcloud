@@ -351,3 +351,73 @@ test("team finances: a school's NIL deals as contracts, offers as projected", as
 	assert.isFalse(pro.school.editable);
 	assert.deepEqual(pro.contractTotals, [0.5, 0]);
 });
+
+test("team finances: a school's returners' asks as next season's projected NIL, the coach's plan", async () => {
+	g.setWithoutSavingToDB("userSid", 0);
+	g.setWithoutSavingToDB("collegeUserSids", [0]);
+	await addPlayer(1, 0, SEASON - 1, { nil: 300 });
+	// A fifth-year: no next season.
+	await addPlayer(2, 0, SEASON - 4, { nil: 400 });
+	// Let go on Stay or Leave / paid there.
+	const walked = await addPlayer(3, 0, SEASON - 1, { nil: 200 });
+	const paid = await addPlayer(5, 0, SEASON - 1, { nil: 250 });
+	const recruit = await addPlayer(4, 0);
+	delete recruit.school;
+	recruit.recruit = { coached: { 0: { offer: 80 } } };
+	await idb.cache.players.put(recruit);
+
+	const before = await load(teamFinances, { tid: schoolTid(0), show: "10" });
+	const byPid = new Map(before.contracts.map((c: any) => [c.pid, c]));
+	for (const pid of [1, 3, 5]) {
+		const c: any = byPid.get(pid);
+		assert.isUndefined(c.amountsProjected[0]);
+		assert.isAbove(c.amountsProjected[1], 0, `pid ${pid}`);
+		assert.isFalse(c.offered);
+	}
+	assert.deepEqual((byPid.get(2) as any).amountsProjected, [
+		undefined,
+		undefined,
+	]);
+	assert.isTrue((byPid.get(4) as any).offered);
+
+	// Stay or Leave open: his ask; none for one let go; paid is signed.
+	g.setWithoutSavingToDB("collegeStayOpen", SEASON);
+	const stay = (ask: number, extra = {}) => ({
+		season: SEASON,
+		ask,
+		risk: 0.1,
+		reasons: [],
+		roll: 0.5,
+		...extra,
+	});
+	(await idb.cache.players.get(1))!.stay = stay(345);
+	walked.stay = stay(210, { walk: true });
+	paid.stay = stay(260, { offer: 270, answer: "yes" });
+	await idb.cache.players.put(walked);
+	await idb.cache.players.put(paid);
+	const open = await load(teamFinances, { tid: schoolTid(0), show: "10" });
+	const openByPid = new Map(open.contracts.map((c: any) => [c.pid, c]));
+	assert.deepEqual((openByPid.get(1) as any).amountsProjected, [
+		undefined,
+		0.345,
+	]);
+	assert.deepEqual((openByPid.get(3) as any).amountsProjected, [
+		undefined,
+		undefined,
+	]);
+	assert.deepEqual((openByPid.get(5) as any).amounts, [0.25, 0.27]);
+	assert.deepEqual((openByPid.get(5) as any).amountsProjected, [
+		undefined,
+		undefined,
+	]);
+
+	// The coach's plan comes back for his school only.
+	const plan = { droppedPids: [4], keptPids: [1], keptDpids: [] };
+	g.setWithoutSavingToDB("teamFinancesPlan", { [schoolTid(0)]: plan });
+	const mine = await load(teamFinances, { tid: schoolTid(0), show: "10" });
+	assert.deepEqual(mine.plan, plan);
+	g.setWithoutSavingToDB("userSid", 1);
+	const notMine = await load(teamFinances, { tid: schoolTid(0), show: "10" });
+	assert.isUndefined(notMine.plan);
+	assert.isFalse(notMine.school.editable);
+});
