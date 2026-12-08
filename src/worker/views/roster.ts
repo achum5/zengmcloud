@@ -42,6 +42,7 @@ import type { School } from "../../common/collegeTypes.ts";
 import { getSchoolSeason } from "../core/collegeLevel/read.ts";
 import { rankedEfficiency } from "../core/collegeLevel/efficiency.ts";
 import { ROSTER_MAX } from "../core/collegeLevel/recruiting.ts";
+import { rosterStayOdds } from "../core/collegeLevel/stay.ts";
 import { rosterOf, userSchool } from "../util/rosterOf.ts";
 import {
 	schoolRoundsWonPage,
@@ -599,8 +600,20 @@ export default defineView({
 							})
 					).map((p) => [p.pid, p]),
 				);
+				// This season: his chance to go pro and to be back next season
+				// (stay.ts), till the portal opens.
+				const odds = current
+					? await rosterStayOdds(
+							players
+								.map((p) => rawByPid.get(p.pid))
+								.filter((p) => p !== undefined),
+						)
+					: undefined;
 				for (const p of players) {
 					const raw = rawByPid.get(p.pid);
+					const o = odds?.get(p.pid);
+					p.draftOdds = o?.draft;
+					p.returnOdds = o?.back;
 					p.collegeYear0 = raw?.school?.year0;
 					p.nil = current ? raw?.school?.nil : undefined;
 					p.latestTransaction = raw?.school
