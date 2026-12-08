@@ -66,12 +66,15 @@ import {
 	TEE_HEM,
 	TEE_SLEEVE,
 } from "./meshBody.ts";
+import { armMoved, palmClear, rodClear } from "./contact.ts";
+import { isJumperAnim, jumperTimingOf, type JumperAnim } from "./jumpers.ts";
 import { HAND_META } from "./handMesh.meta.ts";
 import type { FingersOn } from "./handRig.ts";
 import {
 	bodyOf,
 	DEFAULT_HGT,
 	gripOf,
+	JUMPER,
 	MESH_BUILD,
 	skeleton,
 	underPalm,
@@ -1786,6 +1789,24 @@ export const untwistTable = (q: Pose, pel: V3): Float64Array => {
 };
 
 const HELD_BALL_R = 0.39;
+// (The middle of his palm, along his hand from his wrist: heights.)
+const PALM_MID = 0.035;
+// (A shooter's hand comes in onto the ball no further than this - feet -
+// and off it from this much of his shot before he lets it go: see
+// shotSeat.)
+const SEAT_IN_MOST = 0.2;
+const SEAT_OFF = 0.08;
+// (Turned onto the ball so many times over: see handSet.)
+// (The middle of his palm, along his hand from his wrist - heights - and
+// so far round from where the ball is his hand points at the least; and how
+// much the way his palm would face counts, his hand pointing at the ball.)
+const PALM_AT = 0.04;
+const PALM_COS_MOST = 0.9;
+const PALM_TURN_BACK = 0.35;
+// (His forearm, kept out of the ball too: so much of it up from his wrist,
+// as thick as so much of how thick it is at its thickest.)
+const WRIST_ROD = 0.35;
+const WRIST_THICK = 0.8;
 // How far each joint of a finger bends (radians) - the knuckle, the middle
 // joint, the end one - back (a little past straight) and forward.
 export const BEND_LO = [-0.3, 0, -0.15];
@@ -2885,7 +2906,7 @@ export const build = (
 	// (Just let go of it, his hands come off where it was.)
 	const held =
 		st.holding || st.grip !== undefined ? holdOf(st, body, q) : undefined;
-	const sk = pushedOn(
+	let sk = pushedOn(
 		held ? gripped(held.sk, st, body, q) : onRim(skeleton(body, q), st, body),
 		st,
 		body,
@@ -2988,7 +3009,11 @@ export const build = (
 		const at = far ? unit(MIC_OUT) : unit(toMouth, upV);
 		return { far, at, across: unit(square(at, h), upV) };
 	};
-	const arm = (limb: Limb, side: 0 | 1) => {
+	const arm = (limb0: Limb, side: 0 | 1) => {
+		const limb = seated(limb0, side);
+		if (limb !== limb0) {
+			sk = side ? { ...sk, armL: limb } : { ...sk, armR: limb };
+		}
 		hand(
 			limb,
 			side,
@@ -3002,7 +3027,10 @@ export const build = (
 	// The hand: a palm out of the wrist, four fingers and a thumb, held the
 	// way the moment calls for - a cartoon's, a little bigger than life and
 	// broader than the wrist, so it reads.
-	const hand = (limb: Limb, side: 0 | 1, foreDir: V3) => {
+	// (How it is held, and which way it is turned: worked out first for
+	// where his hand is to go on the ball - see seated - and again as it is
+	// drawn.)
+	const handSet = (limb: Limb, side: 0 | 1, foreDir: V3) => {
 		const which = side === 0 ? "R" : "L";
 		const sgn = side === 0 ? -1 : 1;
 		// (A jumper's guide hand, once it has come off the ball, is open.)
@@ -3019,7 +3047,8 @@ export const build = (
 		// (Between, his hand loose and spread over where it comes back up
 		// to - and a shooter's, the ball gone off it, loose off his snapped
 		// wrist.)
-		const flick = which === "R" && gripOf(st.anim) === "shot" && q.free > 0.5;
+		const flick =
+			which === "R" && gripOf(st.anim) === "shot" && q.free > 0.5 && !held;
 		const wrist = limb.end;
 		const tip = limb.tip ?? limb.end;
 		let h = lenV(subV(tip, wrist)) > 1e-3 ? unit(subV(tip, wrist)) : foreDir;
@@ -3089,10 +3118,27 @@ export const build = (
 			// Palm onto the ball: a jumper's shooting hand cocked back behind
 			// it, fingers up its back; on his dribble, over the top of it; any
 			// other, fingers up its side.
-			const onto = unit(subV(cup, addV(wrist, h, H * 0.04)));
-			palmN = onto;
+			// (Turned till the ball is over the middle of his palm, PALM_AT
+			// along it from his wrist: his hand pointed as near the way his
+			// move points it as that lets it - and, where that is all but at
+			// the ball, turned the way his palm would face without it.)
 			const shooting = which === "R" && gripOf(st.anim) === "shot";
-			h = unit(square(shooting || !held ? h : addV(h, upV, 1.4), onto), h);
+			const h0 = shooting || !held ? h : addV(h, upV, 1.4);
+			const v = subV(cup, wrist);
+			const L = lenV(v);
+			if (L > 1e-6) {
+				const vh = v3(v.f / L, v.s / L, v.u / L);
+				const w = unit(
+					addV(square(h0, vh), square(palmN, vh), -PALM_TURN_BACK),
+					square(h, vh),
+				);
+				const c = Math.min(PALM_COS_MOST, (H * PALM_AT) / L);
+				h = unit(
+					addV(v3(vh.f * c, vh.s * c, vh.u * c), w, Math.sqrt(1 - c * c)),
+					h,
+				);
+				palmN = unit(square(v, h), palmN);
+			}
 		} else if (dribbling) {
 			// Coming onto the ball or off it, turned onto it as far as it is
 			// in his hand - not flipped over the moment it is.
@@ -3133,6 +3179,63 @@ export const build = (
 		if (mic) {
 			palmN = unit(cross(mic.across, h), palmN);
 		}
+		return { which, sgn, wrist, h, mic, grip, cup, palmN };
+	};
+	// HIS HAND ON THE BALL, NOT IN IT (see contact.ts): with the ball in his
+	// hands, each hand put back out of it as far as any of its palm was in
+	// it - straight back off it the way his palm faces, if it is on it; out
+	// from the ball's middle, if not - his elbow bending to carry it there.
+	// Only ever out: a hand short of the ball is the move's own business.
+	const seated = (limb: Limb, side: 0 | 1): Limb => {
+		const c = held?.ball;
+		if (!c) {
+			return limb;
+		}
+		const set = handSet(limb, side, unit(subV(limb.end, limb.mid)));
+		const f = set.palmN;
+		const a = set.h;
+		const n = set.cup
+			? v3(-f.f, -f.s, -f.u)
+			: unit(subV(addV(limb.end, a, H * PALM_MID), c), v3(-f.f, -f.s, -f.u));
+		// (His palm, and his wrist and the end of his forearm.)
+		const out = Math.max(
+			palmClear(limb.end, a, f, side ? -1 : 1, H, c, HELD_BALL_R, n),
+			rodClear(
+				lerpV(limb.mid, limb.end, 1 - WRIST_ROD),
+				limb.end,
+				body.foreR * WRIST_THICK,
+				c,
+				HELD_BALL_R,
+				n,
+			),
+		);
+		// (A shooter's hand under the ball comes in onto it too, if it is
+		// short of it - see shotSeat.)
+		const t =
+			out > 0 ? out : set.cup && out > -SEAT_IN_MOST ? out * shotSeat(side) : 0;
+		return t !== 0 ? armMoved(limb, v3(n.f * t, n.s * t, n.u * t)) : limb;
+	};
+	// HIS SHOOTING HAND ON THE BALL: the pads of his fingers and the pads
+	// under them on it, as a shooter sets it - until his wrist snaps
+	// through, his hand coming off it from SEAT_OFF of the shot before he
+	// lets it go, the tips of his fingers the last of him on it (see
+	// handRig.ts: they are laid on it, as long as he has it).
+	const shotSeat = (side: 0 | 1) => {
+		if (gripOf(st.anim) !== "shot" || side !== (st.mirror ? 1 : 0)) {
+			return 0;
+		}
+		const rel = isJumperAnim(st.anim)
+			? jumperTimingOf(st.anim.replace(/_[LR]$/, "") as JumperAnim).release
+			: JUMPER.release;
+		const x = Math.min(1, Math.max(0, (rel - st.phase) / SEAT_OFF));
+		return x * x * (3 - 2 * x);
+	};
+	const hand = (limb: Limb, side: 0 | 1, foreDir: V3) => {
+		const { which, sgn, wrist, h, mic, grip, cup, palmN } = handSet(
+			limb,
+			side,
+			foreDir,
+		);
 		const thumbSide = unit(cross(palmN, h), fwd);
 		const ts = v3(thumbSide.f * sgn, thumbSide.s * sgn, thumbSide.u * sgn);
 		const g = G_HAND + side;
@@ -3143,9 +3246,12 @@ export const build = (
 		// it, rested on his knee; a microphone. As his pose has it, whatever
 		// is drawn of it here - see gpu/gear.ts.)
 		const camera = q.camera > 0.5 ? 1 : q.cameraLap > 0.5 ? 2 : 0;
+		// (Off the ball he holds, his fingers kept out of it all the same:
+		// see handRig.ts.)
 		fingers[side] = cup
 			? { grip, ball: cup, ballR: HELD_BALL_R }
 			: {
+					...(held ? { ball: held.ball, ballR: HELD_BALL_R, near: true } : {}),
 					grip:
 						camera > 0
 							? which === "R"

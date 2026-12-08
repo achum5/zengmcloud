@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1272,
+		date: "2026-12-08",
+		text: "3D games: hands now hold the ball at its surface instead of sinking into it. Palms sit on the ball, fingers and thumbs wrap round it, and a hand coming off the ball no longer passes through it, on jump shots, layups, dunks, passes and holds.",
+	},
+	{
 		n: 1271,
 		date: "2026-12-08",
 		text: "College recruiting pages cleaned up. Recruiting and the Transfer Portal now fit on a laptop screen with the Negotiate and Offer buttons in view (they were cut off on the right). On phones, Recruiting shows where you stand, your shot and the buttons first again, your list puts each player's priority and standing on a line under his name, and Stay or Leave shows mood, ask and the buttons first. After the last recruiting week the page says signing day is at the draft. A player in the portal's page now says Transfer Portal instead of his old school. Recruits who sign with you after the portal closes now show in your recruiting updates. Before it opens, Stay or Leave points you to your roster's odds of each player coming back.",

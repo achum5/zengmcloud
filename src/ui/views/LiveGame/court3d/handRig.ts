@@ -198,10 +198,16 @@ const ON_BALL = [
 	[-0.15, 1.3],
 ] as const;
 const THUMB_ON_BALL = [-0.3, 1.2] as const;
+// (And where his thumb leaves his hand: off his palm, out of the ball's
+// way, or in toward it.)
+const THUMB_ROOT_ON_BALL = [-0.7, 0.4] as const;
 // The bend that lays a bone - starting at `h`, its frame `m` before it
 // bends - on a ball round `c` (r out from its middle: the ball's radius and
-// the finger's thickness): the first it touches it at, bending in - its
-// bend as held if it can't.
+// the finger's thickness): the first it touches it at, bending in, as a
+// finger closing on a ball does - along its length, if it meets it there
+// (laid along the ball, as the next bone goes on round it from its end),
+// or at its end if that gets there first; along the ball's surface, if it
+// starts on it. Its bend as held, if it never meets it.
 const onto = (
 	h: ArrayLike<number>,
 	m: ArrayLike<number>,
@@ -218,23 +224,142 @@ const onto = (
 	const du = d0 * m[0]! + d1 * m[3]! + d2 * m[6]!;
 	const dv = d0 * m[1]! + d1 * m[4]! + d2 * m[7]!;
 	const rho = Math.hypot(du, dv);
-	const k = (l * l + d0 * d0 + d1 * d1 + d2 * d2 - r * r) / (2 * l);
-	if (rho < 1e-9 || Math.abs(k) > rho) {
+	const dd = d0 * d0 + d1 * d1 + d2 * d2;
+	// (The ball as the circle it cuts across the way this bone bends: how
+	// far round it is out of that.)
+	const re2 = r * r - Math.max(0, dd - rho * rho);
+	ontoRaw = Number.NaN;
+	if (rho < 1e-9 || re2 <= 0) {
 		return held;
 	}
+	const re = Math.sqrt(re2);
 	const al = Math.atan2(dv, du);
-	const w = Math.acos(k / rho);
-	let t = al - w;
-	if (t < lo - 0.3 && al + w <= hi + 0.3) {
-		t = al + w;
+	let t: number;
+	if (rho <= re) {
+		// (At it already: along its surface, on round it.)
+		t = al - Math.PI / 2;
+	} else if (Math.sqrt(rho * rho - re2) <= l) {
+		// (Touching it first somewhere along its length: laid along it.)
+		t = al - Math.asin(re / rho);
+	} else {
+		const k = (l * l + dd - r * r) / (2 * l);
+		if (Math.abs(k) > rho) {
+			return held;
+		}
+		const w = Math.acos(k / rho);
+		t = al - w;
+		if (ontoFar && t < lo - 0.3 && al + w <= hi + 0.3) {
+			t = al + w;
+		}
+		// (From far off it - his hand coming off it - not curled right round
+		// to touch it: held as his hand has it, the further off it the
+		// more.)
+		const x = Math.min(
+			1,
+			Math.max(0, (Math.sqrt(dd) - r - REACH_NEAR) / REACH_FADE),
+		);
+		t += (held - t) * x * x * (3 - 2 * x);
 	}
+	ontoRaw = t;
 	return Math.min(hi, Math.max(lo, t));
+};
+// (The bend onto gave, before it was kept to how far the joint goes: under
+// how far it goes back, the bone before it bends that much less - see
+// poseFingers. NaN: nothing to lay it on.)
+let ontoRaw = Number.NaN;
+// (Whether, its end in the ball however far back it goes, it may curl on
+// round to where it comes out of it - not for a finger's two outer bones,
+// whose knuckle bends less instead: see poseFingers.)
+let ontoFar = true;
+// (A bone that starts so far off the ball - heights - is curled all the
+// way onto it; one so much further off, not at all.)
+const REACH_NEAR = 0.012;
+const REACH_FADE = 0.008;
+
+// How far into a ball round `c` (r out from its middle) a bone - starting
+// at `h`, its frame `m` before it bends, so long - is, bent `t`: how far
+// short of r its nearest point is (0: not in it).
+const inBall = (
+	h: ArrayLike<number>,
+	m: ArrayLike<number>,
+	l: number,
+	c: ArrayLike<number>,
+	r: number,
+	t: number,
+) => {
+	const co = Math.cos(t);
+	const si = Math.sin(t);
+	const x = m[0]! * co + m[1]! * si;
+	const y = m[3]! * co + m[4]! * si;
+	const z = m[6]! * co + m[7]! * si;
+	const d0 = c[0]! - h[0]!;
+	const d1 = c[1]! - h[1]!;
+	const d2 = c[2]! - h[2]!;
+	const along = Math.min(l, Math.max(0, d0 * x + d1 * y + d2 * z));
+	const e0 = d0 - x * along;
+	const e1 = d1 - y * along;
+	const e2 = d2 - z * along;
+	return Math.max(0, r - Math.hypot(e0, e1, e2));
+};
+// The bend nearest `t` - one way or the other, as far as the joint goes -
+// that keeps a bone out of a ball it is by and not holding: `t`, if it is
+// out of it already; the one furthest out of it, if none is.
+const OFF_STEP = 0.06;
+const offBall = (
+	h: ArrayLike<number>,
+	m: ArrayLike<number>,
+	l: number,
+	c: ArrayLike<number>,
+	r: number,
+	lim: readonly [number, number],
+	t: number,
+) => {
+	if (inBall(h, m, l, c, r, t) <= 0) {
+		return t;
+	}
+	let best = t;
+	let least = Infinity;
+	for (let i = 1; i * OFF_STEP <= lim[1] - lim[0]; i++) {
+		for (const sg of [-1, 1]) {
+			const u = t + sg * i * OFF_STEP;
+			if (u < lim[0] || u > lim[1]) {
+				continue;
+			}
+			const d = inBall(h, m, l, c, r, u);
+			if (d <= 0) {
+				// (Back toward where it was, till it just touches.)
+				let a = u - sg * OFF_STEP;
+				let b = u;
+				for (let j = 0; j < 4; j++) {
+					const mid = (a + b) / 2;
+					if (inBall(h, m, l, c, r, mid) > 0) {
+						a = mid;
+					} else {
+						b = mid;
+					}
+				}
+				return b;
+			}
+			if (d < least) {
+				least = d;
+				best = u;
+			}
+		}
+	}
+	return best;
 };
 
 // WHAT HIS HAND IS DOING, from sculpt.ts: how he holds it - and the ball
 // it is on, if it is (where its middle is, feet, as his skeleton has it,
 // and its radius).
-export type FingersOn = { grip: FingerGrip; ball?: V3; ballR?: number };
+// (`near`: a ball his hand is by, not on - his fingers only kept out of
+// it, not laid round it.)
+export type FingersOn = {
+	grip: FingerGrip;
+	ball?: V3;
+	ballR?: number;
+	near?: boolean;
+};
 const RIGHT = HAND_META.bones.length;
 // (Every man's fingers, every frame: worked out in these, made once.)
 const atH = REST_H.map(() => new Float64Array(3));
@@ -251,6 +376,9 @@ const SPREAD = new Float64Array(9);
 const BALL = new Float64Array(3);
 const ID = new Float64Array(I3);
 const ZERO = new Float64Array(3);
+// (How much less each bone of a finger is bent on the ball than it would
+// be laid on it: see poseFingers.)
+const EASED = new Float64Array(3);
 type F = Float64Array;
 // (Into `o`, which is neither: a x b.)
 const mulTo = (a: F | M3, b: F | M3, o: F) => {
@@ -335,14 +463,19 @@ export const poseFingers = (
 		ball[2] = ((df * s.f + ds * s.s + du * s.u) / H) * mz;
 		ballR = on.ballR / H;
 	}
+	const near = on?.near === true;
 	const rb = HAND_META.restBend;
 	const ends = HAND_META.ends;
 	for (let c = 0; c < 5; c++) {
-		let hp: F = ZERO;
-		let mp: F = ID;
 		const bends = c === 0 ? undefined : held.fingers(c - 1);
+		EASED[0] = 0;
+		EASED[1] = 0;
+		EASED[2] = 0;
+		let tries = 0;
 		for (let k = 0; k < 3; k++) {
 			const b = c * 3 + k;
+			const hp: F = k === 0 ? ZERO : atH[b - 1]!;
+			const mp: F = k === 0 ? ID : atM[b - 1]!;
 			const h = atH[b]!;
 			const m = atM[b]!;
 			const o = AT[b]!;
@@ -380,8 +513,16 @@ export const poseFingers = (
 					T1.set(T2);
 				}
 			}
-			if (ball && (c > 0 || k > 0)) {
-				const lim = c === 0 ? THUMB_ON_BALL : ON_BALL[k]!;
+			if (ball) {
+				const lim =
+					c > 0 ? ON_BALL[k]! : k === 0 ? THUMB_ROOT_ON_BALL : THUMB_ON_BALL;
+				if (near) {
+					// (Only kept out of it.)
+					bend = offBall(h, T1, LEN[b]!, ball, ballR + ends[c]![k]!, lim, bend);
+					mulTo(T1, bentTo(bend, BENT), m);
+					continue;
+				}
+				ontoFar = c === 0 || k === 0;
 				bend = onto(
 					h,
 					T1,
@@ -392,10 +533,18 @@ export const poseFingers = (
 					lim[1],
 					bend,
 				);
+				// Laid on the ball, this bone would have to go back further than
+				// it goes: the one before it bends that much less - lies further
+				// off the ball - and it is laid again from there.
+				if (c > 0 && k > 0 && ontoRaw < lim[0] && tries < 8) {
+					EASED[k - 1] = EASED[k - 1]! + lim[0] - ontoRaw;
+					tries++;
+					k -= 2;
+					continue;
+				}
+				bend = Math.max(lim[0], bend - EASED[k]!);
 			}
 			mulTo(T1, bentTo(bend, BENT), m);
-			hp = h;
-			mp = m;
 		}
 	}
 	// Onto his hand as posed: into this hand's own bones, made once and
