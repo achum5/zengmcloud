@@ -787,7 +787,7 @@ const stayOrLeaveEnd = async () => {
 		}
 	}
 	// Who comes back, who's gone to the draft, who's in the portal (stay.ts).
-	const { declared, portal, asks } = await resolveStayOrLeave();
+	const { declared, portal, asks, why } = await resolveStayOrLeave();
 	for (const p of declared) {
 		leavers.push({ p, senior: false });
 	}
@@ -830,7 +830,7 @@ const stayOrLeaveEnd = async () => {
 		await leaveCollege(p, "graduated", season);
 	}
 	await signingDay(new Set(portal.map((p) => p.pid)));
-	await openPortal(portal);
+	await openPortal(portal, why);
 	await placeCollegePlayers();
 	noteCollege(performance.now() - t0, 0, 0);
 };

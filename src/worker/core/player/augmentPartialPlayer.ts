@@ -16,6 +16,7 @@ import { type ContractInput, fillContractDefaults } from "../contract/index.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { randInt } from "../../../common/random.ts";
 import { cleanPlayerGear } from "../../../common/playerGear.ts";
+import { recruitmentsFromSchool } from "../../../common/collegeRecruitments.ts";
 
 /**
  * Take a partial player object, such as from an uploaded JSON file, and add everything it needs to be a real player object.
@@ -146,6 +147,15 @@ const augmentPartialPlayer = async (
 
 	// ovr and pot set later, to make overriding from ratings easier
 
+	// A college player from a file before p.recruitments (version 107): his
+	// recruitments made from his p.school, as the database upgrade does.
+	if ((version === undefined || version < 107) && p.school && !p.recruitments) {
+		const rows = recruitmentsFromSchool(p);
+		if (rows) {
+			p.recruitments = rows;
+		}
+	}
+
 	// Fix always-missing info
 	const offset = g.get("phase") >= PHASE.RESIGN_PLAYERS ? 1 : 0;
 
@@ -155,7 +165,7 @@ const augmentPartialPlayer = async (
 			p.draft.year = p.ratings[0].season;
 		} else if (!p.school || p.school.exit !== undefined) {
 			// (A high schooler committed to a school in a file from before
-			// version 107, which kept him a draft prospect, keeps his ratings'
+			// version 108, which kept him a draft prospect, keeps his ratings'
 			// season: his draft year is the last he's eligible for, not the
 			// class his ratings are dated to - league/createStream.ts makes him
 			// a college player, collegeLevel/setup.ts moveCommittedProspects.)

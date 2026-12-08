@@ -519,6 +519,9 @@ export const resolveStayOrLeave = async () => {
 
 	const declared: Player[] = [];
 	const portal: Player[] = [];
+	// Why each going into the portal left (kept on his recruitment,
+	// p.recruitments): his own reasons, or what his coach did.
+	const why = new Map<number, string[]>();
 	// Each going pro's ask, his deal if the draft class has no room for him
 	// (collegeLevel season.ts: he withdraws).
 	const asks = new Map<number, number>();
@@ -572,6 +575,12 @@ export const resolveStayOrLeave = async () => {
 			asks.set(p.pid, stay.ask);
 		} else {
 			portal.push(p);
+			why.set(
+				p.pid,
+				coached && stay.answer !== "no"
+					? [stay.walk ? "Let go" : "No NIL offer"]
+					: stay.reasons,
+			);
 		}
 		if (wasDeclared && !inDraft) {
 			await logDraftMove(p, p.school!.sid, "withdrew");
@@ -579,7 +588,7 @@ export const resolveStayOrLeave = async () => {
 		await idb.cache.players.put(p);
 	}
 	await league.setGameAttributes({ collegeStayOpen: undefined });
-	return { declared, portal, asks };
+	return { declared, portal, asks, why };
 };
 
 // --- On the school roster ---------------------------------------------------------

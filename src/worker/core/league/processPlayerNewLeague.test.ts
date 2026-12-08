@@ -70,9 +70,9 @@ test("a committed high schooler's ratings keep their season when a league file i
 	assert.strictEqual(await load({ sid: 66, year0: 2028, exit: "draft" }), 2032);
 });
 
-// Before version 107 such a high schooler waited as a draft prospect: a
+// Before version 108 such a high schooler waited as a draft prospect: a
 // college player now (league/createStream.ts, db/connectLeague.ts).
-test("a committed high schooler from before version 107 becomes a college player", () => {
+test("a committed high schooler from before version 108 becomes a college player", () => {
 	const p = {
 		tid: PLAYER.UNDRAFTED,
 		school: { sid: 66, year0: 2028, stars: 5 } as {

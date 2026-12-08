@@ -23,6 +23,7 @@ import {
 	boardWeek,
 	fitFor,
 	interestIn,
+	keepRecruitment,
 	loadSchoolCtxs,
 	MAX_TARGETS,
 	onRosterNextSeason,
@@ -130,6 +131,7 @@ const enterPortal = async (
 			PORTAL_ROUNDS,
 		),
 		released,
+		why,
 	}: {
 		season: number;
 		rank: number;
@@ -139,6 +141,8 @@ const enterPortal = async (
 		suitors: SchoolCtx[];
 		readyRound?: number;
 		released?: true;
+		// Why he left his school (stay.ts).
+		why?: string[];
 	},
 ) => {
 	const state = homeState(p.born.loc);
@@ -158,10 +162,14 @@ const enterPortal = async (
 				Math.round((fitFor(wants, state, ovr, s) + realGauss(0, 6)) * 10) / 10,
 			rate: Math.round(Math.max(0.4, realGauss(1, 0.3)) * 100) / 100,
 		})),
-		transfer: released
-			? { fromSid: p.school!.sid, released }
-			: { fromSid: p.school!.sid },
+		transfer: { fromSid: p.school!.sid },
 	};
+	if (released) {
+		rec.transfer!.released = released;
+	}
+	if (why && why.length > 0) {
+		rec.transfer!.why = why;
+	}
 	p.recruit = rec;
 	// Off his school's roster, in the portal, his place in its lineup
 	// and his minutes left behind.
@@ -172,7 +180,10 @@ const enterPortal = async (
 
 // --- The portal opens -----------------------------------------------------------
 
-export const openPortal = async (entrants: Player[]) => {
+export const openPortal = async (
+	entrants: Player[],
+	why = new Map<number, string[]>(),
+) => {
 	const season = g.get("season");
 	// (Their schools' spots open: before 2026-12-08 the entrants still
 	// counted on their rosters here, so most schools showed none and a
@@ -254,7 +265,14 @@ export const openPortal = async (entrants: Player[]) => {
 			picked.push(s);
 			rest = rest.filter((s2) => s2 !== s);
 		}
-		await enterPortal(p, { season, rank, stars, pct, suitors: picked });
+		await enterPortal(p, {
+			season,
+			rank,
+			stars,
+			pct,
+			suitors: picked,
+			why: why.get(p.pid),
+		});
 	}
 
 	// Coached schools: who left them, and a starting list of the transfers
@@ -439,7 +457,7 @@ export const closePortal = async () => {
 	const roster = await rosterCounts(lastSeason);
 	const joined = new Map<number, Player[]>();
 	const join = async (p: Player, sid: number) => {
-		await signRecruit(p, sid, p.school!.year0, ctxs.get(sid));
+		await signRecruit(p, sid, p.school!.year0, ctxs, PORTAL_LAST_WEEK);
 		roster.set(sid, (roster.get(sid) ?? 0) + 1);
 		const list = joined.get(sid) ?? [];
 		list.push(p);
@@ -504,6 +522,7 @@ export const closePortal = async () => {
 		}
 		if (sid === undefined) {
 			quit += 1;
+			keepRecruitment(p, ctxs, PORTAL_LAST_WEEK);
 			await leaveCollege(p, "quit", lastSeason);
 			continue;
 		}

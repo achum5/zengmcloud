@@ -606,7 +606,7 @@ export const upgradeLegacySnapshotStores = (
 	}
 
 	// High schoolers committed to a school an older build kept as draft
-	// prospects (before version 107): college players.
+	// prospects (before version 108): college players.
 	if (
 		Array.isArray(stores.players) &&
 		stores.players.some(

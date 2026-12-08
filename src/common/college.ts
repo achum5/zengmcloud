@@ -389,7 +389,7 @@ export const isCollegeTid = (tid: number) =>
 // A high schooler committed to a school when college arrived (a draft
 // prospect too young for college then: collegeLevel/setup.ts
 // convertMadeUpClasses), waiting to enroll: at the college level as a
-// signee is, never recruited. (Before version 107 he waited as a draft
+// signee is, never recruited. (Before version 108 he waited as a draft
 // prospect, PLAYER.UNDRAFTED: collegeLevel/setup.ts moveCommittedProspects.)
 export const isCommittedHighSchooler = (p: {
 	tid: number;
@@ -402,7 +402,7 @@ export const isCommittedHighSchooler = (p: {
 	!p.school.recruited &&
 	!p.recruit;
 
-// A league from before version 107 kept a high schooler committed to a
+// A league from before version 108 kept a high schooler committed to a
 // school when college arrived (convertMadeUpClasses) as a draft prospect
 // (PLAYER.UNDRAFTED, his College line his school's name) till he enrolled:
 // a college player now, as a signee is. (Loading a league file:

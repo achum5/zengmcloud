@@ -70,7 +70,7 @@ export const hideRealProspects = async () => {
 	let count = 0;
 	for (const p of [
 		...(await idb.cache.players.indexGetAll("playersByTid", PLAYER.UNDRAFTED)),
-		// (Committed: college players since version 107.)
+		// (Committed: college players since version 108.)
 		...(
 			await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
 		).filter(isCommittedHighSchooler),

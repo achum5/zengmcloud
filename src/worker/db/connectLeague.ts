@@ -1,3 +1,4 @@
+import { recruitmentsFromSchool } from "../../common/collegeRecruitments.ts";
 import type { SocialAccount } from "../../common/socialAccounts.ts";
 import { unwrap } from "@dumbmatter/idb";
 import {
@@ -2528,12 +2529,34 @@ const migrate = async ({
 		loadLog(`v106 College Hall of Fame onto players: ${inducted}`);
 	}
 
+	// A player's recruitments (out of high school, through the transfer
+	// portal) are kept on him since version 107 (p.recruitments, rows kept
+	// once each is over); before, only p.school said where he'd come from.
+	// Those players get rows made from it (common/collegeRecruitments.ts).
+	if (oldVersion < 107 && db.objectStoreNames.contains("players")) {
+		let kept = 0;
+		let cursor = await transaction.objectStore("players").openCursor();
+		while (cursor) {
+			const p = cursor.value;
+			if (p.school && p.recruitments === undefined) {
+				const rows = recruitmentsFromSchool(p);
+				if (rows) {
+					p.recruitments = rows;
+					await cursor.update(p);
+					kept += 1;
+				}
+			}
+			cursor = await cursor.continue();
+		}
+		loadLog(`v107 players' recruitments from their schools: ${kept}`);
+	}
+
 	// A high schooler committed to a school when college arrived waits as a
-	// college player since version 107, as a signee does
+	// college player since version 108, as a signee does
 	// (common/college.ts isCommittedHighSchooler); before, he waited as a
 	// draft prospect.
 	if (
-		oldVersion < 107 &&
+		oldVersion < 108 &&
 		db.objectStoreNames.contains("players") &&
 		db.objectStoreNames.contains("gameAttributes")
 	) {
@@ -2551,7 +2574,7 @@ const migrate = async ({
 					moved += 1;
 				}
 			}
-			loadLog(`v107 committed high schoolers to the college level: ${moved}`);
+			loadLog(`v108 committed high schoolers to the college level: ${moved}`);
 		}
 	}
 

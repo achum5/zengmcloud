@@ -87,7 +87,7 @@ const GZIP_PREFIX = "GZ1:";
 //      build before those shows college signings and feats as the pros' and
 //      loses the College Hall of Fame.
 //   4: high schoolers committed to a school when college arrived wait at
-//      the college level (DB 107), not as draft prospects. A build before
+//      the college level (DB 108), not as draft prospects. A build before
 //      that develops them every preseason and counts them on rosters.
 export const SYNC_FORMAT = 4;
 

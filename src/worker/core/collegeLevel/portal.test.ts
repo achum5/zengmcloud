@@ -123,7 +123,7 @@ const seasonEnd = async () => {
 		p.school!.exit = "draft";
 		await idb.cache.players.put(p);
 	}
-	await openPortal(out.portal);
+	await openPortal(out.portal, out.why);
 	return out;
 };
 
@@ -173,6 +173,12 @@ test(
 				if (isSchoolTid(p.tid)) {
 					assert.strictEqual(p.tid, schoolTid(p.school!.sid));
 					assert.include(p.school!.from ?? [], fromSid.get(x.pid));
+					// His trip through the portal, kept on him.
+					const kept = p.recruitments!.at(-1)!;
+					assert.strictEqual(kept.season, SEASON);
+					assert.strictEqual(kept.transfer!.fromSid, fromSid.get(x.pid));
+					assert.strictEqual(kept.sid, p.school!.sid);
+					assert.isAbove(kept.schools.length, 0);
 					total += prestigeOf.get(p.school!.sid)! - fromPrestige.get(x.pid)!;
 					n += 1;
 				}

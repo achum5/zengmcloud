@@ -7,7 +7,10 @@ import {
 	isSchoolTid,
 	schoolTid,
 } from "../../common/college.ts";
-import type { SchoolSeason } from "../../common/collegeTypes.ts";
+import type {
+	PlayerRecruitment,
+	SchoolSeason,
+} from "../../common/collegeTypes.ts";
 import {
 	schoolRoundsWonText,
 	schoolSecondTourneyText,
@@ -265,6 +268,11 @@ export type RecapCollege = {
 	// school through recruiting (as against a player the level started with).
 	stars?: number;
 	recruited: boolean;
+	// His recruitment out of high school (p.recruitments): class rank, the
+	// schools that offered and those he visited.
+	rank?: number;
+	offers?: string[];
+	visits?: string[];
 	seasons: RecapCollegeSeason[];
 	// Per game over his college career, regular season and postseason.
 	career?: Record<string, number>;
@@ -921,14 +929,32 @@ export const collegeRecapFor = ({
 	}
 	seasons.sort((a, b) => a.season - b.season);
 
-	// Every change of school between seasons is a transfer (the portal).
+	// His recruitments (p.recruitments), up to this season: out of high
+	// school, and each trip through the transfer portal.
+	const recruitments = ((p.recruitments ?? []) as PlayerRecruitment[]).filter(
+		(row) => row.season <= season,
+	);
+	const fullName = (sid: number) => schoolName(schoolTid(sid))?.name;
+	const highSchool = recruitments.find((row) => !row.transfer);
+
+	// Every change of school between seasons is a transfer (the portal), with
+	// why he left if his trip through the portal says.
 	const transfers: string[] = [];
 	for (let i = 1; i < seasons.length; i += 1) {
 		const prev = seasons[i - 1]!;
 		const cur = seasons[i]!;
 		if (prev.abbrev !== cur.abbrev || prev.school !== cur.school) {
+			const trip = recruitments.find(
+				(row) => row.transfer && row.season === prev.season,
+			)?.transfer;
+			const why = [
+				...(trip?.released ? ["released"] : []),
+				...(trip?.why ?? []).map((text) => text.toLowerCase()),
+			];
 			transfers.push(
-				`after ${prev.season}: transferred from ${prev.school} to ${cur.school}`,
+				`after ${prev.season}: transferred from ${prev.school} to ${cur.school}${
+					why.length > 0 ? ` (${why.join(", ")})` : ""
+				}`,
 			);
 		}
 	}
@@ -961,6 +987,19 @@ export const collegeRecapFor = ({
 	return {
 		...(typeof stars === "number" && stars > 0 ? { stars } : {}),
 		recruited: !!p.school?.recruited,
+		...(highSchool?.rank !== undefined ? { rank: highSchool.rank } : {}),
+		...(highSchool && highSchool.schools.length > 0
+			? {
+					offers: highSchool.schools.flatMap((x) => {
+						const name = fullName(x.sid);
+						return x.offer !== undefined && name ? [name] : [];
+					}),
+					visits: highSchool.schools.flatMap((x) => {
+						const name = fullName(x.sid);
+						return x.visit && name ? [name] : [];
+					}),
+				}
+			: {}),
 		seasons,
 		career: careerLine(seasons.flatMap((x) => (x.stats ? [x.stats] : []))),
 		postseason: careerLine(

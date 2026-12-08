@@ -832,7 +832,7 @@ export const placeRealProspects = async () => {
 	await player.remove(gone);
 };
 
-// A league file from before version 107: its committed high schoolers
+// A league file from before version 108: its committed high schoolers
 // made college players (common/college.ts moveLegacyCommittedProspect).
 export const moveCommittedProspects = async () => {
 	const season = g.get("season");

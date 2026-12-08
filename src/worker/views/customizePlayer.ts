@@ -261,6 +261,7 @@ export default defineView({
 					originalTid = undefined;
 					delete p.school;
 					delete p.recruit;
+					delete p.recruitments;
 					delete p.stay;
 				} else {
 					college = {

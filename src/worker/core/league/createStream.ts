@@ -2294,7 +2294,7 @@ const afterDBStream = async ({
 		// version 98): rows of playoffSeries.
 		await moveLegacyCollegeTournaments();
 		// Committed high schoolers kept as draft prospects (files before
-		// version 107): college players.
+		// version 108): college players.
 		await moveCommittedProspects();
 		// College players kept at PLAYER.COLLEGE (files before version 100):
 		// under their schools' tids.
