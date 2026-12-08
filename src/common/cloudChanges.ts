@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1242,
+		date: "2026-12-08",
+		text: "College: your school's roster now shows each player's chance to go pro this year (Draft) and his chance to be back next season (Return), all season until the transfer portal opens. Once Stay or Leave is open they follow what you've done there.",
+	},
+	{
 		n: 1241,
 		date: "2026-12-08",
 		text: "College player pages now run on the pro player page itself. On the college side his stat tables add a row for each school he played for under Career, like a pro's teams, and you can tap seasons to total them. His college Game Log lists only his college seasons and shows the school he played for that season, with that season's line, at the top.",
