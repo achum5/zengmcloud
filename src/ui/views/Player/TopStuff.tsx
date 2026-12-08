@@ -492,7 +492,9 @@ const TopStuff = ({
 				) : null}
 				{draft ? (
 					<>
-						<span
+						{/* That draft's class on Draft Scouting (the pro side). */}
+						<a
+							href={helpers.leagueUrl(["draft_scouting", draft.season])}
 							title={
 								draft.declared
 									? `Chance he stays in the ${draft.season} draft`
@@ -509,7 +511,7 @@ const TopStuff = ({
 									Draft odds: {draftPct(draft.chance)}% ({pickText})
 								</>
 							)}
-						</span>
+						</a>
 						<br />
 					</>
 				) : null}

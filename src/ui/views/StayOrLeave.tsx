@@ -391,8 +391,9 @@ const StayOrLeave = (props: Props) => {
 			Draft: p.draft
 				? {
 						value: (
-							<span
+							<a
 								className="text-nowrap"
+								href={helpers.leagueUrl(["draft_scouting", season])}
 								title={`${stockLine(p.draft)}. ${draftPct(p.draft.chance)}% to stay in the draft.`}
 							>
 								{p.draft.plan === "testing" ? "Testing" : "Declared"}{" "}
@@ -405,7 +406,7 @@ const StayOrLeave = (props: Props) => {
 								>
 									{STOCK_SHORT[p.draft.stock] ?? p.draft.stock}
 								</span>
-							</span>
+							</a>
 						),
 						sortValue: p.draft.pick,
 						searchValue: `${planText(p.draft)} ${p.draft.stock}`,

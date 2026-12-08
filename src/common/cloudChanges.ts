@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1218,
+		date: "2026-12-08",
+		text: "College: a player's draft odds (on his page, and the Draft column on Stay or Leave) now open Draft Scouting on the class of the draft he's projected for, switching you to the Pro side.",
+	},
+	{
 		n: 1217,
 		date: "2026-12-08",
 		text: "College standings are a page per conference now, picked from a Conference dropdown next to the year, instead of every conference on one long page. Standings opens the conference of the school you're looking at (or yours), and a school's record on its roster, history and elsewhere opens its own conference's standings for that season.",

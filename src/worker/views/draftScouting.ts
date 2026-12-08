@@ -12,6 +12,17 @@ import {
 } from "../core/collegeLevel/draftClass.ts";
 import { ovrNow } from "../core/collegeLevel/setup.ts";
 import { schoolTid } from "../../common/college.ts";
+import type { RouteParams } from "../../ui/router/types.ts";
+
+// draft_scouting/<season>: the page opened on that class (a college player's
+// draft odds link here, for the draft he's projected in).
+const processInputs = (params: RouteParams<"draftScouting">) => {
+	const season =
+		params.season === undefined ? Number.NaN : Number.parseInt(params.season);
+	return {
+		focusSeason: Number.isNaN(season) ? undefined : season,
+	};
+};
 
 // His school, for a league with a college level: where he plays, or played.
 const schoolOf = (p: Player) => {
@@ -97,11 +108,14 @@ const getSeason = async (
 
 export default defineView({
 	id: "draftScouting",
-	load: async ({ updateEvents }) => {
+	processInputs,
+	load: async ({ inputs, prevInputs, updateEvents }) => {
+		const { focusSeason } = inputs;
 		if (
 			updateEvents.has("firstRun") ||
 			updateEvents.has("playerMovement") ||
-			updateEvents.has("newPhase")
+			updateEvents.has("newPhase") ||
+			prevInputs?.focusSeason !== focusSeason
 		) {
 			const fantasyDraft = g.get("phase") === PHASE.FANTASY_DRAFT;
 
@@ -166,6 +180,7 @@ export default defineView({
 			return {
 				collegeLevel,
 				fantasyDraft,
+				focusSeason,
 				seasons,
 			};
 		}
