@@ -28,7 +28,9 @@ import {
 	onRosterNextSeason,
 	ROSTER_MAX,
 	rosterCounts,
-	signLeftovers,
+	getRecruits,
+	leftoverDigest,
+	signLeftover,
 	signRecruit,
 	type BoardRules,
 	type SchoolCtx,
@@ -46,9 +48,9 @@ import { collegeLevelPlayers } from "./players.ts";
 // ones. Coaches keep a portal list of their own, High/Medium/Low like their
 // recruiting list. It runs in four rounds over the pro offseason (the draft,
 // after it, re-signing, free agency), each a few weeks of recruiting, and
-// closes at the preseason: commits join their new schools, the rest go where
-// there's room, and anyone left over leaves college basketball. Then the
-// high school seniors still unsigned find their spots (signLeftovers).
+// closes at the preseason: commits join their new schools, then the rest and
+// the high school seniors still unsigned, the best of them first, go where
+// there's room; anyone left over leaves college basketball.
 
 export const PORTAL_ROUNDS = 4;
 export const WEEKS_PER_ROUND = 3;
@@ -85,6 +87,9 @@ const genTransferWants = (stars: number) => {
 	return wants;
 };
 
+// Transfers a school goes after for each spot it has open.
+const PURSUITS_PER_SPOT = 4;
+
 // How close a school's prestige is to the level he belongs at.
 const levelWeight = (prestige: number, level: number) =>
 	Math.exp(-Math.abs(prestige - level) / 8);
@@ -109,11 +114,71 @@ export const leaveCollege = async (
 	await idb.cache.players.put(p);
 };
 
+// He enters the portal: his recruitment (as a high school senior's, with
+// a transfer's wants), off his school's roster.
+const enterPortal = async (
+	p: Player,
+	{
+		season,
+		rank,
+		stars,
+		pct,
+		suitors,
+		readyRound = helpers.bound(
+			Math.round(realGauss(stars >= 4 ? 3 : 1.8, 0.9)),
+			1,
+			PORTAL_ROUNDS,
+		),
+		released,
+	}: {
+		season: number;
+		rank: number;
+		stars: number;
+		// Where he ranks among everyone in college next season, 0 the best.
+		pct: number;
+		suitors: SchoolCtx[];
+		readyRound?: number;
+		released?: true;
+	},
+) => {
+	const state = homeState(p.born.loc);
+	const ovr = last(p.ratings).ovr;
+	const wants = genTransferWants(stars);
+	const rec: Recruit = {
+		season,
+		rank,
+		stars,
+		wants,
+		ask: transferNilAsk(pct),
+		fuzz: Math.round(helpers.bound(realGauss(0, 2), -5, 5) * 10) / 10,
+		ready: readyRound * WEEKS_PER_ROUND,
+		suitors: suitors.map((s) => ({
+			sid: s.sid,
+			fit:
+				Math.round((fitFor(wants, state, ovr, s) + realGauss(0, 6)) * 10) / 10,
+			rate: Math.round(Math.max(0.4, realGauss(1, 0.3)) * 100) / 100,
+		})),
+		transfer: released
+			? { fromSid: p.school!.sid, released }
+			: { fromSid: p.school!.sid },
+	};
+	p.recruit = rec;
+	// Off his school's roster, in the portal, his place in its lineup
+	// and his minutes left behind.
+	leaveSchoolLineup(p);
+	placeCollegePlayer(p);
+	await idb.cache.players.put(p);
+};
+
 // --- The portal opens -----------------------------------------------------------
 
 export const openPortal = async (entrants: Player[]) => {
 	const season = g.get("season");
-	const { schools, ctxs } = await loadSchoolCtxs(true);
+	// (Their schools' spots open: before 2026-12-08 the entrants still
+	// counted on their rosters here, so most schools showed none and a
+	// transfer's suitors were the few that did.)
+	const leaving = new Set(entrants.map((p) => p.pid));
+	const { schools, ctxs } = await loadSchoolCtxs(true, leaving);
 	if (schools.length === 0) {
 		return;
 	}
@@ -123,7 +188,10 @@ export const openPortal = async (entrants: Player[]) => {
 	const everyone = [
 		...entrants,
 		...(await collegeLevelPlayers()).filter(
-			(p) => onRosterNextSeason(p) && p.school!.year0 <= season,
+			(p) =>
+				onRosterNextSeason(p) &&
+				p.school!.year0 <= season &&
+				!leaving.has(p.pid),
 		),
 	].sort((a, b) => b.value - a.value);
 	const pctByPid = new Map(
@@ -138,6 +206,20 @@ export const openPortal = async (entrants: Player[]) => {
 	const ranked = [...entrants].sort((a, b) => b.value - a.value);
 	const ctxList = [...ctxs.values()];
 	const openLeft = new Map(ctxList.map((s) => [s.sid, s.open]));
+	// The schools after him, a few for each of their open spots: one with
+	// several to fill goes after more transfers than one with a spot left
+	// (as its staff would), so each player's suitors are schools with room.
+	const pursuits = new Map(
+		ctxList.map((s) => [s.sid, s.open * PURSUITS_PER_SPOT]),
+	);
+	const pursuitWeight = (s: SchoolCtx) =>
+		Math.max(
+			0.05,
+			pursuits.get(s.sid)! / Math.max(1, s.open * PURSUITS_PER_SPOT),
+		);
+	const pursue = (s: SchoolCtx) => {
+		pursuits.set(s.sid, pursuits.get(s.sid)! - 1);
+	};
 
 	for (const [i, p] of ranked.entries()) {
 		const fromSid = p.school!.sid;
@@ -146,8 +228,6 @@ export const openPortal = async (entrants: Player[]) => {
 		const rank = i + 1;
 		const stars = starsForRank(rank, ranked.length);
 		const state = homeState(p.born.loc);
-		const ovr = last(p.ratings).ovr;
-		const wants = genTransferWants(stars);
 
 		const pool = ctxList.filter((s) => s.sid !== fromSid);
 		const openNow = pool.filter((s) => openLeft.get(s.sid)! > 0);
@@ -157,6 +237,7 @@ export const openPortal = async (entrants: Player[]) => {
 				levelWeight(s.prestige, level),
 			);
 			openLeft.set(baseline.sid, openLeft.get(baseline.sid)! - 1);
+			pursue(baseline);
 			picked.push(baseline);
 		}
 		const n = stars >= 4 ? 4 : 3;
@@ -166,40 +247,14 @@ export const openPortal = async (entrants: Player[]) => {
 				rest,
 				(s2) =>
 					levelWeight(s2.prestige, level) *
+					pursuitWeight(s2) *
 					(state !== undefined && s2.state === state ? 3 : 1),
 			);
+			pursue(s);
 			picked.push(s);
 			rest = rest.filter((s2) => s2 !== s);
 		}
-
-		const readyRound = helpers.bound(
-			Math.round(realGauss(stars >= 4 ? 3 : 1.8, 0.9)),
-			1,
-			PORTAL_ROUNDS,
-		);
-		const rec: Recruit = {
-			season,
-			rank,
-			stars,
-			wants,
-			ask: transferNilAsk(pct),
-			fuzz: Math.round(helpers.bound(realGauss(0, 2), -5, 5) * 10) / 10,
-			ready: readyRound * WEEKS_PER_ROUND,
-			suitors: picked.map((s) => ({
-				sid: s.sid,
-				fit:
-					Math.round((fitFor(wants, state, ovr, s) + realGauss(0, 6)) * 10) /
-					10,
-				rate: Math.round(Math.max(0.4, realGauss(1, 0.3)) * 100) / 100,
-			})),
-			transfer: { fromSid },
-		};
-		p.recruit = rec;
-		// Off his school's roster, in the portal, his place in its lineup
-		// and his minutes left behind.
-		leaveSchoolLineup(p);
-		placeCollegePlayer(p);
-		await idb.cache.players.put(p);
+		await enterPortal(p, { season, rank, stars, pct, suitors: picked });
 	}
 
 	// Coached schools: who left them, and a starting list of the transfers
@@ -278,6 +333,72 @@ export const startPortalListMidway = async (sid: number) => {
 
 // --- The rounds -----------------------------------------------------------------
 
+// Computer schools' players for next season they could release to make
+// room for a better transfer (cpuRecruiting.ts): back from last season, not
+// high school signees or transfers joining. And releasing one: into the
+// portal now, after by schools around his level with a spot.
+const releases = async (season: number, portal: Player[]) => {
+	const { ctxs } = await loadSchoolCtxs(true);
+	const rosters = new Map<number, Player[]>();
+	const everyone: number[] = [];
+	for (const p of await collegeLevelPlayers()) {
+		if (!onRosterNextSeason(p)) {
+			continue;
+		}
+		everyone.push(p.value);
+		const sid = p.school!.sid;
+		if (p.school!.year0 <= season && !ctxs.get(sid)?.coached) {
+			rosters.set(sid, [...(rosters.get(sid) ?? []), p]);
+		}
+	}
+	everyone.push(...portal.map((p) => p.value));
+	everyone.sort((a, b) => b - a);
+	const prestiges = [...ctxs.values()]
+		.map((s) => s.prestige)
+		.sort((a, b) => b - a);
+	const portalValues = portal.map((p) => p.value);
+	const release = async (p: Player) => {
+		const fromSid = p.school!.sid;
+		const better = everyone.filter((x) => x > p.value).length;
+		const pct = better / Math.max(1, everyone.length);
+		const level =
+			prestiges[
+				Math.min(prestiges.length - 1, Math.floor(pct * prestiges.length))
+			]!;
+		const rank = 1 + portalValues.filter((x) => x > p.value).length;
+		const stars = starsForRank(rank, portalValues.length + 1);
+		const state = homeState(p.born.loc);
+		let pool = [...ctxs.values()].filter(
+			(s) => s.sid !== fromSid && s.open > 0,
+		);
+		const picked: SchoolCtx[] = [];
+		for (let j = 0; j < 4 && pool.length > 0; j++) {
+			const s = pickWeighted(
+				pool,
+				(s2) =>
+					levelWeight(s2.prestige, level) *
+					(state !== undefined && s2.state === state ? 3 : 1),
+			);
+			picked.push(s);
+			pool = pool.filter((s2) => s2 !== s);
+		}
+		await enterPortal(p, {
+			season,
+			rank,
+			stars,
+			pct,
+			suitors: picked,
+			// Ready to decide by the next round.
+			readyRound: Math.min(
+				PORTAL_ROUNDS,
+				(g.get("collegePortalRound") ?? 0) + 2,
+			),
+			released: true,
+		});
+	};
+	return { rosters, release };
+};
+
 // The next round (each pro offseason phase): a few weeks of recruiting.
 export const portalTick = async () => {
 	const done = g.get("collegePortalRound");
@@ -287,14 +408,16 @@ export const portalTick = async () => {
 	const portal = await getPortal();
 	const round = done + 1;
 	if (portal.length > 0) {
+		const season = portal[0]!.recruit!.season;
 		await boardWeek({
 			players: portal,
 			listOf: (s: School) => s.portal,
-			season: portal[0]!.recruit!.season,
+			season,
 			week: portalWeek(round),
 			lastWeek: PORTAL_LAST_WEEK,
 			weeks: WEEKS_PER_ROUND,
 			cpuVisits: false,
+			...(await releases(season, portal)),
 		});
 	}
 	await league.setGameAttributes({ collegePortalRound: round });
@@ -335,9 +458,26 @@ export const closePortal = async () => {
 	const week = PORTAL_LAST_WEEK;
 	const ctxList = [...ctxs.values()];
 	const room = (sid: number) => (roster.get(sid) ?? 0) < ROSTER_SIZE;
+	// The rest, and the high school seniors who didn't sign on signing day,
+	// the best of them first, whichever they are: a school's spot goes to
+	// the best player left who wants it, not to a transfer first.
+	const late = [...left, ...(await getRecruits(lastSeason))].sort(
+		(a, b) => b.value - a.value,
+	);
 	let quit = 0;
-	for (const p of left) {
+	const signedLate = new Map<number, Player[]>();
+	for (const p of late) {
 		const rec = p.recruit!;
+		if (!rec.transfer) {
+			const sid = await signLeftover(p, ctxs, room);
+			if (sid !== undefined) {
+				roster.set(sid, (roster.get(sid) ?? 0) + 1);
+				if (ctxs.get(sid)?.coached) {
+					signedLate.set(sid, [...(signedLate.get(sid) ?? []), p]);
+				}
+			}
+			continue;
+		}
 		const best = rec.suitors
 			.filter((x) => {
 				const ctx = ctxs.get(x.sid);
@@ -384,8 +524,8 @@ export const closePortal = async () => {
 		]);
 		await idb.cache.schools.put(s);
 	}
+	await leftoverDigest(signedLate, lastSeason);
 	await league.setGameAttributes({ collegePortalRound: undefined });
-	await signLeftovers(lastSeason);
 	return { joined: portal.length - quit, quit };
 };
 

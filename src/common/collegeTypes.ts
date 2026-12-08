@@ -690,7 +690,9 @@ export type Recruit = {
 	suitors: RecruitSuitor[];
 	// In the transfer portal (portal.ts): the school he's leaving. Absent for
 	// a high school senior.
-	transfer?: { fromSid: number };
+	// released: his school let him go to make room for a better transfer
+	// (cpuRecruiting.ts).
+	transfer?: { fromSid: number; released?: true };
 	// Coached schools' work, by sid.
 	coached?: Record<number, RecruitCoached>;
 	committed?: number;

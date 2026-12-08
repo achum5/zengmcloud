@@ -26,6 +26,7 @@ import { draftProjections } from "./draftProjection.ts";
 import {
 	classNilBudget,
 	commitCounts,
+	cpuTakerOf,
 	EFFORT_PER_WEEK,
 	fitFor,
 	getRecruits,
@@ -141,6 +142,8 @@ export const recruitingBoard = async (onlyPid?: number, teamSid?: number) => {
 	const wk = week ?? lastWeek;
 	// Where each will end up, by the rules he goes by (landingOdds).
 	const commits = commitCounts(recruitsRaw);
+	// (Computer schools hold spots for better players: cpuRecruiting.ts.)
+	const cpuTake = cpuTakerOf(recruitsRaw, ctxs, wk, lastWeek);
 	const oddsAt = (
 		rec: Recruit,
 		suitors: RecruitSuitor[],
@@ -156,6 +159,7 @@ export const recruitingBoard = async (onlyPid?: number, teamSid?: number) => {
 			ctxs,
 			commits,
 			interestAt,
+			cpuTake,
 		});
 	const userTid = userSid === undefined ? -1 : schoolTid(userSid);
 
@@ -185,7 +189,7 @@ export const recruitingBoard = async (onlyPid?: number, teamSid?: number) => {
 		// Every school after him, likeliest first, with its odds of landing
 		// him.
 		const odds = oddsAt(rec, rec.suitors);
-		const takers = takersOf(rec, rec.suitors, ctxs, commits);
+		const takers = takersOf(rec, rec.suitors, ctxs, commits, cpuTake);
 		const standings = rec.suitors
 			.map((x) => {
 				const visitWeek = rec.coached?.[x.sid]?.visitWeek;

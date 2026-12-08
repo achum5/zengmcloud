@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1274,
+		date: "2026-12-08",
+		text: "College: computer schools now recruit like real staffs. They hold scholarships for better recruits they're likely to land instead of taking whoever commits first, drop a weaker commit when a clearly better player wants in, and a full roster can release its weakest player for a much better transfer. A portal bug that made most schools look full is fixed too, so nearly every transfer now picks a school during the portal instead of being dropped somewhere when it closes.",
+	},
+	{
 		n: 1273,
 		date: "2026-12-08",
 		text: "College on the real calendar: a date when only college plays (the All-Star break, Thanksgiving, Christmas Eve) is now a day of its own. One day from the Thursday before the All-Star game goes to Friday's college games, then Saturday's, then Sunday's All-Star game, and the date no longer jumps past college games still to play. Before, those games waited and were played with the pros' next night.",
