@@ -38,6 +38,9 @@ const setUp = async () => {
 	resetG();
 	g.setWithoutSavingToDB("season", SEASON);
 	g.setWithoutSavingToDB("collegeLevel", true);
+	// (No relatives: no database to find them in - relatives.ts.)
+	g.setWithoutSavingToDB("sonRate", 0);
+	g.setWithoutSavingToDB("brotherRate", 0);
 	g.setWithoutSavingToDB("collegeDraftFrom", SEASON);
 	const { schools: all } = makeSchools();
 	// A spread of programs, big to small.

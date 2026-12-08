@@ -144,9 +144,14 @@ const genPlayer = async (scoutingLevel: number) => {
 // class about twenty times a pro draft class. A pro class's worth of them,
 // picked at random so they're as good as a normal class (the best of a much
 // bigger pool would be far better), stay as they are; the rest are made
-// worse.
+// worse. A class's NORMAL size (two rounds' worth): a league with more
+// draft rounds, or forced retirement, has bigger classes, and BBGM makes
+// the extra prospects scrubs (genPlayersWithoutSaving), so the extra college
+// leavers come from the made-worse rest here too. (Before 2026-12-08 the
+// pros came from the bigger size, so such a league got that many more
+// pro-level players a season: college-pro audit.)
 export const PROS_PER_CLASS = () =>
-	Math.round(getDraftClassSize().baseNumPlayers * (1 - OVERSEAS_SHARE));
+	Math.round(getDraftClassSize().normalNumPlayers * (1 - OVERSEAS_SHARE));
 
 // The rest keep their order, squeezed below the pros: a generated
 // 19-year-old's ovr is about 28 in the middle of a class (19 to 42 from the

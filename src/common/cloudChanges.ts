@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1225,
+		date: "2026-12-08",
+		text: "Leagues with college: sons and brothers of past players show up in draft classes as often as they do without college again (only the overseas prospects were getting them), and a father is now always a player who went on to the draft, not someone whose career ended in college. Leagues with more draft rounds or forced retirement no longer get extra pro-level players out of college each season: the extra prospects are fringe players, as in a league without college.",
+	},
+	{
 		n: 1224,
 		date: "2026-12-08",
 		text: "New real players leagues with college now start with College Replaces Real Draft Classes on, so real prospects declare for the draft like everyone else instead of every player in the real class showing 100%. To keep the real classes, switch it off in Customize Settings (Draft) when you make the league, or later in League Settings.",

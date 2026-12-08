@@ -255,6 +255,42 @@ describe("makeBrother", () => {
 });
 
 describe("makeSon", () => {
+	test("a father is never a college player who didn't go on to the draft", async () => {
+		const fathers = genFathers();
+		for (const father of fathers) {
+			// Careers that ended in college (college level).
+			father.school = {
+				sid: 0,
+				year0: father.draft.year - 4,
+				exit: "graduated",
+			};
+		}
+		await resetCache({
+			players: [
+				player.generate(PLAYER.UNDRAFTED, 20, season, true, DEFAULT_LEVEL),
+				...fathers,
+			],
+		});
+		const son = await getPlayer(0);
+		await makeSon(son);
+		assert.strictEqual(son.relatives.length, 0);
+
+		// One who went from college to the draft can be.
+		const pro = genFathers();
+		for (const father of pro) {
+			father.school = { sid: 0, year0: father.draft.year - 4, exit: "draft" };
+		}
+		await resetCache({
+			players: [
+				player.generate(PLAYER.UNDRAFTED, 20, season, true, DEFAULT_LEVEL),
+				...pro,
+			],
+		});
+		const son2 = await getPlayer(0);
+		await makeSon(son2);
+		assert.strictEqual(son2.relatives[0]?.type, "father");
+	});
+
 	test("make player the son of another player", async () => {
 		await resetCache({
 			players: [

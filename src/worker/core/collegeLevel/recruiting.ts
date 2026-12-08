@@ -46,6 +46,7 @@ import { isCommitted, projectedDraftYears } from "./draftClass.ts";
 import { REGULAR_SEASON_LAST_DAY } from "./schedule.ts";
 import { collegeLevelPlayers } from "./players.ts";
 import { backfillHighSchools, giveHighSchools } from "./highSchools.ts";
+import { addClassRelatives } from "./relatives.ts";
 import {
 	backToProspects,
 	realRecruitsFor,
@@ -514,6 +515,10 @@ export const startRecruitingClass = async () => {
 		players,
 		Math.max(0, PROS_PER_CLASS() - arrived - real.length),
 	);
+	// Sons and brothers of players before them, as BBGM gives each draft
+	// class (draft/genPlayers.ts): before their hometowns pick their high
+	// schools, since a son is from his father's.
+	await addClassRelatives(players);
 	players.push(...real);
 	const freshmanOvr = new Map(players.map((p) => [p, last(p.ratings).ovr]));
 	const ranked = players
