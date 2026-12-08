@@ -6,11 +6,7 @@ import {
 	type SchoolSeason,
 	pollRanks,
 } from "../../../common/collegeTypes.ts";
-import type {
-	Conditions,
-	GameAttributesLeague,
-	GameResults,
-} from "../../../common/types.ts";
+import type { Conditions, GameResults } from "../../../common/types.ts";
 import {
 	SCHOOL_TID_OFFSET,
 	collegeDayDate,
@@ -35,7 +31,8 @@ import writeGameStats from "../game/writeGameStats.ts";
 import writePlayerStats from "../game/writePlayerStats.ts";
 import writeTeamStats from "../game/writeTeamStats.ts";
 import type { ResultsLeague } from "../game/resultsLeague.ts";
-import { collegeAdvStats } from "./advStats.ts";
+import { advStats } from "../../util/advStats.ts";
+import { COLLEGE_RULES, withCollegeRules } from "./rules.ts";
 import { collegeBracketMatchup } from "./headToHead.ts";
 import { pickShotSpots } from "../../../common/shotSpots.ts";
 import { ratingsAtTipOff } from "../../util/courtRatings.ts";
@@ -63,58 +60,8 @@ import type { RecapReel } from "../../../common/recapReel.ts";
 // sim can mistake a school for the user's pro team.
 export const SCHOOL_ID_OFFSET = SCHOOL_TID_OFFSET;
 
-export const COLLEGE_RULES: Partial<GameAttributesLeague> = {
-	numPeriods: 2,
-	quarterLength: 20,
-	foulsNeededToFoulOut: 5,
-	foulsUntilBonus: [7, 4, 2],
-	// About 3.3 points a game, as in D1 (1.5 gave 2).
-	homeCourtAdvantage: 2.5,
-	// Tuned to D1 averages (the October college build, then real 2025-26 D1
-	// team and player totals, 12-08): at college talent levels the pro sim
-	// fouls too little, blocks half as many shots and assists too many.
-	// Threes: a college shooter picks them like a pro who stands where he
-	// does among his peers (COLLEGE_THREE_TENDENCY_SHIFT, simGame.ts), then a
-	// little more often, for the D1 mix (about 40% of shots from three, the
-	// pro sim about 33%). 3.5 here alone pinned every decent shooter at 100%
-	// threes; nobody can reach 100% at up to 1.49.
-	threePointTendencyFactor: 1.3,
-	foulRateFactor: 1.7,
-	// Free throws as the pros shoot them, with a floor for weak shooters
-	// (COLLEGE_TUNING.ftFloor, simGame.ts). 1.75 here put every man rated
-	// 48+ at the 95% cap (Alex 12-08: a 53 FT shooting 97%).
-	ftAccuracyFactor: 1,
-	orbFactor: 1.1,
-	pace: 88,
-	// The pro league's own tweaks never carry over.
-	twoPointAccuracyFactor: 1.01,
-	threePointAccuracyFactor: 1.025,
-	turnoverFactor: 0.97,
-	stealFactor: 1.1,
-	blockFactor: 1.9,
-	assistFactor: 0.88,
-	threePointers: true,
-	numPlayersOnCourt: 5,
-	elam: false,
-	elamASG: false,
-};
-
-export const withCollegeRules = <T>(run: () => T): T => {
-	const saved = new Map<string, unknown>();
-	for (const key of Object.keys(
-		COLLEGE_RULES,
-	) as (keyof GameAttributesLeague)[]) {
-		saved.set(key, g.getRaw(key));
-		g.setWithoutSavingToDB(key, COLLEGE_RULES[key] as any);
-	}
-	try {
-		return run();
-	} finally {
-		for (const [key, value] of saved) {
-			g.setWithoutSavingToDB(key as keyof GameAttributesLeague, value as any);
-		}
-	}
-};
+// The college game's rules (rules.ts), kept importable from here.
+export { COLLEGE_RULES, withCollegeRules };
 
 const schoolsIn = (games: CollegeScheduleGame[]) => {
 	const sids = new Set<number>();
@@ -578,18 +525,10 @@ export const simCollegeGames = async (
 		}
 	}
 
-	// Their advanced stats (PER and the rest), as a pro's after his games:
-	// worked out over everyone playing this season, written for tonight's.
-	const schoolPlayers = await idb.cache.players.indexGetAll("playersByTid", [
-		SCHOOL_TID_OFFSET,
-		Infinity,
-	]);
-	await collegeAdvStats(season, schoolPlayers, playedPids);
-	for (const p of schoolPlayers) {
-		if (playedPids.has(p.pid)) {
-			await idb.cache.players.put(p);
-		}
-	}
+	// Their advanced stats (PER and the rest), as a pro's after his games
+	// (BBGM's advStats): worked out over everyone playing this season,
+	// written for tonight's players.
+	await advStats({ college: true, onlyPids: playedPids });
 
 	// The recap video's games, their box scores saved. Best-effort, as a pro
 	// night's are (play.ts).

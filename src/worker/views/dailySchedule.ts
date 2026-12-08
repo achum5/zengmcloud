@@ -5,13 +5,8 @@ import { DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS } from "../../common/ownGameSim.ts"
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { defineView, keepType } from "../util/defineView.ts";
-import {
-	getTopPlayers,
-	getUpcoming,
-	schoolBrandings,
-	schoolRanks,
-	schoolUpcoming,
-} from "./schedule.ts";
+import { getTopPlayers, getUpcoming, schoolRanks } from "./schedule.ts";
+import { schoolBrandings } from "../util/schoolBrandings.ts";
 import {
 	computeStandingsAsOf,
 	getAutoRecapsForCollegeDay,
@@ -764,7 +759,12 @@ export default defineView({
 					live?: true;
 				})[] = [];
 				if (inputs.season === currentSeason && college) {
-					upcoming = await schoolUpcoming({ cid, nights: nightsOf(day) });
+					upcoming = await getUpcoming({
+						college: true,
+						cid,
+						day,
+						withTotals: true,
+					});
 				}
 				// A tournament game's: its tournament, region and round, each
 				// side's seed.

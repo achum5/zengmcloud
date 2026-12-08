@@ -15,7 +15,7 @@ import {
 } from "../util/processInputs.ts";
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
 import { isSchoolTid } from "../../common/college.ts";
-import { schoolPostseasonRecords } from "../core/collegeLevel/headToHead.ts";
+import { COLLEGE_POSTSEASON_KINDS } from "../../common/collegeTypes.ts";
 
 export const defaultTeamOpponent = bySport({
 	baseball: "batting",
@@ -105,19 +105,19 @@ export const getStats = async ({
 	});
 
 	// For playoffs, fix W/L to be playoff W/L not regular season
-	if (playoffs && college) {
-		// A school's postseason record: its postseason meetings.
-		const records = await schoolPostseasonRecords(season);
-		for (const t of teams) {
-			const { won = 0, lost = 0 } = records.get(t.tid) ?? {};
-			t.seasonAttrs.won = won;
-			t.seasonAttrs.lost = lost;
-			t.seasonAttrs.winp = helpers.calcWinp(t.seasonAttrs);
-		}
-	} else if (playoffs) {
-		const playoffSeries = await idb.merged.playoffSeries.get(season);
+	if (playoffs) {
+		// (Schools: every postseason tournament's row - conference
+		// tournaments, the national and second tournaments, each a playoffs
+		// row of its own: common/collegePlayoffSeries.ts.)
+		const playoffSeriesRows = college
+			? (await idb.merged.playoffSeries.getCollege(season)).filter((row) =>
+					COLLEGE_POSTSEASON_KINDS.has(row.college.kind),
+				)
+			: [await idb.merged.playoffSeries.get(season)].filter(
+					(row) => row !== undefined,
+				);
 
-		if (playoffSeries !== undefined) {
+		if (playoffSeriesRows.length > 0) {
 			// Reset W/L
 			for (const t of teams) {
 				t.seasonAttrs.won = 0;
@@ -125,7 +125,9 @@ export const getStats = async ({
 				t.seasonAttrs.tied = 0;
 				t.seasonAttrs.otl = 0;
 			}
+		}
 
+		for (const playoffSeries of playoffSeriesRows) {
 			for (const round of liveShown && season === g.get("season")
 				? liveShown.series(playoffSeries.series)
 				: playoffSeries.series) {
