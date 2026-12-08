@@ -2,7 +2,7 @@ import { assert, beforeEach, test } from "vitest";
 import { schoolTid } from "../../../common/college.ts";
 import { resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
-import { userSchoolTids } from "./events.ts";
+import { userSchoolTids } from "./shownSchool.ts";
 import { shownSchoolSid } from "./shownSchool.ts";
 import { gameDetail } from "./sim.ts";
 

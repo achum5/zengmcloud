@@ -16,9 +16,34 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1246,
+		n: 1251,
 		date: "2026-12-08",
 		text: "College: the college side's Power Rankings (KenPom with the real-names file) is now the pros' Power Rankings page with the college numbers as extra columns, and its season menu lists college seasons. The Top 25 and the Projected Bracket read schools the same way the pro pages read teams. Tools > Speed Log is just the log now: Copy log and Clear.",
+	},
+	{
+		n: 1250,
+		date: "2026-12-08",
+		text: "3D: cornrows look like real cornrows now. The braids are thicker, rounder and close together, with only a narrow part of scalp between rows, and they run all the way from the hairline to the nape instead of leaving the top of the head bare.",
+	},
+	{
+		n: 1249,
+		date: "2026-12-08",
+		text: "College: Recruiting, the Transfer Portal and Stay or Leave are now the pro Free Agents and Re-sign Players pages with college columns (stars, home, NIL asking price, draft chance, mood). Your recruiting list sits in a panel above the one table, Show suggested targets is a button, and the table's own filters do the rest. Offers to recruits and NIL for returning players are made in the same negotiation window as a pro contract.",
+	},
+	{
+		n: 1248,
+		date: "2026-12-08",
+		text: "College history pages now run on the same code as the pro ones. Season Summary has the pro layout (the best conference records under the champion, the awards beside them) and lists the season's departures, the players whose college careers ended, where the pros list retired players; its links go to the college Award Races and Edit Award Winners. League History takes the national champion and runner-up from the tournament bracket, with their seeds. A school's Team History shows retired jersey numbers like a pro team's, and \"With you as coach\" for the seasons you coached it. Player Graphs on college players now offer shot locations and game highs too.",
+	},
+	{
+		n: 1247,
+		date: "2026-12-08",
+		text: "College: Notes has a college side, like the other college pages. Its Players, Teams and Games tabs list your notes on college players, school seasons and college games, and the pro side's Notes lists only pro ones. On two schools' Rivalry page, a postseason meeting opens its box score, or its own tournament's page. A school's Rotation page and Roster buttons now run on the same code as a pro team's, and a school's coach can set its rotation in a league where he only watches the pros.",
+	},
+	{
+		n: 1246,
+		date: "2026-12-08",
+		text: 'College news now uses the same news types as the pros: recruits and transfers are signings, leaving for the draft is draft news, and college awards, feats and the College Hall of Fame are award and feat news, so the News Feed\'s filters treat them like pro news. On the college Transactions page, Recruits and Transfers are now one "Signed" filter, and "Left for Draft" is now "Draft". The college ticker and the college stops in the Play menu run on the pros\' own code too. College news in existing leagues is converted the first time they\'re opened.',
 	},
 	{
 		n: 1245,

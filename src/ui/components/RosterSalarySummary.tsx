@@ -2,16 +2,28 @@ import { HelpPopover } from "./HelpPopover.tsx";
 import { helpers } from "../util/helpers.ts";
 import { useLocal } from "../util/local.ts";
 import { hardCapForTid } from "../../common/getHardCap.ts";
+import { AdMove } from "./CollegeNil.tsx";
 
 // This team's own situation: the room it has. The league-wide figures it is
 // measured against (cap, contract limits) are in SalaryCapInfo, shown on the
 // same pages - kept apart so neither is printed twice.
 export const RosterSalarySummary = ({
 	capSpace,
+	college,
 	numRosterSpots,
 	payroll,
 }: {
 	capSpace: number;
+	// The school you coach (the college level): its NIL left where a team has
+	// its cap space, out of its athletic director's yearly budget.
+	college?: {
+		adMove: number;
+		nilBudget: number;
+		// For a recruiting class: "open scholarships", and its share of the
+		// budget.
+		spotsText?: string;
+		nilHelp?: string;
+	};
 	numRosterSpots: number;
 	payroll: number;
 }) => {
@@ -34,6 +46,24 @@ export const RosterSalarySummary = ({
 	]);
 
 	const actualCapSpace = capSpace > 0 ? capSpace : 0;
+
+	if (college) {
+		return (
+			<div className="mb-3">
+				You currently have <b>{numRosterSpots}</b>{" "}
+				{college.spotsText ?? "open roster spots"} and{" "}
+				<b className={actualCapSpace > 0 ? "text-success" : undefined}>
+					{helpers.formatCurrency(actualCapSpace, "M")}
+				</b>{" "}
+				of NIL left. <AdMove pct={college.adMove} />{" "}
+				<HelpPopover title="NIL Budget">
+					{college.nilHelp ??
+						"Your athletic director's yearly NIL budget for returning players, recruits and transfers"}
+					: {helpers.formatCurrency(college.nilBudget / 1000, "M")}.
+				</HelpPopover>
+			</div>
+		);
+	}
 
 	// The hard cap is the ceiling that actually binds when re-signing, since
 	// going over the SOFT cap for your own players is allowed and going over

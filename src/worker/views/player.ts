@@ -1,6 +1,6 @@
 import { coarseLevel } from "../util/proCollege.ts";
 import { shownFuzz } from "../core/collegeLevel/recruiting.ts";
-import { schoolRecruiting } from "./schoolRecruiting.ts";
+import { recruitingBoard } from "../core/collegeLevel/recruitingBoard.ts";
 import {
 	amateurUniform,
 	prospectUniform,
@@ -712,7 +712,7 @@ export const getCommon = async (
 		teamName = committed
 			? `High School Recruit, committed to ${committed.region}`
 			: "High School Recruit";
-		teamURL = helpers.leagueUrl(["recruiting"]);
+		teamURL = helpers.leagueUrl(["free_agents", "college"]);
 	}
 
 	// In school on the college level: his school, as a pro's team.
@@ -1037,21 +1037,17 @@ export default defineView({
 			const eventsAll = liveShown
 				? liveShown.events(eventsAllStored)
 				: eventsAllStored;
-			// (His college feats too, whose text is written as they're shown -
-			// collegeEventText.ts.)
+			// (His college feats too.)
 			const feats = [];
 			for (const event of eventsAll) {
-				if (event.type === "playerFeat" || event.type === "collegeFeat") {
+				if (event.type === "playerFeat") {
 					feats.push({
 						eid: event.eid,
 						// (Shown on the college side of his page only.)
-						college: event.type === "collegeFeat",
+						college: isCollegeEvent(event),
 						season: event.season,
 						date: event.date,
-						text:
-							event.type === "collegeFeat"
-								? await formatEventText(event)
-								: helpers.correctLinkLid(g.get("lid"), event.text as any),
+						text: await formatEventText(event),
 					});
 				}
 			}
@@ -1088,9 +1084,7 @@ export default defineView({
 					event.type === "injured" ||
 					event.type === "healed" ||
 					event.type === "hallOfFame" ||
-					event.type === "collegeHallOfFame" ||
 					event.type === "playerFeat" ||
-					event.type === "collegeFeat" ||
 					event.type === "tragedy" ||
 					(event.type === "tradingCard" && !TRADING_CARDS_SHOWN) ||
 					event.type === undefined
@@ -1139,7 +1133,7 @@ export default defineView({
 			// Recruiting page knows about him, and your moves.
 			let recruiting;
 			if (g.get("collegeLevel") && topStuff.pRaw.recruit) {
-				const board = await schoolRecruiting(topStuff.pRaw.pid);
+				const board = await recruitingBoard(topStuff.pRaw.pid);
 				const recruit = board.recruits[0];
 				// (Following, with no school: what everyone can see of him.)
 				if (recruit) {

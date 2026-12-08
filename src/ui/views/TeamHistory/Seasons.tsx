@@ -2,9 +2,13 @@ import { RecordAndPlayoffs } from "../../components/RecordAndPlayoffs.tsx";
 import type { View } from "../../../common/types.ts";
 
 const Seasons = ({
+	gmWord = "GM",
 	history,
 	userSeasons,
-}: Pick<View<"teamHistory">, "history" | "userSeasons">) => {
+}: Pick<View<"teamHistory">, "history" | "userSeasons"> & {
+	// "coach" on a school's page.
+	gmWord?: string;
+}) => {
 	const userSeasonsSet = new Set(userSeasons);
 
 	const numTeamNames = new Set(
@@ -50,7 +54,7 @@ const Seasons = ({
 					{userSeasonsSet.has(h.season) ? (
 						<span
 							className="table-info legend-square me-1"
-							title="You were the GM"
+							title={`You were the ${gmWord}`}
 						/>
 					) : null}
 					{recordAndPlayoffs}
@@ -64,7 +68,7 @@ const Seasons = ({
 			{historySeasons}
 			{userSeasons.length > 0 ? (
 				<p className="mt-2 text-body-secondary">
-					Seasons when you were the GM are prefixed{" "}
+					Seasons when you were the {gmWord} are prefixed{" "}
 					<span className="text-nowrap">
 						with <span className="table-info legend-square" />
 					</span>

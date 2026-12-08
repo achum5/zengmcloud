@@ -1,4 +1,4 @@
-import { addDays, makeDate } from "./calendarDates.ts";
+import { addDays, daysBetween, makeDate } from "./calendarDates.ts";
 import { PLAYER } from "./constants.ts";
 import type { LeagueUrlParts } from "../ui/router/types.ts";
 
@@ -362,6 +362,9 @@ export const sameRegion = (a: string, b: string) =>
 // days from the pro opening night, about October 21).
 export const collegeDayDate = (season: number, day: number) =>
 	addDays(makeDate(season - 1, 10, 21), day - 1);
+// And the college day of a date.
+export const collegeDayOf = (season: number, date: string) =>
+	daysBetween(makeDate(season - 1, 10, 21), date) + 1;
 
 // A pro league's college level shows its schools on the pro pages (roster,
 // box score, standings...) as if they were teams numbered from
@@ -412,8 +415,6 @@ export const collegeStandingsUrlParts = (
 // length, such as pace and PER, uses this for schools).
 export const COLLEGE_GAME_LENGTH = 40;
 
-// The college level's moves in the league's event log
-// (collegeLevel/events.ts): only a school's pages list them.
 // The College Hall of Fame on a player's award list (collegeLevel/hallOfFame.ts).
 export const COLLEGE_HOF_AWARD = "Inducted into the College Hall of Fame";
 
@@ -467,8 +468,48 @@ export const collegeAwardShort = (
 	}
 };
 
-export const isCollegeEvent = (event: { type: string }) =>
-	event.type.startsWith("college");
+// News of the college level, the league its schools play in: an event about
+// a school (its tids are schools'), logged with BBGM's own event types
+// (signings are "freeAgent", draft moves "draft", feats "playerFeat"...).
+// The pro league's pages leave it out, the college side's show only it.
+export const isCollegeEvent = (event: { tids?: readonly number[] }) =>
+	!!event.tids?.some(isSchoolTid);
+
+// An older build logged the college level's news with types of its own
+// ("collegeSigned"...) and no text. Since version 105 they're BBGM's types:
+// a signing (a recruit's, or a transfer's from the school in its second tid)
+// is a "freeAgent" event kept without its text, as the pros' are; the rest
+// keep their payload, whose text util/collegeEventText.ts writes. Changed in
+// place: the database upgrade, a league file's, a synced league's from a
+// device that hasn't upgraded. Whether it was one.
+const LEGACY_COLLEGE_EVENT_TYPES: Record<string, string> = {
+	collegeSigned: "freeAgent",
+	collegeTransfer: "freeAgent",
+	collegeDeclared: "draft",
+	collegeAward: "award",
+	collegeFeat: "playerFeat",
+	collegeHallOfFame: "hallOfFame",
+};
+export const upgradeLegacyCollegeEvent = (event: any) => {
+	const type =
+		typeof event?.type === "string"
+			? LEGACY_COLLEGE_EVENT_TYPES[event.type]
+			: undefined;
+	if (type === undefined) {
+		return false;
+	}
+	event.type = type;
+	if (type === "freeAgent") {
+		delete event.text;
+		const { pos = "", stars, nil } = event.college ?? {};
+		event.college = {
+			pos,
+			...(stars !== undefined ? { stars } : {}),
+			...(nil ? { nil } : {}),
+		};
+	}
+	return true;
+};
 
 // College game ids are season * 100000 + n; pro ids never get near. Both
 // live in the games store; a season's college games come after its pro ones

@@ -94,9 +94,15 @@ Knotted cuts (dreads, cornrows): `groom_knots.py`, laid with "knots"
 4-5 a three-strand braid, seamless along it). A loc is card after card
 along a rope, each two half-round cards round it; locs run over the scalp
 up to a tie on top, out of it their ends sprout (CARD_FILES `whole`: not
-thinned at the hairline). Cornrows: rows of braid cards straight back,
-each card its picture's length; CARD_FILES `bare` paints skin between
-them. `MODE=lit SAMPLES=48 python loc_tiles.py lit.png && MODE=tan
+thinned at the hairline). Cornrows: 23 rows straight back 8 degrees apart
+round the head (19 land on hair), each braid card its picture's length and
+round across, as wide as the gaps to the rows each side allow (parts ~1/5
+of the spacing, as real cornrows); each row laid from the top of the head
+both ways so the game cuts both ends at the hairline row by row (`whole`
+without `over`). Its extent comes from dens/cornrows.json: the game's own
+density with the drawing's bars drawn whole (faces.ts rowsWhole - the
+drawing's gaps between rows otherwise dropped the front braids). CARD_FILES
+`bare` paints skin in the parts. `MODE=lit SAMPLES=48 python loc_tiles.py lit.png && MODE=tan
 SAMPLES=4 python loc_tiles.py tan.png && python merge.py lit.png tan.png
 knots.png 6 0,1,2,3` (the last two: shade those tiles round, as ropes),
 then `python groom_knots.py ref-scalp.json <cut> cards.json && python

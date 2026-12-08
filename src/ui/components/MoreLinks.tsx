@@ -67,6 +67,8 @@ const MoreLinksShown = (
 		| {
 				type: "awards";
 				season?: number;
+				// The college level's awards (no Award Settings there).
+				college?: boolean;
 		  }
 		| {
 				type: "schedule";
@@ -87,6 +89,8 @@ const MoreLinksShown = (
 		  }
 		| {
 				type: "playerNotes";
+				// The college side's notes and Watch List.
+				college?: boolean;
 		  }
 	) & {
 		page: string;
@@ -320,22 +324,28 @@ const MoreLinksShown = (
 			},
 		];
 	} else if (props.type === "awards") {
-		const { season } = props;
+		const { college, season } = props;
 
 		links = [
 			{
-				url: ["award_races", season],
+				url: college
+					? ["award_races", season ?? currentSeason, "college"]
+					: ["award_races", season],
 				name: "Award Races",
 			},
-			{
+		];
+		if (!college) {
+			links.push({
 				url: ["award_settings"],
 				name: "Award Settings",
-			},
-		];
+			});
+		}
 
 		if (godMode) {
 			links.push({
-				url: ["edit_award_winners", season],
+				url: college
+					? ["edit_award_winners", season ?? currentSeason, "college"]
+					: ["edit_award_winners", season],
 				name: "Edit Award Winners",
 				className: "god-mode",
 			});
@@ -446,9 +456,9 @@ const MoreLinksShown = (
 		// The college level's player moves, as Free Agents' links are the
 		// pro ones.
 		links = [
-			{ url: ["recruiting"], name: "Recruiting" },
+			{ url: ["free_agents", "college"], name: "Recruiting" },
 			{ url: ["recruiting_classes"], name: "Class Rankings" },
-			{ url: ["retention"], name: "Stay or Leave" },
+			{ url: ["negotiation", "college"], name: "Stay or Leave" },
 		];
 	} else if (props.type === "league" && props.college) {
 		links = [
@@ -470,6 +480,7 @@ const MoreLinksShown = (
 				url: ["season_preview", "current", "college"],
 				name: "Season Previews",
 			},
+			{ url: ["notes", "teamSeason", "college"], name: "Team Notes" },
 		];
 		if (godMode) {
 			links.push({
@@ -602,6 +613,11 @@ const MoreLinksShown = (
 						name: "Player Stats",
 					},
 				];
+	} else if (props.type === "playerNotes" && props.college) {
+		links = [
+			{ url: ["notes", "player", "college"], name: "Player Notes" },
+			{ url: ["watch_list", "perGame", "college"], name: "Watch List" },
+		];
 	} else if (props.type === "playerNotes") {
 		links = [
 			{ url: ["notes", "player"], name: "Player Notes" },

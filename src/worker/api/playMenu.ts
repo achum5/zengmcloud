@@ -16,10 +16,6 @@ import { isReturning } from "../core/collegeLevel/stay.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { cleanupAutoPlay } from "../core/league/autoPlay.ts";
 import { capDraftReadyForOnePick } from "../core/sync/draftReady.ts";
-import {
-	collegeStops,
-	type CollegeStop,
-} from "../core/collegeLevel/playStops.ts";
 
 // On the NBA calendar, a sim day is a night of games: the play-in's nights
 // left, from its plan (see playoffCalendar.ts).
@@ -74,14 +70,6 @@ const roundNightsLeft = (playoffSeries: PlayoffSeries) => {
 		playoffSeries.currentRound ===
 			g.get("numGamesPlayoffSeries", "current").length - 1;
 	return nights.size + (allStar ? 1 : 0);
-};
-
-const playCollegeStop = async (stop: CollegeStop, conditions: Conditions) => {
-	const numDays = (await collegeStops())[stop];
-	if (numDays !== undefined && numDays > 0) {
-		await updateStatus("Playing...");
-		game.play(numDays, conditions);
-	}
 };
 
 const getNumDaysThisRound = (playoffSeries: PlayoffSeries) => {
@@ -296,15 +284,24 @@ const playMenu = {
 			game.play(numDays, conditions);
 		}
 	},
-	// The college side's stops (collegeLevel/playStops.ts).
+	// The college side's stops, as the pros' (season.getDaysLeftSchedule).
 	untilConfTourneys: async (param: unknown, conditions: Conditions) => {
-		await playCollegeStop("untilConfTourneys", conditions);
+		if (g.get("phase") < PHASE.PLAYOFFS) {
+			const numDays = await season.getDaysLeftSchedule("confTourneys");
+			game.play(numDays, conditions);
+		}
 	},
 	untilNationalTourney: async (param: unknown, conditions: Conditions) => {
-		await playCollegeStop("untilNationalTourney", conditions);
+		if (g.get("phase") < PHASE.PLAYOFFS) {
+			const numDays = await season.getDaysLeftSchedule("nationalTourney");
+			game.play(numDays, conditions);
+		}
 	},
 	throughNationalTourney: async (param: unknown, conditions: Conditions) => {
-		await playCollegeStop("throughNationalTourney", conditions);
+		if (g.get("phase") < PHASE.PLAYOFFS) {
+			const numDays = await season.getDaysLeftSchedule("nationalTitle");
+			game.play(numDays, conditions);
+		}
 	},
 	untilEndOfRound: async (param: unknown, conditions: Conditions) => {
 		if (g.get("phase") === PHASE.PLAYOFFS) {

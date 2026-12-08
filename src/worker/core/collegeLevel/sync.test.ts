@@ -9,7 +9,7 @@ import { resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
 import { applyChangeset, captureChangeset } from "../sync/changeset.ts";
-import { makeCollegeSchedule } from "./schedule.ts";
+import { saveCollegeSchedule } from "../../../test/college/schedule.ts";
 import { makeSchools } from "./setup.ts";
 
 // The college level's stores ride a shared league's sync like any other:
@@ -30,7 +30,16 @@ test("college rows written on one device arrive on another", async () => {
 
 	const { schools } = makeSchools();
 	const school = schools[0]!;
-	const schedule = makeCollegeSchedule(schools, 2025 * 100000);
+	// One of a season's games, as BBGM's schedule maker makes it.
+	const schedule = [
+		{
+			gid: 2025 * 100000,
+			day: 20,
+			homeTid: schoolTid(school.sid),
+			awayTid: schoolTid(schools[1]!.sid),
+			kind: "reg" as const,
+		},
+	];
 
 	await changeTracker.runCaptured(async () => {
 		await idb.cache.schools.put(school);
@@ -85,9 +94,11 @@ test("college rows written on one device arrive on another", async () => {
 	);
 });
 
-test("a full schedule: 31 games each, nobody twice on a day", () => {
+test("a full schedule: 31 games each, nobody twice on a day", async () => {
+	resetG();
+	await resetCache();
 	const { schools } = makeSchools();
-	const schedule = makeCollegeSchedule(schools, 0);
+	const schedule = await saveCollegeSchedule(schools);
 	const games = new Map<number, number>();
 	const busy = new Set<string>();
 	for (const game of schedule) {

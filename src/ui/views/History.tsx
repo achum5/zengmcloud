@@ -218,66 +218,14 @@ const History = (props: View<"history">) => {
 
 	const bestRecordConfs = Array.from(awards.bestRecordConfs.entries());
 
-	// (In college, the national awards come right under the champion, ahead
-	// of every conference's best record.)
-	const bestRecordBlock = (
-		<>
-			<h2>{collegeLevel ? "Best Conference Record" : "Best Record"}</h2>
-			{bestRecordConfs.map(([cid, t]) =>
-				t ? (
-					<div key={cid} className="mb-3">
-						{bestRecordConfs.length === 1 ? null : (
-							<div>{confs[cid]?.name}:</div>
-						)}
-						<span className={t.tid === userTid ? "table-info" : undefined}>
-							<a
-								href={helpers.leagueUrl([
-									"roster",
-									`${t.seasonAttrs.abbrev}_${t.tid}`,
-									season,
-								])}
-							>
-								{t.seasonAttrs.region} {t.seasonAttrs.name}
-							</a>{" "}
-							({helpers.formatRecord(t.seasonAttrs)})
-						</span>
-						<br />
-					</div>
-				) : null,
-			)}
-		</>
-	);
-	const individualAwardsBlock = (
-		<>
-			{awards.individualAwards.map((award, i) => {
-				return (
-					<React.Fragment key={i}>
-						<h2>{award.name}</h2>
-						<div className="mb-3">
-							{award.winner ? (
-								<Winner
-									award={award}
-									p={award.winner}
-									season={awards.season}
-									userTid={userTid}
-								/>
-							) : (
-								NO_WINNER
-							)}
-						</div>
-					</React.Fragment>
-				);
-			})}
-		</>
-	);
-
 	return (
 		<>
-			{collegeLevel ? (
-				<MoreLinks type="league" page="history" college />
-			) : (
-				<MoreLinks type="awards" page="history" season={season} />
-			)}
+			<MoreLinks
+				type="awards"
+				page="history"
+				season={season}
+				college={collegeLevel}
+			/>
 
 			<div className="row">
 				<div className="col-md-3 col-sm-4 col-12">
@@ -357,10 +305,53 @@ const History = (props: View<"history">) => {
 							) : (
 								<div className="mb-3">{NO_WINNER}</div>
 							)}
-							{collegeLevel ? individualAwardsBlock : bestRecordBlock}
+							{/* (College: each conference's regular season champion.) */}
+							<h2>{collegeLevel ? "Best Conference Record" : "Best Record"}</h2>
+							{bestRecordConfs.map(([cid, t]) =>
+								t ? (
+									<div key={cid} className="mb-3">
+										{bestRecordConfs.length === 1 ? null : (
+											<div>{confs[cid]?.name}:</div>
+										)}
+										<span
+											className={t.tid === userTid ? "table-info" : undefined}
+										>
+											<a
+												href={helpers.leagueUrl([
+													"roster",
+													`${t.seasonAttrs.abbrev}_${t.tid}`,
+													season,
+												])}
+											>
+												{t.seasonAttrs.region} {t.seasonAttrs.name}
+											</a>{" "}
+											({helpers.formatRecord(t.seasonAttrs)})
+										</span>
+										<br />
+									</div>
+								) : null,
+							)}
 						</div>
 						<div className="col-sm-12 col-6">
-							{collegeLevel ? bestRecordBlock : individualAwardsBlock}
+							{awards.individualAwards.map((award, i) => {
+								return (
+									<React.Fragment key={i}>
+										<h2>{award.name}</h2>
+										<div className="mb-3">
+											{award.winner ? (
+												<Winner
+													award={award}
+													p={award.winner}
+													season={awards.season}
+													userTid={userTid}
+												/>
+											) : (
+												NO_WINNER
+											)}
+										</div>
+									</React.Fragment>
+								);
+							})}
 						</div>
 					</div>
 				</div>
@@ -388,18 +379,18 @@ const History = (props: View<"history">) => {
 						);
 					})}
 				</div>
-				{collegeLevel ? null : (
-					<div className="col-xl-5 col-md-3 col-sm-12">
-						<RetiredPlayers
-							retiredPlayers={retiredPlayers}
-							retiredStat={retiredStat}
-							season={season}
-							userTid={userTid}
-						/>
-					</div>
-				)}
+				<div className="col-xl-5 col-md-3 col-sm-12">
+					<RetiredPlayers
+						collegeLevel={collegeLevel}
+						retiredPlayers={retiredPlayers}
+						retiredStat={retiredStat}
+						season={season}
+						userTid={userTid}
+					/>
+				</div>
 			</div>
 
+			{/* (The pro season's AI write-ups.) */}
 			{collegeLevel ? null : (
 				<>
 					{/* Every recap pass takes itself off the page once the season is fully

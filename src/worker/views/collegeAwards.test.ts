@@ -43,12 +43,20 @@ const collegeAwardsRecords = (awardType: string) =>
 const collegeTeamRecords = (byType: string, filter: string) =>
 	loadView(teamRecords, { byType, filter });
 
-// The national title game is played.
+// The national title game is played (its last round, as League History
+// reads a pro final).
 const seasonOver = () =>
 	idb.cache.playoffSeries.put({
 		season: collegePlayoffKey(SEASON, 0),
 		currentRound: 0,
-		series: [],
+		series: [
+			[
+				{
+					home: { tid: schoolTid(0), cid: 0, seed: 1, won: 1 },
+					away: { tid: schoolTid(1), cid: 0, seed: 2, won: 0 },
+				},
+			],
+		],
 		college: {
 			season: SEASON,
 			kind: "ncaa",
@@ -290,9 +298,21 @@ test("season summary: champion, national awards, conferences' awards named for t
 		ast: 5,
 	});
 
+	// A player whose college career ended this season: on its Departures,
+	// where the pros list retired players.
+	const leaver = (await idb.cache.players.get(2))!;
+	leaver.school = { ...leaver.school!, exit: "draft" };
+	leaver.tid = PLAYER.UNDRAFTED;
+	await idb.cache.players.put(leaver);
+
 	await seasonOver();
 	const out: any = await collegeSeasonSummary(SEASON);
 	assert.strictEqual(out.college, true);
+	assert.deepStrictEqual(
+		out.retiredPlayers.map((p: any) => p.pid),
+		[2],
+	);
+	assert.strictEqual(out.retiredPlayers[0].t.tid, schoolTid(0));
 	assert.strictEqual(out.invalidSeason, false);
 	assert.strictEqual(out.champ.tid, schoolTid(0));
 	assert.strictEqual(out.champ.seasonAttrs.abbrev, "S0");

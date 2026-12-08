@@ -7,13 +7,20 @@ import { seasonLine } from "../core/college/retention.ts";
 import { getTeamCtxs } from "../core/college/teams.ts";
 import { nilAmount } from "../core/college/util.ts";
 import { idb } from "../db/index.ts";
-import { g } from "../util/index.ts";
+import { g, helpers } from "../util/index.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
-import { stayOrLeave } from "./stayOrLeave.ts";
 
 // The retention period, after the season: your returning players' NIL asks
 // and how likely each is to enter the transfer portal.
-const updateRetention = async ({ updateEvents }: ViewArgs) => {
+// The college level's Stay or Leave is Re-sign Players' college page.
+const processInputs = () =>
+	g.get("collegeLevel") && !g.get("college")
+		? { redirectUrl: helpers.leagueUrl(["negotiation", "college"]) }
+		: {};
+
+const updateRetention = async ({
+	updateEvents,
+}: ViewArgs<typeof processInputs>) => {
 	if (
 		!updateEvents.has("firstRun") &&
 		!updateEvents.has("playerMovement") &&
@@ -23,10 +30,7 @@ const updateRetention = async ({ updateEvents }: ViewArgs) => {
 	}
 
 	if (!g.get("college")) {
-		if (g.get("collegeLevel")) {
-			return stayOrLeave();
-		}
-		return { college: false as const, collegeLevel: false as const };
+		return { college: false as const };
 	}
 
 	const userTid = g.get("userTid");
@@ -82,5 +86,6 @@ const updateRetention = async ({ updateEvents }: ViewArgs) => {
 
 export default defineView({
 	id: "retention",
+	processInputs,
 	load: updateRetention,
 });

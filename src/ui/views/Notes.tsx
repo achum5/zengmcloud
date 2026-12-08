@@ -17,6 +17,15 @@ import { useAction } from "../util/useAction.ts";
 import { showUndoNotification } from "../components/UndoNotification.tsx";
 import { wrappedLink } from "../components/wrappedLink.tsx";
 import { wrappedActionCell } from "../components/wrappedActionCell.ts";
+import {
+	collegeStandingsUrlParts,
+	isSchoolTid,
+	schoolTid,
+} from "../../common/college.ts";
+import { collegeTourneyUrlParts } from "../../common/collegePlayoffSeries.ts";
+
+// The college side's one level option, which marks the page as college's.
+const COLLEGE_LEVEL = [{ key: "college", label: "College" }];
 
 const Notes = (props: View<"notes">) => {
 	const { busy: clearing, run } = useAction();
@@ -28,9 +37,22 @@ const Notes = (props: View<"notes">) => {
 				{
 					key: "type",
 					label: "Note type",
-					options: dropdownOptions.notesType,
+					// (No draft picks on the college side.)
+					options: props.college
+						? dropdownOptions.notesType.filter((x) => x.key !== "draftPick")
+						: dropdownOptions.notesType,
 					value: props.type,
 				},
+				...(props.college
+					? [
+							{
+								key: "level" as const,
+								label: "Pro or college",
+								options: COLLEGE_LEVEL,
+								value: "college",
+							},
+						]
+					: []),
 			],
 			view: "notes",
 		},
@@ -39,15 +61,30 @@ const Notes = (props: View<"notes">) => {
 		challengeNoRatings,
 		draftType,
 		phase,
+		schoolSid,
 		season: currentSeason,
-		userTid,
+		userTid: userProTid,
 	} = useLocal([
 		"challengeNoRatings",
 		"draftType",
 		"phase",
+		"schoolSid",
 		"season",
 		"userTid",
 	]);
+	// The college side: this device's school, its roster and game log.
+	const { college } = props;
+	const userTid = college
+		? schoolSid === undefined
+			? Number.NaN
+			: schoolTid(schoolSid)
+		: userProTid;
+	const teamUrl = (page: string) =>
+		helpers.leagueUrl(
+			college && !Number.isNaN(userTid)
+				? [page, helpers.getTeamUrlPart(userTid)]
+				: [page],
+		);
 
 	let infoText;
 	let moreLinks;
@@ -107,10 +144,7 @@ const Notes = (props: View<"notes">) => {
 		infoText = (
 			<>
 				Add notes to games at{" "}
-				<a href={helpers.leagueUrl(["game_log"])}>
-					the bottom of any box score
-				</a>
-				.
+				<a href={teamUrl("game_log")}>the bottom of any box score</a>.
 			</>
 		);
 
@@ -191,12 +225,13 @@ const Notes = (props: View<"notes">) => {
 	} else if (props.type === "player") {
 		infoText = <>Add notes to players at the top of the player profile page.</>;
 
-		moreLinks = <MoreLinks type="playerNotes" page="notes" />;
+		moreLinks = <MoreLinks type="playerNotes" page="notes" college={college} />;
 
 		const { players, playoffs, statType, stats } = props;
 
 		const output = getWatchListColsAndRows({
 			challengeNoRatings,
+			college,
 			currentSeason,
 			editableNote: true,
 			phase,
@@ -241,11 +276,11 @@ const Notes = (props: View<"notes">) => {
 		infoText = (
 			<>
 				Add notes to team seasons from the{" "}
-				<a href={helpers.leagueUrl(["roster"])}>Roster page</a>.
+				<a href={teamUrl("roster")}>Roster page</a>.
 			</>
 		);
 
-		moreLinks = <MoreLinks type="league" page="notes" />;
+		moreLinks = <MoreLinks type="league" page="notes" college={college} />;
 
 		const colNames = ["Team", "Season", "W", "L"];
 		if (otl) {
@@ -293,10 +328,17 @@ const Notes = (props: View<"notes">) => {
 					{
 						value: (
 							<a
-								href={helpers.leagueUrl([
-									t.playoffRoundsWon >= 0 ? "playoffs" : "standings",
-									t.season,
-								])}
+								href={helpers.leagueUrl(
+									// (A school's: its tournament, or its conference.)
+									isSchoolTid(t.tid)
+										? t.playoffRoundsWon >= 0 || t.roundsWonPage
+											? collegeTourneyUrlParts(t.season, t.roundsWonPage)
+											: collegeStandingsUrlParts(t.season, t.cid)
+										: [
+												t.playoffRoundsWon >= 0 ? "playoffs" : "standings",
+												t.season,
+											],
+								)}
 							>
 								{t.roundsWonText}
 							</a>
@@ -358,11 +400,10 @@ const Notes = (props: View<"notes">) => {
 						className="mb-3"
 						onClick={() =>
 							run(async () => {
-								const undoKey = await toWorker(
-									"main",
-									"clearNotes",
-									props.type,
-								);
+								const undoKey = await toWorker("main", "clearNotes", {
+									type: props.type,
+									college,
+								});
 
 								if (undoKey !== undefined) {
 									showUndoNotification({

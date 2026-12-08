@@ -54,6 +54,7 @@ import {
 	schoolTid,
 	collegeAwardsKey,
 	rowOfCollegeAwards,
+	upgradeLegacyCollegeEvent,
 } from "../../../common/college.ts";
 import {
 	isLegacySchoolSeason,
@@ -269,10 +270,33 @@ const dropLegacySchoolSeasons = (changes: SyncChange[]) =>
 // Convert the old-shape player records and releasedPlayers rows in a list of
 // synced changes to what this build stores. Returns the same array when there
 // is nothing to convert, so the common case costs one scan.
+// An older build's college news (types of its own), on BBGM's types
+// (common/college.ts upgradeLegacyCollegeEvent).
+const upgradeLegacyCollegeEvents = (changes: SyncChange[]) =>
+	changes.some(
+		(change) =>
+			change.store === "events" &&
+			change.type === "put" &&
+			typeof (change.value as any)?.type === "string" &&
+			(change.value as any).type.startsWith("college"),
+	)
+		? changes.map((change) => {
+				if (change.store !== "events" || change.type !== "put") {
+					return change;
+				}
+				const value = { ...(change.value as any) };
+				return upgradeLegacyCollegeEvent(value)
+					? ({ ...change, value } as SyncChange)
+					: change;
+			})
+		: changes;
+
 export const upgradeLegacyChanges = async (
 	changesIn: SyncChange[],
 ): Promise<SyncChange[]> => {
-	const changes = dropLegacySchoolSeasons(renameLegacyCollegeGames(changesIn));
+	const changes = upgradeLegacyCollegeEvents(
+		dropLegacySchoolSeasons(renameLegacyCollegeGames(changesIn)),
+	);
 	if (!hasLegacyContractRecords(changes)) {
 		return changes;
 	}
@@ -362,6 +386,10 @@ export const upgradeLegacyChanges = async (
 export const upgradeLegacySnapshotStores = (
 	stores: Record<string, unknown[]>,
 ) => {
+	for (const event of stores.events ?? []) {
+		upgradeLegacyCollegeEvent(event);
+	}
+
 	const collegeGames = stores[LEGACY_COLLEGE_GAMES];
 	delete stores[LEGACY_COLLEGE_GAMES];
 	if (Array.isArray(collegeGames) && Array.isArray(stores.games)) {

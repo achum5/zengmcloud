@@ -67,8 +67,8 @@ const collegeUrls = (
 		// then the pros' playoffs.)
 		proRegularSeason: tournaments,
 		proPlayoffs: ["playoffs", season],
-		stayOrLeave: ["retention"],
-		portal: ["recruiting"],
+		stayOrLeave: ["negotiation", "college"],
+		portal: ["free_agents", "college"],
 	};
 };
 

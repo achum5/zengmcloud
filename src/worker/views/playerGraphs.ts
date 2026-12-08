@@ -111,17 +111,6 @@ export const statTypes = [
 		: Object.keys(PLAYER_STATS_TABLES)),
 ];
 
-// The stat types a college axis offers: no shot locations or game highs
-// (college games keep no play-by-play).
-export const COLLEGE_GRAPH_STAT_TYPES = [
-	"bio",
-	"ratings",
-	"perGame",
-	"per36",
-	"totals",
-	"advanced",
-];
-
 const getPlayerStats = async (
 	statTypeInput: string | undefined,
 	season: number | "career",
@@ -139,12 +128,11 @@ const getProPlayerStats = async (
 	playoffs: "playoffs" | "regularSeason" | "combined",
 	college = false,
 ) => {
-	const allowed = college ? COLLEGE_GRAPH_STAT_TYPES : statTypes;
 	// This is the value form the form/URL (or a random one), which confusingly is not the same as statType passed to player.formatAll
 	const statTypePlus =
-		statTypeInput !== undefined && allowed.includes(statTypeInput)
+		statTypeInput !== undefined && statTypes.includes(statTypeInput)
 			? statTypeInput
-			: choice(allowed);
+			: choice(statTypes);
 
 	const statsTable = getStatsTableByType(statTypePlus);
 
@@ -329,13 +317,9 @@ const getProPlayerStats = async (
 		}
 	}
 
-	// (College: no salary or draft pick yet, and no blocks against - college
-	// games keep no play-by-play.)
-	const stats = college
-		? statTypePlus === "bio"
-			? ["age"]
-			: getStats(statTypePlus).filter((stat) => stat !== "ba")
-		: getStats(statTypePlus);
+	// (College: no salary or draft pick yet.)
+	const stats =
+		college && statTypePlus === "bio" ? ["age"] : getStats(statTypePlus);
 	return { players, stats, statType: statTypePlus };
 };
 

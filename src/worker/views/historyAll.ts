@@ -11,7 +11,6 @@ import { getPhaseShown } from "../util/liveGameGate.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { lastCompleteCollegeSeason } from "../core/collegeLevel/read.ts";
 import { SCHOOL_TOURNEY_ROUNDS } from "../util/schoolRoundsWon.ts";
-import type { SchoolSeason } from "../../common/collegeTypes.ts";
 
 const getAbbrev = (
 	tid: number,
@@ -275,9 +274,11 @@ export default defineView({
 				});
 			}
 
-			// (College: its brackets aren't kept, only each school's rounds won.)
+			// (College: the national tournament's rows, by their season.)
 			const playoffSeries = college
-				? []
+				? (await idb.merged.playoffSeries.getAllCollege())
+						.filter((row) => row.college.kind === "ncaa")
+						.map((row) => ({ ...row, season: row.college.season }))
 				: await idb.merged.playoffSeries.getAll();
 			const playoffSeriesBySeason = groupByUnique(playoffSeries, "season");
 
@@ -334,18 +335,14 @@ export default defineView({
 					let champ;
 					let runnerUp;
 					for (const row of teamSeasons) {
-						// (College: the national tournament's seeds.)
-						const seed = college
-							? (row as unknown as SchoolSeason).seed
-							: undefined;
 						if (row.playoffRoundsWon === numPlayoffRounds) {
 							champ = {
-								seed,
+								seed: undefined,
 								tid: row.tid,
 							};
 						} else if (row.playoffRoundsWon === numPlayoffRounds - 1) {
 							runnerUp = {
-								seed,
+								seed: undefined,
 								tid: row.tid,
 							};
 						}

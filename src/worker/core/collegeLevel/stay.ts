@@ -17,7 +17,7 @@ import {
 	stillDeclared,
 	stockText,
 } from "./declare.ts";
-import { logDraftMove } from "./events.ts";
+import { logDraftMove } from "./declare.ts";
 import { schoolRanksNow } from "./ranks.ts";
 import { nilBudgetOf } from "./athleticDirector.ts";
 import { nextSeasonNil } from "./nilNext.ts";

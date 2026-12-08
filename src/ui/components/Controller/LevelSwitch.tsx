@@ -73,7 +73,6 @@ const NEUTRAL_PAGES = new Set([
 	"keyboardShortcuts",
 	"message",
 	"multiplayerSync",
-	"notes",
 	"settings",
 	"speedLog",
 ]);
@@ -120,6 +119,7 @@ const pageSide = (
 		idLoaded === "bracketology" ||
 		idLoaded === "recruiting" ||
 		idLoaded === "retention" ||
+		// (Free Agents and Re-sign Players' college pages say so: college.)
 		(idLoaded === "customizePlayer" && data.college !== undefined) ||
 		data.type === "college" ||
 		data.college === true ||
@@ -274,7 +274,9 @@ const statsPageUrl = (
 	// Each level's twins: Free Agents and Recruiting (the Transfer Portal in
 	// its weeks), re-signing and Stay or Leave, Power Rankings and the Top 25.
 	if (idLoaded === "freeAgents" || idLoaded === "recruiting") {
-		return helpers.leagueUrl(toCollege ? ["recruiting"] : ["free_agents"]);
+		return helpers.leagueUrl(
+			toCollege ? ["free_agents", "college"] : ["free_agents"],
+		);
 	}
 	if (
 		idLoaded === "upcomingFreeAgents" ||
@@ -282,7 +284,7 @@ const statsPageUrl = (
 		idLoaded === "retention"
 	) {
 		return helpers.leagueUrl(
-			toCollege ? ["retention"] : ["upcoming_free_agents"],
+			toCollege ? ["negotiation", "college"] : ["upcoming_free_agents"],
 		);
 	}
 	if (idLoaded === "top25" && !toCollege) {
@@ -632,6 +634,15 @@ export const LevelSwitch = () => {
 				toCollege
 					? ["head2head_all", "all", "combined", "college"]
 					: ["head2head_all"],
+			);
+		}
+		// Notes: the same kind of notes on the other side (no draft picks on
+		// the college side).
+		if (idLoaded === "notes" && typeof data.type === "string") {
+			const type =
+				toCollege && data.type === "draftPick" ? "player" : data.type;
+			frivolityUrl = helpers.leagueUrl(
+				toCollege ? ["notes", type, "college"] : ["notes", type],
 			);
 		}
 		if (frivolityUrl) {

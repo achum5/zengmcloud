@@ -10,16 +10,24 @@ import {
 import { PHASE } from "../../common/constants.ts";
 import { getRecruits } from "../core/college/recruiting.ts";
 import { getTeamCtxs, interestFor } from "../core/college/teams.ts";
-import { g } from "../util/index.ts";
+import { g, helpers } from "../util/index.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
 import { player } from "../core/index.ts";
-import { schoolRecruiting } from "./schoolRecruiting.ts";
+
+// The college level's Recruiting / Transfer Portal is the Free Agents page's
+// college page (views/freeAgents.ts).
+const processInputs = () =>
+	g.get("collegeLevel") && !g.get("college")
+		? { redirectUrl: helpers.leagueUrl(["free_agents", "college"]) }
+		: {};
 
 // The recruiting board: this year's high school class (and, during the
 // offseason weeks, the transfer portal), as your school sees them - ratings
 // only as sharp as your scouting - with your standing for each player and
 // the schools leading for him.
-const updateRecruiting = async ({ updateEvents }: ViewArgs) => {
+const updateRecruiting = async ({
+	updateEvents,
+}: ViewArgs<typeof processInputs>) => {
 	if (
 		!updateEvents.has("firstRun") &&
 		!updateEvents.has("playerMovement") &&
@@ -30,10 +38,7 @@ const updateRecruiting = async ({ updateEvents }: ViewArgs) => {
 	}
 
 	if (!g.get("college")) {
-		if (g.get("collegeLevel")) {
-			return await schoolRecruiting();
-		}
-		return { college: false as const, collegeLevel: false as const };
+		return { college: false as const };
 	}
 
 	const userTid = g.get("userTid");
@@ -148,5 +153,6 @@ const updateRecruiting = async ({ updateEvents }: ViewArgs) => {
 
 export default defineView({
 	id: "recruiting",
+	processInputs,
 	load: updateRecruiting,
 });

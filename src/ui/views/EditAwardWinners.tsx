@@ -523,11 +523,12 @@ const EditAwardWinners = ({
 
 	return (
 		<>
-			{college ? (
-				<MoreLinks type="league" page="edit_award_winners" college />
-			) : (
-				<MoreLinks type="awards" page="edit_award_winners" season={season} />
-			)}
+			<MoreLinks
+				type="awards"
+				page="edit_award_winners"
+				season={season}
+				college={college}
+			/>
 			<form
 				id={formId}
 				key={season}

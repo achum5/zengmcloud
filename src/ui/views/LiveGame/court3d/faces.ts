@@ -400,6 +400,15 @@ const linesOnly = (s: string) => `<g fill-opacity="0">${s}</g>`;
 // (His beard and his mustache as drawn, by themselves: their lines his
 // hair's color too - a thin mustache is only a line.)
 const BEARD = "~own";
+// (Cornrows grown as braids of their own - see hairCards.ts: where they
+// grow all of it, not the drawing's rows with his scalp between - each
+// row's bar as wide as to the next, its outline in its own color.)
+const ROWS_WHOLE = "~whole";
+const rowsWhole = (s: string) =>
+	s.replace(
+		/stroke="#000" stroke-width="4"/,
+		'stroke="$[hairColor]" stroke-width="12" stroke-linejoin="round"',
+	);
 const beardOwn = (s: string) =>
 	s.replaceAll(
 		/stroke(:|=")#000\b/gi,
@@ -924,7 +933,15 @@ export const loadHeadDeep = async (
 			: false;
 	const shaped: FaceConfig = grownLong
 		? { ...drawn, hairBg: { ...drawn.hairBg, id: "none" } }
-		: drawn;
+		: HEADS.drawn && !bare && drawn.hair?.id === "cornrows"
+			? {
+					...drawn,
+					hair: {
+						...drawn.hair,
+						id: lookId("hair", "cornrows", rowsWhole, ROWS_WHOLE),
+					},
+				}
+			: drawn;
 	const svg = await layersSvg(shaped, colors, capOn, undrawn);
 	const layers = await inTurn(() => layersOf(svg));
 	const tone = headColors(drawn);

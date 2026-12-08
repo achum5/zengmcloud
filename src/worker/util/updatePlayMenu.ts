@@ -17,9 +17,67 @@ import { bySport } from "../../common/sportFunctions.ts";
 import { isAllStarGame, isTradeDeadline } from "../../common/specialGames.ts";
 import { getLiveGate, nightShown } from "./liveGameGate.ts";
 import { collegeCarouselState } from "./collegeCarouselState.ts";
-import { collegeStage, collegeStops } from "../core/collegeLevel/playStops.ts";
-import { collegeGamesTonight } from "../core/collegeLevel/season.ts";
+import {
+	collegeGamesTonight,
+	collegeLevelOn,
+	collegeTonightThrough,
+} from "../core/collegeLevel/season.ts";
 import { getCollegeSeasonTournaments } from "../core/collegeLevel/read.ts";
+import { collegeCalendar } from "../core/collegeLevel/calendar.ts";
+import { portalOpen } from "../core/collegeLevel/portal.ts";
+import type { CollegeStage } from "../../common/types.ts";
+
+// WHERE THE COLLEGE SEASON IS, for the top bar on the college side (its
+// words and the page they open, ui NavBar.tsx), as the pros' phase is theirs:
+// it runs on the pros' phases, the regular season's stretch by its own nights
+// and tournaments.
+const collegeStage = async (): Promise<CollegeStage | undefined> => {
+	if (!collegeLevelOn()) {
+		return undefined;
+	}
+	const phase = g.get("phase");
+	if (phase === PHASE.PRESEASON) {
+		return "preseason";
+	}
+	if (phase === PHASE.REGULAR_SEASON || phase === PHASE.AFTER_TRADE_DEADLINE) {
+		const season = g.get("season");
+		const rows = await getCollegeSeasonTournaments(season);
+		const national = rows.find((row) => row.college.kind === "ncaa");
+		if (national) {
+			// (Over: the rest of the pros' regular season, nothing in college.)
+			return national.college.champion !== undefined
+				? "proRegularSeason"
+				: "national";
+		}
+		if (rows.some((row) => row.college.kind === "confTourney")) {
+			return "confTourneys";
+		}
+		// (Its opener not tonight yet: still the preseason.)
+		const through = await collegeTonightThrough();
+		return through !== undefined && through < collegeCalendar(season).opener
+			? "preseason"
+			: "regularSeason";
+	}
+	// The pros' playoffs: nothing in college till their Finals are over
+	// (Alex, 2026-12-08), unless Stay or Leave opened here before that
+	// changed (a league saved then).
+	if (phase === PHASE.PLAYOFFS) {
+		return g.get("collegeStayOpen") === g.get("season")
+			? "stayOrLeave"
+			: "proPlayoffs";
+	}
+	// The pros' draft lottery: who stays, who leaves (stay.ts). (Its portal
+	// open already: saved when it opened here.)
+	if (phase === PHASE.DRAFT_LOTTERY) {
+		return portalOpen() ? "portal" : "stayOrLeave";
+	}
+	// From the pros' draft to their preseason: the transfer portal
+	// (portal.ts).
+	if (phase >= PHASE.DRAFT && phase <= PHASE.FREE_AGENCY) {
+		return "portal";
+	}
+	return undefined;
+};
 
 // The college season's stretch by its own words, for the top bar on the
 // college side.
@@ -96,7 +154,7 @@ const updatePlayMenu = async () => {
 			label: "Until playoffs",
 			keyboardShortcut: "secondary",
 		},
-		// The college side's stops (collegeLevel/playStops.ts).
+		// The college side's stops (season.getDaysLeftSchedule).
 		untilConfTourneys: {
 			label: "Until conference tournaments",
 			keyboardShortcut: "tradeDeadline",
@@ -473,7 +531,22 @@ const updatePlayMenu = async () => {
 	// deadline, All-Star, playoffs) give way to the college season's.
 	let collegeKeys = keys;
 	if (g.get("collegeLevel") && keys.includes("untilPlayoffs")) {
-		const stops = await collegeStops();
+		// (Only those still ahead, as the pros' trade deadline and All-Star
+		// break.)
+		const stops: (
+			| "untilConfTourneys"
+			| "untilNationalTourney"
+			| "throughNationalTourney"
+		)[] = [];
+		for (const [stop, target] of [
+			["untilConfTourneys", "confTourneys"],
+			["untilNationalTourney", "nationalTourney"],
+			["throughNationalTourney", "nationalTitle"],
+		] as const) {
+			if ((await season.getDaysLeftSchedule(target)) > 0) {
+				stops.push(stop);
+			}
+		}
 		const gamesTonight = await collegeGamesTonight();
 		collegeKeys = [];
 		for (const key of keys) {
@@ -486,18 +559,10 @@ const updatePlayMenu = async () => {
 			} else if (key === "untilPlayoffs") {
 				// (The college season over: on to the pros' playoffs, the next
 				// stop on the clock both play on.)
-				if (Object.keys(stops).length === 0) {
+				if (stops.length === 0) {
 					collegeKeys.push(key);
 				}
-				for (const stop of [
-					"untilConfTourneys",
-					"untilNationalTourney",
-					"throughNationalTourney",
-				] as const) {
-					if (stops[stop] !== undefined) {
-						collegeKeys.push(stop);
-					}
-				}
+				collegeKeys.push(...stops);
 			} else if (
 				key !== "untilTradeDeadline" &&
 				key !== "untilAllStarGame" &&
@@ -530,7 +595,7 @@ const updatePlayMenu = async () => {
 					...allOptions.contractNegotiationList,
 					id: "contractNegotiationList",
 					label: "Continue Stay or Leave",
-					url: helpers.leagueUrl(["retention"]),
+					url: helpers.leagueUrl(["negotiation", "college"]),
 				},
 				...collegeOptions,
 			];

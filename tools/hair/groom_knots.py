@@ -11,8 +11,8 @@
 #   half of it round (seen from anywhere), card after card along it, so
 #   its picture is not stretched.
 # - cornrows: rows of braids straight back over his head, from his
-#   hairline to his nape, close to his scalp; between them his scalp, his
-#   skin (hairCards.ts CARD_FILES `bare`).
+#   hairline to his nape, round and raised off his scalp, close together;
+#   between them a narrow part, his skin (hairCards.ts CARD_FILES `bare`).
 #
 # usage: python groom_knots.py ref-scalp.json cut out.json
 import sys, json, math, os
@@ -23,7 +23,13 @@ CUT = sys.argv[2]
 C = np.array(D['C'])
 dirs = np.array(D['dirs']).reshape(-1, 3)
 rs = np.array(D['rs'])
-dens = np.array(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'big-cuts.json')))[CUT]['dens'])
+HERE = os.path.dirname(os.path.abspath(__file__))
+# (How much grows at each root: its own drawing's, dens/<cut>.json - as the
+# game has it, cornrows' rows drawn whole (faces.ts rowsWhole) - or as
+# big-cuts.json has it.)
+OWN = os.path.join(HERE, 'dens', CUT + '.json')
+dens = np.array(json.load(open(OWN)) if os.path.exists(OWN)
+                else json.load(open(os.path.join(HERE, 'big-cuts.json')))[CUT]['dens'])
 
 def near(d, k=4):
     d = d / np.linalg.norm(d, axis=-1, keepdims=True)
@@ -202,72 +208,121 @@ if CUT == 'dreads':
     lods(build)
 
 elif CUT == 'cornrows':
-    # Rows of braids straight back from his hairline to his nape, so many,
-    # so far apart at his brow (closer at his nape), each so wide; lying on
-    # his scalp, its middle so far off it.
-    N = 18
-    WIDE = 17.0
-    LIFT = 4.5
+    # Rows of braids straight back from his hairline to his nape, as real
+    # cornrows are (Iverson's, say): so many of them ear to ear over his
+    # head, each braid near four times as wide as the part between it and
+    # the next, round and raised off his scalp; closer together toward his
+    # nape, and each braid narrower with them.
+    def grows(P):
+        """How much grows there (dens/cornrows.json: his drawing's rows
+        whole, his hairline - the game cuts each braid at it)."""
+        P = np.atleast_2d(P)
+        return at(dens, P - C)
+    # (Round his head from the middle one, so far apart - rows past his
+    # hairline the game drops; their middle tipped down to his ear, the
+    # more the further out.)
+    STEP = math.radians(8.0)
+    PHIS = np.arange(-11, 12) * STEP
     TIP = math.radians(27.0)
-    def row_path(x0, keep=0.4):
-        pts, ds = [], []
-        for a in np.linspace(1.75, -2.5, 400):
-            # (Across so far - narrower toward his nape; round over his
-            # head front to back.)
+    # (Each braid so wide, of the way to the next - the rest his part;
+    # and so high, of its width: a braid is round.)
+    FILL = (0.97, 1.02, 1.1)
+    HIGH = 0.36
+    def row_path(phi):
+        pts = []
+        t = math.tan(phi)
+        f = TIP * min((t / 2.1) ** 2, 2.4)
+        sg = 1.0 if phi >= 0 else -1.0
+        for a in np.linspace(1.95, -2.7, 480):
             k = 1 - 0.3 * sm(-0.6, -2.3, a)
-            d = unit(np.array([x0 * k / 95.0, -math.cos(a), math.sin(a)]))
-            # (His side rows round his ears: their middle tipped down to
-            # his ear, the more the further out.)
-            f = TIP * (abs(x0) / 200.0) ** 2
-            sg = 1.0 if x0 >= 0 else -1.0
+            d = unit(np.array([t * k, -math.cos(a), math.sin(a)]))
             d = np.array([d[0] * math.cos(f) - sg * d[1] * math.sin(f),
                           sg * d[0] * math.sin(f) + d[1] * math.cos(f), d[2]])
-            pts.append(skull(d) + normal(d) * LIFT); ds.append(at(dens, d[None])[0])
-        # (From his hairline to his nape: where his hair grows, its first
-        # to its last - not stopping in a gap his drawing leaves between
-        # two rows.)
-        ok = np.where(np.array(ds) >= keep)[0]
-        return pts[ok[0]:ok[-1] + 1] if len(ok) else []
-    # (Down the sides too, over his temples and above his ears.)
-    xs = np.sign(np.linspace(-1, 1, N)) * np.abs(np.linspace(-1, 1, N)) ** 0.85 * 200.0
-    # (Down his sides the rows reach on to his temples, where his drawing's
-    # hair thins out to his hairline, and round in front of his ears.)
-    xs = np.r_[xs, -250.0, 250.0, -310.0, 310.0]
-    paths = [row_path(x, 0.4 if abs(x) < 120 else 0.15) for x in xs]
-    paths = [p for p in paths if len(p) > 10]
-    print('rows', len(paths), [len(p) for p in paths])
-    def braid(path, rows, across, seg_len, lod):
-        pts, total = resample(path, 2.0)
-        cum = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
-        n_seg = max(1, int(round(total / seg_len)))
+            pts.append(skull(d))
+        return np.array(pts)
+    full = [row_path(phi) for phi in PHIS]
+    # (How far to the next row, each side, all along each: each braid as
+    # wide as the two allow - a little wider than the nearer, where the
+    # rows fan out round his ear, so its part the other side is no wider.)
+    def gap(P, Q):
+        return np.array([np.min(np.linalg.norm(Q - p, axis=1)) for p in P])
+    pitch = []
+    for i, P in enumerate(full):
+        g = [gap(P, full[j]) for j in (i - 1, i + 1) if 0 <= j < len(full)]
+        lo = np.minimum.reduce(g)
+        g = np.minimum(np.mean(g, axis=0), 1.2 * lo)
+        # (Smooth along it: no braid fat here, thin there.)
+        g = np.convolve(np.pad(g, 12, mode='edge'), np.ones(25) / 25, 'valid')
+        pitch.append(g)
+    # (From his hairline to his nape: where it grows, the longest stretch
+    # of it - laid out both ways from its middle, so the game cuts each
+    # end at his hairline clean, row by row of its last card.)
+    rows_ = []
+    for P, g in zip(full, pitch):
+        ok = grows(P) >= 0.12
+        best, run = None, None
+        for i, o in enumerate(np.r_[ok, False]):
+            if o and run is None:
+                run = i
+            elif not o and run is not None:
+                if best is None or i - run > best[1] - best[0]:
+                    best = (run, i)
+                run = None
+        if best is None or best[1] - best[0] < 12:
+            continue
+        a, b = best
+        P, g = P[a:b], g[a:b]
+        # (Its middle: the top of his head, or as near it as it comes.)
+        m = int(np.argmin(P[:, 1] - 0.4 * P[:, 2]))
+        m = min(max(m, 6), len(P) - 7)
+        rows_.append((P[m::-1], g[m::-1], True))
+        rows_.append((P[m:], g[m:], False))
+    print('rows', len(PHIS), 'halves', len(rows_),
+          'pitch', [round(float(np.median(g)), 1) for _, g, fwd in rows_ if not fwd])
+    def braid(path, g, fwd, rows, across, along, fill, base):
+        """Card after card along a braid, each its picture's length (or so
+        many times it, far off), round across."""
+        seg = np.linalg.norm(np.diff(path, axis=0), axis=1)
+        cum = np.r_[0, np.cumsum(seg)]
+        total = cum[-1]
+        W = fill * g
+        n_seg = max(1, int(round(total / (2.0 * along * float(np.median(W))))))
         cards = []
         for k in range(n_seg):
             tile = 4 + rng.integers(0, 2)
             P, U, V, O = [], [], [], []
             for r in range(rows):
                 s = (k + r / (rows - 1)) / n_seg * total
-                i = min(len(pts) - 2, int(np.searchsorted(cum, s, 'right') - 1))
+                i = min(len(path) - 2, int(np.searchsorted(cum, s, 'right') - 1))
                 f = (s - cum[i]) / max(cum[i + 1] - cum[i], 1e-6)
-                p = pts[i] * (1 - f) + pts[i + 1] * f
-                t = unit(pts[i + 1] - pts[i])
+                p = path[i] * (1 - f) + path[i + 1] * f
+                w = W[i] * (1 - f) + W[i + 1] * f
+                t = unit(path[i + 1] - path[i])
                 dn = unit(p - C)
                 b = unit(np.cross(dn, t))
-                # (Narrower at its ends: his hairline, his nape.)
-                w = WIDE * (0.65 + 0.35 * sm(0, 30, s) * sm(total, total - 40, s))
                 for j in range(across):
                     u = j / (across - 1)
-                    # (Round across: its middle up off his scalp, its edges
-                    # down on it.)
-                    q = p + b * (u - 0.5) * w - dn * LIFT * 0.8 * (2 * u - 1) ** 2
-                    P.append(q); U.append(tile + u); V.append(1 - r / (rows - 1)); O.append(0.85 + 0.1 * (1 - (2 * u - 1) ** 2))
+                    # (Round across: its middle up off his scalp, down to it
+                    # at its edges - a plait lying on him; flat far off, two
+                    # points across, half way up it.)
+                    bulge = max(0.0, 1 - (2 * u - 1) ** 2) ** 0.6 if across > 2 else 0.5
+                    q = p + b * (u - 0.5) * w + dn * (base + HIGH * w * bulge)
+                    P.append(q); U.append(tile + u)
+                    # (Its picture the same way along it, whichever way it is
+                    # laid from its middle.)
+                    v = r / (rows - 1)
+                    V.append(v if fwd else 1 - v)
+                    # (Its sides down in the part, in the shade of it.)
+                    O.append(0.6 + 0.35 * bulge)
             cards.append(to_pts(np.array(P), U, V, O))
         return cards
     def build(lod):
-        rows, across = (4, 3) if lod == 0 else (3, 3) if lod == 1 else (3, 2)
+        rows, across = (4, 5) if lod == 0 else (4, 3) if lod == 1 else (4, 2)
         cards = []
-        for pth in paths:
-            # (A card its picture's length: twice as long as wide.)
-            cards += braid(pth, rows, across, WIDE * 2.0 * (1, 1.5, 2)[lod], lod)
+        for path, g, fwd in rows_:
+            # (Its edges so far off his scalp: the longer each piece of a
+            # card, the further its middle sinks toward him.)
+            cards += braid(path, g, fwd, rows, across, (1, 1.5, 2)[lod], FILL[lod], (0.6, 1.2, 1.8)[lod])
         return dict(rows=rows, across=across, cards=cards)
     lods(build)
 else:

@@ -14,7 +14,21 @@ const addDaysToSchedule = (
 		date?: string;
 	}[],
 	existingGames?: Game[],
+	// A level whose days are its own calendar's (the college level: a game's
+	// day is its college night, common/college.ts collegeDayOf): each game's
+	// day is its date's, and the row keeps no date, as that level's pages date
+	// a night by its own clock (collegeLevel/proDays.ts).
+	dayOf?: (date: string) => number,
 ): ScheduleGameWithoutKey[] => {
+	if (dayOf) {
+		return games.map(({ homeTid, awayTid, date }) => {
+			if (date === undefined) {
+				throw new Error("A game without its night");
+			}
+			return { homeTid, awayTid, day: dayOf(date) };
+		});
+	}
+
 	const dayTids = new Set<number>();
 	let prevDayAllStarGame = false;
 	let prevDayTradeDeadline = false;
