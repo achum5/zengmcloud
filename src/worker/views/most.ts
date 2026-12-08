@@ -29,9 +29,15 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import {
 	coarseRatingsAt,
 	proCollege,
+	onProSide,
 	proRatingsOnly,
 } from "../util/proCollege.ts";
-import { isSchoolTid, schoolTid, isCollegeTid } from "../../common/college.ts";
+import {
+	atLevel,
+	isSchoolTid,
+	schoolTid,
+	isCollegeTid,
+} from "../../common/college.ts";
 import { collegeCareers } from "../core/collegeLevel/career.ts";
 import { NUM_GAMES as COLLEGE_SEASON_GAMES } from "../core/collegeLevel/schedule.ts";
 
@@ -297,8 +303,12 @@ const getMostXPlayers = async ({
 			.iterate(
 				IDBKeyRange.bound([-Infinity], [g.get("season") - 1, Infinity]),
 			)) {
-			// (His pro ratings rows only, not his college seasons'.)
-			consider(proRatingsOnly(raw));
+			// The pro league's players only, with their pro rows: not one still
+			// at a school or done there without the pros (onProSide), and not
+			// a pro's college seasons.
+			if (onProSide(raw)) {
+				consider(atLevel(proRatingsOnly(raw), "pro"));
+			}
 		}
 	}
 

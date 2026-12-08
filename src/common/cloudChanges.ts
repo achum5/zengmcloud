@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1252,
+		date: "2026-12-08",
+		text: "Pro pages no longer count college players who never reached the pros (seniors who didn't make a draft class, players who quit school) as retired pros. The pro Season Summary's Retired Players, the Most lists like the Hall of Good, Draft Classes, Milestone Watch and a player's All-Time Ranks now have only the pro league's players, and a pro's college seasons no longer count toward his pro career there.",
+	},
+	{
 		n: 1251,
 		date: "2026-12-08",
 		text: "College: the college side's Power Rankings (KenPom with the real-names file) is now the pros' Power Rankings page with the college numbers as extra columns, and its season menu lists college seasons. The Top 25 and the Projected Bracket read schools the same way the pro pages read teams. Tools > Speed Log is just the log now: Copy log and Clear.",

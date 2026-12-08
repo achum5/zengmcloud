@@ -1,5 +1,6 @@
 import { PLAYER } from "../../common/constants.ts";
 import type { Player } from "../../common/types.ts";
+import { atLevel } from "../../common/college.ts";
 import { idb } from "../db/index.ts";
 import { player } from "../core/index.ts";
 import { g } from "./index.ts";
@@ -331,11 +332,13 @@ export const getSeasonReview = async (
 		user = { ...userTeam, result, best: bestPlayer };
 	}
 
-	// Who retired, the biggest careers first.
+	// Who retired, the biggest careers first: pro careers (retiredYear is the
+	// pro league's retirees; a pro's college seasons aren't counted).
 	const retiredRaw = await idb.merged.players.getAll({ retiredYear: season });
 	const retired: SeasonReview["retired"] = [];
 	for (const p of retiredRaw
 		.filter((p) => p.tid === PLAYER.RETIRED)
+		.map((p) => atLevel(p, "pro"))
 		.map((p) => ({ p, ws: ws(p.stats) }))
 		.filter(({ ws }) => ws >= 20)
 		.sort((a, b) => b.ws - a.ws)

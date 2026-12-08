@@ -12,6 +12,8 @@ import {
 } from "../util/processPlayersHallOfFame.ts";
 import { defineView } from "../util/defineView.ts";
 import { player } from "../core/index.ts";
+import { atLevel } from "../../common/college.ts";
+import { onProSide } from "../util/proCollege.ts";
 
 const playerValue = (p: Player) => {
 	let sum = 0;
@@ -53,7 +55,7 @@ export default defineView({
 			const mostRecentDraftYear =
 				g.get("phase") >= PHASE.DRAFT ? g.get("season") : g.get("season") - 1;
 
-			for await (const { value: p } of idb.league
+			for await (const { value: raw } of idb.league
 				.transaction("players")
 				.store.index("draft.year, retiredYear")
 				.iterate(
@@ -62,6 +64,12 @@ export default defineView({
 						[mostRecentDraftYear, Infinity],
 					),
 				)) {
+				// The pro league's players, with their pro rows: not the college
+				// level's (onProSide), and not a pro's college seasons.
+				if (!onProSide(raw)) {
+					continue;
+				}
+				const p = atLevel(raw, "pro");
 				const value = playerValue(p);
 
 				if (draftClass === undefined || p.draft.year !== draftClass.season) {

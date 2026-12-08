@@ -1,4 +1,4 @@
-import { isCollegeTid } from "../../common/college.ts";
+import { onProSide } from "./proCollege.ts";
 import { getContractSummary } from "../core/contract/index.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "./index.ts";
@@ -850,8 +850,9 @@ const getRecapPlayers = async (season: number, filter: RecapFilter) => {
 	const pool = playersAll
 		.filter((p: any) => {
 			// The college level's players aren't in the pro league: those still
-			// in school, and those who left it without reaching the draft.
-			if (isCollegeTid(p.tid) || p.school?.exit === "graduated") {
+			// in school, and those who left it without reaching the draft
+			// (graduated or quit).
+			if (!onProSide(p)) {
 				return false;
 			}
 			const prospect = isNextDraftClass(p, season);

@@ -211,7 +211,10 @@ const retiredRows = async () => {
 	if (retiredCache?.key !== key) {
 		const season = g.get("season");
 		const rows: CareerRow[] = [];
-		await idb.merged.players.forEach({ activeAndRetired: true }, (p) => {
+		// (The pro league's retirees, with their pro rows only: activeAndRetired
+		// leaves out the college level's players.)
+		await idb.merged.players.forEach({ activeAndRetired: true }, (pRaw) => {
+			const p = atLevel(pRaw, "pro");
 			if (p.tid === PLAYER.RETIRED && p.stats.length > 0) {
 				rows.push(careerRow(p, season));
 			}
@@ -230,6 +233,8 @@ export const loadRows = async () => {
 			Infinity,
 		])
 	)
+		// (A pro's college seasons aren't his pro career.)
+		.map((p) => atLevel(p, "pro"))
 		.filter((p) => p.stats.length > 0)
 		.map((p) => careerRow(p, season));
 

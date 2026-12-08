@@ -8,16 +8,20 @@ import { MergedStore, type Exclusive, type Query } from "./engine.ts";
 import { isSchoolTid } from "../../../common/college.ts";
 import { collegeYear0Range } from "../../core/collegeLevel/stats.ts";
 import { collegeLevelPlayers } from "../../core/collegeLevel/players.ts";
+import { onProSide } from "../../util/proCollege.ts";
 
 export type PlayersSelector = Exclusive<
 	| { pids: readonly number[] }
 	// number or [min, max]. Only works for players in the cache, so not retired players.
 	| { tid: number | [number, number] }
+	// The pro league's retirees that season. A college level's players whose
+	// careers ended at school (onProSide) never played pro, so they aren't.
 	| { retiredYear: number }
 	// withoutDeathYears: minus college players whose death year is already
 	// drawn (collegeLevel/deaths.ts), and without reading them.
 	| { retired: true; minDraftYear: number; withoutDeathYears?: true }
-	// All except draft prospects
+	// All except draft prospects, in the pro league: not at a school, and not
+	// done at the college level without reaching the pros (onProSide).
 	| { activeAndRetired: true }
 	// Everyone in the cache except retired players, which includes draft prospects
 	| { nonRetired: true }
@@ -230,7 +234,7 @@ class PlayersStore extends MergedStore<"players", PlayersSelector> {
 			const retiredYear = selector.retiredYear;
 			return {
 				fromDb: () => retiredYearFromDb(retiredYear),
-				matches: (p) => p.retiredYear === retiredYear,
+				matches: (p) => p.retiredYear === retiredYear && onProSide(p),
 			};
 		}
 
@@ -255,8 +259,8 @@ class PlayersStore extends MergedStore<"players", PlayersSelector> {
 						.store.index("tid")
 						.iterate(PLAYER.RETIRED),
 				matches: (p) =>
-					p.tid === PLAYER.RETIRED ||
-					(p.tid >= PLAYER.FREE_AGENT && !isSchoolTid(p.tid)),
+					(p.tid === PLAYER.RETIRED || p.tid >= PLAYER.FREE_AGENT) &&
+					onProSide(p),
 			};
 		}
 

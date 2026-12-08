@@ -25,6 +25,7 @@ import { g } from "../../util/index.ts";
 import Cache, { STORES } from "../Cache.ts";
 import { connectLeague, idb } from "../index.ts";
 import { collegeDeaths } from "../../core/collegeLevel/deaths.ts";
+import { onProSide } from "../../util/proCollege.ts";
 
 const SEASON = 2016;
 
@@ -402,9 +403,15 @@ describe("players selectors", () => {
 			if (Math.random() < 0.3) {
 				p.watch = 1;
 			}
-			// A college level's retiree, his death year drawn already.
+			// A college level's retiree, his death year drawn already: his career
+			// ended at school, or (a pro) he left it for the draft.
 			if (retired && Math.random() < 0.3) {
-				p.school = { sid: 0, year0: draftYear - 2, deathYear: SEASON + 5 };
+				p.school = {
+					sid: 0,
+					year0: draftYear - 2,
+					deathYear: SEASON + 5,
+					exit: Math.random() < 0.8 ? "graduated" : "draft",
+				};
 			}
 			return p;
 		};
@@ -450,14 +457,15 @@ describe("players selectors", () => {
 		for (const retiredYear of [SEASON - 12, SEASON - 5, SEASON, SEASON + 1]) {
 			assert.deepStrictEqual(
 				pids(await idb.merged.players.getAll({ retiredYear })),
-				expected((p) => p.retiredYear === retiredYear),
+				// (The pro league's: not the college level's own retirees.)
+				expected((p) => p.retiredYear === retiredYear && onProSide(p)),
 				`retiredYear ${retiredYear}`,
 			);
 		}
 
 		assert.deepStrictEqual(
 			pids(await idb.merged.players.getAll({ activeAndRetired: true })),
-			expected((p) => p.tid !== PLAYER.UNDRAFTED),
+			expected((p) => p.tid !== PLAYER.UNDRAFTED && onProSide(p)),
 		);
 
 		for (const activeSeason of [SEASON - 12, SEASON - 5, SEASON]) {
