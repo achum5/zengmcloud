@@ -328,6 +328,25 @@ export const rankedEfficiency = async (season: number) => {
 	return { preseason, teams };
 };
 
+// Each school's efficiency margin (by tid), the college standings' tiebreaker
+// after overall record (orderTeams' efficiencyMargin): this season's as it
+// stands, a past one's as saved when it ended.
+export const efficiencyMargins = async (season: number) => {
+	const margins = new Map<number, number>();
+	if (season === g.get("season")) {
+		for (const [tid, r] of (await collegeEfficiency(season)).ratings) {
+			margins.set(tid, r.o - r.d);
+		}
+	} else {
+		for (const ss of await getSchoolSeasons(season)) {
+			if (ss.eff) {
+				margins.set(ss.tid, ss.eff.o - ss.eff.d);
+			}
+		}
+	}
+	return margins;
+};
+
 // When the season ends: each school's final ratings on its row.
 export const saveFinalEfficiency = async (season: number) => {
 	const { ratings } = await collegeEfficiency(season);

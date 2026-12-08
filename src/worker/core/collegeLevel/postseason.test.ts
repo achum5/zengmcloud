@@ -1,6 +1,7 @@
 import { sidOfTid } from "../../../common/college.ts";
 import { assert, test } from "vitest";
-import { resetG } from "../../../test/helpers.ts";
+import { saveCollegeSchedule } from "../../../test/college/schedule.ts";
+import { resetCache, resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
 import { makeSchools } from "./setup.ts";
 import {
@@ -8,6 +9,7 @@ import {
 	bracketOrder,
 	ladderSlots,
 	makeEvents,
+	nextMatchups,
 	pickSecond24,
 	placeNational,
 	secondField,
@@ -15,7 +17,7 @@ import {
 import { builtInConfKey } from "./calendar.ts";
 import { collegePlayoffRow } from "../../../common/collegePlayoffSeries.ts";
 import type { BracketGame } from "../../../common/collegeTypes.ts";
-import { makeCollegeSchedule, NUM_GAMES } from "./schedule.ts";
+import { NUM_GAMES } from "./schedule.ts";
 import { collegeCalendar } from "./calendar.ts";
 
 test("bracket order: 1 v last, and the top two seeds meet only in the final", () => {
@@ -26,7 +28,7 @@ test("bracket order: 1 v last, and the top two seeds meet only in the final", ()
 	assert.isAtLeast(order16.indexOf(2), 8);
 });
 
-test("early-season events: 4 or 8 teams, nobody in two, no conference mates", () => {
+test("early-season events: 4 or 8 teams, nobody in two, no conference mates", async () => {
 	resetG();
 	const { confs, schools } = makeSchools();
 	g.setWithoutSavingToDB("collegeConfs", confs);
@@ -68,7 +70,9 @@ test("early-season events: 4 or 8 teams, nobody in two, no conference mates", ()
 
 	// The rest of the schedule makes up a full season around the event
 	// nights.
-	const schedule = makeCollegeSchedule(schools, 2026 * 100000, eventDays);
+	g.setWithoutSavingToDB("season", 2026);
+	await resetCache();
+	const schedule = await saveCollegeSchedule(schools, { eventDays });
 	const games = new Map<number, number>();
 	for (const game of schedule) {
 		for (const sid of [game.homeTid, game.awayTid].map(sidOfTid)) {
@@ -87,6 +91,37 @@ test("early-season events: 4 or 8 teams, nobody in two, no conference mates", ()
 		}
 	}
 	assert.isAtLeast(full, schools.length - 1);
+});
+
+test("next round as the pros' (BBGM's getNextRoundMatchups): bracket order, better seed first, byes past nobody, regions as conferences", async () => {
+	const t = (tid: number, seed: number) => ({ tid, cid: 0, seed, won: 0 });
+	const nobody = { tid: -1, cid: -1, seed: 0, won: 0 };
+	const pairs = (
+		list: Awaited<ReturnType<typeof nextMatchups>>,
+	): (number | undefined)[][] => list.map((m) => [m.home.tid, m.away?.tid]);
+	// A ladder: the 1 seed past a nobody place (a bye), 5 v 4 (4 first).
+	assert.deepEqual(
+		pairs(
+			await nextMatchups(
+				[t(1, 1), nobody, t(5, 5), t(4, 4), nobody, nobody],
+				false,
+			),
+		),
+		[
+			[1, undefined],
+			[4, 5],
+			[-1, undefined],
+		],
+	);
+	// The national semifinals: regions meet, the better seed first, two 1
+	// seeds the upper half's first.
+	assert.deepEqual(
+		pairs(await nextMatchups([t(10, 1), t(20, 1), t(30, 3), t(40, 2)], true)),
+		[
+			[10, 20],
+			[40, 30],
+		],
+	);
 });
 
 test("ladder brackets: top 4 straight to the quarterfinals", () => {

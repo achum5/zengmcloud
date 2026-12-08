@@ -17,6 +17,8 @@ import { getAutoRecapsForGids } from "../util/getDayGamesForRecap.ts";
 import getWinner from "../../common/getWinner.ts";
 import type { Game, PlayoffSeries } from "../../common/types.ts";
 import { seriesPlayerTables } from "./playoffSeriesTables.ts";
+import { isSchoolTid } from "../../common/college.ts";
+import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
 
 // ONE PLAYOFF SERIES (#/playoff_series/<season>/<team>/<opp>): the two teams,
 // where it stands, every game with its recap, the games still to come, who
@@ -142,7 +144,11 @@ export type SeriesTeamTotals = Sums & { tid: number; gp: number };
 
 export const branding = async (tid: number, season: number) => {
 	const teamSeason = await idb.merged.teamSeasons.getByTidSeason(tid, season);
-	const info = g.get("teamInfoCache")[tid];
+	// (A school's from its team row: its logo, which its seasons don't keep.)
+	const school = isSchoolTid(tid)
+		? await getTeamInfoBySeason(tid, season)
+		: undefined;
+	const info = school ?? g.get("teamInfoCache")[tid];
 	return {
 		abbrev: teamSeason?.abbrev ?? info?.abbrev ?? "",
 		region: teamSeason?.region ?? info?.region ?? "",
@@ -150,7 +156,7 @@ export const branding = async (tid: number, season: number) => {
 		imgURL: teamSeason?.imgURL ?? info?.imgURL,
 		imgURLSmall: teamSeason?.imgURLSmall ?? info?.imgURLSmall,
 		// (That season's, for a club that has since rebranded.)
-		colors: teamSeason?.colors,
+		colors: teamSeason?.colors ?? school?.colors,
 	};
 };
 

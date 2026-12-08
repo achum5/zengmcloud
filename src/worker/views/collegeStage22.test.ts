@@ -23,11 +23,10 @@ import {
 	doCollegeAwards,
 	updateCollegeAwards,
 } from "../core/collegeLevel/awards.ts";
-import { collegeEventText } from "../util/collegeEventText.ts";
 import history from "./history.ts";
 import editAwardWinners from "./editAwardWinners.ts";
 import milestoneWatch from "./milestoneWatch.ts";
-import { collegeLine } from "./comparePlayers.ts";
+import { getPlayer } from "./comparePlayers.ts";
 import draftTeamHistory from "./draftTeamHistory.ts";
 
 // College stage 22: award news, conference tournament MVPs, Edit Award
@@ -205,10 +204,10 @@ test("awards are news, as the pros' are", async () => {
 	await addSeason();
 	await doCollegeAwards(SEASON);
 	const events = (await idb.cache.events.getAll()).filter(
-		(e) => e.type === "collegeAward",
+		(e) => e.type === "award",
 	);
-	const poy = events.find(
-		(e: any) => e.college.award === "College Player of the Year",
+	const poy = events.find((e: any) =>
+		e.text.includes("College Player of the Year"),
 	)!;
 	const winner = awardOf((await idb.merged.awards.getCollege(SEASON))!, "POY")
 		.winner[0];
@@ -216,19 +215,16 @@ test("awards are news, as the pros' are", async () => {
 	assert.deepStrictEqual(poy.pids, [winner.pid]);
 	assert.deepStrictEqual(poy.tids, [winner.tid]);
 	assert.strictEqual(poy.score, 20);
-	const text = (await collegeEventText(poy as any))!;
+	const text = poy.text!;
 	assert.include(
 		text,
 		`A B${winner.pid}</a> (<a href="/l/0/roster/S${winner.pid % 4}_${winner.tid}/${SEASON}">S${winner.pid % 4}</a>) won the College Player of the Year award.`,
 	);
 
-	const team = events.find(
-		(e: any) => e.college.award === "First Team All-America",
+	const team = events.find((e: any) =>
+		e.text.includes("First Team All-America"),
 	)!;
-	assert.match(
-		(await collegeEventText(team as any))!,
-		/made the First Team All-America\./,
-	);
+	assert.match(team.text!, /made the First Team All-America\./);
 	// One for every award on the players' lists.
 	let numAwards = 0;
 	for (const p of await idb.cache.players.getAllWithSchools()) {
@@ -347,8 +343,7 @@ test("Edit Award Winners: players to pick from, and a new winner swapped in", as
 	// News for the new winners only.
 	const news = (await idb.cache.events.getAll()).filter(
 		(e: any) =>
-			e.type === "collegeAward" &&
-			e.college.award === "College Player of the Year",
+			e.type === "award" && e.text.includes("College Player of the Year"),
 	);
 	assert.deepStrictEqual(
 		news.map((e) => e.pids![0]),
@@ -408,14 +403,18 @@ test("Compare Players: a season's college line and the college career", async ()
 		21.5,
 	);
 
-	const season = await collegeLine(1, SEASON);
+	// (BBGM's player.format on his college lines.)
+	const pRaw = (await idb.merged.players.get(1))!;
+	const stats = ["gp", "pts", "trb", "fgp", "per"] as any;
+	const entry = await getPlayer(pRaw, SEASON, "college", stats);
+	const season = entry!.stats as any;
 	assert.strictEqual(season.gp, 10);
 	assert.strictEqual(season.pts, 20);
 	assert.strictEqual(season.trb, 6);
-	assert.strictEqual(season.tid, schoolTid(2));
 	assert.closeTo(season.per, 21.5, 1e-9);
 
-	const career = await collegeLine(1, "career");
+	const career = (await getPlayer(pRaw, "career", "college", stats))!
+		.stats as any;
 	assert.strictEqual(career.gp, 40);
 	assert.closeTo(career.pts, (10 * 30 + 20 * 10) / 40, 1e-9);
 	assert.closeTo(

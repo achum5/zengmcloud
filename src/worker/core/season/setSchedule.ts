@@ -8,6 +8,11 @@ import addDaysToSchedule from "./addDaysToSchedule.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { isFinals } from "./isFinals.ts";
 import { recomputeLocalUITeamOvrs } from "../../util/recomputeLocalUITeamOvrs.ts";
+import { collegeDayOf, collegeGidRange } from "../../../common/college.ts";
+import type {
+	CollegeScheduleGame,
+	CollegeScheduleRow,
+} from "../../../common/collegeTypes.ts";
 
 const makePlayoffsKey = (game: ScheduleGameWithoutKey) =>
 	JSON.stringify([game.homeTid, game.awayTid]);
@@ -23,7 +28,15 @@ const setSchedule = async (
 	tids: [number, number][],
 	// The night of each game, parallel to tids, on a calendar schedule.
 	dates?: (string | undefined)[],
+	// The college level's season (newCalendarSchedule's `college`): what
+	// else each game's row keeps, parallel to tids.
+	college?: CollegeScheduleRow[],
 ) => {
+	if (college) {
+		await setCollegeSchedule(tids, dates, college);
+		return;
+	}
+
 	const playoffs = g.get("phase") === PHASE.PLAYOFFS;
 
 	const oldPlayoffGames: Record<string, ScheduleGame> = {};
@@ -73,6 +86,35 @@ const setSchedule = async (
 	await idb.cache.schedule.addAll(schedule);
 
 	await recomputeLocalUITeamOvrs();
+};
+
+// The college level's rows of the store, in place of its last season's: kept
+// apart from the pros' (which aren't touched) by their gids, from the
+// season's first college one, each on its college night.
+const setCollegeSchedule = async (
+	tids: [number, number][],
+	dates: (string | undefined)[] | undefined,
+	college: CollegeScheduleRow[],
+) => {
+	const season = g.get("season");
+	await idb.cache.clearCollegeSchedule();
+	const schedule = addDaysToSchedule(
+		tids.map(([homeTid, awayTid], i) => ({
+			homeTid,
+			awayTid,
+			date: dates?.[i],
+		})),
+		undefined,
+		(date) => collegeDayOf(season, date),
+	);
+	const [firstGid] = collegeGidRange(season);
+	await idb.cache.schedule.addAll(
+		schedule.map((game, i): CollegeScheduleGame => ({
+			...game,
+			gid: firstGid + i,
+			...college[i]!,
+		})),
+	);
 };
 
 export default setSchedule;

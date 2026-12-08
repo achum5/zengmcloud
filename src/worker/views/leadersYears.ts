@@ -5,8 +5,6 @@ import { g } from "../util/index.ts";
 import { defineView } from "../util/defineView.ts";
 import { groupByUnique, range } from "../../common/utils.ts";
 import {
-	CollegeGamesPlayedCache,
-	collegeRequirementFactors,
 	GamesPlayedCache,
 	getCategoriesAndStats,
 	iterateAllPlayersWithStats,
@@ -105,12 +103,8 @@ export default defineView({
 
 			const leadersBySeason = groupByUnique(allLeaders, "season");
 
-			const gamesPlayedCache = inputs.college
-				? new CollegeGamesPlayedCache()
-				: new GamesPlayedCache();
-			const requirementFactors = inputs.college
-				? collegeRequirementFactors()
-				: getCategoryRequirementFactors();
+			const gamesPlayedCache = new GamesPlayedCache(level);
+			const requirementFactors = getCategoryRequirementFactors(level);
 			if (inputs.playoffs === "combined") {
 				await gamesPlayedCache.loadSeasons(seasons, false);
 				await gamesPlayedCache.loadSeasons(seasons, true);

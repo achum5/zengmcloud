@@ -302,7 +302,7 @@ const WatchList = ({
 
 	return (
 		<>
-			<MoreLinks type="playerNotes" page="watch_list" />
+			<MoreLinks type="playerNotes" page="watch_list" college={college} />
 			<Dropdown className="float-end my-1">
 				<Dropdown.Toggle
 					id="watch-list-other-reports"

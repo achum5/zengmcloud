@@ -1,8 +1,7 @@
 import { idb } from "../db/index.ts";
 import type { Game } from "../../common/types.ts";
 import { isAllStarGame } from "../../common/specialGames.ts";
-import { isSchoolTid, sidOfTid } from "../../common/college.ts";
-import { getSchoolGames } from "../core/collegeLevel/read.ts";
+import { isSchoolTid } from "../../common/college.ts";
 import { withGameRanks } from "../core/collegeLevel/ranks.ts";
 
 /**
@@ -34,14 +33,18 @@ export const getProcessedGames = async ({
 		maxGid = -1; // Load all games
 	}
 
-	// A school's (college games, saved as pro games).
+	// A school's (college games, saved as pro games). Newest first by day: an
+	// early-season event's later rounds are drawn, and numbered, after the
+	// schedule, so its games' gids aren't in the order they're played (and
+	// the new ones are the ones not loaded yet, whatever their gids).
 	if (isSchoolTid(tid)) {
+		const loaded = new Set(loadedGames.map((gm) => gm.gid));
 		// (Each side with its Top 25 rank going in.)
 		return withGameRanks(
-			(await getSchoolGames(sidOfTid(tid), season))
-				.filter((gm) => gm.gid > maxGid)
-				.sort((a, b) => b.gid - a.gid),
-		) as Game[];
+			(await idb.merged.games.getAll({ schoolTid: tid, season }))
+				.filter((gm) => !loaded.has(gm.gid))
+				.sort((a, b) => (b.day ?? 0) - (a.day ?? 0) || b.gid - a.gid),
+		);
 	}
 
 	// Only keep new games involving this team, rather than every game this season

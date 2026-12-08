@@ -32,6 +32,19 @@ const scoreOf = (at: number, left: number) =>
 // faces (each's points in the same turn, so the side it faces kept) in the
 // new order.
 export const facesInOrder = (tris: readonly number[]): number[] => {
+	const steps = facesInOrderSteps(tris);
+	for (;;) {
+		const r = steps.next();
+		if (r.done) {
+			return r.value;
+		}
+	}
+};
+// (The same a little at a time: each `next` another so many faces of it.)
+const ORDER_STEP = 2048;
+export function* facesInOrderSteps(
+	tris: readonly number[],
+): Generator<undefined, number[], undefined> {
 	const T = Math.floor(tris.length / 3);
 	if (T < 3) {
 		return tris.slice();
@@ -92,7 +105,11 @@ export const facesInOrder = (tris: readonly number[]): number[] => {
 		}
 	}
 	let scan = 0;
+	yield;
 	for (let n = 0; n < T; n++) {
+		if (n % ORDER_STEP === ORDER_STEP - 1) {
+			yield;
+		}
 		if (best < 0) {
 			while (out[scan]) {
 				scan += 1;
@@ -163,7 +180,7 @@ export const facesInOrder = (tris: readonly number[]): number[] => {
 		res[i * 3 + 2] = tris[t * 3 + 2]!;
 	}
 	return res;
-};
+}
 
 // How many points a face the card works out, faces in this order (a cache
 // of `size`, first in first out - what a phone's card is near enough).

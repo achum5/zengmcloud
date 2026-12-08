@@ -21,7 +21,7 @@ import { player } from "../core/index.ts";
 import teamStatsView from "./teamStats.ts";
 import playerStatsView from "./playerStats.ts";
 import leadersView from "./leaders.ts";
-import { collegeAdvStats } from "../core/collegeLevel/advStats.ts";
+import { advStats } from "../util/advStats.ts";
 import { newSchoolStatsRow } from "../core/collegeLevel/seasonRows.ts";
 import { collegeLinesOf } from "../core/collegeLevel/stats.ts";
 
@@ -299,7 +299,7 @@ test("team stats: the pro view reads schools' team stats rows", async () => {
 	assert.isDefined(adv.averages);
 });
 
-test("advanced stats: PER and the rest on college lines, by the pro math over 40 minute games", async () => {
+test("advanced stats: PER and the rest on college lines, by BBGM's advStats over 40 minute games", async () => {
 	// Two schools, ten games, five players each splitting everything evenly.
 	const totals: Record<string, number> = {
 		gp: 10,
@@ -350,7 +350,7 @@ test("advanced stats: PER and the rest on college lines, by the pro math over 40
 		players.push((await idb.cache.players.get(pid))!);
 	}
 
-	await collegeAdvStats(SEASON, players);
+	await advStats({ college: true });
 
 	for (const p of players) {
 		const ps: any = p.stats.at(-1);

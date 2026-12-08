@@ -108,7 +108,19 @@ export const formatPlayersWatchList = async (
 		}
 	}
 
-	return { players, stats };
+	// The college side: his School, NIL and Class (collegeWatchInfo).
+	const out: ((typeof players)[number] & { college?: CollegeWatchInfo })[] =
+		level === "college"
+			? players.map((p) => ({
+					...p,
+					college: collegeWatchInfo(
+						playersAll.find((raw) => raw.pid === p.pid)!,
+						p,
+					),
+				}))
+			: players;
+
+	return { players: out, stats };
 };
 
 // The college side's School, NIL and Class, where a pro has his Team,
@@ -170,7 +182,7 @@ export default defineView({
 			const playersAll = await idb.merged.players.getAll({ watch: true });
 
 			const college = inputs.playoffs === "college";
-			const { players: formatted, stats } = await formatPlayersWatchList(
+			const { players, stats } = await formatPlayersWatchList(
 				playersAll,
 				{
 					playoffs:
@@ -179,17 +191,6 @@ export default defineView({
 				},
 				college ? "college" : "pro",
 			);
-			const players: ((typeof formatted)[number] & {
-				college?: CollegeWatchInfo;
-			})[] = college
-				? formatted.map((p) => ({
-						...p,
-						college: collegeWatchInfo(
-							playersAll.find((raw) => raw.pid === p.pid)!,
-							p,
-						),
-					}))
-				: formatted;
 
 			return {
 				college,

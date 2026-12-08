@@ -60,7 +60,7 @@ export default defineView({
 					: undefined;
 
 			// A school's page, or every school's: the college level's moves
-			// (collegeLevel/events.ts), which no team's page lists.
+			// (common/college.ts isCollegeEvent), which no team's page lists.
 			const college =
 				inputs.team === "college" ||
 				inputs.team === "college_watch" ||
@@ -86,21 +86,15 @@ export default defineView({
 				}
 
 				if (inputs.eventType === "all") {
-					if (college) {
-						// (Award, feat and Hall of Fame news is for the News Feed.)
-						return (
-							event.type !== "collegeAward" &&
-							event.type !== "collegeFeat" &&
-							event.type !== "collegeHallOfFame"
-						);
-					}
 					return (
 						event.type === "reSigned" ||
 						event.type === "release" ||
 						event.type === "trade" ||
 						event.type === "freeAgent" ||
 						event.type === "draft" ||
-						event.type === "contract"
+						event.type === "contract" ||
+						// (A school's conference move, the college level's.)
+						event.type === "collegeRealign"
 					);
 				}
 

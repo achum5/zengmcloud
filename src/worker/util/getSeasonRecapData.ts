@@ -1,3 +1,4 @@
+import { isCollegeEvent } from "../../common/college.ts";
 import { getContractAmount } from "../../common/contracts.ts";
 import { idb } from "../db/index.ts";
 import { legacyAwardsWithNames } from "./legacyAwards.ts";
@@ -325,7 +326,9 @@ const gatherMoves = async (
 	) => {
 		const events = await idb.merged.events.getAll({ season: eventSeason });
 		for (const event of events) {
-			if (!TRANSACTION_EVENT_TYPES.has(event.type)) {
+			// (Not the college level's moves: its schools' signings and draft
+			// news.)
+			if (!TRANSACTION_EVENT_TYPES.has(event.type) || isCollegeEvent(event)) {
 				continue;
 			}
 			// Offseason bucket wants only offseason-phase events of year S-1;

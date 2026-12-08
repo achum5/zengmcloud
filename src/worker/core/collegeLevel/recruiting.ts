@@ -7,13 +7,15 @@ import {
 	schoolScoutingEffect,
 } from "../../../common/collegeBudget.ts";
 import { schoolLevelLastThree } from "./budget.ts";
-import { logSigned } from "./events.ts";
+import { userSchoolTids } from "./shownSchool.ts";
+import { formatEventText } from "../../util/formatEventText.ts";
 import { nilBudgetOf } from "./athleticDirector.ts";
 import {
 	COLLEGE_SEASONS,
 	homeState,
 	sameRegion,
 	isCollegeTid,
+	schoolTid,
 } from "../../../common/college.ts";
 import { PHASE, PLAYER } from "../../../common/constants.ts";
 import {
@@ -30,9 +32,15 @@ import type { Player, PlayerWithoutKey } from "../../../common/types.ts";
 import { realGauss } from "../../../common/random.ts";
 import { last } from "../../../common/utils.ts";
 import { idb } from "../../db/index.ts";
-import { g, helpers } from "../../util/index.ts";
+import { g, helpers, logEvent } from "../../util/index.ts";
 import { league, player } from "../index.ts";
-import { askForRank, cpuNilShare, starsForRank } from "../college/util.ts";
+import { cpuNilShare, starsForRank } from "../college/util.ts";
+import {
+	nilPaidAt,
+	nilPayShare,
+	recruitNilValue,
+} from "../../../common/collegeNil.ts";
+import { nilScale } from "./nilMoney.ts";
 import { gamma } from "../college/profile.ts";
 import {
 	calibrateClass,
@@ -172,6 +180,21 @@ export const fitFor = (
 const coachedEntry = (rec: Recruit, sid: number, school?: SchoolCtx) =>
 	school?.coached ? (rec.coached?.[sid] ?? { effort: 0, scout: 0 }) : undefined;
 
+// A coached school's NIL offer, as the share of his ask a computer school
+// pays counts (cpuNilShare): an offer of what a program its size pays him
+// (nilPaidAt) counts as much as a computer school its size's, more or less
+// in proportion, up to 1.25.
+export const offerShare = (offer: number, ask: number, prestige: number) =>
+	Math.min(
+		1.25,
+		(cpuNilShare(prestige) * offer) / Math.max(1, ask * nilPayShare(prestige)),
+	);
+
+// His ask of a program of this prestige (what one its size pays him): the
+// figure a coach sees and offers against.
+export const askAt = (rec: Pick<Recruit, "ask">, prestige: number) =>
+	Math.max(5, nilPaidAt(rec.ask, prestige));
+
 export const interestIn = (
 	rec: Recruit,
 	suitor: RecruitSuitor,
@@ -185,11 +208,7 @@ export const interestIn = (
 		const work = collegeWork();
 		x += work * effortInterest(c.effort);
 		if (c.offer !== undefined) {
-			x +=
-				work *
-				rec.wants.nil *
-				40 *
-				Math.min(1.25, c.offer / Math.max(1, rec.ask));
+			x += work * rec.wants.nil * 40 * offerShare(c.offer, rec.ask, prestige);
 		}
 		if (c.visitWeek !== undefined && c.visitWeek <= week) {
 			x += work * (6 + (8 * (school?.facilities ?? 50)) / 100);
@@ -275,7 +294,7 @@ export const interestParts = (
 					work *
 					rec.wants.nil *
 					40 *
-					Math.min(1.25, entry.offer / Math.max(1, rec.ask)),
+					offerShare(entry.offer, rec.ask, school.prestige),
 			});
 		}
 		if (entry.visitWeek !== undefined && entry.visitWeek <= week) {
@@ -537,7 +556,7 @@ export const startRecruitingClass = async () => {
 	const withOpen = ctxList.filter((s) => s.open > 0);
 	const prestiges = ctxList.map((s) => s.prestige).sort((a, b) => a - b);
 	const lowPrestige = prestiges[Math.floor(prestiges.length * 0.15)] ?? 20;
-	const nilScale = g.get("collegeNilScale");
+	const scale = nilScale();
 
 	for (const [i, p] of ranked.entries()) {
 		const rank = i + 1;
@@ -565,7 +584,10 @@ export const startRecruitingClass = async () => {
 			rank,
 			stars,
 			wants,
-			ask: Math.max(1, Math.round(askForRank(stars, rank) * nilScale)),
+			ask: Math.max(
+				1,
+				Math.round(recruitNilValue(rank, ranked.length) * scale),
+			),
 			fuzz: Math.round(helpers.bound(realGauss(0, 4), -10, 10) * 10) / 10,
 			ready: Math.round(
 				helpers.bound(realGauss(READY_MEAN[stars]!, 5), -3, LAST_WEEK),
@@ -1044,10 +1066,11 @@ export const rosterCounts = async (
 	return roster;
 };
 
-// NIL a year a computer school pays him: a share of his ask, more at the
-// big programs.
+// NIL a year a computer school pays him: his ask times its money
+// (common/collegeNil.ts nilPayShare: about 0.6 at a mid-major, 1.7 at the
+// top).
 export const cpuNil = (rec: Recruit, prestige: number) =>
-	Math.round((rec.ask * cpuNilShare(prestige)) / 5) * 5;
+	nilPaidAt(rec.ask, prestige);
 
 // NIL a school has left in its yearly budget (thousands): the budget less
 // what its players are down for and the offers it has out.
@@ -1108,7 +1131,52 @@ export const signRecruit = async (
 	// his freshman season starts.
 	placeCollegePlayer(p);
 	await idb.cache.players.put(p);
-	await logSigned(p, sid, rec.transfer?.fromSid);
+
+	// The signing, as a pro free agent's: a "freeAgent" event kept without
+	// its text (util/collegeEventText.ts schoolSigningText writes it), with
+	// a heads-up for his school's people. A transfer's school before is its
+	// second tid. The best players are big news.
+	const stars = rec.transfer ? undefined : (rec.stars ?? 0);
+	const event = {
+		type: "freeAgent" as const,
+		pids: [p.pid] as [number],
+		tids: (rec.transfer
+			? [schoolTid(sid), schoolTid(rec.transfer.fromSid)]
+			: [schoolTid(sid)]) as [number] | [number, number],
+		score:
+			stars !== undefined
+				? stars >= 5
+					? 20
+					: stars >= 4
+						? 10
+						: 0
+				: p.value >= 60
+					? 20
+					: p.value >= 50
+						? 10
+						: 0,
+		college: {
+			pos: p.ratings.at(-1)?.pos ?? "",
+			...(stars !== undefined ? { stars } : {}),
+			...(nil ? { nil } : {}),
+		},
+	};
+	const eid = await logEvent({ ...event, showNotification: false });
+	const mine = userSchoolTids();
+	if (event.tids.some((tid) => mine.has(tid))) {
+		await logEvent({
+			type: "freeAgent",
+			text: await formatEventText({
+				...event,
+				eid,
+				season: g.get("season"),
+			}),
+			showNotification: true,
+			saveToDb: false,
+			pids: event.pids,
+			tids: event.tids,
+		});
+	}
 };
 
 // The high school seniors who didn't sign on signing day, once the transfer
@@ -1213,7 +1281,8 @@ export type SchoolRecruitAction =
 	| { type: "auto"; auto: boolean };
 
 // NIL for a recruiting class, thousands: a share of the school's yearly NIL
-// money (athleticDirector.ts nilBudgetOf, about $0.9M to $12M).
+// money (athleticDirector.ts nilBudgetOf, about $1M to $21M at the
+// default salary cap).
 export const classNilBudget = (s: Pick<School, "prestige" | "adGrades">) =>
 	Math.round((nilBudgetOf(s) * 0.3) / 10) * 10;
 
@@ -1288,6 +1357,12 @@ export const schoolRecruitAction = async (
 		// userTid does.
 		const start = g.get("season") + (g.get("phase") >= PHASE.PLAYOFFS ? 1 : 0);
 		const history = getUserSidHistory();
+		// Following a school given up the same season: its row goes, so
+		// it's kept on the follow row, his to go back to (carousel.ts
+		// lastCoachedSid).
+		const replaced = history.find((row) => row.start === start);
+		const left =
+			action.sid === undefined ? (mine ?? replaced?.left) : undefined;
 		await league.setGameAttributes({
 			collegeUserSids: [...sids],
 			userSid: action.sid,
@@ -1295,7 +1370,9 @@ export const schoolRecruitAction = async (
 			followSid: action.sid ?? mine ?? g.get("followSid"),
 			userSidHistory: [
 				...history.filter((row) => row.start < start),
-				{ start, sid: action.sid },
+				left === undefined
+					? { start, sid: action.sid }
+					: { start, sid: action.sid, left },
 			],
 		});
 		if (action.sid !== undefined) {

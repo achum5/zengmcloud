@@ -9,7 +9,7 @@ import { useLeagueWord } from "../hooks/useLeagueWord.ts";
 import { helpers } from "../util/helpers.ts";
 import useClickable from "../hooks/useClickable.tsx";
 import type { ByConf, Col, TeamSeason, View } from "../../common/types.ts";
-import { TIEBREAKERS } from "../../common/constants.ts";
+import { TIEBREAKER_NAMES } from "../../common/constants.ts";
 import { TeamMovOrDiff, teamMovOrDiffStat } from "../components/MovOrDiff.tsx";
 import { ResponsiveTableWrapper } from "../components/ResponsiveTableWrapper.tsx";
 import { getCol } from "../../common/getCol.ts";
@@ -133,14 +133,12 @@ const GroupStandingsRow = ({
 	showTiebreakers,
 	t,
 	userTid,
-	college,
 }: Pick<View<"standings">, "season" | "showTiebreakers"> & {
 	cols: StandingsCol[];
 	maxRank: number;
 	separator: boolean;
 	t: StandingsTeam;
 	userTid: number;
-	college: boolean;
 }) => {
 	const { clicked, toggleClicked } = useClickable();
 
@@ -171,11 +169,11 @@ const GroupStandingsRow = ({
 					{value(t)}
 				</td>
 			))}
-			{college ? null : (
-				<td>
-					{showTiebreakers && t.tiebreaker ? TIEBREAKERS[t.tiebreaker] : null}
-				</td>
-			)}
+			<td>
+				{showTiebreakers && t.tiebreaker
+					? TIEBREAKER_NAMES[t.tiebreaker]
+					: null}
+			</td>
 		</tr>
 	);
 };
@@ -215,8 +213,8 @@ const getStandingsCols = ({
 	View<"standings">,
 	"otl" | "pointsFormula" | "ties" | "type" | "usePts"
 >) => {
-	// The college level: games back in conference play, and nothing about
-	// divisions, lines or tiebreakers.
+	// The college level: games back in conference play, no divisions (each
+	// conference is its own), no lines or >.500 (they'd read every box score).
 	const college = (type as string) === "college";
 
 	const cols: (StandingsCol | false)[] = [
@@ -263,7 +261,7 @@ const getStandingsCols = ({
 			value: (t) => <TeamMovOrDiff stats={t.stats} />,
 		},
 		{ col: getCol("Streak"), value: (t) => t.seasonAttrs.streak },
-		!college && { col: getCol("L10"), value: (t) => t.seasonAttrs.lastTen },
+		{ col: getCol("L10"), value: (t) => t.seasonAttrs.lastTen },
 		!college && {
 			col: {
 				title: ">.500",
@@ -280,7 +278,7 @@ const getStandingsCols = ({
 			},
 			value: (t) => t.ats,
 		},
-		!college && {
+		{
 			col: {
 				title: "SOS",
 				desc: "Strength of remaining schedule: the average winning percentage of the opponents still to play, weighted by how often each is played. Higher is harder.",
@@ -345,14 +343,13 @@ const GroupStandings = ({
 						{cols.map(({ col }) => (
 							<ColHeader key={col.title} col={col} />
 						))}
-						{college ? null : <th style={{ minWidth: 191 }}>Tiebreaker</th>}
+						<th style={{ minWidth: 191 }}>Tiebreaker</th>
 					</tr>
 				</thead>
 				<tbody>
 					{teams.map((t, i) => (
 						<GroupStandingsRow
 							key={t.tid}
-							college={college}
 							cols={cols}
 							maxRank={maxRank}
 							t={t}
@@ -492,12 +489,16 @@ const Standings = ({
 	ties,
 	otl,
 	type,
+	userSchoolTid,
 	usePts,
 }: View<"standings">) => {
-	const { collegeLevel, userTid } = useLocal(["collegeLevel", "userTid"]);
+	const local = useLocal(["collegeLevel", "userTid"]);
+	const { collegeLevel } = local;
 	// College standings are a page per conference: the one asked for, else
 	// the school being looked at's (the coached or followed one).
 	const college = (type as string) === "college";
+	// (A school's page: the school coached or followed.)
+	const userTid = college ? (userSchoolTid ?? -1) : local.userTid;
 	const collegeTeamTid = useCollegeTeamTid();
 	let shownConf = 0;
 	if (college) {
@@ -662,7 +663,21 @@ const Standings = ({
 		}));
 	}
 
-	const footer = (
+	const tiebreakerList = (
+		<>
+			<p>Tiebreakers for the {season} season:</p>
+			<ol>
+				{tiebreakers.map((key) => (
+					<li key={key}>{TIEBREAKER_NAMES[key]}</li>
+				))}
+			</ol>
+		</>
+	);
+
+	// (Schools: no clinching, and no other levels to switch to.)
+	const footer = college ? (
+		<div style={{ maxWidth: 400 }}>{tiebreakerList}</div>
+	) : (
 		<>
 			<div className="float-md-start">
 				z - clinched {playoffsByConf ? "a" : "the"} #1 seed
@@ -684,12 +699,7 @@ const Standings = ({
 				o - eliminated from playoff contention
 			</div>
 			<div className="float-md-end mt-3 mt-md-0" style={{ maxWidth: 400 }}>
-				<p>Tiebreakers for the {season} season:</p>
-				<ol>
-					{tiebreakers.map((key) => (
-						<li key={key}>{TIEBREAKERS[key]}</li>
-					))}
-				</ol>
+				{tiebreakerList}
 				<p>
 					The value shown in the "Tiebreaker" column above means "reason this
 					team is ahead of all the tied teams below it, for this level of
@@ -723,9 +733,7 @@ const Standings = ({
 					userTid={userTid}
 				/>
 			))}
-			{i === groups.length - 1 && (type as string) !== "college"
-				? footer
-				: null}
+			{i === groups.length - 1 ? footer : null}
 		</Fragment>
 	));
 

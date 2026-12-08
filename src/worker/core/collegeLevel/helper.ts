@@ -2,7 +2,7 @@ import type {
 	CollegeScheduleGame,
 	SchoolSeason,
 } from "../../../common/collegeTypes.ts";
-import { sidOfTid } from "../../../common/college.ts";
+import { isSchoolTid, sidOfTid } from "../../../common/college.ts";
 import { g } from "../../util/index.ts";
 import { promiseWorker } from "../../util/promiseWorker.ts";
 import {
@@ -170,6 +170,14 @@ export const forgetSchoolAhead = (sid: number) => {
 	}
 };
 
+// The same for any team's lineup change, from BBGM's own roster and rotation
+// steps (api): nothing to do for a pro team.
+export const lineupChanged = (tid: number) => {
+	if (isSchoolTid(tid)) {
+		forgetSchoolAhead(sidOfTid(tid));
+	}
+};
+
 // g as the sim reads it with the college rules in, but only what can be
 // copied (no functions).
 const collegeAttrs = () =>
@@ -225,7 +233,7 @@ export const sendAhead = async (
 		sids.add(sidOfTid(game.awayTid));
 	}
 	const schoolSeasons = await schoolSeasonsOf(sids);
-	const loaded = await loadSchools(toSend, undefined, schoolSeasons);
+	const loaded = await loadSchools(toSend);
 	// (The nights' recap video's with every play kept - recapReels.ts - and
 	// Auto-Save Replays' - replays.ts.)
 	const reels = collegeReelPicks(games);

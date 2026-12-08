@@ -24,6 +24,7 @@ import {
 	isSchoolTid,
 	rowOfCollegeAwards,
 	sidOfTid,
+	upgradeLegacyCollegeEvent,
 } from "../../../common/college.ts";
 import {
 	isLegacySchool,
@@ -687,6 +688,8 @@ const getSaveToDB = ({
 
 		if (key === "events" && keptKeys.has("events")) {
 			extraFromStream.hasEvents = true;
+			// (An older build's college news, on BBGM's types now.)
+			upgradeLegacyCollegeEvent(value);
 		}
 
 		if (key === LEGACY_SCHOOL_SEASONS) {

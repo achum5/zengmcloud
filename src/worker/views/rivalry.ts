@@ -7,15 +7,12 @@ import { getLiveGate, unplaySeries } from "../util/liveGameGate.ts";
 import getWinner from "../../common/getWinner.ts";
 import type { Game } from "../../common/types.ts";
 import { branding, findSeries, roundLabel } from "./playoffSeries.ts";
-import { isSchoolTid, sidOfTid } from "../../common/college.ts";
-import { schoolLogo } from "../../common/collegeLogo.ts";
-import type { CollegePlayoffSeries } from "../../common/collegePlayoffSeries.ts";
+import { isSchoolTid } from "../../common/college.ts";
 import {
-	collegeMeeting,
-	missingCollegeMeetings,
-	type CollegeMeeting,
-} from "../core/collegeLevel/rivalryMeetings.ts";
-import { getSchoolGames } from "../core/collegeLevel/read.ts";
+	collegeTourneyPageOfRow,
+	type CollegePlayoffSeries,
+} from "../../common/collegePlayoffSeries.ts";
+import { collegeRoundName } from "../../common/collegeTourneyNames.ts";
 
 // TWO TEAMS, ALL TIME (#/rivalry/<team>/<opp>): the regular season record
 // between them, season by season, every time they met in the playoffs, and
@@ -25,9 +22,9 @@ import { getSchoolGames } from "../core/collegeLevel/read.ts";
 // the games themselves only as far back as the box scores are kept. A game
 // still being played live hasn't happened yet here (liveGameGate.ts).
 //
-// Two schools the same way: their head-to-head is in the same table, and
-// their postseason meetings are bracket games
-// (collegeLevel/rivalryMeetings.ts).
+// Two schools the same way: their head-to-head is in the same table, their
+// postseason meetings in their tournaments' rows of the same playoff series
+// store (each game a series of one), their games in the same games store.
 
 const processInputs = (params: RouteParams<"rivalry">) => {
 	// (Two schools too, on the college level.)
@@ -62,6 +59,11 @@ export type RivalryMeeting = {
 	lost: number;
 	abbrevs: Record<number, string>;
 	imgURLs: Record<number, string | undefined>;
+	// A college meeting is one game: its box score, its score (the first
+	// team's then the other's), and its tournament's page.
+	gid?: number;
+	pts?: [number, number];
+	page?: string;
 };
 
 export default defineView({
@@ -101,59 +103,24 @@ export default defineView({
 			return tids.includes(tid) && tids.includes(opp);
 		};
 
+		// (A school's from its team row: branding.)
 		const teamInfo = async (t: number) => {
-			if (college) {
-				const s = await idb.cache.schools.get(sidOfTid(t));
-				return {
-					tid: t,
-					abbrev: s?.abbrev ?? "",
-					region: s?.region ?? "",
-					name: s?.name ?? "",
-					imgURL: s ? schoolLogo(s) : undefined,
-					imgURLSmall: undefined as string | undefined,
-					colors: s?.colors ?? [],
-				};
-			}
-			const teamSeason = await idb.merged.teamSeasons.getByTidSeason(
-				t,
-				currentSeason,
-			);
-			const info = g.get("teamInfoCache")[t];
-			return {
-				tid: t,
-				abbrev: teamSeason?.abbrev ?? info?.abbrev ?? "",
-				region: teamSeason?.region ?? info?.region ?? "",
-				name: teamSeason?.name ?? info?.name ?? "",
-				imgURL: teamSeason?.imgURL ?? info?.imgURL,
-				imgURLSmall: teamSeason?.imgURLSmall ?? info?.imgURLSmall,
-				colors: teamSeason?.colors ?? [],
-			};
+			const info = await branding(t, currentSeason);
+			return { tid: t, ...info, colors: info.colors ?? [] };
 		};
 		const teams = [await teamInfo(tid), await teamInfo(opp)] as const;
 
 		// Every time they met in the playoffs. (Two schools: in their
-		// tournaments, rows of the same store - collegeLevel/rivalryMeetings.ts.)
-		const meetings: CollegeMeeting[] = [];
-		const abbrevs = { [tid]: teams[0].abbrev, [opp]: teams[1].abbrev };
-		const imgURLs = { [tid]: teams[0].imgURL, [opp]: teams[1].imgURL };
+		// tournaments' rows, kept under their own keys - the season is
+		// row.college's - each game a series of one.)
+		const meetings: RivalryMeeting[] = [];
 		for (const row of college
 			? await idb.merged.playoffSeries.getAllCollege()
 			: await idb.merged.playoffSeries.getAll()) {
-			if (row.college) {
-				const meeting = await collegeMeeting(
-					row as CollegePlayoffSeries,
-					tid,
-					opp,
-					abbrevs,
-					imgURLs,
-				);
-				if (meeting) {
-					meetings.push(meeting);
-				}
-				continue;
-			}
+			const collegeRow = (row as Partial<CollegePlayoffSeries>).college;
+			const season = collegeRow?.season ?? row.season;
 			const series =
-				row.season === currentSeason
+				season === currentSeason
 					? unplaySeries(row.series, gate.games.values())
 					: row.series;
 			const hit = findSeries(series, tid, opp);
@@ -162,28 +129,34 @@ export default defineView({
 			}
 			const h = hit.matchup.home;
 			const a = hit.matchup.away!;
-			if (h.won + a.won === 0 && row.season === currentSeason) {
+			if (h.won + a.won === 0 && season === currentSeason) {
 				// (Not under way yet: the series page has it.)
 				continue;
 			}
-			const toWin = helpers.numGamesToWinRound(hit.round, row.season);
+			const toWin = collegeRow
+				? 1
+				: helpers.numGamesToWinRound(hit.round, row.season);
 			const winner = h.won >= toWin ? h : a.won >= toWin ? a : undefined;
 			const mine = h.tid === tid ? h : a;
 			const theirs = mine === h ? a : h;
 			const [bh, ba] = [
-				await branding(h.tid, row.season),
-				await branding(a.tid, row.season),
+				await branding(h.tid, season),
+				await branding(a.tid, season),
 			];
 			meetings.push({
-				season: row.season,
+				season,
 				round: hit.round,
-				finals: hit.round === series.length - 1,
-				label: await roundLabel(
-					row.season,
-					hit.round,
-					series.length,
-					h.cid === a.cid ? h.cid : undefined,
-				),
+				finals:
+					hit.round === series.length - 1 &&
+					(!collegeRow || collegeRow.kind === "ncaa"),
+				label: collegeRow
+					? `${collegeRow.name}, ${collegeRoundName(collegeRow.kind, series.length - 1 - hit.round, series.length, g.get("collegeTourneyNames"))}`
+					: await roundLabel(
+							row.season,
+							hit.round,
+							series.length,
+							h.cid === a.cid ? h.cid : undefined,
+						),
 				winnerTid: winner?.tid,
 				won: mine.won,
 				lost: theirs.won,
@@ -192,17 +165,20 @@ export default defineView({
 					[h.tid]: bh.imgURLSmall ?? bh.imgURL,
 					[a.tid]: ba.imgURLSmall ?? ba.imgURL,
 				},
+				...(collegeRow
+					? {
+							gid: hit.matchup.gids?.[0],
+							pts:
+								mine.pts !== undefined && theirs.pts !== undefined
+									? ([mine.pts, theirs.pts] as [number, number])
+									: undefined,
+							page: collegeTourneyPageOfRow(row as CollegePlayoffSeries),
+						}
+					: {}),
 			});
 		}
-		if (college) {
-			meetings.push(
-				...(await missingCollegeMeetings(tid, opp, meetings, abbrevs, imgURLs)),
-			);
-			// Latest first, round by round.
-			meetings.sort((x, y) => y.season - x.season || y.round - x.round);
-		} else {
-			meetings.sort((x, y) => y.season - x.season);
-		}
+		// Latest first, round by round.
+		meetings.sort((x, y) => y.season - x.season || y.round - x.round);
 
 		// The regular season, season by season, from the first team's side.
 		const lo = Math.min(tid, opp);
@@ -285,13 +261,12 @@ export default defineView({
 			season > currentSeason - RECENT_SEASONS && recent.length < RECENT_GAMES;
 			season--
 		) {
-			// (A school's: the college games, kept by school.)
-			const games = college
-				? (await getSchoolGames(sidOfTid(tid), season)).filter(between)
-				: await idb.merged.games.getAll(
-						{ season },
-						{ filter: (game) => between(game) && !gate.hidden.has(game.gid) },
-					);
+			// (Schools': the first school's college games that season, in the
+			// same store.)
+			const games = await idb.merged.games.getAll(
+				college ? { schoolTid: tid, season } : { season },
+				{ filter: (game) => between(game) && !gate.hidden.has(game.gid) },
+			);
 			games.sort((x, y) => (y.day ?? 0) - (x.day ?? 0) || y.gid - x.gid);
 			recent.push(...games);
 		}

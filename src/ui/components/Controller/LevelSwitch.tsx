@@ -74,7 +74,6 @@ const NEUTRAL_PAGES = new Set([
 	"keyboardShortcuts",
 	"message",
 	"multiplayerSync",
-	"notes",
 	"settings",
 ]);
 
@@ -91,8 +90,8 @@ const playerPageSide = (data: Record<string, unknown>): Side | undefined => {
 	if (isCollegeTid(tid)) {
 		return "college";
 	}
-	const collegeRows = (data.college as { rows?: unknown[] } | undefined)?.rows
-		?.length;
+	const collegeRows = (data.collegeCareer as { stats?: unknown[] } | undefined)
+		?.stats?.length;
 	if (!collegeRows) {
 		return "pro";
 	}
@@ -537,8 +536,8 @@ export const LevelSwitch = () => {
 		if (
 			idLoaded === "player" &&
 			pid !== undefined &&
-			((data.college as { rows?: unknown[] } | undefined)?.rows?.length ?? 0) >
-				0 &&
+			((data.collegeCareer as { stats?: unknown[] } | undefined)?.stats
+				?.length ?? 0) > 0 &&
 			!isCollegeTid((data.player as { tid: number }).tid)
 		) {
 			switchTo(
@@ -567,10 +566,7 @@ export const LevelSwitch = () => {
 		// season of each.
 		if (idLoaded === "playerGameLog") {
 			const pid = (data.player as { pid?: number } | undefined)?.pid;
-			const seasons = (
-				toCollege ? data.collegeSeasons : data.seasonsWithStats
-			) as number[] | undefined;
-			const newest = seasons?.[0];
+			const newest = data.otherSideSeason as number | undefined;
 			if (pid !== undefined && newest !== undefined) {
 				switchTo(
 					helpers.leagueUrl(
@@ -639,6 +635,15 @@ export const LevelSwitch = () => {
 				toCollege
 					? ["head2head_all", "all", "combined", "college"]
 					: ["head2head_all"],
+			);
+		}
+		// Notes: the same kind of notes on the other side (no draft picks on
+		// the college side).
+		if (idLoaded === "notes" && typeof data.type === "string") {
+			const type =
+				toCollege && data.type === "draftPick" ? "player" : data.type;
+			frivolityUrl = helpers.leagueUrl(
+				toCollege ? ["notes", type, "college"] : ["notes", type],
 			);
 		}
 		if (frivolityUrl) {

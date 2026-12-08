@@ -35,7 +35,19 @@ export const unfilter = (
 	px = 4,
 ): Uint8Array => {
 	const out = new Uint8Array(rows * rowBytes);
-	for (let y = 0; y < rows; y++) {
+	unfilterRows(raw, out, 0, rows, rowBytes, px);
+	return out;
+};
+// (Rows y0 to y1 of them, those before already done.)
+const unfilterRows = (
+	raw: Uint8Array,
+	out: Uint8Array,
+	y0: number,
+	y1: number,
+	rowBytes: number,
+	px: number,
+) => {
+	for (let y = y0; y < y1; y++) {
 		const kind = raw[y * (rowBytes + 1)]!;
 		const from = y * (rowBytes + 1) + 1;
 		const at = y * rowBytes;
@@ -61,8 +73,11 @@ export const unfilter = (
 			out[at + i] = (x + pred) & 0xff;
 		}
 	}
-	return out;
 };
+// (So many rows a task, the page's frames drawn between: all of them at
+// once, most of a frame on a phone - under the lead-in's open, its balls
+// moving.)
+const UNFILTER_ROWS = 128;
 
 export const parseBallMap = async (buf: ArrayBuffer): Promise<Uint8Array> => {
 	const head = new DataView(buf, 0, 8);
@@ -77,7 +92,15 @@ export const parseBallMap = async (buf: ArrayBuffer): Promise<Uint8Array> => {
 		throw new Error("ball map: not one");
 	}
 	const raw = await inflate(buf.slice(8));
-	return unfilter(raw, 6 * n, n * 4);
+	const rows = 6 * n;
+	const out = new Uint8Array(rows * n * 4);
+	for (let y = 0; y < rows; y += UNFILTER_ROWS) {
+		if (y > 0) {
+			await new Promise((resolve) => setTimeout(resolve, 0));
+		}
+		unfilterRows(raw, out, y, Math.min(rows, y + UNFILTER_ROWS), n * 4, 4);
+	}
+	return out;
 };
 
 const load = () => {

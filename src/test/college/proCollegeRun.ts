@@ -19,7 +19,7 @@ import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
 import { last } from "../../common/utils.ts";
 import { enableCollegeLevel } from "../../worker/core/collegeLevel/index.ts";
 import type { Conditions, Player } from "../../common/types.ts";
-import { sidOfTid } from "../../common/college.ts";
+import { isCollegeEvent, sidOfTid } from "../../common/college.ts";
 import { collegeRivalries } from "../../worker/core/collegeLevel/rivalries.ts";
 import { collegeLevelPlayers } from "../../worker/core/collegeLevel/players.ts";
 
@@ -108,11 +108,16 @@ const draftAndPro = async (seasonNum: number) => {
 		top8 += ovrs.slice(0, 8).reduce((a, b) => a + b, 0) / 8;
 	}
 	// Declarations and withdrawals this season (collegeLevel/declare.ts).
+	// (Draft news of schools, as the pros': "draft" events, by their words.)
 	const draftNews = (await idb.cache.events.getAll()).filter(
-		(e) => e.season === seasonNum && e.type === "collegeDeclared",
+		(e) => e.season === seasonNum && e.type === "draft" && isCollegeEvent(e),
 	);
-	const newsCount = (kind: string | undefined) =>
-		draftNews.filter((e) => (e as any).college?.draft === kind).length;
+	const NEWS_WORDS = {
+		declared: "declared for the draft.",
+		withdrew: "withdrew from the draft.",
+	};
+	const newsCount = (kind: keyof typeof NEWS_WORDS) =>
+		draftNews.filter((e) => e.text?.includes(NEWS_WORDS[kind])).length;
 	return {
 		draft: {
 			declared: newsCount("declared"),
@@ -577,6 +582,9 @@ export type RunOptions = {
 	atDraftLottery?: (season: number) => Promise<void> | void;
 	// After each phase's step (the integrity probe's profile of one).
 	afterPhase?: (phase: number, season: number) => Promise<void> | void;
+	// During the draft, before the phase ends (to make the picks: without
+	// it nobody is drafted).
+	atDraft?: () => Promise<void> | void;
 };
 
 // Every college game of a season with its day, for the calendar audit
@@ -631,6 +639,7 @@ export const runSeasons = async ({
 	dumpSchedule,
 	atDraftLottery,
 	afterPhase,
+	atDraft,
 }: RunOptions) => {
 	const target = g.get("season") + SEASONS;
 	let started = performance.now();
@@ -685,6 +694,7 @@ export const runSeasons = async ({
 			}
 			await phase.newPhase(PHASE.DRAFT, conditions);
 		} else if (ph === PHASE.DRAFT) {
+			await atDraft?.();
 			await phase.newPhase(PHASE.AFTER_DRAFT, conditions);
 		} else if (ph === PHASE.AFTER_DRAFT) {
 			await phase.newPhase(PHASE.RESIGN_PLAYERS, conditions);

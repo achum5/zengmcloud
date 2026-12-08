@@ -52,3 +52,23 @@ export const withGameRanks = <
 			),
 		};
 	});
+
+// A night's games as a college scoreboard runs them: the coach's school's,
+// then the ranked schools' (the best ranked first), then the rest in order.
+export const orderCollegeGames = (
+	userSid: number | undefined,
+	ranks: Map<number, number>,
+) => {
+	const key = (sids: [number, number]) => {
+		if (userSid !== undefined && sids.includes(userSid)) {
+			return 0;
+		}
+		const best = Math.min(...sids.map((sid) => ranks.get(sid) ?? Infinity));
+		return best === Infinity ? 100 : best;
+	};
+	return <T>(games: T[], sidsOf: (game: T) => [number, number]) =>
+		games
+			.map((game, i) => ({ game, i, key: key(sidsOf(game)) }))
+			.sort((a, b) => a.key - b.key || a.i - b.i)
+			.map(({ game }) => game);
+};

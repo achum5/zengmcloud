@@ -81,7 +81,7 @@ import {
 import { HEM_TODAY, shortsFlareFor } from "../shortsEra.ts";
 import { OUTLINE, SHINE_BANDS } from "../sprite.ts";
 import { ballMapOn } from "./ballMap.ts";
-import { facesInOrder } from "./faceOrder.ts";
+import { facesInOrderSteps } from "./faceOrder.ts";
 import { attrib, buffer, compileSoon, type Prog } from "./gl.ts";
 import { headPose } from "./heads3d.ts";
 import { type Coarser, coarserSteps } from "./lod.ts";
@@ -1112,6 +1112,9 @@ function* coarserStepsOf(
 	yield;
 	const w = new Float32Array(m.n * B);
 	for (let i = 0; i < m.n; i++) {
+		if ((i & 4095) === 4095) {
+			yield;
+		}
 		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
 			w[i * B + LIKE_BONE[m.bone[j]!]!]! += m.weight[j]!;
 		}
@@ -1134,6 +1137,9 @@ function* coarserStepsOf(
 	const tris: number[] = [];
 	const kind: number[] = [];
 	for (let t = 0; t < faces.tris.length / 3; t++) {
+		if ((t & 8191) === 8191) {
+			yield;
+		}
 		const a = faces.tris[t * 3]!;
 		if (SHOE_KIND[faces.kind[t]!] && LOD_LEFT_OFF.has(m.face[a * 4]! / 8)) {
 			continue;
@@ -1223,6 +1229,24 @@ const listedOn = (
 	// (And the faces as they were, for his reflection: not his finest.)
 	shine = false,
 ): Faces => {
+	const steps = listedSteps(pts, m, nrm, f, ordered, shine);
+	for (;;) {
+		const r = steps.next();
+		if (r.done) {
+			return r.value;
+		}
+	}
+};
+// (The same a little at a time: see baseSteps.)
+const LISTED_STEP = 8192;
+function* listedSteps(
+	pts: Points,
+	m: Mesh,
+	nrm: Float32Array,
+	f: { tris: ArrayLike<number>; kind: ArrayLike<number> },
+	ordered: boolean,
+	shine: boolean,
+): Generator<undefined, Faces, undefined> {
 	// (Each face's points as the kind of face it is - see vertexOn - put in
 	// an order the card works each out once, near enough: see faceOrder.ts.
 	// Its points numbered in that order, those not had before.)
@@ -1233,16 +1257,20 @@ const listedOn = (
 			list.push(f.tris[t * 3 + c]! * K_ALL + f.kind[t]!);
 		}
 	}
-	const pointsOf = (list: number[]) =>
-		list.map((key) =>
-			vertexOn(pts, m, nrm, Math.floor(key / K_ALL), key % K_ALL),
-		);
-	const lists = ordered
-		? ([
-				pointsOf(facesInOrder(keyed[0])),
-				pointsOf(facesInOrder(keyed[1])),
-			] as const)
-		: ([pointsOf(keyed[0]), pointsOf(keyed[1])] as const);
+	yield;
+	const lists: [number[], number[]] = [[], []];
+	for (const k of [0, 1] as const) {
+		const keys = ordered ? yield* facesInOrderSteps(keyed[k]) : keyed[k];
+		yield;
+		const list = lists[k];
+		for (let i = 0; i < keys.length; i++) {
+			if (i % LISTED_STEP === LISTED_STEP - 1) {
+				yield;
+			}
+			const key = keys[i]!;
+			list.push(vertexOn(pts, m, nrm, Math.floor(key / K_ALL), key % K_ALL));
+		}
+	}
 	const { index } = pts;
 	const l: Faces = {
 		at: index.length,
@@ -1266,7 +1294,7 @@ const listedOn = (
 		}
 	}
 	return l;
-};
+}
 
 // EACH POINT OF HIM AT REST, its normal, his rows and his lists of faces
 // (see menOnto): the same on any card - made once for the mesh, a little at
@@ -1329,7 +1357,7 @@ function* baseSteps(m: Mesh): Generator<undefined, MenBase, undefined> {
 	const pts = noPoints();
 	const wears: Faces[][] = [];
 	const listed = (f: { tris: ArrayLike<number>; kind: ArrayLike<number> }) =>
-		listedOn(pts, m, nrm, f);
+		listedSteps(pts, m, nrm, f, true, false);
 	// (And each outfit of an official's or a coach's made as cloth: see
 	// meshBody.ts wearOf.)
 	// (And his uniform with a T-shirt under it, after those - see
@@ -1345,10 +1373,10 @@ function* baseSteps(m: Mesh): Generator<undefined, MenBase, undefined> {
 			wears.push(wears[w === TEE_WEAR ? 1 : 0]!);
 			continue;
 		}
-		const lods = [listed(facesIn(m, w))];
+		const lods = [yield* listed(facesIn(m, w))];
 		yield;
 		for (const c of yield* coarserStepsOf(m, rest, w)) {
-			lods.push(listedOn(pts, m, nrm, c, true, true));
+			lods.push(yield* listedSteps(pts, m, nrm, c, true, true));
 			yield;
 		}
 		wears.push(lods);
@@ -1422,28 +1450,49 @@ const restOf = (m: Mesh) => {
 // says how long is left of it (ms). So the first frame need not make it
 // all at once (see menOnto) - on a phone, seconds of the page's thread.
 // False if the mesh is not in.
-export const menAhead = async (
+export const menAhead = (
 	idle: () => Promise<() => number>,
 ): Promise<boolean> => {
 	const m = meshData();
 	if (!m) {
-		return false;
+		return Promise.resolve(false);
 	}
 	if (bases.has(m)) {
-		return true;
+		return Promise.resolve(true);
 	}
-	let left = await idle();
-	const steps = baseSteps(m);
-	for (;;) {
-		if (left() <= 0) {
-			left = await idle();
-		}
-		const r = steps.next();
-		if (r.done) {
-			bases.set(m, r.value);
-			return true;
-		}
+	// (Once for the mesh, however many ask: the first's spare moments.)
+	const had = aheads.get(m);
+	if (had) {
+		return had;
 	}
+	const going = (async () => {
+		let left = await idle();
+		const steps = baseSteps(m);
+		for (;;) {
+			// (Made all at once meanwhile - see baseOf: done.)
+			if (bases.has(m)) {
+				return true;
+			}
+			if (left() <= 0) {
+				left = await idle();
+				continue;
+			}
+			const r = steps.next();
+			if (r.done) {
+				bases.set(m, r.value);
+				return true;
+			}
+		}
+	})();
+	aheads.set(m, going);
+	return going;
+};
+const aheads = new WeakMap<Mesh, Promise<boolean>>();
+// Whether he is made ahead (see menAhead): his first frame on the card no
+// longer seconds of the page's thread.
+export const menMadeAhead = (): boolean => {
+	const m = meshData();
+	return !!m && bases.has(m);
 };
 
 // (His programs being made on each card: see menOnto.)

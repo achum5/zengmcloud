@@ -5,12 +5,7 @@ import { rosterAtTipoff } from "../team/rosterAtTipoff.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { mulberry32 } from "../../../common/sportsbookOdds.ts";
-import { sidOfTid } from "../../../common/college.ts";
-import {
-	COLLEGE_RULES,
-	loadSchoolAtTipoff,
-	withCollegeRules,
-} from "../collegeLevel/sim.ts";
+import { COLLEGE_RULES, withCollegeRules } from "../collegeLevel/sim.ts";
 import { COLLEGE_SIM_OPTIONS } from "../collegeLevel/simGame.ts";
 
 // Prop pricing by simulating the actual game, over and over.
@@ -243,6 +238,8 @@ const loadSide = async (
 	tid: number,
 	daysInFuture: number,
 	calendarDaysAhead: number,
+	// A college game's: whether it's a postseason game (processTeam).
+	playoffs?: boolean,
 ) => {
 	const [t, teamSeason, players] = await Promise.all([
 		idb.cache.teams.get(tid),
@@ -270,7 +267,9 @@ const loadSide = async (
 		await rosterAtTipoff(
 			tid,
 			healedForward(players, daysInFuture, calendarDaysAhead),
+			playoffs,
 		),
+		playoffs,
 	);
 };
 
@@ -282,10 +281,13 @@ export const simGameOutcomes = async ({
 	daysInFuture = 0,
 	calendarDaysAhead = 0,
 	college = false,
+	playoffs,
 }: {
 	// A college game: the schools as they'll tip off, played under the
 	// college rules as the college level plays them (collegeLevel/sim.ts).
 	college?: boolean;
+	// A college game's: whether it's a postseason game.
+	playoffs?: boolean;
 	gid: number;
 	homeTid: number;
 	awayTid: number;
@@ -301,15 +303,10 @@ export const simGameOutcomes = async ({
 		typeof daysInFuture === "number"
 			? [daysInFuture, daysInFuture]
 			: daysInFuture;
-	const [home, away] = college
-		? await Promise.all([
-				loadSchoolAtTipoff(sidOfTid(homeTid)),
-				loadSchoolAtTipoff(sidOfTid(awayTid)),
-			])
-		: await Promise.all([
-				loadSide(homeTid, homeDays, calendarDaysAhead),
-				loadSide(awayTid, awayDays, calendarDaysAhead),
-			]);
+	const [home, away] = await Promise.all([
+		loadSide(homeTid, homeDays, calendarDaysAhead, playoffs),
+		loadSide(awayTid, awayDays, calendarDaysAhead, playoffs),
+	]);
 	if (!home || !away) {
 		return undefined;
 	}

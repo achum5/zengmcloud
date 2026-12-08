@@ -21,6 +21,101 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		text: "College history pages now run on the same code as the pro ones. Season Summary has the pro layout (the best conference records under the champion, the awards beside them) and lists the season's departures, the players whose college careers ended, where the pros list retired players; its links go to the college Award Races and Edit Award Winners. League History takes the national champion and runner-up from the tournament bracket, with their seeds. A school's Team History shows retired jersey numbers like a pro team's, and \"With you as coach\" for the seasons you coached it. Player Graphs on college players now offer shot locations and game highs too.",
 	},
 	{
+		n: 1247,
+		date: "2026-12-08",
+		text: "College: Notes has a college side, like the other college pages. Its Players, Teams and Games tabs list your notes on college players, school seasons and college games, and the pro side's Notes lists only pro ones. On two schools' Rivalry page, a postseason meeting opens its box score, or its own tournament's page. A school's Rotation page and Roster buttons now run on the same code as a pro team's, and a school's coach can set its rotation in a league where he only watches the pros.",
+	},
+	{
+		n: 1246,
+		date: "2026-12-08",
+		text: 'College news now uses the same news types as the pros: recruits and transfers are signings, leaving for the draft is draft news, and college awards, feats and the College Hall of Fame are award and feat news, so the News Feed\'s filters treat them like pro news. On the college Transactions page, Recruits and Transfers are now one "Signed" filter, and "Left for Draft" is now "Draft". The college ticker and the college stops in the Play menu run on the pros\' own code too. College news in existing leagues is converted the first time they\'re opened.',
+	},
+	{
+		n: 1245,
+		date: "2026-12-08",
+		text: "3D: on the way back after a change of possession, defenders give ground the way NBA defenders do. The man guarding the ball handler now drops well back of him in the open floor instead of riding his hip the length of the court, and defenders turn back and forth far less on the way down.",
+	},
+	{
+		n: 1244,
+		date: "2026-12-08",
+		text: "College: watching or simming one college game now runs on the same code as a pro game. In a shared league everyone else is offered the game to watch along live, like a pro game, and during a live college game a player's stats popup shows his numbers from before tip-off, not the final ones.",
+	},
+	{
+		n: 1243,
+		date: "2026-12-08",
+		text: "College standings now run on the same code as the pro standings. Schools in a conference still go by conference record, and ties are broken the way the conferences do it: games between the tied schools, then record against the schools above them from the top down, then overall record, efficiency margin and a coin flip. College standings now have the Tiebreaker column with the list of tiebreakers under the table, Last 10 and strength of schedule, and the school you coach or follow is highlighted. A school's place on its roster page, the Dashboard, the Daily Schedule standings and the conference tournament seeds all come from that same order.",
+	},
+	{
+		n: 1242,
+		date: "2026-12-08",
+		text: "College: your school's roster now shows each player's chance to go pro this year (Draft) and his chance to be back next season (Return), all season until the transfer portal opens. Once Stay or Leave is open they follow what you've done there.",
+	},
+	{
+		n: 1241,
+		date: "2026-12-08",
+		text: "College player pages now run on the pro player page itself. On the college side his stat tables add a row for each school he played for under Career, like a pro's teams, and you can tap seasons to total them. His college Game Log lists only his college seasons and shows the school he played for that season, with that season's line, at the top.",
+	},
+	{
+		n: 1240,
+		date: "2026-12-08",
+		text: "College: following without coaching a school, the Recruiting page now shows the whole high school class (or the transfer portal in the offseason): every recruit, which school leads for him or where he committed, and the odds for each school on his page. Only the moves that need a school are left out. Recruits also show a projected draft year when a mock draft has him: the draft he's most likely to go in and about where, on the Recruiting page and his player page.",
+	},
+	{
+		n: 1239,
+		date: "2026-12-08",
+		text: "College games are now played by the same day loop as pro games: each day's college games are played as part of that day, before it ends. With the Real Calendar on, news from a college game is dated to the night it was played. In shared leagues, a college game a league mate already played on their own device is never played a second time.",
+	},
+	{
+		n: 1238,
+		date: "2026-12-08",
+		text: "College NIL money now matches real life (2026-27): blue bloods like Kentucky pay $20-30M a season, the best players about $6M, power-conference role players around $1M, mid-majors $2-4M a roster and low-majors about $1M. NIL budgets and school finances follow the salary cap, so they stay right over decades. On the Recruiting page a player's ask is what a program your size pays him. Leagues already running get the new money at their next college day.",
+	},
+	{
+		n: 1237,
+		date: "2026-12-08",
+		text: "College: you can follow any school at any time, but coaching works like BBGM's Switch Team. If you're following and not coaching, only the five worst schools will hire you (listed first under \"Hiring a coach\" in Tools > Switch School), plus your own old school, which always takes you back. God Mode lets you coach any school. The first school you pick on a device is still a free choice, like a new league's team. Job offers and firing work as before.",
+	},
+	{
+		n: 1236,
+		date: "2026-12-08",
+		text: "A school's Schedule page now runs on the same code as a pro team's. Each upcoming game shows the opponent's top two players, as on a pro schedule, and the box score arrows and game lists follow the order games were played, so early-season tournament games no longer show up out of order.",
+	},
+	{
+		n: 1235,
+		date: "2026-12-08",
+		text: "College games are now saved by the same code that saves pro games. A college player's injuries show in the Injuries table on his player page, a long one can cost him some speed, jumping and endurance like a pro's, and with Stop On Injury on, a long injury at your school stops the sim. College injuries still stay out of the news.",
+	},
+	{
+		n: 1234,
+		date: "2026-12-08",
+		text: "College Dashboard now runs on the pro dashboard's own code with your school in it. It looks the same, and it no longer works out the whole projected bracket every time it opens.",
+	},
+	{
+		n: 1233,
+		date: "2026-12-08",
+		text: "College tournaments (the NCAA, the NIT, conference tournaments and early-season events) now move from round to round with the same code as the pro playoffs. What you'll see: after the first round, the better seed is listed first in each game on the bracket pages, as in the pro playoffs. The Full Bracket still lays each game out the way a printed bracket does.",
+	},
+	{
+		n: 1232,
+		date: "2026-12-08",
+		text: "College: watching or simming one college game now plays just that game, as it does for a pro game. The rest of that night's games stay on the schedule and play with the day, so the college Daily Schedule's Today stays on the day the top bar shows and Yesterday is the day before.",
+	},
+	{
+		n: 1231,
+		date: "2026-12-08",
+		text: "College games now get their schools ready the same way the pros' games get teams ready. If you coach a school, its Roster page has Play Through Injuries like a pro team's (Regular Season and Postseason) and its games follow it. Computer schools play through minor injuries in the conference tournaments, the NCAA and the NIT, as CPU teams do in the playoffs. A school with more than 15 players lets the least valuable go before its next game, and one with fewer than 13 adds walk-ons.",
+	},
+	{
+		n: 1230,
+		date: "2026-12-08",
+		text: "3D games: the opening of the pregame show plays smoothly on phones. The arena now gets ready behind it once both teams' logos are up, instead of freezing the balls as they fly in, and the starters' pictures no longer cause a hitch partway through the show.",
+	},
+	{
+		n: 1229,
+		date: "2026-12-08",
+		text: "College in shared leagues: when someone else is in charge of simming, you can still watch or sim tonight's game of the school you coach or follow from the college Daily Schedule, the same way you can your own team's game in the pros. Just that game is played; the rest of its night goes with the day.",
+	},
+	{
 		n: 1228,
 		date: "2026-12-08",
 		text: "College and the pros now share one offseason. The college season ends with the pro regular season, and while only the pros are playing the college side's top bar says \"Waiting on NBA Finals\". Stay or Leave opens when the Finals end, alongside the draft lottery: every returning player decides then whether he comes back, enters the transfer portal or goes pro, and when you offer NIL to a player going pro he answers right away, like a re-sign. Testing the waters and the combine are gone. Going on to the draft opens the transfer portal, which runs through free agency, and Stay or Leave is only in the menu while it's open.",

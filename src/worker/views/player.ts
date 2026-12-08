@@ -39,6 +39,7 @@ import type {
 import {
 	collegeClassLabel,
 	collegeStatsRows,
+	type StatsLevel,
 	schoolTid,
 	sidOfTid,
 	isCollegeEvent,
@@ -152,6 +153,9 @@ export const getPlayer = async <
 	tid?: number,
 	// Restrict to an arbitrary set of seasons (for a selected-rows subtotal).
 	seasons?: number[],
+	// Which of his careers: his pro rows, or his college lines (the rows
+	// with a school's tid) - one league or the other, the same page.
+	level: StatsLevel = "pro",
 ) => {
 	const stats = getPlayerProfileStats();
 
@@ -233,6 +237,7 @@ export const getPlayer = async <
 		seasons,
 		tid,
 		liveShown,
+		level,
 	});
 
 	if (!p) {
@@ -271,94 +276,35 @@ export const getPlayer = async <
 	};
 };
 
-export const getCommon = async (
-	pid: number | undefined,
-	season: number | undefined,
-	view: "player" | "player_game_log",
-) => {
-	if (pid === undefined) {
-		// https://stackoverflow.com/a/59923262/786644
-		const returnValue = {
-			type: "error" as const,
-			errorMessage: "Player not found.",
-		};
-		return returnValue;
-	}
-
-	const pRaw = await idb.merged.players.get(pid);
-
-	if (!pRaw) {
-		// https://stackoverflow.com/a/59923262/786644
-		const returnValue = {
-			type: "error" as const,
-			errorMessage: "Player not found.",
-		};
-		return returnValue;
-	}
-
-	await upgradeFace(pRaw);
-
-	const pWithoutMood = await getPlayer(pRaw);
-
-	if (!pWithoutMood) {
-		// https://stackoverflow.com/a/59923262/786644
-		const returnValue = {
-			type: "error" as const,
-			errorMessage: "Player not found.",
-		};
-		return returnValue;
-	}
-
-	const p = {
-		...pWithoutMood,
-		mood:
-			pWithoutMood.tid !== PLAYER.RETIRED
-				? await player.moodInfos(pRaw)
-				: undefined,
+type JerseyNumberInfo = {
+	number: string;
+	start: number;
+	end: number;
+	t?: {
+		tid: number;
+		colors: [string, string, string];
+		jersey?: string;
+		name: string;
+		region: string;
 	};
+	retiredIndex: number;
+};
 
-	// Account for extra free agent demands
-	if (p.mood && p.tid === PLAYER.FREE_AGENT) {
-		p.contract.amount = p.mood.user.contractAmount / 1000;
-	}
-
-	const willingToSign = !!(p.mood && p.mood.user && p.mood.user.willing);
-
-	const retired = p.tid === PLAYER.RETIRED;
-
-	let teamName = "";
-	if (p.tid >= 0 && !isSchoolTid(p.tid)) {
-		teamName = `${g.get("teamInfoCache")[p.tid]?.region} ${
-			g.get("teamInfoCache")[p.tid]?.name
-		}`;
-	} else if (p.tid === PLAYER.FREE_AGENT) {
-		teamName = "Free Agent";
-	} else if (
-		p.tid === PLAYER.UNDRAFTED ||
-		p.tid === PLAYER.UNDRAFTED_FANTASY_TEMP
-	) {
-		teamName = "Draft Prospect";
-	} else if (p.tid === PLAYER.RETIRED) {
-		teamName = "Retired";
-	}
-
-	const teams = await idb.cache.teams.getAll();
-
-	const jerseyNumberInfos: {
-		number: string;
-		start: number;
-		end: number;
-		t?: {
-			tid: number;
-			colors: [string, string, string];
-			jersey?: string;
-			name: string;
-			region: string;
-		};
-		retiredIndex: number;
-	}[] = [];
+// The numbers he wore, team by team, from his stats rows (his pro rows, or
+// on the college level his college lines).
+const jerseyNumberInfosOf = async (
+	stats: {
+		gp?: number;
+		jerseyNumber?: string;
+		season: number;
+		tid: number;
+	}[],
+	pid: number,
+	teams: Awaited<ReturnType<typeof idb.cache.teams.getAll>>,
+) => {
+	const jerseyNumberInfos: JerseyNumberInfo[] = [];
 	let prevKey: string = "";
-	for (const ps of p.stats) {
+	for (const ps of stats) {
 		const jerseyNumber = ps.jerseyNumber;
 		if (jerseyNumber === undefined || ps.gp === 0 || ps.tid === PLAYER.TOT) {
 			continue;
@@ -406,6 +352,92 @@ export const getCommon = async (
 
 		prevKey = key;
 	}
+
+	return jerseyNumberInfos;
+};
+
+export const getCommon = async (
+	pid: number | undefined,
+	season: number | undefined,
+	view: "player" | "player_game_log",
+	// His pro career, or his college one (the college side's game log).
+	level: StatsLevel = "pro",
+) => {
+	if (pid === undefined) {
+		// https://stackoverflow.com/a/59923262/786644
+		const returnValue = {
+			type: "error" as const,
+			errorMessage: "Player not found.",
+		};
+		return returnValue;
+	}
+
+	const pRaw = await idb.merged.players.get(pid);
+
+	if (!pRaw) {
+		// https://stackoverflow.com/a/59923262/786644
+		const returnValue = {
+			type: "error" as const,
+			errorMessage: "Player not found.",
+		};
+		return returnValue;
+	}
+
+	await upgradeFace(pRaw);
+
+	const pWithoutMood = await getPlayer(
+		pRaw,
+		undefined,
+		undefined,
+		undefined,
+		level,
+	);
+
+	if (!pWithoutMood) {
+		// https://stackoverflow.com/a/59923262/786644
+		const returnValue = {
+			type: "error" as const,
+			errorMessage: "Player not found.",
+		};
+		return returnValue;
+	}
+
+	const p = {
+		...pWithoutMood,
+		mood:
+			pWithoutMood.tid !== PLAYER.RETIRED
+				? await player.moodInfos(pRaw)
+				: undefined,
+	};
+
+	// Account for extra free agent demands
+	if (p.mood && p.tid === PLAYER.FREE_AGENT) {
+		p.contract.amount = p.mood.user.contractAmount / 1000;
+	}
+
+	const willingToSign = !!(p.mood && p.mood.user && p.mood.user.willing);
+
+	const retired = p.tid === PLAYER.RETIRED;
+
+	let teamName = "";
+	if (p.tid >= 0 && !isSchoolTid(p.tid)) {
+		teamName = `${g.get("teamInfoCache")[p.tid]?.region} ${
+			g.get("teamInfoCache")[p.tid]?.name
+		}`;
+	} else if (p.tid === PLAYER.FREE_AGENT) {
+		teamName = "Free Agent";
+	} else if (
+		p.tid === PLAYER.UNDRAFTED ||
+		p.tid === PLAYER.UNDRAFTED_FANTASY_TEMP
+	) {
+		teamName = "Draft Prospect";
+	} else if (p.tid === PLAYER.RETIRED) {
+		teamName = "Retired";
+	}
+
+	const teams = await idb.cache.teams.getAll();
+
+	const jerseyNumberInfos = await jerseyNumberInfosOf(p.stats, pid, teams);
 
 	// WHAT UNIFORM HE WORE THAT YEAR.
 	//
@@ -615,7 +647,9 @@ export const getCommon = async (
 
 			const path: LeagueUrlParts =
 				view === "player_game_log"
-					? ["player_game_log", p2.pid, season]
+					? level === "college"
+						? ["player_game_log", p2.pid, season ?? g.get("season"), "college"]
+						: ["player_game_log", p2.pid, season]
 					: ["player", p2.pid];
 
 			return {
@@ -804,32 +838,18 @@ const keepPrevOutput = {
 	retired: keepType<boolean>(),
 };
 
-// A player's college career for his page: his college lines (the rows in
-// his stats with a school's tid) formatted by the pro formatter exactly as
-// his pro rows are (regular season, postseason as playoffs, careers), the
-// school he's at now if he's still in college. Undefined if he never went to
-// a school. stats: the player page's stat columns.
-export const playerCollege = async (p: Player, stats?: string[]) => {
+// What a player's page has on the college level that a pro's doesn't: his
+// NIL by season (where a pro's Salaries are), the school he's at now (class,
+// draft odds) and, once he's left, the school his College line names.
+// Undefined if he never went to a school. (His college career itself is
+// collegeCareerOf: the pro page's own player, on his college lines.)
+export const playerCollege = async (p: Player) => {
 	if (!p.school) {
 		return undefined;
 	}
 	const schools = await getSchools();
 	const school = schools.get(p.school.sid);
 	const collegeRows = collegeStatsRows(p.stats);
-	const formatted: any =
-		stats && collegeRows.length > 0
-			? await player.format(p, {
-					attrs: [],
-					ratings: [],
-					stats: ["season", "tid", "abbrev", "age", ...stats] as any,
-					seasonType: ["regularSeason", "playoffs", "combined"],
-					mergeStats: "totAndTeams",
-					level: "college",
-				})
-			: undefined;
-	const rows: any[] = (formatted?.stats ?? []).filter(
-		(row: any) => (row.gp ?? 0) > 0,
-	);
 
 	// His NIL by season, as a pro's Salaries: what each season paid, this
 	// season's in bold and next season's (agreed, or signed out of high
@@ -930,7 +950,6 @@ export const playerCollege = async (p: Player, stats?: string[]) => {
 						),
 					}
 				: undefined,
-		rows,
 		// The school he played for last, once he's left (his College line).
 		lastSchool:
 			!isCollegeTid(p.tid) && collegeRows.length > 0
@@ -950,15 +969,31 @@ export const playerCollege = async (p: Player, stats?: string[]) => {
 							: undefined;
 					})()
 				: undefined,
-		career: (formatted?.careerStats ?? { gp: 0 }) as Record<string, any>,
-		careerPlayoffs: (formatted?.careerStatsPlayoffs ?? { gp: 0 }) as Record<
-			string,
-			any
-		>,
-		careerCombined: (formatted?.careerStatsCombined ?? { gp: 0 }) as Record<
-			string,
-			any
-		>,
+	};
+};
+
+// His college career on his page: the pro page's own player (getPlayer, the
+// same stats tables, career lines, team rows and ratings) on his college
+// lines, the schools as his teams. Undefined if he never went to a school.
+export const collegeCareerOf = async (pRaw: Player) => {
+	if (!pRaw.school) {
+		return undefined;
+	}
+	const p = await getPlayer(pRaw, undefined, undefined, undefined, "college");
+	if (!p) {
+		return undefined;
+	}
+	return {
+		stats: p.stats,
+		careerStats: p.careerStats,
+		careerStatsPlayoffs: p.careerStatsPlayoffs,
+		careerStatsCombined: p.careerStatsCombined,
+		ratings: p.ratings,
+		jerseyNumberInfos: await jerseyNumberInfosOf(
+			p.stats,
+			pRaw.pid,
+			await idb.cache.teams.getAll(),
+		),
 	};
 };
 
@@ -1002,21 +1037,17 @@ export default defineView({
 			const eventsAll = liveShown
 				? liveShown.events(eventsAllStored)
 				: eventsAllStored;
-			// (His college feats too, whose text is written as they're shown -
-			// collegeEventText.ts.)
+			// (His college feats too.)
 			const feats = [];
 			for (const event of eventsAll) {
-				if (event.type === "playerFeat" || event.type === "collegeFeat") {
+				if (event.type === "playerFeat") {
 					feats.push({
 						eid: event.eid,
 						// (Shown on the college side of his page only.)
-						college: event.type === "collegeFeat",
+						college: isCollegeEvent(event),
 						season: event.season,
 						date: event.date,
-						text:
-							event.type === "collegeFeat"
-								? await formatEventText(event)
-								: helpers.correctLinkLid(g.get("lid"), event.text as any),
+						text: await formatEventText(event),
 					});
 				}
 			}
@@ -1053,9 +1084,7 @@ export default defineView({
 					event.type === "injured" ||
 					event.type === "healed" ||
 					event.type === "hallOfFame" ||
-					event.type === "collegeHallOfFame" ||
 					event.type === "playerFeat" ||
-					event.type === "collegeFeat" ||
 					event.type === "tragedy" ||
 					(event.type === "tradingCard" && !TRADING_CARDS_SHOWN) ||
 					event.type === undefined
@@ -1095,28 +1124,10 @@ export default defineView({
 				}
 			}
 
-			// His college seasons' ratings rows: his school, as a pro's team.
-			const college = await playerCollege(
-				topStuff.pRaw,
-				getPlayerProfileStats() as string[],
-			);
-			if (college) {
-				const bySeason = new Map(college.rows.map((row) => [row.season, row]));
-				// (This season before his first game: the school he's at now.)
-				if (college.current && !bySeason.has(g.get("season"))) {
-					bySeason.set(g.get("season"), {
-						tid: schoolTid(college.current.sid),
-						abbrev: college.current.abbrev,
-					} as (typeof college.rows)[number]);
-				}
-				for (const r of topStuff.player.ratings as any[]) {
-					const row = bySeason.get(r.season);
-					if (row && !(r.tid >= 0)) {
-						r.tid = row.tid;
-						r.abbrev = row.abbrev;
-					}
-				}
-			}
+			// What only a college player's page has (NIL, his school now), and
+			// his college career: the same page on his college lines.
+			const college = await playerCollege(topStuff.pRaw);
+			const collegeCareer = await collegeCareerOf(topStuff.pRaw);
 
 			// Being recruited (or in the portal) on the college level: what the
 			// Recruiting page knows about him, and your moves.
@@ -1124,7 +1135,8 @@ export default defineView({
 			if (g.get("collegeLevel") && topStuff.pRaw.recruit) {
 				const board = await schoolRecruiting(topStuff.pRaw.pid);
 				const recruit = board.recruits[0];
-				if (recruit && board.school) {
+				// (Following, with no school: what everyone can see of him.)
+				if (recruit) {
 					recruiting = {
 						recruit,
 						school: board.school,
@@ -1139,6 +1151,7 @@ export default defineView({
 			return {
 				...topStuff,
 				college,
+				collegeCareer,
 				recruiting,
 				events,
 				level: inputs.level,

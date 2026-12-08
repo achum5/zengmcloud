@@ -89,6 +89,8 @@ const MoreLinksShown = (
 		  }
 		| {
 				type: "playerNotes";
+				// The college side's notes and Watch List.
+				college?: boolean;
 		  }
 	) & {
 		page: string;
@@ -478,6 +480,7 @@ const MoreLinksShown = (
 				url: ["season_preview", "current", "college"],
 				name: "Season Previews",
 			},
+			{ url: ["notes", "teamSeason", "college"], name: "Team Notes" },
 		];
 		if (godMode) {
 			links.push({
@@ -610,6 +613,11 @@ const MoreLinksShown = (
 						name: "Player Stats",
 					},
 				];
+	} else if (props.type === "playerNotes" && props.college) {
+		links = [
+			{ url: ["notes", "player", "college"], name: "Player Notes" },
+			{ url: ["watch_list", "perGame", "college"], name: "Watch List" },
+		];
 	} else if (props.type === "playerNotes") {
 		links = [
 			{ url: ["notes", "player"], name: "Player Notes" },

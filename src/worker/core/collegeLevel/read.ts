@@ -19,6 +19,7 @@ import {
 import type { Player, TeamSeason, TeamStats } from "../../../common/types.ts";
 import { collegeLineOf, collegeLinesOf } from "./stats.ts";
 import { g } from "../../util/index.ts";
+import { schoolLogo } from "../../../common/collegeLogo.ts";
 
 // Reading the college level for its pages. College box scores are in the
 // games store and the cache holds only the ones not long written (Cache.ts
@@ -356,3 +357,18 @@ export const lastCollegeGameDay = async (season: number) => {
 // where the college side's season lists start.
 export const firstCollegeSeason = () =>
 	Math.max(g.get("startingSeason"), g.get("collegeDraftFrom") ?? -Infinity);
+
+// A school as a page lists it: tid, names, logo.
+export const schoolBrief = (
+	sid: number,
+	schools: Map<number, Parameters<typeof schoolLogo>[0]>,
+) => {
+	const s = g.get("schoolInfoCache")[sid];
+	return {
+		tid: schoolTid(sid),
+		abbrev: s?.abbrev ?? "",
+		region: s?.region ?? "",
+		name: s?.name ?? "",
+		imgURL: schoolLogo(schools.get(sid) ?? { abbrev: s?.abbrev ?? "" }),
+	};
+};

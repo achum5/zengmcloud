@@ -3,15 +3,10 @@ import { season } from "../core/index.ts";
 import { getGlobalSettings } from "../util/getGlobalSettings.ts";
 import { DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS } from "../../common/ownGameSim.ts";
 import { idb } from "../db/index.ts";
-import { g } from "../util/index.ts";
+import { g, helpers } from "../util/index.ts";
 import { defineView, keepType } from "../util/defineView.ts";
-import {
-	getTopPlayers,
-	getUpcoming,
-	schoolBrandings,
-	schoolRanks,
-	schoolUpcoming,
-} from "./schedule.ts";
+import { getTopPlayers, getUpcoming, schoolRanks } from "./schedule.ts";
+import { schoolBrandings } from "../util/schoolBrandings.ts";
 import {
 	computeStandingsAsOf,
 	getAutoRecapsForCollegeDay,
@@ -25,7 +20,6 @@ import {
 	isSchoolTid,
 	schoolTid,
 	sidOfTid,
-	orderConference,
 } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
 import {
@@ -34,8 +28,8 @@ import {
 	getSchools,
 	getSchoolSeasons,
 } from "../core/collegeLevel/read.ts";
-import { gameRank } from "../core/collegeLevel/ranks.ts";
-import { confTiebreak } from "../core/collegeLevel/confOrder.ts";
+import { gameRank, orderCollegeGames } from "../core/collegeLevel/ranks.ts";
+import { confRecord, orderSchoolsByConf } from "../util/orderTeams.ts";
 import { collegeCalendar } from "../core/collegeLevel/calendar.ts";
 import {
 	collegeClock,
@@ -45,7 +39,6 @@ import {
 	isCollegeTonight,
 	shownCollegeDay,
 } from "../core/collegeLevel/proDays.ts";
-import { orderCollegeGames } from "../core/collegeLevel/ticker.ts";
 import {
 	collegeTourneyGames,
 	withTourney,
@@ -222,7 +215,10 @@ export default defineView({
 				? await getSchoolSeasons(inputs.season)
 				: [];
 			const ranks = schoolRanks(inputs.season, schoolSeasons);
-			const tiebreak = college ? await confTiebreak(inputs.season) : {};
+			// Each conference's schools in standings order (orderTeams).
+			const confOrders = college
+				? await orderSchoolsByConf(inputs.season)
+				: new Map<number, never[]>();
 			const userSid = shownSchoolSid();
 			const userSchoolTid =
 				userSid !== undefined && schools?.has(userSid)
@@ -237,7 +233,7 @@ export default defineView({
 				day: number,
 			): RecapDayStandings | undefined => {
 				const confs = g.get("collegeConfs") ?? [];
-				const teamOf = (row: (typeof schoolSeasons)[number]) => {
+				const teamOf = (row: { tid: number }) => {
 					const s = schools?.get(sidOfTid(row.tid));
 					return {
 						tid: row.tid,
@@ -256,21 +252,24 @@ export default defineView({
 						lost: row.lost,
 						gb: 0,
 					}));
-				const confRows = confs.map((conf) => ({
-					name: conf.name,
-					cid: conf.cid,
-					teams: orderConference(
-						schoolSeasons.filter((ss) => ss.cid === conf.cid),
-						(sid) => schools?.get(sid)?.region ?? "",
-						tiebreak,
-					).map(({ row, gb }, i) => ({
-						...teamOf(row),
-						rank: i + 1,
-						won: row.wonConf,
-						lost: row.lostConf,
-						gb,
-					})),
-				}));
+				const confRows = confs.map((conf) => {
+					const ordered = confOrders.get(conf.cid) ?? [];
+					// Games back in conference play.
+					const gb = helpers.gbFromBest(
+						ordered.map((t) => confRecord(t.seasonAttrs)),
+					);
+					return {
+						name: conf.name,
+						cid: conf.cid,
+						teams: ordered.map((t, i) => ({
+							...teamOf(t),
+							rank: i + 1,
+							won: t.seasonAttrs.wonConf,
+							lost: t.seasonAttrs.lostConf,
+							gb: gb(confRecord(t.seasonAttrs)),
+						})),
+					};
+				});
 				if (confRows.length === 0) {
 					return undefined;
 				}
@@ -406,11 +405,26 @@ export default defineView({
 						}
 					}
 
+					// Today: the first day with games still to play - or, on the
+					// college side, the day the top bar is on (the pros' date, or
+					// their day) once its games have all been played one at a time
+					// while the pro day they go with is still to play.
+					let today = schedule[0]?.day;
+					if (college) {
+						const onDay = await collegeShownToday(await collegeClock());
+						if (
+							onDay !== undefined &&
+							(today === undefined || onDay < today) &&
+							(await collegeShownDays()).has(onDay)
+						) {
+							today = onDay;
+						}
+					}
 					if (day === -1) {
 						if (liveDay !== undefined) {
 							day = liveDay;
-						} else if (schedule[0]?.day !== undefined) {
-							day = schedule[0].day;
+						} else if (today !== undefined) {
+							day = today;
 						}
 					}
 					if (day === -1) {
@@ -423,7 +437,6 @@ export default defineView({
 						// The last day played (a day number before today can have
 						// nothing on it: the trade deadline's, or a date with no games
 						// left over - season/offDays.ts).
-						const today = schedule[0]?.day;
 						let lastPlayedDay: number | undefined;
 						const played = (gameDay: number | undefined) => {
 							if (
@@ -750,7 +763,12 @@ export default defineView({
 					live?: true;
 				})[] = [];
 				if (inputs.season === currentSeason && college) {
-					upcoming = await schoolUpcoming({ cid, nights: nightsOf(day) });
+					upcoming = await getUpcoming({
+						college: true,
+						cid,
+						day,
+						withTotals: true,
+					});
 				}
 				// A tournament game's: its tournament, region and round, each
 				// side's seed.

@@ -25,17 +25,13 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { validateSeason } from "../util/processInputs.ts";
 import { validateSeasonType } from "../util/processInputs.ts";
 import { validateStatType } from "../util/processInputs.ts";
+import { atLevel, schoolTid, type StatsLevel } from "../../common/college.ts";
+import { firstCollegeSeason } from "../core/collegeLevel/read.ts";
 import {
-	atLevel,
-	schoolTid,
-	type StatsLevel,
-	sidOfTid,
-} from "../../common/college.ts";
-import {
-	getSchoolSeasons,
-	firstCollegeSeason,
-} from "../core/collegeLevel/read.ts";
-import { schoolPostseasonRecords } from "../core/collegeLevel/headToHead.ts";
+	COLLEGE_NUM_GAMES_PLAYOFF_SERIES,
+	withCollegeRules,
+} from "../core/collegeLevel/rules.ts";
+import { NUM_GAMES as COLLEGE_NUM_GAMES } from "../core/collegeLevel/schedule.ts";
 
 const processInputs = (params: RouteParams<"leaders">) => {
 	let season: "career" | "all" | number;
@@ -440,15 +436,35 @@ export const getCategoriesAndStats = (onlyStat?: string) => {
 export class GamesPlayedCache {
 	regularSeasonCache: Record<number, Record<number, number>>;
 	playoffsCache: Record<number, Record<number, number>>;
+	// The college level's schools instead of the teams (its leader boards).
+	private readonly college: boolean;
 
-	constructor() {
+	constructor(level: StatsLevel = "pro") {
 		this.regularSeasonCache = {};
 		this.playoffsCache = {};
+		this.college = level === "college";
+	}
+
+	// The league's season lengths. The college level's: its schedule's
+	// regular season (schedule.ts) and the national tournament's rounds,
+	// from its first season.
+	private numGames(season?: number) {
+		return this.college ? COLLEGE_NUM_GAMES : g.get("numGames", season);
+	}
+	private numGamesPlayoffSeries(season: number) {
+		return this.college
+			? COLLEGE_NUM_GAMES_PLAYOFF_SERIES
+			: g.get("numGamesPlayoffSeries", season);
+	}
+	private startingSeason() {
+		return this.college ? firstCollegeSeason() : g.get("startingSeason");
 	}
 
 	private straightNumGames(season: number, playoffs: boolean) {
 		// Current year, regular season, completed season -> we already know how many games each team played, from numGames
+		// (Schools don't all play the same number.)
 		return (
+			!this.college &&
 			!playoffs &&
 			season === g.get("season") &&
 			g.get("phase") >= PHASE.PLAYOFFS
@@ -458,6 +474,31 @@ export class GamesPlayedCache {
 	async loadSeasons(seasons: number[], playoffs: boolean) {
 		for (const season of seasons) {
 			if (this.straightNumGames(season, playoffs)) {
+				continue;
+			}
+
+			if (this.college) {
+				// Each school's games from its team stats rows, as a pro
+				// team's playoff games are below (its won-lost counts its
+				// postseason too, so its regular season's are its regular
+				// season row's). All 365 read at once.
+				const cache: Record<number, number> = {};
+				for (const row of await idb.merged.teamStats.getAll({
+					collegeSeason: season,
+				})) {
+					if (row.playoffs === playoffs) {
+						cache[row.tid] = row.gp;
+					} else {
+						// (None of this kind: 0, as a pro team that missed
+						// the playoffs.)
+						cache[row.tid] ??= 0;
+					}
+				}
+				if (playoffs) {
+					this.playoffsCache[season] = cache;
+				} else {
+					this.regularSeasonCache[season] = cache;
+				}
 				continue;
 			}
 
@@ -540,7 +581,7 @@ export class GamesPlayedCache {
 		if (career) {
 			if (playoffs) {
 				// Arbitrary - two full playoffs runs
-				const numGamesPlayoffSeries = g.get("numGamesPlayoffSeries", season);
+				const numGamesPlayoffSeries = this.numGamesPlayoffSeries(season);
 				let sum = 0;
 				for (const games of numGamesPlayoffSeries) {
 					sum += games;
@@ -549,12 +590,12 @@ export class GamesPlayedCache {
 			}
 
 			// Arbitrary - 4 seasons, scaled to the number of seasons played
-			const numSeasons = Math.min(1 + season - g.get("startingSeason"), 4);
+			const numSeasons = Math.min(1 + season - this.startingSeason(), 4);
 			let numGames;
 			if (this.regularSeasonCache[season]) {
 				numGames = Math.max(...Object.values(this.regularSeasonCache[season]));
 			} else {
-				numGames = g.get("numGames");
+				numGames = this.numGames();
 			}
 			return numGames * numSeasons;
 		}
@@ -570,103 +611,12 @@ export class GamesPlayedCache {
 				return gp;
 			}
 
-			return helpers.numGamesToWinRound(0, season);
+			return this.college
+				? this.numGamesPlayoffSeries(season)[0]!
+				: helpers.numGamesToWinRound(0, season);
 		}
 
-		return this.regularSeasonCache[season]?.[tid] ?? g.get("numGames", season);
-	}
-}
-
-// THE COLLEGE LEVEL's leader boards (the same page on college lines).
-
-// The box score boards (the history pages still built on college lines).
-// The Leaders page shows every board: college lines have their advanced
-// stats now (collegeLevel/advStats.ts).
-export const COLLEGE_LEADER_STATS = new Set([
-	"pts",
-	"trb",
-	"ast",
-	"fg",
-	"fga",
-	"fgp",
-	"tp",
-	"tpa",
-	"tpp",
-	"ft",
-	"fta",
-	"ftp",
-	"blk",
-	"stl",
-	"min",
-]);
-
-// A college game is two 20 minute halves; a regular season about 31 games.
-const COLLEGE_GAME_LENGTH = 40;
-const COLLEGE_SEASON_GAMES = 31;
-
-// Qualifying as the pros do, scaled to 40 minute games and the schools'
-// games played.
-export const collegeRequirementFactors = () => ({
-	factor: Math.sqrt(
-		COLLEGE_GAME_LENGTH /
-			(defaultGameAttributes.numPeriods * defaultGameAttributes.quarterLength),
-	),
-	minFactor: 1,
-	numGames: defaultGameAttributes.numGames[0]!.value,
-});
-
-// Each school's games played, from its school seasons: postseason games are
-// the ones in its postseason head-to-head (headToHeads).
-export class CollegeGamesPlayedCache extends GamesPlayedCache {
-	override async loadSeasons(seasons: number[], playoffs: boolean) {
-		for (const season of seasons) {
-			const cache: Record<number, number> = {};
-			const postRecords = await schoolPostseasonRecords(season);
-			for (const ss of await getSchoolSeasons(season)) {
-				const postRecord = postRecords.get(ss.tid);
-				const post = postRecord ? postRecord.won + postRecord.lost : 0;
-				cache[schoolTid(sidOfTid(ss.tid))] = playoffs
-					? post
-					: ss.won + ss.lost - post;
-			}
-			if (playoffs) {
-				this.playoffsCache[season] = cache;
-			} else {
-				this.regularSeasonCache[season] = cache;
-			}
-		}
-	}
-
-	override get(
-		season: number,
-		type: "regularSeason" | "playoffs" | "combined",
-		tid: number,
-		career: boolean,
-	): number {
-		if (type === "combined") {
-			return (
-				this.get(season, "regularSeason", tid, career) +
-				this.get(season, "playoffs", tid, career)
-			);
-		}
-		if (career) {
-			if (type === "playoffs") {
-				// Two postseason runs of six.
-				return 12;
-			}
-			// Four seasons, scaled to the college seasons played, as the pros'.
-			const numSeasons = Math.min(1 + season - firstCollegeSeason(), 4);
-			const cache = this.regularSeasonCache[season];
-			const numGames = cache
-				? Math.max(...Object.values(cache))
-				: COLLEGE_SEASON_GAMES;
-			return numGames * numSeasons;
-		}
-		const cache =
-			type === "playoffs"
-				? this.playoffsCache[season]
-				: this.regularSeasonCache[season];
-		return cache?.[tid] ?? (type === "playoffs" ? 1 : COLLEGE_SEASON_GAMES);
+		return this.regularSeasonCache[season]?.[tid] ?? this.numGames(season);
 	}
 }
 
@@ -707,7 +657,13 @@ export const iterateAllPlayersWithStats = async (
 type Category = ReturnType<typeof getCategoriesAndStats>["categories"][number];
 
 // These only depend on league settings, so callers compute them once rather than for every player and category
-export const getCategoryRequirementFactors = () => {
+// (The college level's under its own: collegeLevel/rules.ts.)
+export const getCategoryRequirementFactors = (level: StatsLevel = "pro") =>
+	level === "college"
+		? withCollegeRules(requirementFactorsFromSettings)
+		: requirementFactorsFromSettings();
+
+const requirementFactorsFromSettings = () => {
 	const numPlayersOnCourtFactor = bySport({
 		baseball: 1,
 		basketball:
@@ -883,18 +839,17 @@ export default defineView({
 			}));
 
 			// Load all gameslayedCache seasons ahead of time, so we don't make IndexedDB transaction auto commit if doing this dynamically in iterateAllPlayers
-			const gamesPlayedCache = inputs.college
-				? new CollegeGamesPlayedCache()
-				: new GamesPlayedCache();
-			const requirementFactors = inputs.college
-				? collegeRequirementFactors()
-				: getCategoryRequirementFactors();
+			const gamesPlayedCache = new GamesPlayedCache(level);
+			const requirementFactors = getCategoryRequirementFactors(level);
 			let seasons: number[];
 			if (inputs.season === "career") {
 				// Nothing to cache
 				seasons = [];
 			} else if (inputs.season === "all") {
-				seasons = range(g.get("startingSeason"), g.get("season") + 1);
+				seasons = range(
+					inputs.college ? firstCollegeSeason() : g.get("startingSeason"),
+					g.get("season") + 1,
+				);
 			} else {
 				seasons = [inputs.season];
 			}

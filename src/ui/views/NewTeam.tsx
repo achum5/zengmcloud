@@ -113,6 +113,7 @@ const NewTeam = ({
 	coachTids,
 	follow,
 	followTid,
+	hiringTids,
 	lastCoachedTid,
 	schoolUserTid,
 	confs,
@@ -312,16 +313,19 @@ const NewTeam = ({
 			!coachedTids.includes(tid) &&
 			!coachTids.includes(tid)
 		) {
-			message = (
-				<p>
-					You can't coach a different school now unless you enable{" "}
-					<a href={helpers.leagueUrl(["god_mode"])}>God Mode</a>.
-				</p>
-			);
-		} else if (
-			godMode &&
-			(schoolUserTid !== undefined || lastCoachedTid !== undefined)
-		) {
+			message =
+				hiringTids.length > 0 ? (
+					<p>
+						Only the worst schools will hire you unless you enable{" "}
+						<a href={helpers.leagueUrl(["god_mode"])}>God Mode</a>.
+					</p>
+				) : (
+					<p>
+						You can't coach a different school now unless you enable{" "}
+						<a href={helpers.leagueUrl(["god_mode"])}>God Mode</a>.
+					</p>
+				);
+		} else if (godMode) {
 			message = (
 				<p>
 					Because you're in{" "}
@@ -422,21 +426,51 @@ const NewTeam = ({
 					className="form-select me-2"
 					style={{
 						width: "inherit",
+						// (Shrinks on a phone so the buttons fit.)
+						minWidth: 0,
 					}}
 					onChange={handleTidChange}
 					value={tid}
 				>
-					{teams.map((t) => {
-						return (
-							<option key={t.tid} value={t.tid}>
-								{(expansion || otherTeamsWantToHire) && t.tid === userTid
-									? `Stay with my current team in ${t.region}`
-									: carousel === "offers" && t.tid === schoolUserTid
-										? `Stay with my current school, ${t.region}`
-										: `${t.region} ${t.name}`}
-							</option>
-						);
-					})}
+					{hiringTids.length > 0 ? (
+						<>
+							<optgroup label="Hiring a coach">
+								{teams
+									.filter((t) => hiringTids.includes(t.tid))
+									.sort(
+										(a, b) =>
+											Number(b.tid === lastCoachedTid) -
+											Number(a.tid === lastCoachedTid),
+									)
+									.map((t) => (
+										<option key={`hiring-${t.tid}`} value={t.tid}>
+											{t.tid === lastCoachedTid
+												? `Back to my old school, ${t.region}`
+												: `${t.region} ${t.name}`}
+										</option>
+									))}
+							</optgroup>
+							<optgroup label="All schools">
+								{teams.map((t) => (
+									<option key={t.tid} value={t.tid}>
+										{t.region} {t.name}
+									</option>
+								))}
+							</optgroup>
+						</>
+					) : (
+						teams.map((t) => {
+							return (
+								<option key={t.tid} value={t.tid}>
+									{(expansion || otherTeamsWantToHire) && t.tid === userTid
+										? `Stay with my current team in ${t.region}`
+										: carousel === "offers" && t.tid === schoolUserTid
+											? `Stay with my current school, ${t.region}`
+											: `${t.region} ${t.name}`}
+								</option>
+							);
+						})
+					)}
 				</select>
 
 				<button
@@ -459,7 +493,9 @@ const NewTeam = ({
 									? "You coach this school"
 									: coachedTids.includes(tid)
 										? "Someone else coaches this school"
-										: undefined
+										: !coachTids.includes(tid)
+											? "Not hiring you"
+											: undefined
 						}
 						onClick={handleCoach}
 					>

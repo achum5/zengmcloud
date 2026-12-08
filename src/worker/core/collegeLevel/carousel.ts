@@ -1,5 +1,5 @@
 import { PHASE } from "../../../common/constants.ts";
-import { schoolTid } from "../../../common/college.ts";
+import { schoolTid, sidOfTid } from "../../../common/college.ts";
 import type { AdGrade, School } from "../../../common/collegeTypes.ts";
 import type { CollegeCarousel, OwnerMood } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
@@ -8,6 +8,7 @@ import { league } from "../index.ts";
 import { ownerEvaluation } from "../phase/genMessage.ts";
 import { getUserSidHistory } from "./userSidHistory.ts";
 import {
+	getSchoolSeasons,
 	getSchoolSeasonsOf,
 	putSchoolSeason,
 	schoolSeasonNow,
@@ -288,27 +289,70 @@ export const expireJobOffers = async () => {
 // The school this device's user coached last, following now (undefined:
 // coaching, or never coached). Following isn't quitting: it's his to go
 // back to, as BBGM's spectator mode keeps the GM's team (Alex 12-08). A
-// mistake in the season it was made leaves no history (schoolRecruitAction
-// replaces that season's row), so it's no school at all.
+// mistake in the season it was made leaves no history of its own
+// (schoolRecruitAction replaces that season's row, keeping it as "left").
 export const lastCoachedSid = () => {
 	if (g.get("userSid") !== undefined) {
 		return;
 	}
 	const rows = getUserSidHistory();
 	for (let i = rows.length - 1; i >= 0; i--) {
-		const sid = rows[i]!.sid;
+		const sid = rows[i]!.sid ?? rows[i]!.left;
 		if (sid !== undefined) {
 			return sid;
 		}
 	}
 };
 
+// BBGM's Switch Team for a GM with no team and no God Mode: "Only get
+// option of 5 worst" (views/newTeam.ts). The schools no one coaches with
+// the worst win% this season (last season's for one that hasn't played
+// yet), the smaller program first on a tie.
+export const NUM_BOTTOM = 5;
+export const bottomSchools = async () => {
+	const season = g.get("season");
+	const coached = new Set(g.get("collegeUserSids") ?? []);
+	const winps = async (season2: number) => {
+		const out = new Map<number, number>();
+		for (const ss of await getSchoolSeasons(season2)) {
+			const gp = ss.won + ss.lost;
+			if (gp > 0) {
+				out.set(sidOfTid(ss.tid), ss.won / gp);
+			}
+		}
+		return out;
+	};
+	const now = await winps(season);
+	const last = await winps(season - 1);
+	const winp = (sid: number) => now.get(sid) ?? last.get(sid) ?? 0.5;
+	return (await idb.cache.schools.getAll())
+		.filter((s) => !coached.has(s.sid) && !s.disabled)
+		.sort(
+			(a, b) =>
+				winp(a.sid) - winp(b.sid) || a.prestige - b.prestige || a.sid - b.sid,
+		)
+		.slice(0, NUM_BOTTOM)
+		.map((s) => s.sid);
+};
+
+// Nothing picked on this device yet (no school coached or followed): the
+// first pick is free, as a new league's team is.
+export const firstPick = () =>
+	g.get("userSid") === undefined &&
+	g.get("followSid") === undefined &&
+	getUserSidHistory().length === 0;
+
 // Can this device's coach move to school sid (undefined: no school, just
 // following one)? As in BBGM: a coach with a school moves only to an offer,
-// or anywhere in God Mode; a fired one only to a school that would take him.
+// or anywhere in God Mode; a fired one only to a school that would take him;
+// one with no school (following) only to the worst few (bottomSchools), or
+// back to his own (Alex 12-08: only bad schools hire you, God Mode aside).
 // Following is open any time, and a coach who follows keeps his school to
-// go back to (and, fired, his offers).
-export const coachMoveError = (sid: number | undefined) => {
+// go back to (and, fired, his offers). bottom: bottomSchools(), when known.
+export const coachMoveError = async (
+	sid: number | undefined,
+	bottom?: number[],
+) => {
 	if (sid === undefined) {
 		return;
 	}
@@ -325,13 +369,15 @@ export const coachMoveError = (sid: number | undefined) => {
 			? undefined
 			: "Pick one of the schools that want you.";
 	}
-	if (own === undefined || sid === own || g.get("godMode")) {
+	if (sid === own || g.get("godMode") || offers.includes(sid) || firstPick()) {
 		return;
 	}
-	if (offers.includes(sid)) {
+	if (userSid === undefined && (bottom ?? (await bottomSchools())).includes(sid)) {
 		return;
 	}
-	return "You can't coach a different school now unless you enable God Mode.";
+	return userSid === undefined
+		? "Only the worst schools will hire you unless you enable God Mode."
+		: "You can't coach a different school now unless you enable God Mode.";
 };
 
 // After a coach moves (or turns his offers down): BBGM's switchTo - both

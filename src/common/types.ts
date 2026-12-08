@@ -419,6 +419,37 @@ export type TransactionRevert = {
 	dp?: DraftPick;
 };
 
+// The college level's news as an older build kept it (no text): his
+// position; a school's conference move, from and to cid; a draft move; an
+// award; a statistical feat.
+export type LegacyCollegeEventInfo = {
+	pos: string;
+	stars?: number;
+	nil?: number;
+	confs?: [number, number];
+	// A draft move that isn't his leaving for the draft:
+	// he declared (going pro, or testing the waters), heard his
+	// projected pick at the combine, or withdrew at the deadline.
+	draft?: "declared" | "testing" | "combine" | "withdrew";
+	pick?: number;
+	// An award: its name on his award list, and
+	// whether it's a team he made rather than an award he won.
+	award?: string;
+	team?: true;
+	// A statistical feat (collegeLevel/feats.ts): the
+	// game, the other school, the score (his school's first), and
+	// what he did ({points: 46, rebounds: 12}).
+	feat?: {
+		gid: number;
+		oppTid: number;
+		// The other school's Top 25 rank going in.
+		oppRank?: number;
+		score: string;
+		won: boolean;
+		parts: Record<string, number>;
+	};
+};
+
 export type EventBBGMWithoutKey = (
 	| {
 			type: Exclude<
@@ -439,37 +470,9 @@ export type EventBBGMWithoutKey = (
 			// Releases and draft picks only.
 			revert?: TransactionRevert;
 
-			// The college level's moves (collegeLevel/events.ts), kept without
-			// their text (formatEventText writes it): his position, recruiting
-			// stars and NIL a year (thousands); a school's conference move,
-			// from and to cid (collegeLevel/realign.ts).
-			college?: {
-				pos: string;
-				stars?: number;
-				nil?: number;
-				confs?: [number, number];
-				// A collegeDeclared event that isn't his leaving for the draft:
-				// he declared (going pro, or testing the waters), heard his
-				// projected pick at the combine, or withdrew at the deadline.
-				draft?: "declared" | "testing" | "combine" | "withdrew";
-				pick?: number;
-				// An award (collegeAward): its name on his award list, and
-				// whether it's a team he made rather than an award he won.
-				award?: string;
-				team?: true;
-				// A statistical feat (collegeFeat, collegeLevel/feats.ts): the
-				// game, the other school, the score (his school's first), and
-				// what he did ({points: 46, rebounds: 12}).
-				feat?: {
-					gid: number;
-					oppTid: number;
-					// The other school's Top 25 rank going in.
-					oppRank?: number;
-					score: string;
-					won: boolean;
-					parts: Record<string, number>;
-				};
-			};
+			// The college level's news as an older build kept it, without its
+			// text (util/collegeEventText.ts legacyCollegeEventText writes it).
+			college?: LegacyCollegeEventInfo;
 
 			// Rumors only (smartCpu/rumors.ts): how far the talk got - someone
 			// wanting him (1), an offer turned down (2), close to a deal (3);
@@ -524,8 +527,19 @@ export type EventBBGMWithoutKey = (
 			type: "freeAgent" | "reSigned";
 			text?: string; // Only legacy will have text
 			pids: [number];
-			tids: [number];
+			// A school's signing (the college level's): a transfer's school
+			// before, second.
+			tids: [number] | [number, number];
 			season: number;
+
+			// A school's signing: his position, recruiting stars and NIL a
+			// year (thousands), in place of a contract
+			// (util/collegeEventText.ts schoolSigningText).
+			college?: {
+				pos: string;
+				stars?: number;
+				nil?: number;
+			};
 
 			// These three will only be undefined in legacy events
 			phase?: Phase;
@@ -1443,7 +1457,13 @@ export type GameAttributesLeague = {
 	// The school this device's user coached from each season on (start, and
 	// sid, undefined for none), like userTid's season history: "Under your
 	// control" on the school picker.
-	userSidHistory?: { start: number; sid: number | undefined }[];
+	// (left: following now, the school given up the same season, which
+	// leaves no row of its own: his to go back to.)
+	userSidHistory?: {
+		start: number;
+		sid: number | undefined;
+		left?: number;
+	}[];
 	// The coaching carousel (collegeLevel/carousel.ts): the season the
 	// athletic director last judged the coach of school sid, and what came of
 	// it. Not fired: the schools offering him their job, until the pro draft
@@ -1466,6 +1486,10 @@ export type GameAttributesLeague = {
 	// The first draft college players enter (collegeLevel/draftClass.ts): the
 	// season the schools arrived. Undefined until they have.
 	collegeDraftFrom?: number;
+	// Which NIL money the college level's deals are in: 2 since the real-life
+	// rebuild (2026-12-08, common/collegeNil.ts); a league still at 1 has its
+	// deals and asks repriced once (collegeLevel/nilReprice.ts).
+	collegeNilModel: number;
 	// The College Hall of Fame (collegeLevel/hallOfFame.ts): inductees'
 	// pids, in the order they went in.
 	collegeHof?: number[];
@@ -1874,13 +1898,7 @@ export type LogEventType =
 	| "ageFraud"
 	| "award"
 	| "changes"
-	| "collegeAward"
-	| "collegeDeclared"
-	| "collegeFeat"
-	| "collegeHallOfFame"
 	| "collegeRealign"
-	| "collegeSigned"
-	| "collegeTransfer"
 	| "contract"
 	| "draft"
 	| "draftLottery"
@@ -2325,7 +2343,8 @@ export type LocalStateUI = {
 	// first ticker a personal game log instead of a league one.
 	tickerItems: TickerItem[];
 	// A pro league running its college level: the college side's ticker, built
-	// as a college-only league's tickerItems are (collegeLevel/ticker.ts).
+	// as tickerItems are, on the college level's games, slate and news
+	// (util/updateTickerItems.ts).
 	schoolTickerItems: TickerItem[];
 	// Whether the ticker is actually on screen right now, reported by the ticker
 	// itself. Anything else anchored to the bottom of the window reads this to
@@ -2444,7 +2463,7 @@ export type LocalStateUI = {
 	// The Play menu on the college side (the college season's stops).
 	collegePlayMenuOptions: Option[];
 	// Where the college season is, for the top bar on the college side
-	// (collegeLevel/playStops.ts collegeStage): its words and its page.
+	// (util/updatePlayMenu.ts collegeStage): its words and its page.
 	collegePhase:
 		| {
 				stage: CollegeStage;
@@ -3406,8 +3425,9 @@ type PlayerFormatOptionValue<
 	Key extends keyof PlayerFormatOptions,
 	Default,
 > = Key extends keyof Options
-	? | Exclude<Options[Key], undefined>
-		| (undefined extends Options[Key] ? Default : never)
+	?
+			| Exclude<Options[Key], undefined>
+			| (undefined extends Options[Key] ? Default : never)
 	: Default;
 
 type PlayerFilteredWithSeasonType<
@@ -4650,6 +4670,9 @@ type TeamSeasonPlus = Omit<TeamSeason, "lastTen"> & {
 	ptsPct: number;
 	avgAge: number | undefined;
 	gp: number;
+	// A school's seed in its conference tournament (the college level's rows:
+	// collegeTypes.ts SchoolSeason).
+	confSeed: number | undefined;
 };
 export type TeamSeasonAttr = keyof TeamSeasonPlus;
 

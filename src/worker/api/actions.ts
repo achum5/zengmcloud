@@ -4,23 +4,14 @@ import { idb } from "../db/index.ts";
 import {
 	g,
 	helpers,
-	local,
-	lock,
-	logEvent,
-	sim,
 	toUI,
 	toUIWithoutWaiting,
 	updateStatus,
 } from "../util/index.ts";
-import { changeTracker } from "../db/changeTracker.ts";
 import { isCollegeGid } from "../../common/college.ts";
 import { shownCollegeDay } from "../core/collegeLevel/proDays.ts";
 import type { Conditions, TradeTeams } from "../../common/types.ts";
-import {
-	collegeTonightThrough,
-	playCollegeGameNight,
-	proDaysToCollegeDay,
-} from "../core/collegeLevel/season.ts";
+import { proDaysToCollegeDay } from "../core/collegeLevel/season.ts";
 
 type TradeForOptions = {
 	dpid?: number;
@@ -177,10 +168,6 @@ const addToTradingBlock = (
 };
 
 const liveGame = async (gid: number, conditions: Conditions) => {
-	if (isCollegeGid(gid)) {
-		await playCollegeGame(gid, true, conditions);
-		return;
-	}
 	await toUI(
 		"realtimeUpdate",
 		[
@@ -213,102 +200,21 @@ const liveGame = async (gid: number, conditions: Conditions) => {
 	if (!delivered) {
 		toUI(
 			"realtimeUpdate",
-			[[], helpers.leagueUrl(["daily_schedule"])],
-			conditions,
-		);
-	}
-};
-
-// A college game (a school's), watched or simmed: its night played here and
-// now (collegeLevel/season.ts playCollegeGameNight); a watched one then
-// plays out on the pro live game page, 3D court and all, as a pro game does
-// (play.ts).
-const playCollegeGame = async (
-	gid: number,
-	live: boolean,
-	conditions: Conditions,
-) => {
-	// The next college night a pro day or more ahead (no college games
-	// tonight): the pro days before it first, as Sim to day plays them.
-	const through = await collegeTonightThrough();
-	const scheduled = (await idb.cache.collegeSchedule()).find(
-		(game) => game.gid === gid,
-	);
-	if (
-		through !== undefined &&
-		scheduled &&
-		scheduled.day > through &&
-		!sim.isActive()
-	) {
-		await simToCollegeDay(
-			shownCollegeDay(g.get("season"), scheduled.day),
-			conditions,
-		);
-	}
-	if (live) {
-		// Held from before the page changes, so the scores bar keeps the
-		// school's games (with tonight's results to come) as it showed them.
-		await toUI("updateLocal", [{ liveGameInProgress: true }]);
-		await toUI(
-			"realtimeUpdate",
-			[[], helpers.leagueUrl(["live_game"]), { fromAction: true }],
-			conditions,
-		);
-	}
-	let played: Awaited<ReturnType<typeof playCollegeGameNight>>;
-	if (sim.isActive() || lock.get("newPhase")) {
-		logEvent(
-			{
-				type: "error",
-				text: "Can't sim: a sim is already running (or a previous one didn't finish cleanly). If this persists, reload the page.",
-				persistent: true,
-			},
-			conditions,
-		);
-	} else {
-		await sim.run(async () => {
-			changeTracker.beginSim();
-			try {
-				await updateStatus("Playing...");
-				played = await playCollegeGameNight(gid, live);
-			} finally {
-				changeTracker.endSim();
-			}
-		});
-	}
-	if (!live || !played?.playByPlay) {
-		if (live) {
-			await toUI("updateLocal", [{ liveGameInProgress: false }]);
-		}
-		toUI(
-			"realtimeUpdate",
 			[
-				["gameSim"],
-				live ? helpers.leagueUrl(["daily_schedule", "college"]) : undefined,
+				[],
+				helpers.leagueUrl(
+					// (A school's: the college side's.)
+					isCollegeGid(gid)
+						? ["daily_schedule", "college"]
+						: ["daily_schedule"],
+				),
 			],
 			conditions,
 		);
-		return;
 	}
-	// Only this game's page can say it's over (onLiveSimOver).
-	local.liveSimGid = gid;
-	await toUI("updateLocal", [{ liveGameInProgress: true, ownLiveSim: true }]);
-	await toUI(
-		"realtimeUpdate",
-		[
-			["gameSim"],
-			helpers.leagueUrl(["live_game"]),
-			{ gidOneGame: gid, playByPlay: played.playByPlay },
-		],
-		conditions,
-	);
 };
 
 const simGame = async (gid: number, conditions: Conditions) => {
-	if (isCollegeGid(gid)) {
-		await playCollegeGame(gid, false, conditions);
-		return;
-	}
 	await game.play(1, conditions, gid);
 };
 

@@ -1,6 +1,7 @@
 import { assert, test } from "vitest";
 import { addDays } from "../../../common/calendarDates.ts";
 import { collegeDayDate } from "../../../common/college.ts";
+import { saveCollegeSchedule } from "../../../test/college/schedule.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
@@ -14,7 +15,6 @@ import {
 	saveCollegeDayMap,
 	shownCollegeDay,
 } from "./proDays.ts";
-import { makeCollegeSchedule } from "./schedule.ts";
 import { makeSchools } from "./setup.ts";
 
 const SEASON = 2027;
@@ -33,11 +33,7 @@ const setUp = async (numDays: number, opener?: string) => {
 		await idb.cache.schools.put(s);
 	}
 	const { eventDays } = makeEvents(schools, SEASON);
-	for (const game of makeCollegeSchedule(schools, SEASON * 100000, eventDays, {
-		season: SEASON,
-	})) {
-		await idb.cache.schedule.put(game);
-	}
+	await saveCollegeSchedule(schools, { eventDays });
 	for (let day = 1; day <= numDays; day++) {
 		await idb.cache.schedule.put({
 			gid: day,

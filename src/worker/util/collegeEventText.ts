@@ -1,23 +1,24 @@
-import {
-	draftStockText,
-	isCollegeEvent,
-	sidOfTid,
-} from "../../common/college.ts";
+import { draftStockText, sidOfTid } from "../../common/college.ts";
 import { pollRanks } from "../../common/collegeTypes.ts";
-import type { EventBBGM } from "../../common/types.ts";
+import type { EventBBGM, LegacyCollegeEventInfo } from "../../common/types.ts";
 import { idb } from "../db/index.ts";
 import g from "./g.ts";
 import helpers from "./helpers.ts";
 
-// The text of a college level move (core/collegeLevel/events.ts), which the
-// log keeps without it - thousands a season - for formatEventText.
+// The words of the college level's news. Its events are BBGM's own types
+// with school tids (common/college.ts isCollegeEvent): a school's signings
+// are "freeAgent" events kept without their text, as the pros' are, written
+// here when shown (formatEventText.ts); its draft moves, awards, feats,
+// Hall of Fame inductions and conference moves have their text written in
+// when logged, from these. An older build kept them all without their text
+// (a `college` payload): theirs is written here too.
 
 // (A school in the news this season: "No. 5" before it while it's ranked,
 // as the papers write it - common/collegeTypes.ts pollRanks.)
 const rankText = (rank: number | undefined) =>
 	rank !== undefined ? `No. ${rank} ` : "";
 
-const schoolLink = (tid: number, season: number) => {
+export const schoolLink = (tid: number, season: number) => {
 	const s = g.get("schoolInfoCache")[sidOfTid(tid)];
 	if (!s) {
 		return "???";
@@ -33,6 +34,23 @@ const schoolLink = (tid: number, season: number) => {
 	])}">${s.region} ${s.name}</a>`;
 };
 
+// "DUKE", linked, as the pros' award news names a team.
+export const schoolAbbrevLink = (tid: number, season: number) => {
+	const s = g.get("schoolInfoCache")[sidOfTid(tid)];
+	return s
+		? `<a href="${helpers.leagueUrl(["roster", `${s.abbrev}_${tid}`, season])}">${s.abbrev}</a>`
+		: "???";
+};
+
+export const playerNameLink = (pid: number, name: string) =>
+	`<a href="${helpers.leagueUrl(["player", pid])}">${name}</a>`;
+
+export const playerLink = (p: {
+	pid: number;
+	firstName: string;
+	lastName: string;
+}) => playerNameLink(p.pid, `${p.firstName} ${p.lastName}`);
+
 const nilText = (nil: number | undefined) => {
 	if (!nil) {
 		return "";
@@ -42,107 +60,174 @@ const nilText = (nil: number | undefined) => {
 		: ` ($${Math.round(nil)}k NIL)`;
 };
 
-export const collegeEventText = async (event: EventBBGM) => {
-	if (!isCollegeEvent(event) || !("college" in event)) {
-		return;
+export type DraftMove = "declared" | "testing" | "combine" | "withdrew";
+
+// He declared for the draft (going pro, or testing the waters), heard where
+// he stands at the combine, withdrew at the deadline, or left for the draft
+// (no move).
+export const draftMoveText = ({
+	pos,
+	player,
+	school,
+	draft,
+	pick,
+}: {
+	pos: string;
+	player: string;
+	school: string;
+	draft?: DraftMove;
+	pick?: number;
+}) => {
+	if (draft === "declared") {
+		return `${pos} ${player} of the ${school} declared for the draft.`;
 	}
-	const info = event.college ?? { pos: "" };
-	const school = (i: number) => {
-		const tid = event.tids?.[i];
-		return tid === undefined ? "???" : schoolLink(tid, event.season);
-	};
-	const pid = event.pids?.[0];
+	if (draft === "testing") {
+		return `${pos} ${player} of the ${school} declared for the draft, keeping his college eligibility.`;
+	}
+	if (draft === "combine") {
+		const stock =
+			pick !== undefined
+				? draftStockText(pick, g.get("numActiveTeams"), g.get("numDraftRounds"))
+				: undefined;
+		if (stock === undefined) {
+			return `${pos} ${player} of the ${school} went through the draft combine.`;
+		}
+		return `${pos} ${player} of the ${school} heard at the draft combine that he projects to go ${stock === "undrafted" ? stock : `in the ${stock}`}.`;
+	}
+	if (draft === "withdrew") {
+		return `${pos} ${player} of the ${school} withdrew from the draft.`;
+	}
+	return `The ${school} lost ${pos} ${player} to the draft.`;
+};
+
+// The pros' award news: "Name (ABBREV) won the ... award."
+export const awardText = (
+	player: string,
+	abbrev: string,
+	award: string,
+	team?: boolean,
+) =>
+	team
+		? `${player} (${abbrev}) made the ${award}.`
+		: `${player} (${abbrev}) won the ${award} award.`;
+
+// The pros' Hall of Fame news (player/retire.ts).
+export const hallOfFameText = (player: string) =>
+	`${player} was inducted into the <a href="${helpers.leagueUrl([
+		"hall_of_fame",
+		"college",
+	])}">College Hall of Fame</a>.`;
+
+export type CollegeFeat = {
+	gid: number;
+	oppTid: number;
+	// The other school's Top 25 rank going in.
+	oppRank?: number;
+	score: string;
+	won: boolean;
+	parts: Record<string, number>;
+};
+
+// The pros' feat news (checkStatisticalFeat.ts): "X had 46 points and 12
+// rebounds in a 98-85 win over the ...".
+export const featText = (
+	player: string,
+	tid: number,
+	season: number,
+	feat: CollegeFeat,
+) => {
+	const s = g.get("schoolInfoCache")[sidOfTid(tid)];
+	const opp = g.get("schoolInfoCache")[sidOfTid(feat.oppTid)];
+	const parts = Object.entries(feat.parts).map(([stat, value]) =>
+		value === 1 && stat.endsWith("s")
+			? `${"aeiou".includes(stat[0]!) ? "an" : "a"} ${stat.slice(0, -1)}`
+			: `${value} ${stat}`,
+	);
+	let partsText = "";
+	for (const [k, part] of parts.entries()) {
+		if (parts.length > 1 && k === parts.length - 1) {
+			partsText += " and ";
+		}
+		partsText += part;
+		if (parts.length > 2 && k < parts.length - 2) {
+			partsText += ", ";
+		}
+	}
+	const gameUrl = helpers.leagueUrl([
+		"game_log",
+		s ? `${s.abbrev}_${tid}` : "special",
+		season,
+		feat.gid,
+	]);
+	return `${player} had <a href="${gameUrl}">${partsText}</a> in ${
+		feat.score.startsWith("8") ? "an" : "a"
+	} ${feat.score} ${feat.won ? "win over" : "loss to"} the ${rankText(
+		feat.oppRank,
+	)}${opp ? `${opp.region} ${opp.name}` : "???"}.`;
+};
+
+const confName = (cid: number | undefined) =>
+	g.get("collegeConfs")?.find((c) => c.cid === cid)?.name ?? "???";
+
+export const realignText = (school: string, from: number, to: number) =>
+	`The ${school} left the ${confName(from)} for the ${confName(to)}.`;
+
+const playerOf = async (pid: number | undefined) => {
 	const p = pid === undefined ? undefined : await idb.merged.players.get(pid);
-	const player = p
-		? `<a href="${helpers.leagueUrl(["player", p.pid])}">${p.firstName} ${p.lastName}</a>`
-		: "???";
-	if (event.type === "collegeTransfer") {
-		return `The ${school(0)} signed ${info.pos} ${player}, a transfer from the ${school(1)}${nilText(info.nil)}.`;
-	}
-	if (event.type === "collegeRealign") {
-		const confName = (cid: number | undefined) =>
-			g.get("collegeConfs")?.find((c) => c.cid === cid)?.name ?? "???";
-		return `The ${school(0)} left the ${confName(info.confs?.[0])} for the ${confName(info.confs?.[1])}.`;
-	}
-	if (event.type === "collegeAward") {
-		// (The pros' award news: "Name (ABBREV) won the ... award.")
-		const tid = event.tids?.[0];
-		const s =
-			tid === undefined ? undefined : g.get("schoolInfoCache")[sidOfTid(tid)];
-		const abbrev = s
-			? `<a href="${helpers.leagueUrl(["roster", `${s.abbrev}_${tid}`, event.season])}">${s.abbrev}</a>`
-			: "???";
-		return info.team
-			? `${player} (${abbrev}) made the ${info.award}.`
-			: `${player} (${abbrev}) won the ${info.award} award.`;
-	}
-	if (event.type === "collegeHallOfFame") {
-		// (The pros' Hall of Fame news, player/retire.ts.)
-		return `${player} was inducted into the <a href="${helpers.leagueUrl([
-			"hall_of_fame",
-			"college",
-		])}">College Hall of Fame</a>.`;
-	}
-	if (event.type === "collegeFeat" && info.feat) {
-		// (The pros' feat news, checkStatisticalFeat.ts.)
-		const { feat } = info;
-		const tid = event.tids?.[0];
-		const s =
-			tid === undefined ? undefined : g.get("schoolInfoCache")[sidOfTid(tid)];
-		const opp = g.get("schoolInfoCache")[sidOfTid(feat.oppTid)];
-		const parts = Object.entries(feat.parts).map(([stat, value]) =>
-			value === 1 && stat.endsWith("s")
-				? `${"aeiou".includes(stat[0]!) ? "an" : "a"} ${stat.slice(0, -1)}`
-				: `${value} ${stat}`,
-		);
-		let partsText = "";
-		for (const [k, part] of parts.entries()) {
-			if (parts.length > 1 && k === parts.length - 1) {
-				partsText += " and ";
-			}
-			partsText += part;
-			if (parts.length > 2 && k < parts.length - 2) {
-				partsText += ", ";
-			}
-		}
-		const gameUrl = helpers.leagueUrl([
-			"game_log",
-			s ? `${s.abbrev}_${tid}` : "special",
-			event.season,
-			feat.gid,
-		]);
-		return `${player} had <a href="${gameUrl}">${partsText}</a> in ${
-			feat.score.startsWith("8") ? "an" : "a"
-		} ${feat.score} ${feat.won ? "win over" : "loss to"} the ${rankText(
-			feat.oppRank,
-		)}${opp ? `${opp.region} ${opp.name}` : "???"}.`;
-	}
-	if (event.type === "collegeDeclared") {
-		if (info.draft === "declared") {
-			return `${info.pos} ${player} of the ${school(0)} declared for the draft.`;
-		}
-		if (info.draft === "testing") {
-			return `${info.pos} ${player} of the ${school(0)} declared for the draft, keeping his college eligibility.`;
-		}
-		if (info.draft === "combine") {
-			const stock =
-				info.pick !== undefined
-					? draftStockText(
-							info.pick,
-							g.get("numActiveTeams"),
-							g.get("numDraftRounds"),
-						)
-					: undefined;
-			if (stock === undefined) {
-				return `${info.pos} ${player} of the ${school(0)} went through the draft combine.`;
-			}
-			return `${info.pos} ${player} of the ${school(0)} heard at the draft combine that he projects to go ${stock === "undrafted" ? stock : `in the ${stock}`}.`;
-		}
-		if (info.draft === "withdrew") {
-			return `${info.pos} ${player} of the ${school(0)} withdrew from the draft.`;
-		}
-		return `The ${school(0)} lost ${info.pos} ${player} to the draft.`;
+	return p ? playerLink(p) : "???";
+};
+
+// A school's signing, kept without its text as a pro signing is: a recruit,
+// or a transfer from the school in its second tid.
+export const schoolSigningText = async (
+	event: Extract<EventBBGM, { type: "freeAgent" | "reSigned" }>,
+) => {
+	const info = event.college ?? { pos: "" };
+	const player = await playerOf(event.pids[0]);
+	const school = schoolLink(event.tids[0], event.season);
+	const from = event.tids[1];
+	if (from !== undefined) {
+		return `The ${school} signed ${info.pos} ${player}, a transfer from the ${schoolLink(from, event.season)}${nilText(info.nil)}.`;
 	}
 	const stars = info.stars ?? 0;
-	return `The ${school(0)} signed ${stars > 0 ? `${stars}-star ` : ""}recruit ${info.pos} ${player}${nilText(info.nil)}.`;
+	return `The ${school} signed ${stars > 0 ? `${stars}-star ` : ""}recruit ${info.pos} ${player}${nilText(info.nil)}.`;
+};
+
+// An older build's college news (no text, its `college` payload), by its
+// type now (db/connectLeague.ts version 105, common/college.ts
+// eventOfLegacyCollege).
+export const legacyCollegeEventText = async (event: EventBBGM) => {
+	if (event.text || !("college" in event) || !event.college) {
+		return;
+	}
+	const info = event.college as LegacyCollegeEventInfo;
+	const tid = event.tids?.[0];
+	const school = tid === undefined ? "???" : schoolLink(tid, event.season);
+	if (event.type === "collegeRealign") {
+		return realignText(school, info.confs?.[0] ?? -1, info.confs?.[1] ?? -1);
+	}
+	const player = await playerOf(event.pids?.[0]);
+	if (event.type === "award") {
+		return awardText(
+			player,
+			tid === undefined ? "???" : schoolAbbrevLink(tid, event.season),
+			info.award ?? "???",
+			info.team,
+		);
+	}
+	if (event.type === "hallOfFame") {
+		return hallOfFameText(player);
+	}
+	if (event.type === "playerFeat" && info.feat && tid !== undefined) {
+		return featText(player, tid, event.season, info.feat);
+	}
+	if (event.type === "draft") {
+		return draftMoveText({
+			pos: info.pos,
+			player,
+			school,
+			draft: info.draft,
+			pick: info.pick,
+		});
+	}
 };

@@ -1,3 +1,4 @@
+import { isCollegeEvent } from "../../common/college.ts";
 import { idb } from "../db/index.ts";
 import { helpers } from "../../common/helpers.ts";
 import { PHASE } from "../../common/constants.ts";
@@ -76,7 +77,11 @@ export const pressTidsOf = async (
 	event: EventBBGM,
 	only?: { tid?: number; pid?: number },
 ): Promise<number[] | undefined> => {
-	if (event.type !== "trade" && event.type !== "freeAgent") {
+	// (A school's signing, the college level's, has none.)
+	if (
+		(event.type !== "trade" && event.type !== "freeAgent") ||
+		isCollegeEvent(event)
+	) {
 		return undefined;
 	}
 	const tids = (await pressersOf(event))

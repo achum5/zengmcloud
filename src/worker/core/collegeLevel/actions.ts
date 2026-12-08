@@ -9,9 +9,9 @@ import { g } from "../../util/index.ts";
 // transfer portal in the offseason.
 export const collegeBoardAction = async (action: SchoolRecruitAction) => {
 	if (action.type === "coach") {
-		// BBGM's rules on switching (carousel.ts): an offer, God Mode, or a
-		// fired coach's new job.
-		const error = coachMoveError(action.sid);
+		// BBGM's rules on switching (carousel.ts): an offer, God Mode, a
+		// fired coach's new job, or with no school one of the worst.
+		const error = await coachMoveError(action.sid);
 		if (error !== undefined) {
 			return { error };
 		}

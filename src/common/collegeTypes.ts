@@ -504,6 +504,13 @@ export type CollegeScheduleGame = ScheduleGame & {
 	neutralSite?: boolean;
 };
 
+// What a college game's row keeps beyond a pro one's, as the schedule maker
+// hands it to setSchedule (season/setSchedule.ts).
+export type CollegeScheduleRow = Pick<
+	CollegeScheduleGame,
+	"kind" | "neutralSite"
+>;
+
 // One as saved before, in a store of its own (collegeSchedule, by sids).
 // Turned into a schedule row by common/collegeBox.ts
 // collegeScheduleOfLegacy (database upgrade, league files, an old build's
@@ -558,6 +565,12 @@ export type CollegeTeamStat = (typeof COLLEGE_TEAM_STATS)[number];
 export type CollegeGame = Game & {
 	kind: CollegeGameKind;
 	day: number;
+	// In a shared league, played as its own slice of the sim-day fence (a
+	// league mate's game, or a night watched before the pro day): the pro
+	// day the slice was claimed on, so a result that waited in the outbox is
+	// asked of the fence again before it goes up (sync/simDayFence.ts
+	// fencedGamesIn). A college game's own day is on its own calendar.
+	fenceDay?: number;
 };
 
 // A college stat line IS A PRO STATS ROW on the player (p.stats, tid = his
@@ -571,7 +584,7 @@ export type CollegeLine = Record<CollegeBoxStat, number> & {
 	sid: number;
 	tid: number;
 	gp: number;
-	// PER by the pro math (collegeLevel/advStats.ts), regular season and
+	// PER by the pro math (BBGM's advStats), regular season and
 	// postseason weighted by minutes; none on lines saved before it was
 	// kept.
 	per?: number;

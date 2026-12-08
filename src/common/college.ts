@@ -1,4 +1,4 @@
-import { addDays, makeDate } from "./calendarDates.ts";
+import { addDays, daysBetween, makeDate } from "./calendarDates.ts";
 import { PLAYER } from "./constants.ts";
 import type { LeagueUrlParts } from "../ui/router/types.ts";
 
@@ -362,6 +362,9 @@ export const sameRegion = (a: string, b: string) =>
 // days from the pro opening night, about October 21).
 export const collegeDayDate = (season: number, day: number) =>
 	addDays(makeDate(season - 1, 10, 21), day - 1);
+// And the college day of a date.
+export const collegeDayOf = (season: number, date: string) =>
+	daysBetween(makeDate(season - 1, 10, 21), date) + 1;
 
 // A pro league's college level shows its schools on the pro pages (roster,
 // box score, standings...) as if they were teams numbered from
@@ -408,150 +411,10 @@ export const collegeStandingsUrlParts = (
 		? ["standings", season, "college", `conf_${cid}`]
 		: ["standings", season, "college"]) as LeagueUrlParts;
 
-// A conference's schools in standings order, the order its tournament is
-// seeded in (collegeLevel/postseason.ts makeConfTourney), each with its games
-// back in conference play. As the real conferences break ties: conference
-// win% (more conference wins first while schools have played different
-// numbers), then between the schools still tied their games against each
-// other, then their records against the schools above them in order from
-// the top (a tie further down taken together), then overall win%, the
-// rating (the NET's part: efficiency margin) and, the coin toss's part, the
-// name. A tie broken into smaller ones starts again from the games against
-// each other. Once a tournament is seeded, its seeds.
-const winPct = (won: number, lost: number) =>
-	won + lost > 0 ? won / (won + lost) : 0;
-export type ConfTiebreak = {
-	// Regular season games between two schools (by tid): [a won, a lost].
-	h2h?: (a: number, b: number) => readonly [number, number] | undefined;
-	// Higher is better.
-	rating?: (tid: number) => number | undefined;
-};
-const EPS = 1e-9;
-// Rows split into runs of equal `key` (higher first), in that order.
-const splitBy = <T>(rows: T[], key: (row: T) => number) => {
-	const keyed = rows
-		.map((row) => ({ row, k: key(row) }))
-		.sort((a, b) => b.k - a.k);
-	const out: T[][] = [];
-	let last = Infinity;
-	for (const { row, k } of keyed) {
-		if (out.length === 0 || last - k > EPS) {
-			out.push([]);
-		}
-		out.at(-1)!.push(row);
-		last = k;
-	}
-	return out;
-};
-export const orderConference = <
-	T extends {
-		won: number;
-		lost: number;
-		wonConf: number;
-		lostConf: number;
-		tid: number;
-		confSeed?: number;
-	},
->(
-	rows: T[],
-	regionOf: (sid: number) => string,
-	{ h2h, rating }: ConfTiebreak = {},
-) => {
-	let sorted: T[];
-	if (
-		rows.length > 0 &&
-		rows.every((row) => row.confSeed !== undefined) &&
-		new Set(rows.map((row) => row.confSeed)).size === rows.length
-	) {
-		sorted = [...rows].sort((a, b) => a.confSeed! - b.confSeed!);
-	} else {
-		const coarse = splitBy(rows, (row) =>
-			winPct(row.wonConf, row.lostConf),
-		).flatMap((group) => splitBy(group, (row) => row.wonConf));
-		// Record (as a win%) of `tid` against these schools, undefined with no
-		// games.
-		const recordVs = (tid: number, opps: readonly T[]) => {
-			let won = 0;
-			let lost = 0;
-			for (const opp of opps) {
-				const r = opp.tid === tid ? undefined : h2h?.(tid, opp.tid);
-				if (r) {
-					won += r[0];
-					lost += r[1];
-				}
-			}
-			return won + lost > 0 ? won / (won + lost) : undefined;
-		};
-		const last = (group: T[]) =>
-			[...group].sort(
-				(a, b) =>
-					winPct(b.won, b.lost) - winPct(a.won, a.lost) ||
-					(rating?.(b.tid) ?? 0) - (rating?.(a.tid) ?? 0) ||
-					regionOf(sidOfTid(a.tid)).localeCompare(regionOf(sidOfTid(b.tid))) ||
-					a.tid - b.tid,
-			);
-		// `above`: the schools placed above, best first; `below`: the ties
-		// below, still together.
-		const breakTie = (group: T[], above: T[], below: T[][]): T[] => {
-			if (group.length <= 1) {
-				return group;
-			}
-			const resolve = (parts: T[][]) => {
-				const out: T[] = [];
-				for (const [k, part] of parts.entries()) {
-					out.push(
-						...breakTie(
-							part,
-							[...above, ...out],
-							[...parts.slice(k + 1), ...below],
-						),
-					);
-				}
-				return out;
-			};
-			// Against each other, then against the schools above in order and
-			// the ties below (a step only counts once every school in the tie
-			// has played).
-			for (const opps of [group, ...above.map((row) => [row]), ...below]) {
-				const records = new Map(
-					group.map((row) => [row, recordVs(row.tid, opps)]),
-				);
-				if ([...records.values()].some((r) => r === undefined)) {
-					continue;
-				}
-				const parts = splitBy(group, (row) => records.get(row)!);
-				if (parts.length > 1) {
-					return resolve(parts);
-				}
-			}
-			return last(group);
-		};
-		sorted = [];
-		for (const [i, group] of coarse.entries()) {
-			sorted.push(...breakTie(group, [...sorted], coarse.slice(i + 1)));
-		}
-	}
-	const leader = sorted.reduce<T | undefined>(
-		(best, row) =>
-			!best || row.wonConf - row.lostConf > best.wonConf - best.lostConf
-				? row
-				: best,
-		undefined,
-	);
-	return sorted.map((row) => ({
-		row,
-		gb: leader
-			? (leader.wonConf - row.wonConf + (row.lostConf - leader.lostConf)) / 2
-			: 0,
-	}));
-};
-
 // A college game: two 20 minute halves (the pro math that goes by game
 // length, such as pace and PER, uses this for schools).
 export const COLLEGE_GAME_LENGTH = 40;
 
-// The college level's moves in the league's event log
-// (collegeLevel/events.ts): only a school's pages list them.
 // The College Hall of Fame on a player's award list (collegeLevel/hallOfFame.ts).
 export const COLLEGE_HOF_AWARD = "Inducted into the College Hall of Fame";
 
@@ -605,8 +468,48 @@ export const collegeAwardShort = (
 	}
 };
 
-export const isCollegeEvent = (event: { type: string }) =>
-	event.type.startsWith("college");
+// News of the college level, the league its schools play in: an event about
+// a school (its tids are schools'), logged with BBGM's own event types
+// (signings are "freeAgent", draft moves "draft", feats "playerFeat"...).
+// The pro league's pages leave it out, the college side's show only it.
+export const isCollegeEvent = (event: { tids?: readonly number[] }) =>
+	!!event.tids?.some(isSchoolTid);
+
+// An older build logged the college level's news with types of its own
+// ("collegeSigned"...) and no text. Since version 105 they're BBGM's types:
+// a signing (a recruit's, or a transfer's from the school in its second tid)
+// is a "freeAgent" event kept without its text, as the pros' are; the rest
+// keep their payload, whose text util/collegeEventText.ts writes. Changed in
+// place: the database upgrade, a league file's, a synced league's from a
+// device that hasn't upgraded. Whether it was one.
+const LEGACY_COLLEGE_EVENT_TYPES: Record<string, string> = {
+	collegeSigned: "freeAgent",
+	collegeTransfer: "freeAgent",
+	collegeDeclared: "draft",
+	collegeAward: "award",
+	collegeFeat: "playerFeat",
+	collegeHallOfFame: "hallOfFame",
+};
+export const upgradeLegacyCollegeEvent = (event: any) => {
+	const type =
+		typeof event?.type === "string"
+			? LEGACY_COLLEGE_EVENT_TYPES[event.type]
+			: undefined;
+	if (type === undefined) {
+		return false;
+	}
+	event.type = type;
+	if (type === "freeAgent") {
+		delete event.text;
+		const { pos = "", stars, nil } = event.college ?? {};
+		event.college = {
+			pos,
+			...(stars !== undefined ? { stars } : {}),
+			...(nil ? { nil } : {}),
+		};
+	}
+	return true;
+};
 
 // College game ids are season * 100000 + n; pro ids never get near. Both
 // live in the games store; a season's college games come after its pro ones

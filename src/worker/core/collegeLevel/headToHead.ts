@@ -5,18 +5,15 @@ import {
 	type LegacySchoolHeadToHead,
 } from "../../../common/collegeHeadToHead.ts";
 import { schoolTid } from "../../../common/college.ts";
-import {
-	COLLEGE_POSTSEASON_KINDS,
-	type CollegeGame,
-} from "../../../common/collegeTypes.ts";
+import type { CollegeGame } from "../../../common/collegeTypes.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
-import headToHead from "../headToHead/index.ts";
 import { getAllSchoolSeasons, getCollegeSeasonTournaments } from "./read.ts";
 
 // Schools' head-to-head in the pros' headToHeads store
 // (common/collegeHeadToHead.ts): a played college game goes in as a pro
-// game does (headToHead.addGame), a postseason game as a series of one.
+// game does (writeGameStats, headToHead.addGame), a postseason game as a
+// series of one.
 
 // A postseason game's round: its round in the national tournament's
 // bracket, or COLLEGE_OTHER_ROUND.
@@ -35,41 +32,15 @@ const postseasonRound = async (game: CollegeGame) => {
 	return COLLEGE_OTHER_ROUND;
 };
 
-export const addCollegeHeadToHead = async (game: CollegeGame) => {
-	const playoffs = COLLEGE_POSTSEASON_KINDS.has(game.kind);
-	await headToHead.addGame({
-		tids: [game.teams[0].tid, game.teams[1].tid],
-		pts: [game.teams[0].pts, game.teams[1].pts],
-		sPts: undefined,
-		overtime: game.overtimes > 0,
-		playoffRound: playoffs ? await postseasonRound(game) : undefined,
-		seriesWinner: playoffs ? game.won.tid : undefined,
-		season: game.season,
-		playoffs,
-	});
-};
+// A postseason game's matchup, for its head-to-head (game/writeGameStats.ts
+// bracketMatchup): its round, and its winner, as a series of one.
+export const collegeBracketMatchup = async (game: CollegeGame) => ({
+	round: await postseasonRound(game),
+	seriesWinner: game.won.tid,
+});
 
-// Each school's postseason games won and lost in a season, by tid.
-export const schoolPostseasonRecords = async (season: number) => {
-	const out = new Map<number, { won: number; lost: number }>();
-	const row = await idb.merged.headToHeads.get(season);
-	for (const [t0, byT1] of Object.entries(row?.playoffs ?? {})) {
-		for (const [t1, record] of Object.entries(byT1)) {
-			for (const [tid, won, lost] of [
-				[Number(t0), record.won, record.lost],
-				[Number(t1), record.lost, record.won],
-			] as const) {
-				const current = out.getOrInsertComputed(tid, () => ({
-					won: 0,
-					lost: 0,
-				}));
-				current.won += won;
-				current.lost += lost;
-			}
-		}
-	}
-	return out;
-};
+// (Each school's postseason games won and lost in a season.)
+export { schoolPostseasonRecords } from "../../util/schoolPostseasonRecords.ts";
 
 // A league file from before version 97 (or with schools' seasons older than
 // that): its school rows' own records into the headToHeads store.

@@ -97,6 +97,8 @@ export const headshotFrame = (
 		venue: white ? WHITE : BLACK,
 		black: false,
 	};
+	// (Its men made ready apart from the game's: see Frame.shot.)
+	f.shot = true;
 	delete f.soft;
 	delete f.warm;
 	delete f.score;
@@ -195,27 +197,72 @@ export const bandRows = (
 		y1: Math.min(t.h, Math.ceil(low.y)),
 	};
 };
-export const readBand = (
+// Read back off the card, never waited for: the rows copied on the card
+// into a buffer of their own, read once the card says it is through with
+// them (see bandIfDone) - read there and then, the page's thread stood
+// still till the card had drawn all it was sent, a frame's worth and more
+// on a phone.
+export type BandSoon = {
+	buf: WebGLBuffer;
+	sync: WebGLSync;
+	y0: number;
+	h: number;
+	w: number;
+};
+export const readBandSoon = (
 	gl: WebGL2RenderingContext,
 	t: Target,
 	rows: { y0: number; y1: number },
-): Band | undefined => {
+): BandSoon | undefined => {
 	const { w } = t;
 	const h = rows.y1 - rows.y0;
 	if (w <= 0 || h <= 0) {
 		return undefined;
 	}
-	const up = new Uint8Array(w * h * 4);
+	const buf = gl.createBuffer();
+	if (!buf) {
+		return undefined;
+	}
+	gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+	gl.bufferData(gl.PIXEL_PACK_BUFFER, w * h * 4, gl.STREAM_READ);
 	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, t.fb);
 	// (The card's rows run up from the bottom.)
-	gl.readPixels(0, t.h - rows.y1, w, h, gl.RGBA, gl.UNSIGNED_BYTE, up);
+	gl.readPixels(0, t.h - rows.y1, w, h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
 	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+	gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+	const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+	if (!sync) {
+		gl.deleteBuffer(buf);
+		return undefined;
+	}
+	gl.flush();
+	return { buf, sync, y0: rows.y0, h, w };
+};
+// Its rows, if the card is through with them (undefined if not yet) - the
+// buffer let go of then.
+export const bandIfDone = (
+	gl: WebGL2RenderingContext,
+	b: BandSoon,
+): Band | undefined => {
+	if (gl.getSyncParameter(b.sync, gl.SYNC_STATUS) !== gl.SIGNALED) {
+		return undefined;
+	}
+	const { w, h } = b;
+	const up = new Uint8Array(w * h * 4);
+	gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b.buf);
+	gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, up);
+	gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+	bandDrop(gl, b);
 	const data = new Uint8Array(w * h * 4);
 	const row = w * 4;
 	for (let y = 0; y < h; y++) {
 		data.set(up.subarray((h - 1 - y) * row, (h - y) * row), y * row);
 	}
-	return { y0: rows.y0, h, w, data };
+	return { y0: b.y0, h, w, data };
+};
+export const bandDrop = (gl: WebGL2RenderingContext, b: BandSoon) => {
+	gl.deleteSync(b.sync);
+	gl.deleteBuffer(b.buf);
 };
 
 // A man cut out of the two and framed, by his place in the row (of `n`): a

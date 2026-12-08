@@ -189,10 +189,12 @@ test(
 			assert.isAtMost(n, ROSTER_MAX, `school ${sid}`);
 		}
 
-		// Each transfer in the schools' Transactions (events.ts): the new
-		// school's and the old one's.
+		// Each transfer in the schools' Transactions, a signing as the pros'
+		// ("freeAgent"): the new school's and the old one's.
 		const events = await idb.cache.events.getAll();
-		const transfers = events.filter((e) => e.type === "collegeTransfer");
+		const transfers = events.filter(
+			(e) => e.type === "freeAgent" && e.tids.length === 2,
+		);
 		assert.isAbove(transfers.length, 0);
 		assert.isAtMost(transfers.length, portal.length);
 		for (const e of transfers) {
@@ -383,7 +385,10 @@ test(
 			assert.isUndefined((await idb.cache.players.get(q.pid))!.stay!.offer);
 		}
 		const news = (await idb.cache.events.getAll()).filter(
-			(e) => e.type === "collegeDeclared" && e.college?.draft === "declared",
+			(e) =>
+				e.type === "draft" &&
+				isCollegeEvent(e) &&
+				!!e.text?.includes("declared for the draft"),
 		);
 		assert.isAbove(news.length, 0);
 		assert.include(await formatEventText(news[0]!), "declared for the draft");

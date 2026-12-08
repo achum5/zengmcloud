@@ -479,8 +479,12 @@ import {
 import type { SchoolRecruitAction } from "../core/collegeLevel/recruiting.ts";
 import { collegeBoardAction } from "../core/collegeLevel/actions.ts";
 import { updateCollegeAwards } from "../core/collegeLevel/awards.ts";
-import { schoolLineupAction } from "../core/collegeLevel/lineup.ts";
-import { forgetSchoolAhead } from "../core/collegeLevel/helper.ts";
+import {
+	forgetSchoolAhead,
+	lineupChanged,
+} from "../core/collegeLevel/helper.ts";
+import { withCollegeRules } from "../core/collegeLevel/sim.ts";
+import { isUserTeam } from "../util/rosterOf.ts";
 import {
 	schoolProjectedAttendance,
 	updateSchoolBudget,
@@ -494,9 +498,9 @@ import {
 	isSchoolTid,
 	SCHOOL_TID_OFFSET,
 	sidOfTid,
+	type StatsLevel,
 	statsRowsAt,
 } from "../../common/college.ts";
-import { clearCollegeNotes } from "../core/collegeLevel/notes.ts";
 import { refreshSideBarGames } from "../core/collegeLevel/topBar.ts";
 import { updateTickerItems } from "../util/updateTickerItems.ts";
 import {
@@ -752,16 +756,12 @@ const autoSortRoster = async ({
 	const tids2 = tids ?? [g.get("userTid")];
 
 	for (const tid of tids2) {
-		if (isSchoolTid(tid)) {
-			await schoolLineupAction({ type: "autoSort", sid: sidOfTid(tid) });
-			await toUI("realtimeUpdate", [["playerMovement"]]);
-			return;
-		}
 		await team.rosterAutoSort(
 			tid,
 			false,
 			typeof pos === "string" ? pos : undefined,
 		);
+		lineupChanged(tid);
 	}
 	await toUI("realtimeUpdate", [["playerMovement"]]);
 
@@ -905,7 +905,13 @@ const noteUpdateEvents: Record<NoteInfo["type"], UpdateEvents> = {
 	day: ["notes"],
 };
 
-const clearNotes = async (type: NoteInfo["type"]) => {
+const clearNotes = async (
+	// (The college side's: its games and school seasons. A bare type is the
+	// pro side's, as older builds send it.)
+	arg: NoteInfo["type"] | { type: NoteInfo["type"]; college?: boolean },
+) => {
+	const { type, college = false } =
+		typeof arg === "string" ? { type: arg } : arg;
 	if (type === "day") {
 		// Day recaps live on game records (Game.dayNote), not their own store, and
 		// the Notes page never bulk-clears them, so there's nothing to sweep here.
@@ -913,9 +919,16 @@ const clearNotes = async (type: NoteInfo["type"]) => {
 		return undefined;
 	}
 	const storeName = `${type}s` as const;
-	const rows = await idb.merged[storeName].getAll({
-		note: true,
-	});
+	const rows =
+		storeName === "games"
+			? await idb.merged.games.getAll(
+					college ? { collegeNote: true } : { note: true },
+				)
+			: storeName === "teamSeasons"
+				? await idb.merged.teamSeasons.getAll({ note: true, college })
+				: await idb.merged[storeName].getAll({
+						note: true,
+					});
 
 	const primaryKeyField = (
 		{
@@ -926,10 +939,6 @@ const clearNotes = async (type: NoteInfo["type"]) => {
 		} as const
 	)[storeName];
 	const toUndo = new Map<number, string>();
-	const undoCollege =
-		type === "game" || type === "teamSeason"
-			? await clearCollegeNotes(type)
-			: undefined;
 
 	for (const row of rows) {
 		toUndo.set((row as any)[primaryKeyField], row.note!);
@@ -959,8 +968,6 @@ const clearNotes = async (type: NoteInfo["type"]) => {
 				await idb.cache[storeName].put(row as any);
 			}
 		}
-		await undoCollege?.();
-
 		void toUI("realtimeUpdate", [noteUpdateEvents[type]]);
 
 		return true;
@@ -3183,9 +3190,12 @@ const getPlayerBioInfoDefaults = initDefaults;
 // "selected rows" subtotal on the stat tables. Correct rate stats (re-derived
 // from raw totals in player.formatAll), for any non-contiguous selection.
 const getPlayerSelectedStats = async ({
+	level,
 	pid,
 	seasons,
 }: {
+	// (His college career's tables: his college lines.)
+	level?: StatsLevel;
 	pid: number;
 	seasons: number[];
 }) => {
@@ -3197,7 +3207,7 @@ const getPlayerSelectedStats = async ({
 		return;
 	}
 
-	const p = await getPlayer(pRaw, undefined, undefined, seasons);
+	const p = await getPlayer(pRaw, undefined, undefined, seasons, level);
 
 	if (p) {
 		return {
@@ -3428,7 +3438,14 @@ const sportsbookSettle = async () => {
 	return sportsbookSettleCore();
 };
 
-const getPlayerTeamStats = async ({ pid }: { pid: number }) => {
+const getPlayerTeamStats = async ({
+	level,
+	pid,
+}: {
+	// (His college career's tables: a row per school.)
+	level?: StatsLevel;
+	pid: number;
+}) => {
 	const pRaw = await idb.merged.players.get(pid);
 	if (!pRaw) {
 		return;
@@ -3436,7 +3453,7 @@ const getPlayerTeamStats = async ({ pid }: { pid: number }) => {
 
 	const tids = Array.from(
 		new Set(
-			(pRaw.stats ?? [])
+			statsRowsAt(pRaw.stats ?? [], level)
 				.filter((row: any) => (row.gp ?? 0) > 0)
 				.map((row: any) => row.tid)
 				.filter((tid: any) => typeof tid === "number" && tid >= 0),
@@ -3454,7 +3471,7 @@ const getPlayerTeamStats = async ({ pid }: { pid: number }) => {
 		careerStatsCombined: any;
 	}[] = [];
 	for (const tid of tids) {
-		const p = await getPlayer(pRaw, undefined, tid);
+		const p = await getPlayer(pRaw, undefined, tid, undefined, level);
 		if (p) {
 			result.push({
 				tid,
@@ -5071,12 +5088,9 @@ const reorderDraftDrag = async (sortedDpids: number[]) => {
 };
 
 const reorderRosterDrag = async (sortedPids: number[]) => {
-	const first = await idb.cache.players.get(sortedPids[0]!);
-	if (first && isSchoolTid(first.tid)) {
-		await schoolLineupAction({ type: "order", pids: sortedPids });
-		await toUI("realtimeUpdate", [["playerMovement"]]);
-		return;
-	}
+	// (The team whose roster it is: the user's, or the school he coaches.)
+	const tid =
+		(await idb.cache.players.get(sortedPids[0]!))?.tid ?? g.get("userTid");
 	for (const [rosterOrder, pid] of sortedPids.entries()) {
 		const p = await idb.cache.players.get(pid);
 		if (!p) {
@@ -5089,11 +5103,12 @@ const reorderRosterDrag = async (sortedPids: number[]) => {
 		}
 	}
 
-	const t = await idb.cache.teams.get(g.get("userTid"));
+	const t = await idb.cache.teams.get(tid);
 	if (t) {
 		t.keepRosterSorted = false;
 		await idb.cache.teams.put(t);
 	}
+	lineupChanged(tid);
 
 	await toUI("realtimeUpdate", [["gameAttributes", "playerMovement"]]);
 	await recomputeLocalUITeamOvrs();
@@ -5110,23 +5125,24 @@ const revertTransactionApi = async (eid: number) => {
 
 const resetPlayingTime = async (tids: number[] | undefined) => {
 	const tids2 = tids ?? [g.get("userTid")];
-	if (tids2.length === 1 && isSchoolTid(tids2[0]!)) {
-		await schoolLineupAction({
-			type: "resetPlayingTime",
-			sid: sidOfTid(tids2[0]!),
-		});
-		await toUI("realtimeUpdate", [["playerMovement"]]);
-		return;
-	}
 
-	const players = (
-		await idb.cache.players.indexGetAll("playersByTid", [0, Infinity])
-	).filter((p) => tids2.includes(p.tid) && p.ptModifier !== 1);
+	// (Team by team: a school's players aren't in the pro range.)
+	const players = [];
+	for (const tid of tids2) {
+		players.push(
+			...(await idb.cache.players.indexGetAll("playersByTid", tid)).filter(
+				(p) => p.ptModifier !== 1,
+			),
+		);
+	}
 
 	for (const p of players) {
 		p.ptModifier = 1;
 	}
 	await idb.cache.players.putAll(players);
+	for (const tid of tids2) {
+		lineupChanged(tid);
+	}
 
 	await toUI("realtimeUpdate", [["playerMovement"]]);
 };
@@ -6274,16 +6290,9 @@ const updateRotation = async ({
 	tid: number;
 	rotation: TeamRotation;
 }) => {
-	if (isSchoolTid(tid)) {
-		await schoolLineupAction({
-			type: "rotation",
-			sid: sidOfTid(tid),
-			rotation,
-		});
-		await toUI("realtimeUpdate", [["team"]]);
-		return;
-	}
-	if (!g.get("userTids").includes(tid)) {
+	// (Or the school he coaches, a team row too, whose games have the
+	// college rules' two halves.)
+	if (!(await isUserTeam(tid))) {
 		throw new Error("Not your team");
 	}
 
@@ -6296,9 +6305,12 @@ const updateRotation = async ({
 	t.rotation = sanitizeRotation(
 		rotation,
 		new Set(players.map((p) => p.pid)),
-		g.get("numPeriods"),
+		isSchoolTid(tid)
+			? withCollegeRules(() => g.get("numPeriods"))
+			: g.get("numPeriods"),
 	);
 	await idb.cache.teams.put(t);
+	lineupChanged(tid);
 	await toUI("realtimeUpdate", [["team"]]);
 };
 
@@ -6309,15 +6321,6 @@ const updateKeepRosterSorted = async ({
 	tid: number;
 	keepRosterSorted: boolean;
 }) => {
-	if (isSchoolTid(tid)) {
-		await schoolLineupAction({
-			type: "keepSorted",
-			sid: sidOfTid(tid),
-			keepSorted: keepRosterSorted,
-		});
-		await toUI("realtimeUpdate", [["playerMovement"]]);
-		return;
-	}
 	const t = await idb.cache.teams.get(tid);
 	if (!t) {
 		throw new Error("Invalid tid");
@@ -6325,6 +6328,7 @@ const updateKeepRosterSorted = async ({
 
 	t.keepRosterSorted = keepRosterSorted;
 	await idb.cache.teams.put(t);
+	lineupChanged(tid);
 	await toUI("realtimeUpdate", [["team"]]);
 	// (A sorted roster plays its game in sorted order - see rosterAtTipoff.)
 	await recomputeLocalUITeamOvrs();
@@ -6578,6 +6582,10 @@ const updatePlayThroughInjuries = async ({
 			t.playThroughInjuries[index] = value;
 		}
 		await idb.cache.teams.put(t);
+		// (A school's next game, if played ahead, is played again his way.)
+		if (isSchoolTid(tid)) {
+			forgetSchoolAhead(sidOfTid(tid));
+		}
 
 		// So roster re-renders, which is needed to maintain state on mobile when the panel is closed
 		await toUI("realtimeUpdate", [["playerMovement"]]);
@@ -6945,13 +6953,9 @@ const updatePlayingTime = async ({
 	if (!p) {
 		throw new Error("Invalid pid");
 	}
-	if (isSchoolTid(p.tid)) {
-		await schoolLineupAction({ type: "playingTime", pid, ptModifier });
-		await toUI("realtimeUpdate", [["playerMovement"]]);
-		return;
-	}
 	p.ptModifier = ptModifier;
 	await idb.cache.players.put(p);
+	lineupChanged(p.tid);
 
 	await toUI("realtimeUpdate", [["playerMovement"]]);
 };

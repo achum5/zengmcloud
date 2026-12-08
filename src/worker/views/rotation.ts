@@ -12,12 +12,8 @@ import {
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { player } from "../core/index.ts";
 import { isSchoolTid, sidOfTid } from "../../common/college.ts";
-import {
-	COLLEGE_NUM_PERIODS,
-	COLLEGE_PERIOD_LENGTH,
-	rotationOf,
-} from "../core/collegeLevel/lineup.ts";
-import { rosterOf, userSchool } from "../util/rosterOf.ts";
+import { withCollegeRules } from "../core/collegeLevel/sim.ts";
+import { isUserTeam, rosterOf } from "../util/rosterOf.ts";
 
 // THE ROTATION PAGE: a team's plan, and the men it is drawn from.
 //
@@ -49,37 +45,26 @@ const updateRotation = async ({
 		updateEvents.has("team") ||
 		tid !== prevInputs?.tid
 	) {
-		// A school: its games' two halves, and the plan its coach keeps on
-		// the school (collegeLevel/lineup.ts).
+		// (A school is a team row too. Its games are played by the college
+		// rules: two halves of 20 minutes.)
 		const school = isSchoolTid(tid);
 		const enabled = g.get("rotationPlans");
-		const numPeriods = school ? COLLEGE_NUM_PERIODS : g.get("numPeriods");
-		const periodLength = school
-			? COLLEGE_PERIOD_LENGTH
-			: g.get("quarterLength");
-		const numPlayersOnCourt = school ? 5 : g.get("numPlayersOnCourt");
+		const rules = () => ({
+			numPeriods: g.get("numPeriods"),
+			periodLength: g.get("quarterLength"),
+			numPlayersOnCourt: g.get("numPlayersOnCourt"),
+		});
+		const { numPeriods, periodLength, numPlayersOnCourt } = school
+			? withCollegeRules(rules)
+			: rules();
 
-		const editable =
-			(school
-				? (await userSchool(tid)) !== undefined
-				: g.get("userTids").includes(tid)) &&
-			!g.get("spectator") &&
-			enabled;
+		const editable = (await isUserTeam(tid)) && enabled;
 
-		let rotation;
-		if (school) {
-			const s = await idb.cache.schools.get(sidOfTid(tid));
-			if (!s) {
-				return { errorMessage: "Invalid team ID." } as never;
-			}
-			rotation = rotationOf(s);
-		} else {
-			const t = await idb.cache.teams.get(tid);
-			if (!t) {
-				throw new Error("Invalid tid");
-			}
-			rotation = t.rotation;
+		const t = await idb.cache.teams.get(tid);
+		if (!t) {
+			return { errorMessage: "Invalid team ID." } as never;
 		}
+		const rotation = t.rotation;
 
 		const playersRaw = await rosterOf(tid);
 		const players = addFirstNameShort(
@@ -106,14 +91,8 @@ const updateRotation = async ({
 		players.sort((a, b) => a.rosterOrder - b.rosterOrder);
 
 		// The coach's own ranking, which is what the sim substitutes by. Taken
-		// from the raw rows because the display copies are fuzzed. (A school's
-		// games go by its lineup, best first unless its coach set it.)
-		const valueByPid = new Map(
-			playersRaw.map((p) => [
-				p.pid,
-				school ? playersRaw.length - p.rosterOrder : p.valueNoPot,
-			]),
-		);
+		// from the raw rows because the display copies are fuzzed.
+		const valueByPid = new Map(playersRaw.map((p) => [p.pid, p.valueNoPot]));
 		const candidates: RotationCandidate[] = players.map((p) => ({
 			pid: p.pid,
 			value: valueByPid.get(p.pid) ?? 0,
