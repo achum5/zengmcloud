@@ -30,6 +30,7 @@ import { LiveScoresStrip } from "../LiveGames.tsx";
 import { menuItems } from "../../util/menuItems.tsx";
 import { schoolConfTourneyUrl } from "../../util/menuItemLinks.ts";
 import { sidOfTid } from "../../../common/college.ts";
+import { setTourneySchool } from "../../util/tourneySchool.ts";
 import type { CollegeStage, Phase } from "../../../common/types.ts";
 import type { LeagueUrlParts } from "../../router/types.ts";
 
@@ -137,6 +138,14 @@ const PhaseStatusBlock = () => {
 		[PHASE.RESIGN_PLAYERS]: ["negotiation"],
 		[PHASE.FREE_AGENCY]: ["free_agents"],
 	};
+	// (The national tournament opens on the region of the school you're on.)
+	const onPhaseClick = () => {
+		setTourneySchool(
+			collegePhase?.stage === "national" || collegePhase?.stage === "over"
+				? collegeTeamTid
+				: undefined,
+		);
+	};
 	const urlParts =
 		collegePhase && collegeTeamTid !== undefined
 			? collegeUrls(season, collegeTeamTid)[collegePhase.stage]
@@ -180,6 +189,7 @@ const PhaseStatusBlock = () => {
 					</a>
 					<a
 						href={helpers.leagueUrl(urlParts)}
+						onClick={onPhaseClick}
 						className="nav-link p-0 overflow-hidden"
 						style={{ lineHeight: 1.35 }}
 					>
@@ -227,6 +237,7 @@ const PhaseStatusBlock = () => {
 			<div className="nav-item">
 				<a
 					href={helpers.leagueUrl(urlParts)}
+					onClick={onPhaseClick}
 					className="nav-link"
 					style={{
 						lineHeight: 1.35,

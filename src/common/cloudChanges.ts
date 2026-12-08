@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1219,
+		date: "2026-12-08",
+		text: "College: during the national tournament, tapping it in the top bar opens the region of the school you're looking at, or the Full Bracket if that school isn't in the field (and once the regions are decided). It used to open the first region every time.",
+	},
+	{
 		n: 1218,
 		date: "2026-12-08",
 		text: "College: a player's draft odds (on his page, and the Draft column on Stay or Leave) now open Draft Scouting on the class of the draft he's projected for, switching you to the Pro side.",
