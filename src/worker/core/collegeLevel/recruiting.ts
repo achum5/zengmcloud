@@ -1310,6 +1310,12 @@ export const schoolRecruitAction = async (
 		// userTid does.
 		const start = g.get("season") + (g.get("phase") >= PHASE.PLAYOFFS ? 1 : 0);
 		const history = getUserSidHistory();
+		// Following a school given up the same season: its row goes, so
+		// it's kept on the follow row, his to go back to (carousel.ts
+		// lastCoachedSid).
+		const replaced = history.find((row) => row.start === start);
+		const left =
+			action.sid === undefined ? (mine ?? replaced?.left) : undefined;
 		await league.setGameAttributes({
 			collegeUserSids: [...sids],
 			userSid: action.sid,
@@ -1317,7 +1323,9 @@ export const schoolRecruitAction = async (
 			followSid: action.sid ?? mine ?? g.get("followSid"),
 			userSidHistory: [
 				...history.filter((row) => row.start < start),
-				{ start, sid: action.sid },
+				left === undefined
+					? { start, sid: action.sid }
+					: { start, sid: action.sid, left },
 			],
 		});
 		if (action.sid !== undefined) {

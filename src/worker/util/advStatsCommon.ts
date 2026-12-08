@@ -1,24 +1,40 @@
 import { idb } from "../db/index.ts";
-import type { Player } from "../../common/types.ts";
+import type { Player, PlayerStats } from "../../common/types.ts";
 import { groupByUnique, last } from "../../common/utils.ts";
 import { statsRowIsCurrent } from "../core/player/statsRowIsCurrent.ts";
 import { processPlayerStats } from "./processPlayerStats.ts";
 import helpers from "./helpers.ts";
 import { bySport } from "../../common/sportFunctions.ts";
+import { SCHOOL_TID_OFFSET } from "../../common/college.ts";
 
 export const advStatsSave = async (
 	players: any[],
 	playersRaw: Player[],
 	updatedStats: Record<string, number[] | number[][]>,
+	{
+		onlyPids,
+		rows,
+	}: {
+		// Only these players' rows written (the rest still counted in the
+		// league's numbers): the college level's after a night, those who
+		// played, so the thousands of others aren't rewritten every night.
+		onlyPids?: Set<number>;
+		// The row each player's numbers came from (getPlayers), if not his
+		// newest.
+		rows?: PlayerStats[];
+	} = {},
 ) => {
 	const playersByPid = groupByUnique(playersRaw, (p) => p.pid);
 	const playersToSave = [];
 	const keys = Object.keys(updatedStats);
 	for (const [i, { pid }] of players.entries()) {
+		if (onlyPids && !onlyPids.has(pid)) {
+			continue;
+		}
 		const p = playersByPid[pid];
 
 		if (p) {
-			const ps = p.stats.at(-1);
+			const ps = rows ? rows[i] : p.stats.at(-1);
 
 			if (ps) {
 				// Advanced stats are written by dynamic keys, so treat the row as a generic record
@@ -122,9 +138,14 @@ export const PLAYER_STATS = bySport({
 });
 
 // Since WAR uses current team's stats rather than mergedStats, we can avoid a player.formatAll call
-export const getPlayers = async (playoffs: boolean) => {
+export const getPlayers = async (
+	playoffs: boolean,
+	// The college level's players (on schools' rosters, at their tids)
+	// instead of the pros'.
+	college = false,
+) => {
 	const playersRaw = await idb.cache.players.indexGetAll("playersByTid", [
-		0, // Active players have tid >= 0
+		college ? SCHOOL_TID_OFFSET : 0, // Active players have tid >= 0 (the pros' range stops short of the schools')
 		Infinity,
 	]);
 
@@ -137,8 +158,15 @@ export const getPlayers = async (playoffs: boolean) => {
 		stats: unknown[];
 		tid: number;
 	}[] = [];
+	const rows: PlayerStats[] = [];
 	for (const p of playersRaw) {
-		const ps = p.stats.at(-1);
+		// (A school's regular season and postseason run at their own times,
+		// beside the other schools', so a school player's row of this kind
+		// this season counts wherever it is in his list - the league's
+		// numbers take in every school's.)
+		const ps = college
+			? p.stats.findLast((row) => statsRowIsCurrent(row, p.tid, playoffs))
+			: p.stats.at(-1);
 
 		// Ignore players with no stats row, such as players signed/traded who haven't played a game yet, since we don't call addStatsRow when joining the roster now
 		if (!ps || !statsRowIsCurrent(ps, p.tid, playoffs)) {
@@ -158,7 +186,8 @@ export const getPlayers = async (playoffs: boolean) => {
 			stats,
 			tid: p.tid,
 		});
+		rows.push(ps);
 	}
 
-	return { players, playersRaw };
+	return { players, playersRaw, rows };
 };

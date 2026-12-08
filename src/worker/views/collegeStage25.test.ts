@@ -51,7 +51,7 @@ const collegePlayerStats = async ({
 	}))!;
 import playerGameLog, { collegeGameLogSeasons } from "./playerGameLog.ts";
 import frivolitiesTeamSeasons from "./frivolitiesTeamSeasons.ts";
-import { keepSchoolSeasonEnd } from "../core/collegeLevel/advStats.ts";
+import { keepSchoolSeasonEnd } from "../core/collegeLevel/schoolSeasonEnd.ts";
 import rosterContinuity from "./rosterContinuity.ts";
 
 // The pro views, on the college side.

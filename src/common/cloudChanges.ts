@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1237,
+		n: 1238,
 		date: "2026-12-08",
 		text: "College NIL money now matches real life (2026-27): blue bloods like Kentucky pay $20-30M a season, the best players about $6M, power-conference role players around $1M, mid-majors $2-4M a roster and low-majors about $1M. NIL budgets and school finances follow the salary cap, so they stay right over decades. On the Recruiting page a player's ask is what a program your size pays him. Leagues already running get the new money at their next college day.",
+	},
+	{
+		n: 1237,
+		date: "2026-12-08",
+		text: "College: you can follow any school at any time, but coaching works like BBGM's Switch Team. If you're following and not coaching, only the five worst schools will hire you (listed first under \"Hiring a coach\" in Tools > Switch School), plus your own old school, which always takes you back. God Mode lets you coach any school. The first school you pick on a device is still a free choice, like a new league's team. Job offers and firing work as before.",
 	},
 	{
 		n: 1236,

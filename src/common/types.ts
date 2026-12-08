@@ -1443,7 +1443,13 @@ export type GameAttributesLeague = {
 	// The school this device's user coached from each season on (start, and
 	// sid, undefined for none), like userTid's season history: "Under your
 	// control" on the school picker.
-	userSidHistory?: { start: number; sid: number | undefined }[];
+	// (left: following now, the school given up the same season, which
+	// leaves no row of its own: his to go back to.)
+	userSidHistory?: {
+		start: number;
+		sid: number | undefined;
+		left?: number;
+	}[];
 	// The coaching carousel (collegeLevel/carousel.ts): the season the
 	// athletic director last judged the coach of school sid, and what came of
 	// it. Not fired: the schools offering him their job, until the pro draft

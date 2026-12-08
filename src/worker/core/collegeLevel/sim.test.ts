@@ -160,6 +160,14 @@ test("each school's head-to-head records: regular season and postseason apart", 
 	const stats0 = await schoolStatsNow(0, season);
 	assert.strictEqual(stats0.gp, 3);
 	assert.strictEqual(stats0.pts, regular.pts + post.pts);
+	// Advanced stats (BBGM's advStats) on both of a player's rows, the
+	// regular season's too though his newest is the postseason's.
+	const starter = (
+		await idb.cache.players.indexGetAll("playersByTid", schoolTid(0))
+	).find((p) => p.stats.filter((row) => (row.min ?? 0) > 10).length === 2)!;
+	for (const row of starter.stats) {
+		assert.isTrue(Number.isFinite(row.per) && row.per !== 0);
+	}
 });
 
 test("a game on a neutral floor: played at its site, its crowd the box score's", async () => {
