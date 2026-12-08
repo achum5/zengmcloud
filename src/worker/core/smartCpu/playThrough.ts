@@ -84,7 +84,7 @@ const PLAYOFF_GAMES_AHEAD = 7;
 const HORIZON = 50;
 // Titles a regular-season call has to gain to play a man hurt: a team with
 // nothing riding on its games doesn't risk anybody.
-const MIN_GAIN = 1e-5;
+export const MIN_GAIN = 1e-5;
 // A run's share of a title where the smart CPU counts none (as the outlook
 // counts making the playoffs: a tiebreak).
 const RUN_TIEBREAK = 0.01;
@@ -115,7 +115,7 @@ export const playThroughWatch: {
 // His line hurt: every rating times the factor (as the sim takes his
 // composites), rated again; his place in the pecking order by his value
 // either as hurt or as healthy.
-const lineOf = (
+export const lineOf = (
 	p: Player,
 	season: number,
 	factor = 1,
@@ -141,7 +141,7 @@ const lineOf = (
 };
 
 let reinjuryOf: { table: unknown; reinjury: Reinjury } | undefined;
-const getReinjury = () => {
+export const getReinjury = () => {
 	const table = g.get("injuries") ?? defaultInjuries;
 	if (reinjuryOf?.table !== table) {
 		reinjuryOf = { table, reinjury: reinjuryTable(injuryLengths(table)) };
@@ -151,17 +151,22 @@ const getReinjury = () => {
 
 // A hurt player game by game (see HurtPlayer): what he adds at each count
 // of days against his teammates as they'll be, and his chance of being hurt
-// again in a game he plays.
+// again in a game he plays. `gameMinutes` and `points`: a college game's
+// length, and its points to a pro game's (collegePlayThrough.ts).
 export const hurtPlayer = (
 	p: Player,
 	teammates: readonly StrengthPlayer[],
 	season: number,
+	{
+		gameMinutes = 48,
+		points = 1,
+	}: { gameMinutes?: number; points?: number } = {},
 ): HurtPlayer => {
 	const base = rosterPoints(teammates);
 	const priced = (line: StrengthPlayer) =>
-		rosterPoints([...teammates, line]) - base;
+		points * (rosterPoints([...teammates, line]) - base);
 	const place = teammates.filter((x) => x.valueNoPot > p.valueNoPot).length;
-	const minutes = (SLOT_MINUTES[place] ?? 0) * 48;
+	const minutes = (SLOT_MINUTES[place] ?? 0) * gameMinutes;
 	const rate =
 		(g.get("injuryRate") / defaultGameAttributes.injuryRate) *
 		1.03 ** (Math.min(50, season - p.born.year) - 26);
@@ -193,15 +198,15 @@ export const hurtPlayer = (
 // What the team plays for, beside the title: a run, the share of a
 // champion's run its series won make (the outlook's ambition with the smart
 // CPU on vanilla's rules; else only a tiebreak).
-const runWeight = () =>
+export const runWeight = () =>
 	smartVanillaOn() ? outlookSettings.vanillaAmbition : RUN_TIEBREAK;
 
 // Never playing him hurt.
-const NEVER = { limit: 0, gain: 0 };
+export const NEVER = { limit: 0, gain: 0 };
 
 // The best limit by its value, and what it gains over never playing him
 // hurt; ties go to the lower.
-const bestLimit = (valueOf: (limit: number) => number) => {
+export const bestLimit = (valueOf: (limit: number) => number) => {
 	const never = valueOf(0);
 	let best = 0;
 	let bestValue = never;
@@ -228,7 +233,7 @@ type LeagueNow = {
 // A roster's points over the next `over` games (but for `without`):
 // everyone healthy or back soon, less what each man further out adds for
 // the share of them he'll miss.
-const pointsOver = (
+export const pointsOver = (
 	roster: readonly Player[],
 	lines: ReadonlyMap<number, StrengthPlayer>,
 	over: number,
@@ -462,12 +467,43 @@ const regularSeasonLimit = ({
 	// Reaching the playoffs: what starting them with each count of days left
 	// is worth, by the chance of being in them.
 	const reachesPlayoffs = left <= HORIZON && worth.playoffs > 0.01;
-	const playoffs = reachesPlayoffs
-		? playoffsFromStart(now, tid, base, player, reinjury)
-		: undefined;
+	return gamesAheadLimit({
+		days: p.injury.gamesRemaining,
+		player,
+		reinjury,
+		margins,
+		weights,
+		after: reachesPlayoffs
+			? {
+					chance: worth.playoffs,
+					value: playoffsFromStart(now, tid, base, player, reinjury),
+				}
+			: undefined,
+	});
+};
+
+// The best limit over the games ahead (their margins without him and what
+// winning each is worth) and, with `after`, what starting the postseason
+// with each count of days left is worth, by the chance of being in it.
+// Playing him hurt has to gain MIN_GAIN.
+export const gamesAheadLimit = ({
+	days,
+	player,
+	reinjury,
+	margins,
+	weights,
+	after,
+}: {
+	days: number;
+	player: HurtPlayer;
+	reinjury: Reinjury;
+	margins: readonly number[];
+	weights: readonly number[];
+	after?: { chance: number; value: Float64Array };
+}) => {
 	const { limit, gain } = bestLimit((limit) => {
 		const { wins, dist } = regularSeasonWins({
-			days: p.injury.gamesRemaining,
+			days,
 			limit,
 			player,
 			reinjury,
@@ -475,12 +511,12 @@ const regularSeasonLimit = ({
 			weights,
 		});
 		let value = wins;
-		if (playoffs) {
-			let after = 0;
+		if (after) {
+			let then = 0;
 			for (let d = 0; d <= DMAX; d++) {
-				after += dist[d]! * playoffs[d]!;
+				then += dist[d]! * after.value[d]!;
 			}
-			value += worth.playoffs * after;
+			value += after.chance * then;
 		}
 		return value;
 	});

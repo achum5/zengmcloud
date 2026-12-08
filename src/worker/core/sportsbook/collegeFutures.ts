@@ -89,6 +89,24 @@ export type CollegeFuturesInput = {
 	gameSigma: number;
 	iterations: number;
 	seed: number;
+	// Keep each run's season, school by school (`runs`).
+	track?: boolean;
+};
+
+// Each run's season, school by school (school i of run it at
+// it * teams + i): what the smart CPU reads a game's worth from
+// (smartCpu/collegePlayThrough.ts).
+export type CollegeFuturesRuns = {
+	// The school's true rating in the run.
+	trueEm: Float32Array;
+	// Regular season conference wins.
+	confWins: Uint8Array;
+	// Took its conference's tournament.
+	confChampion: Uint8Array;
+	// In the national tournament's field, its games won there, and the title.
+	field: Uint8Array;
+	nationalWins: Uint8Array;
+	title: Uint8Array;
 };
 
 export type CollegeFuturesResult = {
@@ -99,6 +117,7 @@ export type CollegeFuturesResult = {
 	// Regular season wins, every run's.
 	wins: Map<number, Uint8Array>;
 	iterations: number;
+	runs?: CollegeFuturesRuns;
 };
 
 const pct = (won: number, lost: number) =>
@@ -169,6 +188,24 @@ export const simulateCollegeFutures = (
 	const confTourneyCount = new Float64Array(n);
 	const confRegCount = new Float64Array(n);
 	const winsOut = teams.map(() => new Uint8Array(iterations));
+	const runs: CollegeFuturesRuns | undefined = input.track
+		? {
+				trueEm: new Float32Array(n * iterations),
+				confWins: new Uint8Array(n * iterations),
+				confChampion: new Uint8Array(n * iterations),
+				field: new Uint8Array(n * iterations),
+				nationalWins: new Uint8Array(n * iterations),
+				title: new Uint8Array(n * iterations),
+			}
+		: undefined;
+	// This run's place in `runs`.
+	let at = 0;
+	const mark = (arr: Uint8Array, tid: number) => {
+		const i = index.get(tid);
+		if (i !== undefined) {
+			arr[at + i]! += 1;
+		}
+	};
 
 	const won = new Int32Array(n);
 	const lost = new Int32Array(n);
@@ -185,6 +222,8 @@ export const simulateCollegeFutures = (
 			campusRounds?: number;
 		},
 		onFour?: (tids: number[]) => void,
+		// Told each game's winner (runs).
+		onWin?: (tid: number) => void,
 	) => {
 		let entrants: number[] = [];
 		let games = bracket.first;
@@ -202,6 +241,7 @@ export const simulateCollegeFutures = (
 				const known = bracket.decided?.get(`${round}-${i}`);
 				if (known !== undefined) {
 					winners.push(known);
+					onWin?.(known);
 					continue;
 				}
 				const ia = index.get(a);
@@ -216,7 +256,9 @@ export const simulateCollegeFutures = (
 					const sb = bracket.seeds?.get(b) ?? 99;
 					edge = sa <= sb ? 2 * input.homeEdge : -2 * input.homeEdge;
 				}
-				winners.push(firstWins(ia, ib, edge) ? a : b);
+				const winner = firstWins(ia, ib, edge) ? a : b;
+				winners.push(winner);
+				onWin?.(winner);
 			}
 			if (winners.length <= 1) {
 				return winners[0] ?? -1;
@@ -281,6 +323,13 @@ export const simulateCollegeFutures = (
 		for (let i = 0; i < n; i++) {
 			winsOut[i]![it] = Math.min(255, won[i]!);
 		}
+		at = it * n;
+		if (runs) {
+			for (let i = 0; i < n; i++) {
+				runs.trueEm[at + i] = trueEm[i]!;
+				runs.confWins[at + i] = Math.min(255, wonConf[i]!);
+			}
+		}
 
 		// Conference regular seasons (the tournament's seeds) and
 		// tournaments.
@@ -333,12 +382,27 @@ export const simulateCollegeFutures = (
 			if (ci !== undefined) {
 				confTourneyCount[ci]! += 1;
 				autoBids.push(champion);
+				if (runs) {
+					runs.confChampion[at + ci] = 1;
+				}
 			}
 		}
 
 		// The national tournament.
 		const national = input.national;
 		let champion: number;
+		const onWin = runs
+			? (tid: number) => mark(runs.nationalWins, tid)
+			: undefined;
+		const inField = (tids: number[]) => {
+			if (runs) {
+				for (const tid of tids) {
+					if (tid >= 0) {
+						mark(runs.field, tid);
+					}
+				}
+			}
+		};
 		const onFour = (tids: number[]) => {
 			for (const tid of tids) {
 				const i = index.get(tid);
@@ -351,7 +415,8 @@ export const simulateCollegeFutures = (
 			champion = national.champion;
 			onFour(national.finalFour);
 		} else if (national.kind === "made") {
-			champion = runBracket(national.bracket, onFour);
+			inField(national.bracket.first.flat());
+			champion = runBracket(national.bracket, onFour, onWin);
 		} else {
 			// How the committee sees each school: its rating as a margin a
 			// game, plus its record (postseason.ts selectionScores).
@@ -364,6 +429,7 @@ export const simulateCollegeFutures = (
 				);
 			}
 			const places = national.place(autoBids, scores);
+			inField(places.flat());
 			champion = runBracket(
 				{
 					first: places.map(
@@ -371,11 +437,15 @@ export const simulateCollegeFutures = (
 					),
 				},
 				onFour,
+				onWin,
 			);
 		}
 		const ti = index.get(champion);
 		if (ti !== undefined) {
 			titleCount[ti]! += 1;
+			if (runs) {
+				runs.title[at + ti] = 1;
+			}
 		}
 	}
 
@@ -388,6 +458,7 @@ export const simulateCollegeFutures = (
 		confRegular: toProb(confRegCount),
 		wins: new Map(teams.map((t, i) => [t.tid, winsOut[i]!])),
 		iterations,
+		runs,
 	};
 };
 

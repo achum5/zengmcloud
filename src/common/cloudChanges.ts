@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1255,
+		date: "2026-12-08",
+		text: "With Smart CPU on, CPU schools now decide game by game whether a hurt player plays through his injury, the way the pro teams do, by what the game is worth to them. In the NCAA Tournament a star with a game or two left usually plays. In a November game, or for a school whose season is already settled, he usually sits. A school sure of an at-large bid rests its hurt players in its conference tournament, while a one-bid league's team plays them. NIT teams rest them.",
+	},
+	{
 		n: 1254,
 		date: "2026-12-08",
 		text: "Pro pages no longer count college players who never reached the pros (seniors who didn't make a draft class, players who quit school) as retired pros. The pro Season Summary's Retired Players, the Most lists like the Hall of Good, Draft Classes, Milestone Watch and a player's All-Time Ranks now have only the pro league's players, and a pro's college seasons no longer count toward his pro career there.",

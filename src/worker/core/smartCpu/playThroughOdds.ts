@@ -181,6 +181,10 @@ export type SeriesAhead = {
 	// What taking the series adds: its share of a run, and with the last
 	// series, the title.
 	worth: number;
+	// What is still to come if it's lost, by the days he has left then (a
+	// college conference tournament: a school sure of an at-large bid goes
+	// on to the national tournament anyway). Nothing if not given.
+	ifOut?: Float64Array;
 };
 
 // The value of a run from here, by the days he has left: the series in
@@ -205,6 +209,7 @@ export const playoffRunValue = ({
 	for (let s = series.length - 1; s >= 0; s--) {
 		const { need, won, lost, winChance: chance, worth } = series[s]!;
 		const lose = series[s]!.lose ?? need;
+		const outValue = series[s]!.ifOut ?? ZERO;
 		// Taking it: its worth, then what's after, a few days on.
 		const taken = new Float64Array(DMAX + 1);
 		for (let d = 0; d <= DMAX; d++) {
@@ -218,7 +223,7 @@ export const playoffRunValue = ({
 				return taken;
 			}
 			if (b >= lose) {
-				return ZERO;
+				return outValue;
 			}
 			return values.get(key(a, b))!;
 		};

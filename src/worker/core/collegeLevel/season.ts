@@ -50,6 +50,7 @@ import { finalPoll, pollTick, preseasonPoll } from "./polls.ts";
 import { simCollegeGames } from "./sim.ts";
 import { collegeReelPicks } from "./recapReels.ts";
 import { forgetAhead, sendAhead } from "./helper.ts";
+import { planSchoolPlayThrough } from "../smartCpu/collegePlayThrough.ts";
 import { noteCollege } from "./speedLog.ts";
 import { updatePrestige } from "./prestige.ts";
 import { realignConferences } from "./realign.ts";
@@ -389,6 +390,8 @@ const playNight = async (
 	let left = [...night].sort(
 		(a, b) => Number(b.gid === live) - Number(a.gid === live),
 	);
+	// Each CPU school's call on its hurt players (smart CPU).
+	await planSchoolPlayThrough(night[0]?.day ?? 0);
 	// Its recap video's games (recapReels.ts).
 	const reels = collegeReelPicks(night);
 	let playByPlay: unknown[] | undefined;
@@ -588,6 +591,8 @@ export const collegeDayEnd = async (conditions?: Conditions) => {
 		);
 		if (tonight.length > 0) {
 			const t0 = performance.now();
+			// (Sent with the calls on their hurt players made for them.)
+			await planSchoolPlayThrough(clock.tonightThrough);
 			await sendAhead(tonight, conditions.hostID);
 			noteCollege(performance.now() - t0, 0, 0);
 		}
