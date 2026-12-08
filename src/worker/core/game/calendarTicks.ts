@@ -353,6 +353,22 @@ export const daysOut = (
 	return Math.max(1, day - now);
 };
 
+// The days shown for a wait of this many classic days, counted on `count`
+// (refreshCalendarDays.ts DayCount): from the day they count from, which is
+// tonight unless dates the game skips come before the next night.
+export const daysLeft = (
+	games: number,
+	count: { clock: CalendarClock; tonight: string; from: string },
+) => {
+	const days = daysOut(games, count.clock, count.tonight);
+	const skipped =
+		count.from > count.tonight && count.tonight !== ""
+			? daysBetween(count.tonight, count.from)
+			: 0;
+	// Out for the next night's game, at least.
+	return Math.max(1, days - skipped);
+};
+
 // A player hurt tonight: the days he's out, as they'll read after tonight's
 // countdown.
 export const daysOutHurtTonight = ({

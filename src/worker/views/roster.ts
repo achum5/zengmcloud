@@ -529,7 +529,7 @@ export default defineView({
 							playoffs: playoffsOvr,
 						}),
 				ovrDelayed: delayedOvrs.get(inputs.tid),
-				playThroughCalendar: school ? undefined : await playThroughCalendar(t),
+				playThroughCalendar: await playThroughCalendar(t, school),
 				// (A school's Invitational run opens the Invitational's page.)
 				roundsWonPage:
 					school && schoolSeason

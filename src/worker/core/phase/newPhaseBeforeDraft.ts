@@ -1,4 +1,5 @@
 import { collegeSeasonEnd } from "../collegeLevel/index.ts";
+import { collegeLevelPlayers } from "../collegeLevel/players.ts";
 import { clearPaidReleasedContracts } from "../contract/index.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import { leagueWordInProse } from "../../../common/leagueWord.ts";
@@ -303,6 +304,25 @@ const doSisyphusMode = async (conditions: Conditions) => {
 	);
 };
 
+// An injury heals over the offseason by a regular season's worth of days.
+// True if he changed.
+export const healOverOffseason = (p: Pick<Player, "injury">) => {
+	if (p.injury.gamesRemaining <= 0 && p.injury.type === "Healthy") {
+		return false;
+	}
+	const numGames = defaultGameAttributes.numGames[0].value;
+	// This doesn't use g.get("numGames") because that would unfairly make injuries last longer if it was lower - if anything injury duration should be modulated based on that, but oh well
+	if (p.injury.gamesRemaining <= numGames) {
+		p.injury = {
+			type: "Healthy",
+			gamesRemaining: 0,
+		};
+	} else {
+		p.injury.gamesRemaining -= numGames;
+	}
+	return true;
+};
+
 const newPhaseBeforeDraft = async (
 	conditions: Conditions,
 	liveGameInProgress: boolean = false,
@@ -446,18 +466,7 @@ const newPhaseBeforeDraft = async (
 			}
 
 			// Heal injures - this happens for repeatSeasonType === "players" too!
-			if (p.injury.gamesRemaining > 0 || p.injury.type !== "Healthy") {
-				const numGames = defaultGameAttributes.numGames[0].value;
-				// This doesn't use g.get("numGames") because that would unfairly make injuries last longer if it was lower - if anything injury duration should be modulated based on that, but oh well
-				if (p.injury.gamesRemaining <= numGames) {
-					p.injury = {
-						type: "Healthy",
-						gamesRemaining: 0,
-					};
-				} else {
-					p.injury.gamesRemaining -= numGames;
-				}
-
+			if (healOverOffseason(p)) {
 				update = true;
 			}
 
@@ -466,6 +475,15 @@ const newPhaseBeforeDraft = async (
 			}
 		}
 		await idb.cache.players.putAll(playersToSave);
+
+		// The college level's players heal over the same offseason, by the
+		// same rule (school rosters aren't in the range above, so before
+		// 2026-12-08 a college injury never healed between seasons: one hurt
+		// in March missed the next season too, or was drafted hurt).
+		if (g.get("collegeLevel")) {
+			const healed = (await collegeLevelPlayers()).filter(healOverOffseason);
+			await idb.cache.players.putAll(healed);
+		}
 
 		for (const [tid, retiredPlayers] of retiredPlayersByTeam) {
 			const text = retiredPlayers

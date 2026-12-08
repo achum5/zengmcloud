@@ -1,4 +1,6 @@
+import { isSchoolTid } from "../../../common/college.ts";
 import { idb } from "../../db/index.ts";
+import { coachesSchool } from "../collegeLevel/coached.ts";
 import { g } from "../../util/index.ts";
 import { PHASE } from "../../../common/constants.ts";
 import {
@@ -177,6 +179,9 @@ type PlayThroughTeam = {
 	tid: number;
 	playThroughInjuries: [number, number];
 	playThroughInjuryDays?: [number, number];
+	// A school's (the college level): whether its coach has handed it to the
+	// computer.
+	recruiting?: { auto?: boolean };
 };
 
 // A team's setting in days, at this pace: the user's choice in days, or
@@ -192,17 +197,14 @@ const settingInDays = (
 // playoffs): days instead of classic games, as far as the classic setting
 // goes (10 classic days - about 19 days in the regular season). Undefined off
 // the calendar.
+// A school's (`school`, the college level) in days too off the calendar,
+// a day a classic day, as its injuries show (collegeLevel/injuryDays.ts); on
+// it, its postseason's at the regular season's pace (the college season,
+// postseason and all, is played inside the pros' regular season).
 export const playThroughCalendar = async (
 	t: Omit<PlayThroughTeam, "tid">,
+	school = false,
 ): Promise<[PlayThroughCalendar, PlayThroughCalendar] | undefined> => {
-	const now = await currentDayClock();
-	if (!now) {
-		return;
-	}
-	const regularRate =
-		g.get("phase") === PHASE.PLAYOFFS
-			? (await seasonStartClock()).rate
-			: now.clock.rate;
 	const slider = (rate: number, i: 0 | 1): PlayThroughCalendar => {
 		const days = settingInDays(t, i, rate);
 		return {
@@ -211,7 +213,18 @@ export const playThroughCalendar = async (
 			days,
 		};
 	};
-	return [slider(regularRate, 0), slider(PLAYOFF_CLASSIC_DAYS_PER_DAY, 1)];
+	const now = await currentDayClock();
+	if (!now) {
+		return school ? [slider(1, 0), slider(1, 1)] : undefined;
+	}
+	const regularRate =
+		g.get("phase") === PHASE.PLAYOFFS
+			? (await seasonStartClock()).rate
+			: now.clock.rate;
+	return [
+		slider(regularRate, 0),
+		slider(school ? regularRate : PLAYOFF_CLASSIC_DAYS_PER_DAY, 1),
+	];
 };
 
 // A team's setting in days for a game on the NBA calendar (see injuryAtGame),
@@ -225,8 +238,9 @@ export const playThroughDays = (
 ): PlayThroughDays | undefined => {
 	if (
 		rate === undefined ||
-		g.get("spectator") ||
-		!g.get("userTids").includes(t.tid)
+		(isSchoolTid(t.tid)
+			? !coachesSchool(t)
+			: g.get("spectator") || !g.get("userTids").includes(t.tid))
 	) {
 		return;
 	}
@@ -243,5 +257,11 @@ export const playThroughDaysTonight = async (
 	if (!now) {
 		return;
 	}
-	return playThroughDays(t, playoffs, playThroughRate(playoffs, now.clock));
+	// (A school's postseason game: at the regular season's pace, see
+	// playThroughCalendar.)
+	return playThroughDays(
+		t,
+		playoffs,
+		playThroughRate(playoffs && !isSchoolTid(t.tid), now.clock),
+	);
 };

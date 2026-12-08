@@ -492,6 +492,7 @@ export const gamesAheadLimit = ({
 	reinjury,
 	margins,
 	weights,
+	gaps,
 	after,
 }: {
 	days: number;
@@ -499,6 +500,8 @@ export const gamesAheadLimit = ({
 	reinjury: Reinjury;
 	margins: readonly number[];
 	weights: readonly number[];
+	// Classic days after each game (regularSeasonWins).
+	gaps?: readonly number[];
 	after?: { chance: number; value: Float64Array };
 }) => {
 	const { limit, gain } = bestLimit((limit) => {
@@ -509,6 +512,7 @@ export const gamesAheadLimit = ({
 			reinjury,
 			margins,
 			weights,
+			gaps,
 		});
 		let value = wins;
 		if (after) {

@@ -154,7 +154,7 @@ export const collegeDraftClass = async (
 		if (year < COLLEGE_SEASONS) {
 			const declared = new Set(
 				await withSeed(seed * 31 + year, () =>
-					turnOnDeclarers(stayed.map((p) => ({ p, year }))),
+					turnOnDeclarers(stayed.map((p) => ({ p, year, year0 }))),
 				),
 			);
 			for (const p of declared) {

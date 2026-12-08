@@ -6565,7 +6565,9 @@ const updatePlayThroughInjuries = async ({
 
 	const t = await idb.cache.teams.get(tid);
 	if (t) {
-		const calendar = days ? await playThroughCalendar(t) : undefined;
+		const calendar = days
+			? await playThroughCalendar(t, isSchoolTid(tid))
+			: undefined;
 		if (calendar) {
 			const byDays: [number, number] = t.playThroughInjuryDays
 				? [...t.playThroughInjuryDays]

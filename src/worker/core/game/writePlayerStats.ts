@@ -5,7 +5,12 @@ import { recordInjuryForensics } from "../sync/injuryForensics.ts";
 import { player } from "../index.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers, local, logEvent, sim } from "../../util/index.ts";
-import type { Conditions, GameResults, Player } from "../../../common/types.ts";
+import type {
+	Conditions,
+	GameResults,
+	GamesOut,
+	Player,
+} from "../../../common/types.ts";
 import { statsRowIsCurrent } from "../player/statsRowIsCurrent.ts";
 import { last, maxBy, assertDefined } from "../../../common/utils.ts";
 import getWinner from "../../../common/getWinner.ts";
@@ -32,6 +37,7 @@ const doInjury = async (
 	date: string | undefined,
 	playoffs: boolean,
 	league: ResultsLeague,
+	result: GameResults,
 ) => {
 	const healthLevel = await league.healthLevel(p2.tid);
 
@@ -65,13 +71,25 @@ const doInjury = async (
 			p.injuryAtStart.gamesOut = { ...p.injury.gamesOut };
 		}
 	}
-	// On the NBA calendar, the days it costs, which is what the game shows.
-	const daysOut = await daysOutForNewInjury(p2.injury.gamesRemaining, date);
+	// On the NBA calendar, the days it costs, which is what the game shows,
+	// and the games on his team's schedule they take in (injuryGamesOut.ts).
+	// (A league that shows its own: the college level's, in days on classic
+	// days too.)
+	let daysOut: number | undefined;
+	let gamesOut: GamesOut | undefined;
+	if (league.injuryDays) {
+		({ daysOut, gamesOut } = await league.injuryDays(
+			p2.tid,
+			p2.injury.gamesRemaining,
+			result,
+		));
+	} else {
+		daysOut = await daysOutForNewInjury(p2.injury.gamesRemaining, date);
+		gamesOut = await gamesOutForNewInjury(p2.tid, daysOut, date);
+	}
 	if (daysOut !== undefined) {
 		p2.injury.daysRemaining = daysOut;
 	}
-	// And the games on his team's schedule they take in (injuryGamesOut.ts).
-	const gamesOut = await gamesOutForNewInjury(p2.tid, daysOut, date);
 	if (gamesOut !== undefined) {
 		p2.injury.gamesOut = gamesOut;
 	}
@@ -469,6 +487,7 @@ const writePlayerStats = async (
 						result.date,
 						playoffs,
 						league,
+						result,
 					);
 					ratingsLoss = output.ratingsLoss;
 

@@ -1,5 +1,10 @@
 import { PHASE } from "../../../common/constants.ts";
-import type { Game, GameResults, TeamSeason } from "../../../common/types.ts";
+import type {
+	Game,
+	GameResults,
+	GamesOut,
+	TeamSeason,
+} from "../../../common/types.ts";
 import { g } from "../../util/index.ts";
 import { finances } from "../index.ts";
 import type { FeatLevel } from "../player/checkStatisticalFeat.ts";
@@ -33,6 +38,16 @@ export type ResultsLeague = {
 	// Injuries in the news log, and in this device's injury forensics
 	// (sync/injuryForensics.ts).
 	injuryNews: boolean;
+
+	// What a new injury shows: the days it keeps him out (as they'll read
+	// after the day's countdown) and the games they take in. (Pro: on the NBA
+	// calendar, classicDays.ts daysOutForNewInjury and injuryGamesOut.ts;
+	// otherwise nothing, his classic days showing as games.)
+	injuryDays?: (
+		tid: number,
+		gamesRemaining: number,
+		result: GameResults,
+	) => Promise<{ daysOut?: number; gamesOut?: GamesOut }>;
 
 	// Statistical feats (player.checkStatisticalFeat).
 	feats: boolean;

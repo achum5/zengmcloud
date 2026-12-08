@@ -12,6 +12,8 @@ import { collegeCalendar } from "./calendar.ts";
 import { makeEvents } from "./postseason.ts";
 import { collegeClock, makeCollegeDayMap, proDaysPlayed } from "./proDays.ts";
 import { catchUpCollegeSeason } from "./season.ts";
+import { collegeInjuryWatch } from "./injuryDays.ts";
+import { DEFAULT_REGULAR_SEASON_RATE } from "../game/calendarTicks.ts";
 import { makeSchools } from "./setup.ts";
 import { schoolSeasonNow } from "./read.ts";
 import { DAYS_PER_WEEK } from "./recruiting.ts";
@@ -156,8 +158,30 @@ for (const boxScores of [true, false]) {
 			const opener = collegeDayDate(SEASON, 1);
 			const lastPlayed = addDays(opener, 2 * (playedDays - 1));
 
-			const nights = await catchUpCollegeSeason();
+			let ticks = 0;
+			let countdowns = 0;
+			collegeInjuryWatch.onCountDown = (n) => {
+				ticks += n;
+				countdowns += 1;
+			};
+			let nights;
+			try {
+				nights = await catchUpCollegeSeason();
+			} finally {
+				delete collegeInjuryWatch.onCountDown;
+			}
 			assert.strictEqual((await idb.cache.schools.getAll()).length, 365);
+			// Injuries counted down at the end of each pro day played, by the
+			// classic days the calendar's clock came to through the last one
+			// (with box scores or not; no classic count stored: the NBA's
+			// rate).
+			assert.strictEqual(countdowns, playedDays);
+			assert.strictEqual(
+				ticks,
+				Math.floor(
+					(2 * (playedDays - 1) + 1) * DEFAULT_REGULAR_SEASON_RATE + 1e-9,
+				),
+			);
 
 			// Every night before today played, none from today on.
 			const cal = collegeCalendar(SEASON);

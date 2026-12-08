@@ -106,7 +106,8 @@ test(
 			assert.strictEqual(p.tid, PLAYER.COLLEGE);
 			assert.isUndefined(p.collegeRecruitYear0);
 			assert.strictEqual(p.draft.year, old.draft.year);
-			assert.strictEqual(p.ratings.at(-1)!.season, SEASON);
+			// A freshman's ratings, dated his freshman season.
+			assert.strictEqual(p.ratings.at(-1)!.season, SEASON + 1);
 			// A freshman's ratings, not his draft day's.
 			if (old.draft.year > SEASON + 1) {
 				assert.isBelow(p.ratings.at(-1)!.ovr, old.ratings.at(-1)!.ovr);
@@ -187,7 +188,8 @@ test("a real recruit nobody signs is a draft prospect again", async () => {
 	const ovr = p.ratings.at(-1)!.ovr;
 	p.real = true;
 	p.tid = PLAYER.COLLEGE;
-	p.ratings.at(-1)!.season = SEASON;
+	// Recruited this season: his freshman ratings, next season's.
+	p.ratings.at(-1)!.season = SEASON + 1;
 	p.recruit = { season: SEASON } as any;
 	await backToProspects(p);
 	assert.strictEqual(p.tid, PLAYER.UNDRAFTED);

@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1259,
+		date: "2026-12-08",
+		text: "College: more fixes for turning college on in a league already under way. High school recruits no longer jump about 4 ovr the moment it's turned on mid-season, players past college age (like a 29-year-old whose real college days are long over) stay draft prospects instead of joining a college roster, and a college player's chance of declaring for the draft is now worked out at the age he'll be on draft day, not his age today.",
+	},
+	{
+		n: 1258,
+		date: "2026-12-08",
+		text: "College injuries now heal by the day, the way pros' do, instead of one game at a time for each game the school plays. An injury that keeps a pro out three weeks now keeps a college player out three weeks too (about four of his school's games instead of ten), and it shows the days left and the games they cover, like \"9 days (3 games)\". College injuries also heal over the offseason now, as pros' do, instead of carrying into next season.",
+	},
+	{
 		n: 1257,
 		date: "2026-12-08",
 		text: "College: draft prospects no longer lose growth when the schools arrive. Turning college on (or starting a league with it) was taking up to four years of development off prospects who moved to college, real and made-up (AJ Dybantsa went from 53 ovr to 38 and fell out of the top of the 2026 draft), which reshuffled the 2026 and 2027 classes. They now keep their ratings, so Draft Scouting right after turning college on matches the pro league's, and college players are valued at their real age. Turning college on in the last days of the regular season no longer gets stuck catching up.",

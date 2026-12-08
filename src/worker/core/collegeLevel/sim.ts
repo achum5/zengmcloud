@@ -13,7 +13,7 @@ import {
 	sidOfTid,
 } from "../../../common/college.ts";
 import { idb } from "../../db/index.ts";
-import { g, helpers, logEvent } from "../../util/index.ts";
+import { g, logEvent } from "../../util/index.ts";
 import { GameSim, team } from "../index.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import loadTeams from "../game/loadTeams.ts";
@@ -27,6 +27,10 @@ import { playedAhead } from "./helper.ts";
 import { schoolGameMoney, schoolLevelLastThree } from "./budget.ts";
 import { collegeFeatLevel } from "./feats.ts";
 import { userSchoolTids } from "./shownSchool.ts";
+import {
+	collegeNewInjuryDays,
+	noteCollegeHurtOneGameOrLess,
+} from "./injuryDays.ts";
 import writeGameStats from "../game/writeGameStats.ts";
 import writePlayerStats from "../game/writePlayerStats.ts";
 import writeTeamStats from "../game/writeTeamStats.ts";
@@ -229,6 +233,8 @@ const collegeLeague = (
 			return level;
 		},
 		injuryNews: false,
+		injuryDays: (tid, gamesRemaining, result) =>
+			collegeNewInjuryDays(tid, gamesRemaining, gameOf(result).day),
 		feats: true,
 		featLevel: (result) => {
 			let level = featLevels.get(result.gid);
@@ -430,13 +436,11 @@ export const simCollegeGames = async (
 			cut = await cutCollegeReels(
 				withPlays
 					.filter(({ game }) => reels.has(game.gid))
-					.map(
-						({ game, result }): CollegeReelGame => ({
-							game,
-							result,
-							spread: collegeSpread(result),
-						}),
-					),
+					.map(({ game, result }): CollegeReelGame => ({
+						game,
+						result,
+						spread: collegeSpread(result),
+					})),
 			);
 		} catch (error) {
 			console.error("Failed to cut the recap plays", error);
@@ -500,38 +504,14 @@ export const simCollegeGames = async (
 		}
 	}
 
-	// THE END OF THE NIGHT for the schools that played, as a pro team's
-	// (play.ts countDownDay): each one's injuries a game closer to healed,
-	// tonight's new ones too. (A school's night is its game: injuries count
-	// down by the games it plays.)
-	const mine = userSchoolTids();
-	const healedTexts: string[] = [];
+	// Injuries count down at the end of the pro day these nights go with, as
+	// every pro's (play.ts countDownDay, injuryDays.ts): days, not games.
+	noteCollegeHurtOneGameOrLess(pidsInjuredOneGameOrLess);
 	const playedPids = new Set<number>();
 	for (const result of results) {
 		for (const t of result.team) {
 			for (const { id } of t.player) {
 				playedPids.add(id);
-				const p = await idb.cache.players.get(id);
-				if (!p) {
-					continue;
-				}
-				let changed = false;
-				if (p.injury.gamesRemaining > 0) {
-					p.injury.gamesRemaining -= 1;
-					changed = true;
-				}
-				if (p.injury.type !== "Healthy" && p.injury.gamesRemaining <= 0) {
-					p.injury = { type: "Healthy", gamesRemaining: 0 };
-					changed = true;
-					if (mine.has(t.id) && !pidsInjuredOneGameOrLess.has(p.pid)) {
-						healedTexts.push(
-							`${p.ratings.at(-1)?.pos ?? ""} <a href="${helpers.leagueUrl(["player", p.pid])}">${p.firstName} ${p.lastName}</a>`,
-						);
-					}
-				}
-				if (changed) {
-					await idb.cache.players.put(p);
-				}
 			}
 		}
 	}
@@ -556,23 +536,15 @@ export const simCollegeGames = async (
 		console.error("Failed to save recap plays", error);
 	}
 
-	// Your school's injured and healed pop up, as a pro team's (play.ts),
-	// on the college side; never in the news log (Alex 12-08).
+	// Your school's injured pop up, as a pro team's (play.ts), on the college
+	// side; never in the news log (Alex 12-08). (The healed: with the day's
+	// countdown, injuryDays.ts.)
 	if (injuryTexts.length > 0) {
 		logEvent({
 			type: "injuredList",
 			text: injuryTexts.join("<br>"),
 			showNotification: true,
 			persistent: stopPlay,
-			saveToDb: false,
-			level: "college",
-		});
-	}
-	if (healedTexts.length > 0) {
-		logEvent({
-			type: "healedList",
-			text: healedTexts.join("<br>"),
-			showNotification: true,
 			saveToDb: false,
 			level: "college",
 		});

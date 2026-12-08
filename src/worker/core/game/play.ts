@@ -4,9 +4,14 @@ import {
 	playCollegeDay,
 } from "../collegeLevel/index.ts";
 import {
+	collegeLevelOn,
 	playCollegeGameNight,
 	playOwnCollegeGame,
 } from "../collegeLevel/season.ts";
+import {
+	countDownCollegeInjuries,
+	refreshCollegeInjuryDays,
+} from "../collegeLevel/injuryDays.ts";
 import { isCollegeGid } from "../../../common/college.ts";
 import { beginPlay, endPlay, noteProDay } from "../collegeLevel/speedLog.ts";
 import {
@@ -41,6 +46,7 @@ import { nightTick } from "./calendarTicks.ts";
 import { duringNight } from "../../util/eventDate.ts";
 import { classicDaysTo } from "./tradableOn.ts";
 import { refreshCalendarDays } from "./refreshCalendarDays.ts";
+import { countDownInjury } from "./countDownInjury.ts";
 import { countedThrough } from "./classicDays.ts";
 import { ensureClassicDays } from "./saveClassicDays.ts";
 import {
@@ -487,14 +493,14 @@ const playDays = async (
 					continue;
 				}
 
-				if (p.injury.gamesRemaining > 0) {
-					const gamesRemaining = Math.max(0, p.injury.gamesRemaining - ticks);
+				const before = p.injury.gamesRemaining;
+				const injury = countDownInjury(p, ticks);
+				if (before > 0) {
 					injuryTickNotes.push(
-						`p${p.pid}:${p.injury.gamesRemaining}>${gamesRemaining}`,
+						`p${p.pid}:${before}>${p.injury.gamesRemaining}`,
 					);
-					p.injury.gamesRemaining = gamesRemaining;
-					changed = true;
 				}
+				changed ||= injury.changed;
 
 				if (
 					__SPORT === "baseball" &&
@@ -510,13 +516,8 @@ const playDays = async (
 				}
 
 				// Is it already over?
-				if (p.injury.type !== "Healthy" && p.injury.gamesRemaining <= 0) {
-					const score = p.injury.score;
-					p.injury = {
-						type: "Healthy",
-						gamesRemaining: 0,
-					};
-					changed = true;
+				if (injury.healed) {
+					const { score } = injury.healed;
 					const healedText = `${
 						last(p.ratings).pos
 					} <a href="${helpers.leagueUrl(["player", p.pid])}">${p.firstName} ${
@@ -578,6 +579,15 @@ const playDays = async (
 				);
 			}
 
+			// The college level's injuries, the same days on (a school's nights
+			// aren't the pros', so its players tick as a team with the night
+			// off does): collegeLevel/injuryDays.ts.
+			if (collegeLevelOn()) {
+				await countDownCollegeInjuries(
+					tick.ticksByTid === undefined ? 1 : (tick.restTicks ?? 0),
+				);
+			}
+
 			for (let run = 0; run < tick.leagueRuns; run++) {
 				// Tragic deaths only happen during the regular season!
 				if (
@@ -624,9 +634,12 @@ const playDays = async (
 			await collegeDayEnd(conditions);
 
 			// On a calendar: the days each injury and trade wait has left, as
-			// the game shows them.
+			// the game shows them. (The college level's show days on classic
+			// days too.)
 			if (tick.clock && tick.tonight !== undefined) {
 				await refreshCalendarDays(tick.clock, tick.tonight);
+			} else if (collegeLevelOn()) {
+				await refreshCollegeInjuryDays(undefined);
 			}
 
 			// The smart CPU's market keeps its own clock - a moment every so many

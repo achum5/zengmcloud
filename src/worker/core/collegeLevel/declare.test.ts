@@ -152,6 +152,7 @@ test("turning the college level on: the best of a class have mostly gone", () =>
 	const rows = Array.from({ length: 200 }, (_, i) => ({
 		p: player(200 - i),
 		year: 1,
+		year0: 2026,
 	}));
 	let top = 0;
 	let rest = 0;
@@ -224,4 +225,31 @@ test("draft stock as a board says it", () => {
 	assert.strictEqual(text(38), "early second round");
 	assert.strictEqual(text(55), "late second round");
 	assert.strictEqual(text(61), "undrafted");
+});
+
+test("his age is his age at that draft: next season's board, a recruit's later seasons", () => {
+	const texts = (odds: { why: { text: string }[] }) =>
+		odds.why.map((row) => row.text);
+	// A junior next season (2027) who's 21 now, 22 by that draft.
+	const junior = { ...player(50, { pid: 1 }), born: { year: 2005 } };
+	assert.include(texts(draftOdds(junior, 40, 3, noRank)), "Old for a prospect");
+	// This season's board: 21.
+	assert.notInclude(
+		texts(draftOdds(junior, 40, 2, noRank)),
+		"Old for a prospect",
+	);
+	// No school yet (a recruit): the draft named.
+	const recruit = {
+		...player(50, { pid: 1 }),
+		school: undefined,
+		born: { year: 2008 },
+	};
+	assert.notInclude(
+		texts(draftOdds(recruit, 40, 2, noRank, undefined, 2028)),
+		"Old for a prospect",
+	);
+	assert.include(
+		texts(draftOdds(recruit, 40, 3, noRank, undefined, 2030)),
+		"Old for a prospect",
+	);
 });

@@ -101,7 +101,15 @@ import {
 	collegeNightsDated,
 	saveCollegeDayMap,
 	collegeDayMap,
+	proDaysPlayed,
 } from "./proDays.ts";
+import {
+	countDownCollegeInjuries,
+	refreshCollegeInjuryDays,
+} from "./injuryDays.ts";
+import { calendarClock, ticksBetween } from "../game/calendarTicks.ts";
+import { storedClassicDays } from "../game/classicDays.ts";
+import { currentDayCount } from "../game/refreshCalendarDays.ts";
 
 // The college season, driven by the pro one: schools' rows and the schedule
 // when the pro regular season starts, the college nights that go with each
@@ -630,13 +638,60 @@ export const catchUpCollegeSeason = async (
 		collegeDayMap(season)?.days.length ?? 0,
 	);
 	const dated = collegeNightsDated(season);
+	// Injuries go down at the end of each pro day played, after its nights,
+	// as that day's countdown would have taken them down (injuryDays.ts): by
+	// the classic days it came to - on the calendar the clock's days since
+	// the night before, else one (calendarTicks.ts nightTick).
+	// (The clock from the dates the nights went with, proDaysPlayed: a
+	// league whose box scores of those days aren't kept has them too.)
+	const days = collegeDayMap(season)?.days ?? [];
+	const proDays = await proDaysPlayed();
+	const injuryClock = dated
+		? calendarClock({
+				games: proDays.flatMap(({ day, date }) =>
+					date === undefined
+						? []
+						: [
+								{
+									season,
+									day,
+									date,
+									playoffs: false,
+									teams: [{ tid: 0 }, { tid: 1 }],
+								},
+							],
+				),
+				schedule: await idb.cache.schedule.getAll(),
+				season,
+				phase: g.get("phase"),
+				classicDays: storedClassicDays(),
+			})
+		: undefined;
+	let counted = 0;
+	let countedDate: string | undefined;
+	const countDownThrough = async (proDay: number) => {
+		while (counted < proDays.length && proDays[counted]!.day <= proDay) {
+			const { date } = proDays[counted]!;
+			await countDownCollegeInjuries(
+				injuryClock && date !== undefined
+					? ticksBetween(injuryClock, countedDate, date)
+					: 1,
+			);
+			countedDate = date ?? countedDate;
+			counted += 1;
+		}
+	};
 	for (let night = 1; night <= nights; night++) {
+		// (The pro days before this night's: over.)
+		await countDownThrough((days[night - 1] ?? Infinity) - 1);
 		await playCollegeNights(night);
 		await duringNight(dated ? collegeDayDate(season, night) : undefined, () =>
 			collegeNightTicks(night),
 		);
 		await progress?.(night, nights);
 	}
+	await countDownThrough(Infinity);
+	await refreshCollegeInjuryDays(await currentDayCount());
 	await placeCollegePlayers();
 	await refreshSchoolBar();
 	return nights;

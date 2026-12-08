@@ -5,6 +5,8 @@ import {
 } from "../../../common/collegeTypes.ts";
 import { SCHOOL_TID_OFFSET } from "../../../common/college.ts";
 import { coachesSchool } from "../collegeLevel/coached.ts";
+import { collegeCalendar } from "../collegeLevel/calendar.ts";
+import { classicDaysByNight } from "../collegeLevel/injuryDays.ts";
 import type { CollegePlayoffSeries } from "../../../common/collegePlayoffSeries.ts";
 import type { Player, PlayThroughPlan } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
@@ -75,8 +77,10 @@ import {
 //   a game there with nothing after it would always look worth playing a
 //   man hurt for (no later round to keep him for), which is backwards: his
 //   school sits him, as real ones rest players then.
-// College injuries count down by games (collegeLevel/sim.ts), so no days
-// pass between rounds.
+// College injuries count down by days, as pros' do (collegeLevel/
+// injuryDays.ts): between a school's games go the classic days between the
+// pro days they're played with - two or three in the regular season, more
+// between the regular season and the national tournament or its rounds.
 
 // A college game against a pro game, in points: 40 minutes, a slower pace,
 // and its own spread (the college book's game sigma against the pros').
@@ -103,9 +107,6 @@ const shares = () => {
 	return { field: unit * FIELD_CREDIT, round: unit * ROUND_CREDIT };
 };
 
-// Conference tournament games between the regular season and the national
-// tournament, at the least.
-const CONF_GAMES = 1;
 // Games a school's strength is read over in a tournament.
 const TOURNEY_GAMES = 4;
 
@@ -440,7 +441,7 @@ const pathIn = (
 	base: number,
 	strengths: Map<number, number>,
 	worthOf: (round: number, last: boolean) => number,
-): SeriesAhead[] | undefined => {
+): (SeriesAhead & { round: number })[] | undefined => {
 	const j0 = b.first.findIndex(([a, c]) => a === tid || c === tid);
 	if (j0 < 0) {
 		return;
@@ -506,7 +507,7 @@ const pathIn = (
 		slots[r] = out;
 	}
 
-	const series: SeriesAhead[] = [];
+	const series: (SeriesAhead & { round: number })[] = [];
 	for (let r = 0; r < rounds; r++) {
 		let opponents: [number, number][];
 		if (r === 0) {
@@ -546,6 +547,7 @@ const pathIn = (
 				return total > 0 ? p / total : 0.5;
 			},
 			worth: worthOf(r, r === rounds - 1),
+			round,
 		});
 	}
 	return series;
@@ -558,13 +560,14 @@ const nationalFromStart = (
 	now: SchoolsNow,
 	tid: number,
 	base: number,
+	{ dayOf, nights }: Spacing,
 ): SeriesAhead[] => {
 	const { round } = shares();
 	const others = [...now.strengths]
 		.filter(([t]) => t !== tid)
 		.map(([, s]) => s)
 		.sort((a, b) => b - a);
-	return [...Array(NATIONAL_ROUNDS).keys()].map((r) => {
+	const series = [...Array(NATIONAL_ROUNDS).keys()].map((r): SeriesAhead => {
 		const left = others.slice(0, Math.max(1, 2 ** (NATIONAL_ROUNDS - r) - 1));
 		const opponent = left.reduce((a, b) => a + b, 0) / left.length;
 		return {
@@ -576,6 +579,20 @@ const nationalFromStart = (
 			worth: round + (r === NATIONAL_ROUNDS - 1 ? 1 : 0),
 		};
 	});
+	// (Its rounds from the round of 64, round 1 of the national's nights.)
+	return spaced(
+		series,
+		series.map((_x, r) => nights.national[r + 1]?.[0]),
+		dayOf,
+	);
+};
+
+// When a season's games are: the classic days by night
+// (collegeLevel/injuryDays.ts classicDaysByNight) and the national
+// tournament's rounds' nights (calendar.ts).
+type Spacing = {
+	dayOf: (night: number) => number;
+	nights: { national: readonly (readonly number[])[] };
 };
 
 const runValue = (
@@ -584,6 +601,34 @@ const runValue = (
 	reinjury: Reinjury,
 	series: readonly SeriesAhead[],
 ) => playoffRunValue({ limit, player, reinjury, series, between: 0 });
+
+// The classic days that go by from one night's game to a later night's,
+// beyond the game's own one (SeriesAhead.between); `dayOf`: classicDaysByNight.
+const daysApart = (
+	dayOf: (night: number) => number,
+	night: number | undefined,
+	next: number | undefined,
+) =>
+	night === undefined || next === undefined
+		? 0
+		: Math.max(0, dayOf(next) - dayOf(night) - 1);
+
+// A run's games, each with the days after it: `nights[i]` is series i's
+// night, `then` the night of what comes after the last.
+const spaced = <T extends SeriesAhead>(
+	series: readonly T[],
+	nights: readonly (number | undefined)[],
+	dayOf: (night: number) => number,
+	then?: number,
+): T[] =>
+	series.map((x, i) => ({
+		...x,
+		between: daysApart(
+			dayOf,
+			nights[i],
+			i + 1 < nights.length ? nights[i + 1] : then,
+		),
+	}));
 
 // Where a school's season is: the tournament it's still in, or its regular
 // season.
@@ -726,6 +771,12 @@ const planNow = async (
 	const now = schoolsNow(rosters, season, over);
 	const reinjury = getReinjury();
 	const { field: fieldWorth, round: roundWorth } = shares();
+	const spacing: Spacing = {
+		dayOf: await classicDaysByNight(season),
+		nights: collegeCalendar(season),
+	};
+	// The round of 64's first night: when the national tournament starts.
+	const nationalStart = spacing.nights.national[1]?.[0];
 	let worths: Map<number, SchoolWorth> | undefined;
 	const worthOf = async (tid: number) => {
 		worths ??= await schoolWorths(season, schedule, tourneys);
@@ -762,10 +813,12 @@ const planNow = async (
 					if (worth) {
 						const margins: number[] = [];
 						const weights: number[] = [];
+						const nights: number[] = [];
 						for (const game of games) {
 							if (COLLEGE_POSTSEASON_KINDS.has(game.kind)) {
 								continue;
 							}
+							nights.push(game.day);
 							const home = game.homeTid === tid;
 							const opp = now.strengths.get(home ? game.awayTid : game.homeTid);
 							margins.push(
@@ -775,20 +828,25 @@ const planNow = async (
 							);
 							weights.push(worth.win + (game.kind === "conf" ? worth.conf : 0));
 						}
+						// The days between them, and after the last, to the national
+						// tournament.
+						const gaps = nights.map((night, k) =>
+							Math.max(
+								0,
+								spacing.dayOf(nights[k + 1] ?? nationalStart ?? night) -
+									spacing.dayOf(night),
+							),
+						);
 						// The national tournament after: started with each count of
 						// days left (him used as well as he can be then), by the
 						// chance of being in it.
-						const national = nationalFromStart(now, tid, base);
-						const best = new Float64Array(DMAX + 1).fill(-Infinity);
+						const national = nationalFromStart(now, tid, base, spacing);
+						const after = new Float64Array(DMAX + 1).fill(-Infinity);
 						for (let limit = 0; limit <= MAX_LIMIT; limit++) {
 							const value = runValue(limit, player, reinjury, national);
 							for (let d = 0; d <= DMAX; d++) {
-								best[d] = Math.max(best[d]!, value[d]!);
+								after[d] = Math.max(after[d]!, value[d]!);
 							}
-						}
-						const after = new Float64Array(DMAX + 1);
-						for (let d = 0; d <= DMAX; d++) {
-							after[d] = best[Math.max(0, d - CONF_GAMES)]!;
 						}
 						call =
 							weights.length > 0 && weights.some((x) => x > 0)
@@ -798,6 +856,7 @@ const planNow = async (
 										reinjury,
 										margins,
 										weights,
+										gaps,
 										after:
 											worth.field > 0.01
 												? { chance: worth.field, value: after }
@@ -808,34 +867,60 @@ const planNow = async (
 				} else if (at.stage === "conf") {
 					const worth = await worthOf(tid);
 					const atLarge = worth?.atLarge ?? 0;
-					const national = nationalFromStart(now, tid, base);
+					const national = nationalFromStart(now, tid, base, spacing);
 					const rounds = numRounds(at.bracket);
-					const path = pathIn(at.bracket, tid, base, now.strengths, (r) =>
+					const found = pathIn(at.bracket, tid, base, now.strengths, (r) =>
 						r === rounds - 1 ? fieldWorth : 0,
 					);
+					// (Each round's night, and after the last, the national's.)
+					const nightOf = (x: { round: number }) =>
+						at.row.college.nights?.[x.round]?.[0];
+					const path = found
+						? spaced(found, found.map(nightOf), spacing.dayOf, nationalStart)
+						: undefined;
 					call =
 						path && path.length > 0
 							? bestLimit((limit) => {
-									// Out: an at-large bid, if it comes.
+									// Out: an at-large bid, if it comes, the days to the
+									// national tournament on.
 									const then = runValue(limit, player, reinjury, national);
-									const ifOut = new Float64Array(DMAX + 1);
-									for (let d = 0; d <= DMAX; d++) {
-										ifOut[d] = atLarge * (fieldWorth + then[d]!);
-									}
 									return runValue(limit, player, reinjury, [
-										...path.map((x) => ({ ...x, ifOut })),
+										...path.map((x) => {
+											const wait = daysApart(
+												spacing.dayOf,
+												nightOf(x),
+												nationalStart,
+											);
+											const ifOut = new Float64Array(DMAX + 1);
+											for (let d = 0; d <= DMAX; d++) {
+												ifOut[d] =
+													atLarge * (fieldWorth + then[Math.max(0, d - wait)]!);
+											}
+											return { ...x, ifOut };
+										}),
 										...national,
 									])[days]!;
 								})
 							: NEVER;
 				} else if (at.stage === "national") {
-					const path = pathIn(
+					const found = pathIn(
 						at.bracket,
 						tid,
 						base,
 						now.strengths,
 						(_r, last) => roundWorth + (last ? 1 : 0),
 					);
+					const path = found
+						? spaced(
+								found,
+								found.map(
+									({ round }) =>
+										at.row.college.nights?.[round]?.[0] ??
+										spacing.nights.national[round]?.[0],
+								),
+								spacing.dayOf,
+							)
+						: undefined;
 					call =
 						path && path.length > 0
 							? bestLimit(

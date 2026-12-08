@@ -331,7 +331,9 @@ export const genRosters = async (
 		let stayed = pool;
 		for (let year = 1; year <= classIndex; year++) {
 			const declared = new Set(
-				turnOnDeclarers(stayed.map((p) => ({ p, year }))),
+				turnOnDeclarers(
+					stayed.map((p) => ({ p, year, year0: season - classIndex })),
+				),
 			);
 			stayed = stayed.filter((p) => !declared.has(p));
 		}
@@ -632,6 +634,25 @@ export const enrollProspect = async (p: Player) => {
 // genRosters makes only the places left. Returns the spots taken now in
 // each class (by its first season) at each school. `realOnly`: only those
 // real players (placeRealProspects).
+// Past college age this season: his seasons at school (COLLEGE_SEASONS from
+// the one he's 19 in, the college level's ages) were over before it. One in
+// this season's own draft class gets two more (a fifth-year senior who sat a
+// season out, as real players' data has them: Alex Karaban and Graham Ike,
+// 24 in 2026). Anyone past that is a pro already, wherever his College line
+// says he went (Alpha Diallo, 29 in 2026, Providence 2016-19; Pat Burke, 27
+// in 2000): he stays a draft prospect. (Before 2026-12-08 such players were
+// put on a school's roster as fifth-years.)
+export const pastCollegeAge = (
+	p: { born: { year: number }; draft: { year: number } },
+	season: number,
+) =>
+	season >
+	p.born.year +
+		FRESHMAN_AGE +
+		COLLEGE_SEASONS -
+		1 +
+		(p.draft.year === season ? 2 : 0);
+
 export const convertMadeUpClasses = async (
 	schools: Pick<School, "sid" | "prestige" | "name">[],
 	{ realOnly = false } = {},
@@ -661,7 +682,8 @@ export const convertMadeUpClasses = async (
 						!isFromCollege(p) &&
 						ownSchoolSid(p, sids) !== undefined &&
 						year0Of(p) <= draftYear &&
-						!recruitedLater(p, season),
+						!recruitedLater(p, season) &&
+						!pastCollegeAge(p, season),
 				),
 			);
 			continue;
@@ -674,7 +696,10 @@ export const convertMadeUpClasses = async (
 		// draft, genPlayers).
 		// (Real high schoolers are recruited instead: realRecruits.ts.)
 		const candidates = classPlayers.filter(
-			(p) => !isFromCollege(p) && !recruitedLater(p, season),
+			(p) =>
+				!isFromCollege(p) &&
+				!recruitedLater(p, season) &&
+				!pastCollegeAge(p, season),
 		);
 		const { kept, dropped } = pickOverseas(
 			candidates.filter((p) => ownSchoolSid(p, sids) === undefined),

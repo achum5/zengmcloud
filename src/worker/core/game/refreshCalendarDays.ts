@@ -4,7 +4,12 @@ import { sameGamesOut } from "../../../common/gamesOut.ts";
 import { isOffDay } from "../../../common/specialGames.ts";
 import type { Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
-import { type CalendarClock, daysOut } from "./calendarTicks.ts";
+import { g } from "../../util/index.ts";
+import { refreshCollegeInjuryDays } from "../collegeLevel/injuryDays.ts";
+import { type CalendarClock, daysLeft } from "./calendarTicks.ts";
+
+// (The days shown for a wait, calendarTicks.ts.)
+export { daysLeft };
 import { currentDayClock, seasonStartClock } from "./classicDays.ts";
 import { type GamesOutCounter, loadGamesOut } from "./injuryGamesOut.ts";
 
@@ -135,17 +140,6 @@ export const currentDayCount = async () => {
 	return now ? loadDayCount(now.clock, now.tonight) : undefined;
 };
 
-// The days shown for a wait of this many classic days.
-export const daysLeft = (games: number, count: DayCount) => {
-	const days = daysOut(games, count.clock, count.tonight);
-	const skipped =
-		count.from > count.tonight && count.tonight !== ""
-			? daysBetween(count.tonight, count.from)
-			: 0;
-	// Out for the next night's game, at least.
-	return Math.max(1, days - skipped);
-};
-
 // Sets (or clears) a player's day counts. True if anything changed.
 export const applyCalendarDays = (
 	p: Pick<
@@ -209,6 +203,11 @@ export const refreshCalendarDays = async (
 	const changed = players.filter((p) => applyCalendarDays(p, count));
 	if (changed.length > 0) {
 		await idb.cache.players.putAll(changed);
+	}
+	// The college level's (kept apart from the pros' tids), on the same
+	// count: collegeLevel/injuryDays.ts.
+	if (g.get("collegeLevel")) {
+		await refreshCollegeInjuryDays(count);
 	}
 };
 

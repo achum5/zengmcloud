@@ -595,11 +595,15 @@ export const startRecruitingClass = async () => {
 			suitors,
 		};
 		p.recruit = rec;
-		// Shown as a high school senior now. His ratings are the freshman's
-		// he'll be (he doesn't develop again before his first college season:
-		// collegePreseason), so a recruited class is as good as one made up at
-		// the preseason.
-		last(p.ratings).season = season;
+		// His ratings are the freshman's he'll be (he doesn't develop again
+		// before his first college season: collegePreseason), so a recruited
+		// class is as good as one made up at the preseason. Their row stays
+		// dated that season (genFreshman, realRecruitsFor), as BBGM dates a
+		// draft prospect's by his draft: before 2026-12-08 it was relabeled
+		// this season, so a high schooler showed a year's growth early (a real
+		// one's ovr jumped ~4 when college was turned on) and anything that
+		// moves ratings by their row's season (an unsigned real recruit sent
+		// back to his draft class) gave him a season too many.
 	}
 
 	// The coached schools' lists start with the kids they're already in on,

@@ -151,13 +151,15 @@ const familyNeedsMoney = (pid: number | undefined) =>
 	pid !== undefined && ((pid * 2654435761) >>> 0) % 10 === 0;
 
 // His chance at a projected pick in his `year`th season (1 = freshman),
-// with his minutes a game this season when known.
+// with his minutes a game this season when known. `draftSeason`: the
+// draft's (else his school's season `year`, or this one).
 export const draftOdds = (
 	p: DraftOddsPlayer,
 	pick: number,
 	year: number,
 	rankOf: (sid: number) => number | undefined,
 	mpg?: number,
+	draftSeason?: number,
 ): DraftOdds => {
 	const pick30 = pickOn30(pick);
 	const firstRound = pick30 <= 30;
@@ -202,8 +204,13 @@ export const draftOdds = (
 	if (p.injury.gamesRemaining > 25 && pick30 > 10) {
 		add("Coming back from an injury", -0.5);
 	}
-	// Teams like them young: a 22-year-old's stock only falls.
-	const age = p.born ? g.get("season") - p.born.year : undefined;
+	// Teams like them young: a 22-year-old's stock only falls. (His age at
+	// that draft, as BBGM ages a prospect by his draft: before 2026-12-08 it
+	// was his age now, a year short on next season's board all offseason and
+	// on a recruit's projected seasons, so nobody was ever "old" there.)
+	const atDraft =
+		draftSeason ?? (p.school ? p.school.year0 + year - 1 : g.get("season"));
+	const age = p.born ? atDraft - p.born.year : undefined;
 	if (age !== undefined && age >= 22 && yearAmount < 0.3) {
 		add("Old for a prospect", 0.3);
 	}
@@ -308,13 +315,21 @@ export const rankBoard = <T extends DraftOddsPlayer & { pid: number }>(
 // taken as where he'd be on a board with the other classes' players
 // between (about four of theirs for each of his class above him).
 export const turnOnDeclarers = <T extends DraftOddsPlayer>(
-	rows: { p: T; year: number }[],
+	rows: { p: T; year: number; year0: number }[],
 ) => {
 	const sorted = [...rows].sort((a, b) => b.p.value - a.p.value);
 	return sorted
 		.filter(
-			({ p, year }, i) =>
-				Math.random() < draftOdds(p, 1 + 4 * i, year, () => undefined).chance,
+			({ p, year, year0 }, i) =>
+				Math.random() <
+				draftOdds(
+					p,
+					1 + 4 * i,
+					year,
+					() => undefined,
+					undefined,
+					year0 + year - 1,
+				).chance,
 		)
 		.map(({ p }) => p);
 };

@@ -90,7 +90,8 @@ test(
 		assert.isAbove(meanOvr(ovrByStars[3]), meanOvr(ovrByStars[2]) + 1);
 		for (const p of recruits) {
 			assert.strictEqual(SEASON - p.born.year, 18);
-			assert.strictEqual(p.ratings.at(-1)!.season, SEASON);
+			// His ratings are his freshman season's, dated it.
+			assert.strictEqual(p.ratings.at(-1)!.season, SEASON + 1);
 			assert.isUndefined(p.school);
 		}
 		assert.isAbove(

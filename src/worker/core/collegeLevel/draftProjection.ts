@@ -213,7 +213,8 @@ const project = async (players: Player[], draftSeason0: number) => {
 					const chance =
 						real || k >= COLLEGE_SEASONS
 							? 1
-							: draftOdds({ ...p, ratings: [r] }, pick, k, rankOf).chance;
+							: draftOdds({ ...p, ratings: [r] }, pick, k, rankOf, undefined, y)
+									.chance;
 					if (pick <= lastPick) {
 						drafted.set(y, (drafted.get(y) ?? 0) + survive * chance);
 						draftedPicks.set(y, [...(draftedPicks.get(y) ?? []), pick]);

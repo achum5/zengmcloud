@@ -11,6 +11,7 @@ import {
 	enableCollegeLevel,
 	enrollCommitted,
 	gainsBetween,
+	pastCollegeAge,
 	placeRealProspects,
 	ROSTER_SIZE,
 } from "./setup.ts";
@@ -327,5 +328,55 @@ test(
 		g.setWithoutSavingToDB("season", SEASON + 1);
 		await enrollCommitted();
 		assert.isAbove(await check(SEASON + 1), 10);
+	},
+);
+
+test(
+	"real prospects past college age stay draft prospects, whatever their College line",
+	{ timeout: 300_000 },
+	async () => {
+		// (2026-12-08: Turn On College put Alpha Diallo, 29, on Providence's
+		// roster as a fifth-year, and a 2000 league's future classes put
+		// 27-year-old pros like Pat Burke back at school.)
+		for (let year = SEASON; year < SEASON + 2; year++) {
+			await draft.genPlayers(year, DEFAULT_LEVEL);
+		}
+		const prospects = await idb.cache.players.indexGetAll(
+			"playersByTid",
+			PLAYER.UNDRAFTED,
+		);
+		const thisClass = prospects.filter((p) => p.draft.year === SEASON);
+		const nextClass = prospects.filter((p) => p.draft.year === SEASON + 1);
+		// Age now -> whether he can be at school now.
+		const cases = [
+			[thisClass[0]!, 25, true],
+			[thisClass[1]!, 26, false],
+			[thisClass[2]!, 29, false],
+			[nextClass[0]!, 23, true],
+			[nextClass[1]!, 24, false],
+			[nextClass[2]!, 27, false],
+		] as const;
+		for (const [p, age] of cases) {
+			p.real = true;
+			p.born.loc = "Ohio, USA";
+			p.born.year = SEASON - age;
+			p.college = "Providence";
+			await idb.cache.players.put(p);
+		}
+		g.setWithoutSavingToDB("collegeLevel", true);
+		g.setWithoutSavingToDB("collegeReplaceRealClasses", true);
+		await enableCollegeLevel();
+		for (const [was, age, atSchool] of cases) {
+			const p = (await idb.cache.players.get(was.pid))!;
+			assert.strictEqual(pastCollegeAge(was, SEASON), !atSchool, `${age}`);
+			if (atSchool) {
+				assert.strictEqual(BUILT_IN_ABBREVS[p.school!.sid], "PRV", `${age}`);
+				assert.notStrictEqual(p.tid, PLAYER.UNDRAFTED);
+			} else {
+				assert.isUndefined(p.school, `${age}`);
+				assert.strictEqual(p.tid, PLAYER.UNDRAFTED, `${age}`);
+				assert.strictEqual(p.college, "Providence");
+			}
+		}
 	},
 );

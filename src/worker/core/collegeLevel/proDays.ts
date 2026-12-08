@@ -261,6 +261,10 @@ export const proDaysPlayed = async () => {
 	return (await proDaysLeft(true)).filter((d) => d.day < firstLeft);
 };
 
+// Each pro day's date this season (played or to come), where it has one.
+export const proDayDates = async () =>
+	new Map((await proDaysLeft(true)).map(({ day, date }) => [day, date]));
+
 const collegeDate = (season: number, day: number) =>
 	addDays(makeDate(season - 1, 10, 21), day - 1);
 

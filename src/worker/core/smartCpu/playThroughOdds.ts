@@ -102,7 +102,7 @@ export const winChance = (margin: number, scale = 1) =>
 	normalCdf((scale * margin) / GAME_SIGMA);
 
 // After a game: a classic day off what he has left.
-const tick = (d: number) => (d > 0 ? d - 1 : 0);
+const tick = (d: number, days = 1) => Math.max(0, d - days);
 
 // REGULAR SEASON. His team's next games, each its margin without him
 // (strength, the other team's, home court): the wins the team can expect in
@@ -116,6 +116,7 @@ export const regularSeasonWins = ({
 	reinjury,
 	margins,
 	weights,
+	gaps,
 }: {
 	days: number;
 	limit: number;
@@ -123,12 +124,17 @@ export const regularSeasonWins = ({
 	reinjury: Reinjury;
 	margins: readonly number[];
 	weights?: readonly number[];
+	// The classic days that go by after each game, before the next (or
+	// after the last, before what's after them). 1 if not given: a pro team
+	// plays about every classic day; a school every two or three.
+	gaps?: readonly number[];
 }) => {
 	let dist = new Float64Array(DMAX + 1);
 	dist[Math.min(DMAX, days)] = 1;
 	let wins = 0;
 	for (const [k, margin] of margins.entries()) {
 		const weight = weights?.[k] ?? 1;
+		const gap = gaps?.[k] ?? 1;
 		const next = new Float64Array(DMAX + 1);
 		for (let d = 0; d <= DMAX; d++) {
 			const q = dist[d]!;
@@ -137,7 +143,7 @@ export const regularSeasonWins = ({
 			}
 			if (!plays(d, limit)) {
 				wins += weight * q * winChance(margin);
-				next[tick(d)]! += q;
+				next[tick(d, gap)]! += q;
 				continue;
 			}
 			const gain = player.gain[d]!;
@@ -152,12 +158,12 @@ export const regularSeasonWins = ({
 				q *
 				((1 - h) * winChance(margin + gain) +
 					h * winChance(margin + HURT_MIDGAME_SHARE * gain));
-			next[tick(d)]! += q * (1 - h);
+			next[tick(d, gap)]! += q * (1 - h);
 			const row = reinjury[d]!;
 			for (let d2 = 0; d2 <= DMAX; d2++) {
 				const r = row[d2]!;
 				if (r > 0) {
-					next[tick(d2)]! += q * h * r;
+					next[tick(d2, gap)]! += q * h * r;
 				}
 			}
 		}
@@ -185,6 +191,10 @@ export type SeriesAhead = {
 	// college conference tournament: a school sure of an at-large bid goes
 	// on to the national tournament anyway). Nothing if not given.
 	ifOut?: Float64Array;
+	// The classic days between it and the next series, beyond each game's
+	// one (playoffRunValue's `between`, for this series: a college round's
+	// days apart).
+	between?: number;
 };
 
 // The value of a run from here, by the days he has left: the series in
@@ -211,9 +221,10 @@ export const playoffRunValue = ({
 		const lose = series[s]!.lose ?? need;
 		const outValue = series[s]!.ifOut ?? ZERO;
 		// Taking it: its worth, then what's after, a few days on.
+		const gap = series[s]!.between ?? between;
 		const taken = new Float64Array(DMAX + 1);
 		for (let d = 0; d <= DMAX; d++) {
-			taken[d] = worth + after[Math.max(0, d - between)]!;
+			taken[d] = worth + after[Math.max(0, d - gap)]!;
 		}
 		// V[a][b] by days, from the end of the series back.
 		const values = new Map<number, Float64Array>();

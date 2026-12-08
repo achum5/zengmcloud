@@ -14,6 +14,10 @@ import { idb } from "../../db/index.ts";
 import { player } from "../index.ts";
 import { g } from "../../util/index.ts";
 import { simCollegeGames } from "./sim.ts";
+import {
+	countDownCollegeInjuries,
+	refreshCollegeInjuryDays,
+} from "./injuryDays.ts";
 import { collegeLineOf } from "./stats.ts";
 
 // A college game's compact box score reads back to the same game: the
@@ -297,8 +301,11 @@ test("a college injury is saved as a pro's, without news", async () => {
 		assert.strictEqual(entry.season, season);
 		assert.strictEqual(entry.type, "Torn ACL");
 		assert.strictEqual(entry.games, 100);
-		// A game closer to healed after the night, as a pro's after his day.
-		assert.strictEqual(p.injury.gamesRemaining, 99);
+		// Counted down at the end of the pro day (injuryDays.ts), not by the
+		// game; shown in days, as they'll read after that day's countdown.
+		assert.strictEqual(p.injury.gamesRemaining, 100);
+		assert.strictEqual(p.injury.daysRemaining, 99);
+		assert.strictEqual(entry.days, 99);
 		// 100 games: athleticism lost for sure (writePlayerStats).
 		const row = p.ratings.at(-1)!;
 		assert.strictEqual(row.injuryIndex, p.injuries.length - 1);
@@ -316,7 +323,7 @@ test("a college injury is saved as a pro's, without news", async () => {
 	assert.isFalse(events.some((event) => event.type === "injured"));
 });
 
-test("college injuries count down by the games their school plays", async () => {
+test("college injuries count down by days, as pros' do, games or not", async () => {
 	resetG();
 	const season = 2016;
 	g.setWithoutSavingToDB("season", season);
@@ -345,6 +352,14 @@ test("college injuries count down by the games their school plays", async () => 
 			kind: "reg",
 		},
 	]);
+	// The night's games don't count them down...
+	assert.strictEqual(
+		(await idb.cache.players.get(out.pid))!.injury.gamesRemaining,
+		6,
+	);
+	// ...the day's end does, for everyone: a classic day, then two (a
+	// calendar night can come to more).
+	await countDownCollegeInjuries(1);
 	assert.deepEqual((await idb.cache.players.get(nearlyBack.pid))!.injury, {
 		type: "Healthy",
 		gamesRemaining: 0,
@@ -353,9 +368,23 @@ test("college injuries count down by the games their school plays", async () => 
 		(await idb.cache.players.get(out.pid))!.injury.gamesRemaining,
 		5,
 	);
-	// (His school had the night off.)
+	// (His school had the night off: he heals all the same.)
 	assert.strictEqual(
 		(await idb.cache.players.get(offTonight.pid))!.injury.gamesRemaining,
-		6,
+		5,
+	);
+	await countDownCollegeInjuries(2);
+	assert.strictEqual(
+		(await idb.cache.players.get(out.pid))!.injury.gamesRemaining,
+		3,
+	);
+	// What it shows on classic days: the days themselves.
+	await refreshCollegeInjuryDays(undefined);
+	assert.strictEqual(
+		(await idb.cache.players.get(out.pid))!.injury.daysRemaining,
+		3,
+	);
+	assert.isUndefined(
+		(await idb.cache.players.get(nearlyBack.pid))!.injury.daysRemaining,
 	);
 });
