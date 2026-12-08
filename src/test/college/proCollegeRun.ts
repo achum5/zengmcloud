@@ -11,6 +11,7 @@ import {
 	game,
 	season as seasonCore,
 	freeAgents,
+	draft,
 } from "../../worker/core/index.ts";
 import { idb } from "../../worker/db/index.ts";
 import { g, helpers } from "../../worker/util/index.ts";
@@ -161,7 +162,54 @@ const draftAndPro = async (seasonNum: number) => {
 				pct(proOvrs, 0.5),
 			],
 			top8: Math.round((10 * top8) / byTeam.size) / 10,
+			// Last June's draft picks (where the pros' talent comes
+			// from), and the pros by age: [players, mean ovr].
+			rookies: rookieLine(pros, seasonNum),
+			byAge: Object.fromEntries(
+				(
+					[
+						["19-21", 0, 21],
+						["22-24", 22, 24],
+						["25-28", 25, 28],
+						["29+", 29, Infinity],
+					] as const
+				).map(([label, lo, hi]) => {
+					const list = pros.filter((p) => {
+						const age = seasonNum - p.born.year;
+						return age >= lo && age <= hi;
+					});
+					return [
+						label,
+						[list.length, mean(list.map((p) => p.ratings.at(-1)!.ovr))],
+					];
+				}),
+			),
 		},
+	};
+};
+
+const mean = (list: number[]) =>
+	list.length > 0
+		? Math.round((10 * list.reduce((a, b) => a + b, 0)) / list.length) / 10
+		: 0;
+
+const rookieLine = (
+	pros: {
+		born: { year: number };
+		draft: { year: number; round: number };
+		ratings: { ovr: number; pot: number }[];
+	}[],
+	seasonNum: number,
+) => {
+	// (Taken at the draft lottery: last June's picks, a season on.)
+	const rookies = pros.filter(
+		(p) => p.draft.year === seasonNum - 1 && p.draft.round > 0,
+	);
+	return {
+		n: rookies.length,
+		age: mean(rookies.map((p) => seasonNum - 1 - p.born.year)),
+		ovr: mean(rookies.map((p) => p.ratings.at(-1)!.ovr)),
+		pot: mean(rookies.map((p) => p.ratings.at(-1)!.pot)),
 	};
 };
 
@@ -696,7 +744,13 @@ export const runSeasons = async ({
 			}
 			await phase.newPhase(PHASE.DRAFT, conditions);
 		} else if (ph === PHASE.DRAFT) {
-			await atDraft?.();
+			// The picks, as a league plays its draft (without them every
+			// prospect would go to free agency undrafted).
+			if (atDraft) {
+				await atDraft();
+			} else {
+				await draft.runPicks({ type: "untilEnd" }, conditions);
+			}
 			await phase.newPhase(PHASE.AFTER_DRAFT, conditions);
 		} else if (ph === PHASE.AFTER_DRAFT) {
 			await phase.newPhase(PHASE.RESIGN_PLAYERS, conditions);
