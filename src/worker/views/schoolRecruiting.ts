@@ -20,6 +20,7 @@ import {
 } from "../core/collegeLevel/portal.ts";
 import { nilBudgetOf, nilCommitted } from "../core/collegeLevel/stay.ts";
 import { adMove } from "../core/collegeLevel/athleticDirector.ts";
+import { draftProjections } from "../core/collegeLevel/draftProjection.ts";
 import {
 	classNilBudget,
 	EFFORT_PER_WEEK,
@@ -135,6 +136,13 @@ export const schoolRecruiting = async (onlyPid?: number) => {
 	const abbrevOf = (sid: number) => schoolInfoCache[sid]?.abbrev ?? "";
 	const wk = week ?? LAST_WEEK;
 	const userTid = userSid === undefined ? -1 : schoolTid(userSid);
+
+	// Each one's projected draft year, when a mock has him.
+	const projections = await draftProjections(
+		onlyPid === undefined
+			? recruitsRaw
+			: recruitsRaw.filter((p) => p.pid === onlyPid),
+	);
 
 	// Your list's priorities, for what a week of your recruiting gives each.
 	const listShares = (rs?.targets ?? []).reduce((a, t) => a + t.priority, 0);
@@ -363,6 +371,7 @@ export const schoolRecruiting = async (onlyPid?: number) => {
 					}
 				: undefined,
 			stats,
+			draft: projections.get(p.pid),
 			offer: c?.offer,
 			visitWeek: c?.visitWeek,
 		});

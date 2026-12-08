@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1237,
+		date: "2026-12-08",
+		text: "College: following without coaching a school, the Recruiting page now shows the whole high school class (or the transfer portal in the offseason): every recruit, which school leads for him or where he committed, and the odds for each school on his page. Only the moves that need a school are left out. Recruits also show a projected draft year when a mock draft has him: the draft he's most likely to go in and about where, on the Recruiting page and his player page.",
+	},
+	{
 		n: 1236,
 		date: "2026-12-08",
 		text: "A school's Schedule page now runs on the same code as a pro team's. Each upcoming game shows the opponent's top two players, as on a pro schedule, and the box score arrows and game lists follow the order games were played, so early-season tournament games no longer show up out of order.",
