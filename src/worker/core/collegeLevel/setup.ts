@@ -172,17 +172,19 @@ const NON_PRO_SLOPE = 0.5;
 // game, 1 SD), and nothing changes for the players good enough to be drafted
 // (12-04: at 0.5 everywhere a power program beat a low-major ~75%).
 export const NON_PRO_TUNING = {
+	mid: NON_PRO_MID,
+	slope: NON_PRO_SLOPE,
 	rawTop: 34,
 	slopeBelow: 1.1,
 	walkOnBelowMid: 3,
 };
 
 const nonProOvr = (ovr: number, walkOn = false) => {
-	const { rawTop, slopeBelow, walkOnBelowMid } = NON_PRO_TUNING;
-	const atTop = NON_PRO_MID + NON_PRO_SLOPE * (rawTop - RAW_MID);
+	const { mid, slope, rawTop, slopeBelow, walkOnBelowMid } = NON_PRO_TUNING;
+	const atTop = mid + slope * (rawTop - RAW_MID);
 	const target =
 		ovr >= rawTop
-			? NON_PRO_MID + NON_PRO_SLOPE * (ovr - RAW_MID)
+			? mid + slope * (ovr - RAW_MID)
 			: atTop - slopeBelow * (rawTop - ovr);
 	// Walk-ons: never better than the bottom quarter of a recruited class.
 	const walkOnMax = atTop - slopeBelow * (rawTop - RAW_MID) - walkOnBelowMid;
