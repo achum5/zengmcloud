@@ -26,8 +26,8 @@ import { keepsRealDraftYear, realDraftYear } from "./realDraft.ts";
 // develops them, a few times over, and each season his worth puts him at a
 // pick on that board; at that pick he goes with his chance to leave
 // (draftOdds), and out of eligibility he's in. The year with the most of
-// him drafted is his projected year, shown only when the middle of his
-// picks that year is a real pick (he's on the mock).
+// him drafted is his projected year, shown only when he's drafted in most
+// of his futures (he's on the mock).
 
 export type DraftProjection = {
 	year: number;
@@ -37,6 +37,11 @@ export type DraftProjection = {
 
 const SIMS = 15;
 
+// Shown when he's drafted in at least this share of his futures. (In played
+// leagues: about 32 of a class of 1460, two in three of them drafted, most
+// within a year of the year shown; 51 of a class drafted.)
+const ON_MOCK = 0.5;
+
 let cache:
 	| { key: string; byPid: Map<number, DraftProjection | undefined> }
 	| undefined;
@@ -44,6 +49,15 @@ let cache:
 // (For tests.)
 export const clearDraftProjections = () => {
 	cache = undefined;
+};
+
+// (For the calibration probe: each player's drafted share and middle pick
+// by year, projected or not.)
+export let draftProjectionDetails:
+	| Map<number, Record<number, { drafted: number; pick: number }>>
+	| undefined;
+export const collectDraftProjectionDetails = (on: boolean) => {
+	draftProjectionDetails = on ? new Map() : undefined;
 };
 
 export const draftProjections = async (players: Player[]) => {
@@ -156,6 +170,8 @@ const project = async (players: Player[], draftSeason0: number) => {
 			Math.random = makeSeededRandom(p.pid * 7919 + rec.season);
 			const drafted = new Map<number, number>();
 			const picks = new Map<number, number[]>();
+			// (Only the sims where he's a real pick that year.)
+			const draftedPicks = new Map<number, number[]>();
 			for (let sim = 0; sim < SIMS; sim++) {
 				const r = { ...ratings0 };
 				let developedTo = lastDevelop;
@@ -199,6 +215,7 @@ const project = async (players: Player[], draftSeason0: number) => {
 							: draftOdds({ ...p, ratings: [r] }, pick, k, rankOf).chance;
 					if (pick <= lastPick) {
 						drafted.set(y, (drafted.get(y) ?? 0) + survive * chance);
+						draftedPicks.set(y, [...(draftedPicks.get(y) ?? []), pick]);
 					}
 					survive *= 1 - chance;
 					if (survive < 0.01) {
@@ -207,19 +224,35 @@ const project = async (players: Player[], draftSeason0: number) => {
 				}
 			}
 
+			if (draftProjectionDetails) {
+				const byYear: Record<number, { drafted: number; pick: number }> = {};
+				for (const y of years) {
+					const ps = picks.get(y);
+					if (ps) {
+						byYear[y] = {
+							drafted: (drafted.get(y) ?? 0) / SIMS,
+							pick: median(ps),
+						};
+					}
+				}
+				draftProjectionDetails.set(p.pid, byYear);
+			}
+
+			// On the mock: more likely drafted than not, in his likeliest year,
+			// at the middle of his picks there.
 			let best: number | undefined;
+			let total = 0;
 			for (const [y, x] of drafted) {
+				total += x / SIMS;
 				if (best === undefined || x > drafted.get(best)!) {
 					best = y;
 				}
 			}
-			if (best === undefined) {
+			if (best === undefined || total < ON_MOCK) {
 				continue;
 			}
-			const pick = median(picks.get(best)!);
-			if (pick <= lastPick) {
-				out.set(p.pid, { year: best, pick, text: stockText(pick) });
-			}
+			const pick = median(draftedPicks.get(best)!);
+			out.set(p.pid, { year: best, pick, text: stockText(pick) });
 		}
 	} finally {
 		Math.random = realRandom;

@@ -2,7 +2,11 @@ import { afterAll, beforeAll, test } from "vitest";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import { makeSeededRandom } from "../../common/random.ts";
 import { draft, phase } from "../../worker/core/index.ts";
-import { draftProjections } from "../../worker/core/collegeLevel/draftProjection.ts";
+import {
+	collectDraftProjectionDetails,
+	draftProjectionDetails,
+	draftProjections,
+} from "../../worker/core/collegeLevel/draftProjection.ts";
 import { getRecruits } from "../../worker/core/collegeLevel/recruiting.ts";
 import { idb } from "../../worker/db/index.ts";
 import { g } from "../../worker/util/index.ts";
@@ -43,7 +47,14 @@ test.skipIf(!OUT)(
 		const season1 = g.get("season");
 		const projected = new Map<
 			number,
-			{ cls: number; year?: number; pick?: number; stars: number; rank: number }
+			{
+				cls: number;
+				year?: number;
+				pick?: number;
+				stars: number;
+				rank: number;
+				byYear?: unknown;
+			}
 		>();
 		const lastClass = Math.max(...CLASSES);
 		const seasons = lastClass + 6;
@@ -64,6 +75,7 @@ test.skipIf(!OUT)(
 				const season = g.get("season");
 				const recruits = await getRecruits(season);
 				const t0 = performance.now();
+				collectDraftProjectionDetails(true);
 				const proj = await draftProjections(recruits);
 				fs.appendFileSync(
 					`${OUT}.log`,
@@ -77,6 +89,7 @@ test.skipIf(!OUT)(
 						pick: x?.pick,
 						stars: p.recruit!.stars,
 						rank: p.recruit!.rank,
+						byYear: draftProjectionDetails?.get(p.pid),
 					});
 				}
 			}
