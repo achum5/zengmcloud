@@ -36,6 +36,9 @@
 // builds leagues from generated classes, ages them, sims them and iterates
 // until their rotation players look like the real ones. Rerun it rather than
 // editing the tables by hand.
+//
+// With a college level, most of a class is reshaped years earlier, as high
+// school seniors, with these same tables (prospectReshape.ts).
 
 import limitRating from "../player/limitRating.ts";
 import type { PlayerWithoutKey } from "../../../common/types.ts";

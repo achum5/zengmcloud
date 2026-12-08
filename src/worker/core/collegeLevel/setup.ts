@@ -47,6 +47,7 @@ import {
 } from "./draftClass.ts";
 import { turnOnDeclarers } from "./declare.ts";
 import { getDraftClassSize } from "../draft/genPlayersWithoutSaving.ts";
+import { getProspectReshape } from "../draft/prospectReshape.ts";
 import type { Player } from "../../../common/types.ts";
 import { schoolTeamRow } from "../../../common/collegeSchoolRow.ts";
 import { BUILT_IN_ABBREVS } from "../../../common/collegeLogo.ts";
@@ -123,6 +124,9 @@ export const genFreshman = async (year0: number, scoutingLevel: number) => {
 	p.born.year = year0 - FRESHMAN_AGE;
 	p.ratings[0].season = year0;
 	p.college = "";
+	// Realistic/Specialized Draft Prospects shape him now, as he's made, not
+	// when he reaches the draft (prospectReshape.ts).
+	getProspectReshape()?.(p);
 	await player.develop(p, 0);
 	return p;
 };

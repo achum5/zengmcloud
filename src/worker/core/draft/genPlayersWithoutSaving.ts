@@ -1,8 +1,7 @@
 import { catchUpFace } from "../../util/face.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import { player } from "../index.ts";
-import { specializeProspect } from "./specializeProspects.ts";
-import { realisticProspect } from "./realisticProspects.ts";
+import { getProspectReshape } from "./prospectReshape.ts";
 import { g } from "../../util/index.ts";
 import type { PlayerWithoutKey } from "../../../common/types.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
@@ -233,16 +232,10 @@ const genPlayersWithoutSaving = async (
 	// last, after every bonus and nerf above, so the shape the user scouts is the
 	// shape that survives - and it only ever touches players generated right
 	// here, so real draft prospects (which arrive as existingPlayers and are
-	// never in this list) keep their real ratings. Realistic wins when both are
-	// on: each reshapes the class from stock, and doing both would stack them.
-	let reshape: ((p: PlayerWithoutKey) => void) | undefined;
-	if (__SPORT === "basketball") {
-		if (g.get("realisticDraftProspects")) {
-			reshape = realisticProspect;
-		} else if (g.get("specializedDraftProspects")) {
-			reshape = specializeProspect;
-		}
-	}
+	// never in this list) keep their real ratings. (With a college level, this
+	// is only the overseas share: the rest were reshaped as high school
+	// seniors - prospectReshape.ts.)
+	const reshape = getProspectReshape();
 	if (reshape) {
 		for (const p of enteringDraft) {
 			reshape(p);

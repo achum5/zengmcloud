@@ -2,7 +2,9 @@ import { assert, describe, test, vi } from "vitest";
 import { mockIDBLeague, resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
-import { draft } from "../index.ts";
+import { draft, player } from "../index.ts";
+import { PLAYER } from "../../../common/constants.ts";
+import { COLLEGE_SEASONS } from "../../../common/college.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import {
 	BODY_KEYS,
@@ -16,6 +18,8 @@ import {
 } from "./realisticProspects.ts";
 import { REALISTIC_PROSPECTS } from "./realisticProspectsData.ts";
 import type { PlayerWithoutKey } from "../../../common/types.ts";
+import { FRESHMAN_AGE, genFreshman } from "../collegeLevel/setup.ts";
+import { specializeRating, SPECIALIZE_RULES } from "./specializeProspects.ts";
 
 const UNTOUCHED = [...BODY_KEYS, "endu", "oiq", "diq"];
 // The steepest a target table may climb in its top half (rating points per
@@ -282,6 +286,171 @@ describe("realisticDraftProspects", () => {
 			realistic: true,
 			specialized: false,
 		});
+		for (const [i, p] of both.entries()) {
+			for (const key of SKILL_KEYS) {
+				assert.strictEqual(
+					lastRatings(p)[key],
+					lastRatings(realistic[i]!)[key],
+					key,
+				);
+			}
+		}
+	});
+});
+
+// With a college level, high school seniors are reshaped as they're made
+// (collegeLevel/setup.ts genFreshman, prospectReshape.ts), since that's where
+// most of a draft class comes from. Each freshman is drawn from his own seed,
+// so the same player comes out whatever the settings (the reshaping draws
+// random numbers of its own after he's made).
+const generateFreshmen = async (
+	{
+		realistic,
+		specialized,
+	}: {
+		realistic: boolean;
+		specialized: boolean;
+	},
+	n = 200,
+	make: () => Promise<PlayerWithoutKey> = () => genFreshman(g.get("season"), 0),
+) => {
+	resetG();
+	await resetCache();
+	idb.league = mockIDBLeague();
+	g.setWithoutSavingToDB("realisticDraftProspects", realistic);
+	g.setWithoutSavingToDB("specializedDraftProspects", specialized);
+	const players = [];
+	for (let i = 0; i < n; i++) {
+		const spy = vi
+			.spyOn(Math, "random")
+			.mockImplementation(makeRng(20_261_207 + i));
+		try {
+			players.push(await make());
+		} finally {
+			spy.mockRestore();
+		}
+	}
+	// @ts-expect-error
+	idb.league = undefined;
+	return players;
+};
+
+describe("college freshmen", () => {
+	test("with both settings off, a freshman is exactly as before", async () => {
+		// (Nothing extra is drawn either, so nothing after him changes.)
+		const off = await generateFreshmen({
+			realistic: false,
+			specialized: false,
+		});
+		const stock = await generateFreshmen(
+			{ realistic: false, specialized: false },
+			200,
+			async () => {
+				const name = await player.name();
+				const p = player.generate(
+					PLAYER.COLLEGE,
+					FRESHMAN_AGE,
+					g.get("season") + COLLEGE_SEASONS - 1,
+					false,
+					0,
+					name,
+				);
+				p.born.year = g.get("season") - FRESHMAN_AGE;
+				p.ratings[0].season = g.get("season");
+				p.college = "";
+				await player.develop(p, 0);
+				return p;
+			},
+		);
+		for (const [i, p] of off.entries()) {
+			assert.strictEqual(p.firstName, stock[i]!.firstName);
+			assert.deepEqual(lastRatings(p), lastRatings(stock[i]!));
+		}
+	});
+
+	test("Realistic reshapes only his eight skill ratings, as he's made", async () => {
+		const off = await generateFreshmen({
+			realistic: false,
+			specialized: false,
+		});
+		const on = await generateFreshmen({ realistic: true, specialized: false });
+		let skillsChanged = 0;
+		for (const [i, p] of on.entries()) {
+			const before = lastRatings(off[i]!);
+			const after = lastRatings(p);
+			// The same player: drawn before any reshaping.
+			assert.strictEqual(p.firstName, off[i]!.firstName);
+			assert.strictEqual(p.born.year, off[i]!.born.year);
+			for (const key of UNTOUCHED) {
+				assert.strictEqual(after[key], before[key], key);
+			}
+			for (const key of SKILL_KEYS) {
+				assert.isTrue(Number.isInteger(after[key]), key);
+			}
+			if (SKILL_KEYS.some((key) => after[key] !== before[key])) {
+				skillsChanged += 1;
+			}
+			// ovr and pos follow the new ratings.
+			assert.strictEqual(after.ovr, player.ovr(after));
+		}
+		assert.isAbove(skillsChanged, 0.9 * on.length);
+	});
+
+	test("Realistic freshmen's shooting skills stop moving in lockstep", async () => {
+		const tpFg = (players: { ratings: unknown[] }[]) =>
+			corr(
+				players.map((p) => lastRatings(p).tp),
+				players.map((p) => lastRatings(p).fg),
+			);
+		const off = await generateFreshmen(
+			{ realistic: false, specialized: false },
+			400,
+		);
+		const on = await generateFreshmen(
+			{ realistic: true, specialized: false },
+			400,
+		);
+		assert.isBelow(
+			tpFg(on),
+			tpFg(off) - 0.25,
+			`realistic ${tpFg(on).toFixed(2)} vs normal ${tpFg(off).toFixed(2)}`,
+		);
+	});
+
+	test("Specialized stretches a freshman's skills as it does a prospect's", async () => {
+		const off = await generateFreshmen(
+			{ realistic: false, specialized: false },
+			50,
+		);
+		const on = await generateFreshmen(
+			{ realistic: false, specialized: true },
+			50,
+		);
+		for (const [i, p] of on.entries()) {
+			const before = lastRatings(off[i]!);
+			const after = lastRatings(p);
+			for (const [key, rule] of Object.entries(SPECIALIZE_RULES)) {
+				assert.strictEqual(
+					after[key],
+					specializeRating(before[key], rule),
+					key,
+				);
+			}
+			for (const key of UNTOUCHED) {
+				assert.strictEqual(after[key], before[key], key);
+			}
+		}
+	});
+
+	test("with both on, Realistic replaces Specialized for freshmen too", async () => {
+		const both = await generateFreshmen(
+			{ realistic: true, specialized: true },
+			50,
+		);
+		const realistic = await generateFreshmen(
+			{ realistic: true, specialized: false },
+			50,
+		);
 		for (const [i, p] of both.entries()) {
 			for (const key of SKILL_KEYS) {
 				assert.strictEqual(

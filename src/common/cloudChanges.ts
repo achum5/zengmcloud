@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1207,
+		date: "2026-12-08",
+		text: "Realistic Draft Prospects now works with college on. It shapes high school recruits as they're made, with skills spread out and paired like real pros', so the classes that come out of college look like the ones it makes without college. A player's ratings never jump when he declares. Specialized Draft Prospects shapes recruits the same way.",
+	},
+	{
 		n: 1206,
 		date: "2026-12-08",
 		text: "3D games use about 70 MB less memory on phones. Players' heads keep their finest detail on the graphics card only while they're seen up close, and the scratch pictures each face is drawn from are cleared right away. Nothing looks different; it's to keep iPhones from slowing down or reloading mid-game.",

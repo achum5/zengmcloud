@@ -966,7 +966,9 @@ export const settings: Setting[] = (
 						Only applies to classes generated from now on, and only to randomly
 						generated prospects - real players keep their real ratings. Since
 						draft classes are generated a few years ahead, expect a few seasons
-						before the first fully specialized class arrives.
+						before the first fully specialized class arrives. With college on,
+						it shapes high school recruits as they're made, so it takes their
+						college seasons.
 					</p>
 				</>
 			),
@@ -978,7 +980,7 @@ export const settings: Setting[] = (
 			godModeRequired: "always",
 			type: "bool",
 			description:
-				"Generate draft classes whose skills are spread out and paired like real pro players'. Replaces Specialized Draft Prospects when both are on.",
+				"Generate draft classes whose skills are spread out and paired like real pro players'. With college on, it shapes high school recruits as they're made. Replaces Specialized Draft Prospects when both are on.",
 		},
 		{
 			category: "College",

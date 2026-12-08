@@ -48,6 +48,7 @@ import {
 	SKILL_KEYS,
 	normInv,
 	quantileOf,
+	realisticProspect,
 	reshapeProspect,
 	type ReshapeTables,
 } from "./realisticProspects.ts";
@@ -60,6 +61,8 @@ import skills from "../player/skills.ts";
 import GameSim from "../GameSim.ts";
 import { processTeam } from "../game/loadTeams.ts";
 import { findStarters } from "../team/rosterAutoSort.basketball.ts";
+import type { PlayerWithoutKey } from "../../../common/types.ts";
+import { collegeDraftClass } from "../../../test/college/realisticCollegeClasses.ts";
 
 const nodeEnv: Record<string, string | undefined> =
 	(globalThis as any).process?.env ?? {};
@@ -341,17 +344,24 @@ const makePlayer = (ratings: Ratings, age: number, tid: number) => ({
 
 // Every class is drawn from the same seeds whatever the reshaping, and aged
 // with the same seeds, so leagues differ by the reshaping and nothing else.
+// (makeClass: a league with a college level's classes, for the college
+// check - those are reshaped as freshmen, so reshape is undefined there.)
+type MakeClass = (seed: number) => Promise<PlayerWithoutKey[]>;
+const proClass: MakeClass = (seed) =>
+	withSeed(seed, () =>
+		genPlayersWithoutSaving(g.get("season"), DEFAULT_LEVEL, []),
+	);
+
 const buildLeague = async (
 	league: number,
 	reshape: Reshape,
 	draftRatings?: Ratings[],
+	makeClass: MakeClass = proClass,
 ) => {
 	const pool: { ratings: Ratings; age: number }[] = [];
 	for (let k = 0; k < NUM_COHORTS; k++) {
 		const seed = 10_000 * (league + 1) + k;
-		const draftClass = await withSeed(seed, () =>
-			genPlayersWithoutSaving(g.get("season"), DEFAULT_LEVEL, []),
-		);
+		const draftClass = await makeClass(seed);
 		for (const [i, p] of draftClass.entries()) {
 			const ratings = p.ratings.at(-1) as Ratings;
 			draftRatings?.push({ ...ratings });
@@ -453,10 +463,14 @@ const simRotation = async (teams: ReturnType<typeof makePlayer>[][]) => {
 		.map((p) => p.ratings[0]!);
 };
 
-const buildAndSim = async (reshape: Reshape, draftRatings?: Ratings[]) => {
+const buildAndSim = async (
+	reshape: Reshape,
+	draftRatings?: Ratings[],
+	makeClass?: MakeClass,
+) => {
 	const rotation: Ratings[] = [];
 	for (let league = 0; league < NUM_LEAGUES; league++) {
-		const teams = await buildLeague(league, reshape, draftRatings);
+		const teams = await buildLeague(league, reshape, draftRatings, makeClass);
 		rotation.push(...(await simRotation(teams)));
 	}
 	return rotation;
@@ -691,5 +705,137 @@ test.skipIf(!RUN || __SPORT !== "basketball")(
 				rs.map((r) => r.fg),
 			);
 		assert.isBelow(tpFg(rotation), tpFg(stock) - 0.3);
+	},
+);
+
+// WITH A COLLEGE LEVEL most of a class comes from college, reshaped years
+// before the draft as high school seniors (prospectReshape.ts), with these
+// tables. This checks what that does to simmed leagues: the same leagues as
+// above, built from college-fed classes (test/college/
+// realisticCollegeClasses.ts: a high school class followed through college
+// to the draft without simming college games), stock and reshaped, beside
+// the ones without college and the real players (about 15 minutes):
+//
+//   REALISTIC_PROSPECTS_CALIBRATION=college npx vitest --run --project \
+//     basketball src/worker/core/draft/realisticProspectsCalibration.test.ts
+//
+// 2026-12-08: rotation players from college-fed classes come out like the
+// ones without college, stock and reshaped alike. Reshaped, 3-point and
+// mid-range shooting pair 0.39 (0.36 without college, 0.80 stock, real
+// 0.28), dribbling and passing 0.49 (0.51, 0.79, 0.53), inside scoring and
+// rebounding 0.46 (0.44, 0.59, 0.35); dunking's SD is 20.5 (22.1, 12.4,
+// 23.4); each skill's average stays within 2.4 of stock's (1.3 without
+// college) and ovr within 0.2.
+
+const RUN_COLLEGE = nodeEnv.REALISTIC_PROSPECTS_CALIBRATION === "college";
+
+// A few numbers for each population, side by side.
+const report = (populations: Record<string, Ratings[]>) => {
+	const lines = [
+		`${"".padEnd(18)}${Object.keys(populations)
+			.map((name) => name.padStart(12))
+			.join("")}`,
+	];
+	const row = (label: string, f: (rs: Ratings[]) => number, digits = 1) =>
+		lines.push(
+			`${label.padEnd(18)}${Object.values(populations)
+				.map((rs) => f(rs).toFixed(digits).padStart(12))
+				.join("")}`,
+		);
+	row("players", (rs) => rs.length, 0);
+	row("skill spread", (rs) =>
+		mean(
+			rs.map((r) => {
+				const values = SKILL_KEYS.map((key) => r[key]);
+				return Math.max(...values) - Math.min(...values);
+			}),
+		),
+	);
+	for (const key of SKILL_KEYS) {
+		row(`${key} mean`, (rs) => mean(rs.map((r) => r[key])));
+		row(`${key} sd`, (rs) => sd(rs.map((r) => r[key])));
+	}
+	for (const [a, b] of [
+		["tp", "fg"],
+		["tp", "ft"],
+		["tp", "dnk"],
+		["drb", "pss"],
+		["spd", "drb"],
+		["hgt", "tp"],
+		["ins", "dnk"],
+		["reb", "ins"],
+	] as const) {
+		row(
+			`corr ${a},${b}`,
+			(rs) =>
+				corr(
+					rs.map((r) => r[a]),
+					rs.map((r) => r[b]),
+				),
+			2,
+		);
+	}
+	row(
+		"tp < 20 %",
+		(rs) => (100 * rs.filter((r) => r.tp < 20).length) / rs.length,
+	);
+	row("ovr mean", (rs) => mean(rs.map((r) => r.ovr)));
+	return lines.join("\n");
+};
+
+test.skipIf(!RUN_COLLEGE || __SPORT !== "basketball")(
+	"realistic draft prospects with a college level: simmed leagues",
+	{ timeout: 4 * 3_600_000 },
+	async () => {
+		resetG();
+		await resetCache();
+		idb.league = mockIDBLeague();
+		g.setWithoutSavingToDB("specializedDraftProspects", false);
+		g.setWithoutSavingToDB("userTids", []);
+		g.setWithoutSavingToDB("userTid", 0);
+		const real = await loadRealRotation();
+
+		// Without college: genPlayersWithoutSaving reshapes the class itself
+		// when the setting is on.
+		const proLeague = (realistic: boolean) => {
+			g.setWithoutSavingToDB("realisticDraftProspects", realistic);
+			return buildAndSim(undefined);
+		};
+		// With: freshmen reshaped as genFreshman does, the overseas share by
+		// genPlayersWithoutSaving.
+		const collegeLeague = (realistic: boolean) => {
+			g.setWithoutSavingToDB("realisticDraftProspects", realistic);
+			return buildAndSim(undefined, undefined, async (seed) => {
+				const c = await collegeDraftClass(
+					seed,
+					realistic ? (p) => realisticProspect(p) : undefined,
+				);
+				return c.players;
+			});
+		};
+		const populations = {
+			stock: await proLeague(false),
+			realistic: await proLeague(true),
+			"C stock": await collegeLeague(false),
+			"C realistic": await collegeLeague(true),
+			real,
+		};
+		const text = report(populations);
+		console.log(text);
+		if (nodeEnv.REALISTIC_PROSPECTS_REPORT) {
+			const fs = await import(("node" + ":fs") as any);
+			fs.writeFileSync(nodeEnv.REALISTIC_PROSPECTS_REPORT, `${text}\n`);
+		}
+
+		// College-fed classes have to come out reshaped too.
+		const tpFg = (rs: Ratings[]) =>
+			corr(
+				rs.map((r) => r.tp),
+				rs.map((r) => r.fg),
+			);
+		assert.isBelow(
+			tpFg(populations["C realistic"]),
+			tpFg(populations["C stock"]) - 0.3,
+		);
 	},
 );

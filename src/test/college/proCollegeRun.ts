@@ -31,11 +31,18 @@ import { collegeLevelPlayers } from "../../worker/core/collegeLevel/players.ts";
 // (the browser probe), as a sim started from a page has.
 export const conditions = {} as Conditions;
 
-export const createLeague = async (lid: number, COLLEGE: boolean) => {
+export const createLeague = async (
+	lid: number,
+	COLLEGE: boolean,
+	// League settings from the start (before the schools and their rosters
+	// are made).
+	extraSettings: Record<string, unknown> = {},
+) => {
 	idb.cache.stopAutoFlush();
-	const settings: Record<string, unknown> = helpers.deepCopy(
-		testDefaultSettings(),
-	);
+	const settings: Record<string, unknown> = {
+		...helpers.deepCopy(testDefaultSettings()),
+		...extraSettings,
+	};
 	await league.createStream({}, {
 		confs: last(defaultGameAttributes.confs).value,
 		divs: last(defaultGameAttributes.divs).value,
@@ -63,6 +70,7 @@ export const createLeague = async (lid: number, COLLEGE: boolean) => {
 		spectator: true,
 		realisticFaces: false,
 		collegeLevel: COLLEGE,
+		...extraSettings,
 	} as any);
 	if (COLLEGE) {
 		await enableCollegeLevel();
@@ -565,6 +573,8 @@ export type RunOptions = {
 	atPreseason?: (season: number, target: number) => Promise<void>;
 	// Each season's college games, schools and brackets (calendar audit).
 	dumpSchedule?: (season: number, dump: object) => Promise<void> | void;
+	// At each draft lottery, after the snapshot: the class is complete.
+	atDraftLottery?: (season: number) => Promise<void> | void;
 };
 
 // Every college game of a season with its day, for the calendar audit
@@ -617,6 +627,7 @@ export const runSeasons = async ({
 	sizes,
 	atPreseason,
 	dumpSchedule,
+	atDraftLottery,
 }: RunOptions) => {
 	const target = g.get("season") + SEASONS;
 	let started = performance.now();
@@ -663,6 +674,7 @@ export const runSeasons = async ({
 			if (dumpSchedule && COLLEGE) {
 				await dumpSchedule(s, await scheduleDump(s));
 			}
+			await atDraftLottery?.(s);
 			console.log(`season ${s} ${snap.secs}s`);
 			started = performance.now();
 			for (const key of Object.keys(phaseSecs)) {
