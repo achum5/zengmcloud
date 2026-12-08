@@ -81,8 +81,10 @@ export const serveHeads = () => {
 };
 
 // THE PAGE'S SIDE.
-// (Let go of after so long with nothing to build: a phone's memory.)
-const IDLE_MS = 20_000;
+// (Let go of after so long with nothing to build: a phone's memory - its
+// 25 to 60 MB counted with the page's, the game's first minute the page's
+// fullest. The crew's heads, asked one at a time, come well inside it.)
+const IDLE_MS = 3_000;
 // (Built on the page: how, if not all at once - see faces.ts inTurn.)
 type Here = (
 	layers: HeadLayers,

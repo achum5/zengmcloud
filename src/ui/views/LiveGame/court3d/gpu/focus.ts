@@ -339,6 +339,7 @@ export const focusSplit = (
 		},
 		crew: [],
 		flashes: [],
+		apart: true,
 	};
 	delete front.soft;
 	return [back, front];

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1209,
+		date: "2026-12-08",
+		text: "3D games make far less throwaway memory on phones. The pregame show's close-ups were rebuilding every player from scratch each frame, and now they don't; players' fingers and a few other things worked out every frame are reused instead of remade; heads of players off camera go to the graphics card ahead of time. Nothing looks different; it's to keep iPhones smooth through a whole game.",
+	},
+	{
 		n: 1208,
 		date: "2026-12-08",
 		text: "3D games: a player cutting to the rim now catches the pass on the move, farther out, and goes straight in, instead of stopping to catch it near the basket and walking the last steps. Shooters off a pass catch and let it go in an NBA rhythm (about 0.8 s on a catch-and-shoot three) instead of holding it a beat too long.",

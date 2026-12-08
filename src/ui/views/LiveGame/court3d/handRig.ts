@@ -398,47 +398,53 @@ export const poseFingers = (
 			mp = m;
 		}
 	}
-	// Onto his hand as posed (made only what is kept: on a phone the page's
-	// own time goes on clearing away what each frame made).
+	// Onto his hand as posed: into this hand's own bones, made once and
+	// written over each time (on a phone the page's own time goes on
+	// clearing away what each frame made - his fingers six little things a
+	// bone, thirty bones a man, every man every frame). Read before the
+	// next man's are posed - his rig's every use is (see sculpt.ts meshRig).
 	const ha = hand.a;
 	const hf = hand.f;
 	const hs = hand.s;
+	const kept = FINGERS_POSED[left ? 1 : 0]!;
 	for (let b = 0; b < RIGHT; b++) {
 		const h = atH[b]!;
 		const m = atM[b]!;
 		const x = h[0]!;
 		const y = h[1]!;
 		const z = h[2]!;
-		const a = {
-			f: ha.f * m[0]! + hf.f * m[3]! + hs.f * m[6]! * mz,
-			s: ha.s * m[0]! + hf.s * m[3]! + hs.s * m[6]! * mz,
-			u: ha.u * m[0]! + hf.u * m[3]! + hs.u * m[6]! * mz,
-		};
-		const f = {
-			f: ha.f * m[1]! + hf.f * m[4]! + hs.f * m[7]! * mz,
-			s: ha.s * m[1]! + hf.s * m[4]! + hs.s * m[7]! * mz,
-			u: ha.u * m[1]! + hf.u * m[4]! + hs.u * m[7]! * mz,
-		};
-		out[at + b] = {
-			fr: {
-				h: {
-					f: hand.h.f + (ha.f * x + hf.f * y + hs.f * z * mz) * H,
-					s: hand.h.s + (ha.s * x + hf.s * y + hs.s * z * mz) * H,
-					u: hand.h.u + (ha.u * x + hf.u * y + hs.u * z * mz) * H,
-				},
-				a,
-				f,
-				s: {
-					f: a.s * f.u - a.u * f.s,
-					s: a.u * f.f - a.f * f.u,
-					u: a.f * f.s - a.s * f.f,
-				},
-			},
-			ax: 1,
-			rad: 1,
-		};
+		const o = kept[b]!;
+		const { a, f } = o.fr;
+		a.f = ha.f * m[0]! + hf.f * m[3]! + hs.f * m[6]! * mz;
+		a.s = ha.s * m[0]! + hf.s * m[3]! + hs.s * m[6]! * mz;
+		a.u = ha.u * m[0]! + hf.u * m[3]! + hs.u * m[6]! * mz;
+		f.f = ha.f * m[1]! + hf.f * m[4]! + hs.f * m[7]! * mz;
+		f.s = ha.s * m[1]! + hf.s * m[4]! + hs.s * m[7]! * mz;
+		f.u = ha.u * m[1]! + hf.u * m[4]! + hs.u * m[7]! * mz;
+		const hh = o.fr.h;
+		hh.f = hand.h.f + (ha.f * x + hf.f * y + hs.f * z * mz) * H;
+		hh.s = hand.h.s + (ha.s * x + hf.s * y + hs.s * z * mz) * H;
+		hh.u = hand.h.u + (ha.u * x + hf.u * y + hs.u * z * mz) * H;
+		const ss = o.fr.s;
+		ss.f = a.s * f.u - a.u * f.s;
+		ss.s = a.u * f.f - a.f * f.u;
+		ss.u = a.f * f.s - a.s * f.f;
+		out[at + b] = o;
 	}
 };
+// (Each hand's bones as last posed: see poseFingers.)
+const FINGERS_POSED: Posed[][] = [0, 1].map(() =>
+	Array.from({ length: RIGHT }, () => ({
+		fr: {
+			h: { f: 0, s: 0, u: 0 },
+			a: { f: 0, s: 0, u: 0 },
+			f: { f: 0, s: 0, u: 0 },
+			s: { f: 0, s: 0, u: 0 },
+		},
+		ax: 1,
+		rad: 1,
+	})),
+);
 
 // Each of his fingers' bones at rest, in his frame (heights): his hand's at
 // rest (`hand`) carrying the right hand's, mirrored for his left.

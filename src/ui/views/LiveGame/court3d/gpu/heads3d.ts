@@ -803,6 +803,37 @@ const letGoOfPage = (h: HeadsGl, deep: HeadDeep) => {
 		};
 	}
 };
+// HEADS MADE BEFORE THEY ARE DRAWN, so many a frame: each of the scene's
+// heads with depth (see letGoOfPage) - the crew's behind the camera, the
+// bench's out of the picture - had his page copy kept as long as he was
+// never drawn, some 2 MB a man, 30 MB of a game's on a phone. Made as for
+// a head drawn small (his close-up parts parked, as they are for any head
+// not close: see Tier) - not while the lead-in holds every head's close-up
+// parts on the card (see HeadsGl hold) - and his page copy let go of.
+// (How many.)
+export const headsAhead = (
+	gl: WebGL2RenderingContext,
+	h: HeadsGl,
+	deeps: Iterable<HeadDeep>,
+	most: number,
+): number => {
+	if (h.hold || HAIR3D.on) {
+		return 0;
+	}
+	let n = 0;
+	for (const deep of deeps) {
+		if (n >= most) {
+			break;
+		}
+		if (deep.bare || h.made.has(deep) || onCardIn.has(deep)) {
+			continue;
+		}
+		h.made.set(deep, make(gl, h, deep, 0));
+		letGoOfPage(h, deep);
+		n += 1;
+	}
+	return n;
+};
 // Whether his head with depth can be drawn by this card's heads (none made
 // yet: undefined) - not if it is on another card only.
 export const deepDrawable = (

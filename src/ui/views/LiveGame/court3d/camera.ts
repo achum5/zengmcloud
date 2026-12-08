@@ -170,40 +170,58 @@ export type Projected = {
 
 // (The way to it from the camera as three plain numbers, not a point made
 // and thrown away: asked many thousands of times a frame.)
-export const project = (cam: Camera, p: Pt3): Projected => {
+export const project = (cam: Camera, p: Pt3): Projected =>
+	projectTo(cam, p.x, p.y, p.z, { x: 0, y: 0, depth: 0, k: 0 });
+// The same, of a point as three plain numbers, into `out` - for those asked
+// over and over every frame that keep none of it: on a phone the page's
+// own time goes on clearing away what each frame made and threw away.
+export const projectTo = (
+	cam: Camera,
+	px: number,
+	py: number,
+	pz: number,
+	out: Projected,
+): Projected => {
 	const { pos, fwd, right, up } = cam;
-	const dx = p.x - pos.x;
-	const dy = p.y - pos.y;
+	const dx = px - pos.x;
+	const dy = py - pos.y;
 	if (cam.upright) {
 		// The spot on the floor beneath it, in perspective; then straight up
 		// the screen by its height, at the floor's scale there.
 		const dz = -pos.z;
 		const depth = Math.max(0.5, dx * fwd.x + dy * fwd.y + dz * fwd.z);
 		const k = cam.f / depth;
-		return {
-			x: cam.cx + (dx * right.x + dy * right.y + dz * right.z) * k,
-			y: cam.cy - (dx * up.x + dy * up.y + dz * up.z + p.z) * k,
-			depth,
-			k,
-		};
+		out.x = cam.cx + (dx * right.x + dy * right.y + dz * right.z) * k;
+		out.y = cam.cy - (dx * up.x + dy * up.y + dz * up.z + pz) * k;
+		out.depth = depth;
+		out.k = k;
+		return out;
 	}
-	const dz = p.z - pos.z;
+	const dz = pz - pos.z;
 	const depth = Math.max(0.5, dx * fwd.x + dy * fwd.y + dz * fwd.z);
 	const k = cam.f / depth;
-	return {
-		x: cam.cx + (dx * right.x + dy * right.y + dz * right.z) * k,
-		y: cam.cy - (dx * up.x + dy * up.y + dz * up.z) * k,
-		depth,
-		k,
-	};
+	out.x = cam.cx + (dx * right.x + dy * right.y + dz * right.z) * k;
+	out.y = cam.cy - (dx * up.x + dy * up.y + dz * up.z) * k;
+	out.depth = depth;
+	out.k = k;
+	return out;
 };
 
 // How far in front of the camera a point is (negative: behind it) - upright,
 // the spot on the floor beneath it, so what stands nearer is drawn over.
 export const depthOf = (cam: Camera, p: Pt3): number =>
-	cam.upright
-		? dot({ x: p.x - cam.pos.x, y: p.y - cam.pos.y, z: -cam.pos.z }, cam.fwd)
-		: dot(sub(p, cam.pos), cam.fwd);
+	depthAt(cam, p.x, p.y, p.z);
+// (The same, of three plain numbers.)
+export const depthAt = (
+	cam: Camera,
+	px: number,
+	py: number,
+	pz: number,
+): number => {
+	const { pos, fwd } = cam;
+	const dz = cam.upright ? -pos.z : pz - pos.z;
+	return (px - pos.x) * fwd.x + (py - pos.y) * fwd.y + dz * fwd.z;
+};
 
 // THE WHOLE FLOOR IN THE PICTURE.
 //

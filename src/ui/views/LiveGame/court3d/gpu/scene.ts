@@ -7,7 +7,13 @@ import {
 } from "../arena.ts";
 import { COURT_W, RIM_Z } from "../geometry.ts";
 import { netKnots } from "../netShape.ts";
-import { type Camera, depthOf, project } from "../camera.ts";
+import {
+	type Camera,
+	depthAt,
+	project,
+	type Projected,
+	projectTo,
+} from "../camera.ts";
 import {
 	BOWL_FAR,
 	bowlEndsBack,
@@ -123,6 +129,7 @@ import { LOOK } from "./look.ts";
 import { freeCard, keepTrackOf } from "./cardFree.ts";
 import {
 	headsCloseLetGo,
+	headsAhead,
 	headsCloseReady,
 	headsDeepDraw,
 	deepDrawable,
@@ -409,8 +416,10 @@ type Scene = {
 	// (the lead-in's headshots - see leadInHeads.ts).
 	target?: WebGLFramebuffer | null;
 	soft?: Soft;
-	// Each man as last made ready, by pid (see readied).
+	// Each man as last made ready, by pid (see readied) - and those of a
+	// close-up's man drawn apart, his own (see Frame.apart).
 	ready: Map<number, Readied>;
+	readyApart?: Map<number, Readied>;
 	// The time the last frame spent on each part of it (ms - for the frame
 	// rate meter: see meter.ts).
 	ms: Record<string, number>;
@@ -876,6 +885,11 @@ export const prepGpu = (
 	// nearest first.
 	sc.men ??= menOnto(gl);
 	const men: ManReady[] = [];
+	// (Those made ready in this picture before, kept for it: a close-up's man
+	// drawn apart over the rest each frame has his own - in one list with
+	// the rest, each forgot the other's every frame, all of them made ready
+	// again from nothing every frame of a long lens's close-up.)
+	const ready = f.apart ? (sc.readyApart ??= new Map()) : sc.ready;
 	// The photographers' gear built in Blender, once it is in (see gear.ts):
 	// the camera in his hands drawn by it, not by the sculptor (see
 	// heldOff). (Not under test without the baskets, table and seats.)
@@ -891,6 +905,9 @@ export const prepGpu = (
 	// (One of a scene's crowd of its own - see CrewMember.extra - whose head
 	// can wait its turn.)
 	const extras = new Set<ManReady>();
+	// (Each man's head with depth, those out of sight too - see heads3d.ts
+	// headsAhead.)
+	const deeps = new Set<HeadDeep>();
 	if (sc.men) {
 		const players = f.moment.players;
 		const onFloor = new Set(players.map((p) => p.pid));
@@ -934,11 +951,15 @@ export const prepGpu = (
 		let fresh = 0;
 		sc.behind = 0;
 		for (const one of all) {
+			const deep = one.look.head?.deep;
+			if (deep) {
+				deeps.add(deep);
+			}
 			if (!inSight(cam, one.st, one.body)) {
 				continue;
 			}
 			sc.menCount.seen += 1;
-			if (f.warm && !sc.ready.has(one.st.pid)) {
+			if (f.warm && !ready.has(one.st.pid)) {
 				if (fresh > 0 && performance.now() - menFrom > WARM_MEN_MS) {
 					sc.behind += 1;
 					continue;
@@ -947,6 +968,7 @@ export const prepGpu = (
 			}
 			const r = readied(
 				sc,
+				ready,
 				cam,
 				one,
 				cut === "held" ? Infinity : one.slow ? every : 1,
@@ -967,9 +989,9 @@ export const prepGpu = (
 			}
 		}
 		// (Those out of sight forgotten.)
-		for (const [pid, k] of sc.ready) {
+		for (const [pid, k] of ready) {
 			if (k.seen !== sc.frame) {
-				sc.ready.delete(pid);
+				ready.delete(pid);
 			}
 		}
 		men.sort((a, b) => a.depth - b.depth);
@@ -1900,6 +1922,20 @@ export const prepGpu = (
 		}
 		gl.bindVertexArray(null);
 		lap("over");
+		// A head not drawn yet made, its page copy let go of (see heads3d.ts
+		// headsAhead): one a frame, after all of it is drawn.
+		if (
+			sc.deep &&
+			LOOK.head3d &&
+			deeps.size > 0 &&
+			!f.apart &&
+			!f.warm &&
+			!f.black
+		) {
+			headsAhead(gl, sc.deep, deeps, 1);
+			gl.bindVertexArray(null);
+			lap("heads");
+		}
 		if (probe === "whole") {
 			const done = waitCard();
 			sc.whole = { ms: done - wholeFrom, px: W * H, at: done };
@@ -2117,12 +2153,13 @@ const heldOff = (look: Look): Look => {
 };
 const readied = (
 	sc: Scene,
+	ready: Map<number, Readied>,
 	cam: Camera,
 	one: { st: PlayerState; body: Body; look: Look },
 	every: number,
 ): ManReady => {
 	const { st, body, look } = one;
-	const k = sc.ready.get(st.pid);
+	const k = ready.get(st.pid);
 	const view = !!k && k.viewW === cam.viewW && k.viewH === cam.viewH;
 	const due =
 		!k ||
@@ -2154,7 +2191,7 @@ const readied = (
 	sc.menCount.made += 1;
 	r.shift = [0, 0];
 	const at = project(cam, handsAt(st, body));
-	sc.ready.set(st.pid, {
+	ready.set(st.pid, {
 		r,
 		frame: sc.frame,
 		seen: sc.frame,
@@ -2182,7 +2219,7 @@ const shiftOf = (
 	body: Body,
 	at: { x: number; y: number },
 ): [number, number] => {
-	const p = project(cam, handsAt(st, body));
+	const p = projectTo(cam, st.x, st.y, Math.max(0, st.z) + body.H * 0.45, AT0);
 	return [p.x - at.x, p.y - at.y];
 };
 
@@ -2190,16 +2227,18 @@ const shiftOf = (
 // his reflection under him, his shadows either side - or he is right up
 // against the camera or behind it (as today's drawing skips him: see
 // sprite.ts NEAR_FT). Worked out before anything of him is.
+// (Points on the picture worked out into these, over and over every
+// frame, none of them kept - see camera.ts projectTo.)
+const AT0: Projected = { x: 0, y: 0, depth: 0, k: 0 };
+const AT1: Projected = { x: 0, y: 0, depth: 0, k: 0 };
+const AT2: Projected = { x: 0, y: 0, depth: 0, k: 0 };
+const AT3: Projected = { x: 0, y: 0, depth: 0, k: 0 };
 const inSight = (cam: Camera, st: PlayerState, body: Body): boolean => {
-	if (depthOf(cam, { x: st.x, y: st.y, z: 0 }) < 3) {
+	if (depthAt(cam, st.x, st.y, 0) < 3) {
 		return false;
 	}
-	const foot = project(cam, { x: st.x, y: st.y, z: 0 });
-	const top = project(cam, {
-		x: st.x,
-		y: st.y,
-		z: Math.max(0, st.z) + body.H + 1,
-	});
+	const foot = projectTo(cam, st.x, st.y, 0, AT0);
+	const top = projectTo(cam, st.x, st.y, Math.max(0, st.z) + body.H + 1, AT1);
 	const up = foot.y - top.y;
 	const half = 4 * foot.k + up;
 	return (
@@ -2222,10 +2261,10 @@ const castOf = (
 	lean: number,
 	run: number,
 ): [number, number] => {
-	const o = project(cam, { x: st.x, y: st.y, z });
-	const up = project(cam, { x: st.x, y: st.y, z: z + 1 });
-	const ax = project(cam, { x: st.x + 1, y: st.y, z });
-	const ay = project(cam, { x: st.x, y: st.y + 1, z });
+	const o = projectTo(cam, st.x, st.y, z, AT0);
+	const up = projectTo(cam, st.x, st.y, z + 1, AT1);
+	const ax = projectTo(cam, st.x + 1, st.y, z, AT2);
+	const ay = projectTo(cam, st.x, st.y + 1, z, AT3);
 	const h = o.y - up.y;
 	// Across the picture and down it, for a foot each way over the floor.
 	const a = ax.x - o.x;
@@ -2306,16 +2345,18 @@ const venueOn = (
 				},
 			},
 		],
-		among: venue.items(ctx, cam, t).map((it): FrameItem => ({
-			depth: it.depth,
-			pen: true,
-			rect: all,
-			draw: (c) => {
-				if (c === ctx) {
-					it.draw();
-				}
-			},
-		})),
+		among: venue.items(ctx, cam, t).map(
+			(it): FrameItem => ({
+				depth: it.depth,
+				pen: true,
+				rect: all,
+				draw: (c) => {
+					if (c === ctx) {
+						it.draw();
+					}
+				},
+			}),
+		),
 	};
 };
 
