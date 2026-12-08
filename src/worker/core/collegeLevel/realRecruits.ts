@@ -1,13 +1,12 @@
 import { COLLEGE_SEASONS, homeState } from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import type { Player } from "../../../common/types.ts";
-import { last } from "../../../common/utils.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import player from "../player/index.ts";
 import { collegeKeyOf } from "./bbgmColleges.ts";
 import { keepsRealDraftYear } from "./realDraft.ts";
-import { FRESHMAN_AGE, ratingsBackToNow } from "./setup.ts";
+import { FRESHMAN_AGE, ratingsAsOf } from "./setup.ts";
 
 // REAL PROSPECTS RECRUITED IN THE GAME (Alex, 2026-12-07: "until a player
 // decides where he's going to school, it doesnt show his college"). In a
@@ -92,6 +91,9 @@ export const hideRealProspects = async () => {
 			}
 			year0 = p.school.year0;
 			delete p.school;
+			// Back in his own class: committing moved his draft year (setup.ts
+			// putAtSchool), his ratings are still dated his draft.
+			p.draft.year = p.ratings.at(-1)!.season;
 		} else if (recruitedLater(p, season)) {
 			year0 = recruitYear0(p, season);
 			if (isHighSchoolLine(p.college) && p.highSchool === undefined) {
@@ -130,12 +132,10 @@ export const realRecruitsFor = async (year0: number) => {
 		) {
 			continue;
 		}
-		ratingsBackToNow(p, p.draft.year - year0);
 		delete p.collegeRecruitYear0;
 		p.tid = PLAYER.COLLEGE;
 		p.college = "";
-		last(p.ratings).season = year0;
-		await player.develop(p, 0);
+		await ratingsAsOf(p, year0);
 		p.value = player.value(p, { ovrMean: 47, ovrStd: 10 });
 		joining.push(p);
 	}
@@ -152,21 +152,18 @@ export const realSigneeDraftYear = (p: Player, year0: number) => {
 };
 
 // A real recruit nobody signed: a draft prospect again, in his own class,
-// his ratings brought along to his draft as a prospect's are.
+// his ratings brought along to his draft as a prospect's are (BBGM's progs a
+// season at a time; before 2026-12-08 develop's new-player mode, which made
+// him a year younger for each season).
 export const backToProspects = async (p: Player) => {
 	const season = g.get("season");
 	delete p.recruit;
 	p.tid = PLAYER.UNDRAFTED;
 	p.college = "";
-	const ratings = last(p.ratings);
-	const years = p.draft.year - ratings.season;
-	if (years > 0) {
-		await player.develop(p, years, true);
-		ratings.season = p.draft.year;
-	}
 	if (p.draft.year < season) {
 		p.draft.year = season;
 	}
+	await ratingsAsOf(p, p.draft.year);
 	await player.updateValues(p);
 	await idb.cache.players.put(p);
 };

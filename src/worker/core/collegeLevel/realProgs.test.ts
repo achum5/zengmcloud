@@ -5,7 +5,7 @@ import { resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
 import player from "../player/index.ts";
 import { keepRealTarget, steerRealProgs } from "./realProgs.ts";
-import { ratingsBackToNow } from "./setup.ts";
+import { ratingsAsOf } from "./setup.ts";
 
 // College Real Player Determinism (Alex, 2026-12-07): at 100% a real
 // player's college progs end on his real draft-day ratings in his real
@@ -31,9 +31,7 @@ const realProspect = async () => {
 	p.ratings.at(-1).season = DRAFT;
 	await player.develop(p, 0);
 	const draftDay = { ...p.ratings.at(-1) };
-	ratingsBackToNow(p, DRAFT - SEASON);
-	p.ratings.at(-1).season = SEASON;
-	await player.develop(p, 0);
+	await ratingsAsOf(p, SEASON);
 	return { p, draftDay };
 };
 

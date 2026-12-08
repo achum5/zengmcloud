@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1257,
+		date: "2026-12-08",
+		text: "College: draft prospects no longer lose growth when the schools arrive. Turning college on (or starting a league with it) was taking up to four years of development off prospects who moved to college, real and made-up (AJ Dybantsa went from 53 ovr to 38 and fell out of the top of the 2026 draft), which reshuffled the 2026 and 2027 classes. They now keep their ratings, so Draft Scouting right after turning college on matches the pro league's, and college players are valued at their real age. Turning college on in the last days of the regular season no longer gets stuck catching up.",
+	},
+	{
 		n: 1256,
 		date: "2026-12-08",
 		text: "College: Realistic Faces now work for college players and high school recruits the way they do for pros, at their own ages. A recruit is drawn as an 18-year-old, and every preseason his face gets a year older, so facial hair comes in through college the way it does for young pros. Players already in college when the schools arrive look their age, so a senior no longer has a freshman's face.",

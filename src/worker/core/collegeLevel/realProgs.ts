@@ -5,7 +5,7 @@ import limitRating from "../player/limitRating.ts";
 import player from "../player/index.ts";
 import loadDataBasketball from "../realRosters/loadData.basketball.ts";
 import { keepsRealDraftYear } from "./realDraft.ts";
-import { gainAtAge, lowerOvrBy, lowerRatings } from "./setup.ts";
+import { gainsBetween, lowerOvrBy, lowerRatings } from "./setup.ts";
 
 // College Real Player Determinism (Alex, 2026-12-07): like BBGM's Real
 // Player Determinism for pros, a real player's college progs are pulled
@@ -22,15 +22,6 @@ const copyRatings = (from: Record<string, unknown>) => {
 		out[key] = from[key] as number;
 	}
 	return out;
-};
-
-// What an average player gains from the season after `from` through `to`.
-const gainsBetween = (bornYear: number, from: number, to: number) => {
-	let gain = 0;
-	for (let s = from + 1; s <= to; s++) {
-		gain += gainAtAge(s - bornYear - 1);
-	}
-	return gain;
 };
 
 // Ratings moved so ovr is `delta` higher (lower when negative), all

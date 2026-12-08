@@ -200,11 +200,12 @@ const project = async (players: Player[], draftSeason0: number) => {
 						);
 					}
 					const o = norm(r.ovr);
-					// (His age as value() takes it in that draft's season.)
+					// (His age as value() takes it in that draft's season, his
+					// ratings dated then.)
 					const v = valueCombineOvrPot(
 						o,
 						Math.max(o, norm(r.pot)),
-						Math.max(y, p.draft.year) - p.born.year,
+						y - p.born.year,
 					);
 					const pick = pickAt(v);
 					picks.set(y, [...(picks.get(y) ?? []), pick]);

@@ -152,14 +152,12 @@ const value = (
 		potential = current;
 	}
 
-	let age;
-
-	if (p.draft.year > g.get("season")) {
-		// Draft prospect
-		age = p.draft.year - p.born.year;
-	} else {
-		age = g.get("season") - p.born.year;
-	}
+	// His age when his ratings are from: their row's season, a draft
+	// prospect's being dated his draft (as BBGM keeps them), everyone else's
+	// this season. Not draft.year, which BBGM's prospects share with their
+	// ratings but a college player's is his last season of eligibility: by it
+	// every college player was valued as a 23-year-old before 2026-12-08.
+	const age = Math.max(ratings.season, g.get("season")) - p.born.year;
 
 	// Otherwise, combine based on age
 	const combined = valueCombineOvrPot(current, potential, age);

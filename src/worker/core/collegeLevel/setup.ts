@@ -496,50 +496,66 @@ export const seedStartingNil = async () => {
 export const gainAtAge = (age: number) =>
 	age <= 17 ? 3.6 : age === 18 ? 4.3 : age <= 20 ? 4.1 : age === 21 ? 3.2 : 2.5;
 
+// What an average player gains from the season after `from` through `to`,
+// at his age each season (gainAtAge).
+export const gainsBetween = (bornYear: number, from: number, to: number) => {
+	let gain = 0;
+	for (let s = from + 1; s <= to; s++) {
+		gain += gainAtAge(s - bornYear - 1);
+	}
+	return gain;
+};
+
 // A draft prospect's ovr this season, from his ratings as of a later one
-// (a made-up prospect's are as of his draft): less what a player gains each
-// year at his age in between. For Draft Scouting, which shows prospects as
-// they are now (Alex, 2026-12-04).
+// (a prospect's are as of his draft): less what a player gains each year at
+// his age in between. For Draft Scouting, which shows prospects as they are
+// now (Alex, 2026-12-04).
 export const ovrNow = (
 	ovr: number,
 	bornYear: number,
 	ratingsSeason: number,
 	season: number,
-) => {
-	let out = ovr;
-	for (let s2 = season + 1; s2 <= ratingsSeason; s2++) {
-		out -= gainAtAge(s2 - bornYear - 1);
-	}
-	return Math.max(0, Math.round(out));
-};
+) =>
+	Math.max(0, Math.round(ovr - gainsBetween(bornYear, season, ratingsSeason)));
 
-// A real player's ratings as of his real draft day, before they're taken
-// back to now: what his college progs head for (realProgs.ts).
+// A real player's ratings as of his real draft day (the season his
+// prospect's ratings are dated), before they're moved: what his college
+// progs head for (realProgs.ts).
 export const rememberRealTarget = (p: Player) => {
 	if (!p.real || p.collegeRealTarget) {
 		return;
 	}
+	const row = last(p.ratings);
 	const ratings: Record<string, number> = {};
 	for (const key of RATINGS) {
-		ratings[key] = (last(p.ratings) as any)[key];
+		ratings[key] = (row as any)[key];
 	}
-	p.collegeRealTarget = { season: p.draft.year, ratings };
+	p.collegeRealTarget = { season: row.season, ratings };
 };
 
-// A draft prospect's ratings are as of his draft day; this takes them back
-// to this season's, by what he'd gain between now and then, so his college
-// seasons bring him to about the same place.
-export const ratingsBackToNow = (p: Player, years: number) => {
+// A player's ratings are as of their row's season: BBGM dates a draft
+// prospect's row his draft year (league files, draft classes), and develop()
+// takes his age from it. This moves them to `season`: back by what an
+// average player gains each season in between (a prospect arriving at
+// school, a high schooler being recruited), or on by BBGM's own progs, a
+// season at a time (a recruit nobody signed, back to his draft). It never
+// goes by draft.year, which only says which draft he's in and which college
+// moves (a college player's is his last season of eligibility). Before
+// 2026-12-08 it did, after the move: a real freshman was taken back four
+// seasons from his draft day, not none (AJ Dybantsa 53 ovr -> 38), and every
+// prospect moved to school lost a season or more too many.
+export const ratingsAsOf = async (p: Player, season: number) => {
 	rememberRealTarget(p);
-	if (years <= 0) {
-		return;
+	const row = last(p.ratings);
+	if (row.season > season) {
+		lowerOvrNear(p, row.ovr - gainsBetween(p.born.year, season, row.season));
+		row.season = season;
+		await player.develop(p, 0);
 	}
-	const draftAge = p.draft.year - p.born.year;
-	let drop = 0;
-	for (let i = 1; i <= years; i++) {
-		drop += gainAtAge(draftAge - i);
+	while (row.season < season) {
+		row.season += 1;
+		await player.develop(p, 1);
 	}
-	lowerOvrBy(p, drop);
 };
 
 // Lowers all his ratings (not height) together until his ovr is `drop`
@@ -557,19 +573,44 @@ export const lowerOvrBy = (p: PlayerWithoutKey, drop: number) => {
 	}
 };
 
+// Lowers all his ratings (not height) together, by as much as brings his ovr
+// nearest `target` (as Draft Scouting's ovrNow rounds it). (lowerOvrBy stops
+// at the first step at or under it: a point under on average, taking a
+// prospect back.)
+const lowerOvrNear = (p: PlayerWithoutKey, target: number) => {
+	const ratings = last(p.ratings);
+	const original = { ...ratings };
+	let best = 0;
+	let bestOff = Math.abs(player.ovr(ratings as any) - target);
+	for (let by = 1; by <= 30; by++) {
+		Object.assign(ratings, original);
+		lowerRatings(p, by);
+		const ovr = player.ovr(ratings as any);
+		if (Math.abs(ovr - target) < bestOff) {
+			best = by;
+			bestOff = Math.abs(ovr - target);
+		}
+		if (ovr <= target) {
+			break;
+		}
+	}
+	Object.assign(ratings, original);
+	if (best > 0) {
+		lowerRatings(p, best);
+	}
+};
+
 // A draft prospect from a made-up class arriving at his school (p.school
 // set): a college player as of this season.
 export const enrollProspect = async (p: Player) => {
 	const season = g.get("season");
-	ratingsBackToNow(p, p.draft.year - season);
 	p.tid = PLAYER.COLLEGE;
 	placeCollegePlayer(p);
 	p.college = "";
 	if (!keepsRealDraftYear(p)) {
 		p.draft.year = p.school!.year0 + COLLEGE_SEASONS - 1;
 	}
-	last(p.ratings).season = season;
-	await player.develop(p, 0);
+	await ratingsAsOf(p, season);
 	await player.updateValues(p);
 	await idb.cache.players.put(p);
 };

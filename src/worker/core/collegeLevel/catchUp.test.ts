@@ -190,3 +190,41 @@ for (const boxScores of [true, false]) {
 		},
 	);
 }
+
+// Turned on with the pros on their last day, past the pro day the map's last
+// night goes with (a league without Real Calendar): the clock has every
+// night played (Infinity), and the whole college season is caught up - then
+// it stops (it played on forever before 2026-12-08).
+test(
+	"turned on at the pros' last day: the whole college season is played, then it stops",
+	{ timeout: 600_000 },
+	async () => {
+		resetG();
+		g.setWithoutSavingToDB("season", SEASON);
+		g.setWithoutSavingToDB("phase", PHASE.AFTER_TRADE_DEADLINE);
+		g.setWithoutSavingToDB("nbaCalendar", false);
+		g.setWithoutSavingToDB("collegeLevel", true);
+		idb.meta = {
+			get: async () => undefined,
+			put: async () => {},
+		} as any;
+		await resetCache({});
+		await putProSeason(PRO_DAYS - 1, false);
+
+		const nights = await catchUpCollegeSeason();
+		const clock = (await collegeClock())!;
+		assert.strictEqual(clock.proToday, PRO_DAYS);
+		assert.strictEqual(clock.playedThrough, Infinity);
+		assert.strictEqual(nights, g.get("collegeDayMaps")![SEASON]!.days.length);
+		assert.isAtLeast(nights, collegeCalendar(SEASON).titleGame);
+		// Nothing left to play, brackets through their title games: a full
+		// season's games (~30 a school).
+		assert.strictEqual((await idb.cache.collegeSchedule()).length, 0);
+		let games = 0;
+		for (const school of await idb.cache.schools.getAll()) {
+			const row = (await schoolSeasonNow(school.sid, SEASON))!;
+			games += row.won + row.lost;
+		}
+		assert.isAbove(games / 365, 28);
+	},
+);

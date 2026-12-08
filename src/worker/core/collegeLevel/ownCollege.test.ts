@@ -9,6 +9,8 @@ import { draft } from "../index.ts";
 import { BBGM_COLLEGE_KEYS, collegeKeyOf } from "./bbgmColleges.ts";
 import {
 	enableCollegeLevel,
+	enrollCommitted,
+	gainsBetween,
 	placeRealProspects,
 	ROSTER_SIZE,
 } from "./setup.ts";
@@ -251,5 +253,79 @@ test(
 		// Again: nothing more to do.
 		await placeRealProspects();
 		assert.deepEqual(await sizes(), sizesBefore);
+	},
+);
+
+test(
+	"prospects moved to school: ratings taken back from their own season, whatever their new draft year",
+	{ timeout: 300_000 },
+	async () => {
+		// (Alex, 2026-12-08: college turned on mid-season in a real players
+		// league took AJ Dybantsa from 53 ovr to 38, four seasons back from
+		// the draft year school gave him, not none from his own.)
+		for (let year = SEASON; year < SEASON + 3; year++) {
+			await draft.genPlayers(year, DEFAULT_LEVEL);
+		}
+		const names = Object.keys(BBGM_COLLEGE_KEYS);
+		const before = new Map<
+			number,
+			{ ovr: number; season: number; born: number }
+		>();
+		for (const [i, p] of (
+			await idb.cache.players.indexGetAll("playersByTid", PLAYER.UNDRAFTED)
+		).entries()) {
+			// Real and made-up, every one with a Division I college.
+			p.real = i % 2 === 0 ? true : undefined;
+			p.born.loc = "Ohio, USA";
+			p.college = names[i % names.length]!;
+			await idb.cache.players.put(p);
+			const row = p.ratings.at(-1)!;
+			// (A prospect's ratings are dated his draft.)
+			assert.strictEqual(row.season, p.draft.year);
+			before.set(p.pid, {
+				ovr: row.ovr,
+				season: row.season,
+				born: p.born.year,
+			});
+		}
+		g.setWithoutSavingToDB("collegeLevel", true);
+		g.setWithoutSavingToDB("collegeReplaceRealClasses", true);
+		await enableCollegeLevel();
+
+		// Everyone in the class that started at school in year0, ratings as of
+		// this season.
+		const check = async (year0: number) => {
+			const season = g.get("season");
+			let n = 0;
+			for (const [pid, was] of before) {
+				const p = (await idb.cache.players.get(pid))!;
+				if (!p.school || p.school.year0 !== year0 || p.recruit) {
+					continue;
+				}
+				const row = p.ratings.at(-1)!;
+				assert.strictEqual(row.season, season);
+				// Free classes: his draft is his last season of eligibility now.
+				assert.strictEqual(p.draft.year, year0 + 4);
+				const expected = was.ovr - gainsBetween(was.born, season, was.season);
+				if (was.season === season) {
+					assert.strictEqual(row.ovr, was.ovr, `${pid}`);
+				} else {
+					assert.isAtMost(row.ovr, Math.round(expected) + 1, `${pid}`);
+					assert.isAtLeast(row.ovr, expected - 3, `${pid}`);
+				}
+				n += 1;
+			}
+			return n;
+		};
+		// Enrolled now, in every class.
+		let enrolled = 0;
+		for (let year0 = SEASON - 4; year0 <= SEASON; year0++) {
+			enrolled += await check(year0);
+		}
+		assert.isAbove(enrolled, 30);
+		// Committed now, enrolled when their first season comes.
+		g.setWithoutSavingToDB("season", SEASON + 1);
+		await enrollCommitted();
+		assert.isAbove(await check(SEASON + 1), 10);
 	},
 );

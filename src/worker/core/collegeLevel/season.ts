@@ -100,6 +100,7 @@ import {
 	proDaysBefore,
 	collegeNightsDated,
 	saveCollegeDayMap,
+	collegeDayMap,
 } from "./proDays.ts";
 
 // The college season, driven by the pro one: schools' rows and the schedule
@@ -620,7 +621,14 @@ export const catchUpCollegeSeason = async (
 		// out as the playoffs start, finishCollegeRegularSeason.)
 		return 0;
 	}
-	const nights = clock.playedThrough;
+	// (Turned on past the pro day its last night goes with - the pros'
+	// last days in a league without Real Calendar, whose map ends a day or
+	// two before theirs - the clock has every night played, Infinity: the
+	// season's nights are the map's.)
+	const nights = Math.min(
+		clock.playedThrough,
+		collegeDayMap(season)?.days.length ?? 0,
+	);
 	const dated = collegeNightsDated(season);
 	for (let night = 1; night <= nights; night++) {
 		await playCollegeNights(night);
