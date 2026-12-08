@@ -91,8 +91,8 @@ const playerPageSide = (data: Record<string, unknown>): Side | undefined => {
 	if (isCollegeTid(tid)) {
 		return "college";
 	}
-	const collegeRows = (data.college as { rows?: unknown[] } | undefined)?.rows
-		?.length;
+	const collegeRows = (data.collegeCareer as { stats?: unknown[] } | undefined)
+		?.stats?.length;
 	if (!collegeRows) {
 		return "pro";
 	}
@@ -540,8 +540,8 @@ export const LevelSwitch = () => {
 		if (
 			idLoaded === "player" &&
 			pid !== undefined &&
-			((data.college as { rows?: unknown[] } | undefined)?.rows?.length ?? 0) >
-				0 &&
+			((data.collegeCareer as { stats?: unknown[] } | undefined)?.stats
+				?.length ?? 0) > 0 &&
 			!isCollegeTid((data.player as { tid: number }).tid)
 		) {
 			switchTo(
@@ -570,10 +570,7 @@ export const LevelSwitch = () => {
 		// season of each.
 		if (idLoaded === "playerGameLog") {
 			const pid = (data.player as { pid?: number } | undefined)?.pid;
-			const seasons = (
-				toCollege ? data.collegeSeasons : data.seasonsWithStats
-			) as number[] | undefined;
-			const newest = seasons?.[0];
+			const newest = data.otherSideSeason as number | undefined;
 			if (pid !== undefined && newest !== undefined) {
 				switchTo(
 					helpers.leagueUrl(

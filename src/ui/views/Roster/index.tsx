@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useLevelSide } from "../../components/Controller/LevelSwitch.tsx";
 import {
 	collegeClassLabel,
+	draftPct,
 	collegeYear,
 	isSchoolTid,
 } from "../../../common/college.ts";
@@ -214,6 +215,15 @@ const Roster = ({
 	const showTradeFor2 = showTradeFor && !college;
 	const showTradingBlock2 = showTradingBlock && !college;
 
+	// A school this season, till the transfer portal opens: each player's
+	// chance to go pro and to be back next season (Alex, 2026-12-08).
+	const showOdds =
+		school &&
+		season === currentSeason &&
+		players.some(
+			(p) => p.draftOdds !== undefined || p.returnOdds !== undefined,
+		);
+
 	const cols = getCols(
 		[
 			"Name",
@@ -223,6 +233,17 @@ const Roster = ({
 			"Pot",
 			...(season === currentSeason ? ["Contract"] : []),
 			college ? "Class" : "stat:yearsWithTeam",
+			...(showOdds
+				? [
+						"Draft",
+						{
+							title: "Return",
+							desc: "Chance he's back next season: not in the draft or the transfer portal, at his NIL ask",
+							sortSequence: ["desc", "asc"],
+							sortType: "number",
+						} as const,
+					]
+				: []),
 			"Country",
 			...stats.map((stat) => `stat:${stat}`),
 			...(editable ? ["PT"] : []),
@@ -235,6 +256,12 @@ const Roster = ({
 			Country: {
 				title: "",
 				desc: "Country",
+			},
+			Draft: {
+				title: "Draft",
+				desc: "Chance he goes pro this year",
+				sortSequence: ["desc", "asc"],
+				sortType: "number",
 			},
 			...(college
 				? { Contract: { title: "NIL", desc: "NIL deal this season" } }
@@ -429,6 +456,17 @@ const Roster = ({
 					: playoffs === "playoffs"
 						? null
 						: p.stats.yearsWithTeam,
+				...(showOdds
+					? [p.draftOdds, p.returnOdds].map((x) =>
+							x === undefined
+								? { value: null, sortValue: -1 }
+								: {
+										value: `${draftPct(x)}%`,
+										sortValue: x,
+										classNames: x === 0 ? "text-body-secondary" : undefined,
+									},
+						)
+					: []),
 				{
 					value: (
 						<>

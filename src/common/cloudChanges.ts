@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1243,
+		date: "2026-12-08",
+		text: "College standings now run on the same code as the pro standings. Schools in a conference still go by conference record, and ties are broken the way the conferences do it: games between the tied schools, then record against the schools above them from the top down, then overall record, efficiency margin and a coin flip. College standings now have the Tiebreaker column with the list of tiebreakers under the table, Last 10 and strength of schedule, and the school you coach or follow is highlighted. A school's place on its roster page, the Dashboard, the Daily Schedule standings and the conference tournament seeds all come from that same order.",
+	},
+	{
+		n: 1242,
+		date: "2026-12-08",
+		text: "College: your school's roster now shows each player's chance to go pro this year (Draft) and his chance to be back next season (Return), all season until the transfer portal opens. Once Stay or Leave is open they follow what you've done there.",
+	},
+	{
+		n: 1241,
+		date: "2026-12-08",
+		text: "College player pages now run on the pro player page itself. On the college side his stat tables add a row for each school he played for under Career, like a pro's teams, and you can tap seasons to total them. His college Game Log lists only his college seasons and shows the school he played for that season, with that season's line, at the top.",
+	},
+	{
 		n: 1240,
 		date: "2026-12-08",
 		text: "College: following without coaching a school, the Recruiting page now shows the whole high school class (or the transfer portal in the offseason): every recruit, which school leads for him or where he committed, and the odds for each school on his page. Only the moves that need a school are left out. Recruits also show a projected draft year when a mock draft has him: the draft he's most likely to go in and about where, on the Recruiting page and his player page.",
