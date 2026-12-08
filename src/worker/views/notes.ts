@@ -212,6 +212,8 @@ export default defineView({
 
 					teams.push({
 						...teamSeasonRow(ts),
+						cid: ts.cid,
+						roundsWonPage: undefined,
 						roundsWonText: helpers.upperCaseFirstLetter(
 							helpers.roundsWonText({
 								playoffRoundsWon: ts.playoffRoundsWon,
