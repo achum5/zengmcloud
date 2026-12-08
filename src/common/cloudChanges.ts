@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1289,
+		date: "2026-12-08",
+		text: "On a school's roster page, the Top 25 label (AP Top 25 with a College Info file) now links to the Top 25 poll, like the Power Rankings link under it.",
+	},
+	{
 		n: 1288,
 		date: "2026-12-08",
 		text: 'Every college offseason move is now in Transactions, the News Feed and the player page: players who come back to their school are re-signed for their NIL ("re-signed G John Smith for $1.4M NIL through 2028"), players who leave enter the transfer portal, schools that let a player go release him, walk-ons are signed, and transfers who find no school are noted. Signings show the season their NIL runs through too.',

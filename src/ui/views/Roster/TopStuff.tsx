@@ -349,7 +349,14 @@ const TopStuff = ({
 			) : null}
 			{collegeInfo?.top25Rank !== undefined ? (
 				<div>
-					{collegeBrandName(collegeBrands, "top25")}: #{collegeInfo.top25Rank}
+					{isCurrentSeason ? (
+						<a href={helpers.leagueUrl(["top_25"])}>
+							{collegeBrandName(collegeBrands, "top25")}
+						</a>
+					) : (
+						collegeBrandName(collegeBrands, "top25")
+					)}
+					: #{collegeInfo.top25Rank}
 				</div>
 			) : null}
 			{collegeInfo?.effRanks ? (
