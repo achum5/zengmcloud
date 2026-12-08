@@ -7,7 +7,8 @@ import { draft } from "../index.ts";
 import { enableCollegeLevel } from "./setup.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
-import draftScouting from "../../views/draftScouting.ts";
+import draftScouting, { ovrGainToDraft } from "../../views/draftScouting.ts";
+import { gainsBetween, ovrNow } from "./setup.ts";
 import { boardRows, draftBoardNow } from "./declare.ts";
 
 // Draft Scouting, the player page's draft odds and projected pick, and the
@@ -32,6 +33,28 @@ beforeEach(async () => {
 });
 afterEach(() => {
 	Math.random = realRandom;
+});
+
+test("Draft Scouting shows each prospect now, with his ovr projected to his draft", () => {
+	const at = (rowSeason: number, ovr: number) => ({
+		born: { year: 2008 },
+		ratings: [{ season: rowSeason, ovr }],
+	});
+	// A college freshman now, listed in next year's class: a season's growth
+	// at his age, "36 (40)".
+	assert.strictEqual(
+		ovrGainToDraft(at(2026, 36), 2027, 2026),
+		Math.round(36 + gainsBetween(2008, 2026, 2027)) - 36,
+	);
+	assert.isAbove(ovrGainToDraft(at(2026, 36), 2027, 2026), 2);
+	// A prospect whose ratings are his draft's (a pro league's, a recruit's
+	// freshman ones): shown now, that draft's in parentheses.
+	assert.strictEqual(
+		ovrGainToDraft(at(2027, 42), 2027, 2026),
+		42 - ovrNow(42, 2008, 2027, 2026),
+	);
+	// This season's class: one number.
+	assert.strictEqual(ovrGainToDraft(at(2026, 36), 2026, 2026), 0);
 });
 
 test("the scouts' error shrinks by sqrt(2) a season", () => {

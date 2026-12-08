@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1263,
+		date: "2026-12-08",
+		text: "College: Draft Scouting's future classes now show each prospect's ovr today with his projected ovr on draft day under it in parentheses, like \"36 (40)\", so a class compares with what a pro league lists for its prospects. The coming draft's class shows one number, since its draft is this season.",
+	},
+	{
 		n: 1262,
 		date: "2026-12-08",
 		text: "College: Draft Scouting now lists high school seniors in the draft class they're projected to leave college for. The phenoms being recruited (Tyran Stokes, Bruce Branch, Caleb Holt and the best made-up recruits) show up in next year's class as projected one-and-dones, where before that class had none of them until they enrolled. Importing a league file with college on no longer fills the next three draft classes with made-up prospects.",

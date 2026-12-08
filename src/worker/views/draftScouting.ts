@@ -10,7 +10,7 @@ import {
 	isCommitted,
 	projectCollegeProspects,
 } from "../core/collegeLevel/draftClass.ts";
-import { ovrNow } from "../core/collegeLevel/setup.ts";
+import { gainsBetween, ovrNow } from "../core/collegeLevel/setup.ts";
 import { boardValueOf } from "../core/collegeLevel/declare.ts";
 import { schoolTid } from "../../common/college.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
@@ -53,6 +53,26 @@ const asNow = (p: Player, draftYear: number): Player => {
 	return { ...p, ratings, draft: { ...p.draft, year: draftYear } };
 };
 
+// How much his ovr is projected to grow from now to the draft he's listed
+// in, by what a player gains each season at his age: shown beside today's,
+// "37 (41)", as a pro league lists its prospects at their draft's ratings
+// (Alex, 2026-12-08). 0 for this season's class.
+export const ovrGainToDraft = (
+	p: { born: { year: number }; ratings: { season: number; ovr: number }[] },
+	draftYear: number,
+	season: number,
+) => {
+	const row = p.ratings.at(-1)!;
+	const atDraft =
+		row.season <= draftYear
+			? row.ovr + gainsBetween(p.born.year, row.season, draftYear)
+			: row.ovr - gainsBetween(p.born.year, draftYear, row.season);
+	return Math.max(
+		0,
+		Math.round(atDraft) - ovrNow(row.ovr, p.born.year, row.season, season),
+	);
+};
+
 const getSeason = async (
 	playersAll: Player[],
 	season: number,
@@ -61,6 +81,8 @@ const getSeason = async (
 	// order of the draft board his odds and projected pick come from
 	// (collegeLevel/declare.ts).
 	scoutValues?: Map<number, number>,
+	// With a college level: each one's ovr growth to his draft (ovrGainToDraft).
+	gainsToDraft?: Map<number, number>,
 ) => {
 	const playersAllFiltered = playersAll.filter((p) => p.draft.year === season);
 	const schools = new Map(playersAllFiltered.map((p) => [p.pid, schoolOf(p)]));
@@ -97,6 +119,10 @@ const getSeason = async (
 				imgURL: pa.imgURL,
 				// Ratings - just take the only entry
 				ovr: ratings.ovr,
+				// (As the scouts see him now, plus his growth to the draft.)
+				ovrDraft: gainsToDraft?.get(pa.pid)
+					? Math.min(100, ratings.ovr + gainsToDraft.get(pa.pid)!)
+					: undefined,
 				pot: ratings.pot,
 				skills: ratings.skills,
 				pos: ratings.pos,
@@ -143,7 +169,8 @@ export default defineView({
 				])
 			).filter((p) => p.tid === tid);
 
-			// With a college level, everyone is shown as he is now, and the
+			// With a college level, everyone is shown as he is now (with his
+			// ovr projected to his draft beside it), and the
 			// college players (and committed high schoolers) expected to leave
 			// school for each class are listed with it before they declare, their
 			// draft year set for this page's copy only.
@@ -156,7 +183,12 @@ export default defineView({
 			// Each underclassman's chance of being in the coming draft.
 			let draftChances = new Map<number, number>();
 			let scoutValues: Map<number, number> | undefined;
+			let gainsToDraft: Map<number, number> | undefined;
 			if (collegeLevel) {
+				const season = g.get("season");
+				gainsToDraft = new Map(
+					players.map((p) => [p.pid, ovrGainToDraft(p, p.draft.year, season)]),
+				);
 				const projected = await projectCollegeProspects();
 				draftChances = projected.chances;
 				const scoutValue = await boardValueOf("scouts");
@@ -167,6 +199,7 @@ export default defineView({
 					}
 					for (const p of collegePlayers) {
 						scoutValues.set(p.pid, scoutValue(p));
+						gainsToDraft.set(p.pid, ovrGainToDraft(p, draftYear, season));
 						listed.push(asNow(p, draftYear));
 					}
 				}
@@ -186,7 +219,13 @@ export default defineView({
 			const seasons: Awaited<ReturnType<typeof getSeason>>[] = [];
 			for (const season of draftYears) {
 				seasons.push(
-					await getSeason(listed, season, draftChances, scoutValues),
+					await getSeason(
+						listed,
+						season,
+						draftChances,
+						scoutValues,
+						gainsToDraft,
+					),
 				);
 			}
 
