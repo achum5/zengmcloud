@@ -78,7 +78,7 @@ test(
 			prevOutput: {},
 			conditions: {},
 		});
-		const coming = out.seasons[0];
+		const coming = out;
 		assert.strictEqual(coming.season, board.draftSeason);
 		assert.isAbove(coming.players.length, 40);
 		let lastPick = 0;
@@ -119,45 +119,30 @@ test(
 		};
 		assert.isBelow(rms(4), rms(1) / 2);
 
-		// Global Settings "One class, full detail": the class picked in the
-		// dropdown only, each prospect with his school, class, every rating
-		// and, in the coming class, his projected pick on the same board.
-		idb.meta = {
-			get: async (_store: string, key: string) =>
-				key === "options" ? { draftScoutingDetailed: true } : undefined,
-			put: async () => {},
-		} as any;
-		const load = async (focusSeason?: number) =>
-			(await (draftScouting as any).load({
-				updateEvents: new Set(["firstRun"]),
-				inputs: { focusSeason },
-				prevOutput: {},
-				conditions: {},
-			})) as any;
-		const yearly = await load();
-		assert.isTrue(yearly.detailed);
-		assert.strictEqual(yearly.seasons.length, 1);
-		assert.deepEqual(
-			yearly.draftYears.slice(0, 3),
-			out.seasons.slice(0, 3).map((info: any) => info.season),
-		);
-		const shown = yearly.seasons[0];
-		assert.strictEqual(shown.season, board.draftSeason);
-		assert.deepEqual(
-			shown.players.map((row: any) => row.pid),
-			coming.players.map((row: any) => row.pid),
-		);
-		for (const row of shown.players) {
+		// One class at a time (the year dropdown), each prospect with his
+		// school, class, every rating and, in the coming class, his projected
+		// pick on the same board.
+		assert.strictEqual(out.draftYears[0], board.draftSeason);
+		assert.isAtLeast(out.draftYears.length, 3);
+		for (const row of coming.players) {
 			assert.strictEqual(row.pick, Math.round(board.odds.get(row.pid)!.pick));
-			assert.strictEqual(row.ratingValues.length, yearly.ratingKeys.length);
+			assert.strictEqual(row.ratingValues.length, out.ratingKeys.length);
 			assert.isAbove(row.hgt, 60);
 			if (row.school) {
 				assert.include(["FR", "SO", "JR", "SR", "5TH"], row.classLabel);
 				assert.isString(row.school.conf);
 			}
 		}
-		const next = await load(board.draftSeason + 1);
-		assert.strictEqual(next.seasons[0].season, board.draftSeason + 1);
-		assert.isAbove(next.seasons[0].players.length, 40);
+		const next: any = await (draftScouting as any).load({
+			updateEvents: new Set(["firstRun"]),
+			inputs: { focusSeason: board.draftSeason + 1 },
+			prevOutput: {},
+			conditions: {},
+		});
+		assert.strictEqual(next.season, board.draftSeason + 1);
+		assert.isAbove(next.players.length, 40);
+		// (Later classes' underclassmen are on the coming board with long
+		// odds: no projected pick for them.)
+		assert.isTrue(next.players.every((row: any) => row.pick === undefined));
 	},
 );

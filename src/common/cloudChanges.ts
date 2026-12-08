@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1290,
+		date: "2026-12-08",
+		text: "Draft Scouting now shows one draft class at a time, picked from a year dropdown, with much more on each prospect: height, weight and country, his school, conference, class and recruiting stars, his draft odds and projected pick (coming class), every rating, and his college stats this season (points, rebounds, assists, shooting, PER and more). The # and Name columns stay put when you scroll sideways on a phone. The Global Settings option for it is gone.",
+	},
+	{
 		n: 1289,
 		date: "2026-12-08",
 		text: "On a school's roster page, the Top 25 label (AP Top 25 with a College Info file) now links to the Top 25 poll, like the Power Rankings link under it.",
@@ -43,6 +48,8 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1284,
 		date: "2026-12-08",
+		// (Was a Global Settings option; now the page itself, 1290.)
+		quiet: true,
 		text: "Draft Scouting can show one draft class at a time, picked from a year dropdown, with much more on each prospect: height, weight and country, his school, conference, class and recruiting stars, his draft odds and projected pick (coming class), every rating, and his college stats this season (points, rebounds, assists, shooting, PER and more). Turn it on in Global Settings > Draft Scouting > One class, full detail.",
 	},
 	{

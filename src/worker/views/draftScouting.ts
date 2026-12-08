@@ -11,7 +11,6 @@ import { gainsBetween, ovrNow } from "../core/collegeLevel/setup.ts";
 import { boardValueOf } from "../core/collegeLevel/declare.ts";
 import { collegeClassLabel, schoolTid } from "../../common/college.ts";
 import { collegeLineOf } from "../core/collegeLevel/stats.ts";
-import { getMetaAttribute } from "../db/metaAttributes.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 
 // draft_scouting/<season>: the page opened on that class (a college player's
@@ -42,8 +41,7 @@ const schoolOf = (p: Player) => {
 	};
 };
 
-// The yearly view's college stat line (Global Settings: Draft Scouting, one
-// class with full detail): his season at school added up, postseason
+// A prospect's college stat line: his season at school added up, postseason
 // included, as the college pages count it, per game.
 const statLineOf = (p: Player, season: number) => {
 	const line = collegeLineOf(p, season);
@@ -71,7 +69,7 @@ const statLineOf = (p: Player, season: number) => {
 	};
 };
 
-// The yearly view's extra detail on a prospect, from his whole player.
+// The detail on a prospect beyond his ratings, from his whole player.
 const detailOf = (p: Player, statsSeason: number | undefined) => {
 	const season = g.get("season");
 	const year0 = p.school?.year0 ?? p.collegeRecruitYear0;
@@ -87,7 +85,7 @@ const detailOf = (p: Player, statsSeason: number | undefined) => {
 	};
 };
 
-// The season whose college stats the yearly view shows: this one once
+// The season whose college stats are shown: this one once
 // anyone in the class has played in it, else the last one.
 const statsSeasonOf = (players: Player[]) => {
 	const season = g.get("season");
@@ -135,24 +133,23 @@ const getSeason = async (
 	// With a college level: each one's value as the scouts rate him now, the
 	// order of the draft board his odds and projected pick come from
 	// (collegeLevel/declare.ts).
-	scoutValues?: Map<number, number>,
+	scoutValues: Map<number, number> | undefined,
 	// With a college level: each one's ovr growth to his draft (ovrGainToDraft).
-	gainsToDraft?: Map<number, number>,
-	// The yearly view (Global Settings): everyone's full detail, and with a
-	// college level, the coming draft's projected picks on the board.
-	detail?: {
+	gainsToDraft: Map<number, number> | undefined,
+	// With a college level, the coming draft's projected picks on the board.
+	detail: {
 		collegeLevel: boolean;
 		picks: Map<number, number>;
 	},
 ) => {
 	const playersAllFiltered = playersAll.filter((p) => p.draft.year === season);
 	const schools = new Map(playersAllFiltered.map((p) => [p.pid, schoolOf(p)]));
-	const statsSeason = detail?.collegeLevel
+	const statsSeason = detail.collegeLevel
 		? statsSeasonOf(playersAllFiltered)
 		: undefined;
-	const details = detail
-		? new Map(playersAllFiltered.map((p) => [p.pid, detailOf(p, statsSeason)]))
-		: undefined;
+	const details = new Map(
+		playersAllFiltered.map((p) => [p.pid, detailOf(p, statsSeason)]),
+	);
 	const players = await player.formatAll(playersAllFiltered, {
 		// imgURL so the table knows who is still on a photo rather than a face -
 		// those are the rows that get the face-editor button.
@@ -200,19 +197,15 @@ const getSeason = async (
 				rank: i + 1,
 				school: schools.get(pa.pid),
 				draftChance: draftChances.get(pa.pid),
-				...(detail
-					? {
-							hgt: pa.hgt,
-							weight: pa.weight,
-							born: pa.born,
-							college: pa.college,
-							ratingValues: RATINGS.map((rating) => (ratings as any)[rating]),
-							pick: detail.picks.has(pa.pid)
-								? Math.round(detail.picks.get(pa.pid)!)
-								: undefined,
-							...details!.get(pa.pid),
-						}
-					: {}),
+				hgt: pa.hgt,
+				weight: pa.weight,
+				born: pa.born,
+				college: pa.college,
+				ratingValues: RATINGS.map((rating) => (ratings as any)[rating]),
+				pick: detail.picks.has(pa.pid)
+					? Math.round(detail.picks.get(pa.pid)!)
+					: undefined,
+				...details.get(pa.pid)!,
 			};
 		}),
 	);
@@ -233,13 +226,8 @@ export default defineView({
 			updateEvents.has("firstRun") ||
 			updateEvents.has("playerMovement") ||
 			updateEvents.has("newPhase") ||
-			updateEvents.has("options") ||
 			prevInputs?.focusSeason !== focusSeason
 		) {
-			// Global Settings: one class at a time with every prospect's full
-			// detail (Alex, 2026-12-08), else the classes side by side.
-			const detailed = !!(await getMetaAttribute("options"))
-				?.draftScoutingDetailed;
 			const fantasyDraft = g.get("phase") === PHASE.FANTASY_DRAFT;
 
 			// In fantasy draft, use temp tid
@@ -309,40 +297,34 @@ export default defineView({
 				draftYears.push(season);
 			}
 
-			// The yearly view: only the class picked in its dropdown.
-			const shownSeason =
+			// One class at a time, picked in the year dropdown, with every
+			// prospect's full detail (Alex, 2026-12-08).
+			const season =
 				focusSeason !== undefined && draftYears.includes(focusSeason)
 					? focusSeason
 					: firstSeason;
-			const seasons: Awaited<ReturnType<typeof getSeason>>[] = [];
-			for (const season of detailed ? [shownSeason] : draftYears) {
-				seasons.push(
-					await getSeason(
-						listed,
-						season,
-						draftChances,
-						scoutValues,
-						gainsToDraft,
-						detailed
-							? {
-									collegeLevel,
-									// (The board is the coming draft's: a later class's
-									// underclassmen are on it with long odds.)
-									picks: season === picksSeason ? picks : new Map(),
-								}
-							: undefined,
-					),
-				);
-			}
+			const { players: classPlayers, statsSeason } = await getSeason(
+				listed,
+				season,
+				draftChances,
+				scoutValues,
+				gainsToDraft,
+				{
+					collegeLevel,
+					// (The board is the coming draft's: a later class's
+					// underclassmen are on it with long odds.)
+					picks: season === picksSeason ? picks : new Map(),
+				},
+			);
 
 			return {
 				collegeLevel,
-				detailed,
 				draftYears,
 				fantasyDraft,
-				focusSeason,
+				players: classPlayers,
 				ratingKeys: RATINGS,
-				seasons,
+				season,
+				statsSeason,
 			};
 		}
 	},

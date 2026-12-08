@@ -6510,7 +6510,6 @@ const updateOptions = async (
 		{
 			units: options.units,
 			fullNames: options.fullNames,
-			draftScoutingDetailed: options.draftScoutingDetailed,
 			phaseChangeRedirects: options.phaseChangeRedirects,
 			recapMaxPlayers: coerceRecapCap(
 				options.recapMaxPlayers,

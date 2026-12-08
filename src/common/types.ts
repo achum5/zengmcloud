@@ -2136,9 +2136,6 @@ export type Option = {
 };
 
 export type Options = {
-	// Draft Scouting as one class at a time (a year dropdown) with every
-	// prospect's full detail, instead of the classes side by side.
-	draftScoutingDetailed?: boolean;
 	fullNames?: boolean;
 	phaseChangeRedirects: Phase[];
 	// Seconds before the room's scheduled auto sim during which a device that is

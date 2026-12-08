@@ -18,9 +18,9 @@ import { CountryFlag } from "../../components/CountryFlag.tsx";
 import { Stars } from "../../components/CollegeNil.tsx";
 import type { Col, SuperCol } from "../../../common/types.ts";
 
-type Prospect = View<"draftScouting">["seasons"][0]["players"][number];
+type Prospect = View<"draftScouting">["players"][number];
 
-// The yearly view's college stat columns (per game, his season at school).
+// The college stat columns (per game, his season at school).
 const STATS = [
 	"gp",
 	"min",
@@ -40,10 +40,8 @@ const STATS = [
 const DraftClass = ({
 	challengeNoRatings,
 	collegeLevel,
-	detailed,
 	fantasyDraft,
 	godMode,
-	offset,
 	players,
 	ratingKeys,
 	season,
@@ -51,162 +49,27 @@ const DraftClass = ({
 }: {
 	challengeNoRatings: boolean;
 	collegeLevel: boolean;
-	// Global Settings: one class with every prospect's full detail.
-	detailed?: boolean;
 	fantasyDraft: boolean;
 	godMode: boolean;
-	offset: number;
 	players: Prospect[];
-	ratingKeys?: readonly string[];
+	ratingKeys: readonly string[];
 	season: number;
 	statsSeason?: number;
 }) => {
 	const [showImportForm, setShowImportForm] = useState(false);
 	const [status, setStatus] = useState<"exporting" | "loading" | undefined>();
 
-	// The coming draft's college underclassmen: each one's chance of being
-	// in it.
-	const showChance = players.some((p) => p.draftChance !== undefined);
-	const cols = getCols(
-		collegeLevel
-			? [
-					"#",
-					"Name",
-					"Pos",
-					"College",
-					...(showChance ? ["%"] : []),
-					"Age",
-					"Ovr",
-					"Pot",
-				]
-			: ["#", "Name", "Pos", "Age", "Ovr", "Pot"],
-		{
-			"%": {
-				title: "Draft",
-				desc: "Chance he leaves school for this draft",
-			},
-			...(collegeLevel
-				? {
-						Ovr: {
-							desc: "Overall rating now (projected on draft day)",
-						},
-					}
-				: {}),
-		},
-	);
-
-	const rows: DataTableRow<"player">[] = players.map((p) => {
-		const wrappedName = wrappedPlayerNameLabels({
-			pid: p.pid,
-			collegeSideLink: collegeLevel,
-			season,
-			skills: p.skills,
-			defaultWatch: p.watch,
-			firstName: p.firstNameShort,
-			firstNameShort: p.firstNameShort,
-			lastName: p.lastName,
-		});
-
-		return {
-			key: p.pid,
-			metadata: {
-				type: "player",
-				pid: p.pid,
-				season,
-				playoffs: "regularSeason",
-			},
-			data: [
-				p.rank,
-				{
-					...wrappedName,
-					value: (
-						<div className="d-flex align-items-center">
-							<div className="flex-grow-1">{wrappedName.value}</div>
-							{/* A prospect still on a photo is the one you'd want to convert
-							    to a face, so that's the only row that gets a button. */}
-							{p.imgURL ? (
-								<PlayerFaceEditButton
-									firstName={p.firstName}
-									lastName={p.lastName}
-									pid={p.pid}
-									season={season}
-								/>
-							) : null}
-						</div>
-					),
-				},
-				p.pos,
-				...(collegeLevel
-					? [
-							p.school
-								? {
-										value: (
-											<a
-												href={helpers.leagueUrl([
-													"roster",
-													`${p.school.abbrev}_${p.school.tid}`,
-												])}
-												title={p.school.region}
-											>
-												{p.school.abbrev}
-											</a>
-										),
-										sortValue: p.school.abbrev,
-										searchValue: `${p.school.abbrev} ${p.school.region}`,
-									}
-								: null,
-							...(showChance
-								? [
-										p.draftChance === undefined
-											? null
-											: {
-													value: `${draftPct(p.draftChance)}%`,
-													sortValue: p.draftChance,
-												},
-									]
-								: []),
-						]
-					: []),
-				p.age,
-				challengeNoRatings
-					? null
-					: p.ovrDraft === undefined
-						? p.ovr
-						: {
-								// His ovr projected to the draft (college), as a pro
-								// league lists a class at its draft's ratings so the
-								// classes compare, with today's under it (Alex,
-								// 2026-12-08), so the column stays as narrow as a
-								// number and Pot stays on a phone's screen.
-								value: (
-									<div className="lh-sm">
-										{p.ovrDraft}
-										<div className="small text-body-secondary">({p.ovr})</div>
-									</div>
-								),
-								sortValue: p.ovrDraft,
-								searchValue: p.ovrDraft,
-							},
-				!challengeNoRatings ? p.pot : null,
-			],
-		};
+	const table = classTable({
+		challengeNoRatings,
+		collegeLevel,
+		players,
+		ratingKeys,
+		season,
+		statsSeason,
 	});
-
-	const table = detailed
-		? detailedTable({
-				challengeNoRatings,
-				collegeLevel,
-				players,
-				ratingKeys: ratingKeys ?? [],
-				season,
-				statsSeason,
-			})
-		: undefined;
 
 	return (
 		<>
-			{detailed ? null : <h2>{season}</h2>}
-
 			{fantasyDraft ? (
 				<div className="mb-3 text-warning">
 					You cannot import/export future draft classes during a fantasy draft
@@ -318,32 +181,22 @@ const DraftClass = ({
 				</div>
 			) : null}
 
-			{table ? (
-				<DataTable
-					cols={table.cols}
-					defaultSort={[0, "asc"]}
-					defaultStickyCols={2}
-					name={`DraftScoutingYear:${collegeLevel ? "college" : "pro"}`}
-					pagination
-					rows={table.rows}
-					superCols={table.superCols}
-				/>
-			) : (
-				<DataTable
-					cols={cols}
-					defaultSort={[0, "asc"]}
-					fluid
-					name={`DraftScouting:${offset}`}
-					rows={rows}
-				/>
-			)}
+			<DataTable
+				cols={table.cols}
+				defaultSort={[0, "asc"]}
+				defaultStickyCols={2}
+				name={`DraftScoutingYear:${collegeLevel ? "college" : "pro"}`}
+				pagination
+				rows={table.rows}
+				superCols={table.superCols}
+			/>
 		</>
 	);
 };
 
-// The yearly view's table: bio, school, draft, every rating and his college
-// stats, in groups.
-const detailedTable = ({
+// One class's table (Alex, 2026-12-08): bio, school, draft, every rating
+// and his college stats, in groups.
+const classTable = ({
 	challengeNoRatings,
 	collegeLevel,
 	players,
@@ -399,9 +252,11 @@ const detailedTable = ({
 			desc: "Projected pick on your scouts' board",
 			sortType: "number",
 		},
-		...(collegeLevel
-			? { Ovr: { desc: "Overall rating now (projected on draft day)" } }
-			: {}),
+		Ovr: {
+			desc: collegeLevel
+				? "Your scouts' projected ovr on draft day (now)"
+				: "Your scouts' projected ovr on draft day",
+		},
 	};
 	const cols = [
 		...getCols(bioCols, overrides),
@@ -452,7 +307,24 @@ const detailedTable = ({
 			},
 			data: [
 				p.rank,
-				wrappedName,
+				{
+					...wrappedName,
+					value: (
+						<div className="d-flex align-items-center">
+							<div className="flex-grow-1">{wrappedName.value}</div>
+							{/* A prospect still on a photo is the one you'd want to convert
+							    to a face, so that's the only row that gets a button. */}
+							{p.imgURL ? (
+								<PlayerFaceEditButton
+									firstName={p.firstName}
+									lastName={p.lastName}
+									pid={p.pid}
+									season={season}
+								/>
+							) : null}
+						</div>
+					),
+				},
 				p.pos,
 				p.age,
 				wrappedHeight(p.hgt!),

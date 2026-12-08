@@ -28,11 +28,14 @@ afterAll(() => {
 	Math.random = realRandom;
 });
 
-const view = async () =>
-	(await (draftScouting as any).load({
-		updateEvents: new Set(["firstRun"]),
-	})) as {
-		seasons: {
+// Every class, a load each (the page shows one class at a time).
+const view = async () => {
+	const load = async (focusSeason?: number) =>
+		(await (draftScouting as any).load({
+			updateEvents: new Set(["firstRun"]),
+			inputs: { focusSeason },
+		})) as {
+			draftYears: number[];
 			season: number;
 			players: {
 				pid: number;
@@ -43,8 +46,14 @@ const view = async () =>
 				age: number;
 				school?: { region: string };
 			}[];
-		}[];
-	};
+		};
+	const first = await load();
+	const seasons = [first];
+	for (const year of first.draftYears.slice(1)) {
+		seasons.push(await load(year));
+	}
+	return { seasons };
+};
 
 const show = async (label: string) => {
 	const { seasons } = await view();

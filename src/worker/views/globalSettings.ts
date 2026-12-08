@@ -71,7 +71,6 @@ export default defineView({
 				tradingCards: options.tradingCards !== false,
 				units: options.units,
 				fullNames: !!options.fullNames,
-				draftScoutingDetailed: !!options.draftScoutingDetailed,
 				phaseChangeRedirects: options.phaseChangeRedirects,
 				ownGameSimCutoffSeconds: options.ownGameSimCutoffSeconds,
 				recapMaxPlayers: options.recapMaxPlayers,
