@@ -3539,6 +3539,8 @@ export const settings: Setting[] = (
 						onCollegeSeasonsChange={handleChangeRaw(
 							"collegeSaveReplaysSeasons",
 						)}
+						prospectsValue={state.collegeSaveReplaysProspects}
+						onProspectsChange={handleChangeRaw("collegeSaveReplaysProspects")}
 						nationalName={state.collegeTourneyName}
 						secondName={state.collegeSecondTourneyName}
 					/>
@@ -3548,6 +3550,7 @@ export const settings: Setting[] = (
 				"collegeSaveReplaysTids",
 				"saveReplaysSeasons",
 				"collegeSaveReplaysSeasons",
+				"collegeSaveReplaysProspects",
 			],
 			validator: (value) => {
 				if (!Array.isArray(value)) {
@@ -3589,6 +3592,18 @@ export const settings: Setting[] = (
 			hidden: true,
 			stringify: replaySeasonsTextOf,
 			parse: replaySeasonsOf,
+		},
+		{
+			category: "General",
+			key: "collegeSaveReplaysProspects",
+			name: "Auto-Save Replays Top Prospects",
+			type: "int",
+			hidden: true,
+			validator: (value) => {
+				if (!Number.isInteger(value) || value < 1) {
+					throw new Error("Top prospects should be a whole number");
+				}
+			},
 		},
 		{
 			category: "General",

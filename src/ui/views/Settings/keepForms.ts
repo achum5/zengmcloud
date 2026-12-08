@@ -9,6 +9,18 @@ import type { SaveOldBoxScores } from "../../../common/types.ts";
 export type BoxScoresForm = {
 	picks: Record<string, "all" | "your">;
 	seasons: Record<string, string>;
+	// Top prospects' games (picks.topProspects): how many.
+	topProspects: string;
+};
+
+export const DEFAULT_TOP_PROSPECTS = 10;
+
+export const parseTopProspects = (text: string) => {
+	const value = Number(text.trim());
+	if (!Number.isInteger(value) || value < 1) {
+		throw new Error(`Top "${text}" prospects - should be a whole number`);
+	}
+	return value;
 };
 
 const KIND_KEYS = [
@@ -64,7 +76,14 @@ export const boxScoresFormOf = (value: SaveOldBoxScores): BoxScoresForm => {
 	for (const tid of value.tids ?? []) {
 		picks[String(tid)] = "all";
 	}
-	return { picks, seasons };
+	if (value.topProspects !== undefined) {
+		picks.topProspects = "all";
+	}
+	return {
+		picks,
+		seasons,
+		topProspects: String(value.topProspects ?? DEFAULT_TOP_PROSPECTS),
+	};
 };
 
 export const saveOldBoxScoresOf = (form: BoxScoresForm): SaveOldBoxScores => {
@@ -78,7 +97,9 @@ export const saveOldBoxScoresOf = (form: BoxScoresForm): SaveOldBoxScores => {
 			out.pastSeasons = past ?? "all";
 			continue;
 		}
-		if ((KIND_KEYS as readonly string[]).includes(id)) {
+		if (id === "topProspects") {
+			out.topProspects = parseTopProspects(form.topProspects);
+		} else if ((KIND_KEYS as readonly string[]).includes(id)) {
 			// (allStar has no "your")
 			(out as any)[id] = id === "allStar" ? "all" : who;
 		} else {

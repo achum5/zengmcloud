@@ -219,6 +219,7 @@ const gameAttributeKeys = [
 	"collegeSaveReplaysTids",
 	"saveReplaysSeasons",
 	"collegeSaveReplaysSeasons",
+	"collegeSaveReplaysProspects",
 	"currencyFormat",
 	"overtimeLength",
 	"overtimeLengthPlayoffs",
@@ -238,12 +239,16 @@ type GameAttributeKey = (typeof gameAttributeKeys)[number];
 
 export type NewLeagueSettings = Omit<
 	Pick<GameAttributesLeague, GameAttributeKey>,
-	"collegeSaveOldBoxScores" | "saveReplaysSeasons" | "collegeSaveReplaysSeasons"
+	| "collegeSaveOldBoxScores"
+	| "saveReplaysSeasons"
+	| "collegeSaveReplaysSeasons"
+	| "collegeSaveReplaysProspects"
 > & {
 	// (Filled in where a league has none: keepOldGames.ts.)
 	collegeSaveOldBoxScores: SaveOldBoxScores;
 	saveReplaysSeasons: Record<string, number>;
 	collegeSaveReplaysSeasons: Record<string, number>;
+	collegeSaveReplaysProspects: number;
 	repeatSeason:
 		| NonNullable<GameAttributesLeague["repeatSeason"]>["type"]
 		| "disabled";
@@ -297,6 +302,8 @@ export const getSettingsFromGameAttributes = (
 		saveReplaysSeasons: getGameAttribute("saveReplaysSeasons") ?? {},
 		collegeSaveReplaysSeasons:
 			getGameAttribute("collegeSaveReplaysSeasons") ?? {},
+		collegeSaveReplaysProspects:
+			getGameAttribute("collegeSaveReplaysProspects") ?? 10,
 		repeatSeason: getGameAttribute("repeatSeason")?.type ?? "disabled",
 		realDraftRatings:
 			getGameAttribute("realDraftRatings") ?? DEFAULT_REAL_DRAFT_RATINGS,

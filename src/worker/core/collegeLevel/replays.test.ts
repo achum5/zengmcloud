@@ -5,6 +5,7 @@ import { schoolTid } from "../../../common/college.ts";
 import {
 	COLLEGE_SAVE_REPLAYS_DRAMATIC,
 	COLLEGE_SAVE_REPLAYS_NATIONAL,
+	COLLEGE_SAVE_REPLAYS_PROSPECTS,
 	PLAYER,
 } from "../../../common/constants.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
@@ -13,6 +14,7 @@ import { g } from "../../util/index.ts";
 import { player } from "../index.ts";
 import { simCollegeGames } from "./sim.ts";
 import { collegeReplayKept, collegeReplayPlays } from "./replays.ts";
+import { clearProspectRanks, prospectSchoolRanks } from "./prospects.ts";
 
 const setUp = async () => {
 	resetG();
@@ -92,4 +94,32 @@ test("feats & game winners: every game played with its plays, kept only if it ea
 	assert.isTrue(collegeReplayKept(rules, game, { feats: 1, clutchPlays: 0 }));
 	assert.isTrue(collegeReplayKept(rules, game, { feats: 0, clutchPlays: 1 }));
 	assert.isFalse(collegeReplayPlays(new Set(), game));
+});
+
+// Top prospects' games: the schools of the best players on the scouts'
+// board get a replay, and every game is stamped with its rank when they're
+// kept.
+test("college games auto-save replays for top prospects' schools", async () => {
+	await setUp();
+	clearProspectRanks();
+	// (College players on the draft board: the college level feeds it.)
+	g.setWithoutSavingToDB("collegeLevel", true);
+	g.setWithoutSavingToDB("collegeDraftFrom", g.get("season"));
+	g.setWithoutSavingToDB("collegeSaveReplaysTids", [
+		COLLEGE_SAVE_REPLAYS_PROSPECTS,
+	]);
+	g.setWithoutSavingToDB("collegeSaveReplaysProspects", 1);
+	const ranks = await prospectSchoolRanks(1);
+	const best = [...ranks.entries()].find(([, rank]) => rank === 1)![0];
+	const others = [0, 1, 2, 3, 4, 5]
+		.map((sid) => schoolTid(sid))
+		.filter((tid) => tid !== best);
+	await simCollegeGames([
+		{ gid: 1, day: 1, homeTid: best, awayTid: others[0]!, kind: "reg" },
+		{ gid: 2, day: 1, homeTid: others[1]!, awayTid: others[2]!, kind: "reg" },
+	]);
+	assert.isDefined(await idb.cache.liveGamePlayByPlay.get(1));
+	assert.isUndefined(await idb.cache.liveGamePlayByPlay.get(2));
+	assert.equal(((await idb.cache.games.get(1)) as any).prospectRank, 1);
+	assert.isAbove(((await idb.cache.games.get(2)) as any).prospectRank, 1);
 });

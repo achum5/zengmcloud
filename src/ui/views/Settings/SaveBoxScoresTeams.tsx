@@ -6,6 +6,9 @@ import KeepGamesBox, {
 } from "./KeepGamesBox.tsx";
 import type { BoxScoresForm } from "./keepForms.ts";
 
+const PROSPECTS_TITLE =
+	"Games of the schools of the best prospects on the scouts' board (Draft Scouting), the week they're played.";
+
 const SEASONS_TITLE =
 	"Past seasons its box scores are kept. Blank: every season.";
 
@@ -156,6 +159,18 @@ const SaveBoxScoresTeams = ({
 					{ id: "event", label: "Events" },
 					{ id: "playerFeat", label: "Games with statistical feats" },
 					{ id: "clutchPlays", label: "Games with clutch plays" },
+					{
+						id: "topProspects",
+						label: "Top prospects' games",
+						title: PROSPECTS_TITLE,
+						count: {
+							before: "Top",
+							after: "prospects' games",
+							value: collegeValue.topProspects,
+							onChange: (topProspects) =>
+								onCollegeChange({ ...collegeValue, topProspects }),
+						},
+					},
 				]}
 				teams={schools.map(toOption)}
 				value={collegeValue}

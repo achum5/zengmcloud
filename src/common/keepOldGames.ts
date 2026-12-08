@@ -3,6 +3,7 @@ import {
 	COLLEGE_SAVE_REPLAYS_DRAMATIC,
 	COLLEGE_SAVE_REPLAYS_EVENTS,
 	COLLEGE_SAVE_REPLAYS_NATIONAL,
+	COLLEGE_SAVE_REPLAYS_PROSPECTS,
 	COLLEGE_SAVE_REPLAYS_SECOND,
 	KEEP_BOX_SCORES_YOUR_TEAM,
 	SAVE_REPLAYS_ALL_PLAYOFFS,
@@ -31,8 +32,14 @@ export type KeepGame = {
 	finals?: boolean;
 	clutchPlays?: string[];
 	kind?: CollegeGameKind;
+	prospectRank?: number;
 	teams: { tid: number; playerFeat?: boolean }[];
 };
+
+const isTopProspects = (game: KeepGame, top: number | undefined) =>
+	top !== undefined &&
+	game.prospectRank !== undefined &&
+	game.prospectRank <= top;
 
 // Is a game of gameSeason one of the past `past` seasons (this one always)?
 // No number: every season.
@@ -44,7 +51,7 @@ export const inPastSeasons = (
 
 type KindKey = Exclude<
 	keyof SaveOldBoxScores,
-	"pastSeasons" | "pastSeasonsType" | "tids" | "seasons"
+	"pastSeasons" | "pastSeasonsType" | "tids" | "seasons" | "topProspects"
 >;
 
 const hasFeat = (game: KeepGame, your: (tid: number) => boolean) =>
@@ -114,6 +121,14 @@ export const boxScoreKept = (
 		}
 	}
 
+	if (
+		level === "college" &&
+		isTopProspects(game, rules.topProspects) &&
+		inPastSeasons(game.season, now, seasons.topProspects)
+	) {
+		return true;
+	}
+
 	for (const tid of rules.tids ?? []) {
 		if (!inPastSeasons(game.season, now, seasons[String(tid)])) {
 			continue;
@@ -137,6 +152,8 @@ export const replayPicksOf = (
 	level: KeepLevel,
 	picks: ReadonlySet<number>,
 	game: KeepGame,
+	// (College: Auto-Save Replays' top prospects' count.)
+	prospectsTop?: number,
 ) => {
 	const out: number[] = [];
 	for (const t of game.teams) {
@@ -163,6 +180,7 @@ export const replayPicksOf = (
 					[COLLEGE_SAVE_REPLAYS_SECOND, game.kind === "nit"],
 					[COLLEGE_SAVE_REPLAYS_EVENTS, game.kind === "event"],
 					[COLLEGE_SAVE_REPLAYS_DRAMATIC, dramatic],
+					[COLLEGE_SAVE_REPLAYS_PROSPECTS, isTopProspects(game, prospectsTop)],
 				];
 	for (const [pick, matches] of kinds) {
 		if (matches && picks.has(pick)) {

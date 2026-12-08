@@ -48,7 +48,13 @@ import {
 	collegeReplayKept,
 	collegeReplayPlays,
 	collegeReplayRules,
+	type CollegeReplayRules,
 } from "./replays.ts";
+import {
+	gameProspectRank,
+	prospectSchoolRanks,
+	prospectsKept,
+} from "./prospects.ts";
 import type { FrozenRatings } from "../../../common/types.ts";
 import { getGameSpread } from "../../../common/getGameSpread.ts";
 import {
@@ -196,13 +202,15 @@ const collegeLeague = (
 		cut,
 		replayRules,
 		withReplay,
+		prospectRanks,
 		fenceDay,
 	}: {
 		season: number;
 		live: number | undefined;
 		cut: Map<number, RecapReel>;
-		replayRules: ReturnType<typeof collegeReplayRules>;
+		replayRules: CollegeReplayRules;
 		withReplay: Set<number>;
+		prospectRanks: ReadonlyMap<number, number> | undefined;
 		fenceDay: number | undefined;
 	},
 ): ResultsLeague => {
@@ -296,6 +304,14 @@ const collegeLeague = (
 					t.rank = rank;
 				}
 			}
+			// Its schools' best prospect's place, for Save Old Box Scores' and
+			// Auto-Save Replays' top prospects' games (prospects.ts).
+			if (prospectRanks) {
+				const rank = gameProspectRank(prospectRanks, scheduled);
+				if (rank !== undefined) {
+					collegeGame.prospectRank = rank;
+				}
+			}
 			// Auto-Save Replays' (replays.ts): its box score whole, as the
 			// watched game's. (Every line was checked for feats, slim box
 			// score or not: writePlayerStats, before this.)
@@ -360,7 +376,10 @@ export const simCollegeGames = async (
 
 	// The games Auto-Save Replays keeps (replays.ts), played with every
 	// play kept like the recap video's.
-	const replayRules = collegeReplayRules();
+	const replayRules = await collegeReplayRules(schedule[0]!.day);
+	const prospectRanks = prospectsKept()
+		? await prospectSchoolRanks(schedule[0]!.day)
+		: undefined;
 	const withReplay = new Set(
 		schedule
 			.filter((game) => collegeReplayPlays(replayRules, game))
@@ -470,6 +489,7 @@ export const simCollegeGames = async (
 		cut,
 		replayRules,
 		withReplay,
+		prospectRanks,
 		fenceDay,
 	});
 	// (Before the box scores, so each line's injury is in it.)

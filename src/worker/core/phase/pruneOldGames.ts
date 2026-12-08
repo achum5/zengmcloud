@@ -29,6 +29,7 @@ const rulesOf = (level: KeepLevel) => {
 			box: g.get("saveOldBoxScores"),
 			replayPicks: new Set(g.get("saveReplaysTids") ?? []),
 			replaySeasons: g.get("saveReplaysSeasons") ?? {},
+			prospectsTop: undefined,
 		};
 	}
 	return {
@@ -38,6 +39,7 @@ const rulesOf = (level: KeepLevel) => {
 		),
 		replayPicks: new Set(g.get("collegeSaveReplaysTids") ?? []),
 		replaySeasons: g.get("collegeSaveReplaysSeasons") ?? {},
+		prospectsTop: g.get("collegeSaveReplaysProspects") ?? 10,
 	};
 };
 
@@ -70,7 +72,7 @@ const yourTest = (level: KeepLevel) => {
 
 export const pruneOldGames = async (level: KeepLevel) => {
 	const now = g.get("season");
-	const { box, replayPicks, replaySeasons } = rulesOf(level);
+	const { box, replayPicks, replaySeasons, prospectsTop } = rulesOf(level);
 	const isYour = yourTest(level);
 
 	// Games in memory (a note added, a replay saved) on disk first, as the
@@ -96,7 +98,7 @@ export const pruneOldGames = async (level: KeepLevel) => {
 		if (
 			replayGids.has(game.gid) &&
 			replayFate(
-				replayPicksOf(level, replayPicks, game),
+				replayPicksOf(level, replayPicks, game, prospectsTop),
 				replaySeasons,
 				game.season,
 				now,
@@ -170,7 +172,7 @@ export const pruneOldGames = async (level: KeepLevel) => {
 			}
 			if (
 				replayFate(
-					replayPicksOf(level, replayPicks, game),
+					replayPicksOf(level, replayPicks, game, prospectsTop),
 					replaySeasons,
 					game.season,
 					now,

@@ -3,10 +3,12 @@ import {
 	COLLEGE_SAVE_REPLAYS_DRAMATIC,
 	COLLEGE_SAVE_REPLAYS_EVENTS,
 	COLLEGE_SAVE_REPLAYS_NATIONAL,
+	COLLEGE_SAVE_REPLAYS_PROSPECTS,
 	COLLEGE_SAVE_REPLAYS_SECOND,
 } from "../../../common/constants.ts";
 import type { CollegeGameKind } from "../../../common/collegeTypes.ts";
 import { g } from "../../util/index.ts";
+import { gameProspectRank, prospectSchoolRanks } from "./prospects.ts";
 
 // AUTO-SAVE REPLAYS for college games (League Settings, the college box
 // beside the pro one), as game/play.ts does for the pros' saveReplaysTids:
@@ -20,21 +22,46 @@ const KIND_RULE: Partial<Record<CollegeGameKind, number>> = {
 	event: COLLEGE_SAVE_REPLAYS_EVENTS,
 };
 
-export type CollegeReplayRules = ReadonlySet<number>;
+// The picks, and with top prospects' games picked, how many and each
+// school's best prospect's place (prospects.ts).
+export type CollegeReplayRules = ReadonlySet<number> & {
+	prospects?: { top: number; ranks: ReadonlyMap<number, number> };
+};
 
-export const collegeReplayRules = (): CollegeReplayRules =>
-	new Set(g.get("collegeSaveReplaysTids") ?? []);
+// (day: the college day played, for the prospects' week.)
+export const collegeReplayRules = async (
+	day: number,
+): Promise<CollegeReplayRules> => {
+	const rules: CollegeReplayRules = new Set(
+		g.get("collegeSaveReplaysTids") ?? [],
+	);
+	if (rules.has(COLLEGE_SAVE_REPLAYS_PROSPECTS)) {
+		rules.prospects = {
+			top: g.get("collegeSaveReplaysProspects") ?? 10,
+			ranks: await prospectSchoolRanks(day),
+		};
+	}
+	return rules;
+};
 
 type Game = { kind: CollegeGameKind; homeTid: number; awayTid: number };
 
-// Kept whatever happens in it: one of its schools is picked, or its kind.
+// Kept whatever happens in it: one of its schools is picked, or its kind,
+// or one of its schools has a top prospect.
 export const collegeReplayPicked = (rules: CollegeReplayRules, game: Game) => {
 	const kindRule = KIND_RULE[game.kind];
-	return (
+	if (
 		rules.has(game.homeTid) ||
 		rules.has(game.awayTid) ||
 		(kindRule !== undefined && rules.has(kindRule))
-	);
+	) {
+		return true;
+	}
+	if (rules.prospects) {
+		const rank = gameProspectRank(rules.prospects.ranks, game);
+		return rank !== undefined && rank <= rules.prospects.top;
+	}
+	return false;
 };
 
 // Played with every play kept: the picked games, and with feats & game

@@ -619,6 +619,9 @@ export type SaveOldBoxScores = {
 	event?: "your" | "all";
 	tids?: number[];
 	seasons?: Record<string, number>;
+	// College: the games of the schools of the top this many prospects
+	// (CollegeGame.prospectRank, collegeLevel/prospects.ts).
+	topProspects?: number;
 };
 
 export type Game = {
@@ -1731,6 +1734,9 @@ export type GameAttributesLeague = {
 	// its replays as long as their box scores (common/keepOldGames.ts).
 	saveReplaysSeasons?: Record<string, number>;
 	collegeSaveReplaysSeasons?: Record<string, number>;
+	// How many of the top prospects' schools' games COLLEGE_SAVE_REPLAYS_PROSPECTS
+	// saves.
+	collegeSaveReplaysProspects?: number;
 	// Comma-separated days the sim pauses before playing, optionally including
 	// "deadline". See common/simStopDays.ts.
 	simStopDays: string;

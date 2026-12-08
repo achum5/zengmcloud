@@ -49,3 +49,22 @@ test("seasons: blank for all, whole numbers only", () => {
 	assert.equal(replaySeasonsTextOf({ "3": 4 }), '{"3":"4"}');
 	assert.throws(() => replaySeasonsOf(JSON.stringify({ "3": "-1" })));
 });
+
+test("top prospects' games: how many, and only when checked", () => {
+	const form = boxScoresFormOf({
+		pastSeasons: 2,
+		pastSeasonsType: "all",
+		topProspects: 25,
+		seasons: { topProspects: 4 },
+	});
+	assert.equal(form.picks.topProspects, "all");
+	assert.equal(form.topProspects, "25");
+	assert.deepEqual(saveOldBoxScoresOf(form), {
+		pastSeasons: 2,
+		pastSeasonsType: "all",
+		topProspects: 25,
+		seasons: { topProspects: 4 },
+	});
+	assert.equal(boxScoresFormOf({ pastSeasons: 2 }).topProspects, "10");
+	assert.throws(() => saveOldBoxScoresOf({ ...form, topProspects: "0" }));
+});

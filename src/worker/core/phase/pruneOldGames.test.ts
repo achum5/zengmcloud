@@ -2,6 +2,7 @@ import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import {
 	COLLEGE_SAVE_REPLAYS_NATIONAL,
+	COLLEGE_SAVE_REPLAYS_PROSPECTS,
 	KEEP_BOX_SCORES_YOUR_TEAM,
 	SAVE_REPLAYS_ALL_PLAYOFFS,
 } from "../../../common/constants.ts";
@@ -76,6 +77,7 @@ type G = {
 	note?: boolean;
 	kind?: string;
 	feat?: boolean;
+	prospectRank?: number;
 };
 
 const put = async (games: G[], replays: number[]) => {
@@ -99,6 +101,7 @@ const put = async (games: G[], replays: number[]) => {
 			...(game.playoffs ? { playoffs: true } : {}),
 			...(game.note ? { note: "n", noteBool: 1 } : {}),
 			...(game.kind ? { kind: game.kind, day: 1 } : {}),
+			...(game.prospectRank ? { prospectRank: game.prospectRank } : {}),
 		} as any);
 	}
 	for (const gid of replays) {
@@ -235,6 +238,7 @@ test("college: schools and kinds for their own seasons", async () => {
 	});
 	g.setWithoutSavingToDB("collegeSaveReplaysTids", [
 		COLLEGE_SAVE_REPLAYS_NATIONAL,
+		COLLEGE_SAVE_REPLAYS_PROSPECTS,
 	]);
 	g.setWithoutSavingToDB("collegeSaveReplaysSeasons", {
 		[String(COLLEGE_SAVE_REPLAYS_NATIONAL)]: 2,
@@ -271,4 +275,67 @@ test("college: schools and kinds for their own seasons", async () => {
 	);
 	// The national tournament's replays: 2 seasons, box scores 5
 	assert.deepEqual([...replays], [cgid(2028, 2)]);
+});
+
+test("college: top prospects' games, box scores and replays", async () => {
+	g.setWithoutSavingToDB("collegeSaveOldBoxScores", {
+		pastSeasons: 0,
+		pastSeasonsType: "all",
+		topProspects: 5,
+		seasons: { topProspects: 3 },
+	});
+	g.setWithoutSavingToDB("collegeSaveReplaysTids", [
+		COLLEGE_SAVE_REPLAYS_PROSPECTS,
+	]);
+	g.setWithoutSavingToDB("collegeSaveReplaysProspects", 2);
+	const a = schoolTid(1);
+	const b = schoolTid(2);
+	await put(
+		[
+			// Top 5: kept 3 seasons
+			{
+				gid: cgid(2028, 1),
+				season: 2028,
+				tids: [a, b],
+				kind: "reg",
+				prospectRank: 4,
+			},
+			{
+				gid: cgid(2026, 1),
+				season: 2026,
+				tids: [a, b],
+				kind: "reg",
+				prospectRank: 1,
+			},
+			// Not top 5
+			{
+				gid: cgid(2028, 2),
+				season: 2028,
+				tids: [a, b],
+				kind: "reg",
+				prospectRank: 6,
+			},
+			{ gid: cgid(2029, 1), season: 2029, tids: [a, b], kind: "reg" },
+			// Top 2's replay (no seasons: with its box score)
+			{
+				gid: cgid(2029, 2),
+				season: 2029,
+				tids: [a, b],
+				kind: "reg",
+				prospectRank: 2,
+			},
+		],
+		[cgid(2028, 1), cgid(2029, 2)],
+	);
+	await pruneOldGames("college");
+	const { games, replays } = await left();
+	assert.deepEqual(
+		[...games].sort((x, y) => x - y),
+		[cgid(2028, 1), cgid(2029, 2)],
+	);
+	// 2028's was rank 4, not a top 2 replay: with its box score, kept
+	assert.deepEqual(
+		[...replays].sort((x, y) => x - y),
+		[cgid(2028, 1), cgid(2029, 2)],
+	);
 });

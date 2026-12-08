@@ -575,6 +575,11 @@ export type CollegeGame = Game & {
 	// asked of the fence again before it goes up (sync/simDayFence.ts
 	// fencedGamesIn). A college game's own day is on its own calendar.
 	fenceDay?: number;
+	// The place on the scouts' board (Draft Scouting's order, college
+	// players) of the best prospect of either school, the week it was
+	// played - kept when Save Old Box Scores or Auto-Save Replays keep top
+	// prospects' games (collegeLevel/prospects.ts).
+	prospectRank?: number;
 };
 
 // A college stat line IS A PRO STATS ROW on the player (p.stats, tid = his

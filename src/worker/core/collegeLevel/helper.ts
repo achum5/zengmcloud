@@ -237,7 +237,7 @@ export const sendAhead = async (
 	// (The nights' recap video's with every play kept - recapReels.ts - and
 	// Auto-Save Replays' - replays.ts.)
 	const reels = collegeReelPicks(games);
-	const replayRules = collegeReplayRules();
+	const replayRules = await collegeReplayRules(toSend[0]!.day);
 	const job: CollegeSimJob = {
 		id: nextId++,
 		injuryRate: g.get("injuryRate"),

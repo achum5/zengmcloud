@@ -583,6 +583,9 @@ export const COLLEGE_SAVE_REPLAYS_NATIONAL = -2;
 export const COLLEGE_SAVE_REPLAYS_SECOND = -3;
 export const COLLEGE_SAVE_REPLAYS_EVENTS = -4;
 export const COLLEGE_SAVE_REPLAYS_DRAMATIC = -5;
+// The games of the top collegeSaveReplaysProspects prospects' schools (the
+// scouts' board, collegeLevel/prospects.ts).
+export const COLLEGE_SAVE_REPLAYS_PROSPECTS = -6;
 
 export const COLLEGE_SAVE_REPLAYS_SENTINELS = [
 	COLLEGE_SAVE_REPLAYS_CONF_TOURNEYS,
@@ -590,6 +593,7 @@ export const COLLEGE_SAVE_REPLAYS_SENTINELS = [
 	COLLEGE_SAVE_REPLAYS_SECOND,
 	COLLEGE_SAVE_REPLAYS_EVENTS,
 	COLLEGE_SAVE_REPLAYS_DRAMATIC,
+	COLLEGE_SAVE_REPLAYS_PROSPECTS,
 ] as const;
 
 // A school's tid (common/college.ts SCHOOL_TID_OFFSET, not imported here to

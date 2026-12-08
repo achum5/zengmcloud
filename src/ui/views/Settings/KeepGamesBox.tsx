@@ -11,6 +11,14 @@ export type KeepOption = {
 	id: string;
 	label: string;
 	title?: string;
+	// A number in the row's label (Top [10] prospects' games): the label is
+	// split around it.
+	count?: {
+		before: string;
+		after: string;
+		value: string;
+		onChange: (value: string) => void;
+	};
 };
 
 // Picked: "all", or "your" for a kind kept only for the user's team (BBGM's
@@ -79,14 +87,39 @@ const KeepGamesBox = ({
 						checked={pick !== undefined}
 						onChange={() => onToggle(option.id)}
 					/>
-					<label
-						className="form-check-label"
-						htmlFor={inputId}
-						title={option.title}
-					>
-						{option.label}
-						{pick === "your" ? " (your team)" : null}
-					</label>
+					{option.count ? (
+						<>
+							<label
+								className="form-check-label"
+								htmlFor={inputId}
+								title={option.title}
+							>
+								{option.count.before}
+							</label>{" "}
+							<input
+								type="text"
+								inputMode="numeric"
+								className="form-control form-control-sm d-inline-block text-center px-1"
+								style={{ width: SEASONS_INPUT_WIDTH }}
+								aria-label={option.label}
+								disabled={disabled}
+								value={option.count.value}
+								onChange={(event) => option.count!.onChange(event.target.value)}
+							/>{" "}
+							<label className="form-check-label" htmlFor={inputId}>
+								{option.count.after}
+							</label>
+						</>
+					) : (
+						<label
+							className="form-check-label"
+							htmlFor={inputId}
+							title={option.title}
+						>
+							{option.label}
+							{pick === "your" ? " (your team)" : null}
+						</label>
+					)}
 				</div>
 				<input
 					type="text"

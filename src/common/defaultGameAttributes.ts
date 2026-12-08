@@ -853,6 +853,7 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	// Past seasons per pick of the two above (none: as long as the box score)
 	saveReplaysSeasons: {},
 	collegeSaveReplaysSeasons: {},
+	collegeSaveReplaysProspects: 10,
 	// Save Old Box Scores' college box; none: collegeBoxScoreSeasons
 	collegeSaveOldBoxScores: undefined,
 	// Days the sim pauses on, as a comma-separated list that may include the

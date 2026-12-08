@@ -3,6 +3,7 @@ import {
 	COLLEGE_SAVE_REPLAYS_DRAMATIC,
 	COLLEGE_SAVE_REPLAYS_EVENTS,
 	COLLEGE_SAVE_REPLAYS_NATIONAL,
+	COLLEGE_SAVE_REPLAYS_PROSPECTS,
 	COLLEGE_SAVE_REPLAYS_SECOND,
 	SAVE_REPLAYS_ALL_PLAYOFFS,
 	SAVE_REPLAYS_ALL_STAR,
@@ -18,6 +19,9 @@ import { replaySeasonsTexts } from "./keepForms.ts";
 const FEATS_TITLE =
 	"Any game with a statistical feat or a game winner/tyer. Slower sims: every game generates play-by-play to find out.";
 
+const PROSPECTS_TITLE =
+	"Games of the schools of the best prospects on the scouts' board (Draft Scouting), the week they're played.";
+
 const parseTids = (value: string) => {
 	try {
 		const parsed = JSON.parse(value);
@@ -29,7 +33,12 @@ const parseTids = (value: string) => {
 	}
 };
 
-type Option = { tid: number; label: string; title?: string };
+type Option = {
+	tid: number;
+	label: string;
+	title?: string;
+	count?: KeepOption["count"];
+};
 
 const SEASONS_TITLE =
 	"Past seasons its replays are kept, with their box scores. Blank: as long as the box score.";
@@ -72,6 +81,7 @@ const ReplaysBox = ({
 		id: String(option.tid),
 		label: option.label,
 		title: option.title,
+		count: option.count,
 	});
 
 	return (
@@ -120,6 +130,8 @@ const SaveReplaysTeams = ({
 	onSeasonsChange,
 	collegeSeasonsValue,
 	onCollegeSeasonsChange,
+	prospectsValue,
+	onProspectsChange,
 	nationalName,
 	secondName,
 }: {
@@ -132,6 +144,8 @@ const SaveReplaysTeams = ({
 	onSeasonsChange: (value: string) => void;
 	collegeSeasonsValue: string | undefined;
 	onCollegeSeasonsChange: (value: string) => void;
+	prospectsValue: string | undefined;
+	onProspectsChange: (value: string) => void;
 	nationalName: string | undefined;
 	secondName: string | undefined;
 }) => {
@@ -191,6 +205,17 @@ const SaveReplaysTeams = ({
 						tid: COLLEGE_SAVE_REPLAYS_DRAMATIC,
 						label: "Feats & game winners",
 						title: FEATS_TITLE,
+					},
+					{
+						tid: COLLEGE_SAVE_REPLAYS_PROSPECTS,
+						label: "Top prospects' games",
+						title: PROSPECTS_TITLE,
+						count: {
+							before: "Top",
+							after: "prospects' games",
+							value: prospectsValue ?? "10",
+							onChange: onProspectsChange,
+						},
 					},
 				]}
 				teams={schools}
