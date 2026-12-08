@@ -345,6 +345,22 @@ export const TIEBREAKERS = {
 	coinFlip: "Coin flip",
 };
 
+// The college level's conference standings (orderTeams with `college`):
+// conference record first, then ties broken as the real conferences break
+// them - the games between the tied schools, their records against the
+// schools above them from the top down (ties below taken together), overall
+// record, efficiency margin (the NET's part) and a coin flip. Not a setting.
+export const COLLEGE_TIEBREAKERS = {
+	headToHeadRecord: TIEBREAKERS.headToHeadRecord,
+	recordVsAbove: "Record vs. teams above",
+	overallRecord: "Overall record",
+	efficiencyMargin: "Efficiency margin",
+	coinFlip: TIEBREAKERS.coinFlip,
+};
+
+// Every tiebreaker's name, the pros' and the college level's.
+export const TIEBREAKER_NAMES = { ...TIEBREAKERS, ...COLLEGE_TIEBREAKERS };
+
 // This is only applied by default in hockey, but it's still used in all sports if "pts" are explicitly requested and there is no formula set
 export const DEFAULT_POINTS_FORMULA = "2*W+OTL+T";
 

@@ -3,11 +3,13 @@ import { getCollegeLine, schoolSeasonNow } from "./read.ts";
 import type { CollegeStay, School } from "../../../common/collegeTypes.ts";
 import type { Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
+import { PHASE } from "../../../common/constants.ts";
 import { g, helpers } from "../../util/index.ts";
 import { league } from "../index.ts";
 import { returningNilAsk } from "./nilMoney.ts";
 import {
 	boardRows,
+	draftBoardNow,
 	chanceAtOffer,
 	type DraftOdds,
 	rankBoard,
@@ -82,7 +84,11 @@ type Context = {
 	winPct: Map<number, number>;
 };
 
-const loadContext = async (players: Player[]): Promise<Context> => {
+// (`sids`: only those schools' records, for one school's roster.)
+const loadContext = async (
+	players: Player[],
+	sids?: Set<number>,
+): Promise<Context> => {
 	const season = g.get("season");
 	const ranked = [...players].sort((a, b) => b.value - a.value);
 	const pctByPid = new Map(ranked.map((p, i) => [p.pid, i / ranked.length]));
@@ -90,6 +96,9 @@ const loadContext = async (players: Player[]): Promise<Context> => {
 	const prestiges = schoolsList.map((s) => s.prestige).sort((a, b) => b - a);
 	const winPct = new Map<number, number>();
 	for (const s of schoolsList) {
+		if (sids && !sids.has(s.sid)) {
+			continue;
+		}
 		const row = await schoolSeasonNow(s.sid, season);
 		const gp = row ? row.won + row.lost : 0;
 		winPct.set(s.sid, gp > 0 ? row!.won / gp : 0.5);
@@ -542,4 +551,65 @@ export const resolveStayOrLeave = async () => {
 	}
 	await league.setGameAttributes({ collegeStayOpen: undefined });
 	return { declared, portal, asks };
+};
+
+// --- On the school roster ---------------------------------------------------------
+
+// Each player's odds as the school roster shows them all season (Alex,
+// 2026-12-08, in place of a Stay or Leave page before its time): his chance
+// to go pro (declare.ts, the board Draft Scouting shows), and his chance to
+// be back next season - not gone to the draft, not in the portal - at his
+// NIL ask, or once Stay or Leave is open, at what his school has done. None
+// once the portal is open (it's next season's roster then). A player who
+// can't be back (out of eligibility, his real class's draft) has no return.
+export const rosterStayOdds = async (players: Player[]) => {
+	const out = new Map<number, { draft?: number; back?: number }>();
+	const season = g.get("season");
+	if (
+		g.get("phase") > PHASE.DRAFT_LOTTERY ||
+		g.get("collegePortalRound") !== undefined ||
+		players.length === 0
+	) {
+		return out;
+	}
+	const board = await draftBoardNow();
+	const sids = new Set(players.map((p) => p.school?.sid ?? -1));
+	let ctx: Context | undefined;
+	for (const p of players) {
+		const draft =
+			board.draftSeason === season ? board.odds.get(p.pid)?.chance : undefined;
+		if (!isReturning(p, season)) {
+			out.set(p.pid, { draft });
+			continue;
+		}
+		const stay = p.stay?.season === season ? p.stay : undefined;
+		let back: number;
+		if (stay) {
+			back =
+				stay.answer === "yes"
+					? 1
+					: stay.walk || stay.answer === "no"
+						? 0
+						: willingAt(
+								stay,
+								stay.draft && stay.offer !== undefined ? stay.offer : stay.ask,
+							);
+		} else {
+			ctx ??= await loadContext(await allCollegePlayers(season), sids);
+			const { risk } = await riskFor(p, ctx);
+			// (willingAt at his ask.)
+			const atAsk = helpers.bound(1 - risk, 0.02, 0.98);
+			// (Before Stay or Leave he might go pro too; once it's open and he
+			// isn't, that's settled.)
+			back =
+				g.get("collegeStayOpen") === season
+					? atAsk
+					: (1 - (draft ?? 0)) * atAsk;
+		}
+		out.set(p.pid, {
+			draft: g.get("collegeStayOpen") === season ? (draft ?? 0) : draft,
+			back,
+		});
+	}
+	return out;
 };

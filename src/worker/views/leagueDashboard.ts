@@ -5,7 +5,6 @@ import {
 	collegeNilBudget as nilBudgetFor,
 	schoolTid,
 	schoolUrlPart,
-	orderConference,
 } from "../../common/college.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import { player, season, team } from "../core/index.ts";
@@ -22,8 +21,6 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { processEvents, schoolTeams } from "./news.ts";
 import type { School } from "../../common/collegeTypes.ts";
 import { nilBudgetOf } from "../core/collegeLevel/stay.ts";
-import { confTiebreak } from "../core/collegeLevel/confOrder.ts";
-import { getSchoolSeasons } from "../core/collegeLevel/read.ts";
 import {
 	collegeTourneyPageOfRow,
 	isCollegePlayoffRow,
@@ -43,6 +40,7 @@ import { bySport } from "../../common/sportFunctions.ts";
 import {
 	ORDER_TEAMS_SEASON_ATTRS,
 	ORDER_TEAMS_STATS,
+	confRecord,
 	orderTeams,
 } from "../util/orderTeams.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
@@ -182,40 +180,6 @@ const updatePayroll = async (
 	}
 };
 
-// A conference's schools in standings order (as the standings page and the
-// conference tournament's seeds: common/college.ts orderConference), each
-// with its games back.
-const orderSchools = async <
-	T extends {
-		tid: number;
-		region?: string;
-		seasonAttrs: {
-			won: number;
-			lost: number;
-			wonConf: number;
-			lostConf: number;
-		};
-	},
->(
-	teams: T[],
-) => {
-	const season = g.get("season");
-	const confSeeds = new Map(
-		(await getSchoolSeasons(season)).map((ss) => [ss.tid, ss.confSeed]),
-	);
-	const regionOf = new Map(teams.map((t) => [t.tid, t.region ?? ""]));
-	return orderConference(
-		teams.map((t) => ({
-			...t.seasonAttrs,
-			tid: t.tid,
-			confSeed: confSeeds.get(t.tid),
-			t,
-		})),
-		(sid) => regionOf.get(schoolTid(sid)) ?? "",
-		await confTiebreak(season),
-	).map(({ row, gb }) => ({ t: row.t, gb }));
-};
-
 const updateTeams = async (
 	{ updateEvents }: ViewArgs,
 	{ tid, school }: Dash,
@@ -243,11 +207,12 @@ const updateTeams = async (
 			football: ["Points", "Allowed", "PssYds", "RusYds"],
 			hockey: ["Goals", "Allowed"],
 		});
-		const liveShown = school ? undefined : await getLiveShown();
+		const liveShown = await getLiveShown();
 		const teams = await team.getFormattedAll({
 			attrs: ["tid", "region"],
 			seasonAttrs: [
 				...ORDER_TEAMS_SEASON_ATTRS,
+				...(school ? (["confSeed"] as const) : []),
 				"wonConf",
 				"lostConf",
 				"att",
@@ -277,17 +242,13 @@ const updateTeams = async (
 		const playoffsByConf = school
 			? collegeConfs().length
 			: await season.getPlayoffsByConf(g.get("season"));
-		const teamsRank = school
-			? (
-					await orderSchools(teams.filter((t) => t.seasonAttrs.cid === cid))
-				).map((row) => row.t)
-			: await orderTeams(
-					teams.filter(
-						(t) => playoffsByConf === false || t.seasonAttrs.cid === cid,
-					),
-					teams,
-					{ liveShown },
-				);
+		const teamsRank = await orderTeams(
+			teams.filter(
+				(t) => playoffsByConf === false || t.seasonAttrs.cid === cid,
+			),
+			teams,
+			{ liveShown, college: !!school },
+		);
 
 		for (const t2 of teamsRank) {
 			if (playoffsByConf === false || t2.seasonAttrs.cid === cid) {
@@ -754,11 +715,12 @@ const updateStandings = async (
 	{ tid, school }: Dash,
 ) => {
 	if (updateEvents.has("firstRun") || updateEvents.has("gameSim")) {
-		const liveShown = school ? undefined : await getLiveShown();
+		const liveShown = await getLiveShown();
 		const teams = await team.getFormattedAll({
 			attrs: ["tid", "region"],
 			seasonAttrs: [
 				...ORDER_TEAMS_SEASON_ATTRS,
+				...(school ? (["confSeed"] as const) : []),
 				"wonConf",
 				"lostConf",
 				"abbrev",
@@ -799,43 +761,35 @@ const updateStandings = async (
 		const pointsFormula = school ? "" : g.get("pointsFormula", "current");
 		const usePts = pointsFormula !== "";
 
-		let confOrAllTeams: ((typeof teams)[number] & {
-			rank: number;
-			gb: number;
-		})[];
-		if (school) {
-			// Conference record first, as college standings go.
-			confOrAllTeams = (
-				await orderSchools(teams.filter((t) => t.seasonAttrs.cid === cid))
-			).map(({ t, gb }, i) => ({ ...t, rank: i + 1, gb }));
-		} else {
-			confOrAllTeams = (
-				await orderTeams(
-					teams.filter((t) => !playoffsByConf || t.seasonAttrs.cid === cid),
-					teams,
-					{ liveShown },
-				)
-			).map((t) => ({
-				...t,
-				rank: 0,
-				gb: 0,
-			}));
+		let confOrAllTeams = (
+			await orderTeams(
+				teams.filter((t) => !playoffsByConf || t.seasonAttrs.cid === cid),
+				teams,
+				{ liveShown, college: !!school },
+			)
+		).map((t) => ({
+			...t,
+			rank: 0,
+			gb: 0,
+		}));
 
-			const gb = helpers.gbFromBest(
-				confOrAllTeams
-					.filter((t) => !playoffsByConf || t.seasonAttrs.cid === cid)
-					.map((t) => t.seasonAttrs),
-			);
-			let rank = 1;
-			for (const t of confOrAllTeams) {
-				if (!playoffsByConf || t.seasonAttrs.cid === cid) {
-					t.rank = rank;
-					if (!usePts) {
-						t.gb = gb(t.seasonAttrs);
-					}
-
-					rank += 1;
+		// (Schools: games back in conference play.)
+		const record = (t: (typeof teams)[number]) =>
+			school ? confRecord(t.seasonAttrs) : t.seasonAttrs;
+		const gb = helpers.gbFromBest(
+			confOrAllTeams
+				.filter((t) => !playoffsByConf || t.seasonAttrs.cid === cid)
+				.map(record),
+		);
+		let rank = 1;
+		for (const t of confOrAllTeams) {
+			if (!playoffsByConf || t.seasonAttrs.cid === cid) {
+				t.rank = rank;
+				if (!usePts) {
+					t.gb = gb(record(t));
 				}
+
+				rank += 1;
 			}
 		}
 
