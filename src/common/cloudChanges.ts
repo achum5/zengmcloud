@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1226,
+		date: "2026-12-08",
+		text: "College standings: each conference now has a place column, 1 to 16 in the SEC, and it's the seed that school gets in its conference tournament. Schools are ordered by conference record with the real tiebreakers (games against each other, then records against the teams at the top), and the Top 25 rank sits beside the school's name. Conference records start once league play does, around New Year's for most conferences.",
+	},
+	{
 		n: 1225,
 		date: "2026-12-08",
 		text: "Leagues with college: sons and brothers of past players show up in draft classes as often as they do without college again (only the overseas prospects were getting them), and a father is now always a player who went on to the draft, not someone whose career ended in college. Leagues with more draft rounds or forced retirement no longer get extra pro-level players out of college each season: the extra prospects are fringe players, as in a league without college.",

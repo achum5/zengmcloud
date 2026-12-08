@@ -408,11 +408,41 @@ export const collegeStandingsUrlParts = (
 		? ["standings", season, "college", `conf_${cid}`]
 		: ["standings", season, "college"]) as LeagueUrlParts;
 
-// A conference's schools in standings order: conference record first, as
-// college standings go (the college rule where BBGM's orderTeams has its
-// tiebreakers), each with its games back in conference play.
+// A conference's schools in standings order, the order its tournament is
+// seeded in (collegeLevel/postseason.ts makeConfTourney), each with its games
+// back in conference play. As the real conferences break ties: conference
+// win% (more conference wins first while schools have played different
+// numbers), then between the schools still tied their games against each
+// other, then their records against the schools above them in order from
+// the top (a tie further down taken together), then overall win%, the
+// rating (the NET's part: efficiency margin) and, the coin toss's part, the
+// name. A tie broken into smaller ones starts again from the games against
+// each other. Once a tournament is seeded, its seeds.
 const winPct = (won: number, lost: number) =>
 	won + lost > 0 ? won / (won + lost) : 0;
+export type ConfTiebreak = {
+	// Regular season games between two schools (by tid): [a won, a lost].
+	h2h?: (a: number, b: number) => readonly [number, number] | undefined;
+	// Higher is better.
+	rating?: (tid: number) => number | undefined;
+};
+const EPS = 1e-9;
+// Rows split into runs of equal `key` (higher first), in that order.
+const splitBy = <T>(rows: T[], key: (row: T) => number) => {
+	const keyed = rows
+		.map((row) => ({ row, k: key(row) }))
+		.sort((a, b) => b.k - a.k);
+	const out: T[][] = [];
+	let last = Infinity;
+	for (const { row, k } of keyed) {
+		if (out.length === 0 || last - k > EPS) {
+			out.push([]);
+		}
+		out.at(-1)!.push(row);
+		last = k;
+	}
+	return out;
+};
 export const orderConference = <
 	T extends {
 		won: number;
@@ -420,19 +450,94 @@ export const orderConference = <
 		wonConf: number;
 		lostConf: number;
 		tid: number;
+		confSeed?: number;
 	},
 >(
 	rows: T[],
 	regionOf: (sid: number) => string,
+	{ h2h, rating }: ConfTiebreak = {},
 ) => {
-	const sorted = [...rows].sort(
-		(a, b) =>
-			winPct(b.wonConf, b.lostConf) - winPct(a.wonConf, a.lostConf) ||
-			b.wonConf - a.wonConf ||
-			winPct(b.won, b.lost) - winPct(a.won, a.lost) ||
-			regionOf(sidOfTid(a.tid)).localeCompare(regionOf(sidOfTid(b.tid))),
+	let sorted: T[];
+	if (
+		rows.length > 0 &&
+		rows.every((row) => row.confSeed !== undefined) &&
+		new Set(rows.map((row) => row.confSeed)).size === rows.length
+	) {
+		sorted = [...rows].sort((a, b) => a.confSeed! - b.confSeed!);
+	} else {
+		const coarse = splitBy(rows, (row) =>
+			winPct(row.wonConf, row.lostConf),
+		).flatMap((group) => splitBy(group, (row) => row.wonConf));
+		// Record (as a win%) of `tid` against these schools, undefined with no
+		// games.
+		const recordVs = (tid: number, opps: readonly T[]) => {
+			let won = 0;
+			let lost = 0;
+			for (const opp of opps) {
+				const r = opp.tid === tid ? undefined : h2h?.(tid, opp.tid);
+				if (r) {
+					won += r[0];
+					lost += r[1];
+				}
+			}
+			return won + lost > 0 ? won / (won + lost) : undefined;
+		};
+		const last = (group: T[]) =>
+			[...group].sort(
+				(a, b) =>
+					winPct(b.won, b.lost) - winPct(a.won, a.lost) ||
+					(rating?.(b.tid) ?? 0) - (rating?.(a.tid) ?? 0) ||
+					regionOf(sidOfTid(a.tid)).localeCompare(regionOf(sidOfTid(b.tid))) ||
+					a.tid - b.tid,
+			);
+		// `above`: the schools placed above, best first; `below`: the ties
+		// below, still together.
+		const breakTie = (group: T[], above: T[], below: T[][]): T[] => {
+			if (group.length <= 1) {
+				return group;
+			}
+			const resolve = (parts: T[][]) => {
+				const out: T[] = [];
+				for (const [k, part] of parts.entries()) {
+					out.push(
+						...breakTie(
+							part,
+							[...above, ...out],
+							[...parts.slice(k + 1), ...below],
+						),
+					);
+				}
+				return out;
+			};
+			// Against each other, then against the schools above in order and
+			// the ties below (a step only counts once every school in the tie
+			// has played).
+			for (const opps of [group, ...above.map((row) => [row]), ...below]) {
+				const records = new Map(
+					group.map((row) => [row, recordVs(row.tid, opps)]),
+				);
+				if ([...records.values()].some((r) => r === undefined)) {
+					continue;
+				}
+				const parts = splitBy(group, (row) => records.get(row)!);
+				if (parts.length > 1) {
+					return resolve(parts);
+				}
+			}
+			return last(group);
+		};
+		sorted = [];
+		for (const [i, group] of coarse.entries()) {
+			sorted.push(...breakTie(group, [...sorted], coarse.slice(i + 1)));
+		}
+	}
+	const leader = sorted.reduce<T | undefined>(
+		(best, row) =>
+			!best || row.wonConf - row.lostConf > best.wonConf - best.lostConf
+				? row
+				: best,
+		undefined,
 	);
-	const leader = sorted[0];
 	return sorted.map((row) => ({
 		row,
 		gb: leader

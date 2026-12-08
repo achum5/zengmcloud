@@ -371,12 +371,14 @@ export const collegeAwardCandidates = async (
 	return candidates;
 };
 
-// The best conference record in each conference, and the best record in the
+// The best conference record in each conference (its tournament's top seed,
+// ties broken as the standings break them), and the best record in the
 // country.
 const bestRecords = (schoolSeasons: SchoolSeason[]) => {
 	const order = (rows: SchoolSeason[], conf: boolean) =>
 		rows.toSorted(
 			(a, b) =>
+				(conf ? (a.confSeed ?? 1000) - (b.confSeed ?? 1000) : 0) ||
 				(conf ? pct(b.wonConf, b.lostConf) - pct(a.wonConf, a.lostConf) : 0) ||
 				pct(b.won, b.lost) - pct(a.won, a.lost) ||
 				b.won - a.won ||
