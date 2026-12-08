@@ -26,6 +26,7 @@ import {
 	EFFORT_PER_WEEK,
 	fitFor,
 	getRecruits,
+	askAt,
 	interestIn,
 	interestParts,
 	type InterestPart,
@@ -196,6 +197,8 @@ export const schoolRecruiting = async (onlyPid?: number) => {
 			you: x.sid === userSid,
 		}));
 		const c = userSid === undefined ? undefined : rec.coached?.[userSid];
+		// His ask of your school: what a program your size pays him.
+		const ask = ctx ? askAt(rec, ctx.prestige) : Math.round(rec.ask / 5) * 5;
 		const topWants = [...RECRUIT_WANTS]
 			.sort((a, b) => rec.wants[b] - rec.wants[a])
 			.slice(0, 2);
@@ -223,7 +226,7 @@ export const schoolRecruiting = async (onlyPid?: number) => {
 					[userSid]: {
 						...entry,
 						effort: entry.effort + perWeek * (decideWeek - wk),
-						offer: entry.offer ?? rec.ask,
+						offer: entry.offer ?? ask,
 					},
 				},
 			};
@@ -279,7 +282,7 @@ export const schoolRecruiting = async (onlyPid?: number) => {
 				// (A small ask rounds the same: each amount once.)
 				const amounts = [
 					...new Set(
-						[0.5, 0.75, 1, 1.25].map((x) => Math.round((rec.ask * x) / 5) * 5),
+						[0.5, 0.75, 1, 1.25].map((x) => Math.round((ask * x) / 5) * 5),
 					),
 				];
 				offerOdds = amounts.map((nil) => {
@@ -339,7 +342,7 @@ export const schoolRecruiting = async (onlyPid?: number) => {
 			rank: rec.rank,
 			stars: rec.stars,
 			wants: topWants.map((key) => WANT_LABELS[key]),
-			ask: Math.round(rec.ask / 5) * 5,
+			ask,
 			mood,
 			offerOdds,
 			// Your place among the schools after him (1 = leading).

@@ -21,7 +21,9 @@ import { collegeLevelOn } from "../core/collegeLevel/season.ts";
 import { collegeLevelPlayers } from "../core/collegeLevel/players.ts";
 import { collegeCarouselState } from "../util/collegeCarouselState.ts";
 import {
+	bottomSchools,
 	coachMoveError,
+	firstPick,
 	lastCoachedSid,
 } from "../core/collegeLevel/carousel.ts";
 
@@ -177,7 +179,8 @@ const newSchool = async <
 	// fired, the schools that would still hire you; with offers, your school
 	// first, then the offers. Otherwise every school, to follow or to coach
 	// (Alex 12-08: Coach and Follow switched here any time): a coach with a
-	// school coaches another only in God Mode (carousel.ts coachMoveError).
+	// school coaches another only on an offer or in God Mode, one with none
+	// only the worst few (carousel.ts coachMoveError).
 	const state = collegeCarouselState();
 	const offers = new Set(
 		(g.get("collegeCarousel")?.offers ?? []).map((sid) => schoolTid(sid)),
@@ -197,17 +200,26 @@ const newSchool = async <
 		}
 	}
 	// The schools Coach takes: no one else's, and as the carousel allows.
-	const coachTids =
-		state !== undefined
-			? []
-			: list
-					.filter(
-						(t) =>
-							t.tid !== userTid &&
-							!coached.has(t.tid) &&
-							coachMoveError(sidOfTid(t.tid)) === undefined,
-					)
-					.map((t) => t.tid);
+	const coachTids: number[] = [];
+	if (state === undefined) {
+		const bottom = await bottomSchools();
+		for (const t of list) {
+			if (
+				t.tid !== userTid &&
+				!coached.has(t.tid) &&
+				(await coachMoveError(sidOfTid(t.tid), bottom)) === undefined
+			) {
+				coachTids.push(t.tid);
+			}
+		}
+	}
+	// With no school and no God Mode, the few that would hire him (BBGM's 5
+	// worst), listed first.
+	const hiring =
+		userTid === undefined &&
+		state === undefined &&
+		!g.get("godMode") &&
+		!firstPick();
 	const teams = list.map((t) => {
 		const ss = schoolSeasons.get(t.tid);
 		return {
@@ -242,6 +254,7 @@ const newSchool = async <
 		// (Schools someone else coaches: followed only.)
 		coachedTids: [...coached].filter((tid) => tid !== userTid),
 		coachTids,
+		hiringTids: hiring ? coachTids : [],
 		// Coaching no school after coaching one: his to go back to.
 		lastCoachedTid: (() => {
 			const sid = lastCoachedSid();
@@ -441,6 +454,7 @@ export default defineView({
 				followTid: undefined,
 				followed: false,
 				coachTids: [] as number[],
+				hiringTids: [] as number[],
 				lastCoachedTid: undefined as number | undefined,
 				coachedTids: [] as number[],
 				schoolUserTid: undefined,

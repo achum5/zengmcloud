@@ -1,5 +1,7 @@
 import { schoolSeasonNow } from "./read.ts";
-import { collegeNilBudget } from "../../../common/college.ts";
+import { baseNilBudget, moneyScale } from "./nilMoney.ts";
+
+export { baseNilBudget };
 import type {
 	AdGrade,
 	School,
@@ -26,7 +28,8 @@ const WEIGHTS = [0.2, 0.3, 0.5]; // oldest to newest
 const WINS_SCALE = 0.25;
 const POSTSEASON_SCALE = 4;
 // With the league's Budget on, he grades the books too, as a BBGM owner
-// does: this much profit over what a program its size makes is a grade of 1.
+// does: this much profit over what a program its size makes is a grade of 1
+// (at the default salary cap; the league's scales it).
 const MONEY_SCALE = 5000;
 
 // How far it went: making the national field and each round won there,
@@ -72,10 +75,7 @@ export const adMove = (s: Pick<School, "adGrades">) => {
 // The school's NIL budget for next season (thousands): what's committed to
 // returners, signees and transfers can't go past it.
 export const nilBudgetOf = (s: Pick<School, "prestige" | "adGrades">) =>
-	Math.round(
-		(collegeNilBudget(s.prestige, g.get("collegeNilScale")) * (1 + adMove(s))) /
-			10,
-	) * 10;
+	Math.round((baseNilBudget(s.prestige) * (1 + adMove(s))) / 10) * 10;
 
 // Grades every program on the season just played, once.
 export const gradeSeasons = async (season: number) => {
@@ -119,7 +119,7 @@ export const gradeSeasons = async (season: number) => {
 			grade: round3(
 				wins / WINS_SCALE +
 					postseason / POSTSEASON_SCALE +
-					(money ?? 0) / MONEY_SCALE,
+					(money ?? 0) / (MONEY_SCALE * moneyScale()),
 			),
 		};
 		if (money !== undefined) {

@@ -1,6 +1,6 @@
 export {
 	catchUpCollegeSeason,
-	collegeDayTick,
+	collegeDayEnd,
 	collegeGidsTonight,
 	collegeLevelOn,
 	collegeOffseasonTick,
@@ -8,6 +8,7 @@ export {
 	collegeSeasonEnd,
 	enableCollegeLevelNow,
 	finishCollegeRegularSeason,
+	playCollegeDay,
 	startCollegeSeason,
 } from "./season.ts";
 export { enableCollegeLevel } from "./setup.ts";
