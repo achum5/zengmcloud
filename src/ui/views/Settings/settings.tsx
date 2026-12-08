@@ -3543,6 +3543,8 @@ export const settings: Setting[] = (
 						onProspectsChange={handleChangeRaw("collegeSaveReplaysProspects")}
 						nationalName={state.collegeTourneyName}
 						secondName={state.collegeSecondTourneyName}
+						boxScores={state.saveOldBoxScores}
+						collegeBoxScores={state.collegeSaveOldBoxScores}
 					/>
 				);
 			},

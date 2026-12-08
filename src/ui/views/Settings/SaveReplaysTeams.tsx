@@ -14,7 +14,13 @@ import KeepGamesBox, {
 	type KeepOption,
 	useKeepTeams,
 } from "./KeepGamesBox.tsx";
-import { replaySeasonsTexts } from "./keepForms.ts";
+import { SCHOOL_TID_OFFSET } from "../../../common/college.ts";
+import { useLocal } from "../../util/local.ts";
+import {
+	type BoxScoresForm,
+	replaySeasonsTexts,
+	replaysMatchOf,
+} from "./keepForms.ts";
 
 const FEATS_TITLE =
 	"Any game with a statistical feat or a game winner/tyer. Slower sims: every game generates play-by-play to find out.";
@@ -40,6 +46,27 @@ type Option = {
 	count?: KeepOption["count"];
 };
 
+// What Match box scores does with the box score rows that have no replay
+// row of their own.
+const MATCH_TITLE_PRO =
+	"Copy the Save Old Box Scores picks and seasons here, once. All games: every team and the All-Star Game. Finals: all playoff games. Feats or clutch plays: Feats & game winners. Games with notes: no replays.";
+
+const MATCH_TITLE_COLLEGE =
+	"Copy the Save Old Box Scores picks and seasons here, once. All games: every school. Feats or clutch plays: Feats & game winners. Games with notes: no replays.";
+
+// Match box scores: the box score box to copy and how its rows map here.
+type Match = {
+	form: BoxScoresForm;
+	title: string;
+	// Box score kind key -> replay kind (sentinel).
+	kindIds: Record<string, number>;
+	// Every game: these kinds besides every team.
+	allKinds: number[];
+	yourIds: number[];
+	// College: Top prospects' count, copied with its row.
+	onProspects?: (value: string) => void;
+};
+
 const SEASONS_TITLE =
 	"Past seasons its replays are kept, with their box scores. Blank: as long as the box score.";
 
@@ -57,6 +84,7 @@ const ReplaysBox = ({
 	onChange,
 	seasonsValue,
 	onSeasonsChange,
+	match,
 }: {
 	disabled: boolean;
 	filter?: boolean;
@@ -68,6 +96,7 @@ const ReplaysBox = ({
 	onChange: (value: string) => void;
 	seasonsValue: string;
 	onSeasonsChange: (value: string) => void;
+	match?: Match;
 }) => {
 	const selected = parseTids(value);
 	const selectedSet = new Set(selected);
@@ -114,6 +143,31 @@ const ReplaysBox = ({
 			}
 			onClear={() => setTids([])}
 			clearDisabled={selected.length === 0}
+			action={
+				match ? (
+					<button
+						type="button"
+						className="btn btn-secondary btn-sm"
+						disabled={disabled}
+						title={match.title}
+						onClick={() => {
+							const out = replaysMatchOf(match.form, {
+								allIds: [...match.allKinds, ...teams.map((t) => t.tid)],
+								yourIds: match.yourIds,
+								kindIds: match.kindIds,
+								shownIds: new Set([...kinds, ...teams].map((x) => x.tid)),
+							});
+							setTids(out.tids);
+							onSeasonsChange(JSON.stringify(out.seasons));
+							if (match.onProspects && match.form.picks.topProspects) {
+								match.onProspects(match.form.topProspects);
+							}
+						}}
+					>
+						Match box scores
+					</button>
+				) : undefined
+			}
 		/>
 	);
 };
@@ -134,6 +188,8 @@ const SaveReplaysTeams = ({
 	onProspectsChange,
 	nationalName,
 	secondName,
+	boxScores,
+	collegeBoxScores,
 }: {
 	disabled: boolean;
 	value: string;
@@ -148,8 +204,12 @@ const SaveReplaysTeams = ({
 	onProspectsChange: (value: string) => void;
 	nationalName: string | undefined;
 	secondName: string | undefined;
+	// Save Old Box Scores' boxes, as the form has them now.
+	boxScores: BoxScoresForm;
+	collegeBoxScores: BoxScoresForm;
 }) => {
 	const { teams, schools, showCollege } = useKeepTeams();
+	const { userSid, userTids } = useLocal(["userSid", "userTids"]);
 
 	const proBox = (
 		<ReplaysBox
@@ -170,6 +230,19 @@ const SaveReplaysTeams = ({
 			onChange={onChange}
 			seasonsValue={seasonsValue ?? "{}"}
 			onSeasonsChange={onSeasonsChange}
+			match={{
+				form: boxScores,
+				title: MATCH_TITLE_PRO,
+				kindIds: {
+					playoffs: SAVE_REPLAYS_ALL_PLAYOFFS,
+					finals: SAVE_REPLAYS_ALL_PLAYOFFS,
+					playerFeat: SAVE_REPLAYS_DRAMATIC,
+					clutchPlays: SAVE_REPLAYS_DRAMATIC,
+					allStar: SAVE_REPLAYS_ALL_STAR,
+				},
+				allKinds: [SAVE_REPLAYS_ALL_STAR],
+				yourIds: userTids,
+			}}
 		/>
 	);
 
@@ -223,6 +296,22 @@ const SaveReplaysTeams = ({
 				onChange={onCollegeChange}
 				seasonsValue={collegeSeasonsValue ?? "{}"}
 				onSeasonsChange={onCollegeSeasonsChange}
+				match={{
+					form: collegeBoxScores,
+					title: MATCH_TITLE_COLLEGE,
+					kindIds: {
+						confTourney: COLLEGE_SAVE_REPLAYS_CONF_TOURNEYS,
+						ncaa: COLLEGE_SAVE_REPLAYS_NATIONAL,
+						nit: COLLEGE_SAVE_REPLAYS_SECOND,
+						event: COLLEGE_SAVE_REPLAYS_EVENTS,
+						playerFeat: COLLEGE_SAVE_REPLAYS_DRAMATIC,
+						clutchPlays: COLLEGE_SAVE_REPLAYS_DRAMATIC,
+						topProspects: COLLEGE_SAVE_REPLAYS_PROSPECTS,
+					},
+					allKinds: [],
+					yourIds: userSid === undefined ? [] : [SCHOOL_TID_OFFSET + userSid],
+					onProspects: onProspectsChange,
+				}}
 			/>
 		</KeepGamesBoxes>
 	);

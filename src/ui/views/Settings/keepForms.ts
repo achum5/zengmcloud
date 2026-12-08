@@ -157,3 +157,59 @@ export const replaySeasonsTexts = (text: string): Record<string, string> => {
 		return {};
 	}
 };
+
+// Auto-Save Replays' "Match box scores": the replay picks and seasons that
+// copy a Save Old Box Scores box, once (no link after). Each box row maps to
+// the replay rows that cover its games: "games" (All games) to every team
+// (allIds), "-1" (your team) to the user's team(s) now, a kind by kindIds, a
+// team to itself; a row with no replay match (Games with notes) to nothing.
+// A replay row fed by several box rows keeps the longest of their seasons
+// (blank, every season, the longest).
+export const replaysMatchOf = (
+	form: BoxScoresForm,
+	{
+		allIds,
+		yourIds,
+		kindIds,
+		shownIds,
+	}: {
+		allIds: number[];
+		yourIds: number[];
+		kindIds: Record<string, number>;
+		// The replay rows on the box (others are skipped).
+		shownIds: ReadonlySet<number>;
+	},
+) => {
+	// Past seasons by replay row (Infinity: every season).
+	const longest = new Map<number, number>();
+	for (const id of Object.keys(form.picks)) {
+		let past = Infinity;
+		try {
+			past = parseSeasonsText(form.seasons[id]) ?? Infinity;
+		} catch {}
+		let ids: number[];
+		if (id === "games") {
+			ids = allIds;
+		} else if (id === YOUR_TEAM) {
+			ids = yourIds;
+		} else if (Object.hasOwn(kindIds, id)) {
+			ids = [kindIds[id]!];
+		} else {
+			const tid = Number(id);
+			ids = Number.isInteger(tid) && tid >= 0 ? [tid] : [];
+		}
+		for (const replayId of ids) {
+			if (shownIds.has(replayId)) {
+				longest.set(replayId, Math.max(longest.get(replayId) ?? 0, past));
+			}
+		}
+	}
+	const tids = [...longest.keys()].sort((a, b) => a - b);
+	const seasons: Record<string, string> = {};
+	for (const [replayId, past] of longest) {
+		if (past !== Infinity) {
+			seasons[String(replayId)] = String(past);
+		}
+	}
+	return { tids, seasons };
+};

@@ -4,6 +4,7 @@ import {
 	boxScoresFormOf,
 	replaySeasonsOf,
 	replaySeasonsTextOf,
+	replaysMatchOf,
 	saveOldBoxScoresOf,
 } from "./keepForms.ts";
 
@@ -40,7 +41,11 @@ test("BBGM's past seasons for your team is the Your team's games row", () => {
 
 test("seasons: blank for all, whole numbers only", () => {
 	assert.throws(() =>
-		saveOldBoxScoresOf({ picks: { note: "all" }, seasons: { note: "x" } }),
+		saveOldBoxScoresOf({
+			picks: { note: "all" },
+			seasons: { note: "x" },
+			topProspects: "10",
+		}),
 	);
 	assert.deepEqual(
 		replaySeasonsOf(JSON.stringify({ "3": "4", "5": "", "-2": " 1 " })),
@@ -67,4 +72,33 @@ test("top prospects' games: how many, and only when checked", () => {
 	});
 	assert.equal(boxScoresFormOf({ pastSeasons: 2 }).topProspects, "10");
 	assert.throws(() => saveOldBoxScoresOf({ ...form, topProspects: "0" }));
+});
+
+test("Match box scores copies the box score picks to replay rows", () => {
+	const form = boxScoresFormOf({
+		pastSeasons: 2,
+		pastSeasonsType: "all",
+		note: "all",
+		playoffs: "all",
+		finals: "all",
+		playerFeat: "all",
+		tids: [-1, 4, 99],
+		seasons: { playoffs: 3, finals: 5, "-1": 1, "4": 6 },
+	});
+	const out = replaysMatchOf(form, {
+		allIds: [-2, 0, 1, 4],
+		yourIds: [1],
+		kindIds: { playoffs: -1, finals: -1, playerFeat: -3 },
+		shownIds: new Set([-1, -2, -3, 0, 1, 4]),
+	});
+	// Notes and teams not on the box have no row; All games feeds every team
+	// and the All-Star Game; the longest seasons win, blank (feats) the longest.
+	assert.deepEqual(out.tids, [-3, -2, -1, 0, 1, 4]);
+	assert.deepEqual(out.seasons, {
+		"-2": "2",
+		"-1": "5",
+		"0": "2",
+		"1": "2",
+		"4": "6",
+	});
 });

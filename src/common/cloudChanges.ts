@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1291,
+		date: "2026-12-08",
+		text: "League Settings, Auto-Save Replays: a Match box scores button (Pro and College) copies what Save Old Box Scores keeps, with the same seasons. All games checks every team, Finals checks all playoff games, statistical feats and clutch plays check Feats & game winners. Games with notes have no replays. It's a one-time copy, so changing box scores later doesn't change replays.",
+	},
+	{
 		n: 1290,
 		date: "2026-12-08",
 		text: "Draft Scouting now shows one draft class at a time, picked from a year dropdown, with much more on each prospect: height, weight and country, his school, conference, class and recruiting stars, his draft odds and projected pick (coming class), every rating, and his college stats this season (points, rebounds, assists, shooting, PER and more). The # and Name columns stay put when you scroll sideways on a phone. The Global Settings option for it is gone.",

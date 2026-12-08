@@ -43,6 +43,7 @@ const KeepGamesBox = ({
 	onSelectAll,
 	onClear,
 	clearDisabled,
+	action,
 }: {
 	disabled: boolean;
 	filter?: boolean;
@@ -59,6 +60,9 @@ const KeepGamesBox = ({
 	onSelectAll: () => void;
 	onClear: () => void;
 	clearDisabled: boolean;
+	// A button on the heading's line, or beside Clear without one
+	// (Auto-Save Replays' Match box scores).
+	action?: ReactNode;
 }) => {
 	const [search, setSearch] = useState("");
 
@@ -143,7 +147,12 @@ const KeepGamesBox = ({
 
 	return (
 		<div style={{ flex: "1 1 0", minWidth: 0, maxWidth: 420 }}>
-			{heading ? <div className="fw-bold mb-1">{heading}</div> : null}
+			{heading ? (
+				<div className="d-flex align-items-center gap-2 mb-1">
+					<span className="fw-bold">{heading}</span>
+					{action ? <span className="ms-auto">{action}</span> : null}
+				</div>
+			) : null}
 			<div className="d-flex gap-2 mb-2 align-items-end">
 				<button
 					type="button"
@@ -161,6 +170,7 @@ const KeepGamesBox = ({
 				>
 					Clear
 				</button>
+				{heading ? null : action}
 				<span
 					className="ms-auto small text-body-secondary text-center"
 					style={{ width: SEASONS_INPUT_WIDTH + 18 }}
