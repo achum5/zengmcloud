@@ -11,6 +11,7 @@ import CollapseArrow from "../../components/CollapseArrow.tsx";
 import { helpers } from "../../util/helpers.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { useLocal } from "../../util/local.ts";
+import { isSchoolTid } from "../../../common/college.ts";
 
 const Slider = ({
 	className,
@@ -50,7 +51,11 @@ const Slider = ({
 	return (
 		<div className={className}>
 			<label className="form-label mb-0" htmlFor={id}>
-				{playoffs ? "Playoffs" : "Regular Season"}
+				{playoffs
+					? isSchoolTid(tid)
+						? "Postseason"
+						: "Playoffs"
+					: "Regular Season"}
 			</label>
 			<input
 				type="range"

@@ -1,14 +1,13 @@
 import { collegeNightsDated } from "./proDays.ts";
-import { DEFAULT_PLAY_THROUGH_INJURIES } from "../../../common/constants.ts";
 import {
 	COLLEGE_POSTSEASON_KINDS,
 	type CollegeGame,
 	type CollegeScheduleGame,
-	type School,
 	type SchoolSeason,
 	pollRanks,
 } from "../../../common/collegeTypes.ts";
 import type {
+	Conditions,
 	GameAttributesLeague,
 	Player,
 	TeamStats,
@@ -21,9 +20,9 @@ import {
 } from "../../../common/college.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
-import { GameSim, player } from "../index.ts";
+import { GameSim, player, team } from "../index.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
-import { processTeam } from "../game/loadTeams.ts";
+import loadTeams from "../game/loadTeams.ts";
 import { schoolSeasonNow } from "./read.ts";
 import { newSchoolStatsRow } from "./seasonRows.ts";
 import { addGameToTeamStatsRow } from "../game/addGameToTeamStatsRow.ts";
@@ -34,13 +33,6 @@ import {
 } from "./simGame.ts";
 import { playedAhead } from "./helper.ts";
 import { schoolGameMoney, schoolLevelLastThree } from "./budget.ts";
-import {
-	keepsSchoolSorted,
-	playingTimeOf,
-	rotationOf,
-	sortSchoolRoster,
-} from "./lineup.ts";
-import { getRosterOrderByPid } from "../team/rosterAutoSort.basketball.ts";
 import { collegeFeatsOf } from "./feats.ts";
 import { logFeat, notifySchoolNews, userSchoolTids } from "./events.ts";
 import { gameSimToBoxScore } from "../game/writeGameStats.ts";
@@ -130,87 +122,6 @@ export const withCollegeRules = <T>(run: () => T): T => {
 	}
 };
 
-const loadSchool = async (
-	sid: number,
-	players: Player[],
-	ss: SchoolSeason | undefined,
-) => {
-	// Sorted by BBGM's rule before every game unless its coach set the
-	// lineup himself (as a CPU team is, team/checkRosterSizes.ts); the sim
-	// starts the first five by rosterOrder and leans on the top of the
-	// roster. (These are the cached players: the sort saves what changed.)
-	const school = await idb.cache.schools.get(sid);
-	await sortSchoolRoster(school);
-	return processSchool(sid, school, players, ss);
-};
-
-// A school as its next game will see it, written nowhere: the sort its
-// roster gets before the game done on copies (as team/rosterAtTipoff.ts does
-// for a pro team), for the sportsbook's game props (sportsbook/
-// simGameOutcomes.ts).
-export const loadSchoolAtTipoff = async (sid: number) => {
-	const tid = schoolTid(sid);
-	const school = await idb.cache.schools.get(sid);
-	let players = await idb.cache.players.indexGetAll("playersByTid", tid);
-	if (keepsSchoolSorted(school) && players.length > 0) {
-		const rows = await player.formatAll(players, {
-			attrs: ["pid", "valueNoPot", "valueNoPotFuzz"],
-			ratings: ["pos"],
-			season: g.get("season"),
-			showNoStats: true,
-			showRookies: true,
-		});
-		const order = getRosterOrderByPid(rows, tid, true);
-		players = players.map((p) => {
-			const rosterOrder = order.get(p.pid);
-			return rosterOrder === undefined || rosterOrder === p.rosterOrder
-				? p
-				: { ...p, rosterOrder };
-		});
-	}
-	return processSchool(
-		sid,
-		school,
-		players,
-		await schoolSeasonNow(sid, g.get("season")),
-	);
-};
-
-const processSchool = async (
-	sid: number,
-	school: School | undefined,
-	players: Player[],
-	ss: SchoolSeason | undefined,
-) => {
-	const sorted = [...players];
-	const t = await processTeam(
-		{
-			tid: SCHOOL_ID_OFFSET + sid,
-			playThroughInjuries: DEFAULT_PLAY_THROUGH_INJURIES,
-			// Its coach's plan, when the league runs rotation plans (GameSim
-			// follows one only then, as for a pro team).
-			rotation: rotationOf(school),
-		},
-		{
-			won: ss?.won ?? 0,
-			lost: ss?.lost ?? 0,
-			tied: 0,
-			otl: 0,
-			cid: ss?.cid ?? 0,
-			did: ss?.cid ?? 0,
-		},
-		sorted,
-	);
-	// (processTeam sets every non-user team's playing time back to 1: its
-	// coach's settings, while he runs it.)
-	const byPid = new Map(players.map((p) => [p.pid, p]));
-	for (const p of t.player) {
-		const p0 = byPid.get(p.id);
-		p.ptModifier = p0 ? playingTimeOf(school, p0) : 1;
-	}
-	return t;
-};
-
 const schoolsIn = (games: CollegeScheduleGame[]) => {
 	const sids = new Set<number>();
 	for (const game of games) {
@@ -261,23 +172,34 @@ export const schoolSeasonsOf = async (sids: Set<number>) => {
 	return schoolSeasons;
 };
 
-// The schools in these games as GameSim takes them, by sid.
-export const loadSchools = async (
-	games: CollegeScheduleGame[],
-	rosters?: Map<number, Player[]>,
-	schoolSeasons?: Map<number, SchoolSeason>,
-) => {
-	const sids = schoolsIn(games);
-	rosters ??= await rostersOf(sids);
-	schoolSeasons ??= await schoolSeasonsOf(sids);
-	const loaded = new Map<number, unknown>();
-	for (const sid of sids) {
-		loaded.set(
-			sid,
-			await loadSchool(sid, rosters.get(sid) ?? [], schoolSeasons.get(sid)),
-		);
+// The schools in these games as GameSim takes them, by sid, made as BBGM
+// makes the teams for a day's games (game/play.ts): its roster check first
+// (team/checkRosterSizes.ts: within the limits, and sorted - a coached
+// school's only if he keeps it sorted, and a computer school's not in its
+// postseason, as BBGM leaves a CPU team's alone in the playoffs), then
+// game/loadTeams.ts, each school's game a playoff game if it's a postseason
+// one.
+export const loadSchools = async (games: CollegeScheduleGame[]) => {
+	const postseason = new Map<number, boolean>();
+	for (const game of games) {
+		const playoffs = COLLEGE_POSTSEASON_KINDS.has(game.kind);
+		postseason.set(game.homeTid, playoffs);
+		postseason.set(game.awayTid, playoffs);
 	}
-	return loaded;
+	const tids = [...postseason.keys()];
+	await team.checkRosterSizes("user", tids);
+	await team.checkRosterSizes(
+		"other",
+		tids.filter((tid) => !postseason.get(tid)),
+	);
+	const teams = await loadTeams(
+		tids,
+		{} as Conditions,
+		(tid) => postseason.get(tid)!,
+	);
+	return new Map<number, unknown>(
+		tids.map((tid) => [sidOfTid(tid), teams[tid]]),
+	);
 };
 
 export const toPlay = (
@@ -350,7 +272,6 @@ export const simCollegeGames = async (
 	const season = g.get("season");
 
 	const playing = schoolsIn(schedule);
-	const rosters = await rostersOf(playing);
 	const schoolSeasons = await schoolSeasonsOf(playing);
 
 	// The games Auto-Save Replays keeps (replays.ts), played with every
@@ -379,7 +300,7 @@ export const simCollegeGames = async (
 	}
 	const toPlayHere = schedule.filter((game) => !played.has(game.gid));
 	if (toPlayHere.length > 0) {
-		const loaded = await loadSchools(toPlayHere, rosters, schoolSeasons);
+		const loaded = await loadSchools(toPlayHere);
 		const injuryRate = g.get("injuryRate");
 		withCollegeRules(() => {
 			for (const game of toPlayHere) {
@@ -445,6 +366,8 @@ export const simCollegeGames = async (
 		}
 	}
 
+	// (Their rosters as they played: after the roster check.)
+	const rosters = await rostersOf(playing);
 	const playersByPid = new Map<number, Player>();
 	for (const list of rosters.values()) {
 		for (const p of list) {

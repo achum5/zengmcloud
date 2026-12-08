@@ -28,6 +28,7 @@ import { getLiveGate } from "../../util/liveGameGate.ts";
 import { idb } from "../../db/index.ts";
 import { isCollegeGid, sidOfTid } from "../../../common/college.ts";
 import { schoolLogo } from "../../../common/collegeLogo.ts";
+import { COLLEGE_POSTSEASON_KINDS } from "../../../common/collegeTypes.ts";
 import { collegeEfficiency } from "../collegeLevel/efficiency.ts";
 import { priceCollegeGame } from "./collegeLines.ts";
 
@@ -328,6 +329,7 @@ const getCollegeGameProps = async (gid: number) => {
 			awayTid: game.awayTid,
 			neutralSite: !!game.neutralSite,
 			college: true,
+			playoffs: COLLEGE_POSTSEASON_KINDS.has(game.kind),
 		});
 	} catch (error) {
 		console.error("Failed to simulate college game for props", error);
