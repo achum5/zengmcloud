@@ -35,6 +35,10 @@ beforeAll(async () => {
 
 afterAll(() => {
 	Math.random = realRandom;
+	// (The watched game's playback is over: test files share a worker.)
+	local.liveSimGid = undefined;
+	local.liveSimRatingsStatsPopoverPlayers = undefined;
+	setLiveBroadcastStartHook(() => {});
 });
 
 // Tonight's college games: pro days played till some go with the next one.
