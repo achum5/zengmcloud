@@ -22,6 +22,7 @@ import { bySport } from "../../common/sportFunctions.ts";
 import {
 	ORDER_TEAMS_SEASON_ATTRS,
 	ORDER_TEAMS_STATS,
+	confRecord,
 	orderTeams,
 } from "../util/orderTeams.ts";
 import { coarsenPlayerForDisplay } from "../../common/coarsenRating.ts";
@@ -36,18 +37,10 @@ import { getMoreTeamInfo } from "./rosterMoreInfo.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { getPhaseShown } from "../util/liveGameGate.ts";
 import type { LiveShown } from "../../common/types.ts";
-import {
-	isSchoolTid,
-	sidOfTid,
-	orderConference,
-} from "../../common/college.ts";
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 import type { School } from "../../common/collegeTypes.ts";
-import {
-	getSchoolSeason,
-	getSchoolSeasons,
-} from "../core/collegeLevel/read.ts";
+import { getSchoolSeason } from "../core/collegeLevel/read.ts";
 import { rankedEfficiency } from "../core/collegeLevel/efficiency.ts";
-import { confTiebreak } from "../core/collegeLevel/confOrder.ts";
 import { ROSTER_MAX } from "../core/collegeLevel/recruiting.ts";
 import { rosterOf, userSchool } from "../util/rosterOf.ts";
 import {
@@ -126,58 +119,43 @@ const schoolAcquiredText = (p: Player, schools: Map<number, School>) => {
 	return `Joined in ${ps.year0}`;
 };
 
-// A school's place in its conference, as the standings page has it
-// (standings.ts, its tournament seed).
-const getSchoolStandingsInfo = async (
-	info: { season: number; tid: number },
-	schools: Map<number, School>,
-) => {
-	const ts = await getSchoolSeason(sidOfTid(info.tid), info.season);
-	let rank: number | undefined;
-	let gb = 0;
-	if (ts) {
-		const ordered = orderConference(
-			(await getSchoolSeasons(info.season)).filter((row) => row.cid === ts.cid),
-			(sid) => schools.get(sid)?.region ?? "",
-			await confTiebreak(info.season),
-		);
-		const i = ordered.findIndex(({ row }) => row.tid === info.tid);
-		if (i >= 0) {
-			rank = i + 1;
-			gb = ordered[i]!.gb;
-			if (i === 0 && ordered[1]) {
-				gb = -ordered[1].gb;
-			}
-		}
-	}
-	return { gb, playoffsByConf: true, rank, usePts: false };
-};
-
+// (A school, the college level: its place in its conference, by conference
+// record as the standings page has it, which is its tournament seed.)
 const getStandingsInfo = async (
 	info: { season: number; tid: number },
 	liveShown: LiveShown | undefined,
+	college: boolean,
 ) => {
 	const teams = await team.getFormattedAll({
 		attrs: ["tid"],
-		seasonAttrs: ORDER_TEAMS_SEASON_ATTRS,
+		seasonAttrs: [
+			...ORDER_TEAMS_SEASON_ATTRS,
+			...(college ? (["confSeed"] as const) : []),
+		],
 		stats: ORDER_TEAMS_STATS,
 		season: info.season,
 		showNoStats: true,
 		liveShown,
+		college,
 	});
 
 	const cid = teams.find((t) => t.tid === info.tid)?.seasonAttrs.cid;
 
-	const playoffsByConf = await season.getPlayoffsByConf(info.season);
+	const playoffsByConf = college
+		? true
+		: await season.getPlayoffsByConf(info.season);
 
 	const confOrAllTeams = await orderTeams(
 		teams.filter((t) => !playoffsByConf || t.seasonAttrs.cid === cid),
 		teams,
-		{ liveShown },
+		college ? { college, season: info.season } : { liveShown },
 	);
 
-	const pointsFormula = g.get("pointsFormula", info.season);
+	const pointsFormula = college ? "" : g.get("pointsFormula", info.season);
 	const usePts = pointsFormula !== "";
+	// (Schools: games back in conference play.)
+	const record = (t: (typeof teams)[number]) =>
+		college ? confRecord(t.seasonAttrs) : t.seasonAttrs;
 
 	const firstPlaceTeam = confOrAllTeams[0];
 
@@ -198,19 +176,18 @@ const getStandingsInfo = async (
 						// difference among the other teams, which is not always first
 						// place. Negative when this team has the best difference: then
 						// it's how far ahead of the next best it is.
-						let best: (typeof t)["seasonAttrs"] | undefined;
+						let best: { won: number; lost: number } | undefined;
 						for (const t2 of confOrAllTeams) {
 							if (
 								t2.tid !== t.tid &&
 								(!playoffsByConf || t2.seasonAttrs.cid === cid) &&
 								(!best ||
-									t2.seasonAttrs.won - t2.seasonAttrs.lost >
-										best.won - best.lost)
+									record(t2).won - record(t2).lost > best.won - best.lost)
 							) {
-								best = t2.seasonAttrs;
+								best = record(t2);
 							}
 						}
-						gb = best ? helpers.gb(best, t.seasonAttrs) : 0;
+						gb = best ? helpers.gb(best, record(t)) : 0;
 					}
 
 					return {
@@ -508,9 +485,11 @@ export default defineView({
 				(phaseShown === PHASE.PLAYOFFS && g.get("season") === inputs.season) ||
 				inputs.playoffs === "playoffs";
 
-			const { gb, playoffsByConf, rank, usePts } = schools
-				? await getSchoolStandingsInfo(inputs, schools)
-				: await getStandingsInfo(inputs, liveShown);
+			const { gb, playoffsByConf, rank, usePts } = await getStandingsInfo(
+				inputs,
+				school ? undefined : liveShown,
+				school,
+			);
 
 			// The conference this team played the season in, looked up by cid in
 			// that season's conference list - which is the one place its name and
