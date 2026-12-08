@@ -9111,9 +9111,17 @@ const turnOnCollegeLevel = async () => {
 		throw new Error("College can't be turned on in this league");
 	}
 	if (!g.get("collegeLevel") && !g.get("collegeLevelPending")) {
+		// A real players league's draft classes run free from here: real
+		// prospects go to college, progress and declare like anyone else
+		// (Alex, 2026-12-08). The setting can still be switched back.
+		const free = (
+			await idb.cache.players.indexGetAll("playersByTid", PLAYER.UNDRAFTED)
+		).some((p) => p.real)
+			? { collegeReplaceRealClasses: true }
+			: {};
 		if (g.get("phase") === PHASE.PRESEASON) {
 			const t0 = performance.now();
-			await league.setGameAttributes({ collegeLevel: true });
+			await league.setGameAttributes({ collegeLevel: true, ...free });
 			await enableCollegeLevelNow();
 			speedLogLine(
 				`College level turned on: ${((performance.now() - t0) / 1000).toFixed(1)} s`,
@@ -9130,7 +9138,7 @@ const turnOnCollegeLevel = async () => {
 			await updatePlayMenu();
 			await updateStatus("Catching up college...");
 			try {
-				await league.setGameAttributes({ collegeLevel: true });
+				await league.setGameAttributes({ collegeLevel: true, ...free });
 				const nights = await catchUpCollegeSeason(async (done, of) => {
 					await updateStatus(
 						`Catching up college ${Math.round((100 * done) / of)}%`,
@@ -9145,7 +9153,7 @@ const turnOnCollegeLevel = async () => {
 				await updateStatus();
 			}
 		} else {
-			await league.setGameAttributes({ collegeLevelPending: true });
+			await league.setGameAttributes({ collegeLevelPending: true, ...free });
 			speedLogLine("College level turned on, starts next preseason");
 		}
 		// (A reload before the cache's own flush would lose it all.)

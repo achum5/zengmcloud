@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1213,
+		date: "2026-12-08",
+		text: "Turn On College in a real players league now lets the draft classes run free: real prospects go to college and progress, declare and transfer like everyone else. (League Settings, College Replaces Real Draft Classes, turns on with it and can be switched back.)",
+	},
+	{
 		n: 1212,
 		date: "2026-12-08",
 		text: "The Log button is gone from the top bar. Its Copy log is now under Tools > Speed Log, in leagues with college on.",
