@@ -163,6 +163,10 @@ export type Settings = {
 	// (The man on the man with it no farther off him than his share of NBA
 	// men were, times this - onBall.ts ON_BALL_CEIL_SCALE if unsaid, 0 off.)
 	onBallCeil?: number;
+	// (How hard the man with it who is to pass it is kept to going in no
+	// earlier before his throw than NBA passers did - driveLate.ts
+	// DRIVE_LATE_W if unsaid, 0 off.)
+	driveLateW?: number;
 	// (And how hard the defender nearest the way to the rim is kept to it -
 	// onBall.ts LINE_W; 0 off.)
 	lineW?: number;

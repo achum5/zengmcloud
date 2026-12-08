@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1222,
+		date: "2026-12-08",
+		text: "3D games: a player with the ball who is going to pass it no longer drives into the lane early and then dribbles back out before passing. He waits and attacks in the last second or so before the pass, the drive and kick, the way NBA players do.",
+	},
+	{
 		n: 1221,
 		date: "2026-12-08",
 		text: "College Dashboard now has the Calendar the pro one has: your school's month with its results and games to come, TV logos when your league has college networks, and Full Calendar opening the school's Schedule. Its rank line reads like the pros' (no conference record after it), a projected conference tournament no longer shows as a matchup box before the real one starts, and your school's news counts extra in League Headlines like your pro team's does.",
