@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1238,
+		n: 1239,
 		date: "2026-12-08",
 		text: "College games are now played by the same day loop as pro games: each day's college games are played as part of that day, before it ends. With the Real Calendar on, news from a college game is dated to the night it was played. In shared leagues, a college game a league mate already played on their own device is never played a second time.",
+	},
+	{
+		n: 1238,
+		date: "2026-12-08",
+		text: "College NIL money now matches real life (2026-27): blue bloods like Kentucky pay $20-30M a season, the best players about $6M, power-conference role players around $1M, mid-majors $2-4M a roster and low-majors about $1M. NIL budgets and school finances follow the salary cap, so they stay right over decades. On the Recruiting page a player's ask is what a program your size pays him. Leagues already running get the new money at their next college day.",
 	},
 	{
 		n: 1237,

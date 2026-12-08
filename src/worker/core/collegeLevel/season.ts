@@ -1,3 +1,4 @@
+import { repriceNil } from "./nilReprice.ts";
 import { bracketologyTick, preseasonBracketology } from "./bracketology.ts";
 import { doCollegeAwards } from "./awards.ts";
 import { saveFinalEfficiency, savePreseasonEfficiency } from "./efficiency.ts";
@@ -221,6 +222,8 @@ export const startCollegeSeason = async () => {
 	if (season === g.get("collegeDraftFrom")) {
 		await seedStartingNil();
 	}
+	// Deals from before NIL was rebuilt on real money (2026-12-08).
+	await repriceNil();
 	// Each player's NIL this season, kept for his player page.
 	for (const p of await collegeLevelPlayers()) {
 		if (p.school && p.school.exit === undefined && p.school.year0 <= season) {
@@ -533,6 +536,7 @@ export const collegeDayEnd = async (conditions?: Conditions) => {
 	if (!collegeLevelOn() || !COLLEGE_PHASES.has(g.get("phase"))) {
 		return;
 	}
+	await repriceNil();
 	const clock = await collegeClock({ save: true });
 	if (clock !== undefined && Number.isFinite(clock.playedThrough)) {
 		await collegeNightTicks(clock.playedThrough);
@@ -610,6 +614,7 @@ export const collegeOffseasonTick = async () => {
 	if (!collegeLevelOn()) {
 		return;
 	}
+	await repriceNil();
 	// (Its portal open already: a league saved after the old order's season
 	// end at the draft lottery, or Stay or Leave over.)
 	if (!portalOpen()) {
@@ -758,6 +763,7 @@ export const collegePreseason = async () => {
 		return;
 	}
 	const t0 = performance.now();
+	await repriceNil();
 	// Transfers join their new schools before anyone develops there.
 	await closePortal();
 	await placeCollegePlayers();

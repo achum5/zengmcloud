@@ -1,6 +1,7 @@
 import { schoolTid } from "../../../common/college.ts";
 import { schoolLogo } from "../../../common/collegeLogo.ts";
 import { schoolBudgetFor } from "../../../common/collegeBudget.ts";
+import { collegeMoneyScale } from "../../../common/collegeNil.ts";
 import g from "../../util/g.ts";
 import type { School } from "../../../common/collegeTypes.ts";
 import type { Team } from "../../../common/types.ts";
@@ -14,6 +15,7 @@ export const schoolAsTeam = (s: School): Team => {
 	const budget = schoolBudgetFor(
 		s,
 		(g.get("collegeUserSids") ?? []).includes(s.sid),
+		collegeMoneyScale(g.get("salaryCap")),
 	);
 	return {
 		tid: schoolTid(s.sid),
