@@ -17,6 +17,7 @@ import { collegeCarouselState } from "../../util/collegeCarouselState.ts";
 import { collegeBoardAction } from "./actions.ts";
 import {
 	coachMoodDeltas,
+	bottomSchools,
 	coachMoveError,
 	evaluateCoach,
 	expireJobOffers,
@@ -189,9 +190,9 @@ test("fired at -1: the letter, the play menu's new school, and only a school tha
 	assert.isTrue(await lock.unreadMessage());
 
 	// Not his old school, nor one not on the list.
-	assert.isDefined(coachMoveError(s.sid));
+	assert.isDefined(await coachMoveError(s.sid));
 	const other = schools.find((x) => !carousel.offers.includes(x.sid))!;
-	assert.isDefined(coachMoveError(other.sid));
+	assert.isDefined(await coachMoveError(other.sid));
 	// Offers are a step down.
 	for (const sid of carousel.offers) {
 		assert.isBelow((await idb.cache.schools.get(sid))!.prestige, s.prestige);
@@ -241,13 +242,13 @@ test("offers: a coach who beat what his program expects, until the pro draft", a
 	const elsewhere = schools.find(
 		(x) => x.sid !== s.sid && !carousel.offers.includes(x.sid),
 	)!;
-	assert.isDefined(coachMoveError(elsewhere.sid));
+	assert.isDefined(await coachMoveError(elsewhere.sid));
 	g.setWithoutSavingToDB("godMode", true);
-	assert.isUndefined(coachMoveError(elsewhere.sid));
+	assert.isUndefined(await coachMoveError(elsewhere.sid));
 	g.setWithoutSavingToDB("godMode", false);
 
 	// Turning them down keeps his school and ends them.
-	assert.isUndefined(coachMoveError(s.sid));
+	assert.isUndefined(await coachMoveError(s.sid));
 	await collegeBoardAction({ type: "coach", sid: s.sid });
 	assert.strictEqual(g.get("userSid"), s.sid);
 	assert.isUndefined(collegeCarouselState());
@@ -302,7 +303,7 @@ test("a coach follows his school any time, and goes back to it", async () => {
 	await putSchoolSeason(ts);
 
 	// Following needs no God Mode, and the computer takes over.
-	assert.isUndefined(coachMoveError(undefined));
+	assert.isUndefined(await coachMoveError(undefined));
 	assert.isUndefined(
 		(await collegeBoardAction({ type: "coach", sid: undefined })).error,
 	);
@@ -314,11 +315,11 @@ test("a coach follows his school any time, and goes back to it", async () => {
 
 	// Another school: not without God Mode. His own: yes.
 	const other = schools[300]!;
-	assert.isDefined(coachMoveError(other.sid));
+	assert.isDefined(await coachMoveError(other.sid));
 	g.setWithoutSavingToDB("godMode", true);
-	assert.isUndefined(coachMoveError(other.sid));
+	assert.isUndefined(await coachMoveError(other.sid));
 	g.setWithoutSavingToDB("godMode", false);
-	assert.isUndefined(coachMoveError(s.sid));
+	assert.isUndefined(await coachMoveError(s.sid));
 	const grace = (await idb.cache.schools.get(s.sid))!.gracePeriodEnd;
 	assert.isUndefined(
 		(await collegeBoardAction({ type: "coach", sid: s.sid })).error,
@@ -342,9 +343,54 @@ test("Coach picked by mistake: following it the same season leaves no history", 
 	assert.isUndefined(
 		(await collegeBoardAction({ type: "coach", sid: undefined })).error,
 	);
-	assert.deepEqual(getUserSidHistory(), [{ start: SEASON, sid: undefined }]);
-	// So any school is open, as for someone who never coached.
-	assert.isUndefined(coachMoveError(schools[300]!.sid));
+	assert.deepEqual(getUserSidHistory(), [
+		{ start: SEASON, sid: undefined, left: s.sid },
+	]);
+	// His to go back to; anywhere else, only the worst few will have him.
+	assert.isUndefined(await coachMoveError(s.sid));
+	const bottom = await bottomSchools();
+	const top = schools.find((x) => x.sid !== s.sid && !bottom.includes(x.sid))!;
+	assert.isDefined(await coachMoveError(top.sid));
+});
+
+// Alex 12-08: only bad schools hire you, God Mode aside (BBGM's Switch Team
+// for a GM with no team: the 5 worst).
+test("following, he can coach only one of the worst schools", async () => {
+	const schools = await setUp();
+	g.setWithoutSavingToDB("collegeUserSids", []);
+	g.setWithoutSavingToDB("userSidHistory", []);
+	g.setWithoutSavingToDB("userSid", undefined);
+	// Nothing picked yet: any school, as a new league's team.
+	g.setWithoutSavingToDB("followSid", undefined);
+	assert.isUndefined(await coachMoveError(schools[300]!.sid));
+	g.setWithoutSavingToDB("followSid", schools[0]!.sid);
+
+	const bottom = await bottomSchools();
+	assert.strictEqual(bottom.length, 5);
+	// The smallest programs when no one has played (prestige breaks ties).
+	const maxBottom = Math.max(
+		...bottom.map((sid) => schools.find((x) => x.sid === sid)!.prestige),
+	);
+	const below = schools.filter((x) => x.prestige < maxBottom);
+	assert.isAtMost(below.length, 4);
+	for (const sid of bottom) {
+		assert.isUndefined(await coachMoveError(sid));
+	}
+	const other = schools.find((x) => !bottom.includes(x.sid))!;
+	assert.strictEqual(
+		await coachMoveError(other.sid),
+		"Only the worst schools will hire you unless you enable God Mode.",
+	);
+	assert.isDefined(
+		(await collegeBoardAction({ type: "coach", sid: other.sid })).error,
+	);
+	g.setWithoutSavingToDB("godMode", true);
+	assert.isUndefined(await coachMoveError(other.sid));
+	g.setWithoutSavingToDB("godMode", false);
+	assert.isUndefined(
+		(await collegeBoardAction({ type: "coach", sid: bottom[0]! })).error,
+	);
+	assert.strictEqual(g.get("userSid"), bottom[0]);
 });
 
 test("fired, he can follow, and then coach only a school that wants him", async () => {
@@ -363,7 +409,7 @@ test("fired, he can follow, and then coach only a school that wants him", async 
 	);
 	assert.isUndefined(g.get("userSid"));
 	assert.isTrue(g.get("collegeCarousel")!.fired);
-	assert.isDefined(coachMoveError(s.sid));
-	assert.isDefined(coachMoveError(schools[300]!.sid));
-	assert.isUndefined(coachMoveError(offer));
+	assert.isDefined(await coachMoveError(s.sid));
+	assert.isDefined(await coachMoveError(schools[300]!.sid));
+	assert.isUndefined(await coachMoveError(offer));
 });

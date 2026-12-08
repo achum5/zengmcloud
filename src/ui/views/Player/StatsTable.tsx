@@ -37,12 +37,12 @@ import { IncludeCollegeCheckbox } from "../../components/IncludeCollegeCheckbox.
 
 type PlayerView = View<"player">["player"];
 
-// A pro's college lines, for "Include college" on his pro tables.
-export type CollegeLines = {
-	rows: PlayerView["stats"];
-	career: PlayerView["careerStats"];
-	careerPlayoffs: PlayerView["careerStatsPlayoffs"];
-	careerCombined: PlayerView["careerStatsCombined"];
+// A pro's college lines, for "Include college" on his pro tables: his
+// college career as the college side's tables show it.
+export type CollegeLines = Pick<
+	PlayerView,
+	"stats" | "careerStats" | "careerStatsPlayoffs" | "careerStatsCombined"
+> & {
 	awards: PlayerAward[];
 	awardsBySeason: Map<number, PlayerAward[]>;
 };
@@ -83,11 +83,8 @@ export const StatsTable = ({
 	teamStats,
 	seasonNotes,
 	noteLinksBySeason,
-	disableSelection,
-	teamTitle,
 	college,
-	collegeSeasons,
-	playoffsLabel = "Playoffs",
+	level,
 }: {
 	awardsBySeason: Map<number, PlayerAward[]>;
 	name: string;
@@ -102,18 +99,13 @@ export const StatsTable = ({
 	// tables would be noise, and they'd all open the same thing.
 	seasonNotes?: Map<number, SeasonNoteSection[]>;
 	noteLinksBySeason?: (season: number | undefined) => RecapLink[];
-	// (No subtotals of picked seasons: they're worked out from his pro stats.)
-	disableSelection?: boolean;
-	// The Team column's title ("School" on the college side).
-	teamTitle?: string;
 	// His college lines: an "Include college" checkbox puts them in.
 	college?: CollegeLines;
-	// ("Postseason" on the college side.)
-	playoffsLabel?: string;
-	// The college side: every row is a college season, its year opening his
-	// college games.
-	collegeSeasons?: boolean;
+	// The college side: p is his college career (the schools his teams, the
+	// postseason his playoffs, each year opening his college games).
+	level?: "college";
 }) => {
+	const collegeLevel = level === "college";
 	const [includeCollege] = useIncludeCollege();
 	const isBaseballFielding = __SPORT === "baseball" && name === "Fielding";
 	const withCollege =
@@ -121,10 +113,10 @@ export const StatsTable = ({
 
 	const hasRegularSeasonStats =
 		hasStats(p.careerStats, onlyShowIf) ||
-		(withCollege && hasStats(college.career, onlyShowIf));
+		(withCollege && hasStats(college.careerStats, onlyShowIf));
 	const hasPlayoffStats =
 		hasStats(p.careerStatsPlayoffs, onlyShowIf) ||
-		(withCollege && hasStats(college.careerPlayoffs, onlyShowIf));
+		(withCollege && hasStats(college.careerStatsPlayoffs, onlyShowIf));
 
 	// Show playoffs by default if that's all we have
 	const [playoffs, setPlayoffs] = useState<boolean | "combined">(
@@ -141,10 +133,10 @@ export const StatsTable = ({
 
 	let playerStats = p.stats.filter((ps) => ps.playoffs === playoffs);
 	const collegeStats = withCollege
-		? college.rows.filter((ps) => ps.playoffs === playoffs)
+		? college.stats.filter((ps) => ps.playoffs === playoffs)
 		: [];
 
-	const selection = useSelectedSeasonsFooter(p.pid);
+	const selection = useSelectedSeasonsFooter(p.pid, level);
 
 	if (!hasRegularSeasonStats && !hasPlayoffStats) {
 		return null;
@@ -171,7 +163,7 @@ export const StatsTable = ({
 		],
 		{
 			Year: seasonWithIconsCol,
-			...(teamTitle ? { Team: { title: teamTitle } } : {}),
+			...(collegeLevel ? { Team: { title: "School" } } : {}),
 		},
 	);
 
@@ -241,10 +233,10 @@ export const StatsTable = ({
 		if (withCollege) {
 			const collegeCareer =
 				playoffs === "combined"
-					? college.careerCombined
+					? college.careerStatsCombined
 					: playoffs
-						? college.careerPlayoffs
-						: college.career;
+						? college.careerStatsPlayoffs
+						: college.careerStats;
 			if (hasStats(collegeCareer, undefined)) {
 				footer.push({
 					classNames: "text-body-secondary",
@@ -317,7 +309,7 @@ export const StatsTable = ({
 		// Selected-rows subtotal: when the user has checked 2+ season rows, sum
 		// exactly those seasons (see the checkboxes added to each row below). One
 		// checked row is redundant with its own line, so we only show it at 2+.
-		if (selection.selected.size >= 2 && !disableSelection) {
+		if (selection.selected.size >= 2) {
 			const selectedSeasons = [...selection.selected];
 			const runs = formatSeasonRuns(selectedSeasons);
 			const label = (
@@ -391,8 +383,7 @@ export const StatsTable = ({
 	// (see the footer above). Pointless with a single season, and n/a for the
 	// baseball fielding table (multiple position rows per season).
 	const selectableSeasons = new Set(playerStats.map((ps) => ps.season));
-	const showSelection =
-		!isBaseballFielding && !disableSelection && selectableSeasons.size >= 2;
+	const showSelection = !isBaseballFielding && selectableSeasons.size >= 2;
 
 	// Which season each selectable row belongs to, so a row highlight toggles
 	// that season (and every row of a selected season shows highlighted).
@@ -450,7 +441,7 @@ export const StatsTable = ({
 						<>
 							<SeasonLink
 								className={className}
-								college={isCollege || collegeSeasons}
+								college={isCollege || collegeLevel}
 								pid={p.pid}
 								season={ps.season}
 							/>{" "}
@@ -562,7 +553,7 @@ export const StatsTable = ({
 											setPlayoffs(true);
 										}}
 									>
-										{playoffsLabel}
+										{collegeLevel ? "Postseason" : "Playoffs"}
 									</button>
 								</li>
 							) : null}

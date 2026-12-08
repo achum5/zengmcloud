@@ -5,10 +5,13 @@ import advStatsBasketball from "./advStats.basketball.ts";
 import advStatsFootball from "./advStats.football.ts";
 import advStatsHockey from "./advStats.hockey.ts";
 
-export const advStats = () => {
+export const advStats = (
+	// (The college level's: basketball only.)
+	options?: Parameters<typeof advStatsBasketball>[0],
+) => {
 	return bySport({
 		baseball: advStatsBaseball(),
-		basketball: advStatsBasketball(),
+		basketball: advStatsBasketball(options),
 		football: advStatsFootball(),
 		hockey: advStatsHockey(),
 	});

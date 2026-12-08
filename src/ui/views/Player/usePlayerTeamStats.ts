@@ -15,6 +15,8 @@ export const usePlayerTeamStats = (
 	pid: number,
 	// p.stats.length - refetch when a sim adds a new season row.
 	numStatsRows: number,
+	// (His college career's tables: a row per school.)
+	level?: "college",
 ): PlayerTeamStats | undefined => {
 	const [teamStats, setTeamStats] = useState<PlayerTeamStats | undefined>();
 	const loadCount = useRef(0);
@@ -27,7 +29,10 @@ export const usePlayerTeamStats = (
 		setTeamStats(undefined);
 		(async () => {
 			try {
-				const result = await toWorker("main", "getPlayerTeamStats", { pid });
+				const result = await toWorker("main", "getPlayerTeamStats", {
+					level,
+					pid,
+				});
 				if (!cancelled && loadCount.current === myCount) {
 					setTeamStats((result as PlayerTeamStats | undefined) ?? []);
 				}
@@ -42,7 +47,7 @@ export const usePlayerTeamStats = (
 		return () => {
 			cancelled = true;
 		};
-	}, [pid, numStatsRows]);
+	}, [pid, numStatsRows, level]);
 
 	return teamStats;
 };

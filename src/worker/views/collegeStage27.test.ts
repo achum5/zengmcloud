@@ -153,7 +153,7 @@ const addLine = async (
 	for (const key of COLLEGE_BOX_STATS) {
 		values[key] = (line[key] ?? 0) * gp;
 	}
-	// (Advanced stats as collegeLevel/advStats.ts writes them on the row.)
+	// (Advanced stats as BBGM's advStats writes them on the row.)
 	values.per = line.pts ?? 0;
 	values.ewa = ((line.pts ?? 0) * gp) / 100;
 	await putCollegeLine({ pid, sid, season, values });

@@ -1,6 +1,7 @@
 import { sidOfTid } from "../../../common/college.ts";
 import { DEFAULT_LEVEL, MAX_LEVEL } from "../../../common/budgetLevels.ts";
 import {
+	NIL_COLLECTIVE_SHARE,
 	SCHOOL_BUDGET_KEYS,
 	SCHOOL_MEDIA_BY_TIER,
 	SCHOOL_SECOND_TOURNEY_GAME,
@@ -29,6 +30,7 @@ import {
 	schoolSeasonsNow,
 } from "./read.ts";
 import { NUM_PRIOR_SEASONS_TEAM_SEASONS } from "../../db/Cache.ts";
+import { baseNilBudget, moneyScale } from "./nilMoney.ts";
 
 // A school's budget at work (common/collegeBudget.ts): its expense levels,
 // their 3-season averages that decide what they do, and each game's money.
@@ -48,12 +50,12 @@ export const autoSchoolBudget = (
 		facilities: level,
 		health: level,
 		scouting: level,
-		ticketPrice: autoSchoolTicketPrice(s.prestige),
+		ticketPrice: autoSchoolTicketPrice(s.prestige, moneyScale()),
 	};
 };
 
 export const schoolBudgetOf = (s: School): SchoolBudget =>
-	schoolBudgetFor(s, coachedSids().has(s.sid));
+	schoolBudgetFor(s, coachedSids().has(s.sid), moneyScale());
 
 // Each season: computer schools' levels follow their size; a coached
 // school keeps its coach's.
@@ -169,6 +171,7 @@ export const schoolGate = async (s: School, ss: SchoolSeason) => {
 		stadiumCapacity: s.stadiumCapacity,
 		ticketPrice: budget.ticketPrice,
 		winPct: winPctOf(ss),
+		scale: moneyScale(),
 	});
 	return { att, ticket: (att * budget.ticketPrice) / 1000 };
 };
@@ -216,21 +219,28 @@ export const schoolGameMoney = async (
 		ss.gpHome = (ss.gpHome ?? 0) + 1;
 	}
 
+	const scale = moneyScale();
 	if (game.kind === "ncaa" || game.kind === "nit") {
 		const money =
-			game.kind === "ncaa" ? SCHOOL_TOURNEY_GAME : SCHOOL_SECOND_TOURNEY_GAME;
+			scale *
+			(game.kind === "ncaa" ? SCHOOL_TOURNEY_GAME : SCHOOL_SECOND_TOURNEY_GAME);
 		revenues.tourney += money;
 		revenue += money;
 	} else {
-		const media = SCHOOL_MEDIA_BY_TIER[tierOf(ss.cid)] / NUM_GAMES;
-		const donations = schoolDonations(s.prestige, winPctOf(ss)) / NUM_GAMES;
+		const media = (scale * SCHOOL_MEDIA_BY_TIER[tierOf(ss.cid)]) / NUM_GAMES;
+		// Boosters, and the collective's part of the NIL budget.
+		const donations =
+			(scale * schoolDonations(s.prestige, winPctOf(ss)) +
+				NIL_COLLECTIVE_SHARE * baseNilBudget(s.prestige)) /
+			NUM_GAMES;
 		revenues.media += media;
 		revenues.donations += donations;
 		revenue += media + donations;
 
 		const budget = schoolBudgetOf(s);
 		for (const key of SCHOOL_BUDGET_KEYS) {
-			const amount = schoolExpenseAmount(budget[key], s.prestige) / NUM_GAMES;
+			const amount =
+				schoolExpenseAmount(budget[key], s.prestige, scale) / NUM_GAMES;
 			expenses[key] += amount;
 			spent += amount;
 			levels[key] += budget[key];
@@ -310,5 +320,6 @@ export const schoolProjectedAttendance = async (
 		stadiumCapacity: s.stadiumCapacity,
 		ticketPrice,
 		winPct: ss ? winPctOf(ss) : 0.5,
+		scale: moneyScale(),
 	});
 };

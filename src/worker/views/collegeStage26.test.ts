@@ -180,7 +180,7 @@ const addLine = async (
 	for (const key of COLLEGE_BOX_STATS) {
 		values[key] = (line[key] ?? 0) * gp;
 	}
-	// (Advanced stats as collegeLevel/advStats.ts writes them: a value
+	// (Advanced stats as BBGM's advStats writes them: a value
 	// that grows with scoring.)
 	values.ewa = ((line.pts ?? 0) * gp) / 100;
 	values.per = line.pts ?? 0;

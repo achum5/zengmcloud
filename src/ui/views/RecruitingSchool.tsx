@@ -150,24 +150,13 @@ const RecruitingSchool = (props: Props) => {
 	const { gameSimInProgress } = useLocal(["gameSimInProgress"]);
 	const { school, recruits, week, lastWeek, portal } = props;
 
-	if (!school) {
-		return (
-			<>
-				<p>
-					<a href={helpers.leagueUrl(["new_team", "college"])}>
-						Pick the school you coach
-					</a>
-					.
-				</p>
-			</>
-		);
-	}
-
+	// Following, with no school: the whole class (or portal), read only.
+	const coach = school !== undefined;
 	const over = week === undefined;
-	const nilLeft = school.nilBudget - school.nilPledged;
+	const nilLeft = school ? school.nilBudget - school.nilPledged : 0;
 	const targets = recruits.filter((r) => r.priority !== undefined);
 	const negotiateRecruit = recruits.find((r) => r.pid === negotiatePid);
-	const latest = school.digest[0];
+	const latest = school?.digest[0];
 	const weekLabel = (wk: number) =>
 		portal
 			? wk === 0
@@ -179,9 +168,19 @@ const RecruitingSchool = (props: Props) => {
 				? "Signing day"
 				: `Week ${wk}`;
 
-	const standingCol = {
-		title: "Standing",
-		desc: "Your place among the schools after him",
+	const standingCol = coach
+		? ({
+				title: "Standing",
+				desc: "Your place among the schools after him",
+				sortType: "number",
+			} satisfies Col)
+		: ({
+				title: "Standing",
+				desc: "The school in the lead, or where he's committed",
+			} satisfies Col);
+	const draftCol = {
+		title: "Draft",
+		desc: "Projected draft year, when a mock draft has him",
 		sortType: "number",
 	} satisfies Col;
 	const shotCol = {
@@ -202,28 +201,49 @@ const RecruitingSchool = (props: Props) => {
 	} satisfies Col;
 	const homeCol = { title: "Home", desc: "Hometown" } satisfies Col;
 	const highSchoolCol = { title: "High School" } satisfies Col;
-	const colNames = [
-		"Name",
-		...(window.mobile
-			? [standingCol, shotCol, "Actions", notesCol, "Asking For"]
-			: []),
-		"Pos",
-		"Age",
-		"Ovr",
-		"Pot",
-		...(portal
-			? ["stat:min", "stat:pts", "stat:trb", "stat:ast", "stat:per"]
-			: [starsCol, homeCol, highSchoolCol]),
-		...(window.mobile ? [] : [standingCol]),
-		"Mood",
-		...(window.mobile ? [] : [shotCol, notesCol]),
-		...(window.mobile ? [] : ["Asking For"]),
-		...(portal ? ["Exp"] : []),
-		...(window.mobile ? [] : ["Actions"]),
-	];
+	const colNames = coach
+		? [
+				"Name",
+				...(window.mobile
+					? [standingCol, shotCol, "Actions", notesCol, "Asking For"]
+					: []),
+				"Pos",
+				"Age",
+				"Ovr",
+				"Pot",
+				...(portal
+					? ["stat:min", "stat:pts", "stat:trb", "stat:ast", "stat:per"]
+					: [starsCol, homeCol, highSchoolCol]),
+				...(window.mobile ? [] : [standingCol]),
+				"Mood",
+				...(window.mobile ? [] : [shotCol, notesCol]),
+				draftCol,
+				...(window.mobile ? [] : ["Asking For"]),
+				...(portal ? ["Exp"] : []),
+				...(window.mobile ? [] : ["Actions"]),
+			]
+		: [
+				"Name",
+				...(window.mobile ? [standingCol, draftCol] : []),
+				"Pos",
+				"Age",
+				"Ovr",
+				"Pot",
+				...(portal
+					? ["stat:min", "stat:pts", "stat:trb", "stat:ast", "stat:per"]
+					: [starsCol, homeCol, highSchoolCol]),
+				...(window.mobile ? [] : [standingCol, notesCol, draftCol]),
+				...(window.mobile ? [notesCol] : []),
+				"Asking For",
+				...(portal ? ["Exp"] : []),
+			];
 	const cols = getCols(colNames, {
-		Ovr: { desc: "Overall rating, as well as you've scouted him" },
-		Pot: { desc: "Potential rating, as well as you've scouted him" },
+		...(coach
+			? {
+					Ovr: { desc: "Overall rating, as well as you've scouted him" },
+					Pot: { desc: "Potential rating, as well as you've scouted him" },
+				}
+			: {}),
 		"Asking For": { desc: "NIL a year" },
 		Exp: { title: "Yr", desc: "Class next season", sortType: undefined },
 		Actions: { width: "1px" },
@@ -236,6 +256,7 @@ const RecruitingSchool = (props: Props) => {
 				(posFilter === "" || r.ratings.pos === posFilter) &&
 				(starsFilter === 0 || r.stars >= starsFilter) &&
 				(homeFilter === "" ||
+					!school ||
 					(r.state !== undefined &&
 						(homeFilter === "state"
 							? r.state === school.state
@@ -252,7 +273,7 @@ const RecruitingSchool = (props: Props) => {
 			return notes;
 		}
 		const onList = r.priority !== undefined;
-		if (onList && r.offer === undefined) {
+		if (coach && onList && r.offer === undefined) {
 			notes.push("Needs an offer");
 		}
 		if (r.committed === undefined) {
@@ -352,20 +373,22 @@ const RecruitingSchool = (props: Props) => {
 
 		const leader = r.schools[0];
 		const standing = <Standing r={r} />;
-		const moodCell = r.mood
-			? {
-					searchValue: wrappedMood({ defaultType: "user", p: r })?.searchValue,
-					sortValue: wrappedMood({ defaultType: "user", p: r })?.sortValue,
-					value: (
-						<Mood
-							defaultType="user"
-							maxWidth
-							p={r}
-							school={{ abbrev: school.abbrev }}
-						/>
-					),
-				}
-			: null;
+		const moodCell =
+			r.mood && school
+				? {
+						searchValue: wrappedMood({ defaultType: "user", p: r })
+							?.searchValue,
+						sortValue: wrappedMood({ defaultType: "user", p: r })?.sortValue,
+						value: (
+							<Mood
+								defaultType="user"
+								maxWidth
+								p={r}
+								school={{ abbrev: school.abbrev }}
+							/>
+						),
+					}
+				: null;
 		const notes = notesFor(r);
 		const cells: Record<string, DataTableRow["data"][number]> = {
 			Name: wrappedPlayerNameLabels({
@@ -432,6 +455,20 @@ const RecruitingSchool = (props: Props) => {
 							sortValue: r.shot,
 							searchValue: r.shot,
 						},
+			Draft: r.draft
+				? {
+						value: (
+							<span
+								className="text-nowrap"
+								title={`Pick ${r.draft.pick} (${r.draft.text})`}
+							>
+								{r.draft.year}
+							</span>
+						),
+						sortValue: r.draft.year + r.draft.pick / 1000,
+						searchValue: `${r.draft.year} ${r.draft.text}`,
+					}
+				: null,
 			"Asking For": { value: fmtNil(r.ask), sortValue: r.ask },
 			Exp: r.transfer?.year ?? null,
 			Actions: {
@@ -460,18 +497,19 @@ const RecruitingSchool = (props: Props) => {
 	const classShown = shown.filter((r) => r.priority === undefined);
 	const classRows = classShown.map(toRow);
 	// The best kids you have a real shot at, not on your list yet.
-	const suggestedRows = over
-		? []
-		: classShown
-				.filter(
-					(r) =>
-						r.committed === undefined &&
-						(r.shot ?? 0) >= SUGGESTED_SHOT &&
-						r.ask <= nilLeft,
-				)
-				.sort((a, b) => a.rank - b.rank)
-				.slice(0, NUM_SUGGESTED)
-				.map(toRow);
+	const suggestedRows =
+		over || !coach
+			? []
+			: classShown
+					.filter(
+						(r) =>
+							r.committed === undefined &&
+							(r.shot ?? 0) >= SUGGESTED_SHOT &&
+							r.ask <= nilLeft,
+					)
+					.sort((a, b) => a.rank - b.rank)
+					.slice(0, NUM_SUGGESTED)
+					.map(toRow);
 	const positions = POSITIONS.filter((pos) =>
 		recruits.some((r) => r.ratings.pos === pos),
 	);
@@ -509,28 +547,32 @@ const RecruitingSchool = (props: Props) => {
 						[4, "4+ stars"],
 						[3, "3+ stars"],
 					])}
-			{filterSelect(
-				"Home",
-				homeFilter,
-				(x) => setHomeFilter(x as typeof homeFilter),
-				[
-					["", "Anywhere"],
-					["state", `From ${school.state}`],
-					["region", "Your region"],
-				],
-			)}
-			{filterSelect("Shot", shotFilter, (x) => setShotFilter(Number(x)), [
-				[0, "Any shot"],
-				[25, "Shot 25%+"],
-				[50, "Shot 50%+"],
-				[75, "Shot 75%+"],
-			])}
+			{school
+				? filterSelect(
+						"Home",
+						homeFilter,
+						(x) => setHomeFilter(x as typeof homeFilter),
+						[
+							["", "Anywhere"],
+							["state", `From ${school.state}`],
+							["region", "Your region"],
+						],
+					)
+				: null}
+			{school
+				? filterSelect("Shot", shotFilter, (x) => setShotFilter(Number(x)), [
+						[0, "Any shot"],
+						[25, "Shot 25%+"],
+						[50, "Shot 50%+"],
+						[75, "Shot 75%+"],
+					])
+				: null}
 		</div>
 	);
 
 	return (
 		<>
-			{negotiateRecruit ? (
+			{negotiateRecruit && school ? (
 				<NegotiationModal
 					key={negotiateRecruit.pid}
 					recruit={negotiateRecruit}
@@ -545,35 +587,38 @@ const RecruitingSchool = (props: Props) => {
 
 			<MoreLinks type="recruiting" page="recruiting" />
 
-			<div className="mb-3">
-				You currently have{" "}
-				{portal ? null : (
-					<>
-						<b>{school.commits}</b> commit{school.commits === 1 ? "" : "s"}
-						{school.classRank !== undefined ? (
-							<>
-								{" "}
-								(
-								<a href={helpers.leagueUrl(["recruiting_classes"])}>
-									#{school.classRank} class
-								</a>
-								)
-							</>
-						) : null}{" "}
-						for{" "}
-					</>
-				)}
-				<b>{school.open}</b> open scholarship{school.open === 1 ? "" : "s"} and{" "}
-				<b className={nilLeft > 0 ? "text-success" : undefined}>
-					{fmtNil(nilLeft)}
-				</b>{" "}
-				of NIL left. <AdMove pct={school.adMove} />{" "}
-				<HelpPopover title="NIL">
-					{portal
-						? `Your athletic director's yearly NIL budget for returning players, recruits and transfers: ${fmtNil(school.nilBudget)}.`
-						: `Your NIL for this class, a share of your athletic director's yearly budget: ${fmtNil(school.nilBudget)}.`}
-				</HelpPopover>
-			</div>
+			{school ? (
+				<div className="mb-3">
+					You currently have{" "}
+					{portal ? null : (
+						<>
+							<b>{school.commits}</b> commit{school.commits === 1 ? "" : "s"}
+							{school.classRank !== undefined ? (
+								<>
+									{" "}
+									(
+									<a href={helpers.leagueUrl(["recruiting_classes"])}>
+										#{school.classRank} class
+									</a>
+									)
+								</>
+							) : null}{" "}
+							for{" "}
+						</>
+					)}
+					<b>{school.open}</b> open scholarship{school.open === 1 ? "" : "s"}{" "}
+					and{" "}
+					<b className={nilLeft > 0 ? "text-success" : undefined}>
+						{fmtNil(nilLeft)}
+					</b>{" "}
+					of NIL left. <AdMove pct={school.adMove} />{" "}
+					<HelpPopover title="NIL">
+						{portal
+							? `Your athletic director's yearly NIL budget for returning players, recruits and transfers: ${fmtNil(school.nilBudget)}.`
+							: `Your NIL for this class, a share of your athletic director's yearly budget: ${fmtNil(school.nilBudget)}.`}
+					</HelpPopover>
+				</div>
+			) : null}
 
 			<p>
 				{portal ? (
@@ -586,47 +631,56 @@ const RecruitingSchool = (props: Props) => {
 						Week: <b>{week}</b> of {lastWeek}.{" "}
 					</>
 				)}
-				Official visits: <b>{school.visitsUsed}</b> of {school.visitsMax}.{" "}
-				<HelpPopover title="Recruiting">
-					Your list is where your recruiting goes each week, split by priority:
-					the higher, the faster he warms to you and the sharper your scouting
-					of him.{" "}
-					{portal
-						? "The portal closes at the preseason."
-						: "Commits sign on signing day, after the season."}
-				</HelpPopover>
+				{school ? (
+					<>
+						Official visits: <b>{school.visitsUsed}</b> of {school.visitsMax}
+						.{" "}
+					</>
+				) : null}
+				{school ? (
+					<HelpPopover title="Recruiting">
+						Your list is where your recruiting goes each week, split by
+						priority: the higher, the faster he warms to you and the sharper
+						your scouting of him.{" "}
+						{portal
+							? "The portal closes at the preseason."
+							: "Commits sign on signing day, after the season."}
+					</HelpPopover>
+				) : null}
 			</p>
 
-			<div className="d-flex flex-wrap align-items-center mb-3 gap-2">
-				<button
-					className="btn btn-secondary"
-					onClick={() => setOnlyAffordable((x) => !x)}
-				>
-					{onlyAffordable
-						? "Show players with any asking price"
-						: "Show players you can afford now"}
-				</button>
-				<div className="form-check form-switch mb-0 ms-1">
-					<input
-						className="form-check-input"
-						type="checkbox"
-						id="auto-recruit"
-						checked={school.auto}
-						onChange={(event) =>
-							void act({ type: "auto", auto: event.target.checked })
-						}
-					/>
-					<label
-						className="form-check-label"
-						htmlFor="auto-recruit"
-						title="Recruit like a computer school"
+			{school ? (
+				<div className="d-flex flex-wrap align-items-center mb-3 gap-2">
+					<button
+						className="btn btn-secondary"
+						onClick={() => setOnlyAffordable((x) => !x)}
 					>
-						Auto recruit
-					</label>
+						{onlyAffordable
+							? "Show players with any asking price"
+							: "Show players you can afford now"}
+					</button>
+					<div className="form-check form-switch mb-0 ms-1">
+						<input
+							className="form-check-input"
+							type="checkbox"
+							id="auto-recruit"
+							checked={school.auto}
+							onChange={(event) =>
+								void act({ type: "auto", auto: event.target.checked })
+							}
+						/>
+						<label
+							className="form-check-label"
+							htmlFor="auto-recruit"
+							title="Recruit like a computer school"
+						>
+							Auto recruit
+						</label>
+					</div>
 				</div>
-			</div>
+			) : null}
 
-			{latest ? (
+			{school && latest ? (
 				<div className="mb-3">
 					{(allWeeks ? school.digest : [latest]).map((entry) => (
 						<div key={entry.week}>
@@ -650,7 +704,7 @@ const RecruitingSchool = (props: Props) => {
 				</div>
 			) : null}
 
-			{gameSimInProgress ? (
+			{coach && gameSimInProgress ? (
 				<p className="text-danger">Stop game simulation to make offers.</p>
 			) : null}
 
@@ -662,25 +716,31 @@ const RecruitingSchool = (props: Props) => {
 				</p>
 			) : (
 				<>
-					<h2>
-						Your list{" "}
-						<span className="text-body-secondary fs-6">
-							{targets.length} of {props.maxTargets}
-						</span>
-					</h2>
-					{listRows.length > 0 ? (
-						<DataTable
-							cols={cols}
-							defaultSort={[colIndex("Standing"), "asc"]}
-							defaultStickyCols={window.mobile ? 0 : 1}
-							name={portal ? "TransferPortalTargets" : "RecruitingTargets"}
-							rows={listRows}
-						/>
-					) : (
-						<p>Recruit players from the {portal ? "portal" : "class"} below.</p>
-					)}
+					{coach ? (
+						<>
+							<h2>
+								Your list{" "}
+								<span className="text-body-secondary fs-6">
+									{targets.length} of {props.maxTargets}
+								</span>
+							</h2>
+							{listRows.length > 0 ? (
+								<DataTable
+									cols={cols}
+									defaultSort={[colIndex("Standing"), "asc"]}
+									defaultStickyCols={window.mobile ? 0 : 1}
+									name={portal ? "TransferPortalTargets" : "RecruitingTargets"}
+									rows={listRows}
+								/>
+							) : (
+								<p>
+									Recruit players from the {portal ? "portal" : "class"} below.
+								</p>
+							)}
+						</>
+					) : null}
 
-					<div className="mt-3">{filters}</div>
+					<div className={coach ? "mt-3" : undefined}>{filters}</div>
 					{suggestedRows.length > 0 ? (
 						<>
 							<h2>Suggested targets</h2>
