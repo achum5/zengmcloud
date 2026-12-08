@@ -225,7 +225,7 @@ export const sendAhead = async (
 		sids.add(sidOfTid(game.awayTid));
 	}
 	const schoolSeasons = await schoolSeasonsOf(sids);
-	const loaded = await loadSchools(toSend, undefined, schoolSeasons);
+	const loaded = await loadSchools(toSend);
 	// (The nights' recap video's with every play kept - recapReels.ts - and
 	// Auto-Save Replays' - replays.ts.)
 	const reels = collegeReelPicks(games);

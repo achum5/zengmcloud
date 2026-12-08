@@ -21,6 +21,7 @@ import { nilBudgetOf } from "./athleticDirector.ts";
 import { nextSeasonNil } from "./nilNext.ts";
 import { collegeLevelPlayers } from "./players.ts";
 import { keepsRealDraftYear, realDraftYear } from "./realDraft.ts";
+import { coachesSchool } from "./coached.ts";
 
 // STAY OR LEAVE (Alex, 2026-12-04: BBGM's re-sign screen for college)
 //
@@ -53,10 +54,7 @@ export const isReturning = (p: Player, season: number) =>
 export const collegeStayOpen = () => g.get("collegeStayOpen") !== undefined;
 
 // A school someone coaches and isn't leaving to the computer.
-export const isCoachedSchool = (s: School | undefined) =>
-	!!s &&
-	(g.get("collegeUserSids") ?? []).includes(s.sid) &&
-	!s.recruiting?.auto;
+export const isCoachedSchool = (s: School | undefined) => coachesSchool(s);
 
 // The athletic director's yearly NIL budget (thousands).
 export { nilBudgetOf };
