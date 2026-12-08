@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1285,
+		date: "2026-12-08",
+		text: "College: a new league's first high school class no longer comes up short of scholarships. Starting rosters now graduate as many players after the first season as later seasons do, so about 300 more of that first class sign (the same 3 in 4 as every class after it).",
+	},
+	{
 		n: 1284,
 		date: "2026-12-08",
 		text: "Draft Scouting can show one draft class at a time, picked from a year dropdown, with much more on each prospect: height, weight and country, his school, conference, class and recruiting stars, his draft odds and projected pick (coming class), every rating, and his college stats this season (points, rebounds, assists, shooting, PER and more). Turn it on in Global Settings > Draft Scouting > One class, full detail.",

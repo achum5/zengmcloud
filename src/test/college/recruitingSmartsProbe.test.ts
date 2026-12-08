@@ -161,6 +161,19 @@ test.skipIf(!OUT)(
 						new Map(schools.map((s) => [s.sid, confTier.get(s.cid) ?? 4])),
 				);
 		};
+		// Each class and portal, to see at the next preseason who never
+		// found a school.
+		const hsClass = new Map<
+			number,
+			Map<
+				number,
+				{ rank: number; valueRank: number; stars: number; committed: boolean }
+			>
+		>();
+		const portalClass = new Map<
+			number,
+			Map<number, { valueRank: number; committed: boolean; released: boolean }>
+		>();
 		let hsDone = -1;
 		let portalDone = -1;
 		const t0 = performance.now();
@@ -194,6 +207,79 @@ test.skipIf(!OUT)(
 				await draft.runPicks({ type: "untilEnd" }, conditions);
 			},
 			atPreseason: async (season) => {
+				// Who never played: last season's high school class and portal.
+				const buckets = [100, 300, 600, 1000, 1500, Infinity];
+				const bucketOf = (r: number) => buckets.findIndex((b) => r <= b);
+				const hs = hsClass.get(season - 1);
+				if (hs) {
+					const n = buckets.map(() => 0);
+					const never = buckets.map(() => 0);
+					const byStars = [0, 0, 0, 0, 0, 0];
+					const byStarsNever = [0, 0, 0, 0, 0, 0];
+					let lateSigned = 0;
+					for (const [pid, x] of hs) {
+						const p = await idb.cache.players.get(pid);
+						const played =
+							!!p?.school && !p.recruit && p.school.year0 === season;
+						const b = bucketOf(x.valueRank);
+						n[b]! += 1;
+						byStars[x.stars]! += 1;
+						if (!played) {
+							never[b]! += 1;
+							byStarsNever[x.stars]! += 1;
+						} else if (!x.committed) {
+							lateSigned += 1;
+						}
+					}
+					write({
+						kind: "neverHs",
+						season: season - 1,
+						classSize: hs.size,
+						never: never.reduce((a, b) => a + b, 0),
+						lateSigned,
+						neverByValueRank: buckets.map((b, i) => [
+							b === Infinity ? "rest" : b,
+							n[i],
+							never[i],
+						]),
+						neverByStars: byStars.map((c, i) => [i, c, byStarsNever[i]]),
+					});
+				}
+				const portal = portalClass.get(season - 1);
+				if (portal) {
+					const n = buckets.map(() => 0);
+					const quit = buckets.map(() => 0);
+					let released = 0;
+					let releasedQuit = 0;
+					for (const [pid, x] of portal) {
+						const p = await idb.cache.players.get(pid);
+						const gone = !p?.school || p.school.exit !== undefined;
+						const b = bucketOf(x.valueRank);
+						n[b]! += 1;
+						if (gone) {
+							quit[b]! += 1;
+						}
+						if (x.released) {
+							released += 1;
+							if (gone) {
+								releasedQuit += 1;
+							}
+						}
+					}
+					write({
+						kind: "neverPortal",
+						season: season - 1,
+						entrants: portal.size,
+						quit: quit.reduce((a, b) => a + b, 0),
+						released,
+						releasedQuit,
+						quitByValueRank: buckets.map((b, i) => [
+							b === Infinity ? "rest" : b,
+							n[i],
+							quit[i],
+						]),
+					});
+				}
 				// Rosters as the season starts: positions, sizes.
 				const players = (await collegeLevelPlayers()).filter(
 					(p) => p.school && p.school.year0 <= season && !p.recruit,
@@ -269,6 +355,14 @@ test.skipIf(!OUT)(
 					season,
 					schools: bySchool.size,
 					thinAtAPosition: thin,
+					byYear: [1, 2, 3, 4, 5].map(
+						(y) =>
+							players.filter(
+								(p) =>
+									p.school !== undefined &&
+									Math.min(5, season - p.school.year0 + 1) === y,
+							).length,
+					),
 					groupShare: groups.map((x) => r1((100 * x) / players.length)),
 					rosterSize: [
 						sizes[0],
@@ -287,6 +381,21 @@ test.skipIf(!OUT)(
 				) {
 					hsDone = season;
 					const board = await getRecruits(season);
+					const byValue = [...board].sort((a, b) => b.value - a.value);
+					hsClass.set(
+						season,
+						new Map(
+							byValue.map((p, i) => [
+								p.pid,
+								{
+									rank: p.recruit!.rank,
+									valueRank: i + 1,
+									stars: p.recruit!.stars,
+									committed: p.recruit!.committed !== undefined,
+								},
+							]),
+						),
+					);
 					const { ctxs } = await loadSchoolCtxs();
 					write({
 						kind: "hs",
@@ -306,6 +415,21 @@ test.skipIf(!OUT)(
 					}
 					const board = await getPortal();
 					const { ctxs } = await loadSchoolCtxs(true);
+					portalClass.set(
+						season,
+						new Map(
+							[...board]
+								.sort((a, b) => b.value - a.value)
+								.map((p, i) => [
+									p.pid,
+									{
+										valueRank: i + 1,
+										committed: p.recruit!.committed !== undefined,
+										released: !!p.recruit!.transfer!.released,
+									},
+								]),
+						),
+					);
 					// Transfers committed: would they start (top 5) or play (top
 					// 8) at their new school, by ovr.
 					const ovrsOf = new Map<number, number[]>();

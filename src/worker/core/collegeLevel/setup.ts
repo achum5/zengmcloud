@@ -277,8 +277,20 @@ const putAtSchool = (
 	placeCollegePlayer(p);
 };
 
-// Each class's places on a roster, freshmen first (genRosters).
-export const PER_CLASS = [3, 3, 3, 3, 2];
+// Each class's places on a school's roster (genRosters), its classes from
+// freshmen (0) to fifth-years: 14, one class a place short. Which class is
+// short goes round the schools, so every class has about 2.8 a school, as a
+// league's rosters settle to once it has run a few seasons (players stay
+// five seasons, transfers come and go in every class). With the short class
+// always the fifth-years, a new league graduated ~300 fewer players after its
+// first season than later ones, and about 300 more of its first high school
+// class found no spot.
+export const perClassAt = (sid: number, classIndex: number) =>
+	classIndex >= 0 &&
+	classIndex < COLLEGE_SEASONS &&
+	classIndex === sid % COLLEGE_SEASONS
+		? 2
+		: 3;
 
 // The school a prospect's College line names (BBGM's college names, real
 // players' data), if the league has it.
@@ -303,13 +315,14 @@ export const genRosters = async (
 ) => {
 	const season = g.get("season");
 	const classSize = classSizeFor(schools.length);
-	const perClass = PER_CLASS;
 	const players: PlayerWithoutKey[] = [];
 	for (let classIndex = 0; classIndex < COLLEGE_SEASONS; classIndex++) {
 		const pool: PlayerWithoutKey[] = [];
-		const poolSize = Math.round(
-			Math.min(classSize, perClass[classIndex]! * schools.length * 1.25),
-		);
+		let places = 0;
+		for (const s of schools) {
+			places += perClassAt(s.sid, classIndex);
+		}
+		const poolSize = Math.round(Math.min(classSize, places * 1.25));
 		for (let i = 0; i < poolSize; i++) {
 			pool.push(await genPlayer(0));
 		}
@@ -343,7 +356,10 @@ export const genRosters = async (
 		const openSpots = new Map(
 			schools.map((s) => [
 				s.sid,
-				Math.max(0, perClass[classIndex]! - (takenHere?.get(s.sid) ?? 0)),
+				Math.max(
+					0,
+					perClassAt(s.sid, classIndex) - (takenHere?.get(s.sid) ?? 0),
+				),
 			]),
 		);
 		players.push(
@@ -732,7 +748,6 @@ export const convertMadeUpClasses = async (
 		// His own college first, up to its whole class (one on a roster that
 		// already has all its places is placed like the rest), real players
 		// first.
-		const classPlaces = PER_CLASS[season - year0] ?? PER_CLASS[0]!;
 		const own = new Map<number, number>();
 		const placed: Player[] = [];
 		const rest: Player[] = [];
@@ -743,7 +758,9 @@ export const convertMadeUpClasses = async (
 		for (const p of realFirst) {
 			const sid = ownSchoolSid(p, sids);
 			// (A real player one past it too.)
-			const places = classPlaces + (p.real ? 1 : 0);
+			const places =
+				(sid === undefined ? 0 : perClassAt(sid, season - year0)) +
+				(p.real ? 1 : 0);
 			if (sid !== undefined && (own.get(sid) ?? 0) < places) {
 				own.set(sid, (own.get(sid) ?? 0) + 1);
 				putAtSchool(p, sid, year0, rankOf.get(p)! / players.length);

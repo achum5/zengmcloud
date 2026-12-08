@@ -252,19 +252,24 @@ test(
 			.sort((x, y) => y.value - x.value);
 		const [a, b] = undeclared;
 		const rest = mine.filter((p) => p !== a && p !== b);
+		// (Twice his ask, or all that's left if that's less.)
+		const pay = Math.min(
+			a!.stay!.ask * 2,
+			budget - (await nilCommitted(small.sid)),
+		);
 		assert.isUndefined(
 			(
 				await collegeStayAction({
 					type: "pay",
 					pid: a!.pid,
-					nil: a!.stay!.ask * 2,
+					nil: pay,
 				})
 			).error,
 		);
 		const aAfter = (await idb.cache.players.get(a!.pid))!.stay!;
 		assert.strictEqual(
 			aAfter.answer,
-			aAfter.roll < willingAt(aAfter, aAfter.ask * 2) ? "yes" : "no",
+			aAfter.roll < willingAt(aAfter, pay) ? "yes" : "no",
 		);
 		if (aAfter.answer === "yes") {
 			assert.strictEqual(await nilCommitted(small.sid), aAfter.offer);
