@@ -422,6 +422,12 @@ const ON_BACK = { number: 1.17, name: 1.19 } as const;
 // smaller and narrower.
 const NUMBER_WIDEST = 0.98;
 const NUMBER_GIVE = 0.5;
+// The two digits a single one is set as tall as (see letterSheet): a real
+// jersey's numbers are all one height, a 1 as tall as a 20 (Duke's Foster
+// and Boozer, 2026-27 photos). Bigger, a single digit on his back ran from
+// under his name down into his waistband (Alex 2026-12-08: "jersey numbers
+// too low").
+const SINGLE_AS = "20";
 // A canvas to lay a sheet out on (in a worker making pictures for the page
 // - see farm.ts - an offscreen one).
 const sheetCanvas = (w: number, h: number) => {
@@ -635,14 +641,28 @@ const NAME_RADIUS_LEAST = 0.58;
 const NAME_GAP = 0.1;
 const NAME_TURN = 1.85;
 // How far under the middle of a name's top letters a real number's top is,
-// in its heights, each tried in turn - in game photos the Knicks' 0.31, the
+// in its heights, each tried in turn - Duke's 0.22 (Boozer, Foster, 2026-27
+// photos), in game photos the Knicks' 0.31, the
 // Raptors' 0.35, the Jazz's 0.46, the Hawks' (round a long name) 0.61; how
 // much smaller than ON_BACK sets them a long name's letters may be, to come
 // round the number; and how wide a jersey's letters are, each as wide as it
 // stands tall this many times, on average (the game's own type narrowed to
 // it).
-const NAME_ROOMS = [0.4, 0.47, 0.54, 0.61];
+const NAME_ROOMS = [0.22, 0.3, 0.4, 0.47, 0.54, 0.61];
 const NAME_SMALLER = [1, 0.93, 0.86];
+// How narrowed a name's letters may be (see backName) to keep the number
+// close under it, as a real one's is: a little narrower, the number no
+// lower (Alex 2026-12-08: "jersey numbers too low").
+const NAME_NARROWED = 0.9;
+// How far under a word painted where names would go a number's top is, in
+// its heights (Air Force's FALCONS, 2026-27 photos).
+const WORD_GAP = 0.2;
+// How far under the team's name painted on a picture's front its number's
+// top is, in the number's heights (Florida's, Duke's, 2026-27 photos); and
+// the least size a picture sets its chest number at that is not one inside
+// a logo.
+const CHEST_GAP = 0.15;
+const NUMBER_IN_LOGO = 0.75;
 const NAME_WIDE = 0.57;
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
@@ -1225,10 +1245,12 @@ const letterSheet = (
 			s = lo;
 			bend = bendFor(lo);
 		}
-		bend ??= Math.min(bendTeam, bendMost);
+		// (Dry: none at all, if it fits no circle even at its narrowest - so
+		// the number is set lower for it, see letterSheet.)
 		if (dry) {
-			return s;
+			return bend === undefined ? 0 : s;
 		}
+		bend ??= Math.min(bendTeam, bendMost);
 		g.save();
 		g.textAlign = "center";
 		g.textBaseline = "middle";
@@ -1246,6 +1268,54 @@ const letterSheet = (
 		g.restore();
 		return s;
 	};
+	// How low on his jersey (in feet up it) its picture has something painted
+	// across a panel - its back, unless said - between `top` and `bottom`
+	// (feet up it): a word where the names would go (Air Force's FALCONS), the
+	// team's name on its front. Rows with a run of the panel's middle third
+	// unlike its own color.
+	const paintedLow = (
+		top: number,
+		bottom: number,
+		panel: { x: number; w: number } = ART_PANELS.back,
+	) => {
+		if (!art || warmup) {
+			return undefined;
+		}
+		const wrap = wrapsFor(body).jersey;
+		const span = wrap.top - wrap.bottom;
+		const rowAt = (U: number) =>
+			ART_JERSEY.y +
+			Math.max(0, Math.min(1, (wrap.top - U) / span)) * (ART_JERSEY.h - 1);
+		const W = ART_W * art.scale;
+		const at = (x: number, y: number) =>
+			(Math.floor((y + 0.5) * art.scale) * W +
+				Math.floor((x + 0.5) * art.scale)) *
+			4;
+		const { x: x0, w: pw } = panel;
+		// (The back's own color: what most of a row low on it is.)
+		const plain = at(x0 + pw / 2, ART_JERSEY.y + ART_JERSEY.h * 0.8);
+		const unlike = (o: number) =>
+			art.data[o + 3]! > 200 &&
+			Math.abs(art.data[o]! - art.data[plain]!) +
+				Math.abs(art.data[o + 1]! - art.data[plain + 1]!) +
+				Math.abs(art.data[o + 2]! - art.data[plain + 2]!) >
+				90;
+		let low: number | undefined;
+		for (let y = Math.floor(rowAt(top)); y <= Math.ceil(rowAt(bottom)); y++) {
+			let n = 0;
+			for (let x = x0 + pw / 3; x < x0 + (2 * pw) / 3; x++) {
+				if (unlike(at(x, y))) {
+					n++;
+				}
+			}
+			if (n >= pw / 12) {
+				low = y;
+			}
+		}
+		return low === undefined
+			? undefined
+			: wrap.top - ((low + 1 - ART_JERSEY.y) / (ART_JERSEY.h - 1)) * span;
+	};
 	// The chest: the team's name over the number - unless his uniform is a
 	// picture, which has its own. A warm-up top: the team's logo alone, or
 	// failing that its name.
@@ -1254,11 +1324,35 @@ const letterSheet = (
 	if (!warmup) {
 		// (Across his front as the picture is: flat, so round him by asin.)
 		const across = (fit.numberAcross * wrapsFor(body).jersey.frontS) / aS;
+		const size = body.H * L.number.size * fit.numberSize;
+		let u = T * (L.number.u + fit.numberUp);
+		// (Under the team's name over it - painted on his picture, if he has
+		// one - as close as a real one's; never lower than set. Not one on his
+		// left chest or inside a logo.)
+		const half = (size * CAP) / 2;
+		const name = !look.kitArt
+			? T * L.wordmark.u - (body.H * L.wordmark.size * CAP) / 2
+			: Math.abs(fit.numberAcross) < 0.2 && fit.numberSize >= NUMBER_IN_LOGO
+				? paintedLow(
+						shouldersOf(body) -
+							body.H *
+								((fit.neck
+									? Math.max(fit.neck.depth, fit.neck.point)
+									: NECK_V.depth) +
+									TRIM * fit.trimWidth +
+									UNDER_TRIM),
+						u + half,
+						ART_PANELS.front,
+					)
+				: undefined;
+		if (name !== undefined) {
+			u = Math.max(u, name - half - size * CAP * CHEST_GAP);
+		}
 		text(
 			look.jerseyNumber,
 			w / 2 + Math.asin(Math.max(-1, Math.min(1, across))) * aS * ppf,
-			T * (L.number.u + fit.numberUp),
-			body.H * L.number.size * fit.numberSize,
+			u,
+			size,
 			true,
 			aS * L.number.maxW * Math.max(1, fit.numberSize),
 		);
@@ -1374,20 +1468,20 @@ const letterSheet = (
 			glyphs !== undefined &&
 			glyphPic !== undefined &&
 			[...look.jerseyNumber].every((ch) => glyphs[ch] !== undefined);
-		const wide = text(
-			look.jerseyNumber,
-			-w,
-			numberU,
-			numberSize,
-			false,
-			aS * 100,
-		);
 		const most = aS * NUMBER_WIDEST;
-		const across = wide ? (2 * wide.half) / ppf : 0;
-		if (across > most) {
-			const k = (most / across) ** NUMBER_GIVE;
+		const smaller = (str: string) => {
+			const wide = text(str, -w, numberU, numberSize, false, aS * 100);
+			const across = wide ? (2 * wide.half) / ppf : 0;
+			return across > most ? (most / across) ** NUMBER_GIVE : 1;
+		};
+		const k = smaller(look.jerseyNumber);
+		if (k < 1) {
 			numberSize *= k;
 			numberW = Math.min(numberW, most / (typed ? 1 : 0.92));
+		} else if (look.jerseyNumber.length === 1) {
+			// (One digit no taller than two, as on a real jersey: as tall as
+			// SINGLE_AS is set.)
+			numberSize *= smaller(SINGLE_AS);
 		}
 	}
 	// (A picture's name over the number bent the other way, as no real one
@@ -1452,7 +1546,7 @@ const letterSheet = (
 		search: for (const k of NAME_SMALLER) {
 			for (const room of NAME_ROOMS) {
 				const top = nameAt(highest, nameCap * k);
-				const u = Math.min(numberU, u0 - (top + numberH * (room + 0.5)) / ppf);
+				const u = u0 - (top + numberH * (room + 0.5)) / ppf;
 				const box = numberAt(u, -w);
 				const s =
 					backName(
@@ -1468,7 +1562,7 @@ const letterSheet = (
 				if (!best || s > best.s) {
 					best = { u, top, k, s };
 				}
-				if (s >= 1) {
+				if (s >= NAME_NARROWED) {
 					break search;
 				}
 			}
@@ -1476,6 +1570,14 @@ const letterSheet = (
 		numberU = best!.u;
 		nameTop = best!.top;
 		nameK = best!.k;
+		// (No names, but a word painted where they would go: the number as
+		// far under it as under a name.)
+		const word = fit.noName
+			? paintedLow(u0 - backTop / ppf, numberU - numberH / ppf / 2)
+			: undefined;
+		if (word !== undefined) {
+			numberU = Math.min(numberU, word - (numberH / ppf) * (WORD_GAP + 0.5));
+		}
 	}
 	let number: LineBox | undefined;
 	for (const x of [0, w]) {

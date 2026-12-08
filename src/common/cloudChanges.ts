@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1276,
+		date: "2026-12-08",
+		text: "3D jerseys: the number on a player's back sits right under his name now, like on a real jersey, instead of down by his waistband. Single-digit numbers are the same height as two-digit ones, long names still curve around the number, and jerseys without names (or with a word like FALCONS in its place) keep the number just under it. The chest number also sits a little closer under the team name.",
+	},
+	{
 		n: 1275,
 		date: "2026-12-08",
 		text: "Save Old Box Scores in League Settings now works like Auto-Save Replays: a Pro box and, with college on, a College box, each with the kinds of games (all games, your team's, notes, playoffs, conference tournaments, the national tournament and more) and every team or school to check. Every checked row, in both settings, can have its own number of past seasons to keep; leave it blank to keep them all (for replays, blank keeps a replay as long as its box score). A replay kept longer keeps its box score with it. College Box Score Seasons Kept is now the College box's All games row.",
