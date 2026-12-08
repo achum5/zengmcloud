@@ -1,5 +1,5 @@
 import { placeCollegePlayer } from "./players.ts";
-import { schoolTid } from "../../../common/college.ts";
+import { SCHOOL_TID_OFFSET, schoolTid } from "../../../common/college.ts";
 import {
 	freshSchoolSeason,
 	putSchoolSeason,
@@ -7,7 +7,7 @@ import {
 	schoolSeasonOf,
 } from "../../../test/college/schoolSeasons.ts";
 import { schoolStatsNow } from "./read.ts";
-import { assert, test } from "vitest";
+import { assert, test, vi } from "vitest";
 import { PLAYER } from "../../../common/constants.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
@@ -154,10 +154,20 @@ test("each school's head-to-head records: regular season and postseason apart", 
 	assert.strictEqual(post.result, post.won ? "won" : "lost");
 	assert.strictEqual(ss0.won + ss0.lost, 3);
 	assert.strictEqual(ss1.won + ss1.lost, 3);
+	// Only the conference game in the conference record.
+	assert.strictEqual(ss0.wonConf + ss0.lostConf, 1);
 	// Its team stats rows, the postseason's apart, as a pro team's.
 	const stats0 = await schoolStatsNow(0, season);
 	assert.strictEqual(stats0.gp, 3);
 	assert.strictEqual(stats0.pts, regular.pts + post.pts);
+	// Advanced stats (BBGM's advStats) on both of a player's rows, the
+	// regular season's too though his newest is the postseason's.
+	const starter = (
+		await idb.cache.players.indexGetAll("playersByTid", schoolTid(0))
+	).find((p) => p.stats.filter((row) => row.min > 10).length === 2)!;
+	for (const row of starter.stats) {
+		assert.isTrue(Number.isFinite(row.per) && row.per !== 0);
+	}
 });
 
 test("a game on a neutral floor: played at its site, its crowd the box score's", async () => {
@@ -216,4 +226,136 @@ test("a game on a neutral floor: played at its site, its crowd the box score's",
 	assert.isString(unplaced!.site?.city);
 	assert.isAbove(unplaced!.att, 0);
 	assert.strictEqual(unplaced!.att, unplaced!.site!.crowd!.att);
+	// A game on a neutral floor is neither school's home or road game.
+	for (const sid of [0, 1, 2, 3]) {
+		const ss = (await schoolSeasonOf(sid, season))!;
+		assert.strictEqual(ss.won + ss.lost, 1);
+		assert.strictEqual(ss.wonHome + ss.lostHome + ss.wonAway + ss.lostAway, 0);
+	}
+});
+
+const schoolsWithPlayers = async (sids: number[], season: number) => {
+	const players = [];
+	let pid = 0;
+	for (const sid of sids) {
+		for (let i = 0; i < 13; i++) {
+			const p: any = player.generate(PLAYER.COLLEGE, 19, season + 2, false, 0, {
+				firstName: "A",
+				lastName: `B${pid}`,
+			} as any);
+			await player.develop(p, 0);
+			p.pid = pid;
+			pid += 1;
+			p.school = { sid, year0: season };
+			placeCollegePlayer(p, season);
+			players.push(p);
+		}
+	}
+	await resetCache({ players });
+	await putTestSchools(sids, season);
+	return players;
+};
+
+// College results are saved by BBGM's writers (game/resultsLeague.ts): an
+// injury goes in the player's injury history as a pro's does, a long one
+// can cost him athleticism (a ratings row of its own), and none of it goes
+// in the news log (Alex 12-08).
+test("a college injury is saved as a pro's, without news", async () => {
+	resetG();
+	const season = 2016;
+	g.setWithoutSavingToDB("season", season);
+	await schoolsWithPlayers([0, 1], season);
+	// (Injuries every few minutes, each one long enough to cost ratings.)
+	g.setWithoutSavingToDB("injuryRate", 0.002);
+	const injury = vi
+		.spyOn(player, "injury")
+		.mockImplementation(() => ({ type: "Torn ACL", gamesRemaining: 100 }));
+	try {
+		await simCollegeGames([
+			{
+				gid: 1,
+				day: 1,
+				homeTid: schoolTid(0),
+				awayTid: schoolTid(1),
+				kind: "reg",
+			},
+		]);
+	} finally {
+		injury.mockRestore();
+	}
+
+	const hurt = (
+		await idb.cache.players.indexGetAll("playersByTid", [
+			SCHOOL_TID_OFFSET,
+			Infinity,
+		])
+	).filter((p) => p.injuries.length > 0);
+	assert.isAbove(hurt.length, 0);
+	const box = (await idb.cache.games.get(1))!;
+	for (const p of hurt) {
+		const entry = p.injuries.at(-1)!;
+		assert.strictEqual(entry.season, season);
+		assert.strictEqual(entry.type, "Torn ACL");
+		assert.strictEqual(entry.games, 100);
+		// A game closer to healed after the night, as a pro's after his day.
+		assert.strictEqual(p.injury.gamesRemaining, 99);
+		// 100 games: athleticism lost for sure (writePlayerStats).
+		const row = p.ratings.at(-1)!;
+		assert.strictEqual(row.injuryIndex, p.injuries.length - 1);
+		assert.isNumber(entry.ovrDrop);
+		const athleticism = (r: any) => r.spd + r.jmp + r.endu;
+		assert.isBelow(athleticism(row), athleticism(p.ratings.at(-2)));
+		// The box score shows it as a pro's.
+		const line = box.teams
+			.flatMap((t) => t.players)
+			.find((line) => line.pid === p.pid);
+		assert.isTrue(line.injury.newThisGame);
+		assert.strictEqual(line.injury.type, "Torn ACL");
+	}
+	const events = await idb.cache.events.getAll();
+	assert.isFalse(events.some((event) => event.type === "injured"));
+});
+
+test("college injuries count down by the games their school plays", async () => {
+	resetG();
+	const season = 2016;
+	g.setWithoutSavingToDB("season", season);
+	g.setWithoutSavingToDB("injuryRate", 0);
+	const players = await schoolsWithPlayers([0, 1, 2, 3], season);
+	const [nearlyBack, out, offTonight] = [
+		players[0]!,
+		players[1]!,
+		players[26]!,
+	];
+	for (const [p, gamesRemaining] of [
+		[nearlyBack, 1],
+		[out, 6],
+		[offTonight, 6],
+	] as const) {
+		const cached = (await idb.cache.players.get(p.pid))!;
+		cached.injury = { type: "Sprained Ankle", gamesRemaining };
+		await idb.cache.players.put(cached);
+	}
+	await simCollegeGames([
+		{
+			gid: 1,
+			day: 1,
+			homeTid: schoolTid(0),
+			awayTid: schoolTid(1),
+			kind: "reg",
+		},
+	]);
+	assert.deepEqual((await idb.cache.players.get(nearlyBack.pid))!.injury, {
+		type: "Healthy",
+		gamesRemaining: 0,
+	});
+	assert.strictEqual(
+		(await idb.cache.players.get(out.pid))!.injury.gamesRemaining,
+		5,
+	);
+	// (His school had the night off.)
+	assert.strictEqual(
+		(await idb.cache.players.get(offTonight.pid))!.injury.gamesRemaining,
+		6,
+	);
 });
