@@ -11,24 +11,55 @@ import type { DataTableRow } from "../../components/DataTable/index.tsx";
 import { downloadFile } from "../../util/downloadFile.ts";
 import { LeagueFileUpload } from "../../components/LeagueFileUpload.tsx";
 import { PlayerFaceEditButton } from "../../components/PlayerFaceEditButton.tsx";
-import { draftPct } from "../../../common/college.ts";
+import { collegeStandingsUrlParts, draftPct } from "../../../common/college.ts";
+import { wrappedHeight } from "../../components/Height.tsx";
+import { wrappedWeight } from "../../components/Weight.tsx";
+import { CountryFlag } from "../../components/CountryFlag.tsx";
+import { Stars } from "../../components/CollegeNil.tsx";
+import type { Col, SuperCol } from "../../../common/types.ts";
+
+type Prospect = View<"draftScouting">["seasons"][0]["players"][number];
+
+// The yearly view's college stat columns (per game, his season at school).
+const STATS = [
+	"gp",
+	"min",
+	"pts",
+	"trb",
+	"ast",
+	"stl",
+	"blk",
+	"tov",
+	"fgp",
+	"tpp",
+	"ftp",
+	"tsp",
+	"per",
+] as const;
 
 const DraftClass = ({
 	challengeNoRatings,
 	collegeLevel,
+	detailed,
 	fantasyDraft,
 	godMode,
 	offset,
 	players,
+	ratingKeys,
 	season,
+	statsSeason,
 }: {
 	challengeNoRatings: boolean;
 	collegeLevel: boolean;
+	// Global Settings: one class with every prospect's full detail.
+	detailed?: boolean;
 	fantasyDraft: boolean;
 	godMode: boolean;
 	offset: number;
-	players: View<"draftScouting">["seasons"][0]["players"];
+	players: Prospect[];
+	ratingKeys?: readonly string[];
 	season: number;
+	statsSeason?: number;
 }) => {
 	const [showImportForm, setShowImportForm] = useState(false);
 	const [status, setStatus] = useState<"exporting" | "loading" | undefined>();
@@ -161,9 +192,20 @@ const DraftClass = ({
 		};
 	});
 
+	const table = detailed
+		? detailedTable({
+				challengeNoRatings,
+				collegeLevel,
+				players,
+				ratingKeys: ratingKeys ?? [],
+				season,
+				statsSeason,
+			})
+		: undefined;
+
 	return (
 		<>
-			<h2>{season}</h2>
+			{detailed ? null : <h2>{season}</h2>}
 
 			{fantasyDraft ? (
 				<div className="mb-3 text-warning">
@@ -276,15 +318,244 @@ const DraftClass = ({
 				</div>
 			) : null}
 
-			<DataTable
-				cols={cols}
-				defaultSort={[0, "asc"]}
-				fluid
-				name={`DraftScouting:${offset}`}
-				rows={rows}
-			/>
+			{table ? (
+				<DataTable
+					cols={table.cols}
+					defaultSort={[0, "asc"]}
+					defaultStickyCols={2}
+					name={`DraftScoutingYear:${collegeLevel ? "college" : "pro"}`}
+					pagination
+					rows={table.rows}
+					superCols={table.superCols}
+				/>
+			) : (
+				<DataTable
+					cols={cols}
+					defaultSort={[0, "asc"]}
+					fluid
+					name={`DraftScouting:${offset}`}
+					rows={rows}
+				/>
+			)}
 		</>
 	);
+};
+
+// The yearly view's table: bio, school, draft, every rating and his college
+// stats, in groups.
+const detailedTable = ({
+	challengeNoRatings,
+	collegeLevel,
+	players,
+	ratingKeys,
+	season,
+	statsSeason,
+}: {
+	challengeNoRatings: boolean;
+	collegeLevel: boolean;
+	players: Prospect[];
+	ratingKeys: readonly string[];
+	season: number;
+	statsSeason?: number;
+}) => {
+	const showDraft = players.some(
+		(p) => p.draftChance !== undefined || p.pick !== undefined,
+	);
+	// Without the college level, a real player's college (text).
+	const showCollegeName =
+		!collegeLevel && players.some((p) => p.college && p.college !== "");
+
+	const bioCols = [
+		"#",
+		"Name",
+		"Pos",
+		"Age",
+		"Height",
+		"Weight",
+		"Country",
+		...(showCollegeName ? ["College"] : []),
+	];
+	const collegeCols = collegeLevel ? ["College", "Conference", "Class"] : [];
+	const starsCol: Col = {
+		title: "Stars",
+		desc: "Recruiting stars out of high school",
+		sortSequence: ["desc", "asc"],
+		sortType: "number",
+	};
+	const draftCols = showDraft ? ["%", "Pick"] : [];
+	const ratingCols = [
+		"Ovr",
+		"Pot",
+		...ratingKeys.map((key) => `rating:${key}`),
+	];
+	const statCols = collegeLevel ? STATS.map((stat) => `stat:${stat}`) : [];
+
+	const overrides: Record<string, Partial<Col>> = {
+		College: collegeLevel ? { title: "School" } : {},
+		Conference: { title: "Conf" },
+		"%": { title: "Odds", desc: "Chance he's in this draft" },
+		Pick: {
+			title: "Proj",
+			desc: "Projected pick on your scouts' board",
+			sortType: "number",
+		},
+		...(collegeLevel
+			? { Ovr: { desc: "Overall rating now (projected on draft day)" } }
+			: {}),
+	};
+	const cols = [
+		...getCols(bioCols, overrides),
+		...(collegeLevel ? [...getCols(collegeCols, overrides), starsCol] : []),
+		...getCols([...draftCols, ...ratingCols, ...statCols], overrides),
+	];
+
+	const superCols: SuperCol[] = [
+		{ title: "", colspan: bioCols.length },
+		...(collegeLevel
+			? [{ title: "College", colspan: collegeCols.length + 1 }]
+			: []),
+		...(showDraft ? [{ title: "Draft", colspan: draftCols.length }] : []),
+		{ title: "Ratings", colspan: ratingCols.length },
+		...(collegeLevel
+			? [
+					{
+						title: `${statsSeason ?? season} Stats`,
+						desc: "Per game at school, postseason included",
+						colspan: statCols.length,
+					},
+				]
+			: []),
+	];
+
+	const rows: DataTableRow<"player">[] = players.map((p) => {
+		const wrappedName = wrappedPlayerNameLabels({
+			pid: p.pid,
+			collegeSideLink: collegeLevel,
+			season,
+			skills: p.skills,
+			defaultWatch: p.watch,
+			firstName: p.firstNameShort,
+			firstNameShort: p.firstNameShort,
+			lastName: p.lastName,
+			neverShowCountry: true,
+		});
+		const born = p.born!;
+		const stats = p.stats;
+
+		return {
+			key: p.pid,
+			metadata: {
+				type: "player",
+				pid: p.pid,
+				season,
+				playoffs: "regularSeason",
+			},
+			data: [
+				p.rank,
+				wrappedName,
+				p.pos,
+				p.age,
+				wrappedHeight(p.hgt!),
+				wrappedWeight(p.weight!),
+				{
+					value: (
+						<span className="text-nowrap">
+							<CountryFlag className="me-1" country={born.loc} />
+							{born.loc}
+						</span>
+					),
+					sortValue: born.loc,
+					searchValue: born.loc,
+				},
+				...(showCollegeName ? [p.college || null] : []),
+				...(collegeLevel
+					? [
+							p.school
+								? {
+										value: (
+											<a
+												href={helpers.leagueUrl([
+													"roster",
+													`${p.school.abbrev}_${p.school.tid}`,
+												])}
+												title={p.school.region}
+											>
+												{p.school.abbrev}
+											</a>
+										),
+										sortValue: p.school.abbrev,
+										searchValue: `${p.school.abbrev} ${p.school.region}`,
+									}
+								: null,
+							p.school?.conf
+								? {
+										value: (
+											<a
+												href={helpers.leagueUrl(
+													collegeStandingsUrlParts("current", p.school.cid),
+												)}
+											>
+												{p.school.conf}
+											</a>
+										),
+										sortValue: p.school.conf,
+										searchValue: p.school.conf,
+									}
+								: null,
+							p.classLabel
+								? { value: p.classLabel, sortValue: p.classYear ?? 0 }
+								: null,
+							p.stars
+								? {
+										value: <Stars stars={p.stars} />,
+										sortValue: p.stars,
+										searchValue: p.stars,
+									}
+								: null,
+						]
+					: []),
+				...(showDraft
+					? [
+							p.draftChance === undefined
+								? null
+								: {
+										value: `${draftPct(p.draftChance)}%`,
+										sortValue: p.draftChance,
+									},
+							p.pick ?? null,
+						]
+					: []),
+				challengeNoRatings
+					? null
+					: p.ovrDraft === undefined
+						? p.ovr
+						: {
+								value: (
+									<span className="text-nowrap">
+										{p.ovr}{" "}
+										<span className="text-body-secondary">({p.ovrDraft})</span>
+									</span>
+								),
+								sortValue: p.ovr,
+								searchValue: p.ovr,
+							},
+				challengeNoRatings ? null : p.pot,
+				...(p.ratingValues ?? []).map((value) =>
+					challengeNoRatings ? null : value,
+				),
+				...(collegeLevel
+					? STATS.map((stat) => {
+							const value = stats?.[stat];
+							return value === undefined
+								? null
+								: helpers.roundStat(value, stat);
+						})
+					: []),
+			],
+		};
+	});
+
+	return { cols, rows, superCols };
 };
 
 export default DraftClass;

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1284,
+		date: "2026-12-08",
+		text: "Draft Scouting can show one draft class at a time, picked from a year dropdown, with much more on each prospect: height, weight and country, his school, conference, class and recruiting stars, his draft odds and projected pick (coming class), every rating, and his college stats this season (points, rebounds, assists, shooting, PER and more). Turn it on in Global Settings > Draft Scouting > One class, full detail.",
+	},
+	{
 		n: 1283,
 		date: "2026-12-08",
 		text: "Conferences are listed A to Z everywhere: the conference dropdowns on Daily Schedule, Standings, Roster Continuity and Head-to-Head, Manage Conferences, a school's conference picker, Team Records by conference, and each conference's awards and best record on the Season Summary.",

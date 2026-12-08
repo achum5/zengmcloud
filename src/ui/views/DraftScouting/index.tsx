@@ -9,8 +9,11 @@ const PAGE_SIZE = 3;
 
 const DraftScouting = ({
 	collegeLevel,
+	detailed,
+	draftYears,
 	fantasyDraft,
 	focusSeason,
+	ratingKeys,
 	seasons,
 }: View<"draftScouting">) => {
 	const { challengeNoRatings, draftType, godMode } = useLocal([
@@ -21,7 +24,27 @@ const DraftScouting = ({
 
 	const noDraft = draftType === "freeAgents";
 
-	useTitleBar({ title: !noDraft ? "Draft Scouting" : "Upcoming Prospects" });
+	// Global Settings: one class at a time, picked in a year dropdown.
+	const shown = detailed ? seasons[0] : undefined;
+	useTitleBar({
+		title: !noDraft ? "Draft Scouting" : "Upcoming Prospects",
+		dropdown: shown
+			? {
+					fields: [
+						{
+							key: "season",
+							label: "Draft class",
+							options: draftYears.map((year) => ({
+								key: year,
+								label: String(year),
+							})),
+							value: shown.season,
+						},
+					],
+					view: "draftScouting",
+				}
+			: undefined,
+	});
 
 	// Opened on a class (draft_scouting/<season>): its page of classes.
 	const focusIndex =
@@ -70,6 +93,26 @@ const DraftScouting = ({
 			window.removeEventListener("touchstart", stop);
 		};
 	}, [focusIndex, focusSeason]);
+
+	if (shown) {
+		return (
+			<>
+				<MoreLinks type="draft" page="draft_scouting" draftType={draftType} />
+				<DraftClass
+					challengeNoRatings={challengeNoRatings}
+					collegeLevel={collegeLevel}
+					detailed
+					fantasyDraft={fantasyDraft}
+					godMode={godMode}
+					offset={0}
+					players={shown.players}
+					ratingKeys={ratingKeys}
+					season={shown.season}
+					statsSeason={shown.statsSeason}
+				/>
+			</>
+		);
+	}
 
 	if (seasons.length <= PAGE_SIZE && page !== 0) {
 		setPage(0);

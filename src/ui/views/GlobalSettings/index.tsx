@@ -51,6 +51,9 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 
 		return {
 			fullNames,
+			draftScoutingDetailed: props.draftScoutingDetailed
+				? "year"
+				: ("classes" as const),
 			depthChart: local.getState().showDepthChart ? "show" : ("hide" as const),
 			frameRate: meterHere() ? "show" : ("hide" as const),
 			gameSound: soundHere() ? "show" : ("hide" as const),
@@ -129,6 +132,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 		try {
 			await toWorker("main", "updateOptions", {
 				fullNames: state.fullNames === "always",
+				draftScoutingDetailed: state.draftScoutingDetailed === "year",
 				phaseChangeRedirects: state.phaseChangeRedirects,
 				cardTemplates: state.cardTemplates,
 				tradingCards: state.tradingCards === "show",
@@ -282,6 +286,23 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 					{__SPORT === "basketball"
 						? showHide("depthChart", "Roster Depth Chart", "On this device")
 						: null}
+					<div className="col-sm-3 col-6 mb-3">
+						<label
+							className="form-label"
+							htmlFor="options-draftScoutingDetailed"
+						>
+							Draft Scouting
+						</label>
+						<select
+							id="options-draftScoutingDetailed"
+							className="form-select"
+							onChange={handleChange("draftScoutingDetailed")}
+							value={state.draftScoutingDetailed}
+						>
+							<option value="classes">Classes side by side</option>
+							<option value="year">One class, full detail</option>
+						</select>
+					</div>
 				</div>
 
 				<h2>Games</h2>

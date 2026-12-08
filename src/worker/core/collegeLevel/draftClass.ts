@@ -225,11 +225,16 @@ export const isCommitted = isCommittedHighSchooler;
 export const projectCollegeProspects = async () => {
 	const out = new Map<number, Player[]>();
 	const chances = new Map<number, number>();
+	// The coming draft's projected picks on the board (everyone on it).
+	const picks = new Map<number, number>();
 	if (!collegeOn()) {
-		return { classes: out, chances };
+		return { classes: out, chances, picks, draftSeason: undefined };
 	}
 	const board = await draftBoardNow();
 	const firstSeason = board.draftSeason;
+	for (const [pid, odds] of board.odds) {
+		picks.set(pid, odds.pick);
+	}
 	// Ordered as the scouts rate them, as Draft Scouting lists them and the
 	// board ranks them (declare.ts).
 	const scoutValue = await boardValueOf("scouts");
@@ -358,5 +363,5 @@ export const projectCollegeProspects = async () => {
 			chances.set(p.pid, odds.chance);
 		}
 	}
-	return { classes: out, chances };
+	return { classes: out, chances, picks, draftSeason: firstSeason };
 };
