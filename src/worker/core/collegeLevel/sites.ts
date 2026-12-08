@@ -142,6 +142,21 @@ export const tournamentSite = async (
 	const site = await placeOf(row, r, i, game);
 	return site ? { ...site, event: row.college.name } : undefined;
 };
+// The site as it is on game day `day` there (0 the first): its second day's
+// floor, when it has one, from the second day on.
+const onDay = (s: GameSite, day: number): GameSite => {
+	if (!s.court) {
+		return s;
+	}
+	const { secondDayFloorImageURL, ...court } = s.court;
+	return {
+		...s,
+		court:
+			day > 0 && secondDayFloorImageURL !== undefined
+				? { ...court, floorImageURL: secondDayFloorImageURL }
+				: court,
+	};
+};
 const placeOf = async (
 	row: CollegePlayoffSeries,
 	r: number,
@@ -167,7 +182,7 @@ const placeOf = async (
 			const cityOf = await firstWeekend(row);
 			const s = cityOf(r === 1 ? Math.floor(i / 2) : i);
 			return s
-				? crowdAt(s, game.homeTid, game.awayTid, "first", r - 1)
+				? crowdAt(onDay(s, r - 1), game.homeTid, game.awayTid, "first", r - 1)
 				: undefined;
 		}
 		if (r === 3 || r === 4) {
@@ -175,7 +190,13 @@ const placeOf = async (
 			const region = REGIONS_DOWN[Math.floor(i / perRegion)] ?? 0;
 			const s = sites.regional[region] ?? sites.regional[0];
 			return s
-				? crowdAt(s, game.homeTid, game.awayTid, "regional", r - 3)
+				? crowdAt(
+						onDay(s, r - 3),
+						game.homeTid,
+						game.awayTid,
+						"regional",
+						r - 3,
+					)
 				: undefined;
 		}
 		return crowdAt(

@@ -79,6 +79,50 @@ test("the national tournament: real host cities by round, two groups a city", as
 	assert.isAbove(final!.crowd!.att, 60000);
 });
 
+test("the national tournament: a site's second game day on its second-day floor", async () => {
+	resetG();
+	g.setWithoutSavingToDB("season", 2027);
+	await resetCache({});
+	const site = (city: string, i: number) => ({
+		city,
+		seats: 18000,
+		latitude: 30 + i,
+		longitude: -90 - i,
+		court: {
+			floorImageURL: `https://x/${city}.jpg`,
+			secondDayFloorImageURL: `https://x/${city}-2.jpg`,
+			floorLines: "picture" as const,
+		},
+	});
+	g.setWithoutSavingToDB("collegeTourneyNames", {
+		sites: {
+			seasons: {
+				"2027": {
+					first: Array.from({ length: 8 }, (_, i) => site(`F${i}`, i)),
+					regional: Array.from({ length: 4 }, (_, i) => site(`R${i}`, i)),
+				},
+			},
+		},
+	});
+	const row = national();
+	for (const [r, i] of [
+		[1, 0],
+		[3, 0],
+	] as const) {
+		const day1 = (await tournamentSite(row, r, i, game))!;
+		const day2 = (await tournamentSite(row, r + 1, i / 2, game))!;
+		assert.strictEqual(day2.city, day1.city);
+		assert.strictEqual(day1.court!.floorImageURL, `https://x/${day1.city}.jpg`);
+		assert.strictEqual(
+			day2.court!.floorImageURL,
+			`https://x/${day1.city}-2.jpg`,
+		);
+		// A game keeps only the floor it is played on.
+		assert.notProperty(day1.court!, "secondDayFloorImageURL");
+		assert.notProperty(day2.court!, "secondDayFloorImageURL");
+	}
+});
+
 test("a conference's tournament: the file's site, else a city its size", async () => {
 	resetG();
 	g.setWithoutSavingToDB("season", 2027);

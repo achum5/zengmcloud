@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1266,
+		date: "2026-12-08",
+		text: "3D college: the 2026 NCAA Tournament sites have their real floors from that March, each site's own colors and hosts, and a site's floor changes between its two game days like the real ones: FIRST ROUND on the ends, then SECOND ROUND; SWEET SIXTEEN, then ELITE EIGHT.",
+	},
+	{
 		n: 1265,
 		date: "2026-12-08",
 		text: "College: your school's Team Finances now has the pros' salary table. Next season's column shows what each returning player would ask to come back (his Stay or Leave ask once that's open), and the same two checkbox columns pros have let you pick who you plan to bring back: tick a player and his NIL for next season counts in the totals and Under Budget. Offers out to recruits count too unless you untick them.",

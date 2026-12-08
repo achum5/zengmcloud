@@ -845,6 +845,11 @@ export type GameSite = {
 	// neutral one (court3d/neutralSite.ts).
 	court?: {
 		floorImageURL: string;
+		// The floor for the site's second game day, when the floor changes
+		// between them (the NCAA paints its round on the ends: FIRST ROUND,
+		// then SECOND ROUND; SWEET SIXTEEN, then ELITE EIGHT). A game's own
+		// site carries only the floor it is played on.
+		secondDayFloorImageURL?: string;
 		floorLines?: "picture";
 		// Where the two teams' logos go on it (see CourtTeamSlot) - and, for
 		// the game being shown, those logos (put there by the game, never
@@ -5101,6 +5106,7 @@ const collegeSiteSchema = z.object({
 	court: z
 		.object({
 			floorImageURL: z.string(),
+			secondDayFloorImageURL: z.string().exactOptional(),
 			floorLines: z.literal("picture").exactOptional(),
 			teamSlots: z
 				.array(
