@@ -33,7 +33,10 @@ const collegePhaseNow = async () => {
 		regularSeason: "regular season",
 		confTourneys: "conference tournaments",
 		national: g.get("collegeTourneyName") || "National Tournament",
-		over: "offseason",
+		// (Only the pros playing: the college offseason waits for theirs,
+		// Alex 2026-12-08.)
+		proRegularSeason: "Waiting on NBA Finals",
+		proPlayoffs: "Waiting on NBA Finals",
 		stayOrLeave: "Stay or Leave",
 		portal: "transfer portal",
 	};
@@ -507,21 +510,49 @@ const updatePlayMenu = async () => {
 	let collegeOptions =
 		collegeKeys === keys ? someOptions : toOptions(collegeKeys);
 	// And the offseason's steps by their college names (the college's
-	// offseason runs on the pros' phases: Stay or Leave while they re-sign,
-	// the transfer portal in free agency).
+	// offseason runs alongside the pros': Stay or Leave from the end of their
+	// playoffs to their draft, then a round of the transfer portal each
+	// phase - Alex, 2026-12-08).
 	if (g.get("collegeLevel")) {
+		const phase = g.get("phase");
 		const collegeLabels: Partial<Record<string, Partial<Option>>> = {
-			untilResignPlayers: { label: "Until Stay or Leave" },
-			untilFreeAgency: { label: "Open the transfer portal" },
-			contractNegotiationList: {
-				label: "Continue Stay or Leave",
-				url: helpers.leagueUrl(["retention"]),
-			},
+			throughPlayoffs: { label: "Until Stay or Leave" },
+			untilDraft: { label: "Open the transfer portal" },
+			untilResignPlayers: { label: "Next transfer portal round" },
+			untilFreeAgency: { label: "Next transfer portal round" },
 		};
+		if (
+			phase === PHASE.DRAFT_LOTTERY &&
+			g.get("collegeStayOpen") === g.get("season")
+		) {
+			collegeOptions = [
+				{
+					...allOptions.contractNegotiationList,
+					id: "contractNegotiationList",
+					label: "Continue Stay or Leave",
+					url: helpers.leagueUrl(["retention"]),
+				},
+				...collegeOptions,
+			];
+		}
+		// (Re-signing is the pros' alone.)
+		collegeOptions = collegeOptions.filter(
+			(option) =>
+				option.id !== "contractNegotiationList" ||
+				phase !== PHASE.RESIGN_PLAYERS,
+		);
 		collegeOptions = collegeOptions.map((option) =>
 			collegeLabels[option.id]
 				? { ...option, ...collegeLabels[option.id] }
 				: option,
+		);
+		// (Its first option the primary one, as the pros'.)
+		collegeOptions = collegeOptions.map((option, i) =>
+			i === 0
+				? { ...option, keyboardShortcut: "primary" as const }
+				: option.keyboardShortcut === "primary"
+					? { ...option, keyboardShortcut: undefined }
+					: option,
 		);
 	}
 

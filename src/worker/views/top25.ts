@@ -1,3 +1,4 @@
+import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
@@ -105,7 +106,7 @@ const schoolTop25 = async (weekIn: number | "latest") => {
 			(g.get("schoolPollBallots")?.season === season &&
 				(g.get("schoolPollBallots")?.weeks[index]?.ballots.length ?? 0) > 0) ||
 			false,
-		userTid: g.get("userSid") === undefined ? -1 : schoolTid(g.get("userSid")!),
+		userTid: shownSchoolSid() === undefined ? -1 : schoolTid(shownSchoolSid()!),
 	};
 };
 

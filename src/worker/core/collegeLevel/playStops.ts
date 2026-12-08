@@ -8,6 +8,7 @@ import {
 	confTourneyRounds,
 } from "./calendar.ts";
 import { proDaysBefore } from "./proDays.ts";
+import { portalOpen } from "./portal.ts";
 import { getCollegeSeasonTournaments } from "./read.ts";
 import { collegeLevelOn, collegeTonightThrough } from "./season.ts";
 import type { CollegeStage } from "../../../common/types.ts";
@@ -101,7 +102,10 @@ export const collegeStage = async (): Promise<CollegeStage | undefined> => {
 		const rows = await getCollegeSeasonTournaments(season);
 		const national = rows.find((row) => row.college.kind === "ncaa");
 		if (national) {
-			return national.college.champion !== undefined ? "over" : "national";
+			// (Over: the rest of the pros' regular season, nothing in college.)
+			return national.college.champion !== undefined
+				? "proRegularSeason"
+				: "national";
 		}
 		if (rows.some((row) => row.college.kind === "confTourney")) {
 			return "confTourneys";
@@ -112,14 +116,22 @@ export const collegeStage = async (): Promise<CollegeStage | undefined> => {
 			? "preseason"
 			: "regularSeason";
 	}
-	// The national title game played, the pros' playoffs: who stays, who
-	// leaves (stay.ts).
+	// The pros' playoffs: nothing in college till their Finals are over
+	// (Alex, 2026-12-08), unless Stay or Leave opened here before that
+	// changed (a league saved then).
 	if (phase === PHASE.PLAYOFFS) {
-		return "stayOrLeave";
+		return g.get("collegeStayOpen") === g.get("season")
+			? "stayOrLeave"
+			: "proPlayoffs";
 	}
-	// From the pros' draft lottery to their preseason: the transfer portal
+	// The pros' draft lottery: who stays, who leaves (stay.ts). (Its portal
+	// open already: saved when it opened here.)
+	if (phase === PHASE.DRAFT_LOTTERY) {
+		return portalOpen() ? "portal" : "stayOrLeave";
+	}
+	// From the pros' draft to their preseason: the transfer portal
 	// (portal.ts).
-	if (phase >= PHASE.DRAFT_LOTTERY && phase <= PHASE.FREE_AGENCY) {
+	if (phase >= PHASE.DRAFT && phase <= PHASE.FREE_AGENCY) {
 		return "portal";
 	}
 	return undefined;

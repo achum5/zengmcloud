@@ -17,7 +17,6 @@ import {
 	realDraftYear,
 } from "./realDraft.ts";
 import { collegeLineOf } from "./stats.ts";
-import { logDraftMove } from "./events.ts";
 
 // WHO DECLARES FOR THE DRAFT (Alex, 2026-12-06: every college player has a
 // real chance, as realistic as possible, the top guys 99-100%).
@@ -49,17 +48,14 @@ import { logDraftMove } from "./events.ts";
 // a late first or a second-rounder, hardly a lottery pick, whose rookie deal
 // dwarfs any NIL.
 //
-// Three steps, as in real life: when the national title game is over, those
-// whose roll is under their chance to declare declare, going pro or testing
-// the waters, on the scouts' board (the one Draft Scouting, the player page
-// and Stay or Leave show: the players as the scouts rate them, as mock
-// drafts do); at the draft combine (the pros' second round) teams tell each
-// where he stands, his true place on the board of those still in; at the
-// withdrawal deadline (the college season's end) each stays in if the same
-// roll is under his chance there, after his school's NIL pitch. The rest
-// withdraw. So what the user sees is what the players go by, until teams
-// say otherwise (Alex, 2026-12-08: a #4 on Draft Scouting showed "7%, proj.
-// pick 59" from his true ratings).
+// One decision, with the rest of Stay or Leave (Alex, 2026-12-08: the
+// college offseason alongside the pros', from their draft lottery): those
+// whose roll is under their chance go pro, on the scouts' board (the one
+// Draft Scouting, the player page and Stay or Leave show: the players as the
+// scouts rate them, as mock drafts do - Alex, 2026-12-08: a #4 on Draft
+// Scouting showed "7%, proj. pick 59" from his true ratings), and a coach's
+// NIL pitch gets his answer on the spot, as a re-sign does. No testing the
+// waters, no combine. The rest go back to school.
 
 // Projected pick (on a 30-team board) -> chance he ends up in the draft.
 const LEAVE_CURVE: [number, number][] = [
@@ -81,22 +77,6 @@ const LEAVE_CURVE: [number, number][] = [
 	[130, 0.003],
 	[200, 0.001],
 ];
-
-// Projected pick -> chance someone who won't stay in declares anyway, to
-// test the waters (by class below): the borderline ones.
-const TEST_CURVE: [number, number][] = [
-	[1, 0],
-	[15, 0.1],
-	[25, 0.22],
-	[60, 0.22],
-	[90, 0.11],
-	[130, 0.04],
-	[200, 0.007],
-	[300, 0],
-];
-// By class year (freshman first): freshmen who declare mostly mean it,
-// juniors test the waters.
-const TEST_BY_YEAR = [0.6, 0.85, 1.2, 0.8];
 
 // Log-odds of his chance by class year at the same pick: an older player
 // has less to gain from another season.
@@ -137,8 +117,6 @@ export type DraftOdds = {
 	// log-odds before any NIL offer from a coach.
 	chance: number;
 	logit: number;
-	// Chance he declares at all, testing the waters included.
-	declare: number;
 	// Each thing beyond his projected pick that moves it, in log-odds.
 	why: DraftWhy[];
 	// Sure to be in it: out of eligibility after this season, or already in
@@ -242,18 +220,10 @@ export const draftOdds = (
 		}
 	}
 	x += rate > 0 ? Math.log(rate) : -Infinity;
-	const chance = sigmoid(x);
-	const test = helpers.bound(
-		interpolate(TEST_CURVE, pick30) *
-			(TEST_BY_YEAR[Math.min(TEST_BY_YEAR.length, year) - 1] ?? 1),
-		0,
-		0.9,
-	);
 	return {
 		pick,
-		chance,
+		chance: sigmoid(x),
 		logit: x,
-		declare: chance + (1 - chance) * test,
 		why,
 	};
 };
@@ -343,11 +313,14 @@ export const turnOnDeclarers = <T extends DraftOddsPlayer>(
 
 // --- This league's board ------------------------------------------------------
 
-// The draft whose board it is: this season's until the college season ends
-// (the withdrawal deadline, collegeSeasonEnd at the draft lottery), then
-// next season's.
+// The draft whose board it is: this season's until Stay or Leave is over
+// (the pros' draft starts, the transfer portal opens), then next season's.
 export const boardSeason = () =>
-	g.get("phase") >= PHASE.DRAFT_LOTTERY ? g.get("season") + 1 : g.get("season");
+	g.get("phase") >= PHASE.DRAFT ||
+	(g.get("phase") === PHASE.DRAFT_LOTTERY &&
+		g.get("collegePortalRound") !== undefined)
+		? g.get("season") + 1
+		: g.get("season");
 
 // Declarations are in for this season's draft (Stay or Leave is open).
 const declaredStage = (draftSeason: number) =>
@@ -434,80 +407,9 @@ export const boardValueOf = async (view: "scouts" | "teams" = "scouts") => {
 	return (p: Player) => value(p, { ...scale });
 };
 
-// Declared for this season's draft and not yet decided (his stay's draft).
+// Going pro this season and not talked out of it (his stay's draft).
 export const stillDeclared = (p: Player, season: number) =>
 	p.stay?.season === season && !!p.stay.draft && p.stay.answer !== "yes";
-
-// The league and season whose combine is done, so the playoffs' later days
-// don't look again (runCombine is safe to repeat, after a reload).
-let combineDone: string | undefined;
-
-// The draft combine (the pros' second round, as the real one falls in the
-// conference semifinals): teams tell every declared player where he
-// stands, his place on the board of those still in by his true worth. His
-// roll stays the one he declared on.
-export const runCombine = async () => {
-	const season = g.get("season");
-	if (g.get("collegeStayOpen") !== season) {
-		return [];
-	}
-	const players = await collegeLevelPlayers();
-	const declared = players.filter(
-		(p) => stillDeclared(p, season) && !p.stay!.draft!.combine,
-	);
-	if (declared.length === 0) {
-		combineDone = `${g.get("lid")}:${season}`;
-		return [];
-	}
-	const ranks = schoolRanksNow();
-	const only = new Set(
-		players.filter((p) => stillDeclared(p, season)).map((p) => p.pid),
-	);
-	const board = rankBoard(
-		await boardRows(season, "teams"),
-		(sid) => ranks.get(sid),
-		only,
-	);
-	const out: Player[] = [];
-	for (const p of declared) {
-		const odds = board.get(p.pid);
-		const draft = p.stay!.draft!;
-		if (odds) {
-			draft.combine = { before: draft.pick };
-			draft.pick = odds.pick;
-			draft.logit = odds.logit;
-			draft.why = odds.why;
-		} else {
-			draft.combine = { before: draft.pick };
-		}
-		await idb.cache.players.put(p);
-		await logDraftMove(p, p.school!.sid, "combine", draft.pick);
-		out.push(p);
-	}
-	combineDone = `${g.get("lid")}:${season}`;
-	return out;
-};
-
-// Is it time for the combine: the pros' second round of the playoffs has
-// started (or a one-round playoffs is over, at the deadline).
-export const combineDue = async () => {
-	const season = g.get("season");
-	if (
-		g.get("collegeStayOpen") !== season ||
-		combineDone === `${g.get("lid")}:${season}`
-	) {
-		return false;
-	}
-	const series = await idb.cache.playoffSeries.get(season);
-	return !!series && series.currentRound >= 1;
-};
-
-export type DeclaredInfo = {
-	// Going pro, or testing the waters (keeping his eligibility).
-	plan?: "in" | "testing";
-	// He's had his combine feedback (his pick is teams' word).
-	combine?: boolean;
-};
 
 // Those sure to be in this draft, 100% at their place on the board -
 // everyone above them who's going, or his chance of it: a player out of
@@ -542,7 +444,6 @@ const certain = (pick: number, final: boolean) => ({
 	pick,
 	chance: 1,
 	logit: 10,
-	declare: 1,
 	why: [],
 	...(final ? { final } : {}),
 });
@@ -559,7 +460,7 @@ export const draftBoardNow = async () => {
 	const rankOf = (sid: number) => ranks.get(sid);
 	if (declaredStage(draftSeason)) {
 		// (Worked out when they declared: stay.ts.)
-		const odds = new Map<number, DraftOdds & DeclaredInfo>();
+		const odds = new Map<number, DraftOdds>();
 		for (const { p, year } of rows) {
 			const stay = p.stay;
 			// (Not one his coach has talked into coming back.)
@@ -570,20 +471,14 @@ export const draftBoardNow = async () => {
 					// At his school's offer, if any.
 					chance: chanceAtOffer(draft, stay!.ask, stay!.offer),
 					logit: draft.logit,
-					declare: 1,
 					why: draft.why,
-					plan: draft.plan ?? "in",
-					combine: !!draft.combine,
 				});
 			}
 		}
-		certainOdds(rows, odds, (pick, final) => ({
-			...certain(pick, final),
-			plan: "in" as const,
-		}));
+		certainOdds(rows, odds, certain);
 		return { draftSeason, declared: true, odds };
 	}
-	const odds: Map<number, DraftOdds & DeclaredInfo> = rankBoard(rows, rankOf);
+	const odds: Map<number, DraftOdds> = rankBoard(rows, rankOf);
 	certainOdds(rows, odds, certain);
 	return { draftSeason, declared: false, odds };
 };

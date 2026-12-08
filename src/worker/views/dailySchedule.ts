@@ -1,3 +1,4 @@
+import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { season } from "../core/index.ts";
 import { getGlobalSettings } from "../util/getGlobalSettings.ts";
 import { DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS } from "../../common/ownGameSim.ts";
@@ -222,7 +223,7 @@ export default defineView({
 				: [];
 			const ranks = schoolRanks(inputs.season, schoolSeasons);
 			const tiebreak = college ? await confTiebreak(inputs.season) : {};
-			const userSid = g.get("userSid");
+			const userSid = shownSchoolSid();
 			const userSchoolTid =
 				userSid !== undefined && schools?.has(userSid)
 					? schoolTid(userSid)

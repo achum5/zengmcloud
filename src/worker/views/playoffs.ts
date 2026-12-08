@@ -1,3 +1,4 @@
+import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { nationalTabNames } from "../../common/collegeTourneyNames.ts";
 import { PHASE } from "../../common/constants.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
@@ -132,7 +133,7 @@ export const collegePlayoffs = async (season: number, pageIn: string) => {
 	// Every conference's tournament at all times: one not made yet as it
 	// would be if its regular season ended now.
 	const projectedConfs = current ? await projectedConfTourneys(season) : [];
-	const userSid = g.get("userSid");
+	const userSid = shownSchoolSid();
 	return {
 		college: true as const,
 		projection,

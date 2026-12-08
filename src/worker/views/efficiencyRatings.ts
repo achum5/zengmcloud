@@ -1,3 +1,4 @@
+import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { g } from "../util/index.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
@@ -91,7 +92,7 @@ const updateEfficiencyRatings = async ({
 		preseason,
 		teams,
 		teamOvr: powerRankings.teamOvr,
-		userTid: g.get("userSid") === undefined ? -1 : schoolTid(g.get("userSid")!),
+		userTid: shownSchoolSid() === undefined ? -1 : schoolTid(shownSchoolSid()!),
 	};
 };
 

@@ -1,3 +1,4 @@
+import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { PHASE } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
@@ -1075,7 +1076,7 @@ export default defineView({
 							const { abbrev, pos, tid } = getTeamAndPos();
 
 							const userTid = inputs.college
-								? schoolTid(g.get("userSid") ?? -1)
+								? schoolTid(shownSchoolSid() ?? -1)
 								: season !== "career"
 									? g.get("userTid", season)
 									: g.get("userTid");

@@ -37,6 +37,7 @@ import { local, useLocal } from "../../util/local.ts";
 import { relativeTime } from "../../util/relativeTime.ts";
 import { router } from "../../router/index.ts";
 import { confirmPlayMenuAdvance } from "../../util/confirmPlayMenuAdvance.tsx";
+import { stayOrLeaveOpen } from "../../util/stayOrLeaveOpen.ts";
 
 const TWO_MONTHS_IN_MILLISECONDS = 2 * 30 * 24 * 60 * 60 * 1000;
 const ONE_WEEK_IN_MILLISECONDS = 7 * 24 * 60 * 60 * 1000;
@@ -135,6 +136,10 @@ const getResultsGroupedDefault = ({
 		}
 
 		if (menuItem.socialFeed && !socialFeed) {
+			return false;
+		}
+
+		if (menuItem.stayOrLeave && !stayOrLeaveOpen()) {
 			return false;
 		}
 

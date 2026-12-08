@@ -8,6 +8,7 @@ import {
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { forgetSchoolAhead } from "./helper.ts";
+import { coachesSchool } from "./coached.ts";
 import rosterAutoSort from "../team/rosterAutoSort.ts";
 import {
 	isLegacySchoolLineup,
@@ -28,15 +29,10 @@ export const COLLEGE_PERIOD_LENGTH = 20;
 // of his next bench at normal minutes. Computer schools are sorted before
 // every game, as BBGM sorts every CPU team (team/checkRosterSizes.ts).
 
-const coached = (s: School | undefined) =>
-	!!s &&
-	(g.get("collegeUserSids") ?? []).includes(s.sid) &&
-	!s.recruiting?.auto;
-
 // Sorted by BBGM's own rule (team.rosterAutoSort): a computer school, or its
 // coach's while he keeps it sorted.
 export const keepsSchoolSorted = (school: School | undefined) =>
-	!coached(school) || school!.keepRosterSorted !== false;
+	!coachesSchool(school) || school!.keepRosterSorted !== false;
 
 // BBGM's roster sort on a school's players (best now first, two guards and
 // two forwards/centers to start), unless its coach set the lineup himself.
@@ -68,17 +64,17 @@ export const sortChangedSchools = async () => {
 export const playingTimeOf = (
 	school: School | undefined,
 	p: Pick<Player, "ptModifier">,
-) => (coached(school) ? p.ptModifier : 1);
+) => (coachesSchool(school) ? p.ptModifier : 1);
 
 // His rotation plan (BBGM's Rotation page, when the league runs rotation
 // plans), only while he coaches it: a computer school's coach handles it.
 export const rotationOf = (school: School | undefined) =>
-	coached(school) ? school!.rotation : undefined;
+	coachesSchool(school) ? school!.rotation : undefined;
 
 // The school whose lineup this device's user may change.
 const ownSchool = async (sid: number) => {
 	const s = await idb.cache.schools.get(sid);
-	if (!s || g.get("userSid") !== sid || !coached(s)) {
+	if (!s || g.get("userSid") !== sid || !coachesSchool(s)) {
 		throw new Error("Not your school");
 	}
 	return s;

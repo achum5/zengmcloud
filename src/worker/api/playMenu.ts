@@ -394,14 +394,11 @@ const playMenu = {
 };
 
 // Text for the UI to confirm with before untilFreeAgency, or undefined if there's nothing to warn about
-// (On the college side, the step opens the transfer portal: your school's
-// returning players still to be paid walk into it.)
+// (On the college side, the step out of Stay or Leave - the pros' "until
+// draft" - opens the transfer portal: your school's returning players still
+// to be paid walk into it.)
 export const getUntilFreeAgencyWarning = async (side?: "college") => {
-	if (g.get("phase") !== PHASE.RESIGN_PLAYERS) {
-		return;
-	}
-
-	if (side === "college") {
+	if (side === "college" && g.get("phase") === PHASE.DRAFT_LOTTERY) {
 		const sid = g.get("userSid");
 		const season = g.get("season");
 		const unpaid =
@@ -412,14 +409,17 @@ export const getUntilFreeAgencyWarning = async (side?: "college") => {
 							p.school?.sid === sid &&
 							isReturning(p, season) &&
 							p.stay &&
+							!p.stay.draft &&
 							p.stay.answer === undefined &&
 							!p.stay.walk,
 					).length;
-		// (None: the pro team's, if you run one - the same step starts the
-		// pros' free agency.)
 		if (unpaid > 0) {
 			return `Are you sure you want to open the transfer portal while ${unpaid} of your players ${unpaid === 1 ? "hasn't" : "haven't"} been paid? If you don't pay them before the portal opens, they will enter the transfer portal.`;
 		}
+		return;
+	}
+	if (g.get("phase") !== PHASE.RESIGN_PLAYERS) {
+		return;
 	}
 
 	const negotiations = await idb.cache.negotiations.getAll();

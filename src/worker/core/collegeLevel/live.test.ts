@@ -1,4 +1,5 @@
 import { placeCollegePlayer } from "./players.ts";
+import { putTestSchools } from "../../../test/college/schoolSeasons.ts";
 import { assert, test } from "vitest";
 import { schoolTid } from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
@@ -31,6 +32,7 @@ test("a watched college game comes back with its play-by-play and replay", async
 		}
 	}
 	await resetCache({ players });
+	await putTestSchools([0, 1, 2, 3]);
 
 	const playByPlay = await simCollegeGames(
 		[

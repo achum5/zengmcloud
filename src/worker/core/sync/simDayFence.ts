@@ -289,15 +289,21 @@ export const fencedGamesIn = (
 		if (change.store !== "games" || change.type !== "put") {
 			continue;
 		}
-		const value = change.value as { gid?: unknown; day?: unknown };
-		if (
-			typeof value?.gid === "number" &&
-			typeof value.day === "number" &&
-			// (College games are on their own calendar.)
-			!isCollegeGid(value.gid)
-		) {
+		const value = change.value as {
+			gid?: unknown;
+			day?: unknown;
+			fenceDay?: unknown;
+		};
+		if (typeof value?.gid !== "number") {
+			continue;
+		}
+		// (College games are on their own calendar: the pro day their slice
+		// was claimed on is kept beside it. One played without a claim of its
+		// own isn't a slice.)
+		const fenceDay = isCollegeGid(value.gid) ? value.fenceDay : value.day;
+		if (typeof fenceDay === "number") {
 			gids.push(value.gid);
-			day ??= value.day;
+			day ??= fenceDay;
 		}
 	}
 	if (day === undefined || gids.length === 0) {

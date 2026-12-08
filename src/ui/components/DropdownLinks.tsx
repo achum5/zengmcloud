@@ -12,6 +12,7 @@ import type {
 	MenuItemHeader,
 	MenuItemText,
 } from "../../common/types.ts";
+import { stayOrLeaveOpen } from "../util/stayOrLeaveOpen.ts";
 
 type TopMenuToggleProps = {
 	long: string;
@@ -145,6 +146,8 @@ const MenuItem = ({
 	// Read here rather than threaded down: one leaf needs it, and the flag has
 	// nothing to do with the components in between. Before the early returns,
 	// because it is a hook.
+	// (Re-rendered as the college phase moves: Stay or Leave's link.)
+	useLocal(["collegePhase"]);
 	const { college, collegeLevel, rotationPlans, socialFeed } = useLocal([
 		"college",
 		"collegeLevel",
@@ -186,6 +189,10 @@ const MenuItem = ({
 		}
 
 		if (menuItem.socialFeed && !socialFeed) {
+			return null;
+		}
+
+		if (menuItem.stayOrLeave && !stayOrLeaveOpen()) {
 			return null;
 		}
 

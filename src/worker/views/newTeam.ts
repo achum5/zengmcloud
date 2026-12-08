@@ -20,6 +20,10 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { collegeLevelOn } from "../core/collegeLevel/season.ts";
 import { collegeLevelPlayers } from "../core/collegeLevel/players.ts";
 import { collegeCarouselState } from "../util/collegeCarouselState.ts";
+import {
+	coachMoveError,
+	lastCoachedSid,
+} from "../core/collegeLevel/carousel.ts";
 
 export const getTeamOvr = async (tid: number) => {
 	const playersAll = await idb.cache.players.indexGetAll("playersByTid", tid);
@@ -171,30 +175,20 @@ const newSchool = async <
 	);
 	// The coaching carousel (collegeLevel/carousel.ts), as BBGM's page:
 	// fired, the schools that would still hire you; with offers, your school
-	// first, then the offers; otherwise a coach with a school switches only in
-	// God Mode.
+	// first, then the offers. Otherwise every school, to follow or to coach
+	// (Alex 12-08: Coach and Follow switched here any time): a coach with a
+	// school coaches another only in God Mode (carousel.ts coachMoveError).
 	const state = collegeCarouselState();
 	const offers = new Set(
 		(g.get("collegeCarousel")?.offers ?? []).map((sid) => schoolTid(sid)),
 	);
-	const carousel =
-		state ??
-		(userTid !== undefined && !g.get("godMode")
-			? ("locked" as const)
-			: undefined);
+	const carousel = state;
 	// Coaching no school: every school, to follow (or coach, where no one
 	// does), like a spectator's Switch Team (Alex 12-06).
 	const follow = userTid === undefined && state === undefined;
-	let list = orderBy(
-		teamsAll.filter(
-			(t) => t.tid !== userTid && (follow || !coached.has(t.tid)),
-		),
-		["region", "name", "tid"],
-	);
+	let list = orderBy(teamsAll, ["region", "name", "tid"]);
 	if (state !== undefined) {
 		list = list.filter((t) => offers.has(t.tid));
-	} else if (carousel === "locked") {
-		list = [];
 	}
 	if (state === "offers") {
 		const own = teamsAll.find((t) => t.tid === userTid);
@@ -202,6 +196,18 @@ const newSchool = async <
 			list = [own, ...list];
 		}
 	}
+	// The schools Coach takes: no one else's, and as the carousel allows.
+	const coachTids =
+		state !== undefined
+			? []
+			: list
+					.filter(
+						(t) =>
+							t.tid !== userTid &&
+							!coached.has(t.tid) &&
+							coachMoveError(sidOfTid(t.tid)) === undefined,
+					)
+					.map((t) => t.tid);
 	const teams = list.map((t) => {
 		const ss = schoolSeasons.get(t.tid);
 		return {
@@ -220,7 +226,7 @@ const newSchool = async <
 	const followSid = g.get("followSid");
 	const topSid = g.get("schoolPolls")?.weeks.at(-1)?.sids[0];
 	const followTid = !follow
-		? undefined
+		? userTid
 		: followSid !== undefined && g.get("schoolInfoCache")[followSid]
 			? schoolTid(followSid)
 			: topSid !== undefined
@@ -234,7 +240,13 @@ const newSchool = async <
 		followTid,
 		followed: follow && followSid !== undefined,
 		// (Schools someone else coaches: followed only.)
-		coachedTids: follow ? [...coached] : [],
+		coachedTids: [...coached].filter((tid) => tid !== userTid),
+		coachTids,
+		// Coaching no school after coaching one: his to go back to.
+		lastCoachedTid: (() => {
+			const sid = lastCoachedSid();
+			return sid === undefined ? undefined : schoolTid(sid);
+		})(),
 		confs: (g.get("collegeConfs") ?? []).map((conf) => ({
 			cid: conf.cid,
 			name: conf.name,
@@ -428,6 +440,8 @@ export default defineView({
 				follow: false,
 				followTid: undefined,
 				followed: false,
+				coachTids: [] as number[],
+				lastCoachedTid: undefined as number | undefined,
 				coachedTids: [] as number[],
 				schoolUserTid: undefined,
 				confs: g.get("confs"),
