@@ -49,7 +49,8 @@ const collegePlayerStats = async ({
 		prevOutput: {},
 		conditions: {} as any,
 	}))!;
-import playerGameLog, { collegeGameLogSeasons } from "./playerGameLog.ts";
+import playerGameLog from "./playerGameLog.ts";
+import playerView, { getPlayer } from "./player.ts";
 import frivolitiesTeamSeasons from "./frivolitiesTeamSeasons.ts";
 import { keepSchoolSeasonEnd } from "../core/collegeLevel/advStats.ts";
 import rosterContinuity from "./rosterContinuity.ts";
@@ -366,9 +367,16 @@ test("Game Log: the pro one, on his college games", async () => {
 	// The pro Game Log, on his college games. (No pro teams here for his mood
 	// at the top of the page.)
 	vi.spyOn(player, "moodInfos").mockResolvedValue(undefined as any);
-	assert.deepEqual(await collegeGameLogSeasons(2), [SEASON]);
 	const gameLog = async (season: number) =>
 		(await load(playerGameLog, { pid: 2, season, college: true })).gameLog;
+	// (His seasons: his college career's, as a pro's are his pro ones.)
+	const page = await load(playerGameLog, {
+		pid: 2,
+		season: SEASON,
+		college: true,
+	});
+	assert.deepEqual(page.seasonsWithStats, [SEASON]);
+	assert.strictEqual(page.otherSideSeason, undefined);
 	const log = await gameLog(SEASON);
 	assert.strictEqual(log.length, 2);
 	assert.strictEqual(log[0]!.result, "W 80-75 (OT)");
@@ -385,6 +393,59 @@ test("Game Log: the pro one, on his college games", async () => {
 
 	// Not a season he played: nothing.
 	assert.deepEqual(await gameLog(SEASON - 1), []);
+});
+
+test("Player page: his college career is the pro page's player on his college lines", async () => {
+	// Two schools: a transfer.
+	await addPlayer(1, 2, SEASON - 1);
+	await addLine(1, 0, 30, { pts: 10 }, SEASON - 1);
+	await addLine(1, 2, 20, { pts: 20 });
+	vi.spyOn(player, "moodInfos").mockResolvedValue(undefined as any);
+
+	const page = await load(playerView, { pid: 1, level: "college" });
+	// (No pro career.)
+	assert.deepEqual(page.player.stats, []);
+	const career = page.collegeCareer!;
+	const regularSeason = career.stats.filter((row: any) => !row.playoffs);
+	assert.deepEqual(
+		regularSeason.map((row: any) => [row.season, row.tid, row.pts]),
+		[
+			[SEASON - 1, schoolTid(0), 10],
+			[SEASON, schoolTid(2), 20],
+		],
+	);
+	assert.strictEqual(career.careerStats.gp, 50);
+	assert.strictEqual(career.careerStats.pts, 14);
+	// Ratings rows: the school each season, as a pro's team.
+	assert.deepEqual(
+		career.ratings.map((r: any) => [r.season, r.tid]),
+		[
+			[SEASON - 1, schoolTid(0)],
+			[SEASON, schoolTid(2)],
+		],
+	);
+
+	// A school's subtotal and picked seasons, as the pro page's team rows.
+	const pRaw = (await idb.cache.players.get(1))!;
+	const atSchool0 = await getPlayer(
+		pRaw,
+		undefined,
+		schoolTid(0),
+		undefined,
+		"college",
+	);
+	assert.strictEqual(atSchool0!.careerStats.pts, 10);
+	const picked = await getPlayer(
+		pRaw,
+		undefined,
+		undefined,
+		[SEASON],
+		"college",
+	);
+	assert.strictEqual(picked!.careerStats.pts, 20);
+	// (The pro level: nothing.)
+	const pro = await getPlayer(pRaw);
+	assert.strictEqual(pro!.careerStats.gp, 0);
 });
 
 test("Frivolities: school seasons ranked as the pros' team lists", async () => {

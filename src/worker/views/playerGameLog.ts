@@ -1,4 +1,5 @@
 import { PLAYER_GAME_STATS } from "../../common/constants.ts";
+import type { Game } from "../../common/types.ts";
 import formatScoreWithShootout from "../../common/formatScoreWithShootout.ts";
 import getWinner from "../../common/getWinner.ts";
 import { defineView } from "../util/defineView.ts";
@@ -15,39 +16,14 @@ import {
 	isAllStarTid,
 } from "../../common/specialGames.ts";
 import { getLiveGate } from "../util/liveGameGate.ts";
-import {
-	getPlayerCollegeStats,
-	getSchoolGames,
-} from "../core/collegeLevel/read.ts";
 import { gameRank } from "../core/collegeLevel/ranks.ts";
-
-// The seasons he played college games in, newest first.
-export const collegeGameLogSeasons = async (pid: number) =>
-	(await getPlayerCollegeStats(pid))
-		.filter((row) => row.gp > 0)
-		.map((row) => row.season)
-		.reverse();
-
-// His college games in a season: his school's games he's in (college games
-// are saved as pro games), none for seasons past College Box Scores'
-// "seasons kept" or with team totals only.
-const collegeGamesOf = async (pid: number, season: number) => {
-	const line = (await getPlayerCollegeStats(pid)).find(
-		(row) => row.season === season,
-	);
-	if (!line) {
-		return [];
-	}
-	return (await getSchoolGames(line.sid, season)).filter((game) =>
-		game.teams.some((t) => t.players.some((p) => p.pid === pid)),
-	);
-};
+import { statsRowsAt } from "../../common/college.ts";
 
 const processInputs = (params: RouteParams<"playerGameLog">) => {
 	return {
 		pid: params.pid !== undefined ? Number.parseInt(params.pid) : undefined,
 		season: validateSeason(params.season),
-		// His college games that season.
+		// The college side: his college career's game log.
 		college: params.page === "college" && !!g.get("collegeLevel"),
 	};
 };
@@ -67,7 +43,9 @@ export default defineView({
 			prevInputs?.college !== college ||
 			prevInputs?.season === g.get("season")
 		) {
-			const topStuff = await getCommon(pid, season, "player_game_log");
+			// (The college side: the same page on his college lines.)
+			const level = college ? "college" : "pro";
+			const topStuff = await getCommon(pid, season, "player_game_log", level);
 
 			if (topStuff.type === "error") {
 				// https://stackoverflow.com/a/59923262/786644
@@ -84,13 +62,14 @@ export default defineView({
 						.map((row) => row.season),
 				),
 			).reverse();
+			// (The Pro/College switch: his game log on the other side, its newest
+			// season.)
+			const otherSideSeason = g.get("collegeLevel")
+				? statsRowsAt(topStuff.pRaw.stats, college ? "pro" : "college")
+						.filter((row) => (row.gp ?? 0) > 0)
+						.at(-1)?.season
+				: undefined;
 
-			// The seasons he played college games in (the season dropdown lists
-			// them too), and that season's college games if those are asked for.
-			const collegeSeasons =
-				g.get("collegeLevel") && pid !== undefined
-					? await collegeGameLogSeasons(pid)
-					: [];
 			// In school now: the top of the page as his player page's.
 			const inSchool = g.get("collegeLevel")
 				? (await playerCollege(topStuff.pRaw))?.current
@@ -112,17 +91,31 @@ export default defineView({
 				season === g.get("season") ? (await getLiveGate()).hidden : undefined;
 
 			// Only keep games this player played in, rather than every game this season
-			const games =
-				college && pid !== undefined
-					? await collegeGamesOf(pid, season)
-					: await idb.merged.games.getAll(
-							{ season },
-							{
-								filter: (game) =>
-									!hidden?.has(game.gid) &&
-									game.teams.some((t) => t.players.some((p) => p.pid === pid)),
-							},
-						);
+			const playedIn = (game: Game) =>
+				!hidden?.has(game.gid) &&
+				game.teams.some((t) => t.players.some((p) => p.pid === pid));
+			// (College games are read a school at a time: his schools that
+			// season, from his college lines.)
+			const games = college
+				? (
+						await Promise.all(
+							Array.from(
+								new Set(
+									topStuff.player.stats
+										.filter((row) => row.season === season && row.tid >= 0)
+										.map((row) => row.tid),
+								),
+								(schoolTid) =>
+									idb.merged.games.getAll(
+										{ schoolTid, season },
+										{ filter: playedIn },
+									),
+							),
+						)
+					)
+						.flat()
+						.sort((a, b) => (a.day ?? 0) - (b.day ?? 0) || a.gid - b.gid)
+				: await idb.merged.games.getAll({ season }, { filter: playedIn });
 
 			// Which of these games have a saved live play-by-play, so the game log can
 			// offer a per-game "Highlights" reel (basketball only - the reel filters
@@ -316,8 +309,8 @@ export default defineView({
 			return {
 				...topStuff,
 				college,
-				collegeSeasons,
 				inSchool,
+				otherSideSeason,
 				showDecisionColumn,
 				gameLog,
 				numGamesPlayoffSeries: college

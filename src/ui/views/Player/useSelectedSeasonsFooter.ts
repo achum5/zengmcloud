@@ -11,16 +11,20 @@ type SelectedStats = {
 // The user checks season rows; this holds the selected set and fetches their
 // aggregated totals from the worker (correct rate stats, any non-contiguous
 // selection). Selection is per stat table and resets when the player changes.
-export const useSelectedSeasonsFooter = (pid: number) => {
+export const useSelectedSeasonsFooter = (
+	pid: number,
+	// (His college career's tables: his college lines.)
+	level?: "college",
+) => {
 	const [selected, setSelected] = useState<Set<number>>(() => new Set());
 	const [data, setData] = useState<SelectedStats | undefined>();
 	const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
 	const loadCount = useRef(0);
 
-	// Reset when switching players.
-	const prevPid = useRef(pid);
-	if (prevPid.current !== pid) {
-		prevPid.current = pid;
+	// Reset when switching players (or his page's side).
+	const prevPid = useRef(`${pid}-${level}`);
+	if (prevPid.current !== `${pid}-${level}`) {
+		prevPid.current = `${pid}-${level}`;
 		if (selected.size > 0) {
 			setSelected(new Set());
 		}
@@ -50,6 +54,7 @@ export const useSelectedSeasonsFooter = (pid: number) => {
 			setStatus("loading");
 			try {
 				const p = (await toWorker("main", "getPlayerSelectedStats", {
+					level,
 					pid,
 					seasons: [...selected],
 				})) as SelectedStats | undefined;
@@ -75,7 +80,7 @@ export const useSelectedSeasonsFooter = (pid: number) => {
 			clearTimeout(timeout);
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [pid, selectedKey]);
+	}, [pid, level, selectedKey]);
 
 	const toggle = (season: number) => {
 		setSelected((prev) => {
