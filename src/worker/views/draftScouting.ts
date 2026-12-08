@@ -10,7 +10,7 @@ import {
 	isCommitted,
 	projectCollegeProspects,
 } from "../core/collegeLevel/draftClass.ts";
-import { ovrNow } from "../core/collegeLevel/setup.ts";
+import { gainsBetween } from "../core/collegeLevel/setup.ts";
 import { boardValueOf } from "../core/collegeLevel/declare.ts";
 import { schoolTid } from "../../common/college.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
@@ -41,15 +41,24 @@ const schoolOf = (p: Player) => {
 	};
 };
 
-// A prospect as Draft Scouting shows him in a league with a college level:
-// as he is now (Alex, 2026-12-04), so a prospect whose ratings are as of
-// his draft (made-up ones) has his ovr taken back to this season's. A
-// college player's are already this season's. His draft year is the class
-// he's listed in.
-const asNow = (p: Player, draftYear: number): Player => {
+// A prospect as Draft Scouting shows him in a league with a college level,
+// in the class he's listed in (`draftYear`): as he's projected to be on that
+// draft's day, as a pro league lists its prospects (their ratings are as of
+// their drafts) - a college player's, as of this season, brought on by what
+// a player gains each season at his age (Alex, 2026-12-08; from 2026-12-04
+// they were shown as they are now, so a class read about 4 ovr lower for
+// each year away than the same players in a pro league).
+export const asOfDraft = (p: Player, draftYear: number): Player => {
 	const ratings = p.ratings.map((row) => ({ ...row })) as typeof p.ratings;
 	const row = last(ratings);
-	row.ovr = ovrNow(row.ovr, p.born.year, row.season, g.get("season"));
+	row.ovr = Math.max(
+		0,
+		Math.round(
+			row.season <= draftYear
+				? row.ovr + gainsBetween(p.born.year, row.season, draftYear)
+				: row.ovr - gainsBetween(p.born.year, draftYear, row.season),
+		),
+	);
 	return { ...p, ratings, draft: { ...p.draft, year: draftYear } };
 };
 
@@ -143,7 +152,7 @@ export default defineView({
 				])
 			).filter((p) => p.tid === tid);
 
-			// With a college level, everyone is shown as he is now, and the
+			// With a college level, everyone is shown as of his draft, and the
 			// college players (and committed high schoolers) expected to leave
 			// school for each class are listed with it before they declare, their
 			// draft year set for this page's copy only.
@@ -151,7 +160,7 @@ export default defineView({
 			const listed = collegeLevel
 				? players
 						.filter((p) => !isCommitted(p))
-						.map((p) => asNow(p, p.draft.year))
+						.map((p) => asOfDraft(p, p.draft.year))
 				: [...players];
 			// Each underclassman's chance of being in the coming draft.
 			let draftChances = new Map<number, number>();
@@ -167,7 +176,7 @@ export default defineView({
 					}
 					for (const p of collegePlayers) {
 						scoutValues.set(p.pid, scoutValue(p));
-						listed.push(asNow(p, draftYear));
+						listed.push(asOfDraft(p, draftYear));
 					}
 				}
 			}

@@ -95,12 +95,13 @@ const DraftScouting = ({
 		<>
 			<MoreLinks type="draft" page="draft_scouting" draftType={draftType} />
 
-			{/* With a college level, prospects are shown as they are now (Alex,
+			{/* With a college level too: projected to their drafts, as a pro
+			    league's are (Alex, 2026-12-08; shown as they were now from
 			    2026-12-04). */}
 			<p>
-				{collegeLevel
-					? "The ratings shown are your scouts' estimates of the players' ratings now."
-					: `The ratings shown are your scouts' projections for what the players' ratings will be when they enter the ${!noDraft ? "draft" : "league"}. The further in the future, the more uncertainty there is in their estimates.`}
+				The ratings shown are your scouts' projections for what the players'
+				ratings will be when they enter the {!noDraft ? "draft" : "league"}. The
+				further in the future, the more uncertainty there is in their estimates.
 			</p>
 
 			{/* Only the class one year out, filed under the current season. The
