@@ -4512,12 +4512,38 @@ const ovr = ({
 	return player.ovr(ratings, pos);
 };
 
+// Which level's lines the ratings/stats popover shows: a player at school (or
+// a draft prospect who played there) his college lines, a pro his pro ones,
+// a pro who went to college the side he was hovered on.
+const popoverLevel = (
+	p: { tid: number; stats: { tid: number }[] },
+	side: StatsLevel | undefined,
+): StatsLevel => {
+	if (!g.get("collegeLevel")) {
+		return "pro";
+	}
+	if (isCollegeTid(p.tid)) {
+		return "college";
+	}
+	if (!p.stats.some((row) => isSchoolTid(row.tid))) {
+		return "pro";
+	}
+	// (A draft prospect's only lines are his college ones, on the pros' Draft
+	// pages too.)
+	if (p.tid === PLAYER.UNDRAFTED) {
+		return "college";
+	}
+	return side ?? "pro";
+};
+
 const ratingsStatsPopoverInfo = async ({
 	pid,
 	season,
+	level: side,
 }: {
 	pid: number;
 	season?: number;
+	level?: StatsLevel;
 }) => {
 	const blankObj = {
 		abbrev: undefined,
@@ -4557,6 +4583,11 @@ const ratingsStatsPopoverInfo = async ({
 
 	const currentSeason = g.get("season");
 
+	const level =
+		local.exhibitionGamePlayers || eightyTwoZeroDraftPlayer
+			? "pro"
+			: popoverLevel(p, side);
+
 	let actualSeason: number | undefined;
 	let draftProspect = false;
 	if (
@@ -4564,6 +4595,19 @@ const ratingsStatsPopoverInfo = async ({
 		p.stats.length > 0
 	) {
 		actualSeason = p.stats.at(-1)!.season;
+	} else if (level === "college") {
+		// His college lines, as the pros': the season asked for (or this one)
+		// when he was at school then, else his college career. (Not BBGM's
+		// "draft prospect" view below: a college player's draft year is his
+		// last season of eligibility, and his lines are right here.)
+		const wanted = season ?? currentSeason;
+		const atSchool =
+			statsRowsAt(p.stats, "college").some((row) => row.season === wanted) ||
+			(isCollegeTid(p.tid) && wanted === currentSeason);
+		actualSeason =
+			atSchool && p.ratings.some((row) => row.season === wanted)
+				? wanted
+				: undefined;
 	} else {
 		if (season !== undefined) {
 			// For draft prospects, show their draft season, otherwise they will be skipped due to not having ratings in g.get("season")
@@ -4644,6 +4688,7 @@ const ratingsStatsPopoverInfo = async ({
 		// line yet - liveGameShown.ts. Not for the exhibition and 82-0 players,
 		// who aren't in the league's games.)
 		liveShown: includeAbbrev ? await getLiveShown() : undefined,
+		level,
 		// This popover is the ONLY place a draft class's ratings are read from
 		// the Draft History and Draft Scouting tables, so it has to honour the
 		// "prospects exempt" option or the exemption may as well not exist.
@@ -4665,7 +4710,13 @@ const ratingsStatsPopoverInfo = async ({
 		// picking the max off the processed rows would pick an arbitrary one - but
 		// the row that gets DISPLAYED is the processed one. Reading it straight
 		// off `p` showed raw ratings: no fuzz, and no coarsening either.
-		const peakSeason = maxBy(p.ratings, (row) => row.ovr)?.season;
+		// (A college career: his ratings in his last season at school.)
+		const lastCollegeSeason =
+			level === "college"
+				? statsRowsAt(p.stats, "college").at(-1)?.season
+				: undefined;
+		const peakSeason =
+			lastCollegeSeason ?? maxBy(p.ratings, (row) => row.ovr)?.season;
 		const ratingsRow = draftProspect
 			? allRatings[0]
 			: (allRatings.find((row) => row.season === peakSeason) ??
@@ -4725,7 +4776,9 @@ const ratingsStatsPopoverInfo = async ({
 	}
 
 	let type: "career" | "current" | "draft" | number;
-	if (draftProspect) {
+	// (A college career is shown with his last school season's ratings, not
+	// his peak: "Ratings" over "Career Stats", as a draft prospect's.)
+	if (draftProspect || (level === "college" && actualSeason === undefined)) {
 		type = "draft";
 	} else if (actualSeason === undefined) {
 		type = "career";

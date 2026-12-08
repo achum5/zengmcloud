@@ -7,6 +7,7 @@ import { toWorker } from "../../util/toWorker.ts";
 import { ResponsivePopover } from "../ResponsivePopover.tsx";
 import { TeamAbbrevLink } from "../TeamAbbrevLink.tsx";
 import { crossTabEmitter } from "../../util/crossTabEmitter.ts";
+import { getLevelSideNow } from "../../util/levelSideNow.ts";
 const Icon = ({ onClick, watch }: { onClick?: () => void; watch: number }) => {
 	return (
 		<button
@@ -117,6 +118,9 @@ export const RatingsStatsPopover = ({
 			const p = await toWorker("main", "ratingsStatsPopoverInfo", {
 				pid,
 				season,
+				// (A pro who went to college: his lines on the side he's
+				// hovered on.)
+				level: getLevelSideNow(),
 			});
 			if (!p) {
 				throw new Error("No player info came back");

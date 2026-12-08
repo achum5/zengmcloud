@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1297,
+		date: "2026-12-08",
+		text: "The stats popup (the bar chart icon next to a player's name) now shows college players' real college stats instead of all zeros: this season's on school rosters and Player Stats, and his college numbers for draft prospects on Draft Scouting and the Draft page. A pro who went to college shows his college numbers when you're on the College side.",
+	},
+	{
 		n: 1296,
 		date: "2026-12-08",
 		text: "College players in their 5th year now show a Mood too: 0%, out of eligibility, on their player page and their school's roster.",
