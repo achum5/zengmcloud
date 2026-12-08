@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1210,
+		date: "2026-12-08",
+		text: "3D games: the pass that sets up a shot no longer goes right through a defender. As it comes, the passer and the shooter move to open the way between them, the way NBA players do, so passes into a shooter are thrown with a defender in the lane about as often as in real games instead of half again as often.",
+	},
+	{
 		n: 1209,
 		date: "2026-12-08",
 		text: "3D games make far less throwaway memory on phones. The pregame show's close-ups were rebuilding every player from scratch each frame, and now they don't; players' fingers and a few other things worked out every frame are reused instead of remade; heads of players off camera go to the graphics card ahead of time. Nothing looks different; it's to keep iPhones smooth through a whole game.",

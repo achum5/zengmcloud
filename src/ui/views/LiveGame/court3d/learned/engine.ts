@@ -128,6 +128,22 @@ const LANE_WAIT = {
 	again: 2,
 	ok: [0.02, 0.05, 0.12, 0.3, 0.5, 0.7, 1],
 };
+// THE WAY TO THE SHOOTER: the pass that sets up the shot is thrown as an
+// NBA one was, the way open. NBA passers (75 SportVU games, set half court)
+// found it shut - a defender within 3 ft of the line, 4 ft each end not
+// counted - 36% of the time 0.6 s before the throw to the man who shot it
+// next, and it was open by the throw: shut 20% (rim 28%) - the passer, the
+// man it was for and the defenders all moved it open (each of them held
+// where he was, it stayed shut 28-33%). Ours stayed as shut as it was (35 ->
+// 33%, a defender within 1 ft of it 14% vs NBA 5-8%): the lane opened and
+// shut as often as NBA ones, but no one made it open for that pass, and it
+// could not wait - the sim's shot is to come. Now, this many tenths before
+// the throw (`lead`), the man with it and the man it is for move so the way
+// is no nearer a defender than `ft`, weight `w`, as each defender is going.
+// (Raw windows, 6 games x 3 seeds: shut 32% -> 23% at w 16 - w 4 28%, w 8
+// 27% on half of them - within 1 ft 14% -> 3%; other passes, the shooter's
+// hold, contests as they were.)
+const OPEN_LANE = { lead: 8, ft: 3, w: 16 };
 // (How tightly a screen he is to set is kept to, ft.)
 const SCREEN_SIG = 0.5;
 // (Another man's way on, past what he has decided: as he was going, this
@@ -1701,6 +1717,34 @@ export const playLearned = (
 	const near2 = new Float64Array(K);
 	const keep = new Float64Array(K);
 	const pairs = new Float64Array(K);
+	// (THE WAY TO THE SHOOTER: the other end and the defenders as they are
+	// going, at the tenth looked at; how near the way from a place to that
+	// end the nearest of them is, its ends not counted - ft.)
+	let olAx = 0;
+	let olAy = 0;
+	let olN = 0;
+	const olDx = new Float64Array(5);
+	const olDy = new Float64Array(5);
+	const laneOff = (px: number, py: number): number => {
+		const ends = LANE_WAIT.ends;
+		const L = Math.hypot(olAx - px, olAy - py);
+		if (L <= 2 * ends) {
+			return Infinity;
+		}
+		let near = Infinity;
+		for (let q = 0; q < olN; q++) {
+			const dx = olDx[q]! - px;
+			const dy = olDy[q]! - py;
+			const u = (dx * (olAx - px) + dy * (olAy - py)) / L;
+			if (u > ends && u < L - ends) {
+				near = Math.min(
+					near,
+					Math.abs(dx * (olAy - py) - dy * (olAx - px)) / L,
+				);
+			}
+		}
+		return near;
+	};
 	const PR = cfg.pairRoom;
 	const LO = { ...LINGER_OUT, ...cfg.lingerOut };
 	const LW = LO.w;
@@ -2372,6 +2416,43 @@ export const playLearned = (
 					}
 				}
 			}
+			// THE WAY TO THE SHOOTER (OPEN_LANE): the man with it and the
+			// shooter it is to go to, as the throw comes, each keeping the way
+			// between them clear of the defenders as they are going.
+			const OL = { ...OPEN_LANE, ...cfg.openLane };
+			let olD = 0;
+			let olO = -1;
+			if (
+				OL.w > 0 &&
+				plan &&
+				plan.j === shooter &&
+				holder >= 0 &&
+				holder !== shooter &&
+				!flight &&
+				(i === holder || i === shooter)
+			) {
+				const dP = Math.hypot(
+					plan.lx - gen[(t * 10 + holder) * 2]!,
+					plan.ly - gen[(t * 10 + holder) * 2 + 1]!,
+				);
+				const tThrow = plan.c - Math.max(flightFrames(dP), airLeast(dP));
+				if (tThrow - t <= OL.lead) {
+					olD = Math.max(1, Math.min(AHEAD, tThrow - t));
+					olO = i === holder ? shooter : holder;
+					const f = t + olD;
+					olAx = wayAt(olO, f, 0);
+					olAy = wayAt(olO, f, 1);
+					let q = 0;
+					for (let m = 0; m < 10; m++) {
+						if (!off[m]) {
+							olDx[q] = wayAt(m, f, 0);
+							olDy[q] = wayAt(m, f, 1);
+							q++;
+						}
+					}
+					olN = q;
+				}
+			}
 			// THE LINE (onBall.ts): the defender nearest the way from the man
 			// with it to the rim as far off it 0.4 s on as the nearest NBA man
 			// to it was.
@@ -2454,6 +2535,15 @@ export const playLearned = (
 					}
 					const miss = Math.max(0, e - lB, lA - e);
 					l[k] = l[k]! - (lnW * miss * miss) / (2 * cfg.gsig * cfg.gsig);
+				}
+				if (olO >= 0) {
+					const mx = C4[k * 8 + 2 * (olD - 1)]!;
+					const my = C4[k * 8 + 2 * (olD - 1) + 1]!;
+					const miss = Math.max(
+						0,
+						OL.ft - laneOff(x0 + mx * c - my * s, y0 + mx * s + my * c),
+					);
+					l[k] = l[k]! - (OL.w * miss * miss) / (2 * cfg.gsig * cfg.gsig);
 				}
 				if (beatM >= 0 && (i === shooter || i === beatM)) {
 					// (Him no more in his man's way than his place allows,

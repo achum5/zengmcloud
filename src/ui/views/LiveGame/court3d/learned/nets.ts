@@ -110,6 +110,9 @@ export type Settings = {
 		room: number;
 		w: number;
 	}>;
+	// (The man with it and the shooter keep the way between them open as
+	// the pass to him comes: engine.ts OPEN_LANE.)
+	openLane?: Partial<{ lead: number; ft: number; w: number }>;
 	// (Due to throw, he waits for the way to the man to open: engine.ts
 	// LANE_WAIT.)
 	laneWait?: Partial<{
