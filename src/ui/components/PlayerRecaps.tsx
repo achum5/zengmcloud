@@ -37,9 +37,8 @@ export const PlayerRecaps = ({
 }: {
 	season: number;
 	// Which pass. "players" is season recaps for everyone who was in the league,
-	// "draftPicks" is this season's own draft class written up after the draft,
-	// and "prospects" is scouting reports on next year's class. Three separate
-	// runs with their own prompts, because they are different jobs.
+	// "draftPicks" is this season's own draft class written up after the draft.
+	// Two separate runs with their own prompts, because they are different jobs.
 	filter?: RecapFilter;
 	heading: string;
 }) => {
@@ -189,12 +188,7 @@ export const PlayerRecaps = ({
 		}
 	};
 
-	const noun =
-		filter === "prospects"
-			? "prospects"
-			: filter === "draftPicks"
-				? "draft picks"
-				: "players";
+	const noun = filter === "draftPicks" ? "draft picks" : "players";
 
 	// Undo: strip this pass's writeups from the players it covers. The section
 	// then removes itself, which is the confirmation.

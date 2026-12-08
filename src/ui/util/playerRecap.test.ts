@@ -589,7 +589,7 @@ describe("American English", () => {
 	// Left to itself the AI wrote "offence" and "defence" - the prompts spelled
 	// them that way. Season pieces, scouting reports and the draft class alike.
 	test("every prompt asks for it and spells that way itself", () => {
-		for (const filter of ["players", "prospects", "draftPicks"] as const) {
+		for (const filter of ["players", "draftPicks"] as const) {
 			const prompt = buildPlayerRecapPrompt(
 				batch([player(7, filter === "players" ? 5 : 0)], { filter }),
 			);
@@ -742,8 +742,8 @@ describe("season stamp", () => {
 });
 
 describe("the draft class", () => {
-	// This season's own draft class is its own pass, for the same reason the
-	// prospects are: nobody in it has played a game, so there is no season to
+	// This season's own draft class is its own pass: nobody in it has played a
+	// game in the league, so there is no season to
 	// recap and every rule in the recap prompt is an exception for them.
 	const draftBatch = (players: any[]) =>
 		batch(players, { filter: "draftPicks" });
@@ -815,15 +815,15 @@ describe("the draft class", () => {
 		assert.ok(prompt.includes("=== 2005 DRAFT CLASS ==="));
 	});
 
-	// The landing spot is the whole story of a pick, so unlike the prospects
-	// pass this one keeps the league block to name teams from.
+	// The landing spot is the whole story of a pick, so this pass keeps the
+	// league block to name teams from.
 	test("the draft pass keeps the league block", () => {
 		const prompt = buildPlayerRecapPrompt(draftBatch([rookie()]));
 		assert.ok(prompt.includes("=== LEAGUE 2005 ==="));
 		assert.ok(prompt.includes("BOS = Boston Celtics"));
 	});
 
-	// Each of the three prompts asks for exactly one thing.
+	// Each of the two prompts asks for exactly one thing.
 	test("the passes don't leak into each other", () => {
 		const draft = buildPlayerRecapPrompt(draftBatch([rookie()]));
 		assert.ok(!draft.includes("RETIRING PLAYERS GET TWO PIECES"));
@@ -878,146 +878,168 @@ describe("markdown and linkable names", () => {
 	});
 });
 
-describe("next season's draft class", () => {
-	// Prospects are their own pass, with their own prompt. They have never
-	// played, so a scouting report is a different piece of writing from a season
-	// recap - it's filed under the season being written, since that is when it's
-	// being scouted.
-	const scoutingBatch = (players: any[]) =>
-		batch(players, { filter: "prospects" });
-	const prospect = () => ({
-		...player(21, 0),
-		// The pick he actually landed is in the database once the draft has been
-		// played, which is exactly the case when catching up on old seasons.
-		draft: {
-			year: 2006,
-			round: 2,
-			pick: 2,
-			originalTid: 0,
-			abbrev: "DEN",
+describe("college careers", () => {
+	// Alex, 2026-12-08: the draft write-up has all of a prospect's college
+	// info. His college lines are his own block, never pro seasons.
+	const college = {
+		stars: 4,
+		recruited: true,
+		seasons: [
+			{
+				season: 2004,
+				age: 19,
+				classYear: "FR",
+				school: "Lexington Wildcats",
+				abbrev: "LEX",
+				conf: "Southeastern",
+				record: "28-6, 15-3 in conference",
+				finish: [
+					"#5 in the final Top 25",
+					"won the SEC tournament",
+					"national tournament: 2 seed, made Elite Eight",
+				],
+				stats: {
+					...player(1, 1).stats[0]!,
+					season: 2004,
+					abbrev: "LEX",
+					gp: 30,
+				},
+				postseason: {
+					...player(1, 1).stats[0]!,
+					season: 2004,
+					abbrev: "LEX",
+					playoffs: true,
+					gp: 4,
+				},
+				nil: 1250,
+			},
+			{
+				season: 2005,
+				age: 20,
+				classYear: "SO",
+				school: "Durham Devils",
+				abbrev: "DUR",
+				conf: "Atlantic Coast",
+				record: "20-12, 11-9 in conference",
+				finish: ["missed the national tournament"],
+				stats: {
+					...player(1, 1).stats[0]!,
+					season: 2005,
+					abbrev: "DUR",
+					gp: 31,
+				},
+			},
+		],
+		career: {
+			gp: 61,
+			pts: 19.5,
+			trb: 6.1,
+			ast: 4.9,
+			fgp: 46.2,
+			tpp: 35.7,
+			ftp: 78.9,
 		},
-		prospect: {
-			draftYear: 2006,
-			pos: "C",
-			college: "State",
-			ovr: 44,
-			pot: 71,
-			ratings: { hgt: 90, stre: 55, ins: 60, tp: 20, oiq: 35 },
+		transfers: [
+			"after 2004: transferred from Lexington Wildcats to Durham Devils",
+		],
+		awards: [
+			{ season: 2004, type: "College Freshman of the Year" },
+			{ season: 2005, type: "Second Team All-America" },
+		],
+		feats: [{ season: 2005, text: "41 pts, 9 reb, 3 ast (win)" }],
+		careerHighs: { pts: { value: 41, season: 2005, abbrev: "DUR", gid: 3 } },
+		left: "left school after his sophomore season (2005) for the 2005 draft",
+	};
+	const draftee = () => ({
+		...player(31, 0),
+		draft: { year: 2005, round: 1, pick: 3, originalTid: 0, abbrev: "TOR" },
+		college,
+		draftInfo: {
+			round: 1,
+			pick: 3,
+			overall: 3,
+			abbrev: "TOR",
+			roster: [],
 		},
 	});
 
-	test("the scouting profile is in the block", () => {
-		const prompt = buildPlayerRecapPrompt(scoutingBatch([prospect()]));
+	test("the draft class gets his whole college career", () => {
+		const prompt = buildPlayerRecapPrompt(
+			batch([draftee()], { filter: "draftPicks" }),
+		);
+		const body = prompt.slice(prompt.indexOf("PLAYER <31>"));
+		assert.ok(body.includes("COLLEGE (his college career"), body);
+		assert.ok(
+			body.includes("Recruiting: 4-star recruit, signed out of high school"),
+		);
+		assert.ok(
+			body.includes(
+				"2004 FR age19 Lexington Wildcats (Southeastern) [28-6, 15-3 in conference; #5 in the final Top 25; won the SEC tournament; national tournament: 2 seed, made Elite Eight] NIL $1.3M",
+			),
+			body,
+		);
+		assert.ok(body.includes("    season: 2004 LEX age"));
+		assert.ok(body.includes("    postseason: 2004p LEX age"));
+		assert.ok(body.includes("College career per game: 19.5p 6.1r 4.9a"));
+		assert.ok(body.includes("College bests"));
+		assert.ok(
+			body.includes(
+				"College awards (each with how many times): College Freshman of the Year x1 (2004); Second Team All-America x1 (2005)",
+			),
+		);
+		assert.ok(
+			body.includes(
+				"Transfers: after 2004: transferred from Lexington Wildcats to Durham Devils",
+			),
+		);
+		assert.ok(body.includes("College feats: 2005 41 pts"));
+		assert.ok(
+			body.includes(
+				"Left school after his sophomore season (2005) for the 2005 draft",
+			),
+		);
+		// And the writer is told what it is for, and what it isn't.
+		assert.ok(prompt.includes("COLLEGE. A player who came up through college"));
+		assert.ok(prompt.includes("Those schools are NOT teams in this league"));
+	});
+
+	test("a season recap carries it as one background line", () => {
+		const prompt = buildPlayerRecapPrompt(
+			batch([{ ...player(7, 5), college }]),
+		);
 		assert.ok(
 			prompt.includes(
-				"PROSPECT — coming out in the 2006 draft, held at the end of the 2006 season",
+				"COLLEGE (before the league; schools, not teams in this league): Lexington Wildcats 2004, then Durham Devils 2005; 19.5p",
 			),
 			prompt,
 		);
-		assert.ok(prompt.includes("ovr44 pot71 | hgt90 stre55 ins60 tp20 oiq35"));
+		assert.ok(!prompt.includes("College feats"));
 	});
 
-	// A class is scouted the season BEFORE it comes out, so by the time anyone
-	// reads the report the player is a year older than he was when it was filed.
-	// Giving his age at the time produced reports insisting a 19-year-old was
-	// eighteen, on a page showing 19.
-	test("the header gives his age at the draft, not when he was scouted", () => {
-		// Fixture: age 25 in the 2005 season, coming out in the 2006 draft.
-		const prompt = buildPlayerRecapPrompt(scoutingBatch([prospect()]));
-		assert.ok(prompt.includes("age 26 at the 2006 draft"), prompt);
-		assert.ok(!prompt.includes("age 25 in 2005"), prompt);
-	});
-
-	test("the prompt never tells the writer what year it currently is", () => {
-		// Knowing it is the season before invites "he is a year away" framing,
-		// which is stale by the time the report is read at the draft.
-		const prompt = buildPlayerRecapPrompt(scoutingBatch([prospect()]));
-		const body = prompt.slice(prompt.indexOf("PLAYER <21>"));
-		assert.ok(!body.includes("It is 2005"), body);
-	});
-
-	// Backfilling an old season, the draft has already been played and the result
-	// is sitting in the database. Printing it turns a scouting report into a
-	// summary of what happened.
-	test("where he actually got drafted is nowhere in the prompt", () => {
-		const prompt = buildPlayerRecapPrompt(scoutingBatch([prospect()]));
-		const body = prompt.slice(prompt.indexOf("PLAYER <21>"));
-		assert.ok(!body.includes("DEN"), body);
-		assert.ok(!body.includes("rd2"), body);
-		assert.ok(!body.includes("undrafted"), body);
-		assert.ok(body.includes("nobody knows yet where he will go"));
-	});
-
-	test("he is headed by his class and position, not as a man with no team", () => {
-		const prompt = buildPlayerRecapPrompt(scoutingBatch([prospect()]));
-		assert.ok(
-			prompt.includes(
-				"Player 21 — C, age 26 at the 2006 draft, 2006 draft class",
+	test("no college, no block", () => {
+		const prompt = buildPlayerRecapPrompt(
+			batch(
+				[{ ...player(12, 0), draft: { ...player(12, 0).draft, year: 2005 } }],
+				{
+					filter: "draftPicks",
+				},
 			),
 		);
-		assert.ok(!prompt.includes("Player 21 — , "));
-		const body = prompt.slice(prompt.indexOf("PLAYER <21>"));
-		assert.ok(!body.includes("no team"), body);
+		assert.ok(!prompt.slice(prompt.indexOf("PLAYER <12>")).includes("COLLEGE"));
 	});
+});
 
-	test("a prospect isn't written up as having missed the season", () => {
-		const prompt = buildPlayerRecapPrompt(scoutingBatch([prospect()]));
-		assert.ok(!prompt.includes("THIS SEASON: did not play"));
-		assert.ok(
-			prompt.includes(
-				"THIS SEASON: not in the league — eligible for the 2006 draft",
-			),
-		);
-	});
-
-	test("the instructions demand a long report built only from the ratings", () => {
-		const prompt = buildPlayerRecapPrompt(scoutingBatch([prospect()]));
-		assert.ok(prompt.includes("A short report is a failure here"));
-		assert.ok(
-			prompt.includes(
-				"Everything you say has to come from the ratings in his block",
-			),
-		);
-		assert.ok(prompt.includes("Never print a rating number"));
-	});
-
-	// The whole point of splitting the passes: each prompt asks for one thing.
-	// Sharing one meant the recap rules and the scouting rules each had to carve
-	// out an exception for the other.
-	test("the scouting prompt says nothing about season recaps", () => {
-		const prompt = buildPlayerRecapPrompt(scoutingBatch([prospect()]));
-		assert.ok(!prompt.includes("per-player season recaps"));
-		assert.ok(!prompt.includes("RETIRING PLAYERS GET TWO PIECES"));
-		assert.ok(!prompt.includes("A player with a DRAFTED block"));
-	});
-
-	test("the recap prompt says nothing about scouting reports", () => {
-		const prompt = buildPlayerRecapPrompt(batch([player(7, 5)]));
-		assert.ok(!prompt.includes("PROSPECT"));
-		assert.ok(!prompt.includes("A short report is a failure here"));
-	});
-
-	// A prospect has no standings, no leaders and no award races. Sending the
-	// league block anyway was pure token cost taken off the reports.
-	test("the scouting prompt leaves out the league block", () => {
-		const prompt = buildPlayerRecapPrompt(scoutingBatch([prospect()]));
-		assert.ok(!prompt.includes("=== LEAGUE 2005 ==="));
-		assert.ok(prompt.includes("=== PROSPECTS ==="));
-		// And the recap prompt still carries it.
-		assert.ok(
-			buildPlayerRecapPrompt(batch([player(7, 5)])).includes(
-				"=== LEAGUE 2005 ===",
-			),
-		);
-	});
-
-	test("both passes still stamp the season the same way", () => {
-		for (const prompt of [
-			buildPlayerRecapPrompt(scoutingBatch([prospect()])),
-			buildPlayerRecapPrompt(batch([player(7, 5)])),
-		]) {
-			assert.ok(prompt.includes("SEASON STAMP"));
-			assert.ok(prompt.includes("<!--player:ID-->"));
+// Next season's class had a scouting-report pass of its own until Alex took
+// it out (2026-12-08): with the college level, a prospect's college pages
+// already say who he is.
+describe("no prospect scouting reports", () => {
+	test("neither prompt is a scouting report", () => {
+		for (const filter of ["players", "draftPicks"] as const) {
+			const prompt = buildPlayerRecapPrompt(
+				batch([player(7, filter === "players" ? 5 : 0)], { filter }),
+			);
+			assert.ok(!prompt.includes("PROSPECT"), filter);
+			assert.ok(!prompt.includes("A short report is a failure here"), filter);
 		}
 	});
 });

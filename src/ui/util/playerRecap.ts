@@ -3,7 +3,7 @@ import type {
 	RecapDraftInfo,
 	RecapPlayer,
 	RecapPlayerBatch,
-	RecapProspect,
+	RecapCollege,
 	RecapRetirement,
 	RecapTeamPlayer,
 } from "../../worker/util/getPlayerRecapData.ts";
@@ -40,7 +40,7 @@ WRITE IT LIKE A REPORTER, NOT A DATABASE. You watched these players all year; th
 
 Length: judge it by how much there is to say. A deep-bench player who barely played might get one or two sentences - still written, not recited. A star, or anyone with a real story that year (a breakout, a collapse, an injury, a trade, an award, a title run, a contract year, a rookie debut, a last season), can get two or three short paragraphs. Most players land in between. Never pad a nothing season.
 
-Each player's data is their career UP TO AND INCLUDING this season: stats by season, full ratings by season (so you can see skills develop or erode), transactions, awards, statistical feats, and injuries. Anything he missed time with THIS season is listed separately as INJURIES THIS SEASON with the games lost - if it's there, it is part of the story, and a year cut short by injury should never read as a quiet decline. Use that history to give the season meaning - a 19 ppg year reads differently as a breakout, a career year, or the start of a decline. Write as if the season has just ended and nobody knows what happens next.
+Each player's data is their career UP TO AND INCLUDING this season: stats by season, full ratings by season (so you can see skills develop or erode), transactions, awards, statistical feats, and injuries. Anything he missed time with THIS season is listed separately as INJURIES THIS SEASON with the games lost - if it's there, it is part of the story, and a year cut short by injury should never read as a quiet decline. Use that history to give the season meaning - a 19 ppg year reads differently as a breakout, a career year, or the start of a decline. Write as if the season has just ended and nobody knows what happens next. A COLLEGE line is where he played in school before the league: background only, and those schools are not teams in this league.
 
 The LEAGUE block above the players carries this season's standings, each team's rotation (so you know who a player's teammates were and where he sat in the pecking order), the league leaders and league-average per game in every major category (so you can say where a season actually ranked instead of guessing), and the award races in finishing order. Use them. "Second in the league in rebounding", "the only other man on the roster averaging double figures", "finished fourth in MVP voting" are the sentences that make a recap worth reading, and they are all checkable from that block - so never invent one. A player's own block also lists his AWARD FINISH where he placed in a race, SEASON BESTS, his best single game in each category that year, and STORYLINES: the change from last season, career highs, where he ranked on his own team and in the league, a new team, a contract year. They are worked out for you and they are facts; build the piece around the ones that matter for him.
 
@@ -149,20 +149,96 @@ const draftBlock = (d: RecapDraftInfo, season: number): string[] => {
 	return lines;
 };
 
-// A player in NEXT season's draft class. He has no stats and no league history
-// - the ratings ARE the report, which is why the full set goes out.
-const prospectBlock = (d: RecapProspect, season: number): string[] => {
-	const subs = Object.entries(d.ratings)
-		.map(([key, value]) => `${key}${value}`)
-		.join(" ");
-	return [
-		// Deliberately does NOT say what year it currently is. The report is read
-		// at the draft, so telling the writer it is the season before invites
-		// "he is a year away" framing that is stale by the time anyone sees it.
-		`PROSPECT — coming out in the ${d.draftYear} draft, held at the end of the ${d.draftYear} season. He has never played in this league; nobody knows yet where he will go.`,
-		`  scouting: ovr${d.ovr} pot${d.pot}${subs ? ` | ${subs}` : ""}`,
+// His college career (the college level's), in full: the draft class's
+// pieces are built on it. Every college season with his school's record and
+// how its year went, then the whole career's totals, bests, awards, transfers
+// and how he left.
+const collegeBlock = (c: RecapCollege): string[] => {
+	const lines = [
+		"COLLEGE (his college career before the league. These are SCHOOLS at the college level, never teams in this league):",
 	];
+	const recruit = [
+		c.stars !== undefined ? `${c.stars}-star recruit` : undefined,
+		c.recruited ? "signed out of high school" : undefined,
+	].filter(Boolean);
+	if (recruit.length > 0) {
+		lines.push(`  Recruiting: ${recruit.join(", ")}`);
+	}
+	for (const s of c.seasons) {
+		const school = `${s.school}${s.conf ? ` (${s.conf})` : ""}`;
+		const team = [s.record, ...s.finish].filter(Boolean).join("; ");
+		lines.push(
+			`  ${s.season} ${s.classYear} age${s.age} ${school}${team ? ` [${team}]` : ""}${
+				s.nil !== undefined ? ` NIL $${money(s.nil)}` : ""
+			}`,
+		);
+		if (s.stats) {
+			lines.push(`    season: ${statLine(s.stats)}`);
+		}
+		if (s.postseason) {
+			lines.push(`    postseason: ${statLine(s.postseason)}`);
+		}
+	}
+	const total = careerTotals(c.career);
+	if (total) {
+		lines.push(`  College career per game: ${total}`);
+	}
+	const post = careerTotals(c.postseason);
+	if (post) {
+		lines.push(`  College postseason per game: ${post}`);
+	}
+	const bests = careerHighsLine("College bests", c.careerHighs);
+	if (bests) {
+		lines.push(bests);
+	}
+	if (c.awards.length > 0) {
+		lines.push(
+			`  College awards (each with how many times): ${awardCounts(c.awards)}`,
+		);
+	}
+	if (c.transfers.length > 0) {
+		lines.push(`  Transfers: ${c.transfers.join("; ")}`);
+	}
+	if (c.feats.length > 0) {
+		lines.push(
+			`  College feats: ${c.feats.map((f) => `${f.season} ${f.text}`).join("; ")}`,
+		);
+	}
+	if (c.left) {
+		lines.push(`  ${c.left[0]!.toUpperCase()}${c.left.slice(1)}`);
+	}
+	return lines;
 };
+
+// The same for a season recap, where college is background: one line.
+const collegeLine = (c: RecapCollege): string => {
+	const spans: { school: string; from: number; to: number }[] = [];
+	for (const s of c.seasons) {
+		const last = spans.at(-1);
+		if (last && last.school === s.school) {
+			last.to = s.season;
+		} else {
+			spans.push({ school: s.school, from: s.season, to: s.season });
+		}
+	}
+	const parts = [
+		spans
+			.map(
+				(x) => `${x.school} ${x.from === x.to ? x.from : `${x.from}-${x.to}`}`,
+			)
+			.join(", then "),
+		careerTotals(c.career),
+		c.stars !== undefined ? `${c.stars}-star recruit` : undefined,
+		c.awards.length > 0 ? `awards: ${awardCounts(c.awards)}` : undefined,
+	].filter(Boolean);
+	return `COLLEGE (before the league; schools, not teams in this league): ${parts.join("; ")}`;
+};
+
+// NIL in thousands, as people say it.
+const money = (thousands: number) =>
+	thousands >= 1000
+		? `${(Math.round(thousands / 100) / 10).toFixed(1)}M`
+		: `${Math.round(thousands)}K`;
 
 const HIGH_LABELS: Record<string, string> = {
 	pts: "points",
@@ -205,11 +281,28 @@ const careerHighsLine = (
 
 // The career totals a retrospective leans on. Summed in the worker, because an
 // AI asked to add up eighteen season rows itself gets them wrong.
+const careerTotals = (line: Record<string, number> | undefined) =>
+	line
+		? `${one(line.pts ?? 0)}p ${one(line.trb ?? 0)}r ${one(line.ast ?? 0)}a ${one(line.stl ?? 0)}s ${one(line.blk ?? 0)}b ${one(line.min ?? 0)}m fg${line.fgp ?? 0}% 3p${line.tpp ?? 0}% ft${line.ftp ?? 0}% over ${line.gp ?? 0}g`
+		: undefined;
+
+// Counted for it, each award with how many times and when: left to count a
+// list, the AI got "his fourth" wrong.
+const awardCounts = (awards: { season: number; type: string }[]) => {
+	const byType = new Map<string, number[]>();
+	for (const a of awards) {
+		byType.set(a.type, [...(byType.get(a.type) ?? []), a.season]);
+	}
+	return [...byType]
+		.map(
+			([type, seasons]) =>
+				`${type} x${seasons.length} (${[...seasons].sort((a, b) => a - b).join(", ")})`,
+		)
+		.join("; ");
+};
+
 const retirementBlock = (r: RecapRetirement): string[] => {
-	const totals = (line: Record<string, number> | undefined) =>
-		line
-			? `${one(line.pts ?? 0)}p ${one(line.trb ?? 0)}r ${one(line.ast ?? 0)}a ${one(line.stl ?? 0)}s ${one(line.blk ?? 0)}b ${one(line.min ?? 0)}m fg${line.fgp ?? 0}% 3p${line.tpp ?? 0}% ft${line.ftp ?? 0}% over ${line.gp ?? 0}g`
-			: undefined;
+	const totals = careerTotals;
 
 	const lines = [
 		`RETIRING AFTER THIS SEASON — age ${r.ageAtRetirement}, ${r.seasonsPlayed} season${
@@ -260,32 +353,15 @@ const playerBlock = (p: RecapPlayer, season: number): string => {
 	const lines: string[] = [];
 	lines.push(`PLAYER <${p.pid}>`);
 
-	// A prospect has no team and no ratings row for this season, so the usual
-	// header came out as "Name — , age 20 in 2000, no team". A member of this
-	// season's own draft class hasn't played either, so "no team" is wrong for
-	// him too even when he has just been picked.
-	const where = p.prospect
-		? `${p.prospect.draftYear} draft class`
-		: p.draft.year === season
+	// A member of this season's own draft class hasn't played in the league,
+	// so "no team" is wrong for him even when he has just been picked.
+	const where =
+		p.draft.year === season
 			? `${season} draft class`
 			: p.teamAbbrevs.length > 0
 				? p.teamAbbrevs.join(" / ")
 				: "no team";
-	const pos = p.prospect ? p.prospect.pos : p.pos;
-	// A prospect's report is read at his DRAFT, not on the day it was filed - a
-	// class is scouted the season before, so by the time anyone opens the report
-	// he is a year older than he was when it was written. Stating the age he is
-	// now made every report read as though the draft were happening a year early
-	// ("he's eighteen years old" on a card showing 19). Give the age he will be
-	// when he comes out, and label it, so there is nothing to misread.
-	if (p.prospect) {
-		const ageAtDraft = p.age + Math.max(0, p.prospect.draftYear - season);
-		lines.push(
-			`${p.name} — ${pos}, age ${ageAtDraft} at the ${p.prospect.draftYear} draft, ${where}`,
-		);
-	} else {
-		lines.push(`${p.name} — ${pos}, age ${p.age} in ${season}, ${where}`);
-	}
+	lines.push(`${p.name} — ${p.pos}, age ${p.age} in ${season}, ${where}`);
 
 	const bio: string[] = [];
 	const size = [height(p.hgt), p.weight > 0 ? `${p.weight} lbs` : undefined]
@@ -297,15 +373,7 @@ const playerBlock = (p: RecapPlayer, season: number): string => {
 	if (p.born.loc) {
 		bio.push(`from ${p.born.loc}`);
 	}
-	if (p.prospect) {
-		// Where he actually went is a fact from the future - the report is written
-		// the season BEFORE his draft. Backfilling an old year, that pick is
-		// already in the database, and printing it turns a scouting report into a
-		// summary of what happened.
-		if (p.prospect.college) {
-			bio.push(p.prospect.college);
-		}
-	} else if (p.draft.year) {
+	if (p.draft.year) {
 		bio.push(
 			p.draft.round > 0
 				? `drafted ${p.draft.year} rd${p.draft.round} pk${p.draft.pick}${
@@ -343,12 +411,6 @@ const playerBlock = (p: RecapPlayer, season: number): string => {
 		for (const s of post.filter((x) => x.season === season)) {
 			lines.push(`  ${statLine(s)}`);
 		}
-	} else if (p.prospect) {
-		// Nothing to recap - he isn't in the league and won't be for another year.
-		// The PROSPECT block further down is the whole of his entry.
-		lines.push(
-			`THIS SEASON: not in the league — eligible for the ${p.prospect.draftYear} draft`,
-		);
 	} else if (p.draftInfo) {
 		// He was drafted at the END of this season, so there is no season to have
 		// missed. Saying "did not play" here invited the AI to write it up as
@@ -444,19 +506,8 @@ const playerBlock = (p: RecapPlayer, season: number): string => {
 	}
 
 	if (p.awards.length > 0) {
-		// Counted for it, each award with how many times and when: left to
-		// count a list, the AI got "his fourth" wrong.
-		const byType = new Map<string, number[]>();
-		for (const a of p.awards) {
-			byType.set(a.type, [...(byType.get(a.type) ?? []), a.season]);
-		}
 		lines.push(
-			`AWARDS (each with how many times, through this season): ${[...byType]
-				.map(
-					([type, seasons]) =>
-						`${type} x${seasons.length} (${[...seasons].sort((a, b) => a - b).join(", ")})`,
-				)
-				.join("; ")}`,
+			`AWARDS (each with how many times, through this season): ${awardCounts(p.awards)}`,
 		);
 	}
 	if (p.transactions.length > 0) {
@@ -478,12 +529,17 @@ const playerBlock = (p: RecapPlayer, season: number): string => {
 		);
 	}
 
-	if (p.draftInfo) {
-		lines.push(...draftBlock(p.draftInfo, season));
+	if (p.college) {
+		// The draft class's pieces are built on it; anyone else's is background.
+		if (p.draft.year === season) {
+			lines.push(...collegeBlock(p.college));
+		} else {
+			lines.push(collegeLine(p.college));
+		}
 	}
 
-	if (p.prospect) {
-		lines.push(...prospectBlock(p.prospect, season));
+	if (p.draftInfo) {
+		lines.push(...draftBlock(p.draftInfo, season));
 	}
 
 	if (p.retiring) {
@@ -572,43 +628,6 @@ export const parseRecapSeason = (rawText: string): number | undefined => {
 	return match ? Number.parseInt(match[1]!) : undefined;
 };
 
-// Next year's draft class gets its own prompt, not a paragraph inside the
-// season-recap one.
-//
-// They are a different job: no stats, no team, no season to recap, and a
-// scouting report is long where a recap for a deep-bench player is one
-// sentence. Sharing a prompt meant the recap rules and the scouting rules each
-// had to carve out an exception for the other, and every prospect carried the
-// whole league standings block it has no use for. Separating them makes each
-// prompt say one thing, and leaves the reply room for the reports.
-const PROSPECT_INSTRUCTIONS = `You are a scout filing reports on next year's draft class for a fictional basketball league.
-
-${FICTIONAL_LEAGUE_NOTICE}
-
-${AMERICAN_ENGLISH_NOTICE}
-
-Every player below is in NEXT year's draft class. He has never played a game in this league, has no stats, and nobody has seen him do anything yet. His draft has not happened, so where he goes and who takes him are unknown to you; project them, never state them. There is no season to recap and no absence of one to remark on.
-
-Write it as of the draft he is coming out in, not as of today. The class is scouted a season ahead, so his header gives the age he will be WHEN HE IS DRAFTED - that is the only age you may use, and the only one a reader will see beside the report. Never work out or mention how old he is right now, never say what year it currently is, and never describe the draft as being a year away.
-
-Write the report a scouting department would file on him as he comes out: several paragraphs, and give every one of them real content. Frame, body and athleticism. What he does on offense — how he scores, from where, whether he can shoot it, whether he can create, how he handles it, how he passes. What he does defensively, and whether he can guard his position. Feel for the game, motor, durability. Then the honest part: what has to improve, what may never come, what kind of player he projects as and what kind of role fits him. Say where you think he goes in the draft and why. A short report is a failure here; this is the only thing ever written about him before he arrives.
-
-Everything you say has to come from the ratings in his block and nothing else. They are your entire scouting file, and the length of the report comes from reading them carefully — a big man who cannot shoot, a guard with no handle, a phenomenal athlete with no feel are all right there in the numbers.
-
-Never print a rating number and never refer to one — no "a 78 three-point rating", no "his overall is 71", no grades or tiers derived from them. Read them to know what he can and cannot do, then say it the way a scout would: an elite finisher, no handle to speak of, a jumper that needs rebuilding, feet that will struggle on the perimeter.
-
-Write with the confidence of someone who has watched him play, and without hedging about what the file says. Where you are uncertain, be uncertain about the PROJECTION — how high his ceiling is, whether the shot comes around — not about the facts in front of you.
-
-These are rendered as Markdown, so use it where it earns its place: **bold** his name the first time it appears, *italics* for the occasional bit of emphasis. Keep it light.
-
-Follow these rules EXACTLY:
-- Put your ENTIRE reply inside ONE fenced code block: open with a line of exactly \`\`\`markdown, then all the reports, then a final line of exactly \`\`\`. Nothing before or after the fence — no preamble, no summary.
-- The FIRST line inside the fence must be the season stamp given below, copied exactly. It is how the reply is checked against the season it was written for; without it nothing can be filed.
-- Begin every report with a line containing ONLY this marker: <!--player:ID--> (replace ID with that player's number, shown as "PLAYER <ID>" below). This is how each report is filed to the correct player — never omit it, never change it.
-- Straight after the marker, write the report as plain prose. NO headline, NO title, NO heading line, no bold lead-in, no year — start with the first sentence. No bullet lists, no ratings table.
-- Include EVERY player listed, in the order given. Do not skip anyone, and do not merge players.
-- Put exactly one blank line between reports.`;
-
 // This season's own draft class, written after the draft has been held. Also
 // its own prompt rather than a corner of the season recap: every one of these
 // players has zero stats and zero league history, so the recap prompt's whole
@@ -616,8 +635,7 @@ Follow these rules EXACTLY:
 // none of them, and the two DRAFTED paragraphs it needed were an exception
 // carved out for a group that was never going to fit.
 //
-// Unlike the prospects pass this one KEEPS the league block: where a pick
-// landed is the story, and naming the team properly and knowing what kind of
+// It KEEPS the league block: where a pick landed is the story, and naming the team properly and knowing what kind of
 // season it just had are what make the piece worth reading.
 const DRAFT_PICK_INSTRUCTIONS = `You are a basketball writer covering the draft for a fictional league. Write a piece on EACH member of the listed season's draft class below.
 
@@ -625,9 +643,11 @@ ${FICTIONAL_LEAGUE_NOTICE}
 
 ${AMERICAN_ENGLISH_NOTICE}
 
-THE DRAFT IS HELD AFTER THE SEASON ENDS. Every player below belongs to the LISTED SEASON's draft class, which means the draft has just taken place and his first season in the league is the one AFTER the listed season. He has never played a game here. He has not missed anything and nothing has gone wrong — never write that he "did not play this season", never treat the absence of stats as a fact about him, and never recap a season for him. Every piece is forward-looking.
+THE DRAFT IS HELD AFTER THE SEASON ENDS. Every player below belongs to the LISTED SEASON's draft class, which means the draft has just taken place and his first season in the league is the one AFTER the listed season. He has never played a game in this league (college games are not this league's). He has not missed anything and nothing has gone wrong — never write that he "did not play this season", never treat the absence of stats as a fact about him, and never recap a season for him. Every piece is forward-looking.
 
-DRAFTED PLAYERS. A player with a DRAFTED block was picked, and that block gives his round and pick, the drafting team, that team's just-finished season and the roster he is joining. Write where he went and what he is walking into: the role waiting for him, who he sits behind or alongside, whether the fit is natural or awkward, what the team appears to need, whether the pick was value where it came or a reach. Judge it from the roster given; never invent teammates. Then what he projects as — the player he could become, what has to improve, what may never come.
+COLLEGE. A player who came up through college carries a COLLEGE block: every school he played for (named in full, with its conference), each college season's line with his class year, his school's record that year and how its season ended (its final Top 25 rank, the conference tournament, its national tournament seed and how far it went, or the Invitational), his college postseason line, his college career numbers and best games, his college awards counted for you, any transfer, his recruiting stars, the NIL he was paid and how he left school. That is the career everyone watched before the draft, so build on it: what he did in school and for whom, the team he carried or the role he played, the March run or the early exit, the awards, whether he was a one-and-done or a four-year man, a transfer who found a home. Name schools in full as given, never by abbreviation. Those schools are NOT teams in this league; never mix them up with the LEAGUE block's teams. A player with no COLLEGE block did not come through college here: say nothing about a school for him.
+
+DRAFTED PLAYERS. A player with a DRAFTED block was picked, and that block gives his round and pick, the drafting team, that team's just-finished season and the roster he is joining. Write where he went and what he is walking into: the role waiting for him, who he sits behind or alongside, whether the fit is natural or awkward, what the team appears to need, whether the pick was value where it came or a reach. Judge it from the roster given; never invent teammates. Then what he projects as — the player he could become, what has to improve, what may never come — reading his ratings alongside what his college seasons showed.
 
 UNDRAFTED PLAYERS. A player marked UNDRAFTED went unpicked, and that is part of this draft's story too. Say honestly why nobody called his name and what, if anything, is worth a look — a skill that plays, a body that doesn't, an age problem. Keep these short: a paragraph, often less. Do not manufacture a prospect out of a player nobody wanted.
 
@@ -648,24 +668,15 @@ Follow these rules EXACTLY:
 - Put exactly one blank line between pieces.`;
 
 export const buildPlayerRecapPrompt = (data: RecapPlayerBatch): string => {
-	// A prospect batch has no league to describe: no standings, no leaders, no
-	// award races, and no teams to name. Sending them the league block would be
-	// pure token cost taken off the reports. The draft-pick batch is the
-	// opposite - the landing spot is the entire point - so it keeps it.
-	const prospects = data.filter === "prospects";
+	// The draft-pick batch keeps the league block: the landing spot is the
+	// entire point.
 	const draftPicks = data.filter === "draftPicks";
 
-	const instructions = prospects
-		? PROSPECT_INSTRUCTIONS
-		: draftPicks
-			? DRAFT_PICK_INSTRUCTIONS
-			: INSTRUCTIONS;
+	const instructions = draftPicks ? DRAFT_PICK_INSTRUCTIONS : INSTRUCTIONS;
 
-	const scope = prospects
-		? `This is batch ${data.batchIndex + 1} of ${data.batchCount} of the ${data.season + 1} draft class (${data.players.length} prospects in this batch, ${data.totalPlayers} in the class).`
-		: draftPicks
-			? `This is batch ${data.batchIndex + 1} of ${data.batchCount} of the ${data.season} draft class (${data.players.length} players in this batch, ${data.totalPlayers} in the class).`
-			: `This is batch ${data.batchIndex + 1} of ${data.batchCount} for this season (${data.players.length} players in this batch, ${data.totalPlayers} in the league).`;
+	const scope = draftPicks
+		? `This is batch ${data.batchIndex + 1} of ${data.batchCount} of the ${data.season} draft class (${data.players.length} players in this batch, ${data.totalPlayers} in the class).`
+		: `This is batch ${data.batchIndex + 1} of ${data.batchCount} for this season (${data.players.length} players in this batch, ${data.totalPlayers} in the league).`;
 
 	const header = [
 		instructions,
@@ -675,13 +686,9 @@ export const buildPlayerRecapPrompt = (data: RecapPlayerBatch): string => {
 		`LISTED SEASON: ${data.season}`,
 		scope,
 		"",
-		...(prospects ? [] : leagueBlock(data)),
+		...leagueBlock(data),
 		"",
-		prospects
-			? "=== PROSPECTS ==="
-			: draftPicks
-				? `=== ${data.season} DRAFT CLASS ===`
-				: "=== PLAYERS ===",
+		draftPicks ? `=== ${data.season} DRAFT CLASS ===` : "=== PLAYERS ===",
 	].join("\n");
 
 	return [header, ...data.players.map((p) => playerBlock(p, data.season))].join(
