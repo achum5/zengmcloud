@@ -82,7 +82,11 @@ const GZIP_PREFIX = "GZ1:";
 // Bump SYNC_FORMAT whenever a newer build sends something an older one would
 // read wrong.
 //   2: players as patches; schools as rows of the pro stores (DB 102).
-export const SYNC_FORMAT = 2;
+//   3: the college level's news on BBGM's event types (DB 105), its feats as
+//      rows of playerFeats and its Hall of Fame as p.collegeHof (DB 106). A
+//      build before those shows college signings and feats as the pros' and
+//      loses the College Hall of Fame.
+export const SYNC_FORMAT = 3;
 
 const FORMAT_PREFIX = /^(GZ|PJ)(\d+):/;
 
