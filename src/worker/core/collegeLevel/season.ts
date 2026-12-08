@@ -74,7 +74,8 @@ import {
 import { openStayOrLeave, resolveStayOrLeave } from "./stay.ts";
 import { refreshSchoolBar } from "./topBar.ts";
 import { inductCollegeHof } from "./hallOfFame.ts";
-import { collegeAdvStatsSeason, keepSchoolSeasonEnd } from "./advStats.ts";
+import { keepSchoolSeasonEnd } from "./schoolSeasonEnd.ts";
+import { advStats } from "../../util/advStats.ts";
 import {
 	closePortal,
 	leaveCollege,
@@ -498,7 +499,7 @@ export const collegeSeasonEnd = async () => {
 	// Everyone's advanced stats for the season (after each night only those
 	// who played had theirs done), and each school's average age and team
 	// rating, kept on its season as a pro team's are when its season ends.
-	await collegeAdvStatsSeason(season);
+	await advStats({ college: true });
 	await keepSchoolSeasonEnd(season);
 	await saveFinalEfficiency(season);
 	// (Graded when the national title game was played, unless the college
