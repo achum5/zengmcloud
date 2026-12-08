@@ -8,6 +8,7 @@ import {
 	COLLEGE_SEASONS,
 	collegeDayDate,
 	collegeGidRange,
+	scoutedFuzz,
 } from "../../../common/college.ts";
 import { logDeclared } from "./events.ts";
 import { PHASE, PLAYER } from "../../../common/constants.ts";
@@ -621,6 +622,10 @@ export const collegePreseason = async () => {
 		} else {
 			player.addRatingsRow(p);
 		}
+		// The scouts have another season of him to go on (a signee: his
+		// first).
+		const row = p.ratings.at(-1)!;
+		row.fuzz = scoutedFuzz(row.fuzz, 1);
 		if (!signee) {
 			await player.develop(p, 1, false, coachingLevels.get(p.school.sid));
 			// College Real Player Determinism (realProgs.ts).

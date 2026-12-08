@@ -232,8 +232,9 @@ export const stayWhy = (stay: CollegeStay) => {
 };
 
 // Who declares for this season's draft, among the returning players: each
-// declares if a roll is under his chance to (declare.ts), and his chance
-// to stay in is then worked out on the board of those still in.
+// declares if a roll is under his chance to (declare.ts), on the scouts'
+// board the pages show, and his chance to stay in is then worked out on the
+// board of those still in.
 const declareRound = async (season: number) => {
 	const rows = (await boardRows(season)).filter(
 		(row) => row.year === undefined || isReturning(row.p, season),
@@ -243,13 +244,13 @@ const declareRound = async (season: number) => {
 	// Going pro if his roll is under his chance of ending up in the draft,
 	// testing the waters if it's under his chance to declare at all.
 	const rolls = new Map<number, { roll: number; plan: "in" | "testing" }>();
-	for (const [pid, odds] of rankBoard(rows, rankOf, undefined, true)) {
+	for (const [pid, odds] of rankBoard(rows, rankOf)) {
 		const roll = Math.random();
 		if (roll < odds.declare) {
 			rolls.set(pid, { roll, plan: roll < odds.chance ? "in" : "testing" });
 		}
 	}
-	const final = rankBoard(rows, rankOf, new Set(rolls.keys()), true);
+	const final = rankBoard(rows, rankOf, new Set(rolls.keys()));
 	return new Map(
 		[...rolls].map(([pid, { roll, plan }]) => [
 			pid,

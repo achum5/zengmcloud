@@ -622,6 +622,20 @@ export const draftStockText = (
 
 // A college player's chance of leaving for the draft as a whole percent,
 // never rounded to a sure thing: 99.6% shows as >99, 0.3% as <1.
+// The scouts' error in a college player's ratings (his ratings row's fuzz)
+// after they've watched him play `seasons` seasons: smaller by sqrt(2) each
+// one, as BBGM's draft prospects' shrinks each year their draft nears. A
+// freshman is still a bit of a guess; a senior is well known. (Before
+// 2026-12-08 it never shrank: a fifth-year was as much a guess as a
+// freshman, and Draft Scouting's top rows were the most overrated.)
+export const scoutedFuzz = (fuzz: number, seasons: number) =>
+	fuzz * Math.SQRT1_2 ** Math.max(0, seasons);
+
+// The seasons a player at school has been watched there, this one
+// included (his class year).
+export const seasonsWatched = (year0: number, season: number) =>
+	Math.max(0, season - year0 + 1);
+
 export const draftPct = (chance: number) => {
 	const pct = chance * 100;
 	if (pct > 99 && pct < 100) {

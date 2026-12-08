@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1221,
+		date: "2026-12-08",
+		text: "College: Draft Scouting, a player's draft odds and projected pick now all come from the same board, your scouts' ratings, and that board is what players go by when they decide to declare, until teams tell them otherwise at the combine. Scouts also get a better read on a player every season he's in college, so seniors' ratings are close to the truth and freshmen are still a guess. Fifth-year players and prospects already in the draft show 100%.",
+	},
+	{
 		n: 1220,
 		date: "2026-12-08",
 		text: "College: from the 2026-27 season the NIT is 24 teams, as the real one. The first four left out of the NCAA Tournament are the top seeds, the top 10 conferences get a bid (the ACC and SEC two), regular season champions ranked in the top 125 get in, and the rest are at-large. Seeds 1-8 wait for the winners of eight first round games, every round but the final is on campus, and the final is the Sunday of Final Four week. Seasons before 2026-27 keep the 32-team NIT.",

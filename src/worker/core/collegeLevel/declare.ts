@@ -51,11 +51,15 @@ import { logDraftMove } from "./events.ts";
 //
 // Three steps, as in real life: when the national title game is over, those
 // whose roll is under their chance to declare declare, going pro or testing
-// the waters, on the board as they see it (mock drafts: seenPick); at
-// the draft combine (the pros' second round) teams tell each where he
-// stands, his true place on the board of those still in; at the withdrawal
-// deadline (the college season's end) each stays in if the same roll is
-// under his chance there, after his school's NIL pitch. The rest withdraw.
+// the waters, on the scouts' board (the one Draft Scouting, the player page
+// and Stay or Leave show: the players as the scouts rate them, as mock
+// drafts do); at the draft combine (the pros' second round) teams tell each
+// where he stands, his true place on the board of those still in; at the
+// withdrawal deadline (the college season's end) each stays in if the same
+// roll is under his chance there, after his school's NIL pitch. The rest
+// withdraw. So what the user sees is what the players go by, until teams
+// say otherwise (Alex, 2026-12-08: a #4 on Draft Scouting showed "7%, proj.
+// pick 59" from his true ratings).
 
 // Projected pick (on a 30-team board) -> chance he ends up in the draft.
 const LEAVE_CURVE: [number, number][] = [
@@ -137,6 +141,9 @@ export type DraftOdds = {
 	declare: number;
 	// Each thing beyond his projected pick that moves it, in log-odds.
 	why: DraftWhy[];
+	// Sure to be in it: out of eligibility after this season, or already in
+	// (an overseas prospect, a college player who entered).
+	final?: boolean;
 };
 
 export type DraftOddsPlayer = Pick<
@@ -273,16 +280,6 @@ export const chanceAtOffer = (
 	offer = ask,
 ) => sigmoid(odds.logit - nilPull(offer / Math.max(1, ask), odds.pick));
 
-// His pick as he sees it before the combine, from mock drafts: off by about
-// a fifth either way (two fifths now and then), fixed per player by how
-// the scouts rate him (his fuzz: overrated, he looks better). Teams' word
-// at the combine is his true pick.
-export const seenPick = (p: Pick<Player, "ratings">, pick: number) => {
-	const fuzz = p.ratings.at(-1)?.fuzz ?? 0;
-	const z = helpers.bound(-fuzz / 5, -2.5, 2.5);
-	return Math.max(1, pick * Math.exp(0.2 * z));
-};
-
 // --- The board -----------------------------------------------------------------
 
 type BoardRow<T> = {
@@ -301,16 +298,16 @@ type BoardRow<T> = {
 // is 1 + how many of those above him are expected to be in it, an
 // underclassman counting as his chance. Underclassmen not in `only` (when
 // given) have already said they're going back and count for nothing.
-// `seen`: each one's odds at his pick as he sees it before the combine
-// (seenPick).
 export const rankBoard = <T extends DraftOddsPlayer & { pid: number }>(
 	rows: BoardRow<T>[],
 	rankOf: (sid: number) => number | undefined,
 	only?: Set<number>,
-	seen = false,
 ) => {
 	const valueOf = (row: BoardRow<T>) => row.value ?? row.p.value;
-	const sorted = [...rows].sort((a, b) => valueOf(b) - valueOf(a));
+	// (Ties by pid, as Draft Scouting lists them.)
+	const sorted = [...rows].sort(
+		(a, b) => valueOf(b) - valueOf(a) || a.p.pid - b.p.pid,
+	);
 	const out = new Map<number, DraftOdds>();
 	let above = 0;
 	for (const row of sorted) {
@@ -321,8 +318,7 @@ export const rankBoard = <T extends DraftOddsPlayer & { pid: number }>(
 		if (only && !only.has(row.p.pid)) {
 			continue;
 		}
-		const pick = seen ? seenPick(row.p, 1 + above) : 1 + above;
-		const odds = draftOdds(row.p, pick, row.year, rankOf, row.mpg);
+		const odds = draftOdds(row.p, 1 + above, row.year, rankOf, row.mpg);
 		out.set(row.p.pid, odds);
 		above += odds.chance;
 	}
@@ -360,13 +356,14 @@ const declaredStage = (draftSeason: number) =>
 // The board's rows for a draft: underclassmen at school then (returning
 // next season if it's next season's), those out of eligibility, and the
 // class already in (overseas prospects, and college players who entered).
-export const boardRows = async (draftSeason: number) => {
+// `view`: the players as the scouts rate them (Draft Scouting's order,
+// mock drafts) or as they are (teams at the combine, and the draft).
+export const boardRows = async (
+	draftSeason: number,
+	view: "scouts" | "teams" = "scouts",
+) => {
 	const rows: BoardRow<Player>[] = [];
-	// Everyone's value as of now on the league's scale (a stored one can be
-	// from before his last ratings change).
-	await updateOvrMeanStd();
-	const scale = { ovrMean: local.playerOvrMean, ovrStd: local.playerOvrStd };
-	const valueNow = (p: Player) => value(p, scale);
+	const valueNow = await boardValueOf(view);
 	const season = g.get("season");
 	for (const p of await collegeLevelPlayers()) {
 		if (
@@ -424,6 +421,19 @@ export const boardRows = async (draftSeason: number) => {
 	return rows;
 };
 
+// Each player's value as of now on the league's scale (a stored one can be
+// from before his last ratings change), as the scouts rate him or as he is.
+// Draft Scouting orders a class by the scouts' one.
+export const boardValueOf = async (view: "scouts" | "teams" = "scouts") => {
+	await updateOvrMeanStd();
+	const scale = {
+		ovrMean: local.playerOvrMean,
+		ovrStd: local.playerOvrStd,
+		fuzz: view === "scouts",
+	};
+	return (p: Player) => value(p, { ...scale });
+};
+
 // Declared for this season's draft and not yet decided (his stay's draft).
 export const stillDeclared = (p: Player, season: number) =>
 	p.stay?.season === season && !!p.stay.draft && p.stay.answer !== "yes";
@@ -454,7 +464,7 @@ export const runCombine = async () => {
 		players.filter((p) => stillDeclared(p, season)).map((p) => p.pid),
 	);
 	const board = rankBoard(
-		await boardRows(season),
+		await boardRows(season, "teams"),
 		(sid) => ranks.get(sid),
 		only,
 	);
@@ -499,22 +509,28 @@ export type DeclaredInfo = {
 	combine?: boolean;
 };
 
-// A real player at school whose real class is this draft's (the league
-// keeps real classes): he's going, 100% (Alex, 2026-12-07), at his place on
-// the board - everyone above him who's going, or his chance of it.
-const realClassOdds = <T extends DraftOdds>(
+// Those sure to be in this draft, 100% at their place on the board -
+// everyone above them who's going, or his chance of it: a player out of
+// eligibility after this season, one already in (an overseas prospect, a
+// college player who entered), and a real player at school whose real class
+// is this draft's (the league keeps real classes: Alex, 2026-12-07).
+const certainOdds = <T extends DraftOdds>(
 	rows: BoardRow<Player>[],
 	odds: Map<number, T>,
-	made: (pick: number) => T,
+	made: (pick: number, final: boolean) => T,
 ) => {
 	const valueOf = (row: BoardRow<Player>) => row.value ?? row.p.value;
-	const sorted = [...rows].sort((a, b) => valueOf(b) - valueOf(a));
+	// (Ties by pid, as Draft Scouting lists them.)
+	const sorted = [...rows].sort(
+		(a, b) => valueOf(b) - valueOf(a) || a.p.pid - b.p.pid,
+	);
 	let above = 0;
 	for (const { p, year } of sorted) {
 		if (year === undefined) {
-			if (isCollegeTid(p.tid) && keepsRealDraftYear(p)) {
-				odds.set(p.pid, made(1 + above));
-			}
+			odds.set(
+				p.pid,
+				made(1 + above, !(isCollegeTid(p.tid) && keepsRealDraftYear(p))),
+			);
 			above += 1;
 		} else {
 			above += odds.get(p.pid)?.chance ?? 0;
@@ -522,18 +538,20 @@ const realClassOdds = <T extends DraftOdds>(
 	}
 	return odds;
 };
-const certain = (pick: number) => ({
+const certain = (pick: number, final: boolean) => ({
 	pick,
 	chance: 1,
 	logit: 10,
 	declare: 1,
 	why: [],
+	...(final ? { final } : {}),
 });
 
-// Each underclassman's odds for the coming draft, as the pages show them:
-// before declarations, his chance to go; once they're in, a declared
-// player's chance to stay in (the board of those still in) and nothing for
-// those going back. A real player in his real class: 100%.
+// Everyone's odds for the coming draft, on the scouts' board, as the pages
+// show them: before declarations, an underclassman's chance to go; once
+// they're in, a declared player's chance to stay in (the board of those
+// still in) and nothing for those going back. Those sure to be in it
+// (certainOdds): 100%.
 export const draftBoardNow = async () => {
 	const draftSeason = boardSeason();
 	const rows = await boardRows(draftSeason);
@@ -559,13 +577,13 @@ export const draftBoardNow = async () => {
 				});
 			}
 		}
-		realClassOdds(rows, odds, (pick) => ({
-			...certain(pick),
+		certainOdds(rows, odds, (pick, final) => ({
+			...certain(pick, final),
 			plan: "in" as const,
 		}));
 		return { draftSeason, declared: true, odds };
 	}
 	const odds: Map<number, DraftOdds & DeclaredInfo> = rankBoard(rows, rankOf);
-	realClassOdds(rows, odds, certain);
+	certainOdds(rows, odds, certain);
 	return { draftSeason, declared: false, odds };
 };

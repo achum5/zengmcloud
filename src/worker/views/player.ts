@@ -896,6 +896,8 @@ export const playerCollege = async (p: Player, stats?: string[]) => {
 				// pick is teams' word at the combine.
 				plan?: "in" | "testing";
 				combine?: boolean;
+				// Out of eligibility after this season: in it for sure.
+				final?: boolean;
 		  }
 		| undefined;
 	if (isCollegeTid(p.tid) && school) {
@@ -912,6 +914,7 @@ export const playerCollege = async (p: Player, stats?: string[]) => {
 				declared: board.declared,
 				plan: odds.plan,
 				combine: odds.combine,
+				final: odds.final,
 			};
 		}
 	}

@@ -6,7 +6,7 @@ import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { getDraftClassSize } from "../draft/genPlayersWithoutSaving.ts";
 import { collegeLevelPlayers } from "./players.ts";
-import { draftBoardNow } from "./declare.ts";
+import { boardValueOf, draftBoardNow } from "./declare.ts";
 import {
 	collegeFeedsDraft,
 	collegeReplacesReal,
@@ -162,13 +162,14 @@ export const projectedDraftYears = <
 	firstSeason: number,
 	prosPerClass: number,
 	perYear = leaversByYear(prosPerClass),
+	valueOf = (p: T) => p.value,
 ) => {
 	const out = new Map<T, { draftYear: number; senior: boolean }>();
 	for (const [year0, rows] of Map.groupBy(
 		players.filter((p) => p.school),
 		(p) => p.school!.year0,
 	)) {
-		const ranked = [...rows].sort((a, b) => b.value - a.value);
+		const ranked = [...rows].sort((a, b) => valueOf(b) - valueOf(a));
 		let i = 0;
 		for (
 			let season = Math.max(firstSeason, year0);
@@ -209,6 +210,18 @@ export const projectCollegeProspects = async () => {
 	}
 	const board = await draftBoardNow();
 	const firstSeason = board.draftSeason;
+	// Ordered as the scouts rate them, as Draft Scouting lists them and the
+	// board ranks them (declare.ts).
+	const scoutValue = await boardValueOf("scouts");
+	const values = new Map<Player, number>();
+	const valueOf = (p: Player) => {
+		let v = values.get(p);
+		if (v === undefined) {
+			v = scoutValue(p);
+			values.set(p, v);
+		}
+		return v;
+	};
 	const prospects = await idb.cache.players.indexGetAll(
 		"playersByTid",
 		PLAYER.UNDRAFTED,
@@ -244,7 +257,7 @@ export const projectCollegeProspects = async () => {
 	let expectedUnder = 0;
 	for (const p of pool) {
 		const odds = board.odds.get(p.pid);
-		if (odds) {
+		if (odds && !odds.final) {
 			expectedUnder += odds.chance;
 			if (odds.chance >= (board.declared ? 0 : 0.05)) {
 				coming.push({ p, draftYear: firstSeason, senior: false });
@@ -258,6 +271,10 @@ export const projectCollegeProspects = async () => {
 			firstSeason - p.school.year0 + 1 >= COLLEGE_SEASONS
 		) {
 			coming.push({ p, draftYear: firstSeason, senior: true });
+			// Out of eligibility: 100%.
+			if (odds) {
+				chances.set(p.pid, odds.chance);
+			}
 		}
 	}
 	const comingSet = new Set(coming.map((row) => row.p));
@@ -267,6 +284,7 @@ export const projectCollegeProspects = async () => {
 		firstSeason + 1,
 		prosPerClass,
 		perYear.some((n) => n > 0) ? perYear : usual,
+		valueOf,
 	);
 	const byYear = Map.groupBy(
 		[...projected].map(([p, info]) => ({ p, ...info })),
@@ -275,7 +293,8 @@ export const projectCollegeProspects = async () => {
 	byYear.set(firstSeason, coming);
 
 	const classes = Map.groupBy(prospects, (p) => p.draft.year);
-	const byValue = (a: { p: Player }, b: { p: Player }) => b.p.value - a.p.value;
+	const byValue = (a: { p: Player }, b: { p: Player }) =>
+		valueOf(b.p) - valueOf(a.p);
 	for (const [year, rows] of byYear) {
 		const classPlayers = classes.get(year) ?? [];
 		if (
@@ -311,8 +330,12 @@ export const projectCollegeProspects = async () => {
 	for (const [year, players] of realKept) {
 		out.set(year, [...(out.get(year) ?? []), ...players]);
 	}
-	// Those in the coming draft's real class are going: 100%.
-	for (const p of realKept.get(firstSeason) ?? []) {
+	// Those in the coming draft's real class are going, and those already in
+	// it (overseas prospects, college players who entered): 100%.
+	for (const p of [
+		...(realKept.get(firstSeason) ?? []),
+		...(classes.get(firstSeason) ?? []),
+	]) {
 		const odds = board.odds.get(p.pid);
 		if (odds) {
 			chances.set(p.pid, odds.chance);

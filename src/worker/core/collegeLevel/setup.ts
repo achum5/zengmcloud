@@ -10,6 +10,8 @@ import {
 	COLLEGE_SEASONS,
 	SCHOOL_TID_OFFSET,
 	schoolInfoCacheOf,
+	scoutedFuzz,
+	seasonsWatched,
 } from "../../../common/college.ts";
 import { PLAYER, RATINGS } from "../../../common/constants.ts";
 import type { CollegeConf, School } from "../../../common/collegeTypes.ts";
@@ -402,7 +404,29 @@ export const enableCollegeLevel = async () => {
 		await idb.cache.players.add(p);
 	}
 	await placeCollegePlayers();
+	await scoutClassesInSchool();
 	await seedStartingNil();
+};
+
+// When the schools arrive, the scouts have watched each player at school as
+// many seasons as he's played there, this one included (scoutedFuzz), as if
+// the league had always been running.
+const scoutClassesInSchool = async () => {
+	const season = g.get("season");
+	for (const p of await collegeLevelPlayers()) {
+		if (
+			!p.school ||
+			p.school.exit !== undefined ||
+			p.recruit ||
+			p.school.year0 > season
+		) {
+			continue;
+		}
+		const row = p.ratings.at(-1)!;
+		row.fuzz = scoutedFuzz(row.fuzz, seasonsWatched(p.school.year0, season));
+		await player.updateValues(p);
+		await idb.cache.players.put(p);
+	}
 };
 
 // Everyone on a roster when the schools arrive is on a one-year NIL deal,

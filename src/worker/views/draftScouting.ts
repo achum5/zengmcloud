@@ -11,6 +11,7 @@ import {
 	projectCollegeProspects,
 } from "../core/collegeLevel/draftClass.ts";
 import { ovrNow } from "../core/collegeLevel/setup.ts";
+import { boardValueOf } from "../core/collegeLevel/declare.ts";
 import { schoolTid } from "../../common/college.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 
@@ -56,6 +57,10 @@ const getSeason = async (
 	playersAll: Player[],
 	season: number,
 	draftChances: Map<number, number>,
+	// With a college level: each one's value as the scouts rate him now, the
+	// order of the draft board his odds and projected pick come from
+	// (collegeLevel/declare.ts).
+	scoutValues?: Map<number, number>,
 ) => {
 	const playersAllFiltered = playersAll.filter((p) => p.draft.year === season);
 	const schools = new Map(playersAllFiltered.map((p) => [p.pid, schoolOf(p)]));
@@ -74,7 +79,9 @@ const getSeason = async (
 		ratings: ["ovr", "pot", "skills", "pos"],
 		fuzz: true,
 	});
-	players.sort((a, b) => b.valueFuzz - a.valueFuzz);
+	const sortValue = (pa: (typeof players)[number]) =>
+		scoutValues?.get(pa.pid) ?? pa.valueFuzz;
+	players.sort((a, b) => sortValue(b) - sortValue(a) || a.pid - b.pid);
 
 	const players2 = addFirstNameShort(
 		players.map((pa, i) => {
@@ -148,14 +155,18 @@ export default defineView({
 				: [...players];
 			// Each underclassman's chance of being in the coming draft.
 			let draftChances = new Map<number, number>();
+			let scoutValues: Map<number, number> | undefined;
 			if (collegeLevel) {
 				const projected = await projectCollegeProspects();
 				draftChances = projected.chances;
+				const scoutValue = await boardValueOf("scouts");
+				scoutValues = new Map(players.map((p) => [p.pid, scoutValue(p)]));
 				for (const [draftYear, collegePlayers] of projected.classes) {
 					if (draftYear < firstSeason) {
 						continue;
 					}
 					for (const p of collegePlayers) {
+						scoutValues.set(p.pid, scoutValue(p));
 						listed.push(asNow(p, draftYear));
 					}
 				}
@@ -174,7 +185,9 @@ export default defineView({
 
 			const seasons: Awaited<ReturnType<typeof getSeason>>[] = [];
 			for (const season of draftYears) {
-				seasons.push(await getSeason(listed, season, draftChances));
+				seasons.push(
+					await getSeason(listed, season, draftChances, scoutValues),
+				);
 			}
 
 			return {
