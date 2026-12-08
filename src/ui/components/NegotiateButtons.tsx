@@ -25,6 +25,7 @@ export const NegotiateButtons = ({
 	disabled,
 	minContract,
 	onNegotiate,
+	onSign,
 	spectator,
 	p,
 	willingToNegotiate,
@@ -34,6 +35,8 @@ export const NegotiateButtons = ({
 	disabled?: boolean;
 	minContract: number;
 	onNegotiate: () => void;
+	// A college deal (NIL at his ask), instead of signing his contract.
+	onSign?: () => Promise<unknown>;
 	spectator: boolean;
 	p: {
 		pid: number;
@@ -72,6 +75,10 @@ export const NegotiateButtons = ({
 				className="btn btn-light-bordered btn-xs"
 				disabled={signDisabled}
 				onClick={async () => {
+					if (onSign) {
+						await onSign();
+						return;
+					}
 					const response = await toWorker("main", "acceptContractNegotiation", {
 						pid: p.pid,
 						amount: contractAmount,

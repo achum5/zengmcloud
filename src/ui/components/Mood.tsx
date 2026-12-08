@@ -131,8 +131,9 @@ type Props = {
 		tid: number;
 	};
 	defaultType: "user" | "current";
-	// A college player's mood about coming back to the school you coach.
-	school?: { abbrev: string };
+	// A college player's mood about the school you coach: coming back to it
+	// (Stay or Leave), or what signText says (a recruit's "sign with you").
+	school?: { abbrev: string; signText?: string };
 };
 
 const MoodTextRow = ({ amount, text }: { amount: number; text: string }) => {
@@ -186,7 +187,7 @@ export const Mood = ({
 
 	let signText;
 	if (school) {
-		signText = "come back";
+		signText = school.signText ?? "come back";
 	} else if (type === "user") {
 		if (p.tid === userTid) {
 			signText = "re-sign with you";

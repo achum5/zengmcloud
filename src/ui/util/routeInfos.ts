@@ -79,6 +79,8 @@ export const routeInfos = {
 	"/l/:lid/team_history": "teamHistory",
 	"/l/:lid/team_history/:team": "teamHistory",
 	"/l/:lid/free_agents": "freeAgents",
+	// (type "college": the college level's Recruiting / Transfer Portal.)
+	"/l/:lid/free_agents/:type": "freeAgents",
 	"/l/:lid/free_agents/:type/:season": "freeAgents",
 	"/l/:lid/trade": "trade",
 	"/l/:lid/trading_block": "tradingBlock",
@@ -140,6 +142,8 @@ export const routeInfos = {
 	"/l/:lid/player_game_log/:pid/:season": "playerGameLog",
 	"/l/:lid/player_game_log/:pid/:season/:page": "playerGameLog",
 	"/l/:lid/negotiation": "negotiationList",
+	// (type "college": the college level's Stay or Leave.)
+	"/l/:lid/negotiation/:type": "negotiationList",
 	"/l/:lid/player_rating_dists": "playerRatingDists",
 	"/l/:lid/player_rating_dists/:season": "playerRatingDists",
 	"/l/:lid/player_rating_dists/:season/:type": "playerRatingDists",

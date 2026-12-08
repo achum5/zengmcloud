@@ -530,7 +530,7 @@ const updatePlayMenu = async () => {
 					...allOptions.contractNegotiationList,
 					id: "contractNegotiationList",
 					label: "Continue Stay or Leave",
-					url: helpers.leagueUrl(["retention"]),
+					url: helpers.leagueUrl(["negotiation", "college"]),
 				},
 				...collegeOptions,
 			];

@@ -446,9 +446,9 @@ const MoreLinksShown = (
 		// The college level's player moves, as Free Agents' links are the
 		// pro ones.
 		links = [
-			{ url: ["recruiting"], name: "Recruiting" },
+			{ url: ["free_agents", "college"], name: "Recruiting" },
 			{ url: ["recruiting_classes"], name: "Class Rankings" },
-			{ url: ["retention"], name: "Stay or Leave" },
+			{ url: ["negotiation", "college"], name: "Stay or Leave" },
 		];
 	} else if (props.type === "league" && props.college) {
 		links = [

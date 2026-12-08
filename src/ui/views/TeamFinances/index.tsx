@@ -1543,7 +1543,7 @@ const TeamFinances = ({
 			{school ? (
 				<p>
 					You can let players go on the{" "}
-					<a href={helpers.leagueUrl(["retention"])}>Stay or Leave</a> page. NIL
+					<a href={helpers.leagueUrl(["negotiation", "college"])}>Stay or Leave</a> page. NIL
 					marked <span className="text-body-secondary">*</span> is offered, not
 					signed.
 				</p>

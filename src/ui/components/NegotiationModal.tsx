@@ -9,7 +9,7 @@ import { HelpPopover } from "../components/HelpPopover.tsx";
 import { RatingsStatsPopover } from "../components/RatingsStatsPopover/index.tsx";
 import { Mood } from "../components/Mood.tsx";
 import { PlayerPicture } from "../components/PlayerPicture.tsx";
-import { useRef, useState } from "react";
+import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type api from "../../worker/api/index.ts";
 import { showSignUndo } from "./NegotiateButtons.tsx";
 import { hardCapForTid } from "../../common/getHardCap.ts";
@@ -79,6 +79,76 @@ const SignButton = ({
 
 const widthStyle = { maxWidth: 575 };
 
+// The player up top: picture, name, mood, ratings, what kind of deal it is,
+// and the money on the right.
+const HeaderLayout = ({
+	challengeNoRatings,
+	colors,
+	jersey,
+	kind,
+	moodSchool,
+	p,
+	right,
+}: {
+	challengeNoRatings: boolean;
+	colors: [string, string, string];
+	jersey?: string;
+	kind: ReactNode;
+	moodSchool?: { abbrev: string; signText?: string };
+	p: {
+		face?: ComponentProps<typeof PlayerPicture>["face"];
+		imgURL?: string;
+		watch?: number;
+		age: number;
+		mood?: ComponentProps<typeof Mood>["p"]["mood"];
+		name: string;
+		pid: number;
+		ratings: { ovr: number; pot: number };
+		tid: number;
+	};
+	right: ReactNode;
+}) => (
+	<div className="d-flex gap-2 mb-3" style={widthStyle}>
+		<div
+			style={{
+				height: 90,
+				width: 60,
+				marginTop: p.imgURL ? 0 : -10,
+			}}
+			className="flex-shrink-0 d-flex justify-content-center align-items-center"
+		>
+			<PlayerPicture
+				face={p.face}
+				imgURL={p.imgURL}
+				colors={colors}
+				jersey={jersey}
+				lazy
+			/>
+		</div>
+		<div className="d-flex flex-column justify-content-end">
+			<div className="d-flex flex-wrap gap-2">
+				<h1 className="mb-0 text-nowrap">
+					<a href={helpers.leagueUrl(["player", p.pid])}>{p.name}</a>
+				</h1>
+				<div className="d-flex align-items-center">
+					<Mood defaultType="user" p={p} school={moodSchool} />
+					<RatingsStatsPopover pid={p.pid} defaultWatch={p.watch} />
+				</div>
+			</div>
+			<div>
+				{p.age} years old
+				{!challengeNoRatings
+					? `; Overall: ${p.ratings.ovr}; Potential: ${p.ratings.pot}`
+					: null}
+			</div>
+			<div>{kind}</div>
+		</div>
+		<div className="ms-auto d-none d-sm-flex flex-column justify-content-end align-items-end text-nowrap">
+			{right}
+		</div>
+	</div>
+);
+
 const NegotiationHeader = ({
 	capSpace,
 	challengeNoRatings,
@@ -147,67 +217,58 @@ const NegotiationHeader = ({
 	}
 
 	return (
-		<>
-			<div className="d-flex gap-2 mb-3" style={widthStyle}>
-				<div
-					style={{
-						height: 90,
-						width: 60,
-						marginTop: p.imgURL ? 0 : -10,
-					}}
-					className="flex-shrink-0 d-flex justify-content-center align-items-center"
-				>
-					<PlayerPicture
-						face={p.face}
-						imgURL={p.imgURL}
-						colors={t.colors}
-						jersey={t.jersey}
-						lazy
-					/>
-				</div>
-				<div className="d-flex flex-column justify-content-end">
-					<div className="d-flex flex-wrap gap-2">
-						<h1 className="mb-0 text-nowrap">
-							<a href={helpers.leagueUrl(["player", p.pid])}>{p.name}</a>
-						</h1>
-						<div className="d-flex align-items-center">
-							<Mood defaultType="user" p={p} />
-							<RatingsStatsPopover pid={p.pid} defaultWatch={p.watch} />
-						</div>
-					</div>
-					<div>
-						{p.age} years old
-						{!challengeNoRatings
-							? `; Overall: ${p.ratings.ovr}; Potential: ${p.ratings.pot}`
-							: null}
-					</div>
-					<div>
-						{resigning ? "Re-signing" : "Free Agent"}
-						{message ? (
-							<HelpPopover className="ms-1">{message}</HelpPopover>
+		<HeaderLayout
+			challengeNoRatings={challengeNoRatings}
+			colors={t.colors}
+			jersey={t.jersey}
+			kind={
+				<>
+					{resigning ? "Re-signing" : "Free Agent"}
+					{message ? (
+						<HelpPopover className="ms-1">{message}</HelpPopover>
+					) : null}
+				</>
+			}
+			p={p}
+			right={
+				salaryCapType !== "none" ? (
+					<>
+						<div>Salary Cap: {helpers.formatCurrency(salaryCap, "M")}</div>
+						{Number.isFinite(hardCap) ? (
+							<div>
+								Hard Cap: {helpers.formatCurrency(hardCap / 1000, "M")}
+							</div>
 						) : null}
-					</div>
-				</div>
-				<div className="ms-auto d-none d-sm-flex flex-column justify-content-end align-items-end text-nowrap">
-					{salaryCapType !== "none" ? (
-						<>
-							<div>Salary Cap: {helpers.formatCurrency(salaryCap, "M")}</div>
-							{Number.isFinite(hardCap) ? (
-								<div>
-									Hard Cap: {helpers.formatCurrency(hardCap / 1000, "M")}
-								</div>
-							) : null}
-							<div>Payroll: {helpers.formatCurrency(payroll, "M")}</div>
-							<div>Cap Space: {helpers.formatCurrency(capSpace, "M")}</div>
-						</>
-					) : (
 						<div>Payroll: {helpers.formatCurrency(payroll, "M")}</div>
-					)}
-				</div>
-			</div>
-		</>
+						<div>Cap Space: {helpers.formatCurrency(capSpace, "M")}</div>
+					</>
+				) : (
+					<div>Payroll: {helpers.formatCurrency(payroll, "M")}</div>
+				)
+			}
+		/>
 	);
 };
+
+// One offer: the amount and its terms, and the button that makes it.
+const OptionRow = ({
+	button,
+	highlight,
+	text,
+}: {
+	button: ReactNode;
+	highlight: boolean | undefined;
+	text: ReactNode;
+}) => (
+	<div
+		className={clsx("d-flex align-items-center list-group-item", {
+			"list-group-item-success": highlight,
+		})}
+	>
+		<div className="flex-grow-1">{text}</div>
+		{button}
+	</div>
+);
 
 const Negotiation = ({
 	contractOptions,
@@ -221,26 +282,26 @@ const Negotiation = ({
 			<div className="list-group" style={widthStyle}>
 				{contractOptions.map((contract, i) => {
 					return (
-						<div
+						<OptionRow
 							key={i}
-							className={clsx("d-flex align-items-center list-group-item", {
-								"list-group-item-success": contract.smallestAmount,
-							})}
-						>
-							<div className="flex-grow-1">
-								<b>{helpers.formatCurrency(contract.amount, "M")}</b>/year for{" "}
-								{contract.years} {helpers.plural("year", contract.years)}{" "}
-								(through {contract.exp})
-							</div>
-
-							<SignButton
-								p={p}
-								amount={contract.amount}
-								exp={contract.exp}
-								disabledReason={contract.disabledReason}
-								onSuccess={close}
-							/>
-						</div>
+							highlight={contract.smallestAmount}
+							text={
+								<>
+									<b>{helpers.formatCurrency(contract.amount, "M")}</b>/year for{" "}
+									{contract.years} {helpers.plural("year", contract.years)}{" "}
+									(through {contract.exp})
+								</>
+							}
+							button={
+								<SignButton
+									p={p}
+									amount={contract.amount}
+									exp={contract.exp}
+									disabledReason={contract.disabledReason}
+									onSuccess={close}
+								/>
+							}
+						/>
 					);
 				})}
 			</div>
@@ -248,13 +309,122 @@ const Negotiation = ({
 	);
 };
 
+// A college deal (the college level's Recruiting, Transfer Portal and Stay
+// or Leave): NIL a year instead of a contract, each offer with his odds at
+// it; the school's NIL where a team's cap is.
+export type CollegeNegotiation = {
+	p: ComponentProps<typeof HeaderLayout>["p"];
+	colors: [string, string, string];
+	school: { abbrev: string; signText?: string };
+	kind: ReactNode;
+	nil: { budget: number; committed: number };
+	options: {
+		amount: number;
+		// After the amount: "/year for 1 year (through 2027), 64% odds he
+		// comes back".
+		text: ReactNode;
+		highlight?: boolean;
+		disabledReason?: string;
+		label: string;
+		onClick: () => Promise<boolean>;
+	}[];
+	// More about him, below the offers.
+	children?: ReactNode;
+};
+
+const CollegeOptionButton = ({
+	close,
+	option,
+}: {
+	close: () => void;
+	option: CollegeNegotiation["options"][number];
+}) => {
+	const disabled = option.disabledReason !== undefined;
+	const button = (
+		<button
+			className={`btn ${disabled ? "btn-secondary" : "btn-success"}`}
+			disabled={disabled}
+			onClick={async () => {
+				if (await option.onClick()) {
+					close();
+				}
+			}}
+		>
+			{option.label}
+		</button>
+	);
+	if (!disabled || option.disabledReason === "") {
+		return button;
+	}
+	return (
+		<OverlayTrigger
+			overlay={
+				<Tooltip className="position-fixed">{option.disabledReason}</Tooltip>
+			}
+		>
+			<div>{button}</div>
+		</OverlayTrigger>
+	);
+};
+
+const CollegeDeal = ({
+	close,
+	college,
+}: {
+	close: () => void;
+	college: CollegeNegotiation;
+}) => {
+	const { challengeNoRatings } = useLocal(["challengeNoRatings"]);
+	const money = (amount: number) => helpers.formatCurrency(amount / 1000, "M");
+	return (
+		<>
+			<HeaderLayout
+				challengeNoRatings={challengeNoRatings}
+				colors={college.colors}
+				kind={college.kind}
+				moodSchool={college.school}
+				p={college.p}
+				right={
+					<>
+						<div>NIL Budget: {money(college.nil.budget)}</div>
+						<div>Committed: {money(college.nil.committed)}</div>
+						<div>
+							NIL Left: {money(college.nil.budget - college.nil.committed)}
+						</div>
+					</>
+				}
+			/>
+			{college.options.length > 0 ? (
+				<div className="list-group mb-3" style={widthStyle}>
+					{college.options.map((option) => (
+						<OptionRow
+							key={option.amount}
+							highlight={option.highlight}
+							text={
+								<>
+									<b>{money(option.amount)}</b>
+									{option.text}
+								</>
+							}
+							button={<CollegeOptionButton close={close} option={option} />}
+						/>
+					))}
+				</div>
+			) : null}
+			{college.children}
+		</>
+	);
+};
+
 export const NegotiationModal = ({
 	close,
+	college,
 	loadId,
 	negotiationProps,
 	show,
 }: {
 	close: () => void;
+	college?: CollegeNegotiation;
 	loadId?: number;
 	negotiationProps: NegotiationModalProps | undefined;
 	show: boolean;
@@ -273,7 +443,9 @@ export const NegotiationModal = ({
 						right: 16,
 					}}
 				></button>
-				{negotiationProps ? (
+				{college ? (
+					<CollegeDeal close={close} college={college} />
+				) : negotiationProps ? (
 					<>
 						<NegotiationHeader {...negotiationProps} />
 						<Negotiation {...negotiationProps} close={close} />
