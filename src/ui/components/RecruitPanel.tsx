@@ -48,7 +48,12 @@ export const Standing = ({ r }: { r: RecruitRow }) => {
 		);
 	}
 	if (r.place === undefined) {
-		return null;
+		// Following, with no school: who leads.
+		return leader ? (
+			<span className="text-nowrap" title={`${leader.pct}% to pick them`}>
+				<a href={rosterUrl(leader)}>{leader.abbrev}</a> leads
+			</span>
+		) : null;
 	}
 	return (
 		<span
@@ -81,7 +86,8 @@ export const RecruitPanel = ({
 	hideOffers,
 }: {
 	recruit: RecruitRow;
-	school: RecruitSchool;
+	// The school you coach (none when following).
+	school: RecruitSchool | undefined;
 	portal: RecruitingProps["portal"];
 	week: number | undefined;
 	maxTargets: number;
@@ -92,17 +98,17 @@ export const RecruitPanel = ({
 	// The negotiation window lists the offers itself, as a pro's contracts.
 	hideOffers?: boolean;
 }) => {
-	const nilLeft = school.nilBudget - school.nilPledged;
+	const nilLeft = school ? school.nilBudget - school.nilPledged : 0;
 	const room = nilLeft + (recruit.offer ?? 0);
 	const over = week === undefined;
-	const onList = recruit.priority !== undefined;
+	const onList = !!school && recruit.priority !== undefined;
 	const roundOf = (wk: number) =>
 		portal ? `round ${Math.ceil(wk / portal.weeksPerRound)}` : `week ${wk}`;
 
 	return (
 		<>
 			<div className="mb-3">
-				{showMood && recruit.mood ? (
+				{showMood && school && recruit.mood ? (
 					<div className="d-flex align-items-center gap-2 mb-1">
 						Mood:{" "}
 						<Mood
@@ -112,7 +118,9 @@ export const RecruitPanel = ({
 						/>
 					</div>
 				) : null}
-				{recruit.place !== undefined || recruit.committed ? (
+				{recruit.place !== undefined ||
+				recruit.committed ||
+				recruit.schools.length > 0 ? (
 					<div>
 						Standing: <Standing r={recruit} />
 					</div>
@@ -126,9 +134,16 @@ export const RecruitPanel = ({
 						{recruit.ready <= week ? "now" : roundOf(recruit.ready)}
 					</div>
 				) : null}
-				<div>
-					NIL left: {fmtNil(nilLeft)} of {fmtNil(school.nilBudget)}
-				</div>
+				{recruit.draft ? (
+					<div>
+						Projected draft: {recruit.draft.year} ({recruit.draft.text})
+					</div>
+				) : null}
+				{school ? (
+					<div>
+						NIL left: {fmtNil(nilLeft)} of {fmtNil(school.nilBudget)}
+					</div>
+				) : null}
 				{recruit.offer === undefined && recruit.place === 1 && !over ? (
 					<div className="text-danger">
 						He won't commit to you without an offer.
@@ -136,7 +151,7 @@ export const RecruitPanel = ({
 				) : null}
 			</div>
 
-			{over ? null : (
+			{over || !school ? null : (
 				<div className="d-flex flex-wrap gap-2 mb-3">
 					{onList ? (
 						<>
@@ -187,7 +202,7 @@ export const RecruitPanel = ({
 				</div>
 			)}
 
-			{onList ? (
+			{onList && school ? (
 				<>
 					<div className="d-flex flex-wrap gap-2 mb-3">
 						{recruit.visitWeek !== undefined ? (

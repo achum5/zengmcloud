@@ -48,6 +48,18 @@ const gameOf = (series: Series | undefined): Game | undefined => {
 const winnerOf = (game: Game | undefined): Slot =>
 	game?.winner !== undefined ? game.slots[game.winner] : undefined;
 
+// A made game as the printed bracket has it: the upper game's winner on
+// top (a round's matchups put the better seed first, as the pros' do).
+const inBracketOrder = (game: Game, upper: Slot): Game =>
+	upper && game.slots[1]?.team.tid === upper.team.tid
+		? {
+				...game,
+				slots: [game.slots[1], game.slots[0]],
+				winner:
+					game.winner === undefined ? undefined : game.winner === 0 ? 1 : 0,
+			}
+		: game;
+
 // A round's games: its own, and where a game isn't made yet (the next
 // round is made once the one before it is over), whoever has won their way
 // into it so far.
@@ -56,16 +68,16 @@ const nextRound = (
 	before: (Game | undefined)[] | undefined,
 ) =>
 	// (Array.from: a round not made yet is all holes.)
-	Array.from(
-		round,
-		(series, i): Game | undefined =>
-			gameOf(series) ??
-			(before
-				? {
-						slots: [winnerOf(before[2 * i]), winnerOf(before[2 * i + 1])],
-					}
-				: undefined),
-	);
+	Array.from(round, (series, i): Game | undefined => {
+		const game = gameOf(series);
+		if (!before) {
+			return game;
+		}
+		const upper = winnerOf(before[2 * i]);
+		return game
+			? inBracketOrder(game, upper)
+			: { slots: [upper, winnerOf(before[2 * i + 1])] };
+	});
 
 // A region's four rounds (8 games, 4, 2, 1), a school waiting on its
 // opening game shown as that game's two.

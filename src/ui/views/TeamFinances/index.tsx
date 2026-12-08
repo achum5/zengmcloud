@@ -213,7 +213,12 @@ export const FinancesForm = ({
 	gameSimInProgress: boolean;
 	// A school's budget (worker views/teamFinances.ts): its own costs and wording, and
 	// only its coach can change it.
-	school?: { prestige: number; autoLevel: number; editable: boolean };
+	school?: {
+		prestige: number;
+		autoLevel: number;
+		editable: boolean;
+		moneyScale: number;
+	};
 }) => {
 	const { challengeNoRatings, godMode, salaryCap, spectator, phase, userTid } =
 		useLocal([
@@ -484,7 +489,11 @@ export const FinancesForm = ({
 											? "???"
 											: helpers.formatCurrency(
 													(school
-														? schoolExpenseAmount(levelInt, school.prestige)
+														? schoolExpenseAmount(
+																levelInt,
+																school.prestige,
+																school.moneyScale,
+															)
 														: levelToAmount(levelInt, salaryCap)) / 1000,
 													"M",
 												)}

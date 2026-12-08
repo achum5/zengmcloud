@@ -52,21 +52,29 @@ export const autoSchoolLevel = (facilities: number) =>
 	);
 
 // What a program of this prestige spends on one expense at the neutral level:
-// about $3.7M at a blue blood, under $1M at a low-major.
+// about $3.7M at a blue blood, under $1M at a low-major. Every amount here is
+// at the default salary cap; `scale` is the league's (common/collegeNil.ts
+// collegeMoneyScale), as BBGM's money follows its cap.
 const expenseScale = (prestige: number) => 100 + 38 * prestige;
 
 // A level's cost a season, BBGM's curve (1 is three quarters of neutral, 100
 // one and a half times) scaled to the program.
-export const schoolExpenseAmount = (level: number, prestige: number) =>
+export const schoolExpenseAmount = (
+	level: number,
+	prestige: number,
+	scale = 1,
+) =>
 	Math.round(
-		(expenseScale(prestige) * levelToAmount(level, SALARY_CAP_SCALE_LEGACY)) /
+		(scale *
+			expenseScale(prestige) *
+			levelToAmount(level, SALARY_CAP_SCALE_LEGACY)) /
 			levelToAmount(DEFAULT_LEVEL, SALARY_CAP_SCALE_LEGACY) /
 			10,
 	) * 10;
 
 // Ticket price (dollars) that about fills the building most nights.
-export const autoSchoolTicketPrice = (prestige: number) =>
-	Math.round((8 + 0.45 * prestige) * 100) / 100;
+export const autoSchoolTicketPrice = (prestige: number, scale = 1) =>
+	Math.round(scale * (8 + 0.45 * prestige) * 100) / 100;
 
 // Conference media money a season, by conference tier (power to low-major).
 export const SCHOOL_MEDIA_BY_TIER: Record<1 | 2 | 3 | 4, number> = {
@@ -80,6 +88,11 @@ export const SCHOOL_MEDIA_BY_TIER: Record<1 | 2 | 3 | 4, number> = {
 // thousand at a small school, more after winning.
 export const schoolDonations = (prestige: number, winPct: number) =>
 	80 * (prestige / 10) ** 2 * (0.8 + 0.4 * winPct);
+
+// The share of a program's NIL budget its collective and boosters give (the
+// rest is the school's revenue sharing, out of its own money): in 2025-26
+// third-party NIL was about 60% of a power-conference roster's cost.
+export const NIL_COLLECTIVE_SHARE = 0.6;
 
 // Money for a national tournament game played (the real unit, about $2M,
 // is paid out over six years and shared with the conference), and for a
@@ -97,16 +110,18 @@ export const schoolAttendance = ({
 	stadiumCapacity,
 	ticketPrice,
 	winPct,
+	scale = 1,
 }: {
 	facilitiesLevel: number;
 	prestige: number;
 	stadiumCapacity: number;
 	ticketPrice: number;
 	winPct: number;
+	scale?: number;
 }) => {
 	let share = 0.3 + (0.6 * prestige) / 100 + 0.4 * (winPct - 0.5);
 	share *= 1 + 4 * 0.0375 * levelToEffect(facilitiesLevel);
-	const auto = autoSchoolTicketPrice(prestige);
+	const auto = autoSchoolTicketPrice(prestige, scale);
 	share *= (auto / Math.max(1, ticketPrice)) ** 1.5;
 	return Math.round(helpers.bound(share, 0.05, 1) * stadiumCapacity);
 };
@@ -132,16 +147,17 @@ export const schoolBudgetFor = (
 		autoTicketPrice?: boolean;
 	},
 	coached: boolean,
+	scale = 1,
 ): SchoolBudget => {
 	const budget = s.budget ?? {
 		coaching: autoSchoolLevel(s.facilities),
 		facilities: autoSchoolLevel(s.facilities),
 		health: autoSchoolLevel(s.facilities),
 		scouting: autoSchoolLevel(s.facilities),
-		ticketPrice: autoSchoolTicketPrice(s.prestige),
+		ticketPrice: autoSchoolTicketPrice(s.prestige, scale),
 	};
 	if (s.autoTicketPrice === false && coached) {
 		return budget;
 	}
-	return { ...budget, ticketPrice: autoSchoolTicketPrice(s.prestige) };
+	return { ...budget, ticketPrice: autoSchoolTicketPrice(s.prestige, scale) };
 };

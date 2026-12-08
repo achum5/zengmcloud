@@ -100,3 +100,34 @@ export const freshSchoolSeason = (
 
 export const putSchoolSeason = (ss: SchoolSeason) =>
 	idb.cache.teamSeasons.put(ss as any);
+
+// Schools for a test that plays college games: each one's row of the teams
+// store and its row for the season, where it has none yet. A college game
+// loads its schools as BBGM loads any team (game/loadTeams.ts), which needs
+// both.
+export const putTestSchools = async (
+	sids: Iterable<number>,
+	season: number = g.get("season"),
+	cid = 0,
+) => {
+	for (const sid of new Set(sids)) {
+		if (!(await idb.cache.schools.get(sid))) {
+			await idb.cache.schools.put({
+				sid,
+				cid,
+				region: `School ${sid}`,
+				name: "",
+				abbrev: `S${sid}`,
+				colors: ["#000000", "#cccccc", "#ffffff"],
+				state: "NY",
+				prestige: 50,
+				facilities: 50,
+				pop: 1,
+				stadiumCapacity: 10000,
+			} as any);
+		}
+		if (!(await schoolSeasonOf(sid, season))) {
+			await putSchoolSeason(freshSchoolSeason(season, sid, cid, 50));
+		}
+	}
+};

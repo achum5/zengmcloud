@@ -1124,7 +1124,8 @@ export default defineView({
 			if (g.get("collegeLevel") && topStuff.pRaw.recruit) {
 				const board = await recruitingBoard(topStuff.pRaw.pid);
 				const recruit = board.recruits[0];
-				if (recruit && board.school) {
+				// (Following, with no school: what everyone can see of him.)
+				if (recruit) {
 					recruiting = {
 						recruit,
 						school: board.school,

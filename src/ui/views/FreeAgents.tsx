@@ -575,18 +575,29 @@ const COLLEGE_COLS: Record<string, Col> = {
 		sortType: "number",
 	},
 	Notes: { title: "Notes", desc: "What's next with him" },
+	Draft: {
+		title: "Draft",
+		desc: "Projected draft year, when a mock draft has him",
+		sortType: "number",
+	},
+};
+
+// Following a school, not coaching one: who's ahead for him.
+const STANDING_FOLLOWING: Col = {
+	title: "Standing",
+	desc: "The school in the lead, or where he's committed",
 };
 
 const collegeCells = (
 	r: RecruitRow,
 	recruiting: CollegeRecruiting,
-	school: CollegeSchool,
+	school: CollegeSchool | undefined,
 	gameSimInProgress: boolean,
 	onNegotiate: () => void,
 ): Record<string, DataTableRow["data"][number]> => {
 	const over = recruiting.week === undefined;
 	const onList = r.priority !== undefined;
-	const nilLeft = school.nilBudget - school.nilPledged;
+	const nilLeft = school ? school.nilBudget - school.nilPledged : 0;
 	const notes = notesFor(r, recruiting);
 	const listFull = recruiting.listCount >= recruiting.maxTargets;
 	return {
@@ -636,68 +647,83 @@ const collegeCells = (
 			searchValue: notes.join(", "),
 			sortValue: notes.join(", "),
 		},
+		Draft: r.draft
+			? {
+					value: (
+						<span
+							className="text-nowrap"
+							title={`Pick ${r.draft.pick} (${r.draft.text})`}
+						>
+							{r.draft.year}
+						</span>
+					),
+					sortValue: r.draft.year + r.draft.pick / 1000,
+					searchValue: `${r.draft.year} ${r.draft.text}`,
+				}
+			: null,
 		Exp: r.transfer?.year ?? null,
 		Actions: {
-			value: over ? null : onList ? (
-				<>
-					{r.offer === undefined ? (
-						<NegotiateButtons
-							capSpace={nilLeft / 1000}
-							disabled={gameSimInProgress}
-							minContract={0}
-							onNegotiate={onNegotiate}
-							onSign={() =>
-								recruitAct({ type: "offer", pid: r.pid, nil: r.ask })
-							}
-							signLabel="Offer"
-							spectator={false}
-							p={{
-								pid: r.pid,
-								firstName: r.firstName,
-								lastName: r.lastName,
-								contract: { exp: 0 },
-								mood: { user: { contractAmount: r.ask } },
-							}}
-							willingToNegotiate
-						/>
-					) : (
-						<>
-							<button
-								className="btn btn-light-bordered btn-xs"
+			value:
+				over || !school ? null : onList ? (
+					<>
+						{r.offer === undefined ? (
+							<NegotiateButtons
+								capSpace={nilLeft / 1000}
 								disabled={gameSimInProgress}
-								onClick={onNegotiate}
-							>
-								Negotiate
-							</button>
-							<span className="text-success text-nowrap">
-								Offered {fmtNil(r.offer)}
-							</span>
-						</>
-					)}
+								minContract={0}
+								onNegotiate={onNegotiate}
+								onSign={() =>
+									recruitAct({ type: "offer", pid: r.pid, nil: r.ask })
+								}
+								signLabel="Offer"
+								spectator={false}
+								p={{
+									pid: r.pid,
+									firstName: r.firstName,
+									lastName: r.lastName,
+									contract: { exp: 0 },
+									mood: { user: { contractAmount: r.ask } },
+								}}
+								willingToNegotiate
+							/>
+						) : (
+							<>
+								<button
+									className="btn btn-light-bordered btn-xs"
+									disabled={gameSimInProgress}
+									onClick={onNegotiate}
+								>
+									Negotiate
+								</button>
+								<span className="text-success text-nowrap">
+									Offered {fmtNil(r.offer)}
+								</span>
+							</>
+						)}
+						<button
+							type="button"
+							className="btn btn-light-bordered btn-xs"
+							title="Take him off your list"
+							onClick={() => void recruitAct({ type: "remove", pid: r.pid })}
+						>
+							✕
+						</button>
+					</>
+				) : (
 					<button
 						type="button"
 						className="btn btn-light-bordered btn-xs"
-						title="Take him off your list"
-						onClick={() => void recruitAct({ type: "remove", pid: r.pid })}
+						disabled={listFull}
+						title={
+							listFull
+								? `Your list is full (${recruiting.maxTargets})`
+								: "Put him on your list"
+						}
+						onClick={() => void recruitAct({ type: "add", pid: r.pid })}
 					>
-						✕
+						Recruit
 					</button>
-				</>
-			) : (
-				<button
-					type="button"
-					className="btn btn-light-bordered btn-xs"
-					disabled={listFull}
-					title={
-						listFull
-							? `Your list is full (${recruiting.maxTargets})`
-							: "Put him on your list"
-					}
-					onClick={() => void recruitAct({ type: "add", pid: r.pid })}
-				>
-					Recruit
-				</button>
-			),
+				),
 			classNames: "d-flex align-items-center gap-2",
 			searchValue: onList ? "Negotiate" : "Recruit",
 			sortValue: onList ? "Negotiate" : "Recruit",
@@ -799,17 +825,6 @@ const FreeAgents = (props: View<"freeAgents">) => {
 
 	const negotiationModal = useNegotiationModal();
 
-	if (recruiting && !recruiting.school) {
-		return (
-			<p>
-				<a href={helpers.leagueUrl(["new_team", "college"])}>
-					Pick the school you coach
-				</a>
-				.
-			</p>
-		);
-	}
-
 	if (!recruiting && !canSignFreeAgentsInPhase(phase) && season === "current") {
 		return (
 			<div>
@@ -835,12 +850,13 @@ const FreeAgents = (props: View<"freeAgents">) => {
 					? stats.map((stat) => `stat:${stat}`)
 					: ["Stars", "Home", "High School"]),
 				"Standing",
-				"Mood",
-				"Shot",
+				// (Following a school, not coaching one: the class read only.)
+				...(recruiting.school ? ["Mood", "Shot"] : []),
 				"Notes",
+				"Draft",
 				askingForText,
 				...(recruiting.portal ? ["Exp"] : []),
-				"Actions",
+				...(recruiting.school ? ["Actions"] : []),
 			]
 		: [
 				"Name",
@@ -855,15 +871,29 @@ const FreeAgents = (props: View<"freeAgents">) => {
 				"Actions",
 			];
 	const cols = getCols(
-		colKeys.map((key) => (recruiting ? (COLLEGE_COLS[key] ?? key) : key)),
+		colKeys.map((key) =>
+			recruiting
+				? ((key === "Standing" && !recruiting.school
+						? STANDING_FOLLOWING
+						: COLLEGE_COLS[key]) ?? key)
+				: key,
+		),
 		{
 			Actions: {
 				width: "1px",
 			},
 			...(recruiting
 				? {
-						Ovr: { desc: "Overall rating, as well as you've scouted him" },
-						Pot: { desc: "Potential rating, as well as you've scouted him" },
+						...(recruiting.school
+							? {
+									Ovr: {
+										desc: "Overall rating, as well as you've scouted him",
+									},
+									Pot: {
+										desc: "Potential rating, as well as you've scouted him",
+									},
+								}
+							: {}),
 						"Asking For": { desc: "NIL a year" },
 						Exp: {
 							title: "Yr",
@@ -954,7 +984,7 @@ const FreeAgents = (props: View<"freeAgents">) => {
 
 	const collegeRows: DataTableRow<"player">[] = shownRecruits.map((p) => {
 		const r = p.recruit;
-		const school = recruiting!.school!;
+		const school = recruiting!.school;
 		const cells: Record<string, DataTableRow["data"][number]> = {
 			Name: wrappedPlayerNameLabels({
 				pid: p.pid,
@@ -974,12 +1004,14 @@ const FreeAgents = (props: View<"freeAgents">) => {
 					helpers.roundStat(p.stats[stat] ?? 0, stat),
 				]),
 			),
-			Mood: wrappedMood({
-				defaultType: "user",
-				maxWidth: true,
-				p,
-				school: { abbrev: school.abbrev, ...RECRUIT_MOOD },
-			}),
+			Mood: school
+				? wrappedMood({
+						defaultType: "user",
+						maxWidth: true,
+						p,
+						school: { abbrev: school.abbrev, ...RECRUIT_MOOD },
+					})
+				: null,
 			"Asking For": wrappedCurrency(p.contract.amount, "M"),
 			...collegeCells(r, recruiting!, school, gameSimInProgress, () =>
 				setNegotiatePid(p.pid),
@@ -1120,7 +1152,16 @@ const FreeAgents = (props: View<"freeAgents">) => {
 			) : (
 				<MoreLinks type="freeAgents" page="free_agents" />
 			)}
-			{season === "current" ? (
+			{recruiting && !collegeSchool ? (
+				// Following a school: where the class (or portal) is, read only.
+				<p>
+					{recruiting.portal
+						? `Round: ${Math.min(recruiting.portal.rounds, recruiting.portal.round + 1)} of ${recruiting.portal.rounds}.`
+						: recruiting.week === undefined
+							? null
+							: `Week: ${recruiting.week} of ${recruiting.lastWeek}.`}
+				</p>
+			) : season === "current" ? (
 				<div className="d-flex gap-5">
 					<div>
 						<RosterSalarySummary
@@ -1278,7 +1319,7 @@ const FreeAgents = (props: View<"freeAgents">) => {
 				/>
 			) : null}
 
-			{gameSimInProgress && (recruiting || !spectator) ? (
+			{gameSimInProgress && (collegeSchool || (!recruiting && !spectator)) ? (
 				<p className="text-danger">
 					{recruiting
 						? "Stop game simulation to make offers."

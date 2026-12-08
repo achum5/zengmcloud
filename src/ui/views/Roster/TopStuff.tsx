@@ -203,6 +203,8 @@ const TopStuff = ({
 	// Injuries on one row; no empty team note, no drag help.)
 	compact?: boolean;
 }) => {
+	// (A school's coach sets them as a team's GM does.)
+	const showInjuries = showTradingBlock || (!!school && editable);
 	const {
 		college,
 		budget,
@@ -413,7 +415,7 @@ const TopStuff = ({
 					</button>
 				) : null}
 			</div>
-			{showTradingBlock && !compact ? (
+			{showInjuries && !compact ? (
 				<div>
 					<PlayThroughInjurySliders key={tid} t={t} />
 				</div>
@@ -451,7 +453,7 @@ const TopStuff = ({
 							editable={editable}
 							tid={tid}
 							injuries={
-								showTradingBlock ? (
+								showInjuries ? (
 									<PlayThroughInjuriesMenu key={tid} t={t} />
 								) : undefined
 							}
