@@ -183,6 +183,7 @@ const PlayerGameLog = ({
 	amateurUniform,
 	appearanceTeams,
 	bestPos,
+	canChangeProgs,
 	customMenu,
 	draftStatus,
 	jerseyNumberInfos,
@@ -425,6 +426,7 @@ const PlayerGameLog = ({
 				amateurUniform={amateurUniform}
 				appearanceTeams={appearanceTeams}
 				bestPos={bestPos}
+				canChangeProgs={canChangeProgs}
 				currentSeason={currentSeason}
 				// This page is one season of one player, so the note shows that
 				// season's writeup and nothing else - the whole career stack belonged

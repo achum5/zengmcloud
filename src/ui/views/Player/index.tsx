@@ -125,6 +125,7 @@ const Player2 = ({
 	recruitments,
 	social,
 	contractValues,
+	canChangeProgs,
 	customMenu,
 	draftStatus,
 	events,
@@ -378,6 +379,7 @@ const Player2 = ({
 				amateurUniform={amateurUniform}
 				appearanceTeams={appearanceTeams}
 				bestPos={bestPos}
+				canChangeProgs={canChangeProgs}
 				currentSeason={currentSeason}
 				// (The college side: the numbers he wore at his schools.)
 				draftStatus={draftStatus}

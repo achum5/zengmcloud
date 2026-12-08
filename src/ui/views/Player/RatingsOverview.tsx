@@ -10,14 +10,18 @@ import { onShownScale } from "../../../common/coarsenRating.ts";
 import { RatingWithChange } from "../../components/RatingWithChange.tsx";
 import { TextUnderlineBar } from "../../components/TextUnderlineBar.tsx";
 import { type ReactNode } from "react";
+import { ProgsDropdown } from "./ProgsDropdown.tsx";
 
 export const RatingsOverview = ({
+	changeProgsPid,
 	ratings,
 	season,
 	tid,
 	draftYear,
 	proFrom,
 }: {
+	// If defined, show ProgsDropdown for this player
+	changeProgsPid?: number;
 	ratings: any[];
 	season?: number;
 	// The player's current team. A draft class can be exempt from coarse
@@ -541,6 +545,9 @@ export const RatingsOverview = ({
 					<RatingWithChange change={change("ovr")}>
 						{currentSeason.ovr}
 					</RatingWithChange>
+					{changeProgsPid !== undefined ? (
+						<ProgsDropdown className="ms-2" pid={changeProgsPid} />
+					) : null}
 				</h2>
 				<h2>
 					Potential:{" "}
