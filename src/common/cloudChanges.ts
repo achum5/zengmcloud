@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1245,
+		date: "2026-12-08",
+		text: "3D: on the way back after a change of possession, defenders give ground the way NBA defenders do. The man guarding the ball handler now drops well back of him in the open floor instead of riding his hip the length of the court, and defenders turn back and forth far less on the way down.",
+	},
+	{
 		n: 1244,
 		date: "2026-12-08",
 		text: "College: watching or simming one college game now runs on the same code as a pro game. In a shared league everyone else is offered the game to watch along live, like a pro game, and during a live college game a player's stats popup shows his numbers from before tip-off, not the final ones.",
