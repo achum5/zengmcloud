@@ -23,6 +23,8 @@ import type {
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { duringNight } from "../../util/eventDate.ts";
+import { orphanedScheduleGids } from "../game/orphanedSchedule.ts";
+import { syncDebugLog } from "../sync/debugLog.ts";
 import { league, player } from "../index.ts";
 import {
 	calibrateClass,
@@ -101,7 +103,7 @@ import {
 export const collegeLevelOn = () =>
 	g.get("collegeLevel") && __SPORT === "basketball";
 
-// The pro phases the college season is played in (collegeDayTick).
+// The pro phases the college season is played in (playCollegeDay).
 const COLLEGE_PHASES = new Set<number>([
 	PHASE.REGULAR_SEASON,
 	PHASE.AFTER_TRADE_DEADLINE,
@@ -250,12 +252,21 @@ export const startCollegeSeason = async () => {
 	await refreshSchoolBar();
 };
 
-// Plays every college game on or before this calendar day, a college day at
-// a time. Returns the games still to come.
-// Each day's results can make games (the next round of a bracket,
-// postseason.ts), so a day at a time, looking again after each.
-const playThrough = async (lastDay: number, fenceDay?: number) => {
+// THE COLLEGE LEAGUE'S DAYS, ON BBGM'S DAY LOOP (game/play.ts). Each college
+// night is a day of the college league, played as BBGM plays a day: its
+// games (sim.ts: BBGM's team loading, game sim and writers), then the next
+// games of its brackets (postseason.ts, as BBGM makes the next playoff day
+// after a day's games), and its bracketology. The nights go with the pro
+// days (proDays.ts): the game loop plays a pro day's nights after that
+// day's pro games and before the day is counted down (playCollegeDay), so
+// the night's injuries heal after its games, as a pro team's do. Each
+// night's news is dated to its own night (a date the pros don't play, like
+// Thanksgiving, goes with their next day, proDays.ts). Plays every night
+// through `lastNight`; returns the games still to come.
+const playCollegeNights = async (lastNight: number, fenceDay?: number) => {
 	const t0 = performance.now();
+	const season = g.get("season");
+	const dated = collegeNightsDated(season);
 	let numGames = 0;
 	let numDays = 0;
 	while (true) {
@@ -264,7 +275,9 @@ const playThrough = async (lastDay: number, fenceDay?: number) => {
 		for (const game of all) {
 			day = Math.min(day, game.day);
 		}
-		if (all.length === 0 || day > lastDay) {
+		if (all.length === 0 || day > lastNight) {
+			// (A bracket whose next games are made from what's been played:
+			// they can be tonight's too.)
 			if (await advancePostseason()) {
 				continue;
 			}
@@ -272,12 +285,54 @@ const playThrough = async (lastDay: number, fenceDay?: number) => {
 			return all;
 		}
 		numDays += 1;
-		const night = all.filter((game) => game.day === day);
+		const night = await sweepPlayed(all.filter((game) => game.day === day));
 		numGames += night.length;
-		await playNight(night, undefined, fenceDay);
-		await advancePostseason(day);
-		await bracketologyTick(day);
+		await duringNight(
+			dated ? collegeDayDate(season, day) : undefined,
+			async () => {
+				await playNight(night, undefined, fenceDay);
+				await advancePostseason(day);
+				await bracketologyTick(day);
+			},
+		);
 	}
+};
+
+// GAMES ALREADY PLAYED, STILL ON THE SCHEDULE: taken off it before a night
+// is played, as BBGM sweeps a day's before playing it (game/play.ts,
+// game/orphanedSchedule.ts), so a game whose result came in from a league
+// mate's device without its schedule row's deletion (one of theirs played
+// on its own, playOwnCollegeGame) is never played twice. Returns the
+// night's games still to play.
+const sweepPlayed = async (night: CollegeScheduleGame[]) => {
+	if (night.length === 0) {
+		return night;
+	}
+	const gids = night.map((game) => game.gid);
+	const inMemory = await idb.cache.collegeGamesByKey();
+	const saved = new Set(
+		(await idb.league.getAllKeys(
+			"games",
+			IDBKeyRange.bound(Math.min(...gids), Math.max(...gids)),
+		)) as number[],
+	);
+	const orphaned = new Set(
+		orphanedScheduleGids(
+			night,
+			(gid) => Object.hasOwn(inMemory, gid) || saved.has(gid),
+		),
+	);
+	if (orphaned.size === 0) {
+		return night;
+	}
+	syncDebugLog("schedule:orphans-swept", {
+		day: night[0]!.day,
+		gids: [...orphaned],
+	});
+	for (const gid of orphaned) {
+		await idb.cache.schedule.delete(gid);
+	}
+	return night.filter((game) => !orphaned.has(game.gid));
 };
 
 // One college night's games, in batches with each school once, as a sim
@@ -352,7 +407,7 @@ export const collegeGamesTonight = async () => {
 // (game.play with its gid): that game alone is played, the watched one with
 // every play kept and its replay saved (sim.ts). Its night's other games
 // stay on the schedule for the day, as a pro day's do, and are played with
-// the pro day (collegeDayTick) or one at a time like this. Tonight's earlier
+// the pro day (playCollegeDay) or one at a time like this. Tonight's earlier
 // nights (a pro day can carry more than one, proDays.ts) are played first,
 // days going in order. Returns the watched game's play-by-play; nothing if
 // the game isn't tonight's.
@@ -386,7 +441,7 @@ export const playCollegeGameNight = async (
 	}
 	const fenceDay = fence ? proDay : undefined;
 	const t0 = performance.now();
-	await playThrough(game.day - 1, fenceDay);
+	await playCollegeNights(game.day - 1, fenceDay);
 	const one = (await idb.cache.collegeSchedule()).find(
 		(other) => other.gid === gid,
 	);
@@ -444,34 +499,54 @@ export const proDaysToCollegeDay = async (day: number) => {
 	return proDaysBefore(nights[0] ?? day);
 };
 
-// After each pro regular season day: the college nights that went with it.
-// Then tonight's college games (the next pro day's) go off to the second
-// worker, to be played while this worker plays that pro day (helper.ts).
-export const collegeDayTick = async (conditions?: Conditions) => {
-	if (!collegeLevelOn()) {
+// THE COLLEGE LEAGUE'S GAMES OF A PRO DAY (game/play.ts, once the day's pro
+// games are played and before the day is counted down): the college nights
+// that go with it (proDays.ts), each a day of its own (playCollegeNights).
+// Only while the pro regular season is on (the rest of the college season is
+// played when it ends, finishCollegeRegularSeason).
+export const playCollegeDay = async () => {
+	if (!collegeLevelOn() || !COLLEGE_PHASES.has(g.get("phase"))) {
+		return;
+	}
+	// (The day's pro games are off the schedule now: the nights played
+	// through are this day's too. No pro day left: the rest of them.)
+	const clock = await collegeClock({ save: true });
+	await playCollegeNights(clock?.playedThrough ?? Infinity);
+};
+
+// The college-only steps of a night, after its games (and its pro day's):
+// the Top 25 when a week's poll is due, bracketology, recruiting.
+const collegeNightTicks = async (night: number) => {
+	await pollTick(night);
+	await bracketologyTick(night);
+	await recruitingTick(night);
+};
+
+// THE END OF A DAY FOR THE COLLEGE LEAGUE (game/play.ts countDownDay, after
+// the pros' own end of day, as BBGM's college mode does its recruiting and
+// poll days there): the college-only steps of the nights played, the
+// schools' rosters and the top bar. Then tonight's college games (the next
+// pro day's) go off to the second worker, to be played while this worker
+// plays that pro day (helper.ts), from the rosters they'll be played with.
+export const collegeDayEnd = async (conditions?: Conditions) => {
+	if (!collegeLevelOn() || !COLLEGE_PHASES.has(g.get("phase"))) {
 		return;
 	}
 	const clock = await collegeClock({ save: true });
-	const lastDay = clock?.playedThrough ?? Infinity;
-	const later = await playThrough(lastDay);
-	if (Number.isFinite(lastDay)) {
-		await pollTick(lastDay);
-		await bracketologyTick(lastDay);
-		await recruitingTick(lastDay);
+	if (clock !== undefined && Number.isFinite(clock.playedThrough)) {
+		await collegeNightTicks(clock.playedThrough);
 	}
 	await placeCollegePlayers();
 	await refreshSchoolBar();
-	if (
-		conditions?.hostID !== undefined &&
-		clock !== undefined &&
-		later.length > 0
-	) {
-		const t0 = performance.now();
-		await sendAhead(
-			later.filter((game) => game.day <= clock.tonightThrough),
-			conditions.hostID,
+	if (conditions?.hostID !== undefined && clock !== undefined) {
+		const tonight = (await idb.cache.collegeSchedule()).filter(
+			(game) => game.day <= clock.tonightThrough,
 		);
-		noteCollege(performance.now() - t0, 0, 0);
+		if (tonight.length > 0) {
+			const t0 = performance.now();
+			await sendAhead(tonight, conditions.hostID);
+			noteCollege(performance.now() - t0, 0, 0);
+		}
 	}
 };
 
@@ -498,14 +573,9 @@ export const catchUpCollegeSeason = async (
 	const nights = clock.playedThrough;
 	const dated = collegeNightsDated(season);
 	for (let night = 1; night <= nights; night++) {
-		await duringNight(
-			dated ? collegeDayDate(season, night) : undefined,
-			async () => {
-				await playThrough(night);
-				await pollTick(night);
-				await bracketologyTick(night);
-				await recruitingTick(night);
-			},
+		await playCollegeNights(night);
+		await duringNight(dated ? collegeDayDate(season, night) : undefined, () =>
+			collegeNightTicks(night),
 		);
 		await progress?.(night, nights);
 	}
@@ -519,7 +589,7 @@ export const finishCollegeRegularSeason = async () => {
 	if (!collegeLevelOn()) {
 		return;
 	}
-	await playThrough(Infinity);
+	await playCollegeNights(Infinity);
 	await finalPoll(REGULAR_SEASON_LAST_DAY);
 	await recruitingTick(REGULAR_SEASON_LAST_DAY);
 	await gradeSeasons(g.get("season"));
