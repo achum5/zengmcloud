@@ -1,0 +1,367 @@
+import type {
+	LeadInBarPiece,
+	LeadInBarStyle,
+	LeadInBars,
+	LeadInMotion,
+} from "./types.ts";
+
+// A NETWORK'S LEAD-IN BARS (see LeadInBars), checked as a file brings them -
+// and their pictures, as a score bug's are kept (see mapScoreBugURLs).
+
+const BARS = ["matchup", "matchupTitled", "starters"] as const;
+const SHOWS = new Set(["box", "image", "logo", "text", "head"]);
+const STYLE_KEYS = new Set([
+	"width",
+	"height",
+	"span",
+	"place",
+	"bottom",
+	"background",
+	"image",
+	"shadow",
+	"font",
+	"fonts",
+	"teamColors",
+	"pieces",
+	"out",
+]);
+const PIECE_NUMBERS = new Set([
+	"x",
+	"y",
+	"w",
+	"h",
+	"slot",
+	"size",
+	"weight",
+	"spacing",
+	"sub",
+	"subWeight",
+	"subRaise",
+	"subGap",
+	"squeeze",
+	"opacity",
+	"blur",
+]);
+const PIECE_STRINGS = new Set([
+	"text",
+	"color",
+	"background",
+	"font",
+	"shadow",
+	"subFont",
+	"subColor",
+	"border",
+	"clip",
+	"blend",
+	"image",
+	"together",
+]);
+const PIECE_BOOLEANS = new Set(["italic", "upper", "flip"]);
+const MOVE_NUMBERS = new Set([
+	"t",
+	"x",
+	"y",
+	"opacity",
+	"scale",
+	"scaleX",
+	"scaleY",
+]);
+const MAX_PIECES = 160;
+const MAX_MOVES = 16;
+const MAX_FONTS = 6;
+const MAX_TEAM_COLORS = 1000;
+// (A move no later than this into the bar's coming in or going out, ms.)
+const MAX_T = 10_000;
+
+const isNumber = (v: unknown): v is number =>
+	typeof v === "number" && Number.isFinite(v);
+const isObject = (v: unknown): v is Record<string, unknown> =>
+	typeof v === "object" && v !== null && !Array.isArray(v);
+
+const parseMotion = (raw: unknown, at: string): LeadInMotion | string => {
+	if (!isObject(raw)) {
+		return `${at} should be { "moves": [...] }.`;
+	}
+	for (const key of Object.keys(raw)) {
+		if (key !== "moves" && key !== "origin" && key !== "inside") {
+			return `${at}: unknown field "${key}".`;
+		}
+	}
+	if (raw.origin !== undefined && typeof raw.origin !== "string") {
+		return `${at}: "origin" should be text.`;
+	}
+	if (raw.inside !== undefined && typeof raw.inside !== "boolean") {
+		return `${at}: "inside" should be true or false.`;
+	}
+	if (
+		!Array.isArray(raw.moves) ||
+		raw.moves.length < 1 ||
+		raw.moves.length > MAX_MOVES
+	) {
+		return `${at}: "moves" should be a list of 1 to ${MAX_MOVES}.`;
+	}
+	let last = -Infinity;
+	for (const [i, m] of raw.moves.entries()) {
+		if (!isObject(m)) {
+			return `${at}: move ${i + 1} should be an object.`;
+		}
+		for (const [k, v] of Object.entries(m)) {
+			if (MOVE_NUMBERS.has(k)) {
+				if (!isNumber(v)) {
+					return `${at}: move ${i + 1} "${k}" should be a number.`;
+				}
+			} else if (k === "ease") {
+				if (typeof v !== "string") {
+					return `${at}: move ${i + 1} "ease" should be text.`;
+				}
+			} else {
+				return `${at}: move ${i + 1}: unknown field "${k}".`;
+			}
+		}
+		const t = m.t;
+		if (!isNumber(t) || t < 0 || t > MAX_T || t < last) {
+			return `${at}: move ${i + 1} "t" should be ms (0 to ${MAX_T}), in order.`;
+		}
+		last = t;
+	}
+	return raw as unknown as LeadInMotion;
+};
+
+export const parseLeadInBar = (raw: unknown): LeadInBarStyle | string => {
+	if (!isObject(raw)) {
+		return "Expected a JSON object.";
+	}
+	for (const key of Object.keys(raw)) {
+		if (!STYLE_KEYS.has(key)) {
+			return `Unknown field "${key}".`;
+		}
+	}
+	if (
+		!isNumber(raw.width) ||
+		raw.width <= 0 ||
+		!isNumber(raw.height) ||
+		raw.height <= 0
+	) {
+		return `"width" and "height" should be positive numbers.`;
+	}
+	if (
+		raw.span !== undefined &&
+		(!isNumber(raw.span) || raw.span <= 0 || raw.span > 1)
+	) {
+		return `"span" should be a share of the picture's width, up to 1.`;
+	}
+	if (
+		raw.place !== undefined &&
+		raw.place !== "center" &&
+		raw.place !== "left" &&
+		raw.place !== "right"
+	) {
+		return `"place" should be "center", "left" or "right".`;
+	}
+	if (raw.bottom !== undefined && !isNumber(raw.bottom)) {
+		return `"bottom" should be a number.`;
+	}
+	for (const key of ["background", "image", "shadow", "font"]) {
+		if (raw[key] !== undefined && typeof raw[key] !== "string") {
+			return `"${key}" should be text.`;
+		}
+	}
+	if (raw.fonts !== undefined) {
+		if (!Array.isArray(raw.fonts) || raw.fonts.length > MAX_FONTS) {
+			return `"fonts" should be a list (at most ${MAX_FONTS}).`;
+		}
+		for (const [i, f] of raw.fonts.entries()) {
+			if (
+				!isObject(f) ||
+				typeof f.name !== "string" ||
+				!f.name.trim() ||
+				typeof f.src !== "string" ||
+				Object.keys(f).some((k) => k !== "name" && k !== "src")
+			) {
+				return `font ${i + 1} should be { "name": ..., "src": ... }.`;
+			}
+		}
+	}
+	if (raw.teamColors !== undefined) {
+		const teams = raw.teamColors;
+		if (!isObject(teams) || Object.keys(teams).length > MAX_TEAM_COLORS) {
+			return `"teamColors" should be an object of abbreviations (at most ${MAX_TEAM_COLORS}).`;
+		}
+		for (const [abbrev, colors] of Object.entries(teams)) {
+			if (
+				!Array.isArray(colors) ||
+				colors.length < 1 ||
+				colors.length > 3 ||
+				colors.some((c) => typeof c !== "string")
+			) {
+				return `"teamColors" ${abbrev} should be a list of 1 to 3 colors.`;
+			}
+		}
+	}
+	if (raw.out !== undefined) {
+		const out = parseMotion(raw.out, `"out"`);
+		if (typeof out === "string") {
+			return out;
+		}
+	}
+	if (!Array.isArray(raw.pieces) || raw.pieces.length > MAX_PIECES) {
+		return `"pieces" should be a list (at most ${MAX_PIECES}).`;
+	}
+	for (const [i, p] of raw.pieces.entries()) {
+		const at = `piece ${i + 1}`;
+		if (!isObject(p)) {
+			return `${at} should be an object.`;
+		}
+		if (typeof p.show !== "string" || !SHOWS.has(p.show)) {
+			return `${at}: "show" should be one of ${[...SHOWS].join(", ")}.`;
+		}
+		for (const [k, v] of Object.entries(p)) {
+			if (k === "show") {
+				continue;
+			}
+			if (PIECE_NUMBERS.has(k)) {
+				if (!isNumber(v)) {
+					return `${at}: "${k}" should be a number.`;
+				}
+			} else if (PIECE_STRINGS.has(k)) {
+				if (typeof v !== "string") {
+					return `${at}: "${k}" should be text.`;
+				}
+			} else if (PIECE_BOOLEANS.has(k)) {
+				if (typeof v !== "boolean") {
+					return `${at}: "${k}" should be true or false.`;
+				}
+			} else if (k === "radius") {
+				// (A number, or each corner's, as CSS writes it.)
+				if (!isNumber(v) && typeof v !== "string") {
+					return `${at}: "radius" should be a number or text.`;
+				}
+			} else if (k === "align") {
+				if (v !== "left" && v !== "center" && v !== "right") {
+					return `${at}: "align" should be "left", "center" or "right".`;
+				}
+			} else if (k === "side") {
+				if (v !== "away" && v !== "home") {
+					return `${at}: "side" should be "away" or "home".`;
+				}
+			} else if (k === "fit") {
+				if (v !== "contain" && v !== "cover" && v !== "fill") {
+					return `${at}: "fit" should be "contain", "cover" or "fill".`;
+				}
+			} else if (k === "pad" || k === "hug") {
+				if (!Array.isArray(v) || v.length !== 2 || !v.every(isNumber)) {
+					return `${at}: "${k}" should be two numbers (room left, right).`;
+				}
+			} else if (k === "in" || k === "out") {
+				const motion = parseMotion(v, `${at} "${k}"`);
+				if (typeof motion === "string") {
+					return motion;
+				}
+			} else {
+				return `${at}: unknown field "${k}".`;
+			}
+		}
+		for (const k of ["x", "y", "w", "h"]) {
+			if (!isNumber(p[k])) {
+				return `${at}: "${k}" is needed.`;
+			}
+		}
+		if (
+			p.slot !== undefined &&
+			(!Number.isInteger(p.slot) || (p.slot as number) < 0)
+		) {
+			return `${at}: "slot" should be 0 to 4.`;
+		}
+	}
+	return raw as unknown as LeadInBarStyle;
+};
+
+export const parseLeadInBars = (raw: unknown): LeadInBars | string => {
+	if (!isObject(raw)) {
+		return `"leadIn" should be an object.`;
+	}
+	const out: LeadInBars = {};
+	for (const key of Object.keys(raw)) {
+		if (!(BARS as readonly string[]).includes(key)) {
+			return `"leadIn": unknown bar "${key}" (${BARS.join(", ")}).`;
+		}
+		const bar = parseLeadInBar(raw[key]);
+		if (typeof bar === "string") {
+			return `"leadIn" ${key}: ${bar}`;
+		}
+		out[key as (typeof BARS)[number]] = bar;
+	}
+	return out;
+};
+
+// Each bar's pictures and fonts, `f` making each link what it should be
+// (undefined: let go of it).
+export const mapLeadInURLs = async (
+	bars: LeadInBars,
+	f: (url: string) => Promise<string | undefined>,
+): Promise<LeadInBars> => {
+	const out: LeadInBars = {};
+	for (const key of BARS) {
+		const bar = bars[key];
+		if (!bar) {
+			continue;
+		}
+		const next: LeadInBarStyle = { ...bar };
+		if (bar.image !== undefined) {
+			const image = await f(bar.image);
+			if (image === undefined) {
+				delete next.image;
+			} else {
+				next.image = image;
+			}
+		}
+		if (bar.fonts) {
+			const fonts = [];
+			for (const font of bar.fonts) {
+				const src = await f(font.src);
+				if (src !== undefined) {
+					fonts.push({ ...font, src });
+				}
+			}
+			next.fonts = fonts;
+		}
+		const pieces: LeadInBarPiece[] = [];
+		for (const p of bar.pieces) {
+			if (p.image === undefined) {
+				pieces.push(p);
+				continue;
+			}
+			const image = await f(p.image);
+			if (image === undefined) {
+				const { image: _, ...rest } = p;
+				pieces.push(rest);
+			} else {
+				pieces.push({ ...p, image });
+			}
+		}
+		next.pieces = pieces;
+		out[key] = next;
+	}
+	return out;
+};
+
+// The pictures ("pic:<id>") they keep in the league.
+export const leadInPictureIds = (bars: LeadInBars | undefined) => {
+	const ids: string[] = [];
+	for (const key of BARS) {
+		const bar = bars?.[key];
+		if (!bar) {
+			continue;
+		}
+		for (const url of [
+			bar.image,
+			...(bar.fonts ?? []).map((font) => font.src),
+			...bar.pieces.map((p) => p.image),
+		]) {
+			if (url?.startsWith("pic:")) {
+				ids.push(url.slice(4));
+			}
+		}
+	}
+	return ids;
+};

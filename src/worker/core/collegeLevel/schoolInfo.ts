@@ -42,6 +42,7 @@ const SCHOOL_FIELDS = [
 	"location",
 	"stadiumCapacity",
 	"arena",
+	"venue",
 ] as const;
 
 const CONF_FIELDS = [

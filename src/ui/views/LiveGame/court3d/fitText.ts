@@ -236,9 +236,10 @@ export const fitText = (el: HTMLElement, less?: number) => {
 		return true;
 	}
 	const squeeze = el.dataset.squeeze !== "no";
+	const most = Number(el.dataset.most) || SQUEEZE_MOST;
 	let by = room / wide;
-	if (!squeeze || by < SQUEEZE_MOST) {
-		el.style.fontSize = `${squeeze ? by / SQUEEZE_MOST : by}em`;
+	if (!squeeze || by < most) {
+		el.style.fontSize = `${squeeze ? by / most : by}em`;
 		const now = widthOf(el);
 		by = now > 0 ? room / now : 1;
 		if (!squeeze && by < 1) {
@@ -254,6 +255,34 @@ export const fitText = (el: HTMLElement, less?: number) => {
 			ORIGINS.center;
 	}
 	return true;
+};
+
+// Lettering fitted together (a matchup's two names): all of it as small and
+// as squeezed as the tightest fit of it.
+export const fitTogether = (els: HTMLElement[]) => {
+	let tight: HTMLElement | undefined;
+	let least = 1;
+	for (const el of els) {
+		const by =
+			(Number.parseFloat(el.style.fontSize) || 1) *
+			(Number.parseFloat(el.style.scale) || 1);
+		if (by < least) {
+			least = by;
+			tight = el;
+		}
+	}
+	if (!tight) {
+		return;
+	}
+	for (const el of els) {
+		if (el !== tight) {
+			el.style.fontSize = tight.style.fontSize;
+			el.style.scale = tight.style.scale;
+			el.style.transformOrigin =
+				ORIGINS[(el.dataset.origin as Room["origin"]) ?? "center"] ??
+				ORIGINS.center;
+		}
+	}
 };
 
 // WHO GIVES WAY to whom, where two run into each other: the scores to

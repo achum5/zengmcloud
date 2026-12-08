@@ -82,13 +82,40 @@ export const collegeBroadcastOf = async (game: {
 // tournament's name, region and round (a School Info file's names and
 // line, common/collegeTourneyNames.ts), a conference challenge, a
 // conference's league play, or a game out of conference.
-export const collegeBugLine = async (game: {
+export const collegeBugLine = async (game: CollegeLineGame): Promise<string> =>
+	(await collegeLineOf(game)).line;
+
+// The same, only when the game has a line of its own - a tournament's, an
+// event's, a challenge's, a showcase's - not a conference's league play or a
+// game out of conference ("": none): what a network's lead-in puts over its
+// matchup bar (court3d/LeadInBar.tsx).
+export const collegeOwnLine = async (
+	game: CollegeLineGame,
+): Promise<string> => {
+	const { line, own } = await collegeLineOf(game);
+	return own ? line : "";
+};
+
+type CollegeLineGame = {
 	gid: number;
 	season: number;
 	day?: number;
 	kind?: CollegeGameKind;
 	teams: { tid: number }[];
-}): Promise<string> => {
+};
+
+const collegeLineOf = async (
+	game: CollegeLineGame,
+): Promise<{ line: string; own: boolean }> => {
+	const line = await collegeLine(game);
+	return typeof line === "string" ? { line, own: true } : line;
+};
+
+// (A line of the game's own as it is; a conference's or the plain one with
+// `own` false.)
+const collegeLine = async (
+	game: CollegeLineGame,
+): Promise<string | { line: string; own: false }> => {
 	const names = g.get("collegeTourneyNames");
 	if (game.kind !== "reg" && game.kind !== "conf") {
 		for (const row of await getCollegeSeasonTournaments(game.season)) {
@@ -105,7 +132,7 @@ export const collegeBugLine = async (game: {
 		const s = await idb.cache.schools.get(sidOfTid(game.teams[0]!.tid));
 		const conf = (g.get("collegeConfs") ?? []).find((c) => c.cid === s?.cid);
 		if (conf) {
-			return `${conf.abbrev} Men's Basketball`;
+			return { line: `${conf.abbrev} Men's Basketball`, own: false };
 		}
 	} else if (
 		confs[0] !== undefined &&
@@ -136,7 +163,7 @@ export const collegeBugLine = async (game: {
 			return showcase.name;
 		}
 	}
-	return "Men's College Basketball";
+	return { line: "Men's College Basketball", own: false };
 };
 
 // The strip's line for game `gid` if it's one of this tournament's.

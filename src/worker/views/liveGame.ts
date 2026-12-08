@@ -2,6 +2,7 @@ import {
 	homeCourtForGame,
 	localBroadcastsOfGame,
 	resolveCourt,
+	resolveLeadInBars,
 	resolveScoreBug,
 	resolveStadium,
 	scoreBugOfGame,
@@ -31,6 +32,7 @@ import type {
 	JerseySkinIds,
 	FrozenRatings,
 	Game,
+	GameSite,
 } from "../../common/types.ts";
 import type { TeamGear } from "../../common/playerGear.ts";
 import { defineView } from "../util/defineView.ts";
@@ -118,6 +120,7 @@ import { COLLEGE_RULES } from "../core/collegeLevel/sim.ts";
 import {
 	collegeBroadcastOf,
 	collegeBugLine,
+	collegeOwnLine,
 } from "../core/collegeLevel/networks.ts";
 import { addTourney } from "../core/collegeLevel/tourneyGames.ts";
 import { updateRecordForGameResult } from "../../common/updateRecordForGameResult.ts";
@@ -524,10 +527,14 @@ export const liveSimOf = async (playByPlay: unknown[], boxScore: Game) => {
 // THE COLLEGE BROADCAST'S LEAD-IN (court3d/LeadIn.tsx): each school's
 // conference by its abbreviation, home first, and each man's class
 // ("FR" to "5TH") that season, for the starters' bars.
-const collegeLeadIn = async (boxScore: {
-	season: number;
-	teams: { tid: number; players?: { pid: number }[] }[];
-}) => {
+const collegeLeadIn = async (
+	boxScore: {
+		season: number;
+		teams: { tid: number; players?: { pid: number }[] }[];
+	},
+	// A neutral floor's (see GameSite).
+	site: GameSite | undefined,
+) => {
 	const confs = g.get("collegeConfs") ?? [];
 	const confOf = async (tid: number) => {
 		const s = await idb.cache.schools.get(sidOfTid(tid));
@@ -545,12 +552,35 @@ const collegeLeadIn = async (boxScore: {
 			}
 		}
 	}
+	// Where it's played, as a network's lead-in writes it: a neutral floor's
+	// building and town, or the home school's (its venue, as broadcasts name
+	// it - School Info's).
+	let where: { arena?: string; city?: string; state?: string } | undefined;
+	if (site) {
+		where = {
+			...(site.arena ? { arena: site.arena } : {}),
+			city: site.city,
+			...(site.state ? { state: site.state } : {}),
+		};
+	} else {
+		const home = await idb.cache.schools.get(sidOfTid(boxScore.teams[0]!.tid));
+		if (home?.venue) {
+			const city = home.venue.city ?? home.location?.city;
+			const state = home.venue.state ?? home.state;
+			where = {
+				arena: home.venue.name,
+				...(city ? { city } : {}),
+				...(state ? { state } : {}),
+			};
+		}
+	}
 	return {
 		confs: [
 			await confOf(boxScore.teams[0]!.tid),
 			await confOf(boxScore.teams[1]!.tid),
 		],
 		classes,
+		...(where ? { site: where } : {}),
 	};
 };
 
@@ -690,6 +720,12 @@ export default defineView({
 				try {
 					const ib = out.initialBoxScore as any;
 					ib.bugLine = await collegeBugLine(boxScore as any);
+					// Its network's lead-in bars, if the file gives it any - over
+					// the matchup bar, the game's own line, if it has one.
+					if (national?.leadIn) {
+						ib.leadInBars = await resolveLeadInBars(national.leadIn);
+						ib.leadInTitle = await collegeOwnLine(boxScore as any);
+					}
 				} catch (error) {
 					console.error(error);
 				}
@@ -793,6 +829,7 @@ export default defineView({
 				try {
 					(out.initialBoxScore as any).leadIn = await collegeLeadIn(
 						out.initialBoxScore as any,
+						boxScore.site,
 					);
 				} catch (error) {
 					console.error("Failed to load the lead-in", error);

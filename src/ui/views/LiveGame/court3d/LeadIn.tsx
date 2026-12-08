@@ -8,7 +8,14 @@ import {
 } from "react";
 import { PlayerPicture } from "../../../components/PlayerPicture.tsx";
 import { lightness, shade } from "./figure.ts";
+import type { LeadInBars } from "../../../../common/types.ts";
 import { graphicAt, type LeadInGraphic } from "./leadIn.ts";
+import {
+	LeadInBar,
+	leadInBarOutMs,
+	type BarState,
+	type LeadInSite,
+} from "./LeadInBar.tsx";
 import { LeadInOpen, type OpenInfo } from "./LeadInOpen.tsx";
 
 // THE BROADCAST'S LEAD-IN, its graphics (the shots: leadIn.ts): the open
@@ -77,6 +84,12 @@ export type LeadInInfo = {
 	keys?: [LeadInKey | undefined, LeadInKey | undefined];
 	// The league's own logo, on the open's game ball.
 	leagueLogo?: string;
+	// The game's network's own bars, if its file has any; over them, the
+	// game's own line (its event, round or conference tournament - "": none);
+	// where it's played.
+	bars?: LeadInBars;
+	barTitle?: string;
+	site?: LeadInSite;
 };
 
 const HEAVY = "Lead In Heavy";
@@ -286,7 +299,6 @@ const Side = ({ t, right }: { t: LeadInTeam | undefined; right: boolean }) => {
 	);
 };
 
-type BarState = "in" | "out" | "hidden";
 const Bar = ({
 	children,
 	state,
@@ -712,19 +724,34 @@ export const LeadIn = ({
 			tickRef.current = undefined;
 		};
 	}, [tickRef]);
+	// A network's own bars, if it has them (see LeadInBars): the matchup's
+	// with a title row if there's a title to put in it.
+	const bars = info.bars;
+	const matchupBar =
+		info.barTitle && bars?.matchupTitled
+			? bars.matchupTitled
+			: (bars?.matchup ?? bars?.matchupTitled);
+	const startersBar = bars?.starters;
 	// (Down and gone.)
 	useEffect(() => {
-		if (up.was === undefined) {
+		const was = up.was;
+		if (was === undefined) {
 			return;
 		}
+		const own =
+			was === "matchup"
+				? matchupBar
+				: was === "starters0" || was === "starters1"
+					? startersBar
+					: undefined;
 		const id = setTimeout(
 			() => {
 				setUp((u) => (u.was === undefined ? u : { now: u.now }));
 			},
-			up.was === "open" ? 480 : 320,
+			was === "open" ? 480 : own ? leadInBarOutMs(own) + 40 : 320,
 		);
 		return () => clearTimeout(id);
-	}, [up.was]);
+	}, [up.was, matchupBar, startersBar]);
 
 	const stateOf = (g: LeadInGraphic): BarState =>
 		up.now === g ? "in" : up.was === g ? "out" : "hidden";
@@ -741,7 +768,17 @@ export const LeadIn = ({
 			{up.now === "open" || up.was === "open" ? (
 				<Open info={info} leaving={up.now !== "open"} tRef={tRef} />
 			) : null}
-			{stateOf("matchup") !== "hidden" ? (
+			{/* (A network's bar there from the first, out of sight: its fonts
+			    in and its words fitted before it goes up.) */}
+			{matchupBar ? (
+				<LeadInBar
+					style={matchupBar}
+					teams={info.teams}
+					{...(info.barTitle ? { title: info.barTitle } : {})}
+					{...(info.site ? { site: info.site } : {})}
+					state={stateOf("matchup")}
+				/>
+			) : stateOf("matchup") !== "hidden" ? (
 				<Matchup info={info} state={stateOf("matchup")} />
 			) : null}
 			{([0, 1] as const).map((side) => {
@@ -753,16 +790,26 @@ export const LeadIn = ({
 			})}
 			{/* (The starters there from the first, out of sight: their faces
 			    drawn under the open, not as the bar goes up.) */}
-			<Starters
-				t={info.teams[0]}
-				men={info.starters[0]}
-				state={stateOf("starters0")}
-			/>
-			<Starters
-				t={info.teams[1]}
-				men={info.starters[1]}
-				state={stateOf("starters1")}
-			/>
+			{([0, 1] as const).map((side) => {
+				const t = info.teams[side];
+				const st = stateOf(side === 0 ? "starters0" : "starters1");
+				return startersBar ? (
+					<LeadInBar
+						key={`s${side}`}
+						style={startersBar}
+						teams={[t, t]}
+						starters={info.starters[side]}
+						state={st}
+					/>
+				) : (
+					<Starters
+						key={`s${side}`}
+						t={t}
+						men={info.starters[side]}
+						state={st}
+					/>
+				);
+			})}
 		</div>
 	);
 };

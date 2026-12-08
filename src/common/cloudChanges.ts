@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1270,
+		date: "2026-12-08",
+		text: "College games on ESPN, SEC Network and ACC Network now open with the networks' real lead-in graphics: the matchup bar with each school in its ESPN color, the network's mark in the middle, the building and town under it and the event's name over it when it has one, then each side's starting five with their numbers, classes and heights. SEC Network and ACC Network games also have their own score bug, ESPN's with the network's mark under the clock. In a league you already have, press Apply Team Info in League Settings to get them.",
+	},
+	{
 		n: 1269,
 		date: "2026-12-08",
 		text: "College: every school's pages now have a Recruiting link, next to Schedule and Transactions. It opens that school's recruiting: the players it's after and where it stands with each (\"1st of 4\", \"2nd of 3, UK leads\"), its commits and class rank, and how many it leads for. The Recruiting page also has a school dropdown, so you can look at any school's recruiting from there too.",

@@ -1,0 +1,681 @@
+import {
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+	type CSSProperties,
+	type ReactNode,
+} from "react";
+import type {
+	LeadInBarPiece,
+	LeadInBarStyle,
+	LeadInMotion,
+} from "../../../../common/types.ts";
+import { PlayerPicture } from "../../../components/PlayerPicture.tsx";
+import { addFonts, family } from "./CustomScoreBug.tsx";
+import { fitText, fitTogether } from "./fitText.ts";
+import { useScreenPicture } from "./bugScale.ts";
+import { lightness } from "./figure.ts";
+import type { LeadInStarter, LeadInTeam } from "./LeadIn.tsx";
+
+// A NETWORK'S OWN LEAD-IN BAR (see LeadInBars - a file's, never the game's):
+// its pieces laid out in its own units, as a score bug's are, the bar sized
+// to the picture as a bug is (see CustomScoreBug) - each piece coming in as
+// its `in` moves say, going out as its `out` ones do, and the whole bar with
+// them. Every move is a transform or a fade (the card's to draw, not the
+// page's), the words fitted to their room once, before anything moves.
+
+export type LeadInSite = { arena?: string; city?: string; state?: string };
+export type BarState = "in" | "out" | "hidden";
+
+// As a score bug's (CustomScoreBug's MIN_*): never so small on a phone it
+// can't be read.
+const MIN_WIDTH = 150;
+const MIN_HEIGHT = 32;
+const MIN_PICTURE = 580;
+
+// The Skip button in the picture's bottom right corner while the lead-in is
+// on (Court3D.tsx): its font, and about how wide and tall it is in it.
+const skipOf = (picture: number) => {
+	const font = Math.min(14, Math.max(10, picture * 0.016));
+	return {
+		left: picture - picture * 0.02 - font * 7.8,
+		top: picture * 0.02 + font * 2.1,
+	};
+};
+
+const TEAM_COLOR = /(?<![\w./-])(away|home)([0-2]|Ink)(?![\w.-])/g;
+
+const CLASS_WORDS: Record<string, string> = {
+	FR: "Freshman",
+	SO: "Sophomore",
+	JR: "Junior",
+	SR: "Senior",
+	"5TH": "5th Year",
+};
+const heightOf = (inches: number | undefined) => {
+	if (inches === undefined || !Number.isFinite(inches) || inches <= 0) {
+		return "";
+	}
+	const r = Math.round(inches);
+	return `${Math.floor(r / 12)}'${r % 12}"`;
+};
+const splitName = (name: string): [string, string] => {
+	const n = name.trim();
+	const i = n.indexOf(" ");
+	return i < 0 ? ["", n] : [n.slice(0, i), n.slice(i + 1)];
+};
+
+// What a piece's words say (see LeadInBarPiece's `text`), its {poll} left in.
+const fill = (
+	text: string,
+	t: LeadInTeam | undefined,
+	ctx: { title?: string; site?: LeadInSite; man?: LeadInStarter },
+) => {
+	const man = ctx.man;
+	const [first, last] = man ? splitName(man.name) : ["", ""];
+	const cls = man?.cls ? (CLASS_WORDS[man.cls] ?? man.cls) : (man?.pos ?? "");
+	const out = text
+		.replaceAll("{region}", t?.region || t?.name || t?.abbrev || "")
+		.replaceAll("{name}", t?.name ?? "")
+		.replaceAll("{abbrev}", t?.abbrev ?? "")
+		.replaceAll("{rec}", t?.record ?? "")
+		.replaceAll("{conf}", t?.conf ?? "")
+		.replaceAll("{title}", ctx.title ?? "")
+		.replaceAll("{arena}", ctx.site?.arena ?? "")
+		.replaceAll("{city}", ctx.site?.city ?? "")
+		.replaceAll("{state}", ctx.site?.state ?? "")
+		.replaceAll("{first}", first)
+		.replaceAll("{last}", last)
+		.replaceAll("{number}", man?.jerseyNumber ?? "")
+		// (In capitals but for an ordinal's letters: "5th YEAR", as ESPN
+		// writes it.)
+		.replaceAll(
+			"{CLASS}",
+			cls.toUpperCase().replace(/(\d)(ST|ND|RD|TH)\b/, (_, n, th) => {
+				return `${n}${th.toLowerCase()}`;
+			}),
+		)
+		.replaceAll("{class}", cls)
+		.replaceAll("{height}", heightOf(man?.hgt));
+	return out;
+};
+// What's missing leaves no dangling comma or dash ("SAN ANTONIO, " with no
+// state, " - " with no building), at either end of the words or where their
+// second part (after "|") begins.
+const tidy = (s: string) =>
+	s
+		.replace(/\(\s*\)/g, "")
+		.replace(/^[\s,|·-]+/, (m) => (m.includes("|") ? "|" : ""))
+		.replace(/[\s,|·-]+$/, (m) => (m.includes("|") ? "|" : ""))
+		.replace(/ {2,}/g, " ");
+
+// A piece's moves as keyframes (see LeadInMove): each move keeps what the
+// one before it set that it doesn't.
+const framesOf = (m: LeadInMotion) => {
+	const moves = m.moves;
+	const end = moves.at(-1)!.t;
+	const now = { x: 0, y: 0, opacity: 1, sx: 1, sy: 1 };
+	const frames: Record<string, string | number>[] = [];
+	for (const [i, move] of moves.entries()) {
+		now.x = move.x ?? now.x;
+		now.y = move.y ?? now.y;
+		now.opacity = move.opacity ?? now.opacity;
+		now.sx = move.scaleX ?? move.scale ?? now.sx;
+		now.sy = move.scaleY ?? move.scale ?? now.sy;
+		const frame: Record<string, string | number> = {
+			offset: end > 0 ? move.t / end : i / Math.max(1, moves.length - 1),
+			transform: `translate(${now.x}px, ${now.y}px) scale(${now.sx}, ${now.sy})`,
+			opacity: now.opacity,
+			easing: move.ease ?? "linear",
+		};
+		if (i === 0 && move.t > 0) {
+			frames.push({ ...frame, offset: 0 });
+		}
+		frames.push(frame);
+	}
+	return { frames, end };
+};
+const endOf = (m: LeadInMotion | undefined) => m?.moves.at(-1)?.t ?? 0;
+
+// How long a bar takes to go, ms.
+export const leadInBarOutMs = (style: LeadInBarStyle) =>
+	Math.max(endOf(style.out), ...style.pieces.map((p) => endOf(p.out)));
+
+export const LeadInBar = ({
+	style,
+	teams,
+	title,
+	site,
+	starters,
+	state,
+}: {
+	style: LeadInBarStyle;
+	// Road first; a side's starters bar: that side's team as both.
+	teams: [LeadInTeam | undefined, LeadInTeam | undefined];
+	title?: string;
+	site?: LeadInSite;
+	starters?: LeadInStarter[];
+	state: BarState;
+}) => {
+	const W = style.width;
+	const H = style.height;
+	const screen = useScreenPicture();
+	// (The picture's width, for room for the Skip button.)
+	const wrap = useRef<HTMLDivElement>(null);
+	const [picture, setPicture] = useState(0);
+	useLayoutEffect(() => {
+		const el = wrap.current;
+		if (!el) {
+			return;
+		}
+		setPicture(el.clientWidth);
+		if (typeof ResizeObserver === "undefined") {
+			return;
+		}
+		const observer = new ResizeObserver(([entry]) => {
+			if (entry) {
+				setPicture(entry.contentRect.width);
+			}
+		});
+		observer.observe(el);
+		return () => {
+			observer.disconnect();
+		};
+	}, []);
+
+	// Its fonts in, then its words fitted (again).
+	const [fontsIn, setFontsIn] = useState(0);
+	useEffect(() => {
+		let live = true;
+		void addFonts(style.fonts).then(() => {
+			if (live) {
+				setFontsIn((n) => n + 1);
+			}
+		});
+		return () => {
+			live = false;
+		};
+	}, [style.fonts]);
+
+	const bar = useRef<HTMLDivElement>(null);
+	const stage = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		const st = stage.current;
+		const box = bar.current;
+		if (!st || !box) {
+			return;
+		}
+		st.style.transform = `scale(${box.clientWidth / W})`;
+		const fit = () => {
+			const words = [...st.querySelectorAll<HTMLElement>("[data-room]")];
+			const together = new Map<string, HTMLElement[]>();
+			for (const el of words) {
+				// (A rank before the words isn't fitted with them: their room
+				// is what it leaves.)
+				el.style.margin = "";
+				const rank = el.previousElementSibling as HTMLElement | null;
+				fitText(
+					el,
+					rank
+						? Number(el.dataset.room) -
+								rank.offsetWidth -
+								(Number.parseFloat(getComputedStyle(rank).marginRight) || 0)
+						: undefined,
+				);
+				const with_ = el.dataset.together;
+				if (with_ !== undefined) {
+					together.set(with_, [...(together.get(with_) ?? []), el]);
+				}
+			}
+			for (const els of together.values()) {
+				fitTogether(els);
+			}
+			// (Squeezed words, right up to the rank before them.)
+			for (const el of words) {
+				const by = Number.parseFloat(el.style.scale) || 1;
+				if (by < 1 && el.previousElementSibling) {
+					const cut = `${-(1 - by) * el.offsetWidth}px`;
+					if (el.dataset.origin === "right") {
+						el.style.marginLeft = cut;
+					} else {
+						el.style.marginRight = cut;
+					}
+				}
+			}
+		};
+		// (Words are measured as drawn: never while they're moving.)
+		const moving =
+			st
+				.getAnimations?.({ subtree: true })
+				.filter((a) => a.playState === "running") ?? [];
+		if (moving.length === 0) {
+			fit();
+			return;
+		}
+		let live = true;
+		void Promise.allSettled(moving.map((a) => a.finished)).then(() => {
+			if (live) {
+				fit();
+			}
+		});
+		return () => {
+			live = false;
+		};
+	});
+
+	// Coming in, going out: every piece's moves, and the bar's.
+	useLayoutEffect(() => {
+		const st = stage.current;
+		const box = bar.current;
+		if (!st || !box || state === "hidden") {
+			return;
+		}
+		const running: Animation[] = [];
+		const play = (el: Element | null, m: LeadInMotion | undefined) => {
+			if (!el || !m || typeof (el as HTMLElement).animate !== "function") {
+				return;
+			}
+			const { frames, end } = framesOf(m);
+			if (m.origin) {
+				(el as HTMLElement).style.transformOrigin = m.origin;
+			}
+			running.push(
+				(el as HTMLElement).animate(frames, {
+					duration: Math.max(1, end),
+					fill: "both",
+				}),
+			);
+		};
+		const pieces = [...st.children] as HTMLElement[];
+		for (const [i, p] of style.pieces.entries()) {
+			const m = state === "in" ? p.in : p.out;
+			const el = pieces[i];
+			play(m?.inside ? (el?.firstElementChild ?? null) : (el ?? null), m);
+		}
+		if (state === "out") {
+			play(box, style.out);
+		}
+		return () => {
+			// (Going out from where coming in left it.)
+			if (state === "in") {
+				for (const a of running) {
+					a.commitStyles?.();
+					a.cancel();
+				}
+			}
+		};
+	}, [state, style]);
+
+	const teamOf = (p: LeadInBarPiece) =>
+		p.side === "home" ? teams[1] : p.side === "away" ? teams[0] : undefined;
+	const teamColor = (side: "away" | "home", which: string) => {
+		const t = side === "away" ? teams[0] : teams[1];
+		const own =
+			t?.abbrev !== undefined &&
+			style.teamColors &&
+			Object.hasOwn(style.teamColors, t.abbrev)
+				? style.teamColors[t.abbrev]
+				: undefined;
+		const i = which === "Ink" ? 0 : Number(which);
+		const c = own?.[i] ?? t?.colors?.[i];
+		if (which === "Ink") {
+			return c && lightness(c) > 0.62 ? "#111111" : "#ffffff";
+		}
+		return c;
+	};
+	const color = (c: string | undefined) =>
+		c?.replace(
+			TEAM_COLOR,
+			(_, side: "away" | "home", which: string) =>
+				teamColor(side, which) ?? "transparent",
+		);
+	const justify = (p: LeadInBarPiece) =>
+		p.align === "right"
+			? "flex-end"
+			: p.align === "center"
+				? "center"
+				: "flex-start";
+
+	const words = (p: LeadInBarPiece): ReactNode => {
+		const t = teamOf(p);
+		const man = p.slot === undefined ? undefined : starters?.[p.slot];
+		const ctx = { title, site, man };
+		const [head, tail] = tidy(fill(p.text ?? "", t, ctx)).split("|", 2) as [
+			string,
+			string | undefined,
+		];
+		// ({poll}: a Top 25 rank, at `sub` size, `subGap` after it - gone
+		// with none. {pollRoom}: the room it takes, kept clear - a record
+		// lined up under the name, not the rank.)
+		const part = (s: string): ReactNode => {
+			const m = /{poll(Room)?}/.exec(s);
+			if (!m) {
+				return s;
+			}
+			const before = s.slice(0, m.index).trim();
+			const after = s.slice(m.index + m[0].length).trim();
+			if (t?.rank === undefined) {
+				return [before, after].filter(Boolean).join(" ");
+			}
+			const gap = p.subGap !== undefined;
+			return (
+				<>
+					{before ? `${before} ` : ""}
+					<span
+						style={{
+							fontFamily: p.subFont ? family(p.subFont) : undefined,
+							fontSize:
+								p.sub === undefined ? undefined : `${p.sub / (p.size ?? 16)}em`,
+							fontWeight: p.subWeight,
+							position: p.subRaise === undefined ? undefined : "relative",
+							top:
+								p.subRaise === undefined
+									? undefined
+									: `-${p.subRaise / (p.sub ?? p.size ?? 16)}em`,
+							marginRight: gap
+								? `${p.subGap! / (p.sub ?? p.size ?? 16)}em`
+								: undefined,
+							visibility: m[1] ? "hidden" : undefined,
+						}}
+					>
+						{t.rank}
+					</span>
+					{after ? `${gap ? "" : " "}${after}` : ""}
+				</>
+			);
+		};
+		const main = part(head);
+		const rest = tail === undefined ? undefined : part(tail);
+		if (rest === undefined || rest === "") {
+			return main;
+		}
+		return (
+			<>
+				{main}
+				{main !== "" ? " " : ""}
+				<span
+					style={{
+						fontFamily: family(p.subFont),
+						color: color(p.subColor),
+						fontSize:
+							p.sub === undefined || /{poll/.test(p.text ?? "")
+								? undefined
+								: `${p.sub / (p.size ?? 16)}em`,
+					}}
+				>
+					{rest}
+				</span>
+			</>
+		);
+	};
+
+	const piece = (p: LeadInBarPiece, i: number) => {
+		const pad = p.pad ?? [0, 0];
+		const box: CSSProperties = {
+			position: "absolute",
+			left: p.x,
+			top: p.y,
+			width: p.w,
+			height: p.h,
+			display: "flex",
+			alignItems: "center",
+			justifyContent: justify(p),
+			paddingLeft: pad[0],
+			paddingRight: pad[1],
+			boxSizing: "border-box",
+			overflow: "hidden",
+			whiteSpace: "nowrap",
+			background: p.hug ? undefined : color(p.background),
+			color: color(p.color),
+			fontFamily: family(p.font),
+			fontSize: p.size,
+			fontWeight: p.weight,
+			fontStyle: p.italic ? "italic" : undefined,
+			letterSpacing: p.spacing,
+			textTransform: p.upper ? "uppercase" : undefined,
+			textShadow: color(p.shadow),
+			borderRadius: p.hug ? undefined : p.radius,
+			border: p.hug ? undefined : color(p.border),
+			clipPath: p.clip,
+			mixBlendMode: p.blend as CSSProperties["mixBlendMode"],
+			opacity: p.opacity,
+			lineHeight: 1,
+		};
+		// (What moves inside its box, `inside`: all of what's in it.)
+		const inner: CSSProperties = {
+			display: "flex",
+			alignItems: "center",
+			justifyContent: justify(p),
+			width: "100%",
+			height: "100%",
+			flex: "none",
+			transform: p.flip ? "scaleY(-1)" : undefined,
+			filter: p.blur ? `blur(${p.blur}px)` : undefined,
+		};
+		// (A box that moves inside itself: its color on what moves.)
+		const within =
+			p.show === "box" && (p.in?.inside === true || p.out?.inside === true);
+		if (within) {
+			inner.background = box.background;
+			box.background = undefined;
+		}
+		let content: ReactNode = null;
+		if (p.show === "logo") {
+			const t = teamOf(p);
+			const src = t?.imgURL ?? t?.imgURLSmall;
+			content = src ? (
+				<img
+					src={src}
+					alt=""
+					style={{ width: "100%", height: "100%", objectFit: "contain" }}
+				/>
+			) : (
+				<span style={{ fontWeight: 800, fontSize: p.h * 0.4 }}>
+					{t?.abbrev ?? ""}
+				</span>
+			);
+		} else if (p.show === "image") {
+			content = p.image ? (
+				<img
+					src={p.image}
+					alt=""
+					style={{
+						width: "100%",
+						height: "100%",
+						objectFit: p.fit ?? "contain",
+					}}
+				/>
+			) : null;
+		} else if (p.show === "head") {
+			const man = p.slot === undefined ? undefined : starters?.[p.slot];
+			content = !man ? null : man.head ? (
+				<img
+					src={man.head}
+					alt=""
+					style={{
+						width: "100%",
+						height: "100%",
+						objectFit: "contain",
+						objectPosition: "50% 100%",
+					}}
+				/>
+			) : (
+				<div
+					style={{ width: p.w * 0.72, height: p.h * 1.08, alignSelf: "end" }}
+				>
+					<PlayerPicture
+						face={man.face}
+						imgURL={man.imgURL}
+						colors={man.colors ?? teamOf(p)?.colors}
+						jersey={man.jersey}
+					/>
+				</div>
+			);
+			inner.alignItems = "flex-end";
+		} else if (p.show === "text") {
+			// (A rank first: its own, its size as it is, however the words
+			// after it are fitted.)
+			const first = /^{poll(Room)?}/.exec(p.text ?? "");
+			const t = teamOf(p);
+			const rank =
+				first && t?.rank !== undefined ? (
+					<span
+						style={{
+							fontFamily: p.subFont ? family(p.subFont) : undefined,
+							fontSize:
+								p.sub === undefined ? undefined : `${p.sub / (p.size ?? 16)}em`,
+							fontWeight: p.subWeight,
+							position: p.subRaise === undefined ? undefined : "relative",
+							top:
+								p.subRaise === undefined
+									? undefined
+									: `-${p.subRaise / (p.sub ?? p.size ?? 16)}em`,
+							marginRight: `${(p.subGap ?? (p.sub ?? p.size ?? 16) * 0.28) / (p.sub ?? p.size ?? 16)}em`,
+							visibility: first[1] ? "hidden" : undefined,
+						}}
+					>
+						{t.rank}
+					</span>
+				) : null;
+			const said = words(
+				first ? { ...p, text: p.text!.slice(first[0].length) } : p,
+			);
+			const fitted =
+				said === "" ? null : (
+					<span
+						data-room={p.w - pad[0] - pad[1]}
+						data-fits={p.w - pad[0] - pad[1]}
+						data-most={p.squeeze}
+						data-together={p.together}
+						data-origin={
+							p.align === "right"
+								? "right"
+								: p.align === "center"
+									? "center"
+									: "left"
+						}
+					>
+						{said}
+					</span>
+				);
+			content =
+				rank === null ? (
+					p.hug && fitted ? (
+						// (`hug`: its background behind its writing only.)
+						<span
+							style={{
+								alignSelf: "stretch",
+								display: "flex",
+								alignItems: "center",
+								boxSizing: "border-box",
+								paddingLeft: p.hug[0],
+								paddingRight: p.hug[1],
+								background: color(p.background),
+								border: color(p.border),
+								borderRadius: p.radius,
+							}}
+						>
+							{fitted}
+						</span>
+					) : (
+						fitted
+					)
+				) : (
+					<span
+						style={{
+							display: "flex",
+							alignItems: "baseline",
+							whiteSpace: "nowrap",
+						}}
+					>
+						{rank}
+						{fitted}
+					</span>
+				);
+		}
+		return (
+			<div key={`${i}-${p.show}`} data-piece="" style={box}>
+				{content === null && !within ? null : (
+					<div style={inner}>{content}</div>
+				)}
+			</div>
+		);
+	};
+
+	const span = style.span ?? 0.6;
+	const least = Math.max(MIN_WIDTH, (MIN_HEIGHT * W) / H, span * MIN_PICTURE);
+	const share = Math.min(Math.max(0.96, span), Math.max(span, least / screen));
+	const place = style.place ?? "center";
+	// Up off the bottom as on TV - clear of the Skip button, if it would run
+	// into it.
+	let bottom = (style.bottom ?? 0.016) * picture;
+	if (picture > 0) {
+		const width = share * picture;
+		const right =
+			place === "center"
+				? (picture + width) / 2
+				: place === "left"
+					? picture * 0.016 + width
+					: picture * 0.984;
+		const skip = skipOf(picture);
+		if (right > skip.left - 4) {
+			bottom = Math.max(bottom, skip.top + picture * 0.008);
+		}
+	}
+	return (
+		<div
+			ref={wrap}
+			style={{
+				position: "absolute",
+				inset: 0,
+				pointerEvents: "none",
+				visibility: state === "hidden" ? "hidden" : "visible",
+			}}
+		>
+			<div
+				style={{
+					position: "absolute",
+					bottom,
+					width: `${share * 100}%`,
+					...(place === "center"
+						? { left: `${(1 - share) * 50}%` }
+						: place === "left"
+							? { left: "1.6%" }
+							: { right: "1.6%" }),
+				}}
+			>
+				<div
+					ref={bar}
+					style={{
+						position: "relative",
+						width: "100%",
+						aspectRatio: `${W} / ${H}`,
+						background: style.image
+							? `center / 100% 100% no-repeat url("${style.image.replaceAll('"', "%22")}")${style.background ? `, ${color(style.background)}` : ""}`
+							: color(style.background),
+						boxShadow: color(style.shadow),
+						fontFamily: family(style.font),
+						lineHeight: 1,
+					}}
+				>
+					<div
+						ref={stage}
+						data-stage=""
+						data-fonts={fontsIn}
+						style={{
+							position: "absolute",
+							left: 0,
+							top: 0,
+							width: W,
+							height: H,
+							transformOrigin: "0 0",
+						}}
+					>
+						{style.pieces.map(piece)}
+					</div>
+				</div>
+			</div>
+		</div>
+	);
+};

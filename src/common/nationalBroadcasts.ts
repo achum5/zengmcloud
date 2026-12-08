@@ -1,4 +1,5 @@
 import { parseScoreBug, scoreBugPictureIds } from "./scoreBug.ts";
+import { leadInPictureIds, parseLeadInBars } from "./leadInBar.ts";
 import type { NationalBroadcast, NationalSlate } from "./types.ts";
 import { addDays, daysBetween, nthWeekday } from "./calendarDates.ts";
 
@@ -44,6 +45,7 @@ export const parseNationalBroadcasts = (
 					"logo",
 					"logoDark",
 					"scoreBug",
+					"leadIn",
 				].includes(key)
 			) {
 				return `${label}: unknown field "${key}".`;
@@ -90,6 +92,11 @@ export const parseNationalBroadcasts = (
 		if (typeof bug === "string") {
 			return `${label}: ${bug}`;
 		}
+		const leadIn =
+			r.leadIn === undefined ? undefined : parseLeadInBars(r.leadIn);
+		if (typeof leadIn === "string") {
+			return `${label}: ${leadIn}`;
+		}
 		out.push({
 			network: r.network,
 			...(r.nights !== undefined ? { nights: r.nights as string[] } : {}),
@@ -102,6 +109,7 @@ export const parseNationalBroadcasts = (
 			...(r.logo !== undefined ? { logo: r.logo } : {}),
 			...(r.logoDark !== undefined ? { logoDark: r.logoDark } : {}),
 			scoreBug: bug,
+			...(leadIn !== undefined ? { leadIn } : {}),
 		});
 	}
 	return out;
@@ -119,6 +127,7 @@ export const networksIn = (networks: NationalBroadcast[], season: number) =>
 // The pictures a network keeps in the league: its bug's, and its logos.
 export const nationalPictureIds = (n: NationalBroadcast) => [
 	...scoreBugPictureIds(n.scoreBug),
+	...leadInPictureIds(n.leadIn),
 	...[n.logo, n.logoDark].flatMap((logo) =>
 		logo?.startsWith("pic:") ? [logo.slice(4)] : [],
 	),

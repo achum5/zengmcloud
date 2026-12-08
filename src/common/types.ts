@@ -4498,6 +4498,8 @@ export type NationalBroadcast = {
 	logo?: string;
 	logoDark?: string;
 	scoreBug: ScoreBugStyle;
+	// Its lead-in's own bars (a college network's, for now).
+	leadIn?: LeadInBars;
 };
 // THE NBA CALENDAR'S SPECIAL NIGHTS for national TV: opening night, Christmas,
 // MLK Day and Rivals Week (the Tuesday to Saturday after MLK Day).
@@ -4643,6 +4645,126 @@ export type ScoreBugPiece = {
 	low?: string;
 	lowBackground?: string;
 	lowAt?: number;
+};
+
+// A NETWORK'S LEAD-IN GRAPHICS (a file's, never the game's own - see
+// common/leadInBar.ts): the bars its broadcast puts up before the tip, each
+// drawn as a score bug is, its pieces in its own units. `matchup`, the two
+// teams over the first look at the building (`matchupTitled`, the same with
+// the game's own line over it - an event's name, a tournament's round); and
+// `starters`, a side's five, across the bottom.
+export type LeadInBars = {
+	matchup?: LeadInBarStyle;
+	matchupTitled?: LeadInBarStyle;
+	starters?: LeadInBarStyle;
+};
+// A move of a piece (or of the whole bar), at `t` ms after the bar starts
+// coming in - or going out: moved over (`x`, `y`, in the bar's units),
+// see-through (`opacity`, 0 to 1), bigger (`scale`, or `scaleX`/`scaleY`) -
+// on its way to the next move (`ease`, a CSS easing: "linear" unless said).
+// Before the first, as the first; after the last, as the last.
+export type LeadInMove = {
+	t: number;
+	x?: number;
+	y?: number;
+	opacity?: number;
+	scale?: number;
+	scaleX?: number;
+	scaleY?: number;
+	ease?: string;
+};
+export type LeadInMotion = {
+	moves: LeadInMove[];
+	// What it's made bigger round (CSS transform-origin: "0 50%", the left).
+	origin?: string;
+	// Its writing (its picture) moved within its box, cut off by it, not the
+	// box itself.
+	inside?: boolean;
+};
+export type LeadInBarStyle = {
+	width: number;
+	height: number;
+	// As a score bug's (see ScoreBugStyle).
+	span?: number;
+	place?: "center" | "left" | "right";
+	bottom?: number;
+	background?: string;
+	image?: string;
+	shadow?: string;
+	font?: string;
+	fonts?: { name: string; src: string }[];
+	teamColors?: Record<string, string[]>;
+	pieces: LeadInBarPiece[];
+	// How the whole bar goes, once its pieces' own `out` moves start.
+	out?: LeadInMotion;
+};
+// Its pieces: a box; a picture; a team's logo (`side`); words; one of the
+// starters' heads (`slot`, 0 to 4). In the starters bar both sides are the
+// team whose starters they are.
+export type LeadInBarPiece = {
+	show: "box" | "image" | "logo" | "text" | "head";
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	// Whose: for a logo, and for a team's words and colors in its writing
+	// ("away0" stays the away side's wherever it's written).
+	side?: "away" | "home";
+	// For a starter's words or head: which (0 to 4, as they're listed).
+	slot?: number;
+	// What it says, all as the score bug writes it (color, size in the bar's
+	// units, font, weight, align, upper, spacing, shadow, italic) - with
+	// {region} {name} {abbrev} the side's names, {poll} its Top 25 rank (at
+	// `sub` size and `subWeight`, raised `subRaise`; gone with no rank), {rec}
+	// its record, {conf} its conference; {title} the game's own line; {arena}
+	// {city} {state} where it's played; a starter's {first} {last} {number}
+	// {class} {height}. Anything after a "|" is written in `subFont` (and
+	// `subColor`), at `sub` size if given.
+	text?: string;
+	color?: string;
+	background?: string;
+	size?: number;
+	weight?: number;
+	font?: string;
+	align?: "left" | "center" | "right";
+	italic?: boolean;
+	upper?: boolean;
+	spacing?: number;
+	shadow?: string;
+	sub?: number;
+	subWeight?: number;
+	subRaise?: number;
+	subFont?: string;
+	subColor?: string;
+	// Room kept clear inside its box, before its writing [left, right] (its
+	// box still cutting off what moves in it).
+	pad?: [number, number];
+	// Its background, border and corners behind its writing only (the box's
+	// height), with this room [left, right] - a starter's number's tab, as
+	// wide as his number.
+	hug?: [number, number];
+	// After a {poll} rank, this much room (else a space) - and {pollRoom}
+	// keeps the same room clear, the rank unseen.
+	subGap?: number;
+	// Writing too long for its room is squeezed to no narrower than this
+	// (else 0.8), then made smaller as well; and writing with the same
+	// `together` (a matchup's two names) is all fitted as the tightest of it.
+	squeeze?: number;
+	together?: string;
+	// As a score bug piece's.
+	radius?: number | string;
+	opacity?: number;
+	border?: string;
+	clip?: string;
+	blend?: string;
+	image?: string;
+	fit?: "contain" | "cover" | "fill";
+	// Flipped upside down (a logo's reflection under it), blurred (px in the
+	// bar's units).
+	flip?: boolean;
+	blur?: number;
+	in?: LeadInMotion;
+	out?: LeadInMotion;
 };
 
 export type CourtDecalPlaced = {
@@ -5157,6 +5279,14 @@ export const realSchoolInfoSchema = z.object({
 				// schoolInfo.ts putSchoolLooks).
 				jerseySkins: realJerseySkinsSchema.exactOptional(),
 				court: realCourtSchema.exactOptional(),
+				// Its home building as broadcasts name it (School's venue).
+				venue: z
+					.object({
+						name: z.string(),
+						city: z.string().exactOptional(),
+						state: z.string().exactOptional(),
+					})
+					.exactOptional(),
 				// Its own building (see SchoolArena).
 				arena: z
 					.object({

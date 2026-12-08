@@ -4218,6 +4218,14 @@ const Court3D = ({
 			keys: [keyOf(0), keyOf(1)],
 			...(logo ? { leagueLogo: logo } : {}),
 			...(!college && leagueName ? { leagueName } : {}),
+			// (Its network's own bars, the file's - see LeadInBar.tsx.)
+			...(boxScore?.leadInBars
+				? {
+						bars: boxScore.leadInBars,
+						barTitle: boxScore.leadInTitle ?? "",
+						...(boxScore.leadIn?.site ? { site: boxScore.leadIn.site } : {}),
+					}
+				: {}),
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [showPlan, roster, away, home, leaders, facesVersion, headshots]);

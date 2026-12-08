@@ -1,0 +1,102 @@
+import { assert, describe, test } from "vitest";
+import { parseLeadInBars } from "./leadInBar.ts";
+import { parseNationalBroadcasts } from "./nationalBroadcasts.ts";
+
+// A network's lead-in bars as a file gives them: the matchup bar with a
+// title row, its names fitted together, the number tabs hugging their
+// figures, a box whose color slides in inside it.
+const bar = {
+	width: 2096,
+	height: 322,
+	span: 0.8,
+	bottom: 0.03,
+	fonts: [{ name: "Lead In Name", src: "https://example.com/name.woff2" }],
+	teamColors: { DUKE: ["#00539b"] },
+	pieces: [
+		{
+			show: "box",
+			x: 0,
+			y: 68,
+			w: 1048,
+			h: 254,
+			background: "away0",
+			in: {
+				moves: [
+					{ t: 0, x: -1048 },
+					{ t: 790, x: -1048, ease: "cubic-bezier(.35,.15,.55,1)" },
+					{ t: 1080, x: 0 },
+				],
+				inside: true,
+			},
+		},
+		{
+			show: "text",
+			x: 404,
+			y: 120,
+			w: 444,
+			h: 80,
+			side: "away",
+			text: "{poll} {region}",
+			squeeze: 0.65,
+			together: "names",
+		},
+		{
+			show: "text",
+			x: 568,
+			y: 210,
+			w: 140,
+			h: 36,
+			text: "{number}",
+			hug: [19, 19],
+			background: "#0b0c10",
+		},
+		{ show: "head", x: 520, y: 4, w: 382, h: 382, slot: 2 },
+	],
+};
+
+describe("parseLeadInBars", () => {
+	test("keeps a network's bars as they are", () => {
+		const bars = { matchupTitled: bar, matchup: { ...bar, height: 280 } };
+		assert.deepStrictEqual(parseLeadInBars(bars) as unknown, bars);
+	});
+
+	test("says what's wrong", () => {
+		const piece = (p: object) => ({
+			matchup: { ...bar, pieces: [{ ...bar.pieces[1], ...p }] },
+		});
+		for (const [raw, wrong] of [
+			[[], /should be an object/],
+			[{ opening: bar }, /unknown bar "opening"/],
+			[piece({ squeeze: "tight" }), /"squeeze" should be a number/],
+			[piece({ together: 2 }), /"together" should be text/],
+			[piece({ hug: [19] }), /"hug" should be two numbers/],
+			[piece({ slot: 1.5 }), /"slot"/],
+			[piece({ show: "video" }), /"show" should be one of/],
+			[
+				piece({ in: { moves: [{ t: 500 }, { t: 100 }] } }),
+				/"in": move 2 "t" should be ms/,
+			],
+		] as const) {
+			const out = parseLeadInBars(raw);
+			assert.isString(out);
+			assert.match(out as string, wrong);
+		}
+	});
+
+	test("comes in a network's file", () => {
+		const network = {
+			network: "SEC Network",
+			scoreBug: { width: 100, height: 20, pieces: [] },
+			leadIn: { matchup: bar },
+		};
+		const out = parseNationalBroadcasts([network]);
+		assert.notTypeOf(out, "string");
+		assert.deepStrictEqual((out as any)[0].leadIn, network.leadIn);
+		assert.match(
+			parseNationalBroadcasts([
+				{ ...network, leadIn: { matchup: { ...bar, width: 0 } } },
+			]) as string,
+			/"leadIn" matchup: "width"/,
+		);
+	});
+});

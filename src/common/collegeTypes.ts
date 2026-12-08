@@ -74,6 +74,10 @@ export type School = Omit<
 	// Its own building, from School Info (see SchoolArena): otherwise the
 	// game's neutral one its seats put it in.
 	arena?: SchoolArena;
+	// Its home floor's building as broadcasts name it, and the town they
+	// put it in ("Sandy & John Black Pavilion", "Oxford", "MS"), from School
+	// Info: a network's lead-in writes it (court3d/LeadInBar.tsx).
+	venue?: { name: string; city?: string; state?: string };
 	// Its logo (School Info's, schoolInfo.ts) in imgURL; the built-in letter
 	// mark if none (collegeLogo.ts).
 	// A school someone coaches: its recruiting this season (recruiting.ts),

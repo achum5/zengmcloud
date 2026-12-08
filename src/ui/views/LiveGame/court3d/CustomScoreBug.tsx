@@ -102,13 +102,13 @@ const ordinal = (period: string) => {
 const FONT = "system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
 // A font named on its own ("Gotham Bold" - one the bug brings, say) quoted,
 // falling back on the usual; a CSS list, as given.
-const family = (f: string | undefined) =>
+export const family = (f: string | undefined) =>
 	f === undefined || /["',]/.test(f) ? f : `"${f}", ${FONT}`;
 
 // The fonts bugs bring, added to the page once each - done when they're all
 // in (or given up on).
 const fontsAdded = new Map<string, Promise<void>>();
-const addFonts = (fonts: ScoreBugStyle["fonts"]) => {
+export const addFonts = (fonts: ScoreBugStyle["fonts"]) => {
 	const all: Promise<void>[] = [];
 	for (const { name, src } of fonts ?? []) {
 		const key = `${name}\n${src}`;

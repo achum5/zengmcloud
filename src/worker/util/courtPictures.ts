@@ -6,6 +6,7 @@ import type {
 	CourtStyle,
 	CourtVersionName,
 	JerseySkinIds,
+	LeadInBars,
 	LiveGamePlayByPlay,
 	NationalBroadcast,
 	ScoreBugStyle,
@@ -30,6 +31,7 @@ import {
 } from "../../common/scoreBug.ts";
 import { STADIUM_PICTURE_KEYS } from "../../common/stadiumLook.ts";
 import { nationalPictureIds } from "../../common/nationalBroadcasts.ts";
+import { mapLeadInURLs } from "../../common/leadInBar.ts";
 import type { CollegeNetwork } from "../../common/collegeNetworks.ts";
 import {
 	arenaAdPictureIds,
@@ -324,6 +326,24 @@ export const decalsForGame = async (game: {
 
 // The league's score bug with its uploaded pictures filled in, to draw - or
 // null for the default.
+// A network's lead-in bars (see LeadInBars) as resolveScoreBug has a bug:
+// their kept pictures and fonts as links.
+export const resolveLeadInBars = async (
+	bars: LeadInBars | undefined,
+): Promise<LeadInBars | undefined> =>
+	bars === undefined
+		? undefined
+		: mapLeadInURLs(bars, async (u) => {
+				if (!u.startsWith(PIC)) {
+					return u;
+				}
+				try {
+					return (await pictureById(u.slice(PIC.length)))?.url;
+				} catch {
+					return undefined;
+				}
+			});
+
 export const resolveScoreBug = async (
 	bug: ScoreBugStyle | null | undefined,
 ): Promise<ScoreBugStyle | null> => {
@@ -859,11 +879,18 @@ const keepNetworkPictures = async <T extends NationalBroadcast>(
 			const logo = n.logo === undefined ? undefined : await keep(n.logo);
 			const logoDark =
 				n.logoDark === undefined ? undefined : await keep(n.logoDark);
+			const leadIn =
+				n.leadIn === undefined
+					? undefined
+					: await mapLeadInURLs(n.leadIn, (url) =>
+							keep(url, url.startsWith("data:font/") ? FONT_TYPES : undefined),
+						);
 			networks.push({
 				...n,
 				...(logo !== undefined ? { logo } : {}),
 				...(logoDark !== undefined ? { logoDark } : {}),
 				scoreBug,
+				...(leadIn !== undefined ? { leadIn } : {}),
 			});
 		} catch (error) {
 			console.error(error);
