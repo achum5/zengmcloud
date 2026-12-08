@@ -15,15 +15,10 @@ import { type LegacySchoolSeason } from "../../common/collegeTypes.ts";
 import { resetCache, resetG } from "../../test/helpers.ts";
 import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";
-import { g } from "../util/index.ts";
+import { g, local } from "../util/index.ts";
 import { makeSchools } from "../core/collegeLevel/setup.ts";
 import { tickerItemsFor } from "../util/updateTickerItems.ts";
 import { PHASE } from "../../common/constants.ts";
-import {
-	clearCollegeNotes,
-	getCollegeGamesWithNotes,
-	getSchoolSeasonsWithNotes,
-} from "../core/collegeLevel/notes.ts";
 import { boxScore } from "./gameLog.ts";
 import notes from "./notes.ts";
 import api from "../api/index.ts";
@@ -31,6 +26,23 @@ import api from "../api/index.ts";
 // The pro setNote, which a school's season and a college game go through.
 const setCollegeNote = (info: any, editedNote: string) =>
 	api.main.setNote({ ...info, editedNote });
+
+// BBGM's own note reads, on the college side's selectors.
+const getCollegeGamesWithNotes = async () =>
+	(await idb.merged.games.getAll({ collegeNote: true })).sort(
+		(a, b) => a.gid - b.gid,
+	);
+const getSchoolSeasonsWithNotes = async () =>
+	(await idb.merged.teamSeasons.getAll({ note: true, college: true })).sort(
+		(a, b) => a.season - b.season || a.tid - b.tid,
+	);
+
+// The Notes page's Clear all on the college side (BBGM's clearNotes), and
+// its undo.
+const clearCollegeNotes = async (type: "game" | "teamSeason") => {
+	const key = await api.main.clearNotes({ type, college: true });
+	return () => local.undoLog.undo(key!);
+};
 
 // College stage 32: the college ticker on the college side of a pro league
 // running its college level, and notes on a school's season and on a college
@@ -234,9 +246,10 @@ test("notes on a college game: its box score, the Notes page, Clear all and its 
 		[GID + 1, GID + 2],
 	);
 
-	// The Notes page lists them with the pro games' (S0 beat S1 at home).
+	// The college side's Notes page lists them (S0 beat S1 at home), the pro
+	// side's doesn't.
 	const page: any = await notes.load({
-		inputs: { type: "game" },
+		inputs: { type: "game", college: true },
 		updateEvents: new Set(["firstRun"]),
 		prevInputs: undefined,
 	} as any);
@@ -248,6 +261,12 @@ test("notes on a college game: its box score, the Notes page, Clear all and its 
 		],
 	);
 	assert.strictEqual(page.games[0].home.tid, schoolTid(0));
+	const proPage: any = await notes.load({
+		inputs: { type: "game", college: false },
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+	} as any);
+	assert.lengthOf(proPage.games, 0);
 
 	// An empty note takes it off.
 	await setCollegeNote({ type: "game", gid: GID + 2 }, "");
@@ -266,7 +285,7 @@ test("notes on a college game: its box score, the Notes page, Clear all and its 
 	);
 });
 
-test("notes on a school's season: the Notes page lists them with the pro teams' seasons", async () => {
+test("notes on a school's season: the college side's Notes page lists them", async () => {
 	// Last season's, in the database only.
 	const old = {
 		...schoolSeason(4, (await idb.cache.schools.get(4))!.cid),
@@ -306,7 +325,7 @@ test("notes on a school's season: the Notes page lists them with the pro teams' 
 	);
 
 	const page: any = await notes.load({
-		inputs: { type: "teamSeason" },
+		inputs: { type: "teamSeason", college: true },
 		updateEvents: new Set(["firstRun"]),
 		prevInputs: undefined,
 	} as any);

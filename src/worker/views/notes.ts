@@ -1,7 +1,11 @@
 import { season, team } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
-import { type ByConf, type PlayerStatType } from "../../common/types.ts";
+import {
+	type ByConf,
+	type PlayerStatType,
+	type TeamSeason,
+} from "../../common/types.ts";
 import { defineView } from "../util/defineView.ts";
 import { getPlayoffsByConf } from "../core/season/getPlayoffsByConf.ts";
 import { processDraftPicks } from "./draftPicks.ts";
@@ -12,24 +16,49 @@ import { bySport } from "../../common/sportFunctions.ts";
 import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
 import type { NoteInfo } from "../../ui/views/Player/Note.tsx";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { sidOfTid } from "../../common/college.ts";
+import { isSchoolTid } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
+import type { School } from "../../common/collegeTypes.ts";
 import {
-	getCollegeGamesWithNotes,
-	getSchoolSeasonsWithNotes,
-} from "../core/collegeLevel/notes.ts";
-import { getSchools } from "../core/collegeLevel/read.ts";
-import { schoolRoundsWonText } from "../util/schoolRoundsWon.ts";
+	schoolRoundsWonPage,
+	schoolRoundsWonText,
+} from "../util/schoolRoundsWon.ts";
+
+// A team season's line on the page.
+const teamSeasonRow = (ts: TeamSeason) => ({
+	tid: ts.tid,
+	abbrev: ts.abbrev,
+	region: ts.region,
+	name: ts.name,
+	season: ts.season,
+	imgURL: ts.imgURL,
+	imgURLSmall: ts.imgURLSmall,
+	won: ts.won,
+	lost: ts.lost,
+	tied: ts.tied,
+	otl: ts.otl,
+	pts: team.evaluatePointsFormula(ts, {
+		season: ts.season,
+	}),
+	ptsPct: team.ptsPct(ts),
+	winp: helpers.calcWinp(ts),
+	note: ts.note,
+	playoffRoundsWon: ts.playoffRoundsWon,
+});
 
 const processInputs = (params: RouteParams<"notes">) => {
+	// The college side's notes: its players, school seasons and games (no
+	// draft picks there).
+	const college = params.level === "college" && !!g.get("collegeLevel");
 	const type: NoteInfo["type"] =
-		params.type === "draftPick" ||
 		params.type === "game" ||
 		params.type === "player" ||
-		params.type === "teamSeason"
+		params.type === "teamSeason" ||
+		(params.type === "draftPick" && !college)
 			? params.type
 			: "player";
 	return {
+		college,
 		type,
 	};
 };
@@ -37,11 +66,12 @@ const processInputs = (params: RouteParams<"notes">) => {
 export default defineView({
 	id: "notes",
 	processInputs,
-	load: async ({ inputs: { type }, updateEvents, prevInputs }) => {
+	load: async ({ inputs: { college, type }, updateEvents, prevInputs }) => {
 		if (
 			updateEvents.has("firstRun") ||
 			updateEvents.has("notes") ||
-			type !== prevInputs?.type
+			type !== prevInputs?.type ||
+			college !== prevInputs.college
 		) {
 			if (type === "draftPick") {
 				const draftPicksRaw = await idb.merged.draftPicks.getAll({
@@ -52,18 +82,19 @@ export default defineView({
 					await processDraftPicks(draftPicksRaw);
 
 				return {
+					college,
 					type,
 					draftPicks,
 					noGamesYet,
 					teamOvr,
 				};
 			} else if (type === "game") {
-				// (College games' notes after the pro ones: their box scores,
-				// saved as pro games.)
-				const gamesRaw = [
-					...(await idb.merged.games.getAll({ note: true })),
-					...(g.get("collegeLevel") ? await getCollegeGamesWithNotes() : []),
-				];
+				// (A college game is a pro game, of school tids.)
+				const gamesRaw = (
+					await idb.merged.games.getAll(
+						college ? { collegeNote: true } : { note: true },
+					)
+				).sort((a, b) => a.gid - b.gid);
 
 				const teamInfoCache: Record<string, { abbrev: string } | undefined> =
 					{};
@@ -104,6 +135,7 @@ export default defineView({
 				}
 
 				return {
+					college,
 					type,
 					games,
 				};
@@ -118,12 +150,17 @@ export default defineView({
 					hockey: "totals",
 				});
 
-				const { players, stats } = await formatPlayersWatchList(playersRaw, {
-					playoffs,
-					statType,
-				});
+				const { players, stats } = await formatPlayersWatchList(
+					playersRaw,
+					{
+						playoffs,
+						statType,
+					},
+					college ? "college" : "pro",
+				);
 
 				return {
+					college,
 					type,
 					players,
 					playoffs,
@@ -131,7 +168,10 @@ export default defineView({
 					stats,
 				};
 			} else if (type === "teamSeason") {
-				const teamSeasons = await idb.merged.teamSeasons.getAll({ note: true });
+				// (A school's season is a team season, of its school tid.)
+				const teamSeasons = (
+					await idb.merged.teamSeasons.getAll({ note: true, college })
+				).sort((a, b) => a.season - b.season || a.tid - b.tid);
 
 				const pointsFormula = g.get("pointsFormula");
 				const usePts = pointsFormula !== "";
@@ -140,6 +180,25 @@ export default defineView({
 
 				const teams = [];
 				for (const ts of teamSeasons) {
+					if (isSchoolTid(ts.tid)) {
+						// A school's postseason, in its tournaments' words, and its
+						// logo from its row when the season has none.
+						const school = (await idb.cache.teams.get(ts.tid)) as
+							| School
+							| undefined;
+						teams.push({
+							...teamSeasonRow(ts),
+							imgURL: ts.imgURL ?? (school ? schoolLogo(school) : undefined),
+							roundsWonText: helpers.upperCaseFirstLetter(
+								schoolRoundsWonText(ts as any),
+							),
+							// (Its conference's standings, or the tournament it played.)
+							cid: ts.cid,
+							roundsWonPage: schoolRoundsWonPage(ts as any),
+						});
+						continue;
+					}
+
 					let playoffsByConf = playoffsByConfBySeason.get(ts.season);
 					if (playoffsByConf === undefined) {
 						playoffsByConf = await getPlayoffsByConf(ts.season);
@@ -152,24 +211,7 @@ export default defineView({
 					).length;
 
 					teams.push({
-						tid: ts.tid,
-						abbrev: ts.abbrev,
-						region: ts.region,
-						name: ts.name,
-						season: ts.season,
-						imgURL: ts.imgURL,
-						imgURLSmall: ts.imgURLSmall,
-						won: ts.won,
-						lost: ts.lost,
-						tied: ts.tied,
-						otl: ts.otl,
-						pts: team.evaluatePointsFormula(ts, {
-							season: ts.season,
-						}),
-						ptsPct: team.ptsPct(ts),
-						winp: helpers.calcWinp(ts),
-						note: ts.note,
-						playoffRoundsWon: ts.playoffRoundsWon,
+						...teamSeasonRow(ts),
 						roundsWonText: helpers.upperCaseFirstLetter(
 							helpers.roundsWonText({
 								playoffRoundsWon: ts.playoffRoundsWon,
@@ -181,36 +223,8 @@ export default defineView({
 					});
 				}
 
-				// Schools' seasons (their roster pages), after the pro teams'.
-				if (g.get("collegeLevel")) {
-					const schools = await getSchools();
-					for (const ss of await getSchoolSeasonsWithNotes()) {
-						const school = schools.get(sidOfTid(ss.tid));
-						teams.push({
-							tid: ss.tid,
-							abbrev: ss.abbrev,
-							region: ss.region,
-							name: ss.name,
-							season: ss.season,
-							imgURL: ss.imgURL ?? (school ? schoolLogo(school) : undefined),
-							imgURLSmall: ss.imgURLSmall,
-							won: ss.won,
-							lost: ss.lost,
-							tied: 0,
-							otl: 0,
-							pts: 0,
-							ptsPct: 0,
-							winp: helpers.calcWinp({ won: ss.won, lost: ss.lost }),
-							note: ss.note,
-							playoffRoundsWon: ss.playoffRoundsWon,
-							roundsWonText: helpers.upperCaseFirstLetter(
-								schoolRoundsWonText(ss),
-							),
-						});
-					}
-				}
-
 				return {
+					college,
 					teams,
 					ties: season.hasTies(Infinity),
 					type,

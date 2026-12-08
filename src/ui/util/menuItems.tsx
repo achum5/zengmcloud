@@ -369,6 +369,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["notes"],
+				collegePath: ["notes", "player", "college"],
 				text: "Notes",
 			},
 		],
