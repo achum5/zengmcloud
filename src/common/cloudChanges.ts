@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1230,
+		date: "2026-12-08",
+		text: "3D games: the opening of the pregame show plays smoothly on phones. The arena now gets ready behind it once both teams' logos are up, instead of freezing the balls as they fly in, and the starters' pictures no longer cause a hitch partway through the show.",
+	},
+	{
 		n: 1229,
 		date: "2026-12-08",
 		text: "College in shared leagues: when someone else is in charge of simming, you can still watch or sim tonight's game of the school you coach or follow from the college Daily Schedule, the same way you can your own team's game in the pros. Just that game is played; the rest of its night goes with the day.",
