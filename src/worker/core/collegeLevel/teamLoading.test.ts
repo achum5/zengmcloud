@@ -249,8 +249,8 @@ test("rosters are kept within the college limits before a game: walk-ons to 13, 
 		assert.strictEqual(p.school?.sid, 1);
 		assert.strictEqual(p.school?.year0, SEASON);
 	}
-	assert.strictEqual(loaded.get(0).player.length, 15);
-	assert.strictEqual(loaded.get(1).player.length, 13);
+	assert.strictEqual((loaded.get(0) as any).player.length, 15);
+	assert.strictEqual((loaded.get(1) as any).player.length, 13);
 });
 
 test("a computer school's roster is sorted before a regular season game, not in its postseason", async () => {

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1231,
+		date: "2026-12-08",
+		text: "College games now get their schools ready the same way the pros' games get teams ready. If you coach a school, its Roster page has Play Through Injuries like a pro team's (Regular Season and Postseason) and its games follow it. Computer schools play through minor injuries in the conference tournaments, the NCAA and the NIT, as CPU teams do in the playoffs. A school with more than 15 players lets the least valuable go before its next game, and one with fewer than 13 adds walk-ons.",
+	},
+	{
 		n: 1230,
 		date: "2026-12-08",
 		text: "3D games: the opening of the pregame show plays smoothly on phones. The arena now gets ready behind it once both teams' logos are up, instead of freezing the balls as they fly in, and the starters' pictures no longer cause a hitch partway through the show.",
