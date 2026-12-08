@@ -333,6 +333,142 @@ const hasOffer = (rec: Recruit, sid: number, school: SchoolCtx | undefined) => {
 	return !c || c.offer !== undefined;
 };
 
+// --- Where he'll end up ----------------------------------------------------
+
+// Commitments on a board, by school (the step's commits in boardWeek).
+export const commitCounts = (players: Player[]) => {
+	const commits = new Map<number, number>();
+	for (const p of players) {
+		const sid = p.recruit?.committed;
+		if (sid !== undefined) {
+			commits.set(sid, (commits.get(sid) ?? 0) + 1);
+		}
+	}
+	return commits;
+};
+
+// Schools that can still take him: a scholarship left after the commits it
+// has (his own commitment not counted), as boardWeek lets a kid commit.
+export const takersOf = (
+	rec: Recruit,
+	suitors: RecruitSuitor[],
+	ctxs: Map<number, SchoolCtx>,
+	commits: Map<number, number>,
+) => {
+	const taken = (sid: number) =>
+		(commits.get(sid) ?? 0) - (rec.committed === sid ? 1 : 0);
+	return new Set(
+		suitors
+			.filter((x) => taken(x.sid) < (ctxs.get(x.sid)?.open ?? 0))
+			.map((x) => x.sid),
+	);
+};
+
+// His odds of picking among schools, from how far ahead of the rest each
+// one's interest is (a school 8 ahead, the lead he commits on, is about 7
+// in 8).
+const ODDS_SPREAD = 4;
+const softOdds = (rows: { sid: number; interest: number }[]) => {
+	const odds = new Map<number, number>();
+	const top = Math.max(...rows.map((x) => x.interest));
+	const w = rows.map((x) => Math.exp((x.interest - top) / ODDS_SPREAD));
+	const sum = w.reduce((a, b) => a + b, 0);
+	rows.forEach((x, i) => odds.set(x.sid, sum > 0 ? w[i]! / sum : 0));
+	return odds;
+};
+
+// His chance of ending up at each school after him, by the rules boardWeek
+// holds him to. Not committed yet: he picks among the schools with a
+// scholarship left for him, by how far ahead each is (one with none can't
+// land him). Committed: he stays unless a school with an offer and a
+// scholarship left gets FLIP_MARGIN ahead, which flips him FLIP_CHANCE a
+// week till the board's last week, so his school's odds are his chance
+// nobody gets there (2026-12-08: a 5-star committed to Villanova showed 1%,
+// UCLA 53% and Arizona 45%, both out of scholarships). Interest as things
+// stand unless interestAt says otherwise (Shot: a coach's work to come).
+export const landingOdds = ({
+	rec,
+	suitors = rec.suitors,
+	week,
+	lastWeek,
+	stepWeeks = 1,
+	ctxs,
+	commits,
+	interestAt = (r, x, w) => interestIn(r, x, w, ctxs.get(x.sid)),
+}: {
+	rec: Recruit;
+	suitors?: RecruitSuitor[];
+	// The board's week now (last one played), its last, and the weeks a
+	// step of it plays (portal rounds are several).
+	week: number;
+	lastWeek: number;
+	stepWeeks?: number;
+	ctxs: Map<number, SchoolCtx>;
+	commits: Map<number, number>;
+	interestAt?: (rec: Recruit, suitor: RecruitSuitor, week: number) => number;
+}): Map<number, number> => {
+	const odds = new Map<number, number>(suitors.map((x) => [x.sid, 0]));
+	if (suitors.length === 0) {
+		return odds;
+	}
+	const can = takersOf(rec, suitors, ctxs, commits);
+	if (
+		rec.committed === undefined ||
+		!suitors.some((x) => x.sid === rec.committed)
+	) {
+		// (Nobody has one: whoever has room once the class has signed,
+		// signLeftovers, the schools he likes best first.)
+		const rows = suitors
+			.filter((x) => can.size === 0 || can.has(x.sid))
+			.map((x) => ({ sid: x.sid, interest: interestAt(rec, x, week) }));
+		for (const [sid, pct] of softOdds(rows)) {
+			odds.set(sid, pct);
+		}
+		return odds;
+	}
+
+	// Committed: a step at a time, where he could be committed by then.
+	const flip = 1 - (1 - FLIP_CHANCE) ** stepWeeks;
+	let at = new Map([[rec.committed, 1]]);
+	for (let w = week + stepWeeks; w <= lastWeek; w += stepWeeks) {
+		const next = new Map<number, number>();
+		const add = (sid: number, x: number) =>
+			next.set(sid, (next.get(sid) ?? 0) + x);
+		for (const [now, chance] of at) {
+			const r = now === rec.committed ? rec : { ...rec, committed: now };
+			const mine = interestAt(
+				r,
+				suitors.find((x) => x.sid === now)!,
+				w,
+			);
+			let best: { sid: number; interest: number } | undefined;
+			for (const x of suitors) {
+				if (
+					x.sid !== now &&
+					can.has(x.sid) &&
+					hasOffer(r, x.sid, ctxs.get(x.sid))
+				) {
+					const interest = interestAt(r, x, w);
+					if (!best || interest > best.interest) {
+						best = { sid: x.sid, interest };
+					}
+				}
+			}
+			if (best && best.interest >= mine + FLIP_MARGIN) {
+				add(best.sid, chance * flip);
+				add(now, chance * (1 - flip));
+			} else {
+				add(now, chance);
+			}
+		}
+		at = next;
+	}
+	for (const [sid, chance] of at) {
+		odds.set(sid, chance);
+	}
+	return odds;
+};
+
 // Offseason (the transfer portal, portal.ts): rosters as they stand for
 // next season, the players leaving already gone.
 export const loadSchoolCtxs = async (offseason = false) => {
@@ -677,23 +813,26 @@ export const startRecruitingClass = async () => {
 const label = (p: Player) =>
 	`${p.firstName} ${p.lastName} (${p.recruit?.stars ?? 0}★ ${last(p.ratings).pos})`;
 
+// A school's place among those after him, as his odds order them (the
+// recruiting board): the schools that can still take him first, then by
+// interest.
 const rankAt = (
 	rec: Recruit,
 	sid: number,
 	week: number,
 	ctxs: Map<number, SchoolCtx>,
+	commits: Map<number, number>,
 ) => {
 	const mine = rec.suitors.find((x) => x.sid === sid);
 	if (!mine) {
 		return undefined;
 	}
-	const own = interestIn(rec, mine, week, ctxs.get(sid));
-	return (
-		1 +
-		rec.suitors.filter(
-			(x) => x.sid !== sid && interestIn(rec, x, week, ctxs.get(x.sid)) > own,
-		).length
-	);
+	const can = takersOf(rec, rec.suitors, ctxs, commits);
+	const key = (x: RecruitSuitor) =>
+		(can.size === 0 || can.has(x.sid) ? 1000 : 0) +
+		interestIn(rec, x, week, ctxs.get(x.sid));
+	const own = key(mine);
+	return 1 + rec.suitors.filter((x) => x.sid !== sid && key(x) > own).length;
 };
 
 const ordinal = (n: number) =>
@@ -760,13 +899,7 @@ export const boardWeek = async (board: Board) => {
 		lines.set(sid, list);
 	};
 
-	const commits = new Map<number, number>();
-	for (const p of recruits) {
-		const sid = p.recruit!.committed;
-		if (sid !== undefined) {
-			commits.set(sid, (commits.get(sid) ?? 0) + 1);
-		}
-	}
+	const commits = commitCounts(recruits);
 
 	// Coached schools' standing with their targets before this week.
 	const coachedSchools = schools.filter(
@@ -779,7 +912,7 @@ export const boardWeek = async (board: Board) => {
 			if (p) {
 				rankBefore.set(
 					`${s.sid}-${t.pid}`,
-					rankAt(p.recruit!, s.sid, week - weeks, ctxs),
+					rankAt(p.recruit!, s.sid, week - weeks, ctxs, commits),
 				);
 			}
 		}
@@ -932,7 +1065,7 @@ export const boardWeek = async (board: Board) => {
 				continue;
 			}
 			const before = rankBefore.get(`${s.sid}-${t.pid}`);
-			const after = rankAt(p.recruit!, s.sid, week, ctxs);
+			const after = rankAt(p.recruit!, s.sid, week, ctxs, commits);
 			if (before === undefined || after === undefined || before === after) {
 				continue;
 			}

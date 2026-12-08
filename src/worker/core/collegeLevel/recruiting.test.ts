@@ -13,6 +13,7 @@ import {
 	getRecruits,
 	interestIn,
 	interestParts,
+	landingOdds,
 	LAST_WEEK,
 	loadSchoolCtxs,
 	recruitingTick,
@@ -22,9 +23,11 @@ import {
 	signingDay,
 	signLeftovers,
 	startRecruitingClass,
+	type SchoolCtx,
 } from "./recruiting.ts";
 import { classSizeFor, genRosters, makeSchools, ROSTER_SIZE } from "./setup.ts";
 import type { Player } from "../../../common/types.ts";
+import type { Recruit } from "../../../common/collegeTypes.ts";
 import { collegeLevelPlayers } from "./players.ts";
 
 // A high school class recruited over a season and signed: computer schools
@@ -267,4 +270,99 @@ test("College Difficulty scales a coach's work like BBGM's difficulty", () => {
 		assert.closeTo(collegeWork(), work, 1e-9);
 	}
 	g.setWithoutSavingToDB("collegeDifficulty", 0);
+});
+
+// Alex 2026-12-08: a 5-star committed to Villanova showed 1%, UCLA 53% and
+// Arizona 45%, both with every scholarship taken. The odds follow the rules
+// he goes by: a school out of scholarships can't land him, and a commit
+// stays unless a school that can take him gets far enough ahead to flip him.
+test("a commit's odds: his school's, unless a school that can take him gets far ahead", () => {
+	resetG();
+	g.setWithoutSavingToDB("collegeDifficulty", 0);
+	const ctx = (sid: number, open: number): SchoolCtx => ({
+		sid,
+		prestige: 50,
+		state: "KY",
+		facilities: 50,
+		winPct: 0.5,
+		returningOvrs: [],
+		open,
+		coached: false,
+		abbrev: `S${sid}`,
+		name: `S${sid}`,
+		region: `S${sid}`,
+	});
+	const rec: Recruit = {
+		season: SEASON,
+		rank: 3,
+		stars: 5,
+		wants: { prestige: 1, winning: 1, home: 1, playingTime: 1, nil: 1 },
+		ask: 100,
+		fuzz: 0,
+		ready: 2,
+		// Two schools far ahead of the one he's committed to.
+		suitors: [
+			{ sid: 1, fit: 60, rate: 1, visit: true },
+			{ sid: 2, fit: 58, rate: 1, visit: true },
+			{ sid: 3, fit: 35, rate: 1 },
+		],
+		committed: 3,
+	};
+	const odds = (open: Record<number, number>, commits: [number, number][]) =>
+		landingOdds({
+			rec,
+			week: 10,
+			lastWeek: LAST_WEEK,
+			ctxs: new Map(
+				Object.entries(open).map(([sid, n]) => [
+					Number(sid),
+					ctx(Number(sid), n),
+				]),
+			),
+			commits: new Map(commits),
+		});
+
+	// Both full: he's theirs only if he weren't committed.
+	const full = odds({ 1: 2, 2: 2, 3: 3 }, [
+		[1, 2],
+		[2, 2],
+		[3, 1],
+	]);
+	assert.strictEqual(full.get(3), 1);
+	assert.strictEqual(full.get(1), 0);
+	assert.strictEqual(full.get(2), 0);
+	// Uncommitted, the schools without a scholarship are out of it too.
+	const open = landingOdds({
+		rec: { ...rec, committed: undefined },
+		week: 10,
+		lastWeek: LAST_WEEK,
+		ctxs: new Map([1, 2, 3].map((sid) => [sid, ctx(sid, sid === 3 ? 3 : 2)])),
+		commits: new Map([
+			[1, 2],
+			[2, 2],
+		]),
+	});
+	assert.strictEqual(open.get(3), 1);
+
+	// A scholarship left at the leader, far enough ahead: he flips there
+	// FLIP_CHANCE (35%) a week he stays behind, so his school's odds are his
+	// chance of lasting the weeks left.
+	const flippable = odds({ 1: 3, 2: 2, 3: 3 }, [
+		[1, 2],
+		[2, 2],
+		[3, 1],
+	]);
+	const weeksLeft = LAST_WEEK - 10;
+	assert.closeTo(flippable.get(3)!, 0.65 ** weeksLeft, 1e-9);
+	assert.closeTo(flippable.get(1)!, 1 - 0.65 ** weeksLeft, 1e-9);
+	assert.strictEqual(flippable.get(2), 0);
+	// The last week played: nobody can flip him any more.
+	const done = landingOdds({
+		rec,
+		week: LAST_WEEK,
+		lastWeek: LAST_WEEK,
+		ctxs: new Map([1, 2, 3].map((sid) => [sid, ctx(sid, 3)])),
+		commits: new Map([[3, 1]]),
+	});
+	assert.strictEqual(done.get(3), 1);
 });

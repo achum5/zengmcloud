@@ -304,7 +304,12 @@ export const RecruitPanel = ({
 									<a href={rosterUrl(x)}>{x.name || x.abbrev}</a>
 									{recruit.committed?.tid === x.tid ? " (committed)" : null}
 								</td>
-								<td className="text-end">{x.pct < 1 ? "<1" : x.pct}%</td>
+								<td
+									className="text-end"
+									title={x.full ? "No scholarship left" : undefined}
+								>
+									{x.full ? 0 : x.pct < 1 ? "<1" : x.pct}%
+								</td>
 								<td>{x.visit ? "Yes" : null}</td>
 							</tr>
 						))}

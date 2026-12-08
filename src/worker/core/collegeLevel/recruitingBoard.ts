@@ -3,7 +3,9 @@ import { getCollegeLine } from "./read.ts";
 
 import {
 	RECRUIT_WANTS,
+	type Recruit,
 	type RecruitPriority,
+	type RecruitSuitor,
 	type RecruitWant,
 } from "../../../common/collegeTypes.ts";
 import { last } from "../../../common/utils.ts";
@@ -23,6 +25,7 @@ import { adMove } from "./athleticDirector.ts";
 import { draftProjections } from "./draftProjection.ts";
 import {
 	classNilBudget,
+	commitCounts,
 	EFFORT_PER_WEEK,
 	fitFor,
 	getRecruits,
@@ -30,6 +33,7 @@ import {
 	interestIn,
 	interestParts,
 	type InterestPart,
+	landingOdds,
 	LAST_WEEK,
 	loadSchoolCtxs,
 	MAX_EFFORT_PER_TARGET,
@@ -37,6 +41,7 @@ import {
 	nilPledged,
 	scoutProgress,
 	shownFuzz,
+	takersOf,
 	visitsUsed,
 	VISITS_PER_CLASS,
 } from "./recruiting.ts";
@@ -82,15 +87,6 @@ const PART_TEXT: Record<InterestPart, [string, string | undefined]> = {
 // Interest points per mood point.
 const MOOD_SCALE = 4;
 
-// His odds of picking a school, from how far ahead of the rest its
-// interest is (a school 8 ahead, the lead he commits on, is about 7 in 8).
-const ODDS_SPREAD = 4;
-const oddsOf = (mine: number, others: number[]) => {
-	const top = Math.max(mine, ...others);
-	const w = (x: number) => Math.exp((x - top) / ODDS_SPREAD);
-	return w(mine) / (w(mine) + others.reduce((sum, x) => sum + w(x), 0));
-};
-
 const CLASS_NEXT = ["", "Fr", "So", "Jr", "Sr"];
 
 // onlyPid: just that player's row (his player page), with the school's
@@ -134,7 +130,26 @@ export const recruitingBoard = async (onlyPid?: number) => {
 		(rs?.targets ?? []).map((t) => [t.pid, t.priority]),
 	);
 	const abbrevOf = (sid: number) => schoolInfoCache[sid]?.abbrev ?? "";
-	const wk = week ?? LAST_WEEK;
+	const lastWeek = portal ? PORTAL_LAST_WEEK : LAST_WEEK;
+	const wk = week ?? lastWeek;
+	// Where each will end up, by the rules he goes by (landingOdds).
+	const commits = commitCounts(recruitsRaw);
+	const oddsAt = (
+		rec: Recruit,
+		suitors: RecruitSuitor[],
+		atWeek = wk,
+		interestAt?: (r: Recruit, x: RecruitSuitor, w: number) => number,
+	) =>
+		landingOdds({
+			rec,
+			suitors,
+			week: atWeek,
+			lastWeek,
+			stepWeeks: portal ? WEEKS_PER_ROUND : 1,
+			ctxs,
+			commits,
+			interestAt,
+		});
 	const userTid = userSid === undefined ? -1 : schoolTid(userSid);
 
 	// Each one's projected draft year, when a mock has him.
@@ -157,17 +172,22 @@ export const recruitingBoard = async (onlyPid?: number) => {
 		const progress = scoutProgress(rec, userSid);
 		const fuzz = shownFuzz(rec, userSid);
 		const state = homeState(p.born.loc);
+		// Every school after him, likeliest first, with its odds of landing
+		// him.
+		const odds = oddsAt(rec, rec.suitors);
+		const takers = takersOf(rec, rec.suitors, ctxs, commits);
 		const standings = rec.suitors
 			.map((x) => {
 				const visitWeek = rec.coached?.[x.sid]?.visitWeek;
 				return {
 					sid: x.sid,
 					interest: interestIn(rec, x, wk, ctxs.get(x.sid)),
+					odds: odds.get(x.sid) ?? 0,
 					// Had him on an official visit.
 					visit: !!x.visit || (visitWeek !== undefined && visitWeek <= wk),
 				};
 			})
-			.sort((a, b) => b.interest - a.interest);
+			.sort((a, b) => b.odds - a.odds || b.interest - a.interest);
 		const mineIndex =
 			userSid === undefined
 				? -1
@@ -176,21 +196,12 @@ export const recruitingBoard = async (onlyPid?: number) => {
 			userSid === undefined
 				? undefined
 				: rec.suitors.find((x) => x.sid === userSid);
-		const others = standings
-			.filter((x) => x.sid !== userSid)
-			.map((x) => x.interest);
-		// Every school after him, with its odds of landing him.
-		const top = standings[0]?.interest ?? 0;
-		const weightSum = standings.reduce(
-			(sum, x) => sum + Math.exp((x.interest - top) / ODDS_SPREAD),
-			0,
-		);
 		const schools = standings.map((x) => ({
 			tid: schoolTid(x.sid),
 			abbrev: abbrevOf(x.sid),
-			pct: Math.round(
-				(100 * Math.exp((x.interest - top) / ODDS_SPREAD)) / weightSum,
-			),
+			pct: Math.round(100 * x.odds),
+			// Every scholarship taken: he can't sign there.
+			full: takers.size > 0 && !takers.has(x.sid),
 			name: `${schoolInfoCache[x.sid]?.region ?? ""} ${schoolInfoCache[x.sid]?.name ?? ""}`.trim(),
 			visit: x.visit,
 			you: x.sid === userSid,
@@ -207,45 +218,53 @@ export const recruitingBoard = async (onlyPid?: number) => {
 		let mood;
 		// Your shot at him: your odds when he decides if you go after him -
 		// at his priority on your list (High if he isn't on it), with your
-		// offer or one at his ask.
+		// offer or one at his ask - or, committed, of flipping (or keeping)
+		// him by the last week.
 		let shot: number | undefined;
-		if (ctx && userSid !== undefined && week !== undefined) {
+		// You among the schools after him (as one, if you aren't yet).
+		const meAsSuitor =
+			ctx && userSid !== undefined
+				? (mySuitor ?? {
+						sid: userSid,
+						fit: fitFor(rec.wants, state, ratings.ovr, ctx),
+						rate: 1,
+					})
+				: undefined;
+		const withMe =
+			meAsSuitor && !mySuitor ? [...rec.suitors, meAsSuitor] : rec.suitors;
+		if (ctx && userSid !== undefined && meAsSuitor && week !== undefined) {
 			const priority = priorityOf.get(p.pid);
 			const perWeek = Math.min(
 				MAX_EFFORT_PER_TARGET,
 				(EFFORT_PER_WEEK * (priority ?? 3)) /
 					Math.max(1, listShares + (priority === undefined ? 3 : 0)),
 			);
-			const decideWeek = Math.max(wk, rec.ready);
+			// Not committed: when he decides. Committed: till the last week,
+			// for the chance you flip him (or keep him).
+			const atWeek = rec.committed === undefined ? Math.max(wk, rec.ready) : wk;
 			const entry = c ?? { effort: 0, scout: 0 };
-			const recAt = {
-				...rec,
+			const planned = (r: Recruit, w: number): Recruit => ({
+				...r,
 				coached: {
-					...rec.coached,
+					...r.coached,
 					[userSid]: {
 						...entry,
-						effort: entry.effort + perWeek * (decideWeek - wk),
+						effort: entry.effort + perWeek * Math.max(0, w - wk),
 						offer: entry.offer ?? ask,
 					},
 				},
-			};
-			const suitor = mySuitor ?? {
-				sid: userSid,
-				fit: fitFor(rec.wants, state, ratings.ovr, ctx),
-				rate: 1,
-			};
-			shot = oddsOf(
-				interestIn(recAt, suitor, decideWeek, ctx),
-				rec.suitors
-					.filter((x) => x.sid !== userSid)
-					.map((x) => interestIn(rec, x, decideWeek, ctxs.get(x.sid))),
-			);
+			});
+			shot =
+				oddsAt(rec, withMe, atWeek, (r, x, w) =>
+					x.sid === userSid
+						? interestIn(planned(r, w), x, w, ctx)
+						: interestIn(r, x, w, ctxs.get(x.sid)),
+				).get(userSid) ?? 0;
 		}
 
 		let offerOdds: { nil: number; pct: number }[] = [];
 		if (ctx && userSid !== undefined) {
 			const parts = interestParts(rec, mySuitor, wk, ctx, ratings.ovr, state);
-			const mine = 40 + parts.reduce((sum, x) => sum + x.amount, 0);
 			const custom = [];
 			for (const part of parts) {
 				const amount = Math.round(part.amount / MOOD_SCALE);
@@ -269,7 +288,7 @@ export const recruitingBoard = async (onlyPid?: number) => {
 						relatives: 0,
 						custom,
 					},
-					probWilling: oddsOf(mine, others),
+					probWilling: oddsAt(rec, withMe).get(userSid) ?? 0,
 					traits: (["F", "L", "$", "W"] as MoodTrait[]).filter((trait) =>
 						topWants.some((key) => WANT_TRAITS[key] === trait),
 					),
@@ -293,7 +312,7 @@ export const recruitingBoard = async (onlyPid?: number) => {
 					return {
 						nil,
 						pct: Math.round(
-							oddsOf(interestIn(recAt, mySuitor, wk, ctx), others) * 100,
+							(oddsAt(recAt, rec.suitors).get(userSid) ?? 0) * 100,
 						),
 					};
 				});

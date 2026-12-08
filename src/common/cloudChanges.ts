@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1264,
+		date: "2026-12-08",
+		text: "College recruiting: a committed recruit's odds now match his commitment. His school shows his real chance of staying, 100% unless another school is far enough ahead to flip him before signing day, and a school with no scholarships left shows 0% (hover for why). Before, a recruit committed to one school could show 1% there and 89% at a school that had no room for him. The schools after him are listed most likely first.",
+	},
+	{
 		n: 1263,
 		date: "2026-12-08",
 		text: "College: Draft Scouting's future classes now show each prospect's ovr today with his projected ovr on draft day under it in parentheses, like \"36 (40)\", so a class compares with what a pro league lists for its prospects. The coming draft's class shows one number, since its draft is this season.",
