@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1298,
+		date: "2026-12-08",
+		text: "With college on, the high school players who won't make the pros now start a little worse (about 4 overall), so a pro league with college stays about as deep as plain BBGM: after ten seasons it has about as many 60+ players as one without college (it had over a third more). Stars are unchanged, big programs still beat small ones as often, and college game stats were retuned to stay matched to real D1 (points, shooting, threes, free throws, and top scorers' numbers).",
+	},
+	{
 		n: 1297,
 		date: "2026-12-08",
 		text: "The stats popup (the bar chart icon next to a player's name) now shows college players' real college stats instead of all zeros: this season's on school rosters and Player Stats, and his college numbers for draft prospects on Draft Scouting and the Draft page. A pro who went to college shows his college numbers when you're on the College side.",

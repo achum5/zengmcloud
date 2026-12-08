@@ -70,7 +70,7 @@ export type PlayedCollegeGame = {
 	playByPlay?: unknown[];
 };
 
-// College players' three-point composites sit about 0.24 below pros' all
+// College players' three-point composites sit about 0.24-0.28 below pros' all
 // the way up the spread (0.26 vs 0.50 at the median, 0.41 vs 0.64 at the
 // 90th percentile, top 9 of every roster), so the pro sim's cut-offs leave
 // most of them taking almost no threes. Deciding who shoots threes as if
@@ -78,7 +78,7 @@ export type PlayedCollegeGame = {
 // threePointTendencyFactor on top, sim.ts) gives the D1 mix: about 40% of
 // shots, shooters take most of theirs from three, bigs few, and nobody only
 // threes. Whether a three goes in still uses his own rating.
-export const COLLEGE_THREE_TENDENCY_SHIFT = 0.2;
+export const COLLEGE_THREE_TENDENCY_SHIFT = 0.245;
 
 // The NCAA shot clock (the pro one is 24).
 export const COLLEGE_SHOT_CLOCK = 30;
@@ -90,14 +90,17 @@ export const COLLEGE_TUNING: CollegeSimTuning = {
 	// under 35, 78% at 45-54, 81% at 55-59, 84% at 60-64: the pro line for
 	// good shooters, a floor under the weak ones (most college players' FT
 	// ratings are far below pros'). League-wide 72%, as D1.
-	ftFloor: [0.64, 0.3],
+	ftFloor: [0.65, 0.3],
 	// Free throws 15.6 -> 20.2 a team game (D1 20.5) without too many fouls.
-	shootingFoulFactor: 1.4,
+	shootingFoulFactor: 1.65,
 	// Pro composites run 0.2 higher than college ones at the median, so at
 	// the pro sim's powers the top man took far too many: rebounds p90 7.7
 	// and p10 1.3 a game (D1 6.3, 1.9), assists p90 4.8 (D1 3.5). Blocks
-	// were a little too even.
-	pickShift: { passing: 0.22, rebounding: 0.18, blocking: -0.04 },
+	// were a little too even. Usage: a school's pro prospect stands further
+	// above his teammates than a pro star above his (non-pros were made 4
+	// worse, 12-08), and took 20+ shots a game (scoring p99 23, max 32; D1
+	// 20, 26).
+	pickShift: { passing: 0.22, rebounding: 0.18, blocking: -0.04, usage: 0.03 },
 	// Starters 31 min at the 90th percentile, nobody past 35 (D1 32, 71 men
 	// past 35).
 	fatigueScale: 0.8,

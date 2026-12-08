@@ -161,9 +161,13 @@ export const PROS_PER_CLASS = () =>
 // players who won't make the pros are still clearly better than the rest,
 // and the programs that land them stay ahead (before 2026-12-04 everyone
 // above the middle was cut to the same 17, and talent by conference evened
-// out within four seasons).
+// out within four seasons). NON_PRO_MID was 16 until 2026-12-08: the
+// best of ~1,460 leavers a class after up to four seasons of development
+// filled the pros' second round, so a league with college had pros about
+// 4 ovr deeper than plain BBGM (60+ players ~90 vs ~63 after ten years);
+// Alex picked half a step down (college-pro talent check).
 const RAW_MID = 28;
-const NON_PRO_MID = 16;
+const NON_PRO_MID = 12;
 const NON_PRO_SLOPE = 0.5;
 // Below the top of the class (RAW_TOP, about the 85th percentile) a
 // non-pro falls away faster, NON_PRO_SLOPE_BELOW a point: the kids who end
@@ -172,21 +176,38 @@ const NON_PRO_SLOPE = 0.5;
 // mid-major about 90%, team strength spreads like real D1 (about 8 points a
 // game, 1 SD), and nothing changes for the players good enough to be drafted
 // (12-04: at 0.5 everywhere a power program beat a low-major ~75%).
+// Under KNEE the fall eases to BELOW_KNEE_SLOPE a point, so the bottom of a
+// class doesn't pile up on the ratings floor (0) with the lower mid; the
+// kids there play little at low-majors, so tiers stay as far apart.
 export const NON_PRO_TUNING = {
 	mid: NON_PRO_MID,
 	slope: NON_PRO_SLOPE,
 	rawTop: 34,
 	slopeBelow: 1.1,
+	knee: 4,
+	belowKneeSlope: 0.4,
 	walkOnBelowMid: 3,
 };
 
 const nonProOvr = (ovr: number, walkOn = false) => {
-	const { mid, slope, rawTop, slopeBelow, walkOnBelowMid } = NON_PRO_TUNING;
+	const {
+		mid,
+		slope,
+		rawTop,
+		slopeBelow,
+		knee,
+		belowKneeSlope,
+		walkOnBelowMid,
+	} = NON_PRO_TUNING;
 	const atTop = mid + slope * (rawTop - RAW_MID);
-	const target =
+	const steep =
 		ovr >= rawTop
 			? mid + slope * (ovr - RAW_MID)
 			: atTop - slopeBelow * (rawTop - ovr);
+	const target =
+		steep >= knee
+			? steep
+			: knee - ((knee - steep) * belowKneeSlope) / slopeBelow;
 	// Walk-ons: never better than the bottom quarter of a recruited class.
 	const walkOnMax = atTop - slopeBelow * (rawTop - RAW_MID) - walkOnBelowMid;
 	return walkOn ? Math.min(target, walkOnMax) : target;

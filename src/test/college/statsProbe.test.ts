@@ -3,14 +3,20 @@ import { makeSeededRandom } from "../../common/random.ts";
 import { idb } from "../../worker/db/index.ts";
 import { createLeague, runSeasons } from "./proCollegeRun.ts";
 import { COLLEGE_RULES } from "../../worker/core/collegeLevel/sim.ts";
-import { COLLEGE_TUNING } from "../../worker/core/collegeLevel/simGame.ts";
+import {
+	COLLEGE_SIM_OPTIONS,
+	COLLEGE_TUNING,
+} from "../../worker/core/collegeLevel/simGame.ts";
+import { NON_PRO_TUNING } from "../../worker/core/collegeLevel/setup.ts";
 import { getCollegeSeasonLines } from "../../worker/core/collegeLevel/read.ts";
 
 // College stats probe (the 12-08 audit against real D1): plays one season of
 // a random-players league with college on and writes every college player's
 // regular-season line, with his ratings, to COLLEGE_STATS_OUT as JSON.
 // COLLEGE_STATS_RULES / COLLEGE_STATS_TUNING (JSON) try other college rules
-// (sim.ts COLLEGE_RULES) or game sim tuning (simGame.ts COLLEGE_TUNING).
+// (sim.ts COLLEGE_RULES) or game sim tuning (simGame.ts COLLEGE_TUNING);
+// COLLEGE_STATS_SHIFT another three-point tendency shift, COLLEGE_STATS_NON_PRO
+// (JSON) other non-pro ratings (setup.ts NON_PRO_TUNING).
 // About 3 minutes. Skipped unless COLLEGE_STATS_OUT is set.
 
 const env = (globalThis as any).process?.env ?? {};
@@ -20,6 +26,12 @@ if (env.COLLEGE_STATS_RULES) {
 }
 if (env.COLLEGE_STATS_TUNING) {
 	Object.assign(COLLEGE_TUNING, JSON.parse(env.COLLEGE_STATS_TUNING));
+}
+if (env.COLLEGE_STATS_SHIFT) {
+	COLLEGE_SIM_OPTIONS.threePointTendencyShift = Number(env.COLLEGE_STATS_SHIFT);
+}
+if (env.COLLEGE_STATS_NON_PRO) {
+	Object.assign(NON_PRO_TUNING, JSON.parse(env.COLLEGE_STATS_NON_PRO));
 }
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
