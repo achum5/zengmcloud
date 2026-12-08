@@ -5,7 +5,10 @@ import {
 	putLegacySchoolSeason,
 } from "../../test/college/schoolSeasons.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
-import { putCollegeLine } from "../../test/college/collegeLines.ts";
+import {
+	madeUpAdvanced,
+	putCollegeLine,
+} from "../../test/college/collegeLines.ts";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { PLAYER } from "../../common/constants.ts";
 import { schoolTid } from "../../common/college.ts";
@@ -175,6 +178,7 @@ const addPlayer = async (
 	for (const key of COLLEGE_BOX_STATS) {
 		values[key] = (line[key] ?? 0) * gp;
 	}
+	Object.assign(values, madeUpAdvanced(values));
 	await putCollegeLine({ pid, sid, season: SEASON, values });
 	return p;
 };
@@ -246,12 +250,13 @@ test("awards: BBGM's set under college names, each conference's, and on the winn
 	assert.strictEqual(aa.numTeams, 3);
 	assert.strictEqual(aa.winner[0].length, 5);
 	assert.strictEqual(aa.winner[0][0].pid, 1);
-	assert.ok(!aa.winner.flat().some((p: any) => p.pid === 20));
+	// (Five games of 30 aren't a first team's season.)
+	assert.ok(!aa.winner[0].some((p: any) => p.pid === 20));
 	assert.strictEqual(awardOf(row, "ALC", 1).winner[0].length, 5);
 	assert.strictEqual(row.bestRecord, schoolTid(0));
 	assert.strictEqual(row.bestRecordConfs[1], schoolTid(2));
-	// Per game numbers to show.
-	assert.strictEqual(awardOf(row, "POY").winner[0].statOverrides.pts, 24);
+	// Voted by BBGM's formulas (defaultGameAttributes.ts).
+	assert.include(awardOf(row, "POY").formula, "ewa / 22");
 
 	const p1 = await idb.cache.players.get(1);
 	const types = p1!.awards.map((a: any) => a.type);

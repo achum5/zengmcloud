@@ -103,8 +103,7 @@ export type Store =
 	| "teamSeasons"
 	| "teamStats"
 	| "teams"
-	| "trade"
-	| "collegeFeats";
+	| "trade";
 export type Index =
 	| "draftPicksBySeason"
 	| "draftPicksByTid"
@@ -145,7 +144,6 @@ export const STORES: Store[] = [
 	"teamStats",
 	"teams",
 	"trade",
-	"collegeFeats",
 ];
 const AUTO_FLUSH_INTERVAL = 4000; // 4 seconds
 
@@ -549,12 +547,6 @@ export const storeInfos: Record<Store, StoreInfo> = {
 			},
 		],
 	},
-	// Like playerFeats.
-	collegeFeats: {
-		pk: "fid",
-		pkType: "number",
-		autoIncrement: true,
-	},
 	teamStats: {
 		pk: "rid",
 		pkType: "number",
@@ -952,8 +944,6 @@ class Cache {
 	// The teams store's schools' rows, by sid (see SCHOOL above).
 	schools: SchoolsAPI;
 
-	collegeFeats: StoreAPI<PlayerFeatWithoutKey, PlayerFeat, number>;
-
 	constructor() {
 		this._status = "empty";
 		this._data = {} as Record<Store, any>;
@@ -999,7 +989,6 @@ class Cache {
 		this.scheduledEvents = new StoreAPI(this, "scheduledEvents");
 		this.seasonLeaders = new StoreAPI(this, "seasonLeaders");
 		this.schools = new SchoolsAPI(this);
-		this.collegeFeats = new StoreAPI(this, "collegeFeats");
 		this.teamSeasons = new StoreAPI(this, "teamSeasons");
 		this.teamStats = new StoreAPI(this, "teamStats");
 		this.teams = new StoreAPI(this, "teams");

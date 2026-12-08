@@ -419,7 +419,7 @@ export const COLLEGE_GAME_LENGTH = 40;
 export const COLLEGE_HOF_AWARD = "Inducted into the College Hall of Fame";
 
 // A college award on a player's own list (collegeLevel/awards.ts
-// playerAwardTypes, postseason.ts MVPs) as the Awards column shows a pro's:
+// collegePlayerAwardAs, postseason.ts MVPs) as the Awards column shows a pro's:
 // the award's short name, with its team's number ("AA1") or, for one winner,
 // "-1" (bold, as a pro MVP's). Undefined for anything else.
 const COLLEGE_NATIONAL_SHORT: Record<string, string> = {

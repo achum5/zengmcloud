@@ -24,7 +24,9 @@ import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
-import { collegeFeatsOf, isCollegeFeat } from "../core/collegeLevel/feats.ts";
+import { featsOfCollegeBoxScore as collegeFeatsOf } from "../core/collegeLevel/feats.ts";
+import { withCollegeRules } from "../core/collegeLevel/sim.ts";
+import checkStatisticalFeatBasketball from "../core/player/checkStatisticalFeat.basketball.ts";
 import leagueStats from "./leagueStats.ts";
 import teamStatDists from "./teamStatDists.ts";
 import playerRatingDists from "./playerRatingDists.ts";
@@ -253,6 +255,13 @@ const gameLegacy = (kind: CollegeGame["kind"]): LegacyCollegeGame => ({
 const game = (...args: Parameters<typeof gameLegacy>) =>
 	proGameOfLegacy(gameLegacy(...args));
 
+// A line BBGM's feat checker passes, under the college game's rules.
+const isCollegeFeat = (stat: Record<string, number>) =>
+	withCollegeRules(
+		() =>
+			checkStatisticalFeatBasketball({ stat } as never, undefined, false).feats,
+	) !== undefined;
+
 test("feats: BBGM's marks scaled to a 40 minute game", () => {
 	assert.isTrue(
 		isCollegeFeat({ pts: 46, orb: 0, drb: 0, ast: 0, stl: 0, blk: 0, tp: 0 }),
@@ -290,7 +299,7 @@ test("feats: BBGM's marks scaled to a 40 minute game", () => {
 
 test("Statistical Feats page: the schools' feats, not the pros'", async () => {
 	for (const feat of collegeFeatsOf(game("reg"))) {
-		await idb.cache.collegeFeats.add(feat);
+		await idb.cache.playerFeats.add(feat as never);
 	}
 	await idb.cache.playerFeats.add({
 		...collegeFeatsOf(game("reg"))[0]!,

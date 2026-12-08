@@ -25,8 +25,7 @@ import {
 } from "./simGame.ts";
 import { playedAhead } from "./helper.ts";
 import { schoolGameMoney, schoolLevelLastThree } from "./budget.ts";
-import { collegeFeatsOf } from "./feats.ts";
-import { logFeat } from "./events.ts";
+import { collegeFeatLevel } from "./feats.ts";
 import { userSchoolTids } from "./shownSchool.ts";
 import writeGameStats from "../game/writeGameStats.ts";
 import writePlayerStats from "../game/writePlayerStats.ts";
@@ -166,11 +165,10 @@ export const gameDetail = (
 	return detail;
 };
 
-// What a game's box score step leaves for after its save: its site, its
-// statistical feats, whether Auto-Save Replays keeps it.
+// What a game's box score step leaves for after its save: its site,
+// whether Auto-Save Replays keeps it.
 type NightGame = {
 	site: Awaited<ReturnType<typeof siteOfGame>>;
-	feats: ReturnType<typeof collegeFeatsOf>;
 	keepReplay: boolean;
 };
 
@@ -180,7 +178,8 @@ type NightGame = {
 // its user's teams are the schools coached or followed here, a school's
 // money and health spending are its own (budget.ts), its injuries stay out
 // of the news log (Alex 12-08: college headlines are feats and awards), its
-// feats are its own (feats.ts), and its tournaments are its own brackets.
+// feats are BBGM's with its season, postseason games and schools (feats.ts),
+// and its tournaments are its own brackets.
 const collegeLeague = (
 	byGid: Map<number, CollegeScheduleGame>,
 	nights: Map<number, NightGame>,
@@ -211,6 +210,7 @@ const collegeLeague = (
 		return site;
 	};
 	const healthLevels = new Map<number, number>();
+	const featLevels = new Map<number, ReturnType<typeof collegeFeatLevel>>();
 	// Each side's Top 25 rank going in (the latest poll's).
 	const ranks = pollRanks(g.get("schoolPolls"), season);
 
@@ -229,7 +229,15 @@ const collegeLeague = (
 			return level;
 		},
 		injuryNews: false,
-		feats: false,
+		feats: true,
+		featLevel: (result) => {
+			let level = featLevels.get(result.gid);
+			if (!level) {
+				level = collegeFeatLevel(season, gameOf(result).kind);
+				featLevels.set(result.gid, level);
+			}
+			return level;
+		},
 		statsInValue: false,
 		clutchPlayNews: false,
 		money: async ({ result, t1, teamSeason }) => {
@@ -279,15 +287,14 @@ const collegeLeague = (
 					t.rank = rank;
 				}
 			}
-			// Every line goes into the feats, slim box score or not.
-			const feats = collegeFeatsOf(collegeGame);
 			// Auto-Save Replays' (replays.ts): its box score whole, as the
-			// watched game's.
+			// watched game's. (Every line was checked for feats, slim box
+			// score or not: writePlayerStats, before this.)
 			const keepReplay =
 				scheduled.gid !== live &&
 				withReplay.has(scheduled.gid) &&
 				collegeReplayKept(replayRules, scheduled, {
-					feats: feats.length,
+					feats: collegeGame.teams.some((t) => t.playerFeat) ? 1 : 0,
 					clutchPlays: result.clutchPlays.length,
 				});
 			// (Every line for the recap video's: its cards and court show
@@ -314,7 +321,7 @@ const collegeLeague = (
 					delete collegeGame[key];
 				}
 			}
-			nights.set(scheduled.gid, { site, feats, keepReplay });
+			nights.set(scheduled.gid, { site, keepReplay });
 		},
 	};
 };
@@ -490,12 +497,6 @@ export const simCollegeGames = async (
 			} catch (error) {
 				console.error("Failed to save game play-by-play", error);
 			}
-		}
-
-		// Statistical feats (feats.ts).
-		for (const feat of night.feats) {
-			await idb.cache.collegeFeats.add(feat);
-			await logFeat(feat);
 		}
 	}
 

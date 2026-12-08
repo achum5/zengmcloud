@@ -15,7 +15,34 @@ import formatScoreWithShootout from "../../../common/formatScoreWithShootout.ts"
 import { bySport } from "../../../common/sportFunctions.ts";
 import { isAllStarGame } from "../../../common/specialGames.ts";
 
-const checkPlayer = bySport({
+// A game of the save's other league, the college level (collegeLevel/sim.ts):
+// its feats are found and kept the same way, by its own rules. Its season,
+// whether it was a postseason game, its game length (its rules, while a line
+// is checked), its schools' names and links, and how its news is told.
+export type FeatLevel = {
+	season: number;
+	playoffs: boolean;
+	numPeriods: number;
+	withRules: <T>(run: () => T) => T;
+	// A team in a game log URL, and its name after "a win over the".
+	teamUrlPart: (tid: number) => string;
+	teamName: (tid: number) => string;
+	logEvent: (event: {
+		type: "playerFeat";
+		text: string;
+		pids: number[];
+		tids: number[];
+		score: number;
+	}) => Promise<unknown>;
+};
+
+// (Basketball's takes whether it's a postseason game, for a level's games:
+// the others' ignore it.)
+const checkPlayer: (
+	p: Parameters<typeof checkStatisticalFeatBaseball>[0],
+	teamStat: any,
+	playoffs: boolean,
+) => ReturnType<typeof checkStatisticalFeatBaseball> = bySport({
 	baseball: checkStatisticalFeatBaseball,
 	basketball: checkStatisticalFeatBasketball,
 	football: checkStatisticalFeatFootball,
@@ -28,6 +55,7 @@ const checkStatisticalFeat = async (
 	p: GamePlayer,
 	results: GameResults,
 	conditions: Conditions,
+	level?: FeatLevel,
 ) => {
 	const minFactor = helpers.quarterLengthFactor();
 	if (minFactor <= 0.01) {
@@ -38,6 +66,17 @@ const checkStatisticalFeat = async (
 	const allStarGame = isAllStarGame(results.team[0].id, results.team[1].id);
 
 	const logFeat = async (text: string, score: number) => {
+		if (level) {
+			await level.logEvent({
+				type: "playerFeat",
+				text,
+				pids: [pid],
+				tids: [tid],
+				score,
+			});
+			return;
+		}
+
 		let allStars;
 
 		if (allStarGame) {
@@ -72,7 +111,10 @@ const checkStatisticalFeat = async (
 	const [i, j] =
 		results.team[0].id === tid ? ([0, 1] as const) : ([1, 0] as const);
 
-	const { score, feats } = checkPlayer(p, results.team[i].stat);
+	const playoffs = level ? level.playoffs : g.get("phase") === PHASE.PLAYOFFS;
+	const { score, feats } = (level?.withRules ?? ((run) => run()))(() =>
+		checkPlayer(p, results.team[i].stat, playoffs),
+	);
 
 	const winner = getWinner([results.team[0].stat, results.team[1].stat]);
 	if (feats) {
@@ -88,12 +130,15 @@ const checkStatisticalFeat = async (
 
 			return `${feats[stat]} ${stat}`;
 		});
+		const season = level ? level.season : g.get("season");
 		let featText = `<a href="${helpers.leagueUrl(["player", pid])}">${
 			p.name
 		}</a> had <a href="${helpers.leagueUrl([
 			"game_log",
-			g.get("teamInfoCache")[tid]?.abbrev ?? "special",
-			g.get("season"),
+			level
+				? level.teamUrlPart(tid)
+				: (g.get("teamInfoCache")[tid]?.abbrev ?? "special"),
+			season,
 			results.gid,
 		])}">`;
 
@@ -117,7 +162,9 @@ const checkStatisticalFeat = async (
 		const endPart = allStarGame
 			? `${tied ? "tie" : won ? "win" : "loss"} in the All-Star Game`
 			: `${tied ? "tie with the" : won ? "win over the" : "loss to the"} ${
-					g.get("teamInfoCache")[results.team[j].id]?.name
+					level
+						? level.teamName(results.team[j].id)
+						: g.get("teamInfoCache")[results.team[j].id]?.name
 				}`;
 		featText += `</a> in ${
 			results.team[i].stat.pts.toString().charAt(0) === "8" ? "an" : "a"
@@ -131,15 +178,15 @@ const checkStatisticalFeat = async (
 			pid,
 			name: p.name,
 			pos: p.pos,
-			season: g.get("season"),
+			season,
 			tid,
 			oppTid: results.team[j].id,
-			playoffs: g.get("phase") === PHASE.PLAYOFFS,
+			playoffs,
 			gid: results.gid,
 			stats: p.stat,
 			score: scoreText,
 			overtimes: results.overtimes,
-			numPeriods: g.get("numPeriods"),
+			numPeriods: level ? level.numPeriods : g.get("numPeriods"),
 			result,
 		});
 	}

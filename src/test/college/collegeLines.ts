@@ -49,3 +49,17 @@ export const putCollegeLine = async ({
 	}
 	return row;
 };
+
+// Tests: the advanced stats a line of box score totals is kept with
+// (collegeLevel/advStats.ts writes the real ones), made up in proportion to
+// its numbers - for BBGM's award formulas, which read them.
+export const madeUpAdvanced = (values: Record<string, number>) => {
+	const v = (key: string) => values[key] ?? 0;
+	const ewa = 0.015 * (v("pts") + v("orb") + v("drb") + v("ast"));
+	return {
+		ows: 0.02 * (v("pts") + v("ast")),
+		dws: 0.02 * (v("drb") + 2 * v("blk") + 2 * v("stl")),
+		ewa,
+		vorp: ewa / 2,
+	};
+};

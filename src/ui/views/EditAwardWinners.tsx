@@ -536,14 +536,11 @@ const EditAwardWinners = ({
 					event.preventDefault();
 					await run(
 						async () => {
-							await toWorker(
-								"main",
-								college ? "updateCollegeAwards" : "updateAwards",
-								{
-									season,
-									awards: pruneEmptyWinners(awardsState),
-								},
-							);
+							await toWorker("main", "updateAwards", {
+								season,
+								awards: pruneEmptyWinners(awardsState),
+								college,
+							});
 							setDirty(false);
 							realtimeUpdate(
 								[],

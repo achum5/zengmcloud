@@ -1,6 +1,16 @@
 import { g, helpers } from "../../util/index.ts";
-import { proStatsRows } from "../../../common/college.ts";
+import { statsRowsAt, type StatsLevel } from "../../../common/college.ts";
 import type { PlayerWithoutKey } from "../../../common/types.ts";
+
+// The college level's scale for the bar (collegeLevel/hallOfFame.ts), in
+// place of the pros' game and season length factor: a college career is
+// four or five seasons of 30-some 40 minute games (each postseason run a
+// season of its own, as a pro's playoff runs are), so the same measure over
+// one is set against a bar this much of the pros' (both of its numbers, the
+// dominance part's 50 too). Set from six simmed seasons of a random league
+// (src/test/college/hofProbe.test.ts): about three a year go in, as many as
+// the real one's players a year, from the first season on.
+export const COLLEGE_HOF_SCALE = 0.27;
 
 /**
  * Is a player worthy of the Hall of Fame?
@@ -11,11 +21,15 @@ import type { PlayerWithoutKey } from "../../../common/types.ts";
  * @param {Object} p Player object.
  * @return {boolean} Hall of Fame worthy?
  */
-const madeHof = (p: PlayerWithoutKey): boolean => {
+const madeHof = (
+	p: PlayerWithoutKey,
+	// "college": his college career, for the College Hall of Fame.
+	level: StatsLevel = "pro",
+): boolean => {
 	let earliestSeason = Infinity;
 
 	// Average together WS and EWA
-	const winShares = proStatsRows(p.stats).map((ps) => {
+	const winShares = statsRowsAt(p.stats, level).map((ps) => {
 		let sum = 0;
 
 		if (typeof ps.dws === "number") {
@@ -41,7 +55,7 @@ const madeHof = (p: PlayerWithoutKey): boolean => {
 	winShares.sort((a, b) => b - a); // Descending order
 
 	let total = 0;
-	let df = -50;
+	let df = -50 * (level === "college" ? COLLEGE_HOF_SCALE : 1);
 
 	for (const [i, winShare] of winShares.entries()) {
 		total += winShare;
@@ -51,9 +65,15 @@ const madeHof = (p: PlayerWithoutKey): boolean => {
 		}
 	}
 
-	// Fudge factor for players generated when the league started
+	// Fudge factor for players generated when the league started (at the
+	// college level: already in school when the schools arrived, his seasons
+	// there before)
 	const fudgeSeasons =
-		Math.min(earliestSeason, g.get("startingSeason")) - p.draft.year - 5;
+		level === "college"
+			? p.school && earliestSeason === collegeStartingSeason()
+				? earliestSeason - p.school.year0
+				: 0
+			: Math.min(earliestSeason, g.get("startingSeason")) - p.draft.year - 5;
 
 	if (fudgeSeasons > 0 && winShares[0] !== undefined) {
 		total += winShares[0] * fudgeSeasons;
@@ -62,8 +82,17 @@ const madeHof = (p: PlayerWithoutKey): boolean => {
 	// Final formula
 	return (
 		total + df >
-		120 * helpers.gameAndSeasonLengthScaleFactor() * g.get("hofFactor")
+		120 *
+			(level === "college"
+				? COLLEGE_HOF_SCALE
+				: helpers.gameAndSeasonLengthScaleFactor()) *
+			g.get("hofFactor")
 	);
 };
+
+// The first college season played in this league (collegeLevel/read.ts
+// firstCollegeSeason).
+const collegeStartingSeason = () =>
+	Math.max(g.get("startingSeason"), g.get("collegeDraftFrom") ?? -Infinity);
 
 export default madeHof;

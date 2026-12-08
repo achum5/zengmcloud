@@ -379,7 +379,6 @@ test("Draft Team History's Your Teams lists the pros from the schools the user c
 
 test("Countries on the college side counts college players; the pro one only pros", async () => {
 	g.setWithoutSavingToDB("collegeDraftFrom", SEASON - 3);
-	g.setWithoutSavingToDB("collegeHof", [2]);
 	const from = async (pid: number, sid: number, country: string) => {
 		const p = await addPlayer(pid, sid);
 		p.born.loc = country;
@@ -391,6 +390,7 @@ test("Countries on the college side counts college players; the pro one only pro
 	const done = await from(2, 2, "Canada");
 	done.tid = PLAYER.RETIRED;
 	done.school.exit = "graduated";
+	done.collegeHof = 1;
 	await idb.cache.players.put(done);
 	await addLine(2, 2, 10, { pts: 10 }, SEASON - 1);
 	await from(3, 3, "France");

@@ -1490,8 +1490,10 @@ export type GameAttributesLeague = {
 	// rebuild (2026-12-08, common/collegeNil.ts); a league still at 1 has its
 	// deals and asks repriced once (collegeLevel/nilReprice.ts).
 	collegeNilModel: number;
-	// The College Hall of Fame (collegeLevel/hallOfFame.ts): inductees'
-	// pids, in the order they went in.
+	// The College Hall of Fame's inductees, before version 106 (since, a flag
+	// on each, p.collegeHof): only in an older league file or from a device
+	// on an older build, and moved onto the players when it's seen
+	// (collegeLevel/hallOfFame.ts moveLegacyCollegeHof).
 	collegeHof?: number[];
 	// Real-player leagues: college fills the draft classes right away, the
 	// real prospects in them going to college like made-up ones
@@ -2776,6 +2778,8 @@ export type PlayerWithoutKey<PlayerRatings = MinimalPlayerRatings> = {
 	tradableOn?: string;
 	hgt: number;
 	hof?: 1; // Would rather be boolean, but can't index boolean
+	// In the College Hall of Fame, as hof is the pros' (collegeLevel/hallOfFame.ts).
+	collegeHof?: 1;
 	imgURL: string;
 	injury: PlayerInjury;
 	injuries: {

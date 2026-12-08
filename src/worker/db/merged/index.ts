@@ -6,7 +6,6 @@ export const allStars = new MergedStore("allStars", {
 	small: true,
 });
 export { default as awards } from "./awards.ts";
-export const collegeFeats = new MergedStore("collegeFeats");
 export const draftLotteryResults = new MergedStore("draftLotteryResults", {
 	small: true,
 });
