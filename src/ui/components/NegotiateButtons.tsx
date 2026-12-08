@@ -26,6 +26,7 @@ export const NegotiateButtons = ({
 	minContract,
 	onNegotiate,
 	onSign,
+	signLabel = "Sign",
 	spectator,
 	p,
 	willingToNegotiate,
@@ -37,6 +38,8 @@ export const NegotiateButtons = ({
 	onNegotiate: () => void;
 	// A college deal (NIL at his ask), instead of signing his contract.
 	onSign?: () => Promise<unknown>;
+	// (A recruit's is an offer at his ask.)
+	signLabel?: string;
 	spectator: boolean;
 	p: {
 		pid: number;
@@ -98,7 +101,7 @@ export const NegotiateButtons = ({
 					}
 				}}
 			>
-				Sign
+				{signLabel}
 			</AsyncButton>
 		</>
 	);

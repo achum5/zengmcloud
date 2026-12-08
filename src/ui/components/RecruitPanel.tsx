@@ -5,18 +5,15 @@ import { showNotification } from "../util/showNotification.ts";
 import { fmtNil } from "./CollegeNil.tsx";
 import { Mood } from "./Mood.tsx";
 import type { RecruitPriority } from "../../common/collegeTypes.ts";
-import type { View } from "../../common/types.ts";
 import type { SchoolRecruitAction } from "../../worker/core/collegeLevel/recruiting.ts";
+import type { RecruitingBoard } from "../../worker/core/collegeLevel/recruitingBoard.ts";
 
 // Everything about one recruit (or portal player) as the school you coach
 // sees him: where you stand, the schools after him, and every move you can
-// make. Drawn in the Recruiting page's Negotiate window and on his player
-// page.
+// make. Drawn in the negotiation window on Recruiting (the Free Agents
+// page's college page) and on his player page.
 
-export type RecruitingProps = Extract<
-	View<"recruiting">,
-	{ collegeLevel: true }
->;
+export type RecruitingProps = RecruitingBoard;
 export type RecruitRow = RecruitingProps["recruits"][number];
 export type RecruitSchool = NonNullable<RecruitingProps["school"]>;
 
@@ -81,6 +78,7 @@ export const RecruitPanel = ({
 	listCount,
 	onPull,
 	showMood,
+	hideOffers,
 }: {
 	recruit: RecruitRow;
 	school: RecruitSchool;
@@ -91,6 +89,8 @@ export const RecruitPanel = ({
 	onPull?: () => void;
 	// His mood about your school (the Negotiate window has it up top).
 	showMood?: boolean;
+	// The negotiation window lists the offers itself, as a pro's contracts.
+	hideOffers?: boolean;
 }) => {
 	const nilLeft = school.nilBudget - school.nilPledged;
 	const room = nilLeft + (recruit.offer ?? 0);
@@ -217,7 +217,10 @@ export const RecruitPanel = ({
 							</button>
 						)}
 					</div>
-					<div className="list-group mb-3" style={{ maxWidth: 575 }}>
+					<div
+						className={clsx("list-group mb-3", { "d-none": hideOffers })}
+						style={{ maxWidth: 575 }}
+					>
 						{recruit.offerOdds.map(({ nil, pct }) => {
 							const current = recruit.offer === nil;
 							const disabled = over || nil > room || current;

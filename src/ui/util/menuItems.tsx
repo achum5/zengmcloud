@@ -499,19 +499,19 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				commandPalette: true,
 				pro: true,
 				path: ["free_agents"],
-				collegePath: ["recruiting"],
+				collegePath: ["free_agents", "college"],
 				collegeText: "Recruiting",
 				text: "Free Agents",
 			},
 			{
 				// (Re-signing players, in BBGM.)
 				type: "link",
-				active: (pageID) => pageID === "retention",
+				active: (pageID) => pageID === "negotiationList",
 				league: true,
 				collegeLevel: true,
 				collegeSide: true,
 				stayOrLeave: true,
-				path: ["retention"],
+				path: ["negotiation", "college"],
 				text: "Stay or Leave",
 			},
 			{

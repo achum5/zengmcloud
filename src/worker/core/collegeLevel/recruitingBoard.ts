@@ -1,15 +1,15 @@
-import { classPoints, homeState, schoolTid } from "../../common/college.ts";
-import { getCollegeLine } from "../core/collegeLevel/read.ts";
+import { classPoints, homeState, schoolTid } from "../../../common/college.ts";
+import { getCollegeLine } from "./read.ts";
 
 import {
 	RECRUIT_WANTS,
 	type RecruitPriority,
 	type RecruitWant,
-} from "../../common/collegeTypes.ts";
-import { last } from "../../common/utils.ts";
-import type { MoodTrait } from "../../common/types.ts";
-import { idb } from "../db/index.ts";
-import { g } from "../util/index.ts";
+} from "../../../common/collegeTypes.ts";
+import { last } from "../../../common/utils.ts";
+import type { MoodTrait } from "../../../common/types.ts";
+import { idb } from "../../db/index.ts";
+import { g } from "../../util/index.ts";
 import {
 	getPortal,
 	PORTAL_LAST_WEEK,
@@ -17,9 +17,9 @@ import {
 	portalOpen,
 	portalWeek,
 	WEEKS_PER_ROUND,
-} from "../core/collegeLevel/portal.ts";
-import { nilBudgetOf, nilCommitted } from "../core/collegeLevel/stay.ts";
-import { adMove } from "../core/collegeLevel/athleticDirector.ts";
+} from "./portal.ts";
+import { nilBudgetOf, nilCommitted } from "./stay.ts";
+import { adMove } from "./athleticDirector.ts";
 import {
 	classNilBudget,
 	EFFORT_PER_WEEK,
@@ -37,13 +37,14 @@ import {
 	shownFuzz,
 	visitsUsed,
 	VISITS_PER_CLASS,
-} from "../core/collegeLevel/recruiting.ts";
+} from "./recruiting.ts";
 
-// The Recruiting page on a pro league's college level, laid out like BBGM's
-// Free Agents page: this season's high school class (or, in the offseason,
-// the transfer portal) as the school you coach sees it - ratings as sharp as
-// your scouting - each with his mood about your school, his NIL ask, and
-// your moves.
+// The recruiting board on a pro league's college level: this season's high
+// school class (or, in the offseason, the transfer portal) as the school you
+// coach sees it - ratings as sharp as your scouting - each with his mood
+// about your school, his NIL ask, and your moves. What BBGM's Free Agents
+// page (views/freeAgents.ts, its college page) and a recruit's player page
+// show, as player.moodInfos and the contract options are for a pro.
 
 const WANT_LABELS: Record<RecruitWant, string> = {
 	prestige: "Prestige",
@@ -92,7 +93,7 @@ const CLASS_NEXT = ["", "Fr", "So", "Jr", "Sr"];
 
 // onlyPid: just that player's row (his player page), with the school's
 // numbers from the whole board.
-export const schoolRecruiting = async (onlyPid?: number) => {
+export const recruitingBoard = async (onlyPid?: number) => {
 	const season = g.get("season");
 	const userSid = g.get("userSid");
 	// The offseason: the transfer portal instead of the high school class.
@@ -101,8 +102,6 @@ export const schoolRecruiting = async (onlyPid?: number) => {
 	const schoolInfoCache = g.get("schoolInfoCache");
 
 	const base = {
-		college: false as const,
-		collegeLevel: true as const,
 		season,
 		week,
 		lastWeek: portal ? PORTAL_LAST_WEEK : LAST_WEEK,
@@ -423,3 +422,5 @@ export const schoolRecruiting = async (onlyPid?: number) => {
 		listCount: rs?.targets.length ?? 0,
 	};
 };
+
+export type RecruitingBoard = Awaited<ReturnType<typeof recruitingBoard>>;

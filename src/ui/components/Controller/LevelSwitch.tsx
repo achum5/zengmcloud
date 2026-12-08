@@ -121,6 +121,7 @@ const pageSide = (
 		idLoaded === "efficiencyRatings" ||
 		idLoaded === "recruiting" ||
 		idLoaded === "retention" ||
+		// (Free Agents and Re-sign Players' college pages say so: college.)
 		(idLoaded === "customizePlayer" && data.college !== undefined) ||
 		data.type === "college" ||
 		data.college === true ||
@@ -275,7 +276,9 @@ const statsPageUrl = (
 	// Each level's twins: Free Agents and Recruiting (the Transfer Portal in
 	// its weeks), re-signing and Stay or Leave, Power Rankings and the Top 25.
 	if (idLoaded === "freeAgents" || idLoaded === "recruiting") {
-		return helpers.leagueUrl(toCollege ? ["recruiting"] : ["free_agents"]);
+		return helpers.leagueUrl(
+			toCollege ? ["free_agents", "college"] : ["free_agents"],
+		);
 	}
 	if (
 		idLoaded === "upcomingFreeAgents" ||
@@ -283,7 +286,7 @@ const statsPageUrl = (
 		idLoaded === "retention"
 	) {
 		return helpers.leagueUrl(
-			toCollege ? ["retention"] : ["upcoming_free_agents"],
+			toCollege ? ["negotiation", "college"] : ["upcoming_free_agents"],
 		);
 	}
 	if (idLoaded === "top25" && !toCollege) {

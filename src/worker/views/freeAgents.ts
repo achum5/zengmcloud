@@ -1,5 +1,10 @@
 import { PHASE, PLAYER } from "../../common/constants.ts";
-import type { FaDayResults, Phase, Player } from "../../common/types.ts";
+import type {
+	FaDayResults,
+	MoodTrait,
+	Phase,
+	Player,
+} from "../../common/types.ts";
 import { defineView } from "../util/defineView.ts";
 import { groupByUnique, orderBy } from "../../common/utils.ts";
 import { player, team } from "../core/index.ts";
@@ -12,8 +17,18 @@ import { bySport } from "../../common/sportFunctions.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { helpers } from "../util/index.ts";
 import { validateSeason } from "../util/processInputs.ts";
+import { recruitingBoard } from "../core/collegeLevel/recruitingBoard.ts";
 
 const processInputs = (params: RouteParams<"freeAgents">) => {
+	// The college level's Recruiting (the Transfer Portal in its weeks).
+	if (params.type === "college" && g.get("collegeLevel")) {
+		return {
+			college: true,
+			season: "current" as const,
+			type: "available" as const,
+		};
+	}
+
 	if (g.get("phase") === PHASE.RESIGN_PLAYERS) {
 		return {
 			redirectUrl: helpers.leagueUrl(["negotiation"]),
@@ -40,6 +55,7 @@ const processInputs = (params: RouteParams<"freeAgents">) => {
 	}
 
 	return {
+		college: false,
 		season,
 		type,
 	};
@@ -156,10 +172,95 @@ const getPlayers = async (
 	};
 };
 
+// Recruiting on a pro league's college level (collegeLevel/recruiting.ts):
+// this season's high school class, or the transfer portal in the offseason,
+// as Free Agents. A player's ask is his NIL a year, his mood is what his
+// interest in your school is made of and his odds of picking it; the school
+// you coach's NIL left is its cap space, its open scholarships its roster
+// spots. Your list (where your weekly recruiting goes) is the board.
+const collegeFreeAgents = async () => {
+	const board = await recruitingBoard();
+	const { school, portal } = board;
+	const season = g.get("season");
+	const stats = portal ? FREE_AGENT_STATS : [];
+	const players = board.recruits.map((r) => ({
+		pid: r.pid,
+		tid: r.tid,
+		name: r.name,
+		firstName: r.firstName,
+		firstNameShort: undefined as string | undefined,
+		lastName: r.lastName,
+		age: r.age,
+		injury: r.injury,
+		watch: r.watch,
+		jerseyNumber: undefined as string | undefined,
+		draft: undefined,
+		ratings: r.ratings,
+		stats: (r.stats ?? {}) as Record<string, number>,
+		// His NIL ask, a year.
+		contract: { amount: r.ask / 1000, exp: season + 1 },
+		mood: {
+			user: {
+				...(r.mood?.user ?? {
+					components: {
+						marketSize: 0,
+						facilities: 0,
+						teamPerformance: 0,
+						hype: 0,
+						loyalty: 0,
+						trades: 0,
+						playingTime: 0,
+						rookieContract: 0,
+						difficulty: 0,
+						relatives: 0,
+					},
+					probWilling: 0,
+					traits: [] as MoodTrait[],
+					willing: true,
+				}),
+				contractAmount: r.ask,
+			},
+		},
+		freeAgentType: "available" as const,
+		recruit: r,
+	}));
+
+	return {
+		college: true as const,
+		capSpace: school ? (school.nilBudget - school.nilPledged) / 1000 : 0,
+		challengeNoFreeAgents: false,
+		faBoard: undefined,
+		freeAgencySeason: season,
+		numRosterSpots: school?.open ?? 0,
+		payroll: school ? school.nilPledged / 1000 : 0,
+		players,
+		recruiting: {
+			lastWeek: board.lastWeek,
+			listCount: board.listCount,
+			maxTargets: board.maxTargets,
+			portal: board.portal,
+			school: board.school,
+			week: board.week,
+		},
+		season: "current" as const,
+		stats,
+		type: "available" as const,
+		userPlayers: [] as { ratings: { pos: string } }[],
+	};
+};
+
 export default defineView({
 	id: "freeAgents",
 	processInputs,
-	load: async ({ inputs: { season, type }, updateEvents, prevInputs }) => {
+	load: async ({
+		inputs: { college, season, type },
+		updateEvents,
+		prevInputs,
+	}) => {
+		if (college) {
+			return await collegeFreeAgents();
+		}
+
 		if (
 			updateEvents.has("firstRun") ||
 			season === "current" ||

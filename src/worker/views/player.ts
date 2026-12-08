@@ -1,6 +1,6 @@
 import { coarseLevel } from "../util/proCollege.ts";
 import { shownFuzz } from "../core/collegeLevel/recruiting.ts";
-import { schoolRecruiting } from "./schoolRecruiting.ts";
+import { recruitingBoard } from "../core/collegeLevel/recruitingBoard.ts";
 import {
 	amateurUniform,
 	prospectUniform,
@@ -678,7 +678,7 @@ export const getCommon = async (
 		teamName = committed
 			? `High School Recruit, committed to ${committed.region}`
 			: "High School Recruit";
-		teamURL = helpers.leagueUrl(["recruiting"]);
+		teamURL = helpers.leagueUrl(["free_agents", "college"]);
 	}
 
 	// In school on the college level: his school, as a pro's team.
@@ -1122,7 +1122,7 @@ export default defineView({
 			// Recruiting page knows about him, and your moves.
 			let recruiting;
 			if (g.get("collegeLevel") && topStuff.pRaw.recruit) {
-				const board = await schoolRecruiting(topStuff.pRaw.pid);
+				const board = await recruitingBoard(topStuff.pRaw.pid);
 				const recruit = board.recruits[0];
 				if (recruit && board.school) {
 					recruiting = {
