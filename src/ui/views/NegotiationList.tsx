@@ -120,8 +120,7 @@ const collegeDeal = (
 				text: `/year for 1 year (through ${season + 1}), ${pct}% odds he comes back`,
 				highlight:
 					offered ||
-					(nil === row.stay.willingAt[0]!.nil &&
-						row.stay.status !== "offered"),
+					(nil === row.stay.willingAt[0]!.nil && row.stay.status !== "offered"),
 				disabledReason:
 					nil > room + pending
 						? "Not enough NIL left"
@@ -208,8 +207,7 @@ const NegotiationList = (props: View<"negotiationList">) => {
 
 	// (Players going pro are the college level's rookies: blue, and left out
 	// of Re-sign all.)
-	const hasDeclared =
-		!!college && college.players.some((p) => p.stay.declared);
+	const hasDeclared = !!college && college.players.some((p) => p.stay.declared);
 
 	const cols = getCols(
 		[
@@ -457,7 +455,9 @@ const NegotiationList = (props: View<"negotiationList">) => {
 	// reSignAll skips players who are not willing to sign, so they shouldn't count towards cap space or the number signed
 	// (Stay or Leave: everyone not yet answered, but those going pro.)
 	const signablePlayers: (typeof players)[number][] = college
-		? college.players.filter((p) => p.stay.status === undefined && !p.stay.draft)
+		? college.players.filter(
+				(p) => p.stay.status === undefined && !p.stay.draft,
+			)
 		: players.filter((p) => p.mood.user.willing);
 	const signableRookies = signablePlayers.filter((p) => p.contract.rookie);
 

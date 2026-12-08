@@ -167,7 +167,8 @@ const collegeNegotiationList = async () => {
 			latestTransaction: acquired,
 			latestTransactionSeason: joined,
 			// NIL this season, as the old salary.
-			lastSalary: p.school!.nil === undefined ? undefined : p.school!.nil / 1000,
+			lastSalary:
+				p.school!.nil === undefined ? undefined : p.school!.nil / 1000,
 			// His ask: one year of NIL. (Exp: his class next season.)
 			contract: { amount: stay.ask / 1000, exp: season + 1, rookie: false },
 			// BBGM's mood: each reason he'd leave, and his odds of coming back

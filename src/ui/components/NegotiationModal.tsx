@@ -235,9 +235,7 @@ const NegotiationHeader = ({
 					<>
 						<div>Salary Cap: {helpers.formatCurrency(salaryCap, "M")}</div>
 						{Number.isFinite(hardCap) ? (
-							<div>
-								Hard Cap: {helpers.formatCurrency(hardCap / 1000, "M")}
-							</div>
+							<div>Hard Cap: {helpers.formatCurrency(hardCap / 1000, "M")}</div>
 						) : null}
 						<div>Payroll: {helpers.formatCurrency(payroll, "M")}</div>
 						<div>Cap Space: {helpers.formatCurrency(capSpace, "M")}</div>
