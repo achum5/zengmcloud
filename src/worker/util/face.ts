@@ -192,6 +192,55 @@ export const catchUpFace = (
 	});
 };
 
+// A FACE BUILT FOR A DAY THAT HAS MOVED FURTHER OFF.
+//
+// A draft prospect's face is built for draft day (catchUpFace). One who goes
+// to college instead (collegeLevel/setup.ts convertMadeUpClasses, which takes
+// his ratings back to his age as well) would wear that older face through
+// school and then age on top of it, arriving at the draft years older than
+// he is. So it is drawn again at `toAge`, from itself - the same replay
+// League Settings' face aging runs on a face that exists, starting where he
+// is: his colours, eyes, nose, mouth and hair stay his, and the beard and
+// lines are the ones his age would have. Only a face the game made up: a
+// real player's may have been picked by hand from his photo. Seeded by the
+// face, like a draft-day replay, so nothing else the league draws moves.
+export const faceBackToAge = (
+	p: {
+		face?: FaceConfig;
+		pid?: number;
+		relatives?: { pid: number }[];
+		real?: boolean;
+		srID?: string;
+	},
+	builtForAge: number,
+	toAge: number,
+) => {
+	const realisticFaces = Object.hasOwn(g, "realisticFaces")
+		? g.get("realisticFaces")
+		: defaultGameAttributes.realisticFaces;
+	if (
+		__SPORT !== "basketball" ||
+		!realisticFaces ||
+		!p.face ||
+		p.real === true ||
+		typeof p.srID === "string" ||
+		!Number.isFinite(builtForAge) ||
+		!Number.isFinite(toAge) ||
+		toAge >= builtForAge
+	) {
+		return;
+	}
+	applyFaceAgingHistory({
+		face: p.face,
+		rookieAge: toAge,
+		currentAge: toAge,
+		pid: p.pid,
+		familyPid: familySeed(p.pid, p.relatives),
+		race: inferRaceFromFace(p.face),
+		rand: makeSeededRandom(hashFace(p.face)),
+	});
+};
+
 // FNV-1a over the face's JSON: a stable seed that depends on nothing but the
 // face.
 const hashFace = (face: FaceConfig): number => {

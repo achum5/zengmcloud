@@ -79,7 +79,9 @@ export const applyFaceAgingToLeague = async (
 	}: { record?: boolean; skipCurrent?: boolean } = {},
 ): Promise<number> => {
 	const season = g.get("season");
-	const players = await idb.cache.players.getAll();
+	// College players too (the college level): their faces age every
+	// preseason the same way (collegeLevel/season.ts collegePreseason).
+	const players = await idb.cache.players.getAllWithSchools();
 
 	let changed = 0;
 	for (const p of players) {
@@ -94,7 +96,9 @@ export const applyFaceAgingToLeague = async (
 		}
 
 		const rookieAge = replayStartAge({
-			draftYear: p.draft?.year,
+			// A player who went to college (the college level) started there:
+			// his face has aged since his freshman season.
+			draftYear: p.school?.year0 ?? p.draft?.year,
 			bornYear: p.born.year,
 			currentAge,
 		});

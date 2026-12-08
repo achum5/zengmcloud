@@ -348,7 +348,7 @@ import {
 	tierOf,
 	TIER_ORDER_FOR_TESTS,
 } from "./realisticFaces.ts";
-import { catchUpFace } from "./face.ts";
+import { catchUpFace, faceBackToAge } from "./face.ts";
 import { g } from "./index.ts";
 import { resetG } from "../../test/helpers.ts";
 
@@ -409,6 +409,65 @@ describe("catching a face up to its player's age", () => {
 		const before = JSON.stringify(face);
 		catchUpFace({ face, born: { year: 2026 - 19 }, pid: 5 }, 19);
 		assert.strictEqual(JSON.stringify(face), before);
+	});
+});
+
+describe("a face taken back to a younger age", () => {
+	// A made-up draft prospect sent to college (collegeLevel/setup.ts
+	// convertMadeUpClasses) wore his draft-day face; he is drawn again at
+	// his age now, and from then on ages a preseason at a time.
+	test("a prospect drawn for 23 and sent back to 19 looks 19", () => {
+		resetG();
+		g.setWithoutSavingToDB("realisticFaces", true);
+		const rand = seeded(16);
+		const N = 400;
+		const share = { drawn: 0, back: 0, nineteen: 0 };
+		for (let pid = 1; pid <= N; pid++) {
+			const face = build("black", 23, pid, rand);
+			const colors = [face.body.color, face.hair.color, face.hair.id];
+			if (face.facialHair.id !== "none") {
+				share.drawn += 1;
+			}
+			faceBackToAge({ face, pid }, 23, 19);
+			if (face.facialHair.id !== "none") {
+				share.back += 1;
+			}
+			// His own colours and hair, whatever the years did.
+			assert.deepEqual(
+				[face.body.color, face.hair.color],
+				colors.slice(0, 2),
+				`pid ${pid}`,
+			);
+			if (build("black", 19, pid, rand).facialHair.id !== "none") {
+				share.nineteen += 1;
+			}
+		}
+		// As often as a 19-year-old drawn at 19, well under a 23-year-old.
+		assert.closeTo(share.back / N, share.nineteen / N, 0.07);
+		assert.isBelow(share.back / N, share.drawn / N - 0.1);
+	});
+
+	test("a real player, an older target or the setting off: untouched", () => {
+		resetG();
+		g.setWithoutSavingToDB("realisticFaces", true);
+		const face = build("white", 22, 7, seeded(17));
+		const before = JSON.stringify(face);
+		faceBackToAge({ face, pid: 7, real: true }, 22, 19);
+		faceBackToAge({ face, pid: 7, srID: "x" }, 22, 19);
+		faceBackToAge({ face, pid: 7 }, 22, 22);
+		g.setWithoutSavingToDB("realisticFaces", false);
+		faceBackToAge({ face, pid: 7 }, 22, 19);
+		assert.strictEqual(JSON.stringify(face), before);
+	});
+
+	test("the same face taken back twice comes out the same", () => {
+		resetG();
+		g.setWithoutSavingToDB("realisticFaces", true);
+		const face = build("brown", 22, 8, seeded(18));
+		const again = structuredClone(face);
+		faceBackToAge({ face, pid: 8 }, 22, 19);
+		faceBackToAge({ face: again, pid: 8 }, 22, 19);
+		assert.deepEqual(face, again);
 	});
 });
 

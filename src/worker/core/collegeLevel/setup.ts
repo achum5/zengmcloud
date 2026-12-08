@@ -53,6 +53,7 @@ import { schoolTeamRow } from "../../../common/collegeSchoolRow.ts";
 import { BUILT_IN_ABBREVS } from "../../../common/collegeLogo.ts";
 import { collegeKeyOf } from "./bbgmColleges.ts";
 import { hideRealProspects, recruitedLater } from "./realRecruits.ts";
+import { catchUpFace, faceBackToAge } from "../../util/face.ts";
 
 // Setting up a pro league's college level: the schools in their conferences
 // and five classes of players on every roster.
@@ -110,9 +111,13 @@ export const FRESHMAN_AGE = 19;
 // the season he's playing (and is moved along every preseason).
 export const genFreshman = async (year0: number, scoutingLevel: number) => {
 	const name = await player.name();
+	// Made at his age now, as BBGM makes every player: his face is drawn for
+	// it (Realistic Faces), so a high school senior recruited a season ahead
+	// is drawn at 18 and grows into his freshman face at the preseason he
+	// enrolls, a year older, like everyone else (collegePreseason).
 	const p = player.generate(
 		PLAYER.COLLEGE,
-		FRESHMAN_AGE,
+		FRESHMAN_AGE - (year0 - g.get("season")),
 		year0 + COLLEGE_SEASONS - 1,
 		false,
 		scoutingLevel,
@@ -398,6 +403,12 @@ export const enableCollegeLevel = async () => {
 	for (const p of players) {
 		await player.updateValues(p as Player);
 		await idb.cache.players.add(p);
+		// His face has lived his seasons at school too, as a new league's
+		// players' have (createStream): drawn at 19 and aged a season at a
+		// time to his age now, with his own traits (from his pid, so once he
+		// has one).
+		catchUpFace(p, FRESHMAN_AGE);
+		await idb.cache.players.put(p);
 	}
 	await placeCollegePlayers();
 	await scoutClassesInSchool();
@@ -647,6 +658,11 @@ export const convertMadeUpClasses = async (
 	const taken = new Map<number, Map<number, number>>();
 	const byYear0 = Map.groupBy(toCollege, year0Of);
 	for (const [year0, players] of byYear0) {
+		// The age each one's face was built for: his draft day (before he's
+		// placed, which moves his draft year).
+		const faceBuiltFor = new Map(
+			players.map((p) => [p, p.draft.year - p.born.year]),
+		);
 		players.sort((a, b) => b.value - a.value);
 		const rankOf = new Map(players.map((p, i) => [p, i]));
 		// His own college first, up to its whole class (one on a roster that
@@ -687,6 +703,14 @@ export const convertMadeUpClasses = async (
 			// The top of his high school class.
 			p.school!.stars = collegeStarsForPercentile(rankOf.get(p)! / classSize);
 			giveHighSchool(p, p.school!.stars);
+			// His face back to his age, as his ratings go (enrollProspect): his
+			// age now, or one still in high school the age he enrolls at, since
+			// nothing ages a face while he waits in his draft class.
+			faceBackToAge(
+				p,
+				faceBuiltFor.get(p)!,
+				Math.max(season, year0) - p.born.year,
+			);
 			if (year0 <= season) {
 				await enrollProspect(p);
 				const sid = p.school!.sid;

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1256,
+		date: "2026-12-08",
+		text: "College: Realistic Faces now work for college players and high school recruits the way they do for pros, at their own ages. A recruit is drawn as an 18-year-old, and every preseason his face gets a year older, so facial hair comes in through college the way it does for young pros. Players already in college when the schools arrive look their age, so a senior no longer has a freshman's face.",
+	},
+	{
 		n: 1255,
 		date: "2026-12-08",
 		text: "With Smart CPU on, CPU schools now decide game by game whether a hurt player plays through his injury, the way the pro teams do, by what the game is worth to them. In the NCAA Tournament a star with a game or two left usually plays. In a November game, or for a school whose season is already settled, he usually sits. A school sure of an at-large bid rests its hurt players in its conference tournament, while a one-bid league's team plays them. NIT teams rest them.",

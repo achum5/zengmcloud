@@ -52,6 +52,7 @@ import { collegeReelPicks } from "./recapReels.ts";
 import { forgetAhead, sendAhead } from "./helper.ts";
 import { planSchoolPlayThrough } from "../smartCpu/collegePlayThrough.ts";
 import { noteCollege } from "./speedLog.ts";
+import { agePlayerFace } from "../player/agePlayerFace.ts";
 import { updatePrestige } from "./prestige.ts";
 import { realignConferences } from "./realign.ts";
 import { gradeSeasons, nilBudgetOf } from "./athleticDirector.ts";
@@ -853,6 +854,9 @@ export const collegePreseason = async () => {
 				await player.develop(p, 0);
 			}
 		}
+		// A year older, as a pro's is (newPhasePreseason): a signee too, a high
+		// school senior's face when he was recruited.
+		agePlayerFace(p, season);
 		await player.updateValues(p);
 		notePaidNil(p, season);
 		await idb.cache.players.put(p);
