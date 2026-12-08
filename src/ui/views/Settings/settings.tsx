@@ -1020,12 +1020,13 @@ export const settings: Setting[] = (
 		},
 		{
 			category: "College",
-			key: "collegeSecondTourneyTeams",
+			key: "collegeSecondTourneyField",
 			name: "Second Tournament Teams",
 			showOnlyIf: ({ collegeLevel }) => collegeLevel,
 			type: "int",
 			values: [
-				{ key: "32", value: "32" },
+				{ key: "24", value: "24 (2027-)" },
+				{ key: "32", value: "32 (2007-2026)" },
 				{ key: "16", value: "16" },
 				{ key: "0", value: "None" },
 			],

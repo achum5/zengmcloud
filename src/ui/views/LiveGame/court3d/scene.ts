@@ -801,6 +801,12 @@ export type Frame = {
 	// Him alone, drawn sharp over the rest of it drawn soft (see gpu/focus.ts
 	// focusSplit): a picture of its own each frame, after the rest's.
 	apart?: true;
+	// A picture taken off the game's men, never seen (the lead-in's
+	// headshots - see leadInHeads.ts): its men made ready apart from the
+	// game's, which are kept as they were (in the one list, every man of
+	// the game not in it was forgotten, all of them made ready again from
+	// nothing the next frame).
+	shot?: true;
 	// The officials, the coaches and the photographers (see crew.ts), and
 	// any of their cameras going off. (`extra`: one of a scene's crowd of
 	// its own - see CrewMember.)
@@ -2472,22 +2478,19 @@ export const benchStates = (
 	);
 	const clinch = recentFx(tl, t, ["clinch"], 10 * 60_000);
 	// Who is sat in each chair all through a span: nothing else on.
-	const satIn = ([0, 1] as const).map(
-		(team): BenchSeat =>
-			(k, a, b) => {
-				for (const pid of chairs.men[team]) {
-					if (
-						chairs.at(pid, a) === k &&
-						chairs.at(pid, b) === k &&
-						!chairs.moved(pid, a, b) &&
-						benchFree(tl, greets, pid, team, a, b)
-					) {
-						return pid;
-					}
-				}
-				return undefined;
-			},
-	);
+	const satIn = ([0, 1] as const).map((team): BenchSeat => (k, a, b) => {
+		for (const pid of chairs.men[team]) {
+			if (
+				chairs.at(pid, a) === k &&
+				chairs.at(pid, b) === k &&
+				!chairs.moved(pid, a, b) &&
+				benchFree(tl, greets, pid, team, a, b)
+			) {
+				return pid;
+			}
+		}
+		return undefined;
+	});
 	// (Out onto the floor for a series won, those sat on the bench: in the
 	// order they are sat along it.)
 	const stormers =

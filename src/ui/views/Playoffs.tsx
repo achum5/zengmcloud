@@ -11,6 +11,9 @@ import clsx from "clsx";
 import { range } from "../../common/utils.ts";
 import { PlayoffMatchup } from "../components/PlayoffMatchup.tsx";
 import { useLocal } from "../util/local.ts";
+import { useCollegeTeamTid } from "../components/Controller/LevelSwitch.tsx";
+import { sidOfTid } from "../../common/college.ts";
+import { takeTourneySchool } from "../util/tourneySchool.ts";
 import { playoffBracketCells } from "../../common/playoffBracketCells.ts";
 import {
 	collegeTourneyUrlParts,
@@ -593,6 +596,10 @@ const ChampionsTable = ({
 										>
 											{row.champion.name}
 										</a>
+									) : row.starts ? (
+										<span className="text-body-secondary">
+											Starts {row.starts}
+										</span>
 									) : (
 										"-"
 									)}
@@ -654,17 +661,25 @@ const CollegePlayoffs = ({
 	const name = national?.name ?? nationalName;
 	const { opening: OPENING_ROUND, semifinals: SEMIFINALS } = tabNames;
 
-	// A conference's tournament or an event: the one asked for, else
-	// yours, else the first.
+	// A conference's tournament or an event: the one asked for, else the
+	// school you're on's (the Team menu's), else yours, else the first.
+	const sideTid = useCollegeTeamTid();
+	const { schoolInfoCache } = useLocal(["schoolInfoCache"]);
+	const sideCid =
+		sideTid !== undefined ? schoolInfoCache[sidOfTid(sideTid)]?.cid : undefined;
 	const conf =
 		page.kind === "conf"
 			? (confs.find((t) => t.id === page.id) ??
+				confs.find((t) => t.cid === sideCid) ??
 				confs.find((t) => t.cid === userCid) ??
 				confs[0])
 			: undefined;
 	const event =
 		page.kind === "event"
 			? (events.find((t) => t.id === page.id) ??
+				(sideTid !== undefined
+					? events.find((t) => playedIn(t, sideTid))
+					: undefined) ??
 				events.find((t) => playedIn(t, userTid)) ??
 				events[0])
 			: undefined;
@@ -815,6 +830,13 @@ const CollegePlayoffs = ({
 			<>
 				{shown ? (
 					<>
+						{shown.projected || shown.starts ? (
+							<p>
+								{shown.projected ? "Projected" : null}
+								{shown.projected && shown.starts ? " · " : null}
+								{shown.starts ? `Starts ${shown.starts}` : null}
+							</p>
+						) : null}
 						<ChampionLine tournament={shown} mvpLabel="MVP" season={season} />
 						<Bracket
 							rounds={fullRounds(shown)}
@@ -880,7 +902,18 @@ const NationalPage = ({
 	userTid: number;
 }) => {
 	const parts = useMemo(() => nationalParts(national), [national]);
-	const { regionNames, opening, regions, semifinals } = parts;
+	const { regionNames, opening, openingFor, regions, semifinals } = parts;
+	// The school you're on (the one you were looking at, if the top bar's
+	// link brought you here): its region opens, else the whole bracket.
+	const sideTid = useCollegeTeamTid();
+	const [schoolTidShown] = useState(
+		() => takeTourneySchool() ?? sideTid ?? userTid,
+	);
+	const isSchool = (series: Series | undefined) =>
+		series?.home.tid === schoolTidShown || series?.away?.tid === schoolTidShown;
+	const schoolRegion = regionNames.find(
+		(_, i) => regions[i]?.[0]?.some(isSchool) || openingFor[i]?.some(isSchool),
+	);
 
 	const tabs = national
 		? [
@@ -891,22 +924,30 @@ const NationalPage = ({
 				...(projection ? [SEED_LIST, BUBBLE, BIDS_BY_CONF] : []),
 			]
 		: [];
-	const regionDone = regions.every((r) => r[3]?.[0]?.home.won);
-	const openingDone = opening.every(
-		({ series }) => series.home.won || series.away?.won,
+	// (Each region's final won, by either team.)
+	const regionDone = regions.every(
+		(r) => r[3]?.[0]?.home.won || r[3]?.[0]?.away?.won,
 	);
 	const [tab, setTab] = useState(
-		projected || projection
-			? regionNames[0]!
-			: !national
-				? ""
-				: national.champion || regionDone
-					? SEMIFINALS
-					: !openingDone
-						? tabs[0]!
-						: regionNames[0]!,
+		!national
+			? ""
+			: !projected && !projection && (national.champion || regionDone)
+				? FULL_BRACKET
+				: (schoolRegion ?? FULL_BRACKET),
 	);
 	const bracketology = useCollegeBrand("bracketology");
+	// (The tab it opens on in sight, on a phone too.)
+	const tabsRef = useRef<HTMLUListElement>(null);
+	const hasNational = national !== undefined;
+	useLayoutEffect(() => {
+		const ul = tabsRef.current;
+		const active = ul?.querySelector<HTMLElement>(".nav-link.active");
+		if (ul && active) {
+			const a = active.getBoundingClientRect();
+			const u = ul.getBoundingClientRect();
+			ul.scrollLeft += a.left - u.left - (u.width - a.width) / 2;
+		}
+	}, [hasNational]);
 
 	if (!national) {
 		return <p>The field is picked after the conference tournaments.</p>;
@@ -930,7 +971,10 @@ const NationalPage = ({
 				mvpLabel="Most Outstanding Player"
 				season={season}
 			/>
-			<ul className="nav nav-tabs mb-3 flex-nowrap overflow-x-auto text-nowrap">
+			<ul
+				className="nav nav-tabs mb-3 flex-nowrap overflow-x-auto text-nowrap"
+				ref={tabsRef}
+			>
 				{tabs.map((t) => (
 					<li className="nav-item" key={t}>
 						<button

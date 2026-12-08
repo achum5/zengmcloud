@@ -94,6 +94,8 @@ import {
 	isSchoolTid,
 	rowOfCollegeAwards,
 	schoolTid,
+	scoutedFuzz,
+	seasonsWatched,
 } from "../../common/college.ts";
 import {
 	addLegacySchoolHeadToHeads,
@@ -2427,6 +2429,45 @@ const migrate = async ({
 		}
 		loadLog(`v102 schools onto teams: ${olds.length}`);
 		db.deleteObjectStore(LEGACY_SCHOOLS as any);
+	}
+
+	// The scouts' error in a college player's ratings shrinks with every
+	// season he plays since version 103 (common/college.ts scoutedFuzz);
+	// before, it never did. Players at school get the seasons they've played,
+	// this one included. (The same on every device of a shared league.)
+	if (
+		oldVersion < 103 &&
+		db.objectStoreNames.contains("players") &&
+		db.objectStoreNames.contains("gameAttributes")
+	) {
+		const season = (
+			await transaction.objectStore("gameAttributes").get("season" as any)
+		)?.value as number | undefined;
+		if (season !== undefined) {
+			let scouted = 0;
+			const playersStore = transaction.objectStore("players");
+			for (const p of await playersStore
+				.index("tid")
+				.getAll(IDBKeyRange.lowerBound(schoolTid(0)))) {
+				const row = p.ratings?.at(-1);
+				if (
+					!isSchoolTid(p.tid) ||
+					!p.school ||
+					p.school.year0 > season ||
+					!row ||
+					!row.fuzz
+				) {
+					continue;
+				}
+				row.fuzz = scoutedFuzz(
+					row.fuzz,
+					seasonsWatched(p.school.year0, season),
+				);
+				await playersStore.put(p);
+				scouted += 1;
+			}
+			loadLog(`v103 college players scouted: ${scouted}`);
+		}
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

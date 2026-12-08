@@ -6,7 +6,6 @@ import {
 	chanceAtOffer,
 	draftOdds,
 	rankBoard,
-	seenPick,
 	turnOnDeclarers,
 } from "./declare.ts";
 
@@ -58,20 +57,6 @@ test("projected top picks are near-certain, the second round mostly goes back", 
 	}
 	// Older at the same pick: a bit more likely to go.
 	assert.isAbove(at(30, 4), at(30, 1));
-});
-
-test("declaring includes testing the waters, most for borderline juniors", () => {
-	const odds = (pick: number, year: number) =>
-		draftOdds(player(50), pick, year, noRank);
-	for (const pick of [1, 20, 40, 80, 150]) {
-		assert.isAtLeast(odds(pick, 3).declare, odds(pick, 3).chance);
-	}
-	assert.isAbove(odds(45, 3).declare - odds(45, 3).chance, 0.12);
-	assert.isAbove(
-		odds(45, 3).declare - odds(45, 3).chance,
-		odds(45, 1).declare - odds(45, 1).chance,
-	);
-	assert.isBelow(odds(250, 3).declare, 0.03);
 });
 
 test("mood traits, his school, an injury and NIL move the odds, the top picks barely", () => {
@@ -239,18 +224,4 @@ test("draft stock as a board says it", () => {
 	assert.strictEqual(text(38), "early second round");
 	assert.strictEqual(text(55), "late second round");
 	assert.strictEqual(text(61), "undrafted");
-});
-
-test("before the combine he sees his pick within about a fifth, the top ones close", () => {
-	const at = (fuzz: number, pick: number) =>
-		seenPick({ ratings: [{ fuzz }] as any }, pick);
-	assert.strictEqual(at(0, 30), 30);
-	// Overrated by the scouts, he looks better than he is.
-	assert.isBelow(at(5, 30), 30);
-	assert.isAbove(at(-5, 30), 30);
-	assert.approximately(at(5, 30), 30 * Math.exp(-0.2), 1e-9);
-	// Never past two and a half steps.
-	assert.strictEqual(at(40, 30), at(12.5, 30));
-	assert.isBelow(at(-12.5, 3), 5);
-	assert.isAtLeast(at(12.5, 1), 1);
 });

@@ -2,7 +2,7 @@ import { idb } from "../../db/index.ts";
 import { portalRules, startPortalListMidway } from "./portal.ts";
 import { schoolRecruitAction, type SchoolRecruitAction } from "./recruiting.ts";
 import { openStayFor } from "./stay.ts";
-import { afterCoachMove, coachMoveError } from "./carousel.ts";
+import { afterCoachMove, coachMoveError, lastCoachedSid } from "./carousel.ts";
 import { g } from "../../util/index.ts";
 
 // A coach's move on the Recruiting page: the high school class, or the
@@ -16,11 +16,16 @@ export const collegeBoardAction = async (action: SchoolRecruitAction) => {
 			return { error };
 		}
 		const prevSid = g.get("userSid");
+		// (Back from following to the school he left.)
+		const returning =
+			prevSid === undefined &&
+			action.sid !== undefined &&
+			action.sid === lastCoachedSid();
 		const result = await schoolRecruitAction(action);
 		if (result.error) {
 			return result;
 		}
-		await afterCoachMove(prevSid, action.sid);
+		await afterCoachMove(prevSid, action.sid, returning);
 		if (action.sid !== undefined) {
 			await openStayFor(action.sid);
 			await startPortalListMidway(action.sid);

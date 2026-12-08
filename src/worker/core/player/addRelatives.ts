@@ -197,7 +197,11 @@ export const makeSon = async (p: Player) => {
 		await idb.merged.players.getAll({ draftYear })
 	).filter(
 		(father) =>
-			typeof father.diedYear !== "number" || father.diedYear >= p.born.year,
+			(typeof father.diedYear !== "number" || father.diedYear >= p.born.year) &&
+			// A college level's players whose careers ended in college (about
+			// a thousand a season) aren't the league's players a son is
+			// named after: only those who went on to the draft.
+			!(father.school && father.school.exit !== "draft"),
 	);
 
 	if (possibleFathers.length === 0) {

@@ -20,7 +20,8 @@ export type HubTeams = {
 	userTid: number | undefined;
 	// A night on the strip across the top.
 	dayUrl: (season: number, day: number) => string;
-	standingsUrl: (season: number) => string;
+	// (A college conference's, given its cid.)
+	standingsUrl: (season: number, cid?: number) => string;
 	// (No page of them all.)
 	injuriesUrl?: undefined;
 };

@@ -582,7 +582,10 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	collegeTourneyName: "National Tournament",
 	collegeTourneyTeams: 76,
 	collegeSecondTourneyName: "Invitational",
-	collegeSecondTourneyTeams: 32,
+	// (Its field: 24 from 2027, the 32 of its day before. A new key since
+	// 12-08: leagues that had the old one, collegeSecondTourneyTeams, kept 32
+	// as the default, and get the real format.)
+	collegeSecondTourneyField: 24,
 	collegeStayOpen: undefined,
 	collegePortalRound: undefined,
 	schoolInfoCache: [],

@@ -1,3 +1,4 @@
+import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import { orderBy, range } from "../../common/utils.ts";
@@ -71,7 +72,7 @@ async function* iterateCollegePlayersSeasonRange(
 const collegeTeams = async (cidInput: number | undefined) => {
 	const confs = (g.get("collegeConfs") ?? []).filter((conf) => !conf.retired);
 	const schools = await idb.cache.schools.getAll();
-	const userSid = g.get("userSid");
+	const userSid = shownSchoolSid();
 	const userSchool = schools.find((s) => s.sid === userSid);
 	const cid =
 		cidInput !== undefined && confs.some((conf) => conf.cid === cidInput)

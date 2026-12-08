@@ -1,16 +1,14 @@
+import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { idb } from "../db/index.ts";
-import { schoolLogo } from "../../common/collegeLogo.ts";
 import { g } from "../util/index.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import {
-	pollWeekRanks,
-	type SchoolPolls,
-} from "../../common/collegeTypes.ts";
+import { pollWeekRanks, type SchoolPolls } from "../../common/collegeTypes.ts";
 import { schoolTid, sidOfTid } from "../../common/college.ts";
 import {
 	getSchools,
 	getSchoolSeasons,
+	schoolBrief,
 	getSchoolTeamStats,
 	sumSchoolStats,
 } from "../core/collegeLevel/read.ts";
@@ -38,20 +36,6 @@ export const pollWeekIndex = (
 	week === "latest" || week >= weeks.length || week < 0
 		? weeks.length - 1
 		: week;
-
-export const schoolBrief = (
-	sid: number,
-	schools: Map<number, Parameters<typeof schoolLogo>[0]>,
-) => {
-	const s = g.get("schoolInfoCache")[sid];
-	return {
-		tid: schoolTid(sid),
-		abbrev: s?.abbrev ?? "",
-		region: s?.region ?? "",
-		name: s?.name ?? "",
-		imgURL: schoolLogo(schools.get(sid) ?? { abbrev: s?.abbrev ?? "" }),
-	};
-};
 
 const schoolTop25 = async (weekIn: number | "latest") => {
 	const season = g.get("season");
@@ -120,10 +104,9 @@ const schoolTop25 = async (weekIn: number | "latest") => {
 		voters: current?.voters,
 		hasBallots:
 			(g.get("schoolPollBallots")?.season === season &&
-				(g.get("schoolPollBallots")?.weeks[index]?.ballots.length ?? 0) >
-					0) ||
+				(g.get("schoolPollBallots")?.weeks[index]?.ballots.length ?? 0) > 0) ||
 			false,
-		userTid: g.get("userSid") === undefined ? -1 : schoolTid(g.get("userSid")!),
+		userTid: shownSchoolSid() === undefined ? -1 : schoolTid(shownSchoolSid()!),
 	};
 };
 

@@ -469,8 +469,12 @@ export type CollegeBracket = {
 	champion?: number;
 	mvp?: { pid: number; name: string; sid: number };
 	// Rounds played at the better seed's home (the second tournament's until
-	// the semifinals, some conference tournaments' early rounds).
+	// the semifinals, from 2027 the final; some conference tournaments'
+	// early rounds).
 	campusRounds?: number;
+	// Schools that host their first game whatever their seed (the second
+	// tournament's exempt bids, from 2027).
+	hosts?: number[];
 };
 
 export type CollegePostseason = {
@@ -554,6 +558,12 @@ export type CollegeTeamStat = (typeof COLLEGE_TEAM_STATS)[number];
 export type CollegeGame = Game & {
 	kind: CollegeGameKind;
 	day: number;
+	// In a shared league, played as its own slice of the sim-day fence (a
+	// league mate's game, or a night watched before the pro day): the pro
+	// day the slice was claimed on, so a result that waited in the outbox is
+	// asked of the fence again before it goes up (sync/simDayFence.ts
+	// fencedGamesIn). A college game's own day is on its own calendar.
+	fenceDay?: number;
 };
 
 // A college stat line IS A PRO STATS ROW on the player (p.stats, tid = his

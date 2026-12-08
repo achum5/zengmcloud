@@ -16,6 +16,121 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1237,
+		date: "2026-12-08",
+		text: "College NIL money now matches real life (2026-27): blue bloods like Kentucky pay $20-30M a season, the best players about $6M, power-conference role players around $1M, mid-majors $2-4M a roster and low-majors about $1M. NIL budgets and school finances follow the salary cap, so they stay right over decades. On the Recruiting page a player's ask is what a program your size pays him. Leagues already running get the new money at their next college day.",
+	},
+	{
+		n: 1236,
+		date: "2026-12-08",
+		text: "A school's Schedule page now runs on the same code as a pro team's. Each upcoming game shows the opponent's top two players, as on a pro schedule, and the box score arrows and game lists follow the order games were played, so early-season tournament games no longer show up out of order.",
+	},
+	{
+		n: 1235,
+		date: "2026-12-08",
+		text: "College games are now saved by the same code that saves pro games. A college player's injuries show in the Injuries table on his player page, a long one can cost him some speed, jumping and endurance like a pro's, and with Stop On Injury on, a long injury at your school stops the sim. College injuries still stay out of the news.",
+	},
+	{
+		n: 1234,
+		date: "2026-12-08",
+		text: "College Dashboard now runs on the pro dashboard's own code with your school in it. It looks the same, and it no longer works out the whole projected bracket every time it opens.",
+	},
+	{
+		n: 1233,
+		date: "2026-12-08",
+		text: "College tournaments (the NCAA, the NIT, conference tournaments and early-season events) now move from round to round with the same code as the pro playoffs. What you'll see: after the first round, the better seed is listed first in each game on the bracket pages, as in the pro playoffs. The Full Bracket still lays each game out the way a printed bracket does.",
+	},
+	{
+		n: 1232,
+		date: "2026-12-08",
+		text: "College: watching or simming one college game now plays just that game, as it does for a pro game. The rest of that night's games stay on the schedule and play with the day, so the college Daily Schedule's Today stays on the day the top bar shows and Yesterday is the day before.",
+	},
+	{
+		n: 1231,
+		date: "2026-12-08",
+		text: "College games now get their schools ready the same way the pros' games get teams ready. If you coach a school, its Roster page has Play Through Injuries like a pro team's (Regular Season and Postseason) and its games follow it. Computer schools play through minor injuries in the conference tournaments, the NCAA and the NIT, as CPU teams do in the playoffs. A school with more than 15 players lets the least valuable go before its next game, and one with fewer than 13 adds walk-ons.",
+	},
+	{
+		n: 1230,
+		date: "2026-12-08",
+		text: "3D games: the opening of the pregame show plays smoothly on phones. The arena now gets ready behind it once both teams' logos are up, instead of freezing the balls as they fly in, and the starters' pictures no longer cause a hitch partway through the show.",
+	},
+	{
+		n: 1229,
+		date: "2026-12-08",
+		text: "College in shared leagues: when someone else is in charge of simming, you can still watch or sim tonight's game of the school you coach or follow from the college Daily Schedule, the same way you can your own team's game in the pros. Just that game is played; the rest of its night goes with the day.",
+	},
+	{
+		n: 1228,
+		date: "2026-12-08",
+		text: "College and the pros now share one offseason. The college season ends with the pro regular season, and while only the pros are playing the college side's top bar says \"Waiting on NBA Finals\". Stay or Leave opens when the Finals end, alongside the draft lottery: every returning player decides then whether he comes back, enters the transfer portal or goes pro, and when you offer NIL to a player going pro he answers right away, like a re-sign. Testing the waters and the combine are gone. Going on to the draft opens the transfer portal, which runs through free agency, and Stay or Leave is only in the menu while it's open.",
+	},
+	{
+		n: 1227,
+		date: "2026-12-08",
+		text: "College: Coach and Follow can be switched any time on Tools > Switch School. Following the school you coach hands it to the computer, and you can go back to coaching it whenever you like; coaching a different school still takes a job offer or God Mode. If you picked Coach by mistake, switching to Follow that same season leaves no trace. The school you follow is now highlighted like your own on the Top 25, Power Rankings, League Leaders, brackets and schedules.",
+	},
+	{
+		n: 1226,
+		date: "2026-12-08",
+		text: "College standings: each conference now has a place column, 1 to 16 in the SEC, and it's the seed that school gets in its conference tournament. Schools are ordered by conference record with the real tiebreakers (games against each other, then records against the teams at the top), and the Top 25 rank sits beside the school's name. Conference records start once league play does, around New Year's for most conferences.",
+	},
+	{
+		n: 1225,
+		date: "2026-12-08",
+		text: "Leagues with college: sons and brothers of past players show up in draft classes as often as they do without college again (only the overseas prospects were getting them), and a father is now always a player who went on to the draft, not someone whose career ended in college. Leagues with more draft rounds or forced retirement no longer get extra pro-level players out of college each season: the extra prospects are fringe players, as in a league without college.",
+	},
+	{
+		n: 1224,
+		date: "2026-12-08",
+		text: "New real players leagues with college now start with College Replaces Real Draft Classes on, so real prospects declare for the draft like everyone else instead of every player in the real class showing 100%. To keep the real classes, switch it off in Customize Settings (Draft) when you make the league, or later in League Settings.",
+	},
+	{
+		n: 1223,
+		date: "2026-12-08",
+		text: "College: Draft Scouting, a player's draft odds and projected pick now all come from the same board, your scouts' ratings, and that board is what players go by when they decide to declare, until teams tell them otherwise at the combine. Scouts also get a better read on a player every season he's in college, so seniors' ratings are close to the truth and freshmen are still a guess. Fifth-year players and prospects already in the draft show 100%.",
+	},
+	{
+		n: 1222,
+		date: "2026-12-08",
+		text: "3D games: a player with the ball who is going to pass it no longer drives into the lane early and then dribbles back out before passing. He waits and attacks in the last second or so before the pass, the drive and kick, the way NBA players do.",
+	},
+	{
+		n: 1221,
+		date: "2026-12-08",
+		text: "College Dashboard now has the Calendar the pro one has: your school's month with its results and games to come, TV logos when your league has college networks, and Full Calendar opening the school's Schedule. Its rank line reads like the pros' (no conference record after it), a projected conference tournament no longer shows as a matchup box before the real one starts, and your school's news counts extra in League Headlines like your pro team's does.",
+	},
+	{
+		n: 1220,
+		date: "2026-12-08",
+		text: "College: from the 2026-27 season the NIT is 24 teams, as the real one. The first four left out of the NCAA Tournament are the top seeds, the top 10 conferences get a bid (the ACC and SEC two), regular season champions ranked in the top 125 get in, and the rest are at-large. Seeds 1-8 wait for the winners of eight first round games, every round but the final is on campus, and the final is the Sunday of Final Four week. Seasons before 2026-27 keep the 32-team NIT.",
+	},
+	{
+		n: 1219,
+		date: "2026-12-08",
+		text: "College: during the national tournament, tapping it in the top bar opens the region of the school you're looking at, or the Full Bracket if that school isn't in the field (and once the regions are decided). It used to open the first region every time.",
+	},
+	{
+		n: 1218,
+		date: "2026-12-08",
+		text: "College: a player's draft odds (on his page, and the Draft column on Stay or Leave) now open Draft Scouting on the class of the draft he's projected for, switching you to the Pro side.",
+	},
+	{
+		n: 1217,
+		date: "2026-12-08",
+		text: "College standings are a page per conference now, picked from a Conference dropdown next to the year, instead of every conference on one long page. Standings opens the conference of the school you're looking at (or yours), and a school's record on its roster, history and elsewhere opens its own conference's standings for that season.",
+	},
+	{
+		n: 1216,
+		date: "2026-12-08",
+		text: "College games were checked against every real 2025-26 Division I team and player, and fixed where they were off. Free throws now follow a player's FT rating the way they do in the pros: a 53 FT shooter makes about 80% instead of 95% or more, and college shoots 72% from the line like real D1. Teams also get to the line about 20 times a game instead of 16, block about 3.4 shots a game instead of 1.8, and assist on 53% of baskets instead of 60%. Rebounds and assists are spread across a roster like real teams (no more 13-rebound centers next to 1-rebound guards), and stars play a few more minutes. Games already played keep their stats.",
+	},
+	{
+		n: 1215,
+		date: "2026-12-08",
+		text: "College: the top bar follows the school you're looking at. It says Regular season until that school's conference tournament starts, and tapping Conference tournaments opens that school's conference bracket, as does Conf Tournaments in the menu. Every conference's tournament is in the dropdown at all times: one that hasn't started shows its projected bracket and the day it starts. Conference tournament brackets show each school's conference record after its overall record.",
+	},
+	{
 		n: 1214,
 		date: "2026-12-08",
 		text: "Rating colors follow the Pro/College switch at the top: with the pros selected, every green and red is on the pro scale, college players included (Draft Scouting, ratings popovers, player pages). With college selected, everything is on the college scale.",

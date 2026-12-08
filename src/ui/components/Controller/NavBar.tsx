@@ -28,6 +28,9 @@ import SyncPausedIndicator from "./SyncPausedIndicator.tsx";
 import SyncCatchUpIndicator from "./SyncCatchUpIndicator.tsx";
 import { LiveScoresStrip } from "../LiveGames.tsx";
 import { menuItems } from "../../util/menuItems.tsx";
+import { schoolConfTourneyUrl } from "../../util/menuItemLinks.ts";
+import { sidOfTid } from "../../../common/college.ts";
+import { setTourneySchool } from "../../util/tourneySchool.ts";
 import type { CollegeStage, Phase } from "../../../common/types.ts";
 import type { LeagueUrlParts } from "../../router/types.ts";
 
@@ -58,9 +61,12 @@ const collegeUrls = (
 	return {
 		preseason: roster,
 		regularSeason: roster,
-		confTourneys: ["playoffs", season, "college", "conf"],
+		confTourneys: schoolConfTourneyUrl(schoolTid, season),
 		national: tournaments,
-		over: tournaments,
+		// (The pros' stretch, nothing in college: the title game's bracket,
+		// then the pros' playoffs.)
+		proRegularSeason: tournaments,
+		proPlayoffs: ["playoffs", season],
 		stayOrLeave: ["retention"],
 		portal: ["recruiting"],
 	};
@@ -86,11 +92,32 @@ const PhaseStatusBlock = () => {
 	]);
 	// (The college side's: the college season's own stretch, its pages.)
 	const collegeTeamTid = useCollegeTeamTid();
+	const { schoolInfoCache } = useLocal(["schoolInfoCache"]);
+	// (The school you're on's: in its regular season till its conference's
+	// tournament is made, as conferences start theirs on their own nights.)
+	const schoolCid =
+		collegeTeamTid !== undefined
+			? schoolInfoCache[sidOfTid(collegeTeamTid)]?.cid
+			: undefined;
 	const collegePhase =
-		collegeTeamTid !== undefined ? collegePhaseAll : undefined;
+		collegeTeamTid === undefined || !collegePhaseAll
+			? undefined
+			: collegePhaseAll.stage === "confTourneys" &&
+				  collegePhaseAll.confTourneyCids &&
+				  schoolCid !== undefined &&
+				  !collegePhaseAll.confTourneyCids.includes(schoolCid)
+				? { stage: "regularSeason" as const, name: "regular season" }
+				: collegePhaseAll;
 	const phaseText = collegePhase
 		? `${season} ${collegePhase.name}`
 		: proPhaseText;
+	// Only the pros playing ("Waiting on NBA Finals": the college offseason
+	// waits for theirs, Alex 2026-12-08).
+	const proOnlyTitle =
+		collegePhase?.stage === "proRegularSeason" ||
+		collegePhase?.stage === "proPlayoffs"
+			? "Stay or Leave opens after the Finals"
+			: undefined;
 
 	// On the NBA calendar, today's date leads, as a desk calendar's page, and
 	// the season is named the NBA's way ("2025-26"). The date holds still while a live
@@ -120,6 +147,15 @@ const PhaseStatusBlock = () => {
 		[PHASE.AFTER_DRAFT]: ["draft_history"],
 		[PHASE.RESIGN_PLAYERS]: ["negotiation"],
 		[PHASE.FREE_AGENCY]: ["free_agents"],
+	};
+	// (The national tournament opens on the region of the school you're on.)
+	const onPhaseClick = () => {
+		setTourneySchool(
+			collegePhase?.stage === "national" ||
+				collegePhase?.stage === "proRegularSeason"
+				? collegeTeamTid
+				: undefined,
+		);
 	};
 	const urlParts =
 		collegePhase && collegeTeamTid !== undefined
@@ -164,8 +200,10 @@ const PhaseStatusBlock = () => {
 					</a>
 					<a
 						href={helpers.leagueUrl(urlParts)}
+						onClick={onPhaseClick}
 						className="nav-link p-0 overflow-hidden"
 						style={{ lineHeight: 1.35 }}
+						title={proOnlyTitle}
 					>
 						{liveGameInProgress ? (
 							<>
@@ -211,11 +249,13 @@ const PhaseStatusBlock = () => {
 			<div className="nav-item">
 				<a
 					href={helpers.leagueUrl(urlParts)}
+					onClick={onPhaseClick}
 					className="nav-link"
 					style={{
 						lineHeight: 1.35,
 						padding: "9px 0 8px 16px",
 					}}
+					title={proOnlyTitle}
 				>
 					{text}
 				</a>

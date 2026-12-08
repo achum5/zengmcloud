@@ -113,6 +113,7 @@ export const processEvents = async (
 		level = "normal",
 		limit = Infinity,
 		tid,
+		userTid = g.get("userTid"),
 		watchOnly,
 	}: {
 		// The college level's news (a school's, or every school's) instead of
@@ -121,6 +122,9 @@ export const processEvents = async (
 		level?: "all" | "big" | "normal";
 		limit?: number;
 		tid?: number;
+		// Whose news is worth more (the user's team, or a school's dashboard's
+		// school).
+		userTid?: number;
 		watchOnly?: boolean;
 	} = {},
 ) => {
@@ -154,7 +158,7 @@ export const processEvents = async (
 			if (
 				event.score !== undefined &&
 				event.tids &&
-				event.tids.includes(g.get("userTid"))
+				event.tids.includes(userTid)
 			) {
 				const bonus =
 					event.type === "madePlayoffs" || event.type === "draft" ? 20 : 10;

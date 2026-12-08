@@ -13,6 +13,7 @@ import { RecordAndPlayoffs } from "../components/RecordAndPlayoffs.tsx";
 import { useLocal } from "../util/local.ts";
 import { collegeBrandName } from "../../common/collegeBrands.ts";
 import { showNotification } from "../util/showNotification.ts";
+import { confirm } from "../util/confirm.tsx";
 import { SCHOOL_TID_OFFSET } from "../../common/college.ts";
 
 type Props = View<"newTeam">;
@@ -109,8 +110,10 @@ const NewTeam = ({
 	carousel,
 	college: schools,
 	coachedTids,
+	coachTids,
 	follow,
 	followTid,
+	lastCoachedTid,
 	schoolUserTid,
 	confs,
 	disabled,
@@ -147,16 +150,34 @@ const NewTeam = ({
 		setTid(followTid ?? teams[0].tid);
 	}
 
-	// Coaching no school: follow one (this device's college side), per
-	// device like a spectator's team.
+	// Follow a school (this device's college side), per device like a
+	// spectator's team. Coaching one, that's to stop: the computer runs it.
 	const handleFollow = async () => {
 		const t = teams.find((t) => t.tid === tid);
 		if (!t) {
 			return;
 		}
+		if (schoolUserTid !== undefined) {
+			const own = teams.find((t) => t.tid === schoolUserTid);
+			const proceed = await confirm(
+				`Stop coaching ${own ? own.region : "your school"}? The computer takes over.`,
+				{ okText: "Follow" },
+			);
+			if (!proceed) {
+				return;
+			}
+		}
 		setSubmitting(true);
-		await toWorker("main", "collegeFollowSchool", t.tid - SCHOOL_TID_OFFSET);
+		const result = await toWorker(
+			"main",
+			"collegeFollowSchool",
+			t.tid - SCHOOL_TID_OFFSET,
+		);
 		setSubmitting(false);
+		if (result?.error) {
+			showNotification({ type: "error", text: result.error });
+			return;
+		}
 		realtimeUpdate([], helpers.leagueUrl(["dashboard", "college"]));
 	};
 
@@ -186,7 +207,7 @@ const NewTeam = ({
 	const handleNewTeam = async (event: SubmitEvent) => {
 		event.preventDefault();
 
-		if (schools && follow) {
+		if (schools && carousel === undefined) {
 			await handleFollow();
 			return;
 		}
@@ -254,18 +275,6 @@ const NewTeam = ({
 		);
 	}
 
-	if (schools && carousel === "locked") {
-		return (
-			<div>
-				<h2>Error</h2>
-				<p>
-					You cannot switch to a new school now unless you enable{" "}
-					<a href={helpers.leagueUrl(["god_mode"])}>God Mode</a>.
-				</p>
-			</div>
-		);
-	}
-
 	if (!schools && phase === PHASE.RESIGN_PLAYERS) {
 		return (
 			<div>
@@ -297,9 +306,22 @@ const NewTeam = ({
 					this to continue with your current school.
 				</p>
 			);
-		} else if (follow) {
-			message = undefined;
-		} else {
+		} else if (
+			tid !== undefined &&
+			tid !== schoolUserTid &&
+			!coachedTids.includes(tid) &&
+			!coachTids.includes(tid)
+		) {
+			message = (
+				<p>
+					You can't coach a different school now unless you enable{" "}
+					<a href={helpers.leagueUrl(["god_mode"])}>God Mode</a>.
+				</p>
+			);
+		} else if (
+			godMode &&
+			(schoolUserTid !== undefined || lastCoachedTid !== undefined)
+		) {
 			message = (
 				<p>
 					Because you're in{" "}
@@ -380,9 +402,7 @@ const NewTeam = ({
 					? tid === schoolUserTid
 						? "Turn Down Job Offers"
 						: "Accept New Job"
-					: follow
-						? "Follow"
-						: "Switch School";
+					: "Follow";
 	} else if (expansion) {
 		submitText = "Continue With Expansion Draft";
 	} else if (godMode) {
@@ -425,21 +445,34 @@ const NewTeam = ({
 				>
 					{submitText}
 				</button>
-				{follow ? (
+				{schools && carousel === undefined ? (
 					<button
 						type="button"
 						className="btn btn-secondary ms-2 text-nowrap"
 						disabled={
-							tid === undefined || submitting || coachedTids.includes(tid)
+							tid === undefined || submitting || !coachTids.includes(tid)
 						}
 						title={
-							tid !== undefined && coachedTids.includes(tid)
-								? "Someone else coaches this school"
-								: undefined
+							tid === undefined
+								? undefined
+								: tid === schoolUserTid
+									? "You coach this school"
+									: coachedTids.includes(tid)
+										? "Someone else coaches this school"
+										: undefined
 						}
 						onClick={handleCoach}
 					>
 						Coach
+					</button>
+				) : schools ? (
+					<button
+						type="button"
+						className="btn btn-secondary ms-2 text-nowrap"
+						disabled={tid === undefined || submitting}
+						onClick={handleFollow}
+					>
+						Follow
 					</button>
 				) : null}
 			</form>
@@ -484,6 +517,7 @@ const NewTeam = ({
 								<RecordAndPlayoffs
 									abbrev={t.abbrev}
 									tid={t.tid}
+									cid={t.cid}
 									lost={t.seasonAttrs.lost}
 									season={t.seasonAttrs.season}
 									tied={t.seasonAttrs.tied}

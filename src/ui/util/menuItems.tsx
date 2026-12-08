@@ -195,6 +195,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				commandPalette: true,
 				path: ["standings"],
 				collegePath: ["standings", "current", "college"],
+				schoolConfStandings: true,
 				text: "Standings",
 			},
 			{
@@ -215,6 +216,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				collegeLevel: true,
 				collegeSide: true,
+				schoolConf: true,
 				path: ["playoffs", "current", "college", "conf"],
 				text: "Conf Tournaments",
 			},
@@ -508,6 +510,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				collegeLevel: true,
 				collegeSide: true,
+				stayOrLeave: true,
 				path: ["retention"],
 				text: "Stay or Leave",
 			},

@@ -66,7 +66,7 @@ type UpcomingSeasonsSource = {
 };
 
 // A label spelled out whenever there's room (DropdownOption.fit).
-const fitOption = (short: string, full: string) => ({
+export const fitOption = (short: string, full: string) => ({
 	label: makeResponsiveDropdownOption(short, full),
 	fit: { short, full },
 });

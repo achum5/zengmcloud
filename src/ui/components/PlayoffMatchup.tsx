@@ -229,6 +229,9 @@ const Team = ({
 					</div>
 					<span className="text-body-secondary">
 						{helpers.formatRecord(team.regularSeason)}
+						{team.confRecord
+							? ` (${helpers.formatRecord(team.confRecord)})`
+							: null}
 					</span>
 				</div>
 			)}

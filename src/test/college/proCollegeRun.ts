@@ -575,6 +575,8 @@ export type RunOptions = {
 	dumpSchedule?: (season: number, dump: object) => Promise<void> | void;
 	// At each draft lottery, after the snapshot: the class is complete.
 	atDraftLottery?: (season: number) => Promise<void> | void;
+	// After each phase's step (the integrity probe's profile of one).
+	afterPhase?: (phase: number, season: number) => Promise<void> | void;
 };
 
 // Every college game of a season with its day, for the calendar audit
@@ -628,6 +630,7 @@ export const runSeasons = async ({
 	atPreseason,
 	dumpSchedule,
 	atDraftLottery,
+	afterPhase,
 }: RunOptions) => {
 	const target = g.get("season") + SEASONS;
 	let started = performance.now();
@@ -692,6 +695,7 @@ export const runSeasons = async ({
 		} else {
 			throw new Error(`phase ${ph}`);
 		}
+		await afterPhase?.(ph, g.get("season"));
 		phaseSecs[ph] =
 			(phaseSecs[ph] ?? 0) +
 			Math.round((performance.now() - phaseStart) / 100) / 10;

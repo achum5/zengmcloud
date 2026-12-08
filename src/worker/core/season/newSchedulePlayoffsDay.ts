@@ -27,15 +27,14 @@ import {
 	roundStartNight,
 } from "./playoffCalendar.ts";
 import { addDays } from "../../../common/calendarDates.ts";
-import { getNextRoundMatchups, getPlayInFinalGame } from "./playoffBracket.ts";
+import {
+	getNextRoundMatchups,
+	getPlayInFinalGame,
+	seriesIsNotOver,
+	seriesWinner,
+	setNextRound,
+} from "./playoffBracket.ts";
 import { refreshCalendarDaysNow } from "../game/refreshCalendarDays.ts";
-
-const seriesIsNotOver = (
-	home: PlayoffSeriesTeam,
-	away: PlayoffSeriesTeam | undefined,
-	numGamesToWin: number,
-): away is PlayoffSeriesTeam =>
-	!!(away && home.won < numGamesToWin && away.won < numGamesToWin);
 
 // On the NBA calendar: the night of this season's last game so far, and each
 // team's. Undefined on classic numbered days.
@@ -345,14 +344,7 @@ const scheduleNextNight = async (): Promise<boolean> => {
 
 	// If playoffs are over, update winner and go to next phase
 	if (rnd === g.get("numGamesPlayoffSeries", "current").length - 1) {
-		const { away, home } = series[rnd]![0]!;
-		let key;
-
-		if (home.won >= numGamesToWin || !away) {
-			key = home.tid;
-		} else {
-			key = away.tid;
-		}
+		const key = seriesWinner(series[rnd]![0]!, numGamesToWin).tid;
 
 		const teamSeason = await idb.cache.teamSeasons.indexGet(
 			"teamSeasonsBySeasonTid",
@@ -389,12 +381,9 @@ const scheduleNextNight = async (): Promise<boolean> => {
 	// Which teams won?
 	const teamsWon: PlayoffSeriesTeam[] = [];
 	for (const { home, away } of series[rnd]!) {
-		let teamWon;
-		if (home.won >= numGamesToWin || !away) {
-			teamWon = helpers.deepCopy(home);
-		} else {
-			teamWon = helpers.deepCopy(away);
-		}
+		const teamWon = helpers.deepCopy(
+			seriesWinner({ home, away }, numGamesToWin),
+		);
 		teamsWon.push(teamWon);
 
 		// In hockey, if team won by more than 1 game, goalie fatigue resets
@@ -447,15 +436,7 @@ const scheduleNextNight = async (): Promise<boolean> => {
 		reseed: g.get("playoffsReseed"),
 		teamsWon,
 	});
-	for (const [i, matchup] of matchups.entries()) {
-		matchup.home.pts = undefined;
-		matchup.away.pts = undefined;
-		matchup.home.sPts = undefined;
-		matchup.away.sPts = undefined;
-		matchup.home.won = 0;
-		matchup.away.won = 0;
-		series[rnd + 1]![i] = matchup;
-	}
+	setNextRound(series, rnd, matchups);
 
 	// Previously was just `playoffSeries.currentRound += 1` but some people reported that playoffSeries.currentRound was somehow getting too high, resulting in errors in other parts of the code. Not sure how that happened, but maybe this fixes it? I don't see anywhere else where playoffSeries.currentRound is updated.
 	// This works because any rounds that are not yet current will have no matchups in them

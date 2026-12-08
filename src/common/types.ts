@@ -1516,7 +1516,7 @@ export type GameAttributesLeague = {
 	collegeHighSchools?: string;
 	// The second tournament for the best teams left out (0 teams: none).
 	collegeSecondTourneyName: string;
-	collegeSecondTourneyTeams: number;
+	collegeSecondTourneyField: number;
 	// Each school's names by sid, as teamInfoCache is each team's, for the
 	// pages that show schools where they show teams.
 	schoolInfoCache: SchoolInfo[];
@@ -1975,6 +1975,9 @@ export type MenuItemLink = {
 	socialFeed?: true;
 	// Hidden unless the league runs rotation plans, for the same reason.
 	rotationPlans?: true;
+	// Hidden until Stay or Leave is open (the college offseason's first
+	// step, from the pros' draft lottery: Alex, 2026-12-08).
+	stayOrLeave?: true;
 	// Pro leagues only (contracts, trades, the draft) / college leagues only.
 	pro?: true;
 	college?: true;
@@ -1983,6 +1986,12 @@ export type MenuItemLink = {
 	// A Team menu page with a school version: on the college side of a pro
 	// league running its college level, it opens the school's (LevelSwitch).
 	schoolTeam?: true;
+	// The conference tournaments' page: on the college side it opens the
+	// side's school's conference's (conf_<cid>).
+	schoolConf?: true;
+	// Standings: on the college side it opens the side's school's
+	// conference's (/standings/<season>/college/conf_<cid>).
+	schoolConfStandings?: true;
 	// A league page with a college version: the path it opens on the college
 	// side (and its name there, if it has another).
 	collegePath?: LeagueUrlParts;
@@ -2260,13 +2269,16 @@ export type MpPhaseReady = {
 	teams: { tid: number; name: string; ready: boolean; onClock: boolean }[];
 };
 
-// The college season's stretches, on the pros' phases.
+// The college season's stretches, on the pros' phases. proRegularSeason and
+// proPlayoffs: the college season's over and its offseason waits for the
+// pros' (their regular season's last days, their playoffs).
 export type CollegeStage =
 	| "preseason"
 	| "regularSeason"
 	| "confTourneys"
 	| "national"
-	| "over"
+	| "proRegularSeason"
+	| "proPlayoffs"
 	| "stayOrLeave"
 	| "portal";
 
@@ -2437,7 +2449,16 @@ export type LocalStateUI = {
 	collegePlayMenuOptions: Option[];
 	// Where the college season is, for the top bar on the college side
 	// (collegeLevel/playStops.ts collegeStage): its words and its page.
-	collegePhase: { stage: CollegeStage; name: string } | undefined;
+	collegePhase:
+		| {
+				stage: CollegeStage;
+				name: string;
+				// In the conference tournaments: the conferences whose
+				// tournament is made (the others' schools are still in their
+				// regular season).
+				confTourneyCids?: number[];
+		  }
+		| undefined;
 	popup: boolean;
 	showLeagueTopBar: boolean;
 	// The depth chart over the roster table, on THIS device (Global Settings).
@@ -3604,6 +3625,8 @@ export type PlayoffSeriesTeamAugmented = PlayoffSeriesTeam & {
 	colors: [string, string, string];
 	region: string;
 	regularSeason: NonNullable<PlayoffSeriesTeam["regularSeason"]>;
+	// A college conference tournament's: the school's conference record.
+	confRecord?: { won: number; lost: number };
 };
 
 type PlayInMatchup = {
@@ -3669,6 +3692,9 @@ export type CollegePlayoffInfo = {
 	gameNights?: number[][];
 	// Rounds played at the better seed's home.
 	campusRounds?: number;
+	// Teams (tids) that host their first game whatever their seed (the
+	// second tournament's exempt bids, from 2027).
+	hosts?: number[];
 };
 
 export type ContractInfo = {

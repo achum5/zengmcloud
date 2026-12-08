@@ -55,6 +55,10 @@ export const getDefaultSettings = (): NewLeagueSettings => {
 		// attribute's own default stays off, so leagues made before (and files
 		// without the setting saved) don't switch on by themselves when loaded.
 		nbaCalendar: __SPORT === "basketball",
+		// A new real players league with college lets its draft classes run
+		// free, as Turn On College does (Alex, 2026-12-08): real prospects
+		// declare like anyone else. Switched off here, real classes are kept.
+		collegeReplaceRealClasses: __SPORT === "basketball",
 	};
 };
 
@@ -63,6 +67,7 @@ export const getDefaultSettings = (): NewLeagueSettings => {
 export const testDefaultSettings = (): NewLeagueSettings => ({
 	...getDefaultSettings(),
 	nbaCalendar: false,
+	collegeReplaceRealClasses: false,
 });
 
 export const getRealTeamInfo = async () => {

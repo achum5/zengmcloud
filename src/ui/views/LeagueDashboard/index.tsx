@@ -12,6 +12,7 @@ import { SocialEmbed } from "../../components/SocialEmbed.tsx";
 import { ConfLogoAndName } from "../../components/ConfLogoAndName.tsx";
 import Portal from "./Portal.tsx";
 import { MonthCalendar } from "../../components/MonthCalendar.tsx";
+import { collegeStandingsUrlParts } from "../../../common/college.ts";
 import { collegeTourneyUrlParts } from "../../../common/collegePlayoffSeries.ts";
 
 // Where the dashboard's "»" links go: the pro pages, or the college level's.
@@ -30,11 +31,14 @@ const dashboardLinks = (
 			teamFinances: helpers.leagueUrl(["team_finances"]),
 			leagueFinances: helpers.leagueUrl(["league_finances"]),
 			news: helpers.leagueUrl(["news"]),
+			schedule: helpers.leagueUrl(["schedule"]),
 		};
 	}
 	return {
 		playoffs: helpers.leagueUrl(["playoffs", season, "college"]),
-		standings: helpers.leagueUrl(["standings", season, "college"]),
+		standings: helpers.leagueUrl(
+			collegeStandingsUrlParts(season, collegeDash.cid),
+		),
 		roster: helpers.leagueUrl(["roster", collegeDash.urlPart]),
 		leaders: helpers.leagueUrl(["leaders", season, "perGame", "college"]),
 		playerStats: helpers.leagueUrl(["player_stats", "college"]),
@@ -42,6 +46,7 @@ const dashboardLinks = (
 		teamFinances: helpers.leagueUrl(["team_finances", collegeDash.urlPart]),
 		leagueFinances: helpers.leagueUrl(["league_finances", season, "college"]),
 		news: helpers.leagueUrl(["news", "college", season]),
+		schedule: helpers.leagueUrl(["schedule", collegeDash.urlPart]),
 	};
 };
 export type DashboardLinks = ReturnType<typeof dashboardLinks>;
@@ -89,8 +94,6 @@ const LeagueDashboard = ({
 	tied,
 	usePts,
 	won,
-	wonConf,
-	lostConf,
 }: View<"leagueDashboard">) => {
 	useTitleBar({ title: `${region} ${name} Dashboard` });
 
@@ -179,11 +182,6 @@ const LeagueDashboard = ({
 											) : (
 												"league"
 											)}
-											{/* A school's conference record, once its
-											    conference games have started. */}
-											{wonConf + lostConf > 0
-												? ` (${wonConf}-${lostConf})`
-												: null}
 										</span>
 									) : (
 										<span className="d-none d-sm-inline">{roundsWonText}</span>
@@ -338,15 +336,17 @@ const LeagueDashboard = ({
 							<h2>Calendar</h2>
 							<MonthCalendar
 								className="mb-1"
+								college={calendar.college}
 								compact
 								games={calendar.games}
 								keyDates={calendar.keyDates}
 								nightDays={calendar.nightDays}
 								season={season}
+								teams={calendar.teams}
 								tid={userTid}
 								today={calendar.today}
 							/>
-							<a href={helpers.leagueUrl(["schedule"])}>» Full Calendar</a>
+							<a href={links.schedule}>» Full Calendar</a>
 						</div>
 					) : null}
 					{social ? (

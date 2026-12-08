@@ -24,7 +24,12 @@ import { getClinchedPlayoffsBeforeLive } from "../core/team/updateClinchedPlayof
 import type { RouteParams } from "../../ui/router/types.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { validateSeason } from "../util/processInputs.ts";
-import { schoolTid, orderConference } from "../../common/college.ts";
+import {
+	schoolTid,
+	orderConference,
+	type ConfTiebreak,
+} from "../../common/college.ts";
+import { confTiebreak } from "../core/collegeLevel/confOrder.ts";
 import {
 	getLiveGate,
 	recordDeltas,
@@ -36,9 +41,13 @@ const processInputs = (params: RouteParams<"standings">) => {
 	// The college level's conferences: schools as teams, each conference
 	// its own division.
 	if (params.type === "college" && g.get("collegeLevel")) {
+		// One conference a page (/standings/<season>/college/conf_<cid>);
+		// without one, the page picks the school's being looked at.
+		const match = /^conf_(\d+)$/.exec(params.conf ?? "");
 		return {
 			season: validateSeason(params.season),
 			type: "college" as const,
+			conf: match ? Number(match[1]) : undefined,
 		};
 	}
 
@@ -62,6 +71,7 @@ const processInputs = (params: RouteParams<"standings">) => {
 	return {
 		season: validateSeason(params.season),
 		type,
+		conf: undefined,
 	};
 };
 
@@ -112,8 +122,9 @@ const schoolRanks = (
 	return ranks;
 };
 
-// College standings: each conference by conference record (its games back
-// in conference play), the whole of college by win%.
+// College standings: each conference in standings order, the order its
+// tournament is seeded in (common/college.ts orderConference, with its
+// games back in conference play), the whole of college by win%.
 const collegeRankingGroups = <
 	T extends {
 		tid: number;
@@ -132,14 +143,22 @@ const collegeRankingGroups = <
 >(
 	teams: T[],
 	confs: { cid: number }[],
+	confSeeds: Map<number, number | undefined>,
+	tiebreak: ConfTiebreak,
 ) => {
 	const regionOf = new Map(teams.map((t) => [t.tid, t.seasonAttrs.region]));
 	const groups = confs.map((conf) =>
 		orderConference(
 			teams
 				.filter((t) => t.seasonAttrs.cid === conf.cid)
-				.map((t) => ({ ...t.seasonAttrs, tid: t.tid, t })),
+				.map((t) => ({
+					...t.seasonAttrs,
+					tid: t.tid,
+					confSeed: confSeeds.get(t.tid),
+					t,
+				})),
 			(sid) => regionOf.get(schoolTid(sid)) ?? "",
+			tiebreak,
 		).map(({ row, gb }, i) => {
 			row.t.gb.conf = gb;
 			row.t.gb.div = gb;
@@ -166,7 +185,8 @@ export default defineView({
 			(inputs.season === g.get("season") && updateEvents.has("gameSim")) ||
 			(inputs.season === g.get("season") && updateEvents.has("liveGames")) ||
 			inputs.season !== prevInputs?.season ||
-			inputs.type !== prevInputs?.type
+			inputs.type !== prevInputs?.type ||
+			inputs.conf !== prevInputs?.conf
 		) {
 			// The college level: schools in their conferences (conference
 			// record first, as college standings go), no playoff seeds, the
@@ -185,12 +205,13 @@ export default defineView({
 					? await getLiveGate()
 					: { hidden: new Set<number>(), games: new Map() };
 
-			// A conference deleted since shows only in the seasons it was
-			// played.
+			// The conferences played that season (before its rows are made,
+			// every one not deleted).
 			const collegeConfs = college
-				? (g.get("collegeConfs") ?? []).filter(
-						(conf) =>
-							!conf.retired || schoolRows.some((ts) => ts.cid === conf.cid),
+				? (g.get("collegeConfs") ?? []).filter((conf) =>
+						schoolRows.length > 0
+							? schoolRows.some((ts) => ts.cid === conf.cid)
+							: !conf.retired,
 					)
 				: [];
 			const confs = college
@@ -361,6 +382,8 @@ export default defineView({
 					conf: 0,
 					div: 0,
 				},
+				// A school's Top 25 rank.
+				top25: undefined as number | undefined,
 			}));
 
 			// The clinch marks as they stood going in too.
@@ -404,7 +427,18 @@ export default defineView({
 				),
 			});
 			const rankingGroups: Awaited<ReturnType<typeof proGroups>> = college
-				? collegeRankingGroups(teams, confs)
+				? collegeRankingGroups(
+						teams,
+						confs,
+						new Map(
+							schoolRows.map((ts) => [
+								ts.tid,
+								// (A school's row: collegeLevel/seasonRows.ts.)
+								(ts as { confSeed?: number }).confSeed,
+							]),
+						),
+						await confTiebreak(inputs.season),
+					)
 				: await proGroups();
 
 			if (!college) {
@@ -422,10 +456,12 @@ export default defineView({
 			}
 
 			if (college) {
-				// The rank column shows the Top 25 rank.
+				// The rank column shows the place in the conference (its
+				// tournament seed), the Top 25 rank goes beside the name.
 				const ranks = schoolRanks(inputs.season, schoolRows);
 				for (const t of teams) {
-					t.rank.playoffs = ranks.get(t.tid) ?? 0;
+					t.rank.playoffs = t.rank.conf;
+					t.top25 = ranks.get(t.tid);
 				}
 			} else {
 				for (const t of teams) {
@@ -489,6 +525,8 @@ export default defineView({
 				tiebreakers: college ? [] : getTiebreakers(inputs.season),
 				// (The page shows "college" as conferences without divisions.)
 				type: inputs.type as "conf" | "div" | "league",
+				// The college conference asked for (its page), if any.
+				conf: inputs.conf,
 				usePts,
 			};
 		}

@@ -10,6 +10,8 @@ import {
 	COLLEGE_SEASONS,
 	SCHOOL_TID_OFFSET,
 	schoolInfoCacheOf,
+	scoutedFuzz,
+	seasonsWatched,
 } from "../../../common/college.ts";
 import { PLAYER, RATINGS } from "../../../common/constants.ts";
 import type { CollegeConf, School } from "../../../common/collegeTypes.ts";
@@ -138,9 +140,14 @@ const genPlayer = async (scoutingLevel: number) => {
 // class about twenty times a pro draft class. A pro class's worth of them,
 // picked at random so they're as good as a normal class (the best of a much
 // bigger pool would be far better), stay as they are; the rest are made
-// worse.
+// worse. A class's NORMAL size (two rounds' worth): a league with more
+// draft rounds, or forced retirement, has bigger classes, and BBGM makes
+// the extra prospects scrubs (genPlayersWithoutSaving), so the extra college
+// leavers come from the made-worse rest here too. (Before 2026-12-08 the
+// pros came from the bigger size, so such a league got that many more
+// pro-level players a season: college-pro audit.)
 export const PROS_PER_CLASS = () =>
-	Math.round(getDraftClassSize().baseNumPlayers * (1 - OVERSEAS_SHARE));
+	Math.round(getDraftClassSize().normalNumPlayers * (1 - OVERSEAS_SHARE));
 
 // The rest keep their order, squeezed below the pros: a generated
 // 19-year-old's ovr is about 28 in the middle of a class (19 to 42 from the
@@ -398,9 +405,31 @@ export const enableCollegeLevel = async () => {
 		await idb.cache.players.add(p);
 	}
 	await placeCollegePlayers();
+	await scoutClassesInSchool();
 	await seedStartingNil();
 	// Deals in the real-life NIL money (common/collegeNil.ts) from the start.
 	await league.setGameAttributes({ collegeNilModel: 2 });
+};
+
+// When the schools arrive, the scouts have watched each player at school as
+// many seasons as he's played there, this one included (scoutedFuzz), as if
+// the league had always been running.
+const scoutClassesInSchool = async () => {
+	const season = g.get("season");
+	for (const p of await collegeLevelPlayers()) {
+		if (
+			!p.school ||
+			p.school.exit !== undefined ||
+			p.recruit ||
+			p.school.year0 > season
+		) {
+			continue;
+		}
+		const row = p.ratings.at(-1)!;
+		row.fuzz = scoutedFuzz(row.fuzz, seasonsWatched(p.school.year0, season));
+		await player.updateValues(p);
+		await idb.cache.players.put(p);
+	}
 };
 
 // Everyone on a roster when the schools arrive is on a one-year NIL deal,

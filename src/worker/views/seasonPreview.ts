@@ -267,6 +267,8 @@ export default defineView({
 							lost: teamSeasonPrev.lost,
 							tied: teamSeasonPrev.tied,
 							otl: teamSeasonPrev.otl,
+							// (A school's conference: its standings.)
+							cid: levelCollege ? teamSeasonPrev.cid : undefined,
 							roundsWonPage: levelCollege
 								? schoolRoundsWonPage(teamSeasonPrev)
 								: undefined,

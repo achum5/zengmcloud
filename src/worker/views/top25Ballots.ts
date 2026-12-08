@@ -1,11 +1,12 @@
+import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { g } from "../util/index.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateTeam } from "../util/processInputs.ts";
 import { schoolTid } from "../../common/college.ts";
 import { pollWeekRanks } from "../../common/collegeTypes.ts";
-import { getSchools } from "../core/collegeLevel/read.ts";
-import { pollWeekIndex, pollWeekOptions, schoolBrief } from "./top25.ts";
+import { getSchools, schoolBrief } from "../core/collegeLevel/read.ts";
+import { pollWeekIndex, pollWeekOptions } from "./top25.ts";
 
 // Every ballot of a week's Top 25 (collegeLevel/polls.ts), as the real poll
 // publishes its voters' ballots: all of them, or where each voter put one
@@ -85,7 +86,7 @@ const updateTop25Ballots = async ({
 		team: inputs.team,
 		teams,
 		voters,
-		userTid: g.get("userSid") === undefined ? -1 : schoolTid(g.get("userSid")!),
+		userTid: shownSchoolSid() === undefined ? -1 : schoolTid(shownSchoolSid()!),
 	};
 };
 

@@ -420,6 +420,8 @@ type Scene = {
 	// close-up's man drawn apart, his own (see Frame.apart).
 	ready: Map<number, Readied>;
 	readyApart?: Map<number, Readied>;
+	// (And a picture's taken off them - see Frame.shot.)
+	readyShot?: Map<number, Readied>;
 	// The time the last frame spent on each part of it (ms - for the frame
 	// rate meter: see meter.ts).
 	ms: Record<string, number>;
@@ -889,7 +891,11 @@ export const prepGpu = (
 	// drawn apart over the rest each frame has his own - in one list with
 	// the rest, each forgot the other's every frame, all of them made ready
 	// again from nothing every frame of a long lens's close-up.)
-	const ready = f.apart ? (sc.readyApart ??= new Map()) : sc.ready;
+	const ready = f.shot
+		? (sc.readyShot ??= new Map())
+		: f.apart
+			? (sc.readyApart ??= new Map())
+			: sc.ready;
 	// The photographers' gear built in Blender, once it is in (see gear.ts):
 	// the camera in his hands drawn by it, not by the sculptor (see
 	// heldOff). (Not under test without the baskets, table and seats.)
@@ -2345,18 +2351,16 @@ const venueOn = (
 				},
 			},
 		],
-		among: venue.items(ctx, cam, t).map(
-			(it): FrameItem => ({
-				depth: it.depth,
-				pen: true,
-				rect: all,
-				draw: (c) => {
-					if (c === ctx) {
-						it.draw();
-					}
-				},
-			}),
-		),
+		among: venue.items(ctx, cam, t).map((it): FrameItem => ({
+			depth: it.depth,
+			pen: true,
+			rect: all,
+			draw: (c) => {
+				if (c === ctx) {
+					it.draw();
+				}
+			},
+		})),
 	};
 };
 

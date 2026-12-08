@@ -184,6 +184,8 @@ const getMostXTeamSeasons = async ({
 		teamSeasons.push({
 			tid: ts.tid,
 			season: ts.season,
+			// (A school's conference that season: its standings.)
+			cid: college ? ts.cid : undefined,
 			...(await infoOf(ts)),
 			won: ts.won,
 			lost: ts.lost,

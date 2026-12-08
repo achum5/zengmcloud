@@ -32,6 +32,7 @@ export const routeInfos = {
 	"/l/:lid/standings": "standings",
 	"/l/:lid/standings/:season": "standings",
 	"/l/:lid/standings/:season/:type": "standings",
+	"/l/:lid/standings/:season/:type/:conf": "standings",
 	"/l/:lid/playoffs": "playoffs",
 	"/l/:lid/playoffs/:season": "playoffs",
 	"/l/:lid/playoffs/:season/:type": "playoffs",

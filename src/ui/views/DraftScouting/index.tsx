@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import DraftClass from "./DraftClass.tsx";
 import useTitleBar from "../../hooks/useTitleBar.tsx";
 import type { View } from "../../../common/types.ts";
@@ -11,6 +11,7 @@ const PAGE_SIZE = 3;
 const DraftScouting = ({
 	collegeLevel,
 	fantasyDraft,
+	focusSeason,
 	seasons,
 }: View<"draftScouting">) => {
 	const { challengeNoRatings, draftType, godMode, season } = useLocal([
@@ -24,7 +25,53 @@ const DraftScouting = ({
 
 	useTitleBar({ title: !noDraft ? "Draft Scouting" : "Upcoming Prospects" });
 
-	const [page, setPage] = useState(0);
+	// Opened on a class (draft_scouting/<season>): its page of classes.
+	const focusIndex =
+		focusSeason === undefined
+			? -1
+			: seasons.findIndex((info) => info.season === focusSeason);
+	const focusPage = focusIndex < 0 ? 0 : Math.floor(focusIndex / PAGE_SIZE);
+	const [page, setPage] = useState(focusPage);
+	useEffect(() => {
+		setPage(focusPage);
+	}, [focusPage]);
+
+	// Classes stack on a phone, so a class further down is scrolled to (below
+	// the top bar), again as what's above it finishes loading, until you
+	// scroll yourself.
+	useEffect(() => {
+		if (focusIndex < 0) {
+			return;
+		}
+		const el = document.getElementById(`draft-class-${focusSeason}`);
+		if (!el || el.getBoundingClientRect().top < window.innerHeight / 2) {
+			return;
+		}
+		let stopped = false;
+		const stop = () => {
+			stopped = true;
+		};
+		const toClass = () => {
+			if (!stopped) {
+				const navBar = document.querySelector(".navbar");
+				const offset = (navBar?.getBoundingClientRect().bottom ?? 0) + 8;
+				window.scrollTo({
+					top: window.scrollY + el.getBoundingClientRect().top - offset,
+				});
+			}
+		};
+		toClass();
+		const timeouts = [200, 600, 1500].map((ms) => setTimeout(toClass, ms));
+		window.addEventListener("wheel", stop, { passive: true });
+		window.addEventListener("touchstart", stop, { passive: true });
+		return () => {
+			for (const timeout of timeouts) {
+				clearTimeout(timeout);
+			}
+			window.removeEventListener("wheel", stop);
+			window.removeEventListener("touchstart", stop);
+		};
+	}, [focusIndex, focusSeason]);
 
 	if (seasons.length <= PAGE_SIZE && page !== 0) {
 		setPage(0);
@@ -96,7 +143,11 @@ const DraftScouting = ({
 			<div className="row">
 				{seasonsToDisplay.map((info, offset) => {
 					return (
-						<div key={info.season} className="col-md-4 col-sm-6">
+						<div
+							key={info.season}
+							className="col-md-4 col-sm-6"
+							id={`draft-class-${info.season}`}
+						>
 							<DraftClass
 								challengeNoRatings={challengeNoRatings}
 								collegeLevel={collegeLevel}

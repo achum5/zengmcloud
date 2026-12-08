@@ -113,6 +113,7 @@ export function* coarserSteps(
 			faces[tv[t * 3 + c]!]!.push(t);
 		}
 	}
+	yield;
 	// The kinds each point is in (a bit each).
 	const kinds = new Uint32Array(n);
 	for (let t = 0; t < T; t++) {
@@ -120,6 +121,7 @@ export function* coarserSteps(
 			kinds[tv[t * 3 + c]!]! |= 1 << kind[t]!;
 		}
 	}
+	yield;
 	// Each point's quadric: a2 ab ac ad b2 bc bd c2 cd d2.
 	const Q = new Float64Array(n * 10);
 	const addPlane = (
@@ -156,6 +158,9 @@ export function* coarserSteps(
 	};
 	const nn = [0, 0, 0];
 	for (let t = 0; t < T; t++) {
+		if ((t & 4095) === 4095) {
+			yield;
+		}
 		const a = tv[t * 3]!;
 		const l = normalOf(a, tv[t * 3 + 1]!, tv[t * 3 + 2]!, nn);
 		if (l === 0) {
@@ -174,6 +179,9 @@ export function* coarserSteps(
 	const key = (a: number, b: number) => (a < b ? a * n + b : b * n + a);
 	const edgeFaces = new Map<number, number[]>();
 	for (let t = 0; t < T; t++) {
+		if ((t & 4095) === 4095) {
+			yield;
+		}
 		for (let c = 0; c < 3; c++) {
 			const k = key(tv[t * 3 + c]!, tv[t * 3 + ((c + 1) % 3)]!);
 			const had = edgeFaces.get(k);
@@ -187,7 +195,12 @@ export function* coarserSteps(
 	const border = new Set<number>();
 	const borderCount = new Uint8Array(n);
 	const locked = new Uint8Array(n);
+	let e = 0;
 	for (const [k, fs] of edgeFaces) {
+		e += 1;
+		if ((e & 4095) === 4095) {
+			yield;
+		}
 		const a = Math.floor(k / n);
 		const b = k % n;
 		if (fs.length > 2) {
@@ -363,7 +376,7 @@ export function* coarserSteps(
 	yield;
 	for (let v = 0; v < n; v++) {
 		weigh(v);
-		if ((v & 511) === 511) {
+		if ((v & 127) === 127) {
 			yield;
 		}
 	}
@@ -387,7 +400,7 @@ export function* coarserSteps(
 	for (const target of targets) {
 		while (left > target) {
 			since += 1;
-			if (since === 128) {
+			if (since === 32) {
 				since = 0;
 				yield;
 			}

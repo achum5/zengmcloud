@@ -93,7 +93,8 @@ export const stayOrLeave = async () => {
 					? `Signed out of high school in ${p.school!.year0}${p.school!.stars ? ` (${p.school!.stars}★)` : ""}`
 					: `Joined in ${p.school!.year0}`;
 		const why = stayWhy(stay);
-		// A declared player's offer waits for the withdrawal deadline.
+		// (An offer still waiting for his answer: saved before he answered on
+		// the spot, Alex 2026-12-08.)
 		const status =
 			stay.answer ??
 			(stay.walk
@@ -170,21 +171,13 @@ export const stayOrLeave = async () => {
 				pct: Math.round(willingAt(stay, stay.ask * x) * 100),
 			})),
 			declared: !!stay.declared,
-			// Declared: going pro or testing the waters, where he stands (teams'
-			// word once he's been to the combine), and his chance of staying in
-			// the draft at what he's been offered (declare.ts).
+			// Going pro: where he stands, and his chance of going at what he's
+			// been offered (declare.ts).
 			draft: stay.draft
 				? {
-						plan: stay.draft.plan ?? ("in" as const),
 						chance: chanceAtOffer(stay.draft, stay.ask, stay.offer),
 						pick: Math.round(stay.draft.pick),
 						stock: stockText(stay.draft.pick),
-						combine: stay.draft.combine
-							? {
-									before: Math.round(stay.draft.combine.before),
-									stockBefore: stockText(stay.draft.combine.before),
-								}
-							: undefined,
 					}
 				: undefined,
 			status,

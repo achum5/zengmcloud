@@ -49,40 +49,15 @@ const STOCK_SHORT: Record<string, string> = {
 	undrafted: "Undrafted",
 };
 
-const STOCK_ORDER = Object.keys(STOCK_SHORT);
-
 type DraftInfo = NonNullable<Row["draft"]>;
 
-const planText = (draft: DraftInfo) =>
-	draft.plan === "testing" ? "Testing the waters" : "Declared";
-
-// His stock moved a step at the combine: +1 up, -1 down.
-const combineMove = (draft: DraftInfo) => {
-	if (!draft.combine || draft.combine.stockBefore === draft.stock) {
-		return 0;
-	}
-	return STOCK_ORDER.indexOf(draft.stock) <
-		STOCK_ORDER.indexOf(draft.combine.stockBefore)
-		? 1
-		: -1;
-};
-
-// Where he stands, and how the combine moved him.
-const stockLine = (draft: DraftInfo) => {
-	const where =
+// Where he stands (one decision, as a re-sign: Alex, 2026-12-08).
+const stockLine = (draft: DraftInfo) =>
+	`Going pro, projected ${
 		draft.stock === "undrafted"
-			? "undrafted"
-			: `${draft.stock} (pick ${draft.pick})`;
-	if (!draft.combine) {
-		return `${planText(draft)}, projected ${draft.stock === "undrafted" ? "to go undrafted" : where}`;
-	}
-	const moved = combineMove(draft);
-	return `${planText(draft)}. Combine: ${where}${
-		moved === 0
-			? ""
-			: `, ${moved > 0 ? "up" : "down"} from ${draft.combine.stockBefore}`
+			? "to go undrafted"
+			: `${draft.stock} (pick ${draft.pick})`
 	}`;
-};
 
 // BBGM's negotiation modal (NegotiationModal.tsx): one-year deals only, each
 // with his odds of coming back at it.
@@ -142,11 +117,9 @@ const NegotiationModal = ({
 							{stockLine(row.draft)}
 							<HelpPopover className="ms-1">
 								<b>
-									He answers at the withdrawal deadline, when the pro playoffs
-									end.
-								</b>{" "}
-								If he withdraws without an offer from you, he'll enter the
-								transfer portal.
+									If you don't come to an agreement here, {row.name} will enter
+									the draft.
+								</b>
 							</HelpPopover>
 						</div>
 					) : (
@@ -205,7 +178,7 @@ const NegotiationModal = ({
 									}
 								}}
 							>
-								{offered ? "Offered" : row.draft ? "Offer" : "Sign"}
+								{offered ? "Offered" : "Sign"}
 							</button>
 						</div>
 					);
@@ -234,7 +207,7 @@ const StayOrLeave = (props: Props) => {
 				open.
 			</p>
 		) : (
-			<p>Opens after the national championship game.</p>
+			<p>Opens after the NBA Finals.</p>
 		);
 	}
 
@@ -279,7 +252,7 @@ const StayOrLeave = (props: Props) => {
 		"Old Salary": { title: "Old NIL", desc: "NIL this season" },
 		"Asking For": { desc: "NIL for next season" },
 		Draft: {
-			desc: "Declared for the draft or testing the waters, and his projected stock (teams' word after the combine)",
+			desc: "Going pro, and his projected draft stock",
 			sortSequence: ["asc", "desc"],
 			sortType: "number",
 		},
@@ -303,10 +276,7 @@ const StayOrLeave = (props: Props) => {
 						<span className="text-body-secondary">Released</span>
 					) : null}
 					{p.status === "offered" ? (
-						<span
-							className="text-body-secondary text-nowrap"
-							title="He answers at the withdrawal deadline"
-						>
+						<span className="text-body-secondary text-nowrap">
 							Offered {fmtNil(p.offer ?? p.ask)}
 						</span>
 					) : null}
@@ -322,10 +292,9 @@ const StayOrLeave = (props: Props) => {
 							type="button"
 							className="btn btn-light-bordered btn-xs"
 							disabled={p.ask > room}
-							title="Offer his ask; he answers at the withdrawal deadline"
 							onClick={() => void act({ type: "pay", pid: p.pid, nil: p.ask })}
 						>
-							Offer
+							Sign
 						</button>
 					) : null}
 					{p.status === undefined && !p.draft ? (
@@ -391,24 +360,19 @@ const StayOrLeave = (props: Props) => {
 			Draft: p.draft
 				? {
 						value: (
-							<span
+							<a
 								className="text-nowrap"
-								title={`${stockLine(p.draft)}. ${draftPct(p.draft.chance)}% to stay in the draft.`}
+								href={helpers.leagueUrl(["draft_scouting", season])}
+								title={`${stockLine(p.draft)}. ${draftPct(p.draft.chance)}% to go.`}
 							>
-								{p.draft.plan === "testing" ? "Testing" : "Declared"}{" "}
-								<span
-									className={clsx({
-										"text-body-secondary": combineMove(p.draft) === 0,
-										"text-success": combineMove(p.draft) > 0,
-										"text-danger": combineMove(p.draft) < 0,
-									})}
-								>
+								Going pro{" "}
+								<span className="text-body-secondary">
 									{STOCK_SHORT[p.draft.stock] ?? p.draft.stock}
 								</span>
-							</span>
+							</a>
 						),
 						sortValue: p.draft.pick,
-						searchValue: `${planText(p.draft)} ${p.draft.stock}`,
+						searchValue: `Going pro ${p.draft.stock}`,
 					}
 				: null,
 			"Old Salary":
@@ -481,9 +445,9 @@ const StayOrLeave = (props: Props) => {
 				{hasDeclared ? (
 					<>
 						{" "}
-						Players who declared for the draft are{" "}
-						<span className="text-info">highlighted in blue</span>. They answer
-						your offers at the withdrawal deadline, when the pro playoffs end.
+						Players going pro are{" "}
+						<span className="text-info">highlighted in blue</span>. If you don't
+						sign them, they enter the draft.
 					</>
 				) : null}
 			</p>

@@ -229,6 +229,7 @@ test("the college dashboard is the user's school", async () => {
 	assert.strictEqual(leader(data.teamLeaders, "trb").value, 8);
 	assert.strictEqual(leader(data.leagueLeaders, "pts").pid, 3);
 	assert.strictEqual(leader(data.leagueLeaders, "pts").tid, schoolTid(3));
+	assert.strictEqual(leader(data.leagueLeaders, "pts").abbrev, "S3");
 	assert.closeTo(leader(data.leagueLeaders, "pts").value, 25, 1e-9);
 
 	assert.deepStrictEqual(data.starters.map((p: any) => p.pid).sort(), [1, 2]);
@@ -245,6 +246,36 @@ test("the college dashboard is the user's school", async () => {
 	}
 	assert.closeTo(data.teamStats[0].value, 70, 1e-9);
 	assert.strictEqual(data.showPlayoffSeries, false);
+	// The pro dashboard's rank line: no conference record beside it.
+	assert.notProperty(data, "wonConf");
+	// No college games left to play: no calendar, as a pro team's.
+	assert.isUndefined(data.calendar);
+});
+
+test("a school's own news counts for more in its headlines, as the user's team's", async () => {
+	g.setWithoutSavingToDB("userSid", 2);
+	await addPlayer(1, 2);
+	await addPlayer(3, 3);
+	for (const [pid, sid] of [
+		[1, 2],
+		[3, 3],
+	] as const) {
+		await idb.cache.events.add({
+			type: "collegeAward",
+			text: "",
+			college: { pos: "G", award: "Player of the Week" },
+			pids: [pid],
+			tids: [schoolTid(sid)],
+			season: SEASON,
+			score: 5,
+		} as any);
+	}
+	const inputs = leagueDashboard.processInputs!({ type: "college" } as any);
+	const data: any = await load(leagueDashboard, inputs as any);
+	assert.deepStrictEqual(
+		data.events.map((event: any) => event.tids),
+		[[schoolTid(2)]],
+	);
 });
 
 test("a tournament run shows in place of the conference place", async () => {
@@ -294,11 +325,10 @@ test("Relatives: a college player's row shows his school", async () => {
 	assert.isUndefined(row.bestStats.pts);
 });
 
-test("the school's latest tournament game, as a playoff series", async () => {
-	g.setWithoutSavingToDB("userSid", 2);
-	// The tournaments as rows of the playoffSeries store: in the national
-	// semifinals it beat school 0, the final against school 1 is next; it
-	// won its conference's.
+// The tournaments as rows of the playoffSeries store: in the national
+// semifinals school 2 beat school 0, the final against school 1 is next; it
+// won its conference's over school 3.
+const putTourneys = async () => {
 	const team = (sid: number, seed: number, won = 0) => ({
 		tid: schoolTid(sid),
 		cid: 0,
@@ -331,12 +361,38 @@ test("the school's latest tournament game, as a playoff series", async () => {
 			champion: schoolTid(2),
 		},
 	});
+};
+
+test("the school's latest tournament game, as a playoff series", async () => {
+	g.setWithoutSavingToDB("userSid", 2);
+	await putTourneys();
 	const data: any = await load(leagueDashboard, { collegeSid: 2 });
 	assert.strictEqual(data.showPlayoffSeries, true);
 	assert.strictEqual(data.seriesTitle, "National championship");
 	assert.strictEqual(data.series.home.tid, schoolTid(2));
 	assert.strictEqual(data.series.away.tid, schoolTid(1));
 	assert.strictEqual(data.numGamesToWinSeries, 1);
+	// (The national tournament's page is the bare one.)
+	assert.isUndefined(data.seriesPage);
+	// The schools as BBGM's augmentSeries reads them: the regular season
+	// is the season less its tournament games.
+	assert.strictEqual(data.series.home.abbrev, "S2");
+	assert.strictEqual(data.series.away.region, "Region1");
+	assert.isUndefined(data.series.home.confRecord);
+});
+
+test("a school out of the national tournament: its conference's latest game", async () => {
+	g.setWithoutSavingToDB("userSid", 3);
+	await putTourneys();
+	const data: any = await load(leagueDashboard, { collegeSid: 3 });
+	assert.strictEqual(data.showPlayoffSeries, true);
+	assert.strictEqual(data.seriesTitle, "West Conference Tournament");
+	assert.strictEqual(data.seriesPage, "conf_1");
+	assert.strictEqual(data.series.away.tid, schoolTid(3));
+	assert.strictEqual(data.series.away.abbrev, "S3");
+	assert.strictEqual(data.series.home.won, 1);
+	// Its conference record beside the record, as its page shows it.
+	assert.deepStrictEqual(data.series.away.confRecord, { won: 5, lost: 25 });
 });
 
 // Alex 12-07: a school the college level sent to the draft links to its

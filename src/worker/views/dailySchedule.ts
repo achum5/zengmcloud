@@ -1,16 +1,12 @@
+import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { season } from "../core/index.ts";
 import { getGlobalSettings } from "../util/getGlobalSettings.ts";
 import { DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS } from "../../common/ownGameSim.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { defineView, keepType } from "../util/defineView.ts";
-import {
-	getTopPlayers,
-	getUpcoming,
-	schoolBrandings,
-	schoolRanks,
-	schoolUpcoming,
-} from "./schedule.ts";
+import { getTopPlayers, getUpcoming, schoolRanks } from "./schedule.ts";
+import { schoolBrandings } from "../util/schoolBrandings.ts";
 import {
 	computeStandingsAsOf,
 	getAutoRecapsForCollegeDay,
@@ -34,6 +30,7 @@ import {
 	getSchoolSeasons,
 } from "../core/collegeLevel/read.ts";
 import { gameRank } from "../core/collegeLevel/ranks.ts";
+import { confTiebreak } from "../core/collegeLevel/confOrder.ts";
 import { collegeCalendar } from "../core/collegeLevel/calendar.ts";
 import {
 	collegeClock,
@@ -220,13 +217,14 @@ export default defineView({
 				? await getSchoolSeasons(inputs.season)
 				: [];
 			const ranks = schoolRanks(inputs.season, schoolSeasons);
-			const userSid = g.get("userSid");
+			const tiebreak = college ? await confTiebreak(inputs.season) : {};
+			const userSid = shownSchoolSid();
 			const userSchoolTid =
 				userSid !== undefined && schools?.has(userSid)
 					? schoolTid(userSid)
 					: undefined;
 			// The college standings: the Top 25 first (overall records), then
-			// every conference by conference record, as college standings go.
+			// every conference in standings order (as the standings page).
 			// Shown first: the conference picked on the page, else the Top 25
 			// (else the coach's school's conference, before the first poll).
 			const conferenceStandings = (
@@ -259,6 +257,7 @@ export default defineView({
 					teams: orderConference(
 						schoolSeasons.filter((ss) => ss.cid === conf.cid),
 						(sid) => schools?.get(sid)?.region ?? "",
+						tiebreak,
 					).map(({ row, gb }, i) => ({
 						...teamOf(row),
 						rank: i + 1,
@@ -276,7 +275,7 @@ export default defineView({
 						...(top25.length > 0
 							? [{ name: "Top 25", top25: true as const, teams: top25 }]
 							: []),
-						...confRows.map(({ name, teams }) => ({ name, teams })),
+						...confRows.map(({ name, cid, teams }) => ({ name, cid, teams })),
 					],
 				};
 				const offset = top25.length > 0 ? 1 : 0;
@@ -402,11 +401,26 @@ export default defineView({
 						}
 					}
 
+					// Today: the first day with games still to play - or, on the
+					// college side, the day the top bar is on (the pros' date, or
+					// their day) once its games have all been played one at a time
+					// while the pro day they go with is still to play.
+					let today = schedule[0]?.day;
+					if (college) {
+						const onDay = await collegeShownToday(await collegeClock());
+						if (
+							onDay !== undefined &&
+							(today === undefined || onDay < today) &&
+							(await collegeShownDays()).has(onDay)
+						) {
+							today = onDay;
+						}
+					}
 					if (day === -1) {
 						if (liveDay !== undefined) {
 							day = liveDay;
-						} else if (schedule[0]?.day !== undefined) {
-							day = schedule[0].day;
+						} else if (today !== undefined) {
+							day = today;
 						}
 					}
 					if (day === -1) {
@@ -419,7 +433,6 @@ export default defineView({
 						// The last day played (a day number before today can have
 						// nothing on it: the trade deadline's, or a date with no games
 						// left over - season/offDays.ts).
-						const today = schedule[0]?.day;
 						let lastPlayedDay: number | undefined;
 						const played = (gameDay: number | undefined) => {
 							if (
@@ -746,7 +759,12 @@ export default defineView({
 					live?: true;
 				})[] = [];
 				if (inputs.season === currentSeason && college) {
-					upcoming = await schoolUpcoming({ cid, nights: nightsOf(day) });
+					upcoming = await getUpcoming({
+						college: true,
+						cid,
+						day,
+						withTotals: true,
+					});
 				}
 				// A tournament game's: its tournament, region and round, each
 				// side's seed.

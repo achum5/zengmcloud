@@ -258,7 +258,7 @@ export const HubStandings = ({
 				href: top25
 					? helpers.leagueUrl(["top_25"])
 					: hub
-						? hub.standingsUrl(season)
+						? hub.standingsUrl(season, conf.cid)
 						: helpers.leagueUrl(["standings", season]),
 				text: top25 ? "Full poll" : "Full standings",
 			}}

@@ -1,5 +1,5 @@
 import { helpers } from "../util/helpers.ts";
-import { isSchoolTid } from "../../common/college.ts";
+import { collegeStandingsUrlParts, isSchoolTid } from "../../common/college.ts";
 import { schoolRecord } from "../../common/collegeTypes.ts";
 import { collegeTourneyUrlParts } from "../../common/collegePlayoffSeries.ts";
 
@@ -8,6 +8,9 @@ export const RecordAndPlayoffs = (
 		className?: string;
 		// A school's season (option "noSeason" has no tid to tell by).
 		college?: boolean;
+		// A school's conference that season: its record opens that
+		// conference's standings.
+		cid?: number;
 		lost: number;
 		noLinks?: boolean;
 		roundsWonText?: string;
@@ -81,7 +84,9 @@ export const RecordAndPlayoffs = (
 	) : (
 		<a
 			href={helpers.leagueUrl(
-				college ? ["standings", season, "college"] : ["standings", season],
+				college
+					? collegeStandingsUrlParts(season, props.cid)
+					: ["standings", season],
 			)}
 		>
 			{record}

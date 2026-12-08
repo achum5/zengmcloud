@@ -17,13 +17,23 @@ import type {
 } from "../../common/types.ts";
 import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
 import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
+import { schoolPostseasonRecords } from "./schoolPostseasonRecords.ts";
 import { leagueWordInProse } from "../../common/leagueWord.ts";
 import hasTies from "../core/season/hasTies.ts";
 import { roundContract as roundContractRaw } from "../../common/roundContract.ts";
 import { timeBetweenGames } from "../../common/timeBetweenGames.ts";
 
-const getAugmentTeam = async (season: number) => {
-	const teamSeasons = await idb.merged.teamSeasons.getAll({ season });
+// (college: the college level's tournaments. Its schools' rows, and a
+// school's row counts its postseason games, so its regular season is the
+// season's less those.)
+const getAugmentTeam = async (season: number, college: boolean = false) => {
+	const teamSeasons = await idb.merged.teamSeasons.getAll(
+		college ? { collegeSeason: season } : { season },
+	);
+	const postseason = college
+		? await schoolPostseasonRecords(season)
+		: undefined;
 
 	const ties = hasTies(season);
 	const otl = g.get("otl", season);
@@ -60,6 +70,26 @@ const getAugmentTeam = async (season: number) => {
 					otl: otl ? 0 : undefined,
 				};
 
+		// A school: its info now if it has no row that season, its logo its
+		// own or its letter mark, its regular season without its postseason.
+		if (isSchoolTid(team.tid)) {
+			const s = g.get("schoolInfoCache")[sidOfTid(team.tid)];
+			if (!teamSeason?.abbrev && s) {
+				info.abbrev = s.abbrev;
+				info.region = s.region;
+			}
+			info.imgURL = schoolLogo({
+				sid: sidOfTid(team.tid),
+				abbrev: info.abbrev,
+				imgURL: info.imgURL,
+			});
+			const post = teamSeason ? postseason?.get(team.tid) : undefined;
+			if (post) {
+				regularSeason.won -= post.won;
+				regularSeason.lost -= post.lost;
+			}
+		}
+
 		return {
 			...team,
 			...info,
@@ -70,12 +100,23 @@ const getAugmentTeam = async (season: number) => {
 	};
 };
 
+// A bracket of the college level's (its schools' tids).
+const isCollegeSeries = (series: PlayoffSeries["series"]) =>
+	series.some((round) =>
+		round.some(
+			(m) => isSchoolTid(m.home.tid) || (!!m.away && isSchoolTid(m.away.tid)),
+		),
+	);
+
 // Returns a copy of series with team info and regular season records added to each team
+// (augmentTeam: one getAugmentTeam made for several brackets of a season.)
 const augmentSeries = async (
 	series: PlayoffSeries["series"],
 	season: number = g.get("season"),
+	augmentTeamIn?: Awaited<ReturnType<typeof getAugmentTeam>>,
 ) => {
-	const augmentTeam = await getAugmentTeam(season);
+	const augmentTeam =
+		augmentTeamIn ?? (await getAugmentTeam(season, isCollegeSeries(series)));
 
 	return series.map((round) =>
 		round.map(({ away, home, ...matchup }) => {
@@ -517,6 +558,7 @@ const roundsWonText = ({
 const helpers = {
 	...commonHelpers,
 	augmentPlayIns,
+	getAugmentTeam,
 	playoffRoundName,
 	augmentSeries,
 	calcWinp,

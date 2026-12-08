@@ -55,6 +55,7 @@ import {
 	helpFloor,
 } from "./helpRoom.ts";
 import { XOUT_MU, xOutBy } from "./xOut.ts";
+import { DRIVE_LATE_W, driveLate } from "./driveLate.ts";
 import {
 	type Nets,
 	formLogits,
@@ -796,6 +797,10 @@ export const playLearned = (
 	// ON_BALL_CEIL.)
 	const ceilRng = rngOf((seed ^ 0x3c6ef372) >>> 0);
 	const ceilU = Array.from({ length: 10 }, () => ceilRng.normal());
+	// (And the man with it for how far in he may go before his throw:
+	// driveLate.ts.)
+	const lateRng = rngOf((seed ^ 0x85ebca6b) >>> 0);
+	const lateU = Array.from({ length: 10 }, () => lateRng.normal());
 	const onShooter = r.on ?? -1;
 	const onTo = r.onTo ?? r.shooter;
 	const onAt = r.onAt;
@@ -1054,6 +1059,8 @@ export const playLearned = (
 	let lastPasser = -1;
 	// (When the man with it caught it - the one it starts with has had it.)
 	let caughtAt = -Infinity;
+	// (And how far from the rim he caught it, ft.)
+	let caughtR = 0;
 	// The shooter's last catch this long before the shot at the latest
 	// (tenths): as soon as an NBA one ever is, or as his jumper begins.
 	const lastF = Math.max(cfg.minLast, Math.ceil((r.catchBy ?? 0) * 10 - 1e-6));
@@ -1760,6 +1767,11 @@ export const playLearned = (
 		if (flight && t >= flight.c) {
 			holder = flight.to;
 			caughtAt = t;
+			caughtR = Math.hypot(
+				gen[(t * 10 + holder) * 2]! - RIM_X,
+				gen[(t * 10 + holder) * 2 + 1]! - RIM_Y,
+			);
+			lateU[holder] = lateRng.normal();
 			lastPasser = flight.from;
 			npass++;
 			replans = 0;
@@ -2415,6 +2427,48 @@ export const playLearned = (
 						cY = wayAt(holder, t + cH, 1);
 					}
 				}
+			}
+			// THE DRIVE, LATE (driveLate.ts): the man with it who is to pass
+			// it no further in from his catch, his move done, than his own
+			// share of NBA passers were that long before the throw - never
+			// pushed back out from where he is.
+			const dlW = cfg.driveLateW ?? DRIVE_LATE_W;
+			if (
+				cH === 0 &&
+				dlW > 0 &&
+				off[i] &&
+				i === holder &&
+				plan &&
+				plan.j !== i &&
+				!flight &&
+				Number.isFinite(caughtAt)
+			) {
+				const dP = Math.hypot(
+					plan.lx - gen[(t * 10 + i) * 2]!,
+					plan.ly - gen[(t * 10 + i) * 2 + 1]!,
+				);
+				const tThrow = plan.c - Math.max(flightFrames(dP), airLeast(dP));
+				const inNow =
+					caughtR -
+					Math.hypot(
+						gen[(t * 10 + i) * 2]! - RIM_X,
+						gen[(t * 10 + i) * 2 + 1]! - RIM_Y,
+					);
+				const most = Math.max(
+					inNow,
+					driveLate(
+						caughtR,
+						Math.max(0, tThrow - t - AHEAD),
+						t + AHEAD - caughtAt,
+						normalCdf(lateU[i]!),
+					),
+				);
+				cH = AHEAD;
+				cW = dlW;
+				cA = caughtR - most;
+				cB = Infinity;
+				cX = RIM_X;
+				cY = RIM_Y;
 			}
 			// THE WAY TO THE SHOOTER (OPEN_LANE): the man with it and the
 			// shooter it is to go to, as the throw comes, each keeping the way

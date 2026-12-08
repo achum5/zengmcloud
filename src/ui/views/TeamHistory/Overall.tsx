@@ -68,6 +68,7 @@ const Overall = ({
 				{bestRecord ? (
 					<RecordAndPlayoffs
 						abbrev={bestRecord.abbrev}
+						cid={bestRecord.cid}
 						tid={bestRecord.tid}
 						lost={bestRecord.lost}
 						season={bestRecord.season}
@@ -83,6 +84,7 @@ const Overall = ({
 				{worstRecord ? (
 					<RecordAndPlayoffs
 						abbrev={worstRecord.abbrev}
+						cid={worstRecord.cid}
 						tid={worstRecord.tid}
 						lost={worstRecord.lost}
 						season={worstRecord.season}

@@ -1,11 +1,11 @@
+import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { g } from "../util/index.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateSeason } from "../util/processInputs.ts";
 import { schoolTid, sidOfTid } from "../../common/college.ts";
-import { getSchools } from "../core/collegeLevel/read.ts";
+import { getSchools, schoolBrief } from "../core/collegeLevel/read.ts";
 import { rankedEfficiency } from "../core/collegeLevel/efficiency.ts";
-import { schoolBrief } from "./top25.ts";
 import { loadPowerRankings } from "./powerRankings.ts";
 
 // THE COLLEGE LEVEL'S EFFICIENCY RATINGS (collegeLevel/efficiency.ts):
@@ -92,7 +92,7 @@ const updateEfficiencyRatings = async ({
 		preseason,
 		teams,
 		teamOvr: powerRankings.teamOvr,
-		userTid: g.get("userSid") === undefined ? -1 : schoolTid(g.get("userSid")!),
+		userTid: shownSchoolSid() === undefined ? -1 : schoolTid(shownSchoolSid()!),
 	};
 };
 
