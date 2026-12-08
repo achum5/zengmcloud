@@ -1,3 +1,4 @@
+import { useLevelSide } from "../Controller/LevelSwitch.tsx";
 import { getCoarseLevel } from "../../util/coarseLevel.ts";
 import { gradientStyleFactory } from "../../util/gradientStyleFactory.ts";
 import { local } from "../../util/local.ts";
@@ -67,8 +68,9 @@ export const ratingsAreCoarse = (
 // them back to the middle of their decile (5 -> 55) before coloring - otherwise
 // every rating would fall below the low threshold and show up uniformly red.
 //
-// A college ratings row (`level`) is coloured against college players, rating
-// by rating (`key`, "ovr", "spd"...): common/ratingsColorScale.ts.
+// On the college side (`level`, from useRatingsColorLevel) ratings are coloured
+// against college players, rating by rating (`key`, "ovr", "spd"...):
+// common/ratingsColorScale.ts.
 export const ratingsGradientStyle = (
 	rating: number,
 	coarse?: boolean,
@@ -80,3 +82,10 @@ export const ratingsGradientStyle = (
 		isCoarse ? rating * 10 + 5 : rating,
 	);
 };
+
+// The green/red scale follows the Pro/College switch, not the player or the
+// row: every rating on the pro side is on the pro scale (a college prospect's
+// too), every rating on the college side on the college scale (a pro's old
+// school seasons, or his pro seasons, alike). Pro without the college level.
+export const useRatingsColorLevel = (): RatingsLevel =>
+	useLevelSide() === "college" ? "college" : "pro";

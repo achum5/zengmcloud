@@ -4,11 +4,9 @@ import { bySport } from "../../../common/sportFunctions.ts";
 import {
 	ratingsAreCoarse,
 	ratingsGradientStyle,
+	useRatingsColorLevel,
 } from "../../components/RatingsStatsPopover/ratingsGradientStyle.ts";
-import {
-	onShownScale,
-	ratingsRowLevel,
-} from "../../../common/coarsenRating.ts";
+import { onShownScale } from "../../../common/coarsenRating.ts";
 import { RatingWithChange } from "../../components/RatingWithChange.tsx";
 import { TextUnderlineBar } from "../../components/TextUnderlineBar.tsx";
 import { type ReactNode } from "react";
@@ -49,8 +47,8 @@ export const RatingsOverview = ({
 		proFrom,
 	);
 
-	// A school season's ratings are coloured against college players.
-	const level = ratingsRowLevel(tid, currentSeason?.season, proFrom);
+	// Coloured on the scale of the side the Pro/College switch is on.
+	const level = useRatingsColorLevel();
 
 	// A rookie's progs are everyone else's progs: what the tens digit did across
 	// the year flip. The wrinkle is that his draft-year row is shown exact (68)

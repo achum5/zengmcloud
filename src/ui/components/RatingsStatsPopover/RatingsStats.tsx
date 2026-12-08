@@ -5,11 +5,8 @@ import RatingsStatsFootball from "./RatingsStats.football.tsx";
 import RatingsStatsHockey from "./RatingsStats.hockey.tsx";
 import { useLocal } from "../../util/local.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
-import {
-	exemptFromCoarseRatings,
-	tidRatingsLevel,
-	type RatingsLevel,
-} from "../../../common/coarsenRating.ts";
+import { exemptFromCoarseRatings } from "../../../common/coarsenRating.ts";
+import { useRatingsColorLevel } from "./ratingsGradientStyle.ts";
 
 export const RatingsStats = (props: {
 	ratings: any;
@@ -22,9 +19,6 @@ export const RatingsStats = (props: {
 	// the exemption is per SEASON as well as per player, so `tid` alone can't
 	// tell you. Supplied wherever it's known; the tid rule is the fallback.
 	coarseRatings?: boolean;
-	// Whether they're a school season's (coloured against college players).
-	// The producer knows; the tid rule is the fallback.
-	ratingsLevel?: RatingsLevel;
 }) => {
 	const {
 		challengeNoRatings,
@@ -36,6 +30,7 @@ export const RatingsStats = (props: {
 		"hideRatingsOnesDigitExceptProspects",
 	]);
 	const coarseLevel = useCoarseLevel();
+	const ratingsLevel = useRatingsColorLevel();
 	const coarseRatings =
 		props.coarseRatings ??
 		(hideRatingsOnesDigit &&
@@ -55,7 +50,7 @@ export const RatingsStats = (props: {
 			...props,
 			challengeNoRatings,
 			coarseRatings,
-			ratingsLevel: props.ratingsLevel ?? tidRatingsLevel(props.tid),
+			ratingsLevel,
 		}),
 		football: RatingsStatsFootball({
 			...props,

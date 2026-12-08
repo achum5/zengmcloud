@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1214,
+		date: "2026-12-08",
+		text: "Rating colors follow the Pro/College switch at the top: with the pros selected, every green and red is on the pro scale, college players included (Draft Scouting, ratings popovers, player pages). With college selected, everything is on the college scale.",
+	},
+	{
 		n: 1213,
 		date: "2026-12-08",
 		text: "Turn On College in a real players league now lets the draft classes run free: real prospects go to college and progress, declare and transfer like everyone else. (League Settings, College Replaces Real Draft Classes, turns on with it and can be switched back.)",

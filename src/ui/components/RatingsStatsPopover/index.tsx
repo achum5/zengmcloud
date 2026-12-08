@@ -7,7 +7,6 @@ import { toWorker } from "../../util/toWorker.ts";
 import { ResponsivePopover } from "../ResponsivePopover.tsx";
 import { TeamAbbrevLink } from "../TeamAbbrevLink.tsx";
 import { crossTabEmitter } from "../../util/crossTabEmitter.ts";
-import type { RatingsLevel } from "../../../common/coarsenRating.ts";
 const Icon = ({ onClick, watch }: { onClick?: () => void; watch: number }) => {
 	return (
 		<button
@@ -63,8 +62,6 @@ export const RatingsStatsPopover = ({
 		// Whether the worker coarsened the ratings row above, so the gradient is
 		// drawn on the same scale the numbers are actually on.
 		coarseRatings?: boolean;
-		// Whether the row is a school season's, coloured against college players.
-		ratingsLevel?: RatingsLevel;
 	}>({
 		pid,
 	});
@@ -135,7 +132,6 @@ export const RatingsStatsPopover = ({
 				pid,
 				type: p.type,
 				coarseRatings: p.coarseRatings,
-				ratingsLevel: p.ratingsLevel,
 			});
 			setFailed(false);
 		} catch (error) {
@@ -163,7 +159,6 @@ export const RatingsStatsPopover = ({
 		stats,
 		type,
 		coarseRatings,
-		ratingsLevel,
 	} = player;
 
 	// JTODO: this probably makes a bit more sense as a component instead of a pure jsx function?
@@ -229,7 +224,6 @@ export const RatingsStatsPopover = ({
 				type={type}
 				tid={tid}
 				coarseRatings={coarseRatings}
-				ratingsLevel={ratingsLevel}
 			/>
 		</>
 	);
@@ -251,7 +245,6 @@ export const RatingsStatsPopover = ({
 					type={type}
 					tid={tid}
 					coarseRatings={coarseRatings}
-					ratingsLevel={ratingsLevel}
 				/>
 			)}
 		</div>

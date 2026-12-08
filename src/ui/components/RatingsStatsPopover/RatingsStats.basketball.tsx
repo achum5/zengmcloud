@@ -14,7 +14,8 @@ type Props = {
 	challengeNoRatings: boolean;
 	// Whether these particular ratings are the coarse, tens-digit kind.
 	coarseRatings: boolean;
-	// A school season's ratings are coloured against college players.
+	// On the college side of the Pro/College switch, coloured against college
+	// players.
 	ratingsLevel: RatingsLevel;
 };
 
