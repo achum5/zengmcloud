@@ -316,6 +316,7 @@ const TopStuff = ({
 	teamColors,
 	teamJersey,
 	teamLookSeason,
+	teamLookTid,
 	teamName,
 	teamURL,
 	willingToSign,
@@ -336,6 +337,7 @@ const TopStuff = ({
 	| "teamColors"
 	| "teamJersey"
 	| "teamLookSeason"
+	| "teamLookTid"
 	| "teamName"
 	| "teamURL"
 	| "willingToSign"
@@ -749,6 +751,7 @@ const TopStuff = ({
 									colors={teamColors}
 									jersey={teamJersey}
 									season={teamLookSeason}
+									tid={teamLookTid}
 								/>
 							</div>
 						</div>

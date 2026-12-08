@@ -224,6 +224,7 @@ export const PlayerNameLabels = (props: Props) => {
 				imgURL={faceData.imgURL}
 				colors={faceData.colors}
 				jersey={faceData.jersey}
+				tid={faceData.tid}
 				lazy
 				season={props.season}
 			/>

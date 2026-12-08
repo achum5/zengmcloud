@@ -41,6 +41,7 @@ const Face = ({
 					imgURL={face.imgURL}
 					colors={face.colors}
 					jersey={face.jersey}
+					tid={face.tid}
 					season={season}
 				/>
 			) : null}

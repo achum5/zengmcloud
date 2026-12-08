@@ -46,6 +46,8 @@ export type LeadInStarter = {
 	head?: string;
 	colors?: [string, string, string];
 	jersey?: string;
+	// The team whose look those are (its jersey picture, see MyFace).
+	tid?: number;
 };
 
 // A side's key man, in close: his season's line going in.
@@ -483,6 +485,7 @@ const Starters = ({
 											imgURL={p.imgURL}
 											colors={p.colors ?? t?.colors}
 											jersey={p.jersey}
+											tid={p.tid}
 										/>
 									</div>
 								)}

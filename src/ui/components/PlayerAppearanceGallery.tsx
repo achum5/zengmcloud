@@ -25,6 +25,8 @@ export type AppearanceTeam = {
 	jerseyNumber?: string;
 	// A school: that season's game log is his college games.
 	college?: boolean;
+	// Whose look it is (its jersey picture on his face, see MyFace).
+	tid?: number;
 };
 
 export type UniformStint = {
@@ -288,6 +290,7 @@ export const PlayerAppearanceGallery = ({
 														jersey={stintJersey}
 														lazy
 														season={team ? season : undefined}
+														tid={team?.tid}
 													/>
 												</div>
 												<div

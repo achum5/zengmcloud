@@ -60,6 +60,7 @@ export const MyFace = ({
 	lazy,
 	plainJersey,
 	season,
+	tid,
 }: {
 	colors?: [string, string, string];
 	face: FaceConfig;
@@ -71,6 +72,9 @@ export const MyFace = ({
 	// The season it's drawn for, if not today's (or the page's, see
 	// PortraitSeason): its team's jersey then.
 	season?: number;
+	// The team whose look it's drawn in, where known: its jersey picture
+	// even when another team's colors are the same.
+	tid?: number;
 }) => {
 	// Face redraws the whole SVG, which is slow, whenever face or overrides is a new object. Data from the worker is a new object on every update even if nothing changed, so keep the previous face while its contents are the same.
 	const [stableFace, setStableFace] = useState(face);
@@ -83,7 +87,7 @@ export const MyFace = ({
 	const shave = stubbleShave(stableFace?.head?.shave, stableFace?.hair?.color);
 
 	// The team's own jersey, if the league has a picture of it.
-	const pictured = usePortraitJersey(colors, jersey, plainJersey, season);
+	const pictured = usePortraitJersey(colors, jersey, plainJersey, season, tid);
 	const worn = pictured ?? jersey;
 
 	const overrides = useMemo(

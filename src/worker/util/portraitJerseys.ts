@@ -2,7 +2,8 @@ import fastDeepEqual from "fast-deep-equal";
 import { idb } from "../db/index.ts";
 import { g } from "./index.ts";
 import { portraitJerseyKey } from "../../common/portraitJerseyKey.ts";
-import type { JerseySkinIds, TeamSeason } from "../../common/types.ts";
+import type { JerseySkinIds, Team, TeamSeason } from "../../common/types.ts";
+import { isSchoolTid } from "../../common/college.ts";
 import { realLooksThen } from "./realLooksThen.ts";
 
 // THE JERSEY PICTURES A PLAYER'S PORTRAIT WEARS, by the look it is drawn in
@@ -14,13 +15,18 @@ import { realLooksThen } from "./realLooksThen.ts";
 // the latest season of that look). And a face of a past season wears what
 // the team wore that season (see realLooksThen) - a 2005 Celtic in the 2005
 // Celtics' jersey, not today's. A look more than one franchise has ever worn
-// is nobody's: its faces keep the plain jersey, never another team's
-// picture.
+// is nobody's by its look alone: its faces keep the plain jersey, never
+// another team's picture - unless the face says whose it is (its tid: see
+// common/portraitJerseyKey.ts portraitJerseyFor). The college level's schools are teams here too (a
+// school's row of the teams store, its seasons' rows), dressed by School
+// Info as a pro team is by Team Info.
 export type PortraitJerseys = {
 	// Each set of pictures worn, once.
 	skins: JerseySkinIds[];
 	// By look key, and by `${key}@${season}` where that season's differ from
-	// the key's own: an index into skins.
+	// the key's own; for a look more than one team wears, by
+	// `${key}#${tid}` (and `${key}#${tid}@${season}`) only: an index into
+	// skins.
 	byKey: Record<string, number>;
 };
 
@@ -32,40 +38,43 @@ export const portraitJerseys = async (): Promise<PortraitJerseys> => {
 	const current = g.get("season");
 	const has = (skins: JerseySkinIds | undefined): skins is JerseySkinIds =>
 		!!(skins?.home || skins?.away);
-	const looks = new Map<
-		string,
-		{
-			tids: Set<number>;
-			now?: JerseySkinIds;
-			then?: { season: number; skins: JerseySkinIds };
-			// What it wore each season it was worn.
-			seasons: Map<number, JerseySkinIds>;
-		}
-	>();
-	const lookOf = (key: string) => {
-		let look = looks.get(key);
-		if (!look) {
-			look = { tids: new Set(), seasons: new Map() };
-			looks.set(key, look);
-		}
-		return look;
+	// Each look, by key: what each team that has worn it wore.
+	type Wearer = {
+		now?: JerseySkinIds;
+		then?: { season: number; skins: JerseySkinIds };
+		// What it wore each season it was worn.
+		seasons: Map<number, JerseySkinIds>;
 	};
-	const teams = await idb.cache.teams.getAll();
+	const looks = new Map<string, Map<number, Wearer>>();
+	const wearerOf = (key: string, tid: number) => {
+		const look = looks.getOrInsertComputed(key, () => new Map());
+		return look.getOrInsertComputed(tid, () => ({ seasons: new Map() }));
+	};
+	const teams: Pick<Team, "tid" | "colors" | "jersey" | "jerseySkins">[] = [
+		...(await idb.cache.teams.getAll()),
+		...(await idb.cache.schools.getAll()),
+	];
 	for (const t of teams) {
 		const key = portraitJerseyKey(t.colors, t.jersey);
 		if (key === undefined) {
 			continue;
 		}
-		const look = lookOf(key);
-		look.tids.add(t.tid);
+		const wearer = wearerOf(key, t.tid);
 		if (has(t.jerseySkins)) {
-			look.now = t.jerseySkins;
+			wearer.now = t.jerseySkins;
 		}
 	}
+	// (The schools' seasons in one read.)
+	const schoolRows = Map.groupBy(
+		await idb.merged.teamSeasons.getAll({ allSchools: true }),
+		(ts) => ts.tid,
+	);
 	for (const t of teams) {
-		const rows: TeamSeason[] = await idb.merged.teamSeasons.getAll({
-			tid: t.tid,
-		});
+		const rows: TeamSeason[] = isSchoolTid(t.tid)
+			? (schoolRows.get(t.tid) ?? [])
+			: await idb.merged.teamSeasons.getAll({
+					tid: t.tid,
+				});
 		for (const ts of rows) {
 			// (A season with no jersey style of its own is drawn in the plain
 			// one by some pages and the team's by others.)
@@ -84,19 +93,18 @@ export const portraitJerseys = async (): Promise<PortraitJerseys> => {
 				if (key === undefined) {
 					continue;
 				}
-				const look = lookOf(key);
-				look.tids.add(t.tid);
+				const wearer = wearerOf(key, t.tid);
 				const wore = has(then)
 					? then
 					: key === portraitJerseyKey(t.colors, t.jersey)
 						? t.jerseySkins
 						: undefined;
 				if (has(wore)) {
-					look.seasons.set(ts.season, wore);
+					wearer.seasons.set(ts.season, wore);
 				}
 				const skins = ts.realLooks?.jerseySkins;
-				if (has(skins) && (!look.then || ts.season > look.then.season)) {
-					look.then = { season: ts.season, skins };
+				if (has(skins) && (!wearer.then || ts.season > wearer.then.season)) {
+					wearer.then = { season: ts.season, skins };
 				}
 			}
 		}
@@ -109,16 +117,17 @@ export const portraitJerseys = async (): Promise<PortraitJerseys> => {
 		return i;
 	};
 	for (const [key, look] of looks) {
-		if (look.tids.size !== 1) {
-			continue;
-		}
-		const skins = look.now ?? look.then?.skins;
-		if (skins) {
-			out.byKey[key] = indexOf(skins);
-		}
-		for (const [season, wore] of look.seasons) {
-			if (!fastDeepEqual(wore, skins)) {
-				out.byKey[`${key}@${season}`] = indexOf(wore);
+		for (const [tid, wearer] of look) {
+			// (A look only one team has worn is found by it alone.)
+			const at = look.size === 1 ? key : `${key}#${tid}`;
+			const skins = wearer.now ?? wearer.then?.skins;
+			if (skins) {
+				out.byKey[at] = indexOf(skins);
+			}
+			for (const [season, wore] of wearer.seasons) {
+				if (!fastDeepEqual(wore, skins)) {
+					out.byKey[`${at}@${season}`] = indexOf(wore);
+				}
 			}
 		}
 	}

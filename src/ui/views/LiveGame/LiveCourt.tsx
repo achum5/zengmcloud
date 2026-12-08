@@ -953,6 +953,7 @@ const BodyOnCourt = ({
 					imgURL={faceData?.imgURL}
 					colors={faceData?.colors}
 					jersey={faceData?.jersey}
+					tid={faceData?.tid}
 				/>
 				{nameTag}
 			</div>

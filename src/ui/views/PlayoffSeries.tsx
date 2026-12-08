@@ -249,6 +249,7 @@ const Face = ({ pid, season }: { pid: number; season: number }) => {
 					imgURL={face.imgURL}
 					colors={face.colors}
 					jersey={face.jersey}
+					tid={face.tid}
 					lazy
 					season={season}
 				/>

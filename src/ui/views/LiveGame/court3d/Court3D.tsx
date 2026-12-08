@@ -4142,6 +4142,7 @@ const Court3D = ({
 					imgURL: f?.imgURL,
 					colors: f?.colors,
 					jersey: f?.jersey,
+					...(f?.tid !== undefined ? { tid: f.tid } : {}),
 				};
 			});
 		// Over the bar: a college game's own line (its conference, event or

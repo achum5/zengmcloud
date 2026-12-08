@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1260,
+		date: "2026-12-08",
+		text: "College players now wear jersey numbers, picked the way the pros pick theirs: a player keeps his number when he joins a school if no teammate wears it, and the 3D game shows it with his name on the back, in the starters' intros and on his player page. College headshots now wear the school's real jersey when its Team Info has one, the same way pros' do.",
+	},
+	{
 		n: 1259,
 		date: "2026-12-08",
 		text: "College: more fixes for turning college on in a league already under way. High school recruits no longer jump about 4 ovr the moment it's turned on mid-season, players past college age (like a 29-year-old whose real college days are long over) stay draft prospects instead of joining a college roster, and a college player's chance of declaring for the draft is now worked out at the age he'll be on draft day, not his age today.",

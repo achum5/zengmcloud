@@ -7,7 +7,10 @@ import {
 } from "react";
 import type { UpdateEvents } from "../../common/types.ts";
 import type { PortraitJerseys } from "../../worker/util/portraitJerseys.ts";
-import { portraitJerseyKey } from "../../common/portraitJerseyKey.ts";
+import {
+	portraitJerseyFor,
+	portraitJerseyKey,
+} from "../../common/portraitJerseyKey.ts";
 import { local, useLocal } from "./local.ts";
 import { toWorker } from "./toWorker.ts";
 
@@ -93,12 +96,14 @@ const ready = new Map<string, string | undefined>();
 
 // The faces.js jersey a face in these colors and this jersey style wears (in
 // this season, if not today's), if its team has a picture - undefined (the
-// plain jersey) until it's ready.
+// plain jersey) until it's ready. `tid`: the team whose look it is, where the
+// page knows (a look two teams share is found by it).
 export const usePortraitJersey = (
 	colors: [string, string, string],
 	jersey: string,
 	off?: boolean,
 	season?: number,
+	tid?: number,
 ): string | undefined => {
 	const { lid } = useLocal(["lid"]);
 	const pageSeason = useContext(PortraitSeason);
@@ -116,9 +121,7 @@ export const usePortraitJersey = (
 	}, [needBook, lid]);
 	let skins;
 	if (key !== undefined && book && book.lid === lid) {
-		const { byKey } = book.jerseys;
-		const i =
-			(then === undefined ? undefined : byKey[`${key}@${then}`]) ?? byKey[key];
+		const i = portraitJerseyFor(book.jerseys.byKey, key, then, tid);
 		skins = i === undefined ? undefined : book.jerseys.skins[i];
 	}
 	const wanted = skins

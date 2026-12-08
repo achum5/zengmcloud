@@ -443,6 +443,7 @@ const BodyOnField = ({
 					imgURL={faceData?.imgURL}
 					colors={faceData?.colors}
 					jersey={faceData?.jersey}
+					tid={faceData?.tid}
 				/>
 				<div
 					style={{

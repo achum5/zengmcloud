@@ -24,6 +24,7 @@ import {
 	playCollegeGame,
 } from "./simGame.ts";
 import { playedAhead } from "./helper.ts";
+import { numberSchoolRosters } from "./players.ts";
 import { schoolGameMoney, schoolLevelLastThree } from "./budget.ts";
 import { collegeFeatLevel } from "./feats.ts";
 import { userSchoolTids } from "./shownSchool.ts";
@@ -109,6 +110,8 @@ export const loadSchools = async (games: CollegeScheduleGame[]) => {
 		"other",
 		tids.filter((tid) => !postseason.get(tid)),
 	);
+	// (Each in his number: see players.ts numberSchoolRosters.)
+	await numberSchoolRosters(tids);
 	const teams = await loadTeams(tids, {} as Conditions, (tid) =>
 		postseason.get(tid)!,
 	);

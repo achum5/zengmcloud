@@ -43,6 +43,7 @@ const Face = ({ pid }: { pid: number }) => {
 					imgURL={face.imgURL}
 					colors={face.colors}
 					jersey={face.jersey}
+					tid={face.tid}
 					lazy
 				/>
 			) : null}

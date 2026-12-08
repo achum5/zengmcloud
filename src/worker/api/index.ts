@@ -2505,6 +2505,9 @@ const getPlayerFaces = async (
 			imgURL?: string;
 			colors?: [string, string, string];
 			jersey?: string; // uniform STYLE id (for facesjs), not the number
+			// The team whose look colors and jersey are (its jersey picture
+			// on the face, see MyFace).
+			tid?: number;
 			jerseyNumber?: string; // the player's actual number, e.g. "3", "44"
 			// Real height (inches) and weight (lbs), so a viewer can size a player
 			// by his actual build - e.g. the live-game court scales each body.
@@ -2533,6 +2536,7 @@ const getPlayerFaces = async (
 			imgURL?: string;
 			colors?: [string, string, string];
 			jersey?: string;
+			tid?: number;
 			jerseyNumber?: string;
 			hgt?: number;
 			weight?: number;
@@ -2646,12 +2650,14 @@ const getPlayerFaces = async (
 
 		let colors: [string, string, string] | undefined;
 		let jersey: string | undefined;
+		let lookTid: number | undefined;
 		if (jerseyTid !== undefined && jerseySeason !== undefined) {
 			try {
 				const ts = await getTS(jerseyTid, jerseySeason);
 				if (ts) {
 					colors = ts.colors;
 					jersey = ts.jersey;
+					lookTid = jerseyTid;
 				}
 			} catch {
 				// Fall back to default colors/jersey (drawn by MyFace).
@@ -2671,6 +2677,7 @@ const getPlayerFaces = async (
 			imgURL: p.imgURL === "" ? undefined : p.imgURL,
 			colors,
 			jersey,
+			...(lookTid !== undefined ? { tid: lookTid } : {}),
 			jerseyNumber,
 			hgt: p.hgt,
 			weight: p.weight,

@@ -463,6 +463,7 @@ export const getCommon = async (
 			region: string;
 			jerseyNumber?: string;
 			college?: boolean;
+			tid?: number;
 		}
 	> = {};
 	{
@@ -501,6 +502,7 @@ export const getCommon = async (
 				region: ts.region,
 				jerseyNumber: ps.jerseyNumber,
 				college: isSchoolTid(ps.tid) || undefined,
+				tid: ps.tid,
 			};
 		}
 
@@ -537,6 +539,7 @@ export const getCommon = async (
 				jerseyNumber:
 					pr.season === g.get("season") ? p.jerseyNumber : undefined,
 				college: isSchoolTid(pr.tid) || undefined,
+				tid: pr.tid,
 			};
 		}
 	}
@@ -546,6 +549,9 @@ export const getCommon = async (
 	// The season those are the team's look in, if not today (its jersey
 	// pictures then on his face - see PortraitSeason).
 	let teamLookSeason: number | undefined;
+	// The team (or school) that look is, for its jersey picture on his face
+	// (see MyFace).
+	let teamLookTid: number | undefined;
 	let bestPos;
 	if (p.tid === PLAYER.RETIRED) {
 		const info = processPlayersHallOfFame([p])[0]!;
@@ -562,6 +568,7 @@ export const getCommon = async (
 				teamColors = info.t.colors;
 				teamJersey = info.t.jersey;
 				teamLookSeason = info.end;
+				teamLookTid = info.t.tid;
 			}
 		}
 	} else {
@@ -573,9 +580,13 @@ export const getCommon = async (
 		teamColors = uniform.colors;
 		teamJersey = uniform.jersey;
 		teamLookSeason = undefined;
+		teamLookTid = undefined;
 	}
 	if (teamColors === undefined) {
 		teamColors = await getTeamColors(p.tid);
+		if (p.tid >= 0) {
+			teamLookTid = p.tid;
+		}
 	}
 	if (teamJersey === undefined) {
 		teamJersey = (await idb.cache.teams.get(p.tid))?.jersey ?? DEFAULT_JERSEY;
@@ -750,6 +761,7 @@ export const getCommon = async (
 					teamColors = info.colors;
 					teamJersey = info.jersey;
 					teamLookSeason = season < g.get("season") ? season : undefined;
+					teamLookTid = stats.tid;
 				}
 
 				teamURL = helpers.leagueUrl([
@@ -827,6 +839,7 @@ export const getCommon = async (
 		teamColors,
 		teamJersey,
 		teamLookSeason,
+		teamLookTid,
 		teamName,
 		teamURL,
 		willingToSign,

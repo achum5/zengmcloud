@@ -19,6 +19,9 @@ export type PlayerFace = {
 	imgURL?: string;
 	colors?: [string, string, string];
 	jersey?: string; // uniform STYLE id (for facesjs), not the number
+	// The team (or school) whose look colors and jersey are: its jersey
+	// picture on the face (see MyFace).
+	tid?: number;
 	jerseyNumber?: string; // the player's actual number, e.g. "3", "44"
 	// Real height (inches) and weight (lbs), for sizing a player by his build.
 	hgt?: number;

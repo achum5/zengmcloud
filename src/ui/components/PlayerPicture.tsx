@@ -14,6 +14,7 @@ export const PlayerPicture = ({
 	jersey,
 	lazy,
 	season,
+	tid,
 }: {
 	colors?: [string, string, string];
 	face?: FaceConfig;
@@ -22,6 +23,8 @@ export const PlayerPicture = ({
 	lazy?: boolean;
 	// The season it's drawn for, if not today's: its team's jersey then.
 	season?: number;
+	// The team whose look it's drawn in, where known (see MyFace).
+	tid?: number;
 }) => {
 	// (A link that doesn't load - an old photo gone from wherever it was - and
 	// he is drawn as his face, not as a broken picture.)
@@ -47,6 +50,7 @@ export const PlayerPicture = ({
 				jersey={jersey}
 				lazy={lazy}
 				season={season}
+				tid={tid}
 			/>
 		);
 	}

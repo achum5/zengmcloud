@@ -17,3 +17,17 @@ export const portraitJerseyKey = (
 		? undefined
 		: key;
 };
+
+// Which pictures a face in this look (in this season, if not today's) wears
+// (worker/util/portraitJerseys.ts): its team's, if the face says which
+// (tid), or else the look's - an index into the book's skins.
+export const portraitJerseyFor = (
+	byKey: Record<string, number>,
+	key: string,
+	season?: number,
+	tid?: number,
+): number | undefined => {
+	const at = (k: string) =>
+		(season === undefined ? undefined : byKey[`${k}@${season}`]) ?? byKey[k];
+	return (tid === undefined ? undefined : at(`${key}#${tid}`)) ?? at(key);
+};

@@ -4,7 +4,12 @@ import { idb } from "../db/index.ts";
 import { g } from "./index.ts";
 import { team } from "../core/index.ts";
 import { portraitJerseys, type PortraitJerseys } from "./portraitJerseys.ts";
-import { portraitJerseyKey } from "../../common/portraitJerseyKey.ts";
+import {
+	portraitJerseyFor,
+	portraitJerseyKey,
+} from "../../common/portraitJerseyKey.ts";
+import { schoolTid } from "../../common/college.ts";
+import { schoolTeamRow } from "../../common/collegeSchoolRow.ts";
 
 // Which jersey picture a portrait drawn in a team's look wears: the team's
 // today, a past look's from Team Info, nobody's for a look two franchises
@@ -74,7 +79,27 @@ const setup = async () => {
 		row(2, season, RED),
 		row(3, season, RED),
 	];
-	await resetCache({ teams, teamSeasons });
+	// Two schools (the college level): one in a look of its own, dressed by
+	// School Info; one in the same colors as a pro team.
+	const BLUE: [string, string, string] = ["#0033a0", "#ffffff", "#000000"];
+	const school = (sid: number, colors: [string, string, string]) =>
+		schoolTeamRow({
+			sid,
+			cid: 0,
+			region: `S${sid}`,
+			name: `S${sid}`,
+			abbrev: `S${sid}`,
+			colors,
+			state: "KY",
+			prestige: 50,
+			facilities: 50,
+			pop: 1,
+			stadiumCapacity: 10000,
+		} as any);
+	const schools = [school(7, BLUE), school(8, RED)];
+	schools[0]!.jerseySkins = { home: "uk-h", away: "uk-a" };
+	schools[1]!.jerseySkins = { home: "s8" };
+	await resetCache({ teams: [...teams, ...schools] as any, teamSeasons });
 	idb.league = mockIDBLeague();
 };
 
@@ -116,5 +141,33 @@ describe("portraitJerseys", () => {
 		assert.deepEqual(at(out, portraitJerseyKey(OLD, "jersey3"), season - 1), {
 			away: "old1",
 		});
+	});
+
+	test("a school dressed by School Info: its look wears its pictures", async () => {
+		const out = await portraitJerseys();
+		assert.deepEqual(
+			at(out, portraitJerseyKey(["#0033a0", "#ffffff", "#000000"], undefined)),
+			{ home: "uk-h", away: "uk-a" },
+		);
+	});
+
+	test("a look teams share: nobody's by the look, each team's by its tid", async () => {
+		const out = await portraitJerseys();
+		// (RED: pro teams 2 and 3, and school 8 in the plain jersey style.)
+		const key = portraitJerseyKey(RED, "jersey3")!;
+		const of = (tid: number | undefined) => {
+			const i = portraitJerseyFor(out.byKey, key, undefined, tid);
+			return i === undefined ? undefined : out.skins[i];
+		};
+		assert.isUndefined(of(undefined));
+		assert.deepEqual(of(2), { away: "a2" });
+		assert.isUndefined(of(3));
+		const schoolKey = portraitJerseyKey(RED, undefined)!;
+		assert.deepEqual(
+			out.skins[
+				portraitJerseyFor(out.byKey, schoolKey, undefined, schoolTid(8))!
+			],
+			{ home: "s8" },
+		);
 	});
 });
