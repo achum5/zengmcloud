@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1235,
+		date: "2026-12-08",
+		text: "College games are now saved by the same code that saves pro games. A college player's injuries show in the Injuries table on his player page, a long one can cost him some speed, jumping and endurance like a pro's, and with Stop On Injury on, a long injury at your school stops the sim. College injuries still stay out of the news.",
+	},
+	{
+		n: 1234,
+		date: "2026-12-08",
+		text: "College Dashboard now runs on the pro dashboard's own code with your school in it. It looks the same, and it no longer works out the whole projected bracket every time it opens.",
+	},
+	{
+		n: 1233,
+		date: "2026-12-08",
+		text: "College tournaments (the NCAA, the NIT, conference tournaments and early-season events) now move from round to round with the same code as the pro playoffs. What you'll see: after the first round, the better seed is listed first in each game on the bracket pages, as in the pro playoffs. The Full Bracket still lays each game out the way a printed bracket does.",
+	},
+	{
 		n: 1232,
 		date: "2026-12-08",
 		text: "College: watching or simming one college game now plays just that game, as it does for a pro game. The rest of that night's games stay on the schedule and play with the day, so the college Daily Schedule's Today stays on the day the top bar shows and Yesterday is the day before.",
