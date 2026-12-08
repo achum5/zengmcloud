@@ -11,6 +11,11 @@ import { integrityCheck } from "./integrity.ts";
 // CPU profiles of the start of the regular season (phase 0's step) in the
 // seasons INTEG_PROFILE_SEASONS lists (offsets from the first, "1,20").
 // Skipped unless INTEG_OUT is set.
+// Its timings are fake-indexeddb's: reads there slow down as the stores grow
+// (about +1 s a season at the regular season's start by 2034, where a real
+// browser stays flat, 2026-12-08), and the CPU profiles can't name the code
+// behind that time. Time phases with proCollegeProbe.check.browser.ts (real
+// IndexedDB).
 
 const env = (globalThis as any).process?.env ?? {};
 const OUT = env.INTEG_OUT as string | undefined;

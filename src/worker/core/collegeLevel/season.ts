@@ -10,12 +10,16 @@ import {
 	collegeDayDate,
 	collegeGidRange,
 	scoutedFuzz,
+	sidOfTid,
 } from "../../../common/college.ts";
 import { logDraftMove } from "./declare.ts";
 import { PHASE, PLAYER } from "../../../common/constants.ts";
-import type { CollegeScheduleGame } from "../../../common/collegeTypes.ts";
+import type {
+	CollegeScheduleGame,
+	SchoolSeason,
+} from "../../../common/collegeTypes.ts";
 import { newSchoolSeason } from "./seasonRows.ts";
-import { getSchoolSeason, schoolSeasonNow } from "./read.ts";
+import { getSchoolSeasons, schoolSeasonsNow } from "./read.ts";
 import type {
 	Conditions,
 	Player,
@@ -170,14 +174,21 @@ export const putSchoolSeasonRows = async () => {
 	const season = g.get("season");
 	const payrolls = await nilPayrolls(season);
 	const coached = new Set(g.get("collegeUserSids") ?? []);
+	// Every school's rows read before any is written: a new row moves the
+	// cache's index of the schools' rows, and a read after it rebuilt the
+	// whole index (all the schools' rows of three seasons) for each school.
+	const bySid = (rows: SchoolSeason[]) =>
+		new Map(rows.map((row) => [sidOfTid(row.tid), row]));
+	const nowRows = bySid(await schoolSeasonsNow(season));
+	const prevRows = bySid(await getSchoolSeasons(season - 1));
 	for (const s of await idb.cache.schools.getAll()) {
-		const now = await schoolSeasonNow(s.sid, season);
+		const now = nowRows.get(s.sid);
 		if (now && now.won + now.lost > 0) {
 			continue;
 		}
 		// The pro maker's row (seasonRows.ts). Cash carries over, as a pro
 		// team's.
-		const prev = await getSchoolSeason(s.sid, season - 1);
+		const prev = prevRows.get(s.sid);
 		await idb.cache.teamSeasons.put({
 			...(now ? { rid: now.rid } : {}),
 			...newSchoolSeason(s, season, prev?.cash ?? 0),
@@ -190,6 +201,32 @@ export const putSchoolSeasonRows = async () => {
 				: {}),
 		} as any);
 	}
+};
+
+// His NIL this season on his school (school.paid, for his player page), as
+// BBGM keeps what each season of a contract paid. Written with the
+// preseason's own update of everyone at a school (collegePreseason), so the
+// season's start only saves a player whose deal changed since. True if it
+// changed.
+const notePaidNil = (p: PlayerWithoutKey, season: number) => {
+	const school = p.school;
+	if (!school || school.exit !== undefined || school.year0 > season) {
+		return false;
+	}
+	const nil = school.nil ?? 0;
+	const row = school.paid?.at(-1);
+	if (
+		row &&
+		row.season === season &&
+		row.sid === school.sid &&
+		row.nil === nil
+	) {
+		return false;
+	}
+	const paid = (school.paid ?? []).filter((row) => row.season < season);
+	paid.push({ season, sid: school.sid, nil });
+	school.paid = paid;
+	return true;
 };
 
 // The schools arriving in this league in a preseason (a new college league,
@@ -224,12 +261,10 @@ export const startCollegeSeason = async () => {
 	}
 	// Deals from before NIL was rebuilt on real money (2026-12-08).
 	await repriceNil();
-	// Each player's NIL this season, kept for his player page.
+	// Each player's NIL this season, kept for his player page (most were
+	// written at the preseason).
 	for (const p of await collegeLevelPlayers()) {
-		if (p.school && p.school.exit === undefined && p.school.year0 <= season) {
-			const paid = (p.school.paid ?? []).filter((row) => row.season < season);
-			paid.push({ season, sid: p.school.sid, nil: p.school.nil ?? 0 });
-			p.school.paid = paid;
+		if (notePaidNil(p, season)) {
 			await idb.cache.players.put(p);
 		}
 	}
@@ -814,6 +849,7 @@ export const collegePreseason = async () => {
 			}
 		}
 		await player.updateValues(p);
+		notePaidNil(p, season);
 		await idb.cache.players.put(p);
 	}
 
@@ -875,6 +911,7 @@ export const collegePreseason = async () => {
 	const openSpots = openSpotsFor();
 	for (const p of placeClass(recruits, schools, openSpots, season)) {
 		await player.updateValues(p as Player);
+		notePaidNil(p, season);
 		await idb.cache.players.add(p);
 	}
 	// This season's signees and transfers onto their schools' rosters.

@@ -124,6 +124,8 @@ const addPlayer = async (
 		lastName: `B${pid}`,
 	} as any);
 	p.pid = pid;
+	// (A hometown, for the high school the season's start gives him.)
+	p.born.loc ??= "Texas, USA";
 	p.ratings.at(-1).season = SEASON;
 	p.school = { sid, year0, ...extra };
 	placeCollegePlayer(p, SEASON);
@@ -142,6 +144,8 @@ beforeEach(async () => {
 	g.setWithoutSavingToDB("season", SEASON);
 	g.setWithoutSavingToDB("startingSeason", SEASON - 7);
 	g.setWithoutSavingToDB("collegeLevel", true);
+	// (NIL already on the real-money model: no repricing, nilReprice.ts.)
+	g.setWithoutSavingToDB("collegeNilModel", 2);
 	g.setWithoutSavingToDB("schoolInfoCache", [0, 1, 2, 3].map(school) as any);
 	g.setWithoutSavingToDB("collegeConfs", [
 		{ cid: 0, name: "East Conference", abbrev: "E", tier: 1 },
@@ -185,6 +189,19 @@ test("the season's start keeps each player's NIL for the season", async () => {
 	assert.strictEqual(
 		(await idb.cache.players.get(paid.pid))!.school!.paid!.length,
 		2,
+	);
+
+	// A deal changed since the row was written (at the preseason): the row
+	// follows it.
+	p1!.school!.nil = 150;
+	await idb.cache.players.put(p1!);
+	await startCollegeSeason();
+	assert.deepStrictEqual(
+		(await idb.cache.players.get(paid.pid))!.school!.paid,
+		[
+			{ season: SEASON - 1, sid: 2, nil: 40 },
+			{ season: SEASON, sid: 0, nil: 150 },
+		],
 	);
 });
 

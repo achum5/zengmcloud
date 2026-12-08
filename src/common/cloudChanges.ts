@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1253,
+		date: "2026-12-08",
+		text: "College: starting the regular season is about a second faster (about a quarter of the wait). Each college player's NIL for the season is now saved with his preseason update, instead of every college player being saved again when the season starts.",
+	},
+	{
 		n: 1252,
 		date: "2026-12-08",
 		text: "College awards, statistical feats and the College Hall of Fame now run on the same code as the pros'. College awards are voted with the same formulas as pro awards (Player of the Year like MVP, All-America like All-League), feats use the pro marks scaled to a 40-minute game, and the College Hall of Fame uses the pro Hall of Fame measure on a college career, about three players a year.",
