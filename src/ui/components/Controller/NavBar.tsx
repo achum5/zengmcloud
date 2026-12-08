@@ -28,6 +28,8 @@ import SyncPausedIndicator from "./SyncPausedIndicator.tsx";
 import SyncCatchUpIndicator from "./SyncCatchUpIndicator.tsx";
 import { LiveScoresStrip } from "../LiveGames.tsx";
 import { menuItems } from "../../util/menuItems.tsx";
+import { schoolConfTourneyUrl } from "../../util/menuItemLinks.ts";
+import { sidOfTid } from "../../../common/college.ts";
 import type { CollegeStage, Phase } from "../../../common/types.ts";
 import type { LeagueUrlParts } from "../../router/types.ts";
 
@@ -58,7 +60,7 @@ const collegeUrls = (
 	return {
 		preseason: roster,
 		regularSeason: roster,
-		confTourneys: ["playoffs", season, "college", "conf"],
+		confTourneys: schoolConfTourneyUrl(schoolTid, season),
 		national: tournaments,
 		over: tournaments,
 		stayOrLeave: ["retention"],
@@ -86,8 +88,22 @@ const PhaseStatusBlock = () => {
 	]);
 	// (The college side's: the college season's own stretch, its pages.)
 	const collegeTeamTid = useCollegeTeamTid();
+	const { schoolInfoCache } = useLocal(["schoolInfoCache"]);
+	// (The school you're on's: in its regular season till its conference's
+	// tournament is made, as conferences start theirs on their own nights.)
+	const schoolCid =
+		collegeTeamTid !== undefined
+			? schoolInfoCache[sidOfTid(collegeTeamTid)]?.cid
+			: undefined;
 	const collegePhase =
-		collegeTeamTid !== undefined ? collegePhaseAll : undefined;
+		collegeTeamTid === undefined || !collegePhaseAll
+			? undefined
+			: collegePhaseAll.stage === "confTourneys" &&
+				  collegePhaseAll.confTourneyCids &&
+				  schoolCid !== undefined &&
+				  !collegePhaseAll.confTourneyCids.includes(schoolCid)
+				? { stage: "regularSeason" as const, name: "regular season" }
+				: collegePhaseAll;
 	const phaseText = collegePhase
 		? `${season} ${collegePhase.name}`
 		: proPhaseText;

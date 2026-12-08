@@ -17,7 +17,10 @@ import { validateSeasonOnly } from "../util/processInputs.ts";
 import { playoffBracketCells } from "../../common/playoffBracketCells.ts";
 import { schoolTid } from "../../common/college.ts";
 import { parseCollegeTourneyPage } from "../../common/collegePlayoffSeries.ts";
-import { projectedNational } from "../core/collegeLevel/postseason.ts";
+import {
+	projectedConfTourneys,
+	projectedNational,
+} from "../core/collegeLevel/postseason.ts";
 import {
 	collegeProjection,
 	collegeTournamentOf,
@@ -43,6 +46,10 @@ export const collegePlayoffs = async (season: number, pageIn: string) => {
 		season === g.get("season") && !projection
 			? await projectedNational(season)
 			: undefined;
+	// Every conference's tournament at all times: one not made yet as it
+	// would be if its regular season ended now.
+	const projectedConfs =
+		season === g.get("season") ? await projectedConfTourneys(season) : [];
 	const userSid = g.get("userSid");
 	return {
 		college: true as const,
@@ -54,9 +61,10 @@ export const collegePlayoffs = async (season: number, pageIn: string) => {
 		// Which tournament's page this is (collegeTourneyPageOfRow).
 		page,
 		tabNames: nationalTabNames(g.get("collegeTourneyNames")),
-		tournaments: rows
-			.sort((a, b) => a.season - b.season)
-			.map((row) => tournament(row)),
+		tournaments: [
+			...rows.sort((a, b) => a.season - b.season).map((row) => tournament(row)),
+			...projectedConfs.map((row) => tournament(row, true)),
+		],
 		userCid: userSid !== undefined ? schools.get(userSid)?.cid : undefined,
 		userTid: userSid !== undefined ? schoolTid(userSid) : g.get("userTid"),
 	};

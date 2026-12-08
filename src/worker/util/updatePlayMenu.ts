@@ -19,6 +19,7 @@ import { getLiveGate, nightShown } from "./liveGameGate.ts";
 import { collegeCarouselState } from "./collegeCarouselState.ts";
 import { collegeStage, collegeStops } from "../core/collegeLevel/playStops.ts";
 import { collegeGamesTonight } from "../core/collegeLevel/season.ts";
+import { getCollegeSeasonTournaments } from "../core/collegeLevel/read.ts";
 
 // The college season's stretch by its own words, for the top bar on the
 // college side.
@@ -36,6 +37,16 @@ const collegePhaseNow = async () => {
 		stayOrLeave: "Stay or Leave",
 		portal: "transfer portal",
 	};
+	if (stage === "confTourneys") {
+		const rows = await getCollegeSeasonTournaments(g.get("season"));
+		return {
+			stage,
+			name: names[stage],
+			confTourneyCids: rows
+				.filter((row) => row.college.kind === "confTourney")
+				.map((row) => row.college.cid!),
+		};
+	}
 	return { stage, name: names[stage] };
 };
 

@@ -215,6 +215,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				collegeLevel: true,
 				collegeSide: true,
+				schoolConf: true,
 				path: ["playoffs", "current", "college", "conf"],
 				text: "Conf Tournaments",
 			},

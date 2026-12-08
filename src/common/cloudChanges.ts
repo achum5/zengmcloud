@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1215,
+		date: "2026-12-08",
+		text: "College: the top bar follows the school you're looking at. It says Regular season until that school's conference tournament starts, and tapping Conference tournaments opens that school's conference bracket, as does Conf Tournaments in the menu. Every conference's tournament is in the dropdown at all times: one that hasn't started shows its projected bracket and the day it starts. Conference tournament brackets show each school's conference record after its overall record.",
+	},
+	{
 		n: 1214,
 		date: "2026-12-08",
 		text: "Rating colors follow the Pro/College switch at the top: with the pros selected, every green and red is on the pro scale, college players included (Draft Scouting, ratings popovers, player pages). With college selected, everything is on the college scale.",

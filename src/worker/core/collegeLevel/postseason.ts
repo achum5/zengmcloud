@@ -546,14 +546,18 @@ export const ladderSlots = (n: number, numRounds: number) => {
 	return bracketOrder(8).flatMap((seed) => slots(seed, 0));
 };
 
-// A conference's tournament, made once its regular season is over.
+// A conference's tournament, made once its regular season is over (or,
+// `projected`, as it would be if the regular season ended now: nothing
+// written).
 const makeConfTourney = async (
 	conf: { cid: number; name: string; tier: 1 | 2 | 3 | 4; tourney?: string },
 	season: number,
 	scores: Map<number, number>,
 	afterDay: number,
+	projected = false,
+	seasonsIn?: Awaited<ReturnType<typeof schoolSeasonsBySid>>,
 ): Promise<CollegeBracket | undefined> => {
-	const seasons = await schoolSeasonsBySid(season);
+	const seasons = seasonsIn ?? (await schoolSeasonsBySid(season));
 	const teams = [...seasons.values()]
 		.filter((ss) => ss.cid === conf.cid)
 		.sort(
@@ -562,14 +566,16 @@ const makeConfTourney = async (
 				winPct(b.won, b.lost) - winPct(a.won, a.lost) ||
 				(scores.get(sidOfTid(b.tid)) ?? 0) - (scores.get(sidOfTid(a.tid)) ?? 0),
 		);
-	if (teams.length === 0) {
+	if (teams.length === 0 || (projected && teams.length === 1)) {
 		return;
 	}
 	// Kept on the season rows too (the bracket itself is a playoffSeries
 	// row: collegeLevel/playoffSeries.ts).
-	for (const [i, ss] of teams.entries()) {
-		ss.confSeed = i + 1;
-		await putSchoolSeason(ss);
+	if (!projected) {
+		for (const [i, ss] of teams.entries()) {
+			ss.confSeed = i + 1;
+			await putSchoolSeason(ss);
+		}
 	}
 	const bracket: CollegeBracket = {
 		id: `conf-${conf.cid}`,
@@ -616,6 +622,53 @@ const makeConfTourney = async (
 		bracket.campusRounds = Math.min(profile.campus, numRounds);
 	}
 	return bracket;
+};
+
+// The conference tournaments not made yet, as they would be if their
+// regular seasons ended now (seeds by conference record so far), on their
+// own nights. None once the national tournament is made.
+export const projectedConfTourneys = async (
+	season: number,
+): Promise<CollegePlayoffSeries[]> => {
+	const rows = await getCollegeSeasonTournaments(season);
+	if (rows.some((row) => row.college.kind === "ncaa")) {
+		return [];
+	}
+	const made = new Set(
+		rows
+			.filter((row) => row.college.kind === "confTourney")
+			.map((row) => row.college.cid),
+	);
+	const cidBySid = new Map(
+		(await idb.cache.schools.getAll()).map((s) => [s.sid, s.cid]),
+	);
+	const activeCids = new Set(cidBySid.values());
+	const confs = (g.get("collegeConfs") ?? []).filter(
+		(conf) => activeCids.has(conf.cid) && !made.has(conf.cid),
+	);
+	if (confs.length === 0) {
+		return [];
+	}
+	const scores = await selectionScores(season);
+	const afterDay = (await lastCollegeGameDay(season)) ?? 0;
+	const seasons = await schoolSeasonsBySid(season);
+	const out: CollegePlayoffSeries[] = [];
+	for (const conf of confs) {
+		const bracket = await makeConfTourney(
+			conf,
+			season,
+			scores,
+			afterDay,
+			true,
+			seasons,
+		);
+		if (bracket) {
+			out.push(
+				collegePlayoffRow(bracket, season, (sid) => cidBySid.get(sid) ?? 0),
+			);
+		}
+	}
+	return out;
 };
 
 // Nights made after some already went by (a season whose schedule was made

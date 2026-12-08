@@ -11,6 +11,8 @@ import clsx from "clsx";
 import { range } from "../../common/utils.ts";
 import { PlayoffMatchup } from "../components/PlayoffMatchup.tsx";
 import { useLocal } from "../util/local.ts";
+import { useCollegeTeamTid } from "../components/Controller/LevelSwitch.tsx";
+import { sidOfTid } from "../../common/college.ts";
 import { playoffBracketCells } from "../../common/playoffBracketCells.ts";
 import {
 	collegeTourneyUrlParts,
@@ -593,6 +595,10 @@ const ChampionsTable = ({
 										>
 											{row.champion.name}
 										</a>
+									) : row.starts ? (
+										<span className="text-body-secondary">
+											Starts {row.starts}
+										</span>
 									) : (
 										"-"
 									)}
@@ -654,17 +660,25 @@ const CollegePlayoffs = ({
 	const name = national?.name ?? nationalName;
 	const { opening: OPENING_ROUND, semifinals: SEMIFINALS } = tabNames;
 
-	// A conference's tournament or an event: the one asked for, else
-	// yours, else the first.
+	// A conference's tournament or an event: the one asked for, else the
+	// school you're on's (the Team menu's), else yours, else the first.
+	const sideTid = useCollegeTeamTid();
+	const { schoolInfoCache } = useLocal(["schoolInfoCache"]);
+	const sideCid =
+		sideTid !== undefined ? schoolInfoCache[sidOfTid(sideTid)]?.cid : undefined;
 	const conf =
 		page.kind === "conf"
 			? (confs.find((t) => t.id === page.id) ??
+				confs.find((t) => t.cid === sideCid) ??
 				confs.find((t) => t.cid === userCid) ??
 				confs[0])
 			: undefined;
 	const event =
 		page.kind === "event"
 			? (events.find((t) => t.id === page.id) ??
+				(sideTid !== undefined
+					? events.find((t) => playedIn(t, sideTid))
+					: undefined) ??
 				events.find((t) => playedIn(t, userTid)) ??
 				events[0])
 			: undefined;
@@ -815,6 +829,13 @@ const CollegePlayoffs = ({
 			<>
 				{shown ? (
 					<>
+						{shown.projected || shown.starts ? (
+							<p>
+								{shown.projected ? "Projected" : null}
+								{shown.projected && shown.starts ? " · " : null}
+								{shown.starts ? `Starts ${shown.starts}` : null}
+							</p>
+						) : null}
 						<ChampionLine tournament={shown} mvpLabel="MVP" season={season} />
 						<Bracket
 							rounds={fullRounds(shown)}

@@ -32,7 +32,9 @@ export const collegeTournamentOf = async (season: number) => {
 		(await getSchoolSeasons(season)).map((ss) => [ss.tid, ss]),
 	);
 	const postseason = await schoolPostseasonRecords(season);
-	const augmentTeam = (team: PlayoffSeriesTeam) => {
+	// (conf: a conference tournament's, with each school's conference
+	// record too.)
+	const augmentTeam = (team: PlayoffSeriesTeam, conf?: boolean) => {
 		const s = team.tid >= 0 ? schools.get(sidOfTid(team.tid)) : undefined;
 		const ss = seasonRows.get(team.tid);
 		const post = postseason.get(team.tid);
@@ -48,6 +50,8 @@ export const collegeTournamentOf = async (season: number) => {
 				won: (ss?.won ?? 0) - (post?.won ?? 0),
 				lost: (ss?.lost ?? 0) - (post?.lost ?? 0),
 			},
+			confRecord:
+				conf && ss ? { won: ss.wonConf, lost: ss.lostConf } : undefined,
 		};
 	};
 	const schoolName = (tid: number | undefined) => {
@@ -60,24 +64,39 @@ export const collegeTournamentOf = async (season: number) => {
 				}
 			: undefined;
 	};
-	const tournament = (row: CollegePlayoffSeries) => ({
-		key: row.season,
-		page: collegeTourneyPageOfRow(row),
-		id: collegeTourneyIdOfRow(row),
-		kind: row.college.kind,
-		name: row.college.name,
-		cid: row.college.cid,
-		regions: row.college.regions,
-		series: row.series.map((round) =>
-			round.map(({ home, away, ...matchup }) => ({
-				...matchup,
-				home: augmentTeam(home),
-				away: away ? augmentTeam(away) : undefined,
-			})),
-		),
-		champion: schoolName(row.college.champion),
-		mvp: row.college.mvp,
-	});
+	const tournament = (row: CollegePlayoffSeries, projected?: boolean) => {
+		const conf = row.college.kind === "confTourney";
+		// (Before its first game: the night it starts.)
+		const firstNight = row.college.nights?.[0]?.[0];
+		const started = row.series.some((round) =>
+			round.some((m) => m.home.pts !== undefined || m.away?.pts !== undefined),
+		);
+		return {
+			key: row.season,
+			page: collegeTourneyPageOfRow(row),
+			id: collegeTourneyIdOfRow(row),
+			kind: row.college.kind,
+			name: row.college.name,
+			cid: row.college.cid,
+			regions: row.college.regions,
+			series: row.series.map((round) =>
+				round.map(({ home, away, ...matchup }) => ({
+					...matchup,
+					home: augmentTeam(home, conf),
+					away: away ? augmentTeam(away, conf) : undefined,
+				})),
+			),
+			champion: schoolName(row.college.champion),
+			mvp: row.college.mvp,
+			// As it would be if its regular season ended now
+			// (projectedConfTourneys).
+			projected: !!projected,
+			starts:
+				conf && !started && firstNight !== undefined
+					? formatGameDate(collegeDayDate(row.college.season, firstNight))
+					: undefined,
+		};
+	};
 	return { tournament, schools };
 };
 

@@ -1979,6 +1979,9 @@ export type MenuItemLink = {
 	// A Team menu page with a school version: on the college side of a pro
 	// league running its college level, it opens the school's (LevelSwitch).
 	schoolTeam?: true;
+	// The conference tournaments' page: on the college side it opens the
+	// side's school's conference's (conf_<cid>).
+	schoolConf?: true;
 	// A league page with a college version: the path it opens on the college
 	// side (and its name there, if it has another).
 	collegePath?: LeagueUrlParts;
@@ -2433,7 +2436,16 @@ export type LocalStateUI = {
 	collegePlayMenuOptions: Option[];
 	// Where the college season is, for the top bar on the college side
 	// (collegeLevel/playStops.ts collegeStage): its words and its page.
-	collegePhase: { stage: CollegeStage; name: string } | undefined;
+	collegePhase:
+		| {
+				stage: CollegeStage;
+				name: string;
+				// In the conference tournaments: the conferences whose
+				// tournament is made (the others' schools are still in their
+				// regular season).
+				confTourneyCids?: number[];
+		  }
+		| undefined;
 	popup: boolean;
 	showLeagueTopBar: boolean;
 	// The depth chart over the roster table, on THIS device (Global Settings).
@@ -3600,6 +3612,8 @@ export type PlayoffSeriesTeamAugmented = PlayoffSeriesTeam & {
 	colors: [string, string, string];
 	region: string;
 	regularSeason: NonNullable<PlayoffSeriesTeam["regularSeason"]>;
+	// A college conference tournament's: the school's conference record.
+	confRecord?: { won: number; lost: number };
 };
 
 type PlayInMatchup = {
