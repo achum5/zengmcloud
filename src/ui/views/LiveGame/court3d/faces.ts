@@ -691,6 +691,12 @@ const layersOf = async (svg: string): Promise<HeadLayers> => {
 	const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
 	ctx.drawImage(img, 0, 0, canvas.width, h);
 	const all = ctx.getImageData(0, 0, canvas.width, h).data;
+	// (Its pixels let go of now, not whenever the canvas is collected: some
+	// 4.5 MB a face, a game's 60 faces coming in over its first minutes -
+	// counted against what a phone lets the page have till then, see
+	// gpu/heads3d.ts Tier.)
+	canvas.width = 0;
+	canvas.height = 0;
 	const pic = new Uint8ClampedArray(w * h * 4);
 	const masks = Array.from({ length: TILES - 1 }, () => new Uint8Array(w * h));
 	// (And in his mouth's picture, which part of it each pixel is; his
@@ -702,7 +708,7 @@ const layersOf = async (svg: string): Promise<HeadLayers> => {
 	// (And in his eyes' picture, where it is dark: his pupils.)
 	const pupils = new Uint8Array(w * h);
 	for (let y = 0; y < h; y++) {
-		const row = y * canvas.width * 4;
+		const row = y * w * TILES * 4;
 		pic.set(all.subarray(row, row + w * 4), y * w * 4);
 		for (let k = 0; k < masks.length; k++) {
 			const m = masks[k]!;

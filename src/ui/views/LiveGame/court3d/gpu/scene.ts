@@ -122,6 +122,8 @@ import {
 import { LOOK } from "./look.ts";
 import { freeCard, keepTrackOf } from "./cardFree.ts";
 import {
+	headsCloseLetGo,
+	headsCloseReady,
 	headsDeepDraw,
 	deepDrawable,
 	headsFineLetGo,
@@ -129,6 +131,7 @@ import {
 	type HeadDrawn,
 	type HeadsGl,
 } from "./heads3d.ts";
+import type { HeadDeep } from "../headGeo.ts";
 import { HAIR3D } from "../hair3d.ts";
 import { hairDraw, type HairGl, hairOnto } from "./hair3d.ts";
 import {
@@ -373,8 +376,10 @@ type Scene = {
 	head: Prog;
 	headVao: WebGLVertexArrayObject;
 	// The heads with depth (see heads3d.ts) - undefined until wanted, null
-	// if the card can't.
+	// if the card can't; and whether every one's close-up parts are kept
+	// on the card (see heads3d.ts HeadsGl hold) - while the lead-in is on.
 	deep?: HeadsGl | null;
+	holdClose?: boolean;
 	// Their hair over them (see hair3d.ts), once wanted.
 	hair?: HairGl;
 	// What the page draws for the picture each frame (see floor.ts
@@ -612,12 +617,27 @@ export const dropGpu = (sc: GpuScene): number => freeCard(sc.gl);
 
 // What was kept whole only for men seen close - their lettering, their
 // hair at its finest - let go of all at once (see men.ts menFineLetGo):
-// once the lead-in's close-ups are over. (How many sheets, how many heads
-// of hair.)
-export const fineLetGo = (sc: GpuScene): [number, number] => [
+// once the lead-in's close-ups are over - and their heads' close-up parts,
+// those not close now (see heads3d.ts headsCloseLetGo). (How many sheets,
+// how many heads of hair, how many heads' close-up parts.)
+export const fineLetGo = (sc: GpuScene): [number, number, number] => [
 	sc.men ? menFineLetGo(sc.gl, sc.men) : 0,
 	sc.deep ? headsFineLetGo(sc.gl, sc.deep) : 0,
+	sc.deep ? headsCloseLetGo(sc.gl, sc.deep) : 0,
 ];
+// Whether these heads have all their close-up parts on the card, for a
+// picture of them taken once (see heads3d.ts headsCloseReady) - those
+// still to come asked for.
+export const headsReady = (sc: GpuScene, deeps: readonly HeadDeep[]) => {
+	if (!sc.deep) {
+		return true;
+	}
+	const ready = headsCloseReady(sc.gl, sc.deep, deeps);
+	if (sc.men) {
+		menUnknown(sc.men, true);
+	}
+	return ready;
+};
 
 const flatQuad = (
 	sc: Scene,
@@ -1769,6 +1789,7 @@ export const prepGpu = (
 						sc.deep = headsOnto(gl) ?? null;
 					}
 					if (sc.deep) {
+						sc.deep.hold = sc.holdClose === true;
 						headsDeepDraw(
 							gl,
 							sc.deep,

@@ -35,6 +35,9 @@ const f = (v: number) => v.toFixed(4);
 export const grownGlsl = (
 	vertex = false,
 	T = vertex ? "textureLod" : "texture",
+	// (Where his skin's color is read from, if not the picture's own top
+	// right - see heads3d.ts picSkin.)
+	skin = "texelFetch(p, ivec2(textureSize(p, 0).x - 1, 0), 0).rgb",
 ) => `
 // (How he is cut, round his ear - see grownSide.)
 uniform vec4 uCut;
@@ -42,7 +45,7 @@ uniform vec4 uCut2;
 uniform vec4 uEar;
 // (His skin: the picture's top right - see headGeo.ts EAR_SWATCH.)
 vec3 grownSkin(sampler2D p) {
-	return texelFetch(p, ivec2(textureSize(p, 0).x - 1, 0), 0).rgb;
+	return ${skin};
 }
 float grownOf(vec4 t, vec3 skin, vec3 hair) {
 	float a = t.a * 255.0;

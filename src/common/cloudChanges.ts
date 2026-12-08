@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1206,
+		date: "2026-12-08",
+		text: "3D games use about 70 MB less memory on phones. Players' heads keep their finest detail on the graphics card only while they're seen up close, and the scratch pictures each face is drawn from are cleared right away. Nothing looks different; it's to keep iPhones from slowing down or reloading mid-game.",
+	},
+	{
 		n: 1205,
 		date: "2026-12-07",
 		text: "College games on ESPN: the score bug now glows in each school's own color the way ESPN shows them (Wake Forest gold, Louisville red), not the same blue on both sides, and the tops of the scores and clock aren't cut off anymore. In a league you already have, press Apply Team Info in League Settings to get it.",

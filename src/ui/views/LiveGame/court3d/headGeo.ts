@@ -440,7 +440,7 @@ const earAcross = (e: EarShape, v: number): [number, number] | undefined => {
 };
 // (His ears' color, beside the rest of his picture: his skin, darker down
 // it - so many pixels across.)
-const EAR_SWATCH = 4;
+export const EAR_SWATCH = 4;
 // What is drawn past his head, his hair and his ears (a beard under his
 // chin, the arms of his glasses): thin.
 const THIN = { deep: 8, rise: 6 };

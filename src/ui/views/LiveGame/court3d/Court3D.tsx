@@ -138,6 +138,7 @@ import { type HouseNight, houseEnergy, houseFill } from "./houseNight.ts";
 import {
 	dropGpu,
 	fineLetGo,
+	headsReady,
 	type GpuScene,
 	gpuScene,
 	prepGpu,
@@ -1128,6 +1129,8 @@ const Court3D = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [gid, roster, showWanted, hasEvents]);
 	const showOn = showWanted && !showOver;
+	const showOnRef = useRef(showOn);
+	showOnRef.current = showOn;
 	// The game, once the show is over: till then, as if still staging.
 	const timeline = showOn ? undefined : onTl;
 	const readyRef = useRef(false);
@@ -1734,6 +1737,11 @@ const Court3D = ({
 		if (
 			!pids.every(
 				(pid) => faces.current.has(pid) && heads.current.get(pid)?.sprite?.deep,
+			) ||
+			// (Each with all his head's close-up parts on the card.)
+			!headsReady(
+				card,
+				pids.flatMap((pid) => heads.current.get(pid)?.sprite?.deep ?? []),
 			)
 		) {
 			return;
@@ -3478,6 +3486,9 @@ const Court3D = ({
 			// In close on a man on a long lens (the lead-in's - see leadIn.ts):
 			// on the card, everything but him drawn small and made soft
 			// first, him sharp over it (see gpu/focus.ts).
+			if (card) {
+				card.holdClose = showOnRef.current;
+			}
 			const focusOn = (view as { focus?: number | number[] } | undefined)
 				?.focus;
 			let cardFrame = frame;
@@ -3542,10 +3553,10 @@ const Court3D = ({
 					shootHeads.current(card, frame);
 					if (fineAfterShow.current && !staging) {
 						fineAfterShow.current = false;
-						const [sheets, hair] = fineLetGo(card);
-						if (sheets + hair > 0) {
+						const [sheets, hair, close] = fineLetGo(card);
+						if (sheets + hair + close > 0) {
 							logLine(
-								`the pregame show's close-ups let go of: ${sheets} lettering sheets, ${hair} heads of hair`,
+								`the pregame show's close-ups let go of: ${sheets} lettering sheets, ${hair} heads of hair, ${close} heads' close-up parts`,
 							);
 						}
 					}

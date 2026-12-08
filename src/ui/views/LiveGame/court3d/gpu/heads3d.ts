@@ -7,6 +7,7 @@ import {
 	PEAK_UNDER,
 } from "../capGeo.ts";
 import {
+	EAR_SWATCH,
 	HEAD_POINT,
 	type HeadDeep,
 	IRIS,
@@ -332,8 +333,30 @@ uniform vec4 uGrown;
 // CARD_FILES.)
 uniform float uBare;
 uniform vec4 uPart;
+// His head seen small (see Far): his picture without its finest level, its
+// fine without its two finest - and what of the finest is read as it is
+// (his ears' strip and his face's parts, beside each other) on uInset: the
+// picture's size, the inset's, and where the inset's ears and parts are
+// on the picture (their texels' corner, less where each is on the inset).
+uniform int uFar;
+uniform sampler2D uInset;
+uniform vec4 uInsetAt;
+uniform vec4 uInsetOff;
 out vec4 oCol;
-${REAL_LIT}${grownGlsl()}
+// (The finest of his picture as it is, at uv - where the inset has it,
+// from so far on.)
+vec4 asDrawn(vec2 uv, vec2 off) {
+	return uFar == 1
+		? textureLod(uInset, (uv * uInsetAt.xy - off) / uInsetAt.zw, 0.0)
+		: textureLod(uPic, uv, 0.0);
+}
+// (His skin as on the picture: its top right - see headGeo.ts EAR_SWATCH.)
+vec3 picSkin() {
+	return uFar == 1
+		? texelFetch(uInset, ivec2(${EAR_SWATCH - 1}, 0), 0).rgb
+		: texelFetch(uPic, ivec2(textureSize(uPic, 0).x - 1, 0), 0).rgb;
+}
+${REAL_LIT}${grownGlsl(false, "texture", "picSkin()")}
 const vec3 IRIS_C = vec3(${IRIS.c.map(pic).join(", ")});
 const vec3 IRIS_RING = vec3(${IRIS.ring.map(pic).join(", ")});
 const vec3 IRIS_PUPIL = vec3(${IRIS.pupilC.map(pic).join(", ")});
@@ -350,9 +373,7 @@ void main() {
 	float shorn = behind * (1.0 - smoothstep(-10.0, 15.0, vQ.z)) *
 		smoothstep(${pic(PIC_BEARD - 22)}, ${pic(PIC_BEARD - 8)}, side.a) *
 		smoothstep(0.0, 0.1, (1.0 - side.a) * ${(255 / (PIC_SKIN - PIC_BEARD)).toFixed(4)});
-	// (His skin as on the picture: its top right - see headGeo.ts
-	// EAR_SWATCH.)
-	vec3 skin = texelFetch(uPic, ivec2(textureSize(uPic, 0).x - 1, 0), 0).rgb;
+	vec3 skin = picSkin();
 	side = mix(side, vec4(skin, 1.0), shorn);
 	vec4 t = mix(mix(side, texture(uPic, vUv.xy), front), texture(uPic, vUv.zw), back);
 	// (An ear: its color off its own strip of the picture, as it is - not
@@ -360,7 +381,7 @@ void main() {
 	// it, where its color changes fast across it: dark lines round its bowl
 	// and down its root.)
 	if (vBack < -0.5) {
-		t = textureLod(uPic, vUv.xy, 0.0);
+		t = asDrawn(vUv.xy, uInsetOff.xy);
 	}
 	// (A part of his face, its own object - see headGeo.ts PART3D: his
 	// skin, the lines drawn there on it where it faces ahead - all of them
@@ -369,7 +390,7 @@ void main() {
 	if (abs(vBack - ${PART3D.back.toFixed(2)}) < 0.1) {
 		// (Off the picture as it is, not a smaller copy of it: the drawing
 		// lies across its steep sides, which would take a blurred one.)
-		vec4 d = textureLod(uPic, vUv.xy, 0.0);
+		vec4 d = asDrawn(vUv.xy, uInsetOff.zw);
 		float ahead = smoothstep(${PART_AHEAD[0]}, ${PART_AHEAD[1]}, dot(transpose(uTurn) * uSee[2], vec3(0.0, 0.0, 1.0)));
 		float ink = vUv.w > 0.5 ? 1.0 :
 			max(smoothstep(${PART_INK[0]}, ${PART_INK[1]}, vFace), ahead);
@@ -630,22 +651,34 @@ void main() {
 const LOCS = ["aPos", "aNor", "aUv", "aBack"] as const;
 
 type Lod = {
-	vao: WebGLVertexArrayObject;
+	// (None while it is off the card - see Tier.)
+	vao?: WebGLVertexArrayObject;
+	bufs?: WebGLBuffer[];
 	n: number;
 	head: number;
 	// His hair's triangles, grown out of them (see hairGrown.ts).
 	hair?: { vao: WebGLVertexArrayObject; n: number };
-	// His hair's cards (see hairCards.ts).
-	cards?: { vao: WebGLVertexArrayObject; n: number };
 };
+// His hair's cards (see hairCards.ts), a mesh of them on the card.
+type CardsOn = { vao: WebGLVertexArrayObject; n: number; bufs: WebGLBuffer[] };
 type Made = {
-	tex: WebGLTexture;
-	bump: WebGLTexture;
+	// His whole picture and the fine of it - not while he is small (see
+	// Far), if he has that.
+	full?: { tex: WebGLTexture; bump: WebGLTexture };
+	far?: Far;
 	// His eyeballs, for uEye and uIris (see FRAG).
 	eye: Float32Array;
 	iris: Float32Array;
+	// (What is on the card all the time he is.)
 	bufs: WebGLBuffer[];
+	// His head's meshes, the finest first; his hair's cards, each of the
+	// meshes of them (see cardsOf).
 	lods: Lod[];
+	cards: (CardsOn | undefined)[];
+	// What of them is on the card only while he is close, and where it is
+	// kept meanwhile (see Tier).
+	tiers: Tier[];
+	parked?: Blob;
 	// His ear, as his grown hair is cut round it (see hairGrown.ts).
 	ear?: GrownEar;
 	// His hair's finest cards, laid when first wanted (see fineCards).
@@ -669,6 +702,10 @@ export type HeadsGl = {
 	noise?: WebGLTexture;
 	// Their hair in cards (see hairCards.ts): made when first wanted.
 	cards?: CardsGl;
+	// Every head's close-up parts on the card, as soon as it is drawn at
+	// all, and kept there (see Tier) - the lead-in's, its close-ups and
+	// headshots cut to from anywhere.
+	hold?: boolean;
 };
 // (A head not drawn for so many frames is let go - unless its page copy
 // already is: see onCardIn.)
@@ -779,6 +816,397 @@ export const deepDrawable = (
 // among the card's.)
 const UNIT = 0;
 const BUMP_UNIT = 1;
+// (And the finest of a small head's picture, as it is - see Far.)
+const INSET_UNIT = 2;
+
+// HIS HEAD'S CLOSE-UP PARTS ON THE CARD ONLY WHILE HE IS CLOSE. His finer
+// meshes (see FINER) and their hair's cards, and the finest of his picture
+// and of its fine (see Far), are drawn only with his head so big on the
+// picture - in a broadcast's play on a phone hardly ever (half the heads
+// there under 8 px round, one in a hundred over 16) - but were on the card
+// all game: some 1.3 MB a man, more than half of all a game's heads had
+// there. A phone's browser counts the card's memory with the page's, and
+// past a line (a quarter of what the phone lets a page have) it clears
+// through all of it every time it clears any - each a stop of the frames.
+// So each is on the card only while he is close, or nearly (see Tier
+// ask), and kept meanwhile in a Blob - whose bytes a phone's browser keeps
+// outside the page, not counted against it - read back and put on the
+// card as it was when he comes near (the next coarsest drawn till then, a
+// frame or two), and let go of once he has not been, a while.
+type Piece = { off: number; len: number };
+type Tier = {
+	// Its mesh of his head (which of Made lods); its hair's cards (which of
+	// Made cards), if they are its own; his whole picture and its fine, if
+	// it brings them - where each is among his parked bytes, in that order.
+	li: number;
+	cards?: number;
+	tex?: boolean;
+	pieces: Piece[];
+	// Asked for with his head so big on the picture (its radius, px); the
+	// last frame it was.
+	ask: number;
+	near: number;
+	// Off the card; being read back; read back, to be put on the card; on
+	// it.
+	state: "off" | "asked" | "in" | "on";
+	got?: ArrayBuffer[];
+	// (Counts its asks - what comes in for one let go of since is not
+	// wanted - and its reads that failed: not asked again after a few.)
+	ticket: number;
+	failed: number;
+};
+// (Asked for from so much of the size each is first drawn at - see FINER:
+// there by the time he is that big, as he comes nearer.)
+const ASK_EARLY = 0.75;
+// (Kept so many draws after he was last that close - ten seconds or so.)
+const CLOSE_KEPT = 600;
+// (No more of them put on the card than this many a frame, the biggest
+// heads' first: a cut to a crowd of them close not a frame held up.)
+const PUT_A_FRAME = 3;
+
+// HIS HEAD DRAWN SMALL: from his picture without its finest level, and its
+// fine without its two finest (copies of the rest of the card's own) -
+// all a head so small reads of them. Each point of it is read off a smaller
+// copy of them, the card picking it by how many of their texels a pixel
+// of the picture spans: up to FAR_R, at least two of the back of his head's
+// (half the front's - see headGeo.ts backAt) and four of the fine's, at
+// worst - so never the finest of either. What is read as it is, the
+// finest level whatever his size (his ears, his face's parts - see
+// headGeo.ts EAR_SWATCH, PART3D - and his skin's color: see FRAG asDrawn,
+// picSkin), that much of it on an inset of its own. Some 0.6 MB a man
+// less; his whole picture back with the rest of his close-up parts (see
+// Tier) from TEX_ASK.
+type Far = {
+	pic: WebGLTexture;
+	bump: WebGLTexture;
+	inset: WebGLTexture;
+	// (See FRAG uInsetAt, uInsetOff.)
+	at: [number, number, number, number];
+	off: [number, number, number, number];
+};
+// (The picture's texels a faces.js unit, the front of his head's - see
+// faces.ts DEEP; the back's half that.)
+const PIC_SCALE = 0.6;
+// Up to how big a head (radius, px) is drawn from Far exactly as from all
+// of it: a pixel spans the back's texels at this size - a texel stretched
+// across a pixel's diagonal, at worst, as his head turns away from its
+// picture (half of it), and a card's sum of that as far short of the
+// true one as is allowed (see the OpenGL ES 3.0 spec, 3.8.10: half again)
+// - two of them.
+const FAR_R = ((PIC_SCALE / 2) * (400 / FACE_TALL)) / (2 * 2);
+// (His whole picture asked for from this big.)
+const TEX_ASK = 0.8 * FAR_R;
+
+const texParams = (gl: WebGL2RenderingContext, mips: boolean) => {
+	gl.texParameteri(
+		gl.TEXTURE_2D,
+		gl.TEXTURE_MIN_FILTER,
+		mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
+	);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+};
+// His whole picture, and its fine - on their own units.
+const fullOf = (
+	gl: WebGL2RenderingContext,
+	deep: HeadDeep,
+	pic: ArrayBufferView,
+	bump: ArrayBufferView,
+): NonNullable<Made["full"]> => {
+	const tex = gl.createTexture();
+	gl.activeTexture(gl.TEXTURE0 + UNIT);
+	gl.bindTexture(gl.TEXTURE_2D, tex);
+	gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		gl.RGBA,
+		deep.pic.w,
+		deep.pic.h,
+		0,
+		gl.RGBA,
+		gl.UNSIGNED_BYTE,
+		new Uint8Array(pic.buffer, pic.byteOffset, pic.byteLength),
+	);
+	gl.generateMipmap(gl.TEXTURE_2D);
+	texParams(gl, true);
+	const b = gl.createTexture();
+	gl.activeTexture(gl.TEXTURE0 + BUMP_UNIT);
+	gl.bindTexture(gl.TEXTURE_2D, b);
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		gl.RGB8,
+		deep.bump.w,
+		deep.bump.h,
+		0,
+		gl.RGB,
+		gl.UNSIGNED_BYTE,
+		new Uint8Array(bump.buffer, bump.byteOffset, bump.byteLength),
+	);
+	gl.generateMipmap(gl.TEXTURE_2D);
+	texParams(gl, true);
+	gl.activeTexture(gl.TEXTURE0 + UNIT);
+	return { tex, bump: b };
+};
+// (A copy of the card's own `full`, w x h, from its level `from` on: each
+// level as it is there.)
+const farCopy = (
+	gl: WebGL2RenderingContext,
+	full: WebGLTexture,
+	w: number,
+	h: number,
+	from: number,
+	format: number,
+) => {
+	const was = gl.getParameter(
+		gl.READ_FRAMEBUFFER_BINDING,
+	) as WebGLFramebuffer | null;
+	const fb = gl.createFramebuffer();
+	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
+	const far = gl.createTexture();
+	gl.bindTexture(gl.TEXTURE_2D, far);
+	for (let l = from; ; l++) {
+		const lw = Math.max(1, w >> l);
+		const lh = Math.max(1, h >> l);
+		gl.framebufferTexture2D(
+			gl.READ_FRAMEBUFFER,
+			gl.COLOR_ATTACHMENT0,
+			gl.TEXTURE_2D,
+			full,
+			l,
+		);
+		gl.copyTexImage2D(gl.TEXTURE_2D, l - from, format, 0, 0, lw, lh, 0);
+		if (lw === 1 && lh === 1) {
+			break;
+		}
+	}
+	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was);
+	gl.deleteFramebuffer(fb);
+	texParams(gl, true);
+	return far;
+};
+// The inset (see Far): the picture's right EAR_SWATCH columns, all the way
+// down - his ears' and his skin's colors - then where his face's parts
+// read it (and a texel round: the card's own reading of a point, a
+// fraction off), as they are.
+const insetOf = (gl: WebGL2RenderingContext, deep: HeadDeep) => {
+	const { w: pw, h: ph, data } = deep.pic;
+	let x0 = pw;
+	let y0 = ph;
+	let x1 = -1;
+	let y1 = -1;
+	for (const m of deep.meshes) {
+		const p = m.points;
+		for (let o = 0; o + HEAD_POINT <= p.length; o += HEAD_POINT) {
+			if (Math.abs(p[o + 10]! - PART3D.back) < 0.1) {
+				const x = Math.floor(p[o + 6]! * pw - 0.5);
+				const y = Math.floor(p[o + 7]! * ph - 0.5);
+				x0 = Math.min(x0, x);
+				x1 = Math.max(x1, x + 1);
+				y0 = Math.min(y0, y);
+				y1 = Math.max(y1, y + 1);
+			}
+		}
+	}
+	x0 = Math.max(0, x0 - 1);
+	y0 = Math.max(0, y0 - 1);
+	x1 = Math.min(pw - 1, x1 + 1);
+	y1 = Math.min(ph - 1, y1 + 1);
+	const pa = x1 >= x0 ? x1 - x0 + 1 : 0;
+	const pd = y1 >= y0 ? y1 - y0 + 1 : 0;
+	const iw = EAR_SWATCH + pa;
+	const px = new Uint8Array(iw * ph * 4);
+	for (let y = 0; y < ph; y++) {
+		px.set(
+			data.subarray((y * pw + pw - EAR_SWATCH) * 4, (y * pw + pw) * 4),
+			y * iw * 4,
+		);
+		if (y < pd) {
+			px.set(
+				data.subarray(((y0 + y) * pw + x0) * 4, ((y0 + y) * pw + x0 + pa) * 4),
+				(y * iw + EAR_SWATCH) * 4,
+			);
+		}
+	}
+	const tex = gl.createTexture();
+	gl.bindTexture(gl.TEXTURE_2D, tex);
+	gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		gl.RGBA,
+		iw,
+		ph,
+		0,
+		gl.RGBA,
+		gl.UNSIGNED_BYTE,
+		px,
+	);
+	texParams(gl, false);
+	return {
+		inset: tex,
+		at: [pw, ph, iw, ph] as Far["at"],
+		off: [pw - EAR_SWATCH, 0, x0 - EAR_SWATCH, y0] as Far["off"],
+	};
+};
+
+// (His head's mesh `lod` on the card: its points, his ears' after his
+// head's.)
+const meshOn = (
+	gl: WebGL2RenderingContext,
+	h: HeadsGl,
+	lod: Lod,
+	all: Float32Array,
+	order: Uint16Array,
+) => {
+	const vao = gl.createVertexArray();
+	gl.bindVertexArray(vao);
+	const pts = buffer(gl, all);
+	const stride = HEAD_POINT * 4;
+	attrib(gl, h.prog, "aPos", pts, 3, stride, 0);
+	attrib(gl, h.prog, "aNor", pts, 3, stride, 12);
+	attrib(gl, h.prog, "aUv", pts, 4, stride, 24);
+	attrib(gl, h.prog, "aBack", pts, 1, stride, 40);
+	const idx = buffer(gl, order, gl.ELEMENT_ARRAY_BUFFER);
+	gl.bindVertexArray(null);
+	lod.vao = vao;
+	lod.bufs = [pts, idx];
+};
+const cardsDrop = (gl: WebGL2RenderingContext, c: CardsOn | undefined) => {
+	if (c) {
+		gl.deleteVertexArray(c.vao);
+		for (const b of c.bufs) {
+			gl.deleteBuffer(b);
+		}
+	}
+};
+const askFor = (m: Made, t: Tier) => {
+	const parked = m.parked;
+	if (t.state !== "off" || !parked || t.failed >= 3) {
+		return;
+	}
+	t.state = "asked";
+	t.ticket += 1;
+	const ticket = t.ticket;
+	void Promise.all(
+		t.pieces.map((p) => parked.slice(p.off, p.off + p.len).arrayBuffer()),
+	).then(
+		(got) => {
+			if (t.ticket === ticket) {
+				t.got = got;
+				t.state = "in";
+			}
+		},
+		() => {
+			if (t.ticket === ticket) {
+				t.failed += 1;
+				t.state = "off";
+			}
+		},
+	);
+};
+const put = (
+	gl: WebGL2RenderingContext,
+	h: HeadsGl,
+	m: Made,
+	deep: HeadDeep,
+	t: Tier,
+) => {
+	const got = t.got;
+	t.got = undefined;
+	if (t.state !== "in" || !got) {
+		return;
+	}
+	meshOn(
+		gl,
+		h,
+		m.lods[t.li]!,
+		new Float32Array(got[0]!),
+		new Uint16Array(got[1]!),
+	);
+	let k = 2;
+	if (t.cards !== undefined) {
+		m.cards[t.cards] = cardsVao(gl, {
+			points: new Uint8Array(got[k]!),
+			idx: new Uint16Array(got[k + 1]!),
+		});
+		k += 2;
+	}
+	if (t.tex) {
+		m.full = fullOf(
+			gl,
+			deep,
+			new Uint8Array(got[k]!),
+			new Uint8Array(got[k + 1]!),
+		);
+	}
+	t.state = "on";
+};
+const letGo = (gl: WebGL2RenderingContext, m: Made, t: Tier) => {
+	t.ticket += 1;
+	t.got = undefined;
+	if (t.state === "on") {
+		const lod = m.lods[t.li]!;
+		if (lod.vao) {
+			gl.deleteVertexArray(lod.vao);
+		}
+		for (const b of lod.bufs ?? []) {
+			gl.deleteBuffer(b);
+		}
+		lod.vao = undefined;
+		lod.bufs = undefined;
+		if (t.cards !== undefined) {
+			cardsDrop(gl, m.cards[t.cards]);
+			m.cards[t.cards] = undefined;
+		}
+		if (t.tex && m.full) {
+			gl.deleteTexture(m.full.tex);
+			gl.deleteTexture(m.full.bump);
+			m.full = undefined;
+		}
+	}
+	t.state = "off";
+};
+// THE CLOSE-UP PARTS OF THOSE HEADS NOT CLOSE NOW LET GO OF (see Tier) - those
+// the lead-in held (see HeadsGl hold), its close-ups' and headshots'. (How
+// many heads'.)
+export const headsCloseLetGo = (gl: WebGL2RenderingContext, h: HeadsGl) => {
+	let n = 0;
+	for (const m of h.made.values()) {
+		let any = false;
+		for (const t of m.tiers) {
+			if (t.state !== "off" && h.frame - t.near > 1) {
+				letGo(gl, m, t);
+				any = true;
+			}
+		}
+		n += any ? 1 : 0;
+	}
+	return n;
+};
+// WHETHER THESE HEADS HAVE ALL THEIR CLOSE-UP PARTS ON THE CARD (see Tier) -
+// asked for, and put on the card as they come in, till they have: for a
+// picture of them taken once (the lead-in's headshots). (A head not made
+// yet is made with all it is drawn at.)
+export const headsCloseReady = (
+	gl: WebGL2RenderingContext,
+	h: HeadsGl,
+	deeps: readonly HeadDeep[],
+) => {
+	let ready = true;
+	for (const deep of deeps) {
+		const m = h.made.get(deep);
+		for (const t of m?.tiers ?? []) {
+			askFor(m!, t);
+			put(gl, h, m!, deep, t);
+			ready &&= t.state === "on" || t.failed >= 3;
+		}
+	}
+	gl.bindVertexArray(null);
+	return ready;
+};
 
 export const headsOnto = (gl: WebGL2RenderingContext): HeadsGl | undefined => {
 	const prog = compile(gl, vert(), FRAG, LOCS);
@@ -786,22 +1214,37 @@ export const headsOnto = (gl: WebGL2RenderingContext): HeadsGl | undefined => {
 };
 const drop = (gl: WebGL2RenderingContext, m: Made) => {
 	fineDrop(gl, m.fine);
-	gl.deleteTexture(m.tex);
-	gl.deleteTexture(m.bump);
+	for (const t of m.tiers) {
+		letGo(gl, m, t);
+	}
+	if (m.full) {
+		gl.deleteTexture(m.full.tex);
+		gl.deleteTexture(m.full.bump);
+	}
+	if (m.far) {
+		gl.deleteTexture(m.far.pic);
+		gl.deleteTexture(m.far.bump);
+		gl.deleteTexture(m.far.inset);
+	}
 	for (const b of m.bufs) {
 		gl.deleteBuffer(b);
 	}
 	for (const l of m.lods) {
-		gl.deleteVertexArray(l.vao);
+		if (l.vao) {
+			gl.deleteVertexArray(l.vao);
+		}
+		for (const b of l.bufs ?? []) {
+			gl.deleteBuffer(b);
+		}
 		if (l.hair) {
 			gl.deleteVertexArray(l.hair.vao);
 		}
-		if (l.cards) {
-			gl.deleteVertexArray(l.cards.vao);
-		}
+	}
+	for (const c of m.cards) {
+		cardsDrop(gl, c);
 	}
 	if (m.peak) {
-		gl.deleteVertexArray(m.peak.vao);
+		gl.deleteVertexArray(m.peak.vao!);
 	}
 	if (m.crest) {
 		gl.deleteTexture(m.crest);
@@ -838,55 +1281,14 @@ export const headsDrop = (gl: WebGL2RenderingContext, h: HeadsGl) => {
 		gl.deleteProgram(h.cap.p);
 	}
 };
-const make = (gl: WebGL2RenderingContext, h: HeadsGl, deep: HeadDeep): Made => {
-	const tex = gl.createTexture();
-	gl.activeTexture(gl.TEXTURE0 + UNIT);
-	gl.bindTexture(gl.TEXTURE_2D, tex);
-	gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-	gl.texImage2D(
-		gl.TEXTURE_2D,
-		0,
-		gl.RGBA,
-		deep.pic.w,
-		deep.pic.h,
-		0,
-		gl.RGBA,
-		gl.UNSIGNED_BYTE,
-		new Uint8Array(deep.pic.data.buffer),
-	);
-	gl.generateMipmap(gl.TEXTURE_2D);
-	gl.texParameteri(
-		gl.TEXTURE_2D,
-		gl.TEXTURE_MIN_FILTER,
-		gl.LINEAR_MIPMAP_LINEAR,
-	);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-	const bump = gl.createTexture();
-	gl.activeTexture(gl.TEXTURE0 + BUMP_UNIT);
-	gl.bindTexture(gl.TEXTURE_2D, bump);
-	gl.texImage2D(
-		gl.TEXTURE_2D,
-		0,
-		gl.RGB8,
-		deep.bump.w,
-		deep.bump.h,
-		0,
-		gl.RGB,
-		gl.UNSIGNED_BYTE,
-		deep.bump.data,
-	);
-	gl.generateMipmap(gl.TEXTURE_2D);
-	gl.texParameteri(
-		gl.TEXTURE_2D,
-		gl.TEXTURE_MIN_FILTER,
-		gl.LINEAR_MIPMAP_LINEAR,
-	);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-	gl.activeTexture(gl.TEXTURE0 + UNIT);
+const make = (
+	gl: WebGL2RenderingContext,
+	h: HeadsGl,
+	deep: HeadDeep,
+	// (How big his head is on the picture, its radius in px.)
+	r: number,
+): Made => {
+	let full: Made["full"] = fullOf(gl, deep, deep.pic.data, deep.bump.data);
 	const bufs: WebGLBuffer[] = [];
 	const ear = deep.grown && (deep.mass?.ear ?? deep.cards?.ear);
 	// (His hair's mass round his skull, each of its meshes - see
@@ -901,21 +1303,10 @@ const make = (gl: WebGL2RenderingContext, h: HeadsGl, deep: HeadDeep): Made => {
 		deep.grown && deep.cards?.src && deep.cards.lods.length > 2
 			? { id: deep.cards.id, src: deep.cards.src, seen: h.frame }
 			: undefined;
-	const cardVaos =
-		deep.grown && deep.cards
-			? deep.cards.lods.map((l, li) =>
-					fine && li === 0 ? undefined : cardsVao(gl, l),
-				)
-			: [];
-	for (const cv of cardVaos) {
-		if (cv) {
-			bufs.push(...cv.bufs);
-		}
-	}
-	const lods = deep.meshes.map((m, li) => {
-		const vao = gl.createVertexArray();
-		gl.bindVertexArray(vao);
-		// (His ears with his head, after it.)
+	const src = deep.grown && deep.cards ? deep.cards.lods : [];
+	const nm = deep.meshes.length;
+	// (His ears with his head, after it.)
+	const meshes = deep.meshes.map((m) => {
 		const all = new Float32Array(m.points.length + m.ears.points.length);
 		all.set(m.points);
 		all.set(m.ears.points, m.points.length);
@@ -925,25 +1316,110 @@ const make = (gl: WebGL2RenderingContext, h: HeadsGl, deep: HeadDeep): Made => {
 		for (let i = 0; i < m.ears.idx.length; i++) {
 			order[m.idx.length + i] = m.ears.idx[i]! + at;
 		}
-		const pts = buffer(gl, all);
-		const stride = HEAD_POINT * 4;
-		attrib(gl, h.prog, "aPos", pts, 3, stride, 0);
-		attrib(gl, h.prog, "aNor", pts, 3, stride, 12);
-		attrib(gl, h.prog, "aUv", pts, 4, stride, 24);
-		attrib(gl, h.prog, "aBack", pts, 1, stride, 40);
-		const idx = buffer(gl, order, gl.ELEMENT_ARRAY_BUFFER);
-		bufs.push(pts, idx);
-		const lod: Lod = { vao, n: order.length, head: m.idx.length };
+		return { all, order, head: m.idx.length };
+	});
+	// HIS CLOSE-UP PARTS (see Tier): each of his meshes but the coarsest,
+	// with its own cards - those of the coarsest drawn with it on the card
+	// all the time - and with the next coarsest, his whole picture and its
+	// fine, if he can be drawn without them (see Far: not with his hair's
+	// mass, drawn off his picture as it is; nor a sculpted head). Not a
+	// head whose page copy is kept (see letGoOfPage).
+	const parks = nm > 1 && !deep.bare && !HAIR3D.on;
+	const coarsest = Math.min(nm - 1, src.length - 1);
+	const tierOf = (c: number) =>
+		parks && c !== coarsest && c < nm - 1 ? c : undefined;
+	const farOk =
+		parks &&
+		!deep.mass &&
+		!deep.sculpted &&
+		Math.max(deep.pic.w, deep.pic.h) >= 2 &&
+		Math.max(deep.bump.w, deep.bump.h) >= 4;
+	const parts: Uint8Array<ArrayBuffer>[] = [];
+	let at = 0;
+	const piece = (v: ArrayBufferView): Piece => {
+		parts.push(
+			new Uint8Array(v.buffer as ArrayBuffer, v.byteOffset, v.byteLength),
+		);
+		const p = { off: at, len: v.byteLength };
+		at += v.byteLength;
+		return p;
+	};
+	const tiers: Tier[] = [];
+	for (let li = 0; parks && li < nm - 1; li++) {
+		const pieces = [piece(meshes[li]!.all), piece(meshes[li]!.order)];
+		const c = li < src.length && !(fine && li === 0) ? tierOf(li) : undefined;
+		if (c !== undefined) {
+			pieces.push(piece(src[c]!.points), piece(src[c]!.idx));
+		}
+		const tex = farOk && li === nm - 2;
+		if (tex) {
+			pieces.push(piece(deep.pic.data), piece(deep.bump.data));
+		}
+		tiers.push({
+			li,
+			...(c !== undefined && { cards: c }),
+			...(tex && { tex }),
+			pieces,
+			ask: Math.min(
+				(FINER[li] ?? Infinity) * ASK_EARLY,
+				tex ? TEX_ASK : Infinity,
+			),
+			near: -Infinity,
+			state: "off",
+			ticket: 0,
+			failed: 0,
+		});
+	}
+	// (Those he is drawn with now on the card now, as before; the rest
+	// asked for when wanted.)
+	const now = (li: number) => {
+		const t = tiers[li];
+		if (!t) {
+			return true;
+		}
+		if (r >= t.ask) {
+			t.near = h.frame;
+		}
+		const on = h.hold || r >= t.ask;
+		if (on) {
+			t.state = "on";
+		}
+		return on;
+	};
+	const lods = meshes.map((mm, li) => {
+		const lod: Lod = { n: mm.order.length, head: mm.head };
+		if (now(li)) {
+			meshOn(gl, h, lod, mm.all, mm.order);
+		}
 		const mv = masses[Math.min(li, masses.length - 1)];
 		if (mv && mv.n > 0) {
 			lod.hair = { vao: mv.vao, n: mv.n };
 		}
-		const cv = cardVaos[Math.min(li, cardVaos.length - 1)];
-		if (cv && cv.n > 0) {
-			lod.cards = { vao: cv.vao, n: cv.n };
-		}
 		return lod;
 	});
+	const cards = src.map((l, c) => {
+		if (fine && c === 0) {
+			return undefined;
+		}
+		const li = tierOf(c);
+		return li === undefined || tiers[li]?.state === "on"
+			? cardsVao(gl, l)
+			: undefined;
+	});
+	let far: Far | undefined;
+	if (farOk) {
+		gl.activeTexture(gl.TEXTURE0 + UNIT);
+		far = {
+			pic: farCopy(gl, full.tex, deep.pic.w, deep.pic.h, 1, gl.RGBA8),
+			bump: farCopy(gl, full.bump, deep.bump.w, deep.bump.h, 2, gl.RGB8),
+			...insetOf(gl, deep),
+		};
+		if (tiers[nm - 2]?.state !== "on") {
+			gl.deleteTexture(full.tex);
+			gl.deleteTexture(full.bump);
+			full = undefined;
+		}
+	}
 	const eye = new Float32Array(8);
 	const iris = new Float32Array(2);
 	(deep.eyes ?? []).slice(0, 2).forEach((e, k) => {
@@ -951,13 +1427,16 @@ const make = (gl: WebGL2RenderingContext, h: HeadsGl, deep: HeadDeep): Made => {
 		iris[k] = e.iris;
 	});
 	const made: Made = {
-		tex,
-		bump,
 		eye,
 		iris,
 		bufs,
 		lods,
+		cards,
+		tiers,
 		seen: h.frame,
+		...(full && { full }),
+		...(far && { far }),
+		...(parts.length > 0 && { parked: new Blob(parts) }),
 		...(ear && { ear }),
 		...(fine && { fine }),
 	};
@@ -1039,6 +1518,7 @@ export const headsDeepDraw = (
 	gl.uniform1i(u("uReal"), real ? 1 : 0);
 	gl.uniform1i(u("uPic"), UNIT);
 	gl.uniform1i(u("uBump"), BUMP_UNIT);
+	gl.uniform1i(u("uInset"), INSET_UNIT);
 	const shade = real && bones !== null;
 	gl.uniform1i(u("uShade"), shade ? 1 : 0);
 	gl.uniform1i(u("uBones"), MAN_BONES_UNIT);
@@ -1048,33 +1528,70 @@ export const headsDeepDraw = (
 	}
 	const hairs: HairDrawn[] = [];
 	const cards: CardsDrawn[] = [];
+	// (His close-up parts, those he is close enough for, asked for - see
+	// Tier - and those come in put on the card, the biggest heads' first.)
+	const coming: [Made, HeadDrawn, Tier][] = [];
 	for (const head of heads) {
+		const m = h.made.get(head.deep);
+		for (const t of m?.tiers ?? []) {
+			if (head.r >= t.ask) {
+				t.near = h.frame;
+			}
+			if (h.hold || head.r >= t.ask) {
+				askFor(m!, t);
+			}
+			if (t.state === "in") {
+				coming.push([m!, head, t]);
+			}
+		}
+	}
+	if (coming.length > 0) {
+		coming.sort((a, b) => b[1].r - a[1].r);
+		for (const [m, head, t] of coming.slice(0, PUT_A_FRAME)) {
+			put(gl, h, m, head.deep, t);
+		}
+	}
+	// (The mesh each is drawn with: the finest wanted on the card, or the
+	// next finest that is.)
+	const drawn = heads.map((head) => headLod(head.r, head.deep.meshes.length));
+	heads.forEach((head, i) => {
 		let m = h.made.get(head.deep);
 		if (!m) {
 			if (!deepDrawable(h, head.deep)) {
-				continue;
+				return;
 			}
-			m = make(gl, h, head.deep);
+			m = make(gl, h, head.deep, head.r);
 			h.made.set(head.deep, m);
 			letGoOfPage(h, head.deep);
 			gl.useProgram(h.prog.p);
 		}
 		m.seen = h.frame;
-		const li = headLod(head.r, m.lods.length);
+		const want = headLod(head.r, m.lods.length);
+		let li = want;
+		while (li < m.lods.length - 1 && !m.lods[li]!.vao) {
+			li += 1;
+		}
+		drawn[i] = li;
 		const lod = m.lods[li]!;
+		const tex = m.full ?? m.far;
+		if (!lod.vao || !tex) {
+			return;
+		}
 		const grown = head.deep.grown;
-		// (His finest cards, or the next finest till they are in.)
-		const lodCards =
-			li === 0 && m.fine
-				? (fineCards(gl, h, m.fine) ?? m.lods[1]?.cards)
-				: lod.cards;
+		// (His hair's cards for that mesh - his finest, or the next finest
+		// till they are in.)
+		const cardsAt = (k: number) =>
+			m.cards[Math.min(k, m.cards.length - 1)] ??
+			m.cards[Math.min(m.lods.length - 1, m.cards.length - 1)];
+		const fine = want === 0 && m.fine ? fineCards(gl, h, m.fine) : undefined;
+		const lodCards = li === 0 && m.fine ? (fine ?? cardsAt(1)) : cardsAt(li);
 		if (grown && (lod.hair || lodCards) && m.ear) {
-			if (lod.hair) {
+			if (lod.hair && m.full) {
 				hairs.push({
 					head,
 					grown,
 					ear: m.ear,
-					tex: m.tex,
+					tex: m.full.tex,
 					vao: lod.hair.vao,
 					n: lod.hair.n,
 					lod: li,
@@ -1115,19 +1632,29 @@ export const headsDeepDraw = (
 			gl.uniform4f(u("uGrown"), 0, 0, 0, 0);
 		}
 		// (None on a sculpted head: as fine as its meshes.)
-		const fine = head.deep.sculpted
+		const fineK = head.deep.sculpted
 			? 0
 			: Math.max(
 					0,
 					Math.min(1, (head.r - FINE_R[0]) / (FINE_R[1] - FINE_R[0])),
 				);
 		// (The fine of his face - and the openings of his eyes, seen at any
-		// size.)
+		// size. Drawn small, what is read of his picture as it is on its
+		// inset - see Far; else his picture there too, so that nothing else
+		// is.)
+		const far = m.full ? undefined : m.far;
+		gl.activeTexture(gl.TEXTURE0 + INSET_UNIT);
+		gl.bindTexture(gl.TEXTURE_2D, far ? far.inset : m.full!.tex);
 		gl.activeTexture(gl.TEXTURE0 + BUMP_UNIT);
-		gl.bindTexture(gl.TEXTURE_2D, m.bump);
+		gl.bindTexture(gl.TEXTURE_2D, far ? far.bump : m.full!.bump);
 		gl.activeTexture(gl.TEXTURE0 + UNIT);
-		gl.bindTexture(gl.TEXTURE_2D, m.tex);
-		gl.uniform1f(u("uFine"), fine);
+		gl.bindTexture(gl.TEXTURE_2D, far ? far.pic : m.full!.tex);
+		gl.uniform1i(u("uFar"), far ? 1 : 0);
+		if (far) {
+			gl.uniform4f(u("uInsetAt"), ...far.at);
+			gl.uniform4f(u("uInsetOff"), ...far.off);
+		}
+		gl.uniform1f(u("uFine"), fineK);
 		gl.uniform4fv(u("uEye"), m.eye);
 		gl.uniform1fv(u("uIris"), m.iris);
 		gl.uniform1f(u("uBumpU"), head.deep.pic.w / head.deep.bump.w);
@@ -1141,7 +1668,7 @@ export const headsDeepDraw = (
 		gl.uniform1i(u("uMRow"), head.row);
 		gl.uniform1i(u("uCap"), m.peak ? 1 : 0);
 		gl.drawElements(gl.TRIANGLES, lod.n, gl.UNSIGNED_SHORT, 0);
-	}
+	});
 	// Their hair, grown out of them (see hairGrown.ts).
 	if (hairs.length > 0) {
 		gl.bindVertexArray(null);
@@ -1160,15 +1687,7 @@ export const headsDeepDraw = (
 	// Their beards, over them (see beard3d.ts).
 	if (heads.some((head) => head.deep.beard)) {
 		h.beards ??= beardsOnto(gl);
-		beardsDraw(
-			gl,
-			h.beards,
-			heads,
-			heads.map((head) => headLod(head.r, head.deep.meshes.length)),
-			view,
-			tint,
-			real,
-		);
+		beardsDraw(gl, h.beards, heads, drawn, view, tint, real);
 	}
 	// Their caps, those in one (see capGeo.ts).
 	if (heads.some((head) => head.deep.cap)) {
@@ -1186,11 +1705,12 @@ export const headsDeepDraw = (
 			gl.uniform1i(v("uBones"), MAN_BONES_UNIT);
 			gl.uniform1i(v("uCrest"), UNIT);
 			gl.activeTexture(gl.TEXTURE0 + UNIT);
-			for (const head of heads) {
+			heads.forEach((head, i) => {
 				const m = h.made.get(head.deep);
 				const c = head.deep.cap;
-				if (!m?.peak || !c) {
-					continue;
+				const lod = m?.lods[drawn[i]!];
+				if (!m?.peak?.vao || !c || !lod?.vao) {
+					return;
 				}
 				const { at, pose, see } = head;
 				gl.uniform4f(v("uAt"), at[0], at[1], at[2], at[3]);
@@ -1221,12 +1741,11 @@ export const headsDeepDraw = (
 					gl.uniform4f(v("uCrestAt"), 0, 0, 0, 0);
 				}
 				// (The crown: his head's own mesh, without his ears.)
-				const lod = m.lods[headLod(head.r, m.lods.length)]!;
 				gl.bindVertexArray(lod.vao);
 				gl.drawElements(gl.TRIANGLES, lod.head, gl.UNSIGNED_SHORT, 0);
 				gl.bindVertexArray(m.peak.vao);
 				gl.drawElements(gl.TRIANGLES, m.peak.n, gl.UNSIGNED_SHORT, 0);
-			}
+			});
 		}
 	}
 	gl.bindVertexArray(null);
@@ -1239,6 +1758,14 @@ export const headsDeepDraw = (
 		for (const [id, k] of fineKits) {
 			if (h.frame - k.seen > FINE_KEPT) {
 				fineKits.delete(id);
+			}
+		}
+		// (Close-up parts let go of once he has not been close a while.)
+		for (const m of h.made.values()) {
+			for (const t of m.tiers) {
+				if (t.state !== "off" && !h.hold && h.frame - t.near > CLOSE_KEPT) {
+					letGo(gl, m, t);
+				}
 			}
 		}
 		for (const [deep, m] of h.made) {
