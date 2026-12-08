@@ -15,11 +15,11 @@ import { player } from "../core/index.ts";
 import type { StatsLevel } from "../../common/college.ts";
 import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 import type { SchoolSeason } from "../../common/collegeTypes.ts";
-import { schoolAsTeam } from "../core/team/schoolAsTeam.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
 import {
 	SCHOOL_TOURNEY_ROUNDS,
 	schoolRoundsWonPage,
-	schoolRoundsWonText,
+	schoolSecondTourneyText,
 } from "../util/schoolRoundsWon.ts";
 import { userSidIn } from "../core/collegeLevel/userSidHistory.ts";
 
@@ -39,7 +39,7 @@ export const schoolTitles = (teamSeasons: TeamSeason[]) => ({
 		(ts) => (ts as unknown as SchoolSeason).confTourneyWon,
 	).length,
 	secondTitles: teamSeasons.filter((ts) =>
-		schoolRoundsWonText(ts as unknown as SchoolSeason).startsWith("won "),
+		schoolSecondTourneyText(ts as unknown as SchoolSeason).startsWith("won "),
 	).length,
 	secondName: g.get("collegeSecondTourneyName") || "Invitational",
 });
@@ -85,8 +85,8 @@ export const getHistoryTeam = (
 	let lastChampionship = undefined;
 
 	for (const teamSeason of teamSeasons) {
-		// A school's season (the college level): the national tournament for
-		// the playoffs.
+		// (A school's season, on the college level: the national tournament
+		// for its playoffs, then the Invitational.)
 		const school = isSchoolTid(teamSeason.tid);
 		const numPlayoffRounds = school
 			? SCHOOL_TOURNEY_ROUNDS
@@ -99,13 +99,18 @@ export const getHistoryTeam = (
 			tied: teamSeason.tied,
 			otl: teamSeason.otl,
 			playoffRoundsWon: teamSeason.playoffRoundsWon,
-			roundsWonText: school
-				? schoolRoundsWonText(teamSeason as unknown as SchoolSeason)
-				: helpers.roundsWonText({
-						playoffRoundsWon: teamSeason.playoffRoundsWon,
-						numPlayoffRounds,
-						playoffsByConf: playoffsByConfBySeason.get(teamSeason.season),
-					}),
+			roundsWonText:
+				helpers.roundsWonText({
+					playoffRoundsWon: teamSeason.playoffRoundsWon,
+					numPlayoffRounds,
+					playoffsByConf: school
+						? false
+						: playoffsByConfBySeason.get(teamSeason.season),
+					college: school || undefined,
+				}) ||
+				(school
+					? schoolSecondTourneyText(teamSeason as unknown as SchoolSeason)
+					: ""),
 			roundsWonPage: school
 				? schoolRoundsWonPage(teamSeason as unknown as SchoolSeason)
 				: undefined,
@@ -116,11 +121,7 @@ export const getHistoryTeam = (
 					? `${teamSeason.region} ${teamSeason.name}`
 					: undefined,
 			tid: teamSeason.tid,
-			abbrev:
-				teamSeason.abbrev ??
-				(school
-					? (g.get("schoolInfoCache")?.[sidOfTid(teamSeason.tid)]?.abbrev ?? "")
-					: g.get("teamInfoCache")[teamSeason.tid]!.abbrev),
+			abbrev: teamSeason.abbrev ?? helpers.getAbbrev(teamSeason.tid),
 			note: teamSeason.note,
 			colors: teamSeason.colors ?? DEFAULT_TEAM_COLORS,
 			imgURLSmall:
@@ -307,13 +308,7 @@ export default defineView({
 			// tournament for the playoffs, its coaches' seasons for the user's.
 			const school = isSchoolTid(inputs.tid);
 			const level: StatsLevel = school ? "college" : "pro";
-			let t;
-			if (school) {
-				const s = await idb.cache.schools.get(sidOfTid(inputs.tid));
-				t = s ? schoolAsTeam(s) : undefined;
-			} else {
-				t = await idb.cache.teams.get(inputs.tid);
-			}
+			const t = await idb.cache.teams.get(inputs.tid);
 			if (!t) {
 				if (school) {
 					return { errorMessage: "Invalid team ID." } as never;
@@ -331,7 +326,9 @@ export default defineView({
 			)
 				.map((ts) => (liveShown ? liveShown.teamSeason(ts) : ts))
 				// (A school's logo when its season row has none: letter marks.)
-				.map((ts) => (school && !ts.imgURL ? { ...ts, imgURL: t.imgURL } : ts));
+				.map((ts) =>
+					school && !ts.imgURL ? { ...ts, imgURL: schoolLogo(t) } : ts,
+				);
 
 			const retiredJerseyNumbers = await Promise.all(
 				(t.retiredJerseyNumbers ?? []).map(async (row) => {

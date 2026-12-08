@@ -207,24 +207,14 @@ export const genView = (
 
 		return (
 			<>
-				{college ? (
-					<p>
-						Players who have played for your school are{" "}
-						<span className="text-info">highlighted in blue</span>. Players
-						still in college are{" "}
-						<span className="text-success">highlighted in green</span>. College
-						Hall of Famers are{" "}
-						<span className="text-danger">highlighted in red</span>.
-					</p>
-				) : (
-					<p>
-						Players who have played for your team are{" "}
-						<span className="text-info">highlighted in blue</span>. Active
-						players are{" "}
-						<span className="text-success">highlighted in green</span>. Hall of
-						Famers are <span className="text-danger">highlighted in red</span>.
-					</p>
-				)}
+				<p>
+					Players who have played for your {college ? "school" : "team"} are{" "}
+					<span className="text-info">highlighted in blue</span>.{" "}
+					{college ? "Players still in college" : "Active players"} are{" "}
+					<span className="text-success">highlighted in green</span>.{" "}
+					{college ? "College Hall of Famers" : "Hall of Famers"} are{" "}
+					<span className="text-danger">highlighted in red</span>.
+				</p>
 				<DataTable
 					cols={cols}
 					defaultSort={[type === "jerseyNumbers" ? 7 : 6, "desc"]}

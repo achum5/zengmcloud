@@ -434,10 +434,16 @@ test("Player Graphs: a college axis, a season or the college career", async () =
 
 	const ratings = await graphs("ratings", SEASON);
 	assert.strictEqual(typeof ratings.playersX[0]!.ratings!.ovr, "number");
-	assert.notInclude(ratings.statsY, "ba");
+	// (College lines are BBGM's game sim's, blocks against included.)
+	assert.include(ratings.statsY, "ba");
 	assert.deepStrictEqual((await graphs("bio", SEASON)).statsX, ["age"]);
-	// College lines have their advanced stats.
+	// College lines have their advanced stats, shot locations and game highs.
 	assert.include((await graphs("advanced", SEASON)).statsX, "per");
+	assert.include((await graphs("shotLocations", SEASON)).statsX, "fgAtRim");
+	assert.strictEqual(
+		(await graphs("gameHighs", SEASON)).statTypeX,
+		"gameHighs",
+	);
 });
 
 test("Player Bios: a season's college players with class and school", async () => {

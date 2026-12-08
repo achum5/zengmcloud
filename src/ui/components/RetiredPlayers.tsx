@@ -9,11 +9,14 @@ import { TEAM_AWARD_INFO } from "../../common/constants.ts";
 import { useLocal } from "../util/local.ts";
 
 export const RetiredPlayers = ({
+	collegeLevel,
 	retiredPlayers,
 	retiredStat,
 	season,
 	userTid,
 }: {
+	// The college level's season: the players whose college careers ended.
+	collegeLevel?: boolean;
 	retiredPlayers: {
 		age: number;
 		hof: boolean;
@@ -31,7 +34,8 @@ export const RetiredPlayers = ({
 	userTid: number;
 }) => {
 	const [exporting, setExporting] = useState(false);
-	const { college } = useLocal(["college"]);
+	const local = useLocal(["college"]);
+	const college = local.college || collegeLevel;
 
 	const statCol = getCol(`stat:${retiredStat}`);
 
@@ -75,7 +79,7 @@ export const RetiredPlayers = ({
 					</span>
 				))}
 			</p>
-			{retiredPlayers.length > 0 ? (
+			{retiredPlayers.length > 0 && !collegeLevel ? (
 				<ActionButton
 					variant="light-bordered"
 					onClick={async () => {
