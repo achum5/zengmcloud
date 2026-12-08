@@ -17,10 +17,8 @@ import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { makeSchools } from "../core/collegeLevel/setup.ts";
-import {
-	collegeSideTickerOn,
-	collegeTickerGames,
-} from "../core/collegeLevel/ticker.ts";
+import { tickerItemsFor } from "../util/updateTickerItems.ts";
+import { PHASE } from "../../common/constants.ts";
 import {
 	clearCollegeNotes,
 	getCollegeGamesWithNotes,
@@ -168,15 +166,21 @@ const makeGame = (...args: Parameters<typeof makeGameLegacy>) =>
 // College gids are season * 100000 + n.
 const GID = SEASON * 100000;
 
-test("a league running its college level has a college ticker for its college side", async () => {
-	// A college-only league's too (its pro side keeps the pro ticker).
-	g.setWithoutSavingToDB("spectator", true);
-	g.setWithoutSavingToDB("userSid", 6);
-	assert.isTrue(collegeSideTickerOn());
+// The college side's ticker is the pros' (updateTickerItems.ts), on the
+// college level's games, slate and news.
+const collegeTicker = async () => {
+	const items = await tickerItemsFor(true, { fresh: true });
+	return {
+		played: items.flatMap((item) => (item.type === "score" ? [item.gid] : [])),
+		first: items.find((item) => item.type === "score"),
+		upcoming: items.flatMap((item) => (item.type === "upcoming" ? [item] : [])),
+	};
+};
 
+test("a league running its college level has a college ticker for its college side", async () => {
 	// A pro league whose user coaches school 6.
-	g.setWithoutSavingToDB("spectator", false);
-	assert.isTrue(collegeSideTickerOn());
+	g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
+	g.setWithoutSavingToDB("userSid", 6);
 	await idb.league.put("games", makeGame(GID + 1, 12, 2, 3, 80, 61));
 	await idb.cache.games.put(makeGame(GID + 2, 12, 6, 4, 55, 71));
 	await idb.cache.schedule.put({
@@ -186,28 +190,31 @@ test("a league running its college level has a college ticker for its college si
 		awayTid: schoolTid(9),
 		kind: "reg",
 	} as CollegeScheduleGame);
-	const side = (await collegeTickerGames())!;
+	const side = await collegeTicker();
 	// The coach's school's game first.
-	assert.deepStrictEqual(
-		side.played.map((game) => game.gid),
-		[GID + 2, GID + 1],
+	assert.deepStrictEqual(side.played, [GID + 2, GID + 1]);
+	assert.strictEqual(
+		side.first?.type === "score" && side.first.home.tid,
+		schoolTid(6),
 	);
-	assert.strictEqual(side.played[0]!.teams[0].tid, schoolTid(6));
 	assert.deepStrictEqual(
 		side.upcoming.map((item) => item.key),
 		[`up-${GID + 10}`],
 	);
+	assert.isTrue(
+		side.upcoming[0]?.type === "upcoming" && side.upcoming[0].college,
+	);
 
 	// One who coaches no school: the same nights, ranked schools first.
 	g.setWithoutSavingToDB("userSid", undefined);
-	assert.deepStrictEqual(
-		(await collegeTickerGames())!.played.map((game) => game.gid),
-		[GID + 1, GID + 2],
-	);
+	assert.deepStrictEqual((await collegeTicker()).played, [GID + 1, GID + 2]);
 
-	// No college level, no college ticker.
-	g.setWithoutSavingToDB("collegeLevel", false);
-	assert.strictEqual(await collegeTickerGames(), undefined);
+	// The pros' ticker leaves the college level's games out.
+	assert.isFalse(
+		(await tickerItemsFor(false, { fresh: true })).some(
+			(item) => item.type === "score",
+		),
+	);
 });
 
 test("notes on a college game: its box score, the Notes page, Clear all and its undo", async () => {

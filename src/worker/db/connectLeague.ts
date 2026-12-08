@@ -95,6 +95,7 @@ import {
 	rowOfCollegeAwards,
 	schoolTid,
 	scoutedFuzz,
+	upgradeLegacyCollegeEvent,
 	seasonsWatched,
 } from "../../common/college.ts";
 import {
@@ -2468,6 +2469,23 @@ const migrate = async ({
 			}
 			loadLog(`v103 college players scouted: ${scouted}`);
 		}
+	}
+
+	// The college level's news is logged with BBGM's own event types since
+	// version 105 (common/college.ts upgradeLegacyCollegeEvent); before, it
+	// had types of its own ("collegeSigned"...).
+	if (oldVersion < 105 && db.objectStoreNames.contains("events")) {
+		let upgraded = 0;
+		let cursor = await transaction.objectStore("events").openCursor();
+		while (cursor) {
+			const event = cursor.value;
+			if (upgradeLegacyCollegeEvent(event)) {
+				await cursor.update(event);
+				upgraded += 1;
+			}
+			cursor = await cursor.continue();
+		}
+		loadLog(`v105 college events onto BBGM types: ${upgraded}`);
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

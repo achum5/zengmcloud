@@ -30,7 +30,6 @@ import {
 	getCollegeLines,
 } from "./collegeLines.ts";
 import { resolveCollegeMarket } from "./collegeBets.ts";
-import { notifySchoolNews } from "../collegeLevel/events.ts";
 
 const HISTORY_LIMIT = 60;
 
@@ -1087,12 +1086,16 @@ export const settleBets = async (
 				const text = `Sportsbook: ${settled.length} bet${settled.length === 1 ? "" : "s"} settled (${wonCount} won${voidPart}), ${
 					net >= 0 ? "+" : ""
 				}${formatSportsbookMoney(net)}.`;
-				if (isSchoolTid(t.tid)) {
-					// (A school's: shown on the College side only.)
-					notifySchoolNews(text, "info");
-				} else {
-					logEvent({ type: "info", text, saveToDb: false }, conditions);
-				}
+				// (A school's pops up on the College side only.)
+				logEvent(
+					{
+						type: "info",
+						text,
+						saveToDb: false,
+						...(isSchoolTid(t.tid) ? { level: "college" as const } : {}),
+					},
+					conditions,
+				);
 			}
 		}
 

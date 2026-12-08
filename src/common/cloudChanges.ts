@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1246,
+		date: "2026-12-08",
+		text: 'College news now uses the same news types as the pros: recruits and transfers are signings, leaving for the draft is draft news, and college awards, feats and the College Hall of Fame are award and feat news, so the News Feed\'s filters treat them like pro news. On the college Transactions page, Recruits and Transfers are now one "Signed" filter, and "Left for Draft" is now "Draft". The college ticker and the college stops in the Play menu run on the pros\' own code too. College news in existing leagues is converted the first time they\'re opened.',
+	},
+	{
 		n: 1245,
 		date: "2026-12-08",
 		text: "3D: on the way back after a change of possession, defenders give ground the way NBA defenders do. The man guarding the ball handler now drops well back of him in the open floor instead of riding his hip the length of the court, and defenders turn back and forth far less on the way down.",

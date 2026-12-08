@@ -3,6 +3,7 @@ import {
 	COLLEGE_GID_MIN,
 	isCollegeEvent,
 	isSchoolTid,
+	schoolTid,
 	sidOfTid,
 } from "../../common/college.ts";
 import g from "./g.ts";
@@ -20,11 +21,17 @@ import {
 import { getUpcoming } from "../views/schedule.ts";
 import getAwardRaceOdds from "../core/season/getAwardRaceOdds.ts";
 import type { EventBBGM, Game } from "../../common/types.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
 import {
-	collegeTickerGames,
-	collegeTickerMarks,
-	seedScoreItems,
-} from "../core/collegeLevel/ticker.ts";
+	orderCollegeGames,
+	schoolRanksNow,
+} from "../core/collegeLevel/ranks.ts";
+import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
+import {
+	getCollegeGamesOnDay,
+	lastCollegeGameDay,
+} from "../core/collegeLevel/read.ts";
+import { collegeTourneyGames } from "../core/collegeLevel/tourneyGames.ts";
 import {
 	eventGivesAwayLiveGame,
 	getLiveGate,
@@ -32,7 +39,11 @@ import {
 	type LiveGate,
 } from "./liveGameGate.ts";
 
-// Everything the bottom ticker shows, built league-wide.
+// Everything the bottom ticker shows, built league-wide: for each league the
+// save has - the pros', and a league running its college level, the college
+// level's, for its side of the Pro/College switch (schoolTickerItems,
+// LeagueTicker.tsx). One builder; only where a league's games, slate and
+// news come from differs.
 //
 // Five feeds, and they are not equally cheap. Scores, performances and news
 // come from bounded reads that can run after every simulated day. The award
@@ -54,41 +65,55 @@ let markByTid = new Map<
 	{ logo?: string; color: string; rank?: number }
 >();
 
+// A league running its college level has a college side, with its own ticker.
+const collegeSideOn = () =>
+	__SPORT === "basketball" &&
+	!!g.get("collegeLevel") &&
+	g.get("schoolInfoCache").length > 0;
+
 const loadTeamMarks = async () => {
 	try {
-		// (A league running its college level: both, the schools' for its
-		// college side's ticker.)
-		const schoolMarks = await collegeTickerMarks();
 		const teams = await idb.cache.teams.getAll();
 		markByTid = new Map<
 			number,
 			{ logo?: string; color: string; rank?: number }
-		>([
-			...teams.map(
-				(t) =>
-					[
-						t.tid,
-						{
-							logo: t.imgURLSmall ?? t.imgURL,
-							color: t.colors?.[0] ?? "#000000",
-						},
-					] as const,
-			),
-			...(schoolMarks ?? []),
-		]);
+		>(
+			teams.map((t) => [
+				t.tid,
+				{
+					logo: t.imgURLSmall ?? t.imgURL,
+					color: t.colors?.[0] ?? "#000000",
+				},
+			]),
+		);
+		// (And the schools', with their Top 25 rank.)
+		if (collegeSideOn()) {
+			const ranks = schoolRanksNow();
+			for (const s of await idb.cache.schools.getAll()) {
+				markByTid.set(schoolTid(s.sid), {
+					logo: s.imgURLSmall ?? schoolLogo(s),
+					color: s.colors[0] ?? "#000000",
+					rank: ranks.get(s.sid),
+				});
+			}
+		}
 	} catch {
 		markByTid = new Map();
 	}
 };
 
-const teamRef = (tid: number, pts?: number) => ({
+// (`rank`: in the rank's place - a tournament game's seed.)
+const teamRef = (tid: number, pts?: number, rank?: number) => ({
 	tid,
 	abbrev: abbrevOf(tid),
 	pts,
 	logo: markByTid.get(tid)?.logo,
 	color: markByTid.get(tid)?.color,
-	rank: markByTid.get(tid)?.rank,
+	rank: rank ?? markByTid.get(tid)?.rank,
 });
+
+// A college tournament game's seeds (the college level's, by gid and tid).
+type Seeds = Map<number, Record<number, number> | undefined>;
 
 // ---------------------------------------------------------------- most recent
 // The last day that actually has games, league-wide, without reading a season.
@@ -97,7 +122,23 @@ const teamRef = (tid: number, pts?: number) => ({
 // day off the newest completed game and then keep collecting while the day
 // matches. Games simmed this session are still in the cache, so they come off
 // the top first.
-const recentGames = async (): Promise<Game[]> => {
+const recentGames = async (college: boolean): Promise<Game[]> => {
+	// The college level's last night (its games by the "season, day" index),
+	// as a college scoreboard runs them: the shown school's game, then the
+	// ranked schools'. Every game, so the night's best lines are its best.
+	if (college) {
+		const season = g.get("season");
+		const day = await lastCollegeGameDay(season);
+		if (day === undefined) {
+			return [];
+		}
+		const ranks = schoolRanksNow();
+		return orderCollegeGames(shownSchoolSid(), ranks)(
+			(await getCollegeGamesOnDay(season, day)) as unknown as Game[],
+			(game) => [sidOfTid(game.teams[0].tid), sidOfTid(game.teams[1].tid)],
+		);
+	}
+
 	const collected: Game[] = [];
 	const seen = new Set<number>();
 	let day: number | undefined;
@@ -118,6 +159,7 @@ const recentGames = async (): Promise<Game[]> => {
 		return collected.length < 40;
 	};
 
+	// (Pro games: the cache keeps college games apart.)
 	const cached = (await idb.cache.games.getAll()) as Game[];
 	for (const game of [...cached].sort((a, b) => b.gid - a.gid)) {
 		if (!consider(game)) {
@@ -140,19 +182,20 @@ const recentGames = async (): Promise<Game[]> => {
 	return collected;
 };
 
-export const scoreItems = (games: Game[]): TickerItem[] =>
+export const scoreItems = (games: Game[], seeds?: Seeds): TickerItem[] =>
 	games.map((game) => {
 		// A game record's teams are [home, away].
 		const [home, away] = game.teams;
 		const allStar = home.tid === -1 && away.tid === -2;
+		const seed = seeds?.get(game.gid);
 		return {
 			type: "score" as const,
 			key: `score-${game.gid}`,
 			gid: game.gid,
 			season: game.season,
 			boxScoreTeam: allStar ? "special" : `${abbrevOf(home.tid)}_${home.tid}`,
-			away: teamRef(away.tid, away.pts),
-			home: teamRef(home.tid, home.pts),
+			away: teamRef(away.tid, away.pts, seed?.[away.tid]),
+			home: teamRef(home.tid, home.pts, seed?.[home.tid]),
 			overtimes: game.overtimes > 0 ? game.overtimes : undefined,
 		};
 	});
@@ -424,9 +467,47 @@ const newsItems = async (
 // carry no slate and no award race for the first minute of every season. Phase
 // and season are therefore part of the identity, not just the age.
 const MEMO_MS = 60_000;
-let memo: { at: number; key: string; items: TickerItem[] } | undefined;
+const memos = new Map<
+	string,
+	{ at: number; key: string; items: TickerItem[] }
+>();
 
-const upcomingAndRaces = async (fresh: boolean): Promise<TickerItem[]> => {
+// The next games up: the pros' (getUpcoming, with the point spread every
+// other page shows for them - same helper, so the ticker cannot quote a
+// different number), or the college level's next night, as its scoreboard
+// runs them.
+const upcomingGames = async (
+	college: boolean,
+	dayCutoff: number | undefined,
+): Promise<
+	{ gid: number; homeTid: number; awayTid: number; spread?: number }[]
+> => {
+	if (college) {
+		const schedule = await idb.cache.collegeSchedule();
+		let nextDay = Infinity;
+		for (const game of schedule) {
+			nextDay = Math.min(nextDay, game.day);
+		}
+		return orderCollegeGames(shownSchoolSid(), schoolRanksNow())(
+			schedule.filter((game) => game.day === nextDay),
+			(game) => [sidOfTid(game.homeTid), sidOfTid(game.awayTid)],
+		);
+	}
+	return (await getUpcoming({}))
+		.filter((game) => dayCutoff === undefined || game.day <= dayCutoff)
+		.map((game) => ({
+			gid: game.gid,
+			homeTid: game.teams[0].tid,
+			awayTid: game.teams[1].tid,
+			spread: game.spread,
+		}));
+};
+
+const upcomingAndRaces = async (
+	fresh: boolean,
+	college: boolean,
+	seeds?: Seeds,
+): Promise<TickerItem[]> => {
 	const now = Date.now();
 	// (In the playoffs, not the next day's games while a game of today's is
 	// still being played live; nor, while its tip-off moved the phase on, the
@@ -435,22 +516,22 @@ const upcomingAndRaces = async (fresh: boolean): Promise<TickerItem[]> => {
 	const phase = gate.phase ?? g.get("phase");
 	const dayCutoff = gate.dayCutoff;
 	const key = `${g.get("lid")}|${g.get("season")}|${phase}|${dayCutoff}`;
+	const level = college ? "college" : "pro";
+	const memo = memos.get(level);
 	if (!fresh && memo && memo.key === key && now - memo.at < MEMO_MS) {
 		return memo.items;
 	}
 
 	const items: TickerItem[] = [];
 
-	// The next games up, with the point spread every other page shows for them -
-	// same helper, so the ticker cannot quote a different number. The playoffs
-	// count: that is when the slate matters most.
+	// The next games up. The playoffs count: that is when the slate matters
+	// most.
 	if (phase >= PHASE.REGULAR_SEASON && phase <= PHASE.PLAYOFFS) {
 		try {
-			const upcoming = (await getUpcoming({})).filter(
-				(game) => dayCutoff === undefined || game.day <= dayCutoff,
-			);
+			const upcoming = await upcomingGames(college, dayCutoff);
 			for (const game of upcoming.slice(0, TICKER_LIMITS.upcoming)) {
-				const [home, away] = game.teams;
+				const home = { tid: game.homeTid };
+				const away = { tid: game.awayTid };
 				if (home.tid < 0 || away.tid < 0) {
 					continue;
 				}
@@ -470,14 +551,17 @@ const upcomingAndRaces = async (fresh: boolean): Promise<TickerItem[]> => {
 				} else if (game.spread === 0) {
 					line = "PK";
 				}
+				const seed = seeds?.get(game.gid);
 				items.push({
 					type: "upcoming",
 					key: `up-${game.gid}`,
-					away: teamRef(away.tid),
-					home: teamRef(home.tid),
+					away: teamRef(away.tid, undefined, seed?.[away.tid]),
+					home: teamRef(home.tid, undefined, seed?.[home.tid]),
 					awayLine,
 					homeLine,
 					line,
+					// (Its link is the college Daily Schedule.)
+					...(college ? { college: true as const } : {}),
 				});
 			}
 		} catch (error) {
@@ -486,8 +570,9 @@ const upcomingAndRaces = async (fresh: boolean): Promise<TickerItem[]> => {
 	}
 
 	// Where the award races stand, from the same model the Award Races page and
-	// the sportsbook read.
-	if (phase >= PHASE.REGULAR_SEASON && phase <= PHASE.PLAYOFFS) {
+	// the sportsbook read. (The pros': the college level's awards aren't
+	// BBGM's award model yet.)
+	if (!college && phase >= PHASE.REGULAR_SEASON && phase <= PHASE.PLAYOFFS) {
 		try {
 			const races = await getAwardRaceOdds(g.get("season"));
 			for (const race of races.slice(0, TICKER_LIMITS.race)) {
@@ -504,14 +589,16 @@ const upcomingAndRaces = async (fresh: boolean): Promise<TickerItem[]> => {
 					// Annotated on the way out. getAwardRaceOdds hands back `any`, so a
 					// missing field here is not a compile error - it is a name in the
 					// ticker that quietly stops being a link.
-					entries: top.map((p: any): TickerRaceEntry => ({
-						pid: p.pid,
-						name: p.name,
-						abbrev: typeof p.abbrev === "string" ? p.abbrev : undefined,
-						stat: raceStatLine(p, race.stats),
-						odds:
-							typeof p.odds === "number" ? formatAmerican(p.odds) : undefined,
-					})),
+					entries: top.map(
+						(p: any): TickerRaceEntry => ({
+							pid: p.pid,
+							name: p.name,
+							abbrev: typeof p.abbrev === "string" ? p.abbrev : undefined,
+							stat: raceStatLine(p, race.stats),
+							odds:
+								typeof p.odds === "number" ? formatAmerican(p.odds) : undefined,
+						}),
+					),
 				});
 			}
 		} catch (error) {
@@ -519,7 +606,7 @@ const upcomingAndRaces = async (fresh: boolean): Promise<TickerItem[]> => {
 		}
 	}
 
-	memo = { at: now, key, items };
+	memos.set(level, { at: now, key, items });
 	return items;
 };
 
@@ -527,34 +614,45 @@ const upcomingAndRaces = async (fresh: boolean): Promise<TickerItem[]> => {
 // the run the memo is doing its job, but the moment the user is looking at the
 // result they should see the slate and the odds as they now stand, not as they
 // stood when the sim started.
+// A league's ticker: the last day's scores and best lines, its news, the next
+// games up and the award races. (`college`: the college level's, its
+// tournament games' seeds in the ranks' place.)
+export const tickerItemsFor = async (
+	college: boolean,
+	{ fresh = false } = {},
+): Promise<TickerItem[]> => {
+	// (Nothing from a game still playing out live - see liveSpoilers.ts.)
+	const gate = await getLiveGate();
+	const games = (await recentGames(college)).filter(
+		(game) => !gate.hidden.has(game.gid),
+	);
+	const seeds: Seeds | undefined = college
+		? new Map(
+				[...(await collegeTourneyGames(g.get("season")))].map(([gid, game]) => [
+					gid,
+					game.seeds,
+				]),
+			)
+		: undefined;
+	return [
+		...scoreItems(games, seeds),
+		...performanceItems(games),
+		...(await newsItems(gate, college)),
+		...(await upcomingAndRaces(fresh, college, seeds)),
+	];
+};
+
 export const updateTickerItems = async ({ fresh = false } = {}) => {
 	let items: TickerItem[] = [];
 	let schoolItems: TickerItem[] = [];
 
 	try {
 		await loadTeamMarks();
-		// (Nothing from a game still playing out live - see liveSpoilers.ts.)
-		const gate = await getLiveGate();
-		const games = (await recentGames()).filter(
-			(game) => !gate.hidden.has(game.gid),
-		);
-		items = [
-			...scoreItems(games),
-			...performanceItems(games),
-			...(await newsItems(gate)),
-			...(await upcomingAndRaces(fresh)),
-		];
-		// A league running its college level: the college side's ticker (the
-		// last night's scores and best lines, the next night's games, its
-		// news), the pros' staying on the pro side.
-		const side = await collegeTickerGames();
-		if (side) {
-			schoolItems = [
-				...seedScoreItems(scoreItems(side.played), side.tourneys),
-				...performanceItems(side.played),
-				...side.upcoming,
-				...(await newsItems(gate, true)),
-			];
+		items = await tickerItemsFor(false, { fresh });
+		// A league running its college level: the college side's, the pros'
+		// staying on the pro side.
+		if (collegeSideOn()) {
+			schoolItems = await tickerItemsFor(true, { fresh });
 		}
 	} catch (error) {
 		// A ticker is decoration. It must never be the reason a sim or a league
@@ -570,5 +668,5 @@ export const updateTickerItems = async ({ fresh = false } = {}) => {
 
 // A new league, or one being closed, must not inherit the last one's ticker.
 export const clearTickerMemo = () => {
-	memo = undefined;
+	memos.clear();
 };

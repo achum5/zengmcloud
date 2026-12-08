@@ -14,8 +14,8 @@ import type {
 } from "../../../common/collegeTypes.ts";
 import { makeSeededRandom, realGauss } from "../../../common/random.ts";
 import { idb } from "../../db/index.ts";
-import { g, helpers } from "../../util/index.ts";
-import { notifySchoolNews, userSchoolTids } from "./events.ts";
+import { g, helpers, logEvent } from "../../util/index.ts";
+import { userSchoolTids } from "./shownSchool.ts";
 import { league, player, team } from "../index.ts";
 import { collegeCalendar } from "./calendar.ts";
 import { collegeLevelPlayers } from "./players.ts";
@@ -565,7 +565,13 @@ const publish = async (day: number, final?: boolean, champion?: number) => {
 			weeks.length === 0,
 		);
 		if (text) {
-			notifySchoolNews(text, "info");
+			logEvent({
+				type: "info",
+				text,
+				showNotification: true,
+				saveToDb: false,
+				level: "college",
+			});
 		}
 	}
 };

@@ -6,15 +6,21 @@ import clsx from "clsx";
 import { helpers } from "../util/helpers.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
 import type { View, LogEventType } from "../../common/types.ts";
-import { categories, types } from "../../common/transactionInfo.ts";
+import { categories, typeInfoOf } from "../../common/transactionInfo.ts";
 import { SocialThread, type TeamLike } from "../views/SocialPost.tsx";
 import type { AccountPicture } from "../../common/socialMetrics.ts";
 import { RumorTeams } from "./Rumor.tsx";
 
-const Badge = ({ type }: { type: LogEventType }) => {
+const Badge = ({
+	type,
+	tids,
+}: {
+	type: LogEventType;
+	tids?: readonly number[];
+}) => {
 	let text;
 	let className;
-	const typeInfo = types[type];
+	const typeInfo = typeInfoOf({ type, tids });
 	if (typeInfo) {
 		text = typeInfo.text;
 		className = categories[typeInfo.category].className;
@@ -144,7 +150,7 @@ export const NewsBlock = ({
 				style={topStyle}
 			>
 				{teamName}
-				<Badge type={event.type} />
+				<Badge type={event.type} tids={event.tids} />
 				{event.date !== undefined ? (
 					<span className="small text-body-secondary text-nowrap me-2">
 						{formatGameDate(event.date, "monthDay")}

@@ -11,7 +11,7 @@ import {
 	collegeGidRange,
 	scoutedFuzz,
 } from "../../../common/college.ts";
-import { logDeclared, logDraftMove } from "./events.ts";
+import { logDraftMove } from "./declare.ts";
 import { PHASE, PLAYER } from "../../../common/constants.ts";
 import type { CollegeScheduleGame } from "../../../common/collegeTypes.ts";
 import { newSchoolSeason } from "./seasonRows.ts";
@@ -737,7 +737,7 @@ const stayOrLeaveEnd = async () => {
 		// (Valued as the draft takes him: as of now.)
 		await player.updateValues(p);
 		await idb.cache.players.put(p);
-		await logDeclared(p, p.school!.sid);
+		await logDraftMove(p, p.school!.sid);
 	}
 	for (const { p } of retire) {
 		await leaveCollege(p, "graduated", season);

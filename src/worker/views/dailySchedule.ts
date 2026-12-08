@@ -28,7 +28,7 @@ import {
 	getSchools,
 	getSchoolSeasons,
 } from "../core/collegeLevel/read.ts";
-import { gameRank } from "../core/collegeLevel/ranks.ts";
+import { gameRank, orderCollegeGames } from "../core/collegeLevel/ranks.ts";
 import { confRecord, orderSchoolsByConf } from "../util/orderTeams.ts";
 import { collegeCalendar } from "../core/collegeLevel/calendar.ts";
 import {
@@ -39,7 +39,6 @@ import {
 	isCollegeTonight,
 	shownCollegeDay,
 } from "../core/collegeLevel/proDays.ts";
-import { orderCollegeGames } from "../core/collegeLevel/ticker.ts";
 import {
 	collegeTourneyGames,
 	withTourney,

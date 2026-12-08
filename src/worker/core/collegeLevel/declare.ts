@@ -2,11 +2,12 @@ import {
 	COLLEGE_SEASONS,
 	draftStockText,
 	isCollegeTid,
+	schoolTid,
 } from "../../../common/college.ts";
 import { PHASE, PLAYER } from "../../../common/constants.ts";
 import type { MoodTrait, Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
-import { g, helpers, local } from "../../util/index.ts";
+import { g, helpers, local, logEvent } from "../../util/index.ts";
 import value from "../player/value.ts";
 import updateOvrMeanStd from "../player/updateOvrMeanStd.ts";
 import { collegeLevelPlayers } from "./players.ts";
@@ -17,6 +18,13 @@ import {
 	realDraftYear,
 } from "./realDraft.ts";
 import { collegeLineOf } from "./stats.ts";
+import {
+	draftMoveText,
+	playerLink,
+	schoolLink,
+	type DraftMove,
+} from "../../util/collegeEventText.ts";
+import { userSchoolTids } from "./shownSchool.ts";
 
 // WHO DECLARES FOR THE DRAFT (Alex, 2026-12-06: every college player has a
 // real chance, as realistic as possible, the top guys 99-100%).
@@ -481,4 +489,31 @@ export const draftBoardNow = async () => {
 	const odds: Map<number, DraftOdds> = rankBoard(rows, rankOf);
 	certainOdds(rows, odds, certain);
 	return { draftSeason, declared: false, odds };
+};
+
+// His draft move as the pros' draft news ("draft"), in his school's: he
+// declared (going pro, or testing the waters), heard where he stands at the
+// combine (his projected pick), withdrew at the deadline, or left for the
+// draft (no move). The best players are big news.
+export const logDraftMove = async (
+	p: Player,
+	sid: number,
+	draft?: DraftMove,
+	pick?: number,
+) => {
+	const tid = schoolTid(sid);
+	await logEvent({
+		type: "draft",
+		text: draftMoveText({
+			pos: p.ratings.at(-1)?.pos ?? "",
+			player: playerLink(p),
+			school: schoolLink(tid, g.get("season")),
+			draft,
+			pick: pick !== undefined ? Math.round(pick) : undefined,
+		}),
+		showNotification: userSchoolTids().has(tid),
+		pids: [p.pid],
+		tids: [tid],
+		score: p.value >= 60 ? 20 : p.value >= 50 ? 10 : 0,
+	});
 };

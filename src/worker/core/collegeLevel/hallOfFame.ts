@@ -4,6 +4,7 @@ import type { Player } from "../../../common/types.ts";
 import { g, logEvent } from "../../util/index.ts";
 import { league } from "../index.ts";
 import { getPlayerCollegeStats, getSchoolSeason } from "./read.ts";
+import { hallOfFameText, playerLink } from "../../util/collegeEventText.ts";
 
 // THE COLLEGE HALL OF FAME (Alex's stage 24 card). A player goes in when his
 // college career ends (to the draft, or out of eligibility) if it was a
@@ -88,9 +89,8 @@ export const inductCollegeHof = async (season: number, players: Player[]) => {
 		hof.push(p.pid);
 		p.awards.push({ season, type: COLLEGE_HOF_AWARD });
 		await logEvent({
-			type: "collegeHallOfFame",
-			text: "",
-			college: { pos: p.ratings.at(-1)?.pos ?? "" },
+			type: "hallOfFame",
+			text: hallOfFameText(playerLink(p)),
 			showNotification: false,
 			pids: [p.pid],
 			// (Every school he played for.)

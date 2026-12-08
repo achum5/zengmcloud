@@ -27,7 +27,7 @@ import {
 	lastCollegeGameDay,
 } from "../core/collegeLevel/read.ts";
 import { makeSchools } from "../core/collegeLevel/setup.ts";
-import { collegeTickerGames } from "../core/collegeLevel/ticker.ts";
+import { tickerItemsFor } from "../util/updateTickerItems.ts";
 import {
 	collegeGamesTonight,
 	collegeGidsTonight,
@@ -453,11 +453,13 @@ test("a college-only league's ticker: last night's games and the next night's, t
 		kind: "reg",
 	} as CollegeScheduleGame);
 
-	const ticker = (await collegeTickerGames())!;
-	assert.deepStrictEqual(ticker.played.map(nOf), [3, 2]);
-	assert.strictEqual(ticker.played[0]!.teams[0].tid, schoolTid(6));
+	g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
+	const items = await tickerItemsFor(true, { fresh: true });
+	const scores = items.flatMap((item) => (item.type === "score" ? [item] : []));
+	assert.deepStrictEqual(scores.map(nOf), [3, 2]);
+	assert.strictEqual(scores[0]!.home.tid, schoolTid(6));
 	assert.deepStrictEqual(
-		ticker.upcoming.map((item) => item.key),
+		items.flatMap((item) => (item.type === "upcoming" ? [item.key] : [])),
 		[`up-${SEASON * 100000 + 10}`],
 	);
 });

@@ -261,9 +261,8 @@ test("a school's own news counts for more in its headlines, as the user's team's
 		[3, 3],
 	] as const) {
 		await idb.cache.events.add({
-			type: "collegeAward",
-			text: "",
-			college: { pos: "G", award: "Player of the Week" },
+			type: "award",
+			text: "Player of the Week",
 			pids: [pid],
 			tids: [schoolTid(sid)],
 			season: SEASON,

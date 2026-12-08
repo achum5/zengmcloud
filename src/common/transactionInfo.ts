@@ -1,4 +1,5 @@
 import type { LogEventType } from "./types.ts";
+import { isCollegeEvent } from "./college.ts";
 
 export const categories = {
 	award: {
@@ -79,30 +80,6 @@ export const types: Partial<
 	freeAgent: {
 		text: "Free Agent",
 		category: "transaction",
-	},
-	collegeSigned: {
-		text: "Recruit",
-		category: "transaction",
-	},
-	collegeTransfer: {
-		text: "Transfer",
-		category: "transaction",
-	},
-	collegeAward: {
-		text: "Award",
-		category: "award",
-	},
-	collegeFeat: {
-		text: "Player Feat",
-		category: "playerFeat",
-	},
-	collegeHallOfFame: {
-		text: "Hall of Fame",
-		category: "award",
-	},
-	collegeDeclared: {
-		text: "Draft",
-		category: "draft",
 	},
 	collegeRealign: {
 		text: "Conference",
@@ -212,4 +189,21 @@ export const types: Partial<
 		text: "Minimum Payroll",
 		category: "team",
 	},
+};
+
+// An event's badge. A school's signing (the college level's, a "freeAgent"
+// event as the pros') is a recruit's, or a transfer's from the school in its
+// second tid.
+export const typeInfoOf = (event: {
+	type: LogEventType;
+	tids?: readonly number[];
+}) => {
+	const info = types[event.type];
+	if (info && event.type === "freeAgent" && isCollegeEvent(event)) {
+		return {
+			...info,
+			text: (event.tids?.length ?? 0) > 1 ? "Transfer" : "Recruit",
+		};
+	}
+	return info;
 };
