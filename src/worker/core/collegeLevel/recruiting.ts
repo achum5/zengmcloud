@@ -32,7 +32,13 @@ import { last } from "../../../common/utils.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { league, player } from "../index.ts";
-import { askForRank, cpuNilShare, starsForRank } from "../college/util.ts";
+import { cpuNilShare, starsForRank } from "../college/util.ts";
+import {
+	nilPaidAt,
+	nilPayShare,
+	recruitNilValue,
+} from "../../../common/collegeNil.ts";
+import { nilScale } from "./nilMoney.ts";
 import { gamma } from "../college/profile.ts";
 import {
 	calibrateClass,
@@ -171,6 +177,21 @@ export const fitFor = (
 const coachedEntry = (rec: Recruit, sid: number, school?: SchoolCtx) =>
 	school?.coached ? (rec.coached?.[sid] ?? { effort: 0, scout: 0 }) : undefined;
 
+// A coached school's NIL offer, as the share of his ask a computer school
+// pays counts (cpuNilShare): an offer of what a program its size pays him
+// (nilPaidAt) counts as much as a computer school its size's, more or less
+// in proportion, up to 1.25.
+export const offerShare = (offer: number, ask: number, prestige: number) =>
+	Math.min(
+		1.25,
+		(cpuNilShare(prestige) * offer) / Math.max(1, ask * nilPayShare(prestige)),
+	);
+
+// His ask of a program of this prestige (what one its size pays him): the
+// figure a coach sees and offers against.
+export const askAt = (rec: Pick<Recruit, "ask">, prestige: number) =>
+	Math.max(5, nilPaidAt(rec.ask, prestige));
+
 export const interestIn = (
 	rec: Recruit,
 	suitor: RecruitSuitor,
@@ -184,11 +205,7 @@ export const interestIn = (
 		const work = collegeWork();
 		x += work * effortInterest(c.effort);
 		if (c.offer !== undefined) {
-			x +=
-				work *
-				rec.wants.nil *
-				40 *
-				Math.min(1.25, c.offer / Math.max(1, rec.ask));
+			x += work * rec.wants.nil * 40 * offerShare(c.offer, rec.ask, prestige);
 		}
 		if (c.visitWeek !== undefined && c.visitWeek <= week) {
 			x += work * (6 + (8 * (school?.facilities ?? 50)) / 100);
@@ -274,7 +291,7 @@ export const interestParts = (
 					work *
 					rec.wants.nil *
 					40 *
-					Math.min(1.25, entry.offer / Math.max(1, rec.ask)),
+					offerShare(entry.offer, rec.ask, school.prestige),
 			});
 		}
 		if (entry.visitWeek !== undefined && entry.visitWeek <= week) {
@@ -532,7 +549,7 @@ export const startRecruitingClass = async () => {
 	const withOpen = ctxList.filter((s) => s.open > 0);
 	const prestiges = ctxList.map((s) => s.prestige).sort((a, b) => a - b);
 	const lowPrestige = prestiges[Math.floor(prestiges.length * 0.15)] ?? 20;
-	const nilScale = g.get("collegeNilScale");
+	const scale = nilScale();
 
 	for (const [i, p] of ranked.entries()) {
 		const rank = i + 1;
@@ -560,7 +577,10 @@ export const startRecruitingClass = async () => {
 			rank,
 			stars,
 			wants,
-			ask: Math.max(1, Math.round(askForRank(stars, rank) * nilScale)),
+			ask: Math.max(
+				1,
+				Math.round(recruitNilValue(rank, ranked.length) * scale),
+			),
 			fuzz: Math.round(helpers.bound(realGauss(0, 4), -10, 10) * 10) / 10,
 			ready: Math.round(
 				helpers.bound(realGauss(READY_MEAN[stars]!, 5), -3, LAST_WEEK),
@@ -1039,10 +1059,11 @@ export const rosterCounts = async (
 	return roster;
 };
 
-// NIL a year a computer school pays him: a share of his ask, more at the
-// big programs.
+// NIL a year a computer school pays him: his ask times its money
+// (common/collegeNil.ts nilPayShare: about 0.6 at a mid-major, 1.7 at the
+// top).
 export const cpuNil = (rec: Recruit, prestige: number) =>
-	Math.round((rec.ask * cpuNilShare(prestige)) / 5) * 5;
+	nilPaidAt(rec.ask, prestige);
 
 // NIL a school has left in its yearly budget (thousands): the budget less
 // what its players are down for and the offers it has out.
@@ -1208,7 +1229,8 @@ export type SchoolRecruitAction =
 	| { type: "auto"; auto: boolean };
 
 // NIL for a recruiting class, thousands: a share of the school's yearly NIL
-// money (athleticDirector.ts nilBudgetOf, about $0.9M to $12M).
+// money (athleticDirector.ts nilBudgetOf, about $1M to $21M at the
+// default salary cap).
 export const classNilBudget = (s: Pick<School, "prestige" | "adGrades">) =>
 	Math.round((nilBudgetOf(s) * 0.3) / 10) * 10;
 

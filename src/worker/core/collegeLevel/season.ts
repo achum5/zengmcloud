@@ -1,3 +1,4 @@
+import { repriceNil } from "./nilReprice.ts";
 import { bracketologyTick, preseasonBracketology } from "./bracketology.ts";
 import { doCollegeAwards } from "./awards.ts";
 import { saveFinalEfficiency, savePreseasonEfficiency } from "./efficiency.ts";
@@ -212,6 +213,8 @@ export const startCollegeSeason = async () => {
 	if (season === g.get("collegeDraftFrom")) {
 		await seedStartingNil();
 	}
+	// Deals from before NIL was rebuilt on real money (2026-12-08).
+	await repriceNil();
 	// Each player's NIL this season, kept for his player page.
 	for (const p of await collegeLevelPlayers()) {
 		if (p.school && p.school.exit === undefined && p.school.year0 <= season) {
@@ -374,6 +377,7 @@ export const collegeDayTick = async (conditions?: Conditions) => {
 	if (!collegeLevelOn()) {
 		return;
 	}
+	await repriceNil();
 	const clock = await collegeClock({ save: true });
 	const lastDay = clock?.playedThrough ?? Infinity;
 	const later = await playThrough(lastDay);
@@ -469,6 +473,7 @@ export const collegeOffseasonTick = async () => {
 	if (!collegeLevelOn()) {
 		return;
 	}
+	await repriceNil();
 	await portalTick();
 	await placeCollegePlayers();
 };
@@ -584,6 +589,7 @@ export const collegePreseason = async () => {
 		return;
 	}
 	const t0 = performance.now();
+	await repriceNil();
 	// Transfers join their new schools before anyone develops there.
 	await closePortal();
 	await placeCollegePlayers();

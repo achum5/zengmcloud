@@ -5,7 +5,7 @@ import type { Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { league } from "../index.ts";
-import { returningNilAsk } from "../college/util.ts";
+import { returningNilAsk } from "./nilMoney.ts";
 import {
 	boardRows,
 	chanceAtOffer,
@@ -184,8 +184,13 @@ const riskFor = async (p: Player, ctx: Context) => {
 	};
 };
 
+// What his school pays a player as good as he is (common/collegeNil.ts):
+// his value among college players times its money.
 const askFor = (p: Player, ctx: Context) =>
-	returningNilAsk(ctx.pctByPid.get(p.pid) ?? 1, g.get("collegeNilScale"));
+	returningNilAsk(
+		ctx.pctByPid.get(p.pid) ?? 1,
+		ctx.schools.get(p.school!.sid)?.prestige ?? 50,
+	);
 
 // A declared player's stay: his chance of staying in the draft at his ask
 // is his risk, his roll the one he declared on (turned round, so he comes

@@ -1466,6 +1466,10 @@ export type GameAttributesLeague = {
 	// The first draft college players enter (collegeLevel/draftClass.ts): the
 	// season the schools arrived. Undefined until they have.
 	collegeDraftFrom?: number;
+	// Which NIL money the college level's deals are in: 2 since the real-life
+	// rebuild (2026-12-08, common/collegeNil.ts); a league still at 1 has its
+	// deals and asks repriced once (collegeLevel/nilReprice.ts).
+	collegeNilModel: number;
 	// The College Hall of Fame (collegeLevel/hallOfFame.ts): inductees'
 	// pids, in the order they went in.
 	collegeHof?: number[];

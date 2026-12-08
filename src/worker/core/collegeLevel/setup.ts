@@ -30,13 +30,9 @@ import { giveHighSchools, highSchoolPicker } from "./highSchools.ts";
 import { g, helpers } from "../../util/index.ts";
 import { league, player } from "../index.ts";
 import limitRating from "../player/limitRating.ts";
-import {
-	askForRank,
-	collegeStarsForPercentile,
-	cpuNilShare,
-	returningNilAsk,
-	starsForRank,
-} from "../college/util.ts";
+import { collegeStarsForPercentile } from "../college/util.ts";
+import { nilPaidAt, recruitNilValue } from "../../../common/collegeNil.ts";
+import { nilScale, returningNilAsk } from "./nilMoney.ts";
 import {
 	collegeFeedsDraft,
 	isFromCollege,
@@ -403,6 +399,8 @@ export const enableCollegeLevel = async () => {
 	}
 	await placeCollegePlayers();
 	await seedStartingNil();
+	// Deals in the real-life NIL money (common/collegeNil.ts) from the start.
+	await league.setGameAttributes({ collegeNilModel: 2 });
 };
 
 // Everyone on a roster when the schools arrive is on a one-year NIL deal,
@@ -415,7 +413,7 @@ export const enableCollegeLevel = async () => {
 // NIL payroll was $0 until the next season.
 export const seedStartingNil = async () => {
 	const season = g.get("season");
-	const nilScale = g.get("collegeNilScale");
+	const scale = nilScale();
 	const prestige = new Map(
 		(await idb.cache.schools.getAll()).map((s) => [s.sid, s.prestige]),
 	);
@@ -444,15 +442,15 @@ export const seedStartingNil = async () => {
 			continue;
 		}
 		const r = rank.get(p.pid);
+		const schoolPrestige = prestige.get(ps.sid) ?? 50;
 		if (r !== undefined) {
 			const ask = Math.max(
 				1,
-				Math.round(askForRank(starsForRank(r, classSize), r) * nilScale),
+				Math.round(recruitNilValue(r, classSize) * scale),
 			);
-			ps.nil =
-				Math.round((ask * cpuNilShare(prestige.get(ps.sid) ?? 50)) / 5) * 5;
+			ps.nil = nilPaidAt(ask, schoolPrestige);
 		} else {
-			ps.nil = returningNilAsk(pct.get(p.pid)!, nilScale);
+			ps.nil = returningNilAsk(pct.get(p.pid)!, schoolPrestige);
 		}
 		await idb.cache.players.put(p);
 	}
