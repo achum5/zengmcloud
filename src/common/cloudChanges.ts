@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1232,
+		date: "2026-12-08",
+		text: "College: watching or simming one college game now plays just that game, as it does for a pro game. The rest of that night's games stay on the schedule and play with the day, so the college Daily Schedule's Today stays on the day the top bar shows and Yesterday is the day before.",
+	},
+	{
 		n: 1231,
 		date: "2026-12-08",
 		text: "College games now get their schools ready the same way the pros' games get teams ready. If you coach a school, its Roster page has Play Through Injuries like a pro team's (Regular Season and Postseason) and its games follow it. Computer schools play through minor injuries in the conference tournaments, the NCAA and the NIT, as CPU teams do in the playoffs. A school with more than 15 players lets the least valuable go before its next game, and one with fewer than 13 adds walk-ons.",
