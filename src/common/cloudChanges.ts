@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1234,
+		date: "2026-12-08",
+		text: "College Dashboard now runs on the pro dashboard's own code with your school in it. It looks the same, and it no longer works out the whole projected bracket every time it opens.",
+	},
+	{
 		n: 1233,
 		date: "2026-12-08",
 		text: "College tournaments (the NCAA, the NIT, conference tournaments and early-season events) now move from round to round with the same code as the pro playoffs. What you'll see: after the first round, the better seed is listed first in each game on the bracket pages, as in the pro playoffs. The Full Bracket still lays each game out the way a printed bracket does.",
