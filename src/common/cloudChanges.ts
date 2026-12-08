@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1283,
+		date: "2026-12-08",
+		text: "Conferences are listed A to Z everywhere: the conference dropdowns on Daily Schedule, Standings, Roster Continuity and Head-to-Head, Manage Conferences, a school's conference picker, Team Records by conference, and each conference's awards and best record on the Season Summary.",
+	},
+	{
 		n: 1282,
 		date: "2026-12-08",
 		text: "Every college player's recruiting and transfer portal history is now saved on him for good, year after year, and shown in a Recruiting History section on the college side of his player page: his rank, stars and ask, every school after him with its offer and official visit, his commits and decommits by week, where he signed and for how much, and for a transfer, the school he left and why. Players from before today get what was already known (stars, schools, transfers). The Draft Class Writeups use it too.",

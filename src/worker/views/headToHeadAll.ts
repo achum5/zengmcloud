@@ -1,3 +1,4 @@
+import { confsByName } from "../../common/confs.ts";
 import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { g, helpers } from "../util/index.ts";
@@ -63,7 +64,10 @@ const confSchools = async (
 	}
 	return {
 		cid,
-		confs: confs.map((conf) => ({ cid: conf.cid, name: conf.name })),
+		confs: confsByName(confs).map((conf) => ({
+			cid: conf.cid,
+			name: conf.name,
+		})),
 		teams: sids.map((sid) => {
 			const s = schools.get(sid);
 			return {

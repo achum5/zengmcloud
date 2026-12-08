@@ -1,3 +1,4 @@
+import { confsByName } from "../../common/confs.ts";
 import { idb } from "../db/index.ts";
 import { g, local, updatePlayMenu } from "../util/index.ts";
 import type {
@@ -223,7 +224,29 @@ export default defineView({
 				)[][];
 			})[] = [];
 
-			for (const award of awards.awards) {
+			// Each conference's awards with the conferences A to Z (the row keeps
+			// them in the conferences' stored order), each award where it was.
+			const confsShown = college ? collegeConfsByCid() : g.get("confs", season);
+			const confOrder = new Map(
+				confsByName(confsShown.filter(Boolean)).map((conf, i) => [conf.cid, i]),
+			);
+			const firstIndex = new Map<string, number>();
+			awards.awards.forEach((award, i) => {
+				if (!firstIndex.has(award.shortName)) {
+					firstIndex.set(award.shortName, i);
+				}
+			});
+			const confRank = (award: { group?: Award["group"] }) =>
+				award.group?.type === "conf"
+					? (confOrder.get(award.group.cid) ?? award.group.cid)
+					: 0;
+			const awardsShown = awards.awards.toSorted(
+				(a, b) =>
+					firstIndex.get(a.shortName)! - firstIndex.get(b.shortName)! ||
+					confRank(a) - confRank(b),
+			);
+
+			for (const award of awardsShown) {
 				const numTeams = award.numTeams;
 				if (numTeams === undefined) {
 					const winner =
@@ -286,9 +309,10 @@ export default defineView({
 				}
 			}
 
-			// League-wide postseason awards ahead of each conference's.
+			// League-wide postseason awards ahead of each conference's, the
+			// conferences A to Z.
 			const groupOrder = (award: { group?: Award["group"] }) =>
-				award.group?.type === "conf" ? award.group.cid + 1 : 0;
+				award.group?.type === "conf" ? confRank(award) + 1 : 0;
 			individualAwardsPlayoffs.sort((a, b) => groupOrder(a) - groupOrder(b));
 
 			const awardsAugmented = {

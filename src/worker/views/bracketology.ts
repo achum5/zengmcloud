@@ -1,3 +1,4 @@
+import { confsByName } from "../../common/confs.ts";
 import { collegeSeedLine } from "../../common/college.ts";
 import { collegeTourneyUrlParts } from "../../common/collegePlayoffSeries.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
@@ -45,7 +46,7 @@ const updateBracketology = async ({
 	const season = g.get("season");
 	const phase = g.get("phase");
 	const teamInfoCache = g.get("teamInfoCache");
-	const confs = g.get("confs", "current");
+	const confs = confsByName(g.get("confs", "current"));
 	const numPlayoffTeams = 64;
 
 	const info = async (tid: number) => {

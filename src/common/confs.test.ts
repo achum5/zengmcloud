@@ -1,6 +1,7 @@
 import { assert, describe, test } from "vitest";
 import {
 	confByCid,
+	confsByName,
 	confsDivsTeamsProblem,
 	normalizeConfImgURL,
 } from "./confs.ts";
@@ -104,5 +105,33 @@ describe("confsDivsTeamsProblem", () => {
 	test("a league needs at least one conference and one division", () => {
 		assert.ok(confsDivsTeamsProblem([], divs, teams));
 		assert.ok(confsDivsTeamsProblem(confs, [], teams));
+	});
+});
+
+describe("confsByName", () => {
+	test("A to Z, without touching the list it was given", () => {
+		const stored = [
+			{ cid: 0, name: "Atlantic Coast" },
+			{ cid: 1, name: "Big Ten" },
+			{ cid: 2, name: "Big 12" },
+			{ cid: 3, name: "Southeastern" },
+			{ cid: 4, name: "ASUN" },
+			{ cid: 5, name: "America East" },
+		];
+		assert.deepStrictEqual(
+			confsByName(stored).map((conf) => conf.name),
+			[
+				"America East",
+				"ASUN",
+				"Atlantic Coast",
+				"Big 12",
+				"Big Ten",
+				"Southeastern",
+			],
+		);
+		assert.deepStrictEqual(
+			stored.map((conf) => conf.cid),
+			[0, 1, 2, 3, 4, 5],
+		);
 	});
 });

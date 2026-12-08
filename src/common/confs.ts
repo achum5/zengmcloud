@@ -94,3 +94,14 @@ export const confsDivsTeamsProblem = (
 	}
 	return undefined;
 };
+
+// Conferences as a list on screen (dropdowns, filters, lists of conferences):
+// A to Z by name (Alex 2026-12-08). Display only - the stored order and cids,
+// which schedules, playoffs and realignment read, never change. A copy, so
+// the league's own list is left as it is.
+export const confsByName = <T extends { name: string }>(
+	confs: readonly T[],
+): T[] =>
+	[...confs].sort((a, b) =>
+		a.name.localeCompare(b.name, "en", { sensitivity: "base" }),
+	);

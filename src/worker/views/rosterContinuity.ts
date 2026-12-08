@@ -1,3 +1,4 @@
+import { confsByName } from "../../common/confs.ts";
 import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
@@ -84,7 +85,10 @@ const collegeTeams = async (cidInput: number | undefined) => {
 		abbrevs: confSchools.map((s) => s.abbrev),
 		userAbbrev: userSchool?.abbrev ?? "",
 		cid,
-		confs: confs.map((conf) => ({ cid: conf.cid, name: conf.name })),
+		confs: confsByName(confs).map((conf) => ({
+			cid: conf.cid,
+			name: conf.name,
+		})),
 	};
 };
 

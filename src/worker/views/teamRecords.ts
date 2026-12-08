@@ -1,3 +1,4 @@
+import { confsByName } from "../../common/confs.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import type { AllStars, Awards } from "../../common/types.ts";
@@ -474,7 +475,7 @@ export default defineView({
 				? (g.get("collegeConfs") ?? []).filter((conf) => !conf.retired)
 				: g.get("confs");
 			if (byType === "by_conf") {
-				teams = confs.map((conf) =>
+				teams = confsByName(confs).map((conf) =>
 					sumRecordsFor(
 						conf.name,
 						teams.filter((t) => {

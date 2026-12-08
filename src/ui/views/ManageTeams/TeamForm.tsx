@@ -1,3 +1,4 @@
+import { confsByName } from "../../../common/confs.ts";
 import type { FaceConfig } from "facesjs";
 import { useId, useState } from "react";
 import { JERSEYS } from "../../../common/constants.ts";
@@ -150,10 +151,13 @@ const TeamForm = ({
 		return fieldToggles !== undefined && !fieldToggles.enabled.has(field);
 	};
 
-	const divisions = divs.map((div) => {
+	// (A school's conference picker: A to Z.)
+	const divisions = (college ? confsByName(divs) : divs).map((div) => {
 		const conf = confs.find((c) => c.cid === div.cid);
 		let name =
-			conf && !college ? `${div.name} (${conf.name})` : (conf?.name ?? div.name);
+			conf && !college
+				? `${div.name} (${conf.name})`
+				: (conf?.name ?? div.name);
 		const numTeams = numTeamsByDid.get(div.did) ?? 0;
 		name += ` - ${numTeams} ${helpers.plural(college ? "school" : "team", numTeams)}`;
 

@@ -1,3 +1,4 @@
+import { confsByName } from "../../common/confs.ts";
 import { pollWeekRanks } from "../../common/collegeTypes.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { idb } from "../db/index.ts";
@@ -153,10 +154,12 @@ export default defineView({
 			// The conferences played that season (before its rows are made,
 			// every one not deleted).
 			const collegeConfs = college
-				? (g.get("collegeConfs") ?? []).filter((conf) =>
-						schoolRows.length > 0
-							? schoolRows.some((ts) => ts.cid === conf.cid)
-							: !conf.retired,
+				? confsByName(
+						(g.get("collegeConfs") ?? []).filter((conf) =>
+							schoolRows.length > 0
+								? schoolRows.some((ts) => ts.cid === conf.cid)
+								: !conf.retired,
+						),
 					)
 				: [];
 			const confs = college

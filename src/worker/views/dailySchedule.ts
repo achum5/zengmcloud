@@ -1,3 +1,4 @@
+import { confsByName } from "../../common/confs.ts";
 import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { season } from "../core/index.ts";
 import { getGlobalSettings } from "../util/getGlobalSettings.ts";
@@ -232,7 +233,7 @@ export default defineView({
 				cid: number | undefined,
 				day: number,
 			): RecapDayStandings | undefined => {
-				const confs = g.get("collegeConfs") ?? [];
+				const confs = confsByName(g.get("collegeConfs") ?? []);
 				const teamOf = (row: { tid: number }) => {
 					const s = schools?.get(sidOfTid(row.tid));
 					return {
@@ -810,7 +811,7 @@ export default defineView({
 									"All conferences",
 								),
 							},
-							...confs.map((conf) => {
+							...confsByName(confs).map((conf) => {
 								// Shorten "Eastern Conference" to "Eastern Conf" on mobile
 								const label = conf.name.endsWith("onference")
 									? makeResponsiveDropdownOption(

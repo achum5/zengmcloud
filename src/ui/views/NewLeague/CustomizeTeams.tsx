@@ -1,4 +1,4 @@
-import { normalizeConfImgURL } from "../../../common/confs.ts";
+import { confsByName, normalizeConfImgURL } from "../../../common/confs.ts";
 import { useId, useReducer, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { NewLeagueTeamWithoutRank } from "./types.ts";
@@ -633,6 +633,7 @@ const CardHeader = ({
 	disableDelete,
 	disableMoveUp,
 	disableMoveDown,
+	hideMove,
 	identity,
 }: {
 	alignButtonsRight?: boolean;
@@ -644,6 +645,7 @@ const CardHeader = ({
 	disableDelete: boolean;
 	disableMoveUp: boolean;
 	disableMoveDown: boolean;
+	hideMove?: boolean;
 	// A conference has more to edit than a name: its abbreviation and its
 	// logo. When this is given the edit form carries all three and the
 	// header shows the logo beside the name. Divisions leave it out.
@@ -789,26 +791,30 @@ const CardHeader = ({
 							</span>
 						) : null}
 					</button>
-					<button
-						className="ms-2 btn btn-link p-0 border-0 text-reset"
-						title="Move Up"
-						aria-label="Move Up"
-						type="button"
-						onClick={onMoveUp}
-						disabled={disableMoveUp}
-					>
-						<span className="glyphicon glyphicon-menu-left" />
-					</button>
-					<button
-						className="ms-2 btn btn-link p-0 border-0 text-reset"
-						title="Move Down"
-						aria-label="Move Down"
-						type="button"
-						onClick={onMoveDown}
-						disabled={disableMoveDown}
-					>
-						<span className="glyphicon glyphicon-menu-right" />
-					</button>
+					{hideMove ? null : (
+						<>
+							<button
+								className="ms-2 btn btn-link p-0 border-0 text-reset"
+								title="Move Up"
+								aria-label="Move Up"
+								type="button"
+								onClick={onMoveUp}
+								disabled={disableMoveUp}
+							>
+								<span className="glyphicon glyphicon-menu-left" />
+							</button>
+							<button
+								className="ms-2 btn btn-link p-0 border-0 text-reset"
+								title="Move Down"
+								aria-label="Move Down"
+								type="button"
+								onClick={onMoveDown}
+								disabled={disableMoveDown}
+							>
+								<span className="glyphicon glyphicon-menu-right" />
+							</button>
+						</>
+					)}
 					<EditButton
 						onClick={() => {
 							setRenaming(true);
@@ -1029,6 +1035,7 @@ const Conference = ({
 				disableDelete={!allowDeleteTeams && confs.length === 1}
 				disableMoveUp={disableMoveUp}
 				disableMoveDown={disableMoveDown}
+				hideMove={college}
 				onRename={(name: string) => {
 					dispatch({ type: "renameConf", cid: conf.cid, name });
 				}}
@@ -1137,19 +1144,22 @@ export const Conferences = ({
 	editTeam: (tid: number, did: number) => void;
 	abbrevsUsedMultipleTimes: string[];
 }) => {
+	// College conferences show A to Z, and so can't be moved (the state keeps
+	// their stored order, which is what gets saved).
+	const shownConfs = college ? confsByName(confs) : confs;
 	return (
 		<>
-			{confs.map((conf, i) => (
+			{shownConfs.map((conf, i) => (
 				<Conference
 					key={conf.cid}
 					college={college}
 					conf={conf}
-					confs={confs}
+					confs={shownConfs}
 					divs={divs}
 					teams={teams}
 					dispatch={dispatch}
 					disableMoveUp={i === 0}
-					disableMoveDown={i === confs.length - 1}
+					disableMoveDown={i === shownConfs.length - 1}
 					allowDeleteTeams={allowDeleteTeams}
 					addTeam={addTeam}
 					editTeam={editTeam}

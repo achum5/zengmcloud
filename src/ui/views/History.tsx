@@ -216,7 +216,13 @@ const History = (props: View<"history">) => {
 		Object.groupBy(awards.individualAwardsPlayoffs, (award) => award.shortName),
 	);
 
-	const bestRecordConfs = Array.from(awards.bestRecordConfs.entries());
+	// (A to Z by conference.)
+	const bestRecordConfs = Array.from(awards.bestRecordConfs.entries()).sort(
+		([a], [b]) =>
+			(confs[a]?.name ?? "").localeCompare(confs[b]?.name ?? "", "en", {
+				sensitivity: "base",
+			}),
+	);
 
 	return (
 		<>
