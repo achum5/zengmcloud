@@ -26,7 +26,14 @@ export type PlayedCollegePlayer = {
 	pos: string;
 	stat: Record<string, number>;
 	skills: string[];
-	injury: { type: string; gamesRemaining: number; newThisGame?: boolean };
+	injury: {
+		type: string;
+		gamesRemaining: number;
+		newThisGame?: boolean;
+		// Played hurt (BBGM's Play Through Injuries): the box score says so,
+		// and a new injury keeps the old one's (writePlayerStats).
+		playingThrough?: boolean;
+	};
 	injuryAtStart?: unknown;
 	jerseyNumber?: string;
 	newInjury: boolean;
@@ -147,6 +154,7 @@ export const playCollegeGame = (
 				injury: {
 					type: p.injury.type,
 					gamesRemaining: p.injury.gamesRemaining,
+					...(p.injury.playingThrough ? { playingThrough: true } : {}),
 				},
 				...(p.injuryAtStart ? { injuryAtStart: p.injuryAtStart } : {}),
 				jerseyNumber: p.jerseyNumber,

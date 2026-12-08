@@ -17,6 +17,7 @@ import { getBestPlayerBoxScore } from "../../../common/getBestPlayerBoxScore.ts"
 import { encodeOnFloor, encodeShifts } from "../../util/gameShifts.ts";
 import { encodeShiftSecs, encodeTimeline } from "../../util/gameTimeline.ts";
 import { isAllStarGame } from "../../../common/specialGames.ts";
+import { type ResultsLeague, proLeague } from "./resultsLeague.ts";
 
 const allStarMVP = async (
 	game: Game,
@@ -194,7 +195,12 @@ const getPlayoffInfos = async (game: Game) => {
 	};
 };
 
-export const gameSimToBoxScore = async (results: GameResults, att: number) => {
+export const gameSimToBoxScore = async (
+	results: GameResults,
+	att: number,
+	// Whose game (resultsLeague.ts): the pro league's unless told.
+	league: ResultsLeague = proLeague(),
+) => {
 	const gameStats: Game = {
 		gid: results.gid,
 		day: results.day,
@@ -256,7 +262,7 @@ export const gameSimToBoxScore = async (results: GameResults, att: number) => {
 	if (results.neutralSite) {
 		gameStats.neutralSite = true;
 	}
-	const playoffs = g.get("phase") === PHASE.PLAYOFFS;
+	const playoffs = league.playoffs(results);
 	if (playoffs) {
 		gameStats.playoffs = true;
 	}
@@ -380,7 +386,7 @@ export const gameSimToBoxScore = async (results: GameResults, att: number) => {
 	gameStats.lost.sPts = results.team[tl].stat.sPts;
 	const tied = winner === -1;
 
-	if (g.get("phase") < PHASE.PLAYOFFS) {
+	if (!playoffs || league.playoffsInRecord) {
 		if (
 			tied &&
 			gameStats.teams[0].tied !== undefined &&
@@ -398,8 +404,9 @@ export const gameSimToBoxScore = async (results: GameResults, att: number) => {
 		}
 	}
 
+	// (A league with its own brackets has no pro series - bracketMatchup.)
 	const { currentRound, numGamesToWinSeries, playoffInfos } =
-		await getPlayoffInfos(gameStats);
+		league.bracketMatchup ? {} : await getPlayoffInfos(gameStats);
 	if (playoffInfos) {
 		gameStats.teams[0].playoffs = playoffInfos[0];
 		gameStats.teams[1].playoffs = playoffInfos[1];
@@ -430,6 +437,8 @@ const writeGameStats = async (
 	results: GameResults,
 	att: number,
 	conditions: Conditions,
+	// Whose game (resultsLeague.ts): the pro league's unless told.
+	league: ResultsLeague = proLeague(),
 ) => {
 	const {
 		allStarGame,
@@ -442,7 +451,7 @@ const writeGameStats = async (
 		tied,
 		tl,
 		tw,
-	} = await gameSimToBoxScore(results, att);
+	} = await gameSimToBoxScore(results, att, league);
 
 	if (
 		results.team[0].id === g.get("userTid") ||
@@ -635,7 +644,7 @@ const writeGameStats = async (
 		};
 	}
 
-	for (const clutchPlay of results.clutchPlays) {
+	for (const clutchPlay of league.clutchPlayNews ? results.clutchPlays : []) {
 		const indTeam = clutchPlay.tids[0] === results.team[0].id ? 0 : 1;
 		const indOther = indTeam === 0 ? 1 : 0;
 		const won = indTeam === tw;
@@ -744,9 +753,14 @@ const writeGameStats = async (
 		}
 	}
 
+	let playoffRound = currentRound;
 	let seriesWinner: number | undefined;
 	if (playoffInfos && playoffInfos[tw].won === numGamesToWinSeries) {
 		seriesWinner = gameStats.won.tid;
+	}
+	if (playoffs && league.bracketMatchup) {
+		({ round: playoffRound, seriesWinner } =
+			await league.bracketMatchup(gameStats));
 	}
 	await headToHead.addGame({
 		tids: [gameStats.won.tid, gameStats.lost.tid],
@@ -756,9 +770,12 @@ const writeGameStats = async (
 				? undefined
 				: [gameStats.won.sPts, gameStats.lost.sPts!],
 		overtime: gameStats.overtimes > 0,
-		playoffRound: currentRound,
+		playoffRound,
 		seriesWinner,
+		playoffs,
 	});
+
+	await league.boxScore?.(gameStats, results);
 
 	await idb.cache.games.put(gameStats);
 
