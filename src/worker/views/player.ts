@@ -14,7 +14,7 @@ import {
 	DEFAULT_JERSEY,
 	PHASE,
 } from "../../common/constants.ts";
-import { player } from "../core/index.ts";
+import { draft, player } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import { TRADING_CARDS_SHOWN } from "../../common/tradingCardsShown.ts";
 import coarsenInjuryDrops, {
@@ -413,6 +413,8 @@ export const getCommon = async (
 	}
 
 	const willingToSign = !!(p.mood && p.mood.user && p.mood.user.willing);
+
+	const draftStatus = await draft.getUserDraftStatus(pRaw);
 
 	const retired = p.tid === PLAYER.RETIRED;
 
@@ -841,6 +843,7 @@ export const getCommon = async (
 		customMenu,
 		amateurUniform: amateurUniform(p),
 		appearanceTeams,
+		draftStatus,
 		jerseyNumberInfos,
 		noteTeammates,
 		pRaw,

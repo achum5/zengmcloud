@@ -133,11 +133,7 @@ export const runDraft = async (
 	action: Parameters<typeof draft.runPicks>[0],
 	conditions: Conditions,
 ) => {
-	if (
-		g.get("phase") === PHASE.DRAFT ||
-		g.get("phase") === PHASE.FANTASY_DRAFT ||
-		g.get("phase") === PHASE.EXPANSION_DRAFT
-	) {
+	if (draft.isDraftPhase()) {
 		await updateStatus("Draft in progress...");
 		await draft.runPicks(action, conditions);
 	}

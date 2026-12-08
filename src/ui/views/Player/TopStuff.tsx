@@ -52,6 +52,7 @@ import {
 	isSchoolTid,
 } from "../../../common/college.ts";
 import { buildPlayerNoteLinks } from "../../util/linkifyRecap.ts";
+import { ButtonWithTitle } from "../../components/ButtonWithTitle.tsx";
 
 const Relatives = ({
 	gender,
@@ -303,6 +304,7 @@ const TopStuff = ({
 	appearanceTeams,
 	bestPos,
 	currentSeason,
+	draftStatus,
 	jerseyNumberInfos,
 	noteTeammates,
 	displayNote,
@@ -331,6 +333,7 @@ const TopStuff = ({
 	| "amateurUniform"
 	| "appearanceTeams"
 	| "bestPos"
+	| "draftStatus"
 	| "jerseyNumberInfos"
 	| "noteTeammates"
 	| "player"
@@ -714,10 +717,12 @@ const TopStuff = ({
 
 	const negotiationModal = useNegotiationModal();
 
+	const [drafting, setDrafting] = useState(false);
+
 	const buttonsAvailableOutsideGodMode = (
 		<>
 			{!spectator && (showTradeFor || showTradingBlock) ? (
-				<button
+				<ButtonWithTitle
 					className="btn btn-light-bordered"
 					disabled={player.untradable}
 					onClick={() => {
@@ -730,10 +735,10 @@ const TopStuff = ({
 					title={player.untradableMsg}
 				>
 					{showTradeFor ? "Trade for" : "Add to trading block"}
-				</button>
+				</ButtonWithTitle>
 			) : null}
 			{!spectator && freeAgent && !collegeLeague ? (
-				<button
+				<ButtonWithTitle
 					className="btn btn-light-bordered"
 					disabled={!willingToSign}
 					onClick={async () => {
@@ -746,7 +751,26 @@ const TopStuff = ({
 					}
 				>
 					Negotiate contract
-				</button>
+				</ButtonWithTitle>
+			) : null}
+			{!spectator && draftStatus ? (
+				<ButtonWithTitle
+					className="btn btn-primary"
+					disabled={!draftStatus.usersTurn || drafting}
+					onClick={async () => {
+						setDrafting(true);
+						try {
+							await toWorker("main", "draftUser", player.pid);
+						} finally {
+							setDrafting(false);
+						}
+					}}
+					title={
+						draftStatus.usersTurn ? undefined : "It's not your turn to draft"
+					}
+				>
+					Draft player
+				</ButtonWithTitle>
 			) : null}
 			<ComparePlayerButton
 				pid={player.pid}
@@ -945,6 +969,7 @@ const TopStuff = ({
 					</div>
 
 					<div className="d-flex flex-wrap gap-2 mt-2">
+						{!godMode ? buttonsAvailableOutsideGodMode : null}
 						<a
 							href={helpers.leagueUrl(["customize_player", player.pid])}
 							className={clsx(
@@ -1004,7 +1029,6 @@ const TopStuff = ({
 								Heal injury
 							</button>
 						) : null}
-						{!godMode ? buttonsAvailableOutsideGodMode : null}
 					</div>
 					{godMode ? (
 						<div className="mt-2">

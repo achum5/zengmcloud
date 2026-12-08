@@ -126,6 +126,7 @@ const Player2 = ({
 	social,
 	contractValues,
 	customMenu,
+	draftStatus,
 	events,
 	feats,
 	jerseyNumberInfos,
@@ -379,6 +380,7 @@ const Player2 = ({
 				bestPos={bestPos}
 				currentSeason={currentSeason}
 				// (The college side: the numbers he wore at his schools.)
+				draftStatus={draftStatus}
 				jerseyNumberInfos={
 					collegeSide ? (collegeJerseyNumberInfos ?? []) : jerseyNumberInfos
 				}

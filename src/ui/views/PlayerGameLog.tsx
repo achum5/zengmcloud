@@ -184,6 +184,7 @@ const PlayerGameLog = ({
 	appearanceTeams,
 	bestPos,
 	customMenu,
+	draftStatus,
 	jerseyNumberInfos,
 	noteTeammates,
 	numGamesPlayoffSeries,
@@ -432,6 +433,7 @@ const PlayerGameLog = ({
 				displayNote={seasonWriteup}
 				hideSeasonLabels
 				inSchool={inSchool}
+				draftStatus={draftStatus}
 				jerseyNumberInfos={jerseyNumberInfos}
 				noteTeammates={noteTeammates}
 				player={player}
