@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1211,
+		date: "2026-12-08",
+		text: 'Shared leagues: a device that isn\'t in charge of simming no longer shows "Auto play is off" with no countdown after you refresh it while the game is open in another tab. Every tab now shows the real auto play schedule and the timer at the top.',
+	},
+	{
 		n: 1210,
 		date: "2026-12-08",
 		text: "3D games: the pass that sets up a shot no longer goes right through a defender. As it comes, the passer and the shooter move to open the way between them, the way NBA players do, so passes into a shooter are thrown with a defender in the lane about as often as in real games instead of half again as often.",

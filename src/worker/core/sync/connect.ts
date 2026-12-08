@@ -119,6 +119,7 @@ import type {
 	LiveScore,
 	LiveSync3D,
 	MpLiveGame,
+	SyncedAutoPlay,
 } from "../../../common/types.ts";
 import { PHASE } from "../../../common/constants.ts";
 
@@ -439,6 +440,12 @@ const pushSyncStateFull = () => {
 			mpSyncHealthy: healthy,
 			mpEditsPaused: editsPaused,
 			mpPendingUploads: lastPendingUploads,
+			// The room's auto play comes from a subscription that fires only when
+			// it changes, so a tab opened after the last change (a reload while
+			// another tab, or the browser, kept this worker alive) never heard it
+			// and showed "Auto play is off" with no countdown. Re-sent with the
+			// rest; the UI ignores a copy equal to what it already has.
+			mpAutoPlay: lastRoomAutoPlay,
 		},
 	]);
 	reassertPhaseReady();
@@ -451,6 +458,9 @@ const pushSyncStateFull = () => {
 // persistent worker kept the engine alive).
 export const refreshSyncUIState = () => {
 	pushSyncStateFull();
+	// Live games are pushed on change too (deduped), so a fresh tab gets them now.
+	lastLiveGamesPushed = "";
+	pushLiveGames();
 };
 
 // A foreground kick from the UI: the user just brought the app back (tab
@@ -474,6 +484,9 @@ export const syncNudge = () => {
 // simmer can publish its schedule and every device can watch it.
 let currentTransport: FirebaseTransport | undefined;
 let autoPlayUnsub: (() => void) | undefined;
+// The room's auto play as the subscription last gave it, re-sent to the UI with
+// the rest of the sync state (pushSyncStateFull).
+let lastRoomAutoPlay: SyncedAutoPlay | undefined;
 
 // When the room's auto-play is next due to fire is kept in
 // roomAutoPlayClock.ts.
@@ -3491,6 +3504,7 @@ const doConnectSharedLeague = async ({
 		setRoomAutoPlayNextRunAt(
 			typeof autoPlay?.nextRunAt === "number" ? autoPlay.nextRunAt : undefined,
 		);
+		lastRoomAutoPlay = autoPlay;
 		void toUI("updateLocal", [{ mpAutoPlay: autoPlay }]);
 	});
 
@@ -3651,6 +3665,7 @@ export const teardownSharedLeague = async ({
 	lastEditsPausedPushed = undefined;
 	autoPlayUnsub?.();
 	autoPlayUnsub = undefined;
+	lastRoomAutoPlay = undefined;
 	setRoomAutoPlayNextRunAt(undefined);
 	liveBroadcastUnsub?.();
 	liveBroadcastUnsub = undefined;

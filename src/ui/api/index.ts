@@ -107,6 +107,21 @@ const showModal = () => {
 };
 
 const updateLocal = (obj: Partial<LocalStateUI>) => {
+	// The worker re-sends the room's auto play every few seconds (a reloaded tab
+	// may never have heard it). A copy equal to the one shown is dropped, so
+	// nothing re-renders for it.
+	if (
+		"mpAutoPlay" in obj &&
+		JSON.stringify(obj.mpAutoPlay) ===
+			JSON.stringify(local.getState().mpAutoPlay)
+	) {
+		const rest = { ...obj };
+		delete rest.mpAutoPlay;
+		if (Object.keys(rest).length === 0) {
+			return;
+		}
+		obj = rest;
+	}
 	localActions.update(obj);
 };
 
