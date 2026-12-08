@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1227,
+		date: "2026-12-08",
+		text: "College: Coach and Follow can be switched any time on Tools > Switch School. Following the school you coach hands it to the computer, and you can go back to coaching it whenever you like; coaching a different school still takes a job offer or God Mode. If you picked Coach by mistake, switching to Follow that same season leaves no trace. The school you follow is now highlighted like your own on the Top 25, Power Rankings, League Leaders, brackets and schedules.",
+	},
+	{
 		n: 1226,
 		date: "2026-12-08",
 		text: "College standings: each conference now has a place column, 1 to 16 in the SEC, and it's the seed that school gets in its conference tournament. Schools are ordered by conference record with the real tiebreakers (games against each other, then records against the teams at the top), and the Top 25 rank sits beside the school's name. Conference records start once league play does, around New Year's for most conferences.",
