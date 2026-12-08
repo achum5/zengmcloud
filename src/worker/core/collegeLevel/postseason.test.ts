@@ -8,6 +8,7 @@ import {
 	bracketOrder,
 	ladderSlots,
 	makeEvents,
+	nextMatchups,
 	pickSecond24,
 	placeNational,
 	secondField,
@@ -87,6 +88,37 @@ test("early-season events: 4 or 8 teams, nobody in two, no conference mates", ()
 		}
 	}
 	assert.isAtLeast(full, schools.length - 1);
+});
+
+test("next round as the pros' (BBGM's getNextRoundMatchups): bracket order, better seed first, byes past nobody, regions as conferences", async () => {
+	const t = (tid: number, seed: number) => ({ tid, cid: 0, seed, won: 0 });
+	const nobody = { tid: -1, cid: -1, seed: 0, won: 0 };
+	const pairs = (
+		list: Awaited<ReturnType<typeof nextMatchups>>,
+	): (number | undefined)[][] => list.map((m) => [m.home.tid, m.away?.tid]);
+	// A ladder: the 1 seed past a nobody place (a bye), 5 v 4 (4 first).
+	assert.deepEqual(
+		pairs(
+			await nextMatchups(
+				[t(1, 1), nobody, t(5, 5), t(4, 4), nobody, nobody],
+				false,
+			),
+		),
+		[
+			[1, undefined],
+			[4, 5],
+			[-1, undefined],
+		],
+	);
+	// The national semifinals: regions meet, the better seed first, two 1
+	// seeds the upper half's first.
+	assert.deepEqual(
+		pairs(await nextMatchups([t(10, 1), t(20, 1), t(30, 3), t(40, 2)], true)),
+		[
+			[10, 20],
+			[40, 30],
+		],
+	);
 });
 
 test("ladder brackets: top 4 straight to the quarterfinals", () => {

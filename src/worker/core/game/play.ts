@@ -1,4 +1,8 @@
-import { collegeDayTick } from "../collegeLevel/index.ts";
+import {
+	collegeDayEnd,
+	collegeGidsTonight,
+	playCollegeDay,
+} from "../collegeLevel/index.ts";
 import { beginPlay, endPlay, noteProDay } from "../collegeLevel/speedLog.ts";
 import {
 	ALL_STAR_GAME_ONLY,
@@ -363,6 +367,14 @@ const playDays = async (
 			return;
 		}
 
+		// THE COLLEGE LEAGUE'S GAMES OF THE DAY: its nights that go with this
+		// pro day (collegeLevel/proDays.ts), each played as a day of its own
+		// (collegeLevel/season.ts playCollegeDay) - the day's games, both
+		// leagues', before the day is counted down, so a night's injuries heal
+		// after its games, as the pros' do. Behind the gate above, as the rest
+		// of the day's end: a day's college games are played once.
+		await playCollegeDay();
+
 		local.minFractionDiffs = undefined;
 
 		const healedTexts: string[] = [];
@@ -567,14 +579,10 @@ const playDays = async (
 				}
 			}
 
-			// A pro league's college level catches up to the same point of its
-			// season.
-			if (
-				g.get("phase") === PHASE.REGULAR_SEASON ||
-				g.get("phase") === PHASE.AFTER_TRADE_DEADLINE
-			) {
-				await collegeDayTick(conditions);
-			}
+			// The college league's end of the day (its Top 25, bracketology,
+			// recruiting, rosters), as BBGM's college mode does its recruiting
+			// and poll days above.
+			await collegeDayEnd(conditions);
 
 			// On a calendar: the days each injury and trade wait has left, as
 			// the game shows them.
@@ -1300,11 +1308,16 @@ const playDays = async (
 			if (gidOneGame === undefined) {
 				await holdRoomForAdvance();
 			}
-			const granted = await claimSimDayFence(
-				games[0]!.day,
-				games.map((game) => game.gid),
-				{ singleGame: gidOneGame !== undefined },
-			);
+			// A day takes tonight's college games with it (playCollegeDay plays
+			// them after its own): claimed with it, so a league mate's own
+			// college game can't be played here as well.
+			const gids = games.map((game) => game.gid);
+			if (gidOneGame === undefined && !isTradeDeadlineGame(games[0])) {
+				gids.push(...(await collegeGidsTonight()));
+			}
+			const granted = await claimSimDayFence(games[0]!.day, gids, {
+				singleGame: gidOneGame !== undefined,
+			});
 			if (!granted) {
 				// Name what was actually refused. Now that a user can sim their own
 				// single game while someone else runs the day, the common rejection is

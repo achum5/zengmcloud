@@ -21,6 +21,8 @@ import {
 	ALL_STAR_GAME_TIDS,
 	isAllStarTid,
 } from "../../../common/specialGames.ts";
+import { isSchoolTid } from "../../../common/college.ts";
+import { coachesSchool } from "../collegeLevel/coached.ts";
 
 const MAX_NUM_PLAYERS_PACE = 7;
 
@@ -104,14 +106,31 @@ let teamStats: Record<string, number | number[]>;
 // to land in 1..4 for the setting to mean anything at all, most injuries are
 // longer than that, and when it does apply the risk of reaggravating the injury
 // roughly cancels the few games of better play. Leave it alone.
+// Whether a user runs this team in its games - its lineup, playing time and
+// Play Through Injuries are his: one of his teams (unless he's watching as a
+// spectator), or at the college level a school he coaches.
+const userRunsTeam = (t: {
+	tid: number;
+	recruiting?: { auto?: boolean };
+}) =>
+	isSchoolTid(t.tid)
+		? coachesSchool(t)
+		: !g.get("spectator") && g.get("userTids").includes(t.tid);
+
 export const getActualPlayThroughInjuries = (
-	t: { tid: number; playThroughInjuries: [number, number] } | "default",
+	t:
+		| {
+				tid: number;
+				playThroughInjuries: [number, number];
+				recruiting?: { auto?: boolean };
+		  }
+		| "default",
 ) => {
-	if (t === "default" || g.get("spectator")) {
+	if (t === "default") {
 		return DEFAULT_PLAY_THROUGH_INJURIES;
 	}
 
-	if (g.get("userTids").includes(t.tid)) {
+	if (userRunsTeam(t)) {
 		return t.playThroughInjuries;
 	}
 
@@ -128,13 +147,19 @@ const limitsOfPlan = new WeakMap<
 	ReadonlyMap<number, number>
 >();
 export const getPlayThroughLimits = (
-	t: { tid: number; playThroughPlan?: PlayThroughPlan } | "default",
+	t:
+		| {
+				tid: number;
+				playThroughPlan?: PlayThroughPlan;
+				recruiting?: { auto?: boolean };
+		  }
+		| "default",
 	playoffs: boolean,
 ): ReadonlyMap<number, number> | undefined => {
 	if (t === "default" || !t.playThroughPlan || !smartVanillaOn()) {
 		return;
 	}
-	if (!g.get("spectator") && g.get("userTids").includes(t.tid)) {
+	if (userRunsTeam(t)) {
 		return;
 	}
 	const plan = t.playThroughPlan;
@@ -194,6 +219,9 @@ export const processTeam = async (
 		playThroughPlan?: PlayThroughPlan;
 		depth?: unknown;
 		rotation?: TeamRotation;
+		// A school's (collegeLevel): whether its coach has handed it to the
+		// computer.
+		recruiting?: { auto?: boolean };
 	},
 	teamSeason: {
 		won: number;
@@ -204,6 +232,10 @@ export const processTeam = async (
 		did: number;
 	},
 	players: Player[],
+	// Whether it's a playoff game for this team: the playoffs phase, or at the
+	// college level, which runs on its own calendar beside the pros', a
+	// postseason game (a conference tournament's or a national one's).
+	playoffs: boolean = g.get("phase") === PHASE.PLAYOFFS,
 ) => {
 	if (!playerStats) {
 		playerStats = Object.fromEntries([
@@ -248,8 +280,6 @@ export const processTeam = async (
 			compositeRating[rating] = 0;
 		}
 	}
-
-	const playoffs = g.get("phase") === PHASE.PLAYOFFS;
 
 	const actualPlayThroughInjuries = getActualPlayThroughInjuries(teamInput);
 	// On the NBA calendar, the user's setting in days - the days the slider
@@ -363,7 +393,7 @@ export const processTeam = async (
 		};
 
 		// Reset ptModifier for AI teams. This should not be necessary since it should always be 1, but let's be safe.
-		if (!g.get("userTids").includes(t.id) || g.get("spectator")) {
+		if (!userRunsTeam(teamInput)) {
 			p2.ptModifier = 1;
 		}
 		const seasonStats: Record<string, number> = {};
@@ -481,7 +511,13 @@ export const processTeam = async (
  * @param {IDBTransaction} ot An IndexedDB transaction on players and teams.
  * @returns {Promise<Record<number, undefined | ReturnType<typeof processTeam>>>} Resolves to a record of team objects, ordered by tid.
  */
-const loadTeams = async (tids: number[], conditions: Conditions) => {
+const loadTeams = async (
+	tids: number[],
+	conditions: Conditions,
+	// For college games (schools' tids): whether each school's game is a
+	// postseason game (see processTeam).
+	playoffsOf?: (tid: number) => boolean,
+) => {
 	const teams: Record<
 		number,
 		undefined | Awaited<ReturnType<typeof processTeam>>
@@ -558,7 +594,12 @@ const loadTeams = async (tids: number[], conditions: Conditions) => {
 				throw new Error("Team season not found");
 			}
 
-			teams[tid] = await processTeam(t, teamSeason, players);
+			teams[tid] = await processTeam(
+				t,
+				teamSeason,
+				players,
+				playoffsOf?.(tid),
+			);
 		}
 	}
 

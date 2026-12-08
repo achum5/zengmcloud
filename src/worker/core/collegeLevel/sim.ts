@@ -1,32 +1,23 @@
 import { collegeNightsDated } from "./proDays.ts";
-import { DEFAULT_PLAY_THROUGH_INJURIES } from "../../../common/constants.ts";
 import {
 	COLLEGE_POSTSEASON_KINDS,
 	type CollegeGame,
 	type CollegeScheduleGame,
-	type School,
 	type SchoolSeason,
 	pollRanks,
 } from "../../../common/collegeTypes.ts";
-import type {
-	GameAttributesLeague,
-	Player,
-	TeamStats,
-} from "../../../common/types.ts";
+import type { Conditions, GameResults } from "../../../common/types.ts";
 import {
 	SCHOOL_TID_OFFSET,
 	collegeDayDate,
-	schoolTid,
 	sidOfTid,
 } from "../../../common/college.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
-import { GameSim, player } from "../index.ts";
+import { GameSim, team } from "../index.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
-import { processTeam } from "../game/loadTeams.ts";
+import loadTeams from "../game/loadTeams.ts";
 import { schoolSeasonNow } from "./read.ts";
-import { newSchoolStatsRow } from "./seasonRows.ts";
-import { addGameToTeamStatsRow } from "../game/addGameToTeamStatsRow.ts";
 import {
 	type CollegeGameToPlay,
 	type PlayedCollegeGame,
@@ -34,23 +25,15 @@ import {
 } from "./simGame.ts";
 import { playedAhead } from "./helper.ts";
 import { schoolGameMoney, schoolLevelLastThree } from "./budget.ts";
-import {
-	keepsSchoolSorted,
-	playingTimeOf,
-	rotationOf,
-	sortSchoolRoster,
-} from "./lineup.ts";
-import { getRosterOrderByPid } from "../team/rosterAutoSort.basketball.ts";
 import { collegeFeatsOf } from "./feats.ts";
 import { logFeat, notifySchoolNews, userSchoolTids } from "./events.ts";
-import { gameSimToBoxScore } from "../game/writeGameStats.ts";
-import {
-	addGameToStatsRow,
-	countDoubles,
-} from "../player/addGameToStatsRow.ts";
-import { collegeStatsRowFor } from "./stats.ts";
-import { collegeAdvStats } from "./advStats.ts";
-import { addCollegeHeadToHead } from "./headToHead.ts";
+import writeGameStats from "../game/writeGameStats.ts";
+import writePlayerStats from "../game/writePlayerStats.ts";
+import writeTeamStats from "../game/writeTeamStats.ts";
+import type { ResultsLeague } from "../game/resultsLeague.ts";
+import { advStats } from "../../util/advStats.ts";
+import { COLLEGE_RULES, withCollegeRules } from "./rules.ts";
+import { collegeBracketMatchup } from "./headToHead.ts";
 import { pickShotSpots } from "../../../common/shotSpots.ts";
 import { ratingsAtTipOff } from "../../util/courtRatings.ts";
 import { takeReplayLooks } from "../game/replayLooks.ts";
@@ -77,139 +60,8 @@ import type { RecapReel } from "../../../common/recapReel.ts";
 // sim can mistake a school for the user's pro team.
 export const SCHOOL_ID_OFFSET = SCHOOL_TID_OFFSET;
 
-export const COLLEGE_RULES: Partial<GameAttributesLeague> = {
-	numPeriods: 2,
-	quarterLength: 20,
-	foulsNeededToFoulOut: 5,
-	foulsUntilBonus: [7, 4, 2],
-	// About 3.3 points a game, as in D1 (1.5 gave 2).
-	homeCourtAdvantage: 2.5,
-	// Tuned to D1 averages (the October college build, then real 2025-26 D1
-	// team and player totals, 12-08): at college talent levels the pro sim
-	// fouls too little, blocks half as many shots and assists too many.
-	// Threes: a college shooter picks them like a pro who stands where he
-	// does among his peers (COLLEGE_THREE_TENDENCY_SHIFT, simGame.ts), then a
-	// little more often, for the D1 mix (about 40% of shots from three, the
-	// pro sim about 33%). 3.5 here alone pinned every decent shooter at 100%
-	// threes; nobody can reach 100% at up to 1.49.
-	threePointTendencyFactor: 1.3,
-	foulRateFactor: 1.7,
-	// Free throws as the pros shoot them, with a floor for weak shooters
-	// (COLLEGE_TUNING.ftFloor, simGame.ts). 1.75 here put every man rated
-	// 48+ at the 95% cap (Alex 12-08: a 53 FT shooting 97%).
-	ftAccuracyFactor: 1,
-	orbFactor: 1.1,
-	pace: 88,
-	// The pro league's own tweaks never carry over.
-	twoPointAccuracyFactor: 1.01,
-	threePointAccuracyFactor: 1.025,
-	turnoverFactor: 0.97,
-	stealFactor: 1.1,
-	blockFactor: 1.9,
-	assistFactor: 0.88,
-	threePointers: true,
-	numPlayersOnCourt: 5,
-	elam: false,
-	elamASG: false,
-};
-
-export const withCollegeRules = <T>(run: () => T): T => {
-	const saved = new Map<string, unknown>();
-	for (const key of Object.keys(
-		COLLEGE_RULES,
-	) as (keyof GameAttributesLeague)[]) {
-		saved.set(key, g.getRaw(key));
-		g.setWithoutSavingToDB(key, COLLEGE_RULES[key] as any);
-	}
-	try {
-		return run();
-	} finally {
-		for (const [key, value] of saved) {
-			g.setWithoutSavingToDB(key as keyof GameAttributesLeague, value as any);
-		}
-	}
-};
-
-const loadSchool = async (
-	sid: number,
-	players: Player[],
-	ss: SchoolSeason | undefined,
-) => {
-	// Sorted by BBGM's rule before every game unless its coach set the
-	// lineup himself (as a CPU team is, team/checkRosterSizes.ts); the sim
-	// starts the first five by rosterOrder and leans on the top of the
-	// roster. (These are the cached players: the sort saves what changed.)
-	const school = await idb.cache.schools.get(sid);
-	await sortSchoolRoster(school);
-	return processSchool(sid, school, players, ss);
-};
-
-// A school as its next game will see it, written nowhere: the sort its
-// roster gets before the game done on copies (as team/rosterAtTipoff.ts does
-// for a pro team), for the sportsbook's game props (sportsbook/
-// simGameOutcomes.ts).
-export const loadSchoolAtTipoff = async (sid: number) => {
-	const tid = schoolTid(sid);
-	const school = await idb.cache.schools.get(sid);
-	let players = await idb.cache.players.indexGetAll("playersByTid", tid);
-	if (keepsSchoolSorted(school) && players.length > 0) {
-		const rows = await player.formatAll(players, {
-			attrs: ["pid", "valueNoPot", "valueNoPotFuzz"],
-			ratings: ["pos"],
-			season: g.get("season"),
-			showNoStats: true,
-			showRookies: true,
-		});
-		const order = getRosterOrderByPid(rows, tid, true);
-		players = players.map((p) => {
-			const rosterOrder = order.get(p.pid);
-			return rosterOrder === undefined || rosterOrder === p.rosterOrder
-				? p
-				: { ...p, rosterOrder };
-		});
-	}
-	return processSchool(
-		sid,
-		school,
-		players,
-		await schoolSeasonNow(sid, g.get("season")),
-	);
-};
-
-const processSchool = async (
-	sid: number,
-	school: School | undefined,
-	players: Player[],
-	ss: SchoolSeason | undefined,
-) => {
-	const sorted = [...players];
-	const t = await processTeam(
-		{
-			tid: SCHOOL_ID_OFFSET + sid,
-			playThroughInjuries: DEFAULT_PLAY_THROUGH_INJURIES,
-			// Its coach's plan, when the league runs rotation plans (GameSim
-			// follows one only then, as for a pro team).
-			rotation: rotationOf(school),
-		},
-		{
-			won: ss?.won ?? 0,
-			lost: ss?.lost ?? 0,
-			tied: 0,
-			otl: 0,
-			cid: ss?.cid ?? 0,
-			did: ss?.cid ?? 0,
-		},
-		sorted,
-	);
-	// (processTeam sets every non-user team's playing time back to 1: its
-	// coach's settings, while he runs it.)
-	const byPid = new Map(players.map((p) => [p.pid, p]));
-	for (const p of t.player) {
-		const p0 = byPid.get(p.id);
-		p.ptModifier = p0 ? playingTimeOf(school, p0) : 1;
-	}
-	return t;
-};
+// The college game's rules (rules.ts), kept importable from here.
+export { COLLEGE_RULES, withCollegeRules };
 
 const schoolsIn = (games: CollegeScheduleGame[]) => {
 	const sids = new Set<number>();
@@ -218,35 +70,6 @@ const schoolsIn = (games: CollegeScheduleGame[]) => {
 		sids.add(sidOfTid(game.awayTid));
 	}
 	return sids;
-};
-
-const rostersOf = async (sids: Set<number>) => {
-	// Each school's roster: its players by its tid, as a pro team's.
-	const rosters = new Map<number, Player[]>();
-	for (const sid of sids) {
-		rosters.set(
-			sid,
-			await idb.cache.players.indexGetAll("playersByTid", schoolTid(sid)),
-		);
-	}
-	return rosters;
-};
-
-// A school's team stats row this season (made the first time it plays, as
-// a pro team's is).
-const schoolStatsRowFor = async (
-	sid: number,
-	season: number,
-	playoffs: boolean,
-): Promise<TeamStats> => {
-	const row = await idb.cache.teamStats.indexGet("teamStatsByPlayoffsTid", [
-		playoffs,
-		schoolTid(sid),
-	]);
-	if (row && row.season === season) {
-		return row;
-	}
-	return newSchoolStatsRow(sid, season, playoffs);
 };
 
 export const schoolSeasonsOf = async (sids: Set<number>) => {
@@ -261,23 +84,32 @@ export const schoolSeasonsOf = async (sids: Set<number>) => {
 	return schoolSeasons;
 };
 
-// The schools in these games as GameSim takes them, by sid.
-export const loadSchools = async (
-	games: CollegeScheduleGame[],
-	rosters?: Map<number, Player[]>,
-	schoolSeasons?: Map<number, SchoolSeason>,
-) => {
-	const sids = schoolsIn(games);
-	rosters ??= await rostersOf(sids);
-	schoolSeasons ??= await schoolSeasonsOf(sids);
-	const loaded = new Map<number, unknown>();
-	for (const sid of sids) {
-		loaded.set(
-			sid,
-			await loadSchool(sid, rosters.get(sid) ?? [], schoolSeasons.get(sid)),
-		);
+// The schools in these games as GameSim takes them, by sid, made as BBGM
+// makes the teams for a day's games (game/play.ts): its roster check first
+// (team/checkRosterSizes.ts: within the limits, and sorted - a coached
+// school's only if he keeps it sorted, and a computer school's not in its
+// postseason, as BBGM leaves a CPU team's alone in the playoffs), then
+// game/loadTeams.ts, each school's game a playoff game if it's a postseason
+// one.
+export const loadSchools = async (games: CollegeScheduleGame[]) => {
+	const postseason = new Map<number, boolean>();
+	for (const game of games) {
+		const playoffs = COLLEGE_POSTSEASON_KINDS.has(game.kind);
+		postseason.set(game.homeTid, playoffs);
+		postseason.set(game.awayTid, playoffs);
 	}
-	return loaded;
+	const tids = [...postseason.keys()];
+	await team.checkRosterSizes("user", tids);
+	await team.checkRosterSizes(
+		"other",
+		tids.filter((tid) => !postseason.get(tid)),
+	);
+	const teams = await loadTeams(tids, {} as Conditions, (tid) =>
+		postseason.get(tid)!,
+	);
+	return new Map<number, unknown>(
+		tids.map((tid) => [sidOfTid(tid), teams[tid]]),
+	);
 };
 
 export const toPlay = (
@@ -332,6 +164,159 @@ export const gameDetail = (
 	return detail;
 };
 
+// What a game's box score step leaves for after its save: its site, its
+// statistical feats, whether Auto-Save Replays keeps it.
+type NightGame = {
+	site: Awaited<ReturnType<typeof siteOfGame>>;
+	feats: ReturnType<typeof collegeFeatsOf>;
+	keepReplay: boolean;
+};
+
+// THE COLLEGE LEAGUE, as BBGM's writers save its games (game/
+// resultsLeague.ts): a game's kind makes it a postseason (playoff) game or a
+// conference game, a record counts every game (as real college records do),
+// its user's teams are the schools coached or followed here, a school's
+// money and health spending are its own (budget.ts), its injuries stay out
+// of the news log (Alex 12-08: college headlines are feats and awards), its
+// feats are its own (feats.ts), and its tournaments are its own brackets.
+const collegeLeague = (
+	byGid: Map<number, CollegeScheduleGame>,
+	nights: Map<number, NightGame>,
+	{
+		season,
+		live,
+		cut,
+		replayRules,
+		withReplay,
+		fenceDay,
+	}: {
+		season: number;
+		live: number | undefined;
+		cut: Map<number, RecapReel>;
+		replayRules: ReturnType<typeof collegeReplayRules>;
+		withReplay: Set<number>;
+		fenceDay: number | undefined;
+	},
+): ResultsLeague => {
+	const gameOf = (result: GameResults) => byGid.get(result.gid)!;
+	const sites = new Map<number, ReturnType<typeof siteOfGame>>();
+	const siteOf = (game: CollegeScheduleGame) => {
+		let site = sites.get(game.gid);
+		if (!site) {
+			site = siteOfGame(game);
+			sites.set(game.gid, site);
+		}
+		return site;
+	};
+	const healthLevels = new Map<number, number>();
+	// Each side's Top 25 rank going in (the latest poll's).
+	const ranks = pollRanks(g.get("schoolPolls"), season);
+
+	return {
+		playoffs: (result) => COLLEGE_POSTSEASON_KINDS.has(gameOf(result).kind),
+		playoffsInRecord: true,
+		confGame: (result) => gameOf(result).kind === "conf",
+		userTids: userSchoolTids(),
+		healthLevel: async (tid) => {
+			let level = healthLevels.get(tid);
+			if (level === undefined) {
+				const s = await idb.cache.schools.get(sidOfTid(tid));
+				level = s ? await schoolLevelLastThree(s, "health") : DEFAULT_LEVEL;
+				healthLevels.set(tid, level);
+			}
+			return level;
+		},
+		injuryNews: false,
+		feats: false,
+		statsInValue: false,
+		clutchPlayNews: false,
+		money: async ({ result, t1, teamSeason }) => {
+			const game = gameOf(result);
+			const school = await idb.cache.schools.get(sidOfTid(result.team[t1].id));
+			const gate = school
+				? await schoolGameMoney(
+						school,
+						teamSeason as unknown as SchoolSeason,
+						game,
+						t1 === 0,
+					)
+				: undefined;
+			// (A game on a neutral floor: its site's crowd - sites.ts.)
+			return gate ?? (await siteOf(game))?.crowd?.att ?? 0;
+		},
+		bracketMatchup: (game) => collegeBracketMatchup(game as CollegeGame),
+		boxScore: async (game, result) => {
+			const scheduled = gameOf(result);
+			const collegeGame = game as CollegeGame;
+			collegeGame.kind = scheduled.kind;
+			collegeGame.day = scheduled.day;
+			if (fenceDay !== undefined) {
+				collegeGame.fenceDay = fenceDay;
+			}
+			const site = await siteOf(scheduled);
+			if (site) {
+				collegeGame.site = site;
+			}
+			collegeGame.numPeriods = COLLEGE_RULES.numPeriods;
+			// (Its date when the pros are on the real calendar: otherwise it
+			// shows as the pro day it's played with - proDays.ts.)
+			if (collegeNightsDated(season)) {
+				collegeGame.date = collegeDayDate(season, scheduled.day);
+			}
+			// Each side's Top 25 rank going in and conference record after
+			// it, kept on the game: the box score, game logs and schedules
+			// show them as they were (common/collegeTypes.ts pollRanks).
+			for (const t of collegeGame.teams) {
+				const ss = await schoolSeasonNow(sidOfTid(t.tid), season);
+				if (ss) {
+					t.wonConf = ss.wonConf;
+					t.lostConf = ss.lostConf;
+				}
+				const rank = ranks.get(sidOfTid(t.tid));
+				if (rank !== undefined) {
+					t.rank = rank;
+				}
+			}
+			// Every line goes into the feats, slim box score or not.
+			const feats = collegeFeatsOf(collegeGame);
+			// Auto-Save Replays' (replays.ts): its box score whole, as the
+			// watched game's.
+			const keepReplay =
+				scheduled.gid !== live &&
+				withReplay.has(scheduled.gid) &&
+				collegeReplayKept(replayRules, scheduled, {
+					feats: feats.length,
+					clutchPlays: result.clutchPlays.length,
+				});
+			// (Every line for the recap video's: its cards and court show
+			// them.)
+			const detail =
+				scheduled.gid === live || cut.has(scheduled.gid)
+					? "full"
+					: gameDetail(scheduled);
+			if (detail === "slim" && !keepReplay) {
+				for (const t of collegeGame.teams) {
+					t.players = [];
+				}
+				for (const key of [
+					"shifts",
+					"shiftSecs",
+					"onFloor",
+					"stints",
+					"scoring",
+					"scorers",
+					"periodEnds",
+					"flow",
+					"clutchPlays",
+				] as const) {
+					delete collegeGame[key];
+				}
+			}
+			nights.set(scheduled.gid, { site, feats, keepReplay });
+		},
+	};
+};
+
 // Plays these college games (all on one college day, each school once) and
 // saves everything: box scores, school records, player stat lines,
 // injuries. `live`: the game among them being watched (live.ts), played
@@ -343,6 +328,9 @@ export const simCollegeGames = async (
 	schedule: CollegeScheduleGame[],
 	live?: number,
 	reels?: ReadonlySet<number>,
+	// A shared league's sim-day fence slice these games were claimed in
+	// (CollegeGame.fenceDay).
+	fenceDay?: number,
 ): Promise<unknown[] | undefined> => {
 	if (schedule.length === 0) {
 		return;
@@ -350,7 +338,6 @@ export const simCollegeGames = async (
 	const season = g.get("season");
 
 	const playing = schoolsIn(schedule);
-	const rosters = await rostersOf(playing);
 	const schoolSeasons = await schoolSeasonsOf(playing);
 
 	// The games Auto-Save Replays keeps (replays.ts), played with every
@@ -379,7 +366,7 @@ export const simCollegeGames = async (
 	}
 	const toPlayHere = schedule.filter((game) => !played.has(game.gid));
 	if (toPlayHere.length > 0) {
-		const loaded = await loadSchools(toPlayHere, rosters, schoolSeasons);
+		const loaded = await loadSchools(toPlayHere);
 		const injuryRate = g.get("injuryRate");
 		withCollegeRules(() => {
 			for (const game of toPlayHere) {
@@ -445,259 +432,36 @@ export const simCollegeGames = async (
 		}
 	}
 
-	const playersByPid = new Map<number, Player>();
-	for (const list of rosters.values()) {
-		for (const p of list) {
-			playersByPid.set(p.pid, p);
-		}
-	}
-	const touched = new Set<Player>();
+	// THE NIGHT'S RESULTS, SAVED BY BBGM'S WRITERS as a pro day's are
+	// (play.ts cbSaveResults), for the college league (collegeLeague above):
+	// each line into its stats row, injuries with their history and, for a
+	// long one, the ratings it costs, the schools' records, team stats and
+	// money, the box scores and head-to-heads.
+	const byGid = new Map(schedule.map((game) => [game.gid, game]));
+	const results = schedule.map((game) => played.get(game.gid)!);
+	const nights = new Map<number, NightGame>();
+	const league = collegeLeague(byGid, nights, {
+		season,
+		live,
+		cut,
+		replayRules,
+		withReplay,
+		fenceDay,
+	});
+	// (Before the box scores, so each line's injury is in it.)
+	const { injuryTexts, pidsInjuredOneGameOrLess, stopPlay } =
+		await writePlayerStats(results, {}, league);
+	for (const result of results) {
+		const att = await writeTeamStats(result, league);
+		await writeGameStats(result, att, {}, league);
+		await idb.cache.schedule.delete(result.gid);
 
-	// Health levels (budget.ts), looked up for the schools someone got hurt
-	// at.
-	const healthLevels = new Map<number, number>();
-	const healthLevelOf = async (sid: number) => {
-		let level = healthLevels.get(sid);
-		if (level === undefined) {
-			const s = await idb.cache.schools.get(sid);
-			level = s ? await schoolLevelLastThree(s, "health") : DEFAULT_LEVEL;
-			healthLevels.set(sid, level);
-		}
-		return level;
-	};
-
-	// Your school's injured and healed, as a pro team's (game/play.ts).
-	const mine = userSchoolTids();
-	const injuryTexts: string[] = [];
-	const healedTexts: string[] = [];
-	const playerLink = (pp: {
-		pid: number;
-		firstName: string;
-		lastName: string;
-	}) =>
-		`<a href="${helpers.leagueUrl(["player", pp.pid])}">${pp.firstName} ${pp.lastName}</a>`;
-
-	for (const game of schedule) {
-		const result = played.get(game.gid)!;
-		// (Every line for the recap video's: its cards and court show them.)
-		const detail =
-			game.gid === live || cut.has(game.gid) ? "full" : gameDetail(game);
-		const [home, away] = result.team;
-
-		// Injuries and stat lines.
-		for (const t of result.team) {
-			const sid = t.id - SCHOOL_ID_OFFSET;
-			for (const p of t.player) {
-				const pp = playersByPid.get(p.id);
-				if (!pp) {
-					continue;
-				}
-				if (p.newInjury) {
-					// The sim only says he got hurt; how badly is drawn here, as
-					// for a pro (writePlayerStats), by his school's health level.
-					// A new injury on top of an old one keeps the longer. The box
-					// score shows it as a pro's does.
-					const injury = player.injury(await healthLevelOf(sid));
-					p.injury = {
-						type: injury.type,
-						gamesRemaining: injury.gamesRemaining,
-						newThisGame: true,
-					};
-					if (injury.gamesRemaining > pp.injury.gamesRemaining) {
-						pp.injury = injury;
-					}
-					if (mine.has(t.id) && injury.gamesRemaining > 0) {
-						injuryTexts.push(
-							`${pp.ratings.at(-1)?.pos ?? ""} ${playerLink(pp)} - ${injury.type}, ${injury.gamesRemaining} ${injury.gamesRemaining === 1 ? "game" : "games"}`,
-						);
-					}
-					touched.add(pp);
-				} else if (pp.injury.gamesRemaining > 0) {
-					pp.injury.gamesRemaining -= 1;
-					if (pp.injury.gamesRemaining <= 0) {
-						pp.injury = { type: "Healthy", gamesRemaining: 0 };
-						if (mine.has(t.id)) {
-							healedTexts.push(
-								`${pp.ratings.at(-1)?.pos ?? ""} ${playerLink(pp)}`,
-							);
-						}
-					}
-					touched.add(pp);
-				}
-				// His line, into his own stats as a pro's goes (the pro
-				// writer's math): his school's row, the postseason's apart.
-				countDoubles(p, t);
-				addGameToStatsRow(
-					collegeStatsRowFor(
-						pp,
-						season,
-						t.id,
-						COLLEGE_POSTSEASON_KINDS.has(game.kind),
-					),
-					p,
-					t,
-					game.gid,
-				);
-				touched.add(pp);
-			}
-		}
-
-		// The two schools' records. (A game on a neutral floor: its site's
-		// crowd - sites.ts.)
-		const site = await siteOfGame(game);
-		let att = site?.crowd?.att ?? 0;
-		const records: {
-			won: number;
-			lost: number;
-			wonConf?: number;
-			lostConf?: number;
-		}[] = [];
-		for (const [t, other, isHome] of [
-			[home, away, true],
-			[away, home, false],
-		] as const) {
-			const sid = t.id - SCHOOL_ID_OFFSET;
-			const ss = schoolSeasons.get(sid);
-			if (!ss) {
-				records.push({ won: t.won, lost: t.lost });
-				continue;
-			}
-			const pts = t.stat.pts;
-			const oppPts = other.stat.pts;
-			const won = pts > oppPts;
-			// The school's team stats, as a pro team's (writeTeamStats.ts):
-			// the postseason's in the playoffs row.
-			const statsRow = await schoolStatsRowFor(
-				sid,
-				season,
-				COLLEGE_POSTSEASON_KINDS.has(game.kind),
-			);
-			addGameToTeamStatsRow(statsRow, t.stat, other.stat);
-			await idb.cache.teamStats.put(statsRow);
-			if (won) {
-				ss.won += 1;
-				ss.streak = ss.streak > 0 ? ss.streak + 1 : 1;
-			} else {
-				ss.lost += 1;
-				ss.streak = ss.streak < 0 ? ss.streak - 1 : -1;
-			}
-			if (ss.lastTen.length === 10) {
-				ss.lastTen.pop();
-			}
-			ss.lastTen.unshift(won ? 1 : 0);
-			if (game.kind === "conf") {
-				if (won) {
-					ss.wonConf += 1;
-				} else {
-					ss.lostConf += 1;
-				}
-			}
-			if (!game.neutralSite) {
-				if (isHome) {
-					if (won) {
-						ss.wonHome += 1;
-					} else {
-						ss.lostHome += 1;
-					}
-				} else if (won) {
-					ss.wonAway += 1;
-				} else {
-					ss.lostAway += 1;
-				}
-			}
-			records.push({
-				won: ss.won,
-				lost: ss.lost,
-				wonConf: ss.wonConf,
-				lostConf: ss.lostConf,
-			});
-			// The game's money (budget.ts), and the crowd at a home game.
-			const school = await idb.cache.schools.get(sid);
-			if (school) {
-				const gateAtt = await schoolGameMoney(school, ss, game, isHome);
-				if (gateAtt !== undefined) {
-					att = gateAtt;
-				}
-			}
-			await idb.cache.teamSeasons.put(ss as any);
-		}
-
-		// The box score, written as a pro game's (writeGameStats.ts).
-		const { gameStats } = await gameSimToBoxScore(result as any, att);
-		const collegeGame = gameStats as CollegeGame;
-		collegeGame.kind = game.kind;
-		collegeGame.day = game.day;
-		if (site) {
-			collegeGame.site = site;
-		}
-		collegeGame.numPeriods = COLLEGE_RULES.numPeriods;
-		// (Its date when the pros are on the real calendar: otherwise it
-		// shows as the pro day it's played with - proDays.ts.)
-		if (collegeNightsDated(season)) {
-			collegeGame.date = collegeDayDate(season, game.day);
-		}
-		// The pro writer goes by the pro phase: a college game is a playoff
-		// game by its own kind, and each side shows its record after it.
-		delete collegeGame.numGamesToWinSeries;
-		if (COLLEGE_POSTSEASON_KINDS.has(game.kind)) {
-			collegeGame.playoffs = true;
-		} else {
-			delete collegeGame.playoffs;
-		}
-		// Each side's Top 25 rank going in (the latest poll's) and conference
-		// record after it, kept on the game: the box score, game logs and
-		// schedules show them as they were (common/collegeTypes.ts pollRanks).
-		const ranks = pollRanks(g.get("schoolPolls"), season);
-		for (const [i, t] of collegeGame.teams.entries()) {
-			delete t.playoffs;
-			t.won = records[i]!.won;
-			t.lost = records[i]!.lost;
-			if (records[i]!.wonConf !== undefined) {
-				t.wonConf = records[i]!.wonConf;
-				t.lostConf = records[i]!.lostConf;
-			}
-			const rank = ranks.get(sidOfTid(t.tid));
-			if (rank !== undefined) {
-				t.rank = rank;
-			}
-		}
-		// Every line goes into the feats, slim box score or not.
-		const feats = collegeFeatsOf(collegeGame);
-		// Auto-Save Replays' (replays.ts): its box score whole, as the
-		// watched game's.
-		const keepReplay =
-			result !== liveResult &&
-			withReplay.has(game.gid) &&
-			collegeReplayKept(replayRules, game, {
-				feats: feats.length,
-				clutchPlays: result.clutchPlays.length,
-			});
-		if (detail === "slim" && !keepReplay) {
-			for (const t of collegeGame.teams) {
-				t.players = [];
-			}
-			for (const key of [
-				"shifts",
-				"shiftSecs",
-				"onFloor",
-				"stints",
-				"scoring",
-				"scorers",
-				"periodEnds",
-				"flow",
-				"clutchPlays",
-			] as const) {
-				delete collegeGame[key];
-			}
-		}
-
-		await idb.cache.games.put(collegeGame);
-		await idb.cache.schedule.delete(game.gid);
+		const night = nights.get(result.gid)!;
 		// The watched game's replay, stamped live, and Auto-Save Replays'
 		// (play.ts saveReplay).
 		if (
 			result.playByPlay !== undefined &&
-			(result === liveResult || keepReplay)
+			(result === liveResult || night.keepReplay)
 		) {
 			const tipOff = tipOffs.get(result.gid);
 			try {
@@ -708,7 +472,7 @@ export const simCollegeGames = async (
 					looks: await takeReplayLooks(
 						result.team.map((t) => t.id),
 						result.team.flatMap((t) => t.player.map((p) => p.id)),
-						site,
+						night.site,
 					),
 					...(result === liveResult ? { liveAt: Date.now() } : {}),
 					...(tipOff ? { ratings: tipOff } : {}),
@@ -717,34 +481,54 @@ export const simCollegeGames = async (
 				console.error("Failed to save game play-by-play", error);
 			}
 		}
-		// The two schools' head-to-head, as a pro game's.
-		await addCollegeHeadToHead(collegeGame);
 
 		// Statistical feats (feats.ts).
-		for (const feat of feats) {
+		for (const feat of night.feats) {
 			await idb.cache.collegeFeats.add(feat);
 			await logFeat(feat);
 		}
 	}
 
-	// Their advanced stats (PER and the rest), as a pro's after his games:
-	// worked out over everyone playing this season, written for them.
-	// (Tonight's players as changed here, everyone else as cached.)
-	const touchedByPid = new Map([...touched].map((p) => [p.pid, p]));
-	await collegeAdvStats(
-		season,
-		(
-			await idb.cache.players.indexGetAll("playersByTid", [
-				SCHOOL_TID_OFFSET,
-				Infinity,
-			])
-		).map((p) => touchedByPid.get(p.pid) ?? p),
-		new Set(touchedByPid.keys()),
-	);
-
-	for (const p of touched) {
-		await idb.cache.players.put(p);
+	// THE END OF THE NIGHT for the schools that played, as a pro team's
+	// (play.ts countDownDay): each one's injuries a game closer to healed,
+	// tonight's new ones too. (A school's night is its game: injuries count
+	// down by the games it plays.)
+	const mine = userSchoolTids();
+	const healedTexts: string[] = [];
+	const playedPids = new Set<number>();
+	for (const result of results) {
+		for (const t of result.team) {
+			for (const { id } of t.player) {
+				playedPids.add(id);
+				const p = await idb.cache.players.get(id);
+				if (!p) {
+					continue;
+				}
+				let changed = false;
+				if (p.injury.gamesRemaining > 0) {
+					p.injury.gamesRemaining -= 1;
+					changed = true;
+				}
+				if (p.injury.type !== "Healthy" && p.injury.gamesRemaining <= 0) {
+					p.injury = { type: "Healthy", gamesRemaining: 0 };
+					changed = true;
+					if (mine.has(t.id) && !pidsInjuredOneGameOrLess.has(p.pid)) {
+						healedTexts.push(
+							`${p.ratings.at(-1)?.pos ?? ""} <a href="${helpers.leagueUrl(["player", p.pid])}">${p.firstName} ${p.lastName}</a>`,
+						);
+					}
+				}
+				if (changed) {
+					await idb.cache.players.put(p);
+				}
+			}
+		}
 	}
+
+	// Their advanced stats (PER and the rest), as a pro's after his games
+	// (BBGM's advStats): worked out over everyone playing this season,
+	// written for tonight's players.
+	await advStats({ college: true, onlyPids: playedPids });
 
 	// The recap video's games, their box scores saved. Best-effort, as a pro
 	// night's are (play.ts).
@@ -761,8 +545,10 @@ export const simCollegeGames = async (
 		console.error("Failed to save recap plays", error);
 	}
 
+	// Your school's injured and healed pop up, as a pro team's (play.ts),
+	// on the college side; never in the news log (Alex 12-08).
 	if (injuryTexts.length > 0) {
-		notifySchoolNews(injuryTexts.join("<br>"), "injuredList");
+		notifySchoolNews(injuryTexts.join("<br>"), "injuredList", stopPlay);
 	}
 	if (healedTexts.length > 0) {
 		notifySchoolNews(healedTexts.join("<br>"), "healedList");

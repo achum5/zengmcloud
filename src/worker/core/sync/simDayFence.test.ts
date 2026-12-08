@@ -204,6 +204,21 @@ describe("revalidateQueuedSingleGame", () => {
 		);
 	});
 
+	test("a college game is fenced on the pro day it was claimed on", () => {
+		const collegeGid = 2026 * 100000 + 5;
+		const entry = gameEntry("actions.simGame", []);
+		entry.changeset.changes.push({
+			store: "games" as any,
+			id: collegeGid,
+			type: "put",
+			value: { gid: collegeGid, day: 40, fenceDay: 12 } as any,
+		});
+		assert.deepEqual(fencedGamesIn(entry), { day: 12, gids: [collegeGid] });
+		// Played with no slice of its own (a day's): not one.
+		(entry.changeset.changes[0]!.value as any).fenceDay = undefined;
+		assert.isUndefined(fencedGamesIn(entry));
+	});
+
 	test("a first attempt is never re-validated", async () => {
 		const t = makeTransport();
 		setupSimDayFence(t.transport as any);

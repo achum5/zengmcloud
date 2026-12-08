@@ -27,10 +27,7 @@ import {
 	proRatingsFrom,
 } from "../../common/coarsenRating.ts";
 import { player } from "../core/index.ts";
-import { schoolTid, isCollegeTid } from "../../common/college.ts";
-import { COLLEGE_BOX_STATS } from "../../common/collegeTypes.ts";
-import { getPlayerCollegeStats } from "../core/collegeLevel/read.ts";
-import { processPlayerStats } from "../util/processPlayerStats.ts";
+import { isCollegeTid } from "../../common/college.ts";
 
 // A player's college stat lines ("college", "k" in the URL) on a pro league
 // running its college level, beside the pro ones.
@@ -360,36 +357,10 @@ const getStatsByPositions = (positions: string[]) => {
 	return Array.from(sportSpecific);
 };
 
-// His college line, one season's or his college career's, in the shape of a
-// pro stats row (per game, the school as its team).
-export const collegeLine = async (pid: number, season: number | "career") => {
-	const rows = (await getPlayerCollegeStats(pid)).filter(
-		(row) => season === "career" || row.season === season,
-	);
-	const totals: Record<string, number> = { gp: 0, ba: 0 };
-	let perMin = 0;
-	for (const row of rows) {
-		const line = row;
-		totals.gp! += line.gp;
-		for (const key of COLLEGE_BOX_STATS) {
-			totals[key] = (totals[key] ?? 0) + line[key];
-		}
-		perMin += (line.per ?? 0) * line.min;
-	}
-	const last = rows.at(-1);
-	return {
-		...processPlayerStats(
-			totals as any,
-			getStatsByPositions(["G"]).filter((stat) => stat !== "per"),
-			"perGame",
-		),
-		per: totals.min ? perMin / totals.min : 0,
-		tid: last ? schoolTid(last.sid) : PLAYER.COLLEGE,
-	};
-};
-
 // Returns a single ratings row and a single stats row, for either one season or career totals (with peak ratings)
-const getPlayer = async (
+// ("college": his college lines, formatted as pro ones are, the level
+// player.format reads.)
+export const getPlayer = async (
 	pRaw: Player,
 	season: number | "career",
 	playoffsInput: CompareSeasonType,
@@ -426,6 +397,7 @@ const getPlayer = async (
 		// (A game still being played live on somebody's screen isn't in these
 		// yet.)
 		liveShown: await getLiveShown(),
+		level: college ? "college" : "pro",
 	} as const;
 
 	if (season === "career") {
@@ -443,9 +415,8 @@ const getPlayer = async (
 			...rest
 		} = p;
 
-		const stats = college
-			? await collegeLine(p.pid, "career")
-			: playoffs === "playoffs"
+		const stats =
+			playoffs === "playoffs"
 				? careerStatsPlayoffs
 				: playoffs === "combined"
 					? careerStatsCombined
@@ -482,7 +453,6 @@ const getPlayer = async (
 
 	return {
 		...p,
-		...(college ? { stats: await collegeLine(p.pid, season) } : {}),
 		awards: p.awards.filter((award) => award.season === season),
 		colors: teamInfo?.colors,
 		jersey: teamInfo?.jersey,

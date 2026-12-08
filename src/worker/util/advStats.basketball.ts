@@ -6,6 +6,7 @@ import { groupByUnique, last } from "../../common/utils.ts";
 import helpers from "./helpers.ts";
 import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
 import { team } from "../core/index.ts";
+import { withCollegeRules } from "../core/collegeLevel/rules.ts";
 
 type Team = TeamFiltered<
 	["tid"],
@@ -852,8 +853,29 @@ export const computeAdvStats = (
 	};
 };
 
-const advStats = async () => {
-	const playoffs = PHASE.PLAYOFFS === g.get("phase");
+const advStats = async ({
+	college = false,
+	onlyPids,
+}: {
+	// The college level's players against the schools (collegeLevel/), under
+	// the college game's rules. A school's postseason runs while the pros are
+	// in their regular season, so both of its seasons are done each time.
+	college?: boolean;
+	// Only these players' rows written (advStatsSave).
+	onlyPids?: Set<number>;
+} = {}) => {
+	for (const playoffs of college
+		? [false, true]
+		: [PHASE.PLAYOFFS === g.get("phase")]) {
+		await advStatsSeasonType(playoffs, college, onlyPids);
+	}
+};
+
+const advStatsSeasonType = async (
+	playoffs: boolean,
+	college: boolean,
+	onlyPids: Set<number> | undefined,
+) => {
 
 	// Total player stats (not per game averages)
 	// For PER: pos, min, tp, ast, fg, ft, tov, fga, fta, trb, orb, stl, blk, pf
@@ -867,7 +889,10 @@ const advStats = async () => {
 	// For DRtg: min, pf, blk, stl, drb
 	// For Ortg: min, tp, ast, fg, pts, ft, fga, fta, orb
 
-	const { players, playersRaw } = await getPlayers(playoffs);
+	const { players, playersRaw, rows } = await getPlayers(playoffs, college);
+	if (college && players.length === 0) {
+		return;
+	}
 
 	const teams = await team.getFormattedAll({
 		attrs: ["tid"],
@@ -878,13 +903,16 @@ const advStats = async () => {
 		statType: "totals",
 		addDummySeason: true,
 		active: true,
+		college,
 	});
 
-	const updatedStats = computeAdvStats(players, teams);
+	const updatedStats = college
+		? withCollegeRules(() => computeAdvStats(players, teams))
+		: computeAdvStats(players, teams);
 	if (!updatedStats) {
 		return;
 	}
-	await advStatsSave(players, playersRaw, updatedStats);
+	await advStatsSave(players, playersRaw, updatedStats, { onlyPids, rows });
 };
 
 export default advStats;

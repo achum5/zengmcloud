@@ -19,43 +19,10 @@ import { newStatsRow } from "../player/newStatsRow.ts";
 
 // COLLEGE STAT LINES ARE PRO STATS ROWS on the player (p.stats), as BBGM
 // saves a pro's: one per school, season and season type (the postseason in
-// a playoffs row), tid = the school's (schoolTid). collegeLevel/sim.ts adds
-// each game with the pro writer's math (player/addGameToStatsRow.ts). Pro
+// a playoffs row), tid = the school's (schoolTid), written by the pro writer
+// (game/writePlayerStats.ts, from collegeLevel/sim.ts). Pro
 // code reads the pro rows (common/college.ts proStatsRows, player.format's
 // level), the college pages the school rows.
-
-// His row for this school, season and season type, added (as the pro
-// writer's addStatsRow adds one) if it isn't his latest yet.
-export const collegeStatsRowFor = (
-	p: PlayerWithoutKey,
-	season: number,
-	tid: number,
-	playoffs: boolean,
-): PlayerStats => {
-	const latest = p.stats.at(-1);
-	if (
-		latest &&
-		latest.tid === tid &&
-		latest.playoffs === playoffs &&
-		latest.season === season
-	) {
-		return latest;
-	}
-	const row = newStatsRow(season, tid, playoffs) as PlayerStats;
-	const prev = p.stats.findLast((ps) => !ps.playoffs);
-	if (prev && prev.tid === tid) {
-		if (prev.season === season) {
-			row.yearsWithTeam = prev.yearsWithTeam;
-		} else if (prev.season === season - 1) {
-			row.yearsWithTeam = prev.yearsWithTeam + 1;
-		}
-	}
-	if (!p.statsTids.includes(tid)) {
-		p.statsTids.push(tid);
-	}
-	p.stats.push(row);
-	return row;
-};
 
 // A season's college line as the college-only pages read it: regular
 // season and postseason rows added up (a college stat line counts every

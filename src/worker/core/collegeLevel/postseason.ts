@@ -13,7 +13,17 @@ import type {
 	PlayoffSeriesTeam,
 } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
-import { g } from "../../util/index.ts";
+import { g, helpers } from "../../util/index.ts";
+import {
+	addGameToSeries,
+	getNextRoundMatchups,
+	getPlayInWinnerLoser,
+	placePlayInWinner,
+	seriesIsNotOver,
+	seriesWinner,
+	setNextRound,
+} from "../season/playoffBracket.ts";
+import { chunk } from "../../../common/utils.ts";
 import {
 	orderConference,
 	sidOfTid,
@@ -1525,91 +1535,80 @@ const recordWin = async (
 	await putSchoolSeason(ss);
 };
 
-// PLAYING THE TOURNAMENTS FROM THEIR ROWS, as the pros' playoffs are played
-// from theirs: a game's result goes into its matchup (won 1 or 0, points),
-// the next round is made once the round before it is over, and a matchup
-// whose teams are known is scheduled. The national tournament's round of 64
+// PLAYING THE TOURNAMENTS FROM THEIR ROWS, with the pros' own playoff code
+// (season/playoffBracket.ts, as newSchedulePlayoffsDay and
+// updatePlayoffSeries use it): a game's result goes into its matchup
+// (addGameToSeries), the next round is made once the round before it is
+// over (getNextRoundMatchups: winners of games 2i and 2i+1 meet, the better
+// seed first; setNextRound), and a matchup whose teams are known is
+// scheduled. Every round is one game. The national tournament's round of 64
 // is made with the field, a place still waiting on its opening game marked
-// pendingPlayIn (as the pros' play-in) until that game is played.
+// pendingPlayIn until that game's winner is put in it (placePlayInWinner), as
+// the pros' play-in. What's the college's own: the nights (the real
+// calendar's), the sites, early-season events' placing games, and the
+// school season rows' rounds won.
 
 type Matchup = PlayoffSeries["series"][number][number];
 
-// Who got through a matchup: the team with the win, or the only team (a
-// bye).
-const winnerOf = (m: Matchup): PlayoffSeriesTeam | undefined => {
-	if (!m.away) {
-		return m.home;
-	}
-	if (m.home.won > 0) {
-		return m.home;
-	}
-	if (m.away.won > 0) {
-		return m.away;
-	}
-	return undefined;
-};
+const GAMES_TO_WIN = 1;
 
-const loserOf = (m: Matchup): PlayoffSeriesTeam | undefined => {
-	if (!m.away) {
-		return undefined;
-	}
-	if (m.home.won > 0) {
-		return m.away;
-	}
-	if (m.away.won > 0) {
-		return m.home;
-	}
-	return undefined;
-};
+const decided = (m: Matchup) => !seriesIsNotOver(m.home, m.away, GAMES_TO_WIN);
 
-const decided = (m: Matchup) => winnerOf(m) !== undefined;
+// Who got through a matchup once it's decided: the team with the win, or
+// the only team (a bye).
+const winnerOf = (m: Matchup): PlayoffSeriesTeam | undefined =>
+	decided(m) ? seriesWinner(m, GAMES_TO_WIN) : undefined;
 
-const entering = (t: PlayoffSeriesTeam): PlayoffSeriesTeam => ({
-	tid: t.tid,
-	cid: t.cid,
-	seed: t.seed,
-	won: 0,
-});
+const loserOf = (m: Matchup): PlayoffSeriesTeam | undefined =>
+	m.away && decided(m)
+		? getPlayInWinnerLoser({ home: m.home, away: m.away }).loser
+		: undefined;
 
 // Nobody: a place in a ladder bracket below a top seed's bye.
 const nobody = (t: PlayoffSeriesTeam) => t.tid < 0 && !t.pendingPlayIn;
 
-// Two teams who meet next, in bracket order (one alone if the other place
-// is nobody: a bye).
-const meet = (a: PlayoffSeriesTeam, b: PlayoffSeriesTeam): Matchup => {
-	if (nobody(b)) {
-		return { home: entering(a) };
-	}
-	if (nobody(a)) {
-		return { home: entering(b) };
-	}
-	return { home: entering(a), away: entering(b) };
+// The next round's matchups, from the teams through this one in bracket
+// order: as the pros' (getNextRoundMatchups, no reseeding), except that a
+// place nobody fills lets the other team through (a bye). The national
+// tournament's four regions are its "conferences": from the semifinals on,
+// teams from different regions meet, the better seed first (a tie, the
+// upper half of the bracket's).
+export const nextMatchups = async (
+	through: PlayoffSeriesTeam[],
+	regions: boolean,
+): Promise<Matchup[]> => {
+	const pairs = chunk(through, 2) as [PlayoffSeriesTeam, PlayoffSeriesTeam][];
+	const playing = pairs.filter(([a, b]) => !nobody(a) && !nobody(b)).flat();
+	const made = await getNextRoundMatchups({
+		orderAcrossConfs: (teams) => teams.toSorted((a, b) => a.seed - b.seed),
+		playoffsByConf: regions ? REGIONS_DOWN.length : false,
+		reseed: false,
+		teamsWon: playing,
+	});
+	let k = 0;
+	return pairs.map(([a, b]) =>
+		nobody(b) ? { home: a } : nobody(a) ? { home: b } : made[k++]!,
+	);
 };
 
-// The next round of a bracket: winners of games 2i and 2i+1 meet.
-const winnersRound = (games: Matchup[]) => {
-	const out: Matchup[] = [];
-	for (let i = 0; i + 1 < games.length; i += 2) {
-		out.push(meet(winnerOf(games[i]!)!, winnerOf(games[i + 1]!)!));
-	}
-	return out;
-};
+// The teams through a round's matchups, in order (copies, as the pros').
+const throughOf = (
+	games: Matchup[],
+	which: (m: Matchup) => PlayoffSeriesTeam | undefined,
+) => games.map((m) => helpers.deepCopy(which(m)!));
 
 // An event's next round, every game (championship games, then placing
 // games): round r's games come in groups that each decide a range of
 // places, the best first; in a group, the winners of games 2i and 2i+1 meet
 // for the top half of its places and the losers for the bottom half.
-const eventRound = (games: Matchup[], groupSize: number) => {
+const eventRound = async (games: Matchup[], groupSize: number) => {
 	const out: Matchup[] = [];
 	for (let k = 0; k < games.length; k += groupSize) {
 		const group = games.slice(k, k + groupSize);
-		const winners: Matchup[] = [];
-		const losers: Matchup[] = [];
-		for (let i = 0; i + 1 < group.length; i += 2) {
-			winners.push(meet(winnerOf(group[i]!)!, winnerOf(group[i + 1]!)!));
-			losers.push(meet(loserOf(group[i]!)!, loserOf(group[i + 1]!)!));
-		}
-		out.push(...winners, ...losers);
+		out.push(
+			...(await nextMatchups(throughOf(group, winnerOf), false)),
+			...(await nextMatchups(throughOf(group, loserOf), false)),
+		);
 	}
 	return out;
 };
@@ -1742,12 +1741,9 @@ const advanceRow = async (
 		if (!played) {
 			return;
 		}
-		for (const t of [m.home, m.away]) {
-			t.won = t.tid === played.won.tid ? 1 : 0;
-			t.pts = played.teams.find((team) => team.tid === t.tid)?.pts ?? 0;
-		}
+		addGameToSeries(m, { gid: played.gid, teams: played.teams });
 		if (counts) {
-			await recordWin(info.kind, round, sidOfTid(played.won.tid), season);
+			await recordWin(info.kind, round, sidOfTid(winnerOf(m)!.tid), season);
 		}
 		changed = true;
 	};
@@ -1773,7 +1769,8 @@ const advanceRow = async (
 				);
 				const winner = source ? winnerOf(source) : undefined;
 				if (winner) {
-					m.away = entering(winner);
+					// Into the place it played for, keeping the place's seed.
+					placePlayInWinner([m], m.away.tid, winner);
 					changed = true;
 				}
 			}
@@ -1791,11 +1788,18 @@ const advanceRow = async (
 			if (info.kind === "event") {
 				const all = [...row.series[r]!, ...(placing?.[r] ?? [])];
 				const groupSize = 2 ** (numRounds - 1 - r);
-				const made = eventRound(all, groupSize);
-				row.series[r + 1] = made.slice(0, groupSize / 2);
-				placing![r + 1] = made.slice(groupSize / 2);
+				const made = await eventRound(all, groupSize);
+				setNextRound(row.series, r, made.slice(0, groupSize / 2));
+				setNextRound(placing!, r, made.slice(groupSize / 2));
 			} else {
-				row.series[r + 1] = winnersRound(row.series[r]!);
+				setNextRound(
+					row.series,
+					r,
+					await nextMatchups(
+						throughOf(row.series[r]!, winnerOf),
+						info.kind === "ncaa",
+					),
+				);
 			}
 			changed = true;
 		}

@@ -3,6 +3,7 @@ import {
 	legacyRid,
 	putLegacySchoolSeason,
 	putSchoolSeason,
+	putTestSchools,
 	schoolSeasonOf,
 } from "../../../test/college/schoolSeasons.ts";
 import {
@@ -75,6 +76,7 @@ const setUp = async () => {
 		};
 		await putLegacySchoolSeason(ss);
 	}
+	await putTestSchools(SIDS);
 };
 
 // A second worker in this one, on a real channel.

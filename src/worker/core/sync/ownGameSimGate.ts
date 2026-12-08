@@ -18,7 +18,9 @@ import {
 	DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS,
 	type OwnGameSimDecision,
 } from "../../../common/ownGameSim.ts";
+import { isCollegeGid, schoolTid } from "../../../common/college.ts";
 import { idb } from "../../db/index.ts";
+import { shownSchoolSid } from "../collegeLevel/shownSchool.ts";
 import { g, local } from "../../util/index.ts";
 import { getGlobalSettings } from "../../util/getGlobalSettings.ts";
 import { getSyncEngine } from "./engineHolder.ts";
@@ -36,7 +38,22 @@ export const isOwnGameSimCall = (type: string, name: string): boolean =>
 // g.userTid, NOT userTids: in multi-team mode the exception follows the team
 // that is actually selected, so controlling several teams does not turn into
 // permission to sim several games out from under the simmer.
+//
+// A college game: the school this device coaches, or coaching none, follows
+// (shownSchoolSid - per device, as userTid), as a pro spectator's team is
+// his to watch (Alex 12-08).
 const gidIsOwnGame = async (gid: number): Promise<boolean> => {
+	if (isCollegeGid(gid)) {
+		const sid = shownSchoolSid();
+		if (sid === undefined) {
+			return false;
+		}
+		const tid = schoolTid(sid);
+		const game = (await idb.cache.collegeSchedule()).find(
+			(row) => row.gid === gid,
+		);
+		return !!game && (game.homeTid === tid || game.awayTid === tid);
+	}
 	const userTid = g.get("userTid");
 	const schedule = await idb.cache.schedule.getAll();
 	const game = schedule.find((row) => row.gid === gid);

@@ -6589,6 +6589,10 @@ const updatePlayThroughInjuries = async ({
 			t.playThroughInjuries[index] = value;
 		}
 		await idb.cache.teams.put(t);
+		// (A school's next game, if played ahead, is played again his way.)
+		if (isSchoolTid(tid)) {
+			forgetSchoolAhead(sidOfTid(tid));
+		}
 
 		// So roster re-renders, which is needed to maintain state on mobile when the panel is closed
 		await toUI("realtimeUpdate", [["playerMovement"]]);

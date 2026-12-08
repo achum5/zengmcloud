@@ -4,10 +4,10 @@ import type { Conditions, GameResults } from "../../../common/types.ts";
 import season from "../season/index.ts";
 import { findSeries } from "./writeGameStats.ts";
 import {
+	addGameToSeries,
 	getPlayInTargetTid,
 	placePlayInWinner,
 } from "../season/playoffBracket.ts";
-import getWinner from "../../../common/getWinner.ts";
 import formatScoreWithShootout from "../../../common/formatScoreWithShootout.ts";
 
 const updatePlayoffSeries = async (
@@ -24,65 +24,27 @@ const updatePlayoffSeries = async (
 	);
 
 	for (const result of results) {
-		// Did the home (0) or away (1) team win this game? Here, "home" refers to this game, not the team which has homecourt advantage in the playoffs, which is what series.home refers to below.
-		const winner = getWinner([result.team[0].stat, result.team[1].stat]);
 		const series = findSeries(
 			playoffSeries,
 			result.team[0].id,
 			result.team[1].id,
 		);
 		if (series && series.away) {
-			const { away, home } = series;
-
-			if (home.pts === undefined) {
-				home.pts = 0;
-			}
-			if (away.pts === undefined) {
-				away.pts = 0;
-			}
-
-			const shootout = result.team[0].stat.sPts !== undefined;
-			if (shootout) {
-				if (home.sPts === undefined) {
-					home.sPts = 0;
-				}
-				if (away.sPts === undefined) {
-					away.sPts = 0;
-				}
-			}
-
-			if (home.tid === result.team[0].id) {
-				home.pts += result.team[0].stat.pts;
-				away.pts += result.team[1].stat.pts;
-				if (shootout) {
-					home.sPts += result.team[0].stat.sPts;
-					away.sPts += result.team[1].stat.sPts;
-				}
-
-				if (winner === 0) {
-					home.won += 1;
-				} else {
-					away.won += 1;
-				}
-			} else if (away.tid === result.team[0].id) {
-				away.pts += result.team[0].stat.pts;
-				home.pts += result.team[1].stat.pts;
-				if (shootout) {
-					away.sPts += result.team[0].stat.sPts;
-					home.sPts += result.team[1].stat.sPts;
-				}
-
-				if (winner === 0) {
-					away.won += 1;
-				} else {
-					home.won += 1;
-				}
-			}
-
-			if (series.gids === undefined) {
-				series.gids = [];
-			}
-			series.gids.push(result.gid);
+			addGameToSeries(series, {
+				gid: result.gid,
+				teams: [
+					{
+						tid: result.team[0].id,
+						pts: result.team[0].stat.pts,
+						sPts: result.team[0].stat.sPts,
+					},
+					{
+						tid: result.team[1].id,
+						pts: result.team[1].stat.pts,
+						sPts: result.team[1].stat.sPts,
+					},
+				],
+			});
 		} else {
 			continue;
 		}
