@@ -42,8 +42,10 @@ import {
 	type StatsLevel,
 	schoolTid,
 	sidOfTid,
+	atCollegeLevel,
 	isCollegeEvent,
 	isCollegeTid,
+	isCommittedProspect,
 	isSchoolTid,
 } from "../../common/college.ts";
 import { getSchools } from "../core/collegeLevel/read.ts";
@@ -613,7 +615,7 @@ export const getCommon = async (
 			title: "Free Agents",
 			players: await idb.cache.players.indexGetAll("playersByTid", p.tid),
 		};
-	} else if (p.tid === PLAYER.UNDRAFTED) {
+	} else if (p.tid === PLAYER.UNDRAFTED && !isCommittedProspect(pRaw)) {
 		// ...in same draft class
 
 		customMenuInfo = {
@@ -735,8 +737,9 @@ export const getCommon = async (
 			? `Transfer Portal, committed to ${committed.region}`
 			: "Transfer Portal";
 		teamURL = helpers.leagueUrl(["free_agents", "college"]);
-	} else if (isCollegeTid(p.tid) && pRaw.school) {
-		// In school on the college level: his school, as a pro's team.
+	} else if (atCollegeLevel(pRaw) && pRaw.school) {
+		// In school on the college level (or committed to one): his school,
+		// as a pro's team.
 		const school = g.get("schoolInfoCache")[pRaw.school.sid];
 		if (school) {
 			teamName = `${school.region} ${school.name}`;
@@ -902,7 +905,7 @@ export const playerCollege = async (p: Player) => {
 		nilRow(row.season, row.sid, row.nil);
 	}
 	if (
-		isCollegeTid(p.tid) &&
+		atCollegeLevel(p) &&
 		p.school.exit === undefined &&
 		!p.recruit?.transfer
 	) {
@@ -939,7 +942,7 @@ export const playerCollege = async (p: Player) => {
 				final?: boolean;
 		  }
 		| undefined;
-	if (isCollegeTid(p.tid) && school) {
+	if (atCollegeLevel(p) && school) {
 		const board = await draftBoardNow();
 		const odds = board.odds.get(p.pid);
 		if (odds) {
@@ -959,7 +962,7 @@ export const playerCollege = async (p: Player) => {
 	return {
 		nil,
 		current:
-			isCollegeTid(p.tid) && school
+			atCollegeLevel(p) && school
 				? {
 						draft,
 						sid: school.sid,
@@ -970,11 +973,14 @@ export const playerCollege = async (p: Player) => {
 							{ collegeYear0: p.school.year0 },
 							g.get("season"),
 						),
+						// (Still in high school: his recruiting stars.)
+						stars:
+							p.school.year0 > g.get("season") ? p.school.stars : undefined,
 					}
 				: undefined,
 		// The school he played for last, once he's left (his College line).
 		lastSchool:
-			!isCollegeTid(p.tid) && collegeRows.length > 0
+			!atCollegeLevel(p) && collegeRows.length > 0
 				? (() => {
 						const sid = sidOfTid(collegeRows.at(-1)!.tid);
 						const s = schools.get(sid);

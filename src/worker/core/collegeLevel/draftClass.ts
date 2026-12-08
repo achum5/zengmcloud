@@ -1,4 +1,7 @@
-import { COLLEGE_SEASONS } from "../../../common/college.ts";
+import {
+	COLLEGE_SEASONS,
+	isCommittedProspect,
+} from "../../../common/college.ts";
 import { leaveSchoolLineup } from "./lineup.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import type { Player, PlayerWithoutKey } from "../../../common/types.ts";
@@ -209,8 +212,7 @@ export const projectedDraftYears = <
 
 // A high school player committed to a school, still waiting to enroll
 // (collegeLevel/setup.ts convertMadeUpClasses).
-export const isCommitted = (p: { tid: number; school?: { exit?: string } }) =>
-	p.tid === PLAYER.UNDRAFTED && !!p.school && p.school.exit === undefined;
+export const isCommitted = isCommittedProspect;
 
 // The college players (and committed high schoolers) expected in each draft
 // class that college fills, for Draft Scouting. The coming draft's: the

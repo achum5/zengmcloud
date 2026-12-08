@@ -386,6 +386,23 @@ export const sidOfTid = (tid: number) => tid - SCHOOL_TID_OFFSET;
 export const isCollegeTid = (tid: number) =>
 	tid === PLAYER.COLLEGE || isSchoolTid(tid);
 
+// A high schooler committed to a school when college arrived, waiting to
+// enroll (collegeLevel/setup.ts convertMadeUpClasses): saved as a draft
+// prospect (PLAYER.UNDRAFTED, his draft year the last he's eligible for),
+// but a college player everywhere he's shown - his page is his college
+// profile (Alex, 2026-12-08). Not one who left school for the draft
+// (school.exit "draft").
+export const isCommittedProspect = (p: {
+	tid: number;
+	school?: { exit?: string };
+}) => p.tid === PLAYER.UNDRAFTED && !!p.school && p.school.exit === undefined;
+
+// At the college level: at a school, between schools, or committed to one.
+export const atCollegeLevel = (p: {
+	tid: number;
+	school?: { exit?: string };
+}) => isCollegeTid(p.tid) || isCommittedProspect(p);
+
 export const collegeTidOf = (
 	p: {
 		school?: { sid: number; year0: number; exit?: string };

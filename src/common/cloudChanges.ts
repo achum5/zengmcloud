@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1280,
+		date: "2026-12-08",
+		text: "High schoolers already committed to a school (the younger draft prospects sent to college when it started) now open their college profile from Draft Scouting and everywhere else: their school, Class: HS with their recruiting stars, and their NIL, instead of a pro Draft Prospect page with Undrafted and Salaries. Loading a league file also keeps their ratings dated right.",
+	},
+	{
 		n: 1279,
 		date: "2026-12-08",
 		text: "A college player's Gear preview now shows him in his school's real uniform, home and road, the same one he wears in 3D games. Before, it showed a made-up maroon and gold kit with yellow shoes.",

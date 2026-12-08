@@ -364,6 +364,8 @@ const TopStuff = ({
 		abbrev: string;
 		region: string;
 		classLabel: string;
+		// Still in high school (signed or committed): his recruiting stars.
+		stars?: number;
 		// His odds for the coming draft (collegeLevel/declare.ts).
 		draft?: {
 			season: number;
@@ -488,6 +490,12 @@ const TopStuff = ({
 				{inSchool.classLabel ? (
 					<>
 						Class: {inSchool.classLabel}
+						{inSchool.stars !== undefined ? (
+							<>
+								{" "}
+								<Stars stars={inSchool.stars} />
+							</>
+						) : null}
 						<br />
 					</>
 				) : null}
@@ -649,6 +657,7 @@ const TopStuff = ({
 				/>
 				{!collegeLeague &&
 				!isSchoolTid(player.tid) &&
+				!inSchool &&
 				(player.tid === PLAYER.FREE_AGENT ||
 					player.tid === PLAYER.UNDRAFTED ||
 					player.tid >= PLAYER.FREE_AGENT) ? (

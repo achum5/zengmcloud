@@ -33,3 +33,38 @@ test("a school's players stay at their school when a league file is loaded", asy
 	assert.strictEqual((await processed(45)).tid, PLAYER.FREE_AGENT);
 	assert.strictEqual((await processed(7)).tid, 7);
 });
+
+// A high schooler committed to a school (college arrived with his class in
+// the draft) keeps his ratings' season when a league file is loaded: his
+// draft year is the last he's eligible for (Alex's League 37, 2026-12-08:
+// Trip Lee's 2028 ratings came back dated 2032).
+test("a committed high schooler's ratings keep their season when a league file is loaded", async () => {
+	const load = async (school: {
+		sid: number;
+		year0: number;
+		exit?: string;
+	}) => {
+		const p: any = player.generate(
+			PLAYER.UNDRAFTED,
+			17,
+			2028,
+			false,
+			DEFAULT_LEVEL,
+		);
+		p.school = school;
+		p.draft.year = 2032;
+		const p2 = await processPlayerNewLeague({
+			p,
+			activeTids: range(30),
+			hasRookieContracts: true,
+			noStartingInjuries: false,
+			realPlayerPhotos: undefined,
+			scoutingLevel: DEFAULT_LEVEL,
+			version: 106,
+		});
+		return p2.ratings.at(-1)!.season;
+	};
+	assert.strictEqual(await load({ sid: 66, year0: 2028 }), 2028);
+	// (A prospect's ratings are his draft's, as BBGM has them.)
+	assert.strictEqual(await load({ sid: 66, year0: 2028, exit: "draft" }), 2032);
+});

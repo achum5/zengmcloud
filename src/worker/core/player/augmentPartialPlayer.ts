@@ -1,4 +1,5 @@
 import { PHASE, PLAYER } from "../../../common/constants.ts";
+import { isCommittedProspect } from "../../../common/college.ts";
 import addRatingsRow from "./addRatingsRow.ts";
 import develop, { monteCarloPot } from "./develop.ts";
 import generate from "./generate.ts";
@@ -153,7 +154,10 @@ const augmentPartialPlayer = async (
 		if (version === undefined || version <= 32) {
 			p.ratings[0].season = currentSeason + offset;
 			p.draft.year = p.ratings[0].season;
-		} else {
+		} else if (!isCommittedProspect(p)) {
+			// (A high schooler committed to a school keeps his ratings' season:
+			// his draft year is the last he's eligible for, not the class his
+			// ratings are dated to - collegeLevel/setup.ts convertMadeUpClasses.)
 			p.ratings[0].season = p.draft.year;
 		}
 	} else if (p.tid === PLAYER.UNDRAFTED_2) {
