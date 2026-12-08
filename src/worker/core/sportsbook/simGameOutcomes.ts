@@ -11,10 +11,7 @@ import {
 	loadSchoolAtTipoff,
 	withCollegeRules,
 } from "../collegeLevel/sim.ts";
-import {
-	COLLEGE_SHOT_CLOCK,
-	COLLEGE_THREE_TENDENCY_SHIFT,
-} from "../collegeLevel/simGame.ts";
+import { COLLEGE_SIM_OPTIONS } from "../collegeLevel/simGame.ts";
 
 // Prop pricing by simulating the actual game, over and over.
 //
@@ -363,12 +360,7 @@ export const simGameOutcomes = async ({
 				neutralSite,
 				allStarGame: false,
 				baseInjuryRate: g.get("injuryRate"),
-				...(college
-					? {
-							threePointTendencyShift: COLLEGE_THREE_TENDENCY_SHIFT,
-							shotClock: COLLEGE_SHOT_CLOCK,
-						}
-					: {}),
+				...(college ? COLLEGE_SIM_OPTIONS : {}),
 			} as any).run() as any;
 
 			if (result.overtimes > 0) {

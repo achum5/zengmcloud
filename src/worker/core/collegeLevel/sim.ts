@@ -84,8 +84,9 @@ export const COLLEGE_RULES: Partial<GameAttributesLeague> = {
 	foulsUntilBonus: [7, 4, 2],
 	// About 3.3 points a game, as in D1 (1.5 gave 2).
 	homeCourtAdvantage: 2.5,
-	// Tuned to D1 averages (the October college build): at college talent
-	// levels the pro sim fouls too little and misses too many free throws.
+	// Tuned to D1 averages (the October college build, then real 2025-26 D1
+	// team and player totals, 12-08): at college talent levels the pro sim
+	// fouls too little, blocks half as many shots and assists too many.
 	// Threes: a college shooter picks them like a pro who stands where he
 	// does among his peers (COLLEGE_THREE_TENDENCY_SHIFT, simGame.ts), then a
 	// little more often, for the D1 mix (about 40% of shots from three, the
@@ -93,16 +94,19 @@ export const COLLEGE_RULES: Partial<GameAttributesLeague> = {
 	// threes; nobody can reach 100% at up to 1.49.
 	threePointTendencyFactor: 1.3,
 	foulRateFactor: 1.7,
-	ftAccuracyFactor: 1.75,
-	orbFactor: 1.05,
+	// Free throws as the pros shoot them, with a floor for weak shooters
+	// (COLLEGE_TUNING.ftFloor, simGame.ts). 1.75 here put every man rated
+	// 48+ at the 95% cap (Alex 12-08: a 53 FT shooting 97%).
+	ftAccuracyFactor: 1,
+	orbFactor: 1.1,
 	pace: 88,
 	// The pro league's own tweaks never carry over.
-	twoPointAccuracyFactor: 1,
-	threePointAccuracyFactor: 1,
-	turnoverFactor: 1,
-	stealFactor: 1,
-	blockFactor: 1,
-	assistFactor: 1,
+	twoPointAccuracyFactor: 1.01,
+	threePointAccuracyFactor: 1.025,
+	turnoverFactor: 0.97,
+	stealFactor: 1.1,
+	blockFactor: 1.9,
+	assistFactor: 0.88,
 	threePointers: true,
 	numPlayersOnCourt: 5,
 	elam: false,

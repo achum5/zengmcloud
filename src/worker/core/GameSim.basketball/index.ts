@@ -83,6 +83,27 @@ type CompositeRating =
 	| "turnovers"
 	| "usage"
 	| "jumpBall";
+
+// College games: their players' ratings sit well below pros' (most never go
+// pro), so a few pro formulas need help to give D1's numbers
+// (collegeLevel/simGame.ts COLLEGE_SIM_OPTIONS).
+export type CollegeSimTuning = {
+	// A free throw goes in at least base + slope x his FT composite (the pro
+	// line, 0.45 + 0.6 x, takes over for good shooters).
+	ftFloor: [number, number];
+	// Times the shooting fouls a shooter draws (missed and fouled, and-ones),
+	// on top of foulRateFactor, which also sets the other fouls.
+	shootingFoulFactor: number;
+	// Added to a composite only when picking which man gets the stat (who
+	// grabs the rebound, who made the pass), so a team's college players
+	// spread the stat between them as pros who stand where they do among
+	// their peers would.
+	pickShift: Partial<Record<CompositeRating, number>>;
+	// Times how fast men on the floor tire (college starters play more of a
+	// 40-minute game than the pro rate gives them).
+	fatigueScale: number;
+};
+
 type PlayerGameSim = {
 	id: number;
 	name: string;
@@ -275,6 +296,8 @@ class GameSim extends GameSimBase {
 	threePointTendencyShift: number;
 	// Seconds on a full shot clock: 24, or 30 in college games.
 	shotClock: number;
+	// College games only (collegeLevel/simGame.ts COLLEGE_SIM_OPTIONS).
+	college: CollegeSimTuning | undefined;
 
 	// A player's fractional skills do not change during a game, and synergy is
 	// recomputed on every substitution, so compute each man's eight sigmoids
@@ -297,6 +320,7 @@ class GameSim extends GameSimBase {
 		neutralSite,
 		threePointTendencyShift,
 		shotClock,
+		college,
 	}: {
 		gid: number;
 		day?: number;
@@ -308,6 +332,7 @@ class GameSim extends GameSimBase {
 		neutralSite: boolean;
 		threePointTendencyShift?: number;
 		shotClock?: number;
+		college?: CollegeSimTuning;
 	}) {
 		super({
 			gid,
@@ -323,6 +348,7 @@ class GameSim extends GameSimBase {
 
 		this.team = teams; // If a team plays twice in a day, this needs to be a deep copy
 		this.threePointTendencyShift = threePointTendencyShift ?? 0;
+		this.college = college;
 
 		// A plan is followed only where the league runs them, never in the
 		// All-Star game, and only once a team has taken control of its own.
@@ -394,7 +420,7 @@ class GameSim extends GameSimBase {
 		this.elamDone = false;
 		this.elamTarget = 0;
 
-		this.fatigueFactor = 0.055;
+		this.fatigueFactor = 0.055 * (college?.fatigueScale ?? 1);
 
 		if (g.get("phase") === PHASE.PLAYOFFS) {
 			this.fatigueFactor /= 1.85;
@@ -2034,7 +2060,8 @@ class GameSim extends GameSimBase {
 			let foulFactor =
 				0.65 *
 				(p.compositeRating.drawingFouls / 0.5) ** 2 *
-				g.get("foulRateFactor");
+				g.get("foulRateFactor") *
+				(this.college?.shootingFoulFactor ?? 1);
 
 			if (this.allStarGame) {
 				foulFactor *= 0.4;
@@ -2719,11 +2746,13 @@ class GameSim extends GameSimBase {
 
 	doFt(p: PlayerGameSim, amount: number) {
 		// 95% max, a 75 FT rating gets you 90%, and a 25 FT rating gets you 60%
-		const ftp = helpers.bound(
-			g.get("ftAccuracyFactor") * p.compositeRating.shootingFT * 0.6 + 0.45,
-			0,
-			0.95,
-		);
+		let ftp =
+			g.get("ftAccuracyFactor") * p.compositeRating.shootingFT * 0.6 + 0.45;
+		if (this.college) {
+			const [base, slope] = this.college.ftFloor;
+			ftp = Math.max(ftp, base + slope * p.compositeRating.shootingFT);
+		}
+		ftp = helpers.bound(ftp, 0, 0.95);
 
 		let outcome: PossessionOutcome | undefined;
 
@@ -2899,13 +2928,14 @@ class GameSim extends GameSimBase {
 		array: number[],
 	) {
 		const foulLimit = rating === "fouling" ? this.getFoulTroubleLimit() : 0;
+		const shift = this.college?.pickShift[rating] ?? 0;
 		let total = 0;
 
 		// Scale composite ratings
 		for (let i = 0; i < this.numPlayersOnCourt; i++) {
 			const p = this.playersOnCourt[t][i]!;
 
-			let compositeRating = p.compositeRating[rating];
+			let compositeRating = p.compositeRating[rating] + shift;
 
 			if (rating === "fouling") {
 				const pf = p.stat.pf;

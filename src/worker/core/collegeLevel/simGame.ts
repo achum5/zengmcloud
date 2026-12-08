@@ -1,4 +1,5 @@
 import g from "../../util/g.ts";
+import type { CollegeSimTuning } from "../GameSim.basketball/index.ts";
 
 // ONE COLLEGE GAME, PLAYED: the same code on the game's own worker and on
 // the college games' second worker (src/collegeSim), so a game comes out the
@@ -75,6 +76,34 @@ export const COLLEGE_THREE_TENDENCY_SHIFT = 0.2;
 // The NCAA shot clock (the pro one is 24).
 export const COLLEGE_SHOT_CLOCK = 30;
 
+// Checked against real D1 2025-26 (every team's totals, 9,952 players' lines)
+// over a simmed college season, 12-08.
+export const COLLEGE_TUNING: CollegeSimTuning = {
+	// Real 2025-26 players in a real players league shot, in D1, 72% rated
+	// under 35, 78% at 45-54, 81% at 55-59, 84% at 60-64: the pro line for
+	// good shooters, a floor under the weak ones (most college players' FT
+	// ratings are far below pros'). League-wide 72%, as D1.
+	ftFloor: [0.64, 0.3],
+	// Free throws 15.6 -> 20.2 a team game (D1 20.5) without too many fouls.
+	shootingFoulFactor: 1.4,
+	// Pro composites run 0.2 higher than college ones at the median, so at
+	// the pro sim's powers the top man took far too many: rebounds p90 7.7
+	// and p10 1.3 a game (D1 6.3, 1.9), assists p90 4.8 (D1 3.5). Blocks
+	// were a little too even.
+	pickShift: { passing: 0.22, rebounding: 0.18, blocking: -0.04 },
+	// Starters 31 min at the 90th percentile, nobody past 35 (D1 32, 71 men
+	// past 35).
+	fatigueScale: 0.8,
+};
+
+// What a college game hands the game sim on top of the college rules in g
+// (sim.ts COLLEGE_RULES).
+export const COLLEGE_SIM_OPTIONS = {
+	threePointTendencyShift: COLLEGE_THREE_TENDENCY_SHIFT,
+	shotClock: COLLEGE_SHOT_CLOCK,
+	college: COLLEGE_TUNING,
+};
+
 type GameSimClass = new (options: any) => { run: () => any };
 
 export const playCollegeGame = (
@@ -92,8 +121,7 @@ export const playCollegeGame = (
 		neutralSite: !!game.neutralSite,
 		allStarGame: false,
 		baseInjuryRate: injuryRate,
-		threePointTendencyShift: COLLEGE_THREE_TENDENCY_SHIFT,
-		shotClock: COLLEGE_SHOT_CLOCK,
+		...COLLEGE_SIM_OPTIONS,
 	}).run();
 	return {
 		gid: game.gid,
