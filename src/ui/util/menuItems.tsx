@@ -270,13 +270,12 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 			},
 			{
 				type: "link",
-				active: (pageID) =>
-					pageID === "powerRankings" || pageID === "efficiencyRatings",
+				active: (pageID) => pageID === "powerRankings",
 				league: true,
 				commandPalette: true,
 				path: ["power_rankings"],
 				// (The college side's power rankings are its efficiency ratings.)
-				collegePath: ["efficiency_ratings"],
+				collegePath: ["power_rankings", "current", "college"],
 				collegeBrand: "efficiencyRatings",
 				text: "Power Rankings",
 			},
@@ -1228,11 +1227,11 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 			},
 			{
 				type: "link",
-				active: (pageID) => pageID === "collegeTest",
+				active: (pageID) => pageID === "speedLog",
 				league: true,
 				commandPalette: true,
 				collegeLevel: true,
-				path: ["college_test"],
+				path: ["speed_log"],
 				text: "Speed Log",
 			},
 			{

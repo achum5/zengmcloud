@@ -19,7 +19,7 @@ import {
 import type { Player, TeamSeason, TeamStats } from "../../../common/types.ts";
 import { collegeLineOf, collegeLinesOf } from "./stats.ts";
 import { g } from "../../util/index.ts";
-import { schoolLogo } from "../../../common/collegeLogo.ts";
+import { team } from "../index.ts";
 
 // Reading the college level for its pages. College box scores are in the
 // games store and the cache holds only the ones not long written (Cache.ts
@@ -358,17 +358,32 @@ export const lastCollegeGameDay = async (season: number) => {
 export const firstCollegeSeason = () =>
 	Math.max(g.get("startingSeason"), g.get("collegeDraftFrom") ?? -Infinity);
 
+// Every school as BBGM's pages read teams (team.getFormattedAll, the schools
+// read as teams, as the Power Rankings reads them): its names and logo as of
+// the season, conference, record and points for and against, by tid.
+export const getSchoolTeams = async (season: number) =>
+	new Map(
+		(
+			await team.getFormattedAll({
+				attrs: ["tid"],
+				seasonAttrs: ["abbrev", "region", "name", "imgURL", "cid", "won", "lost"],
+				stats: ["gp", "pts", "oppPts"],
+				season,
+				showNoStats: true,
+				college: true,
+			})
+		).map((t) => [t.tid, t]),
+	);
+
+type SchoolTeam = NonNullable<
+	ReturnType<Awaited<ReturnType<typeof getSchoolTeams>>["get"]>
+>;
+
 // A school as a page lists it: tid, names, logo.
-export const schoolBrief = (
-	sid: number,
-	schools: Map<number, Parameters<typeof schoolLogo>[0]>,
-) => {
-	const s = g.get("schoolInfoCache")[sid];
-	return {
-		tid: schoolTid(sid),
-		abbrev: s?.abbrev ?? "",
-		region: s?.region ?? "",
-		name: s?.name ?? "",
-		imgURL: schoolLogo(schools.get(sid) ?? { abbrev: s?.abbrev ?? "" }),
-	};
-};
+export const schoolTeamBrief = (sid: number, t: SchoolTeam | undefined) => ({
+	tid: schoolTid(sid),
+	abbrev: t?.seasonAttrs.abbrev ?? "",
+	region: t?.seasonAttrs.region ?? "",
+	name: t?.seasonAttrs.name ?? "",
+	imgURL: t?.seasonAttrs.imgURL,
+});

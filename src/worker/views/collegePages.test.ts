@@ -231,15 +231,25 @@ test("power rankings: the pro view ranks schools, results leading", async () => 
 		await addPlayer(pid, pid <= 4 ? 0 : 1, 4, 10);
 	}
 
-	// (The page itself is the college side's Efficiency Ratings now.)
-	const redirect: any = await powerRankings.load({
+	// The college side's page: the same view, the schools ranked by their
+	// efficiency ratings.
+	const page: any = await powerRankings.load({
 		inputs: { college: true, playoffs: "regularSeason", season: SEASON },
 		updateEvents: new Set(["firstRun"]),
 		prevInputs: undefined,
 		prevOutput: {},
 		conditions: {} as any,
 	} as any);
-	assert.ok(redirect.redirectUrl.endsWith(`/efficiency_ratings/${SEASON}`));
+	assert.strictEqual(page.college, true);
+	assert.deepStrictEqual(
+		page.teams.map((t: any) => [t.powerRankings.rank, t.efficiency?.ranks.em]),
+		[
+			[1, 1],
+			[2, 2],
+			[3, 3],
+		],
+	);
+	assert.strictEqual(typeof page.teams[0].efficiency.stats.em, "number");
 
 	const out: any = await loadPowerRankings({
 		college: true,

@@ -109,7 +109,7 @@ test("Power Rankings opens the efficiency ratings on the college side, branded t
 					item?.type === "link" && item.active?.("powerRankings") === true,
 			)!;
 	assert.strictEqual(pr(100000).text, "KenPom");
-	assert.deepEqual(pr(100000).path, ["efficiency_ratings"]);
+	assert.deepEqual(pr(100000).path, ["power_rankings", "current", "college"]);
 	assert.strictEqual(pr(undefined).text, "Power Rankings");
 	assert.deepEqual(pr(undefined).path, ["power_rankings"]);
 	assert.notInclude(sideMenu(100000).League!, "Efficiency Ratings");

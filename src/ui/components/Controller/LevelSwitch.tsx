@@ -61,7 +61,6 @@ const NEUTRAL_PAGES = new Set([
 	"account",
 	"achievements",
 	"autoPlaySchedule",
-	"collegeTest",
 	"comparePlayers",
 	"courtDecals",
 	"dangerZone",
@@ -76,6 +75,7 @@ const NEUTRAL_PAGES = new Set([
 	"multiplayerSync",
 	"notes",
 	"settings",
+	"speedLog",
 ]);
 
 // A player's page: in school (or a recruit), the college side; never in
@@ -118,7 +118,6 @@ const pageSide = (
 		idLoaded === "top25" ||
 		idLoaded === "top25Ballots" ||
 		idLoaded === "bracketology" ||
-		idLoaded === "efficiencyRatings" ||
 		idLoaded === "recruiting" ||
 		idLoaded === "retention" ||
 		(idLoaded === "customizePlayer" && data.college !== undefined) ||
@@ -289,9 +288,6 @@ const statsPageUrl = (
 	if (idLoaded === "top25" && !toCollege) {
 		return helpers.leagueUrl(["power_rankings", season]);
 	}
-	if (idLoaded === "efficiencyRatings" && !toCollege) {
-		return helpers.leagueUrl(["power_rankings", season]);
-	}
 	if (idLoaded === "bracketology" && !toCollege) {
 		return helpers.leagueUrl(["playoffs", season]);
 	}
@@ -302,7 +298,7 @@ const statsPageUrl = (
 	}
 	if (idLoaded === "powerRankings") {
 		return toCollege
-			? helpers.leagueUrl(["efficiency_ratings", season])
+			? helpers.leagueUrl(["power_rankings", season, "college"])
 			: helpers.leagueUrl(["power_rankings", season]);
 	}
 	if (idLoaded === "awardRaces" || idLoaded === "seasonPreview") {

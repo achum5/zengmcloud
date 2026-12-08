@@ -12,7 +12,7 @@ import { setCollegeSimStarter } from "../../worker/core/collegeLevel/helper.ts";
 import { conditions, createLeague, runSeasons } from "./proCollegeRun.ts";
 
 // The pro + college probe in a real browser (real IndexedDB, the browser's
-// own storage estimate), with the College Test page's speed log on. Run:
+// own storage estimate), with the Speed Log page's log on. Run:
 //   BROWSER_CHECKS=1 npx vitest --run --project browser-basketball \
 //     src/test/college/proCollegeProbe.check.browser.ts
 // Settings from src/test/college/out/probe.json ({ seasons, college, name,

@@ -19,15 +19,121 @@ import { useLocal } from "../util/local.ts";
 import { gradeFromRank } from "../../common/teamRatingGrade.ts";
 import { powerRankingIsJustTeamOvr } from "../../common/teamRatings.ts";
 import { schoolTid } from "../../common/college.ts";
+import type { Col } from "../../common/types.ts";
+import { useCollegeBrand } from "../components/CollegeBrand.tsx";
 
-// The college level (collegePowerRankings.ts): the schools, as the season
-// type, with their conferences and no divisions or betting lines.
-const COLLEGE_PLAYOFFS = [{ key: "college", label: "College" }];
+// THE COLLEGE SIDE (power_rankings/:season/college): the schools, ranked by
+// their efficiency ratings (worker collegeLevel/efficiency.ts, KenPom-style),
+// whose numbers come after the record, each with its rank beside it; their
+// conferences, and no divisions or betting lines. The page's name is the
+// School Info file's (KenPom), else "Power Rankings".
+type EfficiencyStat =
+	| "em"
+	| "o"
+	| "d"
+	| "t"
+	| "luck"
+	| "sos"
+	| "oppO"
+	| "oppD"
+	| "ncsos";
+
+const efficiencyCol = (title: string, desc: string, lowBest = false): Col => ({
+	title,
+	desc,
+	sortSequence: lowBest ? ["asc", "desc"] : ["desc", "asc"],
+	sortType: "number",
+});
+
+const signed = (x: number, digits: number) => {
+	const text = x.toFixed(digits);
+	return x > 0 ? `+${text}` : text;
+};
+
+// Luck as a share of a win a game, the way it's printed: +.045, -.012.
+const luckText = (x: number) => signed(x, 3).replace(/^([+-]?)0\./, "$1.");
+
+const efficiencyCols = (preseason: boolean) => [
+	efficiencyCol(
+		"AdjEM",
+		"Adjusted efficiency margin: points per 100 possessions better than an average team on a neutral floor",
+	),
+	efficiencyCol(
+		"AdjO",
+		"Adjusted offense: points scored per 100 possessions against an average defense",
+	),
+	efficiencyCol(
+		"AdjD",
+		"Adjusted defense: points allowed per 100 possessions against an average offense",
+		true,
+	),
+	efficiencyCol(
+		"AdjT",
+		"Adjusted tempo: possessions per 40 minutes against an average opponent",
+	),
+	// (Nothing played yet: no luck or schedule.)
+	...(preseason
+		? []
+		: [
+				efficiencyCol(
+					"Luck",
+					"Wins per game above what each game's efficiencies would give",
+				),
+				efficiencyCol("SOS", "Strength of schedule: opponents' average AdjEM"),
+				efficiencyCol("OppO", "Opponents' average AdjO"),
+				efficiencyCol("OppD", "Opponents' average AdjD", true),
+				efficiencyCol(
+					"NCSOS",
+					"Non-conference strength of schedule: non-conference opponents' average AdjEM",
+				),
+			]),
+];
+
+const efficiencyCells = (
+	efficiency:
+		| {
+				stats: Record<EfficiencyStat, number>;
+				ranks: Record<EfficiencyStat, number>;
+		  }
+		| undefined,
+	preseason: boolean,
+) => {
+	if (!efficiency) {
+		return efficiencyCols(preseason).map(() => null);
+	}
+	const { stats, ranks } = efficiency;
+	const cell = (stat: EfficiencyStat, text: string) => ({
+		value: (
+			<span className="text-nowrap">
+				{text}
+				<span className="text-body-secondary small ms-1">{ranks[stat]}</span>
+			</span>
+		),
+		sortValue: stats[stat],
+		searchValue: text,
+	});
+	return [
+		{ value: signed(stats.em, 2), sortValue: stats.em },
+		cell("o", stats.o.toFixed(1)),
+		cell("d", stats.d.toFixed(1)),
+		cell("t", stats.t.toFixed(1)),
+		...(preseason
+			? []
+			: [
+					cell("luck", luckText(stats.luck)),
+					cell("sos", signed(stats.sos, 2)),
+					cell("oppO", stats.oppO.toFixed(1)),
+					cell("oppD", stats.oppD.toFixed(1)),
+					cell("ncsos", signed(stats.ncsos, 2)),
+				]),
+	];
+};
 
 const PowerRankings = ({
 	college,
 	confs,
 	divs,
+	efficiencyPreseason,
 	playoffs,
 	season,
 	teamOvr,
@@ -35,24 +141,39 @@ const PowerRankings = ({
 	ties,
 	otl,
 }: View<"powerRankings">) => {
+	const brand = useCollegeBrand("efficiencyRatings");
 	useTitleBar({
-		title: "Power Rankings",
-		dropdown: {
-			view: "powerRankings",
-			fields: [
-				{ key: "season", options: { type: "seasons" }, value: season },
-				...(__SPORT === "basketball"
-					? [
-							{
-								key: "playoffs",
-								label: "Regular season or playoffs",
-								options: college ? COLLEGE_PLAYOFFS : dropdownOptions.playoffs,
-								value: playoffs,
-							} as const,
-						]
-					: []),
-			],
-		},
+		title: college ? brand.name : "Power Rankings",
+		titleLogo: college ? brand.titleLogo : undefined,
+		dropdown: college
+			? {
+					view: "powerRankings",
+					fields: [
+						{
+							key: "season",
+							options: { type: "seasons" },
+							value: season,
+							college: true,
+						},
+					],
+					params: { playoffs: "college" },
+				}
+			: {
+					view: "powerRankings",
+					fields: [
+						{ key: "season", options: { type: "seasons" }, value: season },
+						...(__SPORT === "basketball"
+							? [
+									{
+										key: "playoffs",
+										label: "Regular season or playoffs",
+										options: dropdownOptions.playoffs,
+										value: playoffs,
+									} as const,
+								]
+							: []),
+					],
+				},
 	});
 
 	const {
@@ -103,7 +224,7 @@ const PowerRankings = ({
 	const [showHealthy, setShowHealthy] = useState(true);
 	const actualShowHealthy = showHealthy || currentSeason !== season;
 
-	const [otherKeys, otherKeysTitle, otherKeysPrefix] = bySport({
+	const [allOtherKeys, otherKeysTitle, otherKeysPrefix] = bySport({
 		baseball: [
 			POSITIONS.filter((pos) => pos !== "DH"),
 			"Position Ranks",
@@ -117,21 +238,42 @@ const PowerRankings = ({
 		],
 		hockey: [POSITIONS, "Position Ranks", "pos"],
 	});
+	// (The college side's efficiency ratings show before games; its rating
+	// ranks wait for them as the pros' whole page does.)
+	const otherKeys = closed ? [] : allOtherKeys;
 
+	const showEfficiency = college && teams.some((t) => t.efficiency);
+	const numEfficiencyCols = showEfficiency
+		? efficiencyCols(efficiencyPreseason).length
+		: 0;
+
+	const numRecordCols = 2 + (ties ? 1 : 0) + (otl ? 1 : 0);
+	const teamRatingSuperCol = {
+		title: showTeamRatings || delayedSeason !== undefined ? "Team Rating" : "",
+		colspan: showTeamRatings ? 2 : delayedSeason !== undefined ? 1 : 0,
+	};
 	const superCols = [
-		{
-			title: "",
-			colspan: college ? 3 : 4,
-		},
-		{
-			title:
-				showTeamRatings || delayedSeason !== undefined ? "Team Rating" : "",
-			colspan: showTeamRatings ? 2 : delayedSeason !== undefined ? 1 : 0,
-		},
-		{
-			title: "",
-			colspan: (college ? 5 : 6) + (ties ? 1 : 0) + (otl ? 1 : 0),
-		},
+		...(college
+			? [
+					// (#, School, Conference, the record, AdjEM to AdjT and Luck.)
+					{
+						title: "",
+						colspan:
+							3 +
+							numRecordCols +
+							(showEfficiency ? (efficiencyPreseason ? 4 : 5) : 0),
+					},
+					...(showEfficiency && !efficiencyPreseason
+						? [{ title: "Strength of Schedule", colspan: 4 }]
+						: []),
+					teamRatingSuperCol,
+					{ title: "", colspan: 3 },
+				]
+			: [
+					{ title: "", colspan: 4 },
+					teamRatingSuperCol,
+					{ title: "", colspan: 4 + numRecordCols },
+				]),
 		{
 			title: (
 				<>
@@ -153,22 +295,28 @@ const PowerRankings = ({
 		},
 	];
 
-	const colNames = [
-		"#",
-		"Team",
-		"Conference",
-		...(college ? [] : ["Division"]),
-		// Delayed, there is one number and it is neither "current" nor
-		// injury-adjusted, so it gets a single column titled with its year.
-		...(showTeamRatings
-			? ["Current", "Healthy"]
-			: delayedSeason !== undefined
-				? ["Healthy"]
-				: []),
+	// Delayed, there is one number and it is neither "current" nor
+	// injury-adjusted, so it gets a single column titled with its year.
+	const teamRatingColNames = showTeamRatings
+		? ["Current", "Healthy"]
+		: delayedSeason !== undefined
+			? ["Healthy"]
+			: [];
+	const recordColNames = [
 		"W",
 		"L",
 		...(otl ? ["OTL"] : []),
 		...(ties ? ["T"] : []),
+	];
+	const colNames = [
+		"#",
+		"Team",
+		"Conference",
+		// (The college side: the record, its efficiency ratings, then the team
+		// rating.)
+		...(college
+			? [...recordColNames, ...teamRatingColNames]
+			: ["Division", ...teamRatingColNames, ...recordColNames]),
 		"L10",
 		...(college ? [] : ["ATS"]),
 		`stat:${teamMovOrDiffStat}`,
@@ -177,12 +325,19 @@ const PowerRankings = ({
 	];
 
 	const cols = getCols(colNames, college ? { Team: { title: "School" } } : {});
+	if (showEfficiency) {
+		cols.splice(
+			3 + recordColNames.length,
+			0,
+			...efficiencyCols(efficiencyPreseason),
+		);
+	}
 
 	// The delayed column sits right after #, Team, Conference, Division. Retitle
 	// it with the season it comes from - an unlabelled old rating reads as the
 	// current one, which is worse than showing nothing.
 	if (delayedSeason !== undefined) {
-		const col = cols[college ? 3 : 4];
+		const col = cols[college ? 3 + numRecordCols + numEfficiencyCols : 4];
 		if (col) {
 			col.title = String(delayedSeason);
 			col.desc = `Team rating as of ${delayedSeason}`;
@@ -190,10 +345,8 @@ const PowerRankings = ({
 	}
 
 	if (__SPORT === "basketball") {
-		for (const [colName, col] of Iterator.zip([colNames, cols], {
-			mode: "strict",
-		})) {
-			if (colName.startsWith("rating:")) {
+		for (const col of cols.slice(cols.length - otherKeys.length)) {
+			if (otherKeysPrefix === "rating") {
 				col.sortSequence = ["asc", "desc"];
 			}
 		}
@@ -202,6 +355,35 @@ const PowerRankings = ({
 	const rows = teams.map((t) => {
 		const conf = confs.find((conf) => conf.cid === t.seasonAttrs.cid);
 		const div = divs.find((div) => div.did === t.seasonAttrs.did);
+
+		const teamRatingCells = showTeamRatings
+			? [
+					t.powerRankings.ovr !== t.powerRankings.ovrCurrent
+						? {
+								value: (
+									<span className="text-danger">
+										{coarseOvr(t.powerRankings.ovrCurrent)}
+									</span>
+								),
+								searchValue: coarseOvr(t.powerRankings.ovrCurrent),
+								sortValue: coarseOvr(t.powerRankings.ovrCurrent),
+							}
+						: coarseOvr(t.powerRankings.ovrCurrent),
+					coarseOvr(t.powerRankings.ovr),
+				]
+			: delayedSeason !== undefined
+				? [
+						t.powerRankings.ovrDelayed === undefined
+							? null
+							: coarseOvr(t.powerRankings.ovrDelayed),
+					]
+				: [];
+		const recordCells = [
+			t.seasonAttrs.won,
+			t.seasonAttrs.lost,
+			...(otl ? [t.seasonAttrs.otl] : []),
+			...(ties ? [t.seasonAttrs.tied] : []),
+		];
 
 		return {
 			key: t.tid,
@@ -215,34 +397,20 @@ const PowerRankings = ({
 						season,
 					]),
 				),
-				conf ? conf.name.replace(" Conference", "") : null,
-				...(college ? [] : [div ? div.name : null]),
-				...(showTeamRatings
+				conf
+					? college
+						? ((conf as { abbrev?: string }).abbrev ?? conf.name)
+						: conf.name.replace(" Conference", "")
+					: null,
+				...(college
 					? [
-							t.powerRankings.ovr !== t.powerRankings.ovrCurrent
-								? {
-										value: (
-											<span className="text-danger">
-												{coarseOvr(t.powerRankings.ovrCurrent)}
-											</span>
-										),
-										searchValue: coarseOvr(t.powerRankings.ovrCurrent),
-										sortValue: coarseOvr(t.powerRankings.ovrCurrent),
-									}
-								: coarseOvr(t.powerRankings.ovrCurrent),
-							coarseOvr(t.powerRankings.ovr),
+							...recordCells,
+							...(showEfficiency
+								? efficiencyCells(t.efficiency, efficiencyPreseason)
+								: []),
+							...teamRatingCells,
 						]
-					: delayedSeason !== undefined
-						? [
-								t.powerRankings.ovrDelayed === undefined
-									? null
-									: coarseOvr(t.powerRankings.ovrDelayed),
-							]
-						: []),
-				t.seasonAttrs.won,
-				t.seasonAttrs.lost,
-				...(otl ? [t.seasonAttrs.otl] : []),
-				...(ties ? [t.seasonAttrs.tied] : []),
+					: [div ? div.name : null, ...teamRatingCells, ...recordCells]),
 				t.seasonAttrs.lastTen,
 				...(college ? [] : [t.ats]),
 				wrappedTeamMovOrDiff(t.stats),
@@ -278,6 +446,29 @@ const PowerRankings = ({
 			},
 		};
 	});
+
+	if (college) {
+		if (teams.length === 0) {
+			return <p>No ratings for this season.</p>;
+		}
+		return (
+			<>
+				{efficiencyPreseason ? <p>Preseason ratings</p> : null}
+				<DataTable
+					cols={cols}
+					defaultSort={[0, "asc"]}
+					defaultStickyCols={2}
+					name={
+						efficiencyPreseason
+							? "CollegePowerRankingsPreseason"
+							: "CollegePowerRankings"
+					}
+					rows={rows}
+					superCols={superCols}
+				/>
+			</>
+		);
+	}
 
 	if (closed) {
 		return <p>Power rankings open once games have been played.</p>;

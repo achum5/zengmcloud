@@ -1,25 +1,19 @@
 import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
+import {
+	getSchoolTeams,
+	schoolTeamBrief,
+} from "../core/collegeLevel/read.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { pollWeekRanks, type SchoolPolls } from "../../common/collegeTypes.ts";
-import { schoolTid, sidOfTid } from "../../common/college.ts";
-import {
-	getSchools,
-	getSchoolSeasons,
-	schoolBrief,
-	getSchoolTeamStats,
-	sumSchoolStats,
-} from "../core/collegeLevel/read.ts";
+import { schoolTid } from "../../common/college.ts";
 
-// The college level's Top 25 (collegeLevel/polls.ts): the same page, the
-// schools as its teams, with the media poll's points, first-place votes and
-// everyone else receiving votes.
-const movOf = (stats: Record<string, number>) =>
-	stats.gp! > 0
-		? (stats.pts! - stats.oppPts!) / stats.gp!
-		: (undefined as number | undefined);
+// The college level's Top 25 (collegeLevel/polls.ts): the schools read as
+// BBGM's pages read teams, with the media poll's points, first-place votes
+// and everyone else receiving votes.
+
 
 // Each poll of the season for the week dropdown, oldest first.
 export const pollWeekOptions = (weeks: SchoolPolls["weeks"]) =>
@@ -46,28 +40,22 @@ const schoolTop25 = async (weekIn: number | "latest") => {
 	const previous = index > 0 ? weeks[index - 1] : undefined;
 	const prevRanks = previous ? pollWeekRanks(previous) : undefined;
 	const confs = g.get("collegeConfs") ?? [];
-	const seasons = new Map(
-		(await getSchoolSeasons(season)).map((ss) => [sidOfTid(ss.tid), ss]),
-	);
-	const schools = await getSchools();
-	const teamStats = await getSchoolTeamStats(season);
+	const teams = await getSchoolTeams(season);
 	const latest = index === weeks.length - 1;
 
 	const rows = (current?.sids ?? []).map((sid, i) => {
-		const ss = seasons.get(sid);
+		const t = teams.get(schoolTid(sid));
 		const rank = current!.ranks?.[i] ?? i + 1;
 		const prevRank = prevRanks?.get(sid);
 		return {
-			...schoolBrief(sid, schools),
+			...schoolTeamBrief(sid, t),
 			rank,
 			tied: (current!.ranks ?? []).filter((r) => r === rank).length > 1,
-			conf:
-				confs.find((c) => c.cid === g.get("schoolInfoCache")[sid]?.cid)
-					?.abbrev ?? "",
-			won: current!.won?.[i] ?? ss?.won ?? 0,
-			lost: current!.lost?.[i] ?? ss?.lost ?? 0,
+			conf: confs.find((c) => c.cid === t?.seasonAttrs.cid)?.abbrev ?? "",
+			won: current!.won?.[i] ?? t?.seasonAttrs.won ?? 0,
+			lost: current!.lost?.[i] ?? t?.seasonAttrs.lost ?? 0,
 			// (Points for and against now: only this week's poll.)
-			mov: latest ? movOf(sumSchoolStats(teamStats.get(sid))) : undefined,
+			stats: latest && t && t.stats.gp > 0 ? t.stats : undefined,
 			points: current!.points?.[i],
 			firstPlace: current!.firstPlace?.[i],
 			prevRank: previous
@@ -80,14 +68,14 @@ const schoolTop25 = async (weekIn: number | "latest") => {
 
 	const ranked = new Set(current?.sids ?? []);
 	const others = (current?.others ?? []).map(([sid, points]) => ({
-		...schoolBrief(sid, schools),
+		...schoolTeamBrief(sid, teams.get(schoolTid(sid))),
 		points,
 	}));
 	const dropped = previous
 		? previous.sids
 				.filter((sid) => !ranked.has(sid))
 				.map((sid) => ({
-					...schoolBrief(sid, schools),
+					...schoolTeamBrief(sid, teams.get(schoolTid(sid))),
 					prevRank: prevRanks!.get(sid)!,
 				}))
 		: [];
@@ -162,7 +150,9 @@ const updateTop25 = async ({
 			conf: confs.find((c) => c.cid === t?.cid)?.abbrev ?? "",
 			won: ts?.won ?? 0,
 			lost: ts?.lost ?? 0,
-			mov: undefined as number | undefined,
+			stats: undefined as
+				| { gp: number; pts: number; oppPts: number }
+				| undefined,
 			prevRank: previous ? (prevIndex >= 0 ? prevIndex + 1 : null) : undefined,
 			tied: false,
 			points: undefined as number | undefined,

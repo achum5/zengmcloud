@@ -1586,7 +1586,7 @@ const play = async (
 			if (advance) {
 				beginRoomAdvance();
 			}
-			// (The College Test page's speed log, when on.)
+			// (The Speed Log page's log, when on.)
 			const startPhase = g.get("phase");
 			beginPlay();
 			try {

@@ -5,15 +5,14 @@ import { copyToClipboard } from "../util/copyToClipboard.ts";
 import { showNotification } from "../util/showNotification.ts";
 import { logParts } from "../util/logParts.ts";
 
-// The college speed log page (Tools > Speed Log, shown while the league runs
-// its college level; it used to be a Log button in the top bar): shows the
-// speed log (worker/core/collegeLevel/speedLog.ts) to copy, in parts a phone
-// can send, and turns the level on in a league without it.
+// The college speed log page (Tools > Speed Log, in a league running its
+// college level): the speed log (worker/core/collegeLevel/speedLog.ts) to
+// copy, in parts a phone can send.
 
 type State = Awaited<ReturnType<typeof getState>>;
-const getState = () => toWorker("main", "collegeTestState", undefined);
+const getState = () => toWorker("main", "speedLogState", undefined);
 
-const CollegeTest = () => {
+const SpeedLog = () => {
 	useTitleBar({ title: "Speed Log" });
 	const [state, setState] = useState<State | undefined>();
 	const [busy, setBusy] = useState(false);
@@ -54,47 +53,18 @@ const CollegeTest = () => {
 		}
 	};
 
-	const act = async (cb: () => Promise<unknown>) => {
+	const clear = async () => {
 		setBusy(true);
 		try {
-			setState((await cb()) as State);
+			setState(await toWorker("main", "speedLogClear", undefined));
 		} finally {
 			setBusy(false);
 		}
 	};
 
-	const status = state.collegeLevel
-		? `College level on (${state.schools} schools)`
-		: state.pending
-			? "College level on, starts next preseason"
-			: "College level off";
-
 	return (
 		<div style={{ maxWidth: 900 }}>
-			<div className="d-flex flex-wrap align-items-center gap-2 mb-3">
-				<span className="me-2">{status}</span>
-				{!state.collegeLevel && !state.pending ? (
-					<button
-						className="btn btn-primary"
-						disabled={busy}
-						onClick={() =>
-							act(() => toWorker("main", "collegeTestTurnOn", undefined))
-						}
-					>
-						Turn on
-					</button>
-				) : null}
-			</div>
 			<div className="d-flex flex-wrap gap-2 mb-2">
-				<button
-					className={state.on ? "btn btn-secondary" : "btn btn-success"}
-					disabled={busy}
-					onClick={() =>
-						act(() => toWorker("main", "collegeTestSetLog", { on: !state.on }))
-					}
-				>
-					{state.on ? "Stop log" : "Start log"}
-				</button>
 				{parts.length <= 1 ? (
 					<button
 						className="btn btn-secondary"
@@ -118,14 +88,7 @@ const CollegeTest = () => {
 				<button
 					className="btn btn-light-bordered"
 					disabled={busy || lines === 0}
-					onClick={() =>
-						act(() =>
-							toWorker("main", "collegeTestSetLog", {
-								on: state.on,
-								clear: true,
-							}),
-						)
-					}
+					onClick={clear}
 				>
 					Clear
 				</button>
@@ -147,4 +110,4 @@ const CollegeTest = () => {
 	);
 };
 
-export default CollegeTest;
+export default SpeedLog;

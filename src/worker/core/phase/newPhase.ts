@@ -101,7 +101,7 @@ const newPhase = async (phase: Phase, conditions: Conditions, extra?: any) => {
 			}
 
 			if (doPhaseChange[phase]) {
-				// (The College Test page's speed log, when on.)
+				// (The Speed Log page's log, when on.)
 				beginPhase(phase);
 				const result = await doPhaseChange[phase](conditions, extra);
 

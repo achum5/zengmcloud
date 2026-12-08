@@ -6,6 +6,10 @@ import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { wrappedTeamLogoAndName } from "../components/TeamLogoAndName.tsx";
 import { getCols } from "../../common/getCols.ts";
 import type { View } from "../../common/types.ts";
+import {
+	teamMovOrDiffStat,
+	wrappedTeamMovOrDiff,
+} from "../components/MovOrDiff.tsx";
 
 export const Movement = ({
 	rank,
@@ -90,7 +94,7 @@ const Top25 = (props: View<"top25">) => {
 
 	// BBGM's Power Rankings page (PowerRankings.tsx), the poll's order as
 	// its rank, with the media poll's points.
-	const showMov = props.rows.some((r) => r.mov !== undefined);
+	const showMov = props.rows.some((r) => r.stats !== undefined);
 	const showPoints = props.rows.some((r) => r.points !== undefined);
 	const cols = getCols([
 		"#",
@@ -120,7 +124,7 @@ const Top25 = (props: View<"top25">) => {
 			sortType: "number",
 		},
 		"Conference",
-		...(showMov ? ["stat:mov"] : []),
+		...(showMov ? [`stat:${teamMovOrDiffStat}`] : []),
 	]);
 
 	const rows: DataTableRow[] = props.rows.map((r) => ({
@@ -175,32 +179,7 @@ const Top25 = (props: View<"top25">) => {
 				sortValue: r.prevRank ?? 99,
 			},
 			r.conf,
-			...(showMov
-				? [
-						{
-							value:
-								r.mov === undefined ? null : (
-									<span
-										className={
-											r.mov > 0
-												? "text-success"
-												: r.mov < 0
-													? "text-danger"
-													: undefined
-										}
-									>
-										{r.mov > 0 ? "+" : ""}
-										{r.mov.toFixed(1)}
-									</span>
-								),
-							searchValue:
-								r.mov === undefined
-									? undefined
-									: `${r.mov > 0 ? "+" : ""}${r.mov.toFixed(1)}`,
-							sortValue: r.mov ?? 0,
-						},
-					]
-				: []),
+			...(showMov ? [r.stats ? wrappedTeamMovOrDiff(r.stats) : null] : []),
 		],
 	}));
 

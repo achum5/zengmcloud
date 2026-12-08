@@ -1,5 +1,9 @@
 import { formatGameDate, makeDate } from "../../../common/calendarDates.ts";
-import { collegeDayDate, sidOfTid } from "../../../common/college.ts";
+import {
+	collegeDayDate,
+	schoolTid,
+	sidOfTid,
+} from "../../../common/college.ts";
 import { collegePlayoffRow } from "../../../common/collegePlayoffSeries.ts";
 import { collegeRegionNames } from "../../../common/collegeTourneyNames.ts";
 import type {
@@ -20,8 +24,8 @@ import {
 } from "./postseason.ts";
 import {
 	getCollegeSeasonTournaments,
-	getSchools,
-	schoolBrief,
+	getSchoolTeams,
+	schoolTeamBrief,
 } from "./read.ts";
 
 // THE PROJECTED BRACKET, as bracketologists put theirs out: the field as the
@@ -280,10 +284,11 @@ export const bracketologyPage = async (
 			? days.find((day) => day > edition.day)
 			: undefined;
 
-	const schools = await getSchools();
+	const schools = await getSchoolTeams(season);
+	const schoolOf = (sid: number) => schools.get(schoolTid(sid));
 	const confs = g.get("collegeConfs") ?? [];
 	const confOf = (sid: number) =>
-		confs.find((c) => c.cid === schools.get(sid)?.cid);
+		confs.find((c) => c.cid === schoolOf(sid)?.seasonAttrs.cid);
 	const { sheetOf } = await teamSheets(season, edition.through);
 	// Efficiency ratings rank through the same night (collegeLevel/
 	// efficiency.ts), with the power rating on the team sheet as the real
@@ -302,7 +307,7 @@ export const bracketologyPage = async (
 	const teamRow = (sid: number) => {
 		const sheet = sheetOf(sid);
 		return {
-			...schoolBrief(sid, schools),
+			...schoolTeamBrief(sid, schoolOf(sid)),
 			conf: confOf(sid)?.abbrev ?? "",
 			won: sheet.won,
 			lost: sheet.lost,
@@ -346,13 +351,13 @@ export const bracketologyPage = async (
 		? edition.field
 				.map(([sid]) => sid)
 				.filter((sid) => !prevSeeds!.has(sid))
-				.map((sid) => schoolBrief(sid, schools))
+				.map((sid) => schoolTeamBrief(sid, schoolOf(sid)))
 		: [];
 	const movingOut = previous
 		? previous.field
 				.map(([sid]) => sid)
 				.filter((sid) => !inField.has(sid))
-				.map((sid) => schoolBrief(sid, schools))
+				.map((sid) => schoolTeamBrief(sid, schoolOf(sid)))
 		: [];
 
 	// Bids by conference: most first.
@@ -391,7 +396,7 @@ export const bracketologyPage = async (
 	const row = collegePlayoffRow(
 		bracketOfPlaced(season, placed, -1),
 		season,
-		(sid) => schools.get(sid)?.cid ?? 0,
+		(sid) => schoolOf(sid)?.seasonAttrs.cid ?? 0,
 	);
 	const recordOf = (tid: number) => {
 		const sheet = sheetOf(sidOfTid(tid));

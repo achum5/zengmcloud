@@ -5,8 +5,11 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { validateTeam } from "../util/processInputs.ts";
 import { schoolTid } from "../../common/college.ts";
 import { pollWeekRanks } from "../../common/collegeTypes.ts";
-import { getSchools, schoolBrief } from "../core/collegeLevel/read.ts";
 import { pollWeekIndex, pollWeekOptions } from "./top25.ts";
+import {
+	getSchoolTeams,
+	schoolTeamBrief,
+} from "../core/collegeLevel/read.ts";
 
 // Every ballot of a week's Top 25 (collegeLevel/polls.ts), as the real poll
 // publishes its voters' ballots: all of them, or where each voter put one
@@ -61,7 +64,7 @@ const updateTop25Ballots = async ({
 
 	// Every school on a ballot, best in the poll first: the dropdown's, and
 	// the grid's names and logos.
-	const schools = await getSchools();
+	const schools = await getSchoolTeams(season);
 	const ranks = week ? pollWeekRanks(week) : new Map<number, number>();
 	const pointsBySid = new Map<number, number>([
 		...(week?.sids ?? []).map(
@@ -72,7 +75,7 @@ const updateTop25Ballots = async ({
 	const teams = [...pointsBySid]
 		.sort((a, b) => b[1] - a[1])
 		.map(([sid, points]) => ({
-			...schoolBrief(sid, schools),
+			...schoolTeamBrief(sid, schools.get(schoolTid(sid))),
 			rank: ranks.get(sid),
 			points,
 		}));

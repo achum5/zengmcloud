@@ -7,9 +7,8 @@ import { g } from "../../util/index.ts";
 // THE COLLEGE SPEED LOG: how long each sim and phase change took on this
 // device, how much of it was the college level, and the save's size - text
 // to paste (Copy log on the Speed Log page in the Tools menu,
-// views/CollegeTest.tsx). Always on in a league running its college level
-// (Alex 12-06); the Test page's Start log turns it on anywhere else. Kept on this
-// device only (the meta database), never synced.
+// views/SpeedLog.tsx). Always on in a league running its college level
+// (Alex 12-06). Kept on this device only (the meta database), never synced.
 
 const KEY = "collegeSpeedLog";
 const MAX_LINES = 2000;
@@ -322,6 +321,9 @@ export const getSpeedLog = async () => {
 	const s = await load();
 	return { on: isOn(), lines: s.lines };
 };
+
+// The log wiped (the Speed Log page's Clear), on or off as it was.
+export const clearSpeedLog = async () => setSpeedLog((await load()).on, true);
 
 export const setSpeedLog = async (on: boolean, clear?: boolean) => {
 	const s = await load();

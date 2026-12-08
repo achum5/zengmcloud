@@ -506,7 +506,7 @@ import {
 import {
 	getSpeedLog,
 	line as speedLogLine,
-	setSpeedLog,
+	clearSpeedLog,
 } from "../core/collegeLevel/speedLog.ts";
 import { getPlayerAllTime } from "../util/allTimeRanks.ts";
 import { getTradeTrees } from "../util/tradeTree.ts";
@@ -9091,26 +9091,9 @@ const setSyncDeviceName = async (name: string) => {
 	return { ok: true };
 };
 
-// The College Test page: the speed log, and the college level turned on in
-// this league (at once in a preseason, otherwise at the next one).
-const collegeTestState = async () => ({
-	...(await getSpeedLog()),
-	collegeLevel: !!g.get("collegeLevel"),
-	pending: !!g.get("collegeLevelPending"),
-	schools: (await idb.cache.schools.getAll()).length,
-	phase: g.get("phase"),
-	season: g.get("season"),
-});
-const collegeTestSetLog = async ({
-	on,
-	clear,
-}: {
-	on: boolean;
-	clear?: boolean;
-}) => {
-	await setSpeedLog(on, clear);
-	return collegeTestState();
-};
+// The Speed Log page (Tools): the college speed log, and wiping it.
+const speedLogState = getSpeedLog;
+const speedLogClear = clearSpeedLog;
 // The college level turned on in this league (League Settings' Turn On
 // College): the schools and their rosters at once in a preseason, as a new
 // college league gets them. Any other time collegeLevel itself waits for the
@@ -9180,10 +9163,6 @@ const turnOnCollegeLevel = async () => {
 // Whether League Settings shows "starts next preseason" in place of the
 // button.
 const collegeLevelPendingNow = async () => !!g.get("collegeLevelPending");
-const collegeTestTurnOn = async () => {
-	await turnOnCollegeLevel();
-	return collegeTestState();
-};
 
 // Marks the worker as busy (which spins the logo in the UI) while function runs. For slow things.
 const whileWorkerBusy =
@@ -9202,9 +9181,8 @@ const api = {
 	undoLog,
 	main: {
 		acceptContractNegotiation,
-		collegeTestState,
-		collegeTestSetLog,
-		collegeTestTurnOn: whileWorkerBusy(collegeTestTurnOn),
+		speedLogState,
+		speedLogClear,
 		turnOnCollegeLevel: whileWorkerBusy(turnOnCollegeLevel),
 		collegeLevelPendingNow,
 		addTeam,

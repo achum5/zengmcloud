@@ -1,5 +1,5 @@
 import { idb } from "../db/index.ts";
-import { g, helpers } from "../util/index.ts";
+import { g } from "../util/index.ts";
 import type {
 	LiveShown,
 	PlayThroughPlan,
@@ -28,6 +28,10 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { validatePlayoffs, validateSeason } from "../util/processInputs.ts";
 import { phaseShownNow } from "../util/liveGameGate.ts";
 import { SCHOOL_TID_OFFSET } from "../../common/college.ts";
+import {
+	rankedEfficiency,
+	type EfficiencyStat,
+} from "../core/collegeLevel/efficiency.ts";
 
 // How the ranking splits between what a team has DONE and what its roster
 // looks like. Performance reaches its full share after this many games, and
@@ -331,9 +335,16 @@ const rankTeams = <
 	return teamsWithRankings;
 };
 
-// The whole page's data. The college level's schools are read here too, for
-// the Efficiency Ratings page (views/efficiencyRatings.ts), which is the
-// college side's power rankings: power_rankings/:season/college goes there.
+// A school's efficiency ratings (collegeLevel/efficiency.ts): each number and
+// its rank among the schools.
+type Efficiency = {
+	stats: Record<EfficiencyStat, number>;
+	ranks: Record<EfficiencyStat, number>;
+};
+
+// The whole page's data. The college level's schools are read here too
+// (power_rankings/:season/college), and get their efficiency ratings on top
+// (withEfficiency).
 export const loadPowerRankings = async ({
 	college,
 	playoffs,
@@ -412,6 +423,7 @@ export const loadPowerRankings = async ({
 			...t.powerRankings,
 			ovrDelayed: college ? undefined : delayedOvrs.get(t.tid),
 		},
+		efficiency: undefined as Efficiency | undefined,
 	}));
 
 	let ties = false;
@@ -437,7 +449,11 @@ export const loadPowerRankings = async ({
 					(conf) =>
 						!conf.retired || teams.some((t) => t.seasonAttrs.cid === conf.cid),
 				)
-				.map((conf) => ({ cid: conf.cid, name: conf.name }))
+				.map((conf) => ({
+					cid: conf.cid,
+					name: conf.name,
+					abbrev: conf.abbrev as string | undefined,
+				}))
 		: g.get("confs", season);
 
 	return {
@@ -450,7 +466,34 @@ export const loadPowerRankings = async ({
 		teamOvr,
 		ties: hasTies(season) || ties,
 		otl: g.get("otl", season) || otl,
+		// Before any game the efficiency ratings are the preseason ones.
+		efficiencyPreseason: false,
 	};
+};
+
+// THE COLLEGE SIDE'S POWER RANKINGS are its efficiency ratings
+// (collegeLevel/efficiency.ts, KenPom-style; Alex 12-07): the schools ranked
+// by adjusted efficiency margin, each with its numbers. Schools without
+// ratings go last, in power ranking order.
+const withEfficiency = async (
+	data: Awaited<ReturnType<typeof loadPowerRankings>>,
+) => {
+	const { preseason, teams: ranked } = await rankedEfficiency(data.season);
+	const byTid = new Map(
+		ranked.map(({ ss, stats, ranks }) => [ss.tid, { stats, ranks }]),
+	);
+	const teams = data.teams
+		.map((t) => ({ ...t, efficiency: byTid.get(t.tid) }))
+		.sort(
+			(a, b) =>
+				(a.efficiency?.ranks.em ?? Infinity) -
+					(b.efficiency?.ranks.em ?? Infinity) ||
+				a.powerRankings.rank - b.powerRankings.rank,
+		);
+	for (const [i, t] of teams.entries()) {
+		t.powerRankings.rank = i + 1;
+	}
+	return { ...data, teams, efficiencyPreseason: preseason };
 };
 
 export default defineView({
@@ -461,18 +504,16 @@ export default defineView({
 		updateEvents,
 		prevInputs,
 	}) => {
-		if (college) {
-			return {
-				redirectUrl: helpers.leagueUrl(["efficiency_ratings", season]),
-			};
-		}
 		if (
 			(season === g.get("season") && updateEvents.has("gameSim")) ||
 			season !== prevInputs?.season ||
 			playoffs !== prevInputs?.playoffs ||
-			college !== prevInputs?.college
+			college !== prevInputs?.college ||
+			// (A college season's preseason ratings come with its new phase.)
+			(college && updateEvents.has("newPhase"))
 		) {
-			return loadPowerRankings({ college, playoffs, season });
+			const data = await loadPowerRankings({ college, playoffs, season });
+			return college ? withEfficiency(data) : data;
 		}
 	},
 });

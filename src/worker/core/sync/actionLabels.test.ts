@@ -69,6 +69,5 @@ describe("college turned on in an existing league", () => {
 	// in charge of simming does it, like Apply Team Info.
 	test("needs authority", () => {
 		assert.isTrue(isSimAuthorityLockedCall("main", "turnOnCollegeLevel"));
-		assert.isTrue(isSimAuthorityLockedCall("main", "collegeTestTurnOn"));
 	});
 });

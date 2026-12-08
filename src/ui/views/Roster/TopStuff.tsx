@@ -354,7 +354,7 @@ const TopStuff = ({
 			) : null}
 			{collegeInfo?.effRanks ? (
 				<div>
-					<a href={helpers.leagueUrl(["efficiency_ratings", season])}>
+					<a href={helpers.leagueUrl(["power_rankings", season, "college"])}>
 						{collegeBrandName(collegeBrands, "efficiencyRatings")}
 					</a>
 					: #{collegeInfo.effRanks.em} · AdjO #{collegeInfo.effRanks.o} · AdjD #
