@@ -30,7 +30,7 @@ import {
 } from "../util/schoolRoundsWon.ts";
 import { recapNights } from "../util/nightlyRecap.ts";
 import { updateHub } from "./leagueDashboardHub.ts";
-import { getSchoolCalendar } from "./schedule.ts";
+import { getCalendarIfDated } from "./calendar.ts";
 import { getMaxPlayoffSeed } from "./standings.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { bySport } from "../../common/sportFunctions.ts";
@@ -1058,7 +1058,7 @@ const updateSchoolCalendar = async (
 		const gamesToPlay = (await idb.cache.collegeSchedule()).length > 0;
 		return {
 			calendar: gamesToPlay
-				? await getSchoolCalendar(g.get("season"), tid)
+				? await getCalendarIfDated(g.get("season"), tid)
 				: undefined,
 		};
 	}

@@ -29,31 +29,24 @@ import {
 	ALL_STAR_GAME_TIDS,
 	isAllStarTid,
 } from "../../common/specialGames.ts";
-import {
-	isCollegeGid,
-	isSchoolTid,
-	schoolTid,
-	sidOfTid,
-} from "../../common/college.ts";
-import type { CollegeGame } from "../../common/collegeTypes.ts";
-import {
-	getCollegeGamesOnDay,
-	getSchoolGames,
-} from "../core/collegeLevel/read.ts";
+import { isCollegeGid, isSchoolTid, schoolTid } from "../../common/college.ts";
 import { gameRank } from "../core/collegeLevel/ranks.ts";
 import { addTourney } from "../core/collegeLevel/tourneyGames.ts";
 import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
 
-// A COLLEGE GAME is a pro game in the games store (collegeTypes.ts
-// CollegeGame, school tids): everything below runs on it as on a pro game.
-const getGame = (gid: number): Promise<Game | CollegeGame | undefined> =>
+// A COLLEGE GAME is a pro game in the games store (school tids): everything
+// below runs on it as on a pro game.
+const getGame = (gid: number): Promise<Game | undefined> =>
 	idb.merged.games.get(gid);
 
 // Its two schools' games that season (its recap's and its banner's season).
 const schoolsGames = async (game: Game) => {
-	const games = new Map<number, CollegeGame>();
+	const games = new Map<number, Game>();
 	for (const t of game.teams) {
-		for (const gm of await getSchoolGames(sidOfTid(t.tid), game.season)) {
+		for (const gm of await idb.merged.games.getAll({
+			schoolTid: t.tid,
+			season: game.season,
+		})) {
 			games.set(gm.gid, gm);
 		}
 	}
@@ -539,56 +532,59 @@ const dayGameOf = async (
 		...(typeof gm.spread === "number" ? { spread: gm.spread } : {}),
 	};
 };
+const seasonGameRow = (gm: Game): SeasonGameRow => ({
+	gid: gm.gid,
+	day: gm.day,
+	teams: [
+		{ tid: gm.teams[0].tid, pts: gm.teams[0].pts },
+		{ tid: gm.teams[1].tid, pts: gm.teams[1].pts },
+	],
+	overtimes: gm.overtimes ?? 0,
+	playoffs: !!gm.playoffs,
+});
+// The season's games around a game, in the order they were played: every
+// game of its season (a past season's kept). A college game's: its two
+// schools' and its night's (its season's box scores are thousands, too many
+// to read for one page), kept by gid for "all games this day". In order of
+// day: an early-season event's later rounds are drawn, and numbered, after
+// the schedule.
 let seasonGamesKept: { key: string; rows: SeasonGameRow[] } | undefined;
-const seasonGames = async (season: number) => {
+const seasonGames = async (
+	game: Game,
+): Promise<{ rows: SeasonGameRow[]; loaded?: Map<number, Game> }> => {
+	const season = game.season;
+	if (isCollegeGid(game.gid)) {
+		const loaded = new Map<number, Game>();
+		for (const gm of [
+			...(await schoolsGames(game)),
+			...(await idb.merged.games.getAll({
+				collegeDay: game.day ?? 0,
+				season,
+			})),
+		]) {
+			loaded.set(gm.gid, gm);
+		}
+		const rows = [...loaded.values()].map(seasonGameRow);
+		rows.sort((a, b) => (a.day ?? 0) - (b.day ?? 0) || a.gid - b.gid);
+		return { rows, loaded };
+	}
 	const key = `${g.get("lid")}:${season}`;
 	if (season !== g.get("season") && seasonGamesKept?.key === key) {
-		return seasonGamesKept.rows;
+		return { rows: seasonGamesKept.rows };
 	}
 	const rows: SeasonGameRow[] = [];
 	await idb.merged.games.getAll(
 		{ season },
 		{
 			filter: (gm) => {
-				rows.push({
-					gid: gm.gid,
-					day: gm.day,
-					teams: [
-						{ tid: gm.teams[0].tid, pts: gm.teams[0].pts },
-						{ tid: gm.teams[1].tid, pts: gm.teams[1].pts },
-					],
-					overtimes: gm.overtimes ?? 0,
-					playoffs: !!gm.playoffs,
-				});
+				rows.push(seasonGameRow(gm));
 				return false;
 			},
 		},
 	);
 	rows.sort((a, b) => a.gid - b.gid);
 	seasonGamesKept = { key, rows };
-	return rows;
-};
-// A college game's: its two schools' games and the rest of its night's.
-const collegeRows = async (game: Game) => {
-	const byGid = new Map<number, Game>();
-	for (const gm of await schoolsGames(game)) {
-		byGid.set(gm.gid, gm);
-	}
-	for (const gm of await getCollegeGamesOnDay(game.season, game.day ?? 0)) {
-		byGid.set(gm.gid, gm);
-	}
-	const rows: SeasonGameRow[] = [...byGid.values()].map((gm) => ({
-		gid: gm.gid,
-		day: gm.day,
-		teams: [
-			{ tid: gm.teams[0].tid, pts: gm.teams[0].pts },
-			{ tid: gm.teams[1].tid, pts: gm.teams[1].pts },
-		],
-		overtimes: gm.overtimes ?? 0,
-		playoffs: !!gm.playoffs,
-	}));
-	rows.sort((a, b) => a.gid - b.gid);
-	return { rows, byGid };
+	return { rows };
 };
 
 const teamNav = async (gid: number) => {
@@ -596,8 +592,7 @@ const teamNav = async (gid: number) => {
 	if (!game) {
 		return undefined;
 	}
-	const college = isCollegeGid(gid) ? await collegeRows(game) : undefined;
-	const rows = college?.rows ?? (await seasonGames(game.season));
+	const { rows, loaded } = await seasonGames(game);
 	const nav: Record<number, { prev?: number; next?: number }> = {};
 	for (const { tid } of game.teams as { tid: number }[]) {
 		if (tid < 0) {
@@ -605,13 +600,18 @@ const teamNav = async (gid: number) => {
 		}
 		let prev: number | undefined;
 		let next: number | undefined;
+		let passed = false;
 		for (const { gid, teams } of rows) {
+			if (gid === game.gid) {
+				passed = true;
+				continue;
+			}
 			if (teams[0].tid !== tid && teams[1].tid !== tid) {
 				continue;
 			}
-			if (gid < game.gid) {
+			if (!passed) {
 				prev = gid;
-			} else if (gid > game.gid) {
+			} else {
 				next = gid;
 				break;
 			}
@@ -627,7 +627,7 @@ const teamNav = async (gid: number) => {
 			: await Promise.all(
 					rows
 						.filter((row) => row.day === game.day && !hidden.has(row.gid))
-						.map((row) => dayGameOf(row, college?.byGid.get(row.gid) ?? game)),
+						.map((row) => dayGameOf(row, loaded?.get(row.gid) ?? game)),
 				);
 	return { teamNav: nav, dayGames: day };
 };

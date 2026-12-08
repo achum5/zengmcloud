@@ -1,8 +1,15 @@
 import { pollWeekRanks } from "../../common/collegeTypes.ts";
+import { schoolAsTeam } from "../core/team/schoolAsTeam.ts";
+import { schoolRanksNow } from "../core/collegeLevel/ranks.ts";
 import { player, season, team } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
-import type { Game, NationalTag, PlayerInjury } from "../../common/types.ts";
+import type {
+	Game,
+	NationalTag,
+	PlayerInjury,
+	ScheduleGame,
+} from "../../common/types.ts";
 import { PHASE } from "../../common/constants.ts";
 import { groupByUnique, last, orderBy } from "../../common/utils.ts";
 import {
@@ -47,7 +54,7 @@ import {
 	sidOfTid,
 } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
-import { collegeTonightThrough } from "../core/collegeLevel/season.ts";
+import { collegeScheduleTonight } from "../core/collegeLevel/season.ts";
 import { eventNightsToCome } from "../core/collegeLevel/postseason.ts";
 import {
 	collegeEfficiency,
@@ -56,6 +63,7 @@ import {
 } from "../core/collegeLevel/efficiency.ts";
 import {
 	collegeNightsDated,
+	collegeScheduleShown,
 	shownCollegeDay,
 } from "../core/collegeLevel/proDays.ts";
 import {
@@ -66,25 +74,28 @@ import {
 import { injuryTicksUntil } from "../core/game/calendarTicks.ts";
 import { getInjuryClock } from "../core/game/classicDays.ts";
 import { calendarPlayThrough } from "../core/game/calendarPlayThrough.ts";
-import {
-	getCalendarIfDated,
-	type CalendarData,
-	type CalendarGame,
-	type CalendarTeam,
-} from "./calendar.ts";
-import { getCollegeGameDays } from "../core/collegeLevel/read.ts";
+import { getCalendarIfDated } from "./calendar.ts";
 import {
 	collegeTourneyGames,
 	withTourney,
 } from "../core/collegeLevel/tourneyGames.ts";
-import { nationalTag, nationalTags } from "./nationalBroadcast.ts";
-import { collegeBroadcastOf } from "../core/collegeLevel/networks.ts";
+import { nationalTags } from "./nationalBroadcast.ts";
 import {
 	getLiveGate,
 	liveScheduleRow,
 	recordDeltas,
 	unplaySeries,
 } from "../util/liveGameGate.ts";
+
+// A school's name and logo, which the page doesn't have by tid.
+const SCHOOL_BRANDING = [
+	"abbrev",
+	"colors",
+	"imgURL",
+	"imgURLSmall",
+	"name",
+	"region",
+] as const;
 
 const processInputs = (params: RouteParams<"schedule">) => {
 	const tid = validateTeam(params.team, [], g.get("collegeLevel"));
@@ -99,6 +110,7 @@ export const getUpcoming = async ({
 	onlyOneGame,
 	tid,
 	withTotals,
+	college = tid !== undefined && isSchoolTid(tid),
 }: {
 	cid?: number;
 	day?: number;
@@ -106,8 +118,15 @@ export const getUpcoming = async ({
 	tid?: number;
 	// The over/under on each game too (the Daily Schedule's cards).
 	withTotals?: boolean;
+	// The college level's games (a school's tid says so too): its schools'
+	// records, Top 25 ranks, names and logos, and each game's line from the
+	// efficiency ratings in place of the spread from team ovrs.
+	college?: boolean;
 }) => {
-	const schedule = await season.getSchedule();
+	const schedule: (ScheduleGame & {
+		neutralSite?: boolean;
+		night?: number;
+	})[] = college ? await collegeScheduleShown() : await season.getSchedule();
 
 	const firstGame = schedule[0];
 	if (!firstGame) {
@@ -126,7 +145,10 @@ export const getUpcoming = async ({
 		| undefined;
 	if (cid !== undefined) {
 		const tids = new Set(
-			(await idb.cache.teams.getAll())
+			(college
+				? (await idb.cache.schools.getAll()).map(schoolAsTeam)
+				: await idb.cache.teams.getAll()
+			)
 				.filter((t) => t.cid === cid)
 				.map((t) => t.tid),
 		);
@@ -172,12 +194,24 @@ export const getUpcoming = async ({
 			"playThroughInjuryDays",
 			"playThroughPlan",
 			"tid",
+			...(college ? SCHOOL_BRANDING : []),
 		],
-		seasonAttrs: ["won", "lost", "tied", "otl"],
+		seasonAttrs: [
+			"won",
+			"lost",
+			"tied",
+			"otl",
+			...(college ? (["wonConf", "lostConf"] as const) : []),
+		],
 		season: g.get("season"),
 		active: true,
+		college,
+		// (A school's season row yet to be made reads 0-0.)
+		addDummySeason: college,
 	});
 	const teamsByTid = groupByUnique(teams, "tid");
+	// (Schools' Top 25 ranks, by sid.)
+	const ranks = college ? schoolRanksNow() : undefined;
 
 	// (Records as they stand on screen: a game still being played live isn't
 	// in them yet - see liveGameGate.ts.)
@@ -192,8 +226,9 @@ export const getUpcoming = async ({
 				});
 
 	// Only load players on teams that are actually needed, since often this is just for one game (such as updating the user's next game after every day of the regular season). Active players have tid >= 0
+	// (Not a school's: its line isn't from team ovrs.)
 	const tidsNeeded = new Set<number>();
-	for (const game of filteredSchedule) {
+	for (const game of college ? [] : filteredSchedule) {
 		if (game.homeTid >= 0) {
 			tidsNeeded.add(game.homeTid);
 		}
@@ -262,6 +297,34 @@ export const getUpcoming = async ({
 
 		const t = teamsByTid[tid];
 
+		if (!t) {
+			throw new Error(`No team found for tid ${tid}`);
+		}
+
+		// A school's: its conference record, Top 25 rank, name and logo (the
+		// page has pro teams' by tid), and no ovr.
+		if (college) {
+			const { abbrev, colors, imgURL, imgURLSmall, name, region } =
+				t as typeof t & Record<(typeof SCHOOL_BRANDING)[number], any>;
+			const { wonConf, lostConf } = t.seasonAttrs as typeof t.seasonAttrs & {
+				wonConf: number;
+				lostConf: number;
+			};
+			return {
+				ovr: undefined,
+				tid,
+				won: t.seasonAttrs.won,
+				lost: t.seasonAttrs.lost,
+				tied: t.seasonAttrs.tied,
+				otl: t.seasonAttrs.otl,
+				playoffs: undefined,
+				wonConf,
+				lostConf,
+				rank: ranks!.get(sidOfTid(tid)),
+				branding: { abbrev, colors, imgURL, imgURLSmall, name, region },
+			};
+		}
+
 		// For basketball this is fast, but for other sports it's a bit slow. Could cache sometimes, depending on which players are injured (if nobody is in playThroughInjuries window). This would apply by default in the regular season, which is what matters, since the default is 0
 		const ovr = team.ovr(playersByTid.get(tid) ?? [], {
 			accountForInjuredPlayers: injuredFor(tid, gid, day),
@@ -269,10 +332,6 @@ export const getUpcoming = async ({
 			// This is better than checking g.get("phase"), because g.get("phase") will still show up as regular season when this is called (via setSchedule) from newDayPlayoffSeries
 			playoffs: !!roundSeries,
 		});
-
-		if (!t) {
-			throw new Error(`No team found for tid ${tid}`);
-		}
 
 		let playoffs:
 			| {
@@ -387,32 +446,34 @@ export const getUpcoming = async ({
 	// The over/under, as the sportsbook sets it (see gameLines.ts): from each
 	// team's scoring this season, per game - as it stands on screen, a game
 	// still being played live left out (see liveGameShown.ts).
-	const scoring = withTotals
-		? groupByUnique(
-				await team.getFormattedAll({
-					attrs: ["tid"],
-					stats: ["pts", "oppPts", "gp"],
-					season: g.get("season"),
-					active: true,
-					// (A team yet to play still has a game to show.)
-					showNoStats: true,
-					liveShown: await getLiveShown(),
-				}),
-				"tid",
-			)
-		: {};
+	const scoring =
+		withTotals && !college
+			? groupByUnique(
+					await team.getFormattedAll({
+						attrs: ["tid"],
+						stats: ["pts", "oppPts", "gp"],
+						season: g.get("season"),
+						active: true,
+						// (A team yet to play still has a game to show.)
+						showNoStats: true,
+						liveShown: await getLiveShown(),
+					}),
+					"tid",
+				)
+			: {};
 	const scoringOf = (tid: number) => {
 		const s = scoring[tid]?.stats as
 			| { gp?: number; pts?: number; oppPts?: number }
 			| undefined;
 		return { gp: s?.gp ?? 0, pts: s?.pts ?? 0, oppPts: s?.oppPts ?? 0 };
 	};
-	const leagueAvgTotal = withTotals
-		? leagueAvgGameTotal(
-				Object.values(scoring).map((t) => scoringOf(t.tid)),
-				await getTotalsPrior(g.get("season")),
-			)
-		: 0;
+	const leagueAvgTotal =
+		withTotals && !college
+			? leagueAvgGameTotal(
+					Object.values(scoring).map((t) => scoringOf(t.tid)),
+					await getTotalsPrior(g.get("season")),
+				)
+			: 0;
 	const getTotal = (homeTid: number, awayTid: number) =>
 		toHalfPointLine(
 			expectedTotalFromRates({
@@ -426,8 +487,38 @@ export const getUpcoming = async ({
 			}),
 		);
 
-	// The national games' networks, for their previews.
-	const national = await nationalTags(schedule);
+	// The national games' networks, for their previews. (None for a college
+	// game: its score bug and presentation carry its network.)
+	const national = college
+		? new Map<number, NationalTag>()
+		: await nationalTags(schedule);
+
+	// A college game's line, from the efficiency ratings (collegeLevel/
+	// efficiency.ts): the predicted margin as a spread from the home side,
+	// the predicted points as the total, the favorite's chance to win.
+	const efficiency =
+		college && filteredSchedule.length > 0
+			? await collegeEfficiency(g.get("season"))
+			: undefined;
+	const collegeLine = (game: {
+		homeTid: number;
+		awayTid: number;
+		neutralSite?: boolean;
+	}) => {
+		const p = efficiency
+			? predictCollegeGame(
+					efficiency,
+					game.homeTid,
+					game.awayTid,
+					!!game.neutralSite,
+				)
+			: undefined;
+		if (!p) {
+			return {};
+		}
+		const { spread, total, winProb } = collegeLineOf(p);
+		return { spread, winProb, ...(withTotals ? { total } : {}) };
+	};
 
 	const upcoming: {
 		date?: string;
@@ -444,45 +535,95 @@ export const getUpcoming = async ({
 		winProb?: number;
 		total?: number;
 		teams: [ReturnType<typeof getTeam>, ReturnType<typeof getTeam>];
-	}[] = filteredSchedule.map(
-		({ awayTid, date, day, finals, forceWin, gid, homeTid }) => {
-			const teams: [ReturnType<typeof getTeam>, ReturnType<typeof getTeam>] = [
-				getTeam(homeTid, gid, day),
-				getTeam(awayTid, gid, day),
-			];
-			const tag = national.get(gid);
+	}[] = filteredSchedule.map((game) => {
+		const { awayTid, date, day, finals, forceWin, gid, homeTid } = game;
+		const teams: [ReturnType<typeof getTeam>, ReturnType<typeof getTeam>] = [
+			getTeam(homeTid, gid, day),
+			getTeam(awayTid, gid, day),
+		];
+		const tag = national.get(gid);
+		if (college) {
 			return {
 				date,
 				day,
-				finals,
-				forceWin,
 				gid,
-				...(tag ? { national: tag } : {}),
-				...(numGamesToWinSeries !== undefined &&
-				teams[0].playoffs &&
-				teams[1].playoffs
-					? { numGamesToWinSeries }
-					: {}),
 				season: g.get("season"),
-				spread:
-					homeTid >= 0 && awayTid >= 0
-						? getSpread({
-								finals,
-								ovr0: teams[0].ovr,
-								ovr1: teams[1].ovr,
-								synergy0: getSynergy(homeTid, gid, day),
-								synergy1: getSynergy(awayTid, gid, day),
-								homeTid,
-								awayTid,
-							})
-						: undefined,
-				...(withTotals && homeTid >= 0 && awayTid >= 0
-					? { total: getTotal(homeTid, awayTid) }
-					: {}),
+				...collegeLine(game),
 				teams,
 			};
-		},
-	);
+		}
+		return {
+			date,
+			day,
+			finals,
+			forceWin,
+			gid,
+			...(tag ? { national: tag } : {}),
+			...(numGamesToWinSeries !== undefined &&
+			teams[0].playoffs &&
+			teams[1].playoffs
+				? { numGamesToWinSeries }
+				: {}),
+			season: g.get("season"),
+			spread:
+				homeTid >= 0 && awayTid >= 0
+					? getSpread({
+							finals,
+							ovr0: teams[0].ovr,
+							ovr1: teams[1].ovr,
+							synergy0: getSynergy(homeTid, gid, day),
+							synergy1: getSynergy(awayTid, gid, day),
+							homeTid,
+							awayTid,
+						})
+					: undefined,
+			...(withTotals && homeTid >= 0 && awayTid >= 0
+				? { total: getTotal(homeTid, awayTid) }
+				: {}),
+			teams,
+		};
+	});
+
+	// A school's early-season event: its later rounds too, on their nights,
+	// against an opponent still to be decided (no gid of its own, a negative
+	// one).
+	if (college && tid !== undefined && day === undefined && !onlyOneGame) {
+		const thisSeason = g.get("season");
+		const dated = collegeNightsDated(thisSeason);
+		const tbd = (await eventNightsToCome(thisSeason)).get(tid) ?? [];
+		for (const [i, event] of tbd.entries()) {
+			upcoming.push({
+				gid: -1 - i,
+				day: shownCollegeDay(thisSeason, event.day),
+				...(dated ? { date: collegeDayDate(thisSeason, event.day) } : {}),
+				season: thisSeason,
+				teams: [
+					getTeam(tid, -1, event.day),
+					{
+						tid: -1,
+						won: 0,
+						lost: 0,
+						branding: tbdBranding(event.name),
+					} as ReturnType<typeof getTeam>,
+				],
+				// (Its night, for the order below.)
+				night: event.day,
+			} as (typeof upcoming)[number]);
+		}
+		if (tbd.length > 0) {
+			const nightOf = new Map(
+				filteredSchedule.map((game) => [game.gid, game.night]),
+			);
+			upcoming.sort(
+				(a, b) =>
+					(nightOf.get(a.gid) ?? (a as { night?: number }).night ?? 0) -
+					(nightOf.get(b.gid) ?? (b as { night?: number }).night ?? 0),
+			);
+			for (const game of upcoming) {
+				delete (game as { night?: number }).night;
+			}
+		}
+	}
 
 	return upcoming;
 };
@@ -802,101 +943,6 @@ export const schoolRanks = (
 	return ranks;
 };
 
-// Schools' games to come (the college rows of the schedule store), each side
-// with its record and Top 25 rank: one school's, a night's, a conference's.
-// (`nights`: the college nights of a shown day - collegeLevel/proDays.ts.
-// Each row's day is the one it shows as.)
-export const schoolUpcoming = async ({
-	cid,
-	nights,
-	tid,
-}: {
-	cid?: number;
-	nights?: number[];
-	tid?: number;
-}) => {
-	const season = g.get("season");
-	const records = new Map(
-		(await idb.merged.teamSeasons.getAll({ collegeSeason: season })).map(
-			(ts) => [ts.tid, ts],
-		),
-	);
-	const ranks = schoolRanks(season, [...records.values()] as {
-		tid: number;
-		rank?: number;
-	}[]);
-	const brandings = await schoolBrandings(season);
-	const scheduled = (await idb.cache.collegeSchedule())
-		.filter(
-			(game) =>
-				(tid === undefined || game.homeTid === tid || game.awayTid === tid) &&
-				(nights === undefined || nights.includes(game.day)) &&
-				(cid === undefined ||
-					records.get(game.homeTid)?.cid === cid ||
-					records.get(game.awayTid)?.cid === cid),
-		)
-		.sort((a, b) => a.day - b.day || a.gid - b.gid);
-	// Each game's line from the efficiency ratings (collegeLevel/
-	// efficiency.ts): the predicted margin as a spread from the home side,
-	// the predicted points as the total, the favorite's chance to win.
-	const eff =
-		scheduled.length > 0 ? await collegeEfficiency(season) : undefined;
-	const line = (game: (typeof scheduled)[number]) => {
-		const p = eff
-			? predictCollegeGame(eff, game.homeTid, game.awayTid, !!game.neutralSite)
-			: undefined;
-		return p ? collegeLineOf(p) : {};
-	};
-	const rows = scheduled.map((game) => ({
-		...line(game),
-		gid: game.gid,
-		day: shownCollegeDay(season, game.day),
-		...(collegeNightsDated(season)
-			? { date: collegeDayDate(season, game.day) }
-			: {}),
-		season,
-		teams: [game.homeTid, game.awayTid].map((tid2) => ({
-			tid: tid2,
-			won: records.get(tid2)?.won ?? 0,
-			lost: records.get(tid2)?.lost ?? 0,
-			wonConf: records.get(tid2)?.wonConf ?? 0,
-			lostConf: records.get(tid2)?.lostConf ?? 0,
-			rank: ranks.get(tid2),
-			branding: brandings.get(tid2),
-		})),
-		collegeDay: game.day,
-	}));
-	// One school's: its early-season event's later rounds too, against an
-	// opponent still to be decided (no gid of its own, a negative one).
-	if (tid !== undefined) {
-		const tbd = (await eventNightsToCome(season)).get(tid) ?? [];
-		for (const [i, { day, name }] of tbd.entries()) {
-			rows.push({
-				gid: -1 - i,
-				day: shownCollegeDay(season, day),
-				...(collegeNightsDated(season)
-					? { date: collegeDayDate(season, day) }
-					: {}),
-				season,
-				teams: [tid, -1].map((tid2) => ({
-					tid: tid2,
-					won: records.get(tid2)?.won ?? 0,
-					lost: records.get(tid2)?.lost ?? 0,
-					wonConf: records.get(tid2)?.wonConf ?? 0,
-					lostConf: records.get(tid2)?.lostConf ?? 0,
-					rank: ranks.get(tid2),
-					branding: tid2 === -1 ? tbdBranding(name) : brandings.get(tid2),
-				})),
-				collegeDay: day,
-			} as (typeof rows)[number]);
-		}
-		rows.sort((a, b) => a.collegeDay - b.collegeDay);
-	}
-	return rows.map(
-		({ collegeDay: _, ...row }) => row,
-	) as unknown as UpcomingRow[];
-};
-
 // An event game's opponent still to be decided.
 const tbdBranding = (eventName: string) => ({
 	region: "TBD",
@@ -907,223 +953,16 @@ const tbdBranding = (eventName: string) => ({
 	colors: ["#888888", "#cccccc", "#ffffff"] as [string, string, string],
 });
 
-// A SCHOOL'S MONTH CALENDAR, as a pro team's on a league with dates: its
-// games played and to come on their nights, its nights off opening that
-// night's college Daily Schedule. Undefined when its nights have no dates
-// (Real Calendar off), as a pro team's.
-export const getSchoolCalendar = async (
-	calendarSeason: number,
-	tid: number,
-): Promise<CalendarData | undefined> => {
-	const current = calendarSeason === g.get("season");
-	const brandings = await schoolBrandings(calendarSeason);
-	const teams: Record<number, CalendarTeam> = {};
-	const games: CalendarGame[] = [];
-	const add = (game: Omit<CalendarGame, "playoffs">) => {
-		games.push({ ...game, playoffs: false });
-		for (const t of [game.homeTid, game.awayTid]) {
-			const branding = brandings.get(t);
-			if (branding && !teams[t]) {
-				teams[t] = {
-					abbrev: branding.abbrev,
-					region: branding.region,
-					name: branding.name,
-					imgURL: branding.imgURL,
-					imgURLSmall: branding.imgURLSmall,
-				};
-			}
-		}
-	};
-	// The network each game is on, as a pro team's national games show on
-	// its calendar (one tag object a network, so its logo crosses once):
-	// the league's college networks' pick, the same as the game's own score
-	// bug (collegeLevel/networks.ts).
-	const networkTags = new Map<string, NationalTag>();
-	const logos = new Map<string, string | undefined>();
-	const networkOf = async (game: Parameters<typeof collegeBroadcastOf>[0]) => {
-		const network = await collegeBroadcastOf(game);
-		if (!network) {
-			return {};
-		}
-		if (!networkTags.has(network.network)) {
-			networkTags.set(network.network, await nationalTag(network, logos));
-		}
-		return { national: networkTags.get(network.network)! };
-	};
-	for (const game of await idb.merged.games.getAll({
-		schoolTid: tid,
-		season: calendarSeason,
-	})) {
-		// (Played on a league with dates.)
-		if (game.date === undefined) {
-			continue;
-		}
-		const [home, away] = game.teams;
-		add({
-			gid: game.gid,
-			date: game.date,
-			day: shownCollegeDay(calendarSeason, game.day),
-			homeTid: home.tid,
-			awayTid: away.tid,
-			homePts: home.pts,
-			awayPts: away.pts,
-			overtimes: game.overtimes,
-			...(await networkOf(
-				game as Parameters<typeof collegeBroadcastOf>[0] & typeof game,
-			)),
-		});
-	}
-	const dated = collegeNightsDated(calendarSeason);
-	const schedule = current ? await idb.cache.collegeSchedule() : [];
-	if (dated) {
-		const listed = new Set(games.map((game) => game.gid));
-		for (const game of schedule) {
-			if (
-				(game.homeTid === tid || game.awayTid === tid) &&
-				!listed.has(game.gid)
-			) {
-				add({
-					gid: game.gid,
-					date: collegeDayDate(calendarSeason, game.day),
-					day: shownCollegeDay(calendarSeason, game.day),
-					homeTid: game.homeTid,
-					awayTid: game.awayTid,
-					...(await networkOf({
-						gid: game.gid,
-						season: calendarSeason,
-						day: game.day,
-						kind: game.kind,
-						teams: [{ tid: game.homeTid }, { tid: game.awayTid }],
-					})),
-				});
-			}
-		}
-	}
-	// Its early-season event's later rounds, opponent to be decided.
-	if (dated && current) {
-		const tbd = (await eventNightsToCome(calendarSeason)).get(tid) ?? [];
-		for (const [i, { day, name }] of tbd.entries()) {
-			games.push({
-				gid: -1 - i,
-				date: collegeDayDate(calendarSeason, day),
-				day: shownCollegeDay(calendarSeason, day),
-				homeTid: tid,
-				awayTid: -1,
-				playoffs: false,
-				event: name,
-			});
-		}
-		if (tbd.length > 0) {
-			teams[-1] = {
-				abbrev: "TBD",
-				region: "TBD",
-				name: "",
-				imgURL: undefined,
-				imgURLSmall: undefined,
-			};
-		}
-	}
-	if (games.length === 0) {
-		return;
-	}
-	games.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-
-	// Every college night, played or to come.
-	const nightDays: Record<string, number> = {};
-	const nights = new Set([
-		...(await getCollegeGameDays(calendarSeason)).keys(),
-		...(dated ? schedule.map((game) => game.day) : []),
-	]);
-	for (const night of nights) {
-		nightDays[collegeDayDate(calendarSeason, night)] = shownCollegeDay(
-			calendarSeason,
-			night,
-		);
-	}
-
-	return {
-		college: true,
-		games,
-		keyDates: [],
-		nightDays,
-		teams,
-		today: current ? await season.getCalendarDate() : undefined,
-		undated: false,
-	};
-};
-
-// Each school's branding that season (its season row's, its letter mark if
-// it has no logo), for the score boxes: the page looks pro teams up by tid.
-export const schoolBrandings = async (season: number) => {
-	const brandings = new Map<number, Game["teams"][number]["branding"]>();
-	for (const ts of await idb.merged.teamSeasons.getAll({
-		collegeSeason: season,
-	})) {
-		brandings.set(ts.tid, {
-			region: ts.region,
-			name: ts.name,
-			abbrev: ts.abbrev,
-			imgURL: schoolLogo({
-				sid: sidOfTid(ts.tid),
-				abbrev: ts.abbrev,
-				imgURL: ts.imgURL,
-			}),
-			imgURLSmall: ts.imgURLSmall,
-			colors: ts.colors,
-		});
-	}
-	return brandings;
-};
-
 const updateUpcoming = async ({
 	inputs,
 	updateEvents,
 	prevInputs,
 }: ViewArgs<typeof processInputs>) => {
-	// A school (the college level): no point spreads or top players; its
-	// games to come and its calendar.
-	if (isSchoolTid(inputs.tid)) {
-		if (
-			updateEvents.has("firstRun") ||
-			updateEvents.has("gameSim") ||
-			inputs.tid !== prevInputs?.tid ||
-			inputs.season !== prevInputs?.season
-		) {
-			let upcoming =
-				inputs.season === g.get("season")
-					? await schoolUpcoming({ tid: inputs.tid })
-					: ([] as UpcomingRow[]);
-			if (upcoming.length > 0) {
-				const tourneys = await collegeTourneyGames(inputs.season);
-				upcoming = upcoming.map((game) => withTourney(game, tourneys));
-			}
-			// Its next game, when it's one of tonight's (the college nights that
-			// go with the next pro day): watched live (or simmed) as a pro team's
-			// game today is.
-			const tonightThrough = await collegeTonightThrough();
-			return {
-				calendar: await getSchoolCalendar(inputs.season, inputs.tid),
-				canLiveSimFirstGame:
-					upcoming[0] !== undefined &&
-					tonightThrough !== undefined &&
-					(await idb.cache.collegeSchedule()).some(
-						(game) =>
-							game.gid === upcoming[0]!.gid && game.day <= tonightThrough,
-					),
-				elam: false,
-				elamASG: false,
-				season: inputs.season,
-				tid: inputs.tid,
-				ties: false,
-				topPlayers: {
-					type: "byTid" as const,
-					playersByTid: {} as Record<number, [any, any]>,
-				},
-				upcoming,
-			};
-		}
-		return;
-	}
+	// A school's games are played by college rules: no Elam Ending, no ties.
+	const school = isSchoolTid(inputs.tid);
+	const elam = !school && g.get("elam");
+	const elamASG = !school && g.get("elamASG");
+	const ties = !school && season.hasTies("current");
 
 	// A past season: nothing to come, only its calendar.
 	if (inputs.season !== g.get("season")) {
@@ -1135,11 +974,11 @@ const updateUpcoming = async ({
 			return {
 				calendar: await getCalendarIfDated(inputs.season, inputs.tid),
 				canLiveSimFirstGame: false,
-				elam: g.get("elam"),
-				elamASG: g.get("elamASG"),
+				elam,
+				elamASG,
 				season: inputs.season,
 				tid: inputs.tid,
-				ties: season.hasTies("current"),
+				ties,
 				topPlayers: {
 					type: "byTid" as const,
 					playersByTid: {} as Record<number, [any, any]>,
@@ -1163,14 +1002,20 @@ const updateUpcoming = async ({
 	) {
 		// A game of theirs still being played live reads as in progress, first;
 		// in the playoffs nothing its tip-off worked out is there yet (see
-		// liveGameGate.ts).
+		// liveGameGate.ts). (The pros' days: a school's show as its nights.)
 		const gate = await getLiveGate();
-		const dayCutoff = gate.dayCutoff;
-		const scheduled = (
+		const dayCutoff = school ? undefined : gate.dayCutoff;
+		let scheduled = (
 			await getUpcoming({
 				tid: inputs.tid,
 			})
 		).filter((game) => dayCutoff === undefined || game.day <= dayCutoff);
+		// A school's tournament games: the tournament, region and round, each
+		// side's seed.
+		if (school && scheduled.length > 0) {
+			const tourneys = await collegeTourneyGames(inputs.season);
+			scheduled = scheduled.map((game) => withTourney(game, tourneys));
+		}
 		const live = [...gate.games.values()]
 			.filter(
 				(game) =>
@@ -1180,25 +1025,46 @@ const updateUpcoming = async ({
 			.map(liveScheduleRow);
 		const upcoming: UpcomingRow[] = [...live, ...scheduled];
 
+		// Its next game, when it's one of today's: watched live (or simmed).
+		// (A school's today: the college nights that go with the next pro day.)
 		let canLiveSimFirstGame = false;
 		const upcoming0 = scheduled[0];
 		if (upcoming0) {
-			const scheduleToday = await season.getSchedule(true);
+			const scheduleToday = school
+				? await collegeScheduleTonight()
+				: await season.getSchedule(true);
 			canLiveSimFirstGame = scheduleToday.some(
 				(game) => game.gid === upcoming0.gid,
 			);
 		}
 
-		const topPlayers = await getTopPlayers<[any, any]>(inputs.tid, 2);
+		// (A school's opponents', by name: schools are only listed when asked
+		// for.)
+		const topPlayers = await getTopPlayers<[any, any]>(
+			inputs.tid,
+			2,
+			undefined,
+			school
+				? [
+						...new Set(
+							scheduled.flatMap((game) =>
+								game.teams
+									.map((t) => t.tid)
+									.filter((tid) => tid >= 0 && tid !== inputs.tid),
+							),
+						),
+					]
+				: undefined,
+		);
 
 		return {
 			calendar: await getCalendarIfDated(g.get("season"), inputs.tid),
 			canLiveSimFirstGame,
-			elam: g.get("elam"),
-			elamASG: g.get("elamASG"),
+			elam,
+			elamASG,
 			season: inputs.season,
 			tid: inputs.tid,
-			ties: season.hasTies("current"),
+			ties,
 			topPlayers,
 			upcoming,
 		};
@@ -1209,6 +1075,59 @@ const keepPrevOutput = {
 	completed: keepType<Game[]>(),
 };
 
+// Games as their page shows them: a past season's each team as it was
+// branded that season (or ScoreBox shows today's names and logos), a
+// school's always (the page has pro teams' by tid), with its tournament
+// games' line and seeds.
+const shownGames = async (games: Game[], season: number, school: boolean) => {
+	if (season === g.get("season") && !school) {
+		return games;
+	}
+	const teamSeasons = new Map<
+		number,
+		Awaited<ReturnType<typeof idb.merged.teamSeasons.getByTidSeason>>
+	>();
+	const tourneys = school ? await collegeTourneyGames(season) : undefined;
+	const out: Game[] = [];
+	for (const game of games) {
+		const teams = [];
+		for (const t of game.teams) {
+			if (!teamSeasons.has(t.tid)) {
+				teamSeasons.set(
+					t.tid,
+					await idb.merged.teamSeasons.getByTidSeason(t.tid, season),
+				);
+			}
+			const teamSeason = teamSeasons.get(t.tid);
+			teams.push(
+				teamSeason
+					? {
+							...t,
+							branding: {
+								region: teamSeason.region,
+								name: teamSeason.name,
+								abbrev: teamSeason.abbrev,
+								// (A school with no logo: its letter mark.)
+								imgURL: isSchoolTid(t.tid)
+									? schoolLogo({
+											sid: sidOfTid(t.tid),
+											abbrev: teamSeason.abbrev,
+											imgURL: teamSeason.imgURL,
+										})
+									: teamSeason.imgURL,
+								imgURLSmall: teamSeason.imgURLSmall,
+								colors: teamSeason.colors,
+							},
+						}
+					: t,
+			);
+		}
+		const shown = { ...game, teams: teams as Game["teams"] };
+		out.push(tourneys ? withTourney(shown, tourneys) : shown);
+	}
+	return out;
+};
+
 // Based on views.gameLog.updateGamesList
 const updateCompleted = async ({
 	inputs,
@@ -1216,72 +1135,24 @@ const updateCompleted = async ({
 	prevInputs,
 	prevOutput,
 }: ViewArgs<typeof processInputs, typeof keepPrevOutput>) => {
-	// A past season's games, each team as it was branded that season (or
-	// ScoreBox shows today's names and logos). A school's always (the page
-	// looks pro teams up by tid).
 	const school = isSchoolTid(inputs.tid);
-	if (inputs.season !== g.get("season") || school) {
+	if (inputs.season !== g.get("season")) {
 		if (
 			updateEvents.has("firstRun") ||
 			inputs.tid !== prevInputs?.tid ||
-			inputs.season !== prevInputs?.season ||
-			(school && updateEvents.has("gameSim"))
+			inputs.season !== prevInputs?.season
 		) {
-			const brandings = school
-				? await schoolBrandings(inputs.season)
-				: undefined;
-			const teamSeasons = new Map<
-				number,
-				Awaited<ReturnType<typeof idb.merged.teamSeasons.getByTidSeason>>
-			>();
-			const completed: Game[] = [];
-			for (const game of await getProcessedGames({
-				tid: inputs.tid,
-				season: inputs.season,
-				includeAllStarGame: true,
-			})) {
-				const teams = [];
-				for (const t of game.teams) {
-					if (brandings) {
-						teams.push({ ...t, branding: brandings.get(t.tid) });
-						continue;
-					}
-					if (!teamSeasons.has(t.tid)) {
-						teamSeasons.set(
-							t.tid,
-							await idb.merged.teamSeasons.getByTidSeason(t.tid, inputs.season),
-						);
-					}
-					const teamSeason = teamSeasons.get(t.tid);
-					teams.push(
-						teamSeason
-							? {
-									...t,
-									branding: {
-										region: teamSeason.region,
-										name: teamSeason.name,
-										abbrev: teamSeason.abbrev,
-										imgURL: teamSeason.imgURL,
-										imgURLSmall: teamSeason.imgURLSmall,
-										colors: teamSeason.colors,
-									},
-								}
-							: t,
-					);
-				}
-				completed.push({ ...game, teams: teams as Game["teams"] });
-			}
-			// A school's tournament games: the tournament, region and round,
-			// each side's seed.
-			if (school) {
-				const tourneys = await collegeTourneyGames(inputs.season);
-				if (tourneys.size > 0) {
-					for (const [i, game] of completed.entries()) {
-						completed[i] = withTourney(game, tourneys);
-					}
-				}
-			}
-			return { completed };
+			return {
+				completed: await shownGames(
+					await getProcessedGames({
+						tid: inputs.tid,
+						season: inputs.season,
+						includeAllStarGame: true,
+					}),
+					inputs.season,
+					school,
+				),
+			};
 		}
 		return;
 	}
@@ -1307,7 +1178,7 @@ const updateCompleted = async ({
 		).filter((game) => !gate.hidden.has(game.gid));
 
 		return {
-			completed,
+			completed: await shownGames(completed, inputs.season, school),
 		};
 	}
 
@@ -1315,12 +1186,16 @@ const updateCompleted = async ({
 		// Partial update of only new games
 		const completed = prevOutput.completed ?? [];
 
-		const games = await getProcessedGames({
-			tid: inputs.tid,
-			season: g.get("season"),
-			loadedGames: prevOutput.completed,
-			includeAllStarGame: true,
-		});
+		const games = await shownGames(
+			await getProcessedGames({
+				tid: inputs.tid,
+				season: g.get("season"),
+				loadedGames: prevOutput.completed,
+				includeAllStarGame: true,
+			}),
+			inputs.season,
+			school,
+		);
 
 		for (let i = games.length - 1; i >= 0; i--) {
 			completed.unshift(games[i]!);

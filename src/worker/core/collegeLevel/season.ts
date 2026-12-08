@@ -319,6 +319,14 @@ export const collegeTonightThrough = async () => {
 	return (await collegeClock())?.tonightThrough;
 };
 
+// Tonight's college games (as the pros' next day's, season.getSchedule(true)).
+export const collegeScheduleTonight = async () => {
+	const through = await collegeTonightThrough();
+	return through === undefined
+		? []
+		: (await idb.cache.collegeSchedule()).filter((game) => game.day <= through);
+};
+
 // Whether the next pro day has college games with it (the college side's
 // "One day (live)" goes to them).
 export const collegeGamesTonight = async () => {
