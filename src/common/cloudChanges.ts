@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1292,
+		date: "2026-12-08",
+		text: "College conferences in the Team Info file now go by the names people use: SEC, ACC, A-10, WCC, MVC, C-USA, MAC, UAC, SWAC, MEAC, CAA, NEC, OVC and SoCon (Big Ten, Big East, Sun Belt and the rest stay as they were). Press Apply Team Info in League Settings to get them in a league you already have.",
+	},
+	{
 		n: 1291,
 		date: "2026-12-08",
 		text: "League Settings, Auto-Save Replays: a Match box scores button (Pro and College) copies what Save Old Box Scores keeps, with the same seasons. All games checks every team, Finals checks all playoff games, statistical feats and clutch plays check Feats & game winners. Games with notes have no replays. It's a one-time copy, so changing box scores later doesn't change replays.",
