@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1222,
+		n: 1223,
 		date: "2026-12-08",
 		text: "College: Draft Scouting, a player's draft odds and projected pick now all come from the same board, your scouts' ratings, and that board is what players go by when they decide to declare, until teams tell them otherwise at the combine. Scouts also get a better read on a player every season he's in college, so seniors' ratings are close to the truth and freshmen are still a guess. Fifth-year players and prospects already in the draft show 100%.",
+	},
+	{
+		n: 1222,
+		date: "2026-12-08",
+		text: "3D games: a player with the ball who is going to pass it no longer drives into the lane early and then dribbles back out before passing. He waits and attacks in the last second or so before the pass, the drive and kick, the way NBA players do.",
 	},
 	{
 		n: 1221,
