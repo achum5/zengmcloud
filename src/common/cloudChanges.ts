@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1224,
+		date: "2026-12-08",
+		text: "New real players leagues with college now start with College Replaces Real Draft Classes on, so real prospects declare for the draft like everyone else instead of every player in the real class showing 100%. To keep the real classes, switch it off in Customize Settings (Draft) when you make the league, or later in League Settings.",
+	},
+	{
 		n: 1223,
 		date: "2026-12-08",
 		text: "College: Draft Scouting, a player's draft odds and projected pick now all come from the same board, your scouts' ratings, and that board is what players go by when they decide to declare, until teams tell them otherwise at the combine. Scouts also get a better read on a player every season he's in college, so seniors' ratings are close to the truth and freshmen are still a guess. Fifth-year players and prospects already in the draft show 100%.",
