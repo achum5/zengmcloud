@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1267,
+		date: "2026-12-08",
+		text: "College Team Stats opens in about a second instead of five during the season. And on Best Players From a country, picking another country now shows that country's players (the list used to stay on the first one).",
+	},
+	{
 		n: 1266,
 		date: "2026-12-08",
 		text: "3D college: the 2026 NCAA Tournament sites have their real floors from that March, each site's own colors and hosts, and a site's floor changes between its two game days like the real ones: FIRST ROUND on the ends, then SECOND ROUND; SWEET SIXTEEN, then ELITE EIGHT.",

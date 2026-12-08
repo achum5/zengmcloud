@@ -473,6 +473,7 @@ export default defineView({
 		if (
 			updateEvents.has("firstRun") ||
 			type !== prevInputs?.type ||
+			arg !== prevInputs?.arg ||
 			college !== prevInputs?.college ||
 			(type === "goat" && updateEvents.has("g.goatFormula")) ||
 			(type === "goat_season" && updateEvents.has("g.goatSeasonFormula"))

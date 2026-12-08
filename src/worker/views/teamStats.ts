@@ -166,10 +166,9 @@ export const getStats = async ({
 				continue;
 			}
 
-			// (A school's players are at the college level, tid COLLEGE: those
-			// with a line there.)
+			// (A school's players are on its tid, as a team's.)
 			const playersRaw = await idb.merged.players.getAll(
-				currentSeason && !college
+				currentSeason
 					? { tid: t.tid }
 					: { activeSeason: season, statsTid: t.tid },
 			);
@@ -178,7 +177,7 @@ export const getStats = async ({
 				attrs: ["age"],
 				stats: ["gp", "min"],
 				season,
-				showNoStats: g.get("season") === season && !college,
+				showNoStats: g.get("season") === season,
 				showRookies: g.get("season") === season,
 				tid: t.tid,
 				liveShown,
