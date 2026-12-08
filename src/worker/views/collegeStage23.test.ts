@@ -486,3 +486,35 @@ test("Draft History: each pick's school", async () => {
 	// (The college attr names the school in full since stage 27.)
 	assert.strictEqual(row.college, "Region2 Name2");
 });
+
+// Alex 12-08: a pro from before the college level whose College line is one
+// of the league's schools links that school's History; any other college
+// stays a name (Best Players From).
+test("Draft History: an older pro's college that is a school of the league", async () => {
+	const old = await addPlayer(1, 2);
+	const other = await addPlayer(2, 2);
+	for (const [p, college] of [
+		[old, "Duke"],
+		[other, "Wharton"],
+	] as const) {
+		p.tid = 0;
+		delete p.school;
+		p.college = college;
+		p.draft = {
+			...p.draft,
+			year: SEASON - 1,
+			round: 1,
+			pick: p.pid,
+			tid: 0,
+			originalTid: 0,
+		};
+		await idb.cache.players.put(p);
+	}
+	const out: any = await load(draftHistory, { season: SEASON - 1 });
+	const row = (pid: number) => out.players.find((p: any) => p.pid === pid);
+	// (Duke is built-in school 3.)
+	assert.strictEqual(row(1).collegeTid, schoolTid(3));
+	assert.strictEqual(row(1).college, "Duke");
+	assert.isUndefined(row(2).collegeTid);
+	assert.strictEqual(row(2).college, "Wharton");
+});

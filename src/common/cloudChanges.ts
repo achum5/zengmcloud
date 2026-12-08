@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1293,
+		date: "2026-12-08",
+		text: "With college on, a player's College link (his page, Player Bios, Relatives, Draft History) opens that school's History page. Colleges that aren't schools in the league still open Best Players From, where players who haven't played a game yet no longer show a best season of \"0\" with team \"???\".",
+	},
+	{
 		n: 1292,
 		date: "2026-12-08",
 		text: "College conferences in the Team Info file now go by the names people use: SEC, ACC, A-10, WCC, MVC, C-USA, MAC, UAC, SWAC, MEAC, CAA, NEC, OVC and SoCon (Big Ten, Big East, Sun Belt and the rest stay as they were). Press Apply Team Info in League Settings to get them in a league you already have.",

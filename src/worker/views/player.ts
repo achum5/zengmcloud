@@ -1,4 +1,4 @@
-import { coarseLevel } from "../util/proCollege.ts";
+import { coarseLevel, collegeSchoolLink } from "../util/proCollege.ts";
 import { shownFuzz } from "../core/collegeLevel/recruiting.ts";
 import { WEEKS_PER_ROUND } from "../core/collegeLevel/portal.ts";
 import { recruitingBoard } from "../core/collegeLevel/recruitingBoard.ts";
@@ -1222,6 +1222,8 @@ export default defineView({
 			return {
 				...topStuff,
 				college,
+				// The league's school his College line names (its History).
+				collegeSchool: collegeSchoolLink(topStuff.pRaw),
 				collegeCareer,
 				recruiting,
 				recruitments,

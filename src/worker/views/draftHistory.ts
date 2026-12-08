@@ -1,4 +1,4 @@
-import { coarseRatingsAt } from "../util/proCollege.ts";
+import { coarseRatingsAt, collegeSchoolLink } from "../util/proCollege.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
@@ -14,7 +14,6 @@ import { hasCurrentSeasonDraftHappened } from "../../common/seasons.ts";
 import { player, team } from "../core/index.ts";
 import { local } from "../util/index.ts";
 import { redraftValue } from "../util/redraftValue.ts";
-import { schoolTid } from "../../common/college.ts";
 
 const processInputs = (params: RouteParams<"draftHistory">) => {
 	let season: number;
@@ -176,11 +175,9 @@ export default defineView({
 					awards: p.awards,
 					note: p.note,
 					college: p.college as string | undefined,
-					// The school he left for the draft, its tid as the pages take it.
-					collegeTid:
-						p.school && p.school.exit === "draft"
-							? schoolTid(p.school.sid)
-							: undefined,
+					// The school he left for the draft (or his college's school),
+					// its tid as the pages take it.
+					collegeTid: collegeSchoolLink(p)?.tid,
 					awardCounts: {
 						allStar: p.awards.filter(
 							(award: PlayerAward) => award.type === "All-Star",

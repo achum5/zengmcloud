@@ -56,7 +56,8 @@ export default defineView({
 			// No mood for retired players
 			const players = [];
 			for (const p0 of playersWithoutMood) {
-				// (The school he left for the draft, linked to its college roster.)
+				// (The school he left for the draft, or his college's school: its
+				// History.)
 				const p = { ...p0, collegeSchool: collegeSchoolLink(p0) };
 				const p2 =
 					p.tid !== PLAYER.RETIRED && !college

@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { WatchBlock } from "../../components/WatchBlock.tsx";
 import { ContractAmount } from "../../components/contract.tsx";
 import { helpers } from "../../util/helpers.ts";
+import { collegeUrl } from "../../util/collegeUrl.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import type {
 	GameAttributesLeague,
@@ -321,6 +322,7 @@ const TopStuff = ({
 	willingToSign,
 	inSchool,
 	lastSchool,
+	collegeSchool,
 	recruit,
 }: Pick<
 	View<"player">,
@@ -377,6 +379,8 @@ const TopStuff = ({
 			final?: boolean;
 		};
 	};
+	// The league's school his College line names (its History).
+	collegeSchool?: { tid: number; abbrev: string };
 	// Left school in a pro league's college level: his College line is it.
 	lastSchool?: {
 		tid: number;
@@ -875,13 +879,14 @@ const TopStuff = ({
 									{lastSchool ? (
 										<a
 											href={helpers.leagueUrl([
-												"roster",
+												"team_history",
 												`${lastSchool.abbrev}_${lastSchool.tid}`,
-												lastSchool.season,
 											])}
 										>
 											{lastSchool.region} {lastSchool.name}
 										</a>
+									) : collegeSchool ? (
+										<a href={collegeUrl(college, collegeSchool)}>{college}</a>
 									) : (
 										<a
 											href={helpers.leagueUrl([

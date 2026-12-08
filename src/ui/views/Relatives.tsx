@@ -118,11 +118,14 @@ const Relatives = ({ pid, players, stats }: View<"relatives">) => {
 				p.numBrothers,
 				p.numSons,
 				p.bestStats?.season,
-				wrappedTeamAbbrevLink({
-					tid: p.bestStats?.tid,
-					abbrev: p.bestStats?.abbrev,
-					season: p.bestStats?.season,
-				}),
+				// (No season yet: blank, as on Best Players From.)
+				p.bestStats?.season === undefined
+					? null
+					: wrappedTeamAbbrevLink({
+							tid: p.bestStats.tid,
+							abbrev: p.bestStats.abbrev,
+							season: p.bestStats.season,
+						}),
 				...stats.map((stat) => helpers.roundStat(p.bestStats?.[stat], stat)),
 				...stats.map((stat) => helpers.roundStat(p.careerStats?.[stat], stat)),
 			],

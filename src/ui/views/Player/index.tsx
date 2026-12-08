@@ -119,6 +119,7 @@ const Player2 = ({
 	appearanceTeams,
 	bestPos,
 	college,
+	collegeSchool,
 	collegeCareer,
 	recruiting,
 	recruitments,
@@ -415,6 +416,7 @@ const Player2 = ({
 				willingToSign={willingToSign}
 				inSchool={college?.current}
 				lastSchool={college?.lastSchool}
+				collegeSchool={collegeSchool}
 				recruit={recruiting?.recruit}
 			/>
 

@@ -394,9 +394,9 @@ test("a school out of the national tournament: its conference's latest game", as
 	assert.deepStrictEqual(data.series.away.confRecord, { won: 5, lost: 25 });
 });
 
-// Alex 12-07: a school the college level sent to the draft links to its
-// college roster (his last season there), not Best Players From.
-test("Relatives: a declared prospect's school links its roster", async () => {
+// Alex 12-08: a school the college level sent to the draft links to its
+// History, not Best Players From.
+test("Relatives: a declared prospect's school links its History", async () => {
 	const kid = await addPlayer(1, 2);
 	await addLine(1, 2, 30, { pts: 12 });
 	kid.tid = PLAYER.UNDRAFTED;
@@ -416,12 +416,10 @@ test("Relatives: a declared prospect's school links its roster", async () => {
 	assert.deepEqual(row(1).collegeSchool, {
 		tid: schoolTid(2),
 		abbrev: "S2",
-		season: SEASON,
 	});
 	assert.deepEqual(row(5).collegeSchool, {
 		tid: schoolTid(0),
 		abbrev: "S0",
-		season: SEASON - 1,
 	});
 	assert.strictEqual(row(5).college, "Region0 Name0");
 });

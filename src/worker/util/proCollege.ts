@@ -4,6 +4,8 @@ import {
 	shownCoarseLevel,
 } from "../../common/coarsenRating.ts";
 import { isCollegeTid, schoolTid } from "../../common/college.ts";
+import { BUILT_IN_ABBREVS } from "../../common/collegeLogo.ts";
+import { collegeKeyOf } from "../core/collegeLevel/bbgmColleges.ts";
 import g from "./g.ts";
 
 // Whether a player is on the pro side of a league with the college level:
@@ -36,19 +38,32 @@ export const proCollege = (p: {
 	return s ? { name: `${s.region} ${s.name}`, sid: p.school.sid } : plain;
 };
 
-// The school a player left for the draft, as pro pages link it: its college
-// roster in his last season there (his draft year). undefined where his
-// college is just a name (no college level, or never at one of its schools).
+// The league's school a player's College line names, as pro pages link it
+// (its school History, Alex 12-08): the school he left for the draft, or for
+// a pro from before the college level (no p.school) the school his college
+// name is (bbgmColleges.ts, as setup.ts places draft prospects), if the
+// league has it. undefined where his college is just a name (no college
+// level, or a college that isn't one of the league's schools): Best Players
+// From.
 export const collegeSchoolLink = (p: {
 	college?: string;
 	school?: { sid: number; exit?: string };
-	draft: { year: number };
-}) => {
-	const sid = p.school ? proCollege(p)?.sid : undefined;
-	const s = sid === undefined ? undefined : g.get("schoolInfoCache")[sid];
+}): { tid: number; abbrev: string } | undefined => {
+	if (!g.get("collegeLevel")) {
+		return undefined;
+	}
+	let sid: number | undefined;
+	if (p.school) {
+		sid = proCollege(p)?.sid;
+	} else {
+		const key = collegeKeyOf(p.college);
+		sid = key === undefined ? undefined : BUILT_IN_ABBREVS.indexOf(key);
+	}
+	const s =
+		sid === undefined || sid < 0 ? undefined : g.get("schoolInfoCache")[sid];
 	return sid === undefined || !s
 		? undefined
-		: { tid: schoolTid(sid), abbrev: s.abbrev, season: p.draft.year };
+		: { tid: schoolTid(sid), abbrev: s.abbrev };
 };
 
 // His ratings rows as the pro lists count them (Player Rankings, Advanced

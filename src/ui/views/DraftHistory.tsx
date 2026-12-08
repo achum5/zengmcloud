@@ -227,8 +227,9 @@ const ExportButton = ({ season }: { season: number }) => {
 	);
 };
 
-// A pick's school: a link to the school he left, as it was his last season
-// there, or the name a player from before the college level came with.
+// A pick's school: a link to the History of the school he left (or his
+// college's school), or the name of a college that isn't one of the
+// league's schools.
 export const collegeCell = (
 	p: { college?: string; collegeTid?: number; draft: { year: number } },
 	schoolInfoCache: SchoolInfo[],
@@ -242,9 +243,8 @@ export const collegeCell = (
 			value: (
 				<a
 					href={helpers.leagueUrl([
-						"roster",
+						"team_history",
 						`${school.abbrev}_${p.collegeTid}`,
-						p.draft.year,
 					])}
 					title={`${school.region} ${school.name}`}
 				>

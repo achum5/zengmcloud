@@ -119,7 +119,13 @@ export const processPlayersHallOfFame = <
 			}
 		}
 
-		bestStats ??= p.careerStats;
+		// No season rows at all (a pro who hasn't played a game yet, as in a
+		// new random players league): his career line, which is no season (it
+		// used to show as season 0, team "???").
+		bestStats ??=
+			filteredStats.length > 0 || !p.careerStats
+				? p.careerStats
+				: { ...(p.careerStats as object), season: undefined };
 		bestPos ??=
 			maxBy(Object.entries(posByEWA), ([, ewa]) => ewa)?.[0] ??
 			p.ratings.at(-1)?.pos;

@@ -104,7 +104,7 @@ const withSchools = async <
 	T extends {
 		pid: number;
 		college?: string;
-		collegeSchool?: { tid: number; abbrev: string; season: number };
+		collegeSchool?: { tid: number; abbrev: string };
 		bestStats: Record<string, any> | undefined;
 	},
 >(
@@ -144,7 +144,7 @@ const withSchools = async <
 		if (!p.college) {
 			p.college = `${s.region} ${s.name}`;
 		}
-		p.collegeSchool = { tid: schoolTid(s.sid), abbrev: s.abbrev, season };
+		p.collegeSchool = { tid: schoolTid(s.sid), abbrev: s.abbrev };
 	}
 	return players;
 };
