@@ -4,35 +4,14 @@ import { idb } from "../db/index.ts";
 import {
 	g,
 	helpers,
-	local,
-	lock,
-	logEvent,
-	sim,
 	toUI,
 	toUIWithoutWaiting,
 	updateStatus,
 } from "../util/index.ts";
-import { changeTracker } from "../db/changeTracker.ts";
 import { isCollegeGid } from "../../common/college.ts";
 import { shownCollegeDay } from "../core/collegeLevel/proDays.ts";
 import type { Conditions, TradeTeams } from "../../common/types.ts";
-import {
-	collegeTonightThrough,
-	playCollegeGameNight,
-	playOwnCollegeGame,
-	proDaysToCollegeDay,
-} from "../core/collegeLevel/season.ts";
-import { getSyncEngine } from "../core/sync/engineHolder.ts";
-import {
-	claimSimDayFence,
-	completeClaimedSimDayFence,
-	lastSimDayRejection,
-	outboxIsEmpty,
-} from "../core/sync/simDayFence.ts";
-import {
-	beginSingleGameSim,
-	runAfterActionHook,
-} from "../core/sync/afterActionHook.ts";
+import { proDaysToCollegeDay } from "../core/collegeLevel/season.ts";
 
 type TradeForOptions = {
 	dpid?: number;
@@ -189,10 +168,6 @@ const addToTradingBlock = (
 };
 
 const liveGame = async (gid: number, conditions: Conditions) => {
-	if (isCollegeGid(gid)) {
-		await playCollegeGame(gid, true, conditions);
-		return;
-	}
 	await toUI(
 		"realtimeUpdate",
 		[
@@ -225,171 +200,21 @@ const liveGame = async (gid: number, conditions: Conditions) => {
 	if (!delivered) {
 		toUI(
 			"realtimeUpdate",
-			[[], helpers.leagueUrl(["daily_schedule"])],
-			conditions,
-		);
-	}
-};
-
-// A college game (a school's), watched or simmed: its night played here and
-// now (collegeLevel/season.ts playCollegeGameNight); a watched one then
-// plays out on the pro live game page, 3D court and all, as a pro game does
-// (play.ts).
-const playCollegeGame = async (
-	gid: number,
-	live: boolean,
-	conditions: Conditions,
-) => {
-	// In a shared league, a league mate not in charge of simming: his
-	// school's game alone (worker/index.ts let it through as his own game,
-	// sync/ownGameSimGate.ts), as the pros' own game (Alex 12-08).
-	const engine = getSyncEngine();
-	const ownOnly = engine !== undefined && !engine.isAuthority();
-	// The next college night a pro day or more ahead (no college games
-	// tonight): the pro days before it first, as Sim to day plays them.
-	const through = await collegeTonightThrough();
-	const scheduled = (await idb.cache.collegeSchedule()).find(
-		(game) => game.gid === gid,
-	);
-	if (
-		!ownOnly &&
-		through !== undefined &&
-		scheduled &&
-		scheduled.day > through &&
-		!sim.isActive()
-	) {
-		await simToCollegeDay(
-			shownCollegeDay(g.get("season"), scheduled.day),
-			conditions,
-		);
-	}
-	// Whatever drains the changes while it plays: published as one game
-	// (sync/afterAction.ts), as play.ts does a pro one's.
-	const closeSingleGameSim = engine ? beginSingleGameSim() : undefined;
-	if (live) {
-		// Held from before the page changes, so the scores bar keeps the
-		// school's games (with tonight's results to come) as it showed them.
-		await toUI("updateLocal", [{ liveGameInProgress: true }]);
-		await toUI(
-			"realtimeUpdate",
-			[[], helpers.leagueUrl(["live_game"]), { fromAction: true }],
-			conditions,
-		);
-	}
-	// In a shared league, the games it plays are claimed first, a slice of
-	// the pro day tonight's nights go with (sync/simDayFence.ts): no game is
-	// ever played on two devices. Refused, it says why and plays nothing.
-	let claimed: number[] | undefined;
-	let refused = false;
-	const fence = engine
-		? async (proDay: number, gids: number[]) => {
-				const granted = await claimSimDayFence(proDay, gids, {
-					singleGame: true,
-				});
-				if (granted) {
-					claimed = gids;
-				} else {
-					refused = true;
-					logEvent(
-						{
-							type: "error",
-							text:
-								lastSimDayRejection() === "day-already-run"
-									? "The league has already played past this night, but this device still has it scheduled, so it can't sim here."
-									: "Someone else got to this game first, so it wasn't simmed here. Catching up to the cloud now — the result will appear in a moment.",
-							persistent: true,
-						},
-						conditions,
-					);
-				}
-				return granted;
-			}
-		: undefined;
-	let played: Awaited<ReturnType<typeof playCollegeGameNight>>;
-	if (sim.isActive() || lock.get("newPhase")) {
-		logEvent(
-			{
-				type: "error",
-				text: "Can't sim: a sim is already running (or a previous one didn't finish cleanly). If this persists, reload the page.",
-				persistent: true,
-			},
-			conditions,
-		);
-	} else {
-		await sim.run(async () => {
-			changeTracker.beginSim();
-			try {
-				await updateStatus("Playing...");
-				played = ownOnly
-					? await playOwnCollegeGame(gid, live, fence!)
-					: await playCollegeGameNight(gid, live, fence);
-			} finally {
-				changeTracker.endSim();
-			}
-		});
-	}
-	if (claimed) {
-		// Up to the room now, and the slice closed once the room has it (or,
-		// queued, when its upload lands), as play.ts closes a pro game's.
-		// Claimed but not played (it broke off): left to its lease, never
-		// closed, or its games would be fenced off unplayed for good.
-		const synced = await runAfterActionHook(
-			"actions",
-			live ? "liveGame" : "simGame",
-			{ silent: true },
-		);
-		if (played) {
-			completeClaimedSimDayFence({
-				synced: synced && (await outboxIsEmpty()),
-				singleGame: true,
-				gids: claimed,
-			});
-		}
-	}
-	closeSingleGameSim?.();
-	if (ownOnly && !played && !refused) {
-		logEvent(
-			{
-				type: "error",
-				text: "That game isn't up yet: its night comes after the next one.",
-				saveToDb: false,
-			},
-			conditions,
-		);
-	}
-	if (!live || !played?.playByPlay) {
-		if (live) {
-			await toUI("updateLocal", [{ liveGameInProgress: false }]);
-		}
-		toUI(
-			"realtimeUpdate",
 			[
-				["gameSim"],
-				live ? helpers.leagueUrl(["daily_schedule", "college"]) : undefined,
+				[],
+				helpers.leagueUrl(
+					// (A school's: the college side's.)
+					isCollegeGid(gid)
+						? ["daily_schedule", "college"]
+						: ["daily_schedule"],
+				),
 			],
 			conditions,
 		);
-		return;
 	}
-	// Only this game's page can say it's over (onLiveSimOver).
-	local.liveSimGid = gid;
-	await toUI("updateLocal", [{ liveGameInProgress: true, ownLiveSim: true }]);
-	await toUI(
-		"realtimeUpdate",
-		[
-			["gameSim"],
-			helpers.leagueUrl(["live_game"]),
-			{ gidOneGame: gid, playByPlay: played.playByPlay },
-		],
-		conditions,
-	);
 };
 
 const simGame = async (gid: number, conditions: Conditions) => {
-	if (isCollegeGid(gid)) {
-		await playCollegeGame(gid, false, conditions);
-		return;
-	}
 	await game.play(1, conditions, gid);
 };
 
