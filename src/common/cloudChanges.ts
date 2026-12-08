@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1246,
+		date: "2026-12-08",
+		text: "College: the college side's Power Rankings (KenPom with the real-names file) is now the pros' Power Rankings page with the college numbers as extra columns, and its season menu lists college seasons. The Top 25 and the Projected Bracket read schools the same way the pro pages read teams. Tools > Speed Log is just the log now: Copy log and Clear.",
+	},
+	{
 		n: 1245,
 		date: "2026-12-08",
 		text: "3D: on the way back after a change of possession, defenders give ground the way NBA defenders do. The man guarding the ball handler now drops well back of him in the open floor instead of riding his hip the length of the court, and defenders turn back and forth far less on the way down.",
