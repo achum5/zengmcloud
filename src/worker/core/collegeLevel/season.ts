@@ -728,10 +728,7 @@ const stayOrLeaveEnd = async () => {
 
 	// Careers over: the great ones into the College Hall of Fame
 	// (hallOfFame.ts), saved below.
-	await inductCollegeHof(
-		season,
-		[...toDraft, ...retire].map(({ p }) => p),
-	);
+	await inductCollegeHof([...toDraft, ...retire].map(({ p }) => p));
 	for (const { p } of toDraft) {
 		enterDraft(p, schools.get(p.school!.sid)?.name ?? "");
 		// (Valued as the draft takes him: as of now.)

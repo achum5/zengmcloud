@@ -13,7 +13,12 @@ import getLeaderRequirements, {
 	getLeaderRequirementsStats,
 } from "../season/getLeaderRequirements.ts";
 import { idb } from "../../db/index.ts";
-import { getActiveSeasonSelector } from "../../db/merged/players.ts";
+import {
+	getActiveSeasonSelector,
+	getCollegeSeasonPlayers,
+} from "../../db/merged/players.ts";
+import { collegeStatsRows } from "../../../common/college.ts";
+import { type AwardsLevel, levelNumGames } from "./level.ts";
 import {
 	PHASE,
 	PLAYER_STATS_TABLES,
@@ -159,6 +164,7 @@ const getProcessedPlayers = async (
 	statRanges: Set<StatRange>,
 	variables: Set<string> | undefined,
 	liveShown: LiveShown | undefined,
+	level: AwardsLevel,
 ) => {
 	const statsFromVariables = variables
 		? new Set(AWARD_STATS).intersection(variables)
@@ -198,6 +204,7 @@ const getProcessedPlayers = async (
 		fuzz: true,
 		mergeStats: "totOnly",
 		liveShown,
+		level,
 	})) as unknown as (Pick<
 		Player,
 		| "pid"
@@ -372,20 +379,44 @@ export const getPlayers = async (
 	variables: FormulaEvaluators["variables"] | undefined,
 	// Pages only: games still being played live left out (liveGameShown.ts).
 	liveShown?: LiveShown,
+	// The college level's (level.ts): its players' college lines, the schools.
+	level: AwardsLevel = "pro",
 ) => {
-	const playersAll = await idb.merged.players.getAll(
-		getActiveSeasonSelector(season),
-	);
+	const college = level === "college";
+	const playersAll = college
+		? await getCollegeSeasonPlayers(season)
+		: await idb.merged.players.getAll(getActiveSeasonSelector(season));
 
 	const players = await getProcessedPlayers(
 		playersAll,
 		statRanges,
 		variables?.normal,
 		liveShown,
+		level,
 	);
 
+	if (college) {
+		// The college level's rookie is a freshman: the year he signed (the
+		// season before his first) stands as a pro's draft year does in the
+		// rookie test (processAwards.ts), and nobody is a first round pick.
+		const firstSeasons = new Map(
+			playersAll.map((p) => [
+				p.pid,
+				p.school?.year0 ?? collegeStatsRows(p.stats)[0]?.season,
+			]),
+		);
+		for (const p of players) {
+			const first = firstSeasons.get(p.pid);
+			if (first !== undefined) {
+				p.draft = { ...p.draft, year: first - 1, round: 0 };
+			}
+		}
+	}
+
 	// Cache some stuff for later
-	const teamSeasonsStored = await idb.merged.teamSeasons.getAll({ season });
+	const teamSeasonsStored = await idb.merged.teamSeasons.getAll(
+		college ? { collegeSeason: season } : { season },
+	);
 	const teamSeasons = liveShown
 		? teamSeasonsStored.map((ts) => liveShown.teamSeason(ts))
 		: teamSeasonsStored;
@@ -404,11 +435,13 @@ export const getPlayers = async (
 		let seasonFraction;
 		if (
 			season < g.get("season") ||
-			(season === g.get("season") && g.get("phase") >= PHASE.PLAYOFFS)
+			(season === g.get("season") &&
+				g.get("phase") >= PHASE.PLAYOFFS &&
+				!college)
 		) {
 			seasonFraction = 1;
 		} else {
-			seasonFraction = Math.min(1, gp / g.get("numGames"));
+			seasonFraction = Math.min(1, gp / levelNumGames(level, season));
 		}
 		teamInfos[teamSeason.tid] = {
 			cid: teamSeason.cid,

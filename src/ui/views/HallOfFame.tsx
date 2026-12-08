@@ -133,9 +133,9 @@ const HallOfFame = ({ college, players, stats }: View<"hallOfFame">) => {
 		<>
 			{college ? (
 				<p>
-					Players are inducted into the {brand.name} when their college careers
-					end, for national awards, national titles and big scoring careers.
-					Hall of Famers who played for your school are{" "}
+					Players are eligible to be inducted into the {brand.name} when their
+					college careers end, by the pro Hall of Fame formula scaled to a
+					college career. Hall of Famers who played for your school are{" "}
 					<span className="text-info">highlighted in blue</span>. Hall of Famers
 					who left your school are{" "}
 					<span className="text-success">highlighted in green</span>. Hall of

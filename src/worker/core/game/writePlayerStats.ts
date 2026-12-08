@@ -418,6 +418,7 @@ const writePlayerStats = async (
 						p,
 						result,
 						conditions,
+						league.featLevel?.(result),
 					);
 					if (hasFeat) {
 						t.playerFeat = true;

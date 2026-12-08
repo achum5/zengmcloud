@@ -57,10 +57,9 @@ import {
 } from "../collegeLevel/read.ts";
 import { confProfile, confTourneyRounds } from "../collegeLevel/calendar.ts";
 import { ladderSlots, placeNational } from "../collegeLevel/postseason.ts";
-import {
-	collegeAwardCandidates,
-	NATIONAL_AWARDS,
-} from "../collegeLevel/awards.ts";
+import { collegeAwardSettings } from "../collegeLevel/awards.ts";
+import { NATIONAL_AWARDS } from "../collegeLevel/awardNames.ts";
+import { getAwardCandidates } from "../awards/getAwardCandidates.ts";
 import {
 	collegeNightsDated,
 	shownCollegeDay,
@@ -724,6 +723,10 @@ export const getCollegeLines = async (): Promise<SportsbookBoard> => {
 // Two All-Freshman teams of five.
 export const ALL_FRESHMAN_SPOTS = 10;
 
+// How deep each award race is read for the boards: the biggest field (the
+// All-America board's 40) and the best players by rating behind it.
+const RACE_DEPTH = 60;
+
 // The college awards' market keys (the pros' award keys, as the college
 // awards act as them).
 export const COLLEGE_AWARD_KEYS = {
@@ -756,7 +759,23 @@ const collegeAwardBoards = async ({
 	infoOf: (tid: number) => { abbrev: string };
 }) => {
 	const brands = g.get("collegeBrands");
-	const candidates = await collegeAwardCandidates(season, schoolSeasons);
+	// The races as the Award Races page runs them (BBGM's awards over the
+	// schools, collegeLevel/awards.ts), each deep enough for a board's field.
+	const shortNames = new Set<string>(
+		Object.values(COLLEGE_AWARD_KEYS).map((info) => info.shortName),
+	);
+	const races = (
+		await getAwardCandidates(
+			season,
+			collegeAwardSettings().filter(
+				(award) => award.group === undefined && shortNames.has(award.shortName),
+			),
+			{
+				college: { settings: [] },
+				numPlayersPerIndividualAward: RACE_DEPTH,
+			},
+		)
+	).awardCandidates.flat();
 	// Everyone on a school's roster.
 	const players = await idb.cache.players.indexGetAll("playersByTid", [
 		SCHOOL_TID_OFFSET,
@@ -779,23 +798,18 @@ const collegeAwardBoards = async ({
 		americanOdds,
 	});
 
-	type Candidate = (typeof candidates)[number];
-	const keyFns: Record<
-		keyof typeof COLLEGE_AWARD_KEYS,
-		(c: Candidate) => number | undefined
-	> = {
-		mvp: (c) => c.score,
-		dpoy: (c) => (Number.isFinite(c.defScore) ? c.defScore : undefined),
-		roy: (c) => (c.freshman ? c.score : undefined),
-		smoy: (c) => (c.bench ? c.score : undefined),
-		mip: (c) => c.mipScore,
-	};
-	const fieldOf = (key: keyof typeof keyFns, size: number) => {
-		const eligible = candidates
-			.map((c) => ({ c, score: keyFns[key](c) }))
-			.filter(
-				(x): x is { c: Candidate; score: number } => x.score !== undefined,
-			);
+	type Candidate = { pid: number; tid: number };
+	const fieldOf = (key: keyof typeof COLLEGE_AWARD_KEYS, size: number) => {
+		const race = races.find(
+			(race) => race.shortName === COLLEGE_AWARD_KEYS[key].shortName,
+		);
+		const eligible = (race?.players ?? []).flatMap((p) => {
+			const score = p.currentStats.score;
+			const tid = p.currentStats.tid;
+			return typeof score === "number" && typeof tid === "number"
+				? [{ c: { pid: p.pid, tid } as Candidate, score }]
+				: [];
+		});
 		const field = eligible
 			.toSorted((a, b) => b.score - a.score || a.c.pid - b.c.pid)
 			.slice(0, size);
@@ -816,7 +830,7 @@ const collegeAwardBoards = async ({
 	const raceCap = (f: number) => 0.35 + 0.6 * f;
 
 	// Nobody has played yet: each board off the ratings, as the pros' open.
-	const preseason = candidates.length === 0;
+	const preseason = !schoolSeasons.some((ss) => ss.won + ss.lost > 0);
 	const rostered = [...byPid.values()];
 	const projected = (
 		pool: typeof rostered,

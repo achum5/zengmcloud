@@ -40,7 +40,7 @@ import ovr from "./ovr.ts";
 import pos from "./pos.ts";
 import release from "./release.ts";
 import remove from "./remove.ts";
-import retire from "./retire.ts";
+import retire, { addToHof } from "./retire.ts";
 import setContractDemand from "./setContractDemand.ts";
 import setJerseyNumber from "./setJerseyNumber.ts";
 import sign from "./sign.ts";
@@ -94,6 +94,7 @@ export default {
 	release,
 	remove,
 	retire,
+	addToHof,
 	sign,
 	setContractDemand,
 	setJerseyNumber,

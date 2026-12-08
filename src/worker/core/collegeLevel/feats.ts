@@ -1,115 +1,86 @@
+import { sidOfTid } from "../../../common/college.ts";
 import {
-	COLLEGE_BOX_STATS,
 	COLLEGE_POSTSEASON_KINDS,
 	type CollegeGame,
+	type CollegeGameKind,
 } from "../../../common/collegeTypes.ts";
-import { defaultGameAttributes } from "../../../common/defaultGameAttributes.ts";
 import type { PlayerFeatWithoutKey } from "../../../common/types.ts";
+import { g, logEvent } from "../../util/index.ts";
+import checkStatisticalFeatBasketball from "../player/checkStatisticalFeat.basketball.ts";
+import type { FeatLevel } from "../player/checkStatisticalFeat.ts";
+import { userSchoolTids } from "./shownSchool.ts";
+import { schoolRanksNow } from "./ranks.ts";
+import { COLLEGE_RULES, withCollegeRules } from "./sim.ts";
 
-// STATISTICAL FEATS at the college level (the Statistical Feats page): the
-// pros' marks (checkStatisticalFeat.basketball.ts) - a triple double, a 5x5,
-// 50 points, 25 rebounds, 20 assists, 10 steals, blocks or threes - scaled
-// to a 40 minute game as BBGM scales them for any shorter game. Kept in
-// their own store (collegeFeats) as they're played, so they last after the
-// box scores are gone, and in slim box score leagues too.
+// STATISTICAL FEATS at the college level: the pros' own
+// (player/checkStatisticalFeat.ts) - the same marks, scaled to a 40 minute
+// game by BBGM's game length rule, kept in the same store (playerFeats,
+// their tids schools') with the same news. Only the league's details are
+// college's: its season, its postseason games, its schools' names.
 
-const COLLEGE_GAME_LENGTH = 40;
 export const COLLEGE_NUM_PERIODS = 2;
 
-// BBGM's helpers.quarterLengthFactor for a college game.
-export const COLLEGE_FEAT_FACTOR = Math.sqrt(
-	COLLEGE_GAME_LENGTH /
-		(defaultGameAttributes.numPeriods * defaultGameAttributes.quarterLength),
-);
+const schoolOf = (tid: number) => g.get("schoolInfoCache")?.[sidOfTid(tid)];
 
-type Line = Record<
-	"pts" | "orb" | "drb" | "ast" | "stl" | "blk" | "tp",
-	number
->;
-
-// What a line did, as checkStatisticalFeat.basketball.ts names it for the
-// pros' feat news ("46 points and 12 rebounds"): empty if it's no feat.
-export const collegeFeatParts = (s: Line) => {
-	const TEN = COLLEGE_FEAT_FACTOR * 10;
-	const FIVE = COLLEGE_FEAT_FACTOR * 5;
-	const TWENTY = COLLEGE_FEAT_FACTOR * 20;
-	const TWENTY_FIVE = COLLEGE_FEAT_FACTOR * 25;
-	const FIFTY = COLLEGE_FEAT_FACTOR * 50;
-	const trb = s.orb + s.drb;
-	const parts: Record<string, number> = {};
-
-	if (
-		s.pts >= FIVE &&
-		trb >= FIVE &&
-		s.ast >= FIVE &&
-		s.stl >= FIVE &&
-		s.blk >= FIVE
-	) {
-		parts.points = s.pts;
-		parts.rebounds = trb;
-		parts.assists = s.ast;
-		parts.steals = s.stl;
-		parts.blocks = s.blk;
-	}
-
-	const doubles = [s.pts, trb, s.ast, s.stl, s.blk].filter(
-		(value) => value >= TEN,
-	).length;
-	if (doubles >= 3) {
-		if (s.pts >= TEN) {
-			parts.points = s.pts;
-		}
-		if (trb >= TEN) {
-			parts.rebounds = trb;
-		}
-		if (s.ast >= TEN) {
-			parts.assists = s.ast;
-		}
-		if (s.stl >= TEN) {
-			parts.steals = s.stl;
-		}
-		if (s.blk >= TEN) {
-			parts.blocks = s.blk;
-		}
-	}
-
-	if (s.pts >= FIFTY) {
-		parts.points = s.pts;
-	}
-	if (trb >= TWENTY_FIVE) {
-		parts.rebounds = trb;
-	}
-	if (s.ast >= TWENTY) {
-		parts.assists = s.ast;
-	}
-	if (s.stl >= TEN) {
-		parts.steals = s.stl;
-	}
-	if (s.blk >= TEN) {
-		parts.blocks = s.blk;
-	}
-	if (s.tp >= TEN) {
-		parts["three pointers"] = s.tp;
-	}
-	return parts;
+// A college game, as checkStatisticalFeat reads it.
+export const collegeFeatLevel = (
+	season: number,
+	kind: CollegeGameKind,
+): FeatLevel => {
+	const mine = userSchoolTids();
+	// (Each school's rank going in: the latest poll's, as the game keeps.)
+	const ranks = schoolRanksNow();
+	return {
+		season,
+		playoffs: COLLEGE_POSTSEASON_KINDS.has(kind),
+		numPeriods: COLLEGE_RULES.numPeriods ?? COLLEGE_NUM_PERIODS,
+		withRules: withCollegeRules,
+		teamUrlPart: (tid) => {
+			const s = schoolOf(tid);
+			return s ? `${s.abbrev}_${tid}` : "special";
+		},
+		teamName: (tid) => {
+			const s = schoolOf(tid);
+			if (!s) {
+				return "???";
+			}
+			const rank = ranks.get(sidOfTid(tid));
+			return `${rank !== undefined ? `No. ${rank} ` : ""}${s.region} ${s.name}`;
+		},
+		// Your school's pop up on the college side, as a pro team's feats do
+		// on the pro side.
+		logEvent: async (event) => {
+			await logEvent({
+				...event,
+				showNotification: event.tids.some((tid) => mine.has(tid)),
+			});
+		},
+	};
 };
 
-export const isCollegeFeat = (s: Line) =>
-	Object.keys(collegeFeatParts(s)).length > 0;
-
-// A played game's feats, from its players' lines (a slim box score's before
-// they're dropped).
-export const collegeFeatsOf = (game: CollegeGame): PlayerFeatWithoutKey[] => {
+// A college box score's feats by the same marks (for a save from before
+// they were kept as they're played: the version 89 upgrade).
+export const featsOfCollegeBoxScore = (
+	game: CollegeGame,
+): PlayerFeatWithoutKey[] => {
+	const playoffs = COLLEGE_POSTSEASON_KINDS.has(game.kind);
 	const feats: PlayerFeatWithoutKey[] = [];
 	for (const [i, t] of game.teams.entries()) {
 		const opp = game.teams[1 - i]!;
 		for (const line of t.players ?? []) {
-			if (!((line.min ?? 0) > 0) || !isCollegeFeat(line)) {
+			if (!((line.min ?? 0) > 0)) {
 				continue;
 			}
-			const stats: Record<string, number> = {};
-			for (const key of COLLEGE_BOX_STATS) {
-				stats[key] = line[key] ?? 0;
+			const stat = line as unknown as Record<string, number>;
+			const { feats: found } = withCollegeRules(() =>
+				checkStatisticalFeatBasketball(
+					{ stat } as Parameters<typeof checkStatisticalFeatBasketball>[0],
+					undefined,
+					playoffs,
+				),
+			);
+			if (!found) {
+				continue;
 			}
 			feats.push({
 				pid: line.pid,
@@ -118,9 +89,9 @@ export const collegeFeatsOf = (game: CollegeGame): PlayerFeatWithoutKey[] => {
 				season: game.season,
 				tid: t.tid,
 				oppTid: opp.tid,
-				playoffs: COLLEGE_POSTSEASON_KINDS.has(game.kind),
+				playoffs,
 				gid: game.gid,
-				stats,
+				stats: stat,
 				result: t.pts > opp.pts ? "W" : "L",
 				score: `${t.pts}-${opp.pts}`,
 				overtimes: game.overtimes,

@@ -14,7 +14,7 @@ import {
 	isAllStarTid,
 } from "../../common/specialGames.ts";
 import { isSchoolTid, sidOfTid } from "../../common/college.ts";
-import { COLLEGE_FEAT_FACTOR } from "../core/collegeLevel/feats.ts";
+import { withCollegeRules } from "../core/collegeLevel/sim.ts";
 
 const processInputs = (params: RouteParams<"playerFeats">) => {
 	let season: number | "all";
@@ -63,15 +63,17 @@ export default defineView({
 				(typeof inputs.team === "number" && isSchoolTid(inputs.team));
 
 			// Applied while reading feats, so feats that won't be shown are not all held in memory
+			// (A school's feats are the college level's: its tid a school's.)
 			const filter = (feat: PlayerFeat) =>
+				isSchoolTid(feat.tid) === college &&
 				!liveShown?.hides(feat.gid) &&
 				(typeof inputs.team !== "number" || feat.tid === inputs.team) &&
 				(watchPids === undefined || watchPids.has(feat.pid)) &&
 				(inputs.season === "all" || feat.season === inputs.season);
 
-			const feats = await (
-				college ? idb.merged.collegeFeats : idb.merged.playerFeats
-			).getAll(undefined, { filter });
+			const feats = await idb.merged.playerFeats.getAll(undefined, {
+				filter,
+			});
 			const schoolInfoCache = g.get("schoolInfoCache") ?? [];
 			const abbrevOf = (tid: number) =>
 				isSchoolTid(tid)
@@ -232,8 +234,9 @@ export default defineView({
 				college,
 				team: inputs.team,
 				feats: featsProcessed,
+				// (BBGM's, under the college game's rules for the college level.)
 				quarterLengthFactor: college
-					? COLLEGE_FEAT_FACTOR
+					? withCollegeRules(() => helpers.quarterLengthFactor())
 					: helpers.quarterLengthFactor(),
 				season: inputs.season,
 				stats,

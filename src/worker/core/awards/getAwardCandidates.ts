@@ -16,6 +16,7 @@ import type { StatOverridesByMatchup } from "./getPlayers.ts";
 import { hashPlayoffSeries } from "./hashPlayoffSeries.ts";
 import { processAwards } from "./processAwards.ts";
 import { getScoreBreakdown, type ScoreBreakdown } from "./scoreBreakdown.ts";
+import type { AwardsLevel } from "./level.ts";
 
 const persistedAwardsToAwardSetting = (persistedAwards: Awards) => {
 	let statOverridesByMatchup: StatOverridesByMatchup | undefined;
@@ -66,8 +67,26 @@ const persistedAwardsToAwardSetting = (persistedAwards: Awards) => {
 	return { awards, statOverridesByMatchup };
 };
 
-const getAwards = async (season: number) => {
-	const persistedAwards = await idb.merged.awards.get(season);
+const getAwards = async (
+	season: number,
+	level: AwardsLevel,
+	// The awards voted when none are stored (the league's settings).
+	settings: GameAttributesLeague["awards"],
+) => {
+	let persistedAwards =
+		level === "college"
+			? await idb.merged.awards.getCollege(season)
+			: await idb.merged.awards.get(season);
+	if (level === "college" && persistedAwards) {
+		// The college level's tournament MVPs are picked from the brackets
+		// (collegeLevel/awards.ts addCollegeMop), not voted; a season voted
+		// before its awards were BBGM's has no formulas.
+		const voted = persistedAwards.awards.filter(
+			(award) => typeof award.statRange !== "number" && award.formula !== "",
+		);
+		persistedAwards =
+			voted.length > 0 ? { ...persistedAwards, awards: voted } : undefined;
+	}
 
 	let awards;
 	let statOverridesByMatchup;
@@ -77,7 +96,7 @@ const getAwards = async (season: number) => {
 		statOverridesByMatchup = output.statOverridesByMatchup;
 	} else {
 		// Either the current season, or some past season where no awards are in database so might as well show current awards
-		awards = g.get("awards");
+		awards = settings;
 	}
 
 	return {
@@ -122,6 +141,10 @@ export type AwardCandidateOptions = {
 	breakdown?: boolean;
 	// Pages only: games still being played live left out (liveGameShown.ts).
 	liveShown?: LiveShown;
+	// The college level's races (level.ts), with its award settings.
+	college?: {
+		settings: GameAttributesLeague["awards"];
+	};
 };
 
 export const getAwardCandidates = async (
@@ -129,12 +152,17 @@ export const getAwardCandidates = async (
 	awardsOverride?: GameAttributesLeague["awards"],
 	options: AwardCandidateOptions = {},
 ) => {
+	const level: AwardsLevel = options.college ? "college" : "pro";
 	let awards;
 	let statOverridesByMatchup;
 	if (awardsOverride) {
 		awards = awardsOverride;
 	} else {
-		const info = await getAwards(season);
+		const info = await getAwards(
+			season,
+			level,
+			options.college ? options.college.settings : g.get("awards"),
+		);
 		awards = info.awards;
 		statOverridesByMatchup = info.statOverridesByMatchup;
 	}
@@ -149,6 +177,7 @@ export const getAwardCandidates = async (
 		statOverridesByMatchup,
 		transformPlayers: options.transformPlayers,
 		liveShown: options.liveShown,
+		level,
 	});
 
 	const playersByPid = groupByUnique(players, "pid");

@@ -310,7 +310,6 @@ const storesByKey = {
 		"draftLotteryResults",
 		"messages",
 		"playerFeats",
-		"collegeFeats",
 		"allStars",
 		"scheduledEvents",
 		"seasonLeaders",

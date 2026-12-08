@@ -70,7 +70,7 @@ export default defineView({
 
 			const players = (
 				await idb.merged.players.getAll(
-					college ? { pids: g.get("collegeHof") ?? [] } : { hof: true },
+					college ? { collegeHof: true } : { hof: true },
 					{
 						map: (pStored) => {
 							const pRaw = college ? college.careerOf(pStored) : pStored;

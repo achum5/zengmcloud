@@ -30,6 +30,8 @@ export type PlayersSelector = Exclusive<
 	| { statsTid: number }
 	| { draftYear: number }
 	| { hof: true }
+	// In the College Hall of Fame (p.collegeHof).
+	| { collegeHof: true }
 	// Who played college ball in a season (rows with a school's tid then in
 	// p.stats), found by his freshman season (collegeLevel/stats.ts).
 	| { collegeSeason: number }
@@ -364,6 +366,19 @@ class PlayersStore extends MergedStore<"players", PlayersSelector> {
 				fromDb: () =>
 					idb.league.transaction("players").store.index("hof").iterate(1),
 				matches: (p) => p.hof === 1,
+			};
+		}
+
+		if (selector.collegeHof) {
+			return {
+				fromDb: () =>
+					idb.league
+						.transaction("players")
+						.store.index("collegeHof")
+						.iterate(1),
+				// (Those still on a school's roster too.)
+				fromCache: everyoneInCache,
+				matches: (p) => p.collegeHof === 1,
 			};
 		}
 

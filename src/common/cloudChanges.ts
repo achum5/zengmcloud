@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1252,
+		n: 1253,
 		date: "2026-12-08",
 		text: "Pro pages no longer count college players who never reached the pros (seniors who didn't make a draft class, players who quit school) as retired pros. The pro Season Summary's Retired Players, the Most lists like the Hall of Good, Draft Classes, Milestone Watch and a player's All-Time Ranks now have only the pro league's players, and a pro's college seasons no longer count toward his pro career there.",
+	},
+	{
+		n: 1252,
+		date: "2026-12-08",
+		text: "College awards, statistical feats and the College Hall of Fame now run on the same code as the pros'. College awards are voted with the same formulas as pro awards (Player of the Year like MVP, All-America like All-League), feats use the pro marks scaled to a 40-minute game, and the College Hall of Fame uses the pro Hall of Fame measure on a college career, about three players a year.",
 	},
 	{
 		n: 1251,

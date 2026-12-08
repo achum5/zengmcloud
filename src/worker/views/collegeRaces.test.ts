@@ -4,7 +4,10 @@ import {
 	putLegacySchoolSeason,
 	putLegacySchoolSeasonInDb,
 } from "../../test/college/schoolSeasons.ts";
-import { putCollegeLine } from "../../test/college/collegeLines.ts";
+import {
+	madeUpAdvanced,
+	putCollegeLine,
+} from "../../test/college/collegeLines.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { PLAYER } from "../../common/constants.ts";
@@ -184,6 +187,7 @@ const addPlayer = async (
 	for (const key of COLLEGE_BOX_STATS) {
 		values[key] = (line[key] ?? 0) * gp;
 	}
+	Object.assign(values, madeUpAdvanced(values));
 	await putCollegeLine({ pid, sid, season, values });
 	return p;
 };
@@ -243,9 +247,9 @@ test("award races: this season's races live, then the voting as it was", async (
 	assert.strictEqual(poy.players[0].currentStats.abbrev, "S0");
 	assert.strictEqual(poy.players[0].currentStats.pts, 24);
 	assert.deepStrictEqual(poy.stats, ["pts", "trb", "ast", "per", "score"]);
-	assert.isAtMost(poy.players.length, 5);
+	assert.isAtMost(poy.players.length, 10);
 	const dpoy = live.awardCandidates.find((a: any) => a.shortName === "DPOY");
-	assert.deepStrictEqual(dpoy.stats, ["trb", "blk", "stl", "score"]);
+	assert.deepStrictEqual(dpoy.stats, ["trb", "blk", "stl", "dws", "score"]);
 	// A team award is a race a team.
 	const aa = live.awardCandidates.filter((a: any) => a.shortName === "AA");
 	assert.deepStrictEqual(
@@ -259,19 +263,20 @@ test("award races: this season's races live, then the voting as it was", async (
 	assert.strictEqual(live.confs[1].name, "West Conference");
 	assert.strictEqual(live.teams[schoolTid(0)].seasonAttrs.won, 28);
 
-	// Given: the stored voting, whatever the stat lines say since.
+	// Given: the races by the awards as they were given, as the pros'.
 	await doCollegeAwards(SEASON);
-	await addPlayer(30, 3, 30, { pts: 40, drb: 10, ast: 9, fg: 16, fga: 20 });
 	const given: any = await collegeAwardRaces(SEASON);
 	assert.strictEqual(
 		given.awardCandidates.find((a: any) => a.shortName === "POY").players[0]
 			.pid,
 		1,
 	);
+	// (Not the tournaments' MVPs: picked from the brackets, not voted.)
+	assert.isFalse(given.awardCandidates.some((a: any) => a.shortName === "MOP"));
 
-	// A past season with no awards: nothing.
+	// A past season with no games: nobody in any race.
 	const none: any = await collegeAwardRaces(SEASON - 1);
-	assert.strictEqual(none.awardCandidates.length, 0);
+	assert.isTrue(none.awardCandidates.every((a: any) => a.players.length === 0));
 });
 
 test("yearly and progressive leaders: college seasons and college careers", async () => {

@@ -79,7 +79,7 @@ const Notes = (props: View<"notes">) => {
 			? Number.NaN
 			: schoolTid(schoolSid)
 		: userProTid;
-	const teamUrl = (page: string) =>
+	const teamUrl = (page: "game_log" | "roster") =>
 		helpers.leagueUrl(
 			college && !Number.isNaN(userTid)
 				? [page, helpers.getTeamUrlPart(userTid)]
