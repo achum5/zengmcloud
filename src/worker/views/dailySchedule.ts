@@ -1,3 +1,4 @@
+import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { season } from "../core/index.ts";
 import { getGlobalSettings } from "../util/getGlobalSettings.ts";
 import { DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS } from "../../common/ownGameSim.ts";
@@ -34,6 +35,7 @@ import {
 	getSchoolSeasons,
 } from "../core/collegeLevel/read.ts";
 import { gameRank } from "../core/collegeLevel/ranks.ts";
+import { confTiebreak } from "../core/collegeLevel/confOrder.ts";
 import { collegeCalendar } from "../core/collegeLevel/calendar.ts";
 import {
 	collegeClock,
@@ -220,13 +222,14 @@ export default defineView({
 				? await getSchoolSeasons(inputs.season)
 				: [];
 			const ranks = schoolRanks(inputs.season, schoolSeasons);
-			const userSid = g.get("userSid");
+			const tiebreak = college ? await confTiebreak(inputs.season) : {};
+			const userSid = shownSchoolSid();
 			const userSchoolTid =
 				userSid !== undefined && schools?.has(userSid)
 					? schoolTid(userSid)
 					: undefined;
 			// The college standings: the Top 25 first (overall records), then
-			// every conference by conference record, as college standings go.
+			// every conference in standings order (as the standings page).
 			// Shown first: the conference picked on the page, else the Top 25
 			// (else the coach's school's conference, before the first poll).
 			const conferenceStandings = (
@@ -259,6 +262,7 @@ export default defineView({
 					teams: orderConference(
 						schoolSeasons.filter((ss) => ss.cid === conf.cid),
 						(sid) => schools?.get(sid)?.region ?? "",
+						tiebreak,
 					).map(({ row, gb }, i) => ({
 						...teamOf(row),
 						rank: i + 1,

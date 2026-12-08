@@ -17,6 +17,7 @@ import { useLocal } from "../util/local.ts";
 import { getColAlignClass } from "../util/getColAlignClass.ts";
 import { useCollegeTeamTid } from "../components/Controller/LevelSwitch.tsx";
 import { collegeStandingsUrlParts } from "../../common/college.ts";
+import { RankTag } from "../components/SchoolRank.tsx";
 
 type StandingsTeam =
 	View<"standings">["rankingGroups"]["league"][number][number];
@@ -51,10 +52,13 @@ export const TeamColumn = ({
 	season,
 	t,
 	includeName,
+	top25,
 }: {
 	maxRank: number;
 	rank: number | null;
 	season?: number;
+	// A school's Top 25 rank, beside its name.
+	top25?: number;
 	t: {
 		tid: number;
 		seasonAttrs: Pick<
@@ -91,6 +95,7 @@ export const TeamColumn = ({
 					className="mx-1 flex-shrink-0"
 				/>
 				<div className="text-truncate">
+					<RankTag rank={top25} />
 					<a
 						href={helpers.leagueUrl([
 							"roster",
@@ -155,6 +160,7 @@ const GroupStandingsRow = ({
 				season={season}
 				t={t}
 				includeName
+				top25={t.top25}
 			/>
 			{cols.map(({ col, title, value }) => (
 				<td
@@ -328,7 +334,14 @@ const GroupStandings = ({
 			<table className="table table-striped table-borderless table-sm table-hover sticky-x">
 				<thead>
 					<tr>
-						<th className="standings-name">{name}</th>
+						<th
+							className={clsx(
+								"standings-name",
+								college && "standings-name-college",
+							)}
+						>
+							{name}
+						</th>
 						{cols.map(({ col }) => (
 							<ColHeader key={col.title} col={col} />
 						))}

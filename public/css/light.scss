@@ -4018,6 +4018,17 @@ table.sticky-iv {
 	}
 }
 
+// College: room for the Top 25 rank beside the name ("21 SBN", "9
+// Louisville Thoroughbreds").
+.standings-name-college {
+	min-width: 128px;
+}
+@include media-breakpoint-up(sm) {
+	.standings-name-college {
+		min-width: 290px;
+	}
+}
+
 .baseball-base {
 	width: 20px;
 	height: 20px;

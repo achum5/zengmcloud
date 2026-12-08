@@ -14,7 +14,12 @@ import type {
 } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
-import { sidOfTid } from "../../../common/college.ts";
+import {
+	orderConference,
+	sidOfTid,
+	type ConfTiebreak,
+} from "../../../common/college.ts";
+import { confTiebreak } from "./confOrder.ts";
 import { makeSeededRandom } from "../../../common/random.ts";
 import {
 	bracketOrder,
@@ -561,20 +566,24 @@ export const ladderSlots = (n: number, numRounds: number) => {
 const makeConfTourney = async (
 	conf: { cid: number; name: string; tier: 1 | 2 | 3 | 4; tourney?: string },
 	season: number,
-	scores: Map<number, number>,
 	afterDay: number,
 	projected = false,
 	seasonsIn?: Awaited<ReturnType<typeof schoolSeasonsBySid>>,
+	tiebreak?: ConfTiebreak,
 ): Promise<CollegeBracket | undefined> => {
 	const seasons = seasonsIn ?? (await schoolSeasonsBySid(season));
-	const teams = [...seasons.values()]
-		.filter((ss) => ss.cid === conf.cid)
-		.sort(
-			(a, b) =>
-				winPct(b.wonConf, b.lostConf) - winPct(a.wonConf, a.lostConf) ||
-				winPct(b.won, b.lost) - winPct(a.won, a.lost) ||
-				(scores.get(sidOfTid(b.tid)) ?? 0) - (scores.get(sidOfTid(a.tid)) ?? 0),
-		);
+	// Seeded in standings order (common/college.ts orderConference: the
+	// real conferences' tiebreakers), as the standings page shows it.
+	const schoolRows = await idb.cache.schools.getAll();
+	const regionOf = new Map(schoolRows.map((s) => [s.sid, s.region]));
+	const teams = orderConference(
+		[...seasons.values()]
+			.filter((ss) => ss.cid === conf.cid)
+			// (Seeded afresh, even if a projection was kept.)
+			.map((ss) => ({ ...ss, confSeed: undefined, ss })),
+		(sid) => regionOf.get(sid) ?? "",
+		tiebreak ?? (await confTiebreak(season)),
+	).map(({ row }) => row.ss);
 	if (teams.length === 0 || (projected && teams.length === 1)) {
 		return;
 	}
@@ -658,18 +667,18 @@ export const projectedConfTourneys = async (
 	if (confs.length === 0) {
 		return [];
 	}
-	const scores = await selectionScores(season);
 	const afterDay = (await lastCollegeGameDay(season)) ?? 0;
 	const seasons = await schoolSeasonsBySid(season);
+	const tiebreak = await confTiebreak(season);
 	const out: CollegePlayoffSeries[] = [];
 	for (const conf of confs) {
 		const bracket = await makeConfTourney(
 			conf,
 			season,
-			scores,
 			afterDay,
 			true,
 			seasons,
+			tiebreak,
 		);
 		if (bracket) {
 			out.push(
@@ -1975,15 +1984,19 @@ export const advancePostseason = async (today?: number) => {
 			await doCollegeAwards(season);
 		}
 		const brackets: CollegeBracket[] = [];
+		let tiebreak: ConfTiebreak | undefined;
 		for (const conf of confs) {
 			if (made.has(conf.cid) || busy.has(conf.cid)) {
 				continue;
 			}
+			tiebreak ??= await confTiebreak(season);
 			const bracket = await makeConfTourney(
 				conf,
 				season,
-				await getScores(),
 				await getAfterDay(),
+				false,
+				undefined,
+				tiebreak,
 			);
 			if (bracket) {
 				brackets.push(bracket);

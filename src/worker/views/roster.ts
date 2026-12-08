@@ -47,6 +47,7 @@ import {
 	getSchoolSeasons,
 } from "../core/collegeLevel/read.ts";
 import { rankedEfficiency } from "../core/collegeLevel/efficiency.ts";
+import { confTiebreak } from "../core/collegeLevel/confOrder.ts";
 import { ROSTER_MAX } from "../core/collegeLevel/recruiting.ts";
 import { rosterOf, userSchool } from "../util/rosterOf.ts";
 import {
@@ -125,8 +126,8 @@ const schoolAcquiredText = (p: Player, schools: Map<number, School>) => {
 	return `Joined in ${ps.year0}`;
 };
 
-// A school's place: in its conference by conference record, as college
-// standings go (standings.ts).
+// A school's place in its conference, as the standings page has it
+// (standings.ts, its tournament seed).
 const getSchoolStandingsInfo = async (
 	info: { season: number; tid: number },
 	schools: Map<number, School>,
@@ -138,6 +139,7 @@ const getSchoolStandingsInfo = async (
 		const ordered = orderConference(
 			(await getSchoolSeasons(info.season)).filter((row) => row.cid === ts.cid),
 			(sid) => schools.get(sid)?.region ?? "",
+			await confTiebreak(info.season),
 		);
 		const i = ordered.findIndex(({ row }) => row.tid === info.tid);
 		if (i >= 0) {

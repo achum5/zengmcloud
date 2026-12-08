@@ -20,6 +20,8 @@ import type { School } from "../../common/collegeTypes.ts";
 import { schoolAsTeam } from "../core/team/schoolAsTeam.ts";
 import { nilBudgetOf } from "../core/collegeLevel/stay.ts";
 import { rosterOf } from "../util/rosterOf.ts";
+import { confTiebreak } from "../core/collegeLevel/confOrder.ts";
+import { getSchoolSeasons } from "../core/collegeLevel/read.ts";
 import { collegePlayoffs } from "./playoffs.ts";
 import { COLLEGE_ROUNDS_FROM_END } from "../util/helpers.ts";
 import {
@@ -174,9 +176,10 @@ const updatePayroll = async (
 	}
 };
 
-// A conference's schools in standings order (conference record first, as
-// college standings go), each with its games back.
-const orderSchools = <
+// A conference's schools in standings order (as the standings page and the
+// conference tournament's seeds: common/college.ts orderConference), each
+// with its games back.
+const orderSchools = async <
 	T extends {
 		tid: number;
 		region?: string;
@@ -190,10 +193,20 @@ const orderSchools = <
 >(
 	teams: T[],
 ) => {
+	const season = g.get("season");
+	const confSeeds = new Map(
+		(await getSchoolSeasons(season)).map((ss) => [ss.tid, ss.confSeed]),
+	);
 	const regionOf = new Map(teams.map((t) => [t.tid, t.region ?? ""]));
 	return orderConference(
-		teams.map((t) => ({ ...t.seasonAttrs, tid: t.tid, t })),
+		teams.map((t) => ({
+			...t.seasonAttrs,
+			tid: t.tid,
+			confSeed: confSeeds.get(t.tid),
+			t,
+		})),
 		(sid) => regionOf.get(schoolTid(sid)) ?? "",
+		await confTiebreak(season),
 	).map(({ row, gb }) => ({ t: row.t, gb }));
 };
 
@@ -259,9 +272,9 @@ const updateTeams = async (
 			? collegeConfs().length
 			: await season.getPlayoffsByConf(g.get("season"));
 		const teamsRank = school
-			? orderSchools(teams.filter((t) => t.seasonAttrs.cid === cid)).map(
-					(row) => row.t,
-				)
+			? (
+					await orderSchools(teams.filter((t) => t.seasonAttrs.cid === cid))
+				).map((row) => row.t)
 			: await orderTeams(
 					teams.filter(
 						(t) => playoffsByConf === false || t.seasonAttrs.cid === cid,
@@ -777,8 +790,8 @@ const updateStandings = async (
 		})[];
 		if (school) {
 			// Conference record first, as college standings go.
-			confOrAllTeams = orderSchools(
-				teams.filter((t) => t.seasonAttrs.cid === cid),
+			confOrAllTeams = (
+				await orderSchools(teams.filter((t) => t.seasonAttrs.cid === cid))
 			).map(({ t, gb }, i) => ({ ...t, rank: i + 1, gb }));
 		} else {
 			confOrAllTeams = (
