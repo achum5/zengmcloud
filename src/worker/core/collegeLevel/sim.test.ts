@@ -164,7 +164,7 @@ test("each school's head-to-head records: regular season and postseason apart", 
 	// regular season's too though his newest is the postseason's.
 	const starter = (
 		await idb.cache.players.indexGetAll("playersByTid", schoolTid(0))
-	).find((p) => p.stats.filter((row) => row.min > 10).length === 2)!;
+	).find((p) => p.stats.filter((row) => (row.min ?? 0) > 10).length === 2)!;
 	for (const row of starter.stats) {
 		assert.isTrue(Number.isFinite(row.per) && row.per !== 0);
 	}
