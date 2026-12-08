@@ -179,26 +179,6 @@ const wrappedBaseballDecision = (p: DecisionPlayer, hideRecord: boolean) => {
 	};
 };
 
-const COLLEGE_SUFFIX = "-college";
-
-// Newest first; a season he played both in college and in the pros (rare)
-// lists the pro season first.
-const seasonOptions = (proSeasons: number[], collegeSeasons: number[]) =>
-	[
-		...proSeasons.map((season) => ({
-			key: season as number | string,
-			label: String(season),
-			order: season + 0.5,
-		})),
-		...collegeSeasons.map((season) => ({
-			key: `${season}${COLLEGE_SUFFIX}`,
-			label: `${season} college`,
-			order: season,
-		})),
-	]
-		.sort((a, b) => b.order - a.order)
-		.map(({ key, label }) => ({ key, label }));
-
 const PlayerGameLog = ({
 	amateurUniform,
 	appearanceTeams,
@@ -218,7 +198,6 @@ const PlayerGameLog = ({
 	teamURL,
 	willingToSign,
 	college,
-	collegeSeasons,
 	gameLog,
 	inSchool,
 	season,
@@ -241,25 +220,24 @@ const PlayerGameLog = ({
 				{
 					key: "season",
 					label: "Season",
-					// His college seasons too, on a league with a college level.
-					options: seasonOptions(seasonsWithStats, collegeSeasons),
-					value: college ? `${season}${COLLEGE_SUFFIX}` : season,
+					options: seasonsWithStats.map((season) => ({
+						key: season,
+						label: String(season),
+					})),
+					value: season,
 					buttons: "reverse",
 				},
 			],
+			// (The college side: his college career's pages.)
 			urlOverride: ({ profile, season }) => {
 				if (profile !== "gameLog") {
-					return ["player", player.pid];
+					return college
+						? ["player", player.pid, "college"]
+						: ["player", player.pid];
 				}
-				if (typeof season === "string" && season.endsWith(COLLEGE_SUFFIX)) {
-					return [
-						"player_game_log",
-						player.pid,
-						Number.parseInt(season),
-						"college",
-					];
-				}
-				return ["player_game_log", player.pid, season];
+				return college
+					? ["player_game_log", player.pid, season, "college"]
+					: ["player_game_log", player.pid, season];
 			},
 		},
 	});

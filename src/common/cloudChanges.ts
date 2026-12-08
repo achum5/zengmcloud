@@ -16,6 +16,56 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1242,
+		date: "2026-12-08",
+		text: "College: your school's roster now shows each player's chance to go pro this year (Draft) and his chance to be back next season (Return), all season until the transfer portal opens. Once Stay or Leave is open they follow what you've done there.",
+	},
+	{
+		n: 1241,
+		date: "2026-12-08",
+		text: "College player pages now run on the pro player page itself. On the college side his stat tables add a row for each school he played for under Career, like a pro's teams, and you can tap seasons to total them. His college Game Log lists only his college seasons and shows the school he played for that season, with that season's line, at the top.",
+	},
+	{
+		n: 1240,
+		date: "2026-12-08",
+		text: "College: following without coaching a school, the Recruiting page now shows the whole high school class (or the transfer portal in the offseason): every recruit, which school leads for him or where he committed, and the odds for each school on his page. Only the moves that need a school are left out. Recruits also show a projected draft year when a mock draft has him: the draft he's most likely to go in and about where, on the Recruiting page and his player page.",
+	},
+	{
+		n: 1239,
+		date: "2026-12-08",
+		text: "College games are now played by the same day loop as pro games: each day's college games are played as part of that day, before it ends. With the Real Calendar on, news from a college game is dated to the night it was played. In shared leagues, a college game a league mate already played on their own device is never played a second time.",
+	},
+	{
+		n: 1238,
+		date: "2026-12-08",
+		text: "College NIL money now matches real life (2026-27): blue bloods like Kentucky pay $20-30M a season, the best players about $6M, power-conference role players around $1M, mid-majors $2-4M a roster and low-majors about $1M. NIL budgets and school finances follow the salary cap, so they stay right over decades. On the Recruiting page a player's ask is what a program your size pays him. Leagues already running get the new money at their next college day.",
+	},
+	{
+		n: 1237,
+		date: "2026-12-08",
+		text: "College: you can follow any school at any time, but coaching works like BBGM's Switch Team. If you're following and not coaching, only the five worst schools will hire you (listed first under \"Hiring a coach\" in Tools > Switch School), plus your own old school, which always takes you back. God Mode lets you coach any school. The first school you pick on a device is still a free choice, like a new league's team. Job offers and firing work as before.",
+	},
+	{
+		n: 1236,
+		date: "2026-12-08",
+		text: "A school's Schedule page now runs on the same code as a pro team's. Each upcoming game shows the opponent's top two players, as on a pro schedule, and the box score arrows and game lists follow the order games were played, so early-season tournament games no longer show up out of order.",
+	},
+	{
+		n: 1235,
+		date: "2026-12-08",
+		text: "College games are now saved by the same code that saves pro games. A college player's injuries show in the Injuries table on his player page, a long one can cost him some speed, jumping and endurance like a pro's, and with Stop On Injury on, a long injury at your school stops the sim. College injuries still stay out of the news.",
+	},
+	{
+		n: 1234,
+		date: "2026-12-08",
+		text: "College Dashboard now runs on the pro dashboard's own code with your school in it. It looks the same, and it no longer works out the whole projected bracket every time it opens.",
+	},
+	{
+		n: 1233,
+		date: "2026-12-08",
+		text: "College tournaments (the NCAA, the NIT, conference tournaments and early-season events) now move from round to round with the same code as the pro playoffs. What you'll see: after the first round, the better seed is listed first in each game on the bracket pages, as in the pro playoffs. The Full Bracket still lays each game out the way a printed bracket does.",
+	},
+	{
 		n: 1232,
 		date: "2026-12-08",
 		text: "College: watching or simming one college game now plays just that game, as it does for a pro game. The rest of that night's games stay on the schedule and play with the day, so the college Daily Schedule's Today stays on the day the top bar shows and Yesterday is the day before.",

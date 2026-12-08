@@ -3,6 +3,7 @@ import {
 	COLLEGE_HOF_AWARD,
 	collegeAwardShort,
 	isCollegeTid,
+	isSchoolTid,
 } from "../../../common/college.ts";
 import { DataTable } from "../../components/DataTable/index.tsx";
 import { dropdownOptions } from "../../hooks/useDropdownOptions.tsx";
@@ -117,6 +118,7 @@ const Player2 = ({
 	appearanceTeams,
 	bestPos,
 	college,
+	collegeCareer,
 	recruiting,
 	social,
 	contractValues,
@@ -161,41 +163,36 @@ const Player2 = ({
 	const side = useLevelSide();
 	const [includeCollege] = useIncludeCollege();
 	const inCollege = isCollegeTid(player.tid);
-	const hasCollegeRows = (college?.rows.length ?? 0) > 0;
-	const collegeSide = side === "college" && college !== undefined;
+	const hasCollegeRows = (collegeCareer?.stats.length ?? 0) > 0;
+	const collegeSide = side === "college" && collegeCareer !== undefined;
 	// His last college season (in school: all of them are).
 	const lastCollegeSeason = inCollege
 		? Infinity
-		: (college?.rows.at(-1)?.season ?? -Infinity);
+		: (collegeCareer?.stats.at(-1)?.season ?? -Infinity);
 	const isCollegeSeason = (season: number) => season <= lastCollegeSeason;
 	const collegeAwards = player.awards.filter(
 		(award) =>
-			college !== undefined &&
+			collegeCareer !== undefined &&
 			(award.type === COLLEGE_HOF_AWARD || isCollegeSeason(award.season)),
 	);
 	const proAwards = player.awards.filter(
 		(award) => !collegeAwards.includes(award),
 	);
-	// The player as the college side shows him: his college lines his stats.
-	const collegePlayer: View<"player">["player"] =
-		collegeSide && college
-			? {
-					...player,
-					stats: college.rows as any,
-					careerStats: college.career as any,
-					careerStatsPlayoffs: college.careerPlayoffs as any,
-					careerStatsCombined: college.careerCombined as any,
-					awards: collegeAwards,
-				}
+	// The player this side shows: the same page's player, on the college side
+	// with his college career (his college lines, the schools as his teams).
+	const { jerseyNumberInfos: collegeJerseyNumberInfos, ...collegeStats } =
+		collegeCareer ?? { jerseyNumberInfos: undefined };
+	const shownPlayer: View<"player">["player"] =
+		collegeSide && collegeCareer
+			? { ...player, ...collegeStats, awards: collegeAwards }
 			: { ...player, awards: proAwards };
-	const shownPlayer = collegePlayer;
 	const collegeLines: CollegeLines | undefined =
-		!collegeSide && college && hasCollegeRows
+		!collegeSide && collegeCareer && hasCollegeRows
 			? {
-					rows: college.rows as any,
-					career: college.career as any,
-					careerPlayoffs: college.careerPlayoffs as any,
-					careerCombined: college.careerCombined as any,
+					stats: collegeCareer.stats,
+					careerStats: collegeCareer.careerStats,
+					careerStatsPlayoffs: collegeCareer.careerStatsPlayoffs,
+					careerStatsCombined: collegeCareer.careerStatsCombined,
 					awards: collegeAwards,
 					awardsBySeason: Map.groupBy(
 						collegeAwards.filter(
@@ -208,20 +205,24 @@ const Player2 = ({
 					),
 				}
 			: undefined;
-	// A college season's school (a ratings row in his draft year has his pro
-	// team's).
-	const schoolBySeason = new Map(
-		(college?.rows ?? []).map(
-			(row: { season: number; tid: number; abbrev: string }) => [
-				row.season,
-				row,
-			],
-		),
-	);
+	// A ratings row's team: on the pro side, a season he spent in school has
+	// his school (a row in his draft year has his pro team's, once he has one).
+	const ratingsTeam = (
+		r: (typeof player.ratings)[number],
+		i: number,
+	): { tid?: number; abbrev: string } => {
+		const collegeRow = collegeCareer?.ratings[i];
+		return !collegeSide &&
+			!((r.tid ?? -1) >= 0) &&
+			collegeRow &&
+			(collegeRow.tid ?? -1) >= 0
+			? collegeRow
+			: r;
+	};
 	// Ratings rows: the college side his college seasons; the pro side from
 	// his draft year on (his prospect row), or all of them with his college
 	// lines in.
-	const ratingsRows = player.ratings
+	const ratingsRows = shownPlayer.ratings
 		.map((r, i) => ({ r, i }))
 		.filter(({ r }) =>
 			collegeSide
@@ -271,14 +272,18 @@ const Player2 = ({
 
 	// Per-team career totals (bref-style team rows), fetched once and shared by
 	// every stat table below.
-	const teamStats = usePlayerTeamStats(player.pid, player.stats.length);
+	const teamStats = usePlayerTeamStats(
+		player.pid,
+		shownPlayer.stats.length,
+		collegeSide ? "college" : undefined,
+	);
 
 	useTitleBar({
 		title: player.name,
 		customMenu,
 		dropdown:
 			// (A draft prospect fresh out of college has his college games.)
-			player.tid !== PLAYER.UNDRAFTED || (college?.rows.length ?? 0) > 0
+			player.tid !== PLAYER.UNDRAFTED || hasCollegeRows
 				? {
 						fields: [
 							{
@@ -295,7 +300,7 @@ const Player2 = ({
 
 							// His college games on the college side, or if college was
 							// his last basketball.
-							const lastCollegeRow = college?.rows.at(-1)?.season;
+							const lastCollegeRow = collegeCareer?.stats.at(-1)?.season;
 							if (
 								lastCollegeRow !== undefined &&
 								(collegeSide ||
@@ -331,7 +336,7 @@ const Player2 = ({
 	const shownFeats = feats.filter((e) => !!e.college === collegeSide);
 	const shownEvents = events.filter((e) => !!e.college === collegeSide);
 	const shownInjuries =
-		college === undefined
+		collegeCareer === undefined
 			? player.injuries
 			: player.injuries.filter(
 					(injury) => isCollegeSeason(injury.season) === collegeSide,
@@ -377,8 +382,10 @@ const Player2 = ({
 				appearanceTeams={appearanceTeams}
 				bestPos={bestPos}
 				currentSeason={currentSeason}
-				// (His pro teams' numbers: the pro side's.)
-				jerseyNumberInfos={collegeSide ? [] : jerseyNumberInfos}
+				// (The college side: the numbers he wore at his schools.)
+				jerseyNumberInfos={
+					collegeSide ? (collegeJerseyNumberInfos ?? []) : jerseyNumberInfos
+				}
 				noteTeammates={noteTeammates}
 				// Only what has nowhere else to go; every writeup is on the row it is
 				// about. On a prospect that is the whole note, scouting and all.
@@ -423,43 +430,27 @@ const Player2 = ({
 				</div>
 			) : null}
 
-			{statTables.map(({ key, name, onlyShowIf, stats, superCols }, i) =>
-				collegeSide ? (
-					// His college seasons: the same tables, the schools as his teams.
-					<StatsTable
-						awardsBySeason={awardsBySeason}
-						disableSelection
-						key={key}
-						name={name}
-						onlyShowIf={onlyShowIf}
-						stats={stats}
-						superCols={superCols}
-						p={shownPlayer}
-						leaders={{}}
-						teamTitle="School"
-						playoffsLabel="Postseason"
-						collegeSeasons
-					/>
-				) : (
-					<StatsTable
-						awardsBySeason={awardsBySeason}
-						key={key}
-						name={name}
-						onlyShowIf={onlyShowIf}
-						stats={stats}
-						superCols={superCols}
-						p={shownPlayer}
-						leaders={leaders}
-						teamStats={teamStats}
-						// Only the first table gets the writeup arrows. Every table lists
-						// the same seasons, so repeating them five times down the page
-						// would be five ways to open the same popover.
-						seasonNotes={i === 0 ? seasonNotes.bySeason : undefined}
-						noteLinksBySeason={i === 0 ? noteLinksBySeason : undefined}
-						college={collegeLines}
-					/>
-				),
-			)}
+			{statTables.map(({ key, name, onlyShowIf, stats, superCols }, i) => (
+				<StatsTable
+					awardsBySeason={awardsBySeason}
+					key={key}
+					name={name}
+					onlyShowIf={onlyShowIf}
+					stats={stats}
+					superCols={superCols}
+					p={shownPlayer}
+					// (League leaders: the pro side's.)
+					leaders={collegeSide ? {} : leaders}
+					teamStats={teamStats}
+					// Only the first table gets the writeup arrows. Every table lists
+					// the same seasons, so repeating them five times down the page
+					// would be five ways to open the same popover.
+					seasonNotes={i === 0 ? seasonNotes.bySeason : undefined}
+					noteLinksBySeason={i === 0 ? noteLinksBySeason : undefined}
+					college={collegeLines}
+					level={collegeSide ? "college" : undefined}
+				/>
+			))}
 
 			<HideableSection
 				title="Ratings"
@@ -497,6 +488,7 @@ const Player2 = ({
 					controls="menu"
 					name="Player:Ratings"
 					rows={ratingsRows.map(({ r, i }) => {
+						const team = ratingsTeam(r, i);
 						return {
 							key: i,
 							data: [
@@ -506,7 +498,10 @@ const Player2 = ({
 									value: (
 										<>
 											<SeasonLink
-												college={collegeSide || schoolBySeason.has(r.season)}
+												college={
+													collegeSide ||
+													(team.tid !== undefined && isSchoolTid(team.tid))
+												}
 												pid={player.pid}
 												season={r.season}
 											/>{" "}
@@ -545,19 +540,11 @@ const Player2 = ({
 										</>
 									),
 								},
-								wrappedTeamAbbrevLink(
-									collegeSide && schoolBySeason.has(r.season)
-										? {
-												abbrev: schoolBySeason.get(r.season)!.abbrev,
-												season: r.season,
-												tid: schoolBySeason.get(r.season)!.tid,
-											}
-										: {
-												abbrev: r.abbrev,
-												season: r.season,
-												tid: r.tid,
-											},
-								),
+								wrappedTeamAbbrevLink({
+									abbrev: team.abbrev,
+									season: r.season,
+									tid: team.tid,
+								}),
 								wrappedMaybeBold(leaders[r.season]?.attrs.has("age"), r.age),
 								r.pos,
 								...(["ovr", "pot", ...ratings] as const).map((rating) =>
@@ -569,7 +556,7 @@ const Player2 = ({
 												),
 												classNames: ratingChangeClass(
 													r[rating],
-													player.ratings[i - 1]?.[rating],
+													shownPlayer.ratings[i - 1]?.[rating],
 													ratingsCoarse[i]!,
 													ratingsCoarse[i - 1] ?? false,
 												),

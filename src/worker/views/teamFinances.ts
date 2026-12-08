@@ -15,11 +15,8 @@ import { getAutoTicketPriceByTid } from "../core/game/attendance.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateOption, validateTeam } from "../util/processInputs.ts";
-import {
-	collegeNilBudget,
-	isSchoolTid,
-	sidOfTid,
-} from "../../common/college.ts";
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import { moneyScale } from "../core/collegeLevel/nilMoney.ts";
 import {
 	autoSchoolLevel,
 	autoSchoolTicketPrice,
@@ -30,7 +27,11 @@ import {
 	schoolBudgetOf,
 	schoolLevelsLastThree,
 } from "../core/collegeLevel/budget.ts";
-import { adMove, nilBudgetOf } from "../core/collegeLevel/athleticDirector.ts";
+import {
+	adMove,
+	baseNilBudget,
+	nilBudgetOf,
+} from "../core/collegeLevel/athleticDirector.ts";
 import { nilCommitted } from "../core/collegeLevel/stay.ts";
 import { SCHOOL_TOURNEY_ROUNDS } from "../util/schoolRoundsWon.ts";
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
@@ -494,7 +495,7 @@ const updateTeamFinances = async ({
 		}, 0);
 
 		const autoTicketPrice = school
-			? autoSchoolTicketPrice(school.prestige)
+			? autoSchoolTicketPrice(school.prestige, moneyScale())
 			: await getAutoTicketPriceByTid(inputs.tid);
 
 		const otherTeamTicketPrices = [];
@@ -538,9 +539,8 @@ const updateTeamFinances = async ({
 				? {
 						nilBudget: nilBudget / 1000,
 						committed: (await nilCommitted(school.sid)) / 1000,
-						baseBudget:
-							collegeNilBudget(school.prestige, g.get("collegeNilScale")) /
-							1000,
+						baseBudget: baseNilBudget(school.prestige) / 1000,
+						moneyScale: moneyScale(),
 						adMove: adMove(school),
 						adGrades: school.adGrades ?? [],
 						prestige: school.prestige,

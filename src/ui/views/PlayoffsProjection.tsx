@@ -9,7 +9,7 @@ import { helpers } from "../util/helpers.ts";
 import { Movement } from "./Top25.tsx";
 
 // The national tournament page's tabs before the field is picked
-// (worker/views/collegeTournaments.ts collegeProjection), after the
+// (worker/core/collegeLevel/bracketology.ts bracketologyPage), after the
 // projected bracket's own: the seed list, the bubble and bids by conference,
 // in BBGM's tables.
 

@@ -494,6 +494,7 @@ import {
 	isSchoolTid,
 	SCHOOL_TID_OFFSET,
 	sidOfTid,
+	type StatsLevel,
 	statsRowsAt,
 } from "../../common/college.ts";
 import { clearCollegeNotes } from "../core/collegeLevel/notes.ts";
@@ -3183,9 +3184,12 @@ const getPlayerBioInfoDefaults = initDefaults;
 // "selected rows" subtotal on the stat tables. Correct rate stats (re-derived
 // from raw totals in player.formatAll), for any non-contiguous selection.
 const getPlayerSelectedStats = async ({
+	level,
 	pid,
 	seasons,
 }: {
+	// (His college career's tables: his college lines.)
+	level?: StatsLevel;
 	pid: number;
 	seasons: number[];
 }) => {
@@ -3197,7 +3201,7 @@ const getPlayerSelectedStats = async ({
 		return;
 	}
 
-	const p = await getPlayer(pRaw, undefined, undefined, seasons);
+	const p = await getPlayer(pRaw, undefined, undefined, seasons, level);
 
 	if (p) {
 		return {
@@ -3428,7 +3432,14 @@ const sportsbookSettle = async () => {
 	return sportsbookSettleCore();
 };
 
-const getPlayerTeamStats = async ({ pid }: { pid: number }) => {
+const getPlayerTeamStats = async ({
+	level,
+	pid,
+}: {
+	// (His college career's tables: a row per school.)
+	level?: StatsLevel;
+	pid: number;
+}) => {
 	const pRaw = await idb.merged.players.get(pid);
 	if (!pRaw) {
 		return;
@@ -3436,7 +3447,7 @@ const getPlayerTeamStats = async ({ pid }: { pid: number }) => {
 
 	const tids = Array.from(
 		new Set(
-			(pRaw.stats ?? [])
+			statsRowsAt(pRaw.stats ?? [], level)
 				.filter((row: any) => (row.gp ?? 0) > 0)
 				.map((row: any) => row.tid)
 				.filter((tid: any) => typeof tid === "number" && tid >= 0),
@@ -3454,7 +3465,7 @@ const getPlayerTeamStats = async ({ pid }: { pid: number }) => {
 		careerStatsCombined: any;
 	}[] = [];
 	for (const tid of tids) {
-		const p = await getPlayer(pRaw, undefined, tid);
+		const p = await getPlayer(pRaw, undefined, tid, undefined, level);
 		if (p) {
 			result.push({
 				tid,

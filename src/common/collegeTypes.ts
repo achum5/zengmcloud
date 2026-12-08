@@ -584,7 +584,7 @@ export type CollegeLine = Record<CollegeBoxStat, number> & {
 	sid: number;
 	tid: number;
 	gp: number;
-	// PER by the pro math (collegeLevel/advStats.ts), regular season and
+	// PER by the pro math (BBGM's advStats), regular season and
 	// postseason weighted by minutes; none on lines saved before it was
 	// kept.
 	per?: number;
