@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1237,
+		n: 1238,
 		date: "2026-12-08",
 		text: "College games are now played by the same day loop as pro games: each day's college games are played as part of that day, before it ends. With the Real Calendar on, news from a college game is dated to the night it was played. In shared leagues, a college game a league mate already played on their own device is never played a second time.",
+	},
+	{
+		n: 1237,
+		date: "2026-12-08",
+		text: "College: you can follow any school at any time, but coaching works like BBGM's Switch Team. If you're following and not coaching, only the five worst schools will hire you (listed first under \"Hiring a coach\" in Tools > Switch School), plus your own old school, which always takes you back. God Mode lets you coach any school. The first school you pick on a device is still a free choice, like a new league's team. Job offers and firing work as before.",
 	},
 	{
 		n: 1236,
