@@ -725,8 +725,18 @@ export const getCommon = async (
 		teamURL = helpers.leagueUrl(["free_agents", "college"]);
 	}
 
-	// In school on the college level: his school, as a pro's team.
-	if (isCollegeTid(p.tid) && pRaw.school) {
+	// In the transfer portal: in it, as a pro free agent is a Free Agent.
+	if (isCollegeTid(p.tid) && pRaw.school && pRaw.recruit?.transfer) {
+		const committed =
+			pRaw.recruit.committed === undefined
+				? undefined
+				: g.get("schoolInfoCache")[pRaw.recruit.committed];
+		teamName = committed
+			? `Transfer Portal, committed to ${committed.region}`
+			: "Transfer Portal";
+		teamURL = helpers.leagueUrl(["free_agents", "college"]);
+	} else if (isCollegeTid(p.tid) && pRaw.school) {
+		// In school on the college level: his school, as a pro's team.
 		const school = g.get("schoolInfoCache")[pRaw.school.sid];
 		if (school) {
 			teamName = `${school.region} ${school.name}`;

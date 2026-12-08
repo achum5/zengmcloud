@@ -184,6 +184,32 @@ export const RecruitPanel = ({
 							>
 								Take off your list
 							</button>
+							{recruit.visitWeek !== undefined ? (
+								<span className="align-self-center">
+									Official visit:{" "}
+									{week !== undefined && recruit.visitWeek <= week
+										? "done"
+										: roundOf(recruit.visitWeek)}
+								</span>
+							) : (
+								<button
+									type="button"
+									className="btn btn-light-bordered"
+									disabled={
+										over ||
+										recruit.offer === undefined ||
+										school.visitsUsed >= school.visitsMax
+									}
+									title={
+										recruit.offer === undefined ? "Offer him first" : undefined
+									}
+									onClick={() =>
+										void recruitAct({ type: "visit", pid: recruit.pid })
+									}
+								>
+									Official visit ({school.visitsMax - school.visitsUsed} left)
+								</button>
+							)}
 						</>
 					) : (
 						<button
@@ -205,34 +231,6 @@ export const RecruitPanel = ({
 
 			{onList && school ? (
 				<>
-					<div className="d-flex flex-wrap gap-2 mb-3">
-						{recruit.visitWeek !== undefined ? (
-							<span className="align-self-center">
-								Official visit:{" "}
-								{week !== undefined && recruit.visitWeek <= week
-									? "done"
-									: roundOf(recruit.visitWeek)}
-							</span>
-						) : (
-							<button
-								type="button"
-								className="btn btn-light-bordered"
-								disabled={
-									over ||
-									recruit.offer === undefined ||
-									school.visitsUsed >= school.visitsMax
-								}
-								title={
-									recruit.offer === undefined ? "Offer him first" : undefined
-								}
-								onClick={() =>
-									void recruitAct({ type: "visit", pid: recruit.pid })
-								}
-							>
-								Official visit ({school.visitsMax - school.visitsUsed} left)
-							</button>
-						)}
-					</div>
 					<div
 						className={clsx("list-group mb-3", { "d-none": hideOffers })}
 						style={{ maxWidth: 575 }}

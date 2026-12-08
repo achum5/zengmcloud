@@ -199,7 +199,18 @@ const NegotiationList = (props: View<"negotiationList">) => {
 						is open.
 					</p>
 				) : (
-					<p>Opens after the NBA Finals.</p>
+					<p>
+						Opens after the NBA Finals. Till then, your{" "}
+						<a
+							href={helpers.leagueUrl([
+								"roster",
+								`${college.school.abbrev}_${college.school.tid}`,
+							])}
+						>
+							roster
+						</a>{" "}
+						shows each player's odds of coming back.
+					</p>
 				)}
 			</>
 		);
@@ -209,44 +220,57 @@ const NegotiationList = (props: View<"negotiationList">) => {
 	// of Re-sign all.)
 	const hasDeclared = !!college && college.players.some((p) => p.stay.declared);
 
-	const cols = getCols(
-		[
-			"Name",
-			"Pos",
-			"Age",
-			"Ovr",
-			"Pot",
-			...stats.map((stat) => `stat:${stat}`),
-			"Acquired",
-			"Mood",
-			...(hasDeclared ? ["Draft"] : []),
-			"Old Salary",
-			"Asking For",
-			"Exp",
-			"Actions",
-		],
-		{
-			Actions: {
-				width: "1px",
-			},
-			...(college
-				? {
-						"Old Salary": { title: "Old NIL", desc: "NIL this season" },
-						"Asking For": { desc: "NIL for next season" },
-						Draft: {
-							desc: "Going pro, and his projected draft stock",
-							sortSequence: ["asc", "desc"],
-							sortType: "number",
-						},
-						Exp: {
-							title: "Yr",
-							desc: "Class next season",
-							sortType: undefined,
-						},
-					}
-				: {}),
+	const colKeys = [
+		"Name",
+		"Pos",
+		"Age",
+		"Ovr",
+		"Pot",
+		...stats.map((stat) => `stat:${stat}`),
+		"Acquired",
+		"Mood",
+		...(hasDeclared ? ["Draft"] : []),
+		"Old Salary",
+		"Asking For",
+		"Exp",
+		"Actions",
+	];
+	// (Stay or Leave on a phone: his mood, ask and the buttons first.)
+	const PHONE_FIRST = ["Name", "Mood", "Draft", "Asking For", "Exp", "Actions"];
+	const colOrder =
+		college && window.mobile
+			? [
+					...PHONE_FIRST.map((key) => colKeys.indexOf(key)).filter(
+						(i) => i >= 0,
+					),
+					...colKeys
+						.map((key, i) => (PHONE_FIRST.includes(key) ? -1 : i))
+						.filter((i) => i >= 0),
+				]
+			: undefined;
+	const allCols = getCols(colKeys, {
+		Actions: {
+			width: "1px",
 		},
-	);
+		...(college
+			? {
+					"Old Salary": { title: "Old NIL", desc: "NIL this season" },
+					"Asking For": { desc: "NIL for next season" },
+					Draft: {
+						desc: "Going pro, and his projected draft stock",
+						sortSequence: ["asc", "desc"],
+						sortType: "number",
+						align: "left",
+					},
+					Exp: {
+						title: "Yr",
+						desc: "Class next season",
+						sortType: undefined,
+					},
+				}
+			: {}),
+	});
+	const cols = colOrder ? colOrder.map((i) => allCols[i]!) : allCols;
 
 	const collegeActions = (p: CollegeRow) => {
 		const { status } = p.stay;
@@ -314,7 +338,7 @@ const NegotiationList = (props: View<"negotiationList">) => {
 		);
 	};
 
-	const rows: DataTableRow<"player">[] = players.map((p) => {
+	const rowsInColOrder: DataTableRow<"player">[] = players.map((p) => {
 		const collegeRow = college ? (p as CollegeRow) : undefined;
 		const negotiateButtons = (
 			<NegotiateButtons
@@ -449,6 +473,13 @@ const NegotiationList = (props: View<"negotiationList">) => {
 			},
 		};
 	});
+
+	const rows = colOrder
+		? rowsInColOrder.map((row) => ({
+				...row,
+				data: colOrder.map((i) => row.data[i]),
+			}))
+		: rowsInColOrder;
 
 	const hasRookies = players.some((p) => p.contract.rookie);
 

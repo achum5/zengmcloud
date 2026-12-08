@@ -86,14 +86,18 @@ const RecruitingClasses = (props: View<"recruitingClasses">) => {
 						: "Signed last year"}
 				</button>
 			</div>
-			<DataTable
-				key={which}
-				cols={cols}
-				defaultSort={[0, "asc"]}
-				name="RecruitingClasses"
-				pagination
-				rows={rows}
-			/>
+			{rows.length === 0 ? (
+				<p>No commits yet.</p>
+			) : (
+				<DataTable
+					key={which}
+					cols={cols}
+					defaultSort={[0, "asc"]}
+					name="RecruitingClasses"
+					pagination
+					rows={rows}
+				/>
+			)}
 		</>
 	);
 };

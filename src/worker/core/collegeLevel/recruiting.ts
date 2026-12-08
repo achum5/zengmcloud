@@ -1331,6 +1331,7 @@ export const signLeftovers = async (recruitSeason: number) => {
 	const ctxList = [...ctxs.values()];
 	const week = LAST_WEEK;
 	const room = (sid: number) => (roster.get(sid) ?? 0) < ROSTER_SIZE;
+	const signed = new Map<number, Player[]>();
 	for (const p of left) {
 		const rec = p.recruit!;
 		const best = rec.suitors
@@ -1358,6 +1359,25 @@ export const signLeftovers = async (recruitSeason: number) => {
 		}
 		await signRecruit(p, sid, year0, ctxs.get(sid));
 		roster.set(sid, (roster.get(sid) ?? 0) + 1);
+		if (ctxs.get(sid)?.coached) {
+			signed.set(sid, [...(signed.get(sid) ?? []), p]);
+		}
+	}
+
+	// A coached school's digest says who else it got, under signing day.
+	for (const [sid, list] of signed) {
+		const s = await idb.cache.schools.get(sid);
+		if (!s?.recruiting || s.recruiting.season !== recruitSeason) {
+			continue;
+		}
+		const day = LAST_WEEK + 1;
+		addDigest(s.recruiting, day, [
+			...(s.recruiting.digest.find((d) => d.week === day)?.lines ?? []),
+			`After the transfer portal closed: ${list.length} signed with you (${list
+				.map((p) => `${p.firstName} ${p.lastName}`)
+				.join(", ")}).`,
+		]);
+		await idb.cache.schools.put(s);
 	}
 };
 

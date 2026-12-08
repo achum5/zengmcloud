@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
 import { PHASE, PHASE_TEXT } from "../../common/constants.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
@@ -328,14 +328,18 @@ const notesFor = (r: RecruitRow, recruiting: CollegeRecruiting) => {
 	if (r.committedToYou || week === undefined) {
 		return notes;
 	}
-	if (r.priority !== undefined && r.offer === undefined) {
+	// (Past the last week, nothing's left to do but signing day.)
+	const done = !recruiting.portal && week >= recruiting.lastWeek;
+	if (r.priority !== undefined && r.offer === undefined && !done) {
 		notes.push("Needs an offer");
 	}
 	if (r.committed === undefined) {
 		notes.push(
-			r.ready <= week
-				? "Deciding now"
-				: `Decides ${roundText(recruiting, r.ready)}`,
+			done
+				? "Signing day"
+				: r.ready <= week
+					? "Deciding now"
+					: `Decides ${roundText(recruiting, r.ready)}`,
 		);
 	}
 	if (r.visitWeek !== undefined) {
@@ -394,7 +398,7 @@ const recruitDeal = (
 					He picks a school once he's ready and one is clearly ahead.{" "}
 					{portal
 						? "The portal closes at the preseason."
-						: "Signing day is after the season."}
+						: "Signing day is at the draft."}
 				</HelpPopover>
 			</>
 		),
@@ -473,11 +477,11 @@ const RecruitingListPanel = ({
 						{targets.map((r) => (
 							<li
 								key={r.pid}
-								className="d-flex flex-wrap align-items-center column-gap-2 mb-1"
+								className="d-flex flex-wrap align-items-center column-gap-2 row-gap-1 mb-2 mb-md-1"
 							>
 								{over ? null : (
 									<select
-										className="form-select form-select-sm w-auto"
+										className="form-select form-select-sm w-auto order-2 order-md-0"
 										aria-label="Priority"
 										title="Priority: how much of your weekly recruiting and scouting goes to him"
 										value={r.priority}
@@ -496,30 +500,37 @@ const RecruitingListPanel = ({
 										))}
 									</select>
 								)}
-								<a href={helpers.leagueUrl(["player", r.pid])}>{r.name}</a>
-								{r.transfer ? null : <Stars stars={r.stars} />}
-								<span className="text-body-secondary">
-									<Standing r={r} />
+								<span className="d-flex align-items-center column-gap-2 text-nowrap">
+									<a href={helpers.leagueUrl(["player", r.pid])}>{r.name}</a>
+									{r.transfer ? null : <Stars stars={r.stars} />}
 								</span>
-								{r.committedToYou ? null : r.offer !== undefined ? (
-									<span className="text-success text-nowrap">
-										Offered {fmtNil(r.offer)}
+								{/* (On a phone: his name, then his priority and where he
+								stands on a line under it.) */}
+								<span className="w-100 d-md-none order-1" />
+								<span className="d-flex align-items-center column-gap-2 text-nowrap order-3 order-md-0">
+									<span className="text-body-secondary">
+										<Standing r={r} />
 									</span>
-								) : (
-									<span className="text-body-secondary">{fmtNil(r.ask)}</span>
-								)}
-								{over ? null : (
-									<button
-										type="button"
-										className="btn btn-xs btn-light-bordered"
-										onClick={() =>
-											void recruitAct({ type: "remove", pid: r.pid })
-										}
-										title="Take him off your list"
-									>
-										✕
-									</button>
-								)}
+									{r.committedToYou ? null : r.offer !== undefined ? (
+										<span className="text-success">
+											Offered {fmtNil(r.offer)}
+										</span>
+									) : (
+										<span className="text-body-secondary">{fmtNil(r.ask)}</span>
+									)}
+									{over ? null : (
+										<button
+											type="button"
+											className="btn btn-xs btn-light-bordered"
+											onClick={() =>
+												void recruitAct({ type: "remove", pid: r.pid })
+											}
+											title="Take him off your list"
+										>
+											✕
+										</button>
+									)}
+								</span>
 							</li>
 						))}
 					</ul>
@@ -565,6 +576,7 @@ const COLLEGE_COLS: Record<string, Col> = {
 		title: "Standing",
 		desc: "Your place among the schools after him",
 		sortType: "number",
+		align: "left",
 	},
 	Shot: {
 		title: "Shot",
@@ -591,6 +603,7 @@ const STANDING_TEAM: Col = {
 	title: "Standing",
 	desc: "The school's place among the schools after him",
 	sortType: "number",
+	align: "left",
 };
 
 const collegeCells = (
@@ -639,7 +652,20 @@ const collegeCells = (
 						searchValue: r.shot,
 					},
 		Notes: {
-			value: <span className="text-nowrap">{notes.join(", ")}</span>,
+			// (Each note stays whole; a long line breaks between them.)
+			value: (
+				<span className="text-wrap">
+					{notes.map((note, i) => (
+						<Fragment key={note}>
+							{i > 0 ? " " : null}
+							<span className="text-nowrap">
+								{note}
+								{i < notes.length - 1 ? "," : null}
+							</span>
+						</Fragment>
+					))}
+				</span>
+			),
 			searchValue: notes.join(", "),
 			sortValue: notes.join(", "),
 		},
@@ -696,14 +722,6 @@ const collegeCells = (
 								</span>
 							</>
 						)}
-						<button
-							type="button"
-							className="btn btn-light-bordered btn-xs"
-							title="Take him off your list"
-							onClick={() => void recruitAct({ type: "remove", pid: r.pid })}
-						>
-							✕
-						</button>
 					</>
 				) : (
 					<button
@@ -855,24 +873,42 @@ const FreeAgents = (props: View<"freeAgents">) => {
 
 	const askingForText = "Asking For";
 	const colKeys = recruiting
-		? [
-				"Name",
-				"Pos",
-				"Age",
-				"Ovr",
-				"Pot",
-				...(recruiting.portal
-					? stats.map((stat) => `stat:${stat}`)
-					: ["Stars", "Home"]),
-				"Standing",
-				// (Following a school, not coaching one: the class read only.)
-				...(recruiting.school ? ["Mood", "Shot"] : []),
-				"Notes",
-				"Draft",
-				askingForText,
-				...(recruiting.portal ? ["Exp"] : []),
-				...(recruiting.school ? ["Actions"] : []),
-			]
+		? window.mobile
+			? // (A phone: where you stand and what to do with him first.)
+				[
+					"Name",
+					"Standing",
+					// (Following a school, not coaching one: the class read only.)
+					...(recruiting.school ? ["Shot", "Actions"] : []),
+					"Notes",
+					askingForText,
+					"Pos",
+					"Age",
+					"Ovr",
+					"Pot",
+					...(recruiting.portal
+						? [...stats.map((stat) => `stat:${stat}`), "Exp"]
+						: ["Stars", "Home"]),
+					...(recruiting.school ? ["Mood"] : []),
+					"Draft",
+				]
+			: [
+					"Name",
+					"Pos",
+					"Age",
+					"Ovr",
+					"Pot",
+					...(recruiting.portal
+						? stats.map((stat) => `stat:${stat}`)
+						: ["Stars", "Home"]),
+					"Standing",
+					...(recruiting.school ? ["Mood", "Shot"] : []),
+					"Notes",
+					"Draft",
+					askingForText,
+					...(recruiting.portal ? ["Exp"] : []),
+					...(recruiting.school ? ["Actions"] : []),
+				]
 		: [
 				"Name",
 				"Pos",
@@ -1186,7 +1222,9 @@ const FreeAgents = (props: View<"freeAgents">) => {
 						? `Round: ${Math.min(recruiting.portal.rounds, recruiting.portal.round + 1)} of ${recruiting.portal.rounds}.`
 						: recruiting.week === undefined
 							? null
-							: `Week: ${recruiting.week} of ${recruiting.lastWeek}.`}
+							: recruiting.week >= recruiting.lastWeek
+								? "Signing day is at the draft."
+								: `Week: ${recruiting.week} of ${recruiting.lastWeek}.`}
 					{teamView && !classEmpty ? (
 						<>
 							{recruiting.portal ? null : (
@@ -1244,7 +1282,10 @@ const FreeAgents = (props: View<"freeAgents">) => {
 										</b>{" "}
 										of {recruiting.portal.rounds}.{" "}
 									</>
-								) : recruiting.week === undefined ? null : (
+								) : recruiting.week === undefined ? null : recruiting.week >=
+								  recruiting.lastWeek ? (
+									<>Signing day is at the draft. </>
+								) : (
 									<>
 										Week: <b>{recruiting.week}</b> of {recruiting.lastWeek}
 										.{" "}
@@ -1274,14 +1315,14 @@ const FreeAgents = (props: View<"freeAgents">) => {
 									sharper your scouting of him.{" "}
 									{recruiting.portal
 										? "The portal closes at the preseason."
-										: "Commits sign on signing day, after the season."}
+										: "Commits sign on signing day, at the draft."}
 								</HelpPopover>
 							</p>
 						) : (
 							<SalaryCapInfo className="mb-3" />
 						)}
 
-						{showShowPlayersAffordButton ? (
+						{showShowPlayersAffordButton && !classEmpty ? (
 							<button
 								className="btn btn-secondary mb-3 me-2"
 								onClick={toggleShowAffordablePlayers}
@@ -1293,15 +1334,17 @@ const FreeAgents = (props: View<"freeAgents">) => {
 						) : null}
 						{recruiting && collegeSchool ? (
 							<>
-								<button
-									className="btn btn-secondary mb-3 me-3"
-									disabled={recruiting.week === undefined}
-									onClick={() => setOnlySuggested((prev) => !prev)}
-								>
-									{onlySuggested
-										? "Show all players"
-										: "Show suggested targets"}
-								</button>
+								{classEmpty ? null : (
+									<button
+										className="btn btn-secondary mb-3 me-3"
+										disabled={recruiting.week === undefined}
+										onClick={() => setOnlySuggested((prev) => !prev)}
+									>
+										{onlySuggested
+											? "Show all players"
+											: "Show suggested targets"}
+									</button>
+								)}
 								<div className="form-check form-switch d-inline-block mb-3">
 									<input
 										className="form-check-input"
