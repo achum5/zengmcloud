@@ -884,7 +884,8 @@ export const playerCollege = async (p: Player, stats?: string[]) => {
 	}
 
 	// His odds for the coming draft (collegeLevel/declare.ts): an
-	// underclassman's chance of going, or once he's declared, of staying in.
+	// underclassman's chance of going, or once he's going pro (Stay or
+	// Leave), of going through with it.
 	let draft:
 		| {
 				season: number;
@@ -892,10 +893,6 @@ export const playerCollege = async (p: Player, stats?: string[]) => {
 				// (Undefined: projected to go undrafted.)
 				pick?: number;
 				declared: boolean;
-				// Declared: going pro or testing the waters, and whether his
-				// pick is teams' word at the combine.
-				plan?: "in" | "testing";
-				combine?: boolean;
 				// Out of eligibility after this season: in it for sure.
 				final?: boolean;
 		  }
@@ -912,8 +909,6 @@ export const playerCollege = async (p: Player, stats?: string[]) => {
 						? Math.round(odds.pick)
 						: undefined,
 				declared: board.declared,
-				plan: odds.plan,
-				combine: odds.combine,
 				final: odds.final,
 			};
 		}

@@ -63,7 +63,10 @@ const collegeUrls = (
 		regularSeason: roster,
 		confTourneys: schoolConfTourneyUrl(schoolTid, season),
 		national: tournaments,
-		over: tournaments,
+		// (The pros' stretch, nothing in college: the title game's bracket,
+		// then the pros' playoffs.)
+		proRegularSeason: tournaments,
+		proPlayoffs: ["playoffs", season],
 		stayOrLeave: ["retention"],
 		portal: ["recruiting"],
 	};
@@ -108,6 +111,13 @@ const PhaseStatusBlock = () => {
 	const phaseText = collegePhase
 		? `${season} ${collegePhase.name}`
 		: proPhaseText;
+	// Only the pros playing ("Waiting on NBA Finals": the college offseason
+	// waits for theirs, Alex 2026-12-08).
+	const proOnlyTitle =
+		collegePhase?.stage === "proRegularSeason" ||
+		collegePhase?.stage === "proPlayoffs"
+			? "Stay or Leave opens after the Finals"
+			: undefined;
 
 	// On the NBA calendar, today's date leads, as a desk calendar's page, and
 	// the season is named the NBA's way ("2025-26"). The date holds still while a live
@@ -141,7 +151,8 @@ const PhaseStatusBlock = () => {
 	// (The national tournament opens on the region of the school you're on.)
 	const onPhaseClick = () => {
 		setTourneySchool(
-			collegePhase?.stage === "national" || collegePhase?.stage === "over"
+			collegePhase?.stage === "national" ||
+				collegePhase?.stage === "proRegularSeason"
 				? collegeTeamTid
 				: undefined,
 		);
@@ -192,6 +203,7 @@ const PhaseStatusBlock = () => {
 						onClick={onPhaseClick}
 						className="nav-link p-0 overflow-hidden"
 						style={{ lineHeight: 1.35 }}
+						title={proOnlyTitle}
 					>
 						{liveGameInProgress ? (
 							<>
@@ -243,6 +255,7 @@ const PhaseStatusBlock = () => {
 						lineHeight: 1.35,
 						padding: "9px 0 8px 16px",
 					}}
+					title={proOnlyTitle}
 				>
 					{text}
 				</a>

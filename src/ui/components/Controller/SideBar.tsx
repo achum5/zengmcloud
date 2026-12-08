@@ -25,6 +25,7 @@ import {
 } from "../../util/menuItemLinks.ts";
 import { useCollegeTeamTid } from "./LevelSwitch.tsx";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
+import { stayOrLeaveOpen } from "../../util/stayOrLeaveOpen.ts";
 
 const MenuGroup = ({
 	children,
@@ -100,6 +101,8 @@ const MenuItem = ({
 	// Read here rather than threaded from the top: the flag is needed by one
 	// leaf, and passing it down would touch four components that have no other
 	// interest in it. Before every early return, because it is a hook.
+	// (Re-rendered as the college phase moves: Stay or Leave's link.)
+	useLocal(["collegePhase"]);
 	const { college, collegeLevel, rotationPlans, socialFeed } = useLocal([
 		"college",
 		"collegeLevel",
@@ -132,6 +135,10 @@ const MenuItem = ({
 		}
 
 		if (menuItem.socialFeed && !socialFeed) {
+			return null;
+		}
+
+		if (menuItem.stayOrLeave && !stayOrLeaveOpen()) {
 			return null;
 		}
 

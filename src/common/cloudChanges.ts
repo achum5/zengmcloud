@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1226,
+		date: "2026-12-08",
+		text: "College and the pros now share one offseason. The college season ends with the pro regular season, and while only the pros are playing the college side's top bar says \"Waiting on NBA Finals\". Stay or Leave opens when the Finals end, alongside the draft lottery: every returning player decides then whether he comes back, enters the transfer portal or goes pro, and when you offer NIL to a player going pro he answers right away, like a re-sign. Testing the waters and the combine are gone. Going on to the draft opens the transfer portal, which runs through free agency, and Stay or Leave is only in the menu while it's open.",
+	},
+	{
 		n: 1225,
 		date: "2026-12-08",
 		text: "Leagues with college: sons and brothers of past players show up in draft classes as often as they do without college again (only the overseas prospects were getting them), and a father is now always a player who went on to the draft, not someone whose career ended in college. Leagues with more draft rounds or forced retirement no longer get extra pro-level players out of college each season: the extra prospects are fringe players, as in a league without college.",

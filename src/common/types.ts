@@ -1971,6 +1971,9 @@ export type MenuItemLink = {
 	socialFeed?: true;
 	// Hidden unless the league runs rotation plans, for the same reason.
 	rotationPlans?: true;
+	// Hidden until Stay or Leave is open (the college offseason's first
+	// step, from the pros' draft lottery: Alex, 2026-12-08).
+	stayOrLeave?: true;
 	// Pro leagues only (contracts, trades, the draft) / college leagues only.
 	pro?: true;
 	college?: true;
@@ -2262,13 +2265,16 @@ export type MpPhaseReady = {
 	teams: { tid: number; name: string; ready: boolean; onClock: boolean }[];
 };
 
-// The college season's stretches, on the pros' phases.
+// The college season's stretches, on the pros' phases. proRegularSeason and
+// proPlayoffs: the college season's over and its offseason waits for the
+// pros' (their regular season's last days, their playoffs).
 export type CollegeStage =
 	| "preseason"
 	| "regularSeason"
 	| "confTourneys"
 	| "national"
-	| "over"
+	| "proRegularSeason"
+	| "proPlayoffs"
 	| "stayOrLeave"
 	| "portal";
 

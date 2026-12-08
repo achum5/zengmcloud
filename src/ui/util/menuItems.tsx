@@ -510,6 +510,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				collegeLevel: true,
 				collegeSide: true,
+				stayOrLeave: true,
 				path: ["retention"],
 				text: "Stay or Leave",
 			},
