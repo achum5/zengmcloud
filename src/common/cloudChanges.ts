@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1248,
+		n: 1249,
 		date: "2026-12-08",
 		text: "College: Recruiting, the Transfer Portal and Stay or Leave are now the pro Free Agents and Re-sign Players pages with college columns (stars, home, NIL asking price, draft chance, mood). Your recruiting list sits in a panel above the one table, Show suggested targets is a button, and the table's own filters do the rest. Offers to recruits and NIL for returning players are made in the same negotiation window as a pro contract.",
+	},
+	{
+		n: 1248,
+		date: "2026-12-08",
+		text: "College history pages now run on the same code as the pro ones. Season Summary has the pro layout (the best conference records under the champion, the awards beside them) and lists the season's departures, the players whose college careers ended, where the pros list retired players; its links go to the college Award Races and Edit Award Winners. League History takes the national champion and runner-up from the tournament bracket, with their seeds. A school's Team History shows retired jersey numbers like a pro team's, and \"With you as coach\" for the seasons you coached it. Player Graphs on college players now offer shot locations and game highs too.",
 	},
 	{
 		n: 1247,

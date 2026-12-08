@@ -542,9 +542,12 @@ const AwardRaces = ({
 
 	return (
 		<>
-			{college ? null : (
-				<MoreLinks type="awards" page="award_races" season={season} />
-			)}
+			<MoreLinks
+				type="awards"
+				page="award_races"
+				season={season}
+				college={college}
+			/>
 
 			<div className="row" style={{ marginTop: -MARGIN }}>
 				{awardCandidates.map((award) => {

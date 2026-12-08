@@ -22,21 +22,17 @@ import { getPhaseShown } from "../util/liveGameGate.ts";
 import { PHASE } from "../../common/constants.ts";
 import { lastCompleteCollegeSeason } from "../core/collegeLevel/read.ts";
 import { SCHOOL_TOURNEY_ROUNDS } from "../util/schoolRoundsWon.ts";
+import { collegeCareers } from "../core/collegeLevel/career.ts";
 
 const processInputs = (params: RouteParams<"history">) => {
+	// The college level's season (history/<season>/college): over once its
+	// national title game has been played, decided in load.
+	const college = params.type === "college" && !!g.get("collegeLevel");
 	let season = validateSeason(params.season);
-
-	// The college level: a season is over once its national title game has
-	// been played.
-	if (params.type === "college" && g.get("collegeLevel")) {
-		return {
-			college: true,
-			season,
-		};
-	}
 
 	// If playoffs aren't over, season awards haven't been set, so view last season by default
 	if (
+		!college &&
 		season === g.get("season") &&
 		!isCurrentSeasonComplete(getSeasonState())
 	) {
@@ -44,12 +40,12 @@ const processInputs = (params: RouteParams<"history">) => {
 	}
 
 	return {
-		college: false,
+		college,
 		season,
 	};
 };
 
-// The college conferences, indexed by cid as the page reads them.
+// The college conferences, indexed by cid as the page reads g.confs.
 const collegeConfsByCid = () => {
 	const confs: { cid: number; name: string }[] = [];
 	for (const conf of g.get("collegeConfs") ?? []) {
@@ -303,9 +299,13 @@ export default defineView({
 				teamAwards,
 			};
 
-			// (Nobody retires from the college level.)
-			const retiredPlayersAll = college
-				? []
+			// (College: the players whose college careers ended this season,
+			// collegeLevel/career.ts.)
+			const careers = college ? await collegeCareers() : undefined;
+			const retiredPlayersAll = careers
+				? (await idb.merged.players.getAll({ collegeSeason: season }))
+						.map((p) => careers.careerOf(p))
+						.filter((p) => p.retiredYear === season)
 				: await idb.merged.players.getAll({
 						retiredYear: season,
 					});
@@ -321,6 +321,7 @@ export default defineView({
 					ratings: ["pos", "season"],
 					stats: ["season", "tid", "abbrev", retiredStat],
 					showNoStats: true,
+					level: college ? "college" : "pro",
 				}),
 			).map((p) => {
 				const lastStats = p.stats.at(-1);

@@ -67,6 +67,8 @@ const MoreLinksShown = (
 		| {
 				type: "awards";
 				season?: number;
+				// The college level's awards (no Award Settings there).
+				college?: boolean;
 		  }
 		| {
 				type: "schedule";
@@ -322,22 +324,28 @@ const MoreLinksShown = (
 			},
 		];
 	} else if (props.type === "awards") {
-		const { season } = props;
+		const { college, season } = props;
 
 		links = [
 			{
-				url: ["award_races", season],
+				url: college
+					? ["award_races", season ?? currentSeason, "college"]
+					: ["award_races", season],
 				name: "Award Races",
 			},
-			{
+		];
+		if (!college) {
+			links.push({
 				url: ["award_settings"],
 				name: "Award Settings",
-			},
-		];
+			});
+		}
 
 		if (godMode) {
 			links.push({
-				url: ["edit_award_winners", season],
+				url: college
+					? ["edit_award_winners", season ?? currentSeason, "college"]
+					: ["edit_award_winners", season],
 				name: "Edit Award Winners",
 				className: "god-mode",
 			});

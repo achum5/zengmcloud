@@ -488,13 +488,16 @@ const roundsWonText = ({
 	numPlayoffRounds,
 	playoffsByConf,
 	showMissedPlayoffs,
+	college = Object.hasOwn(g, "college") && g.get("college"),
 }: {
 	playoffRoundsWon: number;
 	numPlayoffRounds: number;
 	playoffsByConf: ByConf;
 	showMissedPlayoffs?: boolean;
+	// The national tournament's words: a college league's, or a school's
+	// season on the college level.
+	college?: boolean;
 }) => {
-	const college = Object.hasOwn(g, "college") && g.get("college");
 	if (playoffRoundsWon >= 0) {
 		if (playoffRoundsWon === numPlayoffRounds) {
 			return college
@@ -510,7 +513,7 @@ const roundsWonText = ({
 			}
 			return playoffRoundsWon === 0
 				? "made national tournament"
-				: `made ${playoffRoundName(playoffRoundsWon, numPlayoffRounds, playoffsByConf)}`;
+				: `made ${COLLEGE_ROUNDS_FROM_END[numPlayoffRounds - 1 - playoffRoundsWon] ?? commonHelpers.playoffRoundName(playoffRoundsWon, numPlayoffRounds, playoffsByConf)}`;
 		}
 
 		const roundName = commonHelpers.playoffRoundName(

@@ -11,6 +11,7 @@ import { Championships } from "./Championships.tsx";
 import useLocalStorageState from "use-local-storage-state";
 import clsx from "clsx";
 import { useTeamBanners } from "../../components/TeamBanners.tsx";
+import { schoolTid } from "../../../common/college.ts";
 
 const TeamHistory = ({
 	bestRecord,
@@ -40,11 +41,15 @@ const TeamHistory = ({
 			view: "teamHistory",
 		},
 	});
-	const { godMode, season, userTid } = useLocal([
-		"godMode",
-		"season",
-		"userTid",
-	]);
+	const local = useLocal(["godMode", "schoolSid", "season", "userTid"]);
+	const { godMode, season } = local;
+	// (A school's page: the user's own school, and its coach.)
+	const userTid = school
+		? local.schoolSid === undefined
+			? -1
+			: schoolTid(local.schoolSid)
+		: local.userTid;
+	const gmWord = school ? "coach" : "GM";
 
 	const [userOnlyState, setUserOnlyState] = useLocalStorageState(
 		"teamHistoryUserOnly",
@@ -78,7 +83,7 @@ const TeamHistory = ({
 						<div className="btn-group btn-group-sm mb-3">
 							{[
 								{ value: false, text: "All seasons" },
-								{ value: true, text: "With you as GM" },
+								{ value: true, text: `With you as ${gmWord}` },
 							].map(({ value, text }) => (
 								<button
 									key={text}
@@ -125,21 +130,20 @@ const TeamHistory = ({
 							history={seasonsHistory}
 							// When filtered, every season would be marked, so no need to mark any
 							userSeasons={userOnly ? [] : userSeasons}
+							gmWord={gmWord}
 						/>
 					</HideableSection>
 				</div>
 				<div className="col-sm-7 col-md-9 mt-3 mt-sm-0">
-					{school ? null : (
-						<RetiredJerseyNumbers
-							banners={banners}
-							godMode={godMode}
-							players={players}
-							retiredJerseyNumbers={retiredJerseyNumbers}
-							season={season}
-							tid={tid}
-							userTid={userTid}
-						/>
-					)}
+					<RetiredJerseyNumbers
+						banners={banners}
+						godMode={godMode}
+						players={players}
+						retiredJerseyNumbers={retiredJerseyNumbers}
+						season={season}
+						tid={tid}
+						userTid={userTid}
+					/>
 					<Championships
 						banners={banners}
 						history={seasonsHistory}
@@ -147,8 +151,7 @@ const TeamHistory = ({
 					/>
 					<HideableSection title="Players">
 						<Players
-							// (No retired jerseys at the college level.)
-							godMode={school ? false : godMode}
+							godMode={godMode}
 							season={season}
 							players={userOnly && userPlayers ? userPlayers : players}
 							stats={stats}
