@@ -792,7 +792,12 @@ export const getLiveShown = async (): Promise<LiveShown | undefined> => {
 	}
 	try {
 		const season = g.get("season");
-		const teams = await idb.cache.teams.getAll();
+		// (Schools too: a college game held back counts in its conference
+		// record as a pro game in its team's.)
+		const teams = [
+			...(await idb.cache.teams.getAll()),
+			...(await idb.cache.teams.getAllSchools()),
+		];
 		// (The cache holds this season's games, and hands back its own rows:
 		// only ever read here.)
 		const seasonGames = await idb.cache.games.getAll();

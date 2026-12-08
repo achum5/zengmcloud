@@ -85,6 +85,26 @@ export const getDraftClassSize = () => {
 	return { normalNumPlayers, baseNumPlayers };
 };
 
+// Small chance of making top 4 players (in 70 player draft) special - on
+// average, one per draft class. `players` in the order their chances come,
+// `numPlayers` the class size the chances are counted for. (Also a college
+// level's high school classes: collegeLevel/setup.ts calibrateClass.)
+export const makeSpecialPlayers = async (
+	players: PlayerWithoutKey[],
+	numPlayers: number,
+) => {
+	const numSpecialPlayerChances = Math.round((4 / 70) * numPlayers);
+
+	for (let i = 0; i < numSpecialPlayerChances; i++) {
+		if (Math.random() < 1 / numSpecialPlayerChances) {
+			const p = players[i];
+			assertDefined(p);
+			player.bonus(p);
+			await player.develop(p, 0); // Recalculate ovr/pot
+		}
+	}
+};
+
 const developOneSeason = async (p: PlayerWithoutKey) => {
 	await player.develop(p, 1, true);
 };
@@ -179,18 +199,8 @@ const genPlayersWithoutSaving = async (
 		}
 	}
 
-	// Small chance of making top 4 players (in 70 player draft) special - on average, one per draft class
 	if (existingPlayers.length === 0) {
-		const numSpecialPlayerChances = Math.round((4 / 70) * numPlayers);
-
-		for (let i = 0; i < numSpecialPlayerChances; i++) {
-			if (Math.random() < 1 / numSpecialPlayerChances) {
-				const p = enteringDraft[i];
-				assertDefined(p);
-				player.bonus(p);
-				await player.develop(p, 0); // Recalculate ovr/pot
-			}
-		}
+		await makeSpecialPlayers(enteringDraft, numPlayers);
 	}
 
 	// If user has increased the number of rounds, ensure excess players are scrubs

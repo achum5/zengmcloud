@@ -1,9 +1,8 @@
-import { PHASE } from "../../../common/constants.ts";
 import { daysOutForNewInjury } from "./classicDays.ts";
 import { gamesOutForNewInjury } from "./injuryGamesOut.ts";
 import { daysAndGamesText, gamesOutText } from "../../../common/gamesOut.ts";
 import { recordInjuryForensics } from "../sync/injuryForensics.ts";
-import { finances, player } from "../index.ts";
+import { player } from "../index.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers, local, logEvent, sim } from "../../util/index.ts";
 import type { Conditions, GameResults, Player } from "../../../common/types.ts";
@@ -17,6 +16,7 @@ import {
 	addGameToStatsRow,
 	countDoubles,
 } from "../player/addGameToStatsRow.ts";
+import { type ResultsLeague, proLeague } from "./resultsLeague.ts";
 
 export const P_FATIGUE_DAILY_REDUCTION = 20;
 
@@ -30,10 +30,10 @@ const doInjury = async (
 	conditions: Conditions,
 	// The night it happened, on the NBA calendar.
 	date: string | undefined,
+	playoffs: boolean,
+	league: ResultsLeague,
 ) => {
-	const healthLevel = await finances.getLevelLastThree("health", {
-		tid: p2.tid,
-	});
+	const healthLevel = await league.healthLevel(p2.tid);
 
 	p2.injury = player.injury(healthLevel);
 
@@ -87,10 +87,12 @@ const doInjury = async (
 		...(gamesOut !== undefined ? { gamesOut: { ...gamesOut } } : {}),
 	};
 
-	void recordInjuryForensics({
-		source: "new-injury",
-		detail: `p${p2.pid} ${p2.firstName} ${p2.lastName} ${p2.injury.type} out=${p2.injury.gamesRemaining}${reaggravateExtraDays !== undefined ? " (reaggravated)" : ""}`,
-	});
+	if (league.injuryNews) {
+		void recordInjuryForensics({
+			source: "new-injury",
+			detail: `p${p2.pid} ${p2.firstName} ${p2.lastName} ${p2.injury.type} out=${p2.injury.gamesRemaining}${reaggravateExtraDays !== undefined ? " (reaggravated)" : ""}`,
+		});
+	}
 
 	if (p2.injury.gamesRemaining <= 1) {
 		pidsInjuredOneGameOrLess.add(p2.pid);
@@ -119,7 +121,7 @@ const doInjury = async (
 				}`
 	}`;
 
-	if (g.get("userTid") === p2.tid) {
+	if (league.userTids.has(p2.tid)) {
 		if (p2.injury.gamesRemaining > 1) {
 			injuryTexts.push(injuryText);
 		}
@@ -129,8 +131,6 @@ const doInjury = async (
 			p2.injury.gamesRemaining > g.get("stopOnInjuryGames") &&
 			!local.autoPlayUntil;
 	}
-
-	const playoffs = g.get("phase") === PHASE.PLAYOFFS;
 
 	let injuryLength = "short";
 	if (p2.injury.gamesRemaining >= bySport({ default: 20, football: 8 })) {
@@ -186,31 +186,33 @@ const doInjury = async (
 
 	p2.injury.score = score;
 
-	logEvent(
-		{
-			type: "injured",
-			text: `${p.pos} <a href="${helpers.leagueUrl(["player", p2.pid])}">${
-				p2.firstName
-			} ${p2.lastName}</a> ${
-				reaggravateExtraDays === undefined
-					? "was injured"
-					: `reaggravated ${helpers.pronoun(g.get("gender"), "his")} injury`
-			}! (${p2.injury.type}, out for ${
-				daysOut !== undefined
-					? `${daysOut} ${daysOut === 1 ? "day" : "days"}${
-							gamesOut !== undefined ? `, ${gamesOutText(gamesOut)}` : ""
-						}`
-					: `${p2.injury.gamesRemaining} ${
-							p2.injury.gamesRemaining === 1 ? gameOrWeek : `${gameOrWeek}s`
-						}`
-			})`,
-			showNotification: false,
-			pids: [p2.pid],
-			tids: [p2.tid],
-			score,
-		},
-		conditions,
-	);
+	if (league.injuryNews) {
+		logEvent(
+			{
+				type: "injured",
+				text: `${p.pos} <a href="${helpers.leagueUrl(["player", p2.pid])}">${
+					p2.firstName
+				} ${p2.lastName}</a> ${
+					reaggravateExtraDays === undefined
+						? "was injured"
+						: `reaggravated ${helpers.pronoun(g.get("gender"), "his")} injury`
+				}! (${p2.injury.type}, out for ${
+					daysOut !== undefined
+						? `${daysOut} ${daysOut === 1 ? "day" : "days"}${
+								gamesOut !== undefined ? `, ${gamesOutText(gamesOut)}` : ""
+							}`
+						: `${p2.injury.gamesRemaining} ${
+								p2.injury.gamesRemaining === 1 ? gameOrWeek : `${gameOrWeek}s`
+							}`
+				})`,
+				showNotification: false,
+				pids: [p2.pid],
+				tids: [p2.tid],
+				score,
+			},
+			conditions,
+		);
+	}
 
 	// Some chance of a loss of athleticism from serious injuries
 	// 100 game injury: 67% chance of losing between 0 and 10 of spd, jmp, endu
@@ -277,17 +279,19 @@ const doInjury = async (
 const writePlayerStats = async (
 	results: GameResults[],
 	conditions: Conditions,
+	// Whose games (resultsLeague.ts): the pro league's unless told.
+	league: ResultsLeague = proLeague(),
 ) => {
 	const injuryTexts: string[] = [];
 	const pidsInjuredOneGameOrLess = new Set<number>();
 	let stopPlay = false;
 
-	const playoffs = g.get("phase") === PHASE.PLAYOFFS;
-
 	const playersByPid = await idb.cache.players.getAllByKey();
 	const playersToSave = new Set<Player>();
 
 	for (const result of results) {
+		const playoffs = league.playoffs(result);
+
 		const allStarGame = isAllStarGame(result.team[0].id, result.team[1].id);
 
 		const winner = getWinner([result.team[0].stat, result.team[1].stat]);
@@ -407,15 +411,17 @@ const writePlayerStats = async (
 				// In theory this could be used by checkStatisticalFeat, but wouldn't really make sense because that scales the cutoff by game length
 				countDoubles(p, t);
 
-				const hasFeat = await player.checkStatisticalFeat(
-					p.id,
-					t.id,
-					p,
-					result,
-					conditions,
-				);
-				if (hasFeat) {
-					t.playerFeat = true;
+				if (league.feats) {
+					const hasFeat = await player.checkStatisticalFeat(
+						p.id,
+						t.id,
+						p,
+						result,
+						conditions,
+					);
+					if (hasFeat) {
+						t.playerFeat = true;
+					}
 				}
 
 				if (!allStarGame) {
@@ -460,6 +466,8 @@ const writePlayerStats = async (
 						injuryTexts,
 						conditions,
 						result.date,
+						playoffs,
+						league,
 					);
 					ratingsLoss = output.ratingsLoss;
 
@@ -472,7 +480,7 @@ const writePlayerStats = async (
 				// Player value depends on ratings and regular season stats, neither of which can change in the playoffs (except for severe injuries)
 				if (
 					p.stat.min > 0 &&
-					(g.get("phase") !== PHASE.PLAYOFFS || ratingsLoss)
+					((!playoffs && league.statsInValue) || ratingsLoss)
 				) {
 					await player.updateValues(p2);
 				}

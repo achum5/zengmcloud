@@ -1,6 +1,7 @@
 import { sidOfTid } from "../../../common/college.ts";
 import { DEFAULT_LEVEL, MAX_LEVEL } from "../../../common/budgetLevels.ts";
 import {
+	NIL_COLLECTIVE_SHARE,
 	SCHOOL_BUDGET_KEYS,
 	SCHOOL_MEDIA_BY_TIER,
 	SCHOOL_SECOND_TOURNEY_GAME,
@@ -29,11 +30,12 @@ import {
 	schoolSeasonsNow,
 } from "./read.ts";
 import { NUM_PRIOR_SEASONS_TEAM_SEASONS } from "../../db/Cache.ts";
+import { baseNilBudget, moneyScale } from "./nilMoney.ts";
+import getLevelLastThree from "../finances/getLevelLastThree.ts";
+import type { TeamSeasonWithoutKey } from "../../../common/types.ts";
 
 // A school's budget at work (common/collegeBudget.ts): its expense levels,
 // their 3-season averages that decide what they do, and each game's money.
-
-const NUM_SEASONS = 3;
 
 // Someone coaches it and sets its budget (computer schools' follow their
 // size each season).
@@ -48,12 +50,12 @@ export const autoSchoolBudget = (
 		facilities: level,
 		health: level,
 		scouting: level,
-		ticketPrice: autoSchoolTicketPrice(s.prestige),
+		ticketPrice: autoSchoolTicketPrice(s.prestige, moneyScale()),
 	};
 };
 
 export const schoolBudgetOf = (s: School): SchoolBudget =>
-	schoolBudgetFor(s, coachedSids().has(s.sid));
+	schoolBudgetFor(s, coachedSids().has(s.sid), moneyScale());
 
 // Each season: computer schools' levels follow their size; a coached
 // school keeps its coach's.
@@ -83,11 +85,13 @@ const getRow = async (season: number, sid: number) => {
 export const lastThreeRows = (sid: number, through = g.get("season")) =>
 	Promise.all([through - 2, through - 1, through].map((y) => getRow(y, sid)));
 
-// The level whose effect a school gets: the average over its last three
-// seasons' games, as BBGM's getLevelLastThree (seasons not played count at
-// its own size's level). With the Budget setting off, levels are what they
-// were before schools had budgets: coaching by the program's size, the rest
-// neutral (BBGM's own budget-off level).
+// The level whose effect a school gets: BBGM's getLevelLastThree over its
+// last three seasons, the games that paid its expenses (a row from before
+// schools had budgets: its games, at its own size's level), seasons it
+// didn't play at its own size's level, a season NUM_GAMES long. With the
+// Budget setting off, levels are what they were before schools had budgets:
+// coaching by the program's size, the rest neutral (BBGM's own budget-off
+// level).
 export const schoolLevelLastThree = async (
 	s: School,
 	key: SchoolBudgetKey,
@@ -98,26 +102,16 @@ export const schoolLevelLastThree = async (
 		return key === "coaching" ? auto : DEFAULT_LEVEL;
 	}
 	const rows = rowsIn ?? (await lastThreeRows(s.sid));
-	let sum = 0;
-	let games = 0;
-	let missing = 0;
-	for (const [i, row] of rows.entries()) {
-		const levels = row?.expenseLevels;
-		if (levels && levels.games > 0) {
-			sum += levels[key];
-			games += levels.games;
-		} else if (row && row.won + row.lost > 0) {
-			// Played before budgets were kept.
-			sum += auto * (row.won + row.lost);
-			games += row.won + row.lost;
-		} else if (i < rows.length - 1 || !row) {
-			missing += 1;
-		}
-	}
-	missing = Math.min(NUM_SEASONS, missing);
-	sum += auto * missing * NUM_GAMES;
-	games += missing * NUM_GAMES;
-	return games > 0 ? Math.round(sum / games) : auto;
+	return getLevelLastThree(key, {
+		t: { initialBudget: autoSchoolBudget(s) },
+		teamSeasons: rows.filter(
+			(row) => row !== undefined,
+		) as unknown as TeamSeasonWithoutKey[],
+		gp: (row) =>
+			(row as unknown as SchoolSeason).expenseLevels.games ||
+			row.won + row.lost,
+		numGames: NUM_GAMES,
+	});
 };
 
 // Every school's rows for the three seasons through one, a season's rows
@@ -169,6 +163,7 @@ export const schoolGate = async (s: School, ss: SchoolSeason) => {
 		stadiumCapacity: s.stadiumCapacity,
 		ticketPrice: budget.ticketPrice,
 		winPct: winPctOf(ss),
+		scale: moneyScale(),
 	});
 	return { att, ticket: (att * budget.ticketPrice) / 1000 };
 };
@@ -216,21 +211,28 @@ export const schoolGameMoney = async (
 		ss.gpHome = (ss.gpHome ?? 0) + 1;
 	}
 
+	const scale = moneyScale();
 	if (game.kind === "ncaa" || game.kind === "nit") {
 		const money =
-			game.kind === "ncaa" ? SCHOOL_TOURNEY_GAME : SCHOOL_SECOND_TOURNEY_GAME;
+			scale *
+			(game.kind === "ncaa" ? SCHOOL_TOURNEY_GAME : SCHOOL_SECOND_TOURNEY_GAME);
 		revenues.tourney += money;
 		revenue += money;
 	} else {
-		const media = SCHOOL_MEDIA_BY_TIER[tierOf(ss.cid)] / NUM_GAMES;
-		const donations = schoolDonations(s.prestige, winPctOf(ss)) / NUM_GAMES;
+		const media = (scale * SCHOOL_MEDIA_BY_TIER[tierOf(ss.cid)]) / NUM_GAMES;
+		// Boosters, and the collective's part of the NIL budget.
+		const donations =
+			(scale * schoolDonations(s.prestige, winPctOf(ss)) +
+				NIL_COLLECTIVE_SHARE * baseNilBudget(s.prestige)) /
+			NUM_GAMES;
 		revenues.media += media;
 		revenues.donations += donations;
 		revenue += media + donations;
 
 		const budget = schoolBudgetOf(s);
 		for (const key of SCHOOL_BUDGET_KEYS) {
-			const amount = schoolExpenseAmount(budget[key], s.prestige) / NUM_GAMES;
+			const amount =
+				schoolExpenseAmount(budget[key], s.prestige, scale) / NUM_GAMES;
 			expenses[key] += amount;
 			spent += amount;
 			levels[key] += budget[key];
@@ -310,5 +312,6 @@ export const schoolProjectedAttendance = async (
 		stadiumCapacity: s.stadiumCapacity,
 		ticketPrice,
 		winPct: ss ? winPctOf(ss) : 0.5,
+		scale: moneyScale(),
 	});
 };

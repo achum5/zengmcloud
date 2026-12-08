@@ -20,8 +20,13 @@ import { getAdjustedTicketPrice } from "../../../common/getAdjustedTicketPrice.t
 import { bySport } from "../../../common/sportFunctions.ts";
 import { isAllStarGame } from "../../../common/specialGames.ts";
 import { addGameToTeamStatsRow } from "./addGameToTeamStatsRow.ts";
+import { type ResultsLeague, proLeague } from "./resultsLeague.ts";
 
-const writeTeamStats = async (results: GameResults) => {
+const writeTeamStats = async (
+	results: GameResults,
+	// Whose game (resultsLeague.ts): the pro league's unless told.
+	league: ResultsLeague = proLeague(),
+) => {
 	const allStarGame = isAllStarGame(results.team[0].id, results.team[1].id);
 
 	if (allStarGame) {
@@ -35,6 +40,10 @@ const writeTeamStats = async (results: GameResults) => {
 	const ties = season.hasTies("current");
 
 	const winner = getWinner([results.team[0].stat, results.team[1].stat]);
+
+	const playoffs = league.playoffs(results);
+	// Whether this game goes in the won-lost record.
+	const inRecord = !playoffs || league.playoffsInRecord;
 
 	for (const t1 of [0, 1] as const) {
 		const t2 = t1 === 1 ? 0 : 1;
@@ -50,7 +59,6 @@ const writeTeamStats = async (results: GameResults) => {
 		const won = winner === t1;
 		const lost = winner === t2;
 
-		const playoffs = g.get("phase") === PHASE.PLAYOFFS;
 		let teamStats = await idb.cache.teamStats.indexGet(
 			"teamStatsByPlayoffsTid",
 			[playoffs, results.team[t1].id],
@@ -63,237 +71,246 @@ const writeTeamStats = async (results: GameResults) => {
 			throw new Error("Invalid tid");
 		}
 
-		// Attendance - base calculation now, which is used for other revenue estimates. Base on the home team
-		if (t1 === 0) {
-			const playoffs = g.get("phase") === PHASE.PLAYOFFS;
+		if (league.money) {
+			const crowd = await league.money({ result: results, t1, teamSeason });
+			if (t1 === 0) {
+				attendance = crowd ?? 0;
+			}
+		} else {
+			// Attendance - base calculation now, which is used for other revenue estimates. Base on the home team
+			if (t1 === 0) {
+				const playoffs = g.get("phase") === PHASE.PLAYOFFS;
 
-			baseAttendance = getBaseAttendance({
-				hype: teamSeason.hype,
-				pop: teamSeason.pop,
-				playoffs,
-			});
-
-			if (t.autoTicketPrice !== false || !g.get("userTids").includes(t.tid)) {
-				const ticketPrice = await getAutoTicketPrice({
+				baseAttendance = getBaseAttendance({
 					hype: teamSeason.hype,
 					pop: teamSeason.pop,
+					playoffs,
+				});
+
+				if (t.autoTicketPrice !== false || !g.get("userTids").includes(t.tid)) {
+					const ticketPrice = await getAutoTicketPrice({
+						hype: teamSeason.hype,
+						pop: teamSeason.pop,
+						stadiumCapacity: teamSeason.stadiumCapacity,
+						teamSeasons,
+						tid: teamSeason.tid,
+					});
+					t.budget.ticketPrice = ticketPrice;
+				}
+
+				adjustedTicketPrice = getAdjustedTicketPrice(
+					t.budget.ticketPrice,
+					playoffs,
+				);
+			}
+
+			// Some things are only paid for regular season games.
+			let salaryPaid = 0;
+			let scoutingPaid = 0;
+			let coachingPaid = 0;
+			let healthPaid = 0;
+			let facilitiesPaid = 0;
+			let merchRevenue = 0;
+			let sponsorRevenue = 0;
+			let nationalTvRevenue = 0;
+			let localTvRevenue = 0;
+
+			if (g.get("phase") !== PHASE.PLAYOFFS) {
+				// All in [thousands of dollars]
+				const salaryCap = g.get("salaryCap");
+				// Also records the payment in each contract
+				salaryPaid = await payContracts(results.team[t1].id);
+				scoutingPaid =
+					levelToAmount(t.budget.scouting, salaryCap) / g.get("numGames");
+				coachingPaid =
+					levelToAmount(t.budget.coaching, salaryCap) / g.get("numGames");
+				healthPaid =
+					levelToAmount(t.budget.health, salaryCap) / g.get("numGames");
+				facilitiesPaid =
+					levelToAmount(t.budget.facilities, salaryCap) / g.get("numGames");
+
+				const salaryCapFactor = salaryCap / SALARY_CAP_SCALE;
+
+				// Only different for hockey
+				let salaryCapFactor2;
+				if (__SPORT === "hockey") {
+					// Legacy, should probably adjust other params
+					salaryCapFactor2 = salaryCap / SALARY_CAP_SCALE_LEGACY;
+				} else {
+					salaryCapFactor2 = salaryCapFactor;
+				}
+
+				if (
+					bySport({
+						baseball: true,
+						basketball: true,
+						football: false,
+						hockey: true,
+					})
+				) {
+					merchRevenue = (salaryCapFactor2 * 4.5 * baseAttendance) / 1000;
+
+					if (merchRevenue > salaryCapFactor * 250) {
+						merchRevenue = salaryCapFactor * 250;
+					}
+
+					sponsorRevenue = (salaryCapFactor2 * 15 * baseAttendance) / 1000;
+
+					if (sponsorRevenue > salaryCapFactor * 600) {
+						sponsorRevenue = salaryCapFactor * 600;
+					}
+
+					nationalTvRevenue = salaryCapFactor2 * 375;
+					localTvRevenue = (salaryCapFactor2 * 15 * baseAttendance) / 1000;
+
+					if (localTvRevenue > salaryCapFactor * 1200) {
+						localTvRevenue = salaryCapFactor * 1200;
+					}
+				} else {
+					// Football targets:
+					// expenses: $350M
+					// national TV: $170M
+					// local TV: $50M
+					// ticket: $75M
+					// sponsorship: $25M
+					// merchandise: $25M
+					nationalTvRevenue = (salaryCapFactor2 * 175000) / g.get("numGames");
+					localTvRevenue =
+						(salaryCapFactor2 * ((5000 / g.get("numGames")) * baseAttendance)) /
+						g.get("defaultStadiumCapacity");
+					sponsorRevenue =
+						(salaryCapFactor2 * ((2500 / g.get("numGames")) * baseAttendance)) /
+						g.get("defaultStadiumCapacity");
+					merchRevenue =
+						(salaryCapFactor2 * ((2500 / g.get("numGames")) * baseAttendance)) /
+						g.get("defaultStadiumCapacity");
+				}
+			}
+
+			// Attendance: base on home team
+			if (t1 === 0) {
+				attendance = await getActualAttendance({
+					baseAttendance,
+					randomize: true,
 					stadiumCapacity: teamSeason.stadiumCapacity,
 					teamSeasons,
 					tid: teamSeason.tid,
+					adjustedTicketPrice,
 				});
-				t.budget.ticketPrice = ticketPrice;
 			}
 
-			adjustedTicketPrice = getAdjustedTicketPrice(
-				t.budget.ticketPrice,
-				playoffs,
-			);
-		}
+			// This doesn't really make sense
+			let ticketRevenue = (adjustedTicketPrice * attendance) / 1000; // [thousands of dollars]
 
-		// Some things are only paid for regular season games.
-		let salaryPaid = 0;
-		let scoutingPaid = 0;
-		let coachingPaid = 0;
-		let healthPaid = 0;
-		let facilitiesPaid = 0;
-		let merchRevenue = 0;
-		let sponsorRevenue = 0;
-		let nationalTvRevenue = 0;
-		let localTvRevenue = 0;
+			// Hype - relative to the expectations of prior seasons
+			const gp = helpers.getTeamSeasonGp(teamSeason);
+			if (gp > 5 && g.get("phase") !== PHASE.PLAYOFFS) {
+				let winp = helpers.calcWinp(teamSeason);
+				let winpOld = 0; // Avg winning percentage of last 0-2 seasons (as available)
 
-		if (g.get("phase") !== PHASE.PLAYOFFS) {
-			// All in [thousands of dollars]
-			const salaryCap = g.get("salaryCap");
-			// Also records the payment in each contract
-			salaryPaid = await payContracts(results.team[t1].id);
-			scoutingPaid =
-				levelToAmount(t.budget.scouting, salaryCap) / g.get("numGames");
-			coachingPaid =
-				levelToAmount(t.budget.coaching, salaryCap) / g.get("numGames");
-			healthPaid =
-				levelToAmount(t.budget.health, salaryCap) / g.get("numGames");
-			facilitiesPaid =
-				levelToAmount(t.budget.facilities, salaryCap) / g.get("numGames");
-
-			const salaryCapFactor = salaryCap / SALARY_CAP_SCALE;
-
-			// Only different for hockey
-			let salaryCapFactor2;
-			if (__SPORT === "hockey") {
-				// Legacy, should probably adjust other params
-				salaryCapFactor2 = salaryCap / SALARY_CAP_SCALE_LEGACY;
-			} else {
-				salaryCapFactor2 = salaryCapFactor;
-			}
-
-			if (
-				bySport({
-					baseball: true,
-					basketball: true,
-					football: false,
-					hockey: true,
-				})
-			) {
-				merchRevenue = (salaryCapFactor2 * 4.5 * baseAttendance) / 1000;
-
-				if (merchRevenue > salaryCapFactor * 250) {
-					merchRevenue = salaryCapFactor * 250;
+				for (let i = 0; i < teamSeasons.length - 1; i++) {
+					winpOld += helpers.calcWinp(teamSeasons[i]!);
 				}
 
-				sponsorRevenue = (salaryCapFactor2 * 15 * baseAttendance) / 1000;
-
-				if (sponsorRevenue > salaryCapFactor * 600) {
-					sponsorRevenue = salaryCapFactor * 600;
+				if (teamSeasons.length > 1) {
+					winpOld /= teamSeasons.length - 1;
+				} else {
+					winpOld = 0.5; // Default for new games
 				}
 
-				nationalTvRevenue = salaryCapFactor2 * 375;
-				localTvRevenue = (salaryCapFactor2 * 15 * baseAttendance) / 1000;
-
-				if (localTvRevenue > salaryCapFactor * 1200) {
-					localTvRevenue = salaryCapFactor * 1200;
+				// It should never happen, but winp and winpOld sometimes turn up as NaN due to a duplicate season entry or the user skipping seasons
+				if (Number.isNaN(winp)) {
+					winp = 0;
 				}
+
+				if (Number.isNaN(winpOld)) {
+					winpOld = 0;
+				}
+
+				teamSeason.hype =
+					teamSeason.hype + 0.01 * (winp - 0.55) + 0.015 * (winp - winpOld);
+				teamSeason.hype = helpers.bound(teamSeason.hype, 0, 1);
+			}
+
+			// 5% bonus for easy, 5% penalty for hard, 20% penalty for insane
+			const fudgeFactor = g.get("userTids").includes(results.team[t1].id)
+				? helpers.bound(1 - 0.2 * revenueDifficulty(), 0.1, Infinity)
+				: 1;
+
+			// Globally adjust revenue based on the number of games in the season and playoffs
+
+			let seasonLengthFactor;
+			if (g.get("phase") === PHASE.PLAYOFFS) {
+				let numGamesCurrent = 0;
+				for (const numGames of g.get("numGamesPlayoffSeries")) {
+					numGamesCurrent += Math.ceil((numGames * 3) / 4);
+				}
+				let numGamesDefault = 0;
+				// defaultGameAttributes.numGamesPlayoffSeries, but frozen in time because otherwise various coefficients below would need to be updated when it changes
+				for (const numGames of bySport({
+					baseball: [3, 5, 7, 7],
+					basketball: [7, 7, 7, 7],
+					football: [1, 1, 1, 1],
+					hockey: [7, 7, 7, 7],
+				})) {
+					numGamesDefault += Math.ceil((numGames * 3) / 4);
+				}
+				seasonLengthFactor = numGamesDefault / numGamesCurrent;
 			} else {
-				// Football targets:
-				// expenses: $350M
-				// national TV: $170M
-				// local TV: $50M
-				// ticket: $75M
-				// sponsorship: $25M
-				// merchandise: $25M
-				nationalTvRevenue = (salaryCapFactor2 * 175000) / g.get("numGames");
-				localTvRevenue =
-					(salaryCapFactor2 * ((5000 / g.get("numGames")) * baseAttendance)) /
-					g.get("defaultStadiumCapacity");
-				sponsorRevenue =
-					(salaryCapFactor2 * ((2500 / g.get("numGames")) * baseAttendance)) /
-					g.get("defaultStadiumCapacity");
-				merchRevenue =
-					(salaryCapFactor2 * ((2500 / g.get("numGames")) * baseAttendance)) /
-					g.get("defaultStadiumCapacity");
-			}
-		}
-
-		// Attendance: base on home team
-		if (t1 === 0) {
-			attendance = await getActualAttendance({
-				baseAttendance,
-				randomize: true,
-				stadiumCapacity: teamSeason.stadiumCapacity,
-				teamSeasons,
-				tid: teamSeason.tid,
-				adjustedTicketPrice,
-			});
-		}
-
-		// This doesn't really make sense
-		let ticketRevenue = (adjustedTicketPrice * attendance) / 1000; // [thousands of dollars]
-
-		// Hype - relative to the expectations of prior seasons
-		const gp = helpers.getTeamSeasonGp(teamSeason);
-		if (gp > 5 && g.get("phase") !== PHASE.PLAYOFFS) {
-			let winp = helpers.calcWinp(teamSeason);
-			let winpOld = 0; // Avg winning percentage of last 0-2 seasons (as available)
-
-			for (let i = 0; i < teamSeasons.length - 1; i++) {
-				winpOld += helpers.calcWinp(teamSeasons[i]!);
+				// defaultGameAttributes.numGames, but frozen in time because otherwise various coefficients below would need to be updated when it changes
+				seasonLengthFactor =
+					bySport({
+						baseball: 162,
+						basketball: 82,
+						football: 17,
+						hockey: 82,
+					}) / g.get("numGames");
 			}
 
-			if (teamSeasons.length > 1) {
-				winpOld /= teamSeasons.length - 1;
-			} else {
-				winpOld = 0.5; // Default for new games
+			merchRevenue *= fudgeFactor * seasonLengthFactor;
+			sponsorRevenue *= fudgeFactor * seasonLengthFactor;
+			nationalTvRevenue *= fudgeFactor * seasonLengthFactor;
+			localTvRevenue *= fudgeFactor * seasonLengthFactor;
+			ticketRevenue *= fudgeFactor * seasonLengthFactor;
+			const revenue =
+				merchRevenue +
+				sponsorRevenue +
+				nationalTvRevenue +
+				localTvRevenue +
+				ticketRevenue;
+			const expenses =
+				salaryPaid + scoutingPaid + coachingPaid + healthPaid + facilitiesPaid;
+			teamSeason.cash += revenue - expenses;
+
+			if (t1 === 0) {
+				// Only home team gets attendance...
+				teamSeason.att += attendance; // This is only used for attendance tracking
+
+				// See also team.js and teamFinances.js
+				teamSeason.gpHome += 1;
 			}
 
-			// It should never happen, but winp and winpOld sometimes turn up as NaN due to a duplicate season entry or the user skipping seasons
-			if (Number.isNaN(winp)) {
-				winp = 0;
+			teamSeason.revenues.merch += merchRevenue;
+			teamSeason.revenues.sponsor += sponsorRevenue;
+			teamSeason.revenues.nationalTv += nationalTvRevenue;
+			teamSeason.revenues.localTv += localTvRevenue;
+			teamSeason.revenues.ticket += ticketRevenue;
+
+			// Non-zero expenses only in playoffs
+			if (g.get("phase") !== PHASE.PLAYOFFS) {
+				teamSeason.expenses.salary += salaryPaid;
+				teamSeason.expenses.scouting += scoutingPaid;
+				teamSeason.expenses.coaching += coachingPaid;
+				teamSeason.expenses.health += healthPaid;
+				teamSeason.expenses.facilities += facilitiesPaid;
+
+				teamSeason.expenseLevels.scouting += t.budget.scouting;
+				teamSeason.expenseLevels.coaching += t.budget.coaching;
+				teamSeason.expenseLevels.health += t.budget.health;
+				teamSeason.expenseLevels.facilities += t.budget.facilities;
 			}
 
-			if (Number.isNaN(winpOld)) {
-				winpOld = 0;
-			}
-
-			teamSeason.hype =
-				teamSeason.hype + 0.01 * (winp - 0.55) + 0.015 * (winp - winpOld);
-			teamSeason.hype = helpers.bound(teamSeason.hype, 0, 1);
-		}
-
-		// 5% bonus for easy, 5% penalty for hard, 20% penalty for insane
-		const fudgeFactor = g.get("userTids").includes(results.team[t1].id)
-			? helpers.bound(1 - 0.2 * revenueDifficulty(), 0.1, Infinity)
-			: 1;
-
-		// Globally adjust revenue based on the number of games in the season and playoffs
-
-		let seasonLengthFactor;
-		if (g.get("phase") === PHASE.PLAYOFFS) {
-			let numGamesCurrent = 0;
-			for (const numGames of g.get("numGamesPlayoffSeries")) {
-				numGamesCurrent += Math.ceil((numGames * 3) / 4);
-			}
-			let numGamesDefault = 0;
-			// defaultGameAttributes.numGamesPlayoffSeries, but frozen in time because otherwise various coefficients below would need to be updated when it changes
-			for (const numGames of bySport({
-				baseball: [3, 5, 7, 7],
-				basketball: [7, 7, 7, 7],
-				football: [1, 1, 1, 1],
-				hockey: [7, 7, 7, 7],
-			})) {
-				numGamesDefault += Math.ceil((numGames * 3) / 4);
-			}
-			seasonLengthFactor = numGamesDefault / numGamesCurrent;
-		} else {
-			// defaultGameAttributes.numGames, but frozen in time because otherwise various coefficients below would need to be updated when it changes
-			seasonLengthFactor =
-				bySport({
-					baseball: 162,
-					basketball: 82,
-					football: 17,
-					hockey: 82,
-				}) / g.get("numGames");
-		}
-
-		merchRevenue *= fudgeFactor * seasonLengthFactor;
-		sponsorRevenue *= fudgeFactor * seasonLengthFactor;
-		nationalTvRevenue *= fudgeFactor * seasonLengthFactor;
-		localTvRevenue *= fudgeFactor * seasonLengthFactor;
-		ticketRevenue *= fudgeFactor * seasonLengthFactor;
-		const revenue =
-			merchRevenue +
-			sponsorRevenue +
-			nationalTvRevenue +
-			localTvRevenue +
-			ticketRevenue;
-		const expenses =
-			salaryPaid + scoutingPaid + coachingPaid + healthPaid + facilitiesPaid;
-		teamSeason.cash += revenue - expenses;
-
-		if (t1 === 0) {
-			// Only home team gets attendance...
-			teamSeason.att += attendance; // This is only used for attendance tracking
-
-			// See also team.js and teamFinances.js
-			teamSeason.gpHome += 1;
-		}
-
-		teamSeason.revenues.merch += merchRevenue;
-		teamSeason.revenues.sponsor += sponsorRevenue;
-		teamSeason.revenues.nationalTv += nationalTvRevenue;
-		teamSeason.revenues.localTv += localTvRevenue;
-		teamSeason.revenues.ticket += ticketRevenue;
-
-		// Non-zero expenses only in playoffs
-		if (g.get("phase") !== PHASE.PLAYOFFS) {
-			teamSeason.expenses.salary += salaryPaid;
-			teamSeason.expenses.scouting += scoutingPaid;
-			teamSeason.expenses.coaching += coachingPaid;
-			teamSeason.expenses.health += healthPaid;
-			teamSeason.expenses.facilities += facilitiesPaid;
-
-			teamSeason.expenseLevels.scouting += t.budget.scouting;
-			teamSeason.expenseLevels.coaching += t.budget.coaching;
-			teamSeason.expenseLevels.health += t.budget.health;
-			teamSeason.expenseLevels.facilities += t.budget.facilities;
+			await idb.cache.teams.put(t);
 		}
 
 		addGameToTeamStatsRow(
@@ -302,21 +319,27 @@ const writeTeamStats = async (results: GameResults) => {
 			results.team[t2].stat,
 		);
 
-		if (teamSeason.lastTen.length === 10 && g.get("phase") !== PHASE.PLAYOFFS) {
+		if (teamSeason.lastTen.length === 10 && inRecord) {
 			teamSeason.lastTen.pop();
 		}
 
 		// College conference tournament games count in the overall record but
 		// not in the conference standings.
-		const sameConf =
-			results.team[0].cid === results.team[1].cid &&
-			!(
-				g.get("college") &&
-				g.get("collegeConfTourney")?.season === g.get("season")
-			);
+		const sameConf = league.confGame
+			? league.confGame(results)
+			: results.team[0].cid === results.team[1].cid &&
+				!(
+					g.get("college") &&
+					g.get("collegeConfTourney")?.season === g.get("season")
+				);
 		const sameDiv = results.team[0].did === results.team[1].did && sameConf;
 
-		if (won && g.get("phase") !== PHASE.PLAYOFFS) {
+		// A game on a neutral floor is neither side's home or road game. (A
+		// pro league plays one only in the playoffs, out of the record.)
+		const home = t1 === 0 && !results.neutralSite;
+		const away = t1 === 1 && !results.neutralSite;
+
+		if (won && inRecord) {
 			teamSeason.won += 1;
 
 			if (sameDiv) {
@@ -327,9 +350,9 @@ const writeTeamStats = async (results: GameResults) => {
 				teamSeason.wonConf += 1;
 			}
 
-			if (t1 === 0) {
+			if (home) {
 				teamSeason.wonHome += 1;
-			} else {
+			} else if (away) {
 				teamSeason.wonAway += 1;
 			}
 
@@ -340,7 +363,7 @@ const writeTeamStats = async (results: GameResults) => {
 			} else {
 				teamSeason.streak = 1;
 			}
-		} else if (lost && g.get("phase") !== PHASE.PLAYOFFS) {
+		} else if (lost && inRecord) {
 			const lostOrOtl =
 				results.overtimes > 0 && g.get("otl", "current") ? "otl" : "lost";
 
@@ -354,9 +377,9 @@ const writeTeamStats = async (results: GameResults) => {
 				teamSeason[`${lostOrOtl}Conf` as const] += 1;
 			}
 
-			if (t1 === 0) {
+			if (home) {
 				teamSeason[`${lostOrOtl}Home` as const] += 1;
-			} else {
+			} else if (away) {
 				teamSeason[`${lostOrOtl}Away` as const] += 1;
 			}
 
@@ -371,7 +394,7 @@ const writeTeamStats = async (results: GameResults) => {
 			} else {
 				teamSeason.streak = -1;
 			}
-		} else if (ties && g.get("phase") !== PHASE.PLAYOFFS) {
+		} else if (ties && inRecord) {
 			teamSeason.tied += 1;
 
 			if (results.team[0].did === results.team[1].did) {
@@ -382,9 +405,9 @@ const writeTeamStats = async (results: GameResults) => {
 				teamSeason.tiedConf += 1;
 			}
 
-			if (t1 === 0) {
+			if (home) {
 				teamSeason.tiedHome += 1;
-			} else {
+			} else if (away) {
 				teamSeason.tiedAway += 1;
 			}
 
@@ -409,7 +432,6 @@ const writeTeamStats = async (results: GameResults) => {
 			teamSeason.ovrStart = team.ovr(players);
 		}
 
-		await idb.cache.teams.put(t);
 		await idb.cache.teamSeasons.put(teamSeason);
 		await idb.cache.teamStats.put(teamStats);
 	}

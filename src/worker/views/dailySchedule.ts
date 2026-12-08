@@ -3,15 +3,10 @@ import { season } from "../core/index.ts";
 import { getGlobalSettings } from "../util/getGlobalSettings.ts";
 import { DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS } from "../../common/ownGameSim.ts";
 import { idb } from "../db/index.ts";
-import { g } from "../util/index.ts";
+import { g, helpers } from "../util/index.ts";
 import { defineView, keepType } from "../util/defineView.ts";
-import {
-	getTopPlayers,
-	getUpcoming,
-	schoolBrandings,
-	schoolRanks,
-	schoolUpcoming,
-} from "./schedule.ts";
+import { getTopPlayers, getUpcoming, schoolRanks } from "./schedule.ts";
+import { schoolBrandings } from "../util/schoolBrandings.ts";
 import {
 	computeStandingsAsOf,
 	getAutoRecapsForCollegeDay,
@@ -25,7 +20,6 @@ import {
 	isSchoolTid,
 	schoolTid,
 	sidOfTid,
-	orderConference,
 } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
 import {
@@ -35,7 +29,7 @@ import {
 	getSchoolSeasons,
 } from "../core/collegeLevel/read.ts";
 import { gameRank } from "../core/collegeLevel/ranks.ts";
-import { confTiebreak } from "../core/collegeLevel/confOrder.ts";
+import { confRecord, orderSchoolsByConf } from "../util/orderTeams.ts";
 import { collegeCalendar } from "../core/collegeLevel/calendar.ts";
 import {
 	collegeClock,
@@ -222,7 +216,10 @@ export default defineView({
 				? await getSchoolSeasons(inputs.season)
 				: [];
 			const ranks = schoolRanks(inputs.season, schoolSeasons);
-			const tiebreak = college ? await confTiebreak(inputs.season) : {};
+			// Each conference's schools in standings order (orderTeams).
+			const confOrders = college
+				? await orderSchoolsByConf(inputs.season)
+				: new Map<number, never[]>();
 			const userSid = shownSchoolSid();
 			const userSchoolTid =
 				userSid !== undefined && schools?.has(userSid)
@@ -237,7 +234,7 @@ export default defineView({
 				day: number,
 			): RecapDayStandings | undefined => {
 				const confs = g.get("collegeConfs") ?? [];
-				const teamOf = (row: (typeof schoolSeasons)[number]) => {
+				const teamOf = (row: { tid: number }) => {
 					const s = schools?.get(sidOfTid(row.tid));
 					return {
 						tid: row.tid,
@@ -256,21 +253,24 @@ export default defineView({
 						lost: row.lost,
 						gb: 0,
 					}));
-				const confRows = confs.map((conf) => ({
-					name: conf.name,
-					cid: conf.cid,
-					teams: orderConference(
-						schoolSeasons.filter((ss) => ss.cid === conf.cid),
-						(sid) => schools?.get(sid)?.region ?? "",
-						tiebreak,
-					).map(({ row, gb }, i) => ({
-						...teamOf(row),
-						rank: i + 1,
-						won: row.wonConf,
-						lost: row.lostConf,
-						gb,
-					})),
-				}));
+				const confRows = confs.map((conf) => {
+					const ordered = confOrders.get(conf.cid) ?? [];
+					// Games back in conference play.
+					const gb = helpers.gbFromBest(
+						ordered.map((t) => confRecord(t.seasonAttrs)),
+					);
+					return {
+						name: conf.name,
+						cid: conf.cid,
+						teams: ordered.map((t, i) => ({
+							...teamOf(t),
+							rank: i + 1,
+							won: t.seasonAttrs.wonConf,
+							lost: t.seasonAttrs.lostConf,
+							gb: gb(confRecord(t.seasonAttrs)),
+						})),
+					};
+				});
 				if (confRows.length === 0) {
 					return undefined;
 				}
@@ -764,7 +764,12 @@ export default defineView({
 					live?: true;
 				})[] = [];
 				if (inputs.season === currentSeason && college) {
-					upcoming = await schoolUpcoming({ cid, nights: nightsOf(day) });
+					upcoming = await getUpcoming({
+						college: true,
+						cid,
+						day,
+						withTotals: true,
+					});
 				}
 				// A tournament game's: its tournament, region and round, each
 				// side's seed.

@@ -13,7 +13,8 @@ import { last } from "../../../common/utils.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { league, player } from "../index.ts";
-import { collegeNilForPercentile, starsForRank } from "../college/util.ts";
+import { starsForRank } from "../college/util.ts";
+import { transferNilAsk } from "./nilMoney.ts";
 import { gamma } from "../college/profile.ts";
 import { drawDeathYear } from "./deaths.ts";
 import { pickWeighted, ROSTER_SIZE } from "./setup.ts";
@@ -137,7 +138,6 @@ export const openPortal = async (entrants: Player[]) => {
 	const ranked = [...entrants].sort((a, b) => b.value - a.value);
 	const ctxList = [...ctxs.values()];
 	const openLeft = new Map(ctxList.map((s) => [s.sid, s.open]));
-	const nilScale = g.get("collegeNilScale");
 
 	for (const [i, p] of ranked.entries()) {
 		const fromSid = p.school!.sid;
@@ -182,10 +182,7 @@ export const openPortal = async (entrants: Player[]) => {
 			rank,
 			stars,
 			wants,
-			ask: Math.max(
-				5,
-				Math.round((collegeNilForPercentile(pct) * nilScale) / 5) * 5,
-			),
+			ask: transferNilAsk(pct),
 			fuzz: Math.round(helpers.bound(realGauss(0, 2), -5, 5) * 10) / 10,
 			ready: readyRound * WEEKS_PER_ROUND,
 			suitors: picked.map((s) => ({

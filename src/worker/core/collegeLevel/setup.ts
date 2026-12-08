@@ -31,14 +31,9 @@ import { rivalriesFromFile } from "./rivalries.ts";
 import { giveHighSchools, highSchoolPicker } from "./highSchools.ts";
 import { g, helpers } from "../../util/index.ts";
 import { league, player } from "../index.ts";
-import limitRating from "../player/limitRating.ts";
-import {
-	askForRank,
-	collegeStarsForPercentile,
-	cpuNilShare,
-	returningNilAsk,
-	starsForRank,
-} from "../college/util.ts";
+import { collegeStarsForPercentile } from "../college/util.ts";
+import { nilPaidAt, recruitNilValue } from "../../../common/collegeNil.ts";
+import { nilScale, returningNilAsk } from "./nilMoney.ts";
 import {
 	collegeFeedsDraft,
 	isFromCollege,
@@ -48,7 +43,10 @@ import {
 	pickOverseas,
 } from "./draftClass.ts";
 import { turnOnDeclarers } from "./declare.ts";
-import { getDraftClassSize } from "../draft/genPlayersWithoutSaving.ts";
+import {
+	getDraftClassSize,
+	makeSpecialPlayers,
+} from "../draft/genPlayersWithoutSaving.ts";
 import { getProspectReshape } from "../draft/prospectReshape.ts";
 import type { Player } from "../../../common/types.ts";
 import { schoolTeamRow } from "../../../common/collegeSchoolRow.ts";
@@ -95,15 +93,12 @@ export const makeSchools = () => {
 	return { confs, schools };
 };
 
-const RATING_SKIP = new Set(["hgt", "ovr", "pot", "season", "fuzz", "pos"]);
-
+// Every rating but height `by` lower (higher when negative): BBGM's
+// player.bonus, which moves a draft class's extra prospects
+// (genPlayersWithoutSaving), keeping his height, which a high school kid has
+// whatever his skills.
 export const lowerRatings = (p: PlayerWithoutKey, by: number) => {
-	const ratings = last(p.ratings) as unknown as Record<string, unknown>;
-	for (const [key, value] of Object.entries(ratings)) {
-		if (typeof value === "number" && !RATING_SKIP.has(key)) {
-			ratings[key] = limitRating(value - by);
-		}
-	}
+	player.bonus(p, -by, true);
 };
 
 // A freshman is 19 by the spring the season is named for, the youngest a
@@ -197,18 +192,14 @@ export const calibrateClass = async (
 	const shuffled = [...players];
 	shuffle(shuffled);
 
-	// About one special player a class, as a normal draft class has
-	// (genPlayersWithoutSaving): a chance for each of the top few.
-	const chances = Math.round((4 / 70) * pros);
-	const best = shuffled
-		.slice(0, pros)
-		.sort((a, b) => last(b.ratings).pot - last(a.ratings).pot);
-	for (const p of best.slice(0, chances)) {
-		if (Math.random() < 1 / chances) {
-			player.bonus(p);
-			await player.develop(p, 0);
-		}
-	}
+	// About one special player a class, as a normal draft class has: BBGM's
+	// chance for each of the top few (genPlayersWithoutSaving).
+	await makeSpecialPlayers(
+		shuffled
+			.slice(0, pros)
+			.sort((a, b) => last(b.ratings).pot - last(a.ratings).pot),
+		pros,
+	);
 
 	for (const p of shuffled.slice(pros)) {
 		const ovr = last(p.ratings).ovr;
@@ -411,6 +402,8 @@ export const enableCollegeLevel = async () => {
 	await placeCollegePlayers();
 	await scoutClassesInSchool();
 	await seedStartingNil();
+	// Deals in the real-life NIL money (common/collegeNil.ts) from the start.
+	await league.setGameAttributes({ collegeNilModel: 2 });
 };
 
 // When the schools arrive, the scouts have watched each player at school as
@@ -444,7 +437,7 @@ const scoutClassesInSchool = async () => {
 // NIL payroll was $0 until the next season.
 export const seedStartingNil = async () => {
 	const season = g.get("season");
-	const nilScale = g.get("collegeNilScale");
+	const scale = nilScale();
 	const prestige = new Map(
 		(await idb.cache.schools.getAll()).map((s) => [s.sid, s.prestige]),
 	);
@@ -473,15 +466,15 @@ export const seedStartingNil = async () => {
 			continue;
 		}
 		const r = rank.get(p.pid);
+		const schoolPrestige = prestige.get(ps.sid) ?? 50;
 		if (r !== undefined) {
 			const ask = Math.max(
 				1,
-				Math.round(askForRank(starsForRank(r, classSize), r) * nilScale),
+				Math.round(recruitNilValue(r, classSize) * scale),
 			);
-			ps.nil =
-				Math.round((ask * cpuNilShare(prestige.get(ps.sid) ?? 50)) / 5) * 5;
+			ps.nil = nilPaidAt(ask, schoolPrestige);
 		} else {
-			ps.nil = returningNilAsk(pct.get(p.pid)!, nilScale);
+			ps.nil = returningNilAsk(pct.get(p.pid)!, schoolPrestige);
 		}
 		await idb.cache.players.put(p);
 	}

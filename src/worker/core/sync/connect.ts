@@ -1019,11 +1019,14 @@ const withdrawOffer = () => {
 // ZenGM; the visitor is named first the way a scoreboard names it.
 const broadcastLabel = async (boxScore: any): Promise<string> => {
 	try {
-		const teams = await idb.cache.teams.getAll();
-		const abbrev = (tid: number) =>
-			teams.find((t) => t.tid === tid)?.abbrev ?? "";
-		const away = abbrev(boxScore?.teams?.[1]?.tid);
-		const home = abbrev(boxScore?.teams?.[0]?.tid);
+		// (By tid, so a school's game is named too: the teams store's list is
+		// the pro league's.)
+		const abbrev = async (tid: unknown) =>
+			typeof tid === "number"
+				? ((await idb.cache.teams.get(tid))?.abbrev ?? "")
+				: "";
+		const away = await abbrev(boxScore?.teams?.[1]?.tid);
+		const home = await abbrev(boxScore?.teams?.[0]?.tid);
 		return away && home ? `${away} @ ${home}` : "";
 	} catch {
 		return "";

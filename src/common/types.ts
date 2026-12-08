@@ -1443,7 +1443,13 @@ export type GameAttributesLeague = {
 	// The school this device's user coached from each season on (start, and
 	// sid, undefined for none), like userTid's season history: "Under your
 	// control" on the school picker.
-	userSidHistory?: { start: number; sid: number | undefined }[];
+	// (left: following now, the school given up the same season, which
+	// leaves no row of its own: his to go back to.)
+	userSidHistory?: {
+		start: number;
+		sid: number | undefined;
+		left?: number;
+	}[];
 	// The coaching carousel (collegeLevel/carousel.ts): the season the
 	// athletic director last judged the coach of school sid, and what came of
 	// it. Not fired: the schools offering him their job, until the pro draft
@@ -1466,6 +1472,10 @@ export type GameAttributesLeague = {
 	// The first draft college players enter (collegeLevel/draftClass.ts): the
 	// season the schools arrived. Undefined until they have.
 	collegeDraftFrom?: number;
+	// Which NIL money the college level's deals are in: 2 since the real-life
+	// rebuild (2026-12-08, common/collegeNil.ts); a league still at 1 has its
+	// deals and asks repriced once (collegeLevel/nilReprice.ts).
+	collegeNilModel: number;
 	// The College Hall of Fame (collegeLevel/hallOfFame.ts): inductees'
 	// pids, in the order they went in.
 	collegeHof?: number[];
@@ -4650,6 +4660,9 @@ type TeamSeasonPlus = Omit<TeamSeason, "lastTen"> & {
 	ptsPct: number;
 	avgAge: number | undefined;
 	gp: number;
+	// A school's seed in its conference tournament (the college level's rows:
+	// collegeTypes.ts SchoolSeason).
+	confSeed: number | undefined;
 };
 export type TeamSeasonAttr = keyof TeamSeasonPlus;
 
