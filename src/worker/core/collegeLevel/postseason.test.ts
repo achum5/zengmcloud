@@ -8,8 +8,11 @@ import {
 	bracketOrder,
 	ladderSlots,
 	makeEvents,
+	pickSecond24,
 	placeNational,
+	secondField,
 } from "./postseason.ts";
+import { builtInConfKey } from "./calendar.ts";
 import { collegePlayoffRow } from "../../../common/collegePlayoffSeries.ts";
 import type { BracketGame } from "../../../common/collegeTypes.ts";
 import { makeCollegeSchedule, NUM_GAMES } from "./schedule.ts";
@@ -229,10 +232,8 @@ test("national tournament nights: pods split over Thursday and Friday in every r
 			}
 
 			// The row keeps each matchup's night.
-			const row = collegePlayoffRow(
-				bracket,
-				season,
-				(sid) => cidBySid.get(sid)!,
+			const row = collegePlayoffRow(bracket, season, (sid) =>
+				cidBySid.get(sid)!,
 			);
 			const { gameNights } = row.college;
 			assert.isDefined(gameNights);
@@ -257,4 +258,88 @@ test("national tournament nights: pods split over Thursday and Friday in every r
 		}
 	}
 	g.setWithoutSavingToDB("collegeTourneyTeams", 76);
+});
+
+test("the 2027 Invitational: 24 teams, first four out on top, exempt bids, champions ranked 125th or better", () => {
+	resetG();
+	const { confs, schools } = makeSchools();
+	g.setWithoutSavingToDB("collegeConfs", confs);
+	const cidBySid = new Map(schools.map((s) => [s.sid, s.cid]));
+	const scores = new Map(
+		schools.map((s) => [s.sid, s.prestige + (s.sid % 7) * 0.01]),
+	);
+	const confChampions = confs.map(
+		(conf) =>
+			schools
+				.filter((s) => s.cid === conf.cid)
+				.sort((a, b) => scores.get(b.sid)! - scores.get(a.sid)!)[0]!.sid,
+	);
+	g.setWithoutSavingToDB("collegeTourneyTeams", 76);
+	const { placed, out } = placeNational(confChampions, scores, cidBySid);
+	const inNational = new Set(
+		[...placed.values()].flatMap((entry) => entry.sids),
+	);
+	// Regular season champions: each conference's second best (its
+	// tournament won by the best).
+	const regularChampions = confs.map(
+		(conf) =>
+			schools
+				.filter((s) => s.cid === conf.cid)
+				.sort((a, b) => scores.get(b.sid)! - scores.get(a.sid)!)[1]!.sid,
+	);
+	const { teams, hosts } = pickSecond24({
+		firstOut: out,
+		inNational,
+		scores,
+		em: new Map(),
+		cidBySid,
+		confKeyOf: builtInConfKey,
+		regularChampions,
+	});
+	assert.strictEqual(teams.length, 24);
+	assert.strictEqual(new Set(teams).size, 24);
+	assert.isFalse(teams.some((sid) => inNational.has(sid)));
+	// The first four out are the top four seeds.
+	assert.deepEqual(teams.slice(0, 4), out.slice(0, 4));
+	// Exempt bids: one for each of 10 conferences, two for the ACC and SEC
+	// (where they have teams left).
+	const exemptBy = new Map<string, number>();
+	for (const sid of hosts) {
+		const key = builtInConfKey(cidBySid.get(sid)!)!;
+		exemptBy.set(key, (exemptBy.get(key) ?? 0) + 1);
+		assert.include(teams, sid);
+	}
+	assert.strictEqual(exemptBy.size, 10);
+	assert.strictEqual(exemptBy.get("ACC"), 2);
+	assert.strictEqual(exemptBy.get("SEC"), 2);
+	// A regular season champion ranked 125th or better is in, one ranked
+	// lower isn't (unless at large).
+	const rank = new Map(
+		[...scores.keys()]
+			.sort((a, b) => scores.get(b)! - scores.get(a)!)
+			.map((sid, i) => [sid, i + 1]),
+	);
+	for (const sid of regularChampions) {
+		if (!inNational.has(sid) && rank.get(sid)! <= 125) {
+			assert.include(teams, sid);
+		}
+	}
+	assert.isTrue(
+		regularChampions.some(
+			(sid) =>
+				!inNational.has(sid) && rank.get(sid)! > 125 && !teams.includes(sid),
+		),
+	);
+
+	// The field by season: 32 before 2027 (its own day's), 24 from.
+	g.setWithoutSavingToDB("collegeSecondTourneyField", 24);
+	assert.strictEqual(secondField(2026), 32);
+	assert.strictEqual(secondField(2027), 24);
+	g.setWithoutSavingToDB("collegeSecondTourneyField", 32);
+	assert.strictEqual(secondField(2030), 32);
+	// Semifinals on the Tuesday of Final Four week from 2027 (Mar 30), the
+	// final Sunday Apr 4.
+	const c = collegeCalendar(2027);
+	assert.strictEqual(c.second[3]![0], c.titleGame - 6);
+	assert.strictEqual(c.second[4]![0], c.titleGame - 1);
 });

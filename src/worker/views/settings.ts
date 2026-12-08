@@ -28,7 +28,7 @@ const gameAttributeKeys = [
 	"collegeTourneyName",
 	"collegeLeagueLogo",
 	"collegeLeagueName",
-	"collegeSecondTourneyTeams",
+	"collegeSecondTourneyField",
 	"collegeSecondTourneyName",
 	"collegeBoxScoreSeasons",
 	"collegeGameDetail",

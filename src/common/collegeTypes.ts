@@ -469,8 +469,12 @@ export type CollegeBracket = {
 	champion?: number;
 	mvp?: { pid: number; name: string; sid: number };
 	// Rounds played at the better seed's home (the second tournament's until
-	// the semifinals, some conference tournaments' early rounds).
+	// the semifinals, from 2027 the final; some conference tournaments'
+	// early rounds).
 	campusRounds?: number;
+	// Schools that host their first game whatever their seed (the second
+	// tournament's exempt bids, from 2027).
+	hosts?: number[];
 };
 
 export type CollegePostseason = {

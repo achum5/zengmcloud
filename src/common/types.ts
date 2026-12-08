@@ -1512,7 +1512,7 @@ export type GameAttributesLeague = {
 	collegeHighSchools?: string;
 	// The second tournament for the best teams left out (0 teams: none).
 	collegeSecondTourneyName: string;
-	collegeSecondTourneyTeams: number;
+	collegeSecondTourneyField: number;
 	// Each school's names by sid, as teamInfoCache is each team's, for the
 	// pages that show schools where they show teams.
 	schoolInfoCache: SchoolInfo[];
@@ -3682,6 +3682,9 @@ export type CollegePlayoffInfo = {
 	gameNights?: number[][];
 	// Rounds played at the better seed's home.
 	campusRounds?: number;
+	// Teams (tids) that host their first game whatever their seed (the
+	// second tournament's exempt bids, from 2027).
+	hosts?: number[];
 };
 
 export type ContractInfo = {

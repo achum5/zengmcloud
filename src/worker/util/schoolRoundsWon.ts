@@ -27,8 +27,10 @@ export const schoolRoundsWonText = (
 	}
 	if (ss.secondSeed !== undefined) {
 		const name = g.get("collegeSecondTourneyName") || "Invitational";
-		// 32 teams: 5 rounds.
-		const rounds = Math.log2(g.get("collegeSecondTourneyTeams") || 32);
+		// 32 or 24 teams (seeds 1-8 on a bye, counted won): 5 rounds.
+		const rounds = Math.ceil(
+			Math.log2(g.get("collegeSecondTourneyField") || 24),
+		);
 		return (ss.secondRoundsWon ?? 0) >= rounds ? `won ${name}` : `made ${name}`;
 	}
 	return "";

@@ -132,6 +132,9 @@ const OPENING_POOL: GameSite[] = [
 // The second tournament's semifinals and final: an old college fieldhouse
 // in Indianapolis (2025-26).
 const SECOND_SITE = site("Indianapolis", "IN", 9100, 39.84, -86.17, "gym");
+// 2027: the final alone (the semifinals on campus), hosted by Detroit Mercy
+// in Final Four week.
+const SECOND_SITE_2027 = site("Detroit", "MI", 8295, 42.41, -83.14, "gym");
 
 // The real seasons' (announced): their cities, by season.
 const BUILT_IN_SEASONS: Record<number, Required<NationalSites>> = {
@@ -158,7 +161,7 @@ const BUILT_IN_SEASONS: Record<number, Required<NationalSites>> = {
 			REGIONAL_POOL[3]![0]!,
 		],
 		final: FINAL_POOL[1]!,
-		second: SECOND_SITE,
+		second: SECOND_SITE_2027,
 	},
 	2028: {
 		opening: [OPENING_POOL[0]!, OPENING_POOL[1]!],
@@ -219,7 +222,7 @@ export const nationalSitesFor = (
 		builtIn?.final ??
 		FINAL_SEASONS[season] ??
 		turn(FINAL_POOL, season);
-	const second = own?.second ?? pool?.second ?? SECOND_SITE;
+	const second = own?.second ?? pool?.second ?? builtIn?.second ?? SECOND_SITE;
 	return { opening, first, regional, final, second };
 };
 

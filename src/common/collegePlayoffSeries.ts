@@ -372,6 +372,9 @@ export const collegePlayoffRow = (
 	if (bracket.campusRounds !== undefined) {
 		college.campusRounds = bracket.campusRounds;
 	}
+	if (bracket.hosts && bracket.hosts.length > 0) {
+		college.hosts = bracket.hosts.map(schoolTid);
+	}
 	if (bracket.champion !== undefined) {
 		college.champion = schoolTid(bracket.champion);
 	}

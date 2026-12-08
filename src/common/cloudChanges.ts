@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1220,
+		date: "2026-12-08",
+		text: "College: from the 2026-27 season the NIT is 24 teams, as the real one. The first four left out of the NCAA Tournament are the top seeds, the top 10 conferences get a bid (the ACC and SEC two), regular season champions ranked in the top 125 get in, and the rest are at-large. Seeds 1-8 wait for the winners of eight first round games, every round but the final is on campus, and the final is the Sunday of Final Four week. Seasons before 2026-27 keep the 32-team NIT.",
+	},
+	{
 		n: 1219,
 		date: "2026-12-08",
 		text: "College: during the national tournament, tapping it in the top bar opens the region of the school you're looking at, or the Full Bracket if that school isn't in the field (and once the regions are decided). It used to open the first region every time.",

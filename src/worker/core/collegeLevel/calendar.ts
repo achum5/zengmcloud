@@ -18,12 +18,17 @@ import type { CollegeConf } from "../../../common/collegeTypes.ts";
 //   first round Thu/Fri, second round Sat/Sun, regionals Thu-Sun of the
 //   next week, Final Four Saturday, title Monday
 // - the second tournament (NIT): Tue/Wed, Sat/Sun, Tue/Wed on campus, then
-//   semifinals the Thursday and final the Sunday of Final Four week
+//   semifinals the Thursday and final the Sunday of Final Four week; from
+//   2027 (24 teams, every round but the final on campus) the semifinals
+//   the Tuesday of Final Four week (2027: Mar 30, final Sunday Apr 4)
 // Days count from about the pro opening night, October 21 (collegeDayDate,
 // common/college.ts): day 1 is Oct 21.
 // Each conference's own rhythm (conference games, when league play starts,
 // its game nights, its tournament's field, dates and sites) is its profile
 // below, from the real 2025-26 leagues the built-in ones stand for.
+
+// The first season of the second tournament's 24-team format (2026-27).
+export const SECOND_24_FROM = 2027;
 
 const MONDAY = 1;
 const THURSDAY = 4;
@@ -102,7 +107,12 @@ export const collegeCalendar = (season: number): CollegeCalendar => {
 			[ss + 2, ss + 3],
 			[ss + 6, ss + 7],
 			[ss + 9, ss + 10],
-			[titleGame - 4, titleGame - 4],
+			// (From 2027 the semifinals are on campus the Tuesday of Final
+			// Four week: 2027 Mar 30. Before, the Thursday at the final's
+			// site.)
+			season >= SECOND_24_FROM
+				? [titleGame - 6, titleGame - 6]
+				: [titleGame - 4, titleGame - 4],
 			[titleGame - 1, titleGame - 1],
 		],
 	};
@@ -749,6 +759,9 @@ const PROFILES: Record<string, ConfProfile> = {
 };
 
 const BUILT_IN_CONF_ABBREVS = COLLEGE_CONFERENCES.map((conf) => conf.key);
+// A built-in conference's real-world key (ACC, SEC...) by its cid.
+export const builtInConfKey = (cid: number): string | undefined =>
+	BUILT_IN_CONF_ABBREVS[cid];
 
 // A conference's profile: its built-in one (by cid, whatever it's been
 // renamed to), else one by its tier and size. League games are kept to what
