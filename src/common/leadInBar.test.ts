@@ -50,7 +50,16 @@ const bar = {
 			hug: [19, 19],
 			background: "#0b0c10",
 		},
-		{ show: "head", x: 520, y: 4, w: 382, h: 382, slot: 2 },
+		{
+			show: "head",
+			x: 520,
+			y: -64,
+			w: 460,
+			h: 460,
+			slot: 2,
+			headSpan: 8.4,
+			headChin: 0.5,
+		},
 	],
 };
 
@@ -71,6 +80,7 @@ describe("parseLeadInBars", () => {
 			[piece({ together: 2 }), /"together" should be text/],
 			[piece({ hug: [19] }), /"hug" should be two numbers/],
 			[piece({ slot: 1.5 }), /"slot"/],
+			[piece({ headSpan: 0 }), /"headSpan" should be more than 0/],
 			[piece({ show: "video" }), /"show" should be one of/],
 			[
 				piece({ in: { moves: [{ t: 500 }, { t: 100 }] } }),

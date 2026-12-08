@@ -23,7 +23,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1277,
 		date: "2026-12-08",
-		text: "Starters graphics before a 3D game: each player's headshot is now framed the way ESPN frames theirs. Every head is the same size whatever the player's height, the chins line up, each face is centered over its name, and the whole head shows with the neck and the top of the jersey over the bar instead of being cut off at the mouth. Players shown with their drawn face are framed the same way.",
+		text: "Starters graphics before a 3D game: each player's headshot is now framed the way ESPN frames theirs. Every head is the same size whatever the player's height, the chins line up, each face is centered over its name, and the whole head shows with the neck and the top of the jersey over the bar instead of being cut off at the mouth. Players shown with their drawn face are framed the same way. In a college league you already have, press Apply Team Info in League Settings to get ESPN's exact framing.",
 	},
 	{
 		n: 1276,

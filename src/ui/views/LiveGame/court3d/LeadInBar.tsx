@@ -17,12 +17,7 @@ import { fitText, fitTogether } from "./fitText.ts";
 import { useScreenPicture } from "./bugScale.ts";
 import { lightness } from "./figure.ts";
 import type { LeadInStarter, LeadInTeam } from "./LeadIn.tsx";
-import { HEAD_CHIN, HEAD_SPAN } from "./leadInHeads.ts";
-
-// A drawn face's width in a head piece: his head's crown to chin (2.45 of
-// its radius) across it.
-const faceW = (p: { w: number; h: number }) =>
-	(Math.min(p.w, p.h) * 2.45) / HEAD_SPAN;
+import { faceBox, headBox } from "./leadInHeads.ts";
 
 // A NETWORK'S OWN LEAD-IN BAR (see LeadInBars - a file's, never the game's):
 // its pieces laid out in its own units, as a score bug's are, the bar sized
@@ -495,38 +490,32 @@ export const LeadInBar = ({
 			) : null;
 		} else if (p.show === "head") {
 			const man = p.slot === undefined ? undefined : starters?.[p.slot];
-			content = !man ? null : man.head ? (
-				<img
-					src={man.head}
-					alt=""
-					style={{
-						width: "100%",
-						height: "100%",
-						objectFit: "contain",
-						objectPosition: "50% 100%",
-					}}
-				/>
-			) : (
-				// (His drawn face, till his headshot is taken or with a photo:
-				// framed as a headshot is - see leadInHeads.ts - faces.js's
-				// crown to chin, 400 of its 400 by 600, as his head's.)
+			// (His headshot - or his drawn face, till it is taken or with a
+			// photo - framed as the piece says: see leadInHeads.ts.)
+			const at = (man?.head ? headBox : faceBox)(
+				p.w,
+				p.h,
+				p.headSpan,
+				p.headChin,
+			);
+			content = !man ? null : (
 				<div style={{ position: "relative", width: "100%", height: "100%" }}>
-					<div
-						style={{
-							position: "absolute",
-							left: (p.w - faceW(p)) / 2,
-							top: p.h * HEAD_CHIN - faceW(p) * 1.25,
-							width: faceW(p),
-							height: faceW(p) * 1.5,
-						}}
-					>
-						<PlayerPicture
-							face={man.face}
-							imgURL={man.imgURL}
-							colors={man.colors ?? teamOf(p)?.colors}
-							jersey={man.jersey}
+					{man.head ? (
+						<img
+							src={man.head}
+							alt=""
+							style={{ position: "absolute", display: "block", ...at }}
 						/>
-					</div>
+					) : (
+						<div style={{ position: "absolute", ...at }}>
+							<PlayerPicture
+								face={man.face}
+								imgURL={man.imgURL}
+								colors={man.colors ?? teamOf(p)?.colors}
+								jersey={man.jersey}
+							/>
+						</div>
+					)}
 				</div>
 			);
 			inner.alignItems = "flex-end";

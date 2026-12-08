@@ -41,6 +41,8 @@ const PIECE_NUMBERS = new Set([
 	"squeeze",
 	"opacity",
 	"blur",
+	"headSpan",
+	"headChin",
 ]);
 const PIECE_STRINGS = new Set([
 	"text",
@@ -271,6 +273,9 @@ export const parseLeadInBar = (raw: unknown): LeadInBarStyle | string => {
 			(!Number.isInteger(p.slot) || (p.slot as number) < 0)
 		) {
 			return `${at}: "slot" should be 0 to 4.`;
+		}
+		if (p.headSpan !== undefined && !((p.headSpan as number) > 0)) {
+			return `${at}: "headSpan" should be more than 0.`;
 		}
 	}
 	return raw as unknown as LeadInBarStyle;

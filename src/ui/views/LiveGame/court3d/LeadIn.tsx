@@ -17,7 +17,7 @@ import {
 	type LeadInSite,
 } from "./LeadInBar.tsx";
 import { LeadInOpen, type OpenInfo } from "./LeadInOpen.tsx";
-import { HEAD_CHIN, HEAD_SPAN } from "./leadInHeads.ts";
+import { faceBox, headBox } from "./leadInHeads.ts";
 
 // THE BROADCAST'S LEAD-IN, its graphics (the shots: leadIn.ts): the open
 // over black (LeadInOpen.tsx - the game ball, then each team's logo on a
@@ -143,8 +143,17 @@ const inkOn = (bg: string) => (lightness(bg) > 0.62 ? "#111" : "#fff");
 // the way down it.
 const BOX_SPAN = 4.55;
 const BOX_CHIN = 0.62;
-const BOX_K = HEAD_SPAN / BOX_SPAN;
-const BOX_FACE = 2.45 / BOX_SPAN;
+const pct = (b: {
+	left: number;
+	top: number;
+	width: number;
+	height: number;
+}) => ({
+	left: `${b.left}%`,
+	top: `${b.top}%`,
+	width: `${b.width}%`,
+	height: `${b.height}%`,
+});
 const CLASS_WORDS: Record<string, string> = {
 	FR: "Freshman",
 	SO: "Sophomore",
@@ -495,10 +504,7 @@ const Starters = ({
 										style={{
 											position: "absolute",
 											display: "block",
-											left: `${50 - 50 * BOX_K}%`,
-											top: `${100 * (BOX_CHIN - HEAD_CHIN * BOX_K)}%`,
-											width: `${100 * BOX_K}%`,
-											height: `${100 * BOX_K}%`,
+											...pct(headBox(100, 100, BOX_SPAN, BOX_CHIN)),
 										}}
 									/>
 								) : (
@@ -507,10 +513,7 @@ const Starters = ({
 									<div
 										style={{
 											position: "absolute",
-											left: `${50 - 50 * BOX_FACE}%`,
-											top: `${100 * (BOX_CHIN - 1.25 * BOX_FACE)}%`,
-											width: `${100 * BOX_FACE}%`,
-											height: `${150 * BOX_FACE}%`,
+											...pct(faceBox(100, 100, BOX_SPAN, BOX_CHIN)),
 										}}
 									>
 										<PlayerPicture

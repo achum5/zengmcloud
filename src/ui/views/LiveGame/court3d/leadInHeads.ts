@@ -21,20 +21,56 @@ const ACROSS = APART * 5.2;
 const OFF = 70;
 // The pictures (px a side) - and the picture they are taken from, whatever
 // the screen's (each man some 200 px across in it).
-export const HEAD_PX = 320;
+export const HEAD_PX = 400;
 export const SHOT_W = 1280;
 export const SHOT_H = 720;
 // HOW HE IS FRAMED IN HIS PICTURE: its side this many times his head's
-// radius, the foot of his chin (where his jaw meets his neck) this far down
-// it, his neck down its middle - as a bar's head piece is laid out for (a
-// network's bar, in the School Info file: ESPN's starters frame his chin
-// at 0.47 of a square piece cut off a little over his collar). His head is
-// a sixth of him, so his height alone would have had a 7-footer's twice the
-// size of a 6-footer's.
-export const HEAD_SPAN = 6.8;
-export const HEAD_CHIN = 0.47;
+// radius, the foot of his chin (where his jaw meets his neck) halfway down
+// it, his neck down its middle - room over him for all the hair a man has.
+// His head is a sixth of him, so his height alone would have had a
+// 7-footer's twice the size of a 6-footer's.
+const PIC_SPAN = 8.4;
+const PIC_CHIN = 0.5;
 // (His head's radius, feet, when nothing says: a typical man's.)
 const TYPICAL_R = 0.55;
+// HOW A BOX SHOWS HIM (a bar's head piece - see LeadInBar.tsx): the box
+// `span` of his head's radii across (its side, square) and the foot of his
+// chin `chin` of the way down it - ESPN's starters frame in the School Info
+// file says its own; these when a piece says none (his head as big as
+// broadcasts have it in a box over his column, his chin a little over the
+// bar). Where his picture goes in a box `w` by `h` (px), and his drawn face
+// instead (faces.js's crown to chin is 400 of its 400 by 600, as his
+// head's 2.45 radii).
+export const HEAD_SPAN = 6.8;
+export const HEAD_CHIN = 0.47;
+export const headBox = (
+	w: number,
+	h: number,
+	span = HEAD_SPAN,
+	chin = HEAD_CHIN,
+): { left: number; top: number; width: number; height: number } => {
+	const size = (Math.min(w, h) * PIC_SPAN) / span;
+	return {
+		left: (w - size) / 2,
+		top: chin * h - PIC_CHIN * size,
+		width: size,
+		height: size,
+	};
+};
+export const faceBox = (
+	w: number,
+	h: number,
+	span = HEAD_SPAN,
+	chin = HEAD_CHIN,
+): { left: number; top: number; width: number; height: number } => {
+	const fw = (Math.min(w, h) * 2.45) / span;
+	return {
+		left: (w - fw) / 2,
+		top: chin * h - 1.25 * fw,
+		width: fw,
+		height: 1.5 * fw,
+	};
+};
 
 const ROW_Y = COURT_H / 2;
 const xOf = (k: number, n: number) => COURT_W / 2 + (k - (n - 1) / 2) * APART;
@@ -272,7 +308,7 @@ const there = (black: Uint8Array, white: Uint8Array, o: number): number =>
 // middle of his neck, off how wide he is row by row down his own stretch of
 // the row - his head widest at his ears, narrowest where his jaw meets his
 // neck, before his shoulders. `r`: his head's radius (px).
-const headIn = (
+const headAt = (
 	black: Band,
 	white: Band,
 	x0: number,
@@ -365,14 +401,14 @@ export const cutHead = (
 	const x0 = Math.max(0, Math.round(cx - (APART / 2) * ppf));
 	const x1 = Math.min(w - 1, Math.round(cx + (APART / 2) * ppf));
 	const r = headR * ppf;
-	const at = headIn(black, white, x0, x1, r);
+	const at = headAt(black, white, x0, x1, r);
 	if (!at) {
 		return undefined;
 	}
-	const side = HEAD_SPAN * r;
+	const side = PIC_SPAN * r;
 	const sx = at.mid - side / 2;
 	// (The band's rows from its own top.)
-	const sy = at.chin - HEAD_CHIN * side;
+	const sy = at.chin - PIC_CHIN * side;
 	const pic = document.createElement("canvas");
 	pic.width = HEAD_PX;
 	pic.height = HEAD_PX;

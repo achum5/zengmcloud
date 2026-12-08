@@ -4793,6 +4793,11 @@ export type LeadInBarPiece = {
 	// bar's units).
 	flip?: boolean;
 	blur?: number;
+	// A head: framed with the piece this many of his head's radii across (a
+	// square piece's side) and the foot of his chin this far down it (see
+	// leadInHeads.ts) - 6.8 and 0.47 when not given.
+	headSpan?: number;
+	headChin?: number;
 	in?: LeadInMotion;
 	out?: LeadInMotion;
 };
