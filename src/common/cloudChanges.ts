@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1268,
+		date: "2026-12-08",
+		text: "College recruits no longer come with a high school. The High School column is gone from the Recruiting page and the High School line from player pages, for made-up recruits and real high schoolers alike. Recruits still show their hometown.",
+	},
+	{
 		n: 1267,
 		date: "2026-12-08",
 		text: "College Team Stats opens in about a second instead of five during the season. And on Best Players From a country, picking another country now shows that country's players (the list used to stay on the first one).",

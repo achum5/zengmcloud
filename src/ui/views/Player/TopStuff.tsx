@@ -1,5 +1,4 @@
 import { fmtNil, Stars } from "../../components/CollegeNil.tsx";
-import { highSchoolText } from "../../../common/highSchools.ts";
 import type { RecruitRow } from "../../components/RecruitPanel.tsx";
 import { last } from "../../../common/utils.ts";
 import { useLevelSide } from "../../components/Controller/LevelSwitch.tsx";
@@ -890,12 +889,6 @@ const TopStuff = ({
 									<br />
 								</>
 							)}
-							{player.highSchool ? (
-								<>
-									High School: {highSchoolText(player.highSchool)}
-									<br />
-								</>
-							) : null}
 							{inSchool || recruit ? null : (
 								<>
 									Experience:{" "}

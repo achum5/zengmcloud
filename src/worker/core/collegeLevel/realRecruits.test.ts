@@ -223,9 +223,8 @@ test("today's real high schoolers (a high school as their College line) are recr
 	await idb.cache.players.put(d!);
 	assert.strictEqual(await hideRealProspects(), 3);
 	assert.strictEqual(d!.collegeRecruitYear0, SEASON + 1);
-	assert.deepEqual(a!.highSchool, { name: "Oak Hill Academy", state: "VA" });
-	assert.deepEqual(b!.highSchool, { name: "McEachern HS", state: "GA" });
 	assert.strictEqual(a!.college, "");
+	assert.strictEqual(b!.college, "");
 	assert.strictEqual(a!.collegeRecruitYear0, SEASON + 2);
 	assert.strictEqual(c!.college, "United States Naval Academy");
 });

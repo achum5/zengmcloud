@@ -124,8 +124,6 @@ const addPlayer = async (
 		lastName: `B${pid}`,
 	} as any);
 	p.pid = pid;
-	// (A hometown, for the high school the season's start gives him.)
-	p.born.loc ??= "Texas, USA";
 	p.ratings.at(-1).season = SEASON;
 	p.school = { sid, year0, ...extra };
 	placeCollegePlayer(p, SEASON);

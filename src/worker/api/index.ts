@@ -4437,6 +4437,12 @@ const init = async (inputEnv: Env, conditions: Conditions) => {
 		initRan = true;
 		checkNaNs();
 
+		// The real high school list college recruits' high schools came from
+		// (gone 2026-12-08), off the devices that kept it.
+		idb.meta
+			.delete("attributes", "highSchoolList" as never)
+			.catch((error: unknown) => console.error(error));
+
 		// Account and changes checks can be async
 		(async () => {
 			// Account check needs to complete before initAds, though

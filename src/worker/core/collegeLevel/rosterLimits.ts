@@ -3,7 +3,7 @@ import type { Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { player } from "../index.ts";
-import { giveHighSchools } from "./highSchools.ts";
+import { giveHomeStates } from "./homeStates.ts";
 import { leaveCollege } from "./portal.ts";
 import { ROSTER_MAX } from "./recruiting.ts";
 import { calibrateClass, genFreshman, placeClass } from "./setup.ts";
@@ -32,7 +32,7 @@ export const addSchoolWalkOn = async (tid: number) => {
 	const sid = sidOfTid(tid);
 	const p = await genFreshman(season, 0);
 	await calibrateClass([p], 0, true);
-	await giveHighSchools([p], 1);
+	giveHomeStates([p]);
 	placeClass([p], [{ sid, prestige: 0 }], new Map([[sid, 1]]), season);
 	await player.updateValues(p as Player);
 	await idb.cache.players.add(p);

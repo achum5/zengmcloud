@@ -28,7 +28,7 @@ import {
 	putSchoolLooks,
 } from "./schoolInfo.ts";
 import { rivalriesFromFile } from "./rivalries.ts";
-import { giveHighSchools, highSchoolPicker } from "./highSchools.ts";
+import { giveHomeStates } from "./homeStates.ts";
 import { g, helpers } from "../../util/index.ts";
 import { league, player } from "../index.ts";
 import { collegeStarsForPercentile } from "../college/util.ts";
@@ -317,8 +317,7 @@ export const genRosters = async (
 			converted += n;
 		}
 		await calibrateClass(pool, Math.max(0, PROS_PER_CLASS() - converted));
-		// Their high schools, by how good they were as seniors.
-		await giveHighSchools([...pool].sort((a, b) => b.value - a.value));
+		giveHomeStates(pool);
 		// Placed by how good they were as high school seniors, as recruiting
 		// places them, not by how they turned out.
 		const recruitValue = new Map(pool.map((p) => [p, p.value]));
@@ -383,8 +382,6 @@ export const enableCollegeLevel = async () => {
 			? { collegeTourneyNames: collegeTourneyNamesOf(info) }
 			: {}),
 		...(info?.brands ? { collegeBrands: collegeBrandsOf(info.brands) } : {}),
-		// The real high schools' list (highSchools.ts).
-		...(info?.highSchools ? { collegeHighSchools: info.highSchools } : {}),
 	});
 	for (const s of schools) {
 		await idb.cache.schools.put(s);
@@ -720,7 +717,6 @@ export const convertMadeUpClasses = async (
 
 	const names = new Map(schools.map((s) => [s.sid, s.name]));
 	const classSize = classSizeFor(schools.length);
-	const giveHighSchool = await highSchoolPicker();
 	const taken = new Map<number, Map<number, number>>();
 	const byYear0 = Map.groupBy(toCollege, year0Of);
 	for (const [year0, players] of byYear0) {
@@ -768,7 +764,7 @@ export const convertMadeUpClasses = async (
 		for (const p of placed) {
 			// The top of his high school class.
 			p.school!.stars = collegeStarsForPercentile(rankOf.get(p)! / classSize);
-			giveHighSchool(p, p.school!.stars);
+			giveHomeStates([p]);
 			// His face back to his age, as his ratings go (enrollProspect): his
 			// age now, or one still in high school the age he enrolls at, since
 			// nothing ages a face while he waits in his draft class.

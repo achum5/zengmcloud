@@ -40,8 +40,6 @@ export type MetaAttributes = {
 	realTeamInfoLink: { url: string; hash?: string; at?: number } | null;
 	// School Info, Team Info for the college level (see realSchoolInfoSchema).
 	realSchoolInfo: RealSchoolInfo;
-	// The real high school list last fetched (collegeLevel/highSchools.ts).
-	highSchoolList: { url: string; list: unknown };
 	// The national networks the Real Team Info file listed (see
 	// realNationalSchema).
 	realNational: NationalBroadcast[];

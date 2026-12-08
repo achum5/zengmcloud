@@ -203,7 +203,6 @@ export const getPlayer = async <
 			"collegeYear0",
 			"collegeStars",
 			"collegeRecruitYear0",
-			"highSchool",
 			"relatives",
 			"untradable",
 			"jerseyNumber",

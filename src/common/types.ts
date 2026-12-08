@@ -43,7 +43,6 @@ import type { TickerItem } from "./ticker.ts";
 import type { CollegeNetwork } from "./collegeNetworks.ts";
 import type { CollegeTourneyNames } from "./collegeTourneyNames.ts";
 import type { CollegeBrandKey, CollegeBrands } from "./collegeBrands.ts";
-import type { HighSchool } from "./highSchools.ts";
 import type * as views from "../worker/views/index.ts";
 
 import {
@@ -1539,9 +1538,6 @@ export type GameAttributesLeague = {
 	// awards from a School Info file (common/collegeBrands.ts); unset, the
 	// game's own.
 	collegeBrands?: CollegeBrands;
-	// The link to the real high school list a School Info file named
-	// (collegeLevel/highSchools.ts); unset, made-up high schools.
-	collegeHighSchools?: string;
 	// The second tournament for the best teams left out (0 teams: none).
 	collegeSecondTourneyName: string;
 	collegeSecondTourneyField: number;
@@ -2724,9 +2720,6 @@ export type PlayerWithoutKey<PlayerRatings = MinimalPlayerRatings> = {
 	collegeProfile?: CollegeProfile;
 	// Recruiting stars coming out of high school.
 	collegeStars?: number;
-	// The high school he came out of (collegeLevel/highSchools.ts); null:
-	// from abroad, none in the US.
-	highSchool?: HighSchool | null;
 	collegePromises?: CollegePromise[];
 	collegeRetention?: CollegeRetention;
 	recruiting?: CollegeRecruiting;
@@ -5278,9 +5271,6 @@ export const realSchoolInfoSchema = z.object({
 	// TV networks for college games, each with its score bug (see
 	// common/collegeNetworks.ts, checked when put on).
 	networks: z.array(z.unknown()).exactOptional(),
-	// A link to the real high school list (common/highSchools.ts
-	// HighSchoolList), fetched when recruits need it.
-	highSchools: z.string().exactOptional(),
 	// Rivalries (collegeLevel/rivalries.ts), schools by built-in
 	// abbreviation; listed, they replace the built-in ones.
 	rivalries: z

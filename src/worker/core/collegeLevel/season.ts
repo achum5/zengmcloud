@@ -44,7 +44,7 @@ import {
 	ROSTER_SIZE,
 	seedStartingNil,
 } from "./setup.ts";
-import { giveHighSchools } from "./highSchools.ts";
+import { giveHomeStates } from "./homeStates.ts";
 import { REGULAR_SEASON_LAST_DAY } from "./schedule.ts";
 import { finalPoll, pollTick, preseasonPoll } from "./polls.ts";
 import { simCollegeGames } from "./sim.ts";
@@ -978,8 +978,7 @@ export const collegePreseason = async () => {
 		recruited,
 	);
 	recruits.sort((a, b) => b.value - a.value);
-	// Their high schools: walk-ons as the bottom of a class.
-	await giveHighSchools(recruits, recruited ? 1 : undefined);
+	giveHomeStates(recruits);
 	const openSpots = openSpotsFor();
 	for (const p of placeClass(recruits, schools, openSpots, season)) {
 		await player.updateValues(p as Player);

@@ -45,7 +45,6 @@ import {
 	type RecruitRow,
 } from "../components/RecruitPanel.tsx";
 import type { CollegeNegotiation } from "../components/NegotiationModal.tsx";
-import { highSchoolText } from "../../common/highSchools.ts";
 import type { RecruitPriority } from "../../common/collegeTypes.ts";
 
 const useSeasonsFreeAgents = () => {
@@ -562,7 +561,6 @@ const COLLEGE_COLS: Record<string, Col> = {
 		sortType: "number",
 	},
 	Home: { title: "Home", desc: "Hometown" },
-	"High School": { title: "High School" },
 	Standing: {
 		title: "Standing",
 		desc: "Your place among the schools after him",
@@ -619,15 +617,6 @@ const collegeCells = (
 			),
 			sortValue: r.state ?? r.bornLoc,
 			searchValue: r.bornLoc,
-		},
-		"High School": {
-			value: r.highSchool ? (
-				<span className="text-nowrap" title={highSchoolText(r.highSchool)}>
-					{r.highSchool.name}
-				</span>
-			) : null,
-			sortValue: r.highSchool?.name ?? "",
-			searchValue: r.highSchool ? highSchoolText(r.highSchool) : "",
 		},
 		Standing: {
 			value: <Standing r={r} />,
@@ -848,7 +837,7 @@ const FreeAgents = (props: View<"freeAgents">) => {
 				"Pot",
 				...(recruiting.portal
 					? stats.map((stat) => `stat:${stat}`)
-					: ["Stars", "Home", "High School"]),
+					: ["Stars", "Home"]),
 				"Standing",
 				// (Following a school, not coaching one: the class read only.)
 				...(recruiting.school ? ["Mood", "Shot"] : []),

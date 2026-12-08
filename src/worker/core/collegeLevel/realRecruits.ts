@@ -1,4 +1,4 @@
-import { COLLEGE_SEASONS, homeState } from "../../../common/college.ts";
+import { COLLEGE_SEASONS } from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import type { Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
@@ -33,14 +33,6 @@ export const firstCollegeSeason = (p: {
 const HIGH_SCHOOL_LINE = /\bhs\b|high school|academy|\bprep\b|overtime elite/i;
 export const isHighSchoolLine = (college: string) =>
 	HIGH_SCHOOL_LINE.test(college) && !/United States/.test(college);
-
-// "Oak Hill Academy (VA)" -> its name and state; without one, his home
-// state's.
-const highSchoolOf = (college: string, bornLoc: string) => {
-	const m = /^(.*?)\s*\(([A-Z]{2})\)$/.exec(college);
-	const state = m ? m[2]! : homeState(bornLoc);
-	return state ? { name: m ? m[1]! : college, state } : undefined;
-};
 
 // A real prospect who'll be recruited rather than placed at his real
 // school when the schools arrive (setup.ts convertMadeUpClasses): his
@@ -96,12 +88,6 @@ export const hideRealProspects = async () => {
 			p.draft.year = p.ratings.at(-1)!.season;
 		} else if (recruitedLater(p, season)) {
 			year0 = recruitYear0(p, season);
-			if (isHighSchoolLine(p.college) && p.highSchool === undefined) {
-				const hs = highSchoolOf(p.college, p.born.loc);
-				if (hs) {
-					p.highSchool = hs;
-				}
-			}
 		} else {
 			continue;
 		}
