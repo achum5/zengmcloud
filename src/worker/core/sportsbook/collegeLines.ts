@@ -10,6 +10,7 @@ import {
 import {
 	COLLEGE_POSTSEASON_KINDS,
 	type CollegeScheduleGame,
+	type School,
 	type SchoolSeason,
 } from "../../../common/collegeTypes.ts";
 import {
@@ -85,6 +86,7 @@ import {
 import {
 	simulateCollegeFutures,
 	winTotalFromSamples,
+	type CollegeFuturesInput,
 	type ConfTourneyPlan,
 	type FuturesBracket,
 	type NationalPlan,
@@ -123,6 +125,7 @@ const emUncertainty = (gp: number) =>
 	1 / Math.sqrt(1 / PRIOR_EM_SD ** 2 + gp / GAME_EM_SD ** 2);
 // A game's own noise around the margin its true ratings give.
 const GAME_SIGMA = 12;
+export { GAME_SIGMA as COLLEGE_GAME_SIGMA };
 
 const priceOdds = (prob: number) =>
 	probToAmerican(prob, { maxAmerican: SPORTSBOOK_MAX_AMERICAN });
@@ -230,6 +233,192 @@ type TeamRow = {
 	region: string;
 	name: string;
 	americanOdds: number;
+};
+
+// What the futures simulation plays from (simulateCollegeFutures): the
+// schools as the efficiency ratings see them, what's left of the regular
+// season, the early-season events still going, each conference's tournament
+// and the national one. Also the smart CPU's (smartCpu/collegePlayThrough.ts).
+export const collegeFuturesSetup = ({
+	season,
+	schoolSeasons,
+	schedule,
+	tourneys,
+	eff,
+	schools,
+}: {
+	season: number;
+	schoolSeasons: SchoolSeason[];
+	schedule: CollegeScheduleGame[];
+	tourneys: CollegePlayoffSeries[];
+	eff: CollegeEfficiency;
+	schools: Map<number, School>;
+}) => {
+	const confs = (g.get("collegeConfs") ?? []).filter((conf) => !conf.retired);
+	const active = schoolSeasons.filter((ss) => eff.ratings.has(ss.tid));
+	const regularLeft = new Map<number, number>();
+	const futuresSchedule = [];
+	for (const game of schedule) {
+		if (!isRegularKind(game.kind)) {
+			continue;
+		}
+		for (const tid of [game.homeTid, game.awayTid]) {
+			regularLeft.set(tid, (regularLeft.get(tid) ?? 0) + 1);
+		}
+		futuresSchedule.push({
+			home: game.homeTid,
+			away: game.awayTid,
+			neutral: !!game.neutralSite,
+			conf: game.kind === "conf",
+		});
+	}
+
+	// Early-season events still going: each school plays every round.
+	const events = [];
+	for (const row of tourneys) {
+		if (row.college.kind !== "event" || row.college.champion !== undefined) {
+			continue;
+		}
+		const tids = (row.series[0] ?? [])
+			.flatMap((m) => [m.home.tid, m.away?.tid ?? -1])
+			.filter((tid) => tid >= 0);
+		const roundsDone = row.series.filter(
+			(round) =>
+				round.length > 0 &&
+				round.every((m) => !m.away || m.home.won + m.away.won > 0),
+		).length;
+		const scheduled = new Map<number, number>();
+		for (const game of schedule) {
+			if (game.kind === "event") {
+				for (const tid of [game.homeTid, game.awayTid]) {
+					scheduled.set(tid, (scheduled.get(tid) ?? 0) + 1);
+				}
+			}
+		}
+		const gamesLeft = new Map<number, number>();
+		for (const tid of tids) {
+			const left = row.series.length - roundsDone - (scheduled.get(tid) ?? 0);
+			if (left > 0) {
+				gamesLeft.set(tid, left);
+				regularLeft.set(tid, (regularLeft.get(tid) ?? 0) + left);
+			}
+		}
+		events.push({ tids, gamesLeft });
+	}
+
+	const confRows = new Map(
+		tourneys
+			.filter((row) => row.college.kind === "confTourney")
+			.map((row) => [row.college.cid!, row]),
+	);
+	const topSeedOf = (cid: number) =>
+		schoolSeasons.find((ss) => ss.cid === cid && ss.confSeed === 1)?.tid;
+	const confPlans: ConfTourneyPlan[] = [];
+	for (const conf of confs) {
+		const members = active.filter((ss) => ss.cid === conf.cid);
+		if (members.length === 0) {
+			continue;
+		}
+		const row = confRows.get(conf.cid);
+		if (row?.college.champion !== undefined) {
+			confPlans.push({
+				cid: conf.cid,
+				kind: "done",
+				champion: row.college.champion,
+				topSeed: topSeedOf(conf.cid),
+			});
+		} else if (row) {
+			confPlans.push({
+				cid: conf.cid,
+				kind: "made",
+				bracket: bracketOfRow(row),
+				topSeed: topSeedOf(conf.cid),
+			});
+		} else {
+			const profile = confProfile(conf, members.length);
+			const field =
+				profile.field > 0
+					? Math.min(profile.field, members.length)
+					: members.length;
+			const numRounds = confTourneyRounds(field);
+			confPlans.push({
+				cid: conf.cid,
+				kind: "planned",
+				order:
+					field <= 8
+						? bracketOrder(2 ** numRounds)
+						: ladderSlots(field, numRounds),
+				field,
+				campusRounds: profile.campus ? Math.min(profile.campus, numRounds) : 0,
+			});
+		}
+	}
+
+	const nationalRow = tourneys.find((row) => row.college.kind === "ncaa");
+	const cidByTid = new Map(
+		[...schools.values()].map((s) => [schoolTid(s.sid), s.cid]),
+	);
+	const national: NationalPlan =
+		nationalRow?.college.champion !== undefined
+			? {
+					kind: "done",
+					champion: nationalRow.college.champion,
+					finalFour: semifinalists(nationalRow) ?? [],
+				}
+			: nationalRow
+				? { kind: "made", bracket: bracketOfRow(nationalRow) }
+				: {
+						kind: "planned",
+						// (Placed by tid: placeNational only matches ids.)
+						place: (autoBids, scores) => {
+							const { placed } = placeNational(autoBids, scores, cidByTid);
+							const places: number[][] = [];
+							for (const region of REGIONS_DOWN) {
+								for (const seed of REGION_ORDER) {
+									places.push(placed.get(`${region}-${seed}`)?.sids ?? []);
+								}
+							}
+							return places;
+						},
+					};
+
+	const avgTempo = eff.league.avgT || 68;
+	const gamesPlayed = active.reduce((sum, ss) => sum + ss.won + ss.lost, 0);
+	const input: Omit<CollegeFuturesInput, "iterations" | "seed"> = {
+		teams: active.map((ss) => {
+			const r = eff.ratings.get(ss.tid)!;
+			return {
+				tid: ss.tid,
+				cid: ss.cid,
+				won: ss.won,
+				lost: ss.lost,
+				wonConf: ss.wonConf ?? 0,
+				lostConf: ss.lostConf ?? 0,
+				em: r.o - r.d,
+				tempo: r.t,
+				uncertainty: emUncertainty(r.gp),
+			};
+		}),
+		schedule: futuresSchedule,
+		events,
+		confTourneys: confPlans,
+		national,
+		avgTempo,
+		homeEdge: eff.league.home,
+		gameSigma: GAME_SIGMA,
+	};
+	return {
+		confs,
+		active,
+		regularLeft,
+		confRows,
+		confPlans,
+		nationalRow,
+		national,
+		gamesPlayed,
+		avgTempo,
+		input,
+	};
 };
 
 let cached: { key: string; board: SportsbookBoard } | undefined;
@@ -367,159 +556,28 @@ export const getCollegeLines = async (): Promise<SportsbookBoard> => {
 	}
 
 	// --- Futures --------------------------------------------------------------
-	const confs = (g.get("collegeConfs") ?? []).filter((conf) => !conf.retired);
-	const active = schoolSeasons.filter((ss) => eff.ratings.has(ss.tid));
-	const regularLeft = new Map<number, number>();
-	const futuresSchedule = [];
-	for (const game of schedule) {
-		if (!isRegularKind(game.kind)) {
-			continue;
-		}
-		for (const tid of [game.homeTid, game.awayTid]) {
-			regularLeft.set(tid, (regularLeft.get(tid) ?? 0) + 1);
-		}
-		futuresSchedule.push({
-			home: game.homeTid,
-			away: game.awayTid,
-			neutral: !!game.neutralSite,
-			conf: game.kind === "conf",
-		});
-	}
-
-	// Early-season events still going: each school plays every round.
-	const events = [];
-	for (const row of tourneys) {
-		if (row.college.kind !== "event" || row.college.champion !== undefined) {
-			continue;
-		}
-		const tids = (row.series[0] ?? [])
-			.flatMap((m) => [m.home.tid, m.away?.tid ?? -1])
-			.filter((tid) => tid >= 0);
-		const roundsDone = row.series.filter(
-			(round) =>
-				round.length > 0 &&
-				round.every((m) => !m.away || m.home.won + m.away.won > 0),
-		).length;
-		const scheduled = new Map<number, number>();
-		for (const game of schedule) {
-			if (game.kind === "event") {
-				for (const tid of [game.homeTid, game.awayTid]) {
-					scheduled.set(tid, (scheduled.get(tid) ?? 0) + 1);
-				}
-			}
-		}
-		const gamesLeft = new Map<number, number>();
-		for (const tid of tids) {
-			const left = row.series.length - roundsDone - (scheduled.get(tid) ?? 0);
-			if (left > 0) {
-				gamesLeft.set(tid, left);
-				regularLeft.set(tid, (regularLeft.get(tid) ?? 0) + left);
-			}
-		}
-		events.push({ tids, gamesLeft });
-	}
-
-	const confRows = new Map(
-		tourneys
-			.filter((row) => row.college.kind === "confTourney")
-			.map((row) => [row.college.cid!, row]),
-	);
-	const topSeedOf = (cid: number) =>
-		schoolSeasons.find((ss) => ss.cid === cid && ss.confSeed === 1)?.tid;
-	const confPlans: ConfTourneyPlan[] = [];
-	for (const conf of confs) {
-		const members = active.filter((ss) => ss.cid === conf.cid);
-		if (members.length === 0) {
-			continue;
-		}
-		const row = confRows.get(conf.cid);
-		if (row?.college.champion !== undefined) {
-			confPlans.push({
-				cid: conf.cid,
-				kind: "done",
-				champion: row.college.champion,
-				topSeed: topSeedOf(conf.cid),
-			});
-		} else if (row) {
-			confPlans.push({
-				cid: conf.cid,
-				kind: "made",
-				bracket: bracketOfRow(row),
-				topSeed: topSeedOf(conf.cid),
-			});
-		} else {
-			const profile = confProfile(conf, members.length);
-			const field =
-				profile.field > 0
-					? Math.min(profile.field, members.length)
-					: members.length;
-			const numRounds = confTourneyRounds(field);
-			confPlans.push({
-				cid: conf.cid,
-				kind: "planned",
-				order:
-					field <= 8
-						? bracketOrder(2 ** numRounds)
-						: ladderSlots(field, numRounds),
-				field,
-				campusRounds: profile.campus ? Math.min(profile.campus, numRounds) : 0,
-			});
-		}
-	}
-
-	const nationalRow = tourneys.find((row) => row.college.kind === "ncaa");
-	const cidByTid = new Map(
-		[...schools.values()].map((s) => [schoolTid(s.sid), s.cid]),
-	);
-	const national: NationalPlan =
-		nationalRow?.college.champion !== undefined
-			? {
-					kind: "done",
-					champion: nationalRow.college.champion,
-					finalFour: semifinalists(nationalRow) ?? [],
-				}
-			: nationalRow
-				? { kind: "made", bracket: bracketOfRow(nationalRow) }
-				: {
-						kind: "planned",
-						// (Placed by tid: placeNational only matches ids.)
-						place: (autoBids, scores) => {
-							const { placed } = placeNational(autoBids, scores, cidByTid);
-							const places: number[][] = [];
-							for (const region of REGIONS_DOWN) {
-								for (const seed of REGION_ORDER) {
-									places.push(placed.get(`${region}-${seed}`)?.sids ?? []);
-								}
-							}
-							return places;
-						},
-					};
-
-	const avgTempo = eff.league.avgT || 68;
-	const gamesPlayed = active.reduce((sum, ss) => sum + ss.won + ss.lost, 0);
+	const {
+		confs,
+		active,
+		regularLeft,
+		confRows,
+		confPlans,
+		nationalRow,
+		national,
+		gamesPlayed,
+		avgTempo,
+		input: futuresInput,
+	} = collegeFuturesSetup({
+		season,
+		schoolSeasons,
+		schedule,
+		tourneys,
+		eff,
+		schools,
+	});
 	const futuresAt = performance.now();
 	const sim = simulateCollegeFutures({
-		teams: active.map((ss) => {
-			const r = eff.ratings.get(ss.tid)!;
-			return {
-				tid: ss.tid,
-				cid: ss.cid,
-				won: ss.won,
-				lost: ss.lost,
-				wonConf: ss.wonConf ?? 0,
-				lostConf: ss.lostConf ?? 0,
-				em: r.o - r.d,
-				tempo: r.t,
-				uncertainty: emUncertainty(r.gp),
-			};
-		}),
-		schedule: futuresSchedule,
-		events,
-		confTourneys: confPlans,
-		national,
-		avgTempo,
-		homeEdge: eff.league.home,
-		gameSigma: GAME_SIGMA,
+		...futuresInput,
 		iterations: FUTURES_ITERATIONS,
 		seed:
 			(season * 9301 + gamesPlayed * 49297 + decidedGames * 233 + 17) %
