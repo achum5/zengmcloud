@@ -155,10 +155,11 @@ export const CARD_FILES: Record<
 	},
 	// (Locs and braids - tools/hair/groom_knots.py, loc_tiles.py: each loc
 	// a rope of cards up to where they are tied on top of his head, out of
-	// it a fountain of their ends; cornrows straight back, his skin
-	// between them.)
+	// it a fountain of their ends; cornrows straight back, close together,
+	// a narrow part of his skin between them - each laid out from the top
+	// of his head both ways, cut at his hairline.)
 	dreads: { v: 1, atlas: "knots", over: true, whole: true },
-	cornrows: { v: 1, atlas: "knots", bare: 0.85, over: true, whole: true },
+	cornrows: { v: 2, atlas: "knots", bare: 0.75, whole: true },
 	"fauxhawk-fade": {
 		v: 2,
 		atlas: "spiky",
@@ -399,9 +400,10 @@ export const cardsLod = (
 		const [r, d] = scalpAt(scalp, dx, dy, dz);
 		return [r, lift ? sm(lift[0], lift[1], d) : d];
 	};
-	// (A cut laid whole goes as far as it was groomed to.)
+	// (A cut laid whole goes as far as it was groomed to - its rows on to
+	// the edge of his hairline, where its last hairs are.)
 	const rootLeast = thin || whole ? THIN.root : ROOT[0];
-	const edge = thin ? THIN.edge : combed ? -1 : EDGE;
+	const edge = thin || whole ? THIN.edge : combed ? -1 : EDGE;
 	let reach = 0;
 	{
 		const per = L.rows * L.across;
@@ -552,9 +554,12 @@ export const cardsLod = (
 				const h = w * 2 + 12;
 				I16[h] = sixteen(L.pts[o + 4]!);
 				// (Shortened at his hairline: the whole of its picture, root
-				// to tip, over what is left of it.)
+				// to tip, over what is left of it - a braid's cut off, its
+				// picture as it was.)
 				I16[h + 1] = sixteen(
-					rows === L.rows ? L.pts[o + 5]! : v0 + ((vN - v0) * row) / (rows - 1),
+					rows === L.rows || whole
+						? L.pts[o + 5]!
+						: v0 + ((vN - v0) * row) / (rows - 1),
 				);
 				I16[h + 2] = sixteen(L.pts[o + 6]! / 2);
 				// (A combed cut's points fade out where his hair does not grow

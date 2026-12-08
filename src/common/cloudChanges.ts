@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1250,
+		date: "2026-12-08",
+		text: "3D: cornrows look like real cornrows now. The braids are thicker, rounder and close together, with only a narrow part of scalp between rows, and they run all the way from the hairline to the nape instead of leaving the top of the head bare.",
+	},
+	{
 		n: 1249,
 		date: "2026-12-08",
 		text: "College: Recruiting, the Transfer Portal and Stay or Leave are now the pro Free Agents and Re-sign Players pages with college columns (stars, home, NIL asking price, draft chance, mood). Your recruiting list sits in a panel above the one table, Show suggested targets is a button, and the table's own filters do the rest. Offers to recruits and NIL for returning players are made in the same negotiation window as a pro contract.",
