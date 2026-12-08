@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1253,
+		n: 1254,
 		date: "2026-12-08",
 		text: "Pro pages no longer count college players who never reached the pros (seniors who didn't make a draft class, players who quit school) as retired pros. The pro Season Summary's Retired Players, the Most lists like the Hall of Good, Draft Classes, Milestone Watch and a player's All-Time Ranks now have only the pro league's players, and a pro's college seasons no longer count toward his pro career there.",
+	},
+	{
+		n: 1253,
+		date: "2026-12-08",
+		text: "College: starting the regular season is about a second faster (about a quarter of the wait). Each college player's NIL for the season is now saved with his preseason update, instead of every college player being saved again when the season starts.",
 	},
 	{
 		n: 1252,
