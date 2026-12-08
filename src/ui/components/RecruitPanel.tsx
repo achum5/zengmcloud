@@ -59,7 +59,8 @@ export const Standing = ({ r }: { r: RecruitRow }) => {
 		<span
 			className={clsx("text-nowrap", { "text-success": r.place === 1 })}
 			title={
-				r.place === 1 && r.offer === undefined
+				// (His mood is about your school: your own board.)
+				r.place === 1 && r.offer === undefined && r.mood !== undefined
 					? "He won't commit to you without an offer"
 					: undefined
 			}

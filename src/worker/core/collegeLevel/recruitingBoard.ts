@@ -90,10 +90,17 @@ const MOOD_SCALE = 4;
 const CLASS_NEXT = ["", "Fr", "So", "Jr", "Sr"];
 
 // onlyPid: just that player's row (his player page), with the school's
-// numbers from the whole board.
-export const recruitingBoard = async (onlyPid?: number) => {
+// numbers from the whole board. teamSid: one school's recruiting (its team
+// pages' Recruiting link): the players it's after, its place for each and
+// its commits, read only unless it's the school you coach. Ratings are
+// always as sharp as your own scouting.
+export const recruitingBoard = async (onlyPid?: number, teamSid?: number) => {
 	const season = g.get("season");
 	const userSid = g.get("userSid");
+	// The school whose board this is: yours, unless another is asked for.
+	const forSid = teamSid ?? userSid;
+	// Your own board: your list, offers, his mood about you, your shot.
+	const coach = userSid !== undefined && forSid === userSid;
 	// The offseason: the transfer portal instead of the high school class.
 	const portal = portalOpen();
 	const week = portal ? portalWeek() : g.get("collegeRecruitWeek");
@@ -115,10 +122,10 @@ export const recruitingBoard = async (onlyPid?: number) => {
 	};
 
 	const recruitsRaw = portal ? await getPortal() : await getRecruits(season);
-	const school =
-		userSid === undefined ? undefined : await idb.cache.schools.get(userSid);
+	const school = coach ? await idb.cache.schools.get(userSid) : undefined;
 	const { ctxs } = await loadSchoolCtxs(portal);
-	const ctx = userSid === undefined ? undefined : ctxs.get(userSid);
+	const ctx = coach ? ctxs.get(userSid) : undefined;
+	const forCtx = forSid === undefined ? undefined : ctxs.get(forSid);
 	const rs = portal
 		? school?.portal?.season === recruitsRaw[0]?.recruit?.season
 			? school?.portal
@@ -152,21 +159,24 @@ export const recruitingBoard = async (onlyPid?: number) => {
 		});
 	const userTid = userSid === undefined ? -1 : schoolTid(userSid);
 
-	// Each one's projected draft year, when a mock has him.
-	const projections = await draftProjections(
-		onlyPid === undefined
-			? recruitsRaw
-			: recruitsRaw.filter((p) => p.pid === onlyPid),
+	// Another school's board: only the players it's after.
+	const shown = recruitsRaw.filter(
+		(p) =>
+			(onlyPid === undefined || p.pid === onlyPid) &&
+			(coach ||
+				teamSid === undefined ||
+				p.recruit!.committed === teamSid ||
+				p.recruit!.suitors.some((x) => x.sid === teamSid)),
 	);
+
+	// Each one's projected draft year, when a mock has him.
+	const projections = await draftProjections(shown);
 
 	// Your list's priorities, for what a week of your recruiting gives each.
 	const listShares = (rs?.targets ?? []).reduce((a, t) => a + t.priority, 0);
 
 	const recruits = [];
-	for (const p of recruitsRaw) {
-		if (onlyPid !== undefined && p.pid !== onlyPid) {
-			continue;
-		}
+	for (const p of shown) {
 		const rec = p.recruit!;
 		const ratings = last(p.ratings);
 		const progress = scoutProgress(rec, userSid);
@@ -188,10 +198,8 @@ export const recruitingBoard = async (onlyPid?: number) => {
 				};
 			})
 			.sort((a, b) => b.odds - a.odds || b.interest - a.interest);
-		const mineIndex =
-			userSid === undefined
-				? -1
-				: standings.findIndex((x) => x.sid === userSid);
+		const placeIndex =
+			forSid === undefined ? -1 : standings.findIndex((x) => x.sid === forSid);
 		const mySuitor =
 			userSid === undefined
 				? undefined
@@ -206,9 +214,11 @@ export const recruitingBoard = async (onlyPid?: number) => {
 			visit: x.visit,
 			you: x.sid === userSid,
 		}));
-		const c = userSid === undefined ? undefined : rec.coached?.[userSid];
-		// His ask of your school: what a program your size pays him.
-		const ask = ctx ? askAt(rec, ctx.prestige) : Math.round(rec.ask / 5) * 5;
+		const c = coach ? rec.coached?.[userSid] : undefined;
+		// His ask of the school: what a program its size pays him.
+		const ask = forCtx
+			? askAt(rec, forCtx.prestige)
+			: Math.round(rec.ask / 5) * 5;
 		const topWants = [...RECRUIT_WANTS]
 			.sort((a, b) => rec.wants[b] - rec.wants[a])
 			.slice(0, 2);
@@ -362,8 +372,8 @@ export const recruitingBoard = async (onlyPid?: number) => {
 			ask,
 			mood,
 			offerOdds,
-			// Your place among the schools after him (1 = leading).
-			place: mineIndex >= 0 ? mineIndex + 1 : undefined,
+			// The school's place among the schools after him (1 = leading).
+			place: placeIndex >= 0 ? placeIndex + 1 : undefined,
 			suitors: standings.length,
 			schools,
 			shot: shot === undefined ? undefined : Math.round(shot * 100),
@@ -376,7 +386,8 @@ export const recruitingBoard = async (onlyPid?: number) => {
 							tid: schoolTid(rec.committed),
 							abbrev: abbrevOf(rec.committed),
 						},
-			committedToYou: rec.committed !== undefined && rec.committed === userSid,
+			// (To the school whose board this is.)
+			committedToYou: rec.committed !== undefined && rec.committed === forSid,
 			priority: priorityOf.get(p.pid),
 			// A transfer: the school he's leaving, his class next season, and
 			// last season's stats.
@@ -398,9 +409,10 @@ export const recruitingBoard = async (onlyPid?: number) => {
 	}
 	recruits.sort((a, b) => a.rank - b.rank);
 
-	// Your class's national rank (Class Rankings), by its commits so far.
+	// The school's class's national rank (Class Rankings), by its commits
+	// so far.
 	let classRank;
-	if (!portal && userSid !== undefined) {
+	if (!portal && forSid !== undefined) {
 		const starsBySid = new Map<number, number[]>();
 		for (const p of recruitsRaw) {
 			const sid = p.recruit!.committed;
@@ -408,7 +420,7 @@ export const recruitingBoard = async (onlyPid?: number) => {
 				starsBySid.set(sid, [...(starsBySid.get(sid) ?? []), p.recruit!.stars]);
 			}
 		}
-		const mine = starsBySid.get(userSid);
+		const mine = starsBySid.get(forSid);
 		if (mine) {
 			const myPoints = classPoints(mine);
 			classRank =
@@ -445,11 +457,29 @@ export const recruitingBoard = async (onlyPid?: number) => {
 				}
 			: undefined;
 
+	// The school whose board this is, yours or not.
+	const info = forSid === undefined ? undefined : schoolInfoCache[forSid];
+	const team =
+		forSid !== undefined && info
+			? {
+					tid: schoolTid(forSid),
+					abbrev: info.abbrev,
+					region: info.region,
+					name: info.name,
+					commits: recruitsRaw.filter((p) => p.recruit!.committed === forSid)
+						.length,
+					classRank,
+				}
+			: undefined;
+
 	return {
 		...base,
 		school: schoolOut,
+		team,
 		recruits,
 		listCount: rs?.targets.length ?? 0,
+		// Everyone in the class (or the portal), not just those shown.
+		classSize: recruitsRaw.length,
 	};
 };
 

@@ -586,6 +586,13 @@ const STANDING_FOLLOWING: Col = {
 	desc: "The school in the lead, or where he's committed",
 };
 
+// Another school's recruiting (its team pages' link): its place for him.
+const STANDING_TEAM: Col = {
+	title: "Standing",
+	desc: "The school's place among the schools after him",
+	sortType: "number",
+};
+
 const collegeCells = (
 	r: RecruitRow,
 	recruiting: CollegeRecruiting,
@@ -734,6 +741,10 @@ const FreeAgents = (props: View<"freeAgents">) => {
 		userPlayers,
 	} = props;
 	const recruiting = "college" in props ? props.recruiting : undefined;
+	// Another school's recruiting, not yours (its team pages' link): read
+	// only, its place for each player it's after.
+	const teamView =
+		recruiting && !recruiting.school ? recruiting.team : undefined;
 	// (The college page's players are its recruits, below.)
 	const players = "college" in props ? [] : props.players;
 	const recruitRows = "college" in props ? props.players : [];
@@ -772,7 +783,21 @@ const FreeAgents = (props: View<"freeAgents">) => {
 				: "Recruiting"
 			: "Free Agents",
 		dropdown: recruiting
-			? undefined
+			? {
+					// The school whose recruiting this is: yours, or any other
+					// (every school when following).
+					fields: [
+						{
+							key: "team",
+							options: { type: "teams", all: recruiting.following },
+							value: recruiting.team?.tid ?? "college",
+						},
+					],
+					urlOverride: ({ team }) =>
+						team === "college"
+							? ["free_agents", "college"]
+							: ["free_agents", "college", team],
+				}
 			: {
 					fields: [
 						{
@@ -789,7 +814,8 @@ const FreeAgents = (props: View<"freeAgents">) => {
 							buttons: "reverse",
 						},
 					],
-					view: "freeAgents",
+					// (As the view's route: one dropdown serves both pages.)
+					urlOverride: ({ type, season }) => ["free_agents", type, season],
 				},
 	});
 
@@ -863,7 +889,9 @@ const FreeAgents = (props: View<"freeAgents">) => {
 		colKeys.map((key) =>
 			recruiting
 				? ((key === "Standing" && !recruiting.school
-						? STANDING_FOLLOWING
+						? teamView
+							? STANDING_TEAM
+							: STANDING_FOLLOWING
 						: COLLEGE_COLS[key]) ?? key)
 				: key,
 		),
@@ -1132,23 +1160,55 @@ const FreeAgents = (props: View<"freeAgents">) => {
 		: undefined;
 	const closeNegotiation = () => setNegotiatePid(undefined);
 	const classEmpty =
-		!!recruiting && !recruiting.portal && recruitRows.length === 0;
+		!!recruiting && !recruiting.portal && recruiting.classSize === 0;
+	// Another school's: who it leads for, still deciding.
+	const teamLeads = teamView
+		? recruitRows.filter(
+				(p) => p.recruit.place === 1 && p.recruit.committed === undefined,
+			).length
+		: 0;
 
 	return (
 		<>
-			{recruiting ? (
+			{recruiting?.teamPage && recruiting.team ? (
+				// A school's page, reached from its team pages' links.
+				<MoreLinks type="team" page="free_agents" tid={recruiting.team.tid} />
+			) : recruiting ? (
 				<MoreLinks type="recruiting" page="free_agents" />
 			) : (
 				<MoreLinks type="freeAgents" page="free_agents" />
 			)}
 			{recruiting && !collegeSchool ? (
-				// Following a school: where the class (or portal) is, read only.
+				// Following a school, or another school's: where the class (or
+				// portal) is, read only.
 				<p>
 					{recruiting.portal
 						? `Round: ${Math.min(recruiting.portal.rounds, recruiting.portal.round + 1)} of ${recruiting.portal.rounds}.`
 						: recruiting.week === undefined
 							? null
 							: `Week: ${recruiting.week} of ${recruiting.lastWeek}.`}
+					{teamView && !classEmpty ? (
+						<>
+							{recruiting.portal ? null : (
+								<>
+									{" "}
+									Commits: <b>{teamView.commits}</b>
+									{teamView.classRank !== undefined ? (
+										<>
+											{" "}
+											(
+											<a href={helpers.leagueUrl(["recruiting_classes"])}>
+												#{teamView.classRank} class
+											</a>
+											)
+										</>
+									) : null}
+									.
+								</>
+							)}{" "}
+							Leads for: <b>{teamLeads}</b>.
+						</>
+					) : null}
 				</p>
 			) : season === "current" ? (
 				<div className="d-flex gap-5">
@@ -1336,18 +1396,21 @@ const FreeAgents = (props: View<"freeAgents">) => {
 			) : (
 				<DataTable
 					cols={cols}
-					defaultSort={[
-						recruiting
-							? colKeys.indexOf(recruiting.portal ? "Ovr" : "Stars")
-							: colKeys.indexOf(askingForText),
-						"desc",
-					]}
+					defaultSort={
+						teamView
+							? // Its commits, then where it leads.
+								[colKeys.indexOf("Standing"), "asc"]
+							: [
+									recruiting
+										? colKeys.indexOf(recruiting.portal ? "Ovr" : "Stars")
+										: colKeys.indexOf(askingForText),
+									"desc",
+								]
+					}
 					defaultStickyCols={window.mobile ? 0 : 1}
 					name={
 						recruiting
-							? recruiting.portal
-								? "TransferPortalPlayers"
-								: "RecruitingClass"
+							? `${recruiting.portal ? "TransferPortalPlayers" : "RecruitingClass"}${teamView ? "School" : ""}`
 							: "FreeAgents"
 					}
 					pagination

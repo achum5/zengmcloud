@@ -79,7 +79,9 @@ export const routeInfos = {
 	"/l/:lid/team_history": "teamHistory",
 	"/l/:lid/team_history/:team": "teamHistory",
 	"/l/:lid/free_agents": "freeAgents",
-	// (type "college": the college level's Recruiting / Transfer Portal.)
+	// (type "college": the college level's Recruiting / Transfer Portal; a
+	// school's own after it, its team pages' link. Before :type/:season.)
+	"/l/:lid/free_agents/college/:team": "freeAgents",
 	"/l/:lid/free_agents/:type": "freeAgents",
 	"/l/:lid/free_agents/:type/:season": "freeAgents",
 	"/l/:lid/trade": "trade",

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1269,
+		date: "2026-12-08",
+		text: "College: every school's pages now have a Recruiting link, next to Schedule and Transactions. It opens that school's recruiting: the players it's after and where it stands with each (\"1st of 4\", \"2nd of 3, UK leads\"), its commits and class rank, and how many it leads for. The Recruiting page also has a school dropdown, so you can look at any school's recruiting from there too.",
+	},
+	{
 		n: 1268,
 		date: "2026-12-08",
 		text: "College recruits no longer come with a high school. The High School column is gone from the Recruiting page and the High School line from player pages, for made-up recruits and real high schoolers alike. Recruits still show their hometown.",

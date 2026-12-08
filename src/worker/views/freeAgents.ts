@@ -16,16 +16,27 @@ import { loadAbbrevs } from "./gameLog.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { helpers } from "../util/index.ts";
-import { validateSeason } from "../util/processInputs.ts";
+import { validateSeason, validateTeam } from "../util/processInputs.ts";
 import { recruitingBoard } from "../core/collegeLevel/recruitingBoard.ts";
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 
 const processInputs = (params: RouteParams<"freeAgents">) => {
-	// The college level's Recruiting (the Transfer Portal in its weeks).
-	if (params.type === "college" && g.get("collegeLevel")) {
+	// The college level's Recruiting (the Transfer Portal in its weeks), or
+	// one school's (its team pages' Recruiting link).
+	if (
+		(params.type === "college" || params.team !== undefined) &&
+		g.get("collegeLevel")
+	) {
+		const tid =
+			params.team === undefined
+				? undefined
+				: validateTeam(params.team, [], true);
 		return {
 			college: true,
 			season: "current" as const,
 			type: "available" as const,
+			teamSid:
+				tid !== undefined && isSchoolTid(tid) ? sidOfTid(tid) : undefined,
 		};
 	}
 
@@ -58,6 +69,7 @@ const processInputs = (params: RouteParams<"freeAgents">) => {
 		college: false,
 		season,
 		type,
+		teamSid: undefined,
 	};
 };
 
@@ -178,8 +190,9 @@ const getPlayers = async (
 // interest in your school is made of and his odds of picking it; the school
 // you coach's NIL left is its cap space, its open scholarships its roster
 // spots. Your list (where your weekly recruiting goes) is the board.
-const collegeFreeAgents = async () => {
-	const board = await recruitingBoard();
+// teamSid: one school's (its team pages' link), read only unless it's yours.
+const collegeFreeAgents = async (teamSid: number | undefined) => {
+	const board = await recruitingBoard(undefined, teamSid);
 	const { school, portal } = board;
 	const season = g.get("season");
 	const stats = portal ? FREE_AGENT_STATS : [];
@@ -240,6 +253,13 @@ const collegeFreeAgents = async () => {
 			maxTargets: board.maxTargets,
 			portal: board.portal,
 			school: board.school,
+			// The school whose recruiting this is (yours, or the one asked
+			// for), and whether it was asked for (a team page).
+			team: board.team,
+			teamPage: teamSid !== undefined,
+			// Following college, coaching no school.
+			following: board.userSid === undefined,
+			classSize: board.classSize,
 			week: board.week,
 		},
 		season: "current" as const,
@@ -253,12 +273,12 @@ export default defineView({
 	id: "freeAgents",
 	processInputs,
 	load: async ({
-		inputs: { college, season, type },
+		inputs: { college, season, teamSid, type },
 		updateEvents,
 		prevInputs,
 	}) => {
 		if (college) {
-			return await collegeFreeAgents();
+			return await collegeFreeAgents(teamSid);
 		}
 
 		if (

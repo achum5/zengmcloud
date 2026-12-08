@@ -136,6 +136,8 @@ const MoreLinksShown = (
 			},
 			{ url: ["schedule", team, season], name: "Schedule" },
 			{ url: ["transactions", team, season], name: "Transactions" },
+			// (Its recruiting now: the players it's after and its commits.)
+			{ url: ["free_agents", "college", team], name: "Recruiting" },
 			{ url: ["news", team, season], name: "News Feed" },
 			{ url: ["draft_team_history", team], name: "Draft History" },
 		];
