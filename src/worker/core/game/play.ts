@@ -1,4 +1,9 @@
 import { collegeDayTick, collegeGidsTonight } from "../collegeLevel/index.ts";
+import {
+	playCollegeGameNight,
+	playOwnCollegeGame,
+} from "../collegeLevel/season.ts";
+import { isCollegeGid } from "../../../common/college.ts";
 import { beginPlay, endPlay, noteProDay } from "../collegeLevel/speedLog.ts";
 import {
 	ALL_STAR_GAME_ONLY,
@@ -66,7 +71,7 @@ import { settleBets } from "../sportsbook/bets.ts";
 import { idb } from "../../db/index.ts";
 import { updateTickerItems } from "../../util/updateTickerItems.ts";
 import { hideLiveResults } from "../../util/liveSpoilers.ts";
-import { getLiveGate, markLiveEvents } from "../../util/liveGameGate.ts";
+import { getLiveGate } from "../../util/liveGameGate.ts";
 import { nationalTagsPlayed } from "../../views/nationalBroadcast.ts";
 import {
 	g,
@@ -91,7 +96,7 @@ import type {
 } from "../../../common/types.ts";
 import allowForceTie from "../../../common/allowForceTie.ts";
 import getWinner from "../../../common/getWinner.ts";
-import { setLiveSimRatingsStatsPopoverPlayers } from "./setLiveSimRatingsStatsPopoverPlayers.ts";
+import { beforeLiveResult } from "./beforeLiveResult.ts";
 import {
 	getUpcomingGamesForUI,
 	recomputeLocalUITeamOvrs,
@@ -110,6 +115,7 @@ import {
 	lastSimDayRejection,
 } from "../sync/simDayFence.ts";
 import { syncDebugLog } from "../sync/debugLog.ts";
+import { getSyncEngine } from "../sync/engineHolder.ts";
 import {
 	advancesHere,
 	beginRoomAdvance,
@@ -148,6 +154,11 @@ const playDays = async (
 	// sim, or the room's fence refuses the day. Every one of them used to leave
 	// that page loading forever. The caller needs a plain answer.
 	let liveSimDelivered = false;
+	// A single game's slice of the room's fence, where it isn't just the game
+	// itself: a school's game, with the college nights before it tonight
+	// (cbPlayCollegeGame). Empty: claimed, not played, left to its lease.
+	let claimedSlice: number[] | undefined;
+	let claimedGids: number[] | undefined;
 	// This is called when there are no more games to play, either due to the user's request (e.g. 1 week) elapsing or at the end of the regular season
 	const cbNoGames = async (playoffsOver: boolean = false) => {
 		// Settle any sportsbook game bets whose games just finished (no-op if
@@ -271,7 +282,8 @@ const playDays = async (
 		completeClaimedSimDayFence({
 			synced: synced && (gidOneGame === undefined || (await outboxIsEmpty())),
 			singleGame: gidOneGame !== undefined,
-			gids: gidOneGame !== undefined ? [gidOneGame] : undefined,
+			gids:
+				gidOneGame !== undefined ? (claimedSlice ?? [gidOneGame]) : undefined,
 		});
 		if (!synced) {
 			logEvent(
@@ -327,6 +339,33 @@ const playDays = async (
 			...(live === undefined ? {} : { liveAt: live }),
 			...(ratings ? { ratings } : {}),
 		});
+	};
+
+	// The results to the screen. A live sim: the UI routed to the live game
+	// with its play-by-play and (in a sync room) broadcast, so every follower
+	// watches in lockstep.
+	const showResults = async (
+		updateEvents: UpdateEvents,
+		livePlayByPlay: unknown[] | undefined,
+	) => {
+		if (gidOneGame !== undefined && playByPlay) {
+			let raw;
+			let url;
+			if (livePlayByPlay !== undefined) {
+				raw = {
+					gidOneGame,
+					playByPlay: livePlayByPlay,
+				};
+				url = helpers.leagueUrl(["live_game"]);
+				liveSimDelivered = true;
+				runLiveBroadcastStart(gidOneGame, livePlayByPlay as any[]);
+			}
+
+			// This is not ideal... it means no event will be sent to other open tabs. But I don't have a way of saying "send this update to all tabs except X" currently
+			await toUI("realtimeUpdate", [updateEvents, url, raw], conditions);
+		} else {
+			await toUI("realtimeUpdate", [updateEvents]);
+		}
 	};
 
 	// THE END OF A DAY: injuries heal, trade waits run down, front offices
@@ -661,38 +700,17 @@ const playDays = async (
 			}
 		}
 
-		// Before writeGameStats, so LeagueTopBar can not update with game result
+		// A game being watched: what comes before its result is written
+		// (beforeLiveResult.ts), its replay row among it.
 		if (gidOneGame !== undefined && playByPlay) {
-			// Remember WHICH game the playback is for, so only that game's page can
-			// declare it over. onLiveSimOver used to clear unconditionally, and any
-			// other live game page - a finished game in a second tab, a replay
-			// hitting its final play - would clear the flag mid-playback and un-hide
-			// everything it exists to hide (phase text, ready-up, the score ticker).
-			local.liveSimGid = gidOneGame;
-			// (The newest story here before the result: what comes after it, the
-			// season's end among it, waits for the final - see liveEventMark.)
-			await markLiveEvents(gidOneGame);
-			await toUI("updateLocal", [
-				{ liveGameInProgress: true, ownLiveSim: true },
-			]);
-
-			// The replay row, stamped live, goes in BEFORE the result: it is how
-			// every other device in the room knows this result is to be watched,
-			// not read (see noticeLiveResults). Its broadcast reaches them only
-			// once the whole play-by-play has uploaded, the result's own sync
-			// usually well before that - and should anything drain the tracker
-			// partway through this, the marker is already out ahead of the score.
 			const liveResult = results.find((result) => result.gid === gidOneGame);
-			if (liveResult?.playByPlay !== undefined) {
-				try {
-					await saveReplay(liveResult, liveAt, tipOff.get(liveResult.gid));
-				} catch (error) {
-					console.error("Failed to save game play-by-play", error);
-				}
-			}
-
-			// Run this before writing player stats
-			await setLiveSimRatingsStatsPopoverPlayers(results);
+			await beforeLiveResult(
+				gidOneGame,
+				results,
+				liveResult?.playByPlay !== undefined
+					? () => saveReplay(liveResult, liveAt, tipOff.get(liveResult.gid))
+					: undefined,
+			);
 		} else {
 			// In case a live sim is still open in another tab
 			local.liveSimRatingsStatsPopoverPlayers = undefined;
@@ -798,9 +816,6 @@ const playDays = async (
 			g.get("phase") === PHASE.PLAYOFFS &&
 			(await season.newSchedulePlayoffsDay());
 
-		let raw;
-		let url;
-
 		// Persist a rewatchable replay for every game that generated play-by-play
 		// this batch and still qualifies. Keyed by each game's own gid, written
 		// inside the sim's capture window so it syncs to the whole room like the
@@ -858,26 +873,10 @@ const playDays = async (
 			}
 		}
 
-		// If this was a live sim, route the UI to the live game and (in a sync
-		// room) broadcast it so every follower watches in lockstep.
-		if (gidOneGame !== undefined && playByPlay) {
-			const liveResult = results.find((result) => result.gid === gidOneGame);
-			if (liveResult?.playByPlay !== undefined) {
-				raw = {
-					gidOneGame,
-					playByPlay: liveResult.playByPlay,
-				};
-				url = helpers.leagueUrl(["live_game"]);
-				liveSimDelivered = true;
-				runLiveBroadcastStart(gidOneGame, liveResult.playByPlay);
-			}
-
-			// This is not ideal... it means no event will be sent to other open tabs. But I don't have a way of saying "send this update to all tabs except X" currently
-			await toUI("realtimeUpdate", [updateEvents, url, raw], conditions);
-		} else {
-			url = undefined;
-			await toUI("realtimeUpdate", [updateEvents]);
-		}
+		await showResults(
+			updateEvents,
+			results.find((result) => result.gid === gidOneGame)?.playByPlay,
+		);
 
 		if (numDays - 1 <= 0 || playoffsOver) {
 			await cbNoGames(playoffsOver);
@@ -1189,9 +1188,210 @@ const playDays = async (
 		await cbSaveResults(results, dayOver, schedule[0]?.day);
 	};
 
+	// Server-side fence: exactly one device per (season, day, games) may sim,
+	// no matter what the advisory authority doc says. Without this, an
+	// authority-handoff race lets two devices sim the same day - their game
+	// records collide by gid (one sim survives) while every incremental
+	// aggregate (team records, headToHeads, player stats) double-applies and
+	// permanently diverges from the game log. Claim BEFORE any timeline
+	// mutation; a rejection means someone else already simmed these games, so
+	// skip and catch up instead. No-op outside a sync room.
+	const claimSliceOrBail = async (
+		day: number,
+		gids: number[],
+		date?: string,
+	) => {
+		// A day (or more) holds the room busy, renewed before each day: its
+		// front offices may hold the worker past any lease stamped earlier
+		// (advanceLease.ts).
+		if (gidOneGame === undefined) {
+			await holdRoomForAdvance();
+		}
+		const granted = await claimSimDayFence(day, gids, {
+			singleGame: gidOneGame !== undefined,
+		});
+		if (!granted) {
+			// Name what was actually refused. Now that a user can sim their own
+			// single game while someone else runs the day, the common rejection is
+			// two people reaching for the SAME GAME - and telling them "this day"
+			// was already simmed describes something that did not happen.
+			// "day-already-run" while this device still lists the day as unplayed
+			// is not a race - nobody's result is about to arrive. The league
+			// played past this day and this copy kept the old schedule. Promising
+			// "a moment" here left a field user clicking Sim game for good.
+			const staleDay = lastSimDayRejection() === "day-already-run";
+			logEvent(
+				{
+					type: "error",
+					text: staleDay
+						? `The league has already played past ${
+								date !== undefined
+									? formatGameDate(date, "monthDay")
+									: `day ${day}`
+							}, but this device still has it scheduled, so it can't sim here. Let someone whose schedule is current sim, and re-import a fresh export of the league on this device.`
+						: gidOneGame === undefined
+							? `Another device already simmed this day, so this sim was skipped. Catching up to the cloud now.`
+							: `Someone else got to this game first, so it wasn't simmed here. Catching up to the cloud now — the result will appear in a moment.`,
+					persistent: true,
+				},
+				conditions,
+			);
+		}
+		return granted;
+	};
+
+	// Whether this sim stops here, at a configured stop (said why, if so).
+	const stopsAtSimStop = async () => {
+		const stop = await getPendingSimStop();
+		if (stop) {
+			// A configured stop is the one place a sim deliberately does not run
+			// straight through. Alone that costs one extra press, and in a shared
+			// league it is the ready-up gate: the evaluator crosses once every team
+			// has said they are done, so simming harder can't skip the room.
+			// Checked BEFORE claiming the day, so bailing leaves the day unconsumed
+			// and - at the deadline - the sentinel in place for whoever does cross.
+			// A single-game sim asks its own question, which never touches the
+			// one-shot crossing permission - see singleGameWaitsAtSimStop.
+			const decideStop = () =>
+				gidOneGame === undefined
+					? shouldStopAtSimStop(start, stop)
+					: singleGameWaitsAtSimStop(stop);
+			let stopHere = decideStop();
+			// Turned away by a room whose ready-ups this device may not have
+			// heard yet (just connected, or a parked listener): ask the server,
+			// then decide again. A first answer of "stop" consumed no one-shot
+			// permission, so asking twice is safe.
+			let readyHeard = true;
+			if (stopHere && isTradeDeadlineGateActive()) {
+				readyHeard = await refreshRoomReadyForStop(true);
+				stopHere = decideStop();
+			}
+			if (stopHere) {
+				// Say why, or a press of Sim Day looks like it did nothing.
+				const what =
+					stop.kind === "deadline"
+						? "Trade Deadline"
+						: stop.date !== undefined
+							? formatGameDate(stop.date, "long")
+							: `Day ${stop.day}`;
+				// The push to the room goes from cbNoGames, below.
+				if (isTradeDeadlineGateActive()) {
+					logEvent(
+						{
+							type: "info",
+							text: readyHeard
+								? `${what}. The league sims on once every team has readied up.`
+								: `${what}. Still checking who has readied up. Try again in a moment.`,
+							saveToDb: false,
+						},
+						conditions,
+					);
+				} else {
+					logEvent(
+						{
+							type: "info",
+							text: `${what}. Make your moves — simming again crosses it.`,
+							saveToDb: false,
+						},
+						conditions,
+					);
+				}
+				return true;
+			}
+		}
+		return false;
+	};
+
+	// The game asked for isn't there to play. Say so. This is the ordinary way
+	// a Watch click fails now that auto play sims the day on a timer: the
+	// countdown ran out, the day went, and the button on screen is a second
+	// stale. Silence here is what left the live game page loading forever.
+	const sayGameAlreadyPlayed = () => {
+		logEvent(
+			{
+				type: "error",
+				text: "That game has already been played, so there's nothing to watch. Its box score is in your game log.",
+				saveToDb: false,
+			},
+			conditions,
+		);
+	};
+
+	// A SCHOOL'S GAME, watched or simmed alone (gidOneGame a college game's):
+	// one of tonight's college games, the ones that go with the next pro day.
+	// The college level plays it, on this game sim by the college rules, and
+	// saves it (collegeLevel/season.ts); everything around it is a pro game's.
+	// In a shared league its games are claimed first, as a slice of the pro
+	// day tonight's college nights go with (the day's own claim takes them
+	// too), so no game is ever played on two devices; and a league mate not in
+	// charge of simming plays his school's game alone, as a pro team's own
+	// game (sync/ownGameSimGate.ts).
+	const cbPlayCollegeGame = async (gid: number) => {
+		await updateStatus(`Playing (${helpers.daysLeft(false, numDays)})`);
+		if (await stopsAtSimStop()) {
+			return cbNoGames();
+		}
+		if (!playByPlay) {
+			// In case a live sim is still open in another tab
+			local.liveSimRatingsStatsPopoverPlayers = undefined;
+		}
+		let refused = false;
+		const fence = async (proDay: number, gids: number[]) => {
+			const granted = await claimSliceOrBail(
+				proDay,
+				gids,
+				(await season.getSchedule())[0]?.date,
+			);
+			if (granted) {
+				// (Closed in cbNoGames once played. Claimed but not played, it's
+				// left to its lease, or its games would be fenced off unplayed
+				// for good.)
+				claimedSlice = [];
+				claimedGids = gids;
+			} else {
+				refused = true;
+			}
+			return granted;
+		};
+		const inRoom = getSyncEngine() !== undefined;
+		const played = advancesHere()
+			? await playCollegeGameNight(
+					gid,
+					!!playByPlay,
+					inRoom ? fence : undefined,
+				)
+			: await playOwnCollegeGame(gid, !!playByPlay, fence);
+		if (!played) {
+			if (!refused) {
+				syncDebugLog("sim:live-game-already-played", { gid });
+				if (
+					(await idb.cache.collegeSchedule()).some((game) => game.gid === gid)
+				) {
+					logEvent(
+						{
+							type: "error",
+							text: "That game isn't up yet: its night comes after the next one.",
+							saveToDb: false,
+						},
+						conditions,
+					);
+				} else {
+					sayGameAlreadyPlayed();
+				}
+			}
+			return cbNoGames();
+		}
+		claimedSlice = claimedGids;
+		await showResults(["gameSim"], played.playByPlay);
+		return cbNoGames();
+	};
+
 	// Simulates a day of games. If there are no games left, it calls cbNoGames.
 	// Promise is resolved after games are run
 	const cbPlayGames = async () => {
+		if (gidOneGame !== undefined && isCollegeGid(gidOneGame)) {
+			return cbPlayCollegeGame(gidOneGame);
+		}
 		noteProDay();
 		await updateStatus(`Playing (${helpers.daysLeft(false, numDays)})`);
 
@@ -1270,132 +1470,23 @@ const playDays = async (
 		// game must never be able to advance the timeline.
 		if (plan.requestedGameMissing) {
 			syncDebugLog("sim:live-game-already-played", { gid: gidOneGame });
-			// Say so. This is the ordinary way a Watch click fails now that auto
-			// play sims the day on a timer: the countdown ran out, the day went,
-			// and the button on screen is a second stale. Silence here is what
-			// left the live game page loading forever.
-			logEvent(
-				{
-					type: "error",
-					text: "That game has already been played, so there's nothing to watch. Its box score is in your game log.",
-					saveToDb: false,
-				},
-				conditions,
-			);
+			sayGameAlreadyPlayed();
 			return cbNoGames();
 		}
 
-		// Server-side fence: exactly one device per (season, day, games) may sim,
-		// no matter what the advisory authority doc says. Without this, an
-		// authority-handoff race lets two devices sim the same day - their game
-		// records collide by gid (one sim survives) while every incremental
-		// aggregate (team records, headToHeads, player stats) double-applies and
-		// permanently diverges from the game log. Claim BEFORE any timeline
-		// mutation; a rejection means someone else already simmed these games, so
-		// skip and catch up instead. No-op outside a sync room.
+		// A day takes tonight's college games with it (collegeDayTick plays
+		// them after its own): claimed with it, so a league mate's own
+		// college game can't be played here as well.
 		const claimDayOrBail = async (games: ScheduleGame[]) => {
-			// A day (or more) holds the room busy, renewed before each day: its
-			// front offices may hold the worker past any lease stamped earlier
-			// (advanceLease.ts).
-			if (gidOneGame === undefined) {
-				await holdRoomForAdvance();
-			}
-			// A day takes tonight's college games with it (collegeDayTick plays
-			// them after its own): claimed with it, so a league mate's own
-			// college game can't be played here as well.
 			const gids = games.map((game) => game.gid);
 			if (gidOneGame === undefined && !isTradeDeadlineGame(games[0])) {
 				gids.push(...(await collegeGidsTonight()));
 			}
-			const granted = await claimSimDayFence(games[0]!.day, gids, {
-				singleGame: gidOneGame !== undefined,
-			});
-			if (!granted) {
-				// Name what was actually refused. Now that a user can sim their own
-				// single game while someone else runs the day, the common rejection is
-				// two people reaching for the SAME GAME - and telling them "this day"
-				// was already simmed describes something that did not happen.
-				// "day-already-run" while this device still lists the day as unplayed
-				// is not a race - nobody's result is about to arrive. The league
-				// played past this day and this copy kept the old schedule. Promising
-				// "a moment" here left a field user clicking Sim game for good.
-				const staleDay = lastSimDayRejection() === "day-already-run";
-				logEvent(
-					{
-						type: "error",
-						text: staleDay
-							? `The league has already played past ${
-									games[0]!.date !== undefined
-										? formatGameDate(games[0]!.date, "monthDay")
-										: `day ${games[0]!.day}`
-								}, but this device still has it scheduled, so it can't sim here. Let someone whose schedule is current sim, and re-import a fresh export of the league on this device.`
-							: gidOneGame === undefined
-								? `Another device already simmed this day, so this sim was skipped. Catching up to the cloud now.`
-								: `Someone else got to this game first, so it wasn't simmed here. Catching up to the cloud now — the result will appear in a moment.`,
-						persistent: true,
-					},
-					conditions,
-				);
-			}
-			return granted;
+			return claimSliceOrBail(games[0]!.day, gids, games[0]!.date);
 		};
 
-		const stop = await getPendingSimStop();
-		if (stop) {
-			// A configured stop is the one place a sim deliberately does not run
-			// straight through. Alone that costs one extra press, and in a shared
-			// league it is the ready-up gate: the evaluator crosses once every team
-			// has said they are done, so simming harder can't skip the room.
-			// Checked BEFORE claiming the day, so bailing leaves the day unconsumed
-			// and - at the deadline - the sentinel in place for whoever does cross.
-			// A single-game sim asks its own question, which never touches the
-			// one-shot crossing permission - see singleGameWaitsAtSimStop.
-			const decideStop = () =>
-				gidOneGame === undefined
-					? shouldStopAtSimStop(start, stop)
-					: singleGameWaitsAtSimStop(stop);
-			let stopHere = decideStop();
-			// Turned away by a room whose ready-ups this device may not have
-			// heard yet (just connected, or a parked listener): ask the server,
-			// then decide again. A first answer of "stop" consumed no one-shot
-			// permission, so asking twice is safe.
-			let readyHeard = true;
-			if (stopHere && isTradeDeadlineGateActive()) {
-				readyHeard = await refreshRoomReadyForStop(true);
-				stopHere = decideStop();
-			}
-			if (stopHere) {
-				// Say why, or a press of Sim Day looks like it did nothing.
-				const what =
-					stop.kind === "deadline"
-						? "Trade Deadline"
-						: stop.date !== undefined
-							? formatGameDate(stop.date, "long")
-							: `Day ${stop.day}`;
-				// The push to the room goes from cbNoGames, below.
-				if (isTradeDeadlineGateActive()) {
-					logEvent(
-						{
-							type: "info",
-							text: readyHeard
-								? `${what}. The league sims on once every team has readied up.`
-								: `${what}. Still checking who has readied up. Try again in a moment.`,
-							saveToDb: false,
-						},
-						conditions,
-					);
-				} else {
-					logEvent(
-						{
-							type: "info",
-							text: `${what}. Make your moves — simming again crosses it.`,
-							saveToDb: false,
-						},
-						conditions,
-					);
-				}
-				return cbNoGames();
-			}
+		if (await stopsAtSimStop()) {
+			return cbNoGames();
 		}
 
 		if (isTradeDeadlineGame(schedule[0])) {

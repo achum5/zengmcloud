@@ -44,6 +44,7 @@ import { getRosterOrderByPid } from "../team/rosterAutoSort.basketball.ts";
 import { collegeFeatsOf } from "./feats.ts";
 import { logFeat, notifySchoolNews, userSchoolTids } from "./events.ts";
 import { gameSimToBoxScore } from "../game/writeGameStats.ts";
+import { beforeLiveResult } from "../game/beforeLiveResult.ts";
 import {
 	addGameToStatsRow,
 	countDoubles,
@@ -446,6 +447,12 @@ export const simCollegeGames = async (
 		} catch (error) {
 			console.error("Failed to cut the recap plays", error);
 		}
+	}
+
+	// The watched game: what a pro game's does before its result is written
+	// (game/beforeLiveResult.ts).
+	if (liveResult) {
+		await beforeLiveResult(liveResult.gid, [liveResult]);
 	}
 
 	const playersByPid = new Map<number, Player>();

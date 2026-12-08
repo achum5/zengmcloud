@@ -185,7 +185,7 @@ const DailySchedule = ({
 	// played at once - the worker's actions take a school game's gid) where
 	// this device is in charge of simming. Elsewhere, as the pros' own game:
 	// the school this device coaches or follows, its game alone (the worker
-	// has the whole rule - api/actions.ts playCollegeGame - and the sim-day
+	// has the whole rule - game/play.ts cbPlayCollegeGame - and the sim-day
 	// fence makes it safe).
 	const collegeNight =
 		college &&
@@ -204,8 +204,7 @@ const DailySchedule = ({
 			return undefined;
 		}
 		const decision = simAuthorityLocked ? ownGameSim(true) : undefined;
-		const refusal =
-			decision && !decision.allow ? decision.reason : undefined;
+		const refusal = decision && !decision.allow ? decision.reason : undefined;
 		return {
 			own,
 			disabled: gameSimInProgress || refusal !== undefined,
