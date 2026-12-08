@@ -33,7 +33,6 @@ import {
 	portalTick,
 } from "./portal.ts";
 import { collegeBoardAction } from "./actions.ts";
-import { chanceAtOffer, runCombine } from "./declare.ts";
 import { collegeLevelPlayers } from "./players.ts";
 
 // Stay or leave and the transfer portal: about a third of returning
@@ -334,7 +333,7 @@ test(
 );
 
 test(
-	"declared players: going pro or testing, combine feedback, a pitch answered at the deadline",
+	"going pro: one decision, a pitch answered on the spot, the rest in the draft",
 	{ timeout: 120_000 },
 	async () => {
 		await setUp();
@@ -342,8 +341,10 @@ test(
 		await openStayOrLeave();
 		const declared = (await collegeLevelPlayers()).filter((p) => p.stay?.draft);
 		assert.isAbove(declared.length, 5);
-		const plans = new Set(declared.map((p) => p.stay!.draft!.plan));
-		assert.isTrue(plans.has("in"));
+		// (No testing the waters any more: everyone declared is going pro.)
+		for (const p of declared) {
+			assert.strictEqual(p.stay!.draft!.plan, "in");
+		}
 		const bySid = Map.groupBy(declared, (p) => p.school!.sid);
 		const [sid] = [...bySid].sort((a, b) => b[1].length - a[1].length)[0]!;
 		g.setWithoutSavingToDB("collegeStayOpen", undefined);
@@ -359,43 +360,34 @@ test(
 		);
 		assert.isAbove(mine.length, 0);
 
-		// A pitch waits for his answer at the deadline, its NIL set aside.
+		// A pitch gets his answer on the spot, as a re-sign does (Alex,
+		// 2026-12-08); a yes sets its NIL aside.
 		const p = mine[0]!;
 		const before = await nilCommitted(sid);
-		const offer = p.stay!.ask * 2;
+		const offer = p.stay!.ask * 3;
+		const willing = willingAt(p.stay!, offer);
 		assert.isUndefined(
 			(await collegeStayAction({ type: "pay", pid: p.pid, nil: offer })).error,
 		);
 		const pitched = (await idb.cache.players.get(p.pid))!;
-		assert.isUndefined(pitched.stay!.answer);
+		const answer = pitched.stay!.answer;
+		assert.strictEqual(answer, pitched.stay!.roll < willing ? "yes" : "no");
 		assert.strictEqual(pitched.stay!.offer, offer);
-		assert.strictEqual(await nilCommitted(sid), before + offer);
-		// (Re-sign all leaves declared players alone.)
+		assert.strictEqual(
+			await nilCommitted(sid),
+			before + (answer === "yes" ? offer : 0),
+		);
+		// (Re-sign all leaves those going pro alone.)
 		await collegeStayAction({ type: "payAll" });
 		for (const q of mine.slice(1)) {
 			assert.isUndefined((await idb.cache.players.get(q.pid))!.stay!.offer);
 		}
-
-		// The combine: teams' word for everyone declared, news for each.
-		const declaredNow = (await collegeLevelPlayers()).filter(
-			(q) => q.stay?.draft,
-		).length;
-		const heard = await runCombine();
-		assert.strictEqual(heard.length, declaredNow);
-		for (const q of heard) {
-			assert.isDefined(q.stay!.draft!.combine);
-		}
-		assert.lengthOf(await runCombine(), 0);
 		const news = (await idb.cache.events.getAll()).filter(
-			(e) => e.type === "collegeDeclared" && e.college?.draft === "combine",
+			(e) => e.type === "collegeDeclared" && e.college?.draft === "declared",
 		);
-		assert.lengthOf(news, declaredNow);
-		assert.include(await formatEventText(news[0]!), "at the draft combine");
+		assert.isAbove(news.length, 0);
+		assert.include(await formatEventText(news[0]!), "declared for the draft");
 
-		const pNow = (await idb.cache.players.get(p.pid))!;
-		const inDraft =
-			pNow.stay!.draft!.roll <
-			chanceAtOffer(pNow.stay!.draft!, pNow.stay!.ask, offer);
 		// (Not fourth-years: seasonEnd here graduates them.)
 		const others = mine
 			.slice(1)
@@ -405,17 +397,17 @@ test(
 		const goneIds = new Set(gone.map((q) => q.pid));
 		const portalIds = new Set(portal.map((q) => q.pid));
 		const after = (await idb.cache.players.get(p.pid))!;
-		if (inDraft) {
-			assert.isTrue(goneIds.has(p.pid));
-		} else {
-			// Withdrew and took the pitch.
+		if (answer === "yes") {
+			// Talked out of it: back at the pitch.
+			assert.isFalse(goneIds.has(p.pid));
 			assert.isFalse(portalIds.has(p.pid));
 			assert.strictEqual(after.school!.nil, offer);
+		} else {
+			assert.isTrue(goneIds.has(p.pid));
 		}
-		// Declared players never pitched: in the draft, or withdrawn and
-		// unpaid into the portal.
+		// Those going pro never pitched: all in the draft.
 		for (const pid of others) {
-			assert.isTrue(goneIds.has(pid) || portalIds.has(pid));
+			assert.isTrue(goneIds.has(pid));
 		}
 	},
 );

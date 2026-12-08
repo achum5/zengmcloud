@@ -11,7 +11,6 @@ import {
 	chanceAtOffer,
 	type DraftOdds,
 	rankBoard,
-	runCombine,
 	sigmoid,
 	stillDeclared,
 	stockText,
@@ -26,11 +25,14 @@ import { coachesSchool } from "./coached.ts";
 
 // STAY OR LEAVE (Alex, 2026-12-04: BBGM's re-sign screen for college)
 //
-// From the national title game to the portal opening (the pro playoffs),
-// every returning player has a one-year NIL deal he asks for next season and
-// a chance he'd come back at it: lower for players who barely played, stars
-// at small programs who want a bigger stage, and losing seasons;
-// underclassmen who declared for the draft only rarely come back.
+// From the end of the pros' Finals to their draft (Alex, 2026-12-08: the
+// college offseason alongside the pros'), every returning player has a
+// one-year NIL deal he asks for next season and a chance he'd come back at
+// it: lower for players who barely played, stars at small programs who want
+// a bigger stage, and losing seasons. Those going pro (declare.ts) decide
+// then too, one decision like the rest (Alex, 2026-12-08: no testing the
+// waters, no combine): a coach's NIL pitch gets his answer on the spot, as a
+// re-sign does.
 // A coach pays him (his ask or more, from the athletic director's NIL
 // budget, a hard limit: Alex 12-05), lets him go, or he refuses. Anyone a
 // coach never pays walks into the transfer portal (Alex 12-05), as BBGM's
@@ -57,8 +59,8 @@ export const isCoachedSchool = (s: School | undefined) => coachesSchool(s);
 // The athletic director's yearly NIL budget (thousands).
 export { nilBudgetOf };
 
-// How likely he is to come back if he's paid this (his ask by default). A
-// declared player comes back if he'd withdraw at this NIL (declare.ts).
+// How likely he is to come back if he's paid this (his ask by default). One
+// going pro comes back if he'd stay in school at this NIL (declare.ts).
 export const willingAt = (stay: CollegeStay, offer = stay.ask) => {
 	if (stay.draft) {
 		return 1 - chanceAtOffer(stay.draft, stay.ask, offer);
@@ -185,20 +187,20 @@ const riskFor = async (p: Player, ctx: Context) => {
 const askFor = (p: Player, ctx: Context) =>
 	returningNilAsk(ctx.pctByPid.get(p.pid) ?? 1, g.get("collegeNilScale"));
 
-// A declared player's stay: his chance of staying in the draft at his ask
-// is his risk, his roll the one he declared on (turned round, so he comes
-// back when it's under willingAt).
+// A player going pro's stay: his chance of going at his ask is his risk, his
+// roll the one he decided on (turned round, so he comes back when it's under
+// willingAt).
 const declaredStay = (
 	season: number,
 	ask: number,
 	odds: DraftOdds,
 	roll: number,
-	plan: "in" | "testing",
+	plan: "in",
 ): CollegeStay => ({
 	season,
 	ask,
 	risk: chanceAtOffer(odds, ask),
-	reasons: ["Declared for the draft"],
+	reasons: ["Going pro"],
 	roll: 1 - roll,
 	declared: true,
 	draft: { pick: odds.pick, logit: odds.logit, why: odds.why, roll, plan },
@@ -218,9 +220,8 @@ export const stayWhy = (stay: CollegeStay) => {
 	const where = stock === "undrafted" ? stock : `${stock} (pick ${pick})`;
 	return [
 		{
-			text: draft.combine
-				? `Combine: ${where}`
-				: stock === "undrafted"
+			text:
+				stock === "undrafted"
 					? "Projected to go undrafted"
 					: `Projected ${where}`,
 			risk: sigmoid(draft.logit - nudges),
@@ -229,23 +230,22 @@ export const stayWhy = (stay: CollegeStay) => {
 	];
 };
 
-// Who declares for this season's draft, among the returning players: each
-// declares if a roll is under his chance to (declare.ts), on the scouts'
-// board the pages show, and his chance to stay in is then worked out on the
-// board of those still in.
+// Who goes pro, among the returning players: each if a roll is under his
+// chance to (declare.ts), on the scouts' board the pages show, his chance
+// then worked out on the board of those going (what a coach's pitch has to
+// beat).
 const declareRound = async (season: number) => {
 	const rows = (await boardRows(season)).filter(
 		(row) => row.year === undefined || isReturning(row.p, season),
 	);
 	const ranks = schoolRanksNow();
 	const rankOf = (sid: number) => ranks.get(sid);
-	// Going pro if his roll is under his chance of ending up in the draft,
-	// testing the waters if it's under his chance to declare at all.
-	const rolls = new Map<number, { roll: number; plan: "in" | "testing" }>();
+	// Going pro if his roll is under his chance of ending up in the draft.
+	const rolls = new Map<number, { roll: number; plan: "in" }>();
 	for (const [pid, odds] of rankBoard(rows, rankOf)) {
 		const roll = Math.random();
-		if (roll < odds.declare) {
-			rolls.set(pid, { roll, plan: roll < odds.chance ? "in" : "testing" });
+		if (roll < odds.chance) {
+			rolls.set(pid, { roll, plan: "in" });
 		}
 	}
 	const final = rankBoard(rows, rankOf, new Set(rolls.keys()));
@@ -294,8 +294,8 @@ const allCollegePlayers = async (season: number) =>
 
 // --- The screen opens -----------------------------------------------------------
 
-// The national title game is over (the pro playoffs start): the declarers
-// are known, and every coached school's returning players have their asks.
+// Both seasons are over (the pros' draft lottery): who's going pro is
+// known, and every coached school's returning players have their asks.
 // Computer schools' players are worked out when the portal opens.
 export const openStayOrLeave = async () => {
 	const season = g.get("season");
@@ -316,11 +316,7 @@ export const openStayOrLeave = async () => {
 		}
 		const draft = declared.get(p.pid);
 		if (draft) {
-			await logDraftMove(
-				p,
-				p.school!.sid,
-				draft.plan === "testing" ? "testing" : "declared",
-			);
+			await logDraftMove(p, p.school!.sid, "declared");
 		}
 	}
 	await league.setGameAttributes({ collegeStayOpen: season });
@@ -364,7 +360,9 @@ export const nilCommitted = async (sid: number) => {
 		// (An offer out to a declared player is set aside till he answers.)
 		total +=
 			nextSeasonNil(p, season) ??
-			(p.stay && stillDeclared(p, season) ? (p.stay.offer ?? 0) : 0);
+			(p.stay && stillDeclared(p, season) && p.stay.answer === undefined
+				? (p.stay.offer ?? 0)
+				: 0);
 	}
 	return total;
 };
@@ -376,15 +374,11 @@ export type CollegeStayAction =
 	| { type: "walk"; pid: number }
 	| { type: "payAll" };
 
-// He answers now, or, declared for the draft, at the withdrawal deadline.
+// He answers now, going pro or not (as a re-sign: Alex, 2026-12-08).
 const pay = (p: Player, nil: number) => {
 	const stay = p.stay!;
 	stay.offer = nil;
 	delete stay.walk;
-	if (stay.draft) {
-		delete stay.answer;
-		return undefined;
-	}
 	stay.answer = stay.roll < willingAt(stay, nil) ? "yes" : "no";
 	return stay.answer;
 };
@@ -447,8 +441,10 @@ export const collegeStayAction = async (
 		delete p.stay.answer;
 	} else {
 		const nil = Math.max(0, Math.round(action.nil));
-		// (An offer he hasn't answered yet is his room back.)
-		const pending = p.stay.draft ? (p.stay.offer ?? 0) : 0;
+		// (An offer he hasn't answered, saved before he answered on the
+		// spot, is his room back.)
+		const pending =
+			p.stay.draft && p.stay.answer === undefined ? (p.stay.offer ?? 0) : 0;
 		if (nil > room + pending) {
 			return { error: "That's more NIL than you have left." };
 		}
@@ -477,14 +473,12 @@ export const resolveStayOrLeave = async () => {
 	const declaredNow: Declared = screenOpened
 		? new Map()
 		: await declareRound(season);
-	// Teams' word for anyone who hasn't had it (a playoffs too short for a
-	// combine).
-	if (screenOpened) {
-		await runCombine();
-	}
 
 	const declared: Player[] = [];
 	const portal: Player[] = [];
+	// Each going pro's ask, his deal if the draft class has no room for him
+	// (collegeLevel season.ts: he withdraws).
+	const asks = new Map<number, number>();
 	for (const p of returning) {
 		const school = ctx.schools.get(p.school!.sid);
 		const coached = isCoachedSchool(school);
@@ -494,14 +488,21 @@ export const resolveStayOrLeave = async () => {
 		}
 		let back: boolean;
 		let nil = stay.ask;
-		// The withdrawal deadline: a declared player stays in if his roll is
-		// under his chance at what he was offered.
+		// Going pro: he goes, unless his coach talked him into coming back.
+		// (Saved under the old order, testing the waters or mulling an offer:
+		// he stays in if his roll is under his chance at what he was offered.)
 		let inDraft = false;
 		const wasDeclared = !!stay.draft;
 		if (stay.draft && !(coached && stay.answer === "yes")) {
-			// (A computer school pays his ask.)
-			const offer = coached ? stay.offer : undefined;
-			inDraft = stay.draft.roll < chanceAtOffer(stay.draft, stay.ask, offer);
+			const pending =
+				coached && stay.offer !== undefined && stay.answer === undefined;
+			if (stay.draft.plan === "testing" || pending) {
+				// (A computer school pays his ask.)
+				const offer = coached ? stay.offer : undefined;
+				inDraft = stay.draft.roll < chanceAtOffer(stay.draft, stay.ask, offer);
+			} else {
+				inDraft = true;
+			}
 		}
 		if (coached) {
 			// A declared player who withdraws takes his school's offer; with
@@ -525,6 +526,7 @@ export const resolveStayOrLeave = async () => {
 			p.school!.nil = nil;
 		} else if (inDraft) {
 			declared.push(p);
+			asks.set(p.pid, stay.ask);
 		} else {
 			portal.push(p);
 		}
@@ -534,5 +536,5 @@ export const resolveStayOrLeave = async () => {
 		await idb.cache.players.put(p);
 	}
 	await league.setGameAttributes({ collegeStayOpen: undefined });
-	return { declared, portal };
+	return { declared, portal, asks };
 };

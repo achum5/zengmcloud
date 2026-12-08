@@ -19,8 +19,20 @@ import type { Conditions, TradeTeams } from "../../common/types.ts";
 import {
 	collegeTonightThrough,
 	playCollegeGameNight,
+	playOwnCollegeGame,
 	proDaysToCollegeDay,
 } from "../core/collegeLevel/season.ts";
+import { getSyncEngine } from "../core/sync/engineHolder.ts";
+import {
+	claimSimDayFence,
+	completeClaimedSimDayFence,
+	lastSimDayRejection,
+	outboxIsEmpty,
+} from "../core/sync/simDayFence.ts";
+import {
+	beginSingleGameSim,
+	runAfterActionHook,
+} from "../core/sync/afterActionHook.ts";
 
 type TradeForOptions = {
 	dpid?: number;
@@ -228,6 +240,11 @@ const playCollegeGame = async (
 	live: boolean,
 	conditions: Conditions,
 ) => {
+	// In a shared league, a league mate not in charge of simming: his
+	// school's game alone (worker/index.ts let it through as his own game,
+	// sync/ownGameSimGate.ts), as the pros' own game (Alex 12-08).
+	const engine = getSyncEngine();
+	const ownOnly = engine !== undefined && !engine.isAuthority();
 	// The next college night a pro day or more ahead (no college games
 	// tonight): the pro days before it first, as Sim to day plays them.
 	const through = await collegeTonightThrough();
@@ -235,6 +252,7 @@ const playCollegeGame = async (
 		(game) => game.gid === gid,
 	);
 	if (
+		!ownOnly &&
 		through !== undefined &&
 		scheduled &&
 		scheduled.day > through &&
@@ -245,6 +263,9 @@ const playCollegeGame = async (
 			conditions,
 		);
 	}
+	// Whatever drains the changes while it plays: published as one game
+	// (sync/afterAction.ts), as play.ts does a pro one's.
+	const closeSingleGameSim = engine ? beginSingleGameSim() : undefined;
 	if (live) {
 		// Held from before the page changes, so the scores bar keeps the
 		// school's games (with tonight's results to come) as it showed them.
@@ -255,6 +276,35 @@ const playCollegeGame = async (
 			conditions,
 		);
 	}
+	// In a shared league, the games it plays are claimed first, a slice of
+	// the pro day tonight's nights go with (sync/simDayFence.ts): no game is
+	// ever played on two devices. Refused, it says why and plays nothing.
+	let claimed: number[] | undefined;
+	let refused = false;
+	const fence = engine
+		? async (proDay: number, gids: number[]) => {
+				const granted = await claimSimDayFence(proDay, gids, {
+					singleGame: true,
+				});
+				if (granted) {
+					claimed = gids;
+				} else {
+					refused = true;
+					logEvent(
+						{
+							type: "error",
+							text:
+								lastSimDayRejection() === "day-already-run"
+									? "The league has already played past this night, but this device still has it scheduled, so it can't sim here."
+									: "Someone else got to this game first, so it wasn't simmed here. Catching up to the cloud now — the result will appear in a moment.",
+							persistent: true,
+						},
+						conditions,
+					);
+				}
+				return granted;
+			}
+		: undefined;
 	let played: Awaited<ReturnType<typeof playCollegeGameNight>>;
 	if (sim.isActive() || lock.get("newPhase")) {
 		logEvent(
@@ -270,11 +320,42 @@ const playCollegeGame = async (
 			changeTracker.beginSim();
 			try {
 				await updateStatus("Playing...");
-				played = await playCollegeGameNight(gid, live);
+				played = ownOnly
+					? await playOwnCollegeGame(gid, live, fence!)
+					: await playCollegeGameNight(gid, live, fence);
 			} finally {
 				changeTracker.endSim();
 			}
 		});
+	}
+	if (claimed) {
+		// Up to the room now, and the slice closed once the room has it (or,
+		// queued, when its upload lands), as play.ts closes a pro game's.
+		// Claimed but not played (it broke off): left to its lease, never
+		// closed, or its games would be fenced off unplayed for good.
+		const synced = await runAfterActionHook(
+			"actions",
+			live ? "liveGame" : "simGame",
+			{ silent: true },
+		);
+		if (played) {
+			completeClaimedSimDayFence({
+				synced: synced && (await outboxIsEmpty()),
+				singleGame: true,
+				gids: claimed,
+			});
+		}
+	}
+	closeSingleGameSim?.();
+	if (ownOnly && !played && !refused) {
+		logEvent(
+			{
+				type: "error",
+				text: "That game isn't up yet: its night comes after the next one.",
+				saveToDb: false,
+			},
+			conditions,
+		);
 	}
 	if (!live || !played?.playByPlay) {
 		if (live) {

@@ -289,3 +289,81 @@ test("a school's letter waits only on its coach's device", async () => {
 	});
 	assert.isFalse(await lock.unreadMessage());
 });
+
+// Coach and Follow, switched any time (Alex 12-08): a coach who follows
+// stops coaching (the computer runs his school) and keeps it to go back to.
+test("a coach follows his school any time, and goes back to it", async () => {
+	const schools = await setUp();
+	const s = schools[100]!;
+	await coach(s);
+	const mood = { wins: 0.4, playoffs: -0.2, money: 0 };
+	const ts = (await schoolSeasonOf(s.sid, SEASON))!;
+	ts.ownerMood = { ...mood };
+	await putSchoolSeason(ts);
+
+	// Following needs no God Mode, and the computer takes over.
+	assert.isUndefined(coachMoveError(undefined));
+	assert.isUndefined(
+		(await collegeBoardAction({ type: "coach", sid: undefined })).error,
+	);
+	assert.isUndefined(g.get("userSid"));
+	assert.deepEqual(g.get("collegeUserSids"), []);
+	assert.strictEqual(g.get("followSid"), s.sid);
+	// (His mood kept as it was.)
+	assert.deepEqual((await schoolSeasonOf(s.sid, SEASON))!.ownerMood, mood);
+
+	// Another school: not without God Mode. His own: yes.
+	const other = schools[300]!;
+	assert.isDefined(coachMoveError(other.sid));
+	g.setWithoutSavingToDB("godMode", true);
+	assert.isUndefined(coachMoveError(other.sid));
+	g.setWithoutSavingToDB("godMode", false);
+	assert.isUndefined(coachMoveError(s.sid));
+	const grace = (await idb.cache.schools.get(s.sid))!.gracePeriodEnd;
+	assert.isUndefined(
+		(await collegeBoardAction({ type: "coach", sid: s.sid })).error,
+	);
+	assert.strictEqual(g.get("userSid"), s.sid);
+	assert.deepEqual(g.get("collegeUserSids"), [s.sid]);
+	// No fresh start: same mood, same grace period.
+	assert.deepEqual((await schoolSeasonOf(s.sid, SEASON))!.ownerMood, mood);
+	assert.strictEqual((await idb.cache.schools.get(s.sid))!.gracePeriodEnd, grace);
+});
+
+test("Coach picked by mistake: following it the same season leaves no history", async () => {
+	const schools = await setUp();
+	g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
+	g.setWithoutSavingToDB("collegeUserSids", []);
+	g.setWithoutSavingToDB("userSidHistory", []);
+	const s = schools[40]!;
+	assert.isUndefined(
+		(await collegeBoardAction({ type: "coach", sid: s.sid })).error,
+	);
+	assert.isUndefined(
+		(await collegeBoardAction({ type: "coach", sid: undefined })).error,
+	);
+	assert.deepEqual(getUserSidHistory(), [{ start: SEASON, sid: undefined }]);
+	// So any school is open, as for someone who never coached.
+	assert.isUndefined(coachMoveError(schools[300]!.sid));
+});
+
+test("fired, he can follow, and then coach only a school that wants him", async () => {
+	const schools = await setUp();
+	const s = schools[200]!;
+	await coach(s);
+	const offer = schools[20]!.sid;
+	g.setWithoutSavingToDB("collegeCarousel", {
+		season: SEASON,
+		sid: s.sid,
+		offers: [offer],
+		fired: true,
+	});
+	assert.isUndefined(
+		(await collegeBoardAction({ type: "coach", sid: undefined })).error,
+	);
+	assert.isUndefined(g.get("userSid"));
+	assert.isTrue(g.get("collegeCarousel")!.fired);
+	assert.isDefined(coachMoveError(s.sid));
+	assert.isDefined(coachMoveError(schools[300]!.sid));
+	assert.isUndefined(coachMoveError(offer));
+});

@@ -28,7 +28,11 @@ import {
 } from "../core/collegeLevel/read.ts";
 import { makeSchools } from "../core/collegeLevel/setup.ts";
 import { collegeTickerGames } from "../core/collegeLevel/ticker.ts";
-import { collegeGamesTonight } from "../core/collegeLevel/season.ts";
+import {
+	collegeGamesTonight,
+	collegeGidsTonight,
+	playOwnCollegeGame,
+} from "../core/collegeLevel/season.ts";
 import type { View } from "../../common/types.ts";
 import dailySchedule from "./dailySchedule.ts";
 import { getSchoolCalendar, schoolUpcoming } from "./schedule.ts";
@@ -711,4 +715,82 @@ test("the college opener with the pros' first week still to play: not today unti
 	});
 	assert.strictEqual(next.day, 15);
 	assert.isFalse(next.isToday);
+});
+
+// A league mate's own college game in a shared league (Alex 12-08: the
+// school a device coaches or follows, watched or simmed where someone else
+// is in charge of simming): only it, claimed first on the pro day tonight's
+// nights go with, and stamped with that day for the fence.
+test("a league mate's own college game: only it, claimed on tonight's pro day", async () => {
+	g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
+	g.setWithoutSavingToDB("collegeDayMaps", {
+		[SEASON]: {
+			dated: true,
+			days: Array.from({ length: 20 }, (_, i) =>
+				i + 1 <= 8 ? 5 : i + 1 <= 14 ? 9 : 10,
+			),
+		},
+	});
+	let pid = 0;
+	for (const sid of [0, 1, 2, 3, 4, 5]) {
+		for (let i = 0; i < 13; i++) {
+			const p: any = player.generate(PLAYER.COLLEGE, 19, SEASON + 2, false, 0, {
+				firstName: "A",
+				lastName: `B${pid}`,
+			} as any);
+			await player.develop(p, 0);
+			p.pid = pid;
+			pid += 1;
+			p.school = { sid, year0: SEASON };
+			placeCollegePlayer(p, SEASON);
+			await idb.cache.players.put(p);
+		}
+	}
+	const gid = (n: number) => SEASON * 100000 + n;
+	for (const [n, night, homeSid, awaySid] of [
+		[1, 14, 0, 1],
+		[2, 14, 2, 3],
+		[3, 15, 4, 5],
+	] as const) {
+		await idb.cache.schedule.put({
+			gid: gid(n),
+			day: night,
+			homeTid: schoolTid(homeSid),
+			awayTid: schoolTid(awaySid),
+			kind: "reg",
+		} as CollegeScheduleGame);
+	}
+	// The pros' next night is day 9 (Nov 3): college night 14 is tonight's.
+	await idb.cache.schedule.put({
+		gid: 2,
+		day: 9,
+		date: "2025-11-03",
+		homeTid: 0,
+		awayTid: 1,
+	});
+	assert.deepEqual((await collegeGidsTonight()).sort(), [gid(1), gid(2)]);
+
+	const asked: [number, number[]][] = [];
+	const fence = (grant: boolean) => async (proDay: number, gids: number[]) => {
+		asked.push([proDay, gids]);
+		return grant;
+	};
+
+	// Not tonight's: nothing asked, nothing played.
+	assert.isUndefined(await playOwnCollegeGame(gid(3), false, fence(true)));
+	assert.deepEqual(asked, []);
+
+	// Refused by the fence: nothing played.
+	assert.isUndefined(await playOwnCollegeGame(gid(1), false, fence(false)));
+	assert.deepEqual(asked, [[9, [gid(1)]]]);
+	assert.isUndefined(await idb.cache.games.get(gid(1)));
+
+	// Granted: that game alone, stamped with the pro day it was claimed on.
+	assert.isDefined(await playOwnCollegeGame(gid(1), false, fence(true)));
+	const played: any = await idb.cache.games.get(gid(1));
+	assert.isDefined(played);
+	assert.strictEqual(played.fenceDay, 9);
+	assert.isUndefined(await idb.cache.games.get(gid(2)));
+	// The rest of the night still goes with the pro day (and its claim).
+	assert.deepEqual(await collegeGidsTonight(), [gid(2)]);
 });

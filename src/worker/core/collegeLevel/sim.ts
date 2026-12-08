@@ -265,6 +265,9 @@ export const simCollegeGames = async (
 	schedule: CollegeScheduleGame[],
 	live?: number,
 	reels?: ReadonlySet<number>,
+	// A shared league's sim-day fence slice these games were claimed in
+	// (CollegeGame.fenceDay).
+	fenceDay?: number,
 ): Promise<unknown[] | undefined> => {
 	if (schedule.length === 0) {
 		return;
@@ -550,6 +553,9 @@ export const simCollegeGames = async (
 		const collegeGame = gameStats as CollegeGame;
 		collegeGame.kind = game.kind;
 		collegeGame.day = game.day;
+		if (fenceDay !== undefined) {
+			collegeGame.fenceDay = fenceDay;
+		}
 		if (site) {
 			collegeGame.site = site;
 		}

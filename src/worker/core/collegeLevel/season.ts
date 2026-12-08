@@ -10,7 +10,7 @@ import {
 	collegeGidRange,
 	scoutedFuzz,
 } from "../../../common/college.ts";
-import { logDeclared } from "./events.ts";
+import { logDeclared, logDraftMove } from "./events.ts";
 import { PHASE, PLAYER } from "../../../common/constants.ts";
 import type { CollegeScheduleGame } from "../../../common/collegeTypes.ts";
 import { newSchoolSeason } from "./seasonRows.ts";
@@ -72,11 +72,16 @@ import {
 	splitLeavers,
 } from "./draftClass.ts";
 import { openStayOrLeave, resolveStayOrLeave } from "./stay.ts";
-import { combineDue, runCombine } from "./declare.ts";
 import { refreshSchoolBar } from "./topBar.ts";
 import { inductCollegeHof } from "./hallOfFame.ts";
 import { collegeAdvStatsSeason, keepSchoolSeasonEnd } from "./advStats.ts";
-import { closePortal, leaveCollege, openPortal, portalTick } from "./portal.ts";
+import {
+	closePortal,
+	leaveCollege,
+	openPortal,
+	portalOpen,
+	portalTick,
+} from "./portal.ts";
 import { keepRealTarget, steerRealProgs } from "./realProgs.ts";
 import {
 	collegeClock,
@@ -249,7 +254,7 @@ export const startCollegeSeason = async () => {
 // a time. Returns the games still to come.
 // Each day's results can make games (the next round of a bracket,
 // postseason.ts), so a day at a time, looking again after each.
-const playThrough = async (lastDay: number) => {
+const playThrough = async (lastDay: number, fenceDay?: number) => {
 	const t0 = performance.now();
 	let numGames = 0;
 	let numDays = 0;
@@ -269,7 +274,7 @@ const playThrough = async (lastDay: number) => {
 		numDays += 1;
 		const night = all.filter((game) => game.day === day);
 		numGames += night.length;
-		await playNight(night);
+		await playNight(night, undefined, fenceDay);
 		await advancePostseason(day);
 		await bracketologyTick(day);
 	}
@@ -278,7 +283,11 @@ const playThrough = async (lastDay: number) => {
 // One college night's games, in batches with each school once, as a sim
 // batch loads every school once. `live`: the one being watched (first, so
 // its play-by-play comes back from the first batch).
-const playNight = async (night: CollegeScheduleGame[], live?: number) => {
+const playNight = async (
+	night: CollegeScheduleGame[],
+	live?: number,
+	fenceDay?: number,
+) => {
 	let left = [...night].sort(
 		(a, b) => Number(b.gid === live) - Number(a.gid === live),
 	);
@@ -298,7 +307,8 @@ const playNight = async (night: CollegeScheduleGame[], live?: number) => {
 				batch.push(game);
 			}
 		}
-		playByPlay = (await simCollegeGames(batch, live, reels)) ?? playByPlay;
+		playByPlay =
+			(await simCollegeGames(batch, live, reels, fenceDay)) ?? playByPlay;
 		left = later;
 	}
 	return playByPlay;
@@ -312,6 +322,20 @@ export const collegeTonightThrough = async () => {
 		return undefined;
 	}
 	return (await collegeClock())?.tonightThrough;
+};
+
+// TONIGHT'S COLLEGE GAMES: the ones played with the next pro day. In a
+// shared league the pro day's sim-day fence claim covers them too
+// (game/play.ts), so a league mate's own college game (playOwnCollegeGame)
+// and the day can never both play one.
+export const collegeGidsTonight = async () => {
+	const through = await collegeTonightThrough();
+	if (through === undefined) {
+		return [];
+	}
+	return (await idb.cache.collegeSchedule())
+		.filter((game) => game.day <= through)
+		.map((game) => game.gid);
 };
 
 // Whether the next pro day has college games with it (the college side's
@@ -331,7 +355,14 @@ export const collegeGamesTonight = async () => {
 // always are. The pro day is still to play, as it is after one of its own
 // games is watched; its other college nights go with it. Returns the
 // watched game's play-by-play; nothing if the game isn't tonight's.
-export const playCollegeGameNight = async (gid: number, live: boolean) => {
+// In a shared league (fence): claimed first, as a slice of the pro day
+// these nights go with, so no league mate's own game of theirs is played
+// twice (sync/simDayFence.ts); not granted, nothing is played.
+export const playCollegeGameNight = async (
+	gid: number,
+	live: boolean,
+	fence?: (proDay: number, gids: number[]) => Promise<boolean>,
+) => {
 	const through = await collegeTonightThrough();
 	if (through === undefined) {
 		return undefined;
@@ -342,18 +373,62 @@ export const playCollegeGameNight = async (gid: number, live: boolean) => {
 	if (!game || game.day > through) {
 		return undefined;
 	}
+	const proDay = (await collegeClock())?.proToday;
+	if (fence) {
+		// (Every game this plays: the nights before its own, and its own.)
+		const gids = (await idb.cache.collegeSchedule())
+			.filter((other) => other.day <= game.day)
+			.map((other) => other.gid);
+		if (proDay === undefined || !(await fence(proDay, gids))) {
+			return undefined;
+		}
+	}
+	const fenceDay = fence ? proDay : undefined;
 	const t0 = performance.now();
-	await playThrough(game.day - 1);
+	await playThrough(game.day - 1, fenceDay);
 	const night = (await idb.cache.collegeSchedule()).filter(
 		(other) => other.day === game.day,
 	);
 	if (!night.some((other) => other.gid === gid)) {
 		return undefined;
 	}
-	const playByPlay = await playNight(night, live ? gid : undefined);
+	const playByPlay = await playNight(night, live ? gid : undefined, fenceDay);
 	await advancePostseason(game.day);
 	await refreshSchoolBar();
 	noteCollege(performance.now() - t0, night.length, 1);
+	return { playByPlay };
+};
+
+// ONE LEAGUE MATE'S COLLEGE GAME, ON ITS OWN (Alex 12-08: in a shared
+// league, the school a device coaches or follows, watched or simmed for fun
+// where someone else is in charge of simming, as the pros' own game is):
+// only it, claimed first as its own slice of the pro day tonight's nights go
+// with (sync/simDayFence.ts). The rest of its night is played with the pro
+// day, and the brackets move on then (advancePostseason goes by what's been
+// played). Only a game of the first night still to play (an earlier night's
+// results could change it); otherwise, or not granted, nothing is played.
+export const playOwnCollegeGame = async (
+	gid: number,
+	live: boolean,
+	fence: (proDay: number, gids: number[]) => Promise<boolean>,
+) => {
+	const through = await collegeTonightThrough();
+	if (through === undefined) {
+		return undefined;
+	}
+	const all = await idb.cache.collegeSchedule();
+	const game = all.find((row) => row.gid === gid);
+	if (!game || game.day > through || all.some((row) => row.day < game.day)) {
+		return undefined;
+	}
+	const proDay = (await collegeClock())?.proToday;
+	if (proDay === undefined || !(await fence(proDay, [gid]))) {
+		return undefined;
+	}
+	const t0 = performance.now();
+	const playByPlay = await playNight([game], live ? gid : undefined, proDay);
+	await refreshSchoolBar();
+	noteCollege(performance.now() - t0, 1, 0);
 	return { playByPlay };
 };
 
@@ -438,16 +513,6 @@ export const catchUpCollegeSeason = async (
 	return nights;
 };
 
-// Each day of the pro playoffs: the draft combine once it's time.
-export const collegePlayoffsDay = async () => {
-	if (!collegeLevelOn()) {
-		return;
-	}
-	if (await combineDue()) {
-		await runCombine();
-	}
-};
-
 // The pro regular season is over: whatever's left of the college one.
 export const finishCollegeRegularSeason = async () => {
 	if (!collegeLevelOn()) {
@@ -459,29 +524,41 @@ export const finishCollegeRegularSeason = async () => {
 	await gradeSeasons(g.get("season"));
 	// The coach's letter and the carousel (carousel.ts).
 	await evaluateCoach(g.get("season"));
-	await openStayOrLeave();
+	// (Nothing more till the pros' Finals are over: the college offseason
+	// runs alongside theirs, Stay or Leave from their draft lottery - Alex,
+	// 2026-12-08.)
 	await placeCollegePlayers();
 	await refreshSchoolBar();
 };
 
-// Each pro offseason phase (the draft, after it, re-signing, free agency):
-// a round of the transfer portal.
+// Each pro offseason phase from the draft (the draft, after it, re-signing,
+// free agency): Stay or Leave's end the first time (the draft, before its
+// class is made: stayOrLeaveEnd), then a round of the transfer portal.
 export const collegeOffseasonTick = async () => {
 	if (!collegeLevelOn()) {
+		return;
+	}
+	// (Its portal open already: a league saved after the old order's season
+	// end at the draft lottery, or Stay or Leave over.)
+	if (!portalOpen()) {
+		await stayOrLeaveEnd();
 		return;
 	}
 	await portalTick();
 	await placeCollegePlayers();
 };
 
-// The college season is over (the pro draft lottery): seniors out of
-// eligibility leave, and so do the underclassmen who declare for the draft.
-// The best of them make the draft class (draftClass.ts), up to its size;
-// underclassmen who don't withdraw and stay in school, seniors who don't
-// retire. In a season whose class is real players, seniors retire and
-// underclassmen stay (Alex, 2026-12-07). Those
-// who retire stay full players (Alex, 2026-12-04), their death years drawn
-// now (deaths.ts).
+// THE COLLEGE OFFSEASON RUNS ALONGSIDE THE PROS' (Alex, 2026-12-08): both
+// seasons are over once the pros' Finals are (the college one played out by
+// the end of the pros' regular season), and from their draft lottery the
+// college's steps go with theirs: Stay or Leave before the draft (every
+// returning player decides then: back, the portal, or the draft), the
+// transfer portal from the draft through free agency, signing day at the
+// preseason. (Before the draft because the draft comes before the pros'
+// re-signing: declarers make this year's draft.)
+
+// The college season is over (the pros' draft lottery): its books are
+// closed and Stay or Leave opens (stay.ts).
 export const collegeSeasonEnd = async () => {
 	if (!collegeLevelOn()) {
 		return;
@@ -501,6 +578,22 @@ export const collegeSeasonEnd = async () => {
 	// (Given when the regular season ended, unless the college level arrived
 	// since - awards.ts.)
 	await doCollegeAwards(season);
+	await openStayOrLeave();
+	await placeCollegePlayers();
+	await refreshSchoolBar();
+	noteCollege(performance.now() - t0, 0, 0);
+};
+
+// Stay or Leave is over (the pros' draft starts): seniors out of
+// eligibility leave, and so do the underclassmen going pro. The best of them
+// make the draft class (draftClass.ts), up to its size; underclassmen who
+// don't make it go back to school, seniors who don't retire. In a season
+// whose class is real players, seniors retire and underclassmen stay (Alex,
+// 2026-12-07). Those who retire stay full players (Alex, 2026-12-04), their
+// death years drawn now (deaths.ts). Then the transfer portal opens.
+const stayOrLeaveEnd = async () => {
+	const t0 = performance.now();
+	const season = g.get("season");
 	const schools = new Map(
 		(await idb.cache.schools.getAll()).map((s) => [s.sid, s]),
 	);
@@ -523,7 +616,7 @@ export const collegeSeasonEnd = async () => {
 		}
 	}
 	// Who comes back, who's gone to the draft, who's in the portal (stay.ts).
-	const { declared, portal } = await resolveStayOrLeave();
+	const { declared, portal, asks } = await resolveStayOrLeave();
 	for (const p of declared) {
 		leavers.push({ p, senior: false });
 	}
@@ -541,6 +634,16 @@ export const collegeSeasonEnd = async () => {
 			{ toDraft: [], retire: leavers.filter(({ senior }) => senior) };
 	const toDraft = [...realToDraft, ...split.toDraft];
 	const { retire } = split;
+	// Underclassmen going pro with no room in the class: they withdraw, back
+	// at school on their ask (as one his coach talked back would be).
+	const going = new Set([...toDraft, ...retire].map(({ p }) => p.pid));
+	for (const { p, senior } of leavers) {
+		if (!senior && !going.has(p.pid)) {
+			p.school!.nil = asks.get(p.pid) ?? p.school!.nil;
+			await idb.cache.players.put(p);
+			await logDraftMove(p, p.school!.sid, "withdrew");
+		}
+	}
 
 	// Careers over: the great ones into the College Hall of Fame
 	// (hallOfFame.ts), saved below.
@@ -559,8 +662,6 @@ export const collegeSeasonEnd = async () => {
 		await leaveCollege(p, "graduated", season);
 	}
 	await signingDay(new Set(portal.map((p) => p.pid)));
-	// Underclassmen who declared but had no room in the class go back to
-	// school (splitLeavers' withdraw); the rest of the leavers are gone.
 	await openPortal(portal);
 	await placeCollegePlayers();
 	noteCollege(performance.now() - t0, 0, 0);

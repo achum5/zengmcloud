@@ -3129,18 +3129,28 @@ const getTeamGraphStat = ({
 
 // Coaching no school, the school this device follows on the college side
 // (followSid, per device, like a spectator's userTid): its games in the
-// scores bar, its news, the college dashboard.
-const collegeFollowSchool = async (sid: number) => {
+// scores bar, its news, the college dashboard. A coach who follows stops
+// coaching, and the computer runs his school (Alex 12-08: switched back and
+// forth any time, as BBGM's spectator mode).
+const collegeFollowSchool = async (
+	sid: number,
+): Promise<{ error?: string }> => {
 	if (!g.get("collegeLevel") || !g.get("schoolInfoCache")[sid]) {
-		return;
+		return {};
 	}
 	if (g.get("userSid") !== undefined) {
-		throw new Error("You follow the school you coach.");
+		const result = await collegeBoardAction({ type: "coach", sid: undefined });
+		if (result.error) {
+			return result;
+		}
+		await updateStatus();
+		await updatePlayMenu();
 	}
 	await league.setGameAttributes({ followSid: sid });
 	await refreshSideBarGames();
 	await updateTickerItems({ fresh: true });
 	await toUI("realtimeUpdate", [["playerMovement"]]);
+	return {};
 };
 
 // (On the college side of the Pro/College switch, the players in school;

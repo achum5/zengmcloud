@@ -1,3 +1,4 @@
+import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { g, helpers } from "../util/index.ts";
 import { defineView } from "../util/defineView.ts";
@@ -41,7 +42,7 @@ const confSchools = async (
 ) => {
 	const confs = (g.get("collegeConfs") ?? []).filter((conf) => !conf.retired);
 	const schools = await getSchools();
-	const userSid = g.get("userSid");
+	const userSid = shownSchoolSid();
 	const cid =
 		cidInput !== undefined && confs.some((conf) => conf.cid === cidInput)
 			? cidInput

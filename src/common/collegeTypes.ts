@@ -558,6 +558,12 @@ export type CollegeTeamStat = (typeof COLLEGE_TEAM_STATS)[number];
 export type CollegeGame = Game & {
 	kind: CollegeGameKind;
 	day: number;
+	// In a shared league, played as its own slice of the sim-day fence (a
+	// league mate's game, or a night watched before the pro day): the pro
+	// day the slice was claimed on, so a result that waited in the outbox is
+	// asked of the fence again before it goes up (sync/simDayFence.ts
+	// fencedGamesIn). A college game's own day is on its own calendar.
+	fenceDay?: number;
 };
 
 // A college stat line IS A PRO STATS ROW on the player (p.stats, tid = his

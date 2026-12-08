@@ -6,7 +6,7 @@ import { idb } from "../../db/index.ts";
 import { g, helpers, local } from "../../util/index.ts";
 import { league } from "../index.ts";
 import { ownerEvaluation } from "../phase/genMessage.ts";
-import { collegeCarouselState } from "../../util/collegeCarouselState.ts";
+import { getUserSidHistory } from "./userSidHistory.ts";
 import {
 	getSchoolSeasonsOf,
 	putSchoolSeason,
@@ -285,35 +285,70 @@ export const expireJobOffers = async () => {
 	}
 };
 
-// Can this device's coach move to school sid (undefined: no school)? As in
-// BBGM: a coach with a school moves only to an offer, or anywhere in God
-// Mode; a fired one only to a school that would take him.
+// The school this device's user coached last, following now (undefined:
+// coaching, or never coached). Following isn't quitting: it's his to go
+// back to, as BBGM's spectator mode keeps the GM's team (Alex 12-08). A
+// mistake in the season it was made leaves no history (schoolRecruitAction
+// replaces that season's row), so it's no school at all.
+export const lastCoachedSid = () => {
+	if (g.get("userSid") !== undefined) {
+		return;
+	}
+	const rows = getUserSidHistory();
+	for (let i = rows.length - 1; i >= 0; i--) {
+		const sid = rows[i]!.sid;
+		if (sid !== undefined) {
+			return sid;
+		}
+	}
+};
+
+// Can this device's coach move to school sid (undefined: no school, just
+// following one)? As in BBGM: a coach with a school moves only to an offer,
+// or anywhere in God Mode; a fired one only to a school that would take him.
+// Following is open any time, and a coach who follows keeps his school to
+// go back to (and, fired, his offers).
 export const coachMoveError = (sid: number | undefined) => {
+	if (sid === undefined) {
+		return;
+	}
 	const userSid = g.get("userSid");
-	const state = collegeCarouselState();
-	const offers = g.get("collegeCarousel")?.offers ?? [];
-	if (state === "fired") {
-		return sid !== undefined && offers.includes(sid)
+	const carousel = g.get("collegeCarousel");
+	const own = userSid ?? lastCoachedSid();
+	const ownCarousel =
+		g.get("collegeLevel") && carousel && own !== undefined && carousel.sid === own
+			? carousel
+			: undefined;
+	const offers = ownCarousel?.offers ?? [];
+	if (ownCarousel?.fired) {
+		return offers.includes(sid)
 			? undefined
 			: "Pick one of the schools that want you.";
 	}
-	if (userSid === undefined || sid === userSid || g.get("godMode")) {
+	if (own === undefined || sid === own || g.get("godMode")) {
 		return;
 	}
-	if (state === "offers" && sid !== undefined && offers.includes(sid)) {
+	if (offers.includes(sid)) {
 		return;
 	}
-	return "You can't switch schools now unless you enable God Mode.";
+	return "You can't coach a different school now unless you enable God Mode.";
 };
 
 // After a coach moves (or turns his offers down): BBGM's switchTo - both
 // schools' moods start over this season, the new job's grace period, and
 // the carousel done with.
+// Just following now (sid undefined): nothing, his school's mood and his
+// offers kept for when he's back. Back to the school he left (returning):
+// as it was, no fresh start.
 export const afterCoachMove = async (
 	prevSid: number | undefined,
 	sid: number | undefined,
+	returning = false,
 ) => {
-	if (sid !== prevSid) {
+	if (sid === undefined) {
+		return;
+	}
+	if (sid !== prevSid && !returning) {
 		const season = g.get("season");
 		for (const sid2 of [prevSid, sid]) {
 			if (sid2 === undefined) {
