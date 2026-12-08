@@ -12,6 +12,7 @@ import {
 	turnOf,
 	type V3,
 } from "./leadInBall.ts";
+import { OPEN_HOLD } from "./leadIn.ts";
 import { logLine } from "./runLog.ts";
 
 // THE LEAD-IN'S OPEN (see LeadIn.tsx; its time, leadIn.ts): the game ball,
@@ -47,6 +48,13 @@ const BOLD = `"Lead In Bold", ${SANS}`;
 const CUT = 2250;
 const LAND = [2350, 2520] as const;
 const FLY = 760;
+// (Its own clock for what drifts - the balls turning, the beams - on at
+// most this much a frame (ms): the page's thread held up a moment, they
+// pause with it, never jump on.)
+const DRIFT_MOST = 50;
+// (Its balls in and still by this far in: its pace told apart in the log,
+// moving and after - see Court3D.tsx OPEN_STILL.)
+const STILL_AT = OPEN_HOLD - 100;
 
 const clamp01 = (u: number) => Math.min(1, Math.max(0, u));
 const outCubic = (u: number) => 1 - (1 - clamp01(u)) ** 3;
@@ -106,16 +114,25 @@ export const LeadInOpen = ({
 		// (How it kept time, for the log: its frames, the longest between
 		// two.)
 		const pace = { first: 0, last: 0, n: 0, worst: 0 };
+		const moving = { n: 0, ms: 0, worst: 0 };
+		let drift = performance.now();
 		const frame = () => {
 			raf = requestAnimationFrame(frame);
 			const t = tRef.current ?? 0;
-			const now = performance.now();
+			const wall = performance.now();
+			drift += pace.n > 0 ? Math.min(DRIFT_MOST, wall - pace.last) : 0;
+			const now = drift;
 			if (pace.n > 0) {
-				pace.worst = Math.max(pace.worst, now - pace.last);
+				pace.worst = Math.max(pace.worst, wall - pace.last);
+				if (t < STILL_AT) {
+					moving.n += 1;
+					moving.ms += wall - pace.last;
+					moving.worst = Math.max(moving.worst, wall - pace.last);
+				}
 			} else {
-				pace.first = now;
+				pace.first = wall;
 			}
-			pace.last = now;
+			pace.last = wall;
 			pace.n += 1;
 			const W = wrap.clientWidth;
 			const H = wrap.clientHeight;
@@ -253,7 +270,7 @@ export const LeadInOpen = ({
 			if (pace.n > 1) {
 				const s = (pace.last - pace.first) / 1000;
 				logLine(
-					`lead-in open: ${Math.round((pace.n - 1) / s)} fps over ${s.toFixed(1)} s, longest frame ${Math.round(pace.worst)} ms`,
+					`lead-in open: ${Math.round((pace.n - 1) / s)} fps over ${s.toFixed(1)} s, longest frame ${Math.round(pace.worst)} ms${moving.n > 0 ? ` (its balls coming in: ${Math.round((moving.n * 1000) / moving.ms)} fps over ${(moving.ms / 1000).toFixed(1)} s, longest frame ${Math.round(moving.worst)} ms)` : ""}`,
 				);
 			}
 			if (o) {

@@ -1,4 +1,5 @@
 import { assert, test } from "vitest";
+import { putTestSchools } from "../../../test/college/schoolSeasons.ts";
 import { placeCollegePlayer } from "./players.ts";
 import {
 	COLLEGE_GID_MIN,
@@ -47,6 +48,7 @@ const setUp = async () => {
 		}
 	}
 	await resetCache({ players });
+	await putTestSchools(Array.from({ length: NUM_SCHOOLS }, (_, sid) => sid));
 	// Schools 0-24 ranked 1-25; the rest not.
 	g.setWithoutSavingToDB("schoolPolls", {
 		season,

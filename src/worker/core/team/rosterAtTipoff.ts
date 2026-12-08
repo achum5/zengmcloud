@@ -4,6 +4,8 @@ import { idb } from "../../db/index.ts";
 import { g, local } from "../../util/index.ts";
 import { player } from "../index.ts";
 import { getRosterOrderByPid } from "./rosterAutoSort.basketball.ts";
+import { isSchoolTid } from "../../../common/college.ts";
+import { coachesSchool } from "../collegeLevel/coached.ts";
 
 // A team's roster in the order it will be in when its next game tips off.
 //
@@ -17,21 +19,25 @@ import { getRosterOrderByPid } from "./rosterAutoSort.basketball.ts";
 // sort, same values, same five.
 //
 // Basketball only: it is the only sport whose spread reads a lineup.
+//
+// A school's (collegeLevel) the same way, before a college day's games
+// (collegeLevel/sim.ts loadSchools): its coach's if he coaches it, and
+// `playoffs` its game being a postseason one.
 export const rosterAtTipoff = async <T extends Player>(
 	tid: number,
 	players: T[],
+	playoffs: boolean = g.get("phase") === PHASE.PLAYOFFS,
 ): Promise<T[]> => {
 	if (__SPORT !== "basketball" || players.length === 0) {
 		return players;
 	}
 	const t = await idb.cache.teams.get(tid);
-	const userTeamAndActive =
-		g.get("userTids").includes(tid) &&
-		!local.autoPlayUntil &&
-		!g.get("spectator");
-	const resorted = userTeamAndActive
-		? !!t?.keepRosterSorted
-		: g.get("phase") !== PHASE.PLAYOFFS;
+	const userTeamAndActive = isSchoolTid(tid)
+		? coachesSchool(t)
+		: g.get("userTids").includes(tid) &&
+			!local.autoPlayUntil &&
+			!g.get("spectator");
+	const resorted = userTeamAndActive ? !!t?.keepRosterSorted : !playoffs;
 	if (!resorted) {
 		return players;
 	}

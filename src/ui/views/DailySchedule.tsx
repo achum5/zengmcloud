@@ -182,8 +182,11 @@ const DailySchedule = ({
 	const playable = upcoming.filter((game) => !isLive(game));
 
 	// A college night that's next can be watched or simmed (its games all
-	// played at once - the worker's actions take a school game's gid), only
-	// where this device is in charge of simming.
+	// played at once - the worker's actions take a school game's gid) where
+	// this device is in charge of simming. Elsewhere, as the pros' own game:
+	// the school this device coaches or follows, its game alone (the worker
+	// has the whole rule - api/actions.ts playCollegeGame - and the sim-day
+	// fence makes it safe).
 	const collegeNight =
 		college &&
 		isToday &&
@@ -195,19 +198,26 @@ const DailySchedule = ({
 		(game.teams[0].tid === schoolTid || game.teams[1].tid === schoolTid);
 	const collegeCardActions = (
 		game: (typeof upcoming)[number],
-	): UpcomingCardActions | undefined =>
-		simAuthorityLocked
-			? undefined
-			: {
-					own: isSchoolGame(game),
-					disabled: gameSimInProgress,
-					onWatch: () => {
-						toWorker("actions", "liveGame", game.gid);
-					},
-					onSim: () => {
-						toWorker("actions", "simGame", game.gid);
-					},
-				};
+	): UpcomingCardActions | undefined => {
+		const own = isSchoolGame(game);
+		if (simAuthorityLocked && !own) {
+			return undefined;
+		}
+		const decision = simAuthorityLocked ? ownGameSim(true) : undefined;
+		const refusal =
+			decision && !decision.allow ? decision.reason : undefined;
+		return {
+			own,
+			disabled: gameSimInProgress || refusal !== undefined,
+			title: refusal,
+			onWatch: () => {
+				toWorker("actions", "liveGame", game.gid);
+			},
+			onSim: () => {
+				toWorker("actions", "simGame", game.gid);
+			},
+		};
+	};
 	// (Room for a network's logo in every box, so they line up, if any's on one.)
 	const nationalRoom = upcoming.some((game) => game.national);
 
@@ -421,6 +431,7 @@ const DailySchedule = ({
 													{
 														disabled: collegeActions.disabled,
 														highlight: collegeActions.own,
+														title: collegeActions.title,
 														text: (
 															<>
 																Watch
@@ -433,6 +444,7 @@ const DailySchedule = ({
 													{
 														disabled: collegeActions.disabled,
 														highlight: collegeActions.own,
+														title: collegeActions.title,
 														text: (
 															<>
 																Sim

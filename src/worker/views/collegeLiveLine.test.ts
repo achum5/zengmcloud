@@ -6,6 +6,7 @@ import { resetCache, resetG } from "../../test/helpers.ts";
 import {
 	freshSchoolSeason,
 	putSchoolSeason,
+	putTestSchools,
 } from "../../test/college/schoolSeasons.ts";
 import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
@@ -87,6 +88,7 @@ test("a played college game keeps the line quoted before its night", async () =>
 	for (const sid of [0, 1, 2, 3]) {
 		await putSchoolSeason(freshSchoolSeason(season, sid, 0, 50));
 	}
+	await putTestSchools([0, 1, 2, 3]);
 	// (Each school's preseason rating, as the season's start saves it.)
 	await savePreseasonEfficiency();
 

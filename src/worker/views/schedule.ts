@@ -54,7 +54,7 @@ import {
 	sidOfTid,
 } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
-import { collegeScheduleTonight } from "../core/collegeLevel/season.ts";
+import { collegeGidsTonight } from "../core/collegeLevel/season.ts";
 import { eventNightsToCome } from "../core/collegeLevel/postseason.ts";
 import {
 	collegeEfficiency,
@@ -1030,12 +1030,10 @@ const updateUpcoming = async ({
 		let canLiveSimFirstGame = false;
 		const upcoming0 = scheduled[0];
 		if (upcoming0) {
-			const scheduleToday = school
-				? await collegeScheduleTonight()
-				: await season.getSchedule(true);
-			canLiveSimFirstGame = scheduleToday.some(
-				(game) => game.gid === upcoming0.gid,
-			);
+			const todayGids = school
+				? await collegeGidsTonight()
+				: (await season.getSchedule(true)).map((game) => game.gid);
+			canLiveSimFirstGame = todayGids.includes(upcoming0.gid);
 		}
 
 		// (A school's opponents', by name: schools are only listed when asked

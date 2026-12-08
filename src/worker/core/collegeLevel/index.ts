@@ -1,6 +1,7 @@
 export {
 	catchUpCollegeSeason,
 	collegeDayTick,
+	collegeGidsTonight,
 	collegeLevelOn,
 	collegeOffseasonTick,
 	collegePreseason,
