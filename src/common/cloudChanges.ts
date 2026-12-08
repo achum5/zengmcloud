@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1232,
+		date: "2026-12-08",
+		text: "College tournaments (the NCAA, the NIT, conference tournaments and early-season events) now move from round to round with the same code as the pro playoffs. What you'll see: after the first round, the better seed is listed first in each game on the bracket pages, as in the pro playoffs. The Full Bracket still lays each game out the way a printed bracket does.",
+	},
+	{
 		n: 1231,
 		date: "2026-12-08",
 		text: "College games now get their schools ready the same way the pros' games get teams ready. If you coach a school, its Roster page has Play Through Injuries like a pro team's (Regular Season and Postseason) and its games follow it. Computer schools play through minor injuries in the conference tournaments, the NCAA and the NIT, as CPU teams do in the playoffs. A school with more than 15 players lets the least valuable go before its next game, and one with fewer than 13 adds walk-ons.",
