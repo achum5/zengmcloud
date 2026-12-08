@@ -348,13 +348,14 @@ export const collegeGamesTonight = async () => {
 	);
 };
 
-// ONE COLLEGE GAME OF TONIGHT'S, WATCHED LIVE OR SIMMED (a college night is
-// played all at once, its games being played on the second worker ahead of
-// it): tonight's college nights through its own are played now, the watched
-// game with every play kept and its replay saved (sim.ts), the rest as they
-// always are. The pro day is still to play, as it is after one of its own
-// games is watched; its other college nights go with it. Returns the
-// watched game's play-by-play; nothing if the game isn't tonight's.
+// ONE COLLEGE GAME OF TONIGHT'S, WATCHED LIVE OR SIMMED, AS ONE PRO GAME IS
+// (game.play with its gid): that game alone is played, the watched one with
+// every play kept and its replay saved (sim.ts). Its night's other games
+// stay on the schedule for the day, as a pro day's do, and are played with
+// the pro day (collegeDayTick) or one at a time like this. Tonight's earlier
+// nights (a pro day can carry more than one, proDays.ts) are played first,
+// days going in order. Returns the watched game's play-by-play; nothing if
+// the game isn't tonight's.
 // In a shared league (fence): claimed first, as a slice of the pro day
 // these nights go with, so no league mate's own game of theirs is played
 // twice (sync/simDayFence.ts); not granted, nothing is played.
@@ -375,9 +376,9 @@ export const playCollegeGameNight = async (
 	}
 	const proDay = (await collegeClock())?.proToday;
 	if (fence) {
-		// (Every game this plays: the nights before its own, and its own.)
+		// (Every game this plays: the nights before its own, and it.)
 		const gids = (await idb.cache.collegeSchedule())
-			.filter((other) => other.day <= game.day)
+			.filter((other) => other.day < game.day || other.gid === gid)
 			.map((other) => other.gid);
 		if (proDay === undefined || !(await fence(proDay, gids))) {
 			return undefined;
@@ -386,16 +387,16 @@ export const playCollegeGameNight = async (
 	const fenceDay = fence ? proDay : undefined;
 	const t0 = performance.now();
 	await playThrough(game.day - 1, fenceDay);
-	const night = (await idb.cache.collegeSchedule()).filter(
-		(other) => other.day === game.day,
+	const one = (await idb.cache.collegeSchedule()).find(
+		(other) => other.gid === gid,
 	);
-	if (!night.some((other) => other.gid === gid)) {
+	if (!one) {
 		return undefined;
 	}
-	const playByPlay = await playNight(night, live ? gid : undefined, fenceDay);
+	const playByPlay = await playNight([one], live ? gid : undefined, fenceDay);
 	await advancePostseason(game.day);
 	await refreshSchoolBar();
-	noteCollege(performance.now() - t0, night.length, 1);
+	noteCollege(performance.now() - t0, 1, 0);
 	return { playByPlay };
 };
 

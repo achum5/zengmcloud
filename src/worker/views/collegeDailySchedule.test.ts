@@ -794,3 +794,71 @@ test("a league mate's own college game: only it, claimed on tonight's pro day", 
 	// The rest of the night still goes with the pro day (and its claim).
 	assert.deepEqual(await collegeGidsTonight(), [gid(2)]);
 });
+
+// As a pro day after one of its games is watched: the rest of tonight's
+// games are still to play, so tonight is still today, and last night is
+// yesterday (Alex 2026-12-08: after a live game, "today" opened tomorrow).
+test("tonight after one of its games is watched: still today, yesterday is last night", async () => {
+	g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
+	g.setWithoutSavingToDB("collegeDayMaps", {
+		[SEASON]: {
+			dated: true,
+			days: Array.from({ length: 20 }, (_, i) => i + 1),
+		},
+	});
+	// Last night's game, and tonight's (night 14) watched one.
+	await idb.league.put("games", makeGame(1, 13, 0, 1, 70, 60));
+	await idb.league.put("games", makeGame(2, 14, 2, 3, 80, 61));
+	for (const [n, night, homeSid, awaySid] of [
+		[3, 14, 4, 5],
+		[4, 15, 6, 7],
+	] as const) {
+		await idb.cache.schedule.put({
+			gid: SEASON * 100000 + n,
+			day: night,
+			homeTid: schoolTid(homeSid),
+			awayTid: schoolTid(awaySid),
+			kind: "reg",
+		} as CollegeScheduleGame);
+	}
+	// The pros' day 14 still to play.
+	await idb.cache.schedule.put({
+		gid: 1,
+		day: 14,
+		date: collegeDayDate(SEASON, 14),
+		homeTid: 0,
+		awayTid: 1,
+	});
+
+	const load = (inputs: Record<string, unknown>) =>
+		collegeDailySchedule({
+			season: SEASON,
+			day: undefined,
+			cid: undefined,
+			...inputs,
+		});
+	const today = await load({ today: true });
+	assert.strictEqual(today.day, 14);
+	assert.isTrue(today.isToday);
+	const yesterday = await load({ yesterday: true });
+	assert.strictEqual(yesterday.day, 13);
+
+	// Tonight's other game played too, the pro day still to play: still
+	// today, as the top bar's date is.
+	await idb.cache.schedule.delete(SEASON * 100000 + 3);
+	await idb.league.put("games", makeGame(3, 14, 4, 5, 66, 64));
+	assert.strictEqual((await load({ today: true })).day, 14);
+	assert.strictEqual((await load({ yesterday: true })).day, 13);
+
+	// The pro day played: on to the next night.
+	await idb.cache.schedule.delete(1);
+	await idb.cache.schedule.put({
+		gid: 2,
+		day: 15,
+		date: collegeDayDate(SEASON, 15),
+		homeTid: 0,
+		awayTid: 1,
+	});
+	assert.strictEqual((await load({ today: true })).day, 15);
+	assert.strictEqual((await load({ yesterday: true })).day, 14);
+});
