@@ -5,10 +5,13 @@ import {
 	putLegacySchoolSeason,
 } from "../../test/college/schoolSeasons.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
-import { putCollegeLine } from "../../test/college/collegeLines.ts";
+import {
+	madeUpAdvanced,
+	putCollegeLine,
+} from "../../test/college/collegeLines.ts";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { PLAYER } from "../../common/constants.ts";
-import { schoolTid } from "../../common/college.ts";
+import { isCollegeEvent, schoolTid } from "../../common/college.ts";
 import {
 	COLLEGE_BOX_STATS,
 	type LegacySchoolSeason,
@@ -149,6 +152,7 @@ const addLine = async (
 	for (const key of COLLEGE_BOX_STATS) {
 		values[key] = (line[key] ?? 0) * gp;
 	}
+	Object.assign(values, madeUpAdvanced(values));
 	if (per !== undefined) {
 		values.per = per;
 	}
@@ -203,11 +207,12 @@ const awardOf = (row: any, shortName: string, cid?: number) =>
 test("awards are news, as the pros' are", async () => {
 	await addSeason();
 	await doCollegeAwards(SEASON);
+	// (BBGM's award news, awards/awardsByPlayer.ts.)
 	const events = (await idb.cache.events.getAll()).filter(
 		(e) => e.type === "award",
 	);
-	const poy = events.find((e: any) =>
-		e.text.includes("College Player of the Year"),
+	const poy = events.find((e) =>
+		e.text!.includes("won the College Player of the Year award"),
 	)!;
 	const winner = awardOf((await idb.merged.awards.getCollege(SEASON))!, "POY")
 		.winner[0];
@@ -221,10 +226,23 @@ test("awards are news, as the pros' are", async () => {
 		`A B${winner.pid}</a> (<a href="/l/0/roster/S${winner.pid % 4}_${winner.tid}/${SEASON}">S${winner.pid % 4}</a>) won the College Player of the Year award.`,
 	);
 
-	const team = events.find((e: any) =>
-		e.text.includes("First Team All-America"),
+	const team = events.find((e) =>
+		e.text!.includes("made the 1st Team All-America."),
 	)!;
-	assert.match(team.text!, /made the First Team All-America\./);
+	assert.strictEqual(team.score, 10);
+	// An all-conference team is no news, a conference's player of the year
+	// some.
+	assert.strictEqual(
+		events.find((e) => e.text!.includes("made the All-E Team."))!.score,
+		0,
+	);
+	assert.strictEqual(
+		events.find((e) => e.text!.includes("won the E Player of the Year award."))!
+			.score,
+		10,
+	);
+	// (The college side's news, not the pros'.)
+	assert.isTrue(events.every((e) => isCollegeEvent(e)));
 	// One for every award on the players' lists.
 	let numAwards = 0;
 	for (const p of await idb.cache.players.getAllWithSchools()) {
@@ -342,8 +360,9 @@ test("Edit Award Winners: players to pick from, and a new winner swapped in", as
 	);
 	// News for the new winners only.
 	const news = (await idb.cache.events.getAll()).filter(
-		(e: any) =>
-			e.type === "award" && e.text.includes("College Player of the Year"),
+		(e) =>
+			e.type === "award" &&
+			e.text!.includes("won the College Player of the Year award"),
 	);
 	assert.deepStrictEqual(
 		news.map((e) => e.pids![0]),

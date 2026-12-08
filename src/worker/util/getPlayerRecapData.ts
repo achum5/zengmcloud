@@ -1,4 +1,4 @@
-import { isCollegeTid } from "../../common/college.ts";
+import { isCollegeTid, isSchoolTid } from "../../common/college.ts";
 import { getContractSummary } from "../core/contract/index.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "./index.ts";
@@ -1122,6 +1122,10 @@ export const getPlayerRecapData = async ({
 	try {
 		const allFeats = await idb.merged.playerFeats.getAll();
 		for (const feat of allFeats as any[]) {
+			// (A college game's feat is the college side's, at a school.)
+			if (isSchoolTid(feat.tid)) {
+				continue;
+			}
 			const list = featsByPid.get(feat.pid) ?? [];
 			list.push({
 				season: feat.season,

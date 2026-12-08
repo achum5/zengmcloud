@@ -6,7 +6,7 @@ import {
 } from "../../../common/collegeTypes.ts";
 import type { CollegePlayoffSeries } from "../../../common/collegePlayoffSeries.ts";
 import type { SportsbookMarket } from "../../../common/types.ts";
-import { NATIONAL_AWARDS } from "../collegeLevel/awards.ts";
+import { NATIONAL_AWARDS } from "../collegeLevel/awardNames.ts";
 import { getSchoolSeasons } from "../collegeLevel/read.ts";
 import { COLLEGE_AWARD_KEYS, semifinalists } from "./collegeLines.ts";
 

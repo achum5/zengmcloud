@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1252,
+		date: "2026-12-08",
+		text: "College awards, statistical feats and the College Hall of Fame now run on the same code as the pros'. College awards are voted with the same formulas as pro awards (Player of the Year like MVP, All-America like All-League), feats use the pro marks scaled to a 40-minute game, and the College Hall of Fame uses the pro Hall of Fame measure on a college career, about three players a year.",
+	},
+	{
 		n: 1251,
 		date: "2026-12-08",
 		text: "College: the college side's Power Rankings (KenPom with the real-names file) is now the pros' Power Rankings page with the college numbers as extra columns, and its season menu lists college seasons. The Top 25 and the Projected Bracket read schools the same way the pro pages read teams. Tools > Speed Log is just the log now: Copy log and Clear.",

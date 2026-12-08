@@ -1,7 +1,6 @@
 import { collegeStatsRows, isCollegeTid } from "../../../common/college.ts";
 import type { Player, PlayerAward } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
-import { g } from "../../util/index.ts";
 import { SCHOOL_TOURNEY_ROUNDS } from "../../util/schoolRoundsWon.ts";
 import { collegeAwardsByPid } from "./awards.ts";
 import { getAllSchoolSeasons } from "./read.ts";
@@ -10,7 +9,7 @@ import { getAllSchoolSeasons } from "./read.ts";
 // (Hall of Fame, Player Rankings, Countries): his school rows as his stats,
 // his college seasons' ratings rows, his college awards as BBGM's players
 // carry the awards store's (collegeAwardsByPid) plus "Won Championship" for
-// a national title, the College Hall of Fame as his hof, and his last
+// a national title, the College Hall of Fame (p.collegeHof) as his hof, and his last
 // college season as the year he retired (none while he's still in school).
 export const collegeCareers = async () => {
 	const schoolSeasons = await getAllSchoolSeasons();
@@ -29,7 +28,6 @@ export const collegeCareers = async () => {
 	const awardsByPid = collegeAwardsByPid(
 		await idb.merged.awards.getAllCollege(),
 	);
-	const hof = new Set(g.get("collegeHof") ?? []);
 
 	const careerOf = (p: Player): Player => {
 		const stats = collegeStatsRows(p.stats);
@@ -55,12 +53,14 @@ export const collegeCareers = async () => {
 				? ratings
 				: p.ratings.slice(-1)) as Player["ratings"],
 			awards,
-			hof: hof.has(p.pid) ? 1 : undefined,
+			hof: p.collegeHof === 1 ? 1 : undefined,
 			// (Over once he has left school, or is in the College Hall of Fame,
 			// which takes leavers.)
 			retiredYear:
 				stats.length > 0 &&
-				(!isCollegeTid(p.tid) || p.school?.exit !== undefined || hof.has(p.pid))
+				(!isCollegeTid(p.tid) ||
+					p.school?.exit !== undefined ||
+					p.collegeHof === 1)
 					? stats.at(-1)!.season
 					: Infinity,
 			statsTids: [...new Set(stats.map((row) => row.tid))],

@@ -24,17 +24,12 @@ import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { formatEventText } from "../util/formatEventText.ts";
 import { player } from "../core/index.ts";
-import {
-	collegeFeatParts,
-	collegeFeatsOf,
-} from "../core/collegeLevel/feats.ts";
-import { logFeat } from "../core/collegeLevel/events.ts";
+import { collegeFeatLevel } from "../core/collegeLevel/feats.ts";
 import {
 	COLLEGE_HOF_AWARD,
-	collegeHofScore,
 	inductCollegeHof,
+	moveLegacyCollegeHof,
 } from "../core/collegeLevel/hallOfFame.ts";
-import { getPlayerCollegeStats } from "../core/collegeLevel/read.ts";
 import { advancedPlayerSearch } from "../api/advancedPlayerSearch.ts";
 import { processEvents } from "./news.ts";
 import teamGraphs from "./teamGraphs.ts";
@@ -260,37 +255,56 @@ const game = (...args: Parameters<typeof gameLegacy>) =>
 	proGameOfLegacy(gameLegacy(...args));
 
 test("feat news: the pros' feat story for a college feat", async () => {
-	assert.deepEqual(
-		collegeFeatParts({
-			pts: 12,
-			orb: 2,
-			drb: 8,
-			ast: 10,
-			stl: 0,
-			blk: 0,
-			tp: 0,
-		}),
-		{ points: 12, rebounds: 10, assists: 10 },
-	);
-	assert.deepEqual(
-		collegeFeatParts({
-			pts: 46,
-			orb: 0,
-			drb: 0,
-			ast: 1,
-			stl: 0,
-			blk: 0,
-			tp: 0,
-		}),
-		{ points: 46 },
-	);
-
 	for (const pid of [1, 2, 4]) {
 		await addPlayer(pid, pid === 4 ? 1 : 0);
 	}
-	for (const feat of collegeFeatsOf(game("reg"))) {
-		await logFeat(feat);
+	// A college game's lines checked by the pros' checker
+	// (player/checkStatisticalFeat.ts), as collegeLevel/sim.ts checks them.
+	const box = game("reg");
+	const results = {
+		gid: box.gid,
+		overtimes: box.overtimes,
+		team: box.teams.map((t) => ({
+			id: t.tid,
+			stat: { pts: t.pts },
+			player: t.players.map((line: any) => ({
+				id: line.pid,
+				name: line.name,
+				pos: line.pos,
+				stat: line,
+			})),
+		})),
+	};
+	const level = collegeFeatLevel(SEASON, "reg");
+	const found: number[] = [];
+	for (const t of results.team) {
+		for (const p of t.player) {
+			if (
+				await player.checkStatisticalFeat(
+					p.id,
+					t.id,
+					p as never,
+					results as never,
+					{},
+					level,
+				)
+			) {
+				found.push(p.id);
+			}
+		}
 	}
+	assert.deepEqual(found, [1, 2, 4]);
+
+	const feats = await idb.cache.playerFeats.getAll();
+	assert.deepEqual(
+		feats.map((feat) => [feat.pid, feat.tid, feat.season, feat.numPeriods]),
+		[
+			[1, schoolTid(0), SEASON, 2],
+			[2, schoolTid(0), SEASON, 2],
+			[4, schoolTid(1), SEASON, 2],
+		],
+	);
+
 	const events = await idb.cache.events.getAll();
 	assert.deepEqual(
 		events.map((event) => event.type),
@@ -301,7 +315,7 @@ test("feat news: the pros' feat story for a college feat", async () => {
 	);
 	assert.include(
 		texts[0]!,
-		'>A B1</a> had <a href="/l/0/game_log/S0_100000/2030/10000001">12 points, 10 rebounds and 10 assists</a> in an 80-75 win over the Region1 Name1.',
+		'>P1</a> had <a href="/l/0/game_log/S0_100000/2030/10000001">12 points, 10 rebounds and 10 assists</a> in an 80-75 win over the Region1 Name1.',
 	);
 	assert.match(texts[1]!, /had <a [^>]*>46 points<\/a> in an 80-75 win/);
 	assert.match(texts[2]!, /in a 75-80 loss to the Region0 Name0\.$/);
@@ -424,41 +438,64 @@ test("Advanced Player Search: college players, a school's, a range summed", asyn
 	assert.strictEqual(totals[0]!.stats.seasonEnd, SEASON);
 });
 
-test("College Hall of Fame: great careers go in when they end", async () => {
-	// A Player of the Year and All-American on the national champion.
+test("College Hall of Fame: BBGM's bar over a college career, as it ends", async () => {
+	// Four great seasons (win shares and EWA, as BBGM's measure takes them)
+	// on the national champion: (7 + 6) / 2 a season, 52 against the bar's
+	// 170 x COLLEGE_HOF_SCALE.
 	const star = await addPlayer(1, 0, SEASON - 3);
-	star.awards = [
-		{ season: SEASON, type: "College Player of the Year" },
-		{ season: SEASON, type: "First Team All-America" },
-	];
-	await addLine(1, 0, 30, { pts: 20 });
-	// A one-time Second Team All-American.
-	const good = await addPlayer(2, 2, SEASON - 3);
-	good.awards = [{ season: SEASON, type: "Second Team All-America" }];
-	await addLine(2, 2, 30, { pts: 15 });
+	for (let season = SEASON - 3; season <= SEASON; season++) {
+		await putCollegeLine({
+			pid: 1,
+			sid: 0,
+			season,
+			values: { gp: 30, gs: 30, min: 900, pts: 600, ows: 5, dws: 2, ewa: 6 },
+		});
+	}
+	// One good season.
+	const good = await addPlayer(2, 2, SEASON);
+	await putCollegeLine({
+		pid: 2,
+		sid: 2,
+		season: SEASON,
+		values: { gp: 30, gs: 30, min: 900, pts: 450, ows: 3, dws: 2, ewa: 5 },
+	});
+	assert.isTrue(player.madeHof(star, "college"));
+	assert.isFalse(player.madeHof(good, "college"));
+	// (Not the pros': no pro seasons.)
+	assert.isFalse(player.madeHof(star));
 
-	const starRows = await getPlayerCollegeStats(1);
-	// 4 + 2 + a title.
-	assert.strictEqual(await collegeHofScore(star, starRows), 7);
-	assert.strictEqual(
-		await collegeHofScore(good, await getPlayerCollegeStats(2)),
-		1,
-	);
-
-	await inductCollegeHof(SEASON, [star, good]);
-	assert.deepEqual(g.get("collegeHof"), [1]);
+	await inductCollegeHof([star, good]);
+	// (The news goes out as the pros' does, not waited on.)
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	assert.strictEqual(star.collegeHof, 1);
+	assert.isUndefined(good.collegeHof);
+	assert.isUndefined(star.hof);
 	assert.isTrue(star.awards.some((a: any) => a.type === COLLEGE_HOF_AWARD));
 	assert.isFalse(good.awards.some((a: any) => a.type === COLLEGE_HOF_AWARD));
 	const [event] = await idb.cache.events.getAll();
 	assert.strictEqual(event!.type, "hallOfFame");
+	assert.deepEqual(event!.tids, [schoolTid(0)]);
 	assert.match(
 		(await formatEventText(event!))!,
 		/was inducted into the <a href="[^"]*hall_of_fame\/college">College Hall of Fame<\/a>\.$/,
 	);
 
 	// Not twice.
-	await inductCollegeHof(SEASON, [star]);
-	assert.deepEqual(g.get("collegeHof"), [1]);
+	await inductCollegeHof([star]);
+	assert.strictEqual(
+		star.awards.filter((a: any) => a.type === COLLEGE_HOF_AWARD).length,
+		1,
+	);
+
+	// An older save's list of inductees: onto the players.
+	g.setWithoutSavingToDB("collegeHof", [2]);
+	await idb.cache.players.put(good);
+	await moveLegacyCollegeHof();
+	assert.strictEqual((await idb.cache.players.get(2))!.collegeHof, 1);
+	assert.isUndefined(g.get("collegeHof"));
+	const back = (await idb.cache.players.get(2))!;
+	delete back.collegeHof;
+	await idb.cache.players.put(back);
 
 	await idb.cache.players.put(star);
 	// (His Player of the Year in the awards store, as doCollegeAwards saves

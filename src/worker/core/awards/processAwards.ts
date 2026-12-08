@@ -29,13 +29,18 @@ import {
 	getPlayers,
 } from "./getPlayers.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
-import helpers from "../../util/helpers.ts";
 import { defaultGameAttributes } from "../../../common/defaultGameAttributes.ts";
 import g from "../../util/g.ts";
 import { idb } from "../../db/index.ts";
 import { TEAM_AWARD_INFO } from "../../../common/constants.ts";
 import { hashPlayoffSeries } from "./hashPlayoffSeries.ts";
 import { awardCandidateStats } from "./getAwardCandidates.ts";
+import {
+	type AwardsLevel,
+	levelConfs,
+	levelNumGames,
+	levelQuarterLengthFactor,
+} from "./level.ts";
 
 const ROUGH_MPG_NEEDED_FOR_MIP = bySport({
 	baseball: undefined,
@@ -45,8 +50,8 @@ const ROUGH_MPG_NEEDED_FOR_MIP = bySport({
 });
 const GP_FRACTION_NEEDED_FOR_MIP = 0.5; // Only used if ROUGH_MPG_NEEDED_FOR_MIP is undefined
 
-const getMipFactor = (season: number) =>
-	g.get("numGames", season) * helpers.quarterLengthFactor();
+const getMipFactor = (season: number, level: AwardsLevel) =>
+	levelNumGames(level, season) * levelQuarterLengthFactor(level);
 
 // Enough prior seasons that "he used to be this guy" means something
 const MIN_SEASONS_FOR_BOUNCE_BACK = 3;
@@ -67,6 +72,7 @@ const filterPlayersForAward = (
 	award: GameAttributesLeague["awards"][number],
 	season: number,
 	teamInfos: Record<number, { gp: number }>,
+	level: AwardsLevel,
 ) => {
 	let filteredPlayers = players;
 	if (award.bench) {
@@ -202,13 +208,13 @@ const filterPlayersForAward = (
 				const gp = teamInfos[tid]?.gp ?? 0;
 
 				if (ROUGH_MPG_NEEDED_FOR_MIP !== undefined) {
-					const mipFactor = getMipFactor(season);
+					const mipFactor = getMipFactor(season, level);
 					if (
 						(p.currentStats[statRange] &&
 							p.currentStats[statRange].min * p.currentStats[statRange].gp <
 								ROUGH_MPG_NEEDED_FOR_MIP *
 									gp *
-									helpers.quarterLengthFactor()) ||
+									levelQuarterLengthFactor(level)) ||
 						oldStats.min * oldStats.gp <
 							0.5 * ROUGH_MPG_NEEDED_FOR_MIP * mipFactor
 					) {
@@ -401,6 +407,7 @@ export const processAwards = async ({
 	statOverridesByMatchup,
 	transformPlayers,
 	liveShown,
+	level = "pro",
 }: {
 	awards: GameAttributesLeague["awards"];
 	extraStatRanges: (
@@ -420,6 +427,8 @@ export const processAwards = async ({
 	) => void;
 	// Pages only: games still being played live left out (liveGameShown.ts).
 	liveShown?: LiveShown;
+	// The college level's awards, over the schools (level.ts).
+	level?: AwardsLevel;
 }) => {
 	const formulaEvaluators = new FormulaEvaluators(awards, extraStats);
 
@@ -434,6 +443,7 @@ export const processAwards = async ({
 		statOverridesByMatchup,
 		formulaEvaluators.variables,
 		liveShown,
+		level,
 	);
 	if (transformPlayers) {
 		transformPlayers(players, teamInfos);
@@ -465,7 +475,7 @@ export const processAwards = async ({
 						statRange === "regularSeason" || statRange === "combined";
 					const minCutoff =
 						ROUGH_MPG_NEEDED_FOR_MIP !== undefined && careAboutMinCutoff
-							? ROUGH_MPG_NEEDED_FOR_MIP * getMipFactor(season)
+							? ROUGH_MPG_NEEDED_FOR_MIP * getMipFactor(season, level)
 							: undefined;
 					const oldSeasonScores = p.stats
 						.filter((ps) => {
@@ -542,6 +552,7 @@ export const processAwards = async ({
 					baseAward,
 					season,
 					teamInfos,
+					level,
 				);
 
 				// Handle conf/div/series awards - make copies for each one
@@ -583,7 +594,7 @@ export const processAwards = async ({
 						];
 					}
 				} else if (baseAward.group === "conf") {
-					const confs = g.get("confs", season);
+					const confs = levelConfs(level, season);
 					expandedAwards = confs.map((conf) => {
 						return {
 							...baseAward,

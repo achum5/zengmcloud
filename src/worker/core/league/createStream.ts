@@ -2,6 +2,7 @@ import { moveLegacySchoolHeadToHeads } from "../collegeLevel/headToHead.ts";
 import { moveLegacyCollegeTournaments } from "../collegeLevel/playoffSeries.ts";
 import { placeCollegePlayers } from "../collegeLevel/players.ts";
 import { moveLegacySchoolLineups } from "../collegeLevel/lineup.ts";
+import { moveLegacyCollegeHof } from "../collegeLevel/hallOfFame.ts";
 import {
 	addLegacyCollegeRows,
 	isLegacyCollegeStatsRow,
@@ -361,7 +362,6 @@ export const shouldCatchUpFacesOnCreate = ({
 const PRIMARY_KEYS_TO_DELETE: Record<string, string> = {
 	messages: "mid",
 	playerFeats: "fid",
-	collegeFeats: "fid",
 	scheduledEvents: "id",
 	teamSeasons: "rid",
 	teamStats: "rid",
@@ -543,6 +543,10 @@ const LEGACY_COLLEGE_SCHEDULE = "collegeSchedule" as LeagueDBStoreNames;
 // common/college.ts), but can be in old league files
 const LEGACY_COLLEGE_AWARDS = "collegeAwards" as LeagueDBStoreNames;
 
+// Not a store anymore (college feats are rows of playerFeats, with their
+// schools' tids), but can be in old league files
+const LEGACY_COLLEGE_FEATS = "collegeFeats" as LeagueDBStoreNames;
+
 // Not a store anymore, but can be in old league files
 const LEGACY_RELEASED_PLAYERS = "releasedPlayers" as LeagueDBStoreNames;
 
@@ -550,8 +554,9 @@ const LEGACY_RELEASED_PLAYERS = "releasedPlayers" as LeagueDBStoreNames;
 // collegeGames): rows of games, kept with the box scores; its college
 // schedule from before it was in the schedule store (collegeSchedule): rows
 // of schedule; its college awards from before they were in the awards store
-// (collegeAwards): rows of awards. Any other row as it is; undefined to skip
-// it.
+// (collegeAwards): rows of awards; its college feats from before they were in
+// the playerFeats store (collegeFeats, the same shape): rows of playerFeats.
+// Any other row as it is; undefined to skip it.
 export const legacyCollegeGameRow = (
 	key: LeagueDBStoreNames,
 	value: any,
@@ -568,6 +573,12 @@ export const legacyCollegeGameRow = (
 			return undefined;
 		}
 		return { key: "awards", value: rowOfCollegeAwards(value) };
+	}
+	if (key === LEGACY_COLLEGE_FEATS) {
+		if (!keptKeys.has(key) || !keptKeys.has("playerFeats")) {
+			return undefined;
+		}
+		return { key: "playerFeats", value };
 	}
 	if (key !== LEGACY_COLLEGE_GAMES) {
 		return { key, value };
@@ -2276,6 +2287,9 @@ const afterDBStream = async ({
 		// Coaches' lineups kept on the school (files before version 101): on
 		// the players.
 		await moveLegacySchoolLineups();
+		// The College Hall of Fame kept as a list of pids (files before
+		// version 106): flags on the players.
+		await moveLegacyCollegeHof();
 	}
 
 	await finalizeActivePlayers({

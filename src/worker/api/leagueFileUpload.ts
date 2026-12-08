@@ -18,10 +18,11 @@ import {
 
 // releasedPlayers is only in old league files, from before p.contracts;
 // collegeGames, collegeStats, schoolSeasons, collegeSchedule,
-// collegeAwards and schools only in ones from before college games, stat
-// lines, schools' seasons, the college schedule, college awards and schools
-// were saved in the games store, p.stats, teamSeasons/teamStats, the
-// schedule store, the awards store and the teams store.
+// collegeAwards, collegeFeats and schools only in ones from before college
+// games, stat lines, schools' seasons, the college schedule, college awards,
+// college feats and schools were saved in the games store, p.stats,
+// teamSeasons/teamStats, the schedule store, the awards store, the
+// playerFeats store and the teams store.
 type LeagueFileKey =
 	| LeagueDBStoreNames
 	| CumulativeObjects
@@ -31,6 +32,7 @@ type LeagueFileKey =
 	| "schoolSeasons"
 	| "collegeSchedule"
 	| "collegeAwards"
+	| "collegeFeats"
 	| "schools";
 
 export const parseJSON = () => {

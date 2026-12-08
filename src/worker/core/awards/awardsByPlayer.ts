@@ -7,6 +7,7 @@ import type {
 	DistributiveOmit,
 	PlayerAward,
 	PlayerAwardBuiltIn,
+	PlayerAwardSimple,
 	PlayerStatType,
 } from "../../../common/types.ts";
 import addAward from "../player/addAward.ts";
@@ -24,6 +25,7 @@ import { groupByUnique } from "../../../common/utils.ts";
 import type { processAwards } from "./processAwards.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { leagueWordInProse } from "../../../common/leagueWord.ts";
+import { isSchoolTid, sidOfTid } from "../../../common/college.ts";
 
 type AwardByPlayer = {
 	pid: number;
@@ -32,25 +34,36 @@ type AwardByPlayer = {
 	award: DistributiveOmit<PlayerAward, "season">;
 };
 
+// A team's abbrev (a school's, at the college level).
+const abbrevOf = (tid: number) =>
+	isSchoolTid(tid)
+		? g.get("schoolInfoCache")?.[sidOfTid(tid)]?.abbrev
+		: g.get("teamInfoCache")[tid]?.abbrev;
+
 const logEventAwardsByPlayer = ({
 	p,
 	conditions,
 	season,
 	allStarGID,
+	madeTeam = false,
+	scoreOverride,
 }: {
 	p: AwardByPlayer;
 	conditions: Conditions;
 	season: number;
 	allStarGID?: number;
+	// A team award kept under its own name (a league's playerAward).
+	madeTeam?: boolean;
+	scoreOverride?: number;
 }) => {
 	// None of this stuff needs to block, it's just notifications
 	let text = `<a href="${helpers.leagueUrl(["player", p.pid])}">${
 		p.name
 	}</a> (<a href="${helpers.leagueUrl([
 		"roster",
-		`${g.get("teamInfoCache")[p.tid]?.abbrev}_${p.tid}`,
+		`${abbrevOf(p.tid)}_${p.tid}`,
 		g.get("season"),
-	])}">${g.get("teamInfoCache")[p.tid]?.abbrev}</a>) `;
+	])}">${abbrevOf(p.tid)}</a>) `;
 
 	let score;
 	if (p.award.type?.includes("Leader")) {
@@ -76,9 +89,13 @@ const logEventAwardsByPlayer = ({
 	} else if (p.award.type === "Three-Point Contest Winner") {
 		text += "won the three-point contest.";
 		score = 10;
-	} else if (p.award.type === undefined && p.award.numTeams !== undefined) {
+	} else if (
+		(p.award.type === undefined && p.award.numTeams !== undefined) ||
+		madeTeam
+	) {
 		// Team awards - arguably should have formatAwardNamePrefix here too, idk
-		const groupPrefix = getGroupPrefix(p.award, season);
+		const groupPrefix =
+			p.award.type === undefined ? getGroupPrefix(p.award, season) : undefined;
 		text += `made the ${formatPlayerAwardName(p.award, { groupPrefix })}.`;
 		score = 10;
 	} else {
@@ -90,6 +107,10 @@ const logEventAwardsByPlayer = ({
 			text += `won the ${formatPlayerAwardName(p.award, { groupPrefix })} award.`;
 			score = 20;
 		}
+	}
+
+	if (score !== undefined && scoreOverride !== undefined) {
+		score = scoreOverride;
 	}
 
 	if (score !== undefined) {
@@ -107,11 +128,20 @@ const logEventAwardsByPlayer = ({
 	}
 };
 
+// How a league's players' own lists keep an award they won, where it isn't
+// as the awards store has it (the college level's, under names no pro award
+// has: collegeLevel/awards.ts), with its news value; undefined for one not
+// kept (a runner-up).
+export type PlayerAwardAs = (
+	award: AwardByPlayer["award"],
+) => { award: Omit<PlayerAwardSimple, "season">; score: number } | undefined;
+
 export const updatePlayerAwards = async ({
 	awardsToDelete,
 	awardsToSave,
 	logEventInfo,
 	season,
+	playerAwardAs,
 }: {
 	awardsToDelete: Pick<AwardByPlayer, "pid" | "award">[];
 	awardsToSave: AwardByPlayer[];
@@ -120,7 +150,30 @@ export const updatePlayerAwards = async ({
 		allStarGID?: number;
 	};
 	season: number;
+	playerAwardAs?: PlayerAwardAs;
 }) => {
+	if (playerAwardAs) {
+		// Each as the players' lists keep it (a runner-up not at all).
+		const as = <T extends Pick<AwardByPlayer, "award">>(rows: T[]) =>
+			rows.flatMap((row) => {
+				const kept = playerAwardAs(row.award);
+				return kept
+					? [
+							{
+								...row,
+								award: kept.award,
+								madeTeam:
+									row.award.type === undefined &&
+									row.award.numTeams !== undefined,
+								scoreOverride: kept.score,
+							},
+						]
+					: [];
+			});
+		awardsToDelete = as(awardsToDelete);
+		awardsToSave = as(awardsToSave);
+	}
+
 	const toDeleteByPid = Map.groupBy(awardsToDelete, (award) => award.pid);
 	const toSaveByPid = Map.groupBy(awardsToSave, (award) => award.pid);
 	const allPids = new Set([...toDeleteByPid.keys(), ...toSaveByPid.keys()]);
@@ -187,9 +240,15 @@ export const updatePlayerAwards = async ({
 						season,
 					});
 					if (logEventInfo) {
+						const { madeTeam, scoreOverride } = row as {
+							madeTeam?: boolean;
+							scoreOverride?: number;
+						};
 						logEventAwardsByPlayer({
 							p: row,
 							season,
+							madeTeam,
+							scoreOverride,
 							...logEventInfo,
 						});
 					}

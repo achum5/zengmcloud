@@ -433,10 +433,7 @@ import {
 } from "../../common/playerAppearance.ts";
 import undoLog from "./undoLog.ts";
 import revertTransaction from "../core/player/revertTransaction.ts";
-import {
-	getAwardsByPlayer,
-	updatePlayerAwards,
-} from "../core/awards/awardsByPlayer.ts";
+import { updatePlayerAwards } from "../core/awards/awardsByPlayer.ts";
 import { registerGlobal } from "../../common/registerGlobal.ts";
 import { getTeamInfoCache } from "../core/team/getTeamInfoCache.ts";
 import { getPlayerCards } from "../util/tradingCards.ts";
@@ -479,6 +476,7 @@ import {
 import type { SchoolRecruitAction } from "../core/collegeLevel/recruiting.ts";
 import { collegeBoardAction } from "../core/collegeLevel/actions.ts";
 import { updateCollegeAwards } from "../core/collegeLevel/awards.ts";
+import { updateAwards as updateAwardsCore } from "../core/awards/updateAwards.ts";
 import {
 	forgetSchoolAhead,
 	lineupChanged,
@@ -7585,47 +7583,27 @@ const updateConfsDivs = async ({
 };
 
 const updateAwards = async (
-	newAwards: Pick<Awards, "awards" | "season">,
+	{
+		college = false,
+		...newAwards
+	}: Pick<Awards, "awards" | "season"> & {
+		// The college level's season (collegeLevel/awards.ts).
+		college?: boolean;
+	},
 	conditions: Conditions,
 ): Promise<any> => {
-	const oldAwards = await idb.merged.awards.get(newAwards.season);
-
-	if (!oldAwards) {
-		throw new Error("oldAwards not found");
+	if (college) {
+		await updateCollegeAwards(newAwards.season, newAwards.awards, conditions);
+	} else {
+		await updateAwardsCore(newAwards, conditions);
 	}
-
-	const playersAll = await idb.merged.players.getAll({
-		activeSeason: newAwards.season,
-	});
-	const players = await player.formatAll(playersAll, {
-		attrs: ["name", "pid"],
-	});
-
-	const awardsToDelete = getAwardsByPlayer(oldAwards.awards, players);
-	const awardsToSave = getAwardsByPlayer(newAwards.awards, players);
-
-	await idb.cache.awards.put({
-		...oldAwards,
-		...newAwards,
-	});
-
-	await updatePlayerAwards({
-		awardsToDelete,
-		awardsToSave,
-		logEventInfo: {
-			conditions,
-		},
-		season: newAwards.season,
-	});
 };
 
-// The college level's (Edit Award Winners, collegeLevel/awards.ts).
-const updateCollegeAwardsApi = async ({
-	awards,
-	season,
-}: Pick<Awards, "awards" | "season">) => {
-	await updateCollegeAwards(season, awards);
-};
+// (An older version's name for the college level's.)
+const updateCollegeAwardsApi = (
+	newAwards: Pick<Awards, "awards" | "season">,
+	conditions: Conditions,
+) => updateAwards({ ...newAwards, college: true }, conditions);
 
 const upgrade65Estimate = async () => {
 	// cursor is null if there are no saved box scores. Using IDBObjectStore.count() is slower if there are a lot of games

@@ -259,11 +259,18 @@ const renameLegacyCollegeGames = (changes: SyncChange[]) =>
 // to one can't be laid over this build's rows (they're keyed differently and
 // split in two), so it's dropped: the college level is hidden, and this
 // build keeps its own schools' rows.
+// Its college feats (its collegeFeats store, before version 106) the same
+// way: this build's are rows of playerFeats, keyed apart from them.
 const LEGACY_SCHOOL_SEASONS = "schoolSeasons";
+const LEGACY_COLLEGE_FEATS = "collegeFeats";
+const DROPPED_LEGACY_STORES = new Set([
+	LEGACY_SCHOOL_SEASONS,
+	LEGACY_COLLEGE_FEATS,
+]);
 const dropLegacySchoolSeasons = (changes: SyncChange[]) =>
-	changes.some((change) => (change.store as string) === LEGACY_SCHOOL_SEASONS)
+	changes.some((change) => DROPPED_LEGACY_STORES.has(change.store as string))
 		? changes.filter(
-				(change) => (change.store as string) !== LEGACY_SCHOOL_SEASONS,
+				(change) => !DROPPED_LEGACY_STORES.has(change.store as string),
 			)
 		: changes;
 
@@ -410,6 +417,45 @@ export const upgradeLegacySnapshotStores = (
 		(stores.awards ??= []).push(
 			...collegeAwards.map((row) => rowOfCollegeAwards(row as any)),
 		);
+	}
+
+	// College feats an older build kept in a store of their own (before
+	// version 106): rows of playerFeats, numbered after its own, as the
+	// database upgrade numbers them.
+	const collegeFeats = stores[LEGACY_COLLEGE_FEATS];
+	delete stores[LEGACY_COLLEGE_FEATS];
+	if (Array.isArray(collegeFeats) && collegeFeats.length > 0) {
+		const playerFeats = (stores.playerFeats ??= []) as any[];
+		let fid = 0;
+		for (const feat of playerFeats) {
+			if (typeof feat?.fid === "number" && feat.fid > fid) {
+				fid = feat.fid;
+			}
+		}
+		for (const feat of collegeFeats as any[]) {
+			fid += 1;
+			playerFeats.push({ ...feat, fid });
+		}
+	}
+
+	// The College Hall of Fame an older build kept as a list of pids (the
+	// collegeHof game attribute, before version 106): flags on the players.
+	if (Array.isArray(stores.gameAttributes)) {
+		const rows = stores.gameAttributes as any[];
+		const i = rows.findIndex((row) => row?.key === "collegeHof");
+		if (i >= 0) {
+			const pids = new Set(
+				(gameAttributesArrayToObject([rows[i]]).collegeHof as
+					| number[]
+					| undefined) ?? [],
+			);
+			rows.splice(i, 1);
+			for (const p of (stores.players ?? []) as any[]) {
+				if (pids.has(p?.pid)) {
+					p.collegeHof = 1;
+				}
+			}
+		}
 	}
 
 	const schoolSeasons = stores[LEGACY_SCHOOL_SEASONS];

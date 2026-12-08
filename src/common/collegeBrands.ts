@@ -119,7 +119,7 @@ export const collegeAwardBrandName = (
 };
 
 // A college award on a player's own list (collegeLevel/awards.ts
-// playerAwardTypes, hallOfFame.ts) as it's shown: the national ones by the
+// collegePlayerAwardAs, hallOfFame.ts) as it's shown: the national ones by the
 // file's names. The list keeps the game's names (common/college.ts
 // collegeAwardShort reads them).
 const PLAYER_AWARD_KEYS: Record<string, CollegeBrandKey> = {

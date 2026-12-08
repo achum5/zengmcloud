@@ -69,7 +69,7 @@ import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
 import { migrate78 } from "./migrations/78/migrate.ts";
 import { migrate80 } from "./migrations/80/migrate.ts";
 import { migrate81 } from "./migrations/81/migrate.ts";
-import { collegeFeatsOf } from "../core/collegeLevel/feats.ts";
+import { featsOfCollegeBoxScore } from "../core/collegeLevel/feats.ts";
 import {
 	collegeScheduleOfLegacy,
 	isLegacyCollegeGame,
@@ -177,12 +177,6 @@ export interface LeagueDB extends DBSchema {
 		key: number;
 		value: RecapReelRow;
 	};
-	// College statistical feats (collegeLevel/feats.ts), like playerFeats.
-	collegeFeats: {
-		key: number;
-		value: PlayerFeat;
-		autoIncrementKeyPath: "fid";
-	};
 	// Transparent results of multiplayer free-agency board days (keyed by
 	// `${season}-${daysLeft}`). Synced like any other store.
 	faDayResults: {
@@ -239,6 +233,8 @@ export interface LeagueDB extends DBSchema {
 		indexes: {
 			"draft.year, retiredYear": [number, number];
 			hof: 1;
+			// In the College Hall of Fame (collegeLevel/hallOfFame.ts).
+			collegeHof: 1;
 			// College players who retired without reaching the pros: the
 			// season each dies (collegeLevel/deaths.ts). Only they have it.
 			"school.deathYear": number;
@@ -748,6 +744,7 @@ const create = (db: IDBPDatabase<LeagueDB>) => {
 	});
 	playerStore.createIndex("tid", "tid");
 	playerStore.createIndex("hof", "hof");
+	playerStore.createIndex("collegeHof", "collegeHof");
 	playerStore.createIndex("noteBool", "noteBool");
 	playerStore.createIndex("srID", "srID");
 	playerStore.createIndex("watch", "watch");
@@ -805,8 +802,6 @@ const create = (db: IDBPDatabase<LeagueDB>) => {
 	db.createObjectStore("recapReels", {
 		keyPath: "gid",
 	});
-
-	createCollegeStores(db);
 };
 
 // A school's games (its schedule page): the ones it won and the ones it
@@ -847,22 +842,14 @@ const createCollegeNoteIndexes = (
 	collegeGames.createIndex("noteBool", "noteBool");
 };
 
-// College statistical feats.
-const createCollegeFeatsStore = (db: IDBPDatabase<LeagueDB>) => {
-	db.createObjectStore("collegeFeats", {
-		keyPath: "fid",
-		autoIncrement: true,
-	});
-};
+// (The college level has no stores of its own: college games are in the
+// games store, version 93; schools' seasons in teamSeasons and teamStats,
+// version 94; the college schedule in the schedule store, version 95;
+// college awards in the awards store, version 96; schools in the teams
+// store, version 102; college feats in playerFeats, version 106.)
 
-// The college level's stores (collegeLevel/).
-const createCollegeStores = (db: IDBPDatabase<LeagueDB>) => {
-	// (College games are in the games store, version 93; schools' seasons in
-	// teamSeasons and teamStats, version 94; the college schedule in the
-	// schedule store, version 95; college awards in the awards store,
-	// version 96; schools in the teams store, version 102.)
-	createCollegeFeatsStore(db);
-};
+// College feats' own store, versions 83-103 (now rows of playerFeats).
+export const LEGACY_COLLEGE_FEATS = "collegeFeats";
 
 // The schools' own store of versions 83-101 (keyed by sid; now rows of the
 // teams store, common/collegeSchoolRow.ts).
@@ -2051,10 +2038,6 @@ const migrate = async ({
 		});
 	}
 
-	if (oldVersion < 83) {
-		createCollegeStores(db);
-	}
-
 	// Version 84's college alumni store, gone again (Alex kept college
 	// players as full players) for the index of their death years.
 	if (oldVersion < 85) {
@@ -2085,14 +2068,14 @@ const migrate = async ({
 	// (Version 88 made the collegeAwards store: since version 96 college
 	// awards are in the awards store, so nothing to make.)
 
-	// College feats, from the box scores still kept.
+	// College feats, from the box scores still kept (into playerFeats, where
+	// they're kept since version 106).
 	if (oldVersion < 89 && oldVersion >= 83) {
-		createCollegeFeatsStore(db);
-		const featsStore = transaction.objectStore("collegeFeats");
+		const featsStore = transaction.objectStore("playerFeats");
 		const counter = loadLogCounter("v89 college feats from box scores");
 		for await (const { value: game } of legacyCollegeGamesStore(transaction)) {
 			counter.add();
-			for (const feat of collegeFeatsOf(
+			for (const feat of featsOfCollegeBoxScore(
 				isLegacyCollegeGame(game)
 					? proGameOfLegacy(game)
 					: (game as CollegeGame),
@@ -2486,6 +2469,62 @@ const migrate = async ({
 			cursor = await cursor.continue();
 		}
 		loadLog(`v105 college events onto BBGM types: ${upgraded}`);
+	}
+
+	// College feats are rows of playerFeats since version 106, found and
+	// kept by the pros' code (player/checkStatisticalFeat.ts): the old
+	// store's rows move there after the pros' (keys in order after the
+	// highest, the same on every device of a shared league), and it goes.
+	if (
+		oldVersion < 106 &&
+		db.objectStoreNames.contains(LEGACY_COLLEGE_FEATS as any) &&
+		db.objectStoreNames.contains("playerFeats")
+	) {
+		const featsStore = transaction.objectStore("playerFeats");
+		const oldStore = transaction.objectStore(LEGACY_COLLEGE_FEATS as any);
+		const lastKey = (await featsStore.openKeyCursor(null, "prev"))?.key as
+			| number
+			| undefined;
+		let fid = (lastKey ?? 0) + 1;
+		let moved = 0;
+		for (const feat of (await oldStore.getAll()) as PlayerFeat[]) {
+			await featsStore.put({ ...feat, fid });
+			fid += 1;
+			moved += 1;
+		}
+		db.deleteObjectStore(LEGACY_COLLEGE_FEATS as any);
+		loadLog(`v106 college feats into playerFeats: ${moved}`);
+	}
+
+	// The College Hall of Fame is a flag on its players since version 106
+	// (p.collegeHof, as p.hof is the pros'), not a list of pids in the game
+	// attributes.
+	if (
+		oldVersion < 106 &&
+		db.objectStoreNames.contains("players") &&
+		db.objectStoreNames.contains("gameAttributes")
+	) {
+		const playerStore = transaction.objectStore("players");
+		if (!playerStore.indexNames.contains("collegeHof")) {
+			playerStore.createIndex("collegeHof", "collegeHof");
+		}
+		const attrs = transaction.objectStore("gameAttributes");
+		const pids = (await attrs.get("collegeHof" as any))?.value as
+			| number[]
+			| undefined;
+		let inducted = 0;
+		for (const pid of pids ?? []) {
+			const p = await playerStore.get(pid);
+			if (p && p.collegeHof !== 1) {
+				p.collegeHof = 1;
+				await playerStore.put(p);
+				inducted += 1;
+			}
+		}
+		if (pids !== undefined) {
+			await attrs.delete("collegeHof" as any);
+		}
+		loadLog(`v106 College Hall of Fame onto players: ${inducted}`);
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

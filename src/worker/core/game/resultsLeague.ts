@@ -2,6 +2,7 @@ import { PHASE } from "../../../common/constants.ts";
 import type { Game, GameResults, TeamSeason } from "../../../common/types.ts";
 import { g } from "../../util/index.ts";
 import { finances } from "../index.ts";
+import type { FeatLevel } from "../player/checkStatisticalFeat.ts";
 
 // WHOSE GAMES THESE ARE. BBGM's writers (writePlayerStats, writeTeamStats,
 // writeGameStats) save a day's results as cbSaveResults (play.ts) hands them
@@ -35,6 +36,11 @@ export type ResultsLeague = {
 
 	// Statistical feats (player.checkStatisticalFeat).
 	feats: boolean;
+
+	// A game's league for its feats: its season, whether it's a postseason
+	// game, its game length and teams' names, how its news is told
+	// (checkStatisticalFeat.ts FeatLevel). (Pro: the pros', from g.)
+	featLevel?: (result: GameResults) => FeatLevel;
 
 	// Its games' stats count toward a player's value (player/value.ts).
 	// (College: no, value reads pro rows only, so a college game changes a
