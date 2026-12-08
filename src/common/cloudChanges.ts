@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1236,
+		date: "2026-12-08",
+		text: "College games are now played by the same day loop as pro games: each day's college games are played as part of that day, before it ends. With the Real Calendar on, news from a college game is dated to the night it was played. In shared leagues, a college game a league mate already played on their own device is never played a second time.",
+	},
+	{
 		n: 1235,
 		date: "2026-12-08",
 		text: "College games are now saved by the same code that saves pro games. A college player's injuries show in the Injuries table on his player page, a long one can cost him some speed, jumping and endurance like a pro's, and with Stop On Injury on, a long injury at your school stops the sim. College injuries still stay out of the news.",
