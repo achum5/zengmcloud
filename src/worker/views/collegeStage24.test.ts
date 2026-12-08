@@ -294,7 +294,7 @@ test("feat news: the pros' feat story for a college feat", async () => {
 	const events = await idb.cache.events.getAll();
 	assert.deepEqual(
 		events.map((event) => event.type),
-		["collegeFeat", "collegeFeat", "collegeFeat"],
+		["playerFeat", "playerFeat", "playerFeat"],
 	);
 	const texts = await Promise.all(
 		events.map((event) => formatEventText(event)),
@@ -450,7 +450,7 @@ test("College Hall of Fame: great careers go in when they end", async () => {
 	assert.isTrue(star.awards.some((a: any) => a.type === COLLEGE_HOF_AWARD));
 	assert.isFalse(good.awards.some((a: any) => a.type === COLLEGE_HOF_AWARD));
 	const [event] = await idb.cache.events.getAll();
-	assert.strictEqual(event!.type, "collegeHallOfFame");
+	assert.strictEqual(event!.type, "hallOfFame");
 	assert.match(
 		(await formatEventText(event!))!,
 		/was inducted into the <a href="[^"]*hall_of_fame\/college">College Hall of Fame<\/a>\.$/,

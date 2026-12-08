@@ -74,7 +74,6 @@ const NEUTRAL_PAGES = new Set([
 	"keyboardShortcuts",
 	"message",
 	"multiplayerSync",
-	"notes",
 	"settings",
 ]);
 
@@ -639,6 +638,15 @@ export const LevelSwitch = () => {
 				toCollege
 					? ["head2head_all", "all", "combined", "college"]
 					: ["head2head_all"],
+			);
+		}
+		// Notes: the same kind of notes on the other side (no draft picks on
+		// the college side).
+		if (idLoaded === "notes" && typeof data.type === "string") {
+			const type =
+				toCollege && data.type === "draftPick" ? "player" : data.type;
+			frivolityUrl = helpers.leagueUrl(
+				toCollege ? ["notes", type, "college"] : ["notes", type],
 			);
 		}
 		if (frivolityUrl) {

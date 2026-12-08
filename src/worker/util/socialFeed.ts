@@ -1,3 +1,4 @@
+import { isCollegeEvent } from "../../common/college.ts";
 // THE FEED, ASSEMBLED.
 //
 // Everything above this file is pure and knows nothing about a database. This
@@ -371,8 +372,9 @@ export const getFeedSnapshot = async (
 	);
 
 	// ---- League news, placed on days by the box scores.
+	// (The pro league's: not the college level's news.)
 	const feedable = rows
-		.filter((row) => isFeedableLeagueEvent(row.type))
+		.filter((row) => isFeedableLeagueEvent(row.type) && !isCollegeEvent(row))
 		.sort((a, b) => a.eid - b.eid);
 	const placement = placeLeagueEvents({
 		events: feedable.map((row) => ({

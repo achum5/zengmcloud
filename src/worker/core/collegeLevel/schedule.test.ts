@@ -1,7 +1,8 @@
 import { assert, test } from "vitest";
 import { sidOfTid } from "../../../common/college.ts";
 import { BUILT_IN_ABBREVS } from "../../../common/collegeLogo.ts";
-import { resetG } from "../../../test/helpers.ts";
+import { saveCollegeSchedule } from "../../../test/college/schedule.ts";
+import { resetCache, resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
 import { collegeCalendar, collegeWeekday } from "./calendar.ts";
 import { makeEvents } from "./postseason.ts";
@@ -9,7 +10,6 @@ import { collegeRivalries, rivalriesFromFile } from "./rivalries.ts";
 import {
 	collegeShowcases,
 	confLastRegularDay,
-	makeCollegeSchedule,
 	NUM_GAMES,
 	showcaseGames,
 	showcaseOf,
@@ -21,14 +21,16 @@ import { makeSchools } from "./setup.ts";
 // A whole season's schedule against the real D1 calendar (the audit in
 // /mnt/project-files/college/calendar/ runs the same checks on simmed
 // seasons).
-test("a season like real Division I's", () => {
+test("a season like real Division I's", async () => {
 	resetG();
 	const { confs, schools } = makeSchools();
 	g.setWithoutSavingToDB("collegeConfs", confs);
 	for (const season of [2027, 2031]) {
+		g.setWithoutSavingToDB("season", season);
+		await resetCache();
 		const cal = collegeCalendar(season);
 		const { eventDays } = makeEvents(schools, season);
-		const schedule = makeCollegeSchedule(schools, season * 100000, eventDays);
+		const schedule = await saveCollegeSchedule(schools, { eventDays });
 		const cidOf = new Map(schools.map((s) => [s.sid, s.cid]));
 		const ivy = COLLEGE_CONFERENCES.findIndex((c) => c.key === "IVY");
 		const days = new Map<number, number[]>();
@@ -124,16 +126,16 @@ test("rivalries from a School Info file, by built-in abbreviation", () => {
 // first four weeks). Every
 // school's games, its early-season event nights counted, from opening night
 // to its first league game, over a few seasons (the weekdays move about).
-test("no long stretches without a game before league play", () => {
+test("no long stretches without a game before league play", async () => {
 	resetG();
 	const { confs, schools } = makeSchools();
 	g.setWithoutSavingToDB("collegeConfs", confs);
 	for (const season of [2026, 2028, 2029]) {
+		g.setWithoutSavingToDB("season", season);
+		await resetCache();
 		const cal = collegeCalendar(season);
 		const { eventDays } = makeEvents(schools, season);
-		const schedule = makeCollegeSchedule(schools, season * 100000, eventDays, {
-			season,
-		});
+		const schedule = await saveCollegeSchedule(schools, { eventDays });
 		const days = new Map<number, number[]>();
 		const firstConf = new Map<number, number>();
 		for (const game of schedule) {
@@ -172,19 +174,19 @@ test("no long stretches without a game before league play", () => {
 // Kentucky". Real power schools play through the exams (2025-26: 4 or 5
 // games Dec 1-21, then about one in Christmas week), and the same big
 // programs meet every year in showcases on a neutral floor.
-test("December like real power schools', and the showcases", () => {
+test("December like real power schools', and the showcases", async () => {
 	resetG();
 	const { confs, schools } = makeSchools();
 	g.setWithoutSavingToDB("collegeConfs", confs);
 	const tierOf = new Map(confs.map((c) => [c.cid, c.tier]));
 	const power = schools.filter((s) => tierOf.get(s.cid) === 1);
 	for (const season of [2026, 2027, 2028]) {
+		g.setWithoutSavingToDB("season", season);
+		await resetCache();
 		const cal = collegeCalendar(season);
 		const christmas = Math.min(...cal.noGames) + 1;
 		const { eventDays } = makeEvents(schools, season);
-		const schedule = makeCollegeSchedule(schools, season * 100000, eventDays, {
-			season,
-		});
+		const schedule = await saveCollegeSchedule(schools, { eventDays });
 		let early = 0;
 		let late = 0;
 		for (const s of power) {

@@ -13,7 +13,7 @@ import {
 	sidOfTid,
 } from "../../../common/college.ts";
 import { idb } from "../../db/index.ts";
-import { g, helpers } from "../../util/index.ts";
+import { g, helpers, logEvent } from "../../util/index.ts";
 import { GameSim, team } from "../index.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import loadTeams from "../game/loadTeams.ts";
@@ -26,11 +26,13 @@ import {
 import { playedAhead } from "./helper.ts";
 import { schoolGameMoney, schoolLevelLastThree } from "./budget.ts";
 import { collegeFeatsOf } from "./feats.ts";
-import { logFeat, notifySchoolNews, userSchoolTids } from "./events.ts";
+import { logFeat } from "./events.ts";
+import { userSchoolTids } from "./shownSchool.ts";
 import writeGameStats from "../game/writeGameStats.ts";
 import writePlayerStats from "../game/writePlayerStats.ts";
 import writeTeamStats from "../game/writeTeamStats.ts";
 import type { ResultsLeague } from "../game/resultsLeague.ts";
+import { beforeLiveResult } from "../game/beforeLiveResult.ts";
 import { advStats } from "../../util/advStats.ts";
 import { COLLEGE_RULES, withCollegeRules } from "./rules.ts";
 import { collegeBracketMatchup } from "./headToHead.ts";
@@ -421,15 +423,23 @@ export const simCollegeGames = async (
 			cut = await cutCollegeReels(
 				withPlays
 					.filter(({ game }) => reels.has(game.gid))
-					.map(({ game, result }): CollegeReelGame => ({
-						game,
-						result,
-						spread: collegeSpread(result),
-					})),
+					.map(
+						({ game, result }): CollegeReelGame => ({
+							game,
+							result,
+							spread: collegeSpread(result),
+						}),
+					),
 			);
 		} catch (error) {
 			console.error("Failed to cut the recap plays", error);
 		}
+	}
+
+	// The watched game: what a pro game's does before its result is written
+	// (game/beforeLiveResult.ts).
+	if (liveResult) {
+		await beforeLiveResult(liveResult.gid, [liveResult]);
 	}
 
 	// THE NIGHT'S RESULTS, SAVED BY BBGM'S WRITERS as a pro day's are
@@ -548,10 +558,23 @@ export const simCollegeGames = async (
 	// Your school's injured and healed pop up, as a pro team's (play.ts),
 	// on the college side; never in the news log (Alex 12-08).
 	if (injuryTexts.length > 0) {
-		notifySchoolNews(injuryTexts.join("<br>"), "injuredList", stopPlay);
+		logEvent({
+			type: "injuredList",
+			text: injuryTexts.join("<br>"),
+			showNotification: true,
+			persistent: stopPlay,
+			saveToDb: false,
+			level: "college",
+		});
 	}
 	if (healedTexts.length > 0) {
-		notifySchoolNews(healedTexts.join("<br>"), "healedList");
+		logEvent({
+			type: "healedList",
+			text: healedTexts.join("<br>"),
+			showNotification: true,
+			saveToDb: false,
+			level: "college",
+		});
 	}
 
 	return liveResult?.playByPlay;

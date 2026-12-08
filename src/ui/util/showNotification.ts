@@ -43,7 +43,8 @@ export type ShowNotificationOptions = {
 	persistent?: boolean;
 	text: ReactNode;
 	type: LogEventType;
-	// A school's news (core/collegeLevel/events.ts): the college side only.
+	// A school's news (logEvent's level, from its school tids): the college
+	// side only.
 	level?: "college";
 };
 

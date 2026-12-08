@@ -19,7 +19,7 @@ import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
 import { last } from "../../common/utils.ts";
 import { enableCollegeLevel } from "../../worker/core/collegeLevel/index.ts";
 import type { Conditions, Player } from "../../common/types.ts";
-import { sidOfTid } from "../../common/college.ts";
+import { isCollegeEvent, sidOfTid } from "../../common/college.ts";
 import { collegeRivalries } from "../../worker/core/collegeLevel/rivalries.ts";
 import { collegeLevelPlayers } from "../../worker/core/collegeLevel/players.ts";
 
@@ -108,11 +108,16 @@ const draftAndPro = async (seasonNum: number) => {
 		top8 += ovrs.slice(0, 8).reduce((a, b) => a + b, 0) / 8;
 	}
 	// Declarations and withdrawals this season (collegeLevel/declare.ts).
+	// (Draft news of schools, as the pros': "draft" events, by their words.)
 	const draftNews = (await idb.cache.events.getAll()).filter(
-		(e) => e.season === seasonNum && e.type === "collegeDeclared",
+		(e) => e.season === seasonNum && e.type === "draft" && isCollegeEvent(e),
 	);
-	const newsCount = (kind: string | undefined) =>
-		draftNews.filter((e) => (e as any).college?.draft === kind).length;
+	const NEWS_WORDS = {
+		declared: "declared for the draft.",
+		withdrew: "withdrew from the draft.",
+	};
+	const newsCount = (kind: keyof typeof NEWS_WORDS) =>
+		draftNews.filter((e) => e.text?.includes(NEWS_WORDS[kind])).length;
 	return {
 		draft: {
 			declared: newsCount("declared"),

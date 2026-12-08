@@ -2,6 +2,7 @@ import { idb } from "../db/index.ts";
 import g from "./g.ts";
 import { eventDate } from "./eventDate.ts";
 import { toUIWithoutWaiting } from "./toUI.ts";
+import { isCollegeEvent } from "../../common/college.ts";
 import type {
 	Conditions,
 	DistributiveOmit,
@@ -12,6 +13,10 @@ import type {
 type LogEventOptions<SaveToDb> = {
 	extraClass?: string;
 	hideInLiveGame?: boolean;
+	// The league it's news of, for its pop-up: "college", a school's, pops
+	// up on the college side of the Pro/College switch only. Taken from the
+	// event's tids when not given (a school's tid is the college level's).
+	level?: "college";
 	onClose?: () => void;
 	persistent?: boolean;
 	saveToDb?: SaveToDb;
@@ -23,6 +28,7 @@ const logEvent = async <SaveToDb extends boolean = true>(
 	{
 		extraClass,
 		hideInLiveGame,
+		level,
 		onClose,
 		persistent = false,
 		saveToDb = true as SaveToDb,
@@ -56,6 +62,9 @@ const logEvent = async <SaveToDb extends boolean = true>(
 					persistent,
 					text: event.text,
 					type: event.type,
+					...(level === "college" || isCollegeEvent(event)
+						? { level: "college" as const }
+						: {}),
 				},
 			],
 			conditions,

@@ -313,6 +313,7 @@ export const routeInfos = {
 		"advancedPlayerSearch",
 	"/l/:lid/notes": "notes",
 	"/l/:lid/notes/:type": "notes",
+	"/l/:lid/notes/:type/:level": "notes",
 	"/l/:lid/draft_picks": "draftPicks",
 	"/l/:lid/draft_picks/:team": "draftPicks",
 	"/l/:lid/upgrade65": "upgrade65",

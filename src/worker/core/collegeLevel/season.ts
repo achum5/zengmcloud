@@ -11,7 +11,7 @@ import {
 	collegeGidRange,
 	scoutedFuzz,
 } from "../../../common/college.ts";
-import { logDeclared, logDraftMove } from "./events.ts";
+import { logDraftMove } from "./declare.ts";
 import { PHASE, PLAYER } from "../../../common/constants.ts";
 import type { CollegeScheduleGame } from "../../../common/collegeTypes.ts";
 import { newSchoolSeason } from "./seasonRows.ts";
@@ -26,7 +26,7 @@ import { g } from "../../util/index.ts";
 import { duringNight } from "../../util/eventDate.ts";
 import { orphanedScheduleGids } from "../game/orphanedSchedule.ts";
 import { syncDebugLog } from "../sync/debugLog.ts";
-import { league, player } from "../index.ts";
+import { league, player, season as seasonCore } from "../index.ts";
 import {
 	calibrateClass,
 	classSizeFor,
@@ -41,7 +41,7 @@ import {
 	seedStartingNil,
 } from "./setup.ts";
 import { giveHighSchools } from "./highSchools.ts";
-import { makeCollegeSchedule, REGULAR_SEASON_LAST_DAY } from "./schedule.ts";
+import { REGULAR_SEASON_LAST_DAY } from "./schedule.ts";
 import { finalPoll, pollTick, preseasonPoll } from "./polls.ts";
 import { simCollegeGames } from "./sim.ts";
 import { collegeReelPicks } from "./recapReels.ts";
@@ -236,14 +236,18 @@ export const startCollegeSeason = async () => {
 	await refreshSchoolBudgets();
 	await putSchoolSeasonRows();
 	await pruneBoxScores();
-	await idb.cache.clearCollegeSchedule();
 	forgetAhead();
 	const { brackets, eventDays } = makeEvents(schools, season);
-	for (const game of makeCollegeSchedule(schools, season * 100000, eventDays, {
-		season,
-	})) {
-		await idb.cache.schedule.put(game);
-	}
+	// The season's games, by BBGM's schedule maker with the college rules
+	// (collegeLevel/schedule.ts), into the schedule store in place of last
+	// season's, as the pros' are.
+	const { tids, dates, college } = seasonCore.newCalendarSchedule(
+		schools,
+		undefined,
+		undefined,
+		{ eventDays, season },
+	);
+	await seasonCore.setSchedule(tids, dates, college);
 	await startCollegeTournaments(brackets, season);
 	// The events' first games.
 	await advancePostseason();
@@ -733,7 +737,7 @@ const stayOrLeaveEnd = async () => {
 		// (Valued as the draft takes him: as of now.)
 		await player.updateValues(p);
 		await idb.cache.players.put(p);
-		await logDeclared(p, p.school!.sid);
+		await logDraftMove(p, p.school!.sid);
 	}
 	for (const { p } of retire) {
 		await leaveCollege(p, "graduated", season);

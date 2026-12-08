@@ -1,10 +1,10 @@
 import {
 	addDays,
-	daysBetween,
 	makeDate,
 	nthWeekday,
 	weekdayOf,
 } from "../../../common/calendarDates.ts";
+import { collegeDayDate, collegeDayOf } from "../../../common/college.ts";
 import { COLLEGE_CONFERENCES } from "../../../common/collegeSchools.ts";
 import type { CollegeConf } from "../../../common/collegeTypes.ts";
 
@@ -33,13 +33,10 @@ export const SECOND_24_FROM = 2027;
 const MONDAY = 1;
 const THURSDAY = 4;
 
-export const collegeDayOf = (season: number, date: string) =>
-	daysBetween(makeDate(season - 1, 10, 21), date) + 1;
-const dateOf = (season: number, day: number) =>
-	addDays(makeDate(season - 1, 10, 21), day - 1);
+export { collegeDayOf };
 // 0 Sunday ... 6 Saturday.
 export const collegeWeekday = (season: number, day: number) =>
-	weekdayOf(dateOf(season, day));
+	weekdayOf(collegeDayDate(season, day));
 
 const firstWeekdayOnOrAfter = (date: string, weekday: number) =>
 	addDays(date, (weekday - weekdayOf(date) + 7) % 7);

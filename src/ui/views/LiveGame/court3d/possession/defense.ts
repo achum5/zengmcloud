@@ -18,6 +18,7 @@ import type { AnimName } from "../poses.ts";
 import { type CourtRatings, levelOf } from "../ratings.ts";
 import { type Body, quicknessOf } from "./body.ts";
 import { type Goal, type Mover, STEP_S, step } from "./movement.ts";
+import { transitionAim } from "../transitionD.ts";
 
 // Who a defender is guarding, from when to when (ms), as the planner has it.
 export type Guard = { t0: number; t1: number; man: number };
@@ -33,6 +34,9 @@ export type Defender = {
 	quick: number;
 	// His quickest slide (feet a second): past it, he turns and runs.
 	slide: number;
+	// His own draw (0 to 1) among NBA defenders waiting on a man still up
+	// the floor: low, back deep; high, up on him (see transitionAim).
+	back?: number;
 };
 
 // What a man with the ball, or without it, makes his defender do.
@@ -69,6 +73,10 @@ const own01 = (pid: number, salt: number): number => {
 	return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 
+// His own draw among NBA defenders waiting on a man still up the floor (see
+// Defender.back).
+export const backOf = (pid: number): number => own01(pid, 29);
+
 export const defenderOf = (
 	pid: number,
 	r: CourtRatings | undefined,
@@ -85,6 +93,7 @@ export const defenderOf = (
 		lead: LEAD_LEAST + LEAD_MORE * iq,
 		quick,
 		slide: SLIDE_LEAST + SLIDE_MORE * quick,
+		back: backOf(pid),
 	};
 };
 
@@ -185,9 +194,39 @@ const SAG_SHOOTER = 0.4;
 // Never nearer the rim than this (feet), sunk in off his man.
 const SAG_RIM = 4;
 
+// His man further out from the rim than this (feet) - still coming up the
+// floor - he waits on him where NBA defenders in transition did (see
+// transitionD.ts): all of the way there from this far out, eased in
+// between. (The spot below had him 5-8 ft nearer his man than they were:
+// on the man with it 40-55 ft out, 9 ft off him where they sat 16 ft back,
+// and run by.)
+const TRANS_FROM = 28;
+const TRANS_FULL = 36;
+// (How much of that, his man this far out.)
+const transShare = (out: number): number =>
+	Math.min(1, Math.max(0, (out - TRANS_FROM) / (TRANS_FULL - TRANS_FROM)));
+
 // Where the man guarding `man` wants to be: `rim` the rim they attack, `ball`
 // where the ball is, `on` whether his man has it.
 export const guardSpot = (
+	man: Pt,
+	rim: Pt,
+	ball: Pt | undefined,
+	on: boolean,
+	threat: Threat,
+	d: Defender,
+): Pt => {
+	const P = guardNear(man, rim, ball, on, threat, d);
+	const out = Math.hypot(man.x - rim.x, man.y - rim.y);
+	if (out <= TRANS_FROM) {
+		return P;
+	}
+	const A = transitionAim(man, ball ?? man, rim, on || !ball, d.back ?? MID);
+	const w = transShare(out);
+	return inside({ x: P.x + (A.x - P.x) * w, y: P.y + (A.y - P.y) * w });
+};
+
+const guardNear = (
 	man: Pt,
 	rim: Pt,
 	ball: Pt | undefined,
@@ -528,9 +567,12 @@ export const decide = (
 			const hx = g.man.vx / pace;
 			const hy = g.man.vy / pace;
 			const at = ((g.rim.x - g.man.x) * hx + (g.rim.y - g.man.y) * hy) / rl;
+			// (Not bringing it up the floor, still a long way out: he waits on
+			// him back where real men did - see transitionAim.)
 			const k =
 				smooth01((pace - HIP_PACE[0]) / (HIP_PACE[1] - HIP_PACE[0])) *
-				smooth01((at - HIP_AT[0]) / (HIP_AT[1] - HIP_AT[0]));
+				smooth01((at - HIP_AT[0]) / (HIP_AT[1] - HIP_AT[0])) *
+				(1 - transShare(rl));
 			if (k > 0) {
 				const side = (m.x - g.man.x) * -hy + (m.y - g.man.y) * hx >= 0 ? 1 : -1;
 				const hip = {

@@ -7,6 +7,7 @@ import { formatGameDate } from "../../common/calendarDates.ts";
 import { RailCard } from "../components/LeagueHub/HubRail.tsx";
 import { bannerColors } from "../components/TeamBanner.tsx";
 import getWinner from "../../common/getWinner.ts";
+import { collegeTourneyUrlParts } from "../../common/collegePlayoffSeries.ts";
 
 // TWO TEAMS, ALL TIME: who leads the regular season series across the top,
 // every playoff meeting, the regular season year by year, the totals side by
@@ -215,7 +216,9 @@ const Meetings = ({
 														m.season,
 														m.gid,
 													])
-												: helpers.leagueUrl(["playoffs", m.season, "college"])
+												: helpers.leagueUrl(
+														collegeTourneyUrlParts(m.season, m.page),
+													)
 											: helpers.leagueUrl([
 													"playoff_series",
 													m.season,

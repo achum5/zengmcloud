@@ -23,7 +23,7 @@ import {
 	withCollegeRules,
 } from "../core/collegeLevel/sim.ts";
 import { playCollegeGame } from "../core/collegeLevel/simGame.ts";
-import { schoolLineupAction } from "../core/collegeLevel/lineup.ts";
+import api from "../api/index.ts";
 import GameSim from "../core/GameSim.basketball/index.ts";
 import { schoolTid } from "../../common/college.ts";
 import rotation from "./rotation.ts";
@@ -259,9 +259,8 @@ test("a school's Rotation page shows its plan in halves, editable by its coach",
 		})),
 		{ pid: 999, period, start: 0, end: 1 },
 	]);
-	await schoolLineupAction({
-		type: "rotation",
-		sid: 1,
+	await api.main.updateRotation({
+		tid: schoolTid(1),
 		rotation: { auto: false, stints },
 	});
 	const after = await load(rotation, { abbrev: "S1", tid: schoolTid(1) });
@@ -287,15 +286,14 @@ test("a school's rotation page is off when the league doesn't run rotation plans
 	await addRoster(2, 200);
 	let error;
 	try {
-		await schoolLineupAction({
-			type: "rotation",
-			sid: 2,
+		await api.main.updateRotation({
+			tid: schoolTid(2),
 			rotation: { auto: false, stints: [] },
 		});
 	} catch (error_) {
 		error = error_;
 	}
-	assert.match(String(error), /Not your school/);
+	assert.match(String(error), /Not your team/);
 });
 
 test("a college game follows its coach's plan when the league runs rotation plans", async () => {
@@ -311,9 +309,8 @@ test("a college game follows its coach's plan when the league runs rotation plan
 			end: 1,
 		})),
 	);
-	await schoolLineupAction({
-		type: "rotation",
-		sid: 1,
+	await api.main.updateRotation({
+		tid: schoolTid(1),
 		rotation: { auto: false, stints },
 	});
 	const game = {

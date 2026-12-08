@@ -20,9 +20,10 @@ import {
 	keepsSchoolSorted,
 	leaveSchoolLineup,
 	playingTimeOf,
-	schoolLineupAction,
 	sortSchoolRoster,
 } from "./lineup.ts";
+import api from "../../api/index.ts";
+import { schoolTid } from "../../../common/college.ts";
 import { genRosters, makeSchools } from "./setup.ts";
 import { collegeLevelPlayers } from "./players.ts";
 
@@ -94,8 +95,9 @@ test("lineup: on the players like BBGM, sorted unless the school's coach set it"
 	s!.keepRosterSorted = true;
 	await idb.cache.schools.put(s!);
 
-	// Through the roster page's actions: the order on the players, kept.
-	await schoolLineupAction({ type: "order", pids: reversed });
+	// Through the roster page's actions (BBGM's own): the order on the
+	// players, kept.
+	await api.main.reorderRosterDrag(reversed);
 	assert.deepEqual(await order(), reversed);
 	const saved = (await idb.cache.schools.get(sid))!;
 	assert.isFalse(saved.keepRosterSorted);
@@ -103,21 +105,22 @@ test("lineup: on the players like BBGM, sorted unless the school's coach set it"
 	await sortSchoolRoster(saved);
 	assert.deepEqual(await order(), reversed);
 
-	await schoolLineupAction({
-		type: "playingTime",
-		pid: reversed[0]!,
-		ptModifier: 0,
-	});
+	await api.main.updatePlayingTime({ pid: reversed[0]!, ptModifier: 0 });
 	const benched = (await idb.cache.players.get(reversed[0]!))!;
 	assert.strictEqual(benched.ptModifier, 0);
 	assert.strictEqual(playingTimeOf(saved, benched), 0);
 	// (A computer school's minutes are 1, as processTeam makes a CPU team's.)
 	assert.strictEqual(playingTimeOf(undefined, benched), 1);
 
-	await schoolLineupAction({ type: "keepSorted", sid, keepSorted: true });
+	// (The page sorts, then keeps it sorted.)
+	await api.main.autoSortRoster({ tids: [schoolTid(sid)] });
+	await api.main.updateKeepRosterSorted({
+		tid: schoolTid(sid),
+		keepRosterSorted: true,
+	});
 	assert.isTrue((await idb.cache.schools.get(sid))!.keepRosterSorted);
 	assert.deepEqual(await order(), sorted);
-	await schoolLineupAction({ type: "resetPlayingTime", sid });
+	await api.main.resetPlayingTime([schoolTid(sid)]);
 	assert.strictEqual(
 		(await idb.cache.players.get(reversed[0]!))!.ptModifier,
 		1,
@@ -129,16 +132,6 @@ test("lineup: on the players like BBGM, sorted unless the school's coach set it"
 	leaveSchoolLineup(benched);
 	assert.strictEqual(benched.rosterOrder, 666);
 	assert.strictEqual(benched.ptModifier, 1);
-
-	// Someone else's school.
-	const [, other] = await idb.cache.schools.getAll();
-	let threw = false;
-	try {
-		await schoolLineupAction({ type: "autoSort", sid: other!.sid });
-	} catch {
-		threw = true;
-	}
-	assert.isTrue(threw);
 });
 
 test("athletic director: winning more than expected raises the budget, up to 40%", async () => {

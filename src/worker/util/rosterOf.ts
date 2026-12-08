@@ -35,3 +35,10 @@ export const userSchool = async (tid: number): Promise<School | undefined> => {
 	const school = await idb.cache.schools.get(sidOfTid(tid));
 	return isCoachedSchool(school) ? school : undefined;
 };
+
+// This device's user runs the team: one of his pro teams (unless he only
+// watches the pros), or the school he coaches.
+export const isUserTeam = async (tid: number) =>
+	isSchoolTid(tid)
+		? (await userSchool(tid)) !== undefined
+		: g.get("userTids").includes(tid) && !g.get("spectator");

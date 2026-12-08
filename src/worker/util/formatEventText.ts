@@ -10,7 +10,10 @@ import { idb } from "../db/index.ts";
 import g from "./g.ts";
 import { getTeamInfoBySeason } from "./getTeamInfoBySeason.ts";
 import helpers from "./helpers.ts";
-import { collegeEventText } from "./collegeEventText.ts";
+import {
+	legacyCollegeEventText,
+	schoolSigningText,
+} from "./collegeEventText.ts";
 
 type PlayerAsset = {
 	pid: number;
@@ -176,6 +179,11 @@ export const formatEventText = async (event: EventBBGM) => {
 		(event.type === "freeAgent" || event.type === "reSigned") &&
 		event.text === undefined
 	) {
+		// (A school's signing: NIL, no contract - collegeEventText.ts.)
+		if (event.college) {
+			return schoolSigningText(event);
+		}
+
 		const signedOrReSigned = event.how?.extension
 			? "extended"
 			: event.type === "reSigned"
@@ -238,9 +246,9 @@ export const formatEventText = async (event: EventBBGM) => {
 		} after the ${teamNames[event.wonTitle ? 1 : 0]} won the title.`;
 	}
 
-	const college = await collegeEventText(event);
-	if (college !== undefined) {
-		return college;
+	const legacy = await legacyCollegeEventText(event);
+	if (legacy !== undefined) {
+		return legacy;
 	}
 
 	if (event.text) {

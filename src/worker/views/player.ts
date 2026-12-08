@@ -1037,21 +1037,17 @@ export default defineView({
 			const eventsAll = liveShown
 				? liveShown.events(eventsAllStored)
 				: eventsAllStored;
-			// (His college feats too, whose text is written as they're shown -
-			// collegeEventText.ts.)
+			// (His college feats too.)
 			const feats = [];
 			for (const event of eventsAll) {
-				if (event.type === "playerFeat" || event.type === "collegeFeat") {
+				if (event.type === "playerFeat") {
 					feats.push({
 						eid: event.eid,
 						// (Shown on the college side of his page only.)
-						college: event.type === "collegeFeat",
+						college: isCollegeEvent(event),
 						season: event.season,
 						date: event.date,
-						text:
-							event.type === "collegeFeat"
-								? await formatEventText(event)
-								: helpers.correctLinkLid(g.get("lid"), event.text as any),
+						text: await formatEventText(event),
 					});
 				}
 			}
@@ -1088,9 +1084,7 @@ export default defineView({
 					event.type === "injured" ||
 					event.type === "healed" ||
 					event.type === "hallOfFame" ||
-					event.type === "collegeHallOfFame" ||
 					event.type === "playerFeat" ||
-					event.type === "collegeFeat" ||
 					event.type === "tragedy" ||
 					(event.type === "tradingCard" && !TRADING_CARDS_SHOWN) ||
 					event.type === undefined

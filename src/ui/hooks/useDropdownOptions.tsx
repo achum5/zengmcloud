@@ -449,12 +449,12 @@ export const dropdownOptions = {
 		{ key: "release", label: "Released" },
 		{ key: "trade", label: "Trades" },
 	],
-	// A school's moves (collegeLevel/events.ts).
+	// A school's moves: the pros' types (recruits and transfers are its
+	// signings), and conference moves.
 	collegeEventType: [
 		{ key: "all", label: makeResponsiveDropdownOption("All", "All Types") },
-		{ key: "collegeSigned", label: "Recruits" },
-		{ key: "collegeTransfer", label: "Transfers" },
-		{ key: "collegeDeclared", label: "Left for Draft" },
+		{ key: "draft", label: "Draft" },
+		{ key: "freeAgent", label: "Signed" },
 		{ key: "collegeRealign", label: "Conference Moves" },
 	],
 	newestOldestFirst: [

@@ -280,8 +280,8 @@ test("Transactions and News: college_watch is the college moves of watched playe
 		season: SEASON,
 		score: 20,
 	});
-	await idb.cache.events.put(event(1, "collegeSigned", 1, 1) as any);
-	await idb.cache.events.put(event(2, "collegeSigned", 2, 2) as any);
+	await idb.cache.events.put(event(1, "freeAgent", 1, 1) as any);
+	await idb.cache.events.put(event(2, "freeAgent", 2, 2) as any);
 	// A pro move of the watched player: not on the college side.
 	await idb.cache.events.put({
 		...event(3, "trade", 2, 0),

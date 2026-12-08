@@ -85,20 +85,6 @@ export const getStats = (
 	seasons: [number, number],
 	college = false,
 ) => {
-	if (statTypePlus === "standings" && college) {
-		// (No ties, points or divisions in college.)
-		return [
-			"won",
-			"lost",
-			"winp",
-			"wonHome",
-			"lostHome",
-			"wonAway",
-			"lostAway",
-			"wonConf",
-			"lostConf",
-		];
-	}
 	if (statTypePlus === "standings") {
 		const stats = [
 			"won",
@@ -127,13 +113,14 @@ export const getStats = (
 		];
 
 		// Show ties/otl if they are enabled in one of the seasons in question
-		const useTies = seasons.some((x) => season.hasTies(x));
-		const useOtl = seasons.some((x) => g.get("otl", x));
+		// (College: no ties, overtime losses, points or divisions.)
+		const useTies = !college && seasons.some((x) => season.hasTies(x));
+		const useOtl = !college && seasons.some((x) => g.get("otl", x));
 
 		// Check pts/winp together since they are based on the same thing
 		let usePts = false;
-		let useWinp = false;
-		for (const season of seasons) {
+		let useWinp = college;
+		for (const season of college ? [] : seasons) {
 			const pointsFormula = g.get("pointsFormula", season);
 			if (pointsFormula !== "") {
 				usePts = true;
@@ -154,6 +141,9 @@ export const getStats = (
 		}
 		if (!usePts) {
 			toRemove.push("ptsPct", "pts");
+		}
+		if (college) {
+			toRemove.push("wonDiv", "lostDiv", "tiedDiv", "otlDiv");
 		}
 
 		return stats.filter((stat) => {

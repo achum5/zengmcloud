@@ -1,4 +1,5 @@
 import { schoolInfoCacheOf, schoolTid } from "../../../common/college.ts";
+import { realignText, schoolLink } from "../../util/collegeEventText.ts";
 import type { CollegeConf, School } from "../../../common/collegeTypes.ts";
 import { idb } from "../../db/index.ts";
 import { g, logEvent } from "../../util/index.ts";
@@ -244,8 +245,7 @@ export const realignConferences = async () => {
 		await idb.cache.schools.put(s);
 		await logEvent({
 			type: "collegeRealign",
-			text: "",
-			college: { pos: "", confs: [from, to] },
+			text: realignText(schoolLink(schoolTid(sid), g.get("season")), from, to),
 			showNotification: false,
 			tids: [schoolTid(sid)],
 			score: 20,
