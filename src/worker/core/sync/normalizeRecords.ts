@@ -49,6 +49,7 @@ import {
 } from "../../../common/collegeSchoolRow.ts";
 import {
 	collegeTidOf,
+	moveLegacyCommittedProspect,
 	isCollegeGid,
 	isSchoolTid,
 	schoolTid,
@@ -599,6 +600,31 @@ export const upgradeLegacySnapshotStores = (
 			for (const p of stores.players as any[]) {
 				if (p?.tid === PLAYER.COLLEGE) {
 					p.tid = collegeTidOf(p, season);
+				}
+			}
+		}
+	}
+
+	// High schoolers committed to a school an older build kept as draft
+	// prospects (before version 107): college players.
+	if (
+		Array.isArray(stores.players) &&
+		stores.players.some(
+			(p: any) => p?.tid === PLAYER.UNDRAFTED && p.school !== undefined,
+		)
+	) {
+		const season = unwrapGameAttribute(
+			gameAttributesArrayToObject(
+				((stores.gameAttributes ?? []) as any[]).filter(
+					(row) => row && typeof row.key === "string",
+				),
+			),
+			"season",
+		);
+		if (typeof season === "number") {
+			for (const p of stores.players as any[]) {
+				if (p) {
+					moveLegacyCommittedProspect(p, season);
 				}
 			}
 		}

@@ -14,6 +14,10 @@ export const nextSeasonNil = (
 	if (!ps || p.recruit) {
 		return undefined;
 	}
+	if (ps.year0 > season + 1) {
+		// (Committed for the season after: nothing next season.)
+		return undefined;
+	}
 	if (ps.year0 > season) {
 		return ps.nil ?? 0;
 	}

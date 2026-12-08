@@ -8,6 +8,7 @@ import { COLLEGE_CONFERENCES } from "../../../common/collegeSchools.ts";
 import { defaultCollegeSeats } from "../../../common/collegeArenas.ts";
 import {
 	COLLEGE_SEASONS,
+	moveLegacyCommittedProspect,
 	SCHOOL_TID_OFFSET,
 	schoolInfoCacheOf,
 	scoutedFuzz,
@@ -717,7 +718,6 @@ export const convertMadeUpClasses = async (
 		toCollege.push(...dropped);
 	}
 
-	const names = new Map(schools.map((s) => [s.sid, s.name]));
 	const classSize = classSizeFor(schools.length);
 	const taken = new Map<number, Map<number, number>>();
 	const byYear0 = Map.groupBy(toCollege, year0Of);
@@ -780,9 +780,9 @@ export const convertMadeUpClasses = async (
 				const sid = p.school!.sid;
 				takenHere.set(sid, (takenHere.get(sid) ?? 0) + 1);
 			} else {
-				// Committed: still a draft prospect, shown at his school.
-				p.tid = PLAYER.UNDRAFTED;
-				p.college = names.get(p.school!.sid) ?? "";
+				// Committed: a college player, his school's till he enrolls
+				// (season.ts collegePreseason), as a signee is.
+				p.college = "";
 				await idb.cache.players.put(p);
 			}
 		}
@@ -832,18 +832,16 @@ export const placeRealProspects = async () => {
 	await player.remove(gone);
 };
 
-// Committed prospects whose first college season this is, enrolled.
-export const enrollCommitted = async () => {
+// A league file from before version 107: its committed high schoolers
+// made college players (common/college.ts moveLegacyCommittedProspect).
+export const moveCommittedProspects = async () => {
 	const season = g.get("season");
-	const enrolled: Player[] = [];
 	for (const p of await idb.cache.players.indexGetAll(
 		"playersByTid",
 		PLAYER.UNDRAFTED,
 	)) {
-		if (p.school && p.school.exit === undefined && p.school.year0 <= season) {
-			await enrollProspect(p);
-			enrolled.push(p);
+		if (moveLegacyCommittedProspect(p, season)) {
+			await idb.cache.players.put(p);
 		}
 	}
-	return enrolled;
 };

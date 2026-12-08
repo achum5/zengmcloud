@@ -92,6 +92,7 @@ import {
 	COLLEGE_GID_MIN,
 	collegeTidOf,
 	isSchoolTid,
+	moveLegacyCommittedProspect,
 	rowOfCollegeAwards,
 	schoolTid,
 	scoutedFuzz,
@@ -2525,6 +2526,33 @@ const migrate = async ({
 			await attrs.delete("collegeHof" as any);
 		}
 		loadLog(`v106 College Hall of Fame onto players: ${inducted}`);
+	}
+
+	// A high schooler committed to a school when college arrived waits as a
+	// college player since version 107, as a signee does
+	// (common/college.ts isCommittedHighSchooler); before, he waited as a
+	// draft prospect.
+	if (
+		oldVersion < 107 &&
+		db.objectStoreNames.contains("players") &&
+		db.objectStoreNames.contains("gameAttributes")
+	) {
+		const season = (
+			await transaction.objectStore("gameAttributes").get("season" as any)
+		)?.value as number | undefined;
+		if (season !== undefined) {
+			let moved = 0;
+			const playersStore = transaction.objectStore("players");
+			for (const p of await playersStore
+				.index("tid")
+				.getAll(PLAYER.UNDRAFTED)) {
+				if (moveLegacyCommittedProspect(p, season)) {
+					await playersStore.put(p);
+					moved += 1;
+				}
+			}
+			loadLog(`v107 committed high schoolers to the college level: ${moved}`);
+		}
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

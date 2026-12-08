@@ -1,6 +1,6 @@
 import {
 	COLLEGE_SEASONS,
-	isCommittedProspect,
+	isCommittedHighSchooler,
 } from "../../../common/college.ts";
 import { leaveSchoolLineup } from "./lineup.ts";
 import { PLAYER } from "../../../common/constants.ts";
@@ -211,8 +211,8 @@ export const projectedDraftYears = <
 };
 
 // A high school player committed to a school, still waiting to enroll
-// (collegeLevel/setup.ts convertMadeUpClasses).
-export const isCommitted = isCommittedProspect;
+// (common/college.ts).
+export const isCommitted = isCommittedHighSchooler;
 
 // The college players (and committed high schoolers) expected in each draft
 // class that college fills, for Draft Scouting. The coming draft's: the
@@ -246,10 +246,7 @@ export const projectCollegeProspects = async () => {
 		"playersByTid",
 		PLAYER.UNDRAFTED,
 	);
-	const all = [
-		...(await collegeLevelPlayers()),
-		...prospects.filter(isCommitted),
-	];
+	const all = await collegeLevelPlayers();
 	// Real players whose real classes are kept go in their own draft years
 	// (realDraft.ts), the rest as projected here.
 	const realKept = Map.groupBy(all.filter(isRealAtCollege), (p) =>

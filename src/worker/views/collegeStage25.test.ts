@@ -448,12 +448,12 @@ test("Player page: his college career is the pro page's player on his college li
 	assert.strictEqual(pro!.careerStats.gp, 0);
 });
 
-// A high schooler committed to a school when college arrived waits as a
-// draft prospect (collegeLevel/setup.ts convertMadeUpClasses); his page is
-// his college profile all the same (Alex, 2026-12-08: Trip Lee, Draft
-// Scouting's 2028 list, opened as a "Draft Prospect").
+// A high schooler committed to a school when college arrived waits at the
+// college level (collegeLevel/setup.ts convertMadeUpClasses): his page is
+// his college profile (Alex, 2026-12-08: Trip Lee, Draft Scouting's 2028
+// list, opened as a "Draft Prospect").
 test("Player page: a high schooler committed to a school is a college player", async () => {
-	const p: any = player.generate(PLAYER.UNDRAFTED, 17, SEASON + 2, false, 0, {
+	const p: any = player.generate(PLAYER.COLLEGE, 17, SEASON + 2, false, 0, {
 		firstName: "Trip",
 		lastName: "Lee",
 	} as any);
@@ -473,7 +473,8 @@ test("Player page: a high schooler committed to a school is a college player", a
 	// (No "Draft Class" menu of his draft year's class.)
 	assert.isUndefined(page.customMenu);
 
-	// One who left school for the draft is a draft prospect again.
+	// One who left school for the draft is a draft prospect.
+	p.tid = PLAYER.UNDRAFTED;
 	p.school.exit = "draft";
 	await idb.cache.players.put(p);
 	const declared = await load(playerView, { pid: 5 });

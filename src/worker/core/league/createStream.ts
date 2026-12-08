@@ -2,6 +2,7 @@ import { isCollegeTid } from "../../../common/college.ts";
 import { moveLegacySchoolHeadToHeads } from "../collegeLevel/headToHead.ts";
 import { moveLegacyCollegeTournaments } from "../collegeLevel/playoffSeries.ts";
 import { placeCollegePlayers } from "../collegeLevel/players.ts";
+import { moveCommittedProspects } from "../collegeLevel/setup.ts";
 import { moveLegacySchoolLineups } from "../collegeLevel/lineup.ts";
 import { moveLegacyCollegeHof } from "../collegeLevel/hallOfFame.ts";
 import {
@@ -2292,6 +2293,9 @@ const afterDBStream = async ({
 		// Tournaments kept on school rows and the live brackets (files before
 		// version 98): rows of playoffSeries.
 		await moveLegacyCollegeTournaments();
+		// Committed high schoolers kept as draft prospects (files before
+		// version 107): college players.
+		await moveCommittedProspects();
 		// College players kept at PLAYER.COLLEGE (files before version 100):
 		// under their schools' tids.
 		await placeCollegePlayers();

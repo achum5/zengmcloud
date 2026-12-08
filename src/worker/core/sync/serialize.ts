@@ -86,7 +86,10 @@ const GZIP_PREFIX = "GZ1:";
 //      rows of playerFeats and its Hall of Fame as p.collegeHof (DB 106). A
 //      build before those shows college signings and feats as the pros' and
 //      loses the College Hall of Fame.
-export const SYNC_FORMAT = 3;
+//   4: high schoolers committed to a school when college arrived wait at
+//      the college level (DB 107), not as draft prospects. A build before
+//      that develops them every preseason and counts them on rosters.
+export const SYNC_FORMAT = 4;
 
 const FORMAT_PREFIX = /^(GZ|PJ)(\d+):/;
 

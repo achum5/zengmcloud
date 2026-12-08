@@ -1,4 +1,7 @@
-import { COLLEGE_SEASONS } from "../../../common/college.ts";
+import {
+	COLLEGE_SEASONS,
+	isCommittedHighSchooler,
+} from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import type { Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
@@ -65,10 +68,13 @@ const recruitYear0 = (
 export const hideRealProspects = async () => {
 	const season = g.get("season");
 	let count = 0;
-	for (const p of await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.UNDRAFTED,
-	)) {
+	for (const p of [
+		...(await idb.cache.players.indexGetAll("playersByTid", PLAYER.UNDRAFTED)),
+		// (Committed: college players since version 107.)
+		...(
+			await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
+		).filter(isCommittedHighSchooler),
+	]) {
 		if (
 			!p.real ||
 			p.collegeRecruitYear0 !== undefined ||
@@ -83,6 +89,7 @@ export const hideRealProspects = async () => {
 			}
 			year0 = p.school.year0;
 			delete p.school;
+			p.tid = PLAYER.UNDRAFTED;
 			// Back in his own class: committing moved his draft year (setup.ts
 			// putAtSchool), his ratings are still dated his draft.
 			p.draft.year = p.ratings.at(-1)!.season;

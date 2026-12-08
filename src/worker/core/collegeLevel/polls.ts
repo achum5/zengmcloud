@@ -5,7 +5,12 @@ import {
 	schoolPointsNow,
 	schoolSeasonsNow,
 } from "./read.ts";
-import { isSchoolTid, sameRegion, sidOfTid } from "../../../common/college.ts";
+import {
+	isCommittedHighSchooler,
+	isSchoolTid,
+	sameRegion,
+	sidOfTid,
+} from "../../../common/college.ts";
 import type {
 	PollVoter,
 	School,
@@ -56,7 +61,9 @@ const zScores = (values: Map<number, number>) => {
 export const rosterStrength = async () => {
 	const rosters = new Map<number, any[]>();
 	for (const p of await collegeLevelPlayers()) {
-		if (!p.school) {
+		// (Not a high schooler committed to a school when college arrived,
+		// till he enrolls.)
+		if (!p.school || isCommittedHighSchooler(p)) {
 			continue;
 		}
 		const r = p.ratings.at(-1)!;

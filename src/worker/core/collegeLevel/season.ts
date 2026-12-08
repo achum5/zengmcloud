@@ -35,7 +35,7 @@ import {
 	classSizeFor,
 	convertMadeUpClasses,
 	enableCollegeLevel,
-	enrollCommitted,
+	enrollProspect,
 	genFreshman,
 	placeClass,
 	placeRealProspects,
@@ -874,18 +874,37 @@ export const collegePreseason = async () => {
 			await schoolLevelLastThree(s, "coaching", rowsOf(s.sid)),
 		);
 	}
+	// High schoolers committed when college arrived, enrolling now.
+	let committedArrived = 0;
 	for (const p of await collegeLevelPlayers()) {
-		if (!p.school) {
+		// (Committed to a school for a later season: still in high school.)
+		if (!p.school || p.school.year0 > season) {
 			continue;
 		}
 		// A year older: develop takes his age from his ratings' season. A
 		// recruited freshman's ratings are already his freshman ones
 		// (recruiting.ts). Everyone else keeps last season's ratings and gets
 		// a new row for this one, as pros do (Alex's stage 26 card).
-		const signee = p.school.recruited && p.school.year0 === season;
+		const freshman = p.school.year0 === season && p.school.from === undefined;
+		const signee = freshman && !!p.school.recruited;
+		// A high schooler committed to a school when college arrived
+		// (setup.ts convertMadeUpClasses), his ratings still those of the
+		// draft class he was in: taken to this season's, as a prospect's are
+		// when he enrolls (setup.ts enrollProspect), his face already his age
+		// now.
+		const committed = freshman && !p.school.recruited;
+		if (committed) {
+			committedArrived += 1;
+		}
 		await keepRealTarget(p);
 		const lastRow = p.ratings.at(-1)!;
-		if (signee || lastRow.season >= season || lastRow.season < season - 1) {
+		if (committed) {
+			await enrollProspect(p);
+		} else if (
+			signee ||
+			lastRow.season >= season ||
+			lastRow.season < season - 1
+		) {
 			// (A signee's high school row, or a row that isn't last season's:
 			// it becomes this season's, as before.)
 			lastRow.season = season;
@@ -896,7 +915,7 @@ export const collegePreseason = async () => {
 		// first).
 		const row = p.ratings.at(-1)!;
 		row.fuzz = scoutedFuzz(row.fuzz, 1);
-		if (!signee) {
+		if (!signee && !committed) {
 			await player.develop(p, 1, false, coachingLevels.get(p.school.sid));
 			// College Real Player Determinism (realProgs.ts).
 			if (await steerRealProgs(p, season)) {
@@ -905,7 +924,9 @@ export const collegePreseason = async () => {
 		}
 		// A year older, as a pro's is (newPhasePreseason): a signee too, a high
 		// school senior's face when he was recruited.
-		agePlayerFace(p, season);
+		if (!committed) {
+			agePlayerFace(p, season);
+		}
 		await player.updateValues(p);
 		notePaidNil(p, season);
 		await idb.cache.players.put(p);
@@ -913,7 +934,7 @@ export const collegePreseason = async () => {
 
 	// Arriving from draft classes, with this season's ratings already: this
 	// freshman class's pros, as far as they go.
-	let arrived = 0;
+	let arrived = committedArrived;
 	const fromNow = g.get("collegeDraftFrom") === undefined;
 	if (fromNow) {
 		// Schools from before college fed the draft: it does from now on.
@@ -928,12 +949,12 @@ export const collegePreseason = async () => {
 			arrived += n;
 		}
 	}
-	arrived += (await enrollCommitted()).length;
 
 	const rosterCounts = new Map(schools.map((s) => [s.sid, 0]));
 	const rosterCountsPlayers = await collegeLevelPlayers();
 	for (const p of rosterCountsPlayers) {
-		if (p.school) {
+		// (Not those committed for a later season.)
+		if (p.school && p.school.year0 <= season) {
 			rosterCounts.set(p.school.sid, (rosterCounts.get(p.school.sid) ?? 0) + 1);
 		}
 	}

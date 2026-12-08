@@ -9,7 +9,7 @@ import { draft } from "../index.ts";
 import { BBGM_COLLEGE_KEYS, collegeKeyOf } from "./bbgmColleges.ts";
 import {
 	enableCollegeLevel,
-	enrollCommitted,
+	enrollProspect,
 	gainsBetween,
 	pastCollegeAge,
 	placeRealProspects,
@@ -324,9 +324,23 @@ test(
 			enrolled += await check(year0);
 		}
 		assert.isAbove(enrolled, 30);
-		// Committed now, enrolled when their first season comes.
+		// Committed now: college players, not at school yet (never draft
+		// prospects, Alex 2026-12-08); enrolled when their first season comes
+		// (season.ts collegePreseason).
+		const committed = (await idb.cache.players.getAll()).filter(
+			(p) => p.school && p.school.year0 > SEASON,
+		);
+		assert.isAbove(committed.length, 10);
+		for (const p of committed) {
+			assert.strictEqual(p.tid, PLAYER.COLLEGE);
+			assert.strictEqual(p.college, "");
+		}
 		g.setWithoutSavingToDB("season", SEASON + 1);
-		await enrollCommitted();
+		for (const p of committed) {
+			if (p.school!.year0 === SEASON + 1) {
+				await enrollProspect(p);
+			}
+		}
 		assert.isAbove(await check(SEASON + 1), 10);
 	},
 );

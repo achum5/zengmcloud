@@ -17,7 +17,7 @@ import {
 	isCollegeTid,
 	schoolTid,
 } from "../../../common/college.ts";
-import { PHASE, PLAYER } from "../../../common/constants.ts";
+import { PHASE } from "../../../common/constants.ts";
 import {
 	RECRUIT_WANTS,
 	type Recruit,
@@ -560,13 +560,13 @@ export const loadSchoolCtxs = async (
 		}
 	}
 	// Already committed for next season (made-up draft classes moved to
-	// college when it was turned on), and this class's signees.
-	for (const p of await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.UNDRAFTED,
-	)) {
-		if (isCommitted(p) && p.school!.year0 === season + 1) {
-			add(p.school!.sid, last(p.ratings).ovr);
+	// college when it was turned on; in the offseason, onRosterNextSeason
+	// has them with the signees).
+	if (!offseason) {
+		for (const p of await collegeLevelPlayers()) {
+			if (isCommitted(p) && p.school!.year0 === season + 1) {
+				add(p.school!.sid, last(p.ratings).ovr);
+			}
 		}
 	}
 
@@ -616,12 +616,14 @@ export const loadSchoolCtxs = async (
 
 // On a school's roster for next season, in the offseason: everyone at a
 // school who isn't in the portal (seniors and draft leavers are gone by
-// then), and the high school signees.
-export const onRosterNextSeason = (p: Player) =>
+// then), and the high school signees and commits for next season (not a
+// commit who starts the season after).
+export const onRosterNextSeason = (p: Player, season = g.get("season")) =>
 	isCollegeTid(p.tid) &&
 	!!p.school &&
 	p.school.exit === undefined &&
-	!p.recruit;
+	!p.recruit &&
+	p.school.year0 <= season + 1;
 
 // --- A new class -----------------------------------------------------------
 
@@ -704,10 +706,7 @@ export const startRecruitingClass = async () => {
 
 	// Already on their way to a school for next season.
 	let arrived = 0;
-	for (const p of await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.UNDRAFTED,
-	)) {
+	for (const p of await collegeLevelPlayers()) {
 		if (isCommitted(p) && p.school!.year0 === year0) {
 			arrived += 1;
 		}
@@ -1387,15 +1386,7 @@ export const rosterCounts = async (
 ) => {
 	const roster = new Map<number, number>();
 	for (const p of await collegeLevelPlayers()) {
-		if (onRosterNextSeason(p) && !leaving.has(p.pid)) {
-			roster.set(p.school!.sid, (roster.get(p.school!.sid) ?? 0) + 1);
-		}
-	}
-	for (const p of await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.UNDRAFTED,
-	)) {
-		if (isCommitted(p) && p.school!.year0 === season + 1) {
+		if (onRosterNextSeason(p, season) && !leaving.has(p.pid)) {
 			roster.set(p.school!.sid, (roster.get(p.school!.sid) ?? 0) + 1);
 		}
 	}

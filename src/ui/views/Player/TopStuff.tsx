@@ -657,7 +657,6 @@ const TopStuff = ({
 				/>
 				{!collegeLeague &&
 				!isSchoolTid(player.tid) &&
-				!inSchool &&
 				(player.tid === PLAYER.FREE_AGENT ||
 					player.tid === PLAYER.UNDRAFTED ||
 					player.tid >= PLAYER.FREE_AGENT) ? (

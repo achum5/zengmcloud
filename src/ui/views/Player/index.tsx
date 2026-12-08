@@ -163,8 +163,7 @@ const Player2 = ({
 	// his pro tables.
 	const side = useLevelSide();
 	const [includeCollege] = useIncludeCollege();
-	// (A high schooler committed to a school has it, as one in school does.)
-	const inCollege = isCollegeTid(player.tid) || college?.current !== undefined;
+	const inCollege = isCollegeTid(player.tid);
 	const hasCollegeRows = (collegeCareer?.stats.length ?? 0) > 0;
 	const collegeSide = side === "college" && collegeCareer !== undefined;
 	// His last college season (in school: all of them are).
@@ -242,7 +241,7 @@ const Player2 = ({
 	const showContractValue = contractValueBySeason.size > 0;
 
 	// Still a prospect: the draft he belongs to hasn't happened yet.
-	const undrafted = player.tid === PLAYER.UNDRAFTED && !inCollege;
+	const undrafted = player.tid === PLAYER.UNDRAFTED;
 
 	// Every piece of a player's writeup hangs off the thing it is about: the
 	// draft recap on his draft line, the scouting report on his draft season's
@@ -285,7 +284,7 @@ const Player2 = ({
 		customMenu,
 		dropdown:
 			// (A draft prospect fresh out of college has his college games.)
-			!undrafted || hasCollegeRows
+			player.tid !== PLAYER.UNDRAFTED || hasCollegeRows
 				? {
 						fields: [
 							{

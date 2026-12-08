@@ -77,10 +77,8 @@ const NEUTRAL_PAGES = new Set([
 	"speedLog",
 ]);
 
-// A player's page: in school (or a recruit, or a high schooler committed to
-// a school, who has his school as a college player has: worker
-// views/player.ts playerCollege), the college side; never in school, the
-// pro side; a pro who went to college, the side its URL names
+// A player's page: in school (or a recruit), the college side; never in
+// school, the pro side; a pro who went to college, the side its URL names
 // (/college, /pro), else a draft prospect's college side, else the side you
 // were on (his college career on the college side, his pro one on the pro
 // side - Player/index.tsx).
@@ -89,10 +87,7 @@ const playerPageSide = (data: Record<string, unknown>): Side | undefined => {
 	if (tid === undefined) {
 		return "pro";
 	}
-	if (
-		isCollegeTid(tid) ||
-		(data.college as { current?: unknown } | undefined)?.current !== undefined
-	) {
+	if (isCollegeTid(tid)) {
 		return "college";
 	}
 	const collegeRows = (data.collegeCareer as { stats?: unknown[] } | undefined)

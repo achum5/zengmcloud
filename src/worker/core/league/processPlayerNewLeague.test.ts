@@ -1,5 +1,6 @@
 import { assert, beforeEach, test } from "vitest";
 import { PLAYER } from "../../../common/constants.ts";
+import { moveLegacyCommittedProspect } from "../../../common/college.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import { range } from "../../../common/utils.ts";
 import { resetG } from "../../../test/helpers.ts";
@@ -67,4 +68,29 @@ test("a committed high schooler's ratings keep their season when a league file i
 	assert.strictEqual(await load({ sid: 66, year0: 2028 }), 2028);
 	// (A prospect's ratings are his draft's, as BBGM has them.)
 	assert.strictEqual(await load({ sid: 66, year0: 2028, exit: "draft" }), 2032);
+});
+
+// Before version 107 such a high schooler waited as a draft prospect: a
+// college player now (league/createStream.ts, db/connectLeague.ts).
+test("a committed high schooler from before version 107 becomes a college player", () => {
+	const p = {
+		tid: PLAYER.UNDRAFTED,
+		school: { sid: 66, year0: 2028, stars: 5 } as {
+			sid: number;
+			year0: number;
+			exit?: string;
+		},
+		college: "Aggies",
+	};
+	assert.isTrue(moveLegacyCommittedProspect(p, 2026));
+	assert.strictEqual(p.tid, PLAYER.COLLEGE);
+	assert.strictEqual(p.college, "");
+	// (Not one who left school for the draft.)
+	const declared = {
+		tid: PLAYER.UNDRAFTED,
+		school: { sid: 66, year0: 2023, exit: "draft" },
+		college: "",
+	};
+	assert.isFalse(moveLegacyCommittedProspect(declared, 2026));
+	assert.strictEqual(declared.tid, PLAYER.UNDRAFTED);
 });

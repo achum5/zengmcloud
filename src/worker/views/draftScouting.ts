@@ -6,10 +6,7 @@ import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { last } from "../../common/utils.ts";
 import { defineView } from "../util/defineView.ts";
 import { player } from "../core/index.ts";
-import {
-	isCommitted,
-	projectCollegeProspects,
-} from "../core/collegeLevel/draftClass.ts";
+import { projectCollegeProspects } from "../core/collegeLevel/draftClass.ts";
 import { gainsBetween, ovrNow } from "../core/collegeLevel/setup.ts";
 import { boardValueOf } from "../core/collegeLevel/declare.ts";
 import { schoolTid } from "../../common/college.ts";
@@ -176,9 +173,7 @@ export default defineView({
 			// draft year set for this page's copy only.
 			const collegeLevel = g.get("collegeLevel") && !fantasyDraft;
 			const listed = collegeLevel
-				? players
-						.filter((p) => !isCommitted(p))
-						.map((p) => asNow(p, p.draft.year))
+				? players.map((p) => asNow(p, p.draft.year))
 				: [...players];
 			// Each underclassman's chance of being in the coming draft.
 			let draftChances = new Map<number, number>();
