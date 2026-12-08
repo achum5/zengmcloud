@@ -202,9 +202,11 @@ import {
 	stepTimeline,
 } from "./stepper.ts";
 import { clearOfTheBall } from "./possession/clear.ts";
+import { transitionAim } from "./transitionD.ts";
 import { bodyOf as ownBodyOf } from "./possession/body.ts";
 import {
 	type Defender,
+	backOf,
 	defenderOf,
 	type Guard,
 	threatOf,
@@ -2567,6 +2569,11 @@ const OVER_SETS = PLAYS.filter(
 // foot his man is further out than that, he waits this much (feet) further
 // in - up to this far.
 const UP_FLOOR = 27;
+// His man further out from the rim than this (feet), he waits on him where
+// NBA defenders in transition did (see transitionD.ts) - all of the way there
+// from this far out, eased in between.
+const TRANS_D_FROM = 28;
+const TRANS_D_FULL = 36;
 const SINK_PER_FT = 0.5;
 const SINK_MAX = 9;
 // The man with the ball a long way back up the floor - taking it out under
@@ -12643,6 +12650,36 @@ class Director {
 		// How far up the floor (feet from the rim) the man on the ball goes to
 		// pick him up.
 		pickUp = PICK_UP,
+		// (His own draw among NBA defenders waiting on a man up the floor -
+		// see transitionAim: given, he does.)
+		q?: number,
+	): Pt {
+		const P = this.defensePointNear(team, at, ball, onBall, pickUp);
+		if (q === undefined) {
+			return P;
+		}
+		const rim = { x: rimX(team), y: COURT_H / 2 };
+		const out = dist(at, rim);
+		if (out <= TRANS_D_FROM) {
+			return P;
+		}
+		const A = transitionAim(at, ball, rim, onBall, q);
+		const w = Math.min(1, (out - TRANS_D_FROM) / (TRANS_D_FULL - TRANS_D_FROM));
+		return inPlay({ x: P.x + (A.x - P.x) * w, y: P.y + (A.y - P.y) * w });
+	}
+
+	// His own draw among NBA defenders waiting on a man up the floor (see
+	// transitionAim): the same as he has in the new sim (possession/defense.ts).
+	private transQ(d: number): number {
+		return backOf(d);
+	}
+
+	private defensePointNear(
+		team: Side,
+		at: Pt,
+		ball: Pt,
+		onBall: boolean,
+		pickUp: number,
 	): Pt {
 		const rim = { x: rimX(team), y: COURT_H / 2 };
 		// A man still up the floor - coming up it, trailing the play, still at
@@ -12821,6 +12858,7 @@ class Director {
 						ball,
 						pid === holder,
 						run.play.cat === "break" ? BREAK_PICK_UP : PICK_UP,
+						this.transQ(d),
 					),
 				);
 				manOf.set(d, pid);
@@ -29110,6 +29148,7 @@ class Director {
 									Bp,
 									holder === who,
 									pickUpAt(t),
+									this.transQ(tr.pid),
 								)
 							: last;
 					// Up on the man with it, out from the rim, never nearer him
