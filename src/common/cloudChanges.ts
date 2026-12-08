@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1248,
+		date: "2026-12-08",
+		text: "College: Recruiting, the Transfer Portal and Stay or Leave are now the pro Free Agents and Re-sign Players pages with college columns (stars, home, NIL asking price, draft chance, mood). Your recruiting list sits in a panel above the one table, Show suggested targets is a button, and the table's own filters do the rest. Offers to recruits and NIL for returning players are made in the same negotiation window as a pro contract.",
+	},
+	{
 		n: 1247,
 		date: "2026-12-08",
 		text: "College: Notes has a college side, like the other college pages. Its Players, Teams and Games tabs list your notes on college players, school seasons and college games, and the pro side's Notes lists only pro ones. On two schools' Rivalry page, a postseason meeting opens its box score, or its own tournament's page. A school's Rotation page and Roster buttons now run on the same code as a pro team's, and a school's coach can set its rotation in a league where he only watches the pros.",
