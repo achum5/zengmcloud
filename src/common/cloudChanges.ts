@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1279,
+		date: "2026-12-08",
+		text: "A college player's Gear preview now shows him in his school's real uniform, home and road, the same one he wears in 3D games. Before, it showed a made-up maroon and gold kit with yellow shoes.",
+	},
+	{
 		n: 1278,
 		date: "2026-12-08",
 		text: "Save Old Box Scores and Auto-Save Replays have a new row in their College boxes: Top X prospects' games. Pick how many (10 to start) and every game of the schools with one of the best college prospects on the scouts' board (Draft Scouting's order, that week) is kept, for its own number of seasons like any other row.",

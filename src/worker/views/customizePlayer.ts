@@ -3,6 +3,7 @@ import {
 	COLLEGE_SEASONS,
 	createdPlayerYear0,
 	isCollegeTid,
+	schoolTid,
 } from "../../common/college.ts";
 import { finances, player } from "../core/index.ts";
 import { idb } from "../db/index.ts";
@@ -295,10 +296,16 @@ export default defineView({
 			const initialAutoPos = player.pos(last(p.ratings));
 
 			// The team whose uniform he is shown in with his gear: his own, or
-			// the last he played for.
+			// the last he played for. A college player (PLAYER.COLLEGE in the
+			// form, see above) wears his school's: the one he is at, signed
+			// with, or leaving through the portal.
 			let gearTeam: GearTeam | undefined;
 			const gearTid =
-				p.tid >= 0 ? p.tid : p.stats.findLast((row) => row.tid >= 0)?.tid;
+				p.tid >= 0
+					? p.tid
+					: p.tid === PLAYER.COLLEGE && p.school
+						? schoolTid(p.school.sid)
+						: p.stats.findLast((row) => row.tid >= 0)?.tid;
 			if (gearTid !== undefined) {
 				const t = await idb.cache.teams.get(gearTid);
 				if (t) {
