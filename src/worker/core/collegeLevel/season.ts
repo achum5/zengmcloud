@@ -570,6 +570,18 @@ export const playCollegeDay = async () => {
 	await playCollegeNights(clock?.playedThrough ?? Infinity);
 };
 
+// A DATE ONLY COLLEGE PLAYS ON (the pros' All-Star break, a holiday;
+// proDays.ts collegeOnlyDates), as a day of its own (game/play.ts): its
+// night's games, then the college's end of the day. The pros have nothing
+// to count down: their next night counts the dates passed (calendarTicks.ts).
+export const playCollegeOnlyDay = async (
+	night: number,
+	conditions?: Conditions,
+) => {
+	await playCollegeNights(night);
+	await collegeDayEnd(conditions, night);
+};
+
 // The college-only steps of a night, after its games (and its pro day's):
 // the Top 25 when a week's poll is due, bracketology, recruiting.
 const collegeNightTicks = async (night: number) => {
@@ -584,14 +596,19 @@ const collegeNightTicks = async (night: number) => {
 // schools' rosters and the top bar. Then tonight's college games (the next
 // pro day's) go off to the second worker, to be played while this worker
 // plays that pro day (helper.ts), from the rosters they'll be played with.
-export const collegeDayEnd = async (conditions?: Conditions) => {
+// `night`: a date only college plays on, its night just played (playCollegeOnlyDay).
+export const collegeDayEnd = async (
+	conditions?: Conditions,
+	night?: number,
+) => {
 	if (!collegeLevelOn() || !COLLEGE_PHASES.has(g.get("phase"))) {
 		return;
 	}
 	await repriceNil();
 	const clock = await collegeClock({ save: true });
-	if (clock !== undefined && Number.isFinite(clock.playedThrough)) {
-		await collegeNightTicks(clock.playedThrough);
+	const ticksThrough = night ?? clock?.playedThrough;
+	if (ticksThrough !== undefined && Number.isFinite(ticksThrough)) {
+		await collegeNightTicks(ticksThrough);
 	}
 	await placeCollegePlayers();
 	await refreshSchoolBar();

@@ -23,6 +23,7 @@ import { collegeDayDate, isSchoolTid } from "../../common/college.ts";
 import { collegeBroadcastOf } from "../core/collegeLevel/networks.ts";
 import {
 	collegeNightsDated,
+	calendarToday,
 	collegeScheduleShown,
 	shownCollegeDay,
 } from "../core/collegeLevel/proDays.ts";
@@ -260,7 +261,7 @@ export const getCalendarData = async (
 
 	let today: string | undefined;
 	if (season === g.get("season")) {
-		today = await seasonCore.getCalendarDate();
+		today = await calendarToday();
 		const proSchedule = school ? [] : await seasonCore.getSchedule();
 		if (gate) {
 			today = nightShown(today, gate);

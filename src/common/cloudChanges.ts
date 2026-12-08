@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1273,
+		date: "2026-12-08",
+		text: "College on the real calendar: a date when only college plays (the All-Star break, Thanksgiving, Christmas Eve) is now a day of its own. One day from the Thursday before the All-Star game goes to Friday's college games, then Saturday's, then Sunday's All-Star game, and the date no longer jumps past college games still to play. Before, those games waited and were played with the pros' next night.",
+	},
+	{
 		n: 1272,
 		date: "2026-12-08",
 		text: "3D games: hands now hold the ball at its surface instead of sinking into it. Palms sit on the ball, fingers and thumbs wrap round it, and a hand coming off the ball no longer passes through it, on jump shots, layups, dunks, passes and holds.",

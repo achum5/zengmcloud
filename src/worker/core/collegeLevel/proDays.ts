@@ -4,6 +4,7 @@ import {
 	makeDate,
 } from "../../../common/calendarDates.ts";
 import type { CollegeDayMap } from "../../../common/types.ts";
+import { PHASE } from "../../../common/constants.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { league, season as seasonCore } from "../index.ts";
@@ -24,8 +25,10 @@ import {
 // ONE CLOCK FOR THE PROS AND THE COLLEGE LEVEL. A college night is played
 // with a pro day, never on its own, so the two seasons run side by side:
 // - On the real calendar (the pros' nights have dates) a college night goes
-//   with the pro night of its date; a date the pros don't play (Thanksgiving,
-//   the All-Star break) goes with their next night.
+//   with the pro night of its date. A date the pros don't play (Thanksgiving,
+//   the All-Star break) is a day of its own, college games only, before
+//   their next night (collegeOnlyDates); the map still puts its nights with
+//   that next night, where they'd go if they were left over.
 // - On days (BBGM's numbered days, about 89 of them) the college's ~145
 //   nights are packed onto the pro days in order, about where its date
 //   falls in the pro season, with no school playing twice on one pro day:
@@ -425,13 +428,15 @@ export const collegeDaysShownAs = (season: number, shown: number) => {
 
 // THE CLOCK: the next pro day to play, the college nights already played
 // with the days before it (through playedThrough), and the ones that go with
-// it (through tonightThrough). Undefined once the pro regular season has no
-// days left. `save`: a season started before the shared clock keeps the
+// it (through tonightThrough) - or, today being a date only college plays
+// on (collegeOnly), that night alone. Undefined once the pro regular season
+// has no days left. `save`: a season started before the shared clock keeps the
 // map made for it (only where a day is played, not where a page is read).
 export const collegeClock = async ({ save }: { save?: boolean } = {}) => {
 	const season = g.get("season");
 	const schedule = await seasonCore.getSchedule();
 	const proToday = schedule[0]?.day;
+	const proDate = schedule[0]?.date;
 	if (proToday === undefined) {
 		return;
 	}
@@ -465,7 +470,95 @@ export const collegeClock = async ({ save }: { save?: boolean } = {}) => {
 	if (lastProDay === undefined || proToday >= lastProDay) {
 		tonightThrough = Infinity;
 	}
-	return { proToday, playedThrough, tonightThrough };
+	// A DATE ONLY COLLEGE PLAYS ON, before the pros' next night (the
+	// All-Star break, a holiday): today is that date, its night alone
+	// (collegeOnlyDates). Alex 2026-12-08: the date said Sun Feb 15 (All-Star
+	// Sunday) with Saturday's 155 college games still to play. (A night of
+	// a pro day already played isn't one: it's played with that day's end,
+	// playCollegeDay.)
+	let collegeOnly: { night: number; date: string } | undefined;
+	if (map.dated && proDate !== undefined) {
+		let first = Infinity;
+		for (const game of await idb.cache.collegeSchedule()) {
+			first = Math.min(first, game.day);
+		}
+		if (Number.isFinite(first) && first > playedThrough) {
+			const date = collegeDayDate(season, first);
+			if (date < proDate) {
+				collegeOnly = { night: first, date };
+				tonightThrough = first;
+			}
+		}
+	}
+	return { proToday, playedThrough, tonightThrough, collegeOnly };
+};
+
+// Whether the college season is on the clock now (the pros' regular season,
+// the college level on).
+const onTheClock = () =>
+	!!g.get("collegeLevel") &&
+	__SPORT === "basketball" &&
+	(g.get("phase") === PHASE.REGULAR_SEASON ||
+		g.get("phase") === PHASE.AFTER_TRADE_DEADLINE);
+
+// THE DATES ONLY COLLEGE PLAYS ON, still to come, in order: on the real
+// calendar, dates with college games and none of the pros' (the All-Star
+// break, Thanksgiving, Christmas Eve) are sim days of their own, each before
+// the pros' next night - One day stops on them, and the days to a stop count
+// them (season.getDaysLeftSchedule, proDaysBefore). Before `before` (a date)
+// only; never past the pros' last night, whose day takes whatever college
+// is left (playCollegeDay). None on numbered days.
+export const collegeOnlyDates = async (before?: string) => {
+	const season = g.get("season");
+	if (!onTheClock() || collegeDayMap(season)?.dated !== true) {
+		return [];
+	}
+	const proDates = new Set<string>();
+	let last: string | undefined;
+	for (const game of await seasonCore.getSchedule()) {
+		if (game.date !== undefined) {
+			proDates.add(game.date);
+			if (last === undefined || game.date > last) {
+				last = game.date;
+			}
+		}
+	}
+	if (last === undefined) {
+		return [];
+	}
+	const limit = before !== undefined && before < last ? before : last;
+	const dates = new Set<string>();
+	for (const game of await idb.cache.collegeSchedule()) {
+		const date = collegeDayDate(season, game.day);
+		if (date < limit && !proDates.has(date)) {
+			dates.add(date);
+		}
+	}
+	return [...dates].sort();
+};
+
+// TODAY'S DATE ON THE ONE CALENDAR (the top bar, a move's date): the pros'
+// next night, or a date only college plays on before it (collegeClock).
+export const calendarToday = async () => {
+	if (onTheClock() && collegeDayMap(g.get("season"))?.dated === true) {
+		const collegeOnly = (await collegeClock())?.collegeOnly;
+		if (collegeOnly) {
+			return collegeOnly.date;
+		}
+	}
+	return seasonCore.getCalendarDate();
+};
+
+// Today's college-only night, when today is a date only college plays on:
+// the sim plays it as a day of its own (game/play.ts).
+export const collegeOnlyToday = async () => {
+	if (!onTheClock() || collegeDayMap(g.get("season"))?.dated !== true) {
+		return undefined;
+	}
+	const clock = await collegeClock({ save: true });
+	return clock?.collegeOnly
+		? { ...clock.collegeOnly, proDay: clock.proToday }
+		: undefined;
 };
 
 // WHETHER A COLLEGE NIGHT IS TONIGHT'S: played with the next pro day. A
@@ -480,7 +573,7 @@ export const isCollegeTonight = (
 // shownCollegeDay): the night of the pros' date, or the pro day the clock
 // is on. Undefined when the clock has no pro day left.
 export const collegeShownToday = async (
-	clock: { proToday: number } | undefined,
+	clock: { proToday: number; collegeOnly?: { night: number } } | undefined,
 ) => {
 	if (!clock) {
 		return undefined;
@@ -489,16 +582,21 @@ export const collegeShownToday = async (
 	if (!collegeNightsDated(season)) {
 		return clock.proToday;
 	}
+	if (clock.collegeOnly) {
+		return clock.collegeOnly.night;
+	}
 	const date = await seasonCore.getCalendarDate();
 	return date === undefined
 		? undefined
 		: daysBetween(collegeDate(season, 1), date) + 1;
 };
 
-// Pro days to play before this college night is tonight's (0 if it is, or
-// is past): the days on the pro schedule before its pro day.
+// Days to play before this college night is tonight's (0 if it is, or is
+// past): the days on the pro schedule before its pro day, and the dates
+// only college plays on before its own (collegeOnlyDates).
 export const proDaysBefore = async (collegeDay: number) => {
-	const proDay = proDayOfCollegeDay(g.get("season"), collegeDay);
+	const season = g.get("season");
+	const proDay = proDayOfCollegeDay(season, collegeDay);
 	if (proDay === undefined) {
 		return 0;
 	}
@@ -508,5 +606,8 @@ export const proDaysBefore = async (collegeDay: number) => {
 			days.add(game.day);
 		}
 	}
-	return days.size;
+	return (
+		days.size +
+		(await collegeOnlyDates(collegeDayDate(season, collegeDay))).length
+	);
 };

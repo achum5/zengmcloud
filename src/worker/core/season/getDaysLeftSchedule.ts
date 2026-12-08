@@ -12,7 +12,7 @@ import {
 	confTourneyDays,
 	confTourneyRounds,
 } from "../collegeLevel/calendar.ts";
-import { proDaysBefore } from "../collegeLevel/proDays.ts";
+import { collegeOnlyDates, proDaysBefore } from "../collegeLevel/proDays.ts";
 import { getCollegeSeasonTournaments } from "../collegeLevel/read.ts";
 import { collegeTonightThrough } from "../collegeLevel/season.ts";
 
@@ -124,7 +124,15 @@ const getDaysLeftSchedule = async (
 			}
 
 			if (game) {
-				return game.day - today;
+				// (And the dates only college plays on before it, days of their
+				// own - collegeLevel/proDays.ts.)
+				return (
+					game.day -
+					today +
+					(game.date !== undefined
+						? (await collegeOnlyDates(game.date)).length
+						: 0)
+				);
 			}
 		}
 
@@ -135,7 +143,12 @@ const getDaysLeftSchedule = async (
 		return 0;
 	}
 
-	return schedule.at(-1)!.day - schedule[0].day + 1;
+	return (
+		schedule.at(-1)!.day -
+		schedule[0].day +
+		1 +
+		(await collegeOnlyDates()).length
+	);
 };
 
 export default getDaysLeftSchedule;

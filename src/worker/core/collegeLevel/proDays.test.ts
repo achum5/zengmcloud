@@ -7,9 +7,15 @@ import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { collegeCalendar } from "./calendar.ts";
 import { makeEvents } from "./postseason.ts";
+import { PHASE } from "../../../common/constants.ts";
+import { season as seasonCore } from "../index.ts";
 import {
+	calendarToday,
 	collegeClock,
 	collegeDaysShownAs,
+	collegeOnlyDates,
+	collegeShownToday,
+	proDaysBefore,
 	makeCollegeDayMap,
 	packNights,
 	saveCollegeDayMap,
@@ -116,4 +122,71 @@ test("real calendar: a college night goes with the pro night of its date", async
 	await saveCollegeDayMap(map);
 	// Dated nights show as themselves.
 	assert.strictEqual(shownCollegeDay(SEASON, 40), 40);
+});
+
+test("real calendar: a date only college plays on is a day of its own", async () => {
+	// Pro nights every other day from Oct 21: college's even days have no
+	// pro games (an All-Star break's worth of them, one at a time).
+	const opener = collegeDayDate(SEASON, 1);
+	await setUp(89, opener);
+	g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
+	await saveCollegeDayMap((await makeCollegeDayMap({ fresh: true }))!);
+	const college = await idb.cache.collegeSchedule();
+	const night = Math.min(
+		...college.map((game) => game.day).filter((day) => day % 2 === 0),
+	);
+	const date = collegeDayDate(SEASON, night);
+	// Played up to it: the pros through the night before, college too.
+	for (const game of college) {
+		if (game.day < night) {
+			await idb.cache.schedule.delete(game.gid);
+		}
+	}
+	for (const game of await idb.cache.schedule.getAll()) {
+		if (game.date !== undefined && game.date < date) {
+			await idb.cache.schedule.delete(game.gid);
+		}
+	}
+	const proDate = (await seasonCore.getSchedule())[0]!.date!;
+	assert.strictEqual(proDate, addDays(date, 1));
+
+	const clock = (await collegeClock())!;
+	assert.deepStrictEqual(clock.collegeOnly, { night, date });
+	assert.strictEqual(clock.tonightThrough, night);
+	assert.strictEqual(await collegeShownToday(clock), night);
+	assert.strictEqual(await calendarToday(), date);
+	const dates = await collegeOnlyDates();
+	assert.strictEqual(dates[0], date);
+	// The pros' next night is a day away, the one after that two.
+	assert.strictEqual(await proDaysBefore(night + 1), 1);
+	assert.strictEqual(await proDaysBefore(night + 2), 2);
+	assert.strictEqual(
+		await seasonCore.getDaysLeftSchedule(),
+		(await seasonCore.getSchedule()).length + dates.length,
+	);
+
+	// Its night played: the pros' night is today.
+	for (const game of await idb.cache.collegeSchedule()) {
+		if (game.day === night) {
+			await idb.cache.schedule.delete(game.gid);
+		}
+	}
+	const next = (await collegeClock())!;
+	assert.isUndefined(next.collegeOnly);
+	assert.strictEqual(await calendarToday(), proDate);
+
+	// That pro night's games played, its college night not yet (the day's
+	// end, playCollegeDay, plays it): not a day of its own.
+	for (const game of await idb.cache.schedule.getAll()) {
+		if (game.date === proDate) {
+			await idb.cache.schedule.delete(game.gid);
+		}
+	}
+	const dayEnd = (await collegeClock())!;
+	assert.isUndefined(dayEnd.collegeOnly);
+	assert.isAtLeast(dayEnd.playedThrough, night + 1);
+
+	// Not in the pros' regular season: none.
+	g.setWithoutSavingToDB("phase", PHASE.PRESEASON);
+	assert.deepStrictEqual(await collegeOnlyDates(), []);
 });

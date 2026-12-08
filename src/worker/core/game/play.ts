@@ -6,8 +6,10 @@ import {
 import {
 	collegeLevelOn,
 	playCollegeGameNight,
+	playCollegeOnlyDay,
 	playOwnCollegeGame,
 } from "../collegeLevel/season.ts";
+import { collegeOnlyToday } from "../collegeLevel/proDays.ts";
 import {
 	countDownCollegeInjuries,
 	refreshCollegeInjuryDays,
@@ -226,7 +228,11 @@ const playDays = async (
 		await updateStatus();
 
 		if (schedule.length > 0 && !playoffsOver) {
-			const allStarNext = await allStar.nextGameIsAllStar(schedule);
+			// (Not with a date only college plays on still before it: that's
+			// the next day.)
+			const allStarNext =
+				(await allStar.nextGameIsAllStar(schedule)) &&
+				(await collegeOnlyToday()) === undefined;
 
 			if (allStarNext && gidOneGame === undefined) {
 				toUIWithoutWaiting(
@@ -1508,6 +1514,31 @@ const playDays = async (
 
 		if (await stopsAtSimStop()) {
 			return cbNoGames();
+		}
+
+		// A DATE ONLY COLLEGE PLAYS ON before the pros' next night (the
+		// All-Star break, a holiday): a day of its own, its college games
+		// only (collegeLevel/proDays.ts collegeOnlyDates). Claimed as a slice
+		// of the pro day it comes before, as one of tonight's college games
+		// is (cbPlayCollegeGame); the pro day claims the rest.
+		const collegeOnly =
+			gidOneGame === undefined ? await collegeOnlyToday() : undefined;
+		if (collegeOnly) {
+			const gids = (await idb.cache.collegeSchedule())
+				.filter((game) => game.day <= collegeOnly.night)
+				.map((game) => game.gid);
+			if (
+				!(await claimSliceOrBail(collegeOnly.proDay, gids, collegeOnly.date))
+			) {
+				return cbNoGames();
+			}
+			await playCollegeOnlyDay(collegeOnly.night, conditions);
+			await showResults(["gameSim"], undefined);
+			if (numDays - 1 <= 0) {
+				return cbNoGames();
+			}
+			await playDays(run, numDays - 1, conditions, false);
+			return;
 		}
 
 		if (isTradeDeadlineGame(schedule[0])) {
