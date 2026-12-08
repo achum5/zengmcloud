@@ -1,5 +1,17 @@
 import { onProSide } from "./proCollege.ts";
-import { isSchoolTid } from "../../common/college.ts";
+import {
+	COLLEGE_HOF_AWARD,
+	atLevel,
+	collegeClassLabel,
+	collegeStatsRows,
+	isSchoolTid,
+	schoolTid,
+} from "../../common/college.ts";
+import type { SchoolSeason } from "../../common/collegeTypes.ts";
+import {
+	schoolRoundsWonText,
+	schoolSecondTourneyText,
+} from "./schoolRoundsWon.ts";
 import { getContractSummary } from "../core/contract/index.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "./index.ts";
@@ -121,8 +133,9 @@ export type RecapPlayer = {
 	feats: { season: number; text: string }[];
 	// Only for the season's draft class: where they went and what they joined.
 	draftInfo?: RecapDraftInfo;
-	// Only for NEXT season's draft class: the scouting profile to write from.
-	prospect?: RecapProspect;
+	// His college career (the college level's), for the draft class he came
+	// out in: everything he did in school, kept apart from his pro career.
+	college?: RecapCollege;
 	// This is the season they retired after, so the batch asks for a career
 	// retrospective alongside the season recap. The whole career is already in
 	// the block above; this is the summary a retrospective actually leans on.
@@ -209,21 +222,6 @@ export type RecapCareerHigh = {
 	gid?: number;
 };
 
-// A player in NEXT season's draft class, written up as a scouting report rather
-// than a season recap - he hasn't played a game in this league and has no stats
-// to recap. The ratings are the whole basis for the report, which is why the
-// full set is here.
-export type RecapProspect = {
-	draftYear: number;
-	// From his own ratings row - a prospect has none for the season being
-	// written, so the usual position lookup comes back empty.
-	pos: string;
-	college: string;
-	ovr: number;
-	pot: number;
-	ratings: Record<string, number>;
-};
-
 export type RecapDraftInfo = {
 	round: number;
 	pick: number;
@@ -232,6 +230,54 @@ export type RecapDraftInfo = {
 	// The drafting team's season, and the roster the rookie is joining.
 	teamResult?: string;
 	roster: RecapRosterSpot[];
+};
+
+// HIS COLLEGE CAREER, for the draft class (Alex, 2026-12-08: the draft
+// write-up has all of a prospect's college info). On a pro league running its
+// college level a player's college lines are rows of his own stats with his
+// school's tid (common/college.ts statsRowsAt), his college awards are on his
+// own award list, and how he got there is on p.school. They are told apart
+// from his pro career, which they used to be read into as if a school were a
+// pro team.
+export type RecapCollegeSeason = {
+	season: number;
+	age: number;
+	// "FR" to "5TH".
+	classYear: string;
+	// The school by its full name that season, and its conference.
+	school: string;
+	abbrev: string;
+	conf?: string;
+	// "28-6, 15-3 in conference".
+	record?: string;
+	// How the school's year went, in order: its final Top 25 rank, the
+	// conference tournament, an early-season event won, the national
+	// tournament (seed and how far it went) or the Invitational.
+	finish: string[];
+	// His regular season and postseason lines at the school.
+	stats?: RecapPlayerSeasonStats;
+	postseason?: RecapPlayerSeasonStats;
+	// NIL he was paid there that season, thousands.
+	nil?: number;
+};
+export type RecapCollege = {
+	// Recruiting stars out of high school, and whether he signed out of high
+	// school through recruiting (as against a player the level started with).
+	stars?: number;
+	recruited: boolean;
+	seasons: RecapCollegeSeason[];
+	// Per game over his college career, regular season and postseason.
+	career?: Record<string, number>;
+	postseason?: Record<string, number>;
+	// "after 2026: transferred from Kentucky Wildcats to Duke Blue Devils".
+	transfers: string[];
+	awards: { season: number; type: string }[];
+	feats: { season: number; text: string }[];
+	// His best college game in each category.
+	careerHighs?: Record<string, RecapCareerHigh>;
+	// How his college career ended: "left after his junior season (2027) for
+	// the 2027 draft".
+	left?: string;
 };
 
 // Players go out in batches, so on its own a block gives the AI no way to know
@@ -257,7 +303,7 @@ export type RecapAwardRace = {
 export type RecapPlayerBatch = {
 	season: number;
 	// Which pass this batch belongs to, so the prompt builder knows whether it's
-	// writing season recaps or scouting reports.
+	// writing season recaps or the draft class.
 	filter: RecapFilter;
 	// The pass cannot run yet - a draft class before its draft. No batch is
 	// offered, but the counts still come back so anything filed by mistake can
@@ -645,33 +691,295 @@ export const storyHooks = ({
 	return hooks;
 };
 
+// Career per-game totals for a retiring player (and a college career). The AI has every season row,
+// but a retrospective that has to add up eighteen of them itself gets them
+// wrong, so the sums are done here.
+const PER_GAME = [
+	"min",
+	"pts",
+	"trb",
+	"ast",
+	"stl",
+	"blk",
+	"tov",
+	"fg",
+	"fga",
+	"tp",
+	"tpa",
+	"ft",
+	"fta",
+] as const;
+
+export const careerLine = (rows: RecapPlayerSeasonStats[]) => {
+	const gp = rows.reduce((sum, row) => sum + row.gp, 0);
+	if (gp === 0) {
+		return undefined;
+	}
+	const out: Record<string, number> = { gp };
+	for (const key of PER_GAME) {
+		const total = rows.reduce((sum, row) => sum + row[key], 0);
+		out[key] = Math.round((total / gp) * 10) / 10;
+	}
+	out.fgp = out.fga! > 0 ? Math.round((out.fg! / out.fga!) * 1000) / 10 : 0;
+	out.tpp = out.tpa! > 0 ? Math.round((out.tp! / out.tpa!) * 1000) / 10 : 0;
+	out.ftp = out.fta! > 0 ? Math.round((out.ft! / out.fta!) * 1000) / 10 : 0;
+	return out;
+};
+
+// A stats row as the prompt reads it.
+const toRecapStats = (
+	s: any,
+	bornYear: number,
+	abbrev: string,
+	teamResult: string | undefined,
+): RecapPlayerSeasonStats => ({
+	season: s.season,
+	age: s.season - bornYear,
+	abbrev,
+	teamResult,
+	playoffs: !!s.playoffs,
+	gp: num(s.gp),
+	gs: s.gs,
+	min: num(s.min),
+	pts: num(s.pts),
+	trb: num(s.trb) || num(s.orb) + num(s.drb),
+	ast: num(s.ast),
+	stl: num(s.stl),
+	blk: num(s.blk),
+	tov: num(s.tov),
+	fg: num(s.fg),
+	fga: num(s.fga),
+	tp: num(s.tp),
+	tpa: num(s.tpa),
+	ft: num(s.ft),
+	fta: num(s.fta),
+	per: s.per,
+	ewa: s.ewa,
+});
+
+const CLASS_WORDS: Record<string, string> = {
+	FR: "freshman",
+	SO: "sophomore",
+	JR: "junior",
+	SR: "senior",
+	"5TH": "fifth-year senior",
+};
+
+// A college award on his own list (collegeLevel/awards.ts
+// collegePlayerAwardAs): won in a season he played in school and not as a
+// pro, or the College Hall of Fame.
+export const isCollegeAward = (
+	award: { season: number; type: string },
+	collegeSeasons: Set<number>,
+	proSeasons: Set<number>,
+) =>
+	award.type === COLLEGE_HOF_AWARD ||
+	(collegeSeasons.has(award.season) && !proSeasons.has(award.season));
+
+// What the college block needs to know about a school's season (its pro
+// team season row, collegeTypes.ts SchoolSeason).
+export type RecapSchoolSeason = Pick<
+	SchoolSeason,
+	| "won"
+	| "lost"
+	| "wonConf"
+	| "lostConf"
+	| "cid"
+	| "region"
+	| "name"
+	| "abbrev"
+	| "rank"
+	| "seed"
+	| "playoffRoundsWon"
+	| "tourneyOpening"
+	| "secondSeed"
+	| "secondRoundsWon"
+	| "confTourneyWon"
+	| "eventWon"
+>;
+
+// How a school's season went, in words: final poll rank, conference
+// tournament, an early-season event, then the national tournament or the
+// Invitational. seasonOver: its postseason has been played.
+export const schoolSeasonFinish = (
+	ss: RecapSchoolSeason,
+	seasonOver: boolean,
+	confAbbrev: string | undefined,
+) => {
+	const out: string[] = [];
+	if (ss.rank !== undefined) {
+		out.push(`#${ss.rank} in the final Top 25`);
+	}
+	if (ss.confTourneyWon) {
+		out.push(`won the ${confAbbrev ?? "conference"} tournament`);
+	}
+	if (ss.eventWon) {
+		out.push(`won the ${ss.eventWon}`);
+	}
+	const tourney = g.get("collegeTourneyName") || "national tournament";
+	if (ss.seed !== undefined) {
+		const run =
+			ss.playoffRoundsWon >= 0
+				? schoolRoundsWonText(ss)
+				: ss.tourneyOpening === "lost"
+					? "lost in the opening round"
+					: "";
+		out.push(`${tourney}: ${ss.seed} seed${run ? `, ${run}` : ""}`);
+	} else if (ss.secondSeed !== undefined) {
+		out.push(
+			`missed the ${tourney}; ${schoolSecondTourneyText(ss)} as a ${ss.secondSeed} seed`,
+		);
+	} else if (seasonOver) {
+		out.push(`missed the ${tourney}`);
+	}
+	return out;
+};
+
+// His college career, up to and including `season`. Undefined for a player
+// with no college lines (no college level, or he never played in school).
+export const collegeRecapFor = ({
+	p,
+	season,
+	schoolSeason,
+	schoolName,
+	confOf,
+	seasonOver,
+	feats,
+}: {
+	p: any;
+	season: number;
+	// The school's row that season, and its name when there is no row.
+	schoolSeason: (tid: number, season: number) => RecapSchoolSeason | undefined;
+	schoolName: (tid: number) => { name: string; abbrev: string } | undefined;
+	confOf: (cid: number) => { name: string; abbrev: string } | undefined;
+	seasonOver: (season: number) => boolean;
+	feats: { season: number; text: string }[];
+}): RecapCollege | undefined => {
+	const rows = collegeStatsRows<any>(p.stats ?? []).filter(
+		(row) => row.season <= season && num(row.gp) > 0,
+	);
+	if (rows.length === 0) {
+		return undefined;
+	}
+	const bornYear = p.born?.year ?? season;
+	const year0: number | undefined =
+		p.school?.year0 ?? p.collegeYear0 ?? rows[0]!.season;
+
+	const nameOf = (tid: number, yr: number) => {
+		const ss = schoolSeason(tid, yr);
+		if (ss) {
+			return {
+				name: [ss.region, ss.name].filter(Boolean).join(" "),
+				abbrev: ss.abbrev,
+			};
+		}
+		return schoolName(tid) ?? { name: `School ${tid}`, abbrev: `S${tid}` };
+	};
+
+	const bySeasonTid = new Map<string, { reg?: any; post?: any }>();
+	for (const row of rows) {
+		const key = `${row.season}|${row.tid}`;
+		const entry = bySeasonTid.get(key) ?? {};
+		entry[row.playoffs ? "post" : "reg"] = row;
+		bySeasonTid.set(key, entry);
+	}
+
+	const seasons: RecapCollegeSeason[] = [];
+	for (const [key, { reg, post }] of bySeasonTid) {
+		const [yrText, tidText] = key.split("|");
+		const yr = Number(yrText);
+		const tid = Number(tidText);
+		const ss = schoolSeason(tid, yr);
+		const { name, abbrev } = nameOf(tid, yr);
+		const conf = ss ? confOf(ss.cid) : undefined;
+		const record = ss
+			? `${ss.won}-${ss.lost}${
+					num(ss.wonConf) + num(ss.lostConf) > 0
+						? `, ${num(ss.wonConf)}-${num(ss.lostConf)} in conference`
+						: ""
+				}`
+			: undefined;
+		const nil = (p.school?.paid ?? []).find(
+			(x: { season: number; sid: number }) =>
+				x.season === yr && schoolTid(x.sid) === tid,
+		)?.nil;
+		seasons.push({
+			season: yr,
+			age: yr - bornYear,
+			classYear: collegeClassLabel({ collegeYear0: year0 }, yr),
+			school: name,
+			abbrev,
+			conf: conf?.name,
+			record,
+			finish: ss ? schoolSeasonFinish(ss, seasonOver(yr), conf?.abbrev) : [],
+			stats: reg ? toRecapStats(reg, bornYear, abbrev, undefined) : undefined,
+			postseason: post
+				? toRecapStats(post, bornYear, abbrev, undefined)
+				: undefined,
+			...(typeof nil === "number" && nil > 0 ? { nil } : {}),
+		});
+	}
+	seasons.sort((a, b) => a.season - b.season);
+
+	// Every change of school between seasons is a transfer (the portal).
+	const transfers: string[] = [];
+	for (let i = 1; i < seasons.length; i += 1) {
+		const prev = seasons[i - 1]!;
+		const cur = seasons[i]!;
+		if (prev.abbrev !== cur.abbrev || prev.school !== cur.school) {
+			transfers.push(
+				`after ${prev.season}: transferred from ${prev.school} to ${cur.school}`,
+			);
+		}
+	}
+
+	const proSeasons = new Set<number>(
+		(p.stats ?? [])
+			.filter((row: any) => !isSchoolTid(row.tid))
+			.map((row: any) => row.season),
+	);
+	const collegeSeasons = new Set(seasons.map((x) => x.season));
+	const awards = (p.awards ?? [])
+		.filter(
+			(a: any) =>
+				a.season <= season && isCollegeAward(a, collegeSeasons, proSeasons),
+		)
+		.map((a: any) => ({ season: a.season, type: a.type }));
+
+	const last = seasons.at(-1)!;
+	const draftYear = p.draft?.year;
+	const left =
+		p.school?.exit === "draft" &&
+		typeof draftYear === "number" &&
+		draftYear <= season
+			? `left school after his ${CLASS_WORDS[last.classYear] ?? last.classYear} season (${last.season}) for the ${draftYear} draft`
+			: undefined;
+
+	const abbrevFor = (row: any) => nameOf(row.tid, row.season).abbrev;
+
+	const stars = p.school?.stars ?? p.collegeStars;
+	return {
+		...(typeof stars === "number" && stars > 0 ? { stars } : {}),
+		recruited: !!p.school?.recruited,
+		seasons,
+		career: careerLine(seasons.flatMap((x) => (x.stats ? [x.stats] : []))),
+		postseason: careerLine(
+			seasons.flatMap((x) => (x.postseason ? [x.postseason] : [])),
+		),
+		transfers,
+		awards,
+		feats: feats.filter((f) => f.season <= season),
+		careerHighs: careerHighsFor({ stats: rows }, season, false, abbrevFor),
+		...(left ? { left } : {}),
+	};
+};
+
 // A player belongs to a season if the league had ratings for them that year -
 // which covers everyone who was in the league at all, including players who
 // never got off the bench and unsigned free agents. (Stats alone would miss
 // them, and the ask was explicitly every player in the league.)
 const ratingsForSeason = (p: any, season: number) =>
 	p.ratings.find((r: any) => r.season === season);
-
-// The class that will be drafted at the end of NEXT season. Writing 2002, that
-// is everyone with draft year 2003 - players nobody in the league has seen play
-// a game yet, which is exactly what a scouting report is for.
-const isNextDraftClass = (p: any, season: number) =>
-	p.draft?.year === season + 1;
-
-// The scouting profile to write from: what he looks like NOW, in the season the
-// report is being written, which is the year before his draft. A prospect
-// generated for next year's class often has no row until his draft season, so
-// that is the fallback - but never anything later, or a report backfilled years
-// afterward would describe the player he turned into instead of the one being
-// scouted.
-const prospectRatings = (p: any, season: number) => {
-	const rows = p.ratings ?? [];
-	return (
-		rows.find((r: any) => r.season === season) ??
-		rows.filter((r: any) => r.season <= season + 1).at(-1) ??
-		rows[0]
-	);
-};
 
 // Award finishes, reconstructed by running the same ranking the game itself uses
 // to hand out the awards. BBGM stores winners, not ballots, so this is the only
@@ -736,30 +1044,6 @@ export const getAwardRaces = async (
 // got to the team he's playing for - or dating the move a year early.
 const takesEffectNextSeason = (phase: number) => phase >= PHASE.DRAFT_LOTTERY;
 
-const prospectFor = (p: any, season: number): RecapProspect | undefined => {
-	if (!isNextDraftClass(p, season)) {
-		return undefined;
-	}
-	const r = prospectRatings(p, season);
-	if (!r) {
-		return undefined;
-	}
-	const ratings: Record<string, number> = {};
-	for (const key of RATINGS) {
-		if (typeof r[key] === "number") {
-			ratings[key] = r[key];
-		}
-	}
-	return {
-		draftYear: num(p.draft?.year),
-		pos: r.pos ?? "",
-		college: p.college ?? "",
-		ovr: num(r.ovr),
-		pot: num(r.pot),
-		ratings,
-	};
-};
-
 export const describeTransaction = (
 	t: any,
 	abbrevByTid: Map<number, string>,
@@ -793,20 +1077,18 @@ export const describeTransaction = (
 	}
 };
 
-// Three separate passes, never one merged batch, because they are three
-// different pieces of writing:
+// Two separate passes, never one merged batch, because they are two different
+// pieces of writing:
 //
 //   players    - everyone who actually played that season. A season recap.
 //   draftPicks - that season's draft class, taken at the END of it. They have
-//                no season to recap; the piece is entirely forward-looking.
-//   prospects  - NEXT season's class, who nobody has seen at all. A scouting
-//                report written off the ratings.
+//                no pro season to recap; the piece is entirely forward-looking,
+//                built on what they did in college when they went.
 //
-// Mixed into one prompt, each of the three had to carve out an exception for
-// the other two, and the length rules pulled against each other - a one-
-// sentence recap for a deep-bench player and a multi-paragraph scouting report
-// under the same instructions.
-export type RecapFilter = "players" | "draftPicks" | "prospects";
+// (Next season's class had a pass of its own, scouting reports written off the
+// ratings, until Alex took it out on 2026-12-08: with the college level the
+// prospects' own college pages already show who they are.)
+export type RecapFilter = "players" | "draftPicks";
 
 // The draft class of a given season - taken at the END of it, so they have not
 // played a game in the league yet. Undrafted members of the class are included:
@@ -825,23 +1107,22 @@ export const draftIsComplete = (season: number) =>
 // Everyone one pass covers for a season, in a STABLE pid order, alongside the
 // whole player universe the league context is built from.
 //
-// One player, one pass. The two draft classes are checked FIRST and are
+// One player, one pass. The draft classes are checked FIRST and are
 // mutually exclusive with the season recaps, so nobody can land in two batches
 // or fall between them.
 const getRecapPlayers = async (season: number, filter: RecapFilter) => {
 	// activeAndRetired is "all except draft prospects", so on its own it leaves
-	// out the very players two of the three passes are about: a class that hasn't
-	// been drafted yet is still sitting at PLAYER.UNDRAFTED and is invisible to
-	// it. Both draft classes are fetched separately and merged in - and by draft
-	// year rather than by tid, so it works the same whether the draft has
-	// happened yet or the season is being backfilled years later.
-	const [activeAndRetired, thisClass, nextClass] = await Promise.all([
+	// out the very players the draft pass is about: a class that hasn't been
+	// drafted yet is still sitting at PLAYER.UNDRAFTED and is invisible to it.
+	// The class is fetched separately and merged in - and by draft year rather
+	// than by tid, so it works the same whether the draft has happened yet or
+	// the season is being backfilled years later.
+	const [activeAndRetired, thisClass] = await Promise.all([
 		idb.merged.players.getAll({ activeAndRetired: true }),
 		idb.merged.players.getAll({ draftYear: season }),
-		idb.merged.players.getAll({ draftYear: season + 1 }),
 	]);
 	const byPid = new Map(activeAndRetired.map((p) => [p.pid, p]));
-	for (const p of [...thisClass, ...nextClass]) {
+	for (const p of thisClass) {
 		if (!byPid.has(p.pid)) {
 			byPid.set(p.pid, p);
 		}
@@ -856,16 +1137,14 @@ const getRecapPlayers = async (season: number, filter: RecapFilter) => {
 			if (!onProSide(p)) {
 				return false;
 			}
-			const prospect = isNextDraftClass(p, season);
 			const drafted = isThisDraftClass(p, season);
 
-			if (filter === "prospects") {
-				return prospect;
-			}
 			if (filter === "draftPicks") {
 				return drafted;
 			}
-			if (prospect || drafted) {
+			// Next season's class isn't in the league yet either (backfilling
+			// an old year, he has a ratings row from the season he was scouted).
+			if (drafted || p.draft?.year === season + 1) {
 				return false;
 			}
 			// Anyone who retired after this season is included even if the ratings
@@ -890,6 +1169,70 @@ export const getRecapPool = async ({
 	season: number;
 	filter?: RecapFilter;
 }) => (await getRecapPlayers(season, filter)).pool;
+
+// The college blocks of a batch: each school season his lines are in, read
+// once for the batch.
+const collegeRecaps = async (
+	players: any[],
+	season: number,
+	featsByPid: Map<number, { season: number; text: string }[]>,
+) => {
+	const out = new Map<number, RecapCollege>();
+	const withCollege = players.filter((p) =>
+		(p.stats ?? []).some((row: any) => isSchoolTid(row.tid)),
+	);
+	if (withCollege.length === 0) {
+		return out;
+	}
+
+	const schoolSeasons = new Map<string, RecapSchoolSeason | undefined>();
+	for (const p of withCollege) {
+		for (const row of p.stats) {
+			const key = `${row.tid}|${row.season}`;
+			if (
+				isSchoolTid(row.tid) &&
+				row.season <= season &&
+				!schoolSeasons.has(key)
+			) {
+				schoolSeasons.set(
+					key,
+					(await idb.merged.teamSeasons.getByTidSeason(
+						row.tid,
+						row.season,
+					)) as unknown as RecapSchoolSeason | undefined,
+				);
+			}
+		}
+	}
+	const schools = new Map(
+		(await idb.cache.schools.getAll()).map((s) => [schoolTid(s.sid), s]),
+	);
+	const confs = g.get("collegeConfs") ?? [];
+	// A college season's postseason is over by the pros' playoffs.
+	const seasonOver = (yr: number) =>
+		yr < g.get("season") || g.get("phase") >= PHASE.PLAYOFFS;
+
+	for (const p of withCollege) {
+		const college = collegeRecapFor({
+			p,
+			season,
+			schoolSeason: (tid, yr) => schoolSeasons.get(`${tid}|${yr}`),
+			schoolName: (tid) => {
+				const s = schools.get(tid);
+				return s
+					? { name: `${s.region} ${s.name}`, abbrev: s.abbrev }
+					: undefined;
+			},
+			confOf: (cid) => confs.find((conf) => conf.cid === cid),
+			seasonOver,
+			feats: featsByPid.get(p.pid) ?? [],
+		});
+		if (college) {
+			out.set(p.pid, college);
+		}
+	}
+	return out;
+};
 
 export const getPlayerRecapData = async ({
 	season,
@@ -917,7 +1260,12 @@ export const getPlayerRecapData = async ({
 		abbrevByTid.set(t.tid, (t.seasonAttrs as any)?.abbrev ?? `T${t.tid}`);
 	}
 
-	const { playersAll, pool } = await getRecapPlayers(season, filter);
+	const recapPlayers = await getRecapPlayers(season, filter);
+	const { pool } = recapPlayers;
+	// Pro careers only from here on: a player's college lines (rows with his
+	// school's tid) are his COLLEGE block, never pro seasons, league leaders or
+	// a team's rotation.
+	const playersAll = recapPlayers.playersAll.map((p) => atLevel(p));
 
 	const totalPlayers = pool.length;
 	if (totalPlayers === 0) {
@@ -959,10 +1307,11 @@ export const getPlayerRecapData = async ({
 
 	const batchCount = Math.ceil(inSeason.length / batchSize);
 	const clampedIndex = Math.min(Math.max(0, batchIndex), batchCount - 1);
-	const slice = inSeason.slice(
+	const sliceRaw = inSeason.slice(
 		clampedIndex * batchSize,
 		(clampedIndex + 1) * batchSize,
 	);
+	const slice = sliceRaw.map((p) => atLevel(p));
 
 	// --- Team context -------------------------------------------------------
 	// What each team was doing in each season the batch touches, so a career
@@ -1121,14 +1470,16 @@ export const getPlayerRecapData = async ({
 	// Statistical feats, indexed by pid. One fetch for the whole store rather
 	// than per player.
 	const featsByPid = new Map<number, { season: number; text: string }[]>();
+	const collegeFeatsByPid = new Map<
+		number,
+		{ season: number; text: string }[]
+	>();
 	try {
 		const allFeats = await idb.merged.playerFeats.getAll();
 		for (const feat of allFeats as any[]) {
-			// (A college game's feat is the college side's, at a school.)
-			if (isSchoolTid(feat.tid)) {
-				continue;
-			}
-			const list = featsByPid.get(feat.pid) ?? [];
+			// (A college game's feat goes in his college block.)
+			const byPid = isSchoolTid(feat.tid) ? collegeFeatsByPid : featsByPid;
+			const list = byPid.get(feat.pid) ?? [];
 			list.push({
 				season: feat.season,
 				// The feat's own summary line if there is one, else a stat digest.
@@ -1141,7 +1492,7 @@ export const getPlayerRecapData = async ({
 							} reb, ${feat.stats.ast ?? 0} ast${feat.won ? " (win)" : " (loss)"}`
 						: "notable game",
 			});
-			featsByPid.set(feat.pid, list);
+			byPid.set(feat.pid, list);
 		}
 	} catch {
 		// Feats are a bonus; never fail the whole prompt over them.
@@ -1153,42 +1504,10 @@ export const getPlayerRecapData = async ({
 		(rows ?? []).filter((row) => row.season <= season);
 
 	const currentSeason = g.get("season");
+
+	// College careers (the college level's), read off the raw players.
+	const collegeOf = await collegeRecaps(sliceRaw, season, collegeFeatsByPid);
 	const isCurrentSeason = season === currentSeason;
-
-	// Career per-game totals for a retiring player. The AI has every season row,
-	// but a retrospective that has to add up eighteen of them itself gets them
-	// wrong, so the sums are done here.
-	const PER_GAME = [
-		"min",
-		"pts",
-		"trb",
-		"ast",
-		"stl",
-		"blk",
-		"tov",
-		"fg",
-		"fga",
-		"tp",
-		"tpa",
-		"ft",
-		"fta",
-	] as const;
-
-	const careerLine = (rows: RecapPlayerSeasonStats[]) => {
-		const gp = rows.reduce((sum, row) => sum + row.gp, 0);
-		if (gp === 0) {
-			return undefined;
-		}
-		const out: Record<string, number> = { gp };
-		for (const key of PER_GAME) {
-			const total = rows.reduce((sum, row) => sum + row[key], 0);
-			out[key] = Math.round((total / gp) * 10) / 10;
-		}
-		out.fgp = out.fga! > 0 ? Math.round((out.fg! / out.fga!) * 1000) / 10 : 0;
-		out.tpp = out.tpa! > 0 ? Math.round((out.tp! / out.tpa!) * 1000) / 10 : 0;
-		out.ftp = out.fta! > 0 ? Math.round((out.ft! / out.fta!) * 1000) / 10 : 0;
-		return out;
-	};
 
 	const players: RecapPlayer[] = slice.map((p: any) => {
 		const seasonRatings = ratingsForSeason(p, season);
@@ -1200,32 +1519,14 @@ export const getPlayerRecapData = async ({
 			`T${s.tid}`;
 		const statRows: RecapPlayerSeasonStats[] = upTo(p.stats)
 			.filter((s: any) => s.gp > 0)
-			.map((s: any) => ({
-				season: s.season,
-				age: s.season - bornYear,
-				abbrev: abbrevOf(s),
-				teamResult: s.playoffs
-					? undefined
-					: teamResultByKey.get(`${s.season}|${s.tid}`),
-				playoffs: !!s.playoffs,
-				gp: num(s.gp),
-				gs: s.gs,
-				min: num(s.min),
-				pts: num(s.pts),
-				trb: num(s.trb) || num(s.orb) + num(s.drb),
-				ast: num(s.ast),
-				stl: num(s.stl),
-				blk: num(s.blk),
-				tov: num(s.tov),
-				fg: num(s.fg),
-				fga: num(s.fga),
-				tp: num(s.tp),
-				tpa: num(s.tpa),
-				ft: num(s.ft),
-				fta: num(s.fta),
-				per: s.per,
-				ewa: s.ewa,
-			}));
+			.map((s: any) =>
+				toRecapStats(
+					s,
+					bornYear,
+					abbrevOf(s),
+					s.playoffs ? undefined : teamResultByKey.get(`${s.season}|${s.tid}`),
+				),
+			);
 
 		const ratingRows: RecapPlayerSeasonRatings[] = upTo(p.ratings).map(
 			(r: any) => {
@@ -1246,10 +1547,17 @@ export const getPlayerRecapData = async ({
 			},
 		);
 
-		const awards = upTo(p.awards).map((a: any) => ({
-			season: a.season,
-			type: a.type,
-		}));
+		// (His college awards are in his college block.)
+		const college = collegeOf.get(p.pid);
+		const collegeAwards = new Set(
+			(college?.awards ?? []).map((a) => `${a.season}|${a.type}`),
+		);
+		const awards = upTo(p.awards)
+			.filter((a: any) => !collegeAwards.has(`${a.season}|${a.type}`))
+			.map((a: any) => ({
+				season: a.season,
+				type: a.type,
+			}));
 
 		// Where they actually were that season, from that season's stat rows. A
 		// player with no games has no known team - p.tid is today's answer, not
@@ -1376,7 +1684,7 @@ export const getPlayerRecapData = async ({
 								.slice(0, 10),
 						}
 					: undefined,
-			prospect: prospectFor(p, season),
+			college,
 			retiring,
 			hooks: storyHooks({
 				statRows,

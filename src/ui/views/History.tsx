@@ -409,15 +409,6 @@ const History = (props: View<"history">) => {
 
 						{/* This season's own draft class is written up on the Draft History
 				    page instead, and only once the draft has been run. */}
-
-						{/* Next year's draft class, run separately: no stats, no season to
-				    recap, and a scouting report is a different piece of writing from
-				    a season recap. Absent when there's no class to scout. */}
-						<PlayerRecaps
-							season={season}
-							filter="prospects"
-							heading="Draft Prospect Reports (AI)"
-						/>
 					</div>
 
 					<SeasonReviewButton season={season} />

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1281,
+		date: "2026-12-08",
+		text: "Draft Prospect Reports (AI) are gone from Draft Scouting and History: with college on, a prospect's college pages already show who he is. The AI Draft Class Writeups on Draft History now give the AI each pick's whole college career: every school and its conference, his line each season and in the postseason, how his school did (record, final Top 25 rank, conference tournament, tournament seed and how far it went), college awards, best games, transfers, recruiting stars, NIL, and when he left for the draft.",
+	},
+	{
 		n: 1280,
 		date: "2026-12-08",
 		text: "High schoolers already committed to a school (the younger draft prospects sent to college when it started) now open their college profile from Draft Scouting and everywhere else: their school, Class: HS with their recruiting stars, and their NIL, instead of a pro Draft Prospect page with Undrafted and Salaries. Loading a league file also keeps their ratings dated right.",
