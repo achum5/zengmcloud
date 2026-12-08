@@ -31,6 +31,7 @@ import writeGameStats from "../game/writeGameStats.ts";
 import writePlayerStats from "../game/writePlayerStats.ts";
 import writeTeamStats from "../game/writeTeamStats.ts";
 import type { ResultsLeague } from "../game/resultsLeague.ts";
+import { beforeLiveResult } from "../game/beforeLiveResult.ts";
 import { advStats } from "../../util/advStats.ts";
 import { COLLEGE_RULES, withCollegeRules } from "./rules.ts";
 import { collegeBracketMatchup } from "./headToHead.ts";
@@ -430,6 +431,12 @@ export const simCollegeGames = async (
 		} catch (error) {
 			console.error("Failed to cut the recap plays", error);
 		}
+	}
+
+	// The watched game: what a pro game's does before its result is written
+	// (game/beforeLiveResult.ts).
+	if (liveResult) {
+		await beforeLiveResult(liveResult.gid, [liveResult]);
 	}
 
 	// THE NIGHT'S RESULTS, SAVED BY BBGM'S WRITERS as a pro day's are

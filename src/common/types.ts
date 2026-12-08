@@ -4660,6 +4660,9 @@ type TeamSeasonPlus = Omit<TeamSeason, "lastTen"> & {
 	ptsPct: number;
 	avgAge: number | undefined;
 	gp: number;
+	// A school's seed in its conference tournament (the college level's rows:
+	// collegeTypes.ts SchoolSeason).
+	confSeed: number | undefined;
 };
 export type TeamSeasonAttr = keyof TeamSeasonPlus;
 

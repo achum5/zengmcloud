@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1244,
+		date: "2026-12-08",
+		text: "College: watching or simming one college game now runs on the same code as a pro game. In a shared league everyone else is offered the game to watch along live, like a pro game, and during a live college game a player's stats popup shows his numbers from before tip-off, not the final ones.",
+	},
+	{
+		n: 1243,
+		date: "2026-12-08",
+		text: "College standings now run on the same code as the pro standings. Schools in a conference still go by conference record, and ties are broken the way the conferences do it: games between the tied schools, then record against the schools above them from the top down, then overall record, efficiency margin and a coin flip. College standings now have the Tiebreaker column with the list of tiebreakers under the table, Last 10 and strength of schedule, and the school you coach or follow is highlighted. A school's place on its roster page, the Dashboard, the Daily Schedule standings and the conference tournament seeds all come from that same order.",
+	},
+	{
 		n: 1242,
 		date: "2026-12-08",
 		text: "College: your school's roster now shows each player's chance to go pro this year (Draft) and his chance to be back next season (Return), all season until the transfer portal opens. Once Stay or Leave is open they follow what you've done there.",

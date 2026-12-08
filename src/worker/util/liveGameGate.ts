@@ -24,6 +24,7 @@
 // is the one it tipped off in (`phase` below; getPhaseShown).
 
 import { PHASE } from "../../common/constants.ts";
+import { isCollegeGid } from "../../common/college.ts";
 import { idb } from "../db/index.ts";
 import g from "./g.ts";
 import {
@@ -105,7 +106,7 @@ export const decideLiveGate = ({
 			continue;
 		}
 		const row = rows.get(gid);
-		if (row && !row.playoffs && row.day !== undefined) {
+		if (row && !row.playoffs && row.day !== undefined && !isCollegeGid(gid)) {
 			const maxDay = maxPlayedDay();
 			if (maxDay !== undefined && maxDay > row.day) {
 				continue;
@@ -113,10 +114,12 @@ export const decideLiveGate = ({
 		}
 		hidden.add(gid);
 	}
+	// (A college game's day is on the college calendar, not the pro days
+	// these cut off.)
 	let dayCutoff: number | undefined;
 	for (const gid of hidden) {
 		const row = rows.get(gid);
-		if (row?.playoffs && row.day !== undefined) {
+		if (row?.playoffs && row.day !== undefined && !isCollegeGid(gid)) {
 			dayCutoff =
 				dayCutoff === undefined ? row.day : Math.min(dayCutoff, row.day);
 		}
@@ -191,7 +194,13 @@ const readLiveGate = async (
 	let maxDayLoaded = false;
 	const needsMaxDay = [...room].some((gid) => {
 		const row = rows.get(gid);
-		return !watching.has(gid) && row && !row.playoffs && row.day !== undefined;
+		return (
+			!watching.has(gid) &&
+			row &&
+			!row.playoffs &&
+			row.day !== undefined &&
+			!isCollegeGid(gid)
+		);
 	});
 	const seasonGames = needsMaxDay ? await idb.cache.games.getAll() : [];
 	const maxPlayedDay = () => {
@@ -230,8 +239,8 @@ const readLiveGate = async (
 	// first night of them is a day the screen hasn't got to yet either.)
 	let cutoff = dayCutoff;
 	if (phase !== undefined && phase < PHASE.PLAYOFFS) {
-		for (const row of rows.values()) {
-			if (!row.playoffs && row.day !== undefined) {
+		for (const [gid, row] of rows) {
+			if (!row.playoffs && row.day !== undefined && !isCollegeGid(gid)) {
 				cutoff = cutoff === undefined ? row.day : Math.min(cutoff, row.day);
 			}
 		}

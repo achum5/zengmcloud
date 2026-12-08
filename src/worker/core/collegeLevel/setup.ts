@@ -31,7 +31,6 @@ import { rivalriesFromFile } from "./rivalries.ts";
 import { giveHighSchools, highSchoolPicker } from "./highSchools.ts";
 import { g, helpers } from "../../util/index.ts";
 import { league, player } from "../index.ts";
-import limitRating from "../player/limitRating.ts";
 import { collegeStarsForPercentile } from "../college/util.ts";
 import { nilPaidAt, recruitNilValue } from "../../../common/collegeNil.ts";
 import { nilScale, returningNilAsk } from "./nilMoney.ts";
@@ -44,7 +43,10 @@ import {
 	pickOverseas,
 } from "./draftClass.ts";
 import { turnOnDeclarers } from "./declare.ts";
-import { getDraftClassSize } from "../draft/genPlayersWithoutSaving.ts";
+import {
+	getDraftClassSize,
+	makeSpecialPlayers,
+} from "../draft/genPlayersWithoutSaving.ts";
 import { getProspectReshape } from "../draft/prospectReshape.ts";
 import type { Player } from "../../../common/types.ts";
 import { schoolTeamRow } from "../../../common/collegeSchoolRow.ts";
@@ -91,15 +93,12 @@ export const makeSchools = () => {
 	return { confs, schools };
 };
 
-const RATING_SKIP = new Set(["hgt", "ovr", "pot", "season", "fuzz", "pos"]);
-
+// Every rating but height `by` lower (higher when negative): BBGM's
+// player.bonus, which moves a draft class's extra prospects
+// (genPlayersWithoutSaving), keeping his height, which a high school kid has
+// whatever his skills.
 export const lowerRatings = (p: PlayerWithoutKey, by: number) => {
-	const ratings = last(p.ratings) as unknown as Record<string, unknown>;
-	for (const [key, value] of Object.entries(ratings)) {
-		if (typeof value === "number" && !RATING_SKIP.has(key)) {
-			ratings[key] = limitRating(value - by);
-		}
-	}
+	player.bonus(p, -by, true);
 };
 
 // A freshman is 19 by the spring the season is named for, the youngest a
@@ -193,18 +192,14 @@ export const calibrateClass = async (
 	const shuffled = [...players];
 	shuffle(shuffled);
 
-	// About one special player a class, as a normal draft class has
-	// (genPlayersWithoutSaving): a chance for each of the top few.
-	const chances = Math.round((4 / 70) * pros);
-	const best = shuffled
-		.slice(0, pros)
-		.sort((a, b) => last(b.ratings).pot - last(a.ratings).pot);
-	for (const p of best.slice(0, chances)) {
-		if (Math.random() < 1 / chances) {
-			player.bonus(p);
-			await player.develop(p, 0);
-		}
-	}
+	// About one special player a class, as a normal draft class has: BBGM's
+	// chance for each of the top few (genPlayersWithoutSaving).
+	await makeSpecialPlayers(
+		shuffled
+			.slice(0, pros)
+			.sort((a, b) => last(b.ratings).pot - last(a.ratings).pot),
+		pros,
+	);
 
 	for (const p of shuffled.slice(pros)) {
 		const ovr = last(p.ratings).ovr;

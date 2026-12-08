@@ -39,14 +39,18 @@ export type StrengthOfSchedule = {
 // an empty map in those cases, which the UI renders as a blank column.
 export const getStrengthOfSchedule = async (
 	season: number,
+	// The schools' (the college level's schedule and records).
+	college?: boolean,
 ): Promise<Map<number, StrengthOfSchedule>> => {
 	if (season !== g.get("season")) {
 		return new Map();
 	}
 
 	const [schedule, teamSeasons] = await Promise.all([
-		idb.cache.schedule.getAll(),
-		idb.merged.teamSeasons.getAll({ season }),
+		college ? idb.cache.collegeSchedule() : idb.cache.schedule.getAll(),
+		idb.merged.teamSeasons.getAll(
+			college ? { collegeSeason: season } : { season },
+		),
 	]);
 
 	const strengthByTid = new Map<number, number>();

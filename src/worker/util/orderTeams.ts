@@ -1,14 +1,22 @@
 import { orderBy } from "../../common/utils.ts";
 import helpers from "./helpers.ts";
-import type { TIEBREAKERS } from "../../common/constants.ts";
+import {
+	COLLEGE_TIEBREAKERS,
+	type TIEBREAKER_NAMES,
+} from "../../common/constants.ts";
 import type { HeadToHead, LiveShown } from "../../common/types.ts";
 import { team } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import g from "./g.ts";
 import { uniformSeed } from "../../common/random.ts";
+import { efficiencyMargins } from "../core/collegeLevel/efficiency.ts";
 
-export const getTiebreakers = (season: number) => {
-	const tiebreakers = [...g.get("tiebreakers", season)];
+// (The college level's: COLLEGE_TIEBREAKERS, not a setting.)
+export const getTiebreakers = (season: number, college?: boolean) => {
+	if (college) {
+		return helpers.keys(COLLEGE_TIEBREAKERS);
+	}
+	const tiebreakers: Tiebreaker[] = [...g.get("tiebreakers", season)];
 	if (!tiebreakers.includes("coinFlip")) {
 		tiebreakers.push("coinFlip");
 	}
@@ -24,7 +32,22 @@ const wonMinusLost = (obj?: { won?: number; lost?: number; otl?: number }) => {
 	return (obj.won ?? 0) - (obj.lost ?? 0) - (obj.otl ?? 0);
 };
 
-type Tiebreaker = keyof typeof TIEBREAKERS;
+type Tiebreaker = keyof typeof TIEBREAKER_NAMES;
+
+// A team's conference games as a record: what the college level's
+// conference standings go by (orderTeams with `college`), and their games
+// back.
+export const confRecord = (seasonAttrs: {
+	wonConf: number;
+	lostConf: number;
+	otlConf?: number;
+	tiedConf?: number;
+}) => ({
+	won: seasonAttrs.wonConf,
+	lost: seasonAttrs.lostConf,
+	otl: seasonAttrs.otlConf ?? 0,
+	tied: seasonAttrs.tiedConf ?? 0,
+});
 
 // What to request from team.getFormattedAll to get everything needed by orderTeams
 export const ORDER_TEAMS_SEASON_ATTRS = [
@@ -67,6 +90,10 @@ export type BaseTeam = {
 		lostConf: number;
 		otlConf: number;
 		tiedConf: number;
+
+		// A school's seed in its conference tournament, once it's made (the
+		// college level): its place from then on.
+		confSeed?: number;
 	};
 
 	// Needed for some tiebreakers
@@ -106,6 +133,14 @@ type BreakTiesOptions = {
 	season: number;
 	tiebreakers: Tiebreaker[];
 	usePts: boolean;
+
+	// recordVsAbove: the teams placed above the tied ones, best first, and
+	// the runs of equal records below them, each taken together.
+	above?: { tid: number }[];
+	below?: { tid: number }[][];
+
+	// efficiencyMargin: each school's (by tid).
+	efficiencyMargins?: Map<number, number>;
 };
 
 export const breakTies = <T extends BaseTeam>(
@@ -118,6 +153,52 @@ export const breakTies = <T extends BaseTeam>(
 	}
 
 	const headToHead = options.headToHead;
+
+	// A team's record in its games against some others, from headToHead.
+	const recordVs = (tid: number, opponents: { tid: number }[]) => {
+		let won = 0;
+		let lost = 0;
+		let tied = 0;
+		let otl = 0;
+
+		for (const t2 of opponents) {
+			if (tid === t2.tid) {
+				continue;
+			}
+
+			let matchup = headToHead!.regularSeason[tid]?.[t2.tid];
+			let reverse = false;
+			if (!matchup) {
+				matchup = headToHead!.regularSeason[t2.tid]?.[tid];
+				reverse = true;
+			}
+
+			if (matchup) {
+				if (reverse) {
+					won += matchup.lost + matchup.otl;
+					lost += matchup.won;
+					otl += matchup.otw;
+				} else {
+					won += matchup.won + matchup.otw;
+					lost += matchup.lost;
+					otl += matchup.otl;
+				}
+				tied += matchup.tied;
+			}
+		}
+
+		const row = {
+			won,
+			lost,
+			tied,
+			otl,
+			score: 0,
+		};
+		row.score = options.usePts
+			? team.evaluatePointsFormula(row)
+			: helpers.calcWinp(row);
+		return row;
+	};
 
 	let headToHeadInfo:
 		| Record<
@@ -135,48 +216,39 @@ export const breakTies = <T extends BaseTeam>(
 		headToHeadInfo = {};
 
 		for (const t of teams) {
-			let won = 0;
-			let lost = 0;
-			let tied = 0;
-			let otl = 0;
+			headToHeadInfo[t.tid] = recordVs(t.tid, teams);
+		}
+	}
 
-			for (const t2 of teams) {
-				if (t === t2) {
-					continue;
-				}
-
-				let matchup = headToHead.regularSeason[t.tid]?.[t2.tid];
-				let reverse = false;
-				if (!matchup) {
-					matchup = headToHead.regularSeason[t2.tid]?.[t.tid];
-					reverse = true;
-				}
-
-				if (matchup) {
-					if (reverse) {
-						won += matchup.lost + matchup.otl;
-						lost += matchup.won;
-						otl += matchup.otw;
-					} else {
-						won += matchup.won + matchup.otw;
-						lost += matchup.lost;
-						otl += matchup.otl;
+	// recordVsAbove: against each team above in turn, from the top, then
+	// each run of equal records below. A step counts once every team still
+	// tied has played those teams.
+	const recordVsAboveSteps: [(t: T) => number, "asc" | "desc"][] = [];
+	if (options.tiebreakers.includes("recordVsAbove") && headToHead) {
+		for (const opponents of [
+			...(options.above ?? []).map((t2) => [t2]),
+			...(options.below ?? []),
+		]) {
+			let records: Map<number, ReturnType<typeof recordVs>> | undefined;
+			const recordOf = (t: T) => {
+				if (!records) {
+					const stillTied = teams.filter((t2, i) => !alreadyLost.has(i));
+					records = new Map(
+						stillTied.map((t2) => [t2.tid, recordVs(t2.tid, opponents)]),
+					);
+					for (const row of records.values()) {
+						if (row.won + row.lost + row.tied + row.otl === 0) {
+							records.clear();
+							break;
+						}
 					}
-					tied += matchup.tied;
 				}
-			}
-
-			const row = {
-				won,
-				lost,
-				tied,
-				otl,
-				score: 0,
+				return records.get(t.tid);
 			};
-			row.score = options.usePts
-				? team.evaluatePointsFormula(row)
-				: helpers.calcWinp(row);
-			headToHeadInfo[t.tid] = row;
+			recordVsAboveSteps.push(
+				[(t: T) => recordOf(t)?.score ?? 0, "desc"],
+				[(t: T) => wonMinusLost(recordOf(t)), "desc"],
+			);
 		}
 	}
 
@@ -465,6 +537,21 @@ export const breakTies = <T extends BaseTeam>(
 			[(t: T) => wonMinusLost(headToHeadInfo?.[t.tid]), "desc"],
 		],
 
+		recordVsAbove: recordVsAboveSteps,
+
+		overallRecord: [
+			[
+				(t: T) =>
+					options.usePts ? t.seasonAttrs.pts : helpers.calcWinp(t.seasonAttrs),
+				"desc",
+			],
+			[(t: T) => wonMinusLost(t.seasonAttrs), "desc"],
+		],
+
+		efficiencyMargin: [
+			[(t: T) => options.efficiencyMargins?.get(t.tid) ?? -Infinity, "desc"],
+		],
+
 		marginOfVictory: [
 			[
 				(t: T) =>
@@ -513,7 +600,7 @@ export const breakTies = <T extends BaseTeam>(
 			...breakTies(
 				teams.filter((t2) => t2 !== t),
 				allTeams,
-				options,
+				options.above ? { ...options, above: [...options.above, t] } : options,
 			),
 		];
 	};
@@ -616,6 +703,7 @@ export const orderTeams = async <T extends BaseTeam>(
 	allTeams: T[],
 	{
 		addTiebreakersField,
+		college,
 		divisionRanks: divisionRanksInput,
 		skipDivisionLeaders,
 		skipTiebreakers,
@@ -624,6 +712,13 @@ export const orderTeams = async <T extends BaseTeam>(
 		liveShown,
 	}: {
 		addTiebreakersField?: boolean;
+
+		// Schools (the college level), each conference its own division: one
+		// conference's go by their conference games (once its tournament is
+		// seeded, by their seeds), schools from several by their overall
+		// records; ties broken by COLLEGE_TIEBREAKERS; no pro settings
+		// (points, division leaders).
+		college?: boolean;
 		// Pages only: games still being played live left out of the
 		// head-to-head records (liveGameShown.ts).
 		liveShown?: LiveShown;
@@ -644,12 +739,15 @@ export const orderTeams = async <T extends BaseTeam>(
 		return teams;
 	}
 
-	const usePts = g.get("pointsFormula", season) !== "";
-	const numTeamsDiv = g.get("playoffsNumTeamsDiv", season);
+	const usePts = !college && g.get("pointsFormula", season) !== "";
+	const numTeamsDiv = college ? 0 : g.get("playoffsNumTeamsDiv", season);
+	const byConf =
+		college &&
+		teams.every((t) => t.seasonAttrs.cid === teams[0]!.seasonAttrs.cid);
 
 	// Division ranks are used for the division leader boost and for tiebreakers. If neither of those apply, skip it, because it's slow when this is called many times
 	const skipDivisionRanks =
-		skipDivisionLeaders || (skipTiebreakers && numTeamsDiv <= 0);
+		college || skipDivisionLeaders || (skipTiebreakers && numTeamsDiv <= 0);
 
 	const divisionRanks =
 		divisionRanksInput && !skipDivisionRanks
@@ -661,11 +759,20 @@ export const orderTeams = async <T extends BaseTeam>(
 				});
 
 	// First pass - order by winp and won
-	const iterees = [
-		(t: T) => (usePts ? t.seasonAttrs.pts : t.seasonAttrs.winp),
-		(t: T) => wonMinusLost(t.seasonAttrs),
-	];
+	const iterees = byConf
+		? [
+				(t: T) => helpers.calcWinp(confRecord(t.seasonAttrs)),
+				(t: T) => wonMinusLost(confRecord(t.seasonAttrs)),
+			]
+		: [
+				(t: T) => (usePts ? t.seasonAttrs.pts : t.seasonAttrs.winp),
+				(t: T) => wonMinusLost(t.seasonAttrs),
+			];
 	const orders: ("asc" | "desc")[] = ["desc", "desc"];
+	if (byConf) {
+		iterees.unshift((t) => t.seasonAttrs.confSeed ?? Infinity);
+		orders.unshift("asc");
+	}
 	if (numTeamsDiv > 0 && divisionRanks.size > 0) {
 		// ...and apply division leader boost, if necessary
 		iterees.unshift((t) => {
@@ -720,7 +827,7 @@ export const orderTeams = async <T extends BaseTeam>(
 		tiedGroups.push(currentTiedGroup);
 	}
 
-	const tiebreakers = tiebreakersOverride ?? getTiebreakers(season);
+	const tiebreakers = tiebreakersOverride ?? getTiebreakers(season, college);
 
 	const divisionWinners = new Set<number>();
 	for (const [tid, rank] of divisionRanks) {
@@ -740,6 +847,7 @@ export const orderTeams = async <T extends BaseTeam>(
 		tiedGroups.length > 0 &&
 		(tiebreakers.includes("commonOpponentsRecord") ||
 			tiebreakers.includes("headToHeadRecord") ||
+			tiebreakers.includes("recordVsAbove") ||
 			tiebreakers.includes("strengthOfSchedule") ||
 			tiebreakers.includes("strengthOfVictory"))
 	) {
@@ -747,14 +855,41 @@ export const orderTeams = async <T extends BaseTeam>(
 		breakTiesOptions.headToHead =
 			headToHead && liveShown ? liveShown.headToHead(headToHead) : headToHead;
 	}
+	if (tiedGroups.length > 0 && tiebreakers.includes("efficiencyMargin")) {
+		breakTiesOptions.efficiencyMargins = await efficiencyMargins(season);
+	}
+
+	// recordVsAbove: where each run of equal records starts, and its teams.
+	const runs: { index: number; teams: T[] }[] = [];
+	if (tiedGroups.length > 0 && tiebreakers.includes("recordVsAbove")) {
+		let prevRunValues: number[] | undefined;
+		for (const [i, t] of teamsSorted.entries()) {
+			const currentValues = iterees.map((func) => func(t));
+			if (prevRunValues && arraysEqual(prevRunValues, currentValues)) {
+				runs.at(-1)!.teams.push(t);
+			} else {
+				runs.push({ index: i, teams: [t] });
+			}
+			prevRunValues = currentValues;
+		}
+	}
 
 	// Break ties
 	for (const tiedGroup of tiedGroups) {
+		const end = tiedGroup.index + tiedGroup.length;
 		const teamsTied = breakTies(
-			teamsSorted.slice(tiedGroup.index, tiedGroup.index + tiedGroup.length),
+			teamsSorted.slice(tiedGroup.index, end),
 			allTeams,
 			{
 				...breakTiesOptions,
+				...(runs.length > 0
+					? {
+							above: teamsSorted.slice(0, tiedGroup.index),
+							below: runs
+								.filter((run) => run.index >= end)
+								.map((run) => run.teams),
+						}
+					: {}),
 			},
 		);
 
@@ -762,4 +897,35 @@ export const orderTeams = async <T extends BaseTeam>(
 	}
 
 	return teamsSorted;
+};
+
+// Every school (the college level) in its conference's standings order, by
+// conference (cid), as the standings page has them. `seeds: false`: as the
+// records stand, ignoring the conference tournaments' seeds (seeding them).
+export const orderSchoolsByConf = async (
+	season: number,
+	{ seeds = true }: { seeds?: boolean } = {},
+) => {
+	const teams = (
+		await team.getFormattedAll({
+			attrs: ["tid"],
+			seasonAttrs: [...ORDER_TEAMS_SEASON_ATTRS, "confSeed"],
+			stats: ORDER_TEAMS_STATS,
+			season,
+			showNoStats: true,
+			college: true,
+		})
+	).map((t) =>
+		seeds
+			? t
+			: { ...t, seasonAttrs: { ...t.seasonAttrs, confSeed: undefined } },
+	);
+	const ordered = new Map<number, typeof teams>();
+	for (const [cid, confTeams] of Map.groupBy(teams, (t) => t.seasonAttrs.cid)) {
+		ordered.set(
+			cid,
+			await orderTeams(confTeams, teams, { college: true, season }),
+		);
+	}
+	return ordered;
 };

@@ -5,20 +5,30 @@ import { PHASE } from "../../../common/constants.ts";
 import { idb } from "../../db/index.ts";
 import { assertDefined } from "../../../common/utils.ts";
 
+// A college level's school (collegeLevel/budget.ts schoolLevelLastThree)
+// counts the games that paid its expenses on its rows, and has its own
+// season length.
+type CollegeOptions = {
+	gp?: (row: TeamSeasonWithoutKey) => number;
+	numGames?: number;
+};
+
 const getLevelLastThree = async (
 	key: keyof TeamSeasonWithoutKey["expenseLevels"],
 
 	// We either need to be provided t and teamSeasons, or we need the tid to fetch whatever is missing
-	extra:
+	extra: (
 		| {
-				t: Team;
+				t: Pick<Team, "initialBudget">;
 				teamSeasons: TeamSeasonWithoutKey[];
 		  }
 		| {
 				tid: number;
-				t?: Team;
+				t?: Pick<Team, "initialBudget">;
 				teamSeasons?: TeamSeasonWithoutKey[];
-		  },
+		  }
+	) &
+		CollegeOptions,
 ) => {
 	if (g.get("budget")) {
 		const NUM_SEASONS = 3;
@@ -39,7 +49,7 @@ const getLevelLastThree = async (
 		let levelSum = 0;
 		let gpSum = 0;
 		for (const row of upToLastThreeTeamSeasons) {
-			const gp = helpers.getTeamSeasonGp(row);
+			const gp = extra.gp ? extra.gp(row) : helpers.getTeamSeasonGp(row);
 			if (row.expenseLevels[key] === 0) {
 				if (gp === 0) {
 					if (
@@ -66,7 +76,7 @@ const getLevelLastThree = async (
 		// In addition to the blank seasons found above, impute when there are not enough rows passed
 		numSeasonsToImpute += NUM_SEASONS - upToLastThreeTeamSeasons.length;
 
-		const numGames = g.get("numGames");
+		const numGames = extra.numGames ?? g.get("numGames");
 
 		if (numSeasonsToImpute > 0) {
 			levelSum += t.initialBudget[key] * numSeasonsToImpute * numGames;
