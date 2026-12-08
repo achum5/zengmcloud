@@ -202,15 +202,16 @@ export const integrityCheck = async (label: string) => {
 		if (collegeRows.some((r) => proSeasons.has(r.season))) {
 			issue("proAndCollegeSameSeason", p);
 		}
-		// Duplicate stats rows.
-		const keys = new Set<string>();
+		// Duplicate stats rows: the same row twice in a row. (A player traded
+		// away and back in one season has two rows for that team, as in BBGM.)
+		let lastKey = "";
 		for (const r of p.stats) {
 			const k = `${r.season}:${r.tid}:${r.playoffs ? 1 : 0}`;
-			if (keys.has(k)) {
+			if (k === lastKey) {
 				issue("dupStatsRow", p, k);
 				break;
 			}
-			keys.add(k);
+			lastKey = k;
 		}
 		// Ratings rows: one a season (BBGM keeps one).
 		const rseasons = new Set<number>();
