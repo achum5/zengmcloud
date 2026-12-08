@@ -77,7 +77,8 @@ import {
 	collegeTourneyGames,
 	withTourney,
 } from "../core/collegeLevel/tourneyGames.ts";
-import { nationalTags } from "./nationalBroadcast.ts";
+import { nationalTag, nationalTags } from "./nationalBroadcast.ts";
+import { collegeBroadcastOf } from "../core/collegeLevel/networks.ts";
 import {
 	getLiveGate,
 	liveScheduleRow,
@@ -933,6 +934,22 @@ export const getSchoolCalendar = async (
 			}
 		}
 	};
+	// The network each game is on, as a pro team's national games show on
+	// its calendar (one tag object a network, so its logo crosses once):
+	// the league's college networks' pick, the same as the game's own score
+	// bug (collegeLevel/networks.ts).
+	const networkTags = new Map<string, NationalTag>();
+	const logos = new Map<string, string | undefined>();
+	const networkOf = async (game: Parameters<typeof collegeBroadcastOf>[0]) => {
+		const network = await collegeBroadcastOf(game);
+		if (!network) {
+			return {};
+		}
+		if (!networkTags.has(network.network)) {
+			networkTags.set(network.network, await nationalTag(network, logos));
+		}
+		return { national: networkTags.get(network.network)! };
+	};
 	for (const game of await idb.merged.games.getAll({
 		schoolTid: tid,
 		season: calendarSeason,
@@ -951,6 +968,9 @@ export const getSchoolCalendar = async (
 			homePts: home.pts,
 			awayPts: away.pts,
 			overtimes: game.overtimes,
+			...(await networkOf(
+				game as Parameters<typeof collegeBroadcastOf>[0] & typeof game,
+			)),
 		});
 	}
 	const dated = collegeNightsDated(calendarSeason);
@@ -968,6 +988,13 @@ export const getSchoolCalendar = async (
 					day: shownCollegeDay(calendarSeason, game.day),
 					homeTid: game.homeTid,
 					awayTid: game.awayTid,
+					...(await networkOf({
+						gid: game.gid,
+						season: calendarSeason,
+						day: game.day,
+						kind: game.kind,
+						teams: [{ tid: game.homeTid }, { tid: game.awayTid }],
+					})),
 				});
 			}
 		}

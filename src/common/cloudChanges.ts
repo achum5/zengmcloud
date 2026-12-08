@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1221,
+		n: 1222,
 		date: "2026-12-08",
 		text: "College: Draft Scouting, a player's draft odds and projected pick now all come from the same board, your scouts' ratings, and that board is what players go by when they decide to declare, until teams tell them otherwise at the combine. Scouts also get a better read on a player every season he's in college, so seniors' ratings are close to the truth and freshmen are still a guess. Fifth-year players and prospects already in the draft show 100%.",
+	},
+	{
+		n: 1221,
+		date: "2026-12-08",
+		text: "College Dashboard now has the Calendar the pro one has: your school's month with its results and games to come, TV logos when your league has college networks, and Full Calendar opening the school's Schedule. Its rank line reads like the pros' (no conference record after it), a projected conference tournament no longer shows as a matchup box before the real one starts, and your school's news counts extra in League Headlines like your pro team's does.",
 	},
 	{
 		n: 1220,

@@ -245,6 +245,36 @@ test("the college dashboard is the user's school", async () => {
 	}
 	assert.closeTo(data.teamStats[0].value, 70, 1e-9);
 	assert.strictEqual(data.showPlayoffSeries, false);
+	// The pro dashboard's rank line: no conference record beside it.
+	assert.notProperty(data, "wonConf");
+	// No college games left to play: no calendar, as a pro team's.
+	assert.isUndefined(data.calendar);
+});
+
+test("a school's own news counts for more in its headlines, as the user's team's", async () => {
+	g.setWithoutSavingToDB("userSid", 2);
+	await addPlayer(1, 2);
+	await addPlayer(3, 3);
+	for (const [pid, sid] of [
+		[1, 2],
+		[3, 3],
+	] as const) {
+		await idb.cache.events.add({
+			type: "collegeAward",
+			text: "",
+			college: { pos: "G", award: "Player of the Week" },
+			pids: [pid],
+			tids: [schoolTid(sid)],
+			season: SEASON,
+			score: 5,
+		} as any);
+	}
+	const inputs = leagueDashboard.processInputs!({ type: "college" } as any);
+	const data: any = await load(leagueDashboard, inputs as any);
+	assert.deepStrictEqual(
+		data.events.map((event: any) => event.tids),
+		[[schoolTid(2)]],
+	);
 });
 
 test("a tournament run shows in place of the conference place", async () => {
