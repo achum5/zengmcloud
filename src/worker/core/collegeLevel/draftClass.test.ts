@@ -81,6 +81,29 @@ test("projected draft years: the best of a class leave first, the rest as senior
 	);
 });
 
+test("projected draft years: a high school recruit is in the class he enrolls with", () => {
+	g.setWithoutSavingToDB("collegeDepartureRate", 1);
+	// This season's recruits (enrolling 2027), signed or not, and a transfer
+	// in the portal (in his school's class).
+	const recruits = Array.from({ length: 100 }, (_, i) => ({
+		value: 100 - i,
+		recruit: { season: 2026 },
+	}));
+	const transfer = {
+		value: 200,
+		recruit: { season: 2026, transfer: true },
+	};
+	const out = projectedDraftYears([...recruits, transfer], 2027, 56);
+	// The phenoms are projected one-and-dones, the rest as their class goes.
+	assert.strictEqual(out.get(recruits[0]!)!.draftYear, 2027);
+	assert.strictEqual(
+		recruits.filter((p) => out.get(p)!.draftYear === 2027).length,
+		LEAVERS_BY_YEAR[0],
+	);
+	assert.strictEqual(out.get(recruits.at(-1)!)!.draftYear, 2031);
+	assert.isFalse(out.has(transfer));
+});
+
 test("the overseas share is about 1 in 5 of a class", () => {
 	// 2 rounds, 30 teams: a class of 70.
 	assert.strictEqual(overseasTarget(), 14);

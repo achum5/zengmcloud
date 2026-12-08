@@ -1,6 +1,9 @@
 import { assert, describe, test } from "vitest";
+import { PLAYER } from "../../../common/constants.ts";
+import { schoolTid } from "../../../common/college.ts";
 import {
 	applyTeamSeasonRidPolicy,
+	collegeLevelUnderWay,
 	importRowWeight,
 	isDeviceLocalStoreForSyncedImport,
 	shouldCatchUpFacesOnCreate,
@@ -139,6 +142,30 @@ describe("shouldCatchUpFacesOnCreate", () => {
 		assert.strictEqual(
 			shouldCatchUpFacesOnCreate({ fileHasPlayers: true, realPlayers: false }),
 			false,
+		);
+	});
+});
+
+describe("collegeLevelUnderWay", () => {
+	test("a college league's file keeps its own draft classes on import", () => {
+		// Its classes are what its college engine left them (the overseas
+		// share, room for the college leavers). Filled up with made-up
+		// prospects, as before 2026-12-08, Alex's League 35 file got 498 on
+		// import, and a shared league's export re-imported to join its room
+		// would differ from the room by them.
+		const pro = [
+			{ tid: 0 },
+			{ tid: PLAYER.UNDRAFTED },
+			{ tid: PLAYER.FREE_AGENT },
+		];
+		assert.isFalse(collegeLevelUnderWay(pro));
+		assert.isTrue(collegeLevelUnderWay([...pro, { tid: schoolTid(3) }]));
+		assert.isTrue(collegeLevelUnderWay([...pro, { tid: PLAYER.COLLEGE }]));
+		assert.isTrue(
+			collegeLevelUnderWay([
+				...pro,
+				{ tid: PLAYER.UNDRAFTED, school: { sid: 3, year0: 2027 } },
+			]),
 		);
 	});
 });

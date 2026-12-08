@@ -1,3 +1,4 @@
+import { isCollegeTid } from "../../../common/college.ts";
 import { moveLegacySchoolHeadToHeads } from "../collegeLevel/headToHead.ts";
 import { moveLegacyCollegeTournaments } from "../collegeLevel/playoffSeries.ts";
 import { placeCollegePlayers } from "../collegeLevel/players.ts";
@@ -2140,8 +2141,18 @@ const afterDBStream = async ({
 	}
 
 	// For random debuts we don't want addDraftProspects to be called, since it will fill in with random players. However this does imply that future pick value is going to be messed up for those transition years between random debuts generations, since getPickValues does not support partial draft classes.
-	// College leagues already have their high school class.
-	if (!randomDebuts && !g.get("college")) {
+	// College leagues already have their high school class. A league file
+	// whose college level is under way (schools' players, recruits) already
+	// has the classes its college engine keeps: the overseas share made up,
+	// the rest left for its college leavers (collegeLevel/draftClass.ts, as
+	// draft.genPlayers makes them). Filling them up here with made-up
+	// prospects, as before 2026-12-08, crowded its college leavers out of
+	// the next three drafts.
+	if (
+		!randomDebuts &&
+		!g.get("college") &&
+		!collegeLevelUnderWay(activePlayers)
+	) {
 		await addDraftProspects({
 			players: activePlayers,
 			scoutingLevel,
@@ -2447,6 +2458,13 @@ const afterDBStream = async ({
 		await idb.cache.fill();
 	}
 };
+
+// A league file whose college level is under way: players at schools,
+// recruits, committed high schoolers. (A new league's college level starts
+// after it's made: collegeLevel/setup.ts.)
+export const collegeLevelUnderWay = (
+	players: { tid: number; school?: unknown }[],
+) => players.some((p) => p.school !== undefined || isCollegeTid(p.tid));
 
 export const createStream = async (
 	leagueData: ReadableStream | Record<string, unknown>,

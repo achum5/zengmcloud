@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1262,
+		date: "2026-12-08",
+		text: "College: Draft Scouting now lists high school seniors in the draft class they're projected to leave college for. The phenoms being recruited (Tyran Stokes, Bruce Branch, Caleb Holt and the best made-up recruits) show up in next year's class as projected one-and-dones, where before that class had none of them until they enrolled. Importing a league file with college on no longer fills the next three draft classes with made-up prospects.",
+	},
+	{
 		n: 1261,
 		date: "2026-12-08",
 		text: "3D college games: the camera now stays centered on the handshake line after the final horn. It shows the whole line as it forms, then moves in on the middle where the hands are shaken. It no longer drifts to the ball or to the five who were on the floor while the rest of the line is cut off at the edge.",

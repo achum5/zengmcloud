@@ -150,13 +150,31 @@ export const LEAVERS_BY_YEAR = [15, 7, 4, 3];
 const leaversByYear = (prosPerClass: number) =>
 	LEAVERS_BY_YEAR.map((n) => (n * prosPerClass) / 56);
 
+// His first college season: his school's, or a high school recruit's
+// (recruited the season before he enrolls, recruiting.ts), signed or not.
+// Undefined for anyone else (a transfer in the portal has his school's).
+export const firstCollegeSeasonOf = (p: {
+	school?: { year0: number };
+	recruit?: { season: number; transfer?: unknown };
+}) =>
+	p.school?.year0 ??
+	(p.recruit && !p.recruit.transfer ? p.recruit.season + 1 : undefined);
+
 // The draft year each college player is expected to leave school in: the
 // best of each class (by first season) go first, as many as are expected
 // to leave in each class year (`perYear`, freshman first: by default the
 // usual numbers, LEAVERS_BY_YEAR), the rest when their eligibility runs
-// out. `firstSeason` is the first college season still to be played.
+// out. `firstSeason` is the first college season still to be played. A high
+// school recruit is in the class he'll enroll with: a phenom is a projected
+// one-and-done like the best freshmen are (before 2026-12-08 recruits were
+// in no class, so Draft Scouting's next class had none of the high school
+// stars a pro league lists in it).
 export const projectedDraftYears = <
-	T extends { value: number; school?: { year0: number } },
+	T extends {
+		value: number;
+		school?: { year0: number };
+		recruit?: { season: number; transfer?: unknown };
+	},
 >(
 	players: T[],
 	firstSeason: number,
@@ -166,8 +184,8 @@ export const projectedDraftYears = <
 ) => {
 	const out = new Map<T, { draftYear: number; senior: boolean }>();
 	for (const [year0, rows] of Map.groupBy(
-		players.filter((p) => p.school),
-		(p) => p.school!.year0,
+		players.filter((p) => firstCollegeSeasonOf(p) !== undefined),
+		(p) => firstCollegeSeasonOf(p)!,
 	)) {
 		const ranked = [...rows].sort((a, b) => valueOf(b) - valueOf(a));
 		let i = 0;
