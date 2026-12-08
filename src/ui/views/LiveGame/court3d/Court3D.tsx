@@ -5,6 +5,7 @@ import {
 	sidOfTid,
 } from "../../../../common/college.ts";
 import { schoolCourtColors } from "../../../../common/courtMarks.ts";
+import { schoolConfWL } from "../../../../common/collegeTypes.ts";
 import { adsFor } from "./arenaAds.ts";
 import {
 	useCallback,
@@ -4145,6 +4146,15 @@ const Court3D = ({
 						? { rank: b.rank }
 						: {}),
 				...(conf ? { conf } : {}),
+				// ("14-2 (5-0)": a school's conference record going in, a pro
+				// team's place.)
+				...(college
+					? b && schoolConfWL(b)
+						? { confRecord: schoolConfWL(b) }
+						: {}
+					: placeOf(b?.tid)
+						? { place: placeOf(b?.tid) }
+						: {}),
 			};
 		};
 		const menOf = (t: any): LeadInStarter[] =>
@@ -4217,8 +4227,8 @@ const Court3D = ({
 		return {
 			level: college ? "college" : "pro",
 			teams: [
-				teamOf(away, bt?.[1], college ? confs[1] : placeOf(bt?.[1]?.tid)),
-				teamOf(home, bt?.[0], college ? confs[0] : placeOf(bt?.[0]?.tid)),
+				teamOf(away, bt?.[1], college ? confs[1] : undefined),
+				teamOf(home, bt?.[0], college ? confs[0] : undefined),
 			],
 			title,
 			starters: [menOf(away), menOf(home)],

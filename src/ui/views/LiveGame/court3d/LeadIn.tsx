@@ -36,8 +36,20 @@ export type LeadInTeam = {
 	imgURLSmall?: string;
 	rank?: number;
 	record?: string;
+	// A school's conference ("Big Ten"), and its record in it ("5-0" - none
+	// before its first conference game).
 	conf?: string;
+	confRecord?: string;
+	// A pro team's place ("3rd West").
+	place?: string;
 };
+
+// What follows its record, in parentheses: a school's conference record, a
+// pro team's place.
+const recordLine = (t: LeadInTeam | undefined) =>
+	[t?.record, (t?.confRecord ?? t?.place) && `(${t?.confRecord ?? t?.place})`]
+		.filter(Boolean)
+		.join(" ");
 
 export type LeadInStarter = {
 	pid: number;
@@ -232,9 +244,7 @@ const Open = ({
 	const teamOf = (t: LeadInTeam | undefined): OpenInfo["teams"][number] => ({
 		name: schoolName(t),
 		...(t?.rank !== undefined ? { rank: t.rank } : {}),
-		line: [t?.record, t?.conf ? `(${t.conf})` : undefined]
-			.filter(Boolean)
-			.join(" "),
+		line: recordLine(t),
 		color: mainOf(t),
 		...(t?.imgURL || t?.imgURLSmall ? { logo: t.imgURL ?? t.imgURLSmall } : {}),
 		...(t?.abbrev ? { abbrev: t.abbrev } : {}),
@@ -307,9 +317,7 @@ const Side = ({ t, right }: { t: LeadInTeam | undefined; right: boolean }) => {
 						fontVariantNumeric: "tabular-nums",
 					}}
 				>
-					{[t?.record, t?.conf ? `(${t.conf})` : undefined]
-						.filter(Boolean)
-						.join(" ")}
+					{recordLine(t)}
 				</div>
 			</div>
 		</div>

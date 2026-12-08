@@ -4753,7 +4753,8 @@ export type LeadInBarPiece = {
 	// units, font, weight, align, upper, spacing, shadow, italic) - with
 	// {region} {name} {abbrev} the side's names, {poll} its Top 25 rank (at
 	// `sub` size and `subWeight`, raised `subRaise`; gone with no rank), {rec}
-	// its record, {conf} its conference; {title} the game's own line; {arena}
+	// its record, {crec} its conference record ("{rec} ({crec})": 14-2
+	// (5-0); none before conference play), {conf} its conference; {title} the game's own line; {arena}
 	// {city} {state} where it's played; a starter's {first} {last} {number}
 	// {class} {height}. Anything after a "|" is written in `subFont` (and
 	// `subColor`), at `sub` size if given.

@@ -402,9 +402,15 @@ export const schoolConfRecord = (t: {
 	wonConf?: number;
 	lostConf?: number;
 }) => {
+	const wl = schoolConfWL(t);
+	return wl !== undefined ? `${wl} Conf` : undefined;
+};
+// (schoolConfWL: the bare "9-2", where the conference record sits in
+// parentheses after the overall one: "18-4 (9-2)".)
+export const schoolConfWL = (t: { wonConf?: number; lostConf?: number }) => {
 	const wonConf = t.wonConf ?? 0;
 	const lostConf = t.lostConf ?? 0;
-	return wonConf + lostConf > 0 ? `${wonConf}-${lostConf} Conf` : undefined;
+	return wonConf + lostConf > 0 ? `${wonConf}-${lostConf}` : undefined;
 };
 export const schoolRecord = (t: {
 	won: number;

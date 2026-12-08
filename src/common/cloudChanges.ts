@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1287,
+		date: "2026-12-08",
+		text: "College 3D game intro: each school's record now shows its conference record in parentheses, \"14-2 (5-0)\", instead of the conference's name, on the opening card, the matchup bar and the network bars. Before conference play it's just the record.",
+	},
+	{
 		n: 1286,
 		date: "2026-12-08",
 		text: "College: high schoolers no longer commit to a school the moment a league starts. Like real high schoolers, they're recruited with their class and show no college until they sign. On Draft Scouting, the future classes now lead with each player's projected draft-day ovr, with today's in parentheses, so all three classes can be compared side by side.",

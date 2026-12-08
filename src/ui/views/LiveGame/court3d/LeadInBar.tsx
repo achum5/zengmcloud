@@ -76,12 +76,16 @@ const fill = (
 	const man = ctx.man;
 	const [first, last] = man ? splitName(man.name) : ["", ""];
 	const cls = man?.cls ? (CLASS_WORDS[man.cls] ?? man.cls) : (man?.pos ?? "");
+	// (The files' "{rec} ({conf})" from before {crec}, in leagues that took
+	// them then: the conference record in the parentheses, not its name.)
 	const out = text
+		.replaceAll("{rec} ({conf})", "{rec} ({crec})")
 		.replaceAll("{region}", t?.region || t?.name || t?.abbrev || "")
 		.replaceAll("{name}", t?.name ?? "")
 		.replaceAll("{abbrev}", t?.abbrev ?? "")
 		.replaceAll("{rec}", t?.record ?? "")
-		.replaceAll("{conf}", t?.conf ?? "")
+		.replaceAll("{crec}", t?.confRecord ?? t?.place ?? "")
+		.replaceAll("{conf}", t?.conf ?? t?.place ?? "")
 		.replaceAll("{title}", ctx.title ?? "")
 		.replaceAll("{arena}", ctx.site?.arena ?? "")
 		.replaceAll("{city}", ctx.site?.city ?? "")
