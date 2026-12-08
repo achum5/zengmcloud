@@ -37,6 +37,11 @@ const NBA_HOLDS: number[] = [
 	102, 28, 103, 6, 104, 29, 105, 19, 108, 7, 109, 15, 111, 10, 118, 32,
 	119, 24, 127, 14, 140, 131, 143, 48, 149, 36, 161, 92, 167, 10, 182, 157,
 ];
+// (Both catches as the tracking first has the ball in his hands: the holder
+// flag above (frames.py) takes 3 tenths running to call it his, 0.2 s after
+// - ours then caught theirs 0.2 s late, 30% of them inside 0.6 s of the
+// shot, NBA 18%.)
+const TRUE_CATCH = 2;
 // How much the NBA ones count, by how near their time left is to his (a
 // spread of a fifth of it, half a second at the least), and how near their
 // hold (tenths).
@@ -56,7 +61,7 @@ export const holdLogs = (rem: number, h0: number, out: Float64Array) => {
 	out.fill(0);
 	let sw = 0;
 	for (let i = 0; i < NBA_HOLDS.length; i += 2) {
-		const dr = (NBA_HOLDS[i]! - rem) / sr;
+		const dr = (NBA_HOLDS[i]! + TRUE_CATCH - rem) / sr;
 		if (dr * dr > 16) {
 			continue;
 		}
@@ -64,7 +69,7 @@ export const holdLogs = (rem: number, h0: number, out: Float64Array) => {
 		sw += w;
 		// (Any let go as soon as he can be or sooner - off the floor already
 		// when he catches it - is his soonest.)
-		const h = NBA_HOLDS[i + 1]!;
+		const h = NBA_HOLDS[i + 1]! + TRUE_CATCH;
 		if (h <= h0) {
 			out[0] = out[0]! + w;
 			continue;

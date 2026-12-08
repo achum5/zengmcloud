@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1208,
+		date: "2026-12-08",
+		text: "3D games: a player cutting to the rim now catches the pass on the move, farther out, and goes straight in, instead of stopping to catch it near the basket and walking the last steps. Shooters off a pass catch and let it go in an NBA rhythm (about 0.8 s on a catch-and-shoot three) instead of holding it a beat too long.",
+	},
+	{
 		n: 1207,
 		date: "2026-12-08",
 		text: "Realistic Draft Prospects now works with college on. It shapes high school recruits as they're made, with skills spread out and paired like real pros', so the classes that come out of college look like the ones it makes without college. A player's ratings never jump when he declares. Specialized Draft Prospects shapes recruits the same way.",

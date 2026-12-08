@@ -22,6 +22,8 @@ import {
 } from "./closeouts.ts";
 import { BEAT_TAB, BEAT_W, CUT_TAB, beatAt, beatRank } from "./beat.ts";
 import { holdLogs } from "./rimHold.ts";
+import { jumpHoldLogs } from "./jumpHold.ts";
+import { RIM_CATCH_W, rimCatchRank } from "./rimCatch.ts";
 import {
 	LINE_FROM,
 	LINE_TO,
@@ -1003,11 +1005,13 @@ export const playLearned = (
 		return row.length - 1;
 	};
 	// (No nearer than this, tau s before the shot.)
-	const driveAt = (tau: number): number => {
-		const q0 = Math.floor(driveRank);
+	const driveAt = (tau: number): number => rankAt(tau, driveRank);
+	// (How far from where he shoots the man with that place among them was,
+	// tau s before it.)
+	const rankAt = (tau: number, rk: number): number => {
+		const q0 = Math.floor(rk);
 		const q1 = Math.min(DQ![0]!.length - 1, q0 + 1);
-		const at = (row: number[]) =>
-			row[q0]! + (row[q1]! - row[q0]!) * (driveRank - q0);
+		const at = (row: number[]) => row[q0]! + (row[q1]! - row[q0]!) * (rk - q0);
 		const tf = tau * 10 - 1;
 		if (tf < 0) {
 			return at(DQ![0]!) * tau * 10;
@@ -1131,15 +1135,36 @@ export const playLearned = (
 		// (The pass for his shot at the rim: when, by the tenth, too by how
 		// long after it NBA ones let it go - see rimHold.ts.)
 		const timed = j === shooter && rimShot;
+		const jTimed = j === shooter && jumper && (cfg.jumpHold ?? 1) !== 0;
 		const cLo = Math.max(2, soon[k]!);
 		const cHi = late[k]!;
 		const lc =
-			timed && cHi >= cLo ? new Float64Array(cHi - cLo + 1) : undefined;
-		if (lc) {
+			(timed || jTimed) && cHi >= cLo
+				? new Float64Array(cHi - cLo + 1)
+				: undefined;
+		if (lc && timed) {
 			// (Caught c tenths on, let go rem - c + 1 tenths after - the
 			// tracking counts the tenth he lets it go in.)
 			const hl = new Float64Array(cHi - cLo + 1);
 			holdLogs(rem, rem - cHi + 1, hl);
+			for (let c = cLo; c <= cHi; c++) {
+				lc[c - cLo] = hl[cHi - c]!;
+			}
+		} else if (lc) {
+			// (Caught c tenths on, let go rem - c tenths after - by how long
+			// the man with it has had since he caught it, when he has looked
+			// elsewhere first.)
+			const hl = new Float64Array(cHi - cLo + 1);
+			const had = Number.isFinite(caughtAt)
+				? Math.max(rem, rel - caughtAt)
+				: rem;
+			jumpHoldLogs(
+				kind === KINDS.indexOf("three"),
+				ast >= 0,
+				had,
+				rem - cHi,
+				hl,
+			);
 			for (let c = cLo; c <= cHi; c++) {
 				lc[c - cLo] = hl[cHi - c]!;
 			}
@@ -1199,6 +1224,14 @@ export const playLearned = (
 			rem - dtf <= (cfg.catchShoot ?? -1);
 		const CQ = j === shooter ? cfg.catchQ?.[kind] : undefined;
 		const floored = CQ !== undefined && CQ.length > 0;
+		// (The shooter at the rim: as far out as his place among NBA men
+		// catching theirs that long before such a shot, drawn - see
+		// rimCatch.ts.)
+		const rimW = cfg.rimCatchW ?? RIM_CATCH_W;
+		const rimAt =
+			timed && rimW > 0 && DQ && DQ.length > 0
+				? rankAt(Math.max(0, rem - dtf) / 10, rimCatchRank(rng.next()))
+				: undefined;
 		// (His nearest other mate as it comes - not the passer - as each is
 		// going, half a second on at the most.)
 		const CR = cfg.catchRoom;
@@ -1218,7 +1251,10 @@ export const playLearned = (
 			}
 			return best;
 		};
-		if (draws > 1 && (setFor || floored || CR !== undefined)) {
+		if (
+			draws > 1 &&
+			(setFor || floored || CR !== undefined || rimAt !== undefined)
+		) {
 			const tau = Math.max(0, rem - dtf) / 10;
 			const reach = setFor ? (cfg.brakeA! * tau * tau) / 4 : Infinity;
 			const floor = floored
@@ -1239,8 +1275,17 @@ export const playLearned = (
 					floor - (Math.hypot(x - RIM_X, y - RIM_Y) - rSpot),
 				);
 				const crowd = CR ? Math.max(0, room - roomAt(x, y)) : 0;
+				const off =
+					rimAt === undefined
+						? 0
+						: Math.hypot(x - spot[0], y - spot[1]) - rimAt;
 				return (
-					-(miss * miss + cw * inside * inside + kw * crowd * crowd) /
+					-(
+						miss * miss +
+						cw * inside * inside +
+						kw * crowd * crowd +
+						rimW * off * off
+					) /
 					(2 * cfg.gsig * cfg.gsig)
 				);
 			});
@@ -1866,7 +1911,9 @@ export const playLearned = (
 			if (plan && i === plan.j && t < plan.c) {
 				goal = [plan.lx, plan.ly];
 				dueAt = plan.c;
-				settle = cfg.stopC ?? 0;
+				// (Not the man going up at the rim: NBA ones took it on the
+				// move, 8-9 ft a second, and went on in - see rimCatch.ts.)
+				settle = i === shooter && rimShot ? 0 : (cfg.stopC ?? 0);
 				// (The shooter's own catch, his jumper just after: set as it
 				// comes to him, as an NBA shooter is.)
 				if (i === shooter && jumper && rel - plan.c <= (cfg.catchShoot ?? -1)) {

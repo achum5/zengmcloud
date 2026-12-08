@@ -131,6 +131,12 @@ export type Settings = {
 	// (How hard the man with it going in at the rim is kept to beating his
 	// man as NBA ones did - beat.ts; BEAT_W if unsaid, 0 off.)
 	beatW?: number;
+	// (How hard the rim shooter's catch is kept as far out as NBA ones took
+	// theirs - rimCatch.ts; RIM_CATCH_W if unsaid, 0 off.)
+	rimCatchW?: number;
+	// (The pass for a jumper timed as NBA ones were - jumpHold.ts; on if
+	// unsaid, 0 off.)
+	jumpHold?: number;
 	closeBand?: number;
 	closeKeep?: number;
 	// (How hard the man on the man with it is kept to staying on him as NBA
