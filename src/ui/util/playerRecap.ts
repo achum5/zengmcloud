@@ -159,7 +159,14 @@ const collegeBlock = (c: RecapCollege): string[] => {
 	];
 	const recruit = [
 		c.stars !== undefined ? `${c.stars}-star recruit` : undefined,
+		c.rank !== undefined ? `#${c.rank} in his class` : undefined,
 		c.recruited ? "signed out of high school" : undefined,
+		c.offers && c.offers.length > 0
+			? `offers from ${c.offers.join(", ")}`
+			: undefined,
+		c.visits && c.visits.length > 0
+			? `visited ${c.visits.join(", ")}`
+			: undefined,
 	].filter(Boolean);
 	if (recruit.length > 0) {
 		lines.push(`  Recruiting: ${recruit.join(", ")}`);

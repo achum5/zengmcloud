@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1282,
+		date: "2026-12-08",
+		text: "Every college player's recruiting and transfer portal history is now saved on him for good, year after year, and shown in a Recruiting History section on the college side of his player page: his rank, stars and ask, every school after him with its offer and official visit, his commits and decommits by week, where he signed and for how much, and for a transfer, the school he left and why. Players from before today get what was already known (stars, schools, transfers). The Draft Class Writeups use it too.",
+	},
+	{
 		n: 1281,
 		date: "2026-12-08",
 		text: "Draft Prospect Reports (AI) are gone from Draft Scouting and History: with college on, a prospect's college pages already show who he is. The AI Draft Class Writeups on Draft History now give the AI each pick's whole college career: every school and its conference, his line each season and in the postseason, how his school did (record, final Top 25 rank, conference tournament, tournament seed and how far it went), college awards, best games, transfers, recruiting stars, NIL, and when he left for the draft.",

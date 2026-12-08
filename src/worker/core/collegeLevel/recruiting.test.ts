@@ -144,6 +144,21 @@ test(
 			roster.set(p.school.sid, (roster.get(p.school.sid) ?? 0) + 1);
 			if (p.school.recruited) {
 				assert.strictEqual(p.school.year0, SEASON + 1);
+				// His recruitment, kept on him (p.recruitments): where he
+				// signed and the schools after him, that one first.
+				const kept = p.recruitments!.at(-1)!;
+				assert.strictEqual(kept.season, SEASON);
+				assert.isUndefined(kept.transfer);
+				assert.strictEqual(kept.sid, p.school.sid);
+				assert.strictEqual(kept.stars, p.school.stars);
+				assert.isDefined(kept.rank);
+				if (!kept.late) {
+					assert.strictEqual(kept.schools[0]?.sid, p.school.sid);
+					assert.include(
+						kept.moves.filter((m) => m.type === "commit").map((m) => m.sid),
+						p.school.sid,
+					);
+				}
 				(signedPrestige[p.school.stars!] ??= []).push(
 					prestigeOf.get(p.school.sid)!,
 				);
@@ -211,6 +226,11 @@ test("a coach's list, offers and visits", { timeout: 120_000 }, async () => {
 	);
 	assert.isUndefined(
 		(await schoolRecruitAction({ type: "visit", pid: star.pid })).error,
+	);
+	// The offer is a move in his recruitment (kept on him once it's over).
+	assert.deepInclude(
+		(await idb.cache.players.get(star.pid))!.recruit!.moves ?? [],
+		{ week: 1, type: "offer", sid: small.sid, nil: 0 },
 	);
 
 	const before = (await idb.cache.players.get(star.pid))!.recruit!;

@@ -1,5 +1,6 @@
 import { coarseLevel } from "../util/proCollege.ts";
 import { shownFuzz } from "../core/collegeLevel/recruiting.ts";
+import { WEEKS_PER_ROUND } from "../core/collegeLevel/portal.ts";
 import { recruitingBoard } from "../core/collegeLevel/recruitingBoard.ts";
 import {
 	amateurUniform,
@@ -1000,6 +1001,50 @@ export const playerCollege = async (p: Player) => {
 	};
 };
 
+// His recruitments that are over (p.recruitments), oldest first, for his
+// page: the schools by name, each school's moves under it. Undefined if he
+// has none.
+export const playerRecruitments = async (p: Player) => {
+	const rows = p.recruitments ?? [];
+	if (rows.length === 0) {
+		return undefined;
+	}
+	const schools = await getSchools();
+	const schoolOf = (sid: number) => {
+		const s = schools.get(sid);
+		return {
+			tid: schoolTid(sid),
+			abbrev: s?.abbrev ?? "",
+			region: s?.region ?? "",
+		};
+	};
+	return rows.map((row) => ({
+		season: row.season,
+		rank: row.rank,
+		stars: row.stars,
+		ask: row.ask,
+		// Out of the portal: weeks are rounds of WEEKS_PER_ROUND.
+		weeksPerRound: row.transfer ? WEEKS_PER_ROUND : undefined,
+		from: row.transfer
+			? {
+					...schoolOf(row.transfer.fromSid),
+					released: !!row.transfer.released,
+					why: row.transfer.why ?? [],
+				}
+			: undefined,
+		signed:
+			row.sid !== undefined
+				? { ...schoolOf(row.sid), nil: row.nil, late: !!row.late }
+				: undefined,
+		schools: row.schools.map((x) => ({
+			...schoolOf(x.sid),
+			offer: x.offer,
+			visit: !!x.visit,
+			moves: row.moves.filter((move) => move.sid === x.sid),
+		})),
+	}));
+};
+
 // His college career on his page: the pro page's own player (getPlayer, the
 // same stats tables, career lines, team rows and ratings) on his college
 // lines, the schools as his teams. Undefined if he never went to a school.
@@ -1156,6 +1201,7 @@ export default defineView({
 			// his college career: the same page on his college lines.
 			const college = await playerCollege(topStuff.pRaw);
 			const collegeCareer = await collegeCareerOf(topStuff.pRaw);
+			const recruitments = await playerRecruitments(topStuff.pRaw);
 
 			// Being recruited (or in the portal) on the college level: what the
 			// Recruiting page knows about him, and your moves.
@@ -1181,6 +1227,7 @@ export default defineView({
 				college,
 				collegeCareer,
 				recruiting,
+				recruitments,
 				events,
 				level: inputs.level,
 				feats,

@@ -17,6 +17,7 @@ import { type ContractInput, fillContractDefaults } from "../contract/index.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { randInt } from "../../../common/random.ts";
 import { cleanPlayerGear } from "../../../common/playerGear.ts";
+import { recruitmentsFromSchool } from "../../../common/collegeRecruitments.ts";
 
 /**
  * Take a partial player object, such as from an uploaded JSON file, and add everything it needs to be a real player object.
@@ -146,6 +147,15 @@ const augmentPartialPlayer = async (
 	}
 
 	// ovr and pot set later, to make overriding from ratings easier
+
+	// A college player from a file before p.recruitments (version 107): his
+	// recruitments made from his p.school, as the database upgrade does.
+	if ((version === undefined || version < 107) && p.school && !p.recruitments) {
+		const rows = recruitmentsFromSchool(p);
+		if (rows) {
+			p.recruitments = rows;
+		}
+	}
 
 	// Fix always-missing info
 	const offset = g.get("phase") >= PHASE.RESIGN_PLAYERS ? 1 : 0;

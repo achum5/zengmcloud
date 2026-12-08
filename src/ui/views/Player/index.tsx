@@ -8,6 +8,7 @@ import {
 import { DataTable } from "../../components/DataTable/index.tsx";
 import { dropdownOptions } from "../../hooks/useDropdownOptions.tsx";
 import Injuries from "./Injuries.tsx";
+import { Recruitments } from "./Recruitments.tsx";
 import { SocialEmbed } from "../../components/SocialEmbed.tsx";
 import useTitleBar from "../../hooks/useTitleBar.tsx";
 import { helpers } from "../../util/helpers.ts";
@@ -120,6 +121,7 @@ const Player2 = ({
 	college,
 	collegeCareer,
 	recruiting,
+	recruitments,
 	social,
 	contractValues,
 	customMenu,
@@ -698,6 +700,12 @@ const Player2 = ({
 					</HideableSection>
 				</div>
 			</div>
+
+			{recruitments && (collegeSide || !collegeCareer) ? (
+				<HideableSection title="Recruiting History">
+					<Recruitments rows={recruitments} />
+				</HideableSection>
+			) : null}
 
 			<div className="row">
 				<div className="col-md-6 col-lg-4">

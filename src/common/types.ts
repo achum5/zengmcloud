@@ -4,6 +4,7 @@ import type {
 	CollegeRivalry,
 	CollegeStay,
 	PlayerSchool,
+	PlayerRecruitment,
 	Recruit,
 	PollVoter,
 	SchoolPollBallots,
@@ -2736,6 +2737,9 @@ export type PlayerWithoutKey<PlayerRatings = MinimalPlayerRatings> = {
 	// A high school senior being recruited (tid PLAYER.COLLEGE, no school
 	// yet): collegeLevel/recruiting.ts.
 	recruit?: Recruit;
+	// Every recruitment of his that's over, oldest first: out of high school
+	// and through the transfer portal (collegeLevel/recruitments.ts).
+	recruitments?: PlayerRecruitment[];
 	// A real prospect (real players league) not in college yet when the
 	// schools arrived: his real college is hidden, and he's recruited with
 	// the class whose first college season this is

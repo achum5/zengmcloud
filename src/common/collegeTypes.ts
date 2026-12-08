@@ -695,12 +695,61 @@ export type Recruit = {
 	suitors: RecruitSuitor[];
 	// In the transfer portal (portal.ts): the school he's leaving. Absent for
 	// a high school senior.
-	// released: his school let him go to make room for a better transfer
-	// (cpuRecruiting.ts).
-	transfer?: { fromSid: number; released?: true };
+	transfer?: RecruitTransfer;
 	// Coached schools' work, by sid.
 	coached?: Record<number, RecruitCoached>;
 	committed?: number;
+	// What happened along the way, oldest first (kept on his
+	// p.recruitments row once it's over).
+	moves?: RecruitMove[];
+};
+
+export type RecruitTransfer = {
+	fromSid: number;
+	// His school let him go to make room for a better transfer
+	// (cpuRecruiting.ts).
+	released?: true;
+	// Why he left (stay.ts): his reasons, or that his school didn't pay him.
+	why?: string[];
+};
+
+// A move in his recruitment: a coached school's NIL offer (nil) or its
+// pulling it, an official visit taken, a commitment, or a commitment ended
+// (he flipped, or the school dropped him). week is the recruiting week (the
+// portal's weeks run through its rounds, WEEKS_PER_ROUND each).
+export type RecruitMove = {
+	week: number;
+	type: "offer" | "pull" | "visit" | "commit" | "decommit" | "drop";
+	sid: number;
+	nil?: number;
+};
+
+// RECRUITMENTS (p.recruitments): each time he was recruited, kept for good
+// once it's over, oldest first, as p.injuries and p.salaries keep theirs:
+// out of high school, and each trip through the transfer portal. (A
+// recruitment going on now is p.recruit.)
+export type PlayerRecruitment = {
+	// The season he was recruited in (he plays the next one where he signed).
+	season: number;
+	// Out of the transfer portal: the school he left, and why.
+	transfer?: RecruitTransfer;
+	// Class (or portal) rank and stars, as the recruiting services saw him,
+	// and the NIL a year he asked for (thousands). (Rank and ask: none on a
+	// row from before 2026-12-08, made from his p.school.)
+	rank?: number;
+	stars?: number;
+	ask?: number;
+	// The schools after him at the end, the one he liked best first: what
+	// each offered (NIL a year, thousands; none from a coached school that
+	// never did), and whether he took an official visit there.
+	schools: { sid: number; offer?: number; visit?: true }[];
+	moves: RecruitMove[];
+	// The school he signed with, and his NIL a year there. None: nobody
+	// signed him (he went back to the draft, or left college basketball).
+	sid?: number;
+	nil?: number;
+	// Signed once the transfer portal had closed, not on signing day.
+	late?: true;
 };
 
 // STAY OR LEAVE (collegeLevel/stay.ts): a returning player's decision after

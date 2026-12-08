@@ -1,3 +1,4 @@
+import { recruitmentsFromSchool } from "../../common/collegeRecruitments.ts";
 import type { SocialAccount } from "../../common/socialAccounts.ts";
 import { unwrap } from "@dumbmatter/idb";
 import {
@@ -2525,6 +2526,28 @@ const migrate = async ({
 			await attrs.delete("collegeHof" as any);
 		}
 		loadLog(`v106 College Hall of Fame onto players: ${inducted}`);
+	}
+
+	// A player's recruitments (out of high school, through the transfer
+	// portal) are kept on him since version 107 (p.recruitments, rows kept
+	// once each is over); before, only p.school said where he'd come from.
+	// Those players get rows made from it (common/collegeRecruitments.ts).
+	if (oldVersion < 107 && db.objectStoreNames.contains("players")) {
+		let kept = 0;
+		let cursor = await transaction.objectStore("players").openCursor();
+		while (cursor) {
+			const p = cursor.value;
+			if (p.school && p.recruitments === undefined) {
+				const rows = recruitmentsFromSchool(p);
+				if (rows) {
+					p.recruitments = rows;
+					await cursor.update(p);
+					kept += 1;
+				}
+			}
+			cursor = await cursor.continue();
+		}
+		loadLog(`v107 players' recruitments from their schools: ${kept}`);
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

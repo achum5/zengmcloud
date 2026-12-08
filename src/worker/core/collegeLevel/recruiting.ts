@@ -21,7 +21,9 @@ import { PHASE, PLAYER } from "../../../common/constants.ts";
 import {
 	RECRUIT_WANTS,
 	type Recruit,
+	type PlayerRecruitment,
 	type RecruitCoached,
+	type RecruitMove,
 	type RecruitPriority,
 	type RecruitSuitor,
 	type RecruitWant,
@@ -843,6 +845,7 @@ export const startRecruitingClass = async () => {
 			)[0];
 		if (best) {
 			cpu.commitTo(p, best.sid, undefined);
+			logRecruitMove(rec, { week: 0, type: "commit", sid: best.sid });
 		}
 	}
 
@@ -1128,6 +1131,7 @@ export const boardWeek = async (board: Board) => {
 				c.visitWeek > week - weeks
 			) {
 				say(s.sid, `${label(p)} took his official visit.`);
+				logRecruitMove(rec, { week: c.visitWeek, type: "visit", sid: s.sid });
 			}
 			changed.add(p);
 		}
@@ -1136,7 +1140,15 @@ export const boardWeek = async (board: Board) => {
 	const commitTo = async (p: Player, sid: number, take?: CpuTake<Player>) => {
 		const drop = take?.ok ? take.drop : undefined;
 		const release = take?.ok ? take.release : undefined;
+		const from = p.recruit!.committed;
 		cpu.commitTo(p, sid, drop, release);
+		if (from !== undefined) {
+			logRecruitMove(p.recruit!, { week, type: "decommit", sid: from });
+		}
+		logRecruitMove(p.recruit!, { week, type: "commit", sid });
+		if (drop) {
+			logRecruitMove(drop.recruit!, { week, type: "drop", sid });
+		}
 		changed.add(p);
 		if (release) {
 			await board.release?.(release);
@@ -1171,6 +1183,7 @@ export const boardWeek = async (board: Board) => {
 			for (const x of cpu) {
 				if (!x.visit) {
 					x.visit = true;
+					logRecruitMove(rec, { week, type: "visit", sid: x.sid });
 					changed.add(p);
 				}
 			}
@@ -1331,6 +1344,77 @@ export const recruitingTick = async (lastDay: number) => {
 	}
 };
 
+// --- His recruitment, kept ---------------------------------------------------
+
+// A move in his recruitment, on p.recruit while it goes on.
+export const logRecruitMove = (rec: Recruit, move: RecruitMove) => {
+	rec.moves = [...(rec.moves ?? []), move];
+};
+
+// His recruitment is over, signed or not: kept for good as a row of
+// p.recruitments, as BBGM keeps a season's salary or an injury on the
+// player. The schools after him in the order he ended up liking them (at the
+// board's last week; the one he signed with first), what each offered, his
+// moves, and where he signed.
+export const keepRecruitment = (
+	p: Player,
+	ctxs: Map<number, SchoolCtx>,
+	lastWeek: number,
+	signed?: { sid: number; nil: number; late?: boolean },
+) => {
+	const rec = p.recruit;
+	if (!rec) {
+		return;
+	}
+	const schools = rec.suitors
+		.map((x) => {
+			const ctx = ctxs.get(x.sid);
+			const c = coachedEntry(rec, x.sid, ctx);
+			const offer = hasOffer(rec, x.sid, ctx)
+				? (c?.offer ?? cpuNil(rec, ctx?.prestige ?? 50))
+				: undefined;
+			const visitWeek = rec.coached?.[x.sid]?.visitWeek;
+			const row: PlayerRecruitment["schools"][number] = { sid: x.sid };
+			if (offer !== undefined) {
+				row.offer = Math.round(offer);
+			}
+			if (x.visit || (visitWeek !== undefined && visitWeek <= lastWeek)) {
+				row.visit = true;
+			}
+			return {
+				row,
+				key:
+					(x.sid === signed?.sid ? 1e6 : 0) + interestIn(rec, x, lastWeek, ctx),
+			};
+		})
+		.sort((a, b) => b.key - a.key)
+		.map(({ row }) => row);
+	const kept: PlayerRecruitment = {
+		season: rec.season,
+		rank: rec.rank,
+		stars: rec.stars,
+		ask: rec.ask,
+		schools,
+		moves: rec.moves ?? [],
+	};
+	if (rec.transfer) {
+		kept.transfer = rec.transfer;
+	}
+	if (signed) {
+		kept.sid = signed.sid;
+		kept.nil = signed.nil;
+		if (signed.late) {
+			kept.late = true;
+		}
+	}
+	p.recruitments = [
+		...(p.recruitments ?? []).filter(
+			(row) => row.season !== kept.season || !row.transfer !== !kept.transfer,
+		),
+		kept,
+	];
+};
+
 // --- Signing day -------------------------------------------------------------
 
 // The college season is over and the players leaving are gone
@@ -1354,7 +1438,7 @@ export const signingDay = async (leaving = new Set<number>()) => {
 	for (const p of byValue) {
 		const sid = p.recruit!.committed;
 		if (sid !== undefined && (roster.get(sid) ?? 0) < ROSTER_MAX) {
-			await signRecruit(p, sid, season + 1, ctxs.get(sid));
+			await signRecruit(p, sid, season + 1, ctxs, LAST_WEEK);
 			roster.set(sid, (roster.get(sid) ?? 0) + 1);
 			const list = signed.get(sid) ?? [];
 			list.push(p);
@@ -1432,9 +1516,14 @@ export const signRecruit = async (
 	p: Player,
 	sid: number,
 	year0: number,
-	ctx: SchoolCtx | undefined,
+	ctxs: Map<number, SchoolCtx>,
+	// The board's last week (his recruitment as it finished), and whether
+	// it's after signing day.
+	lastWeek: number,
+	late?: boolean,
 ) => {
 	const rec = p.recruit!;
+	const ctx = ctxs.get(sid);
 	const c = coachedEntryAny(rec, sid);
 	const offered = !!ctx?.coached && c?.offer !== undefined;
 	let nil = offered ? c!.offer! : cpuNil(rec, ctx?.prestige ?? 50);
@@ -1462,6 +1551,7 @@ export const signRecruit = async (
 		p.college = "";
 		realSigneeDraftYear(p, year0);
 	}
+	keepRecruitment(p, ctxs, lastWeek, { sid, nil, late });
 	delete p.recruit;
 	// A transfer is on his new school's roster now; a high schooler once
 	// his freshman season starts.
@@ -1544,6 +1634,7 @@ export const signLeftover = async (
 	if (sid === undefined) {
 		if (p.real) {
 			// A real one is still a draft prospect.
+			keepRecruitment(p, ctxs, week);
 			await backToProspects(p);
 		} else {
 			await idb.cache.players.delete(p.pid);
@@ -1551,7 +1642,7 @@ export const signLeftover = async (
 		return;
 	}
 	// The season they play their first season in: now, in the preseason.
-	await signRecruit(p, sid, rec.season + 1, ctxs.get(sid));
+	await signRecruit(p, sid, rec.season + 1, ctxs, week, true);
 	return sid;
 };
 
@@ -1832,12 +1923,19 @@ export const schoolRecruitAction = async (
 		if (nil > (await rules.nilRoom(s, c.offer ?? 0))) {
 			return { error: rules.nilText };
 		}
+		if (c.offer !== nil) {
+			logRecruitMove(rec, { week: week + 1, type: "offer", sid, nil });
+		}
 		c.offer = nil;
 	} else if (action.type === "pull") {
 		const c = entry();
+		if (c.offer !== undefined) {
+			logRecruitMove(rec, { week: week + 1, type: "pull", sid });
+		}
 		delete c.offer;
 		if (rec.committed === sid) {
 			delete rec.committed;
+			logRecruitMove(rec, { week: week + 1, type: "drop", sid });
 		}
 	} else if (action.type === "visit") {
 		if (!onList) {
