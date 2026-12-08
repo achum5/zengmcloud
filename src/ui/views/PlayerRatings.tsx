@@ -59,13 +59,11 @@ const PlayerRatings = ({
 	const {
 		challengeNoRatings,
 		hideRatingsOnesDigitExceptProspects,
-		season: currentSeason,
 		schoolSid,
 		userTid: proUserTid,
 	} = useLocal([
 		"challengeNoRatings",
 		"hideRatingsOnesDigitExceptProspects",
-		"season",
 		"schoolSid",
 		"userTid",
 	]);
@@ -193,8 +191,8 @@ const PlayerRatings = ({
 						]
 					: [
 							p.contract.amount > 0 ? wrappedContractAmount(p) : null,
-							p.contract.amount > 0 && p.season === currentSeason
-								? wrappedContractExp(p)
+							p.contract.amount > 0
+								? wrappedContractExp(p, { season: p.season })
 								: null,
 							contractValueCell(p.contractValue),
 						]),

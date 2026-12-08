@@ -56,13 +56,11 @@ const PlayerBios = ({
 	const {
 		challengeNoRatings,
 		hideRatingsOnesDigitExceptProspects,
-		season: currentSeason,
 		schoolSid,
 		userTid: proUserTid,
 	} = useLocal([
 		"challengeNoRatings",
 		"hideRatingsOnesDigitExceptProspects",
-		"season",
 		"schoolSid",
 		"userTid",
 	]);
@@ -234,9 +232,7 @@ const PlayerBios = ({
 							p,
 						}),
 						p.contract.amount > 0 ? wrappedContractAmount(p) : null,
-						p.contract.amount > 0 && season === currentSeason
-							? wrappedContractExp(p)
-							: null,
+						p.contract.amount > 0 ? wrappedContractExp(p, { season }) : null,
 						country,
 						wrappedLink(collegeUrl(collegeName, p.collegeSchool), collegeName),
 						p.draft.year,

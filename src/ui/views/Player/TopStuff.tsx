@@ -597,6 +597,8 @@ const TopStuff = ({
 		);
 	}
 
+	// For a past season, player.contract is the contract he had then, if any
+	const pastSeason = season !== undefined && season !== currentSeason;
 	let contractInfo: ReactNode = null;
 	if (recruit) {
 		contractInfo = (
@@ -609,26 +611,18 @@ const TopStuff = ({
 		!inSchool &&
 		// (A high schooler on the college level has no pro contract.)
 		player.tid !== PLAYER.COLLEGE &&
-		(season !== undefined || showContract)
+		(pastSeason
+			? player.contract.amount > 0
+			: season !== undefined || showContract)
 	) {
-		let amount: ReactNode;
-		let exp;
-		if (season === undefined || season === currentSeason) {
-			amount = <ContractAmount p={player} />;
-			exp = player.contract.exp;
-		} else {
-			const salary = player.salaries.findLast(
-				(row) => row.season === season,
-			)?.amount;
-			amount =
-				salary !== undefined ? helpers.formatCurrency(salary, "M") : "???";
-		}
-
 		contractInfo = (
 			<>
-				{freeAgent ? "Asking for" : collegeLeague ? "NIL" : "Contract"}:{" "}
-				{amount}/yr
-				{exp !== undefined ? ` thru ${exp}` : null}
+				{freeAgent && !pastSeason
+					? "Asking for"
+					: collegeLeague
+						? "NIL"
+						: "Contract"}
+				: <ContractAmount p={player} /> thru {player.contract.exp}
 				<br />
 				{season === undefined && player.tradableWhen !== undefined ? (
 					<>

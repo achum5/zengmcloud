@@ -232,7 +232,8 @@ const Roster = ({
 			"Age",
 			"Ovr",
 			"Pot",
-			...(season === currentSeason ? ["Contract"] : []),
+			// (A school's NIL: this season's only.)
+			...(season === currentSeason || !school ? ["Contract"] : []),
 			college ? "Class" : "stat:yearsWithTeam",
 			...(showOdds ? ["Draft"] : []),
 			"Country",
@@ -426,7 +427,7 @@ const Roster = ({
 				showRatings
 					? wrappedRatingWithChange(p.ratings.pot, p.ratings.dpot)
 					: null,
-				...(season === currentSeason
+				...(season === currentSeason || !school
 					? [
 							school
 								? {
@@ -436,7 +437,9 @@ const Roster = ({
 												: helpers.formatCurrency(p.nil / 1000, "M"),
 										sortValue: p.nil ?? 0,
 									}
-								: wrappedContract(p),
+								: p.contract.amount > 0
+									? wrappedContract(p, { season })
+									: null,
 						]
 					: []),
 				college
