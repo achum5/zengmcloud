@@ -249,6 +249,23 @@ test("rosters are kept within the college limits before a game: walk-ons to 13, 
 		assert.strictEqual(p.school?.sid, 1);
 		assert.strictEqual(p.school?.year0, SEASON);
 	}
+	// Each in the news, as BBGM's signings and releases are.
+	const events = await idb.cache.events.getAll();
+	for (const p of walkOns) {
+		const signed = events.find(
+			(e) => e.type === "freeAgent" && e.pids.includes(p.pid),
+		);
+		assert.isTrue(
+			signed?.type === "freeAgent" && !!signed.college?.walkOn,
+			"walk-on signed",
+		);
+	}
+	for (const pid of big.slice(15)) {
+		const released = events.find(
+			(e) => e.type === "release" && e.pids?.includes(pid),
+		);
+		assert.match(released?.text ?? "", / released /);
+	}
 	assert.strictEqual((loaded.get(0) as any).player.length, 15);
 	assert.strictEqual((loaded.get(1) as any).player.length, 13);
 });

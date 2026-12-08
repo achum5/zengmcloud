@@ -81,6 +81,10 @@ export const types: Partial<
 		text: "Free Agent",
 		category: "transaction",
 	},
+	collegePortal: {
+		text: "Transfer Portal",
+		category: "transaction",
+	},
 	collegeRealign: {
 		text: "Conference",
 		category: "team",
@@ -192,17 +196,23 @@ export const types: Partial<
 };
 
 // An event's badge. A school's signing (the college level's, a "freeAgent"
-// event as the pros') is a recruit's, or a transfer's from the school in its
-// second tid.
+// event as the pros') is a recruit's, a walk-on's, or a transfer's from the
+// school in its second tid.
 export const typeInfoOf = (event: {
 	type: LogEventType;
 	tids?: readonly number[];
+	college?: { walkOn?: true };
 }) => {
 	const info = types[event.type];
 	if (info && event.type === "freeAgent" && isCollegeEvent(event)) {
 		return {
 			...info,
-			text: (event.tids?.length ?? 0) > 1 ? "Transfer" : "Recruit",
+			text:
+				(event.tids?.length ?? 0) > 1
+					? "Transfer"
+					: event.college?.walkOn
+						? "Walk-on"
+						: "Recruit",
 		};
 	}
 	return info;

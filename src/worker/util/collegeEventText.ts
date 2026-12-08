@@ -51,14 +51,13 @@ export const playerLink = (p: {
 	lastName: string;
 }) => playerNameLink(p.pid, `${p.firstName} ${p.lastName}`);
 
-const nilText = (nil: number | undefined) => {
-	if (!nil) {
-		return "";
-	}
-	return nil >= 1000
-		? ` ($${(nil / 1000).toFixed(1)}M NIL)`
-		: ` ($${Math.round(nil)}k NIL)`;
-};
+// NIL a year (thousands) as BBGM writes money: "$1.2M", "$450k".
+export const nilMoney = (nil: number) =>
+	nil >= 1000 ? `$${(nil / 1000).toFixed(1)}M` : `$${Math.round(nil)}k`;
+
+// A deal: " for $450k NIL through 2028" (no NIL, just the season).
+const dealText = (nil: number | undefined, exp: number | undefined) =>
+	`${nil ? ` for ${nilMoney(nil)} NIL` : ""}${exp !== undefined ? ` through ${exp}` : ""}`;
 
 export type DraftMove = "declared" | "testing" | "combine" | "withdrew";
 
@@ -177,20 +176,55 @@ const playerOf = async (pid: number | undefined) => {
 	return p ? playerLink(p) : "???";
 };
 
-// A school's signing, kept without its text as a pro signing is: a recruit,
-// or a transfer from the school in its second tid.
+// A school's signing or re-signing, kept without its text as a pro's is: a
+// recruit, a walk-on, a transfer from the school in its second tid, or a
+// returning player's new NIL deal ("reSigned"). As BBGM writes a contract:
+// "for $1.2M NIL through 2028" (NIL deals run a season at a time).
 export const schoolSigningText = async (
 	event: Extract<EventBBGM, { type: "freeAgent" | "reSigned" }>,
 ) => {
 	const info = event.college ?? { pos: "" };
-	const player = await playerOf(event.pids[0]);
+	const player = `${info.pos ? `${info.pos} ` : ""}${await playerOf(event.pids[0])}`;
 	const school = schoolLink(event.tids[0], event.season);
+	const deal = dealText(info.nil, info.exp);
+	if (event.type === "reSigned") {
+		return `The ${school} re-signed ${player}${deal}.`;
+	}
 	const from = event.tids[1];
 	if (from !== undefined) {
-		return `The ${school} signed ${info.pos} ${player}, a transfer from the ${schoolLink(from, event.season)}${nilText(info.nil)}.`;
+		return `The ${school} signed ${player}, a transfer from the ${schoolLink(from, event.season)}${deal ? `,${deal}` : ""}.`;
+	}
+	if (info.walkOn) {
+		return `The ${school} signed walk-on ${player}${deal}.`;
 	}
 	const stars = info.stars ?? 0;
-	return `The ${school} signed ${stars > 0 ? `${stars}-star ` : ""}recruit ${info.pos} ${player}${nilText(info.nil)}.`;
+	return `The ${school} signed ${stars > 0 ? `${stars}-star ` : ""}recruit ${player}${deal}.`;
+};
+
+// A player leaving his school for the transfer portal (stay.ts), let go by
+// it (portal.ts, team/checkRosterSizes.ts), or out of the portal with no
+// school to go to: his career over.
+export type PortalMove = "entered" | "released" | "unsigned";
+
+export const portalMoveText = ({
+	pos,
+	player,
+	school,
+	move,
+}: {
+	pos: string;
+	player: string;
+	school: string;
+	move: PortalMove;
+}) => {
+	const who = `${pos ? `${pos} ` : ""}${player}`;
+	if (move === "released") {
+		return `The ${school} released ${who}.`;
+	}
+	if (move === "unsigned") {
+		return `${who}, a transfer from the ${school}, found no school in the transfer portal and left college basketball.`;
+	}
+	return `${who} of the ${school} entered the transfer portal.`;
 };
 
 // An older build's college news (no text, its `college` payload), by its

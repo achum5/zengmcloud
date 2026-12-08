@@ -1,4 +1,5 @@
 import { placeCollegePlayer } from "./players.ts";
+import { logPortalMove } from "./events.ts";
 import { leaveSchoolLineup } from "./lineup.ts";
 import { homeState } from "../../../common/college.ts";
 import {
@@ -413,6 +414,7 @@ const releases = async (season: number, portal: Player[]) => {
 			),
 			released: true,
 		});
+		await logPortalMove(p, fromSid, "released");
 	};
 	return { rosters, release };
 };
@@ -523,6 +525,7 @@ export const closePortal = async () => {
 		if (sid === undefined) {
 			quit += 1;
 			keepRecruitment(p, ctxs, PORTAL_LAST_WEEK);
+			await logPortalMove(p, rec.transfer.fromSid, "unsigned");
 			await leaveCollege(p, "quit", lastSeason);
 			continue;
 		}

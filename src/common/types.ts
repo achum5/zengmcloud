@@ -532,13 +532,16 @@ export type EventBBGMWithoutKey = (
 			tids: [number] | [number, number];
 			season: number;
 
-			// A school's signing: his position, recruiting stars and NIL a
-			// year (thousands), in place of a contract
-			// (util/collegeEventText.ts schoolSigningText).
+			// A school's signing or re-signing: his position, recruiting
+			// stars and NIL a year (thousands), in place of a contract, and
+			// the season it runs through (NIL deals are a season at a time),
+			// or a walk-on's (util/collegeEventText.ts schoolSigningText).
 			college?: {
 				pos: string;
 				stars?: number;
 				nil?: number;
+				exp?: number;
+				walkOn?: true;
 			};
 
 			// These three will only be undefined in legacy events
@@ -1933,6 +1936,7 @@ export type LogEventType =
 	| "ageFraud"
 	| "award"
 	| "changes"
+	| "collegePortal"
 	| "collegeRealign"
 	| "contract"
 	| "draft"

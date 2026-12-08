@@ -5,6 +5,7 @@ import { g } from "../../util/index.ts";
 import { player } from "../index.ts";
 import { giveHomeStates } from "./homeStates.ts";
 import { leaveCollege } from "./portal.ts";
+import { logPortalMove, logWalkOn } from "./events.ts";
 import { ROSTER_MAX } from "./recruiting.ts";
 import { calibrateClass, genFreshman, placeClass } from "./setup.ts";
 
@@ -22,6 +23,9 @@ export const SCHOOL_MIN_ROSTER_SIZE = 13;
 
 // Let go by his school.
 export const releaseFromSchool = async (p: Player) => {
+	if (p.school) {
+		await logPortalMove(p, p.school.sid, "released");
+	}
 	await leaveCollege(p, "quit", g.get("season"));
 };
 
@@ -35,5 +39,6 @@ export const addSchoolWalkOn = async (tid: number) => {
 	giveHomeStates([p]);
 	placeClass([p], [{ sid, prestige: 0 }], new Map([[sid, 1]]), season);
 	await player.updateValues(p as Player);
-	await idb.cache.players.add(p);
+	const pid = await idb.cache.players.add(p);
+	await logWalkOn(p, pid, sid, season);
 };

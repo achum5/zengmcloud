@@ -308,6 +308,27 @@ test(
 			}
 		}
 
+		// Every move in the news, as BBGM's: a player back is re-signed for
+		// his NIL through next season (once), one leaving enters the portal.
+		const events = await idb.cache.events.getAll();
+		for (const p of mine) {
+			const his = events.filter((e) => e.pids?.includes(p.pid));
+			const reSigned = his.filter((e) => e.type === "reSigned");
+			if (inPortal.has(p.pid)) {
+				if (p.pid !== unpaid.pid) {
+					assert.lengthOf(reSigned, 0);
+				}
+				const entered = his.find((e) => e.type === "collegePortal");
+				assert.isDefined(entered, "entered the portal");
+				assert.match(entered!.text!, /entered the transfer portal/);
+			} else if (!(await idb.cache.players.get(p.pid))!.school!.exit) {
+				assert.lengthOf(reSigned, 1, "re-signed once");
+				const text = await formatEventText(reSigned[0]!);
+				assert.match(text, / re-signed /);
+				assert.include(text, `through ${SEASON + 1}`);
+			}
+		}
+
 		// The portal board: an offer within the budget.
 		const school = (await idb.cache.schools.get(small.sid))!;
 		assert.isDefined(school.portal);

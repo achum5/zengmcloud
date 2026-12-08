@@ -11,6 +11,7 @@ import {
 	sidOfTid,
 } from "../../../common/college.ts";
 import { logDraftMove } from "./declare.ts";
+import { logReSigned, logWalkOn } from "./events.ts";
 import { PHASE, PLAYER } from "../../../common/constants.ts";
 import type {
 	CollegeScheduleGame,
@@ -813,6 +814,7 @@ const stayOrLeaveEnd = async () => {
 			p.school!.nil = asks.get(p.pid) ?? p.school!.nil;
 			await idb.cache.players.put(p);
 			await logDraftMove(p, p.school!.sid, "withdrew");
+			await logReSigned(p, p.school!.sid, p.school!.nil ?? 0, season + 1);
 		}
 	}
 
@@ -990,7 +992,13 @@ export const collegePreseason = async () => {
 	for (const p of placeClass(recruits, schools, openSpots, season)) {
 		await player.updateValues(p as Player);
 		notePaidNil(p, season);
-		await idb.cache.players.add(p);
+		const pid = await idb.cache.players.add(p);
+		// Walk-ons filling the rosters the recruiting class left short, each
+		// a signing of his school's. (Not a class from before recruiting:
+		// those are the rosters themselves.)
+		if (recruited && p.school) {
+			await logWalkOn(p, pid, p.school.sid, season);
+		}
 	}
 	// This season's signees and transfers onto their schools' rosters.
 	await placeCollegePlayers();

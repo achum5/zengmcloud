@@ -7,8 +7,7 @@ import {
 	schoolScoutingEffect,
 } from "../../../common/collegeBudget.ts";
 import { schoolLevelLastThree } from "./budget.ts";
-import { userSchoolTids } from "./shownSchool.ts";
-import { formatEventText } from "../../util/formatEventText.ts";
+import { logSchoolSigning, moveScore } from "./events.ts";
 import { nilBudgetOf } from "./athleticDirector.ts";
 import {
 	COLLEGE_SEASONS,
@@ -34,7 +33,7 @@ import type { Player, PlayerWithoutKey } from "../../../common/types.ts";
 import { realGauss } from "../../../common/random.ts";
 import { last } from "../../../common/utils.ts";
 import { idb } from "../../db/index.ts";
-import { g, helpers, logEvent } from "../../util/index.ts";
+import { g, helpers } from "../../util/index.ts";
 import { league, player } from "../index.ts";
 import { cpuNilShare, starsForRank } from "../college/util.ts";
 import {
@@ -477,7 +476,11 @@ export const landingOdds = ({
 			next.set(sid, (next.get(sid) ?? 0) + x);
 		for (const [now, chance] of at) {
 			const r = now === rec.committed ? rec : { ...rec, committed: now };
-			const mine = interestAt(r, suitors.find((x) => x.sid === now)!, w);
+			const mine = interestAt(
+				r,
+				suitors.find((x) => x.sid === now)!,
+				w,
+			);
 			let best: { sid: number; interest: number } | undefined;
 			for (const x of suitors) {
 				if (
@@ -1549,48 +1552,33 @@ export const signRecruit = async (
 	// The signing, as a pro free agent's: a "freeAgent" event kept without
 	// its text (util/collegeEventText.ts schoolSigningText writes it), with
 	// a heads-up for his school's people. A transfer's school before is its
-	// second tid. The best players are big news.
+	// second tid. His deal runs through his first season there. The best
+	// players are big news.
 	const stars = rec.transfer ? undefined : (rec.stars ?? 0);
-	const event = {
-		type: "freeAgent" as const,
-		pids: [p.pid] as [number],
-		tids: (rec.transfer
-			? [schoolTid(sid), schoolTid(rec.transfer.fromSid)]
-			: [schoolTid(sid)]) as [number] | [number, number],
-		score:
-			stars !== undefined
-				? stars >= 5
-					? 20
-					: stars >= 4
-						? 10
-						: 0
-				: p.value >= 60
-					? 20
-					: p.value >= 50
-						? 10
-						: 0,
-		college: {
-			pos: p.ratings.at(-1)?.pos ?? "",
-			...(stars !== undefined ? { stars } : {}),
-			...(nil ? { nil } : {}),
-		},
-	};
-	const eid = await logEvent({ ...event, showNotification: false });
-	const mine = userSchoolTids();
-	if (event.tids.some((tid) => mine.has(tid))) {
-		await logEvent({
+	await logSchoolSigning(
+		{
 			type: "freeAgent",
-			text: await formatEventText({
-				...event,
-				eid,
-				season: g.get("season"),
-			}),
-			showNotification: true,
-			saveToDb: false,
-			pids: event.pids,
-			tids: event.tids,
-		});
-	}
+			pids: [p.pid],
+			tids: rec.transfer
+				? [schoolTid(sid), schoolTid(rec.transfer.fromSid)]
+				: [schoolTid(sid)],
+			score:
+				stars !== undefined
+					? stars >= 5
+						? 20
+						: stars >= 4
+							? 10
+							: 0
+					: moveScore(p),
+			college: {
+				pos: p.ratings.at(-1)?.pos ?? "",
+				...(stars !== undefined ? { stars } : {}),
+				...(nil ? { nil } : {}),
+				exp: rec.transfer ? rec.season + 1 : year0,
+			},
+		},
+		{ notify: true },
+	);
 };
 
 // A high school senior who didn't sign on signing day, once the transfer

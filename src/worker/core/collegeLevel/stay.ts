@@ -18,6 +18,7 @@ import {
 	stockText,
 } from "./declare.ts";
 import { logDraftMove } from "./declare.ts";
+import { logPortalMove, logReSigned } from "./events.ts";
 import { schoolRanksNow } from "./ranks.ts";
 import { nilBudgetOf } from "./athleticDirector.ts";
 import { nextSeasonNil } from "./nilNext.ts";
@@ -417,12 +418,21 @@ export type CollegeStayAction =
 	| { type: "walk"; pid: number }
 	| { type: "payAll" };
 
-// He answers now, going pro or not (as a re-sign: Alex, 2026-12-08).
-const pay = (p: Player, nil: number) => {
+// He answers now, going pro or not (as a re-sign: Alex, 2026-12-08). A yes
+// is his re-signing, logged now as a pro's is when it's agreed.
+const pay = async (p: Player, nil: number) => {
 	const stay = p.stay!;
 	stay.offer = nil;
 	delete stay.walk;
 	stay.answer = stay.roll < willingAt(stay, nil) ? "yes" : "no";
+	if (stay.answer === "yes") {
+		// (Going pro, talked back: he withdraws from the draft.)
+		if (stay.draft) {
+			await logDraftMove(p, p.school!.sid, "withdrew");
+		}
+		await logReSigned(p, p.school!.sid, nil, stay.season + 1);
+		stay.reSigned = true;
+	}
 	return stay.answer;
 };
 
@@ -460,7 +470,7 @@ export const collegeStayAction = async (
 			if (nil > left) {
 				continue;
 			}
-			if (pay(p, nil) === "yes") {
+			if ((await pay(p, nil)) === "yes") {
 				agreed += 1;
 				left -= nil;
 			} else {
@@ -494,7 +504,7 @@ export const collegeStayAction = async (
 		if (p.stay.answer === "no" && nil <= (p.stay.offer ?? 0)) {
 			return { error: "He already turned that down." };
 		}
-		pay(p, nil);
+		await pay(p, nil);
 	}
 	await idb.cache.players.put(p);
 	return {};
@@ -539,7 +549,10 @@ export const resolveStayOrLeave = async () => {
 		// he stays in if his roll is under his chance at what he was offered.)
 		let inDraft = false;
 		const wasDeclared = !!stay.draft;
-		if (stay.draft && !(coached && stay.answer === "yes")) {
+		// (He said yes to his coach: he's back, even if nobody coaches his
+		// school any more.)
+		const agreed = stay.answer === "yes";
+		if (stay.draft && !agreed) {
 			const pending =
 				coached && stay.offer !== undefined && stay.answer === undefined;
 			if (stay.draft.plan === "testing" || pending) {
@@ -550,12 +563,13 @@ export const resolveStayOrLeave = async () => {
 				inDraft = true;
 			}
 		}
-		if (coached) {
+		if (agreed) {
+			back = true;
+			nil = stay.offer ?? stay.ask;
+		} else if (coached) {
 			// A declared player who withdraws takes his school's offer; with
 			// none he walks into the portal.
-			back =
-				stay.answer === "yes" ||
-				(wasDeclared && !inDraft && stay.offer !== undefined);
+			back = wasDeclared && !inDraft && stay.offer !== undefined;
 			nil = stay.offer ?? stay.ask;
 		} else if (inDraft) {
 			back = false;
@@ -567,9 +581,17 @@ export const resolveStayOrLeave = async () => {
 			}
 			back = stay.roll < willingAt(stay);
 		}
+		// (Logged when he agreed, his withdrawing too.)
+		const reSigned = p.stay?.season === season && !!p.stay.reSigned;
 		delete p.stay;
+		if (wasDeclared && !inDraft && !reSigned) {
+			await logDraftMove(p, p.school!.sid, "withdrew");
+		}
 		if (back) {
 			p.school!.nil = nil;
+			if (!reSigned) {
+				await logReSigned(p, p.school!.sid, nil, season + 1);
+			}
 		} else if (inDraft) {
 			declared.push(p);
 			asks.set(p.pid, stay.ask);
@@ -581,9 +603,7 @@ export const resolveStayOrLeave = async () => {
 					? [stay.walk ? "Let go" : "No NIL offer"]
 					: stay.reasons,
 			);
-		}
-		if (wasDeclared && !inDraft) {
-			await logDraftMove(p, p.school!.sid, "withdrew");
+			await logPortalMove(p, p.school!.sid, "entered");
 		}
 		await idb.cache.players.put(p);
 	}

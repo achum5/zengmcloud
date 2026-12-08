@@ -93,7 +93,10 @@ export default defineView({
 						event.type === "freeAgent" ||
 						event.type === "draft" ||
 						event.type === "contract" ||
-						// (A school's conference move, the college level's.)
+						// (The college level's: a player into the transfer
+						// portal or out of it with no school, a school's
+						// conference move.)
+						event.type === "collegePortal" ||
 						event.type === "collegeRealign"
 					);
 				}

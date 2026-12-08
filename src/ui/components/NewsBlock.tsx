@@ -14,13 +14,19 @@ import { RumorTeams } from "./Rumor.tsx";
 const Badge = ({
 	type,
 	tids,
+	walkOn,
 }: {
 	type: LogEventType;
 	tids?: readonly number[];
+	walkOn?: true;
 }) => {
 	let text;
 	let className;
-	const typeInfo = typeInfoOf({ type, tids });
+	const typeInfo = typeInfoOf({
+		type,
+		tids,
+		college: walkOn ? { walkOn } : undefined,
+	});
 	if (typeInfo) {
 		text = typeInfo.text;
 		className = categories[typeInfo.category].className;
@@ -150,7 +156,11 @@ export const NewsBlock = ({
 				style={topStyle}
 			>
 				{teamName}
-				<Badge type={event.type} tids={event.tids} />
+				<Badge
+					type={event.type}
+					tids={event.tids}
+					walkOn={"walkOn" in event ? event.walkOn : undefined}
+				/>
 				{event.date !== undefined ? (
 					<span className="small text-body-secondary text-nowrap me-2">
 						{formatGameDate(event.date, "monthDay")}

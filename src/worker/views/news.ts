@@ -206,6 +206,10 @@ export const processEvents = async (
 			score: event.score,
 			// (A rumor's heat and who is after whom - see smartCpu/rumors.ts.)
 			rumor: event.rumor,
+			// (A school's walk-on, its badge.)
+			...(event.type === "freeAgent" && event.college?.walkOn
+				? { walkOn: true as const }
+				: {}),
 			// (The teams that held a press conference for it - see
 			// pressConference.ts.)
 			pressTids: isCollegeEvent(event) ? undefined : await pressTidsOf(event),

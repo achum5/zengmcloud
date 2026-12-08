@@ -796,6 +796,8 @@ export type CollegeStay = {
 	walk?: true;
 	// His answer to the offer.
 	answer?: "yes" | "no";
+	// His re-signing was logged when he said yes (stay.ts pay).
+	reSigned?: true;
 };
 
 export type SchoolRecruiting = {

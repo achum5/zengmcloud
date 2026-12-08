@@ -449,12 +449,16 @@ export const dropdownOptions = {
 		{ key: "release", label: "Released" },
 		{ key: "trade", label: "Trades" },
 	],
-	// A school's moves: the pros' types (recruits and transfers are its
-	// signings), and conference moves.
+	// A school's moves: the pros' types (recruits, transfers and walk-ons are
+	// its signings, returning players' NIL deals its re-signings), the
+	// transfer portal, and conference moves.
 	collegeEventType: [
 		{ key: "all", label: makeResponsiveDropdownOption("All", "All Types") },
 		{ key: "draft", label: "Draft" },
 		{ key: "freeAgent", label: "Signed" },
+		{ key: "reSigned", label: "Re-signed" },
+		{ key: "collegePortal", label: "Transfer Portal" },
+		{ key: "release", label: "Released" },
 		{ key: "collegeRealign", label: "Conference Moves" },
 	],
 	newestOldestFirst: [
