@@ -351,10 +351,12 @@ import {
 	noteCut,
 } from "./runLog.ts";
 import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
+import { LINE_Y, lineSpan } from "./handshake.ts";
 import {
 	aimFor,
 	arenaAim,
 	arenaKindAt,
+	ballWatchedAt,
 	closeUpAim,
 	crowdAt,
 	crowdLagAt,
@@ -454,12 +456,22 @@ const ownCameraAt = (
 	if (!stand && settings.follow === undefined) {
 		return undefined;
 	}
-	const f = followedAt(
+	let f = followedAt(
 		moment.players,
 		moment.ball,
 		settings.follow,
 		playAhead(tl, moment.t),
+		ballWatchedAt(tl, moment.t),
 	);
+	// (The handshake line after a college game: on the middle of it - see
+	// handshake.ts.)
+	const span =
+		f.pid === undefined && tl.line && moment.t >= tl.line.t0
+			? lineSpan(tl.line, moment.t)
+			: undefined;
+	if (span) {
+		f = { ...f, x: (span.lo + span.hi) / 2, y: LINE_Y };
+	}
 	const him = f.pid !== undefined;
 	if (!stand && !him) {
 		return undefined;
@@ -3387,6 +3399,8 @@ const Court3D = ({
 					MAIN_RIG,
 				);
 				[dodge, s.dodgeSide] = dodgeFor(plain, who, block, s.dodgeSide);
+				// (The game over, the ball is no longer what it keeps in sight.)
+				dodge *= ballWatchedAt(tl, s.t);
 			}
 			if (snap) {
 				s.dodge = dodge;

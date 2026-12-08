@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1261,
+		date: "2026-12-08",
+		text: "3D college games: the camera now stays centered on the handshake line after the final horn. It shows the whole line as it forms, then moves in on the middle where the hands are shaken. It no longer drifts to the ball or to the five who were on the floor while the rest of the line is cut off at the edge.",
+	},
+	{
 		n: 1260,
 		date: "2026-12-08",
 		text: "College players now wear jersey numbers, picked the way the pros pick theirs: a player keeps his number when he joins a school if no teammate wears it, and the 3D game shows it with his name on the back, in the starters' intros and on his player page. College headshots now wear the school's real jersey when its Team Info has one, the same way pros' do.",

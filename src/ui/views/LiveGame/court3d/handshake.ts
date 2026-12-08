@@ -306,6 +306,42 @@ export const lineAt = (
 	};
 };
 
+// THE LINE IN THE PICTURE (see scene.ts aimFor): the stretch of the floor
+// (feet along it) the two lines take up at t - every place in each, the
+// coaches' at the back too, till its man is through and walking off - so
+// the camera has the hands being shaken in the middle of it, not the five
+// who were on the floor (through first) or the ball left lying under a
+// basket. All of them through, where the last two passed, till the last
+// of them is off the floor (they walk out of the picture at the ends);
+// then none.
+export const lineSpan = (
+	line: HandshakeLine,
+	t: number,
+): { lo: number; hi: number } | undefined => {
+	let lo = Infinity;
+	let hi = -Infinity;
+	for (const team of [0, 1] as const) {
+		const nOther = line.n[other(team)];
+		for (let k = line.n[team] - 1; k >= 0; k--) {
+			// (Through, he walks off - and every man ahead of him is too.)
+			if (t >= passAt(line.meet, k, nOther - 1) + LINE_ON) {
+				break;
+			}
+			const x = Math.min(COURT_W, Math.max(0, spotAt(line.meet, team, k, t).x));
+			lo = Math.min(lo, x);
+			hi = Math.max(hi, x);
+		}
+	}
+	if (lo <= hi) {
+		return { lo, hi };
+	}
+	if (t >= lineEnds(line)) {
+		return undefined;
+	}
+	const x = MID + ((line.n[1] - line.n[0]) * LINE_GAP) / 2;
+	return { lo: x, hi: x };
+};
+
 // When the last of them, the coaches at the back of each line too, is off
 // the floor (ms).
 export const lineEnds = (line: HandshakeLine): number =>

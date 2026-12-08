@@ -5,8 +5,10 @@ import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
 import { crewAt, crewFor } from "./crew.ts";
 import { BENCH_SEATS } from "./geometry.ts";
 import { ASSISTANTS, fileY, lineEnds, STAFF_IN_LINE } from "./handshake.ts";
-import { benchStates, momentAt } from "./scene.ts";
+import { aimFor, benchStates, momentAt } from "./scene.ts";
 import { bodyOf } from "./poses.ts";
+import { courtFit, makeCamera, project } from "./camera.ts";
+import { COURT_W } from "./geometry.ts";
 
 // The last seconds of a game with 13 men a side, the sim's way.
 const ending = (gid: number) => {
@@ -118,6 +120,61 @@ describe("handshake line after a college game", () => {
 		);
 		assert.deepEqual(left, []);
 		assert.deepEqual(crewAt(tl, end, staff).states, []);
+	});
+
+	test("the camera has the line in the middle of the picture", () => {
+		// (Alex 12-08: it stayed on the ball and the man stood aside for his
+		// interview, the line cut off at the edge of the picture.)
+		const gid = COLLEGE_GID_MIN + 7;
+		const { tl, players } = ending(gid);
+		const line = tl.line!;
+		const roster = players.map((p) => ({ pid: p.pid, team: p.team }));
+		const crew = crewFor(gid, undefined, undefined, undefined, 2027, true);
+		const staff = crew.filter(
+			(m) => m.role === "coach" || m.role === "assistant",
+		);
+		const W = 1600;
+		const H = 900;
+		const fit = courtFit(W / H);
+		let seen = 0;
+		for (let t = line.t0; t < lineEnds(line); t += 250) {
+			const m = momentAt(tl, t, roster, () => bodyOf());
+			const aim = aimFor(m, false, tl, fit);
+			assert.approximately(aim.x, COURT_W / 2, 0.5, `${t - line.t0}`);
+			// Once the two lines meet, every man in his: in the picture.
+			if (t < line.meet) {
+				continue;
+			}
+			const cam = makeCamera(aim, W, H);
+			const onFloor = new Set(m.players.map((p) => p.pid));
+			const bench = benchStates(
+				{ tl, roster, now: t, moment: { t } },
+				onFloor,
+			).map((b) => b.st);
+			for (const a of [
+				...m.players,
+				...bench,
+				...crewAt(tl, t, staff).states,
+			]) {
+				if (
+					(a.team !== 0 && a.team !== 1) ||
+					Math.abs(a.y - fileY(a.team)) > 0.05
+				) {
+					continue;
+				}
+				const q = project(cam, { x: a.x, y: a.y, z: 3 });
+				assert.isTrue(q.x > 0 && q.x < W, `${a.pid} ${t - line.t0}`);
+				seen += 1;
+			}
+		}
+		assert.isAbove(seen, 1000);
+		// All of them off, on whoever is left on the floor: the man going over
+		// for his interview.
+		const after = lineEnds(line) + 500;
+		const m = momentAt(tl, after, roster, () => bodyOf());
+		const star = m.players.find((p) => p.pid === tl.interview?.pid);
+		assert.isDefined(star);
+		assert.approximately(aimFor(m, false, tl, fit).x, star!.x, 1);
 	});
 
 	test("the assistants' chairs are nobody else's", () => {

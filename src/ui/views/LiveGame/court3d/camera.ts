@@ -545,7 +545,8 @@ export const operate = (
 // Across the floor it looks toward the ball and the men (`mid`, where the
 // middle of them is across it) - as far off the middle of the floor as it
 // has lost sight of the floor's edges, and the ball never out of the
-// picture. A shot already in close (a free throw, the tip) is left be.
+// picture. A shot already in close (a free throw, the tip), or framed its
+// own way (the handshake line after a college game), is left be.
 const ZOOM_NARROWEST = 26;
 const ZOOM_EDGE = 6;
 // In a set, how far in from the edge of the picture the rim is (a share of
@@ -573,7 +574,7 @@ export const zoomedOn = (
 	mid: number,
 	attack?: number,
 ): Shot => {
-	if (!fit || !(zoom > 1.001) || shot.width < fit.min * 0.98) {
+	if (!fit || !(zoom > 1.001) || shot.width < fit.min * 0.98 || shot.loose) {
 		return shot;
 	}
 	let width = Math.max(ZOOM_NARROWEST, shot.width / zoom);

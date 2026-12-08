@@ -73,7 +73,7 @@ import { callAt, darkAt, rowSpot } from "./intro.ts";
 import { drawLights } from "./lights.ts";
 import { ctxPainter, type Painter } from "./painter.ts";
 import { atTable } from "./crew.ts";
-import { lineManOf, lineState } from "./handshake.ts";
+import { lineManOf, lineSpan, lineState } from "./handshake.ts";
 import {
 	drawTableBack,
 	drawTableItems,
@@ -4033,6 +4033,13 @@ const SHOOTING = new Set([
 	"dunk360",
 ]);
 
+// THE HANDSHAKE LINE after a college game (see aimFor): the picture tilted
+// up the floor to it - the line across the middle of it, the table and the
+// benches behind - never tighter than this (feet across), and looking this
+// far out on the floor from the far sideline (feet).
+const LINE_W = { narrow: 46, wide: 52 };
+const LINE_LOOK_Y = 10;
+
 // Where the main camera looks - never tighter than `fit` lets it, so the
 // whole floor stays in the picture, sideline to sideline.
 export const aimFor = (
@@ -4082,6 +4089,33 @@ export const aimFor = (
 	// handshakes, the bench out onto the floor, not the ball thrown up and
 	// left lying under a basket.
 	const on = onBall(m.t, beat);
+	const loose = narrow ? 56 : 72;
+	const maxW = narrow ? 68 : 88;
+	// The handshake line after a college game (see handshake.ts): the line
+	// in the middle of the picture, all of it as it forms up, in closer as
+	// the two pass each other - not the men who were on the floor alone,
+	// through it first and off, and then the ball. (All of them off the
+	// floor, on whoever is still on it: the man going over for his
+	// interview.)
+	const span =
+		tl.line && m.t >= tl.line.t0 ? lineSpan(tl.line, m.t) : undefined;
+	if (span) {
+		const least = narrow ? LINE_W.narrow : LINE_W.wide;
+		const width = Math.min(maxW, Math.max(least, span.hi - span.lo + 18));
+		// (As wide as the whole line forming up, tilted the whole floor's
+		// way; in closer as it shortens, up to the line.)
+		const u = Math.min(1, Math.max(0, (width - least) / (maxW - least)));
+		const whole = fit ? fit.y(Math.max(width, fit.min)) : 24;
+		return {
+			x: Math.min(
+				COURT_W + 12 - width / 2,
+				Math.max(width / 2 - 12, (span.lo + span.hi) / 2),
+			),
+			width,
+			y: LINE_LOOK_Y + (whole - LINE_LOOK_Y) * u * u * (3 - 2 * u),
+			loose: true,
+		};
+	}
 	let minX = Infinity;
 	let maxX = -Infinity;
 	let sum = 0;
@@ -4099,12 +4133,11 @@ export const aimFor = (
 		minX = Math.min(minX, ball.x);
 		maxX = Math.max(maxX, ball.x);
 	}
-	const mid = n > 0 ? sum / n : ball.x;
+	// (Nobody left on the floor once it is over: its middle, not the ball.)
+	const mid = n > 0 ? sum / n : on > 0 ? ball.x : COURT_W / 2;
 	// Wide enough that the players read small on the floor, the way a
 	// cartoon game shows them - in closer on them once it is over.
-	const loose = narrow ? 56 : 72;
 	const minW = loose * on + (fit?.min ?? loose) * (1 - on);
-	const maxW = narrow ? 68 : 88;
 	let width = Math.min(maxW, Math.max(minW, maxX - minX + 18));
 	let x = (ball.x * 0.62 + mid * 0.38) * on + mid * (1 - on);
 	// Ahead of the play: on toward where the ball is going.
@@ -4208,6 +4241,12 @@ const onBall = (t: number, beat: Beat | undefined): number => {
 	const u = Math.min(1, Math.max(0, (t - beat.actionStart) / DEAD_MS));
 	return 1 - u * u * (3 - 2 * u);
 };
+
+// How much the main camera is on the ball at t (see onBall): none once the
+// game is over - for the score bug, which it no longer keeps him out from
+// behind (see Court3D's dodge).
+export const ballWatchedAt = (tl: CourtTimeline, t: number): number =>
+	onBall(t, beatAt(tl, t));
 
 // The play-by-play line being played out at t.
 const beatAt = (tl: CourtTimeline, t: number) => {

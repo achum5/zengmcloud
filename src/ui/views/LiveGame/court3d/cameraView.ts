@@ -338,6 +338,9 @@ export const followedAt = (
 	ball: { x: number; y: number },
 	pid: number | undefined,
 	ahead?: number,
+	// How much it is on the ball (0 to 1): none once the game is over, on
+	// the men alone (see scene.ts onBall).
+	onBall = 1,
 ): Followed => {
 	if (pid !== undefined) {
 		const him = players.find((p) => p.pid === pid);
@@ -361,16 +364,19 @@ export const followedAt = (
 			n += 1;
 		}
 	}
-	const mx = n > 0 ? sx / n : ball.x;
-	const my = n > 0 ? sy / n : ball.y;
-	let x = ball.x * BALL_SHARE_X + mx * (1 - BALL_SHARE_X);
+	// (Nobody left on the floor once it is over: its middle.)
+	const mx = n > 0 ? sx / n : onBall > 0 ? ball.x : COURT_W / 2;
+	const my = n > 0 ? sy / n : onBall > 0 ? ball.y : COURT_H / 2;
+	const bx = BALL_SHARE_X * onBall;
+	const by = BALL_SHARE_Y * onBall;
+	let x = ball.x * bx + mx * (1 - bx);
 	if (ahead !== undefined) {
 		const d = ahead - ball.x;
-		x += Math.sign(d) * Math.max(0, Math.abs(d) - LEAD_FROM) * LEAD_K;
+		x += Math.sign(d) * Math.max(0, Math.abs(d) - LEAD_FROM) * LEAD_K * onBall;
 	}
 	return {
 		x,
-		y: ball.y * BALL_SHARE_Y + my * (1 - BALL_SHARE_Y),
+		y: ball.y * by + my * (1 - by),
 		z: PLAY_Z,
 	};
 };
