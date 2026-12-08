@@ -13,7 +13,11 @@ import {
 	team,
 } from "../../worker/core/index.ts";
 import { enableCollegeLevelNow } from "../../worker/core/collegeLevel/season.ts";
-import { NON_PRO_TUNING } from "../../worker/core/collegeLevel/setup.ts";
+import {
+	NON_PRO_TUNING,
+	ovrNow,
+} from "../../worker/core/collegeLevel/setup.ts";
+import { ovrGainToDraft } from "../../worker/views/draftScouting.ts";
 import { idb } from "../../worker/db/index.ts";
 import { g, helpers } from "../../worker/util/index.ts";
 import { testDefaultSettings } from "../../worker/views/newLeague.ts";
@@ -21,6 +25,9 @@ import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
 import { last } from "../../common/utils.ts";
 import { isSchoolTid } from "../../common/college.ts";
 import { conditions, snapshot } from "./proCollegeRun.ts";
+import getPickValues from "../../worker/core/trade/getPickValues.ts";
+import { projectCollegeProspects } from "../../worker/core/collegeLevel/draftClass.ts";
+import { boardValueOf } from "../../worker/core/collegeLevel/declare.ts";
 
 // PRO TALENT WITH AND WITHOUT COLLEGE (Alex, 2026-12-08: "in 10 years won't
 // leagues with college enabled be far more talented than an NBA league with
@@ -351,6 +358,59 @@ const pastDrafts = async (season: number) => {
 	return out;
 };
 
+// Draft Scouting's columns as the page shows them (without the scouts'
+// fuzz): each class's ovr today and projected to its draft, best first, and
+// its pids, to compare with the class as it's drafted.
+const scoutingNow = async (season: number) => {
+	const prospects = (await idb.cache.players.getAllWithSchools()).filter(
+		(p) =>
+			(p.tid === PLAYER.UNDRAFTED || p.school) &&
+			p.draft.year >= season &&
+			p.draft.year <= season + 2 &&
+			p.tid !== PLAYER.RETIRED &&
+			p.draft.round === 0,
+	);
+	const out: Record<string, unknown> = {};
+	for (let y = season; y <= season + 2; y++) {
+		const list = prospects.filter((p) => p.draft.year === y);
+		const now = list.map((p) => {
+			const row = last(p.ratings);
+			const today = g.get("collegeLevel")
+				? ovrNow(row.ovr, p.born.year, row.season, season)
+				: row.ovr;
+			const proj = g.get("collegeLevel")
+				? today + ovrGainToDraft(p, y, season)
+				: row.ovr;
+			return { pid: p.pid, today, proj, age: season - p.born.year };
+		});
+		const top = (key: "today" | "proj", n: number) =>
+			mean(
+				now
+					.map((x) => x[key])
+					.sort((a, b) => b - a)
+					.slice(0, n),
+			);
+		out[y] = {
+			n: list.length,
+			today: {
+				top5: top("today", 5),
+				top14: top("today", 14),
+				top30: top("today", 30),
+				top60: top("today", 60),
+			},
+			proj: {
+				top5: top("proj", 5),
+				top14: top("proj", 14),
+				top30: top("proj", 30),
+				top60: top("proj", 60),
+			},
+			age: mean(now.map((x) => x.age)),
+			pids: now.map((x) => x.pid),
+		};
+	}
+	return out;
+};
+
 test.skipIf(!OUT)(
 	"pro talent with and without college",
 	{ timeout: 24 * 3600 * 1000 },
@@ -391,8 +451,59 @@ test.skipIf(!OUT)(
 				OUT,
 				`loaded: season ${firstSeason} phase ${g.get("phase")} college ${g.get("collegeLevel")} players ${players.length} schools ${(await idb.cache.schools.getAll()).length}\n`,
 			);
+			// What the trade AI prices each season's picks at.
+			const pv = await getPickValues();
+			const sum = (xs: number[] | undefined, from: number, to: number) =>
+				xs ? mean(xs.slice(from, to)) : null;
+			for (const [key, xs] of Object.entries(pv)) {
+				write({
+					pickValues: key,
+					n: (xs as number[]).length,
+					"1-5": sum(xs as number[], 0, 5),
+					"6-14": sum(xs as number[], 5, 14),
+					"15-30": sum(xs as number[], 14, 30),
+					"31-60": sum(xs as number[], 30, 60),
+				});
+			}
+			write({ scouting: firstSeason, classes: await scoutingNow(firstSeason) });
+			// Draft Scouting's own lists (views/draftScouting.ts, no fuzz).
+			if (g.get("collegeLevel")) {
+				const projected = await projectCollegeProspects();
+				const scoutValue = await boardValueOf("scouts");
+				const rows: object[] = [];
+				const add = (p: Player, y: number) => {
+					const row = last(p.ratings);
+					const today = ovrNow(row.ovr, p.born.year, row.season, firstSeason);
+					rows.push({
+						pid: p.pid,
+						y,
+						age: firstSeason - p.born.year,
+						today,
+						proj: today + ovrGainToDraft(p, y, firstSeason),
+						pot: row.pot,
+						value: Math.round(10 * scoutValue(p)) / 10,
+						school: p.school ? firstSeason - p.school.year0 + 1 : null,
+					});
+				};
+				for (const p of await idb.cache.players.indexGetAll(
+					"playersByTid",
+					PLAYER.UNDRAFTED,
+				)) {
+					add(p, p.draft.year);
+				}
+				for (const [y, list] of projected.classes) {
+					for (const p of list) {
+						add(p, y);
+					}
+				}
+				write({ scoutingRows: rows });
+			}
 			return;
 		}
+		write({
+			scouting: firstSeason,
+			classes: await scoutingNow(firstSeason),
+		});
 		write({
 			created: true,
 			season: firstSeason,
@@ -452,8 +563,20 @@ test.skipIf(!OUT)(
 				await game.play(100, conditions);
 			} else if (ph === PHASE.DRAFT_LOTTERY) {
 				const season = g.get("season");
+				const everyone = await idb.cache.players.getAllWithSchools();
 				write({
 					season,
+					// High schoolers waiting for their recruiting class, and
+					// ones committed to a school before enrolling.
+					waiting: everyone.filter((p) => p.collegeRecruitYear0 !== undefined)
+						.length,
+					committed: everyone.filter(
+						(p) =>
+							p.tid === PLAYER.COLLEGE &&
+							p.school &&
+							p.school.year0 > season &&
+							!p.school.recruited,
+					).length,
 					secs: Math.round((performance.now() - started) / 1000),
 					pro: await proTalent(season, firstSeason),
 					cls: await classNow(season),
@@ -481,9 +604,17 @@ test.skipIf(!OUT)(
 					season,
 					picked.map((p) => p.pid),
 				);
+				const byOvr = picked.map(ovrOf).sort((a, b) => b - a);
 				write({
 					draft: season,
 					n: picked.length,
+					byOvr: {
+						top5: mean(byOvr.slice(0, 5)),
+						top14: mean(byOvr.slice(0, 14)),
+						top30: mean(byOvr.slice(0, 30)),
+						top60: mean(byOvr.slice(0, 60)),
+					},
+					pids: picked.map((p) => p.pid),
 					fromCollege: picked.filter((p) => p.school).length,
 					...Object.fromEntries(
 						GROUPS.map(([key, from, to]) => [

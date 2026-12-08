@@ -110,7 +110,7 @@ const asNow = (p: Player, draftYear: number): Player => {
 
 // How much his ovr is projected to grow from now to the draft he's listed
 // in, by what a player gains each season at his age: shown beside today's,
-// "37 (41)", as a pro league lists its prospects at their draft's ratings
+// "41 (37)", as a pro league lists its prospects at their draft's ratings
 // (Alex, 2026-12-08). 0 for this season's class.
 export const ovrGainToDraft = (
 	p: { born: { year: number }; ratings: { season: number; ovr: number }[] },

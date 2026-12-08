@@ -734,9 +734,32 @@ export const convertMadeUpClasses = async (
 		toCollege.push(...dropped);
 	}
 
+	// Those still in high school commit to nobody yet: recruited with their
+	// class when it comes, as real high schoolers are (realRecruits.ts;
+	// Alex, 2026-12-08: shown at a school they weren't on, they had committed
+	// a year or two early). Each waits in his draft class till then, at least
+	// a one-and-done's.
+	const enrolling: Player[] = [];
+	for (const p of toCollege) {
+		const year0 = year0Of(p);
+		if (year0 <= season) {
+			enrolling.push(p);
+			continue;
+		}
+		// His face back to the age he enrolls at (it was built for his
+		// draft), as a committed one's was.
+		faceBackToAge(p, p.draft.year - p.born.year, year0 - p.born.year);
+		p.collegeRecruitYear0 = year0;
+		p.college = "";
+		if (p.draft.year < year0) {
+			p.draft.year = year0;
+		}
+		await idb.cache.players.put(p);
+	}
+
 	const classSize = classSizeFor(schools.length);
 	const taken = new Map<number, Map<number, number>>();
-	const byYear0 = Map.groupBy(toCollege, year0Of);
+	const byYear0 = Map.groupBy(enrolling, year0Of);
 	for (const [year0, players] of byYear0) {
 		// The age each one's face was built for: his draft day (before he's
 		// placed, which moves his draft year).
@@ -784,24 +807,11 @@ export const convertMadeUpClasses = async (
 			// The top of his high school class.
 			p.school!.stars = collegeStarsForPercentile(rankOf.get(p)! / classSize);
 			giveHomeStates([p]);
-			// His face back to his age, as his ratings go (enrollProspect): his
-			// age now, or one still in high school the age he enrolls at, since
-			// nothing ages a face while he waits in his draft class.
-			faceBackToAge(
-				p,
-				faceBuiltFor.get(p)!,
-				Math.max(season, year0) - p.born.year,
-			);
-			if (year0 <= season) {
-				await enrollProspect(p);
-				const sid = p.school!.sid;
-				takenHere.set(sid, (takenHere.get(sid) ?? 0) + 1);
-			} else {
-				// Committed: a college player, his school's till he enrolls
-				// (season.ts collegePreseason), as a signee is.
-				p.college = "";
-				await idb.cache.players.put(p);
-			}
+			// His face back to his age now, as his ratings go (enrollProspect).
+			faceBackToAge(p, faceBuiltFor.get(p)!, season - p.born.year);
+			await enrollProspect(p);
+			const sid = p.school!.sid;
+			takenHere.set(sid, (takenHere.get(sid) ?? 0) + 1);
 		}
 		taken.set(year0, takenHere);
 	}

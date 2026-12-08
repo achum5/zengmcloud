@@ -64,7 +64,8 @@ const recruitYear0 = (
 // recruited when their class comes (collegeRecruitYear0). Run when the
 // schools arrive and as each college season starts (for new prospects, and
 // leagues from before 2026-12-07, whose real high schoolers were committed
-// to their real schools when the schools arrived: uncommitted now).
+// to their real schools when the schools arrived: uncommitted now; made-up
+// high schoolers committed when college arrived before 2026-12-08 too).
 export const hideRealProspects = async () => {
 	const season = g.get("season");
 	let count = 0;
@@ -75,15 +76,13 @@ export const hideRealProspects = async () => {
 			await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
 		).filter(isCommittedHighSchooler),
 	]) {
-		if (
-			!p.real ||
-			p.collegeRecruitYear0 !== undefined ||
-			p.draft.year < season
-		) {
+		if (p.collegeRecruitYear0 !== undefined || p.draft.year < season) {
 			continue;
 		}
 		let year0;
 		if (p.school) {
+			// (Made-up ones too: committed when college arrived before
+			// 2026-12-08, recruited with their class since.)
 			if (p.school.exit !== undefined || p.school.year0 <= season) {
 				continue;
 			}
@@ -91,9 +90,14 @@ export const hideRealProspects = async () => {
 			delete p.school;
 			p.tid = PLAYER.UNDRAFTED;
 			// Back in his own class: committing moved his draft year (setup.ts
-			// putAtSchool), his ratings are still dated his draft.
+			// putAtSchool), his ratings are still dated his draft. A made-up
+			// one at least a one-and-done's, as setup.ts convertMadeUpClasses
+			// leaves him.
 			p.draft.year = p.ratings.at(-1)!.season;
-		} else if (recruitedLater(p, season)) {
+			if (!p.real && p.draft.year < year0) {
+				p.draft.year = year0;
+			}
+		} else if (p.real && recruitedLater(p, season)) {
 			year0 = recruitYear0(p, season);
 		} else {
 			continue;
@@ -106,8 +110,9 @@ export const hideRealProspects = async () => {
 	return count;
 };
 
-// The real prospects joining the high school class whose first college
-// season is year0 (and any who missed their class but can still play a
+// The prospects joining the high school class whose first college season
+// is year0 (real ones, and made-up ones still in high school when college
+// arrived: setup.ts convertMadeUpClasses) (and any who missed their class but can still play a
 // season before their draft), made recruits: his ratings taken back to the
 // freshman he'd be (a prospect's are as of his draft), and his value as a
 // recruit's is (setup.ts calibrateClass).
@@ -135,11 +140,11 @@ export const realRecruitsFor = async (year0: number) => {
 	return joining;
 };
 
-// A real recruit who signs: a real class kept goes to the draft in his real
-// year (realDraft.ts); otherwise when his eligibility runs out, as any
-// recruit (genFreshman).
+// A recruit from a draft class who signs (realRecruitsFor): a real class
+// kept goes to the draft in his real year (realDraft.ts); otherwise when
+// his eligibility runs out, as any recruit (genFreshman).
 export const realSigneeDraftYear = (p: Player, year0: number) => {
-	if (p.real && !keepsRealDraftYear(p)) {
+	if (!keepsRealDraftYear(p)) {
 		p.draft.year = year0 + COLLEGE_SEASONS - 1;
 	}
 };

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1286,
+		date: "2026-12-08",
+		text: "College: high schoolers no longer commit to a school the moment a league starts. Like real high schoolers, they're recruited with their class and show no college until they sign. On Draft Scouting, the future classes now lead with each player's projected draft-day ovr, with today's in parentheses, so all three classes can be compared side by side.",
+	},
+	{
 		n: 1285,
 		date: "2026-12-08",
 		text: "College: a new league's first high school class no longer comes up short of scholarships. Starting rosters now graduate as many players after the first season as later seasons do, so about 300 more of that first class sign (the same 3 in 4 as every class after it).",

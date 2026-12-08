@@ -9,7 +9,6 @@ import { draft } from "../index.ts";
 import { BBGM_COLLEGE_KEYS, collegeKeyOf } from "./bbgmColleges.ts";
 import {
 	enableCollegeLevel,
-	enrollProspect,
 	gainsBetween,
 	pastCollegeAge,
 	placeRealProspects,
@@ -18,6 +17,7 @@ import {
 import { isReturning } from "./stay.ts";
 import { boardRows } from "./declare.ts";
 import { realDraftYear } from "./realDraft.ts";
+import { realRecruitsFor } from "./realRecruits.ts";
 import defaultColleges from "../../data/defaultColleges.ts";
 
 // College turned on in a league with draft classes already made (Alex,
@@ -79,22 +79,36 @@ test(
 		await enableCollegeLevel();
 
 		let toCollege = 0;
+		let atSchool = 0;
 		let own = 0;
 		for (const [pid, college] of before) {
 			const p = await idb.cache.players.get(pid);
 			const key = BBGM_COLLEGE_KEYS[college];
-			if (!p?.school || key === undefined) {
+			if (key === undefined) {
+				continue;
+			}
+			// One still in high school is recruited with his class
+			// (2026-12-08), his College line cleared.
+			if (p?.collegeRecruitYear0 !== undefined) {
+				assert.strictEqual(p.college, "");
+				assert.isUndefined(p.school);
+				toCollege += 1;
+				continue;
+			}
+			if (!p?.school) {
 				continue;
 			}
 			toCollege += 1;
+			atSchool += 1;
 			if (BUILT_IN_ABBREVS[p.school.sid] === key) {
 				own += 1;
 			}
 		}
 		// Every one of them: none is kept back as a pro prospect.
 		assert.strictEqual(toCollege, before.size);
+		assert.isAbove(atSchool, 50);
 		// All but the Kentucky ones past its places in a class.
-		assert.isAbove(own / toCollege, 0.9);
+		assert.isAbove(own / atSchool, 0.9);
 		const kentucky = (await idb.cache.players.getAll()).filter(
 			(p) => p.school && BUILT_IN_ABBREVS[p.school.sid] === "LEX",
 		);
@@ -324,24 +338,32 @@ test(
 			enrolled += await check(year0);
 		}
 		assert.isAbove(enrolled, 30);
-		// Committed now: college players, not at school yet (never draft
-		// prospects, Alex 2026-12-08); enrolled when their first season comes
-		// (season.ts collegePreseason).
-		const committed = (await idb.cache.players.getAll()).filter(
-			(p) => p.school && p.school.year0 > SEASON,
+		// Still in high school: no school yet (Alex, 2026-12-08), draft
+		// prospects in their classes till they're recruited with their high
+		// school class, their ratings the freshman's then.
+		const waiting = (await idb.cache.players.getAll()).filter(
+			(p) =>
+				p.collegeRecruitYear0 !== undefined &&
+				p.collegeRecruitYear0 > SEASON &&
+				before.has(p.pid),
 		);
-		assert.isAbove(committed.length, 10);
-		for (const p of committed) {
-			assert.strictEqual(p.tid, PLAYER.COLLEGE);
+		assert.isAbove(waiting.length, 10);
+		for (const p of waiting) {
+			assert.strictEqual(p.tid, PLAYER.UNDRAFTED);
 			assert.strictEqual(p.college, "");
+			assert.isUndefined(p.school);
+			assert.isAtLeast(p.draft.year, p.collegeRecruitYear0!);
 		}
-		g.setWithoutSavingToDB("season", SEASON + 1);
-		for (const p of committed) {
-			if (p.school!.year0 === SEASON + 1) {
-				await enrollProspect(p);
-			}
+		const joining = await realRecruitsFor(SEASON + 1);
+		assert.isAbove(joining.length, 10);
+		for (const p of joining) {
+			const was = before.get(p.pid)!;
+			const row = p.ratings.at(-1)!;
+			assert.strictEqual(row.season, SEASON + 1);
+			const expected = was.ovr - gainsBetween(was.born, SEASON + 1, was.season);
+			assert.isAtMost(row.ovr, Math.round(expected) + 1, `${p.pid}`);
+			assert.isAtLeast(row.ovr, expected - 3, `${p.pid}`);
 		}
-		assert.isAbove(await check(SEASON + 1), 10);
 	},
 );
 

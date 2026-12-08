@@ -477,11 +477,7 @@ export const landingOdds = ({
 			next.set(sid, (next.get(sid) ?? 0) + x);
 		for (const [now, chance] of at) {
 			const r = now === rec.committed ? rec : { ...rec, committed: now };
-			const mine = interestAt(
-				r,
-				suitors.find((x) => x.sid === now)!,
-				w,
-			);
+			const mine = interestAt(r, suitors.find((x) => x.sid === now)!, w);
 			let best: { sid: number; interest: number } | undefined;
 			for (const x of suitors) {
 				if (
@@ -714,8 +710,9 @@ export const startRecruitingClass = async () => {
 		}
 	}
 
-	// Real high schoolers in a real players league (realRecruits.ts), in
-	// place of made-up ones; nearly all of them pros.
+	// High schoolers from the draft classes (realRecruits.ts: real ones, and
+	// those still in high school when college arrived), in place of newly
+	// made-up ones; nearly all of them pros.
 	const real = await realRecruitsFor(year0);
 	const classSize = classSizeFor(schools.length);
 	const players: PlayerWithoutKey[] = [];

@@ -136,12 +136,12 @@ const DraftScouting = ({
 		<>
 			<MoreLinks type="draft" page="draft_scouting" draftType={draftType} />
 
-			{/* With a college level, prospects are shown as they are now (Alex,
-			    2026-12-04), their ovr projected to the draft beside it
-			    (2026-12-08). */}
+			{/* With a college level, a future class's ovr is projected to its
+			    draft, with today's under it (Alex, 2026-12-08); the rest of
+			    the ratings are as they are now (2026-12-04). */}
 			<p>
 				{collegeLevel
-					? "The ratings shown are your scouts' estimates of the players' ratings now, with their projected ovr on draft day in parentheses."
+					? "The ratings shown are your scouts' estimates of the players' ratings now. A future class's ovr is projected to draft day, with today's in parentheses."
 					: `The ratings shown are your scouts' projections for what the players' ratings will be when they enter the ${!noDraft ? "draft" : "league"}. The further in the future, the more uncertainty there is in their estimates.`}
 			</p>
 

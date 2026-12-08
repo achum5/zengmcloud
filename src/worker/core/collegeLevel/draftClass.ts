@@ -324,7 +324,11 @@ export const projectCollegeProspects = async () => {
 		) {
 			continue;
 		}
-		const overseas = classPlayers.filter((p) => !isFromCollege(p)).length;
+		// (A high schooler waiting for his recruiting class, in his draft
+		// class till then, isn't one of the overseas share.)
+		const overseas = classPlayers.filter(
+			(p) => !isFromCollege(p) && p.collegeRecruitYear0 === undefined,
+		).length;
 		const declared = classPlayers.filter(
 			(p) => p.school?.exit === "draft",
 		).length;

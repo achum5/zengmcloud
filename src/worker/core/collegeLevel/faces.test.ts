@@ -5,7 +5,6 @@ import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { player } from "../index.ts";
 import type { Player, PlayerWithoutKey } from "../../../common/types.ts";
-import { PLAYER } from "../../../common/constants.ts";
 import { tierOf } from "../../util/realisticFaces.ts";
 import genPlayersWithoutSaving from "../draft/genPlayersWithoutSaving.ts";
 import {
@@ -204,14 +203,16 @@ test(
 		g.setWithoutSavingToDB("collegeLevel", true);
 		const schools = someSchools();
 		await convertMadeUpClasses(schools);
-		const sent = (made as Player[]).filter((p) => p.school);
+		const sent = (made as Player[]).filter(
+			(p) => p.school || p.collegeRecruitYear0 !== undefined,
+		);
 		assert.isAbove(sent.length, 20);
 		for (const p of sent) {
-			// Still in high school (committed, in his class till he's 19) or
-			// enrolled at his age now.
+			// Still in high school (recruited with his class, the age he
+			// enrolls at) or enrolled at his age now.
 			const age =
-				p.tid === PLAYER.UNDRAFTED
-					? p.school!.year0 - p.born.year
+				p.collegeRecruitYear0 !== undefined
+					? p.collegeRecruitYear0 - p.born.year
 					: SEASON - p.born.year;
 			assert.isAtMost(age, drawnFor.get(p.pid)!);
 		}

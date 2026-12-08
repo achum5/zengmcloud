@@ -173,19 +173,19 @@ const DraftClass = ({
 					: p.ovrDraft === undefined
 						? p.ovr
 						: {
-								// Today's, with his ovr projected to the draft (college)
-								// under it, so the column stays as narrow as a number
-								// and Pot stays on a phone's screen.
+								// His ovr projected to the draft (college), as a pro
+								// league lists a class at its draft's ratings so the
+								// classes compare, with today's under it (Alex,
+								// 2026-12-08), so the column stays as narrow as a
+								// number and Pot stays on a phone's screen.
 								value: (
 									<div className="lh-sm">
-										{p.ovr}
-										<div className="small text-body-secondary">
-											({p.ovrDraft})
-										</div>
+										{p.ovrDraft}
+										<div className="small text-body-secondary">({p.ovr})</div>
 									</div>
 								),
-								sortValue: p.ovr,
-								searchValue: p.ovr,
+								sortValue: p.ovrDraft,
+								searchValue: p.ovrDraft,
 							},
 				!challengeNoRatings ? p.pot : null,
 			],
@@ -530,14 +530,16 @@ const detailedTable = ({
 					: p.ovrDraft === undefined
 						? p.ovr
 						: {
+								// Projected to the draft first, as in the columns
+								// (Alex, 2026-12-08).
 								value: (
 									<span className="text-nowrap">
-										{p.ovr}{" "}
-										<span className="text-body-secondary">({p.ovrDraft})</span>
+										{p.ovrDraft}{" "}
+										<span className="text-body-secondary">({p.ovr})</span>
 									</span>
 								),
-								sortValue: p.ovr,
-								searchValue: p.ovr,
+								sortValue: p.ovrDraft,
+								searchValue: p.ovrDraft,
 							},
 				challengeNoRatings ? null : p.pot,
 				...(p.ratingValues ?? []).map((value) =>
