@@ -12,6 +12,7 @@ import { SocialEmbed } from "../../components/SocialEmbed.tsx";
 import { ConfLogoAndName } from "../../components/ConfLogoAndName.tsx";
 import Portal from "./Portal.tsx";
 import { MonthCalendar } from "../../components/MonthCalendar.tsx";
+import { collegeStandingsUrlParts } from "../../../common/college.ts";
 import { collegeTourneyUrlParts } from "../../../common/collegePlayoffSeries.ts";
 
 // Where the dashboard's "»" links go: the pro pages, or the college level's.
@@ -34,7 +35,9 @@ const dashboardLinks = (
 	}
 	return {
 		playoffs: helpers.leagueUrl(["playoffs", season, "college"]),
-		standings: helpers.leagueUrl(["standings", season, "college"]),
+		standings: helpers.leagueUrl(
+			collegeStandingsUrlParts(season, collegeDash.cid),
+		),
 		roster: helpers.leagueUrl(["roster", collegeDash.urlPart]),
 		leaders: helpers.leagueUrl(["leaders", season, "perGame", "college"]),
 		playerStats: helpers.leagueUrl(["player_stats", "college"]),

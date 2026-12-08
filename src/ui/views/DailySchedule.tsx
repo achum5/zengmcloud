@@ -1,3 +1,4 @@
+import { collegeStandingsUrlParts } from "../../common/college.ts";
 import { MoreLinks } from "../components/MoreLinks.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import type { View } from "../../common/types.ts";
@@ -137,8 +138,8 @@ const DailySchedule = ({
 								"all",
 								"college",
 							]),
-						standingsUrl: (season2) =>
-							helpers.leagueUrl(["standings", season2, "college"]),
+						standingsUrl: (season2, cid) =>
+							helpers.leagueUrl(collegeStandingsUrlParts(season2, cid)),
 					}
 				: undefined,
 		[collegeView],

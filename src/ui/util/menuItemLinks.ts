@@ -7,7 +7,7 @@ import type {
 	MenuItemText,
 } from "../../common/types.ts";
 import { helpers } from "./helpers.ts";
-import { sidOfTid } from "../../common/college.ts";
+import { collegeStandingsUrlParts, sidOfTid } from "../../common/college.ts";
 import type { LeagueUrlParts } from "../router/types.ts";
 import { local } from "./local.ts";
 
@@ -110,6 +110,17 @@ export const schoolConfTourneyUrl = (
 	] as LeagueUrlParts;
 };
 
+// A school's conference's standings (bare, which opens the side's school's,
+// if its conference isn't known).
+export const schoolConfStandingsUrl = (
+	tid: number,
+	season: number | "current" = "current",
+): LeagueUrlParts =>
+	collegeStandingsUrlParts(
+		season,
+		local.getState().schoolInfoCache[sidOfTid(tid)]?.cid,
+	);
+
 // The college side (LevelSwitch) has its own menu: a page with a college
 // version opens it (its collegePath, or a team page (schoolTeam) the side's
 // school's), college pages with no pro twin show up (collegeSide), and pro
@@ -138,6 +149,12 @@ const sideItem = <T extends MenuItemLink | MenuItemHeader | MenuItemText>(
 	}
 	if (menuItem.type === "header") {
 		return menuItem;
+	}
+	if (menuItem.schoolConfStandings) {
+		return {
+			...menuItem,
+			path: schoolConfStandingsUrl(collegeSideTid),
+		} as T;
 	}
 	if (menuItem.collegePath) {
 		return {

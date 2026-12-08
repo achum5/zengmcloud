@@ -255,6 +255,7 @@ const TopStuff = ({
 				<RecordAndPlayoffs
 					// (A school's: the college standings and tournament.)
 					college={school}
+					cid={t.seasonAttrs.cid}
 					season={season}
 					won={t.seasonAttrs.won}
 					lost={t.seasonAttrs.lost}

@@ -1007,6 +1007,8 @@ const load = async (args: ViewArgs, dash: Dash) => {
 				? {
 						tid: dash.tid,
 						urlPart: schoolUrlPart(dash.school),
+						// (Its conference: the standings link opens it.)
+						cid: dash.school.cid,
 						nilBudget: nilBudgetOf(dash.school),
 					}
 				: undefined,

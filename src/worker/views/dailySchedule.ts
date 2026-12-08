@@ -276,7 +276,7 @@ export default defineView({
 						...(top25.length > 0
 							? [{ name: "Top 25", top25: true as const, teams: top25 }]
 							: []),
-						...confRows.map(({ name, teams }) => ({ name, teams })),
+						...confRows.map(({ name, cid, teams }) => ({ name, cid, teams })),
 					],
 				};
 				const offset = top25.length > 0 ? 1 : 0;

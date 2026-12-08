@@ -195,6 +195,7 @@ const TeamList = ({
 							Last season:{" "}
 							<RecordAndPlayoffs
 								college={college}
+								cid={t.lastSeason.cid}
 								lost={t.lastSeason.lost}
 								option="noSeason"
 								otl={t.lastSeason.otl}

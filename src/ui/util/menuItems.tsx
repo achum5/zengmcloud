@@ -195,6 +195,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				commandPalette: true,
 				path: ["standings"],
 				collegePath: ["standings", "current", "college"],
+				schoolConfStandings: true,
 				text: "Standings",
 			},
 			{

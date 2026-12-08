@@ -1,3 +1,4 @@
+import { collegeStandingsUrlParts } from "../../common/college.ts";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
 import { getCols } from "../../common/getCols.ts";
@@ -130,7 +131,11 @@ const FrivolitiesTeamSeasons = ({
 				wrappedActionCell(
 					college ? (
 						<>
-							<a href={helpers.leagueUrl(["standings", ts.season, "college"])}>
+							<a
+								href={helpers.leagueUrl(
+									collegeStandingsUrlParts(ts.season, ts.cid),
+								)}
+							>
 								Standings
 							</a>{" "}
 							|{" "}

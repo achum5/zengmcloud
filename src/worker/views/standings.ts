@@ -36,9 +36,13 @@ const processInputs = (params: RouteParams<"standings">) => {
 	// The college level's conferences: schools as teams, each conference
 	// its own division.
 	if (params.type === "college" && g.get("collegeLevel")) {
+		// One conference a page (/standings/<season>/college/conf_<cid>);
+		// without one, the page picks the school's being looked at.
+		const match = /^conf_(\d+)$/.exec(params.conf ?? "");
 		return {
 			season: validateSeason(params.season),
 			type: "college" as const,
+			conf: match ? Number(match[1]) : undefined,
 		};
 	}
 
@@ -62,6 +66,7 @@ const processInputs = (params: RouteParams<"standings">) => {
 	return {
 		season: validateSeason(params.season),
 		type,
+		conf: undefined,
 	};
 };
 
@@ -166,7 +171,8 @@ export default defineView({
 			(inputs.season === g.get("season") && updateEvents.has("gameSim")) ||
 			(inputs.season === g.get("season") && updateEvents.has("liveGames")) ||
 			inputs.season !== prevInputs?.season ||
-			inputs.type !== prevInputs?.type
+			inputs.type !== prevInputs?.type ||
+			inputs.conf !== prevInputs?.conf
 		) {
 			// The college level: schools in their conferences (conference
 			// record first, as college standings go), no playoff seeds, the
@@ -185,12 +191,13 @@ export default defineView({
 					? await getLiveGate()
 					: { hidden: new Set<number>(), games: new Map() };
 
-			// A conference deleted since shows only in the seasons it was
-			// played.
+			// The conferences played that season (before its rows are made,
+			// every one not deleted).
 			const collegeConfs = college
-				? (g.get("collegeConfs") ?? []).filter(
-						(conf) =>
-							!conf.retired || schoolRows.some((ts) => ts.cid === conf.cid),
+				? (g.get("collegeConfs") ?? []).filter((conf) =>
+						schoolRows.length > 0
+							? schoolRows.some((ts) => ts.cid === conf.cid)
+							: !conf.retired,
 					)
 				: [];
 			const confs = college
@@ -489,6 +496,8 @@ export default defineView({
 				tiebreakers: college ? [] : getTiebreakers(inputs.season),
 				// (The page shows "college" as conferences without divisions.)
 				type: inputs.type as "conf" | "div" | "league",
+				// The college conference asked for (its page), if any.
+				conf: inputs.conf,
 				usePts,
 			};
 		}

@@ -64,6 +64,8 @@ export const getHistoryTeam = (
 		roundsWonText: string;
 		// (A school's Invitational run: its page.)
 		roundsWonPage?: string;
+		// (A school's conference that season: its standings.)
+		cid?: number;
 		name?: string;
 		tid: number;
 		abbrev: string;
@@ -108,6 +110,7 @@ export const getHistoryTeam = (
 				? schoolRoundsWonPage(teamSeason as unknown as SchoolSeason)
 				: undefined,
 			numPlayoffRounds,
+			cid: school ? teamSeason.cid : undefined,
 			name:
 				teamSeason.region && teamSeason.name
 					? `${teamSeason.region} ${teamSeason.name}`

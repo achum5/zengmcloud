@@ -16,6 +16,7 @@ const Seasons = ({
 		const recordAndPlayoffs = (
 			<RecordAndPlayoffs
 				abbrev={h.abbrev}
+				cid={h.cid}
 				className={
 					h.playoffRoundsWon === h.numPlayoffRounds ? "fw-bold" : undefined
 				}

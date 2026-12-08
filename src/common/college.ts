@@ -1,5 +1,6 @@
 import { addDays, makeDate } from "./calendarDates.ts";
 import { PLAYER } from "./constants.ts";
+import type { LeagueUrlParts } from "../ui/router/types.ts";
 
 // Class years for college leagues. Players get five seasons in five years
 // (the NCAA's rule from 2027): freshman through fifth-year senior, no
@@ -395,6 +396,17 @@ export const collegeTidOf = (
 	p.school.year0 <= season
 		? schoolTid(p.school.sid)
 		: PLAYER.COLLEGE;
+
+// College standings are a page per conference: a conference's
+// (/standings/<season>/college/conf_<cid>), or without one the page of the
+// school being looked at.
+export const collegeStandingsUrlParts = (
+	season: number | "current",
+	cid?: number,
+) =>
+	(cid !== undefined
+		? ["standings", season, "college", `conf_${cid}`]
+		: ["standings", season, "college"]) as LeagueUrlParts;
 
 // A conference's schools in standings order: conference record first, as
 // college standings go (the college rule where BBGM's orderTeams has its

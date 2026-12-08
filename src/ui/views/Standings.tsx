@@ -1,7 +1,7 @@
 import { ConfLogoAndName } from "../components/ConfLogoAndName.tsx";
 import type { ConfIdentity } from "../../common/confs.ts";
 import clsx from "clsx";
-import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
+import { dropdownOptions, fitOption } from "../hooks/useDropdownOptions.tsx";
 import { Fragment, type ReactNode } from "react";
 import { TeamLogoInline } from "../components/TeamLogoInline.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
@@ -15,6 +15,8 @@ import { ResponsiveTableWrapper } from "../components/ResponsiveTableWrapper.tsx
 import { getCol } from "../../common/getCol.ts";
 import { useLocal } from "../util/local.ts";
 import { getColAlignClass } from "../util/getColAlignClass.ts";
+import { useCollegeTeamTid } from "../components/Controller/LevelSwitch.tsx";
+import { collegeStandingsUrlParts } from "../../common/college.ts";
 
 type StandingsTeam =
 	View<"standings">["rankingGroups"]["league"][number][number];
@@ -461,6 +463,7 @@ const SmallStandings = ({
 };
 
 const Standings = ({
+	conf: confAsked,
 	confs,
 	divs,
 	maxPlayoffSeed,
@@ -479,6 +482,18 @@ const Standings = ({
 	usePts,
 }: View<"standings">) => {
 	const { collegeLevel, userTid } = useLocal(["collegeLevel", "userTid"]);
+	// College standings are a page per conference: the one asked for, else
+	// the school being looked at's (the coached or followed one).
+	const college = (type as string) === "college";
+	const collegeTeamTid = useCollegeTeamTid();
+	let shownConf = 0;
+	if (college) {
+		const asked = confs.findIndex((c) => c.cid === confAsked);
+		const lookedAt = rankingGroups.conf.findIndex((group) =>
+			group.some((t) => t.tid === collegeTeamTid),
+		);
+		shownConf = Math.max(0, asked >= 0 ? asked : lookedAt);
+	}
 	// (The whole league's table: by its own name, NBA, when it has one.)
 	const word = useLeagueWord(false);
 	const standingsType =
@@ -493,7 +508,28 @@ const Standings = ({
 		jumpToSeason: season,
 		dropdown: {
 			fields: [
-				{ key: "season", options: { type: "seasons" }, value: season },
+				// A college page's conference, then its season.
+				...(college && confs.length > 0
+					? [
+							{
+								key: "conf",
+								label: "Conference",
+								options: confs.map((c) => ({
+									key: `conf_${c.cid}`,
+									...fitOption(c.abbrev ?? c.name, c.name),
+								})),
+								value: `conf_${confs[shownConf]!.cid}`,
+								college: true,
+								alwaysShow: true,
+							},
+						]
+					: []),
+				{
+					key: "season",
+					options: { type: "seasons" },
+					value: season,
+					alwaysShow: college,
+				},
 				{
 					key: "type",
 					label: "Standings type",
@@ -509,7 +545,13 @@ const Standings = ({
 					value: type,
 				},
 			],
-			view: "standings",
+			urlOverride: (values) =>
+				values.type === "college"
+					? collegeStandingsUrlParts(
+							values.season as number,
+							confs.find((c) => `conf_${c.cid}` === values.conf)?.cid,
+						)
+					: ["standings", values.season as number, values.type as string],
 		},
 	});
 
@@ -550,17 +592,21 @@ const Standings = ({
 				],
 			},
 		];
-	} else if ((type as string) === "college") {
-		groups = confs.map((conf, i) => ({
-			name: conf.name,
-			conf,
-			subgroups: [
-				{
-					separatorIndexes: [],
-					teams: rankingGroups.conf[i]!,
-				},
-			],
-		}));
+	} else if (college) {
+		const conf = confs[shownConf];
+		// (Named in the title bar's dropdown, not again over the table.)
+		groups = conf
+			? [
+					{
+						subgroups: [
+							{
+								separatorIndexes: [],
+								teams: rankingGroups.conf[shownConf]!,
+							},
+						],
+					},
+				]
+			: [];
 	} else if (type === "conf") {
 		const separatorIndexes: number[] = [];
 		if (playoffsByConf || confs.length === 1) {

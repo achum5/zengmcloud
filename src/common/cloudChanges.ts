@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1217,
+		date: "2026-12-08",
+		text: "College standings are a page per conference now, picked from a Conference dropdown next to the year, instead of every conference on one long page. Standings opens the conference of the school you're looking at (or yours), and a school's record on its roster, history and elsewhere opens its own conference's standings for that season.",
+	},
+	{
 		n: 1216,
 		date: "2026-12-08",
 		text: "College games were checked against every real 2025-26 Division I team and player, and fixed where they were off. Free throws now follow a player's FT rating the way they do in the pros: a 53 FT shooter makes about 80% instead of 95% or more, and college shoots 72% from the line like real D1. Teams also get to the line about 20 times a game instead of 16, block about 3.4 shots a game instead of 1.8, and assist on 53% of baskets instead of 60%. Rebounds and assists are spread across a roster like real teams (no more 13-rebound centers next to 1-rebound guards), and stars play a few more minutes. Games already played keep their stats.",

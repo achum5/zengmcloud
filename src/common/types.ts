@@ -1982,6 +1982,9 @@ export type MenuItemLink = {
 	// The conference tournaments' page: on the college side it opens the
 	// side's school's conference's (conf_<cid>).
 	schoolConf?: true;
+	// Standings: on the college side it opens the side's school's
+	// conference's (/standings/<season>/college/conf_<cid>).
+	schoolConfStandings?: true;
 	// A league page with a college version: the path it opens on the college
 	// side (and its name there, if it has another).
 	collegePath?: LeagueUrlParts;

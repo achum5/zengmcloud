@@ -484,6 +484,7 @@ const NewTeam = ({
 								<RecordAndPlayoffs
 									abbrev={t.abbrev}
 									tid={t.tid}
+									cid={t.cid}
 									lost={t.seasonAttrs.lost}
 									season={t.seasonAttrs.season}
 									tied={t.seasonAttrs.tied}

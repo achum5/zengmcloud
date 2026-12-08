@@ -907,6 +907,8 @@ export type RecapDayStandings = {
 	selected?: number;
 	confs: {
 		name: string;
+		// A college conference's (its standings page).
+		cid?: number;
 		// The college Top 25: poll ranks and overall records, no games back.
 		top25?: true;
 		teams: {

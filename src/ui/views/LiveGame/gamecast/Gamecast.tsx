@@ -24,7 +24,7 @@ import {
 	type RefObject,
 } from "react";
 import { helpers } from "../../../util/helpers.ts";
-import { useLocal } from "../../../util/local.ts";
+import { local, useLocal } from "../../../util/local.ts";
 import { useUserTeamFirst } from "../../../util/liveBoxScoreLayout.ts";
 import type { BoxPeriods } from "../../../components/PeriodPicker.tsx";
 import { usePlayerFace } from "../../../util/playerFaces.ts";
@@ -57,7 +57,11 @@ import {
 import { BoxScorePhone, useIsPhone } from "./BoxScorePhone.tsx";
 import { Lineups, OnOff, Rotations, WithStints } from "./LineupViews.tsx";
 import { daysAndGamesText } from "../../../../common/gamesOut.ts";
-import { isSchoolTid } from "../../../../common/college.ts";
+import {
+	collegeStandingsUrlParts,
+	isSchoolTid,
+	sidOfTid,
+} from "../../../../common/college.ts";
 
 type Tab = "gamecast" | "box" | "plays" | "stats" | "flow";
 
@@ -81,13 +85,22 @@ const shortName = (name: string | undefined) => {
 
 const playerUrl = (pid: number) => helpers.leagueUrl(["player", pid]);
 
-// A college game's standings and bracket are the college level's.
-const levelUrl = (page: "standings" | "playoffs", boxScore: any) =>
-	helpers.leagueUrl(
-		isSchoolTid(boxScore.teams[0].tid)
-			? [page, boxScore.season, "college"]
-			: [page, boxScore.season],
+// A college game's standings and bracket are the college level's (its
+// standings: the home school's conference's).
+const levelUrl = (page: "standings" | "playoffs", boxScore: any) => {
+	const tid = boxScore.teams[0].tid;
+	if (!isSchoolTid(tid)) {
+		return helpers.leagueUrl([page, boxScore.season]);
+	}
+	return helpers.leagueUrl(
+		page === "standings"
+			? collegeStandingsUrlParts(
+					boxScore.season,
+					local.getState().schoolInfoCache[sidOfTid(tid)]?.cid,
+				)
+			: [page, boxScore.season, "college"],
 	);
+};
 
 export const Logo = ({ t, size = 24 }: { t: any; size?: number }) => (
 	<TeamLogoInline
