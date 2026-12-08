@@ -13,7 +13,7 @@ import {
 } from "./speedLog.ts";
 
 // The college speed log runs by itself in a league with its college level
-// on (Copy log in the top bar), and tells even the first sim after a reload,
+// on (Copy log on the Speed Log page), and tells even the first sim after a reload,
 // before the saved log has been read.
 
 const meta: Record<string, unknown> = {};

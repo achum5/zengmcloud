@@ -1225,6 +1225,15 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 			},
 			{
 				type: "link",
+				active: (pageID) => pageID === "collegeTest",
+				league: true,
+				commandPalette: true,
+				collegeLevel: true,
+				path: ["college_test"],
+				text: "Speed Log",
+			},
+			{
+				type: "link",
 				league: true,
 				nonLeague: true,
 				commandPalette: true,

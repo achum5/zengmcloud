@@ -3,16 +3,18 @@ import useTitleBar from "../hooks/useTitleBar.tsx";
 import { toWorker } from "../util/toWorker.ts";
 import { copyToClipboard } from "../util/copyToClipboard.ts";
 import { showNotification } from "../util/showNotification.ts";
+import { logParts } from "../util/logParts.ts";
 
-// The college level's test page (not in any menu): turns the level on in
-// this league and shows the speed log (worker/core/collegeLevel/speedLog.ts)
-// to copy.
+// The college speed log page (Tools > Speed Log, shown while the league runs
+// its college level; it used to be a Log button in the top bar): shows the
+// speed log (worker/core/collegeLevel/speedLog.ts) to copy, in parts a phone
+// can send, and turns the level on in a league without it.
 
 type State = Awaited<ReturnType<typeof getState>>;
 const getState = () => toWorker("main", "collegeTestState", undefined);
 
 const CollegeTest = () => {
-	useTitleBar({ title: "College Test" });
+	useTitleBar({ title: "Speed Log" });
 	const [state, setState] = useState<State | undefined>();
 	const [busy, setBusy] = useState(false);
 	const logRef = useRef<HTMLPreElement>(null);
@@ -44,6 +46,13 @@ const CollegeTest = () => {
 	if (!state) {
 		return null;
 	}
+
+	const parts = logParts(state.lines);
+	const copy = async (text: string) => {
+		if (await copyToClipboard(text)) {
+			showNotification({ type: "success", text: "Copied" });
+		}
+	};
 
 	const act = async (cb: () => Promise<unknown>) => {
 		setBusy(true);
@@ -86,17 +95,26 @@ const CollegeTest = () => {
 				>
 					{state.on ? "Stop log" : "Start log"}
 				</button>
-				<button
-					className="btn btn-secondary"
-					disabled={lines === 0}
-					onClick={async () => {
-						if (await copyToClipboard(state.lines.join("\n"))) {
-							showNotification({ type: "success", text: "Copied" });
-						}
-					}}
-				>
-					Copy log
-				</button>
+				{parts.length <= 1 ? (
+					<button
+						className="btn btn-secondary"
+						disabled={lines === 0}
+						onClick={() => copy(parts[0] ?? "")}
+					>
+						Copy log
+					</button>
+				) : (
+					parts.map((text, i) => (
+						<button
+							key={i}
+							className="btn btn-secondary"
+							onClick={() => copy(text)}
+							title={i === 0 ? "Newest" : undefined}
+						>
+							Copy log {i + 1}
+						</button>
+					))
+				)}
 				<button
 					className="btn btn-light-bordered"
 					disabled={busy || lines === 0}

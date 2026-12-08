@@ -20,7 +20,6 @@ import {
 	useCollegeTeamTid,
 	useLevelSide,
 } from "./LevelSwitch.tsx";
-import CollegeLogButton from "./CollegeLogButton.tsx";
 import AutoPlayCountdown from "./AutoPlayCountdown.tsx";
 import PhaseReadyControl from "./PhaseReadyControl.tsx";
 import SyncUploadIndicator from "./SyncUploadIndicator.tsx";
@@ -310,7 +309,6 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 				) : null}
 				<div className="flex-grow-1" />
 				{inLeague ? <LevelSwitch /> : null}
-				{inLeague ? <CollegeLogButton /> : null}
 				{inLeague ? <PhaseReadyControl /> : null}
 				<div className="d-none d-sm-flex">
 					<DropdownLinks

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1212,
+		date: "2026-12-08",
+		text: "The Log button is gone from the top bar. Its Copy log is now under Tools > Speed Log, in leagues with college on.",
+	},
+	{
 		n: 1211,
 		date: "2026-12-08",
 		text: 'Shared leagues: a device that isn\'t in charge of simming no longer shows "Auto play is off" with no countdown after you refresh it while the game is open in another tab. Every tab now shows the real auto play schedule and the timer at the top.',
