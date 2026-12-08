@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1236,
+		date: "2026-12-08",
+		text: "A school's Schedule page now runs on the same code as a pro team's. Each upcoming game shows the opponent's top two players, as on a pro schedule, and the box score arrows and game lists follow the order games were played, so early-season tournament games no longer show up out of order.",
+	},
+	{
 		n: 1235,
 		date: "2026-12-08",
 		text: "College games are now saved by the same code that saves pro games. A college player's injuries show in the Injuries table on his player page, a long one can cost him some speed, jumping and endurance like a pro's, and with Stop On Injury on, a long injury at your school stops the sim. College injuries still stay out of the news.",

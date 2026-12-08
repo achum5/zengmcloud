@@ -15,7 +15,11 @@ import {
 } from "./calendar.ts";
 import { PRO_SEASON_CALENDAR_DAYS } from "./schedule.ts";
 import { nbaCalendarLeague } from "../game/calendarTicks.ts";
-import { isCollegeGid, schoolTid } from "../../../common/college.ts";
+import {
+	collegeDayDate,
+	isCollegeGid,
+	schoolTid,
+} from "../../../common/college.ts";
 
 // ONE CLOCK FOR THE PROS AND THE COLLEGE LEVEL. A college night is played
 // with a pro day, never on its own, so the two seasons run side by side:
@@ -382,6 +386,23 @@ export const collegeNightsDated = (season: number) =>
 // The day a college night shows as: its own (dated), else its pro day's.
 export const shownCollegeDay = (season: number, day: number) =>
 	collegeNightsDated(season) ? day : (proDayOfCollegeDay(season, day) ?? day);
+
+// THE COLLEGE GAMES TO COME as the pro schedule's rows (the schedule, the
+// calendar): the college rows of the schedule store in order, each on the
+// day it shows as and with its night's date when the season's nights have
+// dates, and its own night (one shown day can have several).
+export const collegeScheduleShown = async () => {
+	const season = g.get("season");
+	const dated = collegeNightsDated(season);
+	return (await idb.cache.collegeSchedule())
+		.sort((a, b) => a.day - b.day || a.gid - b.gid)
+		.map((game) => ({
+			...game,
+			day: shownCollegeDay(season, game.day),
+			...(dated ? { date: collegeDayDate(season, game.day) } : {}),
+			night: game.day,
+		}));
+};
 
 // The college nights a shown day has.
 export const collegeDaysShownAs = (season: number, shown: number) => {

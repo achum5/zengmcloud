@@ -35,7 +35,9 @@ import {
 } from "../core/collegeLevel/season.ts";
 import type { View } from "../../common/types.ts";
 import dailySchedule from "./dailySchedule.ts";
-import { getSchoolCalendar, schoolUpcoming } from "./schedule.ts";
+import scheduleView, { getUpcoming } from "./schedule.ts";
+import gameLogView from "./gameLog.ts";
+import { getCalendarIfDated } from "./calendar.ts";
 import {
 	advancePostseason,
 	eventNightsToCome,
@@ -479,7 +481,7 @@ test("a school's Schedule: its month calendar, played and to come, on its nights
 		kind: "reg",
 	} as CollegeScheduleGame);
 
-	const calendar = (await getSchoolCalendar(SEASON, schoolTid(0)))!;
+	const calendar = (await getCalendarIfDated(SEASON, schoolTid(0)))!;
 	assert.isTrue(calendar.college);
 	assert.deepStrictEqual(
 		calendar.games.map((game) => [
@@ -526,7 +528,7 @@ test("a school's Schedule: its month calendar, played and to come, on its nights
 	g.setWithoutSavingToDB("collegeNetworks", [
 		{ network: "CBN", logo: "https://example.com/cbn.png", others: 1 },
 	] as any);
-	const withNetworks = (await getSchoolCalendar(SEASON, schoolTid(0)))!;
+	const withNetworks = (await getCalendarIfDated(SEASON, schoolTid(0)))!;
 	g.setWithoutSavingToDB("collegeNetworks", undefined);
 	assert.deepStrictEqual(
 		withNetworks.games.map((game) => game.national),
@@ -547,7 +549,7 @@ test("a school's Schedule: its month calendar, played and to come, on its nights
 	});
 	const { date: _, ...undated } = makeGame(1, 14, 0, 1, 70, 60);
 	await idb.league.put("games", undated);
-	assert.strictEqual(await getSchoolCalendar(SEASON, schoolTid(0)), undefined);
+	assert.strictEqual(await getCalendarIfDated(SEASON, schoolTid(0)), undefined);
 });
 
 // Alex 12-06: Kentucky's November looked empty, its event's later games
@@ -575,7 +577,7 @@ test("an early-season event's later rounds on a school's schedule, opponent TBD"
 			{ day: 32, name: "Harbor Lights Classic" },
 		]);
 	}
-	const upcoming = await schoolUpcoming({ tid: schoolTid(0) });
+	const upcoming = await getUpcoming({ tid: schoolTid(0) });
 	assert.deepStrictEqual(
 		upcoming.map((game) => [game.gid < 0, game.teams[1]!.tid]),
 		[
@@ -587,7 +589,7 @@ test("an early-season event's later rounds on a school's schedule, opponent TBD"
 		(upcoming[1]!.teams[1] as any).branding.name,
 		"(Harbor Lights Classic)",
 	);
-	const calendar = (await getSchoolCalendar(SEASON, schoolTid(0)))!;
+	const calendar = (await getCalendarIfDated(SEASON, schoolTid(0)))!;
 	const last = calendar.games.at(-1)!;
 	assert.strictEqual(last.awayTid, -1);
 	assert.strictEqual(last.event, "Harbor Lights Classic");
@@ -715,6 +717,98 @@ test("the college opener with the pros' first week still to play: not today unti
 	});
 	assert.strictEqual(next.day, 15);
 	assert.isFalse(next.isToday);
+});
+
+// Alex 12-08: every page on BBGM's own code. A school's Schedule page is the
+// pro view (getUpcoming, the completed list, the month calendar) and its box
+// scores' arrows the pro team nav, on a school's games: in the order they're
+// played, though an event's later rounds are numbered after the schedule.
+test("a school's Schedule and box score arrows on the pro code, games in the order played", async () => {
+	g.setWithoutSavingToDB("collegeDayMaps", {
+		[SEASON]: { dated: true, days: [] },
+	} as any);
+	// Night 14, an event's second round on night 16 (numbered after the
+	// schedule), night 20.
+	await idb.league.put("games", makeGame(1, 14, 0, 1, 70, 60));
+	await idb.league.put("games", makeGame(90001, 16, 0, 2, 65, 60));
+	await idb.league.put("games", makeGame(2, 16, 4, 5, 65, 60));
+	await idb.cache.schedule.put({
+		gid: SEASON * 100000 + 30,
+		day: 22,
+		homeTid: schoolTid(6),
+		awayTid: schoolTid(0),
+		kind: "conf",
+	} as CollegeScheduleGame);
+
+	const load = async (
+		inputs: Record<string, unknown>,
+		updateEvents: string[],
+		prevOutput: Record<string, unknown> = {},
+	) =>
+		(scheduleView as any).load({
+			inputs,
+			updateEvents: new Set(updateEvents),
+			prevInputs: updateEvents.includes("firstRun") ? undefined : inputs,
+			prevOutput,
+			conditions: {} as any,
+		});
+	const inputs = { season: SEASON, tid: schoolTid(0) };
+	const first = await load(inputs, ["firstRun"]);
+	assert.deepStrictEqual(first.completed.map(nOf), [90001, 1]);
+	// Each side's name and logo that season (the page has pro teams' by tid).
+	assert.strictEqual(
+		first.completed[0].teams[1].branding.abbrev,
+		schools[2]!.abbrev,
+	);
+	// Its game to come: its conference record and Top 25 rank, the line from
+	// the efficiency ratings, the opponent's best players.
+	assert.deepStrictEqual(
+		first.upcoming.map((game: any) => [nOf(game), game.teams[0].tid]),
+		[[30, schoolTid(6)]],
+	);
+	const home = first.upcoming[0].teams[0];
+	assert.strictEqual(home.wonConf, 0);
+	assert.strictEqual(home.branding.abbrev, schools[6]!.abbrev);
+	assert.isFalse(first.ties);
+	assert.isFalse(first.elam);
+	assert.deepStrictEqual(Object.keys(first.topPlayers.playersByTid), [
+		String(schoolTid(6)),
+	]);
+	assert.strictEqual(first.calendar.college, true);
+	assert.deepStrictEqual(
+		first.calendar.games.map((game: any) => game.gid % 100000),
+		[1, 90001, 30],
+	);
+
+	// Night 20 played: a game numbered before the event's round, new all the
+	// same.
+	await idb.cache.games.put(makeGame(3, 20, 3, 0, 70, 66));
+	const after = await load(inputs, ["gameSim"], {
+		completed: first.completed,
+	});
+	assert.deepStrictEqual(after.completed.map(nOf), [3, 90001, 1]);
+
+	// The event game's box score: school 0's game before (night 14) and after
+	// (night 20), and its night's other game.
+	const gid = SEASON * 100000 + 90001;
+	const box = await (gameLogView as any).load({
+		inputs: { gid, season: SEASON, team: schoolTid(0), tid: schoolTid(0) },
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	});
+	assert.deepStrictEqual(box.teamNav[schoolTid(0)], {
+		prev: SEASON * 100000 + 1,
+		next: SEASON * 100000 + 3,
+	});
+	assert.deepStrictEqual(box.teamNav[schoolTid(2)], {
+		prev: undefined,
+		next: undefined,
+	});
+	assert.deepStrictEqual(box.dayGames.map(nOf), [2, 90001]);
+	// And its games list: newest first.
+	assert.deepStrictEqual(box.gamesList.games.map(nOf), [3, 90001, 1]);
 });
 
 // A league mate's own college game in a shared league (Alex 12-08: the
