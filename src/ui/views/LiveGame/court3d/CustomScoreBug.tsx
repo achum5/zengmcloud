@@ -8,6 +8,7 @@ import {
 	type ReactNode,
 } from "react";
 import { TeamLogoInline } from "../../../components/TeamLogoInline.tsx";
+import { backdropOfPiece } from "../../../util/logoOnColor.ts";
 import type { ScoreBugPiece, ScoreBugStyle } from "../../../../common/types.ts";
 import {
 	dayText,
@@ -601,6 +602,7 @@ export const CustomScoreBug = ({
 						imgURL={t?.imgURL}
 						imgURLSmall={t?.imgURLSmall}
 						includePlaceholderIfNoLogo
+						on={backdropOfPiece(style, style.pieces, i, color)}
 						style={{ height: "100%", width: "100%", objectFit: "contain" }}
 					/>
 				);

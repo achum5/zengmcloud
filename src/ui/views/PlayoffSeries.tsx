@@ -15,6 +15,7 @@ import { RailCard } from "../components/LeagueHub/HubRail.tsx";
 import { GameNote } from "../components/GameNote.tsx";
 import { buildRecapLinksForGame } from "../util/linkifyRecap.ts";
 import { bannerColors } from "../components/TeamBanner.tsx";
+import { useLogoOnColor } from "../util/logoOnColor.ts";
 import { usePlayerFace } from "../util/playerFaces.ts";
 import { PlayerPicture } from "../components/PlayerPicture.tsx";
 import { getCols } from "../../common/getCols.ts";
@@ -41,16 +42,27 @@ import type { SeriesTable } from "../../worker/views/playoffSeriesTables.ts";
 type Props = View<"playoffSeries">;
 type SeriesTeam = Props["teams"][number];
 
-const Logo = ({ url, size }: { url: string | undefined; size: number }) =>
-	url ? (
+// (On its team's color, `on`: kept in sight there - see logoOnColor.ts.)
+const Logo = ({
+	url,
+	size,
+	on,
+}: {
+	url: string | undefined;
+	size: number;
+	on?: string;
+}) => {
+	const src = useLogoOnColor(url, on);
+	return src ? (
 		<img
-			src={url}
+			src={src}
 			alt=""
 			width={size}
 			height={size}
 			style={{ objectFit: "contain" }}
 		/>
 	) : null;
+};
 
 const rosterUrl = (t: { abbrev: string; tid: number }, season: number) =>
 	helpers.leagueUrl(["roster", `${t.abbrev}_${t.tid}`, season]);
@@ -88,7 +100,11 @@ const HeroTeam = ({
 			href={rosterUrl(t, season)}
 			aria-label={`${t.region} ${t.name}`}
 		>
-			<Logo url={t.imgURL ?? t.imgURLSmall} size={64} />
+			<Logo
+				url={t.imgURL ?? t.imgURLSmall}
+				size={64}
+				on={bannerColors(t.colors).bg}
+			/>
 		</a>
 	);
 	// (Its city and name, too, a link to its page.)

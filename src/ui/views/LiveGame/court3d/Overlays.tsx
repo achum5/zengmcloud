@@ -187,6 +187,7 @@ export const Caption = ({
 					imgURL={team.imgURL}
 					imgURLSmall={team.imgURLSmall}
 					includePlaceholderIfNoLogo
+					on="#141418"
 				/>
 			) : null}
 			<div>{caption}</div>

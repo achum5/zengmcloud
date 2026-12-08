@@ -98,6 +98,7 @@ export const IntroCard = ({
 					alt={info.abbrev}
 					imgURL={info.imgURL}
 					imgURLSmall={info.imgURLSmall}
+					on={main}
 					style={{ height: "1.5em", width: "1.5em" }}
 				/>
 				<span

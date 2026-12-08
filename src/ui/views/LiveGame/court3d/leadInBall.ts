@@ -2,6 +2,7 @@ import { ballMapOn } from "./gpu/ballMap.ts";
 import { compile, type Prog } from "./gpu/gl.ts";
 import { freeCard, keepTrackOf } from "./gpu/cardFree.ts";
 import { BALL_GLSL } from "./sculptGl.ts";
+import { logoOnColor } from "../../../util/logoOnColor.ts";
 import { withReadableImage } from "./readableImage.ts";
 
 // THE LEAD-IN'S OPEN, ON A GRAPHICS CARD OF ITS OWN (see LeadInOpen.tsx):
@@ -255,74 +256,90 @@ export const openGlOnto = (canvas: HTMLCanvasElement): OpenGl | undefined => {
 	return out;
 };
 
+const logoKey = (url: string, on: readonly number[] | undefined) =>
+	on ? `${url}\n${on.map(Math.round).join(",")}` : url;
+
 // A logo for a ball's face: its picture, once in (undefined till then; null
 // if it can't be had - a site that won't let it be read back).
 export const logoTexture = (
 	o: OpenGl,
 	url: string | undefined,
+	// The ball's color under it: a logo lost on it gets a keyline round it
+	// (see logoOnColor.ts).
+	on?: readonly number[],
 ): WebGLTexture | undefined => {
 	if (!url) {
 		return undefined;
 	}
-	const had = o.logos.get(url);
+	const key = logoKey(url, on);
+	const had = o.logos.get(key);
 	if (had !== undefined) {
 		return typeof had === "string" ? undefined : had;
 	}
-	o.logos.set(url, "coming");
+	o.logos.set(key, "coming");
 	// (Square, the logo kept to its own shape in the middle of it - a
 	// picture of any size, an SVG's too. Had as readableImage.ts has it: a
 	// copy of one from a site that won't let it be read back, Safari's own
 	// copy from the page passed by.)
 	const N = 512;
-	void withReadableImage(url, (img) => {
-		const cv = document.createElement("canvas");
-		cv.width = N;
-		cv.height = N;
-		const g = cv.getContext("2d", { willReadFrequently: true });
-		if (!g) {
-			return undefined;
-		}
-		const w = img.naturalWidth || N;
-		const h = img.naturalHeight || N;
-		const k = Math.min(N / w, N / h) * 0.94;
-		g.drawImage(img, (N - w * k) / 2, (N - h * k) / 2, w * k, h * k);
-		// (Throws for one that can't be read back.)
-		g.getImageData(0, 0, 1, 1);
-		return cv;
-	}).then((cv) => {
-		const { gl } = o;
-		if (o.lost) {
-			return;
-		}
-		if (!cv) {
-			// (Read back refused: the logo over it on the page instead.)
-			o.logos.set(url, "refused");
-			return;
-		}
-		try {
-			const tex = gl.createTexture();
-			gl.bindTexture(gl.TEXTURE_2D, tex);
-			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
-			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-			gl.generateMipmap(gl.TEXTURE_2D);
-			gl.texParameteri(
-				gl.TEXTURE_2D,
-				gl.TEXTURE_MIN_FILTER,
-				gl.LINEAR_MIPMAP_LINEAR,
-			);
-			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-			o.logos.set(url, tex);
-		} catch {
-			o.logos.set(url, "refused");
-		}
-	});
+	void (
+		on ? logoOnColor(url, [on[0]!, on[1]!, on[2]!, 1]) : Promise.resolve(url)
+	)
+		.then((src) =>
+			withReadableImage(src, (img) => {
+				const cv = document.createElement("canvas");
+				cv.width = N;
+				cv.height = N;
+				const g = cv.getContext("2d", { willReadFrequently: true });
+				if (!g) {
+					return undefined;
+				}
+				const w = img.naturalWidth || N;
+				const h = img.naturalHeight || N;
+				const k = Math.min(N / w, N / h) * 0.94;
+				g.drawImage(img, (N - w * k) / 2, (N - h * k) / 2, w * k, h * k);
+				// (Throws for one that can't be read back.)
+				g.getImageData(0, 0, 1, 1);
+				return cv;
+			}),
+		)
+		.then((cv) => {
+			const { gl } = o;
+			if (o.lost) {
+				return;
+			}
+			if (!cv) {
+				// (Read back refused: the logo over it on the page instead.)
+				o.logos.set(key, "refused");
+				return;
+			}
+			try {
+				const tex = gl.createTexture();
+				gl.bindTexture(gl.TEXTURE_2D, tex);
+				gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+				gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+				gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+				gl.generateMipmap(gl.TEXTURE_2D);
+				gl.texParameteri(
+					gl.TEXTURE_2D,
+					gl.TEXTURE_MIN_FILTER,
+					gl.LINEAR_MIPMAP_LINEAR,
+				);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+				o.logos.set(key, tex);
+			} catch {
+				o.logos.set(key, "refused");
+			}
+		});
 	return undefined;
 };
 // Whether a logo will never be on the card (for the page to put it up).
-export const logoRefused = (o: OpenGl | undefined, url: string | undefined) =>
-	!o || (!!url && o.logos.get(url) === "refused");
+export const logoRefused = (
+	o: OpenGl | undefined,
+	url: string | undefined,
+	on?: readonly number[],
+) => !o || (!!url && o.logos.get(logoKey(url, on)) === "refused");
 
 // WHAT IS DRAWN, ONLY WHERE IT CAN SHOW (a phone's card has the whole
 // picture to fill several times over in the open's first moments, the game

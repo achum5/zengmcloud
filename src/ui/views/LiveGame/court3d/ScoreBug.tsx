@@ -104,6 +104,7 @@ const Side = ({
 						imgURL={team?.imgURL}
 						imgURLSmall={team?.imgURLSmall}
 						includePlaceholderIfNoLogo
+						on="#ffffff"
 						style={{ height: "1.6em", width: "1.6em" }}
 					/>
 				</span>

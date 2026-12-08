@@ -14,6 +14,7 @@ import { seriesLine } from "./seriesLine.ts";
 import { spreadLine } from "./spreadLine.ts";
 import { useHubContext, useHubTeam } from "./hubTeams.ts";
 import { collegeTourneyUrlParts } from "../../../common/collegePlayoffSeries.ts";
+import { useLogoOnColor } from "../../util/logoOnColor.ts";
 
 // A NIGHT'S GAME IN THE HUB, as NBA.com's scoreboard shows one: a card with
 // each team's colors at its end, its city, name and score, "Final" (under
@@ -91,19 +92,24 @@ export const useBrand = (t: {
 export const Logo = ({
 	url,
 	size,
+	on,
 }: {
 	url: string | undefined;
 	size: number;
-}) =>
-	url ? (
+	// The team color it sits on (see logoOnColor.ts).
+	on?: string;
+}) => {
+	const src = useLogoOnColor(url, on);
+	return src ? (
 		<img
-			src={url}
+			src={src}
 			alt=""
 			width={size}
 			height={size}
 			style={{ objectFit: "contain" }}
 		/>
 	) : null;
+};
 
 // A school's Top 25 rank, before its name - in a tournament game, its seed.
 export const RankTag = ({ rank, seed }: { rank?: number; seed?: number }) =>
@@ -349,7 +355,7 @@ export const Side = ({
 	href?: string;
 	label?: string;
 }) => {
-	const { accent } = bannerColors(colors);
+	const { accent, bg } = bannerColors(colors);
 	const props = {
 		className: clsx(
 			"lh-gc-side",
@@ -362,11 +368,11 @@ export const Side = ({
 	};
 	return href ? (
 		<a {...props} href={href} aria-label={label} title={label}>
-			<Logo url={logo} size={44} />
+			<Logo url={logo} size={44} on={bg} />
 		</a>
 	) : (
 		<div {...props}>
-			<Logo url={logo} size={44} />
+			<Logo url={logo} size={44} on={bg} />
 		</div>
 	);
 };

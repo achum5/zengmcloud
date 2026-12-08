@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { TeamLogoInline } from "../../components/TeamLogoInline.tsx";
 import { NationalTag } from "../../components/NationalTag.tsx";
-import { matchupVars } from "../../components/TeamBanner.tsx";
+import { bannerColors, matchupVars } from "../../components/TeamBanner.tsx";
 import { helpers } from "../../util/helpers.ts";
 import { isSchoolTid } from "../../../common/college.ts";
 import {
@@ -47,6 +47,7 @@ const MatchupTeam = ({
 			imgURL={t.imgURL}
 			imgURLSmall={t.imgURLSmall}
 			alt={t.abbrev}
+			on={bannerColors(t.colors).bg}
 			size={28}
 		/>
 		<div className="live-matchup-words">

@@ -190,7 +190,7 @@ export const LeadInOpen = ({
 				const k = outCubic(u);
 				const dir = side === 0 ? -1 : 1;
 				const tm = inf.teams[side];
-				const tex = o ? logoTexture(o, tm.logo) : undefined;
+				const tex = o ? logoTexture(o, tm.logo, sides[side]) : undefined;
 				const sway =
 					Math.sin(now * 0.0009 + side * 2.1) * 0.13 * clamp01(u - 0.6);
 				balls.push({
@@ -208,7 +208,8 @@ export const LeadInOpen = ({
 				// flat.)
 				const flat = flatRefs.current[side];
 				if (flat) {
-					const show = !!tm.logo && logoRefused(o, tm.logo) && u > 0.85;
+					const show =
+						!!tm.logo && logoRefused(o, tm.logo, sides[side]) && u > 0.85;
 					flat.style.opacity = show ? "1" : "0";
 					if (show) {
 						const x = W * (side === 0 ? 0.27 : 0.73);

@@ -6,6 +6,7 @@ import { helpers } from "../util/helpers.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
 import { RailCard } from "../components/LeagueHub/HubRail.tsx";
 import { bannerColors } from "../components/TeamBanner.tsx";
+import { useLogoOnColor } from "../util/logoOnColor.ts";
 import getWinner from "../../common/getWinner.ts";
 import { collegeTourneyUrlParts } from "../../common/collegePlayoffSeries.ts";
 
@@ -17,16 +18,27 @@ import { collegeTourneyUrlParts } from "../../common/collegePlayoffSeries.ts";
 type Props = View<"rivalry">;
 type RivalryTeam = Props["teams"][number];
 
-const Logo = ({ url, size }: { url: string | undefined; size: number }) =>
-	url ? (
+// (On its team's color, `on`: kept in sight there - see logoOnColor.ts.)
+const Logo = ({
+	url,
+	size,
+	on,
+}: {
+	url: string | undefined;
+	size: number;
+	on?: string;
+}) => {
+	const src = useLogoOnColor(url, on);
+	return src ? (
 		<img
-			src={url}
+			src={src}
 			alt=""
 			width={size}
 			height={size}
 			style={{ objectFit: "contain" }}
 		/>
 	) : null;
+};
 
 const teamPart = (t: { abbrev: string; tid: number }) => `${t.abbrev}_${t.tid}`;
 
@@ -52,7 +64,11 @@ const HeroTeam = ({
 			href={helpers.leagueUrl(["roster", teamPart(t)])}
 			aria-label={`${t.region} ${t.name}`}
 		>
-			<Logo url={t.imgURL ?? t.imgURLSmall} size={64} />
+			<Logo
+				url={t.imgURL ?? t.imgURLSmall}
+				size={64}
+				on={bannerColors(t.colors).bg}
+			/>
 		</a>
 	);
 	const words = (

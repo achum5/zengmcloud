@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { type Backdrop, useLogoOnColor } from "../util/logoOnColor.ts";
 
 export const TeamLogoInline = ({
 	alt = "",
@@ -6,6 +7,7 @@ export const TeamLogoInline = ({
 	imgURL,
 	imgURLSmall,
 	includePlaceholderIfNoLogo,
+	on,
 	size = 24,
 	style,
 }: {
@@ -15,10 +17,13 @@ export const TeamLogoInline = ({
 	imgURL?: string;
 	imgURLSmall?: string;
 	includePlaceholderIfNoLogo?: boolean;
+	// What it sits on (a team's color, or a score bug's layers): a logo lost
+	// on it shown with a keyline (see logoOnColor.ts).
+	on?: string | Backdrop;
 	size?: number;
 	style?: CSSProperties;
 }) => {
-	const actualImgURL = imgURLSmall ?? imgURL;
+	const actualImgURL = useLogoOnColor(imgURLSmall ?? imgURL, on);
 	if (!actualImgURL && !includePlaceholderIfNoLogo) {
 		return null;
 	}

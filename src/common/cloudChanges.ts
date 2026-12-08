@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1295,
+		date: "2026-12-08",
+		text: "Team logos no longer disappear on their own team color. A logo drawn in its team's color (Temple's red T, UCLA's blue script, Indiana's crimson IU) now gets a thin white outline wherever it sits on that color: the score bugs on every network, the 3D opening balls and matchup bars, the top bar of a live game, Daily Schedule cards and the playoff series and rivalry headers. Logos that already stand out are left as they are.",
+	},
+	{
 		n: 1294,
 		date: "2026-12-08",
 		text: "College players now have the same Mood button pros do, on their player page and in a Mood column on every school's roster (where the Return column was). Tap it to see why he'd leave or stay (playing time, a bigger stage, losing, his draft stock) and his odds of returning to his school. Stay or Leave shows the same mood.",

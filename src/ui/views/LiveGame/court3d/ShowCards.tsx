@@ -1,4 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from "react";
+import { useLogoOnColor } from "../../../util/logoOnColor.ts";
 import { helpers } from "../../../util/helpers.ts";
 import type { TeamTape } from "../../../../worker/views/liveGameInfo.ts";
 import { lightness, shade } from "./figure.ts";
@@ -98,8 +99,17 @@ const nickStyle = (name: string): CSSProperties => {
 	};
 };
 
-const Logo = ({ t, size }: { t: ShowTeam | undefined; size: string }) => {
-	const src = t?.imgURL ?? t?.imgURLSmall;
+const Logo = ({
+	t,
+	size,
+	on,
+}: {
+	t: ShowTeam | undefined;
+	size: string;
+	// Its team's color under it (see logoOnColor.ts).
+	on?: string;
+}) => {
+	const src = useLogoOnColor(t?.imgURL ?? t?.imgURLSmall, on);
 	return src ? (
 		<img
 			src={src}
@@ -135,7 +145,7 @@ const Side = ({ t, right }: { t: ShowTeam | undefined; right: boolean }) => {
 				minWidth: 0,
 			}}
 		>
-			<Logo t={t} size="3.6em" />
+			<Logo t={t} size="3.6em" on={bg} />
 			<div style={{ minWidth: 0 }}>
 				<div style={{ ...caps("0.7em", "0.16em"), opacity: 0.85 }}>
 					{t?.top25 !== undefined ? (

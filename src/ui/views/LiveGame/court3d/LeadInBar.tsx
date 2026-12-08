@@ -1,4 +1,9 @@
 import {
+	type Backdrop,
+	backdropOfPiece,
+	useLogoOnColor,
+} from "../../../util/logoOnColor.ts";
+import {
 	useEffect,
 	useLayoutEffect,
 	useRef,
@@ -18,6 +23,15 @@ import { useScreenPicture } from "./bugScale.ts";
 import { lightness } from "./figure.ts";
 import type { LeadInStarter, LeadInTeam } from "./LeadIn.tsx";
 import { faceBox, headBox } from "./leadInHeads.ts";
+
+// A team's logo, kept in sight on what it sits on (see logoOnColor.ts).
+const KeptLogo = ({ src, on }: { src: string; on: Backdrop }) => (
+	<img
+		src={useLogoOnColor(src, on)}
+		alt=""
+		style={{ width: "100%", height: "100%", objectFit: "contain" }}
+	/>
+);
 
 // A NETWORK'S OWN LEAD-IN BAR (see LeadInBars - a file's, never the game's):
 // its pieces laid out in its own units, as a score bug's are, the bar sized
@@ -470,10 +484,9 @@ export const LeadInBar = ({
 			const t = teamOf(p);
 			const src = t?.imgURL ?? t?.imgURLSmall;
 			content = src ? (
-				<img
+				<KeptLogo
 					src={src}
-					alt=""
-					style={{ width: "100%", height: "100%", objectFit: "contain" }}
+					on={backdropOfPiece(style, style.pieces, i, color)}
 				/>
 			) : (
 				<span style={{ fontWeight: 800, fontSize: p.h * 0.4 }}>

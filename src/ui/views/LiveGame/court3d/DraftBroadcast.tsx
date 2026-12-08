@@ -410,6 +410,7 @@ const Bar = ({
 						alt={info.team.abbrev}
 						imgURL={info.team.imgURL}
 						imgURLSmall={info.team.imgURLSmall}
+						on={main}
 						style={{
 							marginLeft: "auto",
 							flexShrink: 0,

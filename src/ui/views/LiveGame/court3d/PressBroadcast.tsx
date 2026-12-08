@@ -71,6 +71,7 @@ const Cover = ({ info, shown }: { info: PressInfo; shown: boolean }) => {
 				alt=""
 				imgURL={info.team.imgURL}
 				imgURLSmall={info.team.imgURL ?? info.team.imgURLSmall}
+				on={main}
 				style={{ width: "34cqw", height: "34cqw" }}
 			/>
 		</div>
@@ -133,6 +134,7 @@ const Bar = ({ info }: { info: PressInfo }) => {
 					alt=""
 					imgURL={info.team.imgURL}
 					imgURLSmall={info.team.imgURLSmall ?? info.team.imgURL}
+					on="#ffffff"
 					style={{ width: "2.4em", height: "2.4em" }}
 				/>
 			</div>

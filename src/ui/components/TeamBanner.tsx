@@ -121,6 +121,7 @@ export const MatchupBanner = ({
 									imgURL={t.imgURL}
 									imgURLSmall={t.imgURL ?? t.imgURLSmall}
 									includePlaceholderIfNoLogo
+									on={bannerColors(t.colors).bg}
 									size={96}
 								/>,
 							)}

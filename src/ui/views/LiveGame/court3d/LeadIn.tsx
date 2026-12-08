@@ -1,4 +1,5 @@
 import type { FaceConfig } from "facesjs";
+import { useLogoOnColor } from "../../../util/logoOnColor.ts";
 import {
 	useEffect,
 	useRef,
@@ -188,8 +189,17 @@ const splitName = (name: string): [string, string] => {
 const schoolName = (t: LeadInTeam | undefined) =>
 	t?.region || t?.name || t?.abbrev || "";
 
-const Logo = ({ t, size }: { t: LeadInTeam | undefined; size: string }) => {
-	const src = t?.imgURL ?? t?.imgURLSmall;
+const Logo = ({
+	t,
+	size,
+	on,
+}: {
+	t: LeadInTeam | undefined;
+	size: string;
+	// Its team's color under it (see logoOnColor.ts).
+	on?: string;
+}) => {
+	const src = useLogoOnColor(t?.imgURL ?? t?.imgURLSmall, on);
 	return src ? (
 		<img
 			src={src}
@@ -281,7 +291,7 @@ const Side = ({ t, right }: { t: LeadInTeam | undefined; right: boolean }) => {
 				color: inkOn(c),
 			}}
 		>
-			<Logo t={t} size="3.6em" />
+			<Logo t={t} size="3.6em" on={c} />
 			<div
 				style={{
 					flex: 1,
