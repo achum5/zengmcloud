@@ -71,6 +71,7 @@ import { getLiveShown } from "../util/liveGameShown.ts";
 import type { LeagueUrlParts } from "../../ui/router/types.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { draftBoardNow } from "../core/collegeLevel/declare.ts";
+import { rosterStayOdds } from "../core/collegeLevel/stay.ts";
 
 export const processInputs = (
 	params: RouteParams<"player"> | RouteParams<"relatives">,
@@ -940,8 +941,12 @@ export const playerCollege = async (p: Player) => {
 				final?: boolean;
 		  }
 		| undefined;
+	// His mood about coming back to his school (BBGM's, as a pro's about
+	// re-signing; the school roster's).
+	let mood;
 	if (isCollegeTid(p.tid) && school) {
 		const board = await draftBoardNow();
+		mood = (await rosterStayOdds([p], board)).get(p.pid)?.mood;
 		const odds = board.odds.get(p.pid);
 		if (odds) {
 			draft = {
@@ -963,6 +968,9 @@ export const playerCollege = async (p: Player) => {
 			isCollegeTid(p.tid) && school
 				? {
 						draft,
+						mood,
+						// (The school you coach.)
+						mine: g.get("userSid") === school.sid,
 						sid: school.sid,
 						abbrev: school.abbrev,
 						region: school.region,

@@ -23,6 +23,8 @@ import {
 	nilCommitted,
 	openStayOrLeave,
 	resolveStayOrLeave,
+	rosterStayOdds,
+	stayBack,
 	willingAt,
 } from "./stay.ts";
 import {
@@ -445,6 +447,55 @@ test(
 		// Those going pro never pitched: all in the draft.
 		for (const pid of others) {
 			assert.isTrue(goneIds.has(pid));
+		}
+	},
+);
+
+test(
+	"his mood about coming back: BBGM's components, its percent the engine's odds",
+	{ timeout: 120_000 },
+	async () => {
+		const schools = await setUp();
+		const small = schools.at(-1)!;
+		const roster = (await collegeLevelPlayers())
+			.filter((p) => p.school?.sid === small.sid && isReturning(p, SEASON))
+			.sort((a, b) => b.value - a.value);
+		const odds = await rosterStayOdds(roster);
+		for (const p of roster) {
+			const o = odds.get(p.pid)!;
+			assert.isDefined(o.mood);
+			assert.strictEqual(o.mood!.probWilling, o.back);
+		}
+		// The bench (4 minutes a game) wants more playing time, as BBGM says
+		// it; the starters don't.
+		const bench = roster.at(-1)!;
+		const benchMood = odds.get(bench.pid)!.mood!;
+		assert.isBelow(benchMood.components.playingTime, 0);
+		assert.strictEqual(
+			odds.get(roster[0]!.pid)!.mood!.components.playingTime,
+			0,
+		);
+
+		// On Stay or Leave, his stay: the same rows and odds.
+		await collegeBoardAction({ type: "coach", sid: small.sid });
+		await openStayOrLeave();
+		const after = await rosterStayOdds(
+			(await collegeLevelPlayers()).filter((p) =>
+				roster.some((r) => r.pid === p.pid),
+			),
+		);
+		for (const p of await collegeLevelPlayers()) {
+			const o = after.get(p.pid);
+			if (o && p.stay) {
+				assert.strictEqual(o.mood!.probWilling, stayBack(p.stay));
+			}
+		}
+		const b = after.get(bench.pid)!.mood!;
+		if (!(await idb.cache.players.get(bench.pid))!.stay!.draft) {
+			assert.strictEqual(
+				b.components.playingTime,
+				benchMood.components.playingTime,
+			);
 		}
 	},
 );

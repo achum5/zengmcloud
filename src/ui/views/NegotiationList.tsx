@@ -89,7 +89,7 @@ const collegeDeal = (
 	return {
 		p: row,
 		colors: school.colors,
-		school: { abbrev: school.abbrev },
+		school: { abbrev: school.abbrev, signText: `return to ${school.region}` },
 		kind: row.stay.draft ? (
 			<>
 				{stockLine(row.stay.draft)}
@@ -386,7 +386,12 @@ const NegotiationList = (props: View<"negotiationList">) => {
 					defaultType: "user",
 					maxWidth: true,
 					p,
-					school: college ? { abbrev: college.school!.abbrev } : undefined,
+					school: college
+						? {
+								abbrev: college.school!.abbrev,
+								signText: `return to ${college.school!.region}`,
+							}
+						: undefined,
 				}),
 				...(hasDeclared
 					? [

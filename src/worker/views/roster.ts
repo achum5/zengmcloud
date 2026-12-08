@@ -586,6 +586,8 @@ export default defineView({
 						effRanks?: { em: number; o: number; d: number };
 						// The college level's own school: its coach sets the lineup.
 						lineup?: boolean;
+						// (Its abbrev, for its players' mood.)
+						abbrev?: string;
 				  }
 				| undefined;
 			if (schoolRow) {
@@ -614,6 +616,8 @@ export default defineView({
 					const o = odds?.get(p.pid);
 					p.draftOdds = o?.draft;
 					p.returnOdds = o?.back;
+					// His mood about coming back, BBGM's (its percent is Return).
+					p.mood = o?.mood ? { user: o.mood } : undefined;
 					p.collegeYear0 = raw?.school?.year0;
 					p.nil = current ? raw?.school?.nil : undefined;
 					p.latestTransaction = raw?.school
@@ -636,6 +640,7 @@ export default defineView({
 						? { em: eff.ranks.em, o: eff.ranks.o, d: eff.ranks.d }
 						: undefined,
 					lineup: editable,
+					abbrev: schoolRow.abbrev,
 				};
 			} else if (g.get("college")) {
 				const coach = g.get("collegeCoach");

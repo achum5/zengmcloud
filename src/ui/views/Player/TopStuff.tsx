@@ -12,6 +12,8 @@ import { collegeUrl } from "../../util/collegeUrl.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import type {
 	GameAttributesLeague,
+	MoodComponents,
+	MoodTrait,
 	Phase,
 	Player,
 	PlayerStatAttr,
@@ -368,6 +370,14 @@ const TopStuff = ({
 		classLabel: string;
 		// Still in high school (signed or committed): his recruiting stars.
 		stars?: number;
+		// The school you coach.
+		mine?: boolean;
+		// His mood about coming back to his school (BBGM's: stay.ts).
+		mood?: {
+			components: MoodComponents;
+			probWilling: number;
+			traits: MoodTrait[];
+		};
 		// His odds for the coming draft (collegeLevel/declare.ts).
 		draft?: {
 			season: number;
@@ -673,6 +683,18 @@ const TopStuff = ({
 								: "current"
 						}
 						p={player}
+					/>
+				) : null}
+				{inSchool?.mood && season === undefined ? (
+					<Mood
+						className="ms-2"
+						defaultType="user"
+						p={{ ...player, mood: { user: inSchool.mood } }}
+						school={{
+							abbrev: inSchool.abbrev,
+							signText: `return to ${inSchool.region}`,
+							mine: inSchool.mine,
+						}}
 					/>
 				) : null}
 			</div>

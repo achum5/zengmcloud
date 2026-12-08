@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1294,
+		date: "2026-12-08",
+		text: "College players now have the same Mood button pros do, on their player page and in a Mood column on every school's roster (where the Return column was). Tap it to see why he'd leave or stay (playing time, a bigger stage, losing, his draft stock) and his odds of returning to his school. Stay or Leave shows the same mood.",
+	},
+	{
 		n: 1293,
 		date: "2026-12-08",
 		text: "With college on, a player's College link (his page, Player Bios, Relatives, Draft History) opens that school's History page. Colleges that aren't schools in the league still open Best Players From, where players who haven't played a game yet no longer show a best season of \"0\" with team \"???\".",

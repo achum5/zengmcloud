@@ -14,6 +14,8 @@ import {
 	isReturning,
 	nilBudgetOf,
 	nilCommitted,
+	collegeMood,
+	stayBack,
 	stayWhy,
 	willingAt,
 } from "../core/collegeLevel/stay.ts";
@@ -21,7 +23,6 @@ import { portalOpen } from "../core/collegeLevel/portal.ts";
 import { chanceAtOffer, stockText } from "../core/collegeLevel/declare.ts";
 import { adMove } from "../core/collegeLevel/athleticDirector.ts";
 import { ROSTER_MAX } from "../core/collegeLevel/recruiting.ts";
-import type { MoodTrait } from "../../common/types.ts";
 import { collegeLevelPlayers } from "../core/collegeLevel/players.ts";
 
 export const getNegotiationPids = async (tid: number) => {
@@ -134,8 +135,6 @@ const collegeNegotiationList = async () => {
 				: stay.draft && stay.offer !== undefined
 					? ("offered" as const)
 					: undefined);
-		// His odds of coming back: at his ask, or at the offer he's mulling.
-		const atNow = willingAt(stay, status === "offered" ? stay.offer : stay.ask);
 		rows.push({
 			pid: p.pid,
 			// A school's tid, so the mood reads as with you.
@@ -171,34 +170,10 @@ const collegeNegotiationList = async () => {
 				p.school!.nil === undefined ? undefined : p.school!.nil / 1000,
 			// His ask: one year of NIL. (Exp: his class next season.)
 			contract: { amount: stay.ask / 1000, exp: season + 1, rookie: false },
-			// BBGM's mood: each reason he'd leave, and his odds of coming back
-			// at his ask.
+			// BBGM's mood: each reason he'd leave (or stay), and his odds of
+			// coming back as the school roster and his page show them.
 			mood: {
-				user: {
-					components: {
-						marketSize: 0,
-						facilities: 0,
-						teamPerformance: 0,
-						hype: 0,
-						loyalty: 0,
-						trades: 0,
-						playingTime: 0,
-						rookieContract: 0,
-						difficulty: 0,
-						relatives: 0,
-						custom: why.map(({ text, risk }) => ({
-							text,
-							amount:
-								risk >= 0
-									? -Math.max(1, Math.round(risk * 10))
-									: Math.max(1, Math.round(-risk * 10)),
-						})),
-					},
-					contractAmount: stay.ask,
-					probWilling: atNow,
-					traits: (p.moodTraits ?? []) as MoodTrait[],
-					willing: status !== "no",
-				},
+				user: collegeMood(p, why, stayBack(stay), stay.ask, status !== "no"),
 			},
 			stay: {
 				// His class next season.

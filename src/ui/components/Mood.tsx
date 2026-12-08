@@ -131,9 +131,11 @@ type Props = {
 		tid: number;
 	};
 	defaultType: "user" | "current";
-	// A college player's mood about the school you coach: coming back to it
-	// (Stay or Leave), or what signText says (a recruit's "sign with you").
-	school?: { abbrev: string; signText?: string };
+	// A college player's mood about a school: coming back to it (Stay or
+	// Leave, his roster and page), or what signText says (a recruit's "sign
+	// with you"). mine: false for a school you don't coach (shown as another
+	// team's player's mood is).
+	school?: { abbrev: string; signText?: string; mine?: boolean };
 };
 
 const MoodTextRow = ({ amount, text }: { amount: number; text: string }) => {
@@ -314,7 +316,7 @@ export const Mood = ({
 				className={clsx(
 					"btn btn-xs d-flex",
 					className,
-					initialType === "user"
+					initialType === "user" && school?.mine !== false
 						? "btn-light-bordered-primary"
 						: "btn-light-bordered",
 					{

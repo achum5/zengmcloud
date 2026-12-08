@@ -1,7 +1,11 @@
 import { COLLEGE_SEASONS, isCollegeTid } from "../../../common/college.ts";
 import { getCollegeLine, schoolSeasonNow } from "./read.ts";
 import type { CollegeStay, School } from "../../../common/collegeTypes.ts";
-import type { Player } from "../../../common/types.ts";
+import type {
+	MoodComponents,
+	MoodTrait,
+	Player,
+} from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { g, helpers } from "../../util/index.ts";
@@ -230,20 +234,98 @@ export const stayWhy = (stay: CollegeStay) => {
 		return stay.why ?? stay.reasons.map((text) => ({ text, risk: 0.2 }));
 	}
 	const nudges = draft.why.reduce((sum, row) => sum + row.amount, 0);
-	const pick = Math.round(draft.pick);
-	const stock = stockText(draft.pick);
-	const where = stock === "undrafted" ? stock : `${stock} (pick ${pick})`;
 	return [
 		{
-			text:
-				stock === "undrafted"
-					? "Projected to go undrafted"
-					: `Projected ${where}`,
+			text: draftPullText(draft.pick),
 			risk: sigmoid(draft.logit - nudges),
 		},
 		...draft.why.map(({ text, amount }) => ({ text, risk: amount / 4 })),
 	];
 };
+
+// The pull of his draft stock, as a mood row.
+const draftPullText = (pickRaw: number) => {
+	const pick = Math.round(pickRaw);
+	const stock = stockText(pickRaw);
+	return stock === "undrafted"
+		? "Projected to go undrafted"
+		: `Projected ${stock} (pick ${pick})`;
+};
+
+// --- His mood, as BBGM shows a pro's ----------------------------------------------
+
+// The engine's reasons that are BBGM's own mood components (same words);
+// the rest are its custom rows. (Difficulty, as in BBGM, counts but isn't
+// listed.)
+const MOOD_COMPONENT_OF: Record<string, keyof MoodComponents | undefined> = {
+	"Wants more playing time": "playingTime",
+	"Unhappy with the team's performance": "teamPerformance",
+	Difficulty: "difficulty",
+};
+
+// BBGM's mood (player/moodInfo.ts's shape) for a college player coming back
+// to his school: each reason he'd leave (red) or stay (green) as a component
+// worth about a tenth of his chance of leaving, and his odds of coming back
+// as the engine decides them.
+export const collegeMood = (
+	p: Player,
+	why: { text: string; risk: number }[],
+	probWilling: number,
+	contractAmount: number,
+	willing = probWilling > 0,
+) => {
+	const components: MoodComponents = {
+		marketSize: 0,
+		facilities: 0,
+		teamPerformance: 0,
+		hype: 0,
+		loyalty: 0,
+		trades: 0,
+		playingTime: 0,
+		rookieContract: 0,
+		difficulty: 0,
+		relatives: 0,
+		custom: [],
+	};
+	for (const { text, risk } of why) {
+		const key = MOOD_COMPONENT_OF[text];
+		if (key === "difficulty") {
+			components.difficulty -= risk * 10;
+			continue;
+		}
+		const amount =
+			risk >= 0
+				? -Math.max(1, Math.round(risk * 10))
+				: Math.max(1, Math.round(-risk * 10));
+		if (key && key !== "custom") {
+			components[key] += amount;
+		} else {
+			components.custom!.push({ text, amount });
+		}
+	}
+	return {
+		components,
+		contractAmount,
+		probWilling,
+		traits: (g.get("playerMoodTraits") ? p.moodTraits : []) as MoodTrait[],
+		willing,
+	};
+};
+
+export type CollegeMood = ReturnType<typeof collegeMood>;
+
+// His odds of coming back once Stay or Leave has his stay: settled if he's
+// answered or been let go, else at his ask (or the offer a declared player
+// is mulling).
+export const stayBack = (stay: CollegeStay) =>
+	stay.answer === "yes"
+		? 1
+		: stay.walk || stay.answer === "no"
+			? 0
+			: willingAt(
+					stay,
+					stay.draft && stay.offer !== undefined ? stay.offer : stay.ask,
+				);
 
 // Who goes pro, among the returning players: each if a roll is under his
 // chance to (declare.ts), on the scouts' board the pages show, his chance
@@ -620,8 +702,17 @@ export const resolveStayOrLeave = async () => {
 // NIL ask, or once Stay or Leave is open, at what his school has done. None
 // once the portal is open (it's next season's roster then). A player who
 // can't be back (out of eligibility, his real class's draft) has no return.
-export const rosterStayOdds = async (players: Player[]) => {
-	const out = new Map<number, { draft?: number; back?: number }>();
+// With it his mood (BBGM's, Alex 2026-12-08: as a pro's shows his odds of
+// re-signing): why he'd leave or stay, those odds its percent.
+export const rosterStayOdds = async (
+	players: Player[],
+	// (The draft board, when the caller has it already.)
+	boardIn?: Awaited<ReturnType<typeof draftBoardNow>>,
+) => {
+	const out = new Map<
+		number,
+		{ draft?: number; back?: number; mood?: CollegeMood }
+	>();
 	const season = g.get("season");
 	if (
 		g.get("phase") > PHASE.DRAFT_LOTTERY ||
@@ -630,43 +721,44 @@ export const rosterStayOdds = async (players: Player[]) => {
 	) {
 		return out;
 	}
-	const board = await draftBoardNow();
+	const board = boardIn ?? (await draftBoardNow());
+	const open = g.get("collegeStayOpen") === season;
 	const sids = new Set(players.map((p) => p.school?.sid ?? -1));
 	let ctx: Context | undefined;
 	for (const p of players) {
-		const draft =
-			board.draftSeason === season ? board.odds.get(p.pid)?.chance : undefined;
+		const odds =
+			board.draftSeason === season ? board.odds.get(p.pid) : undefined;
+		const draft = odds?.chance;
 		if (!isReturning(p, season)) {
 			out.set(p.pid, { draft });
 			continue;
 		}
 		const stay = p.stay?.season === season ? p.stay : undefined;
 		let back: number;
+		let why: { text: string; risk: number }[];
+		let ask: number;
 		if (stay) {
-			back =
-				stay.answer === "yes"
-					? 1
-					: stay.walk || stay.answer === "no"
-						? 0
-						: willingAt(
-								stay,
-								stay.draft && stay.offer !== undefined ? stay.offer : stay.ask,
-							);
+			back = stayBack(stay);
+			why = stayWhy(stay);
+			ask = stay.offer ?? stay.ask;
 		} else {
 			ctx ??= await loadContext(await allCollegePlayers(season), sids);
-			const { risk } = await riskFor(p, ctx);
+			const leave = await riskFor(p, ctx);
 			// (willingAt at his ask.)
-			const atAsk = helpers.bound(1 - risk, 0.02, 0.98);
+			const atAsk = helpers.bound(1 - leave.risk, 0.02, 0.98);
 			// (Before Stay or Leave he might go pro too; once it's open and he
 			// isn't, that's settled.)
-			back =
-				g.get("collegeStayOpen") === season
-					? atAsk
-					: (1 - (draft ?? 0)) * atAsk;
+			back = open ? atAsk : (1 - (draft ?? 0)) * atAsk;
+			why = leave.why;
+			if (!open && odds && odds.chance >= 0.05) {
+				why = [{ text: draftPullText(odds.pick), risk: odds.chance }, ...why];
+			}
+			ask = askFor(p, ctx);
 		}
 		out.set(p.pid, {
-			draft: g.get("collegeStayOpen") === season ? (draft ?? 0) : draft,
+			draft: open ? (draft ?? 0) : draft,
 			back,
+			mood: collegeMood(p, why, back, ask),
 		});
 	}
 	return out;

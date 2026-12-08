@@ -209,8 +209,11 @@ const Roster = ({
 	const profit = t.seasonAttrs !== undefined ? t.seasonAttrs.profit : 0;
 
 	// College rosters: class years instead of years with team, NIL instead of
-	// contracts, and no mood or trades.
-	const showMood = season === currentSeason && !college;
+	// contracts, no trades, and a school's players' mood about coming back
+	// (Alex, 2026-12-08: BBGM's, as pros' about re-signing).
+	const showMood =
+		season === currentSeason &&
+		(!college || (school && players.some((p) => p.mood)));
 	const showRelease2 = showRelease;
 	const showTradeFor2 = showTradeFor && !college;
 	const showTradingBlock2 = showTradingBlock && !college;
@@ -220,9 +223,7 @@ const Roster = ({
 	const showOdds =
 		school &&
 		season === currentSeason &&
-		players.some(
-			(p) => p.draftOdds !== undefined || p.returnOdds !== undefined,
-		);
+		players.some((p) => p.draftOdds !== undefined);
 
 	const cols = getCols(
 		[
@@ -233,17 +234,7 @@ const Roster = ({
 			"Pot",
 			...(season === currentSeason ? ["Contract"] : []),
 			college ? "Class" : "stat:yearsWithTeam",
-			...(showOdds
-				? [
-						"Draft",
-						{
-							title: "Return",
-							desc: "Chance he's back next season: not in the draft or the transfer portal, at his NIL ask",
-							sortSequence: ["desc", "asc"],
-							sortType: "number",
-						} as const,
-					]
-				: []),
+			...(showOdds ? ["Draft"] : []),
 			"Country",
 			...stats.map((stat) => `stat:${stat}`),
 			...(editable ? ["PT"] : []),
@@ -457,7 +448,7 @@ const Roster = ({
 						? null
 						: p.stats.yearsWithTeam,
 				...(showOdds
-					? [p.draftOdds, p.returnOdds].map((x) =>
+					? [p.draftOdds].map((x) =>
 							x === undefined
 								? { value: null, sortValue: -1 }
 								: {
@@ -513,11 +504,22 @@ const Roster = ({
 					: []),
 				...(showMood
 					? [
-							wrappedMood({
-								defaultType: "current",
-								maxWidth: true,
-								p,
-							}),
+							school
+								? wrappedMood({
+										defaultType: "user",
+										maxWidth: true,
+										p,
+										school: {
+											abbrev: collegeInfo?.abbrev ?? t.region,
+											signText: `return to ${t.region}`,
+											mine: editable,
+										},
+									})
+								: wrappedMood({
+										defaultType: "current",
+										maxWidth: true,
+										p,
+									}),
 						]
 					: []),
 				...(showRelease2
