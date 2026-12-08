@@ -850,6 +850,11 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	},
 	saveReplaysTids: [], // teams whose games auto-save a rewatchable live-sim replay; empty = none
 	collegeSaveReplaysTids: [], // the same for college games: schools + common/constants.ts COLLEGE_SAVE_REPLAYS_*
+	// Past seasons per pick of the two above (none: as long as the box score)
+	saveReplaysSeasons: {},
+	collegeSaveReplaysSeasons: {},
+	// Save Old Box Scores' college box; none: collegeBoxScoreSeasons
+	collegeSaveOldBoxScores: undefined,
 	// Days the sim pauses on, as a comma-separated list that may include the
 	// word "deadline" - see common/simStopDays.ts. Empty means it never stops on
 	// its own, including at the trade deadline.

@@ -601,6 +601,10 @@ export const isValidCollegeSaveReplaysTid = (value: unknown): boolean =>
 			value as (typeof COLLEGE_SAVE_REPLAYS_SENTINELS)[number],
 		));
 
+// In Save Old Box Scores' tids (pro or college), beside real team/school
+// IDs: every game of the user's team (school) in its season.
+export const KEEP_BOX_SCORES_YOUR_TEAM = -1;
+
 export const DEPTH_CHART_NAME = bySport({
 	baseball: "Batting Order",
 	basketball: undefined,

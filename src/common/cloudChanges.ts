@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1275,
+		date: "2026-12-08",
+		text: "Save Old Box Scores in League Settings now works like Auto-Save Replays: a Pro box and, with college on, a College box, each with the kinds of games (all games, your team's, notes, playoffs, conference tournaments, the national tournament and more) and every team or school to check. Every checked row, in both settings, can have its own number of past seasons to keep; leave it blank to keep them all (for replays, blank keeps a replay as long as its box score). A replay kept longer keeps its box score with it. College Box Score Seasons Kept is now the College box's All games row.",
+	},
+	{
 		n: 1274,
 		date: "2026-12-08",
 		text: "College: computer schools now recruit like real staffs. They hold scholarships for better recruits they're likely to land instead of taking whoever commits first, drop a weaker commit when a clearly better player wants in, and a full roster can release its weakest player for a much better transfer. A portal bug that made most schools look full is fixed too, so nearly every transfer now picks a school during the portal instead of being dropped somewhere when it closes.",

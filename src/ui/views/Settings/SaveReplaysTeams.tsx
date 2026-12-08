@@ -1,6 +1,3 @@
-import { useState } from "react";
-import { useLocal } from "../../util/local.ts";
-import { orderBy } from "../../../common/utils.ts";
 import {
 	COLLEGE_SAVE_REPLAYS_CONF_TOURNEYS,
 	COLLEGE_SAVE_REPLAYS_DRAMATIC,
@@ -11,7 +8,12 @@ import {
 	SAVE_REPLAYS_ALL_STAR,
 	SAVE_REPLAYS_DRAMATIC,
 } from "../../../common/constants.ts";
-import { SCHOOL_TID_OFFSET } from "../../../common/college.ts";
+import KeepGamesBox, {
+	KeepGamesBoxes,
+	type KeepOption,
+	useKeepTeams,
+} from "./KeepGamesBox.tsx";
+import { replaySeasonsTexts } from "./keepForms.ts";
 
 const FEATS_TITLE =
 	"Any game with a statistical feat or a game winner/tyer. Slower sims: every game generates play-by-play to find out.";
@@ -29,8 +31,12 @@ const parseTids = (value: string) => {
 
 type Option = { tid: number; label: string; title?: string };
 
-// One box: the whole-kind picks, then every team. Its value round-trips as
-// a JSON string of IDs (the jsonString setting type).
+const SEASONS_TITLE =
+	"Past seasons its replays are kept, with their box scores. Blank: as long as the box score.";
+
+// One box: the whole-kind picks, then every team. Its picks round-trip as a
+// JSON string of IDs (the jsonString setting type), their seasons as one of
+// texts by ID (keepForms.ts).
 const ReplaysBox = ({
 	disabled,
 	filter,
@@ -40,6 +46,8 @@ const ReplaysBox = ({
 	teams,
 	value,
 	onChange,
+	seasonsValue,
+	onSeasonsChange,
 }: {
 	disabled: boolean;
 	filter?: boolean;
@@ -49,97 +57,54 @@ const ReplaysBox = ({
 	teams: Option[];
 	value: string;
 	onChange: (value: string) => void;
+	seasonsValue: string;
+	onSeasonsChange: (value: string) => void;
 }) => {
-	const [search, setSearch] = useState("");
-
 	const selected = parseTids(value);
 	const selectedSet = new Set(selected);
+	const seasons = replaySeasonsTexts(seasonsValue);
 
 	const setTids = (tids: number[]) => {
 		onChange(JSON.stringify([...tids].sort((a, b) => a - b)));
 	};
 
-	const toggle = (tid: number) => {
-		setTids(
-			selectedSet.has(tid)
-				? selected.filter((x) => x !== tid)
-				: [...selected, tid],
-		);
-	};
-
-	const words = search.toLowerCase().split(" ").filter(Boolean);
-	const shownTeams =
-		words.length === 0
-			? teams
-			: teams.filter((t) =>
-					words.every((word) => t.label.toLowerCase().includes(word)),
-				);
-
-	const checkbox = (option: Option) => (
-		<div key={option.tid} className="form-check mb-0 flex-shrink-0">
-			<input
-				className="form-check-input"
-				type="checkbox"
-				id={`${idPrefix}-${option.tid}`}
-				disabled={disabled}
-				checked={selectedSet.has(option.tid)}
-				onChange={() => toggle(option.tid)}
-			/>
-			<label
-				className="form-check-label"
-				htmlFor={`${idPrefix}-${option.tid}`}
-				title={option.title}
-			>
-				{option.label}
-			</label>
-		</div>
-	);
+	const toOption = (option: Option): KeepOption => ({
+		id: String(option.tid),
+		label: option.label,
+		title: option.title,
+	});
 
 	return (
-		<div style={{ flex: "1 1 0", minWidth: 0, maxWidth: 420 }}>
-			{heading ? <div className="fw-bold mb-1">{heading}</div> : null}
-			<div className="d-flex gap-2 mb-2">
-				<button
-					type="button"
-					className="btn btn-secondary btn-sm"
-					disabled={disabled}
-					onClick={() =>
-						setTids([
-							...kinds.map((k) => k.tid).filter((tid) => selectedSet.has(tid)),
-							...teams.map((t) => t.tid),
-						])
-					}
-				>
-					Select all
-				</button>
-				<button
-					type="button"
-					className="btn btn-secondary btn-sm"
-					disabled={disabled || selected.length === 0}
-					onClick={() => setTids([])}
-				>
-					Clear
-				</button>
-			</div>
-			<div
-				className="d-flex flex-column gap-1 border rounded p-2"
-				style={{ maxHeight: 260, overflowY: "auto" }}
-			>
-				{kinds.map(checkbox)}
-				<hr className="my-1 flex-shrink-0" />
-				{filter ? (
-					<input
-						type="text"
-						className="form-control form-control-sm mb-1 flex-shrink-0"
-						placeholder="Find a school"
-						aria-label="Find a school"
-						value={search}
-						onChange={(event) => setSearch(event.target.value)}
-					/>
-				) : null}
-				{shownTeams.map(checkbox)}
-			</div>
-		</div>
+		<KeepGamesBox
+			disabled={disabled}
+			filter={filter}
+			heading={heading}
+			idPrefix={idPrefix}
+			kinds={kinds.map(toOption)}
+			teams={teams.map(toOption)}
+			pickOf={(id) => (selectedSet.has(Number(id)) ? "all" : undefined)}
+			onToggle={(id) => {
+				const tid = Number(id);
+				setTids(
+					selectedSet.has(tid)
+						? selected.filter((x) => x !== tid)
+						: [...selected, tid],
+				);
+			}}
+			seasons={seasons}
+			onSeasons={(id, text) => {
+				onSeasonsChange(JSON.stringify({ ...seasons, [id]: text }));
+			}}
+			seasonsTitle={SEASONS_TITLE}
+			onSelectAll={() =>
+				setTids([
+					...kinds.map((k) => k.tid).filter((tid) => selectedSet.has(tid)),
+					...teams.map((t) => t.tid),
+				])
+			}
+			onClear={() => setTids([])}
+			clearDisabled={selected.length === 0}
+		/>
 	);
 };
 
@@ -151,6 +116,10 @@ const SaveReplaysTeams = ({
 	onChange,
 	collegeValue,
 	onCollegeChange,
+	seasonsValue,
+	onSeasonsChange,
+	collegeSeasonsValue,
+	onCollegeSeasonsChange,
 	nationalName,
 	secondName,
 }: {
@@ -159,23 +128,14 @@ const SaveReplaysTeams = ({
 	onChange: (value: string) => void;
 	collegeValue: string | undefined;
 	onCollegeChange: (value: string) => void;
+	seasonsValue: string | undefined;
+	onSeasonsChange: (value: string) => void;
+	collegeSeasonsValue: string | undefined;
+	onCollegeSeasonsChange: (value: string) => void;
 	nationalName: string | undefined;
 	secondName: string | undefined;
 }) => {
-	const { collegeLevel, schoolInfoCache, teamInfoCache } = useLocal([
-		"collegeLevel",
-		"schoolInfoCache",
-		"teamInfoCache",
-	]);
-
-	const teams = orderBy(
-		teamInfoCache
-			.map((t, tid) => ({ tid, ...t }))
-			.filter((t) => t && !t.disabled),
-		["region", "name", "tid"],
-	).map((t) => ({ tid: t.tid, label: `${t.region} ${t.name}` }));
-
-	const showCollege = collegeLevel && schoolInfoCache.length > 0;
+	const { teams, schools, showCollege } = useKeepTeams();
 
 	const proBox = (
 		<ReplaysBox
@@ -194,6 +154,8 @@ const SaveReplaysTeams = ({
 			teams={teams}
 			value={value}
 			onChange={onChange}
+			seasonsValue={seasonsValue ?? "{}"}
+			onSeasonsChange={onSeasonsChange}
 		/>
 	);
 
@@ -201,18 +163,13 @@ const SaveReplaysTeams = ({
 		return proBox;
 	}
 
-	const schools = orderBy(
-		schoolInfoCache.map((s, sid) => ({ tid: SCHOOL_TID_OFFSET + sid, ...s })),
-		["region", "name", "tid"],
-	).map((s) => ({ tid: s.tid, label: `${s.region} ${s.name}` }));
-
 	const secondKind =
 		secondName && secondName.trim() !== ""
 			? [{ tid: COLLEGE_SAVE_REPLAYS_SECOND, label: secondName }]
 			: [];
 
 	return (
-		<div className="d-flex gap-2">
+		<KeepGamesBoxes>
 			{proBox}
 			<ReplaysBox
 				disabled={disabled}
@@ -239,8 +196,10 @@ const SaveReplaysTeams = ({
 				teams={schools}
 				value={collegeValue ?? "[]"}
 				onChange={onCollegeChange}
+				seasonsValue={collegeSeasonsValue ?? "{}"}
+				onSeasonsChange={onCollegeSeasonsChange}
 			/>
-		</div>
+		</KeepGamesBoxes>
 	);
 };
 

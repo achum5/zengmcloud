@@ -13,7 +13,7 @@ import {
 	logEvent,
 	toUIWithoutWaiting,
 } from "../../util/index.ts";
-import type { Conditions, Game, PhaseReturn } from "../../../common/types.ts";
+import type { Conditions, PhaseReturn } from "../../../common/types.ts";
 import {
 	EMAIL_ADDRESS,
 	FACEBOOK_USERNAME,
@@ -23,153 +23,16 @@ import {
 } from "../../../common/constants.ts";
 import { getMetaAttribute, putMetaAttribute } from "../../db/metaAttributes.ts";
 import { savePreseasonOdds } from "../sportsbook/savePreseasonOdds.ts";
-import { isAllStarGame } from "../../../common/specialGames.ts";
 import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { calendarOn } from "../season/newCalendarSchedule.ts";
 import { marqueeDraw } from "../season/marqueeDraw.ts";
 import { saveRivals } from "../season/rivalries.ts";
-import { proGamesBySeason } from "../../db/merged/games.ts";
+import { pruneOldGames } from "./pruneOldGames.ts";
 
-class GameHasYourTeamCache {
-	cache: Record<number, boolean> = {};
-	userTidCache: Record<number, number> = {};
-
-	getUserTid(season: number) {
-		let userTid = this.userTidCache[season];
-		if (userTid === undefined) {
-			userTid = g.get("userTid", season);
-			this.userTidCache[season] = userTid;
-		}
-
-		return userTid;
-	}
-
-	check(game: Game) {
-		const cached = this.cache[game.gid];
-		if (cached !== undefined) {
-			return cached;
-		}
-
-		const userTid = this.getUserTid(game.season);
-
-		const value =
-			game.teams[0].tid === userTid || game.teams[1].tid === userTid;
-		this.cache[game.gid] = value;
-
-		return value;
-	}
-}
-
+// Old box scores and replays, by Save Old Box Scores and Auto-Save Replays
+// (pruneOldGames.ts; college games when the college season starts).
 const deleteOldBoxScores = async () => {
-	const saveOldBoxScores = g.get("saveOldBoxScores");
-	if (
-		saveOldBoxScores.pastSeasons === "all" &&
-		saveOldBoxScores.pastSeasonsType === "all"
-	) {
-		// Not deleting anything
-	} else {
-		// Extra flush before reading games from IndexedDB, in case there is a game in memory with an added/deleted note
-		await idb.cache.flush(["games"]);
-
-		// readwrite index is slow here in Firefox unless we iterate using openKeyCursor, but that means it's difficult to apply complex logic to deciding when to delete a game. So iterate with full objects in a readonly cursor, and save the deleting for later (happens at the end of phase change, so very soon) because just deleting a bunch of games by their primary key is fast (well, kind of... if you have like 100k games or something it's fairly slow, but that shouldn't happen unless the user does something weird).
-		const gameIndex = idb.league.transaction("games").store.index("season");
-
-		let range;
-		if (
-			saveOldBoxScores.pastSeasonsType === "all" &&
-			saveOldBoxScores.pastSeasons !== "all" &&
-			saveOldBoxScores.pastSeasons > 0
-		) {
-			// If we're saving all box scores in the past N seasons, we can use an IDBKeyRange to avoid event looking at those box scores
-			range = IDBKeyRange.upperBound(
-				g.get("season") - saveOldBoxScores.pastSeasons,
-				true,
-			);
-		}
-
-		// For performance, not sure how much it actually matters
-		const gameHasYourTeamCache = new GameHasYourTeamCache();
-
-		// Gids deleted this pass, so saved replays for them can be pruned too.
-		const deletedGids = new Set<number>();
-
-		const saveIfMeetsConditions = (
-			type: Exclude<keyof typeof saveOldBoxScores, "pastSeasons">,
-			game: Game,
-		) => {
-			return (
-				saveOldBoxScores[type] === "all" ||
-				(saveOldBoxScores[type] === "your" && gameHasYourTeamCache.check(game))
-			);
-		};
-
-		// (Pro games: college ones are kept for College Box Scores' seasons -
-		// collegeLevel/season.ts.)
-		for await (const { value: game } of proGamesBySeason(gameIndex, range)) {
-			if (saveIfMeetsConditions("pastSeasonsType", game)) {
-				if (
-					saveOldBoxScores.pastSeasons === "all" ||
-					game.season >= g.get("season") - saveOldBoxScores.pastSeasons
-				) {
-					continue;
-				}
-			}
-			if (saveIfMeetsConditions("note", game)) {
-				if (game.noteBool) {
-					continue;
-				}
-			}
-			if (saveIfMeetsConditions("playoffs", game)) {
-				if (game.playoffs) {
-					continue;
-				}
-			}
-			if (saveIfMeetsConditions("finals", game)) {
-				if (game.finals) {
-					continue;
-				}
-			}
-			if (saveIfMeetsConditions("playerFeat", game)) {
-				const userTid = gameHasYourTeamCache.getUserTid(game.season);
-				if (
-					game.teams.some(
-						(t) =>
-							t.playerFeat &&
-							(saveOldBoxScores.playerFeat === "all" || t.tid === userTid),
-					)
-				) {
-					continue;
-				}
-			}
-			if (saveIfMeetsConditions("clutchPlays", game)) {
-				if (game.clutchPlays && game.clutchPlays.length > 0) {
-					continue;
-				}
-			}
-			if (saveIfMeetsConditions("allStar", game)) {
-				if (isAllStarGame(game.teams[0].tid, game.teams[1].tid)) {
-					continue;
-				}
-			}
-
-			// If we made it this far, game is not to be saved
-			await idb.cache.games.delete(game.gid);
-			deletedGids.add(game.gid);
-		}
-
-		// Prune any saved live-sim replays whose box score was just deleted - a
-		// replay is only useful while its game exists. Iterate the (small) set of
-		// saved-replay gids and delete only those being removed, so we don't emit
-		// spurious deletes for the many games that never had a replay.
-		if (deletedGids.size > 0) {
-			const replayGids = await idb.league.getAllKeys("liveGamePlayByPlay");
-			for (const gid of replayGids) {
-				if (deletedGids.has(gid as number)) {
-					await idb.cache.liveGamePlayByPlay.delete(gid as number);
-				}
-			}
-		}
-	}
+	await pruneOldGames("pro");
 };
 
 const newPhaseRegularSeason = async (

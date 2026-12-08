@@ -597,6 +597,30 @@ type GameTeam = {
 	[key: string]: any;
 };
 
+// Which old box scores are kept (League Settings, Save Old Box Scores), pro
+// or college. BBGM's own: every game of the past pastSeasons seasons
+// (pastSeasonsType), and each kind of game whatever its season. Added
+// (2026-12-08): teams whose every game is kept (tids, constants.ts
+// KEEP_BOX_SCORES_YOUR_TEAM for the user's), and past seasons for any kind
+// or team (seasons, by its key or tid as a string; none = every season).
+// College kinds: confTourney, ncaa, nit, event (their CollegeGameKind).
+export type SaveOldBoxScores = {
+	pastSeasons: number | "all";
+	pastSeasonsType?: "your" | "all";
+	note?: "your" | "all";
+	playoffs?: "your" | "all";
+	finals?: "your" | "all";
+	playerFeat?: "your" | "all";
+	clutchPlays?: "your" | "all";
+	allStar?: "all";
+	confTourney?: "your" | "all";
+	ncaa?: "your" | "all";
+	nit?: "your" | "all";
+	event?: "your" | "all";
+	tids?: number[];
+	seasons?: Record<string, number>;
+};
+
 export type Game = {
 	att: number;
 	clutchPlays?: string[];
@@ -1691,22 +1715,22 @@ export type GameAttributesLeague = {
 	hardCapAmount: number;
 	hardCapTids: number[];
 	hardCapUseLuxuryTax: boolean;
-	saveOldBoxScores: {
-		pastSeasons: number | "all";
-		pastSeasonsType?: "your" | "all";
-		note?: "your" | "all";
-		playoffs?: "your" | "all";
-		finals?: "your" | "all";
-		playerFeat?: "your" | "all";
-		clutchPlays?: "your" | "all";
-		allStar?: "all";
-	};
+	saveOldBoxScores: SaveOldBoxScores;
+	// The same for college games (Save Old Box Scores' college box). Missing
+	// in leagues from before 2026-12-08: then College Box Score Seasons Kept
+	// (collegeBoxScoreSeasons) says, as before - common/keepOldGames.ts.
+	collegeSaveOldBoxScores?: SaveOldBoxScores;
 	// Teams whose every game auto-saves a live-sim replay (rewatchable even
 	// though it was never live-simmed). Empty = no team auto-saves.
 	saveReplaysTids: number[];
 	// The college games that do (Auto-Save Replays' college box): school
 	// tids and constants.ts COLLEGE_SAVE_REPLAYS_* (collegeLevel/replays.ts).
 	collegeSaveReplaysTids: number[];
+	// Past seasons each pick of the two above keeps its replays (and their
+	// box scores), by the pick's ID as a string. A pick without one keeps
+	// its replays as long as their box scores (common/keepOldGames.ts).
+	saveReplaysSeasons?: Record<string, number>;
+	collegeSaveReplaysSeasons?: Record<string, number>;
 	// Comma-separated days the sim pauses before playing, optionally including
 	// "deadline". See common/simStopDays.ts.
 	simStopDays: string;

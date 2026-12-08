@@ -10,7 +10,7 @@ import {
 } from "../../../common/constants.ts";
 import { helpers } from "../../util/helpers.ts";
 import { toWorker } from "../../util/toWorker.ts";
-import type { ChangeEvent, CSSProperties, ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { Category, Decoration, FieldType, Key, Values } from "./types.ts";
 import type { Settings } from "../../../worker/views/settings.ts";
 import {
@@ -22,6 +22,13 @@ import type { State } from "./SettingsForm.tsx";
 import RowsEditor from "./RowsEditor.tsx";
 import PlayerBioInfo2 from "./PlayerBioInfo.tsx";
 import SaveReplaysTeams from "./SaveReplaysTeams.tsx";
+import SaveBoxScoresTeams from "./SaveBoxScoresTeams.tsx";
+import {
+	boxScoresFormOf,
+	replaySeasonsOf,
+	replaySeasonsTextOf,
+	saveOldBoxScoresOf,
+} from "./keepForms.ts";
 import { SimStopChips, SimStopDatePicker } from "./SimStopDates.tsx";
 import LeagueLogoField from "./LeagueLogoField.tsx";
 import {
@@ -1054,6 +1061,9 @@ export const settings: Setting[] = (
 			category: "College",
 			key: "collegeBoxScoreSeasons",
 			name: "College Box Score Seasons Kept",
+			// (Save Old Box Scores' college box since 2026-12-08: read only
+			// where a league has none, keepOldGames.ts.)
+			hidden: true,
 			showOnlyIf: ({ collegeLevel }) => collegeLevel,
 			type: "int",
 			description: "0 keeps all.",
@@ -3461,132 +3471,18 @@ export const settings: Setting[] = (
 			key: "saveOldBoxScores",
 			name: "Save Old Box Scores",
 			type: "custom",
-			customForm: ({ disabled, handleChangeRaw, id, state }) => {
-				const saveOldBoxScores = state.saveOldBoxScores;
-
-				type NormalKey = Exclude<keyof typeof saveOldBoxScores, "pastSeasons">;
-
-				const commonRows: {
-					key: NormalKey;
-					title: string;
-				}[] = [
-					{
-						key: "note",
-						title: "Games with notes",
-					},
-					{
-						key: "playoffs",
-						title: "Playoff games",
-					},
-					{
-						key: "finals",
-						title: "Finals games",
-					},
-					{
-						key: "playerFeat",
-						title: "Games with statistical feats",
-					},
-
-					// Only basketball has clutchPlays currently, so no point showing this option for others
-					...(bySport({
-						baseball: false,
-						basketball: true,
-						football: false,
-						hockey: false,
-					})
-						? [
-								{
-									key: "clutchPlays",
-									title: "Games with clutch plays",
-								} as const,
-							]
-						: []),
-				];
-
-				const SELECT_WIDTH = 80;
-
-				const myHandleChange = handleChangeRaw("saveOldBoxScores");
-
-				const handleChangeSelect =
-					(key: NormalKey) => (event: ChangeEvent<HTMLSelectElement>) => {
-						myHandleChange({
-							...saveOldBoxScores,
-							[key]:
-								event.target.value === "none" ? undefined : event.target.value,
-						});
-					};
-
+			maxWidth: true,
+			customForm: ({ disabled, handleChangeRaw, state }) => {
 				return (
-					<div className="d-flex flex-column gap-1">
-						<div className="d-flex align-items-center justify-content-end gap-2">
-							<div>
-								Past{" "}
-								<input
-									disabled={disabled}
-									type="text"
-									className="form-control form-control-sm d-inline-block"
-									aria-label="Number of past seasons"
-									value={saveOldBoxScores.pastSeasons}
-									style={{ width: 35 }}
-									onChange={(event) => {
-										myHandleChange({
-											...saveOldBoxScores,
-											pastSeasons: event.target.value,
-										});
-									}}
-								/>{" "}
-								seasons
-							</div>
-							<select
-								disabled={disabled}
-								className="form-select form-select-sm"
-								aria-label="Past seasons"
-								value={saveOldBoxScores.pastSeasonsType ?? "none"}
-								style={{ width: SELECT_WIDTH }}
-								onChange={handleChangeSelect("pastSeasonsType")}
-							>
-								<option value="your">Your team</option>
-								<option value="all">All</option>
-								<option value="none">None</option>
-							</select>
-						</div>
-						{commonRows.map(({ key, title }) => {
-							return (
-								<div
-									key={key}
-									className="d-flex align-items-center justify-content-end gap-2"
-								>
-									<div>{title}</div>
-									<select
-										disabled={disabled}
-										className="form-select form-select-sm"
-										aria-label={title}
-										value={saveOldBoxScores[key] ?? "none"}
-										style={{ width: SELECT_WIDTH }}
-										onChange={handleChangeSelect(key)}
-									>
-										<option value="your">Your team</option>
-										<option value="all">All</option>
-										<option value="none">None</option>
-									</select>
-								</div>
-							);
-						})}
-						<div className="d-flex align-items-center justify-content-end gap-2">
-							<div>All-Star Games</div>
-							<select
-								disabled={disabled}
-								className="form-select form-select-sm"
-								aria-label="All-Star Games"
-								value={saveOldBoxScores.allStar ?? "none"}
-								style={{ width: SELECT_WIDTH }}
-								onChange={handleChangeSelect("allStar")}
-							>
-								<option value="all">All</option>
-								<option value="none">None</option>
-							</select>
-						</div>
-					</div>
+					<SaveBoxScoresTeams
+						disabled={disabled}
+						value={state.saveOldBoxScores}
+						onChange={handleChangeRaw("saveOldBoxScores")}
+						collegeValue={state.collegeSaveOldBoxScores}
+						onCollegeChange={handleChangeRaw("collegeSaveOldBoxScores")}
+						nationalName={state.collegeTourneyName}
+						secondName={state.collegeSecondTourneyName}
+					/>
 				);
 			},
 			descriptionLong: (
@@ -3594,46 +3490,26 @@ export const settings: Setting[] = (
 					<p>
 						Box scores take up a lot of disk space, so by default they
 						eventually are deleted. Box scores from the current season are
-						always saved. The options here allow you to save additional box
-						scores from past seasons.
+						always saved. A box score that fits any checked row is saved.
 					</p>
 					<p>
-						Any box score that meets at least one of the selected criteria is
-						saved. For example, if you have "Playoff games" set to "All" and
-						"Games with statistical feats" set to "None", all playoff games will
-						be saved, including those with statistical feats.
+						Seasons: how many past seasons that row keeps. Blank keeps every
+						season.
 					</p>
-					<p>To keep all past seasons, enter "all" instead of a number.</p>
 				</>
 			),
-			stringify: (
-				value: GameAttributesLeague["saveOldBoxScores"],
-			): State["saveOldBoxScores"] => {
-				return {
-					...value,
-					pastSeasons: String(value.pastSeasons),
-				};
-			},
-			parse: (
-				value: State["saveOldBoxScores"],
-			): GameAttributesLeague["saveOldBoxScores"] => {
-				let pastSeasons: "all" | number;
-				if (value.pastSeasons === "all") {
-					pastSeasons = "all";
-				} else {
-					pastSeasons = Number.parseInt(value.pastSeasons);
-					if (Number.isNaN(pastSeasons) || pastSeasons < 0) {
-						throw new Error(
-							'Invalid number of seasons - should be a positive integer or "all"',
-						);
-					}
-				}
-
-				return {
-					...value,
-					pastSeasons,
-				};
-			},
+			stringify: boxScoresFormOf,
+			parse: saveOldBoxScoresOf,
+			partners: ["collegeSaveOldBoxScores"],
+		},
+		{
+			category: "General",
+			key: "collegeSaveOldBoxScores",
+			name: "Save Old Box Scores (College)",
+			type: "custom",
+			hidden: true,
+			stringify: boxScoresFormOf,
+			parse: saveOldBoxScoresOf,
 		},
 		{
 			category: "General",
@@ -3657,12 +3533,22 @@ export const settings: Setting[] = (
 						onChange={handleChangeRaw("saveReplaysTids")}
 						collegeValue={state.collegeSaveReplaysTids}
 						onCollegeChange={handleChangeRaw("collegeSaveReplaysTids")}
+						seasonsValue={state.saveReplaysSeasons}
+						onSeasonsChange={handleChangeRaw("saveReplaysSeasons")}
+						collegeSeasonsValue={state.collegeSaveReplaysSeasons}
+						onCollegeSeasonsChange={handleChangeRaw(
+							"collegeSaveReplaysSeasons",
+						)}
 						nationalName={state.collegeTourneyName}
 						secondName={state.collegeSecondTourneyName}
 					/>
 				);
 			},
-			partners: ["collegeSaveReplaysTids"],
+			partners: [
+				"collegeSaveReplaysTids",
+				"saveReplaysSeasons",
+				"collegeSaveReplaysSeasons",
+			],
 			validator: (value) => {
 				if (!Array.isArray(value)) {
 					throw new Error("Must be a list of team IDs");
@@ -3694,6 +3580,24 @@ export const settings: Setting[] = (
 					}
 				}
 			},
+		},
+		{
+			category: "General",
+			key: "saveReplaysSeasons",
+			name: "Auto-Save Replays Seasons",
+			type: "jsonString",
+			hidden: true,
+			stringify: replaySeasonsTextOf,
+			parse: replaySeasonsOf,
+		},
+		{
+			category: "General",
+			key: "collegeSaveReplaysSeasons",
+			name: "Auto-Save Replays Seasons (College)",
+			type: "jsonString",
+			hidden: true,
+			stringify: replaySeasonsTextOf,
+			parse: replaySeasonsOf,
 		},
 		{
 			category: "UI",

@@ -3,8 +3,10 @@ import type {
 	GameAttributesLeague,
 	GetLeagueOptionsReal,
 	InjuriesSetting,
+	SaveOldBoxScores,
 	TragicDeaths,
 } from "../../common/types.ts";
+import { collegeSaveOldBoxScoresOf } from "../../common/keepOldGames.ts";
 import goatFormula from "../util/goatFormula.ts";
 import { defaultTragicDeaths } from "../util/defaultTragicDeaths.ts";
 import { defaultInjuries } from "../util/defaultInjuries.ts";
@@ -212,8 +214,11 @@ const gameAttributeKeys = [
 	"neutralSite",
 	"rpdPot",
 	"saveOldBoxScores",
+	"collegeSaveOldBoxScores",
 	"saveReplaysTids",
 	"collegeSaveReplaysTids",
+	"saveReplaysSeasons",
+	"collegeSaveReplaysSeasons",
 	"currencyFormat",
 	"overtimeLength",
 	"overtimeLengthPlayoffs",
@@ -231,7 +236,14 @@ const gameAttributeKeys = [
 
 type GameAttributeKey = (typeof gameAttributeKeys)[number];
 
-export type NewLeagueSettings = Pick<GameAttributesLeague, GameAttributeKey> & {
+export type NewLeagueSettings = Omit<
+	Pick<GameAttributesLeague, GameAttributeKey>,
+	"collegeSaveOldBoxScores" | "saveReplaysSeasons" | "collegeSaveReplaysSeasons"
+> & {
+	// (Filled in where a league has none: keepOldGames.ts.)
+	collegeSaveOldBoxScores: SaveOldBoxScores;
+	saveReplaysSeasons: Record<string, number>;
+	collegeSaveReplaysSeasons: Record<string, number>;
 	repeatSeason:
 		| NonNullable<GameAttributesLeague["repeatSeason"]>["type"]
 		| "disabled";
@@ -278,6 +290,13 @@ export const getSettingsFromGameAttributes = (
 
 	return {
 		...settings,
+		collegeSaveOldBoxScores: collegeSaveOldBoxScoresOf(
+			getGameAttribute("collegeSaveOldBoxScores"),
+			getGameAttribute("collegeBoxScoreSeasons"),
+		),
+		saveReplaysSeasons: getGameAttribute("saveReplaysSeasons") ?? {},
+		collegeSaveReplaysSeasons:
+			getGameAttribute("collegeSaveReplaysSeasons") ?? {},
 		repeatSeason: getGameAttribute("repeatSeason")?.type ?? "disabled",
 		realDraftRatings:
 			getGameAttribute("realDraftRatings") ?? DEFAULT_REAL_DRAFT_RATINGS,

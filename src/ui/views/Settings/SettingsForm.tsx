@@ -16,7 +16,6 @@ import { settings } from "./settings.tsx";
 import type { Key, Values } from "./types.ts";
 import type { Settings } from "../../../worker/views/settings.ts";
 import type {
-	GameAttributesLeague,
 	InjuriesSetting,
 	JerseyNumbers,
 	PlayerBioInfo,
@@ -29,6 +28,7 @@ import RealTeamInfoApply from "./RealTeamInfoApply.tsx";
 import SettingsFormOptions from "./SettingsFormOptions.tsx";
 import categories from "./categories.tsx";
 import useSettingsFormState from "./useSettingsFormState.ts";
+import type { BoxScoresForm } from "./keepForms.ts";
 import { StickyBottomButtons } from "../../components/StickyBottomButtons.tsx";
 import { confirm } from "../../util/confirm.tsx";
 
@@ -250,7 +250,13 @@ type SpecialStateBoolean = (typeof SPECIAL_STATE_BOOLEANS)[number];
 type SpecialStateAll = (typeof SPECIAL_STATE_ALL)[number];
 
 export type State = Record<
-	Exclude<Key, SpecialStateAll | "saveOldBoxScores" | "realDraftRatings">,
+	Exclude<
+		Key,
+		| SpecialStateAll
+		| "saveOldBoxScores"
+		| "collegeSaveOldBoxScores"
+		| "realDraftRatings"
+	>,
 	string
 > &
 	Record<SpecialStateBoolean, boolean> & {
@@ -258,12 +264,8 @@ export type State = Record<
 		tragicDeaths: TragicDeaths;
 		playerBioInfo: PlayerBioInfo | undefined;
 		jerseyNumbers: JerseyNumbers | undefined;
-		saveOldBoxScores: Omit<
-			GameAttributesLeague["saveOldBoxScores"],
-			"pastSeasons"
-		> & {
-			pastSeasons: string;
-		};
+		saveOldBoxScores: BoxScoresForm;
+		collegeSaveOldBoxScores: BoxScoresForm;
 		realDraftRatings: {
 			mode: RealDraftRatings | "custom";
 			weights: Record<RealDraftRatings, string>;

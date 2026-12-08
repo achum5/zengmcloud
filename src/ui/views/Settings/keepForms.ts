@@ -1,0 +1,138 @@
+import type { SaveOldBoxScores } from "../../../common/types.ts";
+
+// The settings form's state for Save Old Box Scores (a box's picks and the
+// text of their seasons) and Auto-Save Replays' seasons, to and from the
+// game attributes (common/keepOldGames.ts says what they keep).
+
+// "games" is every game (BBGM's past seasons), a kind by its key, a team by
+// its tid (constants.ts KEEP_BOX_SCORES_YOUR_TEAM for the user's).
+export type BoxScoresForm = {
+	picks: Record<string, "all" | "your">;
+	seasons: Record<string, string>;
+};
+
+const KIND_KEYS = [
+	"note",
+	"playoffs",
+	"finals",
+	"playerFeat",
+	"clutchPlays",
+	"allStar",
+	"confTourney",
+	"ncaa",
+	"nit",
+	"event",
+] as const;
+
+const YOUR_TEAM = "-1";
+
+export const parseSeasonsText = (text: string | undefined) => {
+	const trimmed = (text ?? "").trim();
+	if (trimmed === "" || trimmed.toLowerCase() === "all") {
+		return undefined;
+	}
+	const value = Number(trimmed);
+	if (!Number.isInteger(value) || value < 0) {
+		throw new Error(
+			`"${trimmed}" seasons - should be a whole number, or blank for all`,
+		);
+	}
+	return value;
+};
+
+export const boxScoresFormOf = (value: SaveOldBoxScores): BoxScoresForm => {
+	const picks: BoxScoresForm["picks"] = {};
+	const seasons: BoxScoresForm["seasons"] = {};
+	for (const [id, past] of Object.entries(value.seasons ?? {})) {
+		seasons[id] = String(past);
+	}
+	const pastText = value.pastSeasons === "all" ? "" : String(value.pastSeasons);
+	if (value.pastSeasonsType === "all") {
+		picks.games = "all";
+		seasons.games = pastText;
+	} else if (value.pastSeasonsType === "your") {
+		// BBGM's "Past N seasons: Your team" is the user's team's row.
+		picks[YOUR_TEAM] = "all";
+		seasons[YOUR_TEAM] = pastText;
+	}
+	for (const key of KIND_KEYS) {
+		const who = value[key];
+		if (who) {
+			picks[key] = who;
+		}
+	}
+	for (const tid of value.tids ?? []) {
+		picks[String(tid)] = "all";
+	}
+	return { picks, seasons };
+};
+
+export const saveOldBoxScoresOf = (form: BoxScoresForm): SaveOldBoxScores => {
+	const out: SaveOldBoxScores = { pastSeasons: "all" };
+	const seasons: Record<string, number> = {};
+	const tids: number[] = [];
+	for (const [id, who] of Object.entries(form.picks)) {
+		const past = parseSeasonsText(form.seasons[id]);
+		if (id === "games") {
+			out.pastSeasonsType = "all";
+			out.pastSeasons = past ?? "all";
+			continue;
+		}
+		if ((KIND_KEYS as readonly string[]).includes(id)) {
+			// (allStar has no "your")
+			(out as any)[id] = id === "allStar" ? "all" : who;
+		} else {
+			const tid = Number(id);
+			if (!Number.isInteger(tid)) {
+				continue;
+			}
+			tids.push(tid);
+		}
+		if (past !== undefined) {
+			seasons[id] = past;
+		}
+	}
+	if (tids.length > 0) {
+		out.tids = tids.sort((a, b) => a - b);
+	}
+	if (Object.keys(seasons).length > 0) {
+		out.seasons = seasons;
+	}
+	return out;
+};
+
+// Auto-Save Replays' seasons: a JSON string of the texts in the form.
+export const replaySeasonsTextOf = (value: Record<string, number>) =>
+	JSON.stringify(
+		Object.fromEntries(
+			Object.entries(value ?? {}).map(([id, past]) => [id, String(past)]),
+		),
+	);
+
+export const replaySeasonsOf = (text: string): Record<string, number> => {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(text);
+	} catch {
+		return {};
+	}
+	const out: Record<string, number> = {};
+	if (parsed && typeof parsed === "object") {
+		for (const [id, raw] of Object.entries(parsed)) {
+			const past = parseSeasonsText(String(raw));
+			if (past !== undefined) {
+				out[id] = past;
+			}
+		}
+	}
+	return out;
+};
+
+export const replaySeasonsTexts = (text: string): Record<string, string> => {
+	try {
+		const parsed = JSON.parse(text);
+		return parsed && typeof parsed === "object" ? parsed : {};
+	} catch {
+		return {};
+	}
+};

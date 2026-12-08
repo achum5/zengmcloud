@@ -5,10 +5,8 @@ import { saveFinalEfficiency, savePreseasonEfficiency } from "./efficiency.ts";
 import { collegeLevelPlayers, placeCollegePlayers } from "./players.ts";
 import { hideRealProspects } from "./realRecruits.ts";
 import {
-	COLLEGE_GID_MIN,
 	COLLEGE_SEASONS,
 	collegeDayDate,
-	collegeGidRange,
 	scoutedFuzz,
 	sidOfTid,
 } from "../../../common/college.ts";
@@ -26,6 +24,7 @@ import type {
 	PlayerWithoutKey,
 } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
+import { pruneOldGames } from "../phase/pruneOldGames.ts";
 import { g } from "../../util/index.ts";
 import { duringNight } from "../../util/eventDate.ts";
 import { orphanedScheduleGids } from "../game/orphanedSchedule.ts";
@@ -126,40 +125,10 @@ const COLLEGE_PHASES = new Set<number>([
 	PHASE.AFTER_TRADE_DEADLINE,
 ]);
 
-// Box scores from before the seasons a league keeps. Deleted through the
-// cache, so a shared league's other devices delete them too.
+// Old box scores and replays, as the pros' (phase/pruneOldGames.ts): Save
+// Old Box Scores' and Auto-Save Replays' college boxes.
 const pruneBoxScores = async () => {
-	const keep = g.get("collegeBoxScoreSeasons");
-	if (!(keep > 0)) {
-		return;
-	}
-	// College gids before the first one of the first season kept
-	const gids = await idb.league.getAllKeys(
-		"games",
-		IDBKeyRange.bound(
-			COLLEGE_GID_MIN,
-			collegeGidRange(g.get("season") - keep + 1)[0],
-			false,
-			true,
-		),
-	);
-	for (const gid of gids) {
-		await idb.cache.games.delete(gid);
-	}
-	// Their replays with them (Auto-Save Replays, watched games), as the
-	// pros' go with their box scores (newPhaseRegularSeason).
-	const replayGids = await idb.league.getAllKeys(
-		"liveGamePlayByPlay",
-		IDBKeyRange.bound(
-			COLLEGE_GID_MIN,
-			collegeGidRange(g.get("season") - keep + 1)[0],
-			false,
-			true,
-		),
-	);
-	for (const gid of replayGids) {
-		await idb.cache.liveGamePlayByPlay.delete(gid as number);
-	}
+	await pruneOldGames("college");
 };
 
 // Each roster's NIL this season (thousands), for the Finances page's
