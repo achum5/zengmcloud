@@ -9,24 +9,32 @@ import type { Frame, Venue } from "./scene.ts";
 // to a long lens at head height, drawn by the game's own card once over
 // black and once over white, each man cut out of the two (how much of
 // the white shows through him is how much of him isn't there) and framed
-// as the broadcasts frame theirs - the top of his hair near the top, his
-// head and shoulders under it. Drawn into a picture of its own on the card,
-// never seen (see Court3D.tsx shootHeads).
+// as the broadcasts frame theirs: every man's head the same size, whatever
+// his height, his chin at the same place and his neck down the middle,
+// however much hair he has over it. Drawn into a picture of its own on the
+// card, never seen (see Court3D.tsx shootHeads).
 
 // Feet: between the men; the lens's look across all five; how far off it
 // stands.
 const APART = 2.7;
 const ACROSS = APART * 5.2;
 const OFF = 70;
-// The frame round each man (feet): from just over his hair down to his
-// chest; its top this far over the top of him.
-const FRAME = 2.5;
-const OVER = 0.2;
 // The pictures (px a side) - and the picture they are taken from, whatever
 // the screen's (each man some 200 px across in it).
-export const HEAD_PX = 192;
+export const HEAD_PX = 320;
 export const SHOT_W = 1280;
 export const SHOT_H = 720;
+// HOW HE IS FRAMED IN HIS PICTURE: its side this many times his head's
+// radius, the foot of his chin (where his jaw meets his neck) this far down
+// it, his neck down its middle - as a bar's head piece is laid out for (a
+// network's bar, in the School Info file: ESPN's starters frame his chin
+// at 0.47 of a square piece cut off a little over his collar). His head is
+// a sixth of him, so his height alone would have had a 7-footer's twice the
+// size of a 6-footer's.
+export const HEAD_SPAN = 6.8;
+export const HEAD_CHIN = 0.47;
+// (His head's radius, feet, when nothing says: a typical man's.)
+const TYPICAL_R = 0.55;
 
 const ROW_Y = COURT_H / 2;
 const xOf = (k: number, n: number) => COURT_W / 2 + (k - (n - 1) / 2) * APART;
@@ -105,29 +113,6 @@ export const headshotFrame = (
 	return f;
 };
 
-// How far up the picture the top of his hair is (canvas px), worked out
-// from the picture over black: the first row down his middle with
-// anything of him in it.
-const topOf = (
-	px: Uint8Array,
-	w: number,
-	h: number,
-	cx: number,
-	half: number,
-): number | undefined => {
-	const x0 = Math.max(0, Math.round(cx - half));
-	const x1 = Math.min(w - 1, Math.round(cx + half));
-	for (let y = 0; y < h; y++) {
-		for (let x = x0; x <= x1; x++) {
-			const o = (y * w + x) * 4;
-			if (px[o]! + px[o + 1]! + px[o + 2]! > 40) {
-				return y;
-			}
-		}
-	}
-	return undefined;
-};
-
 // A PICTURE OF ITS OWN ON THE CARD, the canvas's size, for the frames to be
 // drawn into instead of the canvas (see gpu/scene.ts Scene.target): never
 // seen, so taken whenever the men are ready, whatever is on the picture.
@@ -191,7 +176,7 @@ export const bandRows = (
 	t: Target,
 ): { y0: number; y1: number } => {
 	const top = project(cam, { x: COURT_W / 2, y: ROW_Y, z: 9 });
-	const low = project(cam, { x: COURT_W / 2, y: ROW_Y, z: 3.2 });
+	const low = project(cam, { x: COURT_W / 2, y: ROW_Y, z: 2.6 });
 	return {
 		y0: Math.max(0, Math.floor(top.y)),
 		y1: Math.min(t.h, Math.ceil(low.y)),
@@ -265,14 +250,109 @@ export const bandDrop = (gl: WebGL2RenderingContext, b: BandSoon) => {
 	gl.deleteBuffer(b.buf);
 };
 
+// How much of him is in a pixel of the two (0 to 1): how much of the white
+// shows through him is how much of him isn't there.
+const there = (black: Uint8Array, white: Uint8Array, o: number): number =>
+	Math.min(
+		1,
+		Math.max(
+			0,
+			1 -
+				(white[o]! -
+					black[o]! +
+					white[o + 1]! -
+					black[o + 1]! +
+					white[o + 2]! -
+					black[o + 2]!) /
+					(3 * 255),
+		),
+	);
+
+// WHERE HIS HEAD IS IN THE TWO (band px): the foot of his chin and the
+// middle of his neck, off how wide he is row by row down his own stretch of
+// the row - his head widest at his ears, narrowest where his jaw meets his
+// neck, before his shoulders. `r`: his head's radius (px).
+const headIn = (
+	black: Band,
+	white: Band,
+	x0: number,
+	x1: number,
+	r: number,
+): { chin: number; mid: number } | undefined => {
+	const { w, h } = black;
+	const across = new Int32Array(h);
+	const left = new Int32Array(h);
+	const right = new Int32Array(h);
+	let top = -1;
+	for (let y = 0; y < h; y++) {
+		let n = 0;
+		let l = -1;
+		let rt = -1;
+		for (let x = x0; x <= x1; x++) {
+			if (there(black.data, white.data, (y * w + x) * 4) > 0.5) {
+				n += 1;
+				if (l < 0) {
+					l = x;
+				}
+				rt = x;
+			}
+		}
+		across[y] = n;
+		left[y] = l;
+		right[y] = rt;
+		// (The top of his hair: the first row with more than a stray pixel
+		// of him.)
+		if (top < 0 && n > 2) {
+			top = y;
+		}
+	}
+	if (top < 0) {
+		return undefined;
+	}
+	// His head at its widest, then down to his shoulders (half as wide
+	// again): the narrowest row between.
+	let widest = top;
+	for (let y = top; y < Math.min(h, top + 2.2 * r); y++) {
+		if (across[y]! > across[widest]!) {
+			widest = y;
+		}
+	}
+	let chin = widest;
+	for (
+		let y = widest;
+		y < Math.min(h, top + 3.8 * r) && across[y]! <= 1.5 * across[widest]!;
+		y++
+	) {
+		if (across[y]! < across[chin]!) {
+			chin = y;
+		}
+	}
+	if (chin === widest) {
+		// (None to be found: where a head is, under that hair.)
+		chin = Math.min(h - 1, Math.round(top + 2.45 * r));
+	}
+	// The middle of his neck, just over it.
+	let sum = 0;
+	let k = 0;
+	for (let y = Math.max(0, Math.round(chin - 0.3 * r)); y <= chin; y++) {
+		if (across[y]! > 0) {
+			sum += (left[y]! + right[y]!) / 2;
+			k += 1;
+		}
+	}
+	return { chin, mid: k > 0 ? sum / k : (x0 + x1) / 2 };
+};
+
 // A man cut out of the two and framed, by his place in the row (of `n`): a
-// picture of his own (none, if nothing of him is in them).
+// picture of his own (none, if nothing of him is in them). `headR`: his
+// head's radius (feet - see poses.ts Body).
 export const cutHead = (
 	black: Band,
 	white: Band,
 	cam: Camera,
 	i: number,
 	n: number,
+	headR = TYPICAL_R,
 ): HTMLCanvasElement | undefined => {
 	const { w, h } = black;
 	// (Feet to picture px, at the row.)
@@ -280,14 +360,19 @@ export const cutHead = (
 	const b = project(cam, { x: COURT_W / 2, y: ROW_Y, z: 6 });
 	const ppf = Math.abs(b.y - a.y);
 	const cx = project(cam, { x: xOf(i, n), y: ROW_Y, z: LENS_Z }).x;
-	const top = topOf(black.data, w, h, cx, ppf * 0.35);
-	if (top === undefined) {
+	// (His own stretch of the row, halfway to the men either side: nothing
+	// of theirs in his picture.)
+	const x0 = Math.max(0, Math.round(cx - (APART / 2) * ppf));
+	const x1 = Math.min(w - 1, Math.round(cx + (APART / 2) * ppf));
+	const r = headR * ppf;
+	const at = headIn(black, white, x0, x1, r);
+	if (!at) {
 		return undefined;
 	}
-	const side = FRAME * ppf;
-	const sx = Math.round(cx - side / 2);
+	const side = HEAD_SPAN * r;
+	const sx = at.mid - side / 2;
 	// (The band's rows from its own top.)
-	const sy = Math.round(top - OVER * ppf);
+	const sy = at.chin - HEAD_CHIN * side;
 	const pic = document.createElement("canvas");
 	pic.width = HEAD_PX;
 	pic.height = HEAD_PX;
@@ -302,7 +387,7 @@ export const cutHead = (
 	for (let y = 0; y < HEAD_PX; y++) {
 		for (let x = 0; x < HEAD_PX; x++) {
 			// (Each picture pixel the average of those under it.)
-			let r = 0;
+			let rr = 0;
 			let gg = 0;
 			let bb = 0;
 			let al = 0;
@@ -314,33 +399,20 @@ export const cutHead = (
 				for (let q = 0; q < m; q++) {
 					cnt++;
 					const xx = Math.floor(fx0 + (q + 0.5) * (step / m));
-					if (yy < 0 || yy >= h || xx < 0 || xx >= w) {
+					if (yy < 0 || yy >= h || xx < x0 || xx > x1) {
 						continue;
 					}
 					const o = (yy * w + xx) * 4;
-					const br = black.data[o]!;
-					const bgn = black.data[o + 1]!;
-					const bbl = black.data[o + 2]!;
-					// (How much of the white shows through: what of him isn't
-					// there.)
-					const through =
-						(white.data[o]! -
-							br +
-							white.data[o + 1]! -
-							bgn +
-							white.data[o + 2]! -
-							bbl) /
-						(3 * 255);
-					r += br;
-					gg += bgn;
-					bb += bbl;
-					al += Math.min(1, Math.max(0, 1 - through));
+					rr += black.data[o]!;
+					gg += black.data[o + 1]!;
+					bb += black.data[o + 2]!;
+					al += there(black.data, white.data, o);
 				}
 			}
 			const o = (y * HEAD_PX + x) * 4;
 			// (Over black, he is his color times how much of him is there.)
 			const un = al > 1e-3 ? 1 / al : 0;
-			d[o] = Math.min(255, r * un);
+			d[o] = Math.min(255, rr * un);
 			d[o + 1] = Math.min(255, gg * un);
 			d[o + 2] = Math.min(255, bb * un);
 			d[o + 3] = Math.round((al / cnt) * 255);

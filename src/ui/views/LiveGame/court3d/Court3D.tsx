@@ -1913,7 +1913,14 @@ const Court3D = ({
 		pids.forEach((pid, i) => {
 			setTimeout(
 				() => {
-					const cv = cutHead(black, white, cam, i, pids.length);
+					const cv = cutHead(
+						black,
+						white,
+						cam,
+						i,
+						pids.length,
+						bodies.current.get(pid)?.headR,
+					);
 					cv?.toBlob((blob) => {
 						if (!blob || headsPlan.current !== plan) {
 							return;

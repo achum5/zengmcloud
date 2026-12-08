@@ -17,6 +17,7 @@ import {
 	type LeadInSite,
 } from "./LeadInBar.tsx";
 import { LeadInOpen, type OpenInfo } from "./LeadInOpen.tsx";
+import { HEAD_CHIN, HEAD_SPAN } from "./leadInHeads.ts";
 
 // THE BROADCAST'S LEAD-IN, its graphics (the shots: leadIn.ts): the open
 // over black (LeadInOpen.tsx - the game ball, then each team's logo on a
@@ -137,6 +138,13 @@ const mainOf = (t: LeadInTeam | undefined) => {
 };
 const inkOn = (bg: string) => (lightness(bg) > 0.62 ? "#111" : "#fff");
 
+// A headshot in the built-in starters' box (see leadInHeads.ts): his head
+// BOX_SPAN of its radius across the box, the foot of his chin BOX_CHIN of
+// the way down it.
+const BOX_SPAN = 4.55;
+const BOX_CHIN = 0.62;
+const BOX_K = HEAD_SPAN / BOX_SPAN;
+const BOX_FACE = 2.45 / BOX_SPAN;
 const CLASS_WORDS: Record<string, string> = {
 	FR: "Freshman",
 	SO: "Sophomore",
@@ -485,13 +493,26 @@ const Starters = ({
 										src={p.head}
 										alt=""
 										style={{
+											position: "absolute",
 											display: "block",
-											width: "100%",
-											height: "100%",
+											left: `${50 - 50 * BOX_K}%`,
+											top: `${100 * (BOX_CHIN - HEAD_CHIN * BOX_K)}%`,
+											width: `${100 * BOX_K}%`,
+											height: `${100 * BOX_K}%`,
 										}}
 									/>
 								) : (
-									<div style={{ width: "5.4em", height: "8.1em" }}>
+									// (His drawn face framed as a headshot: faces.js's
+									// crown to chin, 400 of its 400 by 600, as his head's.)
+									<div
+										style={{
+											position: "absolute",
+											left: `${50 - 50 * BOX_FACE}%`,
+											top: `${100 * (BOX_CHIN - 1.25 * BOX_FACE)}%`,
+											width: `${100 * BOX_FACE}%`,
+											height: `${150 * BOX_FACE}%`,
+										}}
+									>
 										<PlayerPicture
 											face={p.face}
 											imgURL={p.imgURL}
