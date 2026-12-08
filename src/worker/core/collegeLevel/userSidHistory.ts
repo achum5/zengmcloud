@@ -1,6 +1,7 @@
 import { g } from "../../util/index.ts";
 
-type Row = { start: number; sid: number | undefined };
+// left: a follow row's school given up that same season (no row of its own).
+type Row = { start: number; sid: number | undefined; left?: number };
 
 // The schools this device's user coached (userSidHistory), oldest first.
 //
@@ -20,7 +21,12 @@ export const getUserSidHistory = (): Row[] => {
 				continue;
 			}
 			if (typeof row.start === "number" && "sid" in row) {
-				bySeason.set(row.start, { start: row.start, sid: row.sid });
+				bySeason.set(
+					row.start,
+					typeof row.left === "number"
+						? { start: row.start, sid: row.sid, left: row.left }
+						: { start: row.start, sid: row.sid },
+				);
 			}
 			if (Array.isArray(row.value)) {
 				add(row.value);
