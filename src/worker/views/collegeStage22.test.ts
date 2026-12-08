@@ -27,7 +27,7 @@ import { collegeEventText } from "../util/collegeEventText.ts";
 import history from "./history.ts";
 import editAwardWinners from "./editAwardWinners.ts";
 import milestoneWatch from "./milestoneWatch.ts";
-import { collegeLine } from "./comparePlayers.ts";
+import { getPlayer } from "./comparePlayers.ts";
 import draftTeamHistory from "./draftTeamHistory.ts";
 
 // College stage 22: award news, conference tournament MVPs, Edit Award
@@ -408,14 +408,18 @@ test("Compare Players: a season's college line and the college career", async ()
 		21.5,
 	);
 
-	const season = await collegeLine(1, SEASON);
+	// (BBGM's player.format on his college lines.)
+	const pRaw = (await idb.merged.players.get(1))!;
+	const stats = ["gp", "pts", "trb", "fgp", "per"] as any;
+	const entry = await getPlayer(pRaw, SEASON, "college", stats);
+	const season = entry!.stats as any;
 	assert.strictEqual(season.gp, 10);
 	assert.strictEqual(season.pts, 20);
 	assert.strictEqual(season.trb, 6);
-	assert.strictEqual(season.tid, schoolTid(2));
 	assert.closeTo(season.per, 21.5, 1e-9);
 
-	const career = await collegeLine(1, "career");
+	const career = (await getPlayer(pRaw, "career", "college", stats))!
+		.stats as any;
 	assert.strictEqual(career.gp, 40);
 	assert.closeTo(career.pts, (10 * 30 + 20 * 10) / 40, 1e-9);
 	assert.closeTo(

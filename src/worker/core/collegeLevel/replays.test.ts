@@ -1,4 +1,5 @@
 import { placeCollegePlayer } from "./players.ts";
+import { putTestSchools } from "../../../test/college/schoolSeasons.ts";
 import { assert, test } from "vitest";
 import { schoolTid } from "../../../common/college.ts";
 import {
@@ -33,6 +34,7 @@ const setUp = async () => {
 		}
 	}
 	await resetCache({ players });
+	await putTestSchools([0, 1, 2, 3, 4, 5]);
 };
 
 // Auto-Save Replays' college box: a picked school's game and a picked

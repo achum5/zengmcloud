@@ -161,7 +161,7 @@ const addLine = async (
 	for (const key of COLLEGE_BOX_STATS) {
 		values[key] = (line[key] ?? 0) * gp;
 	}
-	// (Win shares as collegeLevel/advStats.ts writes them: a tenth of the
+	// (Win shares as BBGM's advStats writes them: a tenth of the
 	// points here.)
 	values.ows = values.pts! / 10;
 	await putCollegeLine({ pid, sid, season, values });

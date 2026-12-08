@@ -49,27 +49,8 @@ export const addCollegeHeadToHead = async (game: CollegeGame) => {
 	});
 };
 
-// Each school's postseason games won and lost in a season, by tid.
-export const schoolPostseasonRecords = async (season: number) => {
-	const out = new Map<number, { won: number; lost: number }>();
-	const row = await idb.merged.headToHeads.get(season);
-	for (const [t0, byT1] of Object.entries(row?.playoffs ?? {})) {
-		for (const [t1, record] of Object.entries(byT1)) {
-			for (const [tid, won, lost] of [
-				[Number(t0), record.won, record.lost],
-				[Number(t1), record.lost, record.won],
-			] as const) {
-				const current = out.getOrInsertComputed(tid, () => ({
-					won: 0,
-					lost: 0,
-				}));
-				current.won += won;
-				current.lost += lost;
-			}
-		}
-	}
-	return out;
-};
+// (Each school's postseason games won and lost in a season.)
+export { schoolPostseasonRecords } from "../../util/schoolPostseasonRecords.ts";
 
 // A league file from before version 97 (or with schools' seasons older than
 // that): its school rows' own records into the headToHeads store.

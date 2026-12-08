@@ -3,6 +3,7 @@ import { schoolTid } from "../../../common/college.ts";
 import {
 	freshSchoolSeason,
 	putSchoolSeason,
+	putTestSchools,
 	schoolSeasonOf,
 } from "../../../test/college/schoolSeasons.ts";
 import { schoolStatsNow } from "./read.ts";
@@ -39,6 +40,7 @@ test("college box scores read back to the game", async () => {
 		}
 	}
 	await resetCache({ players });
+	await putTestSchools([0, 1, 2, 3]);
 
 	await simCollegeGames([
 		{
@@ -112,6 +114,7 @@ test("each school's head-to-head records: regular season and postseason apart", 
 	for (const sid of [0, 1]) {
 		await putSchoolSeason(freshSchoolSeason(season, sid, 0, 50));
 	}
+	await putTestSchools([0, 1]);
 
 	// (A night at a time, as the season plays them.)
 	for (const game of [
@@ -178,6 +181,7 @@ test("a game on a neutral floor: played at its site, its crowd the box score's",
 		}
 	}
 	await resetCache({ players });
+	await putTestSchools([0, 1, 2, 3]);
 	const site = {
 		city: "Pittsburgh",
 		state: "PA",

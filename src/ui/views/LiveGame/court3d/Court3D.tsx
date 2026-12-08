@@ -151,17 +151,22 @@ import {
 	focusVenue,
 } from "./gpu/focus.ts";
 import {
+	type Band,
+	type BandSoon,
+	bandDrop,
+	bandIfDone,
 	bandRows,
 	cutHead,
 	headshotCamera,
 	headshotFrame,
-	readBand,
+	readBandSoon,
 	SHOT_H,
 	SHOT_W,
+	type Target,
 	targetDrop,
 	targetOf,
 } from "./leadInHeads.ts";
-import { STARTERS_AT } from "./leadIn.ts";
+import { OPEN_HOLD, STARTERS_AT } from "./leadIn.ts";
 import { LOOK } from "./gpu/look.ts";
 import { benchOn, benchStart, benchStep, benchTick } from "./gpu/bench.ts";
 import {
@@ -176,6 +181,7 @@ import { boardFetch } from "./gpu/scoreboard.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { glCounted } from "./gpu/glCount.ts";
 import { stillMaking } from "./gpu/gl.ts";
+import { menAhead, menMadeAhead } from "./gpu/men.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { switchesOf } from "./switches.ts";
 import { playsHere } from "./floor/setting.ts";
@@ -387,6 +393,18 @@ const FOCUS_SOFT = 0.012;
 // The lead-in's headshots taken only this far into it (ms): before the
 // first of the starters' bars is up (see shootHeads).
 const HEADS_UNTIL = STARTERS_AT - 800;
+// (A side's taken, given up if not back off the card in this long, ms.)
+const HEADS_BACK_MS = 3000;
+// The lead-in's open still from this far in (ms, its own time): both
+// teams' balls down, their names and the AT up (see LeadInOpen.tsx) - the
+// card's first frames, each a freeze of the page's thread, begun under it
+// only then (see tick). (Before OPEN_HOLD, where it waits for them.)
+const OPEN_STILL = OPEN_HOLD - 100;
+// The men made ahead meanwhile (see gpu/men.ts menAhead): so long after
+// each frame of the page's (ms) - a sliver while the open moves, more with
+// nothing to see but black.
+const MEN_SLICE_OPEN_MS = 7;
+const MEN_SLICE_MS = 40;
 // WHAT IS OVER THE PICTURE: the score bug along its foot (see boxOf, and
 // camera.ts's dodgeFor).
 const bugBoxOf = (wrap: HTMLElement | null, holder: HTMLElement | null) =>
@@ -1056,6 +1074,8 @@ const Court3D = ({
 	const leadInTick = useRef<((t: number) => void) | undefined>(undefined);
 	// (The lead-in's own time, as of the last frame: see shootHeads.)
 	const leadInAt = useRef(Infinity);
+	// (Whether the show has a lead-in, its open first: see tick.)
+	const leadInOpen = useRef(false);
 	// The starters' headshots for the lead-in's bars, off the 3D men (see
 	// leadInHeads.ts): each side's five to take, and the pictures taken.
 	const headsPlan = useRef<
@@ -1095,6 +1115,7 @@ const Court3D = ({
 		}
 		headsPlan.current = undefined;
 		setHeadshots({});
+		leadInOpen.current = false;
 		if (!showWanted || !hasEvents) {
 			return;
 		}
@@ -1113,6 +1134,7 @@ const Court3D = ({
 				console.error("3D pregame show failed to stage", error);
 			}
 		}
+		leadInOpen.current = !!plan?.leadIn;
 		if (plan) {
 			setShowPlan(plan);
 			// (Its starters' headshots, taken under the open.)
@@ -1720,14 +1742,61 @@ const Court3D = ({
 	// heads are in - drawn into a picture of their own on the card, never
 	// seen, before the first starters' bar is up. A man with a photo keeps
 	// it.
-	const shootHeads = useRef((_card: GpuScene, _frame: Frame) => {});
-	shootHeads.current = (card, frame) => {
+	const shootHeads = useRef(
+		(_card: GpuScene, _frame: Frame, _now: number) => {},
+	);
+	// (A side's being taken: over black, then over white the frame after,
+	// each read back once the card is through with it - never waited for
+	// there and then, the page's thread stood still till the card had drawn
+	// all it was sent.)
+	const headsTaking = useRef<
+		| {
+				plan: NonNullable<typeof headsPlan.current>;
+				gl: WebGL2RenderingContext;
+				card: GpuScene;
+				side: Side;
+				pids: number[];
+				frame: Frame;
+				target: Target;
+				rows: { y0: number; y1: number };
+				// (Over black and over white: how many drawn, each on its
+				// way back, each back.)
+				taken: number;
+				soon: (BandSoon | undefined)[];
+				bands: (Band | undefined)[];
+				from: number;
+		  }
+		| undefined
+	>(undefined);
+	const takingDrop = () => {
+		const tk = headsTaking.current;
+		if (!tk) {
+			return;
+		}
+		headsTaking.current = undefined;
+		for (const b of tk.soon) {
+			if (b) {
+				bandDrop(tk.gl, b);
+			}
+		}
+		targetDrop(tk.gl, tk.target);
+		tk.card.readyShot = undefined;
+	};
+	shootHeads.current = (card, frame, now) => {
 		const plan = headsPlan.current;
+		const tk = headsTaking.current;
+		if (tk) {
+			if (tk.plan !== plan || tk.card !== card) {
+				takingDrop();
+				return;
+			}
+			takeHeads(tk, now);
+			return;
+		}
 		if (!plan || leadInAt.current > HEADS_UNTIL) {
 			return;
 		}
 		const side = !plan.done[0] ? 0 : !plan.done[1] ? 1 : undefined;
-		const now = performance.now();
 		if (side === undefined || now - plan.at < 250) {
 			return;
 		}
@@ -1756,49 +1825,95 @@ const Court3D = ({
 		if (!target) {
 			return;
 		}
-		try {
+		const cam = headshotCamera(SHOT_W, SHOT_H);
+		headsTaking.current = {
+			plan,
+			gl,
+			card,
+			side,
+			pids,
+			frame,
+			target,
+			rows: bandRows(cam, target),
+			taken: 0,
+			soon: [],
+			bands: [],
+			from: now,
+		};
+		takeHeads(headsTaking.current, now);
+	};
+	// (One step of a side's headshots a frame: see headsTaking.)
+	const takeHeads = (
+		tk: NonNullable<typeof headsTaking.current>,
+		now: number,
+	) => {
+		const { gl, card, target, rows, pids, plan } = tk;
+		if (tk.taken < 2) {
 			const cam = headshotCamera(SHOT_W, SHOT_H);
-			const rows = bandRows(cam, target);
-			const shot = (white: boolean) => {
+			try {
 				card.target = target.fb;
 				gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
 				const drawn = prepGpu(
 					card,
-					headshotFrame(frame, pids, side, cam, white),
+					headshotFrame(tk.frame, pids, tk.side, cam, tk.taken === 1),
 					SHOT_W,
 					SHOT_H,
 				)();
-				return drawn ? readBand(gl, target, rows) : undefined;
-			};
-			const black = shot(false);
-			const white = black ? shot(true) : undefined;
-			if (black && white) {
-				// (Each man cut out and his picture made a frame apart, after:
-				// the page's thread not held up all at once.)
-				pids.forEach((pid, i) => {
-					setTimeout(
-						() => {
-							const cv = cutHead(black, white, cam, i, pids.length);
-							cv?.toBlob((blob) => {
-								if (!blob || headsPlan.current !== plan) {
-									return;
-								}
-								const url = URL.createObjectURL(blob);
-								plan.urls.push(url);
-								setHeadshots((was) => ({ ...was, [pid]: url }));
-							});
-						},
-						20 * (i + 1),
-					);
-				});
+				const soon = drawn ? readBandSoon(gl, target, rows) : undefined;
+				if (soon) {
+					tk.soon[tk.taken] = soon;
+					tk.taken += 1;
+				} else {
+					takingDrop();
+				}
+			} catch (error) {
+				logLine(`lead-in headshots failed: ${String(error)}`);
+				takingDrop();
+			} finally {
+				card.target = undefined;
+				gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 			}
-		} catch (error) {
-			logLine(`lead-in headshots failed: ${String(error)}`);
-		} finally {
-			card.target = undefined;
-			gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-			targetDrop(gl, target);
+			return;
 		}
+		for (const k of [0, 1]) {
+			const soon = tk.soon[k];
+			if (soon && !tk.bands[k]) {
+				const band = bandIfDone(gl, soon);
+				if (band) {
+					tk.bands[k] = band;
+					tk.soon[k] = undefined;
+				}
+			}
+		}
+		const [black, white] = tk.bands;
+		if (!black || !white) {
+			// (Never back: none taken - the bars' own pictures instead.)
+			if (now - tk.from > HEADS_BACK_MS) {
+				logLine("lead-in headshots never came back off the card");
+				takingDrop();
+			}
+			return;
+		}
+		takingDrop();
+		const cam = headshotCamera(SHOT_W, SHOT_H);
+		// (Each man cut out and his picture made a frame apart, after: the
+		// page's thread not held up all at once.)
+		pids.forEach((pid, i) => {
+			setTimeout(
+				() => {
+					const cv = cutHead(black, white, cam, i, pids.length);
+					cv?.toBlob((blob) => {
+						if (!blob || headsPlan.current !== plan) {
+							return;
+						}
+						const url = URL.createObjectURL(blob);
+						plan.urls.push(url);
+						setHeadshots((was) => ({ ...was, [pid]: url }));
+					});
+				},
+				20 * (i + 1),
+			);
+		});
 	};
 
 	// (A long render of its own told in the log: how many of the men's
@@ -2776,6 +2891,22 @@ const Court3D = ({
 		let warming:
 			| { from?: number; first?: number; at?: number; onTime: number }
 			| undefined = gpu ? { onTime: 0 } : undefined;
+		// (The lead-in's open still moving over them - see tick.)
+		const openMoving = () =>
+			showOnRef.current && leadInOpen.current && leadInAt.current < OPEN_STILL;
+		// (The men made ahead in the page's spare moments, just after each
+		// of its frames: a sliver of each while the open moves, more under
+		// black with nothing moving.)
+		const menIdle = () =>
+			new Promise<() => number>((done) => {
+				requestAnimationFrame(() => {
+					setTimeout(() => {
+						const from = performance.now();
+						const ms = openMoving() ? MEN_SLICE_OPEN_MS : MEN_SLICE_MS;
+						done(() => ms - (performance.now() - from));
+					}, 0);
+				});
+			});
 		// (Its picture up out of black, told the page: see onShown.)
 		let saidShown = false;
 		const meter = meterHere() ? makeMeter() : undefined;
@@ -3045,6 +3176,23 @@ const Court3D = ({
 			if (s.lost && p.along && !lostSaid.current) {
 				lostSaid.current = true;
 				p.onLost?.();
+			}
+			// The card's first frames (under black - see warming) not begun
+			// while the lead-in's open is still moving over them: each of
+			// them a freeze of the page's thread, the open's with it (seconds
+			// of them on a phone, the balls stopping and jumping). Begun once
+			// its logos are up and still (see OPEN_STILL), the open held
+			// there till the picture is up. And never before the men are made
+			// ahead, a little at a time meanwhile (see gpu/men.ts menAhead):
+			// all at once in the first frame, a second of a phone's thread.
+			if (
+				gpu &&
+				warming &&
+				(!p.authored || onCard(p.authored)) &&
+				(openMoving() || !menMadeAhead())
+			) {
+				void menAhead(menIdle);
+				return;
 			}
 			if (!draw) {
 				return;
@@ -3550,7 +3698,7 @@ const Court3D = ({
 				// The lead-in's headshots of the starters, off the 3D men -
 				// under the open, never seen (see leadInHeads.ts).
 				if (card && drawnOn && !failed) {
-					shootHeads.current(card, frame);
+					shootHeads.current(card, frame, performance.now());
 					if (fineAfterShow.current && !staging) {
 						fineAfterShow.current = false;
 						const [sheets, hair, close] = fineLetGo(card);

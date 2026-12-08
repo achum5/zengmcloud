@@ -16,6 +16,36 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1234,
+		date: "2026-12-08",
+		text: "College Dashboard now runs on the pro dashboard's own code with your school in it. It looks the same, and it no longer works out the whole projected bracket every time it opens.",
+	},
+	{
+		n: 1233,
+		date: "2026-12-08",
+		text: "College tournaments (the NCAA, the NIT, conference tournaments and early-season events) now move from round to round with the same code as the pro playoffs. What you'll see: after the first round, the better seed is listed first in each game on the bracket pages, as in the pro playoffs. The Full Bracket still lays each game out the way a printed bracket does.",
+	},
+	{
+		n: 1232,
+		date: "2026-12-08",
+		text: "College: watching or simming one college game now plays just that game, as it does for a pro game. The rest of that night's games stay on the schedule and play with the day, so the college Daily Schedule's Today stays on the day the top bar shows and Yesterday is the day before.",
+	},
+	{
+		n: 1231,
+		date: "2026-12-08",
+		text: "College games now get their schools ready the same way the pros' games get teams ready. If you coach a school, its Roster page has Play Through Injuries like a pro team's (Regular Season and Postseason) and its games follow it. Computer schools play through minor injuries in the conference tournaments, the NCAA and the NIT, as CPU teams do in the playoffs. A school with more than 15 players lets the least valuable go before its next game, and one with fewer than 13 adds walk-ons.",
+	},
+	{
+		n: 1230,
+		date: "2026-12-08",
+		text: "3D games: the opening of the pregame show plays smoothly on phones. The arena now gets ready behind it once both teams' logos are up, instead of freezing the balls as they fly in, and the starters' pictures no longer cause a hitch partway through the show.",
+	},
+	{
+		n: 1229,
+		date: "2026-12-08",
+		text: "College in shared leagues: when someone else is in charge of simming, you can still watch or sim tonight's game of the school you coach or follow from the college Daily Schedule, the same way you can your own team's game in the pros. Just that game is played; the rest of its night goes with the day.",
+	},
+	{
 		n: 1228,
 		date: "2026-12-08",
 		text: "College and the pros now share one offseason. The college season ends with the pro regular season, and while only the pros are playing the college side's top bar says \"Waiting on NBA Finals\". Stay or Leave opens when the Finals end, alongside the draft lottery: every returning player decides then whether he comes back, enters the transfer portal or goes pro, and when you offer NIL to a player going pro he answers right away, like a re-sign. Testing the waters and the combine are gone. Going on to the draft opens the transfer portal, which runs through free agency, and Stay or Leave is only in the menu while it's open.",

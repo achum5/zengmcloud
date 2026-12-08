@@ -6,6 +6,7 @@ import type {
 } from "../../../common/types.ts";
 import { helpers } from "../../../common/helpers.ts";
 import { chunk } from "../../../common/utils.ts";
+import getWinner from "../../../common/getWinner.ts";
 
 // Rules for how teams move through the playoff bracket. These are shared by the real playoffs and by anything that simulates them, so they don't need any game state beyond what is passed in.
 
@@ -13,6 +14,98 @@ import { chunk } from "../../../common/utils.ts";
 export { betterSeedHome } from "../../../common/sportsbookOdds.ts";
 
 type PlayInGame = PlayInTournament[number];
+
+type Matchup = PlayoffSeries["series"][number][number];
+
+// A series still being played: two teams, neither with enough wins yet
+export const seriesIsNotOver = (
+	home: PlayoffSeriesTeam,
+	away: PlayoffSeriesTeam | undefined,
+	numGamesToWin: number,
+): away is PlayoffSeriesTeam =>
+	!!(away && home.won < numGamesToWin && away.won < numGamesToWin);
+
+// Only for a series that is over: the team with enough wins, or the only team in it (a bye)
+export const seriesWinner = <T extends PlayoffSeriesTeam>(
+	{ home, away }: { home: T; away?: T },
+	numGamesToWin: number,
+) => (home.won >= numGamesToWin || !away ? home : away);
+
+// A game's result in its series: a win for the team that won it, both teams' points, and the game's ID. `teams` are the game's, in either order, since "home" in a series means home court advantage in the series, not in this game.
+export const addGameToSeries = (
+	series: Pick<Matchup, "home" | "away" | "gids">,
+	{
+		gid,
+		teams,
+	}: {
+		gid: number;
+		teams: readonly [
+			{ tid: number; pts: number; sPts?: number },
+			{ tid: number; pts: number; sPts?: number },
+		];
+	},
+) => {
+	const { away, home } = series;
+	if (!away) {
+		return;
+	}
+
+	// Did teams[0] (0) or teams[1] (1) win this game?
+	const winner = getWinner([teams[0], teams[1]]);
+
+	if (home.pts === undefined) {
+		home.pts = 0;
+	}
+	if (away.pts === undefined) {
+		away.pts = 0;
+	}
+
+	const shootout = teams[0].sPts !== undefined;
+	if (shootout) {
+		if (home.sPts === undefined) {
+			home.sPts = 0;
+		}
+		if (away.sPts === undefined) {
+			away.sPts = 0;
+		}
+	}
+
+	if (home.tid === teams[0].tid) {
+		home.pts += teams[0].pts;
+		away.pts += teams[1].pts;
+		if (shootout) {
+			home.sPts! += teams[0].sPts!;
+			away.sPts! += teams[1].sPts!;
+		}
+
+		if (winner === 0) {
+			home.won += 1;
+		} else {
+			away.won += 1;
+		}
+	} else if (away.tid === teams[0].tid) {
+		away.pts += teams[0].pts;
+		home.pts += teams[1].pts;
+		if (shootout) {
+			away.sPts! += teams[0].sPts!;
+			home.sPts! += teams[1].sPts!;
+		}
+
+		if (winner === 0) {
+			away.won += 1;
+		} else {
+			home.won += 1;
+		}
+	}
+
+	if (series.gids === undefined) {
+		series.gids = [];
+	}
+	// (A game ID can be there already, for a league that keeps each game's ID on its matchup from when it is scheduled.)
+	if (!series.gids.includes(gid)) {
+		series.gids.push(gid);
+	}
+};
 
 // Only for a play-in game that has been played, since each is a single game
 export const getPlayInWinnerLoser = ({ home, away }: PlayInGame) => {
@@ -132,4 +225,22 @@ export const getNextRoundMatchups = async <T extends PlayoffSeriesTeam>({
 	}
 
 	return matchups;
+};
+
+// The next round's matchups into the bracket (round rnd + 1), every team starting it with no wins or points
+export const setNextRound = (
+	series: PlayoffSeries["series"],
+	rnd: number,
+	matchups: { home: PlayoffSeriesTeam; away?: PlayoffSeriesTeam }[],
+) => {
+	for (const [i, matchup] of matchups.entries()) {
+		for (const t of [matchup.home, matchup.away]) {
+			if (t) {
+				t.pts = undefined;
+				t.sPts = undefined;
+				t.won = 0;
+			}
+		}
+		series[rnd + 1]![i] = matchup;
+	}
 };

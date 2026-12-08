@@ -19,8 +19,21 @@ import {
 	frontOfficeFill,
 } from "../realisticFrontOffice/cuts.ts";
 import { userControlsTeam } from "../../util/userControlsTeam.ts";
+import { isSchoolTid } from "../../../common/college.ts";
+import { coachesSchool } from "../collegeLevel/coached.ts";
+import {
+	SCHOOL_MAX_ROSTER_SIZE,
+	SCHOOL_MIN_ROSTER_SIZE,
+	addSchoolWalkOn,
+	releaseFromSchool,
+} from "../collegeLevel/rosterLimits.ts";
 
-export const dropPlayers = async (players: Player[], numToDrop: number) => {
+export const dropPlayers = async (
+	players: Player[],
+	numToDrop: number,
+	// How a player is let go (a school's: collegeLevel/rosterLimits.ts).
+	release?: (p: Player) => Promise<void>,
+) => {
 	// Automatically drop lowest value players until we reach g.get("maxRosterSize")
 
 	// Only drop player from a position there is an excess of (no dropping your only kicker)
@@ -124,14 +137,18 @@ export const dropPlayers = async (players: Player[], numToDrop: number) => {
 		// release button (api/index.ts) asked helpers.justDrafted and paid
 		// nothing for the same cut. One rule, two answers, and the AI had the
 		// expensive one.
-		await player.release(
-			p,
-			helpers.justDrafted(
-				{ draft: p.draft, contract: getContractSummaryOrThrow(p) },
-				g.get("phase"),
-				g.get("season"),
-			),
-		);
+		if (release) {
+			await release(p);
+		} else {
+			await player.release(
+				p,
+				helpers.justDrafted(
+					{ draft: p.draft, contract: getContractSummaryOrThrow(p) },
+					g.get("phase"),
+					g.get("season"),
+				),
+			);
+		}
 		releasedPIDs.push(p.pid);
 
 		if (releasedPIDs.length >= numToDrop) {
@@ -166,8 +183,13 @@ const fillTo = (userTeamAndActive: boolean) =>
 			)
 		: g.get("minRosterSize");
 
+// At the college level (collegeLevel), the same check runs on the schools
+// playing a college day's games (`schoolTids`), as BBGM runs it on the teams
+// before a pro day's: "user" for the schools someone coaches, "other" for the
+// rest. Only the league differs (collegeLevel/rosterLimits.ts).
 const checkRosterSizes = async (
 	userOrOther: "user" | "other",
+	schoolTids?: readonly number[],
 ): Promise<string | undefined> => {
 	const minFreeAgents: Player[] = [];
 	let userTeamSizeError: string | undefined;
@@ -178,7 +200,19 @@ const checkRosterSizes = async (
 		const players = await idb.cache.players.indexGetAll("playersByTid", tid);
 		let numPlayersOnRoster = players.length;
 
-		if (numPlayersOnRoster > g.get("maxRosterSize")) {
+		if (isSchoolTid(tid)) {
+			if (numPlayersOnRoster > SCHOOL_MAX_ROSTER_SIZE) {
+				await dropPlayers(
+					players,
+					numPlayersOnRoster - SCHOOL_MAX_ROSTER_SIZE,
+					releaseFromSchool,
+				);
+			}
+			while (numPlayersOnRoster < SCHOOL_MIN_ROSTER_SIZE) {
+				await addSchoolWalkOn(tid);
+				numPlayersOnRoster += 1;
+			}
+		} else if (numPlayersOnRoster > g.get("maxRosterSize")) {
 			if (userTeamAndActive) {
 				if (g.get("userTids").length <= 1) {
 					userTeamSizeError = "Your team has ";
@@ -281,6 +315,21 @@ const checkRosterSizes = async (
 			await rosterAutoSort(tid);
 		}
 	};
+
+	if (schoolTids) {
+		for (const tid of schoolTids) {
+			const userTeamAndActive = coachesSchool(
+				await idb.cache.teams.get(tid),
+			);
+			if (
+				(userTeamAndActive && userOrOther === "user") ||
+				(!userTeamAndActive && userOrOther === "other")
+			) {
+				await checkRosterSize(tid, userTeamAndActive);
+			}
+		}
+		return;
+	}
 
 	const players = await idb.cache.players.indexGetAll(
 		"playersByTid",
