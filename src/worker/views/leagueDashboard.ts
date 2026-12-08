@@ -28,6 +28,7 @@ import {
 } from "../util/schoolRoundsWon.ts";
 import { recapNights } from "../util/nightlyRecap.ts";
 import { updateHub } from "./leagueDashboardHub.ts";
+import { getSchoolCalendar } from "./schedule.ts";
 import { getMaxPlayoffSeed } from "./standings.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { bySport } from "../../common/sportFunctions.ts";
@@ -127,9 +128,6 @@ const updateTeam = async (
 			),
 			won: latestSeason?.won ?? 0,
 			lost: latestSeason?.lost ?? 0,
-			// (A school's conference record, beside its place in it.)
-			wonConf: school ? (latestSeason?.wonConf ?? 0) : 0,
-			lostConf: school ? (latestSeason?.lostConf ?? 0) : 0,
 			tied: latestSeason?.tied ?? 0,
 			otl: latestSeason?.otl ?? 0,
 			cash: latestSeason ? latestSeason.cash : 0,
@@ -553,7 +551,11 @@ const schoolPlayoffs = async (tid: number, cid: number | undefined) => {
 	const brackets = [
 		tournaments.find((row) => row.kind === "ncaa"),
 		tournaments.find((row) => row.kind === "nit"),
-		tournaments.find((row) => row.kind === "confTourney" && row.cid === cid),
+		// (Not one only projected yet: a team's box waits for its real
+		// playoffs too.)
+		tournaments.find(
+			(row) => row.kind === "confTourney" && row.cid === cid && !row.projected,
+		),
 	];
 	for (const bracket of brackets) {
 		if (!bracket) {
@@ -841,7 +843,10 @@ const updateStandings = async (
 	}
 };
 
-const updateNewsFeed = async ({ updateEvents }: ViewArgs, { school }: Dash) => {
+const updateNewsFeed = async (
+	{ updateEvents }: ViewArgs,
+	{ tid, school }: Dash,
+) => {
 	if (
 		updateEvents.has("firstRun") ||
 		updateEvents.has("playerMovement") ||
@@ -864,6 +869,7 @@ const updateNewsFeed = async ({ updateEvents }: ViewArgs, { school }: Dash) => {
 		const events = await processEvents(eventsAll, {
 			college,
 			limit: NUM_EVENTS,
+			userTid: tid,
 		});
 		if (events.length < NUM_EVENTS) {
 			const eventsAll2 = await idb.merged.events.getAll({
@@ -873,6 +879,7 @@ const updateNewsFeed = async ({ updateEvents }: ViewArgs, { school }: Dash) => {
 			const events2 = await processEvents(eventsAll2, {
 				college,
 				limit: NUM_EVENTS - events.length,
+				userTid: tid,
 			});
 			events.push(...events2);
 		}
@@ -995,7 +1002,13 @@ const load = async (args: ViewArgs, dash: Dash) => {
 	// the classic dashboard draws it).
 	const part5 = Object.assign(
 		{},
-		dash.school ? schoolHub(args) : await updateHub(args),
+		dash.school
+			? Object.assign(
+					{},
+					schoolHub(args),
+					await updateSchoolCalendar(args, dash),
+				)
+			: await updateHub(args),
 	);
 
 	return Object.assign(
@@ -1014,6 +1027,28 @@ const load = async (args: ViewArgs, dash: Dash) => {
 				: undefined,
 		},
 	);
+};
+
+// A school's month calendar, where the team's is (leagueDashboardHub.ts):
+// on a league with dates, while its level's season has games to play.
+const updateSchoolCalendar = async (
+	{ updateEvents }: ViewArgs,
+	{ tid }: Dash,
+) => {
+	if (
+		updateEvents.has("firstRun") ||
+		updateEvents.has("gameSim") ||
+		updateEvents.has("newPhase") ||
+		updateEvents.has("playerMovement") ||
+		updateEvents.has("liveGames")
+	) {
+		const gamesToPlay = (await idb.cache.collegeSchedule()).length > 0;
+		return {
+			calendar: gamesToPlay
+				? await getSchoolCalendar(g.get("season"), tid)
+				: undefined,
+		};
+	}
 };
 
 // The new interface's home's fields, which a school's dashboard doesn't

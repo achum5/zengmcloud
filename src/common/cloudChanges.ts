@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1221,
+		date: "2026-12-08",
+		text: "College Dashboard now has the Calendar the pro one has: your school's month with its results and games to come, TV logos when your league has college networks, and Full Calendar opening the school's Schedule. Its rank line reads like the pros' (no conference record after it), a projected conference tournament no longer shows as a matchup box before the real one starts, and your school's news counts extra in League Headlines like your pro team's does.",
+	},
+	{
 		n: 1220,
 		date: "2026-12-08",
 		text: "College: from the 2026-27 season the NIT is 24 teams, as the real one. The first four left out of the NCAA Tournament are the top seeds, the top 10 conferences get a bid (the ACC and SEC two), regular season champions ranked in the top 125 get in, and the rest are at-large. Seeds 1-8 wait for the winners of eight first round games, every round but the final is on campus, and the final is the Sunday of Final Four week. Seasons before 2026-27 keep the 32-team NIT.",

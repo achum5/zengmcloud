@@ -31,6 +31,7 @@ const dashboardLinks = (
 			teamFinances: helpers.leagueUrl(["team_finances"]),
 			leagueFinances: helpers.leagueUrl(["league_finances"]),
 			news: helpers.leagueUrl(["news"]),
+			schedule: helpers.leagueUrl(["schedule"]),
 		};
 	}
 	return {
@@ -45,6 +46,7 @@ const dashboardLinks = (
 		teamFinances: helpers.leagueUrl(["team_finances", collegeDash.urlPart]),
 		leagueFinances: helpers.leagueUrl(["league_finances", season, "college"]),
 		news: helpers.leagueUrl(["news", "college", season]),
+		schedule: helpers.leagueUrl(["schedule", collegeDash.urlPart]),
 	};
 };
 export type DashboardLinks = ReturnType<typeof dashboardLinks>;
@@ -92,8 +94,6 @@ const LeagueDashboard = ({
 	tied,
 	usePts,
 	won,
-	wonConf,
-	lostConf,
 }: View<"leagueDashboard">) => {
 	useTitleBar({ title: `${region} ${name} Dashboard` });
 
@@ -182,11 +182,6 @@ const LeagueDashboard = ({
 											) : (
 												"league"
 											)}
-											{/* A school's conference record, once its
-											    conference games have started. */}
-											{wonConf + lostConf > 0
-												? ` (${wonConf}-${lostConf})`
-												: null}
 										</span>
 									) : (
 										<span className="d-none d-sm-inline">{roundsWonText}</span>
@@ -341,15 +336,17 @@ const LeagueDashboard = ({
 							<h2>Calendar</h2>
 							<MonthCalendar
 								className="mb-1"
+								college={calendar.college}
 								compact
 								games={calendar.games}
 								keyDates={calendar.keyDates}
 								nightDays={calendar.nightDays}
 								season={season}
+								teams={calendar.teams}
 								tid={userTid}
 								today={calendar.today}
 							/>
-							<a href={helpers.leagueUrl(["schedule"])}>» Full Calendar</a>
+							<a href={links.schedule}>» Full Calendar</a>
 						</div>
 					) : null}
 					{social ? (

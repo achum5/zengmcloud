@@ -515,6 +515,27 @@ test("a school's Schedule: its month calendar, played and to come, on its nights
 		schools[3]!.abbrev,
 	);
 
+	// Its games' networks, as a pro team's national games show on its
+	// calendar: the league's college networks' pick, one tag a network. None
+	// without college networks.
+	assert.isUndefined(calendar.games[0]!.national);
+	g.setWithoutSavingToDB("collegeNetworks", [
+		{ network: "CBN", logo: "https://example.com/cbn.png", others: 1 },
+	] as any);
+	const withNetworks = (await getSchoolCalendar(SEASON, schoolTid(0)))!;
+	g.setWithoutSavingToDB("collegeNetworks", undefined);
+	assert.deepStrictEqual(
+		withNetworks.games.map((game) => game.national),
+		[
+			{ network: "CBN", logo: "https://example.com/cbn.png" },
+			{ network: "CBN", logo: "https://example.com/cbn.png" },
+		],
+	);
+	assert.strictEqual(
+		withNetworks.games[0]!.national,
+		withNetworks.games[1]!.national,
+	);
+
 	// Real Calendar off: games without dates, and no calendar, as a pro
 	// team's.
 	g.setWithoutSavingToDB("collegeDayMaps", {
