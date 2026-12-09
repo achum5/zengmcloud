@@ -135,6 +135,7 @@ import {
 	deepDrawable,
 	headsFineLetGo,
 	headsOnto,
+	headsCloseIn,
 	type HeadDrawn,
 	type HeadsGl,
 } from "./heads3d.ts";
@@ -1928,6 +1929,15 @@ export const prepGpu = (
 		}
 		gl.bindVertexArray(null);
 		lap("over");
+		// Heads' close-up parts come in put on the card (see heads3d.ts
+		// headsCloseIn): after all of it is drawn, one a frame - more under
+		// black, nothing seen.
+		if (sc.deep && LOOK.head3d) {
+			if (headsCloseIn(gl, sc.deep, f.warm || f.black ? PUT_UNSEEN : 1) > 0) {
+				gl.bindVertexArray(null);
+				lap("heads");
+			}
+		}
 		// A head not drawn yet made, its page copy let go of (see heads3d.ts
 		// headsAhead): one a frame, after all of it is drawn.
 		if (
@@ -1970,6 +1980,9 @@ export const prepGpu = (
 	};
 };
 const ONE_PIXEL = new Uint8Array(4);
+// (Heads' close-up parts put on the card a frame under black: see
+// headsCloseIn.)
+const PUT_UNSEEN = 6;
 // (A frame begun this long after the one before: late - see Scene.fences.)
 const LATE_AFTER_MS = 25;
 

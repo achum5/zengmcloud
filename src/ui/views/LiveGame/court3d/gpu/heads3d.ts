@@ -687,6 +687,9 @@ type Made = {
 	peak?: Lod;
 	crest?: WebGLTexture;
 	seen: number;
+	// (How big his head was drawn when last it was - the biggest first,
+	// his close-up parts come in: see headsCloseIn.)
+	r?: number;
 };
 export type HeadsGl = {
 	prog: Prog;
@@ -891,9 +894,6 @@ type Tier = {
 const ASK_EARLY = 0.75;
 // (Kept so many draws after he was last that close - ten seconds or so.)
 const CLOSE_KEPT = 600;
-// (No more of them put on the card than this many a frame, the biggest
-// heads' first: a cut to a crowd of them close not a frame held up.)
-const PUT_A_FRAME = 3;
 
 // HIS HEAD DRAWN SMALL: from his picture without its finest level, and its
 // fine without its two finest (copies of the rest of the card's own) -
@@ -1199,6 +1199,49 @@ const letGo = (gl: WebGL2RenderingContext, m: Made, t: Tier) => {
 		}
 	}
 	t.state = "off";
+};
+// HIS CLOSE-UP PARTS PUT ON THE CARD AS THEY COME IN (see Tier) - so many
+// a frame, the biggest heads' first, of those drawn in it - once all of the
+// frame is drawn (see scene.ts). Put in the middle of drawing it - three a
+// frame, each his whole picture and its fine made smaller on the card - a
+// phone's card stopped the picture it was drawing to take them, and the
+// page's own frame went 20 to 70 ms (Alex's iPhone, 2026-12-08/09: "bodies"
+// on the slow frames, six of them made smaller). Drawn the frame after, the
+// next finest till then, as before. (How many.)
+export const headsCloseIn = (
+	gl: WebGL2RenderingContext,
+	h: HeadsGl,
+	most: number,
+): number => {
+	let n = 0;
+	while (n < most) {
+		let best: [Made, HeadDeep, Tier] | undefined;
+		let bestR = -Infinity;
+		for (const [deep, m] of h.made) {
+			// (Drawn in this frame - or the one before it, a frame drawn in
+			// two: see focus.ts.)
+			if (h.frame - m.seen > 2 || (m.r ?? 0) <= bestR) {
+				continue;
+			}
+			for (const t of m.tiers) {
+				if (t.state === "in") {
+					best = [m, deep, t];
+					bestR = m.r ?? 0;
+					break;
+				}
+			}
+		}
+		if (!best) {
+			break;
+		}
+		put(gl, h, best[0], best[1], best[2]);
+		// (Never left as it was: see put.)
+		if (best[2].state === "in") {
+			best[2].state = "off";
+		}
+		n += 1;
+	}
+	return n;
 };
 // THE CLOSE-UP PARTS OF THOSE HEADS NOT CLOSE NOW LET GO OF (see Tier) - those
 // the lead-in held (see HeadsGl hold), its close-ups' and headshots'. (How
@@ -1560,26 +1603,21 @@ export const headsDeepDraw = (
 	const hairs: HairDrawn[] = [];
 	const cards: CardsDrawn[] = [];
 	// (His close-up parts, those he is close enough for, asked for - see
-	// Tier - and those come in put on the card, the biggest heads' first.)
-	const coming: [Made, HeadDrawn, Tier][] = [];
+	// Tier - and put on the card as they come in, once the frame is drawn:
+	// see headsCloseIn.)
 	for (const head of heads) {
 		const m = h.made.get(head.deep);
-		for (const t of m?.tiers ?? []) {
+		if (!m) {
+			continue;
+		}
+		m.r = head.r;
+		for (const t of m.tiers) {
 			if (head.r >= t.ask) {
 				t.near = h.frame;
 			}
 			if (h.hold || head.r >= t.ask) {
-				askFor(m!, t);
+				askFor(m, t);
 			}
-			if (t.state === "in") {
-				coming.push([m!, head, t]);
-			}
-		}
-	}
-	if (coming.length > 0) {
-		coming.sort((a, b) => b[1].r - a[1].r);
-		for (const [m, head, t] of coming.slice(0, PUT_A_FRAME)) {
-			put(gl, h, m, head.deep, t);
 		}
 	}
 	// (The mesh each is drawn with: the finest wanted on the card, or the

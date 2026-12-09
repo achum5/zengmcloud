@@ -177,7 +177,6 @@ import {
 	type Missed,
 	missedText,
 } from "./gpu/meter.ts";
-import { memTestStop, memTestTick } from "./gpu/memTest.ts";
 import { boardFetch } from "./gpu/scoreboard.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { glCounted } from "./gpu/glCount.ts";
@@ -3900,15 +3899,6 @@ const Court3D = ({
 							gap: missed ? missedText(missed) : undefined,
 						},
 					);
-					// (And the page's memory tested, once a page - see
-					// gpu/memTest.ts.)
-					if (card && gpu) {
-						memTestTick(
-							gpu.gl,
-							shownAt,
-							!staging && !still && !warm && !document.hidden,
-						);
-					}
 				}
 			};
 			if (early && ahead) {
@@ -4073,7 +4063,6 @@ const Court3D = ({
 		return () => {
 			clearTimeout(aheadNext);
 			clearTimeout(otherNext);
-			memTestStop();
 			stop();
 			releaseSprites(sprites);
 			farm?.stop();

@@ -730,10 +730,10 @@ const LONG_EVERY_MS = 100;
 const TOGETHER_MS = 4;
 const clears = { n: 0, full: 0, at: -Infinity, fullAt: -Infinity };
 // (And when each of the last few was told - for a slow frame's line, told
-// a little after it: see slowOut. The long kind's kept a minute: see
-// fullsIn, the memory test's.)
+// a little after it: see slowOut. The long kind's kept as long as the
+// log's line tells of them a second each: see clearsText.)
 const CLEARS_KEPT = 16;
-const FULLS_KEPT_MS = 60_000;
+const FULLS_KEPT_MS = 11_000;
 const clearsAt: number[] = [];
 const fullsAt: number[] = [];
 const keepAt = (list: number[], at: number) => {
@@ -781,7 +781,7 @@ const watchClears = (now: number) => {
 };
 // The browser's clear-ups through all of it from `from` to `to` (ms, the
 // page's clock) - the last minute's, at most. (Undefined: not told here.)
-export const fullsIn = (from: number, to: number): number | undefined =>
+const fullsIn = (from: number, to: number): number | undefined =>
 	gone ? fullsAt.filter((at) => at >= from && at < to).length : undefined;
 // (Into the log: since its last line - then counted from 0 again; the long
 // kind a second each, the oldest first.)

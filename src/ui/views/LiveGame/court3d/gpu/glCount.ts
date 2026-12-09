@@ -63,20 +63,21 @@ const SENDS = new Set([
 ]);
 
 // The faces a draw asks for: `mode` (TRIANGLES, TRIANGLE_STRIP, _FAN), so
-// many points, so many times over.
-const facesOf = (a: unknown[], k: string) => {
-	const count = Number(
-		k.startsWith("drawArrays") ? a[2] : k === "drawRangeElements" ? a[3] : a[1],
-	);
-	const times = k.endsWith("Instanced")
-		? Number(a[k.startsWith("drawArrays") ? 3 : 4])
-		: 1;
+// many points, so many times over - from its first five arguments, as it
+// was called with them (each draw's own: see glCounted).
+const facesOf = (
+	k: string,
+	a0: unknown,
+	a1: unknown,
+	a2: unknown,
+	a3: unknown,
+	a4: unknown,
+) => {
+	const arrays = k.startsWith("drawArrays");
+	const count = Number(arrays ? a2 : k === "drawRangeElements" ? a3 : a1);
+	const times = k.endsWith("Instanced") ? Number(arrays ? a3 : a4) : 1;
 	const each =
-		a[0] === 4
-			? Math.floor(count / 3)
-			: a[0] === 5 || a[0] === 6
-				? count - 2
-				: 0;
+		a0 === 4 ? Math.floor(count / 3) : a0 === 5 || a0 === 6 ? count - 2 : 0;
 	return Number.isFinite(each) && Number.isFinite(times)
 		? Math.max(0, each) * times
 		: 0;
@@ -214,14 +215,36 @@ const heldBy = (gl: WebGL2RenderingContext, n: GlCount) => {
 	const pic = (target: number) =>
 		keptOf(pics, bound.get(boundAt(target)), true);
 	const num = (x: unknown) => Number(x) || 0;
-	return (k: string, a: unknown[]) => {
+	// (The binds, called hundreds of times a frame: their own arguments
+	// handed on as they are, no list made of them a call - see glCounted.)
+	const bind = (k: string, a0: unknown, a1: unknown, a2: unknown) => {
 		switch (k) {
 			case "activeTexture":
-				unit = num(a[0]) - 0x84c0;
+				unit = num(a0) - 0x84c0;
 				return;
 			case "bindTexture":
-				bound.set(boundAt(num(a[0])), (a[1] as WebGLTexture | null) ?? null);
+				bound.set(boundAt(num(a0)), (a1 as WebGLTexture | null) ?? null);
 				return;
+			case "bindVertexArray":
+				vao = (a0 as WebGLVertexArrayObject | null) ?? null;
+				return;
+			case "bindBuffer":
+			case "bindBufferBase":
+			case "bindBufferRange": {
+				const target = num(a0);
+				const b = ((k === "bindBuffer" ? a1 : a2) ??
+					null) as WebGLBuffer | null;
+				if (target === 0x8893) {
+					elements.set(vao, b);
+				} else {
+					buffers.set(target, b);
+				}
+				return;
+			}
+		}
+	};
+	const hold = (k: string, a: unknown[]) => {
+		switch (k) {
 			case "texImage2D": {
 				const [target, level, fmt] = [num(a[0]), num(a[1]), num(a[2])];
 				const area = a.length >= 9 ? num(a[3]) * num(a[4]) : sizeOf(a[5]);
@@ -283,22 +306,6 @@ const heldBy = (gl: WebGL2RenderingContext, n: GlCount) => {
 				set(p, true, () => p!.sizes.clear());
 				return;
 			}
-			case "bindVertexArray":
-				vao = (a[0] as WebGLVertexArrayObject | null) ?? null;
-				return;
-			case "bindBuffer":
-			case "bindBufferBase":
-			case "bindBufferRange": {
-				const target = num(a[0]);
-				const b = ((k === "bindBuffer" ? a[1] : a[2]) ??
-					null) as WebGLBuffer | null;
-				if (target === 0x8893) {
-					elements.set(vao, b);
-				} else {
-					buffers.set(target, b);
-				}
-				return;
-			}
 			case "bufferData": {
 				const target = num(a[0]);
 				const size =
@@ -316,10 +323,17 @@ const heldBy = (gl: WebGL2RenderingContext, n: GlCount) => {
 			}
 		}
 	};
+	return { bind, hold };
 };
-const HELD = new Set([
+const BINDS = new Set([
 	"activeTexture",
 	"bindTexture",
+	"bindVertexArray",
+	"bindBuffer",
+	"bindBufferBase",
+	"bindBufferRange",
+]);
+const HELD = new Set([
 	"texImage2D",
 	"copyTexImage2D",
 	"texImage3D",
@@ -327,10 +341,6 @@ const HELD = new Set([
 	"texStorage3D",
 	"generateMipmap",
 	"deleteTexture",
-	"bindVertexArray",
-	"bindBuffer",
-	"bindBufferBase",
-	"bindBufferRange",
 	"bufferData",
 	"deleteBuffer",
 ]);
@@ -350,7 +360,7 @@ export const glCounted = (gl: WebGL2RenderingContext): GlCount => {
 		held: { pics: 0, points: 0, by: {} },
 	};
 	counts.set(gl, n);
-	const hold = heldBy(gl, n);
+	const { bind, hold } = heldBy(gl, n);
 	const own = gl as unknown as Record<string, unknown>;
 	const seen = new Set<string>();
 	for (
@@ -372,12 +382,28 @@ export const glCounted = (gl: WebGL2RenderingContext): GlCount => {
 			// (Its own, if it has one already - see cardFree.ts - else the
 			// prototype's.)
 			const f = own[k] as (...a: unknown[]) => unknown;
+			// (The calls made thousands of times a frame - draws, binds,
+			// everything not told apart - hand their own arguments on as they
+			// are: a list of them made each call, as a rest parameter has it,
+			// was some 100 KB a frame for the browser to clear up after, with
+			// the meter on - more often through all of it, the frames it
+			// told of the later. As many as they were called with: some of
+			// the card's calls do different things by how many - see
+			// texImage2D.)
+			/* eslint-disable prefer-rest-params */
 			own[k] = k.startsWith("draw")
-				? function (...a: unknown[]) {
+				? function () {
 						n.calls++;
 						n.draws++;
-						n.faces += facesOf(a, k);
-						return f.apply(gl, a);
+						n.faces += facesOf(
+							k,
+							arguments[0],
+							arguments[1],
+							arguments[2],
+							arguments[3],
+							arguments[4],
+						);
+						return f.apply(gl, arguments as unknown as unknown[]);
 					}
 				: SENDS.has(k)
 					? function (...a: unknown[]) {
@@ -397,17 +423,24 @@ export const glCounted = (gl: WebGL2RenderingContext): GlCount => {
 									n.progs++;
 									return f.apply(gl, a);
 								}
-							: function (...a: unknown[]) {
+							: function () {
 									n.calls++;
-									return f.apply(gl, a);
+									return f.apply(gl, arguments as unknown as unknown[]);
 								};
-			if (HELD.has(k)) {
-				const counted = own[k] as (...a: unknown[]) => unknown;
+			const counted = own[k] as (...a: unknown[]) => unknown;
+			if (BINDS.has(k)) {
+				own[k] = function () {
+					bind(k, arguments[0], arguments[1], arguments[2]);
+					return counted.apply(gl, arguments as unknown as unknown[]);
+				};
+			} else if (HELD.has(k)) {
+				// (Rarely called: a list is no matter.)
 				own[k] = function (...a: unknown[]) {
 					hold(k, a);
 					return counted.apply(gl, a);
 				};
 			}
+			/* eslint-enable prefer-rest-params */
 		}
 	}
 	return n;

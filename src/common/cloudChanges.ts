@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1307,
+		date: "2026-12-09",
+		text: "Smoother 3D games on phones. Players' close-up head detail now loads one head a frame after the picture is drawn, not three at once in the middle of it, which made brief hitches when the camera cut or zoomed in. With 3D Frame Rate on, the memory test that held games near 50 fps for about half a minute is gone, and the meter itself makes less work for the phone.",
+	},
+	{
 		n: 1306,
 		date: "2026-12-09",
 		text: "The old Draft Prospect Reports are gone from every league that had them: the long scouting write-ups on prospects' and college players' pages, and the scouting report button on the draft-year Ratings row of players who've been drafted since. Season recaps, retirement pieces, draft class writeups and anything you typed yourself are kept.",
