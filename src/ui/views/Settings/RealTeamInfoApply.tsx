@@ -76,11 +76,18 @@ const RealTeamInfoApply = ({
 					}
 					setBusy(true);
 					try {
-						const { teams, replays, college } = await toWorker(
+						const result = await toWorker(
 							"main",
 							"applyRealTeamInfoNow",
 							undefined,
 						);
+						// (In a shared league the multiplayer guard can refuse it
+						// before it runs - not connected, still catching up - and
+						// says so itself.)
+						if (!result) {
+							return;
+						}
+						const { teams, replays, college } = result;
 						const parts = [
 							...(listed.teams > 0 || !college
 								? [count(teams, "team", "teams")]

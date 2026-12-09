@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1313,
+		date: "2026-12-09",
+		text: "In a shared league, Apply Team Info in League Settings works from any device, not just the one in charge of simming. Everyone gets the new names and looks, and a day simmed at the same moment keeps its results.",
+	},
+	{
 		n: 1312,
 		date: "2026-12-09",
 		text: "In 3D games everybody is in his lane space at a free throw before the official hands the shooter the ball. Players no longer walk the last few feet along the lane while he's bouncing it, which happened most after and-ones.",

@@ -100,10 +100,15 @@ export const MAIN_SIM_AUTHORITY_LOCKED = new Set([
 	"clearInjuries",
 	"updateAwards",
 	"updateCollegeAwards",
-	// (Every team's name, logo, jerseys and court put on as Real Team Info
-	// has them - see realTeamInfoNow.ts - and, with the college level, its
-	// School Info on the schools - collegeLevel/schoolInfo.ts.)
-	"applyRealTeamInfoNow",
+	// (League Settings' Apply Team Info - realTeamInfoNow.ts, and with the
+	// college level School Info, collegeLevel/schoolInfo.ts - is NOT here
+	// (Alex 12-09: any device may apply it). It derives nothing from the
+	// day: names, logos, colors and looks rewritten as the file has them, the
+	// same answer whenever it runs. As an ordinary edit it goes up as the
+	// fields it changed (fieldPaths.ts), so a day simmed meanwhile keeps its
+	// wins and stats on the same rows, and a lost race rebases it on top
+	// instead of throwing the whole press away as a stale advance. Each
+	// device refreshes its Team Info copy from its link before applying.)
 	// (Player Photos' photos and faces put on the players - see
 	// realPlayerPhotosNow.ts.)
 	"applyRealPlayerPhotosNow",

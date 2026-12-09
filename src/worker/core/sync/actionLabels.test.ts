@@ -55,6 +55,17 @@ describe("isTimelineAdvanceLabel", () => {
 	});
 });
 
+describe("League Settings' Apply Team Info", () => {
+	// "Shouldn't have to be the sim device to apply Team Info" (Alex 12-09).
+	// It derives nothing from the day - names and looks as the file has them -
+	// so it goes up as an edit: the fields it changed, rebased on top of a day
+	// simmed meanwhile, never thrown away as a stale advance.
+	test("any device may apply it, and it is not an advance", () => {
+		assert.isFalse(isSimAuthorityLockedCall("main", "applyRealTeamInfoNow"));
+		assert.isFalse(isTimelineAdvanceLabel("main.applyRealTeamInfoNow"));
+	});
+});
+
 describe("smart CPU trade market, run now", () => {
 	// It trades between CPU teams all over the league: only the device in
 	// charge of simming runs it, with the room held busy meanwhile.
@@ -66,7 +77,7 @@ describe("smart CPU trade market, run now", () => {
 
 describe("college turned on in an existing league", () => {
 	// Every school and thousands of players written at once: only the device
-	// in charge of simming does it, like Apply Team Info.
+	// in charge of simming does it.
 	test("needs authority", () => {
 		assert.isTrue(isSimAuthorityLockedCall("main", "turnOnCollegeLevel"));
 	});
