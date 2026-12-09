@@ -292,7 +292,9 @@ const pictureOf = (src: string) => {
 				return undefined;
 			}
 			ctx.drawImage(img, 0, 0, w, h);
-			return { data: ctx.getImageData(0, 0, w, h).data, w, h };
+			const data = ctx.getImageData(0, 0, w, h).data;
+			letGoOfCanvas(c);
+			return { data, w, h };
 		}).catch(() => undefined);
 		pictures.set(src, p);
 	}
@@ -384,10 +386,41 @@ export const backdropColor = async (
 
 // ---- the logo
 
+// A canvas's pixels let go of now, not whenever it is collected: on a
+// phone, as long as that can be, each is the page's memory all the while.
+const letGoOfCanvas = (c: HTMLCanvasElement) => {
+	c.width = 0;
+	c.height = 0;
+};
+
+// The logo as drawn to look at and to draw its keyline round: at most 512
+// across.
+const PICTURE_MOST = 512;
+const pictureOfLogo = (
+	img: HTMLImageElement,
+): HTMLCanvasElement | undefined => {
+	const nw = img.naturalWidth;
+	const nh = img.naturalHeight;
+	if (!nw || !nh) {
+		return undefined;
+	}
+	const scale = Math.min(1, PICTURE_MOST / Math.max(nw, nh));
+	const picture = document.createElement("canvas");
+	picture.width = Math.max(1, Math.round(nw * scale));
+	picture.height = Math.max(1, Math.round(nh * scale));
+	const pctx = picture.getContext("2d");
+	if (!pctx) {
+		return undefined;
+	}
+	pctx.drawImage(img, 0, 0, picture.width, picture.height);
+	return picture;
+};
+
 type Look = {
-	// The logo as drawn (at most 512 across), to draw its keyline round.
-	picture: HTMLCanvasElement;
-	// Its ink's bounds in that, and the room round them.
+	// Its ink's bounds in its picture (see pictureOfLogo), and the room round
+	// them. (The picture itself not kept: drawn again for the few that get a
+	// keyline - each was a megabyte kept for good, every school on every
+	// Daily Schedule looked at, and an iPhone's page ran out of memory.)
 	box: { x: number; y: number; w: number; h: number };
 	// Brightness of its outer edge's pixels, and of all of it.
 	edge: Float32Array;
@@ -463,25 +496,22 @@ export const needsKeyline = (
 export const keylineColor = (bg: readonly number[]) =>
 	contrast(1, luminance(bg)) >= 2.2 ? "#ffffff" : "#111111";
 
+// (The last few looked at kept: each logo's answer on each color is kept
+// anyway - see `done` - so one is looked at again only on a new color.)
+const LOOKS_KEPT = 64;
 const looks = new Map<string, Promise<Look | undefined>>();
 const lookOf = (url: string) => {
 	let p = looks.get(url);
+	if (p) {
+		looks.delete(url);
+		looks.set(url, p);
+	}
 	if (!p) {
 		p = withReadableImage(url, (img): Look | undefined => {
-			const nw = img.naturalWidth;
-			const nh = img.naturalHeight;
-			if (!nw || !nh) {
+			const picture = pictureOfLogo(img);
+			if (!picture) {
 				return undefined;
 			}
-			const scale = Math.min(1, 512 / Math.max(nw, nh));
-			const picture = document.createElement("canvas");
-			picture.width = Math.max(1, Math.round(nw * scale));
-			picture.height = Math.max(1, Math.round(nh * scale));
-			const pctx = picture.getContext("2d");
-			if (!pctx) {
-				return undefined;
-			}
-			pctx.drawImage(img, 0, 0, picture.width, picture.height);
 			// (Looked at small: 160 across.)
 			const s = Math.min(1, 160 / Math.max(picture.width, picture.height));
 			const w = Math.max(1, Math.round(picture.width * s));
@@ -491,10 +521,13 @@ const lookOf = (url: string) => {
 			small.height = h;
 			const sctx = small.getContext("2d", { willReadFrequently: true });
 			if (!sctx) {
+				letGoOfCanvas(picture);
 				return undefined;
 			}
 			sctx.drawImage(picture, 0, 0, w, h);
 			const data = sctx.getImageData(0, 0, w, h).data;
+			letGoOfCanvas(picture);
+			letGoOfCanvas(small);
 			let x0 = w;
 			let y0 = h;
 			let x1 = -1;
@@ -514,7 +547,6 @@ const lookOf = (url: string) => {
 			}
 			const { edge, body } = lookAt(data, w, h);
 			return {
-				picture,
 				box: {
 					x: x0 / s,
 					y: y0 / s,
@@ -526,6 +558,9 @@ const lookOf = (url: string) => {
 			};
 		}).catch(() => undefined);
 		looks.set(url, p);
+		while (looks.size > LOOKS_KEPT) {
+			looks.delete(looks.keys().next().value!);
+		}
 	}
 	return p;
 };
@@ -534,10 +569,27 @@ const lookOf = (url: string) => {
 const KEYLINE = 0.03;
 
 const keylined = async (
+	url: string,
 	look: Look,
 	color: string,
 ): Promise<string | undefined> => {
-	const { picture, box } = look;
+	// (Its picture drawn again, as it was looked at.)
+	const picture = await withReadableImage(url, pictureOfLogo);
+	if (!picture) {
+		return undefined;
+	}
+	try {
+		return await keylinedFrom(picture, look, color);
+	} finally {
+		letGoOfCanvas(picture);
+	}
+};
+const keylinedFrom = async (
+	picture: HTMLCanvasElement,
+	look: Look,
+	color: string,
+): Promise<string | undefined> => {
+	const { box } = look;
 	const r = Math.max(1, Math.round(KEYLINE * Math.max(box.w, box.h)));
 	// (Room for it, only where the picture hasn't room round its ink.)
 	const padL = Math.max(0, Math.ceil(r + 1 - box.x));
@@ -555,6 +607,8 @@ const keylined = async (
 	out.height = h;
 	const octx = out.getContext("2d");
 	if (!lctx || !octx) {
+		letGoOfCanvas(line);
+		letGoOfCanvas(out);
 		return undefined;
 	}
 	// (Its shape grown by r all round - drawn at each step round a circle,
@@ -575,9 +629,11 @@ const keylined = async (
 	lctx.fillRect(0, 0, w, h);
 	octx.drawImage(line, 0, 0);
 	octx.drawImage(picture, padL, padT);
+	letGoOfCanvas(line);
 	const blob = await new Promise<Blob | null>((resolve) => {
 		out.toBlob(resolve, "image/png");
 	});
+	letGoOfCanvas(out);
 	return blob ? URL.createObjectURL(blob) : undefined;
 };
 
@@ -625,7 +681,7 @@ export const logoOnColor = (
 			const lineKey = `${url}\n=${line}`;
 			let made = done.get(lineKey);
 			if (made === undefined) {
-				made = (await keylined(look, line)) ?? url;
+				made = (await keylined(url, look, line)) ?? url;
 				done.set(lineKey, made);
 			}
 			return made;

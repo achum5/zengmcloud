@@ -67,21 +67,41 @@ export const sentToCard = (c: HTMLCanvasElement) => {
 // picture of it still held somewhere, the card's with it: 33 MB on the card
 // never drawn from, and a phone's page over the browser's line for
 // clearing up through all of its memory every time (Alex's iPhone log).
-const onCards = new WeakMap<HTMLCanvasElement, (() => void)[]>();
+//
+// Kept per card, and the cards only weakly: kept by the picture till
+// 2026-12-09, a picture the page keeps for good (the rim's glint) held every
+// closed card with it - its canvas, the crowd's 12 MB picture, all kept for
+// it - one more for each game on the page (Alex's iPhone, a crash loading
+// the next game).
+const onCards = new WeakMap<
+	WebGL2RenderingContext,
+	WeakMap<HTMLCanvasElement, () => void>
+>();
+let cards: WeakRef<WebGL2RenderingContext>[] = [];
 // (A card's copy of it, and how that card lets go of it.)
-export const onCard = (c: HTMLCanvasElement, drop: () => void) => {
-	const drops = onCards.get(c);
-	if (drops) {
-		drops.push(drop);
-	} else {
-		onCards.set(c, [drop]);
+export const onCard = (
+	gl: WebGL2RenderingContext,
+	c: HTMLCanvasElement,
+	drop: () => void,
+) => {
+	let drops = onCards.get(gl);
+	if (!drops) {
+		drops = new WeakMap();
+		onCards.set(gl, drops);
+		cards = cards.filter((card) => card.deref());
+		cards.push(new WeakRef(gl));
 	}
+	drops.set(c, drop);
 };
 export const letGoOfCards = (c: HTMLCanvasElement) => {
-	const drops = onCards.get(c);
-	onCards.delete(c);
-	for (const drop of drops ?? []) {
-		drop();
+	for (const card of cards) {
+		const gl = card.deref();
+		const drops = gl && onCards.get(gl);
+		const drop = drops?.get(c);
+		if (drop) {
+			drops!.delete(c);
+			drop();
+		}
 	}
 };
 // Its size as it was painted, let go of or not.

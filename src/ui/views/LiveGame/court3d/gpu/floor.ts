@@ -204,7 +204,7 @@ const picOf = (
 		fl.pics.set(img, t);
 		// (Let go of here too once the page is done with it - see letGo.ts.)
 		const made = t;
-		onCard(img, () => {
+		onCard(gl, img, () => {
 			if (fl.pics.get(img) === made) {
 				fl.pics.delete(img);
 				gl.deleteTexture(made);

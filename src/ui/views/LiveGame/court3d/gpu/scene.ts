@@ -20,7 +20,7 @@ import {
 	bowlMatrix,
 	floorCorner,
 } from "../bowlData.ts";
-import { bowlComing, paintBowlOn } from "../bowlGl.ts";
+import { bowlComing, bowlOffCard, paintBowlOn } from "../bowlGl.ts";
 import { drawHeadAt, headKey, headOf, type Look } from "../figure.ts";
 import { boardAlt, boardPicture } from "../jumbotron.ts";
 import { floorRing, floorShade } from "../floorAround.ts";
@@ -463,6 +463,8 @@ type Scene = {
 	// them to wait for that too, if not for long: see Court3D.tsx warming.)
 	coming: string | undefined;
 	lost: boolean;
+	// (Its canvas's listener taken off: see dropGpu.)
+	unlisten: () => void;
 	// FOR THE LOG (see gpu/meter.ts lateText): each frame's end marked on
 	// the card, and a frame begun late asked whether the card was through
 	// the one before yet - and how long the asking took, the card's own
@@ -612,10 +614,14 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		fencedAt: -Infinity,
 		boardSent: 0,
 		clocksSent: 0,
+		unlisten: () => {
+			canvas.removeEventListener("webglcontextlost", onLost);
+		},
 	};
-	canvas.addEventListener("webglcontextlost", () => {
+	const onLost = () => {
 		sc.lost = true;
-	});
+	};
+	canvas.addEventListener("webglcontextlost", onLost);
 	return sc;
 };
 
@@ -625,7 +631,18 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 // game's worth of it on into the next game watched - losing the context
 // alone frees none of it in Safari (see cardFree.ts). How many things on it
 // were let go of.
-export const dropGpu = (sc: GpuScene): number => freeCard(sc.gl);
+//
+// And the canvas's listener taken off first: it held the whole scene - every
+// man's face and head, the lettering, the court's pictures, through them the
+// page's own lists of the game - and a canvas outlives its page as long as
+// the browser keeps it (Chromium kept a closed game's for good, 47 MB of
+// the page's memory and 50 MB of pictures with it, into the next game).
+// The canvas let go of whenever, the game goes with the page.
+export const dropGpu = (sc: GpuScene): number => {
+	sc.unlisten();
+	bowlOffCard(sc.gl);
+	return freeCard(sc.gl);
+};
 
 // What was kept whole only for men seen close - their lettering, their
 // hair at its finest - let go of all at once (see men.ts menFineLetGo):

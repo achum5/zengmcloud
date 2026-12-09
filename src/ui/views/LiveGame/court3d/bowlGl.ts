@@ -2050,6 +2050,11 @@ const onCards = new WeakMap<WebGL2RenderingContext, Card | null>();
 // for them under black: see Court3D.tsx warming).
 export const bowlComing = (gl: WebGL2RenderingContext): boolean =>
 	!!onCards.get(gl)?.coming;
+// The bowl let go of with its card (its fans' picture is 12 MB: a closed
+// card's canvas can be kept a while by what still points at it).
+export const bowlOffCard = (gl: WebGL2RenderingContext) => {
+	onCards.delete(gl);
+};
 export const paintBowlOn = (
 	gl: WebGL2RenderingContext,
 	cam: Camera,

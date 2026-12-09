@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1310,
+		date: "2026-12-09",
+		text: "Fixed a crash loading a 3D game on phones after watching another game or browsing lots of college schedules. A closed 3D game is now let go of completely instead of staying in memory, and team logos are no longer kept as large pictures after their outline check, so the next game starts with about the memory of a fresh page.",
+	},
+	{
 		n: 1309,
 		date: "2026-12-09",
 		text: "Intrasquad scrimmages are now played in your team's practice gym instead of your arena: your court on the gym floor, your name, logo and title banners on its walls, the two squads' benches and a scorer's table along the far side, and the score up on the gym's scoreboard. No crowd, no pregame show and no crowd noise or music, just the game.",
