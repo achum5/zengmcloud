@@ -31,6 +31,7 @@ import type { Finish } from "../../../../common/liveGameWording.basketball.ts";
 import type { BallSeg, Fx } from "./director.ts";
 import {
 	type FoundShot,
+	lingerCost,
 	missStyleOf,
 	type MissStyle,
 	playShot,
@@ -389,7 +390,7 @@ export const pickBoard = (ask: BoardAsk): BoardPick | undefined => {
 		}
 		const line = A + lineOf(play);
 		score += Math.abs(line - ask.line) / 400;
-		score += Math.max(0, play.decided - 1600) / 2000;
+		score += Math.max(0, play.decided - 1600) / 2000 + lingerCost(play);
 		// (As near the director's spot as can be: he is eased back onto it
 		// from there with the ball.)
 		score += Math.hypot(spot.x - ask.was.x, spot.y - ask.was.y) / 15;
@@ -499,7 +500,7 @@ const tipFor = (
 			}
 			const line = A + lineOf(play);
 			score += Math.abs(line - ask.line) / 400;
-			score += Math.max(0, play.decided - 1600) / 2000;
+			score += Math.max(0, play.decided - 1600) / 2000 + lingerCost(play);
 			score += Math.hypot(spot.x - ask.was.x, spot.y - ask.was.y) / 15;
 			if (!best || score < best.score) {
 				const C = {
@@ -656,6 +657,7 @@ export const boardOnBall = (
 			t0: pick.A,
 			t1: pick.A + (n - 1) * SAMPLE_MS,
 			pts: f.play.pts,
+			rolls: f.play.rolls,
 			v0: f.v,
 			roll0: (spinPerS * f.handoff) / 1000,
 			spin: spinPerS,

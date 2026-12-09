@@ -262,7 +262,7 @@ class Part {
 			from: { pid },
 			to: found.p,
 		});
-		const spin = -Math.PI * 2 * BACKSPIN * (Math.sign(rim.x - from.x) || 1);
+		const spin = -Math.PI * 2 * BACKSPIN;
 		const pts = found.play.pts;
 		const t1 = t0 + (pts.length / 3 - 1) * SAMPLE_MS;
 		this.ball.push({
@@ -270,9 +270,11 @@ class Part {
 			t0,
 			t1,
 			pts,
+			rolls: found.play.rolls,
 			v0: found.v,
 			roll0: (spin * found.handoff) / 1000,
 			spin,
+			way: Math.atan2(found.p.y - from.y, found.p.x - from.x),
 		});
 		const play = found.play;
 		for (const h of play.touches) {

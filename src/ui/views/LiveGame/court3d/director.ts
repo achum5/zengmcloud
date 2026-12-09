@@ -616,6 +616,9 @@ export type BallSeg = (
 			t0: number;
 			t1: number;
 			pts: number[];
+			// How far it has turned from `roll0` at each of `pts` (see
+			// physics.ts ShotPlay): else `spin` on and on.
+			rolls?: number[];
 			v0: Pt3;
 			roll0: number;
 			spin: number;
@@ -17658,6 +17661,7 @@ class Director {
 			t0,
 			t1: t0 + (found.play.pts.length / 3 - 1) * SAMPLE_MS,
 			pts: found.play.pts,
+			rolls: found.play.rolls,
 			v0: found.v,
 			roll0: (spin * found.handoff) / 1000,
 			spin,
@@ -22384,7 +22388,9 @@ class Director {
 			// slam bouncing up through his legs.
 			const away = dist(S, rim) > 0.3 ? unitVec(S, rim) : { x: dir, y: 0 };
 			const slamV = { x: away.x * 1.2, y: away.y * 1.2, z: -15 };
-			const slam = shot.dunk ? playShot(team, top, slamV) : undefined;
+			const slam = shot.dunk
+				? playShot(team, top, slamV, undefined, 0)
+				: undefined;
 			if (play) {
 				this.dropThrough(play.t0, play.found.play, settle);
 			} else if (slam?.made) {
@@ -22393,6 +22399,7 @@ class Director {
 					t0,
 					t1: t0 + (slam.pts.length / 3 - 1) * SAMPLE_MS,
 					pts: slam.pts,
+					rolls: slam.rolls,
 					v0: slamV,
 					roll0: 0,
 					spin: 0,

@@ -38,12 +38,23 @@ export const SAMPLE_MS = 10;
 const BAR = 0.026;
 const RING = RIM_R + BAR;
 const TOUCH = BALL_R + BAR;
-// How much of its speed into the rim (or the glass) it keeps coming off it,
-// and of its speed along it.
+// How much of its speed into the rim (or the glass) it keeps coming off it.
+// (Coming in slower than SETTLE, it doesn't bounce at all: it stays on the
+// iron and rolls along it - no hopping on the spot.)
 const RIM_BOUNCE = 0.55;
-const RIM_SLIDE = 0.9;
 const BOARD_BOUNCE = 0.62;
-const BOARD_SLIDE = 0.88;
+const SETTLE = 1.2;
+// The grip of the leather on the iron (and, smoother, the glass): it drags
+// at the ball's skin where it touches, slowing it there and turning its spin
+// over, as far as it can - till the ball rolls on the iron rather than
+// slides.
+const GRIP = 0.6;
+const GLASS_GRIP = 0.15;
+// A basketball is a hollow shell: its spin weighs this much of what its
+// mass at its skin would (2/3 for a thin shell).
+const SHELL = 2 / 3;
+// Turns a second of backspin off a shooter's fingers (evaluate.ts BACKSPIN).
+const SHOT_SPIN = 2;
 // The glass: its face fifteen inches behind the middle of the hoop, six feet
 // across and from nine and a half feet up to thirteen.
 const BOARD_BACK = 1.25;
@@ -55,6 +66,19 @@ const BOARD_HIGH = 13;
 const NET_DEPTH = 1.55;
 const NET_LOW_R = RIM_R * 0.6;
 const NET_DRAG = 7;
+
+// Round the rim: the ball's middle within this far of the middle of the
+// hoop (feet), from a quarter of a foot under the iron to a foot over it.
+// NBA tracking has a missed jumper there 0.18 s on average, and never 0.6 s
+// (21 SportVU games): a miss doesn't sit up there (see LINGER).
+const AROUND = 1.35;
+const LINGER = 450;
+const LINGER_MAX = 750;
+// What a miss that hangs round the rim costs it (see findShot): nothing,
+// off it soon.
+export const lingerCost = (play: ShotPlay): number =>
+	Math.max(0, play.lingers - LINGER) / 200 +
+	(play.lingers > LINGER_MAX ? 3 : 0);
 
 export type Touch = { t: number; at: Pt3; rim: boolean; hard: number };
 
@@ -80,6 +104,15 @@ const gapOf = (side: Side, q: Pt3): number => {
 export type ShotPlay = {
 	// Where it is every SAMPLE_MS from the start: x, y, z, x, y, z, ...
 	pts: number[];
+	// How far it has turned (radians, topspin positive) about the level axis
+	// square to the way it came in, at each of `pts`: its spin as the iron
+	// and the glass leave it.
+	rolls: number[];
+	// How long it stayed on the iron, rolling along it (ms).
+	onIron: number;
+	// The longest it stayed round the rim, over it or in among the iron
+	// (ms; see AROUND).
+	lingers: number;
 	made: boolean;
 	// When it is decided (ms from the start): down through the hoop, or off
 	// the rim for good.
@@ -100,6 +133,9 @@ export const playShot = (
 	p0: Pt3,
 	v0: Pt3,
 	maxMs = 2600,
+	// Its spin coming in (radians a second, topspin positive) about the
+	// level axis square to the way it goes: backspin off his fingers.
+	spin0 = -Math.PI * 2 * SHOT_SPIN,
 ): ShotPlay => {
 	const cx = rimX(side);
 	const cy = COURT_H / 2;
@@ -113,6 +149,59 @@ export const playShot = (
 	let vx = v0.x;
 	let vy = v0.y;
 	let vz = v0.z;
+	// How it spins (radians a second, about x, y and z): about the level
+	// axis square to the way it comes in, (ax, ay, 0) - and how far it has
+	// turned about that axis since (what is drawn: see `rolls`).
+	const hv = Math.sqrt(v0.x * v0.x + v0.y * v0.y);
+	const ax = hv > 1e-9 ? -v0.y / hv : 0;
+	const ay = hv > 1e-9 ? v0.x / hv : 1;
+	let wx = ax * spin0;
+	let wy = ay * spin0;
+	let wz = 0;
+	let roll = 0;
+	const rolls: number[] = [0];
+	// The ball against something at its skin, pushed off it along n (into
+	// it at vn): bounced, unless it is slow into it, and dragged along it
+	// by the grip there, its spin turned over by the drag.
+	const contact = (
+		nx: number,
+		ny: number,
+		nz: number,
+		vn: number,
+		e: number,
+		grip: number,
+	) => {
+		const jn = -vn * (1 + (-vn > SETTLE ? e : 0));
+		// Its skin where it touches, -BALL_R along n: how fast that slides.
+		const rx = -nx * BALL_R;
+		const ry = -ny * BALL_R;
+		const rz = -nz * BALL_R;
+		let ux = vx + (wy * rz - wz * ry);
+		let uy = vy + (wz * rx - wx * rz);
+		let uz = vz + (wx * ry - wy * rx);
+		const un = ux * nx + uy * ny + uz * nz;
+		ux -= un * nx;
+		uy -= un * ny;
+		uz -= un * nz;
+		const slide = Math.sqrt(ux * ux + uy * uy + uz * uz);
+		vx += jn * nx;
+		vy += jn * ny;
+		vz += jn * nz;
+		if (slide > 1e-9) {
+			// (As much as stops it sliding, or as much as the grip gives.)
+			const jt = Math.min(grip * jn, (slide * SHELL) / (1 + SHELL)) / slide;
+			const jx = -ux * jt;
+			const jy = -uy * jt;
+			const jz = -uz * jt;
+			vx += jx;
+			vy += jy;
+			vz += jz;
+			const k = 1 / (SHELL * BALL_R * BALL_R);
+			wx += (ry * jz - rz * jy) * k;
+			wy += (rz * jx - rx * jz) * k;
+			wz += (rx * jy - ry * jx) * k;
+		}
+	};
 	const pts: number[] = [x, y, z];
 	const touches: Touch[] = [];
 	let made = false;
@@ -130,6 +219,9 @@ export const playShot = (
 	let underNet = false;
 	let decided: number | undefined;
 	let lastTouch = -Infinity;
+	let onIron = 0;
+	let near = 0;
+	let lingers = 0;
 	let landed: Pt3 | undefined;
 	const steps = Math.ceil(maxMs / (STEP * 1000));
 	const every = Math.round(SAMPLE_MS / (STEP * 1000));
@@ -168,13 +260,9 @@ export const playShot = (
 			const vn = vx * nx + vy * ny + vz * nz;
 			if (vn < 0) {
 				// Off it: the speed into it turned round (and some of it lost),
-				// the speed along it kept but for a little the rim drags off it.
-				const tx = vx - vn * nx;
-				const ty = vy - vn * ny;
-				const tz = vz - vn * nz;
-				vx = tx * RIM_SLIDE - vn * RIM_BOUNCE * nx;
-				vy = ty * RIM_SLIDE - vn * RIM_BOUNCE * ny;
-				vz = tz * RIM_SLIDE - vn * RIM_BOUNCE * nz;
+				// dragged along it by the grip, its spin with it - or, slow
+				// into it, held on it rolling.
+				contact(nx, ny, nz, vn, RIM_BOUNCE, GRIP);
 				if (t - lastTouch > 30) {
 					touches.push({
 						t,
@@ -182,6 +270,9 @@ export const playShot = (
 						rim: true,
 						hard: -vn,
 					});
+				}
+				if (t - lastTouch <= 30) {
+					onIron += t - lastTouch;
 				}
 				lastTouch = t;
 			}
@@ -200,9 +291,7 @@ export const playShot = (
 		) {
 			const vn = vx * away;
 			if (vn < 0) {
-				vx = -vx * BOARD_BOUNCE;
-				vy *= BOARD_SLIDE;
-				vz *= BOARD_SLIDE;
+				contact(away, 0, 0, vn, BOARD_BOUNCE, GLASS_GRIP);
 				touches.push({
 					t,
 					at: { x: bx, y, z },
@@ -228,6 +317,9 @@ export const playShot = (
 				}
 			}
 			const k2 = 1 - NET_DRAG * STEP;
+			wx *= k2;
+			wy *= k2;
+			wz *= k2;
 			vx *= k2;
 			vy *= k2;
 			vz = vz < 0 ? vz * (1 - NET_DRAG * 0.6 * STEP) : vz * k2;
@@ -263,8 +355,16 @@ export const playShot = (
 		}
 		// Written down on the beat - and done once it is off the rim for good,
 		// or in and on the floor.
+		roll += (wx * ax + wy * ay) * STEP;
+		// (Round the rim: over it, or in among the iron.)
+		near =
+			rho < AROUND && z > RIM_Z - 0.25 && z < RIM_Z + 1
+				? near + STEP * 1000
+				: 0;
+		lingers = Math.max(lingers, near);
 		if (k % every === 0) {
 			pts.push(x, y, z);
+			rolls.push(roll);
 			if ((decided !== undefined && !made) || landed) {
 				break;
 			}
@@ -273,6 +373,9 @@ export const playShot = (
 	const t = Math.min(k, steps) * STEP * 1000;
 	return {
 		pts,
+		rolls,
+		onIron,
+		lingers,
 		made,
 		decided: decided ?? t,
 		touches,
@@ -301,6 +404,16 @@ export const playAt = (pts: number[], ms: number): Pt3 => {
 	};
 };
 
+// How far it has turned `ms` into a play (see ShotPlay rolls).
+export const rollAt = (rolls: number[], ms: number): number => {
+	const f = Math.max(0, Math.min(rolls.length - 1, ms / SAMPLE_MS));
+	const i = Math.min(rolls.length - 2, Math.floor(f));
+	if (i < 0) {
+		return rolls[0] ?? 0;
+	}
+	return rolls[i]! + (rolls[i + 1]! - rolls[i]!) * (f - i);
+};
+
 // How a shot came out, the way the play-by-play might put it.
 export type ShotKind =
 	// In: clean, off the iron, off the glass.
@@ -327,7 +440,7 @@ export const kindOf = (p: ShotPlay): ShotKind => {
 		p.end.v.x * p.end.v.x + p.end.v.y * p.end.v.y + p.end.v.z * p.end.v.z,
 	);
 	const onRim = hits.at(-1)!.t - hits[0]!.t;
-	if (hits.length >= 3 && speed < 9) {
+	if ((hits.length >= 3 || p.onIron >= 150) && speed < 9) {
 		return "rollOut";
 	}
 	if (hits.length >= 2 && onRim >= 120) {
@@ -469,6 +582,9 @@ export const findShot = (
 			score += Math.min(2, Math.sqrt(dx * dx + dy * dy) / 6);
 		}
 		score += Math.max(0, play.decided - 1600) / 2000;
+		// (Off the rim soon, the way a real miss is: one that hangs round it
+		// only if there is nothing else.)
+		score += lingerCost(play);
 		// (Near enough is good enough.)
 		if (score < 1) {
 			return f;
@@ -553,14 +669,15 @@ export function* shotTries(
 		if (glass) {
 			// Off the glass: at the point on it in line with the rim's mirror
 			// image behind it - as far again behind it as the glass takes the
-			// pace off the ball - a little either side, and up on the square.
+			// pace off the ball - a little either side, and high on the square
+			// (its backspin drags it down off the glass).
 			const mx = cx + dir * BOARD_BACK * (1 + 1 / BOARD_BOUNCE);
 			const bx = cx + dir * BOARD_BACK;
 			const k2 = (bx - from.x) / (mx - from.x);
 			aim = {
 				x: bx - dir * (BALL_R + 0.02),
 				y: from.y + (cy - from.y) * k2 + u2 * 0.3,
-				z: RIM_Z + 0.8 + rand() * 0.7,
+				z: RIM_Z + 1.1 + rand() * 0.7,
 			};
 		}
 		// The flight there: straight on across the floor, up and down under

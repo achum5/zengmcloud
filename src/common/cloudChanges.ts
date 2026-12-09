@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1321,
+		date: "2026-12-09",
+		text: "In 3D games a missed shot no longer sits on the rim spinning. The ball now grips and rolls on the iron the way a real ball does, its backspin turns over when it hits, and a miss comes off the rim about as quickly as NBA misses do. Who gets the rebound and every result are the same as before.",
+	},
+	{
 		n: 1320,
 		date: "2026-12-09",
 		text: "In 3D games players' shoulders move more like real ones. Below shoulder height the arm now swings on its socket while the shoulder blade stays on the back, so dribbling or swinging an arm no longer drags the upper back and folds the name and number on the jersey; the blade only turns up with the arm once it is raised overhead.",

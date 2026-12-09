@@ -21,7 +21,7 @@ import {
 	runShape,
 	type RunShape,
 } from "./motion.ts";
-import { playAt } from "./physics.ts";
+import { playAt, rollAt } from "./physics.ts";
 import { floorRollAt } from "./floorRoll.ts";
 import {
 	LEG_SHARE,
@@ -13543,12 +13543,14 @@ const ballOn = (
 	}
 	if (seg.kind === "path") {
 		// Off the iron and the glass and down through the net, the way it
-		// was worked out (see physics.ts), still turning the way it left his
-		// fingers.
+		// was worked out (see physics.ts), turning the way it left his
+		// fingers till the iron or the glass grips it and turns it over.
 		const ms = Math.min(t, seg.t1) - seg.t0;
 		return {
 			...playAt(seg.pts, ms),
-			roll: seg.roll0 + (seg.spin * ms) / 1000,
+			roll:
+				seg.roll0 +
+				(seg.rolls ? rollAt(seg.rolls, ms) : (seg.spin * ms) / 1000),
 			...(seg.way !== undefined ? { rollWay: seg.way } : {}),
 		};
 	}
