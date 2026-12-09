@@ -184,10 +184,12 @@ const DraftClass = ({
 				cols={table.cols}
 				defaultSort={[0, "asc"]}
 				defaultStickyCols={2}
-				// (The college table's columns changed 2026-12-09, Stars gone:
-				// a new name drops saved column orders and sorts.)
+				// (The columns moved 2026-12-09, Ovr/Pot up front: a new name
+				// drops saved column orders and sorts, which go by position.)
 				name={
-					collegeLevel ? "DraftScoutingClass:college" : "DraftScoutingYear:pro"
+					collegeLevel
+						? "DraftScoutingOvrFirst:college"
+						: "DraftScoutingOvrFirst:pro"
 				}
 				pagination
 				rows={table.rows}
@@ -221,11 +223,15 @@ const classTable = ({
 	const showCollegeName =
 		!collegeLevel && players.some((p) => p.college && p.college !== "");
 
+	// Ovr and Pot right after Age, where they're seen without scrolling
+	// (league mates, 2026-12-09), as on BBGM's Draft page.
 	const bioCols = [
 		"#",
 		"Name",
 		"Pos",
 		"Age",
+		"Ovr",
+		"Pot",
 		"Height",
 		"Weight",
 		"Country",
@@ -233,11 +239,7 @@ const classTable = ({
 	];
 	const collegeCols = collegeLevel ? ["College", "Conference", "Class"] : [];
 	const draftCols = showDraft ? ["%", "Pick"] : [];
-	const ratingCols = [
-		"Ovr",
-		"Pot",
-		...ratingKeys.map((key) => `rating:${key}`),
-	];
+	const ratingCols = ratingKeys.map((key) => `rating:${key}`);
 	const statCols = collegeLevel ? STATS.map((stat) => `stat:${stat}`) : [];
 
 	const overrides: Record<string, Partial<Col>> = {
@@ -267,7 +269,9 @@ const classTable = ({
 			? [{ title: "College", colspan: collegeCols.length }]
 			: []),
 		...(showDraft ? [{ title: "Draft", colspan: draftCols.length }] : []),
-		{ title: "Ratings", colspan: ratingCols.length },
+		...(ratingCols.length > 0
+			? [{ title: "Ratings", colspan: ratingCols.length }]
+			: []),
 		...(collegeLevel
 			? [
 					{
@@ -324,6 +328,23 @@ const classTable = ({
 				},
 				p.pos,
 				p.age,
+				challengeNoRatings
+					? null
+					: p.ovrDraft === undefined
+						? p.ovr
+						: {
+								// Projected to the draft first, as in the columns
+								// (Alex, 2026-12-08).
+								value: (
+									<span className="text-nowrap">
+										{p.ovrDraft}{" "}
+										<span className="text-body-secondary">({p.ovr})</span>
+									</span>
+								),
+								sortValue: p.ovrDraft,
+								searchValue: p.ovrDraft,
+							},
+				challengeNoRatings ? null : p.pot,
 				wrappedHeight(p.hgt!),
 				wrappedWeight(p.weight!),
 				{
@@ -387,23 +408,6 @@ const classTable = ({
 							p.pick ?? null,
 						]
 					: []),
-				challengeNoRatings
-					? null
-					: p.ovrDraft === undefined
-						? p.ovr
-						: {
-								// Projected to the draft first, as in the columns
-								// (Alex, 2026-12-08).
-								value: (
-									<span className="text-nowrap">
-										{p.ovrDraft}{" "}
-										<span className="text-body-secondary">({p.ovr})</span>
-									</span>
-								),
-								sortValue: p.ovrDraft,
-								searchValue: p.ovrDraft,
-							},
-				challengeNoRatings ? null : p.pot,
 				...(p.ratingValues ?? []).map((value) =>
 					challengeNoRatings ? null : value,
 				),

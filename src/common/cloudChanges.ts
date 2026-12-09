@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1305,
+		date: "2026-12-09",
+		text: "Draft Scouting now shows Ovr and Pot right after Age, so you see them without scrolling sideways, on phones too. Height, weight and the rest follow. If you had hidden or sorted columns on that page, they're back to the default once.",
+	},
+	{
 		n: 1304,
 		date: "2026-12-09",
 		text: "With college on, push notifications no longer show college scores as \"??? 92-70 ???\". A pro bye day's notification is about the pro games again, led by the night's recap, and a date only college plays on sends no pro bye notices. Your own school's game (the one you coach or follow) now comes as its own notification, like your team's: \"No. 3 Duke (18-4) 82 @ North Carolina (15-7) 75\" with each side's top scorers. Each league mate gets these once they've opened the game after this update.",
