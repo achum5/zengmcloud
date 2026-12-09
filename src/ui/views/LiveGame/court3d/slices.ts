@@ -3,14 +3,14 @@
 // a phone most of a second: see arena.ts courtsideFor). Each painting a
 // list of steps (a generator: each `yield` a place it can stop, or a
 // promise to wait on - its pictures coming in), as many of them each time
-// round as take SLICE_MS; one painting at a time, in the order asked for.
+// round as there is time for before the game's next frame (see
+// betweenFrames.ts); one painting at a time, in the order asked for.
 // One not asked for lately is let go of, all it had made with it (it may
 // never be wanted again: what was wanted instead came first), and begun
 // again if it is.
 
-import { betweenFrames } from "./betweenFrames.ts";
+import { betweenFrames, timeLeft } from "./betweenFrames.ts";
 
-const SLICE_MS = 3;
 // (Not asked for in this long: let go of.)
 const IDLE_MS = 500;
 
@@ -32,9 +32,8 @@ type Going = {
 const queue: Going[] = [];
 let turnAsked = false;
 
-// (Just after one of the game's frames, if it is being drawn: not one of a
-// fast screen's in between - see betweenFrames.ts.)
-const sliceTurns = betweenFrames();
+// (Given its turn once there is a millisecond to spare: a step or more.)
+const sliceTurns = betweenFrames(1);
 const turnSoon = () => {
 	if (!turnAsked) {
 		turnAsked = true;
@@ -47,14 +46,14 @@ const turn = () => {
 	for (const g of queue.filter((g) => from - g.askedAt >= IDLE_MS)) {
 		g.drop();
 	}
-	while (performance.now() - from < SLICE_MS) {
+	do {
 		const g = queue.find((g) => !g.waiting);
 		if (!g) {
 			// (Each waiting on its pictures, or none left.)
 			return;
 		}
 		g.step();
-	}
+	} while (timeLeft() > 0);
 	turnSoon();
 };
 

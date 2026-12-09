@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1324,
+		date: "2026-12-09",
+		text: "3D heads come in much sooner at the start of a game, and the game no longer stutters while they do. Faces are now drawn off to the side, one head at a time starting with the players on the floor and the referees, and the game only does the little that's left in its spare time between frames. In a test, the first 3D head was in within a second instead of 8, the starters and referees in about 3 seconds instead of 15, with about a quarter as many dropped frames.",
+	},
+	{
 		n: 1323,
 		date: "2026-12-09",
 		text: "The All-Star game has its own look in real players leagues: the West and East wear the blue and red All-Star uniforms and play on the All-Star floor (the star-and-triangle wood with blue and red sides and ALL-STAR GAME at center court), every season. It comes with Team Info, so leagues get it the next time Team Info is applied or a new season starts.",

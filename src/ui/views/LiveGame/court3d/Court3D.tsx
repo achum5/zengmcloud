@@ -183,7 +183,7 @@ import { inGym, practiceGymOf, useGymVenue } from "./teamDay/gymGame.ts";
 import { glCounted } from "./gpu/glCount.ts";
 import { stillMaking } from "./gpu/gl.ts";
 import { menAhead, menMadeAhead } from "./gpu/men.ts";
-import { betweenFrames } from "./betweenFrames.ts";
+import { betweenFrames, timeLeft } from "./betweenFrames.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { switchesOf } from "./switches.ts";
 import { playsHere } from "./floor/setting.ts";
@@ -1733,6 +1733,9 @@ const Court3D = ({
 							MESH_HEAD,
 							// (His head with depth: a trial - see gpu/look.ts.)
 							LOOK.head3d,
+							// (A starter's first, with the officials': the men on
+							// the floor - then the benches.)
+							startersOf(team === 0 ? away : home).includes(pid) ? 0 : 1,
 						)
 			)
 				.then((head) => {
@@ -2201,7 +2204,16 @@ const Court3D = ({
 						: undefined;
 				crewHeads.current.set(
 					m.pid,
-					await loadHead(m.face, team?.colors, false, false, LOOK.head3d),
+					await loadHead(
+						m.face,
+						team?.colors,
+						false,
+						false,
+						LOOK.head3d,
+						// (The officials on the floor with the starters; the rest
+						// of the crew after the benches.)
+						m.role === "ref" ? 0 : 2,
+					),
 				);
 				// (A scene of its own: each face on as soon as it is drawn - the
 				// commissioner at the podium first, not a blank head till the
@@ -2937,19 +2949,21 @@ const Court3D = ({
 		const openMoving = () =>
 			showOnRef.current && leadInOpen.current && leadInAt.current < OPEN_STILL;
 		// (The men made ahead in the page's spare moments, just after each
-		// of its frames: a sliver of each while the open moves, more under
-		// black with nothing moving.)
-		// (A turn a frame of the game's, not of a fast screen's - see
-		// betweenFrames.ts.)
-		const menTurns = betweenFrames();
-		const menIdle = () =>
-			new Promise<() => number>((done) => {
-				menTurns(() => {
-					const from = performance.now();
-					const ms = openMoving() ? MEN_SLICE_OPEN_MS : MEN_SLICE_MS;
-					done(() => ms - (performance.now() - from));
+		// of its frames: a sliver of each while the open moves - no more than
+		// the time left before its next frame (see betweenFrames.ts) - more
+		// under black with nothing moving.)
+		const menTurns = betweenFrames(1);
+		const menIdle = (work: (left: () => number) => void) => {
+			menTurns(() => {
+				const from = performance.now();
+				const moving = openMoving();
+				const ms = moving ? MEN_SLICE_OPEN_MS : MEN_SLICE_MS;
+				work(() => {
+					const left = ms - (performance.now() - from);
+					return moving ? Math.min(left, timeLeft()) : left;
 				});
 			});
+		};
 		// (Its picture up out of black, told the page: see onShown.)
 		let saidShown = false;
 		const meter = meterHere() ? makeMeter() : undefined;

@@ -44,7 +44,7 @@ const RETRY_MS = 20_000;
 const MAX_RISES = 3;
 // A frame due this soon is drawn now: the screen's own frames don't land
 // exactly on ours.
-const SLACK_MS = 3;
+export const SLACK_MS = 3;
 
 export type Pace = {
 	fps: typeof FAST | typeof SLOW;

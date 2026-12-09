@@ -14,8 +14,8 @@ import { kitArtOf, loadKitPicture, type KitArt } from "./kitArt.ts";
 import { logoPicture } from "./logoPicture.ts";
 import type { Stakes } from "./director.ts";
 import { stakesOf, type SeriesBox } from "./courtInput.ts";
-import { frameDrawn } from "./betweenFrames.ts";
-import { drawn, due, type Pace } from "./pace.ts";
+import { frameDrawn, screenFrame } from "./betweenFrames.ts";
+import { drawn, due, rateOf, type Pace } from "./pace.ts";
 import { eventsMatchRoster } from "./rosterMatch.ts";
 import type { Wipe } from "./show.ts";
 
@@ -328,6 +328,9 @@ export const runFrames = ({
 	}
 	let raf = requestAnimationFrame(function frame(now) {
 		raf = requestAnimationFrame(frame);
+		// (How often the screen refreshes: when the game's next frame is due
+		// - see betweenFrames.ts.)
+		screenFrame(now);
 		if (held?.()) {
 			wasHeld = true;
 			return;
@@ -345,9 +348,9 @@ export const runFrames = ({
 			return;
 		}
 		const began = performance.now();
-		// (Its frame: work between frames waits till after it - see
-		// betweenFrames.ts.)
-		frameDrawn(now);
+		// (Its frame: work between frames waits till after it, and fits in
+		// before its next - see betweenFrames.ts.)
+		frameDrawn(now, 1000 / rateOf(pacing, paused));
 		tick(now, true, paused);
 		drawn(pacing, now, performance.now() - began, paused);
 	});

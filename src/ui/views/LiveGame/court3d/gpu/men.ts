@@ -1446,12 +1446,14 @@ const restOf = (m: Mesh) => {
 };
 
 // HIM MADE AHEAD - his coarser bodies, his rows - a little at a time in the
-// page's spare moments, before anybody is drawn: `idle` waits for one and
-// says how long is left of it (ms). So the first frame need not make it
-// all at once (see menOnto) - on a phone, seconds of the page's thread.
+// page's spare moments, before anybody is drawn: `idle` asks for one, and
+// in it hands `work` how long is left of it (ms) - his making done there
+// and then, in the time it was given (see betweenFrames.ts), not after
+// whatever else was given time after it. So the first frame need not make
+// it all at once (see menOnto) - on a phone, seconds of the page's thread.
 // False if the mesh is not in.
 export const menAhead = (
-	idle: () => Promise<() => number>,
+	idle: (work: (left: () => number) => void) => void,
 ): Promise<boolean> => {
 	const m = meshData();
 	if (!m) {
@@ -1465,25 +1467,33 @@ export const menAhead = (
 	if (had) {
 		return had;
 	}
-	const going = (async () => {
-		let left = await idle();
+	const going = new Promise<boolean>((resolve, reject) => {
 		const steps = baseSteps(m);
-		for (;;) {
-			// (Made all at once meanwhile - see baseOf: done.)
-			if (bases.has(m)) {
-				return true;
+		const work = (left: () => number) => {
+			try {
+				for (;;) {
+					// (Made all at once meanwhile - see baseOf: done.)
+					if (bases.has(m)) {
+						resolve(true);
+						return;
+					}
+					if (left() <= 0) {
+						idle(work);
+						return;
+					}
+					const r = steps.next();
+					if (r.done) {
+						bases.set(m, r.value);
+						resolve(true);
+						return;
+					}
+				}
+			} catch (error) {
+				reject(error);
 			}
-			if (left() <= 0) {
-				left = await idle();
-				continue;
-			}
-			const r = steps.next();
-			if (r.done) {
-				bases.set(m, r.value);
-				return true;
-			}
-		}
-	})();
+		};
+		idle(work);
+	});
 	aheads.set(m, going);
 	return going;
 };
