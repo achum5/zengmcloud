@@ -8,7 +8,7 @@
 // (...Back) from behind (see arena.ts courtsideFor).
 export const COURTSIDE_SHEET = {
 	size: [2048, 1125],
-	version: "4a109c67",
+	version: "50931c16",
 	gap: 4,
 	px: 12,
 	under: 1.45,

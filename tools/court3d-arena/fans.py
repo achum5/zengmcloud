@@ -24,6 +24,10 @@
 #     EXPORT=public/img/arena: fans-0.png .. fans-2.png there, and
 #       src/ui/views/LiveGame/court3d/bowlFanModels.ts (MODELS_TS; prettier
 #       it after); KEPT=1 lays out again what was last rendered in <out dir>
+#     FACES=heads.json: each model's head a player's (fanHeads.check.browser.ts
+#       writes it) - not the plain head made here
+#     KEEP_SIZE=1: every cell as big as it is in MODELS_TS now (the sheet,
+#       and the game's copies of it, the same size)
 #
 # Feet, his own frame: f forward, s his left, u up - into Blender's with
 # f toward -y (he faces the camera, down -y), s along +x, u up.
@@ -66,7 +70,9 @@ BONES = D["bones"]
 # garbOf, staffWear.ts STAFF_GARB.
 GARB = np.where((FACE[:, 1] == 0) & (FACE[:, 0] >= 16 * 8), FACE[:, 0] // 8, -1)
 FGARB = GARB[TRIS[:, 0]]
-SHOWN = {s["cloth"]: np.array(s["shown"], dtype=bool) for s in D["staff"]}
+# (Faces past the end of one's `shown` - joined on after it: see
+# meshBody.ts - not in it, as the game has them.)
+SHOWN = {s["cloth"]: np.pad(np.array(s["shown"], dtype=bool), (0, len(TRIS) - len(s["shown"]))) for s in D["staff"]}
 G_JERSEY, G_SHORTS, G_THIGH, G_TEE = 16, 17, 18, 19
 G_TROUSERS, G_REFSHIRT, G_JACKET, G_ZIP, G_COLLAR = 24, 25, 26, 27, 28
 K = {name: i for i, name in enumerate(KINDS)}
@@ -113,6 +119,7 @@ def set_pass(mode, look=None):
     """Every material as this pass has it: "shade" (grey, lit), "cover0" ..
     "cover2" (each part glowing in its own channel, three parts a pass), or
     "look" (in the colors of `look`)."""
+    face_pass(mode, look)
     for name, (region, alb, rough, sheen, sss) in MATDEF.items():
         m = mat(name)
         m.use_nodes = True
@@ -417,6 +424,190 @@ def cap_object(name, hh, parent):
     peak.modifiers.new("solid", "SOLIDIFY").thickness = 0.025 * hh
 
 
+# HIS HEAD, A PLAYER'S (FACES=heads.json, from fanHeads.check.browser.ts): a
+# faces.js face built with depth as the game builds a player's head (see
+# faces.ts loadHeadDeep) - his face's shape and his hair's, its drawing
+# on it - one for each of the MODELS. His colors are the fan's own, as
+# the rest of him: the face was drawn red for his skin, blue for his hair
+# (SKIN, HAIR there), grey and white for neither (his eyes' whites, his
+# teeth) - each point of the head how much of it is his skin, how much his
+# hair, and how light it is drawn there (over his skin's or hair's own).
+FACES = os.environ.get("FACES")
+HEADS = []
+if FACES:
+    import base64
+
+    def _arr(b, dt, n=None):
+        a = np.frombuffer(base64.b64decode(b), dtype=dt)
+        return a.reshape(-1, n) if n else a
+
+    for h in json.load(open(FACES)):
+        HEADS.append(
+            {
+                "who": h["who"],
+                "P": _arr(h["points"], np.float32, 11).astype(np.float64),
+                "idx": _arr(h["idx"], np.uint16, 3).astype(np.int64),
+                "E": _arr(h["ears"]["points"], np.float32, 11).astype(np.float64),
+                "eidx": _arr(h["ears"]["idx"], np.uint16, 3).astype(np.int64),
+                "pic": _arr(h["pic"]["data"], np.uint8).reshape(h["pic"]["h"], h["pic"]["w"], 4).astype(np.float64) / 255,
+            }
+        )
+# (Red and blue as they are drawn: SKIN, HAIR in fanHeads.check.browser.ts.)
+FACE_INK = 0xE0 / 255
+# (Grey and white drawn on him: so light, over his skin's own - his eyes'
+# whites lighter than his skin, a little.)
+FACE_GREY = 0.6
+# (As dark as anything drawn on him is - a line, his pupils.)
+FACE_DARK = 0.08
+# The faces.js head's own size: crown to chin, its units.
+FACE_TALL = 400.0
+# Each head's points (by object name): their share of each part, and how
+# light each is (see face_pass).
+FACE_POINTS = {}
+
+
+def _box3(pic):
+    """The picture a little softened (each texel and the 8 round it): a
+    point of the head stands for a few texels of it."""
+    p = np.pad(pic, ((1, 1), (1, 1), (0, 0)), mode="edge")
+    h, w = pic.shape[:2]
+    return sum(p[dy : dy + h, dx : dx + w] for dy in range(3) for dx in range(3)) / 9
+
+
+def _sample(pic, u, v):
+    """The picture at (u, v) (0 - 1, its first row at v 0), between texels."""
+    h, w = pic.shape[:2]
+    x = np.clip(u * w - 0.5, 0, w - 1)
+    y = np.clip(v * h - 0.5, 0, h - 1)
+    x0 = np.floor(x).astype(int)
+    y0 = np.floor(y).astype(int)
+    x1 = np.minimum(x0 + 1, w - 1)
+    y1 = np.minimum(y0 + 1, h - 1)
+    fx = (x - x0)[:, None]
+    fy = (y - y0)[:, None]
+    return (pic[y0, x0] * (1 - fx) + pic[y0, x1] * fx) * (1 - fy) + (pic[y1, x0] * (1 - fx) + pic[y1, x1] * fx) * fy
+
+
+def _sm(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def face_colors(P, pic):
+    """Each point's color off the picture, as the game's head shader reads
+    it (gpu/heads3d.ts FRAG): the front of him off his face's drawing, his
+    sides and back off the back of his head's, his ears and his face's
+    parts as drawn."""
+    vb = P[:, 10]
+    front = _sm(0.35, 0.75, P[:, 5])
+    behind = (vb >= 0.5).astype(float)
+    back = np.maximum(vb - behind, 0)[:, None]
+    face = _sample(pic, P[:, 6], P[:, 7])
+    side = _sample(pic, P[:, 8], P[:, 9] + 0.5)
+    rear = _sample(pic, P[:, 8], P[:, 9])
+    t = side + (face - side) * front[:, None]
+    t = t + (rear - t) * back
+    ear = vb < -0.5
+    t[ear] = face[ear]
+    part = np.abs(vb + 0.6) < 0.1
+    t[part] = face[part] * (1 - P[part, 8])[:, None]
+    t[part, 3] = 1.0
+    return t
+
+
+def face_shares(t):
+    """Each point's color into his skin's share of it, his hair's, and how
+    light it is (over his skin's or his hair's own color)."""
+    r, g, b, a = t[:, 0], t[:, 1], t[:, 2], t[:, 3]
+    skin = np.maximum(r - g, 0) / FACE_INK
+    hair = np.maximum(b - g, 0) / FACE_INK
+    grey = g / FACE_GREY
+    tot = skin + hair + grey
+    dark = tot < 0.05
+    sk = np.where(dark, (a > 0.75).astype(float), (skin + grey) / np.maximum(tot, 1e-6))
+    light = np.clip(tot, FACE_DARK, 1.6)
+    return sk, 1 - sk, light
+
+
+def faces_head_object(name, m, hh):
+    """The m-th of HEADS, so big (crown to chin, feet): his left x, his
+    back y, up z, round the middle of his face."""
+    H = HEADS[m]
+    pic = _box3(H["pic"])
+    k = hh / FACE_TALL
+    verts, tris, cols = [], [], []
+    for P, idx in ((H["P"], H["idx"]), (H["E"], H["eidx"])):
+        base = len(verts)
+        verts += [(p[0] * k, -p[2] * k, -p[1] * k) for p in P]
+        tris += [tuple(int(i) + base for i in t) for t in idx]
+        cols.append(face_colors(P, pic))
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], tris)
+    me.validate()
+    me.materials.append(mat("face"))
+    me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+    sk, hr, light = face_shares(np.concatenate(cols))
+    FACE_POINTS[name] = (sk, hr, light)
+    for an in ("light", "cov0", "cov1", "lookc"):
+        me.color_attributes.new(an, "FLOAT_COLOR", "POINT")
+    one = np.ones_like(sk)
+    zero = np.zeros_like(sk)
+    lit = np.minimum(1.0, GREY * light)
+
+    def put(an, rgb):
+        me.color_attributes[an].data.foreach_set("color", np.stack(list(rgb) + [one], -1).ravel().astype(np.float32))
+
+    put("light", (lit, lit, lit))
+    # (Skin is FAN_PARTS 0 - the first pass, its red; hair is 4 - the
+    # second pass, its green.)
+    put("cov0", (sk, zero, zero))
+    put("cov1", (zero, hr, zero))
+    return link(bpy.data.objects.new(name, me))
+
+
+def face_fit(m):
+    """The m-th head's skull as wide and as deep as so much of its height
+    (for a cap on it: see cap_object, head_shape)."""
+    P = HEADS[m]["P"]
+    band = (P[:, 1] > -150) & (P[:, 1] < -60)
+    return float(np.ptp(P[band, 0]) / FACE_TALL), float(np.ptp(P[band, 2]) / FACE_TALL)
+
+
+def face_pass(mode, look=None):
+    """The heads' material as this pass has it (see set_pass)."""
+    m = mat("face")
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    at = nt.nodes.new("ShaderNodeAttribute")
+    if mode.startswith("cover"):
+        k = int(mode[5:])
+        em = nt.nodes.new("ShaderNodeEmission")
+        if k < 2:
+            at.attribute_name = f"cov{k}"
+            nt.links.new(at.outputs["Color"], em.inputs["Color"])
+        else:
+            em.inputs["Color"].default_value = (0, 0, 0, 1)
+        nt.links.new(em.outputs[0], out.inputs[0])
+        return
+    if mode == "look":
+        sc_, hc_ = srgb(look["skin"]), srgb(look["hair"])
+        for name, (sk, hr, light) in FACE_POINTS.items():
+            ob = bpy.data.objects.get(name)
+            if ob is None:
+                continue
+            c = [np.minimum(1.0, (sk * sc_[i] + hr * hc_[i]) * light) for i in range(3)]
+            ob.data.color_attributes["lookc"].data.foreach_set("color", np.stack(c + [np.ones_like(sk)], -1).ravel().astype(np.float32))
+    at.attribute_name = "light" if mode == "shade" else "lookc"
+    b = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    nt.links.new(at.outputs["Color"], b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = 0.5
+    b.inputs["Subsurface Weight"].default_value = 0.1
+    b.inputs["Subsurface Radius"].default_value = (0.03, 0.012, 0.008)
+    nt.links.new(b.outputs[0], out.inputs[0])
+
+
 def place_head(pose, ob, hh):
     """His head on his neck: as his head's bone is turned, bowed as his pose
     has it, his chin over the foot of his neck."""
@@ -630,11 +821,22 @@ def person(model, pose, cell, seed):
     rng = random.Random(seed)
     body_object("body", pose, outfit)
     hh = pose["H"] * (0.168 if build == "kid" else 0.142) * (1 + 0.04 * (rng.random() - 0.5))
-    head = head_object("head", hh)
-    hair_object("hair", hh, "short" if cap and hair in ("curly",) else hair, head)
-    if cap:
+    if HEADS:
+        global HEAD_W, HEAD_D
+        head = faces_head_object("head", MODELS.index(model), hh)
+        was = HEAD_W, HEAD_D
+        HEAD_W, HEAD_D = face_fit(MODELS.index(model))
+        if cap:
+            cap_object("cap", hh, head)
+        if cell == "satHeadset":
+            headset_object("headset", hh, head)
+        HEAD_W, HEAD_D = was
+    else:
+        head = head_object("head", hh)
+        hair_object("hair", hh, "short" if cap and hair in ("curly",) else hair, head)
+    if cap and not HEADS:
         cap_object("cap", hh, head)
-    if cell == "satHeadset":
+    if cell == "satHeadset" and not HEADS:
         headset_object("headset", hh, head)
     place_head(pose, head, hh)
     if cell == "upTowel":
@@ -804,6 +1006,10 @@ if PREVIEW:
         (29, "up", {"skin": "#a36b4f", "top": "#1d428a", "top2": "#ffc72c", "pants": "#2a3140", "hair": "#120d0a", "shoes": "#e8e8e8", "cap": "#ffc72c", "extra": "#f4f4f4"}),
         (17, "wave", {"skin": "#f0c8a8", "top": "#552583", "top2": "#fdb927", "pants": "#3b4a63", "hair": "#b08850", "shoes": "#e8e8e8", "cap": "#552583", "extra": "#f4f4f4"}),
     ]
+    # (LOOKMODELS=0-29: those models instead, in the looks' colors in turn.)
+    if os.environ.get("LOOKMODELS"):
+        a, b = (int(x) for x in os.environ["LOOKMODELS"].split("-"))
+        looks = [(m, looks[m % len(looks)][1], looks[m % len(looks)][2]) for m in range(a, b + 1)]
     # (LOOKCELL=satHeadset: all of them in that one.)
     if os.environ.get("LOOKCELL"):
         looks = [(m, os.environ["LOOKCELL"], look) for m, _, look in looks]
@@ -815,7 +1021,7 @@ if PREVIEW:
         pan = person(model, pose, cell, i)
         camera(sc, pan)
         set_pass("look", look)
-        sc.render.filepath = os.path.join(OUT, f"look{i}.png")
+        sc.render.filepath = os.path.join(OUT, f"look{m if os.environ.get('LOOKMODELS') else i}.png")
         bpy.ops.render.render(write_still=True)
         print("rendered", sc.render.filepath)
 
@@ -850,6 +1056,16 @@ if EXPORT:
     # Each cell cut down to what any model in it takes up (across, round
     # his middle; up from the bottom of the frame).
     H0, W0 = next(iter(got.values())).shape[:2]
+    # (KEEP_SIZE=1: each cell as big as it is on the sheet now - MODELS_TS -
+    # so the sheet, and what the game makes of it on the graphics card, are
+    # the same size as they were.)
+    SAME = {}
+    if os.environ.get("KEEP_SIZE") == "1":
+        import re
+
+        for m_ in re.finditer(r'cell: "(\w+)",\s*x: \d+,\s*top: \d+,\s*wPx: (\d+),\s*hPx: (\d+),\s*cols: \d+,\s*left: (-?[\d.]+)', open(MODELS_TS).read()):
+            SAME[m_.group(1)] = {"wPx": int(m_.group(2)), "hPx": int(m_.group(3)), "left": float(m_.group(4))}
+        print("kept sizes of", len(SAME), "cells", flush=True)
     blocks = []
     for c, (cell, _) in enumerate(CELLS):
         cover = np.zeros((H0, W0), dtype=bool)
@@ -861,6 +1077,19 @@ if EXPORT:
             print("WARNING: cell", cell, "touches the frame's edge", flush=True)
         top = max(0, ys.min() - 2)
         x0 = int(W0 / 2 - half)
+        if cell in SAME:
+            # (As big as the sheet's cell was: KEEP_SIZE - what of him is
+            # outside it, said.)
+            o = SAME[cell]
+            x0 = int(round(W0 / 2 + o["left"] * PX))
+            top = H0 - o["hPx"]
+            half = o["wPx"] // 2
+            out = cover.copy()
+            out[top:, x0 : x0 + o["wPx"]] = False
+            if out.any():
+                print("WARNING: cell", cell, "has", int(out.sum()), "px outside its kept size", flush=True)
+            blocks.append({"cell": cell, "x0": x0, "y0": top, "w": o["wPx"], "h": o["hPx"]})
+            continue
         blocks.append({"cell": cell, "x0": x0, "y0": top, "w": 2 * half, "h": H0 - top})
     # Laid out a cell at a time - its models in a block, so many rows of
     # them - and the blocks in shelves across the picture: as short a

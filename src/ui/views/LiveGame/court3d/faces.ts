@@ -896,6 +896,9 @@ export const loadHeadDeep = async (
 	// (His hair real hair grown out of his head - see hairGrown.ts - if it
 	// can be: not under a cap.)
 	grow = true,
+	// (His beard real hair - see beard3d.ts - if it can be; or drawn on his
+	// face: the crowd's pictures, see fanHeads.tool.test.browser.ts.)
+	beards = true,
 ): Promise<HeadDeep | undefined> => {
 	// (Nor his headband: drawn with his hair, round it.)
 	const drawn: FaceConfig = bare
@@ -918,7 +921,7 @@ export const loadHeadDeep = async (
 		: undefined;
 	// (His beard real hair, grown out of his skin - see beard3d.ts - not
 	// drawn on his face: its drawing only where it grows.)
-	const beard = HEADS.drawn ? grownBeard(drawn) : undefined;
+	const beard = HEADS.drawn && beards ? grownBeard(drawn) : undefined;
 	const undrawn = parts ? await undrawnOf(parts) : new Set<string>();
 	if (beard) {
 		undrawn.add("facialHair");

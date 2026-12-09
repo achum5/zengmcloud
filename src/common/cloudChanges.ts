@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1319,
+		date: "2026-12-09",
+		text: "Fans in 3D games now have faces like the players' 3D heads: real faces with beards, afros, fades, buzz cuts and long hair, instead of the same plain head on everybody. This covers the stands and the courtside seats. It costs nothing in speed or memory, because the crowd pictures are the same size as before.",
+	},
+	{
 		n: 1318,
 		date: "2026-12-09",
 		text: "In 3D games players walk and jog more smoothly. A walking player's hips no longer drop and snap back up on every step, players moving at about a walk-or-jog pace no longer flick between walking and jogging every second, and changing from one to the other takes a step or two.",
