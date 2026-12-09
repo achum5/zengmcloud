@@ -202,7 +202,11 @@ import {
 	getRecapPool,
 	type RecapFilter,
 } from "../util/getPlayerRecapData.ts";
-import { removeSeasonNote, upsertSeasonNote } from "../../common/seasonNote.ts";
+import {
+	dropProspectReports,
+	removeSeasonNote,
+	upsertSeasonNote,
+} from "../../common/seasonNote.ts";
 import { recordInjuryForensics } from "../core/sync/injuryForensics.ts";
 import type { NewLeagueTeam } from "../../ui/views/NewLeague/types.ts";
 import { PointsFormulaEvaluator } from "../core/team/evaluatePointsFormula.ts";
@@ -5659,6 +5663,8 @@ const filePlayerSeasonRecaps = async ({
 			continue;
 		}
 
+		// (Old draft prospect reports go on the way, see seasonNote.ts.)
+		dropProspectReports(p);
 		let merged = upsertSeasonNote(p.note, {
 			season,
 			kind,

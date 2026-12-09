@@ -1,3 +1,6 @@
+import { isCollegeTid } from "./college.ts";
+import { PLAYER } from "./constants.ts";
+
 // A player has exactly ONE note, but writeups are produced every season and
 // again when they retire. So the note is a stack of headed sections, newest
 // first - the most recent thing that happened to them is what you see when the
@@ -239,6 +242,91 @@ export const removeSeasonNote = (
 	return renderSeasonNote(kept);
 };
 
+// DRAFT PROSPECT REPORTS. The AI "prospects" pass (scouting reports on next
+// season's draft class) was taken out on 2026-12-08, and Alex asked for the
+// reports it had already filed to go too. They sit in players' notes as plain
+// [YYYY] season sections, filed under the season BEFORE the player's draft.
+//
+// Nothing else writes a season section a player can't have earned yet: a
+// season recap needs him in the pro league that year, and a draft class
+// writeup is filed under his draft year once the draft has been run. So a
+// season section is one of those reports when
+// - it is filed before his draft year, or
+// - he hasn't reached the pros at all: a prospect, a college player, or one
+//   done at the college level without reaching them. (Turn On College moved
+//   some prospects' draft years EARLIER, onto the very year their report was
+//   filed under.)
+// Hand-written text and retirement pieces are never touched.
+//
+// The stored notes are left as they are and the reports are dropped wherever
+// a player's note is READ (player.format's "note"), so every device shows the
+// same thing with nothing to sync. A note saved from the editor is the cleaned
+// one, and a prospect's note is cleaned for good on the way into the pros
+// (dropProspectReports), when his draft year stops telling the two apart.
+export const hasReachedPros = (p: {
+	tid: number;
+	school?: { exit?: string };
+}) =>
+	p.tid !== PLAYER.UNDRAFTED &&
+	p.tid !== PLAYER.UNDRAFTED_2 &&
+	p.tid !== PLAYER.UNDRAFTED_3 &&
+	p.tid !== PLAYER.UNDRAFTED_FANTASY_TEMP &&
+	!isCollegeTid(p.tid) &&
+	(!p.school || p.school.exit === "draft");
+
+export const isProspectReport = (
+	section: SeasonNoteSection,
+	{
+		draftYear,
+		reachedPros,
+	}: { draftYear: number | undefined; reachedPros: boolean },
+) =>
+	section.season !== undefined &&
+	section.kind === "season" &&
+	(!reachedPros || (draftYear !== undefined && section.season < draftYear));
+
+// The note without its prospect reports. The same string back when it has
+// none, so an untouched note is never reformatted.
+export const withoutProspectReports = (
+	note: string | undefined,
+	player: { draftYear: number | undefined; reachedPros: boolean },
+): string | undefined => {
+	if (note === undefined || note === "") {
+		return note;
+	}
+	const sections = parseSeasonNote(note);
+	const kept = sections.filter((section) => !isProspectReport(section, player));
+	if (kept.length === sections.length) {
+		return note;
+	}
+	return renderSeasonNote(kept);
+};
+
+// Clean a player's stored note in place, before a write that saves him anyway.
+// Returns whether anything changed.
+export const dropProspectReports = (p: {
+	tid: number;
+	school?: { exit?: string };
+	draft: { year: number };
+	note?: string;
+	noteBool?: 1;
+}) => {
+	const note = withoutProspectReports(p.note, {
+		draftYear: p.draft.year,
+		reachedPros: hasReachedPros(p),
+	});
+	if (note === p.note) {
+		return false;
+	}
+	if (note === undefined || note === "") {
+		delete p.note;
+		delete p.noteBool;
+	} else {
+		p.note = note;
+	}
+	return true;
+};
+
 // Does this note already have a section for the season? Used to report how much
 // of a season is already written.
 export const hasSeasonNote = (
@@ -273,11 +361,6 @@ export type PlayerNoteSplit = {
 	// draftPicks pass covers the class taken at the END of that season, so the
 	// piece is about being picked, not about a season he played (he hadn't).
 	draftRecap: SeasonNoteSection[];
-	// Scouting reports, shown off the DRAFT SEASON's ratings row. The prospects
-	// pass writes them a season EARLY (it covers next year's class), so a 2001
-	// pick is scouted under [2000] - a year he has no row for at all, which is
-	// why they need a home chosen for them rather than one of their own.
-	scouting: SeasonNoteSection[];
 	// Writeups that hang off a season's row in the stats table.
 	bySeason: Map<number, SeasonNoteSection[]>;
 	// Writeups for a season he was in the league but never played (a year lost
@@ -297,8 +380,9 @@ export type PlayerNoteSplit = {
 //
 // A player who has NOT been drafted yet is the exception, and gets nothing
 // routed: he has no draft line worth hanging a recap off and no career to
-// speak of, so his scouting report is the whole point of his page and belongs
-// right at the top, which is where it already is.
+// speak of, so whatever is left of his note stays at the top.
+//
+// Draft prospect reports are never shown (see withoutProspectReports).
 export const splitPlayerNote = (
 	note: string | undefined,
 	{
@@ -317,14 +401,15 @@ export const splitPlayerNote = (
 ): PlayerNoteSplit => {
 	const split: PlayerNoteSplit = {
 		draftRecap: [],
-		scouting: [],
 		bySeason: new Map(),
 		byRatingsSeason: new Map(),
 		leftover: "",
 	};
 
 	const sections = parseSeasonNote(note ?? "").filter(
-		(section) => section.body !== "" || section.headline !== "",
+		(section) =>
+			(section.body !== "" || section.headline !== "") &&
+			!isProspectReport(section, { draftYear, reachedPros: !undrafted }),
 	);
 
 	if (undrafted) {
@@ -364,11 +449,7 @@ export const splitPlayerNote = (
 			continue;
 		}
 
-		if (draftYear !== undefined && season < draftYear) {
-			// Anything from before the draft is scouting, whichever season it was
-			// filed under - a prospect can sit in the pool for more than one year.
-			split.scouting.push(section);
-		} else if (draftYear !== undefined && season === draftYear) {
+		if (draftYear !== undefined && season === draftYear) {
 			split.draftRecap.push(section);
 		} else if (seasonsWithStats.has(season)) {
 			push(split.bySeason, season, section);
@@ -377,16 +458,6 @@ export const splitPlayerNote = (
 		} else {
 			leftover.push(section);
 		}
-	}
-
-	// The scouting report needs the draft season's ratings row to hang off. If
-	// there isn't one, it would vanish - keep it in the note block instead.
-	if (
-		split.scouting.length > 0 &&
-		(draftYear === undefined || !seasonsWithRatings.has(draftYear))
-	) {
-		leftover.push(...split.scouting);
-		split.scouting = [];
 	}
 
 	split.leftover = renderSeasonNote(leftover);

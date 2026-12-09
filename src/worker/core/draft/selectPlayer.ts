@@ -18,6 +18,7 @@ import getRookieContractLength from "./getRookieContractLength.ts";
 import { last } from "../../../common/utils.ts";
 import { revertBefore } from "../player/revertSnapshot.ts";
 import { canBeDrafted } from "./canBeDrafted.ts";
+import { dropProspectReports } from "../../../common/seasonNote.ts";
 
 /**
  * Select a player for the current drafting team.
@@ -65,6 +66,10 @@ export const selectPlayer = async (dp: DraftPick, pid: number) => {
 			dp: helpers.deepCopy(dp),
 		};
 	}
+
+	// Before his tid says he's in the pros: an old draft prospect report filed
+	// under his draft year would read as his draft writeup from now on.
+	dropProspectReports(p);
 
 	const prevTid = p.tid;
 	p.tid = dp.tid;

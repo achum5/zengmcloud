@@ -247,10 +247,9 @@ const Player2 = ({
 	const undrafted = player.tid === PLAYER.UNDRAFTED;
 
 	// Every piece of a player's writeup hangs off the thing it is about: the
-	// draft recap on his draft line, the scouting report on his draft season's
-	// ratings row, each season recap on that season's row. Only hand-written
-	// text is left for the note block - except on a prospect, whose scouting
-	// report IS his page and stays at the top.
+	// draft recap on his draft line, each season recap on that season's row.
+	// Only hand-written text is left for the note block - except on a
+	// prospect, whose note stays at the top.
 	const seasonNotes = splitPlayerNote(player.note, {
 		draftYear: player.draft.year,
 		undrafted,
@@ -263,16 +262,9 @@ const Player2 = ({
 	});
 	const noteLinksBySeason = buildPlayerNoteLinks(teamInfoCache, noteTeammates);
 
-	// What hangs off a ratings row: the scouting report on the draft season
-	// (it was filed a year early, under a season he has no row for at all), and
-	// any writeup for a year he was on a roster but never played.
-	const ratingsNotes = new Map(seasonNotes.byRatingsSeason);
-	if (seasonNotes.scouting.length > 0 && player.draft.year !== undefined) {
-		ratingsNotes.set(player.draft.year, [
-			...seasonNotes.scouting,
-			...(ratingsNotes.get(player.draft.year) ?? []),
-		]);
-	}
+	// What hangs off a ratings row: any writeup for a year he was on a roster
+	// but never played.
+	const ratingsNotes = seasonNotes.byRatingsSeason;
 
 	// Per-team career totals (bref-style team rows), fetched once and shared by
 	// every stat table below.
@@ -392,14 +384,8 @@ const Player2 = ({
 				}
 				noteTeammates={noteTeammates}
 				// Only what has nowhere else to go; every writeup is on the row it is
-				// about. On a prospect that is the whole note, scouting and all.
+				// about. On a prospect that is the whole note.
 				displayNote={seasonNotes.leftover}
-				// A prospect's note IS his scouting report, filed under the season
-				// before his draft. That year is noise on a page about a player who
-				// hasn't played yet, and reads as if it were his draft year. The
-				// header is still parsed (it scopes the writeup's links); only the
-				// "[YYYY]" label is dropped at render.
-				hideSeasonLabels={undrafted}
 				draftRecap={seasonNotes.draftRecap}
 				noteLinksBySeason={noteLinksBySeason}
 				player={shownPlayer}
@@ -528,19 +514,11 @@ const Player2 = ({
 											) : null}
 											{ratingsNotes.get(r.season) ? (
 												<SeasonNoteButton
-													header={
-														r.season === player.draft.year
-															? `Scouting report — ${player.draft.year} draft`
-															: r.season
-													}
+													header={r.season}
 													id={`ratings-note-${r.season}`}
 													linksFor={noteLinksBySeason}
 													sections={ratingsNotes.get(r.season)!}
-													title={
-														r.season === player.draft.year
-															? "Read the scouting report"
-															: `Read the ${r.season} writeup`
-													}
+													title={`Read the ${r.season} writeup`}
 												/>
 											) : null}
 										</>

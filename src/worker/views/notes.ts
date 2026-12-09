@@ -162,7 +162,8 @@ export default defineView({
 				return {
 					college,
 					type,
-					players,
+					// (A note that was only old draft prospect reports reads as empty.)
+					players: players.filter((p) => p.note),
 					playoffs,
 					statType,
 					stats,

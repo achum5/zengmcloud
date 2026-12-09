@@ -1,13 +1,18 @@
 import { assert, describe, test } from "vitest";
 import {
 	displaySectionHeaderWithoutSeason,
+	dropProspectReports,
+	hasReachedPros,
 	hasSeasonNote,
 	seasonNoteSectionsFor,
 	splitPlayerNote,
 	parseSeasonNote,
 	removeSeasonNote,
 	upsertSeasonNote,
+	withoutProspectReports,
 } from "./seasonNote.ts";
+import { schoolTid } from "./college.ts";
+import { PLAYER } from "./constants.ts";
 
 const season = (
 	note: string | undefined,
@@ -281,8 +286,8 @@ describe("hasSeasonNote", () => {
 
 // Every piece of a career note has somewhere on the page it belongs, and the
 // note block at the top is left holding only what a person typed. Gilbert
-// Arenas is the worked example: drafted 2001, scouted under [2000] (the
-// prospects pass runs a season early), first played in 2002.
+// Arenas is the worked example: drafted 2001, scouted under [2000] (the old
+// prospects pass ran a season early), first played in 2002.
 describe("deciding where each part of a player's note goes", () => {
 	const NOTE = [
 		"[2003] Third year",
@@ -317,12 +322,16 @@ describe("deciding where each part of a player's note goes", () => {
 		assert.strictEqual(draftRecap[0]!.headline, "Taken fourth overall");
 	});
 
-	// The whole reason this needs deciding: [2000] is a year he has no row for
-	// at all, so left alone it would sit in the note block forever.
-	test("a pre-draft scouting report is kept for the draft season's row", () => {
-		const { scouting } = split(NOTE);
-		assert.strictEqual(scouting.length, 1);
-		assert.strictEqual(scouting[0]!.season, 2000);
+	// The old draft prospect reports are gone from every page (Alex 12-09).
+	test("a pre-draft scouting report shows nowhere", () => {
+		const { draftRecap, bySeason, byRatingsSeason, leftover } = split(NOTE);
+		const shown = [
+			...draftRecap,
+			...[...bySeason.values()].flat(),
+			...[...byRatingsSeason.values()].flat(),
+		];
+		assert.ok(!shown.some((section) => section.season === 2000));
+		assert.ok(!leftover.includes("[2000]"));
 	});
 
 	test("seasons he played hang off their stats row", () => {
@@ -353,15 +362,14 @@ describe("deciding where each part of a player's note goes", () => {
 		assert.strictEqual(leftover, "");
 	});
 
-	// His scouting report IS his page - there is no draft line to hang it off
-	// and no career to speak of, so nothing moves.
-	test("a prospect keeps his whole note at the top", () => {
-		const { leftover, scouting, draftRecap } = split(NOTE, {
+	// There is no draft line to hang anything off and no career to speak of,
+	// so nothing moves - and nothing filed under a year can be his yet.
+	test("a prospect keeps what he has of his note at the top", () => {
+		const { leftover, draftRecap } = split(`Fun guy.\n\n${NOTE}`, {
 			undrafted: true,
 		});
-		assert.strictEqual(scouting.length, 0);
 		assert.strictEqual(draftRecap.length, 0);
-		assert.ok(leftover.includes("[2000]"));
+		assert.strictEqual(leftover, "Fun guy.");
 	});
 
 	// A retirement writeup is about a whole career. Filed under the year he
@@ -396,14 +404,106 @@ describe("deciding where each part of a player's note goes", () => {
 			"the season recap must not be duplicated into the note block",
 		);
 	});
+});
 
-	// Better in the wrong place than gone.
-	test("a scouting report with no draft-season row falls back to the note block", () => {
-		const { scouting, leftover } = split(NOTE, {
-			seasonsWithRatings: new Set([2002, 2003]),
-		});
-		assert.strictEqual(scouting.length, 0);
-		assert.ok(leftover.includes("[2000]"));
+// The old AI draft prospect reports, removed from leagues that already had
+// them (Alex 12-09). Mikel Brown Jr. (Louisville) is the worked example: his
+// [2025] report for the 2026 draft, filed before college was turned on.
+describe("old draft prospect reports", () => {
+	const REPORT = [
+		"[2025]",
+		"**Mikel Brown Jr.** is a 6-foot-5, 190-pound guard who will be 20 on draft night.",
+	].join("\n");
+
+	const pro = { draftYear: 2001, reachedPros: true };
+
+	test("one filed before the draft year is dropped from a pro's note", () => {
+		const note = [
+			"Fun guy.",
+			"",
+			"[2003] Retirement — The workhorse hangs it up",
+			"Eighteen seasons.",
+			"",
+			"[2002] Rookie year",
+			"He played.",
+			"",
+			"[2001] Taken fourth overall",
+			"Did not play this season.",
+			"",
+			"[2000]",
+			"A 6'4\" lead guard out of Arizona.",
+		].join("\n");
+		const cleaned = withoutProspectReports(note, pro)!;
+		assert.ok(!cleaned.includes("[2000]"));
+		assert.ok(!cleaned.includes("lead guard"));
+		for (const kept of [
+			"Fun guy.",
+			"[2003] Retirement — The workhorse hangs it up",
+			"[2002] Rookie year",
+			"[2001] Taken fourth overall",
+		]) {
+			assert.ok(cleaned.includes(kept), kept);
+		}
+	});
+
+	test("a note without one comes back exactly as it was", () => {
+		const note = "[2002]\nHe played.\n\n\nFun guy below.";
+		assert.strictEqual(withoutProspectReports(note, pro), note);
+		assert.strictEqual(withoutProspectReports(undefined, pro), undefined);
+	});
+
+	test("a college player or prospect keeps only what was typed", () => {
+		const note = `Watch him.\n\n${REPORT}`;
+		for (const draftYear of [2026, 2025, 2028]) {
+			assert.strictEqual(
+				withoutProspectReports(note, { draftYear, reachedPros: false }),
+				"Watch him.",
+			);
+		}
+		assert.strictEqual(
+			withoutProspectReports(REPORT, { draftYear: 2026, reachedPros: false }),
+			"",
+		);
+	});
+
+	test("who has reached the pros", () => {
+		assert.strictEqual(hasReachedPros({ tid: 5 }), true);
+		assert.strictEqual(hasReachedPros({ tid: PLAYER.FREE_AGENT }), true);
+		assert.strictEqual(hasReachedPros({ tid: PLAYER.RETIRED }), true);
+		assert.strictEqual(
+			hasReachedPros({ tid: 5, school: { exit: "draft" } }),
+			true,
+		);
+		assert.strictEqual(hasReachedPros({ tid: PLAYER.UNDRAFTED }), false);
+		assert.strictEqual(hasReachedPros({ tid: PLAYER.COLLEGE }), false);
+		assert.strictEqual(hasReachedPros({ tid: schoolTid(12) }), false);
+		// Done at the college level without reaching the pros.
+		assert.strictEqual(
+			hasReachedPros({ tid: PLAYER.RETIRED, school: { exit: "graduated" } }),
+			false,
+		);
+	});
+
+	test("cleaned in place on the way into the pros", () => {
+		const p: {
+			tid: number;
+			draft: { year: number };
+			note?: string;
+			noteBool?: 1;
+		} = {
+			tid: PLAYER.UNDRAFTED,
+			draft: { year: 2026 },
+			note: REPORT.replace("[2025]", "[2026]"),
+			noteBool: 1,
+		};
+		assert.strictEqual(dropProspectReports(p), true);
+		assert.strictEqual(p.note, undefined);
+		assert.strictEqual(p.noteBool, undefined);
+		assert.strictEqual(dropProspectReports(p), false);
+
+		const typed = { ...p, note: "Watch him.", noteBool: 1 as const };
+		assert.strictEqual(dropProspectReports(typed), false);
+		assert.strictEqual(typed.note, "Watch him.");
 	});
 });
 

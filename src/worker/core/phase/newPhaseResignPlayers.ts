@@ -24,6 +24,7 @@ import { getHardCap } from "../../util/getHardCap.ts";
 import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { autoPlayStopsAt } from "../league/autoPlay.ts";
 import { smartVanillaReSign } from "../smartCpu/vanilla.ts";
+import { dropProspectReports } from "../../../common/seasonNote.ts";
 
 export const FREE_AGENCY_DAYS = 30;
 // College: four weeks of offseason recruiting, then signing day.
@@ -86,6 +87,10 @@ const newPhaseResignPlayers = async (
 	const numPlayersTradedAwayNormalized =
 		await getNumPlayersTradedAwayNormalizedAll();
 	const playersToMakeFreeAgents = [...existingFreeAgents, ...undraftedPlayers];
+	for (const p of undraftedPlayers) {
+		// Into the pros undrafted: see draft.selectPlayer.
+		dropProspectReports(p);
+	}
 	for (const p of playersToMakeFreeAgents) {
 		player.addToFreeAgents(
 			p,

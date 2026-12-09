@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1306,
+		date: "2026-12-09",
+		text: "The old Draft Prospect Reports are gone from every league that had them: the long scouting write-ups on prospects' and college players' pages, and the scouting report button on the draft-year Ratings row of players who've been drafted since. Season recaps, retirement pieces, draft class writeups and anything you typed yourself are kept.",
+	},
+	{
 		n: 1305,
 		date: "2026-12-09",
 		text: "Draft Scouting now shows Ovr and Pot right after Age, so you see them without scrolling sideways, on phones too. Height, weight and the rest follow. If you had hidden or sorted columns on that page, they're back to the default once.",

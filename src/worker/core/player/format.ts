@@ -41,6 +41,10 @@ import {
 } from "../../../common/coarsenRating.ts";
 import { getCurrentContract } from "../../../common/contracts.ts";
 import {
+	hasReachedPros,
+	withoutProspectReports,
+} from "../../../common/seasonNote.ts";
+import {
 	asScoutedBy,
 	atLevel,
 	isSchoolTid,
@@ -607,6 +611,12 @@ const processAttrs = (
 				p,
 				p.tid === PLAYER.RETIRED ? "mostCommon" : "current",
 			);
+		} else if (attr === "note") {
+			// Without the old draft prospect reports (common/seasonNote.ts).
+			output.note = withoutProspectReports(p.note, {
+				draftYear: p.draft.year,
+				reachedPros: hasReachedPros(p),
+			});
 		} else if (attr === "experience") {
 			const seasons = new Set<number>();
 			for (const row of p.stats) {
