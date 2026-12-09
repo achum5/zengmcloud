@@ -257,6 +257,7 @@ import {
 } from "./parts.ts";
 import { withFloor } from "./floor/inGame.ts";
 import { noCarry } from "./noCarry.ts";
+import { keepInBounds } from "./inBounds.ts";
 import { noFarContests } from "./farContests.ts";
 import { isLefty, withHands } from "./lefty.ts";
 import { netsNow } from "./learned/load.ts";
@@ -36598,6 +36599,7 @@ const compileHere = (
 				);
 			}
 		}
+		keepInBounds(tl, from);
 		noFarContests(tl, from);
 		noCarry(tl, from);
 		if (!last) {
@@ -36672,6 +36674,8 @@ export const stagedTakingBack = (
 					d.noteClock(e);
 				}
 				const tl = d.finish();
+				keepInBounds(tl);
+				noFarContests(tl);
 				noCarry(tl);
 				return { tl, bad };
 			}),

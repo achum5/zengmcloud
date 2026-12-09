@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1311,
+		date: "2026-12-09",
+		text: "In 3D games a player with the ball no longer walks or dribbles out of bounds and plays on. After an offensive rebound or a catch near the baseline or sideline he stays inside the line, his dribble too, and when he moves with the ball he dribbles it instead of carrying it.",
+	},
+	{
 		n: 1310,
 		date: "2026-12-09",
 		text: "Fixed a crash loading a 3D game on phones after watching another game or browsing lots of college schedules. A closed 3D game is now let go of completely instead of staying in memory, and team logos are no longer kept as large pictures after their outline check, so the next game starts with about the memory of a fresh page.",
