@@ -513,6 +513,27 @@ export const lossWindows = (
 			let on: number | undefined;
 			if (thief !== undefined) {
 				on = thief;
+			} else if (toThrow && e?.outOfBounds === true) {
+				// Thrown away or knocked out off him with no steal: by the man
+				// of theirs up on him as it goes - the director's (see its
+				// pressOn, the poke) - played in on it as a shot's blocker is,
+				// not left wherever the man on a shooter would be (NBA men who
+				// lost it out of bounds: the nearest of theirs 2.7 ft off them,
+				// the median; Alex 2026-12-09, a man with the lane to the rim
+				// his throwing it out of bounds).
+				const me = floorSpotOf(tl.tracks.get(ender)!, L);
+				let best = OOB_ON_MOST;
+				for (const tr of tl.tracks.values()) {
+					if (tr.pid < 0 || tr.team === team) {
+						continue;
+					}
+					const q = floorSpotOf(tr, L);
+					const d = q && me ? Math.hypot(q.x - me.x, q.y - me.y) : Infinity;
+					if (d < best) {
+						best = d;
+						on = tr.pid;
+					}
+				}
 			} else if (call === "offensive") {
 				on = [...tl.tracks.values()].find(
 					(tr) =>
@@ -593,6 +614,9 @@ export const lossWindows = (
 
 // (Thrown away no longer than this before the game takes it, ms.)
 const THROWN = 2500;
+// (Out of bounds off him with no steal: the man of theirs in on it, if one
+// is within this of him (feet) as the director has it.)
+const OOB_ON_MOST = 8;
 
 // THE FOULS the learned engine plays up to (a reach, a hack - no shot up):
 // kept, as a turnover is, by the man with it till the whistle - and the man

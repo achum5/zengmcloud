@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1325,
+		date: "2026-12-09",
+		text: "In 3D games, a turnover out of bounds now looks forced, the way real ones do. The man with the ball has a defender up on him when he loses it, and a bad pass goes to a teammate, with that teammate's defender in on it, and comes off his fingertips out of bounds. Players no longer throw it away to nobody or out over the sideline with an open lane to the rim.",
+	},
+	{
 		n: 1324,
 		date: "2026-12-09",
 		text: "3D heads come in much sooner at the start of a game, and the game no longer stutters while they do. Faces are now drawn off to the side, one head at a time starting with the players on the floor and the referees, and the game only does the little that's left in its spare time between frames. In a test, the first 3D head was in within a second instead of 8, the starters and referees in about 3 seconds instead of 15, with about a quarter as many dropped frames.",

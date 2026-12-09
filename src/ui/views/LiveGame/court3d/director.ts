@@ -1218,9 +1218,6 @@ const IN_PLACE_MIN = 400;
 // A drop step or an up-and-under goes up this far out (feet): a low-post
 // shot, not one from under the rim.
 const POST_FINISH_OUT = 3.4;
-// A pass thrown away goes this far wide of the man it was meant for (feet,
-// out where he is): past his hands, not through him.
-const WIDE_OF = 3;
 // How far out in front of his feet a man bent to the floor has his hands.
 const PICKUP_REACH = releaseAt("pickup", 0.65).f;
 // A ball on the floor comes up into his hands only from this near him
@@ -3159,6 +3156,8 @@ const unitVec = (from: Pt, to: Pt): Pt => {
 	const l = Math.hypot(dx, dy) || 1;
 	return { x: dx / l, y: dy / l };
 };
+
+const dotOf = (a: Pt, b: Pt): number => a.x * b.x + a.y * b.y;
 
 // A number from 0 to 1 that depends only on a and b (whole numbers, or
 // rounded to them) - the same on every device.
@@ -20995,7 +20994,14 @@ class Director {
 						wait: 0,
 						until,
 						...(taker === undefined ? {} : { taker }),
-						...(e.type === "outOfBounds" ? { press: true } : {}),
+						// (Thrown away or fumbled out with no steal, too: a man of
+						// theirs up on him as he does it - NBA men who lost it
+						// out of bounds had one 3.5 ft off them, half of them;
+						// never one left all alone - Alex 2026-12-09.)
+						...(e.type === "outOfBounds" ||
+						(e.type === "tov" && e.outOfBounds === true)
+							? { press: true }
+							: {}),
 						...form,
 					});
 					if (o === undefined || fitsAt(o)) {
@@ -23753,6 +23759,16 @@ class Director {
 			if (stl && this.loseItOwn(e, i, t, victim, stl, oob, true)) {
 				return;
 			}
+			// (Out of bounds off him, no steal: a pass to a man of his that
+			// gets away from them, or the ball off him with his man on it,
+			// where he is - not thrown out over the sideline to nobody.)
+			if (
+				!stl &&
+				oob &&
+				this.loseItOwn(e, i, t, victim, stl, oob, false, true)
+			) {
+				return;
+			}
 		} else if (run?.risk) {
 			t = this.runSteps(run, t, run.from, run.risk.step - 1);
 			if (this.loseIt(run, run.risk, e, i, t)) {
@@ -23983,9 +23999,14 @@ class Director {
 		oob: boolean,
 		// (Only a pass picked off, at once, or nothing - see loseIt.)
 		quick = false,
+		// (Where he is, no drive first - see loseIt.)
+		here = false,
 	): boolean {
 		const team = this.teamOf(victim);
 		const r = hash01(victim * 7 + 3, Math.round(t));
+		// (At once, where he is, no steal: off him and out, the man of
+		// theirs up on him with a hand at it - there is no time to get a
+		// pass away to anybody.)
 		const kind: TurnoverKind = stl
 			? oob
 				? r < 0.6
@@ -23995,17 +24016,23 @@ class Director {
 					? "pass"
 					: "lost"
 			: oob
-				? r < 0.6
+				? r < 0.6 && !here
 					? "pass"
 					: "lost"
 				: "travel";
 		// The man he would mean it for first: a pass's length off him - and,
-		// thrown away, one out by a line it can sail on over.
+		// thrown away, one out by a line it can go on out over, up the floor
+		// from him as NBA ones mostly were (into the paint, to a cutter, a
+		// skip: SportVU, 24 thrown out of bounds with no steal, the way
+		// thrown 45 deg of the rim's or nearer for half of them).
 		const V = this.posOf(victim);
+		const rim = { x: rimX(team), y: COURT_H / 2 };
 		const score = (p: number) => {
 			const P = this.posOf(p);
 			const edge = Math.min(P.y, COURT_H - P.y, P.x, COURT_W - P.x);
-			return Math.abs(dist(P, V) - PASS_MEANT) + (oob ? edge * 0.5 : 0);
+			const ahead =
+				oob && !stl ? (1 - dotOf(unitVec(V, P), unitVec(V, rim))) * 4 : 0;
+			return Math.abs(dist(P, V) - PASS_MEANT) + (oob ? edge * 0.5 : 0) + ahead;
 		};
 		const mates = this.slots(team)
 			.filter((p) => p !== victim)
@@ -24038,6 +24065,7 @@ class Director {
 			i,
 			t,
 			quick,
+			here,
 		);
 	}
 
@@ -24070,6 +24098,60 @@ class Director {
 		];
 		sides.sort((a, b) => a[0] - b[0]);
 		return this.outPoint(p, sides[0]![1]);
+	}
+
+	// THE MAN UP ON HIM AS HE THROWS IT AWAY (no steal): whoever of theirs
+	// is nearest him - his own man, most often - is there by the throw, a
+	// step off him on the way to the rim and to the side away from where it
+	// goes (not in the ball's way: no hand on it, it is theirs to lose), not
+	// back off him with the lane to the rim his. NBA men who threw it out of
+	// bounds had one 3.5 ft off them, half of them; ours, in the plain
+	// version, 4.5 - and some nobody within 8 ft of them, the paint empty
+	// (Alex 2026-12-09).
+	private pressOn(victim: number, team: Side, A: Pt, B: Pt, by: number) {
+		const rim = { x: rimX(team), y: COURT_H / 2 };
+		const at = (p: number) => dist(this.posAt(p, by - PRESS_SEEN), A);
+		const mine = this.defenderOf(victim);
+		const who =
+			mine !== undefined && at(mine) < LOSS_PRESS_FROM
+				? mine
+				: [...this.slots(other(team))].sort((a, b) => at(a) - at(b))[0];
+		if (who === undefined || at(who) > LOSS_PRESS_FROM) {
+			return;
+		}
+		const g = unitVec(A, rim);
+		const p = unitVec(A, B);
+		// (The side of the line to the rim the pass goes to: he is off the
+		// other.)
+		const side = g.x * p.y - g.y * p.x >= 0 ? -1 : 1;
+		const w = unitVec(
+			{ x: 0, y: 0 },
+			{ x: g.x - g.y * side * 0.7, y: g.y + g.x * side * 0.7 },
+		);
+		const P = clampPt({ x: A.x + w.x * LOSS_PRESS, y: A.y + w.y * LOSS_PRESS });
+		if (dist(this.posAt(who, by), P) <= 1.2) {
+			return;
+		}
+		const go = Math.max(by - PRESS_SEEN, this.ridOfBall(who, by - PRESS_SEEN));
+		if (go >= by - 250) {
+			return;
+		}
+		this.dropFrom(who, go);
+		this.unshadow(who, go);
+		const near = dist(this.posAt(who, go), P) < 9;
+		const there = this.goBy(
+			who,
+			P,
+			go,
+			by - 60,
+			near ? "slide" : "run",
+			(A.x >= P.x ? 1 : -1) as 1 | -1,
+		);
+		this.ownRun(who, by);
+		// (A hand up at the passer as he throws.)
+		this.act(who, "reach", Math.max(there - 150, by - 350), by + 200, {
+			look: A,
+		});
 	}
 
 	// A dead ball the other way, taken out where it went out.
@@ -24160,6 +24242,8 @@ class Director {
 		// on him - or, if that cannot be, nothing done and false: the trip
 		// is to be over as soon as it can, see onTime's atOnce.)
 		quick = false,
+		// (Where he is: lost with no drive first - the trip over at once.)
+		here = false,
 	): boolean {
 		const { team, play } = run;
 		const dir = attackDir(team);
@@ -24550,6 +24634,28 @@ class Director {
 					thrown = alt;
 				}
 			}
+			// Thrown away with no steal: to a man of his a pass's length off
+			// him - NBA ones went 27 ft (median), never the length of the
+			// floor to a man stood under the other basket.
+			if (thief === undefined && oob && thrown.d > LOSS_PASS_MOST) {
+				let best: { q: number; d: number } | undefined;
+				for (const q of run.roles as (number | undefined)[]) {
+					if (q === undefined || q === victim) {
+						continue;
+					}
+					const d = dist(A, this.posOf(q));
+					if (
+						!best ||
+						Math.abs(d - PASS_MEANT) < Math.abs(best.d - PASS_MEANT)
+					) {
+						best = { q, d };
+					}
+				}
+				if (best && best.d < thrown.d) {
+					receiver = best.q;
+					thrown = throwTo(receiver);
+				}
+			}
 			if (
 				quick &&
 				(!thrown.lane || thrown.lane.late || thrown.lane.need > thrown.lane.tI)
@@ -24586,7 +24692,6 @@ class Director {
 					look: { ...B },
 				},
 			);
-			const u = unitVec(A, B);
 			if (thief !== undefined && thrown.lane) {
 				const { I } = thrown.lane;
 				const tI = thrown.lane.tI + wait;
@@ -24680,35 +24785,71 @@ class Director {
 				this.beat(i, e.type, tI, tOut);
 				return true;
 			}
-			// Thrown away: behind him, wide of where he is, and out - he
-			// reaches for it as it goes by, not a hand to it (not through him,
-			// either).
-			const side = hash01(victim, Math.round(release)) < 0.5 ? 1 : -1;
-			const W = clampPt({
-				x: B.x - u.y * side * WIDE_OF,
-				y: B.y + u.x * side * WIDE_OF,
-			});
-			const out = this.outPoint(W, unitVec(A, W));
-			const tOut = release + passMs(dist(A, out));
-			const tBy =
-				release + (tOut - release) * Math.min(1, dist(A, B) / dist(A, out));
-			this.act(receiver, "reach", tBy - 220, tBy + 200, { look: { ...W } });
-			this.fly(release, tOut, { pid: victim }, { ...out, z: 3 });
-			this.bounce(
-				tOut,
-				tOut + 600,
-				{ ...out, z: 3 },
-				{ x: out.x + u.x * 3, y: out.y + u.y * 3 },
-				1,
-				1,
+			// Thrown away, no steal: with his man up on him as he lets it go
+			// (see pressOn), a pass to a man of his that gets there a touch
+			// high or wide, his man's hand in at it - off his fingertips, and
+			// out (NBA ones: a man of theirs within 3 ft of the ball's way
+			// for 64 in 100, the ball off another man's hands for 55). Not
+			// lobbed out over a line to nobody, nobody near him.
+			this.pressOn(victim, team, A, B, release);
+			const tR = release + thrown.flight;
+			const back = unitVec(B, A);
+			const R3 = {
+				x: B.x + back.x * CATCH_AT.f,
+				y: B.y + back.y * CATCH_AT.f,
+				z: CATCH_AT.u,
+			};
+			this.fly(release, tR, { pid: victim }, { pid: receiver });
+			const c0 = tR - CATCH_MS * CATCH_HIT;
+			this.act(receiver, "catch", c0, c0 + CATCH_MS, { look: A });
+			// His man in on it as it comes - a hand at it, a step off him.
+			const rd = this.defenderOf(receiver);
+			if (rd !== undefined && dist(this.posAt(rd, tR - 600), B) < 10) {
+				const side = hash01(rd * 5 + 1, Math.round(tR)) < 0.5 ? 1 : -1;
+				const toRim = unitVec(B, rim);
+				const w = unitVec(
+					{ x: 0, y: 0 },
+					{
+						x: toRim.x + back.x * 0.6 - back.y * side * 0.8,
+						y: toRim.y + back.y * 0.6 + back.x * side * 0.8,
+					},
+				);
+				const Q = clampPt({
+					x: B.x + w.x * CONTEST_CATCH,
+					y: B.y + w.y * CONTEST_CATCH,
+				});
+				const go = Math.max(tR - 900, this.free.get(rd) ?? 0);
+				if (go < tR - 250) {
+					this.dropFrom(rd, go);
+					this.unshadow(rd, go);
+					const there = this.goBy(rd, Q, go, tR - 80, "slide");
+					this.ownRun(rd, tR);
+					this.act(rd, "reach", Math.min(there, tR - 200), tR + 220, {
+						look: R3,
+					});
+				}
+			}
+			// (Plainly off his hands: turned by them, not on through on the
+			// line it came in on - see knockOut.)
+			const r = this.rand(-1, 1);
+			const a = (r < 0 ? -1 : 1) * (0.45 + 0.45 * Math.abs(r));
+			const tOut = this.knockOut(
+				tR,
+				R3,
+				{
+					x: -back.x * Math.cos(a) + back.y * Math.sin(a),
+					y: -back.x * Math.sin(a) - back.y * Math.cos(a),
+				},
+				{ x: -back.x, y: -back.y },
 			);
-			this.effect("whistle", tOut + 300, {
+			const out = this.ballAt;
+			this.effect("whistle", tOut + 150, {
 				call: "out",
 				at: out,
 				team: other(team),
 			});
 			this.turnOver(team, out);
-			this.beat(i, e.type, tOut, tOut + 700);
+			this.beat(i, e.type, tR, tOut);
 			return true;
 		}
 		// The rest happen on his drive.
@@ -24719,8 +24860,9 @@ class Director {
 		// (Still on his way up the floor with it, a long way out: where a few
 		// strides on take him - see WAY_UP_FROM.)
 		const wayUp = !fail && dist(A, rim) > WAY_UP_FROM;
-		const D =
-			fail && (fail.type === "dribble" || fail.type === "move")
+		const D = here
+			? A
+			: fail && (fail.type === "dribble" || fail.type === "move")
 				? fail.to === "rim"
 					? this.nearRim(team, A)
 					: this.at(run, fail.to)
@@ -24750,8 +24892,16 @@ class Director {
 			// Stripped on the way: by his own man, in front of him - or, beaten,
 			// tapped away from behind as he goes by - or by a help man digging
 			// down on the drive from his side, where it comes past him.
-			const who = thief ?? this.defenderOf(victim);
-			const mine = this.defenderOf(victim);
+			// (Where he is, at once: whoever of theirs is up on him - see
+			// onTime's press.)
+			const who =
+				thief ??
+				(here
+					? [...this.slots(other(team))].sort(
+							(a, b) => dist(this.posOf(a), A) - dist(this.posOf(b), A),
+						)[0]
+					: this.defenderOf(victim));
+			const mine = here ? who : this.defenderOf(victim);
 			const help = who !== undefined && who !== mine;
 			const uAD = unitVec(A, D);
 			const along = (() => {
@@ -24767,7 +24917,7 @@ class Director {
 				x: A.x + (D.x - A.x) * along,
 				y: A.y + (D.y - A.y) * along,
 			});
-			const behind = !help && this.rng() < 0.4;
+			const behind = !help && !here && this.rng() < 0.4;
 			const ur = unitVec(S, rim);
 			const P = help
 				? (() => {
@@ -24825,6 +24975,12 @@ class Director {
 						? { mirror: true as const }
 						: {}),
 				});
+				// (Knocked out off him with no steal: the run there his own,
+				// not reworked later to shadow somebody - see ownRun - or the
+				// hand at it comes from feet away.)
+				if (thief === undefined && oob) {
+					this.ownRun(who, tS);
+				}
 			} else {
 				tS = this.go(victim, S, start, 12, "dribble", dir);
 			}
@@ -36329,6 +36485,18 @@ const PRESS_OFF = 4.5;
 // more than this long (ms) before the trip's own time starts.)
 const PRESS_ON = 2.3;
 const PRESS_SEEN = 1200;
+// A pass thrown away out of bounds with no steal (see Director.pressOn): the
+// man up on him this far off him (feet) as it goes - NBA men who threw one
+// away, the nearest of theirs at the median 3.5 ft - if one of theirs is
+// within this of him (feet) to come; and thrown no farther than this
+// (feet) to the man it was for, a nearer one taken if there is one (NBA:
+// 27 ft to where it went out, the median).
+const LOSS_PRESS = 3.3;
+const LOSS_PRESS_FROM = 18;
+const LOSS_PASS_MOST = 34;
+// (The man on the one it was for, in at it as it gets there: this far off
+// him, feet.)
+const CONTEST_CATCH = 2.6;
 // (And up on him like that, what he does to him he does this soon (ms)
 // after - within this (feet) of where he does it from.)
 const PRESS_ACTS = 120;
