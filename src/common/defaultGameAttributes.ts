@@ -77,6 +77,7 @@ export const gameAttributesKeysGameState: GameAttributeKey[] = [
 	"autoRelocate",
 	"autoExpand",
 	"tradeProposalsSeed",
+	"numProgRerolls",
 ];
 export const gameAttributesKeysTeams: GameAttributeKey[] = ["confs", "divs"];
 export const gameAttributesCache: GameAttributeKey[] = [
@@ -855,6 +856,9 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	neutralSite: "never",
 	tradeProposalsSeed: 0,
 	teamFinancesPlan: {},
+
+	// Number of times progs were rerolled in God Mode (bulk or single player both count as 1), so multiplayer leagues can see if it's been done
+	numProgRerolls: 0,
 	rpdPot: true,
 	saveOldBoxScores: {
 		pastSeasons: 2,

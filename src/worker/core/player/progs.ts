@@ -5,6 +5,7 @@ import { g, local } from "../../util/index.ts";
 import { onProSide } from "../../util/proCollege.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import getLevelLastThree from "../finances/getLevelLastThree.ts";
+import setGameAttributes from "../league/setGameAttributes.ts";
 import develop from "./develop.ts";
 import updateValues from "./updateValues.ts";
 
@@ -87,6 +88,13 @@ const changeRatings = async (
 	p.weight = weight;
 };
 
+// Audit log for multiplayer leagues, see numProgRerolls in defaultGameAttributes
+const recordReroll = async () => {
+	await setGameAttributes({
+		numProgRerolls: g.get("numProgRerolls") + 1,
+	});
+};
+
 export const changeProgs = async (p: Player, type: ProgsChangeType) => {
 	const rows = getProgsRows(p);
 	if (!rows) {
@@ -95,6 +103,10 @@ export const changeProgs = async (p: Player, type: ProgsChangeType) => {
 
 	await changeRatings(p, rows, type, await getCoachingLevel(p.tid));
 	await updateValues(p);
+
+	if (type === "reroll") {
+		await recordReroll();
+	}
 };
 
 // Change progs for every player on a team (or every player in the league, if tid is undefined) where that's possible, and return the players that changed
@@ -133,6 +145,10 @@ export const changeProgsBulk = async ({
 	local.playerOvrMeanStdStale = true;
 	for (const p of playersChanged) {
 		await updateValues(p);
+	}
+
+	if (type === "reroll" && playersChanged.length > 0) {
+		await recordReroll();
 	}
 
 	return playersChanged;

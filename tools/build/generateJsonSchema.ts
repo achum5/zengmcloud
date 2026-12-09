@@ -1683,6 +1683,10 @@ export const generateJsonSchema = (sport: Sport | "test") => {
 							},
 						},
 					},
+					numProgRerolls: {
+						type: "integer",
+						minimum: 0,
+					},
 					rpdPot: {
 						type: "boolean",
 					},

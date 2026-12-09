@@ -1655,6 +1655,7 @@ export type GameAttributesLeague = {
 	numPlayersOnCourt: number;
 	numPlayersThree: number;
 	numPlayoffByes: number;
+	numProgRerolls: number;
 	numSeasonsFutureDraftPicks: number;
 	numTeams: number;
 	numWatchColors: number;
