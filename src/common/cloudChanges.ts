@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1331,
+		date: "2026-12-09",
+		text: "In 3D games, players' feet no longer flicker between walking forward, side-stepping and walking backward several times a second. Each player now keeps one way of stepping until he really changes direction, a quick look at the ball turns his head and shoulders instead of his whole body, and a pass thrown on the move no longer swings him round and straight back.",
+	},
+	{
 		n: 1330,
 		date: "2026-12-09",
 		text: "Trade machine for league mates: on the Trade page with a league mate's team, check the players and picks you'd give up and offer them. Once they offer theirs, the game finds the most even deal it can from both offers, judged the way BBGM judges trades for each team. Nothing happens until both of you approve it.",

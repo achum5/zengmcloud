@@ -1271,53 +1271,14 @@ const runAnim = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 };
 
 // Whether a run goes the way his back faces, slowly enough to backpedal:
-// asked halfway along it, once a run.
-// (The new possession sim's men, stepped a tenth of a second at a time, go
-// a run of a few inches, then one of a foot, then a few inches - asked of
-// the way he goes over this long either side of it, ms, not the run alone,
-// so his steps don't flick from forward to backward and back between them.)
-// (And a run of his shorter than this, ms - a moment's turn between two
-// others - goes the way the longer of the runs either side of it does.)
-const BACK_LOOK = 300;
-const BACK_SHORT = 200;
-const BACK_GAP = 60;
+// asked halfway along it, once a run. (The new possession sim's men: see
+// stepWayAt.)
 const backwards = new MoveMemo<boolean>();
 const backward = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
 	let b = backwards.get(run.mv);
-	if (b === undefined && tl.gaits?.has(tr.pid)) {
-		const { mv } = run;
-		if (mv.t1 - mv.t0 < BACK_SHORT) {
-			let k = lastT0(tr.moves, mv.t0);
-			while (k > 0 && tr.moves[k] !== mv) {
-				k -= 1;
-			}
-			let best: number | undefined;
-			for (const j of [k - 1, k + 1]) {
-				const n = tr.moves[j];
-				if (
-					n &&
-					n.t1 - n.t0 >= BACK_SHORT &&
-					(j < k ? mv.t0 - n.t1 : n.t0 - mv.t1) <= BACK_GAP &&
-					(best === undefined ||
-						n.t1 - n.t0 > tr.moves[best]!.t1 - tr.moves[best]!.t0)
-				) {
-					best = j;
-				}
-			}
-			b = best === undefined ? false : backward(tl, tr, runOf(tr, best));
-			backwards.set(mv, b);
-		}
-	}
 	if (b === undefined) {
-		let dx = run.mv.to.x - run.mv.from.x;
-		let dy = run.mv.to.y - run.mv.from.y;
-		if (tl.gaits?.has(tr.pid)) {
-			const mid = (run.s0 + run.s1) / 2;
-			const A = spotAt(tr, mid - BACK_LOOK, false);
-			const B = spotAt(tr, mid + BACK_LOOK, false);
-			dx = B.x - A.x;
-			dy = B.y - A.y;
-		}
+		const dx = run.mv.to.x - run.mv.from.x;
+		const dy = run.mv.to.y - run.mv.from.y;
 		const d = Math.hypot(dx, dy);
 		const v = Math.max(shapeOf(run).vc, run.v0, run.v1);
 		if (d < 0.5 || v > BACK_FTPS + 1) {
@@ -2111,6 +2072,10 @@ export const PASS_PICK_UP = new Set<AnimName>([
 const CATCH_OPEN_MS = 400;
 const CATCH_OPEN_MAX = (95 * Math.PI) / 180;
 const RUN_OPEN_MAX = (60 * Math.PI) / 180;
+// (Throwing it on the move, his hips no further round than this toward it -
+// unless it goes further round off them than PASS_ARM: see plannedYaw.)
+const PASS_OPEN_MAX = (45 * Math.PI) / 180;
+const PASS_ARM = (70 * Math.PI) / 180;
 // Opened up off the way he goes (`heading`) toward what he would face, `d`
 // round from it, no further than `most`. With that right round behind him,
 // round to the side he is turned to already (`yaw`, as far as he has come),
@@ -2288,8 +2253,18 @@ const plannedYaw = (
 		);
 		// Caught on the run, he opens up to it only as far as running on lets
 		// him - not turned right round on it, carried on backward at a run.
+		// And a pass thrown on the move, his legs striding on under it (see
+		// STRIDE_ACTS): his hips stay with his legs, opened up toward it only
+		// so far - his shoulders, his arms and his eyes turn the rest (see
+		// passLook) - not swung round to it and straight back.
+		const onRun =
+			act.anim === "catch"
+				? CATCH_OPEN_MAX
+				: PASSES.has(act.anim)
+					? PASS_OPEN_MAX
+					: undefined;
 		if (
-			act.anim === "catch" &&
+			onRun !== undefined &&
 			here.moving &&
 			here.hx * here.hx + here.hy * here.hy > 1e-6
 		) {
@@ -2299,11 +2274,20 @@ const plannedYaw = (
 				from === t - TURN_STEP ? here : spotAt(tr, from + TURN_STEP, false);
 			if (
 				Math.hypot(now.x - was.x, now.y - was.y) / (TURN_STEP / 1000) >=
-				RUSH_FTPS
+				(act.anim === "catch" ? RUSH_FTPS : STRIDE_FTPS)
 			) {
 				const heading = Math.atan2(here.hy, here.hx);
 				const d = wrapAngle(to - heading);
-				return openTo(heading, d, CATCH_OPEN_MAX, yawNow);
+				// (A pass further round than his shoulders and arm throw off his
+				// hips, PASS_ARM, turns them round that much more.)
+				return openTo(
+					heading,
+					d,
+					act.anim === "catch"
+						? onRun
+						: Math.max(onRun, Math.abs(d) - PASS_ARM),
+					yawNow,
+				);
 			}
 		}
 		return to;
@@ -2773,20 +2757,25 @@ const bodied = (tl: CourtTimeline, tr: Track, k: number): boolean => {
 	if (!tl.gaits?.has(tr.pid)) {
 		return false;
 	}
+	const seg = ballSegAt(tl, k);
+	if (seg?.kind === "hold" && seg.pid === tr.pid) {
+		return false;
+	}
+	return !committedAt(tl, tr, k);
+};
+// (A move of his own about - a catch, a pass, a shot - or a pass on its
+// way to him: he turns to it as it is.)
+const committedAt = (tl: CourtTimeline, tr: Track, k: number): boolean => {
 	for (let i = lastT0(tr.acts, k + BODY_TURN_NEAR); i >= 0; i--) {
 		const a = tr.acts[i]!;
 		if (a.t1 > k - BODY_TURN_NEAR && !a.flash && !a.quiet) {
-			return false;
+			return true;
 		}
 		if (a.t0 < k - 4 * BODY_TURN_NEAR) {
 			break;
 		}
 	}
-	const seg = ballSegAt(tl, k);
-	if (seg?.kind === "hold" && seg.pid === tr.pid) {
-		return false;
-	}
-	return !passComing(tl, tr.pid, k);
+	return passComing(tl, tr.pid, k);
 };
 // Worked-out beats, kept per player: keyed by the beat and which settling
 // moment it was worked out from.
@@ -2808,7 +2797,9 @@ export const forgetTurns = (tracks: Iterable<Track>) => {
 		pushLeads.delete(tr);
 		doings.delete(tr);
 		footPlans.delete(tr);
-		acrossGrids.delete(tr);
+		wayReads.delete(tr);
+		passiveYaws.delete(tr);
+		wayHeld.delete(tr);
 		tips.delete(tr);
 		roomSteps.delete(tr);
 		roomCurves.delete(tr);
@@ -2968,7 +2959,9 @@ const yawFrom = (
 	}
 	const own = tl.gaits?.has(tr.pid) === true;
 	for (k = Math.max(k, from) + TURN_STEP; k <= g; k += TURN_STEP) {
-		const want = yawTarget(tl, tr, k, turning.yaw);
+		const want = own
+			? heldTarget(tl, tr, k, turning.yaw)
+			: yawTarget(tl, tr, k, turning.yaw);
 		const target = own ? openedUp(tl, tr, k, turning.yaw, want) : want;
 		turning = turnStep(
 			turning,
@@ -2986,6 +2979,55 @@ const yawFrom = (
 		kept.set(k * 3 + tag, turning);
 	}
 	return turning.yaw;
+};
+// A LOOK IS NOT A TURN (the new possession sim's men). What he would face,
+// with no move of his own about, swings about - the
+// ball moved on and back, a step that goes against his run for a moment,
+// the ball his and his dribble wandering off the way he means to go - and
+// his body does not go after every swing: his head and shoulders do
+// (see lookToward), his hips turn only to what he will go on facing. So
+// it is read over HOLD_LOOK either side, every HOLD_EVERY, and his body
+// turns to the middle of those (the median, each read as far round from
+// now's): a swing over and back in under about HOLD_LOOK leaves it where
+// it was, a turn that lasts turns it from its start - no later. (Not with
+// a move of his own about or a pass on its way to him - then he turns to it
+// as it is: see committedAt.)
+const HOLD_LOOK = 400;
+const HOLD_EVERY = 2 * TURN_STEP;
+// (Agreed with now's this nearly - radians - it is now's, as it was.)
+const HOLD_SAME = Math.PI / 6;
+const HOLD_KEEP = 256;
+const passiveYaws = new WeakMap<Track, Map<number, number>>();
+const heldTarget = (
+	tl: CourtTimeline,
+	tr: Track,
+	k: number,
+	yawNow: number,
+): number => {
+	const want = yawTarget(tl, tr, k, yawNow);
+	if (committedAt(tl, tr, k)) {
+		return want;
+	}
+	let memo = passiveYaws.get(tr);
+	if (!memo) {
+		memo = new Map();
+		passiveYaws.set(tr, memo);
+	}
+	const took = tookOver(tl, k);
+	const n = HOLD_LOOK / HOLD_EVERY;
+	const offs: number[] = [];
+	for (let j = -n; j <= n; j++) {
+		const at = Math.max(took, k + j * HOLD_EVERY);
+		let y = memo.get(at);
+		if (y === undefined) {
+			y = yawTarget(tl, tr, at);
+			keepIn(memo, at, y, HOLD_KEEP);
+		}
+		offs.push(wrapAngle(y - want));
+	}
+	offs.sort((a, b) => a - b);
+	const mid = offs[n]!;
+	return Math.abs(mid) <= HOLD_SAME ? want : want + mid;
 };
 // TOO QUICK TO GO BACKWARD. Going faster than a man backpedals or slides,
 // he has opened up and runs: turned the way he goes, his chest no further
@@ -3751,22 +3793,43 @@ const OPEN_UP = (110 * Math.PI) / 180;
 const TURN_ROUND = (70 * Math.PI) / 180;
 // (Setting off, he turns as he goes if he is round within this long, ms.)
 const SET_OFF_TURN_MS = 150;
-// (How long either side it has to hold, ms - the new possession sim's men,
-// who turn this way and that a little all the time, longer: a backpedal
-// only when he is turned for a good moment, not a dip down into one for a
-// frame or two and back up - see possession/README.md, calm decisions.)
+// (How long either side it has to hold, ms: a backpedal only when he is
+// turned for a moment, not a dip down into one for a frame and back up.)
 const GAIT_HOLD = 45;
-const GAIT_HOLD_OWN = 200;
 // (The new possession sim's men going backward up on their feet - not in
 // their stance - at a walk, or at no more than a walk's pace off a jog or a
 // run: walking backward, not dropped into a defender's backpedal, arms out,
-// for a step or two. Feet a second.)
+// for a step or two. Feet a second - held across his runs as his gaits are,
+// GAIT_BAND either side of it: see heldPace.)
 const BACK_WALK_FTPS = 8.5;
-const backWalks = (run: Run, anim: AnimName): boolean =>
+const backWalks = (tr: Track, run: Run, anim: AnimName): boolean =>
 	anim === "walk" ||
 	anim === "drift" ||
-	((anim === "jog" || anim === "run") &&
-		Math.max(shapeOf(run).vc, run.v0, run.v1) <= BACK_WALK_FTPS);
+	((anim === "jog" || anim === "run") && slowBack(tr, run));
+const slowBacks = new MoveMemo<boolean>();
+const slowBack = (tr: Track, run: Run, depth = 0): boolean => {
+	let slow = slowBacks.get(run.mv);
+	if (slow === undefined) {
+		const v = Math.max(shapeOf(run).vc, run.v0, run.v1);
+		if (v <= BACK_WALK_FTPS - GAIT_BAND || v > BACK_WALK_FTPS + GAIT_BAND) {
+			slow = v <= BACK_WALK_FTPS;
+		} else {
+			let k = lastT0(tr.moves, run.mv.t0);
+			while (k > 0 && tr.moves[k] !== run.mv) {
+				k -= 1;
+			}
+			slow =
+				tr.moves[k] === run.mv &&
+				k > 0 &&
+				depth < GAIT_BACK &&
+				run.mv.t0 - tr.moves[k - 1]!.t1 <= STANCE_GAP
+					? slowBack(tr, runOf(tr, k - 1), depth + 1)
+					: v <= BACK_WALK_FTPS;
+		}
+		slowBacks.set(run.mv, slow);
+	}
+	return slow;
+};
 const FORWARD = new Set<AnimName>([
 	"walk",
 	"jog",
@@ -3775,30 +3838,17 @@ const FORWARD = new Set<AnimName>([
 	"dribble",
 	"dribbleWalk",
 ]);
-// How far round he is turned off the way he goes, at `when` (radians) -
-// the way he goes at t, `heading`; the new possession sim's men's (`own`),
-// the way he goes then, not now: a corner rounded from one run into the
-// next turns it for a moment. (See shownSteps.)
+// How far round he is turned off the way he goes, `heading`, at `when`
+// (radians). (See shownSteps.)
 const offWay = (
 	tl: CourtTimeline,
 	tr: Track,
-	t: number,
-	own: boolean,
 	heading: number,
 	when: number,
-): number => {
-	const yaw = yawAt(tl, tr, when);
-	let way = heading;
-	if (own && when !== t) {
-		const there = spotAt(tr, when);
-		if (there.moving && there.hx * there.hx + there.hy * there.hy > 1e-6) {
-			way = Math.atan2(there.hy, there.hx);
-		}
-	}
-	return Math.abs(wrapAngle(yaw - way));
-};
+): number => Math.abs(wrapAngle(yawAt(tl, tr, when) - heading));
 // The steps he shows on a run at t: its own - or, turned far enough from
-// the way he goes, a backpedal; or, round far enough, forward again.
+// the way he goes, a backpedal; or, round far enough, forward again. (The
+// new possession sim's men: the way his feet go at t - see ownSteps.)
 const shownSteps = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -3807,18 +3857,16 @@ const shownSteps = (
 	t: number,
 	anim: AnimName,
 ): AnimName => {
-	if (!FORWARD.has(anim) && anim !== "back") {
-		// (Walking backward on a run laid going back - but still within a
-		// slide of across: pushing off back and across, see below.)
-		return anim === "backWalk" &&
-			tl.gaits?.has(tr.pid) === true &&
-			acrossAt(tl, tr, t)
-			? acrossSteps(run, anim)
-			: anim;
+	const own = tl.gaits?.has(tr.pid) === true;
+	if (!own && !FORWARD.has(anim) && anim !== "back") {
+		return anim;
 	}
 	const here = spotAt(tr, t);
 	if (!here.moving || here.hx * here.hx + here.hy * here.hy <= 1e-6) {
 		return anim;
+	}
+	if (own) {
+		return ownSteps(tl, tr, run, t);
 	}
 	// (Turned that far from the way he goes for a moment either side, not
 	// just in passing - a wobble as one run gives way to the next is no
@@ -3830,32 +3878,22 @@ const shownSteps = (
 		Math.abs(wrapAngle(carried - yawAt(tl, tr, t))) < CARRIED_FACING
 			? carried
 			: Math.atan2(here.hy, here.hx);
-	const own = tl.gaits?.has(tr.pid) === true;
-	const off0 = offWay(tl, tr, t, own, heading, t);
-	const hold = own ? GAIT_HOLD_OWN : GAIT_HOLD;
+	const off0 = offWay(tl, tr, heading, t);
 	let off = off0;
 	if (
-		(anim !== "back" && off0 > OPEN_UP && !own) ||
+		(anim !== "back" && off0 > OPEN_UP) ||
 		(anim === "back" && off0 < TURN_ROUND)
 	) {
 		const pick = anim === "back" ? Math.max : Math.min;
-		off = own
-			? pick(
-					off0,
-					offWay(tl, tr, t, own, heading, t - hold),
-					offWay(tl, tr, t, own, heading, t - hold / 2),
-					offWay(tl, tr, t, own, heading, t + hold / 2),
-					offWay(tl, tr, t, own, heading, t + hold),
-				)
-			: pick(
-					off0,
-					offWay(tl, tr, t, own, heading, t - hold),
-					offWay(tl, tr, t, own, heading, t + hold),
-				);
+		off = pick(
+			off0,
+			offWay(tl, tr, heading, t - GAIT_HOLD),
+			offWay(tl, tr, heading, t + GAIT_HOLD),
+		);
 	}
 	if (
 		anim !== "back" &&
-		(own ? off0 > OPEN_UP - BACK_BAND && backHeld(tl, tr, t) : off > OPEN_UP) &&
+		off > OPEN_UP &&
 		// (Setting off with his back still to the way he goes, and round to
 		// it within a moment, he turns as he goes - not a backpedal for a
 		// sliver of a step, and his legs thrown from the one to the other as
@@ -3865,167 +3903,183 @@ const shownSteps = (
 			offWay(
 				tl,
 				tr,
-				t,
-				own,
 				heading,
 				Math.min(run.mv.t1, run.mv.t0 + SET_OFF_TURN_MS),
 			) <= OPEN_UP
 		)
 	) {
-		// (The new possession sim's men, at a walk: walking backward, up on
-		// their feet, the same as a run laid going backward - see stepsOf.
-		// Not yet round far enough to backpedal, though - still within a
-		// slide of across, see below: pushing off back and across.)
-		const back = own && backWalks(run, anim) ? "backWalk" : "back";
-		return own && acrossAt(tl, tr, t) ? acrossSteps(run, back) : back;
+		return "back";
 	}
 	if (anim === "back" && off < TURN_ROUND) {
 		const ahead = paceAnim(tl, tr, run);
 		return FORWARD.has(ahead) ? ahead : "slide";
 	}
-	// (The new possession sim's men going across the way they face, no
-	// quicker than a slide, for a moment either side - a help defender
-	// sliding over with his eyes on the ball: his feet step out and close,
-	// pointing the way he faces (see footsteps.ts SLIDE_OFF). Push steps,
-	// then - up on his feet, or down in his stance on a slide of his - not a
-	// walk or a jog, his arms hanging and his legs twisted round under him
-	// over them.)
-	if (own && ACROSS_FROM.has(anim) && acrossAt(tl, tr, t)) {
-		return acrossSteps(run, anim);
-	}
 	return anim;
 };
-const ACROSS_FROM = new Set<AnimName>(["walk", "jog", "run", "back"]);
-// (The new possession sim's men: turned back past OPEN_UP for a moment
-// either side - read every BACK_GRID ms - he backpedals, and keeps on till
-// he is back round within OPEN_UP - BACK_BAND, looking back as far as
-// BACK_SCAN readings for the last that was the one or the other: swivelling
-// this way and that right at it, holding the ball, he is not walking
-// forward and backward by turns, a frame or two at a time.)
-const BACK_GRID = 50;
-const BACK_BAND = (15 * Math.PI) / 180;
-const BACK_SCAN = 12;
-const BACK_KEPT = 256;
-const backReads = new WeakMap<Track, Map<number, number>>();
-const backHeld = (tl: CourtTimeline, tr: Track, t: number): boolean => {
-	let kept = backReads.get(tr);
-	if (!kept) {
-		kept = new Map();
-		backReads.set(tr, kept);
+// HOW HIS FEET GO (the new possession sim's men): his pace (see heldPace)
+// stepped the way he goes against the way he faces at t (see stepWayAt) -
+// forward, across (push steps) or back - one way at a time, held: the same
+// for the run as a whole (see stepsOf) and moment to moment along it.
+// Down in his stance: a slide stepping up, push steps across, drop steps
+// back. Up on his feet: his gait forward, push steps across (not a walk or
+// a jog with his legs twisted round under him - a help defender sliding
+// over with his eyes on the ball, his feet stepping out and closing,
+// pointing the way he faces: see footsteps.ts SLIDE_OFF), walking
+// backward going back at a walk's pace, a backpedal quicker.
+const ownSteps = (
+	tl: CourtTimeline,
+	tr: Track,
+	run: Run,
+	t: number,
+): AnimName => {
+	const pace = heldPace(tl, tr, run);
+	switch (pace) {
+		case "slide":
+		case "shuffle":
+		case "back": {
+			const way = stepWayAt(tl, tr, t);
+			return way === ACROSS ? "shuffle" : way === BACK ? "back" : "slide";
+		}
+		case "walk":
+		case "jog":
+		case "run":
+		case "sprint":
+		case "drift": {
+			const way = stepWayAt(tl, tr, t);
+			return way === BACK
+				? backWalks(tr, run, pace)
+					? "backWalk"
+					: "back"
+				: way === ACROSS
+					? "sideStep"
+					: pace;
+		}
+		// (Backing it out, squared up: dribbling back.)
+		case "dribble":
+		case "dribbleWalk":
+			return stepWayAt(tl, tr, t) === BACK ? "back" : pace;
+		default:
+			return pace;
 	}
-	const offAt = (when: number): number | undefined => {
-		const there = spotAt(tr, when);
-		return there.moving && there.hx * there.hx + there.hy * there.hy > 1e-6
-			? Math.abs(
-					wrapAngle(yawAt(tl, tr, when) - Math.atan2(there.hy, there.hx)),
-				)
-			: undefined;
-	};
-	// (The least he is turned off the way he goes over a moment either
-	// side of reading g, as shownSteps has it.)
-	const read = (g: number): number => {
-		let m = kept.get(g);
-		if (m === undefined) {
-			m = Infinity;
-			for (const dt of [0, -1, -0.5, 0.5, 1]) {
-				const o = offAt(g + dt * GAIT_HOLD_OWN);
-				if (o !== undefined) {
-					m = Math.min(m, o);
-				}
-			}
-			if (m === Infinity) {
-				m = 0;
-			}
-			if (kept.size > BACK_KEPT) {
-				kept.clear();
-			}
-			kept.set(g, m);
-		}
-		return m;
-	};
-	const g = Math.floor(t / BACK_GRID) * BACK_GRID;
-	for (let i = 0; i <= BACK_SCAN; i++) {
-		const m = read(g - i * BACK_GRID);
-		if (m > OPEN_UP) {
-			return true;
-		}
-		if (m <= OPEN_UP - BACK_BAND) {
-			return false;
-		}
-	}
-	return false;
 };
-// (Push steps down in his stance on a slide or a backpedal of his - the
-// defender's - and up on his feet otherwise.)
-const acrossSteps = (run: Run, anim: AnimName): AnimName =>
-	anim === "back" || run.mv.anim === "shuffle" || run.mv.anim === "slide"
-		? "shuffle"
-		: "sideStep";
-// (Across, that is, through a stretch of at least ACROSS_LEAST (ms), read
-// every ACROSS_GRID - a moment the other way within it, no more than
-// ACROSS_GAP readings, not breaking it - so he goes into his push steps
-// once, as it starts, and out once, as it ends: never for a frame or two,
-// and never in and out as the way he faces wavers at the edge of it. Read
-// only as far either side as it takes to know it is that long.)
-const ACROSS_GRID = 50;
-const ACROSS_LEAST = 400;
-const ACROSS_GAP = 1;
-const ACROSS_LOOK = ACROSS_LEAST / ACROSS_GRID;
-// (Kept only round now - see keepIn.)
-const ACROSS_KEEP = 512;
-const acrossGrids = new WeakMap<Track, Map<number, boolean>>();
-const acrossOn = (tl: CourtTimeline, tr: Track, g: number): boolean => {
-	let memo = acrossGrids.get(tr);
+// WHICH WAY HIS FEET GO (the new possession sim's men): forward, across or
+// back, from the way he goes against the way he faces (`off`) - read every
+// WAY_GRID ms, over WAY_DT either side - and taken up only for a stretch of
+// it at least WAY_HOLD long: a moment the other way (a look round at the
+// ball, the path wavering at a walk's pace) is not a few frames of walking
+// backward, or of push steps, in the middle of his walk. Taken up as the
+// stretch starts, held to the next such stretch. A reading near an edge -
+// within WAY_BAND of it - or stood (under WAY_STILL feet a second) is
+// neither, and breaks nothing; stood longer than WAY_GAP ends the stretch.
+// (Across only under SLIDE_UNDER feet a second: quicker, he has opened up
+// and runs - forward or back, either side of square.)
+const FWD = 1;
+const ACROSS = 2;
+const BACK = 3;
+type StepWay = 0 | typeof FWD | typeof ACROSS | typeof BACK;
+const WAY_GRID = 50;
+const WAY_DT = 150;
+const WAY_STILL = 1;
+const WAY_HOLD = 400;
+const WAY_GAP = 300;
+// (How far back, at most, to look for the last stretch he took up, ms.)
+const WAY_SCAN = 3000;
+const WAY_BAND = (10 * Math.PI) / 180;
+// (Across from SLIDE_OFF's first edge; back from this far round.)
+const WAY_BACK = (120 * Math.PI) / 180;
+const WAY_KEEP = 512;
+const wayReads = new WeakMap<Track, Map<number, StepWay>>();
+const wayHeld = new WeakMap<Track, Map<number, StepWay>>();
+const wayRead = (tl: CourtTimeline, tr: Track, g: number): StepWay => {
+	let memo = wayReads.get(tr);
 	if (!memo) {
 		memo = new Map();
-		acrossGrids.set(tr, memo);
+		wayReads.set(tr, memo);
 	}
-	let on = memo.get(g);
-	if (on === undefined) {
-		const t = g * ACROSS_GRID;
-		const here = spotAt(tr, t);
-		on = false;
-		if (
-			here.moving &&
-			here.run &&
-			here.hx * here.hx + here.hy * here.hy > 1e-6 &&
-			paceOn(here.run, t) < SLIDE_UNDER
-		) {
-			const yaw = yawAt(tl, tr, t);
-			const carried = carriedHeading(tr, t);
-			const heading =
-				carried !== undefined &&
-				Math.abs(wrapAngle(carried - yaw)) < CARRIED_FACING
-					? carried
-					: Math.atan2(here.hy, here.hx);
-			const off = Math.abs(wrapAngle(yaw - heading));
-			on = off > SLIDE_OFF[0] && off < SLIDE_OFF[1];
+	let r = memo.get(g);
+	if (r === undefined) {
+		r = 0;
+		const t = g * WAY_GRID;
+		const a = spotAt(tr, t - WAY_DT, false);
+		const b = spotAt(tr, t + WAY_DT, false);
+		const dx = b.x - a.x;
+		const dy = b.y - a.y;
+		const v = Math.hypot(dx, dy) / ((2 * WAY_DT) / 1000);
+		if (v >= WAY_STILL) {
+			const off = Math.abs(wrapAngle(Math.atan2(dy, dx) - yawAt(tl, tr, t)));
+			const [e1, e2] =
+				v < SLIDE_UNDER ? [SLIDE_OFF[0], WAY_BACK] : [Math.PI / 2, Math.PI / 2];
+			r =
+				off < e1 - WAY_BAND
+					? FWD
+					: off > e2 + WAY_BAND
+						? BACK
+						: off > e1 + WAY_BAND && off < e2 - WAY_BAND
+							? ACROSS
+							: 0;
 		}
-		keepIn(memo, g, on, ACROSS_KEEP);
+		keepIn(memo, g, r, WAY_KEEP);
 	}
-	return on;
+	return r;
 };
-const acrossAt = (tl: CourtTimeline, tr: Track, t: number): boolean => {
-	const g0 = Math.round(t / ACROSS_GRID);
-	// (Out to the end of the stretch each way, over gaps in it.)
-	const edge = (way: 1 | -1): number | undefined => {
-		let last: number | undefined;
-		let gap = 0;
-		for (let i = 0; i <= ACROSS_LOOK; i++) {
-			if (acrossOn(tl, tr, g0 + way * i)) {
-				last = g0 + way * i;
-				gap = 0;
-			} else if (++gap > ACROSS_GAP) {
-				return last;
+const stepWayAt = (tl: CourtTimeline, tr: Track, t: number): StepWay => {
+	const g = Math.round(t / WAY_GRID);
+	let memo = wayHeld.get(tr);
+	if (!memo) {
+		memo = new Map();
+		wayHeld.set(tr, memo);
+	}
+	let way = memo.get(g);
+	if (way !== undefined) {
+		return way;
+	}
+	const need = WAY_HOLD / WAY_GRID;
+	const gap = WAY_GAP / WAY_GRID;
+	// (From reading i on the way `z` goes - over readings that are neither,
+	// no more than `gap` in a row - to the last reading it is, as far as
+	// `most` readings on.)
+	const reach = (i: number, dir: 1 | -1, z: StepWay, most: number) => {
+		let last = i;
+		let none = 0;
+		for (let j = i + dir; Math.abs(j - i) <= most; j += dir) {
+			const r = wayRead(tl, tr, j);
+			if (r === z) {
+				last = j;
+				none = 0;
+			} else if (r !== 0 || ++none > gap) {
+				break;
 			}
 		}
 		return last;
 	};
-	const b = edge(1);
-	const a = b === undefined ? undefined : edge(-1);
-	return (
-		a !== undefined && b !== undefined && (b - a) * ACROSS_GRID >= ACROSS_LEAST
-	);
+	let first: StepWay = 0;
+	let i = g;
+	const lo = g - WAY_SCAN / WAY_GRID;
+	way = 0;
+	while (i >= lo) {
+		let z = wayRead(tl, tr, i);
+		while (z === 0 && i > lo) {
+			i -= 1;
+			z = wayRead(tl, tr, i);
+		}
+		if (z === 0) {
+			break;
+		}
+		first ||= z;
+		const b = reach(i, 1, z, need);
+		const a = reach(i, -1, z, need - (b - i));
+		if (b - a >= need) {
+			way = z;
+			break;
+		}
+		i = a - 1;
+	}
+	// (Nothing taken up yet: the way he goes now, or forward.)
+	if (way === 0) {
+		way = first || FWD;
+	}
+	keepIn(memo, g, way, WAY_KEEP);
+	return way;
 };
 // The steps a run ends on (see stridesAt), worked out once - and, like
 // the turns, forgotten when where men are is changed after the fact.
@@ -4166,8 +4220,7 @@ const heldPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 		k -= 1;
 	}
 	got = keptPace(tl, tr, run);
-	const ig = OWN_GAITS.indexOf(got);
-	if (tr.moves[k] === run.mv && ig >= 0) {
+	if (tr.moves[k] === run.mv && ladderOf(got) !== undefined) {
 		let a = k;
 		while (
 			a > 0 &&
@@ -4188,26 +4241,36 @@ const heldPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 	return got;
 };
 // (From gait `was` to `now` at pace v: only as far as v is GAIT_BAND past
-// the line.)
+// the line. Up on his feet his gaits are one ladder - walk, jog, run,
+// sprint - and his dribble another: walking it, attacking it.)
+const DRIBBLES: AnimName[] = ["dribbleWalk", "dribble"];
+const ladderOf = (a: AnimName): AnimName[] | undefined =>
+	OWN_GAITS.includes(a)
+		? OWN_GAITS
+		: DRIBBLES.includes(a)
+			? DRIBBLES
+			: undefined;
 const banded = (
 	own: OwnGait,
 	was: AnimName,
 	now: AnimName,
 	v: number,
 ): AnimName => {
-	const ip = OWN_GAITS.indexOf(was);
-	const ig = OWN_GAITS.indexOf(now);
-	if (ip < 0 || ig < 0 || ip === ig) {
+	const L = ladderOf(now);
+	if (!L || ladderOf(was) !== L || was === now) {
 		return now;
 	}
-	const c = OWN_GAITS.indexOf(
-		ownGaitFor(
-			Math.max(0, ig > ip ? v - GAIT_BAND : v + GAIT_BAND),
-			own,
-			"walk",
-		),
+	const ip = L.indexOf(was);
+	const ig = L.indexOf(now);
+	const at = Math.max(0, ig > ip ? v - GAIT_BAND : v + GAIT_BAND);
+	const c = L.indexOf(
+		L === DRIBBLES
+			? at > DRIBBLE_WALK_FTPS
+				? "dribble"
+				: "dribbleWalk"
+			: ownGaitFor(at, own, "walk"),
 	);
-	return OWN_GAITS[
+	return L[
 		ig > ip ? Math.max(ip, Math.min(ig, c)) : Math.min(ip, Math.max(ig, c))
 	]!;
 };
@@ -4303,7 +4366,12 @@ const keptPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 
 // The steps he takes on a run.
 const stepsOf = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
-	const anim = heldPace(tl, tr, run);
+	// (The new possession sim's men: as his feet go halfway along it - see
+	// ownSteps.)
+	if (tl.gaits?.has(tr.pid)) {
+		return ownSteps(tl, tr, run, (run.s0 + run.s1) / 2);
+	}
+	const anim = paceAnim(tl, tr, run);
 	// Sliding with his man - or shuffling a step or two: push steps when he
 	// goes across the way he faces, drop steps when he gives ground, short
 	// steps up when he steps up.
@@ -4334,9 +4402,7 @@ const stepsOf = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 			anim === "drift") &&
 		backward(tl, tr, run)
 	) {
-		// (The new possession sim's men, at a walk: up on their feet,
-		// walking backward - down in a backpedal only in their stance.)
-		return tl.gaits?.has(tr.pid) && backWalks(run, anim) ? "backWalk" : "back";
+		return "back";
 	}
 	return anim;
 };
