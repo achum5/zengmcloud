@@ -22,6 +22,7 @@ import type {
 	RealDraftRatings,
 	TragicDeaths,
 } from "../../../common/types.ts";
+import CollegeStarsFix from "./CollegeStarsFix.tsx";
 import CollegeTurnOn from "./CollegeTurnOn.tsx";
 import RealPlayerPhotosApply from "./RealPlayerPhotosApply.tsx";
 import RealTeamInfoApply from "./RealTeamInfoApply.tsx";
@@ -702,6 +703,7 @@ const SettingsForm = ({
 						/>
 						<RealPlayerPhotosApply disabled={submitting} />
 						<CollegeTurnOn disabled={submitting} />
+						<CollegeStarsFix disabled={submitting} />
 					</div>
 				) : null}
 

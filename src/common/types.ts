@@ -1526,6 +1526,11 @@ export type GameAttributesLeague = {
 	// rebuild (2026-12-08, common/collegeNil.ts); a league still at 1 has its
 	// deals and asks repriced once (collegeLevel/nilReprice.ts).
 	collegeNilModel: number;
+	// The stars of the players the schools started with follow the arrival
+	// rule (collegeLevel/setup.ts giveArrivalStars): set when they arrive, and
+	// by Fix Recruit Stars in a league whose schools arrived before 2026-12-09
+	// (collegeLevel/starsRepair.ts).
+	collegeArrivalStars?: boolean;
 	// The College Hall of Fame's inductees, before version 106 (since, a flag
 	// on each, p.collegeHof): only in an older league file or from a device
 	// on an older build, and moved onto the players when it's seen

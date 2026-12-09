@@ -469,6 +469,10 @@ import {
 } from "../core/collegeLevel/index.ts";
 import { startCollegeLeague } from "../core/collegeLevel/newLeague.ts";
 import {
+	collegeStarsNeedFix,
+	fixCollegeStars as fixCollegeStarsNow,
+} from "../core/collegeLevel/starsRepair.ts";
+import {
 	type SchoolEdit,
 	updateCollegeConfs,
 	updateSchools,
@@ -9209,6 +9213,15 @@ const turnOnCollegeLevel = async () => {
 // Whether League Settings shows "starts next preseason" in place of the
 // button.
 const collegeLevelPendingNow = async () => !!g.get("collegeLevelPending");
+// League Settings' Fix Recruit Stars, in a league whose schools arrived
+// before the stars they started with were given as one class
+// (collegeLevel/starsRepair.ts): shown while it needs it. Sim-authority
+// locked (actionLabels.ts): it rewrites thousands of players.
+const fixCollegeStars = async () => {
+	const fixed = await fixCollegeStarsNow();
+	await toUI("realtimeUpdate", [["playerMovement", "gameAttributes"]]);
+	return fixed;
+};
 
 // Marks the worker as busy (which spins the logo in the UI) while function runs. For slow things.
 const whileWorkerBusy =
@@ -9231,6 +9244,8 @@ const api = {
 		speedLogClear,
 		turnOnCollegeLevel: whileWorkerBusy(turnOnCollegeLevel),
 		collegeLevelPendingNow,
+		collegeStarsNeedFix,
+		fixCollegeStars: whileWorkerBusy(fixCollegeStars),
 		addTeam,
 		advancedPlayerSearch,
 		allStarDraftAll,

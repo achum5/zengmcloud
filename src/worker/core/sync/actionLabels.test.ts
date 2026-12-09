@@ -71,3 +71,12 @@ describe("college turned on in an existing league", () => {
 		assert.isTrue(isSimAuthorityLockedCall("main", "turnOnCollegeLevel"));
 	});
 });
+
+describe("recruit stars fixed in an existing college league", () => {
+	// Thousands of players rewritten at once: only the device in charge of
+	// simming does it, and everyone else gets the players it rewrote.
+	test("needs authority", () => {
+		assert.isTrue(isSimAuthorityLockedCall("main", "fixCollegeStars"));
+		assert.isTrue(isTimelineAdvanceLabel("main.fixCollegeStars"));
+	});
+});

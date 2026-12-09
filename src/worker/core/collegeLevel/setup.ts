@@ -673,26 +673,33 @@ export const starsForArrivalClasses = (
 };
 
 // Gives the classes at school when the schools arrived their high school
-// stars (starsForArrivalClasses).
-export const giveArrivalStars = async () => {
+// stars (starsForArrivalClasses), and marks the league's as following the
+// rule (collegeArrivalStars: an older league's are fixed once by
+// starsRepair.ts, which passes its retirees too). `players`: everyone in the
+// league to rank with (the cache's by default). Returns how many changed.
+export const giveArrivalStars = async (players?: Player[]) => {
 	const from = g.get("collegeDraftFrom");
 	const schools = await idb.cache.schools.getAll();
 	if (from === undefined || schools.length === 0) {
-		return;
+		return 0;
 	}
-	const players = await idb.cache.players.getAllWithSchools();
+	const everyone = players ?? (await idb.cache.players.getAllWithSchools());
 	const stars = starsForArrivalClasses(
-		players,
+		everyone,
 		from,
 		classSizeFor(schools.length),
 	);
-	for (const p of players) {
+	let changed = 0;
+	for (const p of everyone) {
 		const s = stars.get(p.pid);
 		if (s !== undefined && p.school!.stars !== s) {
 			p.school!.stars = s;
 			await idb.cache.players.put(p);
+			changed += 1;
 		}
 	}
+	await league.setGameAttributes({ collegeArrivalStars: true });
+	return changed;
 };
 
 // Lowers all his ratings (not height) together until his ovr is `drop`

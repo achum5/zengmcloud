@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1303,
+		date: "2026-12-09",
+		text: "Leagues that turned college on before today can fix their recruit stars with the new Fix Recruit Stars button in League Settings. It gives every player who was at a school when college arrived the stars of the new rule (about 30 five-stars a class, fewer among upperclassmen), and nothing else changes. In a shared league, the person in charge of simming presses it once and everyone gets the fix; the button goes away after that.",
+	},
+	{
 		n: 1302,
 		date: "2026-12-09",
 		text: "College recruits now show the same overall, potential and NIL ask on the Recruiting page as on their player page and in the ratings popup. In a shared league the Recruiting page showed scouting guesses while the player page showed true ratings, and a school's Recruiting page showed what he'd ask of that school. Now every page shows what he asks of the school you coach or follow.",
