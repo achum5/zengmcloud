@@ -50,6 +50,7 @@ import {
 	armTo,
 	bodyOf,
 	bounceAt,
+	landKneeOf,
 	strideHips,
 	flexOf,
 	footDown,
@@ -4127,7 +4128,86 @@ const LOW_PACE = new Set<AnimName>(["slide", "shuffle"]);
 const UP_PACE = new Set<AnimName>(["walk", "jog", "run", "sprint", "drift"]);
 const heldPaces = new MoveMemo<AnimName>();
 const rawPaces = new MoveMemo<AnimName>();
+// HIS GAIT HELD (the new possession sim's men): up from a walk to a jog, or a
+// jog to a run, only once his pace is GAIT_BAND (ft/s) past where the one
+// gives way to the other - and back down only once it is that far under it.
+// His pace read a tenth of a second at a time wavers a little either side of
+// the line as he goes along at it, and a man going at about that pace does
+// not walk three steps, jog two and walk again - his arms, his trunk and the
+// spring in his steps changing every second. (Carried over his runs before
+// this one, back no further than GAIT_BACK of them, joined end to end.)
+const GAIT_BAND = 1;
+const GAIT_BACK = 12;
+const steadyPaces = new MoveMemo<AnimName>();
 const heldPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
+	const own = tl.gaits?.get(tr.pid);
+	if (!own) {
+		return paceAnim(tl, tr, run);
+	}
+	let got = steadyPaces.get(run.mv);
+	if (got !== undefined) {
+		return got;
+	}
+	let k = lastT0(tr.moves, run.mv.t0);
+	while (k > 0 && tr.moves[k] !== run.mv) {
+		k -= 1;
+	}
+	got = keptPace(tl, tr, run);
+	const ig = OWN_GAITS.indexOf(got);
+	if (tr.moves[k] === run.mv && ig >= 0) {
+		let a = k;
+		while (
+			a > 0 &&
+			k - a < GAIT_BACK &&
+			tr.moves[a]!.t0 - tr.moves[a - 1]!.t1 <= STANCE_GAP
+		) {
+			a -= 1;
+		}
+		let prev: AnimName | undefined;
+		for (let j = a; j <= k; j++) {
+			const r = j === k ? run : runOf(tr, j);
+			const g = j === k ? got : keptPace(tl, tr, r);
+			prev = prev === undefined ? g : banded(own, prev, g, paceOf(tr, r));
+		}
+		got = prev ?? got;
+	}
+	steadyPaces.set(run.mv, got);
+	return got;
+};
+// (From gait `was` to `now` at pace v: only as far as v is GAIT_BAND past
+// the line.)
+const banded = (
+	own: OwnGait,
+	was: AnimName,
+	now: AnimName,
+	v: number,
+): AnimName => {
+	const ip = OWN_GAITS.indexOf(was);
+	const ig = OWN_GAITS.indexOf(now);
+	if (ip < 0 || ig < 0 || ip === ig) {
+		return now;
+	}
+	const c = OWN_GAITS.indexOf(
+		ownGaitFor(
+			Math.max(0, ig > ip ? v - GAIT_BAND : v + GAIT_BAND),
+			own,
+			"walk",
+		),
+	);
+	return OWN_GAITS[
+		ig > ip ? Math.max(ip, Math.min(ig, c)) : Math.min(ip, Math.max(ig, c))
+	]!;
+};
+// (His pace on a run, as runAnim reads it.)
+const paceOf = (tr: Track, run: Run): number => {
+	const shape = shapeOf(run);
+	const v =
+		shape.T - shape.ta - shape.td >= shape.T / 2
+			? shape.vc
+			: Math.max(shape.vc, run.v0, run.v1);
+	return Math.max(v, groundSpeed(tr, run));
+};
+const keptPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 	const own = tl.gaits?.get(tr.pid);
 	if (!own) {
 		return paceAnim(tl, tr, run);
@@ -5403,14 +5483,16 @@ const unlike = (
 	once: boolean,
 	a: number,
 	b: number,
-	dropping = false,
+	dropping: boolean | ((from: AnimName, to: AnimName) => boolean) = false,
 ): { at: number; d: Doing } | undefined => {
+	const by =
+		dropping === true ? dropsIn : dropping === false ? undefined : dropping;
 	const da = doingAt(tl, tr, a);
 	const db = doingAt(tl, tr, b);
-	if (!sameDoing(da, now, once) && (!dropping || dropsIn(da.anim, now.anim))) {
+	if (!sameDoing(da, now, once) && (!by || by(da.anim, now.anim))) {
 		return { at: a, d: da };
 	}
-	if (!sameDoing(db, now, once) && (!dropping || dropsIn(db.anim, now.anim))) {
+	if (!sameDoing(db, now, once) && (!by || by(db.anim, now.anim))) {
 		return { at: b, d: db };
 	}
 	return undefined;
@@ -5435,6 +5517,7 @@ const blendInto = (
 	let before = doingAt(tl, tr, lo);
 	let settling = false;
 	let stancing = false;
+	let striding = false;
 	if (sameDoing(before, now, once)) {
 		// The same as a moment ago - but maybe something else in between,
 		// and back: out of that, then. (Looked for at the same moments of
@@ -5472,6 +5555,19 @@ const blendInto = (
 						t - (STANCE_MS + BLEND_MS) / 2,
 						true,
 					);
+		// (Nor from one gait of his into another - see STRIDE_MS.)
+		const gait =
+			flick || settle || down || !tl.gaits?.has(tr.pid)
+				? undefined
+				: unlike(
+						tl,
+						tr,
+						now,
+						once,
+						t - STRIDE_MS,
+						t - (STRIDE_MS + BLEND_MS) / 2,
+						regaits,
+					);
 		if (flick) {
 			lo = flick.at;
 			before = flick.d;
@@ -5479,6 +5575,10 @@ const blendInto = (
 			lo = down.at;
 			before = down.d;
 			stancing = true;
+		} else if (gait) {
+			lo = gait.at;
+			before = gait.d;
+			striding = true;
 		} else if (settle) {
 			// Still settling, maybe - out of whatever came last before this,
 			// found below: not whatever he was doing the whole settle ago (a
@@ -5545,6 +5645,10 @@ const blendInto = (
 	if (stancing && !stance) {
 		return armsDown(tl, tr, t, now);
 	}
+	const regait = tl.gaits?.has(tr.pid) === true && regaits(before.anim, anim);
+	if (striding && !regait) {
+		return armsDown(tl, tr, t, now);
+	}
 	// (A moment of something else between an arm thrown up and this - his
 	// feet catching up with him - is no change of its own: out of that arm,
 	// then, or it comes down in fits and starts.)
@@ -5575,11 +5679,13 @@ const blendInto = (
 	const w = ease(
 		stance
 			? STANCE_MS
-			: blendMsOf(
-					stepOff,
-					slowOver(before.anim, anim),
-					STOOD.has(anim) && PIVOTS.has(before.anim),
-				),
+			: regait && !stepOff
+				? STRIDE_MS
+				: blendMsOf(
+						stepOff,
+						slowOver(before.anim, anim),
+						STOOD.has(anim) && PIVOTS.has(before.anim),
+					),
 	);
 	const slowArms = armsComeDown(tr, t, before.anim, anim);
 	if (w <= 0.02 && !(slowArms && ease(ARMS_DOWN_MS) > 0.02)) {
@@ -6731,6 +6837,11 @@ export type FootHere = {
 	swing?: number;
 	land?: Swung;
 	lifted?: Swung;
+	// (Down: where it came down, from under him as he was then (here from
+	// where he is now), and how much of that his hips still give to it -
+	// see LOAD_MS.)
+	landed?: Swung;
+	keep?: number;
 	// (How long it is up, all told - ms.)
 	swingMs?: number;
 	// (And whether it is a stride - see STRIDE_LEAST.)
@@ -6867,6 +6978,18 @@ const uprightOf = (
 	}
 	return w > 0 ? { upright: w * backUpright(pace) } : {};
 };
+// (His knee landing as each move he is easing between has it, by how much of
+// him is each - not a walk's straight knee thrown over to a jog's bent one in
+// a frame, his hips with it.)
+const landKneeAt = (st: PlayerState): number => {
+	let k = 0;
+	let w = 0;
+	for (const [m, share] of easedOutOf(st)) {
+		k += landKneeOf(m.anim) * share;
+		w += share;
+	}
+	return w > 0 ? k / w : landKneeOf(st.anim);
+};
 const ridingOf = (
 	st: PlayerState,
 	ease: number,
@@ -6941,7 +7064,9 @@ const hipsThen = (
 	};
 	return feet.map((f) =>
 		f.down || f.swing === undefined
-			? f
+			? f.down && f.landed
+				? { ...f, landed: at(f.landed) }
+				: f
 			: {
 					...f,
 					...(f.land ? { land: at(f.land) } : {}),
@@ -7159,6 +7284,14 @@ const handlerBase = (tl: CourtTimeline, tr: Track, t: number): number => {
 // poses.ts reachFeet): the length of his foot a lever that keeps his leg
 // reaching back as he pushes off.
 const ROLL_MS = 320;
+// A WALKING MAN COMES DOWN ONTO HIS STEP. His hips, let down as his heel
+// reaches the floor out in front of him, stay down as his weight comes onto
+// it - his knee giving a little under him - and rise up over it from there:
+// over the first LOAD_SHARE of his time on it, LOAD_MS at the most. Not
+// thrown back up the moment it is down, his hips bounced off the bottom of
+// every step. (How much of that a man walking keeps - see reachFeet.)
+const LOAD_MS = 360;
+const LOAD_SHARE = 0.55;
 const ROLL_SHARE = 0.5;
 // (Up off it with no step after - his stretch ends: a shot, say, off a
 // walk - it settles back down flat over so long, ms: not dropped off its
@@ -7504,6 +7637,26 @@ const footOn = (
 		const left = s.t1 - t;
 		const over = Math.min(ROLL_MS, (s.t1 - s.t0) * ROLL_SHARE);
 		const roll = i < 0 || !Number.isFinite(s.t1) ? 0 : clamp01(1 - left / over);
+		// (Just down: where it came down from under him as he was then - as a
+		// foot coming down has it, see `land` below - his hips still let
+		// down for that, easing off it as he comes on over it.)
+		const load = Math.min(LOAD_MS, (s.t1 - s.t0) * LOAD_SHARE);
+		const keep = i >= 0 && load > 0 ? 1 - smooth01((t - s.t0) / load) : 0;
+		let landed: Swung | undefined;
+		if (keep > 0) {
+			const c = hips(t);
+			const c0 = hips(s.t0);
+			const o = { x: s.x - c0.x, y: s.y - c0.y };
+			if (turn) {
+				const a = wrapAngle(turn(t) - turn(s.t0));
+				const ca = Math.cos(a);
+				const sa = Math.sin(a);
+				const x = o.x * ca - o.y * sa;
+				o.y = o.x * sa + o.y * ca;
+				o.x = x;
+			}
+			landed = { x: c.x + o.x, y: c.y + o.y, w: 1, t: s.t0 };
+		}
 		return {
 			x: s.x,
 			y: s.y,
@@ -7512,6 +7665,7 @@ const footOn = (
 			roll,
 			w: 1,
 			down: true,
+			...(landed ? { landed, keep } : {}),
 		};
 	}
 	const n = mine[i + 1];
@@ -7742,6 +7896,7 @@ const feetAt = (
 		w: p.w * w,
 		...(p.land ? { land: { ...p.land, w: p.land.w * w } } : {}),
 		...(p.lifted ? { lifted: { ...p.lifted, w: p.lifted.w * w } } : {}),
+		...(p.landed ? { landed: { ...p.landed, w: p.landed.w * w } } : {}),
 	});
 	return {
 		feet: [eased(r), eased(l)],
@@ -10344,6 +10499,25 @@ const crossesOver = (from: AnimName, to: AnimName) =>
 	(FORWARD.has(from) && SIDEWAYS.has(to)) ||
 	(SIDEWAYS.has(from) && FORWARD.has(to));
 const STEP_OFF_PACE = 3;
+// (The new possession sim's men, from one gait up on their feet into
+// another - a walk into a jog, a jog into a backpedal-walk or push steps
+// across - over this long, ms: a step or two, his arms and trunk coming
+// round to it as his feet do, not thrown over in a sixth of a second.)
+const STRIDE_MS = 320;
+const STRIDES = new Set<AnimName>([
+	"walk",
+	"jog",
+	"run",
+	"sprint",
+	"dribble",
+	"dribbleWalk",
+	"drift",
+	"carry",
+	"backWalk",
+	"sideStep",
+]);
+const regaits = (from: AnimName, to: AnimName) =>
+	from !== to && STRIDES.has(from) && STRIDES.has(to);
 // (The new possession sim's men, down into their stance off a run, or up
 // out of it onto one - arms out, feet spread, trunk down over them, or back
 // up - over this long, ms: a body's pace, not a flinch.)
@@ -11247,6 +11421,9 @@ const ownPoseOf = (st: PlayerState): Posed => {
 			...(p.on === undefined ? {} : { on: p.on }),
 			...(p.land ? { land: bodySpot(st, p.land) } : {}),
 			...(p.lifted ? { lifted: bodySpot(st, p.lifted) } : {}),
+			...(p.landed && p.keep
+				? { landed: bodySpot(st, p.landed), keep: p.keep }
+				: {}),
 		};
 	}) as [FootAt, FootAt];
 	const h = hipsOver(
@@ -11262,6 +11439,7 @@ const ownPoseOf = (st: PlayerState): Posed => {
 			...(sink > 0 ? { lean: h.lean + SINK_LEAN * sink } : {}),
 			feetAt,
 			...(st.ride ? { hips: st.ride } : {}),
+			kneeLand: landKneeAt(st),
 		},
 		st.room,
 		st.roomSide,
