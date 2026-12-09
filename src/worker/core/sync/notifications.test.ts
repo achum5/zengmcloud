@@ -1565,3 +1565,321 @@ describe("scoreSeparator", () => {
 		assert.strictEqual(scoreSeparator({ teams: [], won: { tid: 1 } }), "vs.");
 	});
 });
+
+// With college on, a sim day plays the college level's nights too: its games
+// (gid past COLLEGE_GID_MIN, school tids past SCHOOL_TID_OFFSET) ride in the
+// same changeset as the pros'.
+describe("buildNotifications with college games", () => {
+	const DUKE = 100_001;
+	const UNC = 100_002;
+	const GONZ = 100_003;
+	const collegeGid = (n: number) => 2026 * 100_000 + n;
+
+	const collegeGamePut = (
+		gid: number,
+		home: { tid: number; pts: number; rank?: number },
+		away: { tid: number; pts: number; rank?: number },
+		day: number,
+		date?: string,
+	): Changeset["changes"][number] => {
+		const [won, lost] = home.pts >= away.pts ? [home, away] : [away, home];
+		const side = (t: { tid: number; rank?: number }, star: string) => ({
+			tid: t.tid,
+			...(t.rank !== undefined ? { rank: t.rank } : {}),
+			players: [
+				{
+					name: star,
+					min: 35,
+					pts: 24,
+					orb: 2,
+					drb: 7,
+					ast: 3,
+					fg: 9,
+					fga: 15,
+					ft: 4,
+					fta: 5,
+					stl: 1,
+					blk: 1,
+					pf: 2,
+					tov: 2,
+				},
+			],
+		});
+		return {
+			store: "games",
+			id: gid,
+			type: "put",
+			value: {
+				gid,
+				season: 2026,
+				day,
+				...(date ? { date } : {}),
+				teams: [side(home, `${home.tid} Star`), side(away, `${away.tid} Star`)],
+				won: { tid: won.tid, pts: won.pts },
+				lost: { tid: lost.tid, pts: lost.pts },
+			},
+		};
+	};
+
+	const schoolSeason = (tid: number, won: number, lost: number) => ({
+		rid: tid,
+		tid,
+		season: 2026,
+		won,
+		lost,
+	});
+
+	beforeEach(async () => {
+		resetG();
+		g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
+		g.setWithoutSavingToDB("season", 2026);
+		g.setWithoutSavingToDB("userTids", [0, 1]);
+		await resetCache({
+			teams: [
+				{ tid: 0, region: "Charlotte", name: "Hornets", abbrev: "CHA" },
+				{ tid: 1, region: "Boston", name: "Celtics", abbrev: "BOS" },
+				{ tid: 2, region: "Miami", name: "Heat", abbrev: "MIA" },
+			],
+		});
+		for (const [tid, region, name, abbrev] of [
+			[DUKE, "Duke", "Blue Devils", "DUKE"],
+			[UNC, "North Carolina", "Tar Heels", "UNC"],
+			[GONZ, "Gonzaga", "Bulldogs", "GONZ"],
+		] as const) {
+			await idb.cache.teams.put({
+				tid,
+				sid: tid - 100_000,
+				region,
+				name,
+				abbrev,
+			} as any);
+		}
+		await idb.cache.teamSeasons.put(schoolSeason(DUKE, 18, 4) as any);
+		await idb.cache.teamSeasons.put(schoolSeason(UNC, 15, 7) as any);
+	});
+
+	test("a pro bye day lists the pros' games only, never a school as ???", async () => {
+		const notifs = await buildNotifications(
+			"playMenu.day",
+			{
+				changes: [
+					gamePut(20, { tid: 1, pts: 120 }, { tid: 2, pts: 114 }),
+					collegeGamePut(
+						collegeGid(1),
+						{ tid: DUKE, pts: 92 },
+						{ tid: UNC, pts: 70 },
+						88,
+					),
+					collegeGamePut(
+						collegeGid(2),
+						{ tid: GONZ, pts: 86 },
+						{ tid: DUKE, pts: 67 },
+						88,
+					),
+				],
+			},
+			opts,
+		);
+		const bye = notifs.find((n) => n.targetTids?.[0] === 0);
+		assert.ok(bye, JSON.stringify(notifs));
+		assert.strictEqual(bye!.title, "Bye day for the Hornets");
+		assert.strictEqual(bye!.body, "BOS 120-114 MIA");
+		for (const n of notifs) {
+			assert.ok(!`${n.title} ${n.body}`.includes("???"), JSON.stringify(n));
+		}
+	});
+
+	test("the bye day's slate and date are the pros' night, not the college one", async () => {
+		const notifs = await buildNotifications(
+			"playMenu.day",
+			{
+				changes: [
+					{
+						...gamePut(20, { tid: 1, pts: 120 }, { tid: 2, pts: 114 }, 95),
+						value: {
+							...(gamePut(20, { tid: 1, pts: 120 }, { tid: 2, pts: 114 }, 95)
+								.value as any),
+							date: "2026-02-04",
+						},
+					} as Changeset["changes"][number],
+					// College nights count from November, so its number is its own.
+					collegeGamePut(
+						collegeGid(1),
+						{ tid: DUKE, pts: 92 },
+						{ tid: UNC, pts: 70 },
+						120,
+						"2026-02-04",
+					),
+				],
+			},
+			opts,
+		);
+		const bye = notifs.find((n) => n.targetTids?.[0] === 0)!;
+		assert.strictEqual(bye.path, "daily_schedule/2026/95");
+		assert.ok(bye.title.startsWith("2/4/26 - "), bye.title);
+	});
+
+	test("a date only college plays on sends the pros no bye notices", async () => {
+		const notifs = await buildNotifications(
+			"playMenu.day",
+			{
+				changes: [
+					collegeGamePut(
+						collegeGid(1),
+						{ tid: DUKE, pts: 92 },
+						{ tid: UNC, pts: 70 },
+						88,
+					),
+				],
+			},
+			opts,
+		);
+		assert.deepEqual(notifs, []);
+	});
+
+	test("a mate's school's game comes to them like their team's: ranks, records, top scorers", async () => {
+		const notifs = await buildNotifications(
+			"playMenu.day",
+			{
+				changes: [
+					gamePut(20, { tid: 1, pts: 120 }, { tid: 2, pts: 114 }),
+					collegeGamePut(
+						collegeGid(1),
+						{ tid: UNC, pts: 75 },
+						{ tid: DUKE, pts: 82, rank: 3 },
+						88,
+						"2026-02-04",
+					),
+					collegeGamePut(
+						collegeGid(2),
+						{ tid: GONZ, pts: 86 },
+						{ tid: 100_004, pts: 67 },
+						88,
+						"2026-02-04",
+					),
+				],
+			},
+			{
+				...opts,
+				// The Hornets' manager follows Duke; nobody has Gonzaga.
+				memberSchools: async () => [{ tid: 0, sid: 1 }],
+			},
+		);
+		const school = notifs.filter((n) => n.path?.startsWith("game_log/DUKE"));
+		assert.strictEqual(school.length, 1, JSON.stringify(notifs));
+		assert.strictEqual(
+			school[0]!.title,
+			"2/4/26 - No. 3 Duke (18-4) 82 @ North Carolina (15-7) 75",
+		);
+		assert.deepEqual(school[0]!.targetTids, [0]);
+		assert.strictEqual(
+			school[0]!.path,
+			`game_log/DUKE_${DUKE}/2026/${collegeGid(1)}`,
+		);
+		assert.ok(
+			school[0]!.body.includes(`DUKE ${DUKE} Star: 24 PTS, 9 REB, 3 AST`),
+			school[0]!.body,
+		);
+		assert.ok(school[0]!.body.includes(`UNC ${UNC} Star`), school[0]!.body);
+		// Gonzaga's game is nobody's here.
+		assert.ok(
+			!notifs.some((n) => `${n.title} ${n.body}`.includes("Gonzaga")),
+			JSON.stringify(notifs),
+		);
+	});
+
+	test("two mates with one school both get it; a week reads as the school's record", async () => {
+		const notifs = await buildNotifications(
+			"playMenu.week",
+			{
+				changes: [
+					collegeGamePut(
+						collegeGid(1),
+						{ tid: DUKE, pts: 92 },
+						{ tid: UNC, pts: 70 },
+						86,
+					),
+					collegeGamePut(
+						collegeGid(2),
+						{ tid: GONZ, pts: 86 },
+						{ tid: DUKE, pts: 67 },
+						88,
+					),
+				],
+			},
+			{
+				...opts,
+				memberSchools: async () => [
+					{ tid: 0, sid: 1 },
+					{ tid: 1, sid: 1 },
+				],
+			},
+		);
+		const school = notifs.find((n) => n.path === `game_log/DUKE_${DUKE}/2026`);
+		assert.ok(school, JSON.stringify(notifs));
+		assert.strictEqual(
+			school!.title,
+			"Days 86–88 - Duke went 1-1 this week (now 18-4)",
+		);
+		assert.deepEqual(school!.targetTids, [0, 1]);
+		assert.ok(school!.body.includes("W vs UNC 92-70"), school!.body);
+		assert.ok(school!.body.includes("L @ GONZ 67-86"), school!.body);
+	});
+
+	test("no one's school played: nothing college goes out", async () => {
+		const notifs = await buildNotifications(
+			"playMenu.day",
+			{
+				changes: [
+					gamePut(20, { tid: 0, pts: 120 }, { tid: 2, pts: 114 }),
+					collegeGamePut(
+						collegeGid(1),
+						{ tid: GONZ, pts: 92 },
+						{ tid: UNC, pts: 70 },
+						88,
+					),
+				],
+			},
+			{ ...opts, memberSchools: async () => [{ tid: 0, sid: 1 }] },
+		);
+		assert.strictEqual(notifs.length, 2, JSON.stringify(notifs));
+		assert.ok(notifs.every((n) => !n.path?.includes("_1000")));
+	});
+
+	test("a school's signing is college news, not a pro Signing push", async () => {
+		const notifs = await buildNotifications(
+			"collegeRecruiting.offer",
+			{
+				changes: [
+					{
+						store: "events",
+						id: 9,
+						type: "put",
+						value: {
+							eid: 9,
+							type: "freeAgent",
+							pids: [5],
+							tids: [DUKE],
+							season: 2026,
+						},
+					},
+					{
+						store: "players",
+						id: 5,
+						type: "put",
+						value: {
+							pid: 5,
+							tid: DUKE,
+							firstName: "Fresh",
+							lastName: "Man",
+							contract: { amount: 750, exp: 2027 },
+							ratings: [{ ovr: 50, pot: 70, pos: "G", season: 2026 }],
+						},
+					},
+				],
+			},
+			opts,
+		);
+		assert.deepEqual(notifs, []);
+	});
+});

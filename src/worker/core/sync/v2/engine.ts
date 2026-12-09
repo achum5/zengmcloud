@@ -39,7 +39,7 @@ import {
 	summarizeChangesetForRefresh,
 	type Changeset,
 } from "../changeset.ts";
-import type { SyncNotification } from "../notifications.ts";
+import type { MemberSchool, SyncNotification } from "../notifications.ts";
 import type {
 	Authority,
 	ChangesetEntry,
@@ -1204,6 +1204,23 @@ export class SyncEngineV2 {
 	// connection. Two very different things to tell someone.
 	isHeldForSim(): boolean {
 		return this.heldForSim;
+	}
+
+	// The other members' schools (coached or followed), for their schools'
+	// game pushes. This device's own is left out: it never gets its own pushes.
+	async readMemberSchools(): Promise<MemberSchool[]> {
+		const members = (await this.transport.readMembers?.()) ?? [];
+		const out: MemberSchool[] = [];
+		for (const { uid, tid, sid } of members) {
+			if (
+				uid !== this.transport.clientId &&
+				typeof tid === "number" &&
+				typeof sid === "number"
+			) {
+				out.push({ tid, sid });
+			}
+		}
+		return out;
 	}
 
 	async registerMember(member: SyncMember) {
@@ -2545,7 +2562,8 @@ export class SyncEngineV2 {
 			return found;
 		}
 		return (await outbox.takeNotifications(id)) as
-			SyncNotification[] | undefined;
+			| SyncNotification[]
+			| undefined;
 	}
 
 	private async doDrain(): Promise<boolean> {

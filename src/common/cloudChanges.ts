@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1304,
+		date: "2026-12-09",
+		text: "With college on, push notifications no longer show college scores as \"??? 92-70 ???\". A pro bye day's notification is about the pro games again, led by the night's recap, and a date only college plays on sends no pro bye notices. Your own school's game (the one you coach or follow) now comes as its own notification, like your team's: \"No. 3 Duke (18-4) 82 @ North Carolina (15-7) 75\" with each side's top scorers. Each league mate gets these once they've opened the game after this update.",
+	},
+	{
 		n: 1303,
 		date: "2026-12-09",
 		text: "Leagues that turned college on before today can fix their recruit stars with the new Fix Recruit Stars button in League Settings. It gives every player who was at a school when college arrived the stars of the new rule (about 30 five-stars a class, fewer among upperclassmen), and nothing else changes. In a shared league, the person in charge of simming presses it once and everyone gets the fix; the button goes away after that.",

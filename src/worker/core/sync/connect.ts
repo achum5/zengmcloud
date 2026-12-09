@@ -33,6 +33,7 @@ import {
 	teardownSimDayFence,
 } from "./simDayFence.ts";
 import { setupFaBoard, teardownFaBoard } from "./faBoard.ts";
+import { shownSchoolSid } from "../collegeLevel/shownSchool.ts";
 import {
 	beginLiveChat,
 	persistLiveChatToReplay,
@@ -363,6 +364,9 @@ let uploadOkCounter = 0;
 // device (its sim results / playoff pings went to the old team). The health
 // tick re-stamps it whenever it drifts.
 let lastMemberTid: number | undefined;
+// And its school on the college level (null: none), so its school's games
+// reach it the same way. Undefined until written.
+let lastMemberSid: number | null | undefined;
 
 // How many local deltas are queued (durably) but not yet confirmed in the
 // cloud. Mirrored to the UI so unuploaded changes are always visible instead of
@@ -3430,6 +3434,7 @@ const doConnectSharedLeague = async ({
 		clearInterval(healthTimer);
 	}
 	lastMemberTid = undefined;
+	lastMemberSid = undefined;
 	healthTimer = setInterval(() => {
 		// (First: a long gap since the last tick is time spent asleep.)
 		wakeClock.tick();
@@ -3487,6 +3492,18 @@ const doConnectSharedLeague = async ({
 				// A team switch also renames this device when no explicit name is
 				// set, since the fallback is the team it manages.
 				void refreshSyncLocalName();
+			}
+			// Only where college is on, so a pro league writes nothing new.
+			if (g.get("collegeLevel")) {
+				const sid = shownSchoolSid() ?? null;
+				if (sid !== lastMemberSid) {
+					lastMemberSid = sid;
+					void currentTransport
+						?.registerMember?.(clientId, { sid })
+						.catch(() => {
+							lastMemberSid = undefined;
+						});
+				}
 			}
 		} catch {
 			// g may be mid-reload; try again next tick.

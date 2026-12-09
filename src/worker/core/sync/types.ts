@@ -19,6 +19,10 @@ export type SyncMember = {
 	// The team this device currently manages (its userTid), so notifications can
 	// be targeted to the people a change actually affects.
 	tid: number;
+	// Its school on the college level (the one it coaches, or coaching none,
+	// follows), so that school's games reach it (by its tid); null for none.
+	// Absent from devices on builds before it.
+	sid?: number | null;
 };
 
 // One entry in the shared change log - a changeset one device produced, tagged
@@ -491,6 +495,9 @@ export interface SyncTransport {
 	// Partial so a device can refresh single fields (e.g. its current tid after
 	// a team switch) without clobbering its stored FCM token.
 	registerMember?(uid: string, member: Partial<SyncMember>): Promise<void>;
+	// The room's member docs (uid, tid, sid), for pushes that are about each
+	// member's own school.
+	readMembers?(): Promise<{ uid: string; tid?: unknown; sid?: unknown }[]>;
 	// This device is in the middle of a live game: hold its pushes till it
 	// isn't (see liveHoldLease.ts) - `fresh`, a hold just begun.
 	setLiveHold?(held: boolean, fresh?: boolean): Promise<void>;

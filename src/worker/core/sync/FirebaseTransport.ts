@@ -512,6 +512,16 @@ export class FirebaseTransport implements SyncTransport {
 		);
 	}
 
+	async readMembers() {
+		const snapshot = await getDocsFromServer(
+			collection(this.db, "leagues", this.code, "members"),
+		);
+		return snapshot.docs.map((d) => {
+			const data = d.data();
+			return { uid: d.id, tid: data.tid, sid: data.sid };
+		});
+	}
+
 	// The push hold (see liveHoldLease.ts and functions/hold.js). Stamped by
 	// the server's clock, which is the one the function reads it by; and not
 	// touching updatedAt, which says when the push registration was made.

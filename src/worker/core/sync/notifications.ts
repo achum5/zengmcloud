@@ -18,6 +18,12 @@ import {
 import { getAutoRecapsForDay } from "../../util/getDayGamesForRecap.ts";
 import { formatNumericDateRange } from "../../../common/calendarDates.ts";
 import { isAllStarGame } from "../../../common/specialGames.ts";
+import {
+	isCollegeEvent,
+	isCollegeGid,
+	isSchoolTid,
+	schoolTid,
+} from "../../../common/college.ts";
 
 // A push notification to fan out to the OTHER devices in the league room. The
 // acting device (the one whose app is open, that just made the change) writes
@@ -33,6 +39,19 @@ export type SyncNotification = {
 	// leading "/l/{lid}"), e.g. "player/123" or "trade". The recipient's device
 	// prepends its own lid, since lid differs per device. Omitted → the app root.
 	path?: string;
+};
+
+// A league mate's school on the college level: the one their device coaches,
+// or coaching none, follows (userSid ?? followSid, kept per device and
+// written on its member doc beside its pro team). Their own school's games
+// reach them by that pro team, as the team's own do.
+export type MemberSchool = { tid: number; sid: number };
+
+export type NotificationOpts = {
+	isHost: boolean;
+	authorName: string;
+	// The room's members' schools. Read only when a sim played college games.
+	memberSchools?: () => Promise<MemberSchool[]>;
 };
 
 // The page a "your turn" notification for a given phase should open.
@@ -597,16 +616,183 @@ export const gamesDateLabel = (
 const withDate = (label: string | undefined, title: string) =>
 	label === undefined ? title : `${label} - ${title}`;
 
+// A school in a headline: its name ("Duke", not "Blue Devils" - a school
+// goes by its name, as the scores do), after its Top 25 rank going in.
+const schoolHeadlineName = (
+	school: { region?: string; name?: string; abbrev?: string } | undefined,
+	rank: number | undefined,
+): string =>
+	`${rank !== undefined ? `No. ${rank} ` : ""}${
+		school?.region || school?.name || school?.abbrev || "School"
+	}`;
+
+// A league mate's school's games, as their pro team's are pushed to them:
+// one game is a final-score headline ("No. 3 Duke (18-4) 82 @ North Carolina
+// (15-7) 75") with the top two scorers of each side under it, tagged with
+// their school's abbrev; more (a week) the school's record over them, then
+// each game. Sent to the pro teams of the mates whose school it is.
+const buildSchoolGameNotifications = async (
+	collegeGames: Game[],
+	memberSchools: MemberSchool[],
+	period: string,
+	season: number,
+): Promise<SyncNotification[]> => {
+	// Each school a mate has, and whose pro teams to ping for it.
+	const tidsBySchool = new Map<number, number[]>();
+	for (const { tid, sid } of memberSchools) {
+		const school = schoolTid(sid);
+		const tids = tidsBySchool.get(school) ?? [];
+		if (!tids.includes(tid)) {
+			tids.push(tid);
+		}
+		tidsBySchool.set(school, tids);
+	}
+	if (tidsBySchool.size === 0) {
+		return [];
+	}
+
+	const schoolCache = new Map<number, any>();
+	const schoolOf = async (tid: number) => {
+		if (!schoolCache.has(tid)) {
+			let school;
+			try {
+				school = await idb.cache.teams.get(tid);
+			} catch {
+				// A name is a nicety.
+			}
+			schoolCache.set(tid, school);
+		}
+		return schoolCache.get(tid);
+	};
+	const recordOf = async (
+		tid: number,
+		game: Game | undefined,
+	): Promise<string> => {
+		try {
+			const teamSeason = await idb.cache.teamSeasons.indexGet(
+				"teamSeasonsBySeasonTid",
+				[season, tid],
+			);
+			if (teamSeason) {
+				return `${teamSeason.won}-${teamSeason.lost}`;
+			}
+		} catch {
+			// Fall back to the record the game carries.
+		}
+		const team = game?.teams.find((t) => t.tid === tid);
+		return typeof team?.won === "number" && typeof team?.lost === "number"
+			? `${team.won}-${team.lost}`
+			: "";
+	};
+	const rankIn = (game: Game, tid: number): number | undefined => {
+		const rank = game.teams.find((t) => t.tid === tid)?.rank;
+		return typeof rank === "number" ? rank : undefined;
+	};
+
+	const notifications: SyncNotification[] = [];
+	for (const [tid, targetTids] of tidsBySchool) {
+		const schoolGames = collegeGames
+			.filter((game) => game.won.tid === tid || game.lost.tid === tid)
+			.sort((a, b) => a.gid - b.gid);
+		if (schoolGames.length === 0) {
+			continue;
+		}
+		const school = await schoolOf(tid);
+		const schoolPart = school?.abbrev ? `${school.abbrev}_${tid}` : undefined;
+		const logPath = schoolPart
+			? `game_log/${schoolPart}/${season}`
+			: "standings";
+
+		let title: string;
+		let body: string;
+		let path = logPath;
+		if (schoolGames.length === 1) {
+			const game = schoolGames[0]!;
+			const winner = await schoolOf(game.won.tid);
+			const loser = await schoolOf(game.lost.tid);
+			const winnerRec = await recordOf(game.won.tid, game);
+			const loserRec = await recordOf(game.lost.tid, game);
+			const separator = scoreSeparator(game);
+			const side = (
+				s: any,
+				rank: number | undefined,
+				rec: string,
+				pts: number,
+			) => `${schoolHeadlineName(s, rank)}${rec ? ` (${rec})` : ""} ${pts}`;
+			title = `${side(winner, rankIn(game, game.won.tid), winnerRec, game.won.pts)} ${separator} ${side(loser, rankIn(game, game.lost.tid), loserRec, game.lost.pts)}`;
+			if (schoolPart) {
+				path = `${logPath}/${game.gid}`;
+			}
+
+			const playersOf = (teamTid: number) =>
+				game.teams.find((t) => t.tid === teamTid)?.players;
+			const labeled = (ab: string | undefined, p: any): string | undefined => {
+				const line = statLine(p);
+				return line ? (ab ? `${ab} ${line}` : line) : undefined;
+			};
+			const lines = [
+				...topScorers(playersOf(game.won.tid), 2).map((p) =>
+					labeled(winner?.abbrev, p),
+				),
+				...topScorers(playersOf(game.lost.tid), 2).map((p) =>
+					labeled(loser?.abbrev, p),
+				),
+			].filter((l): l is string => l !== undefined);
+			body =
+				lines.length > 0
+					? lines.join("\n")
+					: `Final: ${schoolHeadlineName(winner, undefined)} ${game.won.pts} ${separator} ${schoolHeadlineName(loser, undefined)} ${game.lost.pts}.`;
+		} else {
+			const wins = schoolGames.filter((game) => game.won.tid === tid).length;
+			const losses = schoolGames.length - wins;
+			const record = await recordOf(tid, schoolGames.at(-1));
+			title = `${schoolHeadlineName(school, undefined)} went ${wins}-${losses} ${period}${record ? ` (now ${record})` : ""}`;
+			const teamById = new Map<number, { abbrev?: string }>();
+			for (const game of schoolGames) {
+				for (const t of game.teams) {
+					teamById.set(t.tid, (await schoolOf(t.tid)) ?? {});
+				}
+			}
+			const blocks = schoolGames
+				.slice(0, MAX_DETAILED_GAMES)
+				.map((game) => gameBlock(game, tid, "", teamById));
+			body = blocks.join("\n\n");
+			if (schoolGames.length > MAX_DETAILED_GAMES) {
+				body += `\n…and ${schoolGames.length - MAX_DETAILED_GAMES} more.`;
+			}
+		}
+
+		notifications.push({
+			title: withDate(gamesDateLabel(schoolGames), title),
+			body,
+			targetTids,
+			path,
+		});
+	}
+	return notifications;
+};
+
 const buildSimNotifications = async (
 	label: string,
 	changeset: Changeset,
+	memberSchools?: () => Promise<MemberSchool[]>,
 ): Promise<SyncNotification[]> => {
 	const period = simPeriod(label);
 	const phase = g.get("phase");
 	const season = g.get("season");
 	const userTids = g.get("userTids");
 
-	const games = simGames(changeset, season);
+	// A day sims the college level's nights with the pros' (one clock). The
+	// pros' pushes are about the pros' games: a school in one read "???" (its
+	// row isn't a pro team), and the college night's 300 games crowded the
+	// pros' out of a bye day's "around the league". A league mate's school's
+	// games come to them on their own.
+	const allGames = simGames(changeset, season);
+	const games = allGames.filter((game) => !isCollegeGid(game.gid));
+	const collegeGames = allGames.filter((game) => isCollegeGid(game.gid));
+	// A date only college plays on (the All-Star break, holidays): the pros
+	// had no night to tell anyone about.
+	const collegeOnlyDay = games.length === 0 && collegeGames.length > 0;
 	const teams = await idb.cache.teams.getAll();
 	const teamById = new Map(teams.map((t) => [t.tid, t]));
 
@@ -632,13 +818,15 @@ const buildSimNotifications = async (
 	// day to the whole room: days remaining plus the day's biggest signings.
 	if (phase === PHASE.FREE_AGENCY && games.length === 0) {
 		const daysLeft = g.get("daysLeft");
+		// (A school's signings are the college level's news, not free agency's.)
 		const signingEvents = changesToValues(changeset, "events").filter(
 			(e) =>
 				e &&
 				e.type === "freeAgent" &&
 				e.contract &&
 				Array.isArray(e.pids) &&
-				Array.isArray(e.tids),
+				Array.isArray(e.tids) &&
+				!isCollegeEvent(e),
 		);
 		signingEvents.sort(
 			(a, b) => (b.contract?.amount ?? 0) - (a.contract?.amount ?? 0),
@@ -817,7 +1005,12 @@ const buildSimNotifications = async (
 		// covered the advance. During All-Star Weekend the room-wide All-Star
 		// notification above already covers everyone, so skip the bye notice.
 		if (teamGames.length === 0) {
-			if (!isAllStarSim && phase !== PHASE.PLAYOFFS && GAME_PHASES.has(phase)) {
+			if (
+				!isAllStarSim &&
+				!collegeOnlyDay &&
+				phase !== PHASE.PLAYOFFS &&
+				GAME_PHASES.has(phase)
+			) {
 				// THE HEADLINE IS THE TITLE. A phone renders the title bold and
 				// never truncates it, so the night's news goes there and the
 				// story's first line goes under it. Spending the title on "Bye
@@ -923,6 +1116,22 @@ const buildSimNotifications = async (
 			targetTids: [tid],
 			path,
 		});
+	}
+
+	if (collegeGames.length > 0 && memberSchools) {
+		try {
+			notifications.push(
+				...(await buildSchoolGameNotifications(
+					collegeGames,
+					await memberSchools(),
+					period,
+					season,
+				)),
+			);
+		} catch (error) {
+			// The pros' pushes still go out.
+			console.error("School game notifications failed", error);
+		}
 	}
 
 	return notifications;
@@ -1040,8 +1249,10 @@ const describeSigning = (
 		return undefined;
 	}
 
+	// A school's signing (a recruit's, a walk-on's) is the college level's
+	// news: no pro team, no pro contract to announce.
 	const joining = changesToValues(changeset, "players").filter(
-		(p) => typeof p.tid === "number" && p.tid >= 0,
+		(p) => typeof p.tid === "number" && p.tid >= 0 && !isSchoolTid(p.tid),
 	);
 	if (joining.length !== 1) {
 		return undefined;
@@ -1097,6 +1308,8 @@ const describeReSignings = (
 			!p ||
 			typeof p.tid !== "number" ||
 			p.tid < 0 ||
+			// A school's re-signing (his NIL for next season) is college news.
+			isSchoolTid(p.tid) ||
 			!contractSummaryOfRecord(p)
 		) {
 			continue;
@@ -1398,7 +1611,7 @@ const NOTE_ONLY_LABELS = new Set([
 const buildBaseNotifications = async (
 	label: string,
 	changeset: Changeset,
-	{ isHost }: { isHost: boolean; authorName: string },
+	{ isHost, memberSchools }: NotificationOpts,
 ): Promise<SyncNotification[]> => {
 	// Note edits (filing an AI game recap, player/game notes, etc.) rewrite whole
 	// game/player records, which would otherwise look like a sim. The note still
@@ -1450,7 +1663,7 @@ const buildBaseNotifications = async (
 		if (newPhase !== undefined) {
 			return buildPhaseChangeNotifications(newPhase);
 		}
-		return buildSimNotifications(label, changeset);
+		return buildSimNotifications(label, changeset, memberSchools);
 	}
 
 	// A manual phase advance (not via a sim).
@@ -1490,7 +1703,7 @@ const buildBaseNotifications = async (
 export const buildNotifications = async (
 	label: string,
 	changeset: Changeset,
-	opts: { isHost: boolean; authorName: string },
+	opts: NotificationOpts,
 ): Promise<SyncNotification[]> => {
 	if (NOTE_ONLY_LABELS.has(label)) {
 		return [];

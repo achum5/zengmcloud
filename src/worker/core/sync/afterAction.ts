@@ -161,6 +161,7 @@ export const afterAction = async (
 					const built = await buildNotifications(label, changeset, {
 						isHost: engine.getIsHost(),
 						authorName: engine.localName,
+						memberSchools: () => engine.readMemberSchools(),
 					});
 					if (holdForLiveSim) {
 						holdLiveSimNotifications(built);
