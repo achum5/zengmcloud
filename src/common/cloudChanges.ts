@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1330,
+		date: "2026-12-09",
+		text: "Trade machine for league mates: on the Trade page with a league mate's team, check the players and picks you'd give up and offer them. Once they offer theirs, the game finds the most even deal it can from both offers, judged the way BBGM judges trades for each team. Nothing happens until both of you approve it.",
+	},
+	{
 		n: 1329,
 		date: "2026-12-09",
 		text: "In 3D games the warm-up shooting shirts no longer make players look heavy. The shirt now lies close over the uniform like a real athletic shooting shirt, instead of standing a couple of inches off the shorts and flaring out from the waist down, and its bottom moves with the shorts under it.",

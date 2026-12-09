@@ -249,6 +249,7 @@ const getPlayers = async ({
 	tradingPartnerTid,
 	cpuMarkup,
 	playerWorth,
+	neutral,
 }: {
 	add: Asset[];
 	remove: Asset[];
@@ -256,6 +257,8 @@ const getPlayers = async ({
 	pidsRemove: number[];
 	tid: number;
 	tradingPartnerTid?: number;
+	// Judged as between two equal teams (see ValueChangeCalculator's neutral).
+	neutral: boolean;
 	// Vanilla+: how much a CPU team overvalues its own players in a deal with
 	// another CPU team, in place of stock's 5% and the difficulty's.
 	cpuMarkup?: number;
@@ -272,12 +275,14 @@ const getPlayers = async ({
 	// Fudge factor for AI overvaluing its own players
 	const cpuWithCpu =
 		tid !== g.get("userTid") && tradingPartnerTid !== g.get("userTid");
-	const fudgeFactor =
-		cpuWithCpu && cpuMarkup !== undefined
+	const fudgeFactor = neutral
+		? 1
+		: cpuWithCpu && cpuMarkup !== undefined
 			? cpuMarkup
 			: (cpuWithCpu ? 1.05 : 1) * difficultyFudgeFactor;
 
 	const vsHuman =
+		!neutral &&
 		tradingPartnerTid !== undefined &&
 		!g.get("spectator") &&
 		g.get("userTids").includes(tradingPartnerTid);
@@ -397,7 +402,9 @@ const getPickNumber = async (
 	pidsAdd: number[],
 	pidsRemove: number[],
 	tid: number,
-	tradingPartnerTid?: number,
+	tradingPartnerTid: number | undefined,
+	// The team whose GM is this device's user, or undefined for none (neutral).
+	userTid: number | undefined,
 ): Promise<PickNumber> => {
 	if (dp.pick > 0) {
 		return {
@@ -415,13 +422,13 @@ const getPickNumber = async (
 	let temp = cachedSlot;
 
 	// Used to know when to overvalue own pick
-	const tradeWithUser = tradingPartnerTid === g.get("userTid");
+	const tradeWithUser = userTid !== undefined && tradingPartnerTid === userTid;
 
 	// if trading with the user, make sure the AI pick is accurately judged
 	// based on what players are outgoing in the trade
 	// and just use the cached estimated pick if no players are being exchanged
 	if (
-		tid !== g.get("userTid") &&
+		tid !== userTid &&
 		dp.originalTid === tid &&
 		tradeWithUser &&
 		pidsAdd.length + pidsRemove.length > 0
@@ -437,7 +444,7 @@ const getPickNumber = async (
 	const slot = temp !== undefined ? temp : numPicksPerRound / 2;
 
 	// tid rather than originalTid, because it's about what the user can control
-	const usersPick = dp.tid === g.get("userTid");
+	const usersPick = userTid !== undefined && dp.tid === userTid;
 
 	// For future draft picks, add some uncertainty.
 	const regressionTarget = (usersPick ? 0.75 : 0.25) * numPicksPerRound;
@@ -714,7 +721,8 @@ const getPickInfo = async (
 	pidsAdd: number[],
 	pidsRemove: number[],
 	tid: number,
-	tradingPartnerTid?: number,
+	tradingPartnerTid: number | undefined,
+	userTid: number | undefined,
 ): Promise<Asset> => {
 	const season =
 		dp.season === "fantasy" || dp.season === "expansion"
@@ -729,6 +737,7 @@ const getPickInfo = async (
 		pidsRemove,
 		tid,
 		tradingPartnerTid,
+		userTid,
 	);
 
 	const numPicksBeforeRound = getNumPicksPerRound() * (dp.round - 1);
@@ -833,6 +842,7 @@ const getPicks = async ({
 	dpidsRemove,
 	tid,
 	tradingPartnerTid,
+	userTid,
 }: {
 	cache: ValueChangeCache;
 	add: Asset[];
@@ -843,6 +853,7 @@ const getPicks = async ({
 	dpidsRemove: number[];
 	tid: number;
 	tradingPartnerTid?: number;
+	userTid: number | undefined;
 }) => {
 	// For each draft pick, estimate its value based on the recent performance of the team
 	if (dpidsAdd.length > 0 || dpidsRemove.length > 0) {
@@ -862,6 +873,7 @@ const getPicks = async ({
 				pidsRemove,
 				tid,
 				tradingPartnerTid,
+				userTid,
 			);
 			add.push(pickInfo);
 		}
@@ -880,6 +892,7 @@ const getPicks = async ({
 				pidsRemove,
 				tid,
 				tradingPartnerTid,
+				userTid,
 			);
 			remove.push(pickInfo);
 		}
@@ -943,6 +956,8 @@ const sumValues = (
 	// the plan.
 	side: "add" | "remove" = "add",
 	vsHuman = false,
+	// The team whose GM is this device's user (undefined: none, neutral).
+	userTid: number | undefined = g.get("userTid"),
 ) => {
 	if (players.length === 0) {
 		return 0;
@@ -1012,11 +1027,7 @@ const sumValues = (
 		}
 
 		// Normalize for injuries
-		if (
-			includeInjuries &&
-			tid !== g.get("userTid") &&
-			p.injury.gamesRemaining > 0
-		) {
+		if (includeInjuries && tid !== userTid && p.injury.gamesRemaining > 0) {
 			applyFactor(1 - Math.min(p.injury.gamesRemaining, 75) / 100);
 		}
 
@@ -1316,6 +1327,7 @@ export class ValueChangeCalculator {
 	private ownPicks: boolean;
 	private ownPicksCache = new Map<string, number>();
 	private margin: number | ((tid: number) => number);
+	private neutral: boolean;
 	private adjust?: (
 		tid: number,
 		asset: Asset,
@@ -1331,6 +1343,7 @@ export class ValueChangeCalculator {
 		pickValues,
 		ownPicks = false,
 		margin = 0,
+		neutral = false,
 	}: {
 		quick?: boolean;
 		planOf?: (tid: number) => TradePlan | undefined;
@@ -1346,6 +1359,12 @@ export class ValueChangeCalculator {
 		// gives up (evaluate's `raw` skips it, to measure worth alone) - one
 		// for every team, or each its own.
 		margin?: number | ((tid: number) => number);
+		// A deal between two teams judged alike, as no team's own GM: no markup
+		// on a team's own players, no difficulty, no reading of the user's picks
+		// or injuries apart from anyone else's - the same answer on every
+		// device of a shared league, whichever team it manages. For a deal
+		// between two human GMs (trade/evenDeal.ts).
+		neutral?: boolean;
 	} = {}) {
 		this.quick = quick;
 		this.planOf = planOf;
@@ -1355,6 +1374,7 @@ export class ValueChangeCalculator {
 		this.margin = margin;
 		this.adjust = adjust;
 		this.cpuMarkup = cpuMarkup;
+		this.neutral = neutral;
 	}
 
 	private async init() {
@@ -1488,7 +1508,9 @@ export class ValueChangeCalculator {
 
 		const strategy = t.strategy;
 		const plan = this.planOf?.(tid);
+		const userTid = this.neutral ? undefined : g.get("userTid");
 		const vsHuman =
+			!this.neutral &&
 			tradingPartnerTid !== undefined &&
 			!g.get("spectator") &&
 			g.get("userTids").includes(tradingPartnerTid);
@@ -1502,6 +1524,7 @@ export class ValueChangeCalculator {
 			tradingPartnerTid,
 			cpuMarkup: this.cpuMarkup,
 			playerWorth: this.playerWorth,
+			neutral: this.neutral,
 		});
 		await getPicks({
 			cache: this.cache,
@@ -1513,6 +1536,7 @@ export class ValueChangeCalculator {
 			dpidsRemove,
 			tid,
 			tradingPartnerTid,
+			userTid,
 		});
 
 		// console.log("ADD");
@@ -1526,6 +1550,7 @@ export class ValueChangeCalculator {
 			adjust && ((p) => adjust(tid, p, "add")),
 			"add",
 			vsHuman,
+			userTid,
 		);
 		// console.log("Total", valuesAdd);
 
@@ -1539,6 +1564,7 @@ export class ValueChangeCalculator {
 			adjust && ((p) => adjust(tid, p, "remove")),
 			"remove",
 			vsHuman,
+			userTid,
 		);
 		// console.log("Total", valuesRemove);
 
@@ -1582,6 +1608,7 @@ export class ValueChangeCalculator {
 				adjust && ((p) => adjust(tid, p, "remove")),
 				"remove",
 				vsHuman,
+				userTid,
 			);
 			ownPicks = Math.min(
 				ownPicks,

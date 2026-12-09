@@ -252,6 +252,52 @@ export type FaBoardEntry = {
 	name?: string;
 };
 
+// The trade machine (tradeMachine.ts): each human team's block of pieces it
+// would give a league mate's team, and per pair of teams the even deal found from
+// both blocks, with who has approved it.
+export type TradeMachineBlock = {
+	tid: number;
+	// The league mate's team it's offered to.
+	toTid: number;
+	season: number;
+	pids: number[];
+	dpids: number[];
+	at: number;
+	name?: string;
+};
+
+export type TradeMachineSide = { tid: number; pids: number[]; dpids: number[] };
+
+export type TradeMachineDeal = {
+	// Ascending, the pair's key order.
+	tids: [number, number];
+	season: number;
+	// Both blocks as they were when the deal was found.
+	basis: string;
+	// No deal fits both blocks.
+	none?: boolean;
+	sides?: [TradeMachineSide, TradeMachineSide];
+	// Each team's value change from its own view, as sides.
+	dvs?: [number, number];
+	// The deal itself (its pieces), what approvals name.
+	hash: string;
+	at: number;
+	foundBy?: string;
+	// tid -> the hash it approved.
+	approvals: Record<string, string>;
+	// The device making the trade, once both approved.
+	claim?: { by: string; at: number } | null;
+};
+
+export type TradeMachineDoc = {
+	// Keyed `${tid}_${toTid}` (blockKey).
+	blocks?: Record<string, TradeMachineBlock | null>;
+	deals?: Record<string, TradeMachineDeal | null>;
+};
+
+// A field of the doc to set, by path (["deals", "4_21"]), and its value.
+export type TradeMachineWrite = [string[], unknown];
+
 export interface SyncSubscriber {
 	// Handle one entry from the shared log. Returns whether it was applied.
 	onEntry(entry: ChangesetEntry): Promise<boolean> | boolean;
@@ -588,6 +634,17 @@ export interface SyncTransport {
 	subscribeFaBoard?(
 		onChange: (boards: Record<string, FaBoardEntry | null> | undefined) => void,
 	): () => void;
+
+	// The trade machine (see tradeMachine.ts): one doc, written only in
+	// transactions - fn reads the doc as it stands and says which fields to set
+	// (its result is returned) - so two GMs approving at once can't both make
+	// the trade.
+	subscribeTradeMachine?(
+		onChange: (doc: TradeMachineDoc | undefined) => void,
+	): () => void;
+	transactTradeMachine?<T>(
+		fn: (doc: TradeMachineDoc) => { writes: TradeMachineWrite[]; result: T },
+	): Promise<T>;
 
 	// Shared trivia scoreboard (see triviaScores.ts). Same per-client merge
 	// semantics as the FA board, but each bucket is a LIST of recent results

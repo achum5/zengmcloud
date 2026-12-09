@@ -15,6 +15,7 @@ import { SaveTrade } from "../../components/SaveTrade.tsx";
 import { showUndoNotification } from "../../components/UndoNotification.tsx";
 import { getTradeBlockedReason } from "../../../common/transactionPhases.ts";
 import { TradeBlockedText } from "../../components/TradeNotAllowed.tsx";
+import { TradeMachine } from "./TradeMachine.tsx";
 
 export type HandleToggle = (
 	userOrOther: "other" | "user",
@@ -500,6 +501,14 @@ const Trade = (props: View<"trade">) => {
 							]}
 						/>
 					</div>
+					{props.tradeMachine && tradeBlockedReason === undefined ? (
+						<TradeMachine
+							otherTid={otherTid}
+							tradeMachine={props.tradeMachine}
+							userDpids={userDpids}
+							userPids={userPids}
+						/>
+					) : null}
 					<AssetList
 						challengeNoRatings={challengeNoRatings}
 						handleBulk={handleBulk}

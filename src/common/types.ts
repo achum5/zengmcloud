@@ -5162,6 +5162,10 @@ export type UpdateEvent =
 	| "draftLottery"
 	| "undoTrade"
 
+	// League mates' trading blocks or the trade machine's deals changed (shared
+	// leagues, core/sync/tradeMachine.ts).
+	| "tradeMachine"
+
 	// A follower asking the liveGame view to serve the cached multiplayer
 	// broadcast payload (recovery when the navigation carrying it was dropped).
 	| "mpLiveBroadcast"

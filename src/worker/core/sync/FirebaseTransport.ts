@@ -20,6 +20,7 @@ import {
 	terminate,
 	where,
 	Timestamp,
+	FieldPath,
 	serverTimestamp,
 	type CollectionReference,
 	type Firestore,
@@ -65,6 +66,8 @@ import type {
 	SyncMember,
 	SyncSubscriber,
 	SyncTransport,
+	TradeMachineDoc,
+	TradeMachineWrite,
 } from "./types.ts";
 import { validLiveGameRef } from "./liveGameRef.ts";
 
@@ -92,6 +95,8 @@ const liveGameDataDocId = (gid: number, i: number) =>
 // atomic claim for who sims the next pick.
 const DRAFT_READY_DOC_ID = "draftReady";
 const FA_BOARD_DOC_ID = "faBoard";
+// The trade machine's blocks and deals (tradeMachine.ts).
+const TRADE_MACHINE_DOC_ID = "tradeMachine";
 // Live game chat, one doc per room, message-keyed (see publishLiveChatMessage).
 const LIVE_CHAT_DOC_ID = "liveChat";
 // Who is watching which live sim, keyed by device (see liveWatchers.ts).
@@ -792,6 +797,64 @@ export class FirebaseTransport implements SyncTransport {
 				},
 			),
 		);
+	}
+
+	// Watch the trade machine's doc. Fires with the doc, then on every change.
+	subscribeTradeMachine(onChange: (doc: TradeMachineDoc | undefined) => void) {
+		return this.tracked(() =>
+			onSnapshot(
+				doc(this.db, "leagues", this.code, "control", TRADE_MACHINE_DOC_ID),
+				(snapshot) => {
+					this.markContact();
+					onChange(snapshot.data() as TradeMachineDoc | undefined);
+				},
+				(error) => {
+					console.error("Trade machine subscription failed", error);
+				},
+			),
+		);
+	}
+
+	// Read the trade machine's doc and write the fields fn asks for, in one
+	// transaction (each field replaced whole, never merged into).
+	async transactTradeMachine<T>(
+		fn: (doc: TradeMachineDoc) => { writes: TradeMachineWrite[]; result: T },
+	): Promise<T> {
+		const ref = doc(
+			this.db,
+			"leagues",
+			this.code,
+			"control",
+			TRADE_MACHINE_DOC_ID,
+		);
+		const result = await runTransaction(this.db, async (tx) => {
+			const snap = await tx.get(ref);
+			const current = (snap.data() ?? {}) as TradeMachineDoc;
+			const { writes, result } = fn(current);
+			if (writes.length > 0) {
+				if (snap.exists()) {
+					const rest: unknown[] = [];
+					for (const [path, value] of writes) {
+						rest.push(new FieldPath(...path), value);
+					}
+					tx.update(ref, "holderId", this.clientId, ...rest);
+				} else {
+					const data: Record<string, any> = { holderId: this.clientId };
+					for (const [path, value] of writes) {
+						let obj = data;
+						for (const key of path.slice(0, -1)) {
+							obj[key] ??= {};
+							obj = obj[key];
+						}
+						obj[path.at(-1)!] = value;
+					}
+					tx.set(ref, data);
+				}
+			}
+			return result;
+		});
+		this.markContact();
+		return result;
 	}
 
 	// Watch everyone's draft ready entries. Fires with the current map, then on

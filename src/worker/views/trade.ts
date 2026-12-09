@@ -9,6 +9,93 @@ import { groupByUnique, orderBy } from "../../common/utils.ts";
 import isUntradable from "../core/trade/isUntradable.ts";
 import { ValueChangeCalculator } from "../core/team/ValueChangeCalculator.ts";
 import { defineView } from "../util/defineView.ts";
+import { getTradeMachineState } from "../core/sync/tradeMachine.ts";
+import { rosterLimitIssue } from "../core/trade/evenDeal.ts";
+
+// Pieces of a team, as the trade machine panel lists them.
+const machinePieces = async (tid: number, pids: number[], dpids: number[]) => {
+	const players = (await idb.cache.players.indexGetAll("playersByTid", tid))
+		.filter((p) => pids.includes(p.pid))
+		.toSorted((a, b) => b.valueFuzz - a.valueFuzz)
+		.map((p) => ({
+			pid: p.pid,
+			name: `${p.firstName} ${p.lastName}`,
+		}));
+	const picks = [];
+	for (const dp of orderBy(
+		(await idb.cache.draftPicks.indexGetAll("draftPicksByTid", tid)).filter(
+			(dp) => dpids.includes(dp.dpid),
+		),
+		["season", "round", "pick"],
+	)) {
+		picks.push({ dpid: dp.dpid, desc: await helpers.pickDesc(dp, "short") });
+	}
+	return { players, picks };
+};
+
+// The trade machine with a league mate's team (shared leagues,
+// core/sync/tradeMachine.ts): what each GM offers the other, and the even
+// deal found from both.
+const getTradeMachine = async (otherTid: number) => {
+	const state = getTradeMachineState(otherTid);
+	if (!state) {
+		return undefined;
+	}
+	const userTid = g.get("userTid");
+	const { deal } = state;
+	let found;
+	if (deal?.sides && deal.dvs) {
+		const i = deal.sides[0].tid === userTid ? 0 : 1;
+		const mine = deal.sides[i];
+		const theirs = deal.sides[i === 0 ? 1 : 0];
+		const teams: TradeTeams = [
+			{ ...mine, pidsExcluded: [], dpidsExcluded: [] },
+			{ ...theirs, pidsExcluded: [], dpidsExcluded: [] },
+		];
+		const summary = await getSummary(teams);
+		found = {
+			hash: deal.hash,
+			give: await machinePieces(userTid, mine.pids, mine.dpids),
+			get: await machinePieces(otherTid, theirs.pids, theirs.dpids),
+			dvMine: deal.dvs[i]!,
+			dvTheirs: deal.dvs[i === 0 ? 1 : 0]!,
+			// summary.teams[j].ovrBefore/After is the OTHER team's (see summary.ts).
+			ovrMine: [summary.teams[1].ovrBefore, summary.teams[1].ovrAfter] as [
+				number,
+				number,
+			],
+			ovrTheirs: [summary.teams[0].ovrBefore, summary.teams[0].ovrAfter] as [
+				number,
+				number,
+			],
+			warning: summary.warning ?? (await rosterLimitIssue(teams)),
+			approvedByMe: deal.approvals[String(userTid)] === deal.hash,
+			approvedByThem: deal.approvals[String(otherTid)] === deal.hash,
+		};
+	}
+	return {
+		myBlock: state.myBlock
+			? {
+					pids: state.myBlock.pids,
+					dpids: state.myBlock.dpids,
+					...(await machinePieces(
+						userTid,
+						state.myBlock.pids,
+						state.myBlock.dpids,
+					)),
+				}
+			: undefined,
+		theirBlock: state.theirBlock
+			? await machinePieces(
+					otherTid,
+					state.theirBlock.pids,
+					state.theirBlock.dpids,
+				)
+			: undefined,
+		noDeal: deal?.none === true,
+		deal: found,
+	};
+};
 
 const getSummaryTeam = (summary: TradeSummary, i: 0 | 1) => {
 	return {
@@ -352,6 +439,7 @@ export default defineView({
 			numDraftRounds: g.get("numDraftRounds"),
 			multiTeamMode: g.get("userTids").length > 1,
 			resetMessage: updateEvents.has("undoTrade"),
+			tradeMachine: await getTradeMachine(otherTid),
 		};
 	},
 });

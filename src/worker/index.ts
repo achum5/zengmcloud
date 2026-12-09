@@ -154,6 +154,12 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// Generates AI trade offers and saves your personal shopping list
 	// (savedTradingBlock) - local-only, not something to sync live.
 	"getTradingBlockOffers",
+	// Trade machine: a GM's block for league mates and the deals found from
+	// the blocks are written to the room's trade machine doc only, never the
+	// league (approving, which makes the trade, is an ordinary edit).
+	"tradeMachineSetBlock",
+	"tradeMachineFind",
+	"tradeMachineWithdraw",
 	// Live-sim broadcast control. These only write the cloud broadcast docs - they
 	// never mutate league state, so they must not run afterAction. Critically, the
 	// broadcaster heartbeats updateLiveBroadcast every ~400ms; without this, one
@@ -300,6 +306,7 @@ const isCloudTrackedCall = (type: string, name: string): boolean =>
 // draft and has its own turn logic.
 const SIM_CONFLICT_GATED = new Set([
 	"proposeTrade",
+	"tradeMachineApprove",
 	"revertTrade",
 	"revertTransaction",
 	"acceptContractNegotiation",
