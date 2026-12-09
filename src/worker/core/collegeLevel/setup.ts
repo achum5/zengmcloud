@@ -32,7 +32,9 @@ import { rivalriesFromFile } from "./rivalries.ts";
 import { giveHomeStates } from "./homeStates.ts";
 import { g, helpers } from "../../util/index.ts";
 import { league, player } from "../index.ts";
-import { collegeStarsForPercentile } from "../college/util.ts";
+import { starsForRank } from "../college/util.ts";
+import { potEstimatorBasketballWithoutNoise } from "../player/potEstimator.ts";
+import valueCombineOvrPot from "../player/valueCombineOvrPot.ts";
 import { nilPaidAt, recruitNilValue } from "../../../common/collegeNil.ts";
 import { nilScale, returningNilAsk } from "./nilMoney.ts";
 import {
@@ -258,7 +260,11 @@ export const pickWeighted = <T>(items: T[], weight: (item: T) => number) => {
 };
 
 // Spreads a ranked class over the schools with open spots, the best players
-// landing at the biggest programs more often than not.
+// landing at the biggest programs more often than not. Their stars are the
+// caller's: a class's come from its rank in the whole class
+// (giveArrivalStars, the preseason's class of old), and a walk-on has none,
+// unranked as real walk-ons are (before 2026-12-09 the best of any group
+// placed was a five-star, a lone walk-on too).
 export const placeClass = (
 	ranked: PlayerWithoutKey[],
 	schools: Pick<School, "sid" | "prestige">[],
@@ -266,35 +272,26 @@ export const placeClass = (
 	year0: number,
 ) => {
 	const placed: PlayerWithoutKey[] = [];
-	for (const [rank, p] of ranked.entries()) {
+	for (const p of ranked) {
 		const open = schools.filter((s) => (openSpots.get(s.sid) ?? 0) > 0);
 		if (open.length === 0) {
 			break;
 		}
 		const s = pickWeighted(open, (s2) => Math.exp(s2.prestige / 15));
 		openSpots.set(s.sid, openSpots.get(s.sid)! - 1);
-		putAtSchool(p, s.sid, year0, rank / ranked.length);
+		putAtSchool(p, s.sid, year0);
 		placed.push(p);
 	}
 	return placed;
 };
 
-const putAtSchool = (
-	p: PlayerWithoutKey,
-	sid: number,
-	year0: number,
-	percentile: number,
-) => {
+const putAtSchool = (p: PlayerWithoutKey, sid: number, year0: number) => {
 	p.tid = PLAYER.COLLEGE;
 	// (A real player whose real class is kept goes in his real draft year.)
 	if (!keepsRealDraftYear(p)) {
 		p.draft.year = year0 + COLLEGE_SEASONS - 1;
 	}
-	p.school = {
-		sid,
-		year0,
-		stars: collegeStarsForPercentile(percentile),
-	};
+	p.school = { sid, year0 };
 	placeCollegePlayer(p);
 };
 
@@ -450,6 +447,8 @@ export const enableCollegeLevel = async () => {
 		await idb.cache.players.put(p);
 	}
 	await placeCollegePlayers();
+	// Every class's high school stars, each ranked whole.
+	await giveArrivalStars();
 	await scoutClassesInSchool();
 	await seedStartingNil();
 	// Deals in the real-life NIL money (common/collegeNil.ts) from the start.
@@ -594,6 +593,105 @@ export const ratingsAsOf = async (p: Player, season: number) => {
 	while (row.season < season) {
 		row.season += 1;
 		await player.develop(p, 1);
+	}
+};
+
+// HIGH SCHOOL STARS FOR THE CLASSES AT SCHOOL WHEN THE SCHOOLS ARRIVE, as a
+// recruiting service gives a class (247/ESPN: about 30 five-stars a class,
+// college/util.ts starsForRank): by his rank in his whole high school class,
+// as good as he looked as a senior (with the services' error, as recruiting
+// ranks a class), whoever he is: a real prospect, one moved from a made-up
+// draft class, or a made-up player. The whole class takes in the classmates
+// who've gone pro already (drafted out of college before the schools
+// arrived), who were the best of it: a senior class keeps only a few
+// five-stars, as in real D1. Before 2026-12-09 each group was ranked on its
+// own and nobody who'd left counted, so a class had about 58 five-stars and
+// every real prospect at school was one (Alex's league file).
+//
+// `players`: anyone in the league (others are passed over). Those ranked:
+// everyone with a school in a class at school then (p.school.year0 <= from)
+// who wasn't recruited (recruiting.ts gives a recruit his stars), wherever
+// he is now, by his ratings as of `from` (the season the schools arrived);
+// and the pros who left college before then (drafted young; a real one
+// from a college), in the class their age puts them in, by their ratings on
+// draft day. Returns the stars of the first ones, by pid.
+export const starsForArrivalClasses = (
+	players: Pick<
+		Player,
+		"pid" | "born" | "college" | "draft" | "ratings" | "real" | "school"
+	>[],
+	from: number,
+	classSize: number,
+) => {
+	const classes = new Map<number, { pid?: number; look: number }[]>();
+	const add = (
+		p: (typeof players)[number],
+		year0: number,
+		asOf: number,
+		pid?: number,
+	) => {
+		const row = p.ratings.findLast((r) => r.season <= asOf) ?? p.ratings[0]!;
+		// His ovr as a freshman, and what that's worth at that age (as
+		// player.value has a high schooler), plus the services' error.
+		const ovr = row.ovr - gainsBetween(p.born.year, year0, row.season);
+		const pot = potEstimatorBasketballWithoutNoise(ovr, FRESHMAN_AGE);
+		const look =
+			valueCombineOvrPot(ovr, Math.max(ovr, pot), FRESHMAN_AGE) +
+			realGauss(0, 3);
+		const group = classes.get(year0) ?? [];
+		group.push({ pid, look });
+		classes.set(year0, group);
+	};
+	for (const p of players) {
+		if (p.school) {
+			if (!p.school.recruited && p.school.year0 <= from) {
+				add(p, p.school.year0, from, p.pid);
+			}
+			continue;
+		}
+		const year0 = p.born.year + FRESHMAN_AGE;
+		if (
+			p.draft.round > 0 &&
+			(!p.real || p.college !== "") &&
+			year0 > from - COLLEGE_SEASONS &&
+			year0 <= p.draft.year &&
+			p.draft.year < from
+		) {
+			add(p, year0, p.draft.year);
+		}
+	}
+	const stars = new Map<number, number>();
+	for (const group of classes.values()) {
+		group.sort((a, b) => b.look - a.look);
+		for (const [i, { pid }] of group.entries()) {
+			if (pid !== undefined) {
+				stars.set(pid, starsForRank(i + 1, classSize));
+			}
+		}
+	}
+	return stars;
+};
+
+// Gives the classes at school when the schools arrived their high school
+// stars (starsForArrivalClasses).
+export const giveArrivalStars = async () => {
+	const from = g.get("collegeDraftFrom");
+	const schools = await idb.cache.schools.getAll();
+	if (from === undefined || schools.length === 0) {
+		return;
+	}
+	const players = await idb.cache.players.getAllWithSchools();
+	const stars = starsForArrivalClasses(
+		players,
+		from,
+		classSizeFor(schools.length),
+	);
+	for (const p of players) {
+		const s = stars.get(p.pid);
+		if (s !== undefined && p.school!.stars !== s) {
+			p.school!.stars = s;
+			await idb.cache.players.put(p);
+		}
 	}
 };
 
@@ -778,7 +876,6 @@ export const convertMadeUpClasses = async (
 		await idb.cache.players.put(p);
 	}
 
-	const classSize = classSizeFor(schools.length);
 	const taken = new Map<number, Map<number, number>>();
 	const byYear0 = Map.groupBy(enrolling, year0Of);
 	for (const [year0, players] of byYear0) {
@@ -807,7 +904,7 @@ export const convertMadeUpClasses = async (
 				(p.real ? 1 : 0);
 			if (sid !== undefined && (own.get(sid) ?? 0) < places) {
 				own.set(sid, (own.get(sid) ?? 0) + 1);
-				putAtSchool(p, sid, year0, rankOf.get(p)! / players.length);
+				putAtSchool(p, sid, year0);
 				placed.push(p);
 			} else if (keepsRealDraftYear(p)) {
 				// No room at his own school: a draft prospect still.
@@ -825,8 +922,6 @@ export const convertMadeUpClasses = async (
 		placed.sort((a, b) => rankOf.get(a)! - rankOf.get(b)!);
 		const takenHere = new Map<number, number>();
 		for (const p of placed) {
-			// The top of his high school class.
-			p.school!.stars = collegeStarsForPercentile(rankOf.get(p)! / classSize);
 			giveHomeStates([p]);
 			// His face back to his age now, as his ratings go (enrollProspect).
 			faceBackToAge(p, faceBuiltFor.get(p)!, season - p.born.year);
@@ -878,6 +973,10 @@ export const placeRealProspects = async () => {
 		}
 	}
 	await player.remove(gone);
+	// Their classes' stars, with them in.
+	if (taken.size > 0) {
+		await giveArrivalStars();
+	}
 };
 
 // A league file from before version 108: its committed high schoolers

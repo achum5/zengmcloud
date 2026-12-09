@@ -45,6 +45,7 @@ import {
 	seedStartingNil,
 } from "./setup.ts";
 import { giveHomeStates } from "./homeStates.ts";
+import { starsForRank } from "../college/util.ts";
 import { REGULAR_SEASON_LAST_DAY } from "./schedule.ts";
 import { finalPoll, pollTick, preseasonPoll } from "./polls.ts";
 import { simCollegeGames } from "./sim.ts";
@@ -992,7 +993,17 @@ export const collegePreseason = async () => {
 	recruits.sort((a, b) => b.value - a.value);
 	giveHomeStates(recruits);
 	const openSpots = openSpotsFor();
-	for (const p of placeClass(recruits, schools, openSpots, season)) {
+	for (const [i, p] of placeClass(
+		recruits,
+		schools,
+		openSpots,
+		season,
+	).entries()) {
+		// A class of old by its rank in it (placed best first); walk-ons
+		// unranked.
+		if (!recruited) {
+			p.school!.stars = starsForRank(i + 1, recruits.length);
+		}
 		await player.updateValues(p as Player);
 		notePaidNil(p, season);
 		const pid = await idb.cache.players.add(p);

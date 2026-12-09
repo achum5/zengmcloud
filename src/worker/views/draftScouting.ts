@@ -80,7 +80,6 @@ const detailOf = (p: Player, statsSeason: number | undefined) => {
 	return {
 		classLabel: classLabel || undefined,
 		classYear: year0 === undefined ? undefined : season - year0 + 1,
-		stars: p.school?.stars ?? p.collegeStars ?? p.recruiting?.stars,
 		stats: statsSeason === undefined ? undefined : statLineOf(p, statsSeason),
 	};
 };

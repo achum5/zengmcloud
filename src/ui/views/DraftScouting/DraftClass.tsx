@@ -15,7 +15,6 @@ import { collegeStandingsUrlParts, draftPct } from "../../../common/college.ts";
 import { wrappedHeight } from "../../components/Height.tsx";
 import { wrappedWeight } from "../../components/Weight.tsx";
 import { CountryFlag } from "../../components/CountryFlag.tsx";
-import { Stars } from "../../components/CollegeNil.tsx";
 import type { Col, SuperCol } from "../../../common/types.ts";
 
 type Prospect = View<"draftScouting">["players"][number];
@@ -185,7 +184,11 @@ const DraftClass = ({
 				cols={table.cols}
 				defaultSort={[0, "asc"]}
 				defaultStickyCols={2}
-				name={`DraftScoutingYear:${collegeLevel ? "college" : "pro"}`}
+				// (The college table's columns changed 2026-12-09, Stars gone:
+				// a new name drops saved column orders and sorts.)
+				name={
+					collegeLevel ? "DraftScoutingClass:college" : "DraftScoutingYear:pro"
+				}
 				pagination
 				rows={table.rows}
 				superCols={table.superCols}
@@ -229,12 +232,6 @@ const classTable = ({
 		...(showCollegeName ? ["College"] : []),
 	];
 	const collegeCols = collegeLevel ? ["College", "Conference", "Class"] : [];
-	const starsCol: Col = {
-		title: "Stars",
-		desc: "Recruiting stars out of high school",
-		sortSequence: ["desc", "asc"],
-		sortType: "number",
-	};
 	const draftCols = showDraft ? ["%", "Pick"] : [];
 	const ratingCols = [
 		"Ovr",
@@ -260,14 +257,14 @@ const classTable = ({
 	};
 	const cols = [
 		...getCols(bioCols, overrides),
-		...(collegeLevel ? [...getCols(collegeCols, overrides), starsCol] : []),
+		...getCols(collegeCols, overrides),
 		...getCols([...draftCols, ...ratingCols, ...statCols], overrides),
 	];
 
 	const superCols: SuperCol[] = [
 		{ title: "", colspan: bioCols.length },
 		...(collegeLevel
-			? [{ title: "College", colspan: collegeCols.length + 1 }]
+			? [{ title: "College", colspan: collegeCols.length }]
 			: []),
 		...(showDraft ? [{ title: "Draft", colspan: draftCols.length }] : []),
 		{ title: "Ratings", colspan: ratingCols.length },
@@ -376,13 +373,6 @@ const classTable = ({
 								: null,
 							p.classLabel
 								? { value: p.classLabel, sortValue: p.classYear ?? 0 }
-								: null,
-							p.stars
-								? {
-										value: <Stars stars={p.stars} />,
-										sortValue: p.stars,
-										searchValue: p.stars,
-									}
 								: null,
 						]
 					: []),
