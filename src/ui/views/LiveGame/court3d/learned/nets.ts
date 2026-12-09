@@ -134,6 +134,10 @@ export type Settings = {
 	// (How hard the man with it going in at the rim is kept to beating his
 	// man as NBA ones did - beat.ts; BEAT_W if unsaid, 0 off.)
 	beatW?: number;
+	// (How hard the shooter of a two off the rim, with the ball, is kept to
+	// having done his going in as NBA ones had - pullUp.ts; PULL_W if
+	// unsaid, 0 off.)
+	pullW?: number;
 	// (How hard the rim shooter's catch is kept as far out as NBA ones took
 	// theirs - rimCatch.ts; RIM_CATCH_W if unsaid, 0 off.)
 	rimCatchW?: number;

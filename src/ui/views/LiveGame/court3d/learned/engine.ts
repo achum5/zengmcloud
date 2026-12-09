@@ -21,6 +21,7 @@ import {
 	normalCdf,
 } from "./closeouts.ts";
 import { BEAT_TAB, BEAT_W, CUT_TAB, beatAt, beatRank } from "./beat.ts";
+import { PULL_TAB, PULL_W, pullClass } from "./pullUp.ts";
 import { holdLogs } from "./rimHold.ts";
 import { jumpHoldLogs } from "./jumpHold.ts";
 import { RIM_CATCH_W, rimCatchRank } from "./rimCatch.ts";
@@ -1003,6 +1004,18 @@ export const playLearned = (
 	let beatR = -1;
 	let cutR = -1;
 	const beatW = cfg.beatW ?? BEAT_W;
+	// HIS PULL-UP (pullUp.ts): the man with it who is to shoot a two off the
+	// rim - not at it, not a three - no farther out from the rim than where
+	// he shoots, each tenth of the last 1.5 s, than his place among NBA
+	// shooters of it allows: so he has done his going in, and stops, steps
+	// aside or back into it, as they did - not running on in at the man in
+	// front of him to go up over him.
+	const pullW = cfg.pullW ?? PULL_W;
+	const pullTab =
+		!rimShot && kind !== KINDS.indexOf("three")
+			? PULL_TAB[pullClass(Math.hypot(spot[0] - RIM_X, spot[1] - RIM_Y))]!
+			: undefined;
+	let pullR = -1;
 	const inWay = (px: number, py: number, mx: number, my: number): number => {
 		const ux = RIM_X - px;
 		const uy = RIM_Y - py;
@@ -1939,6 +1952,23 @@ export const playLearned = (
 			}
 		}
 		const beatRk = cutting ? cutR : beatR;
+		// (How much farther from the rim (x, y) is than his spot.)
+		const outOf = (x: number, y: number): number =>
+			Math.hypot(x - RIM_X, y - RIM_Y) -
+			Math.hypot(spot[0] - RIM_X, spot[1] - RIM_Y);
+		const pullOn =
+			pullTab !== undefined &&
+			pullW > 0 &&
+			holder === shooter &&
+			rel - t >= 1 &&
+			rel - t <= pullTab.length;
+		if (pullOn && pullR < 0) {
+			pullR = beatRank(
+				rel - t,
+				outOf(gen[(t * 10 + shooter) * 2]!, gen[(t * 10 + shooter) * 2 + 1]!),
+				pullTab,
+			);
+		}
 		// Who decides now: the offense every 0.4 s, the defense every 0.2 s,
 		// each on his own beat (all ten at the start, none left standing).
 		const due: number[] = [];
@@ -2620,6 +2650,23 @@ export const playLearned = (
 					}
 					if (over > 0) {
 						l[k] = l[k]! - (beatW * over * over) / (2 * cfg.gsig * cfg.gsig);
+					}
+				}
+				if (pullOn && i === shooter) {
+					// (Each tenth of the move, no farther out than his place
+					// among them allows then.)
+					let over = 0;
+					for (let d = 1; d <= Math.min(AHEAD, rel - t); d++) {
+						const bx = C4[k * 8 + 2 * (d - 1)]!;
+						const by = C4[k * 8 + 2 * (d - 1) + 1]!;
+						over = Math.max(
+							over,
+							outOf(x0 + bx * c - by * s, y0 + bx * s + by * c) -
+								beatAt((rel - t - d) / 10, pullR, pullTab),
+						);
+					}
+					if (over > 0) {
+						l[k] = l[k]! - (pullW * over * over) / (2 * cfg.gsig * cfg.gsig);
 					}
 				}
 				if (keep[k]! > 0) {

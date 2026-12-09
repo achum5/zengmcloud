@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1328,
+		date: "2026-12-09",
+		text: "In 3D games a player taking a mid-range jumper or a floater no longer runs straight into the man guarding him and shoots over him. Like NBA shooters, he gets where he's going a beat early, then stops, steps aside or steps back into the shot, so he has room when he goes up.",
+	},
+	{
 		n: 1327,
 		date: "2026-12-09",
 		text: "In 3D games the ball now spins the way the physics says it does. Off the rim it keeps the spin the iron gave it instead of snapping to a fresh backspin, carries it through the air, skids into a roll when it hits the floor, and turns smoothly into the rebounder's hands.",
