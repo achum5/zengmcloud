@@ -6,6 +6,9 @@ import {
 	playAt,
 	playShot,
 	SAMPLE_MS,
+	spinAlong,
+	spinOffFloor,
+	turnsOf,
 	type ShotKind,
 } from "./physics.ts";
 
@@ -212,5 +215,94 @@ describe("3D ball at the rim", () => {
 				}
 			}
 		}
+	});
+
+	// Its spin is the physics' own, one for every point of its path: sat on
+	// the iron, barely moving, it is barely turning - rolling, not spinning
+	// in place as it was (a flat 2 turns a second drawn on it the whole way).
+	test("barely moving on the iron, barely turning", () => {
+		let slow = 0;
+		for (const [k, { from, flight }] of spots.entries()) {
+			for (let n = 0; n < 40; n++) {
+				const f = findShot(
+					0,
+					from,
+					flight,
+					{ made: n % 4 === 0 },
+					seeded(3000 + k * 101 + n),
+				);
+				if (!f) {
+					continue;
+				}
+				const { pts, ws } = f.play;
+				assert.strictEqual(ws.length, pts.length);
+				const turns = turnsOf(ws);
+				assert.strictEqual(turns.length, (pts.length / 3) * 4);
+				for (let i = 0; i < turns.length; i += 4) {
+					const m = Math.hypot(
+						turns[i]!,
+						turns[i + 1]!,
+						turns[i + 2]!,
+						turns[i + 3]!,
+					);
+					assert.closeTo(m, 1, 1e-6);
+				}
+				for (let i = 3; i < pts.length - 3; i += 3) {
+					const rho = Math.hypot(pts[i]! - rimX(0), pts[i + 1]! - 25);
+					if (Math.hypot(rho - RIM_R, pts[i + 2]! - RIM_Z) > 0.42) {
+						continue;
+					}
+					const speed =
+						Math.hypot(
+							pts[i + 3]! - pts[i - 3]!,
+							pts[i + 4]! - pts[i - 2]!,
+							pts[i + 5]! - pts[i - 1]!,
+						) /
+						((2 * SAMPLE_MS) / 1000);
+					if (speed < 1.5) {
+						slow += 1;
+						// Rolling at that speed is under 4 radians a second.
+						assert.isBelow(Math.hypot(ws[i]!, ws[i + 1]!, ws[i + 2]!), 6);
+					}
+				}
+			}
+		}
+		assert.isAbove(slow, 0);
+	});
+
+	test("on the floor, backspin is turned toward rolling the way it goes", () => {
+		// Coming down moving forward (+x) with backspin (about -y).
+		const w = spinOffFloor({ x: 10, y: 0, z: -12 }, { x: 0, y: -12, z: 0 });
+		// Rolling forward is about +y: the floor has taken the backspin off.
+		assert.isAbove(w.y, -12);
+		assert.closeTo(w.x, 0, 1e-9);
+		// Already rolling the way it goes, nothing changes.
+		const rolling = spinOffFloor(
+			{ x: 3.9, y: 0, z: -5 },
+			{ x: 0, y: 3.9 / 0.39, z: 0 },
+		);
+		assert.closeTo(rolling.y, 10, 1e-6);
+	});
+
+	test("loose on the floor, it skids into a roll - and in the air, nothing turns its spin", () => {
+		// Sliding along the floor at 6 ft/s with no spin, for a second.
+		const pts: number[] = [];
+		for (let k = 0; k <= 100; k++) {
+			pts.push((6 * k * SAMPLE_MS) / 1000, 25, 0.39);
+		}
+		const ws = spinAlong(pts, { x: 0, y: 0, z: 0 });
+		assert.strictEqual(ws.length, pts.length);
+		// Rolling by the end: 6 / 0.39 radians a second about +y.
+		assert.closeTo(ws.at(-2)!, 6 / 0.39, 0.01);
+		// Not all at once: the floor's grip takes a moment.
+		assert.isBelow(ws[3 * 3 + 1]!, 6 / 0.39 / 2);
+		// Up in the air the whole way: spinning on as it was.
+		const air: number[] = [];
+		for (let k = 0; k <= 50; k++) {
+			const s = (k * SAMPLE_MS) / 1000;
+			air.push(6 * s, 25, 9 + 10 * s - 16.1 * s * s);
+		}
+		const w = spinAlong(air, { x: 1, y: -12, z: 0.5 });
+		assert.deepEqual(w.slice(-3), [1, -12, 0.5]);
 	});
 });

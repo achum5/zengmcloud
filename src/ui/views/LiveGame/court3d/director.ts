@@ -149,6 +149,7 @@ import {
 	playAt,
 	playShot,
 	SAMPLE_MS,
+	turnsOf,
 	type FoundShot,
 	type MissStyle,
 	type ShotKind,
@@ -608,21 +609,24 @@ export type BallSeg = (
 	| { kind: "rest"; t0: number; at: Pt3 }
 	// Off the rim and the glass, down through the net (see physics.ts):
 	// where it is every SAMPLE_MS from t0 (x, y, z, x, y, z, ...), how fast
-	// it is going at the start, and how it turns - from `roll0`, `spin`
-	// radians a second, about the level axis square to `way` (see ballTurn
-	// in gameBall.ts).
+	// it is going at the start, and how it turns - from `roll0`, then as
+	// `turns` has it (else `spin` radians a second, on and on), about the
+	// level axis square to `way` (see ballTurn in gameBall.ts).
 	| {
 			kind: "path";
 			t0: number;
 			t1: number;
 			pts: number[];
-			// How far it has turned from `roll0` at each of `pts` (see
-			// physics.ts ShotPlay): else `spin` on and on.
-			rolls?: number[];
 			v0: Pt3;
 			roll0: number;
 			spin: number;
 			way?: number;
+			// How it has turned since t0, as it spins off the iron and the
+			// glass (see physics.ts turnsOf): one turn for each of pts -
+			// turned on from roll0, with no `spin` of its own. And how it
+			// spins at t1 (radians a second).
+			turns?: number[];
+			w1?: Pt3;
 	  }
 ) & {
 	// Which way its printed side faces as the piece begins (radians), worked
@@ -7149,6 +7153,7 @@ class Director {
 					...path,
 					t1: t0,
 					pts: pts.slice(0, (k + 1) * 3),
+					...(path.turns ? { turns: path.turns.slice(0, (k + 1) * 4) } : {}),
 				};
 			}
 			this.ball.length = n - 2;
@@ -17660,11 +17665,12 @@ class Director {
 			t0,
 			t1: t0 + (found.play.pts.length / 3 - 1) * SAMPLE_MS,
 			pts: found.play.pts,
-			rolls: found.play.rolls,
 			v0: found.v,
 			roll0: (spin * found.handoff) / 1000,
 			spin,
 			way: Math.atan2(found.p.y - from.y, found.p.x - from.x),
+			turns: turnsOf(found.play.ws),
+			w1: found.play.end.w,
 		});
 		this.holder = undefined;
 		this.ballAt = { ...found.play.end.p };
@@ -22405,7 +22411,8 @@ class Director {
 					t0,
 					t1: t0 + (slam.pts.length / 3 - 1) * SAMPLE_MS,
 					pts: slam.pts,
-					rolls: slam.rolls,
+					turns: turnsOf(slam.ws),
+					w1: slam.end.w,
 					v0: slamV,
 					roll0: 0,
 					spin: 0,

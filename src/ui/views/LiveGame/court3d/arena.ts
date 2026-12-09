@@ -38,6 +38,7 @@ import {
 	seatUnits,
 	wavingAt,
 } from "./crowdLag.ts";
+import type { Quat } from "./physics.ts";
 import {
 	clapShare,
 	type HouseNight,
@@ -4528,6 +4529,7 @@ export type BallTaker = {
 		way: number,
 		face: number | undefined,
 		squash: number,
+		turn?: Quat,
 	) => void;
 };
 // The ball (see gameBall.ts): painted a pixel at a time, its print and its
@@ -4550,10 +4552,12 @@ export const drawBall = (
 	// Squashed against the floor as it hits it (0 to 1): wider, and
 	// flatter on its bottom.
 	squash = 0,
+	// Spun off the rim (see BallState turn).
+	turn?: Quat,
 ) => {
 	const taker = (ctx as Partial<BallTaker>).ball;
 	if (taker) {
-		taker.call(ctx, cam, ball, spin, mirrored, way, face, squash);
+		taker.call(ctx, cam, ball, spin, mirrored, way, face, squash, turn);
 		return;
 	}
 	const c = project(cam, ball);
@@ -4574,7 +4578,7 @@ export const drawBall = (
 		ctx.scale(1 + BALL_SQUASH_WIDE * squash, 1 - BALL_SQUASH_FLAT * squash);
 		ctx.translate(-c.x, -(c.y + r));
 		try {
-			drawBall(ctx, cam, ball, spin, mirrored, way, face);
+			drawBall(ctx, cam, ball, spin, mirrored, way, face, 0, turn);
 		} finally {
 			ctx.restore();
 		}
@@ -4588,9 +4592,9 @@ export const drawBall = (
 	ctx.lineWidth = Math.max(1, 0.03 * c.k) * 2;
 	ctx.stroke();
 	const frame = viewFrame(cam);
-	const turn = ballTurn(frame, spin, way, face);
+	const turned = ballTurn(frame, spin, way, face, turn);
 	const mirror = mirrored ? floorMirror(frame) : undefined;
-	if (paintBall(ctx, c.x, c.y, r, turn, mirror)) {
+	if (paintBall(ctx, c.x, c.y, r, turned, mirror)) {
 		return;
 	}
 	const g = ctx.createRadialGradient(
@@ -4611,7 +4615,7 @@ export const drawBall = (
 		ctx.lineWidth = Math.max(0.55, r * 0.07);
 		ctx.lineCap = "round";
 		ctx.lineJoin = "round";
-		const [X, Y, Z] = turn;
+		const [X, Y, Z] = turned;
 		for (const line of CHANNEL_LINES) {
 			let drawing = false;
 			ctx.beginPath();

@@ -21,7 +21,20 @@ import {
 	runShape,
 	type RunShape,
 } from "./motion.ts";
-import { playAt, rollAt } from "./physics.ts";
+import {
+	playAt,
+	qBack,
+	qMul,
+	qPart,
+	qRolled,
+	qSpun,
+	type Quat,
+	SAMPLE_MS,
+	spinAlong,
+	spinOffFloor,
+	turnAt,
+	turnsOf,
+} from "./physics.ts";
 import { floorRollAt } from "./floorRoll.ts";
 import {
 	LEG_SHARE,
@@ -12277,6 +12290,9 @@ export type BallState = {
 	// The way its printed side faces across the floor, before any roll (a
 	// yaw; see facesTo). For the picture only.
 	face?: number;
+	// Loose off the rim: how it has turned, spinning as it really does off
+	// the iron, the glass and the floor (see spunBall) - in place of roll.
+	turn?: Quat;
 };
 
 // Turns a second of backspin on a ball thrown or shot.
@@ -12623,7 +12639,190 @@ export const evalBall = (
 	}
 	const i = ballIndexAt(tl, t);
 	const ball = ballOn(tl, i, t, bodyFor, 0);
-	return LOOSE.has(tl.ball[i]!.kind) ? knockAt(tl, i, t, bodyFor, ball) : ball;
+	return spunBall(
+		tl,
+		i,
+		t,
+		bodyFor,
+		LOOSE.has(tl.ball[i]!.kind) ? knockAt(tl, i, t, bodyFor, ball) : ball,
+	);
+};
+
+// SPUN OFF THE RIM. Played at the rim (see physics.ts), the ball turns as
+// it really spins - its backspin traded at the iron and the glass for a
+// roll, a kick, a dead stop - and it goes on spinning so, off the rim
+// through the air, and as the floor takes it: never a fresh backspin from
+// nowhere as it leaves the iron. Into a man's hands, it is turned the last
+// little way round to how he holds it. For the picture only.
+type Spun = { q: Quat; w: Pt3 };
+const spunMemo = new WeakMap<BallSeg, Spun | null>();
+// (Into his hands over the last this long, ms.)
+const SPUN_INTO_HANDS = 300;
+const NO_SPIN: Pt3 = { x: 0, y: 0, z: 0 };
+const isLooseAfter = (seg: BallSeg): boolean =>
+	(seg.kind === "fly" && !("pid" in seg.from)) ||
+	seg.kind === "bounce" ||
+	seg.kind === "rest";
+// How it has turned as piece i begins, and how it spins through it - if it
+// came off a play at the rim.
+const spunFrom = (
+	tl: CourtTimeline,
+	i: number,
+	bodyFor: (pid: number) => Body,
+	depth = 0,
+): Spun | null => {
+	const seg = tl.ball[i];
+	if (!seg) {
+		return null;
+	}
+	const had = spunMemo.get(seg);
+	if (had !== undefined) {
+		return had;
+	}
+	let out: Spun | null = null;
+	if (seg.kind === "path") {
+		out = seg.turns
+			? { q: qRolled(seg.roll0, seg.way ?? 0), w: seg.w1 ?? NO_SPIN }
+			: null;
+	} else if (isLooseAfter(seg) && i > 0 && depth < 8) {
+		const prev = tl.ball[i - 1]!;
+		const was =
+			prev.kind === "rest" ||
+			(prev.kind !== "hold" && Math.abs(prev.t1 - seg.t0) < 1)
+				? spunFrom(tl, i - 1, bodyFor, depth + 1)
+				: null;
+		if (was) {
+			const q = spunTurn(tl, i - 1, seg.t0, bodyFor, was);
+			let w = NO_SPIN;
+			if (prev.kind === "bounce") {
+				w = rolledOn(tl, i - 1, bodyFor, was).w1;
+			} else if (prev.kind === "path") {
+				w = prev.w1 ?? NO_SPIN;
+			} else if (
+				prev.kind === "fly" &&
+				!("pid" in prev.from) &&
+				!("pid" in prev.to)
+			) {
+				// Off the floor - its grip turning the spin - or off a man's
+				// fingertips, spinning on as it was.
+				const a = prev.from;
+				const b = prev.to;
+				const T = Math.max(1e-3, (prev.t1 - prev.t0) / 1000);
+				w =
+					b.z < 1.2
+						? spinOffFloor(
+								{
+									x: (b.x - a.x) / T,
+									y: (b.y - a.y) / T,
+									z: (b.z - a.z) / T - 0.5 * GRAVITY * T,
+								},
+								was.w,
+							)
+						: was.w;
+			}
+			out = { q, w };
+		}
+	}
+	spunMemo.set(seg, out);
+	return out;
+};
+// How it has turned at t, in piece i (begun as `from` has it).
+const spunTurn = (
+	tl: CourtTimeline,
+	i: number,
+	t: number,
+	bodyFor: (pid: number) => Body,
+	from: Spun,
+): Quat => {
+	const seg = tl.ball[i]!;
+	if (seg.kind === "path") {
+		return seg.turns
+			? qMul(turnAt(seg.turns, Math.min(t, seg.t1) - seg.t0), from.q)
+			: from.q;
+	}
+	if (seg.kind === "fly") {
+		const s = (Math.min(t, seg.t1) - seg.t0) / 1000;
+		return qMul(qSpun(from.w, s), from.q);
+	}
+	if (seg.kind === "bounce") {
+		const r = rolledOn(tl, i, bodyFor, from);
+		return qMul(turnAt(r.turns, Math.min(t, seg.t1) - seg.t0), from.q);
+	}
+	return from.q;
+};
+// Bouncing and rolling on the floor (piece i, begun as `from` has it): how
+// it turns as it goes, and how it spins at the end (see spinAlong).
+const rolledMemo = new WeakMap<BallSeg, { turns: number[]; w1: Pt3 }>();
+const rolledOn = (
+	tl: CourtTimeline,
+	i: number,
+	bodyFor: (pid: number) => Body,
+	from: Spun,
+): { turns: number[]; w1: Pt3 } => {
+	const seg = tl.ball[i]!;
+	const had = rolledMemo.get(seg);
+	if (had) {
+		return had;
+	}
+	const t1 = "t1" in seg ? seg.t1 : seg.t0;
+	const pts: number[] = [];
+	for (let t = seg.t0; ; t += SAMPLE_MS) {
+		const b = ballOn(tl, i, Math.min(t, t1), bodyFor, 2);
+		pts.push(b.x, b.y, b.z);
+		if (t >= t1) {
+			break;
+		}
+	}
+	const ws = spinAlong(pts, from.w);
+	const out = {
+		turns: turnsOf(ws),
+		w1: { x: ws.at(-3)!, y: ws.at(-2)!, z: ws.at(-1)! },
+	};
+	rolledMemo.set(seg, out);
+	return out;
+};
+const spunBall = (
+	tl: CourtTimeline,
+	i: number,
+	t: number,
+	bodyFor: (pid: number) => Body,
+	ball: BallState,
+): BallState => {
+	const seg = tl.ball[i]!;
+	if (
+		ball.holder !== undefined ||
+		!(seg.kind === "path" || isLooseAfter(seg))
+	) {
+		return ball;
+	}
+	const from = spunFrom(tl, i, bodyFor);
+	if (!from) {
+		return ball;
+	}
+	let turn = spunTurn(tl, i, t, bodyFor, from);
+	// (Into his hands soon - off the rim, or the floor, or a man's
+	// fingertips: turned on round to how he holds it as it gets there.)
+	for (let j = i; j < Math.min(tl.ball.length, i + 3); j++) {
+		const s = tl.ball[j]!;
+		if (j > i && !isLooseAfter(s)) {
+			break;
+		}
+		if (s.kind === "fly" && "pid" in s.to) {
+			const tb = s.t1 - SPUN_INTO_HANDS;
+			if (t > tb) {
+				// Spinning on as it would till his hands are on it, and turned
+				// besides, at a steady swell and ease, by the least turn that
+				// has it as he holds it then.
+				const fromJ = j === i ? from : spunFrom(tl, j, bodyFor);
+				if (fromJ) {
+					const back = qBack(spunTurn(tl, j, s.t1, bodyFor, fromJ));
+					turn = qMul(qPart(back, smooth01((t - tb) / SPUN_INTO_HANDS)), turn);
+				}
+			}
+			break;
+		}
+	}
+	return { ...ball, roll: 0, turn };
 };
 
 // The way the ball faces (see facesTo), for the picture.
@@ -13548,9 +13747,7 @@ const ballOn = (
 		const ms = Math.min(t, seg.t1) - seg.t0;
 		return {
 			...playAt(seg.pts, ms),
-			roll:
-				seg.roll0 +
-				(seg.rolls ? rollAt(seg.rolls, ms) : (seg.spin * ms) / 1000),
+			roll: seg.roll0 + (seg.turns ? 0 : (seg.spin * ms) / 1000),
 			...(seg.way !== undefined ? { rollWay: seg.way } : {}),
 		};
 	}

@@ -9,6 +9,9 @@ import {
 	withBody,
 } from "./evaluate.ts";
 import { ballTurn, channelDistance, facingCamera, HELD } from "./gameBall.ts";
+import { makeCamera } from "./camera.ts";
+import { viewFrame } from "./gameBall.ts";
+import { qRolled } from "./physics.ts";
 import { bodyOf, skeleton } from "./poses.ts";
 import { compile } from "./testGame.ts";
 
@@ -80,6 +83,17 @@ describe("the game ball", () => {
 				const seg = tl.ball[i]!;
 				if (seg.kind === "fly" && "pid" in seg.to && seg.t1 - seg.t0 > 100) {
 					const b = evalBall(tl, seg.t1 - 0.01, bodyFor);
+					// (Spun off the rim: turned on round to how he holds it - see
+					// evaluate.ts spunBall.)
+					if (b.turn) {
+						assert.closeTo(
+							Math.abs(b.turn[0]),
+							1,
+							1e-6,
+							`${seed} board at ${seg.t0}`,
+						);
+						continue;
+					}
 					const turns = (b.roll ?? 0) / (Math.PI * 2);
 					assert.closeTo(
 						turns,
@@ -225,4 +239,29 @@ describe("the game ball", () => {
 		assert.isAbove(flights, 300);
 		assert.isAtMost(through.length, 2, through.join("; "));
 	}, 300_000);
+
+	// Spun off the rim (see evaluate.ts spunBall), the turn is about axes on
+	// the floor: rolled on so, it is drawn just as the plain roll draws it
+	// - so it never jumps round as it comes off his fingers onto the rim.
+	test("a turn on the floor's axes draws as the same roll", () => {
+		for (const shot of [
+			{ x: 20, y: 25, width: 60 },
+			{ x: 80, y: 10, width: 30 },
+		]) {
+			const frame = viewFrame(makeCamera(shot, 800, 450));
+			for (const [roll, way, face] of [
+				[0.7, 0.3, 1.1],
+				[-2.4, -2.0, undefined],
+				[5.1, 3.0, -0.4],
+			] as const) {
+				const a = ballTurn(frame, roll, way, face);
+				const b = ballTurn(frame, 0, way, face, qRolled(roll, way));
+				for (let c = 0; c < 3; c++) {
+					for (let k = 0; k < 3; k++) {
+						assert.closeTo(a[c]![k]!, b[c]![k]!, 1e-9);
+					}
+				}
+			}
+		}
+	});
 });

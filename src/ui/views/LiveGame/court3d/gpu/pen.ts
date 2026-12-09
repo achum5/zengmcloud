@@ -22,6 +22,7 @@ import {
 	viewFrame,
 } from "../gameBall.ts";
 import type { Pt3 } from "../geometry.ts";
+import type { Quat } from "../physics.ts";
 import type { PlaneTaker, TexturedPlane } from "../planes.ts";
 import type { FrameItem } from "../scene.ts";
 import { BALL_GLSL } from "../sculptGl.ts";
@@ -714,6 +715,7 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 		way: number,
 		face: number | undefined,
 		squash: number,
+		turn?: Quat,
 	) {
 		const c = project(cam, ball);
 		const r = Math.max(1.6, BALL_R * c.k);
@@ -726,7 +728,7 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 			return;
 		}
 		const frame = viewFrame(cam);
-		const turn = ballTurn(frame, spin, way, face);
+		const turned = ballTurn(frame, spin, way, face, turn);
 		const mirror = mirrored
 			? floorMirror(frame)
 			: [
@@ -748,7 +750,7 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 			ink,
 			alpha: this.state.globalAlpha,
 			squash: [1 + BALL_SQUASH_WIDE * sq, 1 - BALL_SQUASH_FLAT * sq],
-			turn,
+			turn: turned,
 			mirror,
 			up: [R[2] / ul, U[2] / ul, T[2] / ul],
 			print: s.level,

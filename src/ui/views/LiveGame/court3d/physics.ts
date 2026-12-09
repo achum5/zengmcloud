@@ -104,10 +104,10 @@ const gapOf = (side: Side, q: Pt3): number => {
 export type ShotPlay = {
 	// Where it is every SAMPLE_MS from the start: x, y, z, x, y, z, ...
 	pts: number[];
-	// How far it has turned (radians, topspin positive) about the level axis
-	// square to the way it came in, at each of `pts`: its spin as the iron
-	// and the glass leave it.
-	rolls: number[];
+	// How it spins at each of `pts` (radians a second, about the axis it
+	// points along, the right-hand way: x, y, z, ...) - as the iron and the
+	// glass leave it. (For the picture: see turnsOf.)
+	ws: number[];
 	// How long it stayed on the iron, rolling along it (ms).
 	onIron: number;
 	// The longest it stayed round the rim, over it or in among the iron
@@ -121,9 +121,9 @@ export type ShotPlay = {
 	touches: Touch[];
 	// Up into the net from under the hoop: never a way a shot is played.
 	underNet: boolean;
-	// Where it is, and how fast it is going, at the end: off the rim for
-	// good, or - in - as it gets to the floor.
-	end: { t: number; p: Pt3; v: Pt3 };
+	// Where it is, how fast it is going and how it spins at the end: off
+	// the rim for good, or - in - as it gets to the floor.
+	end: { t: number; p: Pt3; v: Pt3; w: Pt3 };
 };
 
 // The ball from p0, going v0 (feet, feet a second), until it is decided -
@@ -150,16 +150,14 @@ export const playShot = (
 	let vy = v0.y;
 	let vz = v0.z;
 	// How it spins (radians a second, about x, y and z): about the level
-	// axis square to the way it comes in, (ax, ay, 0) - and how far it has
-	// turned about that axis since (what is drawn: see `rolls`).
+	// axis square to the way it comes in, (ax, ay, 0), to begin with.
 	const hv = Math.sqrt(v0.x * v0.x + v0.y * v0.y);
 	const ax = hv > 1e-9 ? -v0.y / hv : 0;
 	const ay = hv > 1e-9 ? v0.x / hv : 1;
 	let wx = ax * spin0;
 	let wy = ay * spin0;
 	let wz = 0;
-	let roll = 0;
-	const rolls: number[] = [0];
+	const ws: number[] = [wx, wy, wz];
 	// The ball against something at its skin, pushed off it along n (into
 	// it at vn): bounced, unless it is slow into it, and dragged along it
 	// by the grip there, its spin turned over by the drag.
@@ -355,7 +353,6 @@ export const playShot = (
 		}
 		// Written down on the beat - and done once it is off the rim for good,
 		// or in and on the floor.
-		roll += (wx * ax + wy * ay) * STEP;
 		// (Round the rim: over it, or in among the iron.)
 		near =
 			rho < AROUND && z > RIM_Z - 0.25 && z < RIM_Z + 1
@@ -364,7 +361,7 @@ export const playShot = (
 		lingers = Math.max(lingers, near);
 		if (k % every === 0) {
 			pts.push(x, y, z);
-			rolls.push(roll);
+			ws.push(wx, wy, wz);
 			if ((decided !== undefined && !made) || landed) {
 				break;
 			}
@@ -373,7 +370,7 @@ export const playShot = (
 	const t = Math.min(k, steps) * STEP * 1000;
 	return {
 		pts,
-		rolls,
+		ws,
 		onIron,
 		lingers,
 		made,
@@ -384,6 +381,7 @@ export const playShot = (
 			t,
 			p: { x, y, z },
 			v: landed ?? { x: vx, y: vy, z: vz },
+			w: { x: wx, y: wy, z: wz },
 		},
 	};
 };
@@ -402,16 +400,6 @@ export const playAt = (pts: number[], ms: number): Pt3 => {
 		y: pts[i * 3 + 1]! + (pts[i * 3 + 4]! - pts[i * 3 + 1]!) * u,
 		z: pts[i * 3 + 2]! + (pts[i * 3 + 5]! - pts[i * 3 + 2]!) * u,
 	};
-};
-
-// How far it has turned `ms` into a play (see ShotPlay rolls).
-export const rollAt = (rolls: number[], ms: number): number => {
-	const f = Math.max(0, Math.min(rolls.length - 1, ms / SAMPLE_MS));
-	const i = Math.min(rolls.length - 2, Math.floor(f));
-	if (i < 0) {
-		return rolls[0] ?? 0;
-	}
-	return rolls[i]! + (rolls[i + 1]! - rolls[i]!) * (f - i);
 };
 
 // How a shot came out, the way the play-by-play might put it.
@@ -762,3 +750,207 @@ export function* shotTries(
 		yield f;
 	}
 }
+
+// How far the ball has turned, from the start of a play, at each of its
+// points (see ShotPlay ws): a turn as a unit quaternion (w, x, y, z, ...)
+// about axes fixed on the floor - for the picture only.
+export const turnsOf = (ws: number[]): number[] => {
+	const out: number[] = [1, 0, 0, 0];
+	let qw = 1;
+	let qx = 0;
+	let qy = 0;
+	let qz = 0;
+	const SUB = 5;
+	const h = SAMPLE_MS / 1000 / SUB;
+	for (let k = 3; k < ws.length; k += 3) {
+		const ax = ws[k]!;
+		const ay = ws[k + 1]!;
+		const az = ws[k + 2]!;
+		for (let s = 0; s < SUB; s++) {
+			// dq = 1/2 (0, w) q.
+			const dw = -0.5 * (ax * qx + ay * qy + az * qz);
+			const dx = 0.5 * (ax * qw + ay * qz - az * qy);
+			const dy = 0.5 * (ay * qw + az * qx - ax * qz);
+			const dz = 0.5 * (az * qw + ax * qy - ay * qx);
+			qw += dw * h;
+			qx += dx * h;
+			qy += dy * h;
+			qz += dz * h;
+			const l = Math.sqrt(qw * qw + qx * qx + qy * qy + qz * qz);
+			qw /= l;
+			qx /= l;
+			qy /= l;
+			qz /= l;
+		}
+		out.push(qw, qx, qy, qz);
+	}
+	return out;
+};
+
+// TURNS, for the picture: unit quaternions (w, x, y, z) of how the ball has
+// turned, about axes fixed on the floor.
+export type Quat = [number, number, number, number];
+export const NO_TURN: Quat = [1, 0, 0, 0];
+// a then b: b turned on by a.
+export const qMul = (a: Quat, b: Quat): Quat => [
+	a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+	a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+	a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+	a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
+];
+// So far about the unit axis (x, y, z), the right-hand way.
+export const qAbout = (
+	x: number,
+	y: number,
+	z: number,
+	angle: number,
+): Quat => {
+	const s = Math.sin(angle / 2);
+	return [Math.cos(angle / 2), x * s, y * s, z * s];
+};
+// Spinning `w` (radians a second) for `s` seconds.
+export const qSpun = (w: Pt3, s: number): Quat => {
+	const m = Math.sqrt(w.x * w.x + w.y * w.y + w.z * w.z);
+	return m < 1e-9 ? NO_TURN : qAbout(w.x / m, w.y / m, w.z / m, m * s);
+};
+// Rolled on `roll` (radians, forward) going `way` across the floor: about
+// the level axis square to it.
+export const qRolled = (roll: number, way: number): Quat =>
+	qAbout(-Math.sin(way), Math.cos(way), 0, roll);
+// u of the way from a to b, at an even pace, the short way round.
+export const qBlend = (a: Quat, b: Quat, u: number): Quat => {
+	let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+	const s = d < 0 ? -1 : 1;
+	d *= s;
+	let ka = 1 - u;
+	let kb = u;
+	if (d < 0.9995) {
+		const th = Math.acos(d);
+		const sn = Math.sin(th);
+		ka = Math.sin((1 - u) * th) / sn;
+		kb = Math.sin(u * th) / sn;
+	}
+	const q: Quat = [
+		a[0] * ka + s * b[0] * kb,
+		a[1] * ka + s * b[1] * kb,
+		a[2] * ka + s * b[2] * kb,
+		a[3] * ka + s * b[3] * kb,
+	];
+	const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+	return [q[0] / l, q[1] / l, q[2] / l, q[3] / l];
+};
+// The least turn that brings `q` back square (to no turn at all): the
+// other way from it, the short way round.
+export const qBack = (q: Quat): Quat =>
+	q[0] < 0 ? [-q[0], q[1], q[2], q[3]] : [q[0], -q[1], -q[2], -q[3]];
+// u of the turn q (from none at u = 0 to all of it at 1), about its own
+// axis.
+export const qPart = (q: Quat, u: number): Quat => {
+	const half = Math.acos(Math.min(1, Math.max(-1, q[0])));
+	const sn = Math.sin(half);
+	return sn < 1e-9
+		? NO_TURN
+		: qAbout(q[1] / sn, q[2] / sn, q[3] / sn, 2 * half * u);
+};
+// A vector turned so.
+export const qTurn = (
+	q: Quat,
+	x: number,
+	y: number,
+	z: number,
+): [number, number, number] => {
+	const [w, a, b, c] = q;
+	// v + 2 w (u x v) + 2 u x (u x v)
+	const tx = 2 * (b * z - c * y);
+	const ty = 2 * (c * x - a * z);
+	const tz = 2 * (a * y - b * x);
+	return [
+		x + w * tx + (b * tz - c * ty),
+		y + w * ty + (c * tx - a * tz),
+		z + w * tz + (a * ty - b * tx),
+	];
+};
+// The turn at `ms` into a play's turns (see turnsOf).
+export const turnAt = (turns: number[], ms: number): Quat => {
+	const n = turns.length / 4;
+	const f = Math.max(0, Math.min(n - 1, ms / SAMPLE_MS));
+	const i = Math.min(n - 2, Math.floor(f));
+	if (i < 0) {
+		return [turns[0]!, turns[1]!, turns[2]!, turns[3]!];
+	}
+	const k = i * 4;
+	return qBlend(
+		[turns[k]!, turns[k + 1]!, turns[k + 2]!, turns[k + 3]!],
+		[turns[k + 4]!, turns[k + 5]!, turns[k + 6]!, turns[k + 7]!],
+		f - i,
+	);
+};
+// Coming down on the floor going v, spinning w: how it spins as it comes
+// off it - the hardwood's grip dragging at its skin as the iron's does (see
+// playShot's contact), till it rolls or as far as the grip gives.
+const FLOOR_BOUNCE = 0.76;
+const FLOOR_GRIP = 0.5;
+export const spinOffFloor = (v: Pt3, w: Pt3): Pt3 => {
+	if (v.z >= 0) {
+		return w;
+	}
+	const jn = -v.z * (1 + FLOOR_BOUNCE);
+	// (Its skin at the bottom: r = (0, 0, -BALL_R).)
+	const ux = v.x - w.y * BALL_R;
+	const uy = v.y + w.x * BALL_R;
+	const slide = Math.sqrt(ux * ux + uy * uy);
+	if (slide < 1e-9) {
+		return w;
+	}
+	const jt = Math.min(FLOOR_GRIP * jn, (slide * SHELL) / (1 + SHELL)) / slide;
+	const jx = -ux * jt;
+	const jy = -uy * jt;
+	const k = 1 / (SHELL * BALL_R * BALL_R);
+	// (r x j: (BALL_R jy, -BALL_R jx, 0).)
+	return {
+		x: w.x + BALL_R * jy * k,
+		y: w.y - BALL_R * jx * k,
+		z: w.z,
+	};
+};
+// Drawn along a stretch of air and floor (where its middle is every
+// SAMPLE_MS: x, y, z, ...), spinning w0 as it begins: how it spins at each
+// point (ShotPlay ws's way). In the air nothing turns its spin. Down on the
+// floor, the hardwood pushes up on it as hard as it takes to turn its fall
+// round (or, rolling, to hold it up) - and its grip on the ball's skin, up
+// to FLOOR_GRIP of that push, drags the spin round till the skin stops
+// skidding over the floor: a skid into a roll, as a ball does.
+export const spinAlong = (pts: number[], w0: Pt3): number[] => {
+	const ws: number[] = [w0.x, w0.y, w0.z];
+	let wx = w0.x;
+	let wy = w0.y;
+	const wz = w0.z;
+	const dt = SAMPLE_MS / 1000;
+	const n = pts.length / 3;
+	const k = 1 / (SHELL * BALL_R * BALL_R);
+	let vz0 = n > 1 ? (pts[5]! - pts[2]!) / dt : 0;
+	for (let i = 1; i < n; i++) {
+		const a = (i - 1) * 3;
+		const b = i * 3;
+		const vx = (pts[b]! - pts[a]!) / dt;
+		const vy = (pts[b + 1]! - pts[a + 1]!) / dt;
+		const vz = (pts[b + 2]! - pts[a + 2]!) / dt;
+		if (Math.min(pts[a + 2]!, pts[b + 2]!) < BALL_R + 0.03) {
+			const jn = Math.max(0, vz - vz0 + GRAVITY * dt);
+			// (Its skin at the bottom: r = (0, 0, -BALL_R).)
+			const ux = vx - wy * BALL_R;
+			const uy = vy + wx * BALL_R;
+			const slide = Math.sqrt(ux * ux + uy * uy);
+			if (slide > 1e-9 && jn > 0) {
+				// (Where it goes is drawn already: only the spin gives - the
+				// most, a roll.)
+				const jt = Math.min(FLOOR_GRIP * jn, slide * SHELL) / slide;
+				wx += -BALL_R * uy * jt * k;
+				wy -= -BALL_R * ux * jt * k;
+			}
+		}
+		vz0 = vz;
+		ws.push(wx, wy, wz);
+	}
+	return ws;
+};

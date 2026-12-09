@@ -40,6 +40,7 @@ import {
 	type ShotPlay,
 	type ShotWant,
 	shotTries,
+	turnsOf,
 } from "./physics.ts";
 import { releaseAt } from "./poses.ts";
 
@@ -657,11 +658,12 @@ export const boardOnBall = (
 			t0: pick.A,
 			t1: pick.A + (n - 1) * SAMPLE_MS,
 			pts: f.play.pts,
-			rolls: f.play.rolls,
 			v0: f.v,
 			roll0: (spinPerS * f.handoff) / 1000,
 			spin: spinPerS,
 			way: Math.atan2(f.p.y - at.from.y, f.p.x - at.from.x),
+			turns: turnsOf(f.play.ws),
+			w1: f.play.end.w,
 		},
 		...off,
 	);

@@ -3302,6 +3302,8 @@ export const hoopsAndBalls = (
 											false,
 											b.rollWay,
 											b.face,
+											0,
+											b.turn,
 										);
 									}
 								});
@@ -3342,6 +3344,8 @@ export const hoopsAndBalls = (
 							true,
 							b.rollWay,
 							b.face,
+							0,
+							b.turn,
 						);
 						ctx.globalAlpha = 1;
 					}
@@ -3360,7 +3364,17 @@ export const hoopsAndBalls = (
 									  evalBall(f.tl, f.moment.t + 15, f.bodyFor).z > b.z + 0.02
 									? low
 									: 0;
-					drawBall(ctx, cam, b, b.roll ?? 0, false, b.rollWay, b.face, squash);
+					drawBall(
+						ctx,
+						cam,
+						b,
+						b.roll ?? 0,
+						false,
+						b.rollWay,
+						b.face,
+						squash,
+						b.turn,
+					);
 				},
 			});
 		}

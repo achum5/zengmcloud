@@ -23,7 +23,7 @@ import {
 	type Pt3,
 	type Side,
 } from "./geometry.ts";
-import { findShot, SAMPLE_MS, type ShotKind } from "./physics.ts";
+import { findShot, SAMPLE_MS, type ShotKind, turnsOf } from "./physics.ts";
 import { JUMPER, releaseAt, type Body } from "./poses.ts";
 import type { CourtFit, Shot } from "./camera.ts";
 import type { Moment } from "./scene.ts";
@@ -270,11 +270,12 @@ class Part {
 			t0,
 			t1,
 			pts,
-			rolls: found.play.rolls,
 			v0: found.v,
 			roll0: (spin * found.handoff) / 1000,
 			spin,
 			way: Math.atan2(found.p.y - from.y, found.p.x - from.x),
+			turns: turnsOf(found.play.ws),
+			w1: found.play.end.w,
 		});
 		const play = found.play;
 		for (const h of play.touches) {

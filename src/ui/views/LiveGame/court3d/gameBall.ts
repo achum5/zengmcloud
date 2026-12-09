@@ -1,5 +1,6 @@
 import { leatherRgb, type RealBall } from "../../../../common/realBall.ts";
 import type { Camera } from "./camera.ts";
+import { qTurn, type Quat } from "./physics.ts";
 
 // THE GAME BALL.
 //
@@ -648,6 +649,8 @@ export const ballTurn = (
 	spin: number,
 	way = 0,
 	face?: number,
+	// And then turned so, about axes fixed on the floor (see BallState turn).
+	turn?: Quat,
 ): [V3, V3, V3] => {
 	const [R, U, T] = frame;
 	const held =
@@ -666,7 +669,24 @@ export const ballTurn = (
 	];
 	const l = Math.hypot(a[0], a[1], a[2]) || 1;
 	const axis: V3 = [a[0] / l, a[1] / l, a[2] / l];
-	return held.map((c) => turnAbout(c, axis, -spin)) as [V3, V3, V3];
+	const rolled = held.map((c) => turnAbout(c, axis, -spin)) as [V3, V3, V3];
+	if (!turn) {
+		return rolled;
+	}
+	// (Out of the picture's frame onto the floor, turned, and back.)
+	return rolled.map((c) => {
+		const [x, y, z] = qTurn(
+			turn,
+			R[0] * c[0] + U[0] * c[1] + T[0] * c[2],
+			R[1] * c[0] + U[1] * c[1] + T[1] * c[2],
+			R[2] * c[0] + U[2] * c[1] + T[2] * c[2],
+		);
+		return [
+			R[0] * x + R[1] * y + R[2] * z,
+			U[0] * x + U[1] * y + U[2] * z,
+			T[0] * x + T[1] * y + T[2] * z,
+		];
+	}) as [V3, V3, V3];
 };
 
 // The mirror of the picture's frame in the floor: what a point on the ball's

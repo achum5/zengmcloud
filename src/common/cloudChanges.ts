@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1327,
+		date: "2026-12-09",
+		text: "In 3D games the ball now spins the way the physics says it does. Off the rim it keeps the spin the iron gave it instead of snapping to a fresh backspin, carries it through the air, skids into a roll when it hits the floor, and turns smoothly into the rebounder's hands.",
+	},
+	{
 		n: 1326,
 		date: "2026-12-09",
 		text: "In 3D games the warm-up shooting shirts are real cloth now, not painted onto the players' skin. The long-sleeve shirt is worn over the uniform and hangs over the shorts like a real shirt, with its own folds, a crew collar and the team's lettering printed on it, so it moves on top of the body instead of copying every bend of it.",
