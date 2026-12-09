@@ -5,7 +5,7 @@ import { useLocal } from "../../util/local.ts";
 import type { View } from "../../../common/types.ts";
 import { SafeHtml } from "../../components/SafeHtml.tsx";
 import { ActionButton } from "../../components/ActionButton.tsx";
-import { OvrChange } from "./Summary.tsx";
+import { OvrChange, OvrChangeHelp } from "./Summary.tsx";
 
 type Machine = NonNullable<View<"trade">["tradeMachine"]>;
 type Pieces = NonNullable<Machine["theirBlock"]>;
@@ -189,7 +189,8 @@ export const TradeMachine = ({
 									<OvrChange
 										before={deal.ovrTheirs[0]}
 										after={deal.ovrTheirs[1]}
-									/>
+									/>{" "}
+									<OvrChangeHelp />
 								</span>
 							</>
 						) : null}
