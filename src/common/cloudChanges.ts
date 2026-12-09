@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1299,
+		date: "2026-12-08",
+		text: "CPU schools now retire jersey numbers like real college programs: for a national Player of the Year, All-Americans, conference Players of the Year, starters on title teams and long great careers, and for pro Hall of Famers who played there. Big programs set a higher bar and small schools honor their own greats, and it stays rare (about 7 a year across all schools). Retired numbers show on the school's History page and in the news, and nobody at that school wears the number again.",
+	},
+	{
 		n: 1298,
 		date: "2026-12-08",
 		text: "With college on, the high school players who won't make the pros now start a little worse (about 4 overall), so a pro league with college stays about as deep as plain BBGM: after ten seasons it has about as many 60+ players as one without college (it had over a third more). Stars are unchanged, big programs still beat small ones as often, and college game stats were retuned to stay matched to real D1 (points, shooting, threes, free throws, and top scorers' numbers).",

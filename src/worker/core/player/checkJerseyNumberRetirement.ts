@@ -5,6 +5,8 @@ import { idb } from "../../db/index.ts";
 import { g, logEvent, helpers } from "../../util/index.ts";
 import { getThreshold } from "./madeHof.football.ts";
 import { userControlsTeam } from "../../util/userControlsTeam.ts";
+import { isSchoolTid } from "../../../common/college.ts";
+import { checkSchoolJerseyRetirement } from "../collegeLevel/retiredJerseys.ts";
 
 // Higher in basketball, because real player leagues have a lot
 const MAX_RETIRED_JERSEY_NUMBERS_PER_AI_TEAM =
@@ -153,16 +155,23 @@ export const getScore = (p: Player, tid: number) => {
 	return score;
 };
 
-const retireJerseyNumber = async ({
+// (Also a school's, collegeLevel/retiredJerseys.ts: its own cap and news.)
+export const retireJerseyNumber = async ({
 	number,
 	p,
 	score,
 	tid,
+	max = MAX_RETIRED_JERSEY_NUMBERS_PER_AI_TEAM,
+	text,
+	showNotification = false,
 }: {
 	number: string;
 	p: Player;
 	score: number;
 	tid: number;
+	max?: number;
+	text?: string;
+	showNotification?: boolean;
 }) => {
 	const t = await idb.cache.teams.get(tid);
 	if (!t) {
@@ -174,10 +183,7 @@ const retireJerseyNumber = async ({
 	}
 
 	// If too many retired jerseys, delete them until we have a free space
-	while (
-		t.retiredJerseyNumbers.length >
-		MAX_RETIRED_JERSEY_NUMBERS_PER_AI_TEAM - 1
-	) {
+	while (t.retiredJerseyNumbers.length > max - 1) {
 		const sorted: NonNullable<Team["retiredJerseyNumbers"]> = orderBy(
 			t.retiredJerseyNumbers,
 			"score",
@@ -222,11 +228,13 @@ const retireJerseyNumber = async ({
 
 	logEvent({
 		type: "retiredJersey",
-		text: `The ${t.region} ${t.name} retired <a href="${helpers.leagueUrl([
-			"player",
-			p.pid,
-		])}">${p.firstName} ${p.lastName}</a>'s #${number}.`,
-		showNotification: false,
+		text:
+			text ??
+			`The ${t.region} ${t.name} retired <a href="${helpers.leagueUrl([
+				"player",
+				p.pid,
+			])}">${p.firstName} ${p.lastName}</a>'s #${number}.`,
+		showNotification,
 		pids: [p.pid],
 		tids: [t.tid],
 		score: 20,
@@ -238,10 +246,18 @@ const checkJerseyNumberRetirement = async (p: Player) => {
 		return;
 	}
 
+	// His schools' numbers by college rules (collegeLevel/retiredJerseys.ts).
+	if (p.stats.some((ps) => isSchoolTid(ps.tid))) {
+		await checkSchoolJerseyRetirement(p);
+	}
+
 	// Find team he played the most with
 	const scoresByTid = new Map<number, number>();
 
 	for (const ps of p.stats) {
+		if (isSchoolTid(ps.tid)) {
+			continue;
+		}
 		if (!scoresByTid.has(ps.tid)) {
 			scoresByTid.set(ps.tid, getScore(p, ps.tid));
 		}

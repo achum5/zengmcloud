@@ -83,6 +83,7 @@ import {
 import { openStayOrLeave, resolveStayOrLeave } from "./stay.ts";
 import { refreshSchoolBar } from "./topBar.ts";
 import { inductCollegeHof } from "./hallOfFame.ts";
+import { checkSchoolJerseyRetirement } from "./retiredJerseys.ts";
 import { keepSchoolSeasonEnd } from "./schoolSeasonEnd.ts";
 import { advStats } from "../../util/advStats.ts";
 import {
@@ -822,6 +823,8 @@ const stayOrLeaveEnd = async () => {
 	// (hallOfFame.ts), saved below.
 	await inductCollegeHof([...toDraft, ...retire].map(({ p }) => p));
 	for (const { p } of toDraft) {
+		// (Graduates' schools check as they leave: portal.ts leaveCollege.)
+		await checkSchoolJerseyRetirement(p);
 		enterDraft(p, schools.get(p.school!.sid)?.name ?? "");
 		// (Valued as the draft takes him: as of now.)
 		await player.updateValues(p);

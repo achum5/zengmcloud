@@ -336,7 +336,10 @@ const jerseyNumberInfosOf = async (
 			const prev = jerseyNumberInfos.at(-1)!;
 			prev.end = ps.season;
 		} else {
-			const t2 = teams[ps.tid];
+			// (A school's row isn't among the pro teams.)
+			const t2 = isSchoolTid(ps.tid)
+				? await idb.cache.teams.get(ps.tid)
+				: teams[ps.tid];
 			const retiredIndex =
 				t2?.retiredJerseyNumbers?.findIndex(
 					(info) => info.pid === pid && info.number === jerseyNumber,
