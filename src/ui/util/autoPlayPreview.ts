@@ -14,6 +14,9 @@ export type PreviewDay = {
 	allStar?: boolean;
 	// The league pauses before this day. See common/simStopDays.ts.
 	simStop?: boolean;
+	// A date only college plays on: a sim day of its own, before the pro day
+	// `day` (which has its own entry after it).
+	collegeOnly?: boolean;
 };
 
 // How many league days each Play Menu preset advances. "days" isn't here - it
@@ -141,6 +144,9 @@ export const projectFires = (
 			if (day.allStar) {
 				events.push("All-Star Game");
 			}
+		}
+		if (slice.every((day) => day.collegeOnly)) {
+			events.push("College only");
 		}
 		const endsPhase = end >= upcomingDays.length;
 		if (endsPhase && phaseEndNote) {

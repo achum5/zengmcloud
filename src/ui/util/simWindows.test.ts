@@ -1,7 +1,12 @@
 import { assert, describe, test } from "vitest";
 import type { AutoPlayPreviewData, PreviewDay } from "./autoPlayPreview.ts";
 import { newRule, prevFireForRule, type ScheduleRule } from "./scheduleTime.ts";
-import { formatSimWindow, simWindows, simWindowsByDate } from "./simWindows.ts";
+import {
+	dayWindows,
+	formatSimWindow,
+	simWindows,
+	simWindowsByDate,
+} from "./simWindows.ts";
 
 const rule = (patch: Partial<ScheduleRule>): ScheduleRule => ({
 	...newRule(),
@@ -183,17 +188,47 @@ describe("simWindows", () => {
 	test("by night: the trade deadline shares its night with the games", () => {
 		const p = preview([{}, { date: "2026-12-11" }, { date: "2026-12-11" }]);
 		const byDate = simWindowsByDate(
-			simWindows({
+			dayWindows({
 				now: new Date("2026-01-07T13:20:00"),
 				preview: p,
 				rules: [every15],
 			}),
-			p,
 		);
 		assert.deepStrictEqual(byDate.get("2026-12-11"), {
 			start: at("2026-01-07T13:30:00"),
 			end: at("2026-01-07T14:00:00"),
 		});
+	});
+
+	test("a date only college plays on is a sim of its own, before its pro day", () => {
+		const p = preview([
+			{},
+			{ day: 41, date: "2026-12-11", collegeOnly: true, numGames: 0 },
+			{ day: 41, date: "2026-12-12" },
+			{ day: 42, date: "2026-12-13" },
+		]);
+		const windows = dayWindows({
+			now: new Date("2026-01-07T13:20:00"),
+			preview: p,
+			rules: [every15],
+		});
+		const byDate = simWindowsByDate(windows);
+		assert.deepStrictEqual(byDate.get("2026-12-11"), {
+			start: at("2026-01-07T13:30:00"),
+			end: at("2026-01-07T13:45:00"),
+		});
+		assert.deepStrictEqual(byDate.get("2026-12-12"), {
+			start: at("2026-01-07T13:45:00"),
+			end: at("2026-01-07T14:00:00"),
+		});
+		// (Day 41 is the pros' night, the sim after it.)
+		const byDay = simWindows({
+			now: new Date("2026-01-07T13:20:00"),
+			preview: p,
+			rules: [every15],
+		});
+		assert.strictEqual(byDay.get(41)!.end, at("2026-01-07T14:00:00"));
+		assert.strictEqual(byDay.get(42)!.end, at("2026-01-07T14:15:00"));
 	});
 });
 

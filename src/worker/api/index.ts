@@ -478,6 +478,7 @@ import {
 	enableCollegeLevelNow,
 } from "../core/collegeLevel/index.ts";
 import { startCollegeLeague } from "../core/collegeLevel/newLeague.ts";
+import { collegeOnlyDates } from "../core/collegeLevel/proDays.ts";
 import {
 	collegeStarsNeedFix,
 	fixCollegeStars as fixCollegeStarsNow,
@@ -8585,6 +8586,9 @@ const getAutoPlayPreview = async () => {
 			// common/simStopDays.ts. Marked here rather than worked out in the UI so
 			// the scheduler and the worker can never disagree about where a stop is.
 			simStop: boolean;
+			// A date only college plays on, a sim day of its own before the pro
+			// day `day` (collegeLevel/proDays.ts collegeOnlyDates).
+			collegeOnly?: boolean;
 		}
 	>();
 	const stops = parseSimStopDays(g.get("simStopDays"));
@@ -8615,11 +8619,11 @@ const getAutoPlayPreview = async () => {
 			entry.numGames += 1;
 		}
 	}
-	const upcomingDays = [...byDay.values()].sort((a, b) => a.day - b.day);
+	const proDays = [...byDay.values()].sort((a, b) => a.day - b.day);
 	// A date stop, on the NBA calendar: before the first night on or after it.
 	if (stops.dates.length > 0) {
 		let lastNight = await lastNightPlayed();
-		for (const entry of upcomingDays) {
+		for (const entry of proDays) {
 			if (entry.tradeDeadline || entry.date === undefined) {
 				continue;
 			}
@@ -8629,6 +8633,32 @@ const getAutoPlayPreview = async () => {
 			lastNight = entry.date;
 		}
 	}
+	// The dates only college plays on, each a day of its own that One Day
+	// stops on (game/play.ts), in front of the pro day they come before -
+	// so every sim after one lands where the timer really gets to. A stop
+	// on that pro day is checked before them too (stopsAtSimStop).
+	const upcomingDays: typeof proDays = [];
+	const collegeOnly = await collegeOnlyDates();
+	let next = 0;
+	for (const entry of proDays) {
+		while (
+			next < collegeOnly.length &&
+			entry.date !== undefined &&
+			collegeOnly[next]! < entry.date
+		) {
+			upcomingDays.push({
+				day: entry.day,
+				date: collegeOnly[next]!,
+				numGames: 0,
+				tradeDeadline: false,
+				allStar: false,
+				simStop: entry.simStop,
+				collegeOnly: true,
+			});
+			next += 1;
+		}
+		upcomingDays.push(entry);
+	}
 	// The stop in front of the league that every team has readied up for and
 	// left to the timer: the next scheduled sim plays it (tradeDeadlineGate.ts).
 	const first = upcomingDays[0];
@@ -8637,7 +8667,12 @@ const getAutoPlayPreview = async () => {
 		// Nothing heard of the room's ready-ups yet (just connected): ask.
 		await refreshRoomReadyForStop(false);
 		if (pending?.day === first.day && roomLeftStopToSim(pending)) {
-			first.simStop = false;
+			for (const entry of upcomingDays) {
+				if (entry.day !== first.day) {
+					break;
+				}
+				entry.simStop = false;
+			}
 		}
 	}
 

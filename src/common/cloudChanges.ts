@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1333,
+		date: "2026-12-09",
+		text: "While auto play is on, the college Daily Schedule's row of dates now shows when each night will be simmed, like the other calendars: hover a date, or press and hold it on a phone. Dates only college plays on, like Thanksgiving, now count as a sim of their own, so the times shown after them on every calendar line up with when auto play really gets there.",
+	},
+	{
 		n: 1332,
 		date: "2026-12-09",
 		text: "3D games run smoother, most of all condensed games and key plays. Before each jump to the next play, the players there are now worked out a little at a time in the game's spare time between frames, instead of all at once in the frame after the jump. That one frame used to stall the picture every few seconds. Players' movement also takes less work each frame, and nothing about how they look or move has changed.",

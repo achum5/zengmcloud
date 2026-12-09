@@ -8,9 +8,10 @@ import type { ScheduleRule } from "../../util/scheduleTime.ts";
 import { installSimTimeTips } from "../../util/simTimeTip.ts";
 import { useSimTimesStore } from "../../util/simTimes.ts";
 import {
+	dayWindows,
 	formatSimWindow,
-	simWindows,
 	simWindowsByDate,
+	windowsByDay,
 	type SimWindowStops,
 } from "../../util/simWindows.ts";
 import { toWorker } from "../../util/toWorker.ts";
@@ -144,7 +145,7 @@ const SimTimesWatcher = () => {
 			return EMPTY;
 		}
 		const now = new Date();
-		const windows = simWindows({
+		const windows = dayWindows({
 			now,
 			preview,
 			rules: rules!,
@@ -158,11 +159,11 @@ const SimTimesWatcher = () => {
 		});
 		const nowMs = now.getTime();
 		const byDay = new Map<number, string>();
-		for (const [day, window] of windows) {
+		for (const [day, window] of windowsByDay(windows)) {
 			byDay.set(day, formatSimWindow(window, nowMs));
 		}
 		const byDate = new Map<string, string>();
-		for (const [date, window] of simWindowsByDate(windows, preview)) {
+		for (const [date, window] of simWindowsByDate(windows)) {
 			byDate.set(date, formatSimWindow(window, nowMs));
 		}
 		return { season: preview.season, byDay, byDate };

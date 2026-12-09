@@ -310,7 +310,6 @@ const DatedStrip = ({
 	const nightTitle = useNightTitle();
 	const dayUrl = useDayUrl();
 	const simTimes = useSimTimes();
-	const hub = useHubContext();
 
 	// The month of the week in view: the shown night's, if it's in it.
 	const inView = weeks[pager.shown] ?? weekOf(date);
@@ -349,11 +348,10 @@ const DatedStrip = ({
 									<Mine night={night} />
 								</>
 							);
+							// (A college night is simmed with the pros' night that date,
+							// or is a sim of its own: either way that date's.)
 							const simTime =
-								// (Not a college night's: the pro league's dates.)
-								night && night.numGames > 0 && !hub
-									? simTimes.date(d)
-									: undefined;
+								night && night.numGames > 0 ? simTimes.date(d) : undefined;
 							return night && night.numGames > 0 ? (
 								<a
 									key={d}

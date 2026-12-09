@@ -2,6 +2,7 @@ import { PHASE } from "../../common/constants.ts";
 import {
 	projectSchedule,
 	type AutoPlayPreviewData,
+	type PreviewDay,
 } from "./autoPlayPreview.ts";
 import { prevFireForRule, type ScheduleRule } from "./scheduleTime.ts";
 
@@ -45,10 +46,10 @@ export const prevFire = (
 // Far enough for a whole regular season at one sim a night.
 const MAX_FIRES = 400;
 
-// Each league day the schedule will reach, with its window. Days from a stop
-// the room still has to ready up for are left out: the timer can't play them
-// until it does, so their times aren't known.
-export const simWindows = ({
+// Each league day the schedule will reach, in order, with its window. Days
+// from a stop the room still has to ready up for are left out: the timer
+// can't play them until it does, so their times aren't known.
+export const dayWindows = ({
 	now,
 	preview,
 	rules,
@@ -58,8 +59,8 @@ export const simWindows = ({
 	preview: AutoPlayPreviewData;
 	rules: ScheduleRule[];
 	stops?: SimWindowStops;
-}): Map<number, SimWindow> => {
-	const out = new Map<number, SimWindow>();
+}): { day: PreviewDay; window: SimWindow }[] => {
+	const out: { day: PreviewDay; window: SimWindow }[] = [];
 
 	const firstStop = preview.upcomingDays.findIndex((day) => day.simStop);
 	const days =
@@ -93,7 +94,9 @@ export const simWindows = ({
 		fires = fires.slice(0, Math.max(0, stops.stopAfterSims));
 	}
 
+	// (Each sim plays the next numLeagueDays of them, in order.)
 	let start = prevFire(rules, now, afterDeadline);
+	let cursor = 0;
 	for (const fire of fires) {
 		// (A sim that starts past the stop never happens; the one that reaches
 		// it plays all its days.)
@@ -104,26 +107,39 @@ export const simWindows = ({
 		) {
 			break;
 		}
-		for (const day of days) {
-			if (day.day >= fire.fromDay && day.day <= fire.toDay) {
-				out.set(day.day, { start, end: fire.at });
-			}
+		for (const day of days.slice(cursor, cursor + fire.numLeagueDays)) {
+			out.push({ day, window: { start, end: fire.at } });
 		}
+		cursor += fire.numLeagueDays;
 		start = fire.at;
 	}
 	return out;
 };
 
-// The same, by night: a date's window runs from its first day's start to its
-// last day's end (the trade deadline is a day of its own on a game night).
+// By day of the season (a date only college plays on has no day of its own).
+export const windowsByDay = (
+	windows: { day: PreviewDay; window: SimWindow }[],
+): Map<number, SimWindow> => {
+	const out = new Map<number, SimWindow>();
+	for (const { day, window } of windows) {
+		if (!day.collegeOnly) {
+			out.set(day.day, window);
+		}
+	}
+	return out;
+};
+
+export const simWindows = (args: Parameters<typeof dayWindows>[0]) =>
+	windowsByDay(dayWindows(args));
+
+// By night: a date's window runs from its first day's start to its last
+// day's end (the trade deadline is a day of its own on a game night).
 export const simWindowsByDate = (
-	windows: Map<number, SimWindow>,
-	preview: AutoPlayPreviewData,
+	windows: { day: PreviewDay; window: SimWindow }[],
 ): Map<string, SimWindow> => {
 	const out = new Map<string, SimWindow>();
-	for (const day of preview.upcomingDays) {
-		const window = windows.get(day.day);
-		if (day.date === undefined || window === undefined) {
+	for (const { day, window } of windows) {
+		if (day.date === undefined) {
 			continue;
 		}
 		const have = out.get(day.date);

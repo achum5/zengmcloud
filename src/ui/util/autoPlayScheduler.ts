@@ -990,14 +990,26 @@ class AutoPlayScheduler {
 		if (!before || before.upcomingDays.length === 0) {
 			return entry;
 		}
-		const nextDay =
+		const next =
 			after && after.season === before.season
-				? after.upcomingDays[0]?.day
+				? after.upcomingDays[0]
 				: undefined;
+		// (Up to the day still to come. A date only college plays on shares
+		// the number of the pro day it comes before, ahead of it.)
+		const nextIndex =
+			next === undefined
+				? -1
+				: before.upcomingDays.findIndex(
+						(d) =>
+							d.day > next.day ||
+							(d.day === next.day &&
+								(!d.collegeOnly ||
+									(!!next.collegeOnly && (d.date ?? "") >= (next.date ?? "")))),
+					);
 		const played =
-			nextDay === undefined
+			nextIndex === -1
 				? before.upcomingDays
-				: before.upcomingDays.filter((d) => d.day < nextDay);
+				: before.upcomingDays.slice(0, nextIndex);
 		if (played.length === 0) {
 			return entry;
 		}
