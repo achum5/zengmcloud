@@ -9,6 +9,7 @@ import { useLocal } from "../../util/local.ts";
 import { showNotification } from "../../util/showNotification.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import AutoSave from "./AutoSave.tsx";
+import { ChangeProgs } from "./ChangeProgs.tsx";
 import { RandomizeContracts } from "./RandomizeContracts.tsx";
 import WorkerConsole from "./WorkerConsole.tsx";
 import { SimHereButton } from "../../components/SimHereButton.tsx";
@@ -299,6 +300,10 @@ export const DangerZone = ({ autoSave, smartCpu }: View<"dangerZone">) => {
 
 					<div className="mt-5">
 						<RandomizeContracts godMode={godMode} />
+					</div>
+
+					<div className="mt-5">
+						<ChangeProgs godMode={godMode} />
 					</div>
 				</div>
 
