@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1302,
+		date: "2026-12-09",
+		text: "College recruits now show the same overall, potential and NIL ask on the Recruiting page as on their player page and in the ratings popup. In a shared league the Recruiting page showed scouting guesses while the player page showed true ratings, and a school's Recruiting page showed what he'd ask of that school. Now every page shows what he asks of the school you coach or follow.",
+	},
+	{
 		n: 1301,
 		date: "2026-12-09",
 		text: "Turning college on now gives each high school class about 30 five-star players, like real recruiting services, ranking the whole class together: real prospects, made-up players and the classmates already in the NBA. Before, every class got about 58 and nearly every real prospect was a five-star, so upperclassmen now have only a few left, as in real college basketball. Walk-ons no longer get stars, and Draft Scouting doesn't show stars any more (recruiting pages and player pages still do).",

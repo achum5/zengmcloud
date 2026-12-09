@@ -1,6 +1,7 @@
 import { addDays, daysBetween, makeDate } from "./calendarDates.ts";
 import { PLAYER } from "./constants.ts";
 import type { LeagueUrlParts } from "../ui/router/types.ts";
+import type { Recruit } from "./collegeTypes.ts";
 
 // Class years for college leagues. Players get five seasons in five years
 // (the NCAA's rule from 2027): freshman through fifth-year senior, no
@@ -697,6 +698,47 @@ export const scoutedFuzz = (fuzz: number, seasons: number) =>
 // included (his class year).
 export const seasonsWatched = (year0: number, season: number) =>
 	Math.max(0, season - year0 + 1);
+
+// Weeks of Low priority it takes a school to scout a recruit exactly (High
+// is 3 a week).
+export const SCOUT_FULL = 12;
+
+// How well a school has scouted a recruit, 0 to 1, and the error left in
+// the ratings it sees.
+export const scoutProgress = (rec: Recruit, sid: number | undefined) =>
+	sid === undefined
+		? 0
+		: Math.min(1, (rec.coached?.[sid]?.scout ?? 0) / SCOUT_FULL);
+export const shownFuzz = (rec: Recruit, sid: number | undefined) =>
+	Math.round(rec.fuzz * (1 - scoutProgress(rec, sid)) * 10) / 10;
+
+// A recruit (or a transfer in the portal) as the school `sid` has scouted
+// him: his ratings row's fuzz is the error left in its scouting (shownFuzz).
+// player.format shows every player through this, so the Recruiting page,
+// his player page and the ratings popover show one set of numbers, each
+// through BBGM's fuzzRating, as BBGM fuzzes a prospect by the one number on
+// his row everywhere. (Before 2026-12-09 the Recruiting page added the fuzz
+// itself, so in a shared league, where BBGM shows true ratings, it showed
+// different ones than his player page.) Anyone else comes back as he is.
+export const asScoutedBy = <
+	P extends { recruit?: Recruit; ratings: { fuzz: number }[] },
+>(
+	p: P,
+	sid: number | undefined,
+): P => {
+	if (!p.recruit || p.ratings.length === 0) {
+		return p;
+	}
+	const fuzz = shownFuzz(p.recruit, sid);
+	const i = p.ratings.length - 1;
+	if (p.ratings[i]!.fuzz === fuzz) {
+		return p;
+	}
+	return {
+		...p,
+		ratings: p.ratings.map((r, j) => (j === i ? { ...r, fuzz } : r)),
+	};
+};
 
 export const draftPct = (chance: number) => {
 	const pct = chance * 100;

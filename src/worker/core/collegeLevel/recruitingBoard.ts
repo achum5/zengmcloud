@@ -9,9 +9,11 @@ import {
 	type RecruitWant,
 } from "../../../common/collegeTypes.ts";
 import { last } from "../../../common/utils.ts";
-import type { MoodTrait } from "../../../common/types.ts";
+import type { MoodTrait, Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
+import { player } from "../index.ts";
+import { shownSchoolSid } from "./shownSchool.ts";
 import {
 	getPortal,
 	PORTAL_LAST_WEEK,
@@ -41,7 +43,6 @@ import {
 	MAX_TARGETS,
 	nilPledged,
 	scoutProgress,
-	shownFuzz,
 	takersOf,
 	visitsUsed,
 	VISITS_PER_CLASS,
@@ -126,7 +127,14 @@ export const recruitingBoard = async (onlyPid?: number, teamSid?: number) => {
 	const school = coach ? await idb.cache.schools.get(userSid) : undefined;
 	const { ctxs } = await loadSchoolCtxs(portal);
 	const ctx = coach ? ctxs.get(userSid) : undefined;
-	const forCtx = forSid === undefined ? undefined : ctxs.get(forSid);
+	// His ask as this device sees it, on every page that shows it (your
+	// Recruiting page, any school's, his own page): what he asks of the
+	// school it coaches, or follows, as BBGM's Free Agents page and player
+	// page both show a free agent's ask of your team. (Before 2026-12-09 a
+	// school's page showed what he'd ask of that school, his page what he'd
+	// ask of yours.)
+	const askSid = shownSchoolSid();
+	const askCtx = askSid === undefined ? undefined : ctxs.get(askSid);
 	const rs = portal
 		? school?.portal?.season === recruitsRaw[0]?.recruit?.season
 			? school?.portal
@@ -176,6 +184,19 @@ export const recruitingBoard = async (onlyPid?: number, teamSid?: number) => {
 	// Each one's projected draft year, when a mock has him.
 	const projections = await draftProjections(shown);
 
+	// His ratings the way his player page shows them: through player.format,
+	// as well as your school has scouted him (asScoutedBy) and through BBGM's
+	// fuzz (none in a shared league or God Mode) and coarse ratings.
+	const shownRatings = new Map(
+		(
+			await player.formatAll(shown as Player[], {
+				attrs: ["pid"],
+				ratings: ["ovr", "pot", "skills", "pos"],
+				fuzz: true,
+			})
+		).map((pf) => [pf.pid, last(pf.ratings)]),
+	);
+
 	// Your list's priorities, for what a week of your recruiting gives each.
 	const listShares = (rs?.targets ?? []).reduce((a, t) => a + t.priority, 0);
 
@@ -184,7 +205,7 @@ export const recruitingBoard = async (onlyPid?: number, teamSid?: number) => {
 		const rec = p.recruit!;
 		const ratings = last(p.ratings);
 		const progress = scoutProgress(rec, userSid);
-		const fuzz = shownFuzz(rec, userSid);
+		const shownRow = shownRatings.get(p.pid);
 		const state = homeState(p.born.loc);
 		// Every school after him, likeliest first, with its odds of landing
 		// him.
@@ -219,9 +240,9 @@ export const recruitingBoard = async (onlyPid?: number, teamSid?: number) => {
 			you: x.sid === userSid,
 		}));
 		const c = coach ? rec.coached?.[userSid] : undefined;
-		// His ask of the school: what a program its size pays him.
-		const ask = forCtx
-			? askAt(rec, forCtx.prestige)
+		// His ask: what a program the size of yours pays him (askSid).
+		const ask = askCtx
+			? askAt(rec, askCtx.prestige)
 			: Math.round(rec.ask / 5) * 5;
 		const topWants = [...RECRUIT_WANTS]
 			.sort((a, b) => rec.wants[b] - rec.wants[a])
@@ -364,10 +385,10 @@ export const recruitingBoard = async (onlyPid?: number, teamSid?: number) => {
 			watch: p.watch,
 			ratings: {
 				pos: ratings.pos,
-				skills: progress >= 0.5 ? ratings.skills : [],
-				// As sharp as you've scouted him, like BBGM's fuzzed ratings.
-				ovr: Math.round(ratings.ovr + fuzz),
-				pot: Math.round(ratings.pot + fuzz),
+				skills: progress >= 0.5 ? (shownRow?.skills ?? ratings.skills) : [],
+				// As sharp as you've scouted him, the same as on his page.
+				ovr: shownRow?.ovr ?? ratings.ovr,
+				pot: shownRow?.pot ?? ratings.pot,
 			},
 			scouted: Math.round(progress * 100),
 			rank: rec.rank,

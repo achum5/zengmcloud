@@ -15,6 +15,9 @@ import {
 	sameRegion,
 	isCollegeTid,
 	schoolTid,
+	SCOUT_FULL,
+	scoutProgress,
+	shownFuzz,
 } from "../../../common/college.ts";
 import { PHASE } from "../../../common/constants.ts";
 import {
@@ -102,8 +105,6 @@ export const MAX_TARGETS = 12;
 export const VISITS_PER_CLASS = 5;
 // The roster limit (real D1: 15). Rosters are built to ROSTER_SIZE.
 export const ROSTER_MAX = 15;
-// Weeks of Low priority it takes to scout a kid exactly (High is 3 a week).
-export const SCOUT_FULL = 12;
 export const EFFORT_PER_WEEK = 40;
 export const MAX_EFFORT_PER_TARGET = 10;
 const PRIORITY_SHARE: Record<RecruitPriority, number> = { 1: 1, 2: 2, 3: 3 };
@@ -116,14 +117,9 @@ const DIGEST_WEEKS = 25;
 // opened: weeks of work they start with.
 const PORTAL_HEAD_START = 6;
 
-// How well a school has scouted him, 0 to 1, and the error left in the
-// ratings it sees.
-export const scoutProgress = (rec: Recruit, sid: number | undefined) =>
-	sid === undefined
-		? 0
-		: Math.min(1, (rec.coached?.[sid]?.scout ?? 0) / SCOUT_FULL);
-export const shownFuzz = (rec: Recruit, sid: number | undefined) =>
-	Math.round(rec.fuzz * (1 - scoutProgress(rec, sid)) * 10) / 10;
+// How well a school has scouted him, and the error left in the ratings it
+// sees (common/college.ts, where player.format reads it).
+export { SCOUT_FULL, scoutProgress, shownFuzz };
 
 // Work put in, with diminishing returns: up to 40 interest. A computer
 // school puts in about 1 a week; a coach about 40 a week over his list.

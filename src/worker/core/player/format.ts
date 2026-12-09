@@ -41,6 +41,7 @@ import {
 } from "../../../common/coarsenRating.ts";
 import { getCurrentContract } from "../../../common/contracts.ts";
 import {
+	asScoutedBy,
 	atLevel,
 	isSchoolTid,
 	schoolTid,
@@ -1637,10 +1638,15 @@ const processPlayer = (
 ) => {
 	// (A copy, with any game still being played live taken back out - see
 	// liveGameShown.ts.)
-	// Only the level asked for: pro rows, or college lines (school tids).
-	const p = atLevel(
-		options.liveShown ? options.liveShown.player(pStored) : pStored,
-		options.level,
+	// Only the level asked for: pro rows, or college lines (school tids). A
+	// recruit as well as your school has scouted him (asScoutedBy): the
+	// Recruiting page, his page and the popover all read him here.
+	const p = asScoutedBy(
+		atLevel(
+			options.liveShown ? options.liveShown.player(pStored) : pStored,
+			options.level,
+		),
+		g.get("userSid"),
 	);
 	const {
 		attrs,

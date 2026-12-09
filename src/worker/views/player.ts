@@ -1,5 +1,4 @@
 import { coarseLevel, collegeSchoolLink } from "../util/proCollege.ts";
-import { shownFuzz } from "../core/collegeLevel/recruiting.ts";
 import { WEEKS_PER_ROUND } from "../core/collegeLevel/portal.ts";
 import { recruitingBoard } from "../core/collegeLevel/recruitingBoard.ts";
 import {
@@ -38,6 +37,7 @@ import type {
 	PlayerAwardSimple,
 } from "../../common/types.ts";
 import {
+	asScoutedBy,
 	collegeClassLabel,
 	collegeStatsRows,
 	type StatsLevel,
@@ -164,17 +164,6 @@ export const getPlayer = async <
 	// A game still being played live on somebody's screen isn't in his line,
 	// highs or injuries yet.
 	const liveShown = await getLiveShown();
-
-	// A recruit's ratings, as well as your school has scouted him.
-	if (pRaw.recruit) {
-		const fuzz = shownFuzz(pRaw.recruit, g.get("userSid"));
-		pRaw = {
-			...pRaw,
-			ratings: pRaw.ratings.map((r, i) =>
-				i === pRaw.ratings.length - 1 ? { ...r, fuzz } : r,
-			) as Player["ratings"],
-		};
-	}
 
 	const p = await player.format(pRaw, {
 		attrs: [
@@ -635,7 +624,9 @@ export const getCommon = async (
 			"value",
 			"desc",
 		).map((p2) => {
-			const ratings = last(p2.ratings);
+			// (A transfer in the portal as your school has scouted him, as on
+			// his page.)
+			const ratings = last(asScoutedBy(p2, g.get("userSid")).ratings);
 
 			const age = g.get("season") - p2.born.year;
 
