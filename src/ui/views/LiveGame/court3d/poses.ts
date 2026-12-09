@@ -2935,23 +2935,65 @@ const ARMS_DOWN: FinishRow[] = [
 ];
 const ARMS_OVER: FinishRow[] = [
 	...ARMS_PICK,
-	[0.19, { shN: 96, elN: 88, abN: 4, wrN: 20, shF: 92, elF: 94, abF: -4 }],
-	[0.24, { shN: 116, elN: 70, abN: 4, wrN: 24, shF: 102, elF: 84, abF: 0 }],
+	// (Up his shooting side as he goes up off the floor - past his chest and
+	// his shoulder, beside his head, not across in front of his face: the
+	// other hand on it as far up as his ear, then off it.)
+	[0.19, { shN: 76, elN: 100, abN: 12, wrN: 20, shF: 74, elF: 104, abF: -6 }],
+	[
+		0.24,
+		{
+			shN: 98,
+			elN: 88,
+			abN: 14,
+			wrN: 26,
+			shF: 92,
+			elF: 96,
+			abF: -4,
+			tuck: 0.3,
+		},
+	],
 	[
 		0.4,
-		{ shN: 148, elN: 30, abN: 4, wrN: 24, shF: 104, elF: 66, abF: 6, tuck: 1 },
+		{
+			shN: 140,
+			elN: 46,
+			abN: 12,
+			wrN: 30,
+			shF: 118,
+			elF: 66,
+			abF: 6,
+			tuck: 0.4,
+		},
 	],
 	[
 		0.52,
-		{ shN: 164, elN: 8, abN: 4, wrN: 14, shF: 92, elF: 56, abF: 10, tuck: 1 },
+		{
+			shN: 160,
+			elN: 14,
+			abN: 8,
+			wrN: 18,
+			shF: 104,
+			elF: 60,
+			abF: 14,
+			tuck: 0.4,
+		},
 	],
 	[
 		0.6,
-		{ shN: 168, elN: 3, abN: 4, wrN: -10, shF: 84, elF: 54, abF: 12, tuck: 1 },
+		{ shN: 167, elN: 4, abN: 6, wrN: -8, shF: 96, elF: 58, abF: 16, tuck: 0.4 },
 	],
 	[
 		0.7,
-		{ shN: 162, elN: 8, abN: 4, wrN: -48, shF: 72, elF: 52, abF: 10, tuck: 1 },
+		{
+			shN: 162,
+			elN: 8,
+			abN: 6,
+			wrN: -46,
+			shF: 80,
+			elF: 54,
+			abF: 12,
+			tuck: 0.4,
+		},
 	],
 	...ARMS_DOWN,
 ];
@@ -3005,27 +3047,80 @@ const ARMS_SCOOP: FinishRow[] = [
 	[0.7, { shN: 136, elN: 8, abN: 4, wrN: 0, shF: 60, elF: 52, abF: 10 }],
 	...ARMS_DOWN,
 ];
-// Strong, off both feet: chinned in both hands down low, both arms up with
-// it out of the stop, the left off it at the top.
+// Strong, off both feet (NBA film: a big gathering it through contact):
+// the ball taken low in both hands at his hip as he lands the jump stop, sat
+// down over it - and up off the two of them with it carried up his shooting
+// side past his shoulder, the other hand on it to his ear and then off it
+// and up between it and the man on him; the shooting arm reaching all the
+// way up and out to the glass and the ball let go off his fingers at the
+// top. (Never pushed up from in front of his face in both hands.)
 const ARMS_POWER: FinishRow[] = [
-	[0, { shN: 66, elN: 112, abN: 8, wrN: 10, shF: 66, elF: 112, abF: -4 }],
-	[0.13, { shN: 72, elN: 120, abN: 8, wrN: 10, shF: 72, elF: 120, abF: -4 }],
-	[0.24, { shN: 112, elN: 76, abN: 4, wrN: 20, shF: 108, elF: 80, abF: 0 }],
+	[0, { shN: 40, elN: 92, abN: 12, wrN: 10, shF: 54, elF: 100, abF: -10 }],
+	[0.13, { shN: 30, elN: 84, abN: 14, wrN: 14, shF: 44, elF: 96, abF: -10 }],
+	[
+		0.24,
+		{
+			shN: 74,
+			elN: 100,
+			abN: 14,
+			wrN: 22,
+			shF: 70,
+			elF: 106,
+			abF: -6,
+			tuck: 0.3,
+		},
+	],
 	[
 		0.4,
-		{ shN: 146, elN: 34, abN: 4, wrN: 22, shF: 132, elF: 46, abF: 4, tuck: 1 },
+		{
+			shN: 138,
+			elN: 50,
+			abN: 12,
+			wrN: 30,
+			shF: 122,
+			elF: 64,
+			abF: 4,
+			tuck: 0.4,
+		},
 	],
 	[
 		0.52,
-		{ shN: 162, elN: 10, abN: 4, wrN: 14, shF: 116, elF: 50, abF: 8, tuck: 1 },
+		{
+			shN: 160,
+			elN: 14,
+			abN: 8,
+			wrN: 18,
+			shF: 116,
+			elF: 56,
+			abF: 12,
+			tuck: 0.4,
+		},
 	],
 	[
 		0.6,
-		{ shN: 166, elN: 4, abN: 4, wrN: -10, shF: 100, elF: 52, abF: 10, tuck: 1 },
+		{
+			shN: 167,
+			elN: 4,
+			abN: 6,
+			wrN: -8,
+			shF: 110,
+			elF: 54,
+			abF: 14,
+			tuck: 0.4,
+		},
 	],
 	[
 		0.7,
-		{ shN: 160, elN: 8, abN: 4, wrN: -46, shF: 82, elF: 52, abF: 10, tuck: 1 },
+		{
+			shN: 162,
+			elN: 8,
+			abN: 6,
+			wrN: -46,
+			shF: 90,
+			elF: 54,
+			abF: 12,
+			tuck: 0.4,
+		},
 	],
 	...ARMS_DOWN,
 ];
@@ -17474,8 +17569,11 @@ const GRIPS: Partial<Record<AnimName, Grip>> = {
 	passBehind: "pull",
 	spinMove: "pull",
 };
+// (Every finish at the rim goes up off the one hand - see LAYUPS - however
+// it is gathered: none of them is pushed up in both.)
 export const gripOf = (anim: AnimName): Grip =>
-	GRIPS[anim] ?? (isJumperAnim(anim) ? "shot" : "two");
+	GRIPS[anim] ??
+	(isJumperAnim(anim) ? "shot" : LAYUPS.has(anim) ? "palm" : "two");
 
 // HOW EACH MAN RUNS. Nobody runs quite like anybody else: one pumps his arms
 // hard, another carries them low and loose; one runs tall, another leans on

@@ -12,6 +12,7 @@ import {
 	bodyOf,
 	gripOf,
 	holdBall,
+	LAYUPS,
 	MOVE_BALL,
 	moveAnim,
 	baseOf,
@@ -133,6 +134,30 @@ describe("3D poses", () => {
 					// The head is on top of the shoulders.
 					assert.isAbove(sk.head.u, sk.chest.u, `${anim} ${k}`);
 				}
+			}
+		}
+	});
+
+	// Every finish at the rim, as NBA film has it: the ball carried up his
+	// shooting side - beside his head, never pushed up from in front of his
+	// face - and let go off the one hand, the other off it.
+	test("a finish at the rim goes up his side and off one hand", () => {
+		const body = bodyOf(78);
+		for (const base of LAYUPS) {
+			for (const anim of [base, ...waysOf(base as AnimName)] as AnimName[]) {
+				for (let u = 0.2; u <= 0.6 + 1e-9; u += 0.05) {
+					const { sk, ball } = holdBall(body, poseAt(anim, u), anim);
+					if (Math.abs(ball.u - sk.head.u) < 0.5) {
+						assert.isAbove(Math.abs(ball.s), 0.5, `${anim} ${u}`);
+					}
+				}
+				const { sk, ball } = holdBall(body, poseAt(anim, 0.6), anim);
+				const off = Math.hypot(
+					sk.armL.end.f - ball.f,
+					sk.armL.end.s - ball.s,
+					sk.armL.end.u - ball.u,
+				);
+				assert.isAbove(off, 1, anim);
 			}
 		}
 	});

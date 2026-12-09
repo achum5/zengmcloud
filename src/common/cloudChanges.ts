@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1322,
+		date: "2026-12-09",
+		text: "Power layups in 3D games look like the real thing. Players used to push the ball up from in front of their face with both hands; now they gather it low, rise with it up their shooting side and lay it in with one hand, the other arm up to shield it. Regular layups carry the ball up beside the head too, not across the face.",
+	},
+	{
 		n: 1321,
 		date: "2026-12-09",
 		text: "In 3D games a missed shot no longer sits on the rim spinning. The ball now grips and rolls on the iron the way a real ball does, its backspin turns over when it hits, and a miss comes off the rim about as quickly as NBA misses do. Who gets the rebound and every result are the same as before.",
