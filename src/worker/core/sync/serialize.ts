@@ -23,7 +23,13 @@ const replacer = (_key: string, value: unknown) => {
 	return value;
 };
 
-const reviver = (_key: string, value: unknown) => {
+// The number a marker stands for, or undefined for any other string.
+const markerValue = (value: string): number | undefined => {
+	// (All three start "__" - nearly every other string is ruled out by its
+	// first character.)
+	if (value.charCodeAt(0) !== 95 || value.charCodeAt(1) !== 95) {
+		return undefined;
+	}
 	if (value === INF) {
 		return Infinity;
 	}
@@ -33,14 +39,60 @@ const reviver = (_key: string, value: unknown) => {
 	if (value === NAN) {
 		return Number.NaN;
 	}
-	return value;
+	return undefined;
+};
+
+// The markers in a parsed value, put back as their numbers in place. Same
+// result as JSON.parse's reviver, at a third of the time: the reviver calls
+// back for every value in a payload of thousands of records, and was most of
+// unpacking a sim day.
+const restoreMarkers = (value: any): void => {
+	if (Array.isArray(value)) {
+		for (let i = 0; i < value.length; i++) {
+			const item = value[i];
+			if (typeof item === "string") {
+				const number = markerValue(item);
+				if (number !== undefined) {
+					value[i] = number;
+				}
+			} else if (typeof item === "object" && item !== null) {
+				restoreMarkers(item);
+			}
+		}
+		return;
+	}
+	for (const key of Object.keys(value)) {
+		const item = value[key];
+		if (typeof item === "string") {
+			const number = markerValue(item);
+			if (number !== undefined) {
+				// (defineProperty: a "__proto__" field is a field here.)
+				Object.defineProperty(value, key, {
+					value: number,
+					writable: true,
+					enumerable: true,
+					configurable: true,
+				});
+			}
+		} else if (typeof item === "object" && item !== null) {
+			restoreMarkers(item);
+		}
+	}
 };
 
 export const serializeChangeset = (changeset: unknown): string =>
 	JSON.stringify(changeset, replacer);
 
-export const deserializeChangeset = (serialized: string): any =>
-	JSON.parse(serialized, reviver);
+export const deserializeChangeset = (serialized: string): any => {
+	const parsed = JSON.parse(serialized);
+	if (typeof parsed === "string") {
+		return markerValue(parsed) ?? parsed;
+	}
+	if (typeof parsed === "object" && parsed !== null) {
+		restoreMarkers(parsed);
+	}
+	return parsed;
+};
 
 // --- Bulk payload compression -------------------------------------------------
 //
@@ -121,6 +173,13 @@ const bytesToBase64 = (bytes: Uint8Array): string => {
 };
 
 const base64ToBytes = (base64: string): Uint8Array => {
+	// Built in where the browser has it (several times faster).
+	const native = Uint8Array as unknown as {
+		fromBase64?: (text: string) => Uint8Array;
+	};
+	if (typeof native.fromBase64 === "function") {
+		return native.fromBase64(base64);
+	}
 	const binary = atob(base64);
 	const bytes = new Uint8Array(binary.length);
 	for (let i = 0; i < binary.length; i += 1) {

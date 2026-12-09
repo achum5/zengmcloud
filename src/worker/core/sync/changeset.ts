@@ -388,11 +388,26 @@ const applyIdentityPut = async (
 // looked up in the cache first, then on disk (retired players and prospects
 // can be watched but may not be cached). If this device never watched the
 // player, the incoming flag is dropped entirely.
-export const preserveLocalWatch = async (incoming: any) => {
+// This device's copy of a record, where a caller has its own way to find it
+// (the v2 apply: with the versions before it in the same run laid on).
+export type LocalLookup = (
+	store: string,
+	id: number | string,
+) => Promise<unknown>;
+
+export const preserveLocalWatch = async (
+	incoming: any,
+	lookup?: LocalLookup,
+) => {
 	try {
-		let localPlayer = await idb.cache.players.get(incoming.pid);
-		if (localPlayer === undefined && idb.league) {
-			localPlayer = await (idb.league as any).get("players", incoming.pid);
+		let localPlayer: any;
+		if (lookup) {
+			localPlayer = await lookup("players", incoming.pid);
+		} else {
+			localPlayer = await idb.cache.players.get(incoming.pid);
+			if (localPlayer === undefined && idb.league) {
+				localPlayer = await (idb.league as any).get("players", incoming.pid);
+			}
 		}
 		if (localPlayer?.watch !== undefined) {
 			incoming.watch = localPlayer.watch;
@@ -696,7 +711,8 @@ export const guardDayContiguity = async (
 			continue;
 		}
 		const game = change.value as
-			{ gid?: number; day?: number; season?: number } | undefined;
+			| { gid?: number; day?: number; season?: number }
+			| undefined;
 		if (
 			game &&
 			typeof game.gid === "number" &&
@@ -1336,17 +1352,25 @@ export const summarizeChangesetForRefresh = (
 // changeset after the apply sees whole records. Throws when a patch can't be
 // laid on this device's copy: applying anything else would fork the league,
 // so the version waits, as one that can't be read does.
-export const expandPatches = async (changes: SyncChange[]): Promise<void> => {
+export const expandPatches = async (
+	changes: SyncChange[],
+	lookup?: LocalLookup,
+): Promise<void> => {
 	for (const change of changes) {
 		if (change.type !== "put" || change.patch === undefined) {
 			continue;
 		}
-		let local = await storeAPI(change.store)?.get(change.id);
-		if (local === undefined) {
-			try {
-				local = await (idb.league as any).get(change.store, change.id);
-			} catch {
-				// No such row here either.
+		let local: unknown;
+		if (lookup) {
+			local = await lookup(change.store, change.id);
+		} else {
+			local = await storeAPI(change.store)?.get(change.id);
+			if (local === undefined) {
+				try {
+					local = await (idb.league as any).get(change.store, change.id);
+				} catch {
+					// No such row here either.
+				}
 			}
 		}
 		if (local === undefined) {

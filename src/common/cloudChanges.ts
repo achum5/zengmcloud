@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1334,
+		date: "2026-12-09",
+		text: "Shared leagues catch up much faster. When your device has missed days that league mates simmed, it now saves a stretch of them together instead of one day at a time: in testing, 60 missed sim days went from about 13 seconds to 2 on a computer, and from about 49 seconds to 8 on a slower phone. The league comes out exactly the same.",
+	},
+	{
 		n: 1333,
 		date: "2026-12-09",
 		text: "While auto play is on, the college Daily Schedule's row of dates now shows when each night will be simmed, like the other calendars: hover a date, or press and hold it on a phone. Dates only college plays on, like Thanksgiving, now count as a sim of their own, so the times shown after them on every calendar line up with when auto play really gets there.",

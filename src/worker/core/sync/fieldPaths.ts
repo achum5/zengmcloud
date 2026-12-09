@@ -110,7 +110,10 @@ export const diffPaths = (
 	return out;
 };
 
-const clone = <T>(x: T): T => (x === undefined ? x : (structuredClone(x) as T));
+// (A number or a string is its own copy: most of what a patch sets, and
+// structuredClone on each was most of applying one.)
+const clone = <T>(x: T): T =>
+	typeof x !== "object" || x === null ? x : (structuredClone(x) as T);
 
 // `target` with each path set to `source`'s value there (removed where
 // `source` has none). A path that doesn't line up with `target` (a parent
@@ -218,15 +221,37 @@ export const patchOf = (
 
 export class PatchMismatchError extends Error {}
 
+// A copy of one level of a record: an array's items or an object's fields,
+// the values themselves shared.
+const copyLevel = (x: Record<string | number, any>) => {
+	if (Array.isArray(x)) {
+		return x.slice();
+	}
+	const proto = Object.getPrototypeOf(x);
+	return proto === Object.prototype || proto === null
+		? { ...x }
+		: structuredClone(x);
+};
+
 // `target` (this device's copy) with the patch set on it. Throws when the
 // patch doesn't line up with it - this device's copy isn't the record the sim
 // started from, which a version applied in order can't produce. Returns a new
 // object; `target` is unchanged.
+//
+// Only what the patch goes through is copied: the record, then each array or
+// object on the way down to a set field. The rest of the new record is
+// `target`'s own, shared, as it is the same value. A day's patch sets a stats
+// row and a few fields of a player whose whole career is the rest, and
+// copying all of it, player after player, was a fifth of a league mate's
+// catch-up.
 export const applyPatch = <T>(target: T, sets: readonly PatchSet[]): T => {
 	if (!isObject(target)) {
 		throw new PatchMismatchError("no record to patch");
 	}
-	const out = structuredClone(target) as Record<string | number, any>;
+	const out = copyLevel(target);
+	// The levels copied so far (each copied once, however many sets go
+	// through it).
+	const copied = new Set<object>([out]);
 	for (const set of sets) {
 		const path = set[0];
 		if (path.length === 0) {
@@ -234,10 +259,16 @@ export const applyPatch = <T>(target: T, sets: readonly PatchSet[]): T => {
 		}
 		let t: any = out;
 		for (let i = 0; i < path.length - 1; i++) {
-			t = t[path[i]!];
-			if (!isObject(t)) {
+			let next = t[path[i]!];
+			if (!isObject(next)) {
 				throw new PatchMismatchError(`no ${path.slice(0, i + 1).join(".")}`);
 			}
+			if (!copied.has(next)) {
+				next = copyLevel(next);
+				copied.add(next);
+				t[path[i]!] = next;
+			}
+			t = next;
 		}
 		const last = path.at(-1)!;
 		if (Array.isArray(t)) {

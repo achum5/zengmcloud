@@ -71,6 +71,8 @@ const resolveWrites = async (
 	changes: Change[],
 	advance: boolean,
 	rebase: PendingRebase | undefined,
+	// This device's copy of a record (see runRecord).
+	local: (store: string, id: number | string) => Promise<unknown>,
 ): Promise<{ writes: Change[]; rewritten: Set<PendingEntry> }> => {
 	const rewritten = new Set<PendingEntry>();
 	const mine = new Map<string, { entry: PendingEntry; change: Change }[]>();
@@ -107,9 +109,9 @@ const resolveWrites = async (
 		const theirPaths = advance ? undefined : change.paths;
 		let next: any = change.value;
 		if (theirPaths) {
-			const local = await localRecord(String(change.store), change.id);
-			if (local !== undefined) {
-				next = applyPaths(local, change.value, theirPaths);
+			const mine = await local(String(change.store), change.id);
+			if (mine !== undefined) {
+				next = applyPaths(mine, change.value, theirPaths);
 			}
 		}
 
@@ -177,28 +179,20 @@ export const readAppliedVersion = async (): Promise<number> => {
 // Patch the in-memory cache to match records just committed to the DB.
 // Suppressed so the patch is never re-captured as a local change. The cache
 // is a mirror here, not a participant: if the process dies before this runs,
-// the next launch fills the cache from the DB and sees the applied state.
+// the next launch fills the cache from the DB and sees the applied state. And
+// what is already on disk isn't written to it again (Cache.mirror), unless a
+// flush started after `flushesBefore` (read before the transaction that wrote
+// them opened) may have put older copies down.
 const patchCache = async (
 	changes: VersionedChangeset["changeset"]["changes"],
+	flushesBefore: number,
 ): Promise<void> => {
 	await changeTracker.runSuppressed(async () => {
+		// (A sim on this device meanwhile can't patch against its older copy.)
 		for (const change of changes) {
-			// (A sim on this device meanwhile can't patch against its older copy.)
 			changeTracker.dropSimBase(String(change.store), change.id);
-			const store = (idb.cache as any)[change.store];
-			if (!store) {
-				continue;
-			}
-			if (change.type === "delete") {
-				try {
-					await store.delete(change.id);
-				} catch {
-					// Deleting a row the cache never held is a no-op, not a problem.
-				}
-			} else {
-				await store.put(change.value);
-			}
 		}
+		await idb.cache.mirror(changes as any, flushesBefore);
 	});
 };
 
@@ -211,6 +205,8 @@ const patchCache = async (
 const withoutPlayedSchedule = async (
 	changes: VersionedChangeset["changeset"]["changes"],
 	version: number,
+	// (Games saved by the run's versions before this one count as here.)
+	run: VersionRun,
 ): Promise<VersionedChangeset["changeset"]["changes"]> => {
 	const gidOf = (change: (typeof changes)[number]) =>
 		((change.value as { gid?: number } | undefined)?.gid ??
@@ -225,9 +221,12 @@ const withoutPlayedSchedule = async (
 	for (const change of changes) {
 		if (change.store === "schedule" && change.type === "put") {
 			const gid = gidOf(change);
+			const staged = run.writes.get(recordKey("games", gid));
 			if (
 				playedNow.has(gid) ||
-				(await (idb.league as any).get("games", gid)) !== undefined
+				staged?.type === "put" ||
+				(staged === undefined &&
+					(await (idb.league as any).get("games", gid)) !== undefined)
 			) {
 				refused.push(gid);
 				continue;
@@ -265,16 +264,90 @@ export const storeCounts = (changes: readonly { store: unknown }[]) => {
 	return [...counts].map(([store, n]) => `${store}:${n}`).join(" ");
 };
 
-// Apply one versioned changeset. The admission rule is decideApply and
-// nothing else; "gap" is returned to the caller (who recovers via the
-// checkpoint), never worked around here.
-export const applyVersionedChangeset = async (
+// ---------------------------------------------------------------------------
+// A RUN: consecutive versions written in one transaction.
+//
+// A catch-up is a walk of dozens or hundreds of versions, and on a sim day
+// every rostered player's record is in each one - written whole, his whole
+// career, every version. Most of a league mate's catch-up was the database
+// writing the same players over and over, a version at a time (the owner's
+// capture 2026-12-09: 154 versions in 62 s, 56 s of it applying). The device
+// that simmed those days wrote each player once per cache flush, not once a
+// day. Now a league mate does the same: the versions that are already here
+// are laid one after another in memory, each exactly as it was applied alone
+// (each one's records read from the versions before it), and the run goes to
+// disk as ONE transaction - each record once, at its last value, with the
+// marker at the run's last version. The soundness core is unchanged: data and
+// marker commit together, all of the run or none of it, and a run that never
+// commits leaves the device at the version before it, to apply it again.
+// ---------------------------------------------------------------------------
+
+type StagedVersion = {
+	vcs: VersionedChangeset;
+	timing?: Record<string, number | undefined>;
+	ms: number;
+};
+
+export type VersionRun = {
+	// The version this run takes next (the applied marker + 1 at its start).
+	next: number;
+	// Every record's last write in the run, in the order of its last write.
+	writes: Map<string, Change>;
+	versions: StagedVersion[];
+	// Records in, over all the run's versions.
+	records: number;
+	rebase?: PendingRebase;
+	rewritten: Set<PendingEntry>;
+};
+
+// A record as this device has it with the run's versions so far laid on it:
+// the run's own write of it, else the cache, else the database.
+const runRecord = async (
+	run: VersionRun,
+	store: string,
+	id: number | string,
+): Promise<unknown> => {
+	const staged = run.writes.get(recordKey(store, id));
+	if (staged) {
+		return staged.type === "delete" ? undefined : staged.value;
+	}
+	return localRecord(store, id);
+};
+
+// The same, from the run and the cache only (what noteInjuryApply looks at).
+const runCachedRecord = async (
+	run: VersionRun,
+	store: string,
+	id: number | string,
+): Promise<unknown> => {
+	const staged = run.writes.get(recordKey(store, id));
+	if (staged) {
+		return staged.type === "delete" ? undefined : staged.value;
+	}
+	return (idb.cache as any)[store]?.get(id);
+};
+
+// A new run, starting at the version after this device's applied marker.
+export const openRun = async (rebase?: PendingRebase): Promise<VersionRun> => ({
+	next: (await readAppliedVersion()) + 1,
+	writes: new Map(),
+	versions: [],
+	records: 0,
+	rebase,
+	rewritten: new Set(),
+});
+
+// Lay one version on the run, exactly as applying it alone would land it
+// (nothing is written yet: see commitRun). The admission rule is decideApply
+// and nothing else; "gap" is returned to the caller (who recovers via the
+// checkpoint), never worked around here. A version that throws partway adds
+// nothing to the run - the versions before it can still be committed.
+export const stageVersion = async (
+	run: VersionRun,
 	vcs: VersionedChangeset,
 	// How the catch-up got it here (waiting on the read, the read, unpacking
 	// it), carried onto the same log line.
 	timing?: Record<string, number | undefined>,
-	// This device's own changes waiting to publish (see resolveWrites).
-	rebase?: PendingRebase,
 ): Promise<ApplyDecision["type"]> => {
 	if (!checkApplyGuard()) {
 		throw new Error(
@@ -288,7 +361,7 @@ export const applyVersionedChangeset = async (
 	// is invisible.
 	const startedAt = Date.now();
 
-	const applied = await readAppliedVersion();
+	const applied = run.next - 1;
 	const decision = decideApply(applied, vcs.version);
 	if (decision.type !== "apply") {
 		syncDebugLog("v2:apply-declined", {
@@ -299,9 +372,12 @@ export const applyVersionedChangeset = async (
 		return decision.type;
 	}
 
+	const local = (store: string, id: number | string) =>
+		runRecord(run, store, id);
+
 	// Records that came as patches, made whole from this device's copy - the
 	// one the version was made from - before anything reads them.
-	await expandPatches(vcs.changeset.changes);
+	await expandPatches(vcs.changeset.changes, local);
 
 	// Same per-record protections the v1 apply gives (see applyChangeset):
 	// never let a peer's device-local state (their controlled team, their
@@ -316,16 +392,20 @@ export const applyVersionedChangeset = async (
 	// that no longer exists, so the transaction below couldn't even open with
 	// one), in the shape this build stores. See normalizeRecords.ts.
 	const upgraded = await upgradeLegacyChanges(kept);
-	const incoming = await withoutPlayedSchedule(upgraded, vcs.version);
+	const incoming = await withoutPlayedSchedule(upgraded, vcs.version, run);
 	for (const change of incoming) {
 		if (change.store === "players" && change.type === "put" && change.value) {
-			await preserveLocalWatch(change.value);
+			await preserveLocalWatch(change.value, local);
 			// Durable per-device record of any injury this remote row changes -
 			// see injuryForensics.ts for the field incidents behind it.
-			await noteInjuryApply(change.value, {
-				action: vcs.action,
-				version: vcs.version,
-			});
+			await noteInjuryApply(
+				change.value,
+				{
+					action: vcs.action,
+					version: vcs.version,
+				},
+				(store, id) => runCachedRecord(run, store, id),
+			);
 		}
 	}
 
@@ -338,13 +418,47 @@ export const applyVersionedChangeset = async (
 		({ writes: changes, rewritten } = await resolveWrites(
 			incoming,
 			isTimelineAdvanceLabel(vcs.action),
-			rebase,
+			run.rebase,
+			local,
 		));
 	} finally {
 		changeTracker.endApply();
 	}
 
-	// Every store this delta touches, plus gameAttributes for the marker.
+	// Into the run: each record's write replaces any before it, and moves to
+	// the end, so the transaction issues them in the order they last
+	// happened.
+	for (const change of changes) {
+		const k = recordKey(change.store, change.id);
+		run.writes.delete(k);
+		run.writes.set(k, change);
+	}
+	for (const entry of rewritten) {
+		run.rewritten.add(entry);
+	}
+	run.versions.push({ vcs, timing, ms: Date.now() - startedAt });
+	run.records += vcs.changeset.changes.length;
+	run.next = vcs.version + 1;
+	return "apply";
+};
+
+// Write the run: every record's last write and the marker, in one
+// transaction. A run with no versions writes nothing.
+export const commitRun = async (run: VersionRun): Promise<void> => {
+	if (run.versions.length === 0) {
+		return;
+	}
+	if (!checkApplyGuard()) {
+		throw new Error(
+			"Refusing to apply a v2 version: the loaded league is not the one this sync session belongs to.",
+		);
+	}
+	const startedAt = Date.now();
+	const first = run.versions[0]!.vcs.version;
+	const last = run.versions.at(-1)!.vcs.version;
+	const changes = [...run.writes.values()];
+
+	// Every store this run touches, plus gameAttributes for the marker.
 	const stores = [
 		...new Set([
 			...changes.map((change) => String(change.store)),
@@ -354,6 +468,7 @@ export const applyVersionedChangeset = async (
 
 	// THE transaction. Operations are issued synchronously so it stays active;
 	// it commits everything or - killed partway - nothing, marker included.
+	const flushesBefore = idb.cache.flushesStarted;
 	const transaction = (idb.league as any).transaction(stores, "readwrite");
 	for (const change of changes) {
 		const objectStore = transaction.objectStore(String(change.store));
@@ -365,62 +480,90 @@ export const applyVersionedChangeset = async (
 	}
 	transaction.objectStore("gameAttributes").put({
 		key: APPLIED_VERSION_KEY,
-		value: vcs.version,
+		value: last,
 	});
 	await transaction.done;
 
 	// Disk is truth now; make memory agree. Failure here is cosmetic (a reload
 	// refills from the DB), so it must never make the apply look failed.
 	try {
-		await patchCache(changes);
+		await patchCache(changes, flushesBefore);
 	} catch (error) {
-		syncDebugLog("v2:cache-patch-failed", { version: vcs.version, error });
+		syncDebugLog("v2:cache-patch-failed", { version: last, error });
 	}
 
 	// Our waiting changes, laid over what arrived: stored so they publish so.
-	for (const entry of rewritten) {
+	for (const entry of run.rewritten) {
 		try {
-			await rebase!.save(entry);
+			await run.rebase!.save(entry);
 		} catch (error) {
 			syncDebugLog("v2:pending-rebase-save-failed", {
-				version: vcs.version,
+				version: last,
 				action: entry.action,
 				error: String(error),
 			});
 		}
 	}
-	if (rewritten.size > 0) {
+	if (run.rewritten.size > 0) {
 		syncDebugLog("v2:pending-rebased", {
-			version: vcs.version,
-			entries: rewritten.size,
+			version: last,
+			entries: run.rewritten.size,
 		});
 	}
 
-	const ms = Date.now() - startedAt;
-	syncDebugLog("v2:applied", {
-		version: vcs.version,
-		records: vcs.changeset.changes.length,
-		action: vcs.action,
-		// What a small version carried, store by store ("players:11 events:1"),
-		// so a capture can tell an edit from whatever else went up under its
-		// name. A sim's hundreds of records say what they are by their label.
-		...(vcs.changeset.changes.length <= SMALL_VERSION_RECORDS
-			? { stores: storeCounts(vcs.changeset.changes) }
-			: {}),
-		ms,
-		...timing,
-	});
+	const writeMs = Date.now() - startedAt;
+	for (const { vcs, timing, ms } of run.versions) {
+		syncDebugLog("v2:applied", {
+			version: vcs.version,
+			records: vcs.changeset.changes.length,
+			action: vcs.action,
+			// What a small version carried, store by store ("players:11
+			// events:1"), so a capture can tell an edit from whatever else went
+			// up under its name. A sim's hundreds of records say what they are
+			// by their label.
+			...(vcs.changeset.changes.length <= SMALL_VERSION_RECORDS
+				? { stores: storeCounts(vcs.changeset.changes) }
+				: {}),
+			// Its own share (laying it on the run); the write is the run's, on
+			// its last version.
+			ms: vcs.version === last ? ms + writeMs : ms,
+			...(run.versions.length > 1 && vcs.version === last
+				? { run: `${first}-${last}`, written: changes.length, writeMs }
+				: {}),
+			...timing,
+		});
+	}
 	// A small delta has no business taking seconds; when it does (Safari
 	// IndexedDB stalling after idle is the known culprit), make the stall
 	// visible in the capture instead of leaving a silent gap.
-	if (ms > 5000) {
+	if (writeMs > 5000) {
 		syncDebugLog("v2:slow-apply", {
-			version: vcs.version,
-			records: vcs.changeset.changes.length,
-			ms,
+			version: last,
+			...(run.versions.length > 1 ? { run: `${first}-${last}` } : {}),
+			records: run.records,
+			ms: writeMs,
 		});
 	}
-	return "apply";
+};
+
+// Apply one versioned changeset: a run of one.
+export const applyVersionedChangeset = async (
+	vcs: VersionedChangeset,
+	timing?: Record<string, number | undefined>,
+	// This device's own changes waiting to publish (see resolveWrites).
+	rebase?: PendingRebase,
+): Promise<ApplyDecision["type"]> => {
+	if (!checkApplyGuard()) {
+		throw new Error(
+			"Refusing to apply a v2 version: the loaded league is not the one this sync session belongs to.",
+		);
+	}
+	const run = await openRun(rebase);
+	const outcome = await stageVersion(run, vcs, timing);
+	if (outcome === "apply") {
+		await commitRun(run);
+	}
+	return outcome;
 };
 
 // Put this device's OWN not-yet-published changes back after a checkpoint
@@ -443,6 +586,7 @@ export const reapplyOwnChangesLocally = async (
 	// Queued before this device updated, they can be in the old shape too
 	const changes = await upgradeLegacyChanges(changesInput);
 	const stores = [...new Set(changes.map((change) => String(change.store)))];
+	const flushesBefore = idb.cache.flushesStarted;
 	const transaction = (idb.league as any).transaction(stores, "readwrite");
 	for (const change of changes) {
 		const objectStore = transaction.objectStore(String(change.store));
@@ -454,7 +598,7 @@ export const reapplyOwnChangesLocally = async (
 	}
 	await transaction.done;
 	try {
-		await patchCache(changes);
+		await patchCache(changes, flushesBefore);
 	} catch (error) {
 		syncDebugLog("v2:cache-patch-failed", { reapply: true, error });
 	}

@@ -98,12 +98,52 @@ export const formatInjuryForensics = (
 	].join("\n");
 };
 
-export const recordInjuryForensics = async (
+// Entries waiting to be written, and the write under way. One read and one
+// write of the ring takes every entry queued meanwhile: a catch-up applying a
+// sim day notes every injured player's countdown at once (dozens of rows a
+// version), and a read and a write each was most of a version's apply time.
+let queued: InjuryForensicsEntry[] = [];
+let writing: Promise<void> | undefined;
+
+const writeQueued = async (): Promise<void> => {
+	while (queued.length > 0) {
+		const batch = queued;
+		queued = [];
+		try {
+			let entries = (await idb.meta.get("attributes", KEY)) as
+				| InjuryForensicsEntry[]
+				| undefined;
+			for (const entry of batch) {
+				entries = appendInjuryForensics(entries, entry);
+			}
+			await idb.meta.put("attributes", entries, KEY);
+		} catch {
+			// Best effort only.
+		}
+	}
+};
+
+const startWriting = (): Promise<void> => {
+	if (!writing) {
+		writing = writeQueued().finally(() => {
+			writing = undefined;
+			// (One queued as the last write ended.)
+			if (queued.length > 0) {
+				void startWriting();
+			}
+		});
+	}
+	return writing;
+};
+
+// Resolves once the entry is written (or failed to be). Callers that only
+// note may leave it unawaited: entries are written in the order they came.
+export const recordInjuryForensics = (
 	entry: Omit<InjuryForensicsEntry, "at" | "season" | "phase">,
 ): Promise<void> => {
 	// Forensics must never be the reason a sim or an apply fails.
 	try {
-		const full: InjuryForensicsEntry = {
+		queued.push({
 			at: Date.now(),
 			season: (() => {
 				try {
@@ -120,20 +160,21 @@ export const recordInjuryForensics = async (
 				}
 			})(),
 			...entry,
-		};
-		const prior = (await idb.meta.get("attributes", KEY)) as
-			| InjuryForensicsEntry[]
-			| undefined;
-		await idb.meta.put("attributes", appendInjuryForensics(prior, full), KEY);
+		});
 	} catch {
-		// Best effort only.
+		return Promise.resolve();
 	}
+	return startWriting();
 };
 
 export const getInjuryForensics = async (): Promise<
 	InjuryForensicsEntry[] | undefined
 > => {
 	try {
+		// Entries still being written included.
+		while (writing) {
+			await writing;
+		}
 		return (await idb.meta.get("attributes", KEY)) as
 			| InjuryForensicsEntry[]
 			| undefined;
@@ -150,13 +191,18 @@ export const getInjuryForensics = async (): Promise<
 export const noteInjuryApply = async (
 	incoming: any,
 	context: { action?: string; version?: number },
+	// Where the local row is, when not (only) in the cache: the v2 apply's
+	// run, with the versions before this one laid on.
+	lookup?: (store: string, id: number) => Promise<unknown>,
 ): Promise<void> => {
 	try {
 		const pid = incoming?.pid;
 		if (typeof pid !== "number") {
 			return;
 		}
-		const local = await idb.cache.players.get(pid);
+		const local = (
+			lookup ? await lookup("players", pid) : await idb.cache.players.get(pid)
+		) as any;
 		if (!local) {
 			return;
 		}
@@ -187,7 +233,9 @@ export const noteInjuryApply = async (
 			console.error(`[injury-forensics] SUSPICIOUS apply: ${detail}`);
 		}
 
-		await recordInjuryForensics({
+		// Not awaited: the apply doesn't wait on its own forensics, and the
+		// version's rows go into the ring together.
+		void recordInjuryForensics({
 			source: "apply",
 			detail,
 			...(suspicious ? { suspicious: true } : {}),

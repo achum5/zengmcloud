@@ -849,6 +849,8 @@ class Cache {
 
 	_maxIds: Record<Store, number>;
 
+	_flushesStarted = 0;
+
 	newLeague: boolean;
 
 	_requestInd: number;
@@ -1337,6 +1339,7 @@ class Cache {
 		}
 
 		const updateLastPlayed = this._dirty;
+		this._flushesStarted += 1;
 
 		// Take the pending writes out of the cache up front, so that writes that happen while waiting for the transaction go into new sets. If the transaction fails, these are merged back in so they will be retried on the next flush.
 		const pending = stores.map((store) => {
@@ -1636,10 +1639,12 @@ class Cache {
 		}
 	}
 
+	// `owed` false: the row is already in the database as it is (see mirror).
 	_storeObj(
 		type: "add" | "put",
 		store: Store,
 		obj: any,
+		owed = true,
 	): Promise<number | string> {
 		const pk = storeInfos[store].pk;
 
@@ -1694,9 +1699,18 @@ class Cache {
 				? Number.parseInt(obj[pk])
 				: obj[pk];
 
-		this._dirtyRecords[store].add(idParsed);
+		// A write of this device's own still owed to this row is written
+		// after all, with this value: a delete owed would otherwise take away
+		// a row the database has, and a put owed is one write either way.
+		if (
+			owed ||
+			this._dirtyRecords[store].has(idParsed) ||
+			this._deletes[store].has(idParsed)
+		) {
+			this._dirtyRecords[store].add(idParsed);
 
-		this._dirty = true;
+			this._dirty = true;
+		}
 
 		this._markDirtyIndexes(store, obj, prevObj);
 
@@ -1729,9 +1743,12 @@ class Cache {
 		}
 	}
 
-	async _delete(store: Store, id: number | string) {
+	async _delete(store: Store, id: number | string, owed = true) {
 		await this._waitForStatus("full");
+		this._deleteRow(store, id, owed);
+	}
 
+	_deleteRow(store: Store, id: number | string, owed: boolean) {
 		// Snapshot the row BEFORE removing it, so the sync layer can ship an
 		// identity-based delete for logically-keyed stores (teamSeasons/teamStats)
 		// instead of a raw `rid` that means a different row on another device.
@@ -1748,13 +1765,56 @@ class Cache {
 				? Number.parseInt(id)
 				: id;
 
-		this._deletes[store].add(idParsed);
+		// (Gone from the database already: an owed put of it finds no row
+		// and writes nothing.)
+		if (owed) {
+			this._deletes[store].add(idParsed);
 
-		this._dirty = true;
+			this._dirty = true;
+		}
 
 		this._markDirtyIndexes(store);
 
 		changeTracker.record(store, id, "delete", deletedRow);
+	}
+
+	// Rows another transaction has just written to the database itself (a
+	// league mate's version: sync/v2/applyVersion.ts), held here as they are
+	// there - not written again by the next flush. A catch-up applies tens of
+	// thousands of records; marked dirty, every one of them went to disk twice,
+	// the second time in flushes that held up the versions still to apply.
+	//
+	// Only when no flush has started since that transaction was opened
+	// (flushesStarted, read before it): a flush that took this device's own
+	// owed writes out meanwhile may have put older copies of some of these
+	// rows down after it. Then they are all owed, as any other write.
+	async mirror(
+		changes: readonly {
+			type: "put" | "delete";
+			store: string;
+			id: number | string;
+			value?: unknown;
+		}[],
+		flushesBefore: number,
+	) {
+		await this._waitForStatus("full");
+		const owed = this._flushesStarted !== flushesBefore;
+		for (const change of changes) {
+			const store = change.store as Store;
+			if (!Object.hasOwn(storeInfos, store)) {
+				continue;
+			}
+			if (change.type === "delete") {
+				this._deleteRow(store, change.id, owed);
+			} else {
+				this._storeObj("put", store, change.value, owed);
+			}
+		}
+	}
+
+	// How many flushes have started, ever (see mirror).
+	get flushesStarted() {
+		return this._flushesStarted;
 	}
 
 	async _clear(store: Store) {

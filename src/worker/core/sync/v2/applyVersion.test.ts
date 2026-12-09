@@ -7,8 +7,11 @@ import { setApplyGuard } from "../applyGuard.ts";
 import {
 	applyCheckpointV2,
 	applyVersionedChangeset,
+	commitRun,
 	dropPlayedScheduleRows,
+	openRun,
 	readAppliedVersion,
+	stageVersion,
 } from "./applyVersion.ts";
 import { APPLIED_VERSION_KEY, type VersionedChangeset } from "./protocol.ts";
 
@@ -552,6 +555,235 @@ describe("applyVersionedChangeset", () => {
 		const waiting = saved[0].changeset.changes[0];
 		assert.isUndefined(waiting.patch);
 		assert.strictEqual(waiting.value.tid, 2);
+	});
+});
+
+// A catch-up writes the versions already here as one run: one transaction,
+// each record once at its last value, the marker at the run's last version.
+describe("a run of versions", () => {
+	let restoreCache: () => void;
+
+	beforeEach(async () => {
+		resetG();
+		g.setWithoutSavingToDB("season", 2006);
+		await resetCache({});
+		restoreCache = stubCacheLifecycle();
+		changeTracker.disable();
+		changeTracker.reset();
+	});
+
+	afterEach(() => {
+		restoreCache();
+		setApplyGuard(undefined);
+	});
+
+	const gpPatch = (gp: number) => ({
+		store: "players" as any,
+		id: 1,
+		type: "put" as const,
+		value: undefined,
+		patch: [[["stats", 0, "gp"], gp]] as any,
+	});
+
+	// Counts the transactions and the puts each one issues.
+	const counting = (db: any) => {
+		const puts: number[] = [];
+		const transaction = db.transaction;
+		db.transaction = (stores?: string | string[]) => {
+			const tx = transaction(stores);
+			if (stores === undefined) {
+				return tx;
+			}
+			puts.push(0);
+			const at = puts.length - 1;
+			const objectStore = tx.objectStore;
+			tx.objectStore = (name: string) => {
+				const os = objectStore(name);
+				const put = os.put;
+				os.put = (row: any) => {
+					puts[at]! += 1;
+					return put(row);
+				};
+				return os;
+			};
+			return tx;
+		};
+		return puts;
+	};
+
+	test("one transaction, each record once at its last value, the marker last", async () => {
+		const db = makeLeagueDb({
+			players: [{ pid: 1, tid: 5, stats: [{ gp: 10 }] }],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
+		});
+		(idb as any).league = db;
+		const puts = counting(db);
+		const run = await openRun();
+		assert.strictEqual(await stageVersion(run, vcs(8, [gpPatch(11)])), "apply");
+		assert.strictEqual(
+			await stageVersion(run, vcs(9, [gpPatch(12), tradePut(9, 3)])),
+			"apply",
+		);
+		assert.strictEqual(
+			await stageVersion(
+				run,
+				vcs(10, [
+					gpPatch(13),
+					{ store: "players" as any, id: 9, type: "delete" as const },
+				]),
+			),
+			"apply",
+		);
+		// Nothing written until the run is.
+		assert.strictEqual(await readAppliedVersion(), 7);
+		assert.deepEqual(puts, []);
+
+		await commitRun(run);
+		assert.strictEqual(await readAppliedVersion(), 10);
+		// Player 1 once, the marker: one transaction.
+		assert.deepEqual(puts, [2]);
+		const players = await db.getAll("players");
+		assert.deepEqual(players, [{ pid: 1, tid: 5, stats: [{ gp: 13 }] }]);
+		assert.strictEqual(
+			((await idb.cache.players.get(1)) as any)?.stats[0].gp,
+			13,
+		);
+		assert.isUndefined(await idb.cache.players.get(9));
+	});
+
+	test("a run never written leaves the device where it was", async () => {
+		const db = makeLeagueDb({
+			players: [{ pid: 1, tid: 5, stats: [{ gp: 10 }] }],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
+		});
+		(idb as any).league = db;
+		const run = await openRun();
+		await stageVersion(run, vcs(8, [gpPatch(11)]));
+		await stageVersion(run, vcs(9, [gpPatch(12)]));
+		assert.strictEqual(await readAppliedVersion(), 7);
+		assert.deepEqual(await db.getAll("players"), [
+			{ pid: 1, tid: 5, stats: [{ gp: 10 }] },
+		]);
+		// The next run starts from the marker and lands them for real.
+		const again = await openRun();
+		assert.strictEqual(again.next, 8);
+	});
+
+	test("a version that fails adds nothing; the ones before it are still written", async () => {
+		const db = makeLeagueDb({
+			players: [{ pid: 1, tid: 5, stats: [{ gp: 10 }] }],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
+		});
+		(idb as any).league = db;
+		const run = await openRun();
+		await stageVersion(run, vcs(8, [gpPatch(11)]));
+		let failed = false;
+		try {
+			await stageVersion(
+				run,
+				vcs(9, [
+					gpPatch(12),
+					{
+						store: "players" as any,
+						id: 4,
+						type: "put" as const,
+						value: undefined,
+						patch: [[["tid"], 2]] as any,
+					},
+				]),
+			);
+		} catch {
+			failed = true;
+		}
+		assert.isTrue(failed);
+		await commitRun(run);
+		assert.strictEqual(await readAppliedVersion(), 8);
+		assert.strictEqual((await db.get("players", 1)).stats[0].gp, 11);
+	});
+
+	test("a version out of order is declined, and the run keeps what it has", async () => {
+		(idb as any).league = makeLeagueDb({
+			players: [{ pid: 1, tid: 5, stats: [{ gp: 10 }] }],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
+		});
+		const run = await openRun();
+		await stageVersion(run, vcs(8, [gpPatch(11)]));
+		assert.strictEqual(await stageVersion(run, vcs(10, [gpPatch(12)])), "gap");
+		assert.strictEqual(
+			await stageVersion(run, vcs(8, [gpPatch(12)])),
+			"duplicate",
+		);
+		await commitRun(run);
+		assert.strictEqual(await readAppliedVersion(), 8);
+	});
+
+	test("a game saved earlier in the run counts as played for a later schedule row", async () => {
+		const db = makeLeagueDb({
+			schedule: [{ gid: 5, day: 3 }],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
+		});
+		(idb as any).league = db;
+		const run = await openRun();
+		await stageVersion(
+			run,
+			vcs(8, [
+				{
+					store: "games" as any,
+					id: 5,
+					type: "put" as const,
+					value: { gid: 5 },
+				},
+				{ store: "schedule" as any, id: 5, type: "delete" as const },
+			]),
+		);
+		await stageVersion(
+			run,
+			vcs(9, [
+				{
+					store: "schedule" as any,
+					id: 5,
+					type: "put" as const,
+					value: { gid: 5, day: 3 },
+				},
+			]),
+		);
+		await commitRun(run);
+		assert.deepEqual(await db.getAll("schedule"), []);
+	});
+
+	test("rows written by the apply are not owed to the database again", async () => {
+		(idb as any).league = makeLeagueDb({
+			players: [{ pid: 2, tid: 1 }],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
+		});
+		// A write of this device's own, still owed.
+		await idb.cache.players.put({ pid: 2, tid: 1, note: "mine" } as any);
+		(idb.cache as any)._dirtyRecords.players.clear();
+		(idb.cache as any)._dirtyRecords.players.add(2);
+
+		await applyVersionedChangeset(vcs(8, [tradePut(1, 3), tradePut(2, 4)]));
+		const owed = (idb.cache as any)._dirtyRecords.players as Set<number>;
+		assert.isFalse(owed.has(1));
+		// (Still owed: written again, with what the version left.)
+		assert.isTrue(owed.has(2));
+		assert.strictEqual(((await idb.cache.players.get(2)) as any).tid, 4);
+	});
+
+	test("a flush that started during the apply leaves its rows owed", async () => {
+		(idb as any).league = makeLeagueDb({
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
+		});
+		const db = (idb as any).league;
+		const transaction = db.transaction;
+		db.transaction = (stores?: string | string[]) => {
+			const tx = transaction(stores);
+			if (stores !== undefined) {
+				(idb.cache as any)._flushesStarted += 1;
+			}
+			return tx;
+		};
+		await applyVersionedChangeset(vcs(8, [tradePut(1, 3)]));
+		assert.isTrue((idb.cache as any)._dirtyRecords.players.has(1));
 	});
 });
 

@@ -49,8 +49,11 @@ import type {
 } from "../types.ts";
 import {
 	applyCheckpointV2,
-	applyVersionedChangeset,
+	commitRun,
 	dropPlayedScheduleRows,
+	openRun,
+	stageVersion,
+	type VersionRun,
 	readAppliedVersion,
 	reapplyOwnChangesLocally,
 } from "./applyVersion.ts";
@@ -187,6 +190,11 @@ const READ_RESCUE_QUICK_MS = 2_500;
 // A read back within this (from when it was sent) means the link is quick
 // again, and the walk goes back to its full read-ahead.
 const FAST_READ_MS = 1_500;
+// A catch-up's run of versions written together (applyVersion.ts) holds at
+// most this many versions, and stops taking more past this many records in:
+// a run is held in memory until it is written.
+const RUN_MAX_VERSIONS = 20;
+const RUN_MAX_RECORDS = 15_000;
 
 // After tearing the Firestore connection down and back up, give it a moment to
 // re-establish before reading through it. Reading immediately is how a cycle
@@ -1998,6 +2006,9 @@ export class SyncEngineV2 {
 				const PREFETCH_AHEAD = 4;
 				// How long each read that came back took, from when it was sent.
 				const readMs = new Map<number, number>();
+				// The versions whose read has come back with the version (see the
+				// run below).
+				const landed = new Set<number>();
 				// Each payload unpacked as soon as it lands, while the versions
 				// before it are still being written - not afterwards, in line, with
 				// nothing else going on: a sim day is hundreds of records to
@@ -2026,6 +2037,7 @@ export class SyncEngineV2 {
 					// which is why a roster move now lands the moment the pointer
 					// push arrives, even when chunk reads are hanging.
 					if (version === state.version && state.inlineDelta !== undefined) {
+						landed.add(version);
 						return Promise.resolve({
 							serialized: state.inlineDelta,
 							authorId: state.authorId,
@@ -2055,6 +2067,7 @@ export class SyncEngineV2 {
 						(value) => {
 							readMs.set(version, Date.now() - sentAt);
 							if (value) {
+								landed.add(version);
 								decodeAhead(version, value.serialized);
 							}
 							return value;
@@ -2089,9 +2102,69 @@ export class SyncEngineV2 {
 				if (coalesce) {
 					beginCoalescedRefresh();
 				}
+				// The versions laid on the run so far, not written yet
+				// (applyVersion.ts: a run goes to disk as one transaction, each
+				// record once). Versions keep joining it while the next one is
+				// already here; before the walk waits on a read, and at the end,
+				// it is written, and then each of its versions is counted applied
+				// as before.
+				let run: VersionRun | undefined;
+				let runVersions: {
+					version: number;
+					delta: { authorId: string; action: string; at: number };
+					changeset: Changeset;
+				}[] = [];
+				const commitStaged = async () => {
+					const open = run;
+					const versions = runVersions;
+					run = undefined;
+					runVersions = [];
+					if (!open) {
+						return;
+					}
+					const commitStartedAt = Date.now();
+					await commitRun(open);
+					spent.applyMs += Date.now() - commitStartedAt;
+					for (const { version, delta, changeset } of versions) {
+						this.noteVersion({
+							version,
+							authorId: delta.authorId,
+							action: delta.action,
+							at: delta.at,
+							records: changeset.changes.length,
+							attrs: changeset.changes
+								.filter((c) => c.store === "gameAttributes")
+								.map((c) => String(c.id)),
+						});
+						this.appliedMirror = Math.max(this.appliedMirror, version);
+						progressed = true;
+						// A delta that applied is proof the connection works, so the
+						// failure streak starts over. Without this the streak only ever
+						// reset on reaching the head, which meant a device walking a big
+						// gap over a patchy link accumulated failures across passes that
+						// were each mostly SUCCESSFUL - fifty versions applied and one
+						// read lost still counted as a pass that failed. The streak then
+						// only went up, which is how the retry cadence and the network
+						// cycling both ended up permanently in their most aggressive
+						// state on the device that could least afford it.
+						this.resetCatchupFailureTracking();
+						this.wedgeRemedyCount = 0;
+						this.lastRemoteApplyAt = Date.now();
+						if (this.catchUpPillShown) {
+							this.reportCatchUpProgress(this.appliedMirror, this.roomVersion);
+						}
+						const afterStartedAt = Date.now();
+						await this.afterRemoteApply(changeset);
+						spent.afterMs += Date.now() - afterStartedAt;
+					}
+				};
 				try {
 					for (const [i, version] of plan.versions.entries()) {
 						step = `delta@${version}`;
+						// Not here yet: what the run holds is written before waiting.
+						if (!landed.has(version)) {
+							await commitStaged();
+						}
 						const reach = this.slowReads ? 1 : PREFETCH_AHEAD;
 						for (
 							let ahead = i;
@@ -2139,21 +2212,30 @@ export class SyncEngineV2 {
 						decoded.delete(version);
 						const decodeMs = Date.now() - decodeStartedAt;
 						const applyStartedAt = Date.now();
-						const outcome = await applyVersionedChangeset(
-							{
-								version,
-								authorId: delta.authorId,
-								action: delta.action,
-								changeset,
-								at: delta.at,
-							},
-							{ waitMs, readMs: readMs.get(version), decodeMs },
+						let outcome: Awaited<ReturnType<typeof stageVersion>>;
+						try {
 							// Our own waiting changes, laid over what arrives.
-							{
+							run ??= await openRun({
 								entries: await this.pendingEntries(),
 								save: (entry) => this.updatePending(entry),
-							},
-						);
+							});
+							outcome = await stageVersion(
+								run,
+								{
+									version,
+									authorId: delta.authorId,
+									action: delta.action,
+									changeset,
+									at: delta.at,
+								},
+								{ waitMs, readMs: readMs.get(version), decodeMs },
+							);
+						} catch (error) {
+							// The versions before it are written; this one fails as
+							// it always has.
+							await commitStaged();
+							throw error;
+						}
 						spent.versions += 1;
 						spent.waitMs += waitMs;
 						spent.decodeMs += decodeMs;
@@ -2161,38 +2243,19 @@ export class SyncEngineV2 {
 						if (outcome === "gap") {
 							// The marker moved backwards relative to the plan - only possible
 							// if a checkpoint restore is needed after all. Re-plan.
+							await commitStaged();
 							break;
 						}
-						this.noteVersion({
-							version,
-							authorId: delta.authorId,
-							action: delta.action,
-							at: delta.at,
-							records: changeset.changes.length,
-							attrs: changeset.changes
-								.filter((c) => c.store === "gameAttributes")
-								.map((c) => String(c.id)),
-						});
-						this.appliedMirror = Math.max(this.appliedMirror, version);
-						progressed = true;
-						// A delta that applied is proof the connection works, so the
-						// failure streak starts over. Without this the streak only ever
-						// reset on reaching the head, which meant a device walking a big
-						// gap over a patchy link accumulated failures across passes that
-						// were each mostly SUCCESSFUL - fifty versions applied and one
-						// read lost still counted as a pass that failed. The streak then
-						// only went up, which is how the retry cadence and the network
-						// cycling both ended up permanently in their most aggressive
-						// state on the device that could least afford it.
-						this.resetCatchupFailureTracking();
-						this.wedgeRemedyCount = 0;
-						this.lastRemoteApplyAt = Date.now();
-						if (this.catchUpPillShown) {
-							this.reportCatchUpProgress(this.appliedMirror, this.roomVersion);
+						runVersions.push({ version, delta, changeset });
+						const next = plan.versions[i + 1];
+						if (
+							next === undefined ||
+							!landed.has(next) ||
+							run!.versions.length >= RUN_MAX_VERSIONS ||
+							run!.records >= RUN_MAX_RECORDS
+						) {
+							await commitStaged();
 						}
-						const afterStartedAt = Date.now();
-						await this.afterRemoteApply(changeset);
-						spent.afterMs += Date.now() - afterStartedAt;
 						const rescuedTwice = this.lastReadRescued;
 						if (rescuedMs !== undefined) {
 							this.lastReadRescued = true;
@@ -2228,7 +2291,15 @@ export class SyncEngineV2 {
 				} finally {
 					// Runs on every exit - the delta-missing return, the gap break,
 					// and a throw - so a walk can never leave the UI banked and
-					// frozen on the state it started from.
+					// frozen on the state it started from. (And a run still open
+					// is written: its versions are good.)
+					if (run) {
+						try {
+							await commitStaged();
+						} catch (error) {
+							syncDebugLog("v2:run-commit-failed", { error: String(error) });
+						}
+					}
 					if (coalesce) {
 						endCoalescedRefresh();
 					}

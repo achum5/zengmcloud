@@ -76,6 +76,52 @@ describe("patches", () => {
 		);
 	});
 
+	test("only what it goes through is copied, and the copy it was laid on is unchanged", () => {
+		const before = base();
+		const frozen = JSON.stringify(before);
+		const after = base();
+		after.stats[1]!.gp = 11;
+		const built = applyPatch(before, patchOf(base(), after)!);
+		assert.isTrue(deepEqual(built, after));
+		assert.strictEqual(JSON.stringify(before), frozen);
+		// The changed row and the levels above it are new; the rest is shared.
+		assert.notStrictEqual(built.stats, before.stats);
+		assert.notStrictEqual(built.stats[1], before.stats[1]);
+		assert.strictEqual(built.stats[0], before.stats[0]);
+		assert.strictEqual(built.ratings, before.ratings);
+	});
+
+	test("markers come back as numbers wherever they are, like JSON.parse's reviver", () => {
+		const value = {
+			a: Infinity,
+			b: [1, -Infinity, { c: Number.NaN, d: "__Infinity__x" }],
+			e: "__",
+			f: "",
+			g: null,
+			h: [[Infinity]],
+		};
+		const text = serializeChangeset(value);
+		const reviver = (_key: string, v: unknown) =>
+			v === "__Infinity__"
+				? Infinity
+				: v === "__-Infinity__"
+					? -Infinity
+					: v === "__NaN__"
+						? Number.NaN
+						: v;
+		const back = deserializeChangeset(text);
+		assert.isTrue(deepEqual(back, JSON.parse(text, reviver)));
+		assert.strictEqual(back.a, Infinity);
+		assert.strictEqual(back.b[1], -Infinity);
+		assert.isTrue(Number.isNaN(back.b[2].c));
+		assert.strictEqual(back.b[2].d, "__Infinity__x");
+		assert.strictEqual(back.h[0][0], Infinity);
+		assert.strictEqual(
+			deserializeChangeset(serializeChangeset(Infinity)),
+			Infinity,
+		);
+	});
+
 	test("a copy it wasn't made from is refused, not guessed at", () => {
 		const after = base();
 		after.stats[1]!.gp = 11;
