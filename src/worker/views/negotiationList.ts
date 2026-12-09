@@ -21,6 +21,7 @@ import {
 } from "../core/collegeLevel/stay.ts";
 import { portalOpen } from "../core/collegeLevel/portal.ts";
 import { chanceAtOffer, stockText } from "../core/collegeLevel/declare.ts";
+import { comingDraftClass } from "../core/collegeLevel/draftClass.ts";
 import { adMove } from "../core/collegeLevel/athleticDirector.ts";
 import { ROSTER_MAX } from "../core/collegeLevel/recruiting.ts";
 import { collegeLevelPlayers } from "../core/collegeLevel/players.ts";
@@ -105,9 +106,16 @@ const collegeNegotiationList = async () => {
 		return s ? `${s.region} ${s.name}` : "";
 	};
 
+	// Those going pro: where they stand as Draft Scouting and their pages
+	// have it (draftClass.ts comingDraftClass).
+	const shown = players.some((p) => p.stay?.draft)
+		? (await comingDraftClass()).shown
+		: undefined;
+
 	const rows = [];
 	for (const p of players.sort((a, b) => b.value - a.value)) {
 		const stay = p.stay!;
+		const pick = shown?.get(p.pid)?.pick;
 		const ratings = last(p.ratings);
 		const line = await getCollegeLine(p.pid, season);
 		const gp = line?.gp ?? 0;
@@ -125,7 +133,7 @@ const collegeNegotiationList = async () => {
 				: p.school!.recruited
 					? `Signed out of high school in ${p.school!.year0}${p.school!.stars ? ` (${p.school!.stars}★)` : ""}`
 					: `Joined in ${p.school!.year0}`;
-		const why = stayWhy(stay);
+		const why = stayWhy(stay, pick);
 		// (An offer still waiting for his answer: saved before he answered on
 		// the spot, Alex 2026-12-08.)
 		const status =
@@ -192,8 +200,8 @@ const collegeNegotiationList = async () => {
 				draft: stay.draft
 					? {
 							chance: chanceAtOffer(stay.draft, stay.ask, stay.offer),
-							pick: Math.round(stay.draft.pick),
-							stock: stockText(stay.draft.pick),
+							pick: pick ?? Math.round(stay.draft.pick),
+							stock: stockText(pick ?? stay.draft.pick),
 						}
 					: undefined,
 				status,

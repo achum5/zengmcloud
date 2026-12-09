@@ -499,11 +499,11 @@ export const draftBoardNow = async () => {
 			}
 		}
 		certainOdds(rows, odds, certain);
-		return { draftSeason, declared: true, odds };
+		return { draftSeason, declared: true, odds, rows };
 	}
 	const odds: Map<number, DraftOdds> = rankBoard(rows, rankOf);
 	certainOdds(rows, odds, certain);
-	return { draftSeason, declared: false, odds };
+	return { draftSeason, declared: false, odds, rows };
 };
 
 // His draft move as the pros' draft news ("draft"), in his school's: he

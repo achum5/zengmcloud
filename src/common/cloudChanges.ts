@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1308,
+		date: "2026-12-09",
+		text: "College draft numbers now match everywhere. A player's projected pick is a mock draft down Draft Scouting's list: the players above him likely to go (50%+ odds) go first, so a #27 with everyone above him going is \"proj. pick 27\" on his page, on Draft Scouting, on his school's roster and on Stay or Leave. Before, it counted each player above by his odds, so it drifted a pick or more from the list. Players likely to go back to school have no pick in Draft Scouting's Proj column, and their page says where they'd go (\"pick 36 if he goes\"). 5th-years who won't make the draft class no longer show \"Draft odds: 100%\", and recruits on a mock draft are listed in Draft Scouting's class for the year their recruiting says.",
+	},
+	{
 		n: 1307,
 		date: "2026-12-09",
 		text: "Smoother 3D games on phones. Players' close-up head detail now loads one head a frame after the picture is drawn, not three at once in the middle of it, which made brief hitches when the camera cut or zoomed in. With 3D Frame Rate on, the memory test that held games near 50 fps for about half a minute is gone, and the meter itself makes less work for the phone.",

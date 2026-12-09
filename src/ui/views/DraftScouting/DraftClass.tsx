@@ -217,7 +217,7 @@ const classTable = ({
 	statsSeason?: number;
 }) => {
 	const showDraft = players.some(
-		(p) => p.draftChance !== undefined || p.pick !== undefined,
+		(p) => p.draftChance !== undefined || p.proj !== undefined,
 	);
 	// Without the college level, a real player's college (text).
 	const showCollegeName =
@@ -248,7 +248,7 @@ const classTable = ({
 		"%": { title: "Odds", desc: "Chance he's in this draft" },
 		Pick: {
 			title: "Proj",
-			desc: "Projected pick on your scouts' board",
+			desc: "Projected pick, as a mock draft: the players above him likely to go (50%+ odds) go first",
 			sortType: "number",
 		},
 		Ovr: {
@@ -405,7 +405,16 @@ const classTable = ({
 										value: `${draftPct(p.draftChance)}%`,
 										sortValue: p.draftChance,
 									},
-							p.pick ?? null,
+							p.proj
+								? p.proj.pick > p.proj.lastPick
+									? {
+											value: (
+												<span title="Undrafted">{`>${p.proj.lastPick}`}</span>
+											),
+											sortValue: p.proj.pick,
+										}
+									: p.proj.pick
+								: null,
 						]
 					: []),
 				...(p.ratingValues ?? []).map((value) =>

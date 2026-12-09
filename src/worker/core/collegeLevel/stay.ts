@@ -13,7 +13,6 @@ import { league } from "../index.ts";
 import { returningNilAsk } from "./nilMoney.ts";
 import {
 	boardRows,
-	draftBoardNow,
 	chanceAtOffer,
 	type DraftOdds,
 	rankBoard,
@@ -29,6 +28,7 @@ import { nextSeasonNil } from "./nilNext.ts";
 import { collegeLevelPlayers } from "./players.ts";
 import { keepsRealDraftYear, realDraftYear } from "./realDraft.ts";
 import { coachesSchool } from "./coached.ts";
+import { comingDraftClass, type ComingDraftClass } from "./draftClass.ts";
 
 // STAY OR LEAVE (Alex, 2026-12-04: BBGM's re-sign screen for college)
 //
@@ -236,8 +236,10 @@ const declaredStay = (
 
 // His mood about coming back, as the page shows it: each reason with what it
 // adds to his chance of leaving. A declared player's: the pull of his draft
-// stock (his chance of staying in on it alone), then what nudges it.
-export const stayWhy = (stay: CollegeStay) => {
+// stock (his chance of staying in on it alone), then what nudges it. `pick`:
+// his projected pick as the pages show it (draftClass.ts comingDraftClass),
+// else the one he declared on.
+export const stayWhy = (stay: CollegeStay, pick?: number) => {
 	const draft = stay.draft;
 	if (!draft) {
 		return stay.why ?? stay.reasons.map((text) => ({ text, risk: 0.2 }));
@@ -245,7 +247,7 @@ export const stayWhy = (stay: CollegeStay) => {
 	const nudges = draft.why.reduce((sum, row) => sum + row.amount, 0);
 	return [
 		{
-			text: draftPullText(draft.pick),
+			text: draftPullText(pick ?? draft.pick),
 			risk: sigmoid(draft.logit - nudges),
 		},
 		...draft.why.map(({ text, amount }) => ({ text, risk: amount / 4 })),
@@ -715,8 +717,8 @@ export const resolveStayOrLeave = async () => {
 // re-signing): why he'd leave or stay, those odds its percent.
 export const rosterStayOdds = async (
 	players: Player[],
-	// (The draft board, when the caller has it already.)
-	boardIn?: Awaited<ReturnType<typeof draftBoardNow>>,
+	// (The coming draft, when the caller has it already.)
+	boardIn?: ComingDraftClass,
 ) => {
 	const out = new Map<
 		number,
@@ -730,7 +732,7 @@ export const rosterStayOdds = async (
 	) {
 		return out;
 	}
-	const board = boardIn ?? (await draftBoardNow());
+	const board = boardIn ?? (await comingDraftClass());
 	const open = g.get("collegeStayOpen") === season;
 	const sids = new Set(players.map((p) => p.school?.sid ?? -1));
 	let ctx: Context | undefined;
@@ -764,7 +766,7 @@ export const rosterStayOdds = async (
 		let ask: number;
 		if (stay) {
 			back = stayBack(stay);
-			why = stayWhy(stay);
+			why = stayWhy(stay, board.shown.get(p.pid)?.pick);
 			ask = stay.offer ?? stay.ask;
 		} else {
 			ctx ??= await loadContext(await allCollegePlayers(season), sids);
@@ -776,7 +778,13 @@ export const rosterStayOdds = async (
 			back = open ? atAsk : (1 - (draft ?? 0)) * atAsk;
 			why = leave.why;
 			if (!open && odds && odds.chance >= 0.05) {
-				why = [{ text: draftPullText(odds.pick), risk: odds.chance }, ...why];
+				why = [
+					{
+						text: draftPullText(board.shown.get(p.pid)?.pick ?? odds.pick),
+						risk: odds.chance,
+					},
+					...why,
+				];
 			}
 			ask = askFor(p, ctx);
 		}

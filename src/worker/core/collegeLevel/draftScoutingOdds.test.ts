@@ -10,6 +10,14 @@ import { g } from "../../util/index.ts";
 import draftScouting, { ovrGainToDraft } from "../../views/draftScouting.ts";
 import { gainsBetween, ovrNow } from "./setup.ts";
 import { boardRows, draftBoardNow } from "./declare.ts";
+import {
+	comingDraftClass,
+	PROJECTED_IN,
+	projectCollegeProspects,
+} from "./draftClass.ts";
+import { draftProjections } from "./draftProjection.ts";
+import { collegeLevelPlayers } from "./players.ts";
+import { startRecruitingClass } from "./recruiting.ts";
 
 // Draft Scouting, the player page's draft odds and projected pick, and the
 // decision to declare all go by one board, the scouts' (Alex, 2026-12-08:
@@ -125,7 +133,6 @@ test(
 		assert.strictEqual(out.draftYears[0], board.draftSeason);
 		assert.isAtLeast(out.draftYears.length, 3);
 		for (const row of coming.players) {
-			assert.strictEqual(row.pick, Math.round(board.odds.get(row.pid)!.pick));
 			assert.strictEqual(row.ratingValues.length, out.ratingKeys.length);
 			assert.isAbove(row.hgt, 60);
 			if (row.school) {
@@ -133,6 +140,71 @@ test(
 				assert.isString(row.school.conf);
 			}
 		}
+		// One number for his place and one for his pick, the same on every
+		// page (Alex, 2026-12-09: #27 on Draft Scouting, "proj. pick 26" on
+		// his page): the projected pick is a mock draft down the list, the
+		// players above him likely to go (50%+) going first, so it's his rank
+		// less those above him projected to go back to school.
+		const shownClass = await comingDraftClass();
+		let goingBack = 0;
+		for (const row of coming.players) {
+			const shown = shownClass.shown.get(row.pid)!;
+			assert.strictEqual(shown.rank, row.rank);
+			assert.strictEqual(shown.pick, row.rank - goingBack);
+			const going = (row.draftChance ?? 1) >= PROJECTED_IN;
+			if (going) {
+				assert.strictEqual(row.proj.pick, shown.pick);
+			} else {
+				// (No pick in the mock for one going back.)
+				assert.isUndefined(row.proj);
+				goingBack += 1;
+			}
+		}
+		assert.isAbove(goingBack, 0);
+		// The top of the list: everyone going, so the pick is the rank.
+		for (const row of coming.players.slice(0, 10)) {
+			assert.strictEqual(row.proj.pick, row.rank);
+		}
+
+		// Those out of eligibility: 100% if they're in the class Draft
+		// Scouting lists, else nothing (they finish their careers), not the
+		// "Draft odds: 100%" every 5th-year in the country had.
+		const listed = new Set(coming.players.map((row: any) => row.pid));
+		const fifths = rows.filter(
+			(row) =>
+				row.p.school &&
+				board.draftSeason - row.p.school.year0 + 1 === COLLEGE_SEASONS,
+		);
+		const inClass = fifths.filter((row) => listed.has(row.p.pid));
+		assert.isAbove(inClass.length, 0);
+		assert.isAbove(fifths.length, inClass.length * 5);
+		for (const row of fifths) {
+			const shownOdds = shownClass.odds.get(row.p.pid);
+			if (listed.has(row.p.pid)) {
+				assert.strictEqual(shownOdds?.chance, 1);
+			} else {
+				assert.isUndefined(shownOdds);
+			}
+		}
+
+		// A recruit on a mock draft (the Recruiting page's "Projected draft")
+		// is in that draft's class on Draft Scouting.
+		await startRecruitingClass();
+		const recruits = (await collegeLevelPlayers()).filter(
+			(p) => p.recruit && !p.recruit.transfer,
+		);
+		const mock = await draftProjections(recruits);
+		assert.isAbove(mock.size, 5);
+		const listedIn = new Map<number, number>();
+		for (const [year, players] of (await projectCollegeProspects()).classes) {
+			for (const p of players) {
+				listedIn.set(p.pid, year);
+			}
+		}
+		for (const [pid, proj] of mock) {
+			assert.strictEqual(listedIn.get(pid), proj.year, `recruit ${pid}`);
+		}
+
 		const next: any = await (draftScouting as any).load({
 			updateEvents: new Set(["firstRun"]),
 			inputs: { focusSeason: board.draftSeason + 1 },
@@ -143,6 +215,6 @@ test(
 		assert.isAbove(next.players.length, 40);
 		// (Later classes' underclassmen are on the coming board with long
 		// odds: no projected pick for them.)
-		assert.isTrue(next.players.every((row: any) => row.pick === undefined));
+		assert.isTrue(next.players.every((row: any) => row.proj === undefined));
 	},
 );

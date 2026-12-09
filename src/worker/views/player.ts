@@ -70,7 +70,11 @@ import { getGroupPrefix } from "../core/awards/prefixes.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import type { LeagueUrlParts } from "../../ui/router/types.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { draftBoardNow } from "../core/collegeLevel/declare.ts";
+import {
+	comingDraftClass,
+	lastPickNow,
+	PROJECTED_IN,
+} from "../core/collegeLevel/draftClass.ts";
 import { rosterStayOdds } from "../core/collegeLevel/stay.ts";
 
 export const processInputs = (
@@ -928,8 +932,12 @@ export const playerCollege = async (p: Player) => {
 		| {
 				season: number;
 				chance: number;
-				// (Undefined: projected to go undrafted.)
+				// His projected pick (undefined: projected to go undrafted) and
+				// his place on Draft Scouting's list (draftClass.ts
+				// comingDraftClass), as that page has them.
 				pick?: number;
+				rank?: number;
+				ifGoes: boolean;
 				declared: boolean;
 				// Out of eligibility after this season: in it for sure.
 				final?: boolean;
@@ -939,17 +947,18 @@ export const playerCollege = async (p: Player) => {
 	// re-signing; the school roster's).
 	let mood;
 	if (isCollegeTid(p.tid) && school) {
-		const board = await draftBoardNow();
+		const board = await comingDraftClass();
 		mood = (await rosterStayOdds([p], board)).get(p.pid)?.mood;
 		const odds = board.odds.get(p.pid);
+		const shown = board.shown.get(p.pid);
 		if (odds) {
 			draft = {
 				season: board.draftSeason,
 				chance: odds.chance,
-				pick:
-					odds.pick <= g.get("numActiveTeams") * g.get("numDraftRounds")
-						? Math.round(odds.pick)
-						: undefined,
+				pick: shown && shown.pick <= lastPickNow() ? shown.pick : undefined,
+				rank: shown?.rank,
+				// (Projected to go back to school: the pick is where he'd go.)
+				ifGoes: !odds.final && odds.chance < PROJECTED_IN,
 				declared: board.declared,
 				final: odds.final,
 			};

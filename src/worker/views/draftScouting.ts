@@ -6,7 +6,12 @@ import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { last } from "../../common/utils.ts";
 import { defineView } from "../util/defineView.ts";
 import { player } from "../core/index.ts";
-import { projectCollegeProspects } from "../core/collegeLevel/draftClass.ts";
+import {
+	lastPickNow,
+	PROJECTED_IN,
+	projectCollegeProspects,
+	type ShownPick,
+} from "../core/collegeLevel/draftClass.ts";
 import { gainsBetween, ovrNow } from "../core/collegeLevel/setup.ts";
 import { boardValueOf } from "../core/collegeLevel/declare.ts";
 import { collegeClassLabel, schoolTid } from "../../common/college.ts";
@@ -125,6 +130,14 @@ export const ovrGainToDraft = (
 	);
 };
 
+// His projected pick in the table, as a mock draft has it: none for one
+// projected to go back to school (his page says where he'd go if he went),
+// and past the draft's last pick he's undrafted.
+const projOf = (shown: ShownPick | undefined, chance: number | undefined) =>
+	shown && (chance ?? 1) >= PROJECTED_IN
+		? { pick: shown.pick, lastPick: lastPickNow() }
+		: undefined;
+
 const getSeason = async (
 	playersAll: Player[],
 	season: number,
@@ -135,10 +148,11 @@ const getSeason = async (
 	scoutValues: Map<number, number> | undefined,
 	// With a college level: each one's ovr growth to his draft (ovrGainToDraft).
 	gainsToDraft: Map<number, number> | undefined,
-	// With a college level, the coming draft's projected picks on the board.
+	// With a college level, the coming draft's ranks and projected picks
+	// (draftClass.ts comingDraftClass), the pages' own.
 	detail: {
 		collegeLevel: boolean;
-		picks: Map<number, number>;
+		shown: Map<number, ShownPick>;
 	},
 ) => {
 	const playersAllFiltered = playersAll.filter((p) => p.draft.year === season);
@@ -201,9 +215,7 @@ const getSeason = async (
 				born: pa.born,
 				college: pa.college,
 				ratingValues: RATINGS.map((rating) => (ratings as any)[rating]),
-				pick: detail.picks.has(pa.pid)
-					? Math.round(detail.picks.get(pa.pid)!)
-					: undefined,
+				proj: projOf(detail.shown.get(pa.pid), draftChances.get(pa.pid)),
 				...details.get(pa.pid)!,
 			};
 		}),
@@ -257,7 +269,7 @@ export default defineView({
 				: [...players];
 			// Each underclassman's chance of being in the coming draft.
 			let draftChances = new Map<number, number>();
-			let picks = new Map<number, number>();
+			let shown = new Map<number, ShownPick>();
 			// The draft the board's picks are for.
 			let picksSeason: number | undefined;
 			let scoutValues: Map<number, number> | undefined;
@@ -269,7 +281,7 @@ export default defineView({
 				);
 				const projected = await projectCollegeProspects();
 				draftChances = projected.chances;
-				picks = projected.picks;
+				shown = projected.shown;
 				picksSeason = projected.draftSeason;
 				const scoutValue = await boardValueOf("scouts");
 				scoutValues = new Map(players.map((p) => [p.pid, scoutValue(p)]));
@@ -312,7 +324,7 @@ export default defineView({
 					collegeLevel,
 					// (The board is the coming draft's: a later class's
 					// underclassmen are on it with long odds.)
-					picks: season === picksSeason ? picks : new Map(),
+					shown: season === picksSeason ? shown : new Map(),
 				},
 			);
 

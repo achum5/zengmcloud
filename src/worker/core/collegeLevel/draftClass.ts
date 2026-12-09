@@ -10,6 +10,7 @@ import { g, helpers } from "../../util/index.ts";
 import { getDraftClassSize } from "../draft/genPlayersWithoutSaving.ts";
 import { collegeLevelPlayers } from "./players.ts";
 import { boardValueOf, draftBoardNow } from "./declare.ts";
+import { draftProjections } from "./draftProjection.ts";
 import {
 	collegeFeedsDraft,
 	collegeReplacesReal,
@@ -215,57 +216,221 @@ export const projectedDraftYears = <
 // (common/college.ts).
 export const isCommitted = isCommittedHighSchooler;
 
-// The college players (and committed high schoolers) expected in each draft
-// class that college fills, for Draft Scouting. The coming draft's: the
-// underclassmen with a real chance of going (declare.ts; once they've
-// declared, those who did), each with his chance, then as many seniors as
-// fill the class after its overseas share and the underclassmen expected
-// in it. Later drafts': each class's best as many as usually leave in each
-// class year (this board's expected numbers), then its seniors, as
-// splitLeavers fills a class, underclassmen first.
-export const projectCollegeProspects = async () => {
-	const out = new Map<number, Player[]>();
-	const chances = new Map<number, number>();
-	// The coming draft's projected picks on the board (everyone on it).
-	const picks = new Map<number, number>();
-	if (!collegeOn()) {
-		return { classes: out, chances, picks, draftSeason: undefined };
-	}
+// The share of his chance at which a player is on the mock: above it he's
+// projected to go, and takes a pick from everyone below him.
+export const PROJECTED_IN = 0.5;
+
+// Where a player stands in the coming draft as every page shows it (Alex,
+// 2026-12-09: Dailyn Swain was #27 on Draft Scouting and "proj. pick 26" on
+// his page). Rank: his place on Draft Scouting's list of the class.
+// Pick: his projected pick, as a mock draft has it - one after the players
+// above him on that list who are projected to go (PROJECTED_IN or more), so
+// it's his rank less those above him projected to go back to school; for
+// one projected to go back himself, where he'd go if he went. (The declare
+// odds still come from the expected pick, declare.ts rankBoard, each player
+// above counting as his chance; before 2026-12-09 that fraction was shown,
+// and it drifted from the list's numbers a pick for every few players
+// above with odds short of 100%.)
+export type ShownPick = { rank?: number; pick: number };
+
+// The coming draft as Draft Scouting lists it, on the scouts' board: the
+// class's prospects (overseas, and college players who entered), real
+// players at school whose real class it is, every underclassman with a real
+// chance of going (declare.ts; once they've declared, those who did), each
+// with his chance, and as many players out of eligibility as fill the class
+// after its overseas share and the underclassmen expected in it, best
+// first. Those out of eligibility who don't make it finish their careers
+// (splitLeavers), so they have no odds here (before 2026-12-09 every
+// 5th-year in the country showed "Draft odds: 100%").
+export const comingDraftClass = async () => {
 	const board = await draftBoardNow();
-	const firstSeason = board.draftSeason;
-	for (const [pid, odds] of board.odds) {
-		picks.set(pid, odds.pick);
-	}
-	// Ordered as the scouts rate them, as Draft Scouting lists them and the
-	// board ranks them (declare.ts).
-	const scoutValue = await boardValueOf("scouts");
-	const values = new Map<Player, number>();
-	const valueOf = (p: Player) => {
-		let v = values.get(p);
-		if (v === undefined) {
-			v = scoutValue(p);
-			values.set(p, v);
-		}
-		return v;
-	};
+	const draftSeason = board.draftSeason;
+	const odds = new Map(board.odds);
 	const prospects = await idb.cache.players.indexGetAll(
 		"playersByTid",
 		PLAYER.UNDRAFTED,
 	);
 	const all = await collegeLevelPlayers();
+	const classPlayers = prospects.filter((p) => p.draft.year === draftSeason);
+	// Real players whose real classes are kept: this one's, if theirs is.
+	const realKept = all.filter(
+		(p) =>
+			isRealAtCollege(p) &&
+			Math.max(draftSeason, realDraftYear(p)) === draftSeason,
+	);
+	const pool = all.filter((p) => !isRealAtCollege(p));
+
+	// Ordered as the scouts rate them, as Draft Scouting lists them and the
+	// board ranks them (declare.ts).
+	const values = new Map<number, number>();
+	for (const row of board.rows) {
+		values.set(row.p.pid, row.value ?? row.p.value);
+	}
+	const scoutValue = await boardValueOf("scouts");
+	const valueOf = (p: Player) => {
+		let v = values.get(p.pid);
+		if (v === undefined) {
+			v = scoutValue(p);
+			values.set(p.pid, v);
+		}
+		return v;
+	};
+	const byValue = (a: Player, b: Player) =>
+		valueOf(b) - valueOf(a) || a.pid - b.pid;
+
+	const chances = new Map<number, number>();
+	const under: Player[] = [];
+	const seniors: Player[] = [];
+	let expectedUnder = 0;
+	for (const p of pool) {
+		const o = odds.get(p.pid);
+		if (o && !o.final) {
+			expectedUnder += o.chance;
+			if (o.chance >= (board.declared ? 0 : 0.05)) {
+				under.push(p);
+				chances.set(p.pid, o.chance);
+			}
+		} else if (
+			p.school &&
+			p.school.exit === undefined &&
+			!p.recruit &&
+			p.school.year0 <= draftSeason &&
+			draftSeason - p.school.year0 + 1 >= COLLEGE_SEASONS
+		) {
+			seniors.push(p);
+		}
+	}
+	under.sort(byValue);
+	seniors.sort(byValue);
+
+	// The college players in it.
+	const listed: Player[] = [];
+	const feeds = collegeFeedsDraft(draftSeason, [...classPlayers, ...realKept]);
+	if (feeds) {
+		// (A high schooler waiting for his recruiting class, in his draft
+		// class till then, isn't one of the overseas share.)
+		const overseas = classPlayers.filter(
+			(p) => !isFromCollege(p) && p.collegeRecruitYear0 === undefined,
+		).length;
+		const declared = classPlayers.filter(
+			(p) => p.school?.exit === "draft",
+		).length;
+		// (A real class gets no made-up overseas players: genPlayers.)
+		const room = Math.max(
+			0,
+			getDraftClassSize().baseNumPlayers -
+				(realClassYears([...prospects, ...all]).has(draftSeason)
+					? overseas
+					: Math.max(overseas, overseasTarget())) -
+				declared,
+		);
+		const seniorRoom = Math.max(0, room - Math.round(expectedUnder));
+		listed.push(...under, ...seniors.slice(0, seniorRoom));
+	}
+	listed.push(...realKept);
+	const inClass = new Set([...listed, ...classPlayers].map((p) => p.pid));
+	for (const p of seniors) {
+		if (inClass.has(p.pid)) {
+			chances.set(p.pid, 1);
+		} else {
+			odds.delete(p.pid);
+		}
+	}
+	// Those in it for sure: 100%.
+	for (const p of [...realKept, ...classPlayers]) {
+		const o = odds.get(p.pid);
+		if (o) {
+			chances.set(p.pid, o.chance);
+		}
+	}
+
+	// Each one's rank and projected pick, down the list.
+	const shown = new Map<number, ShownPick>();
+	const everyone = new Map<number, Player>();
+	for (const row of board.rows) {
+		everyone.set(row.p.pid, row.p);
+	}
+	for (const p of [...classPlayers, ...listed]) {
+		everyone.set(p.pid, p);
+	}
+	let rank = 0;
+	let going = 0;
+	for (const p of [...everyone.values()].sort(byValue)) {
+		const o = odds.get(p.pid);
+		if (inClass.has(p.pid)) {
+			rank += 1;
+			shown.set(p.pid, { rank, pick: going + 1 });
+			if ((o?.chance ?? 1) >= PROJECTED_IN) {
+				going += 1;
+			}
+		} else if (o) {
+			// (Not on the list, a long shot: where he'd go if he went.)
+			shown.set(p.pid, { pick: going + 1 });
+		}
+	}
+
+	return {
+		draftSeason,
+		declared: board.declared,
+		// Each one's odds as the pages show them: the board's, less those out
+		// of eligibility who aren't in the class.
+		odds,
+		shown,
+		chances,
+		// The college players in it, and those (with a chance) who aren't:
+		// not in a later class.
+		listed,
+		considered: new Set([...under, ...seniors]),
+		feeds,
+		valueOf,
+		prospects,
+		all,
+		pool,
+		rows: board.rows,
+		boardOdds: board.odds,
+	};
+};
+
+export type ComingDraftClass = Awaited<ReturnType<typeof comingDraftClass>>;
+
+// The draft's last pick: a projected pick past it is undrafted.
+export const lastPickNow = () =>
+	g.get("numActiveTeams") * g.get("numDraftRounds");
+
+// Recruits looked at for a mock draft: more than ever make one (the best 50
+// or so of a class).
+const MOCK_RECRUITS = 250;
+
+// The college players (and committed high schoolers) expected in each draft
+// class that college fills, for Draft Scouting. The coming draft's as
+// comingDraftClass lists it. Later drafts': each class's best as many as
+// usually leave in each class year (this board's expected numbers), then
+// its seniors, as splitLeavers fills a class, underclassmen first.
+export const projectCollegeProspects = async () => {
+	const out = new Map<number, Player[]>();
+	if (!collegeOn()) {
+		return {
+			classes: out,
+			chances: new Map<number, number>(),
+			shown: new Map<number, ShownPick>(),
+			draftSeason: undefined,
+		};
+	}
+	const coming = await comingDraftClass();
+	const firstSeason = coming.draftSeason;
+	const { valueOf, prospects, all, pool } = coming;
 	// Real players whose real classes are kept go in their own draft years
 	// (realDraft.ts), the rest as projected here.
 	const realKept = Map.groupBy(all.filter(isRealAtCollege), (p) =>
 		Math.max(firstSeason, realDraftYear(p)),
 	);
-	const pool = all.filter((p) => !isRealAtCollege(p));
 	const { baseNumPlayers } = getDraftClassSize();
 	const prosPerClass = Math.round(baseNumPlayers * (1 - OVERSEAS_SHARE));
 
 	// Expected leavers by class year on this board, for later drafts.
 	const byPid = new Map(pool.map((p) => [p.pid, p]));
 	const perYear = [0, 0, 0, 0];
-	for (const [pid, odds] of board.odds) {
+	for (const [pid, odds] of coming.boardOdds) {
 		const p = byPid.get(pid);
 		if (p?.school) {
 			const i = firstSeason - p.school.year0;
@@ -274,46 +439,40 @@ export const projectCollegeProspects = async () => {
 			}
 		}
 	}
-	// The coming draft: its underclassmen from the board, and everyone at
-	// school out of eligibility after this season.
-	const coming: { p: Player; draftYear: number; senior: boolean }[] = [];
-	let expectedUnder = 0;
-	for (const p of pool) {
-		const odds = board.odds.get(p.pid);
-		if (odds && !odds.final) {
-			expectedUnder += odds.chance;
-			if (odds.chance >= (board.declared ? 0 : 0.05)) {
-				coming.push({ p, draftYear: firstSeason, senior: false });
-				chances.set(p.pid, odds.chance);
-			}
-		} else if (
-			p.school &&
-			p.school.exit === undefined &&
-			!p.recruit &&
-			p.school.year0 <= firstSeason &&
-			firstSeason - p.school.year0 + 1 >= COLLEGE_SEASONS
-		) {
-			coming.push({ p, draftYear: firstSeason, senior: true });
-			// Out of eligibility: 100%.
-			if (odds) {
-				chances.set(p.pid, odds.chance);
-			}
-		}
-	}
-	const comingSet = new Set(coming.map((row) => row.p));
 	const usual = leaversByYear(prosPerClass);
+	const later = pool.filter((p) => !coming.considered.has(p));
 	const projected = projectedDraftYears(
-		pool.filter((p) => !comingSet.has(p)),
+		later,
 		firstSeason + 1,
 		prosPerClass,
 		perYear.some((n) => n > 0) ? perYear : usual,
 		valueOf,
 	);
+	// A recruit (or portal player) the Recruiting page has on a mock draft
+	// (draftProjection.ts) is in that draft's class here too (Alex,
+	// 2026-12-09: before, about half of them were listed a year or more off
+	// the year their recruiting said). Only a class's best can be on a mock.
+	const recruits = later
+		.filter((p) => p.recruit)
+		.sort((a, b) => valueOf(b) - valueOf(a))
+		.slice(0, MOCK_RECRUITS);
+	const recruitOf = new Map(recruits.map((p) => [p.pid, p]));
+	const onMock = new Set<Player>();
+	for (const [pid, proj] of await draftProjections(recruits)) {
+		const p = recruitOf.get(pid)!;
+		const year0 = firstCollegeSeasonOf(p);
+		if (proj.year > firstSeason && year0 !== undefined) {
+			onMock.add(p);
+			projected.set(p, {
+				draftYear: proj.year,
+				senior: proj.year - year0 + 1 >= COLLEGE_SEASONS,
+			});
+		}
+	}
 	const byYear = Map.groupBy(
 		[...projected].map(([p, info]) => ({ p, ...info })),
 		(row) => row.draftYear,
 	);
-	byYear.set(firstSeason, coming);
 
 	const classes = Map.groupBy(prospects, (p) => p.draft.year);
 	const realYears = realClassYears([...prospects, ...all]);
@@ -343,36 +502,32 @@ export const projectCollegeProspects = async () => {
 					: Math.max(overseas, overseasTarget())) -
 				declared,
 		);
-		const under = rows.filter((row) => !row.senior).sort(byValue);
-		const seniors = rows.filter((row) => row.senior).sort(byValue);
-		if (year === firstSeason) {
-			// Every underclassman with a chance, and the seniors the class
-			// is expected to have room for.
-			const seniorRoom = Math.max(0, room - Math.round(expectedUnder));
-			out.set(year, [
-				...under.map((row) => row.p),
-				...seniors.slice(0, seniorRoom).map((row) => row.p),
-			]);
-		} else {
-			out.set(
-				year,
-				[...under, ...seniors].slice(0, room).map((row) => row.p),
-			);
-		}
+		// (Those on a mock first: they're in it.)
+		const mocked = rows.filter((row) => onMock.has(row.p)).sort(byValue);
+		const under = rows
+			.filter((row) => !row.senior && !onMock.has(row.p))
+			.sort(byValue);
+		const seniors = rows
+			.filter((row) => row.senior && !onMock.has(row.p))
+			.sort(byValue);
+		out.set(
+			year,
+			[...mocked, ...under, ...seniors].slice(0, room).map((row) => row.p),
+		);
 	}
 	for (const [year, players] of realKept) {
-		out.set(year, [...(out.get(year) ?? []), ...players]);
-	}
-	// Those in the coming draft's real class are going, and those already in
-	// it (overseas prospects, college players who entered): 100%.
-	for (const p of [
-		...(realKept.get(firstSeason) ?? []),
-		...(classes.get(firstSeason) ?? []),
-	]) {
-		const odds = board.odds.get(p.pid);
-		if (odds) {
-			chances.set(p.pid, odds.chance);
+		if (year !== firstSeason) {
+			out.set(year, [...(out.get(year) ?? []), ...players]);
 		}
 	}
-	return { classes: out, chances, picks, draftSeason: firstSeason };
+	// (Its real players are in its list already.)
+	if (coming.listed.length > 0) {
+		out.set(firstSeason, coming.listed);
+	}
+	return {
+		classes: out,
+		chances: coming.chances,
+		shown: coming.shown,
+		draftSeason: firstSeason,
+	};
 };

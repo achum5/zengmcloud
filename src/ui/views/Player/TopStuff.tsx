@@ -384,6 +384,10 @@ const TopStuff = ({
 			chance: number;
 			// Undefined: projected to go undrafted.
 			pick?: number;
+			// His place on Draft Scouting's list (undefined: not on it).
+			rank?: number;
+			// Projected to go back to school: the pick is where he'd go.
+			ifGoes: boolean;
 			declared: boolean;
 			// Out of eligibility after this season: in it for sure.
 			final?: boolean;
@@ -494,10 +498,16 @@ const TopStuff = ({
 	} else if (inSchool) {
 		// (His school is on the line above, where a pro's team is.)
 		const draft = inSchool.draft;
+		// (His Draft Scouting rank too when it isn't his pick: players above
+		// him are likely to go back to school.)
 		const pickText = draft
-			? draft.pick !== undefined
-				? `proj. pick ${draft.pick}`
-				: "proj. undrafted"
+			? `${draft.rank !== undefined && draft.rank !== draft.pick ? `ranked #${draft.rank}, ` : ""}${
+					draft.pick !== undefined
+						? draft.ifGoes
+							? `pick ${draft.pick} if he goes`
+							: `proj. pick ${draft.pick}`
+						: "proj. undrafted"
+				}`
 			: "";
 		draftInfo = (
 			<>
