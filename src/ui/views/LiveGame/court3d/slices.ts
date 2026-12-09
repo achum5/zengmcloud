@@ -8,6 +8,8 @@
 // never be wanted again: what was wanted instead came first), and begun
 // again if it is.
 
+import { betweenFrames } from "./betweenFrames.ts";
+
 const SLICE_MS = 3;
 // (Not asked for in this long: let go of.)
 const IDLE_MS = 500;
@@ -30,17 +32,13 @@ type Going = {
 const queue: Going[] = [];
 let turnAsked = false;
 
-const betweenFrames = (go: () => void) => {
-	if (typeof requestAnimationFrame === "function") {
-		requestAnimationFrame(() => setTimeout(go, 0));
-	} else {
-		setTimeout(go, 0);
-	}
-};
+// (Just after one of the game's frames, if it is being drawn: not one of a
+// fast screen's in between - see betweenFrames.ts.)
+const sliceTurns = betweenFrames();
 const turnSoon = () => {
 	if (!turnAsked) {
 		turnAsked = true;
-		betweenFrames(turn);
+		sliceTurns(turn);
 	}
 };
 const turn = () => {
@@ -113,7 +111,7 @@ export const sliced = <T>(
 			}
 			if (now) {
 				// (Not waiting on its pictures: taken as they are.)
-				for (let finished = false; !finished; ) {
+				for (let finished = false; !finished;) {
 					finished = g.step();
 				}
 				g.waiting = false;

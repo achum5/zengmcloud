@@ -16,6 +16,7 @@
 
 import { awayIn, logLine, sinceCut } from "../runLog.ts";
 import { renderTaken } from "../renderTime.ts";
+import { longFramesText, watchLongFrames } from "./longFrames.ts";
 import type { GlCount } from "./glCount.ts";
 
 const SPAN_MS = 2000;
@@ -161,7 +162,14 @@ const idleText = (l: Lates): string | undefined => {
 	const short = l.idle.filter((ms) => ms < IDLE_SHORT_MS).length;
 	return `the page free between frames ${median(l.idle).toFixed(1)} ms (under ${IDLE_SHORT_MS} ms ${Math.round((short / l.idle.length) * 100)}%)`;
 };
-export const makeMeter = (): Meter => ({
+export const makeMeter = (): Meter => {
+	// (The browser's word on its long frames from here on - see
+	// longFrames.ts: a game before's let go of.)
+	watchLongFrames();
+	longFramesText();
+	return makeMeterHere();
+};
+const makeMeterHere = (): Meter => ({
 	at: [],
 	work: [],
 	parts: [],
@@ -652,7 +660,7 @@ export const meterTick = (
 				? ` · card speed check ${median(m.speeds).toFixed(1)} ms (${m.speeds.length} looks)`
 				: "";
 		logLine(
-			`${where ? `${where} · ` : ""}${text} · ${speedCheck()}${clearsText(now)}${idle ? ` · ${idle}` : ""}${lates ? ` · ${lates}` : ""}${starts}${since ? ` · ${since}` : ""}`,
+			`${where ? `${where} · ` : ""}${text} · ${speedCheck()}${clearsText(now)}${idle ? ` · ${idle}` : ""}${lates ? ` · ${lates}` : ""}${starts}${since ? ` · ${since}` : ""}${longFramesText()}`,
 		);
 		m.lates = noLates();
 		m.speeds = [];

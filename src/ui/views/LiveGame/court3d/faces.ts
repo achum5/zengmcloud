@@ -12,6 +12,7 @@ import { HEAD_SCULPT, loadSculpt, sculptDeep } from "./headSculpt.ts";
 import { buildHeadDeep } from "./headWorker.ts";
 import { beardOf } from "./beard3d.ts";
 import { cutOf, grownOf } from "./hairGrown.ts";
+import { betweenFrames } from "./betweenFrames.ts";
 import { facePartsOf, loadParts, undrawnOf } from "./faceParts.ts";
 import { CARD_FILES, loadCards } from "./hairCards.ts";
 import { LOOK as GL_LOOK } from "./gpu/look.ts";
@@ -1161,17 +1162,16 @@ export const headColors = (
 // lays each one out in the page as it draws it, and a whole roster's
 // arriving at once held up the game's first frames by a tenth of a second
 // and more.
+// (Just after one of the game's frames, if it is being drawn: not one of a
+// fast screen's in between - see betweenFrames.ts.)
 let turn: Promise<unknown> = Promise.resolve();
-const betweenFrames = () =>
-	new Promise((resolve) => {
-		if (typeof requestAnimationFrame === "function") {
-			requestAnimationFrame(() => setTimeout(resolve, 0));
-		} else {
-			setTimeout(resolve, 0);
-		}
+const faceTurns = betweenFrames();
+const nextTurn = () =>
+	new Promise<void>((resolve) => {
+		faceTurns(resolve);
 	});
 const inTurn = <T>(draw: () => Promise<T>): Promise<T> => {
-	const mine = turn.then(betweenFrames).then(draw);
+	const mine = turn.then(nextTurn).then(draw);
 	turn = mine.catch(() => undefined);
 	return mine;
 };

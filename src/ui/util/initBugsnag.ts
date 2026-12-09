@@ -46,6 +46,13 @@ Bugsnag.start({
 		"user",
 	],
 	enabledReleaseStages: ["beta", "production"],
+	// No wrapper round every timer, frame and event handler of the page (it
+	// told which inline script an error came from - the page has none of
+	// its own): each one a call more and a timer more of its own, every
+	// frame of a screen's - 240 a second on some desktops - and the
+	// browser's own word on long frames could tell only that the wrapper
+	// ran (see court3d/gpu/longFrames.ts).
+	trackInlineScripts: false,
 	plugins: [new BugsnagPluginReact()],
 	releaseStage: window.releaseStage,
 });

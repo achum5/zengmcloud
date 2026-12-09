@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1317,
+		date: "2026-12-09",
+		text: "Smoother 3D games on fast desktop screens (120 to 240 Hz). The work done between frames at the start of a game (drawing faces, building the crowd and players) used to run on every screen refresh, four times a frame on a 240 Hz screen; it now runs once a frame, and the opening animation is drawn at 60 like the game. The 3D log also says what held up any long frames.",
+	},
+	{
 		n: 1316,
 		date: "2026-12-09",
 		text: "Game cards on Daily Schedule and playoff series pages no longer have records running under the line in the middle, on any screen size. A school's conference record sits under its record, and on narrower cards the chance to win goes under the spread.",

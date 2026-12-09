@@ -84,6 +84,10 @@ export const makePace = (now: number, phone = false): Pace => ({
 export const rateOf = (pace: Pace, paused = false): number =>
 	paused ? Math.min(pace.fps, SLOW) : pace.fps;
 
+// (Drawn at FAST: no sooner than this after the last frame - see due. Work
+// between the game's frames keeps to it too: see betweenFrames.ts.)
+export const FRAME_GAP_MS = 1000 / FAST - SLACK_MS;
+
 // Whether to draw a frame now.
 export const due = (pace: Pace, now: number, paused = false): boolean =>
 	now - pace.drawnAt >= 1000 / rateOf(pace, paused) - SLACK_MS;

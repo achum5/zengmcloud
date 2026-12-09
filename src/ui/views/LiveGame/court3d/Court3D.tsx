@@ -183,6 +183,7 @@ import { inGym, practiceGymOf, useGymVenue } from "./teamDay/gymGame.ts";
 import { glCounted } from "./gpu/glCount.ts";
 import { stillMaking } from "./gpu/gl.ts";
 import { menAhead, menMadeAhead } from "./gpu/men.ts";
+import { betweenFrames } from "./betweenFrames.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { switchesOf } from "./switches.ts";
 import { playsHere } from "./floor/setting.ts";
@@ -2938,14 +2939,15 @@ const Court3D = ({
 		// (The men made ahead in the page's spare moments, just after each
 		// of its frames: a sliver of each while the open moves, more under
 		// black with nothing moving.)
+		// (A turn a frame of the game's, not of a fast screen's - see
+		// betweenFrames.ts.)
+		const menTurns = betweenFrames();
 		const menIdle = () =>
 			new Promise<() => number>((done) => {
-				requestAnimationFrame(() => {
-					setTimeout(() => {
-						const from = performance.now();
-						const ms = openMoving() ? MEN_SLICE_OPEN_MS : MEN_SLICE_MS;
-						done(() => ms - (performance.now() - from));
-					}, 0);
+				menTurns(() => {
+					const from = performance.now();
+					const ms = openMoving() ? MEN_SLICE_OPEN_MS : MEN_SLICE_MS;
+					done(() => ms - (performance.now() - from));
 				});
 			});
 		// (Its picture up out of black, told the page: see onShown.)

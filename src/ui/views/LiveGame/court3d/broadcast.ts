@@ -14,6 +14,7 @@ import { kitArtOf, loadKitPicture, type KitArt } from "./kitArt.ts";
 import { logoPicture } from "./logoPicture.ts";
 import type { Stakes } from "./director.ts";
 import { stakesOf, type SeriesBox } from "./courtInput.ts";
+import { frameDrawn } from "./betweenFrames.ts";
 import { drawn, due, type Pace } from "./pace.ts";
 import { eventsMatchRoster } from "./rosterMatch.ts";
 import type { Wipe } from "./show.ts";
@@ -344,6 +345,9 @@ export const runFrames = ({
 			return;
 		}
 		const began = performance.now();
+		// (Its frame: work between frames waits till after it - see
+		// betweenFrames.ts.)
+		frameDrawn(now);
 		tick(now, true, paused);
 		drawn(pacing, now, performance.now() - began, paused);
 	});

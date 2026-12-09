@@ -13,6 +13,7 @@ import {
 	type V3,
 } from "./leadInBall.ts";
 import { OPEN_HOLD } from "./leadIn.ts";
+import { FRAME_GAP_MS } from "./pace.ts";
 import { logLine } from "./runLog.ts";
 
 // THE LEAD-IN'S OPEN (see LeadIn.tsx; its time, leadIn.ts): the game ball,
@@ -116,8 +117,16 @@ export const LeadInOpen = ({
 		const pace = { first: 0, last: 0, n: 0, worst: 0 };
 		const moving = { n: 0, ms: 0, worst: 0 };
 		let drift = performance.now();
-		const frame = () => {
+		// (Drawn at most 60 times a second, as the game is - see pace.ts: a
+		// screen of 240 drew the whole open four times as often, on the
+		// card the game is made ready on under it.)
+		let drawnAt = -Infinity;
+		const frame = (stamp: number) => {
 			raf = requestAnimationFrame(frame);
+			if (stamp - drawnAt < FRAME_GAP_MS) {
+				return;
+			}
+			drawnAt = stamp;
 			const t = tRef.current ?? 0;
 			const wall = performance.now();
 			drift += pace.n > 0 ? Math.min(DRIFT_MOST, wall - pace.last) : 0;
