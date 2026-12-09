@@ -341,12 +341,57 @@ def kit_shorts():
 	return B.tris[(B.wear == 2) & (garb[B.tris[:, 0]] == KIT_SHORTS)]
 
 
-def kit_band_ring():
-	"""How far out his uniform's shorts' waistband is, each way (THS)."""
-	pts = np.unique(kit_shorts())
-	P = B.P[pts]
-	keep = (P[:, 2] >= BAND_U - 0.016) & (P[:, 2] <= BAND_U + 0.002)
-	return hull_round(hull2(P[keep][:, :2]), THS)
+# A TOP WORN OVER HIS UNIFORM LIES ON IT, one knit over another: as far
+# off his uniform's cloth as a layer of it - not stood off it as a street
+# top over a pair of joggers is (over their band and his seat, and the
+# gap for him sat down in them - see streetwear.py GAP), nor hung down to
+# it from his chest. Wherever it goes over his uniform's shorts it rests
+# on them, hanging straight down from the widest of them above (their
+# waistband over his hips): so far off them, KIT_LAYER (heights; about
+# 1/4 in on a 6-4 man), and fallen in to his own shape above their
+# waistband - from so far above it, KIT_EASE_UP. Every garment worn over
+# the uniform is made, hung and baked to this (see streetwear.py
+# KIT_LAYER, kit_hold).
+KIT_LAYER = 0.003
+KIT_EASE_UP = 0.025
+KIT_RINGS = np.arange(0.3, 0.62, 0.004)
+
+
+def kit_rings():
+	"""How far out his uniform's shorts are each way (THS) at each height of
+	KIT_RINGS - and so far as what hangs straight down from the widest of
+	them above does (none where there are none of them that high)."""
+	if "R" not in _KIT:
+		P = B.P[np.unique(kit_shorts())]
+		R = np.zeros((len(KIT_RINGS), len(THS)))
+		for k, u in enumerate(KIT_RINGS):
+			keep = np.abs(P[:, 2] - u) <= 0.004
+			if keep.sum() >= 3:
+				R[k] = hull_round(hull2(P[keep][:, :2]), THS)
+		# (Hanging straight down: never in from what is above.)
+		for k in range(len(KIT_RINGS) - 2, -1, -1):
+			R[k] = np.maximum(R[k], R[k + 1])
+		top = int(np.nonzero(R.max(axis=1) > 0)[0].max())
+		_KIT.update(R=R, top=float(KIT_RINGS[top]))
+	return _KIT["R"], _KIT["top"]
+
+
+_KIT = {}
+
+
+def kit_under(X):
+	"""How far out his uniform's shorts are under each of X (round his
+	spine, at its height - hanging straight down from their widest above),
+	and the top of them."""
+	R, top = kit_rings()
+	u = np.clip(X[:, 2], KIT_RINGS[0], top)
+	k = np.clip(np.searchsorted(KIT_RINGS, u) - 1, 0, len(KIT_RINGS) - 2)
+	t = (u - KIT_RINGS[k]) / (KIT_RINGS[k + 1] - KIT_RINGS[k])
+	a = (np.arctan2(X[:, 1], X[:, 0]) - THS[0]) / (THS[1] - THS[0])
+	j = np.clip(a.astype(int), 0, len(THS) - 2)
+	w = a - j
+	ring_at = lambda kk: R[kk, j] * (1 - w) + R[kk, j + 1] * w  # noqa: E731
+	return ring_at(k) * (1 - t) + ring_at(k + 1) * t, top
 
 
 def trunk_solid(X, ease, to, seat, taper=0.0, over=None):
@@ -356,15 +401,17 @@ def trunk_solid(X, ease, to, seat, taper=0.0, over=None):
 	Rc = round_at(ring(*CHEST), X) + ease
 	down = np.clip((HANG_TOP - u) / (HANG_TOP - to), 0, 1)
 	R = Rc * (1 - taper * down)
-	# (Out over his hips and seat, and over the waistband of what he wears
-	# under it - the roomiest's: see BOTTOM - let out to them all the way
-	# down from his chest: no ledge at his waist.)
-	Rh = round_at(ring(HIP_U - 0.01, HIP_U + 0.03), X) + seat
 	if over == "kit":
-		Rb = round_at(kit_band_ring(), X) + OVER_BAND
+		# (Over his uniform: on its shorts - see KIT_LAYER.)
+		Rk, top = kit_under(X)
+		R = R + np.maximum(0, Rk + KIT_LAYER - R) * smooth01(top + KIT_EASE_UP, top, u)
 	else:
+		# (Out over his hips and seat, and over the waistband of what he
+		# wears under it - the roomiest's: see BOTTOM - let out to them all
+		# the way down from his chest: no ledge at his waist.)
+		Rh = round_at(ring(HIP_U - 0.01, HIP_U + 0.03), X) + seat
 		Rb = round_at(ring(BAND_U - 0.008, BAND_U + 0.008), X) + max(b[0] + b[1] for b in BOTTOM.values()) + OVER_BAND
-	R = R + np.maximum(0, np.maximum(Rh, Rb) - R) * smooth01(HANG_TOP, BAND_U - 0.01, u)
+		R = R + np.maximum(0, np.maximum(Rh, Rb) - R) * smooth01(HANG_TOP, BAND_U - 0.01, u)
 	hang = smax(r - R, u - HANG_TOP, 0.012)
 	return smin(body, hang, 0.006)
 
@@ -877,7 +924,7 @@ for name in TOPS:
 		kit_shell = None
 		if S.get("over") == "kit":
 			T = kit_shorts()
-			kit_shell = ck.collider("kitShell", B.P, T[B.P[T][:, :, 2].max(axis=1) >= HIP_U - 0.05], thick=0.002)
+			kit_shell = ck.collider("kitShell", B.P, T[B.P[T][:, :, 2].max(axis=1) >= HIP_U - 0.05], thick=KIT_LAYER * ck.M - ck.CLOTH_GAP)
 			bottom_shell.collision.use = False
 		long_ = (S if S["sleeve"] else S["inner"])["to"] > 1
 		full = S.get("fuller", 0.22 if name == "tee" else 0.4)

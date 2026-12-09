@@ -304,6 +304,10 @@ def shell_of(ob, name, inset=0.005, below=None):
 
 
 # ---- hung as cloth ---------------------------------------------------------------
+# (How far a cloth keeps off what it falls on, of its own: meters.)
+CLOTH_GAP = 0.004
+
+
 def hang(ob, held, fuller, frames, mass=0.12, tension=12.0, bend=2.0, shrink=-0.035, quality=10):
 	"""Let a garment fall from where it is held onto him: held(p) how much
 	each point is pinned (0 - 1), fuller(p) how much fuller than made it
@@ -333,7 +337,7 @@ def hang(ob, held, fuller, frames, mass=0.12, tension=12.0, bend=2.0, shrink=-0.
 	st.shrink_min = shrink
 	cs = cl.collision_settings
 	cs.use_collision = True
-	cs.distance_min = 0.004
+	cs.distance_min = CLOTH_GAP
 	cs.use_self_collision = True
 	cs.self_distance_min = 0.003
 	cl.point_cache.frame_start = 1

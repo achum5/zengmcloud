@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1329,
+		date: "2026-12-09",
+		text: "In 3D games the warm-up shooting shirts no longer make players look heavy. The shirt now lies close over the uniform like a real athletic shooting shirt, instead of standing a couple of inches off the shorts and flaring out from the waist down, and its bottom moves with the shorts under it.",
+	},
+	{
 		n: 1328,
 		date: "2026-12-09",
 		text: "In 3D games a player taking a mid-range jumper or a floater no longer runs straight into the man guarding him and shoots over him. Like NBA shooters, he gets where he's going a beat early, then stops, steps aside or steps back into the shot, so he has room when he goes up.",

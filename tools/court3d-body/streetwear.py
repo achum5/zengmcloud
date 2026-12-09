@@ -139,6 +139,10 @@ def nearest_of(P, Q):
 OVER = (BAND_U + 0.01, 0.02)
 NEAR = (0.09, 0.02)
 GAP = 0.015
+# (A top worn over his uniform lies on its shorts, a layer of knit off
+# them - street.py KIT_LAYER - and moves as they do, so never goes through
+# them: see kit_hold.)
+KIT_LAYER = 0.003
 # (A quilted jacket, pinched in between its rows; a jean jacket, stiff - as
 # made, not hung; a bomber gathered in at its hem.)
 GAP_OF = {"puffer": 0.021, "vest": 0.026, "denim": 0.022, "bomber": 0.02}
@@ -190,7 +194,8 @@ for name in TOPS:
 	for Q, QT in unders:
 		N = out_of(Q, QT)
 		at, far = nearest_of(V, Q)
-		short = (GAP_OF.get(name, GAP) - ((V - Q[at]) * N[at]).sum(1)) * smooth((NEAR[0] - far) / NEAR[1])
+		gap = KIT_LAYER if name in KIT_TOPS else GAP_OF.get(name, GAP)
+		short = (gap - ((V - Q[at]) * N[at]).sum(1)) * smooth((NEAR[0] - far) / NEAR[1])
 		take = short > need
 		need[take] = short[take]
 		way[take] = N[at][take]
@@ -206,6 +211,49 @@ for name in TOPS:
 	Z[name + "_V"] = V + push
 	pn = np.linalg.norm(push, axis=1)
 	print(f"{name} put out over the bottoms: most {pn.max():.4f}, 95% {np.percentile(pn, 95):.4f}", file=sys.stderr)
+
+
+# CLOTH ON CLOTH MOVES WITH IT: a top worn over his uniform, wherever it
+# lies on its shorts (no farther off them than KIT_HOLD[0], none of it
+# from KIT_HOLD[1]), is held as the shorts under it are - his hips at
+# their waistband, his thighs down their legs - not his hips alone, as a
+# top is (LEG_TO): a knee brought up lifts its hem as it does their leg,
+# and they never come through it.
+KIT_HOLD = (0.008, 0.02)
+
+
+def kit_hold(V):
+	"""Each of V's hold from his uniform's shorts under it (rows of BONES),
+	and how much of its hold that is (0 - 1)."""
+	Q, QT = kit_shorts()
+	used = np.unique(B.tris[KIT_SHORTS])
+	tree = BVHTree.FromPolygons([tuple(p) for p in Q], [tuple(int(x) for x in t) for t in QT])
+	rows = np.zeros((len(V), len(BONES)))
+	much = np.zeros(len(V))
+	for v, p in enumerate(V):
+		at, _, f, d = tree.find_nearest(Vector(p))
+		if f is None or d >= KIT_HOLD[1]:
+			continue
+		a, b, c = (Q[int(x)] for x in QT[f])
+		w = bary_of(np.array(at), a, b, c)
+		for corner, wc in zip(QT[f], w):
+			for bi, wb in B.rows(int(used[corner])):
+				rows[v, bi] += wc * wb
+		rows[v] /= max(rows[v].sum(), 1e-12)
+		much[v] = smooth((KIT_HOLD[1] - d) / (KIT_HOLD[1] - KIT_HOLD[0]))
+	return rows, much
+
+
+def bary_of(p, a, b, c):
+	"""Where p is in triangle abc (its weights, none less than none)."""
+	v0, v1, v2 = b - a, c - a, p - a
+	d00, d01, d11 = v0 @ v0, v0 @ v1, v1 @ v1
+	d20, d21 = v2 @ v0, v2 @ v1
+	den = max(d00 * d11 - d01 * d01, 1e-18)
+	y = (d11 * d20 - d01 * d21) / den
+	z = (d00 * d21 - d01 * d20) / den
+	w = np.clip([1 - y - z, y, z], 0, None)
+	return w / max(w.sum(), 1e-12)
 
 
 HOLD = {}
@@ -229,6 +277,10 @@ for name in GARMENTS:
 		W = own[:, None] * mine + (1 - own)[:, None] * skin
 	else:
 		W = mine
+	if name in KIT_TOPS:
+		rows, much = kit_hold(V)
+		W = much[:, None] * rows + (1 - much)[:, None] * W
+		print(f"{name} held as his uniform's shorts: {(much > 0.5).sum()} of {len(V)} points", file=sys.stderr)
 	even = smooth((dist - EDGE_SKIN[0]) / (EDGE_SKIN[1] - EDGE_SKIN[0])) if name not in BOTTOMS else np.ones(len(V))
 	nb = neighbors_of(V, T)
 	for _ in range(EVEN[0]):
