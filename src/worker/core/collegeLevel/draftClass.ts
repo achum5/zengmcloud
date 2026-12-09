@@ -14,6 +14,7 @@ import {
 	collegeFeedsDraft,
 	collegeReplacesReal,
 	isRealAtCollege,
+	realClassYears,
 	realDraftYear,
 } from "./realDraft.ts";
 
@@ -315,6 +316,7 @@ export const projectCollegeProspects = async () => {
 	byYear.set(firstSeason, coming);
 
 	const classes = Map.groupBy(prospects, (p) => p.draft.year);
+	const realYears = realClassYears([...prospects, ...all]);
 	const byValue = (a: { p: Player }, b: { p: Player }) =>
 		valueOf(b.p) - valueOf(a.p);
 	for (const [year, rows] of byYear) {
@@ -332,9 +334,14 @@ export const projectCollegeProspects = async () => {
 		const declared = classPlayers.filter(
 			(p) => p.school?.exit === "draft",
 		).length;
+		// (A real class gets no made-up overseas players: genPlayers.)
 		const room = Math.max(
 			0,
-			baseNumPlayers - Math.max(overseas, overseasTarget()) - declared,
+			baseNumPlayers -
+				(realYears.has(year)
+					? overseas
+					: Math.max(overseas, overseasTarget())) -
+				declared,
 		);
 		const under = rows.filter((row) => !row.senior).sort(byValue);
 		const seniors = rows.filter((row) => row.senior).sort(byValue);

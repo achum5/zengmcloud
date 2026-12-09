@@ -56,3 +56,33 @@ export const collegeFeedsDraft = (
 	}
 	return collegeReplacesReal() || !classPlayers.some((p) => p.real);
 };
+
+// The class a real player really belongs to: his real draft year, kept on
+// collegeRealTarget (his draft-day ratings) once college moved his
+// draft.year (with college replacing real classes, draft.year is his last
+// season of eligibility).
+const realClassYear = (p: {
+	draft: { year: number };
+	collegeRealTarget?: { season: number };
+}) => p.collegeRealTarget?.season ?? p.draft.year;
+
+// Draft years that are real classes: a real player still to be drafted (a
+// prospect, a high schooler, a college player) belongs to them. They stay
+// real players only, with no made-up overseas players added (Alex,
+// 2026-12-09: without college the real 2026 draft is 60 of 60 real); made-up
+// ones come back for the classes past the real data.
+export const realClassYears = (
+	players: {
+		real?: boolean;
+		draft: { year: number };
+		collegeRealTarget?: { season: number };
+	}[],
+) => {
+	const years = new Set<number>();
+	for (const p of players) {
+		if (p.real) {
+			years.add(realClassYear(p));
+		}
+	}
+	return years;
+};

@@ -9,6 +9,8 @@ import {
 	overseasTarget,
 	pickOverseas,
 } from "../collegeLevel/draftClass.ts";
+import { realClassYears } from "../collegeLevel/realDraft.ts";
+import { collegeLevelPlayers } from "../collegeLevel/players.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers, logEvent } from "../../util/index.ts";
 
@@ -60,11 +62,20 @@ const genPlayers = async (
 	if (collegeFeedsDraft(draftYear, existingPlayers)) {
 		// College fills the class when its season ends; only the overseas
 		// share is made up here, picked from a full class so it has a full
-		// class's spread of talent.
+		// class's spread of talent. A real class gets none: its overseas
+		// prospects are the real ones (realClassYears).
 		const need =
 			overseasTarget() -
 			existingPlayers.filter((p) => !isFromCollege(p)).length;
 		if (need <= 0) {
+			return;
+		}
+		if (
+			realClassYears([
+				...allDraftProspects,
+				...(await collegeLevelPlayers()),
+			]).has(draftYear)
+		) {
 			return;
 		}
 		players = pickOverseas(

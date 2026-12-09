@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1300,
+		date: "2026-12-09",
+		text: "In a real players league with college on, real draft classes no longer get made-up overseas players added when the draft starts. Every overseas prospect in a real class is a real one, as without college, and Draft Scouting's projections count on that. Made-up overseas players still join the classes past the real ones.",
+	},
+	{
 		n: 1299,
 		date: "2026-12-08",
 		text: "CPU schools now retire jersey numbers like real college programs: for a national Player of the Year, All-Americans, conference Players of the Year, starters on title teams and long great careers, and for pro Hall of Famers who played there. Big programs set a higher bar and small schools honor their own greats, and it stays rare (about 7 a year across all schools). Retired numbers show on the school's History page and in the news, and nobody at that school wears the number again.",
