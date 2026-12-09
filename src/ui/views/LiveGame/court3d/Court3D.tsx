@@ -286,6 +286,7 @@ import {
 import {
 	keyOutAt,
 	planKeyPlays,
+	segmentAt,
 	type KeyPlaySettings,
 	type KeySegment,
 } from "./keyPlays.ts";
@@ -309,7 +310,15 @@ import {
 	standOf,
 } from "./cameraView.ts";
 import { registerCaptureExtra } from "../../../util/syncDebugStore.ts";
-import { carryFaces, offenseAt, showWhole, warmFaces } from "./evaluate.ts";
+import {
+	carryFaces,
+	nextStepAhead,
+	offenseAt,
+	showWhole,
+	shownAt,
+	stepOf,
+	warmFaces,
+} from "./evaluate.ts";
 import { usePacing } from "./pacing.ts";
 import { shotSpots } from "./shotSpots.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
@@ -362,6 +371,7 @@ import {
 	closeUpAim,
 	crowdAt,
 	crowdLagAt,
+	cutAhead,
 	newCrowdLag,
 	drawFrame,
 	type Frame,
@@ -532,6 +542,9 @@ const COURT_AGAIN_MS = [2000, 5000, 15_000];
 // before.)
 const CUT_JUMP = 6000;
 const CUT_FRAMES = 3;
+// (The next key play worked out ahead from this long before the jump to it,
+// screen ms - see cutSoon.)
+const CUT_AHEAD_MS = 1500;
 // A frame worked out ahead (see tick): for the next, about this long on
 // (ms) - and not drawn if it comes this much later than that.
 const FRAME_MS = 1000 / 60;
@@ -3015,6 +3028,66 @@ const Court3D = ({
 		const laid = { w: 0, h: 0 };
 		const lookOf = (pid: number) => looks.current.get(pid)!;
 		const bodyOfPid = (pid: number) => bodies.current.get(pid) ?? bodyOf();
+		// EACH MAN'S NEXT STEP WORKED OUT AHEAD (see evaluate.ts
+		// nextStepAhead): once a step, a piece a man between frames - each
+		// let go of, if the frames get there first.
+		const stepTurns = betweenFrames();
+		let stepFor: { tl: CourtTimeline; g: number } | undefined;
+		const stepSoon = (tl: CourtTimeline, t: number) => {
+			const g = stepOf(t);
+			if (stepFor?.tl === tl && stepFor.g === g) {
+				return;
+			}
+			const wanted = { tl, g };
+			stepFor = wanted;
+			for (const r of rosterRef.current) {
+				const piece = shownAt(tl, r.pid, t)
+					? nextStepAhead(tl, r.pid, t)
+					: undefined;
+				if (piece) {
+					stepTurns(() => {
+						if (stepFor === wanted) {
+							piece();
+						}
+					});
+				}
+			}
+		};
+		// THE NEXT OF THE KEY PLAYS WORKED OUT AHEAD (see scene.ts cutAhead):
+		// once the jump on to it is CUT_AHEAD_MS off or less, everybody there a
+		// piece at a time between the frames before it (see betweenFrames.ts) -
+		// as many as there is time for; the frame cut to works out the rest.
+		// (A condensed game cuts every few seconds: each of those frames, all
+		// of it at once, was tens of milliseconds - a frame or more dropped.)
+		const cutTurns = betweenFrames();
+		let cutFor: { tl: CourtTimeline; t: number } | undefined;
+		const cutSoon = (
+			tl: CourtTimeline,
+			plan: KeySegment[],
+			t: number,
+			pace: number,
+		) => {
+			const { at } = segmentAt(plan, t);
+			const to = at && plan[plan.indexOf(at) + 1];
+			if (
+				!at ||
+				!to ||
+				(at.t1 - t) / Math.max(pace, 1e-3) > CUT_AHEAD_MS ||
+				(cutFor?.tl === tl && cutFor.t === to.t0)
+			) {
+				return;
+			}
+			const wanted = { tl, t: to.t0 };
+			cutFor = wanted;
+			for (const piece of cutAhead(tl, to.t0, rosterRef.current, bodyOfPid)) {
+				cutTurns(() => {
+					// (Not once it is cut to, or another is wanted instead.)
+					if (cutFor === wanted && play.current.t < wanted.t) {
+						piece();
+					}
+				});
+			}
+		};
 
 		// THE NEXT FRAME WORKED OUT AHEAD, on the card: just after one frame
 		// is drawn, while the card draws it, everything of the next but the
@@ -3321,6 +3394,16 @@ const Court3D = ({
 			}
 			// (For the frame rate meter: the moment worked out.)
 			const evalMs = performance.now() - evalFrom;
+			if (!staging && !replay && !p.paused) {
+				// (Not into a frame still worked out as just cut to: see
+				// fromCut.)
+				if (s.cutLeft === 0) {
+					stepSoon(tl, s.t);
+				}
+				if (p.keyPlan) {
+					cutSoon(tl, p.keyPlan, s.t, s.pace);
+				}
+			}
 			// Over a break, a look round the building; in close on a man at the
 			// line; at the starting lineups, each man called.
 			const arenaView = replay

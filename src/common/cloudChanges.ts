@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1332,
+		date: "2026-12-09",
+		text: "3D games run smoother, most of all condensed games and key plays. Before each jump to the next play, the players there are now worked out a little at a time in the game's spare time between frames, instead of all at once in the frame after the jump. That one frame used to stall the picture every few seconds. Players' movement also takes less work each frame, and nothing about how they look or move has changed.",
+	},
+	{
 		n: 1331,
 		date: "2026-12-09",
 		text: "In 3D games, players' feet no longer flicker between walking forward, side-stepping and walking backward several times a second. Each player now keeps one way of stepping until he really changes direction, a quick look at the ball turns his head and shoulders instead of his whole body, and a pass thrown on the move no longer swings him round and straight back.",

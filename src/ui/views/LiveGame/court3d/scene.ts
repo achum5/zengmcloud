@@ -95,6 +95,7 @@ import {
 	BALL_R,
 	ballFaceAt,
 	bodyPoint,
+	cutStepsAhead,
 	poseOf,
 	evalBall,
 	evalPlayer,
@@ -452,6 +453,40 @@ export const momentAt = (
 	cut
 		? fromCut(() => inOneFrame(() => momentNow(tl, t, roster, bodyFor, look)))
 		: inOneFrame(() => momentNow(tl, t, roster, bodyFor, look));
+
+// A CUT WORKED OUT AHEAD, A MAN AT A TIME. Just cut to (the next of the
+// key plays - see fromCut), nothing about anybody there is worked out yet:
+// each man's arms off the men round him over the steps either side, his
+// strides, which way he faces, all of it in the one frame - tens of
+// milliseconds, every few seconds of a condensed game. Each of these works
+// out one man at `t` as that frame would (or the ball), and keeps it, so
+// done between the frames before the cut (see betweenFrames.ts), that frame
+// finds it all there already.
+export const cutAhead = (
+	tl: CourtTimeline,
+	t: number,
+	roster: { pid: number }[],
+	bodyFor: (pid: number) => Body,
+): (() => void)[] => {
+	const on = roster.filter((p) => shownAt(tl, p.pid, t));
+	return [
+		// (Each man's steps either side first - the most of it, a little at a
+		// time - then each man at `t` from them.)
+		...on.flatMap((p) => cutStepsAhead(tl, p.pid, t)),
+		...on.map((p) => () => {
+			fromCut(() => inOneFrame(() => evalPlayer(tl, p.pid, t)));
+		}),
+		() => {
+			fromCut(() =>
+				inOneFrame(() => {
+					evalBall(tl, t, bodyFor);
+					ballFaceAt(tl, t);
+					warmBall(tl, t, bodyFor);
+				}),
+			);
+		},
+	];
+};
 const momentNow = (
 	tl: CourtTimeline,
 	t: number,

@@ -8398,13 +8398,17 @@ const roomNow = (tl: CourtTimeline, tr: Track, t: number): Rooms => {
 	return [ahead, left, right];
 };
 const roomSteps = new WeakMap<Track, Map<number, Rooms>>();
+// (And those worked out ahead of a cut - see cutStepsAhead - kept apart:
+// the frames before it go on through steps of their own meanwhile, and
+// those would push them out of the steps kept.)
+const roomsAhead = new WeakMap<Track, Map<number, Rooms>>();
 const roomStep = (
 	tl: CourtTimeline,
 	tr: Track,
 	steps: Map<number, Rooms>,
 	g: number,
 ): Rooms => {
-	let r = steps.get(g);
+	let r = steps.get(g) ?? roomsAhead.get(tr)?.get(g);
 	if (r === undefined) {
 		r = roomNow(tl, tr, g);
 		steps.set(g, r);
@@ -8811,13 +8815,14 @@ const tuckNow = (
 	];
 };
 const tuckSteps = new WeakMap<Track, Map<number, readonly [number, number]>>();
+const tucksAhead = new WeakMap<Track, Map<number, readonly [number, number]>>();
 const tuckStep = (
 	tl: CourtTimeline,
 	tr: Track,
 	steps: Map<number, readonly [number, number]>,
 	g: number,
 ): readonly [number, number] => {
-	let r = steps.get(g);
+	let r = steps.get(g) ?? tucksAhead.get(tr)?.get(g);
 	if (r === undefined) {
 		r = tuckNow(tl, tr, g);
 		steps.set(g, r);
@@ -8867,6 +8872,93 @@ const tuckAt = (
 	const w0 = clamp01(curveThrough(m[0]!, m[1]!, m[2]!, m[3]!, u));
 	const w1 = clamp01(curveThrough(m[4]!, m[5]!, m[6]!, m[7]!, u));
 	return w0 > 0.01 || w1 > 0.01 ? [w0, w1] : undefined;
+};
+
+const perTrack = <V>(
+	all: WeakMap<Track, Map<number, V>>,
+	tr: Track,
+): Map<number, V> => {
+	let m = all.get(tr);
+	if (!m) {
+		m = new Map();
+		all.set(tr, m);
+	}
+	return m;
+};
+// (Two cuts' worth kept: the next one's, and the one before it - still to
+// come, or just come, as the next is worked out.)
+const keepAhead = <V>(
+	all: WeakMap<Track, Map<number, V>>,
+	tr: Track,
+	h: number,
+	v: V,
+) => {
+	keepIn(perTrack(all, tr), h, v, 12);
+};
+// A CUT'S STEPS WORKED OUT AHEAD (see scene.ts cutAhead): the steps
+// either side of `t` a man's arms and his room off the men round him are
+// eased through (see stepMeans), each a piece of its own - as the frame cut
+// to there would work them out (see fromCut), and kept for it.
+export const cutStepsAhead = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): (() => void)[] => {
+	const tr = tl.tracks.get(pid);
+	if (!tr) {
+		return [];
+	}
+	const g = Math.floor(t / ROOM_STEP) * ROOM_STEP;
+	const out: (() => void)[] = [];
+	for (let k = -2; k <= 3; k++) {
+		const h = g + k * ROOM_STEP;
+		out.push(() => {
+			fromCut(() =>
+				inOneFrame(() => {
+					keepAhead(
+						tucksAhead,
+						tr,
+						h,
+						tuckStep(tl, tr, perTrack(tuckSteps, tr), h),
+					);
+					keepAhead(
+						roomsAhead,
+						tr,
+						h,
+						roomStep(tl, tr, perTrack(roomSteps, tr), h),
+					);
+				}),
+			);
+		});
+	}
+	return out;
+};
+
+// THE NEXT STEP'S WORKED OUT AHEAD: going on into the next step (see
+// stepMeans), each man's arms and room off the men round him want one more
+// worked out, two steps on - every man's in the same frame, most of what
+// that frame costs over the one before (twice as much, every third frame
+// of a game at 1.75x). Each of these works out one man's, kept for the frame
+// that gets there, so done between frames (see Court3D's stepSoon) that
+// frame finds it there already. (The step `t` is in, and the next.)
+export const stepOf = (t: number): number =>
+	Math.floor(t / ROOM_STEP) * ROOM_STEP;
+export const nextStepAhead = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): (() => void) | undefined => {
+	const tr = tl.tracks.get(pid);
+	if (!tr) {
+		return undefined;
+	}
+	const h = stepOf(t) + 4 * ROOM_STEP;
+	return () => {
+		inOneFrame(() => {
+			tuckStep(tl, tr, perTrack(tuckSteps, tr), h);
+			roomStep(tl, tr, perTrack(roomSteps, tr), h);
+		});
+	};
 };
 
 // WATCHING THE BALL. Off it - running, down in his stance, stood waiting
@@ -10441,7 +10533,13 @@ const blendPose = (
 	if (!g || (g.w <= 0 && (g.arms ?? 0) <= 0)) {
 		return own;
 	}
-	const eased = blendFrom(own, g, style, ownW, pid, floor);
+	// (What he eases out of, worked out once: each blend eases out of the
+	// one before, and that out of the one before it - asked for twice at
+	// each, a man going from move to move every tenth of a second worked
+	// out the ones before twice, four times, eight - tens of milliseconds
+	// in a frame.)
+	const was = blendPose(g, style, ownW, pid, floor);
+	const eased = easedFrom(own, was, g.w, g.arms);
 	// (Itself still settling out of a run, his feet stepping into it, as he
 	// went on into something else: from there - as he was - not from the two
 	// eased together, both feet slid over to it in a frame. A foot still
@@ -10451,7 +10549,6 @@ const blendPose = (
 		g.w < 1 &&
 		(g.step === true || (!g.paced && stepsOver(g.anim, f.anim)))
 	) {
-		const was = blendPose(g, style, ownW, pid, floor);
 		const ref = standRef(f);
 		const p = settleStep(eased, own, was, 1 - g.w, ref, floor);
 		if (!f.slip) {
@@ -10479,14 +10576,6 @@ export const easedFrom = (
 	}
 	return p;
 };
-const blendFrom = (
-	q: Pose,
-	f: Blend,
-	style?: RunStyle,
-	ownW = 0,
-	pid?: number,
-	floor = false,
-): Pose => easedFrom(q, blendPose(f, style, ownW, pid, floor), f.w, f.arms);
 
 // Where he stands, as it starts: its pose at the top of its cycle.
 const standRef = (x: {
@@ -11727,10 +11816,13 @@ const poseFor = (st: PlayerState): Pose => {
 	);
 	const f = st.from;
 	const qc = st.catching ? caughtArms(q, st.catching) : q;
-	const blended =
+	// (What he eases out of, worked out once for both that ask - see
+	// blendPose.)
+	const from =
 		f && (f.w > 0 || (f.arms ?? 0) > 0)
-			? blendFrom(qc, f, style, ownW, st.pid, !st.feet)
-			: qc;
+			? blendPose(f, style, ownW, st.pid, !st.feet)
+			: undefined;
+	const blended = from ? easedFrom(qc, from, f!.w, f!.arms) : qc;
 	// (Backpedalling at a pace, up out of its crouch - see BACK_UP.)
 	const eased = st.upright
 		? { ...blended, lean: blended.lean - BACK_LEAN_OFF * st.upright * ownW }
@@ -11748,7 +11840,7 @@ const poseFor = (st: PlayerState): Pose => {
 		ground > 0 &&
 		(f!.step === true || (!f!.paced && stepsOver(f!.anim, st.anim))) &&
 		!(st.feet && (SETTLE_FROM.has(f!.anim) || (f!.stride?.w ?? 0) > 0))
-			? blendPose(f!, style, ownW, st.pid, !st.feet)
+			? from
 			: undefined;
 	const steps = was
 		? settleLegs(q, was, 1 - fw, standRef(st), !st.feet)
