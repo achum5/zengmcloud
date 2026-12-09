@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1314,
+		date: "2026-12-09",
+		text: "The latest BBGM updates are in. Player Ratings has All Seasons and Peak Season, and Team Stats has All Seasons, on the college side too. Free Agents has a Prev Team column. Any team's Dashboard (or any school's) opens from the team menu at the top. Past seasons show the contract a player had back then on his page, Roster, Player Bios and Player Ratings. During the draft a prospect's page has a Draft player button when you're on the clock. In God Mode you can reroll or clear this season's progs for one player (next to his Ovr) or for everyone (Danger Zone).",
+	},
+	{
 		n: 1313,
 		date: "2026-12-09",
 		text: "In a shared league, Apply Team Info in League Settings works from any device, not just the one in charge of simming. Everyone gets the new names and looks, and a day simmed at the same moment keeps its results.",
