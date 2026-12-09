@@ -101,6 +101,8 @@ const gameAttributesKeysSportSpecific = {
 		"contactFactor",
 		"hitFactor",
 		"errorFactor",
+		"ghostRunner",
+		"ghostRunnerPlayoffs",
 	]),
 	basketball: new Set<GameAttributeKey>([
 		"threePointers",
@@ -816,6 +818,8 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	twoPointConversions: true,
 	footballOvertime: "bothPossess",
 	footballOvertimePlayoffs: "bothPossess",
+	ghostRunner: 10,
+	ghostRunnerPlayoffs: null,
 
 	// These are only for ZGMH, but for TypeScript define them here
 	hitFactor: 1,

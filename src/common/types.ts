@@ -1853,6 +1853,8 @@ export type GameAttributesLeague = {
 	twoPointConversions: boolean;
 	footballOvertime: FootballOvertime;
 	footballOvertimePlayoffs: FootballOvertime;
+	ghostRunner: number | null;
+	ghostRunnerPlayoffs: number | null;
 	easterEggPlayers: boolean;
 	fakeAgeProb: number;
 };

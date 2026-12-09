@@ -229,6 +229,8 @@ const gameAttributeKeys = [
 	"twoPointConversions",
 	"footballOvertime",
 	"footballOvertimePlayoffs",
+	"ghostRunner",
+	"ghostRunnerPlayoffs",
 	"easterEggPlayers",
 	"smartCpu",
 	"smartCpuDraftTrades",

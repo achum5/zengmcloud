@@ -538,6 +538,8 @@ export const EXHIBITION_GAME_SETTINGS = [
 	"twoPointConversions",
 	"footballOvertime",
 	"footballOvertimePlayoffs",
+	"ghostRunner",
+	"ghostRunnerPlayoffs",
 ] as const;
 
 export const MOBILE_AD_BOTTOM_MARGIN = 52;
