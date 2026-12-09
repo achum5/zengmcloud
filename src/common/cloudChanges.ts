@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1320,
+		date: "2026-12-09",
+		text: "In 3D games players' shoulders move more like real ones. Below shoulder height the arm now swings on its socket while the shoulder blade stays on the back, so dribbling or swinging an arm no longer drags the upper back and folds the name and number on the jersey; the blade only turns up with the arm once it is raised overhead.",
+	},
+	{
 		n: 1319,
 		date: "2026-12-09",
 		text: "Fans in 3D games now have faces like the players' 3D heads: real faces with beards, afros, fades, buzz cuts and long hair, instead of the same plain head on everybody. This covers the stands and the courtside seats. It costs nothing in speed or memory, because the crowd pictures are the same size as before.",

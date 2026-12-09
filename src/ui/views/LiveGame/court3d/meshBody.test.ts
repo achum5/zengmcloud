@@ -13,6 +13,7 @@ import {
 	meshReady,
 	meshTrunkOf,
 	facesIn,
+	OVER_KIT_WEAR,
 	poseBones,
 	restJoint,
 	restOf,
@@ -862,13 +863,14 @@ describe("mesh bodies", () => {
 			expect(w).toBeCloseTo(1, 3);
 		}
 		expect([...seen].sort()).toEqual(Object.values(STREET_GARB).sort());
-		expect(WEARS - STREET_WEAR).toBe(
+		expect(OVER_KIT_WEAR - STREET_WEAR).toBe(
 			STREET_TOPS.length * STREET_BOTTOMS.length,
 		);
+		expect(WEARS - OVER_KIT_WEAR).toBe(STREET_TOPS.length);
 		const torso = MESH_KINDS.indexOf("torso");
 		const thigh = MESH_KINDS.indexOf("thighR");
 		const upper = MESH_KINDS.indexOf("upperR");
-		for (let wear = STREET_WEAR; wear < WEARS; wear++) {
+		for (let wear = STREET_WEAR; wear < OVER_KIT_WEAR; wear++) {
 			const k = wear - STREET_WEAR;
 			const top: StreetTop =
 				STREET_TOPS[Math.floor(k / STREET_BOTTOMS.length)]!;
@@ -910,6 +912,35 @@ describe("mesh bodies", () => {
 				top === "tee" ? "toBeGreaterThan" : "toBeLessThan"
 			](60);
 			expect(bareHands, what).toBe(hands);
+		}
+		// Each top over his uniform's shorts (figure.ts Outfit.over): the
+		// top, his shorts and what shows of him - never his jersey, under it.
+		for (let wear = OVER_KIT_WEAR; wear < WEARS; wear++) {
+			const top: StreetTop = STREET_TOPS[wear - OVER_KIT_WEAR]!;
+			const f = facesIn(m, wear);
+			expect(facesIn(m, wear), top).toBe(f);
+			let bareTorso = 0;
+			let bareHands = 0;
+			let shorts = 0;
+			const garbs = new Set<number>();
+			for (let t = 0; t < f.kind.length; t++) {
+				const v = f.tris[t * 3]!;
+				if (v >= m.streetFrom) {
+					garbs.add(garbOf(m, v));
+				} else {
+					expect(v, top).toBeLessThan(m.staffFrom);
+					expect(garbOf(m, v), top).not.toBe(GARB.jersey);
+					shorts += garbOf(m, v) === GARB.shorts ? 1 : 0;
+					bareTorso += v < m.nBare && f.kind[t] === torso ? 1 : 0;
+					bareHands += f.kind[t] === handR || f.kind[t] === handL ? 1 : 0;
+				}
+			}
+			expect([...garbs], top).toEqual([STREET_GARB[top]]);
+			expect(shorts, top).toBeGreaterThan(200);
+			// (Only what his jersey's armholes and collar leave of his trunk,
+			// under the top.)
+			expect(bareTorso, top).toBeLessThan(100);
+			expect(bareHands, top).toBe(hands);
 		}
 	});
 });

@@ -174,6 +174,7 @@ export const STREET_STYLE = {
 		zip: 4,
 		quarterZip: 5,
 		flannel: 6,
+		printed: 7,
 	},
 	bottom: { trackPants: 1, cargo: 2, chinos: 3 },
 } as const satisfies {
@@ -194,12 +195,14 @@ const opts = new WeakMap<Look, number[]>();
 export const streetOpt = (look: Look): number[] => {
 	let o = opts.get(look);
 	if (!o) {
+		// (A top worn over his kit is painted as the same top would be.)
 		const fit = look.outfit?.street;
+		const topStyle = (fit ?? look.outfit?.over)?.topStyle;
 		o = [
 			0,
 			STREET_CODE,
 			hexOf(look.outfit?.strings ?? look.outfit?.under),
-			(fit?.topStyle ? STREET_STYLE.top[fit.topStyle] : 0) +
+			(topStyle ? STREET_STYLE.top[topStyle] : 0) +
 				16 * (fit?.bottomStyle ? STREET_STYLE.bottom[fit.bottomStyle] : 0),
 		];
 		opts.set(look, o);

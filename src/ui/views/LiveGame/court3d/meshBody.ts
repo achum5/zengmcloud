@@ -406,14 +406,21 @@ export const inUniform = (look: Look) =>
 export const TEE_WEAR = 2 + STAFF_CLOTHS.length;
 export const inStaffWear = (wear: number) => wear >= 2 && wear < TEE_WEAR;
 export const STREET_WEAR = TEE_WEAR + 1;
+// (And after those, each top of them over his uniform's shorts: see
+// Outfit.over.)
+export const OVER_KIT_WEAR =
+	STREET_WEAR + STREET_TOPS.length * STREET_BOTTOMS.length;
 // (How many there are of what he is drawn in.)
-export const WEARS = STREET_WEAR + STREET_TOPS.length * STREET_BOTTOMS.length;
+export const WEARS = OVER_KIT_WEAR + STREET_TOPS.length;
 export const inStreetWear = (wear: number) =>
 	wear >= STREET_WEAR && wear < WEARS;
+const overKit = (wear: number) => wear >= OVER_KIT_WEAR && wear < WEARS;
 // (Clothes of his own made as cloth on him as he is, not his uniform: an
 // official's or a coach's, or his street clothes.)
+// (Not a top over his uniform's shorts: those are his, as long as his
+// season's.)
 export const inOwnCloth = (wear: number) =>
-	inStaffWear(wear) || inStreetWear(wear);
+	inStaffWear(wear) || (inStreetWear(wear) && !overKit(wear));
 const streetWearOf = (fit: StreetFit) =>
 	STREET_WEAR +
 	STREET_TOPS.indexOf(fit.top) * STREET_BOTTOMS.length +
@@ -427,7 +434,22 @@ export const streetIn = (m: Mesh, wear: number) => {
 		return undefined;
 	}
 	let f = m.streetWorn.get(wear);
-	if (!f) {
+	if (!f && overKit(wear)) {
+		// A top over his uniform's shorts: the faces he shows in his
+		// uniform, but for his jersey's - under it, never seen - and those
+		// the top hides.
+		const kit = SHOWN[1]!;
+		const T = m.all.tris;
+		f = streetFaces(
+			s,
+			[STREET_TOPS[wear - OVER_KIT_WEAR]!],
+			m.all,
+			(t) => kit.includes(m.wear[t]!) && garbOf(m, T[t * 3]!) !== GARB.jersey,
+			m.streetFrom,
+			s.hide.length,
+		);
+		m.streetWorn.set(wear, f);
+	} else if (!f) {
 		const k = wear - STREET_WEAR;
 		const top = STREET_TOPS[Math.floor(k / STREET_BOTTOMS.length)]!;
 		const bottom = STREET_BOTTOMS[k % STREET_BOTTOMS.length]!;
@@ -456,6 +478,13 @@ const SHOWN: Record<number, readonly number[]> = {
 export const wearOf = (look: Look): number => {
 	if (inUniform(look)) {
 		return look.gear?.tee && mesh?.tee ? TEE_WEAR : 1;
+	}
+	// A top of his own over his uniform's shorts - his warm-up top - made
+	// as cloth hanging on him, as a shirt does: not painted on his skin,
+	// every bend of his back in it (see streetIn).
+	const over = look.outfit?.over;
+	if (over && CLOTH_ON && mesh?.street && !look.street) {
+		return OVER_KIT_WEAR + STREET_TOPS.indexOf(over.top);
 	}
 	const fit = look.outfit?.street;
 	if (fit && mesh?.street) {
@@ -1482,6 +1511,40 @@ export const ownArm = (l: Limb, upper: number, fore: number): Limb => {
 	const mid = addV(root, addV(scale(u, along), scale(side, h)));
 	return { ...l, root, mid };
 };
+// HIS SHOULDER BLADE: a real shoulder's moves with his arm only as far as
+// his arm is from hanging - below shoulder height the arm swings on its
+// socket and the blade stays on his ribs; past that, up overhead, the blade
+// turns up with it (scapulohumeral rhythm). So the skin over his shoulder,
+// and over his upper back with it, is held half by his chest and half by
+// his arm as it hangs (a little out from his side), not as it swings - his
+// back no longer folded in as a dribbling hand comes forward and back -
+// turning to half by his arm as it is from so far out of hanging to so far
+// (radians).
+const BLADE_STILL = (30 * Math.PI) / 180;
+const BLADE_TURNED = (150 * Math.PI) / 180;
+// (Hanging: so far out from his side.)
+const HUNG_OUT = (10 * Math.PI) / 180;
+const shoulderOf = (c: F3, f1: F3, chest: F3, left: boolean): F3 => {
+	const sd = left ? 1 : -1;
+	const cos = Math.cos(HUNG_OUT);
+	const sin = Math.sin(HUNG_OUT) * sd;
+	const n = v3(
+		-chest.a.f * cos + chest.s.f * sin,
+		-chest.a.s * cos + chest.s.s * sin,
+		-chest.a.u * cos + chest.s.u * sin,
+	);
+	const hung = swungFrom(c, c, c, c.h, addV(c.h, n));
+	const out = Math.acos(Math.max(-1, Math.min(1, dot(f1.a, n))));
+	const t = Math.min(
+		1,
+		Math.max(0, (out - BLADE_STILL) / (BLADE_TURNED - BLADE_STILL)),
+	);
+	return between(
+		between(c, hung, 0.5),
+		between(c, f1, 0.5),
+		t * t * (3 - 2 * t),
+	);
+};
 // HIS NECK UNDER HIS HEAD (the court's own head, drawn over him - see
 // figure.ts drawHead): up into it, so far short of its middle (head radii),
 // not stopping under his jaw - side on, his head sits on it rather than
@@ -1603,9 +1666,10 @@ export const poseBones = (
 					rad: 1,
 				};
 			}
-			// His shoulder: half with his chest, half with his arm.
+			// His shoulder: half with his chest, half with his arm - as it
+			// hangs, till it is raised (see shoulderOf).
 			fr["shoulder" + s] = {
-				fr: between(carried(r1, l.root), f1, 0.5),
+				fr: shoulderOf(carried(r1, l.root), f1, chest, s === "L"),
 				ax: (1 + ax1) / 2,
 				rad: (girth + rads[0]) / 2,
 			};

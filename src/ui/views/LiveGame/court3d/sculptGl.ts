@@ -1068,6 +1068,34 @@ void streetJacket(float U_, float S, float F, float round) {
 	}
 	streetZip(aS, u, from, ${f1(STREET_PAINT.crew[0])} + 0.01);
 }
+// His number and lettering where they are printed on him, over c: false
+// where none are (see sculpt.ts bigSheet).
+bool lettered(float U_, float S, float F, vec3 c) {
+	if (uP[FLAG2].y < 0.5) {
+		return false;
+	}
+	float sw = uP[SHEET0].x;
+	float sAS = uP[SHEET0].w;
+	float across = clamp(S / sAS, -1.0, 1.0);
+	float th = F >= 0.0
+		? asin(across)
+		: (across < 0.0 ? -PI : PI) - asin(across);
+	float x = mod(sw / 2.0 + th * sAS * uP[SHEET0].z, sw);
+	float y = (uP[SHEET1].x - U_) * uP[SHEET0].z;
+	if (y < 0.0 || y >= uP[SHEET0].y - 1.0) {
+		return false;
+	}
+	vec4 t = textureLod(
+		uSheet,
+		vec2((x + 0.5) / sw, (y + 0.5) * uP[SHEET1].y),
+		uP[SHEET1].z
+	);
+	if (t.a <= 0.004) {
+		return false;
+	}
+	ink = c * (1.0 - t.a) + t.rgb * 255.0;
+	return true;
+}
 // On his trunk: round, the way round him.
 void streetTorso(float U_, float S, float F, float round) {
 	cloth = true;
@@ -1134,7 +1162,7 @@ void streetTorso(float U_, float S, float F, float round) {
 	int ts = streetTopStyle();
 	if (
 		garb == ${STREET_GARB.tee}
-		|| (garb == ${STREET_GARB.crew} && ts == ${STREET_STYLE.top.longSleeve})
+		|| (garb == ${STREET_GARB.crew} && (ts == ${STREET_STYLE.top.longSleeve} || ts == ${STREET_STYLE.top.printed}))
 	) {
 		// A T-shirt's collar's rib and its hem's stitching (as the one under
 		// his jersey has them) - a long-sleeve's too; striped round him, or
@@ -1143,7 +1171,11 @@ void streetTorso(float U_, float S, float F, float round) {
 			? -${f1(TEE_HEM.tone)}
 			: e < ${f1(TEE_HEM.width + TEE_HEM.line)} ? -${f1(TEE_HEM.tone * 2.4)} : tone;
 		float u = U_ / hgt + ${f1(STREET_PAINT.hipU)};
-		if (ts == ${STREET_STYLE.top.striped} && e > ${f1(TEE_HEM.width)}) {
+		if (ts == ${STREET_STYLE.top.printed}) {
+			// (His team's warm-up: its lettering printed on it, as on his
+			// jersey - over his body, never folded into it.)
+			lettered(U_, S, F, ink);
+		} else if (ts == ${STREET_STYLE.top.striped} && e > ${f1(TEE_HEM.width)}) {
 			ink = mix(ink, uP[C_TRIM].rgb, streetBands(u, ${f1(STREET_PAINT.teeStripes[0])}, ${f1(STREET_PAINT.teeStripes[1])}));
 		} else if (ts == ${STREET_STYLE.top.pocket} && F > 0.0 && S > 0.0) {
 			float[4] K = float[4](${STREET_PAINT.teePocket.map(f1).join(", ")});
@@ -1312,7 +1344,7 @@ void streetLimb(vec3 P, vec3 A, vec3 B, float t, bool thigh) {
 	int ts = streetTopStyle();
 	if (
 		garb == ${STREET_GARB.tee}
-		|| (garb == ${STREET_GARB.crew} && ts == ${STREET_STYLE.top.longSleeve})
+		|| (garb == ${STREET_GARB.crew} && (ts == ${STREET_STYLE.top.longSleeve} || ts == ${STREET_STYLE.top.printed}))
 	) {
 		tone = e < ${f1(TEE_HEM.width)}
 			? -${f1(TEE_HEM.tone)}
@@ -1672,27 +1704,8 @@ void torsoAt(float U_, float S, float F) {
 			if (wraps && isJersey) {
 				c = artOver(WJ0, U_, S, F, false, c);
 			}
-			if (uP[FLAG2].y > 0.5 && isJersey) {
-				// His number and lettering.
-				float sw = uP[SHEET0].x;
-				float sAS = uP[SHEET0].w;
-				float across = clamp(S / sAS, -1.0, 1.0);
-				float th = F >= 0.0
-					? asin(across)
-					: (across < 0.0 ? -PI : PI) - asin(across);
-				float x = mod(sw / 2.0 + th * sAS * uP[SHEET0].z, sw);
-				float y = (uP[SHEET1].x - U_) * uP[SHEET0].z;
-				if (y >= 0.0 && y < uP[SHEET0].y - 1.0) {
-					vec4 t = textureLod(
-						uSheet,
-						vec2((x + 0.5) / sw, (y + 0.5) * uP[SHEET1].y),
-						uP[SHEET1].z
-					);
-					if (t.a > 0.004) {
-						ink = c * (1.0 - t.a) + t.rgb * 255.0;
-						return;
-					}
-				}
+			if (isJersey && lettered(U_, S, F, c)) {
+				return;
 			}
 		}
 	}

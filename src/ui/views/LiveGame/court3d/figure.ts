@@ -136,6 +136,11 @@ export type Outfit = {
 	sleeves?: "short" | "long";
 	// No zip at the neck of a long-sleeved top: a warm-up shirt.
 	plain?: boolean;
+	// A top of his own worn over his uniform's shorts - a player's warm-up
+	// top, before the game - made as cloth hanging on him, not painted on
+	// his skin (see meshBody.ts wearOf): which of his street clothes' tops
+	// (see streetWear.ts), and painted as what.
+	over?: { top: StreetTop; topStyle?: StreetTopStyle };
 	// Stripes down the shirt: a referee's.
 	stripes?: string;
 	// Sleeves of their own color, and a panel of it down each side of the
@@ -197,7 +202,10 @@ export type StreetTopStyle =
 	| "longSleeve"
 	| "zip"
 	| "quarterZip"
-	| "flannel";
+	| "flannel"
+	// A long-sleeve printed as his warm-up is, his name and number on it:
+	// worn over his uniform's shorts (see Outfit.over).
+	| "printed";
 export type StreetBottomStyle = "trackPants" | "cargo" | "chinos";
 export type StreetFit = {
 	top: StreetTop;
