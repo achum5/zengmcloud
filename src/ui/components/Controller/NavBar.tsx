@@ -186,8 +186,8 @@ const PhaseStatusBlock = () => {
 				style={{ minWidth: 0 }}
 			>
 				<div
-					className="nav-item d-flex align-items-center overflow-hidden"
-					style={{ padding: "4px 0 4px 16px" }}
+					className="nav-item d-flex align-items-center overflow-hidden ps-2 ps-sm-3"
+					style={{ paddingTop: 4, paddingBottom: 4 }}
 				>
 					<a
 						href={dayUrl}
@@ -320,7 +320,7 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 		>
 			<div className="container-fluid flex-nowrap">
 				<button
-					className="navbar-toggler me-2 d-block"
+					className="navbar-toggler me-1 me-sm-2 d-block"
 					onClick={() => {
 						localActions.setSidebarOpen(!sidebarOpen);
 					}}
@@ -350,7 +350,7 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 				<div className="flex-grow-1" />
 				{inLeague ? <LevelSwitch /> : null}
 				{inLeague ? <PhaseReadyControl /> : null}
-				<div className="d-none d-sm-flex">
+				<div className="top-menus d-none d-sm-flex">
 					<DropdownLinks
 						godMode={godMode}
 						inLeague={inLeague}
@@ -360,8 +360,9 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 						)}
 					/>
 				</div>
+				{/* (On a phone it's in the sidebar's Stats, with the menus.) */}
 				{inLeague && !collegeSide ? (
-					<Nav navbar>
+					<Nav navbar className="d-none d-sm-flex">
 						<Nav.Link
 							href={helpers.leagueUrl(["sportsbook"])}
 							aria-label="Sportsbook"

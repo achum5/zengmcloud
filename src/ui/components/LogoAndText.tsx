@@ -47,7 +47,7 @@ const LogoAndText = memo(({ gold, inLeague, updating }: Props) => {
 			<span
 				className={clsx(
 					"logo-text",
-					inLeague ? "d-none d-lg-inline" : undefined,
+					inLeague ? "d-none d-xl-inline" : undefined,
 				)}
 			>
 				{GAME_NAME}

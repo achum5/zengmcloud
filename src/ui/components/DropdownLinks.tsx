@@ -14,14 +14,31 @@ import type {
 } from "../../common/types.ts";
 import { stayOrLeaveOpen } from "../util/stayOrLeaveOpen.ts";
 
+// Where the top menus go from their names to their short labels: md in
+// stock BBGM; lg in a league, whose top bar also holds the date, the season,
+// the Pro/College switch and more menus.
+// (Class names written out whole, for the production CSS purge.)
+type ShortBelow = "md" | "lg";
+const SHORT_CLASSES = {
+	md: { long: "d-none d-md-inline", short: "d-md-none" },
+	lg: { long: "d-none d-lg-inline", short: "d-lg-none" },
+};
+
 type TopMenuToggleProps = {
 	long: string;
 	openID?: string;
 	short: string;
+	shortBelow: ShortBelow;
 	toggle?: (a: MouseEvent<HTMLAnchorElement>) => void;
 };
 
-const TopMenuToggle = ({ long, openID, short, toggle }: TopMenuToggleProps) => {
+const TopMenuToggle = ({
+	long,
+	openID,
+	short,
+	shortBelow,
+	toggle,
+}: TopMenuToggleProps) => {
 	const id = useId();
 	const handleMouseEnter = useCallback(
 		(event: MouseEvent<any>) => {
@@ -33,8 +50,8 @@ const TopMenuToggle = ({ long, openID, short, toggle }: TopMenuToggleProps) => {
 	);
 	return (
 		<Dropdown.Toggle as={Nav.Link} id={id} onMouseEnter={handleMouseEnter}>
-			<span className="d-none d-md-inline">{long}</span>
-			<span className="d-md-none" title={long}>
+			<span className={SHORT_CLASSES[shortBelow].long}>{long}</span>
+			<span className={SHORT_CLASSES[shortBelow].short} title={long}>
 				{short}
 			</span>
 		</Dropdown.Toggle>
@@ -48,6 +65,7 @@ const TopMenuDropdown = ({
 	short,
 	openID,
 	onToggle,
+	shortBelow,
 }: {
 	children: ReactNode;
 	hideTitle?: boolean;
@@ -55,6 +73,7 @@ const TopMenuDropdown = ({
 	onToggle: (a: string, b: MouseEvent<HTMLAnchorElement>) => void;
 	openID?: string;
 	short: string;
+	shortBelow: ShortBelow;
 }) => {
 	const toggle = useCallback(
 		(event: any) => onToggle(long, event),
@@ -65,6 +84,7 @@ const TopMenuDropdown = ({
 			<TopMenuToggle
 				long={long}
 				short={short}
+				shortBelow={shortBelow}
 				openID={openID}
 				toggle={toggle}
 			/>
@@ -76,7 +96,12 @@ const TopMenuDropdown = ({
 				}}
 			>
 				{!hideTitle ? (
-					<Dropdown.Header className="d-none d-sm-block d-md-none">
+					<Dropdown.Header
+						className={clsx(
+							"d-none d-sm-block",
+							SHORT_CLASSES[shortBelow].short,
+						)}
+					>
 						{long}
 					</Dropdown.Header>
 				) : null}
@@ -131,6 +156,7 @@ const MenuItem = ({
 	openID,
 	onToggle,
 	root,
+	shortBelow,
 }: {
 	// The Team menu on the college side: the school it opens.
 	collegeTeamTid?: number;
@@ -142,6 +168,7 @@ const MenuItem = ({
 	onToggle: (a: string, b: MouseEvent<HTMLAnchorElement>) => void;
 	openID?: string;
 	root: boolean;
+	shortBelow: ShortBelow;
 }) => {
 	// Read here rather than threaded down: one leaf needs it, and the flag has
 	// nothing to do with the components in between. Before the early returns,
@@ -265,6 +292,7 @@ const MenuItem = ({
 					openID={openID}
 					onToggle={onToggle}
 					root={false}
+					shortBelow={shortBelow}
 				/>
 			))
 			.filter((element) => element !== null);
@@ -280,6 +308,7 @@ const MenuItem = ({
 				short={menuItem.short}
 				openID={openID}
 				onToggle={onToggle}
+				shortBelow={shortBelow}
 			>
 				{children}
 			</TopMenuDropdown>
@@ -331,6 +360,7 @@ const DropdownLinks = memo(
 						openID={openID}
 						onToggle={handleTopMenuToggle}
 						root
+						shortBelow={inLeague ? "lg" : "md"}
 					/>
 				))}
 			</Nav>

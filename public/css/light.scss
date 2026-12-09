@@ -7699,6 +7699,38 @@ a.rsb-half {
 	}
 }
 
+// The top bar's menus a little closer together till the screen is wide
+// enough for everything (Windows' scrollbar and wider fonts take some).
+@media (max-width: 1199.98px) {
+	.navbar .top-menus .nav-link {
+		padding-left: 0.4rem;
+		padding-right: 0.4rem;
+	}
+}
+
+// On a phone, everything in the top bar a little tighter so the date, the
+// season and the switch all fit.
+@media (max-width: 575.98px) {
+	.navbar > .container-fluid {
+		padding-left: 0.5rem;
+		padding-right: 0.5rem;
+	}
+	.navbar .navbar-toggler {
+		padding-left: 0.5rem;
+		padding-right: 0.5rem;
+	}
+	.navbar .play-button {
+		padding: 14px 10px !important;
+	}
+	.navbar .level-switch {
+		margin-right: 0;
+		button {
+			min-width: 2rem;
+			padding: 0 0.3rem;
+		}
+	}
+}
+
 // THE PRO/COLLEGE SWITCH in the navbar (Controller/LevelSwitch.tsx).
 // "seg": a segmented control, the side you're on raised out of a sunken
 // track. "logos": the same, each side with its team's logo (just the logos

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1315,
+		date: "2026-12-09",
+		text: "The top bar fits on smaller screens. On a phone the date, the season and the NBA/NCAA switch all show in full (the Sportsbook is in the menu under Stats). On narrower laptop and tablet windows the top menus switch to their short labels, like BBGM does, instead of cutting off the season.",
+	},
+	{
 		n: 1314,
 		date: "2026-12-09",
 		text: "The latest BBGM updates are in. Player Ratings has All Seasons and Peak Season, and Team Stats has All Seasons, on the college side too. Free Agents has a Prev Team column. Any team's Dashboard (or any school's) opens from the team menu at the top. Past seasons show the contract a player had back then on his page, Roster, Player Bios and Player Ratings. During the draft a prospect's page has a Draft player button when you're on the clock. In God Mode you can reroll or clear this season's progs for one player (next to his Ovr) or for everyone (Danger Zone).",

@@ -205,7 +205,12 @@ export const forCollegeSide = <
 		const word = leagueWord(local.getState(), collegeSideTid !== undefined);
 		if (word !== "League") {
 			if (out.type === "header") {
-				return { ...out, long: word, short: word.slice(0, 1) };
+				// ("NBA" is short enough as it is.)
+				return {
+					...out,
+					long: word,
+					short: word.length <= 4 ? word : word.slice(0, 1),
+				};
 			}
 			if (typeof out.text === "string") {
 				return { ...out, text: withLeagueWord(out.text, word) };
