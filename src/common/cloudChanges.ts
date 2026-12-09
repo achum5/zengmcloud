@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1326,
+		date: "2026-12-09",
+		text: "In 3D games the warm-up shooting shirts are real cloth now, not painted onto the players' skin. The long-sleeve shirt is worn over the uniform and hangs over the shorts like a real shirt, with its own folds, a crew collar and the team's lettering printed on it, so it moves on top of the body instead of copying every bend of it.",
+	},
+	{
 		n: 1325,
 		date: "2026-12-09",
 		text: "In 3D games, a turnover out of bounds now looks forced, the way real ones do. The man with the ball has a defender up on him when he loses it, and a bad pass goes to a teammate, with that teammate's defender in on it, and comes off his fingertips out of bounds. Players no longer throw it away to nobody or out over the sideline with an open lane to the rim.",

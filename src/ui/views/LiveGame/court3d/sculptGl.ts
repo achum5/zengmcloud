@@ -58,6 +58,7 @@ import {
 	STREET_BOTTOM_GARB,
 	STREET_CODE,
 	STREET_GARB,
+	STREET_JACKET_GARB,
 	STREET_PAINT,
 	STREET_STYLE,
 	STREET_TOP_GARB,
@@ -1162,6 +1163,7 @@ void streetTorso(float U_, float S, float F, float round) {
 	int ts = streetTopStyle();
 	if (
 		garb == ${STREET_GARB.tee}
+		|| garb == ${STREET_GARB.shooter}
 		|| (garb == ${STREET_GARB.crew} && (ts == ${STREET_STYLE.top.longSleeve} || ts == ${STREET_STYLE.top.printed}))
 	) {
 		// A T-shirt's collar's rib and its hem's stitching (as the one under
@@ -1183,7 +1185,7 @@ void streetTorso(float U_, float S, float F, float round) {
 		}
 		return;
 	}
-	if (garb >= ${STREET_GARB.track}) {
+	if (garb >= ${STREET_JACKET_GARB[0]} && garb < ${STREET_JACKET_GARB[1]}) {
 		streetJacket(U_, S, F, round);
 		return;
 	}
@@ -1337,13 +1339,14 @@ void streetLimb(vec3 P, vec3 A, vec3 B, float t, bool thigh) {
 	}
 	ink = uP[C_JERSEY].rgb;
 	tone = 0.0;
-	if (garb >= ${STREET_GARB.track}) {
+	if (garb >= ${STREET_JACKET_GARB[0]} && garb < ${STREET_JACKET_GARB[1]}) {
 		streetSleeve(P, A, B, a);
 		return;
 	}
 	int ts = streetTopStyle();
 	if (
 		garb == ${STREET_GARB.tee}
+		|| garb == ${STREET_GARB.shooter}
 		|| (garb == ${STREET_GARB.crew} && (ts == ${STREET_STYLE.top.longSleeve} || ts == ${STREET_STYLE.top.printed}))
 	) {
 		tone = e < ${f1(TEE_HEM.width)}

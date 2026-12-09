@@ -21,7 +21,7 @@ import type { STREET_DATA } from "./streetMesh.data.ts";
 
 // Which garment a point is in (see meshBody.ts GARB: the players' are
 // 16 - 23, the officials' and the coaches' 24 - 31): tops from 32 (jackets
-// from 35), bottoms from 48.
+// 35 - 40, a shooting shirt worn over his uniform 41), bottoms from 48.
 export const STREET_GARB = {
 	tee: 32,
 	crew: 33,
@@ -32,11 +32,15 @@ export const STREET_GARB = {
 	varsity: 38,
 	denim: 39,
 	vest: 40,
+	shooter: 41,
 	joggers: 48,
 	jeans: 49,
 	shorts: 50,
 } as const;
 export const STREET_TOP_GARB = [32, 48] as const;
+// (Of those, the jackets - painted as jackets are: see sculptGl.ts
+// streetJacket.)
+export const STREET_JACKET_GARB = [35, 41] as const;
 export const STREET_BOTTOM_GARB = [48, 56] as const;
 export type {
 	StreetBottom,
@@ -55,10 +59,14 @@ export const STREET_TOPS: readonly StreetTop[] = [
 	"varsity",
 	"denim",
 	"vest",
+	"shooter",
 ];
 // (Made with what they are worn over: a T-shirt, a long-sleeve - see
 // street.py inner_mark.)
 export const STREET_OVER: readonly StreetTop[] = ["denim", "vest"];
+// (Made to be worn over his uniform - hung over its shorts, see street.py
+// kit_shorts - not with street clothes: see figure.ts Outfit.over.)
+export const STREET_KIT_TOPS: readonly StreetTop[] = ["shooter"];
 export const STREET_BOTTOMS: readonly StreetBottom[] = [
 	"joggers",
 	"jeans",

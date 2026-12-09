@@ -15,6 +15,7 @@ import {
 import {
 	STREET_BOTTOMS,
 	STREET_ON,
+	STREET_KIT_TOPS,
 	STREET_TOPS,
 	type StreetFit,
 	streetFaces,
@@ -406,12 +407,12 @@ export const inUniform = (look: Look) =>
 export const TEE_WEAR = 2 + STAFF_CLOTHS.length;
 export const inStaffWear = (wear: number) => wear >= 2 && wear < TEE_WEAR;
 export const STREET_WEAR = TEE_WEAR + 1;
-// (And after those, each top of them over his uniform's shorts: see
-// Outfit.over.)
+// (And after those, each top made to be worn over his uniform: see
+// Outfit.over, streetWear.ts STREET_KIT_TOPS.)
 export const OVER_KIT_WEAR =
 	STREET_WEAR + STREET_TOPS.length * STREET_BOTTOMS.length;
 // (How many there are of what he is drawn in.)
-export const WEARS = OVER_KIT_WEAR + STREET_TOPS.length;
+export const WEARS = OVER_KIT_WEAR + STREET_KIT_TOPS.length;
 export const inStreetWear = (wear: number) =>
 	wear >= STREET_WEAR && wear < WEARS;
 const overKit = (wear: number) => wear >= OVER_KIT_WEAR && wear < WEARS;
@@ -435,16 +436,15 @@ export const streetIn = (m: Mesh, wear: number) => {
 	}
 	let f = m.streetWorn.get(wear);
 	if (!f && overKit(wear)) {
-		// A top over his uniform's shorts: the faces he shows in his
-		// uniform, but for his jersey's - under it, never seen - and those
-		// the top hides.
+		// A top over his uniform: the faces he shows in his uniform, but
+		// for those the top hides - all of his jersey but what is up under
+		// its hem as he bends (see tools/court3d-body streetwear.py).
 		const kit = SHOWN[1]!;
-		const T = m.all.tris;
 		f = streetFaces(
 			s,
-			[STREET_TOPS[wear - OVER_KIT_WEAR]!],
+			[STREET_KIT_TOPS[wear - OVER_KIT_WEAR]!],
 			m.all,
-			(t) => kit.includes(m.wear[t]!) && garbOf(m, T[t * 3]!) !== GARB.jersey,
+			(t) => kit.includes(m.wear[t]!),
 			m.streetFrom,
 			s.hide.length,
 		);
@@ -483,8 +483,9 @@ export const wearOf = (look: Look): number => {
 	// as cloth hanging on him, as a shirt does: not painted on his skin,
 	// every bend of his back in it (see streetIn).
 	const over = look.outfit?.over;
-	if (over && CLOTH_ON && mesh?.street && !look.street) {
-		return OVER_KIT_WEAR + STREET_TOPS.indexOf(over.top);
+	const kitTop = over ? STREET_KIT_TOPS.indexOf(over.top) : -1;
+	if (kitTop >= 0 && CLOTH_ON && mesh?.street && !look.street) {
+		return OVER_KIT_WEAR + kitTop;
 	}
 	const fit = look.outfit?.street;
 	if (fit && mesh?.street) {

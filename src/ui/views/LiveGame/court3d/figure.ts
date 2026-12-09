@@ -190,7 +190,10 @@ export type StreetTop =
 	| "puffer"
 	| "varsity"
 	| "denim"
-	| "vest";
+	| "vest"
+	// A shooting shirt: a light, close long-sleeve worn over his uniform
+	// before the game (see Outfit.over) - never one of his street clothes.
+	| "shooter";
 export type StreetBottom = "joggers" | "jeans" | "shorts";
 // Painted on the same cut (see streetWear.ts STREET_STYLE): a T-shirt with
 // a pocket or striped, a crew a long-sleeve T-shirt, a hoodie zipped up, a

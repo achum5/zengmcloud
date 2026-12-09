@@ -35,6 +35,15 @@
 #              waistband, its collar round the back of his neck.
 #   vest     - a quilted vest zipped over a long-sleeve.
 #
+# And a top worn over his uniform, before the game (see figure.ts
+# Outfit.over), hung on what of his uniform it goes over - its shorts'
+# waistband (see kit_shorts):
+#
+#   shooter  - a shooting shirt: a light knit long-sleeve, close to him
+#              (his chest, his shoulders, down his arms), a plain crew
+#              collar, its cuffs and its hem hemmed, not ribbed - hanging
+#              straight over his shorts' waistband to below his hips.
+#
 # Saved as an .npz (heights, his own frame: f forward, s his left, u up):
 # each garment's points and faces, what each face is (the body's kinds),
 # which part of it each point is (meshBody.ts GARB - streetWear.ts
@@ -89,11 +98,12 @@ PART = {
 	"varsity": 38,
 	"denim": 39,
 	"vest": 40,
+	"shooter": 41,
 	"joggers": 48,
 	"jeans": 49,
 	"shorts": 50,
 }
-TOPS = ("tee", "crew", "hoodie", "track", "bomber", "puffer", "varsity", "denim", "vest")
+TOPS = ("tee", "crew", "hoodie", "track", "bomber", "puffer", "varsity", "denim", "vest", "shooter")
 BOTTOMS = ("joggers", "jeans", "shorts")
 
 
@@ -317,7 +327,29 @@ def body_far(X):
 	return _FAR["d"]
 
 
-def trunk_solid(X, ease, to, seat, taper=0.0):
+# WHAT OF HIS UNIFORM A TOP WORN OVER IT GOES OVER (see figure.ts
+# Outfit.over): his jersey never seen under it (see meshBody.ts streetIn),
+# his shorts' waistband all of it under it - their cloth as baked (the
+# uniform's, wear 2; its shorts' points so marked: meshBody.ts GARB).
+KIT_SHORTS = 17
+
+
+def kit_shorts():
+	"""The faces of his uniform's shorts (B's points and these of its
+	faces)."""
+	garb = B.face[:, 0] // 8
+	return B.tris[(B.wear == 2) & (garb[B.tris[:, 0]] == KIT_SHORTS)]
+
+
+def kit_band_ring():
+	"""How far out his uniform's shorts' waistband is, each way (THS)."""
+	pts = np.unique(kit_shorts())
+	P = B.P[pts]
+	keep = (P[:, 2] >= BAND_U - 0.016) & (P[:, 2] <= BAND_U + 0.002)
+	return hull_round(hull2(P[keep][:, :2]), THS)
+
+
+def trunk_solid(X, ease, to, seat, taper=0.0, over=None):
 	body = body_far(X) - ease
 	r = np.hypot(X[:, 0], X[:, 1])
 	u = X[:, 2]
@@ -328,7 +360,10 @@ def trunk_solid(X, ease, to, seat, taper=0.0):
 	# under it - the roomiest's: see BOTTOM - let out to them all the way
 	# down from his chest: no ledge at his waist.)
 	Rh = round_at(ring(HIP_U - 0.01, HIP_U + 0.03), X) + seat
-	Rb = round_at(ring(BAND_U - 0.008, BAND_U + 0.008), X) + max(b[0] + b[1] for b in BOTTOM.values()) + OVER_BAND
+	if over == "kit":
+		Rb = round_at(kit_band_ring(), X) + OVER_BAND
+	else:
+		Rb = round_at(ring(BAND_U - 0.008, BAND_U + 0.008), X) + max(b[0] + b[1] for b in BOTTOM.values()) + OVER_BAND
 	R = R + np.maximum(0, np.maximum(Rh, Rb) - R) * smooth01(HANG_TOP, BAND_U - 0.01, u)
 	hang = smax(r - R, u - HANG_TOP, 0.012)
 	return smin(body, hang, 0.006)
@@ -527,6 +562,30 @@ TOP.update(
 		cloth=dict(bend=6.0, mass=0.14),
 	),
 )
+# A shooting shirt (see the top of this): a light knit, close to him - his
+# trunk let out a little over half a T-shirt's ease, its sleeves round his
+# arm a little over it all the way down (his upper arm, his elbow bending
+# in it, his forearm, to a cuff hemmed at his wrist), taken in a little
+# down from his chest (taper) - hemmed below his hips
+# over his uniform's shorts (over: see kit_shorts), hanging straight, a little
+# fuller than made; lighter than a sweatshirt and as soft.
+TOP["shooter"] = dict(
+	ease=0.0046,
+	hem=HIP_U - 0.036,
+	seat=0.0115,
+	sleeve=(
+		[0.0, 0.15, 0.35, 0.6, 0.85, 1.0, 1.25, 1.5, 1.75, 1.9, 2.0],
+		[0.039, 0.0395, 0.0365, 0.0355, 0.031, 0.0305, 0.0318, 0.028, 0.0245, 0.0228, 0.022],
+	),
+	to=1.95,
+	band=None,
+	collar=(0.7335, 0.32, 0.058),
+	faces=2300,
+	taper=0.07,
+	fuller=0.16,
+	cloth=dict(mass=0.1, bend=1.4),
+	over="kit",
+)
 # A hoodie's hood, down: a cowl round his neck (so far out from its axis;
 # its top so high over his shoulders' at his nape, at his sides, and at his
 # throat; its two sides crossing there so wide), and the rest of it lying
@@ -656,7 +715,7 @@ def armholes(X, F, out):
 
 def layer(X, S, name):
 	"""One layer of a top: the solid round him (less than none in it)."""
-	F = trunk_solid(X, S["ease"], S["hem"], S["seat"])
+	F = trunk_solid(X, S["ease"], S["hem"], S["seat"], S.get("taper", 0.0), S.get("over"))
 	if S["band"]:
 		F = F + S["band"][1] * smooth01(S["hem"] + S["band"][0], S["hem"], X[:, 2])
 	if S["sleeve"]:
@@ -804,7 +863,7 @@ for name in BOTTOMS:
 if any(want(t) for t in TOPS):
 	# (What hangs over them rests on them as they hang - the roomiest's
 	# waistband, the joggers': on it, no further in.)
-	ck.shell_of(built["joggers"], "bottomShell", 0.0, below=HIP_U - 0.05)
+	bottom_shell = ck.shell_of(built["joggers"], "bottomShell", 0.0, below=HIP_U - 0.05)
 
 for name in TOPS:
 	if not want(name):
@@ -813,6 +872,13 @@ for name in TOPS:
 	made[name] = ck.mesh_of(ob)[0]
 	if SIM:
 		S = TOP[name]
+		# (One worn over his uniform rests on its shorts as baked, not on
+		# the joggers - only while it hangs.)
+		kit_shell = None
+		if S.get("over") == "kit":
+			T = kit_shorts()
+			kit_shell = ck.collider("kitShell", B.P, T[B.P[T][:, :, 2].max(axis=1) >= HIP_U - 0.05], thick=0.002)
+			bottom_shell.collision.use = False
 		long_ = (S if S["sleeve"] else S["inner"])["to"] > 1
 		full = S.get("fuller", 0.22 if name == "tee" else 0.4)
 		below = S.get("hung") == "below"
@@ -830,6 +896,9 @@ for name in TOPS:
 		)
 		ck.run(FRAMES)
 		ck.apply(ob, ob.modifiers["cloth"])
+		if kit_shell:
+			bpy.data.objects.remove(kit_shell, do_unlink=True)
+			bottom_shell.collision.use = True
 	built[name] = ob
 
 # ---- out --------------------------------------------------------------------------
@@ -838,7 +907,7 @@ HELD_BY = {
 	"tee": {"torso", "neck", "upperR", "upperL"},
 	"crew": {"torso", "neck", "upperR", "upperL", "foreR", "foreL"},
 	"hoodie": {"torso", "neck", "upperR", "upperL", "foreR", "foreL"},
-	**{j: {"torso", "neck", "upperR", "upperL", "foreR", "foreL"} for j in ("track", "bomber", "puffer", "varsity", "denim", "vest")},
+	**{j: {"torso", "neck", "upperR", "upperL", "foreR", "foreL"} for j in ("track", "bomber", "puffer", "varsity", "denim", "vest", "shooter")},
 	"joggers": {"torso", "shortsR", "shortsL", "thighR", "thighL", "shinR", "shinL"},
 	"jeans": {"torso", "shortsR", "shortsL", "thighR", "thighL", "shinR", "shinL"},
 	"shorts": {"torso", "shortsR", "shortsL", "thighR", "thighL"},
@@ -884,6 +953,9 @@ for name, ob in built.items():
 	garments[name] = dict(V=V, T=T, kind=kind, part=np.full(len(V), PART[name]), dist=dist, bface=bf, bary=bc, made=made[name])
 	if name == "hoodie":
 		garments[name]["hood"] = hood_mark(made[name])
+	if name in TOPS and TOP[name].get("over"):
+		# (Worn over his uniform: what of it to rest over - see streetwear.py.)
+		garments[name]["over"] = np.array(TOP[name]["over"])
 	if name in TOPS and TOP[name].get("inner"):
 		garments[name]["mark"] = inner_mark(name, made[name])
 		print(name, "worn over", int((garments[name]["mark"] < -0.1).sum()), "points", flush=True)

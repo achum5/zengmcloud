@@ -31,6 +31,7 @@ import { STAFF_GARB, STAFF_WEAR } from "./staffWear.ts";
 import {
 	STREET_BOTTOMS,
 	STREET_GARB,
+	STREET_KIT_TOPS,
 	STREET_TOPS,
 	type StreetBottom,
 	type StreetTop,
@@ -866,7 +867,7 @@ describe("mesh bodies", () => {
 		expect(OVER_KIT_WEAR - STREET_WEAR).toBe(
 			STREET_TOPS.length * STREET_BOTTOMS.length,
 		);
-		expect(WEARS - OVER_KIT_WEAR).toBe(STREET_TOPS.length);
+		expect(WEARS - OVER_KIT_WEAR).toBe(STREET_KIT_TOPS.length);
 		const torso = MESH_KINDS.indexOf("torso");
 		const thigh = MESH_KINDS.indexOf("thighR");
 		const upper = MESH_KINDS.indexOf("upperR");
@@ -913,15 +914,21 @@ describe("mesh bodies", () => {
 			](60);
 			expect(bareHands, what).toBe(hands);
 		}
-		// Each top over his uniform's shorts (figure.ts Outfit.over): the
-		// top, his shorts and what shows of him - never his jersey, under it.
+		// Each top made to be worn over his uniform (figure.ts Outfit.over):
+		// the top, his shorts and what shows of him - of his jersey under it,
+		// only what is up under its hem.
+		let jerseyAll = 0;
+		for (let t = 0; t < m.uniform.kind.length; t++) {
+			jerseyAll += garbOf(m, m.uniform.tris[t * 3]!) === GARB.jersey ? 1 : 0;
+		}
 		for (let wear = OVER_KIT_WEAR; wear < WEARS; wear++) {
-			const top: StreetTop = STREET_TOPS[wear - OVER_KIT_WEAR]!;
+			const top: StreetTop = STREET_KIT_TOPS[wear - OVER_KIT_WEAR]!;
 			const f = facesIn(m, wear);
 			expect(facesIn(m, wear), top).toBe(f);
 			let bareTorso = 0;
 			let bareHands = 0;
 			let shorts = 0;
+			let jersey = 0;
 			const garbs = new Set<number>();
 			for (let t = 0; t < f.kind.length; t++) {
 				const v = f.tris[t * 3]!;
@@ -929,7 +936,7 @@ describe("mesh bodies", () => {
 					garbs.add(garbOf(m, v));
 				} else {
 					expect(v, top).toBeLessThan(m.staffFrom);
-					expect(garbOf(m, v), top).not.toBe(GARB.jersey);
+					jersey += garbOf(m, v) === GARB.jersey ? 1 : 0;
 					shorts += garbOf(m, v) === GARB.shorts ? 1 : 0;
 					bareTorso += v < m.nBare && f.kind[t] === torso ? 1 : 0;
 					bareHands += f.kind[t] === handR || f.kind[t] === handL ? 1 : 0;
@@ -937,6 +944,7 @@ describe("mesh bodies", () => {
 			}
 			expect([...garbs], top).toEqual([STREET_GARB[top]]);
 			expect(shorts, top).toBeGreaterThan(200);
+			expect(jersey, top).toBeLessThan(jerseyAll / 3);
 			// (Only what his jersey's armholes and collar leave of his trunk,
 			// under the top.)
 			expect(bareTorso, top).toBeLessThan(100);

@@ -5,7 +5,7 @@ import { kitsFor, type Look } from "./figure.ts";
 import { loadMesh, meshData, skinned, type Mesh } from "./meshBody.ts";
 import { bodyOf } from "./poses.ts";
 import { build, meshRig, MESH_KEEPS } from "./sculpt.ts";
-import { STREET_BOTTOMS, STREET_TOPS } from "./streetWear.ts";
+import { STREET_BOTTOMS, STREET_KIT_TOPS, STREET_TOPS } from "./streetWear.ts";
 
 // A PLAYER'S STREET CLOTHES SAT DOWN (see streetWear.ts, and
 // tools/court3d-body/streetwear.py GAP): in every way a man sits on the
@@ -177,6 +177,10 @@ describe("street clothes sat down", () => {
 		let deepest = 0;
 		let looked = 0;
 		for (const top of STREET_TOPS) {
+			if (STREET_KIT_TOPS.includes(top)) {
+				// (Worn over his uniform's shorts, never these.)
+				continue;
+			}
 			for (const bottom of STREET_BOTTOMS) {
 				// (Its body, not its sleeves: the points held most by his
 				// trunk.)

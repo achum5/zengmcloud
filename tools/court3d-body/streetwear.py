@@ -46,7 +46,7 @@ Z = dict(np.load(NPZ))
 HAVE = [str(n) for n in Z["names"]]
 # The garments, in this order (their bits in `hide`): the tops, then the
 # bottoms (see streetWear.ts STREET_TOPS, STREET_BOTTOMS).
-TOPS = ["tee", "crew", "hoodie", "track", "bomber", "puffer", "varsity", "denim", "vest"]
+TOPS = ["tee", "crew", "hoodie", "track", "bomber", "puffer", "varsity", "denim", "vest", "shooter"]
 BOTTOMS = ["joggers", "jeans", "shorts"]
 GARMENTS = TOPS + BOTTOMS
 assert len(GARMENTS) <= 32
@@ -72,6 +72,26 @@ PELVIS_U = B.J["pelvis"][2]
 BAND_U = PELVIS_U + (cut.CUT["waist"] + cut.CUT["band"]) / cut.H
 # (The body's own faces: see clothkit.py BODY_WEAR.)
 BARE = np.isin(B.wear, (0, 1, 5))
+# A top worn over his uniform (street.py: its `over`) goes over what of his
+# uniform shows under it - his jersey never does (see meshBody.ts
+# streetIn): his uniform's cloth, as baked (wear 2, its points' garb 16 its
+# jersey, 17 its shorts - meshBody.ts GARB), and his skin as he shows it in
+# his uniform. (His jersey all but hidden under it: only what of it is up
+# under its hem, as he bends, is seen - not his skin.)
+GARB_OF = B.face[:, 0] // 8
+KIT_SHORTS = (B.wear == 2) & (GARB_OF[B.tris[:, 0]] == 17)
+KIT_JERSEY = (B.wear == 2) & (GARB_OF[B.tris[:, 0]] == 16)
+KIT_SHOWN = np.isin(B.wear, (0, 5)) | KIT_SHORTS | KIT_JERSEY
+KIT_TOPS = [t for t in TOPS if str(Z.get(t + "_over", "")) == "kit"]
+
+
+def kit_shorts():
+	"""His uniform's shorts as a cloth of their own: its points, its faces."""
+	T = B.tris[KIT_SHORTS]
+	used = np.unique(T)
+	remap = -np.ones(B.N, np.int64)
+	remap[used] = np.arange(len(used))
+	return B.P[used], remap[T]
 
 # ---- what holds each point ------------------------------------------------------
 LEG_TO = {}
@@ -165,9 +185,10 @@ for name in TOPS:
 	T = Z[name + "_T"]
 	need = np.zeros(len(V))
 	way = np.zeros_like(V)
-	for b in BOTTOMS:
-		Q = Z[b + "_V"]
-		N = out_of(Q, Z[b + "_T"])
+	# (Worn over his uniform: over its shorts, not the street bottoms.)
+	unders = [kit_shorts()] if name in KIT_TOPS else [(Z[b + "_V"], Z[b + "_T"]) for b in BOTTOMS]
+	for Q, QT in unders:
+		N = out_of(Q, QT)
 		at, far = nearest_of(V, Q)
 		short = (GAP_OF.get(name, GAP) - ((V - Q[at]) * N[at]).sum(1)) * smooth((NEAR[0] - far) / NEAR[1])
 		take = short > need
@@ -329,6 +350,7 @@ T_staff = np.array(T_out, np.int64)
 # point is from it (garments.py cover). A face of him all of it this far
 # under, hidden in it.
 UNDER_IN = 0.01
+KIT_UNDER_IN = 0.05
 LEGS = {"torso", "shortsR", "shortsL", "thighR", "thighL", "shinR", "shinL"}
 ARMS = {"torso", "upperR", "upperL", "foreR", "foreL"}
 UNDER = {
@@ -336,6 +358,8 @@ UNDER = {
 	"crew": ARMS,
 	"hoodie": ARMS,
 	**{j: ARMS for j in ("track", "bomber", "puffer", "varsity", "denim", "vest")},
+	# (And his uniform's jersey and its shorts' waistband under it.)
+	"shooter": ARMS | {"shortsR", "shortsL"},
 	"joggers": LEGS,
 	"jeans": LEGS,
 	"shorts": {"torso", "shortsR", "shortsL", "thighR", "thighL"},
@@ -403,8 +427,17 @@ for gi, name in enumerate(GARMENTS):
 	A, Bq, C = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
 	nrm = np.cross(Bq - A, C - A)
 	nrm /= np.maximum(np.linalg.norm(nrm, axis=1), 1e-12)[:, None]
-	on = BARE & np.isin(np.array(B.kind_name), list(UNDER[name]))
+	kit = (KIT_SHORTS | KIT_JERSEY) if name in KIT_TOPS else np.zeros(len(B.tris), bool)
+	on = (BARE | kit) & np.isin(np.array(B.kind_name), list(UNDER[name]))
 	pts = np.unique(B.tris[on])
+	# (His uniform under a top worn over it: how far up from its hem alone -
+	# never seen at its collar or its cuffs - and kept so far up, KIT_UNDER_IN:
+	# shown up under its hem as he bends.)
+	kit_pts = np.zeros(B.N, bool)
+	kit_pts[B.tris[kit].ravel()] = True
+	if kit.any():
+		hem = min(loops_of(T), key=lambda sg: V[sg.ravel(), 2].mean())
+		d_hem = seg_dist(V, V[hem[:, 0]], V[hem[:, 1]])
 	cover = np.full(B.N, -9.0)
 	for i in pts:
 		pt = B.P[i]
@@ -414,7 +447,10 @@ for gi, name in enumerate(GARMENTS):
 		f = int(gap.argmin())
 		off = pt - q[f]
 		along = math.sqrt(max(0.0, float(off @ off) - float(off @ nrm[f]) ** 2))
-		cover[i] = float(w[f] @ d[T[f]]) - along
+		if kit_pts[i]:
+			cover[i] = float(w[f] @ d_hem[T[f]]) - along - (KIT_UNDER_IN - UNDER_IN)
+		else:
+			cover[i] = float(w[f] @ d[T[f]]) - along
 	under = on & (cover[B.tris].min(axis=1) >= UNDER_IN)
 	if name in BOTTOMS:
 		# (The body's own shorts - out past any bottom - whatever.)
@@ -520,11 +556,12 @@ def shade_of(tris, which):
 
 shade = np.ones(NS)
 done = set()
-OUTFITS = {t: [t, "joggers"] for t in TOPS}
+OUTFITS = {t: [t] if t in KIT_TOPS else [t, "joggers"] for t in TOPS}
 OUTFITS.update({b: ["tee", b] for b in BOTTOMS})
 for outfit, worn in OUTFITS.items():
 	bits = sum(1 << GARMENTS.index(g) for g in worn)
-	body = B.tris[BARE & ((hide_shade & bits) == 0)]
+	# (A top worn over his uniform: with what of it shows under it.)
+	body = B.tris[(KIT_SHOWN if outfit in KIT_TOPS else BARE) & ((hide_shade & bits) == 0)]
 	cloth = [T_staff[ranges[g]["faces"][0] : ranges[g]["faces"][0] + ranges[g]["faces"][1]] + B.N for g in worn]
 	tris = np.concatenate([body] + cloth)
 	which = [B.N + i for g in worn if g not in done for i in range(ranges[g]["points"][0], sum(ranges[g]["points"]))]

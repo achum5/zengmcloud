@@ -937,7 +937,9 @@ const fxLevel = (
 // The bench's warm-up top: a long-sleeved shirt in the warm-up color, the
 // team's logo on the front - or its name, in whichever of its colors stands
 // out on it - and his name and number on the back in that color; not the
-// uniform's own picture.
+// uniform's own picture. A shooting shirt made as cloth, worn over his
+// uniform and hanging on him as a shirt does (see figure.ts Outfit.over) -
+// painted on him only where there is no cloth to draw it with.
 const warmups = new WeakMap<Look, Look>();
 export const warmupLook = (look: Look, top: string): Look => {
 	if (look.street) {
@@ -954,7 +956,11 @@ export const warmupLook = (look: Look, top: string): Look => {
 		const shirt: Look = {
 			...look,
 			kit: { ...k, jersey: top, trim: top, chest: logo },
-			outfit: { sleeves: "long", plain: true },
+			outfit: {
+				sleeves: "long",
+				plain: true,
+				over: { top: "shooter", topStyle: "printed" },
+			},
 		};
 		delete shirt.kitArt;
 		out = shirt;
