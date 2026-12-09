@@ -6,6 +6,8 @@ import { team } from "../core/index.ts";
 import { changeTracker } from "../db/changeTracker.ts";
 import {
 	PIC,
+	allStarSideLook,
+	applyRealAllStar,
 	applyRealNational,
 	applyRealTrophy,
 	applyRealTeamLooks,
@@ -565,5 +567,70 @@ describe("court pictures", () => {
 			await idb.cache.jerseySkins.get(url.slice(PIC.length)),
 			undefined,
 		);
+	});
+
+	test("the All-Star game's look from real team info: each side its uniform, the home side the floor", async () => {
+		await setup();
+		const save = async (x: Record<string, unknown>) => {
+			for (const [key, value] of Object.entries(x)) {
+				g.setWithoutSavingToDB(key as any, value as any);
+			}
+		};
+		g.setWithoutSavingToDB("allStarLook", null);
+		// None: as always.
+		assert.deepStrictEqual(await allStarSideLook(true), {});
+		assert.isFalse(await applyRealAllStar(undefined, save));
+
+		// Written in: kept in the league, filled back in.
+		const court: CourtStyle = {
+			floorImageURL: "https://example.com/allstar.jpg",
+			floorLines: "picture",
+		};
+		assert.isTrue(
+			await applyRealAllStar(
+				{ jerseySkins: { home: PNG(30), away: PNG(31) }, court },
+				save,
+			),
+		);
+		const look = g.get("allStarLook")!;
+		const homeId = look.jerseySkins!.home!;
+		assert.ok(await idb.cache.jerseySkins.get(homeId));
+		const home = await allStarSideLook(true);
+		const away = await allStarSideLook(false);
+		assert.deepStrictEqual(home.jerseySkins, { home: homeId });
+		assert.deepStrictEqual(away.jerseySkins, {
+			away: look.jerseySkins!.away!,
+		});
+		assert.strictEqual(home.court?.floorImageURL, court.floorImageURL);
+		assert.isUndefined(away.court);
+
+		// The same again: nothing. Links instead: on, the written-in ones let
+		// go.
+		assert.isFalse(
+			await applyRealAllStar(
+				{ jerseySkins: { home: PNG(30), away: PNG(31) }, court },
+				save,
+			),
+		);
+		assert.isTrue(
+			await applyRealAllStar(
+				{
+					jerseySkins: {
+						home: "https://example.com/home.png",
+						away: "https://example.com/away.png",
+					},
+				},
+				save,
+			),
+		);
+		assert.deepStrictEqual(g.get("allStarLook"), {
+			jerseySkins: {
+				home: "https://example.com/home.png",
+				away: "https://example.com/away.png",
+			},
+		});
+		assert.strictEqual(await idb.cache.jerseySkins.get(homeId), undefined);
+		// (The floor not listed any more: off.)
+		assert.isUndefined((await allStarSideLook(true)).court);
 	});
 });

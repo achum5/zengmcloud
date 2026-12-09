@@ -2,6 +2,7 @@ import * as z from "zod";
 import {
 	realLeagueLogosSchema,
 	realLeagueNamesSchema,
+	realAllStarSchema,
 	realNationalSchema,
 	realTrophySchema,
 	splitRealTeamInfo,
@@ -27,6 +28,7 @@ const PARTS = [
 	"realSchoolInfo",
 	"realNational",
 	"realTrophy",
+	"realAllStar",
 	"realLeagueLogos",
 	"realLeagueNames",
 	"realShoes",
@@ -44,6 +46,7 @@ export const parseRealTeamInfo = (parsedJson: unknown): RealTeamInfoParts => {
 	let realTeamInfo;
 	let realNational;
 	let realTrophy;
+	let realAllStar;
 	let realLeagueLogos;
 	let realLeagueNames;
 	let realShoes;
@@ -63,7 +66,17 @@ export const parseRealTeamInfo = (parsedJson: unknown): RealTeamInfoParts => {
 		college,
 		leagueLogos,
 		leagueNames,
+		allStar,
 	} = splitRealTeamInfo(parsedJson);
+	if (allStar !== undefined) {
+		const parsed = realAllStarSchema.safeParse(allStar);
+		if (!parsed.success) {
+			throw new Error(
+				`In real team info's allStar:<br><span style="white-space: pre-wrap">${z.prettifyError(parsed.error)}</span>`,
+			);
+		}
+		realAllStar = parsed.data;
+	}
 	if (leagueNames !== undefined) {
 		const parsed = realLeagueNamesSchema.safeParse(leagueNames);
 		if (!parsed.success) {
@@ -152,6 +165,7 @@ export const parseRealTeamInfo = (parsedJson: unknown): RealTeamInfoParts => {
 		realSchoolInfo,
 		realNational,
 		realTrophy,
+		realAllStar,
 		realLeagueLogos,
 		realLeagueNames,
 		realShoes,

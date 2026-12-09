@@ -1,4 +1,5 @@
 import {
+	allStarSideLook,
 	homeCourtForGame,
 	localBroadcastsOfGame,
 	resolveCourt,
@@ -396,6 +397,17 @@ export const boxScoreToLiveSim = async ({
 			// version's pictures and the league's decals for the game laid on
 			// it.)
 			t.court = await resolveCourt(liveSimCourt({ override, teamCourt }));
+			// The All-Star game: its own uniforms and floor, if Real Team Info
+			// gave the league them (see allStarSideLook).
+			if (allStars && !override) {
+				const look = await allStarSideLook(i === 0);
+				if (look.court) {
+					t.court = look.court;
+				}
+				if (look.jerseySkins) {
+					t.jerseySkins = look.jerseySkins;
+				}
+			}
 			if (i === 0) {
 				t.court = await homeCourtForGame(t.court, boxScore);
 			}

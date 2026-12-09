@@ -1321,7 +1321,8 @@ const letterSheet = (
 	// failing that its name.
 	const L = LETTERING;
 	const crest = warmup ? look.crest : undefined;
-	if (!warmup) {
+	// (None, on a jersey with none there - see KitFit.noChestNumber.)
+	if (!warmup && !fit.noChestNumber) {
 		// (Across his front as the picture is: flat, so round him by asin.)
 		const across = (fit.numberAcross * wrapsFor(body).jersey.frontS) / aS;
 		const size = body.H * L.number.size * fit.numberSize;

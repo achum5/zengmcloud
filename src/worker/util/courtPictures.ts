@@ -1,6 +1,7 @@
 import { idb } from "../db/index.ts";
 import g from "./g.ts";
 import type {
+	AllStarLook,
 	CourtDecal,
 	CourtDecalPlaced,
 	CourtStyle,
@@ -17,6 +18,7 @@ import type {
 import { mapCourtURLs } from "../../common/courtFile.ts";
 import { confDecals } from "./confMarks.ts";
 import type {
+	RealAllStar,
 	RealLeagueLogos,
 	RealLeagueNames,
 	RealTeamLooks,
@@ -503,6 +505,56 @@ export const applyRealTrophy = async (
 	return true;
 };
 
+// THE ALL-STAR GAME'S LOOK (allStarLook): its two sides' uniforms and its
+// floor, as Real Team Info's allStar puts them on. Null: none.
+const leagueAllStarLook = (): AllStarLook | null =>
+	Object.hasOwn(g, "allStarLook") ? g.get("allStarLook") : null;
+
+// The All-Star game's side as the look dresses it (`home`: the home side,
+// who wears the home uniform; the other wears the away one) and, at home,
+// its floor, pictures filled in. Nothing: the look has none of that.
+export const allStarSideLook = async (
+	home: boolean,
+): Promise<{ court?: CourtStyle; jerseySkins?: JerseySkinIds }> => {
+	const look = leagueAllStarLook();
+	const out: { court?: CourtStyle; jerseySkins?: JerseySkinIds } = {};
+	const skin = look?.jerseySkins?.[home ? "home" : "away"];
+	if (skin !== undefined) {
+		out.jerseySkins = home ? { home: skin } : { away: skin };
+	}
+	if (home && look?.court) {
+		out.court = await resolveCourt(look.court);
+	}
+	return out;
+};
+
+// THE ALL-STAR GAME'S LOOK REAL TEAM INFO CARRIES (see realAllStarSchema)
+// put on as the league's: its pictures written in kept in the league like a
+// team's (a link is its own picture), those it no longer shows let go.
+// Nothing when the file has none, or it is the one already on. Whether
+// anything changed.
+export const applyRealAllStar = async (
+	allStar: RealAllStar | undefined,
+	save: (attributes: { allStarLook: AllStarLook | null }) => Promise<unknown>,
+): Promise<boolean> => {
+	if (allStar === undefined) {
+		return false;
+	}
+	const before = leagueAllStarLook();
+	const look: AllStarLook = {};
+	await putRealLooks(look, allStar, { whole: true });
+	if (JSON.stringify(look) === JSON.stringify(before ?? {})) {
+		return false;
+	}
+	await save({
+		allStarLook: look.jerseySkins || look.court ? look : null,
+	});
+	if (before) {
+		await prunePictures(lookPictureIds(before));
+	}
+	return true;
+};
+
 // THE LEAGUES' LOGOS REAL TEAM INFO CARRIES (see realLeagueLogosSchema) put
 // on as the league's, for the Pro/College switch and the history pages.
 // Nothing when the file has none, or they're the ones already on.
@@ -650,6 +702,7 @@ export const prunePictures = async (
 		...(g.get("nationalBroadcasts") ?? []).flatMap(nationalPictureIds),
 		...(g.get("collegeNetworks") ?? []).flatMap(nationalPictureIds),
 		...trophyPictureIds(),
+		...lookPictureIds(leagueAllStarLook() ?? {}),
 	]);
 	for (const t of teams) {
 		for (const id of [t.jerseySkins?.home, t.jerseySkins?.away]) {

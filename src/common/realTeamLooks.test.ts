@@ -1,5 +1,6 @@
 import { assert, describe, test } from "vitest";
 import {
+	realAllStarSchema,
 	realNationalSchema,
 	realTeamLooks,
 	realTrophySchema,
@@ -175,6 +176,7 @@ describe("Real Team Info looks", () => {
 			college: undefined,
 			leagueLogos: undefined,
 			leagueNames: undefined,
+			allStar: undefined,
 		});
 
 		// The leagues' logos beside the teams: links only.
@@ -211,6 +213,28 @@ describe("Real Team Info looks", () => {
 		);
 		assert.isFalse(realTrophySchema.safeParse("trophy.png").success);
 		assert.isFalse(realTrophySchema.safeParse(7).success);
+
+		// The All-Star game's look beside the teams: uniforms and a floor.
+		const withAllStar = splitRealTeamInfo({
+			allStar: {
+				jerseySkins: { home: PNG, away: "https://example.com/a.png" },
+				court: {
+					floorImageURL: "https://example.com/floor.jpg",
+					floorLines: "picture",
+				},
+			},
+			BOS: {},
+		});
+		assert.deepStrictEqual(withAllStar.teams, { BOS: {} });
+		const allStar = realAllStarSchema.safeParse(withAllStar.allStar);
+		assert.isTrue(allStar.success);
+		assert.strictEqual(
+			allStar.data?.court?.floorImageURL,
+			"https://example.com/floor.jpg",
+		);
+		assert.isFalse(
+			realAllStarSchema.safeParse({ jerseySkins: { home: "a.png" } }).success,
+		);
 
 		const bad = realNationalSchema.safeParse([
 			{ network: "CBS", scoreBug: { ...BUG, image: "pic:abc" } },

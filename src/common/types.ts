@@ -1070,6 +1070,9 @@ export type JerseySkin = {
 
 export type JerseySkinIds = { home?: string; away?: string };
 
+// The All-Star game's look (see GameAttributesLeague.allStarLook).
+export type AllStarLook = { jerseySkins?: JerseySkinIds; court?: CourtStyle };
+
 // A user-attached image (uploaded to imgbb, referenced by URL), shown in a
 // player's or team's image gallery. `id` is a client-generated UUID so images
 // added independently on different synced devices never collide (unlike an
@@ -1316,6 +1319,11 @@ export type GameAttributesLeague = {
 	// Info ("pic:<id>" or a link; "" none - the game has none of its own). A
 	// court's own trophyURL comes first.
 	finalsTrophyURL: string;
+	// The All-Star game's look, from Real Team Info's allStar (null: none -
+	// the game has none of its own): the two sides' uniforms, the home side
+	// in "home", the other in "away", and the floor, its pictures kept as a
+	// team's are.
+	allStarLook: AllStarLook | null;
 	// The college league's logo (a link, "" none: the word), from League
 	// Settings, a league file or Real Team Info's leagueLogos: on the
 	// Pro/College switch and the history pages, as leagueLogo is the pro

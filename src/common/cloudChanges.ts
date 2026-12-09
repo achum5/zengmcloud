@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1323,
+		date: "2026-12-09",
+		text: "The All-Star game has its own look in real players leagues: the West and East wear the blue and red All-Star uniforms and play on the All-Star floor (the star-and-triangle wood with blue and red sides and ALL-STAR GAME at center court), every season. It comes with Team Info, so leagues get it the next time Team Info is applied or a new season starts.",
+	},
+	{
 		n: 1322,
 		date: "2026-12-09",
 		text: "Power layups in 3D games look like the real thing. Players used to push the ball up from in front of their face with both hands; now they gather it low, rise with it up their shooting side and lay it in with one hand, the other arm up to shield it. Regular layups carry the ball up beside the head too, not across the face.",

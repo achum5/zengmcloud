@@ -13,6 +13,7 @@ import { idb } from "../../db/index.ts";
 import { getMetaAttribute } from "../../db/metaAttributes.ts";
 import {
 	applyRealNational,
+	applyRealAllStar,
 	applyRealTrophy,
 	applyRealLeagueLogos,
 	applyRealLeagueNames,
@@ -344,6 +345,9 @@ export const applyRealTeamInfoNow = async (): Promise<{
 		{ again: true },
 	);
 	await applyRealTrophy(await getMetaAttribute("realTrophy"), (x) =>
+		setGameAttributes(x),
+	);
+	await applyRealAllStar(await getMetaAttribute("realAllStar"), (x) =>
 		setGameAttributes(x),
 	);
 	await applyRealLeagueLogos(await getMetaAttribute("realLeagueLogos"), (x) =>

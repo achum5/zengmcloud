@@ -139,6 +139,18 @@ export const realTrophySchema = z
 		message: `trophy: the picture ${PICTURE_PROBLEM}.`,
 	});
 
+// THE ALL-STAR GAME'S LOOK a Real Team Info file can carry beside its teams,
+// as "allStar": the two sides' uniforms (the home side wears "home", the
+// other "away" - pictures, as a team's jerseySkins) and the floor it is
+// played on (a court, as a team's). Put on in a league along with the rest
+// of the file (applyRealAllStar), the same every season. The game has none
+// of its own: without one, the All-Star game looks as it always has.
+export const realAllStarSchema = z.object({
+	jerseySkins: realJerseySkinsSchema.exactOptional(),
+	court: realCourtSchema.exactOptional(),
+});
+export type RealAllStar = z.infer<typeof realAllStarSchema>;
+
 // THE LEAGUES' LOGOS a Real Team Info file can carry beside its teams, as
 // "leagueLogos": {"pro": link, "college": link}, each optional. Put on in
 // a league along with the rest of the file (applyRealLeagueLogos), shown in
@@ -195,6 +207,8 @@ export const splitRealTeamInfo = (
 	leagueLogos: unknown;
 	// And names (realLeagueNamesSchema).
 	leagueNames: unknown;
+	// The All-Star game's look (realAllStarSchema).
+	allStar: unknown;
 } => {
 	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
 		return {
@@ -207,6 +221,7 @@ export const splitRealTeamInfo = (
 			college: undefined,
 			leagueLogos: undefined,
 			leagueNames: undefined,
+			allStar: undefined,
 		};
 	}
 	const {
@@ -218,6 +233,7 @@ export const splitRealTeamInfo = (
 		college,
 		leagueLogos,
 		leagueNames,
+		allStar,
 		...teams
 	} = raw as Record<string, unknown>;
 	return {
@@ -230,6 +246,7 @@ export const splitRealTeamInfo = (
 		college,
 		leagueLogos,
 		leagueNames,
+		allStar,
 	};
 };
 

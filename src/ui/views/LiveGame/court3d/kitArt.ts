@@ -108,6 +108,9 @@ export type KitFit = {
 	neckTrim: boolean;
 	// No names on its back (most college jerseys): his number only.
 	noName?: boolean;
+	// No number on his chest (lettering down the front in its place, as on
+	// some All-Star jerseys): his number on his back only.
+	noChestNumber?: boolean;
 	neck?: KitNeck;
 };
 // THE CUT OF A JERSEY'S NECK, as the real one is cut: in front, a scoop
@@ -303,7 +306,8 @@ export const artScaleOf = (width: number, height: number) => {
 // newer still: the back number's and the name's heights and the name's arch
 // over wider ranges (a number up top with the name under it, a name arched
 // like the real ones). Then the trim's width. (The trim's square: 1 the
-// picture's own trim, 2 a neck trim of its own, 4 no names on its back.)
+// picture's own trim, 2 a neck trim of its own, 4 no names on its back, 8
+// no number on his chest.)
 const FIT_MARK = 0x5a;
 const FIT_MAGIC = 0xa5;
 const FIT_KEYS = [
@@ -391,7 +395,8 @@ const fitBytes = (fit: KitFit) => [
 	...FIT_KEYS.map((key) => toByte(key, fit[key])),
 	(fit.trim === "picture" ? 1 : 0) |
 		(fit.neckTrim ? 2 : 0) |
-		(fit.noName ? 4 : 0),
+		(fit.noName ? 4 : 0) |
+		(fit.noChestNumber ? 8 : 0),
 	acrossByte(fit.numberAcross),
 	wideSizeByte(fit.numberSize),
 	wideUpByte(fit.backUp),
@@ -489,6 +494,9 @@ export const readFit = (
 	fit.neckTrim = (flags & 2) !== 0;
 	if (flags & 4) {
 		fit.noName = true;
+	}
+	if (flags & 8) {
+		fit.noChestNumber = true;
 	}
 	const across = byteAt(FIT_KEYS.length + 2);
 	const wideSize = byteAt(FIT_KEYS.length + 3);
