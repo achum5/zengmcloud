@@ -770,9 +770,12 @@
 }
 // The score, and the record beside it on the inner side - or, on a card
 // too narrow for a three-digit score and a record side by side, under it.
-// The card decides, not the side, so the two sides always match.
+// The card decides, not the side, so the two sides always match. (And
+// wherever a side still has no room for both, its record drops under: never
+// under the tab in the middle.)
 .lh-gc-scoreline {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: baseline;
 	column-gap: 0.4rem;
 }
@@ -1043,6 +1046,29 @@
 	line-height: 1.1;
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
+}
+// (On a narrow card the chance to win goes under the spread, so the tab
+// leaves each side room for its record.)
+@container (max-width: 579px) {
+	.lh-gc-line-pct {
+		display: block;
+	}
+}
+// (And the narrowest cards' records a little smaller.)
+@container (max-width: 399px) {
+	.lh-gc-up-record {
+		font-size: 1.2rem;
+	}
+}
+// (A game to come: a school's conference record, or a team's overall, small
+// under its record, so both sides match on any screen.)
+.lh-gc-upcoming {
+	.lh-gc-scoreline {
+		flex-wrap: wrap;
+	}
+	.lh-gc-record {
+		flex-basis: 100%;
+	}
 }
 .lh-gc-when {
 	text-transform: uppercase;
@@ -1329,7 +1355,6 @@
 		font-size: 0.58rem;
 	}
 	.lh-gc-scoreline {
-		flex-wrap: nowrap;
 		column-gap: 0.3rem;
 	}
 	.lh-gc-record {

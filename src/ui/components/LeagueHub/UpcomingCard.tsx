@@ -350,9 +350,12 @@ export const UpcomingCard = ({
 									}
 								>
 									{line}
-									{game.winProb !== undefined && line !== "PK"
-										? ` (${game.winProb}%)`
-										: null}
+									{/* (Under the spread on a narrow card.) */}
+									{game.winProb !== undefined && line !== "PK" ? (
+										<span className="lh-gc-line-pct">
+											{` (${game.winProb}%)`}
+										</span>
+									) : null}
 								</div>
 							) : null}
 							{hasTotal ? (

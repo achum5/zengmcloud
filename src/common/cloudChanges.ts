@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1316,
+		date: "2026-12-09",
+		text: "Game cards on Daily Schedule and playoff series pages no longer have records running under the line in the middle, on any screen size. A school's conference record sits under its record, and on narrower cards the chance to win goes under the spread.",
+	},
+	{
 		n: 1315,
 		date: "2026-12-09",
 		text: "The top bar fits on smaller screens. On a phone the date, the season and the NBA/NCAA switch all show in full (the Sportsbook is in the menu under Stats). On narrower laptop and tablet windows the top menus switch to their short labels, like BBGM does, instead of cutting off the season.",
