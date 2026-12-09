@@ -251,7 +251,22 @@ export type RoomStyle = {
 	// What gives off the room's own light: dimmed with it (see RoomLook's
 	// lights).
 	lamps?: readonly string[];
+	// A camera stood outside it (a game's in its hall - see gymGame.ts):
+	// the open middle of it (from its anchors), and whatever of it is
+	// between that camera and there left out - its near wall, its roof -
+	// so the floor and all round it are seen as a game's are in an arena.
+	cut?: (anchors: number[]) => Cut;
 };
+// The open middle of a room, round its floor (feet): x, y and z from and
+// to.
+export type Cut = [
+	x0: number,
+	x1: number,
+	y0: number,
+	y1: number,
+	z0: number,
+	z1: number,
+];
 
 // THE HALL ROUND A POLISHED FLOOR, as much of it as shows in the floor (from
 // the room's anchors - its script's): its walls; the lamps overhead, a grid
@@ -319,6 +334,10 @@ export type RoomLook = {
 	// How much of its own lights are on (1, all of them): the cove's - a
 	// gym's windows - are as they are.
 	lights?: number;
+	// A piece of its pictures kept up to date (a gym's scoreboard, the game
+	// on it - see gymGame.ts): put over them at x, y (atlas pixels) each
+	// time it is changed (`v`).
+	patch?: { x: number; y: number; pic: HTMLCanvasElement; v: number };
 };
 
 // A carpet's fleck: this many to a foot, and its pile's coarser grain.
@@ -506,6 +525,7 @@ const fragOf = (
 	exposure: number,
 	floor: boolean,
 	tile: boolean,
+	cut: boolean,
 ) => `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -525,6 +545,14 @@ uniform float uCoveMax;
 uniform vec3 uCove;
 uniform vec3 uStrip;
 uniform float uHalf;
+${
+	cut
+		? `uniform int uCutOn;
+uniform vec3 uCutLo;
+uniform vec3 uCutHi;
+uniform vec3 uCutEye;`
+		: ""
+}
 out vec4 o;
 vec3 tone(vec3 c) {
 	vec3 t = clamp((log2(max(c * ${(2 ** exposure).toFixed(6)}, vec3(1e-9))) - (${TONE_LO.toFixed(5)})) / ${(TONE_HI - TONE_LO).toFixed(5)}, 0.0, 1.0);
@@ -549,6 +577,32 @@ float noise(vec2 p) {
 }
 ${floor ? FLOOR_FRAG : ""}
 void main() {
+	${
+		cut
+			? `// (The camera outside it: nothing of it that the way from the camera
+	// comes to before it is in the open middle of it - but its floor, and
+	// what is past the open middle's far side, or its ends, from where the
+	// camera is: none of that is ever in front of anything in it.)
+	bvec2 past = bvec2(
+		(vW.x < uCutLo.x && uCutEye.x >= uCutLo.x) ||
+			(vW.x > uCutHi.x && uCutEye.x <= uCutHi.x),
+		(vW.y < uCutLo.y && uCutEye.y >= uCutLo.y) ||
+			(vW.y > uCutHi.y && uCutEye.y <= uCutHi.y));
+	if (uCutOn == 1 && int(uMat[vMat].a + 0.5) != ${ROLE_FLOOR} && !any(past)) {
+		vec3 d = vW - uCutEye;
+		d = mix(d, vec3(1e-4), lessThan(abs(d), vec3(1e-4)));
+		vec3 ta = (uCutLo - uCutEye) / d;
+		vec3 tb = (uCutHi - uCutEye) / d;
+		vec3 t0 = min(ta, tb);
+		vec3 t1 = max(ta, tb);
+		float tin = max(max(t0.x, t0.y), t0.z);
+		float tout = min(min(t1.x, t1.y), t1.z);
+		if (tin > tout || tin > 1.0) {
+			discard;
+		}
+	}`
+			: ""
+	}
 	float x = clamp(vLm.x, uHalf, 1.0 - uHalf) * 0.5;
 	vec3 b = texture(uLight, vec2(x, vLm.y)).rgb;
 	float cv = texture(uLight, vec2(0.5 + x, vLm.y)).r;
@@ -623,6 +677,8 @@ type Card = {
 	logoOf?: HTMLCanvasElement;
 	pic: WebGLTexture;
 	picOf?: HTMLCanvasElement;
+	patchOf?: HTMLCanvasElement;
+	patchV?: number;
 	// A polished floor's (see RoomFloor): the court's picture, the floor's
 	// round it.
 	court: WebGLTexture;
@@ -630,6 +686,7 @@ type Card = {
 	around: WebGLTexture;
 	aroundOf?: HTMLCanvasElement;
 	hall?: Hall;
+	cut?: Cut;
 	lost: boolean;
 };
 
@@ -690,6 +747,7 @@ const progSoon = (
 			style.exposure ?? 0.35,
 			!!style.floor,
 			Object.keys(style.tile ?? {}).length > 0,
+			!!style.cut,
 		),
 	);
 const making = new WeakMap<
@@ -756,6 +814,7 @@ const start = (
 		court: tex2d(gl),
 		around: tex2d(gl),
 		...(style.floor ? { hall: style.floor.hall(room.anchors) } : {}),
+		...(style.cut ? { cut: style.cut(room.anchors) } : {}),
 		lost: false,
 	};
 	gl.canvas.addEventListener?.("webglcontextlost", () => {
@@ -855,6 +914,55 @@ const upload = (
 	}
 };
 
+// A piece of its pictures put over them on the card (see RoomLook.patch):
+// at each of the sizes the card keeps them at, made smaller here - not all
+// of them made again by the card from the whole (on a phone, a frame's
+// worth of its time, each time).
+const PATCH_LEAST = 4;
+const halves = new WeakMap<HTMLCanvasElement, HTMLCanvasElement[]>();
+const patchOn = (
+	gl: WebGL2RenderingContext,
+	patch: NonNullable<RoomLook["patch"]>,
+) => {
+	gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+	let chain = halves.get(patch.pic);
+	if (!chain) {
+		chain = [];
+		halves.set(patch.pic, chain);
+	}
+	let src = patch.pic;
+	for (let k = 0; ; k++) {
+		gl.texSubImage2D(
+			gl.TEXTURE_2D,
+			k,
+			patch.x >> k,
+			patch.y >> k,
+			gl.RGBA,
+			gl.UNSIGNED_BYTE,
+			src,
+		);
+		const w = src.width >> 1;
+		const h = src.height >> 1;
+		if (w < PATCH_LEAST || h < PATCH_LEAST) {
+			return;
+		}
+		let half = chain[k];
+		if (!half) {
+			half = document.createElement("canvas");
+			half.width = w;
+			half.height = h;
+			chain[k] = half;
+		}
+		const g = half.getContext("2d");
+		if (!g) {
+			return;
+		}
+		g.imageSmoothingQuality = "high";
+		g.drawImage(src, 0, 0, w, h);
+		src = half;
+	}
+};
+
 // THE ROOM ON THE CARD THE SCENE IS DRAWN ON (see gpu/scene.ts), first,
 // into the picture W x H, with how near each point of it is - so the men
 // drawn after go behind what is in front of them. False if it can't be yet.
@@ -931,6 +1039,17 @@ export const paintRoomOn = (
 	gl.uniform1f(c.prog.u("uHalf"), 0.5 / room.lmSize);
 	gl.uniform3fv(c.prog.u("uCove"), coveLight(look.cove));
 	gl.uniform3fv(c.prog.u("uStrip"), linear(look.cove));
+	if (c.cut) {
+		const [x0, x1, y0, y1, z0, z1] = c.cut;
+		const { x, y, z } = cam.pos;
+		gl.uniform1i(
+			c.prog.u("uCutOn"),
+			x < x0 || x > x1 || y < y0 || y > y1 || z < z0 || z > z1 ? 1 : 0,
+		);
+		gl.uniform3f(c.prog.u("uCutLo"), x0, y0, z0);
+		gl.uniform3f(c.prog.u("uCutHi"), x1, y1, z1);
+		gl.uniform3f(c.prog.u("uCutEye"), x, y, z);
+	}
 	const n = room.materials.length;
 	const mat = new Float32Array(Math.max(1, n) * 4);
 	const emit = new Float32Array(Math.max(1, n) * 3);
@@ -973,7 +1092,19 @@ export const paintRoomOn = (
 	gl.activeTexture(gl.TEXTURE3);
 	if (look.pic && c.picOf !== look.pic) {
 		c.picOf = look.pic;
+		c.patchOf = undefined;
 		upload(gl, c.pic, look.pic);
+	}
+	const patch = look.patch;
+	if (patch && look.pic && (c.patchOf !== patch.pic || c.patchV !== patch.v)) {
+		c.patchOf = patch.pic;
+		c.patchV = patch.v;
+		gl.bindTexture(gl.TEXTURE_2D, c.pic);
+		try {
+			patchOn(gl, patch);
+		} catch {
+			// (As for the rest of them - see upload.)
+		}
 	}
 	gl.bindTexture(gl.TEXTURE_2D, c.pic);
 	gl.uniform1i(c.prog.u("uPic"), 3);

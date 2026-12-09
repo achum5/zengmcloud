@@ -1450,7 +1450,11 @@ export const BoxScoreWrapper = ({
 				periods={periods}
 			/>
 			<GameCharts boxScore={boxScore} live={live} />
-			Attendance: {helpers.numberWithCommas(boxScore.att)}
+			{boxScore.practiceGym ? (
+				<>Played at the practice gym</>
+			) : (
+				<>Attendance: {helpers.numberWithCommas(boxScore.att)}</>
+			)}
 			{boxScore.site ? (
 				<>
 					<br />

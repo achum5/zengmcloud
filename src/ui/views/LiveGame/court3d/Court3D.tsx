@@ -179,6 +179,7 @@ import {
 } from "./gpu/meter.ts";
 import { boardFetch } from "./gpu/scoreboard.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
+import { inGym, practiceGymOf, useGymVenue } from "./teamDay/gymGame.ts";
 import { glCounted } from "./gpu/glCount.ts";
 import { stillMaking } from "./gpu/gl.ts";
 import { menAhead, menMadeAhead } from "./gpu/men.ts";
@@ -927,6 +928,16 @@ const Court3D = ({
 	// neutralSite.ts): the building and its floor the event's, in its city,
 	// never the better seed's.
 	const site = siteOf(boxScore?.arena);
+	// A scrimmage in the team's own practice gym (see teamDay/gymGame.ts):
+	// played there, not in its arena - drawn so on the graphics card (off
+	// it, the arena as ever).
+	const practiceGym: unknown = boxScore?.practiceGym;
+	const ownScene = preview || !!authoredProp;
+	const gym = useMemo(
+		() => (ownScene ? undefined : practiceGymOf({ practiceGym })),
+		[practiceGym, ownScene],
+	);
+	const gymVenue = useGymVenue(gym, gpuHere());
 	const host = useMemo(
 		() =>
 			site && typeof home?.tid === "number"
@@ -1072,6 +1083,7 @@ const Court3D = ({
 			wanted:
 				!preview &&
 				!authoredProp &&
+				!gym &&
 				until === undefined &&
 				!along &&
 				gid !== undefined &&
@@ -1352,7 +1364,12 @@ const Court3D = ({
 	// painted again once they are ready, the same fans with faces now - or
 	// with them from the start, if they were made for a court before.
 	const [fans, setFans] = useState<CrowdFace[] | undefined>(crowdFacesMade);
+	const gymOn = !!gymVenue;
 	useEffect(() => {
+		// (Nobody in a gym - see gymGame.ts.)
+		if (gymOn) {
+			return;
+		}
 		let alive = true;
 		void crowdFaces().then((f) => {
 			if (alive && f.length > 0) {
@@ -1362,7 +1379,7 @@ const Court3D = ({
 		return () => {
 			alive = false;
 		};
-	}, []);
+	}, [gymOn]);
 
 	const paint = useMemo(
 		() =>
@@ -1502,8 +1519,8 @@ const Court3D = ({
 			};
 			const spec = arenaSpecFor(host ?? h).jumbotron;
 			const board = collegeBuilding(bowlKey)?.board ?? spec.board;
-			// (Built in Blender, for the card: fetched now.)
-			if (gpuHere()) {
+			// (Built in Blender, for the card: fetched now - not for a gym.)
+			if (gpuHere() && !gymOn) {
 				boardFetch(board);
 				boardFetch("clocks");
 			}
@@ -1532,10 +1549,10 @@ const Court3D = ({
 	// crowd sat in it once a game, with faces once there are. (Its key
 	// worked out above, with the board.)
 	const [bowlData, setBowlData] = useState<Bowl | undefined>(() =>
-		gpuHere() ? bowlLoaded(bowlKey) : undefined,
+		gpuHere() && !gymOn ? bowlLoaded(bowlKey) : undefined,
 	);
 	useEffect(() => {
-		if (!gpuHere()) {
+		if (!gpuHere() || gymOn) {
 			return;
 		}
 		let alive = true;
@@ -1547,7 +1564,7 @@ const Court3D = ({
 		return () => {
 			alive = false;
 		};
-	}, [bowlKey]);
+	}, [bowlKey, gymOn]);
 	const bowl = useMemo(
 		() => {
 			if (!bowlData) {
@@ -1618,8 +1635,8 @@ const Court3D = ({
 	paintRef.current = painted;
 	// (Whether it is painted with the crowd's faces: its first frames under
 	// black wait for them - see warming.)
-	const facedRef = useRef(!!fans);
-	facedRef.current = !!fans;
+	const facedRef = useRef(!!fans || gymOn);
+	facedRef.current = !!fans || gymOn;
 
 	// The players drawn from the body built in Blender (see meshBody.ts) -
 	// nothing of the court drawn till it is here (the sculpted players kept
@@ -2143,15 +2160,17 @@ const Court3D = ({
 			...crewFor(
 				gid ?? 0,
 				away,
-				home,
+				// (In its gym, the first squad's coach the team's own: him as he
+				// is at its games.)
+				gym ? { ...home, name: gym.name ?? home?.name } : home,
 				host ? arenaSpecFor(host) : undefined,
 				season,
 				gid !== undefined && isCollegeGid(gid),
-			),
+			).filter((m) => !gymOn || inGym(m)),
 			...(authored?.cast ?? []),
 		],
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[gid, season],
+		[gid, season, gymOn],
 	);
 	const crewHeads = useRef(
 		new Map<number, { sprite?: HeadSprite; skin?: string }>(),
@@ -2747,6 +2766,7 @@ const Court3D = ({
 		}
 		const awake = keepSoundAwake();
 		const g = new GameSound(ctx, ctx.destination, {
+			...(gym ? { empty: true } : {}),
 			playoffs: playoffsNight,
 			full: houseFill({
 				att: attNight,
@@ -2816,6 +2836,7 @@ const Court3D = ({
 		held,
 		noCardWait,
 		onShown,
+		gym: gymVenue,
 	});
 	live.current = {
 		cursor,
@@ -2862,6 +2883,7 @@ const Court3D = ({
 		held,
 		noCardWait,
 		onShown,
+		gym: gymVenue,
 	};
 
 	// A highlight tapped: that play again, the game held while it shows -
@@ -3285,7 +3307,9 @@ const Court3D = ({
 			const evalMs = performance.now() - evalFrom;
 			// Over a break, a look round the building; in close on a man at the
 			// line; at the starting lineups, each man called.
-			const arenaView = replay ? undefined : arenaAim(tl, s.t, p.narrow);
+			const arenaView = replay
+				? undefined
+				: arenaAim(tl, s.t, p.narrow, !!card && !!p.gym);
 			const closeView =
 				replay || arenaView ? undefined : closeUpAim(tl, moment, p.narrow);
 			const view = replay
@@ -3644,7 +3668,11 @@ const Court3D = ({
 							]
 						: [];
 				}),
-				...(staging && p.authored?.venue ? { venue: p.authored.venue } : {}),
+				...(staging && p.authored?.venue
+					? { venue: p.authored.venue }
+					: card && p.gym
+						? { venue: p.gym }
+						: {}),
 				flashes: p.authored?.flashes
 					? [...working.flashes, ...p.authored.flashes(moment.t)]
 					: working.flashes,

@@ -162,11 +162,19 @@ export const gymDayOf = (kind: TeamDay["kind"]): GymDay =>
 
 const FONT = `"Arial Narrow", "Roboto Condensed", sans-serif`;
 // The scoreboard on the wall: nothing on it but a clock stopped and no
-// score, lit.
+// score, lit - or a game's (a scrimmage in it: see gymGame.ts).
+export type ScoreShown = {
+	home: number;
+	guest: number;
+	clock: string;
+	period: string;
+};
+const NO_GAME: ScoreShown = { home: 0, guest: 0, clock: "12:00", period: "1" };
 export const paintScore = (
 	g: CanvasRenderingContext2D,
 	s: { x: number; y: number; w: number; h: number },
 	on: boolean,
+	shown: ScoreShown = NO_GAME,
 ) => {
 	g.fillStyle = "#050506";
 	g.fillRect(s.x, s.y, s.w, s.h);
@@ -182,13 +190,13 @@ export const paintScore = (
 	g.fillText("PERIOD", s.x + s.w * 0.5, s.y + s.h * 0.62);
 	g.fillStyle = "#ffb52e";
 	g.font = `700 ${Math.round(s.h * 0.34)}px ${FONT}`;
-	g.fillText("12:00", s.x + s.w * 0.5, s.y + s.h * 0.3);
+	g.fillText(shown.clock, s.x + s.w * 0.5, s.y + s.h * 0.3);
 	g.fillStyle = "#ff3b2f";
-	g.fillText("0", s.x + s.w * 0.17, s.y + s.h * 0.56);
-	g.fillText("0", s.x + s.w * 0.83, s.y + s.h * 0.56);
+	g.fillText(String(shown.home), s.x + s.w * 0.17, s.y + s.h * 0.56);
+	g.fillText(String(shown.guest), s.x + s.w * 0.83, s.y + s.h * 0.56);
 	g.fillStyle = "#ffb52e";
 	g.font = `700 ${Math.round(s.h * 0.2)}px ${FONT}`;
-	g.fillText("1", s.x + s.w * 0.5, s.y + s.h * 0.82);
+	g.fillText(shown.period, s.x + s.w * 0.5, s.y + s.h * 0.82);
 };
 
 // Its name along the pads: its logo, and the name in letters spaced wide.

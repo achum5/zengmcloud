@@ -236,6 +236,24 @@ export const getTeamDay = async (
 	};
 };
 
+// The seasons a team won it all (its banners - in its gym too, see
+// court3d/teamDay/gymScene.ts), first to last: none of this one's till the
+// playoffs are over, as its pages show them.
+export const titlesOf = async (tid: number, season: number) => {
+	const gate = await getLiveGate();
+	const over = (gate.phase ?? g.get("phase")) > PHASE.PLAYOFFS;
+	return (await idb.merged.teamSeasons.getAll({ tid }))
+		.filter(
+			(ts) =>
+				(ts.season < season || (ts.season === season && over)) &&
+				ts.playoffRoundsWon >= 0 &&
+				ts.playoffRoundsWon ===
+					g.get("numGamesPlayoffSeries", ts.season).length,
+		)
+		.map((ts) => ts.season)
+		.toSorted((a, b) => a - b);
+};
+
 // WHAT ITS 3D PICTURE IS MADE FROM (see court3d/teamDay/TeamDayStage.tsx):
 // the team as it looks this season - its colors, logo, uniform, building -
 // and the men on it now, as big as they are, the best of them first. And
@@ -287,20 +305,7 @@ export const getTeamDayScene = async ({
 				race: p.face ? inferRaceFromFace(p.face) : undefined,
 			};
 		});
-	// The seasons it won it all (its banners): none of this one's till the
-	// playoffs are over, as its pages show them.
-	const gate = await getLiveGate();
-	const over = (gate.phase ?? g.get("phase")) > PHASE.PLAYOFFS;
-	const titles = (await idb.merged.teamSeasons.getAll({ tid }))
-		.filter(
-			(ts) =>
-				(ts.season < season || (ts.season === season && over)) &&
-				ts.playoffRoundsWon >= 0 &&
-				ts.playoffRoundsWon ===
-					g.get("numGamesPlayoffSeries", ts.season).length,
-		)
-		.map((ts) => ts.season)
-		.toSorted((a, b) => a - b);
+	const titles = await titlesOf(tid, season);
 	return {
 		season,
 		team,

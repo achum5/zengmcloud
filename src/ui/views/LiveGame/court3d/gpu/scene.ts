@@ -929,16 +929,18 @@ export const prepGpu = (
 					slow: false,
 				};
 			}),
-			...(f.venue ? [] : benchStates(f, onFloor)).map(({ st, warm }) => {
-				const look = f.lookFor(st.pid);
-				return {
-					st,
-					body: f.bodyFor(st.pid),
-					look: warm ? warmupLook(look, f.warmups[st.team]) : look,
-					table: false,
-					slow: true,
-				};
-			}),
+			...(f.venue && !f.venue.bench ? [] : benchStates(f, onFloor)).map(
+				({ st, warm }) => {
+					const look = f.lookFor(st.pid);
+					return {
+						st,
+						body: f.bodyFor(st.pid),
+						look: warm ? warmupLook(look, f.warmups[st.team]) : look,
+						table: false,
+						slow: true,
+					};
+				},
+			),
 			...(f.crew ?? []).map((c) => ({
 				...c,
 				look: gearGl ? heldOff(c.look) : c.look,
@@ -1460,7 +1462,8 @@ export const prepGpu = (
 			sc.coming ??= "bowl";
 		}
 		// Or a room of its own (see Venue.room), the men to go behind what of
-		// it is in front of them.
+		// it is in front of them - a board of its own showing the game.
+		f.venue?.board?.(f.score, f.clock ?? "", f.period ?? "");
 		const roomed =
 			!bowl &&
 			cut !== "bowl" &&
@@ -1476,6 +1479,10 @@ export const prepGpu = (
 				},
 				f.moment.t,
 			);
+		// (A room still coming: waited for under black.)
+		if (f.venue?.room && !roomed && cut !== "bowl") {
+			sc.coming ??= "room";
+		}
 		if (!bowl && !roomed) {
 			gl.viewport(0, 0, W, H);
 			gl.clearColor(0.027, 0.024, 0.039, 1);

@@ -14,6 +14,7 @@ import { boxScoreToLiveSim } from "../views/liveGame.ts";
 import type { TeamSeasonOverride } from "../views/gameLog.ts";
 import { randInt } from "../../common/random.ts";
 import { courtOf } from "../../common/stockCourts.ts";
+import { titlesOf } from "../util/teamDay.ts";
 
 // An intrasquad scrimmage: one team split into two squads (Primary vs
 // Secondary) plays a one-off game, exactly like an exhibition game but sourced
@@ -168,6 +169,20 @@ export const simIntrasquadGame = async (
 		// The single flag that keeps the whole thing out of the league (no record
 		// changes, no box-score save, unrecoverable-warning on navigate).
 		liveSim.initialBoxScore.exhibition = true;
+		// Played in the team's own practice gym, not its arena (see the 3D
+		// court's gymGame.ts): nobody in the building, the team's name, logo
+		// and banners on its walls.
+		liveSim.initialBoxScore.att = 0;
+		liveSim.initialBoxScore.practiceGym = {
+			tid: t.tid,
+			region: t.region,
+			name: t.name,
+			abbrev: t.abbrev,
+			colors,
+			imgURL: t.imgURL,
+			imgURLSmall: t.imgURLSmall,
+			titles: await titlesOf(t.tid, g.get("season")),
+		};
 
 		await toUI(
 			"realtimeUpdate",

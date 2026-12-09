@@ -181,6 +181,10 @@ export class GameSound {
 			g.connect(this.music);
 			return g;
 		});
+		if (night.empty) {
+			this.crowd.gain.value = 0;
+			this.music.gain.value = 0;
+		}
 	}
 
 	// The sounds, once they are here: the crowd's layers and the building's

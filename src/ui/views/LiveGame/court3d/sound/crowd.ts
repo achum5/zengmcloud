@@ -31,7 +31,13 @@ export type Reaction = {
 
 // The building's night: a playoff game is louder from the tip; a building
 // half empty thinner.
-export type CrowdNight = { playoffs: boolean; full: number };
+export type CrowdNight = {
+	playoffs: boolean;
+	full: number;
+	// Nobody in the building (a scrimmage in the team's own gym - see
+	// teamDay/gymGame.ts): no crowd, no music - the floor alone.
+	empty?: boolean;
+};
 
 // A whistle against the home side (the ball to the road team) the home fans
 // let the officials hear about; one their way, they like.

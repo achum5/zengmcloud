@@ -22,6 +22,12 @@
 #   python runbpy.py tools/team-day/gym.py -- <out dir>
 #     PREVIEW=wide,far,end: Cycles pictures of it in a team's colors
 #     EXPORT=public/img/team-day/gym.bin: the game's room (see roomkit)
+#     GAME=1 (EXPORT=public/img/team-day/gym-game.bin): the same hall set
+#       out for a scrimmage played in it (see court3d/teamDay/gymGame.ts):
+#       along the far sideline the two benches' folding chairs where the
+#       game sits its men (geometry.ts seatSpot), a folding scorer's table
+#       between them, a water table by each bench - its practice things
+#       (the chairs, the board, the racks) moved out of their way.
 import math
 import os
 import random
@@ -31,6 +37,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from roomkit import *  # noqa: E402,F403 (Blender started empty, the mesh, the helpers)
 
 rng = random.Random(47)
+GAME = bool(os.environ.get("GAME"))
 
 # THE MATERIALS (see gymScene.ts GYM_STYLE for their colors in the game):
 # the team's own - the pads - as a dark team's would be, for the bake.
@@ -235,39 +242,86 @@ def chair(x, gy):
     SPOTS.append({"x": x, "y": -gy, "z": SEAT_Z, "angle": -math.pi / 2, "kind": "chair"})
 
 
-for i in range(14):
-    chair(34.0 + 2.0 * i, -5.6)
-# (Where the head coach stands, at the sideline in front of them.)
-SPOTS.append({"x": 47.0, "y": -1.6, "z": 0.0, "angle": -math.pi / 2, "kind": "coach"})
+def water(tx, ty):
+    """The table of water: two coolers, cups, towels."""
+    box(P(tx, ty, 2.42), (6.0, 2.5, 0.12), "table")
+    for sx in (-2.7, 2.7):
+        for sy in (-1.0, 1.0):
+            beam(P(tx + sx, ty + sy, 0), P(tx + sx, ty + sy, 2.36), 0.09, "chairFrame")
+    for sx in (-1.9, -0.4):
+        cylinder(P(tx + sx, ty - 0.2, 3.3), 0.62, 1.64, "cooler", n=14)
+        cylinder(P(tx + sx, ty - 0.2, 4.18), 0.66, 0.14, "towel", n=14)
+        box(P(tx + sx, ty + 0.48, 2.78), (0.16, 0.2, 0.16), "towel")
+    for k in range(3):
+        cylinder(P(tx + 0.9 + 0.3 * k, ty + 0.6, 2.48 + 0.3), 0.11, 0.6, "towel", n=8, r2=0.14)
+    for k in range(3):
+        box(P(tx + 2.1, ty - 0.1, 2.56 + 0.17 * k), (1.1, 0.8, 0.16), "towel", bevel=0.05, segments=1)
 
-# The table of water: two coolers, cups, towels.
-TX, TY = 70.0, -7.4
-box(P(TX, TY, 2.42), (6.0, 2.5, 0.12), "table")
-for sx in (-2.7, 2.7):
-    for sy in (-1.0, 1.0):
-        beam(P(TX + sx, TY + sy, 0), P(TX + sx, TY + sy, 2.36), 0.09, "chairFrame")
-for sx in (-1.9, -0.4):
-    cylinder(P(TX + sx, TY - 0.2, 3.3), 0.62, 1.64, "cooler", n=14)
-    cylinder(P(TX + sx, TY - 0.2, 4.18), 0.66, 0.14, "towel", n=14)
-    box(P(TX + sx, TY + 0.48, 2.78), (0.16, 0.2, 0.16), "towel")
-for k in range(3):
-    cylinder(P(TX + 0.9 + 0.3 * k, TY + 0.6, 2.48 + 0.3), 0.11, 0.6, "towel", n=8, r2=0.14)
-for k in range(3):
-    box(P(TX + 2.1, TY - 0.1, 2.56 + 0.17 * k), (1.1, 0.8, 0.16), "towel", bevel=0.05, segments=1)
-SPOTS.append({"x": TX - 1.1, "y": -(TY + 2.6), "z": 0.0, "angle": math.pi / 2, "kind": "drinks"})
 
-# The whiteboard on wheels, a play drawn up on it.
-BX, BY = 25.0, -6.6
-BOARD = slot("board", 0, 384, 256)
-box(P(BX, BY, 4.6), (6.3, 0.14, 4.3), "chairFrame", bevel=0.03, segments=1)
-f = face([P(BX - 3.0, BY + 0.08, 2.6), P(BX + 3.0, BY + 0.08, 2.6), P(BX + 3.0, BY + 0.08, 6.6), P(BX - 3.0, BY + 0.08, 6.6)], "board", normal=(0, -1, 0))
-picture(f, BOARD, lambda co: ((co.x - (BX - 3.0)) / 6.0, (6.6 - co.z) / 4.0))
-for sx in (-2.9, 2.9):
-    beam(P(BX + sx, BY, 0.3), P(BX + sx, BY, 2.5), 0.1, "chairFrame")
-    beam(P(BX + sx, BY - 1.0, 0.3), P(BX + sx, BY + 1.0, 0.3), 0.1, "chairFrame")
-    for sy in (-1.0, 1.0):
-        cylinder(P(BX + sx, BY + sy, 0.14), 0.14, 0.1, "rack", n=10, axis=(1, 0, 0))
-SPOTS.append({"x": BX + 1.0, "y": -(BY + 3.0), "z": 0.0, "angle": math.pi / 2, "kind": "board"})
+def whiteboard(bx, by):
+    """The whiteboard on wheels, a play drawn up on it."""
+    board = slot("board", 0, 384, 256)
+    box(P(bx, by, 4.6), (6.3, 0.14, 4.3), "chairFrame", bevel=0.03, segments=1)
+    f = face([P(bx - 3.0, by + 0.08, 2.6), P(bx + 3.0, by + 0.08, 2.6), P(bx + 3.0, by + 0.08, 6.6), P(bx - 3.0, by + 0.08, 6.6)], "board", normal=(0, -1, 0))
+    picture(f, board, lambda co: ((co.x - (bx - 3.0)) / 6.0, (6.6 - co.z) / 4.0))
+    for sx in (-2.9, 2.9):
+        beam(P(bx + sx, by, 0.3), P(bx + sx, by, 2.5), 0.1, "chairFrame")
+        beam(P(bx + sx, by - 1.0, 0.3), P(bx + sx, by + 1.0, 0.3), 0.1, "chairFrame")
+        for sy in (-1.0, 1.0):
+            cylinder(P(bx + sx, by + sy, 0.14), 0.14, 0.1, "rack", n=10, axis=(1, 0, 0))
+    SPOTS.append({"x": bx + 1.0, "y": -(by + 3.0), "z": 0.0, "angle": math.pi / 2, "kind": "board"})
+
+
+# THE BENCHES FOR A SCRIMMAGE (GAME): as the game has its arena's (see
+# geometry.ts) - each squad's fifteen chairs a seat apart along the far
+# sideline, the first team's from out past its baseline in toward the
+# middle, the second's from a few seats past the table out past its own -
+# where it sits its men, facing the court; the scorer's table between them
+# (two folding tables end to end, skirted in the team's color, the two
+# working it sat behind - crew.ts TABLE_SEATS); a table of water by each
+# bench, toward the table.
+BENCH_SEATS, SEAT_GAP, BENCH_END, BENCH_Y = 15, 2.0, 26.4, -8.6
+BENCH_LEN = BENCH_SEATS * SEAT_GAP + 0.6
+COURT_W = 94.0
+
+
+def bench_start(t):
+    return BENCH_END - BENCH_LEN if t == 0 else COURT_W - BENCH_END
+
+
+if GAME:
+    for t in (0, 1):
+        for i in range(BENCH_SEATS):
+            chair(bench_start(t) + 0.78 + i * SEAT_GAP, BENCH_Y + 1.0)
+    # The scorer's table: its face toward the court at TY0, its top as high
+    # as the water's; a skirt down its face and its ends.
+    SX0, SX1, TY0, TD, TZ = 39.0, 55.0, -5.0, 2.5, 2.42
+    TYM = TY0 - TD / 2
+    box(P((SX0 + SX1) / 2, TYM, TZ), (SX1 - SX0, TD, 0.12), "table")
+    for x in (SX0 + 0.4, (SX0 + SX1) / 2 - 0.3, (SX0 + SX1) / 2 + 0.3, SX1 - 0.4):
+        for sy in (-1.0, 1.0):
+            beam(P(x, TYM + sy, 0), P(x, TYM + sy, TZ - 0.06), 0.09, "chairFrame")
+    box(P((SX0 + SX1) / 2, TY0 - 0.04, (TZ + 0.3) / 2), (SX1 - SX0 + 0.06, 0.05, TZ - 0.32), "plate")
+    for x in (SX0 - 0.02, SX1 + 0.02):
+        box(P(x, TYM, (TZ + 0.3) / 2), (0.05, TD, TZ - 0.32), "plate")
+    # On it: the clock's console, a laptop, a ball.
+    box(P(46.0, TYM + 0.2, TZ + 0.2), (1.6, 0.9, 0.28), "speaker", bevel=0.03, segments=1)
+    box(P(49.6, TYM + 0.3, TZ + 0.08), (1.3, 0.9, 0.04), "rack")
+    box(P(49.6, TYM - 0.15, TZ + 0.5), (1.3, 0.04, 0.85), "rack", rot=Matrix.Rotation(math.radians(-12), 3, "X"))
+    for x in (44.8, 49.2):
+        chair(x, -8.0)
+    water(30.5, -7.4)
+    water(63.5, -7.4)
+    whiteboard(-12.5, -6.6)
+else:
+    for i in range(14):
+        chair(34.0 + 2.0 * i, -5.6)
+    # (Where the head coach stands, at the sideline in front of them.)
+    SPOTS.append({"x": 47.0, "y": -1.6, "z": 0.0, "angle": -math.pi / 2, "kind": "coach"})
+    TX, TY = 70.0, -7.4
+    water(TX, TY)
+    SPOTS.append({"x": TX - 1.1, "y": -(TY + 2.6), "z": 0.0, "angle": math.pi / 2, "kind": "drinks"})
+    whiteboard(25.0, -6.6)
 
 
 def ball(c, r=0.39):
@@ -290,11 +344,18 @@ def rack(x, gy):
                 ball(P(x - 1.66 + 0.83 * k, gy, z + 0.3))
 
 
-rack(9.0, -6.8)
-rack(85.0, -6.8)
-# (A ball or two left by the racks.)
-ball(P(12.9, -7.6, 0.39))
-ball(P(81.2, -8.3, 0.39))
+if GAME:
+    # (Out past the benches, the far corners.)
+    rack(106.5, -6.8)
+    rack(-12.0, 68.5)
+    ball(P(103.4, -8.0, 0.39))
+    ball(P(-8.6, 69.6, 0.39))
+else:
+    rack(9.0, -6.8)
+    rack(85.0, -6.8)
+    # (A ball or two left by the racks.)
+    ball(P(12.9, -7.6, 0.39))
+    ball(P(81.2, -8.3, 0.39))
 
 # ---- the light --------------------------------------------------------------
 room = finish("gym")
@@ -322,6 +383,8 @@ CAMS = {
     "left": (P(90, 30, 6), P(-18, 22, 11), 58),
     "bench": (P(58, 12, 5.5), P(48, -8, 3.5), 50),
     "roof": (P(47, 60, 4), P(47, 10, 30), 70),
+    # (A scrimmage's: the benches and the table, from over the floor.)
+    "benches": (P(47, 42, 14), P(47, -8, 1.5), 84),
 }
 previews(CAMS, "gym")
 

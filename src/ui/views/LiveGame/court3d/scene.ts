@@ -874,6 +874,19 @@ export type Venue = {
 	// them in the floor go over that; then the rest of the room (`roomOver`)
 	// and the baskets, the men among them.
 	court?: true;
+	// The game's own benches along its far sideline, as in the arena - the
+	// men on them, sat and up off them, checking in (a scrimmage in the
+	// team's gym: its room built with chairs where the game sits them - see
+	// gymGame.ts).
+	bench?: true;
+	// A board of its own showing the game (a gym's on its wall - see
+	// gymGame.ts): told the score [road, home], the clock and the period
+	// before it is drawn.
+	board?: (
+		score: [number, number] | undefined,
+		clock: string,
+		period: string,
+	) => void;
 	roomOver?: (
 		gl: WebGL2RenderingContext,
 		cam: Camera,
@@ -4461,10 +4474,24 @@ export const boardAt = (tl: CourtTimeline, t: number): BoardScreen => {
 const ARENA_RIG: Rig = { back: 60, high: 22, slide: 0.5, upright: false };
 const HUDDLE_RIG: Rig = { back: 24, high: 14, slide: 0.92, upright: false };
 const WIDE_PAN_LEAST = 3500;
+// In a gym (a scrimmage in the team's own - see teamDay/gymGame.ts): no
+// stands to look round, and nothing past its walls - the looks from in it.
+// The whole of it from high in its corner, by its near wall and its doors,
+// across to its far wall and the logo at its far end; and its far wall from
+// in by the near one, the benches under it.
+const GYM_CORNER: Rig = {
+	back: 0,
+	high: 0,
+	slide: 0,
+	upright: false,
+	at: { x: -15, y: 70, z: 19 },
+};
+const GYM_WALL_RIG: Rig = { back: 21, high: 16, slide: 0.5, upright: false };
 export const arenaAim = (
 	tl: CourtTimeline,
 	t: number,
 	narrow: boolean,
+	gym = false,
 ): { shot: Shot; rig: Rig } | undefined => {
 	const s = arenaShotAt(tl, t);
 	if (!s) {
@@ -4503,6 +4530,17 @@ export const arenaAim = (
 		// (Across at no quicker than over WIDE_PAN_LEAST - a short one, as
 		// before the game's opening tip, pans less.)
 		const v = Math.min(1, (t - s.t0) / Math.max(WIDE_PAN_LEAST, t1 - s.t0));
+		if (gym) {
+			return {
+				shot: {
+					x: 50 + 16 * Math.max(0, v),
+					width: narrow ? 84 : 100,
+					y: 10,
+					z: 7,
+				},
+				rig: GYM_CORNER,
+			};
+		}
 		return {
 			shot: {
 				x: 40 + 14 * Math.max(0, v),
@@ -4510,6 +4548,12 @@ export const arenaAim = (
 				y: narrow ? -38 : -27,
 			},
 			rig: MAIN_RIG,
+		};
+	}
+	if (gym) {
+		return {
+			shot: { x: 28 + 38 * u, width: narrow ? 56 : 70, y: -11, z: 8 },
+			rig: GYM_WALL_RIG,
 		};
 	}
 	return {
