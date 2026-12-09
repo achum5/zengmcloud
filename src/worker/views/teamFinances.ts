@@ -191,12 +191,13 @@ const updateTeamFinances = async ({
 				const amounts: (number | undefined)[] = [];
 
 				for (let i = season; i <= contract.exp; i++) {
-					// (Nothing before a deal starts, like a school's signee's.)
-					if (i < contract.start) {
+					// undefined for seasons the contract doesn't cover, like the current season for a rookie drafted after the regular season, or before a school's signee's deal starts
+					const amountRaw = getContractAmount(contract, i);
+					if (amountRaw === undefined) {
 						amounts.push(undefined);
 						continue;
 					}
-					const amount = (getContractAmount(contract, i) ?? 0) / 1000;
+					const amount = amountRaw / 1000;
 					amounts.push(amount);
 					if (contractTotals[i - season] !== undefined) {
 						contractTotals[i - season] += amount;
