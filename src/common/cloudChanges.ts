@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1312,
+		date: "2026-12-09",
+		text: "In 3D games everybody is in his lane space at a free throw before the official hands the shooter the ball. Players no longer walk the last few feet along the lane while he's bouncing it, which happened most after and-ones.",
+	},
+	{
 		n: 1311,
 		date: "2026-12-09",
 		text: "In 3D games a player with the ball no longer walks or dribbles out of bounds and plays on. After an offensive rebound or a catch near the baseline or sideline he stays inside the line, his dribble too, and when he moves with the ball he dribbles it instead of carrying it.",

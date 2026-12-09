@@ -261,6 +261,7 @@ import { keepInBounds } from "./inBounds.ts";
 import { noFarContests } from "./farContests.ts";
 import { isLefty, withHands } from "./lefty.ts";
 import { netsNow } from "./learned/load.ts";
+import { type LaneSet, setOnTheLane } from "./laneSet.ts";
 
 // How far a point is from the segment a-b (feet).
 const toSegment = (p: Pt, a: Pt, b: Pt): number => {
@@ -3528,6 +3529,10 @@ class Director {
 	// The handshake line after a college game (see handshake.ts).
 	private line: HandshakeLine | undefined;
 	readonly chairLog: ChairAt[] = [];
+	// Each trip to the line's walk to the spots: everybody there before the
+	// shooter has the ball, whatever is done to the men after (see
+	// laneSet.ts).
+	readonly laneSets: LaneSet[] = [];
 	private readonly lineup: [number[], number[]] = [[], []];
 	readonly ball: BallSeg[] = [];
 	readonly fx: Fx[] = [];
@@ -23095,6 +23100,14 @@ class Director {
 			look: rimSpot,
 		});
 		const release = shotAt + stroke * JUMPER.release;
+		if (first) {
+			this.laneSets.push({
+				t0: T,
+				by: ready - 300,
+				until: release,
+				men: [...def, ...off, shooter],
+			});
+		}
 		// Off his fingers (a typical player's: up over his eyes, his elbow
 		// under it) and played out at the rim: in clean or rolled in; off the
 		// front of the rim or the back, or rattled out - the last one off
@@ -36600,6 +36613,9 @@ const compileHere = (
 			}
 		}
 		keepInBounds(tl, from);
+		// (Everybody in his spot on the lane before the shooter has it, however
+		// all that has left him getting there.)
+		setOnTheLane(tl, d.laneSets, from);
 		noFarContests(tl, from);
 		noCarry(tl, from);
 		if (!last) {
@@ -36675,6 +36691,7 @@ export const stagedTakingBack = (
 				}
 				const tl = d.finish();
 				keepInBounds(tl);
+				setOnTheLane(tl, d.laneSets);
 				noFarContests(tl);
 				noCarry(tl);
 				return { tl, bad };

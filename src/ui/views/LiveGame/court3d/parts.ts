@@ -204,6 +204,8 @@ export const CUT = new Set([
 	"checkIns",
 	"sitDowns",
 	"chairLog",
+	// (Each trip to the line's walk to the spots - see laneSet.ts.)
+	"laneSets",
 	"huddles",
 	"clears",
 	"shots",

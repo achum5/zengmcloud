@@ -1455,7 +1455,7 @@ const keptOff = (list: Sep[], s: Spot, t: number): Spot => {
 	return s;
 };
 
-const NUDGE_RAMP = 450;
+export const NUDGE_RAMP = 450;
 const nudgedAt = (tr: Track, t: number, heading = true): Spot => {
 	const s = rawSpotAt(tr, t, heading);
 	const list = tr.nudges;
