@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from "react";
+import { PHASE_TEXT } from "../../../common/constants.ts";
+import { formatGameDate } from "../../../common/calendarDates.ts";
+import type { MpCatchUpBeat } from "../../../common/types.ts";
 import { useLocal } from "../../util/local.ts";
 
 // Header indicator shown while this device is draining a large backlog after
-// being away (see SyncEngine.catchUp). Shows a percentage + a rough ETA derived
-// from recent throughput, so a returning user can see it's working and about how
-// much longer it'll take - instead of a frozen-looking app.
+// being away (see SyncEngineV2.catchUp): how far it has got, about how much
+// longer (from recent throughput), and a line that flashes what it just
+// applied - the night it reached and its games, a new phase, the news - read
+// from the versions themselves (sync/v2/catchUpBeats.ts).
 
 const formatEta = (seconds: number): string => {
 	if (seconds < 60) {
@@ -16,8 +20,62 @@ const formatEta = (seconds: number): string => {
 	return `~${Math.round(seconds / 360) / 10}h`;
 };
 
+// Shortest time a line stays up, so it can be read in passing.
+const BEAT_MS = 700;
+
+const plural = (n: number, word: string) =>
+	`${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+
+const beatText = (beat: MpCatchUpBeat): string => {
+	if (beat.news) {
+		return beat.news;
+	}
+	if (beat.phase !== undefined && beat.season !== undefined) {
+		const phase = PHASE_TEXT[beat.phase as unknown as keyof typeof PHASE_TEXT];
+		if (phase) {
+			return `${beat.season} ${phase}`;
+		}
+	}
+	const when =
+		beat.date !== undefined
+			? formatGameDate(beat.date, "monthDay")
+			: beat.day !== undefined
+				? `Day ${beat.day}`
+				: undefined;
+	const pro = beat.games ?? 0;
+	const college = beat.collegeGames ?? 0;
+	const games =
+		pro > 0 && college > 0
+			? `${plural(pro, "game")} + ${college.toLocaleString()} college`
+			: pro > 0
+				? plural(pro, "game")
+				: college > 0
+					? plural(college, "college game")
+					: undefined;
+	return [beat.playoffs ? "Playoffs" : undefined, when, games]
+		.filter(Boolean)
+		.join(" · ");
+};
+
+// Of the beats not shown yet, the one to show: the latest news or new phase
+// if there was one in there, otherwise the latest.
+const pickBeat = (beats: MpCatchUpBeat[], after: number) => {
+	const unseen = beats.filter((beat) => beat.seq > after);
+	if (unseen.length === 0) {
+		return undefined;
+	}
+	return (
+		unseen.findLast(
+			(beat) => beat.news !== undefined || beat.phase !== undefined,
+		) ?? unseen.at(-1)!
+	);
+};
+
 const SyncCatchUpIndicator = () => {
-	const { mpCatchUp } = useLocal(["mpCatchUp"]);
+	const { liveGameInProgress, mpCatchUp } = useLocal([
+		"liveGameInProgress",
+		"mpCatchUp",
+	]);
 
 	// Estimate a rate (entries/sec) from the first sample of this drain to now, so
 	// the ETA smooths out per-page jitter. Reset whenever a drain starts/ends.
@@ -48,26 +106,74 @@ const SyncCatchUpIndicator = () => {
 		}
 	}, [mpCatchUp]);
 
+	// The line under it: a new one at most every BEAT_MS, the newest by then.
+	const [shown, setShown] = useState<MpCatchUpBeat | undefined>(undefined);
+	const shownAt = useRef(0);
+	const shownSeq = useRef(0);
+	const beats = mpCatchUp?.beats;
+	useEffect(() => {
+		if (!mpCatchUp) {
+			shownSeq.current = 0;
+			setShown(undefined);
+			return;
+		}
+		if (!beats) {
+			return;
+		}
+		const show = () => {
+			const beat = pickBeat(beats, shownSeq.current);
+			if (beat) {
+				shownSeq.current = beats.at(-1)!.seq;
+				shownAt.current = Date.now();
+				setShown(beat);
+			}
+		};
+		const wait = shownAt.current + BEAT_MS - Date.now();
+		if (wait <= 0) {
+			show();
+			return;
+		}
+		const id = setTimeout(show, wait);
+		return () => clearTimeout(id);
+	}, [mpCatchUp, beats]);
+
 	if (!mpCatchUp || mpCatchUp.total <= 0) {
 		return null;
 	}
 
-	const pct = Math.min(
-		99,
-		Math.floor((mpCatchUp.done / mpCatchUp.total) * 100),
-	);
-	const title = `Catching up on changes made while you were away — ${mpCatchUp.done.toLocaleString()} of ${mpCatchUp.total.toLocaleString()} applied${
-		eta ? ` (${eta} left)` : ""
-	}. You can keep using the app; it'll finish in the background.`;
+	const fraction = Math.min(1, Math.max(0, mpCatchUp.done / mpCatchUp.total));
+	const pct = Math.min(99, Math.floor(fraction * 100));
+	const left = mpCatchUp.total - mpCatchUp.done;
+	// (Not while a game plays out live here: the results could give it away.)
+	const line =
+		shown && !liveGameInProgress
+			? beatText(shown)
+			: left > 0
+				? `${plural(left, "change")} to go`
+				: "Finishing up";
+	const title = `${mpCatchUp.done.toLocaleString()} of ${mpCatchUp.total.toLocaleString()} changes applied${eta ? `, ${eta} left` : ""}`;
 
 	return (
-		<span
-			className="badge rounded-pill text-bg-info ms-2 align-middle"
-			title={title}
-			style={{ fontWeight: 500 }}
-		>
-			Catching up {pct}%{eta ? ` · ${eta}` : ""}
-		</span>
+		<div className="sync-catchup ms-2 ms-sm-3" title={title} role="status">
+			<div className="sync-catchup-head">
+				<span className="fw-semibold">Catching up</span>
+				<span className="sync-catchup-num">{pct}%</span>
+				{eta ? (
+					<span className="sync-catchup-num sync-catchup-eta text-body-secondary">
+						{eta}
+					</span>
+				) : null}
+			</div>
+			<div
+				className="sync-catchup-beat"
+				key={shown && !liveGameInProgress ? shown.seq : 0}
+			>
+				{line}
+			</div>
+			<div className="sync-catchup-bar">
+				<div style={{ transform: `scaleX(${fraction})` }} />
+			</div>
+		</div>
 	);
 };
 

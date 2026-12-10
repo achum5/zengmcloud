@@ -9,6 +9,7 @@ import {
 import g from "./g.ts";
 import { toUI } from "./toUI.ts";
 import { formatEventText } from "./formatEventText.ts";
+import { isTickerNews } from "./tickerNews.ts";
 import { types } from "../../common/transactionInfo.ts";
 import { formatAmerican } from "../../common/sportsbook.ts";
 import { PHASE } from "../../common/constants.ts";
@@ -369,16 +370,7 @@ const SHORT_AWARD: Record<string, string> = {
 };
 
 // ------------------------------------------------------------------ the news
-// tradingCard is your own card generator reporting back, not league news, and
-// newLeague is a one-line greeting that would otherwise get a whole block of the
-// ticker to itself for as long as the league is young.
-const IGNORE_TYPES = new Set([
-	"retiredList",
-	"newTeam",
-	"tradingCard",
-	"newLeague",
-]);
-const MIN_NEWS_SCORE = 10;
+// (Which news: tickerNews.ts.)
 const MAX_NEWS_SCANNED = 400;
 
 // The block is already headed INJURIES, so every line saying "was injured!"
@@ -403,11 +395,9 @@ const newsItems = async (
 	// (Nor what its tip-off worked out: a clinch, the season's end.)
 	const cutoffs = await liveEventCutoffs(gate);
 	const qualifies = (event: EventBBGM) =>
-		!IGNORE_TYPES.has(event.type) &&
+		isTickerNews(event) &&
 		// (Nor the college level's moves.)
 		isCollegeEvent(event) === college &&
-		event.score !== undefined &&
-		event.score >= MIN_NEWS_SCORE &&
 		// (A story about a game still playing out live gives it away.)
 		!eventGivesAwayLiveGame(event, gate, cutoffs);
 
@@ -589,16 +579,14 @@ const upcomingAndRaces = async (
 					// Annotated on the way out. getAwardRaceOdds hands back `any`, so a
 					// missing field here is not a compile error - it is a name in the
 					// ticker that quietly stops being a link.
-					entries: top.map(
-						(p: any): TickerRaceEntry => ({
-							pid: p.pid,
-							name: p.name,
-							abbrev: typeof p.abbrev === "string" ? p.abbrev : undefined,
-							stat: raceStatLine(p, race.stats),
-							odds:
-								typeof p.odds === "number" ? formatAmerican(p.odds) : undefined,
-						}),
-					),
+					entries: top.map((p: any): TickerRaceEntry => ({
+						pid: p.pid,
+						name: p.name,
+						abbrev: typeof p.abbrev === "string" ? p.abbrev : undefined,
+						stat: raceStatLine(p, race.stats),
+						odds:
+							typeof p.odds === "number" ? formatAmerican(p.odds) : undefined,
+					})),
 				});
 			}
 		} catch (error) {

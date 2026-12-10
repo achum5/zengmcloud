@@ -2350,6 +2350,34 @@ export type CollegeStage =
 	| "stayOrLeave"
 	| "portal";
 
+// WHAT A CATCH-UP JUST APPLIED, one version at a time, read from the
+// version's own records (sync/v2/catchUpBeats.ts): the night its games were
+// played and how many, a phase it moved into, the biggest news it carries.
+// The header's catching-up indicator flashes them as it goes.
+export type MpCatchUpBeat = {
+	// Counts up through a catch-up, so the UI can tell which it has shown.
+	seq: number;
+	season?: number;
+	// The night its games were played ("YYYY-MM-DD"), or the numbered day off
+	// the real calendar.
+	date?: string;
+	day?: number;
+	playoffs?: boolean;
+	games?: number;
+	collegeGames?: number;
+	// The phase it moved into.
+	phase?: number;
+	// Its headline, as the News page words it, in plain text.
+	news?: string;
+};
+
+export type MpCatchUp = {
+	done: number;
+	total: number;
+	// The last few versions applied, oldest first.
+	beats?: MpCatchUpBeat[];
+};
+
 export type LocalStateUI = {
 	// Today on the league's calendar ("YYYY-MM-DD"), for the top bar: the
 	// night of the next games, on an NBA calendar. See getCalendarDate.
@@ -2471,7 +2499,7 @@ export type LocalStateUI = {
 	// Progress while this device is draining a large backlog after being away
 	// (entries applied / total to apply). Undefined when caught up or the gap is
 	// trivial. Drives the header "catching up …%" progress indicator.
-	mpCatchUp: { done: number; total: number } | undefined;
+	mpCatchUp: MpCatchUp | undefined;
 	// How far a long search this tab asked for has got, in percent (the
 	// trading block's teams answered). Undefined when none is running.
 	searchProgress: number | undefined;

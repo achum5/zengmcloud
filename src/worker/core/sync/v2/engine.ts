@@ -58,6 +58,8 @@ import {
 	reapplyOwnChangesLocally,
 } from "./applyVersion.ts";
 import { catchUpPlan } from "./protocol.ts";
+import { CATCH_UP_BEATS_KEPT, versionBeat } from "./catchUpBeats.ts";
+import type { MpCatchUp, MpCatchUpBeat } from "../../../../common/types.ts";
 import { isTimelineAdvanceLabel } from "../actionLabels.ts";
 import {
 	holdPublishForSim,
@@ -391,6 +393,10 @@ export class SyncEngineV2 {
 	// engine, so it is only ever cleared when it was shown (no flicker on the
 	// ordinary one-version live applies).
 	private catchUpPillShown = false;
+	// What the catch-up has applied lately, for the indicator to flash
+	// (catchUpBeats.ts), and the count they go by.
+	private catchUpBeats: MpCatchUpBeat[] = [];
+	private catchUpBeatSeq = 0;
 
 	// Whether each live listener is currently believed to be alive. A Firestore
 	// listener is TERMINAL once its error callback fires, so "subscribed" and
@@ -433,7 +439,7 @@ export class SyncEngineV2 {
 		| ((progress: { done: number; total: number } | undefined) => void)
 		| undefined;
 	private onCatchUpProgress:
-		| ((progress: { done: number; total: number } | undefined) => void)
+		| ((progress: MpCatchUp | undefined) => void)
 		| undefined;
 	private publishTimeoutMs: number;
 	private partLimit: number;
@@ -462,9 +468,7 @@ export class SyncEngineV2 {
 			// Shown while this device is visibly behind the room and working on
 			// it (a big walk, or fetches that are failing and retrying) - never
 			// for the ordinary one-version live apply.
-			onCatchUpProgress?: (
-				progress: { done: number; total: number } | undefined,
-			) => void;
+			onCatchUpProgress?: (progress: MpCatchUp | undefined) => void;
 			// Asked before an entry that did not go up on its first attempt is
 			// published. A result queued while this device was away may since
 			// have been superseded by the room (see revalidateQueuedSingleGame in
@@ -856,13 +860,39 @@ export class SyncEngineV2 {
 	private reportCatchUpProgress(done: number, total: number) {
 		this.catchUpPillShown = true;
 		try {
-			this.onCatchUpProgress?.({ done, total });
+			this.onCatchUpProgress?.(
+				this.catchUpBeats.length > 0
+					? { done, total, beats: [...this.catchUpBeats] }
+					: { done, total },
+			);
+		} catch {
+			// Display only.
+		}
+	}
+
+	// One version applied while the indicator shows: what it was, if it was
+	// anything to show.
+	private async noteCatchUpBeat(action: string, changeset: Changeset) {
+		try {
+			const beat = await versionBeat(
+				this.catchUpBeatSeq + 1,
+				action,
+				changeset,
+			);
+			if (beat) {
+				this.catchUpBeatSeq = beat.seq;
+				this.catchUpBeats.push(beat);
+				if (this.catchUpBeats.length > CATCH_UP_BEATS_KEPT) {
+					this.catchUpBeats.shift();
+				}
+			}
 		} catch {
 			// Display only.
 		}
 	}
 
 	private clearCatchUpProgress() {
+		this.catchUpBeats = [];
 		if (!this.catchUpPillShown) {
 			return;
 		}
@@ -2151,6 +2181,7 @@ export class SyncEngineV2 {
 						this.wedgeRemedyCount = 0;
 						this.lastRemoteApplyAt = Date.now();
 						if (this.catchUpPillShown) {
+							await this.noteCatchUpBeat(delta.action, changeset);
 							this.reportCatchUpProgress(this.appliedMirror, this.roomVersion);
 						}
 						const afterStartedAt = Date.now();

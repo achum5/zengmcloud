@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1341,
+		date: "2026-12-10",
+		text: 'The "Catching up" sign at the top of a shared league got a new look: a progress bar under it, and a line that flashes what\'s being caught up on as it goes, like the night being added and how many games were played that night, a new phase starting, or the big news (trades, signings, injuries) as it comes in.',
+	},
+	{
 		n: 1340,
 		date: "2026-12-10",
 		text: "In 3D games, the ball no longer jumps into a player's hands from several feet away. A pass, a rebound or a loose ball now travels all the way to where the player really is, no faster than a ball can go, and a loose ball rolls to the man who picks it up. Dunks are now thrown down in front of the rim with the hand that's out to the side, so the ball and the dunker's arm no longer go through the backboard, and a player catching an alley-oop takes off from where his dunk starts instead of from under the rim. Players running hard to contest a shot or chase a play now turn and run instead of sprinting backward.",
