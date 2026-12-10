@@ -775,6 +775,27 @@ def d_bunch(G):
     return fl, live_min(G)
 
 
+# (A pass's flight, the same on both: from its first frame out of the
+# passer's hands - the real games' holder is let go a frame late, once the
+# ball is 3 ft off him, so a frame before that - to the catch, every frame
+# in FLIGHT_SUB steps, men and ball straight between frames; not where the
+# ball is still within 2.5 ft of either man. Yields (frame, ball, men).)
+FLIGHT_SUB = 5
+
+
+def flight(G, m):
+    a, c = m["throw"], m["catch"]
+    s = a - 1 if G["src"] == "real" and a > 0 and G["seg"][a - 1] == G["seg"][a] else a
+    for k in range(s, c):
+        for q in range(FLIGHT_SUB):
+            w = q / FLIGHT_SUB
+            b = G["ball"][k] * (1 - w) + G["ball"][k + 1] * w
+            P = G["xy"][k] * (1 - w) + G["xy"][k + 1] * w
+            if min(np.linalg.norm(b[:2] - P[m["from"]]), np.linalg.norm(b[:2] - P[m["to"]])) < 2.5:
+                continue
+            yield k, b, P
+
+
 @det("pass_through_man", "live10", "Pass goes through a defender",
      "A completed pass whose flight, away from the passer's and catcher's hands, goes within 1.2 ft of a defender's middle at body height (3-6.5 ft).")
 def d_pass_through(G):
@@ -782,25 +803,40 @@ def d_pass_through(G):
     for m in G["moves"]:
         if m["shot"] or not m["same"] or not m["live"]:
             continue
-        a, c = m["throw"], m["catch"]
-        if c - a < 2:
-            continue
+        a = m["throw"]
         tm = G["team"][a, m["from"]]
-        for k in range(a + 1, c):
-            bz = G["ball"][k, 2]
-            if not 3 <= bz <= 6.5:
+        Ds = np.nonzero(G["team"][a] != tm)[0]
+        for k, b, P in flight(G, m):
+            if not 3 <= b[2] <= 6.5:
                 continue
-            # (In the middle of its flight: not still at the passer's hands or
-            # already at the catcher's.)
-            bp = G["ball"][k, :2]
-            if min(np.linalg.norm(bp - G["xy"][k, m["from"]]), np.linalg.norm(bp - G["xy"][k, m["to"]])) < 2.5:
-                continue
-            Ds = np.nonzero(G["team"][k] != tm)[0]
-            d = np.linalg.norm(G["xy"][k, Ds] - G["ball"][k, :2], axis=1)
+            d = np.linalg.norm(P[Ds] - b[:2], axis=1)
             if d.min() < 1.2:
                 fl.append(flag(G, k, (m["from"], m["to"], int(Ds[np.argmin(d)])), f"{d.min():.1f} ft"))
                 break
     return fl, live_min(G)
+
+
+@det("pass_by_man", "passes", "Pass goes by a defender at body height",
+     "Share of completed passes 8 ft+ whose flight, away from the passer's and catcher's hands, comes within 3 ft of a defender's middle at body height (3-6.5 ft) - an NBA pass with a man that near goes up over him.")
+def d_pass_by(G):
+    fl = []
+    n = 0
+    for m in G["moves"]:
+        if m["shot"] or not m["same"] or not m["live"]:
+            continue
+        a = m["throw"]
+        if np.linalg.norm(G["xy"][m["catch"], m["to"]] - G["xy"][a, m["from"]]) < 8:
+            continue
+        n += 1
+        tm = G["team"][a, m["from"]]
+        Ds = np.nonzero(G["team"][a] != tm)[0]
+        near = np.inf
+        for k, b, P in flight(G, m):
+            if 3 <= b[2] <= 6.5:
+                near = min(near, np.linalg.norm(P[Ds] - b[:2], axis=1).min())
+        if near < 3:
+            fl.append(flag(G, a, (m["from"], m["to"]), f"{near:.1f} ft"))
+    return fl, max(1, n)
 
 
 @det("pass_into_lane", "passes", "Pass thrown through a defender's reach",
@@ -811,7 +847,11 @@ def d_lane(G):
     for m in G["moves"]:
         if m["shot"] or not m["same"] or not m["live"]:
             continue
+        # (As it leaves his hands: the real games' holder is let go a frame
+        # late - see flight.)
         a = m["throw"]
+        if G["src"] == "real" and a > 0 and G["seg"][a - 1] == G["seg"][a]:
+            a -= 1
         A, B = G["xy"][a, m["from"]], G["xy"][m["catch"], m["to"]]
         if np.linalg.norm(B - A) < 8:
             continue

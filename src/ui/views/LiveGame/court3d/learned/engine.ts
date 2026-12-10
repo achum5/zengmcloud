@@ -124,11 +124,23 @@ const CATCH_IN = 1;
 // share by that distance. 10 whole games: within 3 ft 28% -> 24%, in
 // learned plays 26.5% -> 21%; the rest are the director's passes and the
 // pass to the shooter, which can't wait past the sim's shot.)
+// The way read is the ball's (`flight`, see flightNear): from his hands to
+// where the man it is for will catch it, FLIGHT_SUB times a tenth, each man
+// as he is going - not the line between the two as they stand, which the
+// men round it have moved on from by the time the ball gets there (NBA
+// balls in the air, 21 games, 8 ft+: within 2 ft of a defender 5.6% of
+// passes, nearly all of those up over him; ours, read along the line,
+// 25%). Its ends `flightEnds` ft. `ok` refit to it; the pass to the shooter
+// waits as long as `mostShooter` tenths (engine frames, 4 games: within 2
+// ft 25% -> 10%, the pass to the shooter 35% -> 15%).
 const LANE_WAIT = {
 	ends: 4,
 	most: 4,
-	again: 2,
-	ok: [0.02, 0.05, 0.12, 0.3, 0.5, 0.7, 1],
+	again: 4,
+	ok: [0, 0.01, 0.04, 0.12, 0.3, 0.5, 0.7, 0.85, 1],
+	flight: 1,
+	flightEnds: 2.5,
+	mostShooter: 8,
 };
 // THE WAY TO THE SHOOTER: the pass that sets up the shot is thrown as an
 // NBA one was, the way open. NBA passers (75 SportVU games, set half court)
@@ -144,8 +156,18 @@ const LANE_WAIT = {
 // is no nearer a defender than `ft`, weight `w`, as each defender is going.
 // (Raw windows, 6 games x 3 seeds: shut 32% -> 23% at w 16 - w 4 28%, w 8
 // 27% on half of them - within 1 ft 14% -> 3%; other passes, the shooter's
-// hold, contests as they were.)
-const OPEN_LANE = { lead: 8, ft: 3, w: 16 };
+// hold, contests as they were.) Its ends `ends` ft, as the ball's flight's.
+const OPEN_LANE = { lead: 8, ft: 3, w: 16, ends: 2.5 };
+// THE BALL IN THE AIR. A pass goes by no man but the two it goes between:
+// one it went through would have had his hands on it. Each tenth of its
+// flight, a man is kept off its way through that tenth (ft, middle to ball,
+// within `gap`, by `sig`) as off another man - not where it is still in the
+// reach (`ends`) of the man who threw it or the man it is for. Off if gap
+// 0. (Engine frames, 4 games, with the flight read: within 2 ft 18% ->
+// 10% at gap 4, sig 0.3.)
+const BALL_ROOM = { gap: 4, sig: 0.3, ends: 2.5 };
+// (A pass's way looked along this many times a tenth.)
+const FLIGHT_SUB = 4;
 // (How tightly a screen he is to set is kept to, ft.)
 const SCREEN_SIG = 0.5;
 // (Another man's way on, past what he has decided: as he was going, this
@@ -176,6 +198,10 @@ export type LearnedStart = {
 	// before the start (k = 20 .. 0), engine frame.
 	hist: [number, number][][];
 	holder: number; // index into men
+	// How long he has had it (tenths), caught just before the start (less
+	// than 0: still on its way to him, the director's pass): his hands
+	// through that catch before it goes on (HOLD_LEAST). Unsaid, long.
+	held?: number;
 	// Shot clock at the start (s).
 	sc: number;
 };
@@ -1627,6 +1653,48 @@ export const playLearned = (
 		}
 		return near;
 	};
+	// (How near the ball's way, thrown now and caught at tenth c, comes to
+	// a defender as each is going - a tenth at a time, the ball from his
+	// hands to where the man it is for is to catch it; not where it is
+	// still in either man's reach - ft.)
+	const flightNear = (t: number, c: number): number => {
+		const ax = gen[(t * 10 + holder) * 2]!;
+		const ay = gen[(t * 10 + holder) * 2 + 1]!;
+		const bx = plan!.lx;
+		const by = plan!.ly;
+		const ends = LW0.flightEnds;
+		// (Where man m is going, between tenths.)
+		const wayIn = (m: number, f: number, w: number, k: 0 | 1) =>
+			wayAt(m, f, k) + (wayAt(m, f + 1, k) - wayAt(m, f, k)) * w;
+		let near = Infinity;
+		for (let f = t; f < c; f++) {
+			for (let q = f === t ? 1 : 0; q < FLIGHT_SUB; q++) {
+				const w = q / FLIGHT_SUB;
+				const u = (f + w - t) / (c - t);
+				const px = ax + (bx - ax) * u;
+				const py = ay + (by - ay) * u;
+				if (
+					Math.hypot(px - wayIn(holder, f, w, 0), py - wayIn(holder, f, w, 1)) <
+						ends ||
+					Math.hypot(
+						px - wayIn(plan!.j, f, w, 0),
+						py - wayIn(plan!.j, f, w, 1),
+					) < ends
+				) {
+					continue;
+				}
+				for (let m = 0; m < 10; m++) {
+					if (!off[m]) {
+						near = Math.min(
+							near,
+							Math.hypot(px - wayIn(m, f, w, 0), py - wayIn(m, f, w, 1)),
+						);
+					}
+				}
+			}
+		}
+		return near;
+	};
 	// (Looking elsewhere: the planner's who, when and where again from here -
 	// the rest of the five keep the spots they were laid, to be there at
 	// this catch instead. Not the formation laid again mid-hold: it was
@@ -1654,7 +1722,7 @@ export const playLearned = (
 		if (!plan || LW0.ok.length < 2) {
 			return false;
 		}
-		if (plan.held >= LW0.most) {
+		if (plan.held >= (plan.j === shooter ? LW0.mostShooter : LW0.most)) {
 			if (replans < LW0.again && plan.j !== shooter && rePick(t)) {
 				replans++;
 				return true;
@@ -1666,7 +1734,10 @@ export const playLearned = (
 			return false;
 		}
 		const top = LW0.ok.length - 1;
-		const e = Math.min(top - 1e-6, laneNear(t));
+		const e = Math.min(
+			top - 1e-6,
+			LW0.flight ? flightNear(t, c - 1) : laneNear(t),
+		);
 		const b = Math.floor(e);
 		const ok = LW0.ok[b]! + (LW0.ok[b + 1]! - LW0.ok[b]!) * (e - b);
 		if (ok >= 1 || rng.next() < ok) {
@@ -1735,6 +1806,9 @@ export const playLearned = (
 	}
 	// (Each move's nearest to another man, squared; and its score.)
 	const near2 = new Float64Array(K);
+	// (And to the ball in the air, squared.)
+	const ballNear2 = new Float64Array(K);
+	const BR = { ...BALL_ROOM, ...cfg.ballRoom };
 	const keep = new Float64Array(K);
 	const pairs = new Float64Array(K);
 	// (THE WAY TO THE SHOOTER: the other end and the defenders as they are
@@ -1746,7 +1820,7 @@ export const playLearned = (
 	const olDx = new Float64Array(5);
 	const olDy = new Float64Array(5);
 	const laneOff = (px: number, py: number): number => {
-		const ends = LANE_WAIT.ends;
+		const ends = OL0.ends;
 		const L = Math.hypot(olAx - px, olAy - py);
 		if (L <= 2 * ends) {
 			return Infinity;
@@ -1765,6 +1839,7 @@ export const playLearned = (
 		}
 		return near;
 	};
+	const OL0 = { ...OPEN_LANE, ...cfg.openLane };
 	const PR = cfg.pairRoom;
 	const LO = { ...LINGER_OUT, ...cfg.lingerOut };
 	const LW = LO.w;
@@ -1835,7 +1910,7 @@ export const playLearned = (
 			// see LANE_WAIT.)
 			if (
 				t >= plan.c - Math.max(flightFrames(d), air) &&
-				t >= caughtAt + HOLD_LEAST &&
+				t >= Math.max(caughtAt, t0 - (st.held ?? Infinity)) + HOLD_LEAST &&
 				!laneWait(t, d)
 			) {
 				const c = Math.max(plan.c, t + air);
@@ -2194,6 +2269,60 @@ export const playLearned = (
 							if (e < near2[k]!) {
 								near2[k] = e;
 							}
+						}
+					}
+				}
+			}
+			// THE BALL IN THE AIR (BALL_ROOM): no man but the two it goes
+			// between steps into its way - each tenth of his move, kept off
+			// where it is then as off another man.
+			ballNear2.fill(Infinity);
+			if (BR.gap > 0 && flight && i !== flight.from && i !== flight.to) {
+				const fl = flight;
+				const cx = wayAt(fl.to, fl.c, 0);
+				const cy = wayAt(fl.to, fl.c, 1);
+				// (Where it is between tenths, from his hands to the catch.)
+				const span = fl.c - fl.f0;
+				for (let d = 0; d < AHEAD; d++) {
+					const f = t + d + 1;
+					if (f >= fl.c) {
+						break;
+					}
+					// (Its way the half tenth either side - not past either
+					// man's hands - and him there at the tenth.)
+					const u0 = Math.max(0, f - 0.5 - fl.f0) / span;
+					const u1 = Math.min(span, f + 0.5 - fl.f0) / span;
+					const px = fl.x0 + (cx - fl.x0) * u0;
+					const py = fl.y0 + (cy - fl.y0) * u0;
+					const qx = fl.x0 + (cx - fl.x0) * u1;
+					const qy = fl.y0 + (cy - fl.y0) * u1;
+					const mx = (px + qx) / 2;
+					const my = (py + qy) / 2;
+					if (
+						Math.hypot(mx - x0, my - y0) >=
+							reachAt[d]! + BR.gap + Math.hypot(qx - px, qy - py) / 2 ||
+						Math.hypot(mx - wayAt(fl.from, f, 0), my - wayAt(fl.from, f, 1)) <
+							BR.ends ||
+						Math.hypot(mx - wayAt(fl.to, f, 0), my - wayAt(fl.to, f, 1)) <
+							BR.ends
+					) {
+						continue;
+					}
+					// (That piece in the mover's frame.)
+					const ax = (px - x0) * c + (py - y0) * s;
+					const ay = -(px - x0) * s + (py - y0) * c;
+					const vx = (qx - x0) * c + (qy - y0) * s - ax;
+					const vy = -(qx - x0) * s + (qy - y0) * c - ay;
+					const v2 = Math.max(1e-9, vx * vx + vy * vy);
+					for (let k = 0; k < K; k++) {
+						const dx = C4[k * 8 + 2 * d]! - ax;
+						const dy = C4[k * 8 + 2 * d + 1]! - ay;
+						const h = Math.min(1, Math.max(0, (dx * vx + dy * vy) / v2));
+						const ex = dx - vx * h;
+						const ey = dy - vy * h;
+						const e = ex * ex + ey * ey;
+						if (e < ballNear2[k]!) {
+							ballNear2[k] = e;
 						}
 					}
 				}
@@ -2678,6 +2807,10 @@ export const playLearned = (
 				if (near2[k]! < gap * gap) {
 					const into = gap - Math.sqrt(near2[k]!);
 					l[k] = l[k]! - (into * into) / (2 * BODY_SIG * BODY_SIG);
+				}
+				if (ballNear2[k]! < BR.gap * BR.gap) {
+					const into = BR.gap - Math.sqrt(ballNear2[k]!);
+					l[k] = l[k]! - (into * into) / (2 * BR.sig * BR.sig);
 				}
 				if (sdi > 0) {
 					const mx = C4[k * 8 + 2 * (sdi - 1)]!;

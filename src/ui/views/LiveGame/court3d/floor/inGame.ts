@@ -89,6 +89,7 @@ import {
 	lobbed,
 	lobCatchOf,
 } from "../learned/lobs.ts";
+import { OVER_ENDS, OVER_LEAST, overOdds } from "../learned/overTop.ts";
 import type { Start, TapeFrame } from "./floor.ts";
 import type { Kind, Result } from "./world.ts";
 
@@ -1103,6 +1104,8 @@ const WIND = 120;
 // sooner than this after the ball last came to him or went down (ms).
 const AIR_LEAST = 200;
 const PASS_TOP = 48;
+// (A pass's way looked along this often, ms: see wayNear.)
+const OVER_STEP = 20;
 const AIR_AFTER = 60;
 const FOLLOW = 180;
 const CATCH = [90, 110] as const;
@@ -1918,9 +1921,90 @@ export const spliceFloor = (
 	};
 	const styleOf = (pid: number, f: TapeFrame) =>
 		f.p.find((q) => q[0] === pid)?.[4] === "dribble" ? "dribble" : "hold";
+	// How near a defender of `team` comes to a pass's way, from man kf's
+	// hands at t0 to man kc's at t1 - straight across the floor, every
+	// OVER_STEP ms, not where it is still in either man's reach - ft; and
+	// how long it is.
+	const wayNear = (
+		kf: number,
+		kc: number,
+		team: number,
+		t0: number,
+		t1: number,
+	): { near: number; len: number } => {
+		const P = floorOf(kf, t0);
+		const Q = floorOf(kc, t1);
+		let near = Infinity;
+		for (let t = t0; t <= t1; t += OVER_STEP) {
+			const u = (t - t0) / Math.max(1, t1 - t0);
+			const bx = P.x + (Q.x - P.x) * u;
+			const by = P.y + (Q.y - P.y) * u;
+			const A = floorOf(kf, t);
+			const C = floorOf(kc, t);
+			if (
+				Math.hypot(bx - A.x, by - A.y) < OVER_ENDS ||
+				Math.hypot(bx - C.x, by - C.y) < OVER_ENDS
+			) {
+				continue;
+			}
+			for (let j = 0; j < pids.length; j++) {
+				if (tl.tracks.get(pids[j]!)?.team !== team) {
+					const D = floorOf(j, t);
+					near = Math.min(near, Math.hypot(D.x - bx, D.y - by));
+				}
+			}
+		}
+		return { near, len: Math.hypot(Q.x - P.x, Q.y - P.y) };
+	};
+	// OVER THE TOP (see learned/overTop.ts): each pass let go (by when the
+	// ball leaves his hands, as the frames have it) up over his head - a man
+	// near its way, as often as NBA passes that near one were.
+	const overAt = new Set<number>();
+	{
+		let prev = -1;
+		let thrower = -1;
+		let out = 0;
+		for (const f of inWin) {
+			const t = at(f);
+			const h = f.b[3];
+			if (h < 0) {
+				if (prev >= 0) {
+					thrower = prev;
+					out = t;
+				}
+				prev = h;
+				continue;
+			}
+			prev = h;
+			const kf = pids.indexOf(thrower);
+			const kc = pids.indexOf(h);
+			const team = tl.tracks.get(thrower)?.team;
+			thrower = -1;
+			if (
+				kf < 0 ||
+				kc < 0 ||
+				kf === kc ||
+				team === undefined ||
+				tl.tracks.get(h)?.team !== team ||
+				(win.lose !== undefined && h === win.lose.thief)
+			) {
+				continue;
+			}
+			const way = wayNear(kf, kc, team, out, t);
+			if (
+				way.len >= OVER_LEAST &&
+				hash01(pids[kf]! * 89 + h, Math.round(out)) < overOdds(way.near)
+			) {
+				overAt.add(out);
+			}
+		}
+	}
 	// Each pass off his dribble: when he picks it up, and lets it go - as the
 	// ball below has them (his dribble begun no later than that, see there).
-	const pickups: { pid: number; t0: number; t1: number }[] = [];
+	// (`plain`: when he picks it up for a pass not up over the top - the
+	// ball let go no sooner after that than after any other pick-up: see
+	// AIR_AFTER.)
+	const pickups: { pid: number; t0: number; t1: number; plain: number }[] = [];
 	{
 		let holder = inWin[0]!.b[3];
 		let style: "hold" | "dribble" | undefined;
@@ -1938,10 +2022,18 @@ export const spliceFloor = (
 			}
 			if (h < 0 && holder >= 0) {
 				if (style === "dribble" && t - WIND > since + WIND) {
+					// (Over the top, up over his head with it: picked up that
+					// long before at the least, as long as he has had it.)
+					const lead = pickedUp(holder, t, since);
 					pickups.push({
 						pid: holder,
-						t0: t - pickedUp(holder, t, since),
+						t0:
+							t -
+							(overAt.has(t)
+								? Math.max(lead, Math.min(LOB_WIND, t - since - WIND))
+								: lead),
 						t1: t,
+						plain: t - lead,
 					});
 				}
 				holder = -1;
@@ -3140,7 +3232,7 @@ export const spliceFloor = (
 		| undefined;
 	let holder = inWin[0]!.b[3];
 	let style: "hold" | "dribble" | undefined;
-	let flyFrom: { pid: number; t: number } | undefined;
+	let flyFrom: { pid: number; t: number; plain?: number } | undefined;
 	// (Let go as the window begins - its first pass thrown on its first
 	// tick: from the man the director has it with then. Not left in his
 	// hands the length of the window, and then up from the shooter's.)
@@ -3187,7 +3279,7 @@ export const spliceFloor = (
 					style: "hold",
 				});
 			}
-			flyFrom = { pid: holder, t };
+			flyFrom = { pid: holder, t, plain: heldUp(holder, t - WIND)?.plain };
 			holder = -1;
 			continue;
 		}
@@ -3206,9 +3298,19 @@ export const spliceFloor = (
 					(Math.hypot(Q.x - P.x, Q.y - P.y) / PASS_TOP) * 1000,
 				);
 				const lo =
-					segs.length > 0 ? segs.at(-1)!.t0 + AIR_AFTER : Math.max(A, t0);
+					segs.length > 0
+						? Math.max(segs.at(-1)!.t0, flyFrom.plain ?? -Infinity) + AIR_AFTER
+						: Math.max(A, t0);
 				t0 = Math.max(Math.min(t0, lo), Math.min(t0, t1 - need));
 			}
+			// (In his hands, not on his dribble, since then.)
+			const inHands = segs.at(-1);
+			const had =
+				inHands?.kind === "hold" &&
+				inHands.pid === flyFrom.pid &&
+				inHands.style === "hold"
+					? inHands.t0
+					: t0;
 			segs.push({
 				kind: "fly",
 				t0,
@@ -3233,6 +3335,16 @@ export const spliceFloor = (
 				...(pc ? { look: { x: pc[1], y: pc[2] } } : {}),
 			};
 			passer?.acts.push(thrown);
+			// OVER THE TOP (overAt): let go from up over his head, his arms up
+			// with it from as soon as it is in his hands (LOB_WIND at the
+			// most) - and taken up high where it comes, as the director's own
+			// overhead passes are (see Act.catchAt).
+			const over =
+				passer !== undefined && catcher !== undefined && overAt.has(flyFrom.t);
+			if (over) {
+				thrown.anim = "passOverhead";
+				thrown.t0 = t0 - Math.max(WIND, Math.min(LOB_WIND, t0 - had));
+			}
 			// (Caught on his last strides into his finish - the cut, the
 			// dump-off: his hands out for it in the finish, not a catch
 			// stood up in the middle of it. See Act.caught.)
@@ -3255,6 +3367,7 @@ export const spliceFloor = (
 					t1: t1 + CATCH[1],
 					anim: "catch",
 					...(pf ? { look: { x: pf[1], y: pf[2] } } : {}),
+					...(over ? { catchAt: "high" as const } : {}),
 				});
 			}
 			holder = h;

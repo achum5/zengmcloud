@@ -50,7 +50,10 @@ const RAMP_LEAST = 100;
 // left so.)
 const TOP = 13;
 // Runs at a run already - quickest in the middle, slower at either end -
-// are left as quick as they were.
+// are left as quick as they were. (Going at a run, that is: not one only
+// called one, gone at a walk's pace - brought back onto the director's run
+// over seconds from where the play before left him, say. That one is gone
+// through quicker, as any walk.)
 const FLAT_OUT = new Set<string>(["run", "sprint"]);
 // Walked quicker than this (ft/s), it is a jog.
 const WALK_MOST = 7.5;
@@ -85,7 +88,11 @@ const sooner = (tr: Track, first: number, last: number, by: number): Sooner => {
 		}
 		from.push(m.t0);
 		len.push(dist(m.from, m.to));
-		flat.push(FLAT_OUT.has(m.anim));
+		flat.push(
+			FLAT_OUT.has(m.anim) &&
+				m.t1 > m.t0 &&
+				(dist(m.from, m.to) / (m.t1 - m.t0)) * 1000 > WALK_MOST,
+		);
 	}
 	const e = moves[last]!.t1;
 	const was = from.map((t, i) => (from[i + 1] ?? e) - t);

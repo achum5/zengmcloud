@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1338,
+		date: "2026-12-10",
+		text: "In 3D games, passes no longer fly through defenders. A passer now looks at where the ball will really go on its way to his teammate, with everyone still moving, and waits or looks for someone else while a defender will be in the way, and players stay out of the path of a ball already in the air. When a defender is close to the way anyway, the pass goes up over his head, as NBA passers throw it, and is caught up high. Players walking with the ball, like an inbounder stepping out after a basket, now turn to face the man they throw to.",
+	},
+	{
 		n: 1337,
 		date: "2026-12-10",
 		text: "Watching several 3D games one after another no longer builds up memory, which could make a phone's page reload a few games in. A game you left before it was all prepared stayed in memory whole (players' heads, arena pictures, boards) into the next game, and the heads of a game you had left kept being made for a while after it. Both now go the moment you leave the game.",

@@ -5,7 +5,7 @@
 // the game has, off the same man's pass. Laid out as the floor lays its
 // frames (floor/floor.ts's TapeFrame), so the floor's splice puts it in.
 
-import type { CourtPlayer, CourtTimeline } from "../director.ts";
+import type { BallSeg, CourtPlayer, CourtTimeline } from "../director.ts";
 import { floorSpotOf } from "../evaluate.ts";
 import { COURT_H, COURT_W, type Pt, rimX, type Side } from "../geometry.ts";
 import type { TapeFrame } from "../floor/floor.ts";
@@ -295,10 +295,26 @@ export const learnedFrames = (
 			}),
 		);
 	}
+	// (Caught just before the start: how long he has had it - less than 0,
+	// still on its way to him.)
+	let before: BallSeg | undefined;
+	for (const s of tl.ball) {
+		if (s.t0 > ta) {
+			break;
+		}
+		if (!(s.kind === "hold" && s.pid === holderPid)) {
+			before = s;
+		}
+	}
+	const held =
+		before?.kind === "fly" && "pid" in before.to && before.to.pid === holderPid
+			? (ta - before.t1) / FRAME
+			: undefined;
 	const start: LearnedStart = {
 		men,
 		hist,
 		holder,
+		...(held !== undefined && held < 20 ? { held } : {}),
 		// (The sim's own shot clock at the shot, where its lines carry one, and
 		// the window back from it - no more than a full clock.)
 		sc:

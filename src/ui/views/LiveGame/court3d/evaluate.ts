@@ -2076,6 +2076,12 @@ const RUN_OPEN_MAX = (60 * Math.PI) / 180;
 // unless it goes further round off them than PASS_ARM: see plannedYaw.)
 const PASS_OPEN_MAX = (45 * Math.PI) / 180;
 const PASS_ARM = (70 * Math.PI) / 180;
+// ...on the move faster than this, that is (ft a second). Slower, he turns
+// to it as a man stood does, his feet stepping round under him: NBA passers
+// going 3-6 ft a second throw back the way they came as often as stood ones
+// (26% of passes 8 ft+, 23%), at 6-10 ft a second still 19%, at 10+ only 6%
+// (21 SportVU games).
+const PASS_SQUARE_FTPS = 8;
 // Opened up off the way he goes (`heading`) toward what he would face, `d`
 // round from it, no further than `most`. With that right round behind him,
 // round to the side he is turned to already (`yaw`, as far as he has come),
@@ -2204,6 +2210,19 @@ const FINISH_FACING = new Set<AnimName>([
 	"floater",
 	"floaterKick",
 ] as AnimName[]);
+// How fast he is going at t, over the last TURN_STEP (ft a second).
+const paceNow = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	here: Spot,
+): number => {
+	const from = readFrom(tl, t, TURN_STEP);
+	const was = spotAt(tr, from, false);
+	const now =
+		from === t - TURN_STEP ? here : spotAt(tr, from + TURN_STEP, false);
+	return Math.hypot(now.x - was.x, now.y - was.y) / (TURN_STEP / 1000);
+};
 const plannedYaw = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -2268,13 +2287,9 @@ const plannedYaw = (
 			here.moving &&
 			here.hx * here.hx + here.hy * here.hy > 1e-6
 		) {
-			const from = readFrom(tl, t, TURN_STEP);
-			const was = spotAt(tr, from, false);
-			const now =
-				from === t - TURN_STEP ? here : spotAt(tr, from + TURN_STEP, false);
 			if (
-				Math.hypot(now.x - was.x, now.y - was.y) / (TURN_STEP / 1000) >=
-				(act.anim === "catch" ? RUSH_FTPS : STRIDE_FTPS)
+				paceNow(tl, tr, t, here) >=
+				(act.anim === "catch" ? RUSH_FTPS : PASS_SQUARE_FTPS)
 			) {
 				const heading = Math.atan2(here.hy, here.hx);
 				const d = wrapAngle(to - heading);
@@ -2304,7 +2319,10 @@ const plannedYaw = (
 			nx.look &&
 			(PASSES.has(nx.anim) || GRABS.has(nx.anim)) &&
 			(!here.moving ||
-				(mv !== undefined && PASS_PICK_UP.has(mv.anim) && mv.t1 <= nx.t0 + 40))
+				(mv !== undefined &&
+					PASS_PICK_UP.has(mv.anim) &&
+					mv.t1 <= nx.t0 + 40) ||
+				(PASSES.has(nx.anim) && paceNow(tl, tr, t, here) < PASS_SQUARE_FTPS))
 		) {
 			return angleTo(here, nx.look, fallback);
 		}

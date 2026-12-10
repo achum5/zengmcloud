@@ -59,6 +59,84 @@ describe("learned engine", () => {
 		miss.sort((a, b) => a - b);
 		expect(miss[Math.floor(miss.length / 2)]).toBeLessThan(1.5);
 	});
+	test("a pass goes through open floor, by no defender", () => {
+		// Each pass 8 ft or longer: how near a defender comes to the ball's
+		// way - four times a tenth, from the passer's hands to the catch, not
+		// where it is still within 2.5 ft of either man. (NBA passes, at the
+		// same ends: within 2 ft 5.6%, nearly all of them up over the man.)
+		const near: number[] = [];
+		for (const [q, c] of cases.entries()) {
+			const off = c.start.men.map((m) => m.off);
+			for (let seed = 1; seed <= 4; seed++) {
+				const g = playLearned(N, c.start, c.result, q * 37 + seed);
+				const F = g.frames;
+				const at = (f: number, m: number): [number, number] => [
+					F[f]!.xy[2 * m]!,
+					F[f]!.xy[2 * m + 1]!,
+				];
+				for (let f = 1; f < F.length; f++) {
+					const from = F[f - 1]!.holder;
+					if (from < 0 || F[f]!.holder >= 0) {
+						continue;
+					}
+					let c1 = f;
+					while (c1 < F.length && F[c1]!.holder < 0) {
+						c1++;
+					}
+					if (c1 >= F.length) {
+						break;
+					}
+					const to = F[c1]!.holder;
+					const [ax, ay] = at(f, from);
+					const [bx, by] = at(c1, to);
+					if (!off[to] || to === from || Math.hypot(bx - ax, by - ay) < 8) {
+						continue;
+					}
+					// (Four times a tenth, men and ball straight between.)
+					const tween = (k: number, w: number, m: number): [number, number] => {
+						const [x0, y0] = at(k, m);
+						const [x1, y1] = at(Math.min(k + 1, c1), m);
+						return [x0 + (x1 - x0) * w, y0 + (y1 - y0) * w];
+					};
+					let best = Infinity;
+					for (let k = f; k < c1; k++) {
+						for (let q = 0; q < 4; q++) {
+							const u = (k + q / 4 - f) / (c1 - f);
+							const px = ax + (bx - ax) * u;
+							const py = ay + (by - ay) * u;
+							const [fx, fy] = tween(k, q / 4, from);
+							const [tx, ty] = tween(k, q / 4, to);
+							if (
+								Math.hypot(px - fx, py - fy) < 2.5 ||
+								Math.hypot(px - tx, py - ty) < 2.5
+							) {
+								continue;
+							}
+							for (let m = 0; m < 10; m++) {
+								if (!off[m]) {
+									const [dx, dy] = tween(k, q / 4, m);
+									best = Math.min(best, Math.hypot(px - dx, py - dy));
+								}
+							}
+						}
+					}
+					near.push(best);
+				}
+			}
+		}
+		const share = (ft: number) =>
+			near.filter((d) => d < ft).length / near.length;
+		console.log(
+			`${near.length} passes: a defender within 1 ft of the way ${(share(1) * 100).toFixed(1)}%, 2 ft ${(share(2) * 100).toFixed(1)}%, 3 ft ${(share(3) * 100).toFixed(1)}%`,
+		);
+		// (These starts, 4 seeds each: thrown along the line as it stood,
+		// within 1 ft 15.9% and 2 ft 39.8%; along the ball's flight, 8.1% and
+		// 33.8% - the rest mostly past the passer's own man, up over him in
+		// the picture: see floor/inGame.ts overAt.)
+		expect(near.length).toBeGreaterThan(40);
+		expect(share(1)).toBeLessThan(0.12);
+		expect(share(2)).toBeLessThan(0.37);
+	}, 120_000);
 	test("the same seed plays the same possession", () => {
 		const c = cases[0]!;
 		const a = playLearned(N, c.start, c.result, 7);

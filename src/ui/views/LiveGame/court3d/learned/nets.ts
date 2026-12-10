@@ -112,7 +112,7 @@ export type Settings = {
 	}>;
 	// (The man with it and the shooter keep the way between them open as
 	// the pass to him comes: engine.ts OPEN_LANE.)
-	openLane?: Partial<{ lead: number; ft: number; w: number }>;
+	openLane?: Partial<{ lead: number; ft: number; w: number; ends: number }>;
 	// (Due to throw, he waits for the way to the man to open: engine.ts
 	// LANE_WAIT.)
 	laneWait?: Partial<{
@@ -120,7 +120,13 @@ export type Settings = {
 		most: number;
 		again: number;
 		ok: number[];
+		flight: number;
+		flightEnds: number;
+		mostShooter: number;
 	}>;
+	// (The ball in the air kept clear by every man but its two: engine.ts
+	// BALL_ROOM.)
+	ballRoom?: Partial<{ gap: number; sig: number; ends: number }>;
 	// (His way in to his shot, as NBA men with the ball went: how far from
 	// where he shoots an NBA shooter with the ball still was each tenth
 	// before it, out to 5 s - [kind: rim, post, mid, three][tenth][5%, 10%,
