@@ -1205,6 +1205,93 @@ describe("3D director", () => {
 		assert.isAbove(checked, 60);
 	}, 960_000);
 
+	// A dunk goes up in front of the glass: the ball in his one hand, out at
+	// the end of his arm, comes over the front of the rim as he slams it -
+	// never out over the backboard, where it could only get to the rim
+	// through the board.
+	test("a dunk is slammed in front of the glass", () => {
+		const GLASS = 1.25;
+		const DUNKS = new Set([
+			"dunk",
+			"dunk1",
+			"dunkPump",
+			"dunkPump1",
+			"tomahawk",
+			"windmill",
+		]);
+		let dunks = 0;
+		for (const seed of ["a", "b", "c", "d", "e", "f"]) {
+			const { tl } = compile(seed, 150);
+			for (const tr of tl.tracks.values()) {
+				for (const a of tr.acts) {
+					if (!DUNKS.has(a.anim)) {
+						continue;
+					}
+					const slam = tl.ball.find(
+						(s) =>
+							s.kind === "fly" &&
+							"pid" in s.from &&
+							s.from.pid === tr.pid &&
+							s.t0 >= a.t0 &&
+							s.t0 <= a.t1,
+					);
+					if (slam?.kind !== "fly") {
+						continue;
+					}
+					dunks += 1;
+					for (let t = a.t0; t <= slam.t1; t += 10) {
+						const b = evalBall(tl, t, bodyFor);
+						const rx = b.x < COURT_W / 2 ? rimX(0) : rimX(1);
+						const front = rx < COURT_W / 2 ? 1 : -1;
+						if (b.z < 9 || Math.abs(b.y - COURT_H / 2) > 3 + BALL_R) {
+							continue;
+						}
+						assert.isAtLeast(
+							(b.x - rx) * front,
+							BALL_R - GLASS,
+							`${seed}: ${a.anim} by ${tr.pid} at ${Math.round(t)}`,
+						);
+					}
+				}
+			}
+		}
+		assert.isAbove(dunks, 3);
+	}, 960_000);
+
+	// The ball gets to a man as a ball can: thrown to him, or off the rim to
+	// him, no faster than a ball goes across the floor - wherever whatever
+	// came after the director has put him.
+	test("the ball gets into a man's hands no faster than a ball goes", () => {
+		let flies = 0;
+		for (const seed of ["a", "b", "c", "d"]) {
+			const { tl } = compile(seed, 150);
+			for (const [i, s] of tl.ball.entries()) {
+				const next = tl.ball[i + 1];
+				if (
+					s.kind !== "fly" ||
+					!("pid" in s.to) ||
+					next?.kind !== "hold" ||
+					next.t0 !== s.t1 ||
+					s.t1 - s.t0 < 1
+				) {
+					continue;
+				}
+				const a = evalBall(tl, s.t0, bodyFor);
+				const b = evalBall(tl, s.t1, bodyFor);
+				const pace =
+					(Math.max(0, Math.hypot(b.x - a.x, b.y - a.y) - 1) * 1000) /
+					(s.t1 - s.t0);
+				flies += 1;
+				assert.isAtMost(
+					pace,
+					"pid" in s.from ? 70 : 40,
+					`${seed}: to ${s.to.pid} at ${Math.round(s.t1)}`,
+				);
+			}
+		}
+		assert.isAbove(flies, 200);
+	}, 960_000);
+
 	// A shot from out on the floor goes up with room round him: off a ball
 	// screen he turns the corner, the man who set it rolling away - not up
 	// with him still stood at his shoulder.

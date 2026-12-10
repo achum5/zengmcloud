@@ -2984,7 +2984,7 @@ const yawFrom = (
 		const want = own
 			? heldTarget(tl, tr, k, turning.yaw)
 			: yawTarget(tl, tr, k, turning.yaw);
-		const target = own ? openedUp(tl, tr, k, turning.yaw, want) : want;
+		const target = openedUp(tl, tr, k, turning.yaw, want);
 		turning = turnStep(
 			turning,
 			target,
@@ -3055,13 +3055,25 @@ const heldTarget = (
 // he has opened up and runs: turned the way he goes, his chest no further
 // round off it toward what he would face than RUN_OPEN_MAX - his head does
 // the rest (see lookAt) - not run on flat out with his back or his side to
-// where he goes. (The new possession sim's men, whose runs are a tenth of a
-// second each: how fast he goes read over OPEN_DT either side, ms, eased in
-// between OPEN_FROM and OPEN_BY feet a second. Not on a move with a look of
-// its own - a pass on the run, say: that turns him as far as it does.)
+// where he goes. Every man, whatever he is doing: up at a shot as he flies
+// by the shooter, a swipe at a dunker from behind, going up for a board on
+// the run - his hips go with his legs, his arms and eyes to the ball. (How
+// fast he goes read over OPEN_DT either side, ms, eased in between
+// OPEN_FROM and OPEN_BY feet a second. Not a pass, nor a catch, on the run:
+// they open him up as far as they do - see plannedYaw - nor his own shot or
+// the hop back into it, squared up to the rim, nor a charge taken, knocked
+// back off his feet.)
 const OPEN_FROM = 10;
 const OPEN_BY = 13;
 const OPEN_DT = 100;
+const OWN_TURN = new Set<AnimName>([
+	...PASSES,
+	...PULLUP_SHOTS,
+	"catch",
+	"stepBack",
+	"stepBackLow",
+	"takeCharge",
+]);
 const openedUp = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -3069,7 +3081,8 @@ const openedUp = (
 	yaw: number,
 	want: number,
 ): number => {
-	if (actAt(tr, k)?.look) {
+	const act = actAt(tr, k);
+	if (act && OWN_TURN.has(act.anim)) {
 		return want;
 	}
 	const from = readFrom(tl, k, OPEN_DT);

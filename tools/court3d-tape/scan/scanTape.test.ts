@@ -312,6 +312,9 @@ test.skipIf(!process.env.SCAN_GAMES)(
 				}),
 				poss: tl.poss,
 				cuts: tl.cuts,
+				// (The picture in close on a man - the interview: cut to and
+				// back from, the court out of it.)
+				closeUps: (tl.closeUps ?? []).map((c: any) => [c.t0, c.t1]),
 				fast: tl.fast,
 				calm: tl.calm,
 				windows,

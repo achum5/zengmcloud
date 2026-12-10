@@ -48,8 +48,9 @@ const BODY_STEP = 50;
 // (ms) either way.
 const ASIDE_FTPS = 7;
 const ASIDE_LEAST = 200;
-// (How many goes: a step aside can take a man into a third.)
-const ROUNDS = 3;
+// (How many goes: a step aside can take a man into a third, and his into
+// a fourth - each go after the first only where the last moved somebody.)
+const ROUNDS = 6;
 // (Run together: two stretches of the same two this near in time, ms.)
 const JOIN_MS = 150;
 // (A step aside lasting longer than a nudge may - see NUDGE_LONGEST in

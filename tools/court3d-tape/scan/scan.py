@@ -156,6 +156,12 @@ def load_tape(prefix):
         k = int(round(c / 1000.0 / (M["step"] / 1000.0)))
         if 0 <= k < M["n"]:
             cont[k] = False
+    # (In close on a man - the interview - the court is out of the picture:
+    # cut to it and back.)
+    for a, b in M.get("closeUps") or []:
+        ka = int(np.ceil(a / M["step"]))
+        kb = int(np.ceil(b / M["step"]))
+        cont[max(0, ka) : min(M["n"], kb + 1)] = False
     R["cont"] = cont
     R["seg"] = np.cumsum(~cont)
     win = np.zeros(M["n"], bool)
@@ -1081,7 +1087,11 @@ def _off_angle(yaw, vec):
      "A jumper released with his body turned 45 degrees+ away from the rim (ours only; fadeaways turn about 20-30).", sim_only=True)
 def d_shoot_face(G):
     fl = []
-    sh = shots(G, jumpers=True)
+    # (A lob up to a man at the rim reads as a shot from where the ball goes:
+    # not one - ours know where it was thrown to.)
+    R = G["R"]
+    fi = G["fi"]
+    sh = [m for m in shots(G, jumpers=True) if not (R["fto"][fi[m["throw"]] : fi[m["throw"]] + 7] >= 0).any()]
     for m in sh:
         i, s = m["throw"], m["from"]
         ang = _off_angle(_yaw10(G, i, s), G["hoop"][i] - G["xy"][i, s])

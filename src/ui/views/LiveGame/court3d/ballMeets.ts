@@ -1,0 +1,177 @@
+import type { BallSeg, CourtTimeline, Track } from "./director.ts";
+import { floorSpotOf, runSpotOf } from "./evaluate.ts";
+import type { Pt } from "./geometry.ts";
+
+// THE BALL GOES TO WHERE HE IS. The director puts the ball into a man's
+// hands where it has him - off the rim to the rebounder, a pass to the man
+// it is for, a loose ball to the man who picks it up - and what comes after
+// it can have put him somewhere else: the floor's seconds before the shot
+// (see floor/inGame.ts) playing all ten from where they really are, the
+// lane set. Then the ball went where it was told,
+// when it was told: off the rim and 13 ft to a rebounder still on his way
+// in, in a twentieth of a second; a fumbled pass bouncing away from where
+// he was meant to be, not from his hands; a loose ball picked up from 6 ft
+// away. Whatever put him where he is, the ball keeps to what a ball can do:
+// thrown, it goes no faster than a ball is thrown, and gets to him when it
+// can - his catch then; off his hands, it goes on from them; lying loose,
+// it bounces and rolls on to where he picks it up. Only the ball is changed,
+// nobody's run - and the game's clock is not: a catch comes a beat later.
+// (Before the bodies are kept apart - see solid.ts - so who has it, or has
+// it coming, as they are sorted out is who ends up with it.)
+
+// No faster than these across the floor (feet a second): a pass out of a
+// man's hands - NBA's hardest pushes and outlets - and a ball off the rim,
+// a hand or the floor.
+const THROWN_MOST = 60;
+const LOOSE_MOST = 32;
+// (His hands are this far out from where he stands, give or take - feet:
+// near enough to his catch is near enough.)
+const HANDS_OFF = 1.6;
+// Picked up off the floor, it is no further from his feet than this (ft).
+const PICK_REACH = 2.4;
+// Looked for every this often (ms), no later than this before the ball's
+// next move (ms).
+const STEP = 20;
+const SPARE = 60;
+// (Lost off his hands, it has this long at least to bounce away, ms.)
+const BOUNCE_LEAST = 400;
+
+const where = (tr: Track, t: number): Pt =>
+	floorSpotOf(tr, t) ?? runSpotOf(tr, t);
+const flat = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
+
+// Where the ball is as piece i begins, if it begins at a set spot.
+const startOf = (s: BallSeg): Pt | undefined =>
+	s.kind === "bounce"
+		? s.from
+		: s.kind === "rest"
+			? s.at
+			: s.kind === "fly" && !("pid" in s.from)
+				? s.from
+				: undefined;
+
+// A loose ball (or one on its way between two spots): moved over by d - the
+// whole of the piece.
+const moved = (s: BallSeg, d: Pt): void => {
+	if (s.kind === "bounce") {
+		s.from = { ...s.from, x: s.from.x + d.x, y: s.from.y + d.y };
+		s.to = { x: s.to.x + d.x, y: s.to.y + d.y };
+	} else if (s.kind === "rest") {
+		s.at = { ...s.at, x: s.at.x + d.x, y: s.at.y + d.y };
+	} else if (s.kind === "fly") {
+		if (!("pid" in s.from)) {
+			s.from = { ...s.from, x: s.from.x + d.x, y: s.from.y + d.y };
+		}
+		if (!("pid" in s.to)) {
+			s.to = { ...s.to, x: s.to.x + d.x, y: s.to.y + d.y };
+		}
+	}
+};
+const loose = (s: BallSeg | undefined): boolean =>
+	s !== undefined &&
+	(s.kind === "bounce" ||
+		s.kind === "rest" ||
+		(s.kind === "fly" && !("pid" in s.from) && !("pid" in s.to)));
+
+export const ballMeetsHands = (tl: CourtTimeline, from = -Infinity): number => {
+	const ball = tl.ball;
+	let changed = 0;
+	const man = (pid: number) => tl.tracks.get(pid);
+	for (let i = 0; i < ball.length; i++) {
+		const s = ball[i]!;
+		if (s.t0 < from || s.kind !== "fly" || !("pid" in s.to)) {
+			continue;
+		}
+		const tr = man(s.to.pid);
+		if (!tr) {
+			continue;
+		}
+		// Thrown to him: no faster than a ball goes, from where it leaves -
+		// to where he is when it gets there, his catch then.
+		const next = ball[i + 1];
+		const A =
+			"pid" in s.from
+				? (() => {
+						const p = man(s.from.pid);
+						return p ? where(p, s.t0) : undefined;
+					})()
+				: s.from;
+		const most = "pid" in s.from ? THROWN_MOST : LOOSE_MOST;
+		const pace = (t: number) =>
+			Math.max(0, flat(A!, where(tr, t)) - HANDS_OFF) /
+			Math.max(1e-3, (t - s.t0) / 1000);
+		// (Caught - or got a hand to and lost: then on from his hands with
+		// time left for it to bounce away.)
+		const held =
+			next?.kind === "hold" && next.pid === s.to.pid && next.t0 === s.t1;
+		const lost =
+			next?.kind === "bounce" && Math.abs(next.t0 - s.t1) < 1 && !next.free;
+		if (A && (held || lost) && pace(s.t1) > most) {
+			const by = lost
+				? next.t1 - BOUNCE_LEAST
+				: (ball[i + 2]?.t0 ?? s.t1 + 1500) - SPARE;
+			let t1 = s.t1;
+			for (let t = s.t1 + STEP; t <= by; t += STEP) {
+				t1 = t;
+				if (pace(t) <= most) {
+					break;
+				}
+			}
+			if (t1 > s.t1) {
+				s.t1 = t1;
+				next!.t0 = t1;
+				changed++;
+			}
+		}
+		// Off his hands - a pass he cannot hold on to, knocked loose as it
+		// gets to him: on from his hands, not from where he was to be.
+		const after = ball[i + 1];
+		const P = loose(after) ? startOf(after!) : undefined;
+		if (after && P && Math.abs(after.t0 - s.t1) < 1) {
+			const Q = where(tr, s.t1);
+			const d = flat(P, Q);
+			if (d > HANDS_OFF) {
+				const k = (d - HANDS_OFF) / d;
+				const off = { x: (Q.x - P.x) * k, y: (Q.y - P.y) * k };
+				for (let j = i + 1; j < ball.length && loose(ball[j]); j++) {
+					moved(ball[j]!, off);
+				}
+				changed++;
+			}
+		}
+	}
+	// Loose, and picked up: it bounces and rolls on to where he takes it.
+	for (let i = 1; i < ball.length; i++) {
+		const h = ball[i]!;
+		if (h.t0 < from || h.kind !== "hold" || !loose(ball[i - 1])) {
+			continue;
+		}
+		const tr = man(h.pid);
+		if (!tr) {
+			continue;
+		}
+		// (Where it lies as he takes it: the last bounce's end, and the rest
+		// after it.)
+		let j = i - 1;
+		while (j > 0 && ball[j]!.kind === "rest") {
+			j--;
+		}
+		const b = ball[j]!;
+		if (b.kind !== "bounce" || b.free) {
+			continue;
+		}
+		const Q = where(tr, h.t0);
+		const d = flat(b.to, Q);
+		if (d <= PICK_REACH) {
+			continue;
+		}
+		const k = (d - HANDS_OFF) / d;
+		const off = { x: (Q.x - b.to.x) * k, y: (Q.y - b.to.y) * k };
+		b.to = { x: b.to.x + off.x, y: b.to.y + off.y };
+		for (let r = j + 1; r < i; r++) {
+			moved(ball[r]!, off);
+		}
+		changed++;
+	}
+	return changed;
+};

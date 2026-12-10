@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1340,
+		date: "2026-12-10",
+		text: "In 3D games, the ball no longer jumps into a player's hands from several feet away. A pass, a rebound or a loose ball now travels all the way to where the player really is, no faster than a ball can go, and a loose ball rolls to the man who picks it up. Dunks are now thrown down in front of the rim with the hand that's out to the side, so the ball and the dunker's arm no longer go through the backboard, and a player catching an alley-oop takes off from where his dunk starts instead of from under the rim. Players running hard to contest a shot or chase a play now turn and run instead of sprinting backward.",
+	},
+	{
 		n: 1339,
 		date: "2026-12-10",
 		text: "In 3D games, players no longer walk through each other or end up inside each other. Wherever two players would meet in the same spot, the one who isn't set where he is steps aside: the man with the ball, a shooter, a player going up for a rebound or lying on the floor stays put, and anyone else goes around him. A hand that would go into another player's body now stops at it instead, drawn back toward his shoulder or around the other man. And the man guarding the ball no longer creeps in to stand right on top of a ball handler who has held it a while: he stays as far off him as NBA defenders did.",

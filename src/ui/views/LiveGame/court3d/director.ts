@@ -251,6 +251,7 @@ import {
 } from "../../../util/liveGameWording.basketball.ts";
 import { stagingBeat } from "./stagingTick.ts";
 import { keepBodiesSolid } from "./solid.ts";
+import { ballMeetsHands } from "./ballMeets.ts";
 import {
 	inSecondHalf,
 	trimBefore,
@@ -2137,6 +2138,26 @@ const pokeHand = (mirrored: boolean): V3 => {
 // the rim - and how far out from the middle of the rim he goes up.
 const DUNK_LEAP = RIM_Z + 1.45 - standingReach(bodyOf());
 const DUNK_FROM = 1.8;
+// WHERE HIS HAND IS AS HE SLAMS IT. Every dunk goes up in the one hand
+// (see poses.ts gripOf), the ball out at the end of that arm - a foot and a
+// half out to that side of him, not straight out in front - so he goes up
+// where that puts the ball over the front of the rim (this far in from its
+// front edge, feet), facing on the way he came at it: past the side of the
+// rim, his arm up over it, not square to the middle of it with the ball
+// out over the glass.
+const SLAM_IN = 0.45;
+// (Further round off straight in than this, he dunks with his outside
+// hand.)
+const SLAM_OWN_SIDE = (30 * Math.PI) / 180;
+const slamHands = new Map<AnimName, V3>();
+const slamHand = (anim: AnimName, left: boolean): V3 => {
+	let v = slamHands.get(anim);
+	if (!v) {
+		v = releaseAt(anim, DUNK_SLAM);
+		slamHands.set(anim, v);
+	}
+	return left ? { ...v, s: -v.s } : v;
+};
 // The steps of his gather into a dunk, at the quickest (feet a second).
 const DUNK_STEPS_FTPS = 24;
 // A dunk, start to finish (ms), and through it: off the floor, at the top,
@@ -5577,20 +5598,27 @@ class Director {
 		anim: AnimName,
 		t0: number,
 		t1: number,
-		o: Omit<Act, "t0" | "t1" | "anim"> & { face?: 1 | -1 } = {},
+		o: Omit<Act, "t0" | "t1" | "anim"> & {
+			face?: 1 | -1;
+			// (The hand it is done with, picked already - see shootsLeft.)
+			hand?: Hand;
+		} = {},
 	) {
 		const tr = this.track(pid);
 		if (!tr) {
 			return;
 		}
-		const { face, ...rest } = o;
+		const { face, hand, ...rest } = o;
 		// A pass is thrown from both hands: off his dribble, he picks it up
 		// first. (Pushed off it one-handed, it comes up into his hand.)
 		if (PASS_ACTS.has(anim)) {
 			this.gather(pid, t0);
 		}
 		const left =
-			rest.mirror === undefined && this.shootsLeft(pid, anim, t0, rest.look);
+			hand !== undefined
+				? hand === "L"
+				: rest.mirror === undefined &&
+					this.shootsLeft(pid, anim, t0, rest.look);
 		tr.acts.push({
 			t0,
 			t1,
@@ -16357,10 +16385,33 @@ class Director {
 					y: (back.y < 0 ? -1 : 1) * Math.sin(DUNK_SIDE),
 				};
 			}
+			// (Facing in along `back`, the ball out at the end of his arm at
+			// the slam - see slamHand - over the rim. His left, the way his
+			// body faces: see evaluate's bodyPoint.) Coming in at it from off
+			// to the side, he dunks it with his outside hand - the one on the
+			// baseline's side of him, as a layup goes up - his body out in
+			// front of the rim, not in under the glass behind his inside arm;
+			// from in front of it, with his own.
+			const outsideRight = back.y * dir > 0;
+			const left =
+				-dir * back.x < Math.cos(SLAM_OWN_SIDE)
+					? !outsideRight
+					: this.shootsLeft(shooter, anim, gather, look);
+			const hand = slamHand(anim, left);
+			const over = {
+				x: rim.x + back.x * (RIM_R - SLAM_IN),
+				y: rim.y + back.y * (RIM_R - SLAM_IN),
+			};
 			const under = clampPt({
-				x: rim.x + back.x * DUNK_FROM,
-				y: rim.y + back.y * DUNK_FROM,
+				x: over.x + back.x * hand.f + back.y * hand.s,
+				y: over.y + back.y * hand.f - back.x * hand.s,
 			});
+			// (What he looks at as he goes up: on along the way he faces, as
+			// far in as the rim - his body square to the way he came at it.)
+			const slamLook = {
+				x: under.x - back.x * (hand.f + RIM_R),
+				y: under.y - back.y * (hand.f + RIM_R),
+			};
 			// Dunked on: the man the words name meets him at the rim - there
 			// in time to be set, right in his way under it, facing him - goes up
 			// with him, and loses. Whoever had him on the way in, if somebody
@@ -16511,7 +16562,8 @@ class Director {
 			}
 			this.act(shooter, anim, gather, gather + dur, {
 				face: faceRim,
-				look,
+				hand: left ? "L" : "R",
+				look: slamLook,
 				zKeys: hang
 					? [
 							[0, 0],
@@ -36841,7 +36893,10 @@ const compileHere = (
 		// all that has left him getting there.)
 		setOnTheLane(tl, d.laneSets, from);
 		noFarContests(tl, from);
-		// (Nobody inside anybody, whatever has put each where he is.)
+		// (The ball into his hands where he is, whatever has put him there -
+		// and then nobody inside anybody, with the ball where it ends up:
+		// who has it, who it is coming to, stays put.)
+		ballMeetsHands(tl, from);
 		keepBodiesSolid(tl, from);
 		noCarry(tl, from);
 		if (!last) {
@@ -36919,6 +36974,7 @@ export const stagedTakingBack = (
 				keepInBounds(tl);
 				setOnTheLane(tl, d.laneSets);
 				noFarContests(tl);
+				ballMeetsHands(tl);
 				keepBodiesSolid(tl);
 				noCarry(tl);
 				return { tl, bad };

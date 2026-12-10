@@ -1772,6 +1772,55 @@ const ownMove = (
 	};
 };
 
+// HIS SHOT GOES UP FROM WHERE IT IS STAGED. The floor (or the learned
+// engine) brings the shooter in to within a stride of where the director
+// has his shot go up (see SPOT_OFF) - carried on a little past it, or
+// short of it; his shot itself (the jumper's drift, the layup's steps up
+// the glass, the dunk's take-off in front of the rim, the ball in his hands
+// through it) is the director's, built about that spot. So what is left of
+// the gap is taken off on his way in, over the last INTO_SPOT of it: on
+// the spot as it goes - not slammed from under the rim, through the glass,
+// or chased across onto it in the air after.
+const INTO_SPOT = 900;
+const intoHisSpot = (
+	win: ShotWindow,
+	inWin: TapeFrame[],
+	at: (f: TapeFrame) => number,
+): void => {
+	if (win.lose) {
+		return;
+	}
+	const R = win.release;
+	const last = inWin.findLast((f) => at(f) <= R + 1);
+	const next = inWin.find((f) => at(f) > R);
+	const k = last?.p.findIndex((q) => q[0] === win.shooter) ?? -1;
+	if (!last || k < 0) {
+		return;
+	}
+	// (Where the floor has him on the tick.)
+	const a = last.p[k]!;
+	const b = next?.p[k];
+	const u = b
+		? Math.min(1, (R - at(last)) / Math.max(1, at(next!) - at(last)))
+		: 0;
+	const gx = win.at.x - (a[1] + ((b?.[1] ?? a[1]) - a[1]) * u);
+	const gy = win.at.y - (a[2] + ((b?.[2] ?? a[2]) - a[2]) * u);
+	if (Math.hypot(gx, gy) < 0.05) {
+		return;
+	}
+	const from = Math.max(at(inWin[0]!), R - INTO_SPOT);
+	for (const f of inWin) {
+		const t = at(f);
+		if (t <= from) {
+			continue;
+		}
+		const w = t >= R ? 1 : ease((t - from) / Math.max(1, R - from));
+		f.p = f.p.map((q, j) =>
+			j === k ? [q[0], q[1] + gx * w, q[2] + gy * w, q[3], q[4], q[5]] : q,
+		);
+	}
+};
+
 export const spliceFloor = (
 	tl: CourtTimeline,
 	win: ShotWindow,
@@ -1793,6 +1842,7 @@ export const spliceFloor = (
 	if (inWin.length < 2 || at(inWin.at(-1)!) < R - STEP) {
 		return;
 	}
+	intoHisSpot(win, inWin, at);
 	const pids = inWin[0]!.p.map((q) => q[0]);
 	const times = inWin.map(at);
 	creepIn(tl, win, inWin, times);
