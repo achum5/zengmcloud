@@ -1489,6 +1489,8 @@ export const menAhead = (
 					}
 				}
 			} catch (error) {
+				// (Not to be waited on, then: see menAheadFailed.)
+				unmade.add(m);
 				reject(error);
 			}
 		};
@@ -1498,6 +1500,13 @@ export const menAhead = (
 	return going;
 };
 const aheads = new WeakMap<Mesh, Promise<boolean>>();
+// (Not to be made ahead: the first frame on the card makes him - see menOnto
+// - as it would have with no time ahead to do it in.)
+const unmade = new WeakSet<Mesh>();
+export const menAheadFailed = (): boolean => {
+	const m = meshData();
+	return !!m && unmade.has(m);
+};
 // Whether he is made ahead (see menAhead): his first frame on the card no
 // longer seconds of the page's thread.
 export const menMadeAhead = (): boolean => {

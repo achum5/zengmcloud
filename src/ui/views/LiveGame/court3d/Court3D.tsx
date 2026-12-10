@@ -182,7 +182,8 @@ import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { inGym, practiceGymOf, useGymVenue } from "./teamDay/gymGame.ts";
 import { glCounted } from "./gpu/glCount.ts";
 import { stillMaking } from "./gpu/gl.ts";
-import { menAhead, menMadeAhead } from "./gpu/men.ts";
+import { menAhead, menAheadFailed, menMadeAhead } from "./gpu/men.ts";
+import { onBetweenFailed } from "./betweenFrames.ts";
 import { betweenFrames, timeLeft } from "./betweenFrames.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { switchesOf } from "./switches.ts";
@@ -419,6 +420,14 @@ const OPEN_STILL = OPEN_HOLD - 100;
 // nothing to see but black.
 const MEN_SLICE_OPEN_MS = 7;
 const MEN_SLICE_MS = 40;
+// (Waited on no longer than this, ms, from when nothing else holds the
+// picture back: past it, the first frame makes what is left of them, as
+// it would have with no time ahead - a freeze, never a picture left black
+// for good while the game goes on under it.)
+const MEN_WAIT_MOST_MS = 6000;
+// A court up, with no frame drawn on it this long (ms): told the log, with
+// what holds it back - each time it has been this long again.
+const NO_FRAME_SAY_MS = 5000;
 // WHAT IS OVER THE PICTURE: the score bug along its foot (see boxOf, and
 // camera.ts's dodgeFor).
 const bugBoxOf = (wrap: HTMLElement | null, holder: HTMLElement | null) =>
@@ -2995,6 +3004,30 @@ const Court3D = ({
 				});
 			});
 		};
+		// (Waiting on the men made ahead since - see tick - and whether
+		// given up on.)
+		let menWaitFrom: number | undefined;
+		let menWaited = false;
+		let menAsked = false;
+		// The last frame drawn, and when the log was last told none was
+		// (see heldBack).
+		let frameAt = performance.now();
+		let heldSaidAt = -Infinity;
+		const heldBack = (now: number, why: string) => {
+			if (
+				!document.hidden &&
+				now - frameAt >= NO_FRAME_SAY_MS &&
+				now - heldSaidAt >= NO_FRAME_SAY_MS
+			) {
+				heldSaidAt = now;
+				logLine(
+					`no frame drawn for ${((now - frameAt) / 1000).toFixed(0)} s: ${why}`,
+				);
+			}
+		};
+		onBetweenFailed((what) => {
+			logLine(`work between frames failed: ${what}`);
+		});
 		// (Its picture up out of black, told the page: see onShown.)
 		let saidShown = false;
 		const meter = meterHere() ? makeMeter() : undefined;
@@ -3185,12 +3218,14 @@ const Court3D = ({
 			showWhole(p.whole);
 			// (Nothing till the players' body is here - see mesh.)
 			if (meshWait.current) {
+				heldBack(now, "the players' body still loading");
 				return;
 			}
 			// (Still being staged: the building in the meantime - see pregame.)
 			const staging = !p.timeline;
 			const tl = p.timeline ?? p.pregame?.tl;
 			if (!tl) {
+				heldBack(now, "nothing staged to show");
 				return;
 			}
 			const s = play.current;
@@ -3333,28 +3368,53 @@ const Court3D = ({
 			// there till the picture is up. And never before the men are made
 			// ahead, a little at a time meanwhile (see gpu/men.ts menAhead):
 			// all at once in the first frame, a second of a phone's thread.
-			if (
-				gpu &&
-				warming &&
-				(!p.authored || onCard(p.authored)) &&
-				(openMoving() || !menMadeAhead())
-			) {
-				void menAhead(menIdle);
-				return;
+			// (Not waited on past MEN_WAIT_MOST_MS once nothing else holds the
+			// picture, nor once they could not be made ahead at all.)
+			if (gpu && warming && (!p.authored || onCard(p.authored))) {
+				const moving = openMoving();
+				const menDue =
+					!moving && !menWaited && !menMadeAhead() && !menAheadFailed();
+				if (menDue) {
+					menWaitFrom ??= now;
+					if (now - menWaitFrom >= MEN_WAIT_MOST_MS) {
+						menWaited = true;
+						logLine(
+							`men made ahead: not waited on past ${MEN_WAIT_MOST_MS / 1000} s - made in the first frame`,
+						);
+					}
+				}
+				if (moving || (menDue && !menWaited)) {
+					const going = menAhead(menIdle);
+					if (!menAsked) {
+						menAsked = true;
+						going.catch((error: unknown) => {
+							logLine(`men made ahead failed: ${String(error)}`);
+						});
+					}
+					heldBack(
+						now,
+						moving ? "the lead-in's open still moving" : "men made ahead",
+					);
+					return;
+				}
 			}
 			if (!draw) {
+				heldBack(now, "out of sight");
 				return;
 			}
 
 			const canvas = canvasRef.current;
 			const ctx = canvas?.getContext("2d");
 			if (!canvas || !ctx) {
+				heldBack(now, "no canvas");
 				return;
 			}
 			const { w, h } = p.size;
 			if (w <= 0 || h <= 0) {
+				heldBack(now, `no room on the page (${w}x${h})`);
 				return;
 			}
+			frameAt = now;
 			// On the graphics card - the game itself, a scene of its own with
 			// nothing of its own to draw (the pregame show), and draft night;
 			// not a press conference (see onCard).

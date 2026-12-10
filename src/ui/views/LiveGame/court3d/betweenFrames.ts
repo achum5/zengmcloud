@@ -103,6 +103,13 @@ const turn = (now: number) => {
 		const from = performance.now();
 		try {
 			p.go();
+		} catch (error) {
+			// (One piece that fails is that piece's own: never the end of
+			// the turn - nor of every piece after it, waiting in the same
+			// line, for good. A man made ahead, a head, a slice of painting
+			// stuck behind it, the picture held black on it: see Court3D's
+			// warming.)
+			failed(error);
 		} finally {
 			const took = performance.now() - from;
 			if (!p.kind.fills) {
@@ -153,6 +160,22 @@ const soon = () => {
 			turn(now);
 		}, 0);
 	});
+};
+
+// (A piece that failed: told once a kind of failure, not every frame.)
+const told = new Set<string>();
+const failed = (error: unknown) => {
+	const what = String(error);
+	if (!told.has(what)) {
+		told.add(what);
+		console.error("3D work between frames failed", error);
+		onFailed?.(what);
+	}
+};
+// (And told the game's log - see Court3D.)
+let onFailed: ((what: string) => void) | undefined;
+export const onBetweenFailed = (tell: typeof onFailed) => {
+	onFailed = tell;
 };
 
 // A kind of work of its own (its pieces timed together): `ask(go)` runs

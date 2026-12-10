@@ -2,6 +2,7 @@ import { afterEach, assert, describe, test, vi } from "vitest";
 import {
 	betweenFrames,
 	frameDrawn,
+	onBetweenFailed,
 	nextFrameAt,
 	screenFrame,
 } from "./betweenFrames.ts";
@@ -117,5 +118,30 @@ describe("betweenFrames", () => {
 		const r = await run(1000 / 60, 14, 3);
 		assert.isAtLeast(r.pieces, 12);
 		assert.isAtMost(r.pieces, 16);
+	});
+	test("a piece that fails stops nothing waiting behind it", async () => {
+		vi.stubGlobal("requestAnimationFrame", undefined);
+		const said = vi.spyOn(console, "error").mockImplementation(() => {});
+		const told: string[] = [];
+		onBetweenFailed((what) => told.push(what));
+		const fails = betweenFrames();
+		const other = betweenFrames(1);
+		let ran = 0;
+		fails(() => {
+			throw new Error("his step would not work out");
+		});
+		other(() => {
+			ran += 1;
+		});
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		// (And the line goes on after it: asked for again, done.)
+		other(() => {
+			ran += 1;
+		});
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		assert.strictEqual(ran, 2);
+		assert.deepEqual(told, ["Error: his step would not work out"]);
+		assert.strictEqual(said.mock.calls.length, 1);
+		onBetweenFailed(undefined);
 	});
 });

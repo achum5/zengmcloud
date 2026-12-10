@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1342,
+		date: "2026-12-10",
+		text: "Fixed 3D games that could stay black, or stuck on the matchup balls, while the plays went on underneath. The court no longer waits forever on the players being made ready before its first picture.",
+	},
+	{
 		n: 1341,
 		date: "2026-12-10",
 		text: 'The "Catching up" sign at the top of a shared league got a new look: a progress bar under it, and a line that flashes what\'s being caught up on as it goes, like the night being added and how many games were played that night, a new phase starting, or the big news (trades, signings, injuries) as it comes in.',
