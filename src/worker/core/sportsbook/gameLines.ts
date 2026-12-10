@@ -377,6 +377,82 @@ export const buildGameLinePricer = async ({
 			}
 			return out;
 		},
+		// The injuries still to come, man by man: the team's two spread inputs
+		// `atDay` playoff days from tonight (everyone already hurt as healed as
+		// he'll be by then), healthy, and with each man in turn hurt with 1, 2,
+		// ... days left - playing through at his team's call for him, then out
+		// (the last entry, for every count past his call) - up to `maxLeft`. Men in the order of their worth to the team
+		// (rosterAtTipoff's), the first `count` of them.
+		hurtStrengths: (
+			tid: number,
+			atDay: number,
+			calendarDaysPerDay: number,
+			count: number,
+			maxLeft: number,
+		):
+			| {
+					healthy: { ovr: number; synergy: number | undefined };
+					men: {
+						pid: number;
+						age: number;
+						// The man's place in the team's pecking order, 0 first.
+						place: number;
+						byLeft: { ovr: number; synergy: number | undefined }[];
+					}[];
+			  }
+			| undefined => {
+			const t = teamByTid.get(tid);
+			if (!t) {
+				return undefined;
+			}
+			const injured = injuredAhead(t, atDay, () => atDay * calendarDaysPerDay);
+			const formatted = playersByTid.get(tid) ?? [];
+			const raw = playersRawByTid.get(tid) ?? [];
+			const healthy = strengthWith(t, injured);
+			// Who plays then, best first.
+			const available = formatted
+				.filter((p) => (p.injury?.gamesRemaining ?? 0) <= atDay)
+				.sort((a, b) => b.value - a.value)
+				.slice(0, count);
+			const men = [];
+			for (const [place, p] of available.entries()) {
+				const rawP = raw.find((r) => r.pid === p.pid);
+				if (!rawP) {
+					continue;
+				}
+				// Past his team's call he sits: one day more is as far as it goes.
+				const setting =
+					injured.limits?.get(p.pid) ??
+					injured.playThroughInjuries[roundSeries ? 1 : 0];
+				const byLeft = [];
+				for (let left = 1; left <= Math.min(maxLeft, setting + 1); left++) {
+					const injury = { type: "Hurt", gamesRemaining: atDay + left };
+					const formattedHurt = formatted.map((x) =>
+						x.pid === p.pid ? { ...x, injury } : x,
+					);
+					const rawHurt = raw.map((x) =>
+						x.pid === p.pid ? { ...x, injury } : x,
+					);
+					byLeft.push({
+						ovr: teamOvr(formattedHurt, {
+							accountForInjuredPlayers: injured,
+							playoffs: !!roundSeries,
+						}),
+						synergy: pregameLineupSynergyFromPlayers(rawHurt, {
+							...injured,
+							playoffs: !!roundSeries,
+						}),
+					});
+				}
+				men.push({
+					pid: p.pid,
+					age: season - rawP.born.year,
+					place,
+					byLeft,
+				});
+			}
+			return { healthy, men };
+		},
 		priceGame: (matchup: Matchup): GameLine | undefined => {
 			const home = teamByTid.get(matchup.homeTid);
 			const away = teamByTid.get(matchup.awayTid);

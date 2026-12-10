@@ -66,7 +66,12 @@ import {
 	type PlayInState,
 } from "../../../common/sportsbookFutures.ts";
 import { player, team } from "../index.ts";
-import { bracketRatingsByDay, getLinesModelRatings } from "./futuresRatings.ts";
+import {
+	bracketHurtRisks,
+	bracketRatingsByDay,
+	getLinesModelRatings,
+} from "./futuresRatings.ts";
+import { bookDoubtFor } from "../../../common/futuresDoubt.ts";
 import { FUTURES_TOP_PRICE, priceBoard } from "./futuresPricing.ts";
 import {
 	PLAYOFF_FORMULA_ERROR,
@@ -269,6 +274,11 @@ const FUTURES_ITERATIONS = 4000;
 // have to cover what is still uncertain about the regular season - seeding,
 // and how far off the book is about each team - not count titles.
 const FUTURES_SEASONS = 2000;
+
+// How many worlds an in-progress bracket is averaged over (each a draw of
+// the book's doubt about every team and of who gets hurt, stratified - see
+// futuresDoubt.ts - and each worked out exactly).
+const BRACKET_WORLDS = 1024;
 
 // How far off the book's own rating could be, in points, when it prices an
 // in-progress bracket. The heuristic ratings above are a coarse read of a
@@ -932,7 +942,9 @@ export const getLines = async () => {
 			iterations: FUTURES_SEASONS,
 			seed,
 			ratingUncertainty: futuresUncertainty,
-			...(__SPORT === "basketball" ? { playoffUncertainty } : {}),
+			...(__SPORT === "basketball"
+				? { playoffUncertainty, bookDoubt: bookDoubtFor(futuresSigma) }
+				: {}),
 			sigma: futuresSigma,
 			...(__SPORT === "basketball"
 				? {
@@ -1058,22 +1070,35 @@ export const getLines = async () => {
 				}
 				// Basketball plays each game with the teams as they stand that
 				// night, read off tonight's game lines' own pricer (see
-				// bracketRatingsByDay) - as far ahead as the bracket can run.
+				// bracketRatingsByDay) - as far ahead as the bracket can run -
+				// and with the injuries still to come (bracketHurtRisks).
+				const bracketDays =
+					(playIns.length > 0 ? 2 : 0) +
+					g
+						.get("numGamesPlayoffSeries")
+						.slice(rnd)
+						.reduce((sum, games) => sum + games, 0);
+				const calendarDaysPerDay = injuryClock
+					? 1 / PLAYOFF_CLASSIC_DAYS_PER_DAY
+					: 0;
 				const ratingsByDay =
 					__SPORT === "basketball"
 						? bracketRatingsByDay({
 								pricer,
 								tids: [...ratings.keys()],
-								numDays:
-									(playIns.length > 0 ? 2 : 0) +
-									g
-										.get("numGamesPlayoffSeries")
-										.slice(rnd)
-										.reduce((sum, games) => sum + games, 0),
-								calendarDaysPerDay: injuryClock
-									? 1 / PLAYOFF_CLASSIC_DAYS_PER_DAY
-									: 0,
+								numDays: bracketDays,
+								calendarDaysPerDay,
 								playoffEdges,
+								lengthFactor,
+							})
+						: undefined;
+				const hurtRisks =
+					__SPORT === "basketball"
+						? bracketHurtRisks({
+								pricer,
+								tids: [...ratings.keys()],
+								numDays: bracketDays,
+								calendarDaysPerDay,
 								lengthFactor,
 							})
 						: undefined;
@@ -1108,6 +1133,11 @@ export const getLines = async () => {
 								hcaPoints: playoffsNeutral ? 0 : playoffHca,
 								finalsNeutral,
 								seedOrder,
+								// A real book's doubt about every team, and the
+								// injuries still to come (futuresDoubt.ts).
+								bookDoubt: bookDoubtFor(futuresSigma),
+								...(hurtRisks ? { hurtRisks } : {}),
+								iterations: BRACKET_WORLDS,
 							}
 						: {}),
 				});

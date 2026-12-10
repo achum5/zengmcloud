@@ -7,6 +7,7 @@ import {
 	normalSample,
 	toHalfPointLine,
 } from "./sportsbookOdds.ts";
+import { type BookDoubt, drawWorlds, type HurtRisk } from "./futuresDoubt.ts";
 
 // Bookmaker-grade futures: the rest of the season simulated, and every
 // playoff bracket in it WORKED OUT, not played out. Every market (division,
@@ -131,6 +132,9 @@ export const seriesWin = (
 	otherWon: number,
 	pHome: number,
 	pAway: number,
+	// Or the better side's chance game by game: the kth game still to play
+	// (from 0), at home or away.
+	pGame?: (k: number, betterHome: boolean) => number,
 ): number => {
 	const need = Math.ceil(bestOf / 2);
 	if (betterWon >= need) {
@@ -155,8 +159,13 @@ export const seriesWin = (
 	layer.fill(0, 0, need);
 	layer[betterWon] = 1;
 	let win = 0;
-	for (let played = betterWon + otherWon; played < bestOf; played++) {
-		const p = pattern[played] ? pHome : pAway;
+	const first = betterWon + otherWon;
+	for (let played = first; played < bestOf; played++) {
+		const p = pGame
+			? pGame(played - first, pattern[played]!)
+			: pattern[played]
+				? pHome
+				: pAway;
 		next.fill(0, 0, need);
 		let live = false;
 		for (let b = 0; b < need; b++) {
@@ -189,6 +198,9 @@ export const seriesWin = (
 
 // Who can be in a bracket slot: tid -> chance.
 type Slot = Map<number, number>;
+// A chance too small to move any price on any board: the longest price
+// prices a 1-in-2,001 shot.
+const NEGLIGIBLE = 1e-12;
 // A day on the playoff calendar -> chance (only kept when strengths move from
 // day to day).
 type Days = Map<number, number>;
@@ -215,6 +227,7 @@ const slotSeries = ({
 	trackDays,
 	steady,
 	cache,
+	fixedStarts = false,
 }: {
 	a: Slot;
 	b: Slot;
@@ -233,14 +246,18 @@ const slotSeries = ({
 	// Whether a team is the same team every day (its series can be worked out
 	// once and kept in `cache`).
 	steady: (tid: number) => boolean;
-	cache: Map<string, { win: number; length: number[] }>;
+	cache: Map<number, { win: number; length: number[] }>;
+	// The next round starts on a set day (see exactBracket), so the days
+	// this series can end on aren't needed.
+	fixedStarts?: boolean;
 }): { winners: Slot; end: Days } => {
 	const winners: Slot = new Map();
 	const end: Days = new Map();
 	for (const [ta, pa] of a) {
 		for (const [tb, pb] of b) {
 			const w = pa * pb;
-			if (w === 0) {
+			// (A meeting less likely than this can't move any price.)
+			if (w < NEGLIGIBLE) {
 				continue;
 			}
 			const aHome = homeOf(ta, tb);
@@ -262,7 +279,19 @@ const slotSeries = ({
 			const ow = won?.get(other) ?? 0;
 			// The same two teams every night: worked out once, whatever the day.
 			const sameEveryDay = steady(better) && steady(other);
-			const key = `${better},${other},${bw},${ow},${bestOf}`;
+			// (tid, tid, wins, wins, length: one number, for speed.)
+			const key =
+				(((better * 65_536 + other) * 16 + bw) * 16 + ow) * 32 + bestOf;
+			if (fixedStarts && !sameEveryDay) {
+				for (const [day, pd] of start) {
+					const win = seriesWin(bestOf, bw, ow, 0, 0, (k, betterHome) =>
+						gameP(better, other, day + k, betterHome),
+					);
+					add(winners, better, w * pd * win);
+					add(winners, other, w * pd * (1 - win));
+				}
+				continue;
+			}
 			for (const [day, pd] of start) {
 				let s = sameEveryDay ? cache.get(key) : undefined;
 				if (!s) {
@@ -332,6 +361,11 @@ const nextRoundStart = (
 	return out;
 };
 
+// How many playoff days a round of best-of-n series typically takes before
+// the next one starts: the last of its series to finish, on average (a round
+// of best-of-sevens is over in about six days).
+export const roundDays = (bestOf: number) => Math.max(1, bestOf - 1);
+
 type Matchup = {
 	a: Slot;
 	b?: Slot;
@@ -354,6 +388,7 @@ const exactBracket = ({
 	trackDays,
 	steady = () => true,
 	horizon = Infinity,
+	fixedStarts = false,
 }: {
 	// (`aHome`: a holds home court whoever fills the two slots; `start`: the
 	// day the series' next game is played, when later than the round's.)
@@ -376,8 +411,16 @@ const exactBracket = ({
 	// The last day anyone's strength changes: every day after it is the same
 	// day as far as the bracket is concerned.
 	horizon?: number;
+	// Each round after the first starts the typical number of days after the
+	// one before (roundDays) rather than on each day it can, worked out from
+	// how its series end. Each game is still played on its own day, by the
+	// teams as they stand then; only when a later round starts is taken as
+	// typical. (Kept for brackets whose every team moves day to day - the
+	// injuries still to come - where the full spread of start days costs ten
+	// times as much for a few hundredths of a point.)
+	fixedStarts?: boolean;
 }): { rounds: Slot[][]; finalists: Slot[]; champion: Slot } => {
-	const cache = new Map<string, { win: number; length: number[] }>();
+	const cache = new Map<number, { win: number; length: number[] }>();
 	let field: Matchup[] = first;
 	let roundStart: Days = new Map([[firstStart, 1]]);
 	const rounds: Slot[][] = [];
@@ -415,6 +458,7 @@ const exactBracket = ({
 					trackDays,
 					steady,
 					cache,
+					fixedStarts,
 				});
 				if (winners[i] === undefined) {
 					winners[i] = new Map();
@@ -424,7 +468,9 @@ const exactBracket = ({
 				}
 				ends.push(s.end);
 			}
-			if (trackDays) {
+			if (trackDays && fixedStarts) {
+				add(next, d0 + roundDays(bestOf), pd0);
+			} else if (trackDays) {
 				for (const [d, p] of nextRoundStart(ends, d0, horizon)) {
 					add(next, d, p * pd0);
 				}
@@ -679,6 +725,7 @@ export const simulateFutures = ({
 	playoffRatings,
 	playIn = false,
 	byConf = true,
+	bookDoubt,
 }: {
 	teams: FuturesTeam[];
 	// Best-of lengths per playoff round, first round first (e.g. [7,7,7,7]).
@@ -726,6 +773,11 @@ export const simulateFutures = ({
 	// Playoffs seeded by conference (each sends its top teams to its own
 	// bracket); false is one league-wide field, the conferences ignored.
 	byConf?: boolean;
+	// The real book's doubt about each team's playoff strength, on top of
+	// playoffUncertainty, as simulatePlayoffBracket takes it once the bracket
+	// is set (futuresDoubt.ts): a t, drawn with the same z (a team better than
+	// the book thinks is better in both), its scale stretched by a chi-square.
+	bookDoubt?: BookDoubt;
 }): FuturesResult => {
 	const rounds = Math.max(1, numGamesPlayoffSeries.length);
 	const cids = [...new Set(teams.map((t) => t.cid))];
@@ -937,11 +989,20 @@ export const simulateFutures = ({
 			simWins.set(t.tid, wins + rand() * 0.5);
 			// The same world, in playoff games: the team is as much better or
 			// worse than the book thinks there as here, at the playoff
-			// measurement's own size of doubt.
+			// measurement's own size of doubt - and the real book's.
+			let bookSd = 0;
+			if (bookDoubt && bookDoubt.scale > 0) {
+				let chi2 = 0;
+				for (let k = 0; k < bookDoubt.dof; k++) {
+					chi2 += normalSample(rand) ** 2;
+				}
+				bookSd =
+					bookDoubt.scale * Math.sqrt(bookDoubt.dof / Math.max(1e-9, chi2));
+			}
 			playoffStrength.set(
 				t.tid,
 				(playoffRatings?.get(t.tid) ?? t.rating) +
-					z * (playoffUncertainty?.get(t.tid) ?? ratingUncertainty),
+					z * ((playoffUncertainty?.get(t.tid) ?? ratingUncertainty) + bookSd),
 			);
 		}
 
@@ -1188,6 +1249,8 @@ export const simulatePlayoffBracket = ({
 	finalsNeutral = false,
 	seedOrder,
 	playIns = [],
+	bookDoubt,
+	hurtRisks,
 }: {
 	// The in-progress round's matchups, in bracket order (winners of matchups
 	// 2i and 2i+1 meet next round - BBGM's fill order; with reseeding enabled the
@@ -1227,6 +1290,13 @@ export const simulatePlayoffBracket = ({
 	// The play-in, while it is being played: it fills the pending first-round
 	// slots, so its teams are priced.
 	playIns?: PlayInState[];
+	// The real book's doubt about every team, on top of ratingUncertainty
+	// (see futuresDoubt.ts).
+	bookDoubt?: BookDoubt;
+	// Each team's men's chances of being hurt in the games ahead, and what
+	// each costs it (see futuresDoubt.ts). The worlds the board is averaged
+	// over are then stratified (Latin hypercube) rather than antithetic.
+	hurtRisks?: ReadonlyMap<number, readonly HurtRisk[]>;
 }): BracketFuturesResult => {
 	// Every tid in the bracket: the result maps cover exactly the teams still
 	// in it (anyone else is simply not in the market).
@@ -1263,29 +1333,88 @@ export const simulatePlayoffBracket = ({
 				: 1;
 
 	// Days only matter where a team's strength moves from one to the next.
-	const horizon = Math.max(
+	const knownHorizon = Math.max(
 		0,
 		...allTids.map((tid) => (ratingsByDay?.get(tid)?.length ?? 1) - 1),
 	);
-	const trackDays = horizon > 0;
 	const sdOf = (tid: number) =>
 		typeof ratingUncertainty === "number"
 			? ratingUncertainty
 			: (ratingUncertainty.get(tid) ?? 0);
-	const worlds = drawMisses(allTids, sdOf, iterations, seed);
+	// Every day the bracket can still run, for the injuries still to come.
+	const maxDays =
+		playInDays +
+		Math.max(0, ...matchups.map((m) => m.nextDay ?? 0)) +
+		numGamesPlayoffSeries
+			.slice(startRound)
+			.reduce((sum, games) => sum + games, 0);
+	const inPlayIn = new Set<number>();
+	for (const playIn of playIns) {
+		for (const game of playIn) {
+			if (game) {
+				inPlayIn.add(game.home.tid);
+				inPlayIn.add(game.away.tid);
+			}
+		}
+	}
+	const nextDayOf = new Map<number, number>();
+	for (const m of matchups) {
+		for (const t of m.away ? [m.home, m.away] : [m.home]) {
+			nextDayOf.set(t.tid, playIns.length > 0 ? playInDays : (m.nextDay ?? 0));
+		}
+	}
+	const worlds =
+		bookDoubt || hurtRisks
+			? drawWorlds({
+					tids: allTids,
+					sd: sdOf,
+					doubt: bookDoubt,
+					hurtRisks,
+					firstDay: (tid) =>
+						inPlayIn.has(tid) ? 0 : (nextDayOf.get(tid) ?? 0),
+					days: maxDays,
+					n: Math.max(2, iterations),
+					seed,
+				})
+			: drawMisses(allTids, sdOf, iterations, seed).map((miss) => ({
+					miss,
+					hurt: new Map<number, number[]>(),
+				}));
 
 	const titleSum = new Map<number, number>();
 	const confSum = new Map<number, number>();
 	const seriesSum = new Map<number, number>();
 
-	for (const miss of worlds) {
-		const strengthOn = (tid: number, day: number) => {
+	for (const { miss, hurt } of worlds) {
+		const horizon = Math.max(
+			knownHorizon,
+			...[...hurt.values()].map((days) => days.length - 1),
+		);
+		const trackDays = horizon > 0;
+		// Each team's strength in this world, day by day (its last day holding
+		// after).
+		const table = new Map<number, Float64Array>();
+		for (const tid of allTids) {
 			const byDay = ratingsByDay?.get(tid);
-			const base =
-				byDay !== undefined && byDay.length > 0
-					? byDay[Math.min(Math.max(0, day), byDay.length - 1)]!
-					: (ratings.get(tid) ?? 0);
-			return base + (miss.get(tid) ?? 0);
+			const hurtDays = hurt.get(tid);
+			const days = Math.max(1, byDay?.length ?? 1, hurtDays?.length ?? 1);
+			const row = new Float64Array(days);
+			const m = miss.get(tid) ?? 0;
+			for (let d = 0; d < days; d++) {
+				row[d] =
+					(byDay !== undefined && byDay.length > 0
+						? byDay[Math.min(d, byDay.length - 1)]!
+						: (ratings.get(tid) ?? 0)) +
+					m +
+					(hurtDays && hurtDays.length > 0
+						? hurtDays[Math.min(d, hurtDays.length - 1)]!
+						: 0);
+			}
+			table.set(tid, row);
+		}
+		const strengthOn = (tid: number, day: number) => {
+			const row = table.get(tid);
+			return row ? row[Math.min(Math.max(0, day), row.length - 1)]! : 0;
 		};
 		const gameP = (
 			better: number,
@@ -1358,8 +1487,10 @@ export const simulatePlayoffBracket = ({
 			hcaOffAt: (_r, numSeries) => numSeries === 1 && finalsNeutral,
 			firstStart: 0,
 			trackDays,
-			steady: (tid) => (ratingsByDay?.get(tid)?.length ?? 0) <= 1,
+			steady: (tid) =>
+				(ratingsByDay?.get(tid)?.length ?? 0) <= 1 && !hurt.has(tid),
 			horizon,
+			fixedStarts: hurtRisks !== undefined,
 		});
 		for (const [tid, p] of result.champion) {
 			add(titleSum, tid, p);

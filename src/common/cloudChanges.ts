@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1348,
+		date: "2026-12-10",
+		text: "Sportsbook: good playoff teams stuck behind two powerhouses are now priced like a real book prices them, not as a hopeless +200000. The title and conference odds now count the chance that a contender's stars get hurt during the playoffs, and the doubt real books keep about every team (matched to real DraftKings and Las Vegas boards, where a 55-win 3-seed behind the 73-win Warriors and 67-win Spurs was +1600). A 56-win team behind two 68-win teams went from about +25000 to +3500 in testing.",
+	},
+	{
 		n: 1347,
 		date: "2026-12-10",
 		text: "The sportsbook's futures were rebuilt. Title, conference and division odds now work every playoff bracket out exactly instead of counting simulated seasons, and each team's playoff strength is measured by playing real playoff games on the game engine every sim day. Every board now carries a real book's margin (from about 4.5% on a two-team board up to about 25% on a full board before the season), teams with no real chance go up at +200000, and the college book's title, Final Four and conference boards work the same way. Spreads are now posted at the line each side covers half the time, so they read -110 instead of -125/+105.",

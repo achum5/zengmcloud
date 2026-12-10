@@ -17,6 +17,12 @@ import {
 } from "../../../common/getGameSpread.ts";
 import type { SpreadBiasEntry } from "../../util/getTeamSpreadBias.ts";
 import { player } from "../index.ts";
+import { g } from "../../util/index.ts";
+import { defaultGameAttributes } from "../../../common/defaultGameAttributes.ts";
+import { defaultInjuries } from "../../util/defaultInjuries.ts";
+import type { HurtRisk } from "../../../common/futuresDoubt.ts";
+import { injuryLengths } from "../smartCpu/playThroughOdds.ts";
+import { SLOT_MINUTES } from "../realisticFrontOffice/strength.ts";
 
 // EACH TEAM'S STRENGTH ON THE GAME LINES' OWN SCALE. Points of margin against
 // a league-average team on a neutral floor, read exactly the way a game's
@@ -266,6 +272,107 @@ export const bracketRatingsByDay = ({
 		for (let i = 0; i < days.length; i++) {
 			days[i]! -= centre;
 		}
+	}
+	return out;
+};
+
+// A healthy man's chance of being hurt, a minute he plays at the default
+// injury rate (measured in the game's own sim, src/test/impact/playHurtLab:
+// 0.00064; playing hurt it is half as much again - smartCpu/playThrough.ts).
+const HURT_PER_MINUTE = 0.00064;
+// The men whose injuries a bracket team's price carries: its rotation.
+const HURT_MEN = 10;
+// The most days left a hurt man is priced at one by one (a team's call to
+// play a man through is never longer).
+const HURT_MAX_LEFT = 12;
+
+// THE INJURIES STILL TO COME, for each bracket team (see futuresDoubt.ts):
+// every man in its rotation can be hurt in any game he plays, at the
+// engine's own rate (the league's injury rate, his age, his minutes by his
+// place in the pecking order - as the sim and the smart CPU's play-through
+// model read them), for as long as the engine's injury table keeps him out;
+// and what that costs the team, read by the game lines' own pricer on the
+// same scale as bracketRatingsByDay - out, or playing through at his team's
+// call with so many days left. Read on the team as it will be `numDays`
+// playoff days out, everyone already hurt as healed as he'll be by then.
+export const bracketHurtRisks = ({
+	pricer,
+	tids,
+	numDays,
+	calendarDaysPerDay,
+	lengthFactor,
+}: {
+	pricer: {
+		hurtStrengths: (
+			tid: number,
+			atDay: number,
+			calendarDaysPerDay: number,
+			count: number,
+			maxLeft: number,
+		) =>
+			| {
+					healthy: Strength;
+					men: { age: number; place: number; byLeft: Strength[] }[];
+			  }
+			| undefined;
+	};
+	tids: number[];
+	numDays: number;
+	calendarDaysPerDay: number;
+	lengthFactor: number;
+}): Map<number, HurtRisk[]> => {
+	const atDay = Math.max(0, numDays - 1);
+	const byTid = new Map(
+		tids.map((tid) => [
+			tid,
+			pricer.hurtStrengths(
+				tid,
+				atDay,
+				calendarDaysPerDay,
+				HURT_MEN,
+				HURT_MAX_LEFT,
+			),
+		]),
+	);
+	const withSynergy = [...byTid.values()].every(
+		(team) =>
+			team !== undefined &&
+			team.healthy.synergy !== undefined &&
+			team.men.every((man) => man.byLeft.every((s) => s.synergy !== undefined)),
+	);
+	const rate = (s: Strength) =>
+		lengthFactor *
+		(withSynergy
+			? BASKETBALL_PLAYOFF_SYNERGY_OVR_SLOPE * s.ovr +
+				BASKETBALL_PLAYOFF_SYNERGY_COEF * s.synergy!
+			: BASKETBALL_PLAYOFF_OVR_SLOPE * s.ovr);
+	const lengths = injuryLengths(g.get("injuries") ?? defaultInjuries);
+	const gameMinutes = g.get("numPeriods") * g.get("quarterLength");
+	const leagueRate = g.get("injuryRate") / defaultGameAttributes.injuryRate;
+	const out = new Map<number, HurtRisk[]>();
+	for (const [tid, team] of byTid) {
+		if (!team) {
+			continue;
+		}
+		const healthy = rate(team.healthy);
+		const risks: HurtRisk[] = [];
+		for (const man of team.men) {
+			const minutes = (SLOT_MINUTES[man.place] ?? 0) * gameMinutes;
+			const hazard =
+				HURT_PER_MINUTE *
+				leagueRate *
+				1.03 ** (Math.min(50, man.age) - 26) *
+				minutes;
+			if (hazard <= 0 || man.byLeft.length === 0) {
+				continue;
+			}
+			risks.push({
+				hazard,
+				lengths,
+				drop: [0, ...man.byLeft.map((s) => rate(s) - healthy)],
+			});
+		}
+		out.set(tid, risks);
 	}
 	return out;
 };
