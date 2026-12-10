@@ -4215,6 +4215,7 @@ const importPlayers = async ({
 	includeStats,
 	leagueFileVersion,
 	players,
+	watch,
 }: {
 	includeStats: boolean;
 	leagueFileVersion: number | undefined;
@@ -4227,9 +4228,16 @@ const importPlayers = async ({
 		seasonOffset: number;
 		tid: number;
 	}[];
+
+	// 0 means don't add to watch list
+	watch: number;
 }) => {
 	const currentSeason = g.get("season");
 	const currentPhase = g.get("phase");
+
+	if (watch < 0 || watch > g.get("numWatchColors")) {
+		throw new Error("Invalid watch list");
+	}
 
 	for (const {
 		p,
@@ -4303,6 +4311,9 @@ const importPlayers = async ({
 		const gear = cleanPlayerGear(p.gear);
 		if (gear) {
 			(p2 as any).gear = gear;
+		}
+		if (watch > 0) {
+			(p2 as any).watch = watch;
 		}
 
 		// Only add injury if the season wasn't changed by the user. These variables copied from ImportPlayers init
@@ -4413,7 +4424,9 @@ const importPlayers = async ({
 		await idb.cache.players.put(p3);
 	}
 
-	await toUI("realtimeUpdate", [["playerMovement"]]);
+	await toUI("realtimeUpdate", [
+		watch > 0 ? ["playerMovement", "watchList"] : ["playerMovement"],
+	]);
 };
 
 const importPlayersGetReal = async (param: unknown, conditions: Conditions) => {
