@@ -1,7 +1,7 @@
 import { FlowLog, type FinishKind } from "../../../common/gameFlow.ts";
 import g from "../../util/g.ts";
 import { simHelpers as helpers } from "../../util/simHelpers.ts";
-import { PHASE, STARTING_NUM_TIMEOUTS } from "../../../common/constants.ts";
+import { STARTING_NUM_TIMEOUTS } from "../../../common/constants.ts";
 import jumpBallWinnerStartsThisPeriodWithPossession from "./jumpBallWinnerStartsThisPeriodWithPossession.ts";
 import { synergyForLineup, type SynergySkills } from "./synergy.ts";
 import { ShiftLog } from "./shiftLog.ts";
@@ -321,6 +321,7 @@ class GameSim extends GameSimBase {
 		threePointTendencyShift,
 		shotClock,
 		college,
+		playoffs,
 	}: {
 		gid: number;
 		day?: number;
@@ -333,6 +334,8 @@ class GameSim extends GameSimBase {
 		threePointTendencyShift?: number;
 		shotClock?: number;
 		college?: CollegeSimTuning;
+		// Playoff rules whatever the phase (see GameSimBase).
+		playoffs?: boolean;
 	}) {
 		super({
 			gid,
@@ -340,6 +343,7 @@ class GameSim extends GameSimBase {
 			allStarGame,
 			baseInjuryRate,
 			neutralSite,
+			playoffs,
 		});
 		this.playByPlay = new PlayByPlayLogger(doPlayByPlay);
 		this.shotClock = shotClock ?? SHOT_CLOCK;
@@ -422,7 +426,7 @@ class GameSim extends GameSimBase {
 
 		this.fatigueFactor = 0.055 * (college?.fatigueScale ?? 1);
 
-		if (g.get("phase") === PHASE.PLAYOFFS) {
+		if (this.playoffs) {
 			this.fatigueFactor /= 1.85;
 			this.synergyFactor *= 2.5;
 		}

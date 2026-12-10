@@ -1,4 +1,5 @@
 import { idb } from "../../db/index.ts";
+import { postedSpread } from "../../../common/sportsbookOdds.ts";
 import { g } from "../../util/index.ts";
 import { schoolTid, sidOfTid } from "../../../common/college.ts";
 import type { SchoolEfficiency } from "../../../common/collegeTypes.ts";
@@ -9,6 +10,7 @@ import { getSchoolSeasons, putSchoolSeason, schoolSeasonsNow } from "./read.ts";
 import {
 	computeEfficiency,
 	predictGame,
+	PREDICTION_SD,
 	type EffGame,
 	type EffLeague,
 	type EffPrior,
@@ -387,11 +389,12 @@ export const predictCollegeGame = (
 
 // A prediction as the schedule, the scores bar and the live game's header
 // quote it: the home side's spread (positive = home favored) and the total,
-// each to the half point, and the favorite's chance to win.
+// each to the half point (the spread at the line each side covers half the
+// time, as the book posts it - postedSpread), and the favorite's chance to win.
 export const collegeLineOf = (p: ReturnType<typeof predictGame>) => {
 	const half = (x: number) => Math.round(2 * x) / 2;
 	return {
-		spread: half(p.pts[0] - p.pts[1]),
+		spread: postedSpread(p.pts[0] - p.pts[1], PREDICTION_SD),
 		total: half(p.pts[0] + p.pts[1]),
 		winProb: Math.round(100 * Math.max(p.winProb, 1 - p.winProb)),
 	};

@@ -67,13 +67,11 @@ import {
 } from "../../../common/sportsbookFutures.ts";
 import { player, team } from "../index.ts";
 import { bracketRatingsByDay, getLinesModelRatings } from "./futuresRatings.ts";
+import { FUTURES_TOP_PRICE, priceBoard } from "./futuresPricing.ts";
 import {
-	FUTURES_CAPS,
-	priceTeamFuture,
-	smoothMarket,
-	smoothTitleByConf,
-	TAIL_SLOPE,
-} from "./futuresPricing.ts";
+	PLAYOFF_FORMULA_ERROR,
+	playoffEngineEdges,
+} from "./playoffStrength.ts";
 import { offBoardWhileLive } from "./liveHold.ts";
 import { getLiveGate } from "../../util/liveGameGate.ts";
 
@@ -218,39 +216,6 @@ export const futuresRatingUncertainty = (seasonProgress: number) =>
 // per-team decomposition on two real leagues' rosters: 1.30 and 1.35.
 export const FUTURES_MODEL_ERROR = 1.3;
 
-// THE SAME NUMBER FOR A PLAYOFF GAME, AND IT IS NOT THE SAME NUMBER.
-//
-// The engine plays the postseason with synergy counting roughly double, so the
-// playoff margin model leans on the least certain thing the book knows about a
-// roster - how well it fits together - about twice as hard as the regular-season
-// one does. Measured by spreadCalibration.test.ts in PLAYOFFS mode on a real
-// league's rosters: residual sd 3.54 against a 1.69 sim-noise floor, so 3.11
-// per pairing and 2.20 per team, against 1.3 in the regular season.
-//
-// What the bracket needs is the EXTRA miss the playoff translation adds on top
-// of whatever the season already taught the book - the two errors share their
-// inputs, so it is the part that is not already in FUTURES_MODEL_ERROR:
-// sqrt(2.20^2 - 1.3^2).
-export const FUTURES_PLAYOFF_MODEL_ERROR = 2.2;
-
-export const FUTURES_PLAYOFF_DELTA_ERROR = Math.sqrt(
-	FUTURES_PLAYOFF_MODEL_ERROR ** 2 - FUTURES_MODEL_ERROR ** 2,
-);
-
-// How unsure the book is about a team's PLAYOFF strength: its regular-season
-// uncertainty, plus the independent miss above.
-//
-// THIS IS WHAT KEEPS A BRACKET HONEST. Priced at the regular-season number the
-// board reads its own ordering as gospel, and that shows up exactly where a
-// bracket is decided - between contenders whose ratings sit within a couple of
-// points of each other. Measured against the engine's own playoffs
-// (game/bracketCalibration.test.ts), pricing a four-team pack inside 2.5 points
-// at the regular-season uncertainty gave the nominal favourite 33% where the
-// engine gave it 22%, and 9% to a team the engine won 28% with. A -1200 title
-// favourite is the same defect at the other end of the field.
-export const futuresPlayoffUncertainty = (regularUncertainty: number) =>
-	Math.hypot(regularUncertainty, FUTURES_PLAYOFF_DELTA_ERROR);
-
 // How far off the book's own rating could be at this point in a season: the
 // model's persistent error, shrunk by the blend, plus the sample noise the
 // blended point differential carries. Both components in points of margin.
@@ -296,8 +261,14 @@ const FUTURES_EVIDENCE_GAMES = 25;
 // Cap how many upcoming games get a line at once, so the board stays readable.
 const MAX_GAME_LINES = 24;
 
-// How many worlds the futures/bracket Monte Carlo simulates per board.
+// The Monte Carlo size an award board's chances are shaded for (priceFuture).
 const FUTURES_ITERATIONS = 4000;
+
+// How many seasons the team futures play out before the playoffs. Each one
+// works its whole bracket out exactly (sportsbookFutures.ts), so these only
+// have to cover what is still uncertain about the regular season - seeding,
+// and how far off the book is about each team - not count titles.
+const FUTURES_SEASONS = 2000;
 
 // How far off the book's own rating could be, in points, when it prices an
 // in-progress bracket. The heuristic ratings above are a coarse read of a
@@ -325,9 +296,6 @@ export const notSettled = <T extends { americanOdds: number }>(
 export const openUnlessDecided = <T extends { americanOdds: number }>(
 	rows: T[],
 ): T[] => (rows.some((r) => r.americanOdds <= SETTLED_PRICE) ? [] : rows);
-
-// The longest price each team futures board offers (see futuresPricing.ts).
-export { FUTURES_CAPS };
 
 // Futures + award bets: the heavier futures hold plus a tail ramp, capped per
 // market (default +30000). Used for every non-game market (title/conference/
@@ -483,14 +451,13 @@ export const getFuturesTeamOvrs = async (
 // the formula cannot see is the per-team offset getTeamSpreadBias measures
 // (spread SPREAD_BIAS_SD across teams), and after gp games the book's
 // estimate of it is off by SPREAD_BIAS_SD * sqrt(K / (K + gp)) - K being that
-// correction's own prior weight. In a playoff game the translation adds its
-// own independent miss (FUTURES_PLAYOFF_MODEL_ERROR is the whole of it).
+// correction's own prior weight. A playoff game is its own measurement: the
+// engine plays one with synergy counting about double, so the book measures
+// each team there on the engine itself (playoffStrength.ts), and how sure it
+// is of that is the measurement's own standard error.
 const linesFuturesUncertainty = (meanGp: number) =>
 	SPREAD_BIAS_SD *
 	Math.sqrt(spreadBiasPriorGames() / (spreadBiasPriorGames() + meanGp));
-const LINES_FUTURES_PLAYOFF_EXTRA = Math.sqrt(
-	Math.max(0, FUTURES_PLAYOFF_MODEL_ERROR ** 2 - SPREAD_BIAS_SD ** 2),
-);
 
 // THE ALL-STAR BOARD. The roster is picked on All-Star night: the top of the
 // league by 2.5 * EWA + WS at that moment (allStar/create.ts), and a man hurt
@@ -860,6 +827,29 @@ export const getLines = async () => {
 			futuresOvrs.get(tid)?.playoffs ?? meanPlayoffOvr,
 			meanPlayoffOvr,
 		);
+	// What the engine has shown about each team in playoff games, measured on
+	// the engine itself through the season (playoffStrength.ts): the playoff
+	// formula's miss, team by team, and how sure the book is of it.
+	const playoffEngine =
+		__SPORT === "basketball"
+			? playoffEngineEdges(
+					await idb.cache.teamSeasons.indexGetAll("teamSeasonsBySeasonTid", [
+						[season],
+						[season, "Z"],
+					]),
+					lengthFactor,
+				)
+			: new Map<number, { edge: number; sd: number }>();
+	const playoffEdges = new Map(
+		[...playoffEngine].map(([tid, e]) => [tid, e.edge]),
+	);
+	const playoffUncertainty = new Map(
+		activeTeams.map((t) => [
+			t.tid,
+			playoffEngine.get(t.tid)?.sd ??
+				PLAYOFF_FORMULA_ERROR * Math.sqrt(lengthFactor),
+		]),
+	);
 	if (__SPORT === "basketball") {
 		// See linesFuturesUncertainty: basketball reads the game lines' model.
 		const lm = await getLinesModelRatings({
@@ -868,6 +858,7 @@ export const getLines = async () => {
 			daysLeft: futuresDaysLeft,
 			inPlayoffs,
 			spreadBiases,
+			playoffEdges,
 			lengthFactor,
 		});
 		ratingOf = (tid) => lm.get(tid)?.season ?? 0;
@@ -929,35 +920,38 @@ export const getLines = async () => {
 	// Only where the playoffs are played by conference does "wins the
 	// conference" name a series (otherwise both finalists can come from one).
 	const byConf = (await getPlayoffsByConf(season)) !== false;
-	const sim = simulateFutures({
-		teams: futuresTeams,
-		playIn: g.get("playIn"),
-		byConf,
-		numGamesPlayoffSeries: g.get("numGamesPlayoffSeries"),
-		iterations: FUTURES_ITERATIONS,
-		seed,
-		ratingUncertainty: futuresUncertainty,
-		playoffRatingExtraUncertainty:
-			__SPORT === "basketball" ? LINES_FUTURES_PLAYOFF_EXTRA : 0,
-		sigma: futuresSigma,
-		...(__SPORT === "basketball"
-			? {
-					// Each team's own slate - who it still plays, and where - not
-					// a league-average one: a team in a strong division has the
-					// harder road, and the win totals know it.
-					schedule: schedule.filter((m) => m.homeTid >= 0 && m.awayTid >= 0),
-					hcaPoints:
-						homeCourtAdvantagePoints(g.get("homeCourtAdvantage")) *
-						lengthFactor,
-					playoffRatings: new Map(
-						activeTeams.map((t) => [t.tid, playoffRatingOf(t.tid)]),
-					),
-					playoffHcaPoints: playoffHca,
-					playoffsNeutral,
-					finalsNeutral,
-				}
-			: {}),
-	});
+	// (Only played when a board needs it: in the playoffs the actual bracket
+	// prices the title, and the regular season markets are closed.)
+	let seasonSim: ReturnType<typeof simulateFutures> | undefined;
+	const sim = () =>
+		(seasonSim ??= simulateFutures({
+			teams: futuresTeams,
+			playIn: g.get("playIn"),
+			byConf,
+			numGamesPlayoffSeries: g.get("numGamesPlayoffSeries"),
+			iterations: FUTURES_SEASONS,
+			seed,
+			ratingUncertainty: futuresUncertainty,
+			...(__SPORT === "basketball" ? { playoffUncertainty } : {}),
+			sigma: futuresSigma,
+			...(__SPORT === "basketball"
+				? {
+						// Each team's own slate - who it still plays, and where - not
+						// a league-average one: a team in a strong division has the
+						// harder road, and the win totals know it.
+						schedule: schedule.filter((m) => m.homeTid >= 0 && m.awayTid >= 0),
+						hcaPoints:
+							homeCourtAdvantagePoints(g.get("homeCourtAdvantage")) *
+							lengthFactor,
+						playoffRatings: new Map(
+							activeTeams.map((t) => [t.tid, playoffRatingOf(t.tid)]),
+						),
+						playoffHcaPoints: playoffHca,
+						playoffsNeutral,
+						finalsNeutral,
+					}
+				: {}),
+		}));
 
 	// Regular-season markets (division winners, win totals) are DECIDED once the
 	// playoffs start - a real book closes them, so we don't offer them at all.
@@ -1079,7 +1073,7 @@ export const getLines = async () => {
 								calendarDaysPerDay: injuryClock
 									? 1 / PLAYOFF_CLASSIC_DAYS_PER_DAY
 									: 0,
-								spreadBiases,
+								playoffEdges,
 								lengthFactor,
 							})
 						: undefined;
@@ -1100,16 +1094,12 @@ export const getLines = async () => {
 					numGamesPlayoffSeries: g.get("numGamesPlayoffSeries"),
 					ratings,
 					ratingsByDay,
-					iterations: FUTURES_ITERATIONS,
 					seed: bracketSeed % 2147483647,
-					// The season's remaining doubt about each team and the
-					// playoff translation's own miss, together.
+					// How sure the book is of each team's playoff strength - the
+					// engine measurement's own standard error.
 					ratingUncertainty:
 						__SPORT === "basketball"
-							? Math.hypot(
-									linesFuturesUncertainty(meanGp),
-									LINES_FUTURES_PLAYOFF_EXTRA,
-								)
+							? playoffUncertainty
 							: LEGACY_BRACKET_UNCERTAINTY,
 					sigma: futuresSigma,
 					playIns,
@@ -1127,104 +1117,50 @@ export const getLines = async () => {
 		}
 	}
 
-	// Each board's chances before the hold (futuresPricing.ts). Through the
-	// regular season the bottom of every board is read off the teams above
-	// it, spaced by projected wins, instead of sitting at the cap together;
-	// in the playoffs the bracket's own numbers, shaded for their sampling
-	// error.
-	// (By the win total line the board shows, and the mean between teams on
-	// the same line.)
-	const projectedWins = (tid: number) => {
-		const wt = sim.winTotals.get(tid);
-		return wt ? wt.line + 0.001 * wt.meanWins : 0;
-	};
-	const titleRaw = bracketSim ? bracketSim.titleProb : sim.titleProb;
-	const confRaw = bracketSim ? bracketSim.confProb : sim.confProb;
-	const shadeAll = (m: Map<number, number>) =>
-		new Map(
-			[...m].map(([tid, p]) => [
-				tid,
-				Math.min(1, mcShade(p, FUTURES_ITERATIONS)),
-			]),
-		);
-	const marketOf = (teams: typeof activeTeams, probs: Map<number, number>) =>
-		teams
-			.filter((t) => probs.has(t.tid))
-			.map((t) => ({
-				tid: t.tid,
-				cid: t.cid,
-				p: probs.get(t.tid) ?? 0,
-				x: projectedWins(t.tid),
-			}));
-	let titleEst: Map<number, number>;
-	let confEst: Map<number, number>;
-	if (bracketSim) {
-		titleEst = shadeAll(titleRaw);
-		confEst = shadeAll(confRaw);
-	} else {
-		const smoothedConf = new Map<number, number>();
-		for (const conf of confs) {
-			const smoothed = smoothMarket(
-				marketOf(
-					activeTeams.filter((t) => t.cid === conf.cid),
-					confRaw,
-				),
-				FUTURES_ITERATIONS,
-				TAIL_SLOPE.conference,
-			);
-			for (const [tid, p] of smoothed) {
-				smoothedConf.set(tid, p);
-			}
-		}
-		titleEst = byConf
-			? smoothTitleByConf({
-					teams: marketOf(activeTeams, titleRaw),
-					confRaw,
-					confEst: smoothedConf,
-					iterations: FUTURES_ITERATIONS,
-				})
-			: smoothMarket(
-					marketOf(activeTeams, titleRaw),
-					FUTURES_ITERATIONS,
-					TAIL_SLOPE.title,
-				);
-		confEst = smoothedConf;
-	}
-	if (byConf) {
-		// Winning the title means winning the conference first: never the
-		// shorter price of the two.
-		for (const [tid, p] of titleEst) {
-			const c = confEst.get(tid);
-			if (c !== undefined && p > c) {
-				titleEst.set(tid, c);
-			}
-		}
-	}
-	const divEst = new Map<number, number>();
-	for (const div of divs) {
-		const smoothed = smoothMarket(
-			marketOf(
-				activeTeams.filter((t) => t.did === div.did),
-				sim.divProb,
+	// Each board's chances, worked out exactly (in the playoffs from the
+	// actual bracket), then held and priced as one board (futuresPricing.ts).
+	// Before the playoffs a board still has the season to run, and holds more.
+	const seasonLeft = regularSeasonOver ? 0 : 1 - seasonProgress;
+	const titleProb = bracketSim ? bracketSim.titleProb : sim().titleProb;
+	const confProb = bracketSim ? bracketSim.confProb : sim().confProb;
+	const boardOf = (teams: typeof activeTeams, probs: Map<number, number>) =>
+		priceBoard(
+			new Map(
+				teams
+					.filter((t) => probs.has(t.tid))
+					.map((t) => [t.tid, probs.get(t.tid) ?? 0]),
 			),
-			FUTURES_ITERATIONS,
-			TAIL_SLOPE.division,
+			seasonLeft,
 		);
-		for (const [tid, p] of smoothed) {
-			divEst.set(tid, p);
+	const titlePrices = boardOf(activeTeams, titleProb);
+	const confPrices = new Map<number, number>();
+	for (const conf of confs) {
+		for (const [tid, price] of boardOf(
+			activeTeams.filter((t) => t.cid === conf.cid),
+			confProb,
+		)) {
+			confPrices.set(tid, price);
+		}
+	}
+	const divPrices = new Map<number, number>();
+	for (const div of regularSeasonOver ? [] : divs) {
+		for (const [tid, price] of boardOf(
+			activeTeams.filter((t) => t.did === div.did),
+			sim().divProb,
+		)) {
+			divPrices.set(tid, price);
 		}
 	}
 
 	const teamRow = (
 		t: (typeof activeTeams)[number],
-		prob: number,
-		maxAmerican: number,
+		prices: Map<number, number>,
 	) => ({
 		tid: t.tid,
 		abbrev: t.abbrev,
 		region: t.region,
 		name: t.name,
-		americanOdds: priceTeamFuture(prob, maxAmerican),
+		americanOdds: prices.get(t.tid) ?? FUTURES_TOP_PRICE,
 	});
 
 	const championship =
@@ -1233,9 +1169,7 @@ export const getLines = async () => {
 			: openUnlessDecided(
 					activeTeams
 						.filter((t) => !bracketSim || bracketSim.titleProb.has(t.tid))
-						.map((t) =>
-							teamRow(t, titleEst.get(t.tid) ?? 0, FUTURES_CAPS.title),
-						)
+						.map((t) => teamRow(t, titlePrices))
 						.sort((a, b) => a.americanOdds - b.americanOdds),
 				);
 
@@ -1263,9 +1197,7 @@ export const getLines = async () => {
 										t.cid === conf.cid &&
 										(!bracketSim || bracketSim.confProb.has(t.tid)),
 								)
-								.map((t) =>
-									teamRow(t, confEst.get(t.tid) ?? 0, FUTURES_CAPS.conference),
-								)
+								.map((t) => teamRow(t, confPrices))
 								.sort((a, b) => a.americanOdds - b.americanOdds),
 						),
 					}))
@@ -1280,9 +1212,7 @@ export const getLines = async () => {
 					teams: openUnlessDecided(
 						activeTeams
 							.filter((t) => t.did === div.did)
-							.map((t) =>
-								teamRow(t, divEst.get(t.tid) ?? 0, FUTURES_CAPS.division),
-							)
+							.map((t) => teamRow(t, divPrices))
 							.sort((a, b) => a.americanOdds - b.americanOdds),
 					),
 				}))
@@ -1298,7 +1228,7 @@ export const getLines = async () => {
 					return (ft?.gamesRemaining ?? 0) > 0;
 				})
 				.map((t) => {
-					const wt = sim.winTotals.get(t.tid)!;
+					const wt = sim().winTotals.get(t.tid)!;
 					// A two-way market on a line set at the coin flip, held like one:
 					// the game lines' juice, -110 a side. It used to carry the
 					// futures hold and the Monte Carlo shade on top - -135 both ways,

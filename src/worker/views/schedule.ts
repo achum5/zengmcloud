@@ -27,12 +27,14 @@ import { bySport } from "../../common/sportFunctions.ts";
 import { getProcessedGames } from "../util/getProcessedGames.ts";
 import {
 	BASKETBALL_PLAYOFF_TOTAL_FACTOR,
+	gameLengthFactor,
 	getGameSpread,
-	roundHalf,
 } from "../../common/getGameSpread.ts";
 import {
+	BASKETBALL_MARGIN_KEY_SIGMA,
 	expectedTotalFromRates,
 	leagueAvgGameTotal,
+	postedSpread,
 	toHalfPointLine,
 } from "../../common/sportsbookOdds.ts";
 import { getTotalsPrior } from "../core/sportsbook/gameLines.ts";
@@ -440,7 +442,11 @@ export const getUpcoming = async ({
 			homeTid === undefined || awayTid === undefined
 				? margin
 				: margin + spreadBiasAdjustment(spreadBiases, homeTid, awayTid);
-		return roundHalf(corrected);
+		return postedSpread(
+			corrected,
+			BASKETBALL_MARGIN_KEY_SIGMA *
+				Math.sqrt(gameLengthFactor(numPeriods, quarterLength)),
+		);
 	};
 
 	// The over/under, as the sportsbook sets it (see gameLines.ts): from each

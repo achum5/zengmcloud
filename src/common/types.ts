@@ -5066,6 +5066,16 @@ export type TeamSeasonWithoutKey = {
 		winTotal?: number;
 	};
 
+	// The sportsbook's measure of this team in playoff games, played on the
+	// game engine itself (sportsbook/playoffStrength.ts): per opponent tid,
+	// the games played and the sum of how far each one's margin ran past the
+	// formula's number, from this team's side - and the rotation (best first)
+	// they were played with. Basketball only.
+	playoffEngine?: {
+		rotation: number[];
+		vs: Record<number, [number, number]>;
+	};
+
 	// On an NBA calendar, the teams it plays in Rivals Week as one of the
 	// league's rivalries (season/rivalries.ts), for that week's national
 	// games. Basketball only.

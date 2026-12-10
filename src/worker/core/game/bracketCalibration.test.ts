@@ -61,10 +61,8 @@ import {
 } from "../../../common/getGameSpread.ts";
 import { betterSeedHome } from "../../../common/sportsbookOdds.ts";
 import { simulatePlayoffBracket } from "../../../common/sportsbookFutures.ts";
-import {
-	futuresPlayoffUncertainty,
-	futuresRatingUncertainty,
-} from "../sportsbook/getLines.ts";
+import { futuresRatingUncertainty } from "../sportsbook/getLines.ts";
+import { PLAYOFF_FORMULA_ERROR } from "../sportsbook/playoffStrength.ts";
 
 const nodeEnv: Record<string, string | undefined> =
 	(globalThis as any).process?.env ?? {};
@@ -202,11 +200,12 @@ test.skipIf(!ROSTERS || __SPORT !== "basketball")(
 			iterations: 40_000,
 			hcaPoints: hca,
 			seedOrder,
-			// Exactly what the live board uses at the end of a season.
+			// What the live board uses before the engine has measured a
+			// team's playoff game (playoffStrength.ts).
 			ratingUncertainty:
 				nodeEnv.BRACKET_CAL_OLD_UNCERTAINTY === "1"
 					? futuresRatingUncertainty(1)
-					: futuresPlayoffUncertainty(futuresRatingUncertainty(1)),
+					: PLAYOFF_FORMULA_ERROR,
 		});
 
 		// WHAT THE ENGINE DOES. The same bracket, played out with real games.

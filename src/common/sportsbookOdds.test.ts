@@ -27,6 +27,7 @@ import {
 	coverProbs,
 	leagueAvgGameTotal,
 	marginDistribution,
+	postedSpread,
 	probIgnoringPush,
 	regressedScoring,
 	totalsPrior,
@@ -614,5 +615,28 @@ describe("game totals before the season says much", () => {
 		// 8 games used to be full trust; now it is a fifth of the way.
 		const r = regressedScoring(120, 8, 210)!;
 		assert.closeTo(r, 105 + 15 * (8 / 40), 1e-9);
+	});
+});
+
+describe("postedSpread", () => {
+	test("each side of the posted line covers about half the time", () => {
+		for (let margin = -18; margin <= 18; margin += 0.37) {
+			const line = postedSpread(margin);
+			assert.strictEqual(line * 2, Math.round(line * 2), `${margin}`);
+			const p = probIgnoringPush(coverProbs(margin, -line));
+			// No half point off it is nearer the coin flip.
+			for (const other of [line - 0.5, line + 0.5]) {
+				const q = probIgnoringPush(coverProbs(margin, -other));
+				assert.isAtMost(Math.abs(p - 0.5), Math.abs(q - 0.5) + 1e-9);
+			}
+			assert.isBelow(Math.abs(p - 0.5), 0.03, `${margin} -> ${line}`);
+		}
+	});
+
+	test("the rounded margin is not the coin flip: a 6-point favourite", () => {
+		// Posted at the rounded margin, the favourite covers well over half.
+		const atMean = probIgnoringPush(coverProbs(6, -6));
+		const posted = probIgnoringPush(coverProbs(6, -postedSpread(6)));
+		assert.isBelow(Math.abs(posted - 0.5), Math.abs(atMean - 0.5));
 	});
 });

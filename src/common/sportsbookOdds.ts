@@ -183,6 +183,47 @@ export const probIgnoringPush = ({
 	lose: number;
 }): number => (win + lose > 0 ? win / (win + lose) : 0.5);
 
+// THE POSTED SPREAD: the half-point line each side covers about half the
+// time, which is what a book hangs -110 on both sides of. Basketball's real
+// margins are not a bell curve (marginDistribution: the engine's finals sit
+// a little nearer zero than the expected margin, and bunch at the key
+// numbers), so the rounded expected margin is not that line - posted there,
+// a 6-point favourite covered 55% and had to be juiced -125/+105. The line
+// is the home side's margin, as getGameSpread gives it (home favoured by it).
+// Every place a spread is shown or stored reads it from here.
+export const postedSpread = (margin: number, sigma?: number): number => {
+	const rounded = Math.round(margin * 2) / 2;
+	if (__SPORT !== "basketball") {
+		return rounded + 0;
+	}
+	// Home's final margins, once; then each candidate line's split of them.
+	const dist = marginDistribution(margin, sigma);
+	const coinFlipOff = (line: number) => {
+		let win = 0;
+		let lose = 0;
+		for (let k = dist.from; k <= dist.to; k++) {
+			if (k > line) {
+				win += dist.probOf(k);
+			} else if (k < line) {
+				lose += dist.probOf(k);
+			}
+		}
+		return Math.abs(probIgnoringPush({ win, lose }) - 0.5);
+	};
+	let best = rounded;
+	let bestOff = coinFlipOff(rounded);
+	for (let step = 1; step <= 6; step++) {
+		for (const line of [rounded - step / 2, rounded + step / 2]) {
+			const off = coinFlipOff(line);
+			if (off < bestOff - 1e-9) {
+				best = line;
+				bestOff = off;
+			}
+		}
+	}
+	return best + 0;
+};
+
 // Which game of a playoff series the better seed hosts, 0-indexed - the exact
 // scheduling rule the engine uses (worker/core/season/newSchedulePlayoffsDay.ts
 // imports THIS function, so the book and the schedule can never disagree).

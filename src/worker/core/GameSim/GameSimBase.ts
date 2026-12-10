@@ -8,19 +8,17 @@ class GameSimBase {
 	allStarGame: boolean;
 	baseInjuryRate: number;
 	neutralSite: boolean;
+	// Played under the playoffs' rules: the playoffs phase, unless the caller
+	// says otherwise (the sportsbook measures playoff strength by playing
+	// playoff games during the regular season).
+	playoffs: boolean;
 
 	overtimes = 0;
 
 	shootout = false;
-	shootoutRounds =
-		g.get("phase") === PHASE.PLAYOFFS
-			? g.get("shootoutRoundsPlayoffs", "current")
-			: g.get("shootoutRounds", "current");
+	shootoutRounds: number;
 
-	maxOvertimes =
-		(g.get("phase") === PHASE.PLAYOFFS
-			? g.get("maxOvertimesPlayoffs", "current")
-			: g.get("maxOvertimes", "current")) ?? Infinity;
+	maxOvertimes: number;
 
 	constructor({
 		gid,
@@ -28,18 +26,28 @@ class GameSimBase {
 		allStarGame,
 		baseInjuryRate,
 		neutralSite,
+		playoffs = g.get("phase") === PHASE.PLAYOFFS,
 	}: {
 		gid: number;
 		day: number | undefined;
 		allStarGame: boolean;
 		baseInjuryRate: number;
 		neutralSite: boolean;
+		playoffs?: boolean;
 	}) {
 		this.id = gid;
 		this.day = day;
 		this.allStarGame = allStarGame;
 		this.baseInjuryRate = baseInjuryRate;
 		this.neutralSite = neutralSite;
+		this.playoffs = playoffs;
+		this.shootoutRounds = playoffs
+			? g.get("shootoutRoundsPlayoffs", "current")
+			: g.get("shootoutRounds", "current");
+		this.maxOvertimes =
+			(playoffs
+				? g.get("maxOvertimesPlayoffs", "current")
+				: g.get("maxOvertimes", "current")) ?? Infinity;
 	}
 
 	// A player's age and whether they are playing through an injury don't change during a game, so this computes injury rates once, rather than every time injuries are checked
@@ -180,8 +188,7 @@ class GameSimBase {
 			throw new Error("Should never happen");
 		}
 
-		const playoffs = g.get("phase") === PHASE.PLAYOFFS;
-		if (playoffs) {
+		if (this.playoffs) {
 			return g.get("overtimeLengthPlayoffs") ?? g.get("overtimeLength");
 		}
 		return g.get("overtimeLength");

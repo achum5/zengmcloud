@@ -35,7 +35,8 @@ const SAMPLES = 24;
 export type FuturesRating = {
 	// Regular-season games.
 	season: number;
-	// Playoff games: the playoff margin model (synergy counts double).
+	// Playoff games: the playoff formula plus what the engine's own playoff
+	// games have shown about the team (playoffStrength.ts).
 	playoffs: number;
 };
 
@@ -47,6 +48,7 @@ export const getLinesModelRatings = async ({
 	daysLeft,
 	inPlayoffs,
 	spreadBiases,
+	playoffEdges,
 	lengthFactor,
 }: {
 	teams: {
@@ -58,6 +60,9 @@ export const getLinesModelRatings = async ({
 	daysLeft: number;
 	inPlayoffs: boolean;
 	spreadBiases: Map<number, SpreadBiasEntry>;
+	// What the engine has shown about each team in playoff games, beyond the
+	// playoff formula (playoffEngineEdges).
+	playoffEdges: Map<number, number>;
 	lengthFactor: number;
 }): Promise<Map<number, FuturesRating>> => {
 	const ratings = [
@@ -167,16 +172,20 @@ export const getLinesModelRatings = async ({
 
 	const reg = relative(regular, false);
 	const po = relative(playoff, true);
-	// The form correction is measured on the regular season's margins.
-	const biasMean =
-		teams.reduce((s, t) => s + (spreadBiases.get(t.tid)?.bias ?? 0), 0) /
-		Math.max(1, teams.length);
+	// The form correction is measured on the regular season's margins, and it
+	// is for them: in a playoff game the engine's own measure of the team
+	// (measured on playoff games, and on far more of them) takes its place.
+	const meanOf = (value: (tid: number) => number) =>
+		teams.reduce((s, t) => s + value(t.tid), 0) / Math.max(1, teams.length);
+	const biasMean = meanOf((tid) => spreadBiases.get(tid)?.bias ?? 0);
+	const edgeMean = meanOf((tid) => playoffEdges.get(tid) ?? 0);
 	const out = new Map<number, FuturesRating>();
 	for (const t of teams) {
-		const bias = (spreadBiases.get(t.tid)?.bias ?? 0) - biasMean;
 		out.set(t.tid, {
-			season: (reg.get(t.tid) ?? 0) + bias,
-			playoffs: (po.get(t.tid) ?? 0) + bias,
+			season:
+				(reg.get(t.tid) ?? 0) + (spreadBiases.get(t.tid)?.bias ?? 0) - biasMean,
+			playoffs:
+				(po.get(t.tid) ?? 0) + (playoffEdges.get(t.tid) ?? 0) - edgeMean,
 		});
 	}
 	return out;
@@ -191,7 +200,9 @@ export const getLinesModelRatings = async ({
 // healed forward, the smart CPU's and the user's play-through calls) and the
 // same form correction - so two teams' numbers apart, plus home court, are the
 // margin tonight's line quotes (before its half-point rounding), and a series
-// priced off them can never disagree with its own next game.
+// priced off them can never disagree with its own next game - plus, as in
+// getLinesModelRatings, what the engine's own playoff games have shown about
+// each team (in place of the regular season's form correction).
 //
 // (They once read one number per team averaged over about six days a round
 // still to play, the smart CPU's play-through calls ignored: a team that had
@@ -203,7 +214,7 @@ export const bracketRatingsByDay = ({
 	tids,
 	numDays,
 	calendarDaysPerDay,
-	spreadBiases,
+	playoffEdges,
 	lengthFactor,
 }: {
 	pricer: {
@@ -216,7 +227,7 @@ export const bracketRatingsByDay = ({
 	tids: number[];
 	numDays: number;
 	calendarDaysPerDay: number;
-	spreadBiases: Map<number, SpreadBiasEntry>;
+	playoffEdges: Map<number, number>;
 	lengthFactor: number;
 }): Map<number, number[]> => {
 	const byTid = new Map(
@@ -239,10 +250,10 @@ export const bracketRatingsByDay = ({
 	const out = new Map<number, number[]>();
 	for (const [tid, days] of byTid) {
 		if (days.length > 0) {
-			const bias = spreadBiases.get(tid)?.bias ?? 0;
+			const edge = playoffEdges.get(tid) ?? 0;
 			out.set(
 				tid,
-				days.map((s) => rate(s) + bias),
+				days.map((s) => rate(s) + edge),
 			);
 		}
 	}

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1347,
+		date: "2026-12-10",
+		text: "The sportsbook's futures were rebuilt. Title, conference and division odds now work every playoff bracket out exactly instead of counting simulated seasons, and each team's playoff strength is measured by playing real playoff games on the game engine every sim day. Every board now carries a real book's margin (from about 4.5% on a two-team board up to about 25% on a full board before the season), teams with no real chance go up at +200000, and the college book's title, Final Four and conference boards work the same way. Spreads are now posted at the line each side covers half the time, so they read -110 instead of -125/+105.",
+	},
+	{
 		n: 1346,
 		date: "2026-12-10",
 		text: "In 3D games, the defender on the ball handler no longer creeps in and parks right on top of him while he looks for a pass. Each defender keeps his own spacing the way real NBA defenders do, giving ground at a natural pace when he gets too close, so passes are no longer thrown from under a defender's chin.",

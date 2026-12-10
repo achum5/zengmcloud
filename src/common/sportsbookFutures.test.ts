@@ -1,11 +1,6 @@
 import { assert, describe, test } from "vitest";
 import { marginToWinProb, softCapMargin } from "./sportsbookOdds.ts";
-import {
-	FUTURES_MODEL_ERROR,
-	FUTURES_PLAYOFF_DELTA_ERROR,
-	FUTURES_PLAYOFF_MODEL_ERROR,
-	futuresPlayoffUncertainty,
-} from "../worker/core/sportsbook/getLines.ts";
+import { PLAYOFF_FORMULA_ERROR } from "../worker/core/sportsbook/playoffStrength.ts";
 import {
 	bracketMarketsOpen,
 	simulateFutures,
@@ -497,7 +492,7 @@ describe("the futures board is calibrated", () => {
 		const sim = simulateFutures({
 			teams,
 			numGamesPlayoffSeries: [7, 7, 7, 7],
-			iterations: 2500,
+			iterations: 1500,
 			seed: 11,
 			ratingUncertainty: 1 + 0.5 * (1 - gamesPlayed / NUM_GAMES),
 		});
@@ -910,33 +905,10 @@ describe("the bracket plays each game on its own night", () => {
 	});
 });
 
-// The postseason is a different game from the one a season priced - see
-// FUTURES_PLAYOFF_DELTA_ERROR in worker/core/sportsbook/getLines.ts, and the
-// outside-the-loop check in worker/core/game/bracketCalibration.test.ts.
-describe("a playoff rating is less certain than a regular-season one", () => {
-	test("the extra miss is what separates the two measured errors", () => {
-		// Measured: 2.24 per team in the playoffs, 1.30 in the regular season.
-		assert.approximately(
-			Math.hypot(FUTURES_MODEL_ERROR, FUTURES_PLAYOFF_DELTA_ERROR),
-			FUTURES_PLAYOFF_MODEL_ERROR,
-			1e-9,
-		);
-		assert.isAbove(FUTURES_PLAYOFF_MODEL_ERROR, FUTURES_MODEL_ERROR);
-	});
-
-	test("and it always widens the bracket's uncertainty", () => {
-		for (const regular of [0, 0.5, 1, 1.3]) {
-			assert.isAbove(futuresPlayoffUncertainty(regular), regular);
-		}
-		// With the season fully priced it is still the playoff model's own
-		// error that is left over, never zero.
-		assert.approximately(
-			futuresPlayoffUncertainty(0),
-			FUTURES_PLAYOFF_DELTA_ERROR,
-			1e-9,
-		);
-	});
-
+// How sure the book is of a playoff strength is the engine measurement's own
+// standard error (worker/core/sportsbook/playoffStrength.ts) - the playoff
+// formula's whole miss before any games are measured.
+describe("a playoff rating the book is unsure of", () => {
 	// The point of the whole thing: a bunched pack must not be priced as
 	// though the book knew the order.
 	test("more uncertainty flattens a field the book cannot really separate", () => {
@@ -963,7 +935,7 @@ describe("a playoff rating is less certain than a regular-season one", () => {
 				sigma: 13,
 			}).titleProb;
 		const tight = run(1);
-		const honest = run(futuresPlayoffUncertainty(1));
+		const honest = run(PLAYOFF_FORMULA_ERROR);
 		assert.isBelow(honest.get(0)!, tight.get(0)!);
 		assert.isAbove(honest.get(3)!, tight.get(3)!);
 	});

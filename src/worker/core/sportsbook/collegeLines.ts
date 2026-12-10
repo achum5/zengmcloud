@@ -22,11 +22,11 @@ import {
 import { confTourneyName } from "../../../common/collegeTourneyNames.ts";
 import { collegeAwardBrandName } from "../../../common/collegeBrands.ts";
 import { schoolLogo } from "../../../common/collegeLogo.ts";
-import { roundHalf } from "../../../common/getGameSpread.ts";
 import {
 	capTopProb,
 	coverProbs,
 	overProb,
+	postedSpread,
 	probIgnoringPush,
 	strengthProbs,
 	toHalfPointLine,
@@ -66,12 +66,7 @@ import {
 	shownCollegeDay,
 } from "../collegeLevel/proDays.ts";
 import { getLiveGate } from "../../util/liveGameGate.ts";
-import {
-	FUTURES_CAPS,
-	priceTeamFuture,
-	smoothMarket,
-	TAIL_SLOPE,
-} from "./futuresPricing.ts";
+import { FUTURES_TOP_PRICE, priceBoard } from "./futuresPricing.ts";
 import {
 	buildTierBoard,
 	notSettled,
@@ -114,7 +109,11 @@ export const collegeUserTids = () =>
 	new Set((g.get("collegeUserSids") ?? []).map(schoolTid));
 
 const MAX_GAME_LINES = 120;
-const FUTURES_ITERATIONS = 2000;
+// Seasons the futures play out. Each one works its tournaments out exactly
+// (collegeFutures.ts), so the title, Final Four and conference tournament
+// boards need far fewer than counting did; a thousand keeps the board's
+// cost where two thousand counted seasons had it.
+const FUTURES_ITERATIONS = 1000;
 
 // The efficiency ratings' preseason margin is off by about this much (per
 // 100 possessions) from a school's real strength, and a game says this
@@ -158,7 +157,7 @@ export const priceCollegeGame = (
 	const margin = p.pts[0] - p.pts[1];
 	const expectedTotal = p.pts[0] + p.pts[1];
 	const pHome = probIgnoringPush(coverProbs(margin, 0, PREDICTION_SD));
-	const spreadLine = -roundHalf(margin) + 0;
+	const spreadLine = -postedSpread(margin, PREDICTION_SD) + 0;
 	const pHomeCovers = probIgnoringPush(
 		coverProbs(margin, spreadLine, PREDICTION_SD),
 	);
@@ -585,36 +584,40 @@ export const getCollegeLines = async (): Promise<SportsbookBoard> => {
 	});
 	const futuresMs = performance.now() - futuresAt;
 
-	// A school's projected strength, for the far end of each board
-	// (futuresPricing.ts smoothMarket): its margin a game.
+	// A school's projected strength (win totals' order): its margin a game.
 	const strengthOf = (tid: number) => (emOf(tid) * avgTempo) / 100;
-	const marketOf = (tids: number[], probs: Map<number, number>) =>
-		tids.map((tid) => ({
-			tid,
-			p: probs.get(tid) ?? 0,
-			x: strengthOf(tid),
-		}));
-	const teamRow = (tid: number, prob: number, cap: number): TeamRow => {
-		const info = infoOf(tid);
-		return {
-			tid,
-			abbrev: info.abbrev,
-			region: info.region,
-			name: info.name,
-			americanOdds: priceTeamFuture(prob, cap),
-		};
-	};
-	const board = (
-		tids: number[],
-		probs: Map<number, number>,
-		slope: number,
-		cap: number,
-	) => {
-		const est = smoothMarket(marketOf(tids, probs), FUTURES_ITERATIONS, slope);
-		return {
-			est,
-			rows: () => tids.map((tid) => teamRow(tid, est.get(tid) ?? 0, cap)),
-		};
+	// Each board's exact chances, held and priced as one board (the pros'
+	// futuresPricing.ts). Before the season is played it holds more.
+	const seasonLeft = Math.max(
+		0,
+		Math.min(
+			1,
+			[...regularLeft.values()].reduce((sum, left) => sum + left, 0) /
+				Math.max(
+					1,
+					active.reduce(
+						(sum, ss) =>
+							sum + (regularLeft.get(ss.tid) ?? 0) + ss.won + ss.lost,
+						0,
+					),
+				),
+		),
+	);
+	const board = (tids: number[], probs: Map<number, number>) => {
+		const prices = priceBoard(
+			new Map(tids.map((tid) => [tid, probs.get(tid) ?? 0])),
+			seasonLeft,
+		);
+		return tids.map((tid): TeamRow => {
+			const info = infoOf(tid);
+			return {
+				tid,
+				abbrev: info.abbrev,
+				region: info.region,
+				name: info.name,
+				americanOdds: prices.get(tid) ?? FUTURES_TOP_PRICE,
+			};
+		});
 	};
 
 	// Only who's still alive, once a field is picked.
@@ -624,32 +627,17 @@ export const getCollegeLines = async (): Promise<SportsbookBoard> => {
 			.filter((tid) => !inBracket || (probs.get(tid) ?? 0) > 0);
 
 	const nationalOver = national.kind === "done";
-	const ffBoard = board(
-		alive(sim.finalFour, national.kind === "made"),
-		sim.finalFour,
-		TAIL_SLOPE.conference,
-		FUTURES_CAPS.conference,
-	);
-	const titleBoard = board(
-		alive(sim.title, national.kind === "made"),
-		sim.title,
-		TAIL_SLOPE.title,
-		FUTURES_CAPS.title,
-	);
-	// A title is never a shorter price than reaching the Final Four.
-	for (const [tid, p] of titleBoard.est) {
-		const ff = ffBoard.est.get(tid);
-		if (ff !== undefined && p > ff) {
-			titleBoard.est.set(tid, ff);
-		}
-	}
 	const sortRows = (rows: TeamRow[]) =>
 		openUnlessDecided(rows.sort((a, b) => a.americanOdds - b.americanOdds));
-	const championship = nationalOver ? [] : sortRows(titleBoard.rows());
+	const championship = nationalOver
+		? []
+		: sortRows(board(alive(sim.title, national.kind === "made"), sim.title));
 	const finalFour =
 		nationalOver || (nationalRow && semifinalists(nationalRow))
 			? []
-			: sortRows(ffBoard.rows());
+			: sortRows(
+					board(alive(sim.finalFour, national.kind === "made"), sim.finalFour),
+				);
 
 	const conferences: SportsbookBoard["conferences"] = [];
 	const divisions: SportsbookBoard["divisions"] = [];
@@ -667,9 +655,7 @@ export const getCollegeLines = async (): Promise<SportsbookBoard> => {
 								plan.kind !== "made" || (sim.confTourney.get(tid) ?? 0) > 0,
 						),
 					sim.confTourney,
-					TAIL_SLOPE.conference,
-					FUTURES_CAPS.conference,
-				).rows(),
+				),
 			);
 			if (teams.length > 0) {
 				conferences.push({
@@ -684,9 +670,7 @@ export const getCollegeLines = async (): Promise<SportsbookBoard> => {
 				board(
 					members.map((ss) => ss.tid),
 					sim.confRegular,
-					TAIL_SLOPE.division,
-					FUTURES_CAPS.division,
-				).rows(),
+				),
 			);
 			if (teams.length > 0) {
 				divisions.push({

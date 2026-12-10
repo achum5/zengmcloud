@@ -1,4 +1,4 @@
-import { mulberry32 } from "../../../common/sportsbookOdds.ts";
+import { mulberry32, normalCdf } from "../../../common/sportsbookOdds.ts";
 
 // THE COLLEGE BOOK'S SEASON SIMULATION, as the pros' futures are one
 // simulation of what's left (common/sportsbookFutures.ts), with college
@@ -15,6 +15,16 @@ import { mulberry32 } from "../../../common/sportsbookOdds.ts";
 // the game's tempo, the prediction the schedule's lines come from. Each run
 // draws every school's true rating around its rating, as sure as its games
 // played make it, and then each game's result around that.
+//
+// THE BRACKETS ARE WORKED OUT, NOT COUNTED. In each run, every tournament
+// (each conference's and the national one) is solved exactly for the
+// ratings that run drew - every school's chance to win each game, round by
+// round, as the pros' brackets are (common/sportsbookFutures.ts) - and the
+// boards add up those chances. A school that would win the title one run in
+// ten thousand gets that one in ten thousand, not a zero or a whole count of
+// 1/2000, so the far end of every board is a price, not sampling noise. The
+// season still needs a champion to go on with (the automatic bid, the field
+// the committee picks), and that is drawn from the same exact chances.
 
 export type CollegeFuturesTeam = {
 	tid: number;
@@ -119,6 +129,9 @@ export type CollegeFuturesResult = {
 	iterations: number;
 	runs?: CollegeFuturesRuns;
 };
+
+// How small a chance of reaching a round the exact brackets still follow.
+const PRUNE_CHANCE = 1e-6;
 
 const pct = (won: number, lost: number) =>
 	won + lost > 0 ? won / (won + lost) : 0.5;
@@ -275,6 +288,161 @@ export const simulateCollegeFutures = (
 		}
 	};
 
+	// A bracket worked out exactly from where it is: each game's winner as
+	// chances (school -> chance), round by round. Returns the champion's
+	// chances and, once two games remain, the four places' (the Final Four).
+	// Played as runBracket plays it: byes, games already decided, the better
+	// seed's home floor in the campus rounds, a school the run doesn't know
+	// losing to one it does.
+	type Slot = [number, number][];
+	// (Worked on as parallel arrays: the school's index in this run, -1 for
+	// one it doesn't know; its tid; its seed; its chance.)
+	type Place = { at: number[]; tid: number[]; seed: number[]; p: number[] };
+	// Each school's tempo share of a game's possessions, over the game noise:
+	// a game's z is (em gap + edge) * scale[a] * scale[b].
+	const scale = Float64Array.from(
+		tempo,
+		(t) => t / Math.sqrt(input.avgTempo * 100 * input.gameSigma),
+	);
+	const solveBracket = (bracket: {
+		first: [number, number][];
+		decided?: Map<string, number>;
+		seeds?: Map<number, number>;
+		campusRounds?: number;
+	}) => {
+		const known = (tid: number): Place =>
+			tid < 0
+				? { at: [], tid: [], seed: [], p: [] }
+				: {
+						at: [index.get(tid) ?? -1],
+						tid: [tid],
+						seed: [bracket.seeds?.get(tid) ?? 99],
+						p: [1],
+					};
+		let games: [Place, Place][] = bracket.first.map(([a, b]) => [
+			known(a),
+			known(b),
+		]);
+		const asSlot = (places: Place[]): Slot =>
+			places.flatMap((place) =>
+				place.tid.map((tid, k) => [tid, place.p[k]!] as [number, number]),
+			);
+		let four: Slot | undefined;
+		let round = 0;
+		const homeEdge = 2 * input.homeEdge;
+		for (;;) {
+			if (games.length === 2) {
+				four = asSlot(games.flat());
+			}
+			const winners: Place[] = [];
+			for (const [i, [a, b]] of games.entries()) {
+				const decided = bracket.decided?.get(`${round}-${i}`);
+				if (decided !== undefined) {
+					winners.push(known(decided));
+					continue;
+				}
+				if (a.tid.length === 0 || b.tid.length === 0) {
+					winners.push(a.tid.length === 0 ? b : a);
+					continue;
+				}
+				const campus = round < (bracket.campusRounds ?? 0);
+				const out: Place = { at: [], tid: [], seed: [], p: [] };
+				// Each pairing once: a's school beats b's with `chance`, and b's
+				// beats a's with the rest.
+				const winA = new Array<number>(a.at.length).fill(0);
+				const winB = new Array<number>(b.at.length).fill(0);
+				for (let x = 0; x < a.at.length; x++) {
+					const ix = a.at[x]!;
+					const sx = a.seed[x]!;
+					const px = a.p[x]!;
+					for (let y = 0; y < b.at.length; y++) {
+						const iy = b.at[y]!;
+						let chance: number;
+						if (ix < 0 || iy < 0) {
+							// (A school the run doesn't know loses to one it does.)
+							chance = ix < 0 && iy >= 0 ? 0 : 1;
+						} else {
+							// (The better seed is home in a campus round, a tie
+							// going to the first school, as runBracket.)
+							const edge = campus
+								? sx <= b.seed[y]!
+									? homeEdge
+									: -homeEdge
+								: 0;
+							chance = normalCdf(
+								(trueEm[ix]! - trueEm[iy]! + edge) * scale[ix]! * scale[iy]!,
+							);
+						}
+						winA[x]! += b.p[y]! * chance;
+						winB[y]! += px * (1 - chance);
+					}
+				}
+				// (A school with no real chance left of reaching this point -
+				// under a millionth, far below the longest price a board posts -
+				// is left out of the rounds after it.)
+				const keep = (side: Place, win: number[]) => {
+					for (let k = 0; k < side.at.length; k++) {
+						const p = side.p[k]! * win[k]!;
+						if (p >= PRUNE_CHANCE) {
+							out.at.push(side.at[k]!);
+							out.tid.push(side.tid[k]!);
+							out.seed.push(side.seed[k]!);
+							out.p.push(p);
+						}
+					}
+				};
+				keep(a, winA);
+				keep(b, winB);
+				winners.push(out);
+			}
+			if (winners.length <= 1) {
+				return { champion: asSlot(winners), four };
+			}
+			games = [];
+			for (let i = 0; i + 1 < winners.length; i += 2) {
+				games.push([winners[i]!, winners[i + 1]!]);
+			}
+			if (winners.length % 2 === 1) {
+				games.push([winners.at(-1)!, known(-1)]);
+			}
+			round += 1;
+		}
+	};
+	// Adds a slot's chances to counts; and draws one school from it.
+	const addSlot = (counts: Float64Array, slot: Slot | undefined) => {
+		for (const [tid, p] of slot ?? []) {
+			const i = index.get(tid);
+			if (i !== undefined) {
+				counts[i]! += p;
+			}
+		}
+	};
+	const drawSlot = (slot: Slot) => {
+		let u = rand() * slot.reduce((sum, [, p]) => sum + p, 0);
+		for (const [tid, p] of slot) {
+			u -= p;
+			if (u <= 0) {
+				return tid;
+			}
+		}
+		return slot.at(-1)?.[0] ?? -1;
+	};
+
+	// A conference tournament's champion: worked out exactly for the boards,
+	// and one drawn from those chances for the season to go on with. (A
+	// tracked run - the smart CPU's, which reads only each run's season -
+	// just plays it out.)
+	const tourneyChampion = (bracket: Parameters<typeof runBracket>[0]) => {
+		if (runs) {
+			const champion = runBracket(bracket);
+			addSlot(confTourneyCount, [[champion, 1]]);
+			return champion;
+		}
+		const solved = solveBracket(bracket).champion;
+		addSlot(confTourneyCount, solved);
+		return drawSlot(solved);
+	};
+
 	for (let it = 0; it < iterations; it++) {
 		for (let i = 0; i < n; i++) {
 			trueEm[i] = em[i]! + unc[i]! * gauss();
@@ -347,8 +515,9 @@ export const simulateCollegeFutures = (
 			let champion: number;
 			if (plan.kind === "done") {
 				champion = plan.champion;
+				addSlot(confTourneyCount, [[champion, 1]]);
 			} else if (plan.kind === "made") {
-				champion = runBracket(plan.bracket);
+				champion = tourneyChampion(plan.bracket);
 			} else {
 				const order = [...members].sort(
 					(a, b) =>
@@ -373,14 +542,19 @@ export const simulateCollegeFutures = (
 						tidOfSeed(plan.order[i + 1]!),
 					]);
 				}
-				champion =
-					order.length === 1
-						? teams[order[0]!]!.tid
-						: runBracket({ first, seeds, campusRounds: plan.campusRounds });
+				if (order.length === 1) {
+					champion = teams[order[0]!]!.tid;
+					addSlot(confTourneyCount, [[champion, 1]]);
+				} else {
+					champion = tourneyChampion({
+						first,
+						seeds,
+						campusRounds: plan.campusRounds,
+					});
+				}
 			}
 			const ci = index.get(champion);
 			if (ci !== undefined) {
-				confTourneyCount[ci]! += 1;
 				autoBids.push(champion);
 				if (runs) {
 					runs.confChampion[at + ci] = 1;
@@ -390,7 +564,6 @@ export const simulateCollegeFutures = (
 
 		// The national tournament.
 		const national = input.national;
-		let champion: number;
 		const onWin = runs
 			? (tid: number) => mark(runs.nationalWins, tid)
 			: undefined;
@@ -411,12 +584,28 @@ export const simulateCollegeFutures = (
 				}
 			}
 		};
+		// The title and the Final Four worked out exactly; a tracked run also
+		// plays the tournament out once, for each school's games won.
+		const nationalBracket = (bracket: Parameters<typeof runBracket>[0]) => {
+			if (runs) {
+				const champion = runBracket(bracket, onFour, onWin);
+				mark(runs.title, champion);
+				addSlot(titleCount, [[champion, 1]]);
+				return;
+			}
+			const solved = solveBracket(bracket);
+			addSlot(titleCount, solved.champion);
+			addSlot(ffCount, solved.four);
+		};
 		if (national.kind === "done") {
-			champion = national.champion;
+			addSlot(titleCount, [[national.champion, 1]]);
 			onFour(national.finalFour);
+			if (runs) {
+				mark(runs.title, national.champion);
+			}
 		} else if (national.kind === "made") {
 			inField(national.bracket.first.flat());
-			champion = runBracket(national.bracket, onFour, onWin);
+			nationalBracket(national.bracket);
 		} else {
 			// How the committee sees each school: its rating as a margin a
 			// game, plus its record (postseason.ts selectionScores).
@@ -430,22 +619,11 @@ export const simulateCollegeFutures = (
 			}
 			const places = national.place(autoBids, scores);
 			inField(places.flat());
-			champion = runBracket(
-				{
-					first: places.map(
-						(place) => [place[0] ?? -1, place[1] ?? -1] as [number, number],
-					),
-				},
-				onFour,
-				onWin,
-			);
-		}
-		const ti = index.get(champion);
-		if (ti !== undefined) {
-			titleCount[ti]! += 1;
-			if (runs) {
-				runs.title[at + ti] = 1;
-			}
+			nationalBracket({
+				first: places.map(
+					(place) => [place[0] ?? -1, place[1] ?? -1] as [number, number],
+				),
+			});
 		}
 	}
 

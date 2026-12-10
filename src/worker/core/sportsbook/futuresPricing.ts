@@ -1,73 +1,96 @@
-import {
-	futuresTailVig,
-	SPORTSBOOK_FUTURES_VIG,
-} from "../../../common/sportsbook.ts";
-import { mcShade } from "../../../common/sportsbookOdds.ts";
-
-// HOW THE TEAM FUTURES BOARDS ARE PRICED (title, conference, division).
+// HOW THE TEAM FUTURES BOARDS ARE PRICED (title, conference, division, and
+// the college book's title, Final Four, conference tournament and regular
+// season boards).
 //
-// A book sets its futures off its own season simulation, then does three
-// things to the raw numbers before they go up: it holds more on the
-// longshots than on the favourites (futuresHeldProb), it keeps the far end of
-// the board in order (a 48-win team is never the same price as a 25-win
-// team), and it posts the prices off a ladder of round numbers (+5000, never
-// +5070).
+// The chances come in exact (common/sportsbookFutures.ts works every bracket
+// out instead of counting simulated titles), so every team on a board has its
+// own number however small, already in order, already adding up to one
+// winner. What is left is what a real book does to them, and it is one thing:
+// the hold.
 //
-// The simulation's own numbers are not touched above the tail: graded
-// against 102 seasons the game actually played (linesAudit.test.ts, every
-// board from preseason to the finals), its title, conference and division
-// chances came in where it put them, the finals between the two conference
-// champions included. A book that was surer or less sure would just be
-// wrong.
-//
-// The far end: the season simulation plays 4,000 seasons, which is plenty
-// for the top of a board and nothing at the bottom. A team that won the
-// title in none of them is not a 0% team, it is a team the simulation can't
-// tell apart from the others it never saw win, and those used to pile up
-// together at one cap price (+30000 for half the league, a 48-win team
-// included). So a team the simulation saw win at least ten times keeps its
-// own number (shaded up by its sampling error), and below that a team's
-// chance falls away from the last of those teams by a fixed factor per
-// projected win, from no higher than a team the simulation saw win ten
-// times - never below what its own handful of simulated wins says it is,
-// and nobody further down the projected standings priced shorter than
-// anybody above him. A tail priced off its neighbours is priced short of
-// what the simulation alone would say, as books price their long shots. The title tail
-// is the conference tail times the smallest chance a team above it in that
-// conference has of winning the final from there, so a team is always a
-// longer price to win the title than to win his conference.
+// ONE HOLD MODEL FOR EVERY BOARD. Each board is held to a total - its
+// overround, what its implied chances add up to - set from real books' boards
+// (futuresOverround), and the hold is spread over the board the standard way
+// books carry the favourite-longshot bias: each price is the true chance
+// raised to one power, the power solved so the board adds up to its total
+// (the "power method"). A favourite carries a couple of points, a longshot
+// several times its own chance. Then each price goes on the ladder of round
+// numbers books post (+5000, never +5070), rounded toward the book, out to a
+// top rung of +200000 - DraftKings' own longest title price.
 
-// Fewer wins than this in the simulation and a team's number is read off the
-// teams above it instead.
-export const RELIABLE_HITS = 10;
+// THE BOARD TOTALS. Measured off real boards (DraftKings unless noted):
+//   - a two-team board, the finals: a series price, the game lines' 4.5%;
+//   - four teams, the 2025 conference finals: OKC -185, NYK +490, MIN +600,
+//     IND +800 - 107%;
+//   - five-team divisions before the 2025-26 season: Atlantic 107%, Central,
+//     Southeast and Southwest (FanDuel) 106-107%;
+//   - twenty teams at the play-in: 111% (April 2026), 113% (April 2025);
+//   - the 68-team NCAA tournament field, March 2026: 131%;
+//   - a thirty-team title board before the season: about 125%.
+// Fitted (least squares, all seven within 1.5 points): each team a book
+// prices adds about 0.38 points, a little more for the first few, and
+// before the season is played about 0.3 more each for the months still to
+// go. A team whose chance is shorter than the top rung itself (see
+// FUTURES_TOP_PRICE) is not priced at all - it goes up at the top rung, as
+// the field does on a real board - so it adds nothing to the total.
+const HOLD_TWO_WAY = 0.045;
+const HOLD_PER_LOG_TEAM = 0.0035;
+const HOLD_PER_TEAM = 0.0038;
+const HOLD_PER_TEAM_SEASON = 0.003;
 
-// How fast the chance falls per projected win in the tail, as a log (a
-// factor of e^-0.3, about 0.74, a win). Measured on audited boards, within
-// each market: about 0.45 in a division, where the wins decide it, and less
-// where the playoffs do.
-export const TAIL_SLOPE = {
-	title: 0.25,
-	conference: 0.3,
-	division: 0.45,
-};
+// `teams`: how many a board prices, per winner it pays (a Final Four board
+// pays four); `seasonLeft`: how much of the regular season is still to play
+// (1 before it, 0 from the playoffs on).
+export const futuresOverround = (teams: number, seasonLeft: number) =>
+	1 +
+	HOLD_TWO_WAY +
+	HOLD_PER_LOG_TEAM * Math.log(Math.max(2, teams) / 2) +
+	HOLD_PER_TEAM * Math.max(0, teams - 2) +
+	HOLD_PER_TEAM_SEASON *
+		Math.max(0, teams - 1) *
+		Math.min(1, Math.max(0, seasonLeft));
 
-// The most a tail team can be read at: what it takes to be a reliable team.
-// Nobody the simulation saw win nine times or fewer is priced as if it
-// had seen ten.
-const tailCeiling = (iterations: number) => RELIABLE_HITS / iterations;
-
-// A tail team's own number, shaded up one sampling error.
-const ownTail = (p: number, iterations: number) =>
-	p > 0 ? p + Math.sqrt((p * (1 - p)) / iterations) : 0;
-
-// The longest price each board offers, as real books post them: a title
-// board runs to +100000, a conference to +50000, a five-team division to
-// +25000. The tail model above keeps a team at the cap only when it really
-// is that far down.
-export const FUTURES_CAPS = {
-	title: 100_000,
-	conference: 50_000,
-	division: 25_000,
+// The held chances of one board: each true chance raised to the power that
+// makes the board add up to `overround` times what its chances add up to -
+// one winner on a title board, four on a Final Four board (k below 1 lifts
+// every price, the longshots most).
+export const holdBoard = (
+	probs: Map<number, number>,
+	overround: number,
+): Map<number, number> => {
+	const out = new Map<number, number>([...probs].map(([tid]) => [tid, 0]));
+	const ps = [...probs]
+		.filter(([, p]) => p > 0)
+		.map(([tid, p]) => [tid, Math.min(1, p)] as const);
+	const total = ps.reduce((s, [, p]) => s + p, 0);
+	if (total <= 0) {
+		return out;
+	}
+	const target = overround * total;
+	const sumAt = (k: number) => ps.reduce((s, [, p]) => s + p ** k, 0);
+	// (No board needs a power below 0.3: that is a 1% shot held at 25%.)
+	let k = 1;
+	if (overround > 1 && sumAt(1) < target) {
+		let lo = 0.3;
+		let hi = 1;
+		if (sumAt(lo) <= target) {
+			k = lo;
+		} else {
+			for (let i = 0; i < 60; i++) {
+				const mid = (lo + hi) / 2;
+				if (sumAt(mid) > target) {
+					lo = mid;
+				} else {
+					hi = mid;
+				}
+			}
+			k = (lo + hi) / 2;
+		}
+	}
+	for (const [tid, p] of ps) {
+		out.set(tid, p ** k);
+	}
+	return out;
 };
 
 // The price ladder: the numbers a book posts. Steps widen as prices lengthen.
@@ -82,7 +105,9 @@ const LADDER_STEPS: [number, number][] = [
 	[20_000, 1000],
 	[50_000, 2500],
 	[100_000, 5000],
+	[200_000, 10_000],
 ];
+export const FUTURES_TOP_PRICE = 200_000;
 export const FUTURES_LADDER: number[] = (() => {
 	const out: number[] = [];
 	let x = 100;
@@ -92,17 +117,17 @@ export const FUTURES_LADDER: number[] = (() => {
 			x += step;
 		}
 	}
-	out.push(100_000);
+	out.push(FUTURES_TOP_PRICE);
 	return out;
 })();
 
 // The rung at or below `x` (longshots: round toward the shorter price).
 const rungAtOrBelow = (x: number) => {
-	let lo = 0;
-	let hi = FUTURES_LADDER.length - 1;
 	if (x < FUTURES_LADDER[0]!) {
 		return FUTURES_LADDER[0]!;
 	}
+	let lo = 0;
+	let hi = FUTURES_LADDER.length - 1;
 	while (lo < hi) {
 		const mid = Math.ceil((lo + hi) / 2);
 		if (FUTURES_LADDER[mid]! <= x) {
@@ -124,20 +149,12 @@ const rungAtOrAbove = (x: number) => {
 	return Math.ceil(x / 1000) * 1000;
 };
 
-// The futures hold, applied to the odds of an outcome: the base futures vig
-// plus the tail ramp (see futuresTailVig and probToAmericanOnOdds).
-export const futuresHeldProb = (p: number) => {
-	const q = Math.min(1, Math.max(0, p));
-	const r = 1 + futuresTailVig(q, SPORTSBOOK_FUTURES_VIG);
-	return (q * r) / (1 - q + q * r);
-};
-
-// A team futures price: held, on the ladder, rounded toward the book, capped.
-// A chance of nothing goes up at the cap.
-export const priceTeamFuture = (p: number, cap: number) => {
-	const held = futuresHeldProb(p);
+// A held chance as a posted price: on the ladder, rounded toward the book,
+// no longer than the top rung. Nothing (a team that can't win from here in
+// any world the book drew) goes up at the top rung.
+export const priceHeld = (held: number) => {
 	if (held <= 0) {
-		return cap;
+		return FUTURES_TOP_PRICE;
 	}
 	if (held >= 1) {
 		return -100_000;
@@ -145,123 +162,31 @@ export const priceTeamFuture = (p: number, cap: number) => {
 	if (held >= 0.5) {
 		return -rungAtOrAbove((100 * held) / (1 - held));
 	}
-	return Math.min(cap, rungAtOrBelow((100 * (1 - held)) / held));
+	return Math.min(FUTURES_TOP_PRICE, rungAtOrBelow((100 * (1 - held)) / held));
 };
 
-export type TailTeam = {
-	tid: number;
-	// Share of simulated seasons won.
-	p: number;
-	// Projected final wins - the win total line - which the tail is ordered
-	// and spaced on.
-	x: number;
-};
+// The true chance the top rung stands for: below it, the book has no price.
+const TOP_RUNG_CHANCE = 100 / (100 + FUTURES_TOP_PRICE);
 
-// Keep a tail in order: walking up from its weakest team, nobody is priced
-// longer than a team below him (raises only, so never a longer price).
-const orderTail = (tail: TailTeam[], est: Map<number, number>) => {
-	const sorted = [...tail].sort((a, b) => a.x - b.x || a.p - b.p);
-	let floor = 0;
-	for (const t of sorted) {
-		const v = Math.max(est.get(t.tid)!, floor);
-		est.set(t.tid, v);
-		floor = v;
-	}
-};
-
-// One single-winner market's chances, before the hold: the simulation's
-// (shaded by its sampling error) for teams it saw win often enough, the
-// tail read off them. Every team in `teams` is one market (a division, a
-// conference, the league).
-export const smoothMarket = (
-	teams: TailTeam[],
-	iterations: number,
-	slope: number,
+// A whole board's prices: tid -> American odds. Only the teams with a real
+// chance are priced and held; the rest go up at the top rung. The board's
+// winners are what its chances add up to (one for a title, four for a Final
+// Four).
+export const priceBoard = (
+	probs: Map<number, number>,
+	seasonLeft: number,
 ): Map<number, number> => {
-	const est = new Map<number, number>();
-	const reliable = teams.filter((t) => t.p * iterations >= RELIABLE_HITS);
-	const tail = teams.filter((t) => t.p * iterations < RELIABLE_HITS);
-	for (const t of reliable) {
-		est.set(t.tid, Math.min(1, mcShade(t.p, iterations)));
-	}
-	if (tail.length === 0) {
-		return est;
-	}
-	// Anchored on the least likely reliable team (or, with none, at the
-	// ceiling from the best of the tail).
-	const ceiling = tailCeiling(iterations);
-	const anchor = [...reliable].sort((a, b) => a.p - b.p)[0];
-	const anchorP = anchor ? est.get(anchor.tid)! : ceiling;
-	const anchorX = anchor ? anchor.x : Math.max(...tail.map((t) => t.x));
-	for (const t of tail) {
-		const read = Math.min(
-			ceiling,
-			anchorP * Math.exp(slope * Math.min(0, t.x - anchorX)),
-		);
-		est.set(t.tid, Math.max(read, ownTail(t.p, iterations)));
-	}
-	orderTail(tail, est);
-	return est;
-};
-
-// However the final looks from here, a conference champion read off the
-// tail is given at least this chance in it. Graded on 102 seasons, the
-// finals the bracket made a 90% favourite went to the underdog about twice
-// as often as that says (small numbers, but one way), and a champion the
-// simulation gave no chance at all in 4,000 seasons turned up once: a team
-// that wins its conference against the odds is not a team to write off in
-// the final.
-const FINAL_SHARE_FLOOR = 0.1;
-
-// The title market where the playoffs run by conference: reliable teams the
-// simulation's, the tail its conference chance times the smallest chance a
-// team of that conference above it has of winning the final from there.
-export const smoothTitleByConf = ({
-	teams,
-	confRaw,
-	confEst,
-	iterations,
-}: {
-	teams: (TailTeam & { cid: number })[];
-	confRaw: Map<number, number>;
-	confEst: Map<number, number>;
-	iterations: number;
-}): Map<number, number> => {
-	const est = new Map<number, number>();
-	const cids = [...new Set(teams.map((t) => t.cid))];
-	for (const cid of cids) {
-		const inConf = teams.filter((t) => t.cid === cid);
-		const reliable = inConf.filter(
-			(t) =>
-				t.p * iterations >= RELIABLE_HITS &&
-				(confRaw.get(t.tid) ?? 0) * iterations >= RELIABLE_HITS,
-		);
-		const ratios = reliable.map((t) => t.p / confRaw.get(t.tid)!);
-		// No team of the conference reliable in both: its whole share of
-		// titles, as a conference champion's chance in the final.
-		const finalShare = Math.max(
-			FINAL_SHARE_FLOOR,
-			ratios.length > 0
-				? Math.min(...ratios)
-				: Math.min(
-						1,
-						inConf.reduce((s, t) => s + t.p, 0),
-					),
-		);
-		const tail: TailTeam[] = [];
-		for (const t of inConf) {
-			if (t.p * iterations >= RELIABLE_HITS) {
-				est.set(t.tid, Math.min(1, mcShade(t.p, iterations)));
-			} else {
-				const read = Math.min(
-					tailCeiling(iterations),
-					(confEst.get(t.tid) ?? 0) * finalShare,
-				);
-				est.set(t.tid, Math.max(read, ownTail(t.p, iterations)));
-				tail.push(t);
-			}
-		}
-		orderTail(tail, est);
-	}
-	return est;
+	const total = [...probs.values()].reduce((s, p) => s + p, 0);
+	const winners = Math.max(1, Math.round(total));
+	const priced = new Map([...probs].filter(([, p]) => p >= TOP_RUNG_CHANCE));
+	const held = holdBoard(
+		priced,
+		futuresOverround(priced.size / winners, seasonLeft),
+	);
+	return new Map(
+		[...probs].map(([tid]) => [
+			tid,
+			held.has(tid) ? priceHeld(held.get(tid)!) : FUTURES_TOP_PRICE,
+		]),
+	);
 };

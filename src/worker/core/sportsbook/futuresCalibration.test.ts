@@ -35,9 +35,8 @@ import { resetG } from "../../../test/helpers.ts";
 import { g, helpers } from "../../util/index.ts";
 import newScheduleGood from "../season/newScheduleGood.ts";
 import { futuresStrengthFromPlayers } from "./futuresStrength.ts";
-import { priceTeamFuture } from "./futuresPricing.ts";
+import { priceBoard } from "./futuresPricing.ts";
 import {
-	FUTURES_CAPS,
 	FUTURES_MOV_PRIOR_GAMES,
 	futuresRatingUncertainty,
 	priceFuture,
@@ -53,7 +52,6 @@ import {
 import {
 	betterSeedHome,
 	MARGIN_SIGMA,
-	mcShade,
 	mulberry32,
 	normalCdf,
 	normalSample,
@@ -437,37 +435,34 @@ test.skipIf(!ROSTERS || __SPORT !== "basketball")(
 					tids.map((tid) => [tid, stateRating[tid]! + playoffAdjust[tid]!]),
 				),
 			});
+			// Each board priced as the book prices it (getLines.ts).
+			const seasonLeft = 1 - seasonProgress;
+			const boardsBy = (
+				probs: Map<number, number>,
+				groupOf: (tid: number) => number,
+			) => {
+				const out = new Map<number, number>();
+				for (const group of new Set(tids.map(groupOf))) {
+					for (const [tid, price] of priceBoard(
+						new Map(
+							tids
+								.filter((tid) => groupOf(tid) === group)
+								.map((tid) => [tid, probs.get(tid) ?? 0]),
+						),
+						seasonLeft,
+					)) {
+						out.set(tid, price);
+					}
+				}
+				return out;
+			};
+			const titlePrices = boardsBy(sim.titleProb, () => 0);
+			const confPrices = boardsBy(sim.confProb, (tid) => cidOf.get(tid)!);
+			const divPrices = boardsBy(sim.divProb, (tid) => didOf.get(tid)!);
 			for (const tid of tids) {
-				grade(
-					state,
-					"title",
-					tid,
-					truth.pTitle(tid),
-					priceTeamFuture(
-						mcShade(sim.titleProb.get(tid)!, 4000),
-						FUTURES_CAPS.title,
-					),
-				);
-				grade(
-					state,
-					"conf",
-					tid,
-					truth.pConf(tid),
-					priceTeamFuture(
-						mcShade(sim.confProb.get(tid)!, 4000),
-						FUTURES_CAPS.conference,
-					),
-				);
-				grade(
-					state,
-					"div",
-					tid,
-					truth.pDiv(tid),
-					priceTeamFuture(
-						mcShade(sim.divProb.get(tid)!, 4000),
-						FUTURES_CAPS.division,
-					),
-				);
+				grade(state, "title", tid, truth.pTitle(tid), titlePrices.get(tid)!);
+				grade(state, "conf", tid, truth.pConf(tid), confPrices.get(tid)!);
+				grade(state, "div", tid, truth.pDiv(tid), divPrices.get(tid)!);
 				if (NUM_GAMES - gpInit[tid]! > 0) {
 					const wt = sim.winTotals.get(tid)!;
 					const load = winTotalLoad({
@@ -676,30 +671,38 @@ test.skipIf(!ROSTERS || __SPORT !== "basketball")(
 				startRound: 0,
 				numGamesPlayoffSeries: PLAYOFF_SERIES,
 				ratings,
-				iterations: 4000,
 				seed: 5005,
 				ratingUncertainty: futuresRatingUncertainty(1),
 				hcaPoints: HCA_TRUE_PLAYOFFS,
 				sigma: MARGIN_SIGMA,
 				seedOrder,
 			});
-			for (const [tid, p] of bracketSim.titleProb) {
+			const titlePrices = priceBoard(bracketSim.titleProb, 0);
+			for (const [tid, price] of titlePrices) {
 				grade(
 					"playoffs-r1",
 					"title",
 					tid,
 					titleCount[tid]! / TRUTH_SEASONS,
-					priceTeamFuture(mcShade(p, 4000), FUTURES_CAPS.title),
+					price,
 				);
 			}
-			for (const [tid, p] of bracketSim.confProb) {
-				grade(
-					"playoffs-r1",
-					"conf",
-					tid,
-					confCount[tid]! / TRUTH_SEASONS,
-					priceTeamFuture(mcShade(p, 4000), FUTURES_CAPS.conference),
+			for (const cid of new Set(tids.map((tid) => cidOf.get(tid)!))) {
+				const confPrices = priceBoard(
+					new Map(
+						[...bracketSim.confProb].filter(([tid]) => cidOf.get(tid) === cid),
+					),
+					0,
 				);
+				for (const [tid, price] of confPrices) {
+					grade(
+						"playoffs-r1",
+						"conf",
+						tid,
+						confCount[tid]! / TRUTH_SEASONS,
+						price,
+					);
+				}
 			}
 		}
 

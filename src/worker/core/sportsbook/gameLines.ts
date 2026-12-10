@@ -9,7 +9,6 @@ import {
 	BASKETBALL_PLAYOFF_TOTAL_FACTOR,
 	gameLengthFactor,
 	getGameSpread,
-	roundHalf,
 } from "../../../common/getGameSpread.ts";
 import { pregameLineupSynergyFromPlayers } from "../GameSim.basketball/synergy.ts";
 import type { CalendarPlayThrough } from "../game/calendarPlayThrough.ts";
@@ -28,6 +27,7 @@ import {
 	marginToWinProb,
 	normalCdf,
 	overProb,
+	postedSpread,
 	probIgnoringPush,
 	regressedScoring,
 	toHalfPointLine,
@@ -436,11 +436,11 @@ export const buildGameLinePricer = async ({
 			});
 			const totalLine = toHalfPointLine(expectedTotal);
 			const pOver = overProb(expectedTotal, totalLine);
-			// Home spread: home favored by `margin2`, so the line is -margin2,
-			// to the nearest half point like every other place it is shown.
-			// (Rounded as the home margin, exactly as the stored spread is - a
-			// quarter point rounds the other way negated. + 0 turns -0 into 0.)
-			const spreadLine = -roundHalf(margin2) + 0;
+			// Home spread: home favored by `margin2`, posted at the half-point
+			// line each side covers half the time, like every other place it is
+			// shown (postedSpread). (Set as the home margin, exactly as the
+			// stored spread is. + 0 turns -0 into 0.)
+			const spreadLine = -postedSpread(margin2, sigma) + 0;
 			const pHomeCovers = probIgnoringPush(
 				sideProbs(margin2, spreadLine, sigma),
 			);

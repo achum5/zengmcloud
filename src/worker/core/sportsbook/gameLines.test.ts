@@ -8,7 +8,7 @@ import { buildGameLinePricer } from "./gameLines.ts";
 import { americanToImpliedProb } from "../../../common/sportsbook.ts";
 import { idb } from "../../db/index.ts";
 import { getUpcoming } from "../../views/schedule.ts";
-import { getGameSpread, roundHalf } from "../../../common/getGameSpread.ts";
+import { getGameSpread } from "../../../common/getGameSpread.ts";
 import { pregameLineupSynergyFromPlayers } from "../GameSim.basketball/synergy.ts";
 import {
 	DEFAULT_PLAY_THROUGH_INJURIES,
@@ -376,14 +376,15 @@ describe("one spread per game, everywhere", () => {
 
 			const [upcoming] = await getUpcoming({ day: matchup.day });
 			assert.ok(upcoming, "expected getUpcoming to return the scheduled game");
+			// The line the book posts IS that number (home's line is the
+			// negated spread), not a half point off it.
 			assert.strictEqual(
-				upcoming!.spread,
-				roundHalf(priced.margin),
+				priced.spread.line,
+				-upcoming!.spread! + 0,
 				"the schedule pages and the sportsbook are quoting different lines",
 			);
-			// And the line the book posts IS that number (home's line is the
-			// negated spread), not a half point off it.
-			assert.strictEqual(priced.spread.line, -upcoming!.spread! + 0);
+			// ...and it is the coin-flip line, within a half point of the margin.
+			assert.isAtMost(Math.abs(upcoming!.spread! - priced.margin), 1);
 		} finally {
 			for (const row of await idb.cache.schedule.getAll()) {
 				await idb.cache.schedule.delete(row.gid);

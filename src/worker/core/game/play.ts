@@ -1,3 +1,4 @@
+import { measurePlayoffStrengths } from "../sportsbook/playoffStrength.ts";
 import {
 	collegeDayEnd,
 	collegeGidsTonight,
@@ -36,7 +37,14 @@ import {
 	trade,
 } from "../index.ts";
 import loadTeams from "./loadTeams.ts";
-import { getGameSpread, roundHalf } from "../../../common/getGameSpread.ts";
+import {
+	gameLengthFactor,
+	getGameSpread,
+} from "../../../common/getGameSpread.ts";
+import {
+	BASKETBALL_MARGIN_KEY_SIGMA,
+	postedSpread,
+} from "../../../common/sportsbookOdds.ts";
 import {
 	getTeamSpreadBias,
 	spreadBiasAdjustment,
@@ -664,6 +672,18 @@ const playDays = async (
 			// the lines and the night's games read the same ones.
 			await planPlayThrough();
 
+			// The sportsbook's own playoff games for the night: a few, played by
+			// the engine under the playoffs' rules, to measure each team's
+			// playoff strength (sportsbook/playoffStrength.ts). Best effort - the
+			// book must never fail a sim.
+			if (!g.get("college")) {
+				try {
+					await measurePlayoffStrengths();
+				} catch (error) {
+					console.error("Sportsbook playoff measurement failed", error);
+				}
+			}
+
 			// One compact durable line for the whole league's countdown this day -
 			// the record that distinguishes "the tick ran twice" from "a remote row
 			// wiped the injury" next time a countdown loses days it should not.
@@ -1005,9 +1025,13 @@ const playDays = async (
 			pregameSpread =
 				pregameSpreadModel === undefined
 					? undefined
-					: roundHalf(
+					: postedSpread(
 							pregameSpreadModel +
 								spreadBiasAdjustment(spreadBiases, teams[0].id, teams[1].id),
+							BASKETBALL_MARGIN_KEY_SIGMA *
+								Math.sqrt(
+									gameLengthFactor(g.get("numPeriods"), g.get("quarterLength")),
+								),
 						);
 		}
 

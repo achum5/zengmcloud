@@ -26,13 +26,10 @@ import {
 	simulatePlayoffBracket,
 	type BracketMatchup,
 } from "../../../common/sportsbookFutures.ts";
-import {
-	getTeamSpreadBias,
-	SPREAD_BIAS_SD,
-	spreadBiasPriorGames,
-} from "../../util/getTeamSpreadBias.ts";
+import { getTeamSpreadBias } from "../../util/getTeamSpreadBias.ts";
 import { buildGameLinePricer } from "./gameLines.ts";
-import { FUTURES_PLAYOFF_MODEL_ERROR, getLines } from "./getLines.ts";
+import { getLines } from "./getLines.ts";
+import { playoffEngineEdges } from "./playoffStrength.ts";
 import { bracketRatingsByDay, getLinesModelRatings } from "./futuresRatings.ts";
 
 // THE PLAYOFF FUTURES AGAINST THE GAME LINES AND WHAT HAPPENED. Random leagues
@@ -125,6 +122,14 @@ const pairedSeries = async () => {
 	);
 	const numGamesPlayoffSeries = g.get("numGamesPlayoffSeries");
 	const roundsLeft = Math.max(1, numGamesPlayoffSeries.length - rnd);
+	const engine = playoffEngineEdges(
+		await idb.cache.teamSeasons.indexGetAll("teamSeasonsBySeasonTid", [
+			[season],
+			[season, "Z"],
+		]),
+		lengthFactor,
+	);
+	const playoffEdges = new Map([...engine].map(([tid, e]) => [tid, e.edge]));
 	// The old ratings: as they were read before, with no play-through plan.
 	const old = await getLinesModelRatings({
 		teams: teams.map((t) => ({
@@ -135,6 +140,7 @@ const pairedSeries = async () => {
 		daysLeft: 6 * roundsLeft,
 		inPlayoffs: true,
 		spreadBiases,
+		playoffEdges,
 		lengthFactor,
 	});
 	const onTonight = new Set<number>();
@@ -154,16 +160,7 @@ const pairedSeries = async () => {
 	const tids = matchups.flatMap((m) =>
 		m.away ? [m.home.tid, m.away.tid] : [m.home.tid],
 	);
-	const meanGp =
-		teams.reduce((sum, t) => sum + t.seasonAttrs.won + t.seasonAttrs.lost, 0) /
-		teams.length;
-	const k = spreadBiasPriorGames();
-	const uncertainty = Math.hypot(
-		SPREAD_BIAS_SD * Math.sqrt(k / (k + meanGp)),
-		Math.sqrt(
-			Math.max(0, FUTURES_PLAYOFF_MODEL_ERROR ** 2 - SPREAD_BIAS_SD ** 2),
-		),
-	);
+	const uncertainty = new Map([...engine].map(([tid, e]) => [tid, e.sd]));
 	const seedOrder = new Map(
 		[...teams]
 			.sort(
@@ -179,7 +176,6 @@ const pairedSeries = async () => {
 		matchups,
 		startRound: rnd,
 		numGamesPlayoffSeries,
-		iterations: 4000,
 		seed: 1 + rnd,
 		ratingUncertainty: uncertainty,
 		sigma: (MARGIN_SIGMA * Math.sqrt(lengthFactor)) / BASKETBALL_MARGIN_SHRINK,
@@ -203,7 +199,7 @@ const pairedSeries = async () => {
 				.slice(rnd)
 				.reduce((sum, games) => sum + games, 0),
 			calendarDaysPerDay: injuryClock ? 1 / PLAYOFF_CLASSIC_DAYS_PER_DAY : 0,
-			spreadBiases,
+			playoffEdges,
 			lengthFactor,
 		}),
 	});
