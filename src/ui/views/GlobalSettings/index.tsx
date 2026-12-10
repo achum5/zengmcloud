@@ -17,6 +17,7 @@ import { HelpPopover } from "../../components/HelpPopover.tsx";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { local, localActions } from "../../util/local.ts";
 import { meterHere, setMeter } from "../LiveGame/court3d/gpu/setting.ts";
+import { copyLog, logParts } from "../LiveGame/court3d/runLog.ts";
 import {
 	SOUND_SHOWN,
 	setSound,
@@ -25,6 +26,43 @@ import {
 import { sleepSound } from "../LiveGame/court3d/sound/context.ts";
 import { reloadCardTemplates } from "../../util/cardTemplates.ts";
 import { TRADING_CARDS_SHOWN } from "../../../common/tradingCardsShown.ts";
+
+// THE 3D GAME'S LOG (runLog.ts), to copy without opening a game: the last
+// games on this device, a game that never got going among them.
+const Court3DLog = () => {
+	const [count] = useState(() => {
+		try {
+			return localStorage.getItem("court3dLog") ? logParts().length : 0;
+		} catch {
+			return 0;
+		}
+	});
+	if (count === 0) {
+		return null;
+	}
+	return (
+		<div className="col-sm-3 col-6 mb-3">
+			<div className="form-label">3D Log</div>
+			<div className="d-flex flex-wrap gap-2">
+				{Array.from({ length: count }, (_, i) => (
+					<button
+						key={i}
+						type="button"
+						className="btn btn-secondary"
+						title={i === 0 ? "Latest games first" : undefined}
+						onClick={async () => {
+							if (await copyLog(i)) {
+								showNotification({ type: "success", text: "Copied" });
+							}
+						}}
+					>
+						{count === 1 ? "Copy log" : `Copy log ${i + 1}`}
+					</button>
+				))}
+			</div>
+		</div>
+	);
+};
 
 const GlobalSettings = (props: View<"globalSettings">) => {
 	const [state, setState] = useState(() => {
@@ -294,6 +332,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 					{__SPORT === "basketball"
 						? showHide("frameRate", "3D Frame Rate", "On this device")
 						: null}
+					{__SPORT === "basketball" ? <Court3DLog /> : null}
 					{__SPORT === "basketball" && SOUND_SHOWN
 						? showHide("gameSound", "Game Sound", "On this device", [
 								"On (in progress)",
