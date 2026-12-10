@@ -983,8 +983,8 @@ export const resultOf = (win: ShotWindow): Result & { at: Pt } => {
 // this long a foot of it (ms), so it adds no more than a few ft/s to his
 // pace. (Eased over 300 ms after 3 s, a man still off it shot across in a
 // tenth or two: a lurch at 30 ft/s, every few shots.)
-const CHASE_W = (2 * Math.PI) / 1.3;
-const CHASE_ACC = 20;
+export const CHASE_W = (2 * Math.PI) / 1.3;
+export const CHASE_ACC = 20;
 // (NBA tracking, 60 games, the four seconds after each shot - all ten, over
 // 0.3 s: 1% of the time faster than 18.7 ft/s, 0.4% than 20, 0.1% than 22.)
 const CHASE_TOP = 20;
@@ -1011,6 +1011,14 @@ const CUT_TIE = 0.5;
 const CUT_KV = 4;
 const ON_IT = [0.2, 0.8] as const;
 const CHASE_MOST = 8000;
+// THE BRAKES: never going at a spot on ahead of him faster than he can slow,
+// by the time he is there, to the pace the director has him at then - pulled
+// up as hard as ONTO_BRAKE of CHASE_ACC asks, harder (to CHASE_ACC) if that
+// is not enough. A man run after his spot from far off, at 17 ft/s, no
+// longer ran 4 ft on past where the director stops him and back - under the
+// basket, behind the glass. Looked this far on (ms): long enough to pull up
+// from his top speed.
+const BRAKE_AHEAD = 1500;
 
 // HOW SOON EACH MAN PLAYS THE SHOT. Not all ten off after where the director
 // has them the instant it leaves the shooter's hand: each a beat of his own
@@ -1819,6 +1827,64 @@ const intoHisSpot = (
 			j === k ? [q[0], q[1] + gx * w, q[2] + gy * w, q[3], q[4], q[5]] : q,
 		);
 	}
+};
+
+// (THE BRAKES, see BRAKE_AHEAD: the push a, with no more of it on at the
+// spot on his way that most needs him slowing for it than pulls him up in
+// time - the director's path every STEP from R, j where he is matched on
+// it now.)
+export const braked = (
+	path: readonly Pt[],
+	j: number,
+	p: Pt,
+	v: Pt,
+	a: Pt,
+	dt: number,
+): Pt => {
+	let need = 0;
+	let ux = 0;
+	let uy = 0;
+	const last = Math.min(path.length - 2, j + BRAKE_AHEAD / STEP);
+	for (let w = Math.max(0, j + 1); w <= last; w++) {
+		const q = path[w]!;
+		const dx = q.x - p.x;
+		const dy = q.y - p.y;
+		const d = Math.hypot(dx, dy);
+		if (d < 1e-6) {
+			continue;
+		}
+		const closing = (v.x * dx + v.y * dy) / d;
+		if (closing <= 0) {
+			continue;
+		}
+		// (The director's pace on at it there, the way he is coming.)
+		const q1 = path[w + 1]!;
+		const there = Math.max(0, ((q1.x - q.x) * dx + (q1.y - q.y) * dy) / d / dt);
+		if (closing <= there) {
+			continue;
+		}
+		const n = (closing * closing - there * there) / (2 * d);
+		if (n > need) {
+			need = n;
+			ux = dx / d;
+			uy = dy / d;
+		}
+	}
+	if (need <= ONTO_BRAKE * CHASE_ACC) {
+		return a;
+	}
+	const want = -Math.min(CHASE_ACC, need);
+	const along = a.x * ux + a.y * uy;
+	if (along <= want) {
+		return a;
+	}
+	// (Slowing first: what is left of the most he can push, across.)
+	const ax = a.x - along * ux;
+	const ay = a.y - along * uy;
+	const side = Math.hypot(ax, ay);
+	const room = Math.sqrt(Math.max(0, CHASE_ACC * CHASE_ACC - want * want));
+	const k = side > room ? room / side : 1;
+	return { x: ax * k + want * ux, y: ay * k + want * uy };
 };
 
 export const spliceFloor = (
@@ -2838,6 +2904,9 @@ export const spliceFloor = (
 						x: c.a0.x * k + a.x * (1 - k),
 						y: c.a0.y * k + a.y * (1 - k),
 					};
+				}
+				if (t > c.air) {
+					a = braked(c.path, j, c.p, c.v, a, dt);
 				}
 				const al = Math.hypot(a.x, a.y);
 				if (al > most) {

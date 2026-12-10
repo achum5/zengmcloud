@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1343,
+		date: "2026-12-10",
+		text: "In 3D games, players running back after a shot now slow down as they reach their spot instead of running past it and coming back. A defender sprinting back on a fast break could run right under the basket behind the backboard and block a dunk through the glass; now he pulls up in front of the rim.",
+	},
+	{
 		n: 1342,
 		date: "2026-12-10",
 		text: "Fixed 3D games that could stay black, or stuck on the matchup balls, while the plays went on underneath. The court no longer waits forever on the players being made ready before its first picture.",
