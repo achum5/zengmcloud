@@ -170,12 +170,10 @@ export type Settings = {
 	// unsaid, 0 off.)
 	xOutW?: number;
 	onBallBand?: number;
-	// (The man on the man with it no farther off him than his share of NBA
-	// men were, times this - onBall.ts ON_BALL_CEIL_SCALE if unsaid, 0 off.)
-	onBallCeil?: number;
-	// (And no nearer him than his share of them were, times this -
-	// ON_BALL_FLOOR_SCALE if unsaid, 0 off.)
-	onBallFloor?: number;
+	// (The man on the man with it kept to his own place among NBA men, his
+	// draw less and more this - onBall.ts ON_BALL_PLACE_BAND if unsaid, 0
+	// off.)
+	onBallPlace?: number;
 	// (How hard the man with it who is to pass it is kept to going in no
 	// earlier before his throw than NBA passers did - driveLate.ts
 	// DRIVE_LATE_W if unsaid, 0 off.)

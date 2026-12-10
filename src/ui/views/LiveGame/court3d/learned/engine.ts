@@ -30,14 +30,15 @@ import {
 	LINE_TO,
 	LINE_W,
 	ON_BALL_HAD,
-	ON_BALL_CEIL_SCALE,
-	ON_BALL_FLOOR_SCALE,
+	ON_BALL_KEEP,
+	ON_BALL_PACE,
+	ON_BALL_PLACE_BAND,
 	ON_BALL_W,
 	lineBy,
 	lineClass,
 	offLine,
 	onBallBy,
-	onBallCeil,
+	onBallAt,
 	onBallClass,
 } from "./onBall.ts";
 import {
@@ -821,10 +822,10 @@ export const playLearned = (
 	// (And each helper's for his from it: helpRoom.ts.)
 	const helpRng = rngOf((seed ^ 0x165667b1) >>> 0);
 	const helpU = Array.from({ length: 10 }, () => helpRng.normal());
-	// (And each man's for how far off the man with it he may be: onBall.ts
-	// ON_BALL_CEIL.)
-	const ceilRng = rngOf((seed ^ 0x3c6ef372) >>> 0);
-	const ceilU = Array.from({ length: 10 }, () => ceilRng.normal());
+	// (And each man's place among NBA men on the man with it: onBall.ts
+	// ON_BALL_AT.)
+	const placeRng = rngOf((seed ^ 0x3c6ef372) >>> 0);
+	const placeU = Array.from({ length: 10 }, () => placeRng.normal());
 	// (And the man with it for how far in he may go before his throw:
 	// driveLate.ts.)
 	const lateRng = rngOf((seed ^ 0x85ebca6b) >>> 0);
@@ -2485,27 +2486,30 @@ export const playLearned = (
 				const had = holder < 0 ? 0 : t - caughtAt < ON_BALL_HAD ? 1 : 2;
 				cA = d0 + onBallBy(rc, had, d0, vc, u - band);
 				cB = d0 + onBallBy(rc, had, d0, vc, u + band);
-				// (And no farther off him than his own share of NBA men on
-				// the ball were.)
-				const cs = cfg.onBallCeil ?? ON_BALL_CEIL_SCALE;
-				if (holder >= 0 && cs > 0) {
-					ceilU[i] =
-						keepU * ceilU[i]! + Math.sqrt(1 - keepU * keepU) * ceilRng.normal();
-					const ceil = cs * onBallCeil(rc, t - caughtAt, normalCdf(ceilU[i]!));
-					if (ceil < cB) {
-						cB = ceil;
-						cA = Math.min(cA, cB);
-					}
-					// (Nor nearer him than that share of them were.)
-					const fs = cfg.onBallFloor ?? ON_BALL_FLOOR_SCALE;
-					if (fs > 0) {
-						const floor = Math.min(
+				// (And at his own place among NBA men on the ball, as he has
+				// been: kept out to it from nearer, or in to it from farther,
+				// no quicker than they backed off or closed.)
+				const pb = cfg.onBallPlace ?? ON_BALL_PLACE_BAND;
+				if (holder >= 0 && pb > 0) {
+					placeU[i] =
+						ON_BALL_KEEP * placeU[i]! +
+						Math.sqrt(1 - ON_BALL_KEEP * ON_BALL_KEEP) * placeRng.normal();
+					const v = normalCdf(placeU[i]!);
+					const pA = onBallAt(rc, t - caughtAt, Math.max(0, v - pb));
+					const pB = onBallAt(rc, t - caughtAt, Math.min(1, v + pb));
+					if (cB < pA) {
+						cA = cB = Math.max(
 							cB,
-							fs * onBallCeil(rc, t - caughtAt, normalCdf(ceilU[i]!)),
+							Math.min(pA, d0 + onBallBy(rc, had, d0, vc, ON_BALL_PACE)),
 						);
-						if (floor > cA) {
-							cA = floor;
-						}
+					} else if (cA > pB) {
+						cA = cB = Math.min(
+							cA,
+							Math.max(pB, d0 + onBallBy(rc, had, d0, vc, 1 - ON_BALL_PACE)),
+						);
+					} else {
+						cA = Math.max(cA, pA);
+						cB = Math.min(cB, pB);
 					}
 				}
 				cX = wayAt(ob, t + cH, 0);

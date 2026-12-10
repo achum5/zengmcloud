@@ -246,42 +246,46 @@ export const onBallBy = (
 	u: number,
 ): number => tabBy(ON_BALL_TAB[r]![s]!, d, vc, u, 2);
 
-// NO FARTHER OFF HIM than NBA men on the ball were: kept to the table above
-// he drifted no differently from them, but from farther off - the table
-// keeps a man who has wandered off where he is - and with it 15-30 ft out
-// in the half court the man with it had nobody within 8 ft of him 19% of
-// the time (NBA 10%), most of it long after his catch. So each man on the
-// ball has a draw of his own (kept a while, as closeouts.ts's) and is no
-// farther from him 0.4 s on than the u-th share of NBA men on the ball
-// were, by how near the rim he has it and how long he has had it - times
-// ON_BALL_CEIL_SCALE. With it, nobody within 8 ft of him 22-30 ft out 26%
-// to 17%, and only 4% once he has had it 1.5 s (NBA 7%).
+// AT HIS OWN PLACE among NBA men on the ball. Kept to the table above
+// alone, a man drifted as they did from where he was, but the table keeps a
+// man where he is: one who had wandered off stayed off (with it 15-30 ft
+// out, nobody within 8 ft of him 19% of the time, NBA 10%) and one who had
+// come in stayed on him - with it 25 ft out and more, held 1.5 s+, the man
+// on him within 3 ft 16% of the time (NBA 8%). A ceiling at his draw, then
+// a floor at it that gave way to the table, held it from one side only. So
+// each man on the ball has a place of his own among them - a draw, the u-th
+// share of NBA men on the ball by how far they were from him, by how near
+// the rim he has it and how long he has had it (ON_BALL_AT) - and is kept
+// between his draw less and more ON_BALL_PLACE_BAND of it 0.4 s on, within
+// where the table has him if it can. Out of it, he goes to it no quicker
+// than NBA men in his place backed off or closed (the table at ON_BALL_PACE,
+// or 1 less it): stood on the man, he gives ground as the most giving of
+// them did, never jumps back. He keeps his place as long as NBA men kept
+// theirs (ON_BALL_KEEP). (6 games, the awkward-moment scan, half-court
+// passes 8 ft+: a defender within 3 ft of the passer through 17% of the
+// hold before it to 12%, NBA 9.5%; as he threw it 24% to 17%, NBA 20% -
+// NBA passers threw more often when pressed, 7% a tenth with a man within
+// 3 ft vs 4% at 6-9 ft; ours at the same rate.)
 //
 // Same 15 training games: 111,600 tenths of set half court.
 
 // (How long he has had it: under the first, tenths; under the second; past.)
-export const ON_BALL_CEIL_HELD = [5, 15];
-// (The NBA ceiling, scaled: a ceiling at his draw on top of where the mover
-// would have him anyway, at the whole of it, kept him tighter than NBA men -
-// nobody within 6 ft of the man with it 25-32 ft out 56% of the time to 28%,
-// NBA 47%; at 1.6, 41%.)
-export const ON_BALL_CEIL_SCALE = 1.6;
-// NOR NEARER HIM than his own share of NBA men on the ball were (the same
-// draw, unscaled): the mover would have him close in on a man who has had
-// it a while and stay there - with it 18 ft out and more, held 2 s+, the
-// nearest of them at 3.4-4.1 ft (NBA 4.3-6.3), a man of theirs within 3 ft
-// of the passer as he threw it on 23% of passes 8 ft+ (NBA 15%). With it,
-// 19% (3 games, the awkward-moment scan, 12-10). Kept to how far he was
-// from him 0.4 s on as above, the table keeps a man where he is - nearer
-// than NBA men stayed, as he is farther than they were without the
-// ceiling.
-export const ON_BALL_FLOOR_SCALE = 1;
+export const ON_BALL_AT_HELD = [5, 15];
+// (His place: his draw less and more this.)
+export const ON_BALL_PLACE_BAND = 0.15;
+// (How quickly he gets to it from out of it: the table's draw.)
+export const ON_BALL_PACE = 0.9;
+// (How much of his draw he keeps from one decision to the next, 0.2 s on.
+// NBA men on the ball, 21 games, their place by ON_BALL_AT as a normal
+// draw: kept 0.94 of it 0.2 s on, 0.79 0.5 s, 0.56 1 s, 0.34 2 s. Ours at
+// 0.97: 0.95, 0.82, 0.59, 0.35; at 0.8 (CLOSE_KEEP), 0.10 at 2 s.)
+export const ON_BALL_KEEP = 0.97;
 
-// ON_BALL_CEIL[r][h][q]: rim class r (onBallClass), had it h (above), how
+// ON_BALL_AT[r][h][q]: rim class r (onBallClass), had it h (above), how
 // far from him the 5q-th percentile of NBA men on the ball were (q 0..20;
 // the ends the 2nd and 98th), ft.
 // prettier-ignore
-export const ON_BALL_CEIL: number[][][] = [
+export const ON_BALL_AT: number[][][] = [
 	[
 		[0.3,0.8,1.4,1.7,1.9,2.1,2.3,2.5,2.7,2.9,3.2,3.5,3.8,4.2,4.6,5.2,5.9,6.8,8.2,9.9,11.8],
 		[0.3,0.8,1.3,1.6,1.7,1.9,2,2.1,2.3,2.4,2.6,2.9,3.1,3.4,3.8,4.4,5.1,6.1,7.4,10,13.3],
@@ -304,12 +308,12 @@ export const ON_BALL_CEIL: number[][][] = [
 	],
 ];
 
-// The ceiling for the man on the ball at draw u (0..1), rim class r, the
-// man with it had it `had` tenths, ft.
-export const onBallCeil = (r: number, had: number, u: number): number => {
+// How far from him the man on the ball at draw u (0..1) is, rim class r,
+// the man with it had it `had` tenths, ft.
+export const onBallAt = (r: number, had: number, u: number): number => {
 	const row =
-		ON_BALL_CEIL[r]![
-			had < ON_BALL_CEIL_HELD[0]! ? 0 : had < ON_BALL_CEIL_HELD[1]! ? 1 : 2
+		ON_BALL_AT[r]![
+			had < ON_BALL_AT_HELD[0]! ? 0 : had < ON_BALL_AT_HELD[1]! ? 1 : 2
 		]!;
 	const q = Math.min(row.length - 1, Math.max(0, u * (row.length - 1)));
 	const q0 = Math.min(row.length - 2, Math.floor(q));

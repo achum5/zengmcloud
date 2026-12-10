@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1346,
+		date: "2026-12-10",
+		text: "In 3D games, the defender on the ball handler no longer creeps in and parks right on top of him while he looks for a pass. Each defender keeps his own spacing the way real NBA defenders do, giving ground at a natural pace when he gets too close, so passes are no longer thrown from under a defender's chin.",
+	},
+	{
 		n: 1345,
 		date: "2026-12-10",
 		text: "A live game no longer crashes to the final score part way through. If the phone stopped the game's background worker mid-game (iPhones do this when memory runs short), or a new version went live, the game reloaded the whole page right then and landed on the scores page. Now the live game always plays on to its final first.",
