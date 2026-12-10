@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1337,
+		date: "2026-12-10",
+		text: "Watching several 3D games one after another no longer builds up memory, which could make a phone's page reload a few games in. A game you left before it was all prepared stayed in memory whole (players' heads, arena pictures, boards) into the next game, and the heads of a game you had left kept being made for a while after it. Both now go the moment you leave the game.",
+	},
+	{
 		n: 1336,
 		date: "2026-12-10",
 		text: "In 3D games, defenders getting back after a turnover, a rebound or a basket no longer sprint back out up the floor to meet the ball and then turn round and run back. Each one keeps his place among how real NBA defenders sit while the ball comes up the floor, and gives ground as the play comes at him.",

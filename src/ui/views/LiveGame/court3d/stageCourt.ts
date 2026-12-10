@@ -73,6 +73,36 @@ export type StagingWatch = {
 	signal?: AbortSignal;
 };
 
+// A PAGE WATCHING A STAGING, HELD ONLY WHILE IT WATCHES. A staging outlives
+// the page that asked for it - kept for the same game asked for again (see
+// KEEP_MS), staged on to its end meanwhile - and whatever it holds of the
+// page holds the whole page: its watch's calls are the page's own, and they
+// hold everything it ever made (each man's head with depth, its pictures,
+// the game so far). Held that way, a game left before it was all staged was
+// kept whole into the next one watched - ~150 MB on a phone, the next game's
+// own on top: an iPhone's page reloaded on the third game watched. So the
+// staging holds a page's watch only through this, let go of the moment its
+// signal goes: told nothing more, its answer never given (see answerOf) -
+// nothing of the page left in it.
+type Watcher = {
+	w: StagingWatch | undefined;
+	// (The page's answer, the first part of the game, while it waits on it.)
+	first?: { resolve: (tl: Staged) => void; reject: (error: unknown) => void };
+};
+// (Told by these, outside anything that waits - see run: a function that
+// waits holds on to whatever it last had in hand, a watcher too, as long as
+// it waits.)
+const tellMore = (st: Staging, sofar: Staged) => {
+	for (const one of st.watching) {
+		one.w?.more(sofar);
+	}
+};
+const tellFail = (st: Staging, error: unknown) => {
+	for (const one of st.watching) {
+		one.w?.fail?.(error);
+	}
+};
+
 // A GAME BEING STAGED, A PART AT A TIME (see parts.ts): the first part asked
 // for, then each after it as the one before is in - and the game so far,
 // each part put on the end of it as it comes.
@@ -82,7 +112,7 @@ type Staging = {
 	sofar: Staged | undefined;
 	// The first part in (or not to be had).
 	first: Promise<Staged>;
-	watching: Set<StagingWatch>;
+	watching: Set<Watcher>;
 	// The parts asked for and not all in yet - staging, or in and their
 	// strides being worked out (see starts.ts) - to put down if it is let
 	// go (see dropStagedCourt).
@@ -183,19 +213,25 @@ const keepFor = (st: Staging) => {
 	}, KEEP_MS);
 };
 
-const watch = (st: Staging, w: StagingWatch | undefined) => {
+const watch = (
+	st: Staging,
+	w: StagingWatch | undefined,
+): Watcher | undefined => {
 	if (!w || st.off) {
-		return;
+		return undefined;
 	}
 	if (w.signal?.aborted) {
-		return;
+		return undefined;
 	}
 	st.watched = true;
-	st.watching.add(w);
+	const one: Watcher = { w };
+	st.watching.add(one);
 	w.signal?.addEventListener(
 		"abort",
 		() => {
-			st.watching.delete(w);
+			one.w = undefined;
+			one.first = undefined;
+			st.watching.delete(one);
 			if (unwanted(st)) {
 				giveUp(st);
 			} else if (st.watching.size === 0 && !st.done && kept !== st) {
@@ -204,6 +240,35 @@ const watch = (st: Staging, w: StagingWatch | undefined) => {
 		},
 		{ once: true },
 	);
+	return one;
+};
+// What the asker is answered: the game as far as it is staged - or, none of
+// it in yet, its first part when it comes. A page's through its watcher
+// (see Watcher): the staging's own first part never holds the page's wait
+// on it.
+const answerOf = (st: Staging, one: Watcher | undefined): Promise<Staged> => {
+	if (st.sofar) {
+		return Promise.resolve(st.sofar);
+	}
+	if (!one) {
+		return st.first;
+	}
+	const answer = new Promise<Staged>((resolve, reject) => {
+		one.first = { resolve, reject };
+	});
+	st.first.then(
+		(tl) => {
+			const f = one.first;
+			one.first = undefined;
+			f?.resolve(tl);
+		},
+		(error: unknown) => {
+			const f = one.first;
+			one.first = undefined;
+			f?.reject(error);
+		},
+	);
+	return answer;
 };
 
 // Each part asked for once the one before is in - a period each, however
@@ -388,9 +453,7 @@ const run = async (
 		if (k === 0) {
 			firstIn(sofar);
 		} else {
-			for (const w of st.watching) {
-				w.more(sofar);
-			}
+			tellMore(st, sofar);
 		}
 		if (final) {
 			return;
@@ -487,9 +550,7 @@ const begin = (
 		}
 		if (!st.off) {
 			console.error("3D court failed to stage the rest of the game", error);
-			for (const w of st.watching) {
-				w.fail?.(error);
-			}
+			tellFail(st, error);
 		}
 		st.watching.clear();
 	});
@@ -624,8 +685,7 @@ const stageLines = (
 			had.rank = lines.rank;
 		}
 		keepClipFor(id, had);
-		watch(had, w);
-		return had.sofar ? Promise.resolve(had.sofar) : had.first;
+		return answerOf(had, watch(had, w));
 	}
 	// (Staged ahead of its turn - no page watching it yet: not before a
 	// game under way is all in, not slowing the game on the screen; behind
@@ -666,8 +726,7 @@ const stageLines = (
 			}
 		}
 	}
-	watch(st, w);
-	return st.first;
+	return answerOf(st, watch(st, w));
 };
 
 // The game: the first part of it once it is in - or, already staged on, as
@@ -706,8 +765,7 @@ export const stageCourt = (
 			`staging game ${full.gid ?? "?"}: ${kept.sofar ? `kept, staged to line ${kept.sofar.upTo ?? "end"}` : "already under way"}`,
 		);
 		keepFor(kept);
-		watch(kept, w);
-		return kept.sofar ? Promise.resolve(kept.sofar) : kept.first;
+		return answerOf(kept, watch(kept, w));
 	}
 	if (lines) {
 		logLine(
@@ -727,8 +785,7 @@ export const stageCourt = (
 			}
 		}
 	}
-	watch(st, w);
-	return st.first;
+	return answerOf(st, watch(st, w));
 };
 
 // Not wanted after all (a league-mate's game, turned down): let it go now -

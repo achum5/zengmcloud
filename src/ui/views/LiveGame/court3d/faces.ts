@@ -255,21 +255,42 @@ export const faceTex = async (
 // 0, 1, 2). (The page and the worker each busy at once all the same: the
 // next head's drawings written while this one's are made pictures, this
 // one built while the next one's are.)
+//
+// A head wanted only while its scene is: `signal` goes when the scene does,
+// and its heads not begun go with it (none made, his head undefined). Made
+// on after the game was left, a game's last heads went on being made into
+// the next game's first seconds - its pictures painted on the page between
+// that game's frames, a worker of their own building them - for nobody.
 type DeepJob = {
 	rank: number;
 	at: number;
 	ask: HeadAsk;
 	plan?: Promise<HeadPlan>;
+	signal?: AbortSignal;
+	// (Its scene no longer heard once it is begun: the job and its drawings
+	// not held by the scene's signal till the scene goes.)
+	unlisten?: () => void;
 	resolve: (deep: HeadDeep | undefined) => void;
 	reject: (e: unknown) => void;
 };
 const deepJobs: DeepJob[] = [];
+// (Its scene gone, not begun: none made - see DeepJob.)
+const dropDeepJob = (job: DeepJob) => {
+	const i = deepJobs.indexOf(job);
+	if (i >= 0) {
+		deepJobs.splice(i, 1);
+		job.resolve(undefined);
+	}
+};
 let deepAsked = 0;
 // (A head's drawings being made pictures.)
 let paging = false;
 const firstJob = () => {
 	let best: DeepJob | undefined;
 	for (const j of deepJobs) {
+		if (j.signal?.aborted) {
+			continue;
+		}
 		if (
 			!best ||
 			j.rank < best.rank ||
@@ -314,6 +335,7 @@ const deepNext = () => {
 		return;
 	}
 	deepJobs.splice(deepJobs.indexOf(job), 1);
+	job.unlisten?.();
 	paging = true;
 	const pageFree = () => {
 		paging = false;
@@ -365,9 +387,15 @@ export const loadHeadDeep = (
 	beards = true,
 	// (How soon: see DeepJob.)
 	rank = 1,
+	// (Wanted only till this goes: see DeepJob.)
+	signal?: AbortSignal,
 ): Promise<HeadDeep | undefined> =>
 	new Promise<HeadDeep | undefined>((resolve, reject) => {
-		deepJobs.push({
+		if (signal?.aborted) {
+			resolve(undefined);
+			return;
+		}
+		const job: DeepJob = {
 			rank,
 			at: deepAsked++,
 			ask: {
@@ -380,9 +408,16 @@ export const loadHeadDeep = (
 				drawn: HEADS.drawn,
 				sculpt: HEAD_SCULPT.on,
 			},
+			signal,
 			resolve,
 			reject,
-		});
+		};
+		deepJobs.push(job);
+		if (signal) {
+			const drop = () => dropDeepJob(job);
+			signal.addEventListener("abort", drop, { once: true });
+			job.unlisten = () => signal.removeEventListener("abort", drop);
+		}
 		deepNext();
 	}).then((deep) => {
 		if (deep && bare) {
@@ -425,6 +460,8 @@ export const loadHead = async (
 	withDeep = GL_LOOK.head3d,
 	// (How soon his head with depth: see loadHeadDeep.)
 	rank = 1,
+	// (Wanted only till this goes: see loadHeadDeep.)
+	signal?: AbortSignal,
 ): Promise<{ sprite?: HeadSprite; skin?: string }> => {
 	try {
 		if (face) {
@@ -434,7 +471,7 @@ export const loadHead = async (
 			const capped = capOn && CAPS.has(face.accessories?.id);
 			const bare = !capped && headHair.elsewhere(face);
 			const deep = withDeep
-				? loadHeadDeep(face, colors, capOn, bare, true, true, rank)
+				? loadHeadDeep(face, colors, capOn, bare, true, true, rank, signal)
 				: undefined;
 			deep?.catch(() => undefined);
 			const sprite = await faceSprite(face, colors, capOn);

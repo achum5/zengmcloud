@@ -59,6 +59,32 @@ export type StagedWatch<T> = {
 	fail: (error: unknown) => void;
 	signal: AbortSignal;
 };
+// WHAT THE STAGING TELLS THE PAGE GOES THROUGH A SINK, EMPTIED WHEN THE PAGE
+// LETS GO. A staging lives on past the page that asked for it (kept for the
+// same game asked for again, staged on to its end meanwhile - see
+// stageCourt.ts), and the page's own calls handed to it hold all the page
+// ever made: a game left before it was all staged was held whole into the
+// next game watched. The calls it is handed are made here, apart from any
+// page (a call holds the whole of where it was made), and hold only the
+// sink - nothing once the page has gone.
+type Sink<T> = {
+	on?: {
+		more: (tl: T) => void;
+		staged: (tl: T) => void;
+		fail: (error: unknown) => void;
+	};
+};
+const watchInto = <T>(sink: Sink<T>, signal: AbortSignal): StagedWatch<T> => ({
+	more: (tl) => sink.on?.more(tl),
+	fail: (error) => sink.on?.fail(error),
+	signal,
+});
+const answerInto = <T>(answer: Promise<T>, sink: Sink<T>) => {
+	answer.then(
+		(tl) => sink.on?.staged(tl),
+		(error: unknown) => sink.on?.fail(error),
+	);
+};
 export const useStaged = <T>(
 	events: any[] | undefined,
 	roster: { pid: number }[],
@@ -90,33 +116,26 @@ export const useStaged = <T>(
 			return () => clearTimeout(id);
 		}
 		setMatched(true);
-		let alive = true;
 		const off = new AbortController();
-		const failed = (error: unknown) => {
-			console.error(`3D ${what} failed to compile`, error);
-			if (alive) {
-				onFailRef.current?.();
-			}
-		};
-		stageRef
-			.current({
+		const sink: Sink<T> = {
+			on: {
 				more: (tl) => {
-					if (alive) {
-						setTimeline(tl);
-						onMoreRef.current?.(tl);
-					}
+					setTimeline(tl);
+					onMoreRef.current?.(tl);
 				},
-				fail: failed,
-				signal: off.signal,
-			})
-			.then((tl) => {
-				if (alive) {
+				staged: (tl) => {
 					setTimeline(tl);
 					onStagedRef.current?.(tl);
-				}
-			}, failed);
+				},
+				fail: (error) => {
+					console.error(`3D ${what} failed to compile`, error);
+					onFailRef.current?.();
+				},
+			},
+		};
+		answerInto(stageRef.current(watchInto(sink, off.signal)), sink);
 		return () => {
-			alive = false;
+			sink.on = undefined;
 			off.abort();
 		};
 	}, [events, roster, key, what]);

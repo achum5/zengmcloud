@@ -1709,6 +1709,20 @@ const Court3D = ({
 	const real = mesh === "ok";
 	const meshWait = useRef(mesh === "loading");
 	meshWait.current = mesh === "loading";
+	// THE SCENE'S LIFE: goes when it does - and the heads it asked for and
+	// that are not begun go with it (see faces.ts DeepJob). (Made again if
+	// the scene is put up again - React's checks do, in development.)
+	const life = useRef<AbortController>(undefined);
+	life.current ??= new AbortController();
+	useEffect(() => {
+		if (life.current!.signal.aborted) {
+			life.current = new AbortController();
+		}
+		const ends = life.current!;
+		return () => {
+			ends.abort();
+		};
+	}, []);
 	// The players' faces (see useFaces) - and each one's head drawn from his.
 	const heads = useRef(
 		new Map<number, { sprite?: HeadSprite; skin?: string }>(),
@@ -1749,6 +1763,7 @@ const Court3D = ({
 							// (A starter's first, with the officials': the men on
 							// the floor - then the benches.)
 							startersOf(team === 0 ? away : home).includes(pid) ? 0 : 1,
+							life.current!.signal,
 						)
 			)
 				.then((head) => {
@@ -2228,6 +2243,7 @@ const Court3D = ({
 						// (The officials on the floor with the starters; the rest
 						// of the crew after the benches.)
 						m.role === "ref" ? 0 : 2,
+						life.current!.signal,
 					),
 				);
 				// (A scene of its own: each face on as soon as it is drawn - the
