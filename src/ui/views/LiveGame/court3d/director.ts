@@ -203,7 +203,7 @@ import {
 	stepTimeline,
 } from "./stepper.ts";
 import { clearOfTheBall } from "./possession/clear.ts";
-import { transitionAim } from "./transitionD.ts";
+import { transitionAim, transitionQ } from "./transitionD.ts";
 import { bodyOf as ownBodyOf } from "./possession/body.ts";
 import {
 	type Defender,
@@ -12663,8 +12663,8 @@ class Director {
 		// How far up the floor (feet from the rim) the man on the ball goes to
 		// pick him up.
 		pickUp = PICK_UP,
-		// (His own draw among NBA defenders waiting on a man up the floor -
-		// see transitionAim: given, he does.)
+		// (His place among NBA defenders waiting on a man up the floor - see
+		// transQ: given, he does.)
 		q?: number,
 	): Pt {
 		const P = this.defensePointNear(team, at, ball, onBall, pickUp);
@@ -12681,10 +12681,26 @@ class Director {
 		return inPlay({ x: P.x + (A.x - P.x) * w, y: P.y + (A.y - P.y) * w });
 	}
 
-	// His own draw among NBA defenders waiting on a man up the floor (see
-	// transitionAim): the same as he has in the new sim (possession/defense.ts).
-	private transQ(d: number): number {
-		return backOf(d);
+	// His place among NBA defenders waiting on a man up the floor (see
+	// transitionQ): his own draw, the same as he has in the new sim
+	// (possession/defense.ts) - or, back further than that already, at `me`
+	// with his man at `man` and the ball at `ball` (all at one moment), where
+	// he is among them: from there he gives ground, never back out.
+	private transQ(
+		d: number,
+		at?: { team: Side; man: Pt; ball: Pt; onBall: boolean; me: Pt },
+	): number {
+		if (!at) {
+			return transitionQ(TABLE, TABLE, TABLE, false, backOf(d));
+		}
+		return transitionQ(
+			at.man,
+			at.ball,
+			{ x: rimX(at.team), y: COURT_H / 2 },
+			at.onBall,
+			backOf(d),
+			at.me,
+		);
 	}
 
 	private defensePointNear(
@@ -12856,6 +12872,8 @@ class Director {
 		}
 		const holder = this.holder;
 		const ball = holder !== undefined ? this.posOf(holder) : this.ballAt;
+		// (Where it is as the step starts.)
+		const ball0 = holder !== undefined ? this.posAt(holder, t0) : this.ballAt;
 		const targets = new Map<number, Pt>();
 		// Whose man each defender's spot shadows - until something else (a
 		// screen to play, a drive to help on) takes him.
@@ -12871,7 +12889,15 @@ class Director {
 						ball,
 						pid === holder,
 						run.play.cat === "break" ? BREAK_PICK_UP : PICK_UP,
-						this.transQ(d),
+						// (His place among them as the step starts, carried to
+						// where it ends.)
+						this.transQ(d, {
+							team,
+							man: this.posAt(pid, t0),
+							ball: ball0,
+							onBall: pid === holder,
+							me: this.posAt(d, t0),
+						}),
 					),
 				);
 				manOf.set(d, pid);
@@ -29285,6 +29311,10 @@ class Director {
 				}[] = [];
 				let k = 0;
 				let last: Pt | undefined;
+				// (His place among NBA men waiting on a man up the floor, from
+				// where he picks each man up - see transQ: from there he gives
+				// ground as the man comes, not back out to meet him.)
+				const places = new Map<number, number>();
 				for (let t = a; t <= stop + 0.5; t += DT) {
 					while (k + 1 < men.length && men[k + 1]![0] <= t) {
 						k++;
@@ -29324,6 +29354,17 @@ class Director {
 							y: seen.y + (seen.y - was.y) * (R / DT) * lead,
 						};
 					}
+					let place = places.get(who);
+					if (place === undefined) {
+						place = this.transQ(tr.pid, {
+							team: this.teamOf(who),
+							man: seen,
+							ball: Bp,
+							onBall: holder === who,
+							me: last ?? left ?? m.from,
+						});
+						places.set(who, place);
+					}
 					let aim =
 						(shownAt(who, t - R) && !waiting) || !last
 							? this.defensePoint(
@@ -29332,7 +29373,7 @@ class Director {
 									Bp,
 									holder === who,
 									pickUpAt(t),
-									this.transQ(tr.pid),
+									place,
 								)
 							: last;
 					// Up on the man with it, out from the rim, never nearer him

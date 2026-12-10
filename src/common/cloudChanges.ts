@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1336,
+		date: "2026-12-10",
+		text: "In 3D games, defenders getting back after a turnover, a rebound or a basket no longer sprint back out up the floor to meet the ball and then turn round and run back. Each one keeps his place among how real NBA defenders sit while the ball comes up the floor, and gives ground as the play comes at him.",
+	},
+	{
 		n: 1335,
 		date: "2026-12-10",
 		text: "3D games drop fewer frames. During play, the page under the court no longer redraws all at once with every play: the court and the score bug update right away, the plays, box score and charts follow a moment later in small pieces between frames, and sections you have scrolled away from wait until you come back to them. In the pregame show, the picture now stays dark until the arena is really ready, and the 3D heads' hair, beards and caps are prepared before the show comes up instead of the first time a player is seen, which froze the picture for about two seconds just after it started.",

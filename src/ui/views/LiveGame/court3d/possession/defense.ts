@@ -18,7 +18,7 @@ import type { AnimName } from "../poses.ts";
 import { type CourtRatings, levelOf } from "../ratings.ts";
 import { type Body, quicknessOf } from "./body.ts";
 import { type Goal, type Mover, STEP_S, step } from "./movement.ts";
-import { transitionAim } from "../transitionD.ts";
+import { transitionAim, transitionQ } from "../transitionD.ts";
 
 // Who a defender is guarding, from when to when (ms), as the planner has it.
 export type Guard = { t0: number; t1: number; man: number };
@@ -207,7 +207,9 @@ const transShare = (out: number): number =>
 	Math.min(1, Math.max(0, (out - TRANS_FROM) / (TRANS_FULL - TRANS_FROM)));
 
 // Where the man guarding `man` wants to be: `rim` the rim they attack, `ball`
-// where the ball is, `on` whether his man has it.
+// where the ball is, `on` whether his man has it; `q` his place among NBA
+// men waiting on a man up the floor (see transitionQ - his own draw, if not
+// given).
 export const guardSpot = (
 	man: Pt,
 	rim: Pt,
@@ -215,13 +217,20 @@ export const guardSpot = (
 	on: boolean,
 	threat: Threat,
 	d: Defender,
+	q?: number,
 ): Pt => {
 	const P = guardNear(man, rim, ball, on, threat, d);
 	const out = Math.hypot(man.x - rim.x, man.y - rim.y);
 	if (out <= TRANS_FROM) {
 		return P;
 	}
-	const A = transitionAim(man, ball ?? man, rim, on || !ball, d.back ?? MID);
+	const A = transitionAim(
+		man,
+		ball ?? man,
+		rim,
+		on || !ball,
+		q ?? transitionQ(man, ball ?? man, rim, on || !ball, d.back ?? MID),
+	);
 	const w = transShare(out);
 	return inside({ x: P.x + (A.x - P.x) * w, y: P.y + (A.y - P.y) * w });
 };
@@ -520,9 +529,20 @@ export const decide = (
 	g: Guarding,
 	d: Defender,
 ): { goal: Goal; anim: AnimName } => {
-	let spot = guardSpot(g.man, g.rim, g.ball, g.on, g.threat, d);
+	// (His place among NBA men waiting on a man up the floor: back further
+	// than his own draw already, where he is - see transitionQ.)
+	const q = transitionQ(
+		g.man,
+		g.ball ?? g.man,
+		g.rim,
+		g.on || !g.ball,
+		d.back ?? MID,
+		m,
+	);
+	let spot = guardSpot(g.man, g.rim, g.ball, g.on, g.threat, d, q);
 	// (How fast that spot is going: not his man's pace - sunk toward the
-	// rim off a man cutting in to it, it slows as he gets there.)
+	// rim off a man cutting in to it, it slows as he gets there. Giving
+	// ground in transition, at the same place among them.)
 	const ahead = guardSpot(
 		{ x: g.man.x + g.man.vx * SPOT_DT, y: g.man.y + g.man.vy * SPOT_DT },
 		g.rim,
@@ -530,6 +550,7 @@ export const decide = (
 		g.on,
 		g.threat,
 		d,
+		q,
 	);
 	let toV: Pt = {
 		x: (ahead.x - spot.x) / SPOT_DT,

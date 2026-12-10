@@ -90,8 +90,73 @@ const atQ = (row: number[], q: number): number => {
 	return row.at(-1)!;
 };
 
+// (Below the 10th percentile, in proportion to it: a man already that far
+// back is that share of it from the rim, wherever the 10th goes.)
+const atQLow = (row: number[], q: number): number =>
+	q < QS[0]! ? (row[0]! * Math.max(0, q)) / QS[0]! : atQ(row, q);
+
+// (Where a man `r` feet from the rim stands among them: the inverse of
+// atQLow.)
+const qAt = (row: number[], r: number): number => {
+	if (r <= row[0]!) {
+		return row[0]! > 1e-6 ? (QS[0]! * Math.max(0, r)) / row[0]! : QS[0]!;
+	}
+	for (let k = 1; k < QS.length; k++) {
+		if (r <= row[k]!) {
+			const span = row[k]! - row[k - 1]!;
+			const u = span > 1e-6 ? (r - row[k - 1]!) / span : 1;
+			return QS[k - 1]! + (QS[k]! - QS[k - 1]!) * u;
+		}
+	}
+	return 1;
+};
+
+// (The five percentiles at a man `dm` and the ball `db` feet from the rim,
+// between the cells either side.)
+const rowAt = (dm: number, db: number, onBall: boolean): number[] => {
+	const [i0, i1, u] = at(TRANS_D_MAN, dm);
+	const [k0, k1, w] = at(TRANS_D_BALL, db);
+	return QS.map((_, j) => {
+		if (onBall) {
+			return TRANS_D_ON[i0]![j]! * (1 - u) + TRANS_D_ON[i1]![j]! * u;
+		}
+		const cell = (i: number) =>
+			TRANS_D_OFF[i]![k0]![j]! * (1 - w) + TRANS_D_OFF[i]![k1]![j]! * w;
+		return cell(i0) * (1 - u) + cell(i1) * u;
+	});
+};
+
+// Where among NBA men a defender waits on his man up the floor (see
+// transitionAim): at his own draw `q` - or, if he is back further than that
+// already (`me`, where he is), where he is among them. Back, a defender
+// gives ground as the play comes at him, keeping his place among them: he
+// does not run back out up the floor to where his draw would have had him
+// meet it. (NBA men a long way up the floor when the ball changes hands all
+// but never go further out before coming back: the spread at a given man
+// and ball is where each of them happened to be, not where each went to
+// meet it.)
+export const transitionQ = (
+	man: { x: number; y: number },
+	ball: { x: number; y: number },
+	rim: { x: number; y: number },
+	onBall: boolean,
+	q: number,
+	me?: { x: number; y: number },
+): number => {
+	const own = Math.max(q, QS[0]!);
+	if (!me) {
+		return own;
+	}
+	const row = rowAt(
+		Math.hypot(man.x - rim.x, man.y - rim.y),
+		Math.hypot(ball.x - rim.x, ball.y - rim.y),
+		onBall,
+	);
+	return Math.min(own, qAt(row, Math.hypot(me.x - rim.x, me.y - rim.y)));
+};
+
 // Where a defender waits on his man `man` up the floor, the ball at `ball`,
-// attacking the rim at `rim`: at his own draw `q` among NBA men.
+// attacking the rim at `rim`: `q` his place among NBA men (see transitionQ).
 export const transitionAim = (
 	man: { x: number; y: number },
 	ball: { x: number; y: number },
@@ -108,15 +173,7 @@ export const transitionAim = (
 	const by = ball.y - rim.y;
 	const db = Math.hypot(bx, by);
 	const [i0, i1, u] = at(TRANS_D_MAN, dm);
-	let r: number;
-	if (onBall) {
-		r = atQ(TRANS_D_ON[i0]!, q) * (1 - u) + atQ(TRANS_D_ON[i1]!, q) * u;
-	} else {
-		const [k0, k1, w] = at(TRANS_D_BALL, db);
-		const cell = (i: number) =>
-			atQ(TRANS_D_OFF[i]![k0]!, q) * (1 - w) + atQ(TRANS_D_OFF[i]![k1]!, q) * w;
-		r = cell(i0) * (1 - u) + cell(i1) * u;
-	}
+	let r = atQLow(rowAt(dm, db, onBall), q);
 	// (Never out past his man.)
 	r = Math.min(r, dm - 1.5);
 	const a0 = TRANS_D_ANGLE[i0]!;
