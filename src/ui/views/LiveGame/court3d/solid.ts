@@ -1,0 +1,429 @@
+// BODIES ARE SOLID. Two men are never in the same place: whatever staged
+// where each of them goes - the director's runs, the stepper, the possession
+// sim, the learned engine's frames, everything done to them after (kept in
+// bounds, set on the lane, kept off a contest, carried) - once it is all
+// done, nobody's middle is ever nearer another's than BODY_MIN. Each stage
+// keeps its men apart its own way, at its own distance (the director's
+// keep-apart and keep-off, the learned engine's own gap), each leaving out
+// what it does not stage or what it lets through on purpose: a man going
+// by at speed, a box-out pair coming out of it, a rebound gone up for
+// through the man who was boxing him out, a run laid by one stage through
+// a man laid by another. Then two bodies are drawn inside each other
+// (the awkward-moment scan, 12-10: a dozen or more a game seen at real
+// speed, the two middles under a foot apart).
+//
+// So this is the last thing done to where the men are, and holds for all of
+// it: wherever two men (either side, any time either is on the floor) come
+// nearer than that, the one who gives way steps aside off the other - as
+// the director's own keep-apart steps a man aside (a Nudge: eased over at a
+// step's pace before they meet and back after, his feet stepping it - see
+// evaluate.ts asideAt) - by as much as keeps them that far apart, both of
+// them halfway if neither is the one to stay put. What each is doing says
+// who stays: the man with the ball, going up with a shot or for the ball,
+// a hand at the ball, a man down on the floor or sat there - then a man set
+// in a screen or the post - then a man in it with the other (a box-out, a
+// contest) - then anybody. A few goes, for a step aside that takes a man
+// into a third.
+//
+// Not two men meant to be up against each other: dapping up, hugging, one
+// pulling the other up off the floor.
+//
+// BODY_MIN, middle to middle (feet): as the men are drawn, two whose
+// middles are under a foot apart have chests or hips inside each other -
+// 6% of pairs at 0.9-1.0 ft, 1% at 1.0-1.1, none past (the scan's tapes,
+// 12-10) - and no nearer than chest to back is how near a box-out, the
+// post or a screen has them.
+
+import type { BallSeg, CourtTimeline, Track } from "./director.ts";
+import { EMBRACES, floorSpotOf, forgetTurns } from "./evaluate.ts";
+import type { AnimName } from "./poses.ts";
+
+export const BODY_MIN = 1.1;
+// (A little past it, so the step aside does not leave them right on it.)
+const BODY_MARGIN = 0.05;
+// Looked at every this many ms, from the first look to the last.
+const BODY_STEP = 50;
+// Stepped aside at no more than this (feet a second, on top of his run - as
+// the director's steps aside, NUDGE_FTPS) - eased in over no less than this
+// (ms) either way.
+const ASIDE_FTPS = 7;
+const ASIDE_LEAST = 200;
+// (How many goes: a step aside can take a man into a third.)
+const ROUNDS = 3;
+// (Run together: two stretches of the same two this near in time, ms.)
+const JOIN_MS = 150;
+// (A step aside lasting longer than a nudge may - see NUDGE_LONGEST in
+// evaluate.ts - is laid in pieces this long, ms.)
+const PIECE = 10000;
+
+// Not two men meant to be up against each other: dapping up, hugging, one
+// pulling the other up off the floor (see evaluate.ts EMBRACES), bumping
+// chests.
+const TOGETHER_ON_PURPOSE = new Set<AnimName>([...EMBRACES, "chestBump"]);
+// Where he is, he is: his own shot, going up for the ball or a hand at it,
+// the ball in his hands or coming to them - or down on the floor, sat or
+// knelt there (anybody else goes round him, not over him).
+const STAYS = new Set<AnimName>([
+	"fall",
+	"takeCharge",
+	"chargeDown",
+	"sitFloor",
+	"hurt",
+	"hurtKnee",
+	"hurtAnkle",
+	"hurtHead",
+	"hurtHand",
+	"hurtArm",
+	"kneel",
+	"kneelLap",
+	"kneelShoot",
+	"sit",
+	"chairDown",
+	"chairSit",
+	"chairUp",
+	"shoot",
+	"setShot",
+	"heave",
+	"fade",
+	"hook",
+	"layup",
+	"fingerRoll",
+	"layupClutch",
+	"layupHop",
+	"floater",
+	"powerLayup",
+	"scoop",
+	"reverseLayup",
+	"euroStep",
+	"spinMove",
+	"stepBack",
+	"dunk",
+	"dunk1",
+	"dunkPump",
+	"dunkPump1",
+	"tomahawk",
+	"windmill",
+	"catch",
+	"rebound",
+	"board",
+	"snatch",
+	"pickup",
+	"tipShot",
+	"tip",
+	"block",
+	"blockTwo",
+	"blockSwat",
+	"poke",
+	"strip",
+]);
+// Set where he is for a teammate.
+const SET = new Set<AnimName>(["screen", "postUp"]);
+// In it with the other man.
+const IN_IT = new Set<AnimName>([
+	"boxOut",
+	"fight",
+	"bump",
+	"contest",
+	"contestTwo",
+	"contestFace",
+	"reach",
+	"hack",
+]);
+// (The ball coming to him this soon, ms: his hands out for it where he is.)
+const BALL_COMING = 400;
+
+type Run = {
+	a: Track;
+	b: Track;
+	t0: number;
+	t1: number;
+	// The most they are into each other, feet.
+	most: number;
+	// From b to a, summed over the run (the way a is to be pushed).
+	ux: number;
+	uy: number;
+	// b's way over it, summed (for two right on each other).
+	vx: number;
+	vy: number;
+	// How much of it each takes.
+	wa: number;
+	wb: number;
+};
+
+// What a man is doing at t (the first of his acts going on then).
+const doingAt = (tr: Track, t: number): AnimName | undefined => {
+	const acts = tr.acts;
+	let lo = 0;
+	let hi = acts.length - 1;
+	let k = -1;
+	while (lo <= hi) {
+		const m = (lo + hi) >> 1;
+		if (acts[m]!.t0 <= t) {
+			k = m;
+			lo = m + 1;
+		} else {
+			hi = m - 1;
+		}
+	}
+	for (let i = k; i >= 0; i--) {
+		const a = acts[i]!;
+		if (a.t1 > t) {
+			return a.anim;
+		}
+		if (t - a.t0 > 8000) {
+			break;
+		}
+	}
+	return undefined;
+};
+
+// Every man kept off every other, from `from` on (a part of the game staged
+// on its own: nothing before it touched). How many steps aside it took.
+export const keepBodiesSolid = (
+	tl: CourtTimeline,
+	from = -Infinity,
+): number => {
+	const t0 = Math.max(0, from);
+	const T = tl.end;
+	const tracks = [...tl.tracks.values()].filter(
+		(tr) =>
+			tr.pid >= 0 &&
+			tr.shown.some(
+				([t, on], k) => on && t < T && (tr.shown[k + 1]?.[0] ?? Infinity) > t0,
+			),
+	);
+	const N = tracks.length;
+	const n = Math.max(0, Math.floor((T - t0) / BODY_STEP) + 1);
+	if (N < 2 || n === 0) {
+		return 0;
+	}
+	const ball: readonly BallSeg[] = tl.ball;
+	// Who has it at t, and who it is coming to by t + BALL_COMING.
+	const ballAt = (t: number): { holder?: number; coming?: number } => {
+		let lo = 0;
+		let hi = ball.length - 1;
+		let k = -1;
+		while (lo <= hi) {
+			const m = (lo + hi) >> 1;
+			if (ball[m]!.t0 <= t) {
+				k = m;
+				lo = m + 1;
+			} else {
+				hi = m - 1;
+			}
+		}
+		const s = ball[k];
+		if (!s) {
+			return {};
+		}
+		if (s.kind === "hold") {
+			return { holder: s.pid };
+		}
+		if (s.kind === "fly" && "pid" in s.to && s.t1 - t <= BALL_COMING) {
+			return { coming: s.to.pid };
+		}
+		return {};
+	};
+	const stays = (
+		tr: Track,
+		t: number,
+		at: { holder?: number; coming?: number },
+	) => {
+		if (tr.pid === at.holder || tr.pid === at.coming) {
+			return 3;
+		}
+		const a = doingAt(tr, t);
+		if (a === undefined) {
+			return 0;
+		}
+		return STAYS.has(a) ? 3 : SET.has(a) ? 2 : IN_IT.has(a) ? 1 : 0;
+	};
+	// Where each is at each look (NaN: not on the floor) - looked at again
+	// only where a step aside has moved him.
+	const X = tracks.map(() => new Float32Array(n));
+	const Y = tracks.map(() => new Float32Array(n));
+	const look = (i: number, s0: number, s1: number) => {
+		const tr = tracks[i]!;
+		const x = X[i]!;
+		const y = Y[i]!;
+		for (let s = s0; s < s1; s++) {
+			const p = floorSpotOf(tr, t0 + s * BODY_STEP);
+			x[s] = p ? p.x : Number.NaN;
+			y[s] = p ? p.y : Number.NaN;
+		}
+	};
+	for (let i = 0; i < N; i++) {
+		look(i, 0, n);
+	}
+	let steps = 0;
+	const touched = new Set<Track>();
+	// (The first go looks at everybody everywhere; each after it only at the
+	// men just stepped aside, where they were.)
+	let moved: Uint8Array | undefined;
+	let where: Uint8Array | undefined;
+	for (let round = 0; round < ROUNDS; round++) {
+		const open = new Map<number, Run>();
+		const done: Run[] = [];
+		const close = (key: number) => {
+			const r = open.get(key);
+			if (r) {
+				open.delete(key);
+				done.push(r);
+			}
+		};
+		for (let s = 0; s < n; s++) {
+			if (where && !where[s]) {
+				continue;
+			}
+			const t = t0 + s * BODY_STEP;
+			let at: { holder?: number; coming?: number } | undefined;
+			for (let i = 0; i < N; i++) {
+				const xi = X[i]![s]!;
+				if (Number.isNaN(xi)) {
+					continue;
+				}
+				const yi = Y[i]![s]!;
+				for (let j = i + 1; j < N; j++) {
+					if (moved && !moved[i] && !moved[j]) {
+						continue;
+					}
+					const dx = xi - X[j]![s]!;
+					const dy = yi - Y[j]![s]!;
+					// (NaN - not on the floor - is never nearer.)
+					if (!(dx * dx + dy * dy < BODY_MIN * BODY_MIN)) {
+						continue;
+					}
+					const A = tracks[i]!;
+					const B = tracks[j]!;
+					const da = doingAt(A, t);
+					const db = doingAt(B, t);
+					if (
+						(da !== undefined && TOGETHER_ON_PURPOSE.has(da)) ||
+						(db !== undefined && TOGETHER_ON_PURPOSE.has(db))
+					) {
+						continue;
+					}
+					at ??= ballAt(t);
+					const d = Math.sqrt(dx * dx + dy * dy);
+					const key = i * N + j;
+					let r = open.get(key);
+					if (r && t - r.t1 > JOIN_MS) {
+						close(key);
+						r = undefined;
+					}
+					if (!r) {
+						r = {
+							a: A,
+							b: B,
+							t0: t,
+							t1: t,
+							most: 0,
+							ux: 0,
+							uy: 0,
+							vx: 0,
+							vy: 0,
+							wa: 0,
+							wb: 0,
+						};
+						open.set(key, r);
+					}
+					r.t1 = t;
+					r.most = Math.max(r.most, BODY_MIN + BODY_MARGIN - d);
+					if (d > 0.05) {
+						r.ux += dx / d;
+						r.uy += dy / d;
+					}
+					if (s + 1 < n && !Number.isNaN(X[j]![s + 1]!)) {
+						r.vx += X[j]![s + 1]! - X[j]![s]!;
+						r.vy += Y[j]![s + 1]! - Y[j]![s]!;
+					}
+					// Who stays, over the run: the most either is ever set on it.
+					r.wa = Math.max(r.wa, stays(A, t, at));
+					r.wb = Math.max(r.wb, stays(B, t, at));
+				}
+			}
+			// (Done with, those not on each other any more.)
+			if (s % 4 === 0) {
+				for (const [key, r] of open) {
+					if (t - r.t1 > JOIN_MS) {
+						close(key);
+					}
+				}
+			}
+		}
+		done.push(...open.values());
+		open.clear();
+		if (done.length === 0) {
+			break;
+		}
+		const nowMoved = new Uint8Array(N);
+		const nowWhere = new Uint8Array(n);
+		const index = new Map(tracks.map((tr, i) => [tr, i]));
+		const again: [number, number, number][] = [];
+		for (const r of done) {
+			// The way apart: b to a, or - right through each other - across
+			// the way b goes (the same side every time for the same two).
+			let ux = r.ux;
+			let uy = r.uy;
+			let u = Math.hypot(ux, uy);
+			if (u / ((r.t1 - r.t0) / BODY_STEP + 1) < 0.3) {
+				const v = Math.hypot(r.vx, r.vy);
+				const side = r.a.pid > r.b.pid ? 1 : -1;
+				ux = v > 1e-3 ? (-r.vy / v) * side : 0;
+				uy = v > 1e-3 ? (r.vx / v) * side : side;
+				u = Math.hypot(ux, uy);
+			}
+			ux /= u;
+			uy /= u;
+			// Who gives way: the less set on where he is, all of it - the same,
+			// halfway each.
+			const shareA = r.wa === r.wb ? 0.5 : r.wa < r.wb ? 1 : 0;
+			const len = r.most;
+			const ramp = Math.max(ASIDE_LEAST, (1.5 * len * 1000) / ASIDE_FTPS);
+			const n0 = r.t0 - ramp;
+			const n1 = r.t1 + ramp;
+			// (Not back into a part of the game staged already.)
+			if (n0 < from) {
+				continue;
+			}
+			const add = (tr: Track, share: number, sx: number, sy: number) => {
+				if (share <= 0) {
+					return;
+				}
+				const dx = sx * len * share;
+				const dy = sy * len * share;
+				const list = (tr.nudges ??= []);
+				// (In pieces no longer than a nudge lasts - each going as the
+				// next comes, so together they hold him over all the way.)
+				let a = n0;
+				while (n1 - a > PIECE) {
+					const b = a + PIECE - ramp;
+					list.push({ t0: a, t1: b + ramp, dx, dy, ramp });
+					a = b;
+				}
+				list.push({ t0: a, t1: n1, dx, dy, ramp });
+				touched.add(tr);
+				steps++;
+				const i = index.get(tr)!;
+				nowMoved[i] = 1;
+				const s0 = Math.max(0, Math.floor((n0 - t0) / BODY_STEP));
+				const s1 = Math.min(n, Math.ceil((n1 - t0) / BODY_STEP) + 1);
+				nowWhere.fill(1, s0, s1);
+				again.push([i, s0, s1]);
+			};
+			add(r.a, shareA, ux, uy);
+			add(r.b, 1 - shareA, -ux, -uy);
+		}
+		for (const tr of touched) {
+			tr.nudges!.sort((x, y) => x.t0 - y.t0);
+		}
+		// (Where they are now, those moved - once their steps are in order.)
+		for (const [i, s0, s1] of again) {
+			look(i, s0, s1);
+		}
+		moved = nowMoved;
+		where = nowWhere;
+	}
+	forgetTurns(touched);
+	return steps;
+};

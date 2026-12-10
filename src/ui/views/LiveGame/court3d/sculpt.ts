@@ -67,6 +67,7 @@ import {
 	TEE_SLEEVE,
 } from "./meshBody.ts";
 import { armMoved, palmClear, rodClear } from "./contact.ts";
+import { handsKeptOff } from "./handsOff.ts";
 import { isJumperAnim, jumperTimingOf, type JumperAnim } from "./jumpers.ts";
 import { HAND_META } from "./handMesh.meta.ts";
 import type { FingersOn } from "./handRig.ts";
@@ -3009,10 +3010,13 @@ export const build = (
 	// (Just let go of it, his hands come off where it was.)
 	const held =
 		st.holding || st.grip !== undefined ? holdOf(st, body, q) : undefined;
-	let sk = pushedOn(
-		held ? gripped(held.sk, st, body, q) : onRim(skeleton(body, q), st, body),
+	let sk = handsKeptOff(
+		pushedOn(
+			held ? gripped(held.sk, st, body, q) : onRim(skeleton(body, q), st, body),
+			st,
+			body,
+		),
 		st,
-		body,
 	);
 	const P = seerOf(cam, st, px, ox, oy);
 	const { masses, add, wants } = massesFor(P, keep);

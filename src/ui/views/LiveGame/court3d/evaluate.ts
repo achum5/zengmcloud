@@ -307,6 +307,10 @@ export type PlayerState = {
 	// A hand of his on another man's body - a hand check, an arm bar, boxing
 	// him out - flat on him, its fingers open (see scene.ts, sculpt.ts).
 	palmOn?: { R?: boolean; L?: boolean };
+	// A hand of his that would be inside another man's body drawn back off
+	// it, toward his shoulder: by this much (in his own frame, in steps of
+	// HANDS_OFF_STEP feet - see handsOff.ts).
+	handsOff?: { R?: [number, number, number]; L?: [number, number, number] };
 	// The first bounce out of his hands, his hand on the ball as it pushes
 	// it down: where the ball is (its middle, in his own frame, feet), the
 	// hand, and how much it is on it (0 to 1) - see pushOnto.
@@ -8515,7 +8519,7 @@ const curveThrough = (
 // (Not two men meant to be up against each other: dapping up after the
 // game, hugging - see dapHug, and embrace - or one pulling the other up off
 // the floor by the hands.)
-const EMBRACES = new Set<AnimName>([
+export const EMBRACES = new Set<AnimName>([
 	"dap",
 	"dapPat",
 	"dapHug",

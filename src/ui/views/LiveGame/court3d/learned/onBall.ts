@@ -266,6 +266,16 @@ export const ON_BALL_CEIL_HELD = [5, 15];
 // nobody within 6 ft of the man with it 25-32 ft out 56% of the time to 28%,
 // NBA 47%; at 1.6, 41%.)
 export const ON_BALL_CEIL_SCALE = 1.6;
+// NOR NEARER HIM than his own share of NBA men on the ball were (the same
+// draw, unscaled): the mover would have him close in on a man who has had
+// it a while and stay there - with it 18 ft out and more, held 2 s+, the
+// nearest of them at 3.4-4.1 ft (NBA 4.3-6.3), a man of theirs within 3 ft
+// of the passer as he threw it on 23% of passes 8 ft+ (NBA 15%). With it,
+// 19% (3 games, the awkward-moment scan, 12-10). Kept to how far he was
+// from him 0.4 s on as above, the table keeps a man where he is - nearer
+// than NBA men stayed, as he is farther than they were without the
+// ceiling.
+export const ON_BALL_FLOOR_SCALE = 1;
 
 // ON_BALL_CEIL[r][h][q]: rim class r (onBallClass), had it h (above), how
 // far from him the 5q-th percentile of NBA men on the ball were (q 0..20;

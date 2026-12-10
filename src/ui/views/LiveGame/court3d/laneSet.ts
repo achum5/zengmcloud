@@ -34,8 +34,11 @@ export type LaneSet = {
 
 // A run that goes no further than this (ft) takes him nowhere.
 const STILL = 0.15;
-// Slower than this (ft/s), a creep: the last inches of a gap eased away.
+// Slower than this (ft/s), a creep: the last inches of a gap eased away -
+// unless more than this (ft) of it is still to go once the official has
+// the ball: then it is seen, a man inching over through the routine.
 const CREEP = 0.6;
+const CREEP_LEFT = 0.3;
 // No less time than this (ms) to get there in: too little to go through it
 // in, and it is left as it was.
 const SET_LEAST = 600;
@@ -241,7 +244,8 @@ const asideBy = (tr: Track, by: number, until: number, at: Sooner): boolean => {
 
 // His way there, if he is still on it after `by`: his runs from when they
 // set off up to the last that still takes him anywhere after then - not
-// counting a creep (see floor/inGame.ts settle). The first and last of
+// counting a creep (see floor/inGame.ts settle) with only its last inches
+// left by then. The first and last of
 // them, or nothing to go through quicker.
 const wayThere = (
 	tr: Track,
@@ -259,7 +263,13 @@ const wayThere = (
 			first = k;
 		}
 		const d = dist(m.from, m.to);
-		if (m.t1 > by && d > STILL && (d / (m.t1 - m.t0)) * 1000 > CREEP) {
+		// (How much of it is still to go once the official has it.)
+		const left = (d * (m.t1 - Math.max(by, m.t0))) / (m.t1 - m.t0);
+		if (
+			m.t1 > by &&
+			d > STILL &&
+			((d / (m.t1 - m.t0)) * 1000 > CREEP || left > CREEP_LEFT)
+		) {
 			last = k;
 		}
 	});

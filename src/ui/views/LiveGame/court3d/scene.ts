@@ -74,6 +74,7 @@ import { drawLights } from "./lights.ts";
 import { ctxPainter, type Painter } from "./painter.ts";
 import { atTable } from "./crew.ts";
 import { lineManOf, lineSpan, lineState } from "./handshake.ts";
+import { bonesFor, handsOffBodies } from "./handsOff.ts";
 import {
 	drawTableBack,
 	drawTableItems,
@@ -162,6 +163,7 @@ import {
 	skeleton,
 	type AnimName,
 	type Body,
+	type Skeleton,
 	type V3,
 } from "./poses.ts";
 import {
@@ -543,7 +545,8 @@ const momentNow = (
 			};
 		}
 	}
-	palmsOn(players, bodyFor);
+	const bonesOf = bonesFor(bodyFor);
+	palmsOn(players, bodyFor, bonesOf);
 	// (A hack, a reach, a poke: onto the ball, or the arm he goes for.)
 	const all = players.map((st) => ({ st, body: bodyFor(st.pid) }));
 	const teamOf = (pid: number) => players.find((q) => q.pid === pid)?.team;
@@ -553,6 +556,8 @@ const momentNow = (
 			st.tap = tap;
 		}
 	}
+	// (Last, with his arms where all that has them: no hand inside anybody.)
+	handsOffBodies(players, bodyFor, bonesOf);
 	return { t, players, ball };
 };
 // A hand of his on another man's body - a hand check, an arm bar, boxing
@@ -562,13 +567,17 @@ const momentNow = (
 // hand busy with the ball.
 const PALM_NEAR = 3.2;
 const PALM_ON = 0.3;
-const palmsOn = (players: PlayerState[], bodyFor: (pid: number) => Body) => {
+const palmsOn = (
+	players: PlayerState[],
+	bodyFor: (pid: number) => Body,
+	bonesOf: (q: PlayerState) => Skeleton,
+) => {
 	const torsos = new Map<PlayerState, { a: Pt3; b: Pt3; r: number }>();
 	const torsoOf = (q: PlayerState) => {
 		let o = torsos.get(q);
 		if (!o) {
 			const body = bodyFor(q.pid);
-			const sk = skeleton(body, poseOf(q));
+			const sk = bonesOf(q);
 			o = {
 				a: bodyPoint(q, sk.pelvis),
 				b: bodyPoint(q, sk.chest),
@@ -589,7 +598,7 @@ const palmsOn = (players: PlayerState[], bodyFor: (pid: number) => Body) => {
 		if (near.length === 0) {
 			continue;
 		}
-		const sk = skeleton(bodyFor(p.pid), poseOf(p));
+		const sk = bonesOf(p);
 		const on: { R?: boolean; L?: boolean } = {};
 		for (const [k, arm] of [
 			["R", sk.armR],

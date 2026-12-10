@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1339,
+		date: "2026-12-10",
+		text: "In 3D games, players no longer walk through each other or end up inside each other. Wherever two players would meet in the same spot, the one who isn't set where he is steps aside: the man with the ball, a shooter, a player going up for a rebound or lying on the floor stays put, and anyone else goes around him. A hand that would go into another player's body now stops at it instead, drawn back toward his shoulder or around the other man. And the man guarding the ball no longer creeps in to stand right on top of a ball handler who has held it a while: he stays as far off him as NBA defenders did.",
+	},
+	{
 		n: 1338,
 		date: "2026-12-10",
 		text: "In 3D games, passes no longer fly through defenders. A passer now looks at where the ball will really go on its way to his teammate, with everyone still moving, and waits or looks for someone else while a defender will be in the way, and players stay out of the path of a ball already in the air. When a defender is close to the way anyway, the pass goes up over his head, as NBA passers throw it, and is caught up high. Players walking with the ball, like an inbounder stepping out after a basket, now turn to face the man they throw to.",

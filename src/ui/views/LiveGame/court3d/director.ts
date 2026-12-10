@@ -250,6 +250,7 @@ import {
 	type Finish,
 } from "../../../util/liveGameWording.basketball.ts";
 import { stagingBeat } from "./stagingTick.ts";
+import { keepBodiesSolid } from "./solid.ts";
 import {
 	inSecondHalf,
 	trimBefore,
@@ -36840,6 +36841,8 @@ const compileHere = (
 		// all that has left him getting there.)
 		setOnTheLane(tl, d.laneSets, from);
 		noFarContests(tl, from);
+		// (Nobody inside anybody, whatever has put each where he is.)
+		keepBodiesSolid(tl, from);
 		noCarry(tl, from);
 		if (!last) {
 			tl.upTo = to + 1;
@@ -36916,6 +36919,7 @@ export const stagedTakingBack = (
 				keepInBounds(tl);
 				setOnTheLane(tl, d.laneSets);
 				noFarContests(tl);
+				keepBodiesSolid(tl);
 				noCarry(tl);
 				return { tl, bad };
 			}),

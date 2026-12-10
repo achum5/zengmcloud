@@ -864,6 +864,28 @@ def d_lane(G):
     return fl, max(1, n)
 
 
+@det("passer_crowded", "passes", "Defender on top of the passer as he throws",
+     "Share of completed passes 8 ft+ with a defender's middle within 3 ft of the passer's at the throw.")
+def d_passer_crowded(G):
+    fl = []
+    n = 0
+    for m in G["moves"]:
+        if m["shot"] or not m["same"] or not m["live"]:
+            continue
+        a = m["throw"]
+        if G["src"] == "real" and a > 0 and G["seg"][a - 1] == G["seg"][a]:
+            a -= 1
+        A, B = G["xy"][a, m["from"]], G["xy"][m["catch"], m["to"]]
+        if np.linalg.norm(B - A) < 8:
+            continue
+        n += 1
+        Ds = np.nonzero(G["team"][a] != G["team"][a, m["from"]])[0]
+        d = np.linalg.norm(G["xy"][a, Ds] - A, axis=1)
+        if d.min() < 3:
+            fl.append(flag(G, a, (m["from"], int(Ds[np.argmin(d)])), f"{d.min():.1f} ft"))
+    return fl, max(1, n)
+
+
 @det("steal_from_afar", "steals", "Steal by a man who was nowhere near",
      "A pass picked off by a defender who was 8 ft+ from its line when it was thrown.")
 def d_steal_far(G):

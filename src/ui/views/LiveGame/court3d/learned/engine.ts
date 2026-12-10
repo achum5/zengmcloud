@@ -31,6 +31,7 @@ import {
 	LINE_W,
 	ON_BALL_HAD,
 	ON_BALL_CEIL_SCALE,
+	ON_BALL_FLOOR_SCALE,
 	ON_BALL_W,
 	lineBy,
 	lineClass,
@@ -2494,6 +2495,17 @@ export const playLearned = (
 					if (ceil < cB) {
 						cB = ceil;
 						cA = Math.min(cA, cB);
+					}
+					// (Nor nearer him than that share of them were.)
+					const fs = cfg.onBallFloor ?? ON_BALL_FLOOR_SCALE;
+					if (fs > 0) {
+						const floor = Math.min(
+							cB,
+							fs * onBallCeil(rc, t - caughtAt, normalCdf(ceilU[i]!)),
+						);
+						if (floor > cA) {
+							cA = floor;
+						}
 					}
 				}
 				cX = wayAt(ob, t + cH, 0);

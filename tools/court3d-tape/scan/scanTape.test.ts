@@ -12,7 +12,8 @@
 // SCAN_HZ (default 30), SCAN_JOINTS=0 (spots only: about 4x quicker),
 // SCAN_WINDOWS=0 (skip noting which stretches the learned engine played),
 // SCAN_GID (default 1: the staging's seed, as a game id is in the game),
-// SCAN_T1 (ms: only the start of the game, for a quick look).
+// SCAN_T1 (ms: only the start of the game, for a quick look), SCAN_SET
+// (engine settings to try, JSON: '{"onBallW":4}').
 // Writes /out/<game>.f32 (frames) and /out/<game>.json (what they hold and
 // the staged game's lines, ball, whistles and possessions).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -36,6 +37,10 @@ import {
 	pushedOn,
 } from "../../../src/ui/views/LiveGame/court3d/evaluate.ts";
 import { withFloor } from "../../../src/ui/views/LiveGame/court3d/floor/inGame.ts";
+import {
+	handsKeptOff,
+	handsOffBodies,
+} from "../../../src/ui/views/LiveGame/court3d/handsOff.ts";
 import { setNets } from "../../../src/ui/views/LiveGame/court3d/learned/load.ts";
 import { parseNets } from "../../../src/ui/views/LiveGame/court3d/learned/nets.ts";
 import {
@@ -89,6 +94,8 @@ test.skipIf(!process.env.SCAN_GAMES)(
 	"awkward-moment scan tape",
 	() => {
 		const engine = nets();
+		// (SCAN_SET: engine settings to try, as JSON - see learned/nets.ts.)
+		Object.assign(engine.settings, JSON.parse(process.env.SCAN_SET ?? "{}"));
 		setNets(engine);
 		const hz = Number(process.env.SCAN_HZ ?? 30);
 		const step = 1000 / hz;
@@ -185,15 +192,24 @@ test.skipIf(!process.env.SCAN_GAMES)(
 								? 2
 								: 1
 						: 0;
-				let slot = 0;
+				// (Everybody on the floor first: each man's hands kept off the
+				// rest as the picture has them - see scene.ts momentNow.)
+				const sts: any[] = [];
 				for (const tr of tracks) {
-					if (slot >= SLOTS) {
+					if (sts.length >= SLOTS) {
 						break;
 					}
 					const st: any = evalPlayer(tl, tr.pid, t);
-					if (!st.shown) {
-						continue;
+					if (st.shown) {
+						sts.push(st);
 					}
+				}
+				if (joints) {
+					handsOffBodies(sts, () => body);
+				}
+				let slot = 0;
+				for (const st of sts) {
+					const tr = { pid: st.pid };
 					const p = o + HEAD + slot * per;
 					slot++;
 					out[p] = tr.pid;
@@ -212,12 +228,15 @@ test.skipIf(!process.env.SCAN_GAMES)(
 						st.holding || st.grip !== undefined
 							? holdOf(st, body, q)
 							: undefined;
-					const sk: any = pushedOn(
-						held
-							? gripped(held.sk, st, body, q)
-							: onRim(skeleton(body, q), st, body),
+					const sk: any = handsKeptOff(
+						pushedOn(
+							held
+								? gripped(held.sk, st, body, q)
+								: onRim(skeleton(body, q), st, body),
+							st,
+							body,
+						),
 						st,
-						body,
 					);
 					const pts = [
 						sk.pelvis,
