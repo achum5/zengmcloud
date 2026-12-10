@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1349,
+		date: "2026-12-10",
+		text: "In 3D games, a ball handler with a defender right up on him no longer pushes the ball or his hands into the defender's body. He keeps the ball off the man guarding him, pulled in or out to his side, with his hands and the dribble moving with it.",
+	},
+	{
 		n: 1348,
 		date: "2026-12-10",
 		text: "Sportsbook: good playoff teams stuck behind two powerhouses are now priced like a real book prices them, not as a hopeless +200000. The title and conference odds now count the chance that a contender's stars get hurt during the playoffs, and the doubt real books keep about every team (matched to real DraftKings and Las Vegas boards, where a 55-win 3-seed behind the 73-win Warriors and 67-win Spurs was +1600). A 56-win team behind two 68-win teams went from about +25000 to +3500 in testing.",

@@ -8,7 +8,8 @@ import {
 	pushedOn,
 	withBody,
 } from "./evaluate.ts";
-import { handsKeptOff, handsOffBodies, inside, torsoOf } from "./handsOff.ts";
+import { inside } from "./bodyShape.ts";
+import { handsKeptOff, handsOffBodies, torsoOf } from "./handsOff.ts";
 import { bodyOf, type Limb, skeleton } from "./poses.ts";
 import { compile } from "./testGame.ts";
 

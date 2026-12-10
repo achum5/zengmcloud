@@ -19,6 +19,7 @@ import {
 	type Placed,
 	gripped,
 	holdOf,
+	keptDribble,
 	neckLook,
 	onRim,
 	poseOf,
@@ -3012,7 +3013,9 @@ export const build = (
 		st.holding || st.grip !== undefined ? holdOf(st, body, q) : undefined;
 	let sk = handsKeptOff(
 		pushedOn(
-			held ? gripped(held.sk, st, body, q) : onRim(skeleton(body, q), st, body),
+			held
+				? gripped(held.sk, st, body, q)
+				: keptDribble(onRim(skeleton(body, q), st, body), st),
 			st,
 			body,
 		),

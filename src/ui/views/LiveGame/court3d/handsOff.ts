@@ -18,6 +18,7 @@
 // on the rim - nor two men meant to be up against each other (dapping up,
 // hugging: see EMBRACES).
 
+import { inside, type Torso, torsoShape } from "./bodyShape.ts";
 import { armMoved } from "./contact.ts";
 import {
 	bodyPoint,
@@ -41,17 +42,6 @@ import {
 // the hands kept off at 3.8 ft (the scan's tapes, 12-10) - and looking
 // costs a man's pose and skeleton each.)
 const NEAR = 3.2;
-// His torso as drawn (see sculpt.ts torsoMasses): out to his sides this
-// far, shares of his own build - across his chest (his shoulders' width
-// and the lats under them) and across his hips - out in front and behind
-// this far of his depth; and, past the ends of his spine, down under his
-// hips and up over his chest this far (feet).
-const CHEST_SIDE_SW = 0.6;
-const CHEST_SIDE_DP = 0.42;
-const HIP_SIDE_THIGH = 1.15;
-const FRONT_DP = 0.5;
-const UNDER = 0.4;
-const OVER = 0.3;
 // (A hand is this thick, half of it, feet: its middle that far off him.)
 const HAND_HALF = 0.07;
 // Drawn back no further than this share of the way to his shoulder - past
@@ -71,22 +61,6 @@ const NARROW = 5;
 // when it moves that much - see sprite.ts.)
 export const HANDS_OFF_STEP = 0.03;
 
-type Torso = {
-	// His hips and chest, and across them (to his left), level.
-	a: Pt3;
-	b: Pt3;
-	sa: [number, number];
-	sb: [number, number];
-	// How far out to his sides (at his hips, at his chest), in front and
-	// behind.
-	wa: number;
-	wb: number;
-	d: number;
-	// His head, and how big round.
-	h: Pt3;
-	hr: number;
-};
-
 const across = (st: PlayerState, l: Limb, r: Limb) => {
 	const L = bodyPoint(st, l.root);
 	const R = bodyPoint(st, r.root);
@@ -100,46 +74,16 @@ const across = (st: PlayerState, l: Limb, r: Limb) => {
 	return [x / n, y / n] as [number, number];
 };
 
-export const torsoOf = (st: PlayerState, body: Body, sk: Skeleton): Torso => ({
-	a: bodyPoint(st, sk.pelvis),
-	b: bodyPoint(st, sk.chest),
-	sa: across(st, sk.legL, sk.legR),
-	sb: across(st, sk.armL, sk.armR),
-	wa: body.hipW + body.thighR * HIP_SIDE_THIGH + HAND_HALF,
-	wb: body.shoulderW * CHEST_SIDE_SW + body.depth * CHEST_SIDE_DP + HAND_HALF,
-	d: body.depth * FRONT_DP + HAND_HALF,
-	h: bodyPoint(st, sk.head),
-	hr: body.headR + HAND_HALF,
-});
-
-// Is this point inside him?
-export const inside = (T: Torso, x: number, y: number, z: number): boolean => {
-	if ((x - T.h.x) ** 2 + (y - T.h.y) ** 2 + (z - T.h.z) ** 2 < T.hr * T.hr) {
-		return true;
-	}
-	const ax = T.b.x - T.a.x;
-	const ay = T.b.y - T.a.y;
-	const az = T.b.z - T.a.z;
-	const L2 = ax * ax + ay * ay + az * az || 1e-9;
-	const vx = x - T.a.x;
-	const vy = y - T.a.y;
-	const vz = z - T.a.z;
-	const along = (vx * ax + vy * ay + vz * az) / L2;
-	const u = Math.max(0, Math.min(1, along));
-	// Off his spine, and past either end of it.
-	const ox = vx - ax * u;
-	const oy = vy - ay * u;
-	const past = (along - u) * Math.sqrt(L2);
-	const cap = (past < 0 ? UNDER : OVER) + HAND_HALF;
-	const sx = T.sa[0] + (T.sb[0] - T.sa[0]) * u;
-	const sy = T.sa[1] + (T.sb[1] - T.sa[1]) * u;
-	const sn = Math.hypot(sx, sy) || 1;
-	const side = (ox * sx + oy * sy) / sn;
-	const front = (ox * sy - oy * sx) / sn;
-	const w = T.wa + (T.wb - T.wa) * u;
-	const e = (side / w) ** 2 + (front / T.d) ** 2 + (past / cap) ** 2;
-	return e < 1;
-};
+export const torsoOf = (st: PlayerState, body: Body, sk: Skeleton): Torso =>
+	torsoShape(
+		bodyPoint(st, sk.pelvis),
+		bodyPoint(st, sk.chest),
+		across(st, sk.legL, sk.legR),
+		across(st, sk.armL, sk.armR),
+		bodyPoint(st, sk.head),
+		body,
+		HAND_HALF,
+	);
 
 // Where this arm's hand goes to be out of them all (in his own frame, from
 // where it is) - nowhere, if it is in none of them, or his arm cannot take

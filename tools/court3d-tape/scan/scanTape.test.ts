@@ -32,6 +32,7 @@ import {
 	fastAtIn,
 	gripped,
 	holdOf,
+	keptDribble,
 	onRim,
 	poseOf,
 	pushedOn,
@@ -232,7 +233,7 @@ test.skipIf(!process.env.SCAN_GAMES)(
 						pushedOn(
 							held
 								? gripped(held.sk, st, body, q)
-								: onRim(skeleton(body, q), st, body),
+								: keptDribble(onRim(skeleton(body, q), st, body), st),
 							st,
 							body,
 						),
