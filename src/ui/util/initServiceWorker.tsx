@@ -1,9 +1,17 @@
 import { Workbox } from "workbox-window";
 import { GAME_NAME } from "../../common/constants.ts";
-import { freshReload } from "./freshReload.ts";
+import {
+	freshReload,
+	freshReloadWhenFree,
+	whenNoLiveGame,
+} from "./freshReload.ts";
 import { showNotification } from "./showNotification.ts";
 import { useState } from "react";
 import { ActionButton } from "../components/ActionButton.tsx";
+
+// "Update and refresh" pressed: the reload it asks for goes at once, live
+// game or not.
+let updateAsked = false;
 
 const ServiceWorkerNotification = ({ workbox }: { workbox: Workbox }) => {
 	const [updating, setUpdating] = useState(false);
@@ -19,6 +27,7 @@ const ServiceWorkerNotification = ({ workbox }: { workbox: Workbox }) => {
 				processing={updating}
 				processingText="Updating"
 				onClick={() => {
+					updateAsked = true;
 					workbox.messageSkipWaiting();
 					setUpdating(true);
 				}}
@@ -63,7 +72,7 @@ export const updateForNewerLeagueData = () => {
 						if (updateNow) {
 							updateNow();
 						} else {
-							freshReload();
+							freshReload("asked to update for a league mate's newer save");
 						}
 					}}
 				>
@@ -76,12 +85,16 @@ export const updateForNewerLeagueData = () => {
 	if (reloadedRecently) {
 		return;
 	}
-	window.sessionStorage?.setItem(NEWER_APP_RELOAD_KEY, String(Date.now()));
-	if (updateNow) {
-		updateNow();
-	} else {
-		freshReload();
-	}
+	// (Not under a live game: it plays on to its final first - see
+	// whenNoLiveGame. The league's newer data waits for it.)
+	whenNoLiveGame(() => {
+		window.sessionStorage?.setItem(NEWER_APP_RELOAD_KEY, String(Date.now()));
+		if (updateNow) {
+			updateNow();
+		} else {
+			freshReload("a league mate's save is in a newer format");
+		}
+	});
 };
 
 export const initServiceWorker = async () => {
@@ -123,7 +136,11 @@ export const initServiceWorker = async () => {
 		workbox.addEventListener("activated", (event) => {
 			if (event.isExternal || updateAvailableNotificationShowing) {
 				// Maybe another tab? Or (for reasons I don't understand) the first tab opened, if it was only opened once, even though clientsClaim is used in the sw and controlling event fires, and then an update happens
-				freshReload();
+				if (updateAsked) {
+					freshReload("updated to a newer version (Update and refresh)");
+				} else {
+					freshReloadWhenFree("a newer version of the game took over");
+				}
 			} else if (!event.isUpdate) {
 				showNotification({
 					extraClass: "",
@@ -163,7 +180,7 @@ export const initServiceWorker = async () => {
 					// None (or the check failed): a fresh load is all that's left.
 					setTimeout(() => {
 						if (!updateAvailable) {
-							freshReload();
+							freshReloadWhenFree("updating to a newer version");
 						}
 					}, 15_000);
 				});
@@ -177,7 +194,11 @@ export const initServiceWorker = async () => {
 				updateAvailableNotificationShowing ||
 				updatingNow
 			) {
-				freshReload();
+				if (updateAsked) {
+					freshReload("updated to a newer version (Update and refresh)");
+				} else {
+					freshReloadWhenFree("a newer version of the game took over");
+				}
 			}
 		});
 

@@ -4716,7 +4716,7 @@ const Court3D = ({
 			{newerThere ? (
 				<button
 					type="button"
-					onClick={freshReload}
+					onClick={() => freshReload("Update pressed in the 3D game")}
 					style={{
 						position: "absolute",
 						left: "2cqw",

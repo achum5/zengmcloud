@@ -1,4 +1,4 @@
-import { freshReload } from "./freshReload.ts";
+import { freshReload, whenNoLiveGame } from "./freshReload.ts";
 import { local } from "./local.ts";
 import { unregisterServiceWorkers } from "./unregisterServiceWorkers.ts";
 
@@ -53,11 +53,11 @@ const reload = async () => {
 			await unregisterServiceWorkers();
 		} catch {}
 	}
-	freshReload();
+	freshReload("a part of the game's old version was gone");
 };
 
-// True if the page will be loaded again for it - now, or (a sim going) as
-// soon as the sim is done.
+// True if the page will be loaded again for it - now, or (a sim going, a
+// live game playing) as soon as it is done.
 export const reloadForStaleChunk = (error: unknown) => {
 	if (!isStaleChunkError(error)) {
 		return false;
@@ -66,13 +66,19 @@ export const reloadForStaleChunk = (error: unknown) => {
 		return true;
 	}
 	pending = true;
+	// (And never under a live game playing here: see whenNoLiveGame.)
+	const reloadWhenFree = () => {
+		whenNoLiveGame(() => {
+			void reload();
+		});
+	};
 	if (!local.getState().gameSimInProgress) {
-		void reload();
+		reloadWhenFree();
 	} else {
 		const unsubscribe = local.subscribe((state) => {
 			if (!state.gameSimInProgress) {
 				unsubscribe();
-				void reload();
+				reloadWhenFree();
 			}
 		});
 	}

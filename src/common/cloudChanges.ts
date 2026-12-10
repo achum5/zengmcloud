@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1345,
+		date: "2026-12-10",
+		text: "A live game no longer crashes to the final score part way through. If the phone stopped the game's background worker mid-game (iPhones do this when memory runs short), or a new version went live, the game reloaded the whole page right then and landed on the scores page. Now the live game always plays on to its final first.",
+	},
+	{
 		n: 1344,
 		date: "2026-12-10",
 		text: "Daily Schedule: Sim CPU games now shows on a day with only CPU games too (it plays them all), not just on days that also have a user game.",

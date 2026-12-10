@@ -38,6 +38,7 @@ import type { LocalBroadcasts } from "../../../common/scoreBug.ts";
 import useTitleBar from "../../hooks/useTitleBar.tsx";
 import { helpers } from "../../util/helpers.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
+import { holdReloads } from "../../util/freshReload.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { local, useLocal } from "../../util/local.ts";
 import { PortraitSeason } from "../../util/portraitJerseys.ts";
@@ -1888,6 +1889,8 @@ export const LiveGame = (props: View<"liveGame">) => {
 			: undefined;
 	const leaveBroadcastGidRef = useRef(leaveBroadcastGid);
 	leaveBroadcastGidRef.current = leaveBroadcastGid;
+	// Held while the game plays here (see holdReloads, below).
+	const releaseReloads = useRef<(() => void) | undefined>(undefined);
 	// Number of events we started with, so cursor = initial - remaining tells us
 	// how far the simmer (or we) have played.
 	const initialEventCount = useRef(0);
@@ -2253,6 +2256,9 @@ export const LiveGame = (props: View<"liveGame">) => {
 				if (!boxScore.current.exhibition) {
 					setDirty(false);
 				}
+				// (And the page may be loaded again now, if it was asked to be.)
+				releaseReloads.current?.();
+				releaseReloads.current = undefined;
 				onLiveSimOver(boxScore.current.gid, true);
 			}
 
@@ -2297,6 +2303,23 @@ export const LiveGame = (props: View<"liveGame">) => {
 		},
 		[clearPlaybackTimeout, processToNextPause],
 	);
+
+	// Playing: nothing loads the page again under it (see holdReloads). Not
+	// while following a league mate's game, which the league's worker steps
+	// line by line: without it, it would only stand still.
+	useEffect(() => {
+		if (!started || isFollower || boxScore.current?.gameOver) {
+			return;
+		}
+		const release = holdReloads();
+		releaseReloads.current = release;
+		return () => {
+			release();
+			if (releaseReloads.current === release) {
+				releaseReloads.current = undefined;
+			}
+		};
+	}, [started, isFollower]);
 
 	useEffect(() => {
 		if (props.events && !started) {

@@ -149,6 +149,21 @@ export const logLine = (text: string) => {
 	save();
 };
 
+// Something that happened, now, kept at once rather than within SAVE_MS:
+// the page is about to go (see freshReload.ts).
+export const logLineNow = (text: string) => {
+	logLine(text);
+	if (saving !== undefined) {
+		clearTimeout(saving);
+		saving = undefined;
+	}
+	try {
+		localStorage.setItem(KEY, JSON.stringify(loaded()));
+	} catch {
+		// (Kept in this tab only.)
+	}
+};
+
 // When the run now began (performance.now()), if one has.
 export const runAt = (): number | undefined => now?.t0;
 
