@@ -783,6 +783,75 @@ describe("3D: stagings side by side", () => {
 		assert.strictEqual(await c, 30);
 	});
 
+	// THE DEVICE SHORT OF MEMORY (see memory.ts): a game for later not
+	// begun till it eases; a worker that has staged one put down before the
+	// next, the next to a fresh one.
+	const shortPool = () => {
+		const { made, spawn } = fakeWorkers();
+		let short = true;
+		let eased: (() => void)[] = [];
+		const downs: number[] = [];
+		const stage = makeStagerPool<number, number>(
+			{ compile: (n) => n * 10, later: (tl) => tl + 1, spawn, what: "test" },
+			() => 2,
+			undefined,
+			{
+				short: () => short,
+				eased: (fn) => {
+					eased.push(fn);
+				},
+				down: () => downs.push(1),
+			},
+		);
+		const ease = () => {
+			short = false;
+			const go = eased;
+			eased = [];
+			for (const fn of go) {
+				fn();
+			}
+		};
+		return { made, stage, downs, ease };
+	};
+
+	test("short of memory: one for later waits, one wanted now goes", async () => {
+		const { made, stage, ease } = shortPool();
+		const later = stage(1, undefined, () => 1);
+		const now = stage(2, undefined, () => 0);
+		await tick();
+		assert.strictEqual(made.length, 1);
+		assert.strictEqual(made[0]!.sent.length, 1);
+		made[0]!.answer();
+		assert.strictEqual(await now, 20);
+		await tick();
+		// (Still short: the one for later not sent.)
+		assert.strictEqual(made.flatMap((w) => w.sent).length, 1);
+		ease();
+		await tick();
+		assert.strictEqual(made.flatMap((w) => w.sent).length, 2);
+		assert.strictEqual(made[0]!.sent.length, 2);
+		made[0]!.answer();
+		assert.strictEqual(await later, 10);
+	});
+
+	test("short of memory: a worker that has staged a part put down before the next", async () => {
+		const { made, stage, downs } = shortPool();
+		const a = stage(1, undefined, undefined, true);
+		const b = stage(2, undefined, undefined, true);
+		await tick();
+		made[0]!.answerFirst();
+		made[0]!.answerAfter(11);
+		assert.strictEqual(await a, 10);
+		await tick();
+		// (The second part to a fresh worker, the first put down.)
+		assert.isTrue(made[0]!.terminated);
+		assert.strictEqual(downs.length, 1);
+		assert.strictEqual(made.length, 2);
+		assert.strictEqual(made[1]!.sent.length, 1);
+		made[1]!.answer();
+		assert.strictEqual(await b, 20);
+	});
+
 	test("one still waiting for a worker, let go: never sent", async () => {
 		const { made, stage } = poolOf(1);
 		const told: unknown[] = [];

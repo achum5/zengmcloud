@@ -363,6 +363,7 @@ import {
 	noteCut,
 } from "./runLog.ts";
 import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
+import { watchMemory } from "./memory.ts";
 import { LINE_Y, lineSpan } from "./handshake.ts";
 import {
 	aimFor,
@@ -1728,8 +1729,12 @@ const Court3D = ({
 			life.current = new AbortController();
 		}
 		const ends = life.current!;
+		// (And while it is up, how near the page is to the end of the memory
+		// it may have: see memory.ts.)
+		const unwatch = watchMemory();
 		return () => {
 			ends.abort();
+			unwatch();
 		};
 	}, []);
 	// The players' faces (see useFaces) - and each one's head drawn from his.

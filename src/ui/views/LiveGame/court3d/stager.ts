@@ -109,6 +109,8 @@ export const makeStager = <I, T>({
 	let worker: Worker | undefined;
 	// Whether it got going at all.
 	let ready = false;
+	// (Games it has staged since it was started: see putDown.)
+	let served = 0;
 	let unavailable = false;
 	let nextId = 0;
 	const waiting = new Map<number, Waiting<I, T>>();
@@ -210,6 +212,7 @@ export const makeStager = <I, T>({
 			return undefined;
 		}
 		ready = false;
+		served = 0;
 		worker.onmessage = (
 			event: MessageEvent<{
 				ready?: true;
@@ -246,6 +249,7 @@ export const makeStager = <I, T>({
 				return;
 			}
 			waiting.delete(id);
+			served += 1;
 			// (On to the next, if any - or nothing left for it.)
 			listen(QUIET_FIRST_MS);
 			restIdle();
@@ -334,6 +338,21 @@ export const makeStager = <I, T>({
 	// No worker to be had: staged here, on the page's own thread.
 	stage.onPage = () => unavailable || typeof Worker === "undefined";
 
+	// PUT DOWN NOW, between one game and the next, if it has staged any and
+	// is on none: what staging left it let go of with it, the next game to a
+	// fresh one (see makeStagerPool's `memory`). (Whether it was.)
+	stage.putDown = () => {
+		if (!worker || waiting.size > 0 || served === 0) {
+			return false;
+		}
+		hush();
+		clearTimeout(idle);
+		idle = undefined;
+		worker.terminate();
+		worker = undefined;
+		return true;
+	};
+
 	return stage;
 };
 
@@ -345,6 +364,7 @@ export type Stager<I, T> = ((
 ) => Promise<T>) & {
 	abandon: (promise: Promise<T>) => void;
 	onPage: () => boolean;
+	putDown: () => boolean;
 };
 
 // THE WORKER'S SIDE: up and running, then each game it is asked for staged
@@ -440,6 +460,21 @@ export const serveStaging = <I, H>(
 // beside the picture's own (frames late), and two workers' memory (see
 // IDLE_MS).
 const AHEAD_MS = 150;
+// THE DEVICE SHORT OF MEMORY (`memory` - see court3d/memory.ts): while it
+// is, a game staged only for later (rank above 0: one not on the screen) is
+// not begun - begun once it is not; and a worker that has staged a game is
+// put down before the next is given it, the next to a fresh one. A worker
+// that has just staged a part holds what staging left it (200-300 MB under
+// Safari's JavaScriptCore) till it is put down, and the next part piled on
+// top of it - the moment a phone near its end let go of the page (Ben's
+// iPhone 15: gone as part 1 came in and part 2 began).
+export type StagingMemory = {
+	short: () => boolean;
+	eased: (fn: () => void) => void;
+	// (Told each time a worker is put down for it.)
+	down?: () => void;
+	held?: (n: number) => void;
+};
 export type PoolStager<I, T> = Stager<I, T> & {
 	(
 		input: I,
@@ -454,6 +489,7 @@ export const makeStagerPool = <I, T>(
 	opts: Parameters<typeof makeStager<I, T>>[0],
 	size: () => number,
 	lost?: (busy: number) => void,
+	memory?: StagingMemory,
 ): PoolStager<I, T> => {
 	type Entry = {
 		input: I;
@@ -489,31 +525,50 @@ export const makeStagerPool = <I, T>(
 		}
 	};
 	const most = () => (one || subs[0]!.onPage() ? 1 : Math.max(1, size()));
+	// (Held for the memory: gone through again once it eases.)
+	let heldFor = false;
 	const pump = () => {
+		const short = memory?.short() ?? false;
 		while (queue.length > 0) {
 			// (The first worker free, and the one wanted soonest of those it
-			// can have - one `alone`, only the first.)
+			// can have - one `alone`, only the first. Short of memory, only
+			// one wanted now.)
 			let i = -1;
 			let at = -1;
+			let held = false;
 			for (let k = 0; k < most() && at < 0; k++) {
 				if (busy[k]) {
 					continue;
 				}
 				for (let q = 0; q < queue.length; q++) {
-					if (
-						(k === 0 || !queue[q]!.alone) &&
-						(at < 0 || (queue[q]!.rank?.() ?? 0) < (queue[at]!.rank?.() ?? 0))
-					) {
+					if (k !== 0 && queue[q]!.alone) {
+						continue;
+					}
+					const rank = queue[q]!.rank?.() ?? 0;
+					if (short && rank > 0) {
+						held = true;
+					} else if (at < 0 || rank < (queue[at]!.rank?.() ?? 0)) {
 						at = q;
 					}
 				}
 				i = k;
 			}
 			if (at < 0) {
+				if (held && !heldFor) {
+					heldFor = true;
+					memory!.held?.(queue.length);
+					memory!.eased(() => {
+						heldFor = false;
+						pumpSoon(true);
+					});
+				}
 				return;
 			}
 			const entry = queue.splice(at, 1)[0]!;
 			subs[i] ??= makeStager(opts);
+			if (short && subs[i]!.putDown()) {
+				memory!.down?.();
+			}
 			busy[i] = entry;
 			entry.on = i;
 			let freed = false;
@@ -589,6 +644,7 @@ export const makeStagerPool = <I, T>(
 		}
 	};
 	stage.onPage = () => subs[0]!.onPage();
+	stage.putDown = () => subs.map((sub) => sub.putDown()).some(Boolean);
 	stage.busy = () => busy.filter(Boolean).length + queue.length;
 	stage.most = most;
 	return stage;

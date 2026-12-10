@@ -3,6 +3,8 @@ import type { HeadDeep, HeadTone } from "./headGeo.ts";
 import { HEAD_SCULPT } from "./headSculpt.ts";
 import { buildHeadDeep, planHead } from "./headWorker.ts";
 import { betweenFrames } from "./betweenFrames.ts";
+import { memoryShort, whenMemoryEases } from "./memory.ts";
+import { letGoOf } from "./letGo.ts";
 import {
 	CAPS,
 	faceSvg,
@@ -329,9 +331,22 @@ const tileSized = (svg: string) =>
 	svg
 		.replace('width="400"', `width="${TILE.w}"`)
 		.replace('height="600"', `height="${TILE.h}"`);
+// (The page short of memory - see memory.ts: the next head begun once it
+// is not. A head made is kept - its pictures and shape on the page till he
+// is first drawn, on the card all game - and its making the worker's own
+// memory besides; his head as it always was meanwhile.)
+let heldShort = false;
 const deepNext = () => {
-	const job = paging ? undefined : firstJob();
+	const job = paging || heldShort ? undefined : firstJob();
 	if (!job) {
+		return;
+	}
+	if (memoryShort()) {
+		heldShort = true;
+		whenMemoryEases(() => {
+			heldShort = false;
+			deepNext();
+		});
 		return;
 	}
 	deepJobs.splice(deepJobs.indexOf(job), 1);
@@ -360,7 +375,15 @@ const deepNext = () => {
 			for (const svg of plan.tiles) {
 				const img = svg ? await svgImage(tileSized(svg)) : undefined;
 				made.push(
-					img ? tileTurn(() => tilePixels(img)) : Promise.resolve(undefined),
+					img
+						? tileTurn(() => {
+								const px = tilePixels(img);
+								// (Its picture let go of now it is pixels - not
+								// kept, thirteen a head, till it is collected.)
+								letGoOf(img);
+								return px;
+							})
+						: Promise.resolve(undefined),
 				);
 			}
 			tiles = await Promise.all(made);

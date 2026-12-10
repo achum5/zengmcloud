@@ -5,6 +5,7 @@ import { snapForCursor } from "./timeline.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { stepHere } from "./switches.ts";
 import { logLine } from "./runLog.ts";
+import { memoryShort, whenMemoryEases } from "./memory.ts";
 import { withSpots } from "./shotSpots.ts";
 import { loadLibrary } from "./moves/load.ts";
 import { floorHere, learnedHere } from "./floor/setting.ts";
@@ -40,6 +41,7 @@ const stagersHere = (): number => {
 	return (nav.hardwareConcurrency ?? 2) >= 8 ? 4 : 2;
 };
 
+const SHORT_IDLE_MS = 50;
 const staged = makeStagerPool<StageInput, Staged>(
 	{
 		compile: withNetsAsked(
@@ -53,14 +55,34 @@ const staged = makeStagerPool<StageInput, Staged>(
 		idled: () => {
 			logLine("staging: a worker put down, nothing left to stage");
 		},
-		// (A phone's put down sooner: see IDLE_PHONE_MS.)
-		idleMs: () => (stagersHere() <= 2 ? IDLE_PHONE_MS : undefined),
+		// (A phone's put down sooner: see IDLE_PHONE_MS - and any, at once,
+		// short of memory: see memory.ts. A moment, not none: a part waiting
+		// for it is given to a fresh one - see makeStagerPool's `memory` -
+		// not left to look like nothing left.)
+		idleMs: () =>
+			memoryShort()
+				? SHORT_IDLE_MS
+				: stagersHere() <= 2
+					? IDLE_PHONE_MS
+					: undefined,
 	},
 	stagersHere,
 	(n) => {
 		logLine(
 			`staging: a worker was put down with ${n} at work, one at a time from now`,
 		);
+	},
+	{
+		short: memoryShort,
+		eased: whenMemoryEases,
+		down: () => {
+			logLine(
+				"staging: a worker put down before its next part, memory short - a fresh one for it",
+			);
+		},
+		held: (n) => {
+			logLine(`staging: ${n} staged for later held, memory short`);
+		},
 	},
 );
 
