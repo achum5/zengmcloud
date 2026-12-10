@@ -1898,6 +1898,7 @@ const Court3D = ({
 			const cam = headshotCamera(SHOT_W, SHOT_H);
 			try {
 				card.target = target.fb;
+				card.targetFor = "headshots";
 				gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
 				const drawn = prepGpu(
 					card,
@@ -1917,6 +1918,7 @@ const Court3D = ({
 				takingDrop();
 			} finally {
 				card.target = undefined;
+				card.targetFor = undefined;
 				gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 			}
 			return;
@@ -3795,9 +3797,11 @@ const Court3D = ({
 					const [back, front] = focusSplit(frame, focusOn);
 					try {
 						card.target = fo.fb;
+						card.targetFor = "focus";
 						gl.bindFramebuffer(gl.FRAMEBUFFER, fo.fb);
 						const drew = prepGpu(card, back, fo.w, fo.h)();
 						card.target = undefined;
+						card.targetFor = undefined;
 						gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 						if (drew) {
 							focusSoften(gl, fo, fw * FOCUS_SOFT);
@@ -3807,6 +3811,7 @@ const Court3D = ({
 						logLine(`close-up focus failed: ${String(error)}`);
 					} finally {
 						card.target = undefined;
+						card.targetFor = undefined;
 						gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 					}
 				}

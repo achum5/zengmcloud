@@ -51,3 +51,22 @@ export const renderTaken = (): number => {
 	took = 0;
 	return ms;
 };
+
+// THE PAGE UNDER THE COURT (see gamecast AsFeed): drawn as work that can
+// wait, in slices with the picture's frames in between - but put in (its
+// changes to the page, and what reads the page's layout after them) all at
+// once. That part timed: into the page's time, and a long one told (see
+// renderLong).
+let feedFrom: number | undefined;
+export const feedBegins = () => {
+	feedFrom = performance.now();
+};
+export const feedEnds = (): number | undefined => {
+	if (feedFrom === undefined) {
+		return undefined;
+	}
+	const ms = performance.now() - feedFrom;
+	took += ms;
+	feedFrom = undefined;
+	return ms;
+};

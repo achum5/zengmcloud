@@ -53,7 +53,7 @@ import {
 } from "./hairCards.ts";
 import { HEAD_OF, KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
 import { FACE_LIFT } from "../sculpt.ts";
-import { attrib, buffer, compile, type Prog } from "./gl.ts";
+import { attrib, buffer, compile, compileSoon, type Prog } from "./gl.ts";
 import { MAN_BONES_UNIT, MAN_SHADE_GLSL } from "./men.ts";
 import { HAIR3D } from "../hair3d.ts";
 
@@ -693,18 +693,19 @@ type Made = {
 };
 export type HeadsGl = {
 	prog: Prog;
-	// (Made when a cap is first wanted - none, if it would not be.)
-	cap?: Prog | null;
+	// (Its program, asked for with the rest - see headsOnto: undefined while
+	// still being made, null if it can't be.)
+	cap: () => Prog | null | undefined;
 	made: Map<HeadDeep, Made>;
 	frame: number;
-	// Their beards, real hair (see beard3d.ts): made when first wanted.
-	beards?: BeardsGl;
+	// Their beards, real hair (see beard3d.ts).
+	beards: BeardsGl;
 	// Their hair grown out of their heads (see hairGrown.ts), and the noise
-	// its hairs are cut from: made when first wanted.
-	hairs?: HairsGl;
+	// its hairs are cut from (made when first wanted).
+	hairs: HairsGl;
 	noise?: WebGLTexture;
-	// Their hair in cards (see hairCards.ts): made when first wanted.
-	cards?: CardsGl;
+	// Their hair in cards (see hairCards.ts).
+	cards: CardsGl;
 	// Every head's close-up parts on the card, as soon as it is drawn at
 	// all, and kept there (see Tier) - the lead-in's, its close-ups and
 	// headshots cut to from anywhere.
@@ -1282,9 +1283,26 @@ export const headsCloseReady = (
 	return ready;
 };
 
+// ALL ITS PROGRAMS ASKED FOR AT ONCE: the heads', and those of all that
+// may go on them - a cap, beards, hair grown or in cards - each made while
+// the card goes on drawing (see gl.ts compileSoon), under black (see
+// Court3D's warming), not the first time a head with one is in sight: on a
+// phone each a frame or more of the card's own, there and then - the
+// lead-in's first heads with depth in, Alex's iPhone 2026-12-09, six of them
+// made in one frame a second and a half after the picture came up.
 export const headsOnto = (gl: WebGL2RenderingContext): HeadsGl | undefined => {
 	const prog = compile(gl, vert(), FRAG, LOCS);
-	return prog ? { prog, made: new Map(), frame: 0 } : undefined;
+	return prog
+		? {
+				prog,
+				cap: compileSoon(gl, capVert(), CAP_FRAG, LOCS),
+				beards: beardsOnto(gl),
+				hairs: hairsOnto(gl),
+				cards: cardsOnto(gl),
+				made: new Map(),
+				frame: 0,
+			}
+		: undefined;
 };
 const drop = (gl: WebGL2RenderingContext, m: Made) => {
 	fineDrop(gl, m.fine);
@@ -1342,17 +1360,16 @@ export const headsFineLetGo = (gl: WebGL2RenderingContext, h: HeadsGl) => {
 export const headsDrop = (gl: WebGL2RenderingContext, h: HeadsGl) => {
 	for (const [deep, m] of h.made) {
 		drop(gl, m);
-		if (h.beards) {
-			beardDrop(gl, h.beards, deep);
-		}
+		beardDrop(gl, h.beards, deep);
 	}
 	h.made.clear();
 	if (h.noise) {
 		gl.deleteTexture(h.noise);
 	}
 	gl.deleteProgram(h.prog.p);
-	if (h.cap) {
-		gl.deleteProgram(h.cap.p);
+	const cap = h.cap();
+	if (cap) {
+		gl.deleteProgram(cap.p);
 	}
 };
 const make = (
@@ -1741,7 +1758,6 @@ export const headsDeepDraw = (
 	// Their hair, grown out of them (see hairGrown.ts).
 	if (hairs.length > 0) {
 		gl.bindVertexArray(null);
-		h.hairs ??= hairsOnto(gl);
 		h.noise ??= noiseOnto(gl);
 		hairsDraw(gl, h.hairs, hairs, h.noise, view, tint, real);
 		gl.activeTexture(gl.TEXTURE0 + UNIT);
@@ -1749,21 +1765,16 @@ export const headsDeepDraw = (
 	// Their hair in cards (see hairCards.ts).
 	if (cards.length > 0) {
 		gl.bindVertexArray(null);
-		h.cards ??= cardsOnto(gl);
 		cardsDraw(gl, h.cards, cards, view, tint, real);
 		gl.activeTexture(gl.TEXTURE0 + UNIT);
 	}
 	// Their beards, over them (see beard3d.ts).
 	if (heads.some((head) => head.deep.beard)) {
-		h.beards ??= beardsOnto(gl);
 		beardsDraw(gl, h.beards, heads, drawn, view, tint, real);
 	}
 	// Their caps, those in one (see capGeo.ts).
 	if (heads.some((head) => head.deep.cap)) {
-		if (h.cap === undefined) {
-			h.cap = compile(gl, capVert(), CAP_FRAG, LOCS) ?? null;
-		}
-		const cap = h.cap;
+		const cap = h.cap();
 		if (cap) {
 			const v = cap.u;
 			gl.useProgram(cap.p);
@@ -1841,9 +1852,7 @@ export const headsDeepDraw = (
 			if (h.frame - m.seen > KEPT && onCardIn.get(deep) !== h) {
 				drop(gl, m);
 				h.made.delete(deep);
-				if (h.beards) {
-					beardDrop(gl, h.beards, deep);
-				}
+				beardDrop(gl, h.beards, deep);
 			}
 		}
 	}

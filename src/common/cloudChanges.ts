@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1335,
+		date: "2026-12-10",
+		text: "3D games drop fewer frames. During play, the page under the court no longer redraws all at once with every play: the court and the score bug update right away, the plays, box score and charts follow a moment later in small pieces between frames, and sections you have scrolled away from wait until you come back to them. In the pregame show, the picture now stays dark until the arena is really ready, and the 3D heads' hair, beards and caps are prepared before the show comes up instead of the first time a player is seen, which froze the picture for about two seconds just after it started.",
+	},
+	{
 		n: 1334,
 		date: "2026-12-09",
 		text: "Shared leagues catch up much faster. When your device has missed days that league mates simmed, it now saves a stretch of them together instead of one day at a time: in testing, 60 missed sim days went from about 13 seconds to 2 on a computer, and from about 49 seconds to 8 on a slower phone. The league comes out exactly the same.",

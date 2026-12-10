@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { ErrorBoundary } from "../../../components/ErrorBoundary.tsx";
 import { FOOT_BAR_EVENT } from "../../../util/stickyHeaderPin.ts";
 import {
+	startTransition,
 	useEffect,
 	useRef,
 	useState,
@@ -324,7 +325,10 @@ const UNDRAWN_HEIGHT = 420;
 // A SECTION, DRAWN ONCE IT IS NEAR: its heading always, its body once it comes
 // within a window or so of being seen (or a jump goes to it or past it) - and
 // kept from then on. The page as one long page costs no more to open than the
-// part of it on screen.
+// part of it on screen. And while it is out of sight again, kept as it was
+// last drawn: a live game's page drawn again with every play draws again only
+// what is near the window (see `near`), the rest brought up to date as it
+// comes back into sight.
 const LazySection = ({
 	section,
 	force,
@@ -333,23 +337,30 @@ const LazySection = ({
 	force: boolean;
 }) => {
 	const ref = useRef<HTMLElement>(null);
-	const [near, setNear] = useState(false);
-	const shown = near || force;
+	// (Ever near: drawn. Near now: drawn again with the page.)
+	const [drawn, setDrawn] = useState(false);
+	const [near, setNear] = useState(true);
+	const shown = drawn || force;
 	useEffect(() => {
-		if (shown) {
-			return;
-		}
 		const el = ref.current;
 		if (!el || typeof IntersectionObserver === "undefined") {
-			setNear(true);
+			setDrawn(true);
 			return;
 		}
 		const observer = new IntersectionObserver(
 			(entries) => {
-				if (entries.some((e) => e.isIntersecting)) {
-					setNear(true);
-					observer.disconnect();
+				const entry = entries.at(-1);
+				if (!entry) {
+					return;
 				}
+				if (entry.isIntersecting) {
+					setDrawn(true);
+				}
+				// (Brought up to date as page work that can wait a frame: see
+				// startTransition.)
+				startTransition(() => {
+					setNear(entry.isIntersecting);
+				});
 			},
 			{ rootMargin: "100% 0px 100% 0px" },
 		);
@@ -357,10 +368,16 @@ const LazySection = ({
 		return () => {
 			observer.disconnect();
 		};
-	}, [shown]);
+	}, []);
 	const style: CSSProperties | undefined = shown
 		? undefined
 		: { minHeight: UNDRAWN_HEIGHT };
+	// (The same element as last time, out of sight: React leaves all of it as
+	// it is - drawn for a jump past it too, then kept till it comes near.)
+	const body = useRef<ReactNode>(null);
+	if (shown && (near || body.current === null)) {
+		body.current = <ErrorBoundary local>{section.body}</ErrorBoundary>;
+	}
 	return (
 		<section
 			ref={ref}
@@ -374,7 +391,7 @@ const LazySection = ({
 				</h2>
 			)}
 			{/* (A section that fails says so, in its place - the page goes on.) */}
-			{shown ? <ErrorBoundary local>{section.body}</ErrorBoundary> : null}
+			{shown ? body.current : null}
 		</section>
 	);
 };

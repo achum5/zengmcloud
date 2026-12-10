@@ -3618,6 +3618,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 						}
 						periodBox={shownBoxScore}
 						periods={boxPeriods}
+						feedKey={String(boxPeriod)}
 						boxScoreTab={
 							<>
 								{periodEnds.current.length > 0 && !refreshedLook ? (

@@ -15,7 +15,10 @@ import {
 	Fragment,
 	memo,
 	useContext,
+	useDeferredValue,
 	useEffect,
+	useInsertionEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -47,6 +50,8 @@ import { ShotChart } from "./ShotChart.tsx";
 import { HighlightClip, type ClipGame } from "./HighlightClip.tsx";
 import type { ShotSpot } from "./shots.ts";
 import { CourtFrame } from "./CourtFrame.tsx";
+import { feedBegins, feedEnds, renderLong } from "../court3d/renderTime.ts";
+import { logLine } from "../court3d/runLog.ts";
 import {
 	DOCK_ICONS,
 	foldSections,
@@ -1466,6 +1471,40 @@ const usePinnedTo = (ref: RefObject<HTMLElement | null>, on: boolean) => {
 	return px;
 };
 
+// THE PAGE UNDER A LIVE GAME'S COURT, AS A FEED: drawn again only once what
+// it shows has changed (`shown`, React's deferred value of it - see
+// useDeferredValue), and then as work the page can set down: in slices, a
+// frame of the picture in between, started over if the next play comes in
+// first. The court and what is pinned with it (the latest play, the score
+// bug) go on at once with each play; this follows a frame or two behind.
+const AsFeed = memo(
+	({ draw }: { shown: string; draw: () => ReactNode }) => {
+		// (How long it took to put in, for the 3D game's log - see
+		// renderTime.ts.)
+		useLayoutEffect(() => {
+			const ms = feedEnds();
+			if (renderLong(ms)) {
+				logLine(`page feed put in ${Math.round(ms)} ms`);
+			}
+		});
+		return (
+			<>
+				<FeedStart />
+				{draw()}
+			</>
+		);
+	},
+	(a, b) => a.shown === b.shown,
+);
+
+// (Its first part put in: the page's changes under the court from here on.)
+const FeedStart = () => {
+	useInsertionEffect(() => {
+		feedBegins();
+	});
+	return null;
+};
+
 export const LiveGamecast = ({
 	boxScore,
 	entries,
@@ -1482,9 +1521,13 @@ export const LiveGamecast = ({
 	periodBox,
 	quarter,
 	periods,
+	feedKey,
 }: {
 	// Each team's box score by the quarter (see PeriodPicker).
 	periods?: BoxPeriods;
+	// What the page under the court shows has changed since this last
+	// changed: a play in, a quarter picked (see AsFeed).
+	feedKey?: string;
 	boxScore: any;
 	entries: readonly FeedEntry[];
 	// The refreshed look's: the box score of the quarter picked (a phone's
@@ -1634,12 +1677,12 @@ export const LiveGamecast = ({
 	const pinRef = useRef<HTMLDivElement>(null);
 	const pinnedTo = usePinnedTo(pinRef, refreshedLook);
 
-	const shown =
-		shots && cursor !== undefined
-			? shots.filter((x) => x.cursor <= cursor)
-			: undefined;
-	const shotChart =
-		shown && shown.length > 0 ? (
+	const shotChartOf = () => {
+		const shown =
+			shots && cursor !== undefined
+				? shots.filter((x) => x.cursor <= cursor)
+				: undefined;
+		return shown && shown.length > 0 ? (
 			<Section title="Shot Chart">
 				<ShotChart
 					spots={shown}
@@ -1652,189 +1695,215 @@ export const LiveGamecast = ({
 				/>
 			</Section>
 		) : null;
+	};
+
+	// The page under the court, drawn as a feed (see AsFeed): once the court
+	// has its next play, in the page's spare moments - never in the way of
+	// the picture's next frame.
+	const feedNow = `${boxScore.gid}|${feedKey ?? ""}|${cursor ?? ""}|${entries.length}|${shots?.length ?? 0}|${isPhone}|${pinnedTo}|${info === undefined}|${stints === undefined}|${canReplay}|${canClip}`;
+	const feedShown = useDeferredValue(feedNow);
 
 	if (refreshedLook) {
-		const toSection = jumpToSection;
-		const sections: (DockSection & {
-			title?: string | null;
-			body: ReactNode;
-		})[] = [
-			{
-				id: "live",
-				label: "Live",
-				icon: DOCK_ICONS.live,
-				// (To the very top: the court, the score and all.)
-				toTop: true,
-				// (Its parts have their own headings.)
-				title: null,
-				body: (
-					<div className="gamecast-grid">
-						<div>
-							<Section className="d-lg-none">
-								<Linescore boxScore={boxScore} watchers />
-								<OnCourt boxScore={boxScore} />
-							</Section>
-							<Section
-								title="Plays"
-								action={
-									<LinkButton onClick={() => toSection("plays")}>
-										Full play-by-play
-									</LinkButton>
-								}
-							>
-								<PlayList
-									rows={rows.slice(0, 6)}
-									teams={teams}
-									season={season}
-									numPeriods={numPeriods}
-								/>
-							</Section>
-						</div>
-						<div>
-							<Section title="Game Leaders">
-								<Leaders boxScore={boxScore} />
-							</Section>
-							<Injuries boxScore={boxScore} />
-						</div>
-					</div>
-				),
-			},
-			{
-				id: "box",
-				label: "Box Score",
-				icon: DOCK_ICONS.box,
-				// (A phone: its heading drawn by the box score, the tabs beside it.)
-				title: isPhone ? null : undefined,
-				body: isPhone ? (
-					<BoxScorePhone
-						boxScore={periodBox ?? boxScore}
-						periods={periods}
-						live
-						extraViews={stints ? [["rot", "Rotations"]] : undefined}
-						extra={(v) =>
-							v === "rot" && stints ? (
-								<WithStints
-									events={stints.events}
-									initialBoxScore={stints.initialBoxScore}
-									cursor={cursor}
+		const sectionsOf = () => {
+			const shotChart = shotChartOf();
+			const toSection = jumpToSection;
+			const sections: (DockSection & {
+				title?: string | null;
+				body: ReactNode;
+			})[] = [
+				{
+					id: "live",
+					label: "Live",
+					icon: DOCK_ICONS.live,
+					// (To the very top: the court, the score and all.)
+					toTop: true,
+					// (Its parts have their own headings.)
+					title: null,
+					body: (
+						<div className="gamecast-grid">
+							<div>
+								<Section className="d-lg-none">
+									<Linescore boxScore={boxScore} watchers />
+									<OnCourt boxScore={boxScore} />
+								</Section>
+								<Section
+									title="Plays"
+									action={
+										<LinkButton onClick={() => toSection("plays")}>
+											Full play-by-play
+										</LinkButton>
+									}
 								>
-									{(s) => <Rotations boxScore={boxScore} stints={s} />}
-								</WithStints>
-							) : null
-						}
-					/>
-				) : (
-					boxScoreTab
-				),
-			},
-			{
-				id: "stats",
-				label: "Team Stats",
-				icon: DOCK_ICONS.stats,
-				body: (
-					<div className="gamecast-narrow">
-						<TeamStatBars boxScore={boxScore} colors={colors} full />
-					</div>
-				),
-			},
-			{
-				id: "flow",
-				label: "Game Flow",
-				icon: DOCK_ICONS.flow,
-				body: (
-					<FlowCharts
-						boxScore={boxScore}
-						colors={colors}
-						live
-						plays={rows}
-						say={feed.say}
-					/>
-				),
-			},
-			...(shotChart
-				? [
-						{
-							id: "shots",
-							label: "Shot Chart",
-							title: null,
-							icon: DOCK_ICONS.shots,
-							body: shotChart,
-						},
-					]
-				: []),
-			{
-				id: "plays",
-				label: "Plays",
-				title: null,
-				icon: DOCK_ICONS.plays,
-				body: (
-					<div className="gamecast-narrow">
-						<AllPlays
-							rows={rows}
-							teams={teams}
-							season={season}
-							numPeriods={numPeriods}
+									<PlayList
+										rows={rows.slice(0, 6)}
+										teams={teams}
+										season={season}
+										numPeriods={numPeriods}
+									/>
+								</Section>
+							</div>
+							<div>
+								<Section title="Game Leaders">
+									<Leaders boxScore={boxScore} />
+								</Section>
+								<Injuries boxScore={boxScore} />
+							</div>
+						</div>
+					),
+				},
+				{
+					id: "box",
+					label: "Box Score",
+					icon: DOCK_ICONS.box,
+					// (A phone: its heading drawn by the box score, the tabs beside it.)
+					title: isPhone ? null : undefined,
+					body: isPhone ? (
+						<BoxScorePhone
+							boxScore={periodBox ?? boxScore}
+							periods={periods}
+							live
+							extraViews={stints ? [["rot", "Rotations"]] : undefined}
+							extra={(v) =>
+								v === "rot" && stints ? (
+									<WithStints
+										events={stints.events}
+										initialBoxScore={stints.initialBoxScore}
+										cursor={cursor}
+									>
+										{(s) => <Rotations boxScore={boxScore} stints={s} />}
+									</WithStints>
+								) : null
+							}
 						/>
-					</div>
-				),
-			},
-			...(stints
-				? [
-						{
-							id: "lineups",
-							label: "Lineups",
-							icon: DOCK_ICONS.lineups,
-							body: (
-								<WithStints
-									events={stints.events}
-									initialBoxScore={stints.initialBoxScore}
-									cursor={cursor}
-								>
-									{(s) => <Lineups boxScore={boxScore} stints={s} />}
-								</WithStints>
-							),
-						},
-						{
-							id: "onoff",
-							label: "On/Off",
-							title: "On/Off Impact",
-							icon: DOCK_ICONS.onoff,
-							body: (
-								<WithStints
-									events={stints.events}
-									initialBoxScore={stints.initialBoxScore}
-									cursor={cursor}
-								>
-									{(s) => <OnOff boxScore={boxScore} stints={s} />}
-								</WithStints>
-							),
-						},
-					]
-				: []),
-			...(info
-				? [
-						{
-							id: "info",
-							label: "More",
-							icon: DOCK_ICONS.info,
-							body: (
-								<div className="recap-two">
-									<div>
-										<Series boxScore={boxScore} info={info} />
+					) : (
+						boxScoreTab
+					),
+				},
+				{
+					id: "stats",
+					label: "Team Stats",
+					icon: DOCK_ICONS.stats,
+					body: (
+						<div className="gamecast-narrow">
+							<TeamStatBars boxScore={boxScore} colors={colors} full />
+						</div>
+					),
+				},
+				{
+					id: "flow",
+					label: "Game Flow",
+					icon: DOCK_ICONS.flow,
+					body: (
+						<FlowCharts
+							boxScore={boxScore}
+							colors={colors}
+							live
+							plays={rows}
+							say={feed.say}
+						/>
+					),
+				},
+				...(shotChart
+					? [
+							{
+								id: "shots",
+								label: "Shot Chart",
+								title: null,
+								icon: DOCK_ICONS.shots,
+								body: shotChart,
+							},
+						]
+					: []),
+				{
+					id: "plays",
+					label: "Plays",
+					title: null,
+					icon: DOCK_ICONS.plays,
+					body: (
+						<div className="gamecast-narrow">
+							<AllPlays
+								rows={rows}
+								teams={teams}
+								season={season}
+								numPeriods={numPeriods}
+							/>
+						</div>
+					),
+				},
+				...(stints
+					? [
+							{
+								id: "lineups",
+								label: "Lineups",
+								icon: DOCK_ICONS.lineups,
+								body: (
+									<WithStints
+										events={stints.events}
+										initialBoxScore={stints.initialBoxScore}
+										cursor={cursor}
+									>
+										{(s) => <Lineups boxScore={boxScore} stints={s} />}
+									</WithStints>
+								),
+							},
+							{
+								id: "onoff",
+								label: "On/Off",
+								title: "On/Off Impact",
+								icon: DOCK_ICONS.onoff,
+								body: (
+									<WithStints
+										events={stints.events}
+										initialBoxScore={stints.initialBoxScore}
+										cursor={cursor}
+									>
+										{(s) => <OnOff boxScore={boxScore} stints={s} />}
+									</WithStints>
+								),
+							},
+						]
+					: []),
+				...(info
+					? [
+							{
+								id: "info",
+								label: "More",
+								icon: DOCK_ICONS.info,
+								body: (
+									<div className="recap-two">
+										<div>
+											<Series boxScore={boxScore} info={info} />
+										</div>
+										<div>
+											{info.bracket ? (
+												<Bracket boxScore={boxScore} info={info} />
+											) : (
+												<Standings boxScore={boxScore} info={info} />
+											)}
+										</div>
 									</div>
-									<div>
-										{info.bracket ? (
-											<Bracket boxScore={boxScore} info={info} />
-										) : (
-											<Standings boxScore={boxScore} info={info} />
-										)}
-									</div>
-								</div>
-							),
-						},
-					]
-				: []),
-		];
+								),
+							},
+						]
+					: []),
+			];
+			return (
+				<RecapSections
+					sections={foldSections(
+						sections,
+						[
+							["lineups", "onoff", "On/Off Impact"],
+							["live", "info", null],
+							// (The shot chart under the game flow, its button's.)
+							["flow", "shots", null],
+						],
+						{ stats: "Stats", shots: "Shots" },
+					)}
+					quarter={quarter}
+					topPx={pinnedTo}
+				/>
+			);
+		};
 		return (
 			<FeedContext.Provider value={feed}>
 				<div
@@ -1870,24 +1939,13 @@ export const LiveGamecast = ({
 							</div>
 						</div>
 					</div>
-					<RecapSections
-						sections={foldSections(
-							sections,
-							[
-								["lineups", "onoff", "On/Off Impact"],
-								["live", "info", null],
-								// (The shot chart under the game flow, its button's.)
-								["flow", "shots", null],
-							],
-							{ stats: "Stats", shots: "Shots" },
-						)}
-						quarter={quarter}
-						topPx={pinnedTo}
-					/>
+					<AsFeed shown={feedShown} draw={sectionsOf} />
 				</div>
 			</FeedContext.Provider>
 		);
 	}
+
+	const shotChart = shotChartOf();
 
 	return (
 		<FeedContext.Provider value={feed}>

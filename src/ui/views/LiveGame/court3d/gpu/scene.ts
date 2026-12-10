@@ -416,6 +416,9 @@ type Scene = {
 	// Where the frame is drawn, if not on the canvas: a picture of its own
 	// (the lead-in's headshots - see leadInHeads.ts).
 	target?: WebGLFramebuffer | null;
+	// (And what for, its times told apart in the frame's under that name -
+	// see prepGpu `side`.)
+	targetFor?: string;
 	soft?: Soft;
 	// Each man as last made ready, by pid (see readied) - and those of a
 	// close-up's man drawn apart, his own (see Frame.apart).
@@ -841,12 +844,26 @@ export const prepGpu = (
 		return () => false;
 	}
 	const { cam } = f;
-	const ms: Record<string, number> = {};
+	// A pass drawn to a picture of its own (see Scene.target: the lead-in's
+	// headshots, a close-up's building made soft) is a part of the frame on
+	// screen, not a frame of its own: its time and what it drew go into that
+	// frame's, and what that frame told of itself - what it still wants
+	// (Scene.coming, behind), the card timed or asked after - is left as
+	// that frame had it. (Taken for the frame's: under black, a headshot
+	// drawn after it, the arena not in it, read as all of the arena in - and
+	// the picture up out of black with the baskets, the table, the seats
+	// still to come, each a freeze in sight. And the card waited for, to time
+	// it, in the middle of the headshots' first drawing.)
+	const side = !!sc.target;
+	const tag = side ? `${sc.targetFor ?? "apart"} ` : "";
+	const ms: Record<string, number> = side ? sc.ms : {};
 	sc.ms = ms;
-	sc.waited = 0;
+	if (!side) {
+		sc.waited = 0;
+	}
 	let from = performance.now();
 	const counted = countOf(gl);
-	const faces: Record<string, number> = {};
+	const faces: Record<string, number> = side ? sc.faces : {};
 	sc.faces = faces;
 	let facesAt = counted?.faces ?? 0;
 	// Now and then (see cardMs), the card waited for at the end of the frame:
@@ -863,7 +880,7 @@ export const prepGpu = (
 	// (`cardPart`: the card's time on it told apart more finely.)
 	const lap = (part: string, cardPart = part) => {
 		const now = performance.now();
-		ms[part] = (ms[part] ?? 0) + now - from;
+		ms[tag + part] = (ms[tag + part] ?? 0) + now - from;
 		from = now;
 		if (counted) {
 			// (Counted from 0 again after each frame shown - see meter.ts.)
@@ -894,8 +911,8 @@ export const prepGpu = (
 	}
 	// (Under test: the frame before finished first, and this one waited
 	// for - all of it.)
-	const began = timing ? waitCard() : 0;
-	from = timing ? began : from;
+	const began = timing && !side ? waitCard() : 0;
+	from = timing && !side ? began : from;
 	const m = bowlMatrix(cam);
 	if (sc.floor === undefined) {
 		sc.floor = floorOnto(gl) ?? null;
@@ -904,6 +921,17 @@ export const prepGpu = (
 	// The men: each one worked out (the page's own work), then drawn,
 	// nearest first.
 	sc.men ??= menOnto(gl);
+	// (Under black, its first frames - see Frame.warm: the programs of the
+	// heads with depth made too, all of them, before any such head is in -
+	// see heads3d.ts headsOnto. Not the first time one is in sight.)
+	if (f.warm && LOOK.head3d) {
+		if (sc.deep === undefined) {
+			sc.deep = headsOnto(gl) ?? null;
+		}
+		if (HAIR3D.on) {
+			sc.hair ??= hairOnto(gl);
+		}
+	}
 	const men: ManReady[] = [];
 	// (Those made ready in this picture before, kept for it: a close-up's man
 	// drawn apart over the rest each frame has his own - in one list with
@@ -968,14 +996,16 @@ export const prepGpu = (
 		// (Under test - see bench.ts: every man every frame; or none of them
 		// once he is made ready.)
 		const every = cut === "every" ? 1 : SLOW_EVERY;
-		sc.menCount = { made: 0, seen: 0, fresh: 0 };
+		if (!side) {
+			sc.menCount = { made: 0, seen: 0, fresh: 0 };
+		}
 		// (Under black, its first frames - see Frame.warm: only so many made
 		// ready for the first time a frame, the rest the next - each one,
 		// the first time, much of the page's work on the frame; all of them
 		// at once, on a phone, a second or more of its thread.)
 		const menFrom = performance.now();
 		let fresh = 0;
-		sc.behind = 0;
+		let behind = 0;
 		for (const one of all) {
 			const deep = one.look.head?.deep;
 			if (deep) {
@@ -987,7 +1017,7 @@ export const prepGpu = (
 			sc.menCount.seen += 1;
 			if (f.warm && !ready.has(one.st.pid)) {
 				if (fresh > 0 && performance.now() - menFrom > WARM_MEN_MS) {
-					sc.behind += 1;
+					behind += 1;
 					continue;
 				}
 				fresh += 1;
@@ -1019,6 +1049,9 @@ export const prepGpu = (
 			if (k.seen !== sc.frame) {
 				ready.delete(pid);
 			}
+		}
+		if (!side) {
+			sc.behind = behind;
 		}
 		men.sort((a, b) => a.depth - b.depth);
 		men.length = Math.min(men.length, MEN_MAX);
@@ -1162,8 +1195,10 @@ export const prepGpu = (
 		cut !== "bowl" &&
 		cut !== "board";
 	const board = boarded && jb?.board ? boardReady(gl, jb.board) : undefined;
-	sc.boardSent = 0;
-	sc.clocksSent = 0;
+	if (!side) {
+		sc.boardSent = 0;
+		sc.clocksSent = 0;
+	}
 	if (board && jb && boardInSight(m, board)) {
 		const live = {
 			...(f.score ? { score: f.score } : {}),
@@ -1184,7 +1219,7 @@ export const prepGpu = (
 	const clocks = clocked ? boardReady(gl, "clocks") : undefined;
 	// (What of the arena it wanted it didn't have yet - see Scene.coming;
 	// the bowl and the light on the floor told it as they are drawn.)
-	sc.coming =
+	const coming =
 		baskets && !built
 			? "baskets"
 			: built && !nets
@@ -1202,6 +1237,15 @@ export const prepGpu = (
 								: clocked && !clocks
 									? "shot clocks"
 									: undefined;
+	// (A pass of its own: the frame's, as it had it - see `side`.)
+	const wants = (what: string) => {
+		if (!side) {
+			sc.coming ??= what;
+		}
+	};
+	if (!side) {
+		sc.coming = coming;
+	}
 	if (clocks && boardInSight(m, clocks)) {
 		const game = f.clock ?? "";
 		const shot = f.shotClock;
@@ -1252,9 +1296,11 @@ export const prepGpu = (
 			return false;
 		}
 		from = performance.now();
-		sc.lateCard = undefined;
-		sc.speedMs = undefined;
-		if (sc.fence && from - sc.fencedAt > LATE_AFTER_MS) {
+		if (!side) {
+			sc.lateCard = undefined;
+			sc.speedMs = undefined;
+		}
+		if (!side && sc.fence && from - sc.fencedAt > LATE_AFTER_MS) {
 			const st = gl.getSyncParameter(sc.fence, gl.SYNC_STATUS);
 			const asked = performance.now();
 			sc.lateCard = { done: st === gl.SIGNALED, ms: asked - from };
@@ -1267,7 +1313,9 @@ export const prepGpu = (
 		// or the frame before finished first, and the card waited for after
 		// each part of this one as well.
 		let wholeFrom = from;
-		if (step?.free) {
+		if (side) {
+			// (Never timed in a pass of its own - see `side`.)
+		} else if (step?.free) {
 			// (Under test, every so many frames: the frame before finished
 			// first, and this one waited for - the card's own time on it
 			// alone, each way: see bench.ts.)
@@ -1476,7 +1524,7 @@ export const prepGpu = (
 			cut !== "bowl" &&
 			paintBowlOn(gl, cam, f.arena.bowl!.data, look, W, H);
 		if (look !== undefined && cut !== "bowl" && (!bowl || bowlComing(gl))) {
-			sc.coming ??= "bowl";
+			wants("bowl");
 		}
 		// Or a room of its own (see Venue.room), the men to go behind what of
 		// it is in front of them - a board of its own showing the game.
@@ -1498,7 +1546,7 @@ export const prepGpu = (
 			);
 		// (A room still coming: waited for under black.)
 		if (f.venue?.room && !roomed && cut !== "bowl") {
-			sc.coming ??= "room";
+			wants("room");
 		}
 		if (!bowl && !roomed) {
 			gl.viewport(0, 0, W, H);
@@ -1569,7 +1617,7 @@ export const prepGpu = (
 			const lit =
 				bowl && built && table && seats && things ? floorLight() : undefined;
 			if (bowl && built && table && seats && things && !lit) {
-				sc.coming ??= "floor light";
+				wants("floor light");
 			}
 			const shade = lit ? undefined : floorShade(FLOOR_EDGE, corner);
 			if (lit) {
@@ -1987,14 +2035,14 @@ export const prepGpu = (
 		if (probe) {
 			sc.cardAt = wholeFrom;
 		}
-		if (sc.fences) {
+		if (sc.fences && !side) {
 			if (sc.fence) {
 				gl.deleteSync(sc.fence);
 			}
 			sc.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) ?? undefined;
 			sc.fencedAt = performance.now();
 		}
-		if (timing) {
+		if (timing && !side) {
 			const done = waitCard();
 			benchTick(done, done - began);
 		} else if (step?.busy === "after") {
