@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1344,
+		date: "2026-12-10",
+		text: "Daily Schedule: Sim CPU games now shows on a day with only CPU games too (it plays them all), not just on days that also have a user game.",
+	},
+	{
 		n: 1343,
 		date: "2026-12-10",
 		text: "In 3D games, players running back after a shot now slow down as they reach their spot instead of running past it and coming back. A defender sprinting back on a fast break could run right under the basket behind the backboard and block a dunk through the glass; now he pulls up in front of the rim.",

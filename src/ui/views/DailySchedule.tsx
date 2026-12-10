@@ -285,9 +285,10 @@ const DailySchedule = ({
 
 	// TODAY'S CPU GAMES, ALL AT ONCE: every game left today with no user team
 	// in it (none of userTids - in multi team mode, and in a cloud room every
-	// league mate's team), so the user games are what's left to play. Only
-	// while there are both, and only on the device in charge of simming - in
-	// the spot where every other device has Sim here (see SimHereButton).
+	// league mate's team), so the user games are what's left to play. Shown
+	// whenever today has one (a night of CPU games only too: then it plays
+	// them all), and only on the device in charge of simming - in the spot
+	// where every other device has Sim here (see SimHereButton).
 	const [simmingCpu, setSimmingCpu] = useState(false);
 	const simsHere = !mpSyncActive || !!mpSyncIsHost;
 	const isUserGame = (game: (typeof upcoming)[number]) =>
@@ -297,8 +298,7 @@ const DailySchedule = ({
 		!college &&
 		simsHere &&
 		isToday &&
-		playable.some((game) => !isUserGame(game)) &&
-		playable.some(isUserGame);
+		playable.some((game) => !isUserGame(game));
 
 	const tradeDeadline =
 		playable.length === 1 &&
