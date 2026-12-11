@@ -272,7 +272,7 @@ const BASE: Pose = {
 	grin: 0,
 	yell: 0,
 };
-const pose = (o: Partial<Pose>): Pose => ({ ...BASE, ...o });
+export const pose = (o: Partial<Pose>): Pose => ({ ...BASE, ...o });
 
 // The same pose the other way round: his left doing what his right did.
 const SIDES: [keyof Pose, keyof Pose][] = [
@@ -19171,6 +19171,9 @@ export const posed = (
 	spot?: BounceSpot,
 	// That much higher at the top, by how long the bounce takes (feet).
 	lift = 0,
+	// His act's own keys this time, in place of its anim's - a filmed finish
+	// (see moves/finish.ts).
+	keys?: [number, Pose][],
 ): Pose => {
 	// BACKING UP WITH IT - a step back off his man, round out of a corner the
 	// way he came - he is in his dribble still: the dribble walk laid going
@@ -19183,7 +19186,9 @@ export const posed = (
 		dribble !== undefined && (anim === "back" || anim === "backWalk");
 	const as: AnimName = backing ? "dribbleWalk" : anim;
 	const at = backing ? 1 - phase : phase;
-	const q = poseNow(as === "dribbleIdle" ? idleWith(flair) : as, at);
+	const q = keys
+		? keyedSmooth(keys, Math.min(1, Math.max(0, at)))
+		: poseNow(as === "dribbleIdle" ? idleWith(flair) : as, at);
 	if (dribble !== undefined && !MOVES.has(anim)) {
 		const own = OWN_SWING.has(as);
 		const side = own && (hand ?? "R") === "L" ? "N" : "F";

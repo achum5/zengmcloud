@@ -1,0 +1,111 @@
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import {
+	bodyPoint,
+	evalBall,
+	evalPlayer,
+	holdOf,
+	poseOf,
+	withBody,
+} from "../evaluate.ts";
+import { bodyOf, LAYUPS } from "../poses.ts";
+import { compile } from "../testGame.ts";
+import type { CourtTimeline } from "../director.ts";
+import { type Move, unpack } from "./library.ts";
+import { filmTurnAt, finishesNow, keysOver, setFinishes } from "./finish.ts";
+
+// The filmed finishes the game is served (public/img/moves/finishes.bin).
+const importNode = (name: string) => import(/* @vite-ignore */ name);
+let served: Move[] = [];
+
+const body = bodyOf();
+// The ball as it is drawn (see ballInHands.test.ts).
+const drawn = (tl: CourtTimeline, t: number) => {
+	const b = evalBall(tl, t, () => body);
+	if (b.holder === undefined) {
+		return b;
+	}
+	const st = withBody(evalPlayer(tl, b.holder, t), body);
+	return st.holding ? bodyPoint(st, holdOf(st, body, poseOf(st)).ball) : b;
+};
+
+describe("finishes at the rim from film", () => {
+	beforeAll(async () => {
+		const fs = await importNode("node:fs");
+		const zlib = await importNode("node:zlib");
+		const buf: Uint8Array = zlib.gunzipSync(
+			fs.readFileSync("public/img/moves/finishes.bin"),
+		);
+		served = unpack(
+			buf.buffer.slice(
+				buf.byteOffset,
+				buf.byteOffset + buf.byteLength,
+			) as ArrayBuffer,
+		);
+		setFinishes(served);
+	});
+	afterAll(() => setFinishes(undefined));
+
+	// Packed only if the game can follow it closely: each one in the file
+	// is one it plays.
+	test("every one served is played", () => {
+		expect(finishesNow().length).toBe(served.length);
+		expect(finishesNow().length).toBeGreaterThan(0);
+	});
+
+	// Laid over an act: the whole of it, start to end, turned from the way
+	// he went in to it and back round to square by the time he is down.
+	test("laid over the act, square at either end", () => {
+		const span = { off: 0.24, release: 0.6, land: 0.93, ms: 1009 };
+		for (const fin of finishesNow()) {
+			const film = keysOver(fin, span);
+			expect(film.keys[0]![0]).toBe(0);
+			expect(film.keys.at(-1)![0]).toBe(1);
+			for (let k = 1; k < film.keys.length; k++) {
+				expect(film.keys[k]![0]).toBeGreaterThan(film.keys[k - 1]![0]);
+			}
+			expect(filmTurnAt(film, 0)).toBe(0);
+			expect(Math.abs(filmTurnAt(film, span.land))).toBeLessThan(0.15);
+			expect(filmTurnAt(film, (span.land + 1) / 2)).toBe(0);
+			// (And turned in the air, as the filmed men are.)
+			const most = Math.max(
+				...[0.3, 0.4, 0.5, 0.6, 0.7].map((u) => Math.abs(filmTurnAt(film, u))),
+			);
+			expect(most).toBeGreaterThan(0.2);
+		}
+	});
+
+	// In a game: finishes that go the way a filmed one does play it, those
+	// none does (a scoop, a clutch layup's ball down low and back up) their
+	// own keys; and through each filmed one the ball as drawn never jumps.
+	test("played in a game, the ball in his hand", { timeout: 120_000 }, () => {
+		const { tl } = compile("film", 90);
+		const film = new Map<string, number>();
+		const own = new Map<string, number>();
+		let worst = 0;
+		for (const tr of tl.tracks.values()) {
+			for (const a of tr.acts) {
+				if (!LAYUPS.has(a.anim) || !a.jump || a.quiet || a.flash) {
+					continue;
+				}
+				const mid = evalPlayer(tl, tr.pid, a.t0 + (a.t1 - a.t0) * 0.45);
+				const tally = mid.keys ? film : own;
+				tally.set(mid.anim, (tally.get(mid.anim) ?? 0) + 1);
+				if (!mid.keys) {
+					continue;
+				}
+				let was = drawn(tl, a.t0);
+				for (let t = a.t0 + 16; t <= a.t1; t += 16) {
+					const now = drawn(tl, t);
+					worst = Math.max(
+						worst,
+						Math.hypot(now.x - was.x, now.y - was.y, now.z - was.z),
+					);
+					was = now;
+				}
+			}
+		}
+		expect(film.get("layup") ?? 0).toBeGreaterThan(0);
+		expect(film.has("scoop") || film.has("layupClutch")).toBe(false);
+		expect(worst).toBeLessThan(1);
+	});
+});

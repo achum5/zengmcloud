@@ -55,6 +55,9 @@ export type Move = {
 	root: Float32Array;
 	// Per frame, per joint: x, y, z in his own frame - legs.
 	joints: Float32Array;
+	// The moments in it that count, by name (frames): an act's - off the
+	// floor, the ball let go, down again (see finish.ts).
+	marks?: Readonly<Record<string, number>>;
 };
 
 // The kinds: with the ball, dribbling; guarding, in a stance; off the
@@ -307,6 +310,7 @@ export const pack = (moves: readonly Move[]): Uint8Array => {
 				kind: m.kind,
 				fps: m.fps,
 				n: m.n,
+				...(m.marks ? { marks: m.marks } : {}),
 			})),
 		}),
 	);
@@ -347,7 +351,13 @@ export const unpack = (buf: ArrayBuffer): Move[] => {
 	) as {
 		v: number;
 		joints: string[];
-		moves: { name: string; kind: string; fps: number; n: number }[];
+		moves: {
+			name: string;
+			kind: string;
+			fps: number;
+			n: number;
+			marks?: Record<string, number>;
+		}[];
 	};
 	if (head.v !== 2 || head.joints.join() !== JOINTS.join()) {
 		throw new Error("moves library: not this one");

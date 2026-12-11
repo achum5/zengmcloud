@@ -85,6 +85,7 @@ import {
 	caughtArms,
 	holdBall,
 	isMove,
+	keyedSmooth,
 	lerpPose,
 	mirror,
 	MOVE_BALL,
@@ -131,6 +132,13 @@ import {
 	SLIDE_UNDER,
 } from "./possession/footsteps.ts";
 import { libraryNow } from "./moves/load.ts";
+import {
+	type Film,
+	finishFor,
+	finishesNow,
+	filmTurnAt,
+	finishesVersion,
+} from "./moves/finish.ts";
 import { stagingBeat } from "./stagingTick.ts";
 import { type Moved, movedAt, type Moves } from "./moves/read.ts";
 import { trunkOf } from "./moves/retarget.ts";
@@ -205,6 +213,8 @@ const lastFirst = (
 	return ans;
 };
 
+// An act's keys (see poses.ts ANIMS): each fraction of it, and the pose.
+type ActKeys = [number, Pose][];
 export type PlayerState = {
 	pid: number;
 	team: Side;
@@ -228,6 +238,9 @@ export type PlayerState = {
 	anim: AnimName;
 	// How far through the animation (0 to 1).
 	phase: number;
+	// His act's own keys this time, in place of its anim's: a finish at the
+	// rim played from film (see moves/finish.ts).
+	keys?: ActKeys;
 	moving: boolean;
 	// Getting going or pulling up, how long each leg's stride is, as a share
 	// of a full one - right, left (see shortSteps).
@@ -443,6 +456,8 @@ export type Blend = {
 	// Itself still stepping over out of the move before, how far he had gone
 	// since that one changed, in his own frame then (see slipOf).
 	slip?: [number, number];
+	// (His act's own keys, as Doing has them.)
+	keys?: ActKeys;
 };
 export type ArmPose = {
 	hand: Hand;
@@ -1985,6 +2000,59 @@ const actAnimOf = (tl: CourtTimeline, pid: number, act: Act): AnimName =>
 							? act.anim
 							: ownWay(act.anim, pid, act.t0);
 
+// A FINISH AT THE RIM FROM FILM (see moves/finish.ts): a filmed one that
+// goes its way, laid over his act - off the floor, the ball let go and
+// down again as it has him - for how he comes in to it; or none, its own
+// keys. Worked out once an act (again as more come in).
+const filmed = new WeakMap<Act, { v: number; film: Film | undefined }>();
+const filmedKeys = (
+	tl: CourtTimeline,
+	tr: Track,
+	act: Act,
+	anim: AnimName,
+): Film | undefined => {
+	if (!act.jump || !LAYUPS.has(act.anim) || finishesNow().length === 0) {
+		return undefined;
+	}
+	const v = finishesVersion();
+	const had = filmed.get(act);
+	if (had?.v === v) {
+		return had.film;
+	}
+	const ms = act.t1 - act.t0;
+	const [off, land] = act.jump;
+	const tOff = act.t0 + off * ms;
+	// (Let go as the ball leaves his hand - up out of it to the rim.)
+	let release: number | undefined;
+	for (
+		let i = ballIndexAt(tl, tOff);
+		i < tl.ball.length && tl.ball[i]!.t0 < act.t1;
+		i++
+	) {
+		const s = tl.ball[i]!;
+		if (s.kind === "fly" && "pid" in s.from && s.from.pid === tr.pid) {
+			release = (s.t0 - act.t0) / ms;
+			break;
+		}
+	}
+	const was = spotAt(tr, tOff - FINISH_PACE_MS, false);
+	const then = spotAt(tr, tOff, false);
+	const film =
+		release !== undefined && release > off && release < land
+			? finishFor(
+					anim,
+					{ off, release, land, ms },
+					Math.hypot(then.x - was.x, then.y - was.y) / (FINISH_PACE_MS / 1000),
+					hash01(tr.pid + 0.25, act.t0 / 1000),
+				)
+			: undefined;
+	filmed.set(act, { v, film });
+	return film;
+};
+// (How he comes in to it: his pace over this long before he leaves the
+// floor, ms.)
+const FINISH_PACE_MS = 250;
+
 // The act running now, if any (they rarely overlap; the later one wins).
 const actAt = (tr: Track, t: number): Act | undefined => {
 	const ai = lastT0(tr.acts, t);
@@ -3217,6 +3285,20 @@ const spinYawAt = (
 					yawAt(tl, tr, t) + (a.mirror ? -TAU : TAU) * (u * u * (3 - 2 * u)),
 				);
 	}
+	// (A finish at the rim from film: his hips round as the filmed man's
+	// went - see moves/finish.ts.)
+	if (a?.jump && LAYUPS.has(a.anim)) {
+		const film = filmedKeys(tl, tr, a, actAnimOf(tl, tr.pid, a));
+		const turn = film
+			? filmTurnAt(film, clamp01((t - a.t0) / (a.t1 - a.t0)))
+			: 0;
+		return turn === 0
+			? undefined
+			: wrapAngle(
+					yawAt(tl, tr, t) +
+						(a.mirror === true || a.oneHand === "L" ? -turn : turn),
+				);
+	}
 	if (a?.anim !== "spinMove") {
 		return undefined;
 	}
@@ -3751,6 +3833,9 @@ type Doing = {
 	// arms are doing, his stride's: which, and when on it (in a moment's
 	// stand between it and the next, its end).
 	gait?: { k: number; at: number };
+	// His act's own keys this time, in place of its anim's: a finish at the
+	// rim played from film (see moves/finish.ts).
+	keys?: ActKeys;
 };
 // Eased aside off a man fast enough that he steps over (feet a second) - and
 // once he is stepping, a moment's slowing between one push and the next
@@ -5025,6 +5110,7 @@ const doingNow = (
 	let stepLen: [number, number] | undefined;
 	let drive = 0;
 	let bank = 0;
+	let keys: ActKeys | undefined;
 	if (act) {
 		mirrored = act.mirror === true || act.oneHand === "L";
 		const u = (t - act.t0) / (act.t1 - act.t0);
@@ -5041,6 +5127,11 @@ const doingNow = (
 					: a.kind === "loop"
 						? loopPhase(t, a.fps / a.n, pid)
 						: (t - act.t0) / 1000;
+		keys = filmedKeys(tl, tr, act, anim)?.keys;
+		// (Filmed, its keys are laid over the act as it goes: see moves/finish.ts.)
+		if (keys) {
+			phase = clamp01(u);
+		}
 		z = Math.max(jumpZ(act, u), stillUp(tr, act, t));
 		if (act.reach && act.jump) {
 			reach = act.jump[2];
@@ -5254,6 +5345,9 @@ const doingNow = (
 	const d: Doing = { anim, phase, z } as Doing;
 	if (mirrored) {
 		d.mirror = true;
+	}
+	if (keys) {
+		d.keys = keys;
 	}
 	if (aside) {
 		d.aside = true;
@@ -5895,6 +5989,7 @@ const blendInto = (
 			: {}),
 		target: before.target,
 		...(before.mirror ? { mirror: true } : {}),
+		...(before.keys ? { keys: before.keys } : {}),
 		w,
 		...(pv ? { pivot: pv } : {}),
 		...(turns[0] || turns[1] ? { turns } : {}),
@@ -7371,16 +7466,18 @@ const ownFeetAt = (
 		return undefined;
 	}
 	const anim = actAnimOf(tl, tr.pid, act);
-	const q = poseNow(
-		anim,
-		ANIMS[anim].kind === "act" ? actPhase(anim, u, act.t1 - act.t0) : 0,
-	);
-	const sk = skeleton(
-		ownBody(inches),
-		act.mirror === true || act.oneHand === "L" ? mirror(q) : q,
-	);
+	const film = filmedKeys(tl, tr, act, anim);
+	const q = film
+		? keyedSmooth(film.keys, u)
+		: poseNow(
+				anim,
+				ANIMS[anim].kind === "act" ? actPhase(anim, u, act.t1 - act.t0) : 0,
+			);
+	const left = act.mirror === true || act.oneHand === "L";
+	const sk = skeleton(ownBody(inches), left ? mirror(q) : q);
 	const p = spotAt(tr, t, false);
-	const yaw = yawAt(tl, tr, t);
+	const turn = film ? filmTurnAt(film, u) : 0;
+	const yaw = yawAt(tl, tr, t) + (left ? -turn : turn);
 	const c = Math.cos(yaw);
 	const sn = Math.sin(yaw);
 	// (His left is (sin, -cos) - see bodyPoint.)
@@ -10660,6 +10757,7 @@ const blendPose = (
 		f.open,
 		f.bounceTo,
 		f.lift,
+		f.keys,
 	);
 	const as =
 		pid === undefined ? posedAs : guideHand(posedAs, f.anim, f.phase, pid);
@@ -11925,6 +12023,7 @@ const poseFor = (st: PlayerState): Pose => {
 			st.open,
 			st.bounceTo,
 			st.lift,
+			st.keys,
 		),
 		st.anim,
 		st.phase,

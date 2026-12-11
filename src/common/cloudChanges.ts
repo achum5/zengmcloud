@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1356,
+		date: "2026-12-11",
+		text: "In 3D games, layups now move the way real players' layups do, taken from game film: the ball carried up past the side of the head, the body turning toward the rim in the air, and back square as he lands. That's plain, power, reverse and finger-roll layups; scoops and layups where the ball comes down and back up look as before.",
+	},
+	{
 		n: 1355,
 		date: "2026-12-11",
 		text: "More for 3D games crashing on iPhones: as a 3D game starts, the page now lets go of its own copies of the arena's lighting, the crowd's pictures and the painted stand-in crowd as soon as the graphics card has what it needs, instead of keeping them for a minute or the whole game. That's about 60 MB less held by the page through the start and the rest of the game. The game looks exactly the same.",

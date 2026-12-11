@@ -8,6 +8,7 @@ import { logLine } from "./runLog.ts";
 import { memoryShort, whenMemoryEases } from "./memory.ts";
 import { withSpots } from "./shotSpots.ts";
 import { loadLibrary } from "./moves/load.ts";
+import { loadFinishes } from "./moves/finish.ts";
 import { floorHere, learnedHere } from "./floor/setting.ts";
 import { withNetsAsked } from "./learned/load.ts";
 import { withMovesAsked } from "./moves/stage.ts";
@@ -1024,6 +1025,9 @@ export const stageCourt = (
 	if (full.moves) {
 		loadLibrary().catch(() => undefined);
 	}
+	// (The finishes at the rim from film, drawn on the page: see
+	// moves/finish.ts.)
+	loadFinishes().catch(() => undefined);
 	let key: string | undefined;
 	try {
 		key = keyOf(full);
