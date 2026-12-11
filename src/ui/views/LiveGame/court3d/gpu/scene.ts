@@ -6,6 +6,7 @@ import {
 	stanchionClockPicture,
 } from "../arena.ts";
 import { COURT_W, RIM_Z } from "../geometry.ts";
+import { letGoOf } from "../letGo.ts";
 import { netKnots } from "../netShape.ts";
 import {
 	type Camera,
@@ -379,6 +380,10 @@ type Scene = {
 	aroundOf?: HTMLCanvasElement | HTMLImageElement;
 	shade: WebGLTexture;
 	shadeOf?: HTMLCanvasElement | HTMLImageElement;
+	// The light on the floor baked in Blender (see floorLightOn), once it is
+	// on the card.
+	light: WebGLTexture;
+	lightIn: boolean;
 	men?: MenGl;
 	// What is laid round the court (see floor.ts) - null if the card can't.
 	floor?: FloorGl | null;
@@ -591,6 +596,8 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		fanN: 0,
 		around: gl.createTexture(),
 		shade: gl.createTexture(),
+		light: gl.createTexture(),
+		lightIn: false,
 		head,
 		headVao,
 		sheet: sheetOnto(gl),
@@ -784,17 +791,43 @@ const floorPic = (
 
 // The light on the floor round the court and on it, baked in Blender (see
 // props.py bake_floor): over arena.ts FLOOR_EDGE, its top row the far
-// side's - once it is in.
+// side's - on this card once it is in (a picture of its own there, not
+// sharing the shade's). The page's own picture of it let go of then (see
+// letGo.ts) - kept by the page for good till 2026-12-11 - and fetched again
+// for the next card, from the browser's own store as a rule.
 const FLOOR_LIGHT_URL = "/img/arena/floor-light.webp?v=1";
 let floorLightImg: HTMLImageElement | undefined;
-const floorLight = (): HTMLImageElement | undefined => {
+const floorLightOn = (sc: Scene): boolean => {
+	if (sc.lightIn) {
+		return true;
+	}
 	if (!floorLightImg) {
 		floorLightImg = new Image();
 		floorLightImg.src = FLOOR_LIGHT_URL;
 	}
-	return floorLightImg.complete && floorLightImg.naturalWidth > 0
-		? floorLightImg
-		: undefined;
+	if (!floorLightImg.complete || floorLightImg.naturalWidth === 0) {
+		return false;
+	}
+	const { gl } = sc;
+	gl.activeTexture(gl.TEXTURE0);
+	gl.bindTexture(gl.TEXTURE_2D, sc.light);
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		gl.RGBA,
+		gl.RGBA,
+		gl.UNSIGNED_BYTE,
+		floorLightImg,
+	);
+	// (As the shade is: smooth, and small - no smaller copies of it needed.)
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+	sc.lightIn = true;
+	letGoOf(floorLightImg);
+	floorLightImg = undefined;
+	return true;
 };
 
 // (Whose pictures the stanchions' clocks show: always the same.)
@@ -1619,16 +1652,17 @@ export const prepGpu = (
 			// on it there to stand in its shade (dark in under each). Or, till
 			// it is in or elsewhere, darker toward the foot of the stands, the
 			// floor running on in under them.
-			const lit =
-				bowl && built && table && seats && things ? floorLight() : undefined;
-			if (bowl && built && table && seats && things && !lit) {
+			const lit = !!bowl && !!built && !!table && !!seats && !!things;
+			const lightIn = lit && floorLightOn(sc);
+			if (lit && !lightIn) {
 				wants("floor light");
 			}
-			const shade = lit ? undefined : floorShade(FLOOR_EDGE, corner);
-			if (lit) {
+			const shade = lightIn ? undefined : floorShade(FLOOR_EDGE, corner);
+			if (lightIn) {
 				gl.enable(gl.BLEND);
 				gl.blendFunc(gl.DST_COLOR, gl.ZERO);
-				floorPic(sc, "shade", lit);
+				gl.activeTexture(gl.TEXTURE0);
+				gl.bindTexture(gl.TEXTURE_2D, sc.light);
 				floorFan(sc, corner);
 				gl.disable(gl.BLEND);
 			} else if (shade) {

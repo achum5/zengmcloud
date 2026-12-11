@@ -140,17 +140,19 @@ const loads: Partial<
 > = {};
 // (Not fetched again for so long after it couldn't be - offline, say.)
 const RETRY_MS = 30_000;
-// Its light let go of once each card that wants it has it (see letGo.ts):
-// fetched again for the next.
+// Its light let go of once the card that wants it has it (see letGo.ts):
+// fetched again for the next - from the browser's own store, as a rule.
+// (Or, where no card comes for it, once not asked for in a while.)
+const letGoOfLoaded = (set: PropSet) => {
+	const l = loads[set];
+	if (l?.loaded) {
+		letGoOf(l.loaded.light);
+		loads[set] = undefined;
+	}
+};
 const used: Partial<Record<PropSet, () => void>> = {};
 const usedNow = (set: PropSet) => {
-	(used[set] ??= unusedFor(KEEP_MS, () => {
-		const l = loads[set];
-		if (l?.loaded) {
-			letGoOf(l.loaded.light);
-			loads[set] = undefined;
-		}
-	}))();
+	(used[set] ??= unusedFor(KEEP_MS, () => letGoOfLoaded(set)))();
 };
 const load = (set: PropSet) => {
 	const l = (loads[set] ??= {});
@@ -645,7 +647,13 @@ export const propsReady = (
 		} catch {
 			p = null;
 		}
-		usedNow(set);
+		// (On the card now - its light, the four of them 16 MB of a phone's
+		// page through the game's start, kept a minute till 2026-12-11.)
+		if (p) {
+			letGoOfLoaded(set);
+		} else {
+			usedNow(set);
+		}
 		on[set] = p;
 		// (Its table of colors made the next time round, not with it.)
 		return undefined;

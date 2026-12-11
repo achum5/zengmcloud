@@ -821,19 +821,25 @@ let lightImg: HTMLImageElement | undefined;
 // (Whose: each building its own - see bowlData.ts ARENA_BOWLS.)
 let lightFor: string | undefined;
 let sheetImgs: HTMLImageElement[] | undefined;
-// (Each let go of once it has been on the card a while: see letGo.ts.)
-const lightUsed = unusedFor(KEEP_MS, () => {
+// (Each let go of as soon as the card has made what it makes from it - see
+// letGo.ts: the lightmap once it is on the card, the crowd's pictures once
+// the last crowd of the game's start is put together from them. Or, where
+// that never comes - the card gone first, say - once not asked for in a
+// while.)
+const letGoOfLight = () => {
 	if (lightImg) {
 		letGoOf(lightImg);
 		lightImg = undefined;
 	}
-});
-const sheetsUsed = unusedFor(KEEP_MS, () => {
+};
+const lightUsed = unusedFor(KEEP_MS, letGoOfLight);
+const letGoOfSheets = () => {
 	for (const img of sheetImgs ?? []) {
 		letGoOf(img);
 	}
 	sheetImgs = undefined;
-});
+};
+const sheetsUsed = unusedFor(KEEP_MS, letGoOfSheets);
 
 const compile = (
 	gl: WebGL2RenderingContext,
@@ -1417,6 +1423,12 @@ const lightOf = (c: Card): WebGLTexture | undefined => {
 		gl.BROWSER_DEFAULT_WEBGL,
 	);
 	c.light = t ?? undefined;
+	// (On the card now: the page's picture of it let go of - 16 MB of a
+	// phone's page through the game's start, kept a minute. Fetched again
+	// for the next card, from the browser's own store as a rule.)
+	if (c.light) {
+		letGoOfLight();
+	}
 	return c.light;
 };
 
@@ -1615,6 +1627,14 @@ const bakedOf = (c: Card, pool: FanPool): WebGLTexture | undefined => {
 	gl.uniform1fv(fans3d.u("uBlockCols"), blockCols);
 	gl.uniform2f(fans3d.u("uBaked"), lay.w, lay.h);
 	c.bakedFor = pool;
+	// (The last crowd of the game's start put together: the pictures they
+	// are put together from let go of on the page too - 16 MB of a phone's
+	// page, kept a minute. Kept, though, while the crowd's faces are still
+	// to come: the building put up again with them, this put together
+	// again - see FanPool.last.)
+	if (pool.last) {
+		letGoOfSheets();
+	}
 	return c.baked;
 };
 
@@ -2290,6 +2310,8 @@ const paint = (
 			painted.tex = texture2d(gl);
 			painted.canvas = undefined;
 		}
+		// (And the page's own, painted till then, let go of too.)
+		crowd.pool.letGoOfAtlas();
 		gl.activeTexture(gl.TEXTURE6);
 		gl.bindTexture(gl.TEXTURE_2D, baked);
 		gl.activeTexture(gl.TEXTURE7);

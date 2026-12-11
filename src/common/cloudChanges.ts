@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1355,
+		date: "2026-12-11",
+		text: "More for 3D games crashing on iPhones: as a 3D game starts, the page now lets go of its own copies of the arena's lighting, the crowd's pictures and the painted stand-in crowd as soon as the graphics card has what it needs, instead of keeping them for a minute or the whole game. That's about 60 MB less held by the page through the start and the rest of the game. The game looks exactly the same.",
+	},
+	{
 		n: 1354,
 		date: "2026-12-11",
 		text: "3D games on phones now build a game's quarters as you watch: the quarter you're on first, then the rest one at a time once the game is on the screen, instead of all of them while the game starts. Jumping ahead, like Last 2 minutes, builds the quarter you jump to right away and skips the ones in between, so you're not waiting on every earlier quarter.",

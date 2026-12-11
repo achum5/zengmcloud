@@ -1698,7 +1698,9 @@ const Court3D = ({
 				crowd: seatCrowd(
 					bowlData,
 					looks,
-					paintFanPool(looks),
+					// (The last crowd put up at this start once it has the
+					// crowd's faces: see FanPool.last.)
+					paintFanPool(looks, !!fans),
 					seed,
 					playoffs,
 					night,

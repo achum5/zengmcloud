@@ -42,7 +42,14 @@ const bowl = async (): Promise<Bowl> => {
 	return made;
 };
 const pool = (n: number): FanPool =>
-	({ atlas: undefined as never, n, cols: 32, rows: 1 }) as FanPool;
+	({
+		atlas: undefined as never,
+		letGoOfAtlas: () => {},
+		last: true,
+		n,
+		cols: 32,
+		rows: 1,
+	}) as FanPool;
 
 describe("the bowl built in Blender", () => {
 	test("is all there: its shell, see-through glass, seats all round", async () => {

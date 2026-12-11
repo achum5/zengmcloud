@@ -54,8 +54,19 @@ const COLS = 32;
 export type FanPool = {
 	// The fans painted (see drawFan): made the first time it is wanted -
 	// only if the people rendered in Blender can't be drawn (see
-	// bowlFanModels.ts, fanPalette).
+	// bowlFanModels.ts, fanPalette), or till they are put together - and
+	// let go of once they are (see bowlGl.ts paint): 12 MB of a phone's
+	// page held all game, never drawn from. Painted again if it is ever
+	// wanted again.
 	atlas: HTMLCanvasElement;
+	letGoOfAtlas: () => void;
+	// Whether this is the crowd the building is put up with for the last
+	// time at this game's start: with the crowd's faces in it (see
+	// crowdFaces.ts) - not the one shown till they are, the building put up
+	// again with them (see Court3D.tsx). What the people rendered in Blender
+	// are put together from is let go of once this one is (see bowlGl.ts
+	// bakedOf).
+	last: boolean;
 	n: number;
 	cols: number;
 	rows: number;
@@ -316,7 +327,7 @@ export const fanPalette = (looks: FanLook[]): Uint8Array => {
 	return out;
 };
 
-export const paintFanPool = (looks: FanLook[]): FanPool => {
+export const paintFanPool = (looks: FanLook[], last = true): FanPool => {
 	const n = looks.length;
 	const rows = Math.ceil((n * FAN_POSES.length) / COLS);
 	let atlas: HTMLCanvasElement | undefined;
@@ -325,6 +336,15 @@ export const paintFanPool = (looks: FanLook[]): FanPool => {
 			atlas ??= paintAtlas(looks);
 			return atlas;
 		},
+		letGoOfAtlas: () => {
+			if (atlas) {
+				// (Its pixels now - not when the canvas is collected.)
+				atlas.width = 0;
+				atlas.height = 0;
+				atlas = undefined;
+			}
+		},
+		last,
 		n,
 		cols: COLS,
 		rows,
