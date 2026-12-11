@@ -17,7 +17,6 @@ const mimeTypes: Record<string, string> = {
 	".jpg": "image/jpeg",
 	".js": "text/javascript",
 	".json": "application/json",
-	".mjs": "text/javascript",
 	".map": "application/json",
 	".png": "image/png",
 	".svg": "image/svg+xml",
@@ -110,7 +109,6 @@ const getIpAddress = () => {
 };
 
 const PREFIXES_STATIC = [
-	"/court/",
 	"/css/",
 	"/files/",
 	"/fonts/",

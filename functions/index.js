@@ -346,6 +346,3 @@ exports.releaseLapsedHolds = onSchedule("every 5 minutes", async () => {
 		}
 	}
 });
-
-// 3D games staged once off the phone, for every device (see court.js).
-exports.courtTape = require("./court.js").courtTape;

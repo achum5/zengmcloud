@@ -20,7 +20,6 @@ const buildFile = async (
 	name: BundleName,
 	versionNumber: string,
 	jsonHashes: JsonHashes,
-	courtEngine: string | undefined,
 ) => {
 	let modulepreloadFilenames: string[] | undefined;
 	const config = rolldownConfig(sport, name, {
@@ -28,7 +27,6 @@ const buildFile = async (
 		blacklistOptions: BLACKLIST[name],
 		jsonHashes,
 		versionNumber,
-		courtEngine,
 		onModulepreloadFilenames: (filenames) => {
 			modulepreloadFilenames = filenames;
 		},
@@ -42,6 +40,6 @@ const buildFile = async (
 	parentPort!.postMessage(modulepreloadFilenames);
 };
 
-const { name, sport, versionNumber, jsonHashes, courtEngine } = workerData;
+const { name, sport, versionNumber, jsonHashes } = workerData;
 
-await buildFile(sport, name, versionNumber, jsonHashes, courtEngine);
+await buildFile(sport, name, versionNumber, jsonHashes);

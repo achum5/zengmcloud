@@ -14,7 +14,6 @@ import { withNetsAsked } from "./learned/load.ts";
 import { withMovesAsked } from "./moves/stage.ts";
 import { withShotsAt } from "../../../../common/shotSpots.ts";
 import { roomForStarts, type Starts, startsOf, withStarts } from "./starts.ts";
-import { tapeGame } from "./tapes.ts";
 
 // The game staged in a worker of its own (src/court) - see stager.ts - a
 // part of it at a time (see parts.ts).
@@ -454,14 +453,9 @@ const run = async (
 	let step = full.step;
 	const began = performance.now();
 	const onPage = staged.onPage();
-	// STAGED BY THE SERVER, where it can be (see tapes.ts): every part asked
-	// for at once - staged there side by side - and each read as it is
-	// wanted, the court worker staging only what the server cannot.
-	const tapes = tapeGame(full, full.gid);
 	logLine(
-		`staging game ${full.gid ?? "?"}: ${parts.length} part${parts.length === 1 ? "" : "s"}${only ? ` of ${all.length}` : ""}, ${full.events.length} lines${onPage ? ", on the page" : ""}${step ? "" : ", not stepped"}${full.possession ? "" : ", old sim"}${tapes ? ", from the server" : ""}`,
+		`staging game ${full.gid ?? "?"}: ${parts.length} part${parts.length === 1 ? "" : "s"}${only ? ` of ${all.length}` : ""}, ${full.events.length} lines${onPage ? ", on the page" : ""}${step ? "" : ", not stepped"}${full.possession ? "" : ", old sim"}`,
 	);
-	tapes?.askAll(parts.map((p) => ({ ...p, last: p.to === end })));
 	// A part staged (`n`: which, for the log) - and its strides, once they
 	// are in.
 	// (`k`, a game's part: put down if the page jumps past it - see nextPart.)
@@ -491,29 +485,9 @@ const run = async (
 		let again = "";
 		let staging: Promise<Staged> | undefined;
 		let passed = false;
-		let taped = false;
 		for (let tries = 0; !tl; tries++) {
 			let stop: (() => void) | undefined;
 			try {
-				// (The server's tape of it, if it can be had - as the game
-				// was asked for of it: stepped as it was.)
-				if (tries === 0 && tapes && step === full.step) {
-					const got = await tapes.part(
-						{ ...part, last },
-						() => st.off || (k !== undefined && passedBy(st, k)),
-					);
-					if (got === "passed") {
-						passed = !st.off;
-						throw st.off ? abandoned() : jumpedPast;
-					}
-					if (got) {
-						tl = got.tl;
-						starts = got.starts;
-						taped = true;
-						break;
-					}
-					asked = performance.now();
-				}
 				const asking = ask(step);
 				staging = asking;
 				st.asked.add(asking);
@@ -558,7 +532,7 @@ const run = async (
 		}
 		const done = performance.now();
 		logLine(
-			`${taped ? "server's tape of" : "staged"} part ${n} (lines ${part.from}-${part.to}${again}) in ${((done - asked) / 1000).toFixed(1)} s, ${((done - began) / 1000).toFixed(1)} s in all`,
+			`staged part ${n} (lines ${part.from}-${part.to}${again}) in ${((done - asked) / 1000).toFixed(1)} s, ${((done - began) / 1000).toFixed(1)} s in all`,
 		);
 		// Its strides, once they are in. A game's part played meanwhile - the
 		// game from the tip - comes out the same without them (see starts.ts);

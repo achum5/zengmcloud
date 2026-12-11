@@ -54,8 +54,6 @@ export const rolldownConfig = (
 				jsonHashes: JsonHashes;
 				onModulepreloadFilenames: (filenames: string[]) => void;
 				versionNumber: string;
-				// The 3D court's staging engine (see tools/build/courtEngine.ts).
-				courtEngine?: string;
 		  }
 		| {
 				nodeEnv: "test";
@@ -125,9 +123,6 @@ export const rolldownConfig = (
 						? envOptions.jsonHashes
 						: undefined,
 				),
-				...(envOptions.nodeEnv === "production" && envOptions.courtEngine
-					? { __COURT_ENGINE: JSON.stringify(envOptions.courtEngine) }
-					: {}),
 			},
 			jsx: "react-jsx",
 			target: getRolldownTarget(),

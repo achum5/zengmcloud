@@ -113,10 +113,6 @@ declare global {
 
 	const __NODE_ENV: "development" | "production" | "test";
 	const __SPORT: "basketball" | "football" | "baseball" | "hockey";
-	// The 3D court's staging engine, named by the site's build (see
-	// tools/build/courtEngine.ts) - not defined in any other build: read it
-	// with typeof.
-	const __COURT_ENGINE: string | undefined;
 	const __JSON_URLS: {
 		names: string;
 		namesFemale: string;
