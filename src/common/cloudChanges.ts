@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1363,
+		date: "2026-12-11",
+		text: "Watching a league mate's game in 3D no longer leaves you on a black screen when you join partway through or their game gets ahead of yours. Your device now builds the quarter their game is on first, instead of every quarter from the tip, and keeps playing along with them while the next quarter is built.",
+	},
+	{
 		n: 1362,
 		date: "2026-12-11",
 		text: "In 3D games, players running the floor now lean into their stride the way NBA players do on game film, a little further forward than before, and they no longer fold over as far when they burst into a run.",

@@ -17,6 +17,7 @@
 
 import type { CourtTimeline } from "./director.ts";
 import type { CourtPart } from "./parts.ts";
+import { BREAK_BEAT } from "./timeline.ts";
 
 // How far behind the other court to play (ms of game timeline): enough that
 // a late report doesn't run the picture into a wall.
@@ -107,7 +108,11 @@ export const stagedAs = (tl: CourtTimeline & { opening?: number }): string => {
 // AND EVERY PART OF IT, AS FAR AS IT IS STAGED - the same game from the
 // tip to the end, not only its first part: each part's plays' moments and
 // every man's runs through them (to a tenth of a foot), up to the end of
-// its last play (what comes after, into the break, the next part lays too).
+// its last play - not on into the break after it, which the next part lays
+// too, once it is in (see parts.ts trimBefore): through the break, a part
+// said one thing while it was the last in and another once the next was on
+// the end of it, and a court a part behind the other was told it was
+// showing another game.
 // Said with what it opened with and the build that staged it: two courts
 // that differ in a part both have are not showing the same game - and if
 // the other one's build is the newer, this one is the one to load again.
@@ -119,7 +124,8 @@ const partAs = (tl: CourtTimeline, part: CourtPart): string => {
 	};
 	const beats = tl.beats.filter((b) => b.i >= part.from && b.i <= part.to);
 	const t0 = beats[0]?.preStart ?? 0;
-	const t1 = beats.at(-1)?.end ?? 0;
+	const t1 =
+		(beats.findLast((b) => !BREAK_BEAT.test(b.type)) ?? beats.at(-1))?.end ?? 0;
 	add(beats.length);
 	for (const b of beats) {
 		add(b.i);
@@ -139,10 +145,24 @@ const partAs = (tl: CourtTimeline, part: CourtPart): string => {
 	}
 	return (h >>> 0).toString(36);
 };
+// A GAME STAGED FROM A PART ON (the part the page went on to, not staged
+// yet - see stageCourt.ts PACED): each part is staged the same whatever
+// came before it, and put on the end of the game so far as it is, so its
+// plays and runs are the very ones a court staging it from the tip has for
+// that part (see parts.ts mergeCourt - what goes on as it takes over is
+// worked out as it is drawn: evaluate.ts's tookOver). So it says the parts
+// it has, each in its place in the game - those before it said as nothing,
+// and no opening (it has not staged it) - and is checked against the other
+// court's in the parts both have.
 const printed = new WeakMap<CourtTimeline, Map<number, string>>();
 // (`version`: the build's - see window.bbgmVersion.)
 export const stagedFully = (
-	tl: CourtTimeline & { opening?: number; upTo?: number },
+	tl: CourtTimeline & {
+		opening?: number;
+		upTo?: number;
+		from?: number;
+		fresh?: number;
+	},
 	parts: readonly CourtPart[],
 	version: string,
 ): string => {
@@ -151,10 +171,22 @@ export const stagedFully = (
 		kept = new Map();
 		printed.set(tl, kept);
 	}
+	// (From a part on: the part of the first line it takes up - not what it
+	// keeps of the line still going on as it takes over, the end of the
+	// period before: see parts.ts trimBefore.)
+	const took = tl.from ?? tl.fresh;
+	const tip = took === undefined;
+	const firstLine = tip
+		? -Infinity
+		: (tl.beats.find((b) => b.preStart >= took)?.i ?? Infinity);
 	const each: string[] = [];
 	for (const part of parts) {
 		if (part.to >= (tl.upTo ?? Infinity)) {
 			break;
+		}
+		if (part.to < firstLine) {
+			each.push("");
+			continue;
 		}
 		let h = kept.get(part.from);
 		if (h === undefined) {
@@ -163,12 +195,13 @@ export const stagedFully = (
 		}
 		each.push(h);
 	}
-	return `${stagedAs(tl)}|${each.join(",")}@${version}`;
+	return `${tip ? stagedAs(tl) : ""}|${each.join(",")}@${version}`;
 };
 // What another court said it staged - a build from before this says its
 // first part's alone - and whether it is this one's: the same first part,
 // and the same in every later part both have staged. (Where not, the first
-// part that differs.)
+// part that differs.) A part one of them has not staged (from a part on,
+// see stagedFully) says nothing either way.
 const readStaged = (said: string) => {
 	const at = said.indexOf("@");
 	const head = at < 0 ? said : said.slice(0, at);
@@ -186,12 +219,14 @@ export const sameStaging = (
 ): { same: boolean; part?: number; version?: string } => {
 	const a = readStaged(theirs);
 	const b = readStaged(ours);
-	if (a.opening !== b.opening) {
+	if (a.opening !== "" && b.opening !== "" && a.opening !== b.opening) {
 		return { same: false, part: 0, version: a.version };
 	}
 	const n = Math.min(a.parts.length, b.parts.length);
 	for (let k = 0; k < n; k++) {
-		if (a.parts[k] !== b.parts[k]) {
+		const x = a.parts[k]!;
+		const y = b.parts[k]!;
+		if (x !== "" && y !== "" && x !== y) {
 			return { same: false, part: k, version: a.version };
 		}
 	}

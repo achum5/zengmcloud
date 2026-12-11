@@ -291,6 +291,16 @@ const LOST_WITHIN = 20_000;
 const OFF_REEL_MS = 1000;
 const offReel = (plan: KeySegment[], t: number) =>
 	!plan.some((x) => t > x.t0 - OFF_REEL_MS && t < x.t1 + OFF_REEL_MS);
+// (The other picture where this one has staged the game: a part still to
+// come here - or one before the part this one was staged from - says
+// nothing of whether the two show the same game. This one has it still to
+// stage: the other is not checked there, and a cut to it is no slip. Taken
+// for one, a phone following a league-mate's game was stepped line by line
+// for the rest of it the moment its first part was in, the other court a
+// period on: on black behind it till it had staged every part from the
+// tip - Alex's iPhone, 12-11.)
+const inStaged = (p: PlayInput, t: number) =>
+	!p.staged || (t >= p.staged.from && t <= p.staged.to);
 
 // What the page says, this frame.
 export type PlayInput = {
@@ -313,6 +323,9 @@ export type PlayInput = {
 	report?: { current: Shown | undefined };
 	// What this picture staged (see stagedAs), said along with where it is.
 	fp?: string;
+	// The stretch of the game it has staged (ms - see parts.ts stagedSpan):
+	// none said, all of it.
+	staged?: { from: number; to: number };
 	// A clip (a highlight played on its own): no further than this
 	// (timeline ms).
 	stopAt?: number;
@@ -420,7 +433,9 @@ const alignTo = <R extends Replay>(
 		s.keyHold = -Infinity;
 	}
 	const slips = (s.slips ?? []).filter((x) => now - x < LOST_WITHIN);
-	slips.push(now);
+	if (inStaged(p, r.t)) {
+		slips.push(now);
+	}
 	s.slips = slips;
 	if (slips.length >= LOST_SLIPS) {
 		s.lost = true;
@@ -476,6 +491,7 @@ export const stepShow = <R extends Replay>(
 			said &&
 			said.rp < 0 &&
 			!said.paused &&
+			inStaged(p, said.t) &&
 			offReel(p.keyPlan, said.t)
 		) {
 			s.lost = true;
@@ -631,7 +647,7 @@ export const stepShow = <R extends Replay>(
 		const per = (t: number, rp: number) =>
 			rp >= 0 ? base * show.replaySpeed : base * show.fastAt(t);
 		for (const due of dueChecks(f, s.w)) {
-			if (!agrees(f, due, per)) {
+			if (inStaged(p, due.t) && !agrees(f, due, per)) {
 				alignTo(s, p, f, show, due, now, false);
 				cut = true;
 				break;

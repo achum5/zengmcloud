@@ -99,11 +99,16 @@ export type StagingWatch = {
 	wants?: () => Wants | undefined;
 };
 // The part the game on the page is in (`at`, from 0) - staged first, ahead
-// of anything else; `jump`: if the page went on past parts not staged yet,
-// those left out (not a court playing along with another, which stages
-// from the tip as the other did - see follow.ts); `ahead`: the parts after
-// it wanted yet.
-export type Wants = { at: number; jump: boolean; ahead: boolean };
+// of anything else, the parts the page went on past not staged yet left
+// out; `ahead`: the parts after it wanted yet. A page following someone
+// else's game too: the game goes on there whatever is staged here, so the
+// part it is on now is the one to stage - staged from the tip instead, a
+// phone sat on black behind the other device's game for good (Alex's
+// iPhone, 12-11: part 1 staged while the other was in the third quarter,
+// part 2 still staging when it went on to the fourth). What it staged is
+// checked against the other court's part by part (see follow.ts's
+// stagedFully), from whatever part each started at.
+export type Wants = { at: number; ahead: boolean };
 
 // A GAME STAGED AS IT IS WATCHED (PACED). Staging is the heaviest thing a
 // phone does for the game: under Safari's JavaScriptCore the worker at it
@@ -127,28 +132,19 @@ export type Wants = { at: number; jump: boolean; ahead: boolean };
 // at a time.
 export const pacedHere = (): boolean => stagersHere() <= 2;
 // What the game's watchers want staged now: the part the first of them is
-// in, whether to leave out what is not staged before it, and whether the
-// parts after it are wanted. A watcher that does not say - and no watcher
-// at all (a game staged ahead, or kept once its page is gone) - all of it,
-// from the start, as before.
-const wantsOf = (
-	st: Staging,
-): { at: number | undefined; jump: boolean; ahead: boolean } => {
+// in, and whether the parts after it are wanted. A watcher that does not
+// say wants all of it, from the start - and with no watcher at all (a game
+// staged ahead, or kept once its page is gone), all of it, on from what
+// there is.
+const wantsOf = (st: Staging): { at: number | undefined; ahead: boolean } => {
 	let at: number | undefined;
-	let jump = true;
 	let ahead = st.watching.size === 0;
 	for (const one of st.watching) {
-		const w = one.w?.wants?.();
-		if (!w) {
-			ahead = true;
-			jump = false;
-			continue;
-		}
+		const w = one.w?.wants?.() ?? { at: 0, ahead: true };
 		at = Math.min(at ?? Infinity, w.at);
-		jump &&= w.jump;
 		ahead ||= w.ahead;
 	}
-	return { at, jump: jump && at !== undefined, ahead };
+	return { at, ahead };
 };
 // The part to stage next, of `n`, the game so far parts `first` to `last`
 // (none staged: `last` < `first`) - `fresh`, a game staged afresh from it,
@@ -159,25 +155,26 @@ const nextPart = (
 	last: number,
 	n: number,
 ): { k: number; fresh: boolean } | undefined | null => {
-	const { at, jump, ahead } = wantsOf(st);
+	const { at, ahead } = wantsOf(st);
+	const want = at === undefined ? undefined : Math.min(at, n - 1);
 	if (last < first) {
-		return { k: jump ? Math.min(at!, n - 1) : 0, fresh: true };
+		return { k: want ?? 0, fresh: true };
 	}
-	if (jump && at! < n && (at! < first || at! > last + 1)) {
-		return { k: at!, fresh: true };
+	if (want !== undefined && (want < first || want > last + 1)) {
+		return { k: want, fresh: true };
 	}
 	if (last + 1 >= n) {
 		return first === 0 ? null : undefined;
 	}
-	return ahead || (at !== undefined && at > last)
+	return ahead || (want !== undefined && want > last)
 		? { k: last + 1, fresh: false }
 		: undefined;
 };
-// Part `k` staging: of no use any more - the page jumped past it (see
+// Part `k` staging: of no use any more - the page went on past it (see
 // nextPart).
 const passedBy = (st: Staging, k: number): boolean => {
-	const { at, jump } = wantsOf(st);
-	return jump && at! > k;
+	const { at } = wantsOf(st);
+	return at !== undefined && at > k;
 };
 // (Looked at again whenever a page says it wants more - see
 // stagingWantsMore - and every PACE_CHECK_MS meanwhile.)

@@ -265,7 +265,7 @@ import {
 	stagingWantsMore,
 	type Wants,
 } from "./stageCourt.ts";
-import { goesOn, partsOf, type Staged } from "./parts.ts";
+import { goesOn, partsOf, type Staged, stagedSpan } from "./parts.ts";
 import { planPicks, type RecapPick } from "./recapPlays.ts";
 import {
 	stageWarmup,
@@ -1362,28 +1362,30 @@ const Court3D = ({
 		[events],
 	);
 	// The part the game on the screen is in - staged first, the parts the
-	// page jumped past left out (not playing along with another court, which
-	// staged them: see follow.ts) - and the parts after it: on a phone, not
-	// till its start is over (see stageCourt.ts PACED).
+	// page went past left out (following a league-mate's game too: where it
+	// is now, not where this court has got to) - and the parts after it: on
+	// a phone, not till its start is over (see stageCourt.ts PACED).
 	const partAt = gameParts.findIndex((part) => cursor <= part.to);
 	const partOn = partAt < 0 ? Math.max(0, gameParts.length - 1) : partAt;
-	const playsAlong = follower || !!along;
 	stagingWants.current = () => ({
 		at: partOn,
-		jump: !playsAlong,
 		ahead: startOver.current || !pacedHere(),
 	});
 	useEffect(() => {
 		stagingWantsMore();
 	}, [partOn]);
-	// (Not one staged from a part the page jumped to - see stagingWants - with
-	// nothing before it: another court's opening is not there to check.)
+	// (One staged from a part the page went on to - see stagingWants - says
+	// the parts it has, each in its place: see stagedFully.)
 	const fp = useMemo(
 		() =>
-			timeline && timeline.from === undefined && timeline.fresh === undefined
-				? stagedFully(timeline, gameParts, buildHere())
-				: undefined,
+			timeline ? stagedFully(timeline, gameParts, buildHere()) : undefined,
 		[timeline, gameParts],
+	);
+	// (And the stretch of the game it has: playing along, the other court
+	// outside it is not checked against it - see show.ts inStaged.)
+	const staged = useMemo(
+		() => (timeline ? stagedSpan(timeline) : undefined),
+		[timeline],
 	);
 	// Whole possessions, or on to the action (see pacing.ts): as this device
 	// has it - or, playing along with another court, as that one plays it.
@@ -3021,6 +3023,7 @@ const Court3D = ({
 		keyMore,
 		keyQuick: condensed,
 		fp: saidAs(fp, whole),
+		staged,
 		whole,
 		stopAt,
 		timeline,
@@ -3068,6 +3071,7 @@ const Court3D = ({
 		keyMore,
 		keyQuick: condensed,
 		fp: saidAs(fp, whole),
+		staged,
 		whole,
 		stopAt,
 		timeline,
@@ -3423,6 +3427,7 @@ const Court3D = ({
 				carryFaces(p.timeline, more, seam?.since ?? p.timeline.end);
 				s.prevCursor = Math.min(s.prevCursor, p.timeline.upTo ?? Infinity);
 				p.timeline = more;
+				p.staged = stagedSpan(more);
 				p.eventsLength = stagedLength(eventsRef.current, more);
 				onCursor(s, more, {
 					cursor: p.cursor,

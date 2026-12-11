@@ -14,6 +14,7 @@ import {
 	stageCourt,
 	stagingWantsMore,
 } from "./stageCourt.ts";
+import { sameStaging, stagedFully } from "./follow.ts";
 import { makeStager, makeStagerPool } from "./stager.ts";
 import { startsOf } from "./starts.ts";
 
@@ -364,7 +365,7 @@ describe("3D: a game staged a period at a time", () => {
 	const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 	test("paced: the next part only once the page wants it", async () => {
 		const gid = 24;
-		const want = { at: 0, jump: true, ahead: false };
+		const want = { at: 0, ahead: false };
 		const seen: Staged[] = [];
 		const first = await stageCourt(
 			{ ...input, gid },
@@ -395,7 +396,7 @@ describe("3D: a game staged a period at a time", () => {
 			{ ...input, gid },
 			{
 				more: () => {},
-				wants: () => ({ at: 0, jump: true, ahead: false }),
+				wants: () => ({ at: 0, ahead: false }),
 				signal: off.signal,
 			},
 		);
@@ -413,7 +414,7 @@ describe("3D: a game staged a period at a time", () => {
 		const parts = partsOf(events);
 		const n = parts.length;
 		assert.isAbove(n, 2);
-		const want = { at: n - 1, jump: true, ahead: true };
+		const want = { at: n - 1, ahead: true };
 		const seen: Staged[] = [];
 		const first = await stageCourt(
 			{ ...input, gid },
@@ -447,7 +448,7 @@ describe("3D: a game staged a period at a time", () => {
 		const parts = partsOf(events);
 		const n = parts.length;
 		StagingWorker.stall = { gid, from: 0 };
-		const want = { at: 0, jump: true, ahead: false };
+		const want = { at: 0, ahead: false };
 		const first = stageCourt(
 			{ ...input, gid },
 			{ more: () => {}, wants: () => want },
@@ -462,20 +463,71 @@ describe("3D: a game staged a period at a time", () => {
 		assert.isDefined(tl.from);
 	}, 60_000);
 
-	// Playing along with another court: staged from the tip, as it was.
-	test("playing along: the parts before the page's staged first", async () => {
+	// Following a league-mate's game (Alex's iPhone, 12-11): the part it is
+	// on there staged first, as any page's - not the game from the tip, the
+	// other device a period on by the time it was in - and the parts after
+	// it as it goes on. What it staged says each part the other court's
+	// staging from the tip says for it (see follow.ts stagedFully): the very
+	// same game, checked part by part.
+	test("following another device's game: the part it is on first, checked part by part", async () => {
 		const gid = 28;
 		const parts = partsOf(events);
-		const want = { at: 1, jump: false, ahead: false };
+		const n = parts.length;
+		assert.isAbove(n, 2);
+		const want = { at: 1, ahead: false };
 		const seen: Staged[] = [];
-		await stageCourt(
+		const first = await stageCourt(
 			{ ...input, gid },
 			{ more: (tl) => seen.push(tl), wants: () => want },
 		);
-		await until(() => seen.length === 1);
 		await settle();
-		assert.deepEqual(askedFor(gid), [0, parts[1]!.from]);
-	}, 60_000);
+		assert.deepEqual(askedFor(gid), [parts[1]!.from]);
+		// The other device on into the next part: on with it.
+		want.at = 2;
+		want.ahead = true;
+		stagingWantsMore();
+		await until(() => seen.length > 0 && seen.at(-1)!.upTo === undefined);
+		assert.deepEqual(
+			askedFor(gid),
+			parts.slice(1).map((p) => p.from),
+		);
+		// The game from the tip, staged straight through, as the other device
+		// has it.
+		dropStagedCourt(gid);
+		const tip: Staged[] = [];
+		await stageCourt(
+			{ ...input, gid },
+			{ more: (tl) => tip.push(tl), wants: () => ({ at: 0, ahead: true }) },
+		);
+		await until(() => tip.length > 0 && tip.at(-1)!.upTo === undefined);
+		assert.isUndefined(tip.at(-1)!.from);
+		assert.isUndefined(tip.at(-1)!.fresh);
+		const v = "2026.12.11.1300";
+		const said = (tl: Staged) => stagedFully(tl, parts, v);
+		const theirs = said(tip.at(-1)!);
+		const ours = said(seen.at(-1)!);
+		// (The part before the one it went to, not had: said as nothing.)
+		const head = ours.slice(0, ours.indexOf("@"));
+		assert.match(head, /^\|,[^,]+(,[^,]+)+$/);
+		assert.isTrue(sameStaging(theirs, ours).same, `${theirs} / ${ours}`);
+		assert.deepEqual(
+			ours.split("|")[1]!.split(",").slice(1),
+			theirs.split("|")[1]!.split(",").slice(1),
+		);
+		// (And a part said once is said the same as more come in: a court a
+		// part behind the other is told nothing of another game.)
+		const head0 = said(tip[0]!).split("|")[1]!.split("@")[0]!.split(",");
+		assert.deepEqual(
+			theirs.split("|")[1]!.split("@")[0]!.split(",").slice(0, head0.length),
+			head0,
+		);
+		// (Its first part, as it came: the one part said, the rest to come.)
+		const one = said(first);
+		assert.isTrue(sameStaging(theirs, one).same, `${theirs} / ${one}`);
+		// Another game there: told apart in the part both have.
+		const other = theirs.replace(/,[^,@]+@/, ",zz@");
+		assert.deepEqual(sameStaging(other, ours).part, n - 1);
+	}, 120_000);
 });
 
 // A stand-in worker: answers the jobs it is sent, in order, when told to.

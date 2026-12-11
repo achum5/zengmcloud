@@ -626,6 +626,161 @@ describe("watching another device's 3D sim", () => {
 	}, 120_000);
 });
 
+// FOLLOWING A GAME STAGED HERE ONLY SO FAR. Alex's iPhone, 12-11: a
+// league-mate's game on key plays, joined in the second quarter - its
+// first part staged here as the other court went on into the third. The
+// other court somewhere this one had not staged yet was taken for another
+// game (its key plays "off this reel", and every cut to it a slip): stepped
+// line by line for the rest of the game, on black till every part from the
+// tip was staged. Now that is waited for - this court has it still to stage
+// - and played along with the moment that part is in.
+describe("playing along with a game staged here only so far", () => {
+	const RATE = 1.75;
+	const settings = { ...KEY_PLAY_DEFAULTS, on: true, minutes: 2 };
+	const along = (staged: boolean) => {
+		const { tl, events } = compile("along", 140);
+		const n = events.length;
+		const plan = planKeyPlays(tl, events, settings, {
+			rate: RATE,
+			numPeriods: 4,
+		});
+		// The first period, as its part has it (see parts.ts): through the
+		// end of its last line.
+		const brk = tl.beats.find((b) => b.type === "endOfPeriod")!;
+		const upTo = brk.i + 1;
+		const part = {
+			...tl,
+			upTo,
+			beats: tl.beats.filter((b) => b.i < upTo),
+			end: brk.end,
+			fx: tl.fx.filter((x) => x.t < brk.end),
+		};
+		const partPlan = planKeyPlays(part, events, settings, {
+			rate: RATE,
+			numPeriods: 4,
+		});
+		// The other court: on its key plays from the third period's first.
+		const second = tl.beats.filter((b) => b.type === "endOfPeriod")[1]!;
+		const seg = plan.find((x) => x.t0 > second.end)!;
+		assert.isDefined(seg);
+		const lineEnd = (c: number) => {
+			let j = c;
+			while (j < n && !isLineItem(events[j])) {
+				j += 1;
+			}
+			return Math.min(n, j + 1);
+		};
+		const b = device(false);
+		const f = device(true);
+		b.cursor = b.next = seg.cursor;
+		f.cursor = f.next = seg.cursor;
+		for (const [d, tlx] of [
+			[b, tl],
+			[f, part],
+		] as const) {
+			onCursor(d.s, tlx, {
+				cursor: d.cursor,
+				paused: false,
+				skips: 0,
+				follower: false,
+			});
+		}
+		// (Each page on through the next line as its court asks - see
+		// watch.)
+		const input = (d: Device, keyPlan: KeySegment[]) => ({
+			cursor: d.cursor,
+			paused: false,
+			rate: RATE,
+			follower: false,
+			along: false,
+			keyPlan,
+			eventsLength: n,
+			onReady: () => {
+				d.next = lineEnd(d.cursor);
+			},
+			onJump: (c: number) => {
+				let x = Math.max(d.next, d.cursor);
+				while (x < Math.min(n, c)) {
+					x = lineEnd(x);
+				}
+				d.next = x;
+			},
+		});
+		const render = (d: Device, tlx: CourtTimeline) => {
+			if (d.next !== d.cursor) {
+				d.cursor = d.next;
+				onCursor(d.s, tlx, {
+					cursor: d.cursor,
+					paused: false,
+					skips: 0,
+					follower: false,
+				});
+			}
+		};
+		let lastSaid = -Infinity;
+		const run = (
+			tlx: CourtTimeline,
+			keyPlan: KeySegment[],
+			keyMore: boolean,
+			span: { from: number; to: number } | undefined,
+			from: number,
+			to: number,
+		) => {
+			for (let now = from; now < to; now += 1000 / 60) {
+				stepPlay(b.s, input(b, plan), b.f, tl, false, now, now);
+				render(b, tl);
+				if (now - lastSaid >= 200) {
+					lastSaid = now;
+					addReport(f.f, {
+						t: b.s.t,
+						w: b.s.w,
+						rp: b.s.replay?.at ?? -1,
+						cursor: b.cursor,
+						paused: false,
+						at: now,
+						recv: now,
+					});
+				}
+				stepPlay(
+					f.s,
+					{
+						...input(f, keyPlan),
+						along: true,
+						keyMore,
+						...(staged && span ? { staged: span } : {}),
+					},
+					f.f,
+					tlx,
+					false,
+					now,
+					now,
+				);
+				render(f, tlx);
+			}
+		};
+		// The first part in, the other court a period on: 25 s of it.
+		run(part, partPlan, true, { from: 0, to: part.end }, 0, 25_000);
+		const lostWaiting = !!f.s.lost;
+		// The rest in: with it.
+		run(tl, plan, false, { from: 0, to: Infinity }, 25_000, 40_000);
+		return {
+			lostWaiting,
+			lost: !!f.s.lost,
+			behind: b.s.t - f.s.t,
+			gap: b.s.w - f.s.w,
+		};
+	};
+
+	test("the other court a period on: waited for, not another game - with it once that part is in", () => {
+		const got = along(true);
+		assert.isFalse(got.lostWaiting);
+		assert.isFalse(got.lost);
+		assert.isBelow(Math.abs(got.gap), SYNC_BEHIND + 1500, JSON.stringify(got));
+		// (Not told what it has staged - as before: taken for another game.)
+		assert.isTrue(along(false).lostWaiting);
+	}, 60_000);
+});
+
 describe("onto the game from the warm-ups", () => {
 	// The warm-ups run on their own clock while the game is staged; the game
 	// arrives, and the picture has a frame or two of it before the page's

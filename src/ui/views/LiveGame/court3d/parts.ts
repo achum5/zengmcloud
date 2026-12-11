@@ -1,5 +1,5 @@
 import type { BallSeg, CheckIn, CourtTimeline, Track } from "./director.ts";
-import type { Beat } from "./timeline.ts";
+import { BREAK_BEAT, type Beat } from "./timeline.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
 import { joinedMoves, type Moves } from "./moves/read.ts";
 import { SEP_MS } from "./evaluate.ts";
@@ -299,8 +299,6 @@ const cutTrack = (tr: Track, at: number, where: unknown): void => {
 	}
 };
 
-const BREAK = /^(endOfPeriod|period|overtime)$/;
-
 // The fields met that neither list names (see parts.test.ts).
 export const unsorted = new Set<string>();
 
@@ -320,7 +318,7 @@ export const trimBefore = (
 	const beats = Array.isArray(d.beats) ? (d.beats as Beat[]) : [];
 	for (let k = beats.length - 1; k >= 0; k--) {
 		const b = beats[k]!;
-		if (!BREAK.test(b.type)) {
+		if (!BREAK_BEAT.test(b.type)) {
 			brk = Math.min(at, b.end);
 			break;
 		}
@@ -400,6 +398,14 @@ export type Staged = CourtTimeline & {
 // The same game staged, further on - or as far (see stageCourt.ts).
 export const goesOn = (a: Staged, b: Staged): boolean =>
 	a === b || (a.staging !== undefined && a.staging === b.staging);
+
+// The stretch of the game a picture has (ms): from where it takes over - the
+// tip, or the part the page went on to (see stageCourt.ts PACED) - to the
+// end of what is in, and on for good once its last part is.
+export const stagedSpan = (tl: Staged): { from: number; to: number } => ({
+	from: tl.from ?? tl.fresh ?? 0,
+	to: tl.upTo === undefined ? Infinity : tl.end,
+});
 
 const before = <T>(list: T[] | undefined, at: number): T[] =>
 	(list ?? []).filter((x) => (startOf(x) ?? -Infinity) < at);
