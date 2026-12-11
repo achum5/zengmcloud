@@ -761,10 +761,13 @@ export const CustomScoreBug = ({
 				break;
 			case "awayBonus":
 			case "homeBonus":
-				// (Its box, background and border, gone with it.)
+				// (Its box, background and border, gone with it. Lettering alone
+				// - an arrow beside the word BONUS - set beside the words it's
+				// drawn beside: see placeMarks.)
 				inner = (
 					<span
 						ref={refs.bonus?.[k]}
+						data-bonus=""
 						style={{
 							visibility: "hidden",
 							display: "flex",
@@ -780,6 +783,13 @@ export const CustomScoreBug = ({
 					>
 						<span
 							{...fits}
+							data-mark={
+								p.rotate === undefined &&
+								p.background === undefined &&
+								p.border === undefined
+									? ""
+									: undefined
+							}
 							style={
 								p.rotate === undefined
 									? undefined

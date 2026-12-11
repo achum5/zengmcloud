@@ -496,10 +496,170 @@ export const fitWritten = (el: HTMLElement) => {
 	}
 };
 
+// LETTERING'S INK: where its letters are drawn - not the room the font sets
+// them in, which can be more than they take (an arrow's glyph has room to
+// spare on one side) - in its bug's units, from the font's own measures of
+// what it says, laid on where the page put it. With the middle of its
+// capitals, its size and the width of a space in it.
+type Ink = Rect & { caps: number; size: number; space: number };
+
+let measurer: CanvasRenderingContext2D | null | undefined;
+const measuring = () => {
+	if (measurer === undefined) {
+		measurer =
+			typeof document === "undefined"
+				? null
+				: document.createElement("canvas").getContext("2d");
+	}
+	return measurer;
+};
+
+export const inkOfLetters = (el: HTMLElement): Ink | undefined => {
+	const stage = el.closest<HTMLElement>("[data-stage]");
+	const g = measuring();
+	if (!stage || !g) {
+		return undefined;
+	}
+	const scale = scaleOf(stage);
+	if (!(scale > 0)) {
+		return undefined;
+	}
+	const at = stage.getBoundingClientRect();
+	let ink: Ink | undefined;
+	const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+	for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+		const host = node.parentElement;
+		const said = node.nodeValue ?? "";
+		if (!host || said.trim() === "") {
+			continue;
+		}
+		const range = document.createRange();
+		range.selectNodeContents(node);
+		const rects = [...range.getClientRects()].filter((r) => r.width >= 0.5);
+		if (rects.length === 0) {
+			continue;
+		}
+		// (Its run as the page set it, in the bug's units.)
+		const l = (Math.min(...rects.map((r) => r.left)) - at.left) / scale;
+		const r = (Math.max(...rects.map((r) => r.right)) - at.left) / scale;
+		const t = (Math.min(...rects.map((r) => r.top)) - at.top) / scale;
+		const b = (Math.max(...rects.map((r) => r.bottom)) - at.top) / scale;
+		const style = getComputedStyle(host);
+		const size = Number.parseFloat(style.fontSize) || 16;
+		g.font = `${style.fontStyle} ${style.fontWeight} ${size}px ${style.fontFamily}`;
+		const text =
+			style.textTransform === "uppercase"
+				? said.toUpperCase()
+				: style.textTransform === "lowercase"
+					? said.toLowerCase()
+					: said;
+		const spacing = Number.parseFloat(style.letterSpacing) || 0;
+		const m = g.measureText(text);
+		const letters = [...text].length;
+		const set = m.width + letters * spacing;
+		const font = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;
+		// (Squeezed, made smaller, as fitted: what the font measures, laid on
+		// the run as drawn.)
+		const sx = set > 0 && rects.length === 1 ? (r - l) / set : undefined;
+		const sy = font > 0 && rects.length === 1 ? (b - t) / font : undefined;
+		const base =
+			sy === undefined ? undefined : t + m.fontBoundingBoxAscent * sy;
+		const run: Ink =
+			sx === undefined || sy === undefined || base === undefined
+				? { l, r, t, b, caps: (t + b) / 2, size, space: size / 4 }
+				: {
+						l: l - m.actualBoundingBoxLeft * sx,
+						r: l + (m.actualBoundingBoxRight + (letters - 1) * spacing) * sx,
+						t: base - m.actualBoundingBoxAscent * sy,
+						b: base + m.actualBoundingBoxDescent * sy,
+						caps: base - (g.measureText("H").actualBoundingBoxAscent * sy) / 2,
+						size,
+						space: (g.measureText(" ").width + spacing) * sx,
+					};
+		ink = ink
+			? {
+					l: Math.min(ink.l, run.l),
+					r: Math.max(ink.r, run.r),
+					t: Math.min(ink.t, run.t),
+					b: Math.max(ink.b, run.b),
+					// (A line of runs: its biggest's.)
+					...(run.size > ink.size
+						? { caps: run.caps, size: run.size, space: run.space }
+						: { caps: ink.caps, size: ink.size, space: ink.space }),
+				}
+			: run;
+	}
+	return ink;
+};
+
+// MARKS BESIDE THE WORDS THEY GO WITH: a BONUS mark drawn as lettering alone
+// - an arrow pointing at the side in the bonus, beside the word (Prime's
+// "◂ BONUS ▸") - sits a space clear of the lettering it's beside on its
+// line, the way a word follows a word, and centered on its capitals:
+// placed by where their letters are drawn, whatever a font makes of the
+// boxes a bug drew them in. Beside it is on its line and nearer it than the
+// size of either. (Not beside what's shown only before the bonus, another
+// mark, what the frame loop writes or what moves over for the bonus itself.)
+const BESIDE = 1;
+export const placeMarks = (stage: HTMLElement) => {
+	const marks = [...stage.querySelectorAll<HTMLElement>("[data-mark]")];
+	if (marks.length === 0) {
+		return;
+	}
+	for (const mark of marks) {
+		const piece = pieceOf(mark);
+		if (piece) {
+			piece.style.transform = "";
+		}
+	}
+	const words = [...stage.querySelectorAll<HTMLElement>("[data-piece]")]
+		.filter(
+			(piece) =>
+				piece.dataset.when !== "noBonus" &&
+				piece.dataset.shift === undefined &&
+				!piece.querySelector("[data-bonus], [data-written]"),
+		)
+		.map(inkOfLetters)
+		.filter((ink): ink is Ink => ink !== undefined);
+	for (const mark of marks) {
+		const piece = pieceOf(mark);
+		const me = inkOfLetters(mark);
+		if (!piece || !me) {
+			continue;
+		}
+		let beside: { word: Ink; gap: number; before: boolean } | undefined;
+		for (const word of words) {
+			const over = Math.min(me.b, word.b) - Math.max(me.t, word.t);
+			if (over < 0.5 * Math.min(me.b - me.t, word.b - word.t)) {
+				continue;
+			}
+			const before = me.l + me.r < word.l + word.r;
+			const gap = before ? word.l - me.r : me.l - word.r;
+			if (
+				gap > BESIDE * Math.min(me.size, word.size) ||
+				(beside && gap >= beside.gap)
+			) {
+				continue;
+			}
+			beside = { word, gap, before };
+		}
+		if (!beside) {
+			continue;
+		}
+		const { word, before } = beside;
+		const dx = before ? word.l - word.space - me.r : word.r + word.space - me.l;
+		const dy = word.caps - (me.t + me.b) / 2;
+		if (Math.abs(dx) >= 0.05 || Math.abs(dy) >= 0.05) {
+			piece.style.transform = `translate(${dx}px, ${dy}px)`;
+		}
+	}
+};
+
 // THE WHOLE BUG FITTED: each piece's lettering to its own room, its scores
 // (`scores`: see CustomScoreBug), then the rest giving way where they run
 // into each other - to the scores, to the clocks as they usually read, and
-// to each other, the less important giving way.
+// to each other, the less important giving way - and its marks set beside
+// their words.
 export const settleBug = (
 	stage: HTMLElement,
 	scores: (stage: HTMLElement) => void,
@@ -551,4 +711,5 @@ export const settleBug = (
 			fitWritten(el);
 		}
 	}
+	placeMarks(stage);
 };

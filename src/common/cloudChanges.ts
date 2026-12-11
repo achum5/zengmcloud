@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1361,
+		date: "2026-12-11",
+		text: "The BONUS arrow on the score bug no longer runs into the word. It now sits a space away from BONUS, lined up with the letters, pointing at the team in the bonus.",
+	},
+	{
 		n: 1360,
 		date: "2026-12-11",
 		text: "In 3D games, defenders up on the ball now get down in a real stance, bent well over at the waist with their chest out over their knees, as measured from game film, instead of guarding nearly upright. The same goes for sliding with their man and backpedaling in front of him.",
