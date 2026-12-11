@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1367,
+		date: "2026-12-11",
+		text: "In 3D games, players no longer leave a foot planted far behind them as they jump for a layup or a block, or burst into a run. The back foot now comes up and swings through with them.",
+	},
+	{
 		n: 1366,
 		date: "2026-12-11",
 		text: "Leagues with college have a new College History button at the top of League Settings. It plays the college seasons from before the schools arrived, starting from the season you pick: every past season gets its games, tournaments, polls, awards, recruiting and transfer portal, and pros drafted back then play their college years at their real schools on the way to their draft. Pro history isn't touched. Each season takes about a minute, and you can stop after any season and continue later.",

@@ -64,6 +64,10 @@ export type StepIn = {
 	own?: (t: number) => [Pt, Pt] | undefined;
 	// Up off both feet as it ends (a jump shot): set on them for it.
 	up?: boolean;
+	// Up off the floor as it ends, any way (a jump shot, a layup, a block):
+	// a foot swinging through then is driven on through, not reaching down
+	// for a step he never takes (see `beyond`).
+	off?: boolean;
 };
 
 const G = 32.17;
@@ -628,6 +632,54 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		}
 		return Infinity;
 	};
+	// AS A STRETCH ENDS BETWEEN TWO STEPS (he goes up off the floor before
+	// the next would come down, or into a move with legs of its own): a foot
+	// whose time down is over by then comes up when it would and goes on with
+	// him - swung through toward where it would come down next, from where he
+	// would be then, going on as he goes as it ends. Not drawn left down where
+	// it was, out behind him as far as he goes on: his leg stuck straight out
+	// back as he takes off, running into a layup or a block. (One down with
+	// no end to it stays down - as does one he is still over, up off both
+	// feet as it ends: a jump shot.) When it comes down - or `land`, if it
+	// stays.
+	const beyond = (
+		foot: 0 | 1,
+		prev: FootStep,
+		lift: number,
+		land: number,
+		mode: Exclude<StepMode, "stand">,
+		down: number,
+	): number => {
+		if (
+			!(lift < to) ||
+			(x.up &&
+				outrun(prev, Math.max(from, prev.t0), trailOf(mode) * scale) >= to)
+		) {
+			return land;
+		}
+		const swingLeast = mode === "run" ? SWING_LEAST_RUN : SWING_LEAST;
+		// (Going up off the floor as it ends: no further through its swing
+		// than halfway as he leaves it - its knee driven on up through, as
+		// a man's free leg is taking off, not let down for the floor.)
+		const t0 = Math.max(land, lift + swingLeast, x.off ? 2 * to - lift : 0);
+		// (Off the path as it ends, carried on by how he goes then: the path
+		// is read only to the end.)
+		const at = spotFor(foot, t0, t0 + down, mode);
+		const mid =
+			t0 + down * (mode === "run" ? UNDER_RUN : mode === "walk" ? UNDER : 0.5);
+		const v = velAt(to);
+		const k = (mid - to) / 1000;
+		prev.t1 = lift;
+		put({
+			foot,
+			t0,
+			t1: Infinity,
+			x: at.x + v.x * k,
+			y: at.y + v.y * k,
+			yaw: landYaw(toeAt(t0 + down / 2, mode, foot), t0, foot),
+		});
+		return t0;
+	};
 	let done = false;
 	const finish = () => {
 		// (Whatever is down as it ends stays down.)
@@ -880,6 +932,14 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					) {
 						land = Math.min(land, o.t1);
 					}
+					// (And it up off the floor as he gets past it, as any step's
+					// is, if that is before this one comes down - one set as he
+					// stood, or came down from a jump, too: not held down there
+					// till this one lands, his leg stuck out behind him as he
+					// bursts into a run.)
+					if (out < Math.min(o.t1, land)) {
+						o.t1 = Math.max(o.t0 + DOWN_LEAST, out);
+					}
 				}
 			}
 			// (And, turning as he goes, down by the time he has come round
@@ -929,7 +989,10 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					rightAt(set, "stand"),
 					SIDE_LEAST * 2 * scale,
 				);
-				o.t1 = Infinity;
+				// (Unless he is past it by then - pulled up out of a lunge: up off
+				// it as he gets past it, to come in under him once he stands.)
+				const out = outrun(o, Math.max(t, o.t0), trailOf(mode) * scale);
+				o.t1 = out < set ? Math.max(o.t0 + DOWN_LEAST, out) : Infinity;
 				put({
 					foot: next,
 					t0: set,
@@ -997,8 +1060,8 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				// Going up off both feet before it would come down (a jump shot
 				// off a walk): down set beside the other first, a quicker step,
 				// if there is a step's time - not left out behind him to jump
-				// off, wide, that leg straight through his dip. (Otherwise left
-				// down as it was - not up off the floor for no step.)
+				// off, wide, that leg straight through his dip. (Otherwise, as
+				// any stretch ends between two steps, see `beyond`.)
 				const set = to - UP_SET;
 				const quick = Math.max(
 					prev.t0 + DOWN_LEAST,
@@ -1027,6 +1090,18 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						yaw: toeAt(set, "stand", foot),
 					});
 					landed = set;
+				} else {
+					const o = foot === 0 ? 1 : 0;
+					const at0 = beyond(
+						foot,
+						prev,
+						Number.isFinite(prev.t1) ? lift : Infinity,
+						land,
+						mode,
+						down,
+					);
+					const other = steps[last[o]]!;
+					beyond(o, other, other.t1, at0 + beat, mode, down);
 				}
 				t = to;
 				break;

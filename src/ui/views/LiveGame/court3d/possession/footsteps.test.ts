@@ -283,6 +283,81 @@ describe("3D possession sim: where his feet come down", () => {
 		assert.isAtLeast(after.length, 3);
 	});
 
+	test("running into a take-off: no foot left down out behind him as he goes up", () => {
+		const at = pathOf({ x: 0, y: 25 }, 4000, () => [15, 0]);
+		// (Up off the floor at every point of his stride.)
+		for (let to = 1500; to < 1900; to += 20) {
+			// (Up off the floor - a layup, a block - or not: into a move with
+			// legs of its own.)
+			const off = to % 40 === 0;
+			const steps = footsteps({ ...inOf(at, to, () => 0), off });
+			const c = at(to);
+			for (const foot of [0, 1] as const) {
+				const mine = steps.filter((s) => s.foot === foot);
+				const i = mine.findLastIndex((s) => s.t0 <= to);
+				const s = mine[i]!;
+				if (s.t1 >= to) {
+					// Down as he goes up: under him, as a foot down holds him.
+					assert.isAtMost(
+						Math.hypot(s.x - c.x, s.y - c.y),
+						2.4 * (INCHES / 78) + 0.3,
+						`${foot} at ${to}`,
+					);
+				} else {
+					// Up: swung on through with him, toward a spot out ahead.
+					const n = mine[i + 1];
+					assert.isDefined(n, `${foot} at ${to}: up, going nowhere`);
+					assert.isAbove(n!.t0, s.t1);
+					assert.isAbove(n!.x, c.x - 0.5);
+					// (Taking off, its knee driven on through: halfway through its
+					// swing at the most as he leaves the floor.)
+					if (off) {
+						assert.isAtMost((to - s.t1) / (n!.t0 - s.t1), 0.5 + 1e-9);
+					}
+				}
+			}
+		}
+	});
+
+	test("bursting off his feet, or lunging and pulling up: no foot held down out behind him", () => {
+		// (Stood, then off as hard as he goes; and a lunge across, stopped.)
+		const paths: [
+			string,
+			(t: number) => [number, number],
+			(t: number) => number,
+		][] = [
+			[
+				"burst",
+				(t) => [t < 1000 ? 0 : Math.min(21, (t - 1000) * 0.3), 0],
+				() => 0,
+			],
+			[
+				"lunge",
+				(t) => [
+					0,
+					t < 1000 || t > 1250
+						? 0
+						: 20 * Math.sin((Math.PI * (t - 1000)) / 250),
+				],
+				() => 0,
+			],
+		];
+		for (const [name, vel, yaw] of paths) {
+			const at = pathOf({ x: 10, y: 10 }, 3000, vel);
+			const steps = run(at, 3000, yaw);
+			for (const s of steps) {
+				for (let t = Math.max(0, s.t0); t <= Math.min(3000, s.t1); t += 10) {
+					const c = at(t);
+					assert.isAtMost(
+						Math.hypot(s.x - c.x, s.y - c.y),
+						2.4 * (INCHES / 78) + 0.6,
+						`${name}: foot ${s.foot} down from ${s.t0}, at ${t}`,
+					);
+				}
+			}
+		}
+	});
+
 	test("a foot is down at one spot at a time, and up a moment between", () => {
 		const at = pathOf({ x: 10, y: 10 }, 6000, (t) => [
 			8 * Math.cos(t / 700),

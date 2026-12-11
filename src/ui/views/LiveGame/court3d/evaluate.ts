@@ -7663,7 +7663,7 @@ const stepsIn = (
 	}
 	if (!planner) {
 		const own = tl.gaits!.get(tr.pid)!;
-		const { t0, t1: to, into, upBoth } = plan.spans[k]!;
+		const { t0, t1: to, into, out, upBoth } = plan.spans[k]!;
 		const from = cutTo && t - t0 > FOOT_CUT ? t - FOOT_BACK : t0;
 		const moveAt = (at: number) => tr.moves[Math.max(0, lastT0(tr.moves, at))];
 		const legs = stepInchesOf(own.inches);
@@ -7673,6 +7673,7 @@ const stepsIn = (
 			// (Down out of a jump, on both feet - where it has them.)
 			set: from === t0 && into === "air",
 			...(upBoth ? { up: true } : {}),
+			...(out === "air" ? { off: true } : {}),
 			own: (at) => ownFeetAt(tl, tr, own.inches, at),
 			at: (at) => {
 				const p = spotAt(tr, at, false);
