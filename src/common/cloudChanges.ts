@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1368,
+		date: "2026-12-11",
+		text: "In 3D games, players no longer keep changing their minds every step. The ball handler and the defenders turned straight back about twice as often as real NBA players; now they carry on with the move they've started unless the play changes (a pass, a catch, a shot coming), so possessions look less jittery and more purposeful.",
+	},
+	{
 		n: 1367,
 		date: "2026-12-11",
 		text: "In 3D games, players no longer leave a foot planted far behind them as they jump for a layup or a block, or burst into a run. The back foot now comes up and swings through with them.",

@@ -175,6 +175,27 @@ const SCREEN_SIG = 0.5;
 // (Another man's way on, past what he has decided: as he was going, this
 // many tenths at the most.)
 const ON_MOST = 4;
+// HE GOES ON WITH WHAT HE IS INTO. The mover gives a man's next 0.4 s, and
+// its odds were fitted on NBA men's moves taken at every tenth: the chance
+// that he turns back somewhere in the next 0.4 s. The man with the ball and
+// the defense look again every 0.2 s (they have to react that quickly), and
+// each look drew a whole new move - the 0.2 s he was already into again
+// with it - so every change of mind had two draws at it, and they turned
+// straight back twice as often as NBA men (out and back 4 ft+ each way
+// within 0.8 s, 21 SportVU games, set half court: the man with it 1.6 a
+// minute vs NBA 0.74, defenders 1.0 vs 0.54 - the man on the ball 2.5 vs
+// 1.65). Drawn only every 0.4 s, or the 0.2 s he was into kept whole, they
+// turned back as NBA men did but closed out late (open threes 39 -> 52%).
+// Now a look halfway through his move, when nothing new has happened since
+// he chose it, leans to where he is going: each move counted by how near
+// its first CONT_HALF tenths go where his does (CONT_SIG ft, e^(-e^2/2sig^2)
+// of the farthest off), so he leaves what he is into only for a clear
+// reason. Something new - another man with the ball, the ball in the air
+// (where it goes changes every tenth: leaning then, catch-and-shoot threes
+// went 41 -> 45% open), no one with it, or a shot to come out on - and he
+// looks afresh, as before.
+const CONT_SIG = 0.5;
+const CONT_HALF = 2;
 // A pass caught is in his hands this long at the least (tenths) before it
 // goes on again: the catch and the throw each take his hands a beat. (NBA,
 // 13 games, 6,799 catches passed on: 3.6% within 0.2 s, most of those a
@@ -1766,6 +1787,12 @@ export const playLearned = (
 	const lags = cfg.lags;
 	// The last frame each man's way is decided to.
 	const upto = new Int32Array(10).fill(t0);
+	// (HE GOES ON WITH WHAT HE IS INTO: who looks halfway through his move
+	// this tenth, and where the rest of it has him, in his frame.)
+	const halfway = new Uint8Array(10);
+	const contAt = new Float64Array(2 * CONT_HALF);
+	// (Who had the ball as each man last chose his way, -1 no one.)
+	const contSeen = new Int8Array(10).fill(-1);
 	const wayAt = (j: number, f: number, c: 0 | 1) => {
 		const u = upto[j]!;
 		if (f <= u) {
@@ -2054,8 +2081,12 @@ export const playLearned = (
 				i === holder && cfg.hper ? cfg.hper : off[i] ? cfg.oper : cfg.dper;
 			if (t === t0 || (t - t0 + i) % per === 0) {
 				due.push(i);
+				halfway[i] = per === CONT_HALF && upto[i]! - t === CONT_HALF ? 1 : 0;
 			}
 		}
+		// (Halfway through the move he chose, CONT_HALF tenths of it to go:
+		// the man looking every 0.2 s - see CONT_SIG.)
+		const contSig = cfg.contSig ?? CONT_SIG;
 		const seen = due.map((i) => moverFeats(S, t, i, lags));
 		for (const [q, i] of due.entries()) {
 			const { me, ent, same } = seen[q]!;
@@ -2342,6 +2373,8 @@ export const playLearned = (
 			let cA = 0;
 			let cX = 0;
 			let cY = 0;
+			// (A shot coming, and he is to be out on the man who takes it.)
+			let shotOn = false;
 			if (
 				closeW > 0 &&
 				!off[i] &&
@@ -2350,6 +2383,7 @@ export const playLearned = (
 					(i === onShooter && toRel <= ON_FROM))
 			) {
 				cH = Math.min(AHEAD, toRel);
+				shotOn = true;
 				// (On the shooter - or, the man in on it, on whom he has to be.)
 				const to = i === onShooter ? onTo : shooter;
 				const spot = i === onShooter ? onAt : undefined;
@@ -2437,6 +2471,7 @@ export const playLearned = (
 				) {
 					cH = Math.min(AHEAD, toRel);
 					cW = xoW;
+					shotOn = true;
 					const d0 = from(i);
 					const keepU = cfg.closeKeep ?? CLOSE_KEEP;
 					hustle[i] =
@@ -2934,6 +2969,34 @@ export const playLearned = (
 					Math.max(0, 0.3 - Math.min(py, 50 - py)) + Math.max(0, 0.3 - px);
 				l[k] = l[k]! - (out * out) / (2 * 0.25 * 0.25);
 			}
+			// (Nothing new since he chose it: the ball in the same man's
+			// hands, no shot to come out on.)
+			const into =
+				contSig > 0 &&
+				t > t0 &&
+				halfway[i] === 1 &&
+				!shotOn &&
+				holder >= 0 &&
+				contSeen[i] === holder;
+			if (into) {
+				// (Where the rest of his move has him, in his frame now - and
+				// each move by how near its start goes there.)
+				for (let h = 0; h < CONT_HALF; h++) {
+					const rx = gen[((t + h + 1) * 10 + i) * 2]! - x0;
+					const ry = gen[((t + h + 1) * 10 + i) * 2 + 1]! - y0;
+					contAt[2 * h] = rx * c + ry * s;
+					contAt[2 * h + 1] = -rx * s + ry * c;
+				}
+				for (let k = 0; k < K; k++) {
+					let e2 = 0;
+					for (let h = 0; h < CONT_HALF; h++) {
+						const dx = C4[k * 8 + 2 * h]! - contAt[2 * h]!;
+						const dy = C4[k * 8 + 2 * h + 1]! - contAt[2 * h + 1]!;
+						e2 = Math.max(e2, dx * dx + dy * dy);
+					}
+					l[k] = l[k]! - e2 / (2 * contSig * contSig);
+				}
+			}
 			const k = pickFrom(l, rng);
 			for (let d = 1; d <= AHEAD; d++) {
 				const mx = C4[k * 8 + 2 * (d - 1)]!;
@@ -2942,6 +3005,7 @@ export const playLearned = (
 				gen[((t + d) * 10 + i) * 2 + 1] = y0 + mx * s + my * c;
 			}
 			upto[i] = t + AHEAD;
+			contSeen[i] = holder;
 		}
 	}
 	const frames: LearnedFrame[] = [];

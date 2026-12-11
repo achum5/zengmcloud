@@ -160,6 +160,10 @@ export type Settings = {
 	// scaled, 1 if unsaid.)
 	mateW?: number;
 	mateScale?: number;
+	// (A look halfway through a man's move, nothing new since he chose it,
+	// leans to where he is going - engine.ts CONT_SIG: how near a move's
+	// start goes to his way to count, ft; 0 off, every look draws afresh.)
+	contSig?: number;
 	// (How hard a defender off the ball is kept as far from the man with it
 	// as NBA help were - helpRoom.ts; HELP_W if unsaid, 0 off - and his floor
 	// scaled, HELP_SCALE if unsaid.)
