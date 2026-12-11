@@ -2200,7 +2200,8 @@ describe("SyncEngineV2", () => {
 			"one tick stays quiet - ordinary live applies finish well inside it",
 		);
 		engine.reportIfStuckBehind();
-		assert.deepStrictEqual(progress.at(-1), { done: 3, total: 5 });
+		// (Counted from where this catch-up began, version 3 of 5: not 3/5.)
+		assert.deepStrictEqual(progress.at(-1), { done: 0, total: 2 });
 		engine.reportIfStuckBehind();
 		assert.strictEqual(
 			progress.length,

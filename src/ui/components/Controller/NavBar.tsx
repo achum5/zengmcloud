@@ -25,7 +25,10 @@ import PhaseReadyControl from "./PhaseReadyControl.tsx";
 import SyncUploadIndicator from "./SyncUploadIndicator.tsx";
 import SyncStatusDot from "./SyncStatusDot.tsx";
 import SyncPausedIndicator from "./SyncPausedIndicator.tsx";
-import SyncCatchUpIndicator from "./SyncCatchUpIndicator.tsx";
+import SyncCatchUpIndicator, {
+	SyncCatchUpRow,
+	useCatchUp,
+} from "./SyncCatchUpIndicator.tsx";
 import { LiveScoresStrip } from "../LiveGames.tsx";
 import { menuItems } from "../../util/menuItems.tsx";
 import { schoolConfTourneyUrl } from "../../util/menuItemLinks.ts";
@@ -303,6 +306,9 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 	// (Games being played live in the room: a row of their scores under the
 	// bar, still part of the sticky header.)
 	const liveScores = inLeague && mpLiveGames.length > 0;
+	// (Catching up after being away: a row of its own under the bar too.)
+	const catchUpAll = useCatchUp();
+	const catchUp = inLeague ? catchUpAll : undefined;
 
 	if (popup) {
 		return <div />;
@@ -315,7 +321,11 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 			sticky="top"
 			className={clsx(
 				"navbar-border",
-				liveScores ? "flex-wrap pb-0 pb-xl-2" : "flex-nowrap",
+				catchUp
+					? "flex-wrap pb-0"
+					: liveScores
+						? "flex-wrap pb-0 pb-xl-2"
+						: "flex-nowrap",
 			)}
 		>
 			<div className="container-fluid flex-nowrap">
@@ -342,7 +352,7 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 				) : null}
 				{inLeague ? <PhaseStatusBlock /> : null}
 				{inLeague ? <SyncStatusDot /> : null}
-				{inLeague ? <SyncCatchUpIndicator /> : null}
+				{catchUp ? <SyncCatchUpIndicator catchUp={catchUp} /> : null}
 				{inLeague ? <SyncPausedIndicator /> : null}
 				{liveScores ? (
 					<LiveScoresStrip className="live-scores-inline d-none d-xl-flex ms-3" />
@@ -376,6 +386,9 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 			</div>
 			{liveScores ? (
 				<LiveScoresStrip className="live-scores-row d-flex d-xl-none" />
+			) : null}
+			{catchUp ? (
+				<SyncCatchUpRow catchUp={catchUp} besideSidebar={sidebarOpen} />
 			) : null}
 		</Navbar>
 	);

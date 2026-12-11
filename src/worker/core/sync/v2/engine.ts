@@ -397,6 +397,8 @@ export class SyncEngineV2 {
 	// (catchUpBeats.ts), and the count they go by.
 	private catchUpBeats: MpCatchUpBeat[] = [];
 	private catchUpBeatSeq = 0;
+	// The applied version this catch-up began from.
+	private catchUpFrom = 0;
 
 	// Whether each live listener is currently believed to be alive. A Firestore
 	// listener is TERMINAL once its error callback fires, so "subscribed" and
@@ -857,8 +859,16 @@ export class SyncEngineV2 {
 	// for the ordinary one-version live apply - only for a real walk (a big
 	// gap) or when fetches are failing and retrying, which is exactly when a
 	// user staring at a quiet screen starts doubting the app.
-	private reportCatchUpProgress(done: number, total: number) {
+	// (`applied` and `head` are versions: the indicator counts from where
+	// this catch-up began, not from the league's first version, which read
+	// 99% every time.)
+	private reportCatchUpProgress(applied: number, head: number) {
+		if (!this.catchUpPillShown || applied < this.catchUpFrom) {
+			this.catchUpFrom = applied;
+		}
 		this.catchUpPillShown = true;
+		const done = applied - this.catchUpFrom;
+		const total = Math.max(done, head - this.catchUpFrom);
 		try {
 			this.onCatchUpProgress?.(
 				this.catchUpBeats.length > 0

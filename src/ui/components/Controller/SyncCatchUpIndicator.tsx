@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
 import { PHASE_TEXT } from "../../../common/constants.ts";
 import { formatGameDate } from "../../../common/calendarDates.ts";
@@ -5,10 +6,11 @@ import type { MpCatchUpBeat } from "../../../common/types.ts";
 import { useLocal } from "../../util/local.ts";
 
 // Header indicator shown while this device is draining a large backlog after
-// being away (see SyncEngineV2.catchUp): how far it has got, about how much
-// longer (from recent throughput), and a line that flashes what it just
-// applied - the night it reached and its games, a new phase, the news - read
-// from the versions themselves (sync/v2/catchUpBeats.ts).
+// being away (see SyncEngineV2.catchUp): in the bar, how far this catch-up
+// has got and about how much longer (from recent throughput); under the bar,
+// across the whole width, a progress line and what it just applied - the
+// night it reached and its games, a new phase, the news - read from the
+// versions themselves (sync/v2/catchUpBeats.ts), in full.
 
 const formatEta = (seconds: number): string => {
 	if (seconds < 60) {
@@ -71,7 +73,18 @@ const pickBeat = (beats: MpCatchUpBeat[], after: number) => {
 	);
 };
 
-const SyncCatchUpIndicator = () => {
+export type CatchUpShown = {
+	pct: number;
+	fraction: number;
+	eta: string | undefined;
+	line: string;
+	lineKey: number;
+	title: string;
+};
+
+// What the header shows of a catch-up, undefined when there's none. Called
+// once, by the bar, for both parts.
+export const useCatchUp = (): CatchUpShown | undefined => {
 	const { liveGameInProgress, mpCatchUp } = useLocal([
 		"liveGameInProgress",
 		"mpCatchUp",
@@ -138,43 +151,63 @@ const SyncCatchUpIndicator = () => {
 	}, [mpCatchUp, beats]);
 
 	if (!mpCatchUp || mpCatchUp.total <= 0) {
-		return null;
+		return undefined;
 	}
 
 	const fraction = Math.min(1, Math.max(0, mpCatchUp.done / mpCatchUp.total));
 	const pct = Math.min(99, Math.floor(fraction * 100));
 	const left = mpCatchUp.total - mpCatchUp.done;
 	// (Not while a game plays out live here: the results could give it away.)
-	const line =
-		shown && !liveGameInProgress
-			? beatText(shown)
-			: left > 0
-				? `${plural(left, "change")} to go`
-				: "Finishing up";
-	const title = `${mpCatchUp.done.toLocaleString()} of ${mpCatchUp.total.toLocaleString()} changes applied${eta ? `, ${eta} left` : ""}`;
-
-	return (
-		<div className="sync-catchup ms-2 ms-sm-3" title={title} role="status">
-			<div className="sync-catchup-head">
-				<span className="fw-semibold">Catching up</span>
-				<span className="sync-catchup-num">{pct}%</span>
-				{eta ? (
-					<span className="sync-catchup-num sync-catchup-eta text-body-secondary">
-						{eta}
-					</span>
-				) : null}
-			</div>
-			<div
-				className="sync-catchup-beat"
-				key={shown && !liveGameInProgress ? shown.seq : 0}
-			>
-				{line}
-			</div>
-			<div className="sync-catchup-bar">
-				<div style={{ transform: `scaleX(${fraction})` }} />
-			</div>
-		</div>
-	);
+	const beat = shown && !liveGameInProgress ? shown : undefined;
+	const line = beat
+		? beatText(beat)
+		: left > 0
+			? `${plural(left, "change")} to go`
+			: "Finishing up";
+	return {
+		pct,
+		fraction,
+		eta,
+		line,
+		lineKey: beat?.seq ?? 0,
+		title: `${mpCatchUp.done.toLocaleString()} of ${mpCatchUp.total.toLocaleString()} changes applied${eta ? `, ${eta} left` : ""}`,
+	};
 };
+
+// In the bar, set like the phase block beside it.
+const SyncCatchUpIndicator = ({ catchUp }: { catchUp: CatchUpShown }) => (
+	<div className="sync-catchup ms-2 ms-sm-3" title={catchUp.title}>
+		<span className="fw-semibold">Catching up</span>
+		<span className="sync-catchup-num">
+			{catchUp.pct}%{catchUp.eta ? ` · ${catchUp.eta}` : ""}
+		</span>
+	</div>
+);
+
+// Under the bar, the whole width: how far, and what it's on, never cut off.
+// (On a wide screen the sidebar is pinned just under the bar's own height:
+// the row starts past it.)
+export const SyncCatchUpRow = ({
+	besideSidebar,
+	catchUp,
+}: {
+	besideSidebar: boolean;
+	catchUp: CatchUpShown;
+}) => (
+	<div
+		className={clsx(
+			"sync-catchup-row",
+			besideSidebar && "sync-catchup-row-beside",
+		)}
+		role="status"
+	>
+		<div className="sync-catchup-bar">
+			<div style={{ transform: `scaleX(${catchUp.fraction})` }} />
+		</div>
+		<div className="sync-catchup-line" key={catchUp.lineKey}>
+			{catchUp.line}
+		</div>
+	</div>
+);
 
 export default SyncCatchUpIndicator;

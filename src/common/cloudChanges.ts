@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1353,
+		date: "2026-12-11",
+		text: "The \"Catching up\" sign's percentage now counts from where that catch-up started, so it goes from 0% to 100% instead of sitting at 99%. What it's catching up on now shows in full on its own line under the top bar, with the progress bar across the whole width.",
+	},
+	{
 		n: 1352,
 		date: "2026-12-11",
 		text: "More for 3D games crashing to the final score on iPhones: as a game comes up, only the players on the floor and the referees get their 3D heads at first. The benches and the crew get theirs once the game's first part is ready, instead of everybody at once on top of everything else the start does. The 3D log now also keeps a game's first minute within a second, so a crash shows exactly where it happened.",
