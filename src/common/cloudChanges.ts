@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1358,
+		date: "2026-12-11",
+		text: "In 3D games, players dribbling on the move now bend over the ball the way real guards do, measured from game film: pushing it up the floor with nobody in front of them, they lean into it as much as when they drive at a defender, instead of running it up more upright.",
+	},
+	{
 		n: 1357,
 		date: "2026-12-11",
 		text: "3D layups no longer lean back. Players now stay upright through the layup the way real players do, still turning toward the rim in the air.",

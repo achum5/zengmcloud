@@ -1330,7 +1330,11 @@ const GAITS: Record<GaitMode, Gait> = {
 	// hand by his hip, swinging a little with his stride - as NBA guards
 	// pushing it carry it off broadcast film: the capture's drove it well back
 	// behind him, all but straight, 61 degrees - a sprinter's without the
-	// ball.)
+	// ball.) Leant over it as NBA guards pushing it are, off broadcast film
+	// with the camera solved off the painted lines: 30 to 38 degrees at 15 to
+	// 18 ft/s, more getting going (see DRIVE_LEAN) - the capture's 20 had him
+	// stood up over it. Whether or not a man is in front of him (see
+	// attacking).
 	dribble: {
 		stride: 8.2,
 		duty: 0.33,
@@ -1347,7 +1351,7 @@ const GAITS: Record<GaitMode, Gait> = {
 			[0.7, 45, 87],
 			[0.85, 44, 43],
 		],
-		lean: 20,
+		lean: 28,
 		armFwd: 14,
 		armBack: 28,
 		elbow: 84,
@@ -19093,10 +19097,11 @@ const protect = (
 	return out;
 };
 
-// ON AT HIM WITH IT, his man in front of him (`ready`, 0 to 1): leaning into
-// it as much more as working him stood or walking it (see READY_LEAN), and
-// his other arm that much of the way up in front of him rather than pumping
-// as a runner's does.
+// ON AT HIM WITH IT, his man in front of him (`ready`, 0 to 1): his other arm
+// that much of the way up in front of him rather than pumping as a runner's
+// does. Leant no further into it: on the move, NBA handlers on film are bent
+// over it as much with nobody in front of him as driving at his man (33
+// degrees both - see the dribble gait).
 const READY_GOING = 0.5;
 const attacking = (
 	q: Pose,
@@ -19108,7 +19113,7 @@ const attacking = (
 	if (anim !== "dribble" || ready <= 0) {
 		return q;
 	}
-	const out = { ...q, lean: q.lean + READY_LEAN * ready };
+	const out = { ...q };
 	const ARM_READY = ARMS_READY[Math.min(2, Math.floor(fourth(flair) * 3))]!;
 	for (const [k, v] of Object.entries(ARM_READY)) {
 		const key = (side === "N" ? k.replace(/F$/, "N") : k) as keyof Pose;
