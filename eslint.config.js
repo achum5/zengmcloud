@@ -126,6 +126,7 @@ export default defineConfig(
 				...globals.browser,
 				__NODE_ENV: "readonly",
 				__SPORT: "readonly",
+				__COURT_ENGINE: "readonly",
 
 				// This is needed for no-undef
 				AlgorithmIdentifier: false,

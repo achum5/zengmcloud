@@ -6,6 +6,7 @@ import { replace } from "./replace.ts";
 import { bundleNames, FOLDER } from "../lib/rolldownConfig.ts";
 import type { Sport } from "../lib/getSport.ts";
 import { JSON_FILENAMES, jsonKeys, type JsonHashes } from "../lib/jsonUrls.ts";
+import { writeCourtEngine } from "./courtEngine.ts";
 
 // Minify the JSON files and add a hash to their filenames. This needs to happen before bundling the JS, because the hashed URLs are inserted into the bundle by rolldown.
 const hashJsonFiles = async () => {
@@ -38,6 +39,13 @@ const hashJsonFiles = async () => {
 
 export const buildJs = async (sport: Sport, versionNumber: string) => {
 	const jsonHashes = await hashJsonFiles();
+	// (Basketball's 3D court: the engine it stages with, named - which of the
+	// server's tapes are its own - and put where the server fetches it. See
+	// court3d/tapes.ts.)
+	const court = sport === "basketball" ? await writeCourtEngine() : undefined;
+	if (court) {
+		console.log(`3D court engine ${court}`);
+	}
 
 	const promises: Promise<string[]>[] = [];
 	for (const name of bundleNames(sport)) {
@@ -47,6 +55,7 @@ export const buildJs = async (sport: Sport, versionNumber: string) => {
 					new URL("buildJsWorker.ts", import.meta.url),
 					{
 						workerData: {
+							courtEngine: court,
 							jsonHashes,
 							name,
 							sport,

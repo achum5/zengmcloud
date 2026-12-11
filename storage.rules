@@ -1,0 +1,21 @@
+rules_version = '2';
+
+// Cloud Storage rules for bbgmcloud.
+//
+// court/: each 3D game part staged once by the courtTape Cloud Function
+// (functions/court.js), downloaded by every device that watches it. Anyone
+// may read one (a tape is named by the SHA-256 of the game it is of, so it
+// can only be found by having that game); only the function writes them -
+// it writes with the Admin SDK, which these rules do not apply to.
+// court/engines/: the staging code it stages them with, each build's (the
+// site serves the same files to anyone).
+//
+// Nothing else is stored, so nothing else is reachable.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /court/{rest=**} {
+      allow get: if true;
+      allow list, write: if false;
+    }
+  }
+}
