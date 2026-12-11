@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1359,
+		date: "2026-12-11",
+		text: "Global Settings has a new Table Layouts spot. Export saves how you've set up every table (column order, hidden columns, sorting, rows per page) to a file, and Import on another phone or computer loads that file, so your tables look the same there.",
+	},
+	{
 		n: 1358,
 		date: "2026-12-11",
 		text: "In 3D games, players dribbling on the move now bend over the ball the way real guards do, measured from game film: pushing it up the floor with nobody in front of them, they lean into it as much as when they drive at a defender, instead of running it up more upright.",

@@ -12,7 +12,7 @@ import {
 	type RefCallback,
 } from "react";
 import loadStateFromCache from "./loadStateFromCache.ts";
-import { SETTINGS_EVENT } from "./SettingsCache.ts";
+import { SETTINGS_EVENT, setPerPage } from "./SettingsCache.ts";
 import Controls from "./Controls.tsx";
 import CustomizeColumns from "./CustomizeColumns.tsx";
 import { Footer, type FooterRow } from "./Footer.tsx";
@@ -48,7 +48,6 @@ import {
 import { DataTableContext } from "./contexts.ts";
 import { useStickyTableHeader } from "./useStickyTableHeader.ts";
 import { downloadFile } from "../../util/downloadFile.ts";
-import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { getColAlignClass } from "../../util/getColAlignClass.ts";
 
@@ -400,10 +399,7 @@ export const DataTable = <Type extends MetadataType = undefined>({
 	};
 
 	const handleResetTable = () => {
-		state.settingsCache.clear("DataTableColOrder");
-		state.settingsCache.clear("DataTableFilters");
-		state.settingsCache.clear("DataTableSort");
-		state.settingsCache.clear("DataTableStickyCols");
+		state.settingsCache.clearAll();
 
 		resetState({
 			cols,
@@ -463,7 +459,7 @@ export const DataTable = <Type extends MetadataType = undefined>({
 
 	const handlePerPage = (perPage: number) => {
 		if (perPage !== state.perPage) {
-			safeLocalStorage.setItem("perPage", String(perPage));
+			setPerPage(perPage);
 			setStatePartial({
 				currentPage: 1,
 				perPage,

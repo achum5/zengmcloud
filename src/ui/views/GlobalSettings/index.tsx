@@ -5,6 +5,7 @@ import { showNotification } from "../../util/showNotification.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import RealData from "./RealData.tsx";
 import Storage from "./Storage.tsx";
+import TableLayouts from "./TableLayouts.tsx";
 import type { View } from "../../../common/types.ts";
 import {
 	DEFAULT_PHASE_CHANGE_REDIRECTS,
@@ -320,6 +321,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 					{__SPORT === "basketball"
 						? showHide("depthChart", "Roster Depth Chart", "On this device")
 						: null}
+					<TableLayouts />
 				</div>
 
 				<h2>Games</h2>

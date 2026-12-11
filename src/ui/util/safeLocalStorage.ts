@@ -30,4 +30,19 @@ export const safeLocalStorage = {
 
 		return window.localStorage.removeItem(key);
 	},
+
+	keys() {
+		if (!window.localStorage) {
+			return [];
+		}
+
+		const keys: string[] = [];
+		for (let i = 0; i < window.localStorage.length; i++) {
+			const key = window.localStorage.key(i);
+			if (key !== null) {
+				keys.push(key);
+			}
+		}
+		return keys;
+	},
 };

@@ -1,6 +1,5 @@
-import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import type { Controls, Props, SortBy, StickyCols } from "./index.tsx";
-import SettingsCache from "./SettingsCache.ts";
+import SettingsCache, { getPerPage } from "./SettingsCache.ts";
 
 export type State = {
 	colOrder: {
@@ -42,11 +41,7 @@ const loadStateFromCache = ({
 }: LoadStateFromCacheProps): State => {
 	const settingsCache = new SettingsCache(name, !!disableSettingsCache);
 
-	let perPage = Number.parseInt(safeLocalStorage.getItem("perPage") ?? "");
-
-	if (Number.isNaN(perPage)) {
-		perPage = 10;
-	}
+	const perPage = getPerPage();
 
 	const sortBysFromStorage = settingsCache.get("DataTableSort");
 	let sortBys: SortBy[] | undefined;
