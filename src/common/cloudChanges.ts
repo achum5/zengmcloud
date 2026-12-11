@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1362,
+		date: "2026-12-11",
+		text: "In 3D games, players running the floor now lean into their stride the way NBA players do on game film, a little further forward than before, and they no longer fold over as far when they burst into a run.",
+	},
+	{
 		n: 1361,
 		date: "2026-12-11",
 		text: "The BONUS arrow on the score bug no longer runs into the word. It now sits a space away from BONUS, lined up with the letters, pointing at the team in the bonus.",

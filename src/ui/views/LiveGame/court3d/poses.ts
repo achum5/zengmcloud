@@ -1242,7 +1242,11 @@ const GAITS: Record<GaitMode, Gait> = {
 	// come sooner than the fit had them - its foot was off the floor once
 	// the ball of it was, the toes still pushing: so it had the leg go on
 	// back straight after it was up, a kick back through the air that no
-	// runner makes. Likewise each running gait's.))
+	// runner makes. Likewise each running gait's.) Bent further over at the
+	// waist than the capture's lab runners: NBA players running the floor in
+	// a game, off broadcast film with the camera solved off the painted
+	// lines, lean 22 to 28 degrees at 10 to 18 ft/s - the capture's 14 had
+	// him stood up running. Likewise the jog and the sprint.)
 	run: {
 		stride: 8.6,
 		duty: 0.3,
@@ -1259,7 +1263,7 @@ const GAITS: Record<GaitMode, Gait> = {
 			[0.7, 40, 86],
 			[0.85, 36, 42],
 		],
-		lean: 14,
+		lean: 22,
 		armFwd: 13,
 		armBack: 33,
 		elbow: 100,
@@ -1284,7 +1288,7 @@ const GAITS: Record<GaitMode, Gait> = {
 			[0.7, 62, 96],
 			[0.85, 60, 50],
 		],
-		lean: 17,
+		lean: 24,
 		armFwd: 56,
 		armBack: 46,
 		elbow: 84,
@@ -1311,7 +1315,7 @@ const GAITS: Record<GaitMode, Gait> = {
 			[0.7, 36, 86],
 			[0.85, 32, 46],
 		],
-		lean: 12,
+		lean: 18,
 		armFwd: -5,
 		armBack: 33,
 		elbow: 100,

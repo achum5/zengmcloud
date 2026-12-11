@@ -11186,10 +11186,14 @@ const legsKept = (
 // his arms pumping - and pulling up hard he sits down into it, his hips
 // back and down over bent knees, his chest still out over them. (His arms
 // left be with the ball in them, or on it.) As men in motion capture do
-// (CMU 78, trials 25, 32 and 33): getting going from a stand, bent 45 to 60
-// degrees over his first steps, half that once he is up to speed; pulling
-// up, his hips down to three quarters of their height, not leant back.
-const DRIVE_LEAN = 26;
+// (CMU 78, trials 25, 32 and 33): pulling up, his hips down to three
+// quarters of their height, not leant back. Getting going, the capture's
+// men bent 45 to 60 degrees over their first steps from a stand - NBA
+// players getting going in a game, off broadcast film with the camera
+// solved off the painted lines, no more than 35 to 40, and that from the
+// 22 to 28 they run at (see GAITS.run): leant into it a little more, not
+// folded over.
+const DRIVE_LEAN = 16;
 const BRACE_LEAN = 3;
 // (Pulling up: bent this much more at the knees, and half as much at the
 // hips - his feet where they were under him.)
