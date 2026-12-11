@@ -698,6 +698,35 @@ const ownKeysOf = (anim: AnimName): Keys | undefined => {
 	return a.kind === "act" ? a.keys : undefined;
 };
 
+// HIS BALANCE IS THE GAME'S. How far his upper body leans over his hips -
+// forward or back, and over to a side - is the one thing film gives least
+// surely (each shot's camera tipped a little, read off the court's lines,
+// tips the whole filmed man with it - and turned in the air, a lean to his
+// side is a lean back from the rim). So a filmed finish leans as the act's
+// own keys do, through it; what the filmed man did with his legs and arms,
+// and how far round he turned, are the film's.
+const balanced = new WeakMap<Film, Map<AnimName, Film>>();
+const balancedAs = (film: Film, anim: AnimName, own: Keys): Film => {
+	let byAnim = balanced.get(film);
+	const had = byAnim?.get(anim);
+	if (had) {
+		return had;
+	}
+	const out: Film = {
+		keys: film.keys.map(([u, q]) => {
+			const o = keyedAt(own, u);
+			return [u, { ...q, lean: o.lean, tilt: o.tilt }];
+		}),
+		turn: film.turn,
+	};
+	if (!byAnim) {
+		byAnim = new Map();
+		balanced.set(film, byAnim);
+	}
+	byAnim.set(anim, out);
+	return out;
+};
+
 // THE PICK: for a finish of his (its anim, as it is drawn - his own way of
 // it), over `span`, come in at `pace` - a filmed one that goes its way, the
 // nearer his pace in and its way the likelier (`draw`, 0-1: the same for
@@ -718,7 +747,7 @@ export const finishFor = (
 	const want = shapeOfKeys(own, span);
 	const fits: [Film, number][] = [];
 	for (const fin of ready) {
-		const film = keysOver(fin, span);
+		const film = balancedAs(keysOver(fin, span), anim, own);
 		const s = shapeOfKeys(film.keys, span);
 		if (s.two !== want.two || (!s.two && s.left !== want.left)) {
 			continue;

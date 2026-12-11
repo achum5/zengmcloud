@@ -7,11 +7,17 @@ import {
 	poseOf,
 	withBody,
 } from "../evaluate.ts";
-import { bodyOf, LAYUPS } from "../poses.ts";
+import { ANIMS, bodyOf, keyedSmooth, LAYUPS, skeleton } from "../poses.ts";
 import { compile } from "../testGame.ts";
 import type { CourtTimeline } from "../director.ts";
 import { type Move, unpack } from "./library.ts";
-import { filmTurnAt, finishesNow, keysOver, setFinishes } from "./finish.ts";
+import {
+	filmTurnAt,
+	finishesNow,
+	finishFor,
+	keysOver,
+	setFinishes,
+} from "./finish.ts";
 
 // The filmed finishes the game is served (public/img/moves/finishes.bin).
 const importNode = (name: string) => import(/* @vite-ignore */ name);
@@ -71,6 +77,40 @@ describe("finishes at the rim from film", () => {
 				...[0.3, 0.4, 0.5, 0.6, 0.7].map((u) => Math.abs(filmTurnAt(film, u))),
 			);
 			expect(most).toBeGreaterThan(0.2);
+		}
+	});
+
+	// He leans over his hips as the act's own keys have him, not as far back
+	// as the filmed man's lean had him (turned in the air, a lean to his side
+	// is a lean back from the rim - Alex 12-11: "every player leans back every
+	// layup"): his spine, the way he went in to it, within a few degrees of
+	// the act's own all the way up and down.
+	test("leans as the act's own keys do", () => {
+		const span = { off: 0.24, release: 0.6, land: 0.93, ms: 1009 };
+		const spine = (
+			keys: Parameters<typeof keyedSmooth>[0],
+			u: number,
+			a: number,
+		) => {
+			const k = skeleton(body, keyedSmooth(keys, u));
+			const f = k.chest.f - k.pelvis.f;
+			const s = k.chest.s - k.pelvis.s;
+			return (
+				(Math.atan2(f * Math.cos(a) + s * Math.sin(a), k.chest.u - k.pelvis.u) *
+					180) /
+				Math.PI
+			);
+		};
+		for (const anim of ["layup", "powerLayup", "fingerRoll"] as const) {
+			const own = ANIMS[anim];
+			const film = finishFor(anim, span, 10, 0.5);
+			if (own.kind !== "act" || !film) {
+				continue;
+			}
+			for (let u = span.off; u <= span.land; u += 0.05) {
+				const mine = spine(film.keys, u, filmTurnAt(film, u));
+				expect(Math.abs(mine - spine(own.keys, u, 0))).toBeLessThan(5);
+			}
 		}
 	});
 

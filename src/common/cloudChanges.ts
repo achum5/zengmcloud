@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1357,
+		date: "2026-12-11",
+		text: "3D layups no longer lean back. Players now stay upright through the layup the way real players do, still turning toward the rim in the air.",
+	},
+	{
 		n: 1356,
 		date: "2026-12-11",
 		text: "In 3D games, layups now move the way real players' layups do, taken from game film: the ball carried up past the side of the head, the body turning toward the rim in the air, and back square as he lands. That's plain, power, reverse and finger-roll layups; scoops and layups where the ball comes down and back up look as before.",
