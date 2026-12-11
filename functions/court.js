@@ -105,7 +105,11 @@ const loadEngine = (engine) => {
 				console.error(`court: engine ${engine} not kept`, error);
 			});
 		}
-		const file = path.join(os.tmpdir(), `court-${engine}.mjs`);
+		// (A file of this load's own: never another's half written.)
+		const file = path.join(
+			os.tmpdir(),
+			`court-${engine}-${process.pid}-${Date.now()}.mjs`,
+		);
 		writeFileSync(file, code);
 		const mod = await import(pathToFileURL(file).href);
 		mod.useNets(
