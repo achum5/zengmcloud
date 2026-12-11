@@ -93,6 +93,8 @@ import { clipDipAt, type CourtTimeline } from "./director.ts";
 import { crewAt, crewBody, crewFor, type CrewMember } from "./crew.ts";
 import {
 	headColors,
+	headsDeepMade,
+	holdLaterHeads,
 	loadFaceTex,
 	loadHead,
 	profileOf,
@@ -368,7 +370,7 @@ import {
 	noteCut,
 } from "./runLog.ts";
 import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
-import { watchMemory } from "./memory.ts";
+import { fullsSeen, watchMemory } from "./memory.ts";
 import { LINE_Y, lineSpan } from "./handshake.ts";
 import {
 	aimFor,
@@ -435,6 +437,13 @@ const MEN_SLICE_MS = 40;
 // on top of everything else it sends the card - Alex's friend's iPhone 15,
 // 2026-12-10, the page closed by the phone there, short of memory.)
 const MEN_WAIT_MOST_MS = 6000;
+// (The later heads held no longer than this, ms, from the scene's start:
+// see laterHeads.)
+const START_HOLD_MOST_MS = 45_000;
+// (How its start is going, told the log this often, ms, no longer than
+// this: see framesBegun.)
+const START_SAY_MS = 2000;
+const START_SAY_MOST_MS = 60_000;
 // A court up, with no frame drawn on it this long (ms): told the log, with
 // what holds it back - each time it has been this long again.
 const NO_FRAME_SAY_MS = 5000;
@@ -2480,6 +2489,64 @@ const Court3D = ({
 			);
 		}
 	}, [stagedTl]);
+	// ITS START, ONE THING AT A TIME: the heads with depth of the men not on
+	// the floor (the benches', the crew's) held till the game's first part
+	// is staged - or the pregame show is over, or START_HOLD_MOST_MS on (see
+	// faces.ts holdLaterHeads); a game's own scene only.
+	const laterHeads = useRef<() => void>(undefined);
+	useEffect(() => {
+		if (authoredProp) {
+			return;
+		}
+		const release = holdLaterHeads();
+		laterHeads.current = release;
+		const most = setTimeout(release, START_HOLD_MOST_MS);
+		return () => {
+			clearTimeout(most);
+			release();
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
+	useEffect(() => {
+		if (stagedTl || showOver) {
+			laterHeads.current?.();
+		}
+	}, [stagedTl, showOver]);
+	// HOW ITS START IS GOING, every START_SAY_MS till the game is on the
+	// screen (or START_SAY_MOST_MS): frames begun, heads with depth made, and
+	// how near the page is to the end of its memory (see memory.ts) - for a
+	// page closed by the phone as it comes up, the last of these before it
+	// went (see runLog.ts QUICK_MS).
+	const framesBegun = useRef(0);
+	const gameOnScreen = useRef(false);
+	useEffect(() => {
+		if (authoredProp) {
+			return;
+		}
+		const t0 = performance.now();
+		let frames = framesBegun.current;
+		let heads = headsDeepMade();
+		let fulls = fullsSeen();
+		const timer = setInterval(() => {
+			if (gameOnScreen.current || performance.now() - t0 > START_SAY_MOST_MS) {
+				clearInterval(timer);
+				return;
+			}
+			const f = framesBegun.current;
+			const h = headsDeepMade();
+			const g = fullsSeen();
+			logLine(
+				`start: ${f - frames} frames begun, ${h - heads} heads with depth made, memory cleared through all of it ${g - fulls} times`,
+			);
+			frames = f;
+			heads = h;
+			fulls = g;
+		}, START_SAY_MS);
+		return () => {
+			clearInterval(timer);
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
 	useEffect(() => {
 		if (keyPlan) {
 			const upTo = timeline?.upTo;
@@ -3316,6 +3383,7 @@ const Court3D = ({
 					logLine(
 						`on screen: ${staging ? (p.authored ? "the pregame show" : "warm-ups") : "the game"}`,
 					);
+					gameOnScreen.current ||= !staging;
 				}
 			}
 			// A scene of its own (see authored.ts): from the top each run of
@@ -3436,6 +3504,7 @@ const Court3D = ({
 				return;
 			}
 			frameAt = now;
+			framesBegun.current += 1;
 			// On the graphics card - the game itself, a scene of its own with
 			// nothing of its own to draw (the pregame show), and draft night;
 			// not a press conference (see onCard).

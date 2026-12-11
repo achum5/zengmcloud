@@ -13,6 +13,13 @@ const LINES = 300;
 const FIRST = 60;
 const BEFORE_MS = 5 * 60_000;
 const SAVE_MS = 5000;
+// (A run's first so long, kept within QUICK_MS of each line - on its own,
+// apart from the runs before it, so as not to write them all each time: a
+// phone's browser closing the page as a game comes up loses what was not
+// kept yet, and that is where the page went.)
+const KEY_NOW = "court3dLogNow";
+const QUICK_FOR_MS = 90_000;
+const QUICK_MS = 1000;
 
 type Run = { at: number; head: string; lines: string[] };
 type Pending = { t: number; text: string };
@@ -24,6 +31,10 @@ let now: { run: Run; t0: number } | undefined;
 // prestage.ts).
 let pending: Pending[] = [];
 let saving: ReturnType<typeof setTimeout> | undefined;
+let savingAt = Infinity;
+// (The runs before the one now changed since they were last kept: all of
+// them kept, not the one now alone.)
+let allChanged = false;
 // AWAY: the page out of sight (another app, another tab - the phone doesn't
 // run it then): since when, and the spans it was, lately - so a frame that
 // came long after the one before over one isn't told as slow (see
@@ -76,19 +87,32 @@ export const awayIn = (t0: number, t1: number): boolean =>
 	(hiddenAt !== undefined && hiddenAt <= t1) ||
 	aways.some((a) => a.t0 <= t1 && a.t1 >= t0);
 
+const isRun = (r: unknown): r is Run =>
+	!!r &&
+	typeof r === "object" &&
+	typeof (r as Run).at === "number" &&
+	typeof (r as Run).head === "string" &&
+	Array.isArray((r as Run).lines);
 const loaded = (): Run[] => {
 	if (!runs) {
 		runs = [];
 		try {
 			const v = JSON.parse(localStorage.getItem(KEY) ?? "[]") as unknown;
 			if (Array.isArray(v)) {
-				runs = v.filter(
-					(r): r is Run =>
-						!!r &&
-						typeof r === "object" &&
-						typeof (r as Run).head === "string" &&
-						Array.isArray((r as Run).lines),
-				);
+				runs = v.filter(isRun);
+			}
+			// (The last run's latest, kept on its own: see KEY_NOW.)
+			const last = JSON.parse(
+				localStorage.getItem(KEY_NOW) ?? "null",
+			) as unknown;
+			if (isRun(last)) {
+				const i = runs.findLastIndex((r) => r.at === last.at);
+				if (i >= 0) {
+					runs[i] = last;
+				} else {
+					runs.push(last);
+					runs.splice(0, Math.max(0, runs.length - RUNS));
+				}
 			}
 		} catch {
 			// (Nothing kept, or nowhere to keep it.)
@@ -97,18 +121,35 @@ const loaded = (): Run[] => {
 	return runs;
 };
 
-const save = () => {
+const keep = () => {
 	if (saving !== undefined) {
-		return;
-	}
-	saving = setTimeout(() => {
+		clearTimeout(saving);
 		saving = undefined;
-		try {
+	}
+	savingAt = Infinity;
+	try {
+		if (allChanged || !now) {
 			localStorage.setItem(KEY, JSON.stringify(loaded()));
-		} catch {
-			// (Kept in this tab only.)
+			localStorage.removeItem(KEY_NOW);
+			allChanged = false;
+		} else {
+			localStorage.setItem(KEY_NOW, JSON.stringify(now.run));
 		}
-	}, SAVE_MS);
+	} catch {
+		// (Kept in this tab only.)
+	}
+};
+const save = () => {
+	const t = performance.now();
+	const at = t + (now && t - now.t0 < QUICK_FOR_MS ? QUICK_MS : SAVE_MS);
+	if (saving !== undefined) {
+		if (savingAt <= at) {
+			return;
+		}
+		clearTimeout(saving);
+	}
+	savingAt = at;
+	saving = setTimeout(keep, at - t);
 };
 
 const secs = (ms: number) =>
@@ -129,8 +170,9 @@ export const logRun = (head: string) => {
 	all.push(run);
 	all.splice(0, Math.max(0, all.length - RUNS));
 	now = { run, t0 };
+	allChanged = true;
 	watch();
-	save();
+	keep();
 };
 
 // Something that happened, now.
@@ -153,15 +195,7 @@ export const logLine = (text: string) => {
 // the page is about to go (see freshReload.ts).
 export const logLineNow = (text: string) => {
 	logLine(text);
-	if (saving !== undefined) {
-		clearTimeout(saving);
-		saving = undefined;
-	}
-	try {
-		localStorage.setItem(KEY, JSON.stringify(loaded()));
-	} catch {
-		// (Kept in this tab only.)
-	}
+	keep();
 };
 
 // When the run now began (performance.now()), if one has.

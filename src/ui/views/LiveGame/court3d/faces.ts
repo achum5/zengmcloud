@@ -285,12 +285,35 @@ const dropDeepJob = (job: DeepJob) => {
 	}
 };
 let deepAsked = 0;
+// (Heads with depth made, all told - for the log: see Court3D's start.)
+let deepMade = 0;
+export const headsDeepMade = () => deepMade;
 // (A head's drawings being made pictures.)
 let paging = false;
+// HELD TILL A SCENE IS UP: while any scene is coming up (see holdLaterHeads),
+// only the heads it needs first (rank 0 - the men on the floor) are made;
+// the rest wait till it is up. All of them at once - the benches', the
+// crew's, forty-odd, each a dozen pictures on the page and a head built in a
+// worker of its own - came on top of everything else a game's start does:
+// its first frames on the card, its first part staged; Alex's friend's
+// iPhone 15, 2026-12-10/11, the page closed by the phone in its first
+// seconds, game after game.
+let holds = 0;
+export const holdLaterHeads = (): (() => void) => {
+	holds += 1;
+	let done = false;
+	return () => {
+		if (!done) {
+			done = true;
+			holds -= 1;
+			deepNext();
+		}
+	};
+};
 const firstJob = () => {
 	let best: DeepJob | undefined;
 	for (const j of deepJobs) {
-		if (j.signal?.aborted) {
+		if (j.signal?.aborted || (holds > 0 && j.rank > 0)) {
 			continue;
 		}
 		if (
@@ -393,7 +416,9 @@ const deepNext = () => {
 			return;
 		}
 		pageFree();
-		job.resolve(await buildHeadDeep(tiles, tone));
+		const deep = await buildHeadDeep(tiles, tone);
+		deepMade += 1;
+		job.resolve(deep);
 	})();
 };
 export const loadHeadDeep = (

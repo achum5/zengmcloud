@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1352,
+		date: "2026-12-11",
+		text: "More for 3D games crashing to the final score on iPhones: as a game comes up, only the players on the floor and the referees get their 3D heads at first. The benches and the crew get theirs once the game's first part is ready, instead of everybody at once on top of everything else the start does. The 3D log now also keeps a game's first minute within a second, so a crash shows exactly where it happened.",
+	},
+	{
 		n: 1351,
 		date: "2026-12-11",
 		text: "More for 3D games crashing to the final score on iPhones: the game now takes about a third less of the phone's graphics memory. Pictures for the arena, crowd and floor are sent at the size a phone screen can actually show, only the players the opening shows up close get close-up heads, the game being watched is prepared on its own before any other, and the first picture no longer builds every player at once.",

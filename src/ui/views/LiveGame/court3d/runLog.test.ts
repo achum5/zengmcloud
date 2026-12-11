@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { splitEven, splitParts } from "./runLog.ts";
 
 describe("the 3D log in parts", () => {
@@ -55,4 +55,44 @@ describe("the 3D log in as many parts as asked", () => {
 			expect(body).toEqual(blocks.flat());
 		},
 	);
+});
+
+describe("the 3D log kept as a game comes up", () => {
+	test("a run's first lines kept within a second, on their own; read back with the runs before", async () => {
+		vi.useFakeTimers();
+		const store = new Map<string, string>();
+		vi.stubGlobal("localStorage", {
+			getItem: (k: string) => store.get(k) ?? null,
+			setItem: (k: string, v: string) => store.set(k, v),
+			removeItem: (k: string) => store.delete(k),
+		});
+		try {
+			vi.resetModules();
+			const a = await import("./runLog.ts");
+			a.logRun("first");
+			a.logLine("one");
+			vi.advanceTimersByTime(10);
+			a.logRun("second");
+			a.logLine("two");
+			// (Not yet: within QUICK_MS.)
+			expect(store.get("court3dLogNow") ?? "").not.toContain("two");
+			vi.advanceTimersByTime(1000);
+			expect(store.get("court3dLogNow")).toContain("two");
+			// (The runs before not written again for it.)
+			expect(store.get("court3dLog")).not.toContain("two");
+
+			// The page gone and loaded again: both runs, each line.
+			vi.resetModules();
+			const b = await import("./runLog.ts");
+			const text = b.logParts().join("\n");
+			expect(text).toContain("first");
+			expect(text).toContain("one");
+			expect(text).toContain("second");
+			expect(text).toContain("two");
+			expect(text.indexOf("second")).toBeLessThan(text.indexOf("first"));
+		} finally {
+			vi.unstubAllGlobals();
+			vi.useRealTimers();
+		}
+	});
 });

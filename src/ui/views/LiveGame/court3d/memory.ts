@@ -36,6 +36,9 @@ const EASED_MOST = 1;
 const EASED_SPAN_MS = 4000;
 
 const fulls: number[] = [];
+// (All of them told, for the log: see Court3D's start.)
+let fullsAll = 0;
+export const fullsSeen = () => fullsAll;
 let lastFull = -Infinity;
 let short = false;
 let shortSince = 0;
@@ -80,6 +83,7 @@ const gone =
 		: new FinalizationRegistry<number>(() => {
 				const now = performance.now();
 				if (now - lastFull > TOGETHER_MS) {
+					fullsAll += 1;
 					fulls.push(now);
 					judge(now);
 				}
