@@ -667,16 +667,22 @@ const CHAIR_LOWER = pose({
 const P = {
 	// Standing easy but live, the way a man spaced out on the floor does:
 	// a little sunk at the knees, feet a shade wider than his hips and one
-	// a half step ahead, leaning into it, hands loose at his hips.
+	// a half step ahead, leaning into it, his arms hanging loose at his
+	// sides - the upper arm straight down from the shoulder, the elbow a
+	// little bent, the hand by the front of his thigh. (NBA men off the ball
+	// on broadcast film, the camera solved off the painted lines: the upper
+	// arm 1 to 7 degrees back of plumb whatever they lean, the elbow 30 to
+	// 40 - ours carried them 25 degrees out in front, hands held out ahead
+	// of his hips.)
 	ready: pose({
 		hipN: 2,
 		kneeN: 26,
 		hipF: 14,
 		kneeF: 28,
 		lean: 10,
-		shN: 14,
+		shN: -14,
 		elN: 30,
-		shF: 16,
+		shF: -12,
 		elF: 34,
 		abN: 14,
 		abF: 16,
@@ -703,18 +709,22 @@ const P = {
 	}),
 	// Off the ball on defense, with the ball live somewhere else (the new
 	// possession sim's men): up on his feet, knees soft, weight on the balls
-	// of his feet, hands loose and a little out from his sides - not sat
-	// down in a stance he holds only up on the ball.
+	// of his feet, his elbows in at his sides and his hands up a little in
+	// front of him, live - not sat down in a stance he holds only up on the
+	// ball. (NBA defenders off the ball on broadcast film: the upper arm
+	// hanging plumb, 3 to 9 degrees either side of it, the elbow 32 to 69,
+	// most about 50 - ours held the whole arm out ahead of him, near
+	// straight.)
 	help: pose({
 		hipN: 5,
 		kneeN: 16,
 		hipF: 11,
 		kneeF: 19,
 		lean: 7,
-		shN: 7,
-		elN: 20,
-		shF: 9,
-		elF: 24,
+		shN: -12,
+		elN: 46,
+		shF: -10,
+		elF: 50,
 		abN: 13,
 		abF: 15,
 		wide: 0.32,
@@ -3396,12 +3406,12 @@ const READY_SWAY: Pose[] = [
 		lean: 12,
 		tilt: 2.5,
 		twist: 5,
-		shN: 10,
+		shN: -18,
 		elN: 26,
-		shF: 20,
+		shF: -8,
 		elF: 40,
 	},
-	{ ...P.ready, kneeN: 24, kneeF: 26, lean: 9, shN: 16, elN: 36 },
+	{ ...P.ready, kneeN: 24, kneeF: 26, lean: 9, shN: -12, elN: 36 },
 	{
 		...P.ready,
 		hipN: 5,
@@ -3411,9 +3421,9 @@ const READY_SWAY: Pose[] = [
 		lean: 11,
 		tilt: -2.5,
 		twist: -5,
-		shN: 18,
+		shN: -10,
 		elN: 38,
-		shF: 12,
+		shF: -16,
 		elF: 28,
 	},
 ];
@@ -3729,8 +3739,8 @@ const HELP_SWAY: Pose[] = [
 		kneeF: 24,
 		tilt: -2,
 		twist: 4,
-		shN: 10,
-		elN: 26,
+		shN: -9,
+		elN: 52,
 		abN: 16,
 	},
 	{ ...P.help, kneeN: 18, kneeF: 20, lean: 8 },
@@ -3741,8 +3751,8 @@ const HELP_SWAY: Pose[] = [
 		kneeF: 14,
 		tilt: 2,
 		twist: -4,
-		shF: 12,
-		elF: 30,
+		shF: -7,
+		elF: 56,
 		abF: 18,
 	},
 ];
@@ -17741,8 +17751,14 @@ export const styledStance = (q0: Pose, anim: AnimName, s: RunStyle): Pose => {
 const GUARD_HANDS = 0.35;
 const GUARD_DOWN = 0.45;
 // (Off the ball on offense, ready for it: each his own way - sat lower or
-// stood taller. Only his legs: his hands are the pass's, on its way to
-// him - see posed.)
+// stood taller, leant over it up to READY_OWN_LEAN degrees more or less.
+// NBA men off the ball on broadcast film stand anywhere from bolt upright
+// to bent 18 over at the waist, each his own way (the camera solved off
+// the painted lines: 0, 0, 9, 11, 14, 16 - and 26 crouched to catch it,
+// his man up on him); ours all stood within 3 of 10. His arms still hang
+// straight down from his shoulders however far over he is - see P.ready -
+// and his hands are the pass's, on its way to him - see posed.)
+const READY_OWN_LEAN = 9;
 const readyOwn = (q: Pose, anim: AnimName, s: RunStyle): Pose =>
 	anim !== "ready"
 		? q
@@ -17752,7 +17768,9 @@ const readyOwn = (q: Pose, anim: AnimName, s: RunStyle): Pose =>
 				kneeF: q.kneeF + 8 * s.low,
 				hipN: q.hipN + 4 * s.low,
 				hipF: q.hipF + 4 * s.low,
-				lean: q.lean + 3 * s.low,
+				lean: q.lean + READY_OWN_LEAN * s.low,
+				shN: q.shN - READY_OWN_LEAN * s.low,
+				shF: q.shF - READY_OWN_LEAN * s.low,
 			};
 const guardHandsOwn = (q: Pose, anim: AnimName, s: RunStyle): Pose =>
 	anim === "guard" && s.hands < GUARD_HANDS

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1364,
+		date: "2026-12-11",
+		text: "In 3D games, players off the ball now let their arms hang at their sides the way NBA players do on game film, instead of holding them out in front of their hips. Help defenders keep their elbows in with their hands up a little, and shooters spotted up each stand their own way, some tall, some bent well over.",
+	},
+	{
 		n: 1363,
 		date: "2026-12-11",
 		text: "Watching a league mate's game in 3D no longer leaves you on a black screen when you join partway through or their game gets ahead of yours. Your device now builds the quarter their game is on first, instead of every quarter from the tip, and keeps playing along with them while the next quarter is built.",
