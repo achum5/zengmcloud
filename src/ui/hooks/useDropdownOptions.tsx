@@ -9,7 +9,11 @@ import { orderBy } from "../../common/utils.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { makeResponsiveDropdownOption } from "../../common/makeResponsiveDropdownOption.tsx";
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
-import { isSchoolTid, schoolTid } from "../../common/college.ts";
+import {
+	firstCollegeSeasonOf,
+	isSchoolTid,
+	schoolTid,
+} from "../../common/college.ts";
 import {
 	getFirstUpcomingFreeAgentsSeason,
 	hasCurrentSeasonDraftHappened,
@@ -82,6 +86,7 @@ export type DropdownOptionsSource = DropdownOption[] | DynamicDropdownSource;
 
 export const dropdownOptionsStateKeys = [
 	"collegeDraftFrom",
+	"collegeFirstSeason",
 	"hideDisabledTeams",
 	"schoolInfoCache",
 	"nextPhase",
@@ -226,9 +231,9 @@ const getSeasonOptions = (
 	college: boolean,
 ): DropdownOption[] => {
 	// A college page's: the seasons the schools have played (from the season
-	// they arrived, collegeDraftFrom).
+	// they arrived, or the first College History played).
 	const firstSeason = college
-		? Math.max(state.startingSeason, state.collegeDraftFrom ?? -Infinity)
+		? firstCollegeSeasonOf(state)
 		: state.startingSeason;
 	const seasons: number[] = [];
 	for (let season = state.season; season >= firstSeason; season--) {

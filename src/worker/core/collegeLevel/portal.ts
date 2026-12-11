@@ -366,7 +366,12 @@ const releases = async (season: number, portal: Player[]) => {
 		}
 		everyone.push(p.value);
 		const sid = p.school!.sid;
-		if (p.school!.year0 <= season && !ctxs.get(sid)?.coached) {
+		// (Never one whose career is already written, College History's.)
+		if (
+			p.school!.year0 <= season &&
+			!ctxs.get(sid)?.coached &&
+			!p.school!.written
+		) {
 			rosters.set(sid, [...(rosters.get(sid) ?? []), p]);
 		}
 	}

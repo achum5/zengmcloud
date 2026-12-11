@@ -593,6 +593,15 @@ for (const [store, { indexes }] of helpers.entries(storeInfos)) {
 	}
 }
 
+// What College History's season loads in place of a store's usual rows
+// (fill's collegeHistory).
+const COLLEGE_HISTORY_DATA = {
+	players: (tx: IDBPTransaction<LeagueDB>) =>
+		tx.objectStore("players").index("tid").getAll(PLAYER.COLLEGE_HISTORY),
+	games: async () => [],
+	schedule: async () => [],
+} satisfies Partial<Record<Store, StoreInfo["getData"]>>;
+
 export class StoreAPI<
 	Input,
 	Output,
@@ -1178,6 +1187,7 @@ class Cache {
 		transaction: IDBPTransaction<LeagueDB>,
 		season: number,
 		append: boolean,
+		getData = storeInfos[store].getData,
 	) {
 		const storeInfo = storeInfos[store];
 		if (!append) {
@@ -1187,9 +1197,7 @@ class Cache {
 
 		{
 			// No getData implies no need to store any records in cache except new ones
-			const data = storeInfo.getData
-				? await storeInfo.getData(transaction, season)
-				: [];
+			const data = getData ? await getData(transaction, season) : [];
 			if (!append) {
 				this._data[store] = {};
 				if (store === "games") {
@@ -1255,8 +1263,15 @@ class Cache {
 		this._setStatus("empty");
 	}
 
-	// Load database from disk and save in cache, wiping out any prior values in cache
-	async fill(season?: number) {
+	// Load database from disk and save in cache, wiping out any prior values in cache.
+	// `collegeHistory`: College History's season (collegeLevel/history.ts) -
+	// the league's own players, games and schedule left on disk, so the
+	// season played sees only its own players (put away between its seasons
+	// at PLAYER.COLLEGE_HISTORY) and the league's are never touched.
+	async fill(
+		season?: number,
+		{ collegeHistory = false }: { collegeHistory?: boolean } = {},
+	) {
 		this._validateStatus("empty", "full");
 
 		this._setStatus("filling");
@@ -1290,10 +1305,25 @@ class Cache {
 
 		for (const store of STORES) {
 			loadLog(`cache ${store}`);
+			const getData = collegeHistory
+				? COLLEGE_HISTORY_DATA[store as keyof typeof COLLEGE_HISTORY_DATA]
+				: undefined;
 			if (local.autoSave) {
-				await this._loadStore(store, db.transaction([store]), season2, false);
+				await this._loadStore(
+					store,
+					db.transaction([store]),
+					season2,
+					false,
+					getData,
+				);
 			} else if (storeInfos[store].getDataWithAutoSaveDisabled) {
-				await this._loadStore(store, db.transaction([store]), season2, true);
+				await this._loadStore(
+					store,
+					db.transaction([store]),
+					season2,
+					true,
+					getData,
+				);
 			}
 		}
 

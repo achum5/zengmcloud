@@ -478,6 +478,10 @@ import {
 	enableCollegeLevelNow,
 } from "../core/collegeLevel/index.ts";
 import { startCollegeLeague } from "../core/collegeLevel/newLeague.ts";
+import {
+	collegeHistoryInfo,
+	playCollegeHistorySeason as playCollegeHistoryNow,
+} from "../core/collegeLevel/history.ts";
 import { collegeOnlyDates } from "../core/collegeLevel/proDays.ts";
 import {
 	collegeStarsNeedFix,
@@ -9329,6 +9333,50 @@ const turnOnCollegeLevel = async () => {
 // Whether League Settings shows "starts next preseason" in place of the
 // button.
 const collegeLevelPendingNow = async () => !!g.get("collegeLevelPending");
+// League Settings' College History (collegeLevel/history.ts): the seasons it
+// can go back to and how far it's got, if the league has any.
+const collegeHistoryState = async () => {
+	const info = collegeHistoryInfo();
+	if (!info) {
+		return;
+	}
+	const plan = info.plan;
+	return {
+		first: info.first,
+		to: info.to,
+		...(plan ? { from: plan.from, next: plan.next } : {}),
+	};
+};
+// Plays College History's next season (starting it from `from` if it hasn't
+// started), the play menu held while it does, as in a phase change.
+// Sim-authority locked (actionLabels.ts): it writes thousands of players.
+const playCollegeHistorySeason = async ({ from }: { from?: number }) => {
+	if (lock.get("newPhase") || local.autoPlayUntil || sim.isActive()) {
+		throw new Error("Wait for the game to finish what it's doing first.");
+	}
+	const t0 = performance.now();
+	await lock.set("newPhase", true);
+	await updatePlayMenu();
+	let plan;
+	try {
+		const season = g.get("collegeHistory")?.next ?? from;
+		await updateStatus(`College ${season ?? ""}...`);
+		plan = await playCollegeHistoryNow(from, async (done, of) => {
+			await updateStatus(
+				`College ${season ?? ""} ${Math.round((100 * done) / of)}%`,
+			);
+		});
+		speedLogLine(
+			`College History ${plan.next - 1}: ${((performance.now() - t0) / 1000).toFixed(1)} s`,
+		);
+	} finally {
+		await lock.set("newPhase", false);
+		await updatePlayMenu();
+		await updateStatus();
+	}
+	await toUI("realtimeUpdate", [["playerMovement", "gameAttributes"]]);
+	return { from: plan.from, to: plan.to, next: plan.next };
+};
 // League Settings' Fix Recruit Stars, in a league whose schools arrived
 // before the stars they started with were given as one class
 // (collegeLevel/starsRepair.ts): shown while it needs it. Sim-authority
@@ -9360,6 +9408,8 @@ const api = {
 		speedLogClear,
 		turnOnCollegeLevel: whileWorkerBusy(turnOnCollegeLevel),
 		collegeLevelPendingNow,
+		collegeHistoryState,
+		playCollegeHistorySeason: whileWorkerBusy(playCollegeHistorySeason),
 		collegeStarsNeedFix,
 		fixCollegeStars: whileWorkerBusy(fixCollegeStars),
 		addTeam,

@@ -12,6 +12,7 @@ import { idb } from "../../db/index.ts";
 import {
 	SCHOOL_TID_OFFSET,
 	collegeGidRange,
+	firstCollegeSeasonOf,
 	isSchoolTid,
 	schoolTid,
 	sidOfTid,
@@ -353,10 +354,15 @@ export const lastCollegeGameDay = async (season: number) => {
 	return last;
 };
 
-// The first season the schools played (collegeDraftFrom: when they arrived),
-// where the college side's season lists start.
+// The first season the schools played (when they arrived, collegeDraftFrom,
+// or the first College History played), where the college side's season
+// lists start.
 export const firstCollegeSeason = () =>
-	Math.max(g.get("startingSeason"), g.get("collegeDraftFrom") ?? -Infinity);
+	firstCollegeSeasonOf({
+		startingSeason: g.get("startingSeason"),
+		collegeDraftFrom: g.get("collegeDraftFrom"),
+		collegeFirstSeason: g.get("collegeFirstSeason"),
+	});
 
 // Every school as BBGM's pages read teams (team.getFormattedAll, the schools
 // read as teams, as the Power Rankings reads them): its names and logo as of
@@ -366,7 +372,15 @@ export const getSchoolTeams = async (season: number) =>
 		(
 			await team.getFormattedAll({
 				attrs: ["tid"],
-				seasonAttrs: ["abbrev", "region", "name", "imgURL", "cid", "won", "lost"],
+				seasonAttrs: [
+					"abbrev",
+					"region",
+					"name",
+					"imgURL",
+					"cid",
+					"won",
+					"lost",
+				],
 				stats: ["gp", "pts", "oppPts"],
 				season,
 				showNoStats: true,

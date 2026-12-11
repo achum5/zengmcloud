@@ -1,5 +1,9 @@
 import { g, helpers } from "../../util/index.ts";
-import { statsRowsAt, type StatsLevel } from "../../../common/college.ts";
+import {
+	firstCollegeSeasonOf,
+	statsRowsAt,
+	type StatsLevel,
+} from "../../../common/college.ts";
 import type { PlayerWithoutKey } from "../../../common/types.ts";
 
 // The college level's scale for the bar (collegeLevel/hallOfFame.ts), in
@@ -93,6 +97,10 @@ const madeHof = (
 // The first college season played in this league (collegeLevel/read.ts
 // firstCollegeSeason).
 const collegeStartingSeason = () =>
-	Math.max(g.get("startingSeason"), g.get("collegeDraftFrom") ?? -Infinity);
+	firstCollegeSeasonOf({
+		startingSeason: g.get("startingSeason"),
+		collegeDraftFrom: g.get("collegeDraftFrom"),
+		collegeFirstSeason: g.get("collegeFirstSeason"),
+	});
 
 export default madeHof;

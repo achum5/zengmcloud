@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1366,
+		date: "2026-12-11",
+		text: "Leagues with college have a new College History button at the top of League Settings. It plays the college seasons from before the schools arrived, starting from the season you pick: every past season gets its games, tournaments, polls, awards, recruiting and transfer portal, and pros drafted back then play their college years at their real schools on the way to their draft. Pro history isn't touched. Each season takes about a minute, and you can stop after any season and continue later.",
+	},
+	{
 		n: 1365,
 		date: "2026-12-11",
 		text: "In 3D games, players' legs no longer stretch or shrink for a moment as a foot comes down onto the floor or up off it. It showed most on layup take-offs, where the leg used to stretch out long. Now the leg bends at the knee and stays its own length.",

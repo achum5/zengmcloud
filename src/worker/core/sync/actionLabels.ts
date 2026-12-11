@@ -121,6 +121,9 @@ export const MAIN_SIM_AUTHORITY_LOCKED = new Set([
 	// league whose schools arrived before 2026-12-09 - League Settings' Fix
 	// Recruit Stars, collegeLevel/starsRepair.ts.)
 	"fixCollegeStars",
+	// (A season of College History played - collegeLevel/history.ts: every
+	// school's season and thousands of players written.)
+	"playCollegeHistorySeason",
 	...ALLSTAR_SIM_AUTHORITY_LOCKED,
 ]);
 

@@ -202,9 +202,12 @@ const checkRosterSizes = async (
 
 		if (isSchoolTid(tid)) {
 			if (numPlayersOnRoster > SCHOOL_MAX_ROSTER_SIZE) {
+				// (Never one whose career is already written, College
+				// History's: collegeLevel/history.ts.)
+				const canGo = players.filter((p) => !p.school?.written);
 				await dropPlayers(
-					players,
-					numPlayersOnRoster - SCHOOL_MAX_ROSTER_SIZE,
+					canGo,
+					Math.min(canGo.length, numPlayersOnRoster - SCHOOL_MAX_ROSTER_SIZE),
 					releaseFromSchool,
 				);
 			}
@@ -318,9 +321,7 @@ const checkRosterSizes = async (
 
 	if (schoolTids) {
 		for (const tid of schoolTids) {
-			const userTeamAndActive = coachesSchool(
-				await idb.cache.teams.get(tid),
-			);
+			const userTeamAndActive = coachesSchool(await idb.cache.teams.get(tid));
 			if (
 				(userTeamAndActive && userOrOther === "user") ||
 				(!userTeamAndActive && userOrOther === "other")

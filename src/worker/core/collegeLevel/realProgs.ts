@@ -75,10 +75,13 @@ const ensureTarget = async (p: Player) => {
 };
 
 // At the college preseason, after his progs (this season's ratings row):
-// pulled toward where his path to his real draft-day ratings is now.
+// pulled toward where his path to his real draft-day ratings is now. A
+// career already written (College History, history.ts: its end is known,
+// collegeRealTarget) is on the path exactly, whoever he is.
 export const steerRealProgs = async (p: Player, season: number) => {
-	const d = collegeRpd();
-	if (d === 0 || !p.real) {
+	const written = !!p.school?.written && p.collegeRealTarget !== undefined;
+	const d = written ? 1 : collegeRpd();
+	if (d === 0 || !(p.real || written)) {
 		return false;
 	}
 	// (Worked out from last season's ratings, before this season's progs.)

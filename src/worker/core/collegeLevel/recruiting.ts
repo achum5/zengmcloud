@@ -48,12 +48,14 @@ import { nilScale } from "./nilMoney.ts";
 import { gamma } from "../college/profile.ts";
 import {
 	calibrateClass,
+	classPros,
 	classSizeFor,
 	genFreshman,
 	pickWeighted,
 	PROS_PER_CLASS,
 	ROSTER_SIZE,
 } from "./setup.ts";
+import { historyClosedClass } from "../../util/collegeHistoryMode.ts";
 import { isCommitted, projectedDraftYears } from "./draftClass.ts";
 import {
 	cpuTakes,
@@ -701,39 +703,49 @@ export const startRecruitingClass = async () => {
 	}
 	const year0 = season + 1;
 
-	// Already on their way to a school for next season.
-	let arrived = 0;
-	for (const p of await collegeLevelPlayers()) {
-		if (isCommitted(p) && p.school!.year0 === year0) {
-			arrived += 1;
-		}
-	}
+	// Already on their way to a school for next season: part of the class
+	// all the same, ranked with it for their stars below.
+	const arrivals = (await collegeLevelPlayers()).filter(
+		(p) => isCommitted(p) && p.school!.year0 === year0,
+	);
+	const arrived = arrivals.length;
 
 	// High schoolers from the draft classes (realRecruits.ts: real ones, and
 	// those still in high school when college arrived), in place of newly
 	// made-up ones; nearly all of them pros.
 	const real = await realRecruitsFor(year0);
-	const classSize = classSizeFor(schools.length);
+	// (None made up for a class College History doesn't make: history.ts.)
+	const classSize = historyClosedClass(year0)
+		? real.length
+		: classSizeFor(schools.length);
 	const players: PlayerWithoutKey[] = [];
 	for (let i = 0; i < classSize - real.length; i++) {
 		players.push(await genFreshman(year0, 0));
 	}
 	// As good as freshman classes have always been.
-	await calibrateClass(
-		players,
-		Math.max(0, PROS_PER_CLASS() - arrived - real.length),
-	);
+	await calibrateClass(players, classPros(year0, arrived + real.length));
 	// Sons and brothers of players before them, as BBGM gives each draft
 	// class (draft/genPlayers.ts): before the home states, since a son is
-	// from his father's.
-	await addClassRelatives(players);
+	// from his father's. (Rolled for the class's pros to come: none in a
+	// class whose drafts were all made without college, College History's.)
+	await addClassRelatives(players, classPros(year0));
 	giveHomeStates(players);
 	players.push(...real);
 	const freshmanOvr = new Map(players.map((p) => [p, last(p.ratings).ovr]));
-	const ranked = players
+	const recruits = new Set<PlayerWithoutKey>(players);
+	const order = [...players, ...arrivals]
 		.map((p) => ({ p, publicValue: p.value + realGauss(0, 3) }))
 		.sort((a, b) => b.publicValue - a.publicValue)
 		.map((row) => row.p);
+	// Those already on their way: their stars by their place in it.
+	for (const [i, p] of order.entries()) {
+		if (!recruits.has(p) && p.school) {
+			p.school.stars = starsForRank(i + 1, order.length);
+			await idb.cache.players.put(p as Player);
+		}
+	}
+	const rankOf = new Map(order.map((p, i) => [p, i + 1]));
+	const ranked = order.filter((p) => recruits.has(p));
 
 	// Where each would have gone before recruiting: the best players to the
 	// biggest programs, more often than not (setup.ts placeClass).
@@ -744,9 +756,9 @@ export const startRecruitingClass = async () => {
 	const lowPrestige = prestiges[Math.floor(prestiges.length * 0.15)] ?? 20;
 	const scale = nilScale();
 
-	for (const [i, p] of ranked.entries()) {
-		const rank = i + 1;
-		const stars = starsForRank(rank, ranked.length);
+	for (const p of ranked) {
+		const rank = rankOf.get(p)!;
+		const stars = starsForRank(rank, order.length);
 		const state = homeState(p.born.loc);
 		const ovr = freshmanOvr.get(p)!;
 		const openNow = ctxList.filter((s) => openLeft.get(s.sid)! > 0);
@@ -770,10 +782,7 @@ export const startRecruitingClass = async () => {
 			rank,
 			stars,
 			wants,
-			ask: Math.max(
-				1,
-				Math.round(recruitNilValue(rank, ranked.length) * scale),
-			),
+			ask: Math.max(1, Math.round(recruitNilValue(rank, order.length) * scale)),
 			fuzz: Math.round(helpers.bound(realGauss(0, 4), -10, 10) * 10) / 10,
 			ready: Math.round(
 				helpers.bound(realGauss(READY_MEAN[stars]!, 5), -3, LAST_WEEK),

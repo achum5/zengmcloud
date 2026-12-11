@@ -2,6 +2,7 @@ import { isCollegeTid } from "../../../common/college.ts";
 import { COLLEGE_SAVE_REPLAYS_PROSPECTS } from "../../../common/constants.ts";
 import { g } from "../../util/index.ts";
 import { boardRows, boardSeason, boardValueOf } from "./declare.ts";
+import { inCollegeHistory } from "../../util/collegeHistoryMode.ts";
 
 // TOP PROSPECTS' GAMES (Save Old Box Scores' and Auto-Save Replays' college
 // boxes): college players in the order of the scouts' board, as Draft
@@ -41,10 +42,11 @@ export const prospectSchoolRanks = async (day: number) => {
 // Do Save Old Box Scores' or Auto-Save Replays' college boxes keep top
 // prospects' games (so games need their prospectRank)?
 export const prospectsKept = () =>
-	g.get("collegeSaveOldBoxScores")?.topProspects !== undefined ||
-	(g.get("collegeSaveReplaysTids") ?? []).includes(
-		COLLEGE_SAVE_REPLAYS_PROSPECTS,
-	);
+	!inCollegeHistory() &&
+	(g.get("collegeSaveOldBoxScores")?.topProspects !== undefined ||
+		(g.get("collegeSaveReplaysTids") ?? []).includes(
+			COLLEGE_SAVE_REPLAYS_PROSPECTS,
+		));
 
 // A game's prospect rank: the better of its schools'.
 export const gameProspectRank = (

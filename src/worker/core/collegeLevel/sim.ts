@@ -63,6 +63,7 @@ import {
 	saveCollegeRecapReels,
 } from "./recapReels.ts";
 import type { RecapReel } from "../../../common/recapReel.ts";
+import { inCollegeHistory } from "../../util/collegeHistoryMode.ts";
 
 // College games run on the pro game engine. The college rules are swapped in
 // around each batch of sims and swapped back before anything else can run
@@ -159,7 +160,10 @@ const collegeSpread = (result: PlayedCollegeGame) =>
 export const gameDetail = (
 	game: Pick<CollegeScheduleGame, "kind" | "homeTid" | "awayTid">,
 ) => {
-	const detail = g.get("collegeGameDetail") ?? "full";
+	// (College History's seasons: slim, nobody's watching them.)
+	const detail = inCollegeHistory()
+		? "slim"
+		: (g.get("collegeGameDetail") ?? "full");
 	if (detail === "full" || (game.kind !== "reg" && game.kind !== "conf")) {
 		return "full";
 	}

@@ -640,6 +640,46 @@ export type PlayerSchool = {
 	// left (collegeLevel/deaths.ts), so the draft's yearly walk over retired
 	// players never has to read him.
 	deathYear?: number;
+	// A college career already written, played by College History
+	// (collegeLevel/history.ts): it ends where his real one did (a pro
+	// drafted before the schools arrived, on his draft-day ratings; one at
+	// school when they arrived, as he was then), so he's back every season
+	// (never in the portal, never let go) and his ratings follow the path
+	// there exactly (realProgs.ts). Only while a season of it is played.
+	written?: true;
+	// The season such a career ends with the draft (his draft year), as a
+	// real player's kept class does (realDraft.ts realDraftYear).
+	until?: number;
+};
+
+// COLLEGE HISTORY (collegeLevel/history.ts): the seasons before the schools
+// arrived, played one at a time by the college engine, from `from` through
+// `to` (the season before they arrived); `next` is the next one to play.
+// Each school's prestige carries from one to the next, as it would have.
+export type CollegeHistoryPlan = {
+	from: number;
+	to: number;
+	next: number;
+	schools: Record<
+		number,
+		{ prestige: number; prestigeHistory?: number; adGrades?: AdGrade[] }
+	>;
+	// Its own game state as its last season left it (the portal, recruiting,
+	// the poll panel...), where its next season picks up.
+	state?: Record<string, unknown>;
+};
+
+// A career College History writes: his school, his first and last seasons
+// there, the season his ratings are known at (target), for one drafted in
+// it his draft year (until), and his NIL deal for the next season.
+export type CollegeHistoryCareer = {
+	pid: number;
+	sid: number;
+	year0: number;
+	last: number;
+	target: number;
+	until?: number;
+	nil?: number;
 };
 
 // RECRUITING (collegeLevel/recruiting.ts). Each high school senior carries a

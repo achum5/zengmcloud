@@ -6,18 +6,25 @@ import { g } from "../../util/index.ts";
 // is, and goes to the draft in his real draft year (p.draft.year, kept),
 // not by the declare odds - or sooner, once he's out of eligibility. With
 // college replacing real classes, real players go like anyone.
-export const keepsRealDraftYear = (p: { real?: boolean }) =>
-	!!p.real &&
-	!(
-		g.get("collegeLevel") &&
-		__SPORT === "basketball" &&
-		g.get("collegeReplaceRealClasses")
-	);
+// A career College History writes that ends with his draft (history.ts,
+// PlayerSchool.until) goes the same way, whoever he is.
+export const keepsRealDraftYear = (p: {
+	real?: boolean;
+	school?: { until?: number };
+}) =>
+	p.school?.until !== undefined ||
+	(!!p.real &&
+		!(
+			g.get("collegeLevel") &&
+			__SPORT === "basketball" &&
+			g.get("collegeReplaceRealClasses")
+		));
 
 export const realDraftYear = (p: {
 	draft: { year: number };
-	school?: { year0: number };
+	school?: { year0: number; until?: number };
 }) =>
+	p.school?.until ??
 	Math.min(
 		p.draft.year,
 		p.school ? p.school.year0 + COLLEGE_SEASONS - 1 : Infinity,
@@ -27,7 +34,7 @@ export const realDraftYear = (p: {
 // recruited: realRecruits.ts), still to go to the draft.
 export const isRealAtCollege = (p: {
 	real?: boolean;
-	school?: { exit?: string };
+	school?: { exit?: string; until?: number };
 	recruit?: { transfer?: unknown };
 }) =>
 	((!!p.school && p.school.exit === undefined) ||

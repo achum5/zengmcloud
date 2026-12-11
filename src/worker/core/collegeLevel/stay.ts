@@ -656,7 +656,8 @@ export const resolveStayOrLeave = async () => {
 				inDraft = true;
 			}
 		}
-		if (agreed) {
+		// (A career already written, College History's: back every season.)
+		if (agreed || p.school!.written) {
 			back = true;
 			nil = stay.offer ?? stay.ask;
 		} else if (coached) {

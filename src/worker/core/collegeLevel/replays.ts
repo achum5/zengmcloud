@@ -9,6 +9,7 @@ import {
 import type { CollegeGameKind } from "../../../common/collegeTypes.ts";
 import { g } from "../../util/index.ts";
 import { gameProspectRank, prospectSchoolRanks } from "./prospects.ts";
+import { inCollegeHistory } from "../../util/collegeHistoryMode.ts";
 
 // AUTO-SAVE REPLAYS for college games (League Settings, the college box
 // beside the pro one), as game/play.ts does for the pros' saveReplaysTids:
@@ -32,8 +33,9 @@ export type CollegeReplayRules = ReadonlySet<number> & {
 export const collegeReplayRules = async (
 	day: number,
 ): Promise<CollegeReplayRules> => {
+	// (None of College History's seasons, which nobody watched.)
 	const rules: CollegeReplayRules = new Set(
-		g.get("collegeSaveReplaysTids") ?? [],
+		inCollegeHistory() ? [] : (g.get("collegeSaveReplaysTids") ?? []),
 	);
 	if (rules.has(COLLEGE_SAVE_REPLAYS_PROSPECTS)) {
 		rules.prospects = {

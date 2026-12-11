@@ -8,6 +8,7 @@ import type {
 	DistributiveOmit,
 	EventBBGMWithoutKey,
 } from "../../common/types.ts";
+import { inCollegeHistory } from "./collegeHistoryMode.ts";
 
 // Really, pids, tids, and type should not be optional if saveToDb is true
 type LogEventOptions<SaveToDb> = {
@@ -51,7 +52,8 @@ const logEvent = async <SaveToDb extends boolean = true>(
 		});
 	}
 
-	if (showNotification && event.text) {
+	// (Nothing pops up from College History's seasons.)
+	if (showNotification && event.text && !inCollegeHistory()) {
 		toUIWithoutWaiting(
 			"showNotification",
 			[

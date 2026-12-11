@@ -57,6 +57,7 @@ import { BUILT_IN_ABBREVS } from "../../../common/collegeLogo.ts";
 import { collegeKeyOf } from "./bbgmColleges.ts";
 import { hideRealProspects, recruitedLater } from "./realRecruits.ts";
 import { catchUpFace, faceBackToAge } from "../../util/face.ts";
+import { historyClosedClass } from "../../util/collegeHistoryMode.ts";
 
 // Setting up a pro league's college level: the schools in their conferences
 // and five classes of players on every roster.
@@ -156,6 +157,18 @@ const genPlayer = async (scoutingLevel: number) => {
 export const PROS_PER_CLASS = () =>
 	Math.round(getDraftClassSize().normalNumPlayers * (1 - OVERSEAS_SHARE));
 
+// The pros still to come in a class (calibrateClass) entering college in
+// year0: a normal class's, less those `already` in it. None for a class
+// whose every draft was made before the college level fed the draft
+// (College History's, history.ts): that class's pros are the players those
+// drafts took, already in it; nor for one College History leaves to the
+// league's own players.
+export const classPros = (year0: number, already = 0) =>
+	year0 + COLLEGE_SEASONS - 1 < (g.get("collegeDraftFrom") ?? Infinity) ||
+	historyClosedClass(year0)
+		? 0
+		: Math.max(0, PROS_PER_CLASS() - already);
+
 // The rest keep their order, squeezed below the pros: a generated
 // 19-year-old's ovr is about 28 in the middle of a class (19 to 42 from the
 // bottom 5% to the top 1%), and a non-pro's is NON_PRO_MID there, moving
@@ -224,13 +237,12 @@ export const calibrateClass = async (
 	shuffle(shuffled);
 
 	// About one special player a class, as a normal draft class has: BBGM's
-	// chance for each of the top few (genPlayersWithoutSaving).
-	await makeSpecialPlayers(
-		shuffled
-			.slice(0, pros)
-			.sort((a, b) => last(b.ratings).pot - last(a.ratings).pot),
-		pros,
-	);
+	// chance for each of the top few (genPlayersWithoutSaving), of the pros
+	// there are (a class smaller than that has them all).
+	const top = shuffled
+		.slice(0, pros)
+		.sort((a, b) => last(b.ratings).pot - last(a.ratings).pot);
+	await makeSpecialPlayers(top, top.length);
 
 	for (const p of shuffled.slice(pros)) {
 		const ovr = last(p.ratings).ovr;
@@ -312,7 +324,7 @@ export const perClassAt = (sid: number, classIndex: number) =>
 
 // The school a prospect's College line names (BBGM's college names, real
 // players' data), if the league has it.
-const ownSchoolSid = (
+export const ownSchoolSid = (
 	p: PlayerWithoutKey,
 	sids: ReadonlySet<number>,
 ): number | undefined => {
@@ -340,7 +352,11 @@ export const genRosters = async (
 		for (const s of schools) {
 			places += perClassAt(s.sid, classIndex);
 		}
-		const poolSize = Math.round(Math.min(classSize, places * 1.25));
+		// (None made up for a class College History doesn't make: its
+		// players are the league's own, history.ts.)
+		const poolSize = historyClosedClass(season - classIndex)
+			? 0
+			: Math.round(Math.min(classSize, places * 1.25));
 		for (let i = 0; i < poolSize; i++) {
 			pool.push(await genPlayer(0));
 		}
@@ -350,7 +366,7 @@ export const genRosters = async (
 		for (const n of takenHere?.values() ?? []) {
 			converted += n;
 		}
-		await calibrateClass(pool, Math.max(0, PROS_PER_CLASS() - converted));
+		await calibrateClass(pool, classPros(season - classIndex, converted));
 		giveHomeStates(pool);
 		// Placed by how good they were as high school seniors, as recruiting
 		// places them, not by how they turned out.
@@ -458,7 +474,7 @@ export const enableCollegeLevel = async () => {
 // When the schools arrive, the scouts have watched each player at school as
 // many seasons as he's played there, this one included (scoutedFuzz), as if
 // the league had always been running.
-const scoutClassesInSchool = async () => {
+export const scoutClassesInSchool = async () => {
 	const season = g.get("season");
 	for (const p of await collegeLevelPlayers()) {
 		if (

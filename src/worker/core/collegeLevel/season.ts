@@ -33,6 +33,7 @@ import { syncDebugLog } from "../sync/debugLog.ts";
 import { league, player, season as seasonCore } from "../index.ts";
 import {
 	calibrateClass,
+	classPros,
 	classSizeFor,
 	convertMadeUpClasses,
 	enableCollegeLevel,
@@ -40,7 +41,6 @@ import {
 	genFreshman,
 	placeClass,
 	placeRealProspects,
-	PROS_PER_CLASS,
 	ROSTER_SIZE,
 	seedStartingNil,
 } from "./setup.ts";
@@ -109,9 +109,19 @@ import {
 	countDownCollegeInjuries,
 	refreshCollegeInjuryDays,
 } from "./injuryDays.ts";
-import { calendarClock, ticksBetween } from "../game/calendarTicks.ts";
+import {
+	calendarClock,
+	DEFAULT_REGULAR_SEASON_RATE,
+	ticksBetween,
+} from "../game/calendarTicks.ts";
+import { collegeCalendar } from "./calendar.ts";
+import { daysBetween } from "../../../common/calendarDates.ts";
 import { storedClassicDays } from "../game/classicDays.ts";
 import { currentDayCount } from "../game/refreshCalendarDays.ts";
+import {
+	historyClosedClass,
+	inCollegeHistory,
+} from "../../util/collegeHistoryMode.ts";
 
 // The college season, driven by the pro one: schools' rows and the schedule
 // when the pro regular season starts, the college nights that go with each
@@ -131,6 +141,10 @@ const COLLEGE_PHASES = new Set<number>([
 // Old box scores and replays, as the pros' (phase/pruneOldGames.ts): Save
 // Old Box Scores' and Auto-Save Replays' college boxes.
 const pruneBoxScores = async () => {
+	// (College History's season keeps none: history.ts.)
+	if (inCollegeHistory()) {
+		return;
+	}
 	await pruneOldGames("college");
 };
 
@@ -686,6 +700,40 @@ export const catchUpCollegeSeason = async (
 	return nights;
 };
 
+// A COLLEGE SEASON WITH NO PRO DAYS TO GO WITH (College History's,
+// history.ts: a season from before the schools arrived, its pro one long
+// over): every night in order on its own date, with the week's Top 25,
+// bracketology and recruiting after it as a caught-up night has, and
+// injuries counted down between nights by the calendar days in between at
+// the classic rate a pro season's clock goes at (calendarTicks.ts), as they
+// would have been with the pro days. `progress`: the nights done, of how
+// many.
+export const playCollegeSeasonAlone = async (
+	progress?: (done: number, of: number) => Promise<void>,
+) => {
+	const season = g.get("season");
+	let lastNight = collegeCalendar(season).titleGame;
+	for (const game of await idb.cache.collegeSchedule()) {
+		lastNight = Math.max(lastNight, game.day);
+	}
+	let owed = 0;
+	let before: string | undefined;
+	for (let night = 1; night <= lastNight; night++) {
+		const date = collegeDayDate(season, night);
+		if (before !== undefined) {
+			owed += daysBetween(before, date) * DEFAULT_REGULAR_SEASON_RATE;
+			const ticks = Math.floor(owed);
+			owed -= ticks;
+			await countDownCollegeInjuries(ticks);
+		}
+		before = date;
+		await playCollegeNights(night);
+		await duringNight(date, () => collegeNightTicks(night));
+		await progress?.(night, lastNight);
+	}
+	await placeCollegePlayers();
+};
+
 // The pro regular season is over: whatever's left of the college one.
 export const finishCollegeRegularSeason = async () => {
 	if (!collegeLevelOn()) {
@@ -975,9 +1023,12 @@ export const collegePreseason = async () => {
 	// The incoming freshmen: the class recruited last season (recruiting.ts),
 	// with walk-ons wherever a roster is still short. A league from before
 	// recruiting (or that turned college on since) gets a class as before.
-	const recruited = rosterCountsPlayers.some(
-		(p) => p.school?.year0 === season && p.school.recruited,
-	);
+	// (A class College History doesn't make, history.ts: walk-ons only.)
+	const recruited =
+		historyClosedClass(season) ||
+		rosterCountsPlayers.some(
+			(p) => p.school?.year0 === season && p.school.recruited,
+		);
 	const classSize = recruited
 		? [...openSpotsFor().values()].reduce((a, b) => a + b, 0)
 		: classSizeFor(schools.length);
@@ -987,7 +1038,7 @@ export const collegePreseason = async () => {
 	}
 	await calibrateClass(
 		recruits,
-		recruited ? 0 : Math.max(0, PROS_PER_CLASS() - arrived),
+		recruited ? 0 : classPros(season, arrived),
 		recruited,
 	);
 	recruits.sort((a, b) => b.value - a.value);

@@ -10,6 +10,8 @@ import type {
 	SchoolPollBallots,
 	CollegeBracketology,
 	SchoolPolls,
+	CollegeHistoryCareer,
+	CollegeHistoryPlan,
 } from "./collegeTypes.ts";
 import type { TeamRotation } from "./rotation.ts";
 import type {
@@ -1539,6 +1541,16 @@ export type GameAttributesLeague = {
 	// by Fix Recruit Stars in a league whose schools arrived before 2026-12-09
 	// (collegeLevel/starsRepair.ts).
 	collegeArrivalStars?: boolean;
+	// COLLEGE HISTORY (League Settings' College History, collegeLevel/
+	// history.ts): the seasons before the schools arrived played by the
+	// college engine one at a time, and what carries from each to the next.
+	collegeHistory?: CollegeHistoryPlan;
+	// Its careers already written (the pros drafted in those seasons, and
+	// today's college players' seasons before), while it runs.
+	collegeHistoryCareers?: CollegeHistoryCareer[];
+	// The first college season the league has: the schools' arrival
+	// (collegeDraftFrom), or the first one College History played.
+	collegeFirstSeason?: number;
 	// The College Hall of Fame's inductees, before version 106 (since, a flag
 	// on each, p.collegeHof): only in an older league file or from a device
 	// on an older build, and moved onto the players when it's seen

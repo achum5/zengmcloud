@@ -19,6 +19,7 @@ import { toUI } from "../../util/toUI.ts";
 import { getSchoolGames, getSchools } from "./read.ts";
 import { collegeTourneyGames } from "./tourneyGames.ts";
 import type { CollegeTourneyGame } from "../../../common/collegeTourneyNames.ts";
+import { inCollegeHistory } from "../../util/collegeHistoryMode.ts";
 
 // The scores bar under the navbar on the college side of the Pro/College
 // switch (schoolGames, LeagueTopBar.tsx): the coach's school's games, as the
@@ -157,7 +158,8 @@ export const refreshSideBarGames = async () => {
 // After a night of college games (or the schedule being made): the bar as
 // it stands.
 export const refreshSchoolBar = async () => {
-	if (sideBarSid() !== undefined) {
+	// (Not from College History's seasons: history.ts.)
+	if (sideBarSid() !== undefined && !inCollegeHistory()) {
 		await refreshSideBarGames();
 	}
 };

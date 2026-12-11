@@ -103,6 +103,12 @@ export const PLAYER = {
 	// from FREE_AGENT or UNDRAFTED up never include him.
 	COLLEGE: -9,
 
+	// A college player of College History (collegeLevel/history.ts) between
+	// the past seasons it plays: put away so the league's own seasons never
+	// see him (nothing loads this tid), and back where he was when its next
+	// season is played.
+	COLLEGE_HISTORY: -10,
+
 	// THESE ARE OBSOLETE!
 	UNDRAFTED_2: -4, // Next year's draft class
 	UNDRAFTED_3: -5, // Next next year's draft class

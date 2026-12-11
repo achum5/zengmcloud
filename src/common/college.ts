@@ -387,6 +387,23 @@ export const sidOfTid = (tid: number) => tid - SCHOOL_TID_OFFSET;
 export const isCollegeTid = (tid: number) =>
 	tid === PLAYER.COLLEGE || isSchoolTid(tid);
 
+// The first season the schools played: when they arrived (collegeDraftFrom)
+// or the first College History played (collegeFirstSeason), never before
+// the league's own first.
+export const firstCollegeSeasonOf = ({
+	startingSeason,
+	collegeDraftFrom,
+	collegeFirstSeason,
+}: {
+	startingSeason: number;
+	collegeDraftFrom?: number;
+	collegeFirstSeason?: number;
+}) =>
+	Math.max(
+		startingSeason,
+		Math.min(collegeFirstSeason ?? Infinity, collegeDraftFrom ?? -Infinity),
+	);
+
 // A high schooler committed to a school when college arrived (a draft
 // prospect too young for college then: collegeLevel/setup.ts
 // convertMadeUpClasses), waiting to enroll: at the college level as a

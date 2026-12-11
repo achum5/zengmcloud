@@ -52,6 +52,7 @@ export const gameAttributesSyncedToUi = [
 	"collegeBrands",
 	// (The first college season: the college pages' season lists.)
 	"collegeDraftFrom",
+	"collegeFirstSeason",
 	"schoolPolls",
 	"season",
 	"spectator",

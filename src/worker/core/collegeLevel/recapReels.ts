@@ -13,6 +13,7 @@ import {
 	starsOf,
 } from "../game/saveRecapReels.ts";
 import type { PlayedCollegeGame } from "./simGame.ts";
+import { inCollegeHistory } from "../../util/collegeHistoryMode.ts";
 
 // A COLLEGE NIGHT'S RECAP VIDEO (the Nightly Recap on the college Daily
 // Schedule, Alex 12-07): your school's game and every game with a Top 25
@@ -69,7 +70,12 @@ const ranksNow = () => pollRanks(g.get("schoolPolls"), g.get("season"));
 // kept, by gid.
 export const collegeReelPicks = (games: readonly PickGame[]) => {
 	const out = new Set<number>();
-	if (!RECAP_REELS_ON || __SPORT !== "basketball" || games.length === 0) {
+	if (
+		!RECAP_REELS_ON ||
+		__SPORT !== "basketball" ||
+		games.length === 0 ||
+		inCollegeHistory()
+	) {
 		return out;
 	}
 	const ranks = ranksNow();
