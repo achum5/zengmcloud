@@ -1,4 +1,5 @@
 import { assert, test } from "vitest";
+import { compileCourt } from "./director.ts";
 import {
 	evalPlayer,
 	gripped,
@@ -9,7 +10,7 @@ import {
 	withBody,
 } from "./evaluate.ts";
 import { bodyOf, skeleton, type Limb, type V3 } from "./poses.ts";
-import { compile } from "./testGame.ts";
+import { compile, fakeGame, gidOf } from "./testGame.ts";
 
 // HIS JOINTS GO WHERE A MAN'S GO. Through whole games, every man on the
 // floor, sampled: no foot down wrung round from where its leg points past
@@ -113,4 +114,71 @@ test("his joints go where a man's go", () => {
 	}
 	assert.isAbove(samples, 5000);
 	assert.deepStrictEqual(bad, {});
+}, 600_000);
+
+// THE SAME FOR THE POSSESSION SIM'S MEN, whose legs reach for feet planned
+// step by step (see reachFeet): easing a foot onto the plan or off it - up
+// off the floor into a stride's own swing, down onto it, up into a jump - a
+// leg is bent there, each bone its own length. (Before: the knee slid in a
+// straight line from where his move's own leg had it to where the plan's
+// did, the thigh and shin drawn up to a third short or long for a frame or
+// four at every step.)
+test("easing onto planned feet, a leg's bones keep their length", () => {
+	const seed = "joints-feet";
+	const { events, players: plain } = fakeGame(seed, 30);
+	// (Each with ratings, so each steps his own way - see possession/gait.ts.)
+	const players = plain.map((p, i) => {
+		const big = ["PG", "SG", "SF", "PF", "C"].indexOf(p.pos ?? "SF") / 4;
+		return {
+			...p,
+			ratings: {
+				hgt: 20 + 65 * big,
+				spd: 80 - 40 * big + (i % 3) * 5,
+				jmp: 70 - 30 * big,
+				stre: 40 + 35 * big,
+				diq: 45 + (i % 4) * 8,
+				oiq: 45 + (i % 5) * 6,
+			},
+		};
+	});
+	const tl = compileCourt({
+		events,
+		players,
+		gid: gidOf(seed),
+		step: true,
+		possession: true,
+	});
+	const bad: string[] = [];
+	let eased = 0;
+	for (let t = 0; t < tl.end; t += 23) {
+		if (tl.fast.some(([a, b]) => t >= a && t < b)) {
+			continue;
+		}
+		for (const p of players) {
+			if (!shownAt(tl, p.pid, t)) {
+				continue;
+			}
+			const st0 = evalPlayer(tl, p.pid, t);
+			if (!st0.shown || !st0.feet) {
+				continue;
+			}
+			if (st0.feet.some((f) => f.w > 0.02 && f.w < 0.98)) {
+				eased++;
+			}
+			const st = withBody(st0, body);
+			const sk = skeleton(body, poseOf(st));
+			for (const l of [sk.legR, sk.legL]) {
+				for (const r of [
+					len(l.root, l.mid) / body.thigh,
+					len(l.mid, l.end) / body.shin,
+				]) {
+					if (Math.abs(r - 1) > BONE && bad.length < 5) {
+						bad.push(`@${t} #${p.pid} ${st.anim} ${r.toFixed(3)}`);
+					}
+				}
+			}
+		}
+	}
+	assert.isAbove(eased, 500);
+	assert.deepStrictEqual(bad, []);
 }, 600_000);

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1365,
+		date: "2026-12-11",
+		text: "In 3D games, players' legs no longer stretch or shrink for a moment as a foot comes down onto the floor or up off it. It showed most on layup take-offs, where the leg used to stretch out long. Now the leg bends at the knee and stays its own length.",
+	},
+	{
 		n: 1364,
 		date: "2026-12-11",
 		text: "In 3D games, players off the ball now let their arms hang at their sides the way NBA players do on game film, instead of holding them out in front of their hips. Help defenders keep their elbows in with their hands up a little, and shooters spotted up each stand their own way, some tall, some bent well over.",

@@ -1389,6 +1389,313 @@ def d_ff(G):
     return fl, 1.0
 
 
+# ---------------------------------------------------------------- body shape
+# (12-11 odd-moments loop: a body doing what a body can't, from the drawn
+# joints - ours only. "Left" is (sin yaw, -cos yaw): see evaluate.ts
+# bodyPoint.)
+
+
+def _jidx(R, *names):
+    nm = R["M"]["joints"]
+    return [nm.index(x) for x in names]
+
+
+def _left(R):
+    return np.stack([np.sin(R["yaw"]), -np.cos(R["yaw"])], -1)
+
+
+def _fwd(R):
+    return np.stack([np.cos(R["yaw"]), np.sin(R["yaw"])], -1)
+
+
+def _anim_note(R, f, s):
+    return R["M"]["anims"][R["anim"][f, s]]
+
+
+def _body_runs(R, m, least, note, s, fl, gap=15):
+    last = -99
+    for a, b in _runs(m & R["cont"]):
+        if b - a < least or a - last < gap:
+            continue
+        last = b
+        fl.append(flag30(R, a, (s,), note(a, b)))
+
+
+@det("knee_backward", "shown10", "Knee bends the wrong way",
+     "A knee 0.2 ft+ behind the line from his middle to his ankle, along his foot, for 0.15 s+ (ours only).", sim_only=True)
+def d_knee_back(G):
+    R = G["R"]
+    fl = []
+    if "J" not in R:
+        return fl, shown_min30(R)
+    pe, kr, ar, tr, kl, al, tl = _jidx(R, "pelvis", "kneeR", "ankleR", "toeR", "kneeL", "ankleL", "toeL")
+    J = R["J"]
+    for s in range(10):
+        for k, a, t, side in ((kr, ar, tr, "right"), (kl, al, tl, "left")):
+            P, K, A, T = J[:, s, pe], J[:, s, k], J[:, s, a], J[:, s, t]
+            fdir = (T - A)[:, :2]
+            fdir /= np.maximum(1e-6, np.linalg.norm(fdir, axis=1))[:, None]
+            # the knee against the pelvis-ankle line, forward along the foot
+            PA = A - P
+            u = np.clip(((K - P) * PA).sum(1) / np.maximum(1e-9, (PA**2).sum(1)), 0, 1)
+            Q = P + u[:, None] * PA
+            ahead = ((K - Q)[:, :2] * fdir).sum(1)
+            m = ahead < -0.2
+            _body_runs(R, m, 5, lambda x, y: f"{side} {ahead[x:y].min():.2f} ft, {_anim_note(R, x, s)}", s, fl)
+    return fl, shown_min30(R)
+
+
+@det("shin_stretch", "shown10", "A leg stretches or shrinks",
+     "Knee to ankle 8%+ off its usual length for 0.1 s+ - every man here has one build, so the shin is one length (ours only).", sim_only=True)
+def d_shin(G):
+    R = G["R"]
+    fl = []
+    if "J" not in R:
+        return fl, shown_min30(R)
+    kr, ar, kl, al = _jidx(R, "kneeR", "ankleR", "kneeL", "ankleL")
+    J = R["J"]
+    L = np.stack([np.linalg.norm(J[:, :, kr] - J[:, :, ar], axis=2), np.linalg.norm(J[:, :, kl] - J[:, :, al], axis=2)], -1)
+    med = np.nanmedian(L)
+    for s in range(10):
+        for leg, side in ((0, "right"), (1, "left")):
+            off = np.abs(L[:, s, leg] / med - 1)
+            _body_runs(R, off > 0.08, 3, lambda x, y: f"{side} {L[x:y, s, leg].min():.2f}-{L[x:y, s, leg].max():.2f} ft (usual {med:.2f}), {_anim_note(R, x, s)}", s, fl)
+    return fl, shown_min30(R)
+
+
+@det("legs_crossed", "shown10", "Stands with his legs crossed",
+     "Both feet down with the left ankle 0.15 ft+ to the right of the right one (or ankles within 0.3 ft: feet through each other), 0.25 s+ (ours only).", sim_only=True)
+def d_crossed(G):
+    R = G["R"]
+    fl = []
+    if "J" not in R:
+        return fl, shown_min30(R)
+    ar, al = _jidx(R, "ankleR", "ankleL")
+    J = R["J"]
+    left = _left(R)
+    lat = ((J[:, :, al, :2] - J[:, :, ar, :2]) * left).sum(-1)
+    gap = np.linalg.norm(J[:, :, al] - J[:, :, ar], axis=2)
+    down = (R["feet"][:, :, 0] > 0.5) & (R["feet"][:, :, 1] > 0.5)
+    for s in range(10):
+        m = down[:, s] & ((lat[:, s] < -0.15) | (gap[:, s] < 0.3)) & (R["z"][:, s] < 0.1)
+        _body_runs(R, m, 8, lambda x, y: f"lat {lat[x:y, s].min():.2f} gap {gap[x:y, s].min():.2f}, {_anim_note(R, x, s)}", s, fl)
+    return fl, shown_min30(R)
+
+
+@det("knees_knock", "shown10", "Knees through each other",
+     "His two knees within 0.3 ft (they're 0.45 ft thick) for 0.2 s+ (ours only).", sim_only=True)
+def d_knees(G):
+    R = G["R"]
+    fl = []
+    if "J" not in R:
+        return fl, shown_min30(R)
+    kr, kl = _jidx(R, "kneeR", "kneeL")
+    J = R["J"]
+    d = np.linalg.norm(J[:, :, kr] - J[:, :, kl], axis=2)
+    for s in range(10):
+        _body_runs(R, d[:, s] < 0.3, 6, lambda x, y: f"{d[x:y, s].min():.2f} ft, {_anim_note(R, x, s)}", s, fl)
+    return fl, shown_min30(R)
+
+
+@det("foot_skate", "shown10", "Planted foot slides",
+     "A foot drawn down on the floor while its heel and toe both move 1.5 ft/s+, 0.2 s+ (ours only).", sim_only=True)
+def d_skate(G):
+    R = G["R"]
+    fl = []
+    if "J" not in R:
+        return fl, shown_min30(R)
+    ar, tr, al, tl = _jidx(R, "ankleR", "toeR", "ankleL", "toeL")
+    J = R["J"]
+    v = np.zeros(J.shape[:3])
+    v[2:] = np.linalg.norm(J[2:, :, :, :2] - J[:-2, :, :, :2], axis=3) * 15
+    ok = R["cont"].copy()
+    ok[1:] &= R["cont"][:-1]
+    for s in range(10):
+        for (a, t, fi, side) in ((ar, tr, 0, "right"), (al, tl, 1, "left")):
+            spd = np.minimum(v[:, s, a], v[:, s, t])
+            m = (R["feet"][:, s, fi] > 0.5) & (spd > 1.5) & ok & (R["z"][:, s] < 0.1)
+            _body_runs(R, m, 6, lambda x, y: f"{side} {np.median(spd[x:y]):.1f} ft/s, {_anim_note(R, x, s)}", s, fl)
+    return fl, shown_min30(R)
+
+
+@det("foot_off_floor", "shown10", "Foot sunk in the floor or hovering while 'planted'",
+     "A foot drawn down with its toe under -0.1 ft or its ankle over 0.7 ft up, 0.15 s+ (ours only).", sim_only=True)
+def d_foot_floor(G):
+    R = G["R"]
+    fl = []
+    if "J" not in R:
+        return fl, shown_min30(R)
+    ar, tr, al, tl = _jidx(R, "ankleR", "toeR", "ankleL", "toeL")
+    J = R["J"]
+    for s in range(10):
+        for (a, t, fi, side) in ((ar, tr, 0, "right"), (al, tl, 1, "left")):
+            down = R["feet"][:, s, fi] > 0.5
+            sunk = down & (np.minimum(J[:, s, t, 2], J[:, s, a, 2]) < -0.1)
+            hover = down & (J[:, s, a, 2] > 0.7) & (J[:, s, t, 2] > 0.5)
+            _body_runs(R, sunk, 5, lambda x, y: f"{side} sunk {np.minimum(J[x:y, s, t, 2], J[x:y, s, a, 2]).min():.2f}, {_anim_note(R, x, s)}", s, fl)
+            _body_runs(R, hover, 5, lambda x, y: f"{side} hover {J[x:y, s, a, 2].max():.2f}, {_anim_note(R, x, s)}", s, fl)
+    return fl, shown_min30(R)
+
+
+@det("feet_backward", "shown10", "Feet pointing away from his body",
+     "A planted foot turned 100 degrees+ from where his body faces, 0.3 s+ (feet turn out about 15-30) (ours only).", sim_only=True)
+def d_feet_back(G):
+    R = G["R"]
+    fl = []
+    if "J" not in R:
+        return fl, shown_min30(R)
+    ar, tr, al, tl = _jidx(R, "ankleR", "toeR", "ankleL", "toeL")
+    J = R["J"]
+    for s in range(10):
+        for (a, t, fi, side) in ((ar, tr, 0, "right"), (al, tl, 1, "left")):
+            d = J[:, s, t, :2] - J[:, s, a, :2]
+            ang = np.abs(np.degrees(wrap(np.arctan2(d[:, 1], d[:, 0]) - R["yaw"][:, s])))
+            m = (R["feet"][:, s, fi] > 0.5) & (ang > 100)
+            _body_runs(R, m, 9, lambda x, y: f"{side} {np.median(ang[x:y]):.0f} deg, {_anim_note(R, x, s)}", s, fl)
+    return fl, shown_min30(R)
+
+
+@det("stance_too_wide", "shown10", "Feet spread too wide",
+     "Both feet down 3.8 ft+ apart, 0.3 s+ (a deep stance is about 3) (ours only).", sim_only=True)
+def d_wide(G):
+    R = G["R"]
+    fl = []
+    if "J" not in R:
+        return fl, shown_min30(R)
+    ar, al = _jidx(R, "ankleR", "ankleL")
+    J = R["J"]
+    gap = np.linalg.norm(J[:, :, al, :2] - J[:, :, ar, :2], axis=2)
+    down = (R["feet"][:, :, 0] > 0.5) & (R["feet"][:, :, 1] > 0.5)
+    for s in range(10):
+        _body_runs(R, down[:, s] & (gap[:, s] > 3.8), 9, lambda x, y: f"{gap[x:y, s].max():.1f} ft, {_anim_note(R, x, s)}", s, fl)
+    return fl, shown_min30(R)
+
+
+@det("hand_in_own_body", "shown10", "Hand inside his own body",
+     "A hand within 0.25 ft of his own spine (pelvis to chest) for 0.2 s+ (ours only).", sim_only=True)
+def d_own_hand(G):
+    R = G["R"]
+    fl = []
+    if "J" not in R:
+        return fl, shown_min30(R)
+    pe, ch, hr, hl = _jidx(R, "pelvis", "chest", "handR", "handL")
+    J = R["J"]
+    A, B = J[:, :, pe], J[:, :, ch]
+    AB = B - A
+    L2 = np.maximum(1e-9, (AB**2).sum(-1))
+    for h, side in ((hr, "right"), (hl, "left")):
+        P = J[:, :, h]
+        u = np.clip(((P - A) * AB).sum(-1) / L2, 0, 1)
+        d = np.linalg.norm(P - (A + u[..., None] * AB), axis=-1)
+        for s in range(10):
+            _body_runs(R, d[:, s] < 0.25, 6, lambda x, y: f"{side} {d[x:y, s].min():.2f} ft, {_anim_note(R, x, s)}", s, fl)
+    return fl, shown_min30(R)
+
+
+@det("lean_extreme", "shown10", "Leans over like he's falling",
+     "Chest over 55 degrees off upright from his middle, on his feet, 0.3 s+, no dive or fall (ours only).", sim_only=True)
+def d_lean(G):
+    R = G["R"]
+    fl = []
+    if "J" not in R:
+        return fl, shown_min30(R)
+    pe, ch = _jidx(R, "pelvis", "chest")
+    J = R["J"]
+    d = J[:, :, ch] - J[:, :, pe]
+    ang = np.degrees(np.arctan2(np.linalg.norm(d[..., :2], axis=-1), d[..., 2]))
+    names = R["M"]["anims"]
+    skip = np.array([any(w in a.lower() for w in ("dive", "fall", "floor", "loose", "sit", "kneel", "lie", "down")) for a in names] + [False])
+    for s in range(10):
+        m = (ang[:, s] > 55) & ~skip[R["anim"][:, s]] & (R["z"][:, s] < 0.3)
+        _body_runs(R, m, 9, lambda x, y: f"{ang[x:y, s].max():.0f} deg, {_anim_note(R, x, s)}", s, fl)
+    return fl, shown_min30(R)
+
+
+# ---------------------------------------------------------------- odd choices
+
+
+@det("back_to_play_d", "live10", "Defender with his back to the ball and his man",
+     "Off-ball defender within 30 ft of the ball, in the half court, turned 120 degrees+ from the ball AND from the man nearest him, standing or walking, 1.5 s+ (ours only).", sim_only=True)
+def d_back_to_play(G):
+    fl = []
+    n = len(G["t"])
+    off = G["off"]
+    for s in range(10):
+        bad = np.zeros(n, bool)
+        for i in np.nonzero(G["HCL"] & ~off[:, s] & (G["hold"] >= 0))[0]:
+            if G["hold"][i] == s:
+                continue
+            P = G["xy"][i, s]
+            if np.linalg.norm(G["ball"][i, :2] - P) > 30 or G["spd"][i, s] > 7:
+                continue
+            o = np.nonzero(off[i])[0]
+            mo = o[np.argmin(np.linalg.norm(G["xy"][i, o] - P, axis=1))]
+            y = _yaw10(G, i, s)
+            a1 = _off_angle(y, G["ball"][i, :2] - P)
+            a2 = _off_angle(y, G["xy"][i, mo] - P)
+            bad[i] = a1 > 120 and a2 > 120
+        for a, b in _runs(bad):
+            if b - a >= 15:
+                fl.append(flag(G, a, (s,), f"{(b - a) / 10:.1f} s"))
+    return fl, live_min(G)
+
+
+@det("holder_back_to_rim", "live10", "Ball handler turned away from his basket",
+     "The man with the ball 18 ft+ from the rim, in the half court, turned 120 degrees+ from it, 1.5 s+ (ours only).", sim_only=True)
+def d_holder_back(G):
+    fl = []
+    for s, a, b in G["holds"]:
+        bad = np.zeros(b - a, bool)
+        for k, i in enumerate(range(a, b)):
+            if not G["HCL"][i] or G["rim"][i, s] < 18:
+                continue
+            bad[k] = _off_angle(_yaw10(G, i, s), G["hoop"][i] - G["xy"][i, s]) > 120
+        for x, y in _runs(bad):
+            if y - x >= 15:
+                fl.append(flag(G, a + x, (s,), f"{(y - x) / 10:.1f} s, {G['rim'][a + x, s]:.0f} ft out"))
+    return fl, live_min(G)
+
+
+@det("wrong_way_after_change", "live10", "Keeps running the old way after the ball changes hands",
+     "1.5 s after his team gets the ball (or loses it) in live play, a man still going 6 ft/s+ toward the end he just left behind, 10 ft+ from both rims.")
+def d_wrong_way(G):
+    fl = []
+    n = len(G["t"])
+    ot = G["offteam"]
+    ch = np.nonzero((ot[1:] != ot[:-1]) & (ot[:-1] >= 0) & (ot[1:] >= 0))[0] + 1
+    for c in ch:
+        i = c + 15
+        if i >= n or not G["live"][i] or G["seg"][i] != G["seg"][c]:
+            continue
+        hx = G["hoop"][i, 0]
+        for s in range(10):
+            vx = G["v"][i, s, 0]
+            if not np.isfinite(vx) or G["spd"][i, s] < 6:
+                continue
+            on = G["team"][i, s] == ot[i]
+            # offense should go toward hx, defense toward hx too (to guard it)
+            toward = np.sign(hx - 47)
+            if vx * toward < -6 * 0.7 and min(np.linalg.norm(G["xy"][i, s] - HOOPS, axis=1)) > 10:
+                fl.append(flag(G, i, (s,), f"{'offense' if on else 'defense'} {abs(vx):.0f} ft/s the old way"))
+    return fl, live_min(G)
+
+
+@det("under_backboard", "live10", "Stands behind the basket",
+     "An offensive man in bounds behind the backboard (within 4 ft of the baseline, 7 ft of the middle) for 2 s+ in a set play.")
+def d_under_board(G):
+    fl = []
+    for s in range(10):
+        hx = G["hoop"][:, 0]
+        x = G["xy"][:, s, 0]
+        y = G["xy"][:, s, 1]
+        behind = np.where(hx > 47, (x > 90) & (x <= 94), (x < 4) & (x >= 0)) & (np.abs(y - 25) < 7)
+        m = behind & G["off"][:, s] & G["SET"]
+        for a, b in _runs(m):
+            if b - a >= 20:
+                fl.append(flag(G, a, (s,), f"{(b - a) / 10:.1f} s"))
+    return fl, live_min(G)
+
+
 # ---------------------------------------------------------------- running
 
 UNITS = {

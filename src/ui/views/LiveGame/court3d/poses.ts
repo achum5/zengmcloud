@@ -16190,6 +16190,29 @@ const reachFeet = (
 		const was = { mid: l.mid, tip: l.tip ?? l.end };
 		const R = v3(l.root.f, l.root.s, l.root.u - sink);
 		let E = at[i]!;
+		// (Easing from his move's own leg to a foot planned further off than
+		// his leg reaches - the floor he just went up off, left behind him -
+		// he eases to it as far as his leg gets him: not to a spot part the
+		// way out to it, past his reach till his foot is all but his own
+		// again, then his knee thrown out in a frame as it comes in reach.)
+		if (w > 1e-3 && w < 1) {
+			const o = l.end;
+			const P = v3(
+				o.f + (E.f - o.f) / w,
+				o.s + (E.s - o.s) / w,
+				o.u + (E.u - o.u) / w,
+			);
+			const pd = Math.hypot(P.f - R.f, P.s - R.s, P.u - R.u);
+			const most = softReach(pd, b.thigh + b.shin);
+			if (most < pd) {
+				const k = most / pd;
+				E = v3(
+					o.f + (R.f + (P.f - R.f) * k - o.f) * w,
+					o.s + (R.s + (P.s - R.s) * k - o.s) * w,
+					o.u + (R.u + (P.u - R.u) * k - o.u) * w,
+				);
+			}
+		}
 		let dx = E.f - R.f;
 		let ds = E.s - R.s;
 		let du = E.u - R.u;
@@ -16216,6 +16239,21 @@ const reachFeet = (
 		let px = df;
 		let ps = dsn;
 		let pu = 0.3;
+		// (Part the way there, w of it: his knee turned that much of the way
+		// from where his move's own leg has it, round the line from his hip
+		// to his ankle - his leg bent to reach, both bones their own length -
+		// not the knee slid in a straight line between the two, which draws
+		// his thigh and shin up to a third short or long as a foot eases onto
+		// the floor or up off it.)
+		if (w < 1) {
+			const own = acrossLimb(l.root, l.end, l.mid);
+			if (own) {
+				const an = Math.hypot(px, ps, pu);
+				px = own.f * (1 - w) + (px / an) * w;
+				ps = own.s * (1 - w) + (ps / an) * w;
+				pu = own.u * (1 - w) + (pu / an) * w;
+			}
+		}
 		const k = px * ux + ps * us + pu * uu;
 		px -= k * ux;
 		ps -= k * us;
@@ -16255,7 +16293,7 @@ const reachFeet = (
 						a.u + (c.u - a.u) * w,
 					);
 		l.root = R;
-		l.mid = mix(was.mid, mid);
+		l.mid = mid;
 		l.end = E;
 		l.tip = mix(was.tip, tip);
 		// (A foot swinging by low, its toes hanging no lower than they sit
@@ -16289,23 +16327,53 @@ const mixV = (a: V3, b: V3, w: number): V3 => ({
 	s: a.s + (b.s - a.s) * w,
 	u: a.u + (b.u - a.u) * w,
 });
+// Which way a limb is bent: its middle joint (knee, elbow) across the line
+// from its root to its end - a unit way, or none for a limb near enough
+// straight (or folded flat) to have no way of its own.
+const acrossLimb = (root: V3, end: V3, mid: V3): V3 | undefined => {
+	const af = end.f - root.f;
+	const as = end.s - root.s;
+	const au = end.u - root.u;
+	const al = Math.hypot(af, as, au);
+	if (al < 1e-6) {
+		return undefined;
+	}
+	const mf = mid.f - root.f;
+	const ms = mid.s - root.s;
+	const mu = mid.u - root.u;
+	const k = (mf * af + ms * as + mu * au) / (al * al);
+	const pf = mf - k * af;
+	const ps = ms - k * as;
+	const pu = mu - k * au;
+	const pl = Math.hypot(pf, ps, pu);
+	return pl < 1e-4 ? undefined : v3(pf / pl, ps / pl, pu / pl);
+};
+// Two of a limb mixed, w of the way from a to b: as mixArm, each bone its
+// own length all the way, the middle joint (knee, elbow) bent out the way
+// the two have it between them - not slid in a straight line from one to
+// the other, which draws a bent leg up to a third short partway (a man's
+// own stride eased onto a captured one's). (A hand or a foot only one of
+// them has: off the end where it was.)
 const mixLimb = (a: Limb, b: Limb, w: number): Limb => {
-	const end = mixV(a.end, b.end, w);
-	// (A hand or a foot only one of them has: off the end where it was.)
 	const one = a.tip ? a : b.tip ? b : undefined;
-	const tip =
-		a.tip && b.tip
-			? mixV(a.tip, b.tip, w)
-			: one && {
-					f: end.f + one.tip!.f - one.end.f,
-					s: end.s + one.tip!.s - one.end.s,
-					u: end.u + one.tip!.u - one.end.u,
+	const filled = (l: Limb): Limb =>
+		l.tip || !one
+			? l
+			: {
+					...l,
+					tip: v3(
+						l.end.f + one.tip!.f - one.end.f,
+						l.end.s + one.tip!.s - one.end.s,
+						l.end.u + one.tip!.u - one.end.u,
+					),
 				};
+	const c = mixArm(filled(a), filled(b), w);
+	// (A fresh limb, as ever: what comes of it may be moved on.)
 	return {
-		root: mixV(a.root, b.root, w),
-		mid: mixV(a.mid, b.mid, w),
-		end,
-		...(tip ? { tip } : {}),
+		root: { ...c.root },
+		mid: { ...c.mid },
+		end: { ...c.end },
+		...(c.tip ? { tip: { ...c.tip } } : {}),
 	};
 };
 // His trunk's frame: across his shoulders (to his left), up his spine, and
