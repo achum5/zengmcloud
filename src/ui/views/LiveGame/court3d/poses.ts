@@ -1490,7 +1490,9 @@ const GAITS: Record<GaitMode, Gait> = {
 		duty: 0.58,
 		ahead: 0.3,
 		// (Down in his stance as NBA defenders are in a game - knees bent
-		// 40-55 degrees off broadcast film - not squatted past a right angle.)
+		// 40-55 degrees off broadcast film - not squatted past a right angle.
+		// And bent over at the waist as they are, up on their man: 29 to 37
+		// degrees, off film with the camera solved off the painted lines.)
 		hips: 2.62,
 		bob: -0.04,
 		flat: 0.5,
@@ -1503,7 +1505,7 @@ const GAITS: Record<GaitMode, Gait> = {
 			[0.66, 42, 78],
 			[0.88, 46, 64],
 		],
-		lean: 15,
+		lean: 30,
 		armFwd: 0,
 		armBack: 0,
 		elbow: 0,
@@ -1789,7 +1791,7 @@ const stride = (ph: number, mode: RunMode): Pose => {
 			hipF: 30,
 			kneeN: knee,
 			kneeF: knee + 2,
-			lean: 22,
+			lean: 32,
 			shN: 16 + 5 * spread,
 			elN: 40,
 			abN: 30 + 4 * spread,
@@ -4102,7 +4104,10 @@ export const ANIMS = {
 			][i]!,
 	},
 	// Up on the man with the ball: down in his legs, feet wide, one hand up
-	// at the ball and the other down and out - trading them as he goes.
+	// at the ball and the other down and out - trading them as he goes. Bent
+	// well over at the waist, his chest out over his knees: NBA defenders up
+	// on the ball on broadcast film, the camera solved off the painted lines,
+	// lean 29 to 37 degrees (see GAITS.backpedal).
 	guard: {
 		kind: "loop",
 		n: 2,
@@ -4113,7 +4118,7 @@ export const ANIMS = {
 				kneeN: 54,
 				hipF: 30,
 				kneeF: 56,
-				lean: 15,
+				lean: 32,
 				wide: 0.95,
 				...(i
 					? { shN: 20, elN: 44, abN: 26, shF: 66, elF: 36, abF: 20 }
