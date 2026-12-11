@@ -18,6 +18,7 @@ import { frameDrawn, screenFrame } from "./betweenFrames.ts";
 import { drawn, due, rateOf, type Pace } from "./pace.ts";
 import { eventsMatchRoster } from "./rosterMatch.ts";
 import type { Wipe } from "./show.ts";
+import type { Wants } from "./stageCourt.ts";
 
 // THE PAGE'S SIDE OF A 3D GAME, for any sport (see Court3D, Field3D): what
 // every sport's picture does the same way round the picture itself - the
@@ -53,11 +54,14 @@ export const useStakes = (
 // moment it is. A game staged a part at a time (see stageCourt.ts) comes as
 // far as it is staged, and again, further on, each time a part is in
 // (`onMore` then) - told through `w` (and no longer once the page lets go).
+// `wants`: what of it the page wants staged by now (see stageCourt.ts
+// PACED) - undefined, all of it.
 const ROSTER_WAIT = 5000;
 export type StagedWatch<T> = {
 	more: (tl: T) => void;
 	fail: (error: unknown) => void;
 	signal: AbortSignal;
+	wants: () => Wants | undefined;
 };
 // WHAT THE STAGING TELLS THE PAGE GOES THROUGH A SINK, EMPTIED WHEN THE PAGE
 // LETS GO. A staging lives on past the page that asked for it (kept for the
@@ -72,12 +76,14 @@ type Sink<T> = {
 		more: (tl: T) => void;
 		staged: (tl: T) => void;
 		fail: (error: unknown) => void;
+		wants: () => Wants | undefined;
 	};
 };
 const watchInto = <T>(sink: Sink<T>, signal: AbortSignal): StagedWatch<T> => ({
 	more: (tl) => sink.on?.more(tl),
 	fail: (error) => sink.on?.fail(error),
 	signal,
+	wants: () => sink.on?.wants(),
 });
 const answerInto = <T>(answer: Promise<T>, sink: Sink<T>) => {
 	answer.then(
@@ -94,6 +100,7 @@ export const useStaged = <T>(
 	onFail: (() => void) | undefined,
 	onStaged?: (tl: T) => void,
 	onMore?: (tl: T) => void,
+	wants?: () => Wants | undefined,
 ): { timeline: T | undefined; matched: boolean } => {
 	const [timeline, setTimeline] = useState<T>();
 	const [matched, setMatched] = useState(false);
@@ -105,6 +112,8 @@ export const useStaged = <T>(
 	onStagedRef.current = onStaged;
 	const onMoreRef = useRef(onMore);
 	onMoreRef.current = onMore;
+	const wantsRef = useRef(wants);
+	wantsRef.current = wants;
 	useEffect(() => {
 		setTimeline(undefined);
 		setMatched(false);
@@ -131,6 +140,7 @@ export const useStaged = <T>(
 					console.error(`3D ${what} failed to compile`, error);
 					onFailRef.current?.();
 				},
+				wants: () => wantsRef.current?.(),
 			},
 		};
 		answerInto(stageRef.current(watchInto(sink, off.signal)), sink);

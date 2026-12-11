@@ -8,7 +8,12 @@ import {
 	partsOf,
 	type Staged,
 } from "./parts.ts";
-import { dropStagedCourt, partsWanted, stageCourt } from "./stageCourt.ts";
+import {
+	dropStagedCourt,
+	partsWanted,
+	stageCourt,
+	stagingWantsMore,
+} from "./stageCourt.ts";
 import { makeStager, makeStagerPool } from "./stager.ts";
 import { startsOf } from "./starts.ts";
 
@@ -55,6 +60,8 @@ class StagingWorker {
 	static asked: StageInput[] = [];
 	// (Put down by the phone on the next part after the first it is sent.)
 	static dieOnce = false;
+	// (This game's part from this line never answered: still at it.)
+	static stall: { gid: number; from: number } | undefined;
 	constructor() {
 		setTimeout(() => this.onmessage?.({ data: { ready: true } }), 0);
 	}
@@ -75,6 +82,14 @@ class StagingWorker {
 			);
 			return;
 		}
+		const stall = StagingWorker.stall;
+		if (
+			stall &&
+			stall.gid === input.gid &&
+			(input.part?.from ?? 0) === stall.from
+		) {
+			return;
+		}
 		// (Sent - a copy, as a worker's is - then each man's strides through
 		// it: see starts.ts.)
 		setTimeout(() => {
@@ -93,6 +108,7 @@ class StagingWorker {
 describe("3D: a game staged a period at a time", () => {
 	beforeEach(() => {
 		StagingWorker.asked = [];
+		StagingWorker.stall = undefined;
 		vi.stubGlobal("Worker", StagingWorker);
 	});
 	afterEach(() => {
@@ -331,6 +347,134 @@ describe("3D: a game staged a period at a time", () => {
 		// (The part it was on put down, and none asked for after it.)
 		assert.strictEqual(more, 0);
 		assert.isAtMost(StagingWorker.asked.filter((a) => a.gid === 22).length, 2);
+	}, 60_000);
+
+	// (Till it is so, or fails after 20 s.)
+	const until = async (ok: () => boolean) => {
+		for (let i = 0; i < 400 && !ok(); i++) {
+			await new Promise((resolve) => setTimeout(resolve, 50));
+		}
+		assert.isTrue(ok());
+	};
+	// A game staged as it is watched (see stageCourt.ts PACED): the part the
+	// page is on first, the parts after it once wanted - the very same game
+	// as staged straight through.
+	const askedFor = (gid: number) =>
+		StagingWorker.asked.filter((a) => a.gid === gid).map((a) => a.part?.from);
+	const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+	test("paced: the next part only once the page wants it", async () => {
+		const gid = 24;
+		const want = { at: 0, jump: true, ahead: false };
+		const seen: Staged[] = [];
+		const first = await stageCourt(
+			{ ...input, gid },
+			{ more: (tl) => seen.push(tl), wants: () => want },
+		);
+		await settle();
+		// (Its start: the first part, nothing more.)
+		assert.deepEqual(askedFor(gid), [0]);
+		want.at = 1;
+		stagingWantsMore();
+		await settle();
+		assert.deepEqual(askedFor(gid), [0, first.upTo]);
+		assert.strictEqual(seen.length, 1);
+		// (Its start over: the rest, one after another.)
+		want.ahead = true;
+		stagingWantsMore();
+		await until(() => seen.at(-1)?.upTo === undefined);
+		assert.deepEqual(
+			seen.at(-1)!.beats,
+			compileStaged({ ...input, gid }).beats,
+		);
+	}, 60_000);
+
+	test("paced, its page gone: the rest staged as before", async () => {
+		const gid = 25;
+		const off = new AbortController();
+		await stageCourt(
+			{ ...input, gid },
+			{
+				more: () => {},
+				wants: () => ({ at: 0, jump: true, ahead: false }),
+				signal: off.signal,
+			},
+		);
+		await settle();
+		assert.strictEqual(askedFor(gid).length, 1);
+		off.abort();
+		await until(() => askedFor(gid).length === partsOf(events).length);
+	}, 60_000);
+
+	// "To the last two minutes": the part jumped to staged first, the ones
+	// before it left out - and gone back to (a replay's rewind), the game
+	// staged afresh from there.
+	test("jumped on: the part jumped to staged first, the ones before left out", async () => {
+		const gid = 26;
+		const parts = partsOf(events);
+		const n = parts.length;
+		assert.isAbove(n, 2);
+		const want = { at: n - 1, jump: true, ahead: true };
+		const seen: Staged[] = [];
+		const first = await stageCourt(
+			{ ...input, gid },
+			{ more: (tl) => seen.push(tl), wants: () => want },
+		);
+		await settle();
+		assert.deepEqual(askedFor(gid), [parts[n - 1]!.from]);
+		assert.isDefined(first.from);
+		assert.isUndefined(first.upTo);
+		// (Its plays, the game's own.)
+		const whole = compileStaged({ ...input, gid });
+		const own = (tl: Staged) =>
+			tl.beats.filter((b) => b.i >= parts[n - 1]!.from).map((b) => b.i);
+		assert.deepEqual(own(first), own(whole));
+		assert.strictEqual(seen.length, 0);
+		// Back to the start: another picture, the whole game staged from it.
+		want.at = 0;
+		stagingWantsMore();
+		await until(
+			() =>
+				seen.length > 0 &&
+				seen.at(-1)!.upTo === undefined &&
+				seen.at(-1)!.from === undefined,
+		);
+		assert.isFalse(goesOn(first, seen[0]!));
+		assert.deepEqual(seen.at(-1)!.beats, whole.beats);
+	}, 60_000);
+
+	test("jumped past the part staging: put down, the part jumped to staged instead", async () => {
+		const gid = 27;
+		const parts = partsOf(events);
+		const n = parts.length;
+		StagingWorker.stall = { gid, from: 0 };
+		const want = { at: 0, jump: true, ahead: false };
+		const first = stageCourt(
+			{ ...input, gid },
+			{ more: () => {}, wants: () => want },
+		);
+		await until(() => askedFor(gid).length > 0);
+		await settle();
+		assert.deepEqual(askedFor(gid), [0]);
+		want.at = n - 1;
+		stagingWantsMore();
+		const tl = await first;
+		assert.deepEqual(askedFor(gid), [0, parts[n - 1]!.from]);
+		assert.isDefined(tl.from);
+	}, 60_000);
+
+	// Playing along with another court: staged from the tip, as it was.
+	test("playing along: the parts before the page's staged first", async () => {
+		const gid = 28;
+		const parts = partsOf(events);
+		const want = { at: 1, jump: false, ahead: false };
+		const seen: Staged[] = [];
+		await stageCourt(
+			{ ...input, gid },
+			{ more: (tl) => seen.push(tl), wants: () => want },
+		);
+		await until(() => seen.length === 1);
+		await settle();
+		assert.deepEqual(askedFor(gid), [0, parts[1]!.from]);
 	}, 60_000);
 });
 
@@ -979,6 +1123,7 @@ describe("3D: the periods a recap's plays are in", () => {
 describe("3D: a clip kept a while", () => {
 	beforeEach(() => {
 		StagingWorker.asked = [];
+		StagingWorker.stall = undefined;
 		vi.stubGlobal("Worker", StagingWorker);
 		vi.useFakeTimers();
 	});

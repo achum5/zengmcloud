@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1354,
+		date: "2026-12-11",
+		text: "3D games on phones now build a game's quarters as you watch: the quarter you're on first, then the rest one at a time once the game is on the screen, instead of all of them while the game starts. Jumping ahead, like Last 2 minutes, builds the quarter you jump to right away and skips the ones in between, so you're not waiting on every earlier quarter.",
+	},
+	{
 		n: 1353,
 		date: "2026-12-11",
 		text: "The \"Catching up\" sign's percentage now counts from where that catch-up started, so it goes from 0% to 100% instead of sitting at 99%. What it's catching up on now shows in full on its own line under the top bar, with the progress bar across the whole width.",

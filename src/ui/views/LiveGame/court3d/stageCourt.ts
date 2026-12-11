@@ -89,12 +89,128 @@ const staged = makeStagerPool<StageInput, Staged>(
 
 // Whoever is watching the game as it is staged: told of the game so far
 // each time a part goes on the end of it, or that the rest would not stage
-// - and, once `signal` goes, no longer.
+// - and, once `signal` goes, no longer. `wants`: what of the game it wants
+// staged by now (see PACED) - none said, all of it, from the start.
 export type StagingWatch = {
 	more: (tl: Staged) => void;
 	fail?: (error: unknown) => void;
 	signal?: AbortSignal;
+	wants?: () => Wants | undefined;
 };
+// The part the game on the page is in (`at`, from 0) - staged first, ahead
+// of anything else; `jump`: if the page went on past parts not staged yet,
+// those left out (not a court playing along with another, which stages
+// from the tip as the other did - see follow.ts); `ahead`: the parts after
+// it wanted yet.
+export type Wants = { at: number; jump: boolean; ahead: boolean };
+
+// A GAME STAGED AS IT IS WATCHED (PACED). Staging is the heaviest thing a
+// phone does for the game: under Safari's JavaScriptCore the worker at it
+// holds 400-600 MB - all it works out and throws away, piled up faster than
+// it is cleared - and the phone counts it all against the page. Staged
+// straight on, part after part, from the tip, it held that from the start
+// of the game to the end of the third quarter's staging: on top of the
+// game's own start (Alex's iPhone 16 Pro Max, 2026-12-11: 1.57 GB, the
+// phone's memory warning on for the next two minutes, every clear-up of the
+// page's memory going through all of it, 5 frames a second) - Ben's iPhone
+// 15 let go of the page there, game after game. And a page that went on to
+// the last two minutes waited for every period before them, staged first.
+//
+// So the part the page is in is staged first, whatever came before it: a
+// page that jumps past parts not staged yet leaves them out, and the game
+// staged from the part it jumped to - the part staging put down if it is
+// one behind the page now. Each part stages the same whenever and wherever
+// it is staged (see sameMath.ts), so it is the very same game. And on a
+// phone, nothing more while the game comes up (`ahead` not yet: see
+// Court3D's start), then the parts after it, one after another, a worker
+// at a time.
+export const pacedHere = (): boolean => stagersHere() <= 2;
+// What the game's watchers want staged now: the part the first of them is
+// in, whether to leave out what is not staged before it, and whether the
+// parts after it are wanted. A watcher that does not say - and no watcher
+// at all (a game staged ahead, or kept once its page is gone) - all of it,
+// from the start, as before.
+const wantsOf = (
+	st: Staging,
+): { at: number | undefined; jump: boolean; ahead: boolean } => {
+	let at: number | undefined;
+	let jump = true;
+	let ahead = st.watching.size === 0;
+	for (const one of st.watching) {
+		const w = one.w?.wants?.();
+		if (!w) {
+			ahead = true;
+			jump = false;
+			continue;
+		}
+		at = Math.min(at ?? Infinity, w.at);
+		jump &&= w.jump;
+		ahead ||= w.ahead;
+	}
+	return { at, jump: jump && at !== undefined, ahead };
+};
+// The part to stage next, of `n`, the game so far parts `first` to `last`
+// (none staged: `last` < `first`) - `fresh`, a game staged afresh from it,
+// what was staged let go of. Undefined: none wanted yet. Null: all staged.
+const nextPart = (
+	st: Staging,
+	first: number,
+	last: number,
+	n: number,
+): { k: number; fresh: boolean } | undefined | null => {
+	const { at, jump, ahead } = wantsOf(st);
+	if (last < first) {
+		return { k: jump ? Math.min(at!, n - 1) : 0, fresh: true };
+	}
+	if (jump && at! < n && (at! < first || at! > last + 1)) {
+		return { k: at!, fresh: true };
+	}
+	if (last + 1 >= n) {
+		return first === 0 ? null : undefined;
+	}
+	return ahead || (at !== undefined && at > last)
+		? { k: last + 1, fresh: false }
+		: undefined;
+};
+// Part `k` staging: of no use any more - the page jumped past it (see
+// nextPart).
+const passedBy = (st: Staging, k: number): boolean => {
+	const { at, jump } = wantsOf(st);
+	return jump && at! > k;
+};
+// (Looked at again whenever a page says it wants more - see
+// stagingWantsMore - and every PACE_CHECK_MS meanwhile.)
+const PACE_CHECK_MS = 1000;
+const paceChecks = new Set<() => void>();
+export const stagingWantsMore = () => {
+	for (const check of paceChecks) {
+		check();
+	}
+};
+// `then` once `ok`: looked at on every word from a page, and now and
+// then - till then, or till it is stopped.
+const whenever = (ok: () => boolean, then: () => void): (() => void) => {
+	const stop = () => {
+		paceChecks.delete(check);
+		clearInterval(poll);
+	};
+	const check = () => {
+		if (ok()) {
+			stop();
+			then();
+		}
+	};
+	const poll = setInterval(check, PACE_CHECK_MS);
+	paceChecks.add(check);
+	return stop;
+};
+// Once `ok` (or the staging is let go of).
+const once = (st: Staging, ok: () => boolean): Promise<void> =>
+	new Promise((resolve) => {
+		whenever(() => st.off || ok(), resolve);
+	});
+// (A part put down, the page gone on past it.)
+const jumpedPast = new Error("3D court: the game went on past the part");
 
 // A PAGE WATCHING A STAGING, HELD ONLY WHILE IT WATCHES. A staging outlives
 // the page that asked for it - kept for the same game asked for again (see
@@ -133,6 +249,9 @@ type Staging = {
 	key: string | undefined;
 	gid: number | undefined;
 	sofar: Staged | undefined;
+	// Which of the game's parts the game so far starts at: past the first, a
+	// game staged from where its page jumped to (see PACED).
+	from: number;
 	// The first part in (or not to be had).
 	first: Promise<Staged>;
 	watching: Set<Watcher>;
@@ -155,6 +274,9 @@ type Staging = {
 	// CLIP_LEAD_IN).
 	leadFrom: number | undefined;
 	leadIn: boolean;
+	// (Told the first time it waits for its next part to be wanted - see
+	// PACED, and `running`.)
+	quiet?: () => void;
 };
 
 // THE LAST GAME STAGED, KEPT A WHILE. A whole game takes a phone the better
@@ -260,9 +382,13 @@ const watch = (
 			} else if (st.watching.size === 0 && !st.done && kept !== st) {
 				st.rank = Math.max(st.rank, LET_GO_RANK);
 			}
+			// (Whatever it was holding back for this one: see PACED.)
+			stagingWantsMore();
 		},
 		{ once: true },
 	);
+	// (One more watching may want more of it: see PACED.)
+	stagingWantsMore();
 	return one;
 };
 // What the asker is answered: the game as far as it is staged - or, none of
@@ -321,7 +447,7 @@ const run = async (
 ) => {
 	const all = partsOf(full.events);
 	const parts = only ?? all;
-	const id = ++stagings;
+	let id = ++stagings;
 	const end = all.at(-1)!.to;
 	let step = full.step;
 	const began = performance.now();
@@ -331,7 +457,8 @@ const run = async (
 	);
 	// A part staged (`n`: which, for the log) - and its strides, once they
 	// are in.
-	const one = async (part: CourtPart, n: string) => {
+	// (`k`, a game's part: put down if the page jumps past it - see nextPart.)
+	const one = async (part: CourtPart, n: string, k?: number) => {
 		const last = part.to === end;
 		// (Each man's strides and the ball's print through it, after it - see
 		// starts.ts.)
@@ -356,14 +483,29 @@ const run = async (
 		let asked = performance.now();
 		let again = "";
 		let staging: Promise<Staged> | undefined;
+		let passed = false;
 		for (let tries = 0; !tl; tries++) {
+			let stop: (() => void) | undefined;
 			try {
-				staging = ask(step);
-				st.asked.add(staging);
-				tl = await staging;
+				const asking = ask(step);
+				staging = asking;
+				st.asked.add(asking);
+				if (k !== undefined) {
+					stop = whenever(
+						() => passedBy(st, k),
+						() => {
+							passed = true;
+							staged.abandon(asking);
+						},
+					);
+				}
+				tl = await asking;
 			} catch (error) {
 				if (staging) {
 					st.asked.delete(staging);
+				}
+				if (passed && !st.off) {
+					throw jumpedPast;
 				}
 				if (st.off || !step || !String(error).includes("worker died")) {
 					logLine(`staging part ${n} failed: ${String(error).slice(0, 120)}`);
@@ -383,6 +525,8 @@ const run = async (
 					again = ", again not stepped";
 				}
 				asked = performance.now();
+			} finally {
+				stop?.();
 			}
 		}
 		const done = performance.now();
@@ -422,14 +566,64 @@ const run = async (
 			`staging ${parts.length} parts at once, ${staged.most()} at a time`,
 		);
 	}
-	for (let k = 0; k < parts.length; k++) {
+	// The game so far: parts `first` to `last` of it (none yet: `last` below
+	// `first`) - and whether its first part is told yet.
+	let first = 0;
+	let last = -1;
+	let told = false;
+	// (A game's, staged as it is watched - see PACED.)
+	const paced = !only && !onPage;
+	for (;;) {
 		if (st.off) {
 			throw abandoned();
 		}
+		let k = last + 1;
+		let fresh = false;
+		if (paced) {
+			const next = nextPart(st, first, last, parts.length);
+			if (next === null) {
+				return;
+			}
+			if (next === undefined) {
+				const from = performance.now();
+				logLine(
+					`staging: parts ${first + 1}-${last + 1} of ${parts.length} in, waits till the game wants more`,
+				);
+				st.quiet?.();
+				await once(
+					st,
+					() => nextPart(st, first, last, parts.length) !== undefined,
+				);
+				if (st.off) {
+					throw abandoned();
+				}
+				logLine(
+					`staging: wanted again after ${((performance.now() - from) / 1000).toFixed(0)} s`,
+				);
+				continue;
+			}
+			({ k, fresh } = next);
+			if (fresh && last >= first) {
+				logLine(
+					`staging part ${k + 1}/${parts.length} first: the game went on to it from part ${last + 1}`,
+				);
+			}
+		}
 		const part = parts[k]!;
-		const final = k === parts.length - 1;
-		const { tl, strides } = await (ahead?.[k] ??
-			one(part, `${k + 1}/${parts.length}`));
+		let got: Awaited<ReturnType<typeof one>>;
+		try {
+			got = await (ahead?.[k] ??
+				one(part, `${k + 1}/${parts.length}`, paced ? k : undefined));
+		} catch (error) {
+			if (error !== jumpedPast) {
+				throw error;
+			}
+			logLine(
+				`staging part ${k + 1}/${parts.length}: put down, the game went on past it`,
+			);
+			continue;
+		}
+		const { tl, strides } = got;
 		if (only || onPage) {
 			await strides;
 			if (st.off) {
@@ -452,15 +646,29 @@ const run = async (
 				st.leadIn = true;
 			}
 		}
+		// (A game staged afresh from a part the page jumped to: a picture of
+		// the game of its own - see Court3D's going on into the next part -
+		// what was staged before let go of.)
+		const again = fresh && last >= first;
+		if (fresh) {
+			first = k;
+			if (again) {
+				st.sofar = undefined;
+				id = ++stagings;
+			}
+		}
+		last = k;
+		st.from = first;
 		const sofar = st.sofar ? mergeCourt(st.sofar, tl) : tl;
 		sofar.staging = id;
 		// (The first part in, told already, let go of once there is more: a
 		// quarter of a game's moves kept for nothing - and on a phone gone
 		// through again at every clear-up of the page's memory, all game.)
-		if (st.sofar) {
+		if (st.sofar || again) {
 			st.first = Promise.resolve(sofar);
 		}
 		st.sofar = sofar;
+		const final = first === 0 && last === parts.length - 1;
 		if (final) {
 			st.done = true;
 		}
@@ -473,10 +681,11 @@ const run = async (
 			await new Promise((resolve) => setTimeout(resolve, 0));
 			continue;
 		}
-		if (k === 0) {
-			firstIn(sofar);
-		} else {
+		if (told) {
 			tellMore(st, sofar);
+		} else {
+			told = true;
+			firstIn(sofar);
 		}
 		if (final) {
 			return;
@@ -500,9 +709,14 @@ const leadsIn = (st: Staging, tl: Staged, from: number): boolean =>
 	st.leadFrom !== undefined &&
 	snapForCursor(tl, from) < st.leadFrom + CLIP_LEAD_IN;
 
-// The stagings under way (each till it is all in, or given up).
-// (And whether each is a clip's: see stageLines.)
-const running = new Map<Promise<unknown>, boolean>();
+// The stagings under way (each till it is all in, or given up) - whether
+// each is a clip's (see stageLines), and when it is done or waits for its
+// next part to be wanted (see PACED): no longer in the way of a clip staged
+// ahead.
+const running = new Map<
+	Promise<unknown>,
+	{ clip: boolean; quiet: Promise<unknown> }
+>();
 
 // (`after`: not begun till then.)
 const begin = (
@@ -525,6 +739,7 @@ const begin = (
 		key,
 		gid: full.gid,
 		sofar: undefined,
+		from: 0,
 		first,
 		watching: new Set(),
 		asked: new Set(),
@@ -551,7 +766,13 @@ const begin = (
 					clipFrom,
 				);
 	const going = after ? after.then(go) : go();
-	running.set(going, !!only);
+	const quiet = new Promise<void>((resolve) => {
+		st.quiet = resolve;
+	});
+	running.set(going, {
+		clip: !!only,
+		quiet: Promise.race([going.catch(() => undefined), quiet]),
+	});
 	going.then(
 		() => running.delete(going),
 		() => running.delete(going),
@@ -720,7 +941,7 @@ const stageLines = (
 		w
 			? undefined
 			: Promise.allSettled(
-					[...running].filter(([, clip]) => !clip).map(([p]) => p),
+					[...running.values()].filter((r) => !r.clip).map((r) => r.quiet),
 				),
 		lines.from,
 	);
@@ -783,7 +1004,8 @@ export const stageCourt = (
 	} catch {
 		key = undefined;
 	}
-	if (key !== undefined && kept?.key === key) {
+	// (A clip: not of one staged from part way - it may be before that.)
+	if (key !== undefined && kept?.key === key && !(lines && kept.from > 0)) {
 		logLine(
 			`staging game ${full.gid ?? "?"}: ${kept.sofar ? `kept, staged to line ${kept.sofar.upTo ?? "end"}` : "already under way"}`,
 		);

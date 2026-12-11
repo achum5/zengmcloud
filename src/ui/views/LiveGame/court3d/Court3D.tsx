@@ -258,7 +258,13 @@ import {
 	useKitArts,
 	useViewSize,
 } from "./broadcast.ts";
-import { spawnCourtWorker, stageCourt } from "./stageCourt.ts";
+import {
+	pacedHere,
+	spawnCourtWorker,
+	stageCourt,
+	stagingWantsMore,
+	type Wants,
+} from "./stageCourt.ts";
 import { goesOn, partsOf, type Staged } from "./parts.ts";
 import { planPicks, type RecapPick } from "./recapPlays.ts";
 import {
@@ -444,6 +450,11 @@ const START_HOLD_MOST_MS = 45_000;
 // this: see framesBegun.)
 const START_SAY_MS = 2000;
 const START_SAY_MOST_MS = 60_000;
+// (A phone's game staged no further than the part on the screen till its
+// start is over - the game itself on the screen this long, ms, or the first
+// part in this long with no game on the screen: see stagingWants.)
+const START_SETTLE_MS = 8000;
+const START_PARTS_MOST_MS = 60_000;
 // A court up, with no frame drawn on it this long (ms): told the log, with
 // what holds it back - each time it has been this long again.
 const NO_FRAME_SAY_MS = 5000;
@@ -1038,6 +1049,11 @@ const Court3D = ({
 	// are in staged. (Where it was when it opened: the cursor moves on as it
 	// plays.)
 	const clipFrom = useRef(cursor);
+	// WHAT OF THE GAME TO STAGE NOW (see stageCourt.ts PACED): worked out
+	// below, once the game's parts are known. Its start over (`startOver`):
+	// the game itself on the screen START_SETTLE_MS.
+	const stagingWants = useRef<() => Wants | undefined>(undefined);
+	const startOver = useRef(false);
 	const { timeline: latestTl } = useStaged<Staged>(
 		events,
 		roster,
@@ -1077,6 +1093,7 @@ const Court3D = ({
 			onStagedRef.current?.(gid);
 		},
 		shotsOf,
+		() => stagingWants.current?.(),
 	);
 	// A clip to a line: not started till the game is staged through it. (Key
 	// plays start on the first part, each part's planned as it comes in - see
@@ -1344,9 +1361,28 @@ const Court3D = ({
 		() => (events && events.length > 0 ? partsOf(events) : []),
 		[events],
 	);
+	// The part the game on the screen is in - staged first, the parts the
+	// page jumped past left out (not playing along with another court, which
+	// staged them: see follow.ts) - and the parts after it: on a phone, not
+	// till its start is over (see stageCourt.ts PACED).
+	const partAt = gameParts.findIndex((part) => cursor <= part.to);
+	const partOn = partAt < 0 ? Math.max(0, gameParts.length - 1) : partAt;
+	const playsAlong = follower || !!along;
+	stagingWants.current = () => ({
+		at: partOn,
+		jump: !playsAlong,
+		ahead: startOver.current || !pacedHere(),
+	});
+	useEffect(() => {
+		stagingWantsMore();
+	}, [partOn]);
+	// (Not one staged from a part the page jumped to - see stagingWants - with
+	// nothing before it: another court's opening is not there to check.)
 	const fp = useMemo(
 		() =>
-			timeline ? stagedFully(timeline, gameParts, buildHere()) : undefined,
+			timeline && timeline.from === undefined && timeline.fresh === undefined
+				? stagedFully(timeline, gameParts, buildHere())
+				: undefined,
 		[timeline, gameParts],
 	);
 	// Whole possessions, or on to the action (see pacing.ts): as this device
@@ -2519,6 +2555,39 @@ const Court3D = ({
 	// went (see runLog.ts QUICK_MS).
 	const framesBegun = useRef(0);
 	const gameOnScreen = useRef(false);
+	// (Its start over - see stagingWants: told the staging, which may stage
+	// the parts after it from now.)
+	const startOverSoon = useRef<ReturnType<typeof setTimeout>>(undefined);
+	const endStart = useRef((why: string) => {
+		clearTimeout(startOverSoon.current);
+		if (!startOver.current) {
+			startOver.current = true;
+			logLine(`start over (${why}): the rest of the game staged from now`);
+			stagingWantsMore();
+		}
+	});
+	const firstIn = !!stagedTl;
+	useEffect(() => {
+		if (!firstIn || authoredProp) {
+			return;
+		}
+		const most = setTimeout(() => {
+			endStart.current("no game on the screen yet");
+		}, START_PARTS_MOST_MS);
+		return () => {
+			clearTimeout(most);
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [firstIn]);
+	// (Another game, another start.)
+	useEffect(
+		() => () => {
+			clearTimeout(startOverSoon.current);
+			startOverSoon.current = undefined;
+			startOver.current = false;
+		},
+		[gid],
+	);
 	useEffect(() => {
 		if (authoredProp) {
 			return;
@@ -2786,6 +2855,10 @@ const Court3D = ({
 		if (timeline) {
 			if (!snappedTo.current || !goesOn(snappedTo.current, timeline)) {
 				play.current.snapCam = true;
+				// (Another picture of the game - one staged from a part the page
+				// jumped to, see stagingWants: straight to where the page is on
+				// it, as onto the game from the warm-ups.)
+				play.current.prevCursor = -1;
 			}
 			snappedTo.current = timeline;
 		}
@@ -3384,6 +3457,15 @@ const Court3D = ({
 						`on screen: ${staging ? (p.authored ? "the pregame show" : "warm-ups") : "the game"}`,
 					);
 					gameOnScreen.current ||= !staging;
+					if (
+						!staging &&
+						!startOver.current &&
+						startOverSoon.current === undefined
+					) {
+						startOverSoon.current = setTimeout(() => {
+							endStart.current("the game on the screen");
+						}, START_SETTLE_MS);
+					}
 				}
 			}
 			// A scene of its own (see authored.ts): from the top each run of
