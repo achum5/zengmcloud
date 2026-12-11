@@ -80,6 +80,7 @@ const staged = makeStagerPool<StageInput, Staged>(
 				"staging: a worker put down before its next part, memory short - a fresh one for it",
 			);
 		},
+		nowAlone: () => stagersHere() <= 2,
 		held: (n) => {
 			logLine(`staging: ${n} staged for later held, memory short`);
 		},

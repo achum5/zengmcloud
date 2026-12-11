@@ -182,7 +182,12 @@ import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { inGym, practiceGymOf, useGymVenue } from "./teamDay/gymGame.ts";
 import { glCounted } from "./gpu/glCount.ts";
 import { stillMaking } from "./gpu/gl.ts";
-import { menAhead, menAheadFailed, menMadeAhead } from "./gpu/men.ts";
+import {
+	menAhead,
+	menAheadFailed,
+	menAheadLast,
+	menMadeAhead,
+} from "./gpu/men.ts";
 import { onBetweenFailed } from "./betweenFrames.ts";
 import { betweenFrames, timeLeft } from "./betweenFrames.ts";
 import { possessionSimHere } from "./possession/setting.ts";
@@ -421,10 +426,14 @@ const OPEN_STILL = OPEN_HOLD - 100;
 // nothing to see but black.
 const MEN_SLICE_OPEN_MS = 7;
 const MEN_SLICE_MS = 40;
-// (Waited on no longer than this, ms, from when nothing else holds the
-// picture back: past it, the first frame makes what is left of them, as
-// it would have with no time ahead - a freeze, never a picture left black
-// for good while the game goes on under it.)
+// (Waited on while they are still being made - no longer than this, ms,
+// with nothing else holding the picture back and no step of them taken:
+// past it, the first frame makes what is left of them, as it would have
+// with no time ahead - a freeze, never a picture left black for good while
+// the game goes on under it. Not from when the wait began: on a slow phone
+// they took longer than that, and the first frame made all of them at once
+// on top of everything else it sends the card - Alex's friend's iPhone 15,
+// 2026-12-10, the page closed by the phone there, short of memory.)
 const MEN_WAIT_MOST_MS = 6000;
 // A court up, with no frame drawn on it this long (ms): told the log, with
 // what holds it back - each time it has been this long again.
@@ -1201,6 +1210,13 @@ const Court3D = ({
 	const showOn = showWanted && !showOver;
 	const showOnRef = useRef(showOn);
 	showOnRef.current = showOn;
+	// (The men the show's lead-in cuts in close on: their heads' close-up
+	// parts kept on the card while it is on - see gpu/heads3d.ts hold.)
+	const closeOnRef = useRef<readonly number[]>([]);
+	closeOnRef.current =
+		showOn && showPlan?.leadIn
+			? showPlan.leadIn.closeOn.filter((pid) => pid !== undefined)
+			: [];
 	// The game, once the show is over: till then, as if still staging.
 	const timeline = showOn ? undefined : onTl;
 	const readyRef = useRef(false);
@@ -3381,10 +3397,10 @@ const Court3D = ({
 					!moving && !menWaited && !menMadeAhead() && !menAheadFailed();
 				if (menDue) {
 					menWaitFrom ??= now;
-					if (now - menWaitFrom >= MEN_WAIT_MOST_MS) {
+					if (now - Math.max(menWaitFrom, menAheadLast()) >= MEN_WAIT_MOST_MS) {
 						menWaited = true;
 						logLine(
-							`men made ahead: not waited on past ${MEN_WAIT_MOST_MS / 1000} s - made in the first frame`,
+							`men made ahead: no step of them in ${MEN_WAIT_MOST_MS / 1000} s - made in the first frame`,
 						);
 					}
 				}
@@ -3866,7 +3882,9 @@ const Court3D = ({
 			// on the card, everything but him drawn small and made soft
 			// first, him sharp over it (see gpu/focus.ts).
 			if (card) {
-				card.holdClose = showOnRef.current;
+				card.holdClose = closeOnRef.current.flatMap(
+					(pid) => heads.current.get(pid)?.sprite?.deep ?? [],
+				);
 			}
 			const focusOn = (view as { focus?: number | number[] } | undefined)
 				?.focus;

@@ -852,6 +852,28 @@ describe("3D: stagings side by side", () => {
 		assert.strictEqual(await b, 20);
 	});
 
+	test("what is wanted now staged alone: one for later begun once it is in", async () => {
+		const { made, spawn } = fakeWorkers();
+		const stage = makeStagerPool<number, number>(
+			{ compile: (n) => n * 10, later: (tl) => tl + 1, spawn, what: "test" },
+			() => 2,
+			undefined,
+			{ short: () => false, eased: () => {}, nowAlone: () => true },
+		);
+		const now = stage(2, undefined, () => 0);
+		const later = stage(1, undefined, () => 1);
+		await tick();
+		// (No second worker beside the one wanted now.)
+		assert.strictEqual(made.length, 1);
+		assert.strictEqual(made[0]!.sent.length, 1);
+		made[0]!.answer();
+		assert.strictEqual(await now, 20);
+		await tick();
+		assert.strictEqual(made.flatMap((w) => w.sent).length, 2);
+		made.at(-1)!.answer();
+		assert.strictEqual(await later, 10);
+	});
+
 	test("one still waiting for a worker, let go: never sent", async () => {
 		const { made, stage } = poolOf(1);
 		const told: unknown[] = [];

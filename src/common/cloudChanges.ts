@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1351,
+		date: "2026-12-11",
+		text: "More for 3D games crashing to the final score on iPhones: the game now takes about a third less of the phone's graphics memory. Pictures for the arena, crowd and floor are sent at the size a phone screen can actually show, only the players the opening shows up close get close-up heads, the game being watched is prepared on its own before any other, and the first picture no longer builds every player at once.",
+	},
+	{
 		n: 1350,
 		date: "2026-12-10",
 		text: "3D games crashing to the final score on iPhones: the phone was running out of memory as the game started, and iOS closed the page. The 3D game now notices when the phone is running short and waits on what can wait (players' 3D heads, games staged for later) until it has room again, and it frees its staging helper between quarters while memory is short. Heads also let go of their drawings as soon as they're used.",

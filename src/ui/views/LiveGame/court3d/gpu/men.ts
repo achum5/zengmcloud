@@ -1482,6 +1482,7 @@ export const menAhead = (
 						return;
 					}
 					const r = steps.next();
+					aheadStep = performance.now();
 					if (r.done) {
 						bases.set(m, r.value);
 						resolve(true);
@@ -1500,6 +1501,11 @@ export const menAhead = (
 	return going;
 };
 const aheads = new WeakMap<Mesh, Promise<boolean>>();
+// (When a step of it was last taken: see menAheadLast.)
+let aheadStep = -Infinity;
+// When the men made ahead last came a step nearer (performance.now(); none
+// yet: -Infinity) - waited on while they still do (see Court3D's warming).
+export const menAheadLast = () => aheadStep;
 // (Not to be made ahead: the first frame on the card makes him - see menOnto
 // - as it would have with no time ahead to do it in.)
 const unmade = new WeakSet<Mesh>();

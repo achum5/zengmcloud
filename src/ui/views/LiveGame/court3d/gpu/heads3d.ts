@@ -706,11 +706,16 @@ export type HeadsGl = {
 	noise?: WebGLTexture;
 	// Their hair in cards (see hairCards.ts).
 	cards: CardsGl;
-	// Every head's close-up parts on the card, as soon as it is drawn at
-	// all, and kept there (see Tier) - the lead-in's, its close-ups and
-	// headshots cut to from anywhere.
-	hold?: boolean;
+	// The heads whose close-up parts are on the card as soon as each is
+	// drawn at all, and kept there (see Tier): the lead-in's men it cuts in
+	// close on, from anywhere - not every head in the building. (Alex's
+	// friend's iPhone 15, 2026-12-10: forty-odd heads' close-up parts held
+	// on the card all through the pregame show, 54 MB, the phone's browser
+	// closing the page there game after game. The starters' headshots ask
+	// for their own: see headsCloseReady.)
+	hold?: readonly HeadDeep[];
 };
+const held = (h: HeadsGl, deep: HeadDeep) => !!h.hold?.includes(deep);
 // (A head not drawn for so many frames is let go - unless its page copy
 // already is: see onCardIn.)
 const KEPT = 600;
@@ -812,8 +817,8 @@ const letGoOfPage = (h: HeadsGl, deep: HeadDeep) => {
 // bench's out of the picture - had his page copy kept as long as he was
 // never drawn, some 2 MB a man, 30 MB of a game's on a phone. Made as for
 // a head drawn small (his close-up parts parked, as they are for any head
-// not close: see Tier) - not while the lead-in holds every head's close-up
-// parts on the card (see HeadsGl hold) - and his page copy let go of.
+// not close: see Tier; on, for a man the lead-in holds them for: see
+// HeadsGl hold) - and his page copy let go of.
 // (How many.)
 export const headsAhead = (
 	gl: WebGL2RenderingContext,
@@ -821,7 +826,7 @@ export const headsAhead = (
 	deeps: Iterable<HeadDeep>,
 	most: number,
 ): number => {
-	if (h.hold || HAIR3D.on) {
+	if (HAIR3D.on) {
 		return 0;
 	}
 	let n = 0;
@@ -1471,7 +1476,7 @@ const make = (
 		if (r >= t.ask) {
 			t.near = h.frame;
 		}
-		const on = h.hold || r >= t.ask;
+		const on = held(h, deep) || r >= t.ask;
 		if (on) {
 			t.state = "on";
 		}
@@ -1632,7 +1637,7 @@ export const headsDeepDraw = (
 			if (head.r >= t.ask) {
 				t.near = h.frame;
 			}
-			if (h.hold || head.r >= t.ask) {
+			if (held(h, head.deep) || head.r >= t.ask) {
 				askFor(m, t);
 			}
 		}
@@ -1841,9 +1846,10 @@ export const headsDeepDraw = (
 			}
 		}
 		// (Close-up parts let go of once he has not been close a while.)
-		for (const m of h.made.values()) {
+		for (const [deep, m] of h.made) {
+			const kept = held(h, deep);
 			for (const t of m.tiers) {
-				if (t.state !== "off" && !h.hold && h.frame - t.near > CLOSE_KEPT) {
+				if (t.state !== "off" && !kept && h.frame - t.near > CLOSE_KEPT) {
 					letGo(gl, m, t);
 				}
 			}

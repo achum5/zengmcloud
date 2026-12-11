@@ -517,10 +517,14 @@ export const cardTop = (
 	touch: boolean,
 	ceil = Infinity,
 ): number => {
-	const budget = touch ? CARD_BUDGET_TOUCH : CARD_BUDGET;
+	const budget = cardPixelsMost(touch);
 	const at = CARD_SCALES.findIndex((s) => px * s * s <= budget);
 	return Math.max(at < 0 ? CARD_SCALES.length - 1 : at, topFor(px, ceil));
 };
+// The most pixels a frame on the card is ever drawn with here (see
+// cardTop: begun no finer, never made finer than it began).
+export const cardPixelsMost = (touch: boolean) =>
+	touch ? CARD_BUDGET_TOUCH : CARD_BUDGET;
 // The picture's pixels at a size.
 const pxAt = (res: CardRes, level: number) =>
 	res.px * CARD_SCALES[level]! * CARD_SCALES[level]!;

@@ -90,6 +90,7 @@ import {
 } from "./headAtlas.ts";
 import { benchStep, benchTick, BUSY_MS, busyFor } from "./bench.ts";
 import { cardSpeed } from "./cardSpeed.ts";
+import { sendSized } from "./cardSize.ts";
 import { countOf, heldIn } from "./glCount.ts";
 import {
 	Pen,
@@ -384,10 +385,11 @@ type Scene = {
 	head: Prog;
 	headVao: WebGLVertexArrayObject;
 	// The heads with depth (see heads3d.ts) - undefined until wanted, null
-	// if the card can't; and whether every one's close-up parts are kept
-	// on the card (see heads3d.ts HeadsGl hold) - while the lead-in is on.
+	// if the card can't; and those whose close-up parts are kept on the
+	// card (see heads3d.ts HeadsGl hold) - the lead-in's men it cuts in
+	// close on, while it is on.
 	deep?: HeadsGl | null;
-	holdClose?: boolean;
+	holdClose?: readonly HeadDeep[];
 	// Their hair over them (see hair3d.ts), once wanted.
 	hair?: HairGl;
 	// What the page draws for the picture each frame (see floor.ts
@@ -807,7 +809,10 @@ const courtPic = (sc: Scene, pic: HTMLCanvasElement) => {
 		return;
 	}
 	sc.courtOf = pic;
-	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic);
+	// (No finer than a frame here: see cardSize.ts.)
+	sendSized(pic, (sent) => {
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sent);
+	});
 	gl.texParameteri(
 		gl.TEXTURE_2D,
 		gl.TEXTURE_MIN_FILTER,
@@ -1890,7 +1895,7 @@ export const prepGpu = (
 						sc.deep = headsOnto(gl) ?? null;
 					}
 					if (sc.deep) {
-						sc.deep.hold = sc.holdClose === true;
+						sc.deep.hold = sc.holdClose;
 						headsDeepDraw(
 							gl,
 							sc.deep,

@@ -474,6 +474,9 @@ export type StagingMemory = {
 	// (Told each time a worker is put down for it.)
 	down?: () => void;
 	held?: (n: number) => void;
+	// Whether what is wanted now is staged alone - nothing for later begun
+	// on another worker while it is (see makeStagerPool's pump).
+	nowAlone?: () => boolean;
 };
 export type PoolStager<I, T> = Stager<I, T> & {
 	(
@@ -529,7 +532,17 @@ export const makeStagerPool = <I, T>(
 	let heldFor = false;
 	const pump = () => {
 		const short = memory?.short() ?? false;
+		// WHAT IS WANTED NOW, STAGED BY ITSELF where asked (a phone's: see
+		// stageCourt.ts): nothing for later begun beside it - a second worker
+		// is a second page's worth of memory (its own copy of the engine,
+		// what it holds, what it throws away), and a phone's browser counts
+		// it all against the page, as the game comes on. (Alex's friend's
+		// iPhone 15, 2026-12-10: the page closed by the phone in the game's
+		// first half minute, game after game.)
+		const alone = memory?.nowAlone?.() ?? false;
 		while (queue.length > 0) {
+			const nowOn =
+				alone && busy.some((b) => b !== undefined && (b.rank?.() ?? 0) <= 0);
 			// (The first worker free, and the one wanted soonest of those it
 			// can have - one `alone`, only the first. Short of memory, only
 			// one wanted now.)
@@ -547,6 +560,8 @@ export const makeStagerPool = <I, T>(
 					const rank = queue[q]!.rank?.() ?? 0;
 					if (short && rank > 0) {
 						held = true;
+					} else if (nowOn && rank > 0) {
+						// (Begun once it is staged: see free.)
 					} else if (at < 0 || rank < (queue[at]!.rank?.() ?? 0)) {
 						at = q;
 					}
