@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1375,
+		date: "2026-12-12",
+		text: "In 3D games, passes no longer fly straight through a defender standing in the way. With a man in the passing lane the ball now goes up over him or bounces past his feet, the way NBA passes do; bounce passes show up about as often as in the NBA (they almost never did before), long skip passes go over the top, and a defender standing right where a pass goes by takes a step off its line. Passes through a defender are down by about two thirds.",
+	},
+	{
 		n: 1374,
 		date: "2026-12-12",
 		text: "In 3D games, players no longer whip around and sprint straight back the other way in an instant. They now slow down and turn the way a real player's body can, so sudden reversals are down by about half and turning back at full speed happens about a quarter less often.",

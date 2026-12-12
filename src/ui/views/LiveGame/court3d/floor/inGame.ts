@@ -95,7 +95,13 @@ import {
 	lobbed,
 	lobCatchOf,
 } from "../learned/lobs.ts";
-import { OVER_ENDS, OVER_LEAST, overOdds } from "../learned/overTop.ts";
+import {
+	BOUNCE_AT,
+	BOUNCE_TIME,
+	BOUNCE_TOP,
+	OVER_ENDS,
+	passWay,
+} from "../learned/overTop.ts";
 import type { Start, TapeFrame } from "./floor.ts";
 import type { Kind, Result } from "./world.ts";
 
@@ -2137,14 +2143,21 @@ export const spliceFloor = (
 		}
 		return need;
 	};
-	// OVER THE TOP (see learned/overTop.ts): each pass let go (by when the
-	// ball leaves his hands, as the frames have it) up over his head - a man
-	// near its way, as often as NBA passes that near one were.
+	// THE WAY EACH PASS GOES (see learned/overTop.ts), by when the ball
+	// leaves his hands as the frames have it: up over his head (overAt) or
+	// off the floor (bounceAt) - a man near its way, as often as NBA passes
+	// that near one went each way - or straight to him. Never into a man:
+	// one in its way, it goes up over him.
 	const overAt = new Set<number>();
+	const bounceAt = new Set<number>();
 	{
+		const body = bodyOf();
+		const wide = body.shoulderW + body.upperR + BALL_R;
 		let prev = -1;
 		let thrower = -1;
 		let out = 0;
+		let since = -Infinity;
+		let had = -Infinity;
 		for (const f of inWin) {
 			const t = at(f);
 			const h = f.b[3];
@@ -2152,9 +2165,13 @@ export const spliceFloor = (
 				if (prev >= 0) {
 					thrower = prev;
 					out = t;
+					had = since;
 				}
 				prev = h;
 				continue;
+			}
+			if (h !== prev) {
+				since = t;
 			}
 			prev = h;
 			const kf = pids.indexOf(thrower);
@@ -2172,11 +2189,18 @@ export const spliceFloor = (
 				continue;
 			}
 			const way = wayNear(kf, kc, team, out, t);
-			if (
-				way.len >= OVER_LEAST &&
-				hash01(pids[kf]! * 89 + h, Math.round(out)) < overOdds(way.near)
-			) {
+			const goes = passWay(
+				hash01(pids[kf]! * 89 + h, Math.round(out)),
+				way.len,
+				way.near,
+				wide,
+				t - Math.max(AIR_LEAST, (way.len / BOUNCE_TOP) * 1000) >=
+					had + AIR_AFTER,
+			);
+			if (goes === "over") {
 				overAt.add(out);
+			} else if (goes === "bounce") {
+				bounceAt.add(out);
 			}
 		}
 	}
@@ -3410,9 +3434,16 @@ export const spliceFloor = (
 	}
 	// The ball: as the floor has it from the window's start till the shot.
 	const segs: BallSeg[] = [];
-	// (The last pass, caught on his way up into his finish - and the throw.)
+	// (The last pass, caught on his way up into his finish - and the throw;
+	// `fly` its first leg, of `legs` - two off the floor.)
 	let fin:
-		| { fly: number; act: Act; passer: Track | undefined; thrown: Act }
+		| {
+				fly: number;
+				legs: number;
+				act: Act;
+				passer: Track | undefined;
+				thrown: Act;
+		  }
 		| undefined;
 	let holder = inWin[0]!.b[3];
 	let style: "hold" | "dribble" | undefined;
@@ -3489,6 +3520,13 @@ export const spliceFloor = (
 				// as long as that takes it, where it can be. Looked at again
 				// from there: the men have moved.)
 				const team = tl.tracks.get(flyFrom.pid)?.team;
+				// (Off the floor: as long as an NBA bounce pass that far.)
+				if (bounceAt.has(flyFrom.t)) {
+					need = Math.max(
+						need,
+						(Math.hypot(Q.x - P.x, Q.y - P.y) / BOUNCE_TOP) * 1000,
+					);
+				}
 				if (overAt.has(flyFrom.t) && team !== undefined) {
 					let from = t0;
 					for (let k = 0; k < 2; k++) {
@@ -3506,13 +3544,41 @@ export const spliceFloor = (
 				inHands.style === "hold"
 					? inHands.t0
 					: t0;
-			segs.push({
-				kind: "fly",
-				t0,
-				t1,
-				from: { pid: flyFrom.pid },
-				to: { pid: h },
-			});
+			// OFF THE FLOOR (bounceAt): down to it BOUNCE_AT of the way
+			// across, and up off it into his hands.
+			const bounced =
+				bounceAt.has(flyFrom.t) && kf >= 0 && kc >= 0
+					? (() => {
+							const P = floorOf(kf, t0);
+							const Q = floorOf(kc, t1);
+							return {
+								x: P.x + (Q.x - P.x) * BOUNCE_AT,
+								y: P.y + (Q.y - P.y) * BOUNCE_AT,
+								z: BALL_R,
+							};
+						})()
+					: undefined;
+			if (bounced) {
+				const tHit = t0 + (t1 - t0) * BOUNCE_TIME;
+				segs.push(
+					{
+						kind: "fly",
+						t0,
+						t1: tHit,
+						from: { pid: flyFrom.pid },
+						to: bounced,
+					},
+					{ kind: "fly", t0: tHit, t1, from: bounced, to: { pid: h } },
+				);
+			} else {
+				segs.push({
+					kind: "fly",
+					t0,
+					t1,
+					from: { pid: flyFrom.pid },
+					to: { pid: h },
+				});
+			}
 			// (Jumped by the thief: the passer's throw, the director's catch;
 			// poked off him: the director's poke alone.)
 			const stolen = win.lose !== undefined && h === win.lose.thief;
@@ -3544,6 +3610,8 @@ export const spliceFloor = (
 				thrown.anim = "passOverhead";
 				thrown.t0 = t0 - up;
 				thrown.t1 = t0 + (up * (1 - OVERHEAD_LET)) / OVERHEAD_LET;
+			} else if (bounced) {
+				thrown.anim = "passBounce";
 			}
 			// (Caught on his last strides into his finish - the cut, the
 			// dump-off: his hands out for it in the finish, not a catch
@@ -3560,14 +3628,19 @@ export const spliceFloor = (
 					: undefined;
 			if (into) {
 				into.caught = t1;
-				fin = { fly: segs.length - 1, act: into, passer, thrown };
+				const legs = bounced ? 2 : 1;
+				fin = { fly: segs.length - legs, legs, act: into, passer, thrown };
 			} else {
 				catcher?.acts.push({
 					t0: t1 - CATCH[0],
 					t1: t1 + CATCH[1],
 					anim: "catch",
 					...(pf ? { look: { x: pf[1], y: pf[2] } } : {}),
-					...(over ? { catchAt: "high" as const } : {}),
+					...(over
+						? { catchAt: "high" as const }
+						: bounced
+							? { catchAt: "low" as const }
+							: {}),
 				});
 			}
 			holder = h;
@@ -3632,7 +3705,7 @@ export const spliceFloor = (
 					});
 				}
 				// Caught up there: his from then on, nothing of his before.
-				let k = fin.fly + 1;
+				let k = fin.fly + fin.legs;
 				while (
 					k < segs.length &&
 					segs[k]!.kind === "hold" &&
@@ -3647,6 +3720,7 @@ export const spliceFloor = (
 				}
 				fly.t0 = T0;
 				fly.t1 = Tc;
+				fly.to = { pid: win.shooter };
 				segs.splice(j, k - j, ...his, fly);
 				thrown.anim = "passOverhead";
 				thrown.t0 = T0 - LOB_WIND;

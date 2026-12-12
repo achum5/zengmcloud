@@ -128,7 +128,18 @@ describe("3D director", () => {
 				}
 				return best;
 			};
-			tl.ball.forEach((pass, i) => {
+			tl.ball.forEach((first, i) => {
+				// (A bounce pass is two flights: to the floor, and up off it
+				// to him.)
+				const up = tl.ball[i + 1];
+				const pass =
+					first.kind === "fly" &&
+					!("pid" in first.to) &&
+					up?.kind === "fly" &&
+					up.t0 === first.t1 &&
+					!("pid" in up.from)
+						? { ...first, t1: up.t1, to: up.to }
+						: first;
 				if (
 					pass.kind !== "fly" ||
 					!("pid" in pass.from) ||
@@ -139,7 +150,9 @@ describe("3D director", () => {
 				const passer = pass.from.pid;
 				const shooter = pass.to.pid;
 				const team = teamOf(shooter);
-				const shot = tl.ball.slice(i + 1).find((s) => s.kind !== "hold");
+				const shot = tl.ball
+					.slice(i + (pass === first ? 1 : 2))
+					.find((s) => s.kind !== "hold");
 				if (
 					teamOf(passer) !== team ||
 					shot?.kind !== "fly" ||
