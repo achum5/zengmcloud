@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1370,
+		date: "2026-12-12",
+		text: "In 3D games, players' knees no longer pass through each other when they turn sharply while walking. The foot on the side they turn to now steps around first and the other follows, so their legs stay apart instead of crossing.",
+	},
+	{
 		n: 1369,
 		date: "2026-12-11",
 		text: "In 3D games, players boxing out now hold their arms like NBA players do on film: upper arms low by their sides, elbows bent, hands up at the chest, sometimes one arm out wide to feel for the man behind. Before, they held both arms up and out at the shoulders.",

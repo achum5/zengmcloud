@@ -250,6 +250,14 @@ const TOE_OUT_STANCE = (14 * Math.PI) / 180;
 // ball as he comes round over it.
 const LAND_OUT_MOST = (80 * Math.PI) / 180;
 const LAND_IN_MOST = (60 * Math.PI) / 180;
+// And turned in toward the other foot down - its toes round in front of
+// the other's - no further than the two of them drawn turned in under his
+// hips as far as feet go (FOOT_IN_MOST in poses.ts, each): round further,
+// both are drawn turned back out on their balls, their heels swung in under
+// him, the one leg into the other. (Coming round walking, as people do, the
+// foot on the side he turns to steps out round first, and the other closes
+// after it - not swung round in across in front of it.)
+const PAIR_IN_MOST = (20 * Math.PI) / 180;
 
 const wrap = (a: number) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -451,6 +459,13 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		const kept = Math.max(-LAND_IN_MOST, Math.min(LAND_OUT_MOST, off));
 		return kept === off ? yaw : wrap(face + kept * side);
 	};
+	// (Turned in toward the other no further than PAIR_IN_MOST.)
+	const pairYaw = (foot: 0 | 1, yaw: number, other: FootStep) => {
+		const side = foot === 0 ? -1 : 1;
+		return wrap(yaw - other.yaw) * side > PAIR_IN_MOST
+			? wrap(other.yaw + PAIR_IN_MOST * side)
+			: yaw;
+	};
 	// Where a foot comes down for a time down over [t0, t1]: under him
 	// halfway through it, out to its side, and leaned off how hard his going
 	// changes over it.
@@ -608,6 +623,22 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		}
 		const k = foot === 0 ? by : -by;
 		return { x: at.x + r.x * k, y: at.y + r.y * k };
+	};
+	// His right as his hips will be over two feet down pointing so - halfway
+	// between the ways the two go, each less its toes' turn out (as hipsOver
+	// in evaluate.ts turns them). (A foot kept to its own side of the other
+	// only along the way he goes can be across it under hips turned between
+	// two feet pointing ways apart - the one down still pointing the old way
+	// as he comes round, the other coming down pointing the new: his legs
+	// crossed, his knees through each other.)
+	const legsRight = (foot: 0 | 1, yaw: number, other: FootStep): Pt => {
+		const a = yaw - (foot === 0 ? TOE_OUT : -TOE_OUT);
+		const b = other.yaw - (other.foot === 0 ? TOE_OUT : -TOE_OUT);
+		const mid = Math.atan2(
+			Math.sin(a) + Math.sin(b),
+			Math.cos(a) + Math.cos(b),
+		);
+		return { x: -Math.sin(mid), y: Math.cos(mid) };
 	};
 	// When he is stood from, between t and u (if he is).
 	const restBy = (t: number, u: number): number | undefined => {
@@ -1033,18 +1064,22 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			// (However it came to be put there, no further out from under him
 			// than he reaches - only then kept to its own side of the other.)
 			at = within(at, land);
+			const o = steps[last[foot === 0 ? 1 : 0]]!;
+			const yaw = landYaw(
+				pairYaw(foot, toeAt(land + down / 2, mode, foot), o),
+				land,
+				foot,
+			);
 			if (mode !== "run") {
 				// Never across the other foot, stepping any way but running: kept
-				// to its own side of it. (Not the other stepping instead, out
-				// first for this one to close: the one just down straight back
-				// up, and the one it stepped round left down behind him.)
-				at = keepSide(
-					foot,
-					at,
-					steps[last[foot === 0 ? 1 : 0]]!,
-					rightAt(land, mode),
-					(mode === "slide" ? SLIDE_LEAST : SIDE_LEAST) * scale,
-				);
+				// to its own side of it - along the way he goes, and under his
+				// hips as they will be over the two of them. (Not the other
+				// stepping instead, out first for this one to close: the one
+				// just down straight back up, and the one it stepped round left
+				// down behind him.)
+				const least = (mode === "slide" ? SLIDE_LEAST : SIDE_LEAST) * scale;
+				at = keepSide(foot, at, o, rightAt(land, mode), least);
+				at = keepSide(foot, at, o, legsRight(foot, yaw, o), least);
 			}
 			const prev = steps[last[foot]]!;
 			// (Up a swing's worth before it comes down again.)
@@ -1068,7 +1103,6 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					Math.min(lift, set - swingLeast),
 				);
 				if (x.up && quick + swingLeast <= set) {
-					const o = steps[last[foot === 0 ? 1 : 0]]!;
 					const spot = keepSide(
 						foot,
 						within(
@@ -1091,7 +1125,6 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					});
 					landed = set;
 				} else {
-					const o = foot === 0 ? 1 : 0;
 					const at0 = beyond(
 						foot,
 						prev,
@@ -1100,8 +1133,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						mode,
 						down,
 					);
-					const other = steps[last[o]]!;
-					beyond(o, other, other.t1, at0 + beat, mode, down);
+					beyond(o.foot, o, o.t1, at0 + beat, mode, down);
 				}
 				t = to;
 				break;
@@ -1113,7 +1145,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				t1: Math.min(land + down, outrun(at, land, trailOf(mode) * scale)),
 				x: at.x,
 				y: at.y,
-				yaw: landYaw(toeAt(land + down / 2, mode, foot), land, foot),
+				yaw,
 			});
 			landed = land;
 			next = foot === 0 ? 1 : 0;

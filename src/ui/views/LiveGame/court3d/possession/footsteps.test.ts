@@ -371,4 +371,60 @@ describe("3D possession sim: where his feet come down", () => {
 			}
 		}
 	});
+
+	test("walking round a sharp turn: no foot comes down turned in across the other, nor across it under his hips", () => {
+		// Walking 4.5 ft/s, his going swung from one side of the way he faces
+		// to the other (or he facing round with it, half as far) over a
+		// moment - either way round, at the start of a stride or partway in.
+		const toeOut = (8 * Math.PI) / 180;
+		for (const sign of [1, -1]) {
+			for (const over of [400, 600, 900]) {
+				for (const turnsToo of [false, true]) {
+					for (const start of [1000, 1130, 1260]) {
+						const way = (t: number) =>
+							sign *
+							(-0.95 + 1.85 * Math.min(1, Math.max(0, (t - start) / over)));
+						const face = (t: number) => (turnsToo ? way(t) / 2 : 0);
+						const at = pathOf({ x: 40, y: 25 }, 3000, (t) => [
+							4.5 * Math.cos(way(t)),
+							4.5 * Math.sin(way(t)),
+						]);
+						const steps = run(at, 3000, face);
+						const what = `sign ${sign} over ${over} turns ${turnsToo} start ${start}`;
+						for (const s of steps) {
+							if (s.t0 < 300 || s.t0 > 2800) {
+								continue;
+							}
+							const o = steps.findLast(
+								(x) => x.foot !== s.foot && x.t0 < s.t0 && x.t1 >= s.t0,
+							);
+							if (!o) {
+								continue;
+							}
+							// (Its toes round toward the other's side of him: his right is
+							// a yaw turned on.)
+							const side = s.foot === 0 ? -1 : 1;
+							const d = s.yaw - o.yaw;
+							const turnedIn =
+								Math.atan2(Math.sin(d), Math.cos(d)) * side * (180 / Math.PI);
+							assert.isAtMost(turnedIn, 20.5, `${what} at ${s.t0}`);
+							// (Out to its own side of the other, under hips turned halfway
+							// between the ways the two go.)
+							const a = s.yaw - (s.foot === 0 ? toeOut : -toeOut);
+							const b = o.yaw - (o.foot === 0 ? toeOut : -toeOut);
+							const mid = Math.atan2(
+								Math.sin(a) + Math.sin(b),
+								Math.cos(a) + Math.cos(b),
+							);
+							const right = { x: -Math.sin(mid), y: Math.cos(mid) };
+							const out =
+								((s.x - o.x) * right.x + (s.y - o.y) * right.y) *
+								(s.foot === 0 ? 1 : -1);
+							assert.isAtLeast(out, 0.29, `${what} at ${s.t0}`);
+						}
+					}
+				}
+			}
+		}
+	});
 });
