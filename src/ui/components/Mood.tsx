@@ -185,8 +185,6 @@ export const Mood = ({
 
 	const showProbWilling = p.tid >= 0;
 
-	const id = `mood-popover-${p.pid}`;
-
 	let signText;
 	if (school) {
 		signText = school.signText ?? "come back";
@@ -343,7 +341,6 @@ export const Mood = ({
 
 	return (
 		<ResponsivePopover
-			id={id}
 			modalHeader={modalHeader}
 			modalBody={modalBody}
 			popoverContent={popoverContent}

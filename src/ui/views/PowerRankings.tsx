@@ -8,13 +8,12 @@ import { helpers } from "../util/helpers.ts";
 import { getCols } from "../../common/getCols.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
 import type { View } from "../../common/types.ts";
-import { POSITIONS, RATINGS } from "../../common/constants.ts";
+import { TEAM_OVR_RANK_KEYS } from "../../common/constants.ts";
 import {
 	teamMovOrDiffStat,
 	wrappedTeamMovOrDiff,
 } from "../components/MovOrDiff.tsx";
 import { wrappedTeamLogoAndName } from "../components/TeamLogoAndName.tsx";
-import { bySport } from "../../common/sportFunctions.ts";
 import { useLocal } from "../util/local.ts";
 import { gradeFromRank } from "../../common/teamRatingGrade.ts";
 import { powerRankingIsJustTeamOvr } from "../../common/teamRatings.ts";
@@ -224,23 +223,13 @@ const PowerRankings = ({
 	const [showHealthy, setShowHealthy] = useState(true);
 	const actualShowHealthy = showHealthy || currentSeason !== season;
 
-	const [allOtherKeys, otherKeysTitle, otherKeysPrefix] = bySport({
-		baseball: [
-			POSITIONS.filter((pos) => pos !== "DH"),
-			"Position Ranks",
-			"pos",
-		],
-		basketball: [RATINGS, "Rating Ranks", "rating"],
-		football: [
-			POSITIONS.filter((pos) => pos !== "KR" && pos !== "PR"),
-			"Position Ranks",
-			"pos",
-		],
-		hockey: [POSITIONS, "Position Ranks", "pos"],
-	});
+	const [otherKeysTitle, otherKeysPrefix] =
+		__SPORT === "basketball"
+			? ["Rating Ranks", "rating"]
+			: ["Position Ranks", "pos"];
 	// (The college side's efficiency ratings show before games; its rating
 	// ranks wait for them as the pros' whole page does.)
-	const otherKeys = closed ? [] : allOtherKeys;
+	const otherKeys = closed ? [] : TEAM_OVR_RANK_KEYS;
 
 	const showEfficiency = college && teams.some((t) => t.efficiency);
 	const numEfficiencyCols = showEfficiency

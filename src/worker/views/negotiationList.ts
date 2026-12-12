@@ -63,7 +63,6 @@ const collegeNegotiationList = async () => {
 		open,
 		portalOpen: portalOpen(),
 		stats,
-		userPlayers: [] as { ratings: { pos: string } }[],
 	};
 	if (!school) {
 		return {
@@ -302,14 +301,6 @@ export default defineView({
 		const payroll = await team.getPayroll(userTid);
 		const capSpace = (g.get("salaryCap") - payroll) / 1000;
 
-		const userPlayers = await player.formatAll(userPlayersAll, {
-			liveShown: await getLiveShown(),
-			attrs: [],
-			ratings: ["pos"],
-			stats: [],
-			season: g.get("season"),
-		});
-
 		return {
 			capSpace,
 			draftPickAutoContract: g.get("draftPickAutoContract"),
@@ -318,7 +309,6 @@ export default defineView({
 			players,
 			stats,
 			sumContracts,
-			userPlayers,
 		};
 	},
 });

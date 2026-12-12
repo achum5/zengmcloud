@@ -14,6 +14,7 @@ import { useSimTimes } from "../../util/simTimes.ts";
 import { useViewData } from "../../util/viewManager.tsx";
 import DropdownLinks from "../DropdownLinks.tsx";
 import LogoAndText from "../LogoAndText.tsx";
+import { NavBarRosterComposition } from "./NavBarRosterComposition.tsx";
 import PlayMenu from "../PlayMenu.tsx";
 import {
 	LevelSwitch,
@@ -360,6 +361,7 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 				<div className="flex-grow-1" />
 				{inLeague ? <LevelSwitch /> : null}
 				{inLeague ? <PhaseReadyControl /> : null}
+				{inLeague ? <NavBarRosterComposition /> : null}
 				<div className="top-menus d-none d-sm-flex">
 					<DropdownLinks
 						godMode={godMode}

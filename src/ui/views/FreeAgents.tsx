@@ -25,7 +25,6 @@ import {
 	type DataTableRow,
 } from "../components/DataTable/index.tsx";
 import { NegotiateButtons } from "../components/NegotiateButtons.tsx";
-import { RosterComposition } from "../components/RosterComposition.tsx";
 import { SalaryCapInfo } from "../components/SalaryCapInfo.tsx";
 import { RosterSalarySummary } from "../components/RosterSalarySummary.tsx";
 import {
@@ -757,7 +756,6 @@ const FreeAgents = (props: View<"freeAgents">) => {
 		season,
 		stats,
 		type,
-		userPlayers,
 	} = props;
 	const recruiting = "college" in props ? props.recruiting : undefined;
 	// Another school's recruiting, not yours (its team pages' link): read
@@ -1387,7 +1385,6 @@ const FreeAgents = (props: View<"freeAgents">) => {
 							</button>
 						)}
 					</div>
-					<RosterComposition players={userPlayers} />
 				</div>
 			) : null}
 

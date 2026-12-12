@@ -8454,6 +8454,11 @@ const validatePlayoffSettings = ({
 	});
 };
 
+// For the user's team, available everywhere from the navbar
+const getRosterComposition = async () => {
+	return team.getRosterComposition(g.get("userTid"));
+};
+
 const getSavedTrade = async (hash: string) => {
 	const value = await idb.cache.savedTrades.get(hash);
 
@@ -9397,6 +9402,7 @@ const api = {
 		getRandomRatings,
 		getRandomTeams,
 		getPlayersForScheduledEvents,
+		getRosterComposition,
 		getSavedTrade,
 		getTradeHistoryDump,
 		getDayGamesForRecap,

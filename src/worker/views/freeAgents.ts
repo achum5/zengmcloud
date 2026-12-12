@@ -300,7 +300,6 @@ const collegeFreeAgents = async (teamSid: number | undefined) => {
 		season: "current" as const,
 		stats,
 		type: "available" as const,
-		userPlayers: [] as { ratings: { pos: string } }[],
 	};
 };
 
@@ -478,13 +477,6 @@ export default defineView({
 			// Default sort, used for the compare players link
 			players = orderBy(players, (p) => p.contract.amount, "desc");
 
-			const userPlayers = await player.formatAll(playersByType.user, {
-				attrs: [],
-				ratings: ["pos"],
-				stats: [],
-				season: g.get("season"),
-			});
-
 			// Multiplayer free-agency board: this team's current ranks plus the most
 			// recent day's resolution record (odds, rolls, winners).
 			const boardActive = season === "current" && faBoardActive();
@@ -538,13 +530,12 @@ export default defineView({
 				challengeNoFreeAgents: g.get("challengeNoFreeAgents"),
 				faBoard,
 				freeAgencySeason,
-				numRosterSpots: g.get("maxRosterSize") - userPlayers.length,
+				numRosterSpots: g.get("maxRosterSize") - playersByType.user.length,
 				payroll: payroll / 1000,
 				players,
 				season,
 				stats: FREE_AGENT_STATS,
 				type,
-				userPlayers,
 			};
 		}
 	},

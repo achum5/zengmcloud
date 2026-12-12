@@ -209,8 +209,6 @@ export const RatingsStatsPopover = ({
 		);
 	}
 
-	const id = `ratings-stats-popover-${player.pid}`;
-
 	// An empty Ratings/Stats shell tells the user nothing about why it is
 	// empty. One line, and closing and reopening tries again.
 	const failedBlock = (
@@ -260,7 +258,6 @@ export const RatingsStatsPopover = ({
 
 	return (
 		<ResponsivePopover
-			id={id}
 			modalHeader={modalHeader}
 			modalBody={modalBody}
 			popoverContent={popoverContent}

@@ -45,7 +45,8 @@ export const getTeamOvrDiffs = (
 	const baseline =
 		prepared?.baseline ??
 		team.ovr(teamPlayers2, {
-			wholeRoster: true,
+			depth: "all",
+			useValue: true,
 		});
 
 	return players.map((p) => {
@@ -62,7 +63,8 @@ export const getTeamOvrDiffs = (
 		const newOvr =
 			prepared?.withPlayer(p2) ??
 			team.ovr([...teamPlayers2, p2], {
-				wholeRoster: true,
+				depth: "all",
+				useValue: true,
 			});
 
 		return newOvr - baseline;
