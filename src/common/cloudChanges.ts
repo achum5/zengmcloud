@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1371,
+		date: "2026-12-12",
+		text: "In 3D games, teammates near the ball handler no longer bounce in and out around him. A teammate who ends up close is no longer yanked straight back out and then drawn back in, and a player setting a screen now plants where he sets it and holds still instead of sliding along with the defender. Off-ball players turn straight back about a quarter less often, closer to real NBA players.",
+	},
+	{
 		n: 1370,
 		date: "2026-12-12",
 		text: "In 3D games, players' knees no longer pass through each other when they turn sharply while walking. The foot on the side they turn to now steps around first and the other follows, so their legs stay apart instead of crossing.",

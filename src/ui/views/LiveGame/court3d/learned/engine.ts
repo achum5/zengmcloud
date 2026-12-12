@@ -172,6 +172,16 @@ const BALL_ROOM = { gap: 4, sig: 0.3, ends: 2.5 };
 const FLIGHT_SUB = 4;
 // (How tightly a screen he is to set is kept to, ft.)
 const SCREEN_SIG = 0.5;
+// A SCREEN IS SET. A man setting a ball screen goes to the defender on the
+// man it is for; once it starts he stands where he set it till it is over
+// (a moving screen is a foul) - the defender gets round him, not he round
+// the defender. Kept within that many ft of the defender's way the whole
+// hold, he followed every step the man on the ball took and turned back
+// with him: a third of off-ball turn-backs near the ball were men holding
+// screens (8% of their looks turned 90 degrees+, 1% for the mover alone).
+// Now the screen is where he was when it started, and he is kept on it
+// (each tenth of a move held, by SCREEN_SIG) - also the tenths of a move
+// toward it past when it starts.
 // (Another man's way on, past what he has decided: as he was going, this
 // many tenths at the most.)
 const ON_MOST = 4;
@@ -2136,6 +2146,10 @@ export const playLearned = (
 			let sLeft = 0;
 			let sgx = 0;
 			let sgy = 0;
+			// (Set: on the spot it was set at. And to the tenth of this move
+			// it ends, or the move's last.)
+			let sSet = false;
+			let sStill = 0;
 			for (const sc of [scrNext, scrHeld]) {
 				if (sc && sc.s === i && sc.g >= 0 && t < sc.end) {
 					// (Getting there by when it starts, or holding it.)
@@ -2144,8 +2158,15 @@ export const playLearned = (
 						Math.min(AHEAD, t < sc.at ? sc.at - t : sc.end - t),
 					);
 					sLeft = t < sc.at ? (sc.at - t - sdi) / 10 : 0;
-					sgx = wayAt(sc.g, t + sdi, 0);
-					sgy = wayAt(sc.g, t + sdi, 1);
+					sStill = Math.min(AHEAD, sc.end - t);
+					if (t >= sc.at) {
+						sSet = true;
+						sgx = gen[(sc.at * 10 + i) * 2]!;
+						sgy = gen[(sc.at * 10 + i) * 2 + 1]!;
+					} else {
+						sgx = wayAt(sc.g, t + sdi, 0);
+						sgy = wayAt(sc.g, t + sdi, 1);
+					}
 					break;
 				}
 			}
@@ -2572,9 +2593,13 @@ export const playLearned = (
 					const keepU = cfg.closeKeep ?? CLOSE_KEEP;
 					mateU[i] =
 						keepU * mateU[i]! + Math.sqrt(1 - keepU * keepU) * mateRng.normal();
-					const fl =
+					// (No nearer than he is now, though, when the play has
+					// carried him inside it - see mateRoom.ts.)
+					const fl = Math.min(
 						(cfg.mateScale ?? 1) *
-						mateFloor(mateClass(hr), normalCdf(mateU[i]!));
+							mateFloor(mateClass(hr), normalCdf(mateU[i]!)),
+						Math.hypot(x0 - hx, y0 - hy),
+					);
 					// (Only if he could be inside it by then.)
 					if (Math.hypot(x0 - hx, y0 - hy) < fl + cfg.vmax * 0.4) {
 						cH = AHEAD;
@@ -2863,7 +2888,37 @@ export const playLearned = (
 					const into = BR.gap - Math.sqrt(ballNear2[k]!);
 					l[k] = l[k]! - (into * into) / (2 * BR.sig * BR.sig);
 				}
-				if (sdi > 0) {
+				if (sdi > 0 && sSet) {
+					// (Stood on it, each tenth he holds it.)
+					let miss = 0;
+					for (let d = 1; d <= sStill; d++) {
+						const mx = C4[k * 8 + 2 * (d - 1)]!;
+						const my = C4[k * 8 + 2 * (d - 1) + 1]!;
+						miss = Math.max(
+							miss,
+							Math.hypot(
+								x0 + mx * c - my * s - sgx,
+								y0 + mx * s + my * c - sgy,
+							),
+						);
+					}
+					l[k] = l[k]! - (miss * miss) / (2 * SCREEN_SIG * SCREEN_SIG);
+				} else if (sdi > 0) {
+					// (There as it starts - and stood there the rest of the
+					// move.)
+					const ax = C4[k * 8 + 2 * (sdi - 1)]!;
+					const ay = C4[k * 8 + 2 * (sdi - 1) + 1]!;
+					let still = 0;
+					for (let d = sdi + 1; d <= sStill; d++) {
+						still = Math.max(
+							still,
+							Math.hypot(
+								C4[k * 8 + 2 * (d - 1)]! - ax,
+								C4[k * 8 + 2 * (d - 1) + 1]! - ay,
+							),
+						);
+					}
+					l[k] = l[k]! - (still * still) / (2 * SCREEN_SIG * SCREEN_SIG);
 					const mx = C4[k * 8 + 2 * (sdi - 1)]!;
 					const my = C4[k * 8 + 2 * (sdi - 1) + 1]!;
 					const miss = Math.max(

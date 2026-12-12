@@ -12,6 +12,18 @@
 // of set half court, the man with it 8-22 ft from the rim). Not the man
 // setting a screen, the man a pass is planned to, nor the shooter on his
 // way to his spot: they have somewhere to be.
+//
+// A mate the play has carried inside his floor - the man with it come at
+// him, a cut past him - is kept from going any nearer, not sent back out
+// to it within the 0.4 s: NBA mates 8 ft from the man with it were a
+// median 0.2-1.2 ft farther 0.4 s on, p90 3.3-4.0 ft (15 training games),
+// and the floor had them 4-5 ft out (p90 4.5-6.4), then the mover drew
+// them back in: free mates within 12 ft of him turned 90 degrees+ on 2.3%
+// of their looks, 0.5% without the floor - the spring behind out-and-back
+// runs near the ball (off-ball 0.82 a man-minute vs NBA 0.41). Kept no
+// nearer than now, 0.5%; mates within 8 ft of him 7 -> 11% (NBA 8),
+// 8-15 ft from the rim; whole games, off-ball out-and-back runs 0.89 ->
+// 0.67 a man-minute with A SCREEN IS SET (engine.ts).
 
 // (How hard he is kept to it.)
 export const MATE_W = 8;
