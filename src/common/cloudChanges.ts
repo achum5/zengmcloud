@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1374,
+		date: "2026-12-12",
+		text: "In 3D games, players no longer whip around and sprint straight back the other way in an instant. They now slow down and turn the way a real player's body can, so sudden reversals are down by about half and turning back at full speed happens about a quarter less often.",
+	},
+	{
 		n: 1373,
 		date: "2026-12-12",
 		text: "In 3D games, players line up for free throws the way NBA players do on film: the low defender stands below the block, the shooter's teammates in the next space up, everyone a step off the lane line and turned to face across the lane instead of square to the rim. On the last free throw most now bend over with their hands on their knees. Players standing or walking during dead balls now let their arms hang and swing naturally instead of holding them out in front.",

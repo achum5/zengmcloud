@@ -65,9 +65,13 @@ describe("learned engine", () => {
 		// where it is still within 2.5 ft of either man. (NBA passes, at the
 		// same ends: within 2 ft 5.6%, nearly all of them up over the man.)
 		const near: number[] = [];
+		// (Sixteen seeds a start: at four, the ~70 passes left a share
+		// within 1 ft a few points either way from one engine change to the
+		// next for nothing but which passes the dice threw.)
+		const SEEDS = 16;
 		for (const [q, c] of cases.entries()) {
 			const off = c.start.men.map((m) => m.off);
-			for (let seed = 1; seed <= 4; seed++) {
+			for (let seed = 1; seed <= SEEDS; seed++) {
 				const g = playLearned(N, c.start, c.result, q * 37 + seed);
 				const F = g.frames;
 				const at = (f: number, m: number): [number, number] => [
@@ -129,14 +133,13 @@ describe("learned engine", () => {
 		console.log(
 			`${near.length} passes: a defender within 1 ft of the way ${(share(1) * 100).toFixed(1)}%, 2 ft ${(share(2) * 100).toFixed(1)}%, 3 ft ${(share(3) * 100).toFixed(1)}%`,
 		);
-		// (These starts, 4 seeds each: thrown along the line as it stood,
-		// within 1 ft 15.9% and 2 ft 39.8%; along the ball's flight, 8.1% and
-		// 33.8% - the rest mostly past the passer's own man, up over him in
-		// the picture: see floor/inGame.ts overAt.)
-		expect(near.length).toBeGreaterThan(40);
+		// (These starts, 16 seeds each: along the ball's flight, within 1 ft
+		// 8.6% and 2 ft 28.8% - the rest mostly past the passer's own man, up
+		// over him in the picture: see floor/inGame.ts overAt.)
+		expect(near.length).toBeGreaterThan(160);
 		expect(share(1)).toBeLessThan(0.12);
 		expect(share(2)).toBeLessThan(0.37);
-	}, 120_000);
+	}, 480_000);
 	test("the same seed plays the same possession", () => {
 		const c = cases[0]!;
 		const a = playLearned(N, c.start, c.result, 7);
