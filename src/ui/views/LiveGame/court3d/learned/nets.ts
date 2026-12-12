@@ -164,6 +164,10 @@ export type Settings = {
 	// leans to where he is going - engine.ts CONT_SIG: how near a move's
 	// start goes to his way to count, ft; 0 off, every look draws afresh.)
 	contSig?: number;
+	// (A move the less likely the harder its first tenth changes his pace
+	// from his last - engine.ts ACCEL_FREE, ACCEL_SIG, ft/s/s; sig 0 off.)
+	accelFree?: number;
+	accelSig?: number;
 	// (How hard a defender off the ball is kept as far from the man with it
 	// as NBA help were - helpRoom.ts; HELP_W if unsaid, 0 off - and his floor
 	// scaled, HELP_SCALE if unsaid.)

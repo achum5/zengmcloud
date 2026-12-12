@@ -206,6 +206,23 @@ const ON_MOST = 4;
 // looks afresh, as before.
 const CONT_SIG = 0.5;
 const CONT_HALF = 2;
+// NO HARDER THAN A BODY CAN. Every pull on the mover's draw - the closeout,
+// the line, the ball's way, room, the catch - says where a move takes him;
+// none says how hard it turns him from the way he is going. Pulled hard
+// enough, he was drawn moves no man can make: 14 ft/s one way, then the
+// next tenth stopped dead and off full speed the other way. (NBA, 8 SportVU
+// games, live, how much a man's pace changed from one tenth to the next,
+// each second: over 30 ft/s/s 1.35% of tenths, over 50 0.17%, over 80
+// 0.036%. Ours, the learned plays: 2.2%, 0.60%, 0.20% - and the mover's own
+// odds, before any pull, 0.75% of its draws over 50.) Now a move is the
+// less likely the harder its first tenth changes his pace from his last
+// one, past what all but 1 in 500 NBA tenths reached (ACCEL_FREE, ft/s/s),
+// by ACCEL_SIG (e^(-e^2/2sig^2)): over 80, 0.20% -> 0.008% of tenths. (Held
+// to NBA's whole spread instead - 25, 8 - the help could no longer swerve
+// out of a pass's way once it was thrown, and passes thrown into a shut
+// lane - see LANE_WAIT - went past defenders twice as near.)
+const ACCEL_FREE = 48;
+const ACCEL_SIG = 6;
 // A pass caught is in his hands this long at the least (tenths) before it
 // goes on again: the catch and the throw each take his hands a beat. (NBA,
 // 13 games, 6,799 catches passed on: 3.6% within 0.2 s, most of those a
@@ -2097,6 +2114,8 @@ export const playLearned = (
 		// (Halfway through the move he chose, CONT_HALF tenths of it to go:
 		// the man looking every 0.2 s - see CONT_SIG.)
 		const contSig = cfg.contSig ?? CONT_SIG;
+		const accelFree = cfg.accelFree ?? ACCEL_FREE;
+		const accelSig = cfg.accelSig ?? ACCEL_SIG;
 		const seen = due.map((i) => moverFeats(S, t, i, lags));
 		for (const [q, i] of due.entries()) {
 			const { me, ent, same } = seen[q]!;
@@ -2799,8 +2818,25 @@ export const playLearned = (
 					}
 				}
 			}
+			// (His last tenth, in his frame, a tenth's worth: how far each
+			// move's first tenth is off going on as he was.)
+			const tx = gen[(t * 10 + i) * 2]! - gen[((t - 1) * 10 + i) * 2]!;
+			const ty = gen[(t * 10 + i) * 2 + 1]! - gen[((t - 1) * 10 + i) * 2 + 1]!;
+			const ux = tx * c + ty * s;
+			const uy = -tx * s + ty * c;
 			for (let k = 0; k < K; k++) {
 				l[k] = lg[k]! / temp + pairs[k]!;
+				if (accelSig > 0) {
+					// (Pace changed in the tenth, ft/s, each second: off by e
+					// ft in 0.1 s is a change of 10e ft/s, over 0.1 s.)
+					const ex = (C4[k * 8]! - ux) * 100;
+					const ey = (C4[k * 8 + 1]! - uy) * 100;
+					const e2 = ex * ex + ey * ey;
+					if (e2 > accelFree * accelFree) {
+						const over = Math.sqrt(e2) - accelFree;
+						l[k] = l[k]! - (over * over) / (2 * accelSig * accelSig);
+					}
+				}
 				if (cH > 0) {
 					const mx = C4[k * 8 + 2 * (cH - 1)]!;
 					const my = C4[k * 8 + 2 * (cH - 1) + 1]!;
