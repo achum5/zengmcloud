@@ -123,7 +123,11 @@ export type Settings = {
 		flight: number;
 		flightEnds: number;
 		mostShooter: number;
+		opening: number;
 	}>;
+	// (The catch drawn where the ball can get to him: engine.ts
+	// CATCH_LANE.)
+	catchLane?: Partial<{ w: number; ft: number; ends: number; ahead: number }>;
 	// (The ball in the air kept clear by every man but its two: engine.ts
 	// BALL_ROOM.)
 	ballRoom?: Partial<{ gap: number; sig: number; ends: number }>;

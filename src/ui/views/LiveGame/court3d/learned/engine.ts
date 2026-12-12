@@ -135,6 +135,16 @@ const CATCH_IN = 1;
 // 25%). Its ends `flightEnds` ft. `ok` refit to it; the pass to the shooter
 // waits as long as `mostShooter` tenths (engine frames, 4 games: within 2
 // ft 25% -> 10%, the pass to the shooter 35% -> 15%).
+// The pass to the shooter can't go elsewhere, so it waits only while
+// waiting opens its way: thrown `opening` tenths on instead (each man as he
+// is going, the catch as many tenths later), would the ball go by the
+// nearest defender any farther? If not, it goes now. Held till it opened
+// or time ran out, 55% of passes to the shooter were thrown at the last
+// moment anyway - a defender within 2 ft of the ball's way 66% of those -
+// and a man cutting to the rim caught it in close and late, behind the
+// help that had come to him (caught to shot, tenths, at the quartiles:
+// 4/4/7, NBA 5/6/10 - rimHold.ts). Now 8% are thrown at the last moment;
+// the rim 5/7/10 (the learned plays' own frames, 6 games, 2 seeds).
 const LANE_WAIT = {
 	ends: 4,
 	most: 4,
@@ -143,6 +153,7 @@ const LANE_WAIT = {
 	flight: 1,
 	flightEnds: 2.5,
 	mostShooter: 8,
+	opening: 4,
 };
 // THE WAY TO THE SHOOTER: the pass that sets up the shot is thrown as an
 // NBA one was, the way open. NBA passers (75 SportVU games, set half court)
@@ -159,7 +170,30 @@ const LANE_WAIT = {
 // (Raw windows, 6 games x 3 seeds: shut 32% -> 23% at w 16 - w 4 28%, w 8
 // 27% on half of them - within 1 ft 14% -> 3%; other passes, the shooter's
 // hold, contests as they were.) Its ends `ends` ft, as the ball's flight's.
-const OPEN_LANE = { lead: 8, ft: 3, w: 16, ends: 2.5 };
+// (At w 16 the way to a jump shooter was still shut at the throw - a
+// defender within 2 ft of it, the line at the throw to where he caught it -
+// 27% of the time in whole games, NBA 16%: refit with CATCH_LANE, engine
+// frames, 6 games: w 16 25%, w 32 22%, w 64 17%; with LANE_WAIT's
+// `opening` 14%. Whole games 27% -> 17%.)
+const OPEN_LANE = { lead: 8, ft: 3, w: 64, ends: 2.5 };
+// THE WAY TO THE CATCH. A pass is caught where the ball can get to him: of
+// the places the planner draws for the catch (see samplePlan), each is
+// counted by how near a defender, as each is going, comes to the way from
+// the man with it to there - the nearer than `ft`, the less likely, by `w`
+// (e^(-w shut^2/2gsig^2)) - as by the room round it. The planner's places
+// were fitted on NBA catches, not on the defenders round them, and drawn
+// so, the pass to a man finishing at the rim had a defender within 2 ft of
+// its way at the throw 52% of the time in whole games (NBA 33%, 21 SportVU
+// games, passes 8 ft+), to a jump shooter 27% (NBA 16%), any other pass 14%
+// (NBA 9%) - most of them held for the lane to open first, and it did not.
+// With OPEN_LANE and LANE_WAIT's `opening` (engine frames, 6 games, 2
+// seeds: w 4 - w 16 the same - rim 47% -> 35%, post 36% -> 23%, jumpers
+// 25% -> 14%, other passes 7.7% -> 5.6%; whole games rim 52% -> 40%,
+// jumpers 27% -> 17%, others 14% -> 10%; along the ball's flight, a
+// defender within 2 ft of it 18.3% -> 13.7% of passes, NBA 5.6%). Its
+// ends `ends` ft, as the ball's flight's; the men as they are going, half a
+// second on at the most.
+const CATCH_LANE = { w: 4, ft: 3, ends: 2.5, ahead: 5 };
 // THE BALL IN THE AIR. A pass goes by no man but the two it goes between:
 // one it went through would have had his hands on it. Each tenth of its
 // flight, a man is kept off its way through that tenth (ft, middle to ball,
@@ -1363,6 +1397,30 @@ export const playLearned = (
 			}
 			return best;
 		};
+		// (THE WAY TO THE CATCH: how near a defender comes to the way from
+		// the man with it to a place, each as he is going at the throw - half
+		// a second on at the most - not counting its ends, ft.)
+		const CL = { ...CATCH_LANE, ...cfg.catchLane };
+		const throwIn =
+			Math.min(Math.max(0, dtf - airLeast(apart(holder, j))), CL.ahead) / 10;
+		const hX = xy[2 * holder]! + v[2 * holder]! * throwIn;
+		const hY = xy[2 * holder + 1]! + v[2 * holder + 1]! * throwIn;
+		const wayOpen = (x: number, y: number): number => {
+			const L = Math.hypot(x - hX, y - hY);
+			let near = Infinity;
+			for (let m = 0; L > 2 * CL.ends && m < 10; m++) {
+				if (off[m]) {
+					continue;
+				}
+				const px = xy[2 * m]! + v[2 * m]! * throwIn - hX;
+				const py = xy[2 * m + 1]! + v[2 * m + 1]! * throwIn - hY;
+				const u = (px * (x - hX) + py * (y - hY)) / L;
+				if (u > CL.ends && u < L - CL.ends) {
+					near = Math.min(near, Math.abs(px * (y - hY) - py * (x - hX)) / L);
+				}
+			}
+			return near;
+		};
 		if (
 			draws > 1 &&
 			(setFor || floored || CR !== undefined || rimAt !== undefined)
@@ -1391,12 +1449,14 @@ export const playLearned = (
 					rimAt === undefined
 						? 0
 						: Math.hypot(x - spot[0], y - spot[1]) - rimAt;
+				const shut = CL.w > 0 ? Math.max(0, CL.ft - wayOpen(x, y)) : 0;
 				return (
 					-(
 						miss * miss +
 						cw * inside * inside +
 						kw * crowd * crowd +
-						rimW * off * off
+						rimW * off * off +
+						CL.w * shut * shut
 					) /
 					(2 * cfg.gsig * cfg.gsig)
 				);
@@ -1703,13 +1763,14 @@ export const playLearned = (
 		}
 		return near;
 	};
-	// (How near the ball's way, thrown now and caught at tenth c, comes to
-	// a defender as each is going - a tenth at a time, the ball from his
-	// hands to where the man it is for is to catch it; not where it is
-	// still in either man's reach - ft.)
+	// (How near the ball's way, thrown at tenth t and caught at tenth c,
+	// comes to a defender as each is going - a tenth at a time, the ball
+	// from his hands to where the man it is for is to catch it; not where it
+	// is still in either man's reach - ft. Thrown later than now, from where
+	// he is going.)
 	const flightNear = (t: number, c: number): number => {
-		const ax = gen[(t * 10 + holder) * 2]!;
-		const ay = gen[(t * 10 + holder) * 2 + 1]!;
+		const ax = wayAt(holder, t, 0);
+		const ay = wayAt(holder, t, 1);
 		const bx = plan!.lx;
 		const by = plan!.ly;
 		const ends = LW0.flightEnds;
@@ -1792,6 +1853,13 @@ export const playLearned = (
 		const ok = LW0.ok[b]! + (LW0.ok[b + 1]! - LW0.ok[b]!) * (e - b);
 		if (ok >= 1 || rng.next() < ok) {
 			return false;
+		}
+		// (The pass to the shooter: only while waiting opens it.)
+		if (plan.j === shooter && LW0.flight) {
+			const L = Math.min(LW0.opening, plan.by - c);
+			if (L < 1 || Math.min(top - 1e-6, flightNear(t + L, c - 1 + L)) <= e) {
+				return false;
+			}
 		}
 		// (The man it is for is not told it is a tenth later each tenth -
 		// always about to come, he stood waiting and the others came in on

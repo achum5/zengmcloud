@@ -134,11 +134,14 @@ describe("learned engine", () => {
 			`${near.length} passes: a defender within 1 ft of the way ${(share(1) * 100).toFixed(1)}%, 2 ft ${(share(2) * 100).toFixed(1)}%, 3 ft ${(share(3) * 100).toFixed(1)}%`,
 		);
 		// (These starts, 16 seeds each: along the ball's flight, within 1 ft
-		// 8.6% and 2 ft 28.8% - the rest mostly past the passer's own man, up
-		// over him in the picture: see floor/inGame.ts overAt.)
+		// 4.4% and 2 ft 20.0% - the rest mostly past the passer's own man, up
+		// over him in the picture: see floor/inGame.ts overAt. Before the
+		// catch was drawn where the ball could get to him and the pass to the
+		// shooter waited only while its way opened - engine.ts CATCH_LANE,
+		// LANE_WAIT - 8.6% and 28.8%.)
 		expect(near.length).toBeGreaterThan(160);
-		expect(share(1)).toBeLessThan(0.12);
-		expect(share(2)).toBeLessThan(0.37);
+		expect(share(1)).toBeLessThan(0.07);
+		expect(share(2)).toBeLessThan(0.25);
 	}, 480_000);
 	test("the same seed plays the same possession", () => {
 		const c = cases[0]!;
