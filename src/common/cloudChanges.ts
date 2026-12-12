@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1381,
+		date: "2026-12-12",
+		text: "In 3D games, right after a shot, a player who has to turn around and head somewhere else (back on defense, out to a new spot) now slows down and comes around the way real players do, at his own speed and only as hard as he needs to, instead of planting and sprinting straight back the other way. Sudden turn-backs after shots are down to the NBA's rate, and players running one way and then straight back are down by about an eighth overall.",
+	},
+	{
 		n: 1380,
 		date: "2026-12-12",
 		text: "In 3D games, a pass to the player about to shoot no longer goes into a passing lane a defender has already closed. The shooter now gets to a spot where the ball can reach him, the passer and shooter work the lane open before the pass, and the passer only holds the ball waiting for an opening while waiting would actually open one (before, he often held it to the last moment and threw it into the defender anyway, and players cutting to the rim caught it late and in traffic). Passes going right past a defender are down by about a quarter.",

@@ -76,6 +76,8 @@ import {
 	glassSpot,
 } from "../glass.ts";
 import { levelOf, type RatingKey } from "../ratings.ts";
+import { type Body, bodyAt } from "../possession/body.ts";
+import { effortFor, effortToBrake, pushOf } from "../possession/movement.ts";
 import { finishFrom, finishOdds, pickFinish } from "../finishes.ts";
 import { isLefty } from "../lefty.ts";
 import { stage } from "./coach.ts";
@@ -1023,6 +1025,15 @@ const CUT_EASE = 13.9;
 const CUT_TIE = 0.5;
 // (Going along that, his pace brought round to it this quickly, 1/s.)
 const CUT_KV = 4;
+// HIS OWN RUN across to it - not after the ball, not on the director's
+// moves: with his own body (possession/body.ts, his speed and quickness),
+// as hard as the pace across to it asks of him (see movement.ts effortFor),
+// the push built up and let go as a body does. Turned back the way he came,
+// he slows and comes round over a second or so, as NBA men do. (NBA
+// tracking, 21 games, the 3 s after each shot: men going one way at 6 ft/s
+// and more who then went the other, of a shot, 0.19 under 6 ft/s for 0.8 s
+// or less, 0.33 for 0.9 to 1.5 s; ours, at CHASE_ACC every way - stopped
+// dead and off again - 0.27 and 0.20.)
 const ON_IT = [0.2, 0.8] as const;
 const CHASE_MOST = 8000;
 // THE BRAKES: never going at a spot on ahead of him faster than he can slow,
@@ -2325,6 +2336,9 @@ export const spliceFloor = (
 	type Chaser = {
 		tr: Track;
 		p: Pt;
+		// His body (see HIS OWN RUN), and the push he has down.
+		body: Body;
+		push: Pt;
 		// (To the glass till this step from the shot, and on his own way to
 		// it - not handed back - till this: see THE GLASS.)
 		hold: number;
@@ -2899,6 +2913,8 @@ export const spliceFloor = (
 		chasers.set(pid, {
 			tr,
 			p,
+			body: bodyAt(levels?.(pid, "spd"), levels?.(pid, "hgt")),
+			push: { ...a0 },
 			hold:
 				glassEnd > -Infinity && glassTill !== undefined
 					? Math.round((glassTill - R) / STEP)
@@ -2959,6 +2975,8 @@ export const spliceFloor = (
 					continue;
 				}
 				let a = { x: kp * e.x + kd * ev.x, y: kp * e.y + kd * ev.y };
+				// (On his own run across to it, see HIS OWN RUN: this fast.)
+				let across: number | undefined;
 				// (A long way off it: across to where he meets it, see CUT_ACROSS.)
 				if (c.movedBy(t) === 0) {
 					const meet = c.meets.find((m) => m > j);
@@ -3026,6 +3044,9 @@ export const spliceFloor = (
 							y: ((q.y - c.p.y) / T) * k,
 						};
 						a = { x: CUT_KV * (vd.x - c.v.x), y: CUT_KV * (vd.y - c.v.y) };
+						if (u !== meet) {
+							across = Math.hypot(vd.x, vd.y);
+						}
 					}
 				}
 				// (Not off after it yet: going on as he was, easing over to it
@@ -3059,17 +3080,45 @@ export const spliceFloor = (
 						y: c.a0.y * k + a.y * (1 - k),
 					};
 				}
+				const free = a;
 				if (t > c.air) {
 					a = braked(c.path, j, c.p, c.v, a, dt);
 				}
-				const al = Math.hypot(a.x, a.y);
-				if (al > most) {
-					a = { x: (a.x * most) / al, y: (a.y * most) / al };
+				if (across !== undefined && t > c.air && t > c.react) {
+					// (Pulled up for a spot on ahead, see THE BRAKES: as hard as
+					// that takes.)
+					const vl = Math.hypot(c.v.x, c.v.y);
+					const slowing =
+						a === free || vl < 1e-9
+							? 0
+							: -Math.min(0, (a.x * c.v.x + a.y * c.v.y) / vl);
+					a = pushOf(
+						{
+							x: c.p.x,
+							y: c.p.y,
+							vx: c.v.x,
+							vy: c.v.y,
+							ax: c.push.x,
+							ay: c.push.y,
+							yaw: 0,
+						},
+						a,
+						c.body,
+						Math.max(effortFor(across, c.body), effortToBrake(slowing, c.body)),
+						dt,
+					);
+				} else {
+					const al = Math.hypot(a.x, a.y);
+					if (al > most) {
+						a = { x: (a.x * most) / al, y: (a.y * most) / al };
+					}
 				}
+				c.push = a;
 				c.v = { x: c.v.x + a.x * dt, y: c.v.y + a.y * dt };
 				const vl = Math.hypot(c.v.x, c.v.y);
-				if (vl > CHASE_TOP) {
-					c.v = { x: (c.v.x * CHASE_TOP) / vl, y: (c.v.y * CHASE_TOP) / vl };
+				const top = Math.min(CHASE_TOP, c.body.top);
+				if (vl > top) {
+					c.v = { x: (c.v.x * top) / vl, y: (c.v.y * top) / vl };
 				}
 				c.p = { x: c.p.x + c.v.x * dt, y: c.p.y + c.v.y * dt };
 				// (THE BOARD's man on his way exactly, not chasing it.)

@@ -40,9 +40,19 @@ export const quicknessOf = (r: CourtRatings | undefined): number => {
 
 // `tired` (0 to 1): worn down, he has less of his top speed and less still
 // of his burst.
-export const bodyOf = (r: CourtRatings | undefined, tired = 0): Body => {
-	const spd = levelOf(r, ["spd"]) ?? MID;
-	const q = quicknessOf(r);
+export const bodyOf = (r: CourtRatings | undefined, tired = 0): Body =>
+	bodyAt(levelOf(r, ["spd"]), levelOf(r, ["hgt"]), tired);
+
+// The same from how much of each rating he has (0 to 1, see ratings.ts
+// levelOf) - for whoever has only that.
+export const bodyAt = (
+	spdLevel: number | undefined,
+	hgtLevel: number | undefined,
+	tired = 0,
+): Body => {
+	const spd = spdLevel ?? MID;
+	const hgt = hgtLevel ?? MID;
+	const q = Math.min(1, Math.max(0, 0.75 * spd + 0.25 * (1 - hgt)));
 	const t = Math.min(1, Math.max(0, tired));
 	return {
 		top: (17.6 + 4 * spd) * (1 - 0.06 * t),

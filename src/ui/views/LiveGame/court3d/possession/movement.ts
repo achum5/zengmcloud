@@ -151,15 +151,18 @@ const pushable = (m: Mover, want: Pt, b: Body, effort: number): Pt => {
 	return { x: ux * a1 - uy * c1, y: uy * a1 + ux * c1 };
 };
 
-// One step on: where he is, how fast he is going and pushing, which way he
-// faces.
-export const step = (m: Mover, g: Goal, b: Body, dt = STEP_S): Mover => {
-	const effort = clamp01(g.effort);
-	const answer = ANSWER_EASY + (ANSWER_HARD - ANSWER_EASY) * effort;
-	const w = wanted(m, g, b, answer);
-	const want = { x: (w.x - m.vx) / answer, y: (w.y - m.vy) / answer };
-	const can = pushable(m, want, b, effort);
-	// (The push builds and lets go no quicker than a body does.)
+// The push he puts down this step, wanting `want` (feet a second, a
+// second): what his body has at this pace and effort, built up and let go
+// no quicker than a body does - for whoever has worked out the push he
+// wants himself (floor/inGame.ts, a man going after his spot after a shot).
+export const pushOf = (
+	m: Mover,
+	want: Pt,
+	b: Body,
+	effort: number,
+	dt = STEP_S,
+): Pt => {
+	const can = pushable(m, want, b, clamp01(effort));
 	let dax = can.x - m.ax;
 	let day = can.y - m.ay;
 	const da = Math.hypot(dax, day);
@@ -168,8 +171,29 @@ export const step = (m: Mover, g: Goal, b: Body, dt = STEP_S): Mover => {
 		dax *= most / da;
 		day *= most / da;
 	}
-	let ax = m.ax + dax;
-	let ay = m.ay + day;
+	return { x: m.ax + dax, y: m.ay + day };
+};
+
+// How hard he goes about it (0 to 1) to be going this fast (feet a second):
+// a stroll is no effort, flat out all he has (see wanted).
+export const effortFor = (pace: number, b: Body): number =>
+	clamp01((pace - STROLL) / Math.max(1e-9, b.top - STROLL));
+
+// How hard he goes about it to brake this hard (feet a second, a second) -
+// see pushable.
+export const effortToBrake = (slowing: number, b: Body): number =>
+	clamp01((slowing / b.brake - 0.45) / 0.55);
+
+// One step on: where he is, how fast he is going and pushing, which way he
+// faces.
+export const step = (m: Mover, g: Goal, b: Body, dt = STEP_S): Mover => {
+	const effort = clamp01(g.effort);
+	const answer = ANSWER_EASY + (ANSWER_HARD - ANSWER_EASY) * effort;
+	const w = wanted(m, g, b, answer);
+	const want = { x: (w.x - m.vx) / answer, y: (w.y - m.vy) / answer };
+	const push = pushOf(m, want, b, effort, dt);
+	let ax = push.x;
+	let ay = push.y;
 	let vx = m.vx + ax * dt;
 	let vy = m.vy + ay * dt;
 	const v = Math.hypot(vx, vy);
