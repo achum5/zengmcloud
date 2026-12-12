@@ -99,6 +99,7 @@ import {
 	BOUNCE_AT,
 	BOUNCE_TIME,
 	BOUNCE_TOP,
+	OVER_CLEAR,
 	OVER_ENDS,
 	passWay,
 } from "../learned/overTop.ts";
@@ -1127,11 +1128,10 @@ const PASS_TOP = 48;
 // (A pass's way looked along this often, ms: see wayNear.)
 const OVER_STEP = 20;
 // OVER THE TOP, OVER HIM. A ball thrown up over a man goes over the top of
-// his head - not into his face - clear of his hair by this much (ft): let
-// go from up over the passer's head (see overheadHeights), it is in the air
-// long enough to rise that high by the time it gets to him, as the ball
-// does, under gravity (see overAir).
-const OVER_CLEAR = 0.25;
+// his head - not into his face - clear of his hair by OVER_CLEAR (see
+// learned/overTop.ts): let go from up over the passer's head (see
+// overheadHeights), it is in the air long enough to rise that high by the
+// time it gets to him, as the ball does, under gravity (see overAir).
 const AIR_AFTER = 60;
 const FOLLOW = 180;
 const CATCH = [90, 110] as const;

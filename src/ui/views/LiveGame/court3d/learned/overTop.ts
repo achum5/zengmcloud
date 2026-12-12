@@ -43,6 +43,10 @@ export const OVER_LEAST = 8;
 // Not counted while it is still this near either man (ft): in his hands,
 // or his reach.
 export const OVER_ENDS = 2.5;
+// OVER THE TOP, OVER HIM: the ball's bottom clear of the top of his head by
+// this much (ft) - not into his hair (see overAir in ../floor/inGame.ts) -
+// or it goes by him, not over him (see ../solid.ts).
+export const OVER_CLEAR = 0.25;
 // Off the floor this far along its way (NBA's middle, 0.58-0.64 by length),
 // and this far through its time in the air: down to it quicker than it
 // comes up off it.

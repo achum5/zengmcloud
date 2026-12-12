@@ -15454,6 +15454,29 @@ const handsUp = (b: Body, q: Pose): number => {
 	const sk = skeleton(b, q);
 	return (sk.armR.end.u + sk.armL.end.u) / 2;
 };
+// Where his hands are (feet: ahead of his feet, to his side, up), a man of
+// build `b` this far (0 to 1) through `anim` - as its keys have them, stood:
+// what a ball in them is let go from or caught at (see solid.ts). (Worked out
+// once a fiftieth of the way through.)
+const handsSpots = new WeakMap<Body, Map<string, V3>>();
+export const handsSpot = (b: Body, anim: AnimName, phase: number): V3 => {
+	let m = handsSpots.get(b);
+	if (!m) {
+		m = new Map();
+		handsSpots.set(b, m);
+	}
+	const k = Math.round(Math.min(1, Math.max(0, phase)) * 50);
+	const key = `${anim}:${k}`;
+	let h = m.get(key);
+	if (h === undefined) {
+		const sk = skeleton(b, poseNow(anim, k / 50));
+		const R = sk.armR.end;
+		const L = sk.armL.end;
+		h = { f: (R.f + L.f) / 2, s: (R.s + L.s) / 2, u: (R.u + L.u) / 2 };
+		m.set(key, h);
+	}
+	return h;
+};
 const overheads = new WeakMap<
 	Body,
 	{ let: number; caught: number; crown: number }

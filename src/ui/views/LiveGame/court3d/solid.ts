@@ -28,15 +28,49 @@
 // Not two men meant to be up against each other: dapping up, hugging, one
 // pulling the other up off the floor.
 //
+// THE BALL IS SOLID TOO. A pass in the air goes by a man, not through him
+// (the scan, 12-12: after every pass's way was worked out, its man stepped
+// off its line, and the bodies kept apart after that, still a pass a game
+// through a body - a man stepped off it stepped back onto it to keep off
+// another, a man the step was left to the next pass forgot). So the ball
+// is one of the bodies here: from the passer's hands to the catcher's, as
+// it really goes (up and down under gravity, off the floor), wherever it
+// is lower than the top of a man's head and nearer his middle than
+// BALL_ROOM, he steps off its way - the ball never gives way, and never the
+// two at either end of it; nor a man in his own shot, down on the floor,
+// at the ball himself (see STAYS). Kept off it with the rest at once, he is
+// never stepped back onto it. (Where the ball leaves the passer's hands and
+// comes into the catcher's is first worked out from how each holds it, the
+// way he faces - and, by an end a man is near, read off the picture exactly:
+// a pass thrown off a catch, the hands still on their way up, goes from
+// lower than the throw's own pose has them. The exact look is dear, so it is
+// only taken there.)
+//
 // BODY_MIN, middle to middle (feet): as the men are drawn, two whose
 // middles are under a foot apart have chests or hips inside each other -
 // 6% of pairs at 0.9-1.0 ft, 1% at 1.0-1.1, none past (the scan's tapes,
 // 12-10) - and no nearer than chest to back is how near a box-out, the
 // post or a screen has them.
 
-import type { BallSeg, CourtTimeline, Track } from "./director.ts";
-import { EMBRACES, floorSpotOf, forgetTurns } from "./evaluate.ts";
-import type { AnimName } from "./poses.ts";
+import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
+import type { Pt3 } from "./geometry.ts";
+import {
+	BALL_R,
+	EMBRACES,
+	evalBall,
+	floorSpotOf,
+	forgetTurns,
+	GRAVITY,
+	yawTarget,
+} from "./evaluate.ts";
+import { OVER_CLEAR, OVER_ENDS } from "./learned/overTop.ts";
+import {
+	type AnimName,
+	type Body,
+	bodyOf,
+	handsSpot,
+	overheadHeights,
+} from "./poses.ts";
 
 export const BODY_MIN = 1.1;
 // (A little past it, so the step aside does not leave them right on it.)
@@ -56,6 +90,31 @@ const JOIN_MS = 150;
 // (A step aside lasting longer than a nudge may - see NUDGE_LONGEST in
 // evaluate.ts - is laid in pieces this long, ms.)
 const PIECE = 10000;
+// THE BALL: no nearer a man's middle, across the floor, than his shoulder,
+// his arm at his side and the ball's own half (feet - the way a pass can
+// go by a body: see learned/overTop.ts passWay) - wherever its bottom is
+// under the top of his head and his hair over it (OVER_CLEAR: as high as a
+// pass over the top goes over him). Looked at every BALL_LOOK ms of its
+// flight (it goes a step's worth of feet in a look), but not while it is
+// still in either man's hands or reach (OVER_ENDS, from his middle).
+const TYPICAL = bodyOf();
+export const BALL_ROOM = TYPICAL.shoulderW + TYPICAL.upperR + BALL_R;
+// (In his hands doing nothing that says otherwise: as a catch has them, this
+// far through it.)
+const HANDS_PLAIN = 0.45;
+// (Past BALL_ROOM, as far again as his hands may have the ball off to the
+// side of that, ft: kept that far off it, he is clear of it however they
+// have it.)
+const BALL_MARGIN = 0.3;
+const BALL_HOLD = 100;
+const BALL_HAIR = 0.05;
+// (Anybody this much further off the way it goes, worked out from how each
+// holds it, may be in its way as it is drawn: see ballRuns.)
+const BALL_GUESS = 0.6;
+const BALL_LOOK = 10;
+// (Nobody this near the line from the one man's middle to the other's, ft,
+// is anywhere near it: see ballRuns.)
+const BALL_ROUGH = BALL_ROOM + 2;
 
 // Not two men meant to be up against each other: dapping up, hugging, one
 // pulling the other up off the floor (see evaluate.ts EMBRACES), bumping
@@ -135,7 +194,8 @@ const BALL_COMING = 400;
 
 type Run = {
 	a: Track;
-	b: Track;
+	// (None: the ball.)
+	b: Track | undefined;
 	t0: number;
 	t1: number;
 	// The most they are into each other, feet.
@@ -152,7 +212,9 @@ type Run = {
 };
 
 // What a man is doing at t (the first of his acts going on then).
-const doingAt = (tr: Track, t: number): AnimName | undefined => {
+const doingAt = (tr: Track, t: number): AnimName | undefined =>
+	actOf(tr, t)?.anim;
+const actOf = (tr: Track, t: number): Act | undefined => {
 	const acts = tr.acts;
 	let lo = 0;
 	let hi = acts.length - 1;
@@ -169,7 +231,7 @@ const doingAt = (tr: Track, t: number): AnimName | undefined => {
 	for (let i = k; i >= 0; i--) {
 		const a = acts[i]!;
 		if (a.t1 > t) {
-			return a.anim;
+			return a;
 		}
 		if (t - a.t0 > 8000) {
 			break;
@@ -256,6 +318,281 @@ export const keepBodiesSolid = (
 	for (let i = 0; i < N; i++) {
 		look(i, 0, n);
 	}
+	const index = new Map(tracks.map((tr, i) => [tr, i]));
+	// Every pass from one man to a man of his own side: its pieces in the
+	// air (two, off the floor) - and, each go, its way as it goes.
+	type Flight = {
+		from: number;
+		to: number;
+		legs: { t0: number; t1: number }[];
+		// (Off the floor here, between them.)
+		bounce?: Pt3;
+		// (Where it leaves the one's hands, and comes into the other's, as
+		// drawn - once worked out.)
+		exA?: Pt3;
+		exB?: Pt3;
+	};
+	const flights: Flight[] = [];
+	for (let k = 0; k < ball.length; k++) {
+		const s = ball[k]!;
+		if (s.kind !== "fly" || !("pid" in s.from) || s.t0 < t0 || s.t1 > T) {
+			continue;
+		}
+		const after = ball[k + 1];
+		const last =
+			!("pid" in s.to) && after?.kind === "fly" && after.t0 === s.t1
+				? after
+				: s;
+		if (last.kind !== "fly" || !("pid" in last.to)) {
+			continue;
+		}
+		const a = tl.tracks.get(s.from.pid);
+		const b = tl.tracks.get(last.to.pid);
+		const from = a && index.get(a);
+		const to = b && index.get(b);
+		if (from === undefined || to === undefined || a!.team !== b!.team) {
+			continue;
+		}
+		flights.push({
+			from,
+			to,
+			...(last === s ? {} : { bounce: s.to as Pt3 }),
+			legs:
+				last === s
+					? [{ t0: s.t0, t1: s.t1 }]
+					: [
+							{ t0: s.t0, t1: s.t1 },
+							{ t0: last.t0, t1: last.t1 },
+						],
+		});
+	}
+	// The top of each man's head, as tall as he is drawn (his own height, as
+	// the possession sim has it; or a man of ordinary height).
+	const bodies = new Map<number, Body>();
+	const build = tracks.map((tr) => {
+		const inches = tl.gaits?.get(tr.pid)?.inches;
+		let b = inches === undefined ? TYPICAL : bodies.get(inches);
+		if (!b) {
+			b = bodyOf(inches);
+			bodies.set(inches!, b);
+		}
+		return b;
+	});
+	const crown = build.map((b) => overheadHeights(b).crown);
+	const byPid = new Map(tracks.map((tr, i) => [tr.pid, build[i]!]));
+	const bodyFor = (pid: number) => byPid.get(pid) ?? TYPICAL;
+	// Where the ball is, going from the one man's hands to the other's: in
+	// his hands as what he is doing has them - the pass he throws it with, the
+	// catch he takes it in, the finish he takes it into (see handsSpot) - out
+	// in front of him the way he faces (on the move, often not at the other
+	// man), and up and down under gravity between, as it goes (see ballOn in
+	// evaluate.ts).
+	const handsAt = (i: number, x: number, y: number, t: number): Pt3 => {
+		const tr = tracks[i]!;
+		const a = actOf(tr, t);
+		const anim: AnimName | undefined =
+			a === undefined
+				? undefined
+				: a.anim === "catch" && a.catchAt
+					? a.catchAt === "high"
+						? "catchHigh"
+						: "catchLow"
+					: a.anim === "pass" && a.outlet
+						? "passOutlet"
+						: a.anim;
+		const h =
+			a === undefined || anim === undefined
+				? handsSpot(build[i]!, "catch", HANDS_PLAIN)
+				: handsSpot(build[i]!, anim, (t - a.t0) / Math.max(1, a.t1 - a.t0));
+		// (The ball's middle a ball's width out past his hands.)
+		const out = h.f + BALL_R;
+		const yaw = yawTarget(tl, tr, t);
+		return {
+			x: x + Math.cos(yaw) * out,
+			y: y + Math.sin(yaw) * out,
+			z: h.u,
+		};
+	};
+	// Each man the ball goes through on its way from a to b (within extra of
+	// it, too), and how far across its way takes him clear of it.
+	const lookAt = (
+		f: Flight,
+		P0: Pt3,
+		P1: Pt3,
+		only: Uint8Array | undefined,
+		extra: number,
+	): Map<number, Run> => {
+		const legs = f.legs;
+		const T0 = legs[0]!.t0;
+		const T1 = legs.at(-1)!.t1;
+		const B = f.bounce;
+		const pieces: { t0: number; t1: number; a: Pt3; b: Pt3 }[] = B
+			? [
+					{ ...legs[0]!, a: P0, b: B },
+					{ ...legs[1]!, a: B, b: P1 },
+				]
+			: [{ t0: T0, t1: T1, a: P0, b: P1 }];
+		const runs = new Map<number, Run>();
+		for (const g of pieces) {
+			const Tg = (g.t1 - g.t0) / 1000;
+			if (Tg <= 0) {
+				continue;
+			}
+			const vz = (g.b.z - g.a.z) / Tg + 0.5 * GRAVITY * Tg;
+			const L = Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y) || 1;
+			// (Across its way, to its left.)
+			const cx = -(g.b.y - g.a.y) / L;
+			const cy = (g.b.x - g.a.x) / L;
+			for (let t = g.t0; t <= g.t1; t += BALL_LOOK) {
+				const tau = (t - g.t0) / 1000;
+				const u = tau / Tg;
+				const bx = g.a.x + (g.b.x - g.a.x) * u;
+				const by = g.a.y + (g.b.y - g.a.y) * u;
+				const bz = g.a.z + vz * tau - 0.5 * GRAVITY * tau * tau;
+				const sf = (t - t0) / BODY_STEP;
+				const s0 = Math.floor(sf);
+				if (s0 < 0 || s0 + 1 >= n) {
+					continue;
+				}
+				const w = sf - s0;
+				const xAt = (i: number) =>
+					X[i]![s0]! + (X[i]![s0 + 1]! - X[i]![s0]!) * w;
+				const yAt = (i: number) =>
+					Y[i]![s0]! + (Y[i]![s0 + 1]! - Y[i]![s0]!) * w;
+				if (
+					Math.hypot(bx - xAt(f.from), by - yAt(f.from)) < OVER_ENDS ||
+					Math.hypot(bx - xAt(f.to), by - yAt(f.to)) < OVER_ENDS
+				) {
+					continue;
+				}
+				for (let i = 0; i < N; i++) {
+					if (i === f.from || i === f.to || (only && !only[i])) {
+						continue;
+					}
+					const dx = xAt(i) - bx;
+					const dy = yAt(i) - by;
+					// (NaN - not on the floor - is never nearer.)
+					if (
+						!(dx * dx + dy * dy < (BALL_ROOM + BALL_MARGIN + extra) ** 2) ||
+						bz - BALL_R >= crown[i]! + OVER_CLEAR
+					) {
+						continue;
+					}
+					const tr = tracks[i]!;
+					if (stays(tr, t, {}) >= 3) {
+						continue;
+					}
+					let r = runs.get(i);
+					if (!r) {
+						r = {
+							a: tr,
+							b: undefined,
+							t0: t,
+							t1: t,
+							most: 0,
+							ux: 0,
+							uy: 0,
+							vx: 0,
+							vy: 0,
+							wa: 0,
+							wb: 3,
+						};
+						runs.set(i, r);
+					}
+					// Stepped across its way, out as far as takes him clear of it
+					// there: as far beside its line as it is round from him -
+					// along its way from him, less.
+					const along = dx * cy - dy * cx;
+					const across = dx * cx + dy * cy;
+					const room = BALL_ROOM + BALL_MARGIN;
+					r.t1 = t;
+					r.most = Math.max(
+						r.most,
+						Math.sqrt(Math.max(0, room * room - along * along)) -
+							Math.abs(across),
+					);
+					// (Off to the side of it he is on - right on it, the same
+					// side every time for the same man.)
+					const side = Math.sign(across) || (tr.pid % 2 ? 1 : -1);
+					r.ux += cx * side;
+					r.uy += cy * side;
+				}
+			}
+		}
+		return runs;
+	};
+	const ballRuns = (f: Flight, only: Uint8Array | undefined, out: Run[]) => {
+		const legs = f.legs;
+		const T0 = legs[0]!.t0;
+		const T1 = legs.at(-1)!.t1;
+		if (T1 - T0 < BALL_LOOK) {
+			return;
+		}
+		// (Worked out exactly only with a man anywhere near it: from the one
+		// man's middle to the other's, give or take his hands out in front.)
+		const s0 = Math.max(0, Math.floor((T0 - t0) / BODY_STEP));
+		const s1 = Math.min(n - 1, Math.ceil((T1 - t0) / BODY_STEP));
+		const at = (i: number, t: number, xs: Float32Array[]) => {
+			const sf = Math.min(n - 1, Math.max(0, (t - t0) / BODY_STEP));
+			const a = Math.floor(sf);
+			const b = Math.min(n - 1, a + 1);
+			return xs[i]![a]! + (xs[i]![b]! - xs[i]![a]!) * (sf - a);
+		};
+		const fx = at(f.from, T0, X);
+		const fy = at(f.from, T0, Y);
+		const tx = at(f.to, T1, X);
+		const ty = at(f.to, T1, Y);
+		let near = false;
+		for (let s = s0; s <= s1 && !near; s++) {
+			const u = s1 > s0 ? (s - s0) / (s1 - s0) : 0;
+			const wx = fx + (tx - fx) * u;
+			const wy = fy + (ty - fy) * u;
+			for (let i = 0; i < N; i++) {
+				if (i === f.from || i === f.to || (only && !only[i])) {
+					continue;
+				}
+				const dx = X[i]![s]! - wx;
+				const dy = Y[i]![s]! - wy;
+				if (dx * dx + dy * dy < BALL_ROUGH * BALL_ROUGH) {
+					near = true;
+					break;
+				}
+			}
+		}
+		if (!near) {
+			return;
+		}
+		// Where it is, as near as a look at how each holds it tells - and, by
+		// the end of its way a man is anywhere near that, exactly as it is
+		// drawn (dearer: kept, as long as the man there is not moved as he
+		// throws it or takes it).
+		const A = f.exA ?? handsAt(f.from, fx, fy, T0);
+		const B = f.exB ?? handsAt(f.to, tx, ty, T1);
+		const exact = f.exA !== undefined && f.exB !== undefined;
+		let runs = lookAt(f, A, B, only, exact ? 0 : BALL_GUESS);
+		if (!exact && runs.size > 0) {
+			const half = (T0 + T1) / 2;
+			for (const r of runs.values()) {
+				if (r.t0 < half && f.exA === undefined) {
+					f.exA = evalBall(tl, T0, bodyFor);
+				}
+				if (r.t1 >= half && f.exB === undefined) {
+					f.exB = evalBall(tl, T1, bodyFor);
+				}
+			}
+			runs = lookAt(f, f.exA ?? A, f.exB ?? B, only, 0);
+		}
+		// (Held over a little either side of it going by: drawn, it goes by
+		// him a moment sooner or later than worked out here.)
+		// (And a hair past clear: stepped out to just clear, his steps
+		// smoothed through may leave him a hair short of it.)
+		for (const r of runs.values()) {
+			r.t0 -= BALL_HOLD;
+			r.t1 += BALL_HOLD;
+			r.most += BALL_HAIR;
+		}
+		out.push(...runs.values());
+	};
 	let steps = 0;
 	const touched = new Set<Track>();
 	// (The first go looks at everybody everywhere; each after it only at the
@@ -354,12 +691,23 @@ export const keepBodiesSolid = (
 		}
 		done.push(...open.values());
 		open.clear();
+		// Off the ball's way: each man it would go through, all of the
+		// stepping aside his (the ball's is never), across its way to the
+		// side he is on.
+		// (A pass whose thrower or catcher was moved goes another way now:
+		// looked at again for everybody.)
+		for (const f of flights) {
+			ballRuns(
+				f,
+				moved && !moved[f.from] && !moved[f.to] ? moved : undefined,
+				done,
+			);
+		}
 		if (done.length === 0) {
 			break;
 		}
 		const nowMoved = new Uint8Array(N);
 		const nowWhere = new Uint8Array(n);
-		const index = new Map(tracks.map((tr, i) => [tr, i]));
 		const again: [number, number, number][] = [];
 		for (const r of done) {
 			// The way apart: b to a, or - right through each other - across
@@ -367,7 +715,7 @@ export const keepBodiesSolid = (
 			let ux = r.ux;
 			let uy = r.uy;
 			let u = Math.hypot(ux, uy);
-			if (u / ((r.t1 - r.t0) / BODY_STEP + 1) < 0.3) {
+			if (r.b && u / ((r.t1 - r.t0) / BODY_STEP + 1) < 0.3) {
 				const v = Math.hypot(r.vx, r.vy);
 				const side = r.a.pid > r.b.pid ? 1 : -1;
 				ux = v > 1e-3 ? (-r.vy / v) * side : 0;
@@ -387,8 +735,13 @@ export const keepBodiesSolid = (
 			if (n0 < from) {
 				continue;
 			}
-			const add = (tr: Track, share: number, sx: number, sy: number) => {
-				if (share <= 0) {
+			const add = (
+				tr: Track | undefined,
+				share: number,
+				sx: number,
+				sy: number,
+			) => {
+				if (!tr || share <= 0) {
 					return;
 				}
 				const dx = sx * len * share;
@@ -417,6 +770,21 @@ export const keepBodiesSolid = (
 		}
 		for (const tr of touched) {
 			tr.nudges!.sort((x, y) => x.t0 - y.t0);
+		}
+		// (A pass thrown or caught by a man just moved, as he throws or
+		// catches it, goes another way now.)
+		forgetTurns(tracks.filter((_, i) => nowMoved[i]));
+		const movedAt = (i: number, t: number) => {
+			const s = (t - t0) / BODY_STEP;
+			return again.some(([j, s0, s1]) => j === i && s0 <= s && s <= s1);
+		};
+		for (const f of flights) {
+			if (f.exA && movedAt(f.from, f.legs[0]!.t0)) {
+				f.exA = undefined;
+			}
+			if (f.exB && movedAt(f.to, f.legs.at(-1)!.t1)) {
+				f.exB = undefined;
+			}
 		}
 		// (Where they are now, those moved - once their steps are in order.)
 		for (const [i, s0, s1] of again) {

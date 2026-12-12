@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1377,
+		date: "2026-12-12",
+		text: "In 3D games, a defender standing where a pass is going now steps out of the ball's way as it flies by, the same way players already never walk through each other, instead of the ball flying through his body. Passes through a defender are down by more than half again.",
+	},
+	{
 		n: 1376,
 		date: "2026-12-12",
 		text: "In 3D games, a player throwing an over-the-head pass now lifts the ball up smoothly over the whole wind-up instead of his hands snapping from his waist to over his head in a single frame. The glitchy-looking jump showed up about a dozen times a game; now it's almost gone.",

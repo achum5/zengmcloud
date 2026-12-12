@@ -2270,7 +2270,7 @@ const keptOffAt = (list: Sep[], t: number): boolean => {
 // he faces where he is really going. Facing where his run would have him
 // heading, he ran backward at full speed. (Carried off to the side of how he
 // faces - a slide with the ball, say - he goes on as he was.)
-const yawTarget = (
+export const yawTarget = (
 	tl: CourtTimeline,
 	tr: Track,
 	t: number,
@@ -2883,7 +2883,7 @@ const committedAt = (tl: CourtTimeline, tr: Track, k: number): boolean => {
 // moment it was worked out from.
 const beatYaws = new WeakMap<Track, Map<number, Turning>>();
 // (Forgotten when where they are is changed after the fact - see
-// clearTheBall in director.ts, and the floor's plays, floor/inGame.ts - his
+// keepBodiesSolid in solid.ts, and the floor's plays, floor/inGame.ts - his
 // planned steps and how he leans with the rest: steps planned along where
 // he went before, and kept, leave his feet behind on the floor as he goes
 // on, his legs stretched out after them.)
