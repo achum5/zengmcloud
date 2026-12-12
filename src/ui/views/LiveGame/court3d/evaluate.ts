@@ -5558,10 +5558,33 @@ export const START_MS = 220;
 export const STOOD_MS = 500;
 const MOVE_ARMS_MS = 60;
 // (Into a pass - picking up his dribble for it on the move, say - his arms
-// get to it before it goes, however long the rest of him takes to settle:
-// not let go from down where his dribble had them. A quick pass is gone a
-// tenth of a second or so after he takes the ball - see director.ts.)
+// get to it as it goes, however long the rest of him takes to settle: not
+// let go from down where his dribble had them. Over all the time he has
+// till it goes (see letGoIn) - never quicker than PASS_ARMS_MS, a quick pass
+// gone a tenth of a second or so after he takes the ball (see director.ts)
+// - not there in a tenth and then waiting with it: a ball taken up over his
+// head from down at his hips, in a tenth, is his hands two feet in a frame.)
 const PASS_ARMS_MS = 100;
+// (How long from `t` until he lets the ball go (ms): the pass leaving his
+// hands, a second from then at the most.)
+const LET_GO_LOOK = 1000;
+const letGoIn = (tl: CourtTimeline, pid: number, t: number): number => {
+	for (let i = ballIndexAt(tl, t); i < tl.ball.length; i++) {
+		const s = tl.ball[i]!;
+		if (s.t0 > t + LET_GO_LOOK) {
+			break;
+		}
+		if (
+			s.kind === "fly" &&
+			"pid" in s.from &&
+			s.from.pid === pid &&
+			s.t0 >= t
+		) {
+			return s.t0 - t;
+		}
+	}
+	return Infinity;
+};
 // (Into a catch, his hands are out for it - up high, or down low, where it
 // comes - when it gets there, a tenth of a second or so into his catch
 // (see CATCH_HIT in director.ts), however long the rest of him takes to
@@ -6019,7 +6042,12 @@ const blendInto = (
 				: actBack(before.anim) && PIVOTS.has(anim)
 					? { arms: ease(BLEND_MS) }
 					: PASSES.has(baseOf(anim)) && !PASSES.has(baseOf(before.anim))
-						? { arms: Math.min(w, ease(PASS_ARMS_MS)) }
+						? {
+								arms: Math.min(
+									w,
+									ease(Math.max(PASS_ARMS_MS, letGoIn(tl, tr.pid, hi))),
+								),
+							}
 						: CATCHES.has(baseOf(anim)) && !CATCHES.has(baseOf(before.anim))
 							? { arms: Math.min(w, ease(CATCH_ARMS_MS)) }
 							: {}),
