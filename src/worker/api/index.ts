@@ -8455,7 +8455,7 @@ const validatePlayoffSettings = ({
 };
 
 // For the user's team, available everywhere from the navbar
-const getRosterComposition = async () => {
+const getRosterComposition = () => {
 	return team.getRosterComposition(g.get("userTid"));
 };
 
