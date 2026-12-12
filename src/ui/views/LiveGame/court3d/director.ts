@@ -55,6 +55,7 @@ import {
 	FT_LINE_DEPTH,
 	FT_SHOOTER_DEPTH,
 	ftDefenseSpot,
+	laneFacing,
 	ftOfficialBall,
 	BREAK_OFFICIALS,
 	breakOfficialBall,
@@ -23140,22 +23141,31 @@ class Director {
 			const there = this.walkTo(
 				[
 					...def.map((pid, j) => {
-						const [dd, ac] = ftDefenseSpot(j);
+						const [dd, ac] = ftDefenseSpot(j, this.floorLines);
 						return { pid, at: spot(team, dd, ac), face: -dir as 1 | -1 };
 					}),
 					...off.map((pid, j) => {
-						const [dd, ac] = ftOffenseSpot(j);
+						const [dd, ac] = ftOffenseSpot(j, this.floorLines);
 						return { pid, at: spot(team, dd, ac), face: dir };
 					}),
 					{ pid: shooter, at: line, face: dir },
 				],
 				T + 400,
 			);
+			// (On the lane, in across it - his head round to the ball.)
 			def.forEach((pid, j) => {
-				this.lookAt(pid, there + 1, j < 3 ? rimSpot : line);
+				this.lookAt(
+					pid,
+					there + 1,
+					j < 3 ? laneFacing(team, this.posOf(pid)) : line,
+				);
 			});
 			off.forEach((pid, j) => {
-				this.lookAt(pid, there + 1, j < 2 ? rimSpot : line);
+				this.lookAt(
+					pid,
+					there + 1,
+					j < 2 ? laneFacing(team, this.posOf(pid)) : line,
+				);
 			});
 			this.lookAt(shooter, there + 1, rimSpot);
 			// (And the official there to hand it to him.)
@@ -23273,6 +23283,7 @@ class Director {
 		// hand, in to box out.
 		const lane = [...def.slice(0, 3), ...off.slice(0, 2)];
 		for (const pid of lane) {
+			const across = laneFacing(team, this.posOf(pid));
 			// (Worn down, he is bent over, hands on his knees, getting his
 			// breath - see tired.)
 			const worn = (this.tired(pid) ?? 0) > WORN;
@@ -23283,7 +23294,7 @@ class Director {
 					"laneSet",
 					caught + 150 + 350 * hash01(pid, 19),
 					release,
-					{ look: rimSpot },
+					{ look: across },
 				);
 			} else if (h < 0.75) {
 				this.act(
@@ -23291,7 +23302,7 @@ class Director {
 					!worn && (h < 0.45 || off.includes(pid)) ? "hips" : "crouch",
 					Math.max(T, ready),
 					at + 600,
-					{ look: S },
+					{ look: across },
 				);
 			}
 		}
@@ -23335,7 +23346,7 @@ class Director {
 				this.act(mate, "lowFive", met + 20, met + 520, { look: S2 });
 				this.act(shooter, "lowFive", met + 20, met + 520, { look: meet });
 				this.go(mate, home, met + 560, WALK * 1.5, "walk");
-				this.lookAt(mate, met + 561, rimSpot);
+				this.lookAt(mate, met + 561, laneFacing(team, home));
 				t = met + 140;
 			});
 			if (mates.length) {

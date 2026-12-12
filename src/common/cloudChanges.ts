@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1373,
+		date: "2026-12-12",
+		text: "In 3D games, players line up for free throws the way NBA players do on film: the low defender stands below the block, the shooter's teammates in the next space up, everyone a step off the lane line and turned to face across the lane instead of square to the rim. On the last free throw most now bend over with their hands on their knees. Players standing or walking during dead balls now let their arms hang and swing naturally instead of holding them out in front.",
+	},
+	{
 		n: 1372,
 		date: "2026-12-12",
 		text: "In 3D games, over-the-top passes now really go over the defender. The passer lifts the ball up over his head before letting it go, the pass is in the air long enough to arc over the man in front of him, and the catcher has his hands up for it when it arrives. Passes that went right through a defender are down by about a third.",

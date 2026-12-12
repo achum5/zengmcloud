@@ -1,3 +1,4 @@
+import { type CourtMarks, PRO_MARKS } from "../../../../common/courtMarks.ts";
 import { COURT_H, COURT_W, RIM_INSET } from "../courtSpots.ts";
 
 // The 3D court lives in the same world as the 2D court - feet, x along the
@@ -269,7 +270,7 @@ export const huddleRing = (t: Side): Pt[] => {
 };
 
 // Free throw alignment, by depth from the shooting team's baseline: the
-// defense takes the blocks nearest the rim, the offense the spots between.
+// defense takes the spaces nearest the rim, the offense the spaces between.
 export const FT_LINE_DEPTH = 19;
 // The line is two inches wide, the near edge 15 feet from the glass.
 export const FT_LINE_WIDTH = 2 / 12;
@@ -277,27 +278,40 @@ export const FT_LINE_WIDTH = 2 / 12;
 // him with the ball low on his dribble, a couple of inches short of it (a
 // tall man's longer stride too).
 export const FT_SHOOTER_DEPTH = FT_LINE_DEPTH + FT_LINE_WIDTH + 1.5;
-// The lane spaces, marked off up each side of the lane: the block (7 to 8
-// feet out), then three feet each - the first for the defense, the second
-// for the offense, the third for the defense again. A man in one stands in
-// the middle of it, side on to the lane and his toes short of its line.
-export const LANE_SPACES: [number, number][] = [
-	[8, 11],
-	[11, 14],
-	[14, 17],
+// The lane spaces up each side of the lane (see courtMarks.ts: an NBA floor
+// lines up below the block and above it, a college one above it). A man in
+// one stands side on to the lane, his toes just short of its line: NBA men
+// on film 0.8 to 1.6 feet out from it, ours had stood near two.
+export const LANE_SPACES = PRO_MARKS.laneSpaces;
+const LANE_OUT = 1.45;
+const laneSpot = (
+	space: number,
+	side: 1 | -1,
+	m: CourtMarks = PRO_MARKS,
+): [number, number] => [
+	m.laneStands[space]!,
+	25 + side * (m.laneHalf + LANE_OUT),
 ];
-const LANE_EDGE = 8;
-const LANE_OUT = 1.7;
-const laneSpot = (space: number, side: 1 | -1): [number, number] => [
-	(LANE_SPACES[space]![0] + LANE_SPACES[space]![1]) / 2,
-	25 + side * (LANE_EDGE + LANE_OUT),
+// Which way a man on the lane faces, stood in his space: in across the lane,
+// turned toward the rim only so much (LANE_TURN of the way) - his head comes
+// round to the ball. (NBA men on the lane on film: hips square to the lane
+// line 0 to 5 degrees off toward the baseline down by the block, 5 to 10 a
+// space up, 12 to 18 two up - about a third of the way round to the rim.
+// Ours faced the rim square, and in between free throws the shooter.)
+const LANE_TURN = 0.3;
+export const laneFacing = (t: Side, at: Pt): Pt => {
+	const depth = depthOf(t, at);
+	return spot(t, depth - LANE_TURN * (depth - RIM_INSET), COURT_H / 2);
+};
+const ftDefense = (m: CourtMarks): [number, number][] => [
+	laneSpot(0, -1, m),
+	laneSpot(0, 1, m),
+	laneSpot(2, -1, m),
 ];
-export const FT_DEFENSE: [number, number][] = [
-	laneSpot(0, -1),
-	laneSpot(0, 1),
-	laneSpot(2, -1),
+const ftOffense = (m: CourtMarks): [number, number][] => [
+	laneSpot(1, 1, m),
+	laneSpot(1, -1, m),
 ];
-export const FT_OFFENSE: [number, number][] = [laneSpot(1, 1), laneSpot(1, -1)];
 // About how long the officials can take to get to where the game next
 // wants them (ms) - they run there (see crew.ts) - for whatever waits on
 // one: the ball handed to the shooter at the line.
@@ -357,7 +371,14 @@ export const ftBackSpot = (k: number): [number, number] => {
 
 // The j-th tallest defender and the j-th tallest of the shooter's teammates:
 // the lane spots first, then back behind the arc.
-export const ftDefenseSpot = (j: number): [number, number] =>
-	FT_DEFENSE[j] ?? ftBackSpot(j - FT_DEFENSE.length);
-export const ftOffenseSpot = (j: number): [number, number] =>
-	FT_OFFENSE[j] ?? ftBackSpot(j);
+export const ftDefenseSpot = (
+	j: number,
+	m: CourtMarks = PRO_MARKS,
+): [number, number] => {
+	const lane = ftDefense(m);
+	return lane[j] ?? ftBackSpot(j - lane.length);
+};
+export const ftOffenseSpot = (
+	j: number,
+	m: CourtMarks = PRO_MARKS,
+): [number, number] => ftOffense(m)[j] ?? ftBackSpot(j);

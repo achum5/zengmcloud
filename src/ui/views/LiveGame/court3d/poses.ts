@@ -738,29 +738,35 @@ const P = {
 	}),
 	// Stood easy, the ball dead - a whistle, a free throw: up straight, his
 	// knees all but locked, feet under his hips, arms hanging loose at his
-	// sides.
+	// sides. (NBA men stood on the lane at a free throw, on broadcast film:
+	// lean 1 to 11, most about 3; the upper arms hanging a little behind
+	// plumb, 6 to 13 degrees, the elbows given 26 to 35 - ours held the
+	// arms a little out in front, near straight.)
 	easy: pose({
 		hipN: -2,
 		kneeN: 6,
 		hipF: 4,
 		kneeF: 8,
 		lean: 3,
-		shN: 5,
-		elN: 14,
-		shF: 7,
-		elF: 16,
+		shN: -10,
+		elN: 30,
+		shF: -9,
+		elF: 32,
 		abN: 9,
 		abF: 9,
 		wide: 0.22,
 	}),
 	// On the lane for the last free throw, the shooter with the ball: bent
-	// over in his legs, hands on his knees, watching the rim...
+	// over in his legs, hands on his knees, watching the rim... (Bent right
+	// over at the waist: NBA men on the lane on film lean 48 to 62 degrees,
+	// most near 60, hands on or by their knees till it leaves the shooter's
+	// hand - ours leant 34.)
 	laneWait: pose({
 		hipN: 34,
 		kneeN: 46,
 		hipF: 38,
 		kneeF: 50,
-		lean: 34,
+		lean: 59,
 		shN: 6,
 		elN: 8,
 		abN: 10,
@@ -1440,7 +1446,11 @@ const GAITS: Record<GaitMode, Gait> = {
 	// (As a player walks - a 2K26 walk: his arms hanging loose at his
 	// sides, close in, swinging a little; the foot carried through just
 	// clear of the floor. His hips no higher: his leg reaches the floor
-	// where his foot lands as it is.)
+	// where his foot lands as it is. NBA men walking about with the ball
+	// dead, on broadcast film, at 2.5 to 3 ft/s: up straight, lean -2 to
+	// 10, most 2 or 3 - as ours; the arms swinging from about 5 degrees in
+	// front of plumb to 25 behind it, the elbows given about 25 - ours swung
+	// 14 either way, near straight.)
 	walk: {
 		stride: 4.8,
 		duty: 0.6,
@@ -1456,9 +1466,9 @@ const GAITS: Record<GaitMode, Gait> = {
 			[0.88, 26, 6],
 		],
 		lean: 3,
-		armFwd: 14,
-		armBack: 14,
-		elbow: 12,
+		armFwd: 5,
+		armBack: 25,
+		elbow: 24,
 		pump: 8,
 		twist: 3,
 		wide: 0.02,
@@ -3723,8 +3733,8 @@ const EASY_SWAY: Pose[] = [
 		kneeF: 17,
 		tilt: -2.5,
 		twist: 3,
-		shN: 3,
-		shF: 10,
+		shN: P.easy.shN - 2,
+		shF: P.easy.shF + 3,
 	},
 	{ ...P.easy, kneeN: 7, kneeF: 9, lean: 4 },
 	{
@@ -3734,8 +3744,8 @@ const EASY_SWAY: Pose[] = [
 		kneeF: 3,
 		tilt: 2.5,
 		twist: -3,
-		shN: 9,
-		shF: 4,
+		shN: P.easy.shN + 4,
+		shF: P.easy.shF - 3,
 	},
 ];
 // (Off the ball on defense: his weight eased from foot to foot, a hand
@@ -4167,12 +4177,15 @@ export const ANIMS = {
 		keys: [
 			[0, P.easy],
 			[0.3, P.laneWait],
-			[0.72, { ...P.laneWait, kneeN: 50, kneeF: 54, lean: 36 }],
+			[0.72, { ...P.laneWait, kneeN: 50, kneeF: 54 }],
 			[1, P.laneGo],
 		],
 	},
-	// His own ways of waiting on the lane for it (see ownWay) - up into
-	// the same as it goes: taller, his hands up in front of him ready...
+	// His own ways of waiting on the lane for it (see ownWay) - stood up
+	// over it, his arms hanging at his sides (an NBA man on the lane on
+	// film, the last free throw: lean 11, the upper arms a little behind
+	// plumb, the elbows given 35 to 60 - not held up in front of his chest,
+	// which nobody on film did)...
 	laneSetUp: {
 		kind: "act",
 		n: 6,
@@ -4181,39 +4194,35 @@ export const ANIMS = {
 			[
 				0.3,
 				pose({
-					hipN: 18,
-					kneeN: 34,
-					hipF: 22,
-					kneeF: 38,
-					lean: 16,
-					shN: 30,
-					elN: 96,
-					abN: 20,
-					wrN: 16,
-					shF: 30,
-					elF: 96,
-					abF: 20,
-					wrF: 16,
-					wide: 0.55,
+					hipN: 8,
+					kneeN: 20,
+					hipF: 12,
+					kneeF: 22,
+					lean: 9,
+					shN: -12,
+					elN: 42,
+					abN: 5,
+					shF: -14,
+					elF: 36,
+					abF: 6,
+					wide: 0.4,
 				}),
 			],
 			[
 				0.72,
 				pose({
-					hipN: 22,
-					kneeN: 44,
-					hipF: 26,
-					kneeF: 48,
-					lean: 20,
-					shN: 26,
-					elN: 100,
-					abN: 22,
-					wrN: 18,
-					shF: 26,
-					elF: 100,
-					abF: 22,
-					wrF: 18,
-					wide: 0.58,
+					hipN: 12,
+					kneeN: 28,
+					hipF: 16,
+					kneeF: 30,
+					lean: 12,
+					shN: -12,
+					elN: 46,
+					abN: 6,
+					shF: -14,
+					elF: 40,
+					abF: 7,
+					wide: 0.44,
 				}),
 			],
 			[1, P.laneGo],
@@ -4232,7 +4241,7 @@ export const ANIMS = {
 					kneeN: 18,
 					hipF: 10,
 					kneeF: 20,
-					lean: 6,
+					lean: 1,
 					onHipN: 1,
 					onHipF: 1,
 					wide: 0.45,
@@ -11710,7 +11719,9 @@ export const ANIMS = {
 				abF: 30,
 				onHipN: 1,
 				onHipF: 1,
-				lean: inn ? 6 : 13,
+				// (Stood up straight: NBA men on their hips on the lane at a
+				// free throw, on film, lean -2 to 3.)
+				lean: inn ? 0 : 5,
 				hipN: side > 0 ? -1 : 6,
 				kneeN: side > 0 ? 3 : 16,
 				hipF: side > 0 ? 6 : -1,
@@ -18031,9 +18042,13 @@ export const postUpWith = (pid: number): AnimName => {
 	return r < 0.5 ? "postUp" : r < 0.75 ? "postUpSeal" : "postUpTarget";
 };
 // And his own way of waiting on the lane, the same every game.
+// (NBA men on the lane at the last free throw, on film: 8 in 10 bent over,
+// hands on or by their knees; the rest stood over it, arms hanging - none
+// with his hands up in front of him, and no more than a man in ten on his
+// hips.)
 export const laneWith = (pid: number): AnimName => {
 	const r = styleUnit(pid, 28);
-	return r < 0.5 ? "laneSet" : r < 0.78 ? "laneSetUp" : "laneSetHips";
+	return r < 0.78 ? "laneSet" : r < 0.93 ? "laneSetUp" : "laneSetHips";
 };
 // And his own stroke at the line: some sit down deep into it.
 export const setShotWith = (pid: number): AnimName =>

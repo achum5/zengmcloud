@@ -20,6 +20,11 @@ export type CourtMarks = {
 	corner: number;
 	// Half the lane's width.
 	laneHalf: number;
+	// The lane spaces a free throw is lined up in, up each side of the lane
+	// (from the baseline, feet): the defense's, the offense's, the
+	// defense's again - and where in each a man stands.
+	laneSpaces: [number, number][];
+	laneStands: number[];
 };
 
 export const PRO_MARKS: CourtMarks = {
@@ -27,6 +32,18 @@ export const PRO_MARKS: CourtMarks = {
 	arc: 23.75,
 	corner: 22,
 	laneHalf: 8,
+	// The block 7 to 8 feet out, a neutral zone: the defense below it, the
+	// offense above it, the defense again above that. (NBA free throws on
+	// broadcast film, the camera solved off the painted lines: the low
+	// defenders 5.6 to 7.2 feet out, up against the block; the shooter's men
+	// 8.6 to 9.8; the man in the third 12.2 to 12.7. Ours had stood a space
+	// further up each, as a college lane lines up.)
+	laneSpaces: [
+		[4, 7],
+		[8, 11],
+		[11, 14],
+	],
+	laneStands: [5.8, 9.4, 12.5],
 };
 
 export const COLLEGE_MARKS: CourtMarks = {
@@ -34,6 +51,14 @@ export const COLLEGE_MARKS: CourtMarks = {
 	arc: 22 + 1.75 / 12,
 	corner: 21 + 7.875 / 12,
 	laneHalf: 6,
+	// The defense in the first space above the block, the offense above
+	// them, the defense again above that - each man in the middle of his.
+	laneSpaces: [
+		[8, 11],
+		[11, 14],
+		[14, 17],
+	],
+	laneStands: [9.5, 12.5, 15.5],
 };
 
 export const courtMarksFor = (college: boolean | undefined): CourtMarks =>
