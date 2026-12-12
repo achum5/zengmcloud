@@ -356,6 +356,40 @@ export type Move = {
 	// each leg's length, right, left - then, a foot up, where each is in its
 	// swing and from where, NaN for not: see stepping.ts StepLeg.)
 	strides?: number[];
+	// The same, as they come in to the page (see starts.ts): STRIDES_PER_RUN
+	// (evaluate.ts) numbers from `leg` on in `legs`, his for the whole part -
+	// kept as they came, not each run's strides a list of its own (on the
+	// page, a game's runs - one every tenth of a second, a learned play's -
+	// are most of what it holds: see sharedJoins).
+	legs?: Float64Array;
+	leg?: number;
+};
+// WHERE ONE RUN ENDS AND THE NEXT BEGINS, HELD ONCE. A man's next run
+// begins, nearly always, at the very spot his last one ended - so it is
+// the same spot for both, not a copy of it for each. A game staged is
+// mostly its runs (a learned play lays one every tenth of a second: well
+// over 100,000 in a game), all of them held on the page as it is shown;
+// and on a phone near the end of its memory the browser goes through all
+// that the page holds each time it clears away what the frames threw away
+// (Safari, every clearing then: Alex's iPhone 16 Pro Max, 2026-12-12, 44-51
+// fps). Nothing changes a run's spots once it is staged (each is a run's
+// own, swapped for another if ever, never moved), so nothing can tell the
+// two apart; and the part sent to the page carries each one once.
+export const sharedJoins = (tl: CourtTimeline): void => {
+	for (const tr of tl.tracks.values()) {
+		const moves = tr.moves;
+		for (let i = 1; i < moves.length; i++) {
+			const end = moves[i - 1]!.to;
+			const mv = moves[i]!;
+			if (
+				mv.from !== end &&
+				Object.is(mv.from.x, end.x) &&
+				Object.is(mv.from.y, end.y)
+			) {
+				mv.from = end;
+			}
+		}
+	}
 };
 // (By pid: his stretches one after another - each its start and end, how
 // many steps each foot takes, right then left, then each step: down from,
@@ -36826,6 +36860,9 @@ const compileHere = (
 		// it, who it is coming to, stays put.)
 		keepBodiesSolid(tl, from);
 		noCarry(tl, from);
+		// (Staged: each spot where one of a man's runs meets the next held
+		// once.)
+		sharedJoins(tl);
 		if (!last) {
 			tl.upTo = to + 1;
 			if (from === undefined) {

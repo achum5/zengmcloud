@@ -16698,7 +16698,23 @@ export const headOf = (b: Body, q0: Posed): V3 => {
 	const t = overFeetTip(b, q);
 	return t ? tippedOver(t, turned) : turned;
 };
+// HIS SKELETON IN A POSE, worked out once for it: asked of the same pose
+// again and again in a frame - his body built on it, where his head is on
+// it, where his head is drawn (see gpu/men.ts readyMan, gpu/scene.ts
+// headsPut) - all of him made and thrown away each time, on a phone
+// clearing it all away again. (A pose, once made, and a body are never
+// changed; nor is what is worked out from them - each change a copy.)
+const skeletons = new WeakMap<Posed, { b: Body; sk: Skeleton }>();
 export const skeleton = (b: Body, q0: Posed): Skeleton => {
+	const was = skeletons.get(q0);
+	if (was && was.b === b) {
+		return was.sk;
+	}
+	const sk = skeletonOf(b, q0);
+	skeletons.set(q0, { b, sk });
+	return sk;
+};
+const skeletonOf = (b: Body, q0: Posed): Skeleton => {
 	if (q0.moved) {
 		return movedSkeleton(b, q0, q0.moved);
 	}

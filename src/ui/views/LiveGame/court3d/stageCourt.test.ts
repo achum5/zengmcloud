@@ -159,7 +159,9 @@ describe("3D: a game staged a period at a time", () => {
 		await new Promise((resolve) => setTimeout(resolve, 50));
 		// (Kept where a run goes on from the one before.)
 		const runs = [...seen.at(-1)!.tracks.values()].flatMap((tr) => tr.moves);
-		const kept = runs.filter((mv) => mv.strides !== undefined).length;
+		const kept = runs.filter(
+			(mv) => (mv.strides ?? mv.legs) !== undefined,
+		).length;
 		assert.isAbove(kept, runs.length / 4);
 		assert.isTrue(seen.at(-1)!.ball.every((seg) => seg.faces !== undefined));
 	}, 60_000);
@@ -217,7 +219,7 @@ describe("3D: a game staged a period at a time", () => {
 			assert.isTrue(tl.ball.every((seg) => seg.faces !== undefined));
 			assert.isTrue(
 				[...tl.tracks.values()].some((tr) =>
-					tr.moves.some((mv) => mv.strides !== undefined),
+					tr.moves.some((mv) => (mv.strides ?? mv.legs) !== undefined),
 				),
 			);
 		}

@@ -1782,7 +1782,7 @@ const steppingOf = (
 	// out - they are begun afresh that far back, as cut to, not worked out
 	// all the way from the last he was shown going through, a minute or
 	// more of runs in one frame: a third of a second on a phone.)
-	const kept = staging ? undefined : run.mv.strides;
+	const kept = staging ? undefined : keptStrides(run.mv);
 	if (!cutTo && !kept) {
 		let j = k;
 		while (
@@ -1879,8 +1879,16 @@ const steppingOf = (
 	return out;
 };
 
+// (A run's strides as they come in to the page, NaN where there are none:
+// see Move's strides.)
+export const STRIDES_PER_RUN = 7;
+// (A run's strides as kept: its own, as staged - or as they came in, his
+// for the whole part, read at the run's - see Move's legs.)
+const keptStrides = (mv: Move): ArrayLike<number> | undefined =>
+	mv.strides ??
+	(mv.legs ? mv.legs.subarray(mv.leg!, mv.leg! + STRIDES_PER_RUN) : undefined);
 // (A leg as kept - see Move's strides.)
-const keptLeg = (a: number[], len: number, up: number): StepLeg => {
+const keptLeg = (a: ArrayLike<number>, len: number, up: number): StepLeg => {
 	const leg: StepLeg = { len: a[len]! };
 	if (a.length > 3 && !Number.isNaN(a[up]!)) {
 		leg.up = a[up]!;
@@ -9695,7 +9703,7 @@ export const ballBearing = (
 	let near = 0;
 	const n = LOOK_SPAN / LOOK_EVERY;
 	for (let i = -1; i < n; i++) {
-		const b = ballSpot(tl, g - i * LOOK_EVERY);
+		const b = ballOnGrid(tl, g - i * LOOK_EVERY);
 		if (!b) {
 			continue;
 		}
@@ -9712,6 +9720,34 @@ export const ballBearing = (
 	return sx * sx + sy * sy < 1e-9
 		? undefined
 		: { yaw: Math.atan2(sy, sx), near: near / n };
+};
+// (Where the ball is at each step of LOOK_EVERY, as ballBearing takes it:
+// worked out once for everybody looking at it - every man on the floor and
+// on the benches, the officials - frame after frame, not again for each.
+// Each step's the same whoever asks, and his runs and the ball's never
+// change once staged: see sharedJoins.)
+const ballGrid = new WeakMap<CourtTimeline, Map<number, Pt | null>>();
+const BALL_GRID_KEPT = 128;
+const ballOnGrid = (tl: CourtTimeline, t: number): Pt | undefined => {
+	if (staging) {
+		return ballSpot(tl, t);
+	}
+	let kept = ballGrid.get(tl);
+	if (!kept) {
+		kept = new Map();
+		ballGrid.set(tl, kept);
+	}
+	const was = kept.get(t);
+	if (was !== undefined) {
+		return was ?? undefined;
+	}
+	if (kept.size >= BALL_GRID_KEPT) {
+		kept.clear();
+	}
+	const b = ballSpot(tl, t);
+	const at = b ? { x: b.x, y: b.y } : undefined;
+	kept.set(t, at ?? null);
+	return at;
 };
 // Where one end of the ball's flight is on the floor at `when`: the spot,
 // or where the man it leaves or goes to is.

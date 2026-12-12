@@ -268,7 +268,7 @@ describe("3D: the same game staged on every device", () => {
 			// the possession sim's, his steps.)
 			assert.isTrue(
 				[...alone.tracks.values()].some((tr) =>
-					tr.moves.some((mv) => mv.strides !== undefined),
+					tr.moves.some((mv) => (mv.strides ?? mv.legs) !== undefined),
 				),
 			);
 			assert.strictEqual((alone.keptSteps?.[0]?.size ?? 0) > 0, possession);

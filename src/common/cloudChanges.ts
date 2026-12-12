@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1379,
+		date: "2026-12-12",
+		text: "3D games should run smoother on iPhones. Near its memory limit Safari stops many times a second to clear memory, and each stop takes longer the more pieces the game is holding: once a 3D game is fully loaded it now holds about a quarter fewer, and each frame leaves a little less behind to clear (where the ball is and each player's skeleton are worked out once a frame instead of over and over).",
+	},
+	{
 		n: 1378,
 		date: "2026-12-12",
 		text: "In 3D games, a pass thrown over the top of the defender in front of the passer now really goes over him: the passer takes the ball up over his head before letting it go (before, he often threw it the moment he picked it up, from his chest, straight into the defender), and the ball is lofted high enough to clear that defender's actual height. When there isn't time to get it up and over, he passes it another way. Passes going through a defender are down by about 40%.",

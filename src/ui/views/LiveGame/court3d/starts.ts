@@ -1,6 +1,11 @@
 import { withBaskets } from "./geometry.ts";
 import type { KeptSteps } from "./director.ts";
-import { forgetTurns, keptStepsOf, stageStarts } from "./evaluate.ts";
+import {
+	forgetTurns,
+	keptStepsOf,
+	STRIDES_PER_RUN,
+	stageStarts,
+} from "./evaluate.ts";
 import type { Staged } from "./parts.ts";
 import { sameEverywhere } from "./sameMath.ts";
 
@@ -27,7 +32,7 @@ export type Starts = {
 	steps: (Float64Array | undefined)[];
 	faces: Float64Array;
 };
-const PER_RUN = 7;
+const PER_RUN = STRIDES_PER_RUN;
 
 // In the worker, the part just staged and sent.
 export const startsOf = (tl: Staged): Starts => {
@@ -82,19 +87,14 @@ export const withStarts = (tl: Staged, s: Starts): void => {
 		if (!moves || moves.length * PER_RUN !== a.length) {
 			return;
 		}
+		// (Kept as they came, each run reading its own: see Move's legs.)
 		moves.forEach((mv, k) => {
 			const o = k * PER_RUN;
 			if (Number.isNaN(a[o]!)) {
 				return;
 			}
-			// (Each foot's swing only for one up: see Move's strides.)
-			mv.strides =
-				Number.isNaN(a[o + 3]!) &&
-				Number.isNaN(a[o + 4]!) &&
-				Number.isNaN(a[o + 5]!) &&
-				Number.isNaN(a[o + 6]!)
-					? [a[o]!, a[o + 1]!, a[o + 2]!]
-					: Array.from(a.subarray(o, o + PER_RUN));
+			mv.legs = a;
+			mv.leg = o;
 		});
 	});
 	if (s.faces.length === tl.ball.length) {
