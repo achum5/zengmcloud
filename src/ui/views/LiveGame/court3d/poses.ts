@@ -4252,7 +4252,14 @@ export const ANIMS = {
 		pose: (i) => (i ? { ...P.hold, kneeN: 44, kneeF: 46, lean: 15 } : P.hold),
 	},
 	// Boxing out: his back into the man behind him, sat down low and wide,
-	// arms up and out to keep him there, eyes on the ball.
+	// eyes on the ball - and his arms as NBA men's are on film (box-outs
+	// lifted off the Jazz-Lakers broadcast, the camera solved off the
+	// court's lines, one more off Thunder-Suns the same): the upper arms
+	// down by his sides, a little out and forward (about 10 degrees, film
+	// -9 to 21), the elbows bent (80-100) so his forearms come up in front
+	// of him - not held up and out at his shoulders, as a coaching drawing
+	// has it. Chest up over it: 15 at the waist (film men -8 to 23, a man
+	// backing in upright).
 	boxOut: {
 		kind: "loop",
 		n: 2,
@@ -4263,18 +4270,18 @@ export const ANIMS = {
 				kneeN: 76 + i * 6,
 				hipF: 44,
 				kneeF: 78 + i * 6,
-				lean: 22,
-				shN: 66 + i * 6,
-				elN: 104,
-				abN: 56,
-				shF: 66 - i * 6,
-				elF: 104,
-				abF: 56,
+				lean: 15,
+				shN: 10 + i * 4,
+				elN: 85,
+				abN: 12,
+				shF: 10 - i * 4,
+				elF: 85,
+				abF: 12,
 				wide: 1.05,
 			}),
 	},
 	// His own ways of putting a body on a man for the board (see
-	// boxOutWith): his hands up high, ready for it...
+	// boxOutWith): his hands up in front of his chest, ready for it...
 	boxOutHigh: {
 		kind: "loop",
 		n: 2,
@@ -4285,17 +4292,19 @@ export const ANIMS = {
 				kneeN: 72 + i * 6,
 				hipF: 42,
 				kneeF: 74 + i * 6,
-				lean: 18,
-				shN: 128 + i * 6,
-				elN: 50,
-				abN: 30,
-				shF: 128 - i * 6,
-				elF: 50,
-				abF: 30,
+				lean: 20,
+				shN: 33 + i * 4,
+				elN: 62,
+				abN: 4,
+				shF: 33 - i * 4,
+				elF: 62,
+				abF: 4,
 				wide: 1.0,
 			}),
 	},
-	// ...or his arms straight out wide, taking up all the room he can.
+	// ...or one arm out wide at his shoulder, feeling for him and taking up
+	// the room, the other down and bent, barring him - backing into him
+	// upright.
 	boxOutWide: {
 		kind: "loop",
 		n: 2,
@@ -4306,13 +4315,13 @@ export const ANIMS = {
 				kneeN: 78 + i * 6,
 				hipF: 46,
 				kneeF: 80 + i * 6,
-				lean: 24,
-				shN: 58 + i * 4,
-				elN: 28,
-				abN: 78,
-				shF: 58 - i * 4,
-				elF: 28,
-				abF: 78,
+				lean: 8,
+				shN: 82 + i * 4,
+				elN: 82,
+				abN: 32,
+				shF: 18 - i * 4,
+				elF: 105,
+				abF: 10,
 				wide: 1.1,
 			}),
 	},

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1369,
+		date: "2026-12-11",
+		text: "In 3D games, players boxing out now hold their arms like NBA players do on film: upper arms low by their sides, elbows bent, hands up at the chest, sometimes one arm out wide to feel for the man behind. Before, they held both arms up and out at the shoulders.",
+	},
+	{
 		n: 1368,
 		date: "2026-12-11",
 		text: "In 3D games, players no longer keep changing their minds every step. The ball handler and the defenders turned straight back about twice as often as real NBA players; now they carry on with the move they've started unless the play changes (a pass, a catch, a shot coming), so possessions look less jittery and more purposeful.",
