@@ -159,6 +159,7 @@ import {
 } from "./physics.ts";
 import {
 	bodyOf,
+	type Body,
 	JUMPER,
 	PUSH_JUMPER,
 	mirror as mirrorPose,
@@ -266,7 +267,12 @@ import { keepInBounds } from "./inBounds.ts";
 import { noFarContests } from "./farContests.ts";
 import { isLefty, withHands } from "./lefty.ts";
 import { netsNow } from "./learned/load.ts";
-import { OVER_ENDS, passWay } from "./learned/overTop.ts";
+import {
+	OVER_CLEAR,
+	OVER_ENDS,
+	overAirFor,
+	passWay,
+} from "./learned/overTop.ts";
 import { type LaneSet, setOnTheLane } from "./laneSet.ts";
 
 // How far a point is from the segment a-b (feet).
@@ -1084,6 +1090,10 @@ const THROUGH_LEGS = new Set<AnimName>([
 // A pass over the top goes up over his head first: this much longer from
 // the start of his throw to the ball leaving his hands.
 const OVERHEAD_WIND = 140;
+// (Up over the top, in the air no longer than this, ms, however near the
+// passer the man under it: as long as a pass that long ever is - see
+// passMs.)
+const OVER_AIR_MOST = 1500;
 const RELEASE_MS = 120;
 // Down taking a charge (ms from the contact until he is back up, on his
 // own); going down, till he is sat on the floor (ms); his teammate there to
@@ -5699,6 +5709,19 @@ class Director {
 	// two hands, mostly; an athlete up over his head, as often as not - and
 	// each man his own way of it, the same every game.
 	// How much of a thing he has (0-1), from his ratings - or nothing to go by.
+	// Each man as he is drawn: his own height, where the possession sim has
+	// it (see tl.gaits) - a man of ordinary height otherwise.
+	private builds = new Map<number, Body>();
+	private builtOf(pid: number): Body {
+		let b = this.builds.get(pid);
+		if (!b) {
+			const hgt = this.possession ? this.rated.get(pid)?.hgt : undefined;
+			b = bodyOf(hgt === undefined ? undefined : inchesOf(hgt));
+			this.builds.set(pid, b);
+		}
+		return b;
+	}
+
 	private level(pid: number, ...keys: RatingKey[]): number | undefined {
 		return levelOf(this.rated.get(pid), keys);
 	}
@@ -8410,10 +8433,39 @@ class Director {
 					: (style ?? (goes === "bounce" ? "bounce" : "chest"));
 		// (A good passer puts zip on it; a poor one floats it.)
 		const zip = this.byPassing(from, 1, 1.15, 0.9);
-		const flight =
+		let flight =
 			(kind === "lob"
 				? Math.max(750, passMs(d) * 1.7)
 				: passMs(d) * (kind === "bounce" ? 1.15 : 1)) * zip;
+		// Over the top, in the air long enough to go up over the top of each
+		// of theirs under its way, as tall as he is - let go from as high as
+		// the passer's arms take it, to as high as the catcher's reach: not
+		// on a line through the top of a man's head (see overAirFor).
+		if (kind === "overhead" && d > 0) {
+			const let0 = overheadHeights(this.builtOf(from)).let;
+			const caught = overheadHeights(this.builtOf(to)).caught;
+			for (const pid of this.lineup[(1 - this.teamOf(from)) as Side]) {
+				const P = this.posOf(pid);
+				const u = ((P.x - a.x) * (b.x - a.x) + (P.y - a.y) * (b.y - a.y)) / d;
+				const across =
+					Math.abs((P.x - a.x) * (b.y - a.y) - (P.y - a.y) * (b.x - a.x)) / d;
+				if (u > OVER_ENDS && u < d - OVER_ENDS && across < PASS_BODY()) {
+					flight = Math.max(
+						flight,
+						Math.min(
+							OVER_AIR_MOST,
+							overAirFor(
+								overheadHeights(this.builtOf(pid)).crown +
+									BALL_R +
+									OVER_CLEAR -
+									(let0 + ((caught - let0) * u) / d),
+								u / d,
+							),
+						),
+					);
+				}
+			}
+		}
 		const over = kind === "overhead" || kind === "lob";
 		const wind = RELEASE_MS + (over ? OVERHEAD_WIND : 0);
 		const ready = Math.max(

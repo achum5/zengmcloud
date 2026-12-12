@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1378,
+		date: "2026-12-12",
+		text: "In 3D games, a pass thrown over the top of the defender in front of the passer now really goes over him: the passer takes the ball up over his head before letting it go (before, he often threw it the moment he picked it up, from his chest, straight into the defender), and the ball is lofted high enough to clear that defender's actual height. When there isn't time to get it up and over, he passes it another way. Passes going through a defender are down by about 40%.",
+	},
+	{
 		n: 1377,
 		date: "2026-12-12",
 		text: "In 3D games, a defender standing where a pass is going now steps out of the ball's way as it flies by, the same way players already never walk through each other, instead of the ball flying through his body. Passes through a defender are down by more than half again.",

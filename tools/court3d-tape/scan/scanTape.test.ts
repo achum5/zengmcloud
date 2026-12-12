@@ -106,7 +106,12 @@ test.skipIf(!process.env.SCAN_GAMES)(
 		const gid = Number(process.env.SCAN_GID ?? 1);
 		const dir = process.env.SCAN_DIR ?? ".";
 		mkdirSync(dir, { recursive: true });
-		const body = bodyOf(79, 215, MESH_BUILD);
+		// (Each man as tall as the game draws him - his own height, as the
+		// possession sim has it - so a ball goes over a short man's head and
+		// into a tall man's as it does in the game. SCAN_BODY=typical: every
+		// man 6-7, as tapes before 12-12 had them.)
+		const typical = bodyOf(79, 215, MESH_BUILD);
+		const own = process.env.SCAN_BODY !== "typical";
 		for (const game of process.env.SCAN_GAMES!.split(",")) {
 			const raw = JSON.parse(readFileSync(game, "utf8"));
 			const events = withShotsAt(raw.events);
@@ -146,6 +151,19 @@ test.skipIf(!process.env.SCAN_GAMES)(
 					number,
 				][];
 			}
+			const bodies = new Map<number, ReturnType<typeof bodyOf>>();
+			const bodyFor = (pid: number) => {
+				const inches = own ? tl.gaits?.get(pid)?.inches : undefined;
+				if (inches === undefined) {
+					return typical;
+				}
+				let b = bodies.get(pid);
+				if (!b) {
+					b = bodyOf(inches, 215, MESH_BUILD);
+					bodies.set(pid, b);
+				}
+				return b;
+			};
 			const clocks = buildClocks(tl, events);
 			const tracks = [...tl.tracks.values()].filter((t) => t.pid >= 0);
 			const anims: string[] = [];
@@ -169,7 +187,7 @@ test.skipIf(!process.env.SCAN_GAMES)(
 					k++;
 				}
 				const seg: any = tl.ball[k];
-				const b = evalBall(tl, t, () => body);
+				const b = evalBall(tl, t, bodyFor);
 				const o = f * W;
 				out[o] = t;
 				out[o + 1] = fastAtIn(tl.fast, t);
@@ -206,7 +224,7 @@ test.skipIf(!process.env.SCAN_GAMES)(
 					}
 				}
 				if (joints) {
-					handsOffBodies(sts, () => body);
+					handsOffBodies(sts, bodyFor);
 				}
 				let slot = 0;
 				for (const st of sts) {
@@ -225,6 +243,7 @@ test.skipIf(!process.env.SCAN_GAMES)(
 						continue;
 					}
 					const q = poseOf(st);
+					const body = bodyFor(st.pid);
 					const held =
 						st.holding || st.grip !== undefined
 							? holdOf(st, body, q)
@@ -309,6 +328,9 @@ test.skipIf(!process.env.SCAN_GAMES)(
 						team: tr.team,
 						pos: p?.pos,
 						hgt: p?.ratings?.hgt,
+						// (His head's size, as drawn: the top of it is the head
+						// joint and 1.375 of this over it.)
+						headR: bodyFor(tr.pid).headR,
 					};
 				}),
 				poss: tl.poss,

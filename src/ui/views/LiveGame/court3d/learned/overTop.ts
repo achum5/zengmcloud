@@ -1,3 +1,5 @@
+import { GRAVITY } from "../evaluate.ts";
+
 // THE WAY A PASS GOES: up over the top of a man in its way, off the floor,
 // or straight to him - as NBA passes went (see spliceFloor in
 // ../floor/inGame.ts, and the director's passTo). Nothing scripted: the
@@ -47,6 +49,15 @@ export const OVER_ENDS = 2.5;
 // this much (ft) - not into his hair (see overAir in ../floor/inGame.ts) -
 // or it goes by him, not over him (see ../solid.ts).
 export const OVER_CLEAR = 0.25;
+// How long (ms) a ball has to be in the air to be `lift` ft up over the
+// straight line from the hands it leaves to the ones it comes into, `u` of
+// the way across (0 to 1): under gravity it rises GRAVITY T^2 u (1 - u) / 2
+// over that line in T in the air. (Over him already, or at either end: no
+// time at all.)
+export const overAirFor = (lift: number, u: number): number =>
+	lift > 0 && u > 0 && u < 1
+		? Math.sqrt((2 * lift) / (GRAVITY * u * (1 - u))) * 1000
+		: 0;
 // Off the floor this far along its way (NBA's middle, 0.58-0.64 by length),
 // and this far through its time in the air: down to it quicker than it
 // comes up off it.
@@ -82,21 +93,24 @@ export type PassWay = "over" | "bounce" | "straight";
 // body no nearer its middle than `body` (ft, across the floor: his
 // shoulders, his arms at his sides, the ball's own half) - nearer, up over
 // him it goes, however short. (`bounce`: whether it can go off the floor -
-// time enough for it, say.)
+// time enough for it, say; `over`, up over the top - time enough to get it
+// up over his head and over them. Neither: straight to him it goes, and
+// whoever is in its way steps off it - see solid.ts.)
 export const passWay = (
 	u: number,
 	len: number,
 	near: number,
 	body: number,
 	bounce = true,
+	canOver = true,
 ): PassWay => {
 	if (near < body) {
-		return "over";
+		return canOver ? "over" : bounce ? "bounce" : "straight";
 	}
 	if (len < OVER_LEAST) {
 		return "straight";
 	}
-	const over = overOdds(len, near);
+	const over = canOver ? overOdds(len, near) : 0;
 	if (u < over) {
 		return "over";
 	}

@@ -31,6 +31,13 @@ describe("the way a pass goes", () => {
 			ways.add(passWay(k / 100, 12, 3.5, 1.25));
 		}
 		expect([...ways].sort()).toEqual(["bounce", "over", "straight"]);
+		// (No time to get it up over his head and over them: not over the
+		// top - a man right in its way, off the floor if it can go there.)
+		for (let k = 0; k < 100; k++) {
+			expect(passWay(k / 100, 12, 3.5, 1.25, true, false)).not.toBe("over");
+		}
+		expect(passWay(0.5, 12, 0.6, 1.25, true, false)).toBe("bounce");
+		expect(passWay(0.5, 12, 0.6, 1.25, false, false)).toBe("straight");
 		// (No time to bounce it: not bounced.)
 		for (let k = 0; k < 100; k++) {
 			expect(passWay(k / 100, 12, 3.5, 1.25, false)).not.toBe("bounce");

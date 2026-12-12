@@ -23,7 +23,10 @@ to note which stretches it played - and 11 drawing every man). Run a few
 at once in separate processes (3 fit in 16 GB). `SCAN_JOINTS=0` skips the
 joints (about 4x quicker; the joint detectors then find nothing),
 `SCAN_WINDOWS=0` skips the second staging, `SCAN_T1=120000` tapes only the
-first two minutes. Games: files from `../realGames.test.ts` (the 10 used so far
+first two minutes. Each man is drawn as tall as the game draws him (his own
+height, as the possession sim has it; each man's head size is in the tape's
+`players`); `SCAN_BODY=typical` draws everybody 6-7, as tapes before
+2026-12-12 did. Games: files from `../realGames.test.ts` (the 10 used so far
 are in the project files, `brain-audit/games/real_*.json`). Needs
 `node --run pre-test` once.
 

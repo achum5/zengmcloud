@@ -3,10 +3,12 @@
 // every man in them goes no faster than a man can.
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { compileCourt } from "../director.ts";
-import { floorSpotOf } from "../evaluate.ts";
+import { evalBall, floorSpotOf } from "../evaluate.ts";
 import { shotWindows, withFloor } from "../floor/inGame.ts";
 import { fakeGame, gidOf } from "../testGame.ts";
+import { bodyOf, overheadHeights } from "../poses.ts";
 import { catchedBy } from "./inGame.ts";
+import { LOB_WIND } from "./lobs.ts";
 import { setNets } from "./load.ts";
 import { type Nets, parseNets } from "./nets.ts";
 
@@ -269,4 +271,69 @@ test("his own step-back or hesitation into a pull-up is seen in the game", () =>
 	expect(hops).toBeGreaterThan(0);
 	expect(short).toEqual([]);
 	expect([...new Set(through.map((s) => s.split(" at ")[0]))]).toEqual([]);
+}, 600_000);
+
+// A pass up over the top goes from up over his head: the ball in his hands
+// long enough to take it up there first - not let go the moment he has it,
+// from his chest, into the face of the man in front of him (the odd-moments
+// scan, 12-12: every pass left going through a defender was one of these).
+const UP_THERE = 1;
+test("each pass over the top let go from up over his head", () => {
+	let over = 0;
+	const quick: string[] = [];
+	const low: string[] = [];
+	for (const seed of ["a1", "c3"]) {
+		const { events, players } = fakeGame(seed, 120);
+		const tl = compileCourt({
+			events,
+			players,
+			gid: gidOf(seed),
+			step: true,
+			possession: true,
+			learned: true,
+		});
+		const bodies = new Map<number, ReturnType<typeof bodyOf>>();
+		const bodyFor = (pid: number) => {
+			let b = bodies.get(pid);
+			if (!b) {
+				b = bodyOf(tl.gaits?.get(pid)?.inches);
+				bodies.set(pid, b);
+			}
+			return b;
+		};
+		const ball = tl.ball;
+		for (let i = 1; i < ball.length; i++) {
+			const s = ball[i]!;
+			if (s.kind !== "fly" || s.dead || !("pid" in s.from)) {
+				continue;
+			}
+			const pid = s.from.pid;
+			const act = tl.tracks
+				.get(pid)
+				?.acts.find(
+					(a) =>
+						a.anim === "passOverhead" && a.t0 < s.t0 && a.t1 > s.t0 && !a.own,
+				);
+			const had = ball[i - 1]!;
+			if (!act || had.kind !== "hold" || had.pid !== pid) {
+				continue;
+			}
+			over++;
+			if (s.t0 - had.t0 < LOB_WIND - 1) {
+				quick.push(
+					`${seed} ${Math.round(s.t0)}: ${pid} ${Math.round(s.t0 - had.t0)} ms`,
+				);
+			}
+			// (Up there, give or take him bent into his run: not down at his
+			// chest.)
+			const z = evalBall(tl, s.t0, bodyFor).z;
+			if (z < overheadHeights(bodyFor(pid)).let - UP_THERE) {
+				low.push(`${seed} ${Math.round(s.t0)}: ${pid} ${z.toFixed(2)} ft`);
+			}
+		}
+	}
+	console.log(`over the top ${over}`);
+	expect(over).toBeGreaterThan(10);
+	expect(quick).toEqual([]);
+	expect(low).toEqual([]);
 }, 600_000);
