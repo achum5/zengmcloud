@@ -5562,6 +5562,13 @@ const MOVE_ARMS_MS = 60;
 // not let go from down where his dribble had them. A quick pass is gone a
 // tenth of a second or so after he takes the ball - see director.ts.)
 const PASS_ARMS_MS = 100;
+// (Into a catch, his hands are out for it - up high, or down low, where it
+// comes - when it gets there, a tenth of a second or so into his catch
+// (see CATCH_HIT in director.ts), however long the rest of him takes to
+// settle: not still down where his run had them, the ball meeting them
+// halfway up.)
+const CATCH_ARMS_MS = 80;
+const CATCHES = new Set<AnimName>(["catch", "catchHigh", "catchLow"]);
 // (Behind his back, the move starts with his hand out in front where the
 // ball comes up into it, and sweeps it back from there: no time to hold it
 // where it was.)
@@ -6013,7 +6020,9 @@ const blendInto = (
 					? { arms: ease(BLEND_MS) }
 					: PASSES.has(baseOf(anim)) && !PASSES.has(baseOf(before.anim))
 						? { arms: Math.min(w, ease(PASS_ARMS_MS)) }
-						: {}),
+						: CATCHES.has(baseOf(anim)) && !CATCHES.has(baseOf(before.anim))
+							? { arms: Math.min(w, ease(CATCH_ARMS_MS)) }
+							: {}),
 		...(prior ? { from: prior } : {}),
 	};
 };

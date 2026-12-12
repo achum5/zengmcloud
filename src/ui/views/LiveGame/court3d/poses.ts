@@ -274,6 +274,13 @@ const BASE: Pose = {
 };
 export const pose = (o: Partial<Pose>): Pose => ({ ...BASE, ...o });
 
+// An overhead pass is let go this far (0 to 1) through his act (see
+// passOverhead): his arms come up with it and over, and it leaves his hands
+// there, up as high as they go - whenever his act begins and ends (see
+// spliceFloor in floor/inGame.ts, and the alley-oop's LOB_WIND and
+// LOB_FOLLOW).
+export const OVERHEAD_LET = 0.59;
+
 // The same pose the other way round: his left doing what his right did.
 const SIDES: [keyof Pose, keyof Pose][] = [
 	["hipN", "hipF"],
@@ -959,31 +966,34 @@ const P = {
 		twist: 10,
 		wide: 0.2,
 	}),
-	// An overhead pass: the ball up over his head, then whipped forward.
+	// An overhead pass: the ball up over his head, then whipped forward. Stood
+	// up tall for it, the ball cocked behind his head as high as his arms
+	// go - up over the top of a man, not at his face (see OVERHEAD_LET).
 	overheadUp: pose({
-		hipN: -8,
-		kneeN: 18,
-		hipF: 10,
-		kneeF: 20,
-		shN: 168,
-		elN: 46,
-		shF: 162,
-		elF: 50,
+		hipN: -6,
+		kneeN: 10,
+		hipF: 8,
+		kneeF: 12,
+		shN: 174,
+		elN: 40,
+		shF: 170,
+		elF: 44,
 		lean: -4,
 	}),
 	// Let go up over the top: the arms come forward from behind his head,
-	// near straight, and the ball leaves his hands up above his forehead -
-	// the wrists snapped over - before they follow on through and down.
+	// near straight, and the ball leaves his hands up over his forehead, as
+	// high as they reach out there - the wrists snapped over - before they
+	// follow on through and down.
 	overheadLet: pose({
-		hipN: -16,
-		kneeN: 16,
-		hipF: 24,
-		kneeF: 22,
-		shN: 154,
-		elN: 12,
+		hipN: -12,
+		kneeN: 10,
+		hipF: 18,
+		kneeF: 12,
+		shN: 164,
+		elN: 8,
 		wrN: -20,
-		shF: 148,
-		elF: 16,
+		shF: 160,
+		elF: 10,
 		wrF: -20,
 		lean: 2,
 	}),
@@ -9730,6 +9740,7 @@ export const ANIMS = {
 			[1, P.ready],
 		],
 	},
+	// Let go at OVERHEAD_LET: up, held a moment, and over.
 	passOverhead: {
 		kind: "act",
 		n: 8,
@@ -9737,7 +9748,7 @@ export const ANIMS = {
 			[0, P.hold],
 			[0.38, P.overheadUp],
 			[0.46, P.overheadUp],
-			[0.6, P.overheadLet],
+			[OVERHEAD_LET, P.overheadLet],
 			[0.8, P.overheadOut],
 			[1, P.ready],
 		],
@@ -9898,11 +9909,14 @@ export const ANIMS = {
 	},
 	// The same, taken up high or down low where the pass comes (see
 	// Act.catchAt).
+	// (Up high, still up there as the ball comes into them about halfway
+	// through, as the catch's are out in front: not half way down already.)
 	catchHigh: {
 		kind: "act",
 		n: 3,
 		keys: [
 			[0, P.catchHigh],
+			[0.45, pose({ ...P.catchHigh, shN: 144, elN: 26, shF: 140, elF: 30 })],
 			[1, P.hold],
 		],
 	},
@@ -15418,6 +15432,35 @@ export const bodyOf = (
 // man's own is given - asked for many times a frame. Never changed.)
 let typical: Body | undefined;
 const typicalBody = (): Body => (typical ??= bodyOf());
+
+// AN OVERHEAD PASS, HOW HIGH. How high the ball is in the hands of a man
+// of his build (`b`) - between them - as he lets one go up over the top,
+// and as he takes one up high (CATCH_HIT of the way through his catch),
+// and how high the top of his head is stood up (his face is drawn bigger
+// than headR: CROWN_OVER headR over his head's middle), feet.
+const CROWN_OVER = 1.375;
+const handsUp = (b: Body, q: Pose): number => {
+	const sk = skeleton(b, q);
+	return (sk.armR.end.u + sk.armL.end.u) / 2;
+};
+const overheads = new WeakMap<
+	Body,
+	{ let: number; caught: number; crown: number }
+>();
+export const overheadHeights = (
+	b: Body = typicalBody(),
+): { let: number; caught: number; crown: number } => {
+	let h = overheads.get(b);
+	if (!h) {
+		h = {
+			let: handsUp(b, poseAt("passOverhead", OVERHEAD_LET)),
+			caught: handsUp(b, poseAt("catchHigh", 0.45)),
+			crown: skeleton(b, pose({})).head.u + CROWN_OVER * b.headR,
+		};
+		overheads.set(b, h);
+	}
+	return h;
+};
 
 // A raised arm's cartoon stretch, over its own length (see stretchOf).
 const STRETCH = 0.16;

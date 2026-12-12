@@ -161,6 +161,7 @@ import {
 	JUMPER,
 	PUSH_JUMPER,
 	mirror as mirrorPose,
+	overheadHeights,
 	poseAt,
 	fadeWith,
 	releaseAt,
@@ -33193,7 +33194,9 @@ class Director {
 				let ends = thrown.get(k);
 				if (!ends) {
 					// Out of his hands at about his waist - higher, an overhead
-					// pass - up and down under gravity (see evalBall).
+					// pass, as high as his hands go up there (see
+					// overheadHeights) - up and down under gravity (see
+					// evalBall).
 					const tr = "pid" in seg.from ? this.track(seg.from.pid) : undefined;
 					const over = tr?.acts.some(
 						(a) =>
@@ -33204,7 +33207,7 @@ class Director {
 							? {
 									...((tr && floorSpotOf(tr, seg.t0)) ??
 										this.posAt(seg.from.pid, seg.t0)),
-									z: over ? 5.5 : 4.2,
+									z: over ? overheadHeights().let : 4.2,
 								}
 							: seg.from;
 					// (Thrown to a man: into his hands, about as high - and in

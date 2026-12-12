@@ -29,6 +29,7 @@ import {
 } from "../board.ts";
 import {
 	BACKSPIN,
+	BALL_R,
 	DOWN,
 	floorSpotOf,
 	forgetTurns,
@@ -48,7 +49,12 @@ import {
 	type Finish,
 	finishOf,
 } from "../../../../../common/liveGameWording.basketball.ts";
-import type { AnimName } from "../poses.ts";
+import {
+	type AnimName,
+	bodyOf,
+	OVERHEAD_LET,
+	overheadHeights,
+} from "../poses.ts";
 import {
 	dribbleBeat,
 	handsOnFloor,
@@ -1114,6 +1120,12 @@ const AIR_LEAST = 200;
 const PASS_TOP = 48;
 // (A pass's way looked along this often, ms: see wayNear.)
 const OVER_STEP = 20;
+// OVER THE TOP, OVER HIM. A ball thrown up over a man goes over the top of
+// his head - not into his face - clear of his hair by this much (ft): let
+// go from up over the passer's head (see overheadHeights), it is in the air
+// long enough to rise that high by the time it gets to him, as the ball
+// does, under gravity (see overAir).
+const OVER_CLEAR = 0.25;
 const AIR_AFTER = 60;
 const FOLLOW = 180;
 const CATCH = [90, 110] as const;
@@ -2071,6 +2083,59 @@ export const spliceFloor = (
 			}
 		}
 		return { near, len: Math.hypot(Q.x - P.x, Q.y - P.y) };
+	};
+	// How long (ms) a pass thrown over the top from man kf's hands at t0 to
+	// man kc's at t1 has to be in the air to go up over every defender of
+	// `team` under its way - the top of his head, near enough its way for
+	// the ball to come down on his shoulders - as gravity has it: from as
+	// high as the passer's hands let it go up there to as high as the
+	// catcher's take it (see overheadHeights). Not where it is still in
+	// either man's reach (see OVER_ENDS).
+	const overAir = (
+		kf: number,
+		kc: number,
+		team: number,
+		t0: number,
+		t1: number,
+	): number => {
+		const P = floorOf(kf, t0);
+		const Q = floorOf(kc, t1);
+		const body = bodyOf();
+		const high = overheadHeights(body);
+		const top = high.crown + BALL_R + OVER_CLEAR;
+		const under = body.shoulderW + body.upperR + BALL_R;
+		let need = 0;
+		for (let t = t0 + OVER_STEP; t < t1; t += OVER_STEP) {
+			const u = (t - t0) / (t1 - t0);
+			const bx = P.x + (Q.x - P.x) * u;
+			const by = P.y + (Q.y - P.y) * u;
+			const A = floorOf(kf, t);
+			const C = floorOf(kc, t);
+			if (
+				Math.hypot(bx - A.x, by - A.y) < OVER_ENDS ||
+				Math.hypot(bx - C.x, by - C.y) < OVER_ENDS
+			) {
+				continue;
+			}
+			// (Up there by then: as high as its line from hand to hand, and
+			// risen over that GRAVITY T^2 u (1 - u) / 2 in T in the air.)
+			const lift = top - (high.let + (high.caught - high.let) * u);
+			if (lift <= 0) {
+				continue;
+			}
+			for (let j = 0; j < pids.length; j++) {
+				if (tl.tracks.get(pids[j]!)?.team !== team) {
+					const D = floorOf(j, t);
+					if (Math.hypot(D.x - bx, D.y - by) < under) {
+						need = Math.max(
+							need,
+							Math.sqrt((2 * lift) / (GRAVITY * u * (1 - u))) * 1000,
+						);
+					}
+				}
+			}
+		}
+		return need;
 	};
 	// OVER THE TOP (see learned/overTop.ts): each pass let go (by when the
 	// ball leaves his hands, as the frames have it) up over his head - a man
@@ -3412,7 +3477,7 @@ export const spliceFloor = (
 			if (kf >= 0 && kc >= 0) {
 				const P = floorOf(kf, t0);
 				const Q = floorOf(kc, t1);
-				const need = Math.max(
+				let need = Math.max(
 					AIR_LEAST,
 					(Math.hypot(Q.x - P.x, Q.y - P.y) / PASS_TOP) * 1000,
 				);
@@ -3420,6 +3485,17 @@ export const spliceFloor = (
 					segs.length > 0
 						? Math.max(segs.at(-1)!.t0, flyFrom.plain ?? -Infinity) + AIR_AFTER
 						: Math.max(A, t0);
+				// (Over the top: up over the men under it - let go sooner, for
+				// as long as that takes it, where it can be. Looked at again
+				// from there: the men have moved.)
+				const team = tl.tracks.get(flyFrom.pid)?.team;
+				if (overAt.has(flyFrom.t) && team !== undefined) {
+					let from = t0;
+					for (let k = 0; k < 2; k++) {
+						need = Math.max(need, overAir(kf, kc, team, from, t1));
+						from = Math.max(Math.min(t0, lo), Math.min(t0, t1 - need));
+					}
+				}
 				t0 = Math.max(Math.min(t0, lo), Math.min(t0, t1 - need));
 			}
 			// (In his hands, not on his dribble, since then.)
@@ -3461,8 +3537,13 @@ export const spliceFloor = (
 			const over =
 				passer !== undefined && catcher !== undefined && overAt.has(flyFrom.t);
 			if (over) {
+				// (Let go at OVERHEAD_LET of the way through, whenever his
+				// arms went up: over and down after it the quicker for a
+				// quick one.)
+				const up = Math.max(WIND, Math.min(LOB_WIND, t0 - had));
 				thrown.anim = "passOverhead";
-				thrown.t0 = t0 - Math.max(WIND, Math.min(LOB_WIND, t0 - had));
+				thrown.t0 = t0 - up;
+				thrown.t1 = t0 + (up * (1 - OVERHEAD_LET)) / OVERHEAD_LET;
 			}
 			// (Caught on his last strides into his finish - the cut, the
 			// dump-off: his hands out for it in the finish, not a catch

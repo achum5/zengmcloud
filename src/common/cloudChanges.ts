@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1372,
+		date: "2026-12-12",
+		text: "In 3D games, over-the-top passes now really go over the defender. The passer lifts the ball up over his head before letting it go, the pass is in the air long enough to arc over the man in front of him, and the catcher has his hands up for it when it arrives. Passes that went right through a defender are down by about a third.",
+	},
+	{
 		n: 1371,
 		date: "2026-12-12",
 		text: "In 3D games, teammates near the ball handler no longer bounce in and out around him. A teammate who ends up close is no longer yanked straight back out and then drawn back in, and a player setting a screen now plants where he sets it and holds still instead of sliding along with the defender. Off-ball players turn straight back about a quarter less often, closer to real NBA players.",
