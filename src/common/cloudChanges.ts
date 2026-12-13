@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1384,
+		date: "2026-12-13",
+		text: "In 3D games, a player passing on the move no longer whips his whole body round to the pass and straight back. Jogging or dribbling, his hips open toward the pass only part of the way while his shoulders, arms and eyes do the rest, and he turns before he lets it go, not in the middle of the throw. Standing or nearly standing, he still squares up to it. These quick turn-and-back moments on passes are down by about half.",
+	},
+	{
 		n: 1383,
 		date: "2026-12-13",
 		text: "In 3D games, players' legs no longer flick to another way of stepping for a split second and back: a jog that breaks into a couple of side steps, a defender standing up out of his stance for a moment and dropping straight back down, a step or two of walking backward in the middle of a backpedal. A player now sets off stepping the way he's about to go as he turns into it, keeps stepping the way he was until a new way actually lasts, and stays down in his stance through a quick push. These flickers are down by more than four fifths.",

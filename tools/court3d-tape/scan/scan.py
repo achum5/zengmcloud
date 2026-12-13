@@ -1446,7 +1446,7 @@ def d_knee_back(G):
 
 
 @det("shin_stretch", "shown10", "A leg stretches or shrinks",
-     "Knee to ankle 8%+ off its usual length for 0.1 s+ - every man here has one build, so the shin is one length (ours only).", sim_only=True)
+     "Knee to ankle 8%+ off his own usual length for 0.1 s+ (each man's shin is one length: his own height's - ours only).", sim_only=True)
 def d_shin(G):
     R = G["R"]
     fl = []
@@ -1455,11 +1455,18 @@ def d_shin(G):
     kr, ar, kl, al = _jidx(R, "kneeR", "ankleR", "kneeL", "ankleL")
     J = R["J"]
     L = np.stack([np.linalg.norm(J[:, :, kr] - J[:, :, ar], axis=2), np.linalg.norm(J[:, :, kl] - J[:, :, al], axis=2)], -1)
-    med = np.nanmedian(L)
+    # (Each man's own: tapes since 12-12 draw every man at his own height -
+    # one median for all of them had every tall and short man "stretched".)
+    med = np.full(L.shape[:2], np.nan)
+    for p in np.unique(R["pid"]):
+        if p < 0:
+            continue
+        m = R["pid"] == p
+        med[m] = np.nanmedian(L[m])
     for s in range(10):
         for leg, side in ((0, "right"), (1, "left")):
-            off = np.abs(L[:, s, leg] / med - 1)
-            _body_runs(R, off > 0.08, 3, lambda x, y: f"{side} {L[x:y, s, leg].min():.2f}-{L[x:y, s, leg].max():.2f} ft (usual {med:.2f}), {_anim_note(R, x, s)}", s, fl)
+            off = np.abs(L[:, s, leg] / med[:, s] - 1)
+            _body_runs(R, off > 0.08, 3, lambda x, y: f"{side} {L[x:y, s, leg].min():.2f}-{L[x:y, s, leg].max():.2f} ft (usual {med[x, s]:.2f}), {_anim_note(R, x, s)}", s, fl)
     return fl, shown_min30(R)
 
 
@@ -1593,7 +1600,7 @@ def d_own_hand(G):
 
 
 @det("lean_extreme", "shown10", "Leans over like he's falling",
-     "Chest over 55 degrees off upright from his middle, on his feet, 0.3 s+, no dive or fall (ours only).", sim_only=True)
+     "Chest over 55 degrees off upright from his middle, on his feet, 0.3 s+, no dive or fall, the clock running: hands on his knees in a dead ball - 48-62 degrees on film, lined up on the lane for a free throw - is a man resting (ours only).", sim_only=True)
 def d_lean(G):
     R = G["R"]
     fl = []
@@ -1605,8 +1612,14 @@ def d_lean(G):
     ang = np.degrees(np.arctan2(np.linalg.norm(d[..., :2], axis=-1), d[..., 2]))
     names = R["M"]["anims"]
     skip = np.array([any(w in a.lower() for w in ("dive", "fall", "floor", "loose", "sit", "kneel", "lie", "down")) for a in names] + [False])
+    # (The clock running, at 30 Hz: down since half a second back, or by
+    # half a second on.)
+    gc = R["gc"]
+    h = 15
+    run = np.zeros(len(gc), bool)
+    run[h:-h] = (gc[h:-h] - gc[2 * h :] > 0.01) | (gc[: -2 * h] - gc[h:-h] > 0.01)
     for s in range(10):
-        m = (ang[:, s] > 55) & ~skip[R["anim"][:, s]] & (R["z"][:, s] < 0.3)
+        m = (ang[:, s] > 55) & ~skip[R["anim"][:, s]] & (R["z"][:, s] < 0.3) & run
         _body_runs(R, m, 9, lambda x, y: f"{ang[x:y, s].max():.0f} deg, {_anim_note(R, x, s)}", s, fl)
     return fl, shown_min30(R)
 

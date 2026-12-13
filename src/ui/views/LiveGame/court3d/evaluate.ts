@@ -2180,6 +2180,10 @@ const PASS_ARM = (70 * Math.PI) / 180;
 // (26% of passes 8 ft+, 23%), at 6-10 ft a second still 19%, at 10+ only 6%
 // (21 SportVU games).
 const PASS_SQUARE_FTPS = 8;
+// (Eased between: from squared up at this pace or slower to opened up only
+// so far by PASS_SQUARE_FTPS - not flipped from one to the other as his pace
+// in a frame goes either side of one line.)
+const PASS_SQUARE_FROM = 6;
 // Opened up off the way he goes (`heading`) toward what he would face, `d`
 // round from it, no further than `most`. With that right round behind him,
 // round to the side he is turned to already (`yaw`, as far as he has come),
@@ -2321,6 +2325,61 @@ const paceNow = (
 		from === t - TURN_STEP ? here : spotAt(tr, from + TURN_STEP, false);
 	return Math.hypot(now.x - was.x, now.y - was.y) / (TURN_STEP / 1000);
 };
+// THROWING IT: HOW HIS HIPS FACE. One facing for the whole of a pass -
+// turning to it before it goes (PASS_TURN), throwing it, on till it is done -
+// by how fast he goes as he lets it go (`t0`, the throw's start: over the
+// PASS_TURN before it): stood or near enough, squared up to it (`to`); on
+// the move, his legs striding on under it (see STRIDE_ACTS), his hips with
+// his legs, opened up toward it only so far - PASS_OPEN_MAX, or as much
+// further as it goes round off them past PASS_ARM - and his shoulders, his
+// arms and his eyes turn the rest (see passLook); eased between the two. Not
+// squared right up to it as he picks up his dribble and then swung back to
+// his run as he throws it, nor flipped from one to the other within the
+// throw as his pace in a frame goes either side of a line: his hips turned
+// round to it and straight back.
+const passFacing = (
+	tl: CourtTimeline,
+	tr: Track,
+	t0: number,
+	t: number,
+	here: Spot,
+	to: number,
+	yawNow: number | undefined,
+): number => {
+	const from = readFrom(tl, t0, PASS_TURN);
+	const was = spotAt(tr, from, false);
+	const then = spotAt(tr, t0);
+	const pace =
+		t0 > from
+			? Math.hypot(then.x - was.x, then.y - was.y) / ((t0 - from) / 1000)
+			: 0;
+	const w = smooth01(
+		(pace - PASS_SQUARE_FROM) / (PASS_SQUARE_FTPS - PASS_SQUARE_FROM),
+	);
+	// (The way he goes: now - or, stood now, as he threw it.)
+	const way =
+		here.moving && here.hx * here.hx + here.hy * here.hy > 1e-6
+			? here
+			: then.moving && then.hx * then.hx + then.hy * then.hy > 1e-6
+				? then
+				: undefined;
+	if (w <= 0 || !way) {
+		return to;
+	}
+	const heading = Math.atan2(way.hy, way.hx);
+	const d = wrapAngle(to - heading);
+	const open = wrapAngle(
+		openTo(
+			heading,
+			d,
+			Math.max(PASS_OPEN_MAX, Math.abs(d) - PASS_ARM),
+			yawNow,
+		) - heading,
+	);
+	// (Squared up, round the same side he opens up to.)
+	const square = (Math.sign(open) || 1) * Math.abs(d);
+	return heading + square + (open - square) * w;
+};
 const plannedYaw = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -2374,53 +2433,45 @@ const plannedYaw = (
 		// STRIDE_ACTS): his hips stay with his legs, opened up toward it only
 		// so far - his shoulders, his arms and his eyes turn the rest (see
 		// passLook) - not swung round to it and straight back.
-		const onRun =
-			act.anim === "catch"
-				? CATCH_OPEN_MAX
-				: PASSES.has(act.anim)
-					? PASS_OPEN_MAX
-					: undefined;
+		if (PASSES.has(act.anim)) {
+			return passFacing(tl, tr, act.t0, t, here, to, yawNow);
+		}
 		if (
-			onRun !== undefined &&
+			act.anim === "catch" &&
 			here.moving &&
-			here.hx * here.hx + here.hy * here.hy > 1e-6
+			here.hx * here.hx + here.hy * here.hy > 1e-6 &&
+			paceNow(tl, tr, t, here) >= RUSH_FTPS
 		) {
-			if (
-				paceNow(tl, tr, t, here) >=
-				(act.anim === "catch" ? RUSH_FTPS : PASS_SQUARE_FTPS)
-			) {
-				const heading = Math.atan2(here.hy, here.hx);
-				const d = wrapAngle(to - heading);
-				// (A pass further round than his shoulders and arm throw off his
-				// hips, PASS_ARM, turns them round that much more.)
-				return openTo(
-					heading,
-					d,
-					act.anim === "catch"
-						? onRun
-						: Math.max(onRun, Math.abs(d) - PASS_ARM),
-					yawNow,
-				);
-			}
+			const heading = Math.atan2(here.hy, here.hx);
+			return openTo(heading, wrapAngle(to - heading), CATCH_OPEN_MAX, yawNow);
 		}
 		return to;
 	}
 	const mv = here.moveIndex >= 0 ? tr.moves[here.moveIndex] : undefined;
-	// About to pass it - standing, or picking up his dribble for it - he
-	// squares up to where it goes first, not round on it as it leaves his
-	// hands. (Or to reach for it: round to it before his hand goes out.)
+	// About to pass it, he turns to it first - as far as he will throw it
+	// from (see passFacing) - not round on it as it leaves his hands. (Or to
+	// reach for it - standing, or picking up his dribble for it: round to it
+	// before his hand goes out.)
 	if (!act) {
 		const nx = tr.acts[lastT0(tr.acts, t + PASS_TURN)];
+		if (nx && nx.t0 > t && nx.look && PASSES.has(nx.anim)) {
+			return passFacing(
+				tl,
+				tr,
+				nx.t0,
+				t,
+				here,
+				angleTo(here, nx.look, fallback),
+				yawNow,
+			);
+		}
 		if (
 			nx &&
 			nx.t0 > t &&
 			nx.look &&
-			(PASSES.has(nx.anim) || GRABS.has(nx.anim)) &&
+			GRABS.has(nx.anim) &&
 			(!here.moving ||
-				(mv !== undefined &&
-					PASS_PICK_UP.has(mv.anim) &&
-					mv.t1 <= nx.t0 + 40) ||
-				(PASSES.has(nx.anim) && paceNow(tl, tr, t, here) < PASS_SQUARE_FTPS))
+				(mv !== undefined && PASS_PICK_UP.has(mv.anim) && mv.t1 <= nx.t0 + 40))
 		) {
 			return angleTo(here, nx.look, fallback);
 		}
