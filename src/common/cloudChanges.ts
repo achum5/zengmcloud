@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1386,
+		date: "2026-12-13",
+		text: "In 3D games, players on offense no longer stand around in the lane for 8, 10, 12 seconds at a time. Like real players, each one now keeps his own three-second count: a couple of seconds in the lane and he steps back out before it runs on, unless he's driving in to shoot. Stays in the lane of 8 seconds or more are down by about two thirds.",
+	},
+	{
 		n: 1385,
 		date: "2026-12-13",
 		text: "In 3D games, players no longer swing their whole body round for a split second and straight back. Walking up to slap a free throw shooter's hand, a teammate stays facing him the whole way instead of turning off toward the ball as he slows and back as his hand goes out, and a player drifting a step while a pass comes to him keeps facing the ball instead of turning the way he drifts. These quick turn-and-back moments are down by about three quarters.",

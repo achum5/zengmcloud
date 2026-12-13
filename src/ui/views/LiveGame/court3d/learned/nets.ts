@@ -110,6 +110,14 @@ export type Settings = {
 		room: number;
 		w: number;
 	}>;
+	// (The three-second count: engine.ts LANE_COUNT.)
+	laneCount?: Partial<{
+		lane: number;
+		ftLine: number;
+		from: number;
+		w: number;
+		edge: number;
+	}>;
 	// (The man with it and the shooter keep the way between them open as
 	// the pass to him comes: engine.ts OPEN_LANE.)
 	openLane?: Partial<{ lead: number; ft: number; w: number; ends: number }>;

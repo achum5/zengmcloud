@@ -94,6 +94,27 @@ const LINGER_OUT = {
 	room: 7,
 	w: 1,
 };
+// THE THREE-SECOND COUNT. A man on offense in the lane knows how long he has
+// been in there, as a real one does - three seconds and it is a whistle. The
+// mover sees where every man is and was going, never how long he has stood
+// where he is, so it drew each 0.4 s afresh whether he stays or goes: a stay
+// in the lane went on as long as the last one had, every look the same odds
+// whatever its length, and ours ran on. (NBA, 21 SportVU games, set half
+// court, a man on offense in the lane - his middle in it - in one stay
+// this long, per 10 minutes: 3.5 s+ 26.4, 5 s+ 7.6, 6 s+ 3.5, 8 s+ 0.68;
+// the learned plays' own frames, 6 games: 30.6, 14.8, 9.3, 3.5 - and in
+// whole games, camped 3.5 s+ 25.7 per 10 live minutes against NBA 19.5,
+// all the extra in stays of 6 s+.)
+// Now, counted from when he came in (the lane: inside the free-throw line,
+// `lane` ft either side of the middle, his middle in it - before the start
+// too, where he was), past `from` tenths each move that leaves him in there
+// at its end is the less likely by `w` logits for each second over, by how
+// far in it leaves him (all of it `edge` ft in or more) - so he steps out
+// as an NBA man in there that long did. Not the man going up with it to
+// his own shot: driving in to shoot, the count is off. (Fitted on the
+// learned plays' frames, 6 games, 2 seeds: 24.3-25.7, 7.5-7.6, 3.1-3.2,
+// 0.2-0.7; w 4 from 20 kept fewer short stays, 23.4; w 7, 10 too few long.)
+const LANE_COUNT = { lane: 8, ftLine: 19, from: 25, w: 6, edge: 1 };
 // (The formation's: by how far from a mate off the ball at the catch, ft,
 // every `step` out to `max`, in logits - fitted, a round at a time, to the
 // NBA men's at their catches, 21 games: within 6 ft 0.5% of those pairs,
@@ -1970,6 +1991,20 @@ export const playLearned = (
 	// (Since what tenth each two mates off the ball, one out at the arc,
 	// have been near each other; -1 not.)
 	const closeSince = new Int32Array(100).fill(-1);
+	// (Since what tenth each man on offense has been in the lane, every
+	// tenth since; -1 not in it. From the start's history: see LANE_COUNT.)
+	const LC = { ...LANE_COUNT, ...cfg.laneCount };
+	const laneIn = (x: number, y: number): number =>
+		Math.min(LC.ftLine - x, LC.lane - Math.abs(y - RIM_Y));
+	const laneSince = new Int32Array(10).fill(-1);
+	for (let m = 0; m < 10; m++) {
+		for (let f = t0; f >= 0 && off[m]; f--) {
+			if (laneIn(gen[(f * 10 + m) * 2]!, gen[(f * 10 + m) * 2 + 1]!) <= 0) {
+				break;
+			}
+			laneSince[m] = f;
+		}
+	}
 	// (The farthest out each keeps a man, ft.)
 	const spotKeepMax = Math.max(0, ...(cfg.spotKeep?.[kind] ?? []));
 	const catchKeepMax = Math.max(0, ...(cfg.catchKeep ?? []));
@@ -2109,6 +2144,14 @@ export const playLearned = (
 				closeSince[a * 10 + b] = now;
 				closeSince[b * 10 + a] = now;
 			}
+		}
+		for (let m = 0; t > t0 && m < 10; m++) {
+			laneSince[m] =
+				off[m] && laneIn(gen[(t * 10 + m) * 2]!, gen[(t * 10 + m) * 2 + 1]!) > 0
+					? laneSince[m]! < 0
+						? t
+						: laneSince[m]!
+					: -1;
 		}
 		S.B.set(gball.subarray(t * 3, t * 3 + 3), t * 3);
 		S.BV[t * 2] = back(gball, 3, t, 0);
@@ -2375,6 +2418,29 @@ export const playLearned = (
 						if (into > 0) {
 							pairs[k] = pairs[k]! - (LW * into * into) / 2;
 						}
+					}
+				}
+			}
+			// (In the lane a while: out of it before his count runs on - see
+			// LANE_COUNT.)
+			const lcOver =
+				LC.w > 0 &&
+				off[i] &&
+				laneSince[i]! >= 0 &&
+				!(i === holder && i === shooter)
+					? (t + AHEAD - laneSince[i]! - LC.from) / 10
+					: 0;
+			if (lcOver > 0) {
+				const e = AHEAD - 1;
+				for (let k = 0; k < K; k++) {
+					const ax = C4[k * 8 + 2 * e]!;
+					const ay = C4[k * 8 + 2 * e + 1]!;
+					const inside = Math.min(
+						1,
+						laneIn(x0 + ax * c - ay * s, y0 + ax * s + ay * c) / LC.edge,
+					);
+					if (inside > 0) {
+						pairs[k] = pairs[k]! - LC.w * lcOver * inside;
 					}
 				}
 			}
