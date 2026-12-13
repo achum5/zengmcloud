@@ -64,6 +64,8 @@ import {
 	MESH_KEEPS,
 	MESH_LAYERED,
 	meshRig,
+	type RigKept,
+	rigKept,
 	sheetPixels,
 	sheetUploaded,
 } from "../sculpt.ts";
@@ -1985,6 +1987,9 @@ export type ManReady = {
 	key: Float32Array;
 	shade: number;
 	trousers: boolean;
+	// His rig, made into each time he is made ready (see sculpt.ts
+	// RigKept).
+	rig: RigKept;
 };
 export const readyMan = (
 	cam: Camera,
@@ -1997,7 +2002,9 @@ export const readyMan = (
 	// pixels (his hands, later), and his mesh's rig.
 	const b = build(cam, st, body, look, 1, 0, 0, true, MESH_KEEPS);
 	const hem = hemOf(look);
-	const rig = meshRig(b, st, body, hem);
+	// (Into his own rig as last made: nothing of it thrown away.)
+	const kept = into?.rig ?? rigKept();
+	const rig = meshRig(b, st, body, hem, kept);
 	const { mk, foot } = meshPaintOf(rig, body);
 	const t = massTable(b, true);
 	const p = paintParams(
@@ -2041,6 +2048,7 @@ export const readyMan = (
 		key: new Float32Array(3),
 		shade: 0,
 		trousers: false,
+		rig: kept,
 	};
 	r.st = st;
 	r.body = body;

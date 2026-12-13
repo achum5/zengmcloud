@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1390,
+		date: "2026-12-13",
+		text: "3D games should run a little smoother on phones. Each frame now throws away about a fifth less for the phone to clear: every player's body is posed into the same memory each frame instead of new memory, and his pose is worked out once a frame instead of twice. The game and the look are exactly the same.",
+	},
+	{
 		n: 1389,
 		date: "2026-12-13",
 		text: "3D games now have sound. Tap the speaker by the game's controls, or turn on Game Sound in Global Settings (with a Game Volume slider). The crowd swells on runs, close finishes and big plays and goes quiet for the home team's free throws, with the horn, whistles, the organ and music in dead balls, and on the floor the dribbles, sneaker squeaks, catches, swishes, rim and glass, each heard from where the camera is.",

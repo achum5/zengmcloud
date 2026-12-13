@@ -54,6 +54,8 @@ import {
 	type Lens,
 	MESH_KINDS,
 	meshReady,
+	type BonesKept,
+	bonesKept,
 	poseBones,
 	type Posed,
 	restJoint,
@@ -4576,98 +4578,130 @@ export type MeshRig = {
 	restShoes: Mass[];
 	feet: number[];
 };
-// (A piece of the mesh's rig, as a mass. len: seen along it, not end on -
-// see paint's wristband.)
-const rigMass = (kind: number, group: number, side: number, A: V3, B: V3) =>
-	({ kind, group, side, A, B, len: 1 }) as unknown as Mass;
-// (`hem`: how far down his thighs his shorts come - see hemOf.)
+// (`hem`: how far down his thighs his shorts come - see hemOf. `kept`: his
+// rig as last made, to make it into again - see RigKept.)
 export const meshRig = (
 	b: Built,
 	st: PlayerState,
 	body: Body,
 	hem = HEM_TODAY,
+	kept: RigKept = rigKept(),
 ): MeshRig => {
 	const sk = b.sk;
-	const mk = MESH_KINDS.map((name) => {
+	// (A piece of the mesh's rig, as a mass - into his own.)
+	const rigMass = (
+		m: Mass,
+		kind: number,
+		group: number,
+		side: number,
+		A: V3,
+		B: V3,
+	) => {
+		const o = m as unknown as RigMass;
+		o.kind = kind;
+		o.group = group;
+		o.side = side;
+		o.A = A;
+		o.B = B;
+	};
+	// (Of the way from a to b, into one of his own: as lerpV has it.)
+	const lerpInto = (i: number, a: V3, b: V3, t: number): V3 => {
+		const o = kept.at[i]!;
+		o.f = a.f + (b.f - a.f) * t;
+		o.s = a.s + (b.s - a.s) * t;
+		o.u = a.u + (b.u - a.u) * t;
+		return o;
+	};
+	const mk = kept.mk;
+	const mkShorts = kept.mkShorts;
+	for (let i = 0; i < MESH_KINDS.length; i++) {
+		const name = MESH_KINDS[i]!;
+		const m = mk[i]!;
 		const side = name.endsWith("L") ? 1 : 0;
 		const leg = side ? sk.legL : sk.legR;
 		const arm = side ? sk.armL : sk.armR;
 		const tip = leg.tip ?? leg.end;
 		if (name.startsWith("upper")) {
-			return rigMass(UPPER, G_ARM + side, side, arm.root, arm.mid);
-		}
-		if (name.startsWith("fore")) {
-			return rigMass(FORE, G_ARM + side, side, arm.mid, arm.end);
-		}
-		if (name.startsWith("thigh")) {
-			return rigMass(THIGH, G_LEG + side, side, leg.root, leg.mid);
-		}
-		if (name.startsWith("hand")) {
-			return rigMass(NECK, G_HAND + side, side, arm.end, arm.tip ?? arm.end);
-		}
-		if (name.startsWith("shin")) {
-			return rigMass(SHIN, G_LEG + side, side, leg.mid, leg.end);
-		}
-		if (name === "shortsR" || name === "shortsL") {
-			return rigMass(
+			rigMass(m, UPPER, G_ARM + side, side, arm.root, arm.mid);
+		} else if (name.startsWith("fore")) {
+			rigMass(m, FORE, G_ARM + side, side, arm.mid, arm.end);
+		} else if (name.startsWith("thigh")) {
+			rigMass(m, THIGH, G_LEG + side, side, leg.root, leg.mid);
+		} else if (name.startsWith("hand")) {
+			rigMass(m, NECK, G_HAND + side, side, arm.end, arm.tip ?? arm.end);
+		} else if (name.startsWith("shin")) {
+			rigMass(m, SHIN, G_LEG + side, side, leg.mid, leg.end);
+		} else if (name === "shortsR" || name === "shortsL") {
+			rigMass(
+				m,
 				SHORTS,
 				G_SHORTS + side,
 				side,
-				lerpV(leg.root, leg.mid, 0.16),
-				lerpV(leg.root, leg.mid, MESH_HEM + hem - HEM_TODAY),
+				lerpInto(i * 4, leg.root, leg.mid, 0.16),
+				lerpInto(i * 4 + 1, leg.root, leg.mid, MESH_HEM + hem - HEM_TODAY),
 			);
-		}
-		if (name.startsWith("foot") || name.startsWith("shoe")) {
-			return rigMass(
+		} else if (name.startsWith("foot") || name.startsWith("shoe")) {
+			rigMass(
+				m,
 				SHOE,
 				G_SHOE + side,
 				side,
-				lerpV(leg.end, tip, -0.32),
-				lerpV(leg.end, tip, 1.02),
+				lerpInto(i * 4, leg.end, tip, -0.32),
+				lerpInto(i * 4 + 1, leg.end, tip, 1.02),
 			);
-		}
-		// (His neck painted as his torso is: the collar of his jersey round
-		// it where it comes, not where the mesh's parts meet.)
-		// (His own skin, under his jersey: only ever seen where the jersey
-		// is not - at his neck, through his armholes.)
-		if (
+		} else if (
+			// (His neck painted as his torso is: the collar of his jersey round
+			// it where it comes, not where the mesh's parts meet.)
+			// (His own skin, under his jersey: only ever seen where the jersey
+			// is not - at his neck, through his armholes.)
 			name === "head" ||
 			(!MESH_PAINTED && (name === "neck" || name === "torso"))
 		) {
-			return rigMass(
+			rigMass(
+				m,
 				NECK,
 				name === "neck" ? G_NECK : G_TORSO,
 				0,
 				sk.chest,
 				sk.head,
 			);
+		} else {
+			rigMass(m, TORSO, G_TORSO, 0, sk.pelvis, sk.chest);
 		}
-		return rigMass(TORSO, G_TORSO, 0, sk.pelvis, sk.chest);
-	});
-	// (His shorts, painted down his thighs to their hem.)
-	const mkShorts = MESH_KINDS.map((name) => {
-		const side = name.endsWith("L") ? 1 : 0;
-		const leg = side ? sk.legL : sk.legR;
-		return {
-			kind: SHORTS,
-			group: G_SHORTS + side,
+		// (His shorts, painted down his thighs to their hem.)
+		rigMass(
+			mkShorts[i]!,
+			SHORTS,
+			G_SHORTS + side,
 			side,
-			A: lerpV(leg.root, leg.mid, 0.16),
-			B: lerpV(leg.root, leg.mid, MESH_UNDER_HEM + hem - HEM_TODAY),
-		} as unknown as Mass;
-	});
+			lerpInto(i * 4 + 2, leg.root, leg.mid, 0.16),
+			lerpInto(i * 4 + 3, leg.root, leg.mid, MESH_UNDER_HEM + hem - HEM_TODAY),
+		);
+	}
 	const fr = b.frame;
-	const toward = unit(v3(fr.tw.f, fr.tw.s, fr.tw.u + fr.kap));
-	const posed = poseBones(sk, body, TYPICAL_BODY, b);
+	// (As unit(v3(tw.f, tw.s, tw.u + kap)) has it.)
+	const tw = kept.tw;
+	tw.f = fr.tw.f;
+	tw.s = fr.tw.s;
+	tw.u = fr.tw.u + fr.kap;
+	const tl = lenV(tw);
+	const toward = kept.toward;
+	if (tl > 1e-6) {
+		toward.f = tw.f / tl;
+		toward.s = tw.s / tl;
+		toward.u = tw.u / tl;
+	} else {
+		toward.f = 1;
+		toward.s = 0;
+		toward.u = 0;
+	}
+	const posed = poseBones(sk, body, TYPICAL_BODY, b, kept.bones);
 	// His head turned on his neck to see the ball (as the court's drawn
 	// head is - see figure.ts drawHeadAt): all of it at his head, half of
 	// it up his neck - if the mesh has a head (the court's own drawn on
 	// him otherwise, turning itself).
 	if (st.look && MESH_KINDS.includes("head")) {
-		for (const [name, share] of [
-			["head", 1],
-			["neck2", 0.5],
-		] as const) {
+		for (const [name, share] of LOOK_TURNED) {
 			const i = boneIndex(name);
 			const bone = posed[i];
 			if (i < 0 || !bone) {
@@ -4677,33 +4711,120 @@ export const meshRig = (
 			const c = Math.cos(th);
 			const sn = Math.sin(th);
 			const { f, s: l } = bone.fr;
-			posed[i] = {
-				...bone,
-				fr: {
-					...bone.fr,
-					f: v3(f.f * c + l.f * sn, f.s * c + l.s * sn, f.u * c + l.u * sn),
-					s: v3(l.f * c - f.f * sn, l.s * c - f.s * sn, l.u * c - f.u * sn),
-				},
-			};
+			const ff = f.f * c + l.f * sn;
+			const fs = f.s * c + l.s * sn;
+			const fu = f.u * c + l.u * sn;
+			const lf = l.f * c - f.f * sn;
+			const ls = l.s * c - f.s * sn;
+			const lu = l.u * c - f.u * sn;
+			f.f = ff;
+			f.s = fs;
+			f.u = fu;
+			l.f = lf;
+			l.s = ls;
+			l.u = lu;
 		}
 	}
 	// His shoes painted where each point is on the shoe - stood flat, as
 	// the mesh was made - however his foot is pointed, not by how high
-	// off the floor it is (one skin: see MESH_LAYERED).
-	const restShoes = [0, 1].map((side) => {
-		const s = side ? "L" : "R";
-		const ankle = restJoint(`ankle${s}`, body.H);
-		const toe = restJoint(`toe${s}`, body.H);
-		return {
-			kind: SHOE,
-			group: G_SHOE + side,
-			side,
-			A: lerpV(ankle, toe, SHOE_ALONG[0]),
-			B: lerpV(ankle, toe, SHOE_ALONG[1]),
-		} as unknown as Mass;
-	});
-	const feet = [boneIndex("footR"), boneIndex("footL")];
-	return { posed, toward, mk, mkShorts, restShoes, feet };
+	// off the floor it is (one skin: see MESH_LAYERED). (The same for him
+	// every time: made again only for a man another height.)
+	if (kept.shoesH !== body.H) {
+		kept.shoesH = body.H;
+		kept.restShoes = [0, 1].map((side) => {
+			const s = side ? "L" : "R";
+			const ankle = restJoint(`ankle${s}`, body.H);
+			const toe = restJoint(`toe${s}`, body.H);
+			return {
+				kind: SHOE,
+				group: G_SHOE + side,
+				side,
+				A: lerpV(ankle, toe, SHOE_ALONG[0]),
+				B: lerpV(ankle, toe, SHOE_ALONG[1]),
+			} as unknown as Mass;
+		});
+	}
+	const out = kept.rig;
+	out.posed = posed;
+	out.toward = toward;
+	out.mk = mk;
+	out.mkShorts = mkShorts;
+	out.restShoes = kept.restShoes;
+	out.feet = RIG_FEET;
+	return out;
+};
+// (His head and the top of his neck, as they turn with it.)
+const LOOK_TURNED = [
+	["head", 1],
+	["neck2", 0.5],
+] as const;
+const RIG_FEET = [boneIndex("footR"), boneIndex("footL")];
+// (A piece of his rig, as rigMass writes it.)
+type RigMass = {
+	kind: number;
+	group: number;
+	side: number;
+	A: V3;
+	B: V3;
+};
+// HIS RIG, KEPT: made once for a man and made again into each time (see
+// meshRig) - his pieces posed (see meshBody.ts poseBones) and what each
+// kind of face is painted as, nothing of it thrown away for the page to
+// clear (see gpu/men.ts readyMan). Read before he is made again.
+export type RigKept = {
+	bones: BonesKept;
+	mk: Mass[];
+	mkShorts: Mass[];
+	restShoes: Mass[];
+	shoesH: number;
+	// (The ends of the pieces worked out along others: four for each kind.)
+	at: V3[];
+	tw: V3;
+	toward: V3;
+	rig: MeshRig;
+};
+export const rigKept = (): RigKept => {
+	// (len: seen along it, not end on - see paint's wristband. His shorts'
+	// as they always were, without.)
+	const mass = (): Mass =>
+		({
+			kind: 0,
+			group: 0,
+			side: 0,
+			A: v3(0, 0, 0),
+			B: v3(0, 0, 0),
+			len: 1,
+		}) as unknown as Mass;
+	const shorts = (): Mass =>
+		({
+			kind: 0,
+			group: 0,
+			side: 0,
+			A: v3(0, 0, 0),
+			B: v3(0, 0, 0),
+		}) as unknown as Mass;
+	const bones = bonesKept();
+	const toward = v3(1, 0, 0);
+	const mk = MESH_KINDS.map(mass);
+	const mkShorts = MESH_KINDS.map(shorts);
+	return {
+		bones,
+		mk,
+		mkShorts,
+		restShoes: [],
+		shoesH: Number.NaN,
+		at: Array.from({ length: MESH_KINDS.length * 4 }, () => v3(0, 0, 0)),
+		tw: v3(0, 0, 0),
+		toward,
+		rig: {
+			posed: bones.posed,
+			toward,
+			mk,
+			mkShorts,
+			restShoes: [],
+			feet: RIG_FEET,
+		},
+	};
 };
 
 // His sprite, w x h of its pixels, each px screen pixels, its top left at

@@ -12143,7 +12143,24 @@ export const neckLook = (st: PlayerState): number =>
 
 // His pose: his move's, eased in from the last one's just after a change -
 // and an arm in whatever it is saying.
+// (Worked out once for each state of him: drawing him and keeping his hands
+// off the men round him ask for the same pose of him - see scene.ts
+// momentNow, sculpt.ts build - a whole pose of him worked out and thrown
+// away each time, every man every frame. Read only: never changed. Not
+// kept as the director stages a game, plainly: see plainly.)
+const poses = new WeakMap<PlayerState, Posed>();
 export const poseOf = (st: PlayerState): Posed => {
+	if (plain) {
+		return poseOfState(st);
+	}
+	let q = poses.get(st);
+	if (!q) {
+		q = poseOfState(st);
+		poses.set(st, q);
+	}
+	return q;
+};
+const poseOfState = (st: PlayerState): Posed => {
 	const m = st.moved;
 	if (!m) {
 		return ownPoseOf(st);

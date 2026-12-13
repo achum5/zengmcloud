@@ -1308,16 +1308,6 @@ const crossV = (a: V3, b: V3) =>
 	v3(a.s * b.u - a.u * b.s, a.u * b.f - a.f * b.u, a.f * b.s - a.s * b.f);
 const ortho = (v: V3, a: V3) => sub(v, scale(a, dot(v, a)));
 const addV = (a: V3, b: V3) => v3(a.f + b.f, a.s + b.s, a.u + b.u);
-// The unit of (f, s, u) - none, if it is too short to have one. (As
-// `unit` has it, without the throwaway in between.)
-const unitOf = (f: number, s: number, u: number): V3 | undefined => {
-	const l = Math.sqrt(f * f + s * s + u * u);
-	if (l > 1e-9) {
-		const k = 1 / l;
-		return v3(f * k, s * k, u * k);
-	}
-	return undefined;
-};
 // How far apart two points are (len(sub(p, q)), without the throwaway).
 const apart = (p: V3, q: V3) => {
 	const f = p.f - q.f;
@@ -1372,36 +1362,77 @@ const carryOn = (v: V3, rest: F3, posed: F3): Float64Array => {
 	return CARRIED;
 };
 // A carried `v` swung by the rotation that takes unit a onto unit b, the
-// short way: (xf, xs, xu) a x b, c a . b, s the length of a x b.
+// short way: (xf, xs, xu) a x b, c a . b, s the length of a x b - into
+// `out`.
 const swungBy = (
+	out: V3,
 	v: Float64Array,
 	xf: number,
 	xs: number,
 	xu: number,
 	c: number,
 	s: number,
-): V3 => {
+): void => {
 	const vf = v[0]!;
 	const vs = v[1]!;
 	const vu = v[2]!;
 	if (s < 1e-9) {
-		return c > 0 ? v3(vf, vs, vu) : v3(vf * -1, vs * -1, vu * -1);
+		if (c > 0) {
+			setV(out, vf, vs, vu);
+		} else {
+			setV(out, vf * -1, vs * -1, vu * -1);
+		}
+		return;
 	}
 	const k = 1 / s;
 	const kf = xf * k;
 	const ks = xs * k;
 	const ku = xu * k;
 	const kd = kf * vf + ks * vs + ku * vu;
-	return v3(
+	setV(
+		out,
 		vf * c + (ks * vu - ku * vs) * s + kf * kd * (1 - c),
 		vs * c + (ku * vf - kf * vu) * s + ks * kd * (1 - c),
 		vu * c + (kf * vs - ks * vf) * s + ku * kd * (1 - c),
 	);
 };
 
+// ALL OF HIM POSED, IN PLACE. Each piece of him is worked out into frames
+// made once and written over every time - his rig's (see sculpt.ts
+// meshRig), each man's own on the page, so nothing of him is thrown away
+// for the page to clear each frame (on a phone near its memory line every
+// clearing stops the page: see gpu/men.ts readyMan). These write into
+// `out` (never one of what they are worked out from) and give it back.
+const setV = (o: V3, f: number, s: number, u: number): V3 => {
+	o.f = f;
+	o.s = s;
+	o.u = u;
+	return o;
+};
+const copyV = (o: V3, v: V3): V3 => setV(o, v.f, v.s, v.u);
+// (Into `o` the unit of (f, s, u), if it has one: false, if too short.)
+const unitInto = (o: V3, f: number, s: number, u: number): boolean => {
+	const l = Math.sqrt(f * f + s * s + u * u);
+	if (l > 1e-9) {
+		const k = 1 / l;
+		setV(o, f * k, s * k, u * k);
+		return true;
+	}
+	return false;
+};
+const crossInto = (o: V3, a: V3, b: V3): V3 =>
+	setV(o, a.s * b.u - a.u * b.s, a.u * b.f - a.f * b.u, a.f * b.s - a.s * b.f);
+const newF3 = (): F3 => ({
+	h: v3(0, 0, 0),
+	a: v3(0, 0, 0),
+	f: v3(0, 0, 0),
+	s: v3(0, 0, 0),
+});
+
 // A bone posed off its parent: the parent's turn from rest carried onto it,
 // then swung straight onto where the skeleton has it (no twist of its own).
 const swungFrom = (
+	out: F3,
 	parentRest: F3,
 	parentPosed: F3,
 	rest: F3,
@@ -1413,64 +1444,73 @@ const swungFrom = (
 	const a0f = a0[0]!;
 	const a0s = a0[1]!;
 	const a0u = a0[2]!;
-	const a = unitOf(to.f - h.f, to.s - h.s, to.u - h.u) ?? v3(a0f, a0s, a0u);
+	const a = out.a;
+	if (!unitInto(a, to.f - h.f, to.s - h.s, to.u - h.u)) {
+		setV(a, a0f, a0s, a0u);
+	}
+	copyV(out.h, h);
 	// Swung straight from where the parent's turn has it onto `a`.
 	const c = a0f * a.f + a0s * a.s + a0u * a.u;
 	const xf = a0s * a.u - a0u * a.s;
 	const xs = a0u * a.f - a0f * a.u;
 	const xu = a0f * a.s - a0s * a.f;
 	const sn = Math.sqrt(xf * xf + xs * xs + xu * xu);
-	const f = swungBy(
-		carryOn(rest.f, parentRest, parentPosed),
-		xf,
-		xs,
-		xu,
-		c,
-		sn,
-	);
-	const s = swungBy(
-		carryOn(rest.s, parentRest, parentPosed),
-		xf,
-		xs,
-		xu,
-		c,
-		sn,
-	);
-	return { h, a, f, s };
+	swungBy(out.f, carryOn(rest.f, parentRest, parentPosed), xf, xs, xu, c, sn);
+	swungBy(out.s, carryOn(rest.s, parentRest, parentPosed), xf, xs, xu, c, sn);
+	return out;
 };
 // A frame square to `a` with its left as near `left` as can be.
-const squareFrame = (h: V3, a: V3, lf: number, ls: number, lu: number): F3 => {
+const squareFrame = (
+	out: F3,
+	h: V3,
+	a: V3,
+	lf: number,
+	ls: number,
+	lu: number,
+): F3 => {
 	const d = lf * a.f + ls * a.s + lu * a.u;
-	const s = unitOf(lf - a.f * d, ls - a.s * d, lu - a.u * d) ?? v3(0, 1, 0);
-	return { h, a, f: crossV(s, a), s };
+	const s = out.s;
+	if (!unitInto(s, lf - a.f * d, ls - a.s * d, lu - a.u * d)) {
+		setV(s, 0, 1, 0);
+	}
+	copyV(out.h, h);
+	copyV(out.a, a);
+	crossInto(out.f, s, out.a);
+	return out;
 };
 
 // ---- posed ---------------------------------------------------------------------
 
 // Half way between two frames at the same head: each way of it averaged,
 // squared up again.
-const between = (a: F3, b: F3, w: number): F3 => {
-	const ax =
-		unitOf(
+const between = (out: F3, a: F3, b: F3, w: number): F3 => {
+	const ax = out.a;
+	if (
+		!unitInto(
+			ax,
 			a.a.f + (b.a.f - a.a.f) * w,
 			a.a.s + (b.a.s - a.a.s) * w,
 			a.a.u + (b.a.u - a.a.u) * w,
-		) ?? a.a;
+		)
+	) {
+		copyV(ax, a.a);
+	}
 	const mf = a.f.f + (b.f.f - a.f.f) * w;
 	const ms = a.f.s + (b.f.s - a.f.s) * w;
 	const mu = a.f.u + (b.f.u - a.f.u) * w;
 	const d = mf * ax.f + ms * ax.s + mu * ax.u;
-	const f = unitOf(mf - ax.f * d, ms - ax.s * d, mu - ax.u * d) ?? a.f;
-	return {
-		h: v3(
-			a.h.f + (b.h.f - a.h.f) * w,
-			a.h.s + (b.h.s - a.h.s) * w,
-			a.h.u + (b.h.u - a.h.u) * w,
-		),
-		a: ax,
-		f,
-		s: crossV(ax, f),
-	};
+	const f = out.f;
+	if (!unitInto(f, mf - ax.f * d, ms - ax.s * d, mu - ax.u * d)) {
+		copyV(f, a.f);
+	}
+	setV(
+		out.h,
+		a.h.f + (b.h.f - a.h.f) * w,
+		a.h.s + (b.h.s - a.h.s) * w,
+		a.h.u + (b.h.u - a.h.u) * w,
+	);
+	crossInto(out.s, ax, f);
+	return out;
 };
 
 // EACH PIECE OF HIM, POSED (the pieces Blender weights his skeleton
@@ -1525,24 +1565,43 @@ const BLADE_STILL = (30 * Math.PI) / 180;
 const BLADE_TURNED = (150 * Math.PI) / 180;
 // (Hanging: so far out from his side.)
 const HUNG_OUT = (10 * Math.PI) / 180;
-const shoulderOf = (c: F3, f1: F3, chest: F3, left: boolean): F3 => {
+const HUNG_COS = Math.cos(HUNG_OUT);
+const HUNG_SIN = Math.sin(HUNG_OUT);
+// (`k`: the frames it is worked out in on the way.)
+const shoulderOf = (
+	out: F3,
+	k: BonesKept,
+	c: F3,
+	f1: F3,
+	chest: F3,
+	left: boolean,
+): F3 => {
 	const sd = left ? 1 : -1;
-	const cos = Math.cos(HUNG_OUT);
-	const sin = Math.sin(HUNG_OUT) * sd;
-	const n = v3(
+	const cos = HUNG_COS;
+	const sin = HUNG_SIN * sd;
+	const n = setV(
+		k.n,
 		-chest.a.f * cos + chest.s.f * sin,
 		-chest.a.s * cos + chest.s.s * sin,
 		-chest.a.u * cos + chest.s.u * sin,
 	);
-	const hung = swungFrom(c, c, c, c.h, addV(c.h, n));
-	const out = Math.acos(Math.max(-1, Math.min(1, dot(f1.a, n))));
+	const hung = swungFrom(
+		k.hung,
+		c,
+		c,
+		c,
+		c.h,
+		setV(k.to, c.h.f + n.f, c.h.s + n.s, c.h.u + n.u),
+	);
+	const out1 = Math.acos(Math.max(-1, Math.min(1, dot(f1.a, n))));
 	const t = Math.min(
 		1,
-		Math.max(0, (out - BLADE_STILL) / (BLADE_TURNED - BLADE_STILL)),
+		Math.max(0, (out1 - BLADE_STILL) / (BLADE_TURNED - BLADE_STILL)),
 	);
 	return between(
-		between(c, hung, 0.5),
-		between(c, f1, 0.5),
+		out,
+		between(k.half1, c, hung, 0.5),
+		between(k.half2, c, f1, 0.5),
 		t * t * (3 - 2 * t),
 	);
 };
@@ -1553,6 +1612,44 @@ const shoulderOf = (c: F3, f1: F3, chest: F3, left: boolean): F3 => {
 // a head drawn as big as his is.
 const NECK_UNDER = 0.2;
 const NECK_GIRTH = 1.2;
+// THE PIECES OF A MAN, POSED, KEPT (see poseBones): each body piece's own
+// frame and stretch, all of them in the mesh's order (his fingers' too, as
+// last posed - see handRig.ts poseFingers), and the frames worked out on
+// the way. Made once for a man and written over each time he is posed.
+export type BonesKept = {
+	posed: Posed[];
+	bone: Record<string, Posed>;
+	// (On the way: his neck's carried with his chest, and each shoulder's,
+	// the hung arm and the two halves of his shoulder blade.)
+	neckOn: F3;
+	carry: F3;
+	hung: F3;
+	half1: F3;
+	half2: F3;
+	up: V3;
+	n: V3;
+	to: V3;
+};
+// (His body's pieces: the frame of each.)
+const BODY_BONES: readonly string[] = BODY_META.bones;
+export const bonesKept = (): BonesKept => {
+	const bone: Record<string, Posed> = {};
+	for (const name of BODY_BONES) {
+		bone[name] = { fr: newF3(), ax: 1, rad: 1 };
+	}
+	return {
+		posed: MESH_BONES.map((name) => bone[name] ?? bone.chest!),
+		bone,
+		neckOn: newF3(),
+		carry: newF3(),
+		hung: newF3(),
+		half1: newF3(),
+		half2: newF3(),
+		up: v3(0, 0, 0),
+		n: v3(0, 0, 0),
+		to: v3(0, 0, 0),
+	};
+};
 export const poseBones = (
 	sk: Skeleton,
 	body: Body,
@@ -1561,17 +1658,26 @@ export const poseBones = (
 	// see sculpt.ts), if his hands are posed - and how he holds each (see
 	// handRig.ts: relaxed, if not said).
 	hands?: { hd: [V3, V3]; pn: [V3, V3]; fingers?: [FingersOn, FingersOn] },
+	// Kept for him, to pose him into (made new, if not: see bonesKept).
+	kept: BonesKept = bonesKept(),
 ): Posed[] => {
+	const { bone: fr } = kept;
 	const H = body.H;
 	const girth = body.shoulderW / (typical.shoulderW * (body.H / typical.H));
 	const limbG = (r: number, rT: number) => r / (rT * (body.H / typical.H));
-	const upAx =
-		unitOf(
+	const upAx = kept.up;
+	if (
+		!unitInto(
+			upAx,
 			sk.chest.f - sk.pelvis.f,
 			sk.chest.s - sk.pelvis.s,
 			sk.chest.u - sk.pelvis.u,
-		) ?? v3(0, 0, 1);
+		)
+	) {
+		setV(upAx, 0, 0, 1);
+	}
 	const pelvis = squareFrame(
+		fr.pelvis!.fr,
 		sk.pelvis,
 		upAx,
 		sk.legL.root.f - sk.legR.root.f,
@@ -1579,6 +1685,7 @@ export const poseBones = (
 		sk.legL.root.u - sk.legR.root.u,
 	);
 	const chest = squareFrame(
+		fr.chest!.fr,
 		sk.pelvis,
 		upAx,
 		sk.armL.root.f - sk.armR.root.f,
@@ -1586,36 +1693,58 @@ export const poseBones = (
 		sk.armL.root.u - sk.armR.root.u,
 	);
 	const torsoAx = apart(sk.chest, sk.pelvis) / (TORSO_REST * H);
-	const torso = (fr: F3): Posed => ({ fr, ax: torsoAx, rad: girth });
-	// (Carried round with his chest, not swung onto anything of its own.)
-	const carried = (rest: F3, h: V3): F3 => {
-		const c = (v: V3) => {
-			const at = carryOn(v, REST.chest!, chest);
-			return v3(at[0]!, at[1]!, at[2]!);
-		};
-		return { h, a: c(rest.a), f: c(rest.f), s: c(rest.s) };
+	const torso = (name: string) => {
+		const p = fr[name]!;
+		p.ax = torsoAx;
+		p.rad = girth;
 	};
-	const neck = swungFrom(REST.chest!, chest, REST.neck!, sk.chest, sk.head);
+	// (Carried round with his chest, not swung onto anything of its own.)
+	const carried = (out: F3, rest: F3, h: V3): F3 => {
+		const c = (o: V3, v: V3) => {
+			const at = carryOn(v, REST.chest!, chest);
+			setV(o, at[0]!, at[1]!, at[2]!);
+		};
+		copyV(out.h, h);
+		c(out.a, rest.a);
+		c(out.f, rest.f);
+		c(out.s, rest.s);
+		return out;
+	};
+	// (His neck and his head on it: one frame, each its own - his head
+	// turned on it to see the ball, see sculpt.ts meshRig.)
+	const neck = swungFrom(
+		fr.neck2!.fr,
+		REST.chest!,
+		chest,
+		REST.neck!,
+		sk.chest,
+		sk.head,
+	);
+	const head = fr.head!.fr;
+	copyV(head.h, neck.h);
+	copyV(head.a, neck.a);
+	copyV(head.f, neck.f);
+	copyV(head.s, neck.s);
 	const neckAx = Math.max(
 		0.6,
 		(apart(sk.head, sk.chest) - body.headR * NECK_UNDER) / (NECK_REST * H),
 	);
 	const neckG = girth * NECK_GIRTH;
-	const fr: Record<string, Posed> = {
-		pelvis: torso(pelvis),
-		spine1: torso(between(pelvis, chest, 0.25)),
-		spine2: torso(between(pelvis, chest, 0.5)),
-		spine3: torso(between(pelvis, chest, 0.7)),
-		spine4: torso(between(pelvis, chest, 0.85)),
-		chest: torso(chest),
-		neck1: {
-			fr: between(carried(REST.neck!, sk.chest), neck, 0.5),
-			ax: neckAx,
-			rad: neckG,
-		},
-		neck2: { fr: neck, ax: neckAx, rad: neckG },
-		head: { fr: neck, ax: neckAx, rad: neckG },
-	};
+	torso("pelvis");
+	between(fr.spine1!.fr, pelvis, chest, 0.25);
+	torso("spine1");
+	between(fr.spine2!.fr, pelvis, chest, 0.5);
+	torso("spine2");
+	between(fr.spine3!.fr, pelvis, chest, 0.7);
+	torso("spine3");
+	between(fr.spine4!.fr, pelvis, chest, 0.85);
+	torso("spine4");
+	torso("chest");
+	between(fr.neck1!.fr, carried(kept.neckOn, REST.neck!, sk.chest), neck, 0.5);
+	for (const name of ["neck1", "neck2", "head"]) {
+		fr[name]!.ax = neckAx;
+		fr[name]!.rad = neckG;
+	}
 	const limb = (
 		l: Limb,
 		s: "R" | "L",
@@ -1627,53 +1756,64 @@ export const poseBones = (
 		const [n1, n2, n3] = names;
 		const r1 = REST[n1 + s]!;
 		const r2 = REST[n2 + s]!;
-		const f1 = swungFrom(parentRest, parent, r1, l.root, l.mid);
-		const f2 = swungFrom(r1, f1, r2, l.mid, l.end);
-		const ax1 = apart(l.mid, l.root) / (BONE_REST[n1 + s]! * H);
-		const ax2 = apart(l.end, l.mid) / (BONE_REST[n2 + s]! * H);
-		fr[n1 + s] = { fr: f1, ax: ax1, rad: rads[0] };
-		fr[n2 + s] = { fr: f2, ax: ax2, rad: rads[1] };
+		const p1 = fr[n1 + s]!;
+		const p2 = fr[n2 + s]!;
+		const f1 = swungFrom(p1.fr, parentRest, parent, r1, l.root, l.mid);
+		const f2 = swungFrom(p2.fr, r1, f1, r2, l.mid, l.end);
+		p1.ax = apart(l.mid, l.root) / (BONE_REST[n1 + s]! * H);
+		p2.ax = apart(l.end, l.mid) / (BONE_REST[n2 + s]! * H);
+		p1.rad = rads[0];
+		p2.rad = rads[1];
 		if (n3) {
 			const r3 = REST[n3 + s]!;
 			// (His foot as long as a man's: only pointed the way the
 			// skeleton's is.)
-			fr[n3 + s] = {
-				fr: swungFrom(r2, f2, r3, l.end, l.tip ?? l.end),
-				ax: 1,
-				rad: rads[2],
-			};
+			const p3 = fr[n3 + s]!;
+			swungFrom(p3.fr, r2, f2, r3, l.end, l.tip ?? l.end);
+			p3.ax = 1;
+			p3.rad = rads[2];
 		} else {
 			// His hand, the way the court's hand would be: pointed and turned
 			// as it is.
 			const i = s === "R" ? 0 : 1;
+			const ph = fr["hand" + s]!;
+			const hf = ph.fr;
 			if (hands) {
-				const a = unit(hands.hd[i], f2.a);
-				const f = unit(ortho(hands.pn[i], a), f2.f);
-				fr["hand" + s] = {
-					fr: { h: l.end, a, f, s: crossV(a, f) },
-					ax: 1,
-					rad: 1,
-				};
+				// (As unit(hd, f2.a) and unit(ortho(pn, a), f2.f) have them.)
+				const hd = hands.hd[i];
+				const a = hf.a;
+				if (!unitInto(a, hd.f, hd.s, hd.u)) {
+					copyV(a, f2.a);
+				}
+				const pn = hands.pn[i];
+				const d = dot(pn, a);
+				if (!unitInto(hf.f, pn.f - a.f * d, pn.s - a.s * d, pn.u - a.u * d)) {
+					copyV(hf.f, f2.f);
+				}
+				copyV(hf.h, l.end);
+				crossInto(hf.s, a, hf.f);
 			} else {
-				fr["hand" + s] = {
-					fr: swungFrom(
-						r2,
-						f2,
-						REST[`hand${s}`]!,
-						l.end,
-						l.tip ?? addV(l.end, f2.a),
-					),
-					ax: 1,
-					rad: 1,
-				};
+				const tip = l.tip ?? kept.to;
+				if (!l.tip) {
+					setV(tip, l.end.f + f2.a.f, l.end.s + f2.a.s, l.end.u + f2.a.u);
+				}
+				swungFrom(hf, r2, f2, REST[`hand${s}`]!, l.end, tip);
 			}
+			ph.ax = 1;
+			ph.rad = 1;
 			// His shoulder: half with his chest, half with his arm - as it
 			// hangs, till it is raised (see shoulderOf).
-			fr["shoulder" + s] = {
-				fr: shoulderOf(carried(r1, l.root), f1, chest, s === "L"),
-				ax: (1 + ax1) / 2,
-				rad: (girth + rads[0]) / 2,
-			};
+			const sh = fr["shoulder" + s]!;
+			shoulderOf(
+				sh.fr,
+				kept,
+				carried(kept.carry, r1, l.root),
+				f1,
+				chest,
+				s === "L",
+			);
+			sh.ax = (1 + p1.ax) / 2;
+			sh.rad = (girth + rads[0]) / 2;
 		}
 	};
 	const thighG = limbG(body.thighR, typical.thighR);
@@ -1702,7 +1842,7 @@ export const poseBones = (
 		foreG,
 		foreG,
 	]);
-	const posed = MESH_BONES.map((name) => fr[name] ?? fr.chest!);
+	const posed = kept.posed;
 	// His fingers and thumb, on his hands.
 	for (const side of [0, 1] as const) {
 		const hand = fr[side ? "handL" : "handR"]!.fr;
