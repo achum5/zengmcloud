@@ -14891,6 +14891,89 @@ export const legPhases = (
 	const q = back ? -ph : ph;
 	return { r: frac(q), l: frac(q + 0.5), duty: GAITS[mode].duty, back };
 };
+// EACH LEG ON ITS OWN STEPS. His stride's beat (`ph`) is his right foot's,
+// from one time it comes down to the next - his arms swing to it, his hips
+// rise and fall to it. But each leg's own picture goes through its stride
+// as its own foot does on the floor: down for as long as that foot is down
+// (0 to 1 of the way through its time down), then swung through for as
+// long as it is up (1 to 2) - right, left. (A walk's legs drawn on a
+// stride's beat as a walk has it, down three-fifths of it, put a leg's
+// picture still down behind him while his foot is already up swinging
+// through on steps down less long than that, then threw it through in a
+// frame or two; and a left leg half a beat on from the right is not where
+// a left foot stepping on its own time is.)
+export type LegClock = readonly [number | undefined, number | undefined];
+// (Only gaits drawn forward, each leg through its stride as he goes: not a
+// backpedal or a walk backward, run back through theirs.)
+const clockedGait = (anim: AnimName): GaitMode | undefined => {
+	const mode = gaitModeOf(anim);
+	return mode && isGait(mode) && mode !== "backpedal" && mode !== "backWalk"
+		? mode
+		: undefined;
+};
+// Where a leg is through its stride (see legAt), `x` along its own steps.
+const onClock = (g: Gait, x: number): number =>
+	x < 1 ? g.duty * Math.max(0, x) : g.duty + (1 - g.duty) * Math.min(1, x - 1);
+// Each leg's stride picture moved on (or back) from where `ph` has it to
+// where its own steps have it - on top of whatever else the pose does to
+// his legs.
+export const legsOnClock = (
+	q: Pose,
+	anim: AnimName,
+	ph: number,
+	clock: LegClock | undefined,
+): Pose => {
+	const mode = clock ? clockedGait(anim) : undefined;
+	if (!mode) {
+		return q;
+	}
+	const g = GAITS[mode];
+	let out = q;
+	const leg = (
+		x: number | undefined,
+		phi: number,
+		hip: "hipN" | "hipF",
+		knee: "kneeN" | "kneeF",
+		toe: "toeN" | "toeF",
+	) => {
+		if (x === undefined) {
+			return;
+		}
+		const to = onClock(g, x);
+		if (Math.abs(to - phi) < 1e-9) {
+			return;
+		}
+		const was = legAt(mode, phi);
+		const now = legAt(mode, to);
+		if (out === q) {
+			out = { ...q };
+		}
+		out[hip] += now.hip - was.hip;
+		out[knee] = Math.max(0, out[knee] + now.knee - was.knee);
+		out[toe] = Math.min(1, Math.max(0, out[toe] + now.toe - was.toe));
+	};
+	leg(clock![0], frac(ph), "hipN", "kneeN", "toeN");
+	leg(clock![1], frac(ph + 0.5), "hipF", "kneeF", "toeF");
+	return out;
+};
+// (Each leg's phase as legPhases has it - on its own steps, if it has them.)
+const clockedPhases = (
+	anim: AnimName,
+	ph: number,
+	clock: LegClock | undefined,
+): ReturnType<typeof legPhases> => {
+	const legs = legPhases(anim, ph);
+	const mode = legs && clock ? clockedGait(anim) : undefined;
+	if (!legs || !mode) {
+		return legs;
+	}
+	const g = GAITS[mode];
+	return {
+		...legs,
+		r: clock![0] === undefined ? legs.r : onClock(g, clock![0]),
+		l: clock![1] === undefined ? legs.l : onClock(g, clock![1]),
+	};
+};
 // A gait's pose on average through a stride: what his free arms swing about.
 const meanPoses = new Map<AnimName, Pose>();
 const MEAN_SAMPLES = 24;
@@ -15084,6 +15167,8 @@ export const shortSteps = (
 	len0: [number, number] | undefined,
 	ph: number,
 	own = 0,
+	// (Each leg on its own steps - see LegClock.)
+	clock?: LegClock,
 ): Pose => {
 	const len = len0 ?? (own > 0 && FREE_ARMS.has(anim) ? FULL : undefined);
 	// (A slide, quick: each push spreads his feet further - see reachOf - and
@@ -15107,7 +15192,7 @@ export const shortSteps = (
 	if (!len || !mode) {
 		return q;
 	}
-	const legs = legPhases(anim, ph)!;
+	const legs = clockedPhases(anim, ph, clock)!;
 	const n = underHip(mode);
 	const up = RUNS_UP[mode];
 	const out = { ...q };

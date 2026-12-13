@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1382,
+		date: "2026-12-13",
+		text: "In 3D games, players' knees no longer jump out of place for a frame while they walk, jog, slide and backpedal. Each leg now moves through its stride in time with its own foot on the floor, a heel comes up onto the toes only as fast as a real ankle can push it, and a foot leaving the floor swings forward with the player right away instead of being held back and then flung after him. Knee pops are down by more than half.",
+	},
+	{
 		n: 1381,
 		date: "2026-12-12",
 		text: "In 3D games, right after a shot, a player who has to turn around and head somewhere else (back on defense, out to a new spot) now slows down and comes around the way real players do, at his own speed and only as hard as he needs to, instead of planting and sprinting straight back the other way. Sudden turn-backs after shots are down to the NBA's rate, and players running one way and then straight back are down by about an eighth overall.",

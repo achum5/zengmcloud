@@ -79,8 +79,10 @@ import {
 	IN_BY,
 	isGait,
 	legDown,
+	type LegClock,
 	legPhases,
 	legReachTo,
+	legsOnClock,
 	carried,
 	caughtArms,
 	holdBall,
@@ -245,6 +247,10 @@ export type PlayerState = {
 	// Getting going or pulling up, how long each leg's stride is, as a share
 	// of a full one - right, left (see shortSteps).
 	stepLen?: [number, number];
+	// On steps of his own, how far each foot is through its own - see
+	// LegClock: each leg's stride picture there, whatever beat his arms go
+	// on.
+	clock?: LegClock;
 	// How hard he is getting going (up to 1, all he has) or pulling up (down
 	// to -1): he drives into it, or sits back against it (see driven).
 	drive?: number;
@@ -6927,6 +6933,22 @@ const evalPlain = (
 	}
 	return st;
 };
+// How far each foot is through its own steps (see LegClock): down, how far
+// through its time down (0 to 1); swinging through, 1 and how far through
+// that.
+const clockOf = (feet: readonly [FootHere, FootHere]): LegClock | undefined => {
+	const x = (f: FootHere) =>
+		f.air
+			? undefined
+			: f.down
+				? f.stance
+				: f.swing === undefined
+					? undefined
+					: 1 + f.swing;
+	const r = x(feet[0]);
+	const l = x(feet[1]);
+	return r === undefined && l === undefined ? undefined : [r, l];
+};
 const plainNow = (tl: CourtTimeline, pid: number, t: number): PlayerState => {
 	let st = playerAt(tl, pid, t);
 	const style = ownStyleOf(tl, pid);
@@ -6950,11 +6972,14 @@ const plainNow = (tl: CourtTimeline, pid: number, t: number): PlayerState => {
 		// (Up off the floor other than as his stride has him - a jump - his
 		// feet as high as his move has them: only over the floor his own.)
 		const aloft = st.z > AIR_Z && jumpingAt(tr, t);
+		// (Each leg's stride picture on its own foot's steps - see LegClock.)
+		const clock = aloft ? undefined : clockOf(feet.feet);
 		st = {
 			...st,
 			feet: aloft
 				? [aloftFoot(feet.feet[0]), aloftFoot(feet.feet[1])]
 				: feet.feet,
+			...(clock ? { clock } : {}),
 		};
 		// (Or a stride under a move done on the run - a catch, say: his legs
 		// that stride's, as far as it has them.)
@@ -6976,10 +7001,10 @@ const plainNow = (tl: CourtTimeline, pid: number, t: number): PlayerState => {
 			st = {
 				...st,
 				feet: running
-					? (st.feet!.map((f) => ({ ...f, roll: f.roll * RUN_ROLL })) as [
-							FootHere,
-							FootHere,
-						])
+					? (st.feet!.map((f) => ({
+							...f,
+							roll: f.roll * Math.min(1, RUN_ROLL / (f.rollTop ?? 1)),
+						})) as [FootHere, FootHere])
 					: st.feet,
 				...(under
 					? { stride: { ...under, phase: beatAt ?? under.phase } }
@@ -7119,6 +7144,9 @@ export type FootHere = {
 	lift: number;
 	yaw: number;
 	roll: number;
+	// (As far up as it gets by the time it comes up, 0 to 1, as quick as its
+	// heel came up - see ROLL_QUICK_MS - if not all the way.)
+	rollTop?: number;
 	// How much his legs go to it, rather than to his move's own (0 to 1):
 	// eased over from his move's into a stretch and back out of it (see
 	// FOOT_EASE_MS).
@@ -7144,6 +7172,9 @@ export type FootHere = {
 	swingMs?: number;
 	// (And whether it is a stride - see STRIDE_LEAST.)
 	stride?: boolean;
+	// (Down between two steps: how far through its time down, 0 to 1 - see
+	// LegClock.)
+	stance?: number;
 	// (How much his legs go to his feet at all, as w is before a stride's
 	// own picture takes a foot swinging through - see hipsOver.)
 	on?: number;
@@ -7593,6 +7624,16 @@ const ROLL_MS = 320;
 const LOAD_MS = 360;
 const LOAD_SHARE = 0.55;
 const ROLL_SHARE = 0.5;
+// (And never quicker than this, ms, all the way up: an ankle pushes his heel
+// up only so fast. A quick step - a slide, a shuffle back, a step to start
+// off - down for less than twice this is up off the floor before it is all
+// the way up onto its toes, not thrown up onto them in a frame or two, his
+// ankle up and forward a few inches and his knee jutting out over it.)
+const ROLL_QUICK_MS = 150;
+// (How far up onto its toes a foot down for so long, ms, gets by the time
+// it comes up.)
+const rolledBy = (ms: number): number =>
+	Math.min(1, Math.min(ROLL_MS, ms * ROLL_SHARE) / ROLL_QUICK_MS);
 // (Up off it with no step after - his stretch ends: a shot, say, off a
 // walk - it settles back down flat over so long, ms: not dropped off its
 // toes in a frame, his knee thrown straight.)
@@ -7803,12 +7844,12 @@ export const keptStepsOf = (
 };
 // (Coming up off the floor and down onto it over this share of its swing,
 // each - a stride's foot up off it quicker: once it leaves the floor behind
-// him it goes on with him, its heel folding up, not dragged on back along
-// the floor as he goes, his thigh driven on back after it. Not so quick it
-// goes from still to twice his pace in a frame or two, though: a snap at
-// his knee.)
+// him it goes on with him, its heel folding up as its stride's picture has
+// it - that leg's picture on the foot's own steps, see poses.ts legsOnClock
+// - not held back along the floor as he goes and then thrown on after him,
+// a snap at his knee as the picture takes it.)
 const SWING_ENDS = 0.25;
-const STRIDE_UP = 0.2;
+const STRIDE_UP = 0.1;
 // Striding, a foot swinging through goes as his stride's own picture has it
 // (fit to how people run and walk: the heel folded up behind him, the knee
 // driven through) - its leg over to that from where it came up off the
@@ -7937,7 +7978,9 @@ const footOn = (
 	if (i < 0 || t <= s.t1) {
 		const left = s.t1 - t;
 		const over = Math.min(ROLL_MS, (s.t1 - s.t0) * ROLL_SHARE);
-		const roll = i < 0 || !Number.isFinite(s.t1) ? 0 : clamp01(1 - left / over);
+		const top = rolledBy(s.t1 - s.t0);
+		const roll =
+			i < 0 || !Number.isFinite(s.t1) ? 0 : clamp01(1 - left / over) * top;
 		// (Just down: where it came down from under him as he was then - as a
 		// foot coming down has it, see `land` below - his hips still let
 		// down for that, easing off it as he comes on over it.)
@@ -7958,25 +8001,35 @@ const footOn = (
 			}
 			landed = { x: c.x + o.x, y: c.y + o.y, w: 1, t: s.t0 };
 		}
+		// (How far through its time down - only between two steps: down
+		// for good, it is through none of it.)
+		const stance =
+			i >= 0 && Number.isFinite(s.t1) && s.t1 > s.t0 && mine[i + 1]
+				? clamp01((t - s.t0) / (s.t1 - s.t0))
+				: undefined;
 		return {
 			x: s.x,
 			y: s.y,
 			lift: 0,
 			yaw: s.yaw,
 			roll,
+			...(top < 1 ? { rollTop: top } : {}),
 			w: 1,
 			down: true,
 			...(landed ? { landed, keep } : {}),
+			...(stance === undefined ? {} : { stance }),
 		};
 	}
 	const n = mine[i + 1];
 	if (!n) {
+		const top = rolledBy(s.t1 - s.t0);
 		return {
 			x: s.x,
 			y: s.y,
 			lift: 0,
 			yaw: s.yaw,
-			roll: 1 - smooth01((t - s.t1) / ROLL_SETTLE_MS),
+			roll: (1 - smooth01((t - s.t1) / ROLL_SETTLE_MS)) * top,
+			...(top < 1 ? { rollTop: top } : {}),
 			w: 1,
 			down: true,
 		};
@@ -7988,6 +8041,7 @@ const footOn = (
 	// him, not left behind - and is never ahead of where it comes down).
 	const T = Math.max(1, n.t0 - s.t1);
 	const u = clamp01((t - s.t1) / T);
+	const top = rolledBy(s.t1 - s.t0);
 	const p = u * u * (3 - 2 * u);
 	const c0 = hips(s.t1);
 	const c1 = hips(n.t0);
@@ -8042,7 +8096,8 @@ const footOn = (
 		y: at("y"),
 		lift: high * Math.sin(Math.PI * (u + SWING_SOON * u * (1 - u))),
 		yaw,
-		roll: Math.max(0, 1 - 2.5 * u),
+		roll: Math.max(0, 1 - 2.5 * u) * top,
+		...(top < 1 ? { rollTop: top } : {}),
 		w: 1,
 		down: false,
 		swing: u,
@@ -10792,11 +10847,18 @@ const STRIDE_LEGS: (keyof Pose)[] = [
 	"toeF",
 ];
 // A pose with its legs on a stride (see Stride).
-const strode = (q: Pose, s: Stride | undefined): Pose => {
+const strode = (q: Pose, s: Stride | undefined, clock?: LegClock): Pose => {
 	if (!s || s.w <= 0) {
 		return q;
 	}
-	const legs = shortSteps(poseNow(s.anim, s.phase), s.anim, s.len, s.phase);
+	const legs = shortSteps(
+		legsOnClock(poseNow(s.anim, s.phase), s.anim, s.phase, clock),
+		s.anim,
+		s.len,
+		s.phase,
+		0,
+		clock,
+	);
 	const out = { ...q };
 	for (const k of STRIDE_LEGS) {
 		out[k] = q[k] + (legs[k] - q[k]) * s.w;
@@ -10815,8 +10877,12 @@ const blendPose = (
 	pid?: number,
 	// (On no steps of his own: see settleLegs.)
 	floor = false,
+	// (Each leg on its own steps - see LegClock.)
+	clock?: LegClock,
 ): Pose => {
-	const posedAs = posed(
+	// (Drawn the other way round, his right leg's picture is his left.)
+	const legClock = f.mirror && clock ? ([clock[1], clock[0]] as const) : clock;
+	const posedAs0 = posed(
 		f.anim,
 		f.phase,
 		f.dribble,
@@ -10833,10 +10899,18 @@ const blendPose = (
 		f.lift,
 		f.keys,
 	);
+	const posedAs = legsOnClock(posedAs0, f.anim, f.phase, legClock);
 	const as =
 		pid === undefined ? posedAs : guideHand(posedAs, f.anim, f.phase, pid);
-	const short = shortSteps(legsKept(as, f), f.anim, f.stepLen, f.phase, ownW);
-	const m0 = strode(f.mirror ? mirror(short) : short, f.stride);
+	const short = shortSteps(
+		legsKept(as, f),
+		f.anim,
+		f.stepLen,
+		f.phase,
+		ownW,
+		legClock,
+	);
+	const m0 = strode(f.mirror ? mirror(short) : short, f.stride, clock);
 	const m = style ? styledRun(m0, f.anim, style) : m0;
 	const own0 = footDown(f.held ? carried(m, f.anim) : m, f.down ?? 0);
 	const own1 =
@@ -10853,7 +10927,7 @@ const blendPose = (
 	// each, a man going from move to move every tenth of a second worked
 	// out the ones before twice, four times, eight - tens of milliseconds
 	// in a frame.)
-	const was = blendPose(g, style, ownW, pid, floor);
+	const was = blendPose(g, style, ownW, pid, floor, clock);
 	const eased = easedFrom(own, was, g.w, g.arms);
 	// (Itself still settling out of a run, his feet stepping into it, as he
 	// went on into something else: from there - as he was - not from the two
@@ -12085,23 +12159,31 @@ const humane = (p: Pose): Pose =>
 			};
 const poseFor = (st: PlayerState): Pose => {
 	const style = st.style ?? runStyleOf(st.pid);
+	// (Drawn the other way round, his right leg's picture is his left.)
+	const clock =
+		st.mirror && st.clock ? ([st.clock[1], st.clock[0]] as const) : st.clock;
 	const own = guideHand(
-		posed(
+		legsOnClock(
+			posed(
+				st.anim,
+				st.phase,
+				st.dribble,
+				st.dribbleHand,
+				st.target,
+				st.dribbleFrom,
+				st.tight,
+				st.low,
+				st.calm,
+				st.flair,
+				st.ready,
+				st.open,
+				st.bounceTo,
+				st.lift,
+				st.keys,
+			),
 			st.anim,
 			st.phase,
-			st.dribble,
-			st.dribbleHand,
-			st.target,
-			st.dribbleFrom,
-			st.tight,
-			st.low,
-			st.calm,
-			st.flair,
-			st.ready,
-			st.open,
-			st.bounceTo,
-			st.lift,
-			st.keys,
+			clock,
 		),
 		st.anim,
 		st.phase,
@@ -12115,9 +12197,10 @@ const poseFor = (st: PlayerState): Pose => {
 		st.stepLen,
 		st.phase,
 		ownW,
+		clock,
 	);
 	const m = styledRun(
-		strode(st.mirror ? mirror(short) : short, st.stride),
+		strode(st.mirror ? mirror(short) : short, st.stride, st.clock),
 		st.anim,
 		style,
 	);
@@ -12140,7 +12223,7 @@ const poseFor = (st: PlayerState): Pose => {
 	// blendPose.)
 	const from =
 		f && (f.w > 0 || (f.arms ?? 0) > 0)
-			? blendPose(f, style, ownW, st.pid, !st.feet)
+			? blendPose(f, style, ownW, st.pid, !st.feet, st.clock)
 			: undefined;
 	const blended = from ? easedFrom(qc, from, f!.w, f!.arms) : qc;
 	// (Backpedalling at a pace, up out of its crouch - see BACK_UP.)
