@@ -1372,6 +1372,40 @@ const spotAt = (tr: Track, t: number, heading = true): Spot => {
 	}
 	return out;
 };
+// WHERE HE IS, ONLY THAT. Most of the asking where a man is - how hard he
+// drives and leans into a turn, how fast he goes, where he was a moment
+// ago - wants only that, and the run he is on: written here, wX, wY, wRun
+// (undefined stood), nothing made for it. Asked of every man hundreds of
+// times a frame, each a Spot made, it was a good part of all the memory a
+// frame throws away (see iPhone's collector, sweeping the whole page as it
+// goes). The same as spotAt's, to the last bit.
+let wX = 0;
+let wY = 0;
+let wRun: Run | undefined;
+const whereAt = (tr: Track, t: number): void => {
+	const kept = frameSpots?.get(tr)?.get(-1 - t);
+	if (kept) {
+		wX = kept.x;
+		wY = kept.y;
+		wRun = kept.moving ? kept.run : undefined;
+		return;
+	}
+	placeAt(tr, t, false);
+	let x = atX;
+	let y = atY;
+	const run = atMoving ? atRun : undefined;
+	if (nudgeOf(tr.nudges, t)) {
+		x = x + offX;
+		y = y + offY;
+	}
+	if (tr.sep && sepOf(tr.sep, t)) {
+		x = x + offX;
+		y = y + offY;
+	}
+	wX = x;
+	wY = y;
+	wRun = run;
+};
 // Where his runs alone have him at t: not eased aside off anybody (see
 // nudgedAt, keptOff).
 export const runSpotOf = (tr: Track, t: number): Pt => {
@@ -1446,33 +1480,52 @@ const catmullRom = (a: number[], i: number, u: number) => {
 	crAt = p1 + u * (c1 + u * (c2 + u * c3));
 	crV = ((c1 + u * (2 * c2 + 3 * u * c3)) * 1000) / SEP_MS;
 };
-const keptOff = (list: Sep[], s: Spot, t: number): Spot => {
+// (How far over, written here - offX, offY - and true if he is kept off a
+// man at t.)
+let offX = 0;
+let offY = 0;
+const sepOf = (list: Sep[], t: number): boolean => {
 	const k = lastT0(list, t);
 	if (k < 0) {
-		return s;
+		return false;
 	}
 	const { t0, dx, dy } = list[k]!;
 	const f = (t - t0) / SEP_MS;
 	if (f >= dx.length - 1) {
-		return s;
+		return false;
 	}
 	const i = Math.floor(f);
 	const u = f - i;
 	catmullRom(dx, i, u);
-	const x = crAt;
+	offX = crAt;
 	catmullRom(dy, i, u);
+	offY = crAt;
+	return true;
+};
+const keptOff = (list: Sep[], s: Spot, t: number): Spot => {
 	// (Its own: nudgedAt's, new for this - moved over, not copied.)
-	s.x = s.x + x;
-	s.y = s.y + crAt;
+	if (sepOf(list, t)) {
+		s.x = s.x + offX;
+		s.y = s.y + offY;
+	}
 	return s;
 };
 
 export const NUDGE_RAMP = 450;
 const nudgedAt = (tr: Track, t: number, heading = true): Spot => {
 	const s = rawSpotAt(tr, t, heading);
-	const list = tr.nudges;
+	// (rawSpotAt's, new for this: moved over, not copied.)
+	if (nudgeOf(tr.nudges, t)) {
+		s.x = s.x + offX;
+		s.y = s.y + offY;
+	}
+	return s;
+};
+// (How far he is nudged at t, written here - offX, offY - and true if at
+// all.)
+const nudgeOf = (list: Track["nudges"], t: number): boolean => {
 	if (!list || list.length === 0) {
-		return s;
+		return false;
 	}
 	let dx = 0;
 	let dy = 0;
@@ -1491,12 +1544,9 @@ const nudgedAt = (tr: Track, t: number, heading = true): Spot => {
 		dx += n.dx * w;
 		dy += n.dy * w;
 	}
-	// (rawSpotAt's, new for this: moved over, not copied.)
-	if (dx !== 0 || dy !== 0) {
-		s.x = s.x + dx;
-		s.y = s.y + dy;
-	}
-	return s;
+	offX = dx;
+	offY = dy;
+	return dx !== 0 || dy !== 0;
 };
 const NUDGE_LONGEST = 15000;
 
@@ -1595,17 +1645,30 @@ const stoodSpan = (
 	}
 	return [mi >= 0 ? tr.moves[mi]!.t1 : 0, tr.moves[ni]?.t0 ?? Infinity];
 };
-const rawSpotAt = (tr: Track, t: number, heading = true): Spot => {
+// Where his runs alone have him at t, written here - nothing made for it
+// (see whereAt): atHow is which of these it is - before his first run (0),
+// stood at the end of one (1), creeping (2), on one (3), or coming round a
+// corner, which way he heads round it asked (4).
+let atHow = 0;
+let atX = 0;
+let atY = 0;
+let atK = -1;
+let atMoving = false;
+let atRun: Run | undefined;
+let atHx = 0;
+let atHy = 0;
+let atRound = 0;
+let atNear = 0;
+const placeAt = (tr: Track, t: number, heading: boolean): void => {
 	let k = lastT0(tr.moves, t);
 	if (k < 0) {
-		return {
-			x: tr.start.x,
-			y: tr.start.y,
-			moveIndex: -1,
-			moving: false,
-			hx: 0,
-			hy: 0,
-		};
+		atHow = 0;
+		atX = tr.start.x;
+		atY = tr.start.y;
+		atK = -1;
+		atMoving = false;
+		atRun = undefined;
+		return;
 	}
 	let run = runOf(tr, k);
 	// Already on his way into the next run, in the pause before it.
@@ -1617,14 +1680,24 @@ const rawSpotAt = (tr: Track, t: number, heading = true): Spot => {
 		}
 	}
 	const { mv } = run;
+	atK = k;
+	atRun = run;
 	if (t >= run.s1) {
-		return { ...mv.to, moveIndex: k, moving: false, hx: 0, hy: 0 };
+		atHow = 1;
+		atX = mv.to.x;
+		atY = mv.to.y;
+		atMoving = false;
+		return;
 	}
 	onRunAt(run, t);
 	let x = runX;
 	let y = runY;
 	if (creeping(run)) {
-		return { x, y, moveIndex: k, moving: false, hx: 0, hy: 0 };
+		atHow = 2;
+		atX = x;
+		atY = y;
+		atMoving = false;
+		return;
 	}
 	let hx = mv.to.x - mv.from.x;
 	let hy = mv.to.y - mv.from.y;
@@ -1647,35 +1720,78 @@ const rawSpotAt = (tr: Track, t: number, heading = true): Spot => {
 		b = runOf(tr, k + 1);
 		q = roundedAt(a, b, t);
 	}
+	atMoving = true;
+	atHow = 3;
 	if (q) {
 		x = roundX;
 		y = roundY;
-		if (!heading) {
-			return { x, y, moveIndex: k, moving: true, run, hx, hy };
+		if (heading) {
+			let ax = x;
+			let ay = y;
+			if (roundedAt(a!, b!, t + 8)) {
+				ax = roundX;
+				ay = roundY;
+			}
+			let bx = x;
+			let by = y;
+			if (roundedAt(a!, b!, t - 8)) {
+				bx = roundX;
+				by = roundY;
+			}
+			const gone = (ax - bx) ** 2 + (ay - by) ** 2;
+			if (gone > 1e-6) {
+				hx = ax - bx;
+				hy = ay - by;
+			}
+			const d = cornerSpan(a!, b!);
+			atHow = 4;
+			atRound = Math.sqrt(gone) / 0.016;
+			atNear = smooth01(1 - Math.abs(t - a!.s1) / d);
 		}
-		let ax = x;
-		let ay = y;
-		if (roundedAt(a!, b!, t + 8)) {
-			ax = roundX;
-			ay = roundY;
-		}
-		let bx = x;
-		let by = y;
-		if (roundedAt(a!, b!, t - 8)) {
-			bx = roundX;
-			by = roundY;
-		}
-		const gone = (ax - bx) ** 2 + (ay - by) ** 2;
-		if (gone > 1e-6) {
-			hx = ax - bx;
-			hy = ay - by;
-		}
-		const round = Math.sqrt(gone) / 0.016;
-		const d = cornerSpan(a!, b!);
-		const near = smooth01(1 - Math.abs(t - a!.s1) / d);
-		return { x, y, moveIndex: k, moving: true, run, hx, hy, round, near };
 	}
-	return { x, y, moveIndex: k, moving: true, run, hx, hy };
+	atX = x;
+	atY = y;
+	atHx = hx;
+	atHy = hy;
+};
+const rawSpotAt = (tr: Track, t: number, heading = true): Spot => {
+	placeAt(tr, t, heading);
+	switch (atHow) {
+		case 0:
+			return { x: atX, y: atY, moveIndex: -1, moving: false, hx: 0, hy: 0 };
+		case 1:
+			return {
+				...atRun!.mv.to,
+				moveIndex: atK,
+				moving: false,
+				hx: 0,
+				hy: 0,
+			};
+		case 2:
+			return { x: atX, y: atY, moveIndex: atK, moving: false, hx: 0, hy: 0 };
+		case 4:
+			return {
+				x: atX,
+				y: atY,
+				moveIndex: atK,
+				moving: true,
+				run: atRun,
+				hx: atHx,
+				hy: atHy,
+				round: atRound,
+				near: atNear,
+			};
+		default:
+			return {
+				x: atX,
+				y: atY,
+				moveIndex: atK,
+				moving: true,
+				run: atRun,
+				hx: atHx,
+				hy: atHy,
+			};
+	}
 };
 
 // How many strides into his run he is at t, counting the runs it follows
@@ -5670,8 +5786,8 @@ const DRIVE_LAGS = [0, 60, 120];
 const DRIVES = new Set<AnimName>(["run", "sprint", "jog", "dribble"]);
 // (Not which way he heads round a corner: where he is is all it takes.)
 const paceAt = (tr: Track, t: number): number => {
-	const s = spotAt(tr, t, false);
-	return s.moving && s.run ? paceOn(s.run, t) : 0;
+	whereAt(tr, t);
+	return wRun ? paceOn(wRun, t) : 0;
 };
 // (Any sport's man, going at `pace` (feet a second) at t: over `ms`, its
 // windows `lags` further back.)
@@ -5730,22 +5846,28 @@ export const bankFrom = (
 	ms = BANK_MS,
 	lags = BANK_LAGS,
 ): number => bankBy(spotBy, spot, t, ms, lags);
-// (The same, where he is `spot(of, t)` - nothing made to ask it: every man,
-// every frame.)
+// (The same, where he is `spot(of, t, out)` written into `out` - nothing
+// made to ask it: every man, every frame.)
+const bankA = { x: 0, y: 0 };
+const bankB = { x: 0, y: 0 };
+const bankC = { x: 0, y: 0 };
 const bankBy = <C>(
-	spot: (of: C, t: number) => Pt,
+	spot: (of: C, t: number, out: Pt) => void,
 	of: C,
 	t: number,
 	ms: number,
 	lags: number[],
 ): number => {
 	const dt = ms / 1000;
+	const a = bankA;
+	const b = bankB;
+	const c = bankC;
 	let sum = 0;
 	for (let i = 0; i < lags.length; i++) {
 		const lag = lags[i]!;
-		const a = spot(of, t - lag - 2 * ms);
-		const b = spot(of, t - lag - ms);
-		const c = spot(of, t - lag);
+		spot(of, t - lag - 2 * ms, a);
+		spot(of, t - lag - ms, b);
+		spot(of, t - lag, c);
 		const ux = (b.x - a.x) / dt;
 		const uy = (b.y - a.y) / dt;
 		const vx = (c.x - b.x) / dt;
@@ -5764,8 +5886,16 @@ const bankBy = <C>(
 		(Math.sign(d) * Math.max(0, Math.abs(d) - BANK_MIN)) / (1 - BANK_MIN) || 0
 	);
 };
-const spotBy = (spot: (t: number) => Pt, t: number) => spot(t);
-const spotOn = (tr: Track, t: number): Pt => spotAt(tr, t, false);
+const spotBy = (spot: (t: number) => Pt, t: number, out: Pt) => {
+	const p = spot(t);
+	out.x = p.x;
+	out.y = p.y;
+};
+const spotOn = (tr: Track, t: number, out: Pt) => {
+	whereAt(tr, t);
+	out.x = wX;
+	out.y = wY;
+};
 const bankOf = (tr: Track, anim: AnimName, t: number): number =>
 	DRIVES.has(anim) ? bankBy(spotOn, tr, t, BANK_MS, BANK_LAGS) : 0;
 // How far off the floor his stride takes him (short steps: see shortLift).
@@ -8181,10 +8311,21 @@ const roundOther = (
 	);
 	return by > 0.005 ? { nx, ny, by } : undefined;
 };
+// (Where his hips are - where he is - at a moment: written into one of
+// these, nothing made for it. See whereAt.)
+const hipC = { x: 0, y: 0 };
+const hipC0 = { x: 0, y: 0 };
+const hipC1 = { x: 0, y: 0 };
+const hipsInto = (tr: Track, t: number, out: Pt): Pt => {
+	whereAt(tr, t);
+	out.x = wX;
+	out.y = wY;
+	return out;
+};
 const footOn = (
 	mine: FootStep[],
 	t: number,
-	hips: (t: number) => Pt,
+	tr: Track,
 	other?: FootStep[],
 	foot?: 0 | 1,
 	turn?: (t: number) => number,
@@ -8207,8 +8348,8 @@ const footOn = (
 		const keep = i >= 0 && load > 0 ? 1 - smooth01((t - s.t0) / load) : 0;
 		let landed: Swung | undefined;
 		if (keep > 0) {
-			const c = hips(t);
-			const c0 = hips(s.t0);
+			const c = hipsInto(tr, t, hipC);
+			const c0 = hipsInto(tr, s.t0, hipC0);
 			const o = { x: s.x - c0.x, y: s.y - c0.y };
 			if (turn) {
 				const a = wrapAngle(turn(t) - turn(s.t0));
@@ -8262,9 +8403,9 @@ const footOn = (
 	const u = clamp01((t - s.t1) / T);
 	const top = rolledBy(s.t1 - s.t0);
 	const p = u * u * (3 - 2 * u);
-	const c0 = hips(s.t1);
-	const c1 = hips(n.t0);
-	const c = hips(t);
+	const c0 = hipsInto(tr, s.t1, hipC0);
+	const c1 = hipsInto(tr, n.t0, hipC1);
+	const c = hipsInto(tr, t, hipC);
 	const d = Math.hypot(n.x - s.x, n.y - s.y);
 	const stride =
 		d >= STRIDE_LEAST &&
@@ -8342,9 +8483,8 @@ const feetUp = (
 	const span = plan.spans[k]!;
 	const at = roll > 0 ? span.t1 : span.t0;
 	const [R, L] = stepsIn(tl, tr, plan, k, at);
-	const hips = (s: number) => spotAt(tr, s, false);
-	const r = footOn(R, at, hips);
-	const l = footOn(L, at, hips);
+	const r = footOn(R, at, tr);
+	const l = footOn(L, at, tr);
 	if (!r || !l || w <= 0) {
 		return undefined;
 	}
@@ -8433,10 +8573,9 @@ const feetAt = (
 		return undefined;
 	}
 	const [R, L] = stepsIn(tl, tr, plan, k, t);
-	const hips = (at: number) => spotAt(tr, at, false);
 	const turn = (at: number) => yawAt(tl, tr, at);
-	const r = footOn(R, t, hips, L, 0, turn);
-	const l = footOn(L, t, hips, R, 1, turn);
+	const r = footOn(R, t, tr, L, 0, turn);
+	const l = footOn(L, t, tr, R, 1, turn);
 	if (!r || !l) {
 		return undefined;
 	}
@@ -8463,9 +8602,11 @@ const feetAt = (
 	if (w <= 0) {
 		return undefined;
 	}
-	const p0 = spotAt(tr, t - 50, false);
-	const p1 = spotAt(tr, t + 50, false);
-	const pace = Math.hypot(p1.x - p0.x, p1.y - p0.y) * 10;
+	whereAt(tr, t - 50);
+	const x0 = wX;
+	const y0 = wY;
+	whereAt(tr, t + 50);
+	const pace = Math.hypot(wX - x0, wY - y0) * 10;
 	const eased = (p: FootHere): FootHere => ({
 		...p,
 		w: p.w * w,
@@ -11865,6 +12006,9 @@ export const joltAt = (
 // where he goes either side of the moment (TIP_HS ms each way) - smooth,
 // and a touch ahead of it, as a body gets ready for what it is about to do.
 const TIP_HS = [200, 300, 400];
+const TIP_TS = new Float64Array(2 * TIP_HS.length + 1);
+const TIP_XS = new Float64Array(2 * TIP_HS.length + 1);
+const TIP_YS = new Float64Array(2 * TIP_HS.length + 1);
 const TIP_SHARE = 0.42;
 const TIP_MOST = 10;
 // (And over to his side, his trunk on over his hips as much again - a body
@@ -11897,57 +12041,83 @@ const tipWorld = (
 	if (near <= TIP_HS[0]!) {
 		return undefined;
 	}
-	const P = spotAt(tr, t, false);
-	const at = new Map<number, Pt>([[t, P]]);
-	for (const h of TIP_HS) {
-		at.set(t - h, spotAt(tr, t - h, false));
-		at.set(t + h, spotAt(tr, t + h, false));
+	// (Where he is at each of the moments either side, in order: TIP_AT[n]
+	// is t, TIP_AT[n - 1 - j] and TIP_AT[n + 1 + j] are TIP_HS[j] either
+	// side of it. Written into these, nothing made for it: every man, every
+	// few frames.)
+	const n = TIP_HS.length;
+	const ts = TIP_TS;
+	const xs = TIP_XS;
+	const ys = TIP_YS;
+	ts[n] = t;
+	for (let j = 0; j < n; j++) {
+		ts[n - 1 - j] = t - TIP_HS[j]!;
+		ts[n + 1 + j] = t + TIP_HS[j]!;
 	}
-	const far = (p: Pt, q: Pt) => Math.hypot(p.x - q.x, p.y - q.y);
-	const ts = [...at.keys()].sort((a, b) => a - b);
-	for (let i = 1; i < ts.length; i++) {
+	for (let i = 0; i <= 2 * n; i++) {
+		whereAt(tr, ts[i]!);
+		xs[i] = wX;
+		ys[i] = wY;
+	}
+	for (let i = 1; i <= 2 * n; i++) {
 		let a = ts[i - 1]!;
 		let b = ts[i]!;
-		let pa = at.get(a)!;
-		let pb = at.get(b)!;
-		if ((far(pa, pb) * 1000) / (b - a) <= TIP_JUMP) {
+		let ax = xs[i - 1]!;
+		let ay = ys[i - 1]!;
+		let bx = xs[i]!;
+		let by = ys[i]!;
+		if ((Math.hypot(ax - bx, ay - by) * 1000) / (b - a) <= TIP_JUMP) {
 			continue;
 		}
 		while (b - a > 8) {
 			const m = (a + b) / 2;
-			const pm = spotAt(tr, m, false);
-			if (far(pa, pm) / (m - a) >= far(pm, pb) / (b - m)) {
+			whereAt(tr, m);
+			const mx = wX;
+			const my = wY;
+			if (
+				Math.hypot(ax - mx, ay - my) / (m - a) >=
+				Math.hypot(mx - bx, my - by) / (b - m)
+			) {
 				b = m;
-				pb = pm;
+				bx = mx;
+				by = my;
 			} else {
 				a = m;
-				pa = pm;
+				ax = mx;
+				ay = my;
 			}
 		}
 		near = Math.min(near, Math.abs((a + b) / 2 - t));
 	}
-	const hs = TIP_HS.filter((h) => h < near);
-	if (hs.length === 0) {
+	// (The ones clear of it: the first so many, TIP_HS in order.)
+	let hs = 0;
+	while (hs < n && TIP_HS[hs]! < near) {
+		hs++;
+	}
+	if (hs === 0) {
 		return undefined;
 	}
 	const w = smooth01((near - TIP_HS[0]!) / (most - TIP_HS[0]!));
 	let ax = 0;
 	let ay = 0;
-	for (const h of hs) {
-		const A = at.get(t - h)!;
-		const B = at.get(t + h)!;
+	const px = xs[n]!;
+	const py = ys[n]!;
+	for (let j = 0; j < hs; j++) {
+		const h = TIP_HS[j]!;
+		const ia = n - 1 - j;
+		const ib = n + 1 + j;
 		const s = h / 1000;
-		ax += (A.x + B.x - 2 * P.x) / (s * s);
-		ay += (A.y + B.y - 2 * P.y) / (s * s);
+		ax += (xs[ia]! + xs[ib]! - 2 * px) / (s * s);
+		ay += (ys[ia]! + ys[ib]! - 2 * py) / (s * s);
 	}
-	ax /= hs.length;
-	ay /= hs.length;
+	ax /= hs;
+	ay /= hs;
 	// (Under way on his feet, all of it; about stood, stepping round, less -
 	// by how fast he is going, not the move he is drawn in, so it never
 	// jumps as one gives way to the next.)
-	const A = at.get(t - TIP_HS[0]!)!;
-	const B = at.get(t + TIP_HS[0]!)!;
-	const pace = Math.hypot(B.x - A.x, B.y - A.y) / ((2 * TIP_HS[0]!) / 1000);
+	const pace =
+		Math.hypot(xs[n + 1]! - xs[n - 1]!, ys[n + 1]! - ys[n - 1]!) /
+		((2 * TIP_HS[0]!) / 1000);
 	const k = (TIP_STEP + (1 - TIP_STEP) * clamp01((pace - 4) / 6)) * w;
 	// (How far, all told, the way the push is: capped as a whole, not each
 	// way of it on its own - so the way he leans holds as he turns.)

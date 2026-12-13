@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1391,
+		date: "2026-12-13",
+		text: "3D games should run a little smoother on phones again. Each frame now throws away about another tenth less for the phone to clear: working out how hard each player is driving, leaning into a turn and moving his feet no longer makes something new every time it checks where he is. The game and the look are exactly the same.",
+	},
+	{
 		n: 1390,
 		date: "2026-12-13",
 		text: "3D games should run a little smoother on phones. Each frame now throws away about a fifth less for the phone to clear: every player's body is posed into the same memory each frame instead of new memory, and his pose is worked out once a frame instead of twice. The game and the look are exactly the same.",
