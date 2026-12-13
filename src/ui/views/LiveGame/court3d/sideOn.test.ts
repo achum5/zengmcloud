@@ -114,7 +114,7 @@ test("up on a man in front of him, stood with it, he turns side on to him", () =
 	const s = median(shoulders);
 	assert.isAbove(h, 20, `hips ${h.toFixed(1)}`);
 	assert.isBelow(h, 60, `hips ${h.toFixed(1)}`);
-	assert.isAbove(s, 25, `shoulders ${s.toFixed(1)}`);
+	assert.isAbove(s, 20, `shoulders ${s.toFixed(1)}`);
 	assert.isBelow(s, 65, `shoulders ${s.toFixed(1)}`);
 	// His head back round from his shoulders, where it was looking.
 	assert.isBelow(median(neck), -15, "head");

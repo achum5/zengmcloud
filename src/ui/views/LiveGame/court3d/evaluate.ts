@@ -2493,7 +2493,18 @@ const plannedYaw = (
 				? Math.atan2(here.hy, here.hx)
 				: Math.atan2(mv.to.y - mv.from.y, mv.to.x - mv.from.x);
 		const d = wrapAngle(angleTo(here, ballNear(tl, t), heading) - heading);
-		return openTo(heading, d, CATCH_OPEN_MAX, yawNow);
+		// (Only as far round as his pace keeps him off it: drifting a step,
+		// near enough stood, he faces it - as stood there, or walking on
+		// still watching (see watching) - not turned off it the way he
+		// drifts, and back onto it as he stops for it.)
+		const most = Math.max(
+			CATCH_OPEN_MAX,
+			alongPts(
+				offenseAt(tl, t) === tr.team ? WATCH_OFFENSE : WATCH_DEFENSE,
+				watchPace(tl, tr, t),
+			),
+		);
+		return openTo(heading, d, most, yawNow);
 	}
 	// A defensive slide too quick to be one - opened up and running, back
 	// in front of a drive, say - is turned the way he goes only as far
@@ -2690,6 +2701,13 @@ const alongPts = (pts: [number, number][], v: number): number => {
 	}
 	return pts.at(-1)![1];
 };
+// (How fast he goes, read over WATCH_DT either side: ft a second.)
+const watchPace = (tl: CourtTimeline, tr: Track, t: number): number => {
+	const from = readFrom(tl, t, WATCH_DT);
+	const a = spotAt(tr, from, false);
+	const b = spotAt(tr, from + 2 * WATCH_DT, false);
+	return Math.hypot(b.x - a.x, b.y - a.y) / ((2 * WATCH_DT) / 1000);
+};
 const watching = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -2701,10 +2719,7 @@ const watching = (
 	yawNow: number | undefined,
 ): number => {
 	const watch = watchYaw(tl, tr, t, here, mv, fallback);
-	const from = readFrom(tl, t, WATCH_DT);
-	const a = spotAt(tr, from, false);
-	const b = spotAt(tr, from + 2 * WATCH_DT, false);
-	const v = Math.hypot(b.x - a.x, b.y - a.y) / ((2 * WATCH_DT) / 1000);
+	const v = watchPace(tl, tr, t);
 	const most = alongPts(
 		offenseAt(tl, t) === tr.team ? WATCH_OFFENSE : WATCH_DEFENSE,
 		v,
@@ -3156,9 +3171,13 @@ const yawFrom = (
 // it is read over HOLD_LOOK either side, every HOLD_EVERY, and his body
 // turns to the middle of those (the median, each read as far round from
 // now's): a swing over and back in under about HOLD_LOOK leaves it where
-// it was, a turn that lasts turns it from its start - no later. (Not with
-// a move of his own about or a pass on its way to him - then he turns to it
-// as it is: see committedAt.)
+// it was, a turn that lasts turns it from its start - no later. (Not in a
+// move of his own or with a pass on its way to him - then he turns to it as
+// it is. A move of his own about to start, or just done with, is only what
+// he would face over that part of the look either side: walked up to slap
+// a man's hand, he is not swung off it onto the ball as he slows and
+// straight back as his hand goes out, nor a moment's swing as he walks off
+// out of one taken for a turn.)
 const HOLD_LOOK = 400;
 const HOLD_EVERY = 2 * TURN_STEP;
 // (Agreed with now's this nearly - radians - it is now's, as it was.)
@@ -3172,7 +3191,7 @@ const heldTarget = (
 	yawNow: number,
 ): number => {
 	const want = yawTarget(tl, tr, k, yawNow);
-	if (committedAt(tl, tr, k)) {
+	if (actAt(tr, k) || passComing(tl, tr.pid, k)) {
 		return want;
 	}
 	let memo = passiveYaws.get(tr);

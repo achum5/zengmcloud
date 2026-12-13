@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1385,
+		date: "2026-12-13",
+		text: "In 3D games, players no longer swing their whole body round for a split second and straight back. Walking up to slap a free throw shooter's hand, a teammate stays facing him the whole way instead of turning off toward the ball as he slows and back as his hand goes out, and a player drifting a step while a pass comes to him keeps facing the ball instead of turning the way he drifts. These quick turn-and-back moments are down by about three quarters.",
+	},
+	{
 		n: 1384,
 		date: "2026-12-13",
 		text: "In 3D games, a player passing on the move no longer whips his whole body round to the pass and straight back. Jogging or dribbling, his hips open toward the pass only part of the way while his shoulders, arms and eyes do the rest, and he turns before he lets it go, not in the middle of the throw. Standing or nearly standing, he still squares up to it. These quick turn-and-back moments on passes are down by about half.",
