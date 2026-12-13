@@ -220,6 +220,7 @@ export const getPlayer = async <
 			"skills",
 			"pos",
 			"injuryIndex",
+			"progsRerolled",
 		],
 		stats: ["season", "tid", "abbrev", "age", "jerseyNumber", ...stats],
 		seasonType: ["regularSeason", "playoffs", "combined"],

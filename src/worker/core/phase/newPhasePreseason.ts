@@ -621,6 +621,7 @@ const newPhasePreseason = async (
 			);
 			if (newRatings) {
 				newRatings.season += 1;
+				delete newRatings.progsRerolled;
 				p.ratings.push(newRatings);
 			}
 
