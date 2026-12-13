@@ -118,6 +118,15 @@ export type Settings = {
 		w: number;
 		edge: number;
 	}>;
+	// (How long he has stood in one part of the floor: engine.ts ZONE_COUNT.)
+	zoneCount?: Partial<{
+		depth: number[];
+		side: number[];
+		from: number;
+		edge: number;
+		back: number;
+		w: number[];
+	}>;
 	// (The man with it and the shooter keep the way between them open as
 	// the pass to him comes: engine.ts OPEN_LANE.)
 	openLane?: Partial<{ lead: number; ft: number; w: number; ends: number }>;

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1387,
+		date: "2026-12-13",
+		text: "In 3D games, players off the ball no longer hang around behind the backboard or stand right on the baseline in the corners. Like real players, each one now knows how long he's been in one part of the floor and moves on when a real player would, so men cut through under the basket instead of parking or crawling behind it. Long stays behind the basket are down by about a quarter, and stays in the lane now match real NBA tracking.",
+	},
+	{
 		n: 1386,
 		date: "2026-12-13",
 		text: "In 3D games, players on offense no longer stand around in the lane for 8, 10, 12 seconds at a time. Like real players, each one now keeps his own three-second count: a couple of seconds in the lane and he steps back out before it runs on, unless he's driving in to shoot. Stays in the lane of 8 seconds or more are down by about two thirds.",

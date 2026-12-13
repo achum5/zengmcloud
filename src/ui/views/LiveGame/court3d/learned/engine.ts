@@ -113,8 +113,44 @@ const LINGER_OUT = {
 // as an NBA man in there that long did. Not the man going up with it to
 // his own shot: driving in to shoot, the count is off. (Fitted on the
 // learned plays' frames, 6 games, 2 seeds: 24.3-25.7, 7.5-7.6, 3.1-3.2,
-// 0.2-0.7; w 4 from 20 kept fewer short stays, 23.4; w 7, 10 too few long.)
-const LANE_COUNT = { lane: 8, ftLine: 19, from: 25, w: 6, edge: 1 };
+// 0.2-0.7; w 4 from 20 kept fewer short stays, 23.4; w 7, 10 too few long.
+// Refitted with ZONE_COUNT on, which pushes the same men too: w 6 left
+// 6 s+ at 1.7-2.1, w 3 4.4; w 4.5 27.3/7.9/3.1/0.35 and 25.3/6.8/2.8/0.35.)
+const LANE_COUNT = { lane: 8, ftLine: 19, from: 25, w: 4.5, edge: 1 };
+// HOW LONG HE HAS STOOD IN ONE PART OF THE FLOOR. The same blind spot as the
+// lane's, everywhere: the mover never knows how long he has been where he
+// is, and a man off the ball near the rim stayed on as if just come. Behind
+// the basket (inside 4 ft of the baseline, 7 ft either side of the middle)
+// NBA men went through - 2 s+ there 2.1 times per 10 set minutes, the
+// chance of going on out within half a second 0.46-0.58 whatever he had
+// been there; ours stood or walked through slow - 4.5-5.6, 0.34-0.45 - and
+// the same in the corners on the baseline (2 s+ 13.2 vs 3.2), the short
+// corners and the blocks (21 SportVU games, set half court, men on offense
+// off the ball; the learned plays' own frames, 6 games, 2 seeds).
+// Now every man on offense off the ball counts how long he has been in his
+// part of the floor - by how far from the baseline (`depth` ft) and from
+// the middle (`side` ft, each side its own), from the start's history too,
+// and gone on with if he steps out and straight back in (within `back`
+// tenths) - and past `from` tenths each move that leaves him in it at its
+// end is the less likely by `w` (that part's) logits each second over, by
+// how far in (all of it `edge` ft in or more; the lines not an edge).
+// Each part's `w` fitted, a round at a time, to the NBA men's stays there
+// of 2 s+ and 4 s+ (a part whose men already stay less than NBA's: 0).
+// Behind the basket 2 s+ 4.5/5.6 -> 3.5/3.6, the baseline corners 13.2 ->
+// ~10 (most of the rest: more men stand there, not longer), standing still
+// behind it 15 -> 10% of tenths (NBA 7); turning straight back the same.
+const ZONE_COUNT = {
+	depth: [4, 10, 19, 28],
+	side: [7, 14, 22],
+	from: 5,
+	edge: 1,
+	back: 10,
+	// (Parts by depth band, then side band, nearest the middle first.)
+	w: [
+		3.09, 1.24, 3.73, 4.2, 0, 1.25, 2.89, 0, 2.58, 0, 3.35, 1.14, 0.38, 0.46,
+		1.85, 1.11, 0.01, 0.48, 0.6, 0,
+	],
+};
 // (The formation's: by how far from a mate off the ball at the catch, ft,
 // every `step` out to `max`, in logits - fitted, a round at a time, to the
 // NBA men's at their catches, 21 games: within 6 ft 0.5% of those pairs,
@@ -2005,6 +2041,58 @@ export const playLearned = (
 			laneSince[m] = f;
 		}
 	}
+	// (The part of the floor each man on offense is in, and since what
+	// tenth, every tenth since; from the start's history: see ZONE_COUNT.)
+	const ZC = { ...ZONE_COUNT, ...cfg.zoneCount };
+	const zoneOf = (x: number, y: number): number => {
+		let d = 0;
+		while (d < ZC.depth.length && x >= ZC.depth[d]!) {
+			d++;
+		}
+		const ay = Math.abs(y - RIM_Y);
+		let b = 0;
+		while (b < ZC.side.length && ay >= ZC.side[b]!) {
+			b++;
+		}
+		return (d * (ZC.side.length + 1) + b) * 2 + (b > 0 && y < RIM_Y ? 1 : 0);
+	};
+	// (How far inside his part of the floor a spot is, ft - its outer
+	// edges, the lines, not counted.)
+	const zoneIn = (x: number, y: number, z: number): number => {
+		if (zoneOf(x, y) !== z) {
+			return 0;
+		}
+		const cell = z >> 1;
+		const d = Math.floor(cell / (ZC.side.length + 1));
+		const b = cell % (ZC.side.length + 1);
+		const ay = Math.abs(y - RIM_Y);
+		return Math.min(
+			d > 0 ? x - ZC.depth[d - 1]! : Infinity,
+			d < ZC.depth.length ? ZC.depth[d]! - x : Infinity,
+			b > 0 ? ay - ZC.side[b - 1]! : Infinity,
+			b < ZC.side.length ? ZC.side[b]! - ay : Infinity,
+		);
+	};
+	const zoneNow = new Int32Array(10).fill(-1);
+	const zoneSince = new Int32Array(10).fill(-1);
+	const zoneWas = new Int32Array(10).fill(-1);
+	const zoneLeft = new Int32Array(10).fill(-1);
+	const zoneSinceWas = new Int32Array(10).fill(-1);
+	for (let m = 0; m < 10; m++) {
+		if (!off[m]) {
+			continue;
+		}
+		zoneNow[m] = zoneOf(gen[(t0 * 10 + m) * 2]!, gen[(t0 * 10 + m) * 2 + 1]!);
+		for (let f = t0; f >= 0; f--) {
+			if (
+				zoneOf(gen[(f * 10 + m) * 2]!, gen[(f * 10 + m) * 2 + 1]!) !==
+				zoneNow[m]
+			) {
+				break;
+			}
+			zoneSince[m] = f;
+		}
+	}
 	// (The farthest out each keeps a man, ft.)
 	const spotKeepMax = Math.max(0, ...(cfg.spotKeep?.[kind] ?? []));
 	const catchKeepMax = Math.max(0, ...(cfg.catchKeep ?? []));
@@ -2143,6 +2231,21 @@ export const playLearned = (
 				const now = on ? (was < 0 ? t : was) : -1;
 				closeSince[a * 10 + b] = now;
 				closeSince[b * 10 + a] = now;
+			}
+		}
+		for (let m = 0; t > t0 && m < 10; m++) {
+			if (off[m]) {
+				const z = zoneOf(gen[(t * 10 + m) * 2]!, gen[(t * 10 + m) * 2 + 1]!);
+				if (z !== zoneNow[m]) {
+					// (Back where he just was: the count goes on.)
+					const back = z === zoneWas[m] && t - zoneLeft[m]! <= ZC.back;
+					zoneWas[m] = zoneNow[m]!;
+					zoneLeft[m] = t;
+					const was = zoneSinceWas[m]!;
+					zoneSinceWas[m] = zoneSince[m]!;
+					zoneNow[m] = z;
+					zoneSince[m] = back ? was : t;
+				}
 			}
 		}
 		for (let m = 0; t > t0 && m < 10; m++) {
@@ -2441,6 +2544,28 @@ export const playLearned = (
 					);
 					if (inside > 0) {
 						pairs[k] = pairs[k]! - LC.w * lcOver * inside;
+					}
+				}
+			}
+			// (Stood in one part of the floor a while, off the ball: on out of
+			// it as an NBA man there that long went - see ZONE_COUNT.)
+			const zw = off[i] && i !== holder ? (ZC.w[zoneNow[i]! >> 1] ?? 0) : 0;
+			const zcOver =
+				zw > 0 && zoneSince[i]! >= 0
+					? (t + AHEAD - zoneSince[i]! - ZC.from) / 10
+					: 0;
+			if (zcOver > 0) {
+				const e = AHEAD - 1;
+				for (let k = 0; k < K; k++) {
+					const ax = C4[k * 8 + 2 * e]!;
+					const ay = C4[k * 8 + 2 * e + 1]!;
+					const inside = Math.min(
+						1,
+						zoneIn(x0 + ax * c - ay * s, y0 + ax * s + ay * c, zoneNow[i]!) /
+							ZC.edge,
+					);
+					if (inside > 0) {
+						pairs[k] = pairs[k]! - zw * zcOver * inside;
 					}
 				}
 			}
