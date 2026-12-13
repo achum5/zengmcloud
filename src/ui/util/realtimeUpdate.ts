@@ -1,6 +1,7 @@
 import type { UpdateEvents } from "../../common/types.ts";
 import { isRefreshNavigation } from "./refreshNavigation.ts";
 import { router } from "../router/index.ts";
+import { emitUpdateEvents } from "./updateEventListeners.ts";
 import { viewManager } from "./viewManager.tsx";
 import { portraitJerseysOnUpdate } from "./portraitJerseys.ts";
 
@@ -26,6 +27,8 @@ export const realtimeUpdate = async (
 		url,
 		pathname: router.location.pathname,
 	});
+
+	emitUpdateEvents(updateEvents);
 
 	await viewManager.fromRealtimeUpdate({
 		url,
