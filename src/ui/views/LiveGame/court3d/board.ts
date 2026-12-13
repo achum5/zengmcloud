@@ -40,6 +40,7 @@ import {
 	type ShotPlay,
 	type ShotWant,
 	shotTries,
+	touchHeard,
 	turnsOf,
 } from "./physics.ts";
 import { releaseAt } from "./poses.ts";
@@ -678,7 +679,7 @@ export const boardOnBall = (
 	});
 	for (const h of f.play.touches) {
 		if (h.t <= f.play.decided + 1) {
-			kept.push({ kind: "clank", t: pick.A + h.t, rim });
+			kept.push({ kind: "clank", t: pick.A + h.t, rim, ...touchHeard(h) });
 		}
 	}
 	kept.sort((a, b) => a.t - b.t);

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1389,
+		date: "2026-12-13",
+		text: "3D games now have sound. Tap the speaker by the game's controls, or turn on Game Sound in Global Settings (with a Game Volume slider). The crowd swells on runs, close finishes and big plays and goes quiet for the home team's free throws, with the horn, whistles, the organ and music in dead balls, and on the floor the dribbles, sneaker squeaks, catches, swishes, rim and glass, each heard from where the camera is.",
+	},
+	{
 		n: 1388,
 		date: "2026-12-13",
 		text: "Latest Basketball GM updates brought in. In God Mode, Danger Zone can reroll or clear progs for one team instead of the whole league, and the league now keeps a count of how many times progs were rerolled. Import Players has an Add to watch list option. Team Finances no longer shows $0 for this season for a rookie drafted after the season ended.",

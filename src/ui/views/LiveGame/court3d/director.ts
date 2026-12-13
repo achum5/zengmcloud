@@ -150,6 +150,7 @@ import {
 	playAt,
 	playShot,
 	SAMPLE_MS,
+	touchHeard,
 	turnsOf,
 	type FoundShot,
 	type MissStyle,
@@ -728,6 +729,11 @@ export type Fx = {
 	call?: Call;
 	at?: Pt;
 	how?: FoulHow;
+	// A clank's: off the glass, not the iron, and how hard the ball went
+	// into it (feet a second) - for the sound of it (see physics.ts
+	// touchHeard). Unsaid: the iron, as hard as a shot comes.
+	glass?: true;
+	hard?: number;
 };
 // A foul: a hit on the arm or the ball, holding, blocking, pushing.
 export type FoulHow = "hit" | "hold" | "block" | "push";
@@ -17891,7 +17897,10 @@ class Director {
 	private rimClanks(play: AtRim, team: Side) {
 		for (const h of play.found.play.touches) {
 			if (h.t <= play.found.play.decided + 1) {
-				this.effect("clank", play.t0 + h.t, { rim: attacks(team) });
+				this.effect("clank", play.t0 + h.t, {
+					rim: attacks(team),
+					...touchHeard(h),
+				});
 			}
 		}
 	}

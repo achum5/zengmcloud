@@ -22,7 +22,9 @@ import { copyLog, logParts } from "../LiveGame/court3d/runLog.ts";
 import {
 	SOUND_SHOWN,
 	setSound,
+	setSoundVolume,
 	soundHere,
+	soundVolume,
 } from "../LiveGame/court3d/sound/setting.ts";
 import { sleepSound } from "../LiveGame/court3d/sound/context.ts";
 import { reloadCardTemplates } from "../../util/cardTemplates.ts";
@@ -93,6 +95,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 			depthChart: local.getState().showDepthChart ? "show" : ("hide" as const),
 			frameRate: meterHere() ? "show" : ("hide" as const),
 			gameSound: soundHere() ? "show" : ("hide" as const),
+			gameVolume: String(Math.round(soundVolume() * 100)),
 			phaseChangeRedirects: props.phaseChangeRedirects,
 			cardTemplates: props.cardTemplates,
 			tradingCards: props.tradingCards ? "show" : ("hide" as const),
@@ -157,6 +160,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 		// game.)
 		localActions.setShowDepthChart(state.depthChart === "show");
 		setMeter(state.frameRate === "show");
+		setSoundVolume(Number(state.gameVolume) / 100);
 		if (soundHere() !== (state.gameSound === "show")) {
 			setSound(state.gameSound === "show");
 			if (state.gameSound !== "show") {
@@ -337,10 +341,32 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 					{__SPORT === "basketball" ? <Court3DLog /> : null}
 					{__SPORT === "basketball" && SOUND_SHOWN
 						? showHide("gameSound", "Game Sound", "On this device", [
-								"On (in progress)",
+								"On",
 								"Off",
 							])
 						: null}
+					{__SPORT === "basketball" && SOUND_SHOWN ? (
+						<div className="col-sm-3 col-6 mb-3">
+							<label
+								className="form-label"
+								htmlFor="options-gameVolume"
+								title="On this device"
+							>
+								Game Volume
+							</label>
+							<input
+								id="options-gameVolume"
+								type="range"
+								min={0}
+								max={100}
+								step={5}
+								className="form-range"
+								disabled={state.gameSound !== "show"}
+								onChange={handleChange("gameVolume")}
+								value={state.gameVolume}
+							/>
+						</div>
+					) : null}
 				</div>
 
 				<h2>AI Recaps</h2>

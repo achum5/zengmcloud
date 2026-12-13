@@ -38,7 +38,7 @@ describe("game sound: what is heard, and when", () => {
 		const makes = tl.fx.filter((f) => f.kind === "swish").length;
 		const nets = cues.filter((c) => c.kind === "swish" || c.kind === "dunk");
 		assert.isAtLeast(nets.length, Math.round(makes * 0.9));
-		const horns = cues.filter((c) => c.kind === "horn");
+		const horns = cues.filter((c) => c.kind === "horn" && !c.short);
 		assert.isAtLeast(horns.length, 1);
 		assert.isAtMost(horns.length, 8);
 		// (One horn a period: never two on top of each other.)
@@ -51,6 +51,34 @@ describe("game sound: what is heard, and when", () => {
 				cues.some((c) => c.kind === "whistle" && Math.abs(c.t - h.t) < 1),
 			);
 		}
+	});
+
+	test("the scorer's horn: for timeouts and subs, never on top of another", () => {
+		const all = cues.filter((c) => c.kind === "horn");
+		const scorer = all.filter((c) => c.short);
+		if ((tl.huddles?.length ?? 0) + (tl.checkIns?.length ?? 0) > 0) {
+			assert.isAbove(scorer.length, 0);
+		}
+		for (const h of scorer) {
+			assert.isFalse(
+				all.some((o) => o !== h && Math.abs(o.t - h.t) < 3000),
+				`horn at ${h.t}`,
+			);
+		}
+	});
+
+	test("off the iron or the glass, as hard as it hit, from where it is", () => {
+		const clanks = tl.fx.filter((f) => f.kind === "clank");
+		const glass = clanks.filter((f) => f.glass).length;
+		const heard = cues.filter((c) => c.kind === "rim" || c.kind === "glass");
+		assert.strictEqual(heard.length, clanks.length);
+		assert.strictEqual(heard.filter((c) => c.kind === "glass").length, glass);
+		// (Hard ones and soft ones, not all one.)
+		const hards = new Set(heard.map((c) => Math.round(c.hard * 10)));
+		assert.isAbove(hards.size, 2);
+		assert.isTrue(
+			heard.every((c) => c.x !== undefined && c.y !== undefined && c.z! > 9),
+		);
 	});
 
 	test("a pass caught is heard where it is caught", () => {

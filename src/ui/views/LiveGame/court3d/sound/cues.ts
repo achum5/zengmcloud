@@ -7,7 +7,7 @@ import {
 	floorSpotOf,
 } from "../evaluate.ts";
 import { floorTouches } from "../floorRoll.ts";
-import { endX } from "../geometry.ts";
+import { COURT_H, RIM_Z, endX } from "../geometry.ts";
 import { spotAt } from "../possession/through.ts";
 
 // WHAT IS HEARD ON THE FLOOR, AND WHEN: every sound the picture makes, read
@@ -25,14 +25,16 @@ export type CueKind =
 	| "squeak"
 	// The ball into a man's hands.
 	| "catch"
-	// Down through the net; off the iron; slammed through.
+	// Down through the net; off the iron, or the glass; slammed through.
 	| "swish"
 	| "rim"
+	| "glass"
 	| "dunk"
 	// Swatted.
 	| "block"
 	| "whistle"
-	// The end of a period; the shot clock run out.
+	// The end of a period; the shot clock run out - and the scorer's horn
+	// for a sub going on, or a timeout.
 	| "horn"
 	| "buzzer";
 
@@ -41,11 +43,15 @@ export type Cue = {
 	kind: CueKind;
 	// How hard (0 to 1): how loud, and which take of it.
 	hard: number;
-	// Where along the floor (feet from one baseline), for the side of the
-	// picture it is heard on.
+	// Where it is (feet: along the floor from one baseline, across it from
+	// the far sideline, up off it), for where it is heard from (see
+	// engine.ts): no x, from the building's own speakers.
 	x?: number;
-	// A whistle's long blast (a foul) or short one.
+	y?: number;
+	z?: number;
+	// A whistle's long blast (a foul) or short one; the scorer's short horn.
 	long?: boolean;
+	short?: true;
 	// Heard only at real speed - a dribble, a hop of the ball - not at 2x and
 	// up, nor through a stretch run through fast.
 	fine?: boolean;
@@ -68,7 +74,10 @@ const dribbleCues = (tl: CourtTimeline, out: Cue[]) => {
 			continue;
 		}
 		const tr = tl.tracks.get(s.pid);
-		const xAt = (t: number) => (tr ? spotAt(tr, t).x : undefined);
+		const at = (t: number, kind: CueKind, hard: number): Cue => {
+			const p = tr ? spotAt(tr, t) : undefined;
+			return { t, kind, hard, x: p?.x, y: p?.y, z: 0, fine: true };
+		};
 		if (s.style === "dribble") {
 			if (dribblingBy(ball[i - 1], s.pid)) {
 				continue;
@@ -84,7 +93,7 @@ const dribbleCues = (tl: CourtTimeline, out: Cue[]) => {
 					break;
 				}
 				if (t >= s.t0) {
-					out.push({ t, kind: "dribble", hard: 0.55, x: xAt(t), fine: true });
+					out.push(at(t, "dribble", 0.55));
 				}
 			}
 		} else if (s.style === "cross") {
@@ -95,7 +104,7 @@ const dribbleCues = (tl: CourtTimeline, out: Cue[]) => {
 				if (!(t < end)) {
 					break;
 				}
-				out.push({ t, kind: "dribble", hard: 0.45, x: xAt(t), fine: true });
+				out.push(at(t, "dribble", 0.45));
 			}
 		}
 	}
@@ -113,6 +122,8 @@ const bounceCues = (tl: CourtTimeline, out: Cue[]) => {
 		}
 		const xAt = (t: number) =>
 			s.from.x + (s.to.x - s.from.x) * ((t - s.t0) / (s.t1 - s.t0));
+		const yAt = (t: number) =>
+			s.from.y + (s.to.y - s.from.y) * ((t - s.t0) / (s.t1 - s.t0));
 		if (s.free) {
 			for (const { s: sec, up } of floorTouches(s.free)) {
 				const t = s.t0 + sec * 1000;
@@ -122,6 +133,8 @@ const bounceCues = (tl: CourtTimeline, out: Cue[]) => {
 						kind: "floor",
 						hard: hardOf(up),
 						x: xAt(t),
+						y: yAt(t),
+						z: 0,
 						fine: true,
 					});
 				}
@@ -161,6 +174,8 @@ const bounceCues = (tl: CourtTimeline, out: Cue[]) => {
 					kind: "floor",
 					hard: hardOf(Math.sqrt(2 * G * hop.h)),
 					x: xAt(t),
+					y: yAt(t),
+					z: 0,
 					fine: true,
 				});
 			}
@@ -210,6 +225,8 @@ const catchCues = (tl: CourtTimeline, out: Cue[]) => {
 				kind: "catch",
 				hard: Math.min(1, Math.max(0.2, v / PASS_HARD)),
 				x: b?.x,
+				y: b?.y,
+				z: 4.5,
 				fine: true,
 			});
 		} else if (
@@ -218,7 +235,15 @@ const catchCues = (tl: CourtTimeline, out: Cue[]) => {
 			next.t0 === s.t1 &&
 			!("pid" in next.from)
 		) {
-			out.push({ t: s.t1, kind: "floor", hard: 0.5, x: s.to.x, fine: true });
+			out.push({
+				t: s.t1,
+				kind: "floor",
+				hard: 0.5,
+				x: s.to.x,
+				y: s.to.y,
+				z: 0,
+				fine: true,
+			});
 		}
 	}
 };
@@ -258,27 +283,58 @@ const FINAL_HORN_MS = 5000;
 // A slam's net is in its own sound: no swish of its own so soon after.
 const DUNK_NET_MS = 250;
 
+// How hard a ball into the iron or the glass is at its loudest (feet a
+// second): a shot's usual is about two thirds of it.
+const CLANK_HARD = 24;
+// A whistle is blown up at an official's mouth; the glass's middle, the
+// rim's height.
+const WHISTLE_Z = 6;
+const GLASS_Z = 11.5;
+
 const fxCues = (tl: CourtTimeline, out: Cue[]) => {
 	const beats = tl.beats;
 	let lastDunk = -Infinity;
 	let hornedBeat: Beat | undefined;
 	for (const f of tl.fx) {
 		const rx = f.rim !== undefined ? endX(f.rim) : undefined;
+		// (At the rim: the middle of the floor's width, up at the iron.)
+		const atRim = { x: rx, y: COURT_H / 2, z: RIM_Z };
 		switch (f.kind) {
 			case "swish":
 				if (f.t - lastDunk > DUNK_NET_MS) {
-					out.push({ t: f.t, kind: "swish", hard: f.big ? 0.8 : 0.6, x: rx });
+					out.push({
+						t: f.t,
+						kind: "swish",
+						hard: f.big ? 0.8 : 0.6,
+						...atRim,
+					});
 				}
 				break;
-			case "clank":
-				out.push({ t: f.t, kind: "rim", hard: 0.6, x: rx });
+			case "clank": {
+				const hard =
+					f.hard === undefined
+						? 0.6
+						: Math.min(1, Math.max(0.15, f.hard / CLANK_HARD));
+				out.push(
+					f.glass
+						? { t: f.t, kind: "glass", hard, ...atRim, z: GLASS_Z }
+						: { t: f.t, kind: "rim", hard, ...atRim },
+				);
 				break;
+			}
 			case "dunk":
 				lastDunk = f.t;
-				out.push({ t: f.t, kind: "dunk", hard: f.big ? 1 : 0.8, x: rx });
+				out.push({ t: f.t, kind: "dunk", hard: f.big ? 1 : 0.8, ...atRim });
 				break;
 			case "block":
-				out.push({ t: f.t, kind: "block", hard: 0.8, x: f.at?.x });
+				out.push({
+					t: f.t,
+					kind: "block",
+					hard: 0.8,
+					x: f.at?.x,
+					y: f.at?.y,
+					z: RIM_Z - 1,
+				});
 				break;
 			case "whistle": {
 				if (!f.call || f.call === "noBasket") {
@@ -309,6 +365,8 @@ const fxCues = (tl: CourtTimeline, out: Cue[]) => {
 					kind: "whistle",
 					hard: LONG_CALLS.has(f.call) ? 1 : 0.7,
 					x: f.at?.x,
+					y: f.at?.y,
+					z: WHISTLE_Z,
 					long: LONG_CALLS.has(f.call),
 				});
 				break;
@@ -329,6 +387,44 @@ const fxCues = (tl: CourtTimeline, out: Cue[]) => {
 		)
 	) {
 		out.push({ t: over.actionStart, kind: "horn", hard: 1 });
+	}
+	scorersHorn(tl, out);
+};
+
+// THE SCORER'S HORN: a short blast for a timeout once it is called, and for
+// subs going on at a dead ball - once for all of them going on together.
+const TIMEOUT_HORN_MS = 600;
+const SUB_HORN_MS = 900;
+// (Subs going on this close together are let on with the one horn.)
+const SUBS_TOGETHER = 2500;
+// None so soon after another horn, or the period's.
+const HORN_APART = 3000;
+const scorersHorn = (tl: CourtTimeline, out: Cue[]) => {
+	const at: number[] = [];
+	for (const h of tl.huddles ?? []) {
+		at.push(h.called + TIMEOUT_HORN_MS);
+	}
+	const ons = (tl.checkIns ?? []).map((c) => c.t1).sort((a, b) => a - b);
+	let last = -Infinity;
+	for (const t of ons) {
+		if (t - last > SUBS_TOGETHER) {
+			at.push(Math.max(0, t - SUB_HORN_MS));
+		}
+		last = t;
+	}
+	at.sort((a, b) => a - b);
+	const horns = out.filter((c) => c.kind === "horn").map((c) => c.t);
+	let blown = -Infinity;
+	for (const t of at) {
+		if (
+			t - blown < HORN_APART ||
+			horns.some((h) => Math.abs(h - t) < HORN_APART) ||
+			t >= tl.end
+		) {
+			continue;
+		}
+		blown = t;
+		out.push({ t, kind: "horn", hard: 0.75, short: true });
 	}
 };
 
@@ -363,7 +459,7 @@ const squeakStretch = (tl: CourtTimeline, k: number): Cue[] => {
 	const pad = 6 * STEP_MS;
 	const n = Math.round((t1 - t0 + 2 * pad) / STEP_MS) + 1;
 	const at = (i: number) => t0 - pad + i * STEP_MS;
-	const found: { t: number; a: number; x: number }[] = [];
+	const found: { t: number; a: number; x: number; y: number }[] = [];
 	for (const tr of tl.tracks.values()) {
 		const P: ({ x: number; y: number } | undefined)[] = [];
 		for (let i = 0; i < n; i++) {
@@ -402,7 +498,7 @@ const squeakStretch = (tl: CourtTimeline, k: number): Cue[] => {
 			}
 			last = t;
 			if (t >= t0 && t < t1 && t < tl.end) {
-				found.push({ t, a, x: P[i]!.x });
+				found.push({ t, a, x: P[i]!.x, y: P[i]!.y });
 			}
 		}
 	}
@@ -420,24 +516,28 @@ const squeakStretch = (tl: CourtTimeline, k: number): Cue[] => {
 			kind: "squeak",
 			hard: Math.min(1, 0.35 + (0.65 * (f.a - hard)) / hard),
 			x: f.x,
+			y: f.y,
+			z: 0,
 			fine: true,
 		});
 	}
 	return out.sort((p, q) => p.t - q.t);
 };
 const squeaksMade = new WeakMap<CourtTimeline, Map<number, Cue[]>>();
-// The squeaks from `from` up to `to` (timeline ms), in order.
+// The squeaks from `from` up to `to` (timeline ms), in order - into `out`
+// (asked every frame: one list kept, not one made each time).
 export const squeaksIn = (
 	tl: CourtTimeline,
 	from: number,
 	to: number,
+	out: Cue[] = [],
 ): Cue[] => {
 	let kept = squeaksMade.get(tl);
 	if (!kept) {
 		kept = new Map();
 		squeaksMade.set(tl, kept);
 	}
-	const out: Cue[] = [];
+	out.length = 0;
 	const k1 = Math.floor((Math.min(to, tl.end) - 1) / SQUEAK_STRETCH);
 	for (let k = Math.max(0, Math.floor(from / SQUEAK_STRETCH)); k <= k1; k++) {
 		let list = kept.get(k);

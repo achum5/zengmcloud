@@ -81,6 +81,10 @@ export const lingerCost = (play: ShotPlay): number =>
 	(play.lingers > LINGER_MAX ? 3 : 0);
 
 export type Touch = { t: number; at: Pt3; rim: boolean; hard: number };
+// What a touch is heard as (see the clank effect in director.ts): the iron or
+// the glass, and how hard it went into it (feet a second).
+export const touchHeard = (h: Touch): { glass?: true; hard: number } =>
+	h.rim ? { hard: h.hard } : { glass: true, hard: h.hard };
 
 // How far the ball is from touching the rim or the glass (feet; less than
 // nothing, into it).

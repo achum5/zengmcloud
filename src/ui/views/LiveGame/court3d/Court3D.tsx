@@ -35,11 +35,11 @@ import {
 	teamColor,
 } from "./arena.ts";
 import { scorersTableFor } from "./scorersTable.ts";
-import { GameSound } from "./sound/engine.ts";
-import { loadBank, soundEraOf } from "./sound/bank.ts";
+import { GameSound, type SoundFrame } from "./sound/engine.ts";
+import { bankBytes, forgetBank, loadBank, soundEraOf } from "./sound/bank.ts";
 import { setBallSeason } from "./gameBall.ts";
 import { keepSoundAwake, wakeSound } from "./sound/context.ts";
-import { useSound } from "./sound/setting.ts";
+import { onSoundVolume, soundVolume, useSound } from "./sound/setting.ts";
 import {
 	CAM_HOLD,
 	CAM_PAN,
@@ -51,6 +51,7 @@ import {
 	operate,
 	project,
 	zoomedOn,
+	type Camera,
 	type Cover,
 	type Rig,
 } from "./camera.ts";
@@ -2970,6 +2971,14 @@ const Court3D = ({
 	// the sounds fetched once it is on.
 	const soundOn = useSound() && !preview && !authoredProp;
 	const sound = useRef<GameSound | undefined>(undefined);
+	const soundCam = useRef<Camera | undefined>(undefined);
+	const soundFrame = useRef<SoundFrame>({
+		tl: undefined as unknown as CourtTimeline,
+		t: 0,
+		rate: 0,
+		on: false,
+		cam: undefined,
+	});
 	const playoffsNight = !!boxScore?.playoffs;
 	const attNight: number | undefined = boxScore?.att;
 	const capacityNight: number | undefined = boxScore?.arena?.capacity;
@@ -2983,27 +2992,41 @@ const Court3D = ({
 			return;
 		}
 		const awake = keepSoundAwake();
-		const g = new GameSound(ctx, ctx.destination, {
-			...(gym ? { empty: true } : {}),
-			playoffs: playoffsNight,
-			full: houseFill({
-				att: attNight,
-				capacity: capacityNight,
-				hype: hypeNight,
+		const era = soundEraOf(season);
+		const g = new GameSound(
+			ctx,
+			ctx.destination,
+			{
+				...(gym ? { empty: true } : {}),
 				playoffs: playoffsNight,
-			}),
-		});
+				full: houseFill({
+					att: attNight,
+					capacity: capacityNight,
+					hype: hypeNight,
+					playoffs: playoffsNight,
+				}),
+			},
+			era,
+			soundVolume(),
+		);
 		sound.current = g;
+		const loud = onSoundVolume(() => g.setVolume(soundVolume()));
 		let gone = false;
-		void loadBank(ctx, soundEraOf(season)).then((bank) => {
+		const began = performance.now();
+		void loadBank(ctx, era).then((bank) => {
 			if (!gone) {
 				g.setBank(bank);
+				logLine(
+					`game sound in: ${(bankBytes(bank) / 1e6).toFixed(1)} MB held (${Math.round(performance.now() - began)} ms)`,
+				);
 			}
 		});
 		return () => {
 			gone = true;
 			awake();
+			loud();
 			g.dispose();
+			forgetBank();
 			sound.current = undefined;
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3501,13 +3524,17 @@ const Court3D = ({
 			);
 			// (For the frame rate meter: the game stepped on.)
 			const stepMs = performance.now() - began;
-			sound.current?.tick({
-				tl,
-				t: s.t,
-				rate,
-				on: !p.paused && !s.replay,
-				camX: s.camX,
-			});
+			if (sound.current) {
+				// (One frame kept and filled in, not one made each frame; the
+				// camera the last picture was drawn from.)
+				const sf = soundFrame.current;
+				sf.tl = tl;
+				sf.t = s.t;
+				sf.rate = rate;
+				sf.on = !p.paused && !s.replay;
+				sf.cam = soundCam.current;
+				sound.current.tick(sf);
+			}
 			if (!staging && tl.clips && onCutRef.current) {
 				const k = tl.clips.findLastIndex((c) => c <= s.t);
 				if (k !== cutSeen.current) {
@@ -3803,7 +3830,7 @@ const Court3D = ({
 				);
 			}
 			s.dodgeAim = dodge;
-			const cam = own?.stand
+			const cam = (soundCam.current = own?.stand
 				? standCamera(own.stand, s, s.ownEnd, fw, fh)
 				: makeCamera(
 						{
@@ -3815,7 +3842,7 @@ const Court3D = ({
 						fw,
 						fh,
 						replay ? replayRig(replay) : (view?.rig ?? MAIN_RIG),
-					);
+					));
 
 			// While the picture is as good as black - dipped at a cut, into a
 			// replay or out of it, onto the next of the key plays - whoever has

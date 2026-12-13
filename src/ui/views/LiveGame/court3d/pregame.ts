@@ -23,7 +23,13 @@ import {
 	type Pt3,
 	type Side,
 } from "./geometry.ts";
-import { findShot, SAMPLE_MS, type ShotKind, turnsOf } from "./physics.ts";
+import {
+	findShot,
+	SAMPLE_MS,
+	type ShotKind,
+	touchHeard,
+	turnsOf,
+} from "./physics.ts";
 import { JUMPER, releaseAt, type Body } from "./poses.ts";
 import type { CourtFit, Shot } from "./camera.ts";
 import type { Moment } from "./scene.ts";
@@ -280,7 +286,12 @@ class Part {
 		const play = found.play;
 		for (const h of play.touches) {
 			if (h.t <= play.decided + 1) {
-				this.fx.push({ kind: "clank", t: t0 + h.t, rim: this.team });
+				this.fx.push({
+					kind: "clank",
+					t: t0 + h.t,
+					rim: this.team,
+					...touchHeard(h),
+				});
 			}
 		}
 		this.fx.push({ kind: "swish", t: t0 + play.decided, rim: this.team });

@@ -275,6 +275,10 @@ export type Crowd = {
 	hush: number[];
 	// The breaks (timeouts, between periods): the crowd sits back.
 	breaks: [number, number][];
+	// A man at the line, from when he gets there to when he lets it go, and
+	// whose: the building hushed for its own, loud behind the basket - arms
+	// waving - for the road team's.
+	lines: { a: number; b: number; home: boolean }[];
 };
 
 // (Worked out once a timeline.)
@@ -300,7 +304,22 @@ export const crowdOf = (tl: CourtTimeline): Crowd => {
 			h.called,
 			h.t1,
 		]);
-		c = { reactions: reactionsOf(tl, flights), flights, run, hush, breaks };
+		const lines = tl.beats
+			.filter((b) => b.type === "ft" || b.type === "missFt")
+			.map((b) => ({
+				a: b.preStart,
+				b: Math.max(b.preStart, b.actionStart - LINE_LET_GO),
+				home: possAt(tl, b.actionStart) === HOME,
+			}))
+			.filter((l) => l.b > l.a);
+		c = {
+			reactions: reactionsOf(tl, flights),
+			flights,
+			run,
+			hush,
+			breaks,
+			lines,
+		};
 		made.set(tl, c);
 	}
 	return c;
@@ -338,6 +357,14 @@ export const flightAt = (tl: CourtTimeline, t: number): Flight | undefined => {
 	return k >= 0 ? c.flights[k] : undefined;
 };
 
+// AT THE LINE (see Crowd's lines): a free throw is let go about this long
+// before the play-by-play has it decided (ms); the building comes round to
+// it over so long either side.
+const LINE_LET_GO = 700;
+const LINE_EASE = 700;
+const LINE_HUSH = 0.14;
+const LINE_NOISE = 0.18;
+
 // A run of home baskets lifts the building a little more with each.
 const RUN_STEP = 0.05;
 const RUN_MOST = 0.2;
@@ -357,6 +384,21 @@ export const levelAt = (
 		if (t >= a && t <= b) {
 			base = Math.min(base, 0.16 + 0.1 * late);
 			break;
+		}
+	}
+	// A man at the line.
+	const ln = lastAt(c.lines, t + LINE_EASE, (x) => x.a);
+	if (ln >= 0) {
+		const l = c.lines[ln]!;
+		const k = Math.min(
+			1,
+			Math.max(0, (t - l.a + LINE_EASE) / LINE_EASE),
+			Math.max(0, (l.b + LINE_EASE - t) / LINE_EASE),
+		);
+		if (k > 0) {
+			base = l.home
+				? base * (1 - k) + Math.min(base, LINE_HUSH + 0.06 * late) * k
+				: base + (LINE_NOISE + 0.2 * late) * k;
 		}
 	}
 	// A run going.
