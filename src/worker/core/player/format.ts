@@ -730,7 +730,7 @@ const processRatings = (
 				attr !== "hgt" &&
 				attr !== "pos" &&
 				attr !== "injuryIndex" &&
-				attr !== "progsRerolled"
+				attr !== "godMode"
 			) {
 				row[attr] = player.fuzzRating(pr[attr], pr.fuzz);
 			} else {
