@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1383,
+		date: "2026-12-13",
+		text: "In 3D games, players' legs no longer flick to another way of stepping for a split second and back: a jog that breaks into a couple of side steps, a defender standing up out of his stance for a moment and dropping straight back down, a step or two of walking backward in the middle of a backpedal. A player now sets off stepping the way he's about to go as he turns into it, keeps stepping the way he was until a new way actually lasts, and stays down in his stance through a quick push. These flickers are down by more than four fifths.",
+	},
+	{
 		n: 1382,
 		date: "2026-12-13",
 		text: "In 3D games, players' knees no longer jump out of place for a frame while they walk, jog, slide and backpedal. Each leg now moves through its stride in time with its own foot on the floor, a heel comes up onto the toes only as fast as a real ankle can push it, and a foot leaving the floor swings forward with the player right away instead of being held back and then flung after him. Knee pops are down by more than half.",
