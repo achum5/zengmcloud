@@ -175,8 +175,7 @@ export const StickyDraftInfo = ({
 	userTids: number[];
 	mpBlocked: boolean;
 }) => {
-	const { collegeLevel, teamInfoCache, mpSyncActive } = useLocal([
-		"collegeLevel",
+	const { teamInfoCache, mpSyncActive } = useLocal([
 		"teamInfoCache",
 		"mpSyncActive",
 	]);
@@ -254,7 +253,6 @@ export const StickyDraftInfo = ({
 												</span>
 												<PlayerNameLabels
 													pid={prevPick.pid}
-													collegeSideLink={!!collegeLevel}
 													injury={prevPick.injury}
 													skills={prevPick.ratings.skills}
 													defaultWatch={prevPick.watch}

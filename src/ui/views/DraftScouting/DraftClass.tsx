@@ -286,7 +286,6 @@ const classTable = ({
 	const rows: DataTableRow<"player">[] = players.map((p) => {
 		const wrappedName = wrappedPlayerNameLabels({
 			pid: p.pid,
-			collegeSideLink: collegeLevel,
 			season,
 			skills: p.skills,
 			defaultWatch: p.watch,

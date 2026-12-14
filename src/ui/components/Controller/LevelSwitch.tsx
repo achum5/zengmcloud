@@ -12,7 +12,6 @@ import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { useViewData } from "../../util/viewManager.tsx";
 import type { LocalStateUI } from "../../../common/types.ts";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
-import { PLAYER } from "../../../common/constants.ts";
 import { setLevelSideNow } from "../../util/levelSideNow.ts";
 
 // A pro league running its college level: the same pages show either, and
@@ -77,17 +76,19 @@ const NEUTRAL_PAGES = new Set([
 	"speedLog",
 ]);
 
-// A player's page: in school (or a recruit), the college side; never in
-// school, the pro side; a pro who went to college, the side its URL names
-// (/college, /pro), else a draft prospect's college side, else the side you
-// were on (his college career on the college side, his pro one on the pro
-// side - Player/index.tsx).
+// A player's page: the side he's on (worker/util/proCollege.ts onProSide,
+// the rule pro lists count him by) - in school, a recruit, or done at the
+// college level without the pros: the college side. On the pro side (a pro,
+// or a draft prospect, from overseas or out of college): never in school,
+// the pro side; out of college, the side its URL names (/college, /pro),
+// else the side you were on (his college career on the college side, his
+// pro one on the pro side - Player/index.tsx).
 const playerPageSide = (data: Record<string, unknown>): Side | undefined => {
 	const tid = (data.player as { tid?: number } | undefined)?.tid;
 	if (tid === undefined) {
 		return "pro";
 	}
-	if (isCollegeTid(tid)) {
+	if (isCollegeTid(tid) || data.proSide === false) {
 		return "college";
 	}
 	const collegeRows = (data.collegeCareer as { stats?: unknown[] } | undefined)
@@ -97,9 +98,6 @@ const playerPageSide = (data: Record<string, unknown>): Side | undefined => {
 	}
 	if (data.level === "college" || data.level === "pro") {
 		return data.level;
-	}
-	if (tid === PLAYER.UNDRAFTED) {
-		return "college";
 	}
 	return undefined;
 };

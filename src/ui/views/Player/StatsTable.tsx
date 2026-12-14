@@ -45,6 +45,8 @@ export type CollegeLines = Pick<
 > & {
 	awards: PlayerAward[];
 	awardsBySeason: Map<number, PlayerAward[]>;
+	// No pro lines yet: his college lines show without "Include college".
+	alwaysShown?: boolean;
 };
 
 const hasStats = (
@@ -109,7 +111,9 @@ export const StatsTable = ({
 	const [includeCollege] = useIncludeCollege();
 	const isBaseballFielding = __SPORT === "baseball" && name === "Fielding";
 	const withCollege =
-		college !== undefined && includeCollege && !isBaseballFielding;
+		college !== undefined &&
+		(includeCollege || !!college.alwaysShown) &&
+		!isBaseballFielding;
 
 	const hasRegularSeasonStats =
 		hasStats(p.careerStats, onlyShowIf) ||
@@ -573,7 +577,9 @@ export const StatsTable = ({
 								</li>
 							) : null}
 						</ul>
-						{college ? <IncludeCollegeCheckbox /> : null}
+						{college && !college.alwaysShown ? (
+							<IncludeCollegeCheckbox />
+						) : null}
 					</div>
 				}
 			/>

@@ -1,4 +1,8 @@
-import { coarseLevel, collegeSchoolLink } from "../util/proCollege.ts";
+import {
+	coarseLevel,
+	collegeSchoolLink,
+	onProSide,
+} from "../util/proCollege.ts";
 import { WEEKS_PER_ROUND } from "../core/collegeLevel/portal.ts";
 import { recruitingBoard } from "../core/collegeLevel/recruitingBoard.ts";
 import {
@@ -1246,6 +1250,9 @@ export default defineView({
 				college,
 				// The league's school his College line names (its History).
 				collegeSchool: collegeSchoolLink(topStuff.pRaw),
+				// The side of a league with the college level he's on: a draft
+				// prospect out of college is a pro (LevelSwitch.tsx).
+				proSide: onProSide(topStuff.pRaw),
 				collegeCareer,
 				recruiting,
 				recruitments,

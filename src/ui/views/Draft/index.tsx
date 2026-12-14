@@ -61,9 +61,7 @@ const Draft = ({
 		userTids,
 		mpSyncActive,
 		mpSyncIsHost,
-		collegeLevel,
 	} = useLocal([
-		"collegeLevel",
 		"challengeNoRatings",
 		"draftType",
 		"godMode",
@@ -207,7 +205,6 @@ const Draft = ({
 			p.rank,
 			wrappedPlayerNameLabels({
 				pid: p.pid,
-				collegeSideLink: !!collegeLevel,
 				injury: p.injury,
 				skills: p.ratings.skills,
 				defaultWatch: p.watch,
@@ -331,7 +328,6 @@ const Draft = ({
 			isDraftedPlayer(p)
 				? wrappedPlayerNameLabels({
 						pid: p.pid,
-						collegeSideLink: !!collegeLevel,
 						injury: p.injury,
 						skills: p.ratings.skills,
 						defaultWatch: p.watch,

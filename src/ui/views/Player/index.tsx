@@ -171,6 +171,11 @@ const Player2 = ({
 	const inCollege = isCollegeTid(player.tid);
 	const hasCollegeRows = (collegeCareer?.stats.length ?? 0) > 0;
 	const collegeSide = side === "college" && collegeCareer !== undefined;
+	// No pro games yet (a draft prospect out of college, a rookie before his
+	// first game): on the pro side his college lines are all he has, so they
+	// show, "Include college" or not.
+	const collegeStandsIn =
+		!collegeSide && hasCollegeRows && player.stats.length === 0;
 	// His last college season (in school: all of them are).
 	const lastCollegeSeason = inCollege
 		? Infinity
@@ -200,6 +205,7 @@ const Player2 = ({
 					careerStatsPlayoffs: collegeCareer.careerStatsPlayoffs,
 					careerStatsCombined: collegeCareer.careerStatsCombined,
 					awards: collegeAwards,
+					alwaysShown: collegeStandsIn,
 					awardsBySeason: Map.groupBy(
 						collegeAwards.filter(
 							(award) =>
@@ -235,6 +241,7 @@ const Player2 = ({
 				? isCollegeSeason(r.season)
 				: !hasCollegeRows ||
 					includeCollege ||
+					collegeStandsIn ||
 					player.draft.year === undefined ||
 					r.season >= player.draft.year,
 		);
@@ -453,7 +460,7 @@ const Player2 = ({
 				description={
 					<div className="d-flex align-items-center gap-3">
 						{hasLeader && showRatings ? highlightLeaderText : null}
-						{collegeLines ? (
+						{collegeLines && !collegeStandsIn ? (
 							<IncludeCollegeCheckbox className="position-relative z-1" />
 						) : null}
 					</div>
