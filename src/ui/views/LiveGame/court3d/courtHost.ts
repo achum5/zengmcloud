@@ -20,7 +20,6 @@ import type { CourtSays, End, PageSays } from "./wall.ts";
 // the same as here.)
 // (When how its drawings are going is told: ms after it is opened.)
 const DRAWINGS_TOLD_AFTER = [3500, 8500, 20500];
-const PING_MS = 1000;
 const THREAD_KEY = "court3dThread";
 const threadSetting = (): "on" | "force" | undefined => {
 	try {
@@ -182,27 +181,28 @@ export const openCourtThread = ({
 	spare = undefined;
 	let gone = false;
 	const sent = new Map<string, number>();
-	const send = (m: ToThread, transfer: Handed[] = []) => {
+	const count = (m: ToThread) => {
+		sent.set(m.t, (sent.get(m.t) ?? 0) + 1);
+	};
+	// THE WORKER'S OWN WAY: only what makes it (carrying its line) and its
+	// canvases.
+	const own = (m: ToThread, transfer: Handed[] = []) => {
 		if (!gone) {
-			sent.set(m.t, (sent.get(m.t) ?? 0) + 1);
+			count(m);
 			w.postMessage(m, { transfer });
 		}
 	};
-	// A LINE OF THEIR OWN, besides the worker's own: what carries pixels goes
-	// both ways, the first to come taken (on Alex's iPhone, 12-14, nothing
-	// with pixels in it came the worker's own way); and a ping each way each
-	// second, each counted where it comes - to see in the log which way
-	// things come at all.
+	// A LINE OF THEIR OWN, for all else the page says it: on Alex's iPhone
+	// (12-14) nothing sent the worker's own way came after its first moments
+	// (76 said, 45 heard; no drawing's pixels, no floor), while all of it
+	// came by a channel's port.
 	const line = new MessageChannel();
-	const sendBoth = (m: ToThread) => {
-		send(m);
+	const send = (m: ToThread) => {
 		if (!gone) {
+			count(m);
 			line.port1.postMessage(m);
 		}
 	};
-	const pings = setInterval(() => {
-		sendBoth({ t: "ping" });
-	}, PING_MS);
 	// (What the page says, as it says it - the home floor's picture as its
 	// pixels: see threadWire.ts.)
 	const sendSaid = (m: PageSays) => {
@@ -222,7 +222,7 @@ export const openCourtThread = ({
 				send({ t: "say", m: { k: "floor", floor: undefined } });
 				return;
 			}
-			sendBoth({
+			send({
 				t: "floor",
 				floor: { ...rest, pic: place },
 				px: carried(px, carrier),
@@ -271,7 +271,7 @@ export const openCourtThread = ({
 						// (Its pixels copied over - or, at the last, said not
 						// painted: never an ask left unanswered.)
 						try {
-							sendBoth({ t: "svg", n, got: carried(got, carrier) });
+							send({ t: "svg", n, got: carried(got, carrier) });
 							drawings.painted += 1;
 						} catch (error) {
 							drawings.failed += 1;
@@ -331,7 +331,7 @@ export const openCourtThread = ({
 			}
 		}, after);
 	}
-	send(
+	own(
 		{
 			t: "make",
 			here: pageHere(),
@@ -353,18 +353,19 @@ export const openCourtThread = ({
 		draw: (canvas, gpuCanvas, place) => {
 			const c = canvas.transferControlToOffscreen();
 			const g = gpuCanvas.transferControlToOffscreen();
-			send({ t: "draw", canvas: c, gpuCanvas: g, place }, [c, g]);
+			own({ t: "draw", canvas: c, gpuCanvas: g, place }, [c, g]);
 		},
 		stop: () => {
+			// (Both ways: heard once.)
 			send({ t: "stop" });
+			own({ t: "stop" });
 			gone = true;
-			clearInterval(pings);
-			line.port1.close();
 			w.onmessage = null;
 			w.onerror = null;
 			// (A moment for it to let go of the card, then put down - all it
 			// held with it.)
 			setTimeout(() => {
+				line.port1.close();
 				w.terminate();
 				for (const started of workers.values()) {
 					started.terminate();

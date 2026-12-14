@@ -118,12 +118,15 @@ export const serveCourt = (
 	// drawings are going.)
 	const heardOf = new Map<string, number>();
 	const lineOf = new Map<string, number>();
-	// (The floor's picture taken once, whichever way it comes first.)
+	// (The floor's picture taken once.)
 	let floorIn = false;
+	// (Told to stop both ways - the page's line and the worker's own: once.)
+	let stopped = false;
 	const hear = (m: ToThread) => {
+		if (stopped) {
+			return;
+		}
 		switch (m.t) {
-			case "ping":
-				return;
 			case "say": {
 				const said = m.m;
 				switch (said.k) {
@@ -204,6 +207,7 @@ export const serveCourt = (
 				return;
 			}
 			case "stop":
+				stopped = true;
 				stopFrames?.();
 				stopGame?.();
 				stopLooks?.();
