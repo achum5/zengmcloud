@@ -16584,7 +16584,7 @@ class Director {
 						: own;
 			// He goes up in front of the rim, on the side he comes from, close
 			// enough that his hand goes over the front of it - and a make, he
-			// hangs there by both hands.
+			// holds on with the hand or hands used to finish.
 			let back = unitVec(
 				rim,
 				P1.x === rim.x && P1.y === rim.y ? { x: rim.x - dir, y: rim.y } : P1,
