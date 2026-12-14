@@ -1,6 +1,7 @@
 import { coarseHere } from "./here.ts";
 import { blobOf, type PicCanvas, pen2d } from "./canvases.ts";
 import {
+	broadcastFocus,
 	CAM_HOLD,
 	CAM_PAN,
 	type Camera,
@@ -1346,6 +1347,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		// Following the play, the whole floor stays in the picture.
 		const fit = replay || view || own ? undefined : courtFit(fw / fh);
+		const focus = broadcastFocus(moment);
 		const aim = replay
 			? replayAim(moment, replay, fw / fh)
 			: (view?.shot ??
@@ -1353,12 +1355,13 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				(staging
 					? warmupAim(s.t, pc.narrow, fit)
 					: zoomedOn(
-							aimFor(moment, pc.narrow, tl, fit),
+							aimFor(moment, pc.narrow, tl, fit, focus),
 							heard.camera.zoom,
 							fit,
 							moment.ball,
 							midAcross(moment.players),
 							rimX(offenseAt(tl, s.t)),
+							focus,
 						)));
 		const rigNow = replay ? replayRig(replay) : undefined;
 		if (rigNow !== s.replayRig) {

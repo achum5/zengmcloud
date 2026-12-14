@@ -14553,7 +14553,7 @@ export const warmBall = (
 // Where the ball is at t, by the i-th piece of its path.
 // Where a ball he had at `then` is now, held still in his hands: along with
 // him as he goes, and round with him as he turns.
-const carriedRound = (
+export const carriedRound = (
 	was: Pt,
 	then: { x: number; y: number; yaw: number },
 	now: { x: number; y: number; yaw: number },
@@ -14721,10 +14721,15 @@ const ballOn = (
 							// his hand is on it all the way down his arm's reach -
 							// see pushOf in poses.ts - not a hand's breadth into
 							// it or off it by however far he has bobbed since.)
+							// At a gait change the outgoing arm can still be
+							// mid-stroke. Start at the actual palm height and
+							// ease into the new stroke over its first 80 ms.
+							const up = underHand(atTop(st), body, from).z;
+							const weight = smooth01((t - bounce.top) / 80);
 							return {
 								x: p.x + st.x - top.x,
 								y: p.y + st.y - top.y,
-								z: underHand(atTop(st), body, from).z,
+								z: p.z + (up - p.z) * weight,
 							};
 						})();
 			// It hits the floor beside him (see bounceFloor) - where the ball
@@ -14736,11 +14741,9 @@ const ballOn = (
 			// On the move up or down the floor it turns over once a bounce,
 			// pushed on ahead from its top - and so comes back up to his hand
 			// the way it left it; standing, it barely turns at all.
-			const c = Math.cos(top.yaw);
-			const roll =
-				dribbleAhead(top.anim) === 1 && Math.abs(c) > 0.5
-					? Math.PI * 2 * ph * Math.sign(c)
-					: 0;
+			// Fix the axis for this bounce, including drives across the lane.
+			// A full turn brings the seams back to the palm on either hand.
+			const roll = dribbleAhead(top.anim) === 1 ? Math.PI * 2 * ph : 0;
 			const at = offLegs(
 				{
 					x: from0.x + (floor.x - from0.x) * tri,
@@ -14753,7 +14756,7 @@ const ballOn = (
 			return {
 				...at,
 				holder: seg.pid,
-				...(roll !== 0 ? { roll } : {}),
+				...(roll !== 0 ? { roll, rollWay: top.yaw } : {}),
 			};
 		}
 		const held: BallState = { ...heldBall(st, body), holder: seg.pid };
@@ -14769,15 +14772,13 @@ const ballOn = (
 			const then = evalPlayer(tl, seg.pid, first.t0 - BEFORE);
 			const at = heldBall(then, body);
 			if (dist2(was, at) + (was.z - at.z) ** 2 < HANDOVER_REACH ** 2) {
-				// Carried along with him if it was already his.
-				const moved =
-					before.kind === "hold"
-						? { x: st.x - then.x, y: st.y - then.y }
-						: { x: 0, y: 0 };
+				// Keep a pickup on the same side of his body through a turn.
+				// A loose ball stays in world space until he gathers it.
+				const start = before.kind === "hold" ? carriedRound(was, then, st) : was;
 				const e = smooth01((t - first.t0) / (over.until - first.t0));
 				return {
-					x: was.x + moved.x + (held.x - was.x - moved.x) * e,
-					y: was.y + moved.y + (held.y - was.y - moved.y) * e,
+					x: start.x + (held.x - start.x) * e,
+					y: start.y + (held.y - start.y) * e,
 					z: was.z + (held.z - was.z) * e,
 					holder: seg.pid,
 				};

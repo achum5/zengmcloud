@@ -77,6 +77,7 @@ describe("the game ball", () => {
 	test("caught or dribbled up into his hand, it has turned whole turns", () => {
 		let passes = 0;
 		let dribbles = 0;
+		let across = 0;
 		for (const seed of ["a", "b"]) {
 			const { tl } = compile(seed, 140);
 			for (let i = 0; i < tl.ball.length; i++) {
@@ -110,6 +111,10 @@ describe("the game ball", () => {
 						const b = evalBall(tl, t, bodyFor);
 						if (b.roll !== undefined) {
 							dribbles += 1;
+							assert.isDefined(b.rollWay);
+							if (Math.abs(Math.cos(b.rollWay!)) < 0.5) {
+								across += 1;
+							}
 							assert.isAtMost(Math.abs(b.roll), Math.PI * 2 + 1e-9);
 						}
 					}
@@ -118,6 +123,7 @@ describe("the game ball", () => {
 		}
 		assert.isAbove(passes, 20);
 		assert.isAbove(dribbles, 20);
+		assert.isAbove(across, 0);
 	}, 300_000);
 
 	// Its print turned round with the man who has it as he turns, and kept
