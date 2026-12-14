@@ -2873,9 +2873,9 @@ const FINISH_LEG_KEYS: (keyof Pose)[] = [
 // him: no slide), the other knee swung through and driven up.
 const LEGS_ONE: FinishRow[] = [
 	[0, { hipN: -26, kneeN: 44, hipF: 30, kneeF: 14, toe: 0, lean: 6 }],
-	[0.1, { hipN: 4, kneeN: 88, hipF: 12, kneeF: 38, toe: 0, lean: 9 }],
-	[0.19, { hipN: 60, kneeN: 100, hipF: -8, kneeF: 30, toe: 0.4, lean: 6 }],
-	[0.24, { hipN: 88, kneeN: 98, hipF: -20, kneeF: 14, toe: 1, lean: 3 }],
+	[0.1, { hipN: 4, kneeN: 88, hipF: 28, kneeF: 72, toe: 0, lean: 12 }],
+	[0.19, { hipN: 60, kneeN: 100, hipF: 8, kneeF: 50, toe: 0.4, lean: 7 }],
+	[0.24, { hipN: 88, kneeN: 98, hipF: -10, kneeF: 12, toe: 1, lean: 3 }],
 	[0.4, { hipN: 100, kneeN: 100, hipF: -12, kneeF: 26, toe: 1, lean: 0 }],
 	[0.52, { hipN: 96, kneeN: 102, hipF: -4, kneeF: 30, toe: 1, lean: -2 }],
 	[0.6, { hipN: 90, kneeN: 98, hipF: -2, kneeF: 32, toe: 1, lean: -2 }],

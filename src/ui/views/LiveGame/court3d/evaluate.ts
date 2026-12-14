@@ -13,6 +13,7 @@ import type {
 	Track,
 } from "./director.ts";
 import { leanFromSamples, TIP_HS } from "./bodyLean.ts";
+import { dunkHeight } from "./dunkFlight.ts";
 import { bankBy } from "./bank.ts";
 export { bankFrom } from "./bank.ts";
 import { turnBetween, wrapAngle } from "./turnCurve.ts";
@@ -818,18 +819,7 @@ const liftAt = (tl: CourtTimeline, bounce: Bounce): number => {
 
 const jumpZ = (act: Act, u: number): number => {
 	if (act.zKeys) {
-		const k = act.zKeys;
-		for (let i = 1; i < k.length; i++) {
-			const [u1, z1] = k[i]!;
-			if (u <= u1) {
-				const [u0, z0] = k[i - 1]!;
-				const f = u1 === u0 ? 1 : (u - u0) / (u1 - u0);
-				// Up fast and decelerating, down accelerating - a jump, not a lift.
-				const g = z1 >= z0 ? Math.sin((f * Math.PI) / 2) : f * f;
-				return z0 + (z1 - z0) * g;
-			}
-		}
-		return 0;
+		return dunkHeight(act.zKeys, u);
 	}
 	if (!act.jump) {
 		return 0;
