@@ -19,8 +19,11 @@ import { hardCapForTid } from "../../../common/getHardCap.ts";
 import type { View } from "../../../common/types.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { wrappedPlayerNameLabels } from "../../components/PlayerNameLabels.tsx";
+import {
+	formatCurrencyForColumn,
+	wrappedCurrency,
+} from "../../components/wrappedCurrency.ts";
 import type { Col, DataTableRow } from "../../components/DataTable/index.tsx";
-import { wrappedCurrency } from "../../components/wrappedCurrency.ts";
 import {
 	DEFAULT_LEVEL,
 	MAX_LEVEL,
@@ -808,8 +811,7 @@ const PayrollInfo = ({
 };
 
 const highlightZeroNegative = (amount: number) => {
-	// Same formatting as the amounts above it in the column
-	const formattedValue = wrappedCurrency(amount, "M").value;
+	const formattedValue = formatCurrencyForColumn(amount, "M");
 
 	if (amount === 0) {
 		return { classNames: "text-body-secondary", value: formattedValue };
@@ -1276,7 +1278,7 @@ const TeamFinances = ({
 				// the plan, and reads like the rest of the money on the books.
 				const projected = p.amountsProjected?.[j];
 				if (projected !== undefined) {
-					const formattedAmount = helpers.formatCurrency(projected, "M");
+					const formattedAmount = formatCurrencyForColumn(projected, "M");
 					data.push({
 						classNames: projectedCounts ? "fw-bold" : "text-body-secondary",
 						value: `${formattedAmount}*`,

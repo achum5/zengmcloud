@@ -1,6 +1,7 @@
 import { useState } from "react";
 import useTitleBar from "../../hooks/useTitleBar.tsx";
 import { helpers } from "../../util/helpers.ts";
+import { formatCurrencyForColumn } from "../../components/wrappedCurrency.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { getCols } from "../../../common/getCols.ts";
 import { useLocal } from "../../util/local.ts";
@@ -94,7 +95,7 @@ const OfferPlayers = ({
 					)
 				</div>
 			);*/
-			footer.data[5] = helpers.formatCurrency(sumContracts, "M");
+			footer.data[5] = formatCurrencyForColumn(sumContracts, "M");
 		}
 
 		return (
@@ -358,7 +359,7 @@ const TradingBlock = ({
 			</div>
 		</>
 	);
-	footer.data[6] = helpers.formatCurrency(sumContracts, "M");
+	footer.data[6] = formatCurrencyForColumn(sumContracts, "M");
 
 	const cols = getCols(
 		[
