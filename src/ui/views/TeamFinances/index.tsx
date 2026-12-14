@@ -20,6 +20,7 @@ import type { View } from "../../../common/types.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { wrappedPlayerNameLabels } from "../../components/PlayerNameLabels.tsx";
 import type { Col, DataTableRow } from "../../components/DataTable/index.tsx";
+import { wrappedCurrency } from "../../components/wrappedCurrency.ts";
 import {
 	DEFAULT_LEVEL,
 	MAX_LEVEL,
@@ -807,7 +808,8 @@ const PayrollInfo = ({
 };
 
 const highlightZeroNegative = (amount: number) => {
-	const formattedValue = helpers.formatCurrency(amount, "M");
+	// Same formatting as the amounts above it in the column
+	const formattedValue = wrappedCurrency(amount, "M").value;
 
 	if (amount === 0) {
 		return { classNames: "text-body-secondary", value: formattedValue };
@@ -1258,28 +1260,15 @@ const TeamFinances = ({
 		for (let j = 0; j < salariesSeasons.length; j++) {
 			const amount = p.amounts[j];
 			if (amount !== undefined) {
-				const formattedAmount = helpers.formatCurrency(amount, "M");
-				// Struck through when he's unchecked, so a total that no longer adds
-				// up down the column says which money it left out.
-				const classNames = signedCounts
-					? undefined
-					: "text-body-secondary text-decoration-line-through";
-
-				if (p.released) {
-					data.push({
-						classNames,
-						value: <i>{formattedAmount}</i>,
-						sortValue: amount,
-						searchValue: formattedAmount,
-					});
-				} else {
-					data.push({
-						classNames,
-						value: formattedAmount,
-						sortValue: amount,
-						searchValue: formattedAmount,
-					});
-				}
+				data.push({
+					...wrappedCurrency(amount, "M"),
+					// Struck through when he's unchecked, so a total that no longer adds
+					// up down the column says which money it left out.
+					classNames: clsx({
+						"fst-italic": p.released,
+						"text-body-secondary text-decoration-line-through": !signedCounts,
+					}),
+				});
 			} else {
 				// Past the end of his deal: what keeping him would cost. Muted and
 				// asterisked so it never reads as money already committed - until
