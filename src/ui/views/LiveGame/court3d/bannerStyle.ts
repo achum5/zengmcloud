@@ -5,6 +5,7 @@ import {
 	makeCanvas,
 	pen2d,
 } from "./canvases.ts";
+import { cutPaint } from "./cut.ts";
 import {
 	BANNER_FONTS,
 	BANNER_SHAPES,
@@ -208,8 +209,10 @@ export const bannerLogoURLs = (
 
 // ---- painting -----------------------------------------------------------------
 
-const outlinePath = (ctx: PicPen, shape: BannerShape, px: number) => {
-	ctx.beginPath();
+const outlinePath = (ctx: PicPen | Path2D, shape: BannerShape, px: number) => {
+	if (!(ctx instanceof Path2D)) {
+		ctx.beginPath();
+	}
 	bannerOutline(shape).forEach(([x, y], k) => {
 		if (k === 0) {
 			ctx.moveTo(x * px, y * px);
@@ -218,6 +221,16 @@ const outlinePath = (ctx: PicPen, shape: BannerShape, px: number) => {
 		}
 	});
 	ctx.closePath();
+};
+
+// (The box round a banner's outline, `px` px to its unit.)
+const outlineBox = (shape: BannerShape, px: number) => {
+	const pts = bannerOutline(shape);
+	const xs = pts.map(([x]) => x * px);
+	const ys = pts.map(([, y]) => y * px);
+	const x = Math.min(...xs);
+	const y = Math.min(...ys);
+	return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
 };
 
 const star = (ctx: PicPen, cx: number, cy: number, r: number) => {
@@ -279,40 +292,41 @@ const ball = (
 ) => {
 	const r = d / 2;
 	const cy = top + r;
+	const shape = new Path2D();
+	shape.arc(cx, cy, r, 0, Math.PI * 2);
 	ctx.save();
-	ctx.beginPath();
-	ctx.arc(cx, cy, r, 0, Math.PI * 2);
 	ctx.fillStyle = color;
-	ctx.fill();
-	ctx.clip();
-	ctx.strokeStyle = seams;
-	ctx.lineWidth = d * 0.06;
-	if (band) {
-		ctx.fillStyle = seams;
-		ctx.fillRect(cx - r, cy - r * 0.36, d, r * 0.72);
-		// (The seams: an arc over the top and one under the bottom, and one
-		// down the middle of each.)
-		ctx.beginPath();
-		ctx.ellipse(cx, cy - r * 0.36, r * 0.62, r * 0.42, 0, Math.PI, 0);
-		ctx.moveTo(cx + r * 0.62, cy + r * 0.36);
-		ctx.ellipse(cx, cy + r * 0.36, r * 0.62, r * 0.42, 0, 0, Math.PI);
-		ctx.moveTo(cx, cy - r);
-		ctx.lineTo(cx, cy - r * 0.36);
-		ctx.moveTo(cx, cy + r * 0.36);
-		ctx.lineTo(cx, cy + r);
-		ctx.stroke();
-	} else {
-		ctx.beginPath();
-		ctx.moveTo(cx - r, cy);
-		ctx.lineTo(cx + r, cy);
-		ctx.moveTo(cx, cy - r);
-		ctx.lineTo(cx, cy + r);
-		ctx.moveTo(cx - r * 0.7, cy - r * 0.72);
-		ctx.quadraticCurveTo(cx - r * 0.25, cy, cx - r * 0.7, cy + r * 0.72);
-		ctx.moveTo(cx + r * 0.7, cy - r * 0.72);
-		ctx.quadraticCurveTo(cx + r * 0.25, cy, cx + r * 0.7, cy + r * 0.72);
-		ctx.stroke();
-	}
+	ctx.fill(shape);
+	cutPaint(ctx, { shape, box: { x: cx - r, y: top, w: d, h: d } }, (ctx) => {
+		ctx.strokeStyle = seams;
+		ctx.lineWidth = d * 0.06;
+		if (band) {
+			ctx.fillStyle = seams;
+			ctx.fillRect(cx - r, cy - r * 0.36, d, r * 0.72);
+			// (The seams: an arc over the top and one under the bottom, and one
+			// down the middle of each.)
+			ctx.beginPath();
+			ctx.ellipse(cx, cy - r * 0.36, r * 0.62, r * 0.42, 0, Math.PI, 0);
+			ctx.moveTo(cx + r * 0.62, cy + r * 0.36);
+			ctx.ellipse(cx, cy + r * 0.36, r * 0.62, r * 0.42, 0, 0, Math.PI);
+			ctx.moveTo(cx, cy - r);
+			ctx.lineTo(cx, cy - r * 0.36);
+			ctx.moveTo(cx, cy + r * 0.36);
+			ctx.lineTo(cx, cy + r);
+			ctx.stroke();
+		} else {
+			ctx.beginPath();
+			ctx.moveTo(cx - r, cy);
+			ctx.lineTo(cx + r, cy);
+			ctx.moveTo(cx, cy - r);
+			ctx.lineTo(cx, cy + r);
+			ctx.moveTo(cx - r * 0.7, cy - r * 0.72);
+			ctx.quadraticCurveTo(cx - r * 0.25, cy, cx - r * 0.7, cy + r * 0.72);
+			ctx.moveTo(cx + r * 0.7, cy - r * 0.72);
+			ctx.quadraticCurveTo(cx + r * 0.25, cy, cx + r * 0.7, cy + r * 0.72);
+			ctx.stroke();
+		}
+	});
 	ctx.restore();
 	ctx.beginPath();
 	ctx.arc(cx, cy, r - d * 0.03, 0, Math.PI * 2);
@@ -325,14 +339,16 @@ const ball = (
 
 // A jersey drawn on a banner (a tank top), its top left at (x, y).
 const jerseyPath = (
-	ctx: PicPen,
+	ctx: PicPen | Path2D,
 	x: number,
 	y: number,
 	w: number,
 	h: number,
 ) => {
 	const H = 100 * BANNER_SHAPES.jersey.aspect;
-	ctx.beginPath();
+	if (!(ctx instanceof Path2D)) {
+		ctx.beginPath();
+	}
 	bannerOutline("jersey").forEach(([u, v], k) => {
 		const px = x + (u / 100) * w;
 		const py = y + (v / H) * h;
@@ -766,23 +782,25 @@ const paintRows = (
 				const y = (oy + r.y) * px;
 				const w = r.w * px;
 				const h = r.h * px;
+				const shape = new Path2D();
+				jerseyPath(shape, x, y, w, h);
 				ctx.save();
-				jerseyPath(ctx, x, y, w, h);
 				ctx.fillStyle = inkOf(p, r.color, own);
-				ctx.fill();
-				ctx.clip();
-				if (r.stripes) {
-					ctx.fillStyle = inkOf(p, r.stripes, own);
-					ctx.fillRect(x, y + h * 0.82, w, h * 0.05);
-					ctx.fillRect(x + w * 0.04, y, w * 0.04, h);
-					ctx.fillRect(x + w * 0.92, y, w * 0.04, h);
-				}
-				if (r.trim) {
-					ctx.strokeStyle = inkOf(p, r.trim, own);
-					ctx.lineWidth = Math.max(1, w * 0.07);
-					jerseyPath(ctx, x, y, w, h);
-					ctx.stroke();
-				}
+				ctx.fill(shape);
+				cutPaint(ctx, { shape, box: { x, y, w, h } }, (ctx) => {
+					if (r.stripes) {
+						ctx.fillStyle = inkOf(p, r.stripes, own);
+						ctx.fillRect(x, y + h * 0.82, w, h * 0.05);
+						ctx.fillRect(x + w * 0.04, y, w * 0.04, h);
+						ctx.fillRect(x + w * 0.92, y, w * 0.04, h);
+					}
+					if (r.trim) {
+						ctx.strokeStyle = inkOf(p, r.trim, own);
+						ctx.lineWidth = Math.max(1, w * 0.07);
+						jerseyPath(ctx, x, y, w, h);
+						ctx.stroke();
+					}
+				});
 				ctx.restore();
 				p.boxes.push({
 					x: ox + r.x,
@@ -836,33 +854,36 @@ const faceOf = (
 		scale: style.scale ?? 1,
 		back: style.back ? inkOf(probe, style.back, undefined) : field,
 		paint: (ctx, px) => {
-			const p: Paint = { ...probe, ctx, px, field, boxes: [] };
+			const shape = new Path2D();
+			outlinePath(shape, style.shape, px);
 			ctx.save();
-			outlinePath(ctx, style.shape, px);
 			ctx.fillStyle = field;
-			ctx.fill();
-			ctx.clip();
-			if (style.pinstripes) {
-				ctx.fillStyle = inkOf(p, style.pinstripes, undefined);
-				const H = 100 * BANNER_SHAPES[style.shape].aspect;
-				for (let x = 4; x < 100; x += 5) {
-					ctx.fillRect((x - 0.3) * px, 0, 0.6 * px, H * px);
+			ctx.fill(shape);
+			const box = outlineBox(style.shape, px);
+			cutPaint(ctx, { shape, box }, (ctx) => {
+				const p: Paint = { ...probe, ctx, px, field, boxes: [] };
+				if (style.pinstripes) {
+					ctx.fillStyle = inkOf(p, style.pinstripes, undefined);
+					const H = 100 * BANNER_SHAPES[style.shape].aspect;
+					for (let x = 4; x < 100; x += 5) {
+						ctx.fillRect((x - 0.3) * px, 0, 0.6 * px, H * px);
+					}
 				}
-			}
-			paintRows(p, style.rows, 0, 0, undefined);
-			// Its edges, the outermost first, each in from the last: drawn the
-			// innermost first, from the edge to as far in as it goes (the
-			// outline's line twice as wide, the half inside it kept), each
-			// further out over it.
-			let inset = (style.edges ?? []).reduce((sum, e) => sum + e.w, 0);
-			for (const e of [...(style.edges ?? [])].reverse()) {
-				outlinePath(ctx, style.shape, px);
-				ctx.strokeStyle = inkOf(p, e.color, undefined);
-				ctx.lineWidth = 2 * inset * px;
-				ctx.lineJoin = "miter";
-				ctx.stroke();
-				inset -= e.w;
-			}
+				paintRows(p, style.rows, 0, 0, undefined);
+				// Its edges, the outermost first, each in from the last: drawn the
+				// innermost first, from the edge to as far in as it goes (the
+				// outline's line twice as wide, the half inside it kept), each
+				// further out over it.
+				let inset = (style.edges ?? []).reduce((sum, e) => sum + e.w, 0);
+				for (const e of [...(style.edges ?? [])].reverse()) {
+					outlinePath(ctx, style.shape, px);
+					ctx.strokeStyle = inkOf(p, e.color, undefined);
+					ctx.lineWidth = 2 * inset * px;
+					ctx.lineJoin = "miter";
+					ctx.stroke();
+					inset -= e.w;
+				}
+			});
 			ctx.restore();
 		},
 	};

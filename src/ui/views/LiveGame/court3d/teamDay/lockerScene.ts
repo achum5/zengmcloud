@@ -5,6 +5,7 @@ import {
 	makeCanvas,
 	pen2d,
 } from "../canvases.ts";
+import { cutPaint } from "../cut.ts";
 import type { TeamDayMood } from "../../../../../common/teamDay.ts";
 import type { Race } from "../../../../../common/types.ts";
 import { makeCourtRng } from "../../courtRng.ts";
@@ -409,126 +410,123 @@ export const paintBoard = (
 ) => {
 	const rng = makeCourtRng(`board|${seed}`);
 	const ink = chalk ? CHALK : MARKER;
-	g.save();
-	g.beginPath();
-	g.rect(s.x, s.y, s.w, s.h);
-	g.clip();
-	g.fillStyle = ink.ground;
-	g.fillRect(s.x, s.y, s.w, s.h);
-	// Old marker (chalk), wiped off not quite clean.
-	g.fillStyle = ink.wiped;
-	for (let k = 0; k < 9; k++) {
-		g.fillRect(
-			s.x + rng() * s.w,
-			s.y + rng() * s.h,
-			s.w * (0.15 + rng() * 0.3),
-			s.h * (0.03 + rng() * 0.05),
-		);
-	}
-	// A half court drawn up, a play on it: the five of them (O), where they
-	// go (arrows), a screen (a bar), the defense (X) in red.
-	const W = s.w * 0.62;
-	const H = W * 0.94;
-	const x0 = s.x + s.w * 0.06;
-	const y0 = s.y + s.h * 0.06;
-	const k = Math.min(1, (s.h * 0.88) / H);
-	const cw = W * k;
-	const ch = H * k;
-	g.lineCap = "round";
-	g.lineJoin = "round";
-	g.strokeStyle = ink.court;
-	g.lineWidth = Math.max(1.5, s.w * 0.006);
-	g.strokeRect(x0, y0, cw, ch);
-	const bx = x0 + cw / 2;
-	g.strokeRect(bx - cw * 0.16, y0, cw * 0.32, ch * 0.4);
-	g.beginPath();
-	g.arc(bx, y0 + ch * 0.4, cw * 0.16, 0, Math.PI);
-	g.stroke();
-	g.beginPath();
-	g.moveTo(x0 + cw * 0.06, y0);
-	g.lineTo(x0 + cw * 0.06, y0 + ch * 0.28);
-	g.ellipse(bx, y0 + ch * 0.1, cw * 0.44, ch * 0.62, 0, Math.PI, 0, true);
-	g.lineTo(x0 + cw * 0.94, y0);
-	g.stroke();
-	g.beginPath();
-	g.arc(bx, y0 + ch * 0.07, cw * 0.025, 0, Math.PI * 2);
-	g.stroke();
-	const spots = [
-		[0.5, 0.86],
-		[0.12, 0.62],
-		[0.88, 0.62],
-		[0.3, 0.3],
-		[0.7, 0.3],
-	];
-	const at = ([u, v]: number[]) =>
-		[
-			x0 + cw * (u! + (rng() - 0.5) * 0.08),
-			y0 + ch * (v! + (rng() - 0.5) * 0.06),
-		] as const;
-	const hand = (x: number, y: number) => [
-		x + (rng() - 0.5) * 2,
-		y + (rng() - 0.5) * 2,
-	];
-	g.strokeStyle = ink.o;
-	g.lineWidth = Math.max(1.5, s.w * 0.007);
-	const os = spots.map(at);
-	const r = cw * 0.04;
-	os.forEach(([x, y]) => {
-		g.beginPath();
-		g.arc(x, y, r, 0, Math.PI * 2);
-		g.stroke();
-	});
-	// Where they go.
-	for (let i = 0; i < 4; i++) {
-		const [ax, ay] = os[i]!;
-		const [tx, ty] = os[(i + 1 + Math.floor(rng() * 3)) % 5]!;
-		const mx = (ax + tx) / 2 + (rng() - 0.5) * cw * 0.2;
-		const my = (ay + ty) / 2 + (rng() - 0.5) * ch * 0.2;
-		const [ex, ey] = hand(ax + (tx - ax) * 0.82, ay + (ty - ay) * 0.82);
-		g.beginPath();
-		g.moveTo(ax, ay);
-		g.quadraticCurveTo(mx, my, ex!, ey!);
-		g.stroke();
-		const ang = Math.atan2(ey! - my, ex! - mx);
-		g.beginPath();
-		g.moveTo(ex! - Math.cos(ang - 0.5) * r, ey! - Math.sin(ang - 0.5) * r);
-		g.lineTo(ex!, ey!);
-		g.lineTo(ex! - Math.cos(ang + 0.5) * r, ey! - Math.sin(ang + 0.5) * r);
-		g.stroke();
-	}
-	g.strokeStyle = ink.x;
-	for (const [x, y] of os) {
-		const dx = x + r * 1.6;
-		const dy = y - r * 1.4;
-		g.beginPath();
-		g.moveTo(dx - r * 0.7, dy - r * 0.7);
-		g.lineTo(dx + r * 0.7, dy + r * 0.7);
-		g.moveTo(dx + r * 0.7, dy - r * 0.7);
-		g.lineTo(dx - r * 0.7, dy + r * 0.7);
-		g.stroke();
-	}
-	// Notes down the side: scribbles, not words, from across the room.
-	g.strokeStyle = ink.court;
-	g.lineWidth = Math.max(1, s.w * 0.004);
-	const nx = x0 + cw + s.w * 0.05;
-	for (let line = 0; line < 7; line++) {
-		const y = y0 + ch * (0.08 + line * 0.13);
-		let x = nx;
-		const end = s.x + s.w * (0.82 + rng() * 0.12);
-		g.beginPath();
-		g.moveTo(x, y);
-		while (x < end) {
-			const step = s.w * (0.008 + rng() * 0.012);
-			x += step;
-			g.lineTo(x, y + (rng() - 0.5) * s.h * 0.035);
-			if (rng() < 0.12) {
-				x += s.w * 0.015;
-				g.moveTo(x, y);
-			}
+	cutPaint(g, s, (g) => {
+		g.fillStyle = ink.ground;
+		g.fillRect(s.x, s.y, s.w, s.h);
+		// Old marker (chalk), wiped off not quite clean.
+		g.fillStyle = ink.wiped;
+		for (let k = 0; k < 9; k++) {
+			g.fillRect(
+				s.x + rng() * s.w,
+				s.y + rng() * s.h,
+				s.w * (0.15 + rng() * 0.3),
+				s.h * (0.03 + rng() * 0.05),
+			);
 		}
+		// A half court drawn up, a play on it: the five of them (O), where they
+		// go (arrows), a screen (a bar), the defense (X) in red.
+		const W = s.w * 0.62;
+		const H = W * 0.94;
+		const x0 = s.x + s.w * 0.06;
+		const y0 = s.y + s.h * 0.06;
+		const k = Math.min(1, (s.h * 0.88) / H);
+		const cw = W * k;
+		const ch = H * k;
+		g.lineCap = "round";
+		g.lineJoin = "round";
+		g.strokeStyle = ink.court;
+		g.lineWidth = Math.max(1.5, s.w * 0.006);
+		g.strokeRect(x0, y0, cw, ch);
+		const bx = x0 + cw / 2;
+		g.strokeRect(bx - cw * 0.16, y0, cw * 0.32, ch * 0.4);
+		g.beginPath();
+		g.arc(bx, y0 + ch * 0.4, cw * 0.16, 0, Math.PI);
 		g.stroke();
-	}
-	g.restore();
+		g.beginPath();
+		g.moveTo(x0 + cw * 0.06, y0);
+		g.lineTo(x0 + cw * 0.06, y0 + ch * 0.28);
+		g.ellipse(bx, y0 + ch * 0.1, cw * 0.44, ch * 0.62, 0, Math.PI, 0, true);
+		g.lineTo(x0 + cw * 0.94, y0);
+		g.stroke();
+		g.beginPath();
+		g.arc(bx, y0 + ch * 0.07, cw * 0.025, 0, Math.PI * 2);
+		g.stroke();
+		const spots = [
+			[0.5, 0.86],
+			[0.12, 0.62],
+			[0.88, 0.62],
+			[0.3, 0.3],
+			[0.7, 0.3],
+		];
+		const at = ([u, v]: number[]) =>
+			[
+				x0 + cw * (u! + (rng() - 0.5) * 0.08),
+				y0 + ch * (v! + (rng() - 0.5) * 0.06),
+			] as const;
+		const hand = (x: number, y: number) => [
+			x + (rng() - 0.5) * 2,
+			y + (rng() - 0.5) * 2,
+		];
+		g.strokeStyle = ink.o;
+		g.lineWidth = Math.max(1.5, s.w * 0.007);
+		const os = spots.map(at);
+		const r = cw * 0.04;
+		os.forEach(([x, y]) => {
+			g.beginPath();
+			g.arc(x, y, r, 0, Math.PI * 2);
+			g.stroke();
+		});
+		// Where they go.
+		for (let i = 0; i < 4; i++) {
+			const [ax, ay] = os[i]!;
+			const [tx, ty] = os[(i + 1 + Math.floor(rng() * 3)) % 5]!;
+			const mx = (ax + tx) / 2 + (rng() - 0.5) * cw * 0.2;
+			const my = (ay + ty) / 2 + (rng() - 0.5) * ch * 0.2;
+			const [ex, ey] = hand(ax + (tx - ax) * 0.82, ay + (ty - ay) * 0.82);
+			g.beginPath();
+			g.moveTo(ax, ay);
+			g.quadraticCurveTo(mx, my, ex!, ey!);
+			g.stroke();
+			const ang = Math.atan2(ey! - my, ex! - mx);
+			g.beginPath();
+			g.moveTo(ex! - Math.cos(ang - 0.5) * r, ey! - Math.sin(ang - 0.5) * r);
+			g.lineTo(ex!, ey!);
+			g.lineTo(ex! - Math.cos(ang + 0.5) * r, ey! - Math.sin(ang + 0.5) * r);
+			g.stroke();
+		}
+		g.strokeStyle = ink.x;
+		for (const [x, y] of os) {
+			const dx = x + r * 1.6;
+			const dy = y - r * 1.4;
+			g.beginPath();
+			g.moveTo(dx - r * 0.7, dy - r * 0.7);
+			g.lineTo(dx + r * 0.7, dy + r * 0.7);
+			g.moveTo(dx + r * 0.7, dy - r * 0.7);
+			g.lineTo(dx - r * 0.7, dy + r * 0.7);
+			g.stroke();
+		}
+		// Notes down the side: scribbles, not words, from across the room.
+		g.strokeStyle = ink.court;
+		g.lineWidth = Math.max(1, s.w * 0.004);
+		const nx = x0 + cw + s.w * 0.05;
+		for (let line = 0; line < 7; line++) {
+			const y = y0 + ch * (0.08 + line * 0.13);
+			let x = nx;
+			const end = s.x + s.w * (0.82 + rng() * 0.12);
+			g.beginPath();
+			g.moveTo(x, y);
+			while (x < end) {
+				const step = s.w * (0.008 + rng() * 0.012);
+				x += step;
+				g.lineTo(x, y + (rng() - 0.5) * s.h * 0.035);
+				if (rng() < 0.12) {
+					x += s.w * 0.015;
+					g.moveTo(x, y);
+				}
+			}
+			g.stroke();
+		}
+	});
 };
 
 export const paintScreen = (

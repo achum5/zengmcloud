@@ -1,4 +1,5 @@
 import type { PicPen, PicSource } from "./canvases.ts";
+import { cutPaint } from "./cut.ts";
 import { makeCourtRng } from "../courtRng.ts";
 
 // THE ADS ROUND THE FLOOR: on the scorer's table, the boards along the
@@ -458,78 +459,75 @@ export const paintAd = (
 	h: number,
 	ad: ArenaAd,
 ) => {
-	ctx.save();
-	ctx.beginPath();
-	ctx.rect(x, y, w, h);
-	ctx.clip();
-	const g = ctx.createLinearGradient(x, 0, x + w, 0);
-	g.addColorStop(0, ad.bg);
-	g.addColorStop(1, ad.bg2);
-	ctx.fillStyle = g;
-	ctx.fillRect(x, y, w, h);
-	if (ad.picture && ad.picture.width > 0 && ad.picture.height > 0) {
-		const k = Math.min(
-			(w * 0.92) / ad.picture.width,
-			(h * 0.84) / ad.picture.height,
-		);
-		const pw = ad.picture.width * k;
-		const ph = ad.picture.height * k;
-		ctx.drawImage(ad.picture, x + (w - pw) / 2, y + (h - ph) / 2, pw, ph);
-	} else {
-		// (A long low board - the table, a strip along the stands - has
-		// the line beside the name, the name as big as the board lets it be;
-		// a squarer one, under it.)
-		const wide = w > h * 5;
-		const markS = ad.mark === "none" ? 0 : h * (wide ? 0.66 : 0.62);
-		const font = (px: number, weight: number) =>
-			`${ad.italic ? "italic " : ""}${weight} ${Math.max(5, Math.round(px))}px Arial, sans-serif`;
-		let big = h * (ad.sub && !wide ? 0.44 : 0.6);
-		let small = h * (wide ? 0.27 : 0.2);
-		const measure = () => {
+	cutPaint(ctx, { x, y, w, h }, (ctx) => {
+		const g = ctx.createLinearGradient(x, 0, x + w, 0);
+		g.addColorStop(0, ad.bg);
+		g.addColorStop(1, ad.bg2);
+		ctx.fillStyle = g;
+		ctx.fillRect(x, y, w, h);
+		if (ad.picture && ad.picture.width > 0 && ad.picture.height > 0) {
+			const k = Math.min(
+				(w * 0.92) / ad.picture.width,
+				(h * 0.84) / ad.picture.height,
+			);
+			const pw = ad.picture.width * k;
+			const ph = ad.picture.height * k;
+			ctx.drawImage(ad.picture, x + (w - pw) / 2, y + (h - ph) / 2, pw, ph);
+		} else {
+			// (A long low board - the table, a strip along the stands - has
+			// the line beside the name, the name as big as the board lets it be;
+			// a squarer one, under it.)
+			const wide = w > h * 5;
+			const markS = ad.mark === "none" ? 0 : h * (wide ? 0.66 : 0.62);
+			const font = (px: number, weight: number) =>
+				`${ad.italic ? "italic " : ""}${weight} ${Math.max(5, Math.round(px))}px Arial, sans-serif`;
+			let big = h * (ad.sub && !wide ? 0.44 : 0.6);
+			let small = h * (wide ? 0.27 : 0.2);
+			const measure = () => {
+				ctx.font = font(big, 900);
+				const tw = ctx.measureText(ad.text).width;
+				ctx.font = font(small, 700);
+				const sw = ad.sub ? ctx.measureText(ad.sub).width : 0;
+				return { tw, sw };
+			};
+			let { tw, sw } = measure();
+			const gap = markS > 0 ? markS * 0.3 : 0;
+			const sgap = wide && ad.sub ? big * 0.35 : 0;
+			const across = () =>
+				markS + gap + (wide ? tw + sgap + sw : Math.max(tw, sw));
+			const room = w * 0.88;
+			if (across() > room) {
+				const k = (room - markS - gap) / (across() - markS - gap);
+				big *= k;
+				small *= k;
+				({ tw, sw } = measure());
+			}
+			const left = x + (w - across()) / 2;
+			const mid = y + h / 2;
+			if (markS > 0) {
+				drawMark(ctx, ad.mark, left + markS / 2, mid, markS, ad.accent);
+			}
+			ctx.textAlign = "left";
+			ctx.textBaseline = "middle";
+			ctx.fillStyle = ad.fg;
 			ctx.font = font(big, 900);
-			const tw = ctx.measureText(ad.text).width;
-			ctx.font = font(small, 700);
-			const sw = ad.sub ? ctx.measureText(ad.sub).width : 0;
-			return { tw, sw };
-		};
-		let { tw, sw } = measure();
-		const gap = markS > 0 ? markS * 0.3 : 0;
-		const sgap = wide && ad.sub ? big * 0.35 : 0;
-		const across = () =>
-			markS + gap + (wide ? tw + sgap + sw : Math.max(tw, sw));
-		const room = w * 0.88;
-		if (across() > room) {
-			const k = (room - markS - gap) / (across() - markS - gap);
-			big *= k;
-			small *= k;
-			({ tw, sw } = measure());
-		}
-		const left = x + (w - across()) / 2;
-		const mid = y + h / 2;
-		if (markS > 0) {
-			drawMark(ctx, ad.mark, left + markS / 2, mid, markS, ad.accent);
-		}
-		ctx.textAlign = "left";
-		ctx.textBaseline = "middle";
-		ctx.fillStyle = ad.fg;
-		ctx.font = font(big, 900);
-		const tx = left + markS + gap;
-		ctx.fillText(ad.text, tx, ad.sub && !wide ? mid - h * 0.1 : mid);
-		if (ad.sub) {
-			ctx.font = font(small, 700);
-			ctx.fillStyle = ad.accent;
-			if (wide) {
-				ctx.fillText(ad.sub, tx + tw + sgap, mid + big * 0.08);
-			} else {
-				ctx.fillText(ad.sub, tx, mid + h * 0.26);
+			const tx = left + markS + gap;
+			ctx.fillText(ad.text, tx, ad.sub && !wide ? mid - h * 0.1 : mid);
+			if (ad.sub) {
+				ctx.font = font(small, 700);
+				ctx.fillStyle = ad.accent;
+				if (wide) {
+					ctx.fillText(ad.sub, tx + tw + sgap, mid + big * 0.08);
+				} else {
+					ctx.fillText(ad.sub, tx, mid + h * 0.26);
+				}
 			}
 		}
-	}
-	// The board's sheen, top to middle.
-	const sheen = ctx.createLinearGradient(0, y, 0, y + h * 0.5);
-	sheen.addColorStop(0, "rgba(255,255,255,0.16)");
-	sheen.addColorStop(1, "rgba(255,255,255,0)");
-	ctx.fillStyle = sheen;
-	ctx.fillRect(x, y, w, h * 0.5);
-	ctx.restore();
+		// The board's sheen, top to middle.
+		const sheen = ctx.createLinearGradient(0, y, 0, y + h * 0.5);
+		sheen.addColorStop(0, "rgba(255,255,255,0.16)");
+		sheen.addColorStop(1, "rgba(255,255,255,0)");
+		ctx.fillStyle = sheen;
+		ctx.fillRect(x, y, w, h * 0.5);
+	});
 };

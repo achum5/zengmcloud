@@ -21,7 +21,7 @@ const PAGE_ONLY = new Set([
 	// it out.)
 	"court3d/fitText.ts",
 	// (What a thread's own canvases can do, asked of them as they are:
-	// a graphics card, a clip's edge.)
+	// a graphics card.)
 	"court3d/threadProbe.ts",
 ]);
 const ROOT = "src/ui/views/LiveGame";
@@ -68,6 +68,29 @@ test("no painter makes a page canvas or a page image of its own", () => {
 			}
 		}
 	}
+	assert.deepEqual(found, []);
+});
+
+// EVERY PICTURE CUT TO A SHAPE IS CUT BY cut.ts cutPaint: the same edge on
+// every kind of canvas (Chrome's OffscreenCanvas cuts its own clip hard,
+// a pixel in or out). A canvas's own clip only there, where a kind is asked
+// how it cuts (canvases.ts), and in today's drawing of a whole frame - the
+// page's own court's, never drawn off the page (see courtFrames.ts
+// handBack).
+const OWN_CLIPS = new Set([
+	"court3d/cut.ts",
+	"court3d/canvases.ts",
+	"court3d/scene.ts",
+	"court3d/planes.ts",
+	"field3d/scene.ts",
+]);
+test("no picture is cut by a canvas's own clip", () => {
+	const files = [...paintersIn("court3d"), ...paintersIn("field3d")];
+	const found = files.filter(
+		(file) =>
+			!OWN_CLIPS.has(file) &&
+			/\.clip\(/.test(fs.readFileSync(`${ROOT}/${file}`, "utf8")),
+	);
 	assert.deepEqual(found, []);
 });
 

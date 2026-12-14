@@ -5,6 +5,7 @@ import {
 	makeCanvas,
 	pen2d,
 } from "../canvases.ts";
+import { cutPaint } from "../cut.ts";
 import { makeCourtRng } from "../../courtRng.ts";
 import { dress, faceFor, type CrewMember } from "../crew.ts";
 import type { Beat } from "../draftStage.ts";
@@ -164,34 +165,31 @@ const paintBackdrop = (
 	ground: string,
 	ink: string,
 ) => {
-	g.save();
-	g.beginPath();
-	g.rect(s.x, s.y, s.w, s.h);
-	g.clip();
-	g.fillStyle = ground;
-	g.fillRect(s.x, s.y, s.w, s.h);
-	// (Feet to px: the slot is the backdrop, 16 by 8.2 feet.)
-	const px = s.w / 16;
-	const tw = TILE_W * px;
-	const th = TILE_H * px;
-	const rows = Math.ceil(s.h / th) + 1;
-	const cols = Math.ceil(s.w / tw) + 2;
-	const word = teamWord(team);
-	g.textAlign = "center";
-	g.textBaseline = "middle";
-	for (let r = 0; r < rows; r++) {
-		for (let c = -1; c < cols; c++) {
-			const x = s.x + (c + (r % 2 === 0 ? 0.5 : 0)) * tw;
-			const y = s.y + (r + 0.5) * th - th * 0.15;
-			if ((c + r) % 2 === 0) {
-				drawLogo(g, logo, x, y, th * 0.74, team.abbrev ?? "", ink);
-			} else {
-				g.fillStyle = ink;
-				fitText(g, word, x, y, tw * 0.8, Math.round(th * 0.3));
+	cutPaint(g, s, (g) => {
+		g.fillStyle = ground;
+		g.fillRect(s.x, s.y, s.w, s.h);
+		// (Feet to px: the slot is the backdrop, 16 by 8.2 feet.)
+		const px = s.w / 16;
+		const tw = TILE_W * px;
+		const th = TILE_H * px;
+		const rows = Math.ceil(s.h / th) + 1;
+		const cols = Math.ceil(s.w / tw) + 2;
+		const word = teamWord(team);
+		g.textAlign = "center";
+		g.textBaseline = "middle";
+		for (let r = 0; r < rows; r++) {
+			for (let c = -1; c < cols; c++) {
+				const x = s.x + (c + (r % 2 === 0 ? 0.5 : 0)) * tw;
+				const y = s.y + (r + 0.5) * th - th * 0.15;
+				if ((c + r) % 2 === 0) {
+					drawLogo(g, logo, x, y, th * 0.74, team.abbrev ?? "", ink);
+				} else {
+					g.fillStyle = ink;
+					fitText(g, word, x, y, tw * 0.8, Math.round(th * 0.3));
+				}
 			}
 		}
-	}
-	g.restore();
+	});
 };
 
 // THE TABLE'S SKIRT: its color, a band of its other along the top, the
@@ -204,44 +202,41 @@ const paintSkirt = (
 	ground: string,
 	accent: string,
 ) => {
-	g.save();
-	g.beginPath();
-	g.rect(s.x, s.y, s.w, s.h);
-	g.clip();
-	g.fillStyle = ground;
-	g.fillRect(s.x, s.y, s.w, s.h);
-	// (Folds down it.)
-	for (let x = 0; x < s.w; x += 12) {
-		g.fillStyle = "rgba(0, 0, 0, 0.07)";
-		g.fillRect(s.x + x, s.y, 5, s.h);
-	}
-	g.fillStyle = accent;
-	g.fillRect(s.x, s.y, s.w, Math.max(2, Math.round(s.h * 0.06)));
-	const ink = lightness(ground) > 0.6 ? "#14161b" : "#ffffff";
-	drawLogo(
-		g,
-		logo,
-		s.x + s.w / 2,
-		s.y + s.h * 0.5,
-		s.h * 0.62,
-		team.abbrev ?? "",
-		ink,
-	);
-	g.fillStyle = ink;
-	g.textAlign = "center";
-	g.textBaseline = "middle";
-	const word = teamWord(team);
-	for (const k of [0.2, 0.8]) {
-		fitText(
+	cutPaint(g, s, (g) => {
+		g.fillStyle = ground;
+		g.fillRect(s.x, s.y, s.w, s.h);
+		// (Folds down it.)
+		for (let x = 0; x < s.w; x += 12) {
+			g.fillStyle = "rgba(0, 0, 0, 0.07)";
+			g.fillRect(s.x + x, s.y, 5, s.h);
+		}
+		g.fillStyle = accent;
+		g.fillRect(s.x, s.y, s.w, Math.max(2, Math.round(s.h * 0.06)));
+		const ink = lightness(ground) > 0.6 ? "#14161b" : "#ffffff";
+		drawLogo(
 			g,
-			word,
-			s.x + s.w * k,
-			s.y + s.h * 0.52,
-			s.w * 0.26,
-			Math.round(s.h * 0.2),
+			logo,
+			s.x + s.w / 2,
+			s.y + s.h * 0.5,
+			s.h * 0.62,
+			team.abbrev ?? "",
+			ink,
 		);
-	}
-	g.restore();
+		g.fillStyle = ink;
+		g.textAlign = "center";
+		g.textBaseline = "middle";
+		const word = teamWord(team);
+		for (const k of [0.2, 0.8]) {
+			fitText(
+				g,
+				word,
+				s.x + s.w * k,
+				s.y + s.h * 0.52,
+				s.w * 0.26,
+				Math.round(s.h * 0.2),
+			);
+		}
+	});
 };
 
 export const podiumLook = ({

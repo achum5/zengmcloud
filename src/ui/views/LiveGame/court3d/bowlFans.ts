@@ -1,4 +1,5 @@
 import { type PicCanvas, makeCanvas, pen2d } from "./canvases.ts";
+import { cutPaint } from "./cut.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import {
 	type ArenaTeam,
@@ -369,36 +370,33 @@ const paintAtlas = (looks: FanLook[]): PicCanvas => {
 			const x0 = (c % COLS) * cw;
 			const y0 = Math.floor(c / COLS) * ch;
 			// (Each in his own box: none of him over the next one's.)
-			ctx.save();
-			ctx.beginPath();
-			ctx.rect(x0, y0, cw, ch);
-			ctx.clip();
-			const fpx = px * (l.kid ? 0.84 : 1.08);
-			const fan: Fan = {
-				...l.fan,
-				bodyW: l.fan.bodyW * px,
-				x: x0 + cw / 2,
-				yb: y0 + ch - seat * px,
-			};
-			if (pose === "up" || pose === "wave") {
-				fan.arms = {
-					up: pose === "up" ? 1 : 2,
-					reach: l.reach,
-					...(l.towel ? { towel: l.towel } : {}),
+			cutPaint(ctx, { x: x0, y: y0, w: cw, h: ch }, (ctx) => {
+				const fpx = px * (l.kid ? 0.84 : 1.08);
+				const fan: Fan = {
+					...l.fan,
+					bodyW: l.fan.bodyW * px,
+					x: x0 + cw / 2,
+					yb: y0 + ch - seat * px,
 				};
-			} else if (pose === "clap" && l.claps) {
-				fan.holding = "clap";
-			} else if (pose === "still") {
-				// (One in four with his hands on his head.)
-				fan.stood = i % 4 === 0 ? "head" : "down";
-			} else {
-				if (l.phone) {
-					fan.holding = "phone";
+				if (pose === "up" || pose === "wave") {
+					fan.arms = {
+						up: pose === "up" ? 1 : 2,
+						reach: l.reach,
+						...(l.towel ? { towel: l.towel } : {}),
+					};
+				} else if (pose === "clap" && l.claps) {
+					fan.holding = "clap";
+				} else if (pose === "still") {
+					// (One in four with his hands on his head.)
+					fan.stood = i % 4 === 0 ? "head" : "down";
+				} else {
+					if (l.phone) {
+						fan.holding = "phone";
+					}
+					fan.fist = l.fist;
 				}
-				fan.fist = l.fist;
-			}
-			drawFan(ctx, fan, fpx);
-			ctx.restore();
+				drawFan(ctx, fan, fpx);
+			});
 		});
 	});
 	return atlas;

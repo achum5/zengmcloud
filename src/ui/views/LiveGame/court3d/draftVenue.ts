@@ -1,4 +1,5 @@
 import { type PicCanvas, type PicPen, makeCanvas, pen2d } from "./canvases.ts";
+import { cutPaint } from "./cut.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import { drawFan, END_WALL, LED_WALL, RIBBON, type Fan } from "./arena.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
@@ -830,24 +831,24 @@ const paintCenterpiece = () => {
 	g.beginPath();
 	g.arc(cx, bcy, r, 0, Math.PI * 2);
 	g.fill();
-	g.save();
-	g.beginPath();
-	g.arc(cx, bcy, r, 0, Math.PI * 2);
-	g.clip();
-	g.strokeStyle = "rgba(70, 45, 10, 0.75)";
-	g.lineWidth = 1.4;
-	g.beginPath();
-	g.moveTo(cx, bcy - r);
-	g.lineTo(cx, bcy + r);
-	g.moveTo(cx - r, bcy);
-	g.lineTo(cx + r, bcy);
-	g.stroke();
-	for (const s of [-1, 1]) {
+	const shape = new Path2D();
+	shape.arc(cx, bcy, r, 0, Math.PI * 2);
+	const box = { x: cx - r, y: bcy - r, w: 2 * r, h: 2 * r };
+	cutPaint(g, { shape, box }, (g) => {
+		g.strokeStyle = "rgba(70, 45, 10, 0.75)";
+		g.lineWidth = 1.4;
 		g.beginPath();
-		g.ellipse(cx + s * r * 1.05, bcy, r * 0.62, r * 1.05, 0, 0, Math.PI * 2);
+		g.moveTo(cx, bcy - r);
+		g.lineTo(cx, bcy + r);
+		g.moveTo(cx - r, bcy);
+		g.lineTo(cx + r, bcy);
 		g.stroke();
-	}
-	g.restore();
+		for (const s of [-1, 1]) {
+			g.beginPath();
+			g.ellipse(cx + s * r * 1.05, bcy, r * 0.62, r * 1.05, 0, 0, Math.PI * 2);
+			g.stroke();
+		}
+	});
 	return c;
 };
 const paintBottle = () => {
@@ -1272,35 +1273,24 @@ export const paintDraftVenue = (
 				px,
 			);
 		};
-		const at = (cv: PicCanvas) => {
-			const g = pen2d(cv)!;
-			g.save();
-			g.beginPath();
-			g.rect(ox, oy, cw, ch);
-			g.clip();
-			return g;
-		};
-		const gs = at(sat);
-		const gc = at(clap);
-		const gup = at(up);
-		const gw = at(wave);
+		// (Each pose's cell, cut to it: none of him over the next one's.)
+		const cell = { x: ox, y: oy, w: cw, h: ch };
+		const at = (cv: PicCanvas, work: (g: PicPen) => void) =>
+			cutPaint(pen2d(cv)!, cell, work);
 		if (gu.empty) {
-			for (const g of [gs, gc, gup, gw]) {
-				emptyChair(g, x, floor, px, gu.back);
+			for (const cv of [sat, clap, up, wave]) {
+				at(cv, (g) => emptyChair(g, x, floor, px, gu.back));
 			}
 		} else if (gu.back) {
-			backOf(gs, false, 0);
-			backOf(gc, false, 0);
-			backOf(gup, true, 1);
-			backOf(gw, true, 2);
+			at(sat, (g) => backOf(g, false, 0));
+			at(clap, (g) => backOf(g, false, 0));
+			at(up, (g) => backOf(g, true, 1));
+			at(wave, (g) => backOf(g, true, 2));
 		} else {
-			front(gs, fan);
-			front(gc, { ...fan, holding: "clap" });
-			standingFront(gup, 1);
-			standingFront(gw, 2);
-		}
-		for (const g of [gs, gc, gup, gw]) {
-			g.restore();
+			at(sat, (g) => front(g, fan));
+			at(clap, (g) => front(g, { ...fan, holding: "clap" }));
+			at(up, (g) => standingFront(g, 1));
+			at(wave, (g) => standingFront(g, 2));
 		}
 	}
 	return {

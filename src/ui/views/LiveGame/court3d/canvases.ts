@@ -15,8 +15,8 @@ import { letGoOf } from "./letGo.ts";
 // stroke, fill, text and picture), but Chrome edges a clip smooth only on
 // a page canvas - an OffscreenCanvas's is cut hard, a pixel in or out (a
 // board's ad, a banner's medallion: see paintAd). So a picture with a clip
-// in it is painted off the page in Chrome with rougher edges than on it -
-// for the court in a worker to put right, its clips cut as cut.ts cuts.
+// in it would be painted off the page in Chrome with rougher edges than on
+// it: so every picture's clip is cut as cut.ts cutPaint cuts it.
 //
 // And the pictures painted from: fetched and made pixels where there is no
 // page as well (loadSource, fetchSource). Only a drawing in SVG - a face
@@ -83,6 +83,47 @@ type PenHow = { willReadFrequently?: boolean };
 export const pen2d = (c: PicCanvas, settings?: PenHow): PicPen | null =>
 	// (Each kind's own "2d" - said as one, as the two can't be asked as one.)
 	(c as HTMLCanvasElement).getContext("2d", settings) as PicPen | null;
+
+// WHETHER A CANVAS OF THIS KIND EDGES A CLIP SMOOTH, as a page canvas does
+// everywhere (and Safari's OffscreenCanvas too) - or cuts it hard, a pixel
+// in or out (Chrome's OffscreenCanvas, on the page or off it). Asked once
+// of each kind: a round clip's edge painted, and looked at for pixels part
+// in. (Where it can't be asked, as it has always been taken: smooth.) See
+// cut.ts cutPaint, which paints round it where it is hard.
+const smoothOf = new Map<unknown, boolean>();
+export const clipsSmooth = (c: PicCanvas): boolean => {
+	const offscreen =
+		typeof OffscreenCanvas !== "undefined" && c instanceof OffscreenCanvas;
+	const kind = offscreen ? OffscreenCanvas : "page";
+	let smooth = smoothOf.get(kind);
+	if (smooth === undefined) {
+		smooth = true;
+		try {
+			const t = offscreen ? new OffscreenCanvas(16, 16) : makeCanvas(16, 16);
+			const g = pen2d(t);
+			if (g) {
+				g.beginPath();
+				g.arc(8, 8, 5.3, 0, Math.PI * 2);
+				g.clip();
+				g.fillStyle = "#fff";
+				g.fillRect(0, 0, 16, 16);
+				const px = g.getImageData(0, 0, 16, 16).data;
+				let part = 0;
+				let whole = 0;
+				for (let i = 3; i < px.length; i += 4) {
+					part += px[i]! > 0 && px[i]! < 255 ? 1 : 0;
+					whole += px[i] === 255 ? 1 : 0;
+				}
+				// (Hard: some of it in, none of it part in.)
+				smooth = !(whole > 0 && part === 0);
+			}
+		} catch {
+			smooth = true;
+		}
+		smoothOf.set(kind, smooth);
+	}
+	return smooth;
+};
 
 // A CANVAS FOR A GRAPHICS CARD OF ITS OWN (a context to bake on, say - not
 // a picture): a page canvas on the page, as ever - an OffscreenCanvas's

@@ -714,6 +714,17 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		gpu.waits = false;
 	}
 	const gpuMade = gpu;
+	// (Off the page, handed back to the page's own court: said once, and
+	// nothing more drawn here.)
+	const cardOnly = !!f.cardOnly;
+	let handedBack = false;
+	const handBack = (why: string) => {
+		if (!handedBack) {
+			handedBack = true;
+			logLine(`the court can't go on off the page (${why}): the page's court`);
+			say({ k: "fail", why });
+		}
+	};
 	if (drawn && !gpu) {
 		if (f.cardOnly) {
 			logLine("no graphics card fit to draw on here: the page's court");
@@ -1710,6 +1721,15 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					logLine("graphics card lost: today's drawing");
 				}
 				pacing.fixed = false;
+			}
+			// (Off the page: on the card or not at all - today's drawing is
+			// the page's, and so is the court, from here on. As it is with
+			// the card short of its own way of drawing what is laid over
+			// the men (see gpu/pen.ts): what that leaves to today's drawing
+			// is the page's too.)
+			if (cardOnly && (!gpu || (card && card.penGl === null))) {
+				handBack(gpu ? "no pen on the card" : "card lost");
+				return;
 			}
 			if (!card || failed) {
 				drawFrame(frame);

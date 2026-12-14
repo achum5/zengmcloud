@@ -1,4 +1,5 @@
 import { type PicCanvas, type PicPen, makeCanvas, pen2d } from "./canvases.ts";
+import { cutPaint } from "./cut.ts";
 import { type ArenaAd, paintAd } from "./arenaAds.ts";
 import type { ArenaTeam, BoardScreen } from "./arena.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
@@ -729,46 +730,43 @@ export const paintScoreBarClock = (
 	const { mid, score, side, pad, inner } = scoreBarParts(w, h);
 	const [bx, by, bw, bh] = scoreBarClockBox(w, h);
 	const mx = side + score;
-	ctx.save();
-	ctx.beginPath();
-	ctx.rect(bx, by, bw, bh);
-	ctx.clip();
-	ctx.fillStyle = "#101217";
-	ctx.fillRect(bx, by, bw, bh);
-	const clock = live?.clock ?? "";
-	const period = live?.period ?? "";
-	const word = !/\d/.test(clock) || /^(END|FINAL|HALF)/.test(clock);
-	if (period && !word) {
-		fitText(
-			ctx,
-			period,
-			mx + mid / 2,
-			pad + inner * 0.24,
-			inner * 0.38,
-			mid * 0.8,
-			"#ffc531",
-		);
-		fitText(
-			ctx,
-			clock,
-			mx + mid / 2,
-			pad + inner * 0.68,
-			inner * 0.62,
-			mid * 0.86,
-			"#ffffff",
-		);
-	} else {
-		fitText(
-			ctx,
-			clock,
-			mx + mid / 2,
-			h / 2 + h * 0.03,
-			inner * 0.62,
-			mid * 0.86,
-			"#ffc531",
-		);
-	}
-	ctx.restore();
+	cutPaint(ctx, { x: bx, y: by, w: bw, h: bh }, (ctx) => {
+		ctx.fillStyle = "#101217";
+		ctx.fillRect(bx, by, bw, bh);
+		const clock = live?.clock ?? "";
+		const period = live?.period ?? "";
+		const word = !/\d/.test(clock) || /^(END|FINAL|HALF)/.test(clock);
+		if (period && !word) {
+			fitText(
+				ctx,
+				period,
+				mx + mid / 2,
+				pad + inner * 0.24,
+				inner * 0.38,
+				mid * 0.8,
+				"#ffc531",
+			);
+			fitText(
+				ctx,
+				clock,
+				mx + mid / 2,
+				pad + inner * 0.68,
+				inner * 0.62,
+				mid * 0.86,
+				"#ffffff",
+			);
+		} else {
+			fitText(
+				ctx,
+				clock,
+				mx + mid / 2,
+				h / 2 + h * 0.03,
+				inner * 0.62,
+				mid * 0.86,
+				"#ffc531",
+			);
+		}
+	});
 };
 
 // The ring between the scores, at the corners: the home team's color.
@@ -1166,20 +1164,17 @@ export const paintScoreboardClock = (
 	live: JumboLive,
 ) => {
 	const [bx, by, bw, bh] = scoreboardClockBox(w, h);
-	ctx.save();
-	ctx.beginPath();
-	ctx.rect(bx, by, bw, bh);
-	ctx.clip();
-	const word = !/\d/.test(live.clock) || /^(END|FINAL|HALF)/.test(live.clock);
-	ctx.fillStyle = "#000000";
-	ctx.fillRect(bx, by, bw, bh);
-	if (live.period && !word) {
-		fitText(ctx, live.period, w / 2, h * 0.4, h * 0.12, w * 0.14, "#ffc531");
-		fitText(ctx, live.clock, w / 2, h * 0.58, h * 0.17, w * 0.15, "#ffffff");
-	} else {
-		fitText(ctx, live.clock, w / 2, h * 0.51, h * 0.15, w * 0.15, "#ffc531");
-	}
-	ctx.restore();
+	cutPaint(ctx, { x: bx, y: by, w: bw, h: bh }, (ctx) => {
+		const word = !/\d/.test(live.clock) || /^(END|FINAL|HALF)/.test(live.clock);
+		ctx.fillStyle = "#000000";
+		ctx.fillRect(bx, by, bw, bh);
+		if (live.period && !word) {
+			fitText(ctx, live.period, w / 2, h * 0.4, h * 0.12, w * 0.14, "#ffc531");
+			fitText(ctx, live.clock, w / 2, h * 0.58, h * 0.17, w * 0.15, "#ffffff");
+		} else {
+			fitText(ctx, live.clock, w / 2, h * 0.51, h * 0.15, w * 0.15, "#ffc531");
+		}
+	});
 };
 
 // ---- the board, for a game ----------------------------------------------------

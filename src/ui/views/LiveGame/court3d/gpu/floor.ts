@@ -5,6 +5,7 @@ import {
 	type PicCanvas,
 	type PicPen,
 } from "../canvases.ts";
+import { cutPaint } from "../cut.ts";
 import { BOWL_FAR, BOWL_NEAR } from "../bowlData.ts";
 import { depthOf, project, type Camera } from "../camera.ts";
 import { courtLineOutlines } from "../courtLines.ts";
@@ -715,10 +716,7 @@ export const sheetPaint = (s: PageSheet) => {
 		}
 		ctx.save();
 		ctx.setTransform(1, 0, 0, 1, p.sx - p.x0, p.sy - p.y0);
-		ctx.beginPath();
-		ctx.rect(p.x0, p.y0, p.w, p.h);
-		ctx.clip();
-		p.draw(ctx);
+		cutPaint(ctx, { x: p.x0, y: p.y0, w: p.w, h: p.h }, p.draw);
 		ctx.restore();
 	}
 };
