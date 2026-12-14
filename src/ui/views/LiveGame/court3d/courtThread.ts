@@ -1,4 +1,5 @@
 import { pixelsOn, svgBy, type SvgPaint } from "./canvases.ts";
+import { uncarried } from "./carry.ts";
 import { makeCourt } from "./court.ts";
 import { headsLineBy } from "./headWorker.ts";
 import { tellHere } from "./here.ts";
@@ -158,12 +159,21 @@ export const serveCourt = (
 				return;
 			case "floor": {
 				// The home floor's picture, its pixels on a canvas of this
-				// thread's own.
-				const { canvas } = pixelsOn(new Uint8ClampedArray(m.px), m.w, m.h);
-				hears?.({
-					k: "floor",
-					floor: { ...m.floor, pic: { ...m.floor.pic, canvas } },
-				});
+				// thread's own (once they are out of what carried them).
+				const { floor, w, h } = m;
+				uncarried(m.px).then(
+					(px) => {
+						const { canvas } = pixelsOn(px, w, h);
+						hears?.({
+							k: "floor",
+							floor: { ...floor, pic: { ...floor.pic, canvas } },
+						});
+					},
+					(error) => {
+						logFailed("the floor's picture carried here", error);
+						hears?.({ k: "floor", floor: undefined });
+					},
+				);
 				return;
 			}
 			case "workerBroke":
@@ -176,7 +186,7 @@ export const serveCourt = (
 				if (a) {
 					if (m.got) {
 						drawings.painted += 1;
-						a.resolve(new Uint8ClampedArray(m.got));
+						uncarried(m.got).then(a.resolve, a.reject);
 					} else {
 						drawings.failed += 1;
 						logFailed("a drawing painted by the page", m.failed);

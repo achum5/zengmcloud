@@ -7,6 +7,7 @@ import {
 	COURT_DRAWS,
 	probeHere,
 } from "../ui/views/LiveGame/court3d/threadProbe.ts";
+import { carriedRight } from "../ui/views/LiveGame/court3d/carry.ts";
 import { tellHere } from "../ui/views/LiveGame/court3d/here.ts";
 import { storeFrom } from "../ui/views/LiveGame/court3d/threadStore.ts";
 import type {
@@ -76,14 +77,25 @@ if (self.name === COURT_DRAWS) {
 		]);
 		out.soon();
 	});
+	// (The tests of the ways pixels can be carried, being read.)
+	const carries: Promise<void>[] = [];
 	self.onmessage = (e: MessageEvent<ToThread>) => {
 		const m = e.data;
 		if (heard) {
 			heard(m);
 		} else if (waiting) {
 			waiting.push(m);
+		} else if (m.t === "carry") {
+			carries.push(
+				carriedRight(m.c).then((right) => {
+					post({ t: "carried", how: m.c.how, right });
+				}),
+			);
 		} else if (m.t === "probe") {
-			post({ t: "probed", probed: probeHere() });
+			// (After the carriers' tests' answers: see carry.ts.)
+			void Promise.all(carries).then(() => {
+				post({ t: "probed", probed: probeHere() });
+			});
 		} else if (m.t === "make") {
 			tellHere(m.here);
 			Object.defineProperty(globalThis, "localStorage", {

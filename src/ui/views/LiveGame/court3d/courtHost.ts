@@ -1,4 +1,5 @@
 import { pen2d, svgForCourt } from "./canvases.ts";
+import { CARRIERS, carried, carryTest, type Carrier } from "./carry.ts";
 import { gpuHere } from "./gpu/setting.ts";
 import { pageHere, workerScript } from "./here.ts";
 import { logFailed, logLine, logLineAt } from "./runLog.ts";
@@ -36,6 +37,8 @@ const spawn = () =>
 // again - and its answer.)
 let spare: Worker | undefined;
 let probed: Promise<boolean> | undefined;
+// (How pixels go to it: see carry.ts.)
+let carrier: Carrier = "text";
 // (A court there gone wrong this visit: the page's from now on.)
 let broken = false;
 export const threadBroke = (why: string) => {
@@ -97,14 +100,34 @@ export const courtThreadHere = (): Promise<boolean> => {
 			}
 			resolve(ok);
 		};
+		const came = new Set<Carrier>();
 		w.onmessage = (e: MessageEvent<FromThread>) => {
-			if (e.data.t === "probed") {
+			if (e.data.t === "carried") {
+				if (e.data.right) {
+					came.add(e.data.how);
+				}
+			} else if (e.data.t === "probed") {
+				// (Pixels carried the first way seen to come right - as text,
+				// if none was: text always comes.)
+				carrier = CARRIERS.find((how) => came.has(how)) ?? "text";
+				if (carrier !== "bytes") {
+					logLine(
+						`pictures go to the court's thread as ${carrier === "blob" ? "a Blob" : "text"}: ${CARRIERS.filter((how) => !came.has(how)).join(", ")} lost on the way here`,
+					);
+				}
 				done(e.data.probed);
 			}
 		};
 		w.onerror = () => {
 			done({ ok: false, why: "its worker would not start" });
 		};
+		for (const how of CARRIERS) {
+			try {
+				w.postMessage({ t: "carry", c: carryTest(how) } satisfies ToThread);
+			} catch {
+				// (Not that way, then.)
+			}
+		}
 		w.postMessage({ t: "probe" } satisfies ToThread);
 	});
 	return broken ? Promise.resolve(false) : probed;
@@ -184,8 +207,7 @@ export const openCourtThread = ({
 			send({
 				t: "floor",
 				floor: { ...rest, pic: place },
-				// (A fresh copy, not the picture's own read-back buffer.)
-				px: px.slice().buffer,
+				px: carried(px, carrier),
 				w: canvas.width,
 				h: canvas.height,
 			});
@@ -231,7 +253,7 @@ export const openCourtThread = ({
 						// (Its pixels copied over - or, at the last, said not
 						// painted: never an ask left unanswered.)
 						try {
-							send({ t: "svg", n, got: got.slice().buffer });
+							send({ t: "svg", n, got: carried(got, carrier) });
 							drawings.painted += 1;
 						} catch (error) {
 							drawings.failed += 1;

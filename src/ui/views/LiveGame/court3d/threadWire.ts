@@ -1,4 +1,5 @@
 import type { SvgPaint } from "./canvases.ts";
+import type { Carried, Carrier } from "./carry.ts";
 import type { Here } from "./here.ts";
 import type { Probed } from "./threadProbe.ts";
 import type { CourtPicture } from "./courtTexture.ts";
@@ -14,17 +15,20 @@ import type { CourtSays, FloorSaid, PageSays } from "./wall.ts";
 // see headWorker.ts: made by the page, not by the court there, and joined
 // to it by a channel of their own).
 //
-// A picture crosses as its pixels, read back (see canvases.ts pixelsOn):
-// never an ImageBitmap (with those, the court there in Safari on Alex's
-// iPhone, 12-14, had a bare floor and faceless heads).
+// A picture crosses as its pixels, read back (see canvases.ts pixelsOn),
+// carried as the worker was seen to get them (see carry.ts): never an
+// ImageBitmap, never bytes it was not seen to get (in Safari on Alex's
+// iPhone, 12-14, neither came: a bare floor, faceless heads).
 //
 // Times: each thread's own clock (performance.now()) starts when it does,
 // so a time said across is put on the other's (`origin`: the page's
 // performance.timeOrigin) - a log line's, ms since 1970, needs none.
 
 export type ToThread =
-	// Can it draw there (see threadProbe.ts)?
+	// Can it draw there (see threadProbe.ts)? Before it, a test of each way
+	// pixels can be carried (see carry.ts).
 	| { t: "probe" }
+	| { t: "carry"; c: Carried }
 	// The court made, before anything else is said it.
 	| {
 			t: "make";
@@ -39,7 +43,7 @@ export type ToThread =
 	| {
 			t: "floor";
 			floor: Omit<FloorSaid, "pic"> & { pic: Omit<CourtPicture, "canvas"> };
-			px: ArrayBuffer;
+			px: Carried;
 			w: number;
 			h: number;
 	  }
@@ -55,7 +59,7 @@ export type ToThread =
 	| {
 			t: "svg";
 			n: number;
-			got?: ArrayBuffer;
+			got?: Carried;
 			failed?: string;
 	  }
 	// The nth worker asked for would not start, or fell over.
@@ -67,6 +71,8 @@ export type Handed = ArrayBuffer | OffscreenCanvas | MessagePort;
 
 export type FromThread =
 	| { t: "probed"; probed: Probed }
+	// A test of a way pixels can be carried, come (and come right, or not).
+	| { t: "carried"; how: Carrier; right: boolean }
 	// A frame's worth: what the court said, the log's lines ([ms since
 	// 1970, text]), the settings it kept ([key, value - null, taken out]).
 	| {
