@@ -1,4 +1,5 @@
 import type { Pt } from "../geometry.ts";
+import { supportLoad } from "./support.ts";
 
 // WHERE HIS FEET COME DOWN (see README.md, step 4): each step a spot on the
 // floor and a time, the foot staying put on it while it is down - planned
@@ -344,8 +345,8 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		return o ?? undefined;
 	};
 	const span = (k: number) => Math.max(1, Math.round(k / GRID));
-	const velAt = (t: number): Pt => {
-		const i = idx(t);
+	const velAt = (t: number): Pt => velocity(idx(t));
+	const velocity = (i: number): Pt => {
 		const k = span(V_OVER);
 		const a = Math.max(0, i - k);
 		const b = Math.min(n - 1, i + k);
@@ -357,19 +358,34 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		const B = P(b);
 		return { x: (B.x - A.x) / dt, y: (B.y - A.y) / dt };
 	};
-	const accAt = (t: number): Pt => {
-		const k = A_OVER;
-		const a = velAt(Math.max(from, t - k));
-		const b = velAt(Math.min(to, t + k));
-		const dt = (Math.min(to, t + k) - Math.max(from, t - k)) / 1000;
-		return dt > 0
-			? { x: (b.x - a.x) / dt, y: (b.y - a.y) / dt }
+	// A velocity measured across a clipped window belongs at its center.
+	// Use those actual times for acceleration near takeoff and landing.
+	const accelerations: Pt[] = [];
+	const acceleration = (i: number): Pt => {
+		const cached = accelerations[i];
+		if (cached) {
+			return cached;
+		}
+		const k = span(A_OVER);
+		const a = Math.max(0, i - k);
+		const b = Math.min(n - 1, i + k);
+		const v = span(V_OVER);
+		const center = (j: number) =>
+			(T(Math.max(0, j - v)) + T(Math.min(n - 1, j + v))) / 2;
+		const dt = (center(b) - center(a)) / 1000;
+		const first = velocity(a);
+		const last = velocity(b);
+		const load = dt > 0
+			? { x: (last.x - first.x) / dt, y: (last.y - first.y) / dt }
 			: { x: 0, y: 0 };
+		accelerations[i] = load;
+		return load;
 	};
 	const posAt = (t: number): Pt => {
-		const u = (Math.max(from, Math.min(to, t)) - from) / GRID;
-		const i = Math.min(n - 2, Math.floor(u));
-		const w = u - i;
+		const at = Math.max(from, Math.min(to, t));
+		const i = Math.min(n - 2, Math.floor((at - from) / GRID));
+		const dt = T(i + 1) - T(i);
+		const w = dt > 0 ? (at - T(i)) / dt : 0;
 		const A = P(i);
 		const B = P(i + 1);
 		return { x: A.x + (B.x - A.x) * w, y: A.y + (B.y - A.y) * w };
@@ -474,17 +490,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			t0 +
 			(t1 - t0) * (mode === "run" ? UNDER_RUN : mode === "walk" ? UNDER : 0.5);
 		const c = posAt(mid);
-		let ax = 0;
-		let ay = 0;
-		let k = 0;
-		for (let s = t0; s <= t1; s += GRID) {
-			const a = accAt(s);
-			ax += a.x;
-			ay += a.y;
-			k += 1;
-		}
-		ax /= Math.max(1, k);
-		ay /= Math.max(1, k);
+		const { x: ax, y: ay } = supportLoad(t0, t1, from, to, GRID, acceleration);
 		let lx = (-h / G) * ax * LEAN_SHARE;
 		let ly = (-h / G) * ay * LEAN_SHARE;
 		const l = Math.hypot(lx, ly);
