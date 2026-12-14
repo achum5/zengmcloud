@@ -1,6 +1,7 @@
 import { assert, describe, test } from "vitest";
 import {
 	CAM_HOLD,
+	cameraSized,
 	courtFit,
 	dodgeFor,
 	makeCamera,
@@ -470,4 +471,30 @@ describe("3D boards", () => {
 			assert.isAbove(looked, 20);
 		}
 	}, 60_000);
+});
+
+describe("cameraSized", () => {
+	// (A close-up's soft picture is drawn at half size - see gpu/focus.ts:
+	// a head worked out on it has to be where his body is on it.)
+	test("every point where it was on the picture, at the new size", () => {
+		for (const rig of [
+			MAIN_RIG,
+			{ back: 24, high: 6, slide: 1, upright: false },
+		]) {
+			const cam = makeCamera({ x: 30, width: 40, y: 25 }, 961, 722, rig);
+			const half = cameraSized(cam, 481, 361);
+			for (const p of [
+				{ x: 20, y: 10, z: 6.5 },
+				{ x: 47, y: 40, z: 0 },
+				{ x: 31, y: 24, z: 3 },
+			]) {
+				const a = project(cam, p);
+				const b = project(half, p);
+				assert.closeTo(b.x, (a.x * 481) / 961, 0.5);
+				assert.closeTo(b.y, (a.y * 361) / 722, 0.5);
+				assert.closeTo(b.k, (a.k * 481) / 961, 1e-6);
+				assert.closeTo(b.depth, a.depth, 1e-9);
+			}
+		}
+	});
 });

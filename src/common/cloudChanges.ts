@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1407,
+		date: "2026-12-14",
+		text: "In the 3D pregame close-ups, the players blurred in the background keep their heads on their shoulders: their heads were drawn in the wrong spot and twice too big, floating around the picture.",
+	},
+	{
 		n: 1406,
 		date: "2026-12-14",
 		text: "3D players look steadier on their feet: each shoe now has a small shadow where it touches the floor, so planted feet no longer look like they float. Players coming out of a turn ease out of their lean instead of snapping upright, defenders sink a little into their legs when they stop hard, and stronger players' upper arms and thighs are a touch thicker.",

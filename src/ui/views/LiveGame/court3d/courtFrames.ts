@@ -1671,7 +1671,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			const { gl } = card;
 			const fo = focusOnto(gl, fw, fh);
 			if (fo) {
-				const [back, front] = focusSplit(frame, focusOn);
+				const [back, front] = focusSplit(frame, focusOn, fo);
 				try {
 					card.target = fo.fb;
 					card.targetFor = "focus";

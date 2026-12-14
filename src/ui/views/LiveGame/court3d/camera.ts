@@ -160,6 +160,23 @@ export const makeCamera = (
 		rig.upright,
 	);
 
+// The same camera for a picture `w` x `h` drawn of what it sees (one of a
+// size of its own - see gpu/focus.ts): everything where it was on the
+// picture, at that size. (Every point worked out on the picture is in the
+// camera's own pixels - see project - so a picture drawn at any other size
+// has to have its camera made for that size.)
+export const cameraSized = (cam: Camera, w: number, h: number): Camera => {
+	const k = w / cam.viewW;
+	return {
+		...cam,
+		f: cam.f * k,
+		cx: cam.cx * k,
+		cy: cam.cy * (h / cam.viewH),
+		viewW: w,
+		viewH: h,
+	};
+};
+
 export type Projected = {
 	x: number;
 	y: number;

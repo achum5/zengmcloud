@@ -1,3 +1,4 @@
+import { cameraSized } from "../camera.ts";
 import type { BallState } from "../evaluate.ts";
 import type { Frame, Venue } from "../scene.ts";
 
@@ -304,10 +305,17 @@ export const focusVenue = (fo: Focus): Venue => ({
 });
 
 // The picture split for it: everything but them (and any ball one of them
-// has), to go soft; and them (and their ball) alone, sharp over it.
+// has), to go soft - seen at the size it is drawn, `fo`'s (its camera, and
+// its pixels to a CSS pixel and to a pixel of lettering, made for that size:
+// what is laid on the picture by where it is on it, the heads, the hands,
+// the edges round the men, once worked out in the whole picture's pixels
+// and drawn into the small one, came out twice as far from its corner and
+// twice as big - heads with no men under them); and them (and their ball)
+// alone, sharp over it.
 export const focusSplit = (
 	f: Frame,
 	pids: number | readonly number[],
+	fo: { w: number; h: number },
 ): [Frame, Frame] => {
 	const on = new Set(typeof pids === "number" ? [pids] : pids);
 	const { moment } = f;
@@ -319,8 +327,12 @@ export const focusSplit = (
 	const mine = all.filter(theirs);
 	const rest = all.filter((b) => !theirs(b));
 	const away: BallState = { x: 5000, y: 20, z: 0.39 };
+	const k = fo.w / f.cam.viewW;
 	const back: Frame = {
 		...f,
+		cam: cameraSized(f.cam, fo.w, fo.h),
+		textScale: f.textScale * k,
+		...(f.cssPx !== undefined ? { cssPx: f.cssPx * k } : {}),
 		moment: {
 			...moment,
 			players: moment.players.filter((p) => !on.has(p.pid)),
