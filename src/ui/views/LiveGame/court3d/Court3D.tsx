@@ -1,4 +1,4 @@
-import { blobOf, type PicCanvas } from "./canvases.ts";
+import { type PicCanvas } from "./canvases.ts";
 import type { CourtStyle, ScoreBugStyle } from "../../../../common/types.ts";
 import {
 	isCollegeGid,
@@ -42,58 +42,16 @@ import { readPack } from "./sound/pack.ts";
 import { setBallSeason } from "./gameBall.ts";
 import { keepSoundAwake, wakeSound } from "./sound/context.ts";
 import { onSoundVolume, soundVolume, useSound } from "./sound/setting.ts";
-import {
-	CAM_HOLD,
-	CAM_PAN,
-	courtFit,
-	dodgeFor,
-	followOn,
-	makeCamera,
-	MAIN_RIG,
-	operate,
-	project,
-	zoomedOn,
-	type Camera,
-	type Cover,
-	type Rig,
-} from "./camera.ts";
+import { type Cover } from "./camera.ts";
 import { courtTexture, type CourtPicture } from "./courtTexture.ts";
 import { type FloorAround, floorAround } from "./floorAround.ts";
 import { useWideFloor } from "../useWideFloor.ts";
-import {
-	adjust,
-	adjustCard,
-	cardAway,
-	cardHeld,
-	CARD_KEEP_MS,
-	CARD_SCALES,
-	cardLooking,
-	fineNow,
-	makeCardRes,
-	makeFine,
-	makeResolution,
-	sizeCanvas,
-	sizeCard,
-} from "./resolution.ts";
-import { FAST, makePace } from "./pace.ts";
-import { makeFarm } from "./farm.ts";
 import { shoeArtOf } from "./shoeArt.ts";
 import { useShoeArts } from "./useShoeArts.ts";
-import {
-	glReady,
-	makeScratch,
-	makeSpriteCache,
-	releaseSprites,
-} from "./sprite.ts";
-import {
-	buildClocks,
-	finalStretchAt,
-	formatGameClock,
-	gameClockAt,
-	shotClockAt,
-} from "./clock.ts";
-import { clipDipAt, type CourtTimeline } from "./director.ts";
-import { crewAt, crewBody, crewFor, type CrewMember } from "./crew.ts";
+import { glReady } from "./sprite.ts";
+import { buildClocks } from "./clock.ts";
+import { type CourtTimeline } from "./director.ts";
+import { crewBody, crewFor, type CrewMember } from "./crew.ts";
 import {
 	headColors,
 	headsDeepMade,
@@ -115,9 +73,6 @@ import { STAFF_ON } from "./staffWear.ts";
 import { STREET_ON, STREET_THIGH } from "./streetWear.ts";
 
 const MESH_HEAD = MESH_KINDS.includes("head");
-// How much of posing a man drawn as one no coarser picture makes quicker
-// (see resolution.ts adjust): his points, skinned and set on the screen.
-const MESH_FIXED = 0.6;
 import { arenaSpecFor } from "./arenaSpec.ts";
 import {
 	type NeutralHost,
@@ -126,12 +81,7 @@ import {
 	siteOf,
 } from "./neutralSite.ts";
 import { makeJumbotron } from "./jumbotron.ts";
-import {
-	crowdFaces,
-	crowdFacesComing,
-	crowdFacesMade,
-	type CrowdFace,
-} from "./crowdFaces.ts";
+import { crowdFaces, crowdFacesMade, type CrowdFace } from "./crowdFaces.ts";
 import {
 	arenaBowlKey,
 	type Bowl,
@@ -141,60 +91,10 @@ import {
 } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
 import { type HouseNight, houseEnergy, houseFill } from "./houseNight.ts";
-import {
-	dropGpu,
-	fineLetGo,
-	headsReady,
-	type GpuScene,
-	gpuScene,
-	prepGpu,
-} from "./gpu/scene.ts";
-import {
-	focusIdle,
-	focusOnto,
-	focusSoften,
-	focusSplit,
-	focusVenue,
-} from "./gpu/focus.ts";
-import {
-	type Band,
-	type BandSoon,
-	bandDrop,
-	bandIfDone,
-	bandRows,
-	cutHead,
-	headshotCamera,
-	headshotFrame,
-	readBandSoon,
-	SHOT_H,
-	SHOT_W,
-	type Target,
-	targetDrop,
-	targetOf,
-} from "./leadInHeads.ts";
-import { OPEN_HOLD, STARTERS_AT } from "./leadIn.ts";
 import { LOOK } from "./gpu/look.ts";
-import { benchOn, benchStep, benchTick } from "./gpu/bench.ts";
-import {
-	makeMeter,
-	meterHeld,
-	meterTick,
-	type Missed,
-	missedText,
-} from "./gpu/meter.ts";
 import { boardFetch } from "./gpu/scoreboard.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { inGym, practiceGymOf, useGymVenue } from "./teamDay/gymGame.ts";
-import { glCounted } from "./gpu/glCount.ts";
-import { stillMaking } from "./gpu/gl.ts";
-import {
-	menAhead,
-	menAheadFailed,
-	menAheadLast,
-	menMadeAhead,
-} from "./gpu/men.ts";
-import { onBetweenFailed } from "./betweenFrames.ts";
-import { betweenFrames, timeLeft } from "./betweenFrames.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { switchesOf } from "./switches.ts";
 import { playsHere } from "./floor/setting.ts";
@@ -225,14 +125,7 @@ import {
 	loadBannerFonts,
 	styledBanners,
 } from "./bannerStyle.ts";
-import {
-	COURT_H,
-	COURT_W,
-	rimX,
-	type Side,
-	switchedAt,
-	withBaskets,
-} from "./geometry.ts";
+import { type Side } from "./geometry.ts";
 import { eventsMatchRoster } from "./rosterMatch.ts";
 import { Caption, Overlays } from "./Overlays.tsx";
 import {
@@ -246,11 +139,7 @@ import {
 	boxOf,
 	type Box,
 	captionOf,
-	darkAndPace,
-	dipOf,
 	NARROW_W,
-	runFrames,
-	holdReady,
 	setOpacity,
 	showCaption,
 	showWipe,
@@ -263,20 +152,13 @@ import {
 } from "./broadcast.ts";
 import {
 	pacedHere,
-	spawnCourtWorker,
 	stageCourt,
 	stagingWantsMore,
 	type Wants,
 } from "./stageCourt.ts";
 import { goesOn, partsOf, type Staged, stagedSpan } from "./parts.ts";
 import { planPicks, type RecapPick } from "./recapPlays.ts";
-import {
-	stageWarmup,
-	WARMUP_MS,
-	warmupAim,
-	warmupMoment,
-	type Warmup,
-} from "./pregame.ts";
+import { stageWarmup, warmupMoment, type Warmup } from "./pregame.ts";
 import {
 	makeFollow,
 	heardAs,
@@ -288,38 +170,18 @@ import {
 	type Shown,
 } from "./follow.ts";
 import { freshReload } from "../../../util/freshReload.ts";
+import { clipStopAt } from "./playback.ts";
 import {
-	clipStopAt,
-	lastHolder,
-	makeWipe,
-	onCursor,
-	REPLAY_AFTER,
-	stepPlay,
-	wipeAt,
-	type Replay,
-} from "./playback.ts";
-import {
-	keyOutAt,
 	planKeyPlays,
-	segmentAt,
 	type KeyPlaySettings,
 	type KeySegment,
 } from "./keyPlays.ts";
-import {
-	CONDENSED_IN_MS,
-	CONDENSED_OUT_MS,
-	planCondensed,
-} from "./condensed.ts";
+import { planCondensed } from "./condensed.ts";
 import { bodyOf, MESH_BUILD, type Body } from "./poses.ts";
 import { physiqueOf } from "./ratings.ts";
-import { glReport } from "./sculptGl.ts";
-import {
-	cameraText,
-	type CameraSettings,
-	getCamera,
-	onCamera,
-} from "./cameraSetting.ts";
-import { CUT_JUMP, courtHears, makeHeard, playInput } from "./courtEnd.ts";
+import { cameraText, getCamera, onCamera } from "./cameraSetting.ts";
+import { courtHears, makeHeard } from "./courtEnd.ts";
+import { type HeadsPlan, makePlay, runCourtFrames } from "./courtFrames.ts";
 import {
 	type Controls,
 	type CourtSays,
@@ -328,44 +190,14 @@ import {
 	type PageSays,
 } from "./wall.ts";
 import type { BugRefs } from "./ScoreBug.tsx";
-import {
-	endFor,
-	FOLLOW_RATES,
-	followedAt,
-	lensOf,
-	ON_HIM_WIDTH,
-	ownShot,
-	standCamera,
-	standOf,
-} from "./cameraView.ts";
-import { registerCaptureExtra } from "../../../util/syncDebugStore.ts";
-import {
-	carryFaces,
-	nextStepAhead,
-	offenseAt,
-	showWhole,
-	shownAt,
-	stepOf,
-	warmFaces,
-} from "./evaluate.ts";
 import { usePacing } from "./pacing.ts";
 import { shotSpots } from "./shotSpots.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
-import {
-	buildFouls,
-	breakText,
-	finalText,
-	foulsAt,
-	isBreak,
-	isFinal,
-	SHOT_LOW,
-	shotClockText,
-} from "./scoreBug.ts";
+import { buildFouls } from "./scoreBug.ts";
 import { seriesLine } from "../gamecast/seriesLine.ts";
 import { bugShown, type BugShown, useBugRefs, writeBug } from "./bugWriter.ts";
 import { IntroCard, IntroTitle } from "./IntroCard.tsx";
-import { onCard, type Authored } from "./authored.ts";
-import { callAt, TITLE_MS } from "./intro.ts";
+import { type Authored } from "./authored.ts";
 import {
 	leadInTime,
 	planShow,
@@ -382,37 +214,10 @@ import {
 	type LeadInTeam,
 } from "./LeadIn.tsx";
 import type { GameLeader } from "../../../../worker/views/liveGameInfo.ts";
-import {
-	awayIn,
-	copyLog,
-	logLine,
-	logParts,
-	logRun,
-	noteCut,
-} from "./runLog.ts";
+import { copyLog, logLine, logParts, logRun } from "./runLog.ts";
 import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
 import { fullsSeen, watchMemory } from "./memory.ts";
-import { LINE_Y, lineSpan } from "./handshake.ts";
-import {
-	aimFor,
-	arenaAim,
-	arenaKindAt,
-	ballWatchedAt,
-	closeUpAim,
-	crowdAt,
-	crowdLagAt,
-	cutAhead,
-	newCrowdLag,
-	drawFrame,
-	type Frame,
-	introAim,
-	type Moment,
-	momentAt,
-	playAhead,
-	replayAim,
-	replayRig,
-	type StandsPaint,
-} from "./scene.ts";
+import { type StandsPaint } from "./scene.ts";
 
 // THE 3D COURT: the game as a broadcast - the home team's own floor, the
 // players with their faces, a camera that follows the ball - acting out the
@@ -428,36 +233,6 @@ import {
 // (3D games shown on this page so far - see the log's head.)
 let gamesOnPage = 0;
 
-// In close on a man, the building behind him this far out of focus
-// (picture pixels - see drawFrame).
-const CLOSE_SOFT = 1.1;
-// On the card, on a long lens (see gpu/focus.ts): how far it is spread, a
-// share of the picture's width.
-const FOCUS_SOFT = 0.012;
-// The lead-in's headshots taken only this far into it (ms): before the
-// first of the starters' bars is up (see shootHeads).
-const HEADS_UNTIL = STARTERS_AT - 800;
-// (A side's taken, given up if not back off the card in this long, ms.)
-const HEADS_BACK_MS = 3000;
-// The lead-in's open still from this far in (ms, its own time): both
-// teams' balls down, their names and the AT up (see LeadInOpen.tsx) - the
-// card's first frames, each a freeze of the page's thread, begun under it
-// only then (see tick). (Before OPEN_HOLD, where it waits for them.)
-const OPEN_STILL = OPEN_HOLD - 100;
-// The men made ahead meanwhile (see gpu/men.ts menAhead): so long after
-// each frame of the page's (ms) - a sliver while the open moves, more with
-// nothing to see but black.
-const MEN_SLICE_OPEN_MS = 7;
-const MEN_SLICE_MS = 40;
-// (Waited on while they are still being made - no longer than this, ms,
-// with nothing else holding the picture back and no step of them taken:
-// past it, the first frame makes what is left of them, as it would have
-// with no time ahead - a freeze, never a picture left black for good while
-// the game goes on under it. Not from when the wait began: on a slow phone
-// they took longer than that, and the first frame made all of them at once
-// on top of everything else it sends the card - Alex's friend's iPhone 15,
-// 2026-12-10, the page closed by the phone there, short of memory.)
-const MEN_WAIT_MOST_MS = 6000;
 // (The later heads held no longer than this, ms, from the scene's start:
 // see laterHeads.)
 const START_HOLD_MOST_MS = 45_000;
@@ -468,11 +243,7 @@ const START_SAY_MOST_MS = 60_000;
 // (A phone's game staged no further than the part on the screen till its
 // start is over - the game itself on the screen this long, ms, or the first
 // part in this long with no game on the screen: see stagingWants.)
-const START_SETTLE_MS = 8000;
 const START_PARTS_MOST_MS = 60_000;
-// A court up, with no frame drawn on it this long (ms): told the log, with
-// what holds it back - each time it has been this long again.
-const NO_FRAME_SAY_MS = 5000;
 // WHAT IS OVER THE PICTURE: the score bug along its foot (see boxOf, and
 // camera.ts's dodgeFor).
 const bugBoxOf = (wrap: HTMLElement | null, holder: HTMLElement | null) =>
@@ -648,102 +419,6 @@ const sameControls = (a: Controls | undefined, b: Controls): boolean =>
 	a.narrow === b.narrow &&
 	a.held === b.held &&
 	a.noCardWait === b.noCardWait;
-// WHAT THE COURT IS DOING ON THIS DEVICE, in a line of a capture of the log
-// (see syncDebugStore): how fine the picture is - its rows, the screen
-// pixels to each of its own, and how many sizes coarser than the finest it
-// has had to go - how long a frame takes to draw, whether poses are in
-// finer steps, the pace, the pictures kept, and what became of the graphics
-// card (see sculptGl.ts). A picture that looks blocky on somebody's phone
-// can then be told from here: gone coarse, and why.
-const doing: {
-	rows?: number;
-	art?: number;
-	dpr?: number;
-	coarser?: number;
-	changes?: number;
-	drawMs?: number;
-	fine?: boolean;
-	fps?: number;
-	kept?: number;
-} = {};
-registerCaptureExtra(() =>
-	doing.rows === undefined
-		? `court3d: not drawn yet; card ${glReport()}`
-		: `court3d: rows=${doing.rows} art=${doing.art} dpr=${doing.dpr} coarser=${doing.coarser} (changes ${doing.changes}) drawMs=${doing.drawMs?.toFixed(1) ?? "-"} fine=${doing.fine} fps=${doing.fps} kept=${doing.kept}; card ${glReport()}; cores=${navigator.hardwareConcurrency ?? "?"}`,
-);
-
-// THE CAMERA AS WHOEVER IS WATCHING HAS IT (see cameraSetting.ts), this
-// frame: where it stands, what it is asked to look at and how quickly it
-// goes after it - none for the broadcast's camera on the play, as it always
-// was. (`key`: which camera it is - a change of it a cut. `s.ownEnd` kept
-// up: the end it is at, for one that goes round to the ball's.)
-const ownCameraAt = (
-	moment: Moment,
-	tl: CourtTimeline,
-	s: { ownEnd: number },
-	settings: CameraSettings,
-) => {
-	const stand = standOf(settings);
-	if (!stand && settings.follow === undefined) {
-		return undefined;
-	}
-	let f = followedAt(
-		moment.players,
-		moment.ball,
-		settings.follow,
-		playAhead(tl, moment.t),
-		ballWatchedAt(tl, moment.t),
-	);
-	// (The handshake line after a college game: on the middle of it - see
-	// handshake.ts.)
-	const span =
-		f.pid === undefined && tl.line && moment.t >= tl.line.t0
-			? lineSpan(tl.line, moment.t)
-			: undefined;
-	if (span) {
-		f = { ...f, x: (span.lo + span.hi) / 2, y: LINE_Y };
-	}
-	const him = f.pid !== undefined;
-	if (!stand && !him) {
-		return undefined;
-	}
-	if (stand?.ends) {
-		s.ownEnd = endFor(s.ownEnd, f.x);
-	}
-	const lens = lensOf(settings);
-	return {
-		key: `${settings.spot} ${him ? f.pid : "play"} ${stand?.ends ? s.ownEnd : 0}`,
-		stand,
-		// (The broadcast's camera in close on him: a little wider than the
-		// others, from that far up.)
-		shot: stand
-			? ownShot(f, stand, lens)
-			: { ...ownShot(f, stand, lens), width: (ON_HIM_WIDTH * 1.3) / lens },
-		rates: him ? FOLLOW_RATES.him : FOLLOW_RATES.play,
-		hold: !him,
-	};
-};
-
-// Where the middle of the men on the floor is, across it (feet) - for a
-// camera in closer than the whole floor (see zoomedOn).
-const midAcross = (players: { y: number }[]): number => {
-	let sum = 0;
-	let n = 0;
-	for (const st of players) {
-		if (st.y > -1.5 && st.y < COURT_H + 1.5) {
-			sum += st.y;
-			n += 1;
-		}
-	}
-	return n > 0 ? sum / n : COURT_H / 2;
-};
-
-// Drawing a frame in under this long (ms, smoothed), there is time for his
-// poses in finer steps (see fineNow).
-const FINE_ON_MS = 5;
-// The most of a frame (ms) given to drawing players in poses not drawn
-// before; over that, a man waits a frame for his new one (see sprite.ts).
-const SPRITE_BUDGET_MS = 6;
 
 // A player whose face is a photo is drawn in this, head to toe.
 const SILHOUETTE = "#101012";
@@ -753,32 +428,6 @@ const DEFAULT_PAD = "#8c1d40";
 // it was not to be had - see courtTexture's missing.)
 const COURT_AGAIN_MS = [2000, 5000, 15_000];
 
-// A jump in the moment shown this far on, or any back (see courtEnd.ts
-// CUT_JUMP), is a cut (see fromCut): this many frames just after it worked
-// out as just cut to.
-const CUT_FRAMES = 3;
-// (The next key play worked out ahead from this long before the jump to it,
-// screen ms - see cutSoon.)
-const CUT_AHEAD_MS = 1500;
-// A frame worked out ahead (see tick): for the next, about this long on
-// (ms) - and not drawn if it comes this much later than that.
-const FRAME_MS = 1000 / 60;
-const AHEAD_STALE_MS = 250;
-// (How often the page's thread is looked in on between frames - see
-// `other` in the frame loop.)
-const OTHER_EVERY_MS = 4;
-const OTHER_LATE_MS = 3;
-// The card's first frames, drawn all the same under black (see
-// Frame.warm): held black till this many in a row come in on time - no
-// further apart than this (ms) - or at most this long after the first of
-// them is shown (ms; it takes what it takes).
-const WARM_ON_TIME = 2;
-const WARM_GAP_MS = 100;
-const WARM_MOST_MS = 1500;
-// (Longer, if it is the arena still coming in - the people in the seats on
-// the floor to paint, the chairs, the bowl's light: each, in the game,
-// most of a second's freeze on a phone as it does.)
-const WARM_ARENA_MS = 3000;
 // (The camera into the log once it has been left alone this long, ms.)
 const CAMERA_TOLD_MS = 1500;
 
@@ -1332,16 +981,7 @@ const Court3D = ({
 	const leadInOpen = useRef(false);
 	// The starters' headshots for the lead-in's bars, off the 3D men (see
 	// leadInHeads.ts): each side's five to take, and the pictures taken.
-	const headsPlan = useRef<
-		| {
-				sides: [number[], number[]];
-				done: [boolean, boolean];
-				at: number;
-				// (Its pictures, let go of with it.)
-				urls: string[];
-		  }
-		| undefined
-	>(undefined);
+	const headsPlan = useRef<HeadsPlan | undefined>(undefined);
 	const [headshots, setHeadshots] = useState<Record<number, string>>({});
 	// (The picture up out of black: see warming.)
 	const pictureUp = useRef(false);
@@ -2047,193 +1687,6 @@ const Court3D = ({
 		(n, p) => n + (faces.current.has(p.pid) ? 0 : 1),
 		0,
 	);
-	// THE LEAD-IN'S HEADSHOTS, a side at a time, each once all its men's 3D
-	// heads are in - drawn into a picture of their own on the card, never
-	// seen, before the first starters' bar is up. A man with a photo keeps
-	// it.
-	const shootHeads = useRef(
-		(_card: GpuScene, _frame: Frame, _now: number) => {},
-	);
-	// (A side's being taken: over black, then over white the frame after,
-	// each read back once the card is through with it - never waited for
-	// there and then, the page's thread stood still till the card had drawn
-	// all it was sent.)
-	const headsTaking = useRef<
-		| {
-				plan: NonNullable<typeof headsPlan.current>;
-				gl: WebGL2RenderingContext;
-				card: GpuScene;
-				side: Side;
-				pids: number[];
-				frame: Frame;
-				target: Target;
-				rows: { y0: number; y1: number };
-				// (Over black and over white: how many drawn, each on its
-				// way back, each back.)
-				taken: number;
-				soon: (BandSoon | undefined)[];
-				bands: (Band | undefined)[];
-				from: number;
-		  }
-		| undefined
-	>(undefined);
-	const takingDrop = () => {
-		const tk = headsTaking.current;
-		if (!tk) {
-			return;
-		}
-		headsTaking.current = undefined;
-		for (const b of tk.soon) {
-			if (b) {
-				bandDrop(tk.gl, b);
-			}
-		}
-		targetDrop(tk.gl, tk.target);
-		tk.card.readyShot = undefined;
-	};
-	shootHeads.current = (card, frame, now) => {
-		const plan = headsPlan.current;
-		const tk = headsTaking.current;
-		if (tk) {
-			if (tk.plan !== plan || tk.card !== card) {
-				takingDrop();
-				return;
-			}
-			takeHeads(tk, now);
-			return;
-		}
-		if (!plan || leadInAt.current > HEADS_UNTIL) {
-			return;
-		}
-		const side = !plan.done[0] ? 0 : !plan.done[1] ? 1 : undefined;
-		if (side === undefined || now - plan.at < 250) {
-			return;
-		}
-		const pids = plan.sides[side].filter(
-			(pid) => !faces.current.get(pid)?.imgURL,
-		);
-		if (
-			!pids.every(
-				(pid) => faces.current.has(pid) && heads.current.get(pid)?.sprite?.deep,
-			) ||
-			// (Each with all his head's close-up parts on the card.)
-			!headsReady(
-				card,
-				pids.flatMap((pid) => heads.current.get(pid)?.sprite?.deep ?? []),
-			)
-		) {
-			return;
-		}
-		plan.at = now;
-		plan.done[side] = true;
-		if (pids.length === 0) {
-			return;
-		}
-		const { gl } = card;
-		const target = targetOf(gl, SHOT_W, SHOT_H);
-		if (!target) {
-			return;
-		}
-		const cam = headshotCamera(SHOT_W, SHOT_H);
-		headsTaking.current = {
-			plan,
-			gl,
-			card,
-			side,
-			pids,
-			frame,
-			target,
-			rows: bandRows(cam, target),
-			taken: 0,
-			soon: [],
-			bands: [],
-			from: now,
-		};
-		takeHeads(headsTaking.current, now);
-	};
-	// (One step of a side's headshots a frame: see headsTaking.)
-	const takeHeads = (
-		tk: NonNullable<typeof headsTaking.current>,
-		now: number,
-	) => {
-		const { gl, card, target, rows, pids, plan } = tk;
-		if (tk.taken < 2) {
-			const cam = headshotCamera(SHOT_W, SHOT_H);
-			try {
-				card.target = target.fb;
-				card.targetFor = "headshots";
-				gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
-				const drawn = prepGpu(
-					card,
-					headshotFrame(tk.frame, pids, tk.side, cam, tk.taken === 1),
-					SHOT_W,
-					SHOT_H,
-				)();
-				const soon = drawn ? readBandSoon(gl, target, rows) : undefined;
-				if (soon) {
-					tk.soon[tk.taken] = soon;
-					tk.taken += 1;
-				} else {
-					takingDrop();
-				}
-			} catch (error) {
-				logLine(`lead-in headshots failed: ${String(error)}`);
-				takingDrop();
-			} finally {
-				card.target = undefined;
-				card.targetFor = undefined;
-				gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-			}
-			return;
-		}
-		for (const k of [0, 1]) {
-			const soon = tk.soon[k];
-			if (soon && !tk.bands[k]) {
-				const band = bandIfDone(gl, soon);
-				if (band) {
-					tk.bands[k] = band;
-					tk.soon[k] = undefined;
-				}
-			}
-		}
-		const [black, white] = tk.bands;
-		if (!black || !white) {
-			// (Never back: none taken - the bars' own pictures instead.)
-			if (now - tk.from > HEADS_BACK_MS) {
-				logLine("lead-in headshots never came back off the card");
-				takingDrop();
-			}
-			return;
-		}
-		takingDrop();
-		const cam = headshotCamera(SHOT_W, SHOT_H);
-		// (Each man cut out and his picture made a frame apart, after: the
-		// page's thread not held up all at once.)
-		pids.forEach((pid, i) => {
-			setTimeout(
-				() => {
-					const cv = cutHead(
-						black,
-						white,
-						cam,
-						i,
-						pids.length,
-						bodies.current.get(pid)?.headR,
-					);
-					void (cv ? blobOf(cv) : Promise.resolve(null)).then((blob) => {
-						if (!blob || headsPlan.current !== plan) {
-							return;
-						}
-						const url = URL.createObjectURL(blob);
-						plan.urls.push(url);
-						setHeadshots((was) => ({ ...was, [pid]: url }));
-					});
-				},
-				20 * (i + 1),
-			);
-		});
-	};
-
 	// (A long render of its own told in the log: how many of the men's
 	// heads were in by then.)
 	useLayoutEffect(() => {
@@ -2894,113 +2347,8 @@ const Court3D = ({
 		null,
 	]);
 
-	const play = useRef({
-		t: 0,
-		camX: COURT_W / 2,
-		camW: 60,
-		// (How fast the camera is panning and zooming, feet a second.)
-		camVX: 0,
-		camVW: 0,
-		// Off the floor's own framing (a replay): how far across the floor
-		// it looks and how high, and how fast those are moving.
-		camY: 25,
-		camZ: 2,
-		camVY: 0,
-		camVZ: 0,
-		// (Where it was asked to look last frame: see followOn.)
-		aimX: undefined as number | undefined,
-		aimW: undefined as number | undefined,
-		aimY: undefined as number | undefined,
-		aimZ: undefined as number | undefined,
-		snapCam: true,
-		// The camera as whoever is watching has it (see cameraView.ts), when
-		// it is not the broadcast's on the play: which it was last frame
-		// (cut to a new one), and the end of the floor it is at, for one
-		// that goes round to the ball's.
-		ownKey: undefined as string | undefined,
-		ownEnd: 1,
-		// Panned clear of the score bug (see dodgeFor): by how much (feet),
-		// which way last, its box (measured now and then), and the man with
-		// the ball last and when (game ms).
-		dodge: 0,
-		dodgeV: 0,
-		dodgeAim: 0,
-		dodgeSide: 0,
-		covers: [] as Cover[],
-		coversAt: -Infinity,
-		heldBy: undefined as number | undefined,
-		heldAt: -Infinity,
-		last: undefined as number | undefined,
-		readyFor: -1,
-		stepping: false,
-		// Key plays: the cursor the page is catching up to (-1 none), and when
-		// the picture last came up out of black onto the next one (ms) - and
-		// since when it has been held for the next part of the game.
-		jumpTo: -1,
-		keyDip: -Infinity,
-		keyHold: -Infinity,
-		keyWaitFrom: undefined as number | undefined,
-		// When the picture last went as good as black (a dip at a cut, into
-		// or out of a replay, onto the next key play), and the moment drawn
-		// last frame (timeline ms) - for how slowly poses come round.
-		darkFrom: -Infinity,
-		drawnAt: undefined as number | undefined,
-		// The game moment worked out last frame, and for how many frames more
-		// it is worked out as just cut to (see fromCut).
-		evalAt: -Infinity,
-		cutLeft: 0,
-		// The timeline last drawn (the warm-ups' or the game's).
-		shown: undefined as CourtTimeline | undefined,
-		prevCursor: -1,
-		prevPaused: paused,
-		prevSkips: skips,
-		// Following another device's sim: where its court is estimated to be
-		// (see follow.ts).
-		lead: 0,
-		// When playing along last cut back (see alignTo), and whether it has
-		// given up on that for stepping line by line.
-		slips: undefined as number[] | undefined,
-		lost: false,
-		// How much of the show has been played (ms): the game played through
-		// at its own pace, and the replays, but none of what is cut past. Two
-		// devices playing the same game the same way agree on it, so it is
-		// how one plays along with the other (see follow.ts).
-		w: 0,
-		pace: 1,
-		paceAt: -1,
-		// Which of its cameras the replay showing is seen from (see
-		// replayRig): a cut to the other is straight there, through a flash
-		// (when it went off, and when it was last held).
-		replayRig: undefined as Rig | undefined,
-		flashAt: -Infinity,
-		flashHold: -Infinity,
-		// The dunk replay showing now, and the next dunk that would get one.
-		replay: undefined as Replay | undefined,
-		nextReplay: 0,
-		replayDue: undefined as number | undefined,
-		// The wipe into a replay and out of it, and whose play it is.
-		wipe: makeWipe(),
-		wipeSide: 1 as Side,
-		// The starting lineups: the man being called (his place in the
-		// order, -1 none), and whether they are on.
-		introCall: -1,
-		introOn: false,
-		introTitle: false,
-		// In close on a man (see closeUpAim).
-		closeOn: false,
-		// A scene of its own (see authored.ts): the run of it showing, and
-		// whether it has got to its end.
-		authoredRun: undefined as number | undefined,
-		authoredOver: false,
-		// No period on: the final horn gone, or between two (see isFinal,
-		// isBreak).
-		ended: false,
-		// The last two minutes or overtime (see finalStretchAt).
-		late: false,
-		// The crowd a moment ago, and before that: each fan at his own pace
-		// (see crowdLagAt).
-		crowdLag: newCrowdLag(),
-	});
+	// (The court's clock and camera - see courtFrames.ts.)
+	const play = useRef(makePlay(paused, skips));
 	const [intro, setIntro] = useState({ call: -1, on: false, title: false });
 	// No period on, in the picture - the final horn gone, or between two: the
 	// bug says so (see the frame loop).
@@ -3323,1373 +2671,53 @@ const Court3D = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [askedN]);
 
-	useEffect(() => {
-		// The picture is drawn small - pixel art - and the page blows it up
-		// without smoothing (see the canvas's style).
-		const scratch = makeScratch();
-		// All of it on the graphics card instead, if this device is to (see
-		// gpu/setting.ts) and has one - and the frame rate over it.
-		const drawn = gpuHere();
-		let gpu = drawn && gpuRef.current ? gpuScene(gpuRef.current) : undefined;
-		// (What the court says, said through its end of the wall.)
-		const say = wall.court.say;
-		if (gpu && heard.controls.noCardWait) {
-			gpu.waits = false;
-		}
-		const gpuMade = gpu;
-		if (drawn && !gpu) {
-			logLine("no graphics card fit to draw on: today's drawing");
-		}
-		// Its first frames drawn all the same under black, unseen (see
-		// Frame.warm): all it is to draw made ready on it - its programs, the
-		// pictures sent it - before any of it is seen. A moment more of black
-		// in place of a freeze as the picture comes up out of it. (When the
-		// first of them was asked for and done with, when the last was shown,
-		// how many in a row since on time.)
-		let warming:
-			| { from?: number; first?: number; at?: number; onTime: number }
-			| undefined = gpu ? { onTime: 0 } : undefined;
-		// (The lead-in's open still moving over them - see tick.)
-		const openMoving = () =>
-			showOnRef.current && leadInOpen.current && leadInAt.current < OPEN_STILL;
-		// (The men made ahead in the page's spare moments, just after each
-		// of its frames: a sliver of each while the open moves - no more than
-		// the time left before its next frame (see betweenFrames.ts) - more
-		// under black with nothing moving.)
-		const menTurns = betweenFrames(1);
-		const menIdle = (work: (left: () => number) => void) => {
-			menTurns(() => {
-				const from = performance.now();
-				const moving = openMoving();
-				const ms = moving ? MEN_SLICE_OPEN_MS : MEN_SLICE_MS;
-				work(() => {
-					const left = ms - (performance.now() - from);
-					return moving ? Math.min(left, timeLeft()) : left;
-				});
-			});
-		};
-		// (Waiting on the men made ahead since - see tick - and whether
-		// given up on.)
-		let menWaitFrom: number | undefined;
-		let menWaited = false;
-		let menAsked = false;
-		// The last frame drawn, and when the log was last told none was
-		// (see heldBack).
-		let frameAt = performance.now();
-		let heldSaidAt = -Infinity;
-		const heldBack = (now: number, why: string) => {
-			if (
-				!document.hidden &&
-				now - frameAt >= NO_FRAME_SAY_MS &&
-				now - heldSaidAt >= NO_FRAME_SAY_MS
-			) {
-				heldSaidAt = now;
-				logLine(
-					`no frame drawn for ${((now - frameAt) / 1000).toFixed(0)} s: ${why}`,
-				);
-			}
-		};
-		onBetweenFailed((what) => {
-			logLine(`work between frames failed: ${what}`);
-		});
-		// (Its picture up out of black, told the page: see onShown.)
-		let saidShown = false;
-		const meter = meterHere() ? makeMeter() : undefined;
-		// (With it, the calls to the card counted - see gpu/glCount.ts.)
-		const glCount = meter && gpu ? glCounted(gpu.gl) : undefined;
-		if (gpu && meter) {
-			gpu.fences = true;
-		}
-		const gpuLaid = { w: 0, h: 0 };
-		// Hands off the page's own thread to make new pictures on, where the
-		// device has them (see farm.ts).
-		const farm =
-			gpu ||
-			typeof Worker === "undefined" ||
-			typeof OffscreenCanvas === "undefined"
-				? undefined
-				: makeFarm(
-						spawnCourtWorker,
-						// (Two on a phone of four cores or more: a man drawn as one
-						// takes a few times as long to pose as the court's own.)
-						(navigator.hardwareConcurrency || 2) >= 4 ? 2 : 1,
-					);
-		let sprites = makeSpriteCache();
-		sprites.budget = SPRITE_BUDGET_MS;
-		sprites.farm = farm;
-		// When finer poses were last taken up, and last given up for want of
-		// time.
-		const fine = makeFine();
-		// How fine the picture is: as fine as this device can draw it - on the
-		// card, as fine as the screen where it can (see sizeCard).
-		const res = makeResolution(performance.now() + 1500);
-		const cardRes = makeCardRes(performance.now() + 1500, placeRef.current);
-		const touch =
-			typeof matchMedia !== "undefined" &&
-			matchMedia("(pointer: coarse)").matches;
-		// (When the card's last frame was shown, and when it was last timed
-		// over a whole frame - see adjustCard.)
-		let cardShownAt: number | undefined;
-		let wholeSeen = -Infinity;
-		// (When the last frame was shown, paused or not.)
-		let lastShownAt: number | undefined;
-		// How often it is drawn (see pace.ts) - and whether this frame says
-		// anything about how fast the device draws (not held back, paused).
-		const pacing = makePace(performance.now() + 1500, touch);
-		// (Drawn on the card, a test: at 60 whatever, for the readout to say
-		// whether it keeps up.)
-		pacing.fixed = gpu !== undefined;
-		// The size the canvas is laid on the page at (CSS px).
-		const laid = { w: 0, h: 0 };
-		// (The camera the last picture was drawn from: the sound heard from
-		// it - see sound/score.ts.)
-		let soundCam: Camera | undefined;
-		// (The frame rate over the picture, said as it changes.)
-		const sayFps = (text: string) => {
-			if (text !== heard.fpsSaid) {
-				heard.fpsSaid = text;
-				say({ k: "fps", text });
-			}
-		};
-		const lookOf = (pid: number) => looks.current.get(pid)!;
-		const bodyOfPid = (pid: number) => bodies.current.get(pid) ?? bodyOf();
-		// EACH MAN'S NEXT STEP WORKED OUT AHEAD (see evaluate.ts
-		// nextStepAhead): once a step, a piece a man between frames - each
-		// let go of, if the frames get there first.
-		const stepTurns = betweenFrames();
-		let stepFor: { tl: CourtTimeline; g: number } | undefined;
-		const stepSoon = (tl: CourtTimeline, t: number) => {
-			const g = stepOf(t);
-			if (stepFor?.tl === tl && stepFor.g === g) {
-				return;
-			}
-			const wanted = { tl, g };
-			stepFor = wanted;
-			for (const r of rosterRef.current) {
-				const piece = shownAt(tl, r.pid, t)
-					? nextStepAhead(tl, r.pid, t)
-					: undefined;
-				if (piece) {
-					stepTurns(() => {
-						if (stepFor === wanted) {
-							piece();
-						}
-					});
-				}
-			}
-		};
-		// THE NEXT OF THE KEY PLAYS WORKED OUT AHEAD (see scene.ts cutAhead):
-		// once the jump on to it is CUT_AHEAD_MS off or less, everybody there a
-		// piece at a time between the frames before it (see betweenFrames.ts) -
-		// as many as there is time for; the frame cut to works out the rest.
-		// (A condensed game cuts every few seconds: each of those frames, all
-		// of it at once, was tens of milliseconds - a frame or more dropped.)
-		const cutTurns = betweenFrames();
-		let cutFor: { tl: CourtTimeline; t: number } | undefined;
-		const cutSoon = (
-			tl: CourtTimeline,
-			plan: KeySegment[],
-			t: number,
-			pace: number,
-		) => {
-			const { at } = segmentAt(plan, t);
-			const to = at && plan[plan.indexOf(at) + 1];
-			if (
-				!at ||
-				!to ||
-				(at.t1 - t) / Math.max(pace, 1e-3) > CUT_AHEAD_MS ||
-				(cutFor?.tl === tl && cutFor.t === to.t0)
-			) {
-				return;
-			}
-			const wanted = { tl, t: to.t0 };
-			cutFor = wanted;
-			for (const piece of cutAhead(tl, to.t0, rosterRef.current, bodyOfPid)) {
-				cutTurns(() => {
-					// (Not once it is cut to, or another is wanted instead.)
-					if (cutFor === wanted && play.current.t < wanted.t) {
-						piece();
-					}
-				});
-			}
-		};
-
-		// THE NEXT FRAME WORKED OUT AHEAD, on the card: just after one frame
-		// is drawn, while the card draws it, everything of the next but the
-		// card's own drawing of it (see gpu/scene.ts prepGpu) - on a phone the
-		// card's work on a frame and the page's after it go on side by side,
-		// one before the other in the frame itself. Then in that frame only
-		// the card's part (drawn, the moment it was worked out for a frame
-		// ahead of this one: about as long as a frame is).
-		// (And, for the log if it never is drawn - see Missed: the wait
-		// before it was begun, the page's time on it, on each part of it, and
-		// the men new to the card in it.)
-		let ahead:
-			| {
-					at: number;
-					draw?: (now: number) => void;
-					held: number;
-					spent?: number;
-					evalMs?: number;
-					parts?: Record<string, number>;
-					men?: { fresh: number };
-			  }
-			| undefined;
-		// (Asked for and not yet begun - and when it was asked.)
-		let aheadNext: ReturnType<typeof setTimeout> | undefined;
-		let aheadAsked = 0;
-		let aheadHeld = 0;
-		// (A frame drawn without the one worked out ahead for it: what kept
-		// the page's thread meanwhile - see meter.ts Missed.)
-		let missed: Missed | undefined;
-		// (Heads come in, all told; and as of the frame before.)
-		let headsSeen = headsIn.current;
-		// (And what else kept the page's thread from the next frame worked
-		// out to its turn - the page's own drawing and the browser's after
-		// it, a part of the game coming in, the browser cleaning up: how
-		// late a timer asked for every few ms came, the time it was kept.)
-		let other = 0;
-		// (And the longest of it at once.)
-		let otherMost = 0;
-		let otherAt = 0;
-		let otherNext: ReturnType<typeof setTimeout> | undefined;
-		const otherWatch = () => {
-			const now = performance.now();
-			const late = now - otherAt - OTHER_EVERY_MS;
-			if (late > OTHER_LATE_MS) {
-				other += late;
-				otherMost = Math.max(otherMost, late);
-			}
-			otherAt = now;
-			otherNext = setTimeout(otherWatch, OTHER_EVERY_MS);
-		};
-		let aheadOther = 0;
-
-		// Each frame drawn with the baskets as they are at the moment shown:
-		// switched in the second half (see geometry.ts).
-		const tick = (
-			now: number,
-			draw: boolean,
-			still: boolean,
-			early = false,
-		) => {
-			const tl = live.current.timeline;
-			const s = play.current;
-			withBaskets(!!tl && switchedAt(tl, s.replay ? s.replay.at : s.t), () =>
-				tickHere(now, draw, still, early),
-			);
-		};
-		// (`early`: worked out ahead - drawn when `ahead` says.)
-		const tickHere = (
-			now: number,
-			draw: boolean,
-			still: boolean,
-			early = false,
-		) => {
-			const began = performance.now();
-			const p = live.current;
-			// (The page's controls, as last heard - see courtEnd.ts.)
-			const pc = heard.controls;
-			// (Whole possessions, or on to the action - see pacing.ts.)
-			showWhole(p.whole);
-			// (Nothing till the players' body is here - see mesh.)
-			if (meshWait.current) {
-				heldBack(now, "the players' body still loading");
-				return;
-			}
-			// (Still being staged: the building in the meantime - see pregame.)
-			const staging = !p.timeline;
-			const tl = p.timeline ?? p.pregame?.tl;
-			if (!tl) {
-				heldBack(now, "nothing staged to show");
-				return;
-			}
-			const s = play.current;
-			// On into the next part of the game, played up to where the part
-			// before ends (see onTl) - or, gone on past it, from the moment
-			// it is in. (Cut to where the page is, if that is further on: see
-			// onCursor.) The key plays: from the end of the last of them in
-			// the part before, black.
-			const more = nextTl.current;
-			const seam =
-				more && p.timeline
-					? more.seams?.find((x) => x.at >= p.timeline!.end - 1)
-					: undefined;
-			const keyEnd = p.keyPlan?.at(-1)?.t1;
-			const reelDone =
-				!!p.keyMore && !s.replay && keyEnd !== undefined && s.t >= keyEnd - 1;
-			if (reelDone && !more && s.keyWaitFrom === undefined) {
-				s.keyWaitFrom = now;
-				logLine("key plays: held for the next part");
-			}
-			if (
-				more &&
-				!staging &&
-				p.timeline &&
-				goesOn(p.timeline, more) &&
-				(s.t >= (seam?.since ?? p.timeline.end - 1) ||
-					pc.cursor > (p.timeline.upTo ?? Infinity) ||
-					reelDone)
-			) {
-				const swapFrom = performance.now();
-				nextTl.current = undefined;
-				carryFaces(p.timeline, more, seam?.since ?? p.timeline.end);
-				s.prevCursor = Math.min(s.prevCursor, p.timeline.upTo ?? Infinity);
-				p.timeline = more;
-				p.staged = stagedSpan(more);
-				onCursor(s, more, {
-					cursor: pc.cursor,
-					paused: pc.paused,
-					skips: s.prevSkips,
-					follower: pc.follower,
-				});
-				// The next few frames worked out as just cut to (see fromCut):
-				// nothing each man did is worked out yet on the new picture of
-				// the game, and carried on from where it was, every man's strides
-				// and steps since the tip would be worked out again in one frame
-				// (a second and more on a phone). Here, in the break or black
-				// between key plays, nothing to see of it.
-				s.cutLeft = CUT_FRAMES;
-				noteCut(now);
-				logLine(
-					`on into the next part at ${(s.t / 1000).toFixed(1)} s${s.keyWaitFrom === undefined ? "" : `, held ${((now - s.keyWaitFrom) / 1000).toFixed(1)} s`} (${Math.round(performance.now() - swapFrom)} ms)`,
-				);
-				s.keyWaitFrom = undefined;
-				setOnTl(more);
-				return;
-			}
-			// Up out of black onto the first picture, and onto the game from
-			// the warm-ups - from this frame, before anybody in it is drawn.
-			// (Not on into the next part of it.)
-			if (s.shown !== tl) {
-				const same = !!s.shown && goesOn(s.shown, tl);
-				s.shown = tl;
-				drawnTl.current = tl;
-				if (!same) {
-					s.keyDip = now;
-					s.keyHold = -Infinity;
-					logLine(
-						`on screen: ${staging ? (p.authored ? "the pregame show" : "warm-ups") : "the game"}`,
-					);
-					gameOnScreen.current ||= !staging;
-					if (
-						!staging &&
-						!startOver.current &&
-						startOverSoon.current === undefined
-					) {
-						startOverSoon.current = setTimeout(() => {
-							endStart.current("the game on the screen");
-						}, START_SETTLE_MS);
-					}
-				}
-			}
-			// A scene of its own (see authored.ts): from the top each run of
-			// it, and held where it is while paused.
-			if (p.authored) {
-				if (p.authored.run !== s.authoredRun) {
-					s.authoredRun = p.authored.run;
-					s.authoredOver = false;
-					s.t = 0;
-					s.snapCam = true;
-					s.keyDip = now;
-				}
-				if (pc.paused) {
-					s.last = now;
-				}
-			}
-			const { dt, rate, cut } = stepPlay(
-				s,
-				playInput(wall.court, heard, p.timeline, p),
-				alongWith.current,
-				tl,
-				staging,
-				now,
-				Date.now(),
-				p.authored ? Infinity : undefined,
-			);
-			// (Where this court is, for anyone watching along - see follow.ts.)
-			const shownHere = heard.report.current;
-			if (shownHere) {
-				heard.report.current = undefined;
-				say({ k: "report", at: shownHere });
-			}
-			// (For the frame rate meter: the game stepped on.)
-			const stepMs = performance.now() - began;
-			if (heard.scorer) {
-				say({
-					k: "sound",
-					score: heard.scorer.frame(
-						tl,
-						s.t,
-						rate,
-						!pc.paused && !s.replay,
-						soundCam,
-					),
-				});
-			}
-			if (!staging && tl.clips && pc.cuts) {
-				const k = tl.clips.findLastIndex((c) => c <= s.t);
-				if (k !== cutSeen.current) {
-					cutSeen.current = k;
-					if (k >= 0) {
-						say({ k: "cut", clip: k });
-					}
-				}
-			}
-			// (And held on its last moment.)
-			if (p.authored && staging && s.t >= p.authored.ms) {
-				s.t = p.authored.ms;
-				if (!s.authoredOver) {
-					s.authoredOver = true;
-					if (p.authored.onEnd) {
-						say({ k: "sceneEnd" });
-					}
-				}
-			}
-			if (p.authored && staging && p.authored.onTick) {
-				say({ k: "sceneAt", t: s.t });
-			}
-			// A look at the court: the warm-ups over, round again from the top.
-			if (p.preview && staging && s.t >= WARMUP_MS) {
-				s.t = 0;
-				s.snapCam = true;
-				s.keyDip = now;
-			}
-			if (s.lost && pc.along && !heard.lostSaid) {
-				heard.lostSaid = true;
-				say({ k: "lost" });
-			}
-			// The card's first frames (under black - see warming) not begun
-			// while the lead-in's open is still moving over them: each of
-			// them a freeze of the page's thread, the open's with it (seconds
-			// of them on a phone, the balls stopping and jumping). Begun once
-			// its logos are up and still (see OPEN_STILL), the open held
-			// there till the picture is up. And never before the men are made
-			// ahead, a little at a time meanwhile (see gpu/men.ts menAhead):
-			// all at once in the first frame, a second of a phone's thread.
-			// (Not waited on past MEN_WAIT_MOST_MS once nothing else holds the
-			// picture, nor once they could not be made ahead at all.)
-			if (gpu && warming && (!p.authored || onCard(p.authored))) {
-				const moving = openMoving();
-				const menDue =
-					!moving && !menWaited && !menMadeAhead() && !menAheadFailed();
-				if (menDue) {
-					menWaitFrom ??= now;
-					if (now - Math.max(menWaitFrom, menAheadLast()) >= MEN_WAIT_MOST_MS) {
-						menWaited = true;
-						logLine(
-							`men made ahead: no step of them in ${MEN_WAIT_MOST_MS / 1000} s - made in the first frame`,
-						);
-					}
-				}
-				if (moving || (menDue && !menWaited)) {
-					const going = menAhead(menIdle);
-					if (!menAsked) {
-						menAsked = true;
-						going.catch((error: unknown) => {
-							logLine(`men made ahead failed: ${String(error)}`);
-						});
-					}
-					heldBack(
-						now,
-						moving ? "the lead-in's open still moving" : "men made ahead",
-					);
-					return;
-				}
-			}
-			if (!draw) {
-				heldBack(now, "out of sight");
-				return;
-			}
-
-			const canvas = canvasRef.current;
-			const ctx = canvas?.getContext("2d");
-			if (!canvas || !ctx) {
-				heldBack(now, "no canvas");
-				return;
-			}
-			const { w, h } = pc.size;
-			if (w <= 0 || h <= 0) {
-				heldBack(now, `no room on the page (${w}x${h})`);
-				return;
-			}
-			frameAt = now;
-			framesBegun.current += 1;
-			// On the graphics card - the game itself, a scene of its own with
-			// nothing of its own to draw (the pregame show), and draft night;
-			// not a press conference (see onCard).
-			const card = !p.authored || onCard(p.authored) ? gpu : undefined;
-			// (Its first frames: under black - see warming.)
-			const warm = card ? warming : undefined;
-			if (warm) {
-				warm.from ??= now;
-				s.keyHold = now;
-			}
-			const gpuCanvas = gpuRef.current;
-			if (gpuCanvas && heard.cardSaid !== !!card) {
-				heard.cardSaid = !!card;
-				say({ k: "card", on: !!card });
-			}
-			// The picture: fine (see resolution.ts), each of its pixels a whole
-			// number of the screen's - on the card, as fine as the screen.
-			const { art, dpr, fw, fh } =
-				card && gpuCanvas
-					? sizeCard(gpuCanvas, pc.size, cardRes, gpuLaid, touch)
-					: sizeCanvas(canvas, pc.size, res, laid);
-
-			const replay = s.replay;
-			// Cut to (on to the next key play, back into a replay, on past
-			// what is skipped): worked out afresh round there for a few
-			// frames, not carried on from what was shown before (see fromCut).
-			// (Not the pregame show's: never worked out from the game, nor
-			// kept as the moment worked out - see evalAt - so each of its
-			// frames would be a cut, and its slow ones told "after a cut".)
-			const at = replay ? replay.at : s.t;
-			if (!staging && (at < s.evalAt || at > s.evalAt + CUT_JUMP)) {
-				s.cutLeft = CUT_FRAMES;
-				noteCut(now);
-			}
-			const cold = s.cutLeft > 0;
-			const evalFrom = performance.now();
-			const moment =
-				staging && p.authored
-					? p.authored.moment(s.t, bodyOfPid)
-					: staging && p.pregame
-						? warmupMoment(p.pregame, s.t, bodyOfPid)
-						: momentAt(
-								tl,
-								at,
-								rosterRef.current,
-								bodyOfPid,
-								replay ? undefined : { rate, wall: now },
-								cold,
-							);
-			if (!staging) {
-				s.evalAt = at;
-				s.cutLeft = Math.max(0, s.cutLeft - 1);
-			}
-			// (For the frame rate meter: the moment worked out.)
-			const evalMs = performance.now() - evalFrom;
-			if (!staging && !replay && !pc.paused) {
-				// (Not into a frame still worked out as just cut to: see
-				// fromCut.)
-				if (s.cutLeft === 0) {
-					stepSoon(tl, s.t);
-				}
-				if (p.keyPlan) {
-					cutSoon(tl, p.keyPlan, s.t, s.pace);
-				}
-			}
-			// Over a break, a look round the building; in close on a man at the
-			// line; at the starting lineups, each man called.
-			const arenaView = replay
-				? undefined
-				: arenaAim(tl, s.t, pc.narrow, !!card && !!p.gym);
-			const closeView =
-				replay || arenaView ? undefined : closeUpAim(tl, moment, pc.narrow);
-			const view = replay
-				? undefined
-				: staging && p.authored
-					? p.authored.aim(s.t, pc.narrow, moment)
-					: (arenaView ?? closeView ?? introAim(tl, moment, pc.narrow));
-			// (What the picture is on, for the log - the game's own picture
-			// unsaid.)
-			const shotName = staging
-				? undefined
-				: replay
-					? "replay"
-					: arenaView
-						? arenaKindAt(tl, s.t)
-						: closeView
-							? "close-up"
-							: view
-								? "lineups"
-								: undefined;
-			// (The timeline's time: a scene of its own keeps its own clock -
-			// see pregameShow's.)
-			const tNow = staging && p.authored ? moment.t : s.t;
-			const on = !!tl.intro && tNow >= tl.intro.t0 && tNow < tl.intro.t1;
-			const called = callAt(tl.intro, tNow);
-			const k = called ? tl.intro!.calls.indexOf(called) : -1;
-			// The title, just before the first name.
-			const firstCall = tl.intro?.calls[0]?.t0 ?? 0;
-			const title =
-				on &&
-				tNow < firstCall &&
-				tNow > firstCall - TITLE_MS &&
-				tNow - tl.intro!.t0 > 250;
-			if (on !== s.introOn || k !== s.introCall || title !== s.introTitle) {
-				s.introOn = on;
-				s.introCall = k;
-				s.introTitle = title;
-				say({ k: "intro", call: k, on, title });
-			}
-			// The camera as whoever is watching has it (see cameraSetting.ts):
-			// any but the broadcast's on the play, through the game itself -
-			// not a replay, a look round the building, a scene of its own.
-			const own =
-				replay || view || staging
-					? undefined
-					: ownCameraAt(moment, tl, s, heard.camera);
-			if (own?.key !== s.ownKey) {
-				// (Onto another camera in the game itself, or back onto the
-				// broadcast's: a cut.)
-				if (own || (!replay && !view && !staging)) {
-					s.snapCam = true;
-				}
-				s.ownKey = own?.key;
-			}
-			// Following the play, the whole floor stays in the picture.
-			const fit = replay || view || own ? undefined : courtFit(fw / fh);
-			const aim = replay
-				? replayAim(moment, replay, fw / fh)
-				: (view?.shot ??
-					own?.shot ??
-					(staging
-						? warmupAim(s.t, pc.narrow, fit)
-						: zoomedOn(
-								aimFor(moment, pc.narrow, tl, fit),
-								heard.camera.zoom,
-								fit,
-								moment.ball,
-								midAcross(moment.players),
-								rimX(offenseAt(tl, s.t)),
-							)));
-			const rigNow = replay ? replayRig(replay) : undefined;
-			if (rigNow !== s.replayRig) {
-				if (replay && s.replayRig) {
-					s.snapCam = true;
-					s.flashAt = now;
-					s.flashHold = -Infinity;
-				}
-				s.replayRig = rigNow;
-			}
-			// (In close on a man and back out: straight there, a cut.)
-			if (!!closeView !== s.closeOn) {
-				s.closeOn = !!closeView;
-				s.snapCam = true;
-			}
-			// (A scene of its own moves its cameras itself, and cuts between
-			// them: straight there, every frame.)
-			const snap = s.snapCam || (staging && !!p.authored);
-			const secs = (dt / 1000) * Math.min(24, Math.max(1, rate));
-			// (Following the play, the shot held through its little moves - see
-			// operate.)
-			operate(
-				s,
-				aim,
-				fit,
-				secs,
-				snap,
-				fit || own?.hold ? s.camW * CAM_HOLD : 0,
-				own?.rates,
-			);
-			s.snapCam = false;
-			// (Where the score bug is, asked of the page now and then: the
-			// answer in s.covers - see courtEnd.ts.)
-			if (now - s.coversAt > 500) {
-				s.coversAt = now;
-				say({ k: "measure" });
-			}
-			// The man with the ball (or the ball, loose or in the air) never
-			// left behind the score bug: the camera eased over off him.
-			let dodge = 0;
-			const block = s.covers[0];
-			if (fit && !staging && block) {
-				const { ball } = moment;
-				const who =
-					(ball.holder === undefined
-						? undefined
-						: moment.players.find((pl) => pl.pid === ball.holder)) ?? ball;
-				const plain = makeCamera(
-					{ x: s.camX, width: s.camW, y: fit.y(s.camW) },
-					fw,
-					fh,
-					MAIN_RIG,
-				);
-				[dodge, s.dodgeSide] = dodgeFor(plain, who, block, s.dodgeSide);
-				// (The game over, the ball is no longer what it keeps in sight.)
-				dodge *= ballWatchedAt(tl, s.t);
-			}
-			if (snap) {
-				s.dodge = dodge;
-				s.dodgeV = 0;
-			} else {
-				[s.dodge, s.dodgeV] = followOn(
-					s.dodge,
-					s.dodgeV,
-					s.dodgeAim,
-					dodge,
-					CAM_PAN,
-					secs,
-				);
-			}
-			s.dodgeAim = dodge;
-			const cam = (soundCam = own?.stand
-				? standCamera(own.stand, s, s.ownEnd, fw, fh)
-				: makeCamera(
-						{
-							x: s.camX + s.dodge,
-							width: s.camW,
-							y: s.camY,
-							z: s.camZ,
-						},
-						fw,
-						fh,
-						replay ? replayRig(replay) : (view?.rig ?? MAIN_RIG),
-					));
-
-			// While the picture is as good as black - dipped at a cut, into a
-			// replay or out of it, onto the next of the key plays - whoever has
-			// no picture yet is left out of it (see SpriteCache.dark), and it
-			// is held black until everybody in it is ready to be drawn: a
-			// moment more of black, not a freeze halfway out of it.
-			// (Behind the wipe: the wipe held over all of the picture.)
-			// (Or white, at a flash between a replay's angles.)
-			const flash = holdReady(s, sprites, s.wipe, !!replay, s.flashAt, now);
-			// The wipe: in over the picture to the cut into a replay or out of
-			// it, held there while need be, then on off it.
-			const sting = wipeAt(s.wipe, s, now, pc.rate, rate);
-			// (Whose play it is: the man who made the one in the replay, or the
-			// one it is about to show - kept through the wipe back out of it.)
-			if (sting !== undefined) {
-				const pid = s.replay
-					? s.replay.pid
-					: s.replayDue !== undefined
-						? lastHolder(tl, s.replayDue - REPLAY_AFTER)
-						: undefined;
-				const team =
-					pid === undefined
-						? undefined
-						: rosterRef.current.find((r) => r.pid === pid)?.team;
-				if (team !== undefined) {
-					s.wipeSide = team;
-				}
-			}
-			// (And between clips of a highlight reel, and the key plays: down
-			// to black out of one, up out of it into the next.)
-			const o = dipOf({
-				replay: !!replay,
-				near: cut === undefined ? Infinity : Math.abs(s.t - cut),
-				keyDip: Math.max(s.keyDip, s.keyHold),
-				now,
-				keyOut:
-					p.keyPlan && !pc.follower && !pc.paused
-						? keyOutAt(
-								p.keyPlan,
-								s.t,
-								s.pace,
-								p.keyMore,
-								p.keyQuick ? CONDENSED_OUT_MS : undefined,
-							)
-						: 0,
-				...(p.keyQuick ? { keyIn: CONDENSED_IN_MS } : {}),
-				also: clipDipAt(tl, s.t),
-			});
-			darkAndPace(
-				s,
-				sprites,
-				o,
-				flash,
-				s.wipe,
-				replay ? replay.at : s.t,
-				dt,
-				now,
-			);
-			const ballAt = project(cam, moment.ball);
-			say({
-				k: "over",
-				dip: o,
-				flash,
-				sting,
-				side: s.wipeSide,
-				replay: !!replay,
-				ball: { x: ballAt.x / fw, y: ballAt.y / fh },
-				w,
-				h,
-			});
-			// The crowd on its feet after a big play, arms going up and out -
-			// and the whole way through a tight finish.
-			const crowd = crowdAt(tl, moment.t, now);
-			crowdLagAt(tl, moment.t, now, s.crowdLag);
-
-			let shotText = "";
-			// (The bug's: in its last seconds, tenths - see shotClockText.)
-			let bugShot = "";
-			let clockText = "";
-			// (Over: FINAL where the clock was, and no period; between two,
-			// END Q1 - or HALF.)
-			const final = !staging && isFinal(tl, s.t);
-			const between = !staging && !final && isBreak(tl, s.t);
-			const ended = final || between;
-			if (ended !== s.ended) {
-				s.ended = ended;
-				say({ k: "ended", on: ended });
-			}
-			const late =
-				!staging && !!p.clocks && finalStretchAt(p.clocks, s.t, p.numPeriods);
-			if (late !== s.late) {
-				s.late = late;
-				say({ k: "late", on: late });
-			}
-			if (final) {
-				clockText = finalText(pc.period);
-			} else if (between) {
-				clockText = breakText(pc.period, p.numPeriods);
-			} else if (p.clocks) {
-				const game = gameClockAt(p.clocks, s.t);
-				const shot = shotClockAt(p.clocks, s.t);
-				const elam = p.clocks.elam;
-				// (An Elam Ending: no clock - the score to play to.)
-				clockText =
-					elam && s.t >= elam.t
-						? `TARGET ${elam.target}`
-						: game === undefined || !Number.isFinite(game)
-							? ""
-							: formatGameClock(game);
-				shotText = shot === undefined ? "" : String(Math.ceil(shot - 1e-6));
-				bugShot = shot === undefined ? "" : shotClockText(shot);
-			}
-			// (The way the ball faces worked out a little ahead, each frame -
-			// see warmFaces.)
-			const warmFrom = performance.now();
-			if (!staging) {
-				warmFaces(tl, 1);
-			}
-			const warmMs = performance.now() - warmFrom;
-			const pt = paintRef.current;
-			const cr = crewRef.current;
-			const working = crewAt(
-				tl,
-				moment.t,
-				p.authored?.crew ? cr.sceneCrew : cr.crew,
-			);
-			const drawStart = performance.now();
-			const frame: Frame = {
-				ctx,
-				scratch,
-				sprites,
-				cam,
-				// (The ball in an official's hands at the height he has it.)
-				moment: working.ballLift
-					? {
-							...moment,
-							ball: { ...moment.ball, z: moment.ball.z + working.ballLift },
-						}
-					: moment,
-				tl,
-				roster: rosterRef.current,
-				bodyFor: bodyOfPid,
-				// (A scene of its own changing what somebody wears as it goes -
-				// a draft pick's cap put on: see authored.ts.)
-				lookFor: p.authored?.lookAt
-					? (pid: number) => p.authored!.lookAt!(pid, moment.t, lookOf(pid))
-					: lookOf,
-				padColor: p.homePad,
-				lineColor: p.lineColor,
-				collegeLines: p.collegeLines,
-				apron: p.apron,
-				warmups: p.warmups,
-				shotClock: shotText,
-				score: staging ? undefined : pc.score,
-				clock: clockText,
-				period: pc.period,
-				arena: {
-					court: courtPicture.current,
-					around: aroundRef.current,
-					crowd: pt.crowd,
-					courtside: pt.courtside,
-					table: pt.scorersTable,
-					stanchion: pt.stanchion,
-					stanchionAds: pt.stanchionAds,
-					boards: pt.boards,
-					jumbotron: pt.jumbotron,
-					rafters: pt.rafters,
-					...(pt.banners ? { banners: pt.banners } : {}),
-					tableTop: pt.tableTop,
-					tableFront: pt.tableFront,
-					bench: [pt.bench0, pt.bench1],
-					benchColors: pt.benchColors,
-					...(pt.bowl ? { bowl: pt.bowl } : {}),
-				},
-				crowd,
-				crowdLag: s.crowdLag,
-				now,
-				// Lettering about 8 CSS pixels tall: a 7-pixel font, each of its
-				// pixels this many picture pixels.
-				textScale: Math.max(1, Math.round(8 / ((7 * art) / dpr))),
-				cssPx: dpr / art,
-				tagClear: s.covers,
-				away: !!view || !!replay,
-				...(closeView || (view as { close?: boolean } | undefined)?.close
-					? { soft: CLOSE_SOFT }
-					: {}),
-				crew: [
-					...working.states,
-					...(staging && p.authored?.castAt ? p.authored.castAt(moment.t) : []),
-				].flatMap((st) => {
-					const c = cr.crewLooks.get(st.pid);
-					return c
-						? [
-								{
-									st,
-									body: c.body,
-									look: c.look,
-									...(c.extra ? { extra: true as const } : {}),
-								},
-							]
-						: [];
-				}),
-				...(staging && p.authored?.venue
-					? { venue: p.authored.venue }
-					: card && p.gym
-						? { venue: p.gym }
-						: {}),
-				flashes: p.authored?.flashes
-					? [...working.flashes, ...p.authored.flashes(moment.t)]
-					: working.flashes,
-				teamColors: p.teamColors,
-				black: o >= 0.999 || flash >= 0.999 || s.wipe.hold === now,
-				...(warm ? { warm: true } : {}),
-			};
-			// In close on a man on a long lens (the lead-in's - see leadIn.ts):
-			// on the card, everything but him drawn small and made soft
-			// first, him sharp over it (see gpu/focus.ts).
-			if (card) {
-				card.holdClose = closeOnRef.current.flatMap(
-					(pid) => heads.current.get(pid)?.sprite?.deep ?? [],
-				);
-			}
-			const focusOn = (view as { focus?: number | number[] } | undefined)
-				?.focus;
-			let cardFrame = frame;
-			if (card && focusOn !== undefined && !frame.black && !frame.warm) {
-				const { gl } = card;
-				const fo = focusOnto(gl, fw, fh);
-				if (fo) {
-					const [back, front] = focusSplit(frame, focusOn);
-					try {
-						card.target = fo.fb;
-						card.targetFor = "focus";
-						gl.bindFramebuffer(gl.FRAMEBUFFER, fo.fb);
-						const drew = prepGpu(card, back, fo.w, fo.h)();
-						card.target = undefined;
-						card.targetFor = undefined;
-						gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-						if (drew) {
-							focusSoften(gl, fo, fw * FOCUS_SOFT);
-							cardFrame = { ...front, venue: focusVenue(fo) };
-						}
-					} catch (error) {
-						logLine(`close-up focus failed: ${String(error)}`);
-					} finally {
-						card.target = undefined;
-						card.targetFor = undefined;
-						gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-					}
-				}
-			} else if (card) {
-				focusIdle(card.gl, now);
-			}
-			const go = card ? prepGpu(card, cardFrame, fw, fh) : undefined;
-			const prepped = performance.now();
-			const show = (shownAt: number) => {
-				const from = performance.now();
-				// (Something the card can't take - a floor picture from a site
-				// that won't let it be read back, which the card is never let
-				// have: today's drawing, from this frame on.)
-				let failed = false;
-				let drawnOn = false;
-				if (card) {
-					try {
-						drawnOn = !!go?.();
-					} catch (error) {
-						failed = true;
-						logLine(
-							`graphics card can't draw it (${String(error)}): today's drawing`,
-						);
-					}
-				}
-				if (card && !drawnOn) {
-					// (The card lost: today's drawing from the next frame.)
-					gpu = undefined;
-					if (!failed) {
-						logLine("graphics card lost: today's drawing");
-					}
-					pacing.fixed = false;
-				}
-				if (!card || failed) {
-					drawFrame(frame);
-				}
-				// The lead-in's headshots of the starters, off the 3D men -
-				// under the open, never seen (see leadInHeads.ts).
-				if (card && drawnOn && !failed) {
-					shootHeads.current(card, frame, performance.now());
-					if (fineAfterShow.current && !staging) {
-						fineAfterShow.current = false;
-						const [sheets, hair, close] = fineLetGo(card);
-						if (sheets + hair + close > 0) {
-							logLine(
-								`the pregame show's close-ups let go of: ${sheets} lettering sheets, ${hair} heads of hair, ${close} heads' close-up parts`,
-							);
-						}
-					}
-				}
-				// (Its first frames, under black: coming in on time now? - see
-				// warming.)
-				if (warm && drawnOn) {
-					warm.onTime =
-						warm.at !== undefined && shownAt - warm.at <= WARM_GAP_MS
-							? warm.onTime + 1
-							: 0;
-					warm.at = shownAt;
-					// (The first of them done: all it took the page, after it.)
-					warm.first ??= performance.now();
-					// (And nothing still being made for it - a program, the
-					// men's heads, their faces still to come in, the arena -
-					// drawn the first time under black too: see gl.ts
-					// stillMaking, gpu/scene.ts Scene.coming.)
-					// (The arena, and the crowd's faces - the building painted
-					// again with them - waited for longer: see WARM_ARENA_MS.)
-					const arena =
-						!facedRef.current && crowdFacesComing()
-							? "crowd's faces"
-							: gpu?.coming;
-					const making =
-						gpu && stillMaking(gpu.gl)
-							? "programs"
-							: gpu && gpu.behind > 0
-								? "men"
-								: headsDue.current > 0 || facesDue.current > 0
-									? "heads"
-									: arena;
-					if (
-						(warm.onTime >= WARM_ON_TIME && !making) ||
-						shownAt - warm.first >= (arena ? WARM_ARENA_MS : WARM_MOST_MS)
-					) {
-						warming = undefined;
-						logLine(
-							`made ready on the graphics card under black in ${((shownAt - (warm.from ?? shownAt)) / 1000).toFixed(1)} s${making ? ` (${making}${arena && arena !== making ? `, ${arena}` : ""} still being made)` : ""}`,
-						);
-					}
-				}
-				if (!warming && !saidShown) {
-					saidShown = true;
-					pictureUp.current = true;
-					say({ k: "shown" });
-				}
-				const done = performance.now();
-				// (The page's work in the frame itself.)
-				const work = done - (early ? from : began) - (card?.waited ?? 0);
-				// On the card: its picture a size coarser if the card is what
-				// keeps frames apart, finer if there is time (see adjustCard).
-				// (And now and then, the card's own time on a whole frame: how
-				// fine a picture it has time for.)
-				const whole =
-					card?.whole && card.whole.at > wholeSeen ? card.whole : undefined;
-				if (whole) {
-					wholeSeen = whole.at;
-				}
-				// (The page out of sight since the frame before: its first frames
-				// back not judged, and a step coarser just before it went undone -
-				// see cardAway.)
-				if (card && lastShownAt !== undefined && awayIn(lastShownAt, shownAt)) {
-					const step = cardRes.step;
-					if (
-						cardAway(
-							cardRes,
-							shownAt,
-							!!step && awayIn(step.at, step.at + CARD_KEEP_MS),
-						)
-					) {
-						logLine(
-							`picture back to ${Math.round(CARD_SCALES[cardRes.level]! * 100)}%: the page went out of sight just after`,
-						);
-					}
-				}
-				lastShownAt = shownAt;
-				if (
-					card &&
-					!still &&
-					!warm &&
-					cardShownAt !== undefined &&
-					!benchStep()
-				) {
-					// (The page's: its work on the frame, worked out ahead or
-					// not, and the browser's own on the page after the frame
-					// before - see aheadHeld. Without that, frames 19 ms apart
-					// with the page on them 15 of it read as the card's, and
-					// the picture went coarser for nothing: Alex's phone,
-					// 2026-12-02.)
-					const all = work + (early ? prepped - began + aheadHeld : 0);
-					const was = cardRes.level;
-					if (adjustCard(cardRes, shownAt - cardShownAt, all, shownAt, whole)) {
-						logLine(
-							`picture ${cardRes.level > was ? "coarser" : "finer"}: ${Math.round(CARD_SCALES[cardRes.level]! * 100)}% of the screen's pixels across (${cardRes.why})`,
-						);
-					}
-				} else if (card) {
-					cardHeld(cardRes, shownAt);
-				}
-				cardShownAt = card && !still ? shownAt : undefined;
-				// (The card's time on a frame looked at sooner while the
-				// picture's size is in question - see resolution.ts trial.)
-				if (card) {
-					card.soon = cardLooking(cardRes, shownAt);
-				}
-				if (benchStep()?.free) {
-					benchTick(
-						shownAt,
-						work,
-						staging ? "pregame" : (shotName ?? "play"),
-						whole?.ms,
-					);
-				}
-				if (meter) {
-					const game = drawStart - began;
-					meterTick(
-						meter,
-						sayFps,
-						shownAt,
-						work,
-						card
-							? {
-									// (Worked out ahead, all of it; the game's part: the
-									// moment, the way the ball faces worked out ahead, the
-									// rest.)
-									...(early
-										? {
-												ahead: prepped - began,
-												held: aheadHeld,
-												other: aheadOther,
-											}
-										: missed
-											? {
-													ahead: missed.ahead,
-													held: missed.held,
-													other: missed.other,
-												}
-											: {}),
-									eval: evalMs,
-									warm: warmMs,
-									step: stepMs,
-									game: game - evalMs - warmMs - stepMs,
-									...card.ms,
-									// (Waited for the card, to time it: see meter.ts.)
-									timed: card.waited,
-								}
-							: { game, draw: done - drawStart },
-						{
-							gpu: !drawn || (gpu && !card) ? undefined : !!card,
-							fps: pacing.fps,
-							w: fw,
-							h: fh,
-							sheet: card?.sheet,
-							card: card?.card,
-							faces: card?.faces,
-							men: card?.menCount,
-							whole: card?.whole,
-							lateCard: card?.lateCard,
-							cardSpeed: card?.speedMs,
-							board: card?.boardSent,
-							clocks: card?.clocksSent,
-							where: `${
-								staging
-									? "pregame"
-									: `${pc.period || "?"} at ${(s.t / 1000).toFixed(0)} s${shotName ? ` · ${shotName}` : ""}`
-							}${warm ? " · under black, made ready" : ""}`,
-							shot: staging ? "pregame" : shotName,
-							gl: gpu ? glCount : undefined,
-							still,
-							gap: missed ? missedText(missed) : undefined,
-						},
-					);
-				}
-			};
-			if (early && ahead) {
-				ahead.draw = show;
-				ahead.spent = prepped - began;
-				ahead.evalMs = evalMs;
-				ahead.parts = card?.ms;
-				ahead.men = card?.menCount;
-			} else {
-				show(now);
-			}
-			if (
-				!still &&
-				!card &&
-				adjust(
-					res,
-					h * dpr,
-					dt,
-					performance.now() - drawStart,
-					now,
-					sprites.spent,
-					1000 / pacing.fps,
-					meshReady() ? MESH_FIXED : 0,
-				)
-			) {
-				// Sprites drawn for the old size are no use at the new one - let
-				// go of now.
-				releaseSprites(sprites);
-				sprites = makeSpriteCache();
-				sprites.budget = SPRITE_BUDGET_MS;
-				sprites.farm = farm;
-			}
-			// (What the court is doing on this device, for a capture of the
-			// log - see court3dReport.)
-			doing.rows = fh;
-			doing.art = Math.round(art * 100) / 100;
-			doing.dpr = dpr;
-			doing.coarser = card ? cardRes.level - cardRes.top : res.coarser;
-			doing.changes = card ? cardRes.changes : res.changes;
-			doing.drawMs = res.drawMs;
-			doing.fine = sprites.fine === true;
-			doing.fps = pacing.fps;
-			doing.kept = sprites.kept.size;
-			// Time to spare, at the finest picture: poses in finer steps.
-			sprites.fine = fineNow(
-				sprites.fine === true,
-				fine,
-				res,
-				pacing.fps === FAST,
-				now,
-				FINE_ON_MS,
-			);
-
-			// Each side's fouls this period - or BONUS - in the bug's order,
-			// visitors first (the marks are in box score order, home first).
-			const f = p.fouls ? foulsAt(p.fouls, s.t) : undefined;
-			say({
-				k: "bug",
-				now: {
-					clock: clockText,
-					shot: bugShot,
-					low: bugShot !== "" && Number(bugShot) < SHOT_LOW,
-					fouls:
-						f &&
-						(([1, 0] as const).map((k) =>
-							f.bonus[k] ? "BONUS" : `FOULS ${f.fouls[k]}`,
-						) as [string, string]),
-					counts: f && [f.fouls[1], f.fouls[0]],
-					bonus: f && [f.bonus[1], f.bonus[0]],
-					ball: offenseAt(tl, s.t),
-				},
-			});
-		};
-
-		const stop = runFrames({
-			canvas: canvasRef.current,
-			pacing,
-			held: () => heard.controls.held,
-			// (The time held not a frame late: neither for the log nor for
-			// the picture's size.)
-			resumed: (now) => {
-				cardShownAt = undefined;
-				if (meter) {
-					meterHeld(meter, now);
-				}
-			},
-			// (Paused, under a test of the card - see bench.ts: the moment
-			// it is paused on drawn at the full rate, the same for each way
-			// it is drawn.)
-			still: () => {
-				const s = play.current;
-				return heard.controls.paused && !s.stepping && !s.replay && !benchOn();
-			},
-			tick: (now, draw, still) => {
-				// (The card's test over: said to the page - see gpu/bench.ts.)
-				if (heard.testing && !benchOn()) {
-					heard.testing = false;
-					say({ k: "testing", on: false });
-				}
-				const a = ahead;
-				ahead = undefined;
-				// (Asked for after the frame before, and never begun.)
-				const unbegun = aheadNext !== undefined;
-				clearTimeout(aheadNext);
-				aheadNext = undefined;
-				clearTimeout(otherNext);
-				aheadOther = other;
-				other = 0;
-				const most = otherMost;
-				otherMost = 0;
-				const heads = headsIn.current - headsSeen;
-				headsSeen = headsIn.current;
-				const step = benchStep();
-				if (!draw || !gpu || (step && !step.ahead)) {
-					tick(now, draw, still);
-					return;
-				}
-				// (Worked out ahead for a frame long gone - the page hidden a
-				// while, say: this one worked out now - and what kept the page
-				// meanwhile told with it, if it is slow.)
-				if (a && now - a.at < AHEAD_STALE_MS) {
-					a.draw?.(now);
-				} else {
-					// (Not over the page out of sight: no slow frame then - see
-					// meter.ts.)
-					missed =
-						(a || unbegun) && !awayIn(a ? a.at - FRAME_MS : aheadAsked, now)
-							? {
-									ahead: a?.spent ?? 0,
-									...(a?.parts
-										? { parts: { eval: a.evalMs ?? 0, ...a.parts } }
-										: {}),
-									fresh: a?.men?.fresh ?? 0,
-									held: a ? a.held : now - aheadAsked,
-									other: a ? aheadOther : 0,
-									most: a ? most : 0,
-									heads,
-								}
-							: undefined;
-					tick(now, draw, still);
-					missed = undefined;
-				}
-				const next = now + FRAME_MS;
-				// (Under test, in the frame itself: what the card is to draw
-				// sent on its way first.)
-				if (step?.flush) {
-					gpu?.gl.flush();
-					ahead = { at: next, held: 0 };
-					tick(next, true, still, true);
-					return;
-				}
-				const asked = performance.now();
-				aheadAsked = asked;
-				aheadNext = setTimeout(() => {
-					aheadNext = undefined;
-					// (How long the page's thread was kept on other things -
-					// the page's own drawing, a part of the game coming in, the
-					// browser cleaning up - before this frame could be begun.)
-					aheadHeld = performance.now() - asked;
-					ahead = { at: next, held: aheadHeld };
-					tick(next, true, still, true);
-					// (Only where the frame rate is looked at: see meter.ts.)
-					if (meter) {
-						otherAt = performance.now();
-						otherNext = setTimeout(otherWatch, OTHER_EVERY_MS);
-					}
-				}, 0);
-			},
-		});
-		return () => {
-			clearTimeout(aheadNext);
-			clearTimeout(otherNext);
-			stop();
-			releaseSprites(sprites);
-			farm?.stop();
-			if (gpuMade) {
-				// (How much, as near as the meter's count can tell - see
-				// glCount.ts.)
-				const held = glCount?.held;
-				const n = dropGpu(gpuMade);
-				logLine(
-					`the card let go of ${n} things${held ? ` (${Math.round((held.pics + held.points) / 1e6)} MB)` : ""}`,
-				);
-			}
-		};
-	}, [wall, heard]);
+	// THE FRAMES (see courtFrames.ts), with what they go by.
+	useEffect(
+		() =>
+			runCourtFrames({
+				court: wall.court,
+				heard,
+				play,
+				live,
+				follow: alongWith,
+				canvas: canvasRef,
+				gpuCanvas: gpuRef,
+				place: placeRef,
+				roster: rosterRef,
+				looks,
+				bodies,
+				crew: crewRef,
+				paint: paintRef,
+				floor: courtPicture,
+				around: aroundRef,
+				faced: facedRef,
+				heads,
+				faces,
+				headsDue,
+				facesDue,
+				headsIn,
+				meshWait,
+				showOn: showOnRef,
+				leadInOpen,
+				leadInAt,
+				closeOn: closeOnRef,
+				pictureUp,
+				headsPlan,
+				setHeadshots,
+				nextTl,
+				drawnTl,
+				setOnTl,
+				startOver,
+				startOverSoon,
+				endStart,
+				gameOnScreen,
+				framesBegun,
+				cutSeen,
+				fineAfterShow,
+			}),
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[wall, heard],
+	);
 
 	// The score off the live box score, never off `away`/`home`: on a replay
 	// those are copies (that night's looks laid over each team), made once when
