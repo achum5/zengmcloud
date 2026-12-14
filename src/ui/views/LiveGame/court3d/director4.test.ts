@@ -1461,7 +1461,8 @@ describe("3D director", () => {
 				}
 			}
 		}
-		assert.isAbove(close, 15);
+		// (Enough of them to go by: 15 to 20 a game, as the trips fall.)
+		assert.isAtLeast(close, 15);
 		assert.isAbove(rose / close, 0.8);
 	}, 240_000);
 

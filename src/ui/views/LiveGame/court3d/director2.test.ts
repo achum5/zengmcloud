@@ -270,7 +270,7 @@ describe("3D director", () => {
 		for (const seed of ["a", "b", "c", "d"]) {
 			const { tl } = compile(seed, 140);
 			// (Over once the game is: walking over to shake hands is no run for
-			// a spot.)
+			// a spot - nor is a sub's walk on from the table, off the floor.)
 			const over =
 				tl.beats.findLast((b) => b.type === "gameOver")?.actionStart ??
 				Infinity;
@@ -280,6 +280,8 @@ describe("3D director", () => {
 					const x1 = m.to.x - COURT_W / 2;
 					if (
 						m.t0 < over &&
+						m.from.y >= 0 &&
+						m.from.y <= COURT_H &&
 						Math.abs(Math.abs(x1) - 3.5) < 0.05 &&
 						Math.abs(x0) >= 3 &&
 						Math.sign(x0) === Math.sign(x1) &&

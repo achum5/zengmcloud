@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1421,
+		date: "2026-12-14",
+		text: "3D games: after a shot, players now keep up with their own run back down the floor. They used to jog to where they were headed at an even pace that got them there just in time, so they trailed their spot the whole way: defenders 5 seconds after a change of possession are now 23.5 feet from their basket instead of 26 (NBA: 21.5). Also fixed: a rebounder could start dribbling a moment before he had the ball chinned, and a passer's head could jerk round as the ball left his hands.",
+	},
+	{
 		n: 1420,
 		date: "2026-12-14",
 		text: "3D games: players sink into their knees properly when they pull up from a run, with the feet staying planted, and ease into and out of speeding up and slowing down. One-handed dunks hang on the rim by that one hand, with the other arm out for balance, and dunkers come down from the rim in one smooth fall. Underhand layups let go of the guide hand earlier, and one-foot layups load the plant leg.",
