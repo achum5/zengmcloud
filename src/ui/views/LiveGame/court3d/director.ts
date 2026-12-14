@@ -3020,6 +3020,28 @@ const timeTo = (ms: number, f: number): number => {
 	}
 	return (lo + hi) / 2;
 };
+// A cutter must reach the catch before his last strides can take over.
+// Trim distance and time together along the original acceleration curve.
+export const gatherOnRun = (
+	ms: number,
+	length: number,
+	back: number,
+	catchMs: number,
+) => {
+	const fraction = 1 - back / length;
+	const at = ms * timeTo(ms, fraction);
+	if (catchMs <= at) {
+		return { at, back };
+	}
+	if (catchMs >= ms) {
+		return { at: ms, back: 0 };
+	}
+	return {
+		at: catchMs,
+		back: length * (1 - runProgress(ms, catchMs / ms)),
+	};
+};
+
 // How far a run goes, start to end (feet).
 const lenOf = (m: Move): number => dist(m.from, m.to);
 // How far (feet) from Q the way u he first comes within r of the rim -
@@ -15620,7 +15642,7 @@ class Director {
 		const back = Math.min(gatherRadius(true) - dist(P, rim), la * 0.5);
 		const gathered = (ms: number) =>
 			la >= 4 && dist(Q, rim) - dist(P, rim) >= 2 && back > 0.3
-				? ms * timeTo(ms, (la - back) / la)
+				? gatherOnRun(ms, la, back, -Infinity).at
 				: ms;
 		const flight = (x: number) =>
 			Math.max(700, 380 + dist(this.posAt(lobber, x), rim) * 20);
@@ -16463,32 +16485,26 @@ class Director {
 		) {
 			const la = dist(drive.from, drive.to);
 			const near = dist(drive.to, rim);
-			const back = Math.min(
-				gatherRadius(slam) - near,
-				la * 0.5,
-			);
-			if (la >= 4 && dist(drive.from, rim) - near >= 2 && back > 0.3) {
-				// Gathered there as he gets there, at the pace he drives - the
-				// rest of his way in is his last strides, the ball in his hands.
-				const ms = drive.t1 - drive.t0;
-				const f = (la - back) / la;
-				let lo = 0;
-				let hi = 1;
-				for (let k = 0; k < 24; k++) {
-					const mid = (lo + hi) / 2;
-					if (runProgress(ms, mid) < f) {
-						lo = mid;
-					} else {
-						hi = mid;
-					}
-				}
+			const ms = drive.t1 - drive.t0;
+			const trim = Math.min(gatherRadius(slam) - near, la * 0.5);
+			const gatherRun =
+				ms > 0 && la >= 4 && dist(drive.from, rim) - near >= 2 && trim > 0.3
+					? gatherOnRun(
+							ms,
+							la,
+							trim,
+							drive.anim === "run" ? inHands - drive.t0 : -Infinity,
+						)
+					: undefined;
+			if (gatherRun && gatherRun.back > 0.3) {
+				const { back } = gatherRun;
 				const u = unitVec(drive.from, drive.to);
 				const was = drive.t1;
 				drive.to = clampPt({
 					x: drive.to.x - u.x * back,
 					y: drive.to.y - u.y * back,
 				});
-				drive.t1 = drive.t0 + ms * ((lo + hi) / 2);
+				drive.t1 = drive.t0 + gatherRun.at;
 				this.pos.set(shooter, { ...drive.to });
 				if ((this.free.get(shooter) ?? 0) <= was) {
 					this.free.set(shooter, drive.t1);

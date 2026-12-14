@@ -1,3 +1,4 @@
+import { gatherOnRun } from "./director.ts";
 import { assert, describe, test } from "vitest";
 import { finishFrom, finishOdds, type FinishIn } from "./finishes.ts";
 import { COURT_W, dist, endX } from "./geometry.ts";
@@ -7,6 +8,19 @@ import { compile } from "./testGame.ts";
 const oddsOf = (f: FinishIn) => Object.fromEntries(finishOdds(f));
 
 describe("3D finishes at the rim", () => {
+	test("a cutter keeps running until the pass arrives", () => {
+		const early = gatherOnRun(740, 6, 3, 100);
+		assert.closeTo(early.at, 370, 0.001);
+		assert.equal(early.back, 3);
+		const late = gatherOnRun(740, 6, 3, 555);
+		assert.equal(late.at, 555);
+		assert.isAbove(late.back, 0);
+		assert.isBelow(late.back, 1.5);
+		const end = gatherOnRun(740, 6, 3, 710);
+		assert.isBelow(end.back, 0.3);
+		assert.deepEqual(gatherOnRun(740, 6, 3, 740), { at: 740, back: 0 });
+	});
+
 	test("a long offensive board gets a dribble before the putback", { timeout: 60_000 }, () => {
 		const { tl, events } = compile("b", 50);
 		const putback = events.find(e => e.type === "fgPutBack")!;
