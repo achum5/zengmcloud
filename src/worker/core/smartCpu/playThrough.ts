@@ -751,13 +751,43 @@ const playoffLimit = ({
 };
 
 // The last plan made, so the same night isn't weighed twice (after its games
-// and again before the next night's): the games played and every hurt man's
-// team and days.
+// and again before the next night's): the games played, every hurt man's
+// team and days, and in the playoffs the bracket as drawn up. Only this
+// device's memory - a phone that reloads, or another one that sims the next
+// night, plans again - so a plan must already be the one for the games on the
+// schedule when they're quoted: planned again from the same league, it comes
+// out the same.
 let plannedAt: string | undefined;
 
+// What this device has planned, forgotten: as a phone that hasn't planned yet
+// sees it (another league mate's, or this one after a reload). For tests.
+export const forgetPlannedPlayThrough = () => {
+	plannedAt = undefined;
+};
+
+// The games ahead change when a round, or the play-in's last games, are
+// drawn up - with no game played and nobody hurt since the plan before.
+const bracketDrawn = async (season: number) => {
+	const playoffSeries = await idb.cache.playoffSeries.get(season);
+	if (!playoffSeries) {
+		return "";
+	}
+	const drawn = (s: { home: { tid: number }; away?: { tid: number } }) =>
+		`${s.home.tid}-${s.away?.tid ?? ""}`;
+	const playIns = (playoffSeries.playIns ?? []).flat().map(drawn).join(",");
+	const round = (playoffSeries.series[playoffSeries.currentRound] ?? [])
+		.map(drawn)
+		.join(",");
+	return `${playoffSeries.currentRound}/${playIns}/${round}`;
+};
+
 // Each CPU team's call for each of its hurt players, for the games ahead:
-// on the device that makes the CPU's moves, before each night of games
-// (play.ts), saved with the team (getPlayThroughLimits reads it).
+// on the device that makes the CPU's moves, saved with the team
+// (getPlayThroughLimits reads it). Made as soon as the games are known - the
+// season's schedule set, a playoff night drawn up (newPhase/finalize.ts,
+// season/newSchedulePlayoffsDay.ts) - and after each night's games (play.ts),
+// so the line every page quotes for a game reads the same calls the game is
+// played with. Asked again before each night, it plans only what changed.
 export const planPlayThrough = async () => {
 	if (!smartVanillaOn() || !smartDecidesHere() || g.get("college")) {
 		return;
@@ -779,7 +809,8 @@ export const planPlayThrough = async () => {
 		.filter((p) => p.injury.gamesRemaining > 0)
 		.map((p) => `${p.pid}.${p.tid}.${p.injury.gamesRemaining}`)
 		.join(",");
-	const key = `${g.get("lid")}:${season}:${phase}:${playedGames}:${hurt}`;
+	const bracket = playoffs ? await bracketDrawn(season) : "";
+	const key = `${g.get("lid")}:${season}:${phase}:${playedGames}:${hurt}:${bracket}`;
 	if (plannedAt === key) {
 		return;
 	}

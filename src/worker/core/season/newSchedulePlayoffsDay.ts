@@ -35,6 +35,7 @@ import {
 	setNextRound,
 } from "./playoffBracket.ts";
 import { refreshCalendarDaysNow } from "../game/refreshCalendarDays.ts";
+import { planPlayThrough } from "../smartCpu/playThrough.ts";
 
 // On the NBA calendar: the night of this season's last game so far, and each
 // team's. Undefined on classic numbered days.
@@ -86,10 +87,14 @@ const newSchedulePlayoffsDay = async (): Promise<boolean> => {
 	const over = await scheduleNextNight();
 	// On the NBA calendar: the days injuries have left count from the day
 	// before the night just drawn up, and their games come from the round's
-	// plan (refreshCalendarDays.ts). (While the playoffs are starting, the
-	// phase change does it, newPhase/finalize.ts.)
+	// plan (refreshCalendarDays.ts). And the smart CPU's calls on its hurt
+	// players for it, now rather than at tip-off: a round just drawn up is
+	// games ahead that no plan has seen, and the lines quoted for them read
+	// the plan. (While the playoffs are starting, the phase change does both,
+	// newPhase/finalize.ts.)
 	if (g.get("phase") === PHASE.PLAYOFFS) {
 		await refreshCalendarDaysNow();
+		await planPlayThrough();
 	}
 	return over;
 };

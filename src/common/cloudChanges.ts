@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1393,
+		date: "2026-12-14",
+		text: "Betting lines no longer change at tip-off. When a computer team has a hurt player, whether he plays is now decided as soon as the games are set, like the first game of a new playoff round, instead of again when the game starts on whichever phone sims it. So the line everyone saw before the game is the line it keeps.",
+	},
+	{
 		n: 1392,
 		date: "2026-12-14",
 		text: "You can now use your own sounds in 3D games. In Global Settings, Sound Pack > Import takes a .zip of audio files, each named for the sound it replaces (cheer-0.mp3, bed2.wav and so on: the ? lists the names). Anything the pack doesn't have keeps the game's own sound. A pack stays on the device you import it on, and Remove takes it off.",

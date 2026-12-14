@@ -21,6 +21,7 @@ import { autoPlayStopsAt, cleanupAutoPlay } from "../league/autoPlay.ts";
 import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { smartColaOptOuts } from "../smartCpu/colaOptOut.ts";
 import { smartTradeWindow } from "../smartCpu/market.ts";
+import { planPlayThrough } from "../smartCpu/playThrough.ts";
 
 const save = async () => {
 	if (idb.cache.dirty) {
@@ -54,6 +55,13 @@ const finalize = async (
 	// from their first night (refreshCalendarDays.ts).
 	if (phase === PHASE.PLAYOFFS) {
 		await refreshCalendarDaysNow();
+	}
+
+	// The smart CPU's calls on its hurt players for the first games of the
+	// stretch now on the schedule, before any line is quoted for them
+	// (smartCpu/playThrough.ts).
+	if (phase === PHASE.PLAYOFFS || phase === PHASE.REGULAR_SEASON) {
+		await planPlayThrough();
 	}
 
 	// The smart CPU trades as some offseason phases open, before the
