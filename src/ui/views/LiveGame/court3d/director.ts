@@ -670,6 +670,7 @@ export type BallSeg = (
 	// level axis square to `way` (see ballTurn in gameBall.ts).
 	| {
 			kind: "path";
+			impacts?: number[];
 			t0: number;
 			t1: number;
 			pts: number[];
@@ -17514,7 +17515,7 @@ class Director {
 					const p = atRim.found.play;
 					decided = atRim.t0 + atRim.line;
 					arrive = atRim.t0 + (p.made ? p.decided : p.end.t);
-					target = playAt(p.pts, arrive - atRim.t0);
+					target = playAt(p.pts, arrive - atRim.t0, p.impacts);
 				} else {
 					target =
 						plan.kind === "make"
@@ -17966,6 +17967,7 @@ class Director {
 			t0,
 			t1: t0 + (found.play.pts.length / 3 - 1) * SAMPLE_MS,
 			pts: found.play.pts,
+			impacts: found.play.impacts,
 			v0: found.v,
 			roll0: (spin * found.handoff) / 1000,
 			spin,
@@ -22753,6 +22755,7 @@ class Director {
 					t0,
 					t1: t0 + (slam.pts.length / 3 - 1) * SAMPLE_MS,
 					pts: slam.pts,
+					impacts: slam.impacts,
 					turns: turnsOf(slam.ws),
 					w1: slam.end.w,
 					v0: slamV,
@@ -23520,7 +23523,7 @@ class Director {
 		if (play) {
 			this.rimClanks(play, team);
 			at = play.t0 + play.line;
-			target = playAt(play.found.play.pts, play.line);
+			target = playAt(play.found.play.pts, play.line, play.found.play.impacts);
 		} else {
 			target = made
 				? rimPt(team, 0.35)
@@ -29017,7 +29020,7 @@ class Director {
 				return { at: { x: s.at.x, y: s.at.y } };
 			}
 			if (s.kind === "path") {
-				return { at: playAt(s.pts, t - s.t0) };
+				return { at: playAt(s.pts, t - s.t0, s.impacts) };
 			}
 			const u = Math.min(1, Math.max(0, (t - s.t0) / Math.max(1, s.t1 - s.t0)));
 			const A = s.kind === "fly" ? endOf(s.from, s.t0) : s.from;
@@ -33291,7 +33294,7 @@ class Director {
 				return { x: seg.at.x, y: seg.at.y, next, by: -1, apart: BALL_APART };
 			}
 			if (seg.kind === "path") {
-				const q = playAt(seg.pts, Math.min(t, seg.t1) - seg.t0);
+				const q = playAt(seg.pts, Math.min(t, seg.t1) - seg.t0, seg.impacts);
 				return q.z < BALL_HIGH
 					? { x: q.x, y: q.y, next, by: -1, apart: BALL_APART }
 					: undefined;

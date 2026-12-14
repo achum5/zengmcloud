@@ -2004,7 +2004,7 @@ const ballNear = (tl: CourtTimeline, t: number): Pt => {
 		};
 	}
 	if (seg.kind === "path") {
-		return playAt(seg.pts, t - seg.t0);
+		return playAt(seg.pts, t - seg.t0, seg.impacts);
 	}
 	return seg.at;
 };
@@ -10028,7 +10028,7 @@ const ballSpot = (tl: CourtTimeline, t: number): Pt | undefined => {
 		return seg.at;
 	}
 	if (seg.kind === "path") {
-		return playAt(seg.pts, t - seg.t0);
+		return playAt(seg.pts, t - seg.t0, seg.impacts);
 	}
 	const u = seg.t1 > seg.t0 ? clamp01((t - seg.t0) / (seg.t1 - seg.t0)) : 1;
 	const a = seg.kind === "fly" ? endAt(seg.from, seg.t0) : seg.from;
@@ -14843,7 +14843,7 @@ const ballOn = (
 		// fingers till the iron or the glass grips it and turns it over.
 		const ms = Math.min(t, seg.t1) - seg.t0;
 		return {
-			...playAt(seg.pts, ms),
+			...playAt(seg.pts, ms, seg.impacts),
 			roll: seg.roll0 + (seg.turns ? 0 : (seg.spin * ms) / 1000),
 			...(seg.way !== undefined ? { rollWay: seg.way } : {}),
 		};
