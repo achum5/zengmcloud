@@ -108,6 +108,25 @@ describe("3D possession sim: where his feet come down", () => {
 		assert.closeTo(along(first, at, { x: 1, y: 0 }, RUN_UNDER), 0, 0.3);
 	});
 
+	test("a tiny cadence change keeps the braking foot in place across a grid boundary", () => {
+		// At 13 ft/s, start braking at 20 ft/s² after 100 ms.
+		const at = (t: number) => ({
+			x: (13 * t) / 1000 - 10 * (Math.max(0, t - 100) / 1000) ** 2,
+			y: 0,
+		});
+		const duty = 0.36 - (0.11 * 6) / 13;
+		const plant = (down: number) =>
+			footsteps({
+				...inOf(at, 1000, () => 0),
+				cadence: () => (2000 * duty) / down,
+			}).find(s => s.foot === 0)!;
+		const a = plant(199.99);
+		const b = plant(200.01);
+		assert.isBelow(a.t1 - a.t0, 200);
+		assert.isAbove(b.t1 - b.t0, 200);
+		assert.closeTo(a.x, b.x, 0.001);
+	});
+
 	test("pulling up: braking steps out in front, then set, feet side by side", () => {
 		// 16 ft/s, braking at 18 ft/s2 from 1.5 s, then stood.
 		const v = (t: number) => Math.max(0, 16 - Math.max(0, t - 1500) * 0.018);
