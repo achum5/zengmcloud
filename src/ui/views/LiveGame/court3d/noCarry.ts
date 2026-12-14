@@ -1,11 +1,6 @@
 import type { BallSeg, CourtTimeline, Track } from "./director.ts";
-import {
-	beatsAt,
-	beatTime,
-	dribbleStart,
-	floorSpotOf,
-	runSpotOf,
-} from "./evaluate.ts";
+import { beatsAt, beatTime, dribbleStart } from "./dribbleClock.ts";
+import { floorSpotOf, runSpotOf } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
 import { isLefty } from "./lefty.ts";
 import type { Hand } from "./poses.ts";

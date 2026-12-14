@@ -14,14 +14,14 @@
 
 import type { BallSeg, CourtTimeline, Move } from "./director.ts";
 import {
+	beatClock,
 	beatsAt,
 	beatTime,
 	CROSS_RATE,
-	DOWN,
 	dribbleStart,
-	floorSpotOf,
 	rateOf,
-} from "./evaluate.ts";
+} from "./dribbleClock.ts";
+import { DOWN, floorSpotOf } from "./evaluate.ts";
 import type { DribbleMove, Hand } from "./poses.ts";
 import {
 	COURT_H,
@@ -1139,28 +1139,28 @@ const crossOnCuts = (
 		if (!plain(ball[j])) {
 			return undefined;
 		}
-		const start = dribbleStart(ball, j);
-		let n = Math.ceil(beatsAt(ball, start, t) - 1e-6);
+		const clock = beatClock(ball, dribbleStart(ball, j));
+		let n = Math.ceil(clock.beatsAt(t) - 1e-6);
 		// (The last beat that has it over and done in time, if later.)
 		while (
 			late &&
-			beatTime(ball, start, n + 2) <= until &&
-			beatTime(ball, start, n + 1) <= latest
+			clock.timeAt(n + 2) <= until &&
+			clock.timeAt(n + 1) <= latest
 		) {
 			n += 1;
 		}
-		const T = beatTime(ball, start, n);
+		const T = clock.timeAt(n);
 		if (T > latest) {
 			return undefined;
 		}
 		const jj = indexAt(T - 1);
 		const seg = ball[jj];
-		if (!plain(seg) || seg!.kind !== "hold") {
+		if (seg?.kind !== "hold" || !plain(seg)) {
 			return undefined;
 		}
 		// (A bounce of his dribble's beat - so it comes up on the beat it
 		// was always going to, whatever was timed to it after.)
-		const end = beatTime(ball, start, n + 1);
+		const end = clock.timeAt(n + 1);
 		// (Pieces of his dribble from then till it is back up - another
 		// beat, from the next top: from `end`, then - gone into it, the
 		// last of their rates on after it.)

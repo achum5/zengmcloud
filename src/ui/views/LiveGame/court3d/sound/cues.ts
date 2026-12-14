@@ -1,11 +1,5 @@
 import type { BallSeg, Beat, CourtTimeline, Fx } from "../director.ts";
-import {
-	BALL_R,
-	CROSS_RATE,
-	DOWN,
-	beatTime,
-	floorSpotOf,
-} from "../evaluate.ts";
+import { BALL_R, dribbleContacts, floorSpotOf } from "../evaluate.ts";
 import { floorTouches } from "../floorRoll.ts";
 import { COURT_H, RIM_Z, endX } from "../geometry.ts";
 import { spotAt } from "../possession/through.ts";
@@ -58,57 +52,20 @@ export type Cue = {
 	fine?: boolean;
 };
 
-const dribblingBy = (s: BallSeg | undefined, pid: number): boolean =>
-	s?.kind === "hold" && s.pid === pid && s.style === "dribble";
-
-// Never more bounces than this in one run of a dribble (a guard, nothing
-// real comes near it).
-const MOST_BOUNCES = 4000;
-
-// A man's dribble: the ball on the floor each bounce (see beatTime: a top of
-// the bounce at each whole beat, the floor DOWN of the way to the next).
 const dribbleCues = (tl: CourtTimeline, out: Cue[]) => {
-	const ball = tl.ball;
-	for (let i = 0; i < ball.length; i++) {
-		const s = ball[i]!;
-		if (s.kind !== "hold") {
-			continue;
-		}
-		const tr = tl.tracks.get(s.pid);
-		const at = (t: number, kind: CueKind, hard: number): Cue => {
-			const p = tr ? spotAt(tr, t) : undefined;
-			return { t, kind, hard, x: p?.x, y: p?.y, z: 0, fine: true };
-		};
-		if (s.style === "dribble") {
-			if (dribblingBy(ball[i - 1], s.pid)) {
-				continue;
-			}
-			let j = i;
-			while (dribblingBy(ball[j + 1], s.pid)) {
-				j++;
-			}
-			const end = ball[j + 1]?.t0 ?? tl.end;
-			for (let k = 0; k < MOST_BOUNCES; k++) {
-				const t = beatTime(ball, i, k + DOWN);
-				if (!(t < end)) {
-					break;
-				}
-				if (t >= s.t0) {
-					out.push(at(t, "dribble", 0.55));
-				}
-			}
-		} else if (s.style === "cross") {
-			const ms = 1000 / (s.rate ?? CROSS_RATE);
-			const end = ball[i + 1]?.t0 ?? tl.end;
-			for (let k = 0; k < MOST_BOUNCES; k++) {
-				const t = s.t0 + (k + 0.5) * ms;
-				if (!(t < end)) {
-					break;
-				}
-				out.push(at(t, "dribble", 0.45));
-			}
-		}
-	}
+	dribbleContacts(tl, (pid, t, style) => {
+		const tr = tl.tracks.get(pid);
+		const p = tr ? spotAt(tr, t) : undefined;
+		out.push({
+			t,
+			kind: "dribble",
+			hard: style === "cross" ? 0.45 : 0.55,
+			x: p?.x,
+			y: p?.y,
+			z: 0,
+			fine: true,
+		});
+	});
 };
 
 // The loose ball's hops (see evaluate's bounce, and floorRoll for one with
