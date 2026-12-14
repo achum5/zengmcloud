@@ -12,6 +12,7 @@
 // one it laid out, less what no man could do (a lurch, a corner turned on
 // the spot at a run). What each man wants comes next, a part at a time.
 
+import { steerAlong } from "./routeSteering.ts";
 import type { BallSeg, CourtTimeline, Move } from "./director.ts";
 import {
 	beatsAt,
@@ -402,8 +403,12 @@ export const follow = (
 				Math.max(2, CORNER_PACE * (0.5 + C.cos)) +
 				Math.sqrt(2 * BRAKE * Math.hypot(C.at.x - p.x, C.at.y - p.y));
 		}
-		let cx = (L.x - p.x) / reach + (look > 0 ? 0 : wx);
-		let cy = (L.y - p.y) / reach + (look > 0 ? 0 : wy);
+		const aim =
+			look > 0 && !(C && C.t < t + look * 1000) && !cut.hit(t, t + look * 1000)
+				? steerAlong(want, t, W, L, look, TURN)
+				: L;
+		let cx = (aim.x - p.x) / reach + (look > 0 ? 0 : wx);
+		let cy = (aim.y - p.y) / reach + (look > 0 ? 0 : wy);
 		const lv = Math.hypot(L1.x - L.x, L1.y - L.y) / dt;
 		// Where he is going to stand: pulled up into it evenly, and set -
 		// not crept up on.

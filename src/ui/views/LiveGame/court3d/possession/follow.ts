@@ -19,6 +19,7 @@
 // Swapped in for stepper.ts's own `follow`, one man at a time: same in,
 // same out.
 
+import { steerAlong } from "../routeSteering.ts";
 import { COURT_H, COURT_W, type Pt } from "../geometry.ts";
 import type { Sample, Spans } from "../stepper.ts";
 import type { Body } from "./body.ts";
@@ -346,8 +347,12 @@ export const followWith = (body: Body): Follow => {
 							Math.min(LOOK_MOST, see, (pace / body.brake) * 0.9 + 0.15),
 						);
 			const L = look > 0 ? (go(t + look * 1000) ?? G) : G;
-			const vx = look > 0 ? (L.x - G.x) / look : gx;
-			const vy = look > 0 ? (L.y - G.y) / look : gy;
+			const aim =
+				look > 0 && !cut.hit(t, t + look * 1000)
+					? steerAlong(go, t, G, L, look, body.side)
+					: L;
+			const vx = look > 0 ? (aim.x - G.x) / look : gx;
+			const vy = look > 0 ? (aim.y - G.y) / look : gy;
 			// Stood, and it sets him off: a beat to react first - his own -
 			// unless something of his is coming up he has to be in time for,
 			// or everybody is going for a shot.
