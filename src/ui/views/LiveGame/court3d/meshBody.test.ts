@@ -58,6 +58,21 @@ describe("mesh bodies", () => {
 		await loadMesh();
 	});
 
+	test("muscle changes upper arm taper without changing reach", () => {
+		const typical = bodyOf();
+		const arm = (strength: number) => {
+			const body = bodyOf(78, 210, MESH_BUILD, { strength });
+			const bones = poseBones(skeleton(body, poseAt("easy", 0)), body, typical);
+			const upper = bones[boneIndex("upperR")]!;
+			const fore = bones[boneIndex("foreR")]!;
+			return { taper: upper.rad / fore.rad, reach: body.upper + body.fore };
+		};
+		const lean = arm(0);
+		const strong = arm(1);
+		expect(strong.reach).toBe(lean.reach);
+		expect(strong.taper).toBeGreaterThan(lean.taper * 1.1);
+	});
+
 	test("loaded on asking", () => {
 		expect(meshReady()).toBe(true);
 	});
