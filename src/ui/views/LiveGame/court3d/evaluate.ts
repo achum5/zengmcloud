@@ -12,6 +12,8 @@ import type {
 	Sep,
 	Track,
 } from "./director.ts";
+import { bankBy } from "./bank.ts";
+export { bankFrom } from "./bank.ts";
 import { turnBetween, wrapAngle } from "./turnCurve.ts";
 import type { Staged } from "./parts.ts";
 import {
@@ -5848,78 +5850,13 @@ const driveOf = (tr: Track, anim: AnimName, t: number): number =>
 // of knee bend, without pitching forward when pushing off sideways.
 export const defensiveBrake = (drive: number) => Math.min(0, drive) / 3;
 
-// HOW HARD HE IS TURNING on the run (see PlayerState's bank): a man coming
-// round a corner at speed is pushed out of it, and leans into it to stay on
-// his feet - the faster and the tighter, the further. As hard as his way
-// has come round over the last BANK_MS at the speed he is going (feet a
-// second, a second, sideways) against all a man's feet will hold - round to
-// his left positive - a moment behind, as his lean into a start is, and
-// nothing to speak of left out: the wobble of a stride is not a turn.
-const BANK_FULL = 34;
-const BANK_MIN = 0.12;
-const BANK_MS = 130;
-const BANK_LAGS = [0, 65, 130];
-// (Slower than this, feet a second, he is not running through a turn - he
-// is stepping round.)
-const BANK_PACE = 5;
-export const bankFrom = (
-	spot: (t: number) => Pt,
-	t: number,
-	ms = BANK_MS,
-	lags = BANK_LAGS,
-): number => bankBy(spotBy, spot, t, ms, lags);
-// (The same, where he is `spot(of, t, out)` written into `out` - nothing
-// made to ask it: every man, every frame.)
-const bankA = { x: 0, y: 0 };
-const bankB = { x: 0, y: 0 };
-const bankC = { x: 0, y: 0 };
-const bankBy = <C>(
-	spot: (of: C, t: number, out: Pt) => void,
-	of: C,
-	t: number,
-	ms: number,
-	lags: number[],
-): number => {
-	const dt = ms / 1000;
-	const a = bankA;
-	const b = bankB;
-	const c = bankC;
-	let sum = 0;
-	for (let i = 0; i < lags.length; i++) {
-		const lag = lags[i]!;
-		spot(of, t - lag - 2 * ms, a);
-		spot(of, t - lag - ms, b);
-		spot(of, t - lag, c);
-		const ux = (b.x - a.x) / dt;
-		const uy = (b.y - a.y) / dt;
-		const vx = (c.x - b.x) / dt;
-		const vy = (c.y - b.y) / dt;
-		const pace = (Math.hypot(ux, uy) + Math.hypot(vx, vy)) / 2;
-		if (pace < BANK_PACE) {
-			continue;
-		}
-		// (His left is (sin, -cos) of the way he goes: sideways to it, the
-		// change in his way.)
-		const left = -(ux * vy - uy * vx) / pace / dt;
-		sum += Math.max(-1, Math.min(1, left / BANK_FULL));
-	}
-	const d = sum / lags.length;
-	return (
-		(Math.sign(d) * Math.max(0, Math.abs(d) - BANK_MIN)) / (1 - BANK_MIN) || 0
-	);
-};
-const spotBy = (spot: (t: number) => Pt, t: number, out: Pt) => {
-	const p = spot(t);
-	out.x = p.x;
-	out.y = p.y;
-};
 const spotOn = (tr: Track, t: number, out: Pt) => {
 	whereAt(tr, t);
 	out.x = wX;
 	out.y = wY;
 };
 const bankOf = (tr: Track, anim: AnimName, t: number): number =>
-	DRIVES.has(anim) ? bankBy(spotOn, tr, t, BANK_MS, BANK_LAGS) : 0;
+	DRIVES.has(anim) ? bankBy(spotOn, tr, t) : 0;
 // How far off the floor his stride takes him (short steps: see shortLift).
 const liftOf = (
 	anim: AnimName,
