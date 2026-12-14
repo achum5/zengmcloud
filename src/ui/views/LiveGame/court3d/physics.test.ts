@@ -64,6 +64,13 @@ describe("3D ball at the rim", () => {
 		assert.isFalse(p.made);
 		assert.isAbove(p.touches.length, 0);
 		assert.isTrue(p.touches[0]!.rim);
+		const hit = p.touches[0]!;
+		const q = playAt(p.pts, hit.t, p.impacts);
+		assert.closeTo(
+			Math.hypot(q.x - hit.at.x, q.y - hit.at.y, q.z - hit.at.z),
+			0.416,
+			1e-9,
+		);
 		// Back the way it came.
 		assert.isAbove(p.end.v.x, 0);
 		assert.isFalse(through(p.pts, 0));
@@ -77,7 +84,19 @@ describe("3D ball at the rim", () => {
 		);
 		const glass = p.touches.find((h) => !h.rim);
 		assert.isDefined(glass);
+		const q = playAt(p.pts, glass!.t, p.impacts);
+		assert.closeTo(q.x - glass!.at.x, 0.39, 1e-9);
 		assert.closeTo(glass!.at.x, rimX(0) - 1.25, 0.01);
+	});
+
+	test("playback follows both contacts between samples", () => {
+		const pts = [0, 0, 0, 1, 0, 0];
+		const hits = [2, 2, 0, 0, 6, 0, 0, 0];
+		assert.equal(playAt(pts, 1, hits).x, 1);
+		assert.equal(playAt(pts, 4, hits).x, 1);
+		assert.equal(playAt(pts, 8, hits).x, 0.5);
+		assert.equal(playAt(pts, SAMPLE_MS, hits).x, 1);
+		assert.equal(playAt(pts, 4).x, 0.4);
 	});
 
 	test("the same shot plays out the same way every time", () => {
@@ -304,5 +323,50 @@ describe("3D ball at the rim", () => {
 		}
 		const w = spinAlong(air, { x: 1, y: -12, z: 0.5 });
 		assert.deepEqual(w.slice(-3), [1, -12, 0.5]);
+	});
+});
+
+describe("backboard edges", () => {
+	const toward = (side: Side, y: number, z: number) => {
+		const dir = side === 0 ? -1 : 1;
+		return playShot(
+			side,
+			{ x: rimX(side) + dir * 0.25, y, z },
+			{ x: dir * 12, y: 0, z: 0 },
+			100,
+			0,
+		);
+	};
+
+	test("a partial overlap kicks sideways off the edge at either basket", () => {
+		for (const side of [0, 1] as const) {
+			for (const sign of [-1, 1]) {
+				const p = toward(side, 25 + sign * 3.2, 11.5);
+				assert.equal(p.touches.length, 1);
+				const hit = p.touches[0]!;
+				assert.isFalse(hit.rim);
+				assert.equal(hit.at.y, 25 + sign * 3);
+				assert.isAbove(sign * p.end.v.y, 5);
+				assert.isAbove((side === 0 ? 1 : -1) * p.end.v.x, 0);
+				assert.isBelow(hit.hard, 12);
+			}
+		}
+	});
+
+	test("underside contact pushes down and the top corner pushes up and out", () => {
+		const low = toward(0, 27, 9.35);
+		assert.equal(low.touches[0]!.at.z, 9.5);
+		assert.isBelow(low.end.v.z, -7);
+		const corner = toward(1, 28.15, 13.2);
+		assert.deepEqual(corner.touches[0]!.at, { x: 90, y: 28, z: 13 });
+		assert.isAbove(corner.end.v.z, 0);
+		assert.isAbove(corner.end.v.y, 0);
+	});
+
+	test("a sphere clearing the diagonal of the corner stays untouched", () => {
+		const p = toward(0, 28.36, 13.38);
+		assert.equal(p.touches.length, 0);
+		assert.equal(p.end.v.x, -12);
+		assert.equal(p.end.v.y, 0);
 	});
 });

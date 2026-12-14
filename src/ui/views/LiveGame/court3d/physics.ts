@@ -61,6 +61,12 @@ const BOARD_BACK = 1.25;
 const BOARD_HALF = 3;
 const BOARD_LOW = 9.5;
 const BOARD_HIGH = 13;
+
+// Closest point on the finite glass. The shot search and the collision
+// solver must agree about how much of the ball clears an edge or corner.
+const boardY = (y: number) =>
+	Math.max(COURT_H / 2 - BOARD_HALF, Math.min(COURT_H / 2 + BOARD_HALF, y));
+const boardZ = (z: number) => Math.max(BOARD_LOW, Math.min(BOARD_HIGH, z));
 // The net hangs a foot and a half, narrowing to about a foot across, and
 // slows whatever goes down through it.
 const NET_DEPTH = 1.55;
@@ -97,17 +103,17 @@ const gapOf = (side: Side, q: Pt3): number => {
 	const dr = Math.sqrt(hx * hx + hy * hy) - RING;
 	const dz = q.z - RIM_Z;
 	const rim = Math.sqrt(dr * dr + dz * dz) - TOUCH;
-	const off = (q.x - (cx + attackDir(side) * BOARD_BACK)) * -attackDir(side);
-	return Math.abs(q.y - cy) < BOARD_HALF + BALL_R &&
-		q.z > BOARD_LOW - BALL_R &&
-		q.z < BOARD_HIGH + BALL_R
-		? Math.min(rim, off - BALL_R)
-		: rim;
+	const dx = q.x - (cx + attackDir(side) * BOARD_BACK);
+	const dy = q.y - boardY(q.y);
+	const height = q.z - boardZ(q.z);
+	return Math.min(rim, Math.sqrt(dx * dx + dy * dy + height * height) - BALL_R);
 };
 
 export type ShotPlay = {
 	// Where it is every SAMPLE_MS from the start: x, y, z, x, y, z, ...
 	pts: number[];
+	// Ball centers at contacts between samples, packed as ms, x, y, z.
+	impacts?: number[];
 	// How it spins at each of `pts` (radians a second, about the axis it
 	// points along, the right-hand way: x, y, z, ...) - as the iron and the
 	// glass leave it. (For the picture: see turnsOf.)
@@ -206,6 +212,7 @@ export const playShot = (
 	};
 	const pts: number[] = [x, y, z];
 	const touches: Touch[] = [];
+	let impacts: number[] | undefined;
 	let made = false;
 	// A basket comes down through the ring from above it. One that comes up
 	// under the iron and drops back, or up through the hoop from below, is
@@ -230,6 +237,7 @@ export const playShot = (
 	let k = 0;
 	for (k = 1; k <= steps; k++) {
 		const t = k * STEP * 1000;
+		const priorTouches = touches.length;
 		vz -= GRAVITY * STEP;
 		x += vx * STEP;
 		y += vy * STEP;
@@ -282,26 +290,38 @@ export const playShot = (
 			y = qy + ny * TOUCH;
 			z = RIM_Z + nz * TOUCH;
 		}
-		// The glass.
-		const s = (x - bx) * away;
-		if (
-			s < BALL_R &&
-			s > -BALL_R &&
-			Math.abs(y - cy) < BOARD_HALF &&
-			z > BOARD_LOW &&
-			z < BOARD_HIGH
-		) {
-			const vn = vx * away;
-			if (vn < 0) {
-				contact(away, 0, 0, vn, BOARD_BOUNCE, GLASS_GRIP);
-				touches.push({
-					t,
-					at: { x: bx, y, z },
-					rim: false,
-					hard: -vn,
-				});
+		// The glass. At an edge the normal points from the actual point
+		// of contact to the center of the ball. A graze can therefore
+		// redirect it sideways or down instead of straight back out.
+		const glassX = x - bx;
+		if (Math.abs(glassX) < BALL_R) {
+			const edgeY = boardY(y);
+			const edgeZ = boardZ(z);
+			const glassY = y - edgeY;
+			const glassZ = z - edgeZ;
+			const d2 = glassX * glassX + glassY * glassY + glassZ * glassZ;
+			if (d2 < BALL_R * BALL_R) {
+				const distance = Math.sqrt(d2);
+				const nx = distance > 0 ? glassX / distance : away;
+				const ny = distance > 0 ? glassY / distance : 0;
+				const nz = distance > 0 ? glassZ / distance : 0;
+				const vn = vx * nx + vy * ny + vz * nz;
+				if (vn < 0) {
+					contact(nx, ny, nz, vn, BOARD_BOUNCE, GLASS_GRIP);
+					touches.push({
+						t,
+						at: { x: bx, y: edgeY, z: edgeZ },
+						rim: false,
+						hard: -vn,
+					});
+				}
+				x = bx + nx * BALL_R;
+				y = edgeY + ny * BALL_R;
+				z = edgeZ + nz * BALL_R;
 			}
-			x = bx + away * BALL_R;
+		}
+		if (touches.length !== priorTouches && k % every !== 0) {
+			(impacts ??= []).push(t, x, y, z);
 		}
 		// The net: inside the hoop and below it, it gives a little and slows
 		// the ball - and keeps it from going out sideways.
@@ -380,6 +400,7 @@ export const playShot = (
 		made,
 		decided: decided ?? t,
 		touches,
+		...(impacts ? { impacts } : {}),
 		underNet,
 		end: {
 			t,
@@ -391,18 +412,53 @@ export const playShot = (
 };
 
 // Where the ball is `ms` into a play.
-export const playAt = (pts: number[], ms: number): Pt3 => {
+export const playAt = (
+	pts: number[],
+	ms: number,
+	impacts?: readonly number[],
+): Pt3 => {
 	const n = pts.length / 3;
 	const f = Math.max(0, Math.min(n - 1, ms / SAMPLE_MS));
 	const i = Math.min(n - 2, Math.floor(f));
 	if (i < 0) {
 		return { x: pts[0]!, y: pts[1]!, z: pts[2]! };
 	}
-	const u = f - i;
+	let left: readonly number[] = pts;
+	let right: readonly number[] = pts;
+	let a = i * 3;
+	let b = a + 3;
+	let u = f - i;
+	// Split only the interval containing a bounce. The regular samples
+	// still index spin and time, even when two contacts share an interval.
+	if (impacts && u > 0 && u < 1) {
+		let start = i * SAMPLE_MS;
+		let end = start + SAMPLE_MS;
+		for (let j = 0; j < impacts.length; j += 4) {
+			const t = impacts[j]!;
+			if (t >= end) {
+				break;
+			}
+			if (t <= start) {
+				continue;
+			}
+			if (t > ms) {
+				right = impacts;
+				b = j + 1;
+				end = t;
+				break;
+			}
+			left = impacts;
+			a = j + 1;
+			start = t;
+		}
+		if (left !== pts || right !== pts) {
+			u = (ms - start) / (end - start);
+		}
+	}
 	return {
-		x: pts[i * 3]! + (pts[i * 3 + 3]! - pts[i * 3]!) * u,
-		y: pts[i * 3 + 1]! + (pts[i * 3 + 4]! - pts[i * 3 + 1]!) * u,
-		z: pts[i * 3 + 2]! + (pts[i * 3 + 5]! - pts[i * 3 + 2]!) * u,
+		x: left[a]! + (right[b]! - left[a]!) * u,
+		y: left[a + 1]! + (right[b + 1]! - left[a + 1]!) * u,
+		z: left[a + 2]! + (right[b + 2]! - left[a + 2]!) * u,
 	};
 };
 

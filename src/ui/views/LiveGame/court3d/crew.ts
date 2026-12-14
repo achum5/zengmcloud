@@ -1030,7 +1030,7 @@ const ballSpot = (tl: CourtTimeline, t: number): Pt => {
 				clamp((t - seg.t0) / Math.max(1, seg.t1 - seg.t0), 0, 1),
 			);
 		case "path":
-			return playAt(seg.pts, t - seg.t0);
+			return playAt(seg.pts, t - seg.t0, seg.impacts);
 	}
 };
 
