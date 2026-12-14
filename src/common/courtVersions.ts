@@ -52,6 +52,19 @@ export const versionPictures = (
 	return own?.pictures ?? [];
 };
 
+// A COURT PUT ON IN PLACE OF ANOTHER - a file's floor, Team Info's say,
+// over the team's: with its own versions if it has any, or else the one's it
+// replaces. A version is pictures laid on the floor for an occasion (the
+// playoffs' logos in their spots, say), placed from center court on whatever
+// floor is under them, so a new floor doesn't take them up.
+export const keepingVersions = <T extends Versioned>(
+	court: T,
+	was: Versioned | undefined,
+): T =>
+	court.versions !== undefined || was?.versions === undefined
+		? court
+		: { ...court, versions: was.versions };
+
 // Every picture a court's versions name.
 export const allVersionPictures = (
 	court: Versioned | undefined,

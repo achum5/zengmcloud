@@ -3,7 +3,10 @@ import { idb } from "../db/index.ts";
 import g from "./g.ts";
 import { COURT_PICTURE_KEYS, lookPictureIds } from "./courtPictures.ts";
 import { takeArenaLooks } from "../core/game/replayLooks.ts";
-import { allVersionPictures } from "../../common/courtVersions.ts";
+import {
+	allVersionPictures,
+	keepingVersions,
+} from "../../common/courtVersions.ts";
 import { isSchoolTid } from "../../common/college.ts";
 import { realGearFor } from "../../common/realGear.ts";
 import { realShoeFor } from "../../common/realShoes.ts";
@@ -167,7 +170,8 @@ export const withRealLooks = async (
 			if (real.court === null) {
 				delete next.court;
 			} else {
-				next.court = real.court;
+				// (Its occasions' pictures, as kept, on the real floor.)
+				next.court = keepingVersions(real.court, kept.court);
 			}
 		}
 		if (real.jerseySkins && !uploadedSkins(kept.jerseySkins, ids)) {

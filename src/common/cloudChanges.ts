@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1418,
+		date: "2026-12-14",
+		text: "Courts: playoff, finals and home opener pictures placed on a team's court (like the NBA Playoffs logo) are no longer thrown away when Apply Team Info or a new season puts that team's real floor on. They stay in their spots on the new floor, and old replays keep them too.",
+	},
+	{
 		n: 1417,
 		date: "2026-12-14",
 		text: "3D games: players' shoulders ease into and out of a lean as they speed up from a jog through a turn, instead of snapping to it, and a player's lean no longer jerks right before or after a replay cut.",

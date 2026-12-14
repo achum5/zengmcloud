@@ -120,6 +120,28 @@ describe("an old replay in its season's real look", () => {
 		assert.deepEqual(looks.teams[0]!.scoreBug, REAL_2008.scoreBug);
 	});
 
+	test("the court's playoff pictures the replay kept stay on Team Info's floor", async () => {
+		await setup(REAL_2008);
+		const kept = stockLooks();
+		const versions = {
+			playoffs: {
+				pictures: [
+					{ image: "https://example.com/playoffs.png", pair: true as const },
+				],
+			},
+		};
+		kept.teams[0]!.court = {
+			floorImageURL: "https://example.com/old.jpg",
+			versions,
+		};
+		const looks = await withRealLooks(kept, game());
+		assert.strictEqual(
+			looks.teams[0]!.court?.floorImageURL,
+			REAL_2008.court.floorImageURL,
+		);
+		assert.deepEqual(looks.teams[0]!.court?.versions, versions);
+	});
+
 	test("a picture someone uploaded stays", async () => {
 		await setup(REAL_2008);
 		const kept = stockLooks();

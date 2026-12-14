@@ -41,6 +41,7 @@ import {
 } from "../../common/arenaAdPictures.ts";
 import {
 	allVersionPictures,
+	keepingVersions,
 	versionOfGame,
 	versionPictures,
 	withVersionPictures,
@@ -832,7 +833,10 @@ export const putRealLooks = async (
 
 	if (looks.court) {
 		try {
-			t.court = await mapCourtURLs(looks.court, (url) => keep(url));
+			const court = await mapCourtURLs(looks.court, (url) => keep(url));
+			// (Its occasions' pictures - the playoffs' logos - stay on the new
+			// floor, unless the whole look is put on.)
+			t.court = whole ? court : keepingVersions(court, t.court);
 			changed = true;
 		} catch (error) {
 			console.error(error);

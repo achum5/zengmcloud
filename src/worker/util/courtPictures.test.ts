@@ -428,6 +428,67 @@ describe("court pictures", () => {
 		});
 	});
 
+	test("a real floor put on keeps the court's playoff pictures, and they're laid on in a playoff game", async () => {
+		await setup();
+		const logo = await storePicture(PNG(11));
+		const playoffs = {
+			pictures: [
+				{ image: `${PIC}${logo}`, adjust: { dx: -30, dy: 20 }, pair: true },
+			],
+		};
+		const t0 = (await idb.cache.teams.get(0))!;
+		t0.court = {
+			floorImageURL: "https://example.com/2026.jpg",
+			versions: { playoffs },
+		};
+		await idb.cache.teams.put(t0);
+		// (Team Info's floor for a new season - or Apply Team Info - lists no
+		// versions of its own.)
+		const letGo = new Set<string>();
+		assert.isTrue(
+			await applyRealTeamLooks(
+				t0,
+				{
+					court: {
+						floorImageURL: "https://example.com/2027.jpg",
+						floorLines: "picture",
+					},
+				},
+				{ letGo },
+			),
+		);
+		await prunePictures(letGo);
+		const t = (await idb.cache.teams.get(0))!;
+		assert.strictEqual(t.court?.floorImageURL, "https://example.com/2027.jpg");
+		assert.deepStrictEqual(t.court?.versions, { playoffs });
+		assert.ok(await idb.cache.jerseySkins.get(logo));
+		const laid = await homeCourtForGame(await resolveCourt(t.court), {
+			gid: 1,
+			season: g.get("season"),
+			playoffs: true,
+			teams: [{ tid: 0 }, { tid: 1 }],
+		});
+		assert.deepStrictEqual(
+			laid?.decals?.map((d) => d.href),
+			[PNG(11)],
+		);
+		// A floor with versions of its own brings them; a whole look (a moved
+		// team) leaves none of the old court's.
+		const own = {
+			finals: { pictures: [{ image: "https://example.com/f.png" }] },
+		};
+		await applyRealTeamLooks(t, {
+			court: { floorImageURL: "https://example.com/x.jpg", versions: own },
+		});
+		assert.deepStrictEqual(t.court?.versions, own);
+		await applyRealTeamLooks(
+			t,
+			{ court: { floorImageURL: "https://example.com/y.jpg" } },
+			{ whole: true },
+		);
+		assert.strictEqual(t.court?.versions, undefined);
+	});
+
 	test("a moved team's whole real look: what the new one doesn't list comes off", async () => {
 		await setup();
 		const t0 = (await idb.cache.teams.get(0))!;
