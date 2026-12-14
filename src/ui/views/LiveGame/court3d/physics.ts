@@ -118,6 +118,8 @@ export type ShotPlay = {
 	// points along, the right-hand way: x, y, z, ...) - as the iron and the
 	// glass leave it. (For the picture: see turnsOf.)
 	ws: number[];
+	// Step index and angular velocity immediately after each impulse.
+	spinChanges?: number[];
 	// How long it stayed on the iron, rolling along it (ms).
 	onIron: number;
 	// The longest it stayed round the rim, over it or in among the iron
@@ -168,6 +170,7 @@ export const playShot = (
 	let wy = ay * spin0;
 	let wz = 0;
 	const ws: number[] = [wx, wy, wz];
+	let spinChanges: number[] | undefined;
 	// The ball against something at its skin, pushed off it along n (into
 	// it at vn): bounced, unless it is slow into it, and dragged along it
 	// by the grip there, its spin turned over by the drag.
@@ -238,6 +241,9 @@ export const playShot = (
 	for (k = 1; k <= steps; k++) {
 		const t = k * STEP * 1000;
 		const priorTouches = touches.length;
+		const oldX = wx;
+		const oldY = wy;
+		const oldZ = wz;
 		vz -= GRAVITY * STEP;
 		x += vx * STEP;
 		y += vy * STEP;
@@ -320,6 +326,9 @@ export const playShot = (
 				z = edgeZ + nz * BALL_R;
 			}
 		}
+		if (wx !== oldX || wy !== oldY || wz !== oldZ) {
+			(spinChanges ??= []).push(k, wx, wy, wz);
+		}
 		if (touches.length !== priorTouches && k % every !== 0) {
 			(impacts ??= []).push(t, x, y, z);
 		}
@@ -400,6 +409,7 @@ export const playShot = (
 		made,
 		decided: decided ?? t,
 		touches,
+		...(spinChanges ? { spinChanges } : {}),
 		...(impacts ? { impacts } : {}),
 		underNet,
 		end: {
@@ -411,50 +421,56 @@ export const playShot = (
 	};
 };
 
+// Bracket playback time with the nearest regular or contact samples.
+// Position and orientation share a clock, with different packed widths.
+const sampleInterval = (
+	values: number[],
+	width: number,
+	ms: number,
+	contacts?: readonly number[],
+) => {
+	const n = values.length / width;
+	const f = Math.max(0, Math.min(n - 1, ms / SAMPLE_MS));
+	const i = Math.min(n - 2, Math.floor(f));
+	if (i < 0) {
+		return { left: values, right: values, a: 0, b: 0, u: 0 };
+	}
+	let start = i * SAMPLE_MS;
+	let end = start + SAMPLE_MS;
+	let a = i * width;
+	let b = a + width;
+	let left: readonly number[] = values;
+	let right: readonly number[] = values;
+	if (contacts && ms > start && ms < end) {
+		for (let j = 0; j < contacts.length; j += width + 1) {
+			const t = contacts[j]!;
+			if (t >= end) {
+				break;
+			}
+			if (t > ms) {
+				right = contacts;
+				b = j + 1;
+				end = t;
+				break;
+			}
+			if (t > start) {
+				left = contacts;
+				a = j + 1;
+				start = t;
+			}
+		}
+	}
+	const u = left === values && right === values ? f - i : (ms - start) / (end - start);
+	return { left, right, a, b, u };
+};
+
 // Where the ball is `ms` into a play.
 export const playAt = (
 	pts: number[],
 	ms: number,
 	impacts?: readonly number[],
 ): Pt3 => {
-	const n = pts.length / 3;
-	const f = Math.max(0, Math.min(n - 1, ms / SAMPLE_MS));
-	const i = Math.min(n - 2, Math.floor(f));
-	if (i < 0) {
-		return { x: pts[0]!, y: pts[1]!, z: pts[2]! };
-	}
-	let left: readonly number[] = pts;
-	let right: readonly number[] = pts;
-	let a = i * 3;
-	let b = a + 3;
-	let u = f - i;
-	// Split only the interval containing a bounce. The regular samples
-	// still index spin and time, even when two contacts share an interval.
-	if (impacts && u > 0 && u < 1) {
-		let start = i * SAMPLE_MS;
-		let end = start + SAMPLE_MS;
-		for (let j = 0; j < impacts.length; j += 4) {
-			const t = impacts[j]!;
-			if (t >= end) {
-				break;
-			}
-			if (t <= start) {
-				continue;
-			}
-			if (t > ms) {
-				right = impacts;
-				b = j + 1;
-				end = t;
-				break;
-			}
-			left = impacts;
-			a = j + 1;
-			start = t;
-		}
-		if (left !== pts || right !== pts) {
-			u = (ms - start) / (end - start);
-		}
-	}
+	const { left, right, a, b, u } = sampleInterval(pts, 3, ms, impacts);
 	return {
 		x: left[a]! + (right[b]! - left[a]!) * u,
 		y: left[a + 1]! + (right[b + 1]! - left[a + 1]!) * u,
@@ -814,18 +830,35 @@ export function* shotTries(
 // How far the ball has turned, from the start of a play, at each of its
 // points (see ShotPlay ws): a turn as a unit quaternion (w, x, y, z, ...)
 // about axes fixed on the floor - for the picture only.
-export const turnsOf = (ws: number[]): number[] => {
+export const shotTurns = (play: ShotPlay) => {
+	const impactTurns: number[] = [];
+	const turns = turnsOf(play.ws, play.spinChanges, impactTurns);
+	return impactTurns.length ? { turns, impactTurns } : { turns };
+};
+
+export const turnsOf = (
+	ws: number[],
+	changes?: readonly number[],
+	impactTurns?: number[],
+): number[] => {
 	const out: number[] = [1, 0, 0, 0];
 	let qw = 1;
 	let qx = 0;
 	let qy = 0;
 	let qz = 0;
-	const SUB = 5;
+	const SUB = Math.round(SAMPLE_MS / (1000 * STEP));
+	let next = 0;
+	let step = 0;
 	const h = SAMPLE_MS / 1000 / SUB;
 	for (let k = 3; k < ws.length; k += 3) {
-		const ax = ws[k]!;
-		const ay = ws[k + 1]!;
-		const az = ws[k + 2]!;
+		// A collision changes the spin only after the step that reaches it.
+		// Leave the regular samples in place for drag and floor playback.
+		const start = changes && next < changes.length && changes[next]! <= step + SUB
+				? k - 3
+				: k;
+		let ax = ws[start]!;
+		let ay = ws[start + 1]!;
+		let az = ws[start + 2]!;
 		for (let s = 0; s < SUB; s++) {
 			// dq = 1/2 (0, w) q.
 			const dw = -0.5 * (ax * qx + ay * qy + az * qz);
@@ -841,6 +874,16 @@ export const turnsOf = (ws: number[]): number[] => {
 			qx /= l;
 			qy /= l;
 			qz /= l;
+			step++;
+			if (changes && changes[next] === step) {
+				if (step % SUB !== 0) {
+					impactTurns?.push(step * STEP * 1000, qw, qx, qy, qz);
+				}
+				ax = changes[next + 1]!;
+				ay = changes[next + 2]!;
+				az = changes[next + 3]!;
+				next += 4;
+			}
 		}
 		out.push(qw, qx, qy, qz);
 	}
@@ -931,18 +974,19 @@ export const qTurn = (
 	];
 };
 // The turn at `ms` into a play's turns (see turnsOf).
-export const turnAt = (turns: number[], ms: number): Quat => {
-	const n = turns.length / 4;
-	const f = Math.max(0, Math.min(n - 1, ms / SAMPLE_MS));
-	const i = Math.min(n - 2, Math.floor(f));
-	if (i < 0) {
+export const turnAt = (
+	turns: number[],
+	ms: number,
+	impactTurns?: readonly number[],
+): Quat => {
+	if (turns.length <= 4) {
 		return [turns[0]!, turns[1]!, turns[2]!, turns[3]!];
 	}
-	const k = i * 4;
+	const { left, right, a, b, u } = sampleInterval(turns, 4, ms, impactTurns);
 	return qBlend(
-		[turns[k]!, turns[k + 1]!, turns[k + 2]!, turns[k + 3]!],
-		[turns[k + 4]!, turns[k + 5]!, turns[k + 6]!, turns[k + 7]!],
-		f - i,
+		[left[a]!, left[a + 1]!, left[a + 2]!, left[a + 3]!],
+		[right[b]!, right[b + 1]!, right[b + 2]!, right[b + 3]!],
+		u,
 	);
 };
 // Coming down on the floor going v, spinning w: how it spins as it comes

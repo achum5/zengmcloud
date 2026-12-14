@@ -14021,7 +14021,10 @@ const spunTurn = (
 	const seg = tl.ball[i]!;
 	if (seg.kind === "path") {
 		return seg.turns
-			? qMul(turnAt(seg.turns, Math.min(t, seg.t1) - seg.t0), from.q)
+			? qMul(
+					turnAt(seg.turns, Math.min(t, seg.t1) - seg.t0, seg.impactTurns),
+					from.q,
+				)
 			: from.q;
 	}
 	if (seg.kind === "fly") {

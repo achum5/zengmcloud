@@ -154,7 +154,7 @@ import {
 	playShot,
 	SAMPLE_MS,
 	touchHeard,
-	turnsOf,
+	shotTurns,
 	type FoundShot,
 	type MissStyle,
 	type ShotKind,
@@ -680,6 +680,7 @@ export type BallSeg = (
 			// turned on from roll0, with no `spin` of its own. And how it
 			// spins at t1 (radians a second).
 			turns?: number[];
+			impactTurns?: number[];
 			w1?: Pt3;
 	  }
 ) & {
@@ -17964,7 +17965,7 @@ class Director {
 			roll0: (spin * found.handoff) / 1000,
 			spin,
 			way: Math.atan2(found.p.y - from.y, found.p.x - from.x),
-			turns: turnsOf(found.play.ws),
+			...shotTurns(found.play),
 			w1: found.play.end.w,
 		});
 		this.holder = undefined;
@@ -22748,7 +22749,7 @@ class Director {
 					t1: t0 + (slam.pts.length / 3 - 1) * SAMPLE_MS,
 					pts: slam.pts,
 					impacts: slam.impacts,
-					turns: turnsOf(slam.ws),
+					...shotTurns(slam),
 					w1: slam.end.w,
 					v0: slamV,
 					roll0: 0,
