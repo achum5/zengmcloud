@@ -212,7 +212,7 @@ import {
 	stepTimeline,
 } from "./stepper.ts";
 import { clearOfTheBall } from "./possession/clear.ts";
-import { transitionAim, transitionQ } from "./transitionD.ts";
+import { runBackPace, transitionAim, transitionQ } from "./transitionD.ts";
 import { bodyOf as ownBodyOf } from "./possession/body.ts";
 import {
 	type Defender,
@@ -9077,7 +9077,12 @@ class Director {
 	// once - not stood in their stance at the wrong end until it is brought
 	// up: back down the floor into the paint and round it, the way a
 	// defense gets back - the rim first, then the man (whatever they do
-	// next, they do from there) - flat out, if it is a break.
+	// next, they do from there) - each at the pace NBA men got back at (see
+	// runBackPace), harder if it is a break: his own place among them the
+	// one he has waiting on a man up the floor (see transQ) - the man who
+	// sits back deep the one who gets back hard. (Not flat out: the man
+	// bringing it up reads how many of them are back - see upTheFloor - and
+	// the five who play it get back no quicker than real men.)
 	private getBack(def: Side, t: number, flatOut: boolean) {
 		const rx = rimX(other(def));
 		const runs: { pid: number; P: Pt; to: Pt; at: number }[] = [];
@@ -9125,13 +9130,13 @@ class Director {
 					r.at = Math.max(r.at, q.at + BACK_BEHIND);
 				}
 			}
-			// (On a break, flat out - worn down, a step slower at it.)
+			// (Worn down, a step slower at it.)
 			const worn = this.tired(r.pid) ?? 0;
 			this.go(
 				r.pid,
 				clampPt(r.to),
 				r.at + Math.round(WORN_LATE * worn),
-				(flatOut ? SPRINT : RUN) * (1 - WORN_SLOWER * worn),
+				runBackPace(1 - backOf(r.pid), flatOut) * (1 - WORN_SLOWER * worn),
 				"run",
 				undefined,
 				{ effort: flatOut ? BURST : 1 },

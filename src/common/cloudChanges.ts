@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1415,
+		date: "2026-12-14",
+		text: "3D games: after a rebound or a steal, the player bringing the ball up now pushes it while the defense is still getting back, like NBA guards do. Defenders used to run back faster than any NBA player does, so he nearly always saw all five back already and walked it up. Now they get back at real NBA speeds (harder on a fast break), and the ball crosses half court at about 12 feet a second on these trips instead of 10.8 (NBA: 13.7).",
+	},
+	{
 		n: 1414,
 		date: "2026-12-14",
 		text: "Draft page in shared leagues: each player now has a single Draft button, and the Sim one pick, To your next pick, To end of draft and Sim to pick buttons are gone. The draft moves on with the ready-up, like the rest of the offseason.",

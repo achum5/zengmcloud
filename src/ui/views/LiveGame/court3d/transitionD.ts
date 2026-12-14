@@ -184,3 +184,20 @@ export const transitionAim = (
 	const a = onBall ? k(2) * am : k(0) * am + k(1) * (ab - am);
 	return { x: rim.x + sx * r * Math.cos(a), y: rim.y + r * Math.sin(a) };
 };
+
+// HOW HARD HE GETS BACK: each defender 50 ft or more from the rim he now
+// defends as the ball changes hands, his quickest second running back to
+// it in the five after - the 10th, 25th, 50th, 75th, 90th percentiles - on
+// a push (the ball over half court within 4 s) and not. (15 SportVU games
+// of 2015-16, the 6 the 3D game is measured against held out: 7,600 runs
+// back. None quicker than 19 ft/s at the 90th - nobody runs back flat out
+// the way he would after a loose ball.)
+// prettier-ignore
+export const RUN_BACK_PUSH = [10.4, 12.5, 14.6, 16.8, 18.7];
+// prettier-ignore
+export const RUN_BACK = [7.6, 9.9, 12.3, 14.3, 15.8];
+
+// How fast (ft/s) a defender gets back, at `q` (0-1) among NBA men -
+// harder on a push.
+export const runBackPace = (q: number, push: boolean): number =>
+	atQ(push ? RUN_BACK_PUSH : RUN_BACK, q);
