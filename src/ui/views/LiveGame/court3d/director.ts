@@ -1411,10 +1411,8 @@ const SHOT_FOLLOW_IN = 15;
 // to no nearer than this.
 const BACK_REACT = 250;
 // The new sim's defense (see defending): back and onto his man himself from
-// this long after the ball changes hands (ms) - if he has picked him up
-// within this long of it (ms).
+// this long after the ball changes hands (ms).
 const TURN_READ = BACK_REACT;
-const TURN_PICK_UP = 12000;
 // Off an assist, how long he points back at the man who found him on his
 // way down the floor (ms).
 const THANKS_MS = 1200;
@@ -3853,10 +3851,13 @@ class Director {
 	// ... and the runs of a defender's the play has him make himself, in the
 	// middle of guarding his man: stepping up to stop the ball.
 	private readonly planned = new Map<number, [number, number][]>();
-	// When the ball changed hands, the side now on defense, and whether the
-	// trip was a break (see defending: back and onto his man himself, unless
-	// the play has the break beat them).
-	private readonly turns: { t: number; def: Side; brk: boolean }[] = [];
+	// When each trip began, the side on defense in it, and who of them is on
+	// whom in it (see defending: back and onto his man himself).
+	private readonly turns: {
+		t: number;
+		def: Side;
+		men: Map<number, number>;
+	}[] = [];
 	// Men on the ball letting them dribble out the clock: where they stand
 	// off him, from when till when (see concede).
 	private readonly conceded: {
@@ -5776,28 +5777,38 @@ class Director {
 	// and what he and his man are like at it.
 	private defending(): Defending {
 		const by = new Map<number, Defender>();
-		// Getting back after the ball changes hands - not on a break, which
-		// the play has beat them - each onto the man he picks up as it comes
-		// up the floor, from as soon as he sees it go.
-		for (const [pid, gs] of this.guards) {
-			const side = this.tracks.get(pid)?.team;
-			for (const turn of this.turns) {
-				if (turn.brk || turn.def !== side) {
+		// Every trip, each of the five is on his man himself from as soon as
+		// he sees it begin - the ball theirs now, back down the floor and
+		// onto the man he picks up as it comes - till the play first has him
+		// on a man: on him (or, the trip over before it does - a break, a shot
+		// up early - on the man he has in it), not running the play's own
+		// way back for him.
+		const turns = [...this.turns].sort((a, b) => a.t - b.t);
+		turns.forEach((turn, i) => {
+			const from = turn.t + TURN_READ;
+			const end = turns[i + 1]?.t ?? Infinity;
+			for (const [pid, man] of turn.men) {
+				let gs = this.guards.get(pid);
+				if (!gs) {
+					gs = [];
+					this.guards.set(pid, gs);
+				}
+				let k = gs.findIndex((g) => g.t0 >= turn.t);
+				if (k < 0) {
+					k = gs.length;
+				}
+				// (On a man already as it begins.)
+				if (k > 0 && gs[k - 1]!.t1 > turn.t) {
 					continue;
 				}
-				const from = turn.t + TURN_READ;
-				const k = gs.findIndex((g) => g.t0 >= turn.t);
 				const g = gs[k];
-				if (
-					g &&
-					g.t0 > from &&
-					g.t0 - turn.t <= TURN_PICK_UP &&
-					(k === 0 || gs[k - 1]!.t1 < turn.t)
-				) {
-					g.t0 = from;
+				if (g && g.t0 < end) {
+					g.t0 = Math.min(g.t0, from);
+				} else if (end > from) {
+					gs.splice(k, 0, { t0: from, t1: end, man });
 				}
 			}
-		}
+		});
 		return {
 			guards: this.guards,
 			planned: this.planned,
@@ -8364,7 +8375,24 @@ class Director {
 			men.forEach((m, j) => {
 				this.guarding.set(m, def[best.perm[j]!]!);
 			});
+			// (Who is on whom this trip, now: see defending.)
+			const turn = this.turns.at(-1);
+			if (turn?.def === other(team)) {
+				turn.men = this.menOf(team);
+			}
 		}
+	}
+
+	// Each of the five defending `team`, to the man of theirs he is on.
+	private menOf(team: Side): Map<number, number> {
+		const men = new Map<number, number>();
+		for (const m of this.slots(team)) {
+			const d = this.defenderOf(m);
+			if (d !== undefined) {
+				men.set(d, m);
+			}
+		}
+		return men;
 	}
 
 	// Everybody but `except` into the half-court set at motion phase `motion`,
@@ -9732,7 +9760,7 @@ class Director {
 				gap !== undefined &&
 				gap < RUSH_GAP);
 		if (this.possession) {
-			this.turns.push({ t: from, def: other(team), brk: transition });
+			this.turns.push({ t: from, def: other(team), men: this.menOf(team) });
 		}
 		const until = heave ? undefined : this.tempo?.until;
 		if (until !== undefined) {

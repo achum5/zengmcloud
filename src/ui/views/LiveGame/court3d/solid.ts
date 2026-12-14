@@ -439,10 +439,11 @@ export const keepBodiesSolid = (
 				continue;
 			}
 			const vz = (g.b.z - g.a.z) / Tg + 0.5 * GRAVITY * Tg;
-			const L = Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y) || 1;
-			// (Across its way, to its left.)
-			const cx = -(g.b.y - g.a.y) / L;
-			const cy = (g.b.x - g.a.x) / L;
+			const L = Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y);
+			// (Across its way, to its left - none, the ball going straight up
+			// or down: off it the way he is from it, below.)
+			const cx = L > 1e-6 ? -(g.b.y - g.a.y) / L : 0;
+			const cy = L > 1e-6 ? (g.b.x - g.a.x) / L : 0;
 			for (let t = g.t0; t <= g.t1; t += BALL_LOOK) {
 				const tau = (t - g.t0) / 1000;
 				const u = tau / Tg;
@@ -514,8 +515,14 @@ export const keepBodiesSolid = (
 					// (Off to the side of it he is on - right on it, the same
 					// side every time for the same man.)
 					const side = Math.sign(across) || (tr.pid % 2 ? 1 : -1);
-					r.ux += cx * side;
-					r.uy += cy * side;
+					if (L > 1e-6) {
+						r.ux += cx * side;
+						r.uy += cy * side;
+					} else {
+						const d = Math.hypot(dx, dy);
+						r.ux += d > 1e-6 ? dx / d : side;
+						r.uy += d > 1e-6 ? dy / d : 0;
+					}
 				}
 			}
 		}
@@ -721,6 +728,11 @@ export const keepBodiesSolid = (
 				ux = v > 1e-3 ? (-r.vy / v) * side : 0;
 				uy = v > 1e-3 ? (r.vx / v) * side : side;
 				u = Math.hypot(ux, uy);
+			}
+			// (Every way he was off it cancelling out - off one side of the
+			// ball's way as much as the other: no way apart to go.)
+			if (!(u > 1e-9)) {
+				continue;
 			}
 			ux /= u;
 			uy /= u;

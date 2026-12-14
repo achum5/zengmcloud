@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1399,
+		date: "2026-12-14",
+		text: "3D defenders get back after the ball changes hands more like NBA players: each one is on his man from the moment he sees the ball go the other way and gets back on his own, instead of running set paths that took him the wrong way first or past his spot and back. Defenders doubling back while getting back is down about 40%. Also fixed a rare glitch where a player could vanish for a second or two when a pass went right over him.",
+	},
+	{
 		n: 1398,
 		date: "2026-12-14",
 		text: "More groundwork for smoother 3D on phones: the 3D game's sound, score bug and controls now talk to the court only by passing messages, so the court can move off the page's main thread next. The game sounds and looks exactly the same.",

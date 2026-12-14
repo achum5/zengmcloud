@@ -46,6 +46,17 @@ describe("bodies are solid", () => {
 		}
 		assert.isAbove(looks, 10000);
 		assert.isBelow(inside / looks, 0.0002);
+		// (And every step aside a step somewhere: never one with no way to go
+		// - a ball straight up over him, or off it as much one way as the
+		// other - that leaves him nowhere at all.)
+		for (const tr of tracks) {
+			for (const u of tr.nudges ?? []) {
+				assert.isTrue(
+					Number.isFinite(u.dx) && Number.isFinite(u.dy),
+					`${tr.pid} at ${u.t0}`,
+				);
+			}
+		}
 	}, 300_000);
 
 	// THE BALL IS SOLID TOO: a pass goes by a man, not through him - his
