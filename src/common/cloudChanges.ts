@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1405,
+		date: "2026-12-14",
+		text: "3D players bring the ball up the floor more like NBA players. The man bringing it up now reads the defense: with all five defenders back he walks it up at about 10 feet a second, the way NBA ball handlers do, instead of racing up at 14 every time. After a basket the ball now gets over half court about 3.7 seconds after the inbound pass is caught, close to the NBA's 4.0 (it was 2.8).",
+	},
+	{
 		n: 1404,
 		date: "2026-12-14",
 		text: "The 3D game on iPhone and iPad is drawn the way it was before this morning's change again: the floor, the players' faces and the close-up shots are back to normal. Drawing it on its own, apart from the page, is off until it looks exactly the same.",

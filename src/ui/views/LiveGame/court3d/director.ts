@@ -1078,6 +1078,14 @@ const POS_RANK: Record<string, number> = {
 const RUN = 21;
 const SPRINT = 24;
 const DRIBBLE = 19;
+// HOW HARD HE BRINGS IT UP: by how many of the defense are back between him
+// and the rim he goes at (see upTheFloor) - the median pace of NBA ball
+// handlers in the backcourt, on the move with it up the floor, in 15 games
+// of 2015-16 tracking (the 6 held out not used). With all five back he
+// walks it up, ready for them; with one of them still to get back he goes
+// at it, and with more, near flat out. (None back - a breakaway - too few
+// in the tracking to read: as with one.)
+const UP_PACE = [18.4, 18.4, 17.2, 16.7, 15.4, 10.2] as const;
 // (Stood with it longer than this, ms, waiting on the rest: he brings it up.)
 const BRING_IDLE = 400;
 const JOG = 13;
@@ -9212,11 +9220,54 @@ class Director {
 			return t;
 		}
 		this.hold(pg, t, "dribble");
-		const arrive = this.go(pg, top, t, DRIBBLE, "dribble", attackDir(team));
+		const arrive = this.upTheFloor(pg, top, t, attackDir(team));
 		this.settle(team, 0, t0, Math.max(t + 900, arrive - 200), [pg], ballY);
 		this.motionTeam = team;
 		this.motion = 0;
 		return Math.max(arrive, t + (d < 4 ? 300 : 0));
+	}
+
+	// UP THE FLOOR WITH IT, READING THE DEFENSE: at the pace NBA handlers go
+	// with as many of them back between him and the rim as he sees (UP_PACE)
+	// - and, each beat (TURN_READ) one more gets back in front of him (or
+	// one he goes past drops behind), on at the pace that asks, in stride.
+	// Pushed while they are still getting back, walked up once they are.
+	// Returns when he gets there.
+	private upTheFloor(pid: number, to: Pt, t0: number, face?: 1 | -1): number {
+		const team = this.teamOf(pid);
+		const dir = attackDir(team);
+		const def = this.slots(other(team));
+		const backOf = (P: Pt, at: number) =>
+			def.filter((d) => (this.posAt(d, at).x - P.x) * dir > 0).length;
+		let t = Math.max(t0, this.free.get(pid) ?? 0);
+		let P = this.posOf(pid);
+		let back = backOf(P, t);
+		// (At most one leg for each of them to change sides, then on in.)
+		for (let leg = 0; leg < def.length; leg++) {
+			const pace = UP_PACE[back]!;
+			const L = dist(P, to);
+			const u = unitVec(P, to);
+			let at: Pt | undefined;
+			let next = back;
+			for (let ms = TURN_READ; (pace * ms) / 1000 < L; ms += TURN_READ) {
+				const s = (pace * ms) / 1000;
+				const Q = { x: P.x + u.x * s, y: P.y + u.y * s };
+				next = backOf(Q, t + ms);
+				if (next !== back) {
+					at = Q;
+					break;
+				}
+			}
+			if (!at) {
+				break;
+			}
+			t = this.go(pid, at, t, pace, "dribble", face, {
+				onto: UP_PACE[next],
+			});
+			P = at;
+			back = next;
+		}
+		return this.go(pid, to, t, UP_PACE[back]!, "dribble", face);
 	}
 
 	// A fast break: outlet if a big has it, the ball handler pushes, the wings
@@ -10929,10 +10980,9 @@ class Director {
 		const had = this.holder;
 		let ready = t + 600;
 		let rest = ready;
-		// (Up the floor with it at a push, got into briskly: NBA teams have
-		// it over half court 1.9 s after the inbound is caught, at the
-		// median - 32 to 42 ft at 17 to 22 ft a second.)
-		const upPace = brisk ? 1 : 0.85;
+		// (Up the floor with it at the pace the defense asks - see
+		// upTheFloor: NBA teams have it over half court 4.0 s after the
+		// inbound is caught, at the median, walked up at 10 ft a second.)
 		// Where each goes - never two of them to the one spot: the man with
 		// the ball has his, and anybody the set puts on top of somebody
 		// already placed stands a few steps off him instead.
@@ -11018,7 +11068,9 @@ class Director {
 				this.hold(pid, Math.max(t, this.free.get(pid) ?? 0), "dribble");
 				ready = Math.max(
 					ready,
-					this.go(pid, S, t, DRIBBLE * (far ? upPace : 0.6), "dribble", dir),
+					far
+						? this.upTheFloor(pid, S, t, dir)
+						: this.go(pid, S, t, DRIBBLE * 0.6, "dribble", dir),
 				);
 			} else if ((S.x - P.x) * dir >= LANE_RUN) {
 				lanes.push({ pid, to: S, j: r });
@@ -11079,10 +11131,7 @@ class Director {
 					}
 				}
 				this.hold(from, Math.max(at, this.free.get(from) ?? 0), "dribble");
-				ready = Math.max(
-					ready,
-					this.go(from, E, at, DRIBBLE * upPace, "dribble", dir),
-				);
+				ready = Math.max(ready, this.upTheFloor(from, E, at, dir));
 			}
 			if (from !== bh) {
 				ready = Math.max(ready, this.passTo(from, bh, at));
