@@ -8,6 +8,8 @@ import {
 	SAMPLE_MS,
 	spinAlong,
 	spinOffFloor,
+	shotTurns,
+	turnAt,
 	turnsOf,
 	type ShotKind,
 } from "./physics.ts";
@@ -87,6 +89,25 @@ describe("3D ball at the rim", () => {
 		const q = playAt(p.pts, glass!.t, p.impacts);
 		assert.closeTo(q.x - glass!.at.x, 0.39, 1e-9);
 		assert.closeTo(glass!.at.x, rimX(0) - 1.25, 0.01);
+	});
+
+	test("glass and rim friction start turning the ball only after contact", () => {
+		for (const [x, vx, vz] of [[5, -12, -5], [7.75, -7, -4]] as const) {
+			const p = playShot(
+				0,
+				{ x, y: 25, z: 11.5 },
+				{ x: vx, y: 0, z: vz },
+				undefined,
+				0,
+			);
+			const { turns, impactTurns } = shotTurns(p);
+			const t = p.touches[0]!.t;
+			for (const ms of [t - 1, t]) {
+				assert.deepEqual(turnAt(turns, ms, impactTurns), [1, 0, 0, 0]);
+			}
+			assert.isAbove(Math.abs(turnAt(turns, t + 2, impactTurns)[2]), 0.005);
+			assert.equal(turns.length / 4, p.pts.length / 3);
+		}
 	});
 
 	test("playback follows both contacts between samples", () => {
