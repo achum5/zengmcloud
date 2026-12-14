@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1401,
+		date: "2026-12-14",
+		text: "3D players get up the floor after the ball changes hands more like NBA players. The man catching the inbound pass is already on his way up the floor as it comes instead of standing still and then bursting off, teammates running up after a basket go only as deep as their spot in the play instead of past it and back out, and defenders running back after a shot no longer trail the play by a few steps. Stop-and-go starts on the way up the floor are down about 40%, and defenders are about 3 feet nearer their basket five seconds after a change of possession.",
+	},
+	{
 		n: 1400,
 		date: "2026-12-14",
 		text: "3D game sound now keeps up at every speed. At 1.75x and 2x you hear every dribble, catch, bounce and sneaker squeak in time with the picture (they used to drop out), and long sounds like cheers, boos and the rim ringing last only as long as their moment of the game at that speed instead of running on into the next play. Nothing is sped up into a higher pitch.",

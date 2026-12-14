@@ -2356,6 +2356,10 @@ export const spliceFloor = (
 		// The steps (from the shot) he has to be there by: the ball picked
 		// up, caught, thrown.
 		meets: number[];
+		// The step whose spot he is cutting across to (see CUT_ACROSS): set
+		// off for it, he gets there - not after a spot that keeps on ahead
+		// of him.
+		cut?: number;
 		// Off after it from then (see REACT_S); till then going on as he
 		// was, speeding up or turning by this (ft/s, a second) as it went.
 		react: number;
@@ -2980,48 +2984,60 @@ export const spliceFloor = (
 				// (A long way off it: across to where he meets it, see CUT_ACROSS.)
 				if (c.movedBy(t) === 0) {
 					const meet = c.meets.find((m) => m > j);
-					// (Not on past the glass, to the glass.)
-					const most = Math.min(
-						c.path.length - 1,
-						j + CUT_AHEAD / STEP,
-						meet ?? Infinity,
-						j < c.hold ? c.hold : Infinity,
-					);
 					let u = -1;
-					let least = Infinity;
-					for (let w = j + 1; w <= most; w++) {
-						const q = c.path[w]!;
-						const d = Math.hypot(q.x - c.p.x, q.y - c.p.y);
-						if (d > (CUT_ACROSS * (w - j) * STEP) / 1000) {
-							continue;
-						}
-						const run = d + c.len[most]! - c.len[w]!;
-						if (run < least - CUT_TIE) {
-							least = run;
-							u = w;
-						}
-					}
-					if (u < 0) {
-						u = most;
+					if (c.cut !== undefined && c.cut > j) {
+						u = c.cut;
 					} else {
-						// (Still there a while: no quicker than CUT_EASE.)
-						const q = c.path[u]!;
-						const d = Math.hypot(q.x - c.p.x, q.y - c.p.y);
-						while (
-							u < most &&
-							d / ((u - j) * dt) > CUT_EASE &&
-							Math.hypot(c.path[u + 1]!.x - q.x, c.path[u + 1]!.y - q.y) <
-								CUT_TIE
-						) {
-							u += 1;
+						c.cut = undefined;
+						// (Not on past the glass, to the glass.)
+						const most = Math.min(
+							c.path.length - 1,
+							j + CUT_AHEAD / STEP,
+							meet ?? Infinity,
+							j < c.hold ? c.hold : Infinity,
+						);
+						let least = Infinity;
+						for (let w = j + 1; w <= most; w++) {
+							const q = c.path[w]!;
+							const d = Math.hypot(q.x - c.p.x, q.y - c.p.y);
+							if (d > (CUT_ACROSS * (w - j) * STEP) / 1000) {
+								continue;
+							}
+							const run = d + c.len[most]! - c.len[w]!;
+							if (run < least - CUT_TIE) {
+								least = run;
+								u = w;
+							}
+						}
+						if (u < 0) {
+							u = most;
+						} else {
+							// (Still there a while: no quicker than CUT_EASE.)
+							const q = c.path[u]!;
+							const d = Math.hypot(q.x - c.p.x, q.y - c.p.y);
+							while (
+								u < most &&
+								d / ((u - j) * dt) > CUT_EASE &&
+								Math.hypot(c.path[u + 1]!.x - q.x, c.path[u + 1]!.y - q.y) <
+									CUT_TIE
+							) {
+								u += 1;
+							}
 						}
 					}
 					const q = c.path[u]!;
 					const T = (u - j) * dt;
 					if (
+						u === c.cut ||
 						T * 1000 >= CUT_FROM ||
 						(meet !== undefined && u === meet && u - j >= 2)
 					) {
+						// (Set off for it, once he is off after it at all: there
+						// by the time it is - not looking as far on again each
+						// step, so always as long off it, and trailing it at a
+						// jog, a man running back down the floor six or eight
+						// feet behind where his own head has him.)
+						c.cut = t > c.react && t > c.air ? u : undefined;
 						const D = Math.hypot(q.x - c.p.x, q.y - c.p.y);
 						// (Onto it going as it goes there: no quicker than he can
 						// pull up from, most of as hard as he can, to the pace the
@@ -3080,18 +3096,17 @@ export const spliceFloor = (
 						y: c.a0.y * k + a.y * (1 - k),
 					};
 				}
-				const free = a;
 				if (t > c.air) {
 					a = braked(c.path, j, c.p, c.v, a, dt);
 				}
 				if (across !== undefined && t > c.air && t > c.react) {
-					// (Pulled up for a spot on ahead, see THE BRAKES: as hard as
-					// that takes.)
+					// (Pulled up - for a spot on ahead, see THE BRAKES, or onto
+					// the spot he is going across to: as hard as that takes. Not
+					// eased down at no effort at all, coasting on past it and
+					// back.)
 					const vl = Math.hypot(c.v.x, c.v.y);
 					const slowing =
-						a === free || vl < 1e-9
-							? 0
-							: -Math.min(0, (a.x * c.v.x + a.y * c.v.y) / vl);
+						vl < 1e-9 ? 0 : -Math.min(0, (a.x * c.v.x + a.y * c.v.y) / vl);
 					a = pushOf(
 						{
 							x: c.p.x,

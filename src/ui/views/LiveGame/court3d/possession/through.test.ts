@@ -263,6 +263,82 @@ describe("on through the catch", () => {
 		);
 		assert.isFalse(carryThrough(short, 1800));
 	});
+
+	test("stood for a pass he goes a long way with straight after: off on that run as it comes, caught going, there on time", () => {
+		const tr = track(
+			[stand(0, 1900, 20), run(1900, 5400, 20, 70)],
+			[act(1700, 1900, "catch")],
+		);
+		assert.isTrue(carryThrough(tr, 1800, undefined, true));
+		const into = tr.moves.find((m) => m.t1 === 1800)!;
+		assert.isBelow(into.t0, 1800 - 400 + 1e-9);
+		assert.strictEqual(into.v0, 0);
+		assert.isAtLeast(into.v1!, 1.5);
+		assert.isAtMost(into.v1!, 5);
+		// (A few steps along the run already - the way it goes.)
+		assert.isAbove(into.to.x, 20);
+		assert.isBelow(into.to.x, 25);
+		// (Stood till he sets off, no longer.)
+		assert.strictEqual(tr.moves[0]!.t1, into.t0);
+		// (One unbroken way on from there, at his pace through the catch, to
+		// the end of the run at its time.)
+		const k = tr.moves.indexOf(into);
+		for (let i = k; i < tr.moves.length - 1; i++) {
+			const [a, b] = [tr.moves[i]!, tr.moves[i + 1]!];
+			assert.strictEqual(a.t1, b.t0);
+			assert.deepEqual(a.to, b.from);
+			assert.strictEqual(a.v1, b.v0);
+		}
+		assert.deepEqual(tr.moves.at(-1)!.to, { x: 70, y: 20 });
+		assert.strictEqual(tr.moves.at(-1)!.t1, 5400);
+	});
+
+	test("off a long way with it straight off the catch: gets up to his pace over most of a second and more, not flat out", () => {
+		const tr = track(
+			[run(0, 1500, 40, 30), stand(1500, 1900, 30), run(1900, 6400, 30, 80)],
+			[act(1700, 1900, "catch")],
+		);
+		assert.isTrue(carryThrough(tr, 1800, undefined, true));
+		const up = tr.moves.find((m) => m.steady)!;
+		assert.isAtLeast(up.t0, 1800);
+		assert.isAtMost(up.t0, 1900);
+		const T = (up.t1 - up.t0) / 1000;
+		assert.isAtLeast(T, 0.6);
+		assert.isAbove(up.v1!, up.v0!);
+		// (Built up steadily, at no more than a man flat out: 20 ft/s.)
+		assert.isAtMost(up.v1!, 20);
+		assert.isAtMost((up.v1! - up.v0!) / T, 20 / 1.8 + 1e-9);
+		const L = (m: Move) => Math.hypot(m.to.x - m.from.x, m.to.y - m.from.y);
+		assert.closeTo(
+			(L(up) / T) * 2,
+			up.v0! + up.v1!,
+			1e-6,
+			"covered at the average of the two paces",
+		);
+		// (The rest of the run on from there at that pace, there on time.)
+		const rest = tr.moves[tr.moves.indexOf(up) + 1]!;
+		assert.strictEqual(rest.v0, up.v1);
+		assert.deepEqual(rest.from, up.to);
+		assert.deepEqual(rest.to, { x: 80, y: 20 });
+		assert.strictEqual(rest.t1, 6400);
+	});
+
+	test("only a few steps on after it, or no time to get going gently: as before", () => {
+		const short = track(
+			[stand(0, 1900, 20), run(1900, 3400, 20, 30)],
+			[act(1700, 1900, "catch")],
+		);
+		carryThrough(short, 1800, undefined, true);
+		assert.isFalse(
+			short.moves.some((m) => m.t1 === 1800 && m.v1 !== undefined),
+		);
+		const rushed = track(
+			[run(0, 1500, 40, 30), stand(1500, 1900, 30), run(1900, 3700, 30, 80)],
+			[act(1700, 1900, "catch")],
+		);
+		assert.isTrue(carryThrough(rushed, 1800, undefined, true));
+		assert.isFalse(rushed.moves.some((m) => m.steady));
+	});
 });
 
 describe("closing out through the shot", () => {

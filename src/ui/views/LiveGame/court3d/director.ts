@@ -2951,6 +2951,11 @@ const LANE_OFF_BALL = 7;
 const LANE_ACROSS = 8;
 // A run at least this far up the floor (feet) is run in a lane.
 const LANE_RUN = 30;
+// Taken on deeper than his part in a set has him by more than this (feet),
+// by a run from before it was called, a man goes only as deep as his spot
+// (see noDeeper) - looked for this finely (ms).
+const PAST_SPOT = 3;
+const LEVEL_STEP = 50;
 // A trailer's way up to the top of the play keeps this far (feet) off the
 // man bringing the ball up, if it can.
 const TRAIL_CLEAR = 8;
@@ -10993,7 +10998,7 @@ class Director {
 			if ((pid === had && had !== bh) || (pid === up && up !== had)) {
 				return;
 			}
-			const P = this.posOf(pid);
+			let P = this.posOf(pid);
 			// (Up over half court already - set up for a throw-in from the
 			// backcourt - he is not sent back over it to a spot the set has
 			// for a trailer: just over it, the side he would have trailed.)
@@ -11004,6 +11009,9 @@ class Director {
 				this.inBackcourt(team, S)
 			) {
 				S = clampPt({ x: COURT_W / 2 + dir * 5, y: S.y });
+			}
+			if (pid !== had && this.noDeeper(pid, S, dir)) {
+				P = this.posOf(pid);
 			}
 			const far = dist(P, S) > 20;
 			if (pid === had) {
@@ -19040,6 +19048,44 @@ class Director {
 				this.marking.delete(m);
 			}
 		}
+	}
+
+	// Still on his way up the floor on runs from before the set was called
+	// (a lane run off the throw-in, see inboundAfterMake, to where the team
+	// sets up by default) that take him on deeper than the set has him -
+	// on past his spot, to come back out to it: he goes only as deep as it.
+	// His runs cut where they have him level with it (stood there, if that
+	// is before he is off to it). Not if anything of his is to be done on
+	// the way.
+	private noDeeper(pid: number, S: Pt, dir: 1 | -1): boolean {
+		const tr = this.track(pid);
+		const free = this.free.get(pid) ?? 0;
+		if (!tr || (this.posOf(pid).x - S.x) * dir <= PAST_SPOT) {
+			return false;
+		}
+		// (When they have him level with it: the last moment, going back
+		// from the end of them, he is still short of it - over the runs that
+		// take him there, the last of them that start short of it.)
+		let k = tr.moves.length - 1;
+		while (k > 0 && (tr.moves[k]!.from.x - S.x) * dir > 0) {
+			k -= 1;
+		}
+		const m = tr.moves[k];
+		if (!m || (m.from.x - S.x) * dir > 0) {
+			return false;
+		}
+		let at = free;
+		for (let q = free; q >= m.t0; q -= LEVEL_STEP) {
+			if ((this.posAt(pid, q).x - S.x) * dir <= 0) {
+				at = Math.min(free, q + LEVEL_STEP);
+				break;
+			}
+		}
+		if (at >= free || tr.acts.some((a) => a.t1 > at)) {
+			return false;
+		}
+		this.dropFrom(pid, at);
+		return true;
 	}
 
 	// Whatever he was to do from `at` on, he never does: his runs cut off

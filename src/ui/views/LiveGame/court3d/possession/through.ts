@@ -79,6 +79,31 @@ const HOP_ON = 0.7;
 const UP_ON_WITHIN = 1000;
 // A pass that meets the floor on its way (feet up, at most): bounced.
 const BOUNCED = 0.5;
+// Stood waiting on a pass he goes a long way with straight after it (this
+// far, feet, at the least: the ball brought up the floor off an inbound or
+// an outlet), he is off on that run already as it comes - set off up to
+// this long (ms) before it gets to him, if he has been stood that long (at
+// the least this long, or it is not worth it), and caught going no faster
+// than this (feet a second). Not stood for it and off from a stand a beat
+// after, flat out. (NBA, 6 games: men catching the inbound in their own
+// backcourt were going 4.1 ft/s up the floor as it came, median, and had
+// been going up it for the second before; ours were stood for it, and off
+// from a stand 0.4 s later at 12 ft/s and more a second on.)
+const SET_OFF_RUN = 20;
+const SET_OFF_LEAD = 1200;
+const SET_OFF_LEAST = 400;
+const SET_OFF_PACE = 5;
+// ... and off on it with the ball, he gets up to the pace he goes on at the
+// way real men do in the run of play: as long as this (s) from a stand,
+// whatever the pace, and as much of it as he still has to find from a
+// moving start (NBA, 21 games: half of the pace he settles at in 0.95 s,
+// nearly all of it by 1.8 s - a jog or a sprint alike). Not flat out, as
+// the play's runs are (3 to 10 ft/s in 0.4 s off the catch); and none of
+// it if the rest of the run cannot be got through in time going so.
+const GO_S = 1.8;
+// (No faster than this built up to, feet a second: a man flat out with it.)
+const EASE_MOST = 20;
+
 // What he can be gathering into as it starts: facing up, holding it.
 const GATHER_INTO = new Set<AnimName>([
 	"catch",
@@ -177,6 +202,159 @@ const pinned = (
 			!ON_THE_GO.has(a.anim),
 	);
 
+// Off with the ball a long way on the run `moves[i]`: its first stretch a
+// steady build from the pace he has as it starts to the pace he goes on
+// at (see GO_S) - that pace no more than the rest of the run then asks of
+// him. Whether it could be.
+const easeOff = (moves: Move[], i: number): boolean => {
+	const n = moves[i]!;
+	const L = len(n);
+	const T = (n.t1 - n.t0) / 1000;
+	const p = n.v0 ?? 0;
+	const v1 = n.v1 ?? 0;
+	// (Built up to vc: how long that takes him, how far it takes him, and
+	// the pace the rest of the run then has him cruise at.)
+	const built = (vc: number) => {
+		const R = (GO_S * Math.max(0, vc - p)) / Math.max(vc, 1e-6);
+		const d1 = ((p + vc) / 2) * R;
+		return {
+			R,
+			d1,
+			cruise:
+				d1 < L && R < T - 0.05
+					? runShape(L - d1, T - R, vc, v1).vc
+					: Number.POSITIVE_INFINITY,
+		};
+	};
+	// (Nothing to build up to; or no pace he could build to gets him there
+	// in time.)
+	if (built(p).cruise <= p + 0.5 || built(EASE_MOST).cruise > EASE_MOST) {
+		return false;
+	}
+	let lo = p;
+	let hi = EASE_MOST;
+	for (let k = 0; k < 30; k++) {
+		const m = (lo + hi) / 2;
+		if (built(m).cruise > m) {
+			lo = m;
+		} else {
+			hi = m;
+		}
+	}
+	const { R, d1 } = built(hi);
+	if (R * 1000 < GATHER_LEAST) {
+		return false;
+	}
+	const ux = (n.to.x - n.from.x) / L;
+	const uy = (n.to.y - n.from.y) / L;
+	const D = { x: n.from.x + ux * d1, y: n.from.y + uy * d1 };
+	const up: Move = {
+		t0: n.t0,
+		t1: n.t0 + R * 1000,
+		from: { ...n.from },
+		to: D,
+		anim: n.anim,
+		...(n.face !== undefined ? { face: n.face } : {}),
+		v0: p,
+		v1: hi,
+		steady: true,
+	};
+	n.from = { ...D };
+	n.t0 = up.t1;
+	n.v0 = hi;
+	moves.splice(i, 0, up);
+	return true;
+};
+
+// Stood for the pass he catches at `tc`, and off a long way straight after
+// it (see SET_OFF_RUN): off on that run already, the catch a few steps
+// along it, going. Whether he was.
+const setOffInto = (tr: Track, tc: number): boolean => {
+	const moves = tr.moves;
+	// His run after it.
+	let j = -1;
+	for (let i = 0; i < moves.length; i++) {
+		const m = moves[i]!;
+		if (m.t0 >= tc - 1 && len(m) >= STOOD) {
+			j = i;
+			break;
+		}
+	}
+	const n = moves[j];
+	if (!n || n.t0 - tc > ON_WITHIN || len(n) < SET_OFF_RUN || (n.v0 ?? 0) > 0) {
+		return false;
+	}
+	// Stood since his last run (or all along), long enough to be off first.
+	let stood = -Infinity;
+	for (let i = 0; i < j; i++) {
+		const m = moves[i]!;
+		if (len(m) >= STOOD) {
+			stood = Math.max(stood, m.t1);
+		}
+	}
+	const lead = Math.min(SET_OFF_LEAD, tc - stood);
+	if (lead < SET_OFF_LEAST) {
+		return false;
+	}
+	const ts = tc - lead;
+	// (Nothing of his has him stood meanwhile: up to the run, he is free.)
+	if (
+		tr.acts.some(
+			(a) =>
+				a.t0 < n.t0 &&
+				a.t1 > ts &&
+				!a.flash &&
+				!a.quiet &&
+				!GATHER_INTO.has(a.anim) &&
+				!ON_THE_GO.has(a.anim),
+		)
+	) {
+		return false;
+	}
+	// Caught going as fast as he gets going in the time - a man easing
+	// into it, as about as hard as real men get going (see SET_OFF_PACE) -
+	// and no faster than the run has him going anyway.
+	const Ln = len(n);
+	const T = (n.t1 - n.t0) / 1000;
+	const p = Math.min(
+		SET_OFF_PACE,
+		runShape(Ln, T, 0, n.v1 ?? 0).vc,
+		(2 * AFTER_MOST * Ln) / (lead / 1000),
+	);
+	if (p < CATCH_LEAST) {
+		return false;
+	}
+	const g = (p * lead) / 1000 / 2;
+	const ux = (n.to.x - n.from.x) / Ln;
+	const uy = (n.to.y - n.from.y) / Ln;
+	const C = { x: n.from.x + ux * g, y: n.from.y + uy * g };
+	const into: Move = {
+		t0: ts,
+		t1: tc,
+		from: { ...n.from },
+		to: C,
+		anim: "run",
+		v0: 0,
+		v1: p,
+	};
+	// (Stood there no more from when he sets off.)
+	const kept: Move[] = [];
+	for (let i = 0; i < j; i++) {
+		const m = moves[i]!;
+		if (m.t1 <= ts) {
+			kept.push(m);
+		} else if (m.t0 < ts) {
+			kept.push({ ...m, t1: ts });
+		}
+	}
+	n.from = C;
+	n.t0 = tc;
+	n.v0 = p;
+	moves.splice(0, j, ...kept, into);
+	easeOff(moves, kept.length + 1);
+	return true;
+};
+
 // Lays the run that brings him to his catch at `tc` on through it, if the
 // play has him stood there for it. Whether it did.
 export const carryThrough = (
@@ -189,6 +367,9 @@ export const carryThrough = (
 	// HELD_GATHER_MOST).
 	caught = false,
 ): boolean => {
+	if (caught && setOffInto(tr, tc)) {
+		return true;
+	}
 	const moves = tr.moves;
 	// The run in: the last of his that ends about the catch, nothing but
 	// standing after it till then.
@@ -278,6 +459,11 @@ export const carryThrough = (
 			m.v1 = p;
 			n.v0 = p;
 			moves.splice(k + 1, j - k - 1);
+			// (Off with the ball a long way: up to his pace as a man gets
+			// there - see GO_S.)
+			if (caught && Ln >= SET_OFF_RUN) {
+				easeOff(moves, k + 1);
+			}
 			return true;
 		}
 	}
