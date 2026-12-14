@@ -1,3 +1,4 @@
+import { type PicCanvas, type PicPen } from "./canvases.ts";
 import type { Hurt, HurtPart } from "../../../../common/hurtGear.ts";
 import {
 	gearHex,
@@ -245,7 +246,7 @@ export type Look = {
 	// Across his chest: the team's name at home, the city on the road.
 	wordmark: string;
 	// The team's logo, drawn: on the front of his warm-up top.
-	crest?: HTMLCanvasElement;
+	crest?: PicCanvas;
 	head?: HeadSprite;
 	// Drawn as a man (see meshBody.ts), not the court's cartoon of one - and
 	// his face for his head, apart from his head's picture (which stays on
@@ -344,7 +345,7 @@ export const shade = (c: string, f: number): string => {
 
 // His head on its own, for a sprite to draw over his body.
 export const drawHeadAt = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	st: PlayerState,
 	body: Body,
@@ -543,7 +544,7 @@ const mix = (a: string, b: string, f: number): string => {
 // for a strip down the middle, faded outside `strip` (x0 to x1) as well;
 // bald on top, inside `crown`.
 const fillHair = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	near: Near,
 	hair: Path2D,
 	cap: Path2D,
@@ -598,7 +599,7 @@ const fillHair = (
 // rows of it (cornrows) - `rows` drawn in them, inside `hair` - and a bun
 // (centered at `bun`, `br` across), inked like the rest of him.
 const hairExtras = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	near: Near,
 	hair: Path2D,
 	cap: Path2D,
@@ -642,7 +643,7 @@ const BAND_WIDE = 0.24;
 // ear, and his hair - and beard, headband - as they sit on his skull, in his
 // own skin and hair. `turn` is the way his nose points on screen.
 const profileHead = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	c: P2,
 	r: number,
 	turn: 1 | -1,
@@ -1120,7 +1121,7 @@ export const yellOf = (st: {
 };
 
 const drawHead = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	middle: Projected,
 	r: number,
 	look: Look,

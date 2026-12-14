@@ -1,4 +1,13 @@
-import { TONE_URL } from "../bowlData.ts";
+import {
+	sourceDecoded,
+	loadSource,
+	type PicSource,
+	type PicCanvas,
+	type PicPen,
+	makeCanvas,
+	pen2d,
+} from "../canvases.ts";
+import { TONE_N, toneTexture } from "../toneTable.ts";
 import type { Camera } from "../camera.ts";
 import type { BoardPic } from "../jumbotron.ts";
 import { buffer, compileSoon, css, type Prog } from "./gl.ts";
@@ -152,7 +161,7 @@ const FILES: Record<BoardFile, number> = {
 	corners: 1,
 	clocks: 1,
 };
-type Loaded = { data: BoardData; light: HTMLImageElement };
+type Loaded = { data: BoardData; light: PicSource };
 const loads: Partial<
 	Record<
 		BoardFile,
@@ -176,14 +185,11 @@ const load = (style: BoardFile) => {
 				fetch(`/img/arena/board-${style}.bin?v=${v}`).then((r) =>
 					r.ok ? r.arrayBuffer() : Promise.reject(new Error("none")),
 				),
-				new Promise<HTMLImageElement>((resolve, reject) => {
-					const img = new Image();
-					img.onload = () => resolve(img);
-					img.onerror = reject;
-					img.src = `/img/arena/board-${style}-light.png?v=${v}`;
+				loadSource(`/img/arena/board-${style}-light.png?v=${v}`, {
+					raw: true,
 				}),
 			]);
-			await light.decode().catch(() => {});
+			await sourceDecoded(light);
 			l.loaded = { data: parseBoard(buf), light };
 			return l.loaded;
 		} catch {
@@ -210,7 +216,6 @@ export type BoardLook = {
 
 const SCREEN_GLOW = 2.2;
 const EXPOSURE = 2 ** -0.3;
-const TONE_N = 33;
 const TONE_LO = -12.47393;
 const TONE_HI = 4.026069;
 // The housing's sheen at a glancing look (linear light).
@@ -295,9 +300,9 @@ export type BoardGl = {
 	atlas: WebGLTexture;
 	regions: Region[];
 	// The page's picture each region is painted on before it is sent up.
-	scratch: Map<string, HTMLCanvasElement>;
+	scratch: Map<string, PicCanvas>;
 	// And each one's clock's box, painted by itself (see boardPaint).
-	boxes: Map<string, HTMLCanvasElement>;
+	boxes: Map<string, PicCanvas>;
 	// Mipmaps to be made again (something sent up since).
 	stale: boolean;
 	owner?: object;
@@ -322,60 +327,10 @@ const sharedOf = (gl: WebGL2RenderingContext): Shared => {
 // props.ts.)
 const ONE_A_FRAME_MS = 40;
 
-let toneImg: HTMLImageElement | undefined;
 const toneOf = (gl: WebGL2RenderingContext): WebGLTexture | undefined => {
 	const s = sharedOf(gl);
-	if (s.tone) {
-		return s.tone;
-	}
-	if (!toneImg) {
-		toneImg = new Image();
-		toneImg.src = TONE_URL;
-	}
-	if (!toneImg.complete || toneImg.naturalWidth !== TONE_N * TONE_N) {
-		return undefined;
-	}
-	const pic = document.createElement("canvas");
-	pic.width = TONE_N * TONE_N;
-	pic.height = TONE_N;
-	const ctx = pic.getContext("2d")!;
-	ctx.drawImage(toneImg, 0, 0);
-	const px = ctx.getImageData(0, 0, pic.width, pic.height).data;
-	const data = new Uint8Array(TONE_N * TONE_N * TONE_N * 4);
-	for (let b = 0; b < TONE_N; b++) {
-		for (let g = 0; g < TONE_N; g++) {
-			for (let r = 0; r < TONE_N; r++) {
-				const from = (g * pic.width + b * TONE_N + r) * 4;
-				const to = ((b * TONE_N + g) * TONE_N + r) * 4;
-				data[to] = px[from]!;
-				data[to + 1] = px[from + 1]!;
-				data[to + 2] = px[from + 2]!;
-				data[to + 3] = 255;
-			}
-		}
-	}
-	const t = gl.createTexture();
-	gl.activeTexture(gl.TEXTURE0);
-	gl.bindTexture(gl.TEXTURE_3D, t);
-	gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-	gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-	for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) {
-		gl.texParameteri(gl.TEXTURE_3D, w, gl.CLAMP_TO_EDGE);
-	}
-	gl.texImage3D(
-		gl.TEXTURE_3D,
-		0,
-		gl.RGBA8,
-		TONE_N,
-		TONE_N,
-		TONE_N,
-		0,
-		gl.RGBA,
-		gl.UNSIGNED_BYTE,
-		data,
-	);
-	s.tone = t;
-	return t;
+	s.tone ??= toneTexture(gl);
+	return s.tone;
 };
 
 const levels = (w: number, h: number) =>
@@ -555,7 +510,7 @@ const SENT_MOST = 2;
 const sendUp = (
 	gl: WebGL2RenderingContext,
 	b: BoardGl,
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	x: number,
 	y: number,
 	w: number,
@@ -608,12 +563,12 @@ export const boardPaint = (
 			if (w > 0 && h > 0) {
 				let c = b.boxes.get(r.name);
 				if (!c || c.width !== w || c.height !== h) {
-					c = document.createElement("canvas");
+					c = makeCanvas();
 					c.width = w;
 					c.height = h;
 					b.boxes.set(r.name, c);
 				}
-				const ctx = c.getContext("2d", { willReadFrequently: true })!;
+				const ctx = pen2d(c, { willReadFrequently: true })!;
 				ctx.save();
 				ctx.fillStyle = "#000";
 				ctx.fillRect(0, 0, w, h);
@@ -632,12 +587,12 @@ export const boardPaint = (
 		}
 		let c = b.scratch.get(r.name);
 		if (!c) {
-			c = document.createElement("canvas");
+			c = makeCanvas();
 			c.width = r.w;
 			c.height = r.h;
 			b.scratch.set(r.name, c);
 		}
-		const ctx = c.getContext("2d", { willReadFrequently: true })!;
+		const ctx = pen2d(c, { willReadFrequently: true })!;
 		ctx.clearRect(0, 0, r.w, r.h);
 		ctx.fillStyle = "#000";
 		ctx.fillRect(0, 0, r.w, r.h);

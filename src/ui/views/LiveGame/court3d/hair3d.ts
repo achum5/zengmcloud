@@ -1,4 +1,5 @@
 import type { FaceConfig } from "facesjs";
+import { loadSource, type PicSource, sourceDecoded } from "./canvases.ts";
 import { HEAD_POINT, type HeadMesh } from "./headGeo.ts";
 
 // HIS HAIR AS A SHAPE OF ITS OWN (a trial, with the heads with depth - see
@@ -711,7 +712,7 @@ export const hairPartsOf = (face: FaceConfig | undefined) => {
 type Load = {
 	loading?: Promise<void>;
 	data?: HairData;
-	pic?: HTMLImageElement;
+	pic?: PicSource;
 	failed?: number;
 };
 const loads = new Map<string, Load>();
@@ -742,14 +743,10 @@ export const hairLoaded = (id: string) => {
 				fetch(`/img/hair/${id}.bin?v=${v}`).then((r) =>
 					r.ok ? r.arrayBuffer() : Promise.reject(new Error("none")),
 				),
-				new Promise<HTMLImageElement>((resolve, reject) => {
-					const img = new Image();
-					img.onload = () => resolve(img);
-					img.onerror = reject;
-					img.src = `/img/hair/${id}.webp?v=${v}`;
-				}),
+				// (Its colors sent the card as they are: see styleOf.)
+				loadSource(`/img/hair/${id}.webp?v=${v}`, { raw: true }),
 			]);
-			await pic.decode().catch(() => {});
+			await sourceDecoded(pic);
 			mine.data = parseHair(buf);
 			mine.pic = pic;
 		} catch {

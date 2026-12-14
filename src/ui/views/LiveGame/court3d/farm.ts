@@ -1,3 +1,4 @@
+import { canvasHere, makeCanvas, type PicCanvas, pen2d } from "./canvases.ts";
 import type { Look } from "./figure.ts";
 import type { KitArt } from "./kitArt.ts";
 import { loadMesh, meshReady } from "./meshBody.ts";
@@ -54,13 +55,9 @@ export type FarmCodec<L extends object, J, Sh, Sent> = {
 	split: (look: L) => {
 		rest: object;
 		art?: KitArt;
-		pics?: Record<string, HTMLCanvasElement>;
+		pics?: Record<string, PicCanvas>;
 	};
-	join: (
-		rest: object,
-		art?: KitArt,
-		pics?: Record<string, HTMLCanvasElement>,
-	) => L;
+	join: (rest: object, art?: KitArt, pics?: Record<string, PicCanvas>) => L;
 	shape: (job: J, look: L) => Sh | undefined;
 	pack: (sh: Sh, transfer: Handed[]) => Sent;
 	unpack: (sent: Sent) => Sh;
@@ -185,7 +182,7 @@ export const makeFarmOf = <L extends object, J, Sh, Sent, W>(
 				}
 				let px: ImageData | undefined;
 				try {
-					px = pic.getContext("2d")!.getImageData(0, 0, pic.width, pic.height);
+					px = pen2d(pic)!.getImageData(0, 0, pic.width, pic.height);
 				} catch {
 					px = undefined;
 				}
@@ -369,14 +366,14 @@ export const farmHandOf = <L extends object, J, Sh, Sent>(
 	codec: FarmCodec<L, J, Sh, Sent>,
 ) => {
 	const arts = new Map<number, KitArt>();
-	const pics = new Map<number, HTMLCanvasElement>();
+	const pics = new Map<number, PicCanvas>();
 	const looks = new Map<number, L>();
 	// A picture sent as pixels, on a canvas of its own to be drawn from (by
 	// his lettering's sheet, read back - so kept in plain memory).
 	const canvasOf = (img: ImageData) => {
-		const cv = new OffscreenCanvas(img.width, img.height);
-		cv.getContext("2d", { willReadFrequently: true })!.putImageData(img, 0, 0);
-		return cv as unknown as HTMLCanvasElement;
+		const cv = makeCanvas(img.width, img.height);
+		pen2d(cv, { willReadFrequently: true })!.putImageData(img, 0, 0);
+		return cv;
 	};
 	const sculpted = (msg: JobMsg<J>) => {
 		const look = looks.get(msg.look);
@@ -428,13 +425,7 @@ export const farmHandOf = <L extends object, J, Sh, Sent>(
 			glTold(msg.gl ?? null);
 			// (No canvas to be had off the page - an older browser's worker -
 			// for his lettering, and it can do nothing.)
-			let ready = false;
-			try {
-				ready = new OffscreenCanvas(1, 1).getContext("2d") !== null;
-			} catch {
-				ready = false;
-			}
-			post({ farm: { ready } });
+			post({ farm: { ready: canvasHere() } });
 		} else if ("art" in msg) {
 			arts.set(msg.asset, msg.art);
 		} else if ("pic" in msg) {
@@ -489,7 +480,7 @@ const asBitmap = (done: Done): Done => {
 		return done;
 	}
 	const cv = new OffscreenCanvas(pic.width, pic.height);
-	const g = cv.getContext("2d");
+	const g = pen2d(cv);
 	if (!g || typeof cv.transferToImageBitmap !== "function") {
 		return done;
 	}

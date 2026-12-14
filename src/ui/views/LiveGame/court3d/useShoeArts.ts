@@ -1,3 +1,4 @@
+import { makeCanvas, type PicSource, pen2d, sourceSize } from "./canvases.ts";
 import { useEffect, useState } from "react";
 import { toWorker } from "../../../util/toWorker.ts";
 import { loadKitPicture } from "./kitArt.ts";
@@ -12,11 +13,12 @@ const PIC = "pic:";
 
 // A shoe's picture loaded on the page (see shoeArt.ts): a link as it is, a
 // picture kept in the league looked up first.
-const fromPicture = (img: HTMLImageElement): ShoeArt | undefined => {
-	const cv = document.createElement("canvas");
-	cv.width = img.naturalWidth || img.width;
-	cv.height = img.naturalHeight || img.height;
-	const g = cv.getContext("2d", { willReadFrequently: true });
+const fromPicture = (img: PicSource): ShoeArt | undefined => {
+	const cv = makeCanvas();
+	const { w, h } = sourceSize(img);
+	cv.width = w;
+	cv.height = h;
+	const g = pen2d(cv, { willReadFrequently: true });
 	if (!g || cv.width === 0 || cv.height === 0) {
 		return undefined;
 	}
@@ -28,10 +30,10 @@ const fromPicture = (img: HTMLImageElement): ShoeArt | undefined => {
 		cv.width,
 		cv.height,
 		(x, y, w, h, toW, toH) => {
-			const small = document.createElement("canvas");
+			const small = makeCanvas();
 			small.width = toW;
 			small.height = toH;
-			const s = small.getContext("2d", { willReadFrequently: true })!;
+			const s = pen2d(small, { willReadFrequently: true })!;
 			s.imageSmoothingQuality = "high";
 			s.drawImage(cv, x, y, w, h, 0, 0, toW, toH);
 			return s.getImageData(0, 0, toW, toH).data;

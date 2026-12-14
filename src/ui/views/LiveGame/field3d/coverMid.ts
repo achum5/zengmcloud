@@ -1,3 +1,9 @@
+import {
+	type PicCanvas,
+	type PicSource,
+	makeCanvas,
+	pen2d,
+} from "../court3d/canvases.ts";
 import { fieldLineBoxes } from "./fieldLines.ts";
 import {
 	BORDER,
@@ -49,12 +55,12 @@ const near = (b: Box, u: number, v: number, d: number) =>
 
 // The picture, its midfield logo painted out - or nothing to paint out.
 export const coverMidfield = (
-	picture: HTMLCanvasElement | HTMLImageElement,
+	picture: PicSource,
 	[cx, cy, rx, ry]: readonly [number, number, number, number],
 	// (The picture's own lines are what the field shows: see
 	// StadiumLook.fieldLines.)
 	ownLines: boolean,
-): HTMLCanvasElement | undefined => {
+): PicCanvas | undefined => {
 	const W = picture.width;
 	const H = picture.height;
 	if (W <= 0 || H <= 0 || rx <= 0 || ry <= 0) {
@@ -85,10 +91,10 @@ export const coverMidfield = (
 	if (x1 <= x0 || y1 <= y0) {
 		return undefined;
 	}
-	const out = document.createElement("canvas");
+	const out = makeCanvas();
 	out.width = W;
 	out.height = H;
-	const ctx = out.getContext("2d", { willReadFrequently: true });
+	const ctx = pen2d(out, { willReadFrequently: true });
 	if (!ctx) {
 		return undefined;
 	}

@@ -1,4 +1,12 @@
 import {
+	type Fetched,
+	fetchSource,
+	gl2Of,
+	type PicCanvas,
+	type PicPen,
+	type PicSource,
+} from "../canvases.ts";
+import {
 	type BoardScreen,
 	drawGlints,
 	FLOOR_EDGE,
@@ -6,7 +14,6 @@ import {
 	stanchionClockPicture,
 } from "../arena.ts";
 import { COURT_W, RIM_Z } from "../geometry.ts";
-import { letGoOf } from "../letGo.ts";
 import { netKnots } from "../netShape.ts";
 import {
 	type Camera,
@@ -369,7 +376,7 @@ type Scene = {
 	flatVao: WebGLVertexArrayObject;
 	flatBuf: WebGLBuffer;
 	court: WebGLTexture;
-	courtOf?: HTMLCanvasElement;
+	courtOf?: PicCanvas;
 	// The floor round the court, its outline (see floorFan) and its pictures
 	// - its colors, the shade toward the stands - as last put on the card.
 	fanVao: WebGLVertexArrayObject;
@@ -377,9 +384,9 @@ type Scene = {
 	fanN: number;
 	fanCorner?: number;
 	around: WebGLTexture;
-	aroundOf?: HTMLCanvasElement | HTMLImageElement;
+	aroundOf?: PicSource;
 	shade: WebGLTexture;
-	shadeOf?: HTMLCanvasElement | HTMLImageElement;
+	shadeOf?: PicSource;
 	// The light on the floor baked in Blender (see floorLightOn), once it is
 	// on the card.
 	light: WebGLTexture;
@@ -510,8 +517,8 @@ export type GpuScene = Scene;
 
 // The card, on the canvas the game is shown on - undefined if there is
 // none to be had (today's drawing, then).
-export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
-	const gl = canvas.getContext("webgl2", {
+export const gpuScene = (canvas: PicCanvas): GpuScene | undefined => {
+	const gl = gl2Of(canvas, {
 		alpha: false,
 		antialias: true,
 		depth: true,
@@ -768,11 +775,7 @@ const floorFan = (
 
 // A picture of the floor onto the card's first texture (again, if it is a
 // new one).
-const floorPic = (
-	sc: Scene,
-	which: "around" | "shade",
-	pic: HTMLCanvasElement | HTMLImageElement,
-) => {
+const floorPic = (sc: Scene, which: "around" | "shade", pic: PicSource) => {
 	const { gl } = sc;
 	gl.activeTexture(gl.TEXTURE0);
 	gl.bindTexture(gl.TEXTURE_2D, sc[which]);
@@ -796,36 +799,27 @@ const floorPic = (
 // letGo.ts) - kept by the page for good till 2026-12-11 - and fetched again
 // for the next card, from the browser's own store as a rule.
 const FLOOR_LIGHT_URL = "/img/arena/floor-light.webp?v=1";
-let floorLightImg: HTMLImageElement | undefined;
+let floorLightImg: Fetched | undefined;
 const floorLightOn = (sc: Scene): boolean => {
 	if (sc.lightIn) {
 		return true;
 	}
-	if (!floorLightImg) {
-		floorLightImg = new Image();
-		floorLightImg.src = FLOOR_LIGHT_URL;
-	}
-	if (!floorLightImg.complete || floorLightImg.naturalWidth === 0) {
+	floorLightImg ??= fetchSource(FLOOR_LIGHT_URL);
+	const light = floorLightImg.pic;
+	if (!light) {
 		return false;
 	}
 	const { gl } = sc;
 	gl.activeTexture(gl.TEXTURE0);
 	gl.bindTexture(gl.TEXTURE_2D, sc.light);
-	gl.texImage2D(
-		gl.TEXTURE_2D,
-		0,
-		gl.RGBA,
-		gl.RGBA,
-		gl.UNSIGNED_BYTE,
-		floorLightImg,
-	);
+	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, light);
 	// (As the shade is: smooth, and small - no smaller copies of it needed.)
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 	sc.lightIn = true;
-	letGoOf(floorLightImg);
+	floorLightImg.drop();
 	floorLightImg = undefined;
 	return true;
 };
@@ -834,7 +828,7 @@ const floorLightOn = (sc: Scene): boolean => {
 const STANCHION_CLOCKS = {};
 
 // The court's picture onto the card (again, if it is a new one).
-const courtPic = (sc: Scene, pic: HTMLCanvasElement) => {
+const courtPic = (sc: Scene, pic: PicCanvas) => {
 	const { gl } = sc;
 	gl.activeTexture(gl.TEXTURE0);
 	gl.bindTexture(gl.TEXTURE_2D, sc.court);
@@ -2459,7 +2453,7 @@ const venueOn = (
 	const { cam } = f;
 	const { t } = f.moment;
 	const all: [number, number, number, number] = [0, 0, cam.viewW, cam.viewH];
-	const ctx = pen as unknown as CanvasRenderingContext2D;
+	const ctx = pen as unknown as PicPen;
 	return {
 		back: [
 			{

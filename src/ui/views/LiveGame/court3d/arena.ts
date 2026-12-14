@@ -1,4 +1,11 @@
 import {
+	canvasHere,
+	type PicCanvas,
+	type PicPen,
+	makeCanvas,
+	pen2d,
+} from "./canvases.ts";
+import {
 	BANNER_SHAPES,
 	type BannerShape,
 } from "../../../../common/realBanners.ts";
@@ -357,7 +364,7 @@ const inSuites = (r: number) => SUITE_LEVELS.some(([a, b]) => r >= a && r <= b);
 type Glow = { x: number; y: number; r: number };
 type Room = { x: number; y: number; w: number; h: number };
 const paintSuites = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	w: number,
 	top: number,
 	bottom: number,
@@ -517,7 +524,7 @@ export type Fan = {
 const fanUp = (f: Fan) => f.arms !== undefined || f.stood !== undefined;
 const fanHeadY = (f: Fan, px: number) =>
 	f.yb - (fanUp(f) ? 2 : 1.45) * px - 0.75 * px - (fanUp(f) ? 0.55 * px : 0);
-export const drawFan = (ctx: CanvasRenderingContext2D, f: Fan, px: number) => {
+export const drawFan = (ctx: PicPen, f: Fan, px: number) => {
 	const { x, yb, bodyW, color, skin, pants } = f;
 	const standing = fanUp(f);
 	const jersey = f.number !== undefined;
@@ -816,7 +823,7 @@ const hairOf = (face: CrowdFace): string | undefined => {
 		const { img } = face;
 		const w = img.width;
 		const h = Math.ceil(img.height * 0.4);
-		const g = w > 0 && h > 0 ? img.getContext("2d") : null;
+		const g = w > 0 && h > 0 ? pen2d(img) : null;
 		if (g) {
 			const d = g.getImageData(0, 0, w, h).data;
 			// (Down the middle and either side of it: a little way in from the
@@ -860,7 +867,7 @@ const hairOf = (face: CrowdFace): string | undefined => {
 // hair (or none) - the back of his shirt (a jersey's number across it), his
 // arms down his sides, or up.
 const drawFanBack = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	f: Fan,
 	px: number,
 	hair: string | undefined,
@@ -1070,16 +1077,16 @@ export const paintStands = (
 	// Sat, the home crowd clapping - hands together, those of them that
 	// clap (the same people, the rest of them as they are).
 	clap = false,
-): HTMLCanvasElement => {
+): PicCanvas => {
 	const P = end === undefined ? STANDS : END_STANDS[end];
 	const A0 = end === undefined ? X0 : END_Y0;
 	const A1 = end === undefined ? X1 : END_Y1;
 	const { w, h } = P;
 	const px = w / (A1 - A0);
-	const canvas = document.createElement("canvas");
+	const canvas = makeCanvas();
 	canvas.width = w;
 	canvas.height = h;
-	const ctx = canvas.getContext("2d")!;
+	const ctx = pen2d(canvas)!;
 	const rng = makeCourtRng(`stands|${seed}${end ?? ""}`);
 	// Who gets up is decided apart from who is there, so both pictures have
 	// the same crowd.
@@ -1544,13 +1551,13 @@ const CS_GAP = 3;
 // The pictures of them: each in his chair - and on his feet, arms up, both
 // ways he waves them.
 type CourtsideAtlases = {
-	atlas: HTMLCanvasElement;
-	atlasUp: HTMLCanvasElement;
-	atlasWave: HTMLCanvasElement;
+	atlas: PicCanvas;
+	atlasUp: PicCanvas;
+	atlasWave: PicCanvas;
 	// On his feet, still: arms down (or hands on his head).
-	atlasStill: HTMLCanvasElement;
+	atlasStill: PicCanvas;
 	// Sat, his hands together at his chest - clapping.
-	atlasClap: HTMLCanvasElement;
+	atlasClap: PicCanvas;
 	// Each picture's cells this wide (feet), if not CS_CELL_W: the people
 	// rendered in Blender, their arms out as wide as they wave them.
 	cellW?: Record<CourtsideAtlas, number>;
@@ -1622,7 +1629,7 @@ export type Courtside = {
 	using: (bare: boolean) => void;
 	// Of those drawn from (`bare`), one not on the card yet, if any (see
 	// gpu/scene.ts: sent ahead of the picture, and so let go of here).
-	unsent: (bare: boolean) => HTMLCanvasElement | undefined;
+	unsent: (bare: boolean) => PicCanvas | undefined;
 	// All of its pictures let go of, the cards' copies too: the same people
 	// painted again in the next one made, and its own in (see
 	// lastCourtside).
@@ -1810,7 +1817,7 @@ export const courtsideFor = (
 	// after all the rest.)
 	const nearN = seats.filter((s) => s.near).length;
 	const sheet = () => {
-		const c = document.createElement("canvas");
+		const c = makeCanvas();
 		c.width = cols * (cw + CS_GAP);
 		c.height = Math.ceil((at.length + nearN) / cols) * (ch + CS_GAP);
 		cardOnlyOnceSent(c);
@@ -1918,12 +1925,12 @@ export const courtsideFor = (
 			const oy = Math.floor(cell / cols) * (ch + CS_GAP);
 			const x = ox + cw / 2;
 			const floor = oy + ch;
-			const draw = (g: CanvasRenderingContext2D, f: Fan) =>
+			const draw = (g: PicPen, f: Fan) =>
 				behind ? drawFanBack(g, f, px, hair) : drawFan(g, f, px);
 			// (Bare, sat as high as the built chair's seat.)
 			const yb = floor - (bare ? BUILT_SEAT : CS_SEAT - 0.5) * px;
 			// (From behind, up to his shoulders, sat in it.)
-			const back = (g: CanvasRenderingContext2D, low = false) => {
+			const back = (g: PicPen, low = false) => {
 				g.fillStyle = chair;
 				g.beginPath();
 				g.roundRect(
@@ -1936,7 +1943,7 @@ export const courtsideFor = (
 				g.fill();
 			};
 			// Sat in his chair - and clapping (see drawCourtside).
-			const seated = (g: CanvasRenderingContext2D, f: Fan) => {
+			const seated = (g: PicPen, f: Fan) => {
 				if (behind) {
 					draw(g, f);
 					if (!bare) {
@@ -1994,14 +2001,14 @@ export const courtsideFor = (
 				...(number === undefined ? {} : { number }),
 				...(holding ? { holding } : {}),
 			};
-			seated(a.atlas.getContext("2d")!, fan);
-			seated(a.atlasClap.getContext("2d")!, { ...fan, holding: "clap" });
+			seated(pen2d(a.atlas)!, fan);
+			seated(pen2d(a.atlasClap)!, { ...fan, holding: "clap" });
 			for (const [pic, n] of [
 				[a.atlasUp, arms],
 				[a.atlasWave, 3 - arms],
 				[a.atlasStill, 0],
 			] as const) {
-				const g = pic.getContext("2d")!;
+				const g = pen2d(pic)!;
 				if (!bare && !behind) {
 					back(g);
 				}
@@ -2125,15 +2132,15 @@ export const courtsideFor = (
 		const rows = Math.ceil((at.length + nearN) / cols);
 		const canvases = Object.fromEntries(
 			keys.map((key) => {
-				const c = document.createElement("canvas");
+				const c = makeCanvas();
 				c.width = cols * (Math.round(cellW[key] * CS_PX) + CS_GAP);
 				c.height = rows * (ch + CS_GAP);
 				cardOnlyOnceSent(c);
 				return [key, c];
 			}),
-		) as Record<CourtsideAtlas, HTMLCanvasElement>;
-		const scratch = document.createElement("canvas");
-		const sg = scratch.getContext("2d")!;
+		) as Record<CourtsideAtlas, PicCanvas>;
+		const scratch = makeCanvas();
+		const sg = pen2d(scratch)!;
 		const one = (
 			key: CourtsideAtlas,
 			cell: number,
@@ -2153,7 +2160,7 @@ export const courtsideFor = (
 				return;
 			}
 			const cw3 = Math.round(cellW[key] * CS_PX);
-			const g = canvases[key].getContext("2d")!;
+			const g = pen2d(canvases[key])!;
 			const ox = (cell % cols) * (cw3 + CS_GAP);
 			const oy = Math.floor(cell / cols) * (ch + CS_GAP);
 			const x = ox + cw3 / 2;
@@ -2363,7 +2370,7 @@ const STAND_H = 1.0;
 const TOWELS_W = 1.6;
 const TOWELS_H = 0.6;
 const paintProp = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	c: Courtside,
 	kind: Courtside["props"][number]["kind"],
 	// Its foot on the picture, and px to the foot there.
@@ -2433,12 +2440,12 @@ const paintProp = (
 // tall as this round its foot (feet).
 const PROP_W = 2;
 const PROP_H = 3.4;
-const propPics = new WeakMap<Courtside, Map<string, HTMLCanvasElement>>();
+const propPics = new WeakMap<Courtside, Map<string, PicCanvas>>();
 const propPicture = (
 	c: Courtside,
 	kind: Courtside["props"][number]["kind"],
 	k: number,
-): HTMLCanvasElement | undefined => {
+): PicCanvas | undefined => {
 	const px = 2 ** Math.min(9, Math.max(3, Math.ceil(Math.log2(k))));
 	let m = propPics.get(c);
 	if (!m) {
@@ -2448,13 +2455,13 @@ const propPicture = (
 	const key = `${kind} ${px}`;
 	let cv = m.get(key);
 	if (!cv) {
-		if (typeof document === "undefined") {
+		if (!canvasHere()) {
 			return undefined;
 		}
-		cv = document.createElement("canvas");
+		cv = makeCanvas();
 		cv.width = Math.ceil(PROP_W * px);
 		cv.height = Math.ceil(PROP_H * px);
-		const g = cv.getContext("2d");
+		const g = pen2d(cv);
 		if (!g) {
 			return undefined;
 		}
@@ -2827,11 +2834,11 @@ const paintScreen = (
 	ads?: ArenaAd[],
 	// How long (feet) an ad runs before it starts again along the board.
 	adFt = 24,
-): HTMLCanvasElement => {
-	const canvas = document.createElement("canvas");
+): PicCanvas => {
+	const canvas = makeCanvas();
 	canvas.width = w;
 	canvas.height = h;
-	const ctx = canvas.getContext("2d")!;
+	const ctx = pen2d(canvas)!;
 	ctx.fillStyle = "#06070a";
 	ctx.fillRect(0, 0, w, h);
 	const c0 = teamColor(home, 0, "#8c1d40");
@@ -2961,10 +2968,10 @@ export const paintBoards = (
 	home: ArenaTeam | undefined,
 	away?: ArenaTeam,
 	ads?: ArenaAd[],
-): Record<BoardSet, Record<BoardScreen, HTMLCanvasElement>> => {
+): Record<BoardSet, Record<BoardScreen, PicCanvas>> => {
 	const out = { wall: {}, ribbon: {}, end: {}, table: {} } as Record<
 		BoardSet,
-		Record<BoardScreen, HTMLCanvasElement>
+		Record<BoardScreen, PicCanvas>
 	>;
 	for (const screen of BOARD_SCREENS) {
 		out.end[screen] = paintScreen(
@@ -2988,7 +2995,7 @@ export const paintBoards = (
 		);
 		// The screen fills its face, a black lip along the top of it (the
 		// table top's edge, catching the light) and a black base at its foot.
-		const tctx = table.getContext("2d")!;
+		const tctx = pen2d(table)!;
 		const edge = Math.max(2, Math.round(TABLE_FRONT.h * 0.07));
 		tctx.fillStyle = "#0b0c10";
 		tctx.fillRect(0, 0, table.width, edge);
@@ -3043,14 +3050,14 @@ const BANNER_W = 164;
 // is painted on its field (`at` a point of it in its units, `s` px to a
 // unit, `ink` its lettering's color).
 type BannerPaint = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	at: (x: number, y: number) => [number, number],
 	s: number,
 	ink: string,
 ) => void;
 const bannersOf = (
 	info: RafterInfo | undefined,
-	logos?: Map<string, HTMLCanvasElement>,
+	logos?: Map<string, PicCanvas>,
 ): { colors?: readonly string[]; paint: BannerPaint }[] => {
 	const titles = info?.titles ?? [];
 	const retired = info?.retired ?? [];
@@ -3124,7 +3131,7 @@ const bannersOf = (
 // One banner's face, its bar's top left corner at (ox, oy), `s` px to a
 // unit, in the home team's colors (`own`) where its own are not known.
 const bannerFace = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	ox: number,
 	oy: number,
 	s: number,
@@ -3200,7 +3207,7 @@ const bannerColors = (
 // from its cell's edges, and beside it a swatch of the color of its back.
 // The team's own style's (see bannerStyle.ts), or the game's banners.
 export type BannerSheet = {
-	pic: HTMLCanvasElement;
+	pic: PicCanvas;
 	n: number;
 	cols: number;
 	cellW: number;
@@ -3219,7 +3226,7 @@ const SHEET_SIDE_MOST = 4096;
 export const paintBanners = (
 	home: ArenaTeam | undefined,
 	info: RafterInfo | undefined,
-	logos?: Map<string, HTMLCanvasElement>,
+	logos?: Map<string, PicCanvas>,
 	// The team's own (see styledBanners): in place of the game's.
 	styled?: BannerFace[],
 ): BannerSheet | undefined => {
@@ -3265,10 +3272,10 @@ export const paintBanners = (
 		at = lay(at.px * 0.9);
 	}
 	const { px, cellW, cellH, cols } = at;
-	const pic = document.createElement("canvas");
+	const pic = makeCanvas();
 	pic.width = at.w;
 	pic.height = at.h;
-	const ctx = pic.getContext("2d")!;
+	const ctx = pen2d(pic)!;
 	faces.forEach((f, i) => {
 		const x = (i % cols) * cellW + G;
 		const y = Math.floor(i / cols) * cellH + G;
@@ -3297,14 +3304,14 @@ export const paintBanners = (
 export const paintRafters = (
 	home: ArenaTeam | undefined,
 	info: RafterInfo | undefined,
-	logos?: Map<string, HTMLCanvasElement>,
-): HTMLCanvasElement => {
+	logos?: Map<string, PicCanvas>,
+): PicCanvas => {
 	const { w, h } = RAFTERS;
 	const px = w / (X1 - X0);
-	const canvas = document.createElement("canvas");
+	const canvas = makeCanvas();
 	canvas.width = w;
 	canvas.height = h;
-	const ctx = canvas.getContext("2d")!;
+	const ctx = pen2d(canvas)!;
 	const X = (x: number) => (x - X0) * px;
 
 	// The truss: two chords and the lattice between them, and the lights.
@@ -3369,11 +3376,11 @@ export const paintRafters = (
 export const paintTable = (
 	home: ArenaTeam | undefined,
 	away: ArenaTeam | undefined,
-): { front: HTMLCanvasElement; top: HTMLCanvasElement } => {
-	const front = document.createElement("canvas");
+): { front: PicCanvas; top: PicCanvas } => {
+	const front = makeCanvas();
 	front.width = TABLE_FRONT.w;
 	front.height = TABLE_FRONT.h;
-	const ctx = front.getContext("2d")!;
+	const ctx = pen2d(front)!;
 	const w = front.width;
 	const h = front.height;
 	ctx.fillStyle = "#0c0d11";
@@ -3392,10 +3399,10 @@ export const paintTable = (
 	ctx.fillText((home?.abbrev ?? "").toUpperCase(), w * 0.82, h * 0.48);
 	ctx.fillStyle = "#ffb547";
 	ctx.fillText("VS", w * 0.5, h * 0.48);
-	const top = document.createElement("canvas");
+	const top = makeCanvas();
 	top.width = TABLE_TOP.w;
 	top.height = TABLE_TOP.h;
-	const tctx = top.getContext("2d")!;
+	const tctx = pen2d(top)!;
 	// Its top: dark, and on it the night's papers - stat sheets, the
 	// book - headsets, the odd cable.
 	const ppx = top.width / (TABLE_X1 - TABLE_X0);
@@ -3433,12 +3440,12 @@ export const paintTable = (
 	return { front, top };
 };
 
-export const paintBench = (team: ArenaTeam | undefined): HTMLCanvasElement => {
+export const paintBench = (team: ArenaTeam | undefined): PicCanvas => {
 	const p = benchPlane(0);
-	const canvas = document.createElement("canvas");
+	const canvas = makeCanvas();
 	canvas.width = p.w;
 	canvas.height = p.h;
-	const ctx = canvas.getContext("2d")!;
+	const ctx = pen2d(canvas)!;
 	const px = p.w / BENCH_LEN;
 	const c = teamColor(team, 0, "#333a44");
 	const seat = BENCH_SEAT_Z * px;
@@ -3497,13 +3504,7 @@ export const paintBench = (team: ArenaTeam | undefined): HTMLCanvasElement => {
 
 // ---- the baskets --------------------------------------------------------------
 
-const line = (
-	ctx: CanvasRenderingContext2D,
-	cam: Camera,
-	a: Pt3,
-	b: Pt3,
-	width: number,
-) => {
+const line = (ctx: PicPen, cam: Camera, a: Pt3, b: Pt3, width: number) => {
 	const p = project(cam, a);
 	const q = project(cam, b);
 	ctx.lineWidth = Math.max(0.6, width * (p.k + q.k) * 0.5);
@@ -3516,7 +3517,7 @@ const line = (
 // The same, inked: a dark edge drawn first, the color down its middle.
 export const INK = "rgba(22, 15, 13, 0.92)";
 const inkLine = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	a: Pt3,
 	b: Pt3,
@@ -3539,7 +3540,7 @@ const inkLine = (
 	ctx.stroke();
 };
 
-const poly = (ctx: CanvasRenderingContext2D, cam: Camera, pts: Pt3[]) => {
+const poly = (ctx: PicPen, cam: Camera, pts: Pt3[]) => {
 	ctx.beginPath();
 	pts.forEach((pt, i) => {
 		const p = project(cam, pt);
@@ -3630,13 +3631,13 @@ export const shotClockFace = (
 	);
 // The panel under it: a strip of unlit digits.
 const PANEL = { d0: 3.62, d1: 3.98, half: 1.2, z0: 13.42, z1: 14.6 };
-let panelPicture: HTMLCanvasElement | undefined;
-const paintClockPanel = (): HTMLCanvasElement => {
+let panelPicture: PicCanvas | undefined;
+const paintClockPanel = (): PicCanvas => {
 	if (!panelPicture) {
-		panelPicture = document.createElement("canvas");
+		panelPicture = makeCanvas();
 		panelPicture.width = 96;
 		panelPicture.height = 47;
-		const ctx = panelPicture.getContext("2d")!;
+		const ctx = pen2d(panelPicture)!;
 		ctx.fillStyle = "#14151a";
 		ctx.fillRect(0, 0, 96, 47);
 		ctx.fillStyle = "#2a2c33";
@@ -3660,7 +3661,7 @@ const SEGMENTS: Record<string, string> = {
 	"9": "abcdfg",
 };
 const drawLed = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	// What is lit, and the cells it is lit in (each an 8, or a : or .).
 	text: string,
 	cells: string,
@@ -3739,33 +3740,33 @@ const gameCells = (clock: string): { text: string; cells: string } => {
 
 // The face, painted again whenever what it shows changes (both ends show
 // the same): the face itself, then its digits.
-let clockPicture: { key: string; canvas: HTMLCanvasElement } | undefined;
-const paintClockFace = (game: string, shot: string): HTMLCanvasElement => {
+let clockPicture: { key: string; canvas: PicCanvas } | undefined;
+const paintClockFace = (game: string, shot: string): PicCanvas => {
 	const key = `${game}|${shot}`;
 	if (clockPicture?.key === key) {
 		return clockPicture.canvas;
 	}
-	const canvas = clockPicture?.canvas ?? document.createElement("canvas");
+	const canvas = clockPicture?.canvas ?? makeCanvas();
 	canvas.width = CLOCK_PX;
 	canvas.height = CLOCK_PX;
-	const ctx = canvas.getContext("2d")!;
+	const ctx = pen2d(canvas)!;
 	paintClockBack(ctx);
 	paintClockDigits(ctx, game, shot);
 	clockPicture = { key, canvas };
 	return canvas;
 };
 // (The face alone, painted once - see gpu/pen.ts.)
-let clockBack: HTMLCanvasElement | undefined;
-export const clockBackPicture = (): HTMLCanvasElement => {
+let clockBack: PicCanvas | undefined;
+export const clockBackPicture = (): PicCanvas => {
 	if (!clockBack) {
-		clockBack = document.createElement("canvas");
+		clockBack = makeCanvas();
 		clockBack.width = CLOCK_PX;
 		clockBack.height = CLOCK_PX;
-		paintClockBack(clockBack.getContext("2d")!);
+		paintClockBack(pen2d(clockBack)!);
 	}
 	return clockBack;
 };
-const paintClockBack = (ctx: CanvasRenderingContext2D) => {
+const paintClockBack = (ctx: PicPen) => {
 	const m = CLOCK_PX / 2;
 	ctx.beginPath();
 	ctx.arc(m, m, m - 0.5, 0, Math.PI * 2);
@@ -3779,11 +3780,7 @@ const paintClockBack = (ctx: CanvasRenderingContext2D) => {
 	ctx.fillStyle = g;
 	ctx.fill();
 };
-export const paintClockDigits = (
-	ctx: CanvasRenderingContext2D,
-	game: string,
-	shot: string,
-) => {
+export const paintClockDigits = (ctx: PicPen, game: string, shot: string) => {
 	const m = CLOCK_PX / 2;
 	const gc = gameCells(game);
 	drawLed(
@@ -3846,7 +3843,7 @@ export type ClockTaker = {
 };
 
 const drawShotClock = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	side: Side,
 	X: (d: number) => number,
@@ -3949,7 +3946,7 @@ const drawShotClock = (
 		96,
 		47,
 	);
-	if (panel && typeof document !== "undefined") {
+	if (panel && canvasHere()) {
 		drawTexturedPlane(ctx, cam, panel, paintClockPanel(), 1, 1);
 	}
 	// The rods from the sides of the drum down to the top of the board.
@@ -4010,7 +4007,7 @@ const drawShotClock = (
 	const taker = (ctx as Partial<ClockTaker>).clockFace;
 	if (face && taker) {
 		taker.call(ctx, cam, face, gameClock, shotClock);
-	} else if (face && typeof document !== "undefined") {
+	} else if (face && canvasHere()) {
 		drawTexturedPlane(
 			ctx,
 			cam,
@@ -4047,11 +4044,11 @@ export const paintStanchionPanel = (
 	home: ArenaTeam | undefined,
 	padColor: string,
 	spec: ArenaSpec = arenaSpecFor(home),
-): HTMLCanvasElement => {
-	const canvas = document.createElement("canvas");
+): PicCanvas => {
+	const canvas = makeCanvas();
 	canvas.width = 160;
 	canvas.height = 52;
-	const ctx = canvas.getContext("2d")!;
+	const ctx = pen2d(canvas)!;
 	const g = ctx.createLinearGradient(0, 0, 0, canvas.height);
 	g.addColorStop(0, shade(padColor, 0.18));
 	g.addColorStop(0.5, padColor);
@@ -4077,11 +4074,11 @@ export const paintStanchionPanel = (
 
 // The same panel with one of the building's sponsors on it, as its boards
 // show that sponsor (see boardAt).
-export const paintStanchionAd = (ad: ArenaAd): HTMLCanvasElement => {
-	const canvas = document.createElement("canvas");
+export const paintStanchionAd = (ad: ArenaAd): PicCanvas => {
+	const canvas = makeCanvas();
 	canvas.width = 160;
 	canvas.height = 52;
-	const ctx = canvas.getContext("2d")!;
+	const ctx = pen2d(canvas)!;
 	paintAd(ctx, 0, 0, canvas.width, canvas.height, ad);
 	ctx.fillStyle = "rgba(255,255,255,0.35)";
 	ctx.fillRect(0, 0, canvas.width, 2);
@@ -4143,7 +4140,7 @@ export const clockFaceAt = (side: Side, ring: HoopRing) => {
 	};
 };
 export const drawClockFace = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	side: Side,
 	ring: HoopRing,
@@ -4154,7 +4151,7 @@ export const drawClockFace = (
 	const taker = (ctx as Partial<ClockTaker>).clockFace;
 	if (face && taker) {
 		taker.call(ctx, cam, face, gameClock, shotClock);
-	} else if (face && typeof document !== "undefined") {
+	} else if (face && canvasHere()) {
 		drawTexturedPlane(
 			ctx,
 			cam,
@@ -4171,7 +4168,7 @@ export const drawClockFace = (
 // (Built in Blender - `rimOnly` - the rim and net alone: the card draws the
 // rest - see gpu/props.ts.)
 export const drawHoop = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	side: Side,
 	padColor: string,
@@ -4180,7 +4177,7 @@ export const drawHoop = (
 	between?: () => void,
 	// The lit panels on its base, its column and the box on its boom (see
 	// paintStanchionPanel).
-	panel?: HTMLCanvasElement,
+	panel?: PicCanvas,
 	// The game clock, as the score bug has it, for the clock on the board.
 	gameClock = "",
 	rimOnly = false,
@@ -4541,7 +4538,7 @@ export const BALL_SQUASH_FLAT = 0.14;
 // leather shaded and its channels drawn as lines. mirrored: its reflection
 // in the floor (drawn at its mirror image's place).
 export const drawBall = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	ball: Pt3,
 	spin: number,
@@ -4664,13 +4661,13 @@ const GLINT_DRAWN = 2.8;
 const GLINT_ALPHA = 0.42;
 const GLINT_NARROW = 0.7;
 const GLINT_LONG = 2.2;
-let glint: HTMLCanvasElement | undefined;
-const glintSprite = (): HTMLCanvasElement => {
+let glint: PicCanvas | undefined;
+const glintSprite = (): PicCanvas => {
 	if (!glint) {
-		glint = document.createElement("canvas");
+		glint = makeCanvas();
 		glint.width = 32;
 		glint.height = 32;
-		const c = glint.getContext("2d")!;
+		const c = pen2d(glint)!;
 		const g = c.createRadialGradient(16, 16, 0, 16, 16, 16);
 		g.addColorStop(0, "rgba(255,252,240,1)");
 		g.addColorStop(0.3, "rgba(255,248,228,0.55)");
@@ -4739,7 +4736,7 @@ export const drawGlints = (p: Painter, cam: Camera) => {
 
 // A soft dark patch on the floor under something: a player's feet, the ball.
 export const drawShadow = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	x: number,
 	y: number,

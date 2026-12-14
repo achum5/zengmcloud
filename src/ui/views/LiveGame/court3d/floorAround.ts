@@ -1,3 +1,4 @@
+import { type PicCanvas, makeCanvas, pen2d } from "./canvases.ts";
 import type { CourtPicture } from "./courtTexture.ts";
 
 // THE FLOOR ROUND THE COURT'S PICTURE, out to the foot of the stands all
@@ -271,7 +272,7 @@ const hex = (c: RGB) =>
 // carried out). And the color along the ends, for what is painted on the
 // floor behind the baskets. Undefined if the picture can't be read back.
 export type FloorAround = {
-	canvas: HTMLCanvasElement;
+	canvas: PicCanvas;
 	rect: FloorRect;
 	ends: string;
 	// What of it the court's picture doesn't cover (see ringStrips) - none
@@ -285,10 +286,10 @@ export const floorAround = (
 ): FloorAround | undefined => {
 	const W = Math.round((rect.x1 - rect.x0) * AROUND_PX);
 	const H = Math.round((rect.y1 - rect.y0) * AROUND_PX);
-	const canvas = document.createElement("canvas");
+	const canvas = makeCanvas();
 	canvas.width = W;
 	canvas.height = H;
-	const g = canvas.getContext("2d");
+	const g = pen2d(canvas);
 	if (!g) {
 		return undefined;
 	}
@@ -333,7 +334,7 @@ const readSides = (pic: CourtPicture): Sides | undefined => {
 	const along = Math.max(1, Math.round(pic.w * AROUND_PX));
 	const down = Math.max(1, Math.round(pic.h * AROUND_PX));
 	try {
-		const g = canvas.getContext("2d", { willReadFrequently: true });
+		const g = pen2d(canvas, { willReadFrequently: true });
 		if (!g) {
 			return undefined;
 		}
@@ -389,7 +390,7 @@ export const shadeAlpha = (
 	const t = Math.min(1, Math.max(0, -outside / SHADE_FT));
 	return SHADE * (1 - t) ** 2;
 };
-export type FloorShade = { canvas: HTMLCanvasElement; strips: Strip[] };
+export type FloorShade = { canvas: PicCanvas; strips: Strip[] };
 const shades = new Map<string, FloorShade>();
 export const floorShade = (
 	rect: FloorRect,
@@ -402,10 +403,10 @@ export const floorShade = (
 	}
 	const W = Math.round((rect.x1 - rect.x0) * SHADE_PX);
 	const H = Math.round((rect.y1 - rect.y0) * SHADE_PX);
-	const canvas = document.createElement("canvas");
+	const canvas = makeCanvas();
 	canvas.width = W;
 	canvas.height = H;
-	const g = canvas.getContext("2d");
+	const g = pen2d(canvas);
 	if (!g) {
 		return undefined;
 	}
@@ -449,10 +450,10 @@ export type Strip = {
 	y: number;
 	w: number;
 	h: number;
-	canvas: HTMLCanvasElement;
+	canvas: PicCanvas;
 };
 export const ringStrips = (
-	canvas: HTMLCanvasElement,
+	canvas: PicCanvas,
 	rect: FloorRect,
 	px: number,
 	inner: FloorRect,
@@ -477,10 +478,10 @@ export const ringStrips = (
 		if (sw < 1 || sh < 1) {
 			continue;
 		}
-		const c = document.createElement("canvas");
+		const c = makeCanvas();
 		c.width = sw;
 		c.height = sh;
-		c.getContext("2d")?.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+		pen2d(c)?.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
 		out.push({
 			x: rect.x0 + sx / px,
 			y: rect.y0 + sy / px,

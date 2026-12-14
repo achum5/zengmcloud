@@ -1,3 +1,4 @@
+import { type PicCanvas, type PicPen } from "../court3d/canvases.ts";
 import type { HelmetLook } from "../../../../common/types.ts";
 import { depthOf } from "../court3d/camera.ts";
 import { makeScratch, type Scratch } from "../court3d/sprite.ts";
@@ -36,17 +37,17 @@ export type PreviewTeam = FieldTeam & { helmet?: HelmetLook };
 export const paintPreview = (
 	team: PreviewTeam,
 	sky: "day" | "night" | undefined,
-	logo: HTMLCanvasElement | undefined,
+	logo: PicCanvas | undefined,
 	// Its own pictures - for the end zones, midfield (the logo, left out),
 	// the 25-yard lines, the whole field, the boards and the championship
 	// trophy - and the league's decals on it (see StadiumLook, paintDecals).
 	pictures: {
-		end?: HTMLCanvasElement;
-		mid?: HTMLCanvasElement;
-		secondary?: HTMLCanvasElement;
-		field?: HTMLCanvasElement;
-		board?: HTMLCanvasElement;
-		trophy?: HTMLCanvasElement;
+		end?: PicCanvas;
+		mid?: PicCanvas;
+		secondary?: PicCanvas;
+		field?: PicCanvas;
+		board?: PicCanvas;
+		trophy?: PicCanvas;
 		decals?: DecalPicture[];
 	} = {},
 	// A playoff game - its crowd in the team's colors - or the championship
@@ -133,11 +134,11 @@ const FIELD_SHOT = { x: MID_X, y: MID_Y, width: 330 };
 export const makePreviewScratch = (): Scratch => makeScratch();
 
 export const drawPreview = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	scratch: Scratch,
 	paint: FieldPaint,
 	team: PreviewTeam,
-	logo: HTMLCanvasElement | undefined,
+	logo: PicCanvas | undefined,
 	field = false,
 ) => {
 	const { width: w, height: h } = ctx.canvas;

@@ -1,3 +1,4 @@
+import { type PicPen } from "../court3d/canvases.ts";
 import { depthOf, project, type Camera } from "../court3d/camera.ts";
 import { skeleton, type Body } from "../court3d/poses.ts";
 import { FIGURE_SCALE } from "./body.ts";
@@ -51,7 +52,7 @@ const upright = (st: FieldPlayerState) =>
 	st.move === "holdPole" || st.arms?.move === "holdPole";
 
 export const chainGear = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	m: FieldMoment,
 	bodyOf: (pid: number) => Body,
@@ -106,12 +107,7 @@ export const chainGear = (
 	return items;
 };
 
-const pole = (
-	ctx: CanvasRenderingContext2D,
-	cam: Camera,
-	at: Pt3,
-	top: number,
-) => {
+const pole = (ctx: PicPen, cam: Camera, at: Pt3, top: number) => {
 	const a = project(cam, at);
 	const b = project(cam, { ...at, z: top });
 	ctx.strokeStyle = ORANGE;
@@ -131,7 +127,7 @@ const face = (cam: Camera, at: Pt3, w: number, z0: number, z1: number) => [
 ];
 
 const fillQuad = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	q: { x: number; y: number }[],
 	color: string,
 ) => {
@@ -145,7 +141,7 @@ const fillQuad = (
 	ctx.fill();
 };
 
-const drawRod = (ctx: CanvasRenderingContext2D, cam: Camera, at: Pt3) => {
+const drawRod = (ctx: PicPen, cam: Camera, at: Pt3) => {
 	ctx.save();
 	pole(ctx, cam, at, ROD_H);
 	const q = face(cam, at, MARKER_W, ROD_H - MARKER_H, ROD_H);
@@ -156,12 +152,7 @@ const drawRod = (ctx: CanvasRenderingContext2D, cam: Camera, at: Pt3) => {
 	ctx.restore();
 };
 
-const drawBox = (
-	ctx: CanvasRenderingContext2D,
-	cam: Camera,
-	at: Pt3,
-	down: number,
-) => {
+const drawBox = (ctx: PicPen, cam: Camera, at: Pt3, down: number) => {
 	ctx.save();
 	pole(ctx, cam, at, BOX_TOP - BOX_T);
 	// Its top, a shade darker, then its face with the down on it.
@@ -193,12 +184,7 @@ const drawBox = (
 	ctx.restore();
 };
 
-const drawLaid = (
-	ctx: CanvasRenderingContext2D,
-	cam: Camera,
-	at: Pt3,
-	box: boolean,
-) => {
+const drawLaid = (ctx: PicPen, cam: Camera, at: Pt3, box: boolean) => {
 	const a = project(cam, at);
 	const end = { ...at, x: at.x + (box ? BOX_TOP - BOX_T : ROD_H) };
 	const b = project(cam, end);
@@ -225,12 +211,7 @@ const drawLaid = (
 	ctx.restore();
 };
 
-const drawChain = (
-	ctx: CanvasRenderingContext2D,
-	cam: Camera,
-	a: Pt3,
-	b: Pt3,
-) => {
+const drawChain = (ctx: PicPen, cam: Camera, a: Pt3, b: Pt3) => {
 	const p = project(cam, { ...a, z: 0.1 });
 	const q = project(cam, { ...b, z: 0.1 });
 	ctx.save();

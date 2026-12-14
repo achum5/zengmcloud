@@ -1,3 +1,4 @@
+import { type PicPen } from "../court3d/canvases.ts";
 import { project, type Camera } from "../court3d/camera.ts";
 import type { Pt3 } from "./geometry.ts";
 
@@ -16,7 +17,7 @@ const MIN_PX = 2.5;
 const BAG_MIN_PX = 1.6;
 
 export const drawFlag = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	at: Pt3,
 	down: boolean,

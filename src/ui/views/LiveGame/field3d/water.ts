@@ -1,3 +1,4 @@
+import { type PicPen } from "../court3d/canvases.ts";
 import { depthOf, project, type Camera } from "../court3d/camera.ts";
 import { skeleton, type Body, type V3 } from "../court3d/poses.ts";
 import { FIGURE_SCALE } from "./body.ts";
@@ -64,7 +65,7 @@ const carrying = (st: FieldPlayerState) =>
 	st.move === "carryWater" || st.arms?.move === "carryWater";
 
 export const waterGear = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	states: FieldPlayerState[],
 	bodyOf: (pid: number) => Body,
@@ -126,7 +127,7 @@ export const waterGear = (
 };
 
 const segment = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	a: { x: number; y: number },
 	b: { x: number; y: number },
 	color: string,
@@ -141,7 +142,7 @@ const segment = (
 };
 
 const drawBottle = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	bottom: Pt3,
 	top: Pt3,
@@ -160,12 +161,7 @@ const drawBottle = (
 	ctx.restore();
 };
 
-const drawRack = (
-	ctx: CanvasRenderingContext2D,
-	cam: Camera,
-	grip: Pt3,
-	bottles: Pt3[][],
-) => {
+const drawRack = (ctx: PicPen, cam: Camera, grip: Pt3, bottles: Pt3[][]) => {
 	const g = project(cam, grip);
 	const ends = bottles.map((b) => b.map((p) => project(cam, p)));
 	const w = Math.max(MIN_PX + 1, BOTTLE_D * g.k);

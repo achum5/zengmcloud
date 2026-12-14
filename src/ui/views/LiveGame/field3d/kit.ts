@@ -1,3 +1,4 @@
+import { type PicCanvas } from "../court3d/canvases.ts";
 import type { HelmetLook } from "../../../../common/types.ts";
 import type { HairCut, HairStyle } from "../court3d/faces.ts";
 import type { KitArt } from "../court3d/kitArt.ts";
@@ -73,7 +74,7 @@ export type FieldLook = {
 	jerseyNumber: string;
 	lastName: string;
 	// The team's logo, for the sides of his helmet.
-	logo?: HTMLCanvasElement;
+	logo?: PicCanvas;
 	// The team's uniform drawn from a picture (see court3d/kitArt.ts): its
 	// jersey band on his jersey and sleeves, its shorts band on his pants.
 	kitArt?: KitArt;

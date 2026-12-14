@@ -1,4 +1,11 @@
 import {
+	fontsHere,
+	type PicCanvas,
+	type PicPen,
+	makeCanvas,
+	pen2d,
+} from "./canvases.ts";
+import {
 	BANNER_FONTS,
 	BANNER_SHAPES,
 	bannerOrder,
@@ -25,7 +32,7 @@ export type BannerFace = {
 	scale: number;
 	// The color of its back.
 	back: string;
-	paint: (ctx: CanvasRenderingContext2D, px: number) => void;
+	paint: (ctx: PicPen, px: number) => void;
 };
 
 // One thing a banner hangs for: a title (of whatever kind) or a number.
@@ -153,7 +160,8 @@ export const bannersWantTrophy = (set: BannerSet | undefined) =>
 // The fonts a style letters in, loaded (a font that won't load: the next
 // one the browser has).
 export const loadBannerFonts = async (set: BannerSet | undefined) => {
-	if (!set || typeof document === "undefined" || !("fonts" in document)) {
+	const fonts = fontsHere();
+	if (!set || !fonts) {
 		return;
 	}
 	const want = new Set<BannerFont>();
@@ -173,7 +181,7 @@ export const loadBannerFonts = async (set: BannerSet | undefined) => {
 						const face = new FontFace(font.family, `url(${font.src})`, {
 							weight: font.weight,
 						});
-						document.fonts.add(await face.load());
+						fonts.add(await face.load());
 					} catch {}
 				})();
 				fontsLoading.set(f, p);
@@ -200,11 +208,7 @@ export const bannerLogoURLs = (
 
 // ---- painting -----------------------------------------------------------------
 
-const outlinePath = (
-	ctx: CanvasRenderingContext2D,
-	shape: BannerShape,
-	px: number,
-) => {
+const outlinePath = (ctx: PicPen, shape: BannerShape, px: number) => {
 	ctx.beginPath();
 	bannerOutline(shape).forEach(([x, y], k) => {
 		if (k === 0) {
@@ -216,12 +220,7 @@ const outlinePath = (
 	ctx.closePath();
 };
 
-const star = (
-	ctx: CanvasRenderingContext2D,
-	cx: number,
-	cy: number,
-	r: number,
-) => {
+const star = (ctx: PicPen, cx: number, cy: number, r: number) => {
 	ctx.beginPath();
 	for (let k = 0; k < 10; k++) {
 		const a = -Math.PI / 2 + (k * Math.PI) / 5;
@@ -235,11 +234,11 @@ const star = (
 // A championship trophy, `h` px tall, its top middle at (cx, top): the
 // league's own if it has one, or a ball on a tall cup, on a base, in gold.
 const trophy = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cx: number,
 	top: number,
 	h: number,
-	own: HTMLCanvasElement | undefined,
+	own: PicCanvas | undefined,
 ) => {
 	if (own) {
 		const w = (own.width / own.height) * h;
@@ -270,7 +269,7 @@ const trophy = (
 // A ball as an emblem, `d` px across, its top middle at (cx, top): seams
 // drawn over it, or a band across its middle and the seams above and below.
 const ball = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cx: number,
 	top: number,
 	d: number,
@@ -326,7 +325,7 @@ const ball = (
 
 // A jersey drawn on a banner (a tank top), its top left at (x, y).
 const jerseyPath = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	x: number,
 	y: number,
 	w: number,
@@ -347,12 +346,12 @@ const jerseyPath = (
 };
 
 type Paint = {
-	ctx: CanvasRenderingContext2D;
+	ctx: PicPen;
 	px: number;
 	style: BannerStyle;
 	items: Item[];
 	home: ArenaTeam | undefined;
-	logos: Map<string, HTMLCanvasElement>;
+	logos: Map<string, PicCanvas>;
 	nowLogo?: string;
 	field: string;
 	// The boxes painted so far (in units), for the ground under a text.
@@ -385,8 +384,8 @@ const inkOf = (p: Paint, ink: string, own: Item | undefined): string => {
 // A team's color for lettering that reads on what is under it (the field,
 // or the box it is in): a color named outright is as named.
 // A logo in one color (see BannerRow's logo), kept.
-const tints = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
-const tinted = (logo: HTMLCanvasElement, color: string) => {
+const tints = new WeakMap<PicCanvas, Map<string, PicCanvas>>();
+const tinted = (logo: PicCanvas, color: string) => {
 	let kept = tints.get(logo);
 	if (!kept) {
 		kept = new Map();
@@ -394,10 +393,10 @@ const tinted = (logo: HTMLCanvasElement, color: string) => {
 	}
 	let out = kept.get(color);
 	if (!out) {
-		out = document.createElement("canvas");
+		out = makeCanvas();
 		out.width = logo.width;
 		out.height = logo.height;
-		const c = out.getContext("2d");
+		const c = pen2d(out);
 		if (c) {
 			c.drawImage(logo, 0, 0);
 			c.globalCompositeOperation = "source-in";
@@ -410,10 +409,10 @@ const tinted = (logo: HTMLCanvasElement, color: string) => {
 };
 
 // (For whether a point's on a shape: a canvas never drawn on.)
-let tester: CanvasRenderingContext2D | null | undefined;
+let tester: PicPen | null | undefined;
 const pointTest = () => {
 	if (tester === undefined) {
-		tester = document.createElement("canvas").getContext("2d");
+		tester = pen2d(makeCanvas());
 	}
 	return tester;
 };
@@ -817,11 +816,11 @@ const faceOf = (
 	style: BannerStyle,
 	items: Item[],
 	home: ArenaTeam | undefined,
-	logos: Map<string, HTMLCanvasElement>,
+	logos: Map<string, PicCanvas>,
 	nowLogo: string | undefined,
 ): BannerFace => {
 	const probe = {
-		ctx: undefined as unknown as CanvasRenderingContext2D,
+		ctx: undefined as unknown as PicPen,
 		px: 1,
 		style,
 		items,
@@ -874,7 +873,7 @@ const faceOf = (
 export const styledBanners = (
 	looks: ArenaLooks,
 	home: (ArenaTeam & { imgURL?: string }) | undefined,
-	logos: Map<string, HTMLCanvasElement>,
+	logos: Map<string, PicCanvas>,
 ): BannerFace[] => {
 	const set = looks.bannerStyle;
 	if (!set) {

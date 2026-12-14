@@ -1,4 +1,13 @@
-import { bowlMatrix, TONE_URL } from "../bowlData.ts";
+import {
+	sourceDecoded,
+	loadSource,
+	type PicSource,
+	type PicCanvas,
+	makeCanvas,
+	pen2d,
+} from "../canvases.ts";
+import { bowlMatrix } from "../bowlData.ts";
+import { TONE_N, toneTexture } from "../toneTable.ts";
 import type { Camera } from "../camera.ts";
 import { buffer, compileSoon, rgb, type Prog } from "../gpu/gl.ts";
 import type { VenueFloor } from "../scene.ts";
@@ -182,7 +191,7 @@ export const parseRoom = (buf: ArrayBuffer): Room => {
 
 // A room and its light, fetched once a visit (bump the v when a room's
 // script's export is run again: the browser keeps the old one otherwise).
-export type RoomData = { room: Room; light: HTMLImageElement };
+export type RoomData = { room: Room; light: PicSource };
 const ROOM_V = 6;
 const gunzipped = async (r: Response): Promise<ArrayBuffer> => {
 	if (!r.ok) {
@@ -206,16 +215,13 @@ export const loadRoom = (name: string): Promise<RoomData | undefined> => {
 			try {
 				const [buf, light] = await Promise.all([
 					fetch(`/img/team-day/${name}.bin?v=${ROOM_V}`).then(gunzipped),
-					new Promise<HTMLImageElement>((resolve, reject) => {
-						const img = new Image();
-						img.onload = () => resolve(img);
-						img.onerror = reject;
-						img.src = `/img/team-day/${name}-light.webp?v=${ROOM_V}`;
+					loadSource(`/img/team-day/${name}-light.webp?v=${ROOM_V}`, {
+						raw: true,
 					}),
 				]);
 				// (Its pixels made ready off the page's thread, before it is
 				// sent to the card.)
-				await light.decode().catch(() => undefined);
+				await sourceDecoded(light);
 				return { room: parseRoom(buf), light };
 			} catch {
 				loading.delete(name);
@@ -326,8 +332,8 @@ const ROLE_TILE = 7;
 export type RoomLook = {
 	colors: Record<string, string>;
 	cove: string;
-	logo?: HTMLCanvasElement;
-	pic?: HTMLCanvasElement;
+	logo?: PicCanvas;
+	pic?: PicCanvas;
 	// Its groups left out (things the room was built with that are not
 	// there today - an empty stall's jersey): bit g - 1 for group g.
 	hide?: number;
@@ -337,7 +343,7 @@ export type RoomLook = {
 	// A piece of its pictures kept up to date (a gym's scoreboard, the game
 	// on it - see gymGame.ts): put over them at x, y (atlas pixels) each
 	// time it is changed (`v`).
-	patch?: { x: number; y: number; pic: HTMLCanvasElement; v: number };
+	patch?: { x: number; y: number; pic: PicCanvas; v: number };
 };
 
 // A carpet's fleck: this many to a foot, and its pile's coarser grain.
@@ -381,7 +387,6 @@ export const coveLight = (hex: string): [number, number, number] => {
 
 // The table of colors (AgX, as the bowl's - see bowl.py export_tone): 33 a
 // side, each color in stops from 2^LO to 2^HI.
-const TONE_N = 33;
 const TONE_LO = -12.47393;
 const TONE_HI = 4.026069;
 
@@ -674,17 +679,17 @@ type Card = {
 	style: RoomStyle;
 	light: WebGLTexture;
 	logo: WebGLTexture;
-	logoOf?: HTMLCanvasElement;
+	logoOf?: PicCanvas;
 	pic: WebGLTexture;
-	picOf?: HTMLCanvasElement;
-	patchOf?: HTMLCanvasElement;
+	picOf?: PicCanvas;
+	patchOf?: PicCanvas;
 	patchV?: number;
 	// A polished floor's (see RoomFloor): the court's picture, the floor's
 	// round it.
 	court: WebGLTexture;
-	courtOf?: HTMLCanvasElement;
+	courtOf?: PicCanvas;
 	around: WebGLTexture;
-	aroundOf?: HTMLCanvasElement;
+	aroundOf?: PicCanvas;
 	hall?: Hall;
 	cut?: Cut;
 	lost: boolean;
@@ -692,7 +697,6 @@ type Card = {
 
 const cards = new WeakMap<WebGL2RenderingContext, Card | null>();
 const tones = new WeakMap<WebGL2RenderingContext, WebGLTexture>();
-let toneImg: HTMLImageElement | undefined;
 
 const tex2d = (gl: WebGL2RenderingContext) => {
 	const t = gl.createTexture();
@@ -843,53 +847,10 @@ const toneOf = (gl: WebGL2RenderingContext) => {
 	if (had) {
 		return had;
 	}
-	if (!toneImg) {
-		toneImg = new Image();
-		toneImg.src = TONE_URL;
+	const t = toneTexture(gl);
+	if (t) {
+		tones.set(gl, t);
 	}
-	if (!toneImg.complete || toneImg.naturalWidth !== TONE_N * TONE_N) {
-		return undefined;
-	}
-	const pic = document.createElement("canvas");
-	pic.width = TONE_N * TONE_N;
-	pic.height = TONE_N;
-	const ctx = pic.getContext("2d")!;
-	ctx.drawImage(toneImg, 0, 0);
-	const px = ctx.getImageData(0, 0, pic.width, pic.height).data;
-	const data = new Uint8Array(TONE_N * TONE_N * TONE_N * 4);
-	for (let b = 0; b < TONE_N; b++) {
-		for (let g = 0; g < TONE_N; g++) {
-			for (let r = 0; r < TONE_N; r++) {
-				const from = (g * pic.width + b * TONE_N + r) * 4;
-				const to = ((b * TONE_N + g) * TONE_N + r) * 4;
-				data[to] = px[from]!;
-				data[to + 1] = px[from + 1]!;
-				data[to + 2] = px[from + 2]!;
-				data[to + 3] = 255;
-			}
-		}
-	}
-	const t = gl.createTexture();
-	gl.activeTexture(gl.TEXTURE0);
-	gl.bindTexture(gl.TEXTURE_3D, t);
-	gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-	gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-	for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) {
-		gl.texParameteri(gl.TEXTURE_3D, w, gl.CLAMP_TO_EDGE);
-	}
-	gl.texImage3D(
-		gl.TEXTURE_3D,
-		0,
-		gl.RGBA8,
-		TONE_N,
-		TONE_N,
-		TONE_N,
-		0,
-		gl.RGBA,
-		gl.UNSIGNED_BYTE,
-		data,
-	);
-	tones.set(gl, t);
 	return t;
 };
 
@@ -897,7 +858,7 @@ const toneOf = (gl: WebGL2RenderingContext) => {
 const upload = (
 	gl: WebGL2RenderingContext,
 	t: WebGLTexture,
-	pic: HTMLCanvasElement,
+	pic: PicCanvas,
 ) => {
 	gl.bindTexture(gl.TEXTURE_2D, t);
 	gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -919,7 +880,7 @@ const upload = (
 // of them made again by the card from the whole (on a phone, a frame's
 // worth of its time, each time).
 const PATCH_LEAST = 4;
-const halves = new WeakMap<HTMLCanvasElement, HTMLCanvasElement[]>();
+const halves = new WeakMap<PicCanvas, PicCanvas[]>();
 const patchOn = (
 	gl: WebGL2RenderingContext,
 	patch: NonNullable<RoomLook["patch"]>,
@@ -948,12 +909,12 @@ const patchOn = (
 		}
 		let half = chain[k];
 		if (!half) {
-			half = document.createElement("canvas");
+			half = makeCanvas();
 			half.width = w;
 			half.height = h;
 			chain[k] = half;
 		}
-		const g = half.getContext("2d");
+		const g = pen2d(half);
 		if (!g) {
 			return;
 		}

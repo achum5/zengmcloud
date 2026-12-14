@@ -1,3 +1,4 @@
+import type { PicPen, PicSource } from "./canvases.ts";
 import { makeCourtRng } from "../courtRng.ts";
 
 // THE ADS ROUND THE FLOOR: on the scorer's table, the boards along the
@@ -37,7 +38,7 @@ export type ArenaAd = {
 	italic?: boolean;
 	// The team's own picture for it, once loaded: drawn in place of the
 	// name and mark, fitted to the board.
-	picture?: HTMLCanvasElement | HTMLImageElement;
+	picture?: PicSource;
 };
 
 // Sponsors nobody has heard of - none a real company.
@@ -296,7 +297,7 @@ export const adsFor = (
 
 // One sponsor's mark in a square `s` px across centred at (x, y).
 const drawMark = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	mark: AdMark,
 	x: number,
 	y: number,
@@ -450,7 +451,7 @@ const drawMark = (
 // and name (and the line under it) - or the team's picture for it, fitted
 // in - with the board's sheen along its top.
 export const paintAd = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	x: number,
 	y: number,
 	w: number,

@@ -1,3 +1,4 @@
+import { type PicPen } from "./canvases.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
 import { shade } from "./figure.ts";
 import type { Pt3 } from "./geometry.ts";
@@ -234,7 +235,7 @@ export const drawOrder = (
 // Draws the piece, and - in each part's turn, as it is drawn - `after` (a
 // picture on it, say).
 export const drawModel = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	model: ArenaModel,
 	place: ModelPlace,

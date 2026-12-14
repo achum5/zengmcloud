@@ -1,3 +1,4 @@
+import { type PicCanvas, type PicPen, makeCanvas, pen2d } from "./canvases.ts";
 import {
 	ballAtRim,
 	benchPlane,
@@ -206,7 +207,7 @@ const armsOver = (
 ): {
 	depth: number;
 	fig: Fig;
-	clip: (ctx: CanvasRenderingContext2D) => void;
+	clip: (ctx: PicPen) => void;
 }[] => {
 	const huggers = figs.filter((a) => WRAPS.has(a.st.anim));
 	if (huggers.length < 2) {
@@ -300,7 +301,7 @@ const part = (p: V3, q: V3, u: number): V3 => ({
 // A limb's piece on the picture, `r` feet round (and `pad` pixels more):
 // a run of discs along it, each its own subpath.
 const capsulePath = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	st: PlayerState,
 	p: V3,
@@ -330,7 +331,7 @@ const capsulePath = (
 
 // (And its outline, as one shape: to leave out of a clip.)
 const capsuleOutline = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	st: PlayerState,
 	p: V3,
@@ -378,13 +379,13 @@ export const inFloor = (p: TexturedPlane): TexturedPlane => ({
 // stands round the ends, and its shine showed over them). Made once a
 // picture.
 const shines = new WeakMap<
-	HTMLCanvasElement,
-	{ plane: TexturedPlane; img: HTMLCanvasElement }
+	PicCanvas,
+	{ plane: TexturedPlane; img: PicCanvas }
 >();
 export const shineOf = (
 	board: TexturedPlane,
-	img: HTMLCanvasElement,
-): { plane: TexturedPlane; img: HTMLCanvasElement } => {
+	img: PicCanvas,
+): { plane: TexturedPlane; img: PicCanvas } => {
 	let out = shines.get(img);
 	if (!out) {
 		const k = img.width / board.w;
@@ -394,10 +395,10 @@ export const shineOf = (
 		const i0 = per > 0 ? Math.floor(at(FLOOR_EDGE.x0)) : 0;
 		const i1 = per > 0 ? Math.ceil(at(FLOOR_EDGE.x1)) : img.width;
 		const w = Math.max(1, i1 - i0);
-		const cv = document.createElement("canvas");
+		const cv = makeCanvas();
 		cv.width = w;
 		cv.height = img.height;
-		const g = cv.getContext("2d")!;
+		const g = pen2d(cv)!;
 		g.drawImage(img, i0, 0, w, img.height, 0, 0, w, img.height);
 		g.globalCompositeOperation = "destination-in";
 		const fade = g.createLinearGradient(0, 0, 0, img.height);
@@ -722,16 +723,16 @@ const fastLegs = (
 
 // The stands' pictures: sat, on their feet, doing the wave.
 export type StandsPaint = {
-	stands: HTMLCanvasElement;
-	standsUp: HTMLCanvasElement;
-	standsWave: HTMLCanvasElement;
+	stands: PicCanvas;
+	standsUp: PicCanvas;
+	standsWave: PicCanvas;
 	// Sat, the home crowd's hands together - the other half of a clap.
-	standsClap?: HTMLCanvasElement;
+	standsClap?: PicCanvas;
 	// The stands half empty (see seatsAt), side and ends.
-	standsSparse?: HTMLCanvasElement;
-	endStandsSparse?: HTMLCanvasElement;
+	standsSparse?: PicCanvas;
+	endStandsSparse?: PicCanvas;
 	// Behind each basket (the same pictures at both ends).
-	endStands?: [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement];
+	endStands?: [PicCanvas, PicCanvas, PicCanvas];
 };
 
 // The building's pictures, painted once a game.
@@ -752,20 +753,20 @@ export type ArenaPaint = {
 	table?: ScorersTable;
 	// The lit panel on the faces of the baskets' bases - and the same with
 	// each of the building's sponsors on it, shown as the boards show it.
-	stanchion?: HTMLCanvasElement;
-	stanchionAds?: HTMLCanvasElement[];
+	stanchion?: PicCanvas;
+	stanchionAds?: PicCanvas[];
 	// Every screen the LED boards can show (see boardAt).
-	boards: Record<"wall" | "ribbon", Record<BoardScreen, HTMLCanvasElement>> &
-		Partial<Record<"end" | "table", Record<BoardScreen, HTMLCanvasElement>>>;
+	boards: Record<"wall" | "ribbon", Record<BoardScreen, PicCanvas>> &
+		Partial<Record<"end" | "table", Record<BoardScreen, PicCanvas>>>;
 	// The board over center court (see jumbotron.ts).
 	jumbotron?: Jumbotron;
-	rafters: HTMLCanvasElement;
+	rafters: PicCanvas;
 	// What is on each of the banners in the rafters, for the cloth ones
 	// built in Blender (see bowlGl.ts) - none where none hang.
 	banners?: BannerSheet;
-	tableTop: HTMLCanvasElement;
-	tableFront: HTMLCanvasElement;
-	bench: [HTMLCanvasElement, HTMLCanvasElement];
+	tableTop: PicCanvas;
+	tableFront: PicCanvas;
+	bench: [PicCanvas, PicCanvas];
 	// Each bench's team color (road, home: see paintBench), for its chairs
 	// built in Blender.
 	benchColors?: [string, string];
@@ -794,7 +795,7 @@ const courtPlane = (pic: CourtPicture): TexturedPlane => ({
 
 export type Frame = {
 	// The frame being drawn: small, a pixel-art pixel to a canvas pixel.
-	ctx: CanvasRenderingContext2D;
+	ctx: PicPen;
 	scratch: Scratch;
 	sprites: SpriteCache;
 	cam: Camera;
@@ -881,24 +882,24 @@ export type Frame = {
 // own things in place of the court, the table, the benches and the baskets.
 export type Venue = {
 	// The floor and all that stands at the back of it, under everybody.
-	floor: (ctx: CanvasRenderingContext2D, cam: Camera, t: number) => void;
+	floor: (ctx: PicPen, cam: Camera, t: number) => void;
 	// What stands among the people, each drawn in its place by how far off.
 	items: (
-		ctx: CanvasRenderingContext2D,
+		ctx: PicPen,
 		cam: Camera,
 		t: number,
 	) => { depth: number; draw: () => void }[];
 	// Over the whole picture once everybody is in it: its lights, its smoke.
-	over?: (ctx: CanvasRenderingContext2D, cam: Camera, t: number) => void;
+	over?: (ctx: PicPen, cam: Camera, t: number) => void;
 	// Stands all the way round - the near side's too, for cameras on the
 	// floor looking back at it.
 	round?: true;
 	// Its own pictures on the building's LED boards, in place of the home
 	// team's: along the front of the stands, the ribbon, round the ends.
 	boards?: {
-		wall: HTMLCanvasElement;
-		ribbon: HTMLCanvasElement;
-		end?: HTMLCanvasElement;
+		wall: PicCanvas;
+		ribbon: PicCanvas;
+		end?: PicCanvas;
 	};
 	// How high the floor under a spot is (a stage, its steps - feet).
 	ground?: (x: number, y: number) => number;
@@ -1030,7 +1031,7 @@ const unitHash = (a: number, b: number): number => {
 
 // Cameras going off in the stands after a big dunk.
 const drawFlashes = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	tl: CourtTimeline,
 	t: number,
@@ -2726,7 +2727,7 @@ const benchFree = (
 // The warm-up tops dropped at the table by the men who checked in, lying
 // there a while.
 const drawDroppedTops = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	tl: CourtTimeline,
 	t: number,
@@ -2782,7 +2783,7 @@ const chairsAt = (tl: CourtTimeline, t: number) =>
 	(tl.huddles ?? []).filter((h) => t >= h.t0 && t < h.t1);
 export const seatHeight = (b: Body) => b.shin + b.ankleH - b.thighR;
 export const drawChair = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	c: Chair,
 	h: number,
@@ -2863,7 +2864,7 @@ export const drawChair = (
 const CONFETTI = 900;
 const CONFETTI_FROM = 44;
 const drawConfetti = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	tl: CourtTimeline,
 	t: number,
@@ -2905,7 +2906,7 @@ const drawConfetti = (
 
 // A plain quad on the floor, in one color.
 const floorQuad = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	x0: number,
 	y0: number,
@@ -2921,7 +2922,7 @@ const floorQuad = (
 };
 // (Its outline, as a path.)
 const floorPath = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	rect: FloorRect,
 	corner: number,
@@ -2939,7 +2940,7 @@ const floorPath = (
 // Pictures laid on the floor a strip at a time (see floorAround.ts
 // ringStrips), cut to the floor's outline - in pieces of six feet or so.
 const floorStrips = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	strips: Strip[],
 	corner: number,
@@ -3044,7 +3045,7 @@ export const floorScreens = (
 	arena: ArenaPaint,
 	screen: BoardScreen,
 	built: boolean,
-	send: (img: HTMLCanvasElement) => void,
+	send: (img: PicCanvas) => void,
 ) => {
 	const front = tableFrontOf(arena, screen);
 	send(shineOf(TABLE_FRONT, front).img);
@@ -3238,7 +3239,7 @@ export const propsLookOf = (f: Frame, screen: BoardScreen): PropsLook => {
 // box round it in the world comes out on.
 export type FrameItem = {
 	depth: number;
-	draw: (ctx: CanvasRenderingContext2D) => void;
+	draw: (ctx: PicPen) => void;
 	// The part of the picture it takes up: a box round it in the world, or
 	// so much of the picture (px: x0, y0, x1, y1).
 	box?: Pt3[];
@@ -3564,11 +3565,7 @@ export const overlays = (
 // stands (on their feet after a big play), the LED ribbon, the floor round
 // the court... - somewhere else on the floor (draft night), its own boards
 // on them. On the page's canvas or the card's pen (see gpu/pen.ts).
-export const drawStands = (
-	ctx: CanvasRenderingContext2D,
-	f: Frame,
-	screen: BoardScreen,
-) => {
+export const drawStands = (ctx: PicPen, f: Frame, screen: BoardScreen) => {
 	const { cam, tl, arena } = f;
 	const { t } = f.moment;
 	const venueBoards = f.venue?.boards;
@@ -4035,12 +4032,7 @@ const tagAt = (
 		: under;
 	return { x, y, h, total, nw, w, pad, feet };
 };
-const paintTag = (
-	ctx: CanvasRenderingContext2D,
-	tag: Tag,
-	look: Look,
-	scale: number,
-) => {
+const paintTag = (ctx: PicPen, tag: Tag, look: Look, scale: number) => {
 	const { x, y, h, total, nw, w, pad, feet } = tag;
 	const num = look.jerseyNumber;
 	ctx.fillStyle = "rgba(10, 10, 14, 0.82)";
@@ -4723,15 +4715,15 @@ export const closeUpAim = (
 
 // The picture so far (the building, behind everything on the floor) drawn
 // again over itself out of focus.
-let behind: HTMLCanvasElement | undefined;
-const softenBehind = (ctx: CanvasRenderingContext2D, px: number) => {
+let behind: PicCanvas | undefined;
+const softenBehind = (ctx: PicPen, px: number) => {
 	const c = ctx.canvas;
-	behind ??= document.createElement("canvas");
+	behind ??= makeCanvas();
 	if (behind.width !== c.width || behind.height !== c.height) {
 		behind.width = c.width;
 		behind.height = c.height;
 	}
-	const bc = behind.getContext("2d");
+	const bc = pen2d(behind);
 	if (!bc) {
 		return;
 	}

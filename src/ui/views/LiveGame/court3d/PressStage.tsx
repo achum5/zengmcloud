@@ -1,3 +1,4 @@
+import type { PicCanvas } from "./canvases.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { HeadlineSceneSpec } from "../../../../common/headlineScene.ts";
 import { toWorker } from "../../../util/toWorker.ts";
@@ -104,7 +105,7 @@ const PressStage = ({
 
 	// The team's logo, big, for the backdrop.
 	const bigLogo = made?.team.imgURL ?? made?.team.imgURLSmall;
-	const [logo, setLogo] = useState<HTMLCanvasElement>();
+	const [logo, setLogo] = useState<PicCanvas>();
 	useEffect(() => {
 		let alive = true;
 		void logoPicture(bigLogo, 256).then((c) => {

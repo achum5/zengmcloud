@@ -1,3 +1,4 @@
+import { type PicCanvas, makeCanvas, pen2d } from "./canvases.ts";
 import {
 	makeCamera,
 	MAIN_RIG,
@@ -165,7 +166,7 @@ export const letteringBox = (
 	return { x: x0, y: y0, w: xy[0]! - x0, h: xy[1]! - y0 };
 };
 
-export const kitTemplate = async (): Promise<HTMLCanvasElement> => {
+export const kitTemplate = async (): Promise<PicCanvas> => {
 	const seen = templateSeen();
 	// His number on his chest; his name and number on his back.
 	const { jersey } = wrapsFor(bodyOf());
@@ -188,11 +189,11 @@ export const templateOf = (
 	seen: Uint8Array,
 	boxes: { x: number; y: number; w: number; h: number }[],
 	lower: string,
-): HTMLCanvasElement => {
-	const cv = document.createElement("canvas");
+): PicCanvas => {
+	const cv = makeCanvas();
 	cv.width = ART_W;
 	cv.height = ART_H_LETTERED;
-	const g = cv.getContext("2d")!;
+	const g = pen2d(cv)!;
 	const img = g.createImageData(ART_W, ART_H_LETTERED);
 	const d = img.data;
 	// Where nothing shows, a check; where the trim goes, solid.

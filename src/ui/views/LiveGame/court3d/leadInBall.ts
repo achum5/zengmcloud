@@ -1,3 +1,10 @@
+import {
+	sourceSize,
+	gl2Of,
+	type PicCanvas,
+	makeCanvas,
+	pen2d,
+} from "./canvases.ts";
 import { ballMapOn } from "./gpu/ballMap.ts";
 import { compile, type Prog } from "./gpu/gl.ts";
 import { freeCard, keepTrackOf } from "./gpu/cardFree.ts";
@@ -219,8 +226,8 @@ export type OpenGl = {
 	lost: boolean;
 };
 
-export const openGlOnto = (canvas: HTMLCanvasElement): OpenGl | undefined => {
-	const gl = canvas.getContext("webgl2", {
+export const openGlOnto = (canvas: PicCanvas): OpenGl | undefined => {
+	const gl = gl2Of(canvas, {
 		alpha: false,
 		antialias: false,
 		depth: false,
@@ -287,15 +294,16 @@ export const logoTexture = (
 	)
 		.then((src) =>
 			withReadableImage(src, (img) => {
-				const cv = document.createElement("canvas");
+				const cv = makeCanvas();
 				cv.width = N;
 				cv.height = N;
-				const g = cv.getContext("2d", { willReadFrequently: true });
+				const g = pen2d(cv, { willReadFrequently: true });
 				if (!g) {
 					return undefined;
 				}
-				const w = img.naturalWidth || N;
-				const h = img.naturalHeight || N;
+				const size = sourceSize(img);
+				const w = size.w || N;
+				const h = size.h || N;
 				const k = Math.min(N / w, N / h) * 0.94;
 				g.drawImage(img, (N - w * k) / 2, (N - h * k) / 2, w * k, h * k);
 				// (Throws for one that can't be read back.)

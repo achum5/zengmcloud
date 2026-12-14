@@ -1,3 +1,4 @@
+import { type PicCanvas } from "../canvases.ts";
 import type { TeamDayMood } from "../../../../../common/teamDay.ts";
 import type { Race } from "../../../../../common/types.ts";
 import { makeCourtRng } from "../../courtRng.ts";
@@ -196,7 +197,7 @@ type Sat = {
 // cove's light the cabin's own white.
 export const planeLook = (
 	colors: [string, string, string] | undefined,
-	logo: HTMLCanvasElement | undefined,
+	logo: PicCanvas | undefined,
 	// What is left off the club tables (see tablesHidden).
 	hide = 0,
 ): RoomLook => {

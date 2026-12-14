@@ -1,4 +1,11 @@
 import {
+	canvasHere,
+	type PicCanvas,
+	type PicPen,
+	makeCanvas,
+	pen2d,
+} from "../canvases.ts";
+import {
 	BALL_SQUASH_FLAT,
 	BALL_SQUASH_WIDE,
 	type BallTaker,
@@ -48,7 +55,7 @@ const STRIDE = 8;
 type Tris = {
 	kind: "tris";
 	// The picture it is laid from (none: its color alone).
-	pic: HTMLCanvasElement | undefined;
+	pic: PicCanvas | undefined;
 	first: number;
 	count: number;
 	// How far off (see zOf), and the part of the picture it is kept to.
@@ -134,8 +141,8 @@ class Slope {
 type Grad = Ramp | Slope;
 type Style = string | Grad;
 const isGrad = (s: Style): s is Grad => s instanceof Ramp || s instanceof Slope;
-type LineCap = CanvasRenderingContext2D["lineCap"];
-type LineJoin = CanvasRenderingContext2D["lineJoin"];
+type LineCap = PicPen["lineCap"];
+type LineJoin = PicPen["lineJoin"];
 type State = {
 	fillStyle: Style;
 	strokeStyle: Style;
@@ -224,12 +231,10 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 		this.state.globalAlpha = v;
 	}
 	// Laid over what is under it, or added to it (a light): nothing else.
-	get globalCompositeOperation(): CanvasRenderingContext2D["globalCompositeOperation"] {
+	get globalCompositeOperation(): PicPen["globalCompositeOperation"] {
 		return this.state.add ? "lighter" : "source-over";
 	}
-	set globalCompositeOperation(
-		v: CanvasRenderingContext2D["globalCompositeOperation"],
-	) {
+	set globalCompositeOperation(v: PicPen["globalCompositeOperation"]) {
 		if (v !== "lighter" && v !== "source-over") {
 			throw new Error(`the pen can't draw "${v}"`);
 		}
@@ -333,7 +338,7 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 		more.set(this.data.subarray(0, this.n * STRIDE));
 		this.data = more;
 	}
-	private run(pic: HTMLCanvasElement | undefined, once: boolean, n: number) {
+	private run(pic: PicCanvas | undefined, once: boolean, n: number) {
 		this.room(n);
 		const last = this.ops.at(-1);
 		const add = this.state.add;
@@ -591,7 +596,7 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 	// A picture (or a part of one) laid on the picture, as the page's
 	// drawImage lays it.
 	drawImage(
-		img: HTMLCanvasElement,
+		img: PicCanvas,
 		...at:
 			| [number, number]
 			| [number, number, number, number]
@@ -632,7 +637,7 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 	texturedPlane(
 		cam: Camera,
 		plane: TexturedPlane,
-		img: HTMLCanvasElement,
+		img: PicCanvas,
 		cols: number,
 		rows: number,
 		alpha: number,
@@ -684,7 +689,7 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 	// The shot clock's face (see arena.ts drawShotClock): the face itself,
 	// painted once, and its digits on it.
 	clockFace(cam: Camera, plane: TexturedPlane, game: string, shot: string) {
-		if (typeof document !== "undefined") {
+		if (canvasHere()) {
 			this.texturedPlane(cam, plane, clockBackPicture(), 1, 1, 1);
 		}
 		// (Its pixels the plane's own: it is counted as many across as the
@@ -699,7 +704,7 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 		};
 		this.save();
 		try {
-			paintClockDigits(this as unknown as CanvasRenderingContext2D, game, shot);
+			paintClockDigits(this as unknown as PicPen, game, shot);
 		} finally {
 			this.restore();
 			this.map = undefined;
@@ -764,11 +769,11 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 
 // (A gradient's colors as a picture, painted once for each: a radial one's
 // round its middle, a linear one's along it.)
-const ramps = new Map<string, HTMLCanvasElement>();
+const ramps = new Map<string, PicCanvas>();
 const RAMP_PX = 64;
 const SLOPE_PX = 256;
-const gradPicture = (grad: Grad): HTMLCanvasElement | undefined => {
-	if (typeof document === "undefined") {
+const gradPicture = (grad: Grad): PicCanvas | undefined => {
+	if (!canvasHere()) {
 		return undefined;
 	}
 	const ramp = grad instanceof Ramp;
@@ -777,10 +782,10 @@ const gradPicture = (grad: Grad): HTMLCanvasElement | undefined => {
 		: `s|${grad.stops.join(";")}`;
 	let cv = ramps.get(key);
 	if (!cv) {
-		cv = document.createElement("canvas");
+		cv = makeCanvas();
 		cv.width = ramp ? RAMP_PX : SLOPE_PX;
 		cv.height = ramp ? RAMP_PX : 1;
-		const g = cv.getContext("2d")!;
+		const g = pen2d(cv)!;
 		const m = RAMP_PX / 2;
 		const paint = ramp
 			? g.createRadialGradient(m, m, (grad.r0 / grad.r1) * m, m, m, m)
@@ -831,7 +836,7 @@ export const penPut = (
 		const ops = pen.ops.length;
 		pen.begin(zOf(it.depth), clip);
 		try {
-			it.draw(pen as unknown as CanvasRenderingContext2D);
+			it.draw(pen as unknown as PicPen);
 		} catch {
 			// (Something the pen can't: all of it on the sheet instead.)
 			pen.n = n;
@@ -976,7 +981,7 @@ export type PenGl = {
 	buf: WebGLBuffer;
 	room: number;
 	white: WebGLTexture;
-	pics: WeakMap<HTMLCanvasElement, WebGLTexture>;
+	pics: WeakMap<PicCanvas, WebGLTexture>;
 	prints: WeakMap<PrintLevel, WebGLTexture>;
 	// (The stencil's mark for the next line drawn over each pixel once.)
 	ref: number;
@@ -1035,7 +1040,7 @@ export const penOnto = (gl: WebGL2RenderingContext): PenGl | undefined => {
 const picOf = (
 	gl: WebGL2RenderingContext,
 	pg: PenGl,
-	img: HTMLCanvasElement,
+	img: PicCanvas,
 ): WebGLTexture => {
 	let t = pg.pics.get(img);
 	if (!t) {

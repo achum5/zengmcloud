@@ -1,3 +1,4 @@
+import { type PicPen } from "../court3d/canvases.ts";
 import { depthOf, project, type Camera } from "../court3d/camera.ts";
 import type { Play } from "./director.ts";
 import { parseColor } from "./color.ts";
@@ -66,7 +67,7 @@ const losOn = (turf: string) => {
 };
 
 export const drawMarks = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	marks: Mark[],
 	turf: string,

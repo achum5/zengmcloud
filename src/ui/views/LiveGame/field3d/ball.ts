@@ -1,3 +1,4 @@
+import { type PicPen } from "../court3d/canvases.ts";
 import { project, type Camera } from "../court3d/camera.ts";
 import { FIGURE_SCALE } from "./body.ts";
 import type { Pt3 } from "./geometry.ts";
@@ -16,7 +17,7 @@ const TEE_H = 0.22;
 // as theirs are - fading as it goes up, gone by CAST_FADE feet.
 const CAST_FADE = 14;
 const castBall = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	casts: Cast[] | undefined,
 	z: number,
 	floor: number,
@@ -48,11 +49,7 @@ export const restingZ = (stood: "tee" | "hold" | undefined): number =>
 
 // The tee, the ball kicked off it: on its side on the turf (or in the air,
 // knocked off its spot), a squat orange cup.
-export const drawTee = (
-	ctx: CanvasRenderingContext2D,
-	cam: Camera,
-	at: Pt3,
-) => {
+export const drawTee = (ctx: PicPen, cam: Camera, at: Pt3) => {
 	const base = project(cam, at);
 	const ground = project(cam, { ...at, z: 0 });
 	const k = base.k;
@@ -107,29 +104,19 @@ const shadowAxes = (mid: V2, end: V2, side: V2, stretch = 1): [V2, V2] => {
 	return [along, aside];
 };
 // The ellipse round `mid` with those two ways (as a path).
-const ellipseBy = (
-	ctx: CanvasRenderingContext2D,
-	mid: V2,
-	along: V2,
-	aside: V2,
-) => {
+const ellipseBy = (ctx: PicPen, mid: V2, along: V2, aside: V2) => {
 	const m = ctx.getTransform();
 	ctx.transform(along.x, along.y, aside.x, aside.y, mid.x, mid.y);
 	ctx.arc(0, 0, 1, 0, Math.PI * 2);
 	ctx.setTransform(m);
 };
-const shadowOn = (
-	ctx: CanvasRenderingContext2D,
-	mid: V2,
-	end: V2,
-	side: V2,
-) => {
+const shadowOn = (ctx: PicPen, mid: V2, end: V2, side: V2) => {
 	const [along, aside] = shadowAxes(mid, end, side);
 	ellipseBy(ctx, mid, along, aside);
 };
 
 export const drawLooseBall = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	at: Pt3,
 	stood: "tee" | "hold" | undefined,
@@ -267,7 +254,7 @@ export const drawLooseBall = (
 // end-on or side-on to the camera as it points - a long ellipse along the
 // way its points go on the screen.
 export const drawFlyingBall = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	at: Pt3,
 	axis: Pt3,

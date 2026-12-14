@@ -1,3 +1,4 @@
+import { type PicCanvas, makeCanvas, pen2d } from "./canvases.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import type { FAN_PARTS } from "./bowlFanModels.ts";
 import { COURTSIDE_SHEET } from "./courtsideFanSheet.ts";
@@ -79,7 +80,7 @@ type Item = {
 	color: string;
 };
 export type ScorersTable = {
-	atlas: HTMLCanvasElement;
+	atlas: PicCanvas;
 	cols: number;
 	// Them as the people rendered in Blender (courtsideFanSheet.ts), once
 	// their pictures are in: their atlas, each cell this big (feet) and so
@@ -87,13 +88,13 @@ export type ScorersTable = {
 	real: () => TablePics | undefined;
 	people: { at: Pt3; cell: number; back: boolean }[];
 	items: Item[];
-	curtain: HTMLCanvasElement;
+	curtain: PicCanvas;
 	// The counter's top.
 	felt: string;
 };
 
 type TablePics = {
-	atlas: HTMLCanvasElement;
+	atlas: PicCanvas;
 	w: number;
 	h: number;
 	px: number;
@@ -172,10 +173,10 @@ export const scorersTableFor = (
 	const cols = 8;
 	const cw = Math.round(CELL_W * PX);
 	const ch = Math.round(CELL_H * PX);
-	const atlas = document.createElement("canvas");
+	const atlas = makeCanvas();
 	atlas.width = cols * (cw + GAP);
 	atlas.height = Math.ceil(people.length / cols) * (ch + GAP);
-	const g = atlas.getContext("2d")!;
+	const g = pen2d(atlas)!;
 	for (const p of people) {
 		const ox = (p.cell % cols) * (cw + GAP);
 		const oy = Math.floor(p.cell / cols) * (ch + GAP);
@@ -279,12 +280,12 @@ export const scorersTableFor = (
 		}
 		const rw = Math.round(realW * realPx);
 		const rh = Math.round(realH * realPx);
-		const c = document.createElement("canvas");
+		const c = makeCanvas();
 		c.width = cols * (rw + GAP);
 		c.height = Math.ceil(people.length / cols) * (rh + GAP);
-		const g = c.getContext("2d")!;
-		const scratch = document.createElement("canvas");
-		const sg = scratch.getContext("2d")!;
+		const g = pen2d(c)!;
+		const scratch = makeCanvas();
+		const sg = pen2d(scratch)!;
 		for (const r of reals) {
 			const pic = fanPicture(
 				px3,
@@ -367,10 +368,10 @@ export const scorersTableFor = (
 	}
 
 	// The curtain: black, in folds, on its pipe.
-	const curtain = document.createElement("canvas");
+	const curtain = makeCanvas();
 	curtain.width = CURTAIN.w;
 	curtain.height = CURTAIN.h;
-	const cc = curtain.getContext("2d")!;
+	const cc = pen2d(curtain)!;
 	cc.fillStyle = "#0b0b0e";
 	cc.fillRect(0, 0, curtain.width, curtain.height);
 	const fold = 0.55 * 4;

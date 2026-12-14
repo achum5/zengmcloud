@@ -1,3 +1,4 @@
+import { type PicCanvas } from "../court3d/canvases.ts";
 import { ART_H, ART_W, type KitArt } from "../court3d/kitArt.ts";
 import { closeGaps, letteringBox, templateOf } from "../court3d/kitTemplate.ts";
 import { footballBody } from "./body.ts";
@@ -75,7 +76,7 @@ const seenOnHim = async (): Promise<Uint8Array> => {
 	return closeGaps(seen);
 };
 
-export const fieldKitTemplate = async (): Promise<HTMLCanvasElement> => {
+export const fieldKitTemplate = async (): Promise<PicCanvas> => {
 	const seen = await seenOnHim();
 	// His number on his chest; his name and number on his back.
 	const body = footballBody();

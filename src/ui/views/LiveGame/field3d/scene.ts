@@ -1,3 +1,9 @@
+import {
+	type PicCanvas,
+	type PicPen,
+	makeCanvas,
+	pen2d,
+} from "../court3d/canvases.ts";
 import { depthOf, project, type Camera } from "../court3d/camera.ts";
 import { drawTexturedLayers, drawTexturedPlane } from "../court3d/planes.ts";
 import { drawConfetti, type Confetti } from "./confetti.ts";
@@ -55,23 +61,23 @@ import {
 
 export type FieldPaint = {
 	style: FieldStyle;
-	turf: HTMLCanvasElement;
-	endZones: [HTMLCanvasElement, HTMLCanvasElement];
+	turf: PicCanvas;
+	endZones: [PicCanvas, PicCanvas];
 	numbers: NumberMark[];
-	logo?: HTMLCanvasElement;
+	logo?: PicCanvas;
 	// (The championship game's, in its place: see paintMidTrophy.)
-	trophy?: HTMLCanvasElement;
+	trophy?: PicCanvas;
 	// The league's decals for the game (see paintDecals).
 	decals?: DecalMark[];
 	// The team's picture of its whole field, laid over the turf in place of
 	// the end zones' paint - and with its own lines, maybe (see StadiumLook).
-	field?: HTMLCanvasElement;
+	field?: PicCanvas;
 	ownLines?: boolean;
 	stadium: StadiumPaint;
 };
 
 export type FieldFrame = {
-	ctx: CanvasRenderingContext2D;
+	ctx: PicPen;
 	cam: Camera;
 	paint: FieldPaint;
 	// The crowd on its feet, and how full the stands are; what the boards
@@ -122,7 +128,7 @@ const postParts = (side: 0 | 1) => {
 	};
 };
 
-const drawPost = (ctx: CanvasRenderingContext2D, cam: Camera, side: 0 | 1) => {
+const drawPost = (ctx: PicPen, cam: Camera, side: 0 | 1) => {
 	const p = postParts(side);
 	const P = (q: Pt3) => project(cam, q);
 	const base = P(p.base);
@@ -190,7 +196,7 @@ const PYLONS: Pt3[] = [0, GOAL_L, GOAL_R, FIELD_L].flatMap((x) =>
 	})),
 );
 
-const drawPylon = (ctx: CanvasRenderingContext2D, cam: Camera, at: Pt3) => {
+const drawPylon = (ctx: PicPen, cam: Camera, at: Pt3) => {
 	const a = project(cam, at);
 	const b = project(cam, { ...at, z: PYLON_H });
 	const w = Math.max(2, PYLON_W * a.k);
@@ -204,11 +210,7 @@ const drawPylon = (ctx: CanvasRenderingContext2D, cam: Camera, at: Pt3) => {
 // of the field, its edge a little soft.
 const SHADE = "rgba(10, 20, 42, 0.1)";
 const SHADE_EDGE = [0, 0.9, 1.8];
-const drawShadow = (
-	ctx: CanvasRenderingContext2D,
-	cam: Camera,
-	edge: [number, number],
-) => {
+const drawShadow = (ctx: PicPen, cam: Camera, edge: [number, number]) => {
 	const x0 = -END_ROOM - 40;
 	const x1 = FIELD_L + END_ROOM + 40;
 	const at = (x: number) => edge[0] + (x / FIELD_L) * (edge[1] - edge[0]);
@@ -235,15 +237,15 @@ export const postDepth = (cam: Camera, side: 0 | 1): number =>
 
 // The picture so far (the stadium, behind everything on the field) drawn
 // again over itself out of focus.
-let behind: HTMLCanvasElement | undefined;
-const softenBehind = (ctx: CanvasRenderingContext2D, px: number) => {
+let behind: PicCanvas | undefined;
+const softenBehind = (ctx: PicPen, px: number) => {
 	const c = ctx.canvas;
-	behind ??= document.createElement("canvas");
+	behind ??= makeCanvas();
 	if (behind.width !== c.width || behind.height !== c.height) {
 		behind.width = c.width;
 		behind.height = c.height;
 	}
-	const bc = behind.getContext("2d");
+	const bc = pen2d(behind);
 	if (!bc) {
 		return;
 	}
@@ -269,10 +271,10 @@ const WAVE_BANDS: [number, number, number][] = [
 	[-32, -20, 0.25],
 ];
 const drawWave = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	roll: { x: number; dir: 1 | -1 },
-	up: HTMLCanvasElement,
+	up: PicCanvas,
 	fill: number,
 ) => {
 	const o = LOWER.origin;
@@ -328,8 +330,8 @@ export const drawFieldFrame = (f: FieldFrame) => {
 	const thin = crowd.full < 0.999;
 	const fill = thin ? Math.max(0, (crowd.full - 0.55) / 0.45) : 1;
 	const stands = (
-		sparse: HTMLCanvasElement,
-		[sat, up, wave]: [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement],
+		sparse: PicCanvas,
+		[sat, up, wave]: [PicCanvas, PicCanvas, PicCanvas],
 		// (Up on their own, behind an end zone: see crowd.ts postsAt.)
 		own?: { up: number; wave: boolean },
 	) => {

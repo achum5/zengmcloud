@@ -1,3 +1,4 @@
+import type { PicCanvas } from "../views/LiveGame/court3d/canvases.ts";
 import { useEffect, useRef, useState } from "react";
 import type { ArenaLooks, BannerHonor } from "../../common/types.ts";
 import { BANNER_SHAPES } from "../../common/realBanners.ts";
@@ -20,7 +21,7 @@ export type TeamBanners = {
 		colors: [string, string, string];
 		imgURL?: string;
 	};
-	logos: Map<string, HTMLCanvasElement>;
+	logos: Map<string, PicCanvas>;
 	painter: Painter;
 	aspects: Record<string, number>;
 };
@@ -56,7 +57,7 @@ const load = async (tid: number): Promise<TeamBanners | undefined> => {
 					.catch(() => undefined)
 			: undefined,
 	]);
-	const logos = new Map<string, HTMLCanvasElement>();
+	const logos = new Map<string, PicCanvas>();
 	urls.forEach((u, i) => {
 		const pic = pics[i];
 		if (pic) {

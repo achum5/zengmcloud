@@ -1,3 +1,4 @@
+import { type PicCanvas, type PicPen } from "./canvases.ts";
 import { project, type Camera } from "./camera.ts";
 import type { Pt3 } from "./geometry.ts";
 import { drawable } from "./letGo.ts";
@@ -14,7 +15,7 @@ export type Painter = {
 	// lit board's shine in the floor).
 	plane: (
 		plane: TexturedPlane,
-		img: HTMLCanvasElement,
+		img: PicCanvas,
 		cols: number,
 		rows: number,
 		alpha?: number,
@@ -27,7 +28,7 @@ export type Painter = {
 	// `depth` from the camera (see camera.ts depthOf), or undefined for one
 	// lying in the floor (a light's glint) - so strongly.
 	sprite: (
-		img: HTMLCanvasElement,
+		img: PicCanvas,
 		sx: number,
 		sy: number,
 		sw: number,
@@ -45,14 +46,11 @@ export type Painter = {
 	solid: (on: boolean) => void;
 	// Whether it has this picture to draw (its pixels, or the card's copy of
 	// them: see letGo.ts cardOnlyOnceSent).
-	has: (img: HTMLCanvasElement) => boolean;
+	has: (img: PicCanvas) => boolean;
 };
 
 // The page's: each straight onto it.
-export const ctxPainter = (
-	ctx: CanvasRenderingContext2D,
-	cam: Camera,
-): Painter => ({
+export const ctxPainter = (ctx: PicPen, cam: Camera): Painter => ({
 	plane: (plane, img, cols, rows, alpha = 1, add = false) => {
 		if (add) {
 			ctx.globalCompositeOperation = "lighter";

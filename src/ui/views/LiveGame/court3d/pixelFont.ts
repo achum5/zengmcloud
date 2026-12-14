@@ -1,3 +1,4 @@
+import { type PicPen } from "./canvases.ts";
 // A 5 x 7 pixel font, capitals, digits and a little punctuation - for words
 // drawn into the pixel-art picture itself (a name under the ball handler).
 
@@ -65,7 +66,7 @@ export const pixelTextWidth = (text: string, scale = 1): number => {
 // Draws the text with its top left at (x, y), each font pixel a `scale` by
 // `scale` square of canvas pixels.
 export const drawPixelText = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	text: string,
 	x: number,
 	y: number,

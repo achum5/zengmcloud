@@ -1,3 +1,10 @@
+import {
+	canvasHere,
+	type PicCanvas,
+	type PicPen,
+	workCanvas,
+	pen2d,
+} from "./canvases.ts";
 import { leatherRgb, type RealBall } from "../../../../common/realBall.ts";
 import type { Camera } from "./camera.ts";
 import { qTurn, type Quat } from "./physics.ts";
@@ -173,21 +180,10 @@ export type PrintLevel = { n: number; rgba: Uint8Array };
 
 const PRINT_N = 512;
 
-const canvasOf = (n: number) => {
-	if (typeof OffscreenCanvas !== "undefined") {
-		return new OffscreenCanvas(n, n) as unknown as HTMLCanvasElement;
-	}
-	if (typeof document !== "undefined") {
-		const cv = document.createElement("canvas");
-		cv.width = n;
-		cv.height = n;
-		return cv;
-	}
-	return undefined;
-};
+const canvasOf = (n: number) => (canvasHere() ? workCanvas(n, n) : undefined);
 
 // A path in SVG's absolute M, L, C, Q and Z, onto a canvas.
-const trace = (g: CanvasRenderingContext2D, d: string) => {
+const trace = (g: PicPen, d: string) => {
 	const t = d.trim().split(/[\s,]+/);
 	let i = 0;
 	const num = () => Number(t[i++]);
@@ -240,7 +236,7 @@ const SIGNATURE = [
 	"M 392 364 C 400 342, 412 324, 420 326 C 428 328, 414 350, 410 360 C 420 350, 428 342, 432 346 C 436 350, 430 358, 438 356 C 446 352, 452 344, 458 334",
 ];
 
-const paintPrint = (g: CanvasRenderingContext2D) => {
+const paintPrint = (g: PicPen) => {
 	const INK = "#ff0000";
 	const EDGE = "#00ff00";
 	g.lineCap = "round";
@@ -346,20 +342,20 @@ const paintPrint = (g: CanvasRenderingContext2D) => {
 // The levels of a print painted on cv, as they are: halving down to 16
 // texels. own: painted by paintPrint, in its two marker colors (the black
 // red, the edging green).
-const levelsOf = (cv: HTMLCanvasElement, own: boolean): PrintLevel[] => {
+const levelsOf = (cv: PicCanvas, own: boolean): PrintLevel[] => {
 	const levels: PrintLevel[] = [];
 	let from = cv;
 	for (let n = PRINT_N; n >= 16; n /= 2) {
 		let at = from;
 		if (n < PRINT_N) {
 			at = canvasOf(n)!;
-			const g = at.getContext("2d") as CanvasRenderingContext2D;
+			const g = pen2d(at) as PicPen;
 			g.imageSmoothingEnabled = true;
 			g.imageSmoothingQuality = "high";
 			g.drawImage(from, 0, 0, n, n);
 			from = at;
 		}
-		const g = at.getContext("2d") as CanvasRenderingContext2D;
+		const g = pen2d(at) as PicPen;
 		const d = g.getImageData(0, 0, n, n).data;
 		const rgba = new Uint8Array(n * n * 4);
 		for (let i = 0; i < n * n; i++) {
@@ -396,7 +392,7 @@ const prints = new Map<string, PrintLevel[] | null>();
 const ownPrint = (): PrintLevel[] | null => {
 	try {
 		const cv = canvasOf(PRINT_N);
-		const g = cv?.getContext("2d") as CanvasRenderingContext2D | null;
+		const g = cv && pen2d(cv);
 		if (!cv || !g || typeof g.getImageData !== "function") {
 			return null;
 		}
@@ -414,7 +410,7 @@ const realPrint = async (url: string): Promise<PrintLevel[] | null> => {
 	}
 	const pic = await createImageBitmap(await r.blob());
 	const cv = canvasOf(PRINT_N);
-	const g = cv?.getContext("2d") as CanvasRenderingContext2D | null;
+	const g = cv && pen2d(cv);
 	if (!cv || !g) {
 		return null;
 	}
@@ -712,8 +708,8 @@ export const SHINE: V3 = (() => {
 })();
 
 type Scratch = {
-	cv: HTMLCanvasElement;
-	g: CanvasRenderingContext2D;
+	cv: PicCanvas;
+	g: PicPen;
 	img: ImageData;
 };
 const scratches = new Map<number, Scratch | null>();
@@ -725,7 +721,7 @@ const scratchOf = (n: number): Scratch | null => {
 	s = null;
 	try {
 		const cv = canvasOf(n);
-		const g = cv?.getContext("2d") as CanvasRenderingContext2D | null;
+		const g = cv && pen2d(cv);
 		if (cv && g && typeof g.createImageData === "function") {
 			s = { cv, g, img: g.createImageData(n, n) };
 		}
@@ -743,7 +739,7 @@ const px = new Float64Array(3);
 const PAINT_R_MOST = 90;
 
 export const paintBall = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cx0: number,
 	cy0: number,
 	r0: number,

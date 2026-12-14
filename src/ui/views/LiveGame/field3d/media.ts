@@ -1,3 +1,4 @@
+import { type PicPen } from "../court3d/canvases.ts";
 import { depthOf, project, type Camera } from "../court3d/camera.ts";
 import { skeleton, type Body, type V3 } from "../court3d/poses.ts";
 import { makeCourtRng } from "../courtRng.ts";
@@ -273,7 +274,7 @@ const holdOf = (b: Body, move: Move, up: boolean) => {
 };
 
 export const cameraGear = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	states: FieldPlayerState[],
 	bodyOf: (pid: number) => Body,
@@ -298,12 +299,7 @@ export const cameraGear = (
 		};
 	});
 
-const drawCamera = (
-	ctx: CanvasRenderingContext2D,
-	cam: Camera,
-	at: Pt3,
-	end: Pt3,
-) => {
+const drawCamera = (ctx: PicPen, cam: Camera, at: Pt3, end: Pt3) => {
 	const a = project(cam, at);
 	const b = project(cam, end);
 	ctx.lineCap = "butt";
@@ -342,7 +338,7 @@ const MIC_HEAD_R = 0.12 * FIGURE_SCALE;
 const MIC_FLAG_FT = 0.2 * FIGURE_SCALE;
 const MIC_LEAN = 0.3;
 export const micGear = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	states: FieldPlayerState[],
 	bodyOf: (pid: number) => Body,
@@ -381,12 +377,7 @@ export const micGear = (
 		];
 	});
 
-const drawMic = (
-	ctx: CanvasRenderingContext2D,
-	cam: Camera,
-	at: Pt3,
-	top: Pt3,
-) => {
+const drawMic = (ctx: PicPen, cam: Camera, at: Pt3, top: Pt3) => {
 	const a = project(cam, at);
 	const b = project(cam, top);
 	ctx.lineCap = "round";
@@ -434,7 +425,7 @@ const shoulderOf = (b: Body) => {
 };
 
 export const tvCameraGear = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	states: FieldPlayerState[],
 	bodyOf: (pid: number) => Body,
@@ -501,7 +492,7 @@ const SHEET_MOVES = new Set<Move>(["callIn", "coachTalk"]);
 const SHEET_ROWS = 4;
 
 export const sheetGear = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	states: FieldPlayerState[],
 	bodyOf: (pid: number) => Body,
@@ -562,7 +553,7 @@ export const sheetGear = (
 	});
 
 const drawSheet = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	at: (a: number, b: number) => { x: number; y: number; z: number },
 	alpha: number,
@@ -624,7 +615,7 @@ const TABLET_RED = "rgba(190, 40, 40, 0.85)";
 const TABLET_RIM = 0.07;
 
 export const tabletGear = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	states: FieldPlayerState[],
 	bodyOf: (pid: number) => Body,
@@ -705,7 +696,7 @@ const sub3 = (p: Pt3, q: Pt3): Pt3 => ({
 });
 
 const drawTablet = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	at: (x: number, y: number) => Pt3,
 	alpha: number,

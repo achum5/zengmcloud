@@ -1,3 +1,4 @@
+import type { PicCanvas, PicSource } from "./canvases.ts";
 // PICTURES LET GO OF ONCE THEY ARE DONE WITH - sent to the card, or read
 // into what is made from them - not kept all game. A phone's browser
 // counts all the page holds as its memory, and past a quarter of the
@@ -9,10 +10,14 @@
 
 // A picture's pixels let go of now - not held till the picture itself is
 // collected, which can be a long while.
-export const letGoOf = (img: HTMLImageElement) => {
-	img.onload = null;
-	img.onerror = null;
-	img.removeAttribute("src");
+export const letGoOf = (img: PicSource) => {
+	if ("naturalWidth" in img) {
+		img.onload = null;
+		img.onerror = null;
+		img.removeAttribute("src");
+	} else if ("close" in img) {
+		img.close();
+	}
 };
 
 // Something let go of (`go`) once it has not been used for `ms` - each
@@ -46,13 +51,13 @@ export const KEEP_MS = 60_000;
 // floor, 26 MB of them on a phone, kept twice over all game. Wanted again
 // where no card has them (the page's own drawing, a card lost), painted
 // again (see arena.ts Courtside.again).
-const cardOnly = new WeakSet<HTMLCanvasElement>();
-const sentAs = new WeakMap<HTMLCanvasElement, { w: number; h: number }>();
-export const cardOnlyOnceSent = (c: HTMLCanvasElement) => {
+const cardOnly = new WeakSet<PicCanvas>();
+const sentAs = new WeakMap<PicCanvas, { w: number; h: number }>();
+export const cardOnlyOnceSent = (c: PicCanvas) => {
 	cardOnly.add(c);
 };
 // Sent to the card: its pixels let go of now, if it is one of those.
-export const sentToCard = (c: HTMLCanvasElement) => {
+export const sentToCard = (c: PicCanvas) => {
 	if (!cardOnly.has(c) || c.width === 0 || c.height === 0) {
 		return;
 	}
@@ -75,13 +80,13 @@ export const sentToCard = (c: HTMLCanvasElement) => {
 // the next game).
 const onCards = new WeakMap<
 	WebGL2RenderingContext,
-	WeakMap<HTMLCanvasElement, () => void>
+	WeakMap<PicCanvas, () => void>
 >();
 let cards: WeakRef<WebGL2RenderingContext>[] = [];
 // (A card's copy of it, and how that card lets go of it.)
 export const onCard = (
 	gl: WebGL2RenderingContext,
-	c: HTMLCanvasElement,
+	c: PicCanvas,
 	drop: () => void,
 ) => {
 	let drops = onCards.get(gl);
@@ -93,7 +98,7 @@ export const onCard = (
 	}
 	drops.set(c, drop);
 };
-export const letGoOfCards = (c: HTMLCanvasElement) => {
+export const letGoOfCards = (c: PicCanvas) => {
 	for (const card of cards) {
 		const gl = card.deref();
 		const drops = gl && onCards.get(gl);
@@ -105,7 +110,7 @@ export const letGoOfCards = (c: HTMLCanvasElement) => {
 	}
 };
 // Its size as it was painted, let go of or not.
-export const paintedSize = (c: HTMLCanvasElement) =>
+export const paintedSize = (c: PicCanvas) =>
 	sentAs.get(c) ?? { w: c.width, h: c.height };
 // Whether it is there to draw from (not let go of, nor never painted).
-export const drawable = (c: HTMLCanvasElement) => c.width > 0 && c.height > 0;
+export const drawable = (c: PicCanvas) => c.width > 0 && c.height > 0;

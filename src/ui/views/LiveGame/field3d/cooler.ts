@@ -1,3 +1,4 @@
+import { type PicPen } from "../court3d/canvases.ts";
 import { project, type Camera } from "../court3d/camera.ts";
 import { FIGURE_SCALE } from "./body.ts";
 import type { Pt3 } from "./geometry.ts";
@@ -37,7 +38,7 @@ const hullOf = (ps: P2[]): P2[] => {
 	return [...lower.slice(0, -1), ...upper.slice(0, -1)];
 };
 const fill = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	ps: P2[],
 	color: string,
 	edge: string,
@@ -54,11 +55,7 @@ const fill = (
 };
 
 // Its bottom at `bottom`.
-export const drawStandingCooler = (
-	ctx: CanvasRenderingContext2D,
-	cam: Camera,
-	bottom: Pt3,
-) => {
+export const drawStandingCooler = (ctx: PicPen, cam: Camera, bottom: Pt3) => {
 	const ring = (z: number) =>
 		Array.from({ length: RING }, (_, i) => {
 			const a = (i / RING) * Math.PI * 2;

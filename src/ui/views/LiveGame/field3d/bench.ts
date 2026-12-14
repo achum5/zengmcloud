@@ -1,3 +1,4 @@
+import { type PicPen } from "../court3d/canvases.ts";
 import { depthOf, project, type Camera } from "../court3d/camera.ts";
 import { FIGURE_SCALE } from "./body.ts";
 import { shade } from "./color.ts";
@@ -58,12 +59,7 @@ const TENT_BAND = 0.8 * FIGURE_SCALE;
 type Item = { depth: number; draw: () => void };
 type P = { x: number; y: number };
 
-const quad = (
-	ctx: CanvasRenderingContext2D,
-	cam: Camera,
-	pts: Pt3[],
-	fill: string,
-): P[] => {
+const quad = (ctx: PicPen, cam: Camera, pts: Pt3[], fill: string): P[] => {
 	const q = pts.map((p) => project(cam, p));
 	ctx.fillStyle = fill;
 	ctx.beginPath();
@@ -77,7 +73,7 @@ const quad = (
 };
 
 export const sidelineGear = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	colors: [string, string],
 ): Item[] => {
@@ -202,7 +198,7 @@ export const sidelineGear = (
 // its sides, the far ones first, and its top; on it, the two coolers and
 // the cups.
 const tableGear = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	x0: number,
 	x1: number,
@@ -271,7 +267,7 @@ const tableGear = (
 // y1: its walls, then its roof up to its peak over the middle - each face
 // shaded by the way it looks.
 const tentGear = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	x0: number,
 	x1: number,
@@ -362,7 +358,7 @@ const tentGear = (
 };
 
 // A stack of cups stood up at `p`: a column, its top a white ring.
-const drawCups = (ctx: CanvasRenderingContext2D, cam: Camera, p: Pt3) => {
+const drawCups = (ctx: PicPen, cam: Camera, p: Pt3) => {
 	const lo = project(cam, p);
 	const hi = project(cam, { ...p, z: p.z + CUPS_H });
 	const w = Math.max(1, CUPS_R * lo.k);
@@ -375,7 +371,7 @@ const drawCups = (ctx: CanvasRenderingContext2D, cam: Camera, p: Pt3) => {
 };
 
 const drawNet = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	x0: number,
 	x1: number,

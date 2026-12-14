@@ -1,3 +1,14 @@
+import { TONE_N, toneTexture } from "./toneTable.ts";
+import {
+	cardCanvas,
+	type Fetched,
+	fetchSource,
+	gl2Of,
+	type PicCanvas,
+	type PicPen,
+	type PicSource,
+	sourceSize,
+} from "./canvases.ts";
 import type { Camera } from "./camera.ts";
 import {
 	type Bowl,
@@ -6,7 +17,6 @@ import {
 	type BowlMaterial,
 	bowlMatrix,
 	LIGHT_URL,
-	TONE_URL,
 } from "./bowlData.ts";
 import { boxInSight } from "./bowlChunks.ts";
 import { CROWD_BLOCKS, CROWD_LAG_N, FAN_PACE } from "./crowdLag.ts";
@@ -35,7 +45,7 @@ import {
 	hangBanners,
 } from "./bannerData.ts";
 import { glForced } from "./sculptGl.ts";
-import { KEEP_MS, letGoOf, unusedFor } from "./letGo.ts";
+import { KEEP_MS, unusedFor } from "./letGo.ts";
 
 // THE BOWL ON THE GRAPHICS CARD (see bowlData.ts): drawn each frame into a
 // picture of its own the size of the game's, and that laid down first, under
@@ -124,7 +134,6 @@ const GLASS_COLOR = [0.6, 0.7, 0.75];
 const BOARD_GLOW = 2.2;
 const EXPOSURE = 2 ** -0.3;
 // The table of colors: 33 a side, each color in stops from 2^LO to 2^HI.
-const TONE_N = 33;
 const TONE_LO = -12.47393;
 const TONE_HI = 4.026069;
 // The lightmap's texels to a pixel past which its light gives way to the
@@ -763,14 +772,14 @@ type Prog = {
 // KEPT_MOST of them - the boards' screens, changed over every few tenths of a
 // second, each sent only once, not each time it comes round again.)
 type Slot = {
-	canvas?: HTMLCanvasElement;
+	canvas?: PicCanvas;
 	tex: WebGLTexture;
-	kept?: Map<HTMLCanvasElement, WebGLTexture>;
+	kept?: Map<PicCanvas, WebGLTexture>;
 };
 const KEPT_MOST = 16;
 type Card = {
 	gl: WebGL2RenderingContext;
-	canvas: HTMLCanvasElement;
+	canvas: PicCanvas;
 	shell: Prog;
 	seats: Prog;
 	fans: Prog;
@@ -816,11 +825,10 @@ type Card = {
 };
 
 let card: Card | null | undefined;
-let toneImg: HTMLImageElement | undefined;
-let lightImg: HTMLImageElement | undefined;
+let lightImg: Fetched | undefined;
 // (Whose: each building its own - see bowlData.ts ARENA_BOWLS.)
 let lightFor: string | undefined;
-let sheetImgs: HTMLImageElement[] | undefined;
+let sheetImgs: Fetched[] | undefined;
 // (Each let go of as soon as the card has made what it makes from it - see
 // letGo.ts: the lightmap once it is on the card, the crowd's pictures once
 // the last crowd of the game's start is put together from them. Or, where
@@ -828,14 +836,14 @@ let sheetImgs: HTMLImageElement[] | undefined;
 // while.)
 const letGoOfLight = () => {
 	if (lightImg) {
-		letGoOf(lightImg);
+		lightImg.drop();
 		lightImg = undefined;
 	}
 };
 const lightUsed = unusedFor(KEEP_MS, letGoOfLight);
 const letGoOfSheets = () => {
 	for (const img of sheetImgs ?? []) {
-		letGoOf(img);
+		img.drop();
 	}
 	sheetImgs = undefined;
 };
@@ -972,7 +980,7 @@ const texture2d = (gl: WebGL2RenderingContext) => {
 const upload = (
 	gl: WebGL2RenderingContext,
 	slot: Slot,
-	canvas: HTMLCanvasElement,
+	canvas: PicCanvas,
 	maxLevel = 1000,
 	sharp = false,
 ) => {
@@ -1035,10 +1043,10 @@ const start = (bowl: Bowl): Card | null => {
 	if (typeof document === "undefined") {
 		return null;
 	}
-	const canvas = document.createElement("canvas");
+	const canvas = cardCanvas();
 	canvas.width = 1;
 	canvas.height = 1;
-	const gl = canvas.getContext("webgl2", {
+	const gl = gl2Of(canvas, {
 		alpha: false,
 		antialias: true,
 		depth: true,
@@ -1058,7 +1066,7 @@ const start = (bowl: Bowl): Card | null => {
 // the one the whole game is drawn on: see gpu/scene.ts.)
 const onto = (
 	gl: WebGL2RenderingContext,
-	canvas: HTMLCanvasElement,
+	canvas: PicCanvas,
 	bowl: Bowl,
 ): Card | null => {
 	const shell = compile(gl, SHELL_VERT, SHELL_FRAG);
@@ -1327,60 +1335,8 @@ const onto = (
 
 // The table of colors, from its picture: once it is in.
 const toneOf = (c: Card): WebGLTexture | undefined => {
-	if (c.tone) {
-		return c.tone;
-	}
-	if (!toneImg) {
-		toneImg = new Image();
-		toneImg.src = TONE_URL;
-	}
-	if (!toneImg.complete || toneImg.naturalWidth !== TONE_N * TONE_N) {
-		return undefined;
-	}
-	const pic = document.createElement("canvas");
-	pic.width = TONE_N * TONE_N;
-	pic.height = TONE_N;
-	const ctx = pic.getContext("2d")!;
-	ctx.drawImage(toneImg, 0, 0);
-	const px = ctx.getImageData(0, 0, pic.width, pic.height).data;
-	// (Blue across in blocks, red along each, green down - into red, green,
-	// blue as the card has them.)
-	const data = new Uint8Array(TONE_N * TONE_N * TONE_N * 4);
-	for (let b = 0; b < TONE_N; b++) {
-		for (let g = 0; g < TONE_N; g++) {
-			for (let r = 0; r < TONE_N; r++) {
-				const from = (g * pic.width + b * TONE_N + r) * 4;
-				const to = ((b * TONE_N + g) * TONE_N + r) * 4;
-				data[to] = px[from]!;
-				data[to + 1] = px[from + 1]!;
-				data[to + 2] = px[from + 2]!;
-				data[to + 3] = 255;
-			}
-		}
-	}
-	const { gl } = c;
-	const t = gl.createTexture();
-	gl.activeTexture(gl.TEXTURE0);
-	gl.bindTexture(gl.TEXTURE_3D, t);
-	gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-	gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-	for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) {
-		gl.texParameteri(gl.TEXTURE_3D, w, gl.CLAMP_TO_EDGE);
-	}
-	gl.texImage3D(
-		gl.TEXTURE_3D,
-		0,
-		gl.RGBA8,
-		TONE_N,
-		TONE_N,
-		TONE_N,
-		0,
-		gl.RGBA,
-		gl.UNSIGNED_BYTE,
-		data,
-	);
-	c.tone = t;
-	return t;
+	c.tone ??= toneTexture(c.gl);
+	return c.tone;
 };
 
 // The lightmap, from its picture: once it is in (its colors as they are -
@@ -1391,18 +1347,15 @@ const lightOf = (c: Card): WebGLTexture | undefined => {
 	}
 	const url = c.bowl.light ?? LIGHT_URL;
 	if (lightImg && lightFor !== url) {
-		letGoOf(lightImg);
+		lightImg.drop();
 		lightImg = undefined;
 	}
-	if (!lightImg) {
-		lightImg = new Image();
-		// (A school's own building's, School Info's, is from elsewhere.)
-		lightImg.crossOrigin = "anonymous";
-		lightImg.src = url;
-		lightFor = url;
-	}
+	// (A school's own building's, School Info's, is from elsewhere.)
+	lightImg ??= fetchSource(url, { cors: true, raw: true });
+	lightFor = url;
 	lightUsed();
-	if (!lightImg.complete || !lightImg.naturalWidth) {
+	const light = lightImg.pic;
+	if (!light) {
 		return undefined;
 	}
 	const { gl } = c;
@@ -1415,7 +1368,7 @@ const lightOf = (c: Card): WebGLTexture | undefined => {
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 	gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
 	// (Light: no finer than a frame here either - see gpu/cardSize.ts.)
-	sendSized(lightImg, (pic) => {
+	sendSized(light, (pic) => {
 		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, pic);
 	});
 	gl.pixelStorei(
@@ -1439,20 +1392,17 @@ const sheetsOf = (c: Card): WebGLTexture | undefined => {
 	if (c.sheets) {
 		return c.sheets;
 	}
-	sheetImgs ??= FAN_SHEET_URLS.map((url) => {
-		const img = new Image();
-		img.src = url;
-		return img;
-	});
+	sheetImgs ??= FAN_SHEET_URLS.map((url) => fetchSource(url, { raw: true }));
 	sheetsUsed();
 	const [w, h] = FAN_SHEET.size;
-	if (
-		!sheetImgs.every(
-			(img) =>
-				img.complete && img.naturalWidth === w && img.naturalHeight === h,
-		)
-	) {
-		return undefined;
+	const pics: PicSource[] = [];
+	for (const img of sheetImgs) {
+		const pic = img.pic;
+		const size = pic && sourceSize(pic);
+		if (!pic || size!.w !== w || size!.h !== h) {
+			return undefined;
+		}
+		pics.push(pic);
 	}
 	const { gl } = c;
 	const t = gl.createTexture();
@@ -1472,10 +1422,10 @@ const sheetsOf = (c: Card): WebGLTexture | undefined => {
 		gl.RGB8,
 		w,
 		h,
-		sheetImgs.length,
+		pics.length,
 	);
 	gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-	sheetImgs.forEach((img, k) => {
+	pics.forEach((img, k) => {
 		gl.texSubImage3D(
 			gl.TEXTURE_2D_ARRAY,
 			0,
@@ -1675,11 +1625,11 @@ export type BowlLook = {
 	// wall clock (ms): each fan at his own pace (see FAN_POSE).
 	lag: Float32Array;
 	now: number;
-	wall: HTMLCanvasElement;
-	ribbon: HTMLCanvasElement;
+	wall: PicCanvas;
+	ribbon: PicCanvas;
 	// The score along the middle of the lower ribbon, this many feet of it
 	// (its picture made only when it is in sight).
-	score?: { pic: () => HTMLCanvasElement; ft: number };
+	score?: { pic: () => PicCanvas; ft: number };
 	// What is on the banners in the rafters (see arena.ts paintBanners).
 	banners?: BannerSheet;
 };
@@ -1723,7 +1673,7 @@ const quad = (
 	c: Card,
 	m: Float32Array,
 	corners: [number, number, number][],
-	pic: HTMLCanvasElement | (() => HTMLCanvasElement),
+	pic: PicCanvas | (() => PicCanvas),
 	slot: Slot,
 	gain: number,
 ) => {
@@ -2054,7 +2004,7 @@ const bannersDraw = (
 // Draws the bowl into the game's picture (all of it: it goes first) - false
 // if it can't be, yet or at all.
 export const drawBowl = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	bowl: Bowl,
 	look: BowlLook,
@@ -2102,7 +2052,7 @@ export const paintBowlOn = (
 	let c = onCards.get(gl);
 	if (c === undefined || (c && c.bowl !== bowl)) {
 		try {
-			c = onto(gl, gl.canvas as HTMLCanvasElement, bowl);
+			c = onto(gl, gl.canvas as PicCanvas, bowl);
 		} catch {
 			c = null;
 		}

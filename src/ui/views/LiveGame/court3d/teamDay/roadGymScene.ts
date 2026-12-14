@@ -1,3 +1,4 @@
+import { canvasHere, type PicPen, makeCanvas, pen2d } from "../canvases.ts";
 import type { CourtStyle } from "../../../../../common/types.ts";
 import { makeCourtRng } from "../../courtRng.ts";
 import { lightness, shade } from "../figure.ts";
@@ -165,7 +166,7 @@ const LETTER = `Georgia, "Times New Roman", serif`;
 // under it are each the wall's own color there (none of it to show at a
 // picture's edge, its mipmaps going out to nothing round it).
 const paintJoints = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	s: PicSlot,
 	z0: number,
 	z1: number,
@@ -188,7 +189,7 @@ const paintJoints = (
 };
 
 // Its name on the dark: the city, big, the word under it smaller.
-const paintName = (g: CanvasRenderingContext2D, s: PicSlot, host: Host) => {
+const paintName = (g: PicPen, s: PicSlot, host: Host) => {
 	paintJoints(g, s, NAME_Z - NAME_H / 2, NAME_Z + NAME_H / 2, host);
 	if (!host.name) {
 		return;
@@ -217,7 +218,7 @@ const paintName = (g: CanvasRenderingContext2D, s: PicSlot, host: Host) => {
 
 // Its letter, painted across the wall from the dark up into the white: the
 // city's first, a block letter in its bright, edged white and then dark.
-const paintMural = (g: CanvasRenderingContext2D, s: PicSlot, host: Host) => {
+const paintMural = (g: PicPen, s: PicSlot, host: Host) => {
 	paintJoints(g, s, MURAL_Z - MURAL_H / 2, MURAL_Z + MURAL_H / 2, host);
 	const letter = [...host.name].find((ch) => /\p{L}/u.test(ch));
 	if (!letter) {
@@ -272,12 +273,12 @@ export const roadGymLook = ({
 		},
 		cove: "#000000",
 	};
-	if (typeof document === "undefined") {
+	if (!canvasHere()) {
 		return look;
 	}
-	const pic = document.createElement("canvas");
+	const pic = makeCanvas();
 	[pic.width, pic.height] = room.atlas;
-	const g = pic.getContext("2d");
+	const g = pen2d(pic);
 	if (!g) {
 		return look;
 	}

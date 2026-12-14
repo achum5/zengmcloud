@@ -1,3 +1,4 @@
+import type { PicCanvas } from "./canvases.ts";
 import {
 	useCallback,
 	useEffect,
@@ -208,12 +209,12 @@ export const useKitArts = (
 export const useAdPictures = (
 	ads: { imageURL?: string }[] | undefined,
 	px?: number,
-): Map<string, HTMLCanvasElement> => {
+): Map<string, PicCanvas> => {
 	const adURLs = (ads ?? [])
 		.map((a) => a.imageURL)
 		.filter((u): u is string => !!u)
 		.join("\n");
-	const [pictures, setPictures] = useState<Map<string, HTMLCanvasElement>>(
+	const [pictures, setPictures] = useState<Map<string, PicCanvas>>(
 		() => new Map(),
 	);
 	useEffect(() => {
@@ -224,7 +225,7 @@ export const useAdPictures = (
 		let alive = true;
 		void Promise.all(urls.map((u) => logoPicture(u, px))).then((made) => {
 			if (alive) {
-				const got = new Map<string, HTMLCanvasElement>();
+				const got = new Map<string, PicCanvas>();
 				made.forEach((c, i) => {
 					if (c) {
 						got.set(urls[i]!, c);

@@ -7,6 +7,7 @@ import {
 	loadKitPicture,
 	madeInOf,
 } from "../views/LiveGame/court3d/kitArt.ts";
+import type { PicSource } from "../views/LiveGame/court3d/canvases.ts";
 import { letGoOf } from "../views/LiveGame/court3d/letGo.ts";
 import { safeColor } from "../../common/uniform.ts";
 import { portraitJerseySvg, portraitOf } from "./portraitJersey.ts";
@@ -42,7 +43,7 @@ const apart = (a: string, b: string) => {
 };
 
 // The color a picture's jersey is made in, from a small copy of it.
-const madeInQuick = (img: HTMLImageElement, id: string) => {
+const madeInQuick = (img: PicSource, id: string) => {
 	const scale = img.width / ART_W;
 	const cv = document.createElement("canvas");
 	cv.width = ART_W;
@@ -70,7 +71,7 @@ export const makePortraitJersey = (
 			(id): id is string => id !== undefined && id !== "",
 		);
 		const urls = await toWorker("main", "getJerseySkins", ids);
-		const pictures: { id: string; img: HTMLImageElement }[] = [];
+		const pictures: { id: string; img: PicSource }[] = [];
 		for (const id of ids) {
 			const url = urls[id];
 			if (url) {

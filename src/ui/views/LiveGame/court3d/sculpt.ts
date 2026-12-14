@@ -1,3 +1,10 @@
+import {
+	canvasHere,
+	type PicCanvas,
+	type PicPen,
+	makeCanvas,
+	pen2d,
+} from "./canvases.ts";
 import { benchGrip, benchPalmOut } from "./benchHeld.ts";
 import { project, type Camera } from "./camera.ts";
 import {
@@ -376,7 +383,7 @@ type Sheet = {
 const sheets = new WeakMap<
 	Look,
 	{
-		big?: HTMLCanvasElement;
+		big?: PicCanvas;
 		byStep: Map<number, Sheet | null>;
 	}
 >();
@@ -396,14 +403,10 @@ const SHEET_BIG = 22;
 // laid out again on a canvas of its own only for whatever else wants them
 // after (see sheetPixels) - a phone's browser clears the page's memory the
 // more often the more of it canvases hold, and thirty of these are 20 MB.
-const relaid = new WeakMap<
-	HTMLCanvasElement,
-	() => HTMLCanvasElement | undefined
->();
-export const sheetPixels = (
-	big: HTMLCanvasElement,
-): HTMLCanvasElement | undefined => (big.width > 0 ? big : relaid.get(big)?.());
-export const sheetUploaded = (big: HTMLCanvasElement) => {
+const relaid = new WeakMap<PicCanvas, () => PicCanvas | undefined>();
+export const sheetPixels = (big: PicCanvas): PicCanvas | undefined =>
+	big.width > 0 ? big : relaid.get(big)?.();
+export const sheetUploaded = (big: PicCanvas) => {
 	if (relaid.has(big)) {
 		big.width = 0;
 		big.height = 0;
@@ -435,19 +438,13 @@ const SINGLE_AS = "20";
 // A canvas to lay a sheet out on (in a worker making pictures for the page
 // - see farm.ts - an offscreen one).
 const sheetCanvas = (w: number, h: number) => {
-	const cv =
-		typeof document === "undefined"
-			? (new OffscreenCanvas(w, h) as unknown as HTMLCanvasElement)
-			: document.createElement("canvas");
-	cv.width = w;
-	cv.height = h;
-	return cv;
+	return makeCanvas(w, h);
 };
 
 // A lettered picture's lettering (the part of it under the swatches), as a
 // picture to set characters from.
-const glyphPictures = new WeakMap<KitArt, HTMLCanvasElement | null>();
-const glyphPicture = (art: KitArt): HTMLCanvasElement | undefined => {
+const glyphPictures = new WeakMap<KitArt, PicCanvas | null>();
+const glyphPicture = (art: KitArt): PicCanvas | undefined => {
 	let cv = glyphPictures.get(art);
 	if (cv === undefined) {
 		cv = null;
@@ -456,7 +453,7 @@ const glyphPicture = (art: KitArt): HTMLCanvasElement | undefined => {
 		const h = art.data.length / 4 / W - top;
 		if (h > 0 && typeof ImageData !== "undefined") {
 			const made = sheetCanvas(W, h);
-			const g = made.getContext("2d");
+			const g = pen2d(made);
 			if (g) {
 				g.putImageData(new ImageData(art.data.slice(top * W * 4), W, h), 0, 0);
 				cv = made;
@@ -682,7 +679,7 @@ const jerseySheet = (
 	if (
 		(!look.jerseyNumber && !(warmup && (look.wordmark || look.crest))) ||
 		(look.outfit && !warmup) ||
-		(typeof document === "undefined" && typeof OffscreenCanvas === "undefined")
+		!canvasHere()
 	) {
 		return undefined;
 	}
@@ -708,7 +705,7 @@ const jerseySheet = (
 		};
 	};
 	const { ppf, w, h } = sizeOf(step);
-	let g: CanvasRenderingContext2D | null;
+	let g: PicPen | null;
 	if (step >= SHEET_BIG) {
 		// (Its own, at this size - the one the rest are shrunk from, or one
 		// for a camera in closer still.)
@@ -716,7 +713,7 @@ const jerseySheet = (
 			step === SHEET_BIG && mine.big
 				? sheetPixels(mine.big)
 				: letterSheet(look, body, sizeOf(step), aS, u0, warmup);
-		g = cv ? cv.getContext("2d", { willReadFrequently: true }) : null;
+		g = cv ? pen2d(cv, { willReadFrequently: true }) : null;
 		if (cv && step === SHEET_BIG && !mine.big) {
 			mine.big = cv;
 			relaid.set(cv, () =>
@@ -736,9 +733,7 @@ const jerseySheet = (
 			);
 		}
 		const from = sheetPixels(mine.big);
-		g = from
-			? sheetCanvas(w, h).getContext("2d", { willReadFrequently: true })
-			: null;
+		g = from ? pen2d(sheetCanvas(w, h), { willReadFrequently: true }) : null;
 		if (g && from) {
 			// (All the way round his torso the same: across, to this sheet's
 			// width; down, at its size.)
@@ -768,7 +763,7 @@ const jerseySheet = (
 // graphics card, which shrinks it itself (see sculptGl.ts). Nothing, where
 // jerseySheet has none.
 export type BigSheet = {
-	big: HTMLCanvasElement;
+	big: PicCanvas;
 	// The sheet jerseySheet would make: its size, its pixels to a foot.
 	w: number;
 	h: number;
@@ -789,7 +784,7 @@ export const bigSheet = (
 	if (
 		(!look.jerseyNumber && !(warmup && (look.wordmark || look.crest))) ||
 		(look.outfit && !warmup) ||
-		(typeof document === "undefined" && typeof OffscreenCanvas === "undefined")
+		!canvasHere()
 	) {
 		return undefined;
 	}
@@ -837,10 +832,10 @@ const letterSheet = (
 	aS: number,
 	u0: number,
 	warmup: boolean,
-): HTMLCanvasElement | undefined => {
+): PicCanvas | undefined => {
 	const T = body.torso;
 	const cv = sheetCanvas(w, h);
-	const g = cv.getContext("2d", { willReadFrequently: true });
+	const g = pen2d(cv, { willReadFrequently: true });
 	if (!g) {
 		return undefined;
 	}

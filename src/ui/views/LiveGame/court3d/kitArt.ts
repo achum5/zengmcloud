@@ -1,3 +1,12 @@
+import {
+	canvasHere,
+	isCanvas,
+	loadSource,
+	makeCanvas,
+	pen2d,
+	type PicSource,
+	sourceDecoded,
+} from "./canvases.ts";
 import type { Kit } from "./figure.ts";
 import { TEMPLATE_SEEN } from "./kitSeen.data.ts";
 import { letGoOf } from "./letGo.ts";
@@ -993,35 +1002,23 @@ const commonest = () => {
 // A uniform's picture, loaded: one hosted elsewhere asked for as a picture
 // we may read back (its host must allow it - CORS), since every pixel of it
 // is read to dress the players.
-export const loadKitPicture = async (
-	url: string,
-): Promise<HTMLImageElement> => {
-	const img = new Image();
-	if (/^https?:\/\//.test(url)) {
-		img.crossOrigin = "anonymous";
-	}
-	img.src = url;
-	await img.decode();
+export const loadKitPicture = async (url: string): Promise<PicSource> => {
+	const img = await loadSource(url, { cors: /^https?:\/\//.test(url) });
+	await sourceDecoded(img);
 	return img;
 };
 
 // A loaded picture made into a KitArt (see kitArtFromPixels).
-export const kitArtOf = (
-	img: HTMLImageElement | HTMLCanvasElement,
-	id: string,
-): KitArt | undefined => {
-	if (
-		artScaleOf(img.width, img.height) === undefined ||
-		typeof document === "undefined"
-	) {
+export const kitArtOf = (img: PicSource, id: string): KitArt | undefined => {
+	if (artScaleOf(img.width, img.height) === undefined || !canvasHere()) {
 		return undefined;
 	}
 	const w = img.width;
 	const h = img.height;
-	const cv = document.createElement("canvas");
+	const cv = makeCanvas();
 	cv.width = w;
 	cv.height = h;
-	const g = cv.getContext("2d", { willReadFrequently: true });
+	const g = pen2d(cv, { willReadFrequently: true });
 	if (!g) {
 		return undefined;
 	}
@@ -1039,10 +1036,7 @@ export const kitArtOf = (
 		// memory. Left to be collected, they were kept well into the game.
 		cv.width = 0;
 		cv.height = 0;
-		if (
-			typeof HTMLImageElement !== "undefined" &&
-			img instanceof HTMLImageElement
-		) {
+		if (!isCanvas(img)) {
 			letGoOf(img);
 		}
 	}

@@ -1,3 +1,4 @@
+import { type PicCanvas } from "../canvases.ts";
 import type { Camera } from "../camera.ts";
 import { neckLook, type PlayerState } from "../evaluate.ts";
 import type { FaceTex } from "../faces.ts";
@@ -1947,7 +1948,7 @@ export type ManReady = {
 	see: Float32Array;
 	raised: [number, number];
 	local: Float32Array;
-	sheet?: HTMLCanvasElement;
+	sheet?: PicCanvas;
 	art?: KitArt;
 	print?: PrintLevel;
 	shoe?: ShoeArt;
@@ -2521,11 +2522,7 @@ type SheetOnCard = {
 };
 // A sheet onto the card at its full size, made smaller and smaller (each
 // the first time it is wanted so).
-const sheetFull = (
-	gl: WebGL2RenderingContext,
-	g: MenGl,
-	pixels: HTMLCanvasElement,
-) => {
+const sheetFull = (gl: WebGL2RenderingContext, g: MenGl, pixels: PicCanvas) => {
 	const t = tex(gl, g, UNITS.uSheet, gl.LINEAR);
 	gl.texParameteri(
 		gl.TEXTURE_2D,
@@ -2593,7 +2590,7 @@ const sheetCoarse = (
 const sheetOn = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,
-	sheet: HTMLCanvasElement,
+	sheet: PicCanvas,
 	lod = Number.POSITIVE_INFINITY,
 ): SheetOnCard | undefined => {
 	let on = g.sheets.get(sheet);

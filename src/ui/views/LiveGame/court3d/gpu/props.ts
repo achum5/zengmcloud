@@ -1,5 +1,11 @@
+import {
+	loadSource,
+	type PicCanvas,
+	type PicSource,
+	sourceDecoded,
+} from "../canvases.ts";
 import type { HoopRing } from "../arena.ts";
-import { TONE_URL } from "../bowlData.ts";
+import { TONE_N, toneTexture } from "../toneTable.ts";
 import { COURT_H, COURT_W, RIM_INSET } from "../../courtSpots.ts";
 import { RIM_R, RIM_Z } from "../geometry.ts";
 import { buffer, compileSoon, css, type Prog } from "./gl.ts";
@@ -131,7 +137,7 @@ const FILES = {
 	extras: { name: "extras", v: 1 },
 };
 export type PropSet = keyof typeof FILES;
-type Loaded = { props: Props; light: HTMLImageElement };
+type Loaded = { props: Props; light: PicSource };
 const loads: Partial<
 	Record<
 		PropSet,
@@ -170,16 +176,11 @@ const load = (set: PropSet) => {
 				fetch(`/img/arena/${name}.bin?v=${v}`).then((r) =>
 					r.ok ? r.arrayBuffer() : Promise.reject(new Error("none")),
 				),
-				new Promise<HTMLImageElement>((resolve, reject) => {
-					const img = new Image();
-					img.onload = () => resolve(img);
-					img.onerror = reject;
-					img.src = `/img/arena/${name}-light.png?v=${v}`;
-				}),
+				loadSource(`/img/arena/${name}-light.png?v=${v}`, { raw: true }),
 			]);
 			// (Its picture made ready to send over now, not in the frame
 			// that sends it.)
-			await light.decode().catch(() => {});
+			await sourceDecoded(light);
 			l.loaded = { props: parseProps(buf), light };
 			usedNow(set);
 			return l.loaded;
@@ -200,8 +201,8 @@ const load = (set: PropSet) => {
 // counter's top, its own top's picture, its face's.)
 export type PropsLook = {
 	pad: string;
-	print: HTMLCanvasElement | undefined;
-	screen: HTMLCanvasElement | undefined;
+	print: PicCanvas | undefined;
+	screen: PicCanvas | undefined;
 	rings: [HoopRing, HoopRing];
 	out: boolean;
 	// Each bench's team color (the road team's, the home team's).
@@ -266,7 +267,6 @@ const GLASS_A = 0.14;
 const GLASS_COLOR = [0.6, 0.7, 0.75];
 const GLASS_SHEEN = 0.5;
 const EXPOSURE = 2 ** -0.3;
-const TONE_N = 33;
 const TONE_LO = -12.47393;
 const TONE_HI = 4.026069;
 
@@ -478,7 +478,7 @@ type Shared = {
 	tone?: WebGLTexture;
 	sent: number;
 	// Each picture laid on them, sent over once for them all.
-	pics: WeakMap<HTMLCanvasElement, WebGLTexture>;
+	pics: WeakMap<PicCanvas, WebGLTexture>;
 };
 const shared = new WeakMap<WebGL2RenderingContext, Shared>();
 const sharedOf = (gl: WebGL2RenderingContext): Shared => {
@@ -497,65 +497,14 @@ const ONE_A_FRAME_MS = 40;
 
 // The table of colors (AgX, as the bowl's - see bowl.py export_tone), from
 // its picture once it is in.
-let toneImg: HTMLImageElement | undefined;
 const toneOf = (gl: WebGL2RenderingContext, p: PropsGl) => {
 	if (p.tone) {
 		return p.tone;
 	}
 	const s = sharedOf(gl);
-	if (s.tone) {
-		p.tone = s.tone;
-		return p.tone;
-	}
-	if (!toneImg) {
-		toneImg = new Image();
-		toneImg.src = TONE_URL;
-	}
-	if (!toneImg.complete || toneImg.naturalWidth !== TONE_N * TONE_N) {
-		return undefined;
-	}
-	const pic = document.createElement("canvas");
-	pic.width = TONE_N * TONE_N;
-	pic.height = TONE_N;
-	const ctx = pic.getContext("2d")!;
-	ctx.drawImage(toneImg, 0, 0);
-	const px = ctx.getImageData(0, 0, pic.width, pic.height).data;
-	const data = new Uint8Array(TONE_N * TONE_N * TONE_N * 4);
-	for (let b = 0; b < TONE_N; b++) {
-		for (let g = 0; g < TONE_N; g++) {
-			for (let r = 0; r < TONE_N; r++) {
-				const from = (g * pic.width + b * TONE_N + r) * 4;
-				const to = ((b * TONE_N + g) * TONE_N + r) * 4;
-				data[to] = px[from]!;
-				data[to + 1] = px[from + 1]!;
-				data[to + 2] = px[from + 2]!;
-				data[to + 3] = 255;
-			}
-		}
-	}
-	const t = gl.createTexture();
-	gl.activeTexture(gl.TEXTURE0);
-	gl.bindTexture(gl.TEXTURE_3D, t);
-	gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-	gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-	for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) {
-		gl.texParameteri(gl.TEXTURE_3D, w, gl.CLAMP_TO_EDGE);
-	}
-	gl.texImage3D(
-		gl.TEXTURE_3D,
-		0,
-		gl.RGBA8,
-		TONE_N,
-		TONE_N,
-		TONE_N,
-		0,
-		gl.RGBA,
-		gl.UNSIGNED_BYTE,
-		data,
-	);
-	s.tone = t;
-	p.tone = t;
-	return t;
+	s.tone ??= toneTexture(gl);
+	p.tone = s.tone;
+	return p.tone;
 };
 
 // A picture laid on them, sent over the first time it is (as the bowl's
@@ -564,7 +513,7 @@ const toneOf = (gl: WebGL2RenderingContext, p: PropsGl) => {
 const picOf = (
 	gl: WebGL2RenderingContext,
 	p: PropsGl,
-	pic: HTMLCanvasElement | undefined,
+	pic: PicCanvas | undefined,
 ): WebGLTexture => (pic ? picSent(gl, pic) : p.blank);
 // What a set shows (its print, its screen), onto the card now if it is new
 // to it - ahead of the picture, not in the middle of it (see bowlGl.ts
@@ -580,10 +529,7 @@ export const propsSend = (
 		picSent(gl, look.screen);
 	}
 };
-const picSent = (
-	gl: WebGL2RenderingContext,
-	pic: HTMLCanvasElement,
-): WebGLTexture => {
+const picSent = (gl: WebGL2RenderingContext, pic: PicCanvas): WebGLTexture => {
 	const pics = sharedOf(gl).pics;
 	let t = pics.get(pic);
 	if (!t) {

@@ -1,3 +1,4 @@
+import { canvasHere, type PicCanvas, makeCanvas, pen2d } from "../canvases.ts";
 import { makeCourtRng } from "../../courtRng.ts";
 import { dress, faceFor, type CrewMember } from "../crew.ts";
 import type { Beat } from "../draftStage.ts";
@@ -143,7 +144,7 @@ export const trainingLook = ({
 }: {
 	room: Room;
 	team: TrainingTeam;
-	logo: HTMLCanvasElement | undefined;
+	logo: PicCanvas | undefined;
 }): RoomLook => {
 	const dark = byDark(team.colors);
 	let pad = dark[0]!;
@@ -160,12 +161,12 @@ export const trainingLook = ({
 		colors: { mat: hex(shade(pad, -0.08)), courtPaint: paint, gymPad: pad },
 		cove: "#000000",
 	};
-	if (typeof document === "undefined") {
+	if (!canvasHere()) {
 		return look;
 	}
-	const pic = document.createElement("canvas");
+	const pic = makeCanvas();
 	[pic.width, pic.height] = room.atlas;
-	const g = pic.getContext("2d");
+	const g = pen2d(pic);
 	if (!g) {
 		return look;
 	}

@@ -1,3 +1,9 @@
+import {
+	type PicCanvas,
+	type PicPen,
+	makeCanvas,
+	pen2d,
+} from "../court3d/canvases.ts";
 import { project, type Camera } from "../court3d/camera.ts";
 import type { Pt3 } from "./geometry.ts";
 import type { Move } from "./poses.ts";
@@ -57,14 +63,14 @@ export const poolsOf = (states: FieldPlayerState[], ball?: Pt3): Pool[] => {
 };
 
 // One pool, drawn once and stamped.
-let blob: HTMLCanvasElement | undefined;
+let blob: PicCanvas | undefined;
 const blobOf = () => {
 	if (!blob) {
 		const n = 64;
-		blob = document.createElement("canvas");
+		blob = makeCanvas();
 		blob.width = n;
 		blob.height = n;
-		const g = blob.getContext("2d")!;
+		const g = pen2d(blob)!;
 		const grad = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
 		grad.addColorStop(0, `rgba(0,0,0,${DARK})`);
 		grad.addColorStop(0.6, `rgba(0,0,0,${DARK * 0.6})`);
@@ -75,11 +81,7 @@ const blobOf = () => {
 	return blob;
 };
 
-export const drawPools = (
-	ctx: CanvasRenderingContext2D,
-	cam: Camera,
-	pools: Pool[],
-) => {
+export const drawPools = (ctx: PicPen, cam: Camera, pools: Pool[]) => {
 	const img = blobOf();
 	const alpha = ctx.globalAlpha;
 	for (const p of pools) {

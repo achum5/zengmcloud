@@ -1,3 +1,7 @@
+import {
+	type PicSource,
+	sourceSize,
+} from "../views/LiveGame/court3d/canvases.ts";
 // A TEAM'S LOGO KEPT IN SIGHT ON ITS OWN COLOR.
 //
 // A logo drawn in the team's color (UCLA's blue script, Indiana's crimson
@@ -278,12 +282,10 @@ const pictureOf = (src: string) => {
 	let p = pictures.get(src);
 	if (!p) {
 		p = withReadableImage(src, (img) => {
-			const scale = Math.min(
-				1,
-				256 / Math.max(img.naturalWidth, img.naturalHeight, 1),
-			);
-			const w = Math.max(1, Math.round(img.naturalWidth * scale));
-			const h = Math.max(1, Math.round(img.naturalHeight * scale));
+			const size = sourceSize(img);
+			const scale = Math.min(1, 256 / Math.max(size.w, size.h, 1));
+			const w = Math.max(1, Math.round(size.w * scale));
+			const h = Math.max(1, Math.round(size.h * scale));
 			const c = document.createElement("canvas");
 			c.width = w;
 			c.height = h;
@@ -396,11 +398,8 @@ const letGoOfCanvas = (c: HTMLCanvasElement) => {
 // The logo as drawn to look at and to draw its keyline round: at most 512
 // across.
 const PICTURE_MOST = 512;
-const pictureOfLogo = (
-	img: HTMLImageElement,
-): HTMLCanvasElement | undefined => {
-	const nw = img.naturalWidth;
-	const nh = img.naturalHeight;
+const pictureOfLogo = (img: PicSource): HTMLCanvasElement | undefined => {
+	const { w: nw, h: nh } = sourceSize(img);
 	if (!nw || !nh) {
 		return undefined;
 	}

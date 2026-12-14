@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1396,
+		date: "2026-12-14",
+		text: "Groundwork for smoother 3D on phones: every picture the 3D game paints (the floor, the crowd, the boards, uniforms and faces) can now also be painted off the page's main thread, the next step toward running the whole court there. Nothing looks or plays any different.",
+	},
+	{
 		n: 1395,
 		date: "2026-12-14",
 		text: "3D games now take much less of a phone's memory. Every player's movements are kept packed as plain numbers, handed over from the background worker without being copied, and only what is on screen gets unpacked. A whole game leaves about 40% fewer pieces for Safari to go through each time it clears memory, and the game and how it looks are exactly the same.",

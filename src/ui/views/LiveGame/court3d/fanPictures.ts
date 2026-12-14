@@ -1,5 +1,13 @@
+import {
+	canvasHere,
+	type Fetched,
+	fetchSource,
+	makeCanvas,
+	pen2d,
+	sourceSize,
+} from "./canvases.ts";
 import { FAN_MODELS, FAN_PARTS } from "./bowlFanModels.ts";
-import { KEEP_MS, letGoOf, unusedFor } from "./letGo.ts";
+import { KEEP_MS, unusedFor } from "./letGo.ts";
 
 // THE CROWD'S PEOPLE RENDERED IN BLENDER (tools/court3d-arena/fans.py), ON
 // THE PAGE: who of them a fan is, and - for what draws people as pictures
@@ -120,14 +128,14 @@ export type FanSheet = {
 // game). The pictures themselves let go of a while after they were last
 // asked for or read (see letGo.ts) - asked for again by what is put up
 // next.
-const sheetImgs = new Map<string, HTMLImageElement[]>();
+const sheetImgs = new Map<string, Fetched[]>();
 const sheetUsed = new Map<string, () => void>();
 const usedNow = (name: string) => {
 	let used = sheetUsed.get(name);
 	if (!used) {
 		used = unusedFor(KEEP_MS, () => {
 			for (const img of sheetImgs.get(name) ?? []) {
-				letGoOf(img);
+				img.drop();
 			}
 			sheetImgs.delete(name);
 		});
@@ -135,14 +143,16 @@ const usedNow = (name: string) => {
 	}
 	used();
 };
-const sheetLoaded = (imgs: HTMLImageElement[] | undefined, sheet: FanSheet) => {
+const sheetLoaded = (imgs: Fetched[] | undefined, sheet: FanSheet) => {
 	const [w, h] = sheet.size;
-	return !!imgs?.every(
-		(img) => img.complete && img.naturalWidth === w && img.naturalHeight === h,
-	);
+	return !!imgs?.every((img) => {
+		const pic = img.pic;
+		const size = pic && sourceSize(pic);
+		return !!size && size.w === w && size.h === h;
+	});
 };
 export const sheetAsked = (name: string, sheet: FanSheet) => {
-	if (typeof Image === "undefined") {
+	if (!canvasHere()) {
 		return;
 	}
 	usedNow(name);
@@ -151,11 +161,9 @@ export const sheetAsked = (name: string, sheet: FanSheet) => {
 	}
 	sheetImgs.set(
 		name,
-		[0, 1, 2].map((k) => {
-			const img = new Image();
-			img.src = `/img/arena/${name}-${k}.png?v=${sheet.version}`;
-			return img;
-		}),
+		[0, 1, 2].map((k) =>
+			fetchSource(`/img/arena/${name}-${k}.png?v=${sheet.version}`),
+		),
 	);
 };
 export type SheetPixels = { w: number; layers: Uint8ClampedArray[] };
@@ -169,10 +177,10 @@ export const sheetPixels = (
 	if (!imgs || !sheetLoaded(imgs, sheet)) {
 		return undefined;
 	}
-	const c = document.createElement("canvas");
+	const c = makeCanvas();
 	c.width = w;
 	c.height = h;
-	const g = c.getContext("2d", { willReadFrequently: true });
+	const g = pen2d(c, { willReadFrequently: true });
 	if (!g) {
 		return undefined;
 	}
@@ -180,7 +188,7 @@ export const sheetPixels = (
 		w,
 		layers: imgs.map((img) => {
 			g.clearRect(0, 0, w, h);
-			g.drawImage(img, 0, 0);
+			g.drawImage(img.pic!, 0, 0);
 			return g.getImageData(0, 0, w, h).data;
 		}),
 	};
@@ -204,12 +212,12 @@ export function* sheetPixelSteps(
 	if (!imgs) {
 		return undefined;
 	}
-	yield Promise.all(imgs.map((img) => img.decode().catch(() => undefined)));
+	yield Promise.all(imgs.map((img) => img.decoded()));
 	const [w, h] = sheet.size;
-	const c = document.createElement("canvas");
+	const c = makeCanvas();
 	c.width = w;
 	c.height = h;
-	const g = c.getContext("2d", { willReadFrequently: true });
+	const g = pen2d(c, { willReadFrequently: true });
 	if (!g) {
 		return undefined;
 	}
@@ -224,7 +232,7 @@ export function* sheetPixelSteps(
 			return undefined;
 		}
 		g.clearRect(0, 0, w, h);
-		g.drawImage(img, 0, 0);
+		g.drawImage(img.pic!, 0, 0);
 		yield;
 		const layer = new Uint8ClampedArray(w * h * 4);
 		for (let y = 0; y < h; y += SHEET_BAND) {

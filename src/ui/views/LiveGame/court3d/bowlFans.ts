@@ -1,3 +1,4 @@
+import { type PicCanvas, makeCanvas, pen2d } from "./canvases.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import {
 	type ArenaTeam,
@@ -58,7 +59,7 @@ export type FanPool = {
 	// let go of once they are (see bowlGl.ts paint): 12 MB of a phone's
 	// page held all game, never drawn from. Painted again if it is ever
 	// wanted again.
-	atlas: HTMLCanvasElement;
+	atlas: PicCanvas;
 	letGoOfAtlas: () => void;
 	// Whether this is the crowd the building is put up with for the last
 	// time at this game's start: with the crowd's faces in it (see
@@ -330,7 +331,7 @@ export const fanPalette = (looks: FanLook[]): Uint8Array => {
 export const paintFanPool = (looks: FanLook[], last = true): FanPool => {
 	const n = looks.length;
 	const rows = Math.ceil((n * FAN_POSES.length) / COLS);
-	let atlas: HTMLCanvasElement | undefined;
+	let atlas: PicCanvas | undefined;
 	return {
 		get atlas() {
 			atlas ??= paintAtlas(looks);
@@ -352,16 +353,16 @@ export const paintFanPool = (looks: FanLook[], last = true): FanPool => {
 	};
 };
 
-const paintAtlas = (looks: FanLook[]): HTMLCanvasElement => {
+const paintAtlas = (looks: FanLook[]): PicCanvas => {
 	const { w, h, seat, px } = FAN_CELL;
 	const cw = Math.round(w * px);
 	const ch = Math.round(h * px);
 	const n = looks.length;
 	const rows = Math.ceil((n * FAN_POSES.length) / COLS);
-	const atlas = document.createElement("canvas");
+	const atlas = makeCanvas();
 	atlas.width = cw * COLS;
 	atlas.height = ch * rows;
-	const ctx = atlas.getContext("2d")!;
+	const ctx = pen2d(atlas)!;
 	FAN_POSES.forEach((pose, k) => {
 		looks.forEach((l, i) => {
 			const c = k * n + i;

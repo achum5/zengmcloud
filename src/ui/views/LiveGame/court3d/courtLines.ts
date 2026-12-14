@@ -1,3 +1,4 @@
+import { type PicPen } from "./canvases.ts";
 import type { Camera } from "./camera.ts";
 import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
 import { RIM_INSET } from "../courtSpots.ts";
@@ -270,12 +271,7 @@ const onPicture = (
 	return out;
 };
 // Along the first `n` points in a buffer (or back along them).
-const trace = (
-	ctx: CanvasRenderingContext2D,
-	b: Float64Array,
-	n: number,
-	reverse = false,
-) => {
+const trace = (ctx: PicPen, b: Float64Array, n: number, reverse = false) => {
 	for (let j = 0; j < n; j++) {
 		const i = reverse ? n - 1 - j : j;
 		if (j === 0 && !reverse) {
@@ -287,7 +283,7 @@ const trace = (
 };
 
 export const drawCourtLines = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	color: string,
 	college = false,

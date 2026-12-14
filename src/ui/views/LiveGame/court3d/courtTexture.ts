@@ -1,3 +1,13 @@
+import {
+	blobSource,
+	loadSource,
+	makeCanvas,
+	pen2d,
+	type PicCanvas,
+	type PicSource,
+	sourceSize,
+	svgSource,
+} from "./canvases.ts";
 // THE HOME TEAM'S FLOOR, AS A PICTURE.
 //
 // The floor is whatever the 2D court draws for the home team - its wood, its
@@ -18,25 +28,10 @@ import { mirrorOf } from "./readableImage.ts";
 const load = (
 	src: string,
 	cors = /^https?:\/\//.test(src),
-): Promise<HTMLImageElement> =>
-	new Promise<HTMLImageElement>((resolve, reject) => {
-		const img = new Image();
-		img.decoding = "async";
-		if (cors) {
-			img.crossOrigin = "anonymous";
-		}
-		img.onload = () => {
-			resolve(img);
-		};
-		img.onerror = () => {
-			if (cors) {
-				load(src, false).then(resolve, reject);
-			} else {
-				reject(new Error("image failed"));
-			}
-		};
-		img.src = src;
-	});
+): Promise<PicSource> =>
+	loadSource(src, { cors }).catch((error: unknown) =>
+		cors ? load(src, false) : Promise.reject(error),
+	);
 
 // A picture from another site, so that it can be read back: fetched as
 // itself (with the site's leave) and loaded from that, not loaded as an
@@ -91,7 +86,7 @@ const fileOf = (src: string): Promise<Blob | undefined> => {
 	}
 	return had;
 };
-const loadReadable = async (src: string): Promise<HTMLImageElement> => {
+const loadReadable = async (src: string): Promise<PicSource> => {
 	if (/^https?:\/\//.test(src) && typeof fetch === "function") {
 		// (A logo from a site whose leave never comes through, its copy - see
 		// readableImage.ts.)
@@ -99,13 +94,10 @@ const loadReadable = async (src: string): Promise<HTMLImageElement> => {
 		const blob =
 			(mirror ? await fileOf(mirror) : undefined) ?? (await fileOf(src));
 		if (blob) {
-			const url = URL.createObjectURL(blob);
 			try {
-				return await load(url, false);
+				return await blobSource(blob);
 			} catch {
 				// (Loaded as before, below.)
-			} finally {
-				URL.revokeObjectURL(url);
 			}
 		}
 	}
@@ -132,7 +124,7 @@ type Pic = {
 // top left corner and size. The 2D court's frame - or, for a floor picture
 // with more of the apron than that frame holds (see isWideFloor), all of it.
 export type CourtPicture = {
-	canvas: HTMLCanvasElement;
+	canvas: PicCanvas;
 	x: number;
 	y: number;
 	w: number;
@@ -217,10 +209,10 @@ export const courtTexture = async (
 	y0 = Math.max(y0, vb.y - OUT_Y);
 	x1 = Math.min(x1, vb.x + vb.width + OUT_X);
 	y1 = Math.min(y1, vb.y + vb.height + OUT_Y);
-	const canvas = document.createElement("canvas");
+	const canvas = makeCanvas();
 	canvas.width = Math.round((x1 - x0) * pxPerUnit);
 	canvas.height = Math.round((y1 - y0) * pxPerUnit);
-	const ctx = canvas.getContext("2d")!;
+	const ctx = pen2d(canvas)!;
 
 	const clone = svg.cloneNode(true) as SVGSVGElement;
 	for (const g of clone.querySelectorAll('g[stroke-width="0.25"]')) {
@@ -235,9 +227,6 @@ export const courtTexture = async (
 	clone.setAttribute("height", String(svgH));
 	clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
 	const xml = new XMLSerializer().serializeToString(clone);
-	const url = URL.createObjectURL(
-		new Blob([xml], { type: "image/svg+xml;charset=utf-8" }),
-	);
 	const missing: string[] = [];
 	// (The floor picture there to draw, but not where it goes.)
 	if (!root && svg.querySelector("image[data-floor]")) {
@@ -245,7 +234,7 @@ export const courtTexture = async (
 	}
 	// A picture of the whole floor goes down first, everything else over it.
 	const drawPic = async (pic: Pic) => {
-		let img: HTMLImageElement;
+		let img: PicSource;
 		try {
 			img = await loadReadable(pic.href);
 		} catch {
@@ -255,8 +244,7 @@ export const courtTexture = async (
 			return;
 		}
 		let { x, y, w, h } = pic;
-		const nw = img.naturalWidth;
-		const nh = img.naturalHeight;
+		const { w: nw, h: nh } = sourceSize(img);
 		if (!pic.fill && nw > 0 && nh > 0) {
 			// Fit inside its box, centered, keeping its shape.
 			const s = Math.min(w / nw, h / nh);
@@ -294,7 +282,7 @@ export const courtTexture = async (
 	}
 	try {
 		ctx.drawImage(
-			await load(url),
+			await svgSource(xml),
 			Math.round((vb.x - x0) * pxPerUnit),
 			Math.round((vb.y - y0) * pxPerUnit),
 			svgW,
@@ -302,8 +290,6 @@ export const courtTexture = async (
 		);
 	} catch {
 		return undefined;
-	} finally {
-		URL.revokeObjectURL(url);
 	}
 
 	// The pictures, on top, each in its own place.

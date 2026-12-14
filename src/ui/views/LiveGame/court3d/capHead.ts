@@ -1,3 +1,4 @@
+import { type PicCanvas, pen2d } from "./canvases.ts";
 import type { FaceConfig } from "facesjs";
 import type { Cap } from "./cap.ts";
 import { loadHead, loadHeadDeep, type HeadSprite } from "./faces.ts";
@@ -60,7 +61,7 @@ const FRONT = { x: 200, y: 146, w: 86, h: 62 };
 export const cappedHead = async (
 	face: FaceConfig | undefined,
 	cap: Cap,
-	crest: HTMLCanvasElement | undefined,
+	crest: PicCanvas | undefined,
 ): Promise<{ sprite?: HeadSprite; skin?: string }> => {
 	if (!face) {
 		return {};
@@ -109,7 +110,7 @@ export const cappedHead = async (
 		);
 	}
 	if (sprite && crest) {
-		const g = sprite.img.getContext("2d");
+		const g = pen2d(sprite.img);
 		if (g) {
 			// The sprite is the faces.js box cropped and scaled: from where the
 			// middle of his face is in each.

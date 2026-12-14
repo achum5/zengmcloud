@@ -1,3 +1,4 @@
+import { type PicPen } from "../court3d/canvases.ts";
 import { project, type Camera } from "../court3d/camera.ts";
 import { drawPixelText, pixelTextWidth } from "../court3d/pixelFont.ts";
 import { FIGURE_SCALE } from "./body.ts";
@@ -81,7 +82,7 @@ const overlaps = (a: Placed, b: Placed) =>
 	a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
 export const drawTags = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	play: Play | undefined,
 	t: number,

@@ -1,3 +1,10 @@
+import {
+	canvasHere,
+	type PicCanvas,
+	type PicPen,
+	makeCanvas,
+	pen2d,
+} from "../canvases.ts";
 import type { TeamDayMood } from "../../../../../common/teamDay.ts";
 import type { Race } from "../../../../../common/types.ts";
 import { makeCourtRng } from "../../courtRng.ts";
@@ -266,7 +273,7 @@ const lastName = (name: string) => {
 // (the logo).
 const FONT = `"Arial Narrow", "Roboto Condensed", sans-serif`;
 const fitFont = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	text: string,
 	weight: number,
 	size: number,
@@ -280,7 +287,7 @@ const fitFont = (
 };
 
 const paintPlate = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	s: PicSlot,
 	p: LockerPlayer | undefined,
 	ground: string,
@@ -314,7 +321,7 @@ const paintPlate = (
 // home, his number on a small enamel plate screwed to it; on the road, his
 // name in marker on a strip of tape.
 const paintOldPlate = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	s: PicSlot,
 	p: LockerPlayer | undefined,
 	home: boolean,
@@ -395,7 +402,7 @@ const CHALK = {
 };
 
 export const paintBoard = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	s: PicSlot,
 	seed: string,
 	chalk = false,
@@ -525,9 +532,9 @@ export const paintBoard = (
 };
 
 export const paintScreen = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	s: PicSlot,
-	logo: HTMLCanvasElement | undefined,
+	logo: PicCanvas | undefined,
 	ground: string,
 ) => {
 	const grad = g.createLinearGradient(s.x, s.y, s.x + s.w, s.y + s.h);
@@ -569,7 +576,7 @@ export const lockerLook = ({
 	room: Room;
 	team: LockerTeam;
 	players: LockerPlayer[];
-	logo: HTMLCanvasElement | undefined;
+	logo: PicCanvas | undefined;
 	home: boolean;
 	// The old room (locker.py ROOM=old), home or away.
 	old?: boolean;
@@ -623,12 +630,12 @@ export const lockerLook = ({
 	if (square) {
 		look.logo = square;
 	}
-	if (typeof document === "undefined") {
+	if (!canvasHere()) {
 		return look;
 	}
-	const pic = document.createElement("canvas");
+	const pic = makeCanvas();
 	[pic.width, pic.height] = room.atlas;
-	const g = pic.getContext("2d");
+	const g = pen2d(pic);
 	if (!g) {
 		return look;
 	}

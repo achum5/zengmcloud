@@ -1,3 +1,4 @@
+import { type PicPen } from "./canvases.ts";
 // A TEAM'S CAP ON HIS HEAD - a draft pick's (see draftStage.ts): the crown in
 // the team's main color, the panels at its sides in its second, the button
 // on top and the piping along the peak in its third.
@@ -61,7 +62,7 @@ const through = (pts: P2[]): Path2D => {
 // `c` is the middle of his face and `r` its radius, as profileHead has
 // them; `turn` the way his nose points.
 export const capSide = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	c: P2,
 	r: number,
 	turn: 1 | -1,
@@ -154,7 +155,7 @@ export const capSide = (
 // of his head is drawn; `side` (0 to 1) how side on he is, and `turn` which
 // way his nose points - the gap is round toward the back of his head.
 export const capBack = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	x: number,
 	y: number,
 	r: number,

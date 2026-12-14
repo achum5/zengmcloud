@@ -1,3 +1,10 @@
+import {
+	svgSource,
+	type PicSource,
+	type PicCanvas,
+	makeCanvas,
+	pen2d,
+} from "./canvases.ts";
 import type { FaceConfig } from "facesjs";
 import type { HeadDeep, HeadTone } from "./headGeo.ts";
 import { HEAD_SCULPT } from "./headSculpt.ts";
@@ -33,7 +40,7 @@ export {
 // his shoulders every frame for the cost of one image copy.
 
 export type HeadSprite = {
-	img: HTMLCanvasElement;
+	img: PicCanvas;
 	// The middle of his face in it, and its height from crown to chin (px).
 	cx: number;
 	cy: number;
@@ -73,20 +80,6 @@ const FACE_CENTER = { x: 200, y: 300 };
 const FACE_H = 400;
 const SCALE = 0.6;
 
-const loadImage = (src: string) =>
-	new Promise<HTMLImageElement>((resolve, reject) => {
-		const img = new Image();
-		img.crossOrigin = "anonymous";
-		img.decoding = "async";
-		img.onload = () => {
-			resolve(img);
-		};
-		img.onerror = () => {
-			reject(new Error("image failed"));
-		};
-		img.src = src;
-	});
-
 // THE PAGE'S PART OF HIS HEAD, A PIECE AT A TIME BETWEEN THE GAME'S FRAMES
 // (see betweenFrames.ts): each of his face's drawings written (a sprite's
 // - the rest are written off the page, see headWorker.ts), and each made
@@ -109,24 +102,11 @@ const writeTurn = pieceOf(betweenFrames());
 const inTurn = pieceOf(betweenFrames());
 const tileTurn = pieceOf(betweenFrames());
 
-const svgImage = async (svg: string) => {
-	if (!svg.includes("xmlns=")) {
-		svg = svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
-	}
-	const url = URL.createObjectURL(
-		new Blob([svg], { type: "image/svg+xml;charset=utf-8" }),
-	);
-	try {
-		return await loadImage(url);
-	} finally {
-		URL.revokeObjectURL(url);
-	}
-};
 // And as a picture: written in its turn, then made a picture.
 const faceImage = async (
 	face: FaceConfig,
 	overrides: Record<string, unknown>,
-) => svgImage(await writeTurn(() => faceSvg(face, overrides)));
+) => svgSource(await writeTurn(() => faceSvg(face, overrides)));
 
 const faceSprite = async (
 	face: FaceConfig,
@@ -136,7 +116,7 @@ const faceSprite = async (
 ): Promise<HeadSprite> => {
 	const img = await faceImage(face, overridesOf(face, colors, capOn));
 	return inTurn(() => {
-		const canvas = document.createElement("canvas");
+		const canvas = makeCanvas();
 		canvas.width = Math.round(CROP.w * SCALE);
 		canvas.height = Math.round(CROP.h * SCALE);
 		// Kept in plain memory, not on the graphics card: it is only ever
@@ -144,7 +124,7 @@ const faceSprite = async (
 		// sprite.ts), which is in plain memory - and a picture on the card
 		// drawn onto one in plain memory is copied back off the card first,
 		// every time (a stall of the whole page, each new pose of each man).
-		const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+		const ctx = pen2d(canvas, { willReadFrequently: true })!;
 		ctx.drawImage(
 			img,
 			CROP.x,
@@ -178,10 +158,10 @@ export const faceTex = async (
 	const base = overridesOf(face, colors, capOn);
 	const w = Math.round(TEX.w * TEX.scale);
 	const h = Math.round(TEX.h * TEX.scale);
-	const canvas = document.createElement("canvas");
+	const canvas = makeCanvas();
 	canvas.width = w;
 	canvas.height = h;
-	const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+	const ctx = pen2d(canvas, { willReadFrequently: true })!;
 	const layer = async (only: Record<string, unknown>) => {
 		const img = await faceImage(face, { ...base, ...only });
 		return inTurn(() => {
@@ -336,15 +316,15 @@ const planOf = (job: DeepJob) => {
 };
 // (Where each drawing is made a picture: one at a time, the same canvas
 // for all of them - in plain memory, read back.)
-let tileCanvas: HTMLCanvasElement | undefined;
-const tilePixels = (img: HTMLImageElement) => {
-	tileCanvas ??= document.createElement("canvas");
+let tileCanvas: PicCanvas | undefined;
+const tilePixels = (img: PicSource) => {
+	tileCanvas ??= makeCanvas();
 	const c = tileCanvas;
 	if (c.width !== TILE.w || c.height !== TILE.h) {
 		c.width = TILE.w;
 		c.height = TILE.h;
 	}
-	const ctx = c.getContext("2d", { willReadFrequently: true })!;
+	const ctx = pen2d(c, { willReadFrequently: true })!;
 	ctx.clearRect(0, 0, TILE.w, TILE.h);
 	ctx.drawImage(img, 0, 0, TILE.w, TILE.h);
 	return ctx.getImageData(0, 0, TILE.w, TILE.h).data;
@@ -396,7 +376,7 @@ const deepNext = () => {
 			// time for.)
 			const made: Promise<Uint8ClampedArray | undefined>[] = [];
 			for (const svg of plan.tiles) {
-				const img = svg ? await svgImage(tileSized(svg)) : undefined;
+				const img = svg ? await svgSource(tileSized(svg)) : undefined;
 				made.push(
 					img
 						? tileTurn(() => {

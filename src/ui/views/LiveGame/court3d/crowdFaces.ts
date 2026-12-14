@@ -1,3 +1,4 @@
+import { svgSource, type PicCanvas, makeCanvas, pen2d } from "./canvases.ts";
 import { display, generate } from "facesjs";
 import { makeCourtRng } from "../courtRng.ts";
 
@@ -7,7 +8,7 @@ import { makeCourtRng } from "../courtRng.ts";
 // once a game, so a face costs nothing a frame: it is in the picture.
 
 export type CrowdFace = {
-	img: HTMLCanvasElement;
+	img: PicCanvas;
 	// His skin, for his arms when he is up out of his seat.
 	skin: string;
 	// A woman's (dressed for a night out as one - see draftVenue).
@@ -34,19 +35,6 @@ const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)]!;
 // what a fan's head comes to in the stands, scaled down into it smoothly).
 const CROP = { x: 20, y: 60, w: 360, h: 445 };
 const PX_W = 36;
-
-const loadImage = (src: string) =>
-	new Promise<HTMLImageElement>((resolve, reject) => {
-		const img = new Image();
-		img.decoding = "async";
-		img.onload = () => {
-			resolve(img);
-		};
-		img.onerror = () => {
-			reject(new Error("image failed"));
-		};
-		img.src = src;
-	});
 
 // (faces.js draws on Math.random: seeded for each face, so the crowd is
 // the same people on every device, as everything else in the building is.)
@@ -91,18 +79,12 @@ const faceOf = async (n: number): Promise<CrowdFace | undefined> => {
 	} finally {
 		holder.remove();
 	}
-	if (!svg.includes("xmlns=")) {
-		svg = svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
-	}
-	const url = URL.createObjectURL(
-		new Blob([svg], { type: "image/svg+xml;charset=utf-8" }),
-	);
 	try {
-		const img = await loadImage(url);
-		const canvas = document.createElement("canvas");
+		const img = await svgSource(svg);
+		const canvas = makeCanvas();
 		canvas.width = PX_W;
 		canvas.height = Math.round((PX_W * CROP.h) / CROP.w);
-		const ctx = canvas.getContext("2d")!;
+		const ctx = pen2d(canvas)!;
 		ctx.imageSmoothingQuality = "high";
 		ctx.drawImage(
 			img,
@@ -122,8 +104,6 @@ const faceOf = async (n: number): Promise<CrowdFace | undefined> => {
 		};
 	} catch {
 		return undefined;
-	} finally {
-		URL.revokeObjectURL(url);
 	}
 };
 

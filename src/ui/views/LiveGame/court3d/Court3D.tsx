@@ -1,3 +1,4 @@
+import { blobOf, type PicCanvas } from "./canvases.ts";
 import type { CourtStyle, ScoreBugStyle } from "../../../../common/types.ts";
 import {
 	isCollegeGid,
@@ -762,7 +763,7 @@ const paintBuilding = (
 	home: any,
 	boxScore: any,
 	ownAds: CourtStyle["arenaAds"],
-	adPictures: Map<string, HTMLCanvasElement>,
+	adPictures: Map<string, PicCanvas>,
 	gid: number | undefined,
 	fans: CrowdFace[] | undefined,
 	// A neutral floor's building (see neutralSite.ts): its boards, table
@@ -847,9 +848,9 @@ const paintBuilding = (
 				standsSparse: stands(0, sparse, undefined),
 				endStandsSparse: stands(0, sparse, 0),
 				endStands: [0, 1, 2].map((up) => stands(up as 0 | 1 | 2, crowd, 0)) as [
-					HTMLCanvasElement,
-					HTMLCanvasElement,
-					HTMLCanvasElement,
+					PicCanvas,
+					PicCanvas,
+					PicCanvas,
 				],
 			}),
 		boards: boardsWhenSeen(() => paintBoards(b, a, ads)),
@@ -1423,9 +1424,7 @@ const Court3D = ({
 	);
 
 	// Each side's logo, drawn small, for the front of its warm-up tops.
-	const [crests, setCrests] = useState<
-		[HTMLCanvasElement?, HTMLCanvasElement?]
-	>([]);
+	const [crests, setCrests] = useState<[PicCanvas?, PicCanvas?]>([]);
 	const awayLogo = away?.imgURL || away?.imgURLSmall;
 	const homeLogo = home?.imgURL || home?.imgURLSmall;
 	useEffect(() => {
@@ -1480,9 +1479,9 @@ const Court3D = ({
 	// The banners in the rafters - each title's in the team's colors and logo
 	// that season - painted again once the logos (and the league's trophy, if
 	// they show it) are in.
-	const [bannerLogos, setBannerLogos] = useState<
-		Map<string, HTMLCanvasElement>
-	>(() => new Map());
+	const [bannerLogos, setBannerLogos] = useState<Map<string, PicCanvas>>(
+		() => new Map(),
+	);
 	useEffect(() => {
 		const building: ArenaLooks | undefined = boxScore?.arena;
 		const urls = [
@@ -1511,7 +1510,7 @@ const Court3D = ({
 				: undefined,
 		]).then(([pics, , trophy]) => {
 			if (alive) {
-				const got = new Map<string, HTMLCanvasElement>();
+				const got = new Map<string, PicCanvas>();
 				urls.forEach((u, i) => {
 					const pic = pics[i];
 					if (pic) {
@@ -2053,7 +2052,7 @@ const Court3D = ({
 						pids.length,
 						bodies.current.get(pid)?.headR,
 					);
-					cv?.toBlob((blob) => {
+					void (cv ? blobOf(cv) : Promise.resolve(null)).then((blob) => {
 						if (!blob || headsPlan.current !== plan) {
 							return;
 						}

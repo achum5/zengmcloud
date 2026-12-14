@@ -1,3 +1,10 @@
+import {
+	canvasHere,
+	type PicCanvas,
+	type PicPen,
+	makeCanvas,
+	pen2d,
+} from "../canvases.ts";
 import { makeCourtRng } from "../../courtRng.ts";
 import { dress, faceFor, type CrewMember } from "../crew.ts";
 import type { Beat } from "../draftStage.ts";
@@ -150,10 +157,10 @@ const teamWord = (team: PodiumTeam) =>
 const TILE_W = 2.8;
 const TILE_H = 1.75;
 const paintBackdrop = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	s: PicSlot,
 	team: PodiumTeam,
-	logo: HTMLCanvasElement | undefined,
+	logo: PicCanvas | undefined,
 	ground: string,
 	ink: string,
 ) => {
@@ -190,10 +197,10 @@ const paintBackdrop = (
 // THE TABLE'S SKIRT: its color, a band of its other along the top, the
 // logo in the middle, its name either side.
 const paintSkirt = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	s: PicSlot,
 	team: PodiumTeam,
-	logo: HTMLCanvasElement | undefined,
+	logo: PicCanvas | undefined,
 	ground: string,
 	accent: string,
 ) => {
@@ -244,7 +251,7 @@ export const podiumLook = ({
 }: {
 	room: Room;
 	team: PodiumTeam;
-	logo: HTMLCanvasElement | undefined;
+	logo: PicCanvas | undefined;
 }): RoomLook => {
 	const colors = colorsOf(team.colors) as [string, string, string];
 	const main = mainOf(colors);
@@ -296,12 +303,12 @@ export const podiumLook = ({
 	if (square) {
 		look.logo = square;
 	}
-	if (typeof document === "undefined") {
+	if (!canvasHere()) {
 		return look;
 	}
-	const pic = document.createElement("canvas");
+	const pic = makeCanvas();
 	[pic.width, pic.height] = room.atlas;
-	const g = pic.getContext("2d");
+	const g = pen2d(pic);
 	if (!g) {
 		return look;
 	}

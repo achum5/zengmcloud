@@ -1,3 +1,4 @@
+import { type PicCanvas, type PicPen, makeCanvas, pen2d } from "./canvases.ts";
 import { type ArenaAd, paintAd } from "./arenaAds.ts";
 import type { ArenaTeam, BoardScreen } from "./arena.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
@@ -497,7 +498,7 @@ const colorsOf = (team: ArenaTeam | undefined, fallback: string): Colors => {
 };
 
 const canvasOf = (w: number, h: number) => {
-	const c = document.createElement("canvas");
+	const c = makeCanvas();
 	c.width = Math.max(1, Math.round(w));
 	c.height = Math.max(1, Math.round(h));
 	return c;
@@ -508,7 +509,7 @@ const canvasOf = (w: number, h: number) => {
 const FACE = "Arial, 'Helvetica Neue', sans-serif";
 const SQUEEZE = 0.86;
 export const fitText = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	text: string,
 	x: number,
 	y: number,
@@ -541,8 +542,8 @@ export const fitText = (
 
 // A logo fitted into a box, centered.
 const drawLogo = (
-	ctx: CanvasRenderingContext2D,
-	logo: HTMLCanvasElement,
+	ctx: PicPen,
+	logo: PicCanvas,
 	cx: number,
 	cy: number,
 	box: number,
@@ -556,7 +557,7 @@ const drawLogo = (
 // Streaks across a screen in the team's colors, the motion graphics a
 // building's boards run behind the team's logo.
 const streaks = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	w: number,
 	h: number,
 	c: Colors,
@@ -585,12 +586,7 @@ const streaks = (
 };
 
 // A burst of rays from the middle, for a big play.
-const burst = (
-	ctx: CanvasRenderingContext2D,
-	w: number,
-	h: number,
-	c: Colors,
-) => {
+const burst = (ctx: PicPen, w: number, h: number, c: Colors) => {
 	ctx.fillStyle = shade(c.vivid, -0.35);
 	ctx.fillRect(0, 0, w, h);
 	const cx = w / 2;
@@ -622,7 +618,7 @@ export type JumboTeams = {
 	// event's, in its city, between the score - never a side's cheers.
 	host?: ArenaTeam;
 	// [road, home], once loaded.
-	logos: [HTMLCanvasElement?, HTMLCanvasElement?];
+	logos: [PicCanvas?, PicCanvas?];
 	ads: ArenaAd[];
 };
 
@@ -630,7 +626,7 @@ export type JumboTeams = {
 // its score beside it on black - the road team on the left - and the period
 // and the clock between them.
 export const paintScoreBar = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	w: number,
 	h: number,
 	teams: Pick<JumboTeams, "home" | "away" | "logos">,
@@ -725,7 +721,7 @@ export const scoreBarClockBox = (w: number, h: number): PicBox => {
 	return [x0, pad, x1 - x0, inner];
 };
 export const paintScoreBarClock = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	w: number,
 	h: number,
 	live: JumboLive | undefined,
@@ -778,15 +774,10 @@ export const paintScoreBarClock = (
 // The ring between the scores, at the corners: the home team's color.
 const paintCornerBar = (w: number, h: number, home: Colors) => {
 	const c = canvasOf(w, h);
-	paintCornerBarOn(c.getContext("2d")!, c.width, c.height, home);
+	paintCornerBarOn(pen2d(c)!, c.width, c.height, home);
 	return c;
 };
-const paintCornerBarOn = (
-	ctx: CanvasRenderingContext2D,
-	w: number,
-	h: number,
-	home: Colors,
-) => {
+const paintCornerBarOn = (ctx: PicPen, w: number, h: number, home: Colors) => {
 	const g = ctx.createLinearGradient(0, 0, 0, h);
 	g.addColorStop(0, shade(home.main, 0.12));
 	g.addColorStop(1, shade(home.main, -0.3));
@@ -806,19 +797,19 @@ const paintCornerMain = (
 	h: number,
 	home: Colors,
 	team: ArenaTeam | undefined,
-	logo: HTMLCanvasElement | undefined,
+	logo: PicCanvas | undefined,
 ) => {
 	const c = canvasOf(w, h);
-	paintCornerMainOn(c.getContext("2d")!, c.width, c.height, home, team, logo);
+	paintCornerMainOn(pen2d(c)!, c.width, c.height, home, team, logo);
 	return c;
 };
 const paintCornerMainOn = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	w: number,
 	h: number,
 	home: Colors,
 	team: ArenaTeam | undefined,
-	logo: HTMLCanvasElement | undefined,
+	logo: PicCanvas | undefined,
 ) => {
 	const g = ctx.createLinearGradient(0, 0, 0, h);
 	g.addColorStop(0, shade(home.main, -0.2));
@@ -857,14 +848,14 @@ const paintMain = (
 	alt: boolean,
 	teams: JumboTeams,
 	live: JumboLive | undefined,
-): HTMLCanvasElement => {
+): PicCanvas => {
 	const c = canvasOf(w, h);
-	paintMainOn(c.getContext("2d")!, c.width, c.height, screen, alt, teams, live);
+	paintMainOn(pen2d(c)!, c.width, c.height, screen, alt, teams, live);
 	return c;
 };
 // (On a picture of its own - see scoreboard.ts.)
 export const paintMainOn = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	w: number,
 	h: number,
 	screen: BoardScreen,
@@ -1087,7 +1078,7 @@ export const paintMainOn = (
 
 // The score, a screen to itself.
 const paintScoreboard = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	w: number,
 	h: number,
 	teams: JumboTeams,
@@ -1169,7 +1160,7 @@ export const scoreboardClockBox = (w: number, h: number): PicBox => {
 	return [x0, y0, Math.round(w * 0.58) - x0, Math.round(h * 0.72) - y0];
 };
 export const paintScoreboardClock = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	w: number,
 	h: number,
 	live: JumboLive,
@@ -1197,7 +1188,7 @@ export type Jumbotron = {
 	shape: JumboShape;
 	teams: JumboTeams;
 	// The pictures made so far, by what is on them.
-	made: Map<string, HTMLCanvasElement>;
+	made: Map<string, PicCanvas>;
 	// Built in Blender, drawn by the graphics card (see gpu/scoreboard.ts):
 	// which (a building's own, see bowlData.ts COLLEGE_BOWLS, where it has
 	// one).
@@ -1217,11 +1208,7 @@ export const makeJumbotron = (
 
 // (Kept to so many: the score's pictures go out of date as it changes.)
 const MADE_MAX = 40;
-const made = (
-	j: Jumbotron,
-	key: string,
-	paint: () => HTMLCanvasElement,
-): HTMLCanvasElement => {
+const made = (j: Jumbotron, key: string, paint: () => PicCanvas): PicCanvas => {
 	let c = j.made.get(key);
 	if (!c) {
 		if (j.made.size >= MADE_MAX) {
@@ -1245,12 +1232,8 @@ const liveKey = (live: JumboLive | undefined) =>
 	live ? `${live.score?.join("-") ?? ""}|${live.clock}|${live.period}` : "";
 
 // A slice (u0 to u1, across) of a picture, cut out once.
-const slices = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
-const sliceOf = (
-	img: HTMLCanvasElement,
-	u0: number,
-	u1: number,
-): HTMLCanvasElement => {
+const slices = new WeakMap<PicCanvas, Map<string, PicCanvas>>();
+const sliceOf = (img: PicCanvas, u0: number, u1: number): PicCanvas => {
 	if (u0 <= 0 && u1 >= 1) {
 		return img;
 	}
@@ -1267,7 +1250,7 @@ const sliceOf = (
 		const x0 = u0 * img.width;
 		const w = Math.max(1, (u1 - u0) * img.width);
 		c = canvasOf(w, img.height);
-		const g = c.getContext("2d")!;
+		const g = pen2d(c)!;
 		const from = ((x0 % img.width) + img.width) % img.width;
 		const first = Math.min(w, img.width - from);
 		g.drawImage(img, from, 0, first, img.height, 0, 0, first, img.height);
@@ -1295,8 +1278,8 @@ const picture = (
 	screen: BoardScreen,
 	alt: boolean,
 	live: JumboLive | undefined,
-	ribbon: HTMLCanvasElement,
-): HTMLCanvasElement => {
+	ribbon: PicCanvas,
+): PicCanvas => {
 	const s = j.shape;
 	// (The building's colors: a neutral floor's its own.)
 	const home = colorsOf(j.teams.host ?? j.teams.home, "#8c1d40");
@@ -1317,7 +1300,7 @@ const picture = (
 			const w = (kind === "barLong" ? s.barLongW : s.barEndW) * BAR_PX;
 			return made(j, `l|${kind}|${liveKey(live)}`, () => {
 				const c = canvasOf(w, s.barH * BAR_PX);
-				paintScoreBar(c.getContext("2d")!, c.width, c.height, j.teams, live);
+				paintScoreBar(pen2d(c)!, c.width, c.height, j.teams, live);
 				return c;
 			});
 		}
@@ -1345,14 +1328,14 @@ const picture = (
 // take turns between the score and the home team's logo (`alt`).
 export type BoardPic = {
 	key: string;
-	paint: (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+	paint: (ctx: PicPen, w: number, h: number) => void;
 	// Where it shows the clock: the rest of it (`still`) the same as when it
 	// was last painted, only its box painted again - as the clock runs, ten
 	// times a second under a minute.
 	clock?: {
 		still: string;
 		box: (w: number, h: number) => PicBox;
-		paint: (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+		paint: (ctx: PicPen, w: number, h: number) => void;
 	};
 };
 export const boardAlt = (t: number) => Math.floor(t / 8000) % 8 >= 4;
@@ -1364,7 +1347,7 @@ export const boardPicture = (
 	screen: BoardScreen,
 	alt: boolean,
 	live: JumboLive | undefined,
-	ribbon: HTMLCanvasElement | undefined,
+	ribbon: PicCanvas | undefined,
 ): BoardPic => {
 	const home = colorsOf(j.teams.host ?? j.teams.home, "#8c1d40");
 	const logo = j.teams.host ? undefined : j.teams.logos[1];
@@ -1492,7 +1475,7 @@ const SEAM = "rgba(4, 5, 7, 0.95)";
 const GLOW = 0.1;
 
 const fillPoly = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	pts: { x: number; y: number }[],
 	fill: string,
 	seam: number,
@@ -1528,15 +1511,15 @@ export const ribbonScore = (
 	w: number,
 	h: number,
 	live: JumboLive,
-): HTMLCanvasElement =>
+): PicCanvas =>
 	made(
 		j,
 		`s|ribbon|${live.score?.join("-") ?? ""}|${live.clock}|${live.period}`,
 		() => {
-			const canvas = document.createElement("canvas");
+			const canvas = makeCanvas();
 			canvas.width = w;
 			canvas.height = h;
-			paintScoreBar(canvas.getContext("2d")!, w, h, j.teams, live);
+			paintScoreBar(pen2d(canvas)!, w, h, j.teams, live);
 			return canvas;
 		},
 	);
@@ -1573,11 +1556,11 @@ export const jumbotronShown = (cam: Camera, j: Jumbotron): boolean => {
 };
 
 export const drawJumbotron = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	j: Jumbotron,
 	screen: BoardScreen,
-	ribbon: HTMLCanvasElement,
+	ribbon: PicCanvas,
 	live: JumboLive | undefined,
 	t: number,
 ) => {
@@ -1650,14 +1633,14 @@ export const drawJumbotron = (
 };
 
 const drawTier = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	j: Jumbotron,
 	tier: Tier,
 	screen: BoardScreen,
 	alt: boolean,
 	live: JumboLive | undefined,
-	ribbon: HTMLCanvasElement,
+	ribbon: PicCanvas,
 	seam: number,
 ) => {
 	const { foot, z0, z1 } = tier;
@@ -1749,7 +1732,7 @@ const drawTier = (
 
 // A cluster of speakers hung beside the board: a tall dark box.
 const drawSpeaker = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	p: Pt2,
 	z0: number,

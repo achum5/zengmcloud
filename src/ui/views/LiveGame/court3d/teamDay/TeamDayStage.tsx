@@ -1,3 +1,4 @@
+import type { PicCanvas } from "../canvases.ts";
 import type { FaceConfig } from "facesjs";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -122,7 +123,7 @@ type RoomParts = {
 	look: (a: {
 		room: Room;
 		made: Made;
-		logo: HTMLCanvasElement | undefined;
+		logo: PicCanvas | undefined;
 		day: TeamDayOf;
 		seed: string;
 	}) => RoomLook;
@@ -554,7 +555,7 @@ const TeamDayStage = ({
 	const logoURL = made?.team.imgURL ?? made?.team.imgURLSmall;
 	const [logoOf, setLogo] = useState<{
 		url: string | undefined;
-		logo: HTMLCanvasElement | undefined;
+		logo: PicCanvas | undefined;
 	}>();
 	useEffect(() => {
 		if (!logoURL) {

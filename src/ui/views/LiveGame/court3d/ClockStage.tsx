@@ -1,3 +1,4 @@
+import type { PicCanvas } from "./canvases.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toWorker } from "../../../util/toWorker.ts";
 import type { draftClock } from "../../../../worker/util/headlineScene.ts";
@@ -76,7 +77,7 @@ const ClockStage = ({
 
 	// The team's logo, big, for the LED wall; the faces round the tables.
 	const bigLogo = made?.team.imgURL ?? made?.team.imgURLSmall;
-	const [wallLogo, setWallLogo] = useState<HTMLCanvasElement>();
+	const [wallLogo, setWallLogo] = useState<PicCanvas>();
 	useEffect(() => {
 		let alive = true;
 		void logoPicture(bigLogo, 360).then((c) => {
@@ -90,8 +91,7 @@ const ClockStage = ({
 	}, [bigLogo]);
 	// Each team's logo, small, for the board.
 	const boardRows = made ? made.board : undefined;
-	const [boardLogoMap, setBoardLogoMap] =
-		useState<Map<string, HTMLCanvasElement>>();
+	const [boardLogoMap, setBoardLogoMap] = useState<Map<string, PicCanvas>>();
 	useEffect(() => {
 		if (!boardRows) {
 			return;

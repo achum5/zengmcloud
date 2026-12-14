@@ -1,3 +1,4 @@
+import { type PicPen } from "../court3d/canvases.ts";
 import { depthOf, project, type Camera } from "../court3d/camera.ts";
 import {
 	BORDER,
@@ -126,7 +127,7 @@ const SIDELINE_BOXES: Box[] = (() => {
 export const fieldLineBoxes = (): readonly Box[] => BOXES;
 
 export const drawFieldLines = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	color: string,
 	// (Not the field's own, when a picture of the field has them: see
@@ -139,12 +140,7 @@ export const drawFieldLines = (
 	drawBoxes(ctx, cam, SIDELINE_BOXES, YELLOW);
 };
 
-const drawBoxes = (
-	ctx: CanvasRenderingContext2D,
-	cam: Camera,
-	boxes: Box[],
-	color: string,
-) => {
+const drawBoxes = (ctx: PicPen, cam: Camera, boxes: Box[], color: string) => {
 	const W = cam.viewW;
 	const H = cam.viewH;
 	ctx.save();

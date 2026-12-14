@@ -1,3 +1,4 @@
+import type { PicCanvas } from "./canvases.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { HeadlineSceneSpec } from "../../../../common/headlineScene.ts";
 import { toWorker } from "../../../util/toWorker.ts";
@@ -93,7 +94,7 @@ const HeadlineStage = ({
 	const logo = made?.team.imgURLSmall ?? made?.team.imgURL;
 	const crest = useMemo(() => logoPicture(logo, 96), [logo]);
 	const bigLogo = made?.team.imgURL ?? made?.team.imgURLSmall;
-	const [wallLogo, setWallLogo] = useState<HTMLCanvasElement>();
+	const [wallLogo, setWallLogo] = useState<PicCanvas>();
 	useEffect(() => {
 		let alive = true;
 		void logoPicture(bigLogo, 360).then((c) => {
@@ -108,8 +109,7 @@ const HeadlineStage = ({
 	// The faces round the green room's tables.
 	// Each team's logo, small, for the board.
 	const boardRows = made ? made.draftNight.board : undefined;
-	const [boardLogoMap, setBoardLogoMap] =
-		useState<Map<string, HTMLCanvasElement>>();
+	const [boardLogoMap, setBoardLogoMap] = useState<Map<string, PicCanvas>>();
 	useEffect(() => {
 		if (!boardRows) {
 			return;

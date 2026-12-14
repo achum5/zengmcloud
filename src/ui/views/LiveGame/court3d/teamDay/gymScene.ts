@@ -1,3 +1,10 @@
+import {
+	canvasHere,
+	type PicCanvas,
+	type PicPen,
+	makeCanvas,
+	pen2d,
+} from "../canvases.ts";
 import { schoolCourtColors } from "../../../../../common/courtMarks.ts";
 import type { TeamDay } from "../../../../../common/teamDay.ts";
 import type { CourtStyle } from "../../../../../common/types.ts";
@@ -171,7 +178,7 @@ export type ScoreShown = {
 };
 const NO_GAME: ScoreShown = { home: 0, guest: 0, clock: "12:00", period: "1" };
 export const paintScore = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	s: { x: number; y: number; w: number; h: number },
 	on: boolean,
 	shown: ScoreShown = NO_GAME,
@@ -201,10 +208,10 @@ export const paintScore = (
 
 // Its name along the pads: its logo, and the name in letters spaced wide.
 const paintName = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	s: { x: number; y: number; w: number; h: number },
 	team: ShootTeam,
-	logo: HTMLCanvasElement | undefined,
+	logo: PicCanvas | undefined,
 	ground: string,
 	ink: string,
 ) => {
@@ -250,7 +257,7 @@ const paintName = (
 // A banner hung on the wall for a season it won it all: the year, in its
 // colors.
 const paintBanner = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	s: { x: number; y: number; w: number; h: number },
 	season: number,
 	ground: string,
@@ -286,7 +293,7 @@ export const gymLook = ({
 }: {
 	room: Room;
 	team: ShootTeam;
-	logo: HTMLCanvasElement | undefined;
+	logo: PicCanvas | undefined;
 	titles: number[];
 	day: GymDay;
 	seed: string;
@@ -323,12 +330,12 @@ export const gymLook = ({
 	if (square) {
 		look.logo = square;
 	}
-	if (typeof document === "undefined") {
+	if (!canvasHere()) {
 		return look;
 	}
-	const pic = document.createElement("canvas");
+	const pic = makeCanvas();
 	[pic.width, pic.height] = room.atlas;
-	const g = pic.getContext("2d");
+	const g = pen2d(pic);
 	if (!g) {
 		return look;
 	}

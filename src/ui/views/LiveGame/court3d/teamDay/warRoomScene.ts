@@ -1,3 +1,10 @@
+import {
+	canvasHere,
+	type PicCanvas,
+	type PicPen,
+	makeCanvas,
+	pen2d,
+} from "../canvases.ts";
 import type { TeamDay } from "../../../../../common/teamDay.ts";
 import { makeCourtRng } from "../../courtRng.ts";
 import { dress, faceFor, type CrewMember } from "../crew.ts";
@@ -202,7 +209,7 @@ export type WarPlayer = { pid: number; name: string; pos?: string };
 
 const FONT = `"Arial Narrow", "Roboto Condensed", sans-serif`;
 const fitText = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	text: string,
 	weight: number,
 	size: number,
@@ -224,7 +231,7 @@ const inkOn = (ground: string) =>
 
 // A name on a magnet: a strip in its color, the name on it.
 const tag = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	x: number,
 	y: number,
 	w: number,
@@ -250,7 +257,7 @@ const tag = (
 };
 // Marker, written on the board: a little off level.
 const written = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	text: string,
 	x: number,
 	y: number,
@@ -270,11 +277,7 @@ const written = (
 	g.restore();
 };
 // A whiteboard, wiped not quite clean.
-const boardGround = (
-	g: CanvasRenderingContext2D,
-	s: PicSlot,
-	rng: () => number,
-) => {
+const boardGround = (g: PicPen, s: PicSlot, rng: () => number) => {
 	g.fillStyle = "#f4f5f2";
 	g.fillRect(s.x, s.y, s.w, s.h);
 	g.fillStyle = "rgba(120, 130, 150, 0.06)";
@@ -312,7 +315,7 @@ const teamTag = (colors: [string, string, string] | undefined) => {
 // struck off in red; the first round's order down the right, on black (its
 // own picks in its color), each pick's man by it once he is taken.
 const paintDraftBoard = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	s: PicSlot,
 	boards: WarBoards,
 	tid: number,
@@ -433,7 +436,7 @@ const paintDraftBoard = (
 // The deadline's: every team's men under its name, in its colors - the
 // conferences a row each.
 const paintLeagueBoard = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	s: PicSlot,
 	boards: WarBoards,
 	tid: number,
@@ -505,7 +508,7 @@ const slotOf = (pos: string | undefined) =>
 					: 4;
 const money = (thousands: number) => `$${(thousands / 1000).toFixed(1)}M`;
 const paintSummerBoard = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	s: PicSlot,
 	boards: WarBoards,
 	players: WarPlayer[],
@@ -600,9 +603,9 @@ const paintSummerBoard = (
 // THE TVS. The big one on the wall: the team's logo, as it is left; the
 // one on its cart, the day's own picture.
 const paintLogoScreen = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	s: PicSlot,
-	logo: HTMLCanvasElement | undefined,
+	logo: PicCanvas | undefined,
 	ground: string,
 ) => {
 	const grad = g.createLinearGradient(s.x, s.y, s.x + s.w, s.y + s.h);
@@ -625,7 +628,7 @@ const paintLogoScreen = (
 // under it (the pick on the clock and whose it is; the best still out
 // there).
 const paintDayScreen = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	s: PicSlot,
 	day: WarDay,
 	boards: WarBoards,
@@ -724,7 +727,7 @@ const paintDayScreen = (
 };
 // The laptops: a spreadsheet, its header in the team's color.
 const paintLaptop = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	s: PicSlot,
 	color: string,
 	rng: () => number,
@@ -754,11 +757,7 @@ const paintLaptop = (
 	}
 };
 // A printed sheet: a title, a table of figures.
-const paintSheet = (
-	g: CanvasRenderingContext2D,
-	s: PicSlot,
-	rng: () => number,
-) => {
+const paintSheet = (g: PicPen, s: PicSlot, rng: () => number) => {
 	g.fillStyle = "#f6f5f0";
 	g.fillRect(s.x, s.y, s.w, s.h);
 	g.fillStyle = "#2a2c31";
@@ -825,7 +824,7 @@ export const warLook = ({
 	team: WarTeam;
 	players: WarPlayer[];
 	boards: WarBoards | undefined;
-	logo: HTMLCanvasElement | undefined;
+	logo: PicCanvas | undefined;
 	day: WarDay;
 	season?: number;
 	seed: string;
@@ -861,12 +860,12 @@ export const warLook = ({
 	if (square) {
 		look.logo = square;
 	}
-	if (typeof document === "undefined") {
+	if (!canvasHere()) {
 		return look;
 	}
-	const pic = document.createElement("canvas");
+	const pic = makeCanvas();
 	[pic.width, pic.height] = room.atlas;
-	const g = pic.getContext("2d");
+	const g = pen2d(pic);
 	if (!g) {
 		return look;
 	}

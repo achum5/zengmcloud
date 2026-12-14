@@ -1,3 +1,4 @@
+import { cardCanvas, gl2Of, type PicCanvas } from "./canvases.ts";
 import type { Camera } from "./camera.ts";
 import type { PlayerState } from "./evaluate.ts";
 import type { Look } from "./figure.ts";
@@ -2426,7 +2427,7 @@ void main() {
 
 type Gl = {
 	gl: WebGL2RenderingContext;
-	canvas: HTMLCanvasElement | OffscreenCanvas;
+	canvas: PicCanvas | OffscreenCanvas;
 	shade: WebGLProgram;
 	rim: WebGLProgram;
 	uP: WebGLUniformLocation | null;
@@ -2451,7 +2452,7 @@ type Gl = {
 	// The size of the two pictures he is shaded into.
 	fw: number;
 	fh: number;
-	sheets: WeakMap<HTMLCanvasElement, WebGLTexture>;
+	sheets: WeakMap<PicCanvas, WebGLTexture>;
 	arts: WeakMap<KitArt, WebGLTexture>;
 	shoes: WeakMap<ShoeArt, WebGLTexture>;
 	prints: WeakMap<PrintLevel, WebGLTexture>;
@@ -2567,12 +2568,10 @@ const start = (): Gl | null => {
 	}
 	// (Only for the context: nothing is drawn on it - see glSculpt's read.
 	// Off the page, in a hand - see farm.ts - one of its own.)
-	const canvas = page
-		? document.createElement("canvas")
-		: new OffscreenCanvas(1, 1);
+	const canvas = cardCanvas();
 	canvas.width = 1;
 	canvas.height = 1;
-	const gl = canvas.getContext("webgl2", {
+	const gl = gl2Of(canvas, {
 		alpha: true,
 		premultipliedAlpha: true,
 		antialias: false,

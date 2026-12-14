@@ -1,3 +1,4 @@
+import { blobOf } from "../LiveGame/court3d/canvases.ts";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { HelmetLook, JerseySkinIds } from "../../../common/types.ts";
 import { Modal } from "../../components/Modal.tsx";
@@ -324,9 +325,7 @@ const JerseySkins = ({
 					: await (
 							await import("../LiveGame/court3d/kitTemplate.ts")
 						).kitTemplate();
-			const blob = await new Promise<Blob | null>((resolve) => {
-				cv.toBlob(resolve, "image/png");
-			});
+			const blob = await blobOf(cv);
 			if (blob) {
 				downloadFile(
 					"jersey-skin-template.png",

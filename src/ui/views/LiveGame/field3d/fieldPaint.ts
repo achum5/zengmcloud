@@ -1,3 +1,10 @@
+import {
+	type PicCanvas,
+	type PicSource,
+	type PicPen,
+	makeCanvas,
+	pen2d,
+} from "../court3d/canvases.ts";
 import type {
 	CourtImageAdjust,
 	CourtPair,
@@ -219,8 +226,8 @@ export const MID_LOGO_PLANE = groundPlane(
 	LOGO_PPF,
 );
 
-const canvasOf = (w: number, h: number): HTMLCanvasElement => {
-	const c = document.createElement("canvas");
+const canvasOf = (w: number, h: number): PicCanvas => {
+	const c = makeCanvas();
 	c.width = w;
 	c.height = h;
 	return c;
@@ -233,7 +240,7 @@ const canvasOf = (w: number, h: number): HTMLCanvasElement => {
 export const paintTurf = (style: FieldStyle, seed: string) => {
 	const P = TURF_PLANE;
 	const c = canvasOf(P.w, P.h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	g.fillStyle = style.surround;
 	g.fillRect(0, 0, P.w, P.h);
 	const X = (x: number) => (x + END_ROOM) * TURF_PPF;
@@ -278,12 +285,12 @@ const LETTERING = {
 export const paintEndZone = (
 	style: FieldStyle,
 	side: 0 | 1,
-	picture?: HTMLCanvasElement | HTMLImageElement,
+	picture?: PicSource,
 ) => {
 	const z = style.endZones[side];
 	const P = END_ZONE_PLANES[side];
 	const c = canvasOf(P.w, P.h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	// (Left green, the grass shows through all but the letters.)
 	if (z.pattern !== "green") {
 		g.fillStyle = z.fill;
@@ -356,10 +363,10 @@ export const paintEndZone = (
 };
 
 // The home logo at midfield, a little faded so it reads as paint on grass.
-export const paintMidLogo = (logo: HTMLCanvasElement | HTMLImageElement) => {
+export const paintMidLogo = (logo: PicSource) => {
 	const P = MID_LOGO_PLANE;
 	const c = canvasOf(P.w, P.h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	const w = logo.width;
 	const h = logo.height;
 	if (w > 0 && h > 0) {
@@ -396,12 +403,10 @@ const STAND_W: [number, number] = [1.6, 9];
 const BASE_D = 3.5;
 const TROPHY_LOGO = 16;
 const TROPHY_LOGO_AT = 46;
-export const paintMidTrophy = (
-	logo: HTMLCanvasElement | HTMLImageElement | undefined,
-) => {
+export const paintMidTrophy = (logo: PicSource | undefined) => {
 	const P = MID_TROPHY_PLANE;
 	const c = canvasOf(P.w, P.h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	const k = P.w / TROPHY_W;
 	g.scale(k, k);
 	g.globalAlpha = 0.92;
@@ -510,10 +515,7 @@ export const paintMidTrophy = (
 };
 
 // The home logo, in front of the trophy's base (g scaled to feet).
-const trophyLogo = (
-	g: CanvasRenderingContext2D,
-	logo: HTMLCanvasElement | HTMLImageElement | undefined,
-) => {
+const trophyLogo = (g: PicPen, logo: PicSource | undefined) => {
 	if (logo && logo.width > 0 && logo.height > 0) {
 		const s = TROPHY_LOGO / Math.max(logo.width, logo.height);
 		const w = logo.width * s;
@@ -526,13 +528,10 @@ const trophyLogo = (
 // Or the team's own picture of it (see StadiumLook), stood up the field as
 // the drawn one is - laid on the grass whole, as the logo is - the home
 // logo in front of it all the same (as the 3D court's: see LiveCourt).
-export const paintTrophyPicture = (
-	picture: HTMLCanvasElement | HTMLImageElement,
-	logo?: HTMLCanvasElement | HTMLImageElement,
-) => {
+export const paintTrophyPicture = (picture: PicSource, logo?: PicSource) => {
 	const P = MID_TROPHY_PLANE;
 	const c = canvasOf(P.w, P.h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	const w = picture.width;
 	const h = picture.height;
 	if (w > 0 && h > 0) {
@@ -549,9 +548,9 @@ export const paintTrophyPicture = (
 // picture DECAL_FT square at midfield, moved (feet: along the field, and
 // toward the near sideline), sized, turned (degrees, clockwise from above)
 // and faded as its adjust says - and, a pair, one on each half, mirrored.
-export type DecalMark = { plane: TexturedPlane; img: HTMLCanvasElement };
+export type DecalMark = { plane: TexturedPlane; img: PicCanvas };
 export type DecalPicture = {
-	picture: HTMLCanvasElement | HTMLImageElement;
+	picture: PicSource;
 	adjust?: CourtImageAdjust;
 	pair?: CourtPair;
 };
@@ -574,7 +573,7 @@ const adjusted = (
 // each 25-yard line, SECONDARY_FT across.
 const SECONDARY_FT = 18;
 export const secondaryDecal = (
-	picture: HTMLCanvasElement | HTMLImageElement,
+	picture: PicSource,
 	own?: CourtImageAdjust,
 ): DecalPicture => ({
 	picture,
@@ -591,7 +590,7 @@ export const secondaryDecal = (
 // The midfield logo moved or sized (see StadiumLook.adjust): laid as a
 // decal is, from the size and fade paintMidLogo gives it.
 export const midLogoDecal = (
-	picture: HTMLCanvasElement | HTMLImageElement,
+	picture: PicSource,
 	own: CourtImageAdjust,
 ): DecalPicture => ({
 	picture,
@@ -611,7 +610,7 @@ export const paintDecals = (decals: DecalPicture[]): DecalMark[] => {
 	return out;
 };
 const paintDecal = (
-	picture: HTMLCanvasElement | HTMLImageElement,
+	picture: PicSource,
 	adjust: CourtImageAdjust | undefined,
 ): DecalMark => {
 	const side = DECAL_FT * Math.min(Math.max(adjust?.scale ?? 1, 0.1), 6);
@@ -629,7 +628,7 @@ const paintDecal = (
 		ppf,
 	);
 	const c = canvasOf(plane.w, plane.h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	g.globalAlpha = Math.min(Math.max(adjust?.opacity ?? 0.92, 0), 1);
 	g.translate(plane.w / 2, plane.h / 2);
 	g.rotate(turn);
@@ -649,12 +648,12 @@ const paintDecal = (
 // twelve yards in from the sideline - each set facing its own sideline, so
 // the far side's read upside down from the press box, as they do - with the
 // little arrow beside each pointing to the nearer goal line.
-export type NumberMark = { plane: TexturedPlane; img: HTMLCanvasElement };
+export type NumberMark = { plane: TexturedPlane; img: PicCanvas };
 const NUM_PPF = 14;
 const NUM_ROOM = 10;
 export const paintNumbers = (style: FieldStyle): NumberMark[] => {
 	const out: NumberMark[] = [];
-	const cache = new Map<string, HTMLCanvasElement>();
+	const cache = new Map<string, PicCanvas>();
 	const pic = (label: string, arrow: -1 | 0 | 1, flip: boolean) => {
 		const key = `${label}|${arrow}|${flip}`;
 		let c = cache.get(key);
@@ -662,7 +661,7 @@ export const paintNumbers = (style: FieldStyle): NumberMark[] => {
 			const w = NUM_ROOM * 2 * NUM_PPF;
 			const h = NUMBER_H * NUM_PPF;
 			c = canvasOf(w, h);
-			const g = c.getContext("2d")!;
+			const g = pen2d(c)!;
 			if (flip) {
 				g.translate(w, h);
 				g.rotate(Math.PI);

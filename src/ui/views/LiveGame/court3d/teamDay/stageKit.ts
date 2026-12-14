@@ -1,3 +1,4 @@
+import { canvasHere, type PicCanvas, makeCanvas, pen2d } from "../canvases.ts";
 import { makeCourtRng } from "../../courtRng.ts";
 import type { Authored } from "../authored.ts";
 import { crewBody, dress, faceFor, type CrewMember } from "../crew.ts";
@@ -129,17 +130,17 @@ export const muted = (c: string, k: number) => {
 
 // Its logo on a square, in the middle of it (a headrest's, a carpet's).
 export const logoSquare = (
-	logo: HTMLCanvasElement | undefined,
+	logo: PicCanvas | undefined,
 	n = 256,
 	fill = 0.92,
-): HTMLCanvasElement | undefined => {
-	if (!logo || typeof document === "undefined") {
+): PicCanvas | undefined => {
+	if (!logo || !canvasHere()) {
 		return undefined;
 	}
-	const c = document.createElement("canvas");
+	const c = makeCanvas();
 	c.width = n;
 	c.height = n;
-	const g = c.getContext("2d");
+	const g = pen2d(c);
 	if (!g) {
 		return undefined;
 	}

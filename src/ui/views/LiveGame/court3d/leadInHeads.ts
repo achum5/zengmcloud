@@ -1,3 +1,4 @@
+import { type PicCanvas, makeCanvas, pen2d } from "./canvases.ts";
 import { makeCamera, project, type Camera } from "./camera.ts";
 import type { PlayerState } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Side } from "./geometry.ts";
@@ -389,7 +390,7 @@ export const cutHead = (
 	i: number,
 	n: number,
 	headR = TYPICAL_R,
-): HTMLCanvasElement | undefined => {
+): PicCanvas | undefined => {
 	const { w, h } = black;
 	// (Feet to picture px, at the row.)
 	const a = project(cam, { x: COURT_W / 2, y: ROW_Y, z: 5 });
@@ -409,10 +410,10 @@ export const cutHead = (
 	const sx = at.mid - side / 2;
 	// (The band's rows from its own top.)
 	const sy = at.chin - PIC_CHIN * side;
-	const pic = document.createElement("canvas");
+	const pic = makeCanvas();
 	pic.width = HEAD_PX;
 	pic.height = HEAD_PX;
-	const g = pic.getContext("2d");
+	const g = pen2d(pic);
 	if (!g) {
 		return undefined;
 	}

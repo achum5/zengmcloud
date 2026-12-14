@@ -1,3 +1,4 @@
+import { type PicPen } from "../court3d/canvases.ts";
 import { project, type Camera } from "../court3d/camera.ts";
 import type { Play } from "./director.ts";
 import { FIELD_L, MID_Y, NET_BACK, type Side } from "./geometry.ts";
@@ -44,11 +45,7 @@ const CORD = "rgba(24, 26, 30, 0.38)";
 const FILL = "rgba(24, 26, 30, 0.16)";
 const FRAME = "#24272c";
 
-export const drawNet = (
-	ctx: CanvasRenderingContext2D,
-	cam: Camera,
-	{ side, up }: NetUp,
-) => {
+export const drawNet = (ctx: PicPen, cam: Camera, { side, up }: NetUp) => {
 	const s = side === 0 ? -1 : 1;
 	const x = side === 0 ? -NET_BACK : FIELD_L + NET_BACK;
 	// (Nothing of it from behind it, or right up against it.)

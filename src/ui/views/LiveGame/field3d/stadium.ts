@@ -1,3 +1,9 @@
+import {
+	type PicCanvas,
+	type PicPen,
+	makeCanvas,
+	pen2d,
+} from "../court3d/canvases.ts";
 import type { ArenaLooks } from "../../../../common/types.ts";
 import { type ArenaAd, paintAd } from "../court3d/arenaAds.ts";
 import { makeCourtRng } from "../courtRng.ts";
@@ -246,8 +252,8 @@ export const TUNNEL = plane(
 	8,
 );
 
-const canvasOf = (w: number, h: number): HTMLCanvasElement => {
-	const c = document.createElement("canvas");
+const canvasOf = (w: number, h: number): PicCanvas => {
+	const c = makeCanvas();
 	c.width = w;
 	c.height = h;
 	return c;
@@ -366,7 +372,7 @@ const paintSeating = ({
 	playoffs?: boolean;
 }) => {
 	const c = canvasOf(w, h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	const bg = g.createLinearGradient(0, 0, 0, h);
 	bg.addColorStop(0, shade(style.structure, -0.55));
 	bg.addColorStop(1, shade(style.structure, -0.35));
@@ -658,12 +664,12 @@ const paintBoard = (
 	words: string[],
 	screen: BoardScreen = "name",
 	// A picture of the team's own, in turn with the words (see StadiumLook).
-	picture?: HTMLCanvasElement,
+	picture?: PicCanvas,
 	// The stadium's sponsors, for the ad screens (see adsFor).
 	ads?: ArenaAd[],
 ) => {
 	const c = canvasOf(w, h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	const c0 = teamColor(home, 0, "#8c1d40");
 	const c1 = teamColor(home, 1, "#f2c14e");
 	const band = shade(c0, -0.1);
@@ -686,7 +692,7 @@ const paintBoard = (
 	// Panel by panel along it: what each says, on what.
 	const name = words.at(-1) ?? "";
 	const chant = screen === "letsGo" || screen === "noise";
-	const say: (string | HTMLCanvasElement)[] =
+	const say: (string | PicCanvas)[] =
 		screen === "name"
 			? [...words, ...(picture ? [picture] : [])]
 			: screen === "letsGo"
@@ -762,7 +768,7 @@ const paintFascia = (
 	arena: ArenaLooks | undefined,
 ) => {
 	const c = canvasOf(w, h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	const c0 = teamColor(home, 0, "#8c1d40");
 	const c1 = teamColor(home, 1, "#f2c14e");
 	g.fillStyle = shade(c0, -0.45);
@@ -852,7 +858,7 @@ const paintTunnel = (
 	style: StadiumStyle,
 ) => {
 	const c = canvasOf(w, h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	const c0 = teamColor(home, 0, "#8c1d40");
 	const c1 = teamColor(home, 1, "#f2c14e");
 	g.fillStyle = style.wall;
@@ -917,7 +923,7 @@ const paintTunnel = (
 // The light banks along the rim: rows of lamps, glowing.
 const paintRim = (w: number, h: number, ppf: number, style: StadiumStyle) => {
 	const c = canvasOf(w, h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	g.fillStyle = shade(style.structure, -0.45);
 	g.fillRect(0, h * 0.55, w, h * 0.45);
 	const bank = 26 * ppf;
@@ -953,10 +959,10 @@ const paintVideoBoard = (
 	w: number,
 	h: number,
 	home: FieldTeam | undefined,
-	logo: HTMLCanvasElement | undefined,
+	logo: PicCanvas | undefined,
 ) => {
 	const c = canvasOf(w, h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	g.fillStyle = "#0b0c10";
 	g.fillRect(0, 0, w, h);
 	const m = Math.round(h * 0.05);
@@ -995,7 +1001,7 @@ const paintVideoBoard = (
 // brightest out over the field.
 const paintRoof = (w: number, h: number, ppf: number, seed: string) => {
 	const c = canvasOf(w, h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	g.fillStyle = "#1d1f25";
 	g.fillRect(0, 0, w, h);
 	const glow = g.createLinearGradient(0, 0, 0, h);
@@ -1031,20 +1037,20 @@ const paintRoof = (w: number, h: number, ppf: number, seed: string) => {
 
 export type StadiumPaint = {
 	style: StadiumStyle;
-	wall: HTMLCanvasElement;
-	lower: [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement];
+	wall: PicCanvas;
+	lower: [PicCanvas, PicCanvas, PicCanvas];
 	// Half of them, for when the seats are emptier (see crowd.ts).
-	lowerSparse: HTMLCanvasElement;
-	club: HTMLCanvasElement;
-	fascia: HTMLCanvasElement;
-	upper: HTMLCanvasElement;
-	rim: HTMLCanvasElement;
-	endWall: HTMLCanvasElement;
-	endStands: [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement];
-	endSparse: HTMLCanvasElement;
-	board: HTMLCanvasElement;
-	tunnel: HTMLCanvasElement;
-	roof?: HTMLCanvasElement;
+	lowerSparse: PicCanvas;
+	club: PicCanvas;
+	fascia: PicCanvas;
+	upper: PicCanvas;
+	rim: PicCanvas;
+	endWall: PicCanvas;
+	endStands: [PicCanvas, PicCanvas, PicCanvas];
+	endSparse: PicCanvas;
+	board: PicCanvas;
+	tunnel: PicCanvas;
+	roof?: PicCanvas;
 	// The wall's, the club level's and the end walls' boards on another
 	// screen than the name (painted the first time each is up) - and the
 	// club level's ribbon on the name, with the score in among it (the 3D
@@ -1054,7 +1060,7 @@ export type StadiumPaint = {
 		set: BoardSet,
 		screen: BoardScreen,
 		score?: [number, number],
-	) => HTMLCanvasElement;
+	) => PicCanvas;
 };
 export type BoardSet = "wall" | "club" | "end";
 
@@ -1064,7 +1070,7 @@ export type BoardSet = "wall" | "club" | "end";
 // change with none of that. The most of them a stadium has, and what a
 // game's end lets go of.
 const SEATS_KEPT = 9;
-const seatsKept = new Map<string, HTMLCanvasElement>();
+const seatsKept = new Map<string, PicCanvas>();
 export const forgetSeats = () => {
 	seatsKept.clear();
 };
@@ -1079,12 +1085,12 @@ export const paintStadium = (
 		neutral?: boolean;
 		playoffs?: boolean;
 	},
-	logo?: HTMLCanvasElement,
+	logo?: PicCanvas,
 	venue: Venue = venueFor(home),
 	// The home team's honors (see paintFascia).
 	arena?: ArenaLooks,
 	// Its picture for the boards (see paintBoard).
-	boardPicture?: HTMLCanvasElement,
+	boardPicture?: PicCanvas,
 	// Its sponsors on them (see adsFor).
 	ads?: ArenaAd[],
 ): StadiumPaint => {
@@ -1114,8 +1120,8 @@ export const paintStadium = (
 	};
 	const abbrev = (t: FieldTeam | undefined, or: string) =>
 		(t?.abbrev ?? or).toUpperCase();
-	let scored: { key: string; c: HTMLCanvasElement } | undefined;
-	const screens = new Map<string, HTMLCanvasElement>();
+	let scored: { key: string; c: PicCanvas } | undefined;
+	const screens = new Map<string, PicCanvas>();
 	const seating = (
 		P: TexturedPlane,
 		key: string,
@@ -1161,10 +1167,10 @@ export const paintStadium = (
 	};
 	const lower = ([0, 1, 2] as const).map((up) =>
 		seating(LOWER, "lower", up, 0.35, true),
-	) as [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement];
+	) as [PicCanvas, PicCanvas, PicCanvas];
 	const endStands = ([0, 1, 2] as const).map((up) =>
 		seating(END_STANDS[0], "end", up, 0.45, false),
-	) as [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement];
+	) as [PicCanvas, PicCanvas, PicCanvas];
 	const wall = boardOf("wall");
 	const club = boardOf("club");
 	const endWall = boardOf("end");
@@ -1217,7 +1223,7 @@ export const paintStadium = (
 
 // The sky over the open bowl: night, a deep blue going black overhead, a
 // glow off the lights low down. (Or a roof over it.)
-export const drawSky = (ctx: CanvasRenderingContext2D, style: StadiumStyle) => {
+export const drawSky = (ctx: PicPen, style: StadiumStyle) => {
 	const { width: w, height: h } = ctx.canvas;
 	const g = ctx.createLinearGradient(0, 0, 0, h * 0.6);
 	if (style.roof === "dome") {

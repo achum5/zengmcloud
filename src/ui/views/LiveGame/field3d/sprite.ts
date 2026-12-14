@@ -1,3 +1,4 @@
+import { type PicPen } from "../court3d/canvases.ts";
 import { depthOf, project, type Camera } from "../court3d/camera.ts";
 import {
 	driven,
@@ -1104,7 +1105,7 @@ export const sunCasts = (lean: number): Cast[] => [
 ];
 
 export const drawFieldPlayer = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	scratch: Scratch,
 	cam: Camera,
 	st: FieldPlayerState,

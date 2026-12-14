@@ -1,3 +1,4 @@
+import { type PicCanvas, type PicPen, makeCanvas, pen2d } from "./canvases.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import { drawFan, END_WALL, LED_WALL, RIBBON, type Fan } from "./arena.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
@@ -64,11 +65,11 @@ export type DraftVenueInfo = {
 		colors: [string, string, string];
 	};
 	// The team's logo, drawn big - if it can be.
-	logo?: HTMLCanvasElement;
+	logo?: PicCanvas;
 	// The board: every pick of the round - and each team's logo, small, for
 	// it, those that could be had (see boardLogos).
 	board: BoardRow[];
-	logos?: Map<string, HTMLCanvasElement>;
+	logos?: Map<string, PicCanvas>;
 	// The pick (a walk-out): his name, up on the panels once it is read.
 	pick?: string;
 	faces?: CrowdFace[];
@@ -78,10 +79,10 @@ export type DraftVenueInfo = {
 // a site that won't let it be read back goes without - see logoPicture).
 export const boardLogos = async (
 	rows: readonly { logo?: string }[],
-): Promise<Map<string, HTMLCanvasElement>> => {
+): Promise<Map<string, PicCanvas>> => {
 	const urls = [...new Set(rows.flatMap((r) => (r.logo ? [r.logo] : [])))];
 	const got = await Promise.all(urls.map((u) => logoPicture(u, 64)));
-	const out = new Map<string, HTMLCanvasElement>();
+	const out = new Map<string, PicCanvas>();
 	urls.forEach((u, i) => {
 		const c = got[i];
 		if (c) {
@@ -110,7 +111,7 @@ const wall = (
 });
 
 const canvas = (w: number, h: number) => {
-	const c = document.createElement("canvas");
+	const c = makeCanvas();
 	c.width = w;
 	c.height = h;
 	return c;
@@ -170,8 +171,8 @@ const boldColor = (colors: [string, string, string], main: string) => {
 
 // The logo fit in a box round (cx, cy).
 const drawLogo = (
-	g: CanvasRenderingContext2D,
-	logo: HTMLCanvasElement | undefined,
+	g: PicPen,
+	logo: PicCanvas | undefined,
 	cx: number,
 	cy: number,
 	size: number,
@@ -195,7 +196,7 @@ const drawLogo = (
 
 // Words as big as fit across `w` px, no bigger than `size`.
 const fitText = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	text: string,
 	x: number,
 	y: number,
@@ -214,7 +215,7 @@ const fitText = (
 };
 
 // The look of an LED panel up close: its rows of lights.
-const ledRows = (g: CanvasRenderingContext2D, w: number, h: number) => {
+const ledRows = (g: PicPen, w: number, h: number) => {
 	g.fillStyle = "rgba(0, 0, 0, 0.18)";
 	for (let y = 0; y < h; y += 3) {
 		g.fillRect(0, y, w, 1);
@@ -283,7 +284,7 @@ const paintWall = (info: DraftVenueInfo, main: string, accent: string) => {
 	const w = Math.round((WALL.x1 - WALL.x0) * WALL_PX);
 	const h = Math.round((WALL.z1 - STAGE.z) * WALL_PX);
 	const c = canvas(w, h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	g.fillStyle = "#05060b";
 	g.fillRect(0, 0, w, h);
 	// The middle panel, the logo on it as big as it goes.
@@ -375,7 +376,7 @@ const paintBackdrop = () => {
 	const w = Math.round((BACKDROP.x1 - BACKDROP.x0) * BACKDROP_PX);
 	const h = Math.round((BACKDROP.z1 - BACKDROP.z0) * BACKDROP_PX);
 	const c = canvas(w, h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	const grad = g.createLinearGradient(0, 0, w, 0);
 	grad.addColorStop(0, "#d4d6da");
 	grad.addColorStop(0.45, "#f1f2f3");
@@ -403,7 +404,7 @@ const paintDots = (main: string) => {
 	const w = Math.round(BACKDROP.side * BACKDROP_PX);
 	const h = Math.round((BACKDROP.z1 - BACKDROP.z0) * BACKDROP_PX);
 	const c = canvas(w, h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	const grad = g.createLinearGradient(0, 0, 0, h);
 	grad.addColorStop(0, shade(main, 0.2));
 	grad.addColorStop(0.6, main);
@@ -434,7 +435,7 @@ const paintPodium = (info: DraftVenueInfo, main: string) => {
 	const w = Math.round(PODIUM.w * px);
 	const h = Math.round(PODIUM.h * px);
 	const c = canvas(w, h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	const grad = g.createLinearGradient(0, 0, w, 0);
 	grad.addColorStop(0, "#1a1716");
 	grad.addColorStop(0.5, "#2b2624");
@@ -472,7 +473,7 @@ const paintFascia = (info: DraftVenueInfo, main: string) => {
 	const w = Math.round((DECK.x1 - DECK.x0) * FASCIA_PX);
 	const h = Math.round(STAGE.z * FASCIA_PX);
 	const c = canvas(w, h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	g.fillStyle = "#0a0b11";
 	g.fillRect(0, 0, w, h);
 	// The line of light along its lip, a line of the team's color under it.
@@ -506,7 +507,7 @@ const paintSide = (
 	const w = Math.round(SIDE_W * SIDE_PX);
 	const h = Math.round(SIDE_H * SIDE_PX);
 	const c = canvas(w, h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	const grad = g.createLinearGradient(0, 0, 0, h);
 	grad.addColorStop(0, shade(main, 0.12));
 	grad.addColorStop(0.55, main);
@@ -574,9 +575,9 @@ const paintSide = (
 // A team's logo on the board, in a box - or, if it couldn't be had, its
 // abbreviation on its color.
 const boardLogo = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	row: BoardRow,
-	logos: Map<string, HTMLCanvasElement> | undefined,
+	logos: Map<string, PicCanvas> | undefined,
 	x: number,
 	y: number,
 	size: number,
@@ -626,7 +627,7 @@ const paintBoard = (
 	const w = Math.round((BOARD.x1 - BOARD.x0) * BOARD_PX);
 	const h = Math.round((BOARD.z1 - BOARD.z0) * BOARD_PX);
 	const c = canvas(w, h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	// Its steel frame, and the face in it.
 	const frame = 12;
 	const steel = g.createLinearGradient(0, 0, 0, h);
@@ -746,7 +747,7 @@ const paintLightBox = () => {
 	const w = 160;
 	const h = 120;
 	const c = canvas(w, h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	g.fillStyle = "#3b3e45";
 	g.fillRect(0, 0, w, h);
 	const cols = 4;
@@ -786,7 +787,7 @@ const paintCenterpiece = () => {
 	const w = Math.round(1.2 * SPRITE_PX);
 	const h = Math.round(1.45 * SPRITE_PX);
 	const c = canvas(w, h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	const px = SPRITE_PX;
 	const cx = w / 2;
 	// The block: a six-sided slab of clear plastic, its top and its faces.
@@ -854,7 +855,7 @@ const paintBottle = () => {
 	const w = Math.round(0.3 * px);
 	const h = Math.round(0.75 * px);
 	const c = canvas(w, h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	const bw = 0.2 * px;
 	const x = (w - bw) / 2;
 	g.fillStyle = "rgba(205, 225, 245, 0.7)";
@@ -878,7 +879,7 @@ const paintBottle = () => {
 const GLOW_PX = 64;
 const paintGlow = (color: string) => {
 	const cv = canvas(GLOW_PX, GLOW_PX);
-	const g = cv.getContext("2d")!;
+	const g = pen2d(cv)!;
 	const m = GLOW_PX / 2;
 	const grad = g.createRadialGradient(m, m, 0, m, m, m);
 	grad.addColorStop(0, rgba(color, 0.22));
@@ -896,7 +897,7 @@ const paintBand = (
 	main: string,
 ) => {
 	const c = canvas(w, h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	const grad = g.createLinearGradient(0, 0, 0, h);
 	grad.addColorStop(0, "#0a1a4a");
 	grad.addColorStop(0.5, "#050b22");
@@ -977,33 +978,33 @@ type Guest = {
 };
 
 export type DraftVenuePaint = {
-	wall: HTMLCanvasElement;
-	podium: HTMLCanvasElement;
-	backdrop: HTMLCanvasElement;
-	dots: HTMLCanvasElement;
-	fascia: HTMLCanvasElement;
+	wall: PicCanvas;
+	podium: PicCanvas;
+	backdrop: PicCanvas;
+	dots: PicCanvas;
+	fascia: PicCanvas;
 	// The board, and the panels either side - and each again once his name
 	// is in (the same, between picks).
-	board: HTMLCanvasElement;
-	boardIn: HTMLCanvasElement;
-	side: HTMLCanvasElement;
-	sideIn: HTMLCanvasElement;
-	lightBox: HTMLCanvasElement;
-	centerpiece: HTMLCanvasElement;
-	bottle: HTMLCanvasElement;
+	board: PicCanvas;
+	boardIn: PicCanvas;
+	side: PicCanvas;
+	sideIn: PicCanvas;
+	lightBox: PicCanvas;
+	centerpiece: PicCanvas;
+	bottle: PicCanvas;
 	// The pools of colored light going over the floor: the team's, and blue.
-	glows: [HTMLCanvasElement, HTMLCanvasElement];
+	glows: [PicCanvas, PicCanvas];
 	// The building's own boards (see Venue.boards).
 	bands: {
-		wall: HTMLCanvasElement;
-		ribbon: HTMLCanvasElement;
-		end: HTMLCanvasElement;
+		wall: PicCanvas;
+		ribbon: PicCanvas;
+		end: PicCanvas;
 	};
 	// Each of them sat, sat clapping, and up on their feet both ways they wave.
-	sat: HTMLCanvasElement;
-	clap: HTMLCanvasElement;
-	up: HTMLCanvasElement;
-	wave: HTMLCanvasElement;
+	sat: PicCanvas;
+	clap: PicCanvas;
+	up: PicCanvas;
+	wave: PicCanvas;
 	guests: Guest[];
 	main: string;
 	accent: string;
@@ -1012,7 +1013,7 @@ export type DraftVenuePaint = {
 // A black padded folding chair (2022's), nobody in it: from the front, its
 // seat and the back behind it; from behind, its back.
 const emptyChair = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	x: number,
 	floor: number,
 	px: number,
@@ -1119,7 +1120,7 @@ export const paintDraftVenue = (
 		};
 		const hair = pick(HAIR);
 		const shoes = "#111114";
-		const seatedLegs = (g: CanvasRenderingContext2D) => {
+		const seatedLegs = (g: PicPen) => {
 			g.fillStyle = CHAIR;
 			g.beginPath();
 			g.roundRect(x - 0.85 * px, yb - 2.25 * px, 1.7 * px, 1.9 * px, 0.3 * px);
@@ -1143,11 +1144,7 @@ export const paintDraftVenue = (
 		};
 		// From behind: the back of his coat (or her dress), the back of the
 		// head, the chair's back over the bottom of it.
-		const backOf = (
-			g: CanvasRenderingContext2D,
-			standing: boolean,
-			armsUp: 0 | 1 | 2,
-		) => {
+		const backOf = (g: PicPen, standing: boolean, armsUp: 0 | 1 | 2) => {
 			const ybb = standing ? floor - 2 * px : yb;
 			const bodyH = (standing ? 2 : 1.45) * px;
 			const lift = standing ? 0.55 * px : 0;
@@ -1249,11 +1246,11 @@ export const paintDraftVenue = (
 				g.fill();
 			}
 		};
-		const front = (g: CanvasRenderingContext2D, f: Fan) => {
+		const front = (g: PicPen, f: Fan) => {
 			seatedLegs(g);
 			drawFan(g, f, px);
 		};
-		const standingFront = (g: CanvasRenderingContext2D, arms: 1 | 2) => {
+		const standingFront = (g: PicPen, arms: 1 | 2) => {
 			const hips = floor - 3.05 * px;
 			for (const side of [-1, 1]) {
 				g.fillStyle = fan.pants;
@@ -1275,8 +1272,8 @@ export const paintDraftVenue = (
 				px,
 			);
 		};
-		const at = (cv: HTMLCanvasElement) => {
-			const g = cv.getContext("2d")!;
+		const at = (cv: PicCanvas) => {
+			const g = pen2d(cv)!;
 			g.save();
 			g.beginPath();
 			g.rect(ox, oy, cw, ch);
@@ -1338,7 +1335,7 @@ export const paintDraftVenue = (
 
 // ---- drawn ------------------------------------------------------------------
 
-type Ctx = CanvasRenderingContext2D;
+type Ctx = PicPen;
 const fill = (
 	ctx: Ctx,
 	cam: Camera,
@@ -1366,7 +1363,7 @@ const drawBox = (
 	z0: number,
 	z1: number,
 	colors: { front: string; top: string; side: string },
-	front?: { img: HTMLCanvasElement; cols: number; rows: number },
+	front?: { img: PicCanvas; cols: number; rows: number },
 ) => {
 	if (cam.pos.x < x0) {
 		fill(
@@ -1486,7 +1483,7 @@ const drawTable = (
 	if (mid.k < 3) {
 		return;
 	}
-	const sprite = (img: HTMLCanvasElement, at: Pt) => {
+	const sprite = (img: PicCanvas, at: Pt) => {
 		const p = project(cam, { x: at.x, y: at.y, z: TABLE_H });
 		const w = (img.width / SPRITE_PX) * p.k;
 		const h = (img.height / SPRITE_PX) * p.k;
@@ -1551,7 +1548,7 @@ const drawMask = (ctx: Ctx, cam: Camera) => {
 // light boxes between them), then its top (seen from over it), then its
 // face toward the room - brushed steel, lit along its top edge.
 const ARCH_N = ARCH.bays * 3;
-const drawArch = (ctx: Ctx, cam: Camera, lightBox: HTMLCanvasElement) => {
+const drawArch = (ctx: Ctx, cam: Camera, lightBox: PicCanvas) => {
 	const inner = ARCH.r - ARCH.band;
 	const angle = (i: number) => -ARCH_ENDS + (2 * ARCH_ENDS * i) / ARCH_N;
 	// Which way each of its curved faces is seen from: from inside the

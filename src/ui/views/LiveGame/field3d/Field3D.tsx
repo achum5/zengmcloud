@@ -1,3 +1,4 @@
+import type { PicCanvas } from "../court3d/canvases.ts";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocal } from "../../../util/local.ts";
 import { depthOf, follow, project } from "../court3d/camera.ts";
@@ -523,15 +524,15 @@ const Field3D = ({
 	// has them (see StadiumLook).
 	const [logos, setLogos] = useState<
 		[
-			HTMLCanvasElement?,
-			HTMLCanvasElement?,
-			HTMLCanvasElement?,
-			HTMLCanvasElement?,
-			HTMLCanvasElement?,
-			HTMLCanvasElement?,
-			HTMLCanvasElement?,
-			HTMLCanvasElement?,
-			HTMLCanvasElement?,
+			PicCanvas?,
+			PicCanvas?,
+			PicCanvas?,
+			PicCanvas?,
+			PicCanvas?,
+			PicCanvas?,
+			PicCanvas?,
+			PicCanvas?,
+			PicCanvas?,
 		]
 	>([]);
 	const awayLogo = away?.imgURL || away?.imgURLSmall;

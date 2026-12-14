@@ -1,3 +1,4 @@
+import { pen2d, type PicCanvas, type PicPen, makeCanvas } from "./canvases.ts";
 import {
 	END_WALL,
 	LED_WALL,
@@ -24,10 +25,10 @@ import { callAt, calledBy, darkAt, type Intro } from "./intro.ts";
 
 // The darkness is drawn into a layer of its own and the lit places cut out
 // of it, then laid over the picture.
-let layer: HTMLCanvasElement | undefined;
-const layerFor = (w: number, h: number): HTMLCanvasElement => {
+let layer: PicCanvas | undefined;
+const layerFor = (w: number, h: number): PicCanvas => {
 	if (!layer) {
-		layer = document.createElement("canvas");
+		layer = makeCanvas();
 	}
 	if (layer.width !== w || layer.height !== h) {
 		layer.width = w;
@@ -48,7 +49,7 @@ const HEAD_Z = 7.6;
 // An ellipse on the floor round a point - a circle `r` feet across, as
 // the camera sees it - filled from the middle out.
 const floorPool = (
-	c: CanvasRenderingContext2D,
+	c: PicPen,
 	cam: Camera,
 	x: number,
 	y: number,
@@ -76,7 +77,7 @@ const floorPool = (
 
 // The light taking in a man standing there, head to toe.
 const bodyGlow = (
-	c: CanvasRenderingContext2D,
+	c: PicPen,
 	cam: Camera,
 	x: number,
 	y: number,
@@ -102,13 +103,7 @@ const bodyGlow = (
 };
 
 // The beam from the rafters down to his pool.
-const beam = (
-	c: CanvasRenderingContext2D,
-	cam: Camera,
-	x: number,
-	y: number,
-	alpha: number,
-) => {
+const beam = (c: PicPen, cam: Camera, x: number, y: number, alpha: number) => {
 	const p = project(cam, { x, y, z: 0 });
 	const r = Math.max(1, p.k * POOL_R * 0.8);
 	const top = Math.min(p.y - 1, 0);
@@ -155,7 +150,7 @@ const BOARDS: Plane[] = [
 	TABLE_FRONT,
 ];
 const BOARD_STRIPS = 14;
-const cutBoards = (c: CanvasRenderingContext2D, cam: Camera, a: number) => {
+const cutBoards = (c: PicPen, cam: Camera, a: number) => {
 	c.fillStyle = `rgba(0,0,0,${a})`;
 	for (const b of BOARDS) {
 		const across = {
@@ -200,7 +195,7 @@ const sweepAt = (i: number, t: number) => ({
 });
 
 export const drawLights = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	intro: Intro | undefined,
 	t: number,
@@ -214,7 +209,7 @@ export const drawLights = (
 	}
 	const W = cam.viewW;
 	const H = cam.viewH;
-	const lc = layerFor(W, H).getContext("2d");
+	const lc = pen2d(layerFor(W, H));
 	if (!lc) {
 		return;
 	}

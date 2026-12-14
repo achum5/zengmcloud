@@ -1,3 +1,5 @@
+import { blobSource, loadSource, type PicSource } from "./canvases.ts";
+
 // A PICTURE FROM ANOTHER SITE, LOADED SO THAT IT CAN BE READ BACK (drawn on
 // the graphics card, its pixels looked at).
 //
@@ -34,31 +36,14 @@ const fromElsewhere = (url: string) => {
 	}
 };
 
-const loadImage = (src: string, cors: boolean) =>
-	new Promise<HTMLImageElement>((resolve, reject) => {
-		const img = new Image();
-		img.decoding = "async";
-		if (cors) {
-			img.crossOrigin = "anonymous";
-		}
-		img.onload = () => {
-			resolve(img);
-		};
-		img.onerror = () => {
-			reject(new Error("image failed"));
-		};
-		img.src = src;
-	});
-
 // (What answered that it hasn't got it - a copy never made, a logo of
 // somebody's own - not asked for again this visit.)
 const notThere = new Set<string>();
 
-// The picture at `src`, fetched and loaded from the file; `make` given it
-// while the file is still held.
+// The picture at `src`, fetched and loaded from the file.
 const viaFetch = async <T>(
 	src: string,
-	make: (img: HTMLImageElement) => T | undefined,
+	make: (img: PicSource) => T | undefined,
 ): Promise<T | undefined> => {
 	if (notThere.has(src) || typeof fetch !== "function") {
 		return undefined;
@@ -70,12 +55,7 @@ const viaFetch = async <T>(
 		}
 		return undefined;
 	}
-	const file = URL.createObjectURL(await res.blob());
-	try {
-		return make(await loadImage(file, false));
-	} finally {
-		URL.revokeObjectURL(file);
-	}
+	return make(await blobSource(await res.blob()));
 };
 
 // `make` given the picture at `url`, each way it can be had in turn - its
@@ -83,7 +63,7 @@ const viaFetch = async <T>(
 // one (it throws, or gives undefined, for a picture it can't read back).
 export const withReadableImage = async <T>(
 	url: string,
-	make: (img: HTMLImageElement) => T | undefined,
+	make: (img: PicSource) => T | undefined,
 ): Promise<T | undefined> => {
 	const ways: (() => Promise<T | undefined>)[] = [];
 	if (fromElsewhere(url)) {
@@ -93,7 +73,7 @@ export const withReadableImage = async <T>(
 		}
 		ways.push(() => viaFetch(url, make));
 	}
-	ways.push(async () => make(await loadImage(url, true)));
+	ways.push(async () => make(await loadSource(url, { cors: true })));
 	for (const way of ways) {
 		try {
 			const made = await way();

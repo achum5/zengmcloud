@@ -1,3 +1,4 @@
+import type { PicSource } from "../canvases.ts";
 import { headHair } from "../faces.ts";
 import type { HeadDeep } from "../headGeo.ts";
 import {
@@ -390,7 +391,7 @@ export const hairOnto = (gl: WebGL2RenderingContext): HairGl => ({
 const styleOf = (
 	gl: WebGL2RenderingContext,
 	data: HairData,
-	pic: HTMLImageElement,
+	pic: PicSource,
 ): StyleGl | null => {
 	try {
 		// (No head's vertex array bound while its triangles are sent: they

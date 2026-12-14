@@ -1,3 +1,4 @@
+import { pen2d, canvasHere, type PicCanvas, makeCanvas } from "../canvases.ts";
 import { useEffect, useMemo, useState } from "react";
 import { type CrewMember, TABLE_SEATS } from "../crew.ts";
 import { logoPicture } from "../logoPicture.ts";
@@ -121,7 +122,7 @@ export const useGymVenue = (
 	const url = gym?.imgURL ?? gym?.imgURLSmall;
 	const [logo, setLogo] = useState<{
 		url: string;
-		pic: HTMLCanvasElement | undefined;
+		pic: PicCanvas | undefined;
 	}>();
 	useEffect(() => {
 		if (key === undefined || !url) {
@@ -166,11 +167,8 @@ export const useGymVenue = (
 		// changes, put over its picture on the card (see RoomLook.patch).
 		// (The first squad's the home side of it.)
 		const screen = data.room.slots.find((sl) => sl.kind === "screen");
-		const sheet =
-			screen && typeof document !== "undefined"
-				? document.createElement("canvas")
-				: undefined;
-		const g = sheet?.getContext("2d");
+		const sheet = screen && canvasHere() ? makeCanvas() : undefined;
+		const g = sheet && pen2d(sheet);
 		let board: Venue["board"];
 		if (screen && sheet && g) {
 			sheet.width = screen.w;

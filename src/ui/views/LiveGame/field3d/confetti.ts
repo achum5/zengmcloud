@@ -1,3 +1,4 @@
+import { type PicPen } from "../court3d/canvases.ts";
 import { project, type Camera } from "../court3d/camera.ts";
 import type { Play } from "./director.ts";
 import { FIELD_W } from "./geometry.ts";
@@ -51,7 +52,7 @@ const unitHash = (a: number, b: number): number => {
 // Those still in the air (over everything), or those down on the turf
 // (under the men).
 export const drawConfetti = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	c: Confetti,
 	t: number,

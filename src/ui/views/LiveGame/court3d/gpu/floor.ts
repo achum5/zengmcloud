@@ -1,3 +1,10 @@
+import {
+	canvasHere,
+	makeCanvas,
+	pen2d,
+	type PicCanvas,
+	type PicPen,
+} from "../canvases.ts";
 import { BOWL_FAR, BOWL_NEAR } from "../bowlData.ts";
 import { depthOf, project, type Camera } from "../camera.ts";
 import { courtLineOutlines } from "../courtLines.ts";
@@ -70,7 +77,7 @@ export type FloorGl = {
 	data: Float32Array;
 	n: number;
 	runs: Run[];
-	pics: WeakMap<HTMLCanvasElement, WebGLTexture>;
+	pics: WeakMap<PicCanvas, WebGLTexture>;
 	white: WebGLTexture;
 	// A pool of shadow (see floorPools), made the first time.
 	pool?: WebGLTexture;
@@ -178,7 +185,7 @@ const linesOnto = (
 const picOf = (
 	gl: WebGL2RenderingContext,
 	fl: FloorGl,
-	img: HTMLCanvasElement,
+	img: PicCanvas,
 	planed: boolean,
 ): WebGLTexture | undefined => {
 	let t = fl.pics.get(img);
@@ -224,7 +231,7 @@ const picOf = (
 export const floorSent = (
 	gl: WebGL2RenderingContext,
 	fl: FloorGl,
-	img: HTMLCanvasElement,
+	img: PicCanvas,
 ) => {
 	picOf(gl, fl, img, true);
 };
@@ -233,7 +240,7 @@ export const floorSent = (
 export const floorSentFlat = (
 	gl: WebGL2RenderingContext,
 	fl: FloorGl,
-	img: HTMLCanvasElement,
+	img: PicCanvas,
 ) => {
 	picOf(gl, fl, img, false);
 };
@@ -549,7 +556,7 @@ export const linesDraw = (
 // close together, tallest first, and painted on it (sheetPaint); then sent
 // (sheetSend).
 export type PageSheet = {
-	ctx: CanvasRenderingContext2D | null;
+	ctx: PicPen | null;
 	tex: WebGLTexture;
 	// (For copying out of it on the card: see sheetCopy.)
 	fbo: WebGLFramebuffer;
@@ -579,7 +586,7 @@ export type Put = {
 	h: number;
 	sx: number;
 	sy: number;
-	draw: (ctx: CanvasRenderingContext2D) => void;
+	draw: (ctx: PicPen) => void;
 };
 // The two ways of sending it: the canvas itself, or its pixels read off it.
 // (Which is quicker is the browser's own business.)
@@ -597,12 +604,7 @@ const SHEET_SHRINK = 30;
 // (Kept off the graphics card by the browser - drawn by the page, read back
 // each frame to go on the card, it would only have to be fetched back.)
 export const sheetOnto = (gl: WebGL2RenderingContext): PageSheet => ({
-	ctx:
-		typeof document === "undefined"
-			? null
-			: document
-					.createElement("canvas")
-					.getContext("2d", { willReadFrequently: true }),
+	ctx: canvasHere() ? pen2d(makeCanvas(), { willReadFrequently: true }) : null,
 	tex: gl.createTexture(),
 	fbo: gl.createFramebuffer(),
 	w: 0,

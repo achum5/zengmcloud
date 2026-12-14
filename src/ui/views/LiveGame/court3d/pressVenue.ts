@@ -1,3 +1,10 @@
+import {
+	canvasHere,
+	type PicCanvas,
+	type PicPen,
+	makeCanvas,
+	pen2d,
+} from "./canvases.ts";
 import { drawBall } from "./arena.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
 import { kitsFor, lightness, shade, type Kit } from "./figure.ts";
@@ -26,7 +33,7 @@ import type { PicSlot, Room, RoomLook, RoomStyle } from "./teamDay/room.ts";
 // name and number on it - and the balls in the execs' hands.
 
 const canvas = (w: number, h: number) => {
-	const c = document.createElement("canvas");
+	const c = makeCanvas();
 	c.width = w;
 	c.height = h;
 	return c;
@@ -34,7 +41,7 @@ const canvas = (w: number, h: number) => {
 
 // Words as big as fit across `w` px, no bigger than `size`.
 export const fitText = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	text: string,
 	x: number,
 	y: number,
@@ -55,8 +62,8 @@ export const fitText = (
 };
 
 export const drawLogo = (
-	g: CanvasRenderingContext2D,
-	logo: HTMLCanvasElement | undefined,
+	g: PicPen,
+	logo: PicCanvas | undefined,
 	cx: number,
 	cy: number,
 	size: number,
@@ -169,7 +176,7 @@ export type PressTeamLook = {
 const BACKDROP_FT = 22;
 const TILE_W = 2.9;
 const TILE_H = 1.8;
-const clipTo = (g: CanvasRenderingContext2D, s: PicSlot, ground: string) => {
+const clipTo = (g: PicPen, s: PicSlot, ground: string) => {
 	g.save();
 	g.beginPath();
 	g.rect(s.x, s.y, s.w, s.h);
@@ -182,10 +189,10 @@ const clipTo = (g: CanvasRenderingContext2D, s: PicSlot, ground: string) => {
 // each row along half a tile; a band of its color along the bottom, its
 // name in it.
 const paintBackdrop = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	s: PicSlot,
 	team: PressTeamLook,
-	logo: HTMLCanvasElement | undefined,
+	logo: PicCanvas | undefined,
 	ground: string,
 	ink: string,
 	band: string,
@@ -231,10 +238,10 @@ const paintBackdrop = (
 // A TABLE'S SKIRT: its color, a band of its other along the top, the logo in
 // the middle, its name either side (and, on a long one, further out).
 const paintSkirt = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	s: PicSlot,
 	team: PressTeamLook,
-	logo: HTMLCanvasElement | undefined,
+	logo: PicCanvas | undefined,
 	ground: string,
 	accent: string,
 ) => {
@@ -285,10 +292,10 @@ const paintSkirt = (
 
 // A NAME CARD folded on the table: the team's logo and its name.
 const paintTent = (
-	g: CanvasRenderingContext2D,
+	g: PicPen,
 	s: PicSlot,
 	team: PressTeamLook,
-	logo: HTMLCanvasElement | undefined,
+	logo: PicCanvas | undefined,
 	main: string,
 ) => {
 	clipTo(g, s, "#f4f4f2");
@@ -328,7 +335,7 @@ export const pressLook = ({
 }: {
 	room: Room;
 	team: PressTeamLook;
-	logo: HTMLCanvasElement | undefined;
+	logo: PicCanvas | undefined;
 	take: PressTake;
 }): RoomLook => {
 	const colors = colorsOf(team.colors) as [string, string, string];
@@ -375,11 +382,11 @@ export const pressLook = ({
 	if (square) {
 		look.logo = square;
 	}
-	if (typeof document === "undefined") {
+	if (!canvasHere()) {
 		return look;
 	}
 	const pic = canvas(room.atlas[0], room.atlas[1]);
-	const g = pic.getContext("2d");
+	const g = pen2d(pic);
 	if (!g) {
 		return look;
 	}
@@ -410,7 +417,7 @@ export const paintJersey = (kit: Kit, lastName: string, number?: string) => {
 	const w = Math.round(JERSEY.w * JERSEY_PX);
 	const h = Math.round(JERSEY.h * JERSEY_PX);
 	const c = canvas(w, h);
-	const g = c.getContext("2d")!;
+	const g = pen2d(c)!;
 	const [sl, sr] = JERSEY.straps;
 	const half = w * 0.068;
 	const a = w * sl - half;
@@ -546,7 +553,7 @@ export const pressJerseys = (
 	team: PressTeamLook & { jersey?: string },
 	take: PressTake,
 	jerseys: { pid: number; lastName: string; number?: string }[],
-): Map<number, HTMLCanvasElement> => {
+): Map<number, PicCanvas> => {
 	const [road, home] = kitsFor(team, team);
 	const kit: Kit = take.edition === "home" ? home : road;
 	return new Map(
@@ -556,8 +563,8 @@ export const pressJerseys = (
 		]),
 	);
 };
-const litJersey = (c: HTMLCanvasElement): HTMLCanvasElement => {
-	const g = c.getContext("2d");
+const litJersey = (c: PicCanvas): PicCanvas => {
+	const g = pen2d(c);
 	if (!g) {
 		return c;
 	}
@@ -578,7 +585,7 @@ const litJersey = (c: HTMLCanvasElement): HTMLCanvasElement => {
 const jerseyPlane = (
 	cam: Camera,
 	hands: Hands,
-	img: HTMLCanvasElement,
+	img: PicCanvas,
 ): TexturedPlane => {
 	const pr = project(cam, hands.r);
 	const pl = project(cam, hands.l);
@@ -624,7 +631,7 @@ const BEHIND_HANDS = 0.14;
 
 // WHAT THE PEN DRAWS AMONG THE MEN: the jerseys held up, the balls.
 export const pressItems =
-	(jerseys: Map<number, HTMLCanvasElement>, seen: PressSeen): Venue["items"] =>
+	(jerseys: Map<number, PicCanvas>, seen: PressSeen): Venue["items"] =>
 	(ctx, cam, t) => {
 		const items: { depth: number; draw: () => void }[] = [];
 		for (const j of seen.jerseys(t)) {

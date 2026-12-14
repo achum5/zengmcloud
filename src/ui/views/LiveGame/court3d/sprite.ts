@@ -1,4 +1,11 @@
 import {
+	canvasHere,
+	type PicCanvas,
+	type PicPen,
+	makeCanvas,
+	pen2d,
+} from "./canvases.ts";
+import {
 	depthOf,
 	makeCamera,
 	MAIN_RIG,
@@ -42,8 +49,8 @@ type RGB = [number, number, number];
 export const OUTLINE: RGB = [22, 15, 13];
 
 export type Scratch = {
-	canvas: HTMLCanvasElement;
-	ctx: CanvasRenderingContext2D;
+	canvas: PicCanvas;
+	ctx: PicPen;
 	// A second sheet, for what goes over his head.
 	top?: Scratch;
 };
@@ -51,13 +58,10 @@ export const makeScratch = (): Scratch => {
 	// (Off the page - a hand's, see farm.ts - a canvas of its own kind, kept
 	// in plain memory as the page's is: so what is drawn on it is drawn
 	// exactly as on the page.)
-	const canvas =
-		typeof document === "undefined"
-			? (new OffscreenCanvas(1, 1) as unknown as HTMLCanvasElement)
-			: document.createElement("canvas");
+	const canvas = makeCanvas(1, 1);
 	return {
 		canvas,
-		ctx: canvas.getContext("2d", { willReadFrequently: true })!,
+		ctx: pen2d(canvas, { willReadFrequently: true })!,
 	};
 };
 // A dark rim, soft and a pixel wide, round the outside of what is there -
@@ -133,7 +137,7 @@ type Box = { x0: number; y0: number; x1: number; y1: number };
 // A picture kept: a canvas made on the page, or one made ready by a hand
 // off the page's thread (see farm.ts) - handed over as is, nothing of it
 // for the page to do.
-export type Picture = HTMLCanvasElement | ImageBitmap;
+export type Picture = PicCanvas | ImageBitmap;
 // Its memory let go of now.
 export const letGo = (p: Picture) => {
 	if ("close" in p) {
@@ -308,7 +312,7 @@ export const releaseSprites = (cache: SpriteCache) => {
 export const keep = (
 	cache: SpriteCache,
 	key: string,
-	from: HTMLCanvasElement,
+	from: PicCanvas,
 	fx: number,
 	fy: number,
 	w: number,
@@ -323,13 +327,13 @@ export const keep = (
 	// couple of million pixels, every new pose after it). (A sheet with a
 	// picture on it we may not read - a face from another site - can only
 	// be drawn from.)
-	const canvas = document.createElement("canvas");
+	const canvas = makeCanvas();
 	canvas.width = w;
 	canvas.height = h;
-	const into = canvas.getContext("2d")!;
+	const into = pen2d(canvas)!;
 	let pixels: ImageData | undefined;
 	try {
-		pixels = from.getContext("2d")!.getImageData(fx, fy, w, h);
+		pixels = pen2d(from)!.getImageData(fx, fy, w, h);
 	} catch {
 		pixels = undefined;
 	}
@@ -365,11 +369,11 @@ const canvasOf = (
 	all: ImageData,
 	h: number,
 	dark?: { w: number; h: number },
-): HTMLCanvasElement => {
-	const canvas = document.createElement("canvas");
+): PicCanvas => {
+	const canvas = makeCanvas();
 	canvas.width = all.width;
 	canvas.height = all.height;
-	const g = canvas.getContext("2d")!;
+	const g = pen2d(canvas)!;
 	g.putImageData(all, 0, 0, 0, 0, all.width, h);
 	if (dark) {
 		g.putImageData(all, 0, 0, 0, h, dark.w, dark.h);
@@ -453,7 +457,7 @@ export const LIGHT_CASTS: Cast[] = CASTS.map(([lean, run]) => ({
 // picture (a ninth of the memory), and drawn back up soft-edged, as a
 // shadow is: made the first time it is wanted, let go with his picture.
 const DARK_SCALE = 3;
-const darks = new WeakMap<Picture, HTMLCanvasElement>();
+const darks = new WeakMap<Picture, PicCanvas>();
 const darkOf = (
 	k: Kept,
 ):
@@ -467,18 +471,18 @@ const darkOf = (
 		? { img: old, sx: 0, sy: 0, sw: old.width, sh: old.height }
 		: undefined;
 };
-const darkCanvasOf = (k: Kept): HTMLCanvasElement | undefined => {
+const darkCanvasOf = (k: Kept): PicCanvas | undefined => {
 	let d = darks.get(k.canvas);
 	if (d) {
 		return d;
 	}
-	if (typeof document === "undefined") {
+	if (!canvasHere()) {
 		return undefined;
 	}
-	d = document.createElement("canvas");
+	d = makeCanvas();
 	d.width = Math.max(1, Math.ceil(k.canvas.width / DARK_SCALE));
 	d.height = Math.max(1, Math.ceil(k.canvas.height / DARK_SCALE));
-	const g = d.getContext("2d");
+	const g = pen2d(d);
 	if (!g) {
 		return undefined;
 	}
@@ -494,7 +498,7 @@ const darkCanvasOf = (k: Kept): HTMLCanvasElement | undefined => {
 // faint - and, up off the floor, coming away from his feet and fading, gone
 // by his own height up.
 export const castShadows = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	k: Kept,
 	x: number,
 	y: number,
@@ -541,7 +545,7 @@ export const castShadows = (
 };
 
 export const stamp = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	k: Kept,
 	x: number,
 	y: number,
@@ -1320,7 +1324,7 @@ const keptBox = (
 // whoever was drawn on the sheet before him.)
 const MESH_HEAD = MESH_KINDS.includes("head");
 const drawHeadOn = (
-	s: CanvasRenderingContext2D,
+	s: PicPen,
 	sh: Pick<Shaped, "ox" | "oy" | "headAt">,
 	job: Job,
 	look: Look,
@@ -1892,7 +1896,7 @@ const make = (
 				const spare = makeSpriteCache();
 				const again = keepMade(spare, "", scratch, shape(job, look), job, look);
 				if ("canvas" in again && "getContext" in again.canvas) {
-					again.canvas.getContext("2d")?.getImageData(0, 0, 1, 1);
+					pen2d(again.canvas)?.getImageData(0, 0, 1, 1);
 				}
 				releaseSprites(spare);
 			}
@@ -2122,11 +2126,7 @@ export const prepareSprites = (
 // picture he was stamped in a moment ago, stamped once more - never a new
 // one made for it, which a second asking in the one frame would otherwise
 // be (see asWas). Not drawn yet this frame: nothing.
-export const restamp = (
-	ctx: CanvasRenderingContext2D,
-	cache: SpriteCache,
-	st: PlayerState,
-) => {
+export const restamp = (ctx: PicPen, cache: SpriteCache, st: PlayerState) => {
 	const plan = cache.plans.get(st);
 	const was = plan && cache.last.get(plan.who);
 	if (!plan || !was || was.frame !== cache.frame) {
@@ -2136,7 +2136,7 @@ export const restamp = (
 };
 
 export const drawSprite = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	scratch: Scratch,
 	cam: Camera,
 	st: PlayerState,

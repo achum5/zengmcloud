@@ -1,3 +1,4 @@
+import { type PicCanvas, makeCanvas, pen2d } from "../court3d/canvases.ts";
 import type { Camera } from "../court3d/camera.ts";
 import { bodyPoint, type Placed } from "../court3d/evaluate.ts";
 import {
@@ -287,22 +288,22 @@ type Sheet = {
 const sheets = new WeakMap<FieldLook, Map<number, Sheet | null>>();
 // A canvas to lay it out on: the page's own, or one off the page (in a
 // worker - see farm.ts).
-const sheetCanvas = (w: number, h: number): HTMLCanvasElement | undefined => {
+const sheetCanvas = (w: number, h: number): PicCanvas | undefined => {
 	if (typeof document !== "undefined") {
-		const cv = document.createElement("canvas");
+		const cv = makeCanvas();
 		cv.width = w;
 		cv.height = h;
 		return cv;
 	}
 	return typeof OffscreenCanvas === "undefined"
 		? undefined
-		: (new OffscreenCanvas(w, h) as unknown as HTMLCanvasElement);
+		: (new OffscreenCanvas(w, h) as unknown as PicCanvas);
 };
 
 // A lettered picture's lettering (the part of it under the swatches), as a
 // picture to set characters from (as court3d's).
-const glyphPictures = new WeakMap<KitArt, HTMLCanvasElement | null>();
-const glyphPicture = (art: KitArt): HTMLCanvasElement | undefined => {
+const glyphPictures = new WeakMap<KitArt, PicCanvas | null>();
+const glyphPicture = (art: KitArt): PicCanvas | undefined => {
 	let cv = glyphPictures.get(art);
 	if (cv === undefined) {
 		cv = null;
@@ -311,7 +312,7 @@ const glyphPicture = (art: KitArt): HTMLCanvasElement | undefined => {
 		const h = art.data.length / 4 / W - top;
 		const made =
 			h > 0 && typeof ImageData !== "undefined" ? sheetCanvas(W, h) : undefined;
-		const g = made?.getContext("2d");
+		const g = made && pen2d(made);
 		if (made && g) {
 			g.putImageData(new ImageData(art.data.slice(top * W * 4), W, h), 0, 0);
 			cv = made;
@@ -352,7 +353,7 @@ const jerseySheet = (
 	const w = Math.max(8, Math.round(2 * Math.PI * aS * ppf));
 	const h = Math.max(8, Math.round((u0 - waist) * ppf) + 2);
 	const cv = sheetCanvas(w, h);
-	const g = cv?.getContext("2d", { willReadFrequently: true });
+	const g = cv && pen2d(cv, { willReadFrequently: true });
 	if (!g) {
 		byStep.set(step, null);
 		return undefined;
@@ -541,8 +542,8 @@ const jerseySheet = (
 
 // The team's logo for the sides of his helmet, read back once.
 type Decal = { data: Uint8ClampedArray; w: number; h: number };
-const decals = new WeakMap<HTMLCanvasElement, Decal | null>();
-const decalOf = (logo: HTMLCanvasElement | undefined): Decal | undefined => {
+const decals = new WeakMap<PicCanvas, Decal | null>();
+const decalOf = (logo: PicCanvas | undefined): Decal | undefined => {
 	if (!logo || logo.width === 0 || logo.height === 0) {
 		return undefined;
 	}
@@ -552,7 +553,7 @@ const decalOf = (logo: HTMLCanvasElement | undefined): Decal | undefined => {
 	}
 	let out: Decal | null = null;
 	try {
-		const g = logo.getContext("2d", { willReadFrequently: true });
+		const g = pen2d(logo, { willReadFrequently: true });
 		if (g) {
 			out = {
 				data: g.getImageData(0, 0, logo.width, logo.height).data,

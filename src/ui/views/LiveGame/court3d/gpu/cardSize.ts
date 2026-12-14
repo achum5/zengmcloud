@@ -1,3 +1,10 @@
+import {
+	canvasHere,
+	makeCanvas,
+	pen2d,
+	type PicSource,
+	sourceSize,
+} from "../canvases.ts";
 import { cardPixelsMost } from "../resolution.ts";
 
 // PICTURES ON THE CARD NO FINER THAN ANY FRAME IT DRAWS. A picture seen at
@@ -29,11 +36,7 @@ export const pictureMostIs = (px: number | undefined) => {
 	most = px;
 };
 
-export type CardPic = HTMLCanvasElement | HTMLImageElement | ImageBitmap;
-const sizeOf = (src: CardPic) =>
-	src instanceof HTMLImageElement
-		? { w: src.naturalWidth, h: src.naturalHeight }
-		: { w: src.width, h: src.height };
+export type CardPic = PicSource;
 // How much smaller a picture of w x h is sent: 1, as it is.
 export const pictureScale = (w: number, h: number): number =>
 	Math.min(1, pictureMost() / Math.max(w, h, 1));
@@ -41,13 +44,10 @@ export const pictureScale = (w: number, h: number): number =>
 // A picture sent the card (`send` given what to send: the picture, or a
 // smaller copy of it, let go of again as soon as it is sent).
 export const sendSized = (src: CardPic, send: (pic: CardPic) => void) => {
-	const { w, h } = sizeOf(src);
+	const { w, h } = sourceSize(src);
 	const s = pictureScale(w, h);
-	const c =
-		s < 1 && typeof document !== "undefined"
-			? document.createElement("canvas")
-			: undefined;
-	const ctx = c?.getContext("2d");
+	const c = s < 1 && canvasHere() ? makeCanvas() : undefined;
+	const ctx = c && pen2d(c);
 	if (!c || !ctx) {
 		send(src);
 		return;

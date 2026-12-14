@@ -1,3 +1,4 @@
+import type { PicCanvas } from "../court3d/canvases.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { HelmetLook } from "../../../../common/types.ts";
 import { kitArtOf, loadKitPicture, type KitArt } from "../court3d/kitArt.ts";
@@ -63,7 +64,7 @@ const FieldKitPreview = ({
 			alive = false;
 		};
 	}, [url]);
-	const [logo, setLogo] = useState<HTMLCanvasElement>();
+	const [logo, setLogo] = useState<PicCanvas>();
 	useEffect(() => {
 		let alive = true;
 		void logoPicture(imgURL).then((made) => {

@@ -1,3 +1,10 @@
+import {
+	sourceSize,
+	canvasHere,
+	type PicCanvas,
+	makeCanvas,
+	pen2d,
+} from "./canvases.ts";
 import { withReadableImage } from "./readableImage.ts";
 
 // A TEAM'S LOGO, AS A PICTURE OF ITS OWN.
@@ -12,18 +19,19 @@ export const logoPicture = async (
 	url: string | undefined,
 	// (Its longer side, drawn bigger than a logo.)
 	px = LOGO_PX,
-): Promise<HTMLCanvasElement | undefined> => {
-	if (!url || typeof document === "undefined") {
+): Promise<PicCanvas | undefined> => {
+	if (!url || !canvasHere()) {
 		return undefined;
 	}
 	return withReadableImage(url, (img) => {
-		const w0 = img.naturalWidth || px;
-		const h0 = img.naturalHeight || px;
+		const { w, h } = sourceSize(img);
+		const w0 = w || px;
+		const h0 = h || px;
 		const k = px / Math.max(w0, h0);
-		const cv = document.createElement("canvas");
+		const cv = makeCanvas();
 		cv.width = Math.max(1, Math.round(w0 * k));
 		cv.height = Math.max(1, Math.round(h0 * k));
-		const g = cv.getContext("2d", { willReadFrequently: true });
+		const g = pen2d(cv, { willReadFrequently: true });
 		if (!g) {
 			return undefined;
 		}

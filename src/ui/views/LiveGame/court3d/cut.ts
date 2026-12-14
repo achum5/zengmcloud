@@ -1,3 +1,10 @@
+import {
+	pen2d,
+	canvasHere,
+	type PicCanvas,
+	type PicPen,
+	workCanvas,
+} from "./canvases.ts";
 // DRAWN CUT TO SHAPES - what a canvas's own clip does, the same on every
 // kind of canvas. A canvas's clip edges its cut one way on the page and
 // another off it (a helper's heads came out rougher at the edges of the
@@ -11,8 +18,8 @@
 // see-through.
 
 type Layer = {
-	canvas: OffscreenCanvas | HTMLCanvasElement;
-	g: CanvasRenderingContext2D;
+	canvas: OffscreenCanvas | PicCanvas;
+	g: PicPen;
 };
 
 export type Cut = Path2D | readonly [Path2D, "nonzero" | "evenodd"];
@@ -24,16 +31,8 @@ let depth = 0;
 const layerAt = (i: number): Layer | undefined => {
 	let layer = layers[i];
 	if (!layer) {
-		const canvas =
-			typeof OffscreenCanvas !== "undefined"
-				? new OffscreenCanvas(1, 1)
-				: typeof document !== "undefined"
-					? document.createElement("canvas")
-					: undefined;
-		const g = canvas?.getContext("2d", { willReadFrequently: true }) as
-			| CanvasRenderingContext2D
-			| null
-			| undefined;
+		const canvas = canvasHere() ? workCanvas(1, 1) : undefined;
+		const g = canvas && pen2d(canvas, { willReadFrequently: true });
 		if (!canvas || !g) {
 			return undefined;
 		}
@@ -44,10 +43,10 @@ const layerAt = (i: number): Layer | undefined => {
 };
 
 export const cutTo = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cuts: readonly Cut[],
 	near: { x: number; y: number; reach: number },
-	draw: (g: CanvasRenderingContext2D) => void,
+	draw: (g: PicPen) => void,
 ): void => {
 	const m = ctx.getTransform();
 	let x0 = Infinity;

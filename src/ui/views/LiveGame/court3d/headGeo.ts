@@ -1,3 +1,4 @@
+import { type PicCanvas } from "./canvases.ts";
 import type { FaceConfig } from "facesjs";
 import { type BeardSource, beardBuild, type HeadBeard } from "./beard3d.ts";
 import {
@@ -211,7 +212,7 @@ export type HeadDeep = {
 		crown: readonly number[];
 		panel: readonly number[];
 		trim: readonly number[];
-		crest?: HTMLCanvasElement;
+		crest?: PicCanvas;
 	};
 };
 

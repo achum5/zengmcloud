@@ -1,3 +1,4 @@
+import { type PicCanvas, type PicPen, makeCanvas, pen2d } from "./canvases.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
 import type { Pt3 } from "./geometry.ts";
 
@@ -20,13 +21,13 @@ export type TexturedPlane = {
 
 type Q = { x: number; y: number };
 // One of the pictures laid on a plane, and how strongly it shows.
-export type Layer = { img: HTMLCanvasElement; alpha: number };
+export type Layer = { img: PicCanvas; alpha: number };
 
 // (Every picture laid on the plane, one over another, drawn in the
 // triangle - its corners t0, t1, t2 on the first of them - before the next
 // triangle: see drawTexturedLayers.)
 const drawTriangle = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	layers: Layer[],
 	p0: Q,
 	p1: Q,
@@ -104,12 +105,8 @@ const drawTriangle = (
 // - the building's a game, see ArenaPaint, and the stadium's in field3d -
 // and never changed after, so these never go stale.)
 const MAX_LEVEL = 2;
-const levels = new WeakMap<HTMLCanvasElement, Map<number, HTMLCanvasElement>>();
-const levelOf = (
-	img: HTMLCanvasElement,
-	lx: number,
-	ly: number,
-): HTMLCanvasElement => {
+const levels = new WeakMap<PicCanvas, Map<number, PicCanvas>>();
+const levelOf = (img: PicCanvas, lx: number, ly: number): PicCanvas => {
 	if (lx === 0 && ly === 0) {
 		return img;
 	}
@@ -125,10 +122,10 @@ const levelOf = (
 		// of two.
 		const down = ly > 0;
 		const from = down ? levelOf(img, lx, ly - 1) : levelOf(img, lx - 1, ly);
-		out = document.createElement("canvas");
+		out = makeCanvas();
 		out.width = down ? from.width : Math.max(1, Math.ceil(from.width / 2));
 		out.height = down ? Math.max(1, Math.ceil(from.height / 2)) : from.height;
-		const g = out.getContext("2d")!;
+		const g = pen2d(out)!;
 		g.imageSmoothingEnabled = true;
 		g.drawImage(from, 0, 0, out.width, out.height);
 		made.set(key, out);
@@ -146,10 +143,10 @@ const levelFor = (perPixel: number) =>
 // exact, and far cheaper than the triangles. Where the camera turns, it
 // can't be, and returns false.
 const drawRows = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	plane: TexturedPlane,
-	img: HTMLCanvasElement,
+	img: PicCanvas,
 	alpha: number,
 ): boolean => {
 	const { origin: o, alongX: ax, alongY: ay } = plane;
@@ -270,10 +267,10 @@ const drawRows = (
 // out of place, its lines and paint nowhere near the game's.
 // Anything not lying flat, or a camera tilted over, can't be: false.
 const drawFlatRows = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	plane: TexturedPlane,
-	img: HTMLCanvasElement,
+	img: PicCanvas,
 	alpha: number,
 ): boolean => {
 	const { origin: o, alongX: ax, alongY: ay } = plane;
@@ -508,17 +505,17 @@ export type PlaneTaker = {
 	texturedPlane: (
 		cam: Camera,
 		plane: TexturedPlane,
-		img: HTMLCanvasElement,
+		img: PicCanvas,
 		cols: number,
 		rows: number,
 		alpha: number,
 	) => void;
 };
 export const drawTexturedPlane = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	plane: TexturedPlane,
-	img: HTMLCanvasElement,
+	img: PicCanvas,
 	cols: number,
 	rows: number,
 	alpha = 1,
@@ -540,7 +537,7 @@ export const drawTexturedPlane = (
 // a lattice of faint lines across the stands behind the baskets. (And one
 // clip a triangle, not one for each picture.)
 export const drawTexturedLayers = (
-	ctx: CanvasRenderingContext2D,
+	ctx: PicPen,
 	cam: Camera,
 	plane: TexturedPlane,
 	all: Layer[],

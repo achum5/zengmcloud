@@ -1,3 +1,4 @@
+import type { PicCanvas } from "../court3d/canvases.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { HelmetLook, StadiumLook } from "../../../../common/types.ts";
 import { logoPicture } from "../court3d/logoPicture.ts";
@@ -49,7 +50,7 @@ const StadiumPreview = ({
 }) => {
 	const canvas = useRef<HTMLCanvasElement>(null);
 	const scratch = useMemo(() => makePreviewScratch(), []);
-	const [logo, setLogo] = useState<HTMLCanvasElement>();
+	const [logo, setLogo] = useState<PicCanvas>();
 	useEffect(() => {
 		let alive = true;
 		void logoPicture(team.imgURL).then((made) => {
@@ -64,12 +65,12 @@ const StadiumPreview = ({
 
 	// (The team's own pictures, if it has them: see StadiumLook.)
 	const [own, setOwn] = useState<{
-		end?: HTMLCanvasElement;
-		mid?: HTMLCanvasElement;
-		secondary?: HTMLCanvasElement;
-		field?: HTMLCanvasElement;
-		board?: HTMLCanvasElement;
-		trophy?: HTMLCanvasElement;
+		end?: PicCanvas;
+		mid?: PicCanvas;
+		secondary?: PicCanvas;
+		field?: PicCanvas;
+		board?: PicCanvas;
+		trophy?: PicCanvas;
 	}>({});
 	const endURL = stadium.endZoneURL;
 	const midURL = stadium.midLogoURL;
