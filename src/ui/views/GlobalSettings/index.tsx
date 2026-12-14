@@ -4,6 +4,7 @@ import { helpers } from "../../util/helpers.ts";
 import { showNotification } from "../../util/showNotification.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import RealData from "./RealData.tsx";
+import SoundPack from "./SoundPack.tsx";
 import Storage from "./Storage.tsx";
 import TableLayouts from "./TableLayouts.tsx";
 import type { View } from "../../../common/types.ts";
@@ -367,6 +368,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 							/>
 						</div>
 					) : null}
+					{__SPORT === "basketball" && SOUND_SHOWN ? <SoundPack /> : null}
 				</div>
 
 				<h2>AI Recaps</h2>

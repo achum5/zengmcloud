@@ -32,8 +32,9 @@ export type Bank = Map<Slot, AudioBuffer[]>;
 // round (s). A loop's file runs on LOOP_JOIN past that - what came next
 // where it was cut - and that is faded in under its start, so it comes
 // round with no seam (an mp3 starts and ends with a few ms of nothing, so a
-// plain loop of one would tick).
-export type Sound = { files: string[]; loop?: number };
+// plain loop of one would tick). Or the same recordings as another sound's
+// (a sound pack's for that one too, unless it has its own: see loadBank).
+export type Sound = { files: string[]; loop?: number } | { like: Slot };
 const DIR = "/audio/game/";
 // (Bumped when a file of the same name is cut again.)
 const V = 1;
@@ -43,7 +44,7 @@ const one = (name: string): string[] => [`${DIR}${name}.mp3?v=${V}`];
 export const SOUNDS: Partial<Record<Slot, Sound>> = {
 	// A man's dribble, in a big gym; the loose ball's hops the same.
 	dribble: { files: takes("dribble", 6) },
-	floor: { files: takes("dribble", 6) },
+	floor: { like: "dribble" },
 	// Sneakers on an indoor court.
 	squeak: { files: takes("squeak", 6) },
 	catch: { files: takes("catch", 5) },
@@ -90,7 +91,9 @@ export const soundEraOf = (season: number | undefined): SoundEra =>
 		? "organ"
 		: "system";
 
-const SLOTS: Slot[] = [
+// Every sound, and the name a sound pack gives its recordings (see
+// pack.ts).
+export const SLOTS: Slot[] = [
 	"dribble",
 	"floor",
 	"squeak",
@@ -143,13 +146,31 @@ const CROWD_SLOTS = new Set<Slot>([
 	"applause",
 	"organSting",
 ]);
-const rateOf = (slot: Slot): number =>
+export const rateOf = (slot: Slot): number =>
 	slot.startsWith("bed") ||
 	slot.startsWith("music") ||
 	slot === "organ" ||
 	CROWD_SLOTS.has(slot)
 		? CROWD_RATE
 		: FLOOR_RATE;
+
+// Whose recordings a sound plays (its own, or the one it is like).
+export const sourceOf = (slot: Slot): Slot => {
+	const sound = SOUNDS[slot];
+	return sound && "like" in sound ? sound.like : slot;
+};
+// One that goes round and round (the crowd's layers, the music).
+export const loopsRound = (slot: Slot): boolean => {
+	const sound = SOUNDS[sourceOf(slot)];
+	return !!sound && "loop" in sound && sound.loop !== undefined;
+};
+// NO LONGER THAN THIS HELD (s): a sound pack's recording past it is cut
+// there - a loop's at this and its join (all of the site's own are well
+// under).
+export const LOOP_LONGEST = 45;
+export const TAKE_LONGEST = 10;
+export const longestOf = (slot: Slot): number =>
+	loopsRound(slot) ? LOOP_LONGEST + LOOP_JOIN : TAKE_LONGEST;
 
 // What the bank holds (bytes), for the 3D log.
 export const bankBytes = (bank: Bank): number => {
@@ -181,6 +202,65 @@ const decoderAt = (rate: number): OfflineAudioContext | undefined => {
 	return decoder;
 };
 
+// A recording's bytes as sound, at its slot's rate (see rateOf) - or the
+// device's, from `ctx`, where that can't be had.
+export const decodeBytes = async (
+	data: ArrayBuffer,
+	slot: Slot,
+	ctx?: BaseAudioContext,
+): Promise<AudioBuffer> => {
+	const rate = rateOf(slot);
+	const low = !ctx || rate < ctx.sampleRate ? decoderAt(rate) : undefined;
+	if (low) {
+		try {
+			// (It takes the bytes for itself: a copy, in case it can't.)
+			return await low.decodeAudioData(ctx ? data.slice(0) : data);
+		} catch (error) {
+			if (!ctx) {
+				throw error;
+			}
+		}
+	}
+	if (!ctx) {
+		throw new Error("No sound here");
+	}
+	return ctx.decodeAudioData(data);
+};
+
+// ONE CHANNEL, NO LONGER THAN `most` (s): every sound is put in its place
+// by the engine (see placeOf), so a pair of channels would only be twice
+// the held; one cut short dies away over its last moment, not with a click.
+const FADE_CUT = 0.03;
+export const fitted = (
+	ctx: BaseAudioContext,
+	buf: AudioBuffer,
+	most: number,
+	fade: boolean,
+): AudioBuffer => {
+	const sr = buf.sampleRate;
+	const len = Math.min(buf.length, Math.round(most * sr));
+	if (buf.numberOfChannels === 1 && len === buf.length) {
+		return buf;
+	}
+	const y = new Float32Array(len);
+	const chans = buf.numberOfChannels;
+	for (let c = 0; c < chans; c++) {
+		const x = buf.getChannelData(c);
+		for (let i = 0; i < len; i++) {
+			y[i] = y[i]! + x[i]! / chans;
+		}
+	}
+	if (fade && len < buf.length) {
+		const n = Math.min(len, Math.round(FADE_CUT * sr));
+		for (let i = 0; i < n; i++) {
+			y[len - 1 - i] = y[len - 1 - i]! * (i / n);
+		}
+	}
+	const out = ctx.createBuffer(1, len, sr);
+	out.copyToChannel(y, 0);
+	return out;
+};
+
 // A loop's file cut down to `secs`, what ran on past that faded in under
 // its start (see SOUNDS) - so the end runs straight on into the start.
 export const joined = (
@@ -207,29 +287,46 @@ export const joined = (
 	return out;
 };
 
+// A loop from a recording of no set length (a sound pack's): all of it,
+// what ran on past its last LOOP_JOIN faded in under its start.
+export const joinedWhole = (
+	ctx: BaseAudioContext,
+	buf: AudioBuffer,
+): AudioBuffer =>
+	joined(
+		ctx,
+		buf,
+		(buf.length - Math.round(LOOP_JOIN * buf.sampleRate)) / buf.sampleRate,
+	);
+
+// WHERE A TAKE COMES FROM: the site's file (its path), or a sound pack's
+// recording (its bytes: see pack.ts).
+type Source = string | ArrayBuffer;
 const decode = async (
 	ctx: BaseAudioContext,
-	url: string,
+	src: Source,
 	slot: Slot,
-	loop: number | undefined,
+	loop: number | "whole" | undefined,
 ): Promise<AudioBuffer> => {
-	const res = await fetch(url);
-	if (!res.ok) {
-		throw new Error(`${url}: ${res.status}`);
-	}
-	const data = await res.arrayBuffer();
-	const rate = rateOf(slot);
-	let buf: AudioBuffer | undefined;
-	const low = rate < ctx.sampleRate ? decoderAt(rate) : undefined;
-	if (low) {
-		try {
-			// (It takes the bytes for itself: a copy, in case it can't.)
-			buf = await low.decodeAudioData(data.slice(0));
-		} catch {
-			buf = undefined;
+	let data: ArrayBuffer;
+	if (typeof src === "string") {
+		const res = await fetch(src);
+		if (!res.ok) {
+			throw new Error(`${src}: ${res.status}`);
 		}
+		data = await res.arrayBuffer();
+	} else {
+		data = src;
 	}
-	buf ??= await ctx.decodeAudioData(data);
+	const buf = fitted(
+		ctx,
+		await decodeBytes(data, slot, ctx),
+		longestOf(slot),
+		loop === undefined,
+	);
+	if (loop === "whole") {
+		return joinedWhole(ctx, buf);
+	}
 	return loop !== undefined ? joined(ctx, buf, loop) : buf;
 };
 
@@ -244,43 +341,76 @@ export const forgetBank = () => {
 };
 const decodeKept = (
 	ctx: BaseAudioContext,
-	url: string,
+	key: string,
+	src: Source,
 	slot: Slot,
-	loop: number | undefined,
+	loop: number | "whole" | undefined,
 ): Promise<AudioBuffer | undefined> => {
-	let p = decoded.get(url);
+	let p = decoded.get(key);
 	if (!p) {
-		p = decode(ctx, url, slot, loop).catch(() => {
+		p = decode(ctx, src, slot, loop).catch(() => {
 			// (Asked for again next game.)
-			decoded.delete(url);
+			decoded.delete(key);
 			return undefined;
 		});
-		decoded.set(url, p);
+		decoded.set(key, p);
 	}
 	return p;
 };
 
+const heard = (bufs: (AudioBuffer | undefined)[]): AudioBuffer[] =>
+	bufs.filter((b): b is AudioBuffer => !!b);
+
+// A SOUND PACK, as this device keeps it (see pack.ts): the recordings it
+// has for each sound, takes in order. `id` tells one pack from the next.
+export type PackTakes = { id: number; takes: Map<Slot, ArrayBuffer[]> };
+
 // Everything, for a device that has turned sound on, for the night's era
-// (one that won't come is left out: not heard). In an old barn the organ is
-// its music: its loop through a break, and its riff into a long dead ball
-// (see engine.ts).
+// (one that won't come is left out: not heard). A sound pack's recordings
+// for a sound in place of the site's - for one like another (see SOUNDS),
+// its own or else the other's - and the site's for all it hasn't. In an
+// old barn the organ is its music: its loop through a break, and its riff
+// into a long dead ball (see engine.ts).
 export const loadBank = async (
 	ctx: BaseAudioContext,
 	era: SoundEra = "system",
+	pack?: PackTakes,
 ): Promise<Bank> => {
 	const bank: Bank = new Map();
 	const slots = SLOTS.filter((slot) => (ERA_ONLY[slot] ?? era) === era);
 	await Promise.all(
 		slots.map(async (slot) => {
-			const sound = SOUNDS[slot];
-			if (!sound || sound.files.length === 0) {
-				return;
+			const from = sourceOf(slot);
+			const own = pack?.takes.get(slot);
+			const packed = own ?? pack?.takes.get(from);
+			let bufs: AudioBuffer[] = [];
+			if (pack && packed) {
+				const whose = own ? slot : from;
+				const loop = loopsRound(slot) ? "whole" : undefined;
+				bufs = heard(
+					await Promise.all(
+						packed.map((data, k) =>
+							decodeKept(
+								ctx,
+								`pack:${pack.id}:${whose}:${k}`,
+								data,
+								slot,
+								loop,
+							),
+						),
+					),
+				);
 			}
-			const bufs = (
-				await Promise.all(
-					sound.files.map((u) => decodeKept(ctx, u, slot, sound.loop)),
-				)
-			).filter((b): b is AudioBuffer => !!b);
+			// (The site's, for one the pack hasn't - or has none of that would
+			// play here.)
+			const sound = SOUNDS[from];
+			if (bufs.length === 0 && sound && !("like" in sound)) {
+				bufs = heard(
+					await Promise.all(
+						sound.files.map((u) => decodeKept(ctx, u, u, slot, sound.loop)),
+					),
+				);
+			}
 			if (bufs.length > 0) {
 				bank.set(slot, bufs);
 			}

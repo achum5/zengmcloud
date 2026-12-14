@@ -37,6 +37,7 @@ import {
 import { scorersTableFor } from "./scorersTable.ts";
 import { GameSound, type SoundFrame } from "./sound/engine.ts";
 import { bankBytes, forgetBank, loadBank, soundEraOf } from "./sound/bank.ts";
+import { readPack } from "./sound/pack.ts";
 import { setBallSeason } from "./gameBall.ts";
 import { keepSoundAwake, wakeSound } from "./sound/context.ts";
 import { onSoundVolume, soundVolume, useSound } from "./sound/setting.ts";
@@ -3013,14 +3014,17 @@ const Court3D = ({
 		const loud = onSoundVolume(() => g.setVolume(soundVolume()));
 		let gone = false;
 		const began = performance.now();
-		void loadBank(ctx, era).then((bank) => {
+		void (async () => {
+			// (This device's own sound pack, if it has one: see pack.ts.)
+			const pack = await readPack();
+			const bank = await loadBank(ctx, era, pack);
 			if (!gone) {
 				g.setBank(bank);
 				logLine(
-					`game sound in: ${(bankBytes(bank) / 1e6).toFixed(1)} MB held (${Math.round(performance.now() - began)} ms)`,
+					`game sound in: ${(bankBytes(bank) / 1e6).toFixed(1)} MB held${pack ? `, sound pack ${pack.takes.size} sounds` : ""} (${Math.round(performance.now() - began)} ms)`,
 				);
 			}
-		});
+		})();
 		return () => {
 			gone = true;
 			awake();

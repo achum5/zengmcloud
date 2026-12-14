@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1392,
+		date: "2026-12-14",
+		text: "You can now use your own sounds in 3D games. In Global Settings, Sound Pack > Import takes a .zip of audio files, each named for the sound it replaces (cheer-0.mp3, bed2.wav and so on: the ? lists the names). Anything the pack doesn't have keeps the game's own sound. A pack stays on the device you import it on, and Remove takes it off.",
+	},
+	{
 		n: 1391,
 		date: "2026-12-13",
 		text: "3D games should run a little smoother on phones again. Each frame now throws away about another tenth less for the phone to clear: working out how hard each player is driving, leaning into a turn and moving his feet no longer makes something new every time it checks where he is. The game and the look are exactly the same.",
