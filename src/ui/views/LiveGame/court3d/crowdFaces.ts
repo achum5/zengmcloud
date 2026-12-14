@@ -1,4 +1,5 @@
 import { svgPainted, type PicCanvas } from "./canvases.ts";
+import { logFailed } from "./runLog.ts";
 import { generate } from "facesjs";
 import { makeCourtRng } from "../courtRng.ts";
 
@@ -77,7 +78,8 @@ const faceOf = async (n: number): Promise<CrowdFace | undefined> => {
 			skin: face.body?.color ?? "#d9a77f",
 			female: femaleAt(n),
 		};
-	} catch {
+	} catch (error) {
+		logFailed("a fan's face", error);
 		return undefined;
 	}
 };

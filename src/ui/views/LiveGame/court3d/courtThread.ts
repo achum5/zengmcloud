@@ -3,7 +3,7 @@ import { makeCourt } from "./court.ts";
 import { headsLineBy } from "./headWorker.ts";
 import { tellHere } from "./here.ts";
 import { watchMemory } from "./memory.ts";
-import { logTo, pageAway } from "./runLog.ts";
+import { logFailed, logLine, logTo, pageAway } from "./runLog.ts";
 import type { FromThread, Handed, ToThread } from "./threadWire.ts";
 import type { CourtSays, End, PageSays } from "./wall.ts";
 
@@ -45,6 +45,8 @@ export const serveCourt = (
 	// A drawing in SVG: painted by the page, asked of it (see canvases.ts) -
 	// its pixels.
 	let asked = 0;
+	// (How it is going, told in the log a few times early on: see `told`.)
+	const drawings = { painted: 0, failed: 0, faces: 0 };
 	const asks = new Map<
 		number,
 		{
@@ -127,10 +129,20 @@ export const serveCourt = (
 						hears?.({ k: "test", at: said.at + fromPage });
 						return;
 				}
+				if (said.k === "face") {
+					drawings.faces += 1;
+				}
 				hears?.(said);
 				return;
 			}
 			case "draw":
+				for (const after of TOLD_AFTER) {
+					setTimeout(() => {
+						logLine(
+							`here: ${drawings.faces} faces heard, ${asked} drawings asked of the page, ${drawings.painted} painted, ${drawings.failed} failed`,
+						);
+					}, after);
+				}
 				stopLooks = made.looks.start();
 				stopGame = made.game.start();
 				stopFrames = made.frames({
@@ -159,8 +171,11 @@ export const serveCourt = (
 				asks.delete(m.n);
 				if (a) {
 					if (m.got) {
+						drawings.painted += 1;
 						a.resolve(m.got as never);
 					} else {
+						drawings.failed += 1;
+						logFailed("a drawing painted by the page", m.failed);
 						a.reject(new Error(m.failed ?? "not painted"));
 					}
 				}
@@ -184,3 +199,6 @@ export const serveCourt = (
 		}
 	};
 };
+
+// When how its drawings are going is told (ms after it starts drawing).
+const TOLD_AFTER = [3000, 8000, 20000];

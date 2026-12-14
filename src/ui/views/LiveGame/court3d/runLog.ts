@@ -197,6 +197,17 @@ export const logLine = (text: string) => {
 	}
 	lineAt(t, text);
 };
+// WHAT FAILED WHERE NOTHING ELSE SAYS SO (a head left plain, a fan's face
+// left out): the first few of each kind, with why - the rest only counted.
+const failsTold = new Map<string, number>();
+export const logFailed = (what: string, error: unknown) => {
+	const n = (failsTold.get(what) ?? 0) + 1;
+	failsTold.set(what, n);
+	if (n <= FAILS_TOLD) {
+		logLine(`${what} failed (${n}): ${String(error)}`);
+	}
+};
+const FAILS_TOLD = 3;
 // Something that happened on another thread, then (ms since 1970: see
 // logTo).
 export const logLineAt = (at: number, text: string) => {

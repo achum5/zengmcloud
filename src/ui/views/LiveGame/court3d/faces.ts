@@ -20,6 +20,7 @@ import {
 	type HeadPlan,
 } from "./faceLayers.ts";
 import { LOOK as GL_LOOK } from "./gpu/look.ts";
+import { logFailed } from "./runLog.ts";
 import { HEADS } from "./gpu/setting.ts";
 
 export {
@@ -379,6 +380,7 @@ const deepNext = () => {
 			}
 			tiles = await Promise.all(made);
 		} catch (error) {
+			logFailed("a head with depth's drawings", error);
 			pageFree();
 			job.reject(error);
 			return;
@@ -502,8 +504,9 @@ export const loadHead = async (
 			);
 			return { sprite };
 		}
-	} catch {
+	} catch (error) {
 		// A face that will not draw just leaves him with a plain head.
+		logFailed("a head's picture", error);
 	}
 	return {};
 };
