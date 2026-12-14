@@ -279,6 +279,8 @@ export type PlayerState = {
 	// with how hard he is speeding up, pulling up and turning (see tipAt),
 	// and rocked back off a man he has just come together with (joltAt).
 	over?: [number, number];
+	// Impulse in body coordinates during a contested finish (forward, left).
+	finishHit?: [number, number];
 	// How far up off the floor he is for his legs to hang loose under him (0
 	// on it, to 1 - see hanging): worked out from how high he is, if not said
 	// (his picture is made standing on the floor, and told).
@@ -8908,6 +8910,19 @@ const playerAt = (
 		moving: here.moving,
 		...now,
 	};
+	if (
+		shown &&
+		!plain &&
+		leap?.jump &&
+		now.z > 0 &&
+		(LAYUPS.has(leap.anim) || leap.anim === "floater" || leap.anim === "floaterKick") &&
+		!stoppageAt(tl, t)
+	) {
+		const hit = finishImpactAt(tl, tr, t, yaw, leap.t0);
+		if (hit) {
+			out.finishHit = hit;
+		}
+	}
 	if (over) {
 		out.over = over;
 	}
@@ -11932,12 +11947,31 @@ const leanOn = (
 	}
 	return [x / (2 * k + 1), y / (2 * k + 1)];
 };
-export const joltAt = (
+// Normalized collision impulse only. A slow post lean or an earlier
+// possession must not register as a hit while the shooter is in the air.
+export const finishImpactAt = (
 	tl: CourtTimeline,
 	tr: Track,
 	t: number,
 	yaw: number,
+	gather: number,
 ): [number, number] | undefined => {
+	const [x, y] = impactVector(tl, tr, t, gather);
+	if (x === 0 && y === 0) {
+		return undefined;
+	}
+	const c = Math.cos(yaw);
+	const s = Math.sin(yaw);
+	return [x * c + y * s, x * s - y * c];
+};
+
+const NO_IMPACT = [0, 0] as const;
+const impactVector = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	impactSince = -Infinity,
+): readonly [number, number] => {
 	let jx = 0;
 	let jy = 0;
 	const c1 = Math.floor(t / JOLT_CHUNK);
@@ -11947,6 +11981,7 @@ export const joltAt = (
 			const since = t - j.t;
 			if (
 				(j.a !== tr.pid && j.b !== tr.pid) ||
+				j.t < impactSince ||
 				since < 0 ||
 				since >= JOLT_IN + JOLT_OUT
 			) {
@@ -11967,6 +12002,16 @@ export const joltAt = (
 		jx /= m;
 		jy /= m;
 	}
+	return m === 0 ? NO_IMPACT : [jx, jy];
+};
+
+export const joltAt = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	yaw: number,
+): [number, number] | undefined => {
+	const [jx, jy] = impactVector(tl, tr, t);
 	// (And leaning on whoever he is up against, eased between samples.)
 	const g = Math.floor(t / JOLT_DT);
 	const u = t / JOLT_DT - g;
@@ -12321,8 +12366,45 @@ const poseOfState = (st: PlayerState): Posed => {
 		},
 	};
 };
+// Brace with the free arm once the guide hand has separated. Let the
+// torso yield only after the ball leaves, then recover before landing.
+// Filmed gathers have their own guide-hand timing, so leave them intact.
+const absorbFinish = (p: Pose, st: PlayerState): Pose => {
+	const hit = st.finishHit;
+	if (!hit || plain || st.z <= 0) {
+		return p;
+	}
+	const release = st.anim === "floater" || st.anim === "floaterKick" ? 0.5 : 0.6;
+	const after = st.phase - release;
+	const air = smooth01(st.z / 0.5) * smooth01((0.93 - st.phase) / 0.15);
+	const yieldToHit = st.holding || st.grip !== undefined
+		? 0
+		: air * smooth01(after / 0.12);
+	const brace = st.keys ? yieldToHit : air * smooth01((after + 0.12) / 0.12);
+	if (brace <= 0) {
+		return p;
+	}
+	const [forward, left] = hit;
+	const strength = Math.hypot(forward, left);
+	// A defender on the free-arm side folds that elbow toward the
+	// ribs. Contact on the shooting side opens the other arm for balance.
+	const across = st.mirror ? -left : left;
+	const fold = brace * (14 * strength - 8 * across);
+	const spread = brace * (6 * strength + 14 * across);
+	return {
+		...p,
+		lean: p.lean + 9 * forward * yieldToHit,
+		tilt: p.tilt + 11 * left * yieldToHit,
+		...(st.mirror
+			? { elN: p.elN + fold, abN: p.abN + spread }
+			: { elF: p.elF + fold, abF: p.abF + spread }),
+	};
+};
 const ownPoseOf = (st: PlayerState): Posed => {
-	const p0 = hanging(poseFor(st), st.aloft ?? aloftAt(st.z));
+	const p0 = absorbFinish(
+		hanging(poseFor(st), st.aloft ?? aloftAt(st.z)),
+		st,
+	);
 	const turned = lookTwist(st);
 	const p = turned ? { ...p0, twist: p0.twist + turned } : p0;
 	const q = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);

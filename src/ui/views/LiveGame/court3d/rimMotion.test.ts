@@ -1,6 +1,7 @@
 import { assert, test } from "vitest";
 import { dunkHeight } from "./dunkFlight.ts";
-import { onRim, type PlayerState } from "./evaluate.ts";
+import type { CourtTimeline, Track } from "./director.ts";
+import { finishImpactAt, onRim, poseOf, type PlayerState } from "./evaluate.ts";
 import { type AnimName, bodyOf, holdBall, mirror, poseNow, skeleton } from "./poses.ts";
 
 const body = bodyOf();
@@ -107,6 +108,71 @@ test("dunk flight keeps every contact height and falls through intermediate keys
 			assert.isAtMost(z, prior + 1e-10);
 			assert.isAtLeast(z, 0);
 			prior = z;
+		}
+	}
+});
+
+test("only an opponent closing hard during the gather produces an impact", () => {
+	const track = (pid: number, team: 0 | 1, x: number): Track => ({
+		pid, team, start: { x, y: 10 }, moves: [], acts: [], arms: [],
+		faces: [], looks: [], shown: [[0, true]],
+	});
+	const shooter = track(1, 0, 0);
+	shooter.moves.push({
+		t0: 0, t1: 400, from: shooter.start, to: { x: 4, y: 10 },
+		anim: "run", steady: true,
+	});
+	const game = (other: Track) => ({
+		tracks: new Map([[1, shooter], [2, other]]),
+	}) as CourtTimeline;
+	const slow = track(2, 1, 6.2);
+	slow.moves.push({
+		t0: 400, t1: 900, from: slow.start, to: { x: 5.2, y: 10 },
+		anim: "run", steady: true,
+	});
+	assert.equal(finishImpactAt(game(slow), shooter, 800, 0, 0), undefined);
+	const tl = game(track(2, 1, 5));
+	const hit = finishImpactAt(tl, shooter, 440, 0, 0)!;
+	assert.isBelow(hit[0], -0.8);
+	assert.closeTo(hit[1], 0, 1e-8);
+	const side = finishImpactAt(tl, shooter, 440, Math.PI / 2, 0)!;
+	assert.closeTo(side[1], hit[0], 1e-8);
+	assert.equal(finishImpactAt(tl, shooter, 440, 0, 400), undefined);
+	assert.equal(finishImpactAt(tl, shooter, 900, 0, 0), undefined);
+	assert.equal(finishImpactAt(game(track(2, 0, 5)), shooter, 440, 0, 0), undefined);
+	assert.equal(finishImpactAt(game(track(2, 1, 8)), shooter, 440, 0, 0), undefined);
+});
+
+test("the free elbow braces without changing the shot, then the torso yields and recovers", () => {
+	for (const anim of ["layup", "powerLayup", "layupHop", "layupClutch", "reverseLayup",
+		"fingerRoll", "scoop", "floater", "floaterKick"] as const) {
+		const release = anim.startsWith("floater") ? 0.5 : 0.6;
+		for (const left of [true, false]) {
+			const state: PlayerState = {
+				pid: 7, team: 0, shown: true, moving: true, x: 0, y: 0, z: 1,
+				yaw: 0, anim, phase: release, mirror: left,
+			};
+			const hit: [number, number] = [-0.6, left ? 0.8 : -0.8];
+			for (let i = 0; i <= 12; i++) {
+				const st = { ...state, phase: release - i / 100, holding: true };
+				const open = poseOf(st);
+				const braced = poseOf({ ...st, finishHit: hit });
+				const a = holdBall(body, open, anim, false, left).ball;
+				const b = holdBall(body, braced, anim, false, left).ball;
+				assert.closeTo(a.f, b.f, 1e-8);
+				assert.closeTo(a.s, b.s, 1e-8);
+				assert.closeTo(a.u, b.u, 1e-8);
+				if (i === 0) {
+					const free = left ? "elN" : "elF";
+					assert.isAbove(braced[free], open[free] + 10);
+				}
+			}
+			const air = { ...state, phase: release + 0.12 };
+			const bent = poseOf({ ...air, finishHit: hit });
+			assert.isBelow(bent.lean, poseOf(air).lean - 4);
+			assert.closeTo(bent.tilt - poseOf(air).tilt, 11 * hit[1], 1e-8);
+			const land = { ...state, phase: 0.93, z: 0 };
+			assert.deepEqual(poseOf({ ...land, finishHit: hit }), poseOf(land));
 		}
 	}
 });
