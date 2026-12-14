@@ -13,6 +13,10 @@
 // Only numbers and plain arithmetic (Math.exp is the same on every device),
 // and the draw (0-1) passed in - so every device stages the same finish.
 
+// Feet from the rim where the last strides begin. The same limit
+// applies when deciding whether a rebounder needs a dribble first.
+export const gatherRadius = (dunk: boolean): number => (dunk ? 6 : 7);
+
 export type FinishName =
 	"layup" | "fingerRoll" | "reverseLayup" | "powerLayup" | "scoop";
 

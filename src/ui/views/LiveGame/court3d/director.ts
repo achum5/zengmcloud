@@ -12,6 +12,7 @@ import { lineOf } from "./board.ts";
 import {
 	finishFrom,
 	finishOdds,
+	gatherRadius,
 	type FinishName,
 	pickFinish,
 } from "./finishes.ts";
@@ -1829,11 +1830,7 @@ const OWN_MOVE_AFTER = 700;
 // And as long a run as this (feet), timed to be somewhere by some time: a
 // quick man there sooner.
 const QUICK_LONG = 20;
-// Driving to the rim, how far out (feet, from the middle of the rim) he
-// gathers it for a layup, and for a dunk; and the most his last strides in
-// to a layup cover, up into the air and all.
-const LAYUP_GATHER = 7;
-const DUNK_GATHER = 6;
+// Maximum distance covered by the final layup strides, in feet.
 const LAYUP_STRIDE = 4.5;
 // Up off the floor for a layup, or a floater, how fast at the most he goes
 // on in the air (feet a second); how hard he pulls up from it coming down
@@ -15620,7 +15617,7 @@ class Director {
 		// way out, up off them, and it meets him at the top - from where the
 		// passer is when he throws it. (With a little to spare: pulled up and
 		// the ball up over his head before it goes.)
-		const back = Math.min(DUNK_GATHER - dist(P, rim), la * 0.5);
+		const back = Math.min(gatherRadius(true) - dist(P, rim), la * 0.5);
 		const gathered = (ms: number) =>
 			la >= 4 && dist(Q, rim) - dist(P, rim) >= 2 && back > 0.3
 				? ms * timeTo(ms, (la - back) / la)
@@ -16348,6 +16345,9 @@ class Director {
 				}
 			}
 		}
+		const dunkFinish =
+			plan.kind !== "foul" &&
+			(plan.finish === "dunk" || plan.finish === "poster");
 		// A putback off a long rebound - swatted out, say: he takes it back in
 		// to the rim first.
 		const drove =
@@ -16355,7 +16355,7 @@ class Director {
 			lob === undefined &&
 			this.holder === shooter &&
 			P !== undefined &&
-			dist(this.posOf(shooter), P) > 6;
+			dist(this.posOf(shooter), rim) > gatherRadius(dunkFinish);
 		if (drove && P) {
 			t = this.driveTo(shooter, P, t, dir, "plain");
 			t = Math.max(t, this.hold(shooter, t, "hold"));
@@ -16445,10 +16445,7 @@ class Director {
 		// his last strides, at the pace he drove, take him in and up (see
 		// carry) - not right under the rim, pulled up there and gone up from
 		// a standstill.
-		const slam =
-			close &&
-			plan.kind !== "foul" &&
-			(plan.finish === "dunk" || plan.finish === "poster");
+		const slam = close && dunkFinish;
 		const drive = this.track(shooter)?.moves.at(-1);
 		// (When it is in his hands from, if it is: a pass to him still in
 		// the air as he gets there, he takes it as it comes, not before.)
@@ -16467,7 +16464,7 @@ class Director {
 			const la = dist(drive.from, drive.to);
 			const near = dist(drive.to, rim);
 			const back = Math.min(
-				(slam ? DUNK_GATHER : LAYUP_GATHER) - near,
+				gatherRadius(slam) - near,
 				la * 0.5,
 			);
 			if (la >= 4 && dist(drive.from, rim) - near >= 2 && back > 0.3) {
