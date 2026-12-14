@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1409,
+		date: "2026-12-14",
+		text: "3D games: the camera follows the man dribbling instead of the bouncing ball, so it shakes about half as much on crossovers. The ball now falls and comes back up like a real ball on crossovers, spins the right way on drives across the floor, and stays on the same side of a player as he turns to pick it up. Bounce sounds come from the same timing as the ball. Players also follow curved paths more smoothly instead of cutting corners, and defenders closing out from an angle slow down sooner so they don't slide past their man.",
+	},
+	{
 		n: 1408,
 		date: "2026-12-14",
 		text: "Shared leagues: a draft pick made on one device now always reaches everyone else. A pick could show up in the draft results and the news on every device while the player himself stayed in the draft pool everywhere but on the device that made it.",
