@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1402,
+		date: "2026-12-14",
+		text: "Smart CPU free agents now ask what the CPU teams would really pay them. Many good free agents used to ask far more than any Smart CPU team would give, sit unsigned all summer, and sign for almost nothing on opening night. Now most sign in the first days of free agency: in test leagues, free agents rated 55+ signing in the summer went from about 1 in 3 to more than 8 in 10. The best free agents ask about what they did before; role players and older players ask less, and those are the asks your team sees too.",
+	},
+	{
 		n: 1401,
 		date: "2026-12-14",
 		text: "3D players get up the floor after the ball changes hands more like NBA players. The man catching the inbound pass is already on his way up the floor as it comes instead of standing still and then bursting off, teammates running up after a basket go only as deep as their spot in the play instead of past it and back out, and defenders running back after a shot no longer trail the play by a few steps. Stop-and-go starts on the way up the floor are down about 40%, and defenders are about 3 feet nearer their basket five seconds after a change of possession.",

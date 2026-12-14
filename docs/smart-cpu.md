@@ -3687,3 +3687,78 @@ in hand when the market asked whether another team would give more
 (`bestRealOffer`, `beat`), and a bidder's want past what the seller needs is
 no bound on its offer's worth, so the market stopped before the team that
 would. Now only real offers set where it stops (worth.test.ts, the market).
+
+## Free agents' asks from the teams' own reads (2026-12-14)
+
+The capability review (12-13) found free agency stuck: arena leagues ended
+the summer with most free agents 55+ still unsigned (7 of 8, 2 of 5), and
+they signed on opening night for next to nothing. In the owner's DBA league
+CPU teams signed 5, 9 and 1 free agents 58+ in the 2023-25 summers.
+
+**Why.** A free agent's ask comes from the game's auction
+(`normalizeContractDemands`): round after round every team with room bids,
+and a player with two bids asks more, one with none asks less, until about
+one team wants him at his price. The bidders were vanilla's - players drawn
+at random by value, every one a team could fit - so asks landed where
+vanilla's teams would sign. Smart teams sign the free agent they gain most
+from at his ask, by more than their read of him could be off
+(`smartVanillaSigning`), and for most good free agents no team would pay
+that ask. They waited all summer, and only the preseason's auction, with the
+summer's room spent, brought the asks down.
+
+**What changed** (`smartCpu/asks.ts`, `askBidder`). With the smart CPU on,
+the auction's bidders are the smart teams themselves, bidding the way they
+sign: of the ten best free agents a team may sign at their asks with the
+room it has now, the one it gains most from by more than its margin, then
+the best of the rest with the room left. A team's gain is read at a grid of
+salaries and in between, at the exact terms the player would sign for. For
+free agents as free agency opens and for players released in season. Not
+for re-signing's asks: that auction counts every expiring contract as on the
+market, and bidders who go for the best leave everyone past the first few
+dozen with no bid, asking the minimum of his own team (tried: 0.8% of
+mid players' re-sign asks went to the minimum). Not for the preseason's
+auction either: there the season has turned and the phase has not, so the
+teams' reads are a season off. Vanilla's teams and smart-off leagues keep
+vanilla's bidders.
+
+**Measured.** One summer of the same arena league (seed 1), each way: free
+agents 50+ signed in the summer 12 of 14 against 6 of 14; the best one asked
+about the same (31% of the cap against 30%), a 25-year-old 58 10% against
+20%, a 34-year-old 59 4% against 12%. Free agency took 3.9 minutes against
+4.9.
+
+Six seasons, two arena seeds (`zz_capProbe`, all 30 teams smart, against
+master the same day):
+
+|                                         | seed 1 | master | seed 2 | master |
+| --------------------------------------- | ------ | ------ | ------ | ------ |
+| free agents 55+ signed in the summer    | 21/28  | 11/37  | 25/27  | 12/29  |
+| ... 58+                                 | 10/11  | 8/18   | 12/12  | 8/12   |
+| ... 50+                                 | 34/72  | 22/87  | 45/68  | 21/74  |
+| median pay of the 55+ signed, % of cap  | 6.6    | 23.2   | 9.0    | 27.4   |
+| expiring 55+ re-signed                  | 90%    | 87%    | 90%    | 90%    |
+| young 58+ sold by teams under .450/year | 1.0    | 1.3    | 2.0    | 1.3    |
+| distinct champions                      | 5      | 1      | 3      | 2      |
+| teams that never made the playoffs      | 2      | 5      | 4      | 5      |
+| win% year to year                       | .73    | .82    | .85    | .84    |
+| trades a season                         | 18.5   | 16.0   | 17.2   | 17.8   |
+
+- On master the summer's unsigned 55+ signed in the preseason or on opening
+  night (18 of 22 that signed later, median 3.5% of the cap) or never; with
+  the change none were left for opening night. They sign for what they end
+  up signing for on master, weeks earlier, and the better ones for more.
+- Stars ask what they did; role players and older free agents ask less
+  (30-and-over 55-59s often near the minimum, as on master's opening night).
+- Re-signing is unchanged (re-sign asks are still vanilla's). Young 58+
+  sold by bad teams, every one in the last year of his deal on master: about
+  the same.
+- The bids take about 10 seconds a season, most of it on in-season
+  releases (a season takes about 35 minutes).
+
+DBA league copy (the owner's, played on with every team the CPU's through
+the 2026 playoffs and draft, then the summer each way from the same save):
+free agents 55+ signed in the summer 8 of 10 against 5 of 10, 58+ 4 of 4
+against 2 of 4, 50+ 17 of 26 against 11 of 26. On master a 28-year-old 62
+asked 20% at the open, went unsigned all summer and signed a week into the
+season for 1.6%; with the change he signed on day one for 12%. Free agency
+took 7.6 minutes against 9.9.

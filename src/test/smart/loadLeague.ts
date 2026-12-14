@@ -1,3 +1,4 @@
+import { isSchoolTid } from "../../common/college.ts";
 import { league } from "../../worker/core/index.ts";
 import { idb } from "../../worker/db/index.ts";
 import { helpers } from "../../worker/util/index.ts";
@@ -47,6 +48,13 @@ export const loadLeagueFile = async (file: string) => {
 			await import("../../worker/core/smartCpu/vanilla.ts");
 		Object.assign(vanillaSigningSettings, JSON.parse(env.VANILLA_SET));
 	}
+	// ASK_SET: free agents' asks from the smart CPU's bids (smartAskSettings),
+	// likewise.
+	if (env.ASK_SET) {
+		const { smartAskSettings } =
+			await import("../../worker/core/smartCpu/asks.ts");
+		Object.assign(smartAskSettings, JSON.parse(env.ASK_SET));
+	}
 	if (env.MARGIN_SET) {
 		const { marginSettings } =
 			await import("../../worker/core/realisticFrontOffice/margin.ts");
@@ -84,7 +92,9 @@ export const loadLeagueFile = async (file: string) => {
 			hasRookieContracts: true,
 			maxGid: undefined,
 			startingSeason: data.startingSeason ?? unwrap(ga.startingSeason),
-			teams: data.teams,
+			// School rows come in through the stream, as on an upload
+			// (leagueFileUpload).
+			teams: data.teams.filter((t: any) => !isSchoolTid(t.tid)),
 			version: data.version,
 		},
 		getLeagueOptions: undefined,

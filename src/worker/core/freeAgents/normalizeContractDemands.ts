@@ -11,6 +11,8 @@ import { randInt, shuffle, uniform } from "../../../common/random.ts";
 import { getCumulativeWeights } from "./getCumulativeWeights.ts";
 import { getInSeasonContractExp } from "./decreaseDemands.ts";
 import { getContractSummaryOrThrow } from "../contract/index.ts";
+import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
+import { askBidder, smartAskSettings } from "../smartCpu/asks.ts";
 
 const TEMP = 0.35;
 const LEARNING_RATE = 0.5;
@@ -181,6 +183,18 @@ export const normalizeContractDemands = async ({
 		playerInfosCurrent = playerInfos;
 	}
 
+	// With the smart CPU on, teams bid on free agents as they sign them
+	// (smartCpu/asks.ts), with the room they have now. Not on the market
+	// re-signing sets asks by, where every expiring contract is counted as on
+	// the market, nor as the preseason opens, when the season has turned and
+	// the phase not yet (a team's read would be of the wrong seasons).
+	const smartBids =
+		numRounds > 0 &&
+		(type === "freeAgentsOnly" ||
+			(type === "dummyExpiringContracts" && !nextSeason)) &&
+		smartVanillaOn() &&
+		smartAskSettings.on;
+
 	const teams = (await idb.cache.teams.getAll())
 		.filter((t) => !t.disabled)
 		.map((t) => ({
@@ -189,6 +203,11 @@ export const normalizeContractDemands = async ({
 		}));
 	for (const t of teams) {
 		const contracts = (await team.getContracts(t.tid)).filter((contract) => {
+			// The room it has now, as it signs: every contract it pays.
+			if (smartBids) {
+				return true;
+			}
+
 			if (pidsSet?.has(contract.pid)) {
 				return false;
 			}
@@ -201,6 +220,42 @@ export const normalizeContractDemands = async ({
 		});
 		t.payroll = await team.getPayroll(contracts);
 	}
+
+	// nextSeason is for newPhasePreseason, where season has already been incremented but phase has not been updated yet
+	const contractStartSeason = getContractStartSeason(
+		nextSeason ? PHASE.PRESEASON : undefined,
+	);
+	const minNewContractExp =
+		contractStartSeason + g.get("minContractLength") - 1;
+
+	const bidder = smartBids
+		? await askBidder({
+				minContract,
+				maxContract,
+				// As the loop setting each player's demand below makes them.
+				termsOf: (p, contractAmount) => {
+					const inSeasonShortContract =
+						type === "dummyExpiringContracts" &&
+						contractAmount >= maxContract / 4;
+					const amount = helpers.bound(
+						helpers.roundContract(
+							inSeasonShortContract
+								? (contractAmount + maxContract / 4) / 2
+								: contractAmount,
+						),
+						minContract,
+						maxContract,
+					);
+					let exp = inSeasonShortContract
+						? getInSeasonContractExp(amount, contractStartSeason)
+						: getExpiration(p, false, contractStartSeason);
+					if (p.tid === PLAYER.FREE_AGENT && exp < minNewContractExp) {
+						exp = minNewContractExp;
+					}
+					return { amount, exp };
+				},
+			})
+		: undefined;
 
 	//console.time("foo");
 	const updatedPIDs = new Set<number>();
@@ -230,6 +285,12 @@ export const normalizeContractDemands = async ({
 				(p) =>
 					p.contractAmount <= capSpace && p.numBids < NUM_BIDS_BEFORE_REMOVED,
 			);
+			if (bidder) {
+				for (const p of await bidder.bids(t.tid, availablePlayers, capSpace)) {
+					p.numBids += 1;
+				}
+				continue;
+			}
 			while (capSpace > minContract && availablePlayers.length > 0) {
 				const weights = getCumulativeWeights(availablePlayers, PARAM);
 				const draw = Math.random() * weights.at(-1)!;
@@ -366,13 +427,6 @@ export const normalizeContractDemands = async ({
 			}
 		}
 	}
-
-	// nextSeason is for newPhasePreseason, where season has already been incremented but phase has not been updated yet
-	const contractStartSeason = getContractStartSeason(
-		nextSeason ? PHASE.PRESEASON : undefined,
-	);
-	const minNewContractExp =
-		contractStartSeason + g.get("minContractLength") - 1;
 
 	// A dry run stops here: the auction is already complete, and everything it
 	// produced lives on `playerInfos` rather than on the player records (they are

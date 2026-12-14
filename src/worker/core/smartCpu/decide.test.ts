@@ -407,3 +407,89 @@ test(
 		assert.deepStrictEqual(saved?.value, rested);
 	},
 );
+
+test(
+	"free agents' asks: a free agent asking more than the minimum asks what a team with the room would sign him for",
+	{ timeout: 1_800_000 },
+	async () => {
+		const { normalizeContractDemands } =
+			await import("../freeAgents/normalizeContractDemands.ts");
+		const { setContractDemandFromCurrentContract } =
+			await import("../contract/index.ts");
+		const { default: getPayroll } = await import("../team/getPayroll.ts");
+		const { currentOutlook } =
+			await import("../realisticFrontOffice/market.ts");
+		const { ensureRetention } =
+			await import("../realisticFrontOffice/outlook.ts");
+		const { signedOn, smartSigningPrice, viewFor } =
+			await import("./signing.ts");
+		// A market: the best player of four teams a free agent, his team's room
+		// opened by his salary.
+		const moved: { p: Player; tid: number }[] = [];
+		for (const tid of tids.filter((_, i) => i % 7 === 3)) {
+			const p = (await rosterOf(tid)).sort((a, b) => b.value - a.value)[0]!;
+			moved.push({ p, tid });
+			setContractDemandFromCurrentContract(p);
+			p.tid = PLAYER.FREE_AGENT;
+			await idb.cache.players.put(p);
+		}
+		onTestFinished(async () => {
+			for (const { p, tid } of moved) {
+				p.tid = tid;
+				delete p.contractDemand;
+				await idb.cache.players.put(p);
+			}
+		});
+		await normalizeContractDemands({ type: "dummyExpiringContracts" });
+		const outlook = await currentOutlook();
+		const view = viewFor(outlook);
+		const none = { players: [], picks: [] };
+		const minContract = g.get("minContract");
+		const asking = (await rosterOf(PLAYER.FREE_AGENT))
+			.filter((p) => p.contractDemand!.amount > 2 * minContract)
+			.sort((a, b) => b.value - a.value)
+			.slice(0, 8);
+		const bad: string[] = [];
+		for (const p of asking) {
+			// A little under his ask: the auction stops a step either side of
+			// where one team wants him.
+			const contract = {
+				amount: 0.9 * p.contractDemand!.amount,
+				exp: p.contractDemand!.exp,
+			};
+			let takers = 0;
+			for (const tid of tids) {
+				if (g.get("salaryCap") - (await getPayroll(tid)) < contract.amount) {
+					continue;
+				}
+				await ensureRetention(outlook, [p], tid);
+				const h = await view.holdingsOf(tid);
+				const { net } = smartSigningPrice(
+					outlook,
+					{ tid, players: h.players, picks: h.picks },
+					p,
+					contract,
+				);
+				const margin = view.marginNow(tid, none, {
+					players: [signedOn(p, tid, contract)],
+					picks: [],
+				});
+				if (net > margin) {
+					takers += 1;
+				}
+			}
+			note(
+				"asks",
+				`${label(p)} asks ${p.contractDemand!.amount} through ${p.contractDemand!.exp}: ${takers} teams would sign him for 90% of it`,
+				takers,
+			);
+			if (takers === 0) {
+				bad.push(
+					`${label(p)} asks ${p.contractDemand!.amount}, nobody pays it`,
+				);
+			}
+		}
+		assert.isAtLeast(asking.length, 2);
+		assert.deepStrictEqual(bad, []);
+	},
+);
