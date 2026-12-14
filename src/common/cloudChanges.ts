@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1406,
+		date: "2026-12-14",
+		text: "3D players look steadier on their feet: each shoe now has a small shadow where it touches the floor, so planted feet no longer look like they float. Players coming out of a turn ease out of their lean instead of snapping upright, defenders sink a little into their legs when they stop hard, and stronger players' upper arms and thighs are a touch thicker.",
+	},
+	{
 		n: 1405,
 		date: "2026-12-14",
 		text: "3D players bring the ball up the floor more like NBA players. The man bringing it up now reads the defense: with all five defenders back he walks it up at about 10 feet a second, the way NBA ball handlers do, instead of racing up at 14 every time. After a basket the ball now gets over half court about 3.7 seconds after the inbound pass is caught, close to the NBA's 4.0 (it was 2.8).",
