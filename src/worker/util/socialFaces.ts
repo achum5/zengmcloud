@@ -29,16 +29,18 @@ import {
 import type { AccountPicture } from "../../common/socialMetrics.ts";
 import {
 	applyWrinkles,
-	EYES_NATURAL,
 	HAIR_BALD,
 	HAIR_THINNING,
-	hairPoolForRace,
-	hairTone,
 	lineStylesFor,
-	MOUTHS_NATURAL,
-	NOSES_NATURAL,
 	skinToneAt,
 } from "./realisticFaces.ts";
+import {
+	EYES_NATURAL,
+	hairPoolForRace,
+	hairTone,
+	MOUTHS_NATURAL,
+	NOSES_NATURAL,
+} from "./crowdFaceLists.ts";
 
 type Gender = "male" | "female";
 

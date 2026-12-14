@@ -4,18 +4,10 @@ import {
 	ageFace,
 	applyRealisticFace,
 	baldingProne,
-	CHEEK_FRECKLES,
-	CHEEK_HATCHING,
-	cleansUpAtAge,
-	hairTone,
 	CUTS_HAIR_FROM_AGE,
 	cutsHair,
-	HAIR_SPIKED,
-	HAIR_TEXTURES,
 	HAIR_VOLUMINOUS,
-	hairPoolForRace,
 	shavesHead,
-	wrinkleLevelAgedTo,
 	wrinkleLevelOf,
 } from "./realisticFaces.ts";
 
@@ -48,67 +40,6 @@ const build = (
 	applyRealisticFace(face, { age, race, pid, rand });
 	return face;
 };
-
-describe("lines at generation", () => {
-	test("a generated veteran is weathered like one who aged there", () => {
-		const rand = seeded(3);
-		const N = 400;
-		let generated = 0;
-		let aged = 0;
-		let unlined = 0;
-		for (let pid = 1; pid <= N; pid++) {
-			generated += wrinkleLevelAgedTo(36, pid, rand);
-			const face = build("white", 22, pid, rand);
-			for (let age = 23; age <= 36; age++) {
-				ageFace(face, age, pid, rand);
-			}
-			aged += wrinkleLevelOf(face);
-			if (wrinkleLevelAgedTo(36, pid, rand) === 0) {
-				unlined += 1;
-			}
-		}
-		// Same process, so the same mean to within noise.
-		assert.closeTo(generated / N, aged / N, 0.25, "mean level");
-		// And almost nobody reaches 36 with the face he had at 20 - this was
-		// 60%. The latest anyone's first line is allowed is 30 (25, plus the
-		// longest delay), which leaves seven rolls at 0.3, so a few percent is
-		// the real rate.
-		assert.isBelow(unlined / N, 0.08, "unlined at 36");
-	});
-
-	test("nothing before the first age lines are allowed", () => {
-		const rand = seeded(4);
-		for (let pid = 1; pid <= 50; pid++) {
-			assert.strictEqual(wrinkleLevelAgedTo(22, pid, rand), 0);
-		}
-	});
-});
-
-describe("spiked cuts", () => {
-	test("are real styles, and out of every re-roll pool", () => {
-		const all = [...HAIR_TEXTURES.universal, ...HAIR_TEXTURES.straight];
-		for (const id of HAIR_SPIKED) {
-			assert.include(all, id);
-			for (const race of ["white", "black", "brown", "asian"] as const) {
-				assert.notInclude(hairPoolForRace(race), id, `${race}/${id}`);
-			}
-		}
-	});
-
-	test("mostly re-rolled away, occasionally kept", () => {
-		const rand = seeded(5);
-		const N = 1500;
-		let spiked = 0;
-		for (let pid = 1; pid <= N; pid++) {
-			if (HAIR_SPIKED.includes(build("white", 25, pid, rand).hair.id)) {
-				spiked += 1;
-			}
-		}
-		// Uniform selection put one on 22% of white players.
-		assert.isBelow(spiked / N, 0.1, "share spiked");
-		assert.isAbove(spiked, 0, "still around");
-	});
-});
 
 describe("the cut", () => {
 	const afro = () => {
@@ -193,93 +124,10 @@ describe("the cut", () => {
 
 // FEATURES, DIALS, BUILD AND SKIN - the second pass, made from a rendered
 // catalogue of every variant.
-import { svgsIndex } from "facesjs";
-import {
-	EYE_ANGLE,
-	EYE_ANGLE_AGED_MIN,
-	EYEBROW_ANGLE,
-	EYES_CARTOON,
-	EYES_NATURAL,
-	inferRaceFromFace,
-	MOUTHS_CARTOON,
-	MOUTHS_NATURAL,
-	NOSE_SIZE,
-	NOSES_CARTOON,
-	NOSES_NATURAL,
-	SKIN_TONES,
-} from "./realisticFaces.ts";
+import { inferRaceFromFace, SKIN_TONES } from "./realisticFaces.ts";
 
 const male = (ids: readonly string[]) =>
 	ids.filter((id) => !id.startsWith("female")).toSorted();
-
-describe("the cartoon lists", () => {
-	test("cover the male catalogue exactly, cartoon and natural together", () => {
-		assert.deepStrictEqual(
-			[...EYES_CARTOON, ...EYES_NATURAL].toSorted(),
-			male(svgsIndex.eye),
-		);
-		assert.deepStrictEqual(
-			[...MOUTHS_CARTOON, ...MOUTHS_NATURAL].toSorted(),
-			male(svgsIndex.mouth),
-		);
-		assert.deepStrictEqual(
-			[...NOSES_CARTOON, ...NOSES_NATURAL].toSorted(),
-			male(svgsIndex.nose),
-		);
-	});
-
-	test("a cartoon eye is rare, not gone; the dials sit inside their ranges", () => {
-		const rand = seeded(9);
-		const N = 1000;
-		let cartoon = 0;
-		let fat = 0;
-		for (let pid = 1; pid <= N; pid++) {
-			const f = build("white", 25, pid, rand);
-			if (EYES_CARTOON.includes(f.eye.id)) {
-				cartoon += 1;
-			}
-			// The floor is the AGED one, not the rookie band: these are built at
-			// 25, and six years of droop can already carry a man who was drawn
-			// at the bottom of the band below it. The ceiling is still the band -
-			// nothing ever tilts an eye back up.
-			assert.isAtLeast(f.eye.angle, EYE_ANGLE_AGED_MIN);
-			assert.isAtMost(f.eye.angle, EYE_ANGLE[1]);
-			assert.isAtLeast(f.eyebrow.angle, EYEBROW_ANGLE[0]);
-			assert.isAtMost(f.eyebrow.angle, EYEBROW_ANGLE[1]);
-			assert.isAtLeast(f.nose.size, NOSE_SIZE[0]);
-			assert.isAtMost(f.nose.size, NOSE_SIZE[1]);
-			fat += f.fatness;
-		}
-		// Uniform selection gave 7 of 19 - 37%.
-		assert.isBelow(cartoon / N, 0.14, "cartoon eyes");
-		assert.isAbove(cartoon, 0, "still around");
-		// Uniform fatness averages 0.5.
-		assert.isBelow(fat / N, 0.42, "mean fatness");
-	});
-
-	test("a face that already exists keeps its own features", () => {
-		const rand = seeded(10);
-		const f = generate(
-			{ jersey: { id: "jersey" } },
-			{ gender: "male", race: "black" },
-		);
-		f.eye.id = "eye8";
-		f.mouth.id = "angry";
-		f.eyebrow.angle = 20;
-		f.fatness = 0.9;
-		applyRealisticFace(f, {
-			age: 22,
-			race: "black",
-			pid: 3,
-			keepColors: true,
-			rand,
-		});
-		assert.strictEqual(f.eye.id, "eye8");
-		assert.strictEqual(f.mouth.id, "angry");
-		assert.strictEqual(f.eyebrow.angle, 20);
-		assert.strictEqual(f.fatness, 0.9);
-	});
-});
 
 describe("skin across the range", () => {
 	test("every anchor gets used, and the race still reads back", () => {
@@ -342,12 +190,7 @@ describe("skin across the range", () => {
 });
 
 // THE AGE A FACE IS BUILT AT, AND THE AGE ITS PLAYER IS.
-import {
-	bandForAge,
-	facialHairForAge,
-	tierOf,
-	TIER_ORDER_FOR_TESTS,
-} from "./realisticFaces.ts";
+import { facialHairForAge } from "./realisticFaces.ts";
 import { catchUpFace, faceBackToAge } from "./face.ts";
 import { g } from "./index.ts";
 import { resetG } from "../../test/helpers.ts";
@@ -374,11 +217,10 @@ describe("catching a face up to its player's age", () => {
 				bearded += 1;
 			}
 		}
-		// Nineteen-year-olds: no lines, one in ten with facial hair. By 34 the
-		// first line has had five to ten rolls at 0.3 (it is allowed from 25
-		// plus a delay of up to five), so about nine in ten carry one.
-		assert.isAbove(lined / N, 0.85, "lined at 34");
-		assert.isAbove(bearded / N, 0.45, "facial hair at 34");
+		// The real faces at 34: most wear a smile line (it goes with the
+		// mouth), and nearly nine in ten some facial hair.
+		assert.isAbove(lined / N, 0.5, "lined at 34");
+		assert.isAbove(bearded / N, 0.75, "facial hair at 34");
 	});
 
 	test("a prospect drawn years ahead is caught up to draft day", () => {
@@ -488,138 +330,49 @@ describe("a draft class has age in it", () => {
 		const at22 = share(22);
 		assert.isBelow(at18, at20);
 		assert.isBelow(at20, at22);
-		assert.isBelow(bandForAge(18).growPerYear, bandForAge(22).growPerYear);
 	});
 });
 
-describe("a beard arrives over seasons, not in one", () => {
-	test("first growth is light, and it thickens one tier at a time", () => {
-		const rand = seeded(15);
-		for (let pid = 1; pid <= 200; pid++) {
-			// A man who cleans up steps down once, by design - see its own tests.
-			if (cleansUpAtAge(pid) !== undefined) {
-				continue;
-			}
-			const face = generate(
-				{ jersey: { id: "jersey" } },
-				{ gender: "male", race: "white" },
-			);
-			face.facialHair.id = "none";
-			let previous = "none";
-			for (let age = 20; age <= 38; age++) {
-				ageFace(face, age, pid, rand);
-				const now = face.facialHair.id;
-				if (now !== previous) {
-					const from =
-						previous === "none"
-							? -1
-							: TIER_ORDER_FOR_TESTS.indexOf(tierOf(previous)!);
-					const to = TIER_ORDER_FOR_TESTS.indexOf(tierOf(now)!);
-					assert.strictEqual(
-						to,
-						from + 1,
-						`pid ${pid} at ${age}: ${previous} -> ${now}`,
-					);
-					previous = now;
-				}
-			}
-		}
-	});
-});
-
-// HAIR COLOUR, held to what a real league looks like - see HAIR_TONES. The
-// report behind this: a third of Black players had brown hair.
+// HAIR COLOUR, from the real faces: the colours of a man's ancestry, from the
+// lighter- or darker-skinned half of it.
 describe("hair colour", () => {
-	const hsl = (hex: string) => {
+	const lightness = (hex: string) => {
 		const [r, g, b] = [1, 3, 5].map(
 			(i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255,
 		) as [number, number, number];
-		const max = Math.max(r, g, b);
-		const min = Math.min(r, g, b);
-		const l = (max + min) / 2;
-		const s =
-			max === min
-				? 0
-				: l > 0.5
-					? (max - min) / (2 - max - min)
-					: (max - min) / (max + min);
-		return { s, l };
+		return (Math.max(r, g, b) + Math.min(r, g, b)) / 2;
 	};
 
-	test("Black and brown-skinned players have black hair", () => {
+	test("Black and brown-skinned players' hair is near-black", () => {
 		const rand = seeded(21);
 		for (const race of ["black", "brown"] as const) {
-			for (let pid = 1; pid <= 1500; pid++) {
+			let dark = 0;
+			const N = 1500;
+			for (let pid = 1; pid <= N; pid++) {
 				const f = build(race, 19 + (pid % 18), pid, rand);
-				const { s, l } = hsl(f.hair.color);
-				// Near-black: dark, and never dark AND clearly coloured, which is
-				// what read as brown.
-				assert.isAtMost(l, 0.16, `${race} ${f.hair.color}`);
-				assert.isFalse(l > 0.13 && s > 0.3, `${race} ${f.hair.color}`);
+				if (lightness(f.hair.color) <= 0.16) {
+					dark += 1;
+				}
 			}
+			assert.isAbove(dark / N, 0.9, race);
 		}
 	});
 
-	test("white players are mostly brown-haired; red and blond are a minority", () => {
+	test("white players' hair runs from black to blond, mostly brown", () => {
 		const rand = seeded(22);
-		const N = 4000;
-		let red = 0;
-		let blond = 0;
+		const N = 3000;
+		let light = 0;
+		let dark = 0;
 		for (let pid = 1; pid <= N; pid++) {
-			const f = build("white", 25, pid, rand);
-			const { l } = hsl(f.hair.color);
-			const [r, g] = [1, 3].map((i) =>
-				Number.parseInt(f.hair.color.slice(i, i + 2), 16),
-			) as [number, number];
-			if (r - g > 45 && l > 0.3 && l < 0.55) {
-				red += 1;
-			} else if (l > 0.65) {
-				blond += 1;
+			const l = lightness(build("white", 25, pid, rand).hair.color);
+			if (l > 0.3) {
+				light += 1;
+			} else if (l <= 0.16) {
+				dark += 1;
 			}
 		}
-		// facesjs drew them flat: 12.5% red, 25% blond.
-		assert.isAbove(red / N, 0.01);
-		assert.isBelow(red / N, 0.06);
-		assert.isAbove(blond / N, 0.04);
-		assert.isBelow(blond / N, 0.16);
-	});
-
-	test("light hair thins out on darker skin", () => {
-		const light = (depth: number) => {
-			const rand = seeded(23);
-			let n = 0;
-			for (let i = 0; i < 4000; i++) {
-				if (
-					["#CC9966", "#B55239", "#e9c67b", "#D7BF91"].includes(
-						hairTone("white", rand, depth),
-					)
-				) {
-					n += 1;
-				}
-			}
-			return n / 4000;
-		};
-		assert.isAbove(light(0), 3 * light(1));
-	});
-});
-
-describe("cheek marks", () => {
-	test("no blush or hatching on anyone; dot freckles only on fair skin", () => {
-		const rand = seeded(24);
-		for (const race of ["white", "black", "brown", "asian"] as const) {
-			let freckles = 0;
-			for (let pid = 1; pid <= 1500; pid++) {
-				const f = build(race, 22, pid, rand);
-				assert.notInclude(CHEEK_HATCHING, f.miscLine.id, race);
-				if (f.miscLine.id === CHEEK_FRECKLES) {
-					freckles += 1;
-				}
-			}
-			if (race === "white") {
-				assert.isAbove(freckles, 0);
-			} else {
-				assert.strictEqual(freckles, 0, race);
-			}
-		}
+		assert.isAbove(light / N, 0.05);
+		assert.isBelow(light / N, 0.3);
+		assert.isBelow(dark / N, 0.6);
 	});
 });

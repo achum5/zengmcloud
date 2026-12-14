@@ -1,0 +1,280 @@
+// WHAT THE FACESJS DRAWINGS ARE, for everything that has to sort them.
+//
+// Read by the Realistic Faces generator (util/realisticFaces.ts) and by the
+// script that fits its face table from the real faces repo
+// (tools/fit-real-faces.ts), so the two always agree on what a style is. Pure
+// data and pure functions: the script imports this file straight into node.
+
+import type { Race } from "../../common/types.ts";
+
+// The style groups, assigned by looking at all 83 rendered styles rather than
+// guessing from their names. A test asserts these cover facesjs's list exactly,
+// so a library update that adds styles fails loudly instead of silently
+// dropping them out of circulation.
+export const FACIAL_HAIR_TIERS = {
+	// A 19-year-old can plausibly turn up with any of these.
+	light: [
+		"soul",
+		"soul-stache",
+		"goatee-thin",
+		"goatee-thin-stache",
+		"mustache-thin",
+		"chin-strap",
+		"chin-strapStache",
+		"sideburns1",
+		"sideburns2",
+		"sideburns3",
+		"goatee1",
+		"goatee1-stache",
+		"goatee2",
+		"goatee3",
+		"goatee4",
+		"goatee4-stache",
+		"goatee5",
+		"goatee6",
+		"goatee7",
+		"goatee8",
+		"goatee9",
+		"goatee10",
+		"goatee11",
+		"goatee12",
+		"goatee15",
+		"goatee16",
+		"goatee17",
+		"goatee18",
+		"goatee19",
+	],
+	// Connected goatees and real mustaches - reads as mid-twenties and up.
+	medium: [
+		"fullgoatee",
+		"fullgoatee2",
+		"fullgoatee3",
+		"fullgoatee4",
+		"fullgoatee5",
+		"fullgoatee6",
+		"mustache1",
+		"mustache1SB1",
+		"mustache1SB2",
+	],
+	// Full beards.
+	heavy: [
+		"beard1",
+		"beard2",
+		"beard3",
+		"beard4",
+		"beard5",
+		"beard6",
+		"beard-point",
+	],
+	// Mutton chops, neckbeards, chin curtains, Wolverine chops, Wilt sideburns.
+	// LISTED BUT NEVER GENERATED - see NEVER_GENERATE. The list stays because
+	// it is also what classifies a face that already has one.
+	period: [
+		"harley1",
+		"harley1-sb-1",
+		"harley1-sb-2",
+		"harley2",
+		"harley2-sb-1",
+		"harley2-sb-2",
+		"harly3",
+		"harly3-sb-1",
+		"harly3-sb-2",
+		"honest-abe",
+		"honest-abe-stache",
+		"logan",
+		"loganGoatee2",
+		"loganGoatee2Stache",
+		"loganGoatee3",
+		"loganGoatee3soul",
+		"loganGoatee3soulStache",
+		"loganSoul",
+		"mutton",
+		"muttonGoatee1",
+		"muttonGoatee1Stache",
+		"muttonGoatee2",
+		"muttonGoatee2Stache",
+		"muttonGoatee5",
+		"muttonGoatee5Stache",
+		"muttonSoul",
+		"muttonStache",
+		"muttonStacheSoul",
+		"neckbeard",
+		"neckbeard2",
+		"neckbeard2SB1",
+		"neckbeard2SB2",
+		"neckbeardSB1",
+		"neckbeardSB2",
+		"wilt",
+		"wilt-sideburns-long",
+		"wilt-sideburns-short",
+	],
+} as const;
+
+export type FacialHairTier = keyof typeof FACIAL_HAIR_TIERS;
+
+// The order a beard fills out in, thinnest first.
+export const TIER_ORDER: readonly FacialHairTier[] = [
+	"light",
+	"medium",
+	"heavy",
+	"period",
+];
+
+export const tierOf = (facialHairId: string): FacialHairTier | undefined => {
+	for (const tier of TIER_ORDER) {
+		if ((FACIAL_HAIR_TIERS[tier] as readonly string[]).includes(facialHairId)) {
+			return tier;
+		}
+	}
+	return undefined;
+};
+
+// STYLES THE LEAGUE NEVER GROWS, chosen by rendering all 83 and looking.
+//
+// How OFTEN a style is grown comes from the real faces (see
+// data/realFaceTable.ts); this list only says which ones a made-up player is
+// never handed at all, whatever the real faces do. The dotted goatee and
+// mustache (goatee-thin, goatee-thin-stache, mustache-thin) used to be here as
+// "a row of stitches"; over cheek stubble, the way the hand-picked faces wear
+// them, they are the league's second and fourth most common looks, so they
+// are back.
+//
+// The tiers above were built to decide WHEN a style is plausible, and they do
+// that well, but plausible-for-an-age is not the same question as "does this
+// belong on a basketball player at all". A field report of a 23-year-old
+// wearing a mustache with flared chops is what separated them: nothing about
+// the age model was wrong - mustache1SB1 is a legitimate medium-tier style and
+// he was old enough for the medium tier - the style itself just does not
+// belong in the league.
+//
+// Three groups, all judged from the rendered art:
+//
+//  - The whole PERIOD tier. Horseshoe biker mustaches (harley*), Amish chin
+//    curtains (honest-abe*), Wolverine chops (logan*), mutton chops (mutton*),
+//    neckbeards and Wilt's long sideburns. These were kept as "a rare touch on
+//    the oldest players" for the sake of variety; a league that draws them at
+//    all is a league where they turn up, and they read as costume every time.
+//  - MUSTACHE PLUS FLARED CHOPS (mustache1SB1, mustache1SB2), which are the
+//    mutton-chop look wearing a medium-tier label - and the one in the report.
+//  - The BEADED novelties (beard5, beard6, fullgoatee5, fullgoatee6), which
+//    render as pale blue blocks hanging under the chin and read as a drawing
+//    error rather than as hair.
+//
+// Only GENERATION is affected. A face that already has one of these keeps it -
+// nothing in this file has ever taken facial hair away, and a save full of
+// silently rewritten faces is worse than the styles are - so the way to be rid
+// of one already in a league is the revert control in the appearance gallery.
+//  - SIDEBURNS ON A CLEAN FACE (sideburns1-3). Rendered, they are two
+//    strips of hair with nothing between them, a 1970s look that no player
+//    wears, and the one a league owner reported.
+//  - The SOUL PATCH alone (soul, soul-stache): a real thing, but on a
+//    generated face it reads as a smudge, and it was one light-tier draw in
+//    five.
+//  - The CHIN STRAP (chin-strap, chin-strapStache). Filed as light because it
+//    is a thin line, but the line runs ear to ear around the whole jaw, so
+//    rendered it is as heavy as a full beard - on a nineteen-year-old, the
+//    single most aging thing a draft class could be handed. Hand-picking real
+//    players' faces settled on stubble (head.shave) for the same look.
+export const NEVER_GENERATE: ReadonlySet<string> = new Set([
+	...FACIAL_HAIR_TIERS.period,
+	"mustache1SB1",
+	"mustache1SB2",
+	"fullgoatee5",
+	"fullgoatee6",
+	"beard5",
+	"beard6",
+	"sideburns1",
+	"sideburns2",
+	"sideburns3",
+	"soul",
+	"soul-stache",
+	"chin-strap",
+	"chin-strapStache",
+]);
+
+// The horseshoe, and the shaved head. Nothing generates the horseshoe - a
+// player who loses his hair shaves his head - but facesjs still draws it as
+// one of its ordinary styles, and faces already carrying it have to be
+// recognised.
+export const HAIR_THINNING = "short-bald";
+export const HAIR_BALD = "bald";
+
+// HAIR THAT HAS TO GO SOMEWHERE BEFORE IT GOES AWAY. Losing your hair does not
+// turn an afro into a shaved head overnight: the volume is cut first. These
+// styles are the ones with volume to cut; everything else is already short.
+export const HAIR_VOLUMINOUS: readonly string[] = [
+	"afro",
+	"afro2",
+	"blowoutFade",
+	"cornrows",
+	"curly3",
+	"dreads",
+	"emo",
+	"faux-hawk",
+	"hair",
+	"high",
+	"juice",
+	"longHair",
+	"messy",
+	"shaggy1",
+	"shaggy2",
+	"spike",
+	"spike2",
+	"spike4",
+	"tall-fade",
+];
+
+// SKIN, ACROSS THE WHOLE RANGE, per ancestry. A tone is drawn BETWEEN two
+// neighbouring anchors, so no two players need share one, and a face's
+// ancestry is read back off its skin by the nearest anchor (raceOfSkin) - by
+// the game and by the fitting script alike, which is what lets the script sort
+// the real faces into the same four groups the generator draws for.
+//
+// Fitted to the skin tones hand-picked from the photos of the 525 players on
+// current NBA rosters. Each list is ordered light to dark, which skinToneAt
+// relies on, and no two share an anchor, so raceOfSkin has one answer each.
+export const SKIN_TONES: Record<Race, readonly string[]> = {
+	white: ["#fbe9de", "#f5dccd", "#eccbb5", "#e3bda5", "#dbae8f"],
+	asian: ["#ffe2cf", "#f8d2b6", "#f0c39f", "#e8b587", "#dca471", "#cf945f"],
+	brown: ["#d4a283", "#cc9a78", "#c49070", "#b07a5f", "#a67358", "#9b6a50"],
+	black: [
+		"#a06e55",
+		"#8d5d45",
+		"#80523e",
+		"#7a4a36",
+		"#74453d",
+		"#6e4030",
+		"#673a2a",
+	],
+};
+
+export const hexToRgb = (hex: string): [number, number, number] => [
+	Number.parseInt(hex.slice(1, 3), 16),
+	Number.parseInt(hex.slice(3, 5), 16),
+	Number.parseInt(hex.slice(5, 7), 16),
+];
+
+// The ancestry a skin colour was drawn for: the race of the nearest anchor.
+// A heuristic, and honest about it - the light end of brown and the dark ends
+// of white and asian sit close together - but the same heuristic on both
+// sides of the table.
+export const raceOfSkin = (color: unknown): Race | undefined => {
+	if (typeof color !== "string" || !/^#[\da-f]{6}$/i.test(color)) {
+		return undefined;
+	}
+	const [r, g, b] = hexToRgb(color);
+	let best: { race: Race; distance: number } | undefined;
+	for (const [race, palette] of Object.entries(SKIN_TONES) as [
+		Race,
+		readonly string[],
+	][]) {
+		for (const entry of palette) {
+			const [r2, g2, b2] = hexToRgb(entry);
+			const distance = (r - r2) ** 2 + (g - g2) ** 2 + (b - b2) ** 2;
+			if (!best || distance < best.distance) {
+				best = { race, distance };
+			}
+		}
+	}
+	return best?.race;
+};

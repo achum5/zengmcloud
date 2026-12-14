@@ -75,7 +75,11 @@ const generate = (
 			ovr: 0,
 			skills: [],
 		},
-		face: generateFace({ race, age }),
+		face: generateFace({
+			race,
+			age,
+			bmi: (703 * weight) / actualHeightInInches ** 2,
+		}),
 		firstName,
 		gamesUntilTradable: 0,
 		hgt: actualHeightInInches,

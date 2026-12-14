@@ -201,12 +201,20 @@ describe("aging is paced, not staged", () => {
 			}
 
 			// And the drift has to have actually happened, or the check above
-			// passes on two faces that both stood still.
+			// passes on two faces that both stood still: against the same face
+			// built at FROM.
+			const young: any = structuredClone(base);
+			applyRealisticFace(young, {
+				age: FROM,
+				race: "white",
+				pid,
+				rand: seeded(pid),
+			});
 			assert.ok(
-				aged.ear.size > base.ear.size &&
-					aged.nose.size > base.nose.size &&
-					aged.eye.angle < base.eye.angle,
-				`pid ${pid}: ears ${base.ear.size}->${aged.ear.size}, nose ${base.nose.size}->${aged.nose.size}, eyes ${base.eye.angle}->${aged.eye.angle} over ${TO - FROM} seasons`,
+				aged.ear.size > young.ear.size &&
+					aged.nose.size > young.nose.size &&
+					aged.eye.angle < young.eye.angle,
+				`pid ${pid}: ears ${young.ear.size}->${aged.ear.size}, nose ${young.nose.size}->${aged.nose.size}, eyes ${young.eye.angle}->${aged.eye.angle} over ${TO - FROM} seasons`,
 			);
 		}
 	});
@@ -309,12 +317,13 @@ describe("aging is paced, not staged", () => {
 	});
 
 	test("spreading the steps did not remove them", () => {
-		// The point is to pace the same career, not to age players less. Before
-		// the change this was 4.0 steps per career. A little under 3 since hair
-		// and beards change less often (the owner, 2026-11) - the lines still
-		// come in for nearly everyone, which is most of what is left.
+		// The point is to pace the same career, not to age players less. Since
+		// the face table (12-14) the steps are the real league's: facial hair
+		// coming in and filling out, a hairline for some, and the lines the real
+		// faces barely draw - about one visible step a career, with the drifts
+		// moving every season in between.
 		const { stepsPerCareer } = replay(400);
-		assert.isAbove(stepsPerCareer, 2.5, `only ${stepsPerCareer} steps/career`);
-		assert.isBelow(stepsPerCareer, 5.5, `${stepsPerCareer} steps/career`);
+		assert.isAbove(stepsPerCareer, 0.8, `only ${stepsPerCareer} steps/career`);
+		assert.isBelow(stepsPerCareer, 4, `${stepsPerCareer} steps/career`);
 	});
 });

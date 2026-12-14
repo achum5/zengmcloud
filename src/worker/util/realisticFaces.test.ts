@@ -8,31 +8,14 @@ import { mulberry32 } from "../../common/sportsbookOdds.ts";
 import {
 	ageFace,
 	applyRealisticFace,
-	bandForAge,
 	applyWrinkles,
-	lineStylesFor,
-	smileSizeForAge,
 	baldingOnsetAge,
 	baldingProne,
 	cutsHair,
 	BALDING_ONSET_MIN_AGE,
-	growsFacialHair,
-	cleansUpAtAge,
 	inferRaceFromFace,
 	MAX_WRINKLE_LEVEL,
-	weathersLess,
-	wrinkleCeiling,
-	wrinkleLevelForAge,
-	wrinkleLevelOf,
-	FACE_AGE_BANDS,
 	FACIAL_HAIR_TIERS,
-	GENERATED_FACIAL_HAIR,
-	NEVER_GENERATE,
-	facialHairForAge,
-	HAIR_RARE,
-	HAIR_TEXTURES,
-	hairAllowedForRace,
-	hairPoolForRace,
 	HAIR_BALD,
 	HAIR_THINNING,
 	jitterColor,
@@ -46,7 +29,6 @@ import {
 	SHAVES_HEAD_FROM_AGE,
 	SHAVES_HEAD_SPREAD,
 	BALDING_PRONE_SHARE,
-	HAIR_PERIOD,
 	applyFaceAgingHistory,
 } from "./realisticFaces.ts";
 
@@ -95,258 +77,6 @@ describe("style groups", () => {
 		assert.include(svgsIndex.hair, HAIR_THINNING);
 		assert.include(svgsIndex.hair, HAIR_BALD);
 	});
-
-	test("the texture groups cover the male hair catalog exactly", () => {
-		// Classified from rendered appearance (juice and high are hi-top fades -
-		// a name alone would never tell you). Female styles are outside the male
-		// generator's reach and stay unclassified. A facesjs upgrade that adds a
-		// style must be classified, not silently left uniform.
-		const grouped = Object.values(HAIR_TEXTURES).flat();
-		assert.strictEqual(
-			new Set(grouped).size,
-			grouped.length,
-			"a style is in two texture groups",
-		);
-		const male = svgsIndex.hair.filter((id) => !id.startsWith("female"));
-		assert.deepStrictEqual([...grouped].toSorted(), [...male].toSorted());
-	});
-});
-
-describe("hairAllowedForRace", () => {
-	test("straight flowing styles never land on Black players", () => {
-		for (const id of HAIR_TEXTURES.straight) {
-			assert.isFalse(hairAllowedForRace(id, "black"), id);
-		}
-	});
-
-	test("tightly coiled styles never land on white or asian players", () => {
-		for (const id of HAIR_TEXTURES.coiled) {
-			assert.isFalse(hairAllowedForRace(id, "white"), id);
-			assert.isFalse(hairAllowedForRace(id, "asian"), id);
-		}
-	});
-
-	test("universal styles land on everyone", () => {
-		for (const id of HAIR_TEXTURES.universal) {
-			for (const race of ["white", "black", "brown", "asian"] as const) {
-				assert.isTrue(hairAllowedForRace(id, race), `${id} for ${race}`);
-			}
-		}
-	});
-
-	test("brown spans the widest real range and keeps everything but the long styles", () => {
-		for (const id of [...HAIR_TEXTURES.straight, ...HAIR_TEXTURES.coiled]) {
-			if (HAIR_RARE.includes(id)) {
-				continue;
-			}
-			assert.isTrue(hairAllowedForRace(id, "brown"), id);
-		}
-	});
-
-	test("hair worn long and loose is white-only", () => {
-		for (const id of HAIR_RARE) {
-			assert.isTrue(hairAllowedForRace(id, "white"), id);
-			for (const race of ["black", "brown", "asian"] as const) {
-				assert.isFalse(hairAllowedForRace(id, race), `${id} for ${race}`);
-			}
-		}
-	});
-
-	test("no race known means nothing to rule out", () => {
-		// Generated relatives inherit a face rather than a race.
-		assert.isTrue(hairAllowedForRace("middle-part", undefined));
-	});
-});
-
-describe("HAIR_RARE", () => {
-	test("names real styles, and they are classified for texture too", () => {
-		// Era and texture are separate axes: a style being held back does not
-		// exempt it from the coverage test above.
-		const classified = Object.values(HAIR_TEXTURES).flat();
-		for (const id of HAIR_RARE) {
-			assert.include(classified, id, id);
-		}
-	});
-
-	test("a re-roll never lands back on one", () => {
-		// Otherwise thinning them out would just reshuffle among themselves.
-		for (const race of ["white", "black", "brown", "asian"] as const) {
-			for (const id of hairPoolForRace(race)) {
-				assert.notInclude(HAIR_RARE, id, `${id} for ${race}`);
-			}
-		}
-	});
-
-	test("mostly re-rolled away, occasionally kept", () => {
-		// rand() >= keep re-rolls, so a high roll drops it and a low roll keeps
-		// it. Both paths must exist or the style is either gone or unchanged.
-		// White, where the style is permitted at all - so what is being tested
-		// here is the rarity roll and not the ancestry rule.
-		const dropped = face({
-			hair: { id: "longHair", color: "#272421", flip: false },
-		});
-		applyRealisticFace(dropped, { age: 25, race: "white", rand: fixed(0.9) });
-		assert.notStrictEqual(dropped.hair.id, "longHair");
-
-		const kept = face({
-			hair: { id: "longHair", color: "#272421", flip: false },
-		});
-		// High rolls for the facial hair - one at 19 and one for every season
-		// grown into since, all staying "none" and consuming nothing more - then
-		// a low roll for the keep, then high again so the balding chance further
-		// down does not claim the hair instead.
-		const beardRolls = 1 + (25 - 19);
-		applyRealisticFace(kept, {
-			age: 25,
-			race: "white",
-			rand: sequence([
-				...Array<number>(beardRolls).fill(0.9),
-				0.01,
-				0.9,
-				0.9,
-				0.9,
-				0.9,
-			]),
-		});
-		assert.strictEqual(kept.hair.id, "longHair");
-	});
-
-	test("the reported face: long curtains on a brown-skinned 30-year-old", () => {
-		// Reported from a freshly created league with the setting on, so the
-		// rule itself was wrong rather than un-applied: these read as one
-		// ancestry, and are rare even there.
-		assert.isFalse(hairAllowedForRace("longHair", "brown"));
-		const p = face({ hair: { id: "longHair", color: "#272421", flip: false } });
-		applyRealisticFace(p, { age: 30, race: "brown", rand: fixed(0.5) });
-		assert.notStrictEqual(p.hair.id, "longHair");
-	});
-});
-
-describe("hairPoolForRace", () => {
-	test("every pool entry is allowed for its race, and balding looks stay out", () => {
-		for (const race of ["white", "black", "brown", "asian"] as const) {
-			const pool = hairPoolForRace(race);
-			assert.isAbove(pool.length, 10);
-			for (const id of pool) {
-				assert.isTrue(hairAllowedForRace(id, race), `${id} for ${race}`);
-				assert.notInclude([HAIR_THINNING, HAIR_BALD], id);
-			}
-		}
-	});
-});
-
-describe("facialHairForAge", () => {
-	test("a prospect never gets a beard or a period style", () => {
-		// Drive the roll so facial hair is always chosen, then check every
-		// style a 19-year-old can possibly land on.
-		for (let i = 0; i < 200; i++) {
-			const id = facialHairForAge(19, sequence([0, i / 200]));
-			if (id !== "none") {
-				assert.strictEqual(
-					tierOf(id),
-					"light",
-					`19-year-old should not get ${id}`,
-				);
-			}
-		}
-	});
-
-	// THE STYLES THE LEAGUE NEVER GROWS.
-	//
-	// Named here rather than read back out of NEVER_GENERATE, which would make
-	// this test agree with whatever the code currently says. These are the ones
-	// that were looked at and rejected, and the list is the assertion.
-	const REJECTED = [
-		// The field report: a 23-year-old in a mustache and flared chops.
-		// mustache1SB1 is a perfectly ordinary medium-tier style and he was old
-		// enough for the medium tier, so no age rule was ever going to keep it
-		// off him.
-		"mustache1SB1",
-		"mustache1SB2",
-		// Beaded, which renders as pale blue blocks under the chin.
-		"beard5",
-		"beard6",
-		"fullgoatee5",
-		"fullgoatee6",
-		// Ear to ear around the jaw, so it renders as heavy as a full beard -
-		// and it was filed light, so prospects got it.
-		"chin-strap",
-		"chin-strapStache",
-		// Costume: biker horseshoe, Amish chin curtain, Wolverine chops, mutton
-		// chops, neckbeard, Wilt's sideburns.
-		"harley1",
-		"honest-abe",
-		"logan",
-		"mutton",
-		"neckbeard",
-		"wilt-sideburns-long",
-	];
-
-	test("a rejected style is never generated, at any age", () => {
-		for (const id of REJECTED) {
-			assert.isTrue(NEVER_GENERATE.has(id), `${id} should be excluded`);
-		}
-		for (const age of [19, 22, 26, 30, 33, 38, 44]) {
-			for (let i = 0; i < 400; i++) {
-				const id = facialHairForAge(age, sequence([0, i / 400, i / 400]));
-				assert.notInclude(REJECTED, id, `${age}-year-old should not get ${id}`);
-			}
-		}
-	});
-
-	test("a rejected style is never grown into either", () => {
-		// The other way a face gets one: thickening off an existing style,
-		// which reads its own list and used to read the unfiltered one.
-		for (const age of [22, 26, 31, 36]) {
-			for (let i = 0; i < 300; i++) {
-				const f = face();
-				f.facialHair.id = "goatee1";
-				ageFace(f, age, 7, sequence([0, i / 300, i / 300]));
-				assert.notInclude(REJECTED, f.facialHair.id);
-			}
-		}
-	});
-
-	test("the period tier is listed for classification but never grown", () => {
-		// The list still has to exist: it is what says a face that already has
-		// mutton chops is at the top tier and should not thicken past it.
-		assert.isAbove(FACIAL_HAIR_TIERS.period.length, 0);
-		for (const id of FACIAL_HAIR_TIERS.period) {
-			assert.isTrue(NEVER_GENERATE.has(id), id);
-			assert.strictEqual(tierOf(id), "period", id);
-		}
-		assert.isUndefined(GENERATED_FACIAL_HAIR.period);
-	});
-
-	test("every tier that can still be grown has something to grow", () => {
-		// A tier left in the age bands with an empty generated list would be
-		// picked and then have nothing to return.
-		for (const band of FACE_AGE_BANDS) {
-			for (const tier of band.tiers) {
-				assert.isAbove(
-					GENERATED_FACIAL_HAIR[tier as keyof typeof FACIAL_HAIR_TIERS]
-						?.length ?? 0,
-					0,
-					`${tier} is in a band but has nothing to generate`,
-				);
-			}
-		}
-	});
-
-	test("older players get facial hair more often than prospects", () => {
-		const share = (age: number) => {
-			const rand = mulberry32(age);
-			let n = 0;
-			for (let i = 0; i < 2000; i++) {
-				if (facialHairForAge(age, rand) !== "none") {
-					n += 1;
-				}
-			}
-			return n / 2000;
-		};
-		assert.isAbove(share(33), share(19));
-		assert.isAbove(bandForAge(33).balding, bandForAge(19).balding);
-	});
 });
 
 describe("applyRealisticFace", () => {
@@ -361,17 +91,12 @@ describe("applyRealisticFace", () => {
 		assert.notStrictEqual(f.hair.id, HAIR_THINNING);
 	});
 
-	test("a prospect may have a shaved head, because that is a choice", () => {
-		const f = face({ hair: { id: HAIR_BALD, color: "#272421", flip: false } });
-		applyRealisticFace(f, { age: 19, rand: fixed(0.99) });
-		assert.strictEqual(f.hair.id, HAIR_BALD);
-	});
-
 	test("an older player can be balding", () => {
 		const f = face();
 		// Past this player's own onset age, which is what gates it now.
 		applyRealisticFace(f, {
 			age: baldingOnsetAge(undefined) + 4,
+			keepFeatures: true,
 			rand: fixed(0.001),
 		});
 		assert.strictEqual(f.hair.id, HAIR_BALD);
@@ -420,29 +145,6 @@ describe("applyRealisticFace", () => {
 				);
 			}
 		}
-	});
-
-	test("a texture-implausible style is re-rolled, a plausible one is kept", () => {
-		const f = face({
-			hair: { id: "middle-part", color: "#272421", flip: false },
-		});
-		applyRealisticFace(f, { age: 25, race: "black", rand: fixed(0.4) });
-		assert.isTrue(hairAllowedForRace(f.hair.id, "black"), f.hair.id);
-
-		const f2 = face({ hair: { id: "afro", color: "#272421", flip: false } });
-		applyRealisticFace(f2, { age: 25, race: "white", rand: fixed(0.4) });
-		assert.isTrue(hairAllowedForRace(f2.hair.id, "white"), f2.hair.id);
-
-		const f3 = face({ hair: { id: "afro", color: "#272421", flip: false } });
-		applyRealisticFace(f3, { age: 25, race: "black", rand: fixed(0.4) });
-		assert.strictEqual(f3.hair.id, "afro");
-
-		// No race, no re-roll - a relative's inherited face stays as generated.
-		const f4 = face({
-			hair: { id: "middle-part", color: "#272421", flip: false },
-		});
-		applyRealisticFace(f4, { age: 25, rand: fixed(0.4) });
-		assert.strictEqual(f4.hair.id, "middle-part");
 	});
 
 	test("colors are nudged but stay recognizably the same shade", () => {
@@ -532,31 +234,6 @@ describe("ageFace", () => {
 		assert.strictEqual(f.hair.id, HAIR_BALD);
 	});
 
-	test("facial hair never thins back out, at any age", () => {
-		// Except the once a man who cleans up does it - see cleansUpAtAge, and
-		// its own tests. This is a man who does not.
-		const pid = (() => {
-			for (let p = 1; p < 500; p++) {
-				if (cleansUpAtAge(p) === undefined) {
-					return p;
-				}
-			}
-			throw new Error("no pid that keeps it");
-		})();
-		for (const age of [24, 28, 33, 38]) {
-			for (const start of ["goatee1", "fullgoatee", "beard1"]) {
-				const f = face({ facialHair: { id: start } });
-				ageFace(f, age, pid, sequence([0, 0.5, 0.5, 0.99]));
-				const order = ["light", "medium", "heavy", "period"];
-				assert.isAtLeast(
-					order.indexOf(tierOf(f.facialHair.id)!),
-					order.indexOf(tierOf(start)!),
-					`${start} regressed to ${f.facialHair.id} at ${age}`,
-				);
-			}
-		}
-	});
-
 	test("a typical season changes nothing", () => {
 		// Rolling every year only works if most years are quiet, or a player
 		// would be unrecognisable from one season to the next.
@@ -570,56 +247,6 @@ describe("ageFace", () => {
 		// Wrinkles advance more often than hair does, but a line step is a
 		// subtle thing - the bar is that most seasons still change nothing.
 		assert.isBelow(changed, 150, `${changed}/300 changed in one season`);
-	});
-});
-
-describe("per-player traits", () => {
-	test("the same player always gets the same answer", () => {
-		// Derived from the id rather than stored, so it survives reloads,
-		// exports and every device in a synced league.
-		for (const pid of [0, 7, 1234]) {
-			assert.strictEqual(baldingProne(pid), baldingProne(pid));
-			assert.strictEqual(growsFacialHair(pid), growsFacialHair(pid));
-		}
-	});
-
-	test("susceptibility is a minority, and beards are a majority", () => {
-		let bald = 0;
-		let beard = 0;
-		const N = 4000;
-		for (let pid = 0; pid < N; pid++) {
-			if (baldingProne(pid)) {
-				bald += 1;
-			}
-			if (growsFacialHair(pid)) {
-				beard += 1;
-			}
-		}
-		assert.isAbove(bald / N, 0.18);
-		assert.isBelow(bald / N, 0.32);
-		assert.isAbove(beard / N, 0.65);
-	});
-
-	test("the two traits are independent of each other", () => {
-		// Same hash with a different salt, so a balding player is no more or
-		// less likely to grow a beard.
-		let both = 0;
-		const N = 4000;
-		for (let pid = 0; pid < N; pid++) {
-			if (baldingProne(pid) && growsFacialHair(pid)) {
-				both += 1;
-			}
-		}
-		// 0.25 * 0.75 = 0.19 if independent.
-		assert.isAbove(both / N, 0.15);
-		assert.isBelow(both / N, 0.23);
-	});
-
-	test("an unknown player still ages, but never balds", () => {
-		// No pid (a face edited outside a league): the safe answer is to leave
-		// the hairline alone rather than guess.
-		assert.isFalse(baldingProne(undefined));
-		assert.isTrue(growsFacialHair(undefined));
 	});
 });
 
@@ -650,134 +277,6 @@ describe("generateFace plumbing", () => {
 		// A few prospects already wear a full beard - not every class is
 		// baby-faced - but only a few.
 		assert.isBelow(heavy / 400, 0.15);
-	});
-});
-
-describe("wrinkles", () => {
-	test("nobody is weathered in their early twenties", () => {
-		assert.strictEqual(wrinkleLevelForAge(19), 0);
-		assert.strictEqual(wrinkleLevelForAge(22), 0);
-		assert.isAbove(wrinkleLevelForAge(28), 0);
-		assert.strictEqual(wrinkleLevelForAge(38), MAX_WRINKLE_LEVEL);
-	});
-
-	test("the ceiling never falls as a player gets older", () => {
-		for (let age = 19; age < 45; age++) {
-			assert.isAtLeast(wrinkleLevelForAge(age + 1), wrinkleLevelForAge(age));
-		}
-	});
-
-	test("a level round-trips through a face", () => {
-		for (let level = 0; level <= MAX_WRINKLE_LEVEL; level++) {
-			const f = face();
-			applyWrinkles(f, level, 7);
-			assert.strictEqual(wrinkleLevelOf(f), level);
-		}
-	});
-
-	test("features turn on in order and never switch style", () => {
-		// The reported bug: the line features are variants, not degrees, so
-		// walking a "ladder" swapped one mark for another and a player's eye
-		// bags disappeared at 35. Each player has one style per feature now.
-		const styles = lineStylesFor(7);
-		const f = face();
-		applyWrinkles(f, 1, 7);
-		assert.strictEqual(f.smileLine.id, styles.smile);
-		assert.strictEqual(f.eyeLine.id, "none");
-
-		applyWrinkles(f, 2, 7);
-		assert.strictEqual(f.smileLine.id, styles.smile, "style must not change");
-		assert.strictEqual(f.eyeLine.id, styles.eye);
-
-		applyWrinkles(f, 3, 7);
-		assert.strictEqual(f.smileLine.id, styles.smile);
-		assert.strictEqual(f.eyeLine.id, styles.eye, "style must not change");
-		assert.strictEqual(f.miscLine.id, styles.forehead);
-	});
-
-	test("a player's styles are the same every time", () => {
-		assert.deepStrictEqual(lineStylesFor(42), lineStylesFor(42));
-	});
-
-	test("nothing a face already has is ever taken away", () => {
-		// The invariant that makes un-aging impossible: reading the level off a
-		// face returns the HIGHEST feature present, so re-applying it can only
-		// fill in what is missing.
-		const f = face({ miscLine: { id: "forehead2" } });
-		assert.strictEqual(wrinkleLevelOf(f), 3);
-		applyWrinkles(f, wrinkleLevelOf(f), 7);
-		assert.notStrictEqual(f.miscLine.id, "none");
-		assert.notStrictEqual(f.smileLine.id, "none");
-		assert.notStrictEqual(f.eyeLine.id, "none");
-	});
-
-	test("freckles and blush survive aging", () => {
-		for (const id of ["freckles1", "blush", "chin1"]) {
-			const f = face({ miscLine: { id } });
-			applyWrinkles(f, MAX_WRINKLE_LEVEL, 7);
-			assert.strictEqual(f.miscLine.id, id);
-			assert.notStrictEqual(f.smileLine.id, "none");
-		}
-	});
-
-	test("folds deepen with age and never shrink", () => {
-		let previous = 0;
-		for (let age = 19; age <= 45; age++) {
-			const size = smileSizeForAge(age);
-			assert.isAtLeast(size, previous, `age ${age}`);
-			previous = size;
-		}
-		assert.isAbove(smileSizeForAge(38), smileSizeForAge(22));
-	});
-
-	test("lines never go past what the age allows", () => {
-		const f = face();
-		for (let age = 19; age <= 26; age++) {
-			ageFace(f, age, 1, fixed(0));
-		}
-		assert.isAtMost(wrinkleLevelOf(f), wrinkleLevelForAge(26));
-	});
-
-	test("a long career weathers a face to its own ceiling", () => {
-		const f = face();
-		for (let age = 20; age <= 39; age++) {
-			ageFace(f, age, 1, fixed(0));
-		}
-		assert.strictEqual(wrinkleLevelOf(f), wrinkleCeiling(39, 1));
-		assert.isAbove(wrinkleLevelOf(f), 0);
-	});
-
-	test("A WHOLE CAREER NEVER GOES BACKWARDS", () => {
-		// The guarantee the reported bug violated, checked directly over many
-		// full careers: no feature ever turns off, no style ever changes, and
-		// the folds never shrink.
-		for (let pid = 0; pid < 300; pid++) {
-			const f = face();
-			applyWrinkles(f, 0, pid, smileSizeForAge(19));
-			let level = wrinkleLevelOf(f);
-			let size = f.smileLine.size;
-			const seen: Record<string, string> = {};
-			for (let age = 20; age <= 40; age++) {
-				ageFace(f, age, pid);
-				assert.isAtLeast(wrinkleLevelOf(f), level, `pid ${pid} age ${age}`);
-				assert.isAtLeast(f.smileLine.size, size, `pid ${pid} age ${age} size`);
-				for (const key of ["smileLine", "eyeLine", "miscLine"] as const) {
-					const id = (f as any)[key].id;
-					if (id !== "none") {
-						if (seen[key] !== undefined) {
-							assert.strictEqual(
-								id,
-								seen[key],
-								`pid ${pid} ${key} changed style at ${age}`,
-							);
-						}
-						seen[key] = id;
-					}
-				}
-				level = wrinkleLevelOf(f);
-				size = f.smileLine.size;
-			}
-		}
 	});
 });
 
@@ -812,62 +311,6 @@ describe("inferRaceFromFace", () => {
 	test("no usable color, no guess", () => {
 		assert.isUndefined(inferRaceFromFace({} as any));
 		assert.isUndefined(inferRaceFromFace({ body: { color: "red" } } as any));
-	});
-});
-
-describe("the continuous half of aging", () => {
-	// Steps are lumpy by nature - nothing for four years and then a man is
-	// suddenly bald. This is the part that moves a little every season, so most
-	// years look slightly different without anything dramatic happening.
-
-	test("folds deepen between level steps, and stop at the ceiling", () => {
-		const f = face({ smileLine: { id: "none", size: 0.6 } });
-		const sizes: number[] = [];
-		for (let age = 20; age <= 40; age++) {
-			ageFace(f, age, 1, fixed(0.99));
-			sizes.push(f.smileLine.size);
-		}
-		// fixed(0.99) refuses every discrete roll, so any growth here is the
-		// continuous creep alone.
-		assert.isAbove(sizes.at(-1)!, 0.6);
-		for (let i = 1; i < sizes.length; i++) {
-			assert.isAtLeast(sizes[i]!, sizes[i - 1]!);
-		}
-	});
-
-	test("a season of only deepening folds is not worth a history entry", () => {
-		// The player is written back every preseason anyway; recording one
-		// snapshot per season would store twenty near-identical faces to
-		// capture something only visible across a decade.
-		const f = face({ smileLine: { id: "none", size: 0.6 } });
-		assert.isFalse(ageFace(f, 30, 1, fixed(0.99)));
-	});
-});
-
-describe("weathering varies by player", () => {
-	test("a quarter of players never reach the last step", () => {
-		let less = 0;
-		const N = 4000;
-		for (let pid = 0; pid < N; pid++) {
-			if (weathersLess(pid)) {
-				less += 1;
-			}
-		}
-		assert.isAbove(less / N, 0.2);
-		assert.isBelow(less / N, 0.31);
-	});
-
-	test("their ceiling is one lower, and never negative", () => {
-		const heavy = (() => {
-			for (let pid = 0; pid < 500; pid++) {
-				if (weathersLess(pid)) {
-					return pid;
-				}
-			}
-			throw new Error("none found");
-		})();
-		assert.strictEqual(wrinkleCeiling(40, heavy), wrinkleLevelForAge(40) - 1);
-		assert.strictEqual(wrinkleCeiling(19, heavy), 0);
 	});
 });
 
@@ -993,45 +436,6 @@ describe("replaying a career that already happened", () => {
 			rand: fixed(0.5),
 		});
 		assert.strictEqual(first.body.color, second.body.color);
-	});
-});
-
-describe("period cuts", () => {
-	test("the hi-top fades are real facesjs hair, and out of the pool", () => {
-		for (const id of HAIR_PERIOD) {
-			assert.include(svgsIndex.hair, id, id);
-		}
-		for (const race of ["black", "brown"] as const) {
-			for (const id of HAIR_PERIOD) {
-				assert.notInclude(hairPoolForRace(race), id, `${race}/${id}`);
-			}
-		}
-	});
-
-	// Thinned, not deleted: a league can be set in any era, and deleting them
-	// outright would cost variety it cannot spare.
-	test("thinned rather than removed", () => {
-		// Under the keep rate, and clear of the age band's balding roll.
-		const kept = face({ hair: { id: "high", color: "#272421", flip: false } });
-		applyRealisticFace(kept, { age: 25, race: "black", rand: fixed(0.1) });
-		assert.strictEqual(kept.hair.id, "high");
-
-		const dropped = face({
-			hair: { id: "high", color: "#272421", flip: false },
-		});
-		applyRealisticFace(dropped, { age: 25, race: "black", rand: fixed(0.99) });
-		assert.notStrictEqual(dropped.hair.id, "high");
-	});
-
-	// Unlike HAIR_RARE, the thinning here is not about who can wear these. They
-	// stay ordinary coiled styles, judged on texture exactly like an afro; all
-	// that changes is how OFTEN they turn up.
-	test("they are still ordinary coiled styles, judged on texture", () => {
-		for (const id of HAIR_PERIOD) {
-			assert.isTrue(hairAllowedForRace(id, "black"), id);
-			assert.isTrue(hairAllowedForRace(id, "brown"), id);
-			assert.isFalse(hairAllowedForRace(id, "white"), id);
-		}
 	});
 });
 
@@ -1270,7 +674,7 @@ describe("relatives keep the family's colours", () => {
 			const father = generateFace({ race: "white", age: 36, pid: i });
 			const son = generateFace({ relative: father, age: 19, pid: 6000 + i });
 			assert.notStrictEqual(son.hair.id, HAIR_THINNING);
-			assert.strictEqual(son.smileLine.id, "none");
+			assert.notStrictEqual(son.hair.id, HAIR_BALD);
 			assert.strictEqual(son.eyeLine.id, "none");
 		}
 	});

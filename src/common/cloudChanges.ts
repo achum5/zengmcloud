@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1412,
+		date: "2026-12-14",
+		text: "Realistic Faces: new made-up players now get faces drawn from the hand-picked faces of real players, with the same heads, noses, mouths, hairstyles and builds, used as often as real players have them. Stubble, thin goatees, full beards and smile lines come in at the ages real players have them, and heavier players are drawn wider. Players you already have keep their faces.",
+	},
+	{
 		n: 1411,
 		date: "2026-12-14",
 		text: "3D players turn their hips smoothly through a turn instead of in small jerks, and slow to a stop before turning back the other way. How far they lean into a stop or a cut now comes from exactly when each foot is on the floor.",

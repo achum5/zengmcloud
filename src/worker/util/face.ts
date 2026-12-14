@@ -8,6 +8,7 @@ import { bySport } from "../../common/sportFunctions.ts";
 import {
 	applyFaceAgingHistory,
 	applyRealisticFace,
+	DRAWN_PARTS,
 	faceStream,
 	familySeed,
 	inferRaceFromFace,
@@ -17,12 +18,20 @@ import { registerGlobal } from "../../common/registerGlobal.ts";
 
 export const generateFace = (
 	options:
-		| { race?: Race; relative?: undefined; age?: number; pid?: number }
+		| {
+				race?: Race;
+				relative?: undefined;
+				age?: number;
+				pid?: number;
+				// Weight for height, which sets the build.
+				bmi?: number;
+		  }
 		| {
 				race?: undefined;
 				relative?: FaceConfig;
 				age?: number;
 				pid?: number;
+				bmi?: number;
 		  } = {},
 ) => {
 	let overrides: any;
@@ -56,7 +65,7 @@ export const generateFace = (
 		? g.get("gender")
 		: defaultGameAttributes.gender;
 
-	const { age, pid, ...faceOptions } = options;
+	const { age, pid, bmi, ...faceOptions } = options;
 
 	// A relative's face is DEEP-COPIED from the player he is related to, and the
 	// parts facesjs leaves alone are the whole point: same skin, same hair
@@ -132,7 +141,15 @@ export const generateFace = (
 			age: age ?? 25,
 			race,
 			pid,
+			bmi,
 			keepColors: inherited,
+			// A son keeps the features he got from his father. The ones facesjs
+			// gave him fresh are drawn from the real faces like anyone's.
+			redraw: relative
+				? DRAWN_PARTS.filter(
+						(part) => (face as any)[part]?.id !== (relative as any)[part]?.id,
+					)
+				: undefined,
 		});
 	}
 
