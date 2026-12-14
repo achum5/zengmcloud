@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1417,
+		date: "2026-12-14",
+		text: "3D games: players' shoulders ease into and out of a lean as they speed up from a jog through a turn, instead of snapping to it, and a player's lean no longer jerks right before or after a replay cut.",
+	},
+	{
 		n: 1416,
 		date: "2026-12-14",
 		text: 'Score bugs: lettering no longer loses the tops or bottoms of its letters at the edge of the box it was drawn in. The March Madness bug\'s round ("NCAA EAST" over "1ST ROUND") had the top of its first line cut off, and a few other bugs clipped the bottoms of big italic names and scores.',

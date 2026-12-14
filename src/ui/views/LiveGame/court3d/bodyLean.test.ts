@@ -24,6 +24,10 @@ test("a steady push has the same lean at every window size once fully visible", 
 	for (const near of [400, 425, 475, Infinity]) {
 		const result = leanFromSamples(xs, curve, near, 32.2)!;
 		assert.closeTo(result[0], 0, 1e-10);
-		assert.closeTo(result[1], (0.42 * Math.atan(10 / 32.2) * 180) / Math.PI, 1e-10);
+		assert.closeTo(
+			result[1],
+			(0.42 * Math.atan(10 / 32.2) * 180) / Math.PI,
+			1e-10,
+		);
 	}
 });

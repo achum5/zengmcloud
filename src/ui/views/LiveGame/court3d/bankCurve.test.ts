@@ -1,10 +1,12 @@
 import { assert, test } from "vitest";
 import { bankFrom } from "./bank.ts";
 
-const bend = (speed: number, side = 1) => (t: number) => ({
-	x: 2 * Math.sin((speed * t) / 2000),
-	y: side * 2 * Math.cos((speed * t) / 2000),
-});
+const bend =
+	(speed: number, side = 1) =>
+	(t: number) => ({
+		x: 2 * Math.sin((speed * t) / 2000),
+		y: side * 2 * Math.cos((speed * t) / 2000),
+	});
 
 test("braking through a tight turn eases the shoulders back to level", () => {
 	let prior = bankFrom(bend(7.5), 5000);
@@ -23,7 +25,7 @@ test("overlapping turn windows read each position once and preserve the full cal
 	const path = (t: number) => ({ x: t / 75, y: 2 * Math.sin(t / 250) });
 	for (let t = 500; t < 3000; t += 17) {
 		let reads = 0;
-		const lean = bankFrom(at => {
+		const lean = bankFrom((at) => {
 			reads++;
 			return path(at);
 		}, t);

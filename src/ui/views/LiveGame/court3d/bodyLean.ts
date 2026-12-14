@@ -50,10 +50,13 @@ export const leanFromSamples = (
 	const effort = TIP_STEP + (1 - TIP_STEP) * clamp((pace - 4) / 6);
 	const fade = ease((near - first) / (TIP_HS[n - 1]! - first));
 	const acceleration = Math.hypot(ax, ay);
-	const angle = effort * fade * Math.min(
-		TIP_MOST,
-		(TIP_SHARE * Math.atan(acceleration / gravity) * 180) / Math.PI,
-	);
+	const angle =
+		effort *
+		fade *
+		Math.min(
+			TIP_MOST,
+			(TIP_SHARE * Math.atan(acceleration / gravity) * 180) / Math.PI,
+		);
 	if (angle <= 0.3) {
 		return undefined;
 	}
