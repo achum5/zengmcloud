@@ -159,6 +159,20 @@ describe("firestore.rules", () => {
 		}
 	});
 
+	// The league at a glance is for things that can't sign in: it opens to
+	// whoever has its id, and to nothing more - no list, and only a stamped
+	// writer.
+	test("the league at a glance is read by id only, written stamped", () => {
+		const grants = ownGrantsOf("/glance/{id}");
+		assert.ok(grants.includes("allow get: if true;"));
+		assert.notMatch(
+			grants,
+			/allow[^;]*\bread\b/,
+			"`read` implies `list` - say `get` when you mean one document",
+		);
+		assert.ok(grants.includes("stampedByMe()"));
+	});
+
 	// A device's push token is its own.
 	test("a device can only write its own member entry", () => {
 		assert.ok(

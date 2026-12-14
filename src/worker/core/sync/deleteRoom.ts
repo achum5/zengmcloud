@@ -12,6 +12,7 @@ import {
 } from "firebase/firestore";
 import { getFirebaseApp } from "./firebaseApp.ts";
 import { ensureAnonymousAuth } from "./auth.ts";
+import { glanceIdOf } from "./glance.ts";
 
 // Clearing a league's cloud data: every document the room accumulated, then the
 // room itself. Runs in the WORKER, which already has a working, authenticated
@@ -103,4 +104,11 @@ export const deleteSyncRoom = async (code: string): Promise<void> => {
 
 	// Finally the registry doc.
 	await deleteDoc(doc(db, "leagues", trimmed));
+
+	// And the league at a glance kept outside the room (glance.ts). (Best
+	// effort: rules published before it existed refuse it, and there's
+	// nothing of the room left in it to protect.)
+	try {
+		await deleteDoc(doc(db, "glance", await glanceIdOf(trimmed)));
+	} catch {}
 };

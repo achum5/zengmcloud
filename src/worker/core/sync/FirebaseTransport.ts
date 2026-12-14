@@ -489,6 +489,29 @@ export class FirebaseTransport implements SyncTransport {
 		};
 	}
 
+	// The league at a glance (glance.ts): one doc outside the room, at an id the
+	// room code can't be read back out of, for readers that can't sign in.
+	// Never put back behind one from later on.
+	async publishGlance(id: string, glance: { pos: number; json: string }) {
+		const ref = doc(this.db, "glance", id);
+		const written = await runTransaction(this.db, async (transaction) => {
+			const snap = await transaction.get(ref);
+			const pos: unknown = snap.exists() ? snap.data().pos : undefined;
+			if (typeof pos === "number" && pos > glance.pos) {
+				return false;
+			}
+			transaction.set(ref, {
+				holderId: this.clientId,
+				pos: glance.pos,
+				json: glance.json,
+				updatedAt: serverTimestamp(),
+			});
+			return true;
+		});
+		this.markContact();
+		return written;
+	}
+
 	// Upsert the room's registry doc (leagues/{code}) so the admin page can list
 	// every code that's been used, and stamp the league fingerprint so a device
 	// can refuse to connect a different league to this room. Rooms are otherwise

@@ -116,5 +116,19 @@ service cloud.firestore {
         allow delete: if signedIn();
       }
     }
+
+    // THE LEAGUE AT A GLANCE: a few kilobytes of standings and schedule that a
+    // device in the room writes for things that only read - a Home Screen
+    // widget - which can't sign in and must never hold the room code. Its id
+    // is a slow one-way hash of the code, so having it opens nothing else.
+    // `get` only, as everywhere: there is no query that finds the others.
+    match /glance/{id} {
+      allow get: if true;
+      allow create, update: if signedIn()
+                            && stampedByMe()
+                            && request.resource.data.json is string
+                            && request.resource.data.json.size() < 200000;
+      allow delete: if signedIn();
+    }
   }
 }
