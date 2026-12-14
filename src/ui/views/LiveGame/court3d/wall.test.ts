@@ -41,6 +41,7 @@ const clock = (): PlayClock & { covers: never[] } => ({
 });
 
 const controlsOf = (c: Partial<Controls>): Controls => ({
+	dpr: 1,
 	cursor: 0,
 	lines: 0,
 	paused: false,
@@ -225,6 +226,7 @@ describe("the wall between the court and the page", () => {
 	test("each message straight to the other end, in order, both ways", () => {
 		const wall = makeWall();
 		const got: string[] = [];
+		// (Said before the court listens: kept for it, and heard first.)
 		wall.page.say({ k: "skipIntro" });
 		wall.court.hear((m) => got.push(`court ${m.k}`));
 		wall.page.hear((m) => {
@@ -237,6 +239,7 @@ describe("the wall between the court and the page", () => {
 		wall.court.say({ k: "ready" });
 		wall.page.say({ k: "test", at: 1 });
 		assert.deepEqual(got, [
+			"court skipIntro",
 			"page measure",
 			"court covers",
 			"page ready",

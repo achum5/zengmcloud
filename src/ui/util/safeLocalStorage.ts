@@ -1,21 +1,22 @@
-// Handle quota errors and localStorage being undefined/null
+// Handle quota errors and localStorage being undefined/null (and a worker's,
+// where there is none but what it is given - see court3d/courtThread.ts)
 
 export const safeLocalStorage = {
 	getItem(key: string) {
-		if (!window.localStorage) {
+		if (!globalThis.localStorage) {
 			return null;
 		}
 
-		return window.localStorage.getItem(key);
+		return globalThis.localStorage.getItem(key);
 	},
 
 	setItem(key: string, value: string) {
-		if (!window.localStorage) {
+		if (!globalThis.localStorage) {
 			return;
 		}
 
 		try {
-			window.localStorage.setItem(key, value);
+			globalThis.localStorage.setItem(key, value);
 		} catch (error) {
 			if (error.name !== "QuotaExceededError") {
 				throw error;
@@ -24,21 +25,21 @@ export const safeLocalStorage = {
 	},
 
 	removeItem(key: string) {
-		if (!window.localStorage) {
+		if (!globalThis.localStorage) {
 			return;
 		}
 
-		return window.localStorage.removeItem(key);
+		return globalThis.localStorage.removeItem(key);
 	},
 
 	keys() {
-		if (!window.localStorage) {
+		if (!globalThis.localStorage) {
 			return [];
 		}
 
 		const keys: string[] = [];
-		for (let i = 0; i < window.localStorage.length; i++) {
-			const key = window.localStorage.key(i);
+		for (let i = 0; i < globalThis.localStorage.length; i++) {
+			const key = globalThis.localStorage.key(i);
 			if (key !== null) {
 				keys.push(key);
 			}

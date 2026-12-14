@@ -51,6 +51,7 @@ const LOOK: CourtLook = {
 };
 
 const controlsOf = (c: Partial<Controls>): Controls => ({
+	dpr: 1,
 	cursor: 0,
 	lines: 0,
 	paused: false,

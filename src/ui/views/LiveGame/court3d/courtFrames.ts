@@ -1,4 +1,5 @@
-import { blobOf, type PicCanvas } from "./canvases.ts";
+import { coarseHere } from "./here.ts";
+import { blobOf, type PicCanvas, pen2d } from "./canvases.ts";
 import {
 	CAM_HOLD,
 	CAM_PAN,
@@ -100,7 +101,7 @@ import {
 	switchedAt,
 	withBaskets,
 } from "./geometry.ts";
-import { darkAndPace, dipOf, holdReady, runFrames } from "./broadcast.ts";
+import { darkAndPace, dipOf, holdReady, runFrames } from "./broadcastFrames.ts";
 import { spawnCourtWorker } from "./stageCourt.ts";
 import { goesOn, stagedSpan } from "./parts.ts";
 import { WARMUP_MS, warmupAim, warmupMoment } from "./pregame.ts";
@@ -132,7 +133,6 @@ import {
 	standCamera,
 	standOf,
 } from "./cameraView.ts";
-import { registerCaptureExtra } from "../../../util/syncDebugStore.ts";
 import {
 	carryFaces,
 	nextStepAhead,
@@ -243,11 +243,13 @@ const doing: {
 	fps?: number;
 	kept?: number;
 } = {};
-registerCaptureExtra(() =>
+// (Said to the page as it changes - no more often than this, ms: a capture
+// is of what it was doing lately.)
+const DOING_SAY_MS = 1000;
+export const doingText = () =>
 	doing.rows === undefined
 		? `court3d: not drawn yet; card ${glReport()}`
-		: `court3d: rows=${doing.rows} art=${doing.art} dpr=${doing.dpr} coarser=${doing.coarser} (changes ${doing.changes}) drawMs=${doing.drawMs?.toFixed(1) ?? "-"} fine=${doing.fine} fps=${doing.fps} kept=${doing.kept}; card ${glReport()}; cores=${navigator.hardwareConcurrency ?? "?"}`,
-);
+		: `court3d: rows=${doing.rows} art=${doing.art} dpr=${doing.dpr} coarser=${doing.coarser} (changes ${doing.changes}) drawMs=${doing.drawMs?.toFixed(1) ?? "-"} fine=${doing.fine} fps=${doing.fps} kept=${doing.kept}; card ${glReport()}; cores=${navigator.hardwareConcurrency ?? "?"}`;
 // THE CAMERA AS WHOEVER IS WATCHING HAS IT (see cameraSetting.ts), this
 // frame: where it stands, what it is asked to look at and how quickly it
 // goes after it - none for the broadcast's camera on the play, as it always
@@ -515,13 +517,16 @@ export type CourtFeed = {
 	game: CourtGame;
 	follow: Ref<Follow>;
 	// Today's picture, and the card's.
-	canvas: Ref<HTMLCanvasElement | null>;
-	gpuCanvas: Ref<HTMLCanvasElement | null>;
+	canvas: Ref<PicCanvas | null>;
+	gpuCanvas: Ref<PicCanvas | null>;
 	// (Where the picture is, as it is first drawn - see resolution.ts.)
 	place: Ref<string>;
 	// How the game looks: the men, the crew, the building (see
 	// courtLooks.ts).
 	looks: CourtLooks;
+	// Off the page (see courtThread.ts): the graphics card a must, the
+	// page's own court in its place without one.
+	cardOnly?: boolean;
 };
 
 // THE FRAMES, run till they are stopped (the function handed back).
@@ -710,6 +715,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	}
 	const gpuMade = gpu;
 	if (drawn && !gpu) {
+		if (f.cardOnly) {
+			logLine("no graphics card fit to draw on here: the page's court");
+			say({ k: "fail", why: "no card" });
+			return () => {};
+		}
 		logLine("no graphics card fit to draw on: today's drawing");
 	}
 	// Its first frames drawn all the same under black, unseen (see
@@ -751,7 +761,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	let heldSaidAt = -Infinity;
 	const heldBack = (now: number, why: string) => {
 		if (
-			!document.hidden &&
+			!heard.seen.hidden &&
 			now - frameAt >= NO_FRAME_SAY_MS &&
 			now - heldSaidAt >= NO_FRAME_SAY_MS
 		) {
@@ -796,9 +806,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// card, as fine as the screen where it can (see sizeCard).
 	const res = makeResolution(performance.now() + 1500);
 	const cardRes = makeCardRes(performance.now() + 1500, placeRef.current);
-	const touch =
-		typeof matchMedia !== "undefined" &&
-		matchMedia("(pointer: coarse)").matches;
+	const touch = coarseHere();
 	// (When the card's last frame was shown, and when it was last timed
 	// over a whole frame - see adjustCard.)
 	let cardShownAt: number | undefined;
@@ -811,8 +819,15 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// (Drawn on the card, a test: at 60 whatever, for the readout to say
 	// whether it keeps up.)
 	pacing.fixed = gpu !== undefined;
-	// The size the canvas is laid on the page at (CSS px).
+	// The size the canvas is laid on the page at (CSS px) - by the page as
+	// it is told, a picture drawn off it.
 	const laid = { w: 0, h: 0 };
+	const layCard = (w: number, h: number) => {
+		say({ k: "laid", card: true, w, h });
+	};
+	const layToday = (w: number, h: number) => {
+		say({ k: "laid", card: false, w, h });
+	};
 	// (The camera the last picture was drawn from: the sound heard from
 	// it - see sound/score.ts.)
 	let soundCam: Camera | undefined;
@@ -1171,7 +1186,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 
 		const canvas = canvasRef.current;
-		const ctx = canvas?.getContext("2d");
+		const ctx = canvas ? pen2d(canvas) : null;
 		if (!canvas || !ctx) {
 			heldBack(now, "no canvas");
 			return;
@@ -1202,8 +1217,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// number of the screen's - on the card, as fine as the screen.
 		const { art, dpr, fw, fh } =
 			card && gpuCanvas
-				? sizeCard(gpuCanvas, pc.size, cardRes, gpuLaid, touch)
-				: sizeCanvas(canvas, pc.size, res, laid);
+				? sizeCard(gpuCanvas, pc.size, cardRes, gpuLaid, touch, layCard)
+				: sizeCanvas(canvas, pc.size, res, laid, layToday);
 
 		const replay = s.replay;
 		// Cut to (on to the next key play, back into a replay, on past
@@ -1954,8 +1969,19 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		});
 	};
 
+	// (What it is doing, told the page as it changes.)
+	let doingSaid = "";
+	const sayDoing = () => {
+		const text = doingText();
+		if (text !== doingSaid) {
+			doingSaid = text;
+			say({ k: "doing", text });
+		}
+	};
+	sayDoing();
+	const doingTimer = setInterval(sayDoing, DOING_SAY_MS);
 	const stop = runFrames({
-		canvas: canvasRef.current,
+		seen: heard.seen,
 		pacing,
 		held: () => heard.controls.held,
 		// (The time held not a frame late: neither for the log nor for
@@ -2052,6 +2078,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	return () => {
 		clearTimeout(aheadNext);
 		clearTimeout(otherNext);
+		clearInterval(doingTimer);
 		stop();
 		releaseSprites(sprites);
 		farm?.stop();

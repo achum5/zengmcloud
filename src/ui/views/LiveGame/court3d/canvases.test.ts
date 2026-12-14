@@ -20,6 +20,9 @@ const PAGE_ONLY = new Set([
 	// (Text fitted to the page's own overlays: measured as the page lays
 	// it out.)
 	"court3d/fitText.ts",
+	// (What a thread's own canvases can do, asked of them as they are:
+	// a graphics card, a clip's edge.)
+	"court3d/threadProbe.ts",
 ]);
 const ROOT = "src/ui/views/LiveGame";
 type Entry = { name: string; isDirectory: () => boolean };

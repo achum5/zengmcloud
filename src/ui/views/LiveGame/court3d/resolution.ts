@@ -1,3 +1,4 @@
+import { dprHere } from "./here.ts";
 // HOW FINE THE PICTURE IS.
 //
 // The court is drawn small and blown up without smoothing, each of its
@@ -171,6 +172,24 @@ export const adjust = (
 	return true;
 };
 
+// A canvas laid on the page: the page's own, or one drawn off it (an
+// OffscreenCanvas - the court on a thread of its own, see courtThread.ts),
+// laid by the page as it is told (`lay`) where it stands in for it.
+type Laid = { width: number; height: number; style?: CSSStyleDeclaration };
+const layAt = (
+	canvas: Laid,
+	w: number,
+	h: number,
+	lay: ((w: number, h: number) => void) | undefined,
+) => {
+	if (canvas.style) {
+		canvas.style.width = `${w}px`;
+		canvas.style.height = `${h}px`;
+	} else {
+		lay?.(w, h);
+	}
+};
+
 // THE CANVAS, SIZED TO THE PICTURE, any sport's: as fine as `res` has it,
 // each of its pixels a whole number (`art`) of the screen's, for a picture
 // laid on the page `size` (CSS px). And laid there that many screen pixels
@@ -181,12 +200,13 @@ export const adjust = (
 // the box's edge is cut off by it.) `laid`: the size it was last laid at.
 // The picture's size (`fw` x `fh`), and how fine it is.
 export const sizeCanvas = (
-	canvas: HTMLCanvasElement,
+	canvas: Laid,
 	size: { w: number; h: number },
 	res: Resolution,
 	laid: { w: number; h: number },
+	lay?: (w: number, h: number) => void,
 ): { art: number; dpr: number; fw: number; fh: number } => {
-	const dpr = Math.min(3, window.devicePixelRatio || 1);
+	const dpr = Math.min(3, dprHere() || 1);
 	const art = artFor(size.h * dpr, res);
 	const fw = Math.ceil((size.w * dpr) / art);
 	const fh = Math.ceil((size.h * dpr) / art);
@@ -199,8 +219,7 @@ export const sizeCanvas = (
 	if (cssW !== laid.w || cssH !== laid.h) {
 		laid.w = cssW;
 		laid.h = cssH;
-		canvas.style.width = `${cssW}px`;
-		canvas.style.height = `${cssH}px`;
+		layAt(canvas, cssW, cssH, lay);
 	}
 	return { art, dpr, fw, fh };
 };
@@ -785,13 +804,14 @@ export const cardHeld = (res: CardRes, now: number) => {
 // as `sizeCanvas` has it otherwise: `art` the screen's pixels to each of
 // its own (a fraction, now).
 export const sizeCard = (
-	canvas: HTMLCanvasElement,
+	canvas: Laid,
 	size: { w: number; h: number },
 	res: CardRes,
 	laid: { w: number; h: number },
 	touch: boolean,
+	lay?: (w: number, h: number) => void,
 ): { art: number; dpr: number; fw: number; fh: number } => {
-	const dpr = Math.min(3, window.devicePixelRatio || 1);
+	const dpr = Math.min(3, dprHere() || 1);
 	const px = size.w * dpr * size.h * dpr;
 	if (res.level < 0 || Math.abs(px - res.px) > res.px * 0.1) {
 		res.px = px;
@@ -810,8 +830,7 @@ export const sizeCard = (
 	if (size.w !== laid.w || size.h !== laid.h) {
 		laid.w = size.w;
 		laid.h = size.h;
-		canvas.style.width = `${size.w}px`;
-		canvas.style.height = `${size.h}px`;
+		layAt(canvas, size.w, size.h, lay);
 	}
 	return { art: 1 / scale, dpr, fw, fh };
 };

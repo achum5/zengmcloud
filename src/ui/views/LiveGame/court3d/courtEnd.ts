@@ -4,6 +4,7 @@ import type { CourtGame } from "./courtGame.ts";
 import type { CourtLooks } from "./courtLooks.ts";
 import type { CourtTimeline } from "./director.ts";
 import { addReport, type Follow, type Shown } from "./follow.ts";
+import type { Seen } from "./broadcastFrames.ts";
 import { benchOn, benchStart } from "./gpu/bench.ts";
 import {
 	askedReplay,
@@ -14,6 +15,7 @@ import {
 import { logLine } from "./runLog.ts";
 import { SoundScorer } from "./sound/score.ts";
 import type { Controls, CourtSays, End, PageSays } from "./wall.ts";
+import equal from "fast-deep-equal";
 
 // THE COURT'S END OF THE WALL (see wall.ts): what it has heard from the page
 // - its controls, the camera, where the score bug is, the sound on or off -
@@ -49,6 +51,7 @@ export type Heard = {
 	// court is (`report`) said after each step.
 	input: PlayInput;
 	report: { current: Shown | undefined };
+	seen: Seen;
 };
 
 const NO_CONTROLS: Controls = {
@@ -71,6 +74,7 @@ const NO_CONTROLS: Controls = {
 	keyPlays: undefined,
 	condensed: false,
 	whole: false,
+	dpr: 1,
 };
 
 export const makeHeard = (court: End<CourtSays, PageSays>): Heard => ({
@@ -97,6 +101,7 @@ export const makeHeard = (court: End<CourtSays, PageSays>): Heard => ({
 		report: undefined,
 	},
 	report: { current: undefined },
+	seen: { onScreen: true, hidden: false },
 });
 
 // (On to a line: said to the page - see Heard.input.)
@@ -198,6 +203,22 @@ export type LooksEars = Pick<
 	"hearLooks" | "hearFace" | "hearFloor" | "answered"
 >;
 
+// THE CONTROLS AS HEARD, what of them is the same by value kept as it was:
+// the court goes by their objects being the same (its plan of the key plays
+// made again only when they change - see courtGame.ts), and across threads
+// each message is a copy, every object in it new.
+const byValue = (was: Controls, c: Controls): Controls => {
+	const keyPlays = equal(was.keyPlays, c.keyPlays) ? was.keyPlays : c.keyPlays;
+	const size = equal(was.size, c.size) ? was.size : c.size;
+	const score =
+		was.score[0] === c.score[0] && was.score[1] === c.score[1]
+			? was.score
+			: c.score;
+	return keyPlays === c.keyPlays && size === c.size && score === c.score
+		? c
+		: { ...c, keyPlays, size, score };
+};
+
 // WHAT THE COURT DOES WITH EACH MESSAGE FROM THE PAGE.
 export const courtHears =
 	({
@@ -219,7 +240,7 @@ export const courtHears =
 		const h = heard;
 		switch (m.k) {
 			case "controls":
-				h.controls = m.c;
+				h.controls = byValue(h.controls, m.c);
 				h.pausedSaid ??= m.c.paused;
 				game.touched();
 				return;
@@ -262,6 +283,10 @@ export const courtHears =
 			}
 			case "camera":
 				h.camera = m.settings;
+				return;
+			case "seen":
+				h.seen.onScreen = m.onScreen;
+				h.seen.hidden = m.hidden;
 				return;
 			case "covers":
 				play.current.covers = m.covers;

@@ -1,3 +1,4 @@
+import { workerScript } from "./here.ts";
 import {
 	headField,
 	headMeshes,
@@ -183,12 +184,7 @@ const fail = () => {
 };
 const spawn = () => {
 	try {
-		worker = new Worker(
-			__NODE_ENV === "production"
-				? `/gen/heads-${window.bbgmVersion}.js`
-				: "/gen/heads.js",
-			{ type: "module" },
-		);
+		worker = new Worker(workerScript("heads"), { type: "module" });
 	} catch {
 		fail();
 		return;

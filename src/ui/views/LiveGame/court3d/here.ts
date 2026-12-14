@@ -1,0 +1,59 @@
+// THE DEVICE AS THE COURT HAS IT: how many of the screen's pixels to each of
+// the page's (CSS px), whether it is pointed at by a finger, the build of
+// the app it is on. On the page, read off the page as they are wanted; on
+// a thread of its own (the court in a worker - see courtThread.ts), where
+// there is no page to read them off, as the page told it them (see
+// tellHere) - before anything of the court is loaded there, as some of it
+// goes by them from the moment it is (see sprite.ts MAX_K).
+
+export type Here = {
+	dpr: number;
+	coarse: boolean;
+	build: string;
+};
+
+let told: Here | undefined;
+
+// The page's word on them, on a thread of its own (the screen's pixels
+// again whenever they change - see courtEnd.ts, the controls).
+export const tellHere = (here: Partial<Here>) => {
+	told = { ...(told ?? hereNow()), ...here };
+};
+
+// Read off the page.
+const hereNow = (): Here => ({
+	dpr: typeof devicePixelRatio === "number" ? devicePixelRatio : 1,
+	coarse:
+		typeof matchMedia !== "undefined" &&
+		matchMedia("(pointer: coarse)").matches,
+	build: (globalThis as { bbgmVersion?: string }).bbgmVersion ?? "?",
+});
+
+// The page's own (for the court on its own thread to be told).
+export const pageHere = (): Here => hereNow();
+
+// The screen's pixels to each of the page's (CSS px).
+export const dprHere = (): number => {
+	if (told) {
+		return told.dpr;
+	}
+	return typeof devicePixelRatio === "number" ? devicePixelRatio || 1 : 1;
+};
+
+// Pointed at by a finger (a phone, a tablet).
+export const coarseHere = (): boolean =>
+	told
+		? told.coarse
+		: typeof matchMedia !== "undefined" &&
+			matchMedia("(pointer: coarse)").matches;
+
+// This build (see tools/build/generateVersionNumber.ts).
+export const buildHere = (): string =>
+	told?.build ?? (globalThis as { bbgmVersion?: string }).bbgmVersion ?? "?";
+
+// One of the app's own workers' scripts, as this build has it (see
+// tools/lib/rolldownConfig.ts).
+export const workerScript = (name: string): string =>
+	__NODE_ENV === "production"
+		? `/gen/${name}-${buildHere()}.js`
+		: `/gen/${name}.js`;

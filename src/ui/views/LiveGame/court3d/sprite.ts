@@ -1,3 +1,4 @@
+import { coarseHere } from "./here.ts";
 import {
 	canvasHere,
 	type PicCanvas,
@@ -1018,10 +1019,7 @@ const NEAR_FT = 3;
 // will give a page: the page crashed. At this, his picture's box (room for
 // his arms up over his head) stays about the size the game's own men take
 // on a phone, and a little over twice it elsewhere.
-const MAX_K =
-	typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches
-		? 42
-		: 86;
+const MAX_K = coarseHere() ? 42 : 86;
 export const pxForScale = (scale: number): number => {
 	const k = 1.04 ** scale;
 	return k <= MAX_K ? 1 : Math.ceil(k / MAX_K);

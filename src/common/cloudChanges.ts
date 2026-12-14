@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1403,
+		date: "2026-12-14",
+		text: "In Safari on iPhone and iPad (iOS 17 or later), the 3D game is now drawn on its own, apart from the rest of the page, so the box score, ticker and the rest of the page can no longer hold up its frames. It looks and sounds the same. Other browsers draw it as before for now, and if the 3D game ever can't start this way it goes back to the old way by itself.",
+	},
+	{
 		n: 1402,
 		date: "2026-12-14",
 		text: "Smart CPU free agents now ask what the CPU teams would really pay them. Many good free agents used to ask far more than any Smart CPU team would give, sit unsigned all summer, and sign for almost nothing on opening night. Now most sign in the first days of free agency: in test leagues, free agents rated 55+ signing in the summer went from about 1 in 3 to more than 8 in 10. The best free agents ask about what they did before; role players and older players ask less, and those are the asks your team sees too.",

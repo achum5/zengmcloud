@@ -1,0 +1,260 @@
+import { svgForCourt } from "./canvases.ts";
+import { gpuHere } from "./gpu/setting.ts";
+import { pageHere, workerScript } from "./here.ts";
+import { logLine, logLineAt } from "./runLog.ts";
+import { COURT_DRAWS, type Probed } from "./threadProbe.ts";
+import type { FromThread, ToThread } from "./threadWire.ts";
+import type { CourtSays, End, PageSays } from "./wall.ts";
+
+// THE PAGE'S SIDE OF THE COURT ON A THREAD OF ITS OWN (see courtThread.ts):
+// the court's worker asked whether it can draw there (once a page, ahead
+// of the first game that wants it - see threadProbe.ts), made there, its
+// canvases handed to it - and between the two, what is said each way.
+
+// WHETHER IT IS TO: on this device's say-so (localStorage court3dThread,
+// "on" or "off" - for a test), or as the worker finds it can.
+const THREAD_KEY = "court3dThread";
+const threadSetting = (): "on" | "off" | undefined => {
+	try {
+		const v = localStorage.getItem(THREAD_KEY);
+		return v === "on" || v === "off" ? v : undefined;
+	} catch {
+		return undefined;
+	}
+};
+
+const spawn = () =>
+	new Worker(workerScript("court"), { type: "module", name: COURT_DRAWS });
+
+// (The worker asked - kept for the first court made after, not started
+// again - and its answer.)
+let spare: Worker | undefined;
+let probed: Promise<boolean> | undefined;
+// (A court there gone wrong this visit: the page's from now on.)
+let broken = false;
+export const threadBroke = (why: string) => {
+	if (!broken) {
+		broken = true;
+		logLine(`the court's own thread gave up (${why}): the page's court`);
+	}
+};
+
+// Can the game's court draw on a thread of its own here? Asked once a visit.
+export const courtThreadHere = (): Promise<boolean> => {
+	if (broken || !gpuHere() || typeof Worker === "undefined") {
+		return Promise.resolve(false);
+	}
+	const set = threadSetting();
+	if (set === "off") {
+		return Promise.resolve(false);
+	}
+	probed ??= new Promise<boolean>((resolve) => {
+		let w: Worker;
+		try {
+			w = spawn();
+		} catch {
+			resolve(false);
+			return;
+		}
+		const done = (p: Probed) => {
+			w.onmessage = null;
+			w.onerror = null;
+			const ok = p.ok || set === "on";
+			logLine(
+				p.ok
+					? "the court can draw on its own thread here"
+					: ok
+						? `the court on its own thread, as this device asks (here: ${p.why})`
+						: `the court draws on the page here: ${p.why}`,
+			);
+			if (ok) {
+				spare = w;
+			} else {
+				w.terminate();
+			}
+			resolve(ok);
+		};
+		w.onmessage = (e: MessageEvent<FromThread>) => {
+			if (e.data.t === "probed") {
+				done(e.data.probed);
+			}
+		};
+		w.onerror = () => {
+			done({ ok: false, why: "its worker would not start" });
+		};
+		w.postMessage({ t: "probe" } satisfies ToThread);
+	});
+	return broken ? Promise.resolve(false) : probed;
+};
+
+// THIS BROWSER'S SETTINGS, for the court there (see threadStore.ts): all
+// of them but the log's own and any too big to matter.
+const STORE_MOST = 64 * 1024;
+const LEFT_OUT = new Set(["court3dLog", "court3dLogNow"]);
+const settingsHere = (): Record<string, string> => {
+	const had: Record<string, string> = {};
+	try {
+		for (let i = 0; i < localStorage.length; i++) {
+			const key = localStorage.key(i);
+			if (key === null || LEFT_OUT.has(key)) {
+				continue;
+			}
+			const value = localStorage.getItem(key);
+			if (value !== null && value.length <= STORE_MOST) {
+				had[key] = value;
+			}
+		}
+	} catch {
+		// (None to be had: the court there with none.)
+	}
+	return had;
+};
+
+// THE COURT THERE, as the page has it: the page's end of the wall to it
+// (what the page says to it, what it says), its frames on these canvases, and the way to
+// put it down. `broke`: it can't go on there (the page's court instead).
+export type CourtThread = {
+	page: End<PageSays, CourtSays>;
+	draw: (
+		canvas: HTMLCanvasElement,
+		gpuCanvas: HTMLCanvasElement,
+		place: string,
+	) => void;
+	stop: () => void;
+};
+export const openCourtThread = ({
+	paused,
+	skips,
+	broke,
+}: {
+	paused: boolean;
+	skips: number;
+	broke: (why: string) => void;
+}): CourtThread => {
+	const w = spare ?? spawn();
+	spare = undefined;
+	let gone = false;
+	const send = (
+		m: ToThread,
+		transfer: (ImageBitmap | ArrayBuffer | OffscreenCanvas)[] = [],
+	) => {
+		if (!gone) {
+			w.postMessage(m, { transfer });
+		}
+	};
+	// (What the page says, in the order it says it: behind a floor picture
+	// still being handed over, if one is.)
+	let behind: Promise<void> | undefined;
+	const sendSaid = (m: PageSays) => {
+		if (m.k === "floor" && m.floor) {
+			const floor = m.floor;
+			const turn = (behind ?? Promise.resolve()).then(async () => {
+				const pic = await createImageBitmap(floor.pic.canvas);
+				send(
+					{
+						t: "say",
+						m: {
+							k: "floor",
+							floor: { ...floor, pic: { ...floor.pic, canvas: pic as never } },
+						},
+					},
+					[pic],
+				);
+			});
+			behind = turn.catch(() => {
+				logLine("floor picture: not handed to the court");
+			});
+			const mine = behind;
+			void mine.then(() => {
+				if (behind === mine) {
+					behind = undefined;
+				}
+			});
+			return;
+		}
+		if (behind) {
+			behind = behind.then(() => send({ t: "say", m }));
+			return;
+		}
+		send({ t: "say", m });
+	};
+	let hears: ((m: CourtSays) => void) | undefined;
+	w.onmessage = (e: MessageEvent<FromThread>) => {
+		const m = e.data;
+		switch (m.t) {
+			case "out":
+				for (const [at, text] of m.log) {
+					logLineAt(at, text);
+				}
+				for (const [key, value] of m.store) {
+					try {
+						if (value === null) {
+							localStorage.removeItem(key);
+						} else {
+							localStorage.setItem(key, value);
+						}
+					} catch {
+						// (Kept there only.)
+					}
+				}
+				for (const said of m.says) {
+					if (said.k === "fail") {
+						broke(said.why);
+						return;
+					}
+					hears?.(said);
+				}
+				return;
+			case "svg": {
+				const { n, p, px } = m;
+				svgForCourt(p, px).then(
+					(got) =>
+						send({ t: "svg", n, got }, [
+							"close" in got ? got : (got.buffer as ArrayBuffer),
+						]),
+					(error) => send({ t: "svg", n, failed: String(error) }),
+				);
+				return;
+			}
+			case "broke":
+				broke(m.why);
+				return;
+			case "probed":
+				return;
+		}
+	};
+	w.onerror = (e) => {
+		e.preventDefault?.();
+		broke(`its worker: ${e.message || "an error"}`);
+	};
+	send({
+		t: "make",
+		here: pageHere(),
+		store: settingsHere(),
+		origin: performance.timeOrigin,
+		paused,
+		skips,
+	});
+	return {
+		page: {
+			say: sendSaid,
+			hear: (f) => {
+				hears = f;
+			},
+		},
+		draw: (canvas, gpuCanvas, place) => {
+			const c = canvas.transferControlToOffscreen();
+			const g = gpuCanvas.transferControlToOffscreen();
+			send({ t: "draw", canvas: c, gpuCanvas: g, place }, [c, g]);
+		},
+		stop: () => {
+			send({ t: "stop" });
+			gone = true;
+			w.onmessage = null;
+			w.onerror = null;
+			// (A moment for it to let go of the card, then put down - all it
+			// held with it.)
+			setTimeout(() => w.terminate(), 1000);
+		},
+	};
+};

@@ -1,5 +1,5 @@
-import { svgSource, type PicCanvas, makeCanvas, pen2d } from "./canvases.ts";
-import { display, generate } from "facesjs";
+import { svgPainted, type PicCanvas } from "./canvases.ts";
+import { generate } from "facesjs";
 import { makeCourtRng } from "../courtRng.ts";
 
 // THE CROWD'S FACES. A few dozen faces.js faces - men and women, every kind
@@ -58,45 +58,20 @@ const seededFace = (n: number) => {
 
 const faceOf = async (n: number): Promise<CrowdFace | undefined> => {
 	const face = seededFace(n);
-	// (faces.js measures its parts as it draws, so it draws into the page, out
-	// of sight, and the result is copied out as an image - as a player's head
-	// is: see faces.ts.)
-	const holder = document.createElement("div");
-	holder.style.cssText =
-		"position:fixed;left:-10000px;top:0;width:400px;height:600px;visibility:hidden;pointer-events:none";
-	document.body.append(holder);
-	let svg: string;
+	// (faces.js measures its parts as it draws, so it draws into the page,
+	// out of sight, and the result is painted - by the page for a court
+	// off it: see canvases.ts svgPainted.)
 	try {
-		display(holder, face, {
-			body: { id: "none" },
-			jersey: { id: "none" },
-		} as any);
-		svg = holder.innerHTML
-			.replace('width="100%"', 'width="400"')
-			.replace('height="100%"', 'height="600"');
-	} catch {
-		return undefined;
-	} finally {
-		holder.remove();
-	}
-	try {
-		const img = await svgSource(svg);
-		const canvas = makeCanvas();
-		canvas.width = PX_W;
-		canvas.height = Math.round((PX_W * CROP.h) / CROP.w);
-		const ctx = pen2d(canvas)!;
-		ctx.imageSmoothingQuality = "high";
-		ctx.drawImage(
-			img,
-			CROP.x,
-			CROP.y,
-			CROP.w,
-			CROP.h,
-			0,
-			0,
-			canvas.width,
-			canvas.height,
-		);
+		const { canvas } = await svgPainted({
+			svg: {
+				face,
+				overrides: { body: { id: "none" }, jersey: { id: "none" } },
+			},
+			w: PX_W,
+			h: Math.round((PX_W * CROP.h) / CROP.w),
+			from: [CROP.x, CROP.y, CROP.w, CROP.h],
+			smooth: "high",
+		});
 		return {
 			img: canvas,
 			skin: face.body?.color ?? "#d9a77f",

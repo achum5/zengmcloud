@@ -72,24 +72,17 @@ import {
 } from "./stageCourt.ts";
 import { partsOf, type Staged } from "./parts.ts";
 import { type RecapPick } from "./recapPlays.ts";
-import {
-	makeFollow,
-	heardAs,
-	type FollowReport,
-	type Shown,
-} from "./follow.ts";
+import { heardAs, type FollowReport, type Shown } from "./follow.ts";
 import { freshReload } from "../../../util/freshReload.ts";
 import { type KeyPlaySettings } from "./keyPlays.ts";
 import { cameraText, getCamera, onCamera } from "./cameraSetting.ts";
-import { courtHears, makeHeard } from "./courtEnd.ts";
-import {
-	DEFAULT_PAD,
-	type LooksOf,
-	makeCourtLooks,
-	sameLooks,
-} from "./courtLooks.ts";
-import { makePlay, runCourtFrames } from "./courtFrames.ts";
-import { type GameOf, makeCourtGame, sameGame } from "./courtGame.ts";
+import { DEFAULT_PAD, type LooksOf, sameLooks } from "./courtLooks.ts";
+import { type GameOf, sameGame } from "./courtGame.ts";
+import { makeCourt } from "./court.ts";
+import { courtThreadHere, openCourtThread, threadBroke } from "./courtHost.ts";
+import { buildHere } from "./here.ts";
+import { glReport } from "./sculptGl.ts";
+import { registerCaptureExtra } from "../../../util/syncDebugStore.ts";
 import {
 	type Controls,
 	type CourtSays,
@@ -130,6 +123,13 @@ import { watchMemory } from "./memory.ts";
 
 // (3D games shown on this page so far - see the log's head.)
 let gamesOnPage = 0;
+
+// WHAT THE COURT IS DOING ON THIS DEVICE, as it last said (see
+// courtFrames.ts doingText): a line of a capture of the log.
+let doingTold: string | undefined;
+registerCaptureExtra(
+	() => doingTold ?? `court3d: not drawn yet; card ${glReport()}`,
+);
 
 // WHAT IS OVER THE PICTURE: the score bug along its foot (see boxOf, and
 // camera.ts's dodgeFor).
@@ -203,6 +203,7 @@ const pageHears = ({
 	flashRef,
 	stingRefs,
 	replayRef,
+	canvasRef,
 	gpuRef,
 	meterRef,
 	lostSaid,
@@ -223,6 +224,7 @@ const pageHears = ({
 	flashRef: El;
 	stingRefs: { current: [HTMLDivElement | null, HTMLDivElement | null] };
 	replayRef: El;
+	canvasRef: { current: HTMLCanvasElement | null };
 	gpuRef: { current: HTMLCanvasElement | null };
 	meterRef: El;
 	// (Playing along given up, said to the page once.)
@@ -378,6 +380,21 @@ const pageHears = ({
 			case "heads":
 				headsHere.current = m.n;
 				return;
+			case "doing":
+				doingTold = m.text;
+				return;
+			case "laid": {
+				// (A picture drawn off the page: its canvas laid by the page.)
+				const el = m.card ? gpuRef.current : canvasRef.current;
+				if (el) {
+					el.style.width = `${m.w}px`;
+					el.style.height = `${m.h}px`;
+				}
+				return;
+			}
+			case "fail":
+				// (Said only off the page - see courtHost.ts.)
+				return;
 			case "ask": {
 				// What only the page can have: the league's, asked of it.
 				const n = m.n;
@@ -421,7 +438,8 @@ const sameControls = (a: Controls | undefined, b: Controls): boolean =>
 	a.noCardWait === b.noCardWait &&
 	a.keyPlays === b.keyPlays &&
 	a.condensed === b.condensed &&
-	a.whole === b.whole;
+	a.whole === b.whole &&
+	a.dpr === b.dpr;
 
 // (How long till the floor's picture is made again, each time something of
 // it was not to be had - see courtTexture's missing.)
@@ -429,10 +447,6 @@ const COURT_AGAIN_MS = [2000, 5000, 15_000];
 
 // (The camera into the log once it has been left alone this long, ms.)
 const CAMERA_TOLD_MS = 1500;
-
-// This build (see tools/build/generateVersionNumber.ts).
-const buildHere = (): string =>
-	(window as { bbgmVersion?: string }).bbgmVersion ?? "?";
 
 type Props = {
 	// The game's full play-by-play, never consumed.
@@ -538,7 +552,7 @@ const LOG_BUTTON = {
 	whiteSpace: "nowrap",
 } as const;
 
-const Court3D = ({
+const CourtHere = ({
 	events,
 	cursor,
 	boxScore,
@@ -569,7 +583,13 @@ const Court3D = ({
 	onCut,
 	picks,
 	onShowable,
-}: Props) => {
+	onThreadBroke,
+}: Props & {
+	// (The court on a thread of its own gone wrong: made again, here.)
+	onThreadBroke?: () => void;
+}) => {
+	const onThreadBrokeRef = useRef(onThreadBroke);
+	onThreadBrokeRef.current = onThreadBroke;
 	// (Its own render timed for the frame rate meter - see renderTime.ts -
 	// and how long it took, for the log: see renderLong.)
 	const timed = useRef(false);
@@ -578,20 +598,14 @@ const Court3D = ({
 	useLayoutEffect(() => {
 		rendered.current = timed.current ? renderEnds() : undefined;
 	});
-	// THE WALL between the court and the page (see wall.ts): the court's
-	// end, and what it has heard from the page (see courtEnd.ts).
+	// THE WALL between the court and the page (see wall.ts): what the page
+	// says kept till the court is made to hear it - on this thread, or on
+	// one of its own (see the court, below).
 	const wall = useState(makeWall)[0];
-	const heard = useState(() => makeHeard(wall.court))[0];
 	// A scene of its own (see authored.ts): read by the court, which outlives
 	// any one render.
 	const sceneRef = useRef(authoredProp);
 	sceneRef.current = authoredProp;
-	// HOW THE GAME LOOKS AS THE COURT HAS IT (see courtLooks.ts): the men,
-	// the crew and the building, worked out on the court's side from what
-	// the page says of them.
-	const looks = useState(() =>
-		makeCourtLooks({ court: wall.court, scene: sceneRef }),
-	)[0];
 	const onShotsRef = useRef(onShots);
 	onShotsRef.current = onShots;
 	const onStagedRef = useRef(onStaged);
@@ -939,10 +953,6 @@ const Court3D = ({
 	useEffect(() => {
 		logLine(`speed ${rate}x`);
 	}, [rate]);
-	// HOW THE GAME LOOKS, worked out on the court's side from its start
-	// (see courtLooks.ts): the players' body loaded (and said in the log),
-	// the pictures, the heads held back.
-	useEffect(() => looks.start(), [looks]);
 	const keyOn = !!keyPlays?.settings.on;
 	const keyMinutes = keyPlays?.settings.minutes;
 	useEffect(() => {
@@ -1069,8 +1079,9 @@ const Court3D = ({
 		null,
 	]);
 
-	// (The court's clock and camera - see courtFrames.ts.)
-	const play = useRef(makePlay(paused, skips));
+	// (The page's controls as the court starts - see courtFrames.ts
+	// makePlay.)
+	const startedAs = useRef({ paused, skips });
 	const [intro, setIntro] = useState<IntroTold>(NO_INTRO);
 	// No period on, in the picture - the final horn gone, or between two: the
 	// bug says so (see the frame loop).
@@ -1085,7 +1096,6 @@ const Court3D = ({
 		wall.page.say({ k: "cursor", cursor, paused, skips, follower });
 	}, [wall, cursor, follower, paused, skips]);
 
-	const alongWith = useRef(makeFollow());
 	useEffect(() => {
 		if (along) {
 			wall.page.say({ k: "along", report: along });
@@ -1166,21 +1176,8 @@ const Court3D = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [soundOn, gid]);
 
-	// THE GAME AS THE COURT HAS IT (see courtGame.ts): the game staged and
-	// how far, its pregame show, its start - worked out on the court's side
-	// from what the page says of it.
-	const game = useState(() =>
-		makeCourtGame({
-			court: wall.court,
-			heard,
-			play,
-			look: looks.look,
-			scene: sceneRef,
-			startDone: looks.startDone,
-		}),
-	)[0];
-	// THE COURT'S END OF THE WALL hears the page (see courtEnd.ts) - and the
-	// page's end hears the court: the score bug written, the sound played,
+	// THE PAGE'S END OF THE WALL hears the court: the score bug written, the
+	// sound played,
 	// what is over the picture shown, the play-by-play stepped on, the
 	// pregame show (see pageHears), each with what the page has now.
 	const pageCalls = (): PageCalls => ({
@@ -1204,16 +1201,6 @@ const Court3D = ({
 	const calls = useRef<PageCalls>(undefined as never);
 	calls.current = pageCalls();
 	useState(() => {
-		wall.court.hear(
-			courtHears({
-				court: wall.court,
-				heard,
-				play,
-				follow: alongWith,
-				game,
-				looks,
-			}),
-		);
 		wall.page.hear(
 			pageHears({
 				page: wall.page,
@@ -1227,6 +1214,7 @@ const Court3D = ({
 				flashRef,
 				stingRefs,
 				replayRef,
+				canvasRef,
 				gpuRef,
 				meterRef,
 				lostSaid,
@@ -1271,6 +1259,7 @@ const Court3D = ({
 		keyPlays,
 		condensed,
 		whole,
+		dpr: typeof devicePixelRatio === "number" ? devicePixelRatio : 1,
 	};
 	const controlsSaid = useRef<Controls | undefined>(undefined);
 	if (!sameControls(controlsSaid.current, controls)) {
@@ -1332,8 +1321,6 @@ const Court3D = ({
 		looksSaid.current = looksNow;
 		wall.page.say({ k: "looks", of: looksNow });
 	}
-	// (The court's timers, from its start: see courtGame.ts start.)
-	useEffect(() => game.start(), [game]);
 
 	// A highlight tapped: that play again (see courtEnd.ts).
 	const askedN = replayAsk?.n;
@@ -1344,23 +1331,105 @@ const Court3D = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [askedN]);
 
-	// THE FRAMES (see courtFrames.ts), with what they go by.
-	useEffect(
-		() =>
-			runCourtFrames({
+	// WHETHER THE PICTURE IS ON THE SCREEN, and the page out of sight - told
+	// the court as either changes (see broadcastFrames.ts Seen).
+	useEffect(() => {
+		let onScreen = true;
+		const tell = () => {
+			wall.page.say({ k: "seen", onScreen, hidden: document.hidden });
+		};
+		const watching =
+			typeof IntersectionObserver === "undefined"
+				? undefined
+				: new IntersectionObserver((entries) => {
+						onScreen = entries.some((entry) => entry.isIntersecting);
+						tell();
+					});
+		if (canvasRef.current) {
+			watching?.observe(canvasRef.current);
+		}
+		document.addEventListener("visibilitychange", tell);
+		return () => {
+			watching?.disconnect();
+			document.removeEventListener("visibilitychange", tell);
+		};
+	}, [wall]);
+
+	// THE COURT (see court.ts): made, and started on the canvases - on a
+	// thread of its own where it can draw there (see courtHost.ts: the
+	// game's court on the graphics card; a scene of its own, or a look at
+	// the court, the page's closures, stays here), the page's own here
+	// otherwise. What the page has said meanwhile is kept for it (see
+	// makeWall).
+	const ownThread = gpuOn && !authoredProp && !preview;
+	useEffect(() => {
+		let alive = true;
+		let stop: (() => void) | undefined;
+		const onPage = () => {
+			const court = makeCourt({
 				court: wall.court,
-				heard,
-				play,
-				game,
-				follow: alongWith,
+				...startedAs.current,
+				scene: sceneRef,
+			});
+			// (Its looks - the players' body loaded, the pictures, the heads
+			// held back -, its game's timers, its frames.)
+			const offLooks = court.looks.start();
+			const offGame = court.game.start();
+			const offFrames = court.frames({
 				canvas: canvasRef,
 				gpuCanvas: gpuRef,
 				place: placeRef,
-				looks,
-			}),
+			});
+			stop = () => {
+				offFrames();
+				offGame();
+				offLooks();
+			};
+		};
+		const onThread = () => {
+			const canvas = canvasRef.current;
+			const gpuCanvas = gpuRef.current;
+			if (!canvas || !gpuCanvas) {
+				onPage();
+				return;
+			}
+			const there = openCourtThread({
+				...startedAs.current,
+				broke: (why) => {
+					threadBroke(why);
+					if (alive) {
+						onThreadBrokeRef.current?.();
+					}
+				},
+			});
+			there.page.hear((m) => {
+				wall.court.say(m);
+			});
+			wall.court.hear((m) => {
+				there.page.say(m);
+			});
+			there.draw(canvas, gpuCanvas, placeRef.current);
+			stop = there.stop;
+		};
+		if (!ownThread) {
+			onPage();
+		} else {
+			void courtThreadHere().then((ok) => {
+				if (alive) {
+					if (ok) {
+						onThread();
+					} else {
+						onPage();
+					}
+				}
+			});
+		}
+		return () => {
+			alive = false;
+			stop?.();
+		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[wall, heard, game],
-	);
+	}, [wall]);
 
 	// The score off the live box score, never off `away`/`home`: on a replay
 	// those are copies (that night's looks laid over each team), made once when
@@ -1863,6 +1932,22 @@ const Court3D = ({
 			/>
 			<Caption caption={caption} team={captionTeam} home={home} />
 		</PictureBox>
+	);
+};
+
+// THE 3D COURT, made again from the start on the page's own thread if the
+// one of its own it was drawing on gave up (see courtHost.ts) - the game
+// staged again, as on a page loaded again, with nothing else to be done.
+const Court3D = (props: Props) => {
+	const [made, setMade] = useState(0);
+	return (
+		<CourtHere
+			key={made}
+			{...props}
+			onThreadBroke={() => {
+				setMade((n) => n + 1);
+			}}
+		/>
 	);
 };
 

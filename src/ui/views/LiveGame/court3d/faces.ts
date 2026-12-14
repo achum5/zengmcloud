@@ -1,9 +1,8 @@
 import {
-	svgSource,
-	type PicSource,
 	type PicCanvas,
-	makeCanvas,
-	pen2d,
+	svgPainted,
+	svgPixels,
+	svgPixelsSoon,
 } from "./canvases.ts";
 import type { FaceConfig } from "facesjs";
 import type { HeadDeep, HeadTone } from "./headGeo.ts";
@@ -11,7 +10,6 @@ import { HEAD_SCULPT } from "./headSculpt.ts";
 import { buildHeadDeep, planHead } from "./headWorker.ts";
 import { betweenFrames } from "./betweenFrames.ts";
 import { memoryShort, whenMemoryEases } from "./memory.ts";
-import { letGoOf } from "./letGo.ts";
 import {
 	CAPS,
 	faceSvg,
@@ -102,11 +100,25 @@ const writeTurn = pieceOf(betweenFrames());
 const inTurn = pieceOf(betweenFrames());
 const tileTurn = pieceOf(betweenFrames());
 
-// And as a picture: written in its turn, then made a picture.
-const faceImage = async (
+// And as a picture: written in its turn, then painted in its own - from
+// the box `from` of it, w x h, in plain memory (see faceSprite).
+const facePainted = async (
 	face: FaceConfig,
 	overrides: Record<string, unknown>,
-) => svgSource(await writeTurn(() => faceSvg(face, overrides)));
+	w: number,
+	h: number,
+	from: readonly [number, number, number, number],
+) =>
+	svgPainted(
+		{
+			svg: await writeTurn(() => faceSvg(face, overrides)),
+			w,
+			h,
+			from,
+			pen: { willReadFrequently: true },
+		},
+		inTurn,
+	);
 
 const faceSprite = async (
 	face: FaceConfig,
@@ -114,38 +126,27 @@ const faceSprite = async (
 	// (Unless it is what he is there in: a draft pick's - see cap.ts.)
 	capOn = false,
 ): Promise<HeadSprite> => {
-	const img = await faceImage(face, overridesOf(face, colors, capOn));
-	return inTurn(() => {
-		const canvas = makeCanvas();
-		canvas.width = Math.round(CROP.w * SCALE);
-		canvas.height = Math.round(CROP.h * SCALE);
-		// Kept in plain memory, not on the graphics card: it is only ever
-		// drawn onto the sheet each new picture of him is made on (see
-		// sprite.ts), which is in plain memory - and a picture on the card
-		// drawn onto one in plain memory is copied back off the card first,
-		// every time (a stall of the whole page, each new pose of each man).
-		const ctx = pen2d(canvas, { willReadFrequently: true })!;
-		ctx.drawImage(
-			img,
-			CROP.x,
-			CROP.y,
-			CROP.w,
-			CROP.h,
-			0,
-			0,
-			canvas.width,
-			canvas.height,
-		);
-		// (Settled into plain pixels now, not kept as a drawing of the face
-		// to be done over whenever it is drawn from.)
-		ctx.putImageData(ctx.getImageData(0, 0, canvas.width, canvas.height), 0, 0);
-		return {
-			img: canvas,
-			cx: (FACE_CENTER.x - CROP.x) * SCALE,
-			cy: (FACE_CENTER.y - CROP.y) * SCALE,
-			h: FACE_H * SCALE,
-		};
-	});
+	// Kept in plain memory, not on the graphics card: it is only ever
+	// drawn onto the sheet each new picture of him is made on (see
+	// sprite.ts), which is in plain memory - and a picture on the card
+	// drawn onto one in plain memory is copied back off the card first,
+	// every time (a stall of the whole page, each new pose of each man).
+	const { canvas, pen: ctx } = await facePainted(
+		face,
+		overridesOf(face, colors, capOn),
+		Math.round(CROP.w * SCALE),
+		Math.round(CROP.h * SCALE),
+		[CROP.x, CROP.y, CROP.w, CROP.h],
+	);
+	// (Settled into plain pixels now, not kept as a drawing of the face
+	// to be done over whenever it is drawn from.)
+	ctx.putImageData(ctx.getImageData(0, 0, canvas.width, canvas.height), 0, 0);
+	return {
+		img: canvas,
+		cx: (FACE_CENTER.x - CROP.x) * SCALE,
+		cy: (FACE_CENTER.y - CROP.y) * SCALE,
+		h: FACE_H * SCALE,
+	};
 };
 
 // His face for his head: drawn twice more - just what is on his face, then
@@ -158,18 +159,17 @@ export const faceTex = async (
 	const base = overridesOf(face, colors, capOn);
 	const w = Math.round(TEX.w * TEX.scale);
 	const h = Math.round(TEX.h * TEX.scale);
-	const canvas = makeCanvas();
-	canvas.width = w;
-	canvas.height = h;
-	const ctx = pen2d(canvas, { willReadFrequently: true })!;
-	const layer = async (only: Record<string, unknown>) => {
-		const img = await faceImage(face, { ...base, ...only });
-		return inTurn(() => {
-			ctx.clearRect(0, 0, w, h);
-			ctx.drawImage(img, TEX.x, TEX.y, TEX.w, TEX.h, 0, 0, w, h);
-			return ctx.getImageData(0, 0, w, h).data;
-		});
-	};
+	const layer = async (only: Record<string, unknown>) =>
+		svgPixels(
+			{
+				svg: await writeTurn(() => faceSvg(face, { ...base, ...only })),
+				w,
+				h,
+				from: [TEX.x, TEX.y, TEX.w, TEX.h],
+				pen: { willReadFrequently: true },
+			},
+			inTurn,
+		);
 	const feat = await layer({
 		head: { ...(base.head as object), id: "none" },
 		ear: NONE,
@@ -314,21 +314,18 @@ const planOf = (job: DeepJob) => {
 	}
 	return job.plan;
 };
-// (Where each drawing is made a picture: one at a time, the same canvas
-// for all of them - in plain memory, read back.)
-let tileCanvas: PicCanvas | undefined;
-const tilePixels = (img: PicSource) => {
-	tileCanvas ??= makeCanvas();
-	const c = tileCanvas;
-	if (c.width !== TILE.w || c.height !== TILE.h) {
-		c.width = TILE.w;
-		c.height = TILE.h;
-	}
-	const ctx = pen2d(c, { willReadFrequently: true })!;
-	ctx.clearRect(0, 0, TILE.w, TILE.h);
-	ctx.drawImage(img, 0, 0, TILE.w, TILE.h);
-	return ctx.getImageData(0, 0, TILE.w, TILE.h).data;
-};
+// (Each drawing made a picture in plain memory, read back - and let go of
+// once it is pixels: not kept, thirteen a head, till it is collected.)
+const tilePixels = (svg: string) =>
+	svgPixelsSoon(
+		{
+			svg: tileSized(svg),
+			w: TILE.w,
+			h: TILE.h,
+			pen: { willReadFrequently: true },
+		},
+		tileTurn,
+	);
 // (A drawing at its picture's size.)
 const tileSized = (svg: string) =>
 	svg
@@ -376,17 +373,8 @@ const deepNext = () => {
 			// time for.)
 			const made: Promise<Uint8ClampedArray | undefined>[] = [];
 			for (const svg of plan.tiles) {
-				const img = svg ? await svgSource(tileSized(svg)) : undefined;
 				made.push(
-					img
-						? tileTurn(() => {
-								const px = tilePixels(img);
-								// (Its picture let go of now it is pixels - not
-								// kept, thirteen a head, till it is collected.)
-								letGoOf(img);
-								return px;
-							})
-						: Promise.resolve(undefined),
+					svg ? (await tilePixels(svg)).px : Promise.resolve(undefined),
 				);
 			}
 			tiles = await Promise.all(made);

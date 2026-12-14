@@ -1,3 +1,4 @@
+import { workerScript } from "./here.ts";
 import { compileStaged, type CourtInput, type StageInput } from "./director.ts";
 import { type CourtPart, mergeCourt, partsOf, type Staged } from "./parts.ts";
 import { IDLE_PHONE_MS, makeStagerPool } from "./stager.ts";
@@ -21,12 +22,7 @@ import { runsPacked } from "./runs.ts";
 
 // Another instance of the worker (see farm.ts).
 export const spawnCourtWorker = () =>
-	new Worker(
-		__NODE_ENV === "production"
-			? `/gen/court-${window.bbgmVersion}.js`
-			: "/gen/court.js",
-		{ type: "module" },
-	);
+	new Worker(workerScript("court"), { type: "module" });
 
 // HOW MANY PARTS STAGED AT ONCE (see makeStagerPool): a recap's game wants
 // all its periods there as its plays come up. A computer with cores to

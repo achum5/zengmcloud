@@ -60,6 +60,8 @@ export type Controls = {
 	keyPlays: { settings: KeyPlaySettings; mine?: 0 | 1 } | undefined;
 	condensed: boolean;
 	whole: boolean;
+	// (The screen's pixels to each of the page's - see here.ts.)
+	dpr: number;
 };
 
 // WHAT ONLY THE PAGE CAN HAVE, asked of it by the court (see courtLooks.ts):
@@ -160,7 +162,16 @@ export type CourtSays =
 	// in (for the log), and the nth thing only the page can have, asked of
 	// it.
 	| { k: "heads"; n: number }
-	| { k: "ask"; n: number; ask: Ask };
+	| { k: "ask"; n: number; ask: Ask }
+	// WHAT IT IS DOING ON THIS DEVICE, in a line (for a capture of the log -
+	// see syncDebugStore), as it changes; its picture laid on the page so
+	// big (CSS px - the card's, or today's: a picture drawn off the page,
+	// laid by it); and the court unable to draw here at all (on a thread of
+	// its own, no graphics card to be had there - see courtThread.ts): the
+	// page's own court in its place.
+	| { k: "doing"; text: string }
+	| { k: "laid"; card: boolean; w: number; h: number }
+	| { k: "fail"; why: string };
 
 export type PageSays =
 	// The controls, each time any of them changes.
@@ -197,6 +208,9 @@ export type PageSays =
 	| { k: "sound"; on: undefined }
 	// The card put to the test (see gpu/bench.ts).
 	| { k: "test"; at: number }
+	// The picture on the screen or scrolled off it, and the page out of
+	// sight or not (see broadcastFrames.ts Seen).
+	| { k: "seen"; onScreen: boolean; hidden: boolean }
 	// How the game looks, each time any of it changes (see courtLooks.ts
 	// LooksOf); each player's face as it comes in (see broadcast.ts
 	// useFaces); the home floor's picture (none while it is made again);
@@ -208,32 +222,48 @@ export type PageSays =
 	| { k: "answer"; n: number; a: unknown; failed?: true };
 
 // One end of the wall: say something to the other end, and hear what it
-// says (one listener; another in its place).
+// says (one listener; another in its place - or none, what is said kept
+// till there is one).
 export type End<Say, Hear> = {
 	say: (m: Say) => void;
 	hear: (f: ((m: Hear) => void) | undefined) => void;
 };
 
 // THE WALL, both ends on this thread: each message straight to the other
-// end's listener, as it is said - none heard, while it has none.
+// end's listener, as it is said - kept, while it has none, and heard in the
+// order it was said once it has (as a message to a worker is: the court
+// made once the page knows where it is to be - see Court3D.tsx).
 export const makeWall = (): {
 	court: End<CourtSays, PageSays>;
 	page: End<PageSays, CourtSays>;
 } => {
-	let toCourt: ((m: PageSays) => void) | undefined;
-	let toPage: ((m: CourtSays) => void) | undefined;
+	const toCourt = endOf<PageSays>();
+	const toPage = endOf<CourtSays>();
 	return {
-		court: {
-			say: (m) => toPage?.(m),
-			hear: (f) => {
-				toCourt = f;
-			},
+		court: { say: toPage.say, hear: toCourt.hear },
+		page: { say: toCourt.say, hear: toPage.hear },
+	};
+};
+const endOf = <M>() => {
+	let f: ((m: M) => void) | undefined;
+	let kept: M[] = [];
+	return {
+		say: (m: M) => {
+			if (f) {
+				f(m);
+			} else {
+				kept.push(m);
+			}
 		},
-		page: {
-			say: (m) => toCourt?.(m),
-			hear: (f) => {
-				toPage = f;
-			},
+		hear: (g: ((m: M) => void) | undefined) => {
+			f = g;
+			if (g && kept.length > 0) {
+				const go = kept;
+				kept = [];
+				for (const m of go) {
+					g(m);
+				}
+			}
 		},
 	};
 };

@@ -1,3 +1,4 @@
+import { coarseHere } from "../here.ts";
 import {
 	canvasHere,
 	makeCanvas,
@@ -24,9 +25,7 @@ let most: number | undefined;
 // The most pixels across a picture is sent the card with, here.
 export const pictureMost = (): number => {
 	if (most === undefined) {
-		const touch =
-			typeof matchMedia !== "undefined" &&
-			matchMedia("(pointer: coarse)").matches;
+		const touch = coarseHere();
 		most = Math.ceil(Math.sqrt(cardPixelsMost(touch) * WIDEST));
 	}
 	return most;

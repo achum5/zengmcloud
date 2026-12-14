@@ -43,11 +43,13 @@ const AWAY_KEPT = 8;
 let hiddenAt: number | undefined;
 let aways: { t0: number; t1: number }[] = [];
 let watching = false;
-const onSeen = () => {
-	const t = performance.now();
-	if (document.visibilityState === "hidden") {
+// The page out of sight or back (`t`, performance.now()): kept - and, where
+// the page is this thread's own, told the log.
+export const pageAway = (hidden: boolean, t = performance.now()) => {
+	const said = !!now && !sink;
+	if (hidden) {
 		hiddenAt ??= t;
-		if (now) {
+		if (said) {
 			logLine("page out of sight");
 		}
 		return;
@@ -55,17 +57,28 @@ const onSeen = () => {
 	if (hiddenAt !== undefined) {
 		aways.push({ t0: hiddenAt, t1: t });
 		aways = aways.slice(-AWAY_KEPT);
-		if (now) {
+		if (said) {
 			logLine(`page back after ${((t - hiddenAt) / 1000).toFixed(1)} s`);
 		}
 		hiddenAt = undefined;
 	}
+};
+const onSeen = () => {
+	pageAway(document.visibilityState === "hidden");
 };
 const watch = () => {
 	if (!watching && typeof document !== "undefined") {
 		watching = true;
 		document.addEventListener("visibilitychange", onSeen);
 	}
+};
+
+// OFF THE PAGE (the court on a thread of its own - see courtThread.ts): each
+// line handed to the page's log as it is told, with when (ms since 1970, the
+// same on every thread) - none kept here, where nothing can be.
+let sink: ((at: number, text: string) => void) | undefined;
+export const logTo = (f: ((at: number, text: string) => void) | undefined) => {
+	sink = f;
 };
 
 // THE LAST CUT (on to the next key play, into a replay, into the next
@@ -178,6 +191,18 @@ export const logRun = (head: string) => {
 // Something that happened, now.
 export const logLine = (text: string) => {
 	const t = performance.now();
+	if (sink) {
+		sink(performance.timeOrigin + t, text);
+		return;
+	}
+	lineAt(t, text);
+};
+// Something that happened on another thread, then (ms since 1970: see
+// logTo).
+export const logLineAt = (at: number, text: string) => {
+	lineAt(at - performance.timeOrigin, text);
+};
+const lineAt = (t: number, text: string) => {
 	if (!now) {
 		pending.push({ t, text });
 		pending.splice(0, Math.max(0, pending.length - FIRST));
@@ -195,7 +220,9 @@ export const logLine = (text: string) => {
 // the page is about to go (see freshReload.ts).
 export const logLineNow = (text: string) => {
 	logLine(text);
-	keep();
+	if (!sink) {
+		keep();
+	}
 };
 
 // When the run now began (performance.now()), if one has.

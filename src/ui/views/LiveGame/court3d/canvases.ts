@@ -1,3 +1,4 @@
+import { display, type FaceConfig } from "facesjs";
 import { letGoOf } from "./letGo.ts";
 
 // CANVASES WITH OR WITHOUT A PAGE. Every picture the 3D paints - the floor
@@ -280,8 +281,8 @@ export const fetchSource = (src: string, how: SourceHow = {}): Fetched => {
 };
 
 // A DRAWING IN SVG MADE PIXELS: on the page only - nothing else in a
-// browser draws SVG. (Once the court paints in a worker, the worker asks
-// the page for these.)
+// browser draws SVG. (The court painting in a worker asks the page for the
+// painting of it instead: see svgPainted.)
 export const svgHere = (): boolean => typeof Image !== "undefined";
 export const svgSource = async (svg: string): Promise<PicSource> => {
 	if (!svgHere()) {
@@ -291,4 +292,132 @@ export const svgSource = async (svg: string): Promise<PicSource> => {
 		svg = svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
 	}
 	return blobSource(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
+};
+
+// A DRAWING IN SVG PAINTED: on a new canvas w x h, from the box `from`
+// ([x, y, w, h] - all of it, if not said) of the drawing, with the pen as
+// asked (`smooth`: its smoothing's quality). On the page, as it always was
+// painted; off it - the court on a thread of its own (see courtThread.ts),
+// where nothing draws SVG - the page paints it the same way, and hands the
+// picture over (see svgBy): laid on as it is, pixel for pixel, on a canvas
+// with the pen as asked. As the canvas, and the pen to paint more on it
+// with.
+export type SvgPaint = {
+	// The drawing - or a face, as faces.js draws it in the page (see
+	// faceDrawn).
+	svg: string | { face: FaceConfig; overrides: Record<string, unknown> };
+	w: number;
+	h: number;
+	from?: readonly [number, number, number, number];
+	smooth?: "low" | "medium" | "high";
+	pen?: PenHow;
+};
+// (The painting itself done in a turn of its own, if asked: see
+// betweenFrames.ts.)
+type Turn = <T>(work: () => T) => Promise<T>;
+const now: Turn = (work) => Promise.resolve(work());
+// (Off the page: who paints it - see courtThread.ts - handing over the
+// picture, or only its pixels, read back.)
+type Painter = {
+	(p: SvgPaint, px: false): Promise<ImageBitmap>;
+	(p: SvgPaint, px: true): Promise<Uint8ClampedArray>;
+};
+let painter: Painter | undefined;
+export const svgBy = (f: Painter | undefined) => {
+	painter = f;
+};
+export const svgPainted = async (
+	p: SvgPaint,
+	turn: Turn = now,
+): Promise<{ canvas: PicCanvas; pen: PicPen }> => {
+	if (!svgHere() && painter) {
+		const pic = await painter(p, false);
+		return turn(() => {
+			const canvas = makeCanvas(p.w, p.h);
+			const pen = pen2d(canvas, p.pen)!;
+			pen.drawImage(pic, 0, 0);
+			pic.close();
+			return { canvas, pen };
+		});
+	}
+	const img = await svgSource(drawingOf(p));
+	return turn(() => paintOn(img, p));
+};
+const drawingOf = (p: SvgPaint): string =>
+	typeof p.svg === "string" ? p.svg : faceDrawn(p.svg.face, p.svg.overrides);
+
+// A FACE AS FACES.JS DRAWS IT IN THE PAGE: laid out there out of sight (it
+// measures its parts as it draws), its SVG as it wrote it, 400 x 600 - the
+// page's own drawing (see faceSvg.ts for one written without a page, a
+// player's head's: a few of its pixels a shade off this).
+const faceDrawn = (
+	face: FaceConfig,
+	overrides: Record<string, unknown>,
+): string => {
+	const holder = document.createElement("div");
+	holder.style.cssText =
+		"position:fixed;left:-10000px;top:0;width:400px;height:600px;visibility:hidden;pointer-events:none";
+	document.body.append(holder);
+	try {
+		display(holder, face, overrides as any);
+		return holder.innerHTML
+			.replace('width="100%"', 'width="400"')
+			.replace('height="100%"', 'height="600"');
+	} finally {
+		holder.remove();
+	}
+};
+const paintOn = (img: PicSource, p: SvgPaint) => {
+	const canvas = makeCanvas(p.w, p.h);
+	const pen = pen2d(canvas, p.pen)!;
+	if (p.smooth) {
+		pen.imageSmoothingQuality = p.smooth;
+	}
+	if (p.from) {
+		const [x, y, w, h] = p.from;
+		pen.drawImage(img, x, y, w, h, 0, 0, p.w, p.h);
+	} else {
+		pen.drawImage(img, 0, 0, p.w, p.h);
+	}
+	letGoOf(img);
+	return { canvas, pen };
+};
+// Painted, and read back: its pixels - once the drawing is loaded (or
+// asked of the page), and they in their turn.
+export const svgPixelsSoon = async (
+	p: SvgPaint,
+	turn: Turn = now,
+): Promise<{ px: Promise<Uint8ClampedArray> }> => {
+	if (!svgHere() && painter) {
+		return { px: painter(p, true) };
+	}
+	const img = await svgSource(drawingOf(p));
+	return {
+		px: turn(() => {
+			const { canvas, pen } = paintOn(img, p);
+			const px = pen.getImageData(0, 0, p.w, p.h).data;
+			canvas.width = 0;
+			canvas.height = 0;
+			return px;
+		}),
+	};
+};
+export const svgPixels = async (
+	p: SvgPaint,
+	turn: Turn = now,
+): Promise<Uint8ClampedArray> => (await svgPixelsSoon(p, turn)).px;
+// THE PAGE'S PAINTING OF ONE, for a court off it (see svgBy): as a picture
+// to hand over, or its pixels.
+export const svgForCourt = async (
+	p: SvgPaint,
+	px: boolean,
+): Promise<ImageBitmap | Uint8ClampedArray> => {
+	if (px) {
+		return await svgPixels(p);
+	}
+	const { canvas } = await svgPainted(p);
+	const pic = await createImageBitmap(canvas);
+	canvas.width = 0;
+	canvas.height = 0;
+	return pic;
 };
