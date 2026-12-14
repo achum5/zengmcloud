@@ -964,29 +964,76 @@ const pullUpsIn = (moves: Move[], pinned: Spans): Move[] => {
 };
 
 // Where a man is, step by step over a stretch of time: as a lookup between
-// the steps.
+// the steps. Kept as numbers in a row, not a spot (an object) a step: every
+// man's whole part at a step every STEP_MS was most of what staging held at
+// once (half a million spots a quarter, twice over with each defender's
+// `want` - see stepTimeline), and all a phone's memory counts.
 type Path = {
 	from: number;
-	spots: (Pt | undefined)[];
+	// (Steps laid.)
+	n: number;
+	// Each step's spot, x then y; `on` 0 where he is nowhere on the floor.
+	xy: Float64Array;
+	on: Uint8Array;
 	at: (t: number) => Pt | undefined;
 };
-const pathOf = (from: number, spots: (Pt | undefined)[]): Path => ({
-	from,
-	spots,
-	at: (t) => {
-		const f = (t - from) / STEP_MS;
-		const k = Math.floor(f);
-		const a = spots[k];
-		const b = spots[k + 1];
-		// (Coming on or going off between two steps: where he is on the
-		// floor, either side.)
-		if (!a || !b) {
-			return a ?? b;
+const pathOf = (
+	from: number,
+	n: number,
+	spotAt: (k: number) => Pt | undefined,
+): Path => {
+	const xy = new Float64Array(2 * n);
+	const on = new Uint8Array(n);
+	for (let k = 0; k < n; k++) {
+		const p = spotAt(k);
+		if (p) {
+			xy[2 * k] = p.x;
+			xy[2 * k + 1] = p.y;
+			on[k] = 1;
 		}
-		const u = f - k;
-		return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
-	},
-});
+	}
+	return {
+		from,
+		n,
+		xy,
+		on,
+		at: (t) => {
+			const f = (t - from) / STEP_MS;
+			const k = Math.floor(f);
+			const a = k >= 0 && k < n && on[k] === 1;
+			const b = k + 1 >= 0 && k + 1 < n && on[k + 1] === 1;
+			// (Coming on or going off between two steps: where he is on the
+			// floor, either side.)
+			if (!a || !b) {
+				return a
+					? { x: xy[2 * k]!, y: xy[2 * k + 1]! }
+					: b
+						? { x: xy[2 * k + 2]!, y: xy[2 * k + 3]! }
+						: undefined;
+			}
+			const u = f - k;
+			const ax = xy[2 * k]!;
+			const ay = xy[2 * k + 1]!;
+			return {
+				x: ax + (xy[2 * k + 2]! - ax) * u,
+				y: ay + (xy[2 * k + 3]! - ay) * u,
+			};
+		},
+	};
+};
+// (How fast he goes from step k to the next, ft/s: undefined where he is
+// not on the floor at either.)
+const paceAt = (L: Path, k: number): number | undefined =>
+	L.on[k] === 1 && L.on[k + 1] === 1
+		? Math.hypot(
+				L.xy[2 * k + 2]! - L.xy[2 * k]!,
+				L.xy[2 * k + 3]! - L.xy[2 * k + 1]!,
+			) /
+			(STEP_MS / 1000)
+		: undefined;
+// (How far from the rim he is at step k.)
+const rimFar = (L: Path, k: number, rim: Pt): number =>
+	Math.hypot(L.xy[2 * k]! - rim.x, L.xy[2 * k + 1]! - rim.y);
 
 // THE MAN WITH THE BALL, WORKING HIS MAN. On his dribble out on the floor
 // a while with nothing of his to do, he is never just carried from one
@@ -1873,12 +1920,7 @@ export const ownMovesOffFloor = (
 	const runs: { pid: number; a: number; b: number }[] = [];
 	for (let k = 0; k < ball.length; k++) {
 		const s = ball[k]!;
-		if (
-			s.t0 < from ||
-			s.kind !== "hold" ||
-			s.style !== "dribble" ||
-			s.still
-		) {
+		if (s.t0 < from || s.kind !== "hold" || s.style !== "dribble" || s.still) {
 			continue;
 		}
 		const hand = s.hand ?? "R";
@@ -2313,24 +2355,22 @@ const probesOf = (
 		}
 		a = -1;
 	};
-	for (let k = 0; k + 1 < laid.spots.length; k++) {
+	for (let k = 0; k + 1 < laid.n; k++) {
 		const t = begin + k * STEP_MS;
-		const P = laid.spots[k];
-		const Q = laid.spots[k + 1];
+		const pace = paceAt(laid, k);
 		const ok =
-			P !== undefined &&
-			Q !== undefined &&
-			Math.hypot(Q.x - P.x, Q.y - P.y) / (STEP_MS / 1000) < ROUTE_FASTEST &&
+			pace !== undefined &&
+			pace < ROUTE_FASTEST &&
 			on.hit(t, t + STEP_MS) &&
 			!held.hit(t - 300, t + STEP_MS + 300) &&
-			Math.hypot(P.x - rim.x, P.y - rim.y) < WORK_NEAR;
+			rimFar(laid, k, rim) < WORK_NEAR;
 		if (ok && a < 0) {
 			a = t;
 		} else if (!ok) {
 			close(t);
 		}
 	}
-	close(begin + laid.spots.length * STEP_MS);
+	close(begin + laid.n * STEP_MS);
 	return keyed(stretches);
 };
 
@@ -2429,17 +2469,15 @@ const switchesOf = (
 	const on = spansAt(dribbling);
 	const stretches: [number, number][] = [];
 	let a = -1;
-	for (let k = 0; k + 1 < laid.spots.length; k++) {
+	for (let k = 0; k + 1 < laid.n; k++) {
 		const t = laid.from + k * STEP_MS;
-		const P = laid.spots[k];
-		const Q = laid.spots[k + 1];
+		const pace = paceAt(laid, k);
 		const ok =
-			P !== undefined &&
-			Q !== undefined &&
-			Math.hypot(Q.x - P.x, Q.y - P.y) / (STEP_MS / 1000) >= SWITCH_PACE &&
+			pace !== undefined &&
+			pace >= SWITCH_PACE &&
 			on.hit(t, t + STEP_MS) &&
 			!held.hit(t - 300, t + STEP_MS + 300) &&
-			Math.hypot(P.x - rim.x, P.y - rim.y) >= WORK_NEAR;
+			rimFar(laid, k, rim) >= WORK_NEAR;
 		if (ok && a < 0) {
 			a = t;
 		} else if (!ok && a >= 0) {
@@ -2823,26 +2861,24 @@ const openingsOf = (
 		a = -1;
 	};
 	const begin = laid.from;
-	for (let k = 0; k + 1 < laid.spots.length; k++) {
+	for (let k = 0; k + 1 < laid.n; k++) {
 		const t = begin + k * STEP_MS;
-		const P = laid.spots[k];
-		const Q = laid.spots[k + 1];
+		const pace = paceAt(laid, k);
 		const ok =
-			P !== undefined &&
-			Q !== undefined &&
-			Math.hypot(Q.x - P.x, Q.y - P.y) / (STEP_MS / 1000) < 0.7 &&
+			pace !== undefined &&
+			pace < 0.7 &&
 			offenseAt(t) === team &&
 			live.hit(t, t + STEP_MS) &&
 			!mine.hit(t - 300, t + STEP_MS + 300) &&
 			!held.hit(t - 600, t + STEP_MS + 600) &&
-			Math.hypot(P.x - rim.x, P.y - rim.y) < OPEN_NEAR;
+			rimFar(laid, k, rim) < OPEN_NEAR;
 		if (ok && a < 0) {
 			a = t;
 		} else if (!ok) {
 			close(t);
 		}
 	}
-	close(begin + laid.spots.length * STEP_MS);
+	close(begin + laid.n * STEP_MS);
 	return keyed(stretches);
 };
 
@@ -3119,12 +3155,22 @@ export const stepTimeline = <T extends Stepped>(
 	for (const tr of men) {
 		const from = Math.max(0, tr.moves[0]!.t0 - 1000);
 		const until = tr.moves.at(-1)!.t1 + 1000 + LOOK_MOST * 1000;
-		const spots: (Pt | undefined)[] = [];
+		let n = 0;
 		for (let t = from; t <= until; t += STEP_MS) {
-			spots.push(floorSpotOf(tr, t));
-			stagingTick();
+			n += 1;
 		}
-		laid.set(tr.pid, pathOf(from, spots));
+		// (Each step's time gone on to as it always was, a step added at a
+		// time.)
+		let t = from;
+		laid.set(
+			tr.pid,
+			pathOf(from, n, () => {
+				const p = floorSpotOf(tr, t);
+				t += STEP_MS;
+				stagingTick();
+				return p;
+			}),
+		);
 	}
 	// (The moment he goes off the floor: there for it, as for one of his
 	// acts, where whatever takes him from there has him.)
@@ -3636,10 +3682,7 @@ export const stepTimeline = <T extends Stepped>(
 			const inP = inPlay(P);
 			return inP.x === P.x && inP.y === P.y ? inPlay(Q) : Q;
 		};
-		const want = pathOf(
-			L.from,
-			L.spots.map((_, k) => wantNow(L.from + k * STEP_MS)),
-		).at;
+		const want = pathOf(L.from, L.n, (k) => wantNow(L.from + k * STEP_MS)).at;
 		const seeAt = (t: number) => (behind(t) > 0 ? 0 : LOOK_MOST);
 		if (defending) {
 			// (Stepped with the rest, a possession at a time: below.)
