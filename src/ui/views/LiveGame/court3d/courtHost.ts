@@ -20,6 +20,7 @@ import type { CourtSays, End, PageSays } from "./wall.ts";
 // the same as here.)
 // (When how its drawings are going is told: ms after it is opened.)
 const DRAWINGS_TOLD_AFTER = [3500, 8500, 20500];
+const PING_MS = 1000;
 const THREAD_KEY = "court3dThread";
 const threadSetting = (): "on" | "force" | undefined => {
 	try {
@@ -180,11 +181,28 @@ export const openCourtThread = ({
 	const w = spare ?? spawn();
 	spare = undefined;
 	let gone = false;
+	const sent = new Map<string, number>();
 	const send = (m: ToThread, transfer: Handed[] = []) => {
 		if (!gone) {
+			sent.set(m.t, (sent.get(m.t) ?? 0) + 1);
 			w.postMessage(m, { transfer });
 		}
 	};
+	// A LINE OF THEIR OWN, besides the worker's own: what carries pixels goes
+	// both ways, the first to come taken (on Alex's iPhone, 12-14, nothing
+	// with pixels in it came the worker's own way); and a ping each way each
+	// second, each counted where it comes - to see in the log which way
+	// things come at all.
+	const line = new MessageChannel();
+	const sendBoth = (m: ToThread) => {
+		send(m);
+		if (!gone) {
+			line.port1.postMessage(m);
+		}
+	};
+	const pings = setInterval(() => {
+		sendBoth({ t: "ping" });
+	}, PING_MS);
 	// (What the page says, as it says it - the home floor's picture as its
 	// pixels: see threadWire.ts.)
 	const sendSaid = (m: PageSays) => {
@@ -204,7 +222,7 @@ export const openCourtThread = ({
 				send({ t: "say", m: { k: "floor", floor: undefined } });
 				return;
 			}
-			send({
+			sendBoth({
 				t: "floor",
 				floor: { ...rest, pic: place },
 				px: carried(px, carrier),
@@ -253,7 +271,7 @@ export const openCourtThread = ({
 						// (Its pixels copied over - or, at the last, said not
 						// painted: never an ask left unanswered.)
 						try {
-							send({ t: "svg", n, got: carried(got, carrier) });
+							sendBoth({ t: "svg", n, got: carried(got, carrier) });
 							drawings.painted += 1;
 						} catch (error) {
 							drawings.failed += 1;
@@ -308,19 +326,23 @@ export const openCourtThread = ({
 		setTimeout(() => {
 			if (!gone) {
 				logLine(
-					`page: ${drawings.heard} drawings asked of it, ${drawings.painted} handed over, ${drawings.failed} failed`,
+					`page: ${drawings.heard} drawings asked of it, ${drawings.painted} handed over, ${drawings.failed} failed; sent ${[...sent].map(([t, n]) => `${t} ${n}`).join(", ")}`,
 				);
 			}
 		}, after);
 	}
-	send({
-		t: "make",
-		here: pageHere(),
-		store: settingsHere(),
-		origin: performance.timeOrigin,
-		paused,
-		skips,
-	});
+	send(
+		{
+			t: "make",
+			here: pageHere(),
+			store: settingsHere(),
+			origin: performance.timeOrigin,
+			paused,
+			skips,
+			line: line.port2,
+		},
+		[line.port2],
+	);
 	return {
 		page: {
 			say: sendSaid,
@@ -336,6 +358,8 @@ export const openCourtThread = ({
 		stop: () => {
 			send({ t: "stop" });
 			gone = true;
+			clearInterval(pings);
+			line.port1.close();
 			w.onmessage = null;
 			w.onerror = null;
 			// (A moment for it to let go of the card, then put down - all it

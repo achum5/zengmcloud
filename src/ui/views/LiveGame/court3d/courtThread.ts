@@ -117,9 +117,13 @@ export const serveCourt = (
 	// (What it has heard from the page, of each kind: told with how its
 	// drawings are going.)
 	const heardOf = new Map<string, number>();
-	return (m) => {
-		heardOf.set(m.t, (heardOf.get(m.t) ?? 0) + 1);
+	const lineOf = new Map<string, number>();
+	// (The floor's picture taken once, whichever way it comes first.)
+	let floorIn = false;
+	const hear = (m: ToThread) => {
 		switch (m.t) {
+			case "ping":
+				return;
 			case "say": {
 				const said = m.m;
 				switch (said.k) {
@@ -144,7 +148,7 @@ export const serveCourt = (
 				for (const after of TOLD_AFTER) {
 					setTimeout(() => {
 						logLine(
-							`here: ${drawings.faces} faces heard, ${asked} drawings asked of the page, ${drawings.painted} painted, ${drawings.failed} failed; heard ${[...heardOf].map(([t, n]) => `${t} ${n}`).join(", ")}`,
+							`here: ${drawings.faces} faces heard, ${asked} drawings asked of the page, ${drawings.painted} painted, ${drawings.failed} failed; heard ${[...heardOf].map(([t, n]) => `${t} ${n}`).join(", ")}; on its line ${[...lineOf].map(([t, n]) => `${t} ${n}`).join(", ")}`,
 						);
 					}, after);
 				}
@@ -158,6 +162,10 @@ export const serveCourt = (
 				});
 				return;
 			case "floor": {
+				if (floorIn) {
+					return;
+				}
+				floorIn = true;
 				// The home floor's picture, its pixels on a canvas of this
 				// thread's own (once they are out of what carried them).
 				const { floor, w, h } = m;
@@ -206,11 +214,21 @@ export const serveCourt = (
 				asks.clear();
 				svgBy(undefined);
 				headsLineBy(undefined);
+				make.line.close();
 				return;
 			case "probe":
 			case "make":
 				return;
 		}
+	};
+	// (Its own line from the page: see courtHost.ts `line`.)
+	make.line.onmessage = (e: MessageEvent<ToThread>) => {
+		lineOf.set(e.data.t, (lineOf.get(e.data.t) ?? 0) + 1);
+		hear(e.data);
+	};
+	return (m) => {
+		heardOf.set(m.t, (heardOf.get(m.t) ?? 0) + 1);
+		hear(m);
 	};
 };
 

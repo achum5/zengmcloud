@@ -37,6 +37,9 @@ export type ToThread =
 			origin: number;
 			paused: boolean;
 			skips: number;
+			// A line of their own (see courtHost.ts `line`): what carries
+			// pixels goes this way as well, and the page's pings.
+			line: MessagePort;
 	  }
 	| { t: "say"; m: PageSays }
 	// The home floor's picture (see wall.ts FloorSaid): its pixels, w x h.
@@ -64,6 +67,9 @@ export type ToThread =
 	  }
 	// The nth worker asked for would not start, or fell over.
 	| { t: "workerBroke"; n: number }
+	// Now and then, nothing but that the page is there (both ways: see
+	// courtHost.ts `line`).
+	| { t: "ping" }
 	| { t: "stop" };
 
 // What a message hands over, not copied.
