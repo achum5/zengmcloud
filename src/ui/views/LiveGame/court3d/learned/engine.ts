@@ -2488,16 +2488,30 @@ export const playLearned = (
 					}
 					const ax = rx * c + ry * s;
 					const ay = -rx * s + ry * c;
-					for (let k = 0; k < K; k++) {
-						const dx = C4[k * 8 + 2 * d]! - ax;
-						const dy = C4[k * 8 + 2 * d + 1]! - ay;
-						const e = Math.sqrt(dx * dx + dy * dy);
-						if (e < PR.max) {
-							const u = Math.min(top - 1e-6, e / PR.step);
-							const b = Math.floor(u);
-							pairs[k] =
-								pairs[k]! +
-								(tab[b]! + (tab[b + 1]! - tab[b]!) * (u - b)) / AHEAD;
+					// (Only the moves that end up near him: found by where they
+					// are - see gStart.)
+					const R = gR[d]!;
+					const nC = gN[d]!;
+					const start = gStart[d]!;
+					const moves = gMoves[d]!;
+					const x1 = Math.max(0, Math.floor(ax - PR.max + R));
+					const x2 = Math.min(nC - 1, Math.floor(ax + PR.max + R));
+					const y1 = Math.max(0, Math.floor(ay - PR.max + R));
+					const y2 = Math.min(nC - 1, Math.floor(ay + PR.max + R));
+					for (let cx = x1; cx <= x2; cx++) {
+						const q1 = start[cx * nC + y2 + 1]!;
+						for (let q = start[cx * nC + y1]!; q < q1; q++) {
+							const k = moves[q]!;
+							const dx = C4[k * 8 + 2 * d]! - ax;
+							const dy = C4[k * 8 + 2 * d + 1]! - ay;
+							const e = Math.sqrt(dx * dx + dy * dy);
+							if (e < PR.max) {
+								const u = Math.min(top - 1e-6, e / PR.step);
+								const b = Math.floor(u);
+								pairs[k] =
+									pairs[k]! +
+									(tab[b]! + (tab[b + 1]! - tab[b]!) * (u - b)) / AHEAD;
+							}
 						}
 					}
 				}
@@ -3083,6 +3097,19 @@ export const playLearned = (
 			const ty = gen[(t * 10 + i) * 2 + 1]! - gen[((t - 1) * 10 + i) * 2 + 1]!;
 			const ux = tx * c + ty * s;
 			const uy = -tx * s + ty * c;
+			// (What the scoring below divides by - the same for every move:
+			// worked out once, as it was each time.)
+			const accelFree2 = accelFree * accelFree;
+			const accelVar2 = 2 * accelSig * accelSig;
+			const gVar2 = 2 * cfg.gsig * cfg.gsig;
+			const gap2 = gap * gap;
+			const bodyVar2 = 2 * BODY_SIG * BODY_SIG;
+			const ballGap = BR.gap;
+			const ballGap2 = BR.gap * BR.gap;
+			const ballVar2 = 2 * BR.sig * BR.sig;
+			const keepW = cfg.keepW ?? 1;
+			const screenVar2 = 2 * SCREEN_SIG * SCREEN_SIG;
+			const contVar2 = 2 * contSig * contSig;
 			for (let k = 0; k < K; k++) {
 				l[k] = lg[k]! / temp + pairs[k]!;
 				if (accelSig > 0) {
@@ -3091,9 +3118,9 @@ export const playLearned = (
 					const ex = (C4[k * 8]! - ux) * 100;
 					const ey = (C4[k * 8 + 1]! - uy) * 100;
 					const e2 = ex * ex + ey * ey;
-					if (e2 > accelFree * accelFree) {
+					if (e2 > accelFree2) {
 						const over = Math.sqrt(e2) - accelFree;
-						l[k] = l[k]! - (over * over) / (2 * accelSig * accelSig);
+						l[k] = l[k]! - (over * over) / accelVar2;
 					}
 				}
 				if (cH > 0) {
@@ -3104,7 +3131,7 @@ export const playLearned = (
 						y0 + mx * s + my * c - cY,
 					);
 					const miss = Math.max(0, e - cB, cA - e);
-					l[k] = l[k]! - (cW * miss * miss) / (2 * cfg.gsig * cfg.gsig);
+					l[k] = l[k]! - (cW * miss * miss) / gVar2;
 				}
 				if (lineOn) {
 					const mx = C4[k * 8 + 2 * (AHEAD - 1)]!;
@@ -3118,7 +3145,7 @@ export const playLearned = (
 						e = Math.hypot(px - lX, py - lY);
 					}
 					const miss = Math.max(0, e - lB, lA - e);
-					l[k] = l[k]! - (lnW * miss * miss) / (2 * cfg.gsig * cfg.gsig);
+					l[k] = l[k]! - (lnW * miss * miss) / gVar2;
 				}
 				if (olO >= 0) {
 					const mx = C4[k * 8 + 2 * (olD - 1)]!;
@@ -3127,7 +3154,7 @@ export const playLearned = (
 						0,
 						OL.ft - laneOff(x0 + mx * c - my * s, y0 + mx * s + my * c),
 					);
-					l[k] = l[k]! - (OL.w * miss * miss) / (2 * cfg.gsig * cfg.gsig);
+					l[k] = l[k]! - (OL.w * miss * miss) / gVar2;
 				}
 				if (beatM >= 0 && (i === shooter || i === beatM)) {
 					// (Him no more in his man's way than his place allows,
@@ -3149,7 +3176,7 @@ export const playLearned = (
 						);
 					}
 					if (over > 0) {
-						l[k] = l[k]! - (beatW * over * over) / (2 * cfg.gsig * cfg.gsig);
+						l[k] = l[k]! - (beatW * over * over) / gVar2;
 					}
 				}
 				if (pullOn && i === shooter) {
@@ -3166,22 +3193,19 @@ export const playLearned = (
 						);
 					}
 					if (over > 0) {
-						l[k] = l[k]! - (pullW * over * over) / (2 * cfg.gsig * cfg.gsig);
+						l[k] = l[k]! - (pullW * over * over) / gVar2;
 					}
 				}
 				if (keep[k]! > 0) {
-					l[k] =
-						l[k]! -
-						((cfg.keepW ?? 1) * keep[k]! * keep[k]!) /
-							(2 * cfg.gsig * cfg.gsig);
+					l[k] = l[k]! - (keepW * keep[k]! * keep[k]!) / gVar2;
 				}
-				if (near2[k]! < gap * gap) {
+				if (near2[k]! < gap2) {
 					const into = gap - Math.sqrt(near2[k]!);
-					l[k] = l[k]! - (into * into) / (2 * BODY_SIG * BODY_SIG);
+					l[k] = l[k]! - (into * into) / bodyVar2;
 				}
-				if (ballNear2[k]! < BR.gap * BR.gap) {
-					const into = BR.gap - Math.sqrt(ballNear2[k]!);
-					l[k] = l[k]! - (into * into) / (2 * BR.sig * BR.sig);
+				if (ballNear2[k]! < ballGap2) {
+					const into = ballGap - Math.sqrt(ballNear2[k]!);
+					l[k] = l[k]! - (into * into) / ballVar2;
 				}
 				if (sdi > 0 && sSet) {
 					// (Stood on it, each tenth he holds it.)
@@ -3197,7 +3221,7 @@ export const playLearned = (
 							),
 						);
 					}
-					l[k] = l[k]! - (miss * miss) / (2 * SCREEN_SIG * SCREEN_SIG);
+					l[k] = l[k]! - (miss * miss) / screenVar2;
 				} else if (sdi > 0) {
 					// (There as it starts - and stood there the rest of the
 					// move.)
@@ -3213,7 +3237,7 @@ export const playLearned = (
 							),
 						);
 					}
-					l[k] = l[k]! - (still * still) / (2 * SCREEN_SIG * SCREEN_SIG);
+					l[k] = l[k]! - (still * still) / screenVar2;
 					const mx = C4[k * 8 + 2 * (sdi - 1)]!;
 					const my = C4[k * 8 + 2 * (sdi - 1) + 1]!;
 					const miss = Math.max(
@@ -3222,7 +3246,7 @@ export const playLearned = (
 							cfg.screenAt -
 							cfg.vmax * sLeft,
 					);
-					l[k] = l[k]! - (miss * miss) / (2 * SCREEN_SIG * SCREEN_SIG);
+					l[k] = l[k]! - (miss * miss) / screenVar2;
 				}
 				if (!goal && !edge) {
 					continue;
@@ -3259,7 +3283,7 @@ export const playLearned = (
 							) - Math.min(reach, cfg.vmax * tau, far ? farAt(tau) : Infinity),
 						);
 					}
-					l[k] = l[k]! - (miss * miss) / (2 * cfg.gsig * cfg.gsig);
+					l[k] = l[k]! - (miss * miss) / gVar2;
 				}
 				if (goal && settle) {
 					let miss = 0;
@@ -3279,7 +3303,7 @@ export const playLearned = (
 							) - reach,
 						);
 					}
-					l[k] = l[k]! - (miss * miss) / (2 * cfg.gsig * cfg.gsig);
+					l[k] = l[k]! - (miss * miss) / gVar2;
 				} else if (goal) {
 					// (Getting there at all, at a top pace.)
 					const gx = C4[k * 8 + 2 * (dueD - 1)]!;
@@ -3291,18 +3315,13 @@ export const playLearned = (
 							tenthOf(IN!, Math.max(left, 0)) -
 							(Math.hypot(atX - RIM_X, atY - RIM_Y) - rSpot);
 						if (below > 0) {
-							l[k] =
-								l[k]! -
-								((cfg.spotInW ?? 1) * below * below) /
-									(2 * cfg.gsig * cfg.gsig);
+							l[k] = l[k]! - ((cfg.spotInW ?? 1) * below * below) / gVar2;
 						}
 					}
 					if (drive) {
 						const near = driveAt(Math.max(left, 0)) - spotOff(atX, atY);
 						if (near > 0) {
-							l[k] =
-								l[k]! -
-								((cfg.driveW ?? 1) * near * near) / (2 * cfg.gsig * cfg.gsig);
+							l[k] = l[k]! - ((cfg.driveW ?? 1) * near * near) / gVar2;
 						}
 					}
 					const miss = Math.max(
@@ -3313,7 +3332,7 @@ export const playLearned = (
 						) -
 							cfg.vmax * Math.max(left, 0),
 					);
-					l[k] = l[k]! - (miss * miss) / (2 * cfg.gsig * cfg.gsig);
+					l[k] = l[k]! - (miss * miss) / gVar2;
 				}
 				const out =
 					Math.max(0, 0.3 - Math.min(py, 50 - py)) + Math.max(0, 0.3 - px);
@@ -3344,7 +3363,7 @@ export const playLearned = (
 						const dy = C4[k * 8 + 2 * h + 1]! - contAt[2 * h + 1]!;
 						e2 = Math.max(e2, dx * dx + dy * dy);
 					}
-					l[k] = l[k]! - e2 / (2 * contSig * contSig);
+					l[k] = l[k]! - e2 / contVar2;
 				}
 			}
 			const k = pickFrom(l, rng);

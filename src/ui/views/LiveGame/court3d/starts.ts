@@ -1,3 +1,4 @@
+import { keepingAll } from "./beatGrid.ts";
 import { withBaskets } from "./geometry.ts";
 import type { KeptSteps } from "./director.ts";
 import {
@@ -39,8 +40,10 @@ const PER_RUN = STRIDES_PER_RUN;
 export const startsOf = (tl: Staged): Starts => {
 	// (A part in the second half: worked out with the baskets switched, as
 	// it was staged - see geometry.ts.)
+	// (Everything worked out for its men by the beat kept while it is: see
+	// beatGrid.ts.)
 	withBaskets(tl.switchedFrom !== undefined, () =>
-		sameEverywhere(() => stageStarts(tl)),
+		sameEverywhere(() => keepingAll(() => stageStarts(tl))),
 	);
 	// (Not what those sums left kept on him - which way he glanced back at a
 	// moment of it, say: the page works him out in its own - see withSpots.)

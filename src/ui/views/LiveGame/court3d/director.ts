@@ -1,3 +1,4 @@
+import { keepingAll } from "./beatGrid.ts";
 import { levelOf, type CourtRatings, type RatingKey } from "./ratings.ts";
 import { isCollegeGid } from "../../../../common/college.ts";
 import {
@@ -36913,8 +36914,12 @@ export const compileCourtPart = (
 	);
 // What the staging worker is asked for: the whole game, or a part of it.
 export type StageInput = CourtInput & { part?: CourtPart; last?: boolean };
+// (Everything worked out for its men by the beat kept while it is: see
+// beatGrid.ts.)
 export const compileStaged = ({ part, last, ...input }: StageInput): Staged =>
-	part ? compileCourtPart(input, part, last ?? true) : compileCourt(input);
+	keepingAll(() =>
+		part ? compileCourtPart(input, part, last ?? true) : compileCourt(input),
+	);
 const compileHere = (
 	{
 		events,

@@ -25,6 +25,7 @@ import type {
 import { leanFromSamples, TIP_HS } from "./bodyLean.ts";
 import { dunkHeight } from "./dunkFlight.ts";
 import { bankBy } from "./bank.ts";
+import { BeatGrid } from "./beatGrid.ts";
 export { bankFrom } from "./bank.ts";
 import { turnBetween, wrapAngle } from "./turnCurve.ts";
 import type { Staged } from "./parts.ts";
@@ -1227,6 +1228,8 @@ export const inOneFrame = <T>(f: () => T): T => {
 		frameSpots = was;
 	}
 };
+// (In the frame being worked out, if there is one - or one of its own.)
+const inSomeFrame = <T>(f: () => T): T => (frameSpots ? f() : inOneFrame(f));
 
 // Kept off a man: the way over, sampled every SEP_MS, eased through the
 // samples (Catmull-Rom).
@@ -2839,9 +2842,25 @@ const committedAt = (tl: CourtTimeline, tr: Track, k: number): boolean => {
 	}
 	return passComing(tl, tr.pid, k);
 };
-// Worked-out beats, kept per player: keyed by the beat and which settling
-// moment it was worked out from.
-const beatYaws = new WeakMap<Track, Map<number, Turning>>();
+// Worked-out beats, kept per player: by the beat, and which settling
+// moment it was worked out from - the way he faces and which way he is
+// turning (see beatGrid.ts). A beat is worked out from a moment no more
+// than TURN_ANCHOR * 2.5 before it (see yawSince), so the moments go round
+// three to a slot: two that share one are too far apart ever to work out
+// the same beat. (Two that shared one, a beat worked out from the one was
+// carried on from by the other - as if from its own - and how he turned
+// came to hang on which was asked first, and what was kept in between.)
+// One worked out from a part's taking over, off the steady beat of them,
+// is kept by that moment: seldom any.
+const TURN_SLOTS = 3;
+type TurnsKept = {
+	yaw: BeatGrid;
+	sense: BeatGrid;
+	off?: Map<number, { yaw: BeatGrid; sense: BeatGrid }>;
+};
+const beatYaws = new WeakMap<Track, TurnsKept>();
+// (Stretches of beats kept, played on the page: a minute or so.)
+const BEATS_KEPT = 6;
 // (Forgotten when where they are is changed after the fact - see
 // keepBodiesSolid in solid.ts, and the floor's plays, floor/inGame.ts - his
 // planned steps and how he leans with the rest: steps planned along where
@@ -2999,48 +3018,76 @@ const yawFrom = (
 	g: number,
 	from: number,
 ): number => {
-	// (Which of the two moments it is worked out from: or a part's taking
-	// over, off the steady beat of them.)
-	const tag =
-		from % TURN_ANCHOR === 0 ? Math.abs(Math.round(from / TURN_ANCHOR)) % 2 : 2;
 	let kept = beatYaws.get(tr);
 	if (!kept) {
-		kept = new Map();
+		kept = {
+			yaw: new BeatGrid(TURN_SLOTS, BEATS_KEPT),
+			sense: new BeatGrid(TURN_SLOTS, BEATS_KEPT, true),
+		};
 		beatYaws.set(tr, kept);
 	}
+	// (Which slot the moment it is worked out from goes in: or a part's
+	// taking over, off the steady beat of them, its own.)
+	let yaws = kept.yaw;
+	let senses = kept.sense;
+	let at = 0;
+	if (from % TURN_ANCHOR === 0) {
+		const n = Math.round(from / TURN_ANCHOR) % TURN_SLOTS;
+		at = n < 0 ? n + TURN_SLOTS : n;
+	} else {
+		let own = (kept.off ??= new Map()).get(from);
+		if (!own) {
+			own = {
+				yaw: new BeatGrid(1, BEATS_KEPT),
+				sense: new BeatGrid(1, BEATS_KEPT, true),
+			};
+			kept.off.set(from, own);
+		}
+		yaws = own.yaw;
+		senses = own.sense;
+	}
 	let k = g;
-	while (k > from && !kept.has(k * 3 + tag)) {
+	while (k > from && Number.isNaN(yaws.get(k / TURN_STEP, at))) {
 		k -= TURN_STEP;
 	}
 	let turning: Turning =
 		k > from
-			? kept.get(k * 3 + tag)!
+			? {
+					yaw: yaws.get(k / TURN_STEP, at),
+					sense: senses.get(k / TURN_STEP, at),
+				}
 			: { yaw: yawTarget(tl, tr, from), sense: 0 };
-	if (kept.size > 4096) {
-		kept.clear();
-	}
 	const own = tl.gaits?.has(tr.pid) === true;
-	for (k = Math.max(k, from) + TURN_STEP; k <= g; k += TURN_STEP) {
-		const want = own
-			? heldTarget(tl, tr, k, turning.yaw)
-			: yawTarget(tl, tr, k, turning.yaw);
-		const target = openedUp(tl, tr, k, turning.yaw, want);
-		turning = turnStep(
-			turning,
-			target,
-			target !== want || rushed(tl, tr, k, turning.yaw, target)
-				? TURN_MAX * RUSH_TURN
-				: calm(tl, tr, k)
-					? TURN_MAX * CALM_TURN
-					: sliding(tr, k)
-						? TURN_MAX * SLIDE_TURN
-						: bodied(tl, tr, k)
-							? TURN_MAX * BODY_TURN
-							: TURN_MAX,
-		);
-		kept.set(k * 3 + tag, turning);
+	k = Math.max(k, from) + TURN_STEP;
+	if (k > g) {
+		return turning.yaw;
 	}
-	return turning.yaw;
+	// (Where every man is, kept through the beats: worked out for one,
+	// asked again by the next - see inOneFrame.)
+	return inSomeFrame(() => {
+		for (; k <= g; k += TURN_STEP) {
+			const want = own
+				? heldTarget(tl, tr, k, turning.yaw)
+				: yawTarget(tl, tr, k, turning.yaw);
+			const target = openedUp(tl, tr, k, turning.yaw, want);
+			turning = turnStep(
+				turning,
+				target,
+				target !== want || rushed(tl, tr, k, turning.yaw, target)
+					? TURN_MAX * RUSH_TURN
+					: calm(tl, tr, k)
+						? TURN_MAX * CALM_TURN
+						: sliding(tr, k)
+							? TURN_MAX * SLIDE_TURN
+							: bodied(tl, tr, k)
+								? TURN_MAX * BODY_TURN
+								: TURN_MAX,
+			);
+			yaws.set(k / TURN_STEP, at, turning.yaw);
+			senses.set(k / TURN_STEP, at, turning.sense);
+		}
+		return turning.yaw;
+	});
 };
 // A LOOK IS NOT A TURN (the new possession sim's men). What he would face,
 // with no move of his own about, swings about - the
@@ -3062,8 +3109,9 @@ const HOLD_LOOK = 400;
 const HOLD_EVERY = 2 * TURN_STEP;
 // (Agreed with now's this nearly - radians - it is now's, as it was.)
 const HOLD_SAME = Math.PI / 6;
-const HOLD_KEEP = 256;
-const passiveYaws = new WeakMap<Track, Map<number, number>>();
+// (Stretches of beats kept, played on the page - see beatGrid.ts.)
+const HOLD_KEEP = 2;
+const passiveYaws = new WeakMap<Track, BeatGrid>();
 const heldTarget = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -3076,7 +3124,7 @@ const heldTarget = (
 	}
 	let memo = passiveYaws.get(tr);
 	if (!memo) {
-		memo = new Map();
+		memo = new BeatGrid(1, HOLD_KEEP);
 		passiveYaws.set(tr, memo);
 	}
 	const took = tookOver(tl, k);
@@ -3084,10 +3132,10 @@ const heldTarget = (
 	const offs: number[] = [];
 	for (let j = -n; j <= n; j++) {
 		const at = Math.max(took, k + j * HOLD_EVERY);
-		let y = memo.get(at);
-		if (y === undefined) {
+		let y = memo.get(at / TURN_STEP);
+		if (Number.isNaN(y)) {
 			y = yawTarget(tl, tr, at);
-			keepIn(memo, at, y, HOLD_KEEP);
+			memo.set(at / TURN_STEP, 0, y);
 		}
 		offs.push(wrapAngle(y - want));
 	}
@@ -3196,20 +3244,17 @@ const yawEased = (tl: CourtTimeline, tr: Track, g: number): number => {
 // (Each beat's kept: asked of every man many times a frame - his room,
 // the arms of the men near him, his lean - and five beats round it each
 // time, each of those back through its anchors.)
-const easedYaws = new WeakMap<
-	Track,
-	{ tl: CourtTimeline; at: Map<number, number> }
->();
+const easedYaws = new WeakMap<Track, { tl: CourtTimeline; at: BeatGrid }>();
 const yawEasedKept = (tl: CourtTimeline, tr: Track, g: number): number => {
 	let kept = easedYaws.get(tr);
 	if (kept?.tl !== tl) {
-		kept = { tl, at: new Map() };
+		kept = { tl, at: new BeatGrid(1, 2) };
 		easedYaws.set(tr, kept);
 	}
-	let y = kept.at.get(g);
-	if (y === undefined) {
+	let y = kept.at.get(g / TURN_STEP);
+	if (Number.isNaN(y)) {
 		y = yawEased(tl, tr, g);
-		keepIn(kept.at, g, y, 48);
+		kept.at.set(g / TURN_STEP, 0, y);
 	}
 	return y;
 };
@@ -4155,18 +4200,22 @@ const WAY_DEPTH = 10;
 const WAY_BAND = (10 * Math.PI) / 180;
 // (Across from SLIDE_OFF's first edge; back from this far round.)
 const WAY_BACK = (120 * Math.PI) / 180;
-const WAY_KEEP = 512;
-const wayReads = new WeakMap<Track, Map<number, WayReading>>();
-const wayHeld = new WeakMap<Track, Map<number, StepWay>>();
+// (Stretches of readings kept, played on the page - see beatGrid.ts.)
+const WAY_KEEP = 4;
+const wayReads = new WeakMap<Track, BeatGrid>();
+const wayHeld = new WeakMap<Track, BeatGrid>();
 const wayRead = (tl: CourtTimeline, tr: Track, g: number): WayReading => {
 	let memo = wayReads.get(tr);
 	if (!memo) {
-		memo = new Map();
+		memo = new BeatGrid(1, WAY_KEEP, true);
 		wayReads.set(tr, memo);
 	}
-	let r = memo.get(g);
-	if (r === undefined) {
-		r = STOOD_WAY;
+	const had = memo.get(g);
+	if (!Number.isNaN(had)) {
+		return had as WayReading;
+	}
+	let r: WayReading = STOOD_WAY;
+	{
 		const t = g * WAY_GRID;
 		const a = spotAt(tr, t - WAY_DT, false);
 		const b = spotAt(tr, t + WAY_DT, false);
@@ -4186,7 +4235,7 @@ const wayRead = (tl: CourtTimeline, tr: Track, g: number): WayReading => {
 							? ACROSS
 							: 0;
 		}
-		keepIn(memo, g, r, WAY_KEEP);
+		memo.set(g, 0, r);
 	}
 	return r;
 };
@@ -4199,13 +4248,14 @@ const stepWayAt = (
 	const g = Math.round(t / WAY_GRID);
 	let memo = wayHeld.get(tr);
 	if (!memo) {
-		memo = new Map();
+		memo = new BeatGrid(1, WAY_KEEP, true);
 		wayHeld.set(tr, memo);
 	}
-	let way = memo.get(g);
-	if (way !== undefined) {
-		return way;
+	const had = memo.get(g);
+	if (!Number.isNaN(had)) {
+		return had as StepWay;
 	}
+	let way: StepWay;
 	const need = WAY_HOLD / WAY_GRID;
 	const gap = WAY_GAP / WAY_GRID;
 	// (From reading i on the way `z` goes - over readings that are neither,
@@ -4287,7 +4337,7 @@ const stepWayAt = (
 	if (way === 0) {
 		way = first || FWD;
 	}
-	keepIn(memo, g, way, WAY_KEEP);
+	memo.set(g, 0, way);
 	return way;
 };
 // The steps a run ends on (see stridesAt), worked out once - and, like
@@ -13907,8 +13957,9 @@ export const stageStarts = <T extends CourtTimeline>(tl: T): T => {
 		const steps: KeptSteps = new Map();
 		for (const tr of tl.tracks.values()) {
 			steppings.delete(tr);
+			// (Where every man is, kept the while: nobody's runs change as
+			// these are worked out - see inOneFrame.)
 			for (let k = 0; k < runCount(tr); k++) {
-				// (A run's spots kept while it is worked out - see inOneFrame.)
 				inOneFrame(() => steppingOf(tl, tr, k, runOf(tr, k)));
 			}
 			// (And a possession-sim man's steps, each stretch of them planned
