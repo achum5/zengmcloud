@@ -12,6 +12,7 @@ import type {
 	Sep,
 	Track,
 } from "./director.ts";
+import { leanFromSamples, TIP_HS } from "./bodyLean.ts";
 import { bankBy } from "./bank.ts";
 export { bankFrom } from "./bank.ts";
 import { turnBetween, wrapAngle } from "./turnCurve.ts";
@@ -11966,19 +11967,14 @@ export const joltAt = (
 // rest: see driven, banked), TIP_MOST degrees at the most. How hard, from
 // where he goes either side of the moment (TIP_HS ms each way) - smooth,
 // and a touch ahead of it, as a body gets ready for what it is about to do.
-const TIP_HS = [200, 300, 400];
 const TIP_TS = new Float64Array(2 * TIP_HS.length + 1);
 const TIP_XS = new Float64Array(2 * TIP_HS.length + 1);
 const TIP_YS = new Float64Array(2 * TIP_HS.length + 1);
-const TIP_SHARE = 0.42;
-const TIP_MOST = 10;
 // (And over to his side, his trunk on over his hips as much again - a body
 // leaning into a turn is near enough one line from the foot he has down up
 // through his head, not upright on hips swung out over it: see the feet
 // put out wide to lean him, footsteps.ts.)
 const TIP_TRUNK = 1;
-// (Not under way - shuffling, stepping round - a little of it.)
-const TIP_STEP = 0.45;
 // (Faster than this, feet a second, he has not run there: he was put
 // there.)
 const TIP_JUMP = 40;
@@ -11987,12 +11983,11 @@ const tipWorld = (
 	tr: Track,
 	t: number,
 ): [number, number] | undefined => {
-	const most = TIP_HS.at(-1)!;
 	// Not across a cut, his coming on or going off the floor, or a jump from
 	// one place to another with no cut (a man put on from the bench, say,
 	// found to the ms): only the windows clear of it, and eased out to none
 	// as it comes within the shortest.
-	let near = most + 1;
+	let near = Infinity;
 	for (const c of tl.cuts) {
 		near = Math.min(near, Math.abs(c - t));
 	}
@@ -12011,16 +12006,19 @@ const tipWorld = (
 	const xs = TIP_XS;
 	const ys = TIP_YS;
 	ts[n] = t;
-	for (let j = 0; j < n; j++) {
-		ts[n - 1 - j] = t - TIP_HS[j]!;
-		ts[n + 1 + j] = t + TIP_HS[j]!;
+	// Never read a position across a known cut, even for jump detection.
+	let radius = 0;
+	while (radius < n && TIP_HS[radius]! < near) {
+		const h = TIP_HS[radius++]!;
+		ts[n - radius] = t - h;
+		ts[n + radius] = t + h;
 	}
-	for (let i = 0; i <= 2 * n; i++) {
+	for (let i = n - radius; i <= n + radius; i++) {
 		whereAt(tr, ts[i]!);
 		xs[i] = wX;
 		ys[i] = wY;
 	}
-	for (let i = 1; i <= 2 * n; i++) {
+	for (let i = n - radius + 1; i <= n + radius; i++) {
 		let a = ts[i - 1]!;
 		let b = ts[i]!;
 		let ax = xs[i - 1]!;
@@ -12050,61 +12048,24 @@ const tipWorld = (
 		}
 		near = Math.min(near, Math.abs((a + b) / 2 - t));
 	}
-	// (The ones clear of it: the first so many, TIP_HS in order.)
-	let hs = 0;
-	while (hs < n && TIP_HS[hs]! < near) {
-		hs++;
-	}
-	if (hs === 0) {
-		return undefined;
-	}
-	const w = smooth01((near - TIP_HS[0]!) / (most - TIP_HS[0]!));
-	let ax = 0;
-	let ay = 0;
-	const px = xs[n]!;
-	const py = ys[n]!;
-	for (let j = 0; j < hs; j++) {
-		const h = TIP_HS[j]!;
-		const ia = n - 1 - j;
-		const ib = n + 1 + j;
-		const s = h / 1000;
-		ax += (xs[ia]! + xs[ib]! - 2 * px) / (s * s);
-		ay += (ys[ia]! + ys[ib]! - 2 * py) / (s * s);
-	}
-	ax /= hs;
-	ay /= hs;
-	// (Under way on his feet, all of it; about stood, stepping round, less -
-	// by how fast he is going, not the move he is drawn in, so it never
-	// jumps as one gives way to the next.)
-	const pace =
-		Math.hypot(xs[n + 1]! - xs[n - 1]!, ys[n + 1]! - ys[n - 1]!) /
-		((2 * TIP_HS[0]!) / 1000);
-	const k = (TIP_STEP + (1 - TIP_STEP) * clamp01((pace - 4) / 6)) * w;
-	// (How far, all told, the way the push is: capped as a whole, not each
-	// way of it on its own - so the way he leans holds as he turns.)
-	const am = Math.hypot(ax, ay);
-	const lean =
-		am > 1e-6
-			? (k *
-					Math.min(
-						TIP_MOST,
-						(TIP_SHARE * Math.atan(am / GRAVITY) * 180) / Math.PI,
-					)) /
-				am
-			: 0;
-	return am * lean < 0.3 ? undefined : [ax * lean, ay * lean];
+	return leanFromSamples(xs, ys, near, GRAVITY);
 };
 // (Worked out every TIP_DT ms and eased between, kept for the moments
 // round now - each a frame or three, all the same for any device.)
 const TIP_DT = 50;
 const TIP_KEEP = 6;
-const tips = new WeakMap<Track, Map<number, [number, number] | undefined>>();
+const tips = new WeakMap<
+	Track,
+	{ tl: CourtTimeline; samples: Map<number, [number, number] | undefined> }
+>();
 const tipOn = (tl: CourtTimeline, tr: Track, g: number) => {
-	let m = tips.get(tr);
-	if (!m) {
-		m = new Map();
-		tips.set(tr, m);
+	// The same track can be replayed with a different set of cuts.
+	let cache = tips.get(tr);
+	if (cache?.tl !== tl) {
+		cache = { tl, samples: new Map() };
+		tips.set(tr, cache);
 	}
+	const m = cache.samples;
 	if (m.has(g)) {
 		return m.get(g);
 	}
