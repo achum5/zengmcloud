@@ -81,6 +81,40 @@ const panelOf = (bug: Bug, i: number): Box & { r: number } => {
 	);
 };
 
+// WHERE A PIECE'S LETTERING IS CUT OFF: across, its piece's own edges, as
+// fitted to them (see roomOf); up and down, the panel it's written on (see
+// panelOf) - not its piece's, which a bug draws round the words as they
+// usually sit: a round on two lines ("NCAA EAST" over "1ST ROUND") or
+// lettering raised in its box reaches past them, and lost the tops of its
+// letters. As the insets of a clip-path on its piece, in the bug's units
+// (none past its piece: undefined, cut off by its box as ever - and so are
+// what isn't lettering: pictures, logos, timeouts and the ball drawn as
+// marks, which fill their box).
+export const clipOf = (
+	bug: Bug,
+	i: number,
+): { top: number; bottom: number } | undefined => {
+	const p = bug.pieces[i]!;
+	if (
+		p.clip !== undefined ||
+		p.hug !== undefined ||
+		p.show === "box" ||
+		p.show === "image" ||
+		p.show.endsWith("Logo") ||
+		((p.show.endsWith("Timeouts") || p.show.endsWith("Ball")) &&
+			p.text === undefined)
+	) {
+		return undefined;
+	}
+	const panel = panelOf(bug, i);
+	const top = Math.max(0, p.y - Math.max(0, panel.y));
+	const bottom = Math.max(
+		0,
+		Math.min(bug.height, panel.y + panel.h) - (p.y + p.h),
+	);
+	return top > 0 || bottom > 0 ? { top, bottom } : undefined;
+};
+
 export type Room = {
 	// How wide its lettering may be, in the bug's units: clear of what bounds
 	// it - and, as drawn, right up to it (`fits`: lettering no wider than

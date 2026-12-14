@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1416,
+		date: "2026-12-14",
+		text: 'Score bugs: lettering no longer loses the tops or bottoms of its letters at the edge of the box it was drawn in. The March Madness bug\'s round ("NCAA EAST" over "1ST ROUND") had the top of its first line cut off, and a few other bugs clipped the bottoms of big italic names and scores.',
+	},
+	{
 		n: 1415,
 		date: "2026-12-14",
 		text: "3D games: after a rebound or a steal, the player bringing the ball up now pushes it while the defense is still getting back, like NBA guards do. Defenders used to run back faster than any NBA player does, so he nearly always saw all five back already and walked it up. Now they get back at real NBA speeds (harder on a fast break), and the ball crosses half court at about 12 feet a second on these trips instead of 10.8 (NBA: 13.7).",

@@ -1,6 +1,6 @@
 import { assert, describe, test } from "vitest";
 import type { ScoreBugPiece } from "../../../../common/types.ts";
-import { roomOf } from "./fitText.ts";
+import { clipOf, roomOf } from "./fitText.ts";
 
 const bug = (pieces: ScoreBugPiece[], width = 1000, height = 100) => ({
 	width,
@@ -112,5 +112,70 @@ describe("roomOf", () => {
 		const { room } = roomOf(b, 1);
 		assert.isAbove(room, 36);
 		assert.isBelow(room, 52);
+	});
+});
+
+describe("clipOf", () => {
+	// March Madness's round box: the two lines drawn round "NCAA EAST" over
+	// "1ST ROUND" reach the box's own top, and lost the tops of their
+	// letters - cut off by the black panel under them now.
+	const mm = bug(
+		[
+			{
+				show: "box",
+				x: 748.8,
+				y: 0,
+				w: 412.2,
+				h: 54,
+				background: "linear-gradient(180deg, #3c3c3f, #030303)",
+			},
+			{
+				show: "series",
+				x: 944,
+				y: 9.55,
+				w: 211,
+				h: 40,
+				size: 22.93,
+				lines: 2,
+				letters: 17,
+				sub: 18.14,
+				subRaise: 3.6,
+			},
+			{ show: "image", x: 950, y: 10, w: 40, h: 30 },
+			{
+				show: "awayTimeouts",
+				x: 950,
+				y: 30.6,
+				w: 200,
+				h: 2.5,
+				color: "#ffffff",
+			},
+		],
+		1161,
+		54,
+	);
+
+	test("lettering is cut off up and down by the panel it's written on", () => {
+		const clip = clipOf(mm, 1);
+		assert.isDefined(clip);
+		assert.closeTo(clip!.top, 9.55, 1e-9);
+		assert.closeTo(clip!.bottom, 4.45, 1e-9);
+	});
+
+	test("its own background, a picture, marks: cut off by their box", () => {
+		assert.isUndefined(clipOf(mm, 0));
+		assert.isUndefined(clipOf(mm, 2));
+		assert.isUndefined(clipOf(mm, 3));
+	});
+
+	test("never past the bug, nor less than its own box", () => {
+		const b = bug([
+			{ show: "awayName", x: 10, y: -4, w: 300, h: 60, size: 40 },
+			{ show: "homeName", x: 400, y: -10, w: 300, h: 120, size: 40 },
+		]);
+		assert.isUndefined(clipOf(b, 1));
+		const above = clipOf(b, 0);
+		assert.strictEqual(above?.top, 0);
+		assert.strictEqual(above?.bottom, 44);
 	});
 });

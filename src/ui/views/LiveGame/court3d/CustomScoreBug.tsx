@@ -20,7 +20,7 @@ import type { BugRefs, BugTeam } from "./ScoreBug.tsx";
 import { bugShown, writeBug, type BugNow } from "./bugWriter.ts";
 import { lightness } from "./figure.ts";
 import { useScreenPicture } from "./bugScale.ts";
-import { priorityOf, roomOf, settleBug } from "./fitText.ts";
+import { clipOf, priorityOf, roomOf, settleBug } from "./fitText.ts";
 
 // THE LEAGUE'S OWN SCORE BUG (see ScoreBugStyle): its pieces placed in the
 // bug's own units, which scale with the picture. The clocks, the fouls, the
@@ -371,6 +371,11 @@ export const CustomScoreBug = ({
 		() => style.pieces.map((_, i) => roomOf(style, i)),
 		[style],
 	);
+	// (And cut off up and down by the panel it's written on - see clipOf.)
+	const clips = useMemo(
+		() => style.pieces.map((_, i) => clipOf(style, i)),
+		[style],
+	);
 	useLayoutEffect(() => {
 		const st = stage.current;
 		if (!st) {
@@ -575,11 +580,13 @@ export const CustomScoreBug = ({
 			textTransform: p.upper ? "uppercase" : undefined,
 			borderRadius: p.radius === undefined ? undefined : u(p.radius),
 			border: onMark ? undefined : color(p.border),
-			clipPath: p.clip,
+			clipPath:
+				p.clip ??
+				(clips[i] && `inset(${-clips[i].top}px 0 ${-clips[i].bottom}px 0)`),
 			textShadow: shaded ? undefined : color(p.shadow),
 			mixBlendMode: p.blend as CSSProperties["mixBlendMode"],
 			opacity: p.opacity,
-			overflow: "hidden",
+			overflow: clips[i] ? undefined : "hidden",
 			whiteSpace: "nowrap",
 			fontVariantNumeric: p.proportional ? "proportional-nums" : "tabular-nums",
 			boxSizing: "border-box",
@@ -730,6 +737,8 @@ export const CustomScoreBug = ({
 							<span>{said(split[1])}</span>
 						</span>
 					);
+					// (Its longer line fitted to its room, both lines with it.)
+					fit = true;
 					break;
 				}
 				inner = said(series ?? dayText(p.text, p.undated, day) ?? "");
