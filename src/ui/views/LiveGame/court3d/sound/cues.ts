@@ -52,8 +52,9 @@ export type Cue = {
 	// A whistle's long blast (a foul) or short one; the scorer's short horn.
 	long?: boolean;
 	short?: true;
-	// Heard only at real speed - a dribble, a hop of the ball - not at 2x and
-	// up, nor through a stretch run through fast.
+	// One of the little ones - a dribble, a hop of the ball: heard at every
+	// speed a viewer picks, not through a stretch run through fast (see
+	// score.ts).
 	fine?: boolean;
 };
 

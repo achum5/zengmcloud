@@ -65,8 +65,12 @@ export type Bus = typeof FLOOR_BUS | typeof CROWD_BUS | typeof MUSIC_BUS;
 // One sound to start: which, how long after the frame's moment on the
 // sound clock (s), how loud for what it is (`gain`) and where it is heard
 // from (`near`, how loud for how far off; `pan`; `echo`), the moment it
-// is (its take, pitch and level picked off it - see hash01), and whether
-// it is one of the little ones let go of first in a scramble.
+// is (its take, pitch and level picked off it - see hash01), whether it
+// is one of the little ones let go of first in a scramble, and how fast the
+// game went by when it was put down (`pace`, 1 real time, at most the
+// viewer's fastest): a sound that lasts - a cheer, a boo, the iron ringing -
+// lasts as long as its stretch of the game at that speed (its own length
+// over the pace), never sped up into a higher pitch.
 export type Heard = {
 	slot: Slot;
 	after: number;
@@ -77,6 +81,7 @@ export type Heard = {
 	key: number;
 	bus: Bus;
 	fine: boolean;
+	pace: number;
 };
 
 // ONE FRAME'S SOUND: the crowd's level and the music's, whether the game is
@@ -95,8 +100,8 @@ export type SoundScore = {
 };
 
 // A FILM'S SOUND (see film tooling): the crowd's level and the music's at
-// each tenth of a second (`when`, s from the film's start), and every sound
-// of it at real speed, `after` the film's start.
+// each tenth of a second of the game (`when`, s from the film's start), and
+// every sound of it, `after` the film's start - at the film's speed.
 export type SoundFilm = {
 	levels: { when: number; level: number; tune: MusicLevels }[];
 	heard: Heard[];

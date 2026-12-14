@@ -2,6 +2,7 @@ import type { Camera } from "../camera.ts";
 import type { CourtTimeline } from "../director.ts";
 import { onFeetAt } from "../evaluate.ts";
 import { stunnedAt, timeoutRoarAt } from "../scene.ts";
+import { COURT3D_SPEEDS } from "../setting.ts";
 import type { Slot, SoundEra } from "./bank.ts";
 import { cuesOf, firstCueAt, squeaksIn, type Cue } from "./cues.ts";
 import { crowdOf, levelAt, type CrowdNight, type Reaction } from "./crowd.ts";
@@ -36,8 +37,12 @@ const LOOK_MS = 120;
 // A jump ahead further than this (ms of timeline) is a cut - a skip, the
 // next of the key plays, joining late: what it jumped past goes unheard.
 const JUMP_MS = 1500;
-// Faster than this, only the big sounds: no dribbles, no hops of the ball.
-const FINE_MOST = 1.6;
+// AT ANY SPEED A VIEWER PICKS (1x to 2x: see setting.ts), every sound of
+// the game in time with its picture: the dribbles and the sneakers too. Only
+// faster than that - a stretch of dead time run through fast - just the big
+// sounds: no dribbles, no hops of the ball.
+const FASTEST = Math.max(...COURT3D_SPEEDS);
+const FINE_MOST = FASTEST * 1.1;
 // Faster than this (a stretch run through fast), only the horn and the
 // crowd's level.
 const ANY_MOST = 3.2;
@@ -195,6 +200,9 @@ export class SoundScorer {
 		// (On the sound clock, this long after the frame's moment - see
 		// whenOf in engine.ts.)
 		const after = Math.max(0, x - this.cueT) / this.cueRate / 1000;
+		// (And no longer than its stretch of the game, at the viewer's speed:
+		// see Heard.)
+		const pace = Math.min(FASTEST, Math.max(1, this.cueRate));
 		const h = this.into[this.n];
 		if (h) {
 			h.slot = slot;
@@ -206,6 +214,7 @@ export class SoundScorer {
 			h.key = key;
 			h.bus = bus;
 			h.fine = fine;
+			h.pace = pace;
 		} else {
 			this.into[this.n] = {
 				slot,
@@ -217,6 +226,7 @@ export class SoundScorer {
 				key,
 				bus,
 				fine,
+				pace,
 			};
 		}
 		this.n++;
@@ -379,13 +389,15 @@ export class SoundScorer {
 		return sc;
 	}
 
-	// A FILM'S SOUND (see film tooling): all of [t0, t1] at real speed, heard
-	// from `cam` - the crowd's level and the music's every tenth of a second.
+	// A FILM'S SOUND (see film tooling): all of [t0, t1] at `rate` times real
+	// speed (a viewer's: see setting.ts), heard from `cam` - the crowd's level
+	// and the music's every tenth of a second of the game.
 	film(
 		tl: CourtTimeline,
 		t0: number,
 		t1: number,
 		cam: Camera | undefined,
+		rate = 1,
 	): SoundFilm {
 		this.tl = tl;
 		this.cam = cam;
@@ -393,14 +405,14 @@ export class SoundScorer {
 		const levels: SoundFilm["levels"] = [];
 		for (let t = t0; t <= t1; t += 100) {
 			levels.push({
-				when: (t - t0) / 1000,
+				when: (t - t0) / 1000 / rate,
 				level: crowdLevelAt(tl, t, this.night),
 				tune: musicAt(tl, t, this.era),
 			});
 		}
 		this.n = 0;
 		this.into = [];
-		this.putDown(tl, t0, t1, t0, 1);
+		this.putDown(tl, t0, t1, t0, rate);
 		return { levels, heard: this.into.slice(0, this.n) };
 	}
 }

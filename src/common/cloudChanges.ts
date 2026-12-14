@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1400,
+		date: "2026-12-14",
+		text: "3D game sound now keeps up at every speed. At 1.75x and 2x you hear every dribble, catch, bounce and sneaker squeak in time with the picture (they used to drop out), and long sounds like cheers, boos and the rim ringing last only as long as their moment of the game at that speed instead of running on into the next play. Nothing is sped up into a higher pitch.",
+	},
+	{
 		n: 1399,
 		date: "2026-12-14",
 		text: "3D defenders get back after the ball changes hands more like NBA players: each one is on his man from the moment he sees the ball go the other way and gets back on his own, instead of running set paths that took him the wrong way first or past his spot and back. Defenders doubling back while getting back is down about 40%. Also fixed a rare glitch where a player could vanish for a second or two when a pass went right over him.",

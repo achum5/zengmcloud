@@ -37,6 +37,9 @@ const LAYERS: Partial<Record<Slot, Layer[]>> = {
 		{ slot: "swish", after: 0.06, gain: 0.7, rate: 1 },
 	],
 };
+// A sound this long (s) or longer lasts (see Heard): a dribble's or a
+// catch's is over as it lands, whatever the speed.
+const LASTS_FROM = 0.5;
 // The crowd's layers each from two places in the one recording, off to
 // either side: as wide as the building, no more held than one.
 const BED_SPREAD = 0.65;
@@ -146,6 +149,9 @@ export class GameSound {
 	readonly night: CrowdNight;
 	readonly era: SoundEra;
 	private voices = 0;
+	// (A film's sounds are all put down at its start, to be heard over all
+	// of it: none of them at once, so none let go - see hearAll.)
+	private filming = false;
 	private level = -1;
 	private levelSet = -Infinity;
 	private tune: MusicLevels | undefined;
@@ -281,6 +287,7 @@ export class GameSound {
 		bus: GainNode,
 		fine: boolean,
 		rate = 1,
+		pace = 1,
 	) {
 		const takes = this.bank?.get(slot);
 		if (!takes || takes.length === 0) {
@@ -299,18 +306,20 @@ export class GameSound {
 						bus,
 						fine,
 						rate * l.rate,
+						pace,
 					);
 				}
 			}
 			return;
 		}
 		const g0 = gain * near;
-		if (g0 <= 0.001 || (this.voices >= VOICES_MOST && fine)) {
+		if (g0 <= 0.001 || (this.voices >= VOICES_MOST && fine && !this.filming)) {
 			return;
 		}
 		const ctx = this.ctx;
 		const src = ctx.createBufferSource();
-		src.buffer = takes[Math.floor(hash01(key, 1) * takes.length)]!;
+		const take = takes[Math.floor(hash01(key, 1) * takes.length)]!;
+		src.buffer = take;
 		// (Each a little different: a few percent in pitch and level.)
 		src.playbackRate.value = rate * (0.96 + 0.08 * hash01(key, 2));
 		const g = ctx.createGain();
@@ -331,6 +340,15 @@ export class GameSound {
 			tail.connect(send);
 			send.connect(this.echoIn);
 		}
+		const start = Math.max(ctx.currentTime, when);
+		// (Faster than real time, one that lasts dies away within its
+		// stretch of the game: see Heard.)
+		const lasts = take.duration / src.playbackRate.value;
+		const keep = pace > 1.01 && lasts > LASTS_FROM ? lasts / pace : undefined;
+		if (keep !== undefined) {
+			g.gain.setValueAtTime(g.gain.value, start + keep * 0.6);
+			g.gain.setTargetAtTime(0, start + keep * 0.6, keep * 0.1);
+		}
 		this.voices++;
 		src.onended = () => {
 			this.voices--;
@@ -339,7 +357,10 @@ export class GameSound {
 			tail.disconnect();
 			send?.disconnect();
 		};
-		src.start(Math.max(ctx.currentTime, when));
+		src.start(start);
+		if (keep !== undefined) {
+			src.stop(start + keep * 1.1);
+		}
 	}
 
 	// One sound the court put down, `base` on the sound clock its frame's
@@ -355,6 +376,8 @@ export class GameSound {
 			h.key,
 			this.buses[h.bus as Bus]!,
 			h.fine,
+			1,
+			h.pace,
 		);
 	}
 
@@ -438,6 +461,7 @@ export class GameSound {
 		if (!this.bank) {
 			return;
 		}
+		this.filming = true;
 		this.out.gain.setValueAtTime(1, 0);
 		for (const { when, level, tune } of film.levels) {
 			this.crowdTo(level, when, false);
