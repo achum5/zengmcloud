@@ -44,8 +44,11 @@ export const dunkHeight = (keys: HeightKeys, phase: number): number => {
 			return base + u * (incoming + u * (delta - incoming));
 		}
 		const outgoing = span * descent(keys, i);
-		return base + delta * u * u * (3 - 2 * u) +
-			u * (1 - u) * ((1 - u) * incoming - u * outgoing);
+		return (
+			base +
+			delta * u * u * (3 - 2 * u) +
+			u * (1 - u) * ((1 - u) * incoming - u * outgoing)
+		);
 	}
 	return 0;
 };

@@ -5603,18 +5603,50 @@ const driveBy = <C>(
 			(u * driveSample(pace, of, beat, ms) +
 				driveSample(pace, of, beat - DRIVE_BEAT, ms) +
 				driveSample(pace, of, beat - 2 * DRIVE_BEAT, ms) +
-				(1 - u) * driveSample(pace, of, beat - 3 * DRIVE_BEAT, ms)) / 3;
+				(1 - u) * driveSample(pace, of, beat - 3 * DRIVE_BEAT, ms)) /
+			3;
 	}
-	return (
-		(Math.sign(d) * Math.max(0, Math.abs(d) - DRIVE_MIN)) / (1 - DRIVE_MIN)
-	);
+	return driveShown(d);
 };
+const driveShown = (d: number) =>
+	(Math.sign(d) * Math.max(0, Math.abs(d) - DRIVE_MIN)) / (1 - DRIVE_MIN);
 const paceBy = (pace: (t: number) => number, t: number) => pace(t);
+// (A staged man's readings, beat by beat - his runs packed, so they never
+// change: the four in use kept, [beat, at it, one back, two, three], and
+// each frame only a new beat's worked out, as it comes. Played forward,
+// one reading a beat, not four a frame - the same numbers.)
+const driveKept = new WeakMap<Track, Float64Array>();
+const driveStaged = (tr: Track, t: number): number => {
+	if (!tr.runs) {
+		return driveBy(paceAt, tr, t, DRIVE_MS);
+	}
+	const beat = Math.floor(t / DRIVE_BEAT) * DRIVE_BEAT;
+	let k = driveKept.get(tr);
+	if (!k) {
+		k = new Float64Array(5).fill(Number.NaN);
+		driveKept.set(tr, k);
+	}
+	if (k[0] !== beat) {
+		if (k[0] === beat - DRIVE_BEAT) {
+			k[4] = k[3]!;
+			k[3] = k[2]!;
+			k[2] = k[1]!;
+		} else {
+			k[2] = driveSample(paceAt, tr, beat - DRIVE_BEAT, DRIVE_MS);
+			k[3] = driveSample(paceAt, tr, beat - 2 * DRIVE_BEAT, DRIVE_MS);
+			k[4] = driveSample(paceAt, tr, beat - 3 * DRIVE_BEAT, DRIVE_MS);
+		}
+		k[1] = driveSample(paceAt, tr, beat, DRIVE_MS);
+		k[0] = beat;
+	}
+	const u = (t - beat) / DRIVE_BEAT;
+	return driveShown((u * k[1]! + k[2]! + k[3]! + (1 - u) * k[4]!) / 3);
+};
 const driveOf = (tr: Track, anim: AnimName, t: number): number =>
 	DRIVES.has(anim)
-		? driveBy(paceAt, tr, t, DRIVE_MS)
+		? driveStaged(tr, t)
 		: LOW_STANCE.has(anim)
-			? defensiveBrake(driveBy(paceAt, tr, t, DRIVE_MS))
+			? defensiveBrake(driveStaged(tr, t))
 			: 0;
 
 // A defender is already low. Absorb a stop with up to eight more degrees
@@ -11469,7 +11501,10 @@ const braceLeg = (hip: number, knee: number, sink: number) => {
 		bend = Math.acos(Math.max(-1, Math.min(1, cosine)));
 	}
 	const line = Math.atan2(forward, Math.sqrt(height2));
-	const offset = Math.atan2(shin * Math.sin(bend), thigh + shin * Math.cos(bend));
+	const offset = Math.atan2(
+		shin * Math.sin(bend),
+		thigh + shin * Math.cos(bend),
+	);
 	return { hip: (line + offset) / rad, knee: bend / rad };
 };
 

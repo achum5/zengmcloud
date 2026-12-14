@@ -1,17 +1,39 @@
 import { assert, test } from "vitest";
 import { dunkHeight } from "./dunkFlight.ts";
 import { onRim, type PlayerState } from "./evaluate.ts";
-import { type AnimName, bodyOf, holdBall, mirror, poseNow, skeleton } from "./poses.ts";
+import {
+	type AnimName,
+	bodyOf,
+	holdBall,
+	mirror,
+	poseNow,
+	skeleton,
+} from "./poses.ts";
 
 const body = bodyOf();
-const single = ["dunk1", "dunkPump1", "dunk1Wing", "windmill", "tomahawk"] as const;
+const single = [
+	"dunk1",
+	"dunkPump1",
+	"dunk1Wing",
+	"windmill",
+	"tomahawk",
+] as const;
 
 const hang = (anim: AnimName, left: boolean, grip: number) => {
 	const p = poseNow(anim, 0.56);
 	const sk = skeleton(body, left ? mirror(p) : p);
 	const st: PlayerState = {
-		pid: 7, team: 0, shown: true, moving: true,
-		x: 0, y: 0, z: 2.5, yaw: 0, phase: 0.56, anim, mirror: left,
+		pid: 7,
+		team: 0,
+		shown: true,
+		moving: true,
+		x: 0,
+		y: 0,
+		z: 2.5,
+		yaw: 0,
+		phase: 0.56,
+		anim,
+		mirror: left,
 		dunk: { leap: 3, rim: { x: 1, y: left ? -1 : 1, z: 10 }, grip },
 	};
 	return { sk, held: onRim(sk, st, body) };
@@ -22,8 +44,14 @@ test("one-arm dunks keep the balancing arm free throughout a mirrored hang", () 
 		for (const left of [true, false]) {
 			for (const grip of [0.25, 0.75, 1]) {
 				const { sk, held } = hang(anim, left, grip);
-				assert.strictEqual(held[left ? "armR" : "armL"], sk[left ? "armR" : "armL"]);
-				assert.notStrictEqual(held[left ? "armL" : "armR"], sk[left ? "armL" : "armR"]);
+				assert.strictEqual(
+					held[left ? "armR" : "armL"],
+					sk[left ? "armR" : "armL"],
+				);
+				assert.notStrictEqual(
+					held[left ? "armL" : "armR"],
+					sk[left ? "armL" : "armR"],
+				);
 			}
 		}
 		const slam = poseNow(anim, 0.446);
@@ -61,7 +89,13 @@ test("underhand finishes separate at takeoff and mirror the ball through release
 });
 
 test("one-foot finishes load the plant, drive the opposite knee and extend into takeoff", () => {
-	for (const anim of ["layup", "scoop", "fingerRoll", "reverseLayup", "floater"] as const) {
+	for (const anim of [
+		"layup",
+		"scoop",
+		"fingerRoll",
+		"reverseLayup",
+		"floater",
+	] as const) {
 		for (const left of [false, true]) {
 			const at = (t: number) => {
 				const p = poseNow(anim, t);
@@ -83,11 +117,22 @@ test("one-foot finishes load the plant, drive the opposite knee and extend into 
 
 test("dunk flight keeps every contact height and falls through intermediate keys without stopping", () => {
 	const made = [
-		[0, 0], [0.16, 0], [0.4, 4.48], [0.445, 4.43],
-		[0.502, 3.93], [0.66, 3.8], [0.9, 0], [1, 0],
+		[0, 0],
+		[0.16, 0],
+		[0.4, 4.48],
+		[0.445, 4.43],
+		[0.502, 3.93],
+		[0.66, 3.8],
+		[0.9, 0],
+		[1, 0],
 	] as const;
 	const missed = [
-		[0, 0], [0.16, 0], [0.419, 4.48], [0.567, 3.68], [0.81, 0], [1, 0],
+		[0, 0],
+		[0.16, 0],
+		[0.419, 4.48],
+		[0.567, 3.68],
+		[0.81, 0],
+		[1, 0],
 	] as const;
 	for (const keys of [made, missed]) {
 		for (const [t, z] of keys) {

@@ -3068,8 +3068,23 @@ const ARMS_CLUTCH: FinishRow[] = [
 const ARMS_UNDER: FinishRow[] = [
 	...ARMS_PICK,
 	[0.1, { free: 0 }],
-	[0.19, { free: 0.55, shN: 84, elN: 84, abN: 2, wrN: 38, shF: 86, elF: 92, abF: -4 }],
-	[0.24, { free: 1, shN: 100, elN: 66, abN: 2, wrN: 44, shF: 94, elF: 84, abF: 0 }],
+	[
+		0.19,
+		{
+			free: 0.55,
+			shN: 84,
+			elN: 84,
+			abN: 2,
+			wrN: 38,
+			shF: 86,
+			elF: 92,
+			abF: -4,
+		},
+	],
+	[
+		0.24,
+		{ free: 1, shN: 100, elN: 66, abN: 2, wrN: 44, shF: 94, elF: 84, abF: 0 },
+	],
 	[0.4, { shN: 128, elN: 30, abN: 2, wrN: 50, shF: 92, elF: 66, abF: 6 }],
 	[0.52, { shN: 142, elN: 10, abN: 2, wrN: 50, shF: 80, elF: 58, abF: 10 }],
 	[0.6, { shN: 148, elN: 4, abN: 2, wrN: 24, shF: 72, elF: 54, abF: 12 }],
@@ -3079,9 +3094,15 @@ const ARMS_UNDER: FinishRow[] = [
 // Scooped: the ball swung up from down by his hip, underhand, the arm all
 // but straight, and let go out in front at his head.
 const ARMS_SCOOP: FinishRow[] = [
-	[0, { free: 0, shN: 28, elN: 70, abN: 10, wrN: 30, shF: 46, elF: 100, abF: -8 }],
+	[
+		0,
+		{ free: 0, shN: 28, elN: 70, abN: 10, wrN: 30, shF: 46, elF: 100, abF: -8 },
+	],
 	[0.1, { shN: 22, elN: 46, abN: 10, wrN: 44, shF: 58, elF: 100, abF: -6 }],
-	[0.24, { free: 1, shN: 40, elN: 28, abN: 8, wrN: 54, shF: 72, elF: 88, abF: 0 }],
+	[
+		0.24,
+		{ free: 1, shN: 40, elN: 28, abN: 8, wrN: 54, shF: 72, elF: 88, abF: 0 },
+	],
 	[0.4, { shN: 88, elN: 18, abN: 6, wrN: 56, shF: 80, elF: 70, abF: 6 }],
 	[0.52, { shN: 116, elN: 12, abN: 4, wrN: 52, shF: 74, elF: 60, abF: 10 }],
 	[0.6, { shN: 128, elN: 8, abN: 4, wrN: 30, shF: 68, elF: 56, abF: 12 }],
@@ -4086,21 +4107,54 @@ const kneeling = (i: number): Partial<Pose> => ({
 // starts with it high, so it needs a longer sweep back to the landing.
 const oneArmDunk = { kind: "act", n: 12, oneArmRim: true } as const;
 const dunkLanding = (wing: boolean): [number, Pose][] => [
-	[0.502, pose({
-		hipN: 4, kneeN: 24, hipF: 10, kneeF: 36,
-		shN: 172, elN: 6, shF: wing ? 132 : 48, elF: 36,
-		abF: wing ? 50 : 38, lean: 6, toe: 1,
-	})],
-	[0.66, pose({
-		hipN: -2, kneeN: 20, hipF: 8, kneeF: 30,
-		shN: 174, elN: 4, shF: wing ? 60 : 24, elF: 48,
-		abF: 42, lean: 2, toe: 1,
-	})],
-	[0.78, pose({
-		hipN: 0, kneeN: 28, hipF: 12, kneeF: 34,
-		shN: 120, elN: 30, shF: 36, elF: 42,
-		abF: 30, lean: 4, toe: 0.5,
-	})],
+	[
+		0.502,
+		pose({
+			hipN: 4,
+			kneeN: 24,
+			hipF: 10,
+			kneeF: 36,
+			shN: 172,
+			elN: 6,
+			shF: wing ? 132 : 48,
+			elF: 36,
+			abF: wing ? 50 : 38,
+			lean: 6,
+			toe: 1,
+		}),
+	],
+	[
+		0.66,
+		pose({
+			hipN: -2,
+			kneeN: 20,
+			hipF: 8,
+			kneeF: 30,
+			shN: 174,
+			elN: 4,
+			shF: wing ? 60 : 24,
+			elF: 48,
+			abF: 42,
+			lean: 2,
+			toe: 1,
+		}),
+	],
+	[
+		0.78,
+		pose({
+			hipN: 0,
+			kneeN: 28,
+			hipF: 12,
+			kneeF: 34,
+			shN: 120,
+			elN: 30,
+			shF: 36,
+			elF: 42,
+			abF: 30,
+			lean: 4,
+			toe: 0.5,
+		}),
+	],
 	[0.914, P.land],
 	[1, P.land],
 ];

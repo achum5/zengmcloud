@@ -92,7 +92,7 @@ test("stopping and restarting ease through every sample boundary", () => {
 test("drive follows the weighted acceleration delay and reads only past speeds", () => {
 	for (const t of [400, 415, 439.9, 440, 478]) {
 		let reads = 0;
-		const drive = driveFrom(at => {
+		const drive = driveFrom((at) => {
 			reads++;
 			assert.isAtMost(at, t);
 			return 10 * (at / 1000) ** 2;

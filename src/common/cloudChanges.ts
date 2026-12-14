@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1420,
+		date: "2026-12-14",
+		text: "3D games: players sink into their knees properly when they pull up from a run, with the feet staying planted, and ease into and out of speeding up and slowing down. One-handed dunks hang on the rim by that one hand, with the other arm out for balance, and dunkers come down from the rim in one smooth fall. Underhand layups let go of the guide hand earlier, and one-foot layups load the plant leg.",
+	},
+	{
 		n: 1419,
 		date: "2026-12-14",
 		text: "Courts: every team's floor has the NBA Playoffs mark again in playoff games, on the bench-side sideline in each half like the real floors. Real leagues pick it up at the next preseason, or right away with Apply Team Info in League Settings.",
