@@ -7,7 +7,9 @@ test("turn speed matches across beats, including stops and reversals", () => {
 		const left = (0.2 - turnOffset(0, 0.2, b, 1 - h)) / h;
 		const right = turnOffset(0.2, b, 0, h) / h;
 		assert.closeTo(left, right, 2e-6);
-		if (b <= 0) assert.closeTo(left, 0, 1e-6);
+		if (b <= 0) {
+			assert.closeTo(left, 0, 1e-6);
+		}
 	}
 });
 

@@ -3216,7 +3216,7 @@ const yawEasedKept = (tl: CourtTimeline, tr: Track, g: number): number => {
 	let y = kept.at.get(g);
 	if (y === undefined) {
 		y = yawEased(tl, tr, g);
-		keepIn(kept.at, g, y, 24);
+		keepIn(kept.at, g, y, 48);
 	}
 	return y;
 };
@@ -14548,7 +14548,8 @@ const ballOn = (
 			if (dist2(was, at) + (was.z - at.z) ** 2 < HANDOVER_REACH ** 2) {
 				// Keep a pickup on the same side of his body through a turn.
 				// A loose ball stays in world space until he gathers it.
-				const start = before.kind === "hold" ? carriedRound(was, then, st) : was;
+				const start =
+					before.kind === "hold" ? carriedRound(was, then, st) : was;
 				const e = smooth01((t - first.t0) / (over.until - first.t0));
 				return {
 					x: start.x + (held.x - start.x) * e,

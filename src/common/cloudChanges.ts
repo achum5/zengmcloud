@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1411,
+		date: "2026-12-14",
+		text: "3D players turn their hips smoothly through a turn instead of in small jerks, and slow to a stop before turning back the other way. How far they lean into a stop or a cut now comes from exactly when each foot is on the floor.",
+	},
+	{
 		n: 1410,
 		date: "2026-12-14",
 		text: "College leagues: players who entered the draft are pro players now. Clicking a prospect on the Draft or Draft Scouting page keeps you on the NBA side instead of flipping to College, and his page shows his college stats there until he plays a pro game.",
