@@ -1,3 +1,13 @@
+import {
+	bounceOf,
+	crossMs,
+	crossSample,
+	eachContact,
+	lastT0,
+	otherHand,
+	type ContactSink,
+	type CrossSegment,
+} from "./dribbleClock.ts";
 import type {
 	Act,
 	ArenaShot,
@@ -124,7 +134,6 @@ import {
 	underPalm,
 	type AnimName,
 	type Body,
-	type DribbleMove,
 	FOOT_IN_MOST,
 	FOOT_OUT_MOST,
 	pastBack,
@@ -189,23 +198,7 @@ const lastIndex = <T>(list: T[], t: number, key: (x: T) => number): number => {
 	return ans;
 };
 
-// (The same for the lists searched most - by when each thing in them
-// begins - with no key to call for each look.)
-const lastT0 = (list: readonly { t0: number }[], t: number): number => {
-	let lo = 0;
-	let hi = list.length - 1;
-	let ans = -1;
-	while (lo <= hi) {
-		const mid = (lo + hi) >> 1;
-		if (list[mid]!.t0 <= t) {
-			ans = mid;
-			lo = mid + 1;
-		} else {
-			hi = mid - 1;
-		}
-	}
-	return ans;
-};
+// The same for lists ordered by the first value in each pair.
 const lastFirst = (
 	list: readonly { readonly 0: number }[],
 	t: number,
@@ -310,7 +303,7 @@ export type PlayerState = {
 	// (see bounceSpot).
 	bounceTo?: BounceSpot;
 	// That much higher (feet) at the top of his bounce, by how long it
-	// takes (see liftAt).
+	// takes (see dribbleClock).
 	lift?: number;
 	// How much room there is in front of him (feet), with anybody that near
 	// the way he faces: he leans in no further than that leaves (see
@@ -502,55 +495,24 @@ export type ArmPose = {
 	hips?: boolean;
 };
 
-// Bounces a second on a dribble, unless a piece of it says otherwise (see
-// beatsAt): one steady beat through it, walking or driving, so the ball never
-// skips a bounce when he starts or stops.
-export const DRIBBLE_RATE = 2.1;
-// A crossover's bounces, quicker: low and hand to hand.
-export const CROSS_RATE = 3.2;
-const otherHand = (h: Hand): Hand => (h === "R" ? "L" : "R");
+export {
+	beatsAt,
+	beatTime,
+	CROSS_RATE,
+	DRIBBLE_RATE,
+	dribbleStart,
+	rateOf,
+} from "./dribbleClock.ts";
 
-// Through a crossover: which bounce, how far through it, and the hand it
-// left - each bounce the other hand from the one before.
-// (Each its own pace, if it says: see keepDribbling in director.ts.)
-const crossMs = (seg: { rate?: number }) => 1000 / (seg.rate ?? CROSS_RATE);
-const crossAt = (
-	seg: { t0: number; hand?: Hand; rate?: number },
-	t: number,
-) => {
-	const b = (t - seg.t0) / crossMs(seg);
-	const k = Math.floor(b);
-	const from = k % 2 ? otherHand(seg.hand ?? "R") : (seg.hand ?? "R");
-	return { ph: b - k, from, to: otherHand(from) };
-};
-// A bounce of a dribble move done as the move it is - between his legs,
-// behind his back - only if he stands through the whole of it. On the move,
-// any of them is a crossover in front, his legs running, the ball pushed
-// further out ahead of him.
-const crossMoveAt = (
-	tl: CourtTimeline,
-	seg: {
-		t0: number;
-		pid: number;
-		hand?: Hand;
-		move?: DribbleMove;
-		rate?: number;
-	},
-	t: number,
-) => {
-	const c = crossAt(seg, t);
-	const tr = tl.tracks.get(seg.pid);
-	const CROSS_MS = crossMs(seg);
-	const b0 = t - c.ph * CROSS_MS;
-	// Setting off on a drive as it comes up into his hand still counts.
-	const still =
-		!tr ||
-		[0.02, 0.25, 0.5, 0.75, 0.95].every(
-			(u) => !spotAt(tr, b0 + u * CROSS_MS).moving,
-		);
-	const move: DribbleMove = still ? (seg.move ?? "front") : "front";
-	return { ...c, still, move };
-};
+// Resolve the actual move once per bounce. The sound track and all
+// views use the same movement samples as the player's pose.
+const movingAt = (tr: Track, t: number) => spotAt(tr, t).moving;
+const crossMoveAt = (tl: CourtTimeline, seg: CrossSegment, t: number) =>
+	crossSample(tl, seg, t, movingAt);
+
+export const dribbleContacts = (tl: CourtTimeline, emit: ContactSink) =>
+	eachContact(tl, movingAt, emit);
+
 // (How a bounce of a dribble goes - DOWN, dribbleDepth - is in poses.ts,
 // with the hand that follows it.)
 export { DOWN };
@@ -610,208 +572,6 @@ export const liveSeg = (list: readonly BallSeg[], i: number): boolean => {
 // A bounce of his dribble. One man's dribbles back to back keep one beat -
 // a switch of hands or a new move does not start the bounce over - and a
 // switch goes down from one hand and comes up into the other.
-type Bounce = {
-	// How far through this bounce (0 the ball at the top, in his hand), and
-	// when it was at the top.
-	ph: number;
-	top: number;
-	// The hand it left, and the hand it comes up to.
-	from: Hand;
-	to: Hand;
-	// The first bounce out of his hands, from holding it.
-	first: boolean;
-	// Where in the ball's path his dribble starts, and when.
-	start: number;
-	origin: number;
-};
-// HIS DRIBBLE'S BEAT. Each piece of a dribble has its own bounces a second -
-// stood or walking it up easy, slower; driving or with his man up on him,
-// quicker (see dribbleRate in director.ts) - but one man's dribbles back to
-// back keep one beat: the next piece takes over at the beat the last had
-// got to, not starting the bounce over. The director lays out his moves on
-// the beat this keeps, and what is drawn follows it.
-export const rateOf = (s: BallSeg | undefined): number =>
-	(s?.kind === "hold" && s.rate) || DRIBBLE_RATE;
-const dribblingBy = (s: BallSeg | undefined, pid: number): boolean =>
-	s?.kind === "hold" && s.pid === pid && s.style === "dribble";
-// The first piece of the run of his dribble the piece at `i` is in.
-export const dribbleStart = (ball: readonly BallSeg[], i: number): number => {
-	const s = ball[i];
-	if (s?.kind !== "hold") {
-		return i;
-	}
-	let j = i;
-	while (j > 0 && dribblingBy(ball[j - 1], s.pid)) {
-		j--;
-	}
-	return j;
-};
-// The pieces of the beat of the run of his dribble beginning at `start`:
-// from when (t), how many bounces in (n), how many a second (r). A piece of
-// his dribble at another rate takes over at the next top of the bounce it
-// comes in on - not quicker or slower through the rest of that one - and
-// two of them in one bounce, the later. (One that says so at the next time
-// the ball hits the floor instead, DOWN of the way on: see BallSeg's
-// `floor`.)
-type BeatPiece = { t: number; n: number; r: number };
-const beatPieces = (ball: readonly BallSeg[], start: number): BeatPiece[] => {
-	const first = ball[start];
-	if (first?.kind !== "hold") {
-		return [{ t: 0, n: 0, r: DRIBBLE_RATE }];
-	}
-	const out: BeatPiece[] = [{ t: first.t0, n: 0, r: rateOf(first) }];
-	for (let j = start + 1; j < ball.length; j++) {
-		const s = ball[j]!;
-		if (!dribblingBy(s, first.pid)) {
-			break;
-		}
-		const r = rateOf(s);
-		const last = out.at(-1)!;
-		if (s.t0 < last.t) {
-			last.r = r;
-			continue;
-		}
-		if (r === last.r) {
-			continue;
-		}
-		const off = s.kind === "hold" && s.floor ? DOWN : 0;
-		const k =
-			Math.ceil(last.n + ((s.t0 - last.t) / 1000) * last.r - off - 1e-6) + off;
-		out.push({ t: last.t + ((k - last.n) / last.r) * 1000, n: k, r });
-	}
-	return out;
-};
-// (Worked out once a run, for the timeline drawn.)
-const pieceMemo = new WeakMap<object, BeatPiece[]>();
-const piecesOf = (ball: readonly BallSeg[], start: number): BeatPiece[] => {
-	const key = ball[start];
-	if (!key) {
-		return beatPieces(ball, start);
-	}
-	let p = pieceMemo.get(key);
-	if (!p) {
-		p = beatPieces(ball, start);
-		pieceMemo.set(key, p);
-	}
-	return p;
-};
-const nAt = (pieces: BeatPiece[], t: number): number => {
-	let p = pieces[0]!;
-	for (const q of pieces) {
-		if (q.t > t) {
-			break;
-		}
-		p = q;
-	}
-	return p.n + ((t - p.t) / 1000) * p.r;
-};
-const tAt = (pieces: BeatPiece[], n: number): number => {
-	let p = pieces[0]!;
-	for (const q of pieces) {
-		if (q.n > n) {
-			break;
-		}
-		p = q;
-	}
-	return p.t + ((n - p.n) / p.r) * 1000;
-};
-// How many bounces into the run of his dribble beginning at `start` he is
-// at t (on at its last rate past the end of it) - and when he is `n` in.
-// (The ball's pieces as they are now: laid out still, nothing kept.)
-export const beatsAt = (
-	ball: readonly BallSeg[],
-	start: number,
-	t: number,
-): number => nAt(beatPieces(ball, start), t);
-export const beatTime = (
-	ball: readonly BallSeg[],
-	start: number,
-	n: number,
-): number => tAt(beatPieces(ball, start), n);
-const bounceOf = (tl: CourtTimeline, i: number, t: number): Bounce => {
-	const seg = tl.ball[i]!;
-	const pid = seg.kind === "hold" ? seg.pid : -1;
-	const j = dribbleStart(tl.ball, i);
-	const origin = tl.ball[j]!.t0;
-	const beat = piecesOf(tl.ball, j);
-	const b = nAt(beat, Math.max(origin, t)) + 1e-9;
-	const k = Math.floor(b);
-	const top = tAt(beat, k);
-	const next = tAt(beat, k + 1);
-	// The hand the ball is in at a top: a dribble's, or the one a crossover
-	// off it starts in.
-	const handAt = (when: number): Hand | undefined => {
-		// (A dribble picked up on the beat starts a hair after it.)
-		const s = tl.ball[ballIndexAt(tl, when + 1)];
-		return s?.kind === "hold" &&
-			s.pid === pid &&
-			(s.style === "dribble" || s.style === "cross")
-			? (s.hand ?? "R")
-			: undefined;
-	};
-	// (At the top his dribble ends on, the hand the bounce before came up
-	// into.)
-	const from =
-		handAt(top) ??
-		handAt(k > 0 ? tAt(beat, k - 1) : top - (next - top)) ??
-		(seg.kind === "hold" ? seg.hand : "R") ??
-		"R";
-	const before = j > 0 ? tl.ball[j - 1] : undefined;
-	return {
-		ph: Math.min(1, b - k),
-		top,
-		from,
-		to: handAt(next) ?? from,
-		start: j,
-		origin,
-		// Held, or just caught.
-		first:
-			k === 0 &&
-			((before?.kind === "hold" &&
-				before.pid === pid &&
-				before.style === "hold") ||
-				(before?.kind === "fly" &&
-					"pid" in before.to &&
-					before.to.pid === pid)),
-	};
-};
-
-// HOW HIGH EACH BOUNCE COMES UP, by how long it takes from the floor to
-// the floor round it: one that runs long of those either side of it comes
-// up that much higher (feet a second), a quick one lower - eased from the
-// top he is on to the next as his hand goes down and back up. (NBA
-// tracking, 17 games: a bounce 0.1 s longer, its top 0.24 ft higher, his
-// room and pace the same - 2.0 on our shorter men. Each bounce of a
-// handler's runs its own length, round his beat: see beatOnFloor in
-// stepper.ts.)
-const LIFT_BY = 2;
-const LIFT_ROUND = 3;
-const gapIn = (beat: BeatPiece[], n: number): number => {
-	let p = beat[0]!;
-	for (const q of beat) {
-		if (q.n > n + 1e-6) {
-			break;
-		}
-		p = q;
-	}
-	return 1 / p.r;
-};
-const longBy = (beat: BeatPiece[], n: number): number => {
-	let sum = 0;
-	for (let i = -LIFT_ROUND; i <= LIFT_ROUND; i++) {
-		sum += Math.log(gapIn(beat, n + i));
-	}
-	return gapIn(beat, n) - Math.exp(sum / (2 * LIFT_ROUND + 1));
-};
-const liftAt = (tl: CourtTimeline, bounce: Bounce): number => {
-	const beat = piecesOf(tl.ball, bounce.start);
-	const k = Math.round(nAt(beat, bounce.top));
-	const a = longBy(beat, k);
-	const b = longBy(beat, k + 1);
-	const u = bounce.ph * bounce.ph * (3 - 2 * bounce.ph);
-	return LIFT_BY * (a + (b - a) * u);
-};
-
 const jumpZ = (act: Act, u: number): number => {
 	if (act.zKeys) {
 		const k = act.zKeys;
@@ -3893,8 +3653,9 @@ const ballHand = (tl: CourtTimeline, pid: number, t: number): Hand => {
 	if (seg?.kind !== "hold" || seg.pid !== pid || seg.style === "hold") {
 		return "R";
 	}
-	const beat = seg.style === "cross" ? crossAt(seg, t) : bounceOf(tl, bi, t);
-	return beat.ph < DOWN ? beat.from : beat.to;
+	const beat =
+		seg.style === "cross" ? crossMoveAt(tl, seg, t) : bounceOf(tl, bi, t);
+	return beat.hand;
 };
 // Up on the man with the ball, the hand on the ball's side is down at it
 // and the other up - his right hand the ball on the defender's left - and
@@ -5201,8 +4962,9 @@ const sideNow = (tl: CourtTimeline, tr: Track, t: number): number => {
 	}
 	// The hand it is in - through a bounce over to his other hand, the one
 	// it goes to once it is off the floor.
-	const beat = seg.style === "cross" ? crossAt(seg, t) : bounceOf(tl, i, t);
-	const hand = beat.ph < DOWN ? beat.from : beat.to;
+	const beat =
+		seg.style === "cross" ? crossMoveAt(tl, seg, t) : bounceOf(tl, i, t);
+	const hand = beat.hand;
 	return (hand === "L" ? -1 : 1) * on * slow;
 };
 // (Each man's, by SIDE_GRID step: at that moment, and eased - the last
@@ -5617,7 +5379,7 @@ const doingNow = (
 	// changes hands, the one it left on the way down, the one it goes to on
 	// the way up.
 	const bounce = has?.style === "dribble" ? bounceOf(tl, bi, t) : undefined;
-	const beat = has?.style === "cross" ? crossAt(has, t) : bounce;
+	const beat = has?.style === "cross" ? crossMoveAt(tl, has, t) : bounce;
 	// (Through a crossover as through the dribble either side of it: his
 	// hands as high, his stance the same - not dropped a foot for it and
 	// thrown back up into the next bounce in a frame.)
@@ -5640,8 +5402,8 @@ const doingNow = (
 					ready * baseWide(paceAt(tr, t)),
 				)
 			: undefined;
-	// As high as the length of this bounce and the next has it (see liftAt).
-	const lift = bounce ? liftAt(tl, bounce) : 0;
+	// As high as the length of this bounce and the next has it (see dribbleClock).
+	const lift = bounce?.lift ?? 0;
 	// (Not easy about it, working his man.)
 	const easy = bouncing ? calmAt(tl, tr, t, here) * (1 - ready) : 0;
 	// Since it came into his hands - or went out of them.
@@ -5726,7 +5488,7 @@ const doingNow = (
 		d.grip = grip;
 	}
 	d.dribble = beat?.ph;
-	d.dribbleHand = beat ? (beat.ph < DOWN ? beat.from : beat.to) : undefined;
+	d.dribbleHand = beat?.hand;
 	if (beat && beat.from !== beat.to) {
 		d.dribbleFrom = beat.from;
 	}
@@ -7194,8 +6956,9 @@ const dribbleHandAt = (
 	if (seg?.kind !== "hold" || seg.pid !== pid || seg.style === "hold") {
 		return undefined;
 	}
-	const beat = seg.style === "cross" ? crossAt(seg, t) : bounceOf(tl, bi, t);
-	return beat.ph < DOWN ? beat.from : beat.to;
+	const beat =
+		seg.style === "cross" ? crossMoveAt(tl, seg, t) : bounceOf(tl, bi, t);
+	return beat.hand;
 };
 // His dribble about to come over into the hand saying something: that arm
 // down out of the way as it comes, not gone in a frame when it gets there.
@@ -13489,23 +13252,26 @@ export const moveBallAt = (
 	under: (at: number, hand: Hand) => V3,
 	from: Hand,
 	to: Hand,
+	durationMs = crossMs({}),
 ): V3 => {
-	const mix = (a: V3, b: V3, u: number): V3 => ({
-		f: a.f + (b.f - a.f) * u,
-		s: a.s + (b.s - a.s) * u,
-		u: a.u + (b.u - a.u) * u,
-	});
 	if (ph < letGo) {
 		return under(ph, from);
 	}
-	if (ph < down) {
-		return mix(
-			under(letGo, from),
-			floor,
-			Math.pow((ph - letGo) / (down - letGo), 1.35),
-		);
-	}
-	return mix(under(ph, to), floor, Math.pow(1 - (ph - down) / (1 - down), 1.8));
+	// Solve each flight between its contact points. The horizontal
+	// velocity is independent of gravity. Use the actual time available
+	// for each leg, including changes of pace between moves.
+	const falling = ph < down;
+	const span = falling ? down - letGo : 1 - down;
+	const u = falling ? (ph - letGo) / span : (ph - down) / span;
+	const a = falling ? under(letGo, from) : floor;
+	const b = falling ? floor : under(ph, to);
+	const seconds = (span * durationMs) / 1000;
+	const arc = 0.5 * GRAVITY * seconds * seconds;
+	return {
+		f: a.f + (b.f - a.f) * u,
+		s: a.s + (b.s - a.s) * u,
+		u: a.u + (b.u - a.u) * u + arc * u * (1 - u),
+	};
 };
 
 // The ball out of a limb of his (from a to b, so thick), across the floor:
@@ -14607,7 +14373,7 @@ const ballOn = (
 						...me,
 						...(inMove ? { phase: at } : {}),
 						dribble: at,
-						dribbleHand: at < DOWN ? from : to,
+						dribbleHand: at < MOVE_BALL[move].down ? from : to,
 					}),
 				);
 				const p = underPalm(
@@ -14625,6 +14391,7 @@ const ballOn = (
 					under,
 					from,
 					to,
+					crossMs(seg),
 				),
 			);
 			// Straight out of both hands, the first bounce goes down from

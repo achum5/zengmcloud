@@ -2775,7 +2775,7 @@ export const MOVE_BALL: Record<
 	DribbleMove,
 	{ letGo: number; down: number; f: number; s: number }
 > = {
-	front: { letGo: 0.12, down: 0.42, f: 0.15, s: 0 },
+	front: { letGo: 0.12, down: 0.42, f: 0.18, s: 0 },
 	legs: { letGo: 0.14, down: 0.42, f: 0.08, s: 0.064 },
 	back: { letGo: 0.28, down: 0.5, f: -0.143, s: 0.08 },
 };

@@ -117,26 +117,28 @@ import {
 	type RunShape,
 } from "./motion.ts";
 import {
-	BACKSPIN,
 	CROSS_RATE,
 	DRIBBLE_RATE,
+	beatTime,
+	beatsAt,
+	dribbleStart,
+	rateOf,
+} from "./dribbleClock.ts";
+import {
+	BACKSPIN,
 	FLOW_MS,
 	GRAVITY,
 	PASS_TURN,
 	PASS_PICK_UP,
 	SEP_MS,
 	TURN_RATE,
-	beatTime,
-	beatsAt,
 	brakeFrom,
-	dribbleStart,
 	evalBall,
 	plainly,
 	fastAtIn,
 	floorSpotOf,
 	forgetTurns,
 	liveSeg,
-	rateOf,
 	speedInto,
 } from "./evaluate.ts";
 import {
