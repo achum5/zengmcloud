@@ -21,6 +21,15 @@ type PendingChange = {
 	// Undefined for puts (captureChangeset reads the live value) and for deletes
 	// of rows that weren't in the cache.
 	value?: any;
+	// For puts: the record as it was before the FIRST write still waiting here
+	// - what the change goes up against (sync/fieldPaths.ts). `base` when that
+	// write was an ordinary edit's (its fields go up as paths), `simBase`
+	// (JSON) when it was a sim's (a patch). Neither when it is unknown: the
+	// record goes whole. Taken when the write is recorded, never when the
+	// change is taken, because by then another window may have read the record
+	// as the write left it - see recordBases.
+	base?: unknown;
+	simBase?: string;
 };
 
 // Store names are fixed lowercase identifiers with no colon, so a colon cleanly
@@ -171,6 +180,61 @@ const noteBase = (
 	}
 };
 
+// WHAT A WAITING CHANGE GOES UP AGAINST, fixed when its write is recorded.
+//
+// The bases above are what each window first READ. They used to be looked up
+// when the change was taken, which is not the same moment: a sim closes, and
+// before its changes go up another window - an ordinary edit, the next sim -
+// reads the record as the sim left it. That read was then the base, the record
+// matched it, and the change went up saying nothing had changed. A synced
+// league's draft lost pick 1-3 that way (2026-12-14): the pick row and its
+// news reached every league mate, the drafted player's record never did, and
+// he stayed in the draft pool everywhere but on the device that made the pick.
+//
+// A base noted before the write is the record before it (notePut notes the
+// record being replaced, when nothing in this window read it first), so the
+// base is taken here, as the write is recorded. A record already waiting keeps
+// the base of its first write: what it goes up against is what the room last
+// had. A base of the other kind than the window writing now (a sim's write on
+// an edit's, or the reverse) travels whole: paths and patches are laid on the
+// league mate's copy in different ways (sync/v2/applyVersion.ts).
+const recordBases = (
+	store: string,
+	k: string,
+	type: ChangeType,
+	waiting: PendingChange | undefined,
+): { base?: unknown; simBase?: string } => {
+	if (type !== "put") {
+		return {};
+	}
+	if (waiting !== undefined) {
+		if (waiting.type !== "put") {
+			return {};
+		}
+		if (takingBases(store)) {
+			return waiting.base === undefined ? {} : { base: waiting.base };
+		}
+		if (takingSimBases(store)) {
+			return waiting.simBase === undefined ? {} : { simBase: waiting.simBase };
+		}
+		// (Neither window takes bases of this store: as it was.)
+		return waiting.base !== undefined
+			? { base: waiting.base }
+			: waiting.simBase !== undefined
+				? { simBase: waiting.simBase }
+				: {};
+	}
+	if (takingBases(store)) {
+		const base = bases.get(k);
+		return base === undefined || base === NO_BASE ? {} : { base };
+	}
+	if (takingSimBases(store)) {
+		const simBase = simBases.get(k);
+		return typeof simBase === "string" ? { simBase } : {};
+	}
+	return {};
+};
+
 export const changeTracker = {
 	enable() {
 		enabled = true;
@@ -202,7 +266,14 @@ export const changeTracker = {
 			canaryCheck(store, id, type);
 			return;
 		}
-		pending.set(key(store, id), { store, id, type, value });
+		const k = key(store, id);
+		pending.set(k, {
+			store,
+			id,
+			type,
+			value,
+			...recordBases(store, k, type, pending.get(k)),
+		});
 	},
 
 	// For sync debug logs, so a capture wedge is diagnosable from the console.
@@ -287,26 +358,25 @@ export const changeTracker = {
 		noteBase(store, id, prev === undefined || prev === next ? NO_BASE : prev);
 	},
 
-	// What the record was when this window first saw it, if known.
-	takeBase(store: string, id: number | string): unknown {
-		const base = bases.get(key(store, id));
-		return base === NO_BASE ? undefined : base;
-	},
-
 	// The record went up, or a league mate's version just landed on it: no
 	// patch against an older copy for the rest of this sim window.
 	dropSimBase(store: string, id: number | string) {
 		if (simDepth > 0 && SIM_BASE_STORES.has(store)) {
 			simBases.set(key(store, id), NO_BASE);
 		}
+		// A change of ours still waiting on it: the copy its patch was to be
+		// made against is no longer what the room has.
+		const waiting = pending.get(key(store, id));
+		if (waiting?.simBase !== undefined) {
+			delete waiting.simBase;
+		}
 	},
 
-	// What the record was when this sim window first saw it, if known.
-	takeSimBase(store: string, id: number | string): unknown {
-		const base = simBases.get(key(store, id));
-		return base === NO_BASE || base === undefined
+	// What a waiting sim change goes up against, if known (recordBases).
+	simBaseOf(change: PendingChange): unknown {
+		return change.simBase === undefined
 			? undefined
-			: JSON.parse(base);
+			: JSON.parse(change.simBase);
 	},
 
 	clearBases() {
@@ -365,6 +435,8 @@ export const changeTracker = {
 	// Put changes back after a failed sync attempt, so they can be retried by a
 	// later capture rather than silently disappearing.
 	restore(changes: PendingChange[]) {
+		// (With no base: whole, as a league mate's version may have landed on
+		// it since it was taken.)
 		for (const change of changes) {
 			pending.set(key(change.store, change.id), change);
 		}

@@ -576,7 +576,8 @@ export const captureChangeset = async (): Promise<Changeset> => {
 	const pending = changeTracker.drain();
 	const changes: SyncChange[] = [];
 
-	for (const { store, id, type, value: deletedRow } of pending) {
+	for (const waiting of pending) {
+		const { store, id, type, value: deletedRow } = waiting;
 		const typedStore = store as Store;
 
 		// Never broadcast per-device/personal state (which team we control, the
@@ -645,16 +646,15 @@ export const captureChangeset = async (): Promise<Changeset> => {
 				changes.push({ store: typedStore, id, type: "delete" });
 			}
 		} else {
-			// The fields this edit changed, against the record as it first read
-			// it (an ordinary edit's window only - see changeTracker's bases).
-			const base = changeTracker.takeBase(typedStore, id);
+			// The fields this edit changed, against the record before its first
+			// write (an ordinary edit's window only - see changeTracker's
+			// recordBases).
+			const base = waiting.base;
 			const paths = base === undefined ? undefined : diffPaths(base, value);
-			// Or what a sim changed, against the record as the sim first read
-			// it, to go up as a patch.
+			// Or what a sim changed, against the record before the sim's first
+			// write, to go up as a patch.
 			const simBase =
-				paths === undefined
-					? changeTracker.takeSimBase(typedStore, id)
-					: undefined;
+				paths === undefined ? changeTracker.simBaseOf(waiting) : undefined;
 			const patch = simBase === undefined ? undefined : patchOf(simBase, value);
 			changeTracker.dropSimBase(typedStore, id);
 			changes.push(

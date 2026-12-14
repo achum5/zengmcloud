@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1408,
+		date: "2026-12-14",
+		text: "Shared leagues: a draft pick made on one device now always reaches everyone else. A pick could show up in the draft results and the news on every device while the player himself stayed in the draft pool everywhere but on the device that made it.",
+	},
+	{
 		n: 1407,
 		date: "2026-12-14",
 		text: "In the 3D pregame close-ups, the players blurred in the background keep their heads on their shoulders: their heads were drawn in the wrong spot and twice too big, floating around the picture.",

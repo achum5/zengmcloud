@@ -246,6 +246,117 @@ describe("a sim's players over the wire", () => {
 		assert.isDefined((wireChange(change) as any).value);
 	});
 
+	// A WRITE'S BASE IS THE RECORD BEFORE THAT WRITE, WHOEVER READS IT AFTER.
+	//
+	// A synced league's draft lost pick 1-3 (2026-12-14): the pick, the
+	// draft pick row and its news reached every league mate, the player
+	// didn't - he stayed in the draft pool everywhere but on the device that
+	// made the pick. The pick's player had been read again, as drafted, by
+	// another window before his change was taken, and the change was worked
+	// out against that read: nothing had changed, so nothing went.
+
+	// What a league mate's device makes of a change: its own copy with the
+	// fields the change carries set, or the whole record.
+	const landed = (mine: any, change: any) => {
+		if (change.paths) {
+			const out = structuredClone(mine);
+			for (const path of change.paths) {
+				let from = change.value;
+				let to = out;
+				for (const k of path.slice(0, -1)) {
+					from = from[k];
+					to = to[k];
+				}
+				to[path.at(-1)] = structuredClone(from[path.at(-1)]);
+			}
+			return out;
+		}
+		if (change.patch) {
+			return applyPatch(mine, change.patch);
+		}
+		return change.value;
+	};
+
+	const draft = async (pid: number) => {
+		const p = (await idb.cache.players.get(pid))!;
+		p.tid = 20;
+		p.draft = { ...p.draft, round: 1, pick: 3, tid: 20, year: 2026 };
+		await idb.cache.players.put(p);
+	};
+
+	test("a sim's write taken after an edit read the record goes up with what the sim changed", async () => {
+		resetG();
+		const p0 = genPlayer();
+		await resetCache({ players: [structuredClone(p0)] });
+		changeTracker.enable();
+
+		changeTracker.beginSim();
+		try {
+			await idb.cache.players.get(p0.pid);
+			await draft(p0.pid);
+		} finally {
+			changeTracker.endSim();
+		}
+		// Something cloud-tracked reads him, drafted, before the pick is taken.
+		await changeTracker.runCaptured(async () => {
+			await idb.cache.players.indexGetAll("playersByTid", 20);
+		});
+		const change = (await captureChangeset()).changes[0] as any;
+		const there = landed(structuredClone(p0), change);
+		assert.strictEqual(there.tid, 20);
+		assert.strictEqual(there.draft.pick, 3);
+	});
+
+	test("a sim's write taken in a later sim window that read the record goes up with what it changed", async () => {
+		resetG();
+		const p0 = genPlayer();
+		await resetCache({ players: [structuredClone(p0)] });
+		changeTracker.enable();
+
+		changeTracker.beginSim();
+		try {
+			await idb.cache.players.get(p0.pid);
+			await draft(p0.pid);
+		} finally {
+			changeTracker.endSim();
+		}
+		let change: any;
+		changeTracker.beginSim();
+		try {
+			// The next pick's window reads the draft class, him included.
+			await idb.cache.players.get(p0.pid);
+			change = (await captureChangeset()).changes[0];
+		} finally {
+			changeTracker.endSim();
+		}
+		const there = landed(structuredClone(p0), change);
+		assert.strictEqual(there.tid, 20);
+		assert.strictEqual(there.draft.pick, 3);
+	});
+
+	test("an edit's write taken after a sim read the record goes up with what the edit changed", async () => {
+		resetG();
+		const p0 = genPlayer();
+		await resetCache({ players: [structuredClone(p0)] });
+		changeTracker.enable();
+
+		await changeTracker.runCaptured(async () => {
+			await idb.cache.players.get(p0.pid);
+			await draft(p0.pid);
+		});
+		let change: any;
+		changeTracker.beginSim("playMenu.day");
+		try {
+			await idb.cache.players.get(p0.pid);
+			change = (await captureChangeset()).changes[0];
+		} finally {
+			changeTracker.endSim("playMenu.day");
+		}
+		const there = landed(structuredClone(p0), change);
+		assert.strictEqual(there.tid, 20);
+		assert.strictEqual(there.draft.pick, 3);
+	});
+
 	test("a patch for a record this device doesn't have stops the apply", async () => {
 		resetG();
 		const p0 = genPlayer();
