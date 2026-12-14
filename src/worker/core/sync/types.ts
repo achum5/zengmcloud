@@ -528,6 +528,11 @@ export interface SyncTransport {
 	// the in-memory test transport can skip it.
 	getRoomInfo?(): Promise<{ leagueId?: string } | undefined>;
 
+	// Write the league at a glance (glance.ts) at its id outside the room,
+	// unless the one there is from later on (`pos`). Resolves whether it wrote.
+	// Optional so the in-memory test transport can skip it.
+	publishGlance?(id: string, glance: { pos: number; json: string }): Promise<boolean>;
+
 	// Share / watch the simmer's auto-play schedule for the room. Optional so the
 	// in-memory test transport can skip them.
 	publishAutoPlay?(state: SyncedAutoPlay): Promise<void>;

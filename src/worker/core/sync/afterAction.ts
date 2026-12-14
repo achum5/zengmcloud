@@ -9,6 +9,7 @@ import {
 	isTimelineAdvanceLabel,
 } from "./actionLabels.ts";
 import { buildNotifications } from "./notifications.ts";
+import { GLANCE_STORES, scheduleGlance } from "./glance.ts";
 import {
 	holdLiveSimNotifications,
 	isLiveSimNotificationHoldActive,
@@ -257,6 +258,12 @@ export const afterAction = async (
 				} catch {
 					// Best-effort durability; the periodic flush still catches up.
 				}
+			}
+
+			// The league at a glance, rewritten by the device that changed what
+			// it shows (see glance.ts).
+			if (changeset.changes.some((change) => GLANCE_STORES.has(change.store))) {
+				scheduleGlance();
 			}
 		} else {
 			// No cloud target, so there is nothing to retry.

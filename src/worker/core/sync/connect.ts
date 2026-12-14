@@ -42,6 +42,7 @@ import {
 	teardownLiveChat,
 } from "./liveChat.ts";
 import { setupTriviaScores, teardownTriviaScores } from "./triviaScores.ts";
+import { scheduleGlance, setupGlance, teardownGlance } from "./glance.ts";
 import {
 	noteLiveWatching,
 	setupLiveWatchers,
@@ -3592,6 +3593,8 @@ const doConnectSharedLeague = async ({
 	setupLiveChat(transport);
 	setupLiveWatchers(transport, clientId);
 	setupTriviaScores(transport);
+	// The league at a glance, for things that only read (see glance.ts).
+	setupGlance(transport, trimmed);
 
 	// Watch for a live lottery reveal (someone running the lottery while
 	// everyone watches the picks flip in lockstep).
@@ -3640,6 +3643,9 @@ const doConnectSharedLeague = async ({
 	void initialCatchUp.then(async (ok) => {
 		if (ok) {
 			await repairAggregatesFromGames("connect");
+			// Level with the room: the glance as this device sees it, in case
+			// whoever simmed last runs a build that doesn't write one.
+			scheduleGlance();
 		}
 	});
 
@@ -3702,6 +3708,7 @@ export const teardownSharedLeague = async ({
 	teardownLiveChat();
 	teardownLiveWatchers();
 	teardownTriviaScores();
+	teardownGlance();
 	// Best-effort: end our own broadcast so we don't leave the room locked.
 	// (Unless it goes on after a reconnect; if that never comes, its doc is
 	// cleared as left behind - see sweepLiveGames.)
