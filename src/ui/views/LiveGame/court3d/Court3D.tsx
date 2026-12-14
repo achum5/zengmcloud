@@ -79,7 +79,13 @@ import { cameraText, getCamera, onCamera } from "./cameraSetting.ts";
 import { DEFAULT_PAD, type LooksOf, sameLooks } from "./courtLooks.ts";
 import { type GameOf, sameGame } from "./courtGame.ts";
 import { makeCourt } from "./court.ts";
-import { courtThreadHere, openCourtThread, threadBroke } from "./courtHost.ts";
+import {
+	courtThreadAsk,
+	courtThreadAsked,
+	courtThreadHere,
+	openCourtThread,
+	threadBroke,
+} from "./courtHost.ts";
 import { buildHere } from "./here.ts";
 import { glReport } from "./sculptGl.ts";
 import { registerCaptureExtra } from "../../../util/syncDebugStore.ts";
@@ -999,6 +1005,9 @@ const CourtHere = ({
 	// The card put to the test (see bench.ts), till the court says it is
 	// done.
 	const [testing, setTesting] = useState(false);
+	// The court on a thread of its own asked for on this device (see
+	// courtHost.ts), from the next game on.
+	const [threadAsked, setThreadAsked] = useState(courtThreadAsked);
 	const size = useViewSize(wrapRef);
 	const narrow = size.w < NARROW_W;
 
@@ -1793,6 +1802,19 @@ const CourtHere = ({
 								}}
 							>
 								{testing ? "Testing…" : "Test"}
+							</button>
+						) : null}
+						{gpuOn ? (
+							<button
+								type="button"
+								title="Draw the 3D game on its own thread, apart from the page, from the next game on (a test)"
+								style={LOG_BUTTON}
+								onClick={(e) => {
+									e.stopPropagation();
+									setThreadAsked(courtThreadAsk(!threadAsked));
+								}}
+							>
+								{threadAsked ? "Thread on" : "Thread off"}
 							</button>
 						) : null}
 					</div>

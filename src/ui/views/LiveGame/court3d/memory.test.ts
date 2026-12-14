@@ -38,4 +38,28 @@ describe("3D: memory short", () => {
 		assert.isFalse(memoryShort());
 		assert.strictEqual(went, 2);
 	});
+
+	test("a heap of its own: many through all of it among quick ones is not short; all of them through all of it is", () => {
+		memoryTest.by("share");
+		// (A worker's small heap well short of the line: 8 a second through
+		// all of it, as many quick ones between - Alex's iPhone, 12-14.)
+		for (let at = 0; at < 4000; at += 125) {
+			memoryTest.full(at);
+			memoryTest.quick(at + 60);
+		}
+		assert.isFalse(memoryShort());
+		// (Past the line: every one through all of it.)
+		for (let at = 4000; at < 6000; at += 125) {
+			memoryTest.full(at);
+		}
+		assert.isTrue(memoryShort());
+		// (Back under it: quick ones again, most of them.)
+		for (let at = 6000; at < 10_000; at += 125) {
+			memoryTest.full(at);
+			memoryTest.quick(at + 30);
+			memoryTest.quick(at + 60);
+			memoryTest.quick(at + 90);
+		}
+		assert.isFalse(memoryShort());
+	});
 });

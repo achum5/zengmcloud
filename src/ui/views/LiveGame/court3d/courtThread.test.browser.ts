@@ -1,7 +1,7 @@
 import { generate } from "facesjs";
 import { assert, test } from "vitest";
 import {
-	pen2d,
+	pixelsOn,
 	svgForCourt,
 	svgPainted,
 	svgPixels,
@@ -19,14 +19,11 @@ import { makeWall } from "./wall.ts";
 // faces.js draws it in the page) - and the home floor handed over is the
 // floor.
 
-// The court there: the page's painting of it, laid on a canvas of its own
-// with the pen as asked (see canvases.ts svgPainted, off the page).
+// The court there: the page's painting of it, its pixels put on a canvas
+// of its own with the pen as asked (see canvases.ts svgPainted, off the
+// page).
 const there = async (p: SvgPaint) => {
-	const pic = (await svgForCourt(p, false)) as ImageBitmap;
-	const canvas = new OffscreenCanvas(p.w, p.h);
-	const pen = pen2d(canvas, p.pen)!;
-	pen.drawImage(pic, 0, 0);
-	pic.close();
+	const { pen } = pixelsOn(await svgForCourt(p), p.w, p.h, p.pen);
 	return pen.getImageData(0, 0, p.w, p.h).data;
 };
 const here = async (p: SvgPaint) => {
@@ -83,11 +80,7 @@ test("a drawing the page paints for the court there is the same pixels", async (
 			h: TILE.h,
 			pen: { willReadFrequently: true },
 		};
-		same(
-			await svgPixels(tile),
-			(await svgForCourt(tile, true)) as Uint8ClampedArray,
-			`tile ${n}`,
-		);
+		same(await svgPixels(tile), await svgForCourt(tile), `tile ${n}`);
 	}
 });
 
@@ -120,12 +113,11 @@ test("the home floor handed over is the floor", async () => {
 	g.font = "bold 40px sans-serif";
 	g.fillStyle = "rgba(255,255,255,0.7)";
 	g.fillText("HOME", 60, 110);
-	const pic = await createImageBitmap(c);
-	const o = new OffscreenCanvas(pic.width, pic.height);
-	o.getContext("2d")!.drawImage(pic, 0, 0);
+	// (As courtHost.ts hands it over: its pixels, put on there.)
+	const { pen } = pixelsOn(g.getImageData(0, 0, 333, 177).data, 333, 177);
 	same(
 		g.getImageData(0, 0, 333, 177).data,
-		o.getContext("2d")!.getImageData(0, 0, 333, 177).data,
+		pen.getImageData(0, 0, 333, 177).data,
 		"floor",
 	);
 });

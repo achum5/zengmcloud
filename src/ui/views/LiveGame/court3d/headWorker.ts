@@ -1,4 +1,5 @@
 import { workerScript } from "./here.ts";
+import { logLine } from "./runLog.ts";
 import {
 	headField,
 	headMeshes,
@@ -80,12 +81,21 @@ const build = async (tiles: Tiles, tone: HeadTone) => {
 };
 
 // THE WORKER'S SIDE (see src/heads): each head built as it is asked for, and
-// handed back.
-export const serveHeads = () => {
+// handed back - to the page, or to whoever it is handed a channel to by
+// the page (the court on a thread of its own - see courtThread.ts).
+type HeadsEnd = {
+	postMessage: (m: Told, how: { transfer: ArrayBuffer[] }) => void;
+	onmessage: ((e: MessageEvent) => unknown) | null;
+};
+export const serveHeads = (end: HeadsEnd = self as unknown as HeadsEnd) => {
 	const post = (told: Told, transfer: ArrayBuffer[] = []) => {
-		self.postMessage(told, { transfer });
+		end.postMessage(told, { transfer });
 	};
-	self.onmessage = async (e: MessageEvent<Ask>) => {
+	end.onmessage = async (e: MessageEvent<Ask | { port: MessagePort }>) => {
+		if ("port" in e.data) {
+			serveHeads(e.data.port as unknown as HeadsEnd);
+			return;
+		}
 		const ask = e.data;
 		if ("plan" in ask) {
 			let plan: HeadPlan | undefined;
@@ -120,8 +130,45 @@ type Waiting = {
 	resolve: (told: unknown) => void;
 	reject: (e: unknown) => void;
 };
-let worker: Worker | undefined;
+// THE LINE TO THE WORKER: one the page starts (see src/heads), or - the
+// court on a thread of its own - a channel to one the page starts for it
+// (see courtThread.ts: a worker started from a worker is not to be counted
+// on - in Safari on Alex's iPhone, 12-14, the court there made no head at
+// all).
+type HeadsLine = {
+	post: (ask: Ask, transfer: ArrayBuffer[]) => void;
+	end: () => void;
+};
+type LineMaker = (hear: (told: Told) => void, failed: () => void) => HeadsLine;
+const workerLine: LineMaker = (hear, failed) => {
+	const w = new Worker(workerScript("heads"), { type: "module" });
+	w.onerror = () => {
+		failed();
+	};
+	w.onmessage = (e: MessageEvent<Told>) => {
+		hear(e.data);
+	};
+	return {
+		post: (ask, transfer) => {
+			w.postMessage(ask, transfer);
+		},
+		end: () => {
+			w.terminate();
+		},
+	};
+};
+let makeLine: LineMaker = workerLine;
+export const headsLineBy = (f: LineMaker | undefined) => {
+	makeLine = f ?? workerLine;
+};
+// (Not ready this long after it was started - its script not loaded, or it
+// not started at all: what it would have done done here.)
+const READY_MS = 15_000;
+// (Ready only after this long: said in the log.)
+const SLOW_READY_MS = 3000;
+let worker: HeadsLine | undefined;
 let ready = false;
+let readyTimer: ReturnType<typeof setTimeout> | undefined;
 // None to be had: everything here, on the page.
 let broken = typeof Worker === "undefined";
 let next = 1;
@@ -132,7 +179,7 @@ let idle: ReturnType<typeof setTimeout> | undefined;
 
 const send = (w: Waiting) => {
 	out.set(w.ask.n, w);
-	worker!.postMessage(
+	worker!.post(
 		w.ask,
 		"tiles" in w.ask
 			? w.ask.tiles.flatMap((t) =>
@@ -142,7 +189,9 @@ const send = (w: Waiting) => {
 	);
 };
 const letGo = () => {
-	worker?.terminate();
+	clearTimeout(readyTimer);
+	readyTimer = undefined;
+	worker?.end();
 	worker = undefined;
 	ready = false;
 };
@@ -183,19 +232,16 @@ const fail = () => {
 	out.clear();
 };
 const spawn = () => {
-	try {
-		worker = new Worker(workerScript("heads"), { type: "module" });
-	} catch {
-		fail();
-		return;
-	}
-	worker.onerror = () => {
-		fail();
-	};
-	worker.onmessage = (e: MessageEvent<Told>) => {
-		const told = e.data;
+	const startedAt = performance.now();
+	const hear = (told: Told) => {
 		if ("ready" in told) {
+			clearTimeout(readyTimer);
+			readyTimer = undefined;
 			ready = true;
+			const took = performance.now() - startedAt;
+			if (took > SLOW_READY_MS) {
+				logLine(`heads' worker ready in ${(took / 1000).toFixed(1)} s`);
+			}
 			for (const w of queued) {
 				send(w);
 			}
@@ -211,6 +257,25 @@ const spawn = () => {
 		}
 		restIdle();
 	};
+	try {
+		worker = makeLine(hear, () => {
+			logLine("heads' worker fell over: heads made here");
+			fail();
+		});
+	} catch {
+		logLine("heads' worker would not start: heads made here");
+		fail();
+		return;
+	}
+	readyTimer = setTimeout(() => {
+		readyTimer = undefined;
+		if (!ready) {
+			logLine(
+				`heads' worker not ready in ${READY_MS / 1000} s: heads made here`,
+			);
+			fail();
+		}
+	}, READY_MS);
 };
 const asked = <T>(ask: Ask, here: () => Promise<unknown>): Promise<T> =>
 	new Promise((resolve, reject) => {

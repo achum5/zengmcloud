@@ -1,10 +1,10 @@
-import { makeCanvas, pen2d, svgBy, type SvgPaint } from "./canvases.ts";
+import { pixelsOn, svgBy, type SvgPaint } from "./canvases.ts";
 import { makeCourt } from "./court.ts";
-import type { FloorSaid } from "./wall.ts";
+import { headsLineBy } from "./headWorker.ts";
 import { tellHere } from "./here.ts";
 import { watchMemory } from "./memory.ts";
 import { logTo, pageAway } from "./runLog.ts";
-import type { FromThread, ToThread } from "./threadWire.ts";
+import type { FromThread, Handed, ToThread } from "./threadWire.ts";
 import type { CourtSays, End, PageSays } from "./wall.ts";
 
 // THE COURT ON A THREAD OF ITS OWN: the phone overhaul's step 4 - the court
@@ -28,10 +28,7 @@ import type { CourtSays, End, PageSays } from "./wall.ts";
 // on, and says what it says a frame's worth at a time. (`post`: to the page.)
 export const serveCourt = (
 	make: Extract<ToThread, { t: "make" }>,
-	post: (
-		m: FromThread,
-		transfer?: (ImageBitmap | ArrayBuffer | OffscreenCanvas)[],
-	) => void,
+	post: (m: FromThread, transfer?: Handed[]) => void,
 	out: {
 		says: CourtSays[];
 		log: [number, string][];
@@ -45,20 +42,48 @@ export const serveCourt = (
 		out.log.push([at, text]);
 		out.soon();
 	});
-	// A drawing in SVG: painted by the page, asked of it (see canvases.ts).
+	// A drawing in SVG: painted by the page, asked of it (see canvases.ts) -
+	// its pixels.
 	let asked = 0;
 	const asks = new Map<
 		number,
-		{ resolve: (got: never) => void; reject: (e: Error) => void }
+		{
+			resolve: (got: Uint8ClampedArray<ArrayBuffer>) => void;
+			reject: (e: Error) => void;
+		}
 	>();
 	svgBy(
-		((p: SvgPaint, px: boolean) =>
+		(p: SvgPaint) =>
 			new Promise((resolve, reject) => {
 				asked += 1;
-				asks.set(asked, { resolve: resolve as (got: never) => void, reject });
-				post({ t: "svg", n: asked, p, px });
-			})) as Parameters<typeof svgBy>[0],
+				asks.set(asked, { resolve, reject });
+				post({ t: "svg", n: asked, p });
+			}),
 	);
+	// The heads' worker (see headWorker.ts): started by the page, a channel
+	// to it here.
+	let workers = 0;
+	const workerBroke = new Map<number, () => void>();
+	headsLineBy((hear, failed) => {
+		workers += 1;
+		const n = workers;
+		const line = new MessageChannel();
+		line.port1.onmessage = (e) => {
+			hear(e.data);
+		};
+		workerBroke.set(n, failed);
+		post({ t: "worker", n, name: "heads", port: line.port2 }, [line.port2]);
+		return {
+			post: (ask, transfer) => {
+				line.port1.postMessage(ask, transfer);
+			},
+			end: () => {
+				workerBroke.delete(n);
+				line.port1.close();
+				post({ t: "workerEnd", n });
+			},
+		};
+	});
 	// THE COURT'S END OF THE WALL, here: what it says gathered, sent the page
 	// a frame's worth at a time - and the times in it put on the page's
 	// clock.
@@ -81,7 +106,8 @@ export const serveCourt = (
 		skips: make.skips,
 		scene: { current: undefined },
 	});
-	const memory = watchMemory();
+	// (A heap of its own, told as one: see memory.ts By.)
+	const memory = watchMemory("share");
 	let stopFrames: (() => void) | undefined;
 	let stopLooks: (() => void) | undefined;
 	let stopGame: (() => void) | undefined;
@@ -100,9 +126,6 @@ export const serveCourt = (
 					case "test":
 						hears?.({ k: "test", at: said.at + fromPage });
 						return;
-					case "floor":
-						hears?.({ k: "floor", floor: floorHere(said.floor) });
-						return;
 				}
 				hears?.(said);
 				return;
@@ -116,6 +139,20 @@ export const serveCourt = (
 					place: { current: m.place },
 					cardOnly: true,
 				});
+				return;
+			case "floor": {
+				// The home floor's picture, its pixels on a canvas of this
+				// thread's own.
+				const { canvas } = pixelsOn(m.px, m.w, m.h);
+				hears?.({
+					k: "floor",
+					floor: { ...m.floor, pic: { ...m.floor.pic, canvas } },
+				});
+				return;
+			}
+			case "workerBroke":
+				workerBroke.get(m.n)?.();
+				workerBroke.delete(m.n);
 				return;
 			case "svg": {
 				const a = asks.get(m.n);
@@ -139,27 +176,11 @@ export const serveCourt = (
 				}
 				asks.clear();
 				svgBy(undefined);
+				headsLineBy(undefined);
 				return;
 			case "probe":
 			case "make":
 				return;
 		}
 	};
-};
-
-// The home floor's picture as the page hands it over (an ImageBitmap - see
-// courtHost.ts), on a canvas of this thread's own: laid on as it is, pixel
-// for pixel.
-const floorHere = (floor: FloorSaid | undefined): FloorSaid | undefined => {
-	if (!floor) {
-		return undefined;
-	}
-	const pic = floor.pic.canvas as unknown as ImageBitmap;
-	if (!("close" in pic)) {
-		return floor;
-	}
-	const canvas = makeCanvas(pic.width, pic.height);
-	pen2d(canvas)!.drawImage(pic, 0, 0);
-	pic.close();
-	return { ...floor, pic: { ...floor.pic, canvas } };
 };

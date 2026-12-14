@@ -14,6 +14,20 @@ import { logLine } from "./runLog.ts";
 // only by a clear-up through all of it (see gpu/meter.ts, its count for the
 // log), and how often those come says how near the page is to its end.
 //
+// HOW IT IS TOLD, BY THE HEAP WATCHED. The page's own heap is big (the
+// league's, the page's, the game's): its clear-ups through all of it come
+// close together only once the page is past that line - the count says it
+// (`count`, as calibrated on Ben's and Alex's iPhones). A worker's heap of
+// its own is small - the court on a thread of its own (see courtThread.ts),
+// a few dozen MB made over and over -, so it clears up through all of it
+// several times a second well short of the line (Alex's iPhone, 12-14: 8 a
+// second, the page's 0 to 1 in the same game; every head held all game).
+// What the line does there is what it does everywhere - every clear-up is
+// one through all of it, none of the quick kind (JSC's Heap past
+// overCriticalMemoryThreshold) -, so there it is told by their share
+// (`share`): a little thing let go of at once, every frame or so, is gone
+// at the next clear-up of either kind.
+//
 // What the game can do without for a while - the work that makes more of
 // what it keeps (his head with depth, a game staged ahead for later) -
 // waits while the page is short, and goes on once it is not; and a worker
@@ -35,7 +49,21 @@ const SHORT_SPAN_MS = 2000;
 const EASED_MOST = 1;
 const EASED_SPAN_MS = 4000;
 
+// SHARE: as well as SHORT_FULLS, this much of all the clear-ups in that
+// span through all of it; no longer short once under SHARE_EASED of them
+// within EASED_SPAN_MS (or no more than EASED_MOST through all of it).
+const SHARE_SHORT = 0.9;
+const SHARE_EASED = 0.75;
+// (A little thing let go of at once this often, ms: one alive at most
+// clear-ups, as often as a phone clears up.)
+const QUICK_EVERY_MS = 16;
+type By = "count" | "share";
+let by: By = "count";
+
 const fulls: number[] = [];
+// (Clear-ups of either kind, told by the little things: share only.)
+const alls: number[] = [];
+let lastAny = -Infinity;
 // (All of them told, for the log: see Court3D's start.)
 let fullsAll = 0;
 export const fullsSeen = () => fullsAll;
@@ -51,20 +79,42 @@ const countIn = (now: number, span: number) => {
 	}
 	return n;
 };
+const allsIn = (now: number, span: number) => {
+	let n = 0;
+	for (let i = alls.length - 1; i >= 0 && now - alls[i]! <= span; i--) {
+		n += 1;
+	}
+	return n;
+};
+// (Through all of it, as a share of all of them: 1 with none counted.)
+const shareIn = (now: number, span: number, n: number) => {
+	const all = allsIn(now, span);
+	return all > 0 ? n / all : 1;
+};
 const judge = (now: number) => {
 	while (fulls.length > 0 && now - fulls[0]! > EASED_SPAN_MS) {
 		fulls.shift();
 	}
+	while (alls.length > 0 && now - alls[0]! > EASED_SPAN_MS) {
+		alls.shift();
+	}
 	if (!short) {
 		const n = countIn(now, SHORT_SPAN_MS);
-		if (n >= SHORT_FULLS) {
+		if (
+			n >= SHORT_FULLS &&
+			(by === "count" || shareIn(now, SHORT_SPAN_MS, n) >= SHARE_SHORT)
+		) {
 			short = true;
 			shortSince = now;
 			logLine(
-				`memory short: the browser cleared through all of it ${n} times in ${SHORT_SPAN_MS / 1000} s - work that can wait held`,
+				`memory short: the browser cleared through all of it ${n} times in ${SHORT_SPAN_MS / 1000} s${by === "share" ? ` (${Math.round(shareIn(now, SHORT_SPAN_MS, n) * 100)}% of its clear-ups)` : ""} - work that can wait held`,
 			);
 		}
-	} else if (countIn(now, EASED_SPAN_MS) <= EASED_MOST) {
+	} else if (
+		countIn(now, EASED_SPAN_MS) <= EASED_MOST ||
+		(by === "share" &&
+			shareIn(now, EASED_SPAN_MS, countIn(now, EASED_SPAN_MS)) < SHARE_EASED)
+	) {
 		short = false;
 		logLine(
 			`memory no longer short after ${((now - shortSince) / 1000).toFixed(1)} s`,
@@ -80,8 +130,15 @@ const judge = (now: number) => {
 const gone =
 	typeof FinalizationRegistry === "undefined"
 		? undefined
-		: new FinalizationRegistry<number>(() => {
+		: new FinalizationRegistry<number>((kind) => {
 				const now = performance.now();
+				if (now - lastAny > TOGETHER_MS) {
+					alls.push(now);
+				}
+				lastAny = now;
+				if (kind === QUICK) {
+					return;
+				}
 				if (now - lastFull > TOGETHER_MS) {
 					fullsAll += 1;
 					fulls.push(now);
@@ -89,9 +146,15 @@ const gone =
 				}
 				lastFull = now;
 			});
+// (What a little thing let go of at once is registered as; one kept is 0.)
+const QUICK = 1;
 const kept: { at: number; it: object }[] = [];
 let watchers = 0;
 let timer: ReturnType<typeof setInterval> | undefined;
+let quickTimer: ReturnType<typeof setInterval> | undefined;
+const quick = () => {
+	gone!.register({}, QUICK);
+};
 const tick = () => {
 	const now = performance.now();
 	const it = {};
@@ -105,13 +168,18 @@ const tick = () => {
 };
 
 // Watched while what asks this wants it (a game's scene up: see Court3D) -
-// what this gives back stops it.
-export const watchMemory = (): (() => void) => {
+// what this gives back stops it. (`how`: as the heap it is in is told - see
+// By, above.)
+export const watchMemory = (how: By = "count"): (() => void) => {
 	if (!gone) {
 		return () => {};
 	}
 	watchers += 1;
+	by = how;
 	timer ??= setInterval(tick, EVERY_MS);
+	if (how === "share") {
+		quickTimer ??= setInterval(quick, QUICK_EVERY_MS);
+	}
 	let done = false;
 	return () => {
 		if (done) {
@@ -122,8 +190,12 @@ export const watchMemory = (): (() => void) => {
 		if (watchers === 0) {
 			clearInterval(timer);
 			timer = undefined;
+			clearInterval(quickTimer);
+			quickTimer = undefined;
+			by = "count";
 			kept.length = 0;
 			fulls.length = 0;
+			alls.length = 0;
 			// (Nobody watching: nothing held for it.)
 			if (short) {
 				short = false;
@@ -152,12 +224,23 @@ export const whenMemoryEases = (fn: () => void) => {
 export const memoryTest = {
 	full: (at: number) => {
 		fulls.push(at);
+		alls.push(at);
 		judge(at);
+	},
+	// (A quick one, not through all of it.)
+	quick: (at: number) => {
+		alls.push(at);
+		judge(at);
+	},
+	by: (how: By) => {
+		by = how;
 	},
 	tick: (at: number) => {
 		judge(at);
 	},
 	reset: () => {
+		by = "count";
+		alls.length = 0;
 		fulls.length = 0;
 		short = false;
 		eased = [];

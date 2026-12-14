@@ -339,10 +339,12 @@ export const svgSource = async (svg: string): Promise<PicSource> => {
 // ([x, y, w, h] - all of it, if not said) of the drawing, with the pen as
 // asked (`smooth`: its smoothing's quality). On the page, as it always was
 // painted; off it - the court on a thread of its own (see courtThread.ts),
-// where nothing draws SVG - the page paints it the same way, and hands the
-// picture over (see svgBy): laid on as it is, pixel for pixel, on a canvas
-// with the pen as asked. As the canvas, and the pen to paint more on it
-// with.
+// where nothing draws SVG - the page paints it the same way, and hands its
+// pixels over (see svgBy): put on as they are, on a canvas with the pen as
+// asked. As the canvas, and the pen to paint more on it with. (Pixels, not
+// a picture handed over: with ImageBitmaps the page made of its canvases,
+// the court there in Safari on Alex's iPhone, 12-14, had neither faces nor
+// floor; pixels read back are only ever pixels.)
 export type SvgPaint = {
 	// The drawing - or a face, as faces.js draws it in the page (see
 	// faceDrawn).
@@ -357,12 +359,9 @@ export type SvgPaint = {
 // betweenFrames.ts.)
 type Turn = <T>(work: () => T) => Promise<T>;
 const now: Turn = (work) => Promise.resolve(work());
-// (Off the page: who paints it - see courtThread.ts - handing over the
-// picture, or only its pixels, read back.)
-type Painter = {
-	(p: SvgPaint, px: false): Promise<ImageBitmap>;
-	(p: SvgPaint, px: true): Promise<Uint8ClampedArray>;
-};
+// (Off the page: who paints it - see courtThread.ts - handing over its
+// pixels, read back.)
+type Painter = (p: SvgPaint) => Promise<Uint8ClampedArray<ArrayBuffer>>;
 let painter: Painter | undefined;
 export const svgBy = (f: Painter | undefined) => {
 	painter = f;
@@ -372,14 +371,8 @@ export const svgPainted = async (
 	turn: Turn = now,
 ): Promise<{ canvas: PicCanvas; pen: PicPen }> => {
 	if (!svgHere() && painter) {
-		const pic = await painter(p, false);
-		return turn(() => {
-			const canvas = makeCanvas(p.w, p.h);
-			const pen = pen2d(canvas, p.pen)!;
-			pen.drawImage(pic, 0, 0);
-			pic.close();
-			return { canvas, pen };
-		});
+		const px = await painter(p);
+		return turn(() => pixelsOn(px, p.w, p.h, p.pen));
 	}
 	const img = await svgSource(drawingOf(p));
 	return turn(() => paintOn(img, p));
@@ -428,9 +421,9 @@ const paintOn = (img: PicSource, p: SvgPaint) => {
 export const svgPixelsSoon = async (
 	p: SvgPaint,
 	turn: Turn = now,
-): Promise<{ px: Promise<Uint8ClampedArray> }> => {
+): Promise<{ px: Promise<Uint8ClampedArray<ArrayBuffer>> }> => {
 	if (!svgHere() && painter) {
-		return { px: painter(p, true) };
+		return { px: painter(p) };
 	}
 	const img = await svgSource(drawingOf(p));
 	return {
@@ -446,19 +439,23 @@ export const svgPixelsSoon = async (
 export const svgPixels = async (
 	p: SvgPaint,
 	turn: Turn = now,
-): Promise<Uint8ClampedArray> => (await svgPixelsSoon(p, turn)).px;
-// THE PAGE'S PAINTING OF ONE, for a court off it (see svgBy): as a picture
-// to hand over, or its pixels.
-export const svgForCourt = async (
+): Promise<Uint8ClampedArray<ArrayBuffer>> => (await svgPixelsSoon(p, turn)).px;
+// THE PAGE'S PAINTING OF ONE, for a court off it (see svgBy): its pixels.
+export const svgForCourt = (
 	p: SvgPaint,
-	px: boolean,
-): Promise<ImageBitmap | Uint8ClampedArray> => {
-	if (px) {
-		return await svgPixels(p);
-	}
-	const { canvas } = await svgPainted(p);
-	const pic = await createImageBitmap(canvas);
-	canvas.width = 0;
-	canvas.height = 0;
-	return pic;
+): Promise<Uint8ClampedArray<ArrayBuffer>> => svgPixels(p);
+
+// PIXELS READ BACK ON ONE THREAD (getImageData's: RGBA, not premultiplied)
+// PUT ON A NEW CANVAS w x h ON ANOTHER, with the pen as asked: the same
+// pixels there. As the canvas, and the pen to paint more on it with.
+export const pixelsOn = (
+	px: Uint8ClampedArray<ArrayBuffer>,
+	w: number,
+	h: number,
+	how?: PenHow,
+): { canvas: PicCanvas; pen: PicPen } => {
+	const canvas = makeCanvas(w, h);
+	const pen = pen2d(canvas, how)!;
+	pen.putImageData(new ImageData(px, w, h), 0, 0);
+	return { canvas, pen };
 };

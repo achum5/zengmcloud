@@ -1,7 +1,8 @@
 import type { SvgPaint } from "./canvases.ts";
 import type { Here } from "./here.ts";
 import type { Probed } from "./threadProbe.ts";
-import type { CourtSays, PageSays } from "./wall.ts";
+import type { CourtPicture } from "./courtTexture.ts";
+import type { CourtSays, FloorSaid, PageSays } from "./wall.ts";
 
 // WHAT CROSSES BETWEEN THE PAGE AND THE COURT ON A THREAD OF ITS OWN (see
 // courtThread.ts, courtHost.ts): the wall's messages (see wall.ts) - the
@@ -9,7 +10,13 @@ import type { CourtSays, PageSays } from "./wall.ts";
 // can't have but from the page: the device as the page has it, this
 // browser's settings and the court's own kept on it (written back as it
 // keeps them), the log's lines, a drawing in SVG painted (see canvases.ts
-// svgPainted).
+// svgPainted), the home floor's picture, a worker of its own (the heads' -
+// see headWorker.ts: made by the page, not by the court there, and joined
+// to it by a channel of their own).
+//
+// A picture crosses as its pixels, read back (see canvases.ts pixelsOn):
+// never an ImageBitmap (with those, the court there in Safari on Alex's
+// iPhone, 12-14, had a bare floor and faceless heads).
 //
 // Times: each thread's own clock (performance.now()) starts when it does,
 // so a time said across is put on the other's (`origin`: the page's
@@ -28,6 +35,14 @@ export type ToThread =
 			skips: number;
 	  }
 	| { t: "say"; m: PageSays }
+	// The home floor's picture (see wall.ts FloorSaid): its pixels, w x h.
+	| {
+			t: "floor";
+			floor: Omit<FloorSaid, "pic"> & { pic: Omit<CourtPicture, "canvas"> };
+			px: Uint8ClampedArray<ArrayBuffer>;
+			w: number;
+			h: number;
+	  }
 	// Its frames on these canvases (today's, the card's - the page's own,
 	// handed over), from where the picture is (see resolution.ts).
 	| {
@@ -36,14 +51,19 @@ export type ToThread =
 			gpuCanvas: OffscreenCanvas;
 			place: string;
 	  }
-	// The nth drawing asked for, painted (or its pixels), or not.
+	// The nth drawing asked for, painted - its pixels -, or not.
 	| {
 			t: "svg";
 			n: number;
-			got?: ImageBitmap | Uint8ClampedArray;
+			got?: Uint8ClampedArray<ArrayBuffer>;
 			failed?: string;
 	  }
+	// The nth worker asked for would not start, or fell over.
+	| { t: "workerBroke"; n: number }
 	| { t: "stop" };
+
+// What a message hands over, not copied.
+export type Handed = ArrayBuffer | OffscreenCanvas | MessagePort;
 
 export type FromThread =
 	| { t: "probed"; probed: Probed }
@@ -55,6 +75,10 @@ export type FromThread =
 			log: [number, string][];
 			store: [string, string | null][];
 	  }
-	| { t: "svg"; n: number; p: SvgPaint; px: boolean }
+	| { t: "svg"; n: number; p: SvgPaint }
+	// A worker of the app's own (see here.ts workerScript), started by the
+	// page and handed `port` - the court's channel to it; and put down.
+	| { t: "worker"; n: number; name: string; port: MessagePort }
+	| { t: "workerEnd"; n: number }
 	// Something went wrong there that it could not get past.
 	| { t: "broke"; why: string };

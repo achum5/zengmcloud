@@ -11,13 +11,11 @@ import { tellHere } from "../ui/views/LiveGame/court3d/here.ts";
 import { storeFrom } from "../ui/views/LiveGame/court3d/threadStore.ts";
 import type {
 	FromThread,
+	Handed,
 	ToThread,
 } from "../ui/views/LiveGame/court3d/threadWire.ts";
 
-const post = (
-	m: FromThread,
-	transfer: (ImageBitmap | ArrayBuffer | OffscreenCanvas)[] = [],
-) => {
+const post = (m: FromThread, transfer: Handed[] = []) => {
 	self.postMessage(m, { transfer });
 };
 

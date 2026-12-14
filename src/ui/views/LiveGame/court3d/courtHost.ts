@@ -1,9 +1,9 @@
-import { svgForCourt } from "./canvases.ts";
+import { pen2d, svgForCourt } from "./canvases.ts";
 import { gpuHere } from "./gpu/setting.ts";
 import { pageHere, workerScript } from "./here.ts";
 import { logLine, logLineAt } from "./runLog.ts";
 import { COURT_DRAWS, type Probed } from "./threadProbe.ts";
-import type { FromThread, ToThread } from "./threadWire.ts";
+import type { FromThread, Handed, ToThread } from "./threadWire.ts";
 import type { CourtSays, End, PageSays } from "./wall.ts";
 
 // THE PAGE'S SIDE OF THE COURT ON A THREAD OF ITS OWN (see courtThread.ts):
@@ -41,6 +41,22 @@ export const threadBroke = (why: string) => {
 		broken = true;
 		logLine(`the court's own thread gave up (${why}): the page's court`);
 	}
+};
+
+// ASKED FOR ON THIS DEVICE (see Court3D's Thread button): whether, and
+// set so - from the next game on - as said back.
+export const courtThreadAsked = (): boolean => threadSetting() !== undefined;
+export const courtThreadAsk = (on: boolean): boolean => {
+	try {
+		if (on) {
+			localStorage.setItem(THREAD_KEY, "on");
+		} else {
+			localStorage.removeItem(THREAD_KEY);
+		}
+	} catch {
+		// (Not kept: as it was.)
+	}
+	return courtThreadAsked();
 };
 
 // Can the game's court draw on a thread of its own here? Asked once a visit.
@@ -139,50 +155,46 @@ export const openCourtThread = ({
 	const w = spare ?? spawn();
 	spare = undefined;
 	let gone = false;
-	const send = (
-		m: ToThread,
-		transfer: (ImageBitmap | ArrayBuffer | OffscreenCanvas)[] = [],
-	) => {
+	const send = (m: ToThread, transfer: Handed[] = []) => {
 		if (!gone) {
 			w.postMessage(m, { transfer });
 		}
 	};
-	// (What the page says, in the order it says it: behind a floor picture
-	// still being handed over, if one is.)
-	let behind: Promise<void> | undefined;
+	// (What the page says, as it says it - the home floor's picture as its
+	// pixels: see threadWire.ts.)
 	const sendSaid = (m: PageSays) => {
 		if (m.k === "floor" && m.floor) {
-			const floor = m.floor;
-			const turn = (behind ?? Promise.resolve()).then(async () => {
-				const pic = await createImageBitmap(floor.pic.canvas);
-				send(
-					{
-						t: "say",
-						m: {
-							k: "floor",
-							floor: { ...floor, pic: { ...floor.pic, canvas: pic as never } },
-						},
-					},
-					[pic],
-				);
-			});
-			behind = turn.catch(() => {
-				logLine("floor picture: not handed to the court");
-			});
-			const mine = behind;
-			void mine.then(() => {
-				if (behind === mine) {
-					behind = undefined;
-				}
-			});
-			return;
-		}
-		if (behind) {
-			behind = behind.then(() => send({ t: "say", m }));
+			const { pic, ...rest } = m.floor;
+			const { canvas, ...place } = pic;
+			let px: Uint8ClampedArray<ArrayBuffer>;
+			try {
+				px = pen2d(canvas)!.getImageData(
+					0,
+					0,
+					canvas.width,
+					canvas.height,
+				).data;
+			} catch (error) {
+				logLine(`floor picture: not handed to the court (${String(error)})`);
+				send({ t: "say", m: { k: "floor", floor: undefined } });
+				return;
+			}
+			send(
+				{
+					t: "floor",
+					floor: { ...rest, pic: place },
+					px,
+					w: canvas.width,
+					h: canvas.height,
+				},
+				[px.buffer],
+			);
 			return;
 		}
 		send({ t: "say", m });
 	};
+	// The workers started for it (see threadWire.ts), till put down.
+	const workers = new Map<number, Worker>();
 	let hears: ((m: CourtSays) => void) | undefined;
 	w.onmessage = (e: MessageEvent<FromThread>) => {
 		const m = e.data;
@@ -211,16 +223,32 @@ export const openCourtThread = ({
 				}
 				return;
 			case "svg": {
-				const { n, p, px } = m;
-				svgForCourt(p, px).then(
-					(got) =>
-						send({ t: "svg", n, got }, [
-							"close" in got ? got : (got.buffer as ArrayBuffer),
-						]),
+				const { n, p } = m;
+				svgForCourt(p).then(
+					(got) => send({ t: "svg", n, got }, [got.buffer]),
 					(error) => send({ t: "svg", n, failed: String(error) }),
 				);
 				return;
 			}
+			case "worker": {
+				const { n, name, port } = m;
+				try {
+					const started = new Worker(workerScript(name), { type: "module" });
+					started.onerror = (e) => {
+						e.preventDefault?.();
+						send({ t: "workerBroke", n });
+					};
+					started.postMessage({ port }, [port]);
+					workers.set(n, started);
+				} catch {
+					send({ t: "workerBroke", n });
+				}
+				return;
+			}
+			case "workerEnd":
+				workers.get(m.n)?.terminate();
+				workers.delete(m.n);
+				return;
 			case "broke":
 				broke(m.why);
 				return;
@@ -259,7 +287,13 @@ export const openCourtThread = ({
 			w.onerror = null;
 			// (A moment for it to let go of the card, then put down - all it
 			// held with it.)
-			setTimeout(() => w.terminate(), 1000);
+			setTimeout(() => {
+				w.terminate();
+				for (const started of workers.values()) {
+					started.terminate();
+				}
+				workers.clear();
+			}, 1000);
 		},
 	};
 };
