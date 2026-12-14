@@ -1,4 +1,5 @@
 import { assert, test } from "vitest";
+import { dunkHeight } from "./dunkFlight.ts";
 import { onRim, type PlayerState } from "./evaluate.ts";
 import { type AnimName, bodyOf, holdBall, mirror, poseNow, skeleton } from "./poses.ts";
 
@@ -55,6 +56,57 @@ test("underhand finishes separate at takeoff and mirror the ball through release
 				assert.isBelow(ball.s, -0.5);
 				assert.closeTo(sk.armL.end.f, skeleton(body, q).armL.end.f, 1e-8);
 			}
+		}
+	}
+});
+
+test("one-foot finishes load the plant, drive the opposite knee and extend into takeoff", () => {
+	for (const anim of ["layup", "scoop", "fingerRoll", "reverseLayup", "floater"] as const) {
+		for (const left of [false, true]) {
+			const at = (t: number) => {
+				const p = poseNow(anim, t);
+				const sk = skeleton(body, left ? mirror(p) : p);
+				return left ? sk.legR : sk.legL;
+			};
+			const start = at(0);
+			const plant = at(0.1);
+			const off = at(0.24);
+			assert.isBelow(plant.root.u, start.root.u - 0.08);
+			assert.isAbove(off.root.u, plant.root.u + 0.3);
+			assert.isAbove(start.end.f, 0);
+			assert.isBelow(off.end.f, 0);
+			assert.closeTo(plant.end.u, start.end.u, 1e-6);
+			assert.isAbove(poseNow(anim, 0.24).hipN, 65);
+		}
+	}
+});
+
+test("dunk flight keeps every contact height and falls through intermediate keys without stopping", () => {
+	const made = [
+		[0, 0], [0.16, 0], [0.4, 4.48], [0.445, 4.43],
+		[0.502, 3.93], [0.66, 3.8], [0.9, 0], [1, 0],
+	] as const;
+	const missed = [
+		[0, 0], [0.16, 0], [0.419, 4.48], [0.567, 3.68], [0.81, 0], [1, 0],
+	] as const;
+	for (const keys of [made, missed]) {
+		for (const [t, z] of keys) {
+			assert.closeTo(dunkHeight(keys, t), z, 1e-10);
+		}
+		const h = 1e-7;
+		for (const [t, z] of keys.slice(3, -2)) {
+			const before = (z - dunkHeight(keys, t - h)) / h;
+			const after = (dunkHeight(keys, t + h) - z) / h;
+			assert.isBelow(after, 0);
+			assert.closeTo(before, after, 0.001);
+		}
+		const peak = keys[2][0];
+		let prior = dunkHeight(keys, peak);
+		for (let i = 1; i <= 600; i++) {
+			const z = dunkHeight(keys, peak + (1 - peak) * (i / 600));
+			assert.isAtMost(z, prior + 1e-10);
+			assert.isAtLeast(z, 0);
+			prior = z;
 		}
 	}
 });
