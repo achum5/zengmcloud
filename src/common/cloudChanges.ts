@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1419,
+		date: "2026-12-14",
+		text: "Courts: every team's floor has the NBA Playoffs mark again in playoff games, on the bench-side sideline in each half like the real floors. Real leagues pick it up at the next preseason, or right away with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1418,
 		date: "2026-12-14",
 		text: "Courts: playoff, finals and home opener pictures placed on a team's court (like the NBA Playoffs logo) are no longer thrown away when Apply Team Info or a new season puts that team's real floor on. They stay in their spots on the new floor, and old replays keep them too.",
