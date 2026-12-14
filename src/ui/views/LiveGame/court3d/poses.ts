@@ -19514,8 +19514,13 @@ export const posed = (
 		return q;
 	}
 	const out = { ...q };
+	// A waiting receiver brings his elbows up before opening his wrists.
+	// Keep the timing and final hand placement of the actual catch.
+	const reach = Math.min(1, target);
+	const lead = as === "ready" ? 0.42 * reach * (1 - reach) : 0;
 	for (const key of Object.keys(TARGET) as (keyof Pose)[]) {
-		out[key] = q[key] + (TARGET[key]! - q[key]) * Math.min(1, target);
+		const w = key === "wrN" || key === "wrF" ? reach - lead : reach + lead;
+		out[key] = q[key] + (TARGET[key]! - q[key]) * w;
 	}
 	return out;
 };

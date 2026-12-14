@@ -454,6 +454,7 @@ export type Blend = {
 	// it (see drive).
 	feet?: [number, number];
 	drive?: number;
+	bank?: number;
 	facing?: number;
 	down?: number;
 	// Shuffling then, the way he went (see way).
@@ -5762,7 +5763,7 @@ const doingNow = (
 	if (stepLen) {
 		d.stepLen = stepLen;
 	}
-	if (drive !== 0) {
+	if (drive !== 0 && !(has && LOW_STANCE.has(anim))) {
 		d.drive = drive;
 	}
 	if (bank !== 0) {
@@ -5830,7 +5831,15 @@ const driveBy = <C>(
 };
 const paceBy = (pace: (t: number) => number, t: number) => pace(t);
 const driveOf = (tr: Track, anim: AnimName, t: number): number =>
-	DRIVES.has(anim) ? driveBy(paceAt, tr, t, DRIVE_MS, DRIVE_LAGS) : 0;
+	DRIVES.has(anim)
+		? driveBy(paceAt, tr, t, DRIVE_MS, DRIVE_LAGS)
+		: LOW_STANCE.has(anim)
+			? defensiveBrake(driveBy(paceAt, tr, t, DRIVE_MS, DRIVE_LAGS))
+			: 0;
+
+// A defender is already low. Absorb a stop with up to eight more degrees
+// of knee bend, without pitching forward when pushing off sideways.
+export const defensiveBrake = (drive: number) => Math.min(0, drive) / 3;
 
 // HOW HARD HE IS TURNING on the run (see PlayerState's bank): a man coming
 // round a corner at speed is pushed out of it, and leans into it to stay on
@@ -6347,6 +6356,7 @@ const blendInto = (
 	const drive =
 		(before.drive ?? 0) +
 		((prior?.drive ?? 0) - (before.drive ?? 0)) * (prior?.w ?? 0);
+	const bank = blendedBank(before.bank, prior);
 	const feet = ([0, 1] as const).map(
 		(i) =>
 			(ownLock?.[i] ?? 0) +
@@ -6394,6 +6404,7 @@ const blendInto = (
 		...(turns[0] || turns[1] ? { turns } : {}),
 		...(feet[0] || feet[1] ? { feet } : {}),
 		...(drive ? { drive } : {}),
+		...(bank ? { bank } : {}),
 		...(way === undefined ? {} : { way }),
 		facing,
 		spot: [there.x, there.y],
@@ -12227,6 +12238,11 @@ export const plainly = <T>(fn: () => T): T => {
 // Coming round a corner on the run he leans into it (see bankFrom): his
 // shoulders tipped over to the inside of the turn, and turned a little
 // into it.
+// Use the same blend at a transition boundary and while drawing it, so
+// a second cut starts at the lean still visible from the first.
+const blendedBank = (bank = 0, from?: Blend) =>
+	from && from.w > 0 ? bank + ((from.bank ?? 0) - bank) * from.w : bank;
+
 const BANK_TILT = 13;
 const BANK_TWIST = 5;
 export const banked = (p: Pose, b: number): Pose => ({
@@ -12678,8 +12694,9 @@ const poseFor = (st: PlayerState): Pose => {
 			steps ? [steps.n.up * ground, steps.f.up * ground] : undefined,
 		);
 	}
-	if (st.bank) {
-		p = banked(p, st.bank);
+	const bank = blendedBank(st.bank, f);
+	if (bank) {
+		p = banked(p, bank);
 	}
 	if (st.over && !plain) {
 		p = {

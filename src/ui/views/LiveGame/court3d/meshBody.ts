@@ -1816,9 +1816,12 @@ export const poseBones = (
 			sh.rad = (girth + rads[0]) / 2;
 		}
 	};
-	const thighG = limbG(body.thighR, typical.thighR);
+	// Accentuate the taper above knees and elbows for stronger builds.
+	// Only the mesh changes. Keep joint positions, reach and hand size.
+	const build = (body.muscle ?? 0.5) - 0.5;
+	const thighG = limbG(body.thighR, typical.thighR) * (1 + 0.06 * build);
 	const calfG = limbG(body.calfR, typical.calfR);
-	const upperG = limbG(body.upperR, typical.upperR);
+	const upperG = limbG(body.upperR, typical.upperR) * (1 + 0.1 * build);
 	const foreG = limbG(body.foreR, typical.foreR);
 	limb(sk.legR, "R", ["thigh", "shin", "foot"], pelvis, REST.pelvis!, [
 		thighG,

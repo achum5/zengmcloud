@@ -2423,6 +2423,31 @@ const pools = (
 			dark: 1 - lift * 0.6,
 		};
 	});
+	// The broad pool follows his center. Add tight contact at each shoe
+	// using the already posed legs, fading each independently as it lifts.
+	for (const { st, ground, body, b } of men) {
+		for (const leg of [b.sk.legR, b.sk.legL]) {
+			const heel = leg.end;
+			const toe = leg.tip ?? heel;
+			const gap =
+				st.z - ground + Math.min(heel.u - body.ankleH, toe.u - body.ankleR);
+			if (gap >= 0.42) {
+				continue;
+			}
+			const at = bodyPoint(st, {
+				f: (heel.f + toe.f) / 2,
+				s: (heel.s + toe.s) / 2,
+				u: 0,
+			});
+			list.push({
+				x: at.x,
+				y: at.y,
+				z: ground,
+				r: 0.53,
+				dark: 0.46 * (1 - Math.max(0, gap) / 0.42),
+			});
+		}
+	}
 	const ball = f.moment.ball;
 	list.push({
 		x: ball.x,
