@@ -11,13 +11,17 @@ import type { CourtSays, End, PageSays } from "./wall.ts";
 // of the first game that wants it - see threadProbe.ts), made there, its
 // canvases handed to it - and between the two, what is said each way.
 
-// WHETHER IT IS TO: on this device's say-so (localStorage court3dThread,
-// "on" or "off" - for a test), or as the worker finds it can.
+// WHETHER IT IS TO: only on this device's say-so (localStorage
+// court3dThread "on": where the worker finds it can; "force": even where
+// it finds it can't - for a test).
+// (On an iPhone the court there drew the floor bare and the men's heads
+// without faces, 12-14: the page's court for everyone till it draws there
+// the same as here.)
 const THREAD_KEY = "court3dThread";
-const threadSetting = (): "on" | "off" | undefined => {
+const threadSetting = (): "on" | "force" | undefined => {
 	try {
 		const v = localStorage.getItem(THREAD_KEY);
-		return v === "on" || v === "off" ? v : undefined;
+		return v === "on" || v === "force" ? v : undefined;
 	} catch {
 		return undefined;
 	}
@@ -45,7 +49,8 @@ export const courtThreadHere = (): Promise<boolean> => {
 		return Promise.resolve(false);
 	}
 	const set = threadSetting();
-	if (set === "off") {
+	if (!set) {
+		logLine("the court draws on the page");
 		return Promise.resolve(false);
 	}
 	probed ??= new Promise<boolean>((resolve) => {
@@ -59,7 +64,7 @@ export const courtThreadHere = (): Promise<boolean> => {
 		const done = (p: Probed) => {
 			w.onmessage = null;
 			w.onerror = null;
-			const ok = p.ok || set === "on";
+			const ok = p.ok || set === "force";
 			logLine(
 				p.ok
 					? "the court can draw on its own thread here"

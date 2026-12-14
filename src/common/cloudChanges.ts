@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1404,
+		date: "2026-12-14",
+		text: "The 3D game on iPhone and iPad is drawn the way it was before this morning's change again: the floor, the players' faces and the close-up shots are back to normal. Drawing it on its own, apart from the page, is off until it looks exactly the same.",
+	},
+	{
 		n: 1403,
 		date: "2026-12-14",
 		text: "In Safari on iPhone and iPad (iOS 17 or later), the 3D game is now drawn on its own, apart from the rest of the page, so the box score, ticker and the rest of the page can no longer hold up its frames. It looks and sounds the same. Other browsers draw it as before for now, and if the 3D game ever can't start this way it goes back to the old way by itself.",
