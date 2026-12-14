@@ -13087,26 +13087,26 @@ export const pushedOn = (
 		: { ...sk, armL: mixLimb(sk.armL, on, p.w) };
 };
 
-// Hanging on the rim after a dunk: both hands on the front of it, a
-// shoulder's width apart. (Or up at the ball for the tip - see onBall.)
+// The rim grip follows the finishing hand, including mirrored dunks.
 export const onRim = (sk: Skeleton, st: PlayerState, body: Body): Skeleton => {
 	const d = st.dunk;
 	if (!d || d.grip <= 0) {
 		return st.tap ? onBall(sk, st, body) : sk;
 	}
 	const at = toBody(st, d.rim);
+	const single = "oneArmRim" in ANIMS[st.anim];
 	const hand = (side: 1 | -1) =>
 		armTo(
 			body,
 			sk.chest,
-			{ f: at.f, s: at.s + side * 0.42, u: at.u },
+			{ f: at.f, s: single ? at.s : at.s + side * 0.42, u: at.u },
 			-30,
 			side,
 		);
 	return {
 		...sk,
-		armR: mixLimb(sk.armR, hand(-1), d.grip),
-		armL: mixLimb(sk.armL, hand(1), d.grip),
+		armR: single && st.mirror ? sk.armR : mixLimb(sk.armR, hand(-1), d.grip),
+		armL: single && !st.mirror ? sk.armL : mixLimb(sk.armL, hand(1), d.grip),
 	};
 };
 
