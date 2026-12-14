@@ -11,7 +11,7 @@ import {
 	withBody,
 } from "./evaluate.ts";
 import { COURT_H, COURT_W, RIM_Z, rimX } from "./geometry.ts";
-import { bodyOf, posed, skeleton, LAYUPS } from "./poses.ts";
+import { ANIMS, bodyOf, posed, skeleton, LAYUPS } from "./poses.ts";
 import { compile } from "./testGame.ts";
 import {
 	body,
@@ -1129,7 +1129,7 @@ describe("3D director", () => {
 	}, 480_000);
 
 	// A dunk is a dunk: the ball goes up over the rim in his hand and is
-	// thrown down through it, and a make, he hangs there by both hands - a
+	// thrown down through it, and a make, he hangs by the finishing hand or hands - a
 	// guard, a wing or a center alike.
 	test("a dunker gets it over the rim and hangs on it", () => {
 		let dunks = 0;
@@ -1159,9 +1159,15 @@ describe("3D director", () => {
 							2.4,
 							`${seed} ${pid} ${hgt}`,
 						);
-						// Then both hands on the front of the rim.
+						// Only the gripping hands should be on the rim.
 						const st = withBody(evalPlayer(tl, pid, at(0.6)), b);
 						for (const which of ["near", "far"] as const) {
+							if (
+								"oneArmRim" in ANIMS[st.anim] &&
+								which !== (st.mirror ? "far" : "near")
+							) {
+								continue;
+							}
 							const h = handWorld(st, b, which);
 							assert.isBelow(
 								Math.hypot(h.x - rim.x, h.y - rim.y, h.z - rim.z),
