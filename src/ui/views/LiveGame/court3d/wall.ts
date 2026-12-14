@@ -1,7 +1,10 @@
 import type { BugNow } from "./bugWriter.ts";
 import type { Cover } from "./camera.ts";
 import type { CameraSettings } from "./cameraSetting.ts";
+import type { GameOf } from "./courtGame.ts";
 import type { FollowReport, Shown } from "./follow.ts";
+import type { KeyPlaySettings } from "./keyPlays.ts";
+import type { Staged } from "./parts.ts";
 import type { SoundEra } from "./sound/bank.ts";
 import type { CrowdNight } from "./sound/crowd.ts";
 import type { SoundScore } from "./sound/mix.ts";
@@ -29,8 +32,11 @@ import type { SoundScore } from "./sound/mix.ts";
 // jumps to (`jumps` - key plays, playing along) and wants to hear each clip
 // of a reel got to (`cuts`), the score and period as the page's box score
 // has them ([road, home]), the picture's size on the page (CSS px) and
-// whether it is a phone's narrow one, and held (the page round it busy) or
-// never waited on for the card.
+// whether it is a phone's narrow one, held (the page round it busy) or
+// never waited on for the card - and how the game is watched: only its key
+// plays (and which side is the viewer's own), the condensed game, whole
+// possessions or on to the action (see pacing.ts: this device's, or the
+// court played along with's).
 export type Controls = {
 	cursor: number;
 	lines: number;
@@ -48,17 +54,29 @@ export type Controls = {
 	narrow: boolean;
 	held: boolean;
 	noCardWait: boolean;
+	keyPlays: { settings: KeyPlaySettings; mine?: 0 | 1 } | undefined;
+	condensed: boolean;
+	whole: boolean;
 };
 
 export type CourtSays =
 	// THE SCORE BUG: its clocks, each side's fouls and the ball's mark, each
 	// frame drawn (see bugWriter.ts) - and no period on (FINAL, or between
 	// two), the last two minutes, the starting lineups' man being called
-	// (his place in the order, -1 none), each as it changes.
+	// (his place in the order, -1 none - and who he is, of which side, on
+	// a playoff game's big night or not), each as it changes.
 	| { k: "bug"; now: BugNow }
 	| { k: "ended"; on: boolean }
 	| { k: "late"; on: boolean }
-	| { k: "intro"; call: number; on: boolean; title: boolean }
+	| {
+			k: "intro";
+			call: number;
+			on: boolean;
+			title: boolean;
+			pid: number | undefined;
+			team: 0 | 1 | undefined;
+			big: boolean;
+	  }
 	// THE SOUND, each frame (see sound/score.ts).
 	| { k: "sound"; score: SoundScore }
 	// WHAT IS OVER THE PICTURE, each frame: how dark it is dipped (0 to 1),
@@ -88,12 +106,34 @@ export type CourtSays =
 	// along with is), the kth clip of a reel got to, playing along given up
 	// (the other court staged something else), the picture up out of black
 	// the first time, and where this court is (for anyone watching along).
+	// (And, given up because the other court staged it differently, whether
+	// its build is the newer: the page to be loaded again.)
 	| { k: "ready" }
 	| { k: "jump"; cursor: number }
 	| { k: "cut"; clip: number }
-	| { k: "lost" }
+	| { k: "lost"; newer?: boolean }
 	| { k: "shown" }
 	| { k: "report"; at: Shown }
+	// THE GAME AS STAGED (see courtGame.ts): the pregame show - on, over or
+	// skipped, planned (the `n`th planned: the headshots of any before it
+	// let go of) and its lead-in's men in close, side by side - the lead-in's
+	// own time each frame of it, each starter's headshot as it is taken (see
+	// courtFrames.ts shootHeads); the game still being staged with nothing
+	// in its place, staged far enough to show, and its start over (the rest
+	// of it to be staged from now - see stageCourt.ts PACED).
+	| {
+			k: "show";
+			on: boolean;
+			over: boolean;
+			planned: boolean;
+			n: number;
+			leadIn: readonly (number | undefined)[] | undefined;
+	  }
+	| { k: "leadIn"; t: number }
+	| { k: "headshot"; n: number; pid: number; blob: Blob }
+	| { k: "staging"; on: boolean }
+	| { k: "showable"; on: boolean }
+	| { k: "startOver" }
 	// A SCENE OF ITS OWN (see authored.ts): where its clock is, and its end
 	// got to - for the page's graphics over it.
 	| { k: "sceneAt"; t: number }
@@ -102,6 +142,12 @@ export type CourtSays =
 export type PageSays =
 	// The controls, each time any of them changes.
 	| { k: "controls"; c: Controls }
+	// The game (see courtGame.ts GameOf), each time any of it changes; the
+	// game as far as it is staged, each time more of it is (or none, a new
+	// game); the pregame show skipped.
+	| { k: "game"; game: GameOf }
+	| { k: "staged"; tl: Staged | undefined }
+	| { k: "skipShow" }
 	// The page's cursor moved (or paused, "next play", stepped or not): the
 	// picture to follow it (see playback.ts onCursor).
 	| {

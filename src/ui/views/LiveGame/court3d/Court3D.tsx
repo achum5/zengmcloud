@@ -49,12 +49,9 @@ import { useWideFloor } from "../useWideFloor.ts";
 import { shoeArtOf } from "./shoeArt.ts";
 import { useShoeArts } from "./useShoeArts.ts";
 import { glReady } from "./sprite.ts";
-import { buildClocks } from "./clock.ts";
-import { type CourtTimeline } from "./director.ts";
 import { crewBody, crewFor, type CrewMember } from "./crew.ts";
 import {
 	headColors,
-	headsDeepMade,
 	holdLaterHeads,
 	loadFaceTex,
 	loadHead,
@@ -126,7 +123,6 @@ import {
 	styledBanners,
 } from "./bannerStyle.ts";
 import { type Side } from "./geometry.ts";
-import { eventsMatchRoster } from "./rosterMatch.ts";
 import { Caption, Overlays } from "./Overlays.tsx";
 import {
 	bugTeamOf,
@@ -156,32 +152,27 @@ import {
 	stagingWantsMore,
 	type Wants,
 } from "./stageCourt.ts";
-import { goesOn, partsOf, type Staged, stagedSpan } from "./parts.ts";
-import { planPicks, type RecapPick } from "./recapPlays.ts";
-import { stageWarmup, warmupMoment, type Warmup } from "./pregame.ts";
+import { partsOf, type Staged } from "./parts.ts";
+import { type RecapPick } from "./recapPlays.ts";
 import {
 	makeFollow,
 	heardAs,
-	newerBuild,
-	saidAs,
-	sameStaging,
-	stagedFully,
 	type FollowReport,
 	type Shown,
 } from "./follow.ts";
 import { freshReload } from "../../../util/freshReload.ts";
-import { clipStopAt } from "./playback.ts";
-import {
-	planKeyPlays,
-	type KeyPlaySettings,
-	type KeySegment,
-} from "./keyPlays.ts";
-import { planCondensed } from "./condensed.ts";
+import { type KeyPlaySettings } from "./keyPlays.ts";
 import { bodyOf, MESH_BUILD, type Body } from "./poses.ts";
 import { physiqueOf } from "./ratings.ts";
 import { cameraText, getCamera, onCamera } from "./cameraSetting.ts";
 import { courtHears, makeHeard } from "./courtEnd.ts";
-import { type HeadsPlan, makePlay, runCourtFrames } from "./courtFrames.ts";
+import { makePlay, runCourtFrames } from "./courtFrames.ts";
+import {
+	type CourtLook,
+	type GameOf,
+	makeCourtGame,
+	sameGame,
+} from "./courtGame.ts";
 import {
 	type Controls,
 	type CourtSays,
@@ -193,19 +184,10 @@ import type { BugRefs } from "./ScoreBug.tsx";
 import { usePacing } from "./pacing.ts";
 import { shotSpots } from "./shotSpots.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
-import { buildFouls } from "./scoreBug.ts";
 import { seriesLine } from "../gamecast/seriesLine.ts";
 import { bugShown, type BugShown, useBugRefs, writeBug } from "./bugWriter.ts";
 import { IntroCard, IntroTitle } from "./IntroCard.tsx";
 import { type Authored } from "./authored.ts";
-import {
-	leadInTime,
-	planShow,
-	showAim,
-	showEndsAt,
-	warmAt,
-	type ShowPlan,
-} from "./pregameShow.ts";
 import {
 	LeadIn,
 	type LeadInInfo,
@@ -216,7 +198,7 @@ import {
 import type { GameLeader } from "../../../../worker/views/liveGameInfo.ts";
 import { copyLog, logLine, logParts, logRun } from "./runLog.ts";
 import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
-import { fullsSeen, watchMemory } from "./memory.ts";
+import { watchMemory } from "./memory.ts";
 import { type StandsPaint } from "./scene.ts";
 
 // THE 3D COURT: the game as a broadcast - the home team's own floor, the
@@ -236,14 +218,6 @@ let gamesOnPage = 0;
 // (The later heads held no longer than this, ms, from the scene's start:
 // see laterHeads.)
 const START_HOLD_MOST_MS = 45_000;
-// (How its start is going, told the log this often, ms, no longer than
-// this: see framesBegun.)
-const START_SAY_MS = 2000;
-const START_SAY_MOST_MS = 60_000;
-// (A phone's game staged no further than the part on the screen till its
-// start is over - the game itself on the screen this long, ms, or the first
-// part in this long with no game on the screen: see stagingWants.)
-const START_PARTS_MOST_MS = 60_000;
 // WHAT IS OVER THE PICTURE: the score bug along its foot (see boxOf, and
 // camera.ts's dodgeFor).
 const bugBoxOf = (wrap: HTMLElement | null, holder: HTMLElement | null) =>
@@ -255,11 +229,34 @@ const coversOf = (
 	holder: HTMLElement | null,
 ): Cover[] => [bugBoxOf(wrap, holder)].filter((b) => b !== undefined);
 
+// The starting lineups as the court tells them: the man being called (his
+// place in the order, -1 none), who he is and of which side, on, the title
+// up, a playoff game's big night (see wall.ts).
+type IntroTold = Omit<Extract<CourtSays, { k: "intro" }>, "k">;
+const NO_INTRO: IntroTold = {
+	call: -1,
+	on: false,
+	title: false,
+	pid: undefined,
+	team: undefined,
+	big: false,
+};
+// The pregame show as the court tells it (see courtGame.ts): on, over or
+// skipped, planned (which time), its lead-in's men in close.
+type ShowTold = Omit<Extract<CourtSays, { k: "show" }>, "k">;
+const NO_SHOW: ShowTold = {
+	on: false,
+	over: false,
+	planned: false,
+	n: 0,
+	leadIn: undefined,
+};
+
 // THE PAGE'S END OF THE WALL (see wall.ts): what the page does with each
 // message from the court - the score bug written, the sound played, what is
-// over the picture shown, the play-by-play stepped on - with the callbacks
-// and the setters of its latest render (`calls`). (Made once, out here: see
-// usePainted.)
+// over the picture shown, the play-by-play stepped on, the pregame show and
+// its lead-in, the game's staging - with the callbacks and the setters of
+// its latest render (`calls`). (Made once, out here: see usePainted.)
 type PageCalls = {
 	onReady: () => void;
 	onJump: ((cursor: number) => void) | undefined;
@@ -268,10 +265,17 @@ type PageCalls = {
 	onShown: (() => void) | undefined;
 	report: { current: Shown | undefined } | undefined;
 	authored: Authored | undefined;
-	setIntro: (intro: { call: number; on: boolean; title: boolean }) => void;
+	setIntro: (intro: IntroTold) => void;
 	setEnded: (on: boolean) => void;
 	setLate: (on: boolean) => void;
 	setTesting: (on: boolean) => void;
+	setShow: (show: ShowTold) => void;
+	setHeadshots: (
+		f: (was: Record<number, string>) => Record<number, string>,
+	) => void;
+	setStaging: (on: boolean) => void;
+	setShowable: (on: boolean) => void;
+	setNewerThere: (on: boolean) => void;
 };
 type El = { current: HTMLDivElement | null };
 const pageHears = ({
@@ -289,6 +293,9 @@ const pageHears = ({
 	gpuRef,
 	meterRef,
 	lostSaid,
+	leadInTick,
+	shots,
+	startOver,
 }: {
 	page: End<PageSays, CourtSays>;
 	calls: { current: PageCalls };
@@ -304,9 +311,15 @@ const pageHears = ({
 	replayRef: El;
 	gpuRef: { current: HTMLCanvasElement | null };
 	meterRef: El;
-	// (Playing along given up, said to the page once - by the court, or by
-	// the page itself: see onLost.)
+	// (Playing along given up, said to the page once.)
 	lostSaid: { current: boolean };
+	// (The lead-in's graphics kept in time with it - see LeadIn.tsx.)
+	leadInTick: { current: ((t: number) => void) | undefined };
+	// (The lead-in's headshots: the show they are for, and their pictures'
+	// URLs - let go of with it.)
+	shots: { current: { n: number; urls: string[] } };
+	// (The game's start over, as the court said - see stagingWants.)
+	startOver: { current: boolean };
 }) => {
 	// (Where the caption is: measured with the score bug - see measure.)
 	let caption: Box | undefined;
@@ -323,7 +336,14 @@ const pageHears = ({
 				c.setLate(m.on);
 				return;
 			case "intro":
-				c.setIntro({ call: m.call, on: m.on, title: m.title });
+				c.setIntro({
+					call: m.call,
+					on: m.on,
+					title: m.title,
+					pid: m.pid,
+					team: m.team,
+					big: m.big,
+				});
 				return;
 			case "sound":
 				sound.current?.hear(m.score);
@@ -377,6 +397,9 @@ const pageHears = ({
 			case "lost":
 				if (!lostSaid.current) {
 					lostSaid.current = true;
+					if (m.newer) {
+						c.setNewerThere(true);
+					}
 					c.onLost?.();
 				}
 				return;
@@ -393,6 +416,48 @@ const pageHears = ({
 				return;
 			case "sceneEnd":
 				c.authored?.onEnd?.();
+				return;
+			case "show": {
+				// (Another show planned: the last one's headshots let go of.)
+				if (m.n !== shots.current.n) {
+					for (const url of shots.current.urls) {
+						URL.revokeObjectURL(url);
+					}
+					shots.current = { n: m.n, urls: [] };
+					c.setHeadshots(() => ({}));
+				}
+				c.setShow({
+					on: m.on,
+					over: m.over,
+					planned: m.planned,
+					n: m.n,
+					leadIn: m.leadIn,
+				});
+				return;
+			}
+			case "leadIn":
+				leadInTick.current?.(m.t);
+				return;
+			case "headshot": {
+				if (m.n !== shots.current.n) {
+					return;
+				}
+				const url = URL.createObjectURL(m.blob);
+				shots.current.urls.push(url);
+				c.setHeadshots((was) => ({ ...was, [m.pid]: url }));
+				return;
+			}
+			case "staging":
+				c.setStaging(m.on);
+				return;
+			case "showable":
+				c.setShowable(m.on);
+				return;
+			case "startOver":
+				// (Told the staging, which may stage the parts after it from
+				// now - see stagingWants.)
+				startOver.current = true;
+				stagingWantsMore();
 				return;
 		}
 	};
@@ -418,7 +483,10 @@ const sameControls = (a: Controls | undefined, b: Controls): boolean =>
 	a.size.h === b.size.h &&
 	a.narrow === b.narrow &&
 	a.held === b.held &&
-	a.noCardWait === b.noCardWait;
+	a.noCardWait === b.noCardWait &&
+	a.keyPlays === b.keyPlays &&
+	a.condensed === b.condensed &&
+	a.whole === b.whole;
 
 // A player whose face is a photo is drawn in this, head to toe.
 const SILHOUETTE = "#101012";
@@ -749,8 +817,6 @@ const Court3D = ({
 	const heard = useState(() => makeHeard(wall.court))[0];
 	const onShotsRef = useRef(onShots);
 	onShotsRef.current = onShots;
-	// (The last cut the picture got to.)
-	const cutSeen = useRef(-1);
 	const onStagedRef = useRef(onStaged);
 	onStagedRef.current = onStaged;
 	const {
@@ -870,8 +936,9 @@ const Court3D = ({
 	// plays.)
 	const clipFrom = useRef(cursor);
 	// WHAT OF THE GAME TO STAGE NOW (see stageCourt.ts PACED): worked out
-	// below, once the game's parts are known. Its start over (`startOver`):
-	// the game itself on the screen START_SETTLE_MS.
+	// below, once the game's parts are known. Its start over (`startOver`),
+	// as the court says: the game itself on the screen a while (see
+	// courtGame.ts endStart).
 	const stagingWants = useRef<() => Wants | undefined>(undefined);
 	const startOver = useRef(false);
 	const { timeline: latestTl } = useStaged<Staged>(
@@ -915,83 +982,27 @@ const Court3D = ({
 		shotsOf,
 		() => stagingWants.current?.(),
 	);
-	// A clip to a line: not started till the game is staged through it. (Key
-	// plays start on the first part, each part's planned as it comes in - see
-	// planKeyPlays. A recap's plays, once the first of them is in.)
-	const readyAt =
-		until !== undefined && picks?.[0] ? Math.min(until, picks[0].to) : until;
-	const stagedTl =
-		latestTl &&
-		(readyAt === undefined ||
-			latestTl.upTo === undefined ||
-			latestTl.upTo >= readyAt)
-			? latestTl
-			: undefined;
-	// THE GAME SO FAR, AND THE NEXT PART OF IT. A part comes in while the one
-	// before plays - and a new picture of the game is new to everything the
-	// court works out off it and keeps (each man's runs and steps, the cuts,
-	// the replays): worked out afresh, all at once, the picture stopped dead
-	// a moment in the middle of a play. So the game goes on as it was till it
-	// is played up to where it is staged to - the end of a break between
-	// periods - and on into the next part from there (see the frame loop).
-	const [onTl, setOnTl] = useState<Staged>();
-	const nextTl = useRef<Staged | undefined>(undefined);
-	// (The game last drawn - see the frame loop.)
-	const drawnTl = useRef<CourtTimeline | undefined>(undefined);
-	useEffect(() => {
-		setOnTl((was) => {
-			if (stagedTl && was && goesOn(was, stagedTl) && drawnTl.current === was) {
-				nextTl.current = stagedTl;
-				return was;
-			}
-			nextTl.current = undefined;
-			return stagedTl;
-		});
-	}, [stagedTl]);
+	// (The game as far as it is staged, told the court as more of it comes
+	// in - see below: the court goes on into each part of it from where the
+	// part before ends, see courtGame.ts.)
 
 	// THE PREGAME SHOW (see pregameShow.ts), in place of the warm-ups while
-	// the game is staged: for a game watched from its start - not a clip, not
-	// a look at the court or a scene of its own, not a league-mate's game
-	// already under way. Decided once a game.
-	const showFor = useRef<{ gid: number | undefined; wanted: boolean }>(
-		undefined,
-	);
-	if (showFor.current?.gid !== gid) {
-		showFor.current = {
-			gid,
-			wanted:
-				!preview &&
-				!authoredProp &&
-				!gym &&
-				until === undefined &&
-				!along &&
-				gid !== undefined &&
-				cursor === 0,
-		};
-	}
-	const showWanted = showFor.current?.wanted ?? false;
+	// the game is staged - planned and played on the court (see
+	// courtGame.ts): as it tells it, on, over or skipped, planned, and its
+	// lead-in's men in close.
+	const [show, setShow] = useState<ShowTold>(NO_SHOW);
+	// (A scene of the court's own on: the show's.)
+	const showScene = show.on && show.planned;
 	// A college game: its broadcast's lead-in in place of the board.
 	const college =
 		typeof boxScore?.teams?.[0]?.tid === "number" &&
 		isSchoolTid(boxScore.teams[0].tid);
 	const leadInTick = useRef<((t: number) => void) | undefined>(undefined);
-	// (The lead-in's own time, as of the last frame: see shootHeads.)
-	const leadInAt = useRef(Infinity);
-	// (Whether the show has a lead-in, its open first: see tick.)
-	const leadInOpen = useRef(false);
 	// The starters' headshots for the lead-in's bars, off the 3D men (see
-	// leadInHeads.ts): each side's five to take, and the pictures taken.
-	const headsPlan = useRef<HeadsPlan | undefined>(undefined);
+	// leadInHeads.ts), as the court takes them: each one's picture - and
+	// the show they are for, the pictures let go of with it.
 	const [headshots, setHeadshots] = useState<Record<number, string>>({});
-	// (The picture up out of black: see warming.)
-	const pictureUp = useRef(false);
-	const [showPlan, setShowPlan] = useState<ShowPlan | undefined>();
-	// (Over or skipped - or not to be had: no tip in the play-by-play, or it
-	// would not stage.)
-	const [showOver, setShowOver] = useState(false);
-	const eventsRef = useRef(events);
-	eventsRef.current = events;
-	const hasEvents = !!events && events.length > 0;
+	const shots = useRef<{ n: number; urls: string[] }>({ n: 0, urls: [] });
 	// Each team's leading scorer going in, road first (see leadersOf).
 	const leaders = useMemo(() => {
 		const ls: GameLeader[] | undefined = boxScore?.gamecast?.leaders;
@@ -1000,174 +1011,15 @@ const Court3D = ({
 		const homeL = ls?.find((l) => l.tid === bt?.[0]?.tid);
 		return road && homeL ? ([road, homeL] as const) : undefined;
 	}, [boxScore?.gamecast, boxScore?.teams]);
-	useEffect(() => {
-		setShowPlan(undefined);
-		setShowOver(false);
-		// (The last game's headshots let go of.)
-		for (const url of headsPlan.current?.urls ?? []) {
-			URL.revokeObjectURL(url);
-		}
-		headsPlan.current = undefined;
-		setHeadshots({});
-		leadInOpen.current = false;
-		if (!showWanted || !hasEvents) {
-			return;
-		}
-		// (Only what would stage: a game whose play-by-play is this roster's.)
-		const evs = eventsRef.current;
-		let plan: ShowPlan | undefined;
-		if (evs && eventsMatchRoster(evs, roster)) {
-			try {
-				// Its broadcast's lead-in (see leadIn.ts): in close on each
-				// side's key man, where he is warming up.
-				plan = planShow(roster, gid ?? 0, {
-					starters: [startersOf(away), startersOf(home)],
-					keys: [leaders?.[0]?.pid, leaders?.[1]?.pid],
-				});
-			} catch (error) {
-				console.error("3D pregame show failed to stage", error);
-			}
-		}
-		leadInOpen.current = !!plan?.leadIn;
-		if (plan) {
-			setShowPlan(plan);
-			// (Its starters' headshots, taken under the open.)
-			headsPlan.current = {
-				sides: [startersOf(away), startersOf(home)],
-				done: [false, false],
-				at: 0,
-				urls: [],
-			};
-			leadInAt.current = 0;
-		} else {
-			setShowOver(true);
-		}
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [gid, roster, showWanted, hasEvents]);
-	const showOn = showWanted && !showOver;
-	const showOnRef = useRef(showOn);
-	showOnRef.current = showOn;
-	// (The men the show's lead-in cuts in close on: their heads' close-up
-	// parts kept on the card while it is on - see gpu/heads3d.ts hold.)
-	const closeOnRef = useRef<readonly number[]>([]);
-	closeOnRef.current =
-		showOn && showPlan?.leadIn
-			? showPlan.leadIn.closeOn.filter((pid) => pid !== undefined)
-			: [];
-	// The game, once the show is over: till then, as if still staging.
-	const timeline = showOn ? undefined : onTl;
-	const readyRef = useRef(false);
-	readyRef.current = !!stagedTl;
-	const showScene = useMemo((): Authored | undefined => {
-		if (!showPlan) {
-			return undefined;
-		}
-		const plan = showPlan;
-		// (The show's time when the game was there to go on to.)
-		let readyAt: number | undefined;
-		return {
-			show: plan.warm,
-			get ms() {
-				return showEndsAt(readyAt, plan);
-			},
-			// (In their warm-up tops.)
-			moment: (t, bodyFor) => warmupMoment(plan.warm, warmAt(t), bodyFor),
-			aim: (t, narrow, m) => showAim(plan, t, narrow, m),
-			onTick: (t) => {
-				if (readyAt === undefined && readyRef.current) {
-					readyAt = t;
-				}
-				const lt = leadInTime(plan, t, pictureUp.current);
-				leadInAt.current = lt;
-				leadInTick.current?.(lt);
-			},
-			onEnd: () => setShowOver(true),
-			run: 1,
-		};
-	}, [showPlan]);
-	const authored = authoredProp ?? (showOn ? showScene : undefined);
-	// Watching along with a league-mate's game: once it is staged here, on
-	// to wherever theirs has got to.
-	useEffect(() => {
-		if (showOn && stagedTl && (along || (follower && cursor > 0))) {
-			setShowOver(true);
-		}
-	}, [showOn, stagedTl, along, follower, cursor]);
-	// While it is: the two teams out warming up at their baskets - not a
-	// black screen. (Staged here: it takes no time at all.) Or a scene of its
-	// own (see authored.ts).
-	const authoredShow = authored?.show;
-	const showComing = showOn && !showPlan;
-	const pregame = useMemo((): Warmup | undefined => {
-		if (authoredShow) {
-			return authoredShow;
-		}
-		// (The show staging: black for that moment, not a glimpse of the
-		// warm-ups.)
-		if (showComing) {
-			return undefined;
-		}
-		if (
-			!preview &&
-			(!events || events.length === 0 || !eventsMatchRoster(events, roster))
-		) {
-			return undefined;
-		}
-		try {
-			return stageWarmup(roster, gid ?? 0);
-		} catch {
-			return undefined;
-		}
-	}, [events, roster, gid, preview, authoredShow, showComing]);
-	const clocks = useMemo(
-		() =>
-			timeline && events
-				? buildClocks(timeline, events, gid !== undefined && isCollegeGid(gid))
-				: undefined,
-		[timeline, events, gid],
-	);
-	// Key plays only: the stretches of the game shown.
-	const numPeriods: number = boxScore?.numPeriods ?? 4;
+	// The game still being staged, with nothing in its place (not stuck -
+	// see Overlays), and staged far enough to show: as the court says.
+	const [staging, setStaging] = useState(() => !!events && events.length > 0);
+	const [showable, setShowable] = useState(false);
+	// The box score's periods, and who was expected to win, by how much, on
+	// a neutral floor or not (for the key plays - see courtGame.ts).
 	const spread: unknown = boxScore?.spread;
 	const neutralSite = !!boxScore?.neutralSite;
-	const keyPlan = useMemo(
-		(): KeySegment[] | undefined =>
-			timeline && events && picks
-				? planPicks(timeline, events, picks)
-				: timeline && events && condensed
-					? planCondensed(timeline, events)
-					: timeline && events && keyPlays?.settings.on
-						? planKeyPlays(timeline, events, keyPlays.settings, {
-								rate,
-								numPeriods,
-								mine: keyPlays.mine,
-								// (Who was expected to win, by how much - see winProb.ts. No
-								// home team on a neutral floor.)
-								...(typeof spread === "number" ? { spread } : {}),
-								...(neutralSite ? { edge: 0 } : {}),
-							})
-						: undefined,
-		[
-			timeline,
-			events,
-			picks,
-			keyPlays,
-			condensed,
-			rate,
-			numPeriods,
-			spread,
-			neutralSite,
-		],
-	);
-	// The reel goes on in a part still to come (see show.ts keyMore): a
-	// game staged only so far - a recap's, if its last play isn't in yet.
-	const keyMore =
-		picks && until !== undefined
-			? (timeline?.upTo ?? Infinity) < until
-			: timeline?.upTo !== undefined;
-	// What this court staged, every part of it so far, and the build that
-	// staged it - for whoever plays along with it to check against their own
-	// (see stagedFully).
+	// The game's parts (see parts.ts).
 	const gameParts = useMemo(
 		() => (events && events.length > 0 ? partsOf(events) : []),
 		[events],
@@ -1185,37 +1037,10 @@ const Court3D = ({
 	useEffect(() => {
 		stagingWantsMore();
 	}, [partOn]);
-	// (One staged from a part the page went on to - see stagingWants - says
-	// the parts it has, each in its place: see stagedFully.)
-	const fp = useMemo(
-		() =>
-			timeline ? stagedFully(timeline, gameParts, buildHere()) : undefined,
-		[timeline, gameParts],
-	);
-	// (And the stretch of the game it has: playing along, the other court
-	// outside it is not checked against it - see show.ts inStaged.)
-	const staged = useMemo(
-		() => (timeline ? stagedSpan(timeline) : undefined),
-		[timeline],
-	);
 	// Whole possessions, or on to the action (see pacing.ts): as this device
 	// has it - or, playing along with another court, as that one plays it.
 	const pacing = usePacing();
 	const whole = along ? heardAs(along.fp ?? "").whole : pacing.whole;
-	// Team fouls and the bonus through the game, for the score bug.
-	const fouls = useMemo(
-		() =>
-			timeline && events
-				? buildFouls(
-						timeline,
-						events,
-						boxScore?.foulsUntilBonus,
-						boxScore?.numPeriods,
-					)
-				: undefined,
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[timeline, events],
-	);
 
 	const kits = useMemo(
 		() => kitsFor(away, home),
@@ -1637,8 +1462,8 @@ const Court3D = ({
 			const colors = team === 0 ? away?.colors : home?.colors;
 			headsDue.current += 1;
 			void (
-				authored?.head
-					? authored.head(pid, face?.face, face?.colors ?? colors)
+				authoredProp?.head
+					? authoredProp.head(pid, face?.face, face?.colors ?? colors)
 					: loadHead(
 							face?.face,
 							face?.colors ?? colors,
@@ -1743,7 +1568,7 @@ const Court3D = ({
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [real, facesVersion]);
-	const dress = authored?.dress;
+	const dress = authoredProp?.dress;
 	// (Each real shoe's picture, as it comes in - see shoeArt.ts.)
 	const shoeArts = useShoeArts();
 	const appearance = useMemo(() => {
@@ -1902,7 +1727,7 @@ const Court3D = ({
 				season,
 				gid !== undefined && isCollegeGid(gid),
 			).filter((m) => !gymOn || inGym(m)),
-			...(authored?.cast ?? []),
+			...(authoredProp?.cast ?? []),
 		],
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[gid, season, gymOn],
@@ -1917,8 +1742,8 @@ const Court3D = ({
 		// (One at a time, each a task of its own: all of them at once held
 		// up the first frames of the game. A scene of its own: only those in
 		// it - see authored.ts.)
-		const asked = authored?.crew;
-		const cast = new Set((authored?.cast ?? []).map((m) => m.pid));
+		const asked = authoredProp?.crew;
+		const cast = new Set((authoredProp?.cast ?? []).map((m) => m.pid));
 		const wanted = asked
 			? crew.filter((m) => cast.has(m.pid) || asked(m.role))
 			: crew;
@@ -1950,14 +1775,14 @@ const Court3D = ({
 				// (A scene of its own: each face on as soon as it is drawn - the
 				// commissioner at the podium first, not a blank head till the
 				// last photographer's is in.)
-				if (authored && alive) {
+				if (authoredProp && alive) {
 					setCrewVersion((v) => v + 1);
 				}
 				await new Promise((resolve) => setTimeout(resolve, 0));
 			}
 			if (alive) {
 				setCrewVersion((v) => v + 1);
-				authored?.onCast?.();
+				authoredProp?.onCast?.();
 			}
 		})();
 		return () => {
@@ -2018,7 +1843,7 @@ const Court3D = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [crew, crewVersion]);
 	// (Those of them a scene of its own has there - see authored.ts.)
-	const crewAsked = authored?.crew;
+	const crewAsked = authoredProp?.crew;
 	const sceneCrew = useMemo(
 		() => (crewAsked ? crew.filter((m) => crewAsked(m.role)) : crew),
 		[crew, crewAsked],
@@ -2122,35 +1947,13 @@ const Court3D = ({
 					: "key plays off",
 		);
 	}, [keyOn, keyMinutes, condensed]);
-	useEffect(() => {
-		if (showPlan) {
-			logLine("pregame show up");
-		}
-	}, [showPlan]);
-	// (Once it is over, what its close-ups and headshots had the card keep
-	// whole let go of, on the next frame drawn on the card: see fineLetGo.)
-	const fineAfterShow = useRef(false);
-	useEffect(() => {
-		if (showOver && showWanted) {
-			logLine("pregame show over");
-			fineAfterShow.current = true;
-		}
-	}, [showOver, showWanted]);
 	const onShowableRef = useRef(onShowable);
 	onShowableRef.current = onShowable;
-	const showable = !!stagedTl;
 	useEffect(() => {
 		if (showable) {
 			onShowableRef.current?.();
 		}
 	}, [showable]);
-	useEffect(() => {
-		if (stagedTl) {
-			logLine(
-				`ready to show: ${stagedTl.upTo === undefined ? "the whole game" : `to line ${stagedTl.upTo}`}`,
-			);
-		}
-	}, [stagedTl]);
 	// ITS START, ONE THING AT A TIME: the heads with depth of the men not on
 	// the floor (the benches', the crew's) held till the game's first part
 	// is staged - or the pregame show is over, or START_HOLD_MOST_MS on (see
@@ -2170,87 +1973,18 @@ const Court3D = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 	useEffect(() => {
-		if (stagedTl || showOver) {
+		if (showable || show.over) {
 			laterHeads.current?.();
 		}
-	}, [stagedTl, showOver]);
-	// HOW ITS START IS GOING, every START_SAY_MS till the game is on the
-	// screen (or START_SAY_MOST_MS): frames begun, heads with depth made, and
-	// how near the page is to the end of its memory (see memory.ts) - for a
-	// page closed by the phone as it comes up, the last of these before it
-	// went (see runLog.ts QUICK_MS).
-	const framesBegun = useRef(0);
-	const gameOnScreen = useRef(false);
-	// (Its start over - see stagingWants: told the staging, which may stage
-	// the parts after it from now.)
-	const startOverSoon = useRef<ReturnType<typeof setTimeout>>(undefined);
-	const endStart = useRef((why: string) => {
-		clearTimeout(startOverSoon.current);
-		if (!startOver.current) {
-			startOver.current = true;
-			logLine(`start over (${why}): the rest of the game staged from now`);
-			stagingWantsMore();
-		}
-	});
-	const firstIn = !!stagedTl;
-	useEffect(() => {
-		if (!firstIn || authoredProp) {
-			return;
-		}
-		const most = setTimeout(() => {
-			endStart.current("no game on the screen yet");
-		}, START_PARTS_MOST_MS);
-		return () => {
-			clearTimeout(most);
-		};
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [firstIn]);
-	// (Another game, another start.)
+	}, [showable, show.over]);
+	// (Another game, another start: the court's word that it is over let go
+	// of, before the new game's staging asks - see stagingWants.)
 	useEffect(
 		() => () => {
-			clearTimeout(startOverSoon.current);
-			startOverSoon.current = undefined;
 			startOver.current = false;
 		},
 		[gid],
 	);
-	useEffect(() => {
-		if (authoredProp) {
-			return;
-		}
-		const t0 = performance.now();
-		let frames = framesBegun.current;
-		let heads = headsDeepMade();
-		let fulls = fullsSeen();
-		const timer = setInterval(() => {
-			if (gameOnScreen.current || performance.now() - t0 > START_SAY_MOST_MS) {
-				clearInterval(timer);
-				return;
-			}
-			const f = framesBegun.current;
-			const h = headsDeepMade();
-			const g = fullsSeen();
-			logLine(
-				`start: ${f - frames} frames begun, ${h - heads} heads with depth made, memory cleared through all of it ${g - fulls} times`,
-			);
-			frames = f;
-			heads = h;
-			fulls = g;
-		}, START_SAY_MS);
-		return () => {
-			clearInterval(timer);
-		};
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, []);
-	useEffect(() => {
-		if (keyPlan) {
-			const upTo = timeline?.upTo;
-			logLine(
-				`key plays reel: ${keyPlan.length} stretches${upTo === undefined ? "" : ` (to line ${upTo})`}`,
-			);
-		}
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [keyPlan]);
 	// (The log's part last copied, and whether it went; how many parts have
 	// a button - see runLog.ts logParts.)
 	const [copied, setCopied] = useState<
@@ -2349,35 +2083,19 @@ const Court3D = ({
 
 	// (The court's clock and camera - see courtFrames.ts.)
 	const play = useRef(makePlay(paused, skips));
-	const [intro, setIntro] = useState({ call: -1, on: false, title: false });
+	const [intro, setIntro] = useState<IntroTold>(NO_INTRO);
 	// No period on, in the picture - the final horn gone, or between two: the
 	// bug says so (see the frame loop).
 	const [ended, setEnded] = useState(false);
 	// From two minutes left in the last period: the bug's timeouts are the
 	// game's own (see finalStretchAt).
 	const [late, setLate] = useState(false);
-	// Onto the game from the warm-ups (see pregame): a cut, up out of black
-	// (see tick). (Not on into the next part of it: the same game.)
-	const snappedTo = useRef<Staged | undefined>(undefined);
-	useEffect(() => {
-		if (timeline) {
-			if (!snappedTo.current || !goesOn(snappedTo.current, timeline)) {
-				play.current.snapCam = true;
-				// (Another picture of the game - one staged from a part the page
-				// jumped to, see stagingWants: straight to where the page is on
-				// it, as onto the game from the warm-ups.)
-				play.current.prevCursor = -1;
-			}
-			snappedTo.current = timeline;
-		}
-	}, [timeline]);
-
 	// The page's cursor moved - or paused, "next play", stepped or not: the
-	// court follows it (see courtEnd.ts), and again onto each new picture of
-	// the game.
+	// court follows it (see courtEnd.ts) - and again itself onto each new
+	// picture of the game (see courtGame.ts).
 	useEffect(() => {
 		wall.page.say({ k: "cursor", cursor, paused, skips, follower });
-	}, [wall, cursor, follower, paused, skips, timeline]);
+	}, [wall, cursor, follower, paused, skips]);
 
 	const alongWith = useRef(makeFollow());
 	useEffect(() => {
@@ -2386,29 +2104,11 @@ const Court3D = ({
 		}
 	}, [wall, along]);
 	// Playing along with a court that staged something else: stepped line
-	// by line instead, said once.
+	// by line instead, said once (see courtGame.ts).
 	// (And, the other court's build the newer, this page to be loaded again:
 	// the same game then.)
 	const lostSaid = useRef(false);
 	const [newerThere, setNewerThere] = useState(false);
-	useEffect(() => {
-		if (!along?.fp || !fp || lostSaid.current) {
-			return;
-		}
-		const was = sameStaging(heardAs(along.fp).fp, fp);
-		if (was.same) {
-			return;
-		}
-		lostSaid.current = true;
-		const ours = buildHere();
-		logLine(
-			`playing along: part ${(was.part ?? 0) + 1} staged differently from the other court's (its build ${was.version ?? "older"}, this one ${ours})`,
-		);
-		if (newerBuild(was.version, ours)) {
-			setNewerThere(true);
-		}
-		onLost?.();
-	}, [along?.fp, fp, onLost]);
 
 	const homePad = floorHome?.colors?.[0] ?? DEFAULT_PAD;
 	const lineColor: string =
@@ -2441,13 +2141,21 @@ const Court3D = ({
 			]),
 		[away, home],
 	);
-	const rosterRef = useRef(roster);
-	rosterRef.current = roster;
-	const stopAt = useMemo(
-		() =>
-			until !== undefined && timeline ? clipStopAt(timeline, until) : undefined,
-		[until, timeline],
-	);
+	// How the game looks, as the page works it out for now (see
+	// courtGame.ts CourtLook) - and a scene of its own: read by the court,
+	// which outlives any one render.
+	const look = useRef<CourtLook>(undefined as never);
+	look.current = {
+		homePad,
+		lineColor,
+		collegeLines,
+		apron,
+		warmups,
+		teamColors,
+		gym: gymVenue,
+	};
+	const sceneRef = useRef(authoredProp);
+	sceneRef.current = authoredProp;
 	// THE GAME'S SOUND, with sound on on this device (see sound/): the
 	// building's night - a playoff game, as full as the gate says - and
 	// the sounds fetched once it is on.
@@ -2516,85 +2224,36 @@ const Court3D = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [soundOn, gid]);
 
-	// The game as staged and as it looks, read by the animation loop, which
-	// outlives any one render.
-	const live = useRef({
-		keyPlan,
-		keyMore,
-		keyQuick: condensed,
-		fp: saidAs(fp, whole),
-		staged,
-		whole,
-		stopAt,
-		timeline,
-		pregame,
-		clocks,
-		fouls,
-		homePad,
-		lineColor,
-		collegeLines,
-		apron,
-		warmups,
-		teamColors,
-		numPeriods,
-		preview,
-		authored,
-		gym: gymVenue,
-	});
-	live.current = {
-		keyPlan,
-		keyMore,
-		keyQuick: condensed,
-		fp: saidAs(fp, whole),
-		staged,
-		whole,
-		stopAt,
-		timeline,
-		pregame,
-		clocks,
-		fouls,
-		homePad,
-		lineColor,
-		collegeLines,
-		apron,
-		warmups,
-		teamColors,
-		numPeriods,
-		preview,
-		authored,
-		gym: gymVenue,
-	};
-
+	// THE GAME AS THE COURT HAS IT (see courtGame.ts): the game staged and
+	// how far, its pregame show, its start - worked out on the court's side
+	// from what the page says of it.
+	const game = useState(() =>
+		makeCourtGame({ court: wall.court, heard, play, look, scene: sceneRef }),
+	)[0];
 	// THE COURT'S END OF THE WALL hears the page (see courtEnd.ts) - and the
 	// page's end hears the court: the score bug written, the sound played,
-	// what is over the picture shown, the play-by-play stepped on (see
-	// pageHears), each with what the page has now.
-	const calls = useRef<PageCalls>({
+	// what is over the picture shown, the play-by-play stepped on, the
+	// pregame show (see pageHears), each with what the page has now.
+	const pageCalls = (): PageCalls => ({
 		onReady,
 		onJump,
 		onLost,
 		onCut,
 		onShown,
 		report,
-		authored,
+		authored: authoredProp,
 		setIntro,
 		setEnded,
 		setLate,
 		setTesting,
+		setShow,
+		setHeadshots,
+		setStaging,
+		setShowable,
+		setNewerThere,
 	});
-	calls.current = {
-		onReady,
-		onJump,
-		onLost,
-		onCut,
-		onShown,
-		report,
-		authored,
-		setIntro,
-		setEnded,
-		setLate,
-		setTesting,
-	};
+	const calls = useRef<PageCalls>(undefined as never);
+	calls.current = pageCalls();
 	useState(() => {
 		wall.court.hear(
 			courtHears({
@@ -2602,7 +2261,7 @@ const Court3D = ({
 				heard,
 				play,
 				follow: alongWith,
-				staged: live,
+				game,
 			}),
 		);
 		wall.page.hear(
@@ -2621,6 +2280,9 @@ const Court3D = ({
 				gpuRef,
 				meterRef,
 				lostSaid,
+				leadInTick,
+				shots,
+				startOver,
 			}),
 		);
 		// (The camera, as this device has it: and each time it is changed -
@@ -2655,12 +2317,48 @@ const Court3D = ({
 		narrow,
 		held,
 		noCardWait,
+		keyPlays,
+		condensed,
+		whole,
 	};
 	const controlsSaid = useRef<Controls | undefined>(undefined);
 	if (!sameControls(controlsSaid.current, controls)) {
 		controlsSaid.current = controls;
 		wall.page.say({ k: "controls", c: controls });
 	}
+	// THE GAME, told the court as any of it changes (see courtGame.ts
+	// GameOf) - after the controls, as the page has them as it says so.
+	const gameNow: GameOf = {
+		gid,
+		events,
+		roster,
+		preview,
+		scene: !!authoredProp,
+		gym: !!gym,
+		until,
+		picks,
+		numPeriods: boxScore?.numPeriods,
+		foulsUntilBonus: boxScore?.foulsUntilBonus,
+		spread: typeof spread === "number" ? spread : undefined,
+		neutralSite,
+		starters: [startersOf(away), startersOf(home)],
+		keys: [leaders?.[0]?.pid, leaders?.[1]?.pid],
+		build: buildHere(),
+	};
+	const gameSaid = useRef<GameOf | undefined>(undefined);
+	if (!sameGame(gameSaid.current, gameNow)) {
+		gameSaid.current = gameNow;
+		wall.page.say({ k: "game", game: gameNow });
+	}
+	// And the game as far as it is staged, as more of it comes in (none: a
+	// new game).
+	const stagedSaid = useRef<Staged | undefined>(undefined);
+	if (latestTl !== stagedSaid.current) {
+		stagedSaid.current = latestTl;
+		wall.page.say({ k: "staged", tl: latestTl });
+	}
+	// (The court's timers, from its start: see courtGame.ts start.)
+	useEffect(() => game.start(), [game]);
 
 	// A highlight tapped: that play again (see courtEnd.ts).
 	const askedN = replayAsk?.n;
@@ -2678,12 +2376,11 @@ const Court3D = ({
 				court: wall.court,
 				heard,
 				play,
-				live,
+				game,
 				follow: alongWith,
 				canvas: canvasRef,
 				gpuCanvas: gpuRef,
 				place: placeRef,
-				roster: rosterRef,
 				looks,
 				bodies,
 				crew: crewRef,
@@ -2697,26 +2394,9 @@ const Court3D = ({
 				facesDue,
 				headsIn,
 				meshWait,
-				showOn: showOnRef,
-				leadInOpen,
-				leadInAt,
-				closeOn: closeOnRef,
-				pictureUp,
-				headsPlan,
-				setHeadshots,
-				nextTl,
-				drawnTl,
-				setOnTl,
-				startOver,
-				startOverSoon,
-				endStart,
-				gameOnScreen,
-				framesBegun,
-				cutSeen,
-				fineAfterShow,
 			}),
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[wall, heard],
+		[wall, heard, game],
 	);
 
 	// The score off the live box score, never off `away`/`home`: on a replay
@@ -2726,13 +2406,13 @@ const Court3D = ({
 	// The starting lineups: the card for the man being called, and the way
 	// past them.
 	const introCard = useMemo(() => {
-		const c = intro.call >= 0 ? timeline?.intro?.calls[intro.call] : undefined;
-		if (!c) {
+		const pid = intro.pid;
+		if (pid === undefined) {
 			return undefined;
 		}
-		const p = roster.find((r) => r.pid === c.pid);
-		const team = c.team === 0 ? away : home;
-		const f = faces.current.get(c.pid) ?? undefined;
+		const p = roster.find((r) => r.pid === pid);
+		const team = intro.team === 0 ? away : home;
+		const f = faces.current.get(pid) ?? undefined;
 		return {
 			name: p?.name ?? "",
 			jerseyNumber: f?.jerseyNumber ?? p?.jerseyNumber,
@@ -2744,10 +2424,11 @@ const Court3D = ({
 			abbrev: team?.abbrev,
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [intro.call, timeline, roster, facesVersion]);
+	}, [intro.pid, intro.team, roster, facesVersion]);
 	// The lead-in's graphics (see LeadIn.tsx).
 	const leadInInfo = useMemo((): LeadInInfo | undefined => {
-		if (!showPlan?.leadIn) {
+		const closeOn = show.leadIn;
+		if (!closeOn) {
 			return undefined;
 		}
 		const bt = boxScore?.teams;
@@ -2827,7 +2508,7 @@ const Court3D = ({
 		// in.
 		const keyOf = (side: 0 | 1): LeadInKey | undefined => {
 			const l = leaders?.[side];
-			if (!l || showPlan.leadIn?.closeOn[side] !== l.pid || !(l.gp > 0)) {
+			if (!l || closeOn[side] !== l.pid || !(l.gp > 0)) {
 				return undefined;
 			}
 			const p = roster.find((r) => r.pid === l.pid);
@@ -2875,7 +2556,7 @@ const Court3D = ({
 				: {}),
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [showPlan, roster, away, home, leaders, facesVersion, headshots]);
+	}, [show.leadIn, roster, away, home, leaders, facesVersion, headshots]);
 	const skipIntro = useCallback(() => {
 		wall.page.say({ k: "skipIntro" });
 	}, [wall]);
@@ -3094,9 +2775,7 @@ const Court3D = ({
 				logos={[awayLogo, homeLogo]}
 				// (Still being staged - see stageCourt.ts: not stuck. The pregame
 				// show is what it is staged behind.)
-				staging={
-					!timeline && !(showOn && showPlan) && !!events && events.length > 0
-				}
+				staging={staging}
 			/>
 			{authoredProp ? (
 				authoredProp.card && intro.call >= 0 ? (
@@ -3105,17 +2784,17 @@ const Court3D = ({
 			) : introCard ? (
 				<IntroCard info={introCard} callKey={intro.call} />
 			) : null}
-			{authored?.overlay}
-			{intro.title && (!authored || showOn) ? (
-				<IntroTitle playoffs={!!timeline?.intro?.big} />
+			{authoredProp?.overlay}
+			{intro.title && !authoredProp ? (
+				<IntroTitle playoffs={intro.big} />
 			) : null}
-			{showOn && showPlan?.leadIn && leadInInfo ? (
+			{show.on && show.leadIn && leadInInfo ? (
 				<LeadIn info={leadInInfo} tickRef={leadInTick} />
 			) : null}
-			{showOn && showPlan && stagedTl && !follower && !along ? (
+			{showScene && showable && !follower && !along ? (
 				<button
 					type="button"
-					onClick={() => setShowOver(true)}
+					onClick={() => wall.page.say({ k: "skipShow" })}
 					style={{
 						position: "absolute",
 						right: "2cqw",
@@ -3159,7 +2838,7 @@ const Court3D = ({
 					Reload to watch the same game
 				</button>
 			) : null}
-			{intro.on && !follower && !along && !authored ? (
+			{intro.on && !follower && !along && !authoredProp && !showScene ? (
 				<button
 					type="button"
 					onClick={skipIntro}
@@ -3185,7 +2864,7 @@ const Court3D = ({
 			<GameBug
 				bugRef={bugRef}
 				own={scoreBug === undefined ? boxScore?.scoreBug : scoreBug}
-				hidden={intro.on || preview || !!authored}
+				hidden={intro.on || preview || !!authoredProp || showScene}
 				away={bugTeamOf(
 					away,
 					awayPts,

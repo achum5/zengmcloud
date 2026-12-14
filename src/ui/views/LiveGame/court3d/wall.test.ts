@@ -1,8 +1,8 @@
 import { assert, describe, test } from "vitest";
 import { makeCamera, MAIN_RIG } from "./camera.ts";
 import { CAMERA_DEFAULTS } from "./cameraSetting.ts";
-import { courtHears, makeHeard, playInput } from "./courtEnd.ts";
-import { isLineItem } from "./director.ts";
+import { courtHears, type GameEars, makeHeard, playInput } from "./courtEnd.ts";
+import { type CourtTimeline, isLineItem } from "./director.ts";
 import { makeFollow, type Shown } from "./follow.ts";
 import { KEY_PLAY_DEFAULTS, planKeyPlays } from "./keyPlays.ts";
 import { onCursor, stepPlay, type PlayClock } from "./playback.ts";
@@ -57,7 +57,21 @@ const controlsOf = (c: Partial<Controls>): Controls => ({
 	narrow: false,
 	held: false,
 	noCardWait: false,
+	keyPlays: undefined,
+	condensed: false,
+	whole: false,
 	...c,
+});
+
+// The game on the court (see courtGame.ts): this one picture of it.
+const gameOn = (tl: CourtTimeline): GameEars => ({
+	live: { timeline: tl },
+	touched: () => {},
+	hearGame: () => {},
+	hearStaged: () => {},
+	hearAlong: () => {},
+	hearCursor: () => {},
+	skipShow: () => {},
 });
 
 // A page watching a game in 3D a frame at a time - the key plays on, paused
@@ -112,7 +126,7 @@ const watch = (through: boolean) => {
 				heard,
 				play: { current: s },
 				follow,
-				staged: { current: { timeline: tl } },
+				game: gameOn(tl),
 			}),
 		);
 		wall.page.hear((m) => {
@@ -254,7 +268,7 @@ describe("the wall between the court and the page", () => {
 				heard,
 				play: { current: s },
 				follow: { current: makeFollow() },
-				staged: { current: { timeline: tl } },
+				game: gameOn(tl),
 			}),
 		);
 		const settings = { ...CAMERA_DEFAULTS, zoom: 1.4 };

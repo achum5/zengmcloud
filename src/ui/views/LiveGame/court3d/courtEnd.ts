@@ -1,5 +1,6 @@
 import type { Cover } from "./camera.ts";
 import { CAMERA_DEFAULTS, type CameraSettings } from "./cameraSetting.ts";
+import type { CourtGame } from "./courtGame.ts";
 import type { CourtTimeline } from "./director.ts";
 import { addReport, type Follow, type Shown } from "./follow.ts";
 import { benchOn, benchStart } from "./gpu/bench.ts";
@@ -66,6 +67,9 @@ const NO_CONTROLS: Controls = {
 	narrow: false,
 	held: false,
 	noCardWait: false,
+	keyPlays: undefined,
+	condensed: false,
+	whole: false,
 };
 
 export const makeHeard = (court: End<CourtSays, PageSays>): Heard => ({
@@ -144,21 +148,64 @@ export const playInput = (
 	return p;
 };
 
-// WHAT THE COURT DOES WITH EACH MESSAGE FROM THE PAGE. (`staged`: the game
-// as staged, its timeline the one on the court now, if there is one.)
+// The page's cursor moved - or paused, "next play", stepped or not: the
+// picture follows it (see playback.ts onCursor) on the game on the court,
+// if there is one - and again onto each new picture of the game (see
+// courtGame.ts).
+export const followCursor = (
+	h: Heard,
+	play: { current: PlayClock & { t: number } },
+	tl: CourtTimeline | undefined,
+	m: Extract<PageSays, { k: "cursor" }>,
+) => {
+	// (Paused and on again, told in the log: drawn slower between - see
+	// pace.ts - and left out of the frame rate.)
+	if (h.pausedSaid !== m.paused) {
+		h.pausedSaid = m.paused;
+		logLine(
+			`${m.paused ? "paused" : "on again"} at ${(play.current.t / 1000).toFixed(0)} s`,
+		);
+	}
+	if (tl) {
+		const s = play.current;
+		const { t, prevCursor } = s;
+		onCursor(s, tl, m);
+		// (A jump of the page's - fast-forward, the next play, a rewind -
+		// told in the log: what comes after it on the picture is a cut.)
+		if (prevCursor >= 0 && Math.abs(s.t - t) > CUT_JUMP) {
+			logLine(
+				`page ${m.cursor > prevCursor ? `on ${m.cursor - prevCursor}` : `back ${prevCursor - m.cursor}`} lines: cut from ${(t / 1000).toFixed(0)} s to ${(s.t / 1000).toFixed(0)} s`,
+			);
+		}
+	}
+};
+
+// What the court's game hears of the page (see courtGame.ts): the game on
+// the court now, if there is one, and the page's word of the game.
+export type GameEars = Pick<
+	CourtGame,
+	| "touched"
+	| "hearGame"
+	| "hearStaged"
+	| "hearAlong"
+	| "hearCursor"
+	| "skipShow"
+> & { live: { timeline: CourtTimeline | undefined } };
+
+// WHAT THE COURT DOES WITH EACH MESSAGE FROM THE PAGE.
 export const courtHears =
 	({
 		court,
 		heard,
 		play,
 		follow,
-		staged,
+		game,
 	}: {
 		court: End<CourtSays, PageSays>;
 		heard: Heard;
 		play: { current: PlayClock & { covers: Cover[]; t: number } };
 		follow: { current: Follow };
-		staged: { current: { timeline: CourtTimeline | undefined } };
+		game: GameEars;
 	}) =>
 	(m: PageSays) => {
 		const h = heard;
@@ -166,41 +213,23 @@ export const courtHears =
 			case "controls":
 				h.controls = m.c;
 				h.pausedSaid ??= m.c.paused;
+				game.touched();
 				return;
-			case "cursor": {
-				// (Paused and on again, told in the log: drawn slower between -
-				// see pace.ts - and left out of the frame rate.)
-				if (h.pausedSaid !== m.paused) {
-					h.pausedSaid = m.paused;
-					logLine(
-						`${m.paused ? "paused" : "on again"} at ${(play.current.t / 1000).toFixed(0)} s`,
-					);
-				}
-				// Follow the page's cursor (see playback.ts).
-				const tl = staged.current.timeline;
-				if (tl) {
-					const s = play.current;
-					const { t, prevCursor } = s;
-					onCursor(s, tl, m);
-					// (A jump of the page's - fast-forward, the next play, a
-					// rewind - told in the log: what comes after it on the
-					// picture is a cut.)
-					if (prevCursor >= 0 && Math.abs(s.t - t) > CUT_JUMP) {
-						logLine(
-							`page ${m.cursor > prevCursor ? `on ${m.cursor - prevCursor}` : `back ${prevCursor - m.cursor}`} lines: cut from ${(t / 1000).toFixed(0)} s to ${(s.t / 1000).toFixed(0)} s`,
-						);
-					}
-				}
+			case "cursor":
+				// Follow the page's cursor (see playback.ts) - and again onto
+				// each new picture of the game.
+				game.hearCursor(m);
+				followCursor(h, play, game.live.timeline, m);
 				return;
-			}
 			case "along":
 				addReport(follow.current, m.report);
+				game.hearAlong(m.report.fp);
 				return;
 			case "again": {
 				// A highlight tapped: that play again, the game held while it
 				// shows - not on a court following another device's, which
 				// shows what that one does.
-				const tl = staged.current.timeline;
+				const tl = game.live.timeline;
 				if (!tl || (h.controls.follower && !h.controls.along)) {
 					return;
 				}
@@ -216,7 +245,7 @@ export const courtHears =
 			}
 			case "skipIntro": {
 				const s = play.current;
-				const end = staged.current.timeline?.intro?.t1;
+				const end = game.live.timeline?.intro?.t1;
 				if (end !== undefined && s.t < end) {
 					s.t = end;
 					s.snapCam = true;
@@ -242,6 +271,15 @@ export const courtHears =
 				benchStart(m.at);
 				h.testing = true;
 				court.say({ k: "testing", on: true });
+				return;
+			case "game":
+				game.hearGame(m.game);
+				return;
+			case "staged":
+				game.hearStaged(m.tl);
+				return;
+			case "skipShow":
+				game.skipShow();
 				return;
 		}
 	};

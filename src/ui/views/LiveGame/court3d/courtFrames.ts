@@ -35,7 +35,6 @@ import { FAST, makePace } from "./pace.ts";
 import { makeFarm } from "./farm.ts";
 import { makeScratch, makeSpriteCache, releaseSprites } from "./sprite.ts";
 import {
-	buildClocks,
 	finalStretchAt,
 	formatGameClock,
 	gameClockAt,
@@ -108,8 +107,8 @@ import {
 } from "./geometry.ts";
 import { darkAndPace, dipOf, holdReady, runFrames } from "./broadcast.ts";
 import { spawnCourtWorker } from "./stageCourt.ts";
-import { goesOn, type Staged, stagedSpan } from "./parts.ts";
-import { type Warmup, WARMUP_MS, warmupAim, warmupMoment } from "./pregame.ts";
+import { goesOn, stagedSpan } from "./parts.ts";
+import { WARMUP_MS, warmupAim, warmupMoment } from "./pregame.ts";
 import {
 	lastHolder,
 	makeWipe,
@@ -120,6 +119,7 @@ import {
 	wipeAt,
 } from "./playback.ts";
 import { keyOutAt, type KeySegment, segmentAt } from "./keyPlays.ts";
+import type { CourtGame, HeadsPlan } from "./courtGame.ts";
 import { CONDENSED_IN_MS, CONDENSED_OUT_MS } from "./condensed.ts";
 import { type Body, bodyOf } from "./poses.ts";
 import { glReport } from "./sculptGl.ts";
@@ -148,7 +148,6 @@ import {
 } from "./evaluate.ts";
 import {
 	breakText,
-	buildFouls,
 	finalText,
 	foulsAt,
 	isBreak,
@@ -156,7 +155,7 @@ import {
 	SHOT_LOW,
 	shotClockText,
 } from "./scoreBug.ts";
-import { type Authored, onCard } from "./authored.ts";
+import { onCard } from "./authored.ts";
 import { callAt, TITLE_MS } from "./intro.ts";
 import { awayIn, logLine, noteCut } from "./runLog.ts";
 import { LINE_Y, lineSpan } from "./handshake.ts";
@@ -179,10 +178,8 @@ import {
 	replayAim,
 	replayRig,
 	type ArenaPaint,
-	type Venue,
 } from "./scene.ts";
 import type { Follow } from "./follow.ts";
-import type { RosterPlayer } from "./courtInput.ts";
 
 // THE COURT'S FRAMES: the game played on its clock and drawn, a frame at a
 // time - each frame's moment worked out, the camera on it, the picture
@@ -465,32 +462,6 @@ export const makePlay = (paused: boolean, skips: number) => ({
 });
 export type Play = ReturnType<typeof makePlay>;
 
-// The game as staged and as it looks, for the frames (see Court3D's
-// `live`).
-export type CourtLive = {
-	keyPlan: KeySegment[] | undefined;
-	keyMore: boolean;
-	keyQuick: boolean;
-	fp: string | undefined;
-	staged: { from: number; to: number } | undefined;
-	whole: boolean;
-	stopAt: number | undefined;
-	timeline: Staged | undefined;
-	pregame: Warmup | undefined;
-	clocks: ReturnType<typeof buildClocks> | undefined;
-	fouls: ReturnType<typeof buildFouls> | undefined;
-	homePad: string;
-	lineColor: string;
-	collegeLines: boolean;
-	apron: string;
-	warmups: [string, string];
-	teamColors: [string, string][];
-	numPeriods: number;
-	preview: boolean;
-	authored: Authored | undefined;
-	gym: Venue | undefined;
-};
-
 // The building's pictures, as painted for the game (see Court3D's
 // paintBuilding): the floor and the floor round it apart, each in its own
 // time.
@@ -510,16 +481,6 @@ export type Painted = {
 	bench1: PicCanvas;
 	benchColors: ArenaPaint["benchColors"];
 	bowl: ArenaPaint["bowl"];
-};
-
-// The lead-in's headshots (see shootHeads): each side's five to take, which
-// sides are taken, when the last was, and the pictures taken (let go of
-// with it).
-export type HeadsPlan = {
-	sides: [number[], number[]];
-	done: [boolean, boolean];
-	at: number;
-	urls: string[];
 };
 
 // (A side's being taken: over black, then over white the frame after,
@@ -547,22 +508,21 @@ type Ref<T> = { current: T };
 
 // WHAT THE FRAMES GO BY, each read as it is when a frame wants it: the
 // court's end of the wall and what it has heard, its clock, the game as
-// staged, the pictures to draw on, the men and how each looks, the
-// building, the faces and heads come in, the pregame show's lead-in, and
-// the game's start as it goes. (Each here as the page's component keeps it
-// - see Court3D.tsx: what still crosses from the page.)
+// the court has it (see courtGame.ts), the pictures to draw on, how each
+// man looks, the building, and the faces and heads come in. (What of it
+// is the page's component's still - see Court3D.tsx: what still crosses
+// from the page.)
 export type CourtFeed = {
 	court: End<CourtSays, PageSays>;
 	heard: Heard;
 	play: Ref<Play>;
-	live: Ref<CourtLive>;
+	game: CourtGame;
 	follow: Ref<Follow>;
 	// Today's picture, and the card's.
 	canvas: Ref<HTMLCanvasElement | null>;
 	gpuCanvas: Ref<HTMLCanvasElement | null>;
 	// (Where the picture is, as it is first drawn - see resolution.ts.)
 	place: Ref<string>;
-	roster: Ref<RosterPlayer[]>;
 	looks: Ref<Map<number, Look>>;
 	bodies: Ref<Map<number, Body>>;
 	crew: Ref<{
@@ -581,32 +541,6 @@ export type CourtFeed = {
 	facesDue: Ref<number>;
 	headsIn: Ref<number>;
 	meshWait: Ref<boolean>;
-	// The pregame show on, its lead-in's open first, the lead-in's own time,
-	// the men it is in close on, and the picture up out of black yet.
-	showOn: Ref<boolean>;
-	leadInOpen: Ref<boolean>;
-	leadInAt: Ref<number>;
-	closeOn: Ref<readonly number[]>;
-	pictureUp: Ref<boolean>;
-	headsPlan: Ref<HeadsPlan | undefined>;
-	setHeadshots: (
-		f: (was: Record<number, string>) => Record<number, string>,
-	) => void;
-	// The next part of the game, and the one last drawn - on into the next
-	// part, told the page.
-	nextTl: Ref<Staged | undefined>;
-	drawnTl: Ref<CourtTimeline | undefined>;
-	setOnTl: (tl: Staged) => void;
-	// The game's start (see stagingWants).
-	startOver: Ref<boolean>;
-	startOverSoon: Ref<ReturnType<typeof setTimeout> | undefined>;
-	endStart: Ref<(why: string) => void>;
-	gameOnScreen: Ref<boolean>;
-	framesBegun: Ref<number>;
-	// (The last cut the picture got to; the pregame show's close-ups to let
-	// go of once it is over.)
-	cutSeen: Ref<number>;
-	fineAfterShow: Ref<boolean>;
 };
 
 // THE FRAMES, run till they are stopped (the function handed back).
@@ -615,12 +549,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		court,
 		heard,
 		play,
-		live,
+		game,
 		follow: alongWith,
 		canvas: canvasRef,
 		gpuCanvas: gpuRef,
 		place: placeRef,
-		roster: rosterRef,
 		looks,
 		bodies,
 		crew: crewRef,
@@ -634,23 +567,6 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		facesDue,
 		headsIn,
 		meshWait,
-		showOn: showOnRef,
-		leadInOpen,
-		leadInAt,
-		closeOn: closeOnRef,
-		pictureUp,
-		headsPlan,
-		setHeadshots,
-		nextTl,
-		drawnTl,
-		setOnTl,
-		startOver,
-		startOverSoon,
-		endStart,
-		gameOnScreen,
-		framesBegun,
-		cutSeen,
-		fineAfterShow,
 	} = f;
 	// THE LEAD-IN'S HEADSHOTS, a side at a time, each once all its men's 3D
 	// heads are in - drawn into a picture of their own on the card, never
@@ -676,7 +592,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		tk.card.readyShot = undefined;
 	};
 	const shootHeads = (card: GpuScene, frame: Frame, now: number) => {
-		const plan = headsPlan.current;
+		const plan = game.headsPlan;
 		const tk = headsTaking;
 		if (tk) {
 			if (tk.plan !== plan || tk.card !== card) {
@@ -686,7 +602,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			takeHeads(tk, now);
 			return;
 		}
-		if (!plan || leadInAt.current > HEADS_UNTIL) {
+		if (!plan || game.leadInAt > HEADS_UNTIL) {
 			return;
 		}
 		const side = !plan.done[0] ? 0 : !plan.done[1] ? 1 : undefined;
@@ -802,12 +718,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						bodies.current.get(pid)?.headR,
 					);
 					void (cv ? blobOf(cv) : Promise.resolve(null)).then((blob) => {
-						if (!blob || headsPlan.current !== plan) {
+						if (!blob || game.headsPlan !== plan) {
 							return;
 						}
-						const url = URL.createObjectURL(blob);
-						plan.urls.push(url);
-						setHeadshots((was) => ({ ...was, [pid]: url }));
+						court.say({ k: "headshot", n: plan.n, pid, blob });
 					});
 				},
 				20 * (i + 1),
@@ -842,7 +756,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		| undefined = gpu ? { onTime: 0 } : undefined;
 	// (The lead-in's open still moving over them - see tick.)
 	const openMoving = () =>
-		showOnRef.current && leadInOpen.current && leadInAt.current < OPEN_STILL;
+		game.showOn && game.leadInOpen && game.leadInAt < OPEN_STILL;
 	// (The men made ahead in the page's spare moments, just after each
 	// of its frames: a sliver of each while the open moves - no more than
 	// the time left before its next frame (see betweenFrames.ts) - more
@@ -956,7 +870,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		const wanted = { tl, g };
 		stepFor = wanted;
-		for (const r of rosterRef.current) {
+		for (const r of game.roster) {
 			const piece = shownAt(tl, r.pid, t)
 				? nextStepAhead(tl, r.pid, t)
 				: undefined;
@@ -995,7 +909,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		const wanted = { tl, t: to.t0 };
 		cutFor = wanted;
-		for (const piece of cutAhead(tl, to.t0, rosterRef.current, bodyOfPid)) {
+		for (const piece of cutAhead(tl, to.t0, game.roster, bodyOfPid)) {
 			cutTurns(() => {
 				// (Not once it is cut to, or another is wanted instead.)
 				if (cutFor === wanted && play.current.t < wanted.t) {
@@ -1059,7 +973,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// Each frame drawn with the baskets as they are at the moment shown:
 	// switched in the second half (see geometry.ts).
 	const tick = (now: number, draw: boolean, still: boolean, early = false) => {
-		const tl = live.current.timeline;
+		// (The game worked out again from anything new since the frame
+		// before - as the page's component was drawn again before it: see
+		// courtGame.ts.)
+		game.turn();
+		const tl = game.live.timeline;
 		const s = play.current;
 		withBaskets(!!tl && switchedAt(tl, s.replay ? s.replay.at : s.t), () =>
 			tickHere(now, draw, still, early),
@@ -1073,7 +991,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		early = false,
 	) => {
 		const began = performance.now();
-		const p = live.current;
+		const p = game.live;
 		// (The page's controls, as last heard - see courtEnd.ts.)
 		const pc = heard.controls;
 		// (Whole possessions, or on to the action - see pacing.ts.)
@@ -1096,7 +1014,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// it is in. (Cut to where the page is, if that is further on: see
 		// onCursor.) The key plays: from the end of the last of them in
 		// the part before, black.
-		const more = nextTl.current;
+		const more = game.nextTl;
 		const seam =
 			more && p.timeline
 				? more.seams?.find((x) => x.at >= p.timeline!.end - 1)
@@ -1118,7 +1036,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				reelDone)
 		) {
 			const swapFrom = performance.now();
-			nextTl.current = undefined;
+			game.nextTl = undefined;
 			carryFaces(p.timeline, more, seam?.since ?? p.timeline.end);
 			s.prevCursor = Math.min(s.prevCursor, p.timeline.upTo ?? Infinity);
 			p.timeline = more;
@@ -1141,7 +1059,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				`on into the next part at ${(s.t / 1000).toFixed(1)} s${s.keyWaitFrom === undefined ? "" : `, held ${((now - s.keyWaitFrom) / 1000).toFixed(1)} s`} (${Math.round(performance.now() - swapFrom)} ms)`,
 			);
 			s.keyWaitFrom = undefined;
-			setOnTl(more);
+			game.onTl(more);
 			return;
 		}
 		// Up out of black onto the first picture, and onto the game from
@@ -1150,21 +1068,17 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		if (s.shown !== tl) {
 			const same = !!s.shown && goesOn(s.shown, tl);
 			s.shown = tl;
-			drawnTl.current = tl;
+			game.drawnTl = tl;
 			if (!same) {
 				s.keyDip = now;
 				s.keyHold = -Infinity;
 				logLine(
 					`on screen: ${staging ? (p.authored ? "the pregame show" : "warm-ups") : "the game"}`,
 				);
-				gameOnScreen.current ||= !staging;
-				if (
-					!staging &&
-					!startOver.current &&
-					startOverSoon.current === undefined
-				) {
-					startOverSoon.current = setTimeout(() => {
-						endStart.current("the game on the screen");
+				game.gameOnScreen ||= !staging;
+				if (!staging && !game.startOver && game.startOverSoon === undefined) {
+					game.startOverSoon = setTimeout(() => {
+						game.endStart("the game on the screen");
 					}, START_SETTLE_MS);
 				}
 			}
@@ -1215,8 +1129,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		if (!staging && tl.clips && pc.cuts) {
 			const k = tl.clips.findLastIndex((c) => c <= s.t);
-			if (k !== cutSeen.current) {
-				cutSeen.current = k;
+			if (k !== game.cutSeen) {
+				game.cutSeen = k;
 				if (k >= 0) {
 					say({ k: "cut", clip: k });
 				}
@@ -1228,12 +1142,12 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			if (!s.authoredOver) {
 				s.authoredOver = true;
 				if (p.authored.onEnd) {
-					say({ k: "sceneEnd" });
+					game.sceneEnd(p.authored);
 				}
 			}
 		}
 		if (p.authored && staging && p.authored.onTick) {
-			say({ k: "sceneAt", t: s.t });
+			game.sceneAt(p.authored, s.t);
 		}
 		// A look at the court: the warm-ups over, round again from the top.
 		if (p.preview && staging && s.t >= WARMUP_MS) {
@@ -1300,7 +1214,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			return;
 		}
 		frameAt = now;
-		framesBegun.current += 1;
+		game.framesBegun += 1;
 		// On the graphics card - the game itself, a scene of its own with
 		// nothing of its own to draw (the pregame show), and draft night;
 		// not a press conference (see onCard).
@@ -1345,7 +1259,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					: momentAt(
 							tl,
 							at,
-							rosterRef.current,
+							game.roster,
 							bodyOfPid,
 							replay ? undefined : { rate, wall: now },
 							cold,
@@ -1408,7 +1322,18 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			s.introOn = on;
 			s.introCall = k;
 			s.introTitle = title;
-			say({ k: "intro", call: k, on, title });
+			// (The man called, as the game has him - none in a scene of its
+			// own: it has its own card, if any.)
+			const man = k >= 0 ? p.timeline?.intro?.calls[k] : undefined;
+			say({
+				k: "intro",
+				call: k,
+				on,
+				title,
+				pid: man?.pid,
+				team: man?.team,
+				big: !!p.timeline?.intro?.big,
+			});
 		}
 		// The camera as whoever is watching has it (see cameraSetting.ts):
 		// any but the broadcast's on the play, through the game itself -
@@ -1547,7 +1472,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			const team =
 				pid === undefined
 					? undefined
-					: rosterRef.current.find((r) => r.pid === pid)?.team;
+					: game.roster.find((r) => r.pid === pid)?.team;
 			if (team !== undefined) {
 				s.wipeSide = team;
 			}
@@ -1664,7 +1589,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					}
 				: moment,
 			tl,
-			roster: rosterRef.current,
+			roster: game.roster,
 			bodyFor: bodyOfPid,
 			// (A scene of its own changing what somebody wears as it goes -
 			// a draft pick's cap put on: see authored.ts.)
@@ -1742,7 +1667,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// on the card, everything but him drawn small and made soft
 		// first, him sharp over it (see gpu/focus.ts).
 		if (card) {
-			card.holdClose = closeOnRef.current.flatMap(
+			card.holdClose = game.closeOn.flatMap(
 				(pid) => heads.current.get(pid)?.sprite?.deep ?? [],
 			);
 		}
@@ -1810,8 +1735,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			// under the open, never seen (see leadInHeads.ts).
 			if (card && drawnOn && !failed) {
 				shootHeads(card, frame, performance.now());
-				if (fineAfterShow.current && !staging) {
-					fineAfterShow.current = false;
+				if (game.fineAfterShow && !staging) {
+					game.fineAfterShow = false;
 					const [sheets, hair, close] = fineLetGo(card);
 					if (sheets + hair + close > 0) {
 						logLine(
@@ -1860,7 +1785,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			}
 			if (!warming && !saidShown) {
 				saidShown = true;
-				pictureUp.current = true;
+				game.pictureUp = true;
 				say({ k: "shown" });
 			}
 			const done = performance.now();
