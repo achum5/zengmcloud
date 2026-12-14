@@ -33,7 +33,6 @@ import type { RecapLink } from "../../util/linkifyRecap.ts";
 import { wrappedSeasonAwards } from "./SeasonAwards.tsx";
 import { hasNonZeroStat } from "../../../common/statValue.ts";
 import { useIncludeCollege } from "../../util/includeCollege.ts";
-import { IncludeCollegeCheckbox } from "../../components/IncludeCollegeCheckbox.tsx";
 
 type PlayerView = View<"player">["player"];
 
@@ -45,8 +44,6 @@ export type CollegeLines = Pick<
 > & {
 	awards: PlayerAward[];
 	awardsBySeason: Map<number, PlayerAward[]>;
-	// No pro lines yet: his college lines show without "Include college".
-	alwaysShown?: boolean;
 };
 
 const hasStats = (
@@ -111,9 +108,7 @@ export const StatsTable = ({
 	const [includeCollege] = useIncludeCollege();
 	const isBaseballFielding = __SPORT === "baseball" && name === "Fielding";
 	const withCollege =
-		college !== undefined &&
-		(includeCollege || !!college.alwaysShown) &&
-		!isBaseballFielding;
+		college !== undefined && includeCollege && !isBaseballFielding;
 
 	const hasRegularSeasonStats =
 		hasStats(p.careerStats, onlyShowIf) ||
@@ -577,9 +572,6 @@ export const StatsTable = ({
 								</li>
 							) : null}
 						</ul>
-						{college && !college.alwaysShown ? (
-							<IncludeCollegeCheckbox />
-						) : null}
 					</div>
 				}
 			/>

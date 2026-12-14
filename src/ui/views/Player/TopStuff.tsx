@@ -1,3 +1,4 @@
+import { IncludeCollegeCheckbox } from "../../components/IncludeCollegeCheckbox.tsx";
 import { fmtNil, Stars } from "../../components/CollegeNil.tsx";
 import type { RecruitRow } from "../../components/RecruitPanel.tsx";
 import { last } from "../../../common/utils.ts";
@@ -330,6 +331,7 @@ const TopStuff = ({
 	lastSchool,
 	collegeSchool,
 	recruit,
+	includeCollegeToggle,
 }: Pick<
 	View<"player">,
 	| "amateurUniform"
@@ -409,6 +411,8 @@ const TopStuff = ({
 		name: string;
 		season: number;
 	};
+	// A pro side page of a player who played college: "Include college".
+	includeCollegeToggle?: boolean;
 }) => {
 	// (Links to the players of a country: on the college side, its own.)
 	const collegeSide = useLevelSide() === "college";
@@ -1024,6 +1028,9 @@ const TopStuff = ({
 							>
 								Heal injury
 							</button>
+						) : null}
+						{includeCollegeToggle ? (
+							<IncludeCollegeCheckbox className="align-self-center" />
 						) : null}
 					</div>
 					{godMode ? (

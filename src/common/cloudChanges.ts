@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1413,
+		date: "2026-12-14",
+		text: "Pro player pages: one Include college checkbox next to the player's buttons now adds his whole college career to the page: stats, ratings, awards, feats, injuries, transactions and recruiting. It's off by default and your choice is remembered on this device. Draft prospects no longer show their college stats until you turn it on.",
+	},
+	{
 		n: 1412,
 		date: "2026-12-14",
 		text: "Realistic Faces: new made-up players now get faces drawn from the hand-picked faces of real players, with the same heads, noses, mouths, hairstyles and builds, used as often as real players have them. Stubble, thin goatees, full beards and smile lines come in at the ages real players have them, and heavier players are drawn wider. Players you already have keep their faces.",

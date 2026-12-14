@@ -28,7 +28,6 @@ import { TRADING_CARDS_SHOWN } from "../../../common/tradingCardsShown.ts";
 import { StatsTable, type CollegeLines } from "./StatsTable.tsx";
 import { useLevelSide } from "../../components/Controller/LevelSwitch.tsx";
 import { useIncludeCollege } from "../../util/includeCollege.ts";
-import { IncludeCollegeCheckbox } from "../../components/IncludeCollegeCheckbox.tsx";
 import { usePlayerTeamStats } from "./usePlayerTeamStats.ts";
 import {
 	highlightLeaderText,
@@ -171,11 +170,10 @@ const Player2 = ({
 	const inCollege = isCollegeTid(player.tid);
 	const hasCollegeRows = (collegeCareer?.stats.length ?? 0) > 0;
 	const collegeSide = side === "college" && collegeCareer !== undefined;
-	// No pro games yet (a draft prospect out of college, a rookie before his
-	// first game): on the pro side his college lines are all he has, so they
-	// show, "Include college" or not.
-	const collegeStandsIn =
-		!collegeSide && hasCollegeRows && player.stats.length === 0;
+	// The pro side with "Include college" (the checkbox by his buttons, Alex
+	// 12-14): his whole college career on the page too - stat lines, ratings,
+	// awards, NIL, feats, moves, injuries, recruiting.
+	const withCollege = !collegeSide && hasCollegeRows && includeCollege;
 	// His last college season (in school: all of them are).
 	const lastCollegeSeason = inCollege
 		? Infinity
@@ -205,7 +203,6 @@ const Player2 = ({
 					careerStatsPlayoffs: collegeCareer.careerStatsPlayoffs,
 					careerStatsCombined: collegeCareer.careerStatsCombined,
 					awards: collegeAwards,
-					alwaysShown: collegeStandsIn,
 					awardsBySeason: Map.groupBy(
 						collegeAwards.filter(
 							(award) =>
@@ -241,7 +238,6 @@ const Player2 = ({
 				? isCollegeSeason(r.season)
 				: !hasCollegeRows ||
 					includeCollege ||
-					collegeStandsIn ||
 					player.draft.year === undefined ||
 					r.season >= player.draft.year,
 		);
@@ -335,13 +331,20 @@ const Player2 = ({
 				: undefined,
 	});
 
-	const awardsGrouped = groupAwards(shownPlayer.awards);
+	const awardsGrouped = groupAwards(
+		withCollege ? player.awards : shownPlayer.awards,
+	);
 
 	// Each side's feats, moves and injuries.
-	const shownFeats = feats.filter((e) => !!e.college === collegeSide);
-	const shownEvents = events.filter((e) => !!e.college === collegeSide);
+	// (With college included: both.)
+	const shownFeats = withCollege
+		? feats
+		: feats.filter((e) => !!e.college === collegeSide);
+	const shownEvents = withCollege
+		? events
+		: events.filter((e) => !!e.college === collegeSide);
 	const shownInjuries =
-		collegeCareer === undefined
+		collegeCareer === undefined || withCollege
 			? player.injuries
 			: player.injuries.filter(
 					(injury) => isCollegeSeason(injury.season) === collegeSide,
@@ -399,7 +402,10 @@ const Player2 = ({
 				displayNote={seasonNotes.leftover}
 				draftRecap={seasonNotes.draftRecap}
 				noteLinksBySeason={noteLinksBySeason}
-				player={shownPlayer}
+				// (His college awards' badges too, with college included.)
+				player={
+					withCollege ? { ...shownPlayer, awards: player.awards } : shownPlayer
+				}
 				randomDebutsForeverPids={randomDebutsForeverPids}
 				retired={retired}
 				showRatings={showRatings}
@@ -415,6 +421,7 @@ const Player2 = ({
 				lastSchool={college?.lastSchool}
 				collegeSchool={collegeSchool}
 				recruit={recruiting?.recruit}
+				includeCollegeToggle={!collegeSide && hasCollegeRows}
 			/>
 
 			{recruiting ? (
@@ -460,9 +467,6 @@ const Player2 = ({
 				description={
 					<div className="d-flex align-items-center gap-3">
 						{hasLeader && showRatings ? highlightLeaderText : null}
-						{collegeLines && !collegeStandsIn ? (
-							<IncludeCollegeCheckbox className="position-relative z-1" />
-						) : null}
 					</div>
 				}
 			>
@@ -563,7 +567,10 @@ const Player2 = ({
 									skills: r.skills,
 								}),
 								wrappedSeasonAwards({
-									awards: awardsBySeason.get(r.season),
+									awards:
+										withCollege && isCollegeSeason(r.season)
+											? collegeLines?.awardsBySeason.get(r.season)
+											: awardsBySeason.get(r.season),
 									season: r.season,
 								}),
 							],
@@ -656,7 +663,7 @@ const Player2 = ({
 							/>
 						</HideableSection>
 					)}
-					{collegeSide ? (
+					{collegeSide || (withCollege && nilRows.length > 0) ? (
 						<NilSection
 							pid={player.pid}
 							awards={collegeAwards}
@@ -691,7 +698,7 @@ const Player2 = ({
 				</div>
 			</div>
 
-			{recruitments && (collegeSide || !collegeCareer) ? (
+			{recruitments && (collegeSide || withCollege || !collegeCareer) ? (
 				<HideableSection title="Recruiting History">
 					<Recruitments rows={recruitments} />
 				</HideableSection>
