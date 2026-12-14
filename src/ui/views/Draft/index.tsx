@@ -60,7 +60,6 @@ const Draft = ({
 		userTid,
 		userTids,
 		mpSyncActive,
-		mpSyncIsHost,
 	} = useLocal([
 		"challengeNoRatings",
 		"draftType",
@@ -72,11 +71,7 @@ const Draft = ({
 		"userTid",
 		"userTids",
 		"mpSyncActive",
-		"mpSyncIsHost",
 	]);
-
-	// Synced follower: can draft its own player, but the simmer drives advancing.
-	const mpBlocked = mpSyncActive && !mpSyncIsHost;
 	const expansionDraft = phase === PHASE.EXPANSION_DRAFT;
 
 	const [drafting, setDrafting] = useState(false);
@@ -230,18 +225,22 @@ const Draft = ({
 									className="btn btn-xs btn-primary"
 									disabled={!myTurn || drafting}
 									onClick={() => draftUser(p.pid)}
+									style={mpSyncActive ? { flex: 1 } : undefined}
 									title="Draft player"
 								>
 									Draft
 								</button>
-								<button
-									className="btn btn-xs btn-light-bordered"
-									disabled={!myTurn || drafting}
-									onClick={() => draftUser(p.pid, true)}
-									title="Draft player and sim to your next pick or end of draft"
-								>
-									and sim
-								</button>
+								{/* Synced: the room's ready-up moves the draft on, not this page. */}
+								{mpSyncActive ? null : (
+									<button
+										className="btn btn-xs btn-light-bordered"
+										disabled={!myTurn || drafting}
+										onClick={() => draftUser(p.pid, true)}
+										title="Draft player and sim to your next pick or end of draft"
+									>
+										and sim
+									</button>
+								)}
 							</div>
 						),
 						searchValue: undefined,
@@ -338,60 +337,68 @@ const Draft = ({
 				: {
 						value: (
 							<>
-								<button
-									className="btn btn-xs btn-light-bordered"
-									disabled={drafting}
-									onClick={async () => {
-										if (!spectator) {
-											let numUserPicksBefore = 0;
-											for (const p2 of draftedSorted) {
-												if (p2.draft.dpid === p.draft.dpid) {
-													break;
+								{mpSyncActive ? null : (
+									<button
+										className="btn btn-xs btn-light-bordered"
+										disabled={drafting}
+										onClick={async () => {
+											if (!spectator) {
+												let numUserPicksBefore = 0;
+												for (const p2 of draftedSorted) {
+													if (p2.draft.dpid === p.draft.dpid) {
+														break;
+													}
+
+													if (
+														p2.pid === -1 &&
+														userTids.includes(p2.draft.tid)
+													) {
+														numUserPicksBefore += 1;
+													}
 												}
 
-												if (p2.pid === -1 && userTids.includes(p2.draft.tid)) {
-													numUserPicksBefore += 1;
-												}
-											}
-
-											if (numUserPicksBefore > 0) {
-												const proceed = await confirm(
-													`Your ${helpers.plural(
-														"team controls",
-														userTids.length,
-														"teams control",
-													)} ${numUserPicksBefore} ${helpers.plural(
-														"pick",
-														numUserPicksBefore,
-													)} before this one. The AI will make ${helpers.plural(
-														"that draft pick",
-														numUserPicksBefore,
-														"those draft picks",
-													)} for you if you choose to sim to this pick.`,
-													{
-														okText: `Let AI Make My ${helpers.plural(
-															"Pick",
+												if (numUserPicksBefore > 0) {
+													const proceed = await confirm(
+														`Your ${helpers.plural(
+															"team controls",
+															userTids.length,
+															"teams control",
+														)} ${numUserPicksBefore} ${helpers.plural(
+															"pick",
 															numUserPicksBefore,
-														)}`,
-														cancelText: "Cancel",
-													},
-												);
+														)} before this one. The AI will make ${helpers.plural(
+															"that draft pick",
+															numUserPicksBefore,
+															"those draft picks",
+														)} for you if you choose to sim to this pick.`,
+														{
+															okText: `Let AI Make My ${helpers.plural(
+																"Pick",
+																numUserPicksBefore,
+															)}`,
+															cancelText: "Cancel",
+														},
+													);
 
-												if (!proceed) {
-													return;
+													if (!proceed) {
+														return;
+													}
 												}
 											}
-										}
 
-										await toWorker("actions", "untilPick", p.draft.dpid);
-									}}
-								>
-									Sim to pick
-								</button>
+											await toWorker("actions", "untilPick", p.draft.dpid);
+										}}
+									>
+										Sim to pick
+									</button>
+								)}
 								{!fantasyDraft && !expansionDraft && !spectator ? (
 									userTid === p.draft.tid ? (
 										<button
-											className="btn btn-xs btn-light-bordered ms-2"
+											className={clsx(
+												"btn btn-xs btn-light-bordered",
+												!mpSyncActive && "ms-2",
+											)}
 											disabled={drafting}
 											onClick={async () => {
 												await toWorker("actions", "addToTradingBlock", {
@@ -403,7 +410,10 @@ const Draft = ({
 										</button>
 									) : (
 										<button
-											className="btn btn-xs btn-light-bordered ms-2"
+											className={clsx(
+												"btn btn-xs btn-light-bordered",
+												!mpSyncActive && "ms-2",
+											)}
 											disabled={drafting}
 											onClick={async () => {
 												await toWorker("actions", "tradeFor", {
@@ -558,7 +568,6 @@ const Draft = ({
 				spectator={spectator}
 				userNextPickYear={userNextPickYear}
 				userTids={myTids}
-				mpBlocked={mpBlocked}
 			/>
 			{!fantasyDraft && !expansionDraft ? (
 				<DraftRoom

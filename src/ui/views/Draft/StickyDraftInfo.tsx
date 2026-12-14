@@ -165,7 +165,6 @@ export const StickyDraftInfo = ({
 	spectator,
 	userNextPickYear,
 	userTids,
-	mpBlocked,
 }: {
 	challengeNoRatings: boolean;
 	drafted: any[];
@@ -173,7 +172,6 @@ export const StickyDraftInfo = ({
 	spectator: boolean;
 	userNextPickYear: number;
 	userTids: number[];
-	mpBlocked: boolean;
 }) => {
 	const { teamInfoCache, mpSyncActive } = useLocal([
 		"teamInfoCache",
@@ -201,6 +199,17 @@ export const StickyDraftInfo = ({
 		? currentPick.dpid
 		: undefined;
 
+	// In a synced league the draft moves on the room's ready-up, never from one
+	// device's page, so the page has no sim buttons at all - only Draft.
+	const draftButtons = mpSyncActive ? null : (
+		<DraftButtons
+			currentDpid={currentDpid}
+			spectator={spectator}
+			userRemaining={userRemaining}
+			usersTurn={usersTurn}
+		/>
+	);
+
 	// Treat as equal size, unless we need to shrink
 	const flex = "1 1 0";
 
@@ -221,15 +230,9 @@ export const StickyDraftInfo = ({
 					pointerEvents: "auto",
 				}}
 			>
-				<div className="d-none d-xxl-block me-3">
-					<DraftButtons
-						currentDpid={currentDpid}
-						spectator={spectator}
-						userRemaining={userRemaining}
-						usersTurn={usersTurn}
-						mpBlocked={mpBlocked}
-					/>
-				</div>
+				{draftButtons ? (
+					<div className="d-none d-xxl-block me-3">{draftButtons}</div>
+				) : null}
 				<div className="d-flex flex-grow-1 gap-1 py-1">
 					<div style={{ flex }}>
 						<div>
@@ -306,28 +309,24 @@ export const StickyDraftInfo = ({
 					userNextPickYear={userNextPickYear}
 				/>
 			</div>
-			<div
-				className="d-flex d-xxl-none"
-				style={{
-					paddingLeft: "0.5rem",
-					pointerEvents: "none",
-				}}
-			>
+			{draftButtons ? (
 				<div
-					className="bg-secondary-very-subtle rounded-bottom pt-1"
+					className="d-flex d-xxl-none"
 					style={{
-						pointerEvents: "auto",
+						paddingLeft: "0.5rem",
+						pointerEvents: "none",
 					}}
 				>
-					<DraftButtons
-						currentDpid={currentDpid}
-						spectator={spectator}
-						userRemaining={userRemaining}
-						usersTurn={usersTurn}
-						mpBlocked={mpBlocked}
-					/>
+					<div
+						className="bg-secondary-very-subtle rounded-bottom pt-1"
+						style={{
+							pointerEvents: "auto",
+						}}
+					>
+						{draftButtons}
+					</div>
 				</div>
-			</div>
+			) : null}
 		</div>
 	);
 };
