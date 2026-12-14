@@ -337,7 +337,8 @@ export const meterHeld = (m: Meter, now: number) => {
 
 export const meterTick = (
 	m: Meter,
-	el: HTMLElement | null,
+	// (The frame rate over the picture, said to the page - see wall.ts.)
+	sayFps: ((text: string) => void) | null,
 	now: number,
 	workMs: number,
 	parts: Parts,
@@ -650,9 +651,7 @@ export const meterTick = (
 		...(mem ? [`${Math.round(mem.usedJSHeapSize / 2 ** 20)} MB`] : []),
 	].join(" · ");
 	// (Over the picture, only the frame rate: the rest is for the log.)
-	if (el) {
-		el.textContent = `${Math.round(rate)} fps`;
-	}
+	sayFps?.(`${Math.round(rate)} fps`);
 	// (Not off a second or less of frames played again after a pause.)
 	if (now - m.loggedAt >= LOG_EVERY_MS && span >= 1) {
 		m.loggedAt = now;

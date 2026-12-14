@@ -2,7 +2,7 @@ import { assert, describe, test } from "vitest";
 import { makeCamera, MAIN_RIG } from "../camera.ts";
 import { compile } from "../testGame.ts";
 import { crowdOf, HOME, levelAt } from "./crowd.ts";
-import { placeOf } from "./engine.ts";
+import { placeOf } from "./score.ts";
 
 describe("game sound: where it is heard from", () => {
 	// (The broadcast camera on the middle of the floor, 60 feet across.)

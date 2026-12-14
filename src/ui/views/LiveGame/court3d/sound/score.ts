@@ -1,0 +1,406 @@
+import type { Camera } from "../camera.ts";
+import type { CourtTimeline } from "../director.ts";
+import { onFeetAt } from "../evaluate.ts";
+import { stunnedAt, timeoutRoarAt } from "../scene.ts";
+import type { Slot, SoundEra } from "./bank.ts";
+import { cuesOf, firstCueAt, squeaksIn, type Cue } from "./cues.ts";
+import { crowdOf, levelAt, type CrowdNight, type Reaction } from "./crowd.ts";
+import {
+	CROWD_BUS,
+	ECHO_CROWD,
+	ECHO_FAR,
+	ECHO_NEAR,
+	ECHO_PA,
+	FLOOR_BUS,
+	hash01,
+	type Bus,
+	type Heard,
+	MIX,
+	MUSIC_BUS,
+	type SoundFilm,
+	type SoundScore,
+} from "./mix.ts";
+import { musicAt, riffsOf } from "./music.ts";
+
+// THE GAME'S SOUND, WORKED OUT: each frame, as the picture is drawn, the
+// court reads off the timeline the next tenth of a second of sounds on the
+// floor and roars of the crowd (see cues.ts and crowd.ts for what and
+// when), each heard from where it is as the camera has it - and the crowd's
+// level and the building's music (music.ts) at the moment shown. Said to
+// the page as one frame's score (see mix.ts), which plays it (engine.ts):
+// nothing here touches the device's sound, so it goes wherever the court
+// does.
+
+// How far ahead of the picture each sound is put down (ms of real time).
+const LOOK_MS = 120;
+// A jump ahead further than this (ms of timeline) is a cut - a skip, the
+// next of the key plays, joining late: what it jumped past goes unheard.
+const JUMP_MS = 1500;
+// Faster than this, only the big sounds: no dribbles, no hops of the ball.
+const FINE_MOST = 1.6;
+// Faster than this (a stretch run through fast), only the horn and the
+// crowd's level.
+const ANY_MOST = 3.2;
+// WHERE IT IS HEARD FROM (see placeOf): a sound this many times further off
+// than the spot the camera looks at is this much fainter (the power of the
+// distance, a little under the open air's 1 - a building's echo makes up
+// some), and has more of the echo; no fainter or nearer than these.
+const FAR_POWER = 0.8;
+const GAIN_LEAST = 0.3;
+const GAIN_MOST = 1.6;
+// Across the picture: as far to the side as the edge of it, this far over.
+const PAN_EDGE = 0.75;
+// In close on the play (a narrower shot than this, feet across) the floor
+// is a little louder - and from a wider one quieter: no more than these.
+const SHOT_WIDTH = 60;
+const CLOSE_MOST = 1.35;
+const WIDE_LEAST = 0.8;
+// The road fans: a few of them, off in a corner.
+const ROAD_GAIN = 0.35;
+const ROAD_PAN = 0.55;
+
+// THE BUILDING AS THE PICTURE HAS IT TOO (see scene.ts): roaring into a
+// timeout called against a run, up on its feet for the last possessions of
+// a close one - and stood there silent after a road basket then, for a few
+// seconds, before it comes back (sat down) or doesn't.
+const TIMEOUT_ROAR = 0.75;
+const ON_FEET = 0.12;
+const STUNNED_LEVEL = 0.1;
+const STUNNED_IN = 400;
+const STUNNED_MS = 3500;
+const STUNNED_BACK = 3000;
+export const crowdLevelAt = (
+	tl: CourtTimeline,
+	t: number,
+	night: CrowdNight,
+): number => {
+	if (tl.warmup) {
+		return 0.12;
+	}
+	let level = levelAt(tl, t, night) + ON_FEET * onFeetAt(tl, t);
+	level = Math.max(level, TIMEOUT_ROAR * timeoutRoarAt(tl, t));
+	const since = stunnedAt(tl, t);
+	if (since !== undefined && since >= STUNNED_IN) {
+		const e = since - STUNNED_IN;
+		const k =
+			e < STUNNED_MS ? 1 : Math.max(0, 1 - (e - STUNNED_MS) / STUNNED_BACK);
+		level = level * (1 - k) + Math.min(level, STUNNED_LEVEL) * k;
+	}
+	return Math.min(1, Math.max(0, level));
+};
+
+const slotOf = (c: Cue): Slot =>
+	c.kind === "whistle" && c.long
+		? "whistleLong"
+		: c.kind === "horn" && c.short
+			? "hornShort"
+			: c.kind;
+
+// Where a sound is heard from, as the camera has it.
+type Place = { gain: number; pan: number; echo: number };
+const nowhere: Place = { gain: 1, pan: 0, echo: ECHO_PA };
+// A sound at (x, y, z) feet: off to the side of the picture it is on, as
+// faint as it is far off against the spot the camera looks at (and the
+// whole floor louder in close on the play), more of the echo the further.
+export const placeOf = (
+	cam: Camera | undefined,
+	x: number | undefined,
+	y: number | undefined,
+	z: number | undefined,
+	out: Place,
+): Place => {
+	if (!cam || x === undefined) {
+		out.gain = 1;
+		out.pan = 0;
+		out.echo = x === undefined ? ECHO_PA : ECHO_NEAR;
+		return out;
+	}
+	const { pos, fwd, right } = cam;
+	const dx = x - pos.x;
+	const dy = (y ?? 25) - pos.y;
+	const dz = (z ?? 0) - pos.z;
+	const dist = Math.max(1, Math.hypot(dx, dy, dz));
+	// (The spot looked at: where the camera's middle meets the floor.)
+	const ref = fwd.z < -0.05 ? -pos.z / fwd.z : dist;
+	const far = dist / Math.max(1, ref);
+	// (Feet across the picture at that spot, from the lens.)
+	const width = (cam.viewW * ref) / Math.max(1, cam.f);
+	const close = Math.min(
+		CLOSE_MOST,
+		Math.max(WIDE_LEAST, Math.pow(SHOT_WIDTH / Math.max(1, width), 0.35)),
+	);
+	out.gain = Math.min(
+		GAIN_MOST,
+		Math.max(GAIN_LEAST, close * Math.pow(far, -FAR_POWER)),
+	);
+	// (How far over, against how far over the picture's edge is there.)
+	const side = (dx * right.x + dy * right.y + dz * right.z) / dist;
+	const edge = Math.max(0.05, width / 2 / Math.max(1, ref));
+	out.pan = Math.max(-PAN_EDGE, Math.min(PAN_EDGE, (side / edge) * PAN_EDGE));
+	out.echo = Math.min(
+		ECHO_FAR,
+		ECHO_NEAR + (ECHO_FAR - ECHO_NEAR) * Math.max(0, far - 0.7),
+	);
+	return out;
+};
+
+export class SoundScorer {
+	private readonly night: CrowdNight;
+	private readonly era: SoundEra;
+	// The building's sounds have its organist's riffs (see riffsOf).
+	private readonly organ: boolean;
+	private tl: CourtTimeline | undefined;
+	// Timeline ms put down up to, and where the picture was last.
+	private next = 0;
+	private last = 0;
+	private cue = 0;
+	private reaction = 0;
+	private riff = 0;
+	// (Kept, not made each frame: the score said, the sounds in it, where
+	// each is heard from.)
+	private readonly score: SoundScore;
+	private readonly place: Place = { gain: 1, pan: 0, echo: ECHO_NEAR };
+	private readonly squeaks: Cue[] = [];
+	private cam: Camera | undefined;
+	private cueT = 0;
+	private cueRate = 1;
+	// (Each sound put down goes into these.)
+	private into: Heard[] = [];
+	private n = 0;
+
+	constructor(night: CrowdNight, era: SoundEra = "system", organ = true) {
+		this.night = night;
+		this.era = era;
+		this.organ = organ;
+		this.score = {
+			at: 0,
+			level: 0,
+			tune: { musicBreak: 0, musicDead: 0, musicDefense: 0 },
+			held: true,
+			on: false,
+			n: 0,
+			heard: [],
+		};
+	}
+
+	private put(
+		slot: Slot,
+		x: number,
+		gain: number,
+		place: Place,
+		key: number,
+		bus: Bus,
+		fine: boolean,
+	) {
+		// (On the sound clock, this long after the frame's moment - see
+		// whenOf in engine.ts.)
+		const after = Math.max(0, x - this.cueT) / this.cueRate / 1000;
+		const h = this.into[this.n];
+		if (h) {
+			h.slot = slot;
+			h.after = after;
+			h.gain = gain;
+			h.near = place.gain;
+			h.pan = place.pan;
+			h.echo = place.echo;
+			h.key = key;
+			h.bus = bus;
+			h.fine = fine;
+		} else {
+			this.into[this.n] = {
+				slot,
+				after,
+				gain,
+				near: place.gain,
+				pan: place.pan,
+				echo: place.echo,
+				key,
+				bus,
+				fine,
+			};
+		}
+		this.n++;
+	}
+
+	private cueOut(c: Cue) {
+		const rate = this.cueRate;
+		if (rate > ANY_MOST && c.kind !== "horn") {
+			return;
+		}
+		if (rate > FINE_MOST && c.fine) {
+			return;
+		}
+		const slot = slotOf(c);
+		this.put(
+			slot,
+			c.t,
+			(MIX[slot] ?? 0.5) * (0.4 + 0.6 * c.hard),
+			placeOf(this.cam, c.x, c.y, c.z, this.place),
+			c.t,
+			FLOOR_BUS,
+			!!c.fine,
+		);
+	}
+
+	// Each cue and roar from `from` up to `to` (timeline ms), the picture at
+	// t, going `rate` times real time.
+	private putDown(
+		tl: CourtTimeline,
+		from: number,
+		to: number,
+		t: number,
+		rate: number,
+	) {
+		this.cueT = t;
+		this.cueRate = rate;
+		const cues = cuesOf(tl);
+		for (; this.cue < cues.length && cues[this.cue]!.t < to; this.cue++) {
+			const c = cues[this.cue]!;
+			if (c.t >= from) {
+				this.cueOut(c);
+			}
+		}
+		// (The sneakers, only at a pace they are heard at - worked out only
+		// then.)
+		if (rate <= FINE_MOST) {
+			for (const c of squeaksIn(tl, from, to, this.squeaks)) {
+				this.cueOut(c);
+			}
+		}
+		const reactions: Reaction[] = crowdOf(tl).reactions;
+		const place = this.place;
+		for (
+			;
+			this.reaction < reactions.length && reactions[this.reaction]!.t < to;
+			this.reaction++
+		) {
+			const r = reactions[this.reaction]!;
+			if (r.t < from || rate > ANY_MOST) {
+				continue;
+			}
+			place.gain = 1;
+			place.pan = r.home ? 0 : hash01(r.t, 4) < 0.5 ? -ROAD_PAN : ROAD_PAN;
+			place.echo = ECHO_CROWD;
+			this.put(
+				r.kind,
+				r.t,
+				(MIX[r.kind] ?? 0.5) * r.size * (r.home ? 1 : ROAD_GAIN),
+				place,
+				r.t + 0.5,
+				CROWD_BUS,
+				false,
+			);
+		}
+		// The organist: a riff into a long dead ball.
+		if (this.organ) {
+			const riffs = riffsOf(tl, this.era);
+			for (; this.riff < riffs.length && riffs[this.riff]! < to; this.riff++) {
+				const r = riffs[this.riff]!;
+				if (r < from || rate > ANY_MOST) {
+					continue;
+				}
+				this.put(
+					"organSting",
+					r,
+					MIX.organSting ?? 0.45,
+					nowhere,
+					r + 0.25,
+					MUSIC_BUS,
+					false,
+				);
+			}
+		}
+	}
+
+	// Picked up again at t: nothing before it played.
+	private jumpTo(tl: CourtTimeline, t: number) {
+		this.cue = firstCueAt(cuesOf(tl), t);
+		const reactions = crowdOf(tl).reactions;
+		let lo = 0;
+		let hi = reactions.length;
+		while (lo < hi) {
+			const mid = (lo + hi) >> 1;
+			if (reactions[mid]!.t < t) {
+				lo = mid + 1;
+			} else {
+				hi = mid;
+			}
+		}
+		this.reaction = lo;
+		const riffs = riffsOf(tl, this.era);
+		this.riff = riffs.findIndex((r) => r >= t);
+		if (this.riff < 0) {
+			this.riff = riffs.length;
+		}
+		this.next = t;
+		this.last = t;
+	}
+
+	// ONE FRAME, as the picture is drawn: the picture at `t` (timeline ms)
+	// going `rate` times real time through it (0 standing still), playing
+	// (`on`: not paused, nothing shown again in place of the game), seen
+	// from `cam`. (The score is kept and filled in again each frame: said
+	// to the page before the next.)
+	frame(
+		tl: CourtTimeline,
+		t: number,
+		rate: number,
+		on: boolean,
+		cam: Camera | undefined,
+	): SoundScore {
+		const sc = this.score;
+		sc.at = performance.now();
+		this.n = 0;
+		this.into = sc.heard;
+		this.cam = cam;
+		if (tl !== this.tl) {
+			this.tl = tl;
+			this.jumpTo(tl, t);
+		}
+		// The crowd and the music as the moment has them, whatever else.
+		sc.level = crowdLevelAt(tl, t, this.night);
+		sc.tune = musicAt(tl, t, this.era);
+		sc.on = on;
+		sc.held = !on || rate <= 0;
+		if (sc.held) {
+			this.jumpTo(tl, t);
+		} else {
+			if (t < this.last - 30 || t > this.next + JUMP_MS) {
+				this.jumpTo(tl, t);
+			}
+			this.last = t;
+			const to = t + LOOK_MS * rate;
+			if (to > this.next) {
+				this.putDown(tl, this.next, to, t, rate);
+				this.next = to;
+			}
+		}
+		sc.n = this.n;
+		return sc;
+	}
+
+	// A FILM'S SOUND (see film tooling): all of [t0, t1] at real speed, heard
+	// from `cam` - the crowd's level and the music's every tenth of a second.
+	film(
+		tl: CourtTimeline,
+		t0: number,
+		t1: number,
+		cam: Camera | undefined,
+	): SoundFilm {
+		this.tl = tl;
+		this.cam = cam;
+		this.jumpTo(tl, t0);
+		const levels: SoundFilm["levels"] = [];
+		for (let t = t0; t <= t1; t += 100) {
+			levels.push({
+				when: (t - t0) / 1000,
+				level: crowdLevelAt(tl, t, this.night),
+				tune: musicAt(tl, t, this.era),
+			});
+		}
+		this.n = 0;
+		this.into = [];
+		this.putDown(tl, t0, t1, t0, 1);
+		return { levels, heard: this.into.slice(0, this.n) };
+	}
+}

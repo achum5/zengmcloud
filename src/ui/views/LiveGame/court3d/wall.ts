@@ -1,0 +1,161 @@
+import type { BugNow } from "./bugWriter.ts";
+import type { Cover } from "./camera.ts";
+import type { CameraSettings } from "./cameraSetting.ts";
+import type { FollowReport, Shown } from "./follow.ts";
+import type { SoundEra } from "./sound/bank.ts";
+import type { CrowdNight } from "./sound/crowd.ts";
+import type { SoundScore } from "./sound/mix.ts";
+
+// THE WALL BETWEEN THE COURT AND THE PAGE (step 3 of the phone overhaul -
+// see the overhaul's plan): the court - the game's clock, its moments, its
+// camera, its picture - says what the page is to show and play round it only
+// in these messages, and hears what the page has to tell it only in those.
+// Plain data both ways - nothing either side holds: no element, no callback,
+// no sound - so the court can go on a thread of its own (a worker drawing on
+// an OffscreenCanvas), the score bug, the sound, the controls and the
+// play-by-play staying on the page's.
+//
+// Here both ends are on the page's thread, and each message is handed
+// straight over as it is said: the court's frame goes on exactly as it did
+// when it reached into the page itself - the same calls at the same moments
+// in it. Across threads, the same messages go by postMessage.
+
+// What the page's controls are set to, as the court goes by them: the
+// play-by-play's cursor (lines shown) and how many lines it has, paused or
+// not, how many times real time, stepped by the device in charge of
+// simming (`follower`) or playing along with it (`along`), how many times
+// "next play" has been asked for, where this court is to be told to anyone
+// watching along (`reporting`), whether the page goes on to a line the court
+// jumps to (`jumps` - key plays, playing along) and wants to hear each clip
+// of a reel got to (`cuts`), the score and period as the page's box score
+// has them ([road, home]), the picture's size on the page (CSS px) and
+// whether it is a phone's narrow one, and held (the page round it busy) or
+// never waited on for the card.
+export type Controls = {
+	cursor: number;
+	lines: number;
+	paused: boolean;
+	rate: number;
+	follower: boolean;
+	along: boolean;
+	skips: number;
+	reporting: boolean;
+	jumps: boolean;
+	cuts: boolean;
+	period: string;
+	score: [number, number];
+	size: { w: number; h: number };
+	narrow: boolean;
+	held: boolean;
+	noCardWait: boolean;
+};
+
+export type CourtSays =
+	// THE SCORE BUG: its clocks, each side's fouls and the ball's mark, each
+	// frame drawn (see bugWriter.ts) - and no period on (FINAL, or between
+	// two), the last two minutes, the starting lineups' man being called
+	// (his place in the order, -1 none), each as it changes.
+	| { k: "bug"; now: BugNow }
+	| { k: "ended"; on: boolean }
+	| { k: "late"; on: boolean }
+	| { k: "intro"; call: number; on: boolean; title: boolean }
+	// THE SOUND, each frame (see sound/score.ts).
+	| { k: "sound"; score: SoundScore }
+	// WHAT IS OVER THE PICTURE, each frame: how dark it is dipped (0 to 1),
+	// how white a replay's flash is, the wipe (0 to 1 across - none, off it)
+	// and whose it is ([visitors, home]), a replay showing, where the ball is
+	// on the picture (shares of it - the caption over it faint), and the
+	// picture's size (CSS px). And now and then, where the score bug and the
+	// caption are, wanted (see PageSays covers); whether the picture is the
+	// card's; the frame rate (with the meter on).
+	| {
+			k: "over";
+			dip: number;
+			flash: number;
+			sting: number | undefined;
+			side: 0 | 1;
+			replay: boolean;
+			ball: { x: number; y: number };
+			w: number;
+			h: number;
+	  }
+	| { k: "measure" }
+	| { k: "card"; on: boolean }
+	| { k: "fps"; text: string }
+	| { k: "testing"; on: boolean }
+	// THE PLAY-BY-PLAY: the next line wanted (the picture has got to it), on
+	// to a line (past what key plays leave out, or to where the court played
+	// along with is), the kth clip of a reel got to, playing along given up
+	// (the other court staged something else), the picture up out of black
+	// the first time, and where this court is (for anyone watching along).
+	| { k: "ready" }
+	| { k: "jump"; cursor: number }
+	| { k: "cut"; clip: number }
+	| { k: "lost" }
+	| { k: "shown" }
+	| { k: "report"; at: Shown }
+	// A SCENE OF ITS OWN (see authored.ts): where its clock is, and its end
+	// got to - for the page's graphics over it.
+	| { k: "sceneAt"; t: number }
+	| { k: "sceneEnd" };
+
+export type PageSays =
+	// The controls, each time any of them changes.
+	| { k: "controls"; c: Controls }
+	// The page's cursor moved (or paused, "next play", stepped or not): the
+	// picture to follow it (see playback.ts onCursor).
+	| {
+			k: "cursor";
+			cursor: number;
+			paused: boolean;
+			skips: number;
+			follower: boolean;
+	  }
+	// The latest word of where the court played along with is.
+	| { k: "along"; report: FollowReport }
+	// A highlight tapped: the line that ended at `cursor` shown again.
+	| { k: "again"; cursor: number }
+	// Past the starting lineups.
+	| { k: "skipIntro" }
+	// The camera as whoever is watching has it (see cameraSetting.ts).
+	| { k: "camera"; settings: CameraSettings }
+	// What is over the picture, the camera keeps the ball out from behind
+	// (the score bug's box).
+	| { k: "covers"; covers: Cover[] }
+	// The game's sound on, its sounds in: the night it is heard as, the
+	// building's era, whether it has the organist's riffs. Or off.
+	| { k: "sound"; on: { night: CrowdNight; era: SoundEra; organ: boolean } }
+	| { k: "sound"; on: undefined }
+	// The card put to the test (see gpu/bench.ts).
+	| { k: "test"; at: number };
+
+// One end of the wall: say something to the other end, and hear what it
+// says (one listener; another in its place).
+export type End<Say, Hear> = {
+	say: (m: Say) => void;
+	hear: (f: ((m: Hear) => void) | undefined) => void;
+};
+
+// THE WALL, both ends on this thread: each message straight to the other
+// end's listener, as it is said - none heard, while it has none.
+export const makeWall = (): {
+	court: End<CourtSays, PageSays>;
+	page: End<PageSays, CourtSays>;
+} => {
+	let toCourt: ((m: PageSays) => void) | undefined;
+	let toPage: ((m: CourtSays) => void) | undefined;
+	return {
+		court: {
+			say: (m) => toPage?.(m),
+			hear: (f) => {
+				toCourt = f;
+			},
+		},
+		page: {
+			say: (m) => toCourt?.(m),
+			hear: (f) => {
+				toPage = f;
+			},
+		},
+	};
+};

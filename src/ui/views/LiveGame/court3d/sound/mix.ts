@@ -1,0 +1,103 @@
+import type { Slot } from "./bank.ts";
+import type { MusicLevels } from "./music.ts";
+
+// THE GAME'S SOUND AS IT CROSSES THE WALL (see ../wall.ts): what the court
+// works out off the timeline each frame (score.ts) and what the page plays
+// with it on the device's sound (engine.ts) - plain numbers, so the court can
+// be on a thread of its own and the sound still on the page's, the only one
+// a device's sound can be played from. With the mix and the building's echo
+// both sides go by.
+
+// How loud each sort of sound is, against the others (the recordings are
+// cut to the same peak - the floor's - or the same loudness - the crowd's
+// and the music's: see public/audio/game/SOURCES.md).
+export const MIX: Partial<Record<Slot, number>> = {
+	dribble: 0.42,
+	floor: 0.4,
+	squeak: 0.22,
+	catch: 0.3,
+	swish: 0.5,
+	rim: 0.55,
+	glass: 0.5,
+	block: 0.55,
+	whistle: 0.5,
+	whistleLong: 0.55,
+	horn: 0.5,
+	hornShort: 0.42,
+	buzzer: 0.4,
+	cheer: 0.8,
+	roar: 0.9,
+	groan: 0.6,
+	ooh: 0.6,
+	boo: 0.6,
+	applause: 0.6,
+	musicBreak: 0.5,
+	musicDead: 0.4,
+	musicDefense: 0.45,
+	organ: 0.5,
+	organSting: 0.45,
+};
+
+// How much of each sound goes on to the building's echo: off the floor,
+// up close and far off; the crowd's own (already in its recordings: a
+// little); the horn's and the music's, out of speakers up in the rafters.
+export const ECHO_NEAR = 0.16;
+export const ECHO_FAR = 0.5;
+export const ECHO_CROWD = 0.08;
+export const ECHO_PA = 0.32;
+
+// The same take, pitch and level for the same moment every time it plays.
+export const hash01 = (t: number, k: number) => {
+	let h = Math.imul(Math.round(t * 7) ^ (k * 0x9e3779b1), 0x85ebca6b);
+	h ^= h >>> 13;
+	h = Math.imul(h, 0xc2b2ae35);
+	h ^= h >>> 16;
+	return (h >>> 0) / 4294967296;
+};
+
+// What each sound goes out through: the floor's, the crowd's, the
+// building's music.
+export const FLOOR_BUS = 0;
+export const CROWD_BUS = 1;
+export const MUSIC_BUS = 2;
+export type Bus = typeof FLOOR_BUS | typeof CROWD_BUS | typeof MUSIC_BUS;
+
+// One sound to start: which, how long after the frame's moment on the
+// sound clock (s), how loud for what it is (`gain`) and where it is heard
+// from (`near`, how loud for how far off; `pan`; `echo`), the moment it
+// is (its take, pitch and level picked off it - see hash01), and whether
+// it is one of the little ones let go of first in a scramble.
+export type Heard = {
+	slot: Slot;
+	after: number;
+	gain: number;
+	near: number;
+	pan: number;
+	echo: number;
+	key: number;
+	bus: Bus;
+	fine: boolean;
+};
+
+// ONE FRAME'S SOUND: the crowd's level and the music's, whether the game is
+// heard going on (`held`: paused, a replay showing, standing still - faded
+// to `on`'s level, nothing new put down), and the first `n` of `heard`, the
+// sounds put down this frame. `at`: when it was worked out (the court's
+// clock, ms - performance.now()): on another thread, how late it came.
+export type SoundScore = {
+	at: number;
+	level: number;
+	tune: MusicLevels;
+	held: boolean;
+	on: boolean;
+	n: number;
+	heard: Heard[];
+};
+
+// A FILM'S SOUND (see film tooling): the crowd's level and the music's at
+// each tenth of a second (`when`, s from the film's start), and every sound
+// of it at real speed, `after` the film's start.
+export type SoundFilm = {
+	levels: { when: number; level: number; tune: MusicLevels }[];
+	heard: Heard[];
+};

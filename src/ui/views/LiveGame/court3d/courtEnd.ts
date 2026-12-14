@@ -1,0 +1,247 @@
+import type { Cover } from "./camera.ts";
+import { CAMERA_DEFAULTS, type CameraSettings } from "./cameraSetting.ts";
+import type { CourtTimeline } from "./director.ts";
+import { addReport, type Follow, type Shown } from "./follow.ts";
+import { benchOn, benchStart } from "./gpu/bench.ts";
+import {
+	askedReplay,
+	onCursor,
+	type PlayClock,
+	type PlayInput,
+} from "./playback.ts";
+import { logLine } from "./runLog.ts";
+import { SoundScorer } from "./sound/score.ts";
+import type { Controls, CourtSays, End, PageSays } from "./wall.ts";
+
+// THE COURT'S END OF THE WALL (see wall.ts): what it has heard from the page
+// - its controls, the camera, where the score bug is, the sound on or off -
+// and what it does with each message as it comes in. Nothing of the page's
+// here: only what the page said, kept.
+
+// A jump in the moment shown from one frame to the next this far on (game
+// ms) - or any back - is a cut (see Court3D's fromCut), and the frames just
+// after it worked out as just cut to. (Taken for one while the game plays
+// on - a slow frame at the fastest through dead time - it changes nothing:
+// what it would begin afresh is worked out already, carried on from the
+// frame before.)
+export const CUT_JUMP = 6000;
+
+// What the court has heard, and what it has said that it only says again
+// once it changes.
+export type Heard = {
+	controls: Controls;
+	camera: CameraSettings;
+	// The game's sound worked out here for the page to play, while it is on
+	// (see sound/score.ts).
+	scorer: SoundScorer | undefined;
+	// (Said to the page: paused or not, in the log; playing along given up;
+	// the card's picture shown or not; the frame rate; the card under test.)
+	pausedSaid: boolean | undefined;
+	lostSaid: boolean;
+	cardSaid: boolean | undefined;
+	fpsSaid: string;
+	testing: boolean;
+	// What the play-by-play is stepped by (see playback.ts stepPlay): the
+	// page's controls and the game as staged, filled in each frame - its
+	// asks for the next line and on to a line said to the page, where this
+	// court is (`report`) said after each step.
+	input: PlayInput;
+	report: { current: Shown | undefined };
+};
+
+const NO_CONTROLS: Controls = {
+	cursor: 0,
+	lines: 0,
+	paused: false,
+	rate: 1,
+	follower: false,
+	along: false,
+	skips: 0,
+	reporting: false,
+	jumps: false,
+	cuts: false,
+	period: "",
+	score: [0, 0],
+	size: { w: 0, h: 0 },
+	narrow: false,
+	held: false,
+	noCardWait: false,
+};
+
+export const makeHeard = (court: End<CourtSays, PageSays>): Heard => ({
+	controls: NO_CONTROLS,
+	camera: CAMERA_DEFAULTS,
+	scorer: undefined,
+	pausedSaid: undefined,
+	lostSaid: false,
+	cardSaid: undefined,
+	fpsSaid: "",
+	testing: false,
+	input: {
+		cursor: 0,
+		paused: false,
+		rate: 1,
+		follower: false,
+		along: false,
+		keyPlan: undefined,
+		eventsLength: 0,
+		onReady: () => {
+			court.say({ k: "ready" });
+		},
+		onJump: undefined,
+		report: undefined,
+	},
+	report: { current: undefined },
+});
+
+// (On to a line: said to the page - see Heard.input.)
+const jumpsOf = new WeakMap<End<CourtSays, PageSays>, (c: number) => void>();
+const jumpTo = (court: End<CourtSays, PageSays>) => {
+	let f = jumpsOf.get(court);
+	if (!f) {
+		f = (cursor: number) => {
+			court.say({ k: "jump", cursor });
+		};
+		jumpsOf.set(court, f);
+	}
+	return f;
+};
+
+// The play-by-play as it steps the court this frame: the page's controls
+// (see Controls) and the game as staged - the key plays' reel (and whether
+// it goes on in a part still to come), what was staged and how far, where
+// a clip stops - into the one kept input.
+export const playInput = (
+	court: End<CourtSays, PageSays>,
+	h: Heard,
+	tl: (CourtTimeline & { upTo?: number }) | undefined,
+	staged: {
+		keyPlan: PlayInput["keyPlan"];
+		keyMore: boolean | undefined;
+		fp: string | undefined;
+		staged: PlayInput["staged"];
+		stopAt: number | undefined;
+	},
+): PlayInput => {
+	const c = h.controls;
+	const p = h.input;
+	p.cursor = c.cursor;
+	p.paused = c.paused;
+	p.rate = c.rate;
+	p.follower = c.follower;
+	p.along = c.along;
+	p.keyPlan = staged.keyPlan;
+	p.keyMore = staged.keyMore;
+	// (How many of the page's lines the picture has staged: the rest still
+	// to come in - see parts.ts - the page held at the last of them
+	// meanwhile.)
+	p.eventsLength = Math.min(c.lines, tl?.upTo ?? Infinity);
+	p.onJump = c.jumps ? jumpTo(court) : undefined;
+	p.report = c.reporting ? h.report : undefined;
+	p.fp = staged.fp;
+	p.staged = staged.staged;
+	p.stopAt = staged.stopAt;
+	return p;
+};
+
+// WHAT THE COURT DOES WITH EACH MESSAGE FROM THE PAGE. (`staged`: the game
+// as staged, its timeline the one on the court now, if there is one.)
+export const courtHears =
+	({
+		court,
+		heard,
+		play,
+		follow,
+		staged,
+	}: {
+		court: End<CourtSays, PageSays>;
+		heard: Heard;
+		play: { current: PlayClock & { covers: Cover[]; t: number } };
+		follow: { current: Follow };
+		staged: { current: { timeline: CourtTimeline | undefined } };
+	}) =>
+	(m: PageSays) => {
+		const h = heard;
+		switch (m.k) {
+			case "controls":
+				h.controls = m.c;
+				h.pausedSaid ??= m.c.paused;
+				return;
+			case "cursor": {
+				// (Paused and on again, told in the log: drawn slower between -
+				// see pace.ts - and left out of the frame rate.)
+				if (h.pausedSaid !== m.paused) {
+					h.pausedSaid = m.paused;
+					logLine(
+						`${m.paused ? "paused" : "on again"} at ${(play.current.t / 1000).toFixed(0)} s`,
+					);
+				}
+				// Follow the page's cursor (see playback.ts).
+				const tl = staged.current.timeline;
+				if (tl) {
+					const s = play.current;
+					const { t, prevCursor } = s;
+					onCursor(s, tl, m);
+					// (A jump of the page's - fast-forward, the next play, a
+					// rewind - told in the log: what comes after it on the
+					// picture is a cut.)
+					if (prevCursor >= 0 && Math.abs(s.t - t) > CUT_JUMP) {
+						logLine(
+							`page ${m.cursor > prevCursor ? `on ${m.cursor - prevCursor}` : `back ${prevCursor - m.cursor}`} lines: cut from ${(t / 1000).toFixed(0)} s to ${(s.t / 1000).toFixed(0)} s`,
+						);
+					}
+				}
+				return;
+			}
+			case "along":
+				addReport(follow.current, m.report);
+				return;
+			case "again": {
+				// A highlight tapped: that play again, the game held while it
+				// shows - not on a court following another device's, which
+				// shows what that one does.
+				const tl = staged.current.timeline;
+				if (!tl || (h.controls.follower && !h.controls.along)) {
+					return;
+				}
+				const r = askedReplay(tl, m.cursor);
+				if (!r) {
+					return;
+				}
+				const s = play.current;
+				s.replay = r;
+				s.snapCam = true;
+				s.paceAt = -1;
+				return;
+			}
+			case "skipIntro": {
+				const s = play.current;
+				const end = staged.current.timeline?.intro?.t1;
+				if (end !== undefined && s.t < end) {
+					s.t = end;
+					s.snapCam = true;
+				}
+				return;
+			}
+			case "camera":
+				h.camera = m.settings;
+				return;
+			case "covers":
+				play.current.covers = m.covers;
+				return;
+			case "sound":
+				h.scorer = m.on
+					? new SoundScorer(m.on.night, m.on.era, m.on.organ)
+					: undefined;
+				return;
+			case "test":
+				if (benchOn()) {
+					return;
+				}
+				logLine("test started");
+				benchStart(m.at);
+				h.testing = true;
+				court.say({ k: "testing", on: true });
+				return;
+		}
+	};

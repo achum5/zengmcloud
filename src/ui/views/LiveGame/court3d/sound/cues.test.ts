@@ -2,7 +2,7 @@ import { assert, describe, test } from "vitest";
 import { compile } from "../testGame.ts";
 import { cuesOf, firstCueAt, squeaksIn } from "./cues.ts";
 import { crowdOf, levelAt } from "./crowd.ts";
-import { crowdLevelAt } from "./engine.ts";
+import { crowdLevelAt } from "./score.ts";
 import { riffsOf } from "./music.ts";
 
 describe("game sound: what is heard, and when", () => {

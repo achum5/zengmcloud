@@ -36,7 +36,7 @@ import {
 	teamColor,
 } from "./arena.ts";
 import { scorersTableFor } from "./scorersTable.ts";
-import { GameSound, type SoundFrame } from "./sound/engine.ts";
+import { GameSound } from "./sound/engine.ts";
 import { bankBytes, forgetBank, loadBank, soundEraOf } from "./sound/bank.ts";
 import { readPack } from "./sound/pack.ts";
 import { setBallSeason } from "./gameBall.ts";
@@ -174,7 +174,7 @@ import {
 } from "./leadInHeads.ts";
 import { OPEN_HOLD, STARTERS_AT } from "./leadIn.ts";
 import { LOOK } from "./gpu/look.ts";
-import { benchOn, benchStart, benchStep, benchTick } from "./gpu/bench.ts";
+import { benchOn, benchStep, benchTick } from "./gpu/bench.ts";
 import {
 	makeMeter,
 	meterHeld,
@@ -278,7 +278,6 @@ import {
 	type Warmup,
 } from "./pregame.ts";
 import {
-	addReport,
 	makeFollow,
 	heardAs,
 	newerBuild,
@@ -290,7 +289,6 @@ import {
 } from "./follow.ts";
 import { freshReload } from "../../../util/freshReload.ts";
 import {
-	askedReplay,
 	clipStopAt,
 	lastHolder,
 	makeWipe,
@@ -315,7 +313,21 @@ import {
 import { bodyOf, MESH_BUILD, type Body } from "./poses.ts";
 import { physiqueOf } from "./ratings.ts";
 import { glReport } from "./sculptGl.ts";
-import { cameraText, getCamera, onCamera } from "./cameraSetting.ts";
+import {
+	cameraText,
+	type CameraSettings,
+	getCamera,
+	onCamera,
+} from "./cameraSetting.ts";
+import { CUT_JUMP, courtHears, makeHeard, playInput } from "./courtEnd.ts";
+import {
+	type Controls,
+	type CourtSays,
+	type End,
+	makeWall,
+	type PageSays,
+} from "./wall.ts";
+import type { BugRefs } from "./ScoreBug.tsx";
 import {
 	endFor,
 	FOLLOW_RATES,
@@ -350,7 +362,7 @@ import {
 	shotClockText,
 } from "./scoreBug.ts";
 import { seriesLine } from "../gamecast/seriesLine.ts";
-import { bugShown, useBugRefs, writeBug } from "./bugWriter.ts";
+import { bugShown, type BugShown, useBugRefs, writeBug } from "./bugWriter.ts";
 import { IntroCard, IntroTitle } from "./IntroCard.tsx";
 import { onCard, type Authored } from "./authored.ts";
 import { callAt, TITLE_MS } from "./intro.ts";
@@ -471,6 +483,171 @@ const coversOf = (
 	wrap: HTMLElement | null,
 	holder: HTMLElement | null,
 ): Cover[] => [bugBoxOf(wrap, holder)].filter((b) => b !== undefined);
+
+// THE PAGE'S END OF THE WALL (see wall.ts): what the page does with each
+// message from the court - the score bug written, the sound played, what is
+// over the picture shown, the play-by-play stepped on - with the callbacks
+// and the setters of its latest render (`calls`). (Made once, out here: see
+// usePainted.)
+type PageCalls = {
+	onReady: () => void;
+	onJump: ((cursor: number) => void) | undefined;
+	onLost: (() => void) | undefined;
+	onCut: ((k: number) => void) | undefined;
+	onShown: (() => void) | undefined;
+	report: { current: Shown | undefined } | undefined;
+	authored: Authored | undefined;
+	setIntro: (intro: { call: number; on: boolean; title: boolean }) => void;
+	setEnded: (on: boolean) => void;
+	setLate: (on: boolean) => void;
+	setTesting: (on: boolean) => void;
+};
+type El = { current: HTMLDivElement | null };
+const pageHears = ({
+	page,
+	calls,
+	sound,
+	bugRefs,
+	bugWas,
+	wrapRef,
+	bugRef,
+	dipRef,
+	flashRef,
+	stingRefs,
+	replayRef,
+	gpuRef,
+	meterRef,
+	lostSaid,
+}: {
+	page: End<PageSays, CourtSays>;
+	calls: { current: PageCalls };
+	sound: { current: GameSound | undefined };
+	bugRefs: BugRefs;
+	// (What the bug was last written - see writeBug.)
+	bugWas: BugShown;
+	wrapRef: El;
+	bugRef: El;
+	dipRef: El;
+	flashRef: El;
+	stingRefs: { current: [HTMLDivElement | null, HTMLDivElement | null] };
+	replayRef: El;
+	gpuRef: { current: HTMLCanvasElement | null };
+	meterRef: El;
+	// (Playing along given up, said to the page once - by the court, or by
+	// the page itself: see onLost.)
+	lostSaid: { current: boolean };
+}) => {
+	// (Where the caption is: measured with the score bug - see measure.)
+	let caption: Box | undefined;
+	return (m: CourtSays) => {
+		const c = calls.current;
+		switch (m.k) {
+			case "bug":
+				writeBug(bugRefs, bugWas, m.now);
+				return;
+			case "ended":
+				c.setEnded(m.on);
+				return;
+			case "late":
+				c.setLate(m.on);
+				return;
+			case "intro":
+				c.setIntro({ call: m.call, on: m.on, title: m.title });
+				return;
+			case "sound":
+				sound.current?.hear(m.score);
+				return;
+			case "over": {
+				setOpacity(dipRef.current, m.dip);
+				setOpacity(flashRef.current, m.flash);
+				showCaption(captionOf(wrapRef.current), caption, m.ball, m.replay);
+				showWipe(
+					stingRefs.current,
+					replayRef.current,
+					m.sting,
+					m.side,
+					m.replay,
+					m.w,
+					m.h,
+				);
+				return;
+			}
+			case "measure": {
+				const covers = coversOf(wrapRef.current, bugRef.current);
+				caption = boxOf(wrapRef.current, captionOf(wrapRef.current));
+				page.say({ k: "covers", covers });
+				return;
+			}
+			case "card": {
+				const el = gpuRef.current;
+				const shown = m.on ? "visible" : "hidden";
+				if (el && el.style.visibility !== shown) {
+					el.style.visibility = shown;
+				}
+				return;
+			}
+			case "fps":
+				if (meterRef.current) {
+					meterRef.current.textContent = m.text;
+				}
+				return;
+			case "testing":
+				c.setTesting(m.on);
+				return;
+			case "ready":
+				c.onReady();
+				return;
+			case "jump":
+				c.onJump?.(m.cursor);
+				return;
+			case "cut":
+				c.onCut?.(m.clip);
+				return;
+			case "lost":
+				if (!lostSaid.current) {
+					lostSaid.current = true;
+					c.onLost?.();
+				}
+				return;
+			case "shown":
+				c.onShown?.();
+				return;
+			case "report":
+				if (c.report) {
+					c.report.current = m.at;
+				}
+				return;
+			case "sceneAt":
+				c.authored?.onTick?.(m.t);
+				return;
+			case "sceneEnd":
+				c.authored?.onEnd?.();
+				return;
+		}
+	};
+};
+
+// (Any of the page's controls changed since they were last told the court.)
+const sameControls = (a: Controls | undefined, b: Controls): boolean =>
+	!!a &&
+	a.cursor === b.cursor &&
+	a.lines === b.lines &&
+	a.paused === b.paused &&
+	a.rate === b.rate &&
+	a.follower === b.follower &&
+	a.along === b.along &&
+	a.skips === b.skips &&
+	a.reporting === b.reporting &&
+	a.jumps === b.jumps &&
+	a.cuts === b.cuts &&
+	a.period === b.period &&
+	a.score[0] === b.score[0] &&
+	a.score[1] === b.score[1] &&
+	a.size.w === b.size.w &&
+	a.size.h === b.size.h &&
+	a.narrow === b.narrow &&
+	a.held === b.held &&
+	a.noCardWait === b.noCardWait;
 // WHAT THE COURT IS DOING ON THIS DEVICE, in a line of a capture of the log
 // (see syncDebugStore): how fine the picture is - its rows, the screen
 // pixels to each of its own, and how many sizes coarser than the finest it
@@ -504,8 +681,8 @@ const ownCameraAt = (
 	moment: Moment,
 	tl: CourtTimeline,
 	s: { ownEnd: number },
+	settings: CameraSettings,
 ) => {
-	const settings = getCamera();
 	const stand = standOf(settings);
 	if (!stand && settings.follow === undefined) {
 		return undefined;
@@ -576,13 +753,9 @@ const DEFAULT_PAD = "#8c1d40";
 // it was not to be had - see courtTexture's missing.)
 const COURT_AGAIN_MS = [2000, 5000, 15_000];
 
-// A jump in the moment shown from one frame to the next this far on (game
-// ms) - or any back - is a cut (see fromCut), and the frames just after it
-// worked out as just cut to. (Taken for one while the game plays on - a
-// slow frame at the fastest through dead time - it changes nothing: what
-// it would begin afresh is worked out already, carried on from the frame
-// before.)
-const CUT_JUMP = 6000;
+// A jump in the moment shown this far on, or any back (see courtEnd.ts
+// CUT_JUMP), is a cut (see fromCut): this many frames just after it worked
+// out as just cut to.
 const CUT_FRAMES = 3;
 // (The next key play worked out ahead from this long before the jump to it,
 // screen ms - see cutSoon.)
@@ -637,13 +810,6 @@ const usePainted = <P extends object, R, N, J, B>(
 		() => ({ ...paint, rafters, banners, jumbotron, bowl }),
 		[paint, rafters, banners, jumbotron, bowl],
 	);
-
-// How many of the page's events the picture has staged: the rest still to
-// come in (see parts.ts), the page held at the last of them meanwhile.
-const stagedLength = (
-	events: unknown[] | undefined,
-	tl: Staged | undefined,
-): number => Math.min(events?.length ?? 0, tl?.upTo ?? Infinity);
 
 type Props = {
 	// The game's full play-by-play, never consumed.
@@ -928,10 +1094,12 @@ const Court3D = ({
 	useLayoutEffect(() => {
 		rendered.current = timed.current ? renderEnds() : undefined;
 	});
+	// THE WALL between the court and the page (see wall.ts): the court's
+	// end, and what it has heard from the page (see courtEnd.ts).
+	const wall = useState(makeWall)[0];
+	const heard = useState(() => makeHeard(wall.court))[0];
 	const onShotsRef = useRef(onShots);
 	onShotsRef.current = onShots;
-	const onCutRef = useRef(onCut);
-	onCutRef.current = onCut;
 	// (The last cut the picture got to.)
 	const cutSeen = useRef(-1);
 	const onStagedRef = useRef(onStaged);
@@ -2647,19 +2815,9 @@ const Court3D = ({
 	});
 	const [logAsking, setLogAsking] = useState(false);
 	const [logAsk, setLogAsk] = useState("");
-	// The card put to the test (see bench.ts), till it is done.
+	// The card put to the test (see bench.ts), till the court says it is
+	// done.
 	const [testing, setTesting] = useState(false);
-	useEffect(() => {
-		if (!testing) {
-			return;
-		}
-		const id = setInterval(() => {
-			if (!benchOn()) {
-				setTesting(false);
-			}
-		}, 500);
-		return () => clearInterval(id);
-	}, [testing]);
 	const size = useViewSize(wrapRef);
 	const narrow = size.w < NARROW_W;
 
@@ -2770,7 +2928,6 @@ const Court3D = ({
 		dodgeSide: 0,
 		covers: [] as Cover[],
 		coversAt: -Infinity,
-		caption: undefined as Box | undefined,
 		heldBy: undefined as number | undefined,
 		heldAt: -Infinity,
 		last: undefined as number | undefined,
@@ -2811,8 +2968,6 @@ const Court3D = ({
 		w: 0,
 		pace: 1,
 		paceAt: -1,
-		// What the bug was last written (see writeBug).
-		bug: bugShown(),
 		// Which of its cameras the replay showing is seen from (see
 		// replayRig): a cut to the other is straight there, through a flash
 		// (when it went off, and when it was last held).
@@ -2869,40 +3024,19 @@ const Court3D = ({
 		}
 	}, [timeline]);
 
-	// (Paused and on again, told in the log: drawn slower between - see
-	// pace.ts - and left out of the frame rate.)
-	const pausedSaid = useRef(paused);
+	// The page's cursor moved - or paused, "next play", stepped or not: the
+	// court follows it (see courtEnd.ts), and again onto each new picture of
+	// the game.
 	useEffect(() => {
-		if (pausedSaid.current !== paused) {
-			pausedSaid.current = paused;
-			logLine(
-				`${paused ? "paused" : "on again"} at ${(play.current.t / 1000).toFixed(0)} s`,
-			);
-		}
-	}, [paused]);
-
-	// Follow the page's cursor (see playback.ts).
-	useEffect(() => {
-		if (timeline) {
-			const s = play.current;
-			const { t, prevCursor } = s;
-			onCursor(s, timeline, { cursor, paused, skips, follower });
-			// (A jump of the page's - fast-forward, the next play, a rewind -
-			// told in the log: what comes after it on the picture is a cut.)
-			if (prevCursor >= 0 && Math.abs(s.t - t) > CUT_JUMP) {
-				logLine(
-					`page ${cursor > prevCursor ? `on ${cursor - prevCursor}` : `back ${prevCursor - cursor}`} lines: cut from ${(t / 1000).toFixed(0)} s to ${(s.t / 1000).toFixed(0)} s`,
-				);
-			}
-		}
-	}, [cursor, follower, paused, skips, timeline]);
+		wall.page.say({ k: "cursor", cursor, paused, skips, follower });
+	}, [wall, cursor, follower, paused, skips, timeline]);
 
 	const alongWith = useRef(makeFollow());
 	useEffect(() => {
 		if (along) {
-			addReport(alongWith.current, along);
+			wall.page.say({ k: "along", report: along });
 		}
-	}, [along]);
+	}, [wall, along]);
 	// Playing along with a court that staged something else: stepped line
 	// by line instead, said once.
 	// (And, the other court's build the newer, this page to be loaded again:
@@ -2971,14 +3105,6 @@ const Court3D = ({
 	// the sounds fetched once it is on.
 	const soundOn = useSound() && !preview && !authoredProp;
 	const sound = useRef<GameSound | undefined>(undefined);
-	const soundCam = useRef<Camera | undefined>(undefined);
-	const soundFrame = useRef<SoundFrame>({
-		tl: undefined as unknown as CourtTimeline,
-		t: 0,
-		rate: 0,
-		on: false,
-		cam: undefined,
-	});
 	const playoffsNight = !!boxScore?.playoffs;
 	const attNight: number | undefined = boxScore?.att;
 	const capacityNight: number | undefined = boxScore?.arena?.capacity;
@@ -3019,6 +3145,12 @@ const Court3D = ({
 			const bank = await loadBank(ctx, era, pack);
 			if (!gone) {
 				g.setBank(bank);
+				// (Each frame's sound worked out by the court from now on, and
+				// said to the page to play - see sound/score.ts.)
+				wall.page.say({
+					k: "sound",
+					on: { night: g.night, era, organ: g.organ },
+				});
 				logLine(
 					`game sound in: ${(bankBytes(bank) / 1e6).toFixed(1)} MB held${pack ? `, sound pack ${pack.takes.size} sounds` : ""} (${Math.round(performance.now() - began)} ms)`,
 				);
@@ -3026,6 +3158,7 @@ const Court3D = ({
 		})();
 		return () => {
 			gone = true;
+			wall.page.say({ k: "sound", on: undefined });
 			awake();
 			loud();
 			g.dispose();
@@ -3035,16 +3168,9 @@ const Court3D = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [soundOn, gid]);
 
+	// The game as staged and as it looks, read by the animation loop, which
+	// outlives any one render.
 	const live = useRef({
-		cursor,
-		paused,
-		rate,
-		follower,
-		along: !!along,
-		report,
-		onReady,
-		onJump,
-		onLost,
 		keyPlan,
 		keyMore,
 		keyQuick: condensed,
@@ -3056,43 +3182,18 @@ const Court3D = ({
 		pregame,
 		clocks,
 		fouls,
-		size,
-		narrow,
 		homePad,
 		lineColor,
 		collegeLines,
 		apron,
 		warmups,
 		teamColors,
-		setIntro,
-		setEnded,
-		setLate,
 		numPeriods,
-		// The period, as the page's box score has it ("Q4", "OT").
-		period: boxScore?.quarterShort ?? "",
-		// The score [road, home], as the score bug has it.
-		score: [boxScore?.teams?.[1]?.pts ?? 0, boxScore?.teams?.[0]?.pts ?? 0] as [
-			number,
-			number,
-		],
-		eventsLength: stagedLength(events, timeline),
 		preview,
 		authored,
-		held,
-		noCardWait,
-		onShown,
 		gym: gymVenue,
 	});
 	live.current = {
-		cursor,
-		paused,
-		rate,
-		follower,
-		along: !!along,
-		report,
-		onReady,
-		onJump,
-		onLost,
 		keyPlan,
 		keyMore,
 		keyQuick: condensed,
@@ -3104,53 +3205,121 @@ const Court3D = ({
 		pregame,
 		clocks,
 		fouls,
-		size,
-		narrow,
 		homePad,
 		lineColor,
 		collegeLines,
 		apron,
 		warmups,
 		teamColors,
-		setIntro,
-		setEnded,
-		setLate,
 		numPeriods,
-		// The period, as the page's box score has it ("Q4", "OT").
-		period: boxScore?.quarterShort ?? "",
-		// The score [road, home], as the score bug has it.
-		score: [boxScore?.teams?.[1]?.pts ?? 0, boxScore?.teams?.[0]?.pts ?? 0] as [
-			number,
-			number,
-		],
-		eventsLength: stagedLength(events, timeline),
 		preview,
 		authored,
-		held,
-		noCardWait,
-		onShown,
 		gym: gymVenue,
 	};
 
-	// A highlight tapped: that play again, the game held while it shows -
-	// not on a court following another device's, which shows what that one
-	// does.
+	// THE COURT'S END OF THE WALL hears the page (see courtEnd.ts) - and the
+	// page's end hears the court: the score bug written, the sound played,
+	// what is over the picture shown, the play-by-play stepped on (see
+	// pageHears), each with what the page has now.
+	const calls = useRef<PageCalls>({
+		onReady,
+		onJump,
+		onLost,
+		onCut,
+		onShown,
+		report,
+		authored,
+		setIntro,
+		setEnded,
+		setLate,
+		setTesting,
+	});
+	calls.current = {
+		onReady,
+		onJump,
+		onLost,
+		onCut,
+		onShown,
+		report,
+		authored,
+		setIntro,
+		setEnded,
+		setLate,
+		setTesting,
+	};
+	useState(() => {
+		wall.court.hear(
+			courtHears({
+				court: wall.court,
+				heard,
+				play,
+				follow: alongWith,
+				staged: live,
+			}),
+		);
+		wall.page.hear(
+			pageHears({
+				page: wall.page,
+				calls,
+				sound,
+				bugRefs,
+				bugWas: bugShown(),
+				wrapRef,
+				bugRef,
+				dipRef,
+				flashRef,
+				stingRefs,
+				replayRef,
+				gpuRef,
+				meterRef,
+				lostSaid,
+			}),
+		);
+		// (The camera, as this device has it: and each time it is changed -
+		// see below.)
+		wall.page.say({ k: "camera", settings: getCamera() });
+	});
+	useEffect(
+		() =>
+			onCamera((settings) => {
+				wall.page.say({ k: "camera", settings });
+			}),
+		[wall],
+	);
+	// THE PAGE'S CONTROLS, told the court as any of them changes (see
+	// Controls).
+	const controls: Controls = {
+		cursor,
+		lines: events?.length ?? 0,
+		paused,
+		rate,
+		follower,
+		along: !!along,
+		skips,
+		reporting: !!report,
+		jumps: !!onJump,
+		cuts: !!onCut,
+		// The period, as the page's box score has it ("Q4", "OT").
+		period: boxScore?.quarterShort ?? "",
+		// The score [road, home], as the score bug has it.
+		score: [boxScore?.teams?.[1]?.pts ?? 0, boxScore?.teams?.[0]?.pts ?? 0],
+		size,
+		narrow,
+		held,
+		noCardWait,
+	};
+	const controlsSaid = useRef<Controls | undefined>(undefined);
+	if (!sameControls(controlsSaid.current, controls)) {
+		controlsSaid.current = controls;
+		wall.page.say({ k: "controls", c: controls });
+	}
+
+	// A highlight tapped: that play again (see courtEnd.ts).
 	const askedN = replayAsk?.n;
 	useEffect(() => {
-		if (askedN === undefined || !replayAsk || !timeline) {
-			return;
+		if (askedN !== undefined && replayAsk) {
+			wall.page.say({ k: "again", cursor: replayAsk.cursor });
 		}
-		if (follower && !along) {
-			return;
-		}
-		const r = askedReplay(timeline, replayAsk.cursor);
-		if (!r) {
-			return;
-		}
-		const s = play.current;
-		s.replay = r;
-		s.snapCam = true;
-		s.paceAt = -1;
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [askedN]);
 
@@ -3162,7 +3331,9 @@ const Court3D = ({
 		// gpu/setting.ts) and has one - and the frame rate over it.
 		const drawn = gpuHere();
 		let gpu = drawn && gpuRef.current ? gpuScene(gpuRef.current) : undefined;
-		if (gpu && live.current.noCardWait) {
+		// (What the court says, said through its end of the wall.)
+		const say = wall.court.say;
+		if (gpu && heard.controls.noCardWait) {
 			gpu.waits = false;
 		}
 		const gpuMade = gpu;
@@ -3270,6 +3441,16 @@ const Court3D = ({
 		pacing.fixed = gpu !== undefined;
 		// The size the canvas is laid on the page at (CSS px).
 		const laid = { w: 0, h: 0 };
+		// (The camera the last picture was drawn from: the sound heard from
+		// it - see sound/score.ts.)
+		let soundCam: Camera | undefined;
+		// (The frame rate over the picture, said as it changes.)
+		const sayFps = (text: string) => {
+			if (text !== heard.fpsSaid) {
+				heard.fpsSaid = text;
+				say({ k: "fps", text });
+			}
+		};
 		const lookOf = (pid: number) => looks.current.get(pid)!;
 		const bodyOfPid = (pid: number) => bodies.current.get(pid) ?? bodyOf();
 		// EACH MAN'S NEXT STEP WORKED OUT AHEAD (see evaluate.ts
@@ -3407,6 +3588,8 @@ const Court3D = ({
 		) => {
 			const began = performance.now();
 			const p = live.current;
+			// (The page's controls, as last heard - see courtEnd.ts.)
+			const pc = heard.controls;
 			// (Whole possessions, or on to the action - see pacing.ts.)
 			showWhole(p.whole);
 			// (Nothing till the players' body is here - see mesh.)
@@ -3445,7 +3628,7 @@ const Court3D = ({
 				p.timeline &&
 				goesOn(p.timeline, more) &&
 				(s.t >= (seam?.since ?? p.timeline.end - 1) ||
-					p.cursor > (p.timeline.upTo ?? Infinity) ||
+					pc.cursor > (p.timeline.upTo ?? Infinity) ||
 					reelDone)
 			) {
 				const swapFrom = performance.now();
@@ -3454,12 +3637,11 @@ const Court3D = ({
 				s.prevCursor = Math.min(s.prevCursor, p.timeline.upTo ?? Infinity);
 				p.timeline = more;
 				p.staged = stagedSpan(more);
-				p.eventsLength = stagedLength(eventsRef.current, more);
 				onCursor(s, more, {
-					cursor: p.cursor,
-					paused: p.paused,
+					cursor: pc.cursor,
+					paused: pc.paused,
 					skips: s.prevSkips,
-					follower: p.follower,
+					follower: pc.follower,
 				});
 				// The next few frames worked out as just cut to (see fromCut):
 				// nothing each man did is worked out yet on the new picture of
@@ -3511,13 +3693,13 @@ const Court3D = ({
 					s.snapCam = true;
 					s.keyDip = now;
 				}
-				if (p.paused) {
+				if (pc.paused) {
 					s.last = now;
 				}
 			}
 			const { dt, rate, cut } = stepPlay(
 				s,
-				p,
+				playInput(wall.court, heard, p.timeline, p),
 				alongWith.current,
 				tl,
 				staging,
@@ -3525,25 +3707,32 @@ const Court3D = ({
 				Date.now(),
 				p.authored ? Infinity : undefined,
 			);
+			// (Where this court is, for anyone watching along - see follow.ts.)
+			const shownHere = heard.report.current;
+			if (shownHere) {
+				heard.report.current = undefined;
+				say({ k: "report", at: shownHere });
+			}
 			// (For the frame rate meter: the game stepped on.)
 			const stepMs = performance.now() - began;
-			if (sound.current) {
-				// (One frame kept and filled in, not one made each frame; the
-				// camera the last picture was drawn from.)
-				const sf = soundFrame.current;
-				sf.tl = tl;
-				sf.t = s.t;
-				sf.rate = rate;
-				sf.on = !p.paused && !s.replay;
-				sf.cam = soundCam.current;
-				sound.current.tick(sf);
+			if (heard.scorer) {
+				say({
+					k: "sound",
+					score: heard.scorer.frame(
+						tl,
+						s.t,
+						rate,
+						!pc.paused && !s.replay,
+						soundCam,
+					),
+				});
 			}
-			if (!staging && tl.clips && onCutRef.current) {
+			if (!staging && tl.clips && pc.cuts) {
 				const k = tl.clips.findLastIndex((c) => c <= s.t);
 				if (k !== cutSeen.current) {
 					cutSeen.current = k;
 					if (k >= 0) {
-						onCutRef.current(k);
+						say({ k: "cut", clip: k });
 					}
 				}
 			}
@@ -3552,11 +3741,13 @@ const Court3D = ({
 				s.t = p.authored.ms;
 				if (!s.authoredOver) {
 					s.authoredOver = true;
-					p.authored.onEnd?.();
+					if (p.authored.onEnd) {
+						say({ k: "sceneEnd" });
+					}
 				}
 			}
-			if (p.authored && staging) {
-				p.authored.onTick?.(s.t);
+			if (p.authored && staging && p.authored.onTick) {
+				say({ k: "sceneAt", t: s.t });
 			}
 			// A look at the court: the warm-ups over, round again from the top.
 			if (p.preview && staging && s.t >= WARMUP_MS) {
@@ -3564,9 +3755,9 @@ const Court3D = ({
 				s.snapCam = true;
 				s.keyDip = now;
 			}
-			if (s.lost && p.along && !lostSaid.current) {
-				lostSaid.current = true;
-				p.onLost?.();
+			if (s.lost && pc.along && !heard.lostSaid) {
+				heard.lostSaid = true;
+				say({ k: "lost" });
 			}
 			// The card's first frames (under black - see warming) not begun
 			// while the lead-in's open is still moving over them: each of
@@ -3617,7 +3808,7 @@ const Court3D = ({
 				heldBack(now, "no canvas");
 				return;
 			}
-			const { w, h } = p.size;
+			const { w, h } = pc.size;
 			if (w <= 0 || h <= 0) {
 				heldBack(now, `no room on the page (${w}x${h})`);
 				return;
@@ -3635,18 +3826,16 @@ const Court3D = ({
 				s.keyHold = now;
 			}
 			const gpuCanvas = gpuRef.current;
-			if (gpuCanvas) {
-				const shown = card ? "visible" : "hidden";
-				if (gpuCanvas.style.visibility !== shown) {
-					gpuCanvas.style.visibility = shown;
-				}
+			if (gpuCanvas && heard.cardSaid !== !!card) {
+				heard.cardSaid = !!card;
+				say({ k: "card", on: !!card });
 			}
 			// The picture: fine (see resolution.ts), each of its pixels a whole
 			// number of the screen's - on the card, as fine as the screen.
 			const { art, dpr, fw, fh } =
 				card && gpuCanvas
-					? sizeCard(gpuCanvas, p.size, cardRes, gpuLaid, touch)
-					: sizeCanvas(canvas, p.size, res, laid);
+					? sizeCard(gpuCanvas, pc.size, cardRes, gpuLaid, touch)
+					: sizeCanvas(canvas, pc.size, res, laid);
 
 			const replay = s.replay;
 			// Cut to (on to the next key play, back into a replay, on past
@@ -3681,7 +3870,7 @@ const Court3D = ({
 			}
 			// (For the frame rate meter: the moment worked out.)
 			const evalMs = performance.now() - evalFrom;
-			if (!staging && !replay && !p.paused) {
+			if (!staging && !replay && !pc.paused) {
 				// (Not into a frame still worked out as just cut to: see
 				// fromCut.)
 				if (s.cutLeft === 0) {
@@ -3695,14 +3884,14 @@ const Court3D = ({
 			// line; at the starting lineups, each man called.
 			const arenaView = replay
 				? undefined
-				: arenaAim(tl, s.t, p.narrow, !!card && !!p.gym);
+				: arenaAim(tl, s.t, pc.narrow, !!card && !!p.gym);
 			const closeView =
-				replay || arenaView ? undefined : closeUpAim(tl, moment, p.narrow);
+				replay || arenaView ? undefined : closeUpAim(tl, moment, pc.narrow);
 			const view = replay
 				? undefined
 				: staging && p.authored
-					? p.authored.aim(s.t, p.narrow, moment)
-					: (arenaView ?? closeView ?? introAim(tl, moment, p.narrow));
+					? p.authored.aim(s.t, pc.narrow, moment)
+					: (arenaView ?? closeView ?? introAim(tl, moment, pc.narrow));
 			// (What the picture is on, for the log - the game's own picture
 			// unsaid.)
 			const shotName = staging
@@ -3733,13 +3922,15 @@ const Court3D = ({
 				s.introOn = on;
 				s.introCall = k;
 				s.introTitle = title;
-				p.setIntro({ call: k, on, title });
+				say({ k: "intro", call: k, on, title });
 			}
 			// The camera as whoever is watching has it (see cameraSetting.ts):
 			// any but the broadcast's on the play, through the game itself -
 			// not a replay, a look round the building, a scene of its own.
 			const own =
-				replay || view || staging ? undefined : ownCameraAt(moment, tl, s);
+				replay || view || staging
+					? undefined
+					: ownCameraAt(moment, tl, s, heard.camera);
 			if (own?.key !== s.ownKey) {
 				// (Onto another camera in the game itself, or back onto the
 				// broadcast's: a cut.)
@@ -3755,10 +3946,10 @@ const Court3D = ({
 				: (view?.shot ??
 					own?.shot ??
 					(staging
-						? warmupAim(s.t, p.narrow, fit)
+						? warmupAim(s.t, pc.narrow, fit)
 						: zoomedOn(
-								aimFor(moment, p.narrow, tl, fit),
-								getCamera().zoom,
+								aimFor(moment, pc.narrow, tl, fit),
+								heard.camera.zoom,
 								fit,
 								moment.ball,
 								midAcross(moment.players),
@@ -3794,10 +3985,11 @@ const Court3D = ({
 				own?.rates,
 			);
 			s.snapCam = false;
+			// (Where the score bug is, asked of the page now and then: the
+			// answer in s.covers - see courtEnd.ts.)
 			if (now - s.coversAt > 500) {
 				s.coversAt = now;
-				s.covers = coversOf(wrapRef.current, bugRef.current);
-				s.caption = boxOf(wrapRef.current, captionOf(wrapRef.current));
+				say({ k: "measure" });
 			}
 			// The man with the ball (or the ball, loose or in the air) never
 			// left behind the score bug: the camera eased over off him.
@@ -3833,7 +4025,7 @@ const Court3D = ({
 				);
 			}
 			s.dodgeAim = dodge;
-			const cam = (soundCam.current = own?.stand
+			const cam = (soundCam = own?.stand
 				? standCamera(own.stand, s, s.ownEnd, fw, fh)
 				: makeCamera(
 						{
@@ -3857,7 +4049,7 @@ const Court3D = ({
 			const flash = holdReady(s, sprites, s.wipe, !!replay, s.flashAt, now);
 			// The wipe: in over the picture to the cut into a replay or out of
 			// it, held there while need be, then on off it.
-			const sting = wipeAt(s.wipe, s, now, p.rate, rate);
+			const sting = wipeAt(s.wipe, s, now, pc.rate, rate);
 			// (Whose play it is: the man who made the one in the replay, or the
 			// one it is about to show - kept through the wipe back out of it.)
 			if (sting !== undefined) {
@@ -3882,7 +4074,7 @@ const Court3D = ({
 				keyDip: Math.max(s.keyDip, s.keyHold),
 				now,
 				keyOut:
-					p.keyPlan && !p.follower && !p.paused
+					p.keyPlan && !pc.follower && !pc.paused
 						? keyOutAt(
 								p.keyPlan,
 								s.t,
@@ -3904,24 +4096,18 @@ const Court3D = ({
 				dt,
 				now,
 			);
-			setOpacity(dipRef.current, o);
-			setOpacity(flashRef.current, flash);
 			const ballAt = project(cam, moment.ball);
-			showCaption(
-				captionOf(wrapRef.current),
-				s.caption,
-				{ x: ballAt.x / fw, y: ballAt.y / fh },
-				!!replay,
-			);
-			showWipe(
-				stingRefs.current,
-				replayRef.current,
+			say({
+				k: "over",
+				dip: o,
+				flash,
 				sting,
-				s.wipeSide,
-				!!replay,
+				side: s.wipeSide,
+				replay: !!replay,
+				ball: { x: ballAt.x / fw, y: ballAt.y / fh },
 				w,
 				h,
-			);
+			});
 			// The crowd on its feet after a big play, arms going up and out -
 			// and the whole way through a tight finish.
 			const crowd = crowdAt(tl, moment.t, now);
@@ -3938,18 +4124,18 @@ const Court3D = ({
 			const ended = final || between;
 			if (ended !== s.ended) {
 				s.ended = ended;
-				p.setEnded(ended);
+				say({ k: "ended", on: ended });
 			}
 			const late =
 				!staging && !!p.clocks && finalStretchAt(p.clocks, s.t, p.numPeriods);
 			if (late !== s.late) {
 				s.late = late;
-				p.setLate(late);
+				say({ k: "late", on: late });
 			}
 			if (final) {
-				clockText = finalText(p.period);
+				clockText = finalText(pc.period);
 			} else if (between) {
-				clockText = breakText(p.period, p.numPeriods);
+				clockText = breakText(pc.period, p.numPeriods);
 			} else if (p.clocks) {
 				const game = gameClockAt(p.clocks, s.t);
 				const shot = shotClockAt(p.clocks, s.t);
@@ -4005,9 +4191,9 @@ const Court3D = ({
 				apron: p.apron,
 				warmups: p.warmups,
 				shotClock: shotText,
-				score: staging ? undefined : p.score,
+				score: staging ? undefined : pc.score,
 				clock: clockText,
-				period: p.period,
+				period: pc.period,
 				arena: {
 					court: courtPicture.current,
 					around: aroundRef.current,
@@ -4190,7 +4376,7 @@ const Court3D = ({
 				if (!warming && !saidShown) {
 					saidShown = true;
 					pictureUp.current = true;
-					live.current.onShown?.();
+					say({ k: "shown" });
 				}
 				const done = performance.now();
 				// (The page's work in the frame itself.)
@@ -4263,7 +4449,7 @@ const Court3D = ({
 					const game = drawStart - began;
 					meterTick(
 						meter,
-						meterRef.current,
+						sayFps,
 						shownAt,
 						work,
 						card
@@ -4310,7 +4496,7 @@ const Court3D = ({
 							where: `${
 								staging
 									? "pregame"
-									: `${p.period || "?"} at ${(s.t / 1000).toFixed(0)} s${shotName ? ` · ${shotName}` : ""}`
+									: `${pc.period || "?"} at ${(s.t / 1000).toFixed(0)} s${shotName ? ` · ${shotName}` : ""}`
 							}${warm ? " · under black, made ready" : ""}`,
 							shot: staging ? "pregame" : shotName,
 							gl: gpu ? glCount : undefined,
@@ -4374,25 +4560,28 @@ const Court3D = ({
 			// Each side's fouls this period - or BONUS - in the bug's order,
 			// visitors first (the marks are in box score order, home first).
 			const f = p.fouls ? foulsAt(p.fouls, s.t) : undefined;
-			writeBug(bugRefs, s.bug, {
-				clock: clockText,
-				shot: bugShot,
-				low: bugShot !== "" && Number(bugShot) < SHOT_LOW,
-				fouls:
-					f &&
-					(([1, 0] as const).map((k) =>
-						f.bonus[k] ? "BONUS" : `FOULS ${f.fouls[k]}`,
-					) as [string, string]),
-				counts: f && [f.fouls[1], f.fouls[0]],
-				bonus: f && [f.bonus[1], f.bonus[0]],
-				ball: offenseAt(tl, s.t),
+			say({
+				k: "bug",
+				now: {
+					clock: clockText,
+					shot: bugShot,
+					low: bugShot !== "" && Number(bugShot) < SHOT_LOW,
+					fouls:
+						f &&
+						(([1, 0] as const).map((k) =>
+							f.bonus[k] ? "BONUS" : `FOULS ${f.fouls[k]}`,
+						) as [string, string]),
+					counts: f && [f.fouls[1], f.fouls[0]],
+					bonus: f && [f.bonus[1], f.bonus[0]],
+					ball: offenseAt(tl, s.t),
+				},
 			});
 		};
 
 		const stop = runFrames({
 			canvas: canvasRef.current,
 			pacing,
-			held: () => live.current.held,
+			held: () => heard.controls.held,
 			// (The time held not a frame late: neither for the log nor for
 			// the picture's size.)
 			resumed: (now) => {
@@ -4406,9 +4595,14 @@ const Court3D = ({
 			// it is drawn.)
 			still: () => {
 				const s = play.current;
-				return live.current.paused && !s.stepping && !s.replay && !benchOn();
+				return heard.controls.paused && !s.stepping && !s.replay && !benchOn();
 			},
 			tick: (now, draw, still) => {
+				// (The card's test over: said to the page - see gpu/bench.ts.)
+				if (heard.testing && !benchOn()) {
+					heard.testing = false;
+					say({ k: "testing", on: false });
+				}
 				const a = ahead;
 				ahead = undefined;
 				// (Asked for after the frame before, and never begun.)
@@ -4495,7 +4689,7 @@ const Court3D = ({
 				);
 			}
 		};
-	}, [bugRefs]);
+	}, [wall, heard]);
 
 	// The score off the live box score, never off `away`/`home`: on a replay
 	// those are copies (that night's looks laid over each team), made once when
@@ -4655,13 +4849,8 @@ const Court3D = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [showPlan, roster, away, home, leaders, facesVersion, headshots]);
 	const skipIntro = useCallback(() => {
-		const s = play.current;
-		const end = timeline?.intro?.t1;
-		if (end !== undefined && s.t < end) {
-			s.t = end;
-			s.snapCam = true;
-		}
-	}, [timeline]);
+		wall.page.say({ k: "skipIntro" });
+	}, [wall]);
 
 	const awayPts: number = boxScore?.teams?.[1]?.pts ?? 0;
 	const homePts: number = boxScore?.teams?.[0]?.pts ?? 0;
@@ -4859,12 +5048,7 @@ const Court3D = ({
 								}}
 								onClick={(e) => {
 									e.stopPropagation();
-									if (benchOn()) {
-										return;
-									}
-									logLine("test started");
-									benchStart(performance.now());
-									setTesting(true);
+									wall.page.say({ k: "test", at: performance.now() });
 								}}
 							>
 								{testing ? "Testing…" : "Test"}

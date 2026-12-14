@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1398,
+		date: "2026-12-14",
+		text: "More groundwork for smoother 3D on phones: the 3D game's sound, score bug and controls now talk to the court only by passing messages, so the court can move off the page's main thread next. The game sounds and looks exactly the same.",
+	},
+	{
 		n: 1397,
 		date: "2026-12-14",
 		text: "3D games no longer jolt out of fast-forward. Coming out of a dead ball, the picture now eases from 18x back down to real speed over about 0.7 seconds instead of slamming on the brakes in a fifth of a second, so the next play comes up smoothly. A game takes about a minute longer to watch.",
