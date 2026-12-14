@@ -1,6 +1,7 @@
 import { assert, test } from "vitest";
 import {
 	defensiveBrake,
+	driveFrom,
 	driven,
 	poseOf,
 	type PlayerState,
@@ -72,4 +73,55 @@ test("a lifted leg stays free and an extended trailing leg bends only within rea
 	assert.equal(q.kneeN, p.kneeN);
 	assert.isAbove(q.kneeF, p.kneeF);
 	assert.isBelow(q.kneeF, p.kneeF + 24);
+});
+
+test("stopping and restarting ease through every sample boundary", () => {
+	const speed = (t: number) => (t < 0 || t >= 400 ? 15 : 0);
+	const h = 0.001;
+	for (let t = -50; t <= 800; t += 50) {
+		const a = driveFrom(speed, t - h);
+		const c = driveFrom(speed, t + h);
+		assert.isBelow(Math.abs(c - a), 0.0001);
+	}
+	assert.equal(driveFrom(speed, 0), 0);
+	assert.equal(driveFrom(speed, 180), -1);
+	assert.equal(driveFrom(speed, 400), 0);
+	assert.equal(driveFrom(speed, 600), 1);
+});
+
+test("drive follows the weighted acceleration delay and reads only past speeds", () => {
+	for (const t of [400, 415, 439.9, 440, 478]) {
+		let reads = 0;
+		const drive = driveFrom(at => {
+			reads++;
+			assert.isAtMost(at, t);
+			return 10 * (at / 1000) ** 2;
+		}, t);
+		// The 200 ms difference measures acceleration at its midpoint.
+		const acceleration = (20 * (t - 100 - 100)) / 1000;
+		assert.closeTo(drive, (acceleration / 28 - 0.08) / 0.92, 1e-10);
+		assert.equal(reads, 8);
+	}
+});
+
+test("explicit drive windows still sample the requested instant", () => {
+	const speed = (t: number) => (t < 0 ? 15 : 0);
+	assert.equal(driveFrom(speed, 0, 200, [0]), -1);
+	assert.equal(driveFrom(speed, 0, 200, [10]), 0);
+});
+
+test("a hard stop spreads knee flexion over frames at common playback rates", () => {
+	for (const fps of [30, 60, 120]) {
+		const dt = 1000 / fps;
+		for (let offset = 0; offset < 60; offset += 5) {
+			const speed = (t: number) => (t < offset ? 15 : 0);
+			const p = posed("run", 0);
+			let prior = p.kneeN;
+			for (let t = 0; t < 500; t += dt) {
+				const knee = driven(p, driveFrom(speed, t), false).kneeN;
+				assert.isAtMost(Math.abs(knee - prior), 6 * (30 / fps));
+				prior = knee;
+			}
+		}
+	}
 });

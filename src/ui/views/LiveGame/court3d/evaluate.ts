@@ -5796,10 +5796,10 @@ const doingNow = (
 const DRIVE_FULL = 28;
 const DRIVE_MIN = 0.08;
 const DRIVE_MS = 200;
-// (Taken over a few windows, each this much further back: a run set off at
-// full pace - no getting going to it - leans him into it over a tenth of a
-// second, not in a frame.)
-const DRIVE_LAGS = [0, 60, 120];
+// Average three successive acceleration readings, interpolating between
+// overlapping averages. A 150 ms ramp limits even a full stop to about
+// six degrees of extra knee bend per frame at 30 fps.
+const DRIVE_BEAT = 50;
 const DRIVES = new Set<AnimName>(["run", "sprint", "jog", "dribble"]);
 // (Not which way he heads round a corner: where he is is all it takes.)
 const paceAt = (tr: Track, t: number): number => {
@@ -5812,29 +5812,47 @@ export const driveFrom = (
 	pace: (t: number) => number,
 	t: number,
 	ms = DRIVE_MS,
-	lags = DRIVE_LAGS,
+	lags?: number[],
 ): number => driveBy(paceBy, pace, t, ms, lags);
 // (The same, his pace `pace(of, t)` - nothing made to ask it: every man,
 // every frame.)
+const driveSample = <C>(
+	pace: (of: C, t: number) => number,
+	of: C,
+	t: number,
+	ms: number,
+): number => {
+	const change = pace(of, t) - pace(of, t - ms);
+	return Math.max(-1, Math.min(1, (change * 1000) / ms / DRIVE_FULL));
+};
 const driveBy = <C>(
 	pace: (of: C, t: number) => number,
 	of: C,
 	t: number,
 	ms: number,
-	lags: number[],
+	lags?: number[],
 ): number => {
-	let sum = 0;
-	for (let i = 0; i < lags.length; i++) {
-		const lag = lags[i]!;
-		sum += Math.max(
-			-1,
-			Math.min(
-				1,
-				((pace(of, t - lag) - pace(of, t - lag - ms)) * 1000) / ms / DRIVE_FULL,
-			),
-		);
+	if (ms <= 0 || lags?.length === 0) {
+		return 0;
 	}
-	const d = sum / lags.length;
+	let d = 0;
+	if (lags) {
+		// Other sports supply their own exact sampling times.
+		for (const lag of lags) {
+			d += driveSample(pace, of, t - lag, ms);
+		}
+		d /= lags.length;
+	} else {
+		// A new reading enters gradually as the oldest leaves. The two
+		// shared samples retain full weight, independent of render rate.
+		const beat = Math.floor(t / DRIVE_BEAT) * DRIVE_BEAT;
+		const u = (t - beat) / DRIVE_BEAT;
+		d =
+			(u * driveSample(pace, of, beat, ms) +
+				driveSample(pace, of, beat - DRIVE_BEAT, ms) +
+				driveSample(pace, of, beat - 2 * DRIVE_BEAT, ms) +
+				(1 - u) * driveSample(pace, of, beat - 3 * DRIVE_BEAT, ms)) / 3;
+	}
 	return (
 		(Math.sign(d) * Math.max(0, Math.abs(d) - DRIVE_MIN)) / (1 - DRIVE_MIN)
 	);
@@ -5842,9 +5860,9 @@ const driveBy = <C>(
 const paceBy = (pace: (t: number) => number, t: number) => pace(t);
 const driveOf = (tr: Track, anim: AnimName, t: number): number =>
 	DRIVES.has(anim)
-		? driveBy(paceAt, tr, t, DRIVE_MS, DRIVE_LAGS)
+		? driveBy(paceAt, tr, t, DRIVE_MS)
 		: LOW_STANCE.has(anim)
-			? defensiveBrake(driveBy(paceAt, tr, t, DRIVE_MS, DRIVE_LAGS))
+			? defensiveBrake(driveBy(paceAt, tr, t, DRIVE_MS))
 			: 0;
 
 // A defender is already low. Absorb a stop with up to eight more degrees
