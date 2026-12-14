@@ -1,3 +1,4 @@
+import type { Moment } from "./scene.ts";
 import { COURT_H, COURT_W, type Pt3 } from "./geometry.ts";
 
 // THE CAMERA.
@@ -407,6 +408,22 @@ export const followOn = (
 	return [to - (2 * b) / w + (z + k * secs) * e, b + (u - w * k * secs) * e];
 };
 
+// On the dribble, follow the runner more than the bouncing ball.
+// The actual ball still controls the edges of the picture.
+export const broadcastFocus = ({ ball, players }: Moment) => {
+	if (ball.holder !== undefined) {
+		for (const st of players) {
+			if (st.pid === ball.holder && st.dribble !== undefined) {
+				return {
+					x: st.x + (ball.x - st.x) * 0.25,
+					y: st.y + (ball.y - st.y) * 0.25,
+				};
+			}
+		}
+	}
+	return ball;
+};
+
 // Where it looks along the floor, how wide, across the floor and how high,
 // and how fast each is changing (a second).
 export type Operator = {
@@ -507,11 +524,22 @@ export const operate = (
 	op.aimY = aim.y;
 	op.aimZ = aim.z ?? 2;
 	if (fit) {
-		op.camW = Math.max(op.camW, Math.min(fit.min, aim.width));
+		// Drop only the velocity pushing into a framing limit. Otherwise
+		// a pan can keep fighting the next possession after a reversal.
+		const minWidth = Math.min(fit.min, aim.width);
+		if (op.camW <= minWidth && op.camVW < 0) {
+			op.camVW = 0;
+		}
+		op.camW = Math.max(op.camW, minWidth);
+		const before = op.camX;
 		op.camX = Math.min(
 			COURT_W + 12 - op.camW / 2,
 			Math.max(op.camW / 2 - 12, op.camX),
 		);
+		if ((before - op.camX) * op.camVX > 0) {
+			op.camVX = 0;
+			op.aimX = op.camX;
+		}
 		op.camZ = aim.z ?? 2;
 		op.camVZ = 0;
 		if (!aim.loose) {
@@ -573,6 +601,7 @@ export const zoomedOn = (
 	ball: { x: number; y: number },
 	mid: number,
 	attack?: number,
+	focus = ball,
 ): Shot => {
 	if (!fit || !(zoom > 1.001) || shot.width < fit.min * 0.98 || shot.loose) {
 		return shot;
@@ -610,7 +639,7 @@ export const zoomedOn = (
 		// How much of the floor's depth is out of the picture, and so how far
 		// it may look off the middle of it.
 		const lost = Math.max(0, 1 - width / fit.min);
-		const want = ball.y * 0.55 + mid * 0.45;
+		const want = focus.y * 0.55 + mid * 0.45;
 		const half = (COURT_H / 2 + 5) * (width / fit.min);
 		const off = Math.min(
 			ball.y - COURT_H / 2 + Math.max(2, half - 5),

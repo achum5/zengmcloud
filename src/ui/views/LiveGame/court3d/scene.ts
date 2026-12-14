@@ -57,6 +57,7 @@ import type { SeatedCrowd } from "./bowlFans.ts";
 import { type BowlLook, drawBowl } from "./bowlGl.ts";
 import {
 	BASELINE_RIG,
+	broadcastFocus,
 	depthOf,
 	MAIN_RIG,
 	makeCamera,
@@ -4121,6 +4122,7 @@ export const aimFor = (
 	narrow: boolean,
 	tl: CourtTimeline,
 	fit?: CourtFit,
+	focus = broadcastFocus(m),
 ): Shot => {
 	const framed = (x: number, w: number): Shot => {
 		const width = Math.max(w, fit?.min ?? 0);
@@ -4213,10 +4215,10 @@ export const aimFor = (
 	// cartoon game shows them - in closer on them once it is over.
 	const minW = loose * on + (fit?.min ?? loose) * (1 - on);
 	let width = Math.min(maxW, Math.max(minW, maxX - minX + 18));
-	let x = (ball.x * 0.62 + mid * 0.38) * on + mid * (1 - on);
+	let x = (focus.x * 0.62 + mid * 0.38) * on + mid * (1 - on);
 	// Ahead of the play: on toward where the ball is going.
 	if (on > 0) {
-		const d = aheadX(tl, Math.min(tl.end, m.t + LEAD_MS)) - ball.x;
+		const d = aheadX(tl, Math.min(tl.end, m.t + LEAD_MS)) - focus.x;
 		x += Math.sign(d) * Math.max(0, Math.abs(d) - LEAD_FROM) * LEAD_K * on;
 	}
 	// A shot going up: push in on the shooter - eased in as he goes up and
