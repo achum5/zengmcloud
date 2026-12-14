@@ -99,7 +99,12 @@ const wanted = (m: Mover, g: Goal, b: Body, answer: number): Pt => {
 	// which may itself be going.)
 	const brakeUse = b.brake * (0.35 + 0.4 * effort);
 	const closing = Math.max(0, ((m.vx - tv.x) * dx + (m.vy - tv.y) * dy) / d);
-	const ahead = Math.max(0, d - closing * answer * LAG_SHARE);
+	// A closeout from an angle spends some of the available grip
+	// cancelling sideways momentum. Work in the target's frame: matching
+	// a cutter's pace must not count as sliding past him.
+	const lateral = ((m.vy - tv.y) * dx - (m.vx - tv.x) * dy) / d;
+	const drift = (lateral * lateral) / (2 * b.side);
+	const ahead = Math.max(0, d - closing * answer * LAG_SHARE - drift);
 	const close = Math.min(
 		Math.sqrt(arrive * arrive + 2 * brakeUse * ahead),
 		Math.max(arrive, ahead / SETTLE),
