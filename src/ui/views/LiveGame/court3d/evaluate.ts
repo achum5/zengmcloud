@@ -22,6 +22,7 @@ import type {
 	Sep,
 	Track,
 } from "./director.ts";
+import { turnBetween, wrapAngle } from "./turnCurve.ts";
 import type { Staged } from "./parts.ts";
 import {
 	runBefore,
@@ -2740,7 +2741,6 @@ const TURN_MAX = TURN_RATE * TURN_STEP;
 const TURN_SETTLE = 1000;
 const TURN_ANCHOR = 2000;
 const TAU = Math.PI * 2;
-const wrapAngle = (d: number) => d - Math.round(d / TAU) * TAU;
 // A step of turning, and which way he is turning (0 once he faces where he
 // means to).
 type Turning = { yaw: number; sense: number };
@@ -3221,12 +3221,19 @@ const yawEasedKept = (tl: CourtTimeline, tr: Track, g: number): number => {
 	return y;
 };
 const yawAt = (tl: CourtTimeline, tr: Track, t: number): number => {
-	const g = Math.max(freshAt(tl, t), Math.floor(t / TURN_STEP) * TURN_STEP);
+	const start = freshAt(tl, t);
+	const g = Math.max(start, Math.floor(t / TURN_STEP) * TURN_STEP);
 	const a = yawEasedKept(tl, tr, g);
 	const u = (t - g) / TURN_STEP;
-	return u <= 0
-		? a
-		: a + wrapAngle(yawEasedKept(tl, tr, g + TURN_STEP) - a) * u;
+	if (u <= 0) {
+		return a;
+	}
+	const b = yawEasedKept(tl, tr, g + TURN_STEP);
+	// A fresh clip starts at rest. Never borrow a tangent from a
+	// previous possession that won't be present on standalone playback.
+	const prev = g === start ? a : yawEasedKept(tl, tr, g - TURN_STEP);
+	const next = yawEasedKept(tl, tr, g + 2 * TURN_STEP);
+	return turnBetween(prev, a, b, next, u);
 };
 // Round in a spin move: from the way he faces as he plants to the way he
 // faces coming out of it - the long way, right round, the way his right
