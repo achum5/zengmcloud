@@ -13,6 +13,15 @@ import type {
 	Track,
 } from "./director.ts";
 import type { Staged } from "./parts.ts";
+import {
+	runBefore,
+	runCount,
+	runMove,
+	runMoveOr,
+	runT0,
+	runT1,
+	STRIDES_PER_RUN,
+} from "./runs.ts";
 import { COURT_H, rimX, type Pt, type Pt3, type Side } from "./geometry.ts";
 import {
 	alongShape,
@@ -969,9 +978,9 @@ const runs = new MoveMemo<{
 	run: Run;
 }>();
 const runOf = (tr: Track, k: number): Run => {
-	const mv = tr.moves[k]!;
-	const prev = tr.moves[k - 1];
-	const next = tr.moves[k + 1];
+	const mv = runMove(tr, k);
+	const prev = runMoveOr(tr, k - 1);
+	const next = runMoveOr(tr, k + 1);
 	const got = runs.get(mv);
 	if (
 		got &&
@@ -1633,17 +1642,18 @@ const stoodSpan = (
 	tr: Track,
 	t: number,
 ): [number, number] => {
-	let mi = lastT0(tr.moves, t);
+	let mi = runBefore(tr, t);
 	let ni = mi + 1;
+	const n = runCount(tr);
 	if (tl.gaits?.has(tr.pid)) {
 		while (mi >= 0 && creeping(runOf(tr, mi))) {
 			mi--;
 		}
-		while (ni < tr.moves.length && creeping(runOf(tr, ni))) {
+		while (ni < n && creeping(runOf(tr, ni))) {
 			ni++;
 		}
 	}
-	return [mi >= 0 ? tr.moves[mi]!.t1 : 0, tr.moves[ni]?.t0 ?? Infinity];
+	return [mi >= 0 ? runT1(tr, mi) : 0, ni < n ? runT0(tr, ni) : Infinity];
 };
 // Where his runs alone have him at t, written here - nothing made for it
 // (see whereAt): atHow is which of these it is - before his first run (0),
@@ -1660,7 +1670,7 @@ let atHy = 0;
 let atRound = 0;
 let atNear = 0;
 const placeAt = (tr: Track, t: number, heading: boolean): void => {
-	let k = lastT0(tr.moves, t);
+	let k = runBefore(tr, t);
 	if (k < 0) {
 		atHow = 0;
 		atX = tr.start.x;
@@ -1672,7 +1682,7 @@ const placeAt = (tr: Track, t: number, heading: boolean): void => {
 	}
 	let run = runOf(tr, k);
 	// Already on his way into the next run, in the pause before it.
-	if (t >= run.s1 && k + 1 < tr.moves.length) {
+	if (t >= run.s1 && k + 1 < runCount(tr)) {
 		const next = runOf(tr, k + 1);
 		if (t >= next.s0) {
 			run = next;
@@ -1715,7 +1725,7 @@ const placeAt = (tr: Track, t: number, heading: boolean): void => {
 		b = run;
 		q = roundedAt(a, b, t);
 	}
-	if (!q && run.v1 > 0 && k + 1 < tr.moves.length && run.s1 - t < ROUND_MS) {
+	if (!q && run.v1 > 0 && k + 1 < runCount(tr) && run.s1 - t < ROUND_MS) {
 		a = run;
 		b = runOf(tr, k + 1);
 		q = roundedAt(a, b, t);
@@ -1876,7 +1886,7 @@ const stepped = (byMove: Map<Move, Stepping>, run: Run): boolean => {
 };
 // (Whether run k's strides go on from the run before's.)
 const goesOnFrom = (tr: Track, k: number, run: Run): boolean =>
-	run.v0 > 0 || tr.moves[k]!.t0 - tr.moves[k - 1]!.t1 <= STRIDE_ON_MS;
+	run.v0 > 0 || runT0(tr, k) - runT1(tr, k - 1) <= STRIDE_ON_MS;
 const steppingOf = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -1912,7 +1922,7 @@ const steppingOf = (
 			goesOnFrom(tr, j, j === k ? run : runOf(tr, j)) &&
 			!stepped(byMove, runOf(tr, j - 1))
 		) {
-			if (run.mv.t0 - tr.moves[j - 1]!.t0 > STEP_BACK_MS) {
+			if (run.mv.t0 - runT0(tr, j - 1) > STEP_BACK_MS) {
 				fromCut(() => steppingOf(tl, tr, j, runOf(tr, j)));
 				break;
 			}
@@ -2001,9 +2011,8 @@ const steppingOf = (
 	return out;
 };
 
-// (A run's strides as they come in to the page, NaN where there are none:
-// see Move's strides.)
-export const STRIDES_PER_RUN = 7;
+// (A run's strides as they come in to the page: see runs.ts.)
+export { STRIDES_PER_RUN };
 // (A run's strides as kept: its own, as staged - or as they came in, his
 // for the whole part, read at the run's - see Move's legs.)
 const keptStrides = (mv: Move): ArrayLike<number> | undefined =>
@@ -2517,8 +2526,8 @@ const plannedYaw = (
 	const stepping =
 		here.moving &&
 		here.moveIndex >= 0 &&
-		tr.moves[here.moveIndex]!.anim === "shuffle" &&
-		tr.moves[here.moveIndex]!.face !== undefined;
+		runMove(tr, here.moveIndex).anim === "shuffle" &&
+		runMove(tr, here.moveIndex).face !== undefined;
 	if ((!here.moving || stepping) && (!act || act.anim === "catch")) {
 		const set = catchToShoot(tl, tr, t);
 		if (set) {
@@ -2563,7 +2572,7 @@ const plannedYaw = (
 		}
 		return to;
 	}
-	const mv = here.moveIndex >= 0 ? tr.moves[here.moveIndex] : undefined;
+	const mv = runMoveOr(tr, here.moveIndex);
 	// About to pass it, he turns to it first - as far as he will throw it
 	// from (see passFacing) - not round on it as it leaves his hands. (Or to
 	// reach for it - standing, or picking up his dribble for it: round to it
@@ -3397,7 +3406,7 @@ const openedUp = (
 // is down on.
 const SLIDE_TURN = 0.55;
 const sliding = (tr: Track, t: number): boolean => {
-	const m = tr.moves[lastT0(tr.moves, t)];
+	const m = runMoveOr(tr, runBefore(tr, t));
 	return (
 		m !== undefined && m.t1 > t && (m.anim === "shuffle" || m.anim === "slide")
 	);
@@ -3981,10 +3990,7 @@ const swipeAt = (
 	if (t < start || t >= start + SWIPE_MS) {
 		return undefined;
 	}
-	if (
-		lastT0(tr.moves, start) >= 0 &&
-		stoodSpan(tl, tr, start)[0] > start - 400
-	) {
+	if (runBefore(tr, start) >= 0 && stoodSpan(tl, tr, start)[0] > start - 400) {
 		return undefined;
 	}
 	return {
@@ -4156,13 +4162,13 @@ const offStance = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
 	let off = offStances.get(run.mv);
 	if (off === undefined) {
 		off = false;
-		let k = lastT0(tr.moves, run.mv.t0);
-		while (k > 0 && tr.moves[k] !== run.mv) {
+		let k = runBefore(tr, run.mv.t0);
+		while (k > 0 && runMoveOr(tr, k) !== run.mv) {
 			k -= 1;
 		}
-		if (tr.moves[k] === run.mv) {
+		if (runMoveOr(tr, k) === run.mv) {
 			const joined = (j: number) =>
-				tr.moves[j + 1]!.t0 - tr.moves[j]!.t1 <= STANCE_GAP;
+				runT0(tr, j + 1) - runT1(tr, j) <= STANCE_GAP;
 			const paceAt = (j: number) =>
 				heldPace(tl, tr, j === k ? run : runOf(tr, j));
 			// (Up, at a walking-backward pace - as backWalks has it.)
@@ -4181,10 +4187,10 @@ const offStance = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
 			}
 			if (a > 0 && joined(a - 1) && LOW_PACE.has(paceAt(a - 1))) {
 				let b = k;
-				while (b + 1 < tr.moves.length && joined(b) && slow(b + 1)) {
+				while (b + 1 < runCount(tr) && joined(b) && slow(b + 1)) {
 					b += 1;
 				}
-				off = tr.moves[b]!.t1 - tr.moves[a]!.t0 < STANCE_LEAST;
+				off = runT1(tr, b) - runT0(tr, a) < STANCE_LEAST;
 			}
 		}
 		offStances.set(run.mv, off);
@@ -4199,15 +4205,15 @@ const slowBack = (tr: Track, run: Run, depth = 0): boolean => {
 		if (v <= BACK_WALK_FTPS - GAIT_BAND || v > BACK_WALK_FTPS + GAIT_BAND) {
 			slow = v <= BACK_WALK_FTPS;
 		} else {
-			let k = lastT0(tr.moves, run.mv.t0);
-			while (k > 0 && tr.moves[k] !== run.mv) {
+			let k = runBefore(tr, run.mv.t0);
+			while (k > 0 && runMoveOr(tr, k) !== run.mv) {
 				k -= 1;
 			}
 			slow =
-				tr.moves[k] === run.mv &&
+				runMoveOr(tr, k) === run.mv &&
 				k > 0 &&
 				depth < GAIT_BACK &&
-				run.mv.t0 - tr.moves[k - 1]!.t1 <= STANCE_GAP
+				run.mv.t0 - runT1(tr, k - 1) <= STANCE_GAP
 					? slowBack(tr, runOf(tr, k - 1), depth + 1)
 					: v <= BACK_WALK_FTPS;
 		}
@@ -4660,17 +4666,17 @@ const heldPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 	if (got !== undefined) {
 		return got;
 	}
-	let k = lastT0(tr.moves, run.mv.t0);
-	while (k > 0 && tr.moves[k] !== run.mv) {
+	let k = runBefore(tr, run.mv.t0);
+	while (k > 0 && runMoveOr(tr, k) !== run.mv) {
 		k -= 1;
 	}
 	got = keptPace(tl, tr, run);
-	if (tr.moves[k] === run.mv && ladderOf(got) !== undefined) {
+	if (runMoveOr(tr, k) === run.mv && ladderOf(got) !== undefined) {
 		let a = k;
 		while (
 			a > 0 &&
 			k - a < GAIT_BACK &&
-			tr.moves[a]!.t0 - tr.moves[a - 1]!.t1 <= STANCE_GAP
+			runT0(tr, a) - runT1(tr, a - 1) <= STANCE_GAP
 		) {
 			a -= 1;
 		}
@@ -4735,12 +4741,12 @@ const keptPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 	}
 	let got = heldPaces.get(run.mv);
 	if (got === undefined) {
-		let k = lastT0(tr.moves, run.mv.t0);
-		while (k > 0 && tr.moves[k] !== run.mv) {
+		let k = runBefore(tr, run.mv.t0);
+		while (k > 0 && runMoveOr(tr, k) !== run.mv) {
 			k -= 1;
 		}
 		const raw = (j: number) => {
-			const mv = tr.moves[j]!;
+			const mv = runMove(tr, j);
 			let p = rawPaces.get(mv);
 			if (p === undefined) {
 				p = paceAnim(tl, tr, mv === run.mv ? run : runOf(tr, j));
@@ -4748,28 +4754,27 @@ const keptPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 			}
 			return p;
 		};
-		got = tr.moves[k] === run.mv ? raw(k) : paceAnim(tl, tr, run);
-		const joined = (j: number) =>
-			tr.moves[j + 1]!.t0 - tr.moves[j]!.t1 <= STANCE_GAP;
+		got = runMoveOr(tr, k) === run.mv ? raw(k) : paceAnim(tl, tr, run);
+		const joined = (j: number) => runT0(tr, j + 1) - runT1(tr, j) <= STANCE_GAP;
 		// (Up on his feet, or on his dribble, a pace for less than PACE_LEAST
 		// between runs at one other such pace either side - a walk for 50 ms
 		// at the slow end of a jog - is that pace: not a walk's legs for
 		// three frames.)
 		const kin = (x: AnimName) =>
 			UP_PACE.has(x) ? 1 : DRIBBLE_PACE.has(x) ? 2 : 0;
-		if (kin(got) > 0 && tr.moves[k] === run.mv) {
+		if (kin(got) > 0 && runMoveOr(tr, k) === run.mv) {
 			let a = k;
 			let b = k;
 			while (a > 0 && joined(a - 1) && raw(a - 1) === got) {
 				a -= 1;
 			}
-			while (b + 1 < tr.moves.length && joined(b) && raw(b + 1) === got) {
+			while (b + 1 < runCount(tr) && joined(b) && raw(b + 1) === got) {
 				b += 1;
 			}
 			if (
-				tr.moves[b]!.t1 - tr.moves[a]!.t0 < PACE_LEAST &&
+				runT1(tr, b) - runT0(tr, a) < PACE_LEAST &&
 				a > 0 &&
-				b + 1 < tr.moves.length &&
+				b + 1 < runCount(tr) &&
 				joined(a - 1) &&
 				joined(b) &&
 				raw(a - 1) === raw(b + 1) &&
@@ -4789,21 +4794,21 @@ const keptPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 			while (a > 0 && joined(a - 1) && stance(raw(a - 1)) === s) {
 				a -= 1;
 			}
-			while (b + 1 < tr.moves.length && joined(b) && stance(raw(b + 1)) === s) {
+			while (b + 1 < runCount(tr) && joined(b) && stance(raw(b + 1)) === s) {
 				b += 1;
 			}
 			return [a, b];
 		};
 		const held = (a: number, b: number) =>
-			tr.moves[b]!.t1 - tr.moves[a]!.t0 >= STANCE_LEAST;
+			runT1(tr, b) - runT0(tr, a) >= STANCE_LEAST;
 		const sk = stance(got);
-		if (sk > 0 && stance(raw(k)) === sk && tr.moves[k] === run.mv) {
+		if (sk > 0 && stance(raw(k)) === sk && runMoveOr(tr, k) === run.mv) {
 			const [a, b] = stretchOf(k);
 			const other = 3 - sk;
 			if (
 				!held(a, b) &&
 				a > 0 &&
-				b + 1 < tr.moves.length &&
+				b + 1 < runCount(tr) &&
 				joined(a - 1) &&
 				joined(b) &&
 				stance(raw(a - 1)) === other &&
@@ -4904,9 +4909,9 @@ const bridgeAt = (
 			gait: { k: number; at: number };
 	  }
 	| undefined => {
-	const k = lastT0(tr.moves, t);
-	const m = k >= 0 ? tr.moves[k] : undefined;
-	const next = tr.moves[k + 1];
+	const k = runBefore(tr, t);
+	const m = runMoveOr(tr, k);
+	const next = m ? runMoveOr(tr, k + 1) : undefined;
 	if (
 		!m ||
 		!next ||
@@ -4970,7 +4975,7 @@ const stopsAbout = (
 	let stop: Run | undefined;
 	for (let j = k; ; j++) {
 		const r = runOf(tr, j);
-		const next = j + 1 < tr.moves.length ? runOf(tr, j + 1) : undefined;
+		const next = j + 1 < runCount(tr) ? runOf(tr, j + 1) : undefined;
 		const on = next !== undefined && runsMeet(r, next);
 		if ((on ? Math.max(r.v1, next.v0) : r.v1) < LEGS_FTPS) {
 			stop = r;
@@ -7989,15 +7994,15 @@ const rolledBy = (ms: number): number =>
 const ROLL_SETTLE_MS = 160;
 const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 	const own = tl.gaits?.get(tr.pid);
-	if (!own || tr.moves.length === 0) {
+	if (!own || runCount(tr) === 0) {
 		return undefined;
 	}
 	let plan = footPlans.get(tr);
 	if (plan) {
 		return plan;
 	}
-	const start = tr.moves[0]!.t0;
-	const end = tr.moves.at(-1)!.t1;
+	const start = runT0(tr, 0);
+	const end = runT1(tr, runCount(tr) - 1);
 	const on: [number, number][] = [];
 	tr.shown.forEach(([w, shown], k) => {
 		const a = Math.max(start, w);
@@ -8100,7 +8105,7 @@ const stepsIn = (
 		const own = tl.gaits!.get(tr.pid)!;
 		const { t0, t1: to, into, out, upBoth } = plan.spans[k]!;
 		const from = cutTo && t - t0 > FOOT_CUT ? t - FOOT_BACK : t0;
-		const moveAt = (at: number) => tr.moves[Math.max(0, lastT0(tr.moves, at))];
+		const moveAt = (at: number) => runMove(tr, Math.max(0, runBefore(tr, at)));
 		const legs = stepInchesOf(own.inches);
 		planner = footPlanner({
 			from,
@@ -10603,7 +10608,7 @@ const leadsLeft = (
 	let left = memo.get(run.mv);
 	if (left === undefined) {
 		const was =
-			k > 0 && (run.v0 > 0 || run.mv.t0 - tr.moves[k - 1]!.t1 <= STRIDE_ON_MS)
+			k > 0 && (run.v0 > 0 || run.mv.t0 - runT1(tr, k - 1) <= STRIDE_ON_MS)
 				? runOf(tr, k - 1)
 				: undefined;
 		if (was && PUSH_STEPS.has(endStepsOf(tl, tr, k - 1, was))) {
@@ -10671,7 +10676,7 @@ const footfallsOf = (
 	let before: [Footfalls, Footfalls] | undefined;
 	if (
 		k > 0 &&
-		(run.v0 > 0 || tr.moves[k]!.t0 - tr.moves[k - 1]!.t1 <= STRIDE_ON_MS)
+		(run.v0 > 0 || runT0(tr, k) - runT1(tr, k - 1) <= STRIDE_ON_MS)
 	) {
 		const was = runOf(tr, k - 1);
 		const ended = endStepsOf(tl, tr, k - 1, was);
@@ -14147,7 +14152,7 @@ export const stageStarts = <T extends CourtTimeline>(tl: T): T => {
 		const steps: KeptSteps = new Map();
 		for (const tr of tl.tracks.values()) {
 			steppings.delete(tr);
-			for (let k = 0; k < tr.moves.length; k++) {
+			for (let k = 0; k < runCount(tr); k++) {
 				// (A run's spots kept while it is worked out - see inOneFrame.)
 				inOneFrame(() => steppingOf(tl, tr, k, runOf(tr, k)));
 			}

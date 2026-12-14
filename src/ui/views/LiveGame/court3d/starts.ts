@@ -8,6 +8,7 @@ import {
 } from "./evaluate.ts";
 import type { Staged } from "./parts.ts";
 import { sameEverywhere } from "./sameMath.ts";
+import { legsIn } from "./runs.ts";
 
 // EACH MAN'S STRIDES AND THE BALL'S PRINT AS EACH RUN AND PIECE BEGINS - AND
 // A POSSESSION-SIM MAN'S EVERY STEP (see evaluate.ts's stageStarts): worked
@@ -66,6 +67,20 @@ export const startsOf = (tl: Staged): Starts => {
 	return { pids, legs, steps, faces };
 };
 
+// As they go to the page: handed over, not copied (see stager.ts's
+// forPage) - the worker is done with them.
+export const startsForPage = (
+	s: Starts,
+): { value: Starts; transfer: ArrayBuffer[] } => {
+	const buffers = new Set<ArrayBuffer>();
+	for (const a of [...s.legs, ...s.steps, s.faces]) {
+		if (a) {
+			buffers.add(a.buffer as ArrayBuffer);
+		}
+	}
+	return { value: s, transfer: [...buffers] };
+};
+
 // A part as it comes in, before it goes on the end of the game so far: room
 // for its men's steps, once they are in - the game so far's own, too (see
 // parts.ts's mergeCourt).
@@ -82,8 +97,18 @@ export const withStarts = (tl: Staged, s: Starts): void => {
 		if (steps) {
 			room.set(pid, keptStepsOf(steps));
 		}
-		const moves = tl.tracks.get(pid)?.moves;
+		const tr = tl.tracks.get(pid);
 		const a = s.legs[i]!;
+		// (His runs packed, as the part came: see runs.ts.)
+		const cols =
+			tr?.runs?.pieces.length === 1 ? tr.runs.pieces[0]!.cols : undefined;
+		if (cols) {
+			if (cols.n * PER_RUN === a.length) {
+				legsIn(cols, a);
+			}
+			return;
+		}
+		const moves = tr?.moves;
 		if (!moves || moves.length * PER_RUN !== a.length) {
 			return;
 		}

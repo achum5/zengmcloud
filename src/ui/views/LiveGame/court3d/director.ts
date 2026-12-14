@@ -82,6 +82,7 @@ import {
 	type Side,
 } from "./geometry.ts";
 import type { Beat } from "./timeline.ts";
+import type { PackedRuns } from "./runs.ts";
 import {
 	ASSISTANTS,
 	type HandshakeLine,
@@ -504,6 +505,9 @@ export type Track = {
 	team: Side;
 	start: Pt;
 	moves: Move[];
+	// ... or, once the game is staged, packed (see runs.ts): the runs read
+	// there, `moves` left empty.
+	runs?: PackedRuns;
 	acts: Act[];
 	arms: Gesture[];
 	faces: [number, 1 | -1][];

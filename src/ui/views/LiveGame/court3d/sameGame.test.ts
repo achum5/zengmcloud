@@ -4,10 +4,13 @@ import { setNets } from "./learned/load.ts";
 import { parseNets } from "./learned/nets.ts";
 import { evalPlayer } from "./evaluate.ts";
 import { switchedAt, withBaskets } from "./geometry.ts";
-import { mergeCourt, partsOf } from "./parts.ts";
+import { mergeCourt, partsOf, type Staged } from "./parts.ts";
 import { withSpots } from "./shotSpots.ts";
 import { CLIP_LEAD_IN } from "./stageCourt.ts";
-import { startsOf } from "./starts.ts";
+import { startsOf, withStarts } from "./starts.ts";
+import { packedForPage, runsKept, runsPacked } from "./runs.ts";
+import { momentAt } from "./scene.ts";
+import { bodyOf, MESH_BUILD } from "./poses.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
 import { pickShotSpots, withShotsAt } from "../../../../common/shotSpots.ts";
 import { simRealGame } from "../../../../worker/core/GameSim.basketball/realGameForTests.ts";
@@ -424,6 +427,103 @@ describe("3D: the same game staged on every device", () => {
 		assert.isBelow(far, 0.01);
 		assert.isBelow(round, 0.01);
 	}, 240_000);
+
+	// AND HANDED TO THE PAGE WITH EACH MAN'S RUNS PACKED (see runs.ts): the
+	// very game the page played with them as lists - every number of every
+	// man and the ball, frame after frame through two real periods of the
+	// new possession sim, and cut about in them as key plays are, the runs
+	// let go of and made again as they are looked at.
+	test("a real game handed to the page packed is the very same game", async () => {
+		const real = await realGame();
+		const gid = 4243;
+		const events = structuredClone(real.events);
+		pickShotSpots(events, gid);
+		const game = {
+			events: withShotsAt(events),
+			players: real.players,
+			gid,
+			gender: "male" as const,
+			step: true,
+			possession: true,
+			floor: false,
+			learned: true,
+			moves: false,
+		};
+		const parts = partsOf(game.events);
+		let listed: Staged | undefined;
+		let packed: Staged | undefined;
+		for (const k of [0, 1]) {
+			// As the worker does it: the part sent, then its strides worked out
+			// from it and sent after.
+			const tl = withSpots(
+				compileStaged({ ...game, part: parts[k]!, last: false }),
+			);
+			const asLists = structuredClone(tl);
+			const sent = packedForPage(tl);
+			const asPacked = structuredClone(sent.value, {
+				transfer: sent.transfer,
+			});
+			const starts = startsOf(tl);
+			withStarts(asLists, structuredClone(starts));
+			withStarts(asPacked, structuredClone(starts));
+			assert.isAbove(runsPacked(asPacked), 20_000);
+			listed = listed ? mergeCourt(listed, asLists) : asLists;
+			packed = packed ? mergeCourt(packed, asPacked) : asPacked;
+		}
+		const roster = [...listed!.tracks.keys()]
+			.filter((pid) => pid >= 0)
+			.map((pid) => ({ pid }));
+		const body = bodyOf(79, 215, MESH_BUILD);
+		const f64 = new Float64Array(1);
+		const u32 = new Uint32Array(f64.buffer);
+		const played = (tl: Staged) => {
+			const prints: number[] = [];
+			let h = 0;
+			const walk = (v: unknown, depth: number) => {
+				if (typeof v === "number") {
+					f64[0] = v;
+					h = Math.imul(h ^ u32[0]!, 16777619) ^ u32[1]!;
+				} else if (typeof v === "boolean") {
+					h = Math.imul(h ^ (v ? 1 : 2), 16777619);
+				} else if (
+					typeof v === "object" &&
+					v !== null &&
+					depth < 6 &&
+					!(ArrayBuffer.isView(v) && (v as Float64Array).length > 64)
+				) {
+					for (const x of Object.values(v)) {
+						walk(x, depth + 1);
+					}
+				}
+			};
+			const frame = (t: number, cut: boolean) => {
+				h = 0x811c9dc5;
+				const m = withBaskets(switchedAt(tl, t), () =>
+					momentAt(tl, t, roster, () => body, undefined, cut),
+				);
+				walk(m.players, 0);
+				walk(m.ball, 0);
+				prints.push(h);
+			};
+			for (let t = 0; t < tl.end; t += 400) {
+				frame(t, false);
+			}
+			for (const at of [0.13, 0.71, 0.32, 0.9, 0.55]) {
+				const t = Math.round(at * tl.end);
+				frame(t, true);
+				for (let i = 1; i < 60; i++) {
+					frame(t + i * 33, false);
+				}
+			}
+			return prints;
+		};
+		const a = played(listed!);
+		const b = played(packed!);
+		// (Made again only round what was looked at last, not the game.)
+		assert.isBelow(runsKept(), runsPacked(packed!) / 4);
+		const first = a.findIndex((x, i) => x !== b[i]);
+		assert.strictEqual(first, -1, `frame ${first} of ${a.length}`);
+	}, 600_000);
 
 	// And staged by Safari's engine (JavaScriptCore, every iPhone browser) as
 	// by Chrome's (V8): a real game's first period, every staged number to the

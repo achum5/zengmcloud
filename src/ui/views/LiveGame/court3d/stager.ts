@@ -369,11 +369,15 @@ export type Stager<I, T> = ((
 
 // THE WORKER'S SIDE: up and running, then each game it is asked for staged
 // and sent back - then what comes after it (`later`, see makeStager) - and
-// the farm's jobs (see farm.ts) handed to `hand`.
+// the farm's jobs (see farm.ts) handed to `hand`. `forPage`: each as it is
+// sent - a game's runs packed, say (see court3d/runs.ts), and what of it is
+// handed over rather than copied (`transfer`: the worker is done with it).
+export type ForPage = (out: any) => { value: unknown; transfer: ArrayBuffer[] };
 export const serveStaging = <I, H>(
 	compile: (input: I) => unknown,
 	hand: (job: H) => void,
 	later?: (out: any) => unknown,
+	forPage?: { timeline?: ForPage; after?: ForPage },
 ) => {
 	self.postMessage({ ready: true });
 	self.onmessage = (
@@ -400,19 +404,37 @@ export const serveStaging = <I, H>(
 						: String(error),
 			});
 		};
+		const post = (
+			msg: Record<string, unknown>,
+			key: "timeline" | "after",
+			value: unknown,
+		) => {
+			const pack = value === undefined ? undefined : forPage?.[key];
+			let packed: ReturnType<ForPage> | undefined;
+			try {
+				packed = pack?.(value);
+			} catch (error) {
+				// (Sent as it is, then: copied.)
+				console.error(error);
+			}
+			self.postMessage(
+				{ ...msg, [key]: packed ? packed.value : value },
+				{ transfer: packed?.transfer ?? [] },
+			);
+		};
 		const send = (timeline: unknown) => {
 			if (!later) {
-				self.postMessage({ id, timeline });
+				post({ id }, "timeline", timeline);
 				return;
 			}
-			self.postMessage({ id, timeline, later: true });
+			post({ id, later: true }, "timeline", timeline);
 			let after: unknown;
 			try {
 				after = later(timeline);
 			} catch (error) {
 				console.error(error);
 			}
-			self.postMessage({ id, after });
+			post({ id }, "after", after);
 		};
 		let out: unknown;
 		try {

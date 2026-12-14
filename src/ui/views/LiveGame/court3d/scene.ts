@@ -177,6 +177,7 @@ import {
 	type Scratch,
 	type SpriteCache,
 } from "./sprite.ts";
+import { sweepRuns } from "./runs.ts";
 
 // ARMS ROUND SOMEONE. Each man is a picture of his own, drawn whole over
 // whoever is behind him - so a man holding someone nearer the camera than
@@ -451,10 +452,14 @@ export const momentAt = (
 	look?: { rate: number; wall: number },
 	// Just cut to (see fromCut).
 	cut = false,
-): Moment =>
-	cut
+): Moment => {
+	// (Between frames: the runs not looked at a while let go of - see
+	// runs.ts.)
+	sweepRuns();
+	return cut
 		? fromCut(() => inOneFrame(() => momentNow(tl, t, roster, bodyFor, look)))
 		: inOneFrame(() => momentNow(tl, t, roster, bodyFor, look));
+};
 
 // A CUT WORKED OUT AHEAD, A MAN AT A TIME. Just cut to (the next of the
 // key plays - see fromCut), nothing about anybody there is worked out yet:

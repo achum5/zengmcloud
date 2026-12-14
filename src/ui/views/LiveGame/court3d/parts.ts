@@ -3,6 +3,14 @@ import { BREAK_BEAT, type Beat } from "./timeline.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
 import { joinedMoves, type Moves } from "./moves/read.ts";
 import { SEP_MS } from "./evaluate.ts";
+import {
+	bothPacked,
+	joinedRuns,
+	movesOf,
+	runCount,
+	runFrom,
+	runT0,
+} from "./runs.ts";
 
 // THE GAME A PERIOD AT A TIME. A whole game took a phone minutes to stage -
 // the new possession sim three and more - with the pregame show up all that
@@ -525,11 +533,16 @@ const joinTrack = (
 		};
 	}
 	const c = Math.min(own, at);
+	// (His runs packed, as a staged game's are - or as either side has them,
+	// laid on the page: see runs.ts's bothPacked.)
+	const both = bothPacked(a, b);
+	const runs = both && joinedRuns(both[0], both[1], c);
 	const tr: Track = {
 		pid: a.pid,
 		team: a.team,
 		start: a.start,
-		moves: joined(a.moves, b.moves, c),
+		moves: runs ? [] : joined(movesOf(a), movesOf(b), c),
+		...(runs ? { runs } : {}),
 		acts: joined(a.acts, b.acts, c),
 		arms: joined(a.arms, b.arms, c),
 		faces: joinedStanding(a.faces, b.faces, c),
@@ -562,6 +575,13 @@ const joinTrack = (
 	// is not now.)
 	let since = aside < c ? aside : Infinity;
 	if (c < at) {
+		// (His runs packed: begun in order, the first begun from c on.)
+		for (const side of [a, b]) {
+			const k = side.runs ? runFrom(side, c) : runCount(side);
+			if (k < runCount(side) && runT0(side, k) < at) {
+				since = Math.min(since, runT0(side, k));
+			}
+		}
 		const lists: (keyof Track)[] = [
 			"moves",
 			"acts",

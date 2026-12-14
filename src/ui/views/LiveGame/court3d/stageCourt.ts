@@ -14,6 +14,7 @@ import { withNetsAsked } from "./learned/load.ts";
 import { withMovesAsked } from "./moves/stage.ts";
 import { withShotsAt } from "../../../../common/shotSpots.ts";
 import { roomForStarts, type Starts, startsOf, withStarts } from "./starts.ts";
+import { runsPacked } from "./runs.ts";
 
 // The game staged in a worker of its own (src/court) - see stager.ts - a
 // part of it at a time (see parts.ts).
@@ -528,8 +529,9 @@ const run = async (
 			}
 		}
 		const done = performance.now();
+		const packed = runsPacked(tl);
 		logLine(
-			`staged part ${n} (lines ${part.from}-${part.to}${again}) in ${((done - asked) / 1000).toFixed(1)} s, ${((done - began) / 1000).toFixed(1)} s in all`,
+			`staged part ${n} (lines ${part.from}-${part.to}${again}) in ${((done - asked) / 1000).toFixed(1)} s, ${((done - began) / 1000).toFixed(1)} s in all${packed > 0 ? `, ${packed} runs packed` : ""}`,
 		);
 		// Its strides, once they are in. A game's part played meanwhile - the
 		// game from the tip - comes out the same without them (see starts.ts);

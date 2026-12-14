@@ -18,6 +18,7 @@ import { awayIn, logLine, sinceCut } from "../runLog.ts";
 import { renderTaken } from "../renderTime.ts";
 import { longFramesText, watchLongFrames } from "./longFrames.ts";
 import type { GlCount } from "./glCount.ts";
+import { runsKept } from "../runs.ts";
 
 const SPAN_MS = 2000;
 const EVERY_MS = 500;
@@ -641,6 +642,9 @@ export const meterTick = (
 			: [
 					`men made ready ${Math.round(m.made.reduce((a, b) => a + b, 0) / n)} of ${Math.round(m.seen.reduce((a, b) => a + b, 0) / n)} a frame`,
 				]),
+		// (The staged game's runs made again from where they lie packed, as
+		// they are shown - see runs.ts.)
+		...(runsKept() > 0 ? [`runs made ${runsKept()} (rest packed)`] : []),
 		`worst ${Math.round(m.work[worst]!)}${wp ? ` (${wp[0]} ${Math.round(wp[1])})` : ""}`,
 		`${w}×${h}${sheet ? ` (sheet ${sheet.wide}×${sheet.tall})` : ""}`,
 		...(mem ? [`${Math.round(mem.usedJSHeapSize / 2 ** 20)} MB`] : []),
