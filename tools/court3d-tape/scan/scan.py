@@ -1374,18 +1374,36 @@ def d_floor(G):
     return fl, shown_min30(R)
 
 
+# A lurch: the picture's speed changing faster than this on screen (the
+# rate its log changes, a second of the viewer's time) - half again as quick
+# as it gets up to speed (6.1, see evaluate.ts QUICKEN), about 15% a frame
+# at 60 fps.
+LURCH_RATE = 9.0
+
+
 @det("ff_ramp", "game", "Fast-forward lurches",
-     "Each time the picture goes from fast-forward back to real speed (ours only; counted a game).", sim_only=True)
+     "The picture braking from fast-forward (4x+) back to real speed with its speed changing over 9 a second on screen (log rate; up to speed is 6.1) - counted a game (ours only).", sim_only=True)
 def d_ff(G):
     R = G["R"]
     fl = []
     f = R["fast"]
-    # (The end of each fast stretch: from 4x+ down to real speed.)
+    t = R["t"]
+    # (Each fast stretch's end: from 4x+ down to real speed.)
     hi = f > 4
     for a, b in _runs(hi):
-        lo = np.nonzero(f[b : b + 30] <= 1.05)[0]
-        if len(lo):
-            fl.append(flag30(R, b + lo[0], (), f"from {f[a:b].max():.0f}x in {(lo[0] + 1) / 30:.2f} s"))
+        lo = np.nonzero(f[b : b + 300] <= 1.05)[0]
+        if not len(lo):
+            continue
+        z = b + lo[0]
+        # (From the last moment at its fastest: the brake.)
+        top = b - 1 - int(np.argmax(f[a:b][::-1]))
+        seg = f[top : z + 1]
+        dt = np.diff(t[top : z + 1])
+        mid = (seg[1:] + seg[:-1]) / 2
+        screen = dt / mid
+        rate = np.abs(np.diff(np.log(seg))) / np.maximum(screen, 1e-9)
+        if rate.max() > LURCH_RATE:
+            fl.append(flag30(R, z, (), f"from {seg[0]:.0f}x in {screen.sum():.2f} s on screen, {rate.max():.0f}/s at most"))
     return fl, 1.0
 
 

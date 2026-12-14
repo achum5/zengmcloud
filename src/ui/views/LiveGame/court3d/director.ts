@@ -128,6 +128,7 @@ import {
 	TURN_RATE,
 	beatTime,
 	beatsAt,
+	brakeFrom,
 	dribbleStart,
 	evalBall,
 	plainly,
@@ -136,6 +137,7 @@ import {
 	forgetTurns,
 	liveSeg,
 	rateOf,
+	speedInto,
 } from "./evaluate.ts";
 import {
 	JUMPER_LIBRARY,
@@ -32753,13 +32755,14 @@ class Director {
 		// (Kept on his side of him no further than this (feet) past him on
 		// the other: see sides.)
 		const SIDE_PAST = 3;
-		// The picture only gets up to speed gently, and is back down a moment
-		// before it is over (see fastAt): kept off each other on into it, and
-		// from before the end of it, this far (ms) - eased back over it, so
-		// there is no hurry about it while it is still slow - and all through
-		// one too short to get going.
+		// The picture only gets up to speed gently, and brakes back down over
+		// a good while before it is over (see fastAt): kept off each other on
+		// into it this far (ms), and from as far before the end of it as it is
+		// back down under the speed it was up to by then - eased back over
+		// that, so there is no hurry about it while it is still slow - and all
+		// through one too short to get going.
 		const INTO_FAST = 800;
-		const OUT_OF_FAST = 500;
+		const OUT_OF_FAST = brakeFrom(speedInto(INTO_FAST));
 		// (How far off where he really is the schedule can have him, feet.)
 		const LOOSE = 3;
 		// Going faster than this (feet a second), he is on the move.

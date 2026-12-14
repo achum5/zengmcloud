@@ -24,6 +24,7 @@ import {
 	wipeAt,
 	type PlayClock,
 } from "./playback.ts";
+import { FAST, fastAtIn } from "./evaluate.ts";
 import {
 	compileCourt,
 	isLineItem,
@@ -1037,4 +1038,54 @@ describe("plays shown again", () => {
 		assert.isFalse(replayed(makes[0]!));
 		assert.isTrue(shownAgain(tl, events.length, makes[1]!.t));
 	}, 60_000);
+});
+
+describe("through a dead ball, fast", () => {
+	// Watched at 60 frames a second: the picture's speed each frame, through
+	// a stretch [0, len) run through fast and a second either side of it.
+	const frames = (len: number) => {
+		const list: [number, number][] = [[0, len]];
+		const out: { t: number; rate: number }[] = [];
+		let t = -1000;
+		while (t < len + 1000) {
+			const rate = fastAtIn(list, t);
+			out.push({ t, rate });
+			t += (1000 / 60) * rate;
+		}
+		return out;
+	};
+	// No frame more than this much quicker or slower than the one before: up
+	// to speed the picture gets a steady 10% or so a frame quicker. (Braked
+	// in 0.18 s, as it was, a frame went by up to 1.7 times as fast as the
+	// next.)
+	const MOST = 1.12;
+
+	test("braked back into the next play over most of a second, never a lurch", () => {
+		const f = frames(20_000);
+		const top = f.findLastIndex((x) => x.rate >= FAST * 0.95);
+		const back = f.findIndex((x, i) => i > top && x.rate <= 1.05);
+		const seen = (back - top) / 60;
+		assert.isAtLeast(seen, 0.55, "seconds braking");
+		assert.isAtMost(seen, 0.8, "seconds braking");
+		for (let i = 1; i < f.length; i++) {
+			const k = f[i]!.rate / f[i - 1]!.rate;
+			assert.isBelow(Math.max(k, 1 / k), MOST, `at ${f[i]!.t}`);
+		}
+		// (Up to speed as before: about half a second.)
+		const off = f.findIndex((x) => x.rate > 1);
+		const up = f.findIndex((x) => x.rate >= FAST * 0.999);
+		assert.closeTo((up - off) / 60, 0.48, 0.03);
+	});
+
+	test("too short to get up to speed: run through as fast as it can be, braked no harder", () => {
+		for (let len = 1400; len <= 9000; len += 400) {
+			const f = frames(len);
+			for (let i = 1; i < f.length; i++) {
+				const k = f[i]!.rate / f[i - 1]!.rate;
+				assert.isBelow(Math.max(k, 1 / k), MOST, `${len}: at ${f[i]!.t}`);
+			}
+			assert.strictEqual(fastAtIn([[0, len]], len), 1);
+			assert.isAbove(Math.max(...f.map((x) => x.rate)), 3, `${len}`);
+		}
+	});
 });
