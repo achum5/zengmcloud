@@ -39,7 +39,7 @@ export type ToThread =
 	| {
 			t: "floor";
 			floor: Omit<FloorSaid, "pic"> & { pic: Omit<CourtPicture, "canvas"> };
-			px: Uint8ClampedArray<ArrayBuffer>;
+			px: ArrayBuffer;
 			w: number;
 			h: number;
 	  }
@@ -55,7 +55,7 @@ export type ToThread =
 	| {
 			t: "svg";
 			n: number;
-			got?: Uint8ClampedArray<ArrayBuffer>;
+			got?: ArrayBuffer;
 			failed?: string;
 	  }
 	// The nth worker asked for would not start, or fell over.

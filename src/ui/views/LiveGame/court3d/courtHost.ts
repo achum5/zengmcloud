@@ -181,16 +181,14 @@ export const openCourtThread = ({
 				send({ t: "say", m: { k: "floor", floor: undefined } });
 				return;
 			}
-			send(
-				{
-					t: "floor",
-					floor: { ...rest, pic: place },
-					px,
-					w: canvas.width,
-					h: canvas.height,
-				},
-				[px.buffer],
-			);
+			send({
+				t: "floor",
+				floor: { ...rest, pic: place },
+				// (A fresh copy, not the picture's own read-back buffer.)
+				px: px.slice().buffer,
+				w: canvas.width,
+				h: canvas.height,
+			});
 			return;
 		}
 		send({ t: "say", m });
@@ -230,18 +228,10 @@ export const openCourtThread = ({
 				drawings.heard += 1;
 				svgForCourt(p).then(
 					(got) => {
-						// (Its pixels handed over - or, where they can't be,
-						// copied over; or, at the last, said not painted: never
-						// an ask left unanswered.)
+						// (Its pixels copied over - or, at the last, said not
+						// painted: never an ask left unanswered.)
 						try {
-							send({ t: "svg", n, got }, [got.buffer]);
-							drawings.painted += 1;
-							return;
-						} catch (error) {
-							logFailed("a drawing handed to the court", error);
-						}
-						try {
-							send({ t: "svg", n, got });
+							send({ t: "svg", n, got: got.slice().buffer });
 							drawings.painted += 1;
 						} catch (error) {
 							drawings.failed += 1;

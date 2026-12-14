@@ -113,7 +113,11 @@ export const serveCourt = (
 	let stopFrames: (() => void) | undefined;
 	let stopLooks: (() => void) | undefined;
 	let stopGame: (() => void) | undefined;
+	// (What it has heard from the page, of each kind: told with how its
+	// drawings are going.)
+	const heardOf = new Map<string, number>();
 	return (m) => {
+		heardOf.set(m.t, (heardOf.get(m.t) ?? 0) + 1);
 		switch (m.t) {
 			case "say": {
 				const said = m.m;
@@ -139,7 +143,7 @@ export const serveCourt = (
 				for (const after of TOLD_AFTER) {
 					setTimeout(() => {
 						logLine(
-							`here: ${drawings.faces} faces heard, ${asked} drawings asked of the page, ${drawings.painted} painted, ${drawings.failed} failed`,
+							`here: ${drawings.faces} faces heard, ${asked} drawings asked of the page, ${drawings.painted} painted, ${drawings.failed} failed; heard ${[...heardOf].map(([t, n]) => `${t} ${n}`).join(", ")}`,
 						);
 					}, after);
 				}
@@ -155,7 +159,7 @@ export const serveCourt = (
 			case "floor": {
 				// The home floor's picture, its pixels on a canvas of this
 				// thread's own.
-				const { canvas } = pixelsOn(m.px, m.w, m.h);
+				const { canvas } = pixelsOn(new Uint8ClampedArray(m.px), m.w, m.h);
 				hears?.({
 					k: "floor",
 					floor: { ...m.floor, pic: { ...m.floor.pic, canvas } },
@@ -172,7 +176,7 @@ export const serveCourt = (
 				if (a) {
 					if (m.got) {
 						drawings.painted += 1;
-						a.resolve(m.got as never);
+						a.resolve(new Uint8ClampedArray(m.got));
 					} else {
 						drawings.failed += 1;
 						logFailed("a drawing painted by the page", m.failed);
