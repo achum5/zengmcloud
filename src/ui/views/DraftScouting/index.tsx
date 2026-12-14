@@ -35,6 +35,8 @@ const DraftScouting = ({
 						label: String(year),
 					})),
 					value: season,
+					// Classes are listed oldest first.
+					buttons: "forward",
 				},
 			],
 			view: "draftScouting",
