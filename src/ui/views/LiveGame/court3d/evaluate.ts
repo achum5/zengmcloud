@@ -11428,11 +11428,43 @@ const legsKept = (
 // folded over.
 const DRIVE_LEAN = 16;
 const BRACE_LEAN = 3;
-// (Pulling up: bent this much more at the knees, and half as much at the
-// hips - his feet where they were under him.)
+// Maximum extra knee bend when pulling up (degrees).
 const BRACE_SINK = 24;
 const DRIVE_PUMP = 0.45;
 const DRIVE_ELBOW = 12;
+// Keep the ankle's forward position as the knee folds. All court rigs
+// share the thigh/shin ratio, so the angles are independent of height.
+const braceLeg = (hip: number, knee: number, sink: number) => {
+	if (sink <= 0) {
+		return { hip, knee };
+	}
+	const rad = Math.PI / 180;
+	const { thigh, shin } = TYPICAL;
+	const forward =
+		thigh * Math.sin(hip * rad) + shin * Math.sin((hip - knee) * rad);
+	const down =
+		thigh * Math.cos(hip * rad) + shin * Math.cos((hip - knee) * rad);
+	if (down <= 0) {
+		return { hip, knee };
+	}
+	// A trailing foot may already be near full horizontal reach. Limit
+	// the sink before the leg folds level with the hip. Retain at least
+	// half the existing vertical distance to avoid a singular joint.
+	const square = thigh * thigh + shin * shin;
+	const cross = 2 * thigh * shin;
+	let bend = Math.min(180, knee + sink) * rad;
+	let height2 = square + cross * Math.cos(bend) - forward * forward;
+	const minimum = 0.25 * down * down;
+	if (height2 < minimum) {
+		height2 = minimum;
+		const cosine = (height2 + forward * forward - square) / cross;
+		bend = Math.acos(Math.max(-1, Math.min(1, cosine)));
+	}
+	const line = Math.atan2(forward, Math.sqrt(height2));
+	const offset = Math.atan2(shin * Math.sin(bend), thigh + shin * Math.cos(bend));
+	return { hip: (line + offset) / rad, knee: bend / rad };
+};
+
 export const driven = (
 	p: Pose,
 	d: number,
@@ -11444,24 +11476,15 @@ export const driven = (
 ): Pose => {
 	if (d < 0) {
 		const sink = -BRACE_SINK * d;
-		// (Each hip bent as much as keeps that foot where it is out from
-		// under him as its knee bends - his thigh and shin near enough the
-		// same length: down onto his feet, not his feet slid along the
-		// floor.)
-		const sinkN = sink * (1 - (up?.[0] ?? 0));
-		const sinkF = sink * (1 - (up?.[1] ?? 0));
-		const hipFor = (hip: number, knee: number, by: number) => {
-			const a = Math.cos((hip * Math.PI) / 180);
-			const b = Math.cos(((hip - knee) * Math.PI) / 180);
-			return hip + (by * b) / Math.max(0.2, a + b);
-		};
+		const near = braceLeg(p.hipN, p.kneeN, sink * (1 - (up?.[0] ?? 0)));
+		const far = braceLeg(p.hipF, p.kneeF, sink * (1 - (up?.[1] ?? 0)));
 		return {
 			...p,
 			lean: p.lean + BRACE_LEAN * d,
-			hipN: hipFor(p.hipN, p.kneeN, sinkN),
-			kneeN: p.kneeN + sinkN,
-			hipF: hipFor(p.hipF, p.kneeF, sinkF),
-			kneeF: p.kneeF + sinkF,
+			hipN: near.hip,
+			kneeN: near.knee,
+			hipF: far.hip,
+			kneeF: far.knee,
 		};
 	}
 	if (!arms) {
