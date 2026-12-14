@@ -1,7 +1,7 @@
 import { assert, test } from "vitest";
 import { dunkHeight } from "./dunkFlight.ts";
 import type { CourtTimeline, Track } from "./director.ts";
-import { finishImpactAt, onRim, poseOf, type PlayerState } from "./evaluate.ts";
+import { BALL_R, bodyPoint, handWorld, withBody, finishImpactAt, onRim, poseOf, type PlayerState } from "./evaluate.ts";
 import { type AnimName, bodyOf, holdBall, mirror, poseNow, skeleton } from "./poses.ts";
 
 const body = bodyOf();
@@ -175,4 +175,76 @@ test("the free elbow braces without changing the shot, then the torso yields and
 			assert.deepEqual(poseOf({ ...land, finishHit: hit }), poseOf(land));
 		}
 	}
+});
+
+test("blocks meet the ball on the palm, for either hand and every reach", () => {
+	for (const anim of ["block", "blockSwat", "blockTwo"] as const) {
+		for (const inches of [68, 78, 86]) {
+			const b = bodyOf(inches);
+			for (const left of [false, true]) {
+				const st: PlayerState = {
+					pid: 1, team: 0, shown: true, moving: true,
+					x: 88, y: 25, z: 2.5, yaw: 2.1, phase: 0.42, anim, mirror: left,
+				};
+				const sk = skeleton(b, poseOf(st));
+				const arm = left ? sk.armL : sk.armR;
+				const wrist = bodyPoint(st, arm.end);
+				const tip = bodyPoint(st, arm.tip!);
+				const ball = handWorld(st, b, left ? "far" : "near");
+				const x = tip.x - wrist.x;
+				const y = tip.y - wrist.y;
+				const z = tip.z - wrist.z;
+				const dx = ball.x - wrist.x;
+				const dy = ball.y - wrist.y;
+				const dz = ball.z - wrist.z;
+				const u = (dx * x + dy * y + dz * z) / (x * x + y * y + z * z);
+				assert.isAbove(u, 0.4);
+				assert.isBelow(u, 0.7);
+				assert.closeTo(Math.hypot(dx - u*x, dy - u*y, dz - u*z), BALL_R + b.H * 0.016, 1e-8);
+			}
+		}
+	}
+});
+
+test("blockers load the knees before extending through the shot", () => {
+	for (const anim of ["block", "blockSwat", "blockTwo"] as const) {
+		const hips = (t: number) => skeleton(body, poseNow(anim, t)).pelvis.u;
+		assert.isBelow(hips(0.06), hips(0) - 0.1);
+		assert.isAbove(hips(0.4), hips(0.06) + 0.3);
+		assert.isAbove(poseNow(anim, 0.22).elN, 30);
+		assert.isBelow(poseNow(anim, 0.42).elN, 5);
+	}
+});
+
+test("two-handed gathers stay centered and clear the head through the slam", () => {
+	for (const anim of ["dunk", "dunkKnee", "dunkPump", "dunk360", "tomahawkTwo"] as const) {
+		for (const h of [68, 78, 86]) {
+			const b = bodyOf(h);
+			for (let i = 0; i <= 89; i++) {
+				const { ball, sk } = holdBall(b, poseNow(anim, i / 200), anim);
+				const gap = Math.hypot(
+					ball.f - sk.head.f, ball.s - sk.head.s, ball.u - sk.head.u,
+				);
+				assert.isAbove(gap, b.headR + BALL_R);
+				assert.isBelow(Math.abs(ball.s), 0.1);
+				assert.isBelow(sk.armR.end.s, ball.s);
+				assert.isAbove(sk.armL.end.s, ball.s);
+			}
+		}
+	}
+});
+
+test("the rim supports a hanging dunker only once, even if evaluated again", () => {
+	const st: PlayerState = {
+		pid: 1, team: 0, shown: true, moving: true, anim: "dunk",
+		x: 0, y: 0, z: 3.8, yaw: 0, phase: 0.6,
+		dunk: { leap: 4.48, rim: { x: 1.8, y: 0.6, z: 10.05 }, grip: 1 },
+	};
+	const held = withBody(st, body);
+	assert.isAbove(held.x, st.x);
+	assert.isAbove(held.z, st.z);
+	assert.strictEqual(withBody(held, body), held);
+	const free = withBody({ ...st, dunk: { ...st.dunk!, grip: 0 } }, body);
+	assert.equal(free.x, st.x);
+	assert.equal(free.y, st.y);
 });

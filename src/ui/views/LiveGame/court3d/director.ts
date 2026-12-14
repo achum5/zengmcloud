@@ -168,6 +168,7 @@ import {
 	PUSH_JUMPER,
 	mirror as mirrorPose,
 	overheadHeights,
+	ownWay,
 	poseAt,
 	fadeWith,
 	releaseAt,
@@ -16610,7 +16611,7 @@ class Director {
 				-dir * back.x < Math.cos(SLAM_OWN_SIDE)
 					? !outsideRight
 					: this.shootsLeft(shooter, anim, gather, look);
-			const hand = slamHand(anim, left);
+			const hand = slamHand(ownWay(anim, shooter, gather), left);
 			const over = {
 				x: rim.x + back.x * (RIM_R - SLAM_IN),
 				y: rim.y + back.y * (RIM_R - SLAM_IN),

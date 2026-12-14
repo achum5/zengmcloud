@@ -70,6 +70,7 @@ import {
 } from "./stepping.ts";
 import {
 	ANIMS,
+	blockContact,
 	LAYUPS,
 	baseOf,
 	armReaching,
@@ -12895,7 +12896,37 @@ export const withBody = (st0: PlayerState, body: Body): PlayerState => {
 		0.4,
 		(d.leap + TYPICAL_REACH - standingReach(body)) / d.leap,
 	);
-	return { ...st, z: st.z * scale, dunk: { ...d, leap: 0 } };
+	const up = { ...st, z: st.z * scale, dunk: { ...d, leap: 0 } };
+	if (d.grip <= 0) {
+		return up;
+	}
+	// During a hang the rim supports the body. Resolve any reach deficit
+	// at the shoulders by moving the airborne body toward the grip. Use
+	// the same wrist targets as onRim, without lengthening either arm.
+	const sk = skeleton(body, poseOf(up));
+	const at = toBody(up, d.rim);
+	const single = "oneArmRim" in ANIMS[st.anim];
+	const reach = body.upper + body.fore;
+	let f = 0;
+	let s = 0;
+	let u = 0;
+	for (const side of [-1, 1] as const) {
+		if (single && side !== (st.mirror ? 1 : -1)) {
+			continue;
+		}
+		const df = at.f - sk.chest.f - f;
+		const ds = at.s + side * ((single ? 0 : 0.42) - body.shoulderW) - s;
+		const du = at.u - sk.chest.u + body.shoulderDrop - u;
+		const length = Math.hypot(df, ds, du);
+		if (length > reach) {
+			const amount = 1 - reach / length;
+			f += df * amount;
+			s += ds * amount;
+			u += du * amount;
+		}
+	}
+	const shift = bodyPoint(up, { f: f * d.grip, s: s * d.grip, u: u * d.grip });
+	return { ...up, ...shift };
 };
 
 // THE BALL KEPT OFF THE MEN ON HIM (see keepBall.ts): how far it and the
@@ -13443,6 +13474,12 @@ export const handWorld = (
 ): Pt3 => {
 	const st = withBody(st0, body);
 	const sk = onRim(skeleton(body, poseOf(st)), st, body);
+	if (
+		(st.anim === "block" || st.anim === "blockTwo" || st.anim === "blockSwat") &&
+		which === (st.mirror ? "far" : "near")
+	) {
+		return bodyPoint(st, blockContact(body, st.mirror ? sk.armL : sk.armR));
+	}
 	const r = sk.armR.end;
 	const l = sk.armL.end;
 	const h =
