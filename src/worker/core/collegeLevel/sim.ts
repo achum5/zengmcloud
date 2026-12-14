@@ -545,8 +545,12 @@ export const simCollegeGames = async (
 
 	// Their advanced stats (PER and the rest), as a pro's after his games
 	// (BBGM's advStats): worked out over everyone playing this season,
-	// written for tonight's players.
-	await advStats({ college: true, onlyPids: playedPids });
+	// written for tonight's players. (Not in College History's seasons,
+	// which nobody looks at from night to night: everyone's are worked out
+	// for its awards and when it ends - awards.ts, season.ts collegeSeasonEnd.)
+	if (!inCollegeHistory()) {
+		await advStats({ college: true, onlyPids: playedPids });
+	}
 
 	// The recap video's games, their box scores saved. Best-effort, as a pro
 	// night's are (play.ts).

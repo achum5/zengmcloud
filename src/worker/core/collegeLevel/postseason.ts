@@ -718,6 +718,38 @@ const REGION_PERMUTATIONS = permutations([0, 1, 2, 3]);
 
 type Entry = { sids: number[]; score: number };
 
+// The at-large teams, best selection score first, and the rest (`out`), in
+// order, as one sort of every school's score would have them (ties in the
+// order they came). With only the field wanted, only the schools at or above
+// the last at-large place's score are sorted, found from the scores alone,
+// and `out` is left empty.
+const bestAtLarge = (
+	pairs: [number, number][],
+	need: number,
+	fieldOnly: boolean,
+) => {
+	if (fieldOnly && need < pairs.length) {
+		if (need === 0) {
+			return { atLarge: [], out: [] };
+		}
+		const sorted = Float64Array.from(pairs, (pair) => pair[1]).sort();
+		const last = sorted[sorted.length - need]!;
+		if (!Number.isNaN(last)) {
+			return {
+				atLarge: pairs
+					.filter((pair) => pair[1] >= last)
+					.sort((a, b) => b[1] - a[1])
+					.slice(0, need)
+					.map(([sid]) => sid),
+				out: [],
+			};
+		}
+	}
+	const notAuto = pairs.sort((a, b) => b[1] - a[1]).map(([sid]) => sid);
+	const atLarge = notAuto.slice(0, need);
+	return { atLarge, out: notAuto.slice(atLarge.length) };
+};
+
 // Who's in the national field and where (`${region}-${seed}`): automatic
 // bids and the best at-large teams by selection score, the lowest of each
 // in the opening round, seed lines down the S-curve. Also the bubble, for the
@@ -728,6 +760,10 @@ export const placeNational = (
 	confChampions: number[],
 	scores: Map<number, number>,
 	cidBySid: Map<number, number>,
+	// Only the field is wanted (`placed`), not the teams left out in order
+	// (`out` comes back empty): the season simulations place a field
+	// thousands of times a run (sportsbook/collegeLines.ts).
+	{ fieldOnly = false }: { fieldOnly?: boolean } = {},
 ) => {
 	const field = tourneyField();
 	const score = (sid: number) => scores.get(sid) ?? -100;
@@ -737,12 +773,11 @@ export const placeNational = (
 	const autoSet = new Set(autos);
 	// (Sorted as pairs: the sportsbook places a field thousands of times a
 	// board, sportsbook/collegeLines.ts.)
-	const notAuto = [...scores]
-		.filter(([sid]) => !autoSet.has(sid))
-		.sort((a, b) => b[1] - a[1])
-		.map(([sid]) => sid);
-	const atLarge = notAuto.slice(0, field - autos.length);
-	const out = notAuto.slice(atLarge.length);
+	const { atLarge, out } = bestAtLarge(
+		[...scores].filter(([sid]) => !autoSet.has(sid)),
+		Math.max(0, field - autos.length),
+		fieldOnly,
+	);
 
 	const openingGames = field - 64;
 	const aqGames = Math.min(

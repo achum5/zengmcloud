@@ -370,7 +370,9 @@ export const collegeFuturesSetup = ({
 						kind: "planned",
 						// (Placed by tid: placeNational only matches ids.)
 						place: (autoBids, scores) => {
-							const { placed } = placeNational(autoBids, scores, cidByTid);
+							const { placed } = placeNational(autoBids, scores, cidByTid, {
+								fieldOnly: true,
+							});
 							const places: number[][] = [];
 							for (const region of REGIONS_DOWN) {
 								for (const seed of REGION_ORDER) {

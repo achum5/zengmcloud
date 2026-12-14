@@ -264,7 +264,12 @@ export const changeTracker = {
 	// edit's window, or a sim's) - checked once before a bulk read loops over
 	// its rows.
 	takingBases(store: string) {
-		return takingBases(store) || takingSimBases(store);
+		// (Full, a window notes nothing more - noteBase - so its reads aren't
+		// looked at row by row: a big action reads millions.)
+		return (
+			(takingBases(store) && bases.size < MAX_BASES) ||
+			(takingSimBases(store) && simBases.size < MAX_SIM_BASES)
+		);
 	},
 
 	// A cached record handed to a reader (Cache's reads).

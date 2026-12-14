@@ -21,6 +21,7 @@ import type {
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { doAwards } from "../awards/doAwards.ts";
+import { advStats } from "../../util/advStats.ts";
 import { NATIONAL_AWARDS } from "./awardNames.ts";
 import { updateAwards } from "../awards/updateAwards.ts";
 import type { PlayerAwardAs } from "../awards/awardsByPlayer.ts";
@@ -258,6 +259,9 @@ export const doCollegeAwards = async (
 	if (!schoolSeasons.some((ss) => ss.won + ss.lost > 0)) {
 		return;
 	}
+	// Everyone's advanced stats as of now, as the pros' are when theirs are
+	// given (after a night only those who played have theirs worked out).
+	await advStats({ college: true });
 	await doAwards(conditions, {
 		level: "college",
 		season,

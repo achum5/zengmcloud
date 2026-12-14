@@ -6,10 +6,21 @@ import { player, team } from "../index.ts";
 export const keepSchoolSeasonEnd = async (season: number) => {
 	const rows = await idb.merged.teamSeasons.getAll({ collegeSeason: season });
 	const players = await idb.merged.players.getAll({ collegeSeason: season });
+	// Each school's players that season (anyone with a line for it).
+	const rosters = new Map<number, typeof players>();
+	for (const p of players) {
+		const tids = new Set<number>();
+		for (const row of p.stats) {
+			if (row.season === season) {
+				tids.add(row.tid);
+			}
+		}
+		for (const tid of tids) {
+			rosters.getOrInsert(tid, []).push(p);
+		}
+	}
 	for (const ts of rows) {
-		const roster = players.filter((p) =>
-			p.stats.some((row) => row.season === season && row.tid === ts.tid),
-		);
+		const roster = rosters.get(ts.tid) ?? [];
 		const formatted = await player.formatAll(roster, {
 			attrs: ["age", "injury", "value"],
 			fuzz: true,

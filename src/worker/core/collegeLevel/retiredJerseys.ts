@@ -165,8 +165,13 @@ export const collegeHonors = async (p: Player): Promise<CollegeHonors[]> => {
 
 	for (const h of byTid.values()) {
 		const starter = starterSeasons.get(h.tid);
-		if (starter) {
-			const rows = await idb.merged.teamSeasons.getAll({ tid: h.tid });
+		if (starter && starter.size > 0) {
+			// (Only his seasons there: a player leaving school is checked as he
+			// goes, and a school's every season is a lot to read each time.)
+			const rows = await idb.merged.teamSeasons.getAll({
+				tid: h.tid,
+				seasons: [Math.min(...starter), Math.max(...starter)],
+			});
 			for (const ts of rows) {
 				if (
 					starter.has(ts.season) &&

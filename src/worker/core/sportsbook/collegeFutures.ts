@@ -169,6 +169,9 @@ export const simulateCollegeFutures = (
 	const gAway = new Int32Array(numGames);
 	const gEdge = new Float64Array(numGames);
 	const gConf = new Uint8Array(numGames);
+	// Each game's possessions over 100 (firstWins' tempo factor), the same
+	// every run.
+	const gScale = new Float64Array(numGames);
 	let kept = 0;
 	for (const game of input.schedule) {
 		const h = index.get(game.home);
@@ -180,6 +183,7 @@ export const simulateCollegeFutures = (
 		gAway[kept] = a;
 		gEdge[kept] = game.neutral ? 0 : 2 * input.homeEdge;
 		gConf[kept] = game.conf ? 1 : 0;
+		gScale[kept] = (tempo[h]! * tempo[a]!) / input.avgTempo / 100;
 		kept += 1;
 	}
 
@@ -453,10 +457,15 @@ export const simulateCollegeFutures = (
 		}
 
 		// The regular season.
+		const { gameSigma } = input;
 		for (let k = 0; k < kept; k++) {
 			const h = gHome[k]!;
 			const a = gAway[k]!;
-			const homeWins = firstWins(h, a, gEdge[k]!);
+			// (firstWins, with the game's tempo factor worked out once.)
+			const homeWins =
+				(trueEm[h]! - trueEm[a]! + gEdge[k]!) * gScale[k]! +
+					gameSigma * gauss() >
+				0;
 			const w = homeWins ? h : a;
 			const l = homeWins ? a : h;
 			won[w]! += 1;

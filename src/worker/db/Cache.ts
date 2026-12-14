@@ -253,6 +253,60 @@ const sameKeys = (a: unknown[], b: unknown[]) => {
 	return a.length === b.length && a.every((key, i) => key === b[i]);
 };
 
+// AN INDEX'S KEYS IN KEY ORDER, for range reads (_indexGetAll): parsed and
+// sorted once per build of the index (_refreshIndexes makes a new values
+// object every time, so a build's keys are kept with it) and read by binary
+// search, instead of every key parsed and compared on every read - the
+// college level's hundreds of schools ask for ranges thousands of times a
+// season. How a key is parsed follows the range's own low end, as before
+// (an array, a number or a string).
+type SortedKey = { keyParsed: unknown; keyString: string };
+const sortedKeysByIndex = new WeakMap<
+	object,
+	Partial<Record<"array" | "number" | "string", SortedKey[]>>
+>();
+const sortedKeys = (
+	values: Record<string, unknown>,
+	index: Index,
+	min: unknown,
+): SortedKey[] => {
+	const kind = Array.isArray(min)
+		? "array"
+		: typeof min === "number"
+			? "number"
+			: "string";
+	let byKind = sortedKeysByIndex.get(values);
+	if (!byKind) {
+		byKind = {};
+		sortedKeysByIndex.set(values, byKind);
+	}
+	let keys = byKind[kind];
+	if (!keys) {
+		keys = Object.keys(values).map((keyString) => {
+			let keyParsed;
+
+			// Array keys are special, because they need to be stored in a JS object and then recovered
+			if (kind === "array") {
+				keyParsed = parseInfinity(keyString);
+			} else if (kind === "number") {
+				keyParsed = Number(keyString);
+
+				if (Number.isNaN(keyParsed)) {
+					throw new Error(
+						`Was expecting numeric key for index "${index}" but got "${keyString}"`,
+					);
+				}
+			} else {
+				keyParsed = keyString;
+			}
+			return { keyParsed, keyString };
+		});
+		keys.sort((a, b) => cmp(a.keyParsed, b.keyParsed));
+		byKind[kind] = keys;
+	}
+	return keys;
+};
+
 type StoreInfo = {
 	pk: string;
 	pkType: "number" | "string";
@@ -1587,46 +1641,43 @@ class Cache {
 			isSchoolTid(maxAsked)
 				? SCHOOL_TID_OFFSET - 1
 				: maxAsked;
-		const matches: { keyParsed: unknown; keyString: string }[] = [];
-
-		for (const keyString of Object.keys(this._indexes[indexName])) {
-			let keyParsed;
-
-			// Array keys are special, because they need to be stored in a JS object and then recovered
-			if (Array.isArray(min)) {
-				keyParsed = parseInfinity(keyString);
-			} else if (typeof min === "number") {
-				keyParsed = Number(keyString);
-
-				if (Number.isNaN(keyParsed)) {
-					throw new Error(
-						`Was expecting numeric key for index "${index}" but got "${keyString}"`,
-					);
-				}
-			} else {
-				keyParsed = keyString;
-			}
-
-			if (cmp(keyParsed, min) >= 0 && cmp(keyParsed, max) <= 0) {
-				matches.push({ keyParsed, keyString });
-			}
-		}
-
 		// Real IndexedDB returns range queries sorted by index key, and callers
 		// rely on it - e.g. writeTeamStats takes `.at(-1)` of a [tid, season-2] →
 		// [tid, season] teamSeasons range to get the CURRENT season's row. This
-		// in-memory index iterates Object.keys in INSERTION order, which usually
-		// matches key order (rows enter in primary-key order and pks usually grow
-		// with season) but not always: a synced identity reconcile can re-create
-		// an old season's row under a fresh high pk, putting its index key AFTER
-		// the current season's. Unsorted, that once sent a whole game result
-		// (win, streak, revenue) to the PREVIOUS season's row. Sort to match the
-		// contract.
-		matches.sort((a, b) => cmp(a.keyParsed, b.keyParsed));
+		// in-memory index's keys come in INSERTION order, which usually matches
+		// key order (rows enter in primary-key order and pks usually grow with
+		// season) but not always: a synced identity reconcile can re-create an
+		// old season's row under a fresh high pk, putting its index key AFTER the
+		// current season's. Unsorted, that once sent a whole game result (win,
+		// streak, revenue) to the PREVIOUS season's row. So the range is read
+		// off the index's keys in key order (sortedKeys), found by binary search.
+		const values = this._indexes[indexName];
+		const keys = sortedKeys(values, index, min);
+		let lo = 0;
+		let hi = keys.length;
+		while (lo < hi) {
+			const mid = (lo + hi) >>> 1;
+			if (cmp(keys[mid]!.keyParsed, min) < 0) {
+				lo = mid + 1;
+			} else {
+				hi = mid;
+			}
+		}
 
-		let output: unknown[] = [];
-		for (const match of matches) {
-			output = output.concat(this._indexes[indexName][match.keyString]);
+		const output: unknown[] = [];
+		for (let i = lo; i < keys.length; i++) {
+			const { keyParsed, keyString } = keys[i]!;
+			if (cmp(keyParsed, max) > 0) {
+				break;
+			}
+			const val = values[keyString];
+			if (Array.isArray(val)) {
+				for (const row of val) {
+					output.push(row);
+				}
+			} else {
+				output.push(val);
+			}
 		}
 
 		// A row in a multiEntry index can be under several keys in the range

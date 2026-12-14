@@ -295,6 +295,38 @@ test("national tournament nights: pods split over Thursday and Friday in every r
 	g.setWithoutSavingToDB("collegeTourneyTeams", 76);
 });
 
+test("the season simulations' field (fieldOnly) is the one a full placing picks, ties and all", () => {
+	resetG();
+	const { confs, schools } = makeSchools();
+	g.setWithoutSavingToDB("collegeConfs", confs);
+	const cidBySid = new Map(schools.map((s) => [s.sid, s.cid]));
+	const confChampions = confs.map(
+		(conf) => schools.filter((s) => s.cid === conf.cid).at(-1)!.sid,
+	);
+	for (const field of [76, 68]) {
+		g.setWithoutSavingToDB("collegeTourneyTeams", field);
+		// Scores in whole points (many ties, the bubble among them) and
+		// spread out.
+		for (const scoreOf of [
+			(prestige: number) => Math.round(prestige / 4),
+			(prestige: number, sid: number) => prestige + (sid % 7) * 0.01,
+		]) {
+			const scores = new Map(
+				schools.map((s) => [s.sid, scoreOf(s.prestige, s.sid)]),
+			);
+			const full = placeNational(confChampions, scores, cidBySid);
+			const fieldOnly = placeNational(confChampions, scores, cidBySid, {
+				fieldOnly: true,
+			});
+			assert.deepEqual(fieldOnly.placed, full.placed);
+			assert.deepEqual(fieldOnly.atLarge, full.atLarge);
+			assert.isAbove(full.out.length, 0);
+			assert.deepEqual(fieldOnly.out, []);
+		}
+	}
+	g.setWithoutSavingToDB("collegeTourneyTeams", 76);
+});
+
 test("the 2027 Invitational: 24 teams, first four out on top, exempt bids, champions ranked 125th or better", () => {
 	resetG();
 	const { confs, schools } = makeSchools();

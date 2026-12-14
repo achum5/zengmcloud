@@ -4,7 +4,12 @@ import type { Player } from "../../../common/types.ts";
 import { g } from "../../util/index.ts";
 import type { LeagueDB } from "../connectLeague.ts";
 import { idb } from "../index.ts";
-import { MergedStore, type Exclusive, type Query } from "./engine.ts";
+import {
+	indexRowsCacheFirst,
+	MergedStore,
+	type Exclusive,
+	type Query,
+} from "./engine.ts";
 import { isSchoolTid } from "../../../common/college.ts";
 import { collegeYear0Range } from "../../core/collegeLevel/stats.ts";
 import { collegeLevelPlayers } from "../../core/collegeLevel/players.ts";
@@ -310,11 +315,14 @@ class PlayersStore extends MergedStore<"players", PlayersSelector> {
 			const season = selector.collegeSeason;
 			const [min, max] = collegeYear0Range(season);
 			return {
+				// (Those at a school now are in the cache: only the rest read
+				// off disk.)
 				fromDb: () =>
-					idb.league
-						.transaction("players")
-						.store.index("school.year0")
-						.iterate(IDBKeyRange.bound(min, max)),
+					indexRowsCacheFirst(
+						"players",
+						"school.year0",
+						IDBKeyRange.bound(min, max),
+					),
 				fromCache: everyoneInCache,
 				matches: (p) =>
 					p.school !== undefined &&

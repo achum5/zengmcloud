@@ -178,13 +178,17 @@ export const lineupChanged = (tid: number) => {
 	}
 };
 
+// College History's own bookkeeping (history.ts): never a game's business,
+// and big.
+const NOT_FOR_GAMES = new Set(["collegeHistory", "collegeHistoryCareers"]);
+
 // g as the sim reads it with the college rules in, but only what can be
 // copied (no functions).
 const collegeAttrs = () =>
 	withCollegeRules(() => {
 		const attrs: Record<string, unknown> = {};
 		for (const [key, value] of Object.entries(g)) {
-			if (typeof value !== "function") {
+			if (typeof value !== "function" && !NOT_FOR_GAMES.has(key)) {
 				attrs[key] = value;
 			}
 		}

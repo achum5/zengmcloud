@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1394,
+		date: "2026-12-14",
+		text: "College History is faster: a past season takes about 37 seconds on a big league on desktop instead of about 51, and later seasons no longer get slower as the years pile up.",
+	},
+	{
 		n: 1393,
 		date: "2026-12-14",
 		text: "Betting lines no longer change at tip-off. When a computer team has a hurt player, whether he plays is now decided as soon as the games are set, like the first game of a new playoff round, instead of again when the game starts on whichever phone sims it. So the line everyone saw before the game is the line it keeps.",

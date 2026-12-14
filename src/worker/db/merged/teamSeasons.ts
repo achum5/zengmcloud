@@ -149,11 +149,13 @@ class TeamSeasonsStore extends MergedStore<"teamSeasons", TeamSeasonsSelector> {
 			// Single team, range of seasons
 			const [minSeason, maxSeason] = seasons;
 			return {
-				fromDb: () =>
-					idb.league
-						.transaction("teamSeasons")
-						.store.index("tid, season")
-						.iterate(IDBKeyRange.bound([tid, minSeason], [tid, maxSeason])),
+				fromDb: isSeasonInCache(minSeason)
+					? undefined
+					: () =>
+							idb.league
+								.transaction("teamSeasons")
+								.store.index("tid, season")
+								.iterate(IDBKeyRange.bound([tid, minSeason], [tid, maxSeason])),
 				fromCache: () =>
 					idb.cache.teamSeasons.indexGetAll("teamSeasonsByTidSeason", [
 						[tid, minSeason],

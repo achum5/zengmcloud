@@ -108,6 +108,43 @@ async function* rowsByKeysFromDb<MyStore extends Store>(
 	}
 }
 
+// AN INDEX'S ROWS, THE CACHE'S OWN WHERE IT HOLDS THEM: the index's primary
+// keys read first (keys only, nothing deserialized), then only the rows the
+// cache doesn't hold read from IndexedDB; in the index's order, each row the
+// cache holds as the cache has it (which is what forEach makes of a row read
+// from IndexedDB that the cache holds anyway). For a query whose rows the
+// cache mostly holds - a college season's players, nearly all at their
+// schools now - instead of every one of them read off disk and thrown away.
+export async function* indexRowsCacheFirst<MyStore extends Store>(
+	storeName: MyStore,
+	indexName: string,
+	range?: IDBKeyRange,
+) {
+	const keys = (await idb.league.getAllKeysFromIndex(
+		storeName,
+		indexName as any,
+		range,
+	)) as number[];
+	const store = cacheStore(storeName);
+	const cached = await store.getAllByKey();
+	const fromDb = new Map<number, Row<MyStore>>();
+	const pk = storeInfos[storeName].pk;
+	for await (const { value } of rowsByKeysFromDb(
+		storeName,
+		keys.filter(
+			(key) => !Object.hasOwn(cached, key) && !store.hasPendingDelete(key),
+		),
+	)) {
+		fromDb.set((value as any)[pk], value);
+	}
+	for (const key of keys) {
+		const value = Object.hasOwn(cached, key) ? cached[key] : fromDb.get(key);
+		if (value !== undefined) {
+			yield { value: value as Row<MyStore> };
+		}
+	}
+}
+
 // Rows with these primary keys, in this order
 const getAllByKeys = async <MyStore extends Store>(
 	storeName: MyStore,

@@ -581,6 +581,11 @@ export const playCollegeHistorySeason = async (
 		season: g.get("season"),
 		phase: g.get("phase"),
 	};
+	// Players' values are measured against the pros' spread of ratings
+	// (player.updateValues), worked out from the pros in the cache - which
+	// the history's cache doesn't have. Worked out now, from the league's,
+	// as they are for its college players.
+	await player.updateOvrMeanStd();
 	await idb.cache.flush();
 	if (!plan) {
 		const start = Math.max(info.first, Math.min(info.to, from ?? info.first));

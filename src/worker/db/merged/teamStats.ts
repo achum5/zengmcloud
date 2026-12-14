@@ -62,9 +62,31 @@ class TeamStatsStore extends MergedStore<"teamStats", TeamStatsSelector> {
 
 		const { tid, season } = selector;
 		const school = isSchoolTid(tid);
-		const fromCache = school
-			? () => idb.cache.teamStats.getAllSchools()
-			: undefined;
+		// A school's rows this season: one regular season row and one playoffs
+		// row at most, found by the index (one key each) instead of by looking
+		// through every school's rows - once for each of hundreds of schools
+		// whenever their stats are all formatted (team.getFormattedAll). (The
+		// index keeps one row a key: if what it has under one is another
+		// season's, every school's row is looked through after all.)
+		const fromCache = !school
+			? undefined
+			: season === g.get("season")
+				? async () => {
+						const rows = [];
+						for (const playoffs of [false, true]) {
+							const row = await idb.cache.teamStats.indexGet(
+								"teamStatsByPlayoffsTid",
+								[playoffs, tid],
+							);
+							if (row?.season === season) {
+								rows.push(row);
+							} else if (row) {
+								return idb.cache.teamStats.getAllSchools();
+							}
+						}
+						return rows;
+					}
+				: () => idb.cache.teamStats.getAllSchools();
 		const cacheByKey = school
 			? () => idb.cache.teamStats.schoolsByKey()
 			: undefined;
