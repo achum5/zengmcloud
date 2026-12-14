@@ -41,3 +41,19 @@ export const logoPicture = async (
 		return cv;
 	});
 };
+
+// Logos (or any pictures drawn as one - the home team's ads, say), each by
+// its link: those that could be drawn, once all of them are done.
+export const picturesOf = async (
+	urls: string[],
+	px?: number,
+): Promise<Map<string, PicCanvas>> => {
+	const made = await Promise.all(urls.map((u) => logoPicture(u, px)));
+	const got = new Map<string, PicCanvas>();
+	made.forEach((c, i) => {
+		if (c) {
+			got.set(urls[i]!, c);
+		}
+	});
+	return got;
+};

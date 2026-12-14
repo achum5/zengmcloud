@@ -14,8 +14,6 @@ import {
 	type Rig,
 	zoomedOn,
 } from "./camera.ts";
-import type { CourtPicture } from "./courtTexture.ts";
-import type { FloorAround } from "./floorAround.ts";
 import {
 	adjust,
 	adjustCard,
@@ -41,8 +39,7 @@ import {
 	shotClockAt,
 } from "./clock.ts";
 import { clipDipAt, type CourtTimeline } from "./director.ts";
-import { crewAt, type CrewMember } from "./crew.ts";
-import type { HeadSprite } from "./faces.ts";
+import { crewAt } from "./crew.ts";
 import { meshReady } from "./meshBody.ts";
 import { crowdFacesComing } from "./crowdFaces.ts";
 import {
@@ -95,8 +92,6 @@ import {
 	menMadeAhead,
 } from "./gpu/men.ts";
 import { betweenFrames, onBetweenFailed, timeLeft } from "./betweenFrames.ts";
-import type { Look } from "./figure.ts";
-import type { PlayerFace } from "../../../util/playerFaces.ts";
 import {
 	COURT_H,
 	COURT_W,
@@ -120,8 +115,9 @@ import {
 } from "./playback.ts";
 import { keyOutAt, type KeySegment, segmentAt } from "./keyPlays.ts";
 import type { CourtGame, HeadsPlan } from "./courtGame.ts";
+import type { CourtLooks } from "./courtLooks.ts";
 import { CONDENSED_IN_MS, CONDENSED_OUT_MS } from "./condensed.ts";
-import { type Body, bodyOf } from "./poses.ts";
+import { bodyOf } from "./poses.ts";
 import { glReport } from "./sculptGl.ts";
 import type { CameraSettings } from "./cameraSetting.ts";
 import { CUT_JUMP, playInput, type Heard } from "./courtEnd.ts";
@@ -523,24 +519,9 @@ export type CourtFeed = {
 	gpuCanvas: Ref<HTMLCanvasElement | null>;
 	// (Where the picture is, as it is first drawn - see resolution.ts.)
 	place: Ref<string>;
-	looks: Ref<Map<number, Look>>;
-	bodies: Ref<Map<number, Body>>;
-	crew: Ref<{
-		crew: CrewMember[];
-		crewLooks: Map<number, { look: Look; body: Body; extra?: true }>;
-		sceneCrew: CrewMember[];
-	}>;
-	paint: Ref<Painted>;
-	floor: Ref<CourtPicture | undefined>;
-	around: Ref<FloorAround | undefined>;
-	// (Painted with the crowd's faces - or with nobody to have them.)
-	faced: Ref<boolean>;
-	heads: Ref<Map<number, { sprite?: HeadSprite; skin?: string }>>;
-	faces: Ref<Map<number, PlayerFace | null>>;
-	headsDue: Ref<number>;
-	facesDue: Ref<number>;
-	headsIn: Ref<number>;
-	meshWait: Ref<boolean>;
+	// How the game looks: the men, the crew, the building (see
+	// courtLooks.ts).
+	looks: CourtLooks;
 };
 
 // THE FRAMES, run till they are stopped (the function handed back).
@@ -554,19 +535,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		canvas: canvasRef,
 		gpuCanvas: gpuRef,
 		place: placeRef,
-		looks,
-		bodies,
-		crew: crewRef,
-		paint: paintRef,
-		floor: courtPicture,
-		around: aroundRef,
-		faced: facedRef,
-		heads,
-		faces,
-		headsDue,
-		facesDue,
-		headsIn,
-		meshWait,
+		looks: lk,
 	} = f;
 	// THE LEAD-IN'S HEADSHOTS, a side at a time, each once all its men's 3D
 	// heads are in - drawn into a picture of their own on the card, never
@@ -609,17 +578,15 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		if (side === undefined || now - plan.at < 250) {
 			return;
 		}
-		const pids = plan.sides[side].filter(
-			(pid) => !faces.current.get(pid)?.imgURL,
-		);
+		const pids = plan.sides[side].filter((pid) => !lk.faces.get(pid)?.imgURL);
 		if (
 			!pids.every(
-				(pid) => faces.current.has(pid) && heads.current.get(pid)?.sprite?.deep,
+				(pid) => lk.faces.has(pid) && lk.heads.get(pid)?.sprite?.deep,
 			) ||
 			// (Each with all his head's close-up parts on the card.)
 			!headsReady(
 				card,
-				pids.flatMap((pid) => heads.current.get(pid)?.sprite?.deep ?? []),
+				pids.flatMap((pid) => lk.heads.get(pid)?.sprite?.deep ?? []),
 			)
 		) {
 			return;
@@ -715,7 +682,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						cam,
 						i,
 						pids.length,
-						bodies.current.get(pid)?.headR,
+						lk.bodies.get(pid)?.headR,
 					);
 					void (cv ? blobOf(cv) : Promise.resolve(null)).then((blob) => {
 						if (!blob || game.headsPlan !== plan) {
@@ -856,8 +823,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			say({ k: "fps", text });
 		}
 	};
-	const lookOf = (pid: number) => looks.current.get(pid)!;
-	const bodyOfPid = (pid: number) => bodies.current.get(pid) ?? bodyOf();
+	const lookOf = (pid: number) => lk.looks.get(pid)!;
+	const bodyOfPid = (pid: number) => lk.bodies.get(pid) ?? bodyOf();
 	// EACH MAN'S NEXT STEP WORKED OUT AHEAD (see evaluate.ts
 	// nextStepAhead): once a step, a piece a man between frames - each
 	// let go of, if the frames get there first.
@@ -948,7 +915,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// the page's thread meanwhile - see meter.ts Missed.)
 	let missed: Missed | undefined;
 	// (Heads come in, all told; and as of the frame before.)
-	let headsSeen = headsIn.current;
+	let headsSeen = lk.headsIn;
 	// (And what else kept the page's thread from the next frame worked
 	// out to its turn - the page's own drawing and the browser's after
 	// it, a part of the game coming in, the browser cleaning up: how
@@ -973,9 +940,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// Each frame drawn with the baskets as they are at the moment shown:
 	// switched in the second half (see geometry.ts).
 	const tick = (now: number, draw: boolean, still: boolean, early = false) => {
-		// (The game worked out again from anything new since the frame
-		// before - as the page's component was drawn again before it: see
-		// courtGame.ts.)
+		// (How the game looks and the game worked out again from anything
+		// new since the frame before - as the page's component was drawn
+		// again before it: see courtLooks.ts and courtGame.ts.)
+		lk.turn();
 		game.turn();
 		const tl = game.live.timeline;
 		const s = play.current;
@@ -997,7 +965,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// (Whole possessions, or on to the action - see pacing.ts.)
 		showWhole(p.whole);
 		// (Nothing till the players' body is here - see mesh.)
-		if (meshWait.current) {
+		if (lk.meshWait) {
 			heldBack(now, "the players' body still loading");
 			return;
 		}
@@ -1568,8 +1536,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			warmFaces(tl, 1);
 		}
 		const warmMs = performance.now() - warmFrom;
-		const pt = paintRef.current;
-		const cr = crewRef.current;
+		const pt = lk.paint;
+		const cr = lk;
 		const working = crewAt(
 			tl,
 			moment.t,
@@ -1606,8 +1574,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			clock: clockText,
 			period: pc.period,
 			arena: {
-				court: courtPicture.current,
-				around: aroundRef.current,
+				court: lk.floor,
+				around: lk.around,
 				crowd: pt.crowd,
 				courtside: pt.courtside,
 				table: pt.scorersTable,
@@ -1668,7 +1636,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// first, him sharp over it (see gpu/focus.ts).
 		if (card) {
 			card.holdClose = game.closeOn.flatMap(
-				(pid) => heads.current.get(pid)?.sprite?.deep ?? [],
+				(pid) => lk.heads.get(pid)?.sprite?.deep ?? [],
 			);
 		}
 		const focusOn = (view as { focus?: number | number[] } | undefined)?.focus;
@@ -1762,15 +1730,13 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				// (The arena, and the crowd's faces - the building painted
 				// again with them - waited for longer: see WARM_ARENA_MS.)
 				const arena =
-					!facedRef.current && crowdFacesComing()
-						? "crowd's faces"
-						: gpu?.coming;
+					!lk.faced && crowdFacesComing() ? "crowd's faces" : gpu?.coming;
 				const making =
 					gpu && stillMaking(gpu.gl)
 						? "programs"
 						: gpu && gpu.behind > 0
 							? "men"
-							: headsDue.current > 0 || facesDue.current > 0
+							: lk.headsDue > 0 || lk.facesDue > 0
 								? "heads"
 								: arena;
 				if (
@@ -2024,8 +1990,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			other = 0;
 			const most = otherMost;
 			otherMost = 0;
-			const heads = headsIn.current - headsSeen;
-			headsSeen = headsIn.current;
+			const heads = lk.headsIn - headsSeen;
+			headsSeen = lk.headsIn;
 			const step = benchStep();
 			if (!draw || !gpu || (step && !step.ahead)) {
 				tick(now, draw, still);

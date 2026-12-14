@@ -1,6 +1,7 @@
 import type { Cover } from "./camera.ts";
 import { CAMERA_DEFAULTS, type CameraSettings } from "./cameraSetting.ts";
 import type { CourtGame } from "./courtGame.ts";
+import type { CourtLooks } from "./courtLooks.ts";
 import type { CourtTimeline } from "./director.ts";
 import { addReport, type Follow, type Shown } from "./follow.ts";
 import { benchOn, benchStart } from "./gpu/bench.ts";
@@ -191,6 +192,11 @@ export type GameEars = Pick<
 	| "hearCursor"
 	| "skipShow"
 > & { live: { timeline: CourtTimeline | undefined } };
+// (What of the game's looks hears the page - see courtLooks.ts.)
+export type LooksEars = Pick<
+	CourtLooks,
+	"hearLooks" | "hearFace" | "hearFloor" | "answered"
+>;
 
 // WHAT THE COURT DOES WITH EACH MESSAGE FROM THE PAGE.
 export const courtHears =
@@ -200,12 +206,14 @@ export const courtHears =
 		play,
 		follow,
 		game,
+		looks,
 	}: {
 		court: End<CourtSays, PageSays>;
 		heard: Heard;
 		play: { current: PlayClock & { covers: Cover[]; t: number } };
 		follow: { current: Follow };
 		game: GameEars;
+		looks?: LooksEars;
 	}) =>
 	(m: PageSays) => {
 		const h = heard;
@@ -280,6 +288,18 @@ export const courtHears =
 				return;
 			case "skipShow":
 				game.skipShow();
+				return;
+			case "looks":
+				looks?.hearLooks(m.of);
+				return;
+			case "face":
+				looks?.hearFace(m.pid, m.face);
+				return;
+			case "floor":
+				looks?.hearFloor(m.floor);
+				return;
+			case "answer":
+				looks?.answered(m.n, m.a, !!m.failed);
 				return;
 		}
 	};

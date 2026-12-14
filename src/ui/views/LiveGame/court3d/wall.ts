@@ -2,12 +2,15 @@ import type { BugNow } from "./bugWriter.ts";
 import type { Cover } from "./camera.ts";
 import type { CameraSettings } from "./cameraSetting.ts";
 import type { GameOf } from "./courtGame.ts";
+import type { LooksOf } from "./courtLooks.ts";
+import type { CourtPicture } from "./courtTexture.ts";
 import type { FollowReport, Shown } from "./follow.ts";
 import type { KeyPlaySettings } from "./keyPlays.ts";
 import type { Staged } from "./parts.ts";
 import type { SoundEra } from "./sound/bank.ts";
 import type { CrowdNight } from "./sound/crowd.ts";
 import type { SoundScore } from "./sound/mix.ts";
+import type { PlayerFace } from "../../../util/playerFaces.ts";
 
 // THE WALL BETWEEN THE COURT AND THE PAGE (step 3 of the phone overhaul -
 // see the overhaul's plan): the court - the game's clock, its moments, its
@@ -58,6 +61,21 @@ export type Controls = {
 	condensed: boolean;
 	whole: boolean;
 };
+
+// WHAT ONLY THE PAGE CAN HAVE, asked of it by the court (see courtLooks.ts):
+// the league's links to uniform pictures (see kitArt.ts kitArtsFor), and to
+// its trophy (see bannerStyle.ts) - and what each is answered with.
+export type Ask =
+	| { what: "jerseySkins"; ids: string[] }
+	| { what: "leagueTrophy" };
+export type Answered<A extends Ask> = A extends { what: "jerseySkins" }
+	? Record<string, string> | undefined
+	: string | undefined;
+
+// The home floor's picture as the page draws it (see courtTexture.ts), with
+// the color round it out to the stands and whether the picture is the
+// team's own floor picture (see floorAround.ts).
+export type FloorSaid = { pic: CourtPicture; apron: string; own: boolean };
 
 export type CourtSays =
 	// THE SCORE BUG: its clocks, each side's fouls and the ball's mark, each
@@ -137,7 +155,12 @@ export type CourtSays =
 	// A SCENE OF ITS OWN (see authored.ts): where its clock is, and its end
 	// got to - for the page's graphics over it.
 	| { k: "sceneAt"; t: number }
-	| { k: "sceneEnd" };
+	| { k: "sceneEnd" }
+	// THE GAME'S LOOKS (see courtLooks.ts): how many of the men's heads are
+	// in (for the log), and the nth thing only the page can have, asked of
+	// it.
+	| { k: "heads"; n: number }
+	| { k: "ask"; n: number; ask: Ask };
 
 export type PageSays =
 	// The controls, each time any of them changes.
@@ -173,7 +196,16 @@ export type PageSays =
 	| { k: "sound"; on: { night: CrowdNight; era: SoundEra; organ: boolean } }
 	| { k: "sound"; on: undefined }
 	// The card put to the test (see gpu/bench.ts).
-	| { k: "test"; at: number };
+	| { k: "test"; at: number }
+	// How the game looks, each time any of it changes (see courtLooks.ts
+	// LooksOf); each player's face as it comes in (see broadcast.ts
+	// useFaces); the home floor's picture (none while it is made again);
+	// the page's answer to the nth thing asked of it (`failed`: it had
+	// none to give).
+	| { k: "looks"; of: LooksOf }
+	| { k: "face"; pid: number; face: PlayerFace | null }
+	| { k: "floor"; floor: FloorSaid | undefined }
+	| { k: "answer"; n: number; a: unknown; failed?: true };
 
 // One end of the wall: say something to the other end, and hear what it
 // says (one listener; another in its place).

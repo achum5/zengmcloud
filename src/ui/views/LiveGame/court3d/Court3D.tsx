@@ -1,13 +1,6 @@
-import { type PicCanvas } from "./canvases.ts";
-import type { CourtStyle, ScoreBugStyle } from "../../../../common/types.ts";
-import {
-	isCollegeGid,
-	isSchoolTid,
-	sidOfTid,
-} from "../../../../common/college.ts";
-import { schoolCourtColors } from "../../../../common/courtMarks.ts";
+import type { ScoreBugStyle } from "../../../../common/types.ts";
+import { isSchoolTid } from "../../../../common/college.ts";
 import { schoolConfWL } from "../../../../common/collegeTypes.ts";
-import { adsFor } from "./arenaAds.ts";
 import {
 	useCallback,
 	useEffect,
@@ -19,23 +12,9 @@ import {
 } from "react";
 import { helpers } from "../../../util/helpers.ts";
 import { useLocal } from "../../../util/local.ts";
-import type { ArenaLooks, ReplayLooks } from "../../../../common/types.ts";
+import type { ReplayLooks } from "../../../../common/types.ts";
 import { weekdayName } from "../../../../common/calendarDates.ts";
 import LiveCourt from "../LiveCourt.tsx";
-import {
-	paintBench,
-	paintBoards,
-	courtsideFor,
-	FLOOR_EDGE,
-	paintStanchionAd,
-	paintStanchionPanel,
-	paintBanners,
-	paintRafters,
-	paintStands,
-	paintTable,
-	teamColor,
-} from "./arena.ts";
-import { scorersTableFor } from "./scorersTable.ts";
 import { GameSound } from "./sound/engine.ts";
 import { bankBytes, forgetBank, loadBank, soundEraOf } from "./sound/bank.ts";
 import { readPack } from "./sound/pack.ts";
@@ -43,66 +22,17 @@ import { setBallSeason } from "./gameBall.ts";
 import { keepSoundAwake, wakeSound } from "./sound/context.ts";
 import { onSoundVolume, soundVolume, useSound } from "./sound/setting.ts";
 import { type Cover } from "./camera.ts";
-import { courtTexture, type CourtPicture } from "./courtTexture.ts";
-import { type FloorAround, floorAround } from "./floorAround.ts";
+import { courtTexture } from "./courtTexture.ts";
 import { useWideFloor } from "../useWideFloor.ts";
-import { shoeArtOf } from "./shoeArt.ts";
-import { useShoeArts } from "./useShoeArts.ts";
 import { glReady } from "./sprite.ts";
-import { crewBody, crewFor, type CrewMember } from "./crew.ts";
-import {
-	headColors,
-	holdLaterHeads,
-	loadFaceTex,
-	loadHead,
-	profileOf,
-	type HeadSprite,
-} from "./faces.ts";
-import {
-	loadMesh,
-	MESH_KINDS,
-	meshLocals,
-	meshReady,
-	type ShoeShape,
-} from "./meshBody.ts";
-import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
-import { STAFF_ON } from "./staffWear.ts";
-import { STREET_ON, STREET_THIGH } from "./streetWear.ts";
-
-const MESH_HEAD = MESH_KINDS.includes("head");
-import { arenaSpecFor } from "./arenaSpec.ts";
-import {
-	type NeutralHost,
-	neutralBowlKey,
-	neutralHost,
-	siteOf,
-} from "./neutralSite.ts";
-import { makeJumbotron } from "./jumbotron.ts";
-import { crowdFaces, crowdFacesMade, type CrowdFace } from "./crowdFaces.ts";
-import {
-	arenaBowlKey,
-	type Bowl,
-	bowlLoaded,
-	collegeBuilding,
-	loadBowl,
-} from "./bowlData.ts";
-import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
-import { type HouseNight, houseEnergy, houseFill } from "./houseNight.ts";
-import { LOOK } from "./gpu/look.ts";
-import { boardFetch } from "./gpu/scoreboard.ts";
+import { neutralHost, siteOf } from "./neutralSite.ts";
+import { crowdFaces } from "./crowdFaces.ts";
+import { houseFill } from "./houseNight.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
-import { inGym, practiceGymOf, useGymVenue } from "./teamDay/gymGame.ts";
+import { practiceGymOf } from "./teamDay/gymGame.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { switchesOf } from "./switches.ts";
 import { playsHere } from "./floor/setting.ts";
-import {
-	gearFor,
-	hemFor,
-	kitsFor,
-	shade,
-	casualClothes,
-	type Look,
-} from "./figure.ts";
 import type { PlayerFace } from "../../../util/playerFaces.ts";
 import { headbandWorn } from "./gearEra.ts";
 import { bareFace } from "./offCourt.ts";
@@ -112,17 +42,7 @@ import {
 	introKindOf,
 	startersOf,
 } from "./courtInput.ts";
-import { dressKit } from "./kitArt.ts";
-import { logoPicture } from "./logoPicture.ts";
 import { toWorker } from "../../../util/toWorker.ts";
-import {
-	bannerLogoURLs,
-	bannersWantTrophy,
-	LEAGUE_TROPHY,
-	loadBannerFonts,
-	styledBanners,
-} from "./bannerStyle.ts";
-import { type Side } from "./geometry.ts";
 import { Caption, Overlays } from "./Overlays.tsx";
 import {
 	bugTeamOf,
@@ -141,9 +61,7 @@ import {
 	showWipe,
 	useStaged,
 	useStakes,
-	useAdPictures,
 	useFaces,
-	useKitArts,
 	useViewSize,
 } from "./broadcast.ts";
 import {
@@ -162,17 +80,16 @@ import {
 } from "./follow.ts";
 import { freshReload } from "../../../util/freshReload.ts";
 import { type KeyPlaySettings } from "./keyPlays.ts";
-import { bodyOf, MESH_BUILD, type Body } from "./poses.ts";
-import { physiqueOf } from "./ratings.ts";
 import { cameraText, getCamera, onCamera } from "./cameraSetting.ts";
 import { courtHears, makeHeard } from "./courtEnd.ts";
-import { makePlay, runCourtFrames } from "./courtFrames.ts";
 import {
-	type CourtLook,
-	type GameOf,
-	makeCourtGame,
-	sameGame,
-} from "./courtGame.ts";
+	DEFAULT_PAD,
+	type LooksOf,
+	makeCourtLooks,
+	sameLooks,
+} from "./courtLooks.ts";
+import { makePlay, runCourtFrames } from "./courtFrames.ts";
+import { type GameOf, makeCourtGame, sameGame } from "./courtGame.ts";
 import {
 	type Controls,
 	type CourtSays,
@@ -199,7 +116,6 @@ import type { GameLeader } from "../../../../worker/views/liveGameInfo.ts";
 import { copyLog, logLine, logParts, logRun } from "./runLog.ts";
 import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
 import { watchMemory } from "./memory.ts";
-import { type StandsPaint } from "./scene.ts";
 
 // THE 3D COURT: the game as a broadcast - the home team's own floor, the
 // players with their faces, a camera that follows the ball - acting out the
@@ -215,9 +131,6 @@ import { type StandsPaint } from "./scene.ts";
 // (3D games shown on this page so far - see the log's head.)
 let gamesOnPage = 0;
 
-// (The later heads held no longer than this, ms, from the scene's start:
-// see laterHeads.)
-const START_HOLD_MOST_MS = 45_000;
 // WHAT IS OVER THE PICTURE: the score bug along its foot (see boxOf, and
 // camera.ts's dodgeFor).
 const bugBoxOf = (wrap: HTMLElement | null, holder: HTMLElement | null) =>
@@ -296,6 +209,7 @@ const pageHears = ({
 	leadInTick,
 	shots,
 	startOver,
+	headsHere,
 }: {
 	page: End<PageSays, CourtSays>;
 	calls: { current: PageCalls };
@@ -320,6 +234,8 @@ const pageHears = ({
 	shots: { current: { n: number; urls: string[] } };
 	// (The game's start over, as the court said - see stagingWants.)
 	startOver: { current: boolean };
+	// (How many of the men's heads are in, as the court says.)
+	headsHere: { current: number };
 }) => {
 	// (Where the caption is: measured with the score bug - see measure.)
 	let caption: Box | undefined;
@@ -459,6 +375,25 @@ const pageHears = ({
 				startOver.current = true;
 				stagingWantsMore();
 				return;
+			case "heads":
+				headsHere.current = m.n;
+				return;
+			case "ask": {
+				// What only the page can have: the league's, asked of it.
+				const n = m.n;
+				const answer = (a: unknown) => page.say({ k: "answer", n, a });
+				const none = () =>
+					page.say({ k: "answer", n, a: undefined, failed: true });
+				if (m.ask.what === "jerseySkins") {
+					void toWorker("main", "getJerseySkins", m.ask.ids).then(answer, none);
+				} else {
+					// (Typed as a promise of one: it's the url.)
+					void toWorker("main", "getLeagueTrophy", undefined)
+						.then(async (got) => await got)
+						.then(answer, none);
+				}
+				return;
+			}
 		}
 	};
 };
@@ -488,10 +423,6 @@ const sameControls = (a: Controls | undefined, b: Controls): boolean =>
 	a.condensed === b.condensed &&
 	a.whole === b.whole;
 
-// A player whose face is a photo is drawn in this, head to toe.
-const SILHOUETTE = "#101012";
-// The home team's color, if it has none.
-const DEFAULT_PAD = "#8c1d40";
 // (How long till the floor's picture is made again, each time something of
 // it was not to be had - see courtTexture's missing.)
 const COURT_AGAIN_MS = [2000, 5000, 15_000];
@@ -502,31 +433,6 @@ const CAMERA_TOLD_MS = 1500;
 // This build (see tools/build/generateVersionNumber.ts).
 const buildHere = (): string =>
 	(window as { bbgmVersion?: string }).bbgmVersion ?? "?";
-
-// What goes across the back of his jersey: everything after his first name.
-const lastNameOf = (name: string | undefined): string => {
-	const n = (name ?? "").trim();
-	const i = n.indexOf(" ");
-	return i < 0 ? n : n.slice(i + 1);
-};
-
-// The building's pictures together. (Put together here, not in a closure
-// of Court3D's own: every function made in one of its renders shares what
-// any of them uses, and React keeps some of them - an effect's clean-up, a
-// memo's getter - for many renders after, so the first night's pictures,
-// before the crowd's faces were in, were kept all game beside the new ones:
-// about 37 MB more on a phone.)
-const usePainted = <P extends object, R, N, J, B>(
-	paint: P,
-	rafters: R,
-	banners: N,
-	jumbotron: J,
-	bowl: B,
-) =>
-	useMemo(
-		() => ({ ...paint, rafters, banners, jumbotron, bowl }),
-		[paint, rafters, banners, jumbotron, bowl],
-	);
 
 type Props = {
 	// The game's full play-by-play, never consumed.
@@ -613,145 +519,6 @@ const cardPlace = (gid: number | undefined, scene: boolean) =>
 		? `scene ${Math.floor(-gid / 100_000)}`
 		: "game";
 
-// The building's boards, painted the first time any of them is looked at:
-// never, where there are none (a room of a team's day - see TeamDay.tsx).
-const boardsWhenSeen = (
-	paint: () => ReturnType<typeof paintBoards>,
-): ReturnType<typeof paintBoards> => {
-	let made: ReturnType<typeof paintBoards> | undefined;
-	const of = () => (made ??= paint());
-	return {
-		get wall() {
-			return of().wall;
-		},
-		get ribbon() {
-			return of().ribbon;
-		},
-		get end() {
-			return of().end;
-		},
-		get table() {
-			return of().table;
-		},
-	};
-};
-
-// The building, painted once a game. (Out here, not in Court3D: what it
-// hands out is kept all game - the stands, painted when first drawn, the
-// boards - and anything made in a render keeps hold of everything that
-// render had, the game as first staged among it: a third more for the
-// browser to go through each time it clears up.)
-const paintBuilding = (
-	away: any,
-	home: any,
-	boxScore: any,
-	ownAds: CourtStyle["arenaAds"],
-	adPictures: Map<string, PicCanvas>,
-	gid: number | undefined,
-	fans: CrowdFace[] | undefined,
-	// A neutral floor's building (see neutralSite.ts): its boards, table
-	// staff, baskets and seats the event's - the teams keep their benches
-	// and their fans.
-	host?: NeutralHost,
-) => {
-	const a = {
-		abbrev: away?.abbrev,
-		name: away?.name,
-		region: away?.region,
-		colors: away?.colors,
-	};
-	const h = {
-		sid:
-			typeof home?.tid === "number" && isSchoolTid(home.tid)
-				? sidOfTid(home.tid)
-				: undefined,
-		own: boxScore?.arena?.own,
-		abbrev: home?.abbrev,
-		name: home?.name,
-		region: home?.region,
-		colors: home?.colors,
-	};
-	const table = paintTable(h, a);
-	// (Whose the building is.)
-	const b = host ?? h;
-	// The building's sponsors (see adsFor).
-	const ads = adsFor(
-		host ? `site|${host.region}` : (home?.abbrev ?? home?.name ?? ""),
-		b.colors,
-		ownAds,
-		(url) => adPictures.get(url),
-	);
-	// The home building that night: as full as the gate and the team's hype
-	// say (see houseNight.ts), its banners in the rafters.
-	const building: ArenaLooks | undefined = boxScore?.arena;
-	const crowd: HouseNight = {
-		att: boxScore?.att,
-		capacity: building?.capacity,
-		hype: building?.hype,
-		...(host ? { sold: true as const } : {}),
-	};
-	const nobody = boxScore?.att === 0;
-	const seed = String(gid ?? 0);
-	const spec = arenaSpecFor(b);
-	// A playoff game: the home crowd's color-out (see paintStands) - not on
-	// a neutral floor.
-	const playoffs = !!boxScore?.playoffs && !host;
-	// Half of them, for when the seats are emptier (see seatsAt).
-	const sparse: HouseNight = {
-		att: 0.5 * houseFill({ ...crowd, playoffs }),
-		capacity: 1,
-		hype: building?.hype,
-	};
-	const stands = (
-		up: 0 | 1 | 2,
-		seats: typeof crowd,
-		end: 0 | undefined,
-		clap = false,
-	) => paintStands(h, a, seed, up, seats, end, fans, spec, playoffs, clap);
-	// (The stands painted only once they are drawn: on the graphics card,
-	// never - the bowl is drawn in their place. Nine pictures, 19 MB on a
-	// phone.)
-	let crowdPaint: StandsPaint | undefined;
-	return {
-		// (Nobody in the building, where nobody came - a shootaround: the
-		// seats on the floor and the table as they stand, empty.)
-		courtside: nobody
-			? { ...courtsideFor(h, a, spec, fans), fans: [] }
-			: courtsideFor(h, a, spec, fans),
-		scorersTable: nobody
-			? { ...scorersTableFor(b, fans), people: [] }
-			: scorersTableFor(b, fans),
-		stanchion: paintStanchionPanel(b, b?.colors?.[0] ?? "#8c1d40"),
-		crowd: () =>
-			(crowdPaint ??= {
-				stands: stands(0, crowd, undefined),
-				standsUp: stands(1, crowd, undefined),
-				standsWave: stands(2, crowd, undefined),
-				standsClap: stands(0, crowd, undefined, true),
-				standsSparse: stands(0, sparse, undefined),
-				endStandsSparse: stands(0, sparse, 0),
-				endStands: [0, 1, 2].map((up) => stands(up as 0 | 1 | 2, crowd, 0)) as [
-					PicCanvas,
-					PicCanvas,
-					PicCanvas,
-				],
-			}),
-		boards: boardsWhenSeen(() => paintBoards(b, a, ads)),
-		stanchionAds: ads.map((ad) => paintStanchionAd(ad)),
-		tableTop: table.top,
-		tableFront: table.front,
-		bench0: paintBench(a),
-		bench1: paintBench(h),
-		benchColors: [teamColor(a, 0, "#333a44"), teamColor(h, 0, "#333a44")] as [
-			string,
-			string,
-		],
-	};
-};
-
-// (The league's trophy on a banner: its longer side, px.)
-const TROPHY_PX = 512;
-
 // (The log in how many parts at first - see runLog.ts PART_CHARS -, as
 // last asked for on this device, and the most.)
 const LOG_BUTTONS = 2;
@@ -815,6 +582,16 @@ const Court3D = ({
 	// end, and what it has heard from the page (see courtEnd.ts).
 	const wall = useState(makeWall)[0];
 	const heard = useState(() => makeHeard(wall.court))[0];
+	// A scene of its own (see authored.ts): read by the court, which outlives
+	// any one render.
+	const sceneRef = useRef(authoredProp);
+	sceneRef.current = authoredProp;
+	// HOW THE GAME LOOKS AS THE COURT HAS IT (see courtLooks.ts): the men,
+	// the crew and the building, worked out on the court's side from what
+	// the page says of them.
+	const looks = useState(() =>
+		makeCourtLooks({ court: wall.court, scene: sceneRef }),
+	)[0];
 	const onShotsRef = useRef(onShots);
 	onShotsRef.current = onShots;
 	const onStagedRef = useRef(onStaged);
@@ -859,24 +636,19 @@ const Court3D = ({
 	// Display order, same as the 2D court: [away (attacks left), home].
 	const away = raw[1];
 	const home = raw[0];
-	const schoolSid: number | undefined =
-		typeof home?.tid === "number" && isSchoolTid(home.tid)
-			? sidOfTid(home.tid)
-			: undefined;
 	// A neutral floor (a college tournament's, an event's - see
 	// neutralSite.ts): the building and its floor the event's, in its city,
 	// never the better seed's.
 	const site = siteOf(boxScore?.arena);
 	// A scrimmage in the team's own practice gym (see teamDay/gymGame.ts):
-	// played there, not in its arena - drawn so on the graphics card (off
-	// it, the arena as ever).
+	// played there, not in its arena (drawn so on the court's side - see
+	// courtLooks.ts).
 	const practiceGym: unknown = boxScore?.practiceGym;
 	const ownScene = preview || !!authoredProp;
 	const gym = useMemo(
 		() => (ownScene ? undefined : practiceGymOf({ practiceGym })),
 		[practiceGym, ownScene],
 	);
-	const gymVenue = useGymVenue(gym, gpuHere());
 	const host = useMemo(
 		() =>
 			site && typeof home?.tid === "number"
@@ -1042,453 +814,25 @@ const Court3D = ({
 	const pacing = usePacing();
 	const whole = along ? heardAs(along.fp ?? "").whole : pacing.whole;
 
-	const kits = useMemo(
-		() => kitsFor(away, home),
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[gid],
-	);
-
-	// Each side's uniform drawn from a picture, if its team has one (see
-	// useKitArts).
-	const arts = useKitArts(gid, boxScore?.teams, away, home);
-	const dressed = useMemo(
-		() => [dressKit(kits[0], arts[0]), dressKit(kits[1], arts[1])] as const,
-		[kits, arts],
-	);
-
-	// Each side's logo, drawn small, for the front of its warm-up tops.
-	const [crests, setCrests] = useState<[PicCanvas?, PicCanvas?]>([]);
+	// Each side's logo (see Overlays).
 	const awayLogo = away?.imgURL || away?.imgURLSmall;
 	const homeLogo = home?.imgURL || home?.imgURLSmall;
-	useEffect(() => {
-		let alive = true;
-		void Promise.all([logoPicture(awayLogo), logoPicture(homeLogo)]).then(
-			(made) => {
-				if (alive) {
-					setCrests([made[0], made[1]]);
-				}
-			},
-		);
-		return () => {
-			alive = false;
-		};
-	}, [awayLogo, homeLogo]);
 
-	// The team's own pictures for its arena ads, once loaded (see adsFor).
-	const ownAds: CourtStyle["arenaAds"] = host
-		? undefined
-		: home?.court?.arenaAds;
-	const adPictures = useAdPictures(ownAds);
-
-	// The building, painted once a game.
-	// Faces for the crowd, made in the background (see crowdFaces): the stands
-	// painted again once they are ready, the same fans with faces now - or
-	// with them from the start, if they were made for a court before.
-	const [fans, setFans] = useState<CrowdFace[] | undefined>(crowdFacesMade);
-	const gymOn = !!gymVenue;
-	useEffect(() => {
-		// (Nobody in a gym - see gymGame.ts.)
-		if (gymOn) {
-			return;
-		}
-		let alive = true;
-		void crowdFaces().then((f) => {
-			if (alive && f.length > 0) {
-				setFans(f);
-			}
-		});
-		return () => {
-			alive = false;
-		};
-	}, [gymOn]);
-
-	const paint = useMemo(
-		() =>
-			paintBuilding(away, home, boxScore, ownAds, adPictures, gid, fans, host),
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[gid, fans, adPictures],
-	);
-
-	// The banners in the rafters - each title's in the team's colors and logo
-	// that season - painted again once the logos (and the league's trophy, if
-	// they show it) are in.
-	const [bannerLogos, setBannerLogos] = useState<Map<string, PicCanvas>>(
-		() => new Map(),
-	);
-	useEffect(() => {
-		const building: ArenaLooks | undefined = boxScore?.arena;
-		const urls = [
-			...new Set(
-				[
-					...(building?.titleLooks ?? []).map((l) => l.imgURL),
-					...bannerLogoURLs(building, home?.imgURL),
-				].filter((u): u is string => u !== undefined),
-			),
-		];
-		if (urls.length === 0 && !building?.bannerStyle) {
-			return;
-		}
-		let alive = true;
-		void Promise.all([
-			Promise.all(urls.map((u) => logoPicture(u))),
-			loadBannerFonts(building?.bannerStyle),
-			bannersWantTrophy(building?.bannerStyle)
-				? toWorker("main", "getLeagueTrophy", undefined)
-						.then(async (got) => {
-							// (Typed as a promise of one: it's the url.)
-							const url = await got;
-							return url ? logoPicture(url, TROPHY_PX) : undefined;
-						})
-						.catch(() => undefined)
-				: undefined,
-		]).then(([pics, , trophy]) => {
-			if (alive) {
-				const got = new Map<string, PicCanvas>();
-				urls.forEach((u, i) => {
-					const pic = pics[i];
-					if (pic) {
-						got.set(u, pic);
-					}
-				});
-				if (trophy) {
-					got.set(LEAGUE_TROPHY, trophy);
-				}
-				setBannerLogos(got);
-			}
-		});
-		return () => {
-			alive = false;
-		};
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [gid]);
-	const rafters = useMemo(
-		() =>
-			paintRafters(
-				{
-					abbrev: home?.abbrev,
-					name: home?.name,
-					region: home?.region,
-					colors: home?.colors,
-				},
-				boxScore?.arena,
-				bannerLogos,
-			),
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[gid, bannerLogos],
-	);
-	// The same banners' faces, for the cloth ones built in Blender - in the
-	// team's own style, if Team Info gives it one (see bannerStyle.ts).
-	const banners = useMemo(
-		() => {
-			const team = {
-				abbrev: home?.abbrev,
-				name: home?.name,
-				region: home?.region,
-				colors: home?.colors,
-			};
-			const building: ArenaLooks | undefined = boxScore?.arena;
-			return paintBanners(
-				team,
-				building,
-				bannerLogos,
-				building?.bannerStyle
-					? styledBanners(
-							building,
-							{ ...team, imgURL: home?.imgURL },
-							bannerLogos,
-						)
-					: undefined,
-			);
-		},
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[gid, bannerLogos],
-	);
-	// The bowl built in Blender, by its key (see below):
-	// (The home team's own building, if it is one of the real ones built -
-	// see bowlData.ts ARENA_BOWLS - or a school's, by its seats that night.)
-	const bowlKey = site
-		? neutralBowlKey(site)
-		: arenaBowlKey(
-				home,
-				season,
-				typeof home?.tid === "number" && isSchoolTid(home.tid)
-					? {
-							seats: boxScore?.arena?.capacity,
-							sid: schoolSid,
-							own: boxScore?.arena?.own,
-						}
-					: undefined,
-			);
-	// The board over center court, its screens painted as they come up -
-	// again once the logos are in. (Or, a building with its own boards,
-	// those - see bowlData.ts COLLEGE_BOWLS.)
-	const jumbotron = useMemo(
-		() => {
-			const h = {
-				sid: schoolSid,
-				own: boxScore?.arena?.own,
-				abbrev: home?.abbrev,
-				name: home?.name,
-				region: home?.region,
-				colors: home?.colors,
-			};
-			const a = {
-				abbrev: away?.abbrev,
-				name: away?.name,
-				region: away?.region,
-				colors: away?.colors,
-			};
-			const spec = arenaSpecFor(host ?? h).jumbotron;
-			const board = collegeBuilding(bowlKey)?.board ?? spec.board;
-			// (Built in Blender, for the card: fetched now - not for a gym.)
-			if (gpuHere() && !gymOn) {
-				boardFetch(board);
-				boardFetch("clocks");
-			}
-			return makeJumbotron(
-				spec.style,
-				{
-					home: h,
-					away: a,
-					...(host ? { host } : {}),
-					logos: crests,
-					ads: adsFor(
-						host ? `site|${host.region}` : (home?.abbrev ?? home?.name ?? ""),
-						(host ?? home)?.colors,
-						ownAds,
-						(url) => adPictures.get(url),
-					),
-				},
-				board,
-			);
-		},
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[gid, crests, adPictures, bowlKey],
-	);
-	// The bowl built in Blender (see bowlGl.ts), for the game drawn on the
-	// graphics card (see gpu/setting.ts), fetched once a visit - and the
-	// crowd sat in it once a game, with faces once there are. (Its key
-	// worked out above, with the board.)
-	const [bowlData, setBowlData] = useState<Bowl | undefined>(() =>
-		gpuHere() && !gymOn ? bowlLoaded(bowlKey) : undefined,
-	);
-	useEffect(() => {
-		if (!gpuHere() || gymOn) {
-			return;
-		}
-		let alive = true;
-		void loadBowl(bowlKey).then((b) => {
-			if (alive && b) {
-				setBowlData(b);
-			}
-		});
-		return () => {
-			alive = false;
-		};
-	}, [bowlKey, gymOn]);
-	const bowl = useMemo(
-		() => {
-			if (!bowlData) {
-				return undefined;
-			}
-			const h = {
-				sid: schoolSid,
-				own: boxScore?.arena?.own,
-				abbrev: home?.abbrev,
-				name: home?.name,
-				region: home?.region,
-				colors: home?.colors,
-			};
-			const a = {
-				abbrev: away?.abbrev,
-				name: away?.name,
-				region: away?.region,
-				colors: away?.colors,
-			};
-			const seed = String(gid ?? 0);
-			const building: ArenaLooks | undefined = boxScore?.arena;
-			// (A neutral floor: no color-out, its crowd's sides by section.)
-			const split = building?.site?.crowd?.fans;
-			const playoffs = !!boxScore?.playoffs && !host;
-			// How full and how loud, by the home team's hype (houseNight.ts) -
-			// or, on a neutral floor, by the night (its crowd as announced).
-			const night: HouseNight = {
-				att: boxScore?.att,
-				capacity: building?.capacity,
-				hype: building?.hype,
-				...(host ? { sold: true as const } : {}),
-			};
-			const looks = fanLooks(
-				h,
-				a,
-				seed,
-				fans,
-				playoffs,
-				houseEnergy({ ...night, playoffs }),
-				undefined,
-				!!host,
-			);
-			const spec = arenaSpecFor(host ?? h);
-			return {
-				data: bowlData,
-				crowd: seatCrowd(
-					bowlData,
-					looks,
-					// (The last crowd put up at this start once it has the
-					// crowd's faces: see FanPool.last.)
-					paintFanPool(looks, !!fans),
-					seed,
-					playoffs,
-					night,
-					host ? (split ?? [0.25, 0.2]) : undefined,
-				),
-				seatColor: spec.stands.seat,
-				seatDark: spec.stands.seatDark,
-				benchColor: spec.stands.bench,
-				trimColor: spec.stands.trim ?? h?.colors?.[0],
-			};
-		},
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[gid, fans, bowlData],
-	);
-	// (The finals trophy is on the floor, at center court, on every court -
-	// see LiveCourt.)
-	const painted = usePainted(paint, rafters, banners, jumbotron, bowl);
-	const paintRef = useRef(painted);
-	paintRef.current = painted;
-	// (Whether it is painted with the crowd's faces: its first frames under
-	// black wait for them - see warming.)
-	const facedRef = useRef(!!fans || gymOn);
-	facedRef.current = !!fans || gymOn;
-
-	// The players drawn from the body built in Blender (see meshBody.ts) -
-	// nothing of the court drawn till it is here (the sculpted players kept
-	// only for when it can't be had: offline, say).
-	const [mesh, setMesh] = useState<"loading" | "ok" | "failed">(() =>
-		meshReady() ? "ok" : "loading",
-	);
-	useEffect(() => {
-		if (mesh !== "loading") {
-			return;
-		}
-		let alive = true;
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		loadMesh().then(
-			() => {
-				// (The body made ready for each length of shorts on the floor
-				// tonight, in each cut of shoe - each a few ms, see meshBody.ts
-				// meshLocals - a task at a time, before the first frame that
-				// would make them all.)
-				const hems = [...new Set(roster.map((p) => hemFor(p.pid, { season })))];
-				const sets: [number, ShoeShape, boolean][] = hems.flatMap((hem) =>
-					(["mid", "low", "high"] as const).map((shoe) => [hem, shoe, false]),
-				);
-				// (And the officials' and the coaches' clothes made as cloth:
-				// see staffWear.ts.)
-				if (STAFF_ON) {
-					sets.push([HEM_TODAY, "mid", true]);
-				}
-				const next = () => {
-					if (!alive) {
-						return;
-					}
-					const set = sets.pop();
-					if (set === undefined) {
-						setMesh("ok");
-						return;
-					}
-					const [hem, shoe, cloth] = set;
-					meshLocals(hem, cloth ? 1 : shortsFlareFor(hem), false, shoe, cloth);
-					timer = setTimeout(next, 0);
-				};
-				next();
-			},
-			() => {
-				if (alive) {
-					setMesh("failed");
-				}
-			},
-		);
-		return () => {
-			alive = false;
-			clearTimeout(timer);
-		};
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [mesh]);
-	const real = mesh === "ok";
-	const meshWait = useRef(mesh === "loading");
-	meshWait.current = mesh === "loading";
-	// THE SCENE'S LIFE: goes when it does - and the heads it asked for and
-	// that are not begun go with it (see faces.ts DeepJob). (Made again if
-	// the scene is put up again - React's checks do, in development.)
-	const life = useRef<AbortController>(undefined);
-	life.current ??= new AbortController();
-	useEffect(() => {
-		if (life.current!.signal.aborted) {
-			life.current = new AbortController();
-		}
-		const ends = life.current!;
-		// (And while it is up, how near the page is to the end of the memory
-		// it may have: see memory.ts.)
-		const unwatch = watchMemory();
-		return () => {
-			ends.abort();
-			unwatch();
-		};
-	}, []);
-	// The players' faces (see useFaces) - and each one's head drawn from his.
-	const heads = useRef(
-		new Map<number, { sprite?: HeadSprite; skin?: string }>(),
-	);
-	// (Heads still being made, and faces still to come in: the first frames
-	// under black till they are - see warming.)
-	const headsDue = useRef(0);
-	const facesDue = useRef(0);
-	// (And heads come in, all told - for the log: see meter.ts Missed.)
-	const headsIn = useRef(0);
+	// While it is up, how near the page is to the end of the memory it may
+	// have (see memory.ts).
+	useEffect(() => watchMemory(), []);
+	// The players' faces (see useFaces), each said to the court as it comes
+	// in: each one's head drawn from his there (see courtLooks.ts).
+	// (How many of the men's heads are in, as the court says - for the log.)
+	const headsHere = useRef(0);
 	// (A made-up player's headband comes off in a season hardly anybody wore
 	// one - see gearEra.ts headbandWorn.)
 	const eraFaces = useRef(new WeakMap<PlayerFace, PlayerFace>());
 	const { faces, facesVersion, onFace } = useFaces(
 		looksThen,
 		roster,
-		(pid, face, current, bump) => {
-			// A photo face is drawn as a silhouette - no head to load.
-			if (face?.imgURL) {
-				heads.current.delete(pid);
-				return;
-			}
-			const team = roster.find((p) => p.pid === pid)?.team;
-			const colors = team === 0 ? away?.colors : home?.colors;
-			headsDue.current += 1;
-			void (
-				authoredProp?.head
-					? authoredProp.head(pid, face?.face, face?.colors ?? colors)
-					: loadHead(
-							face?.face,
-							face?.colors ?? colors,
-							false,
-							// (His face painted on a head of the mesh's own, if it
-							// has one: the court's drawn head on him otherwise.)
-							MESH_HEAD,
-							// (His head with depth: a trial - see gpu/look.ts.)
-							LOOK.head3d,
-							// (A starter's first, with the officials': the men on
-							// the floor - then the benches.)
-							startersOf(team === 0 ? away : home).includes(pid) ? 0 : 1,
-							life.current!.signal,
-						)
-			)
-				.then((head) => {
-					if (current()) {
-						heads.current.set(pid, head);
-						headsIn.current += 1;
-						bump();
-					}
-				})
-				.finally(() => {
-					headsDue.current -= 1;
-				});
+		(pid, face) => {
+			wall.page.say({ k: "face", pid, face });
 		},
 		(pid, face) => {
 			if (
@@ -1508,354 +852,16 @@ const Court3D = ({
 		},
 	);
 
-	facesDue.current = roster.reduce(
-		(n, p) => n + (faces.current.has(p.pid) ? 0 : 1),
-		0,
-	);
 	// (A long render of its own told in the log: how many of the men's
 	// heads were in by then.)
 	useLayoutEffect(() => {
 		const ms = rendered.current;
 		if (renderLong(ms)) {
 			logLine(
-				`page render ${Math.round(ms)} ms (heads ${heads.current.size} of ${roster.length} in)`,
+				`page render ${Math.round(ms)} ms (heads ${headsHere.current} of ${roster.length} in)`,
 			);
 		}
 	});
-
-	// (Each man's look kept from one time to the next unless what makes it
-	// has changed: his pictures are kept by his look, and a new one for
-	// everybody each time somebody's face came in had every one of them
-	// made again.)
-	const kept = useRef(
-		new Map<number, { made: unknown[]; look: Look; body: Body }>(),
-	);
-	// Drawn as men: each face for his head too, for the heads drawn before
-	// (see faces.ts).
-	const [texVersion, setTexVersion] = useState(0);
-	useEffect(() => {
-		if (!real || !MESH_HEAD) {
-			return;
-		}
-		let alive = true;
-		void (async () => {
-			for (const [pid, head] of heads.current) {
-				const sprite = head.sprite;
-				const f = faces.current.get(pid);
-				if (!sprite || sprite.tex || !f?.face) {
-					continue;
-				}
-				const team = roster.find((p) => p.pid === pid)?.team;
-				try {
-					const tex = await loadFaceTex(
-						f.face,
-						f.colors ?? (team === 0 ? away?.colors : home?.colors),
-					);
-					if (!alive) {
-						return;
-					}
-					if (heads.current.get(pid) === head) {
-						heads.current.set(pid, { ...head, sprite: { ...sprite, tex } });
-						setTexVersion((v) => v + 1);
-					}
-				} catch {
-					// (A face that will not draw: a plain head on him.)
-				}
-			}
-		})();
-		return () => {
-			alive = false;
-		};
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [real, facesVersion]);
-	const dress = authoredProp?.dress;
-	// (Each real shoe's picture, as it comes in - see shoeArt.ts.)
-	const shoeArts = useShoeArts();
-	const appearance = useMemo(() => {
-		const looks = new Map<number, Look>();
-		const bodies = new Map<number, Body>();
-		for (const p of roster) {
-			const f = faces.current.get(p.pid) ?? undefined;
-			const head = heads.current.get(p.pid);
-			const colors = headColors(f?.face);
-			const team = p.team === 0 ? away : home;
-			const kit = dressed[p.team as Side];
-			const art = arts[p.team as Side];
-			const crest = crests[p.team as Side];
-			// (Drawn as a man: not a photo's silhouette, nor out hurt in his
-			// street clothes.)
-			// (Out hurt, in his street clothes, he is sculpted: the mesh is
-			// a man in his uniform.)
-			const man = real && !p.out;
-			const made = [
-				man,
-				f,
-				head,
-				kit,
-				art,
-				crest,
-				team,
-				p.name,
-				p.jerseyNumber,
-				p.out,
-				p.ratings,
-				dress,
-				season,
-				shoeArtOf(f?.gear?.shoe?.art),
-				shoeArtOf(f?.gear?.shoeRoad?.art),
-				shoeArtOf(f?.realShoe),
-			];
-			const was = kept.current.get(p.pid);
-			if (was && was.made.every((x, i) => x === made[i])) {
-				looks.set(p.pid, was.look);
-				bodies.set(p.pid, was.body);
-				continue;
-			}
-			looks.set(p.pid, {
-				kit,
-				...(art ? { kitArt: art } : {}),
-				...(crest ? { crest } : {}),
-				gear: gearFor(p.pid, kit, {
-					colors: team?.colors,
-					picks: f?.gear,
-					realShoe: f?.realShoe,
-					season,
-					road: p.team === 0,
-					hurt: f?.hurt,
-					real: f?.realGear,
-					age: f?.age,
-				}),
-				...(f?.imgURL
-					? // His face is a photo: a silhouette in the uniform.
-						{
-							skin: SILHOUETTE,
-							hair: SILHOUETTE,
-							cut: "short" as const,
-							silhouette: true,
-						}
-					: {
-							skin: head?.skin ?? colors.skin,
-							hair: colors.hair,
-							cut: colors.cut,
-							style: colors.style,
-							// In the colors his face is drawn in, so a headband is
-							// the same one from every side.
-							profile: profileOf(f?.face, f?.colors ?? team?.colors),
-						}),
-				jerseyNumber: f?.jerseyNumber ?? p.jerseyNumber ?? "",
-				name: p.name ?? "",
-				lastName: lastNameOf(p.name),
-				// NBA style: the team's name at home, the city on the road.
-				wordmark:
-					kit.chestText ??
-					(p.team === 1 ? team?.name : team?.region) ??
-					team?.abbrev ??
-					"",
-				head: head?.sprite,
-				...(man ? { real: true as const } : {}),
-				// His shorts as long as he wore them that season.
-				hem: hemFor(p.pid, {
-					season,
-					picks: f?.gear,
-					real: f?.realGear,
-				}),
-			});
-			// Out hurt: in his street clothes - nothing of the uniform on him.
-			if (p.out) {
-				const look = looks.get(p.pid)!;
-				delete look.kitArt;
-				delete look.crest;
-				looks.set(p.pid, {
-					...look,
-					...casualClothes(p.pid),
-					jerseyNumber: "",
-					lastName: "",
-					wordmark: "",
-					street: true,
-				});
-			}
-			// (A scene's own clothes on him - see authored.ts.)
-			if (dress) {
-				looks.set(p.pid, dress(p.pid, looks.get(p.pid)!));
-			}
-			const b = bodyOf(
-				f?.hgt,
-				f?.weight,
-				man ? MESH_BUILD : undefined,
-				physiqueOf(p.ratings),
-			);
-			// (In his street clothes made as cloth, a hand on his knee rests on
-			// his trousers: see poses.ts Body.over.)
-			bodies.set(
-				p.pid,
-				looks.get(p.pid)!.outfit?.street && STREET_ON
-					? { ...b, over: b.H * STREET_THIGH }
-					: b,
-			);
-			kept.current.set(p.pid, {
-				made,
-				look: looks.get(p.pid)!,
-				body: bodies.get(p.pid)!,
-			});
-		}
-		return { looks, bodies };
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [
-		roster,
-		dressed,
-		arts,
-		crests,
-		facesVersion,
-		dress,
-		real,
-		texVersion,
-		season,
-		shoeArts,
-	]);
-	// The officials, the coaches and the photographers, picked once a game,
-	// and their heads drawn from their faces as they come.
-	// (And a scene's own people - see authored.ts.)
-	const crew = useMemo(
-		() => [
-			...crewFor(
-				gid ?? 0,
-				away,
-				// (In its gym, the first squad's coach the team's own: him as he
-				// is at its games.)
-				gym ? { ...home, name: gym.name ?? home?.name } : home,
-				host ? arenaSpecFor(host) : undefined,
-				season,
-				gid !== undefined && isCollegeGid(gid),
-			).filter((m) => !gymOn || inGym(m)),
-			...(authoredProp?.cast ?? []),
-		],
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[gid, season, gymOn],
-	);
-	const crewHeads = useRef(
-		new Map<number, { sprite?: HeadSprite; skin?: string }>(),
-	);
-	const [crewVersion, setCrewVersion] = useState(0);
-	useEffect(() => {
-		let alive = true;
-		crewHeads.current = new Map();
-		// (One at a time, each a task of its own: all of them at once held
-		// up the first frames of the game. A scene of its own: only those in
-		// it - see authored.ts.)
-		const asked = authoredProp?.crew;
-		const cast = new Set((authoredProp?.cast ?? []).map((m) => m.pid));
-		const wanted = asked
-			? crew.filter((m) => cast.has(m.pid) || asked(m.role))
-			: crew;
-		void (async () => {
-			for (const m of wanted) {
-				if (!alive) {
-					return;
-				}
-				const team =
-					m.role === "coach" || m.role === "assistant"
-						? m.team === 0
-							? away
-							: home
-						: undefined;
-				crewHeads.current.set(
-					m.pid,
-					await loadHead(
-						m.face,
-						team?.colors,
-						false,
-						false,
-						LOOK.head3d,
-						// (The officials on the floor with the starters; the rest
-						// of the crew after the benches.)
-						m.role === "ref" ? 0 : 2,
-						life.current!.signal,
-					),
-				);
-				// (A scene of its own: each face on as soon as it is drawn - the
-				// commissioner at the podium first, not a blank head till the
-				// last photographer's is in.)
-				if (authoredProp && alive) {
-					setCrewVersion((v) => v + 1);
-				}
-				await new Promise((resolve) => setTimeout(resolve, 0));
-			}
-			if (alive) {
-				setCrewVersion((v) => v + 1);
-				authoredProp?.onCast?.();
-			}
-		})();
-		return () => {
-			alive = false;
-		};
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [crew]);
-	// (Each kept as it was till his own head comes in: a new look for one is
-	// a new picture of his head to draw, a new body a new man to make ready -
-	// for all of them each time one more head came in, a scene with dozens
-	// of people of its own spent its first seconds drawing them over and
-	// over.)
-	const crewKept = useRef(
-		new Map<
-			number,
-			{
-				m: CrewMember;
-				head: { sprite?: HeadSprite; skin?: string } | undefined;
-				one: { look: Look; body: Body; extra?: true };
-			}
-		>(),
-	);
-	const crewLooks = useMemo(() => {
-		const out = new Map<number, { look: Look; body: Body; extra?: true }>();
-		for (const m of crew) {
-			const head = crewHeads.current.get(m.pid);
-			const kept = crewKept.current.get(m.pid);
-			if (kept && kept.m === m && kept.head === head) {
-				out.set(m.pid, kept.one);
-				continue;
-			}
-			const c = headColors(m.face);
-			out.set(m.pid, {
-				look: {
-					...m.dress,
-					skin: head?.skin ?? c.skin,
-					hair: c.hair,
-					cut: c.cut,
-					style: c.style,
-					profile: profileOf(
-						m.face,
-						m.role === "coach" || m.role === "assistant"
-							? (m.team === 0 ? away : home)?.colors
-							: undefined,
-					),
-					jerseyNumber: "",
-					name: "",
-					lastName: "",
-					wordmark: "",
-					head: head?.sprite,
-				},
-				body: crewBody(m),
-				...(m.extra ? { extra: true as const } : {}),
-			});
-			crewKept.current.set(m.pid, { m, head, one: out.get(m.pid)! });
-		}
-		return out;
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [crew, crewVersion]);
-	// (Those of them a scene of its own has there - see authored.ts.)
-	const crewAsked = authoredProp?.crew;
-	const sceneCrew = useMemo(
-		() => (crewAsked ? crew.filter((m) => crewAsked(m.role)) : crew),
-		[crew, crewAsked],
-	);
-	const crewRef = useRef({ crew, crewLooks, sceneCrew });
-	crewRef.current = { crew, crewLooks, sceneCrew };
-
-	// Read by the animation loop, which outlives any one render.
-	const looks = useRef(appearance.looks);
-	const bodies = useRef(appearance.bodies);
-	looks.current = appearance.looks;
-	bodies.current = appearance.bodies;
 
 	// The picture's size: 16:9, or 4:3 on a phone so the players stay big.
 	const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -1933,9 +939,10 @@ const Court3D = ({
 	useEffect(() => {
 		logLine(`speed ${rate}x`);
 	}, [rate]);
-	useEffect(() => {
-		logLine(`players' body ${mesh}`);
-	}, [mesh]);
+	// HOW THE GAME LOOKS, worked out on the court's side from its start
+	// (see courtLooks.ts): the players' body loaded (and said in the log),
+	// the pictures, the heads held back.
+	useEffect(() => looks.start(), [looks]);
 	const keyOn = !!keyPlays?.settings.on;
 	const keyMinutes = keyPlays?.settings.minutes;
 	useEffect(() => {
@@ -1954,29 +961,6 @@ const Court3D = ({
 			onShowableRef.current?.();
 		}
 	}, [showable]);
-	// ITS START, ONE THING AT A TIME: the heads with depth of the men not on
-	// the floor (the benches', the crew's) held till the game's first part
-	// is staged - or the pregame show is over, or START_HOLD_MOST_MS on (see
-	// faces.ts holdLaterHeads); a game's own scene only.
-	const laterHeads = useRef<() => void>(undefined);
-	useEffect(() => {
-		if (authoredProp) {
-			return;
-		}
-		const release = holdLaterHeads();
-		laterHeads.current = release;
-		const most = setTimeout(release, START_HOLD_MOST_MS);
-		return () => {
-			clearTimeout(most);
-			release();
-		};
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, []);
-	useEffect(() => {
-		if (showable || show.over) {
-			laterHeads.current?.();
-		}
-	}, [showable, show.over]);
 	// (Another game, another start: the court's word that it is over let go
 	// of, before the new game's staging asks - see stagingWants.)
 	useEffect(
@@ -2012,16 +996,14 @@ const Court3D = ({
 	// at 20 pixels a foot, a whole-floor picture's own (see courtTemplate):
 	// at 10 its planks ran together, the floor coarser than the frame round
 	// it at the finest.
+	// Said to the court as it is made (see courtLooks.ts hearFloor) - with
+	// the color round it out to the stands, and whether it is the team's own
+	// floor picture, carried on out from its own sides (see floorAround.ts).
 	const floorRef = useRef<HTMLDivElement | null>(null);
-	const courtPicture = useRef<CourtPicture | undefined>(undefined);
-	// The floor round it out to the stands: a floor picture's own sides
-	// carried on out, or the apron's color (see floorAround.ts).
-	const aroundRef = useRef<FloorAround | undefined>(undefined);
 	// (A floor picture is laid out once its shape is known: see useWideFloor.)
 	const floorWide = useWideFloor(floorHome?.court?.floorImageURL || undefined);
 	useEffect(() => {
-		courtPicture.current = undefined;
-		aroundRef.current = undefined;
+		wall.page.say({ k: "floor", floor: undefined });
 		const svg = floorRef.current?.querySelector("svg");
 		if (!svg || floorWide === undefined) {
 			return;
@@ -2039,12 +1021,17 @@ const Court3D = ({
 				const short = !pic || pic.missing !== undefined;
 				// (One the graphics card can't have is no use to it.)
 				if (pic && pic.missing !== "unreadable") {
-					courtPicture.current = pic;
-					aroundRef.current = floorAround(
-						FLOOR_EDGE,
-						floorHome?.court?.apron || floorHome?.colors?.[0] || DEFAULT_PAD,
-						floorHome?.court?.floorImageURL ? pic : undefined,
-					);
+					wall.page.say({
+						k: "floor",
+						floor: {
+							pic,
+							apron:
+								floorHome?.court?.apron ||
+								floorHome?.colors?.[0] ||
+								DEFAULT_PAD,
+							own: !!floorHome?.court?.floorImageURL,
+						},
+					});
 				}
 				if (short) {
 					const wait = COURT_AGAIN_MS[tries];
@@ -2064,6 +1051,7 @@ const Court3D = ({
 			alive = false;
 			clearTimeout(timer);
 		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [
 		gid,
 		floorHome?.court,
@@ -2110,52 +1098,6 @@ const Court3D = ({
 	const lostSaid = useRef(false);
 	const [newerThere, setNewerThere] = useState(false);
 
-	const homePad = floorHome?.colors?.[0] ?? DEFAULT_PAD;
-	const lineColor: string =
-		floorHome?.court?.floorImageURL && floorHome.court.floorLines === "picture"
-			? ""
-			: floorHome?.court?.lines || "#f8f5f0";
-	// A school's floor (or a practice gym's - see CourtTeam.collegeFloor):
-	// the college lines, and its color round the edges
-	// (see courtMarks.ts).
-	const collegeLines =
-		!!home?.collegeFloor ||
-		(typeof home?.tid === "number" && isSchoolTid(home.tid));
-	const apron: string =
-		floorHome?.court?.apron ||
-		(collegeLines ? schoolCourtColors(floorHome?.colors)?.apron : undefined) ||
-		homePad;
-	const warmups = useMemo(
-		(): [string, string] => [
-			shade(kits[0].jersey, -0.3),
-			shade(kits[1].trim, -0.2),
-		],
-		[kits],
-	);
-	// Each side's colors [road, home], for the lights at the starting lineups.
-	const teamColors = useMemo(
-		(): [string, string][] =>
-			[away, home].map((t): [string, string] => [
-				t?.colors?.[0] ?? "#ffffff",
-				t?.colors?.[1] ?? "#ffffff",
-			]),
-		[away, home],
-	);
-	// How the game looks, as the page works it out for now (see
-	// courtGame.ts CourtLook) - and a scene of its own: read by the court,
-	// which outlives any one render.
-	const look = useRef<CourtLook>(undefined as never);
-	look.current = {
-		homePad,
-		lineColor,
-		collegeLines,
-		apron,
-		warmups,
-		teamColors,
-		gym: gymVenue,
-	};
-	const sceneRef = useRef(authoredProp);
-	sceneRef.current = authoredProp;
 	// THE GAME'S SOUND, with sound on on this device (see sound/): the
 	// building's night - a playoff game, as full as the gate says - and
 	// the sounds fetched once it is on.
@@ -2228,7 +1170,14 @@ const Court3D = ({
 	// how far, its pregame show, its start - worked out on the court's side
 	// from what the page says of it.
 	const game = useState(() =>
-		makeCourtGame({ court: wall.court, heard, play, look, scene: sceneRef }),
+		makeCourtGame({
+			court: wall.court,
+			heard,
+			play,
+			look: looks.look,
+			scene: sceneRef,
+			startDone: looks.startDone,
+		}),
 	)[0];
 	// THE COURT'S END OF THE WALL hears the page (see courtEnd.ts) - and the
 	// page's end hears the court: the score bug written, the sound played,
@@ -2262,6 +1211,7 @@ const Court3D = ({
 				play,
 				follow: alongWith,
 				game,
+				looks,
 			}),
 		);
 		wall.page.hear(
@@ -2283,6 +1233,7 @@ const Court3D = ({
 				leadInTick,
 				shots,
 				startOver,
+				headsHere,
 			}),
 		);
 		// (The camera, as this device has it: and each time it is changed -
@@ -2357,6 +1308,30 @@ const Court3D = ({
 		stagedSaid.current = latestTl;
 		wall.page.say({ k: "staged", tl: latestTl });
 	}
+	// HOW THE GAME LOOKS, told the court as any of it changes (see
+	// courtLooks.ts LooksOf).
+	const looksNow: LooksOf = {
+		gid,
+		season,
+		teams: raw,
+		skinsNow: [
+			boxScore?.teams?.[1]?.jerseySkins?.away,
+			boxScore?.teams?.[0]?.jerseySkins?.home,
+		],
+		arena: boxScore?.arena,
+		att: boxScore?.att,
+		playoffs: !!boxScore?.playoffs,
+		ball: boxScore?.ball,
+		practiceGym,
+		ownScene,
+		roster,
+		starters: gameNow.starters,
+	};
+	const looksSaid = useRef<LooksOf | undefined>(undefined);
+	if (!sameLooks(looksSaid.current, looksNow)) {
+		looksSaid.current = looksNow;
+		wall.page.say({ k: "looks", of: looksNow });
+	}
 	// (The court's timers, from its start: see courtGame.ts start.)
 	useEffect(() => game.start(), [game]);
 
@@ -2382,18 +1357,6 @@ const Court3D = ({
 				gpuCanvas: gpuRef,
 				place: placeRef,
 				looks,
-				bodies,
-				crew: crewRef,
-				paint: paintRef,
-				floor: courtPicture,
-				around: aroundRef,
-				faced: facedRef,
-				heads,
-				faces,
-				headsDue,
-				facesDue,
-				headsIn,
-				meshWait,
 			}),
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[wall, heard, game],

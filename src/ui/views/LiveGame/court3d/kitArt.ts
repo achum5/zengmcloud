@@ -1008,6 +1008,42 @@ export const loadKitPicture = async (url: string): Promise<PicSource> => {
 	return img;
 };
 
+// EACH SIDE'S UNIFORM DRAWN FROM A PICTURE, if its team has one: the
+// visitors' away one, the home team's home one. A replay wears the ones worn
+// that night (`away`, `home`: the teams with that night's looks laid over
+// them) - or, where one of those has since been replaced, the team's own now
+// (`now`: the box score's own [visitors' away, home's home]). Its links to
+// them the league's (`links` - see the worker's getJerseySkins).
+export const kitSkinChoices = (
+	away: { jerseySkins?: { away?: unknown } } | undefined,
+	home: { jerseySkins?: { home?: unknown } } | undefined,
+	now: readonly [unknown, unknown],
+): string[][] =>
+	[
+		[away?.jerseySkins?.away, now[0]],
+		[home?.jerseySkins?.home, now[1]],
+	].map((ids) => ids.filter((id): id is string => typeof id === "string"));
+export const kitArtsFor = async (
+	choices: string[][],
+	links: (ids: string[]) => Promise<Record<string, string> | undefined>,
+): Promise<[KitArt?, KitArt?]> => {
+	const urls = await links([...new Set(choices.flat())]);
+	const made = await Promise.all(
+		choices.map(async (side) => {
+			const id = side.find((choice) => urls?.[choice] !== undefined);
+			if (id === undefined) {
+				return undefined;
+			}
+			try {
+				return kitArtOf(await loadKitPicture(urls![id]!), id);
+			} catch {
+				return undefined;
+			}
+		}),
+	);
+	return [made[0], made[1]];
+};
+
 // A loaded picture made into a KitArt (see kitArtFromPixels).
 export const kitArtOf = (img: PicSource, id: string): KitArt | undefined => {
 	if (artScaleOf(img.width, img.height) === undefined || !canvasHere()) {

@@ -8,11 +8,11 @@ import {
 	useState,
 	type RefObject,
 } from "react";
-import { toWorker } from "../../../util/toWorker.ts";
 import type { PlayerFace } from "../../../util/playerFaces.ts";
 import type { ReplayLooks } from "../../../../common/types.ts";
-import { kitArtOf, loadKitPicture, type KitArt } from "./kitArt.ts";
-import { logoPicture } from "./logoPicture.ts";
+import { picturesOf } from "./logoPicture.ts";
+import { kitArtsFor, kitSkinChoices, type KitArt } from "./kitArt.ts";
+import { toWorker } from "../../../util/toWorker.ts";
 import type { Stakes } from "./director.ts";
 import { stakesOf, type SeriesBox } from "./courtInput.ts";
 import { frameDrawn, screenFrame } from "./betweenFrames.ts";
@@ -153,11 +153,9 @@ export const useStaged = <T>(
 	return { timeline, matched };
 };
 
-// Each side's uniform drawn from a picture, if its team has one: the
-// visitors' away one, the home team's home one. A replay wears the ones worn
-// that night (`away`, `home`: the teams with that night's looks laid over
-// them) - or, where one of those has since been replaced, the team's own now
-// (`teams`, the box score's). Loaded once a game.
+// Each side's uniform drawn from a picture, if its team has one (see
+// kitArt.ts kitArtsFor) - on the page's own thread (the 3D court works its
+// own out: see courtLooks.ts). Loaded once a game.
 export const useKitArts = (
 	gid: number | undefined,
 	teams: any,
@@ -167,33 +165,22 @@ export const useKitArts = (
 	const [arts, setArts] = useState<[KitArt?, KitArt?]>([]);
 	useEffect(() => {
 		const now: any[] = Array.isArray(teams) ? teams : [];
-		const choices = [
-			[away?.jerseySkins?.away, now[1]?.jerseySkins?.away],
-			[home?.jerseySkins?.home, now[0]?.jerseySkins?.home],
-		].map((ids) => ids.filter((id): id is string => typeof id === "string"));
-		const ids = [...new Set(choices.flat())];
-		if (ids.length === 0) {
+		const choices = kitSkinChoices(away, home, [
+			now[1]?.jerseySkins?.away,
+			now[0]?.jerseySkins?.home,
+		]);
+		if (choices.every((ids) => ids.length === 0)) {
 			setArts([]);
 			return;
 		}
 		let alive = true;
 		void (async () => {
-			const urls = await toWorker("main", "getJerseySkins", ids);
-			const made = await Promise.all(
-				choices.map(async (side) => {
-					const id = side.find((choice) => urls?.[choice] !== undefined);
-					if (id === undefined) {
-						return undefined;
-					}
-					try {
-						return kitArtOf(await loadKitPicture(urls[id]!), id);
-					} catch {
-						return undefined;
-					}
-				}),
+			const made = await kitArtsFor(
+				choices,
+				async (ids) => await toWorker("main", "getJerseySkins", ids),
 			);
 			if (alive) {
-				setArts([made[0], made[1]]);
+				setArts(made);
 			}
 		})();
 		return () => {
@@ -223,14 +210,8 @@ export const useAdPictures = (
 			return;
 		}
 		let alive = true;
-		void Promise.all(urls.map((u) => logoPicture(u, px))).then((made) => {
+		void picturesOf(urls, px).then((got) => {
 			if (alive) {
-				const got = new Map<string, PicCanvas>();
-				made.forEach((c, i) => {
-					if (c) {
-						got.set(urls[i]!, c);
-					}
-				});
 				setPictures(got);
 			}
 		});

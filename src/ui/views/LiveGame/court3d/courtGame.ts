@@ -104,9 +104,9 @@ export const sameGame = (a: GameOf | undefined, b: GameOf): boolean =>
 	sameList(a.keys, b.keys) &&
 	a.build === b.build;
 
-// How the game looks, as the page works it out for now (step 4's part 2b
-// works it out here too): the home floor's colors and lines, the warm-up
-// tops, the teams' colors, and the practice gym it is played in, if one.
+// How the game looks (see courtLooks.ts): the home floor's colors and
+// lines, the warm-up tops, the teams' colors, and the practice gym it is
+// played in, if one.
 export type CourtLook = {
 	homePad: string;
 	lineColor: string;
@@ -204,10 +204,10 @@ export type CourtGame = {
 };
 
 // (What a thing was last worked out from - see changed.)
-type Deps = { was?: readonly unknown[] };
+export type Deps = { was?: readonly unknown[] };
 // Whether any of what something is worked out from has changed since it was
 // last (each by Object.is, as React's hooks have it) - kept for next time.
-const changed = (cell: Deps, deps: readonly unknown[]): boolean => {
+export const changed = (cell: Deps, deps: readonly unknown[]): boolean => {
 	const was = cell.was;
 	if (
 		was &&
@@ -220,7 +220,7 @@ const changed = (cell: Deps, deps: readonly unknown[]): boolean => {
 	return true;
 };
 // A thing worked out again only once what it is made from has changed.
-const memoCell = <T>() => {
+export const memoCell = <T>() => {
 	const cell: Deps = {};
 	let value = undefined as T;
 	return (deps: readonly unknown[], make: () => T): T => {
@@ -258,14 +258,18 @@ export const makeCourtGame = ({
 	play,
 	look,
 	scene,
+	startDone,
 }: {
 	court: End<CourtSays, PageSays>;
 	heard: Heard;
 	play: { current: PlayClock };
-	// (Both the page's: its look for now, and a scene of its own - its
-	// closures, so only ever a court on the page's own thread.)
+	// How the game looks (see courtLooks.ts); and the page's scene of its
+	// own - its closures, so only ever a court on the page's own thread.
 	look: { current: CourtLook };
 	scene: { current: Authored | undefined };
+	// (The game's start over: staged far enough to show, or its pregame
+	// show over - see courtLooks.ts start.)
+	startDone?: () => void;
 }): CourtGame => {
 	const say = court.say;
 	// WHAT THE PAGE HAS SAID: the game, the staging's latest, the court played
@@ -872,6 +876,9 @@ export const makeCourtGame = ({
 		if (showable !== showableSaid) {
 			showableSaid = showable;
 			say({ k: "showable", on: showable });
+		}
+		if (showable || showOver) {
+			startDone?.();
 		}
 	};
 
