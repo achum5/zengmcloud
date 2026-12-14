@@ -69,6 +69,13 @@ if (self.name === COURT_DRAWS) {
 	self.addEventListener("unhandledrejection", (e) => {
 		post({ t: "broke", why: String(e.reason) });
 	});
+	self.addEventListener("messageerror", () => {
+		out.log.push([
+			performance.timeOrigin + performance.now(),
+			"a message from the page could not be read here",
+		]);
+		out.soon();
+	});
 	self.onmessage = (e: MessageEvent<ToThread>) => {
 		const m = e.data;
 		if (heard) {

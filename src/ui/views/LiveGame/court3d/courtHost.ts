@@ -1,7 +1,7 @@
 import { pen2d, svgForCourt } from "./canvases.ts";
 import { gpuHere } from "./gpu/setting.ts";
 import { pageHere, workerScript } from "./here.ts";
-import { logLine, logLineAt } from "./runLog.ts";
+import { logFailed, logLine, logLineAt } from "./runLog.ts";
 import { COURT_DRAWS, type Probed } from "./threadProbe.ts";
 import type { FromThread, Handed, ToThread } from "./threadWire.ts";
 import type { CourtSays, End, PageSays } from "./wall.ts";
@@ -17,6 +17,8 @@ import type { CourtSays, End, PageSays } from "./wall.ts";
 // (On an iPhone the court there drew the floor bare and the men's heads
 // without faces, 12-14: the page's court for everyone till it draws there
 // the same as here.)
+// (When how its drawings are going is told: ms after it is opened.)
+const DRAWINGS_TOLD_AFTER = [3500, 8500, 20500];
 const THREAD_KEY = "court3dThread";
 const threadSetting = (): "on" | "force" | undefined => {
 	try {
@@ -193,6 +195,7 @@ export const openCourtThread = ({
 		}
 		send({ t: "say", m });
 	};
+	const drawings = { heard: 0, painted: 0, failed: 0 };
 	// The workers started for it (see threadWire.ts), till put down.
 	const workers = new Map<number, Worker>();
 	let hears: ((m: CourtSays) => void) | undefined;
@@ -224,9 +227,33 @@ export const openCourtThread = ({
 				return;
 			case "svg": {
 				const { n, p } = m;
+				drawings.heard += 1;
 				svgForCourt(p).then(
-					(got) => send({ t: "svg", n, got }, [got.buffer]),
-					(error) => send({ t: "svg", n, failed: String(error) }),
+					(got) => {
+						// (Its pixels handed over - or, where they can't be,
+						// copied over; or, at the last, said not painted: never
+						// an ask left unanswered.)
+						try {
+							send({ t: "svg", n, got }, [got.buffer]);
+							drawings.painted += 1;
+							return;
+						} catch (error) {
+							logFailed("a drawing handed to the court", error);
+						}
+						try {
+							send({ t: "svg", n, got });
+							drawings.painted += 1;
+						} catch (error) {
+							drawings.failed += 1;
+							logFailed("a drawing copied to the court", error);
+							send({ t: "svg", n, failed: String(error) });
+						}
+					},
+					(error) => {
+						drawings.failed += 1;
+						logFailed("a drawing painted for the court", error);
+						send({ t: "svg", n, failed: String(error) });
+					},
 				);
 				return;
 			}
@@ -256,10 +283,24 @@ export const openCourtThread = ({
 				return;
 		}
 	};
+	w.onmessageerror = () => {
+		logFailed("a message from the court's thread read", "unreadable");
+	};
 	w.onerror = (e) => {
 		e.preventDefault?.();
 		broke(`its worker: ${e.message || "an error"}`);
 	};
+	// (How the drawings it asks the page for are going, told a few times
+	// early on.)
+	for (const after of DRAWINGS_TOLD_AFTER) {
+		setTimeout(() => {
+			if (!gone) {
+				logLine(
+					`page: ${drawings.heard} drawings asked of it, ${drawings.painted} handed over, ${drawings.failed} failed`,
+				);
+			}
+		}, after);
+	}
 	send({
 		t: "make",
 		here: pageHere(),
