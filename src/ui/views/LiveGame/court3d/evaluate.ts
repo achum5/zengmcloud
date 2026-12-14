@@ -8696,11 +8696,15 @@ const playerAt = (
 	// (Turned side on to his man, his head back round on him - or on whoever
 	// he looks at instead: see sideOnAt.)
 	const side = shown ? sideOnAt(tl, tr, t) : 0;
+	// (His eyes on the man he passes to, nothing else of his looking about -
+	// his head free the instant it is out of his hands looked round on top
+	// of it: a jerk of 30 degrees as it went.)
 	const look = shown
-		? lookAt(tl, t, here, yaw, now, from, tr) +
-			pl.deg +
-			(scanLook(tl, tr, t, here, yaw - side, now) - (side * 180) / Math.PI) *
-				(1 - pl.w)
+		? (lookAt(tl, t, here, yaw, now, from, tr) +
+				scanLook(tl, tr, t, here, yaw - side, now) -
+				(side * 180) / Math.PI) *
+				(1 - pl.w) +
+			pl.deg
 		: 0;
 	// (An arm a beat behind its reason never takes the hand his dribble has
 	// just come over into.)

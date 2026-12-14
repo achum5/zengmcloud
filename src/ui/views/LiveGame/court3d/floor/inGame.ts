@@ -1023,6 +1023,13 @@ const CUT_FROM = 1000;
 // the floor, caught, thrown: there, then, where the director has him.
 const CUT_EASE = 13.9;
 const CUT_TIE = 0.5;
+// (Going across to it, never further from it than where the director has
+// him, by more than he makes up over this long (s): at a spot four seconds
+// on, a man on his run back went over at the even jog that had him there
+// just as the end of it - behind his spot all the way down the floor, and
+// most when it ran hardest: NBA defenders 21.5 ft from the rim 5 s after a
+// change, ours 26 to the director's 21.6.)
+const KEEP_UP = 1;
 // (Going along that, his pace brought round to it this quickly, 1/s.)
 const CUT_KV = 4;
 // HIS OWN RUN across to it - not after the ball, not on the director's
@@ -3045,7 +3052,15 @@ export const spliceFloor = (
 						// on past it, the ball his there, and back.)
 						const q1 = c.path[Math.min(u + 1, c.path.length - 1)]!;
 						const pace = Math.hypot(q1.x - q.x, q1.y - q.y) / dt;
-						const fast = D / T;
+						// (And no later onto it than where the director has him
+						// gets there: going at it as fast as that is, and any
+						// way he is further off it than that made up over a
+						// second (KEEP_UP) - not an even jog there just as he
+						// looks his furthest on, behind his spot all the way
+						// to it.)
+						const nowOff = Math.hypot(q.x - g.x, q.y - g.y);
+						const closing = (nowOff - Math.hypot(q.x - gf.x, q.y - gf.y)) / dt;
+						const fast = Math.max(D / T, closing + (D - nowOff) / KEEP_UP);
 						const k =
 							fast > 1e-9
 								? Math.min(
@@ -3056,8 +3071,8 @@ export const spliceFloor = (
 									)
 								: 1;
 						const vd = {
-							x: ((q.x - c.p.x) / T) * k,
-							y: ((q.y - c.p.y) / T) * k,
+							x: ((q.x - c.p.x) / Math.max(1e-9, D)) * fast * k,
+							y: ((q.y - c.p.y) / Math.max(1e-9, D)) * fast * k,
 						};
 						a = { x: CUT_KV * (vd.x - c.v.x), y: CUT_KV * (vd.y - c.v.y) };
 						if (u !== meet) {

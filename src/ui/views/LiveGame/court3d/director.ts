@@ -34737,20 +34737,26 @@ class Director {
 			if (s.t1 - s.t0 >= need) {
 				continue;
 			}
-			// (Never into what comes after he has it.)
-			const until = (ball[i + 2]?.t0 ?? Infinity) - 150;
+			const up = tr.acts.find(
+				(a) =>
+					(a.anim === "board" || a.anim === "rebound") &&
+					a.t0 <= s.t1 &&
+					a.t1 >= s.t1,
+			);
+			// (Never into what comes after he has it - nor so late that the
+			// board he takes it with, chinned once he is down, runs on into
+			// it: off dribbling it a tenth before it was in his hands.)
+			const after = ball[i + 2]?.t0 ?? Infinity;
+			const until = Math.min(
+				after - 150,
+				up ? after - (up.t1 - s.t1) : Infinity,
+			);
 			const t1 = Math.min(s.t0 + need, until);
 			if (t1 > s.t1) {
 				// (And up for it as it gets to him, not as it was to: the jump
 				// he takes it at the top of goes with it - what he was to do
 				// once down with it, no sooner than he is.)
 				const late = t1 - s.t1;
-				const up = tr.acts.find(
-					(a) =>
-						(a.anim === "board" || a.anim === "rebound") &&
-						a.t0 <= s.t1 &&
-						a.t1 >= s.t1,
-				);
 				if (up) {
 					up.t0 += late;
 					up.t1 += late;

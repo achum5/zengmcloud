@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1421,
+		n: 1422,
 		date: "2026-12-14",
 		text: "3D games: each part of a game is built about a fifth faster, so games get going sooner and phones spend less time working in the background while you watch.",
+	},
+	{
+		n: 1421,
+		date: "2026-12-14",
+		text: "3D games: after a shot, players now keep up with their own run back down the floor. They used to jog to where they were headed at an even pace that got them there just in time, so they trailed their spot the whole way: defenders 5 seconds after a change of possession are now 23.5 feet from their basket instead of 26 (NBA: 21.5). Also fixed: a rebounder could start dribbling a moment before he had the ball chinned, and a passer's head could jerk round as the ball left his hands.",
 	},
 	{
 		n: 1420,
