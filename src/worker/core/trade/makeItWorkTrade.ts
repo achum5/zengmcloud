@@ -6,7 +6,7 @@ import get from "./get.ts";
 import { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
 import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { ownReadValuer, smartGuardOffer } from "../smartCpu/humanTrades.ts";
-import { balanceDeal, rosterLimitIssue } from "./fairDeal.ts";
+import { evenDeal, rosterLimitIssue } from "./fairDeal.ts";
 import type { TradeTeams } from "../../../common/types.ts";
 
 const sameDeal = (a: TradeTeams, b: TradeTeams) =>
@@ -17,10 +17,10 @@ const sameDeal = (a: TradeTeams, b: TradeTeams) =>
 			a[i].dpids.toString() === b[i].dpids.toString(),
 	);
 
-// With another human GM's team, there is no AI to satisfy: pieces of either
-// team are added until the deal is fair for both (fairDeal.ts).
+// With another human GM's team, there is no AI to satisfy: BBGM's engine adds
+// pieces of either team until the deal is even for both (fairDeal.ts).
 const makeItFair = async (teams0: TradeTeams) => {
-	const balanced = await balanceDeal(teams0);
+	const balanced = await evenDeal(teams0);
 	if (!balanced) {
 		return {
 			changed: false,

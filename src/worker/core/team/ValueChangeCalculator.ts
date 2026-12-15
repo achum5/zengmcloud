@@ -843,6 +843,7 @@ const getPicks = async ({
 	tid,
 	tradingPartnerTid,
 	userTid,
+	neutral,
 }: {
 	cache: ValueChangeCache;
 	add: Asset[];
@@ -854,6 +855,8 @@ const getPicks = async ({
 	tid: number;
 	tradingPartnerTid?: number;
 	userTid: number | undefined;
+	// Judged as between two equal teams (see ValueChangeCalculator's neutral).
+	neutral: boolean;
 }) => {
 	// For each draft pick, estimate its value based on the recent performance of the team
 	if (dpidsAdd.length > 0 || dpidsRemove.length > 0) {
@@ -897,8 +900,9 @@ const getPicks = async ({
 			remove.push(pickInfo);
 		}
 
-		// Be wary about giving away too many 1st round draft picks!
-		if (remove.length > 0) {
+		// Be wary about giving away too many 1st round draft picks! Not on the
+		// neutral footing, where a pick is worth the same to both teams.
+		if (remove.length > 0 && !neutral) {
 			// More value for individual players in basketball, similar to EXPONENT
 			const SPORT_FACTOR = bySport({
 				baseball: 2.5,
@@ -944,7 +948,9 @@ const getPicks = async ({
 
 const sumValues = (
 	players: Asset[],
-	strategy: string,
+	// The team's strategy, or undefined for none (a deal judged on the neutral
+	// footing).
+	strategy: string | undefined,
 	tid: number,
 	includeInjuries = false,
 	// Vanilla+ (core/vanillaPlus): the team's plan in place of its strategy -
@@ -1258,7 +1264,7 @@ const ownPicksShift = async ({
 	pidsAdd: number[];
 	pidsRemove: number[];
 	dpidsTraded: number[];
-	strategy: string;
+	strategy: string | undefined;
 	plan: TradePlan | undefined;
 }) => {
 	const season = g.get("season");
@@ -1359,11 +1365,14 @@ export class ValueChangeCalculator {
 		// gives up (evaluate's `raw` skips it, to measure worth alone) - one
 		// for every team, or each its own.
 		margin?: number | ((tid: number) => number);
-		// A deal between two teams judged alike, as no team's own GM: no markup
-		// on a team's own players, no difficulty, no reading of the user's picks
-		// or injuries apart from anyone else's - the same answer on every
-		// device of a shared league, whichever team it manages. For a deal
-		// between two human GMs (trade/fairDeal.ts).
+		// A deal between two teams judged alike, as no team's own GM, on one
+		// footing: no markup on a team's own players, no difficulty, no reading
+		// of the user's picks or injuries apart from anyone else's, no team's
+		// strategy (contending or rebuilding), and an injured player counted
+		// the same whichever side has him - so what one team gains the other
+		// gives up, and every device of a shared league gets the same answer,
+		// whichever team it manages. For a deal between two human GMs
+		// (trade/fairDeal.ts).
 		neutral?: boolean;
 	} = {}) {
 		this.quick = quick;
@@ -1506,7 +1515,8 @@ export class ValueChangeCalculator {
 			throw new Error("Invalid team");
 		}
 
-		const strategy = t.strategy;
+		// The neutral footing reads every team alike: no strategy of its own.
+		const strategy = this.neutral ? undefined : t.strategy;
 		const plan = this.planOf?.(tid);
 		const userTid = this.neutral ? undefined : g.get("userTid");
 		const vsHuman =
@@ -1537,6 +1547,7 @@ export class ValueChangeCalculator {
 			tid,
 			tradingPartnerTid,
 			userTid,
+			neutral: this.neutral,
 		});
 
 		// console.log("ADD");
@@ -1555,11 +1566,13 @@ export class ValueChangeCalculator {
 		// console.log("Total", valuesAdd);
 
 		// console.log("REMOVE");
+		// The neutral footing counts an injury on the team giving the player up
+		// as on the team getting him.
 		const valuesRemove = sumValues(
 			remove,
 			strategy,
 			tid,
-			false,
+			this.neutral,
 			plan,
 			adjust && ((p) => adjust(tid, p, "remove")),
 			"remove",

@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1435,
+		n: 1436,
 		date: "2026-12-15",
 		text: "3D games and the Nightly Recap: the Full size button now fills the browser window instead of putting the browser into its own full screen, which was sometimes finicky. Press Esc or the button again to go back to the page.",
+	},
+	{
+		n: 1435,
+		date: "2026-12-15",
+		text: "Trading with a league mate: Make it fair for both teams now runs the game's own \"What would make this deal work?\" search, with both teams judged the same way, so whatever one team gains the other gives up. It keeps everything you already checked, never adds anyone or any pick you X'd out, and stops as soon as the deal is even instead of piling on extra players and picks.",
 	},
 	{
 		n: 1434,
