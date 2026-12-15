@@ -13,6 +13,10 @@ rules_version = '2';
 //
 // These rules do NOT expire.
 //
+// Before changing them, run src/worker/core/sync/firestoreRules.emulator.test.ts
+// (how, at its top): it plays the game's own sync calls, on two devices in one
+// room, against this file in the Firestore emulator.
+//
 // THE MODEL: THE ROOM CODE IS THE CAPABILITY.
 //
 // Anyone can sign in (the app signs in anonymously, with no account), so
@@ -62,6 +66,23 @@ service cloud.firestore {
       return request.resource.data.version >= resource.data.version;
     }
 
+    // The schedule-day fence (simDayClaimPolicy.ts) is a claim AND a record of
+    // which of the day's games are done. The claim belongs to its holder, but a
+    // game is marked done by whichever device simmed it - and when two devices
+    // each sim a game of the same day, that is not the holder of the newest
+    // claim. Refusing that mark left the game unfenced once the lease ran out.
+    // So a write that only adds to the record needs no stamp: it touches
+    // nothing but the marks, and the marks only grow.
+    function onlyMarksGamesDone(docId) {
+      return docId == 'simDay'
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['completed', 'completedGids'])
+        && request.resource.data.get('completed', false) == true
+        && request.resource.data.completedGids is list
+        && request.resource.data.completedGids
+             .hasAll(resource.data.get('completedGids', []));
+    }
+
     match /leagues/{code} {
       // `get` only, never `list` - see the note above. This document exists so
       // a device can probe the connection and read the room's league
@@ -80,7 +101,7 @@ service cloud.firestore {
         allow read: if signedIn();
         allow create: if signedIn() && stampedByMe();
         allow update: if signedIn()
-                      && stampedByMe()
+                      && (stampedByMe() || onlyMarksGamesDone(docId))
                       && (docId != 'v2state' || versionNeverGoesBackwards());
         // Housekeeping: superseded checkpoint generations, spent delta chunks,
         // and a finished broadcast's payload are cleaned up by whoever wrote
@@ -99,10 +120,13 @@ service cloud.firestore {
       }
 
       // Push-notification registrations: one document per device, keyed by its
-      // uid, so a device can only ever write its own phone token.
+      // uid, so a device can only ever write its own phone token. Deleting the
+      // room takes every device's registration with it (deleteRoom.ts), and
+      // like the room itself, that takes the code.
       match /members/{uid} {
         allow read: if signedIn();
-        allow write: if signedIn() && request.auth.uid == uid;
+        allow create, update: if signedIn() && request.auth.uid == uid;
+        allow delete: if signedIn();
       }
 
       // The notification queue the Cloud Function drains. Append-only, and you
