@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1427,
+		date: "2026-12-15",
+		text: "3D games: a driver picks the ball up just as he reaches his last steps to the rim, so the drive flows straight into the layup instead of getting there early and waiting on the last bounce. After a layup, players carry on through the air at the pace they jumped and only slow once their feet are back down. A dunk that's missed or blocked flies in at full speed and is stopped by the hit on the rim, not by the player easing up before he jumps. A player in the air on a layup or dunk is no longer nudged sideways mid-flight; the man on the ground steps aside instead.",
+	},
+	{
 		n: 1426,
 		date: "2026-12-15",
 		text: "Shared leagues: ready-up steps (draft picks, free agency days, phase changes) no longer get stuck when the phone running them has a connection hiccup. The steps carry on within seconds, where before everyone could sit on \"Simming…\" for ten minutes. A free agency day's board signings now land with the day itself, so a retried day can never sign twice, and a phone that's put away lets an open one take the next step.",

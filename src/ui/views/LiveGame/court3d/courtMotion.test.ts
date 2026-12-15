@@ -126,25 +126,33 @@ test("a hard stop spreads knee flexion over frames at common playback rates", ()
 	}
 });
 
-test("stride height stays continuous into pickups, rebound tucks and seats", { timeout: 60_000 }, async () => {
-	const { compile } = await import("./testGame.ts");
-	const { evalPlayer } = await import("./evaluate.ts");
-	const { tl } = compile("b", 70);
-	const seen = new Set<string>();
-	for (const tr of tl.tracks.values()) {
-		for (const a of tr.acts) {
-			if (a.anim !== "pickup" && a.anim !== "board" && a.anim !== "chairDown") {
-				continue;
+test(
+	"stride height stays continuous into pickups, rebound tucks and seats",
+	{ timeout: 60_000 },
+	async () => {
+		const { compile } = await import("./testGame.ts");
+		const { evalPlayer } = await import("./evaluate.ts");
+		const { tl } = compile("b", 70);
+		const seen = new Set<string>();
+		for (const tr of tl.tracks.values()) {
+			for (const a of tr.acts) {
+				if (
+					a.anim !== "pickup" &&
+					a.anim !== "board" &&
+					a.anim !== "chairDown"
+				) {
+					continue;
+				}
+				const before = evalPlayer(tl, tr.pid, a.t0 - 0.01);
+				const after = evalPlayer(tl, tr.pid, a.t0 + 0.01);
+				if (!before.shown || !after.shown || after.anim === before.anim) {
+					continue;
+				}
+				seen.add(a.anim);
+				// Allow a small phase sampling difference at the blend boundary.
+				assert.isBelow(Math.abs(after.z - before.z), 0.05);
 			}
-			const before = evalPlayer(tl, tr.pid, a.t0 - 0.01);
-			const after = evalPlayer(tl, tr.pid, a.t0 + 0.01);
-			if (!before.shown || !after.shown || after.anim === before.anim) {
-				continue;
-			}
-			seen.add(a.anim);
-			// Allow a small phase sampling difference at the blend boundary.
-			assert.isBelow(Math.abs(after.z - before.z), 0.05);
 		}
-	}
-	assert.equal(seen.size, 3);
-});
+		assert.equal(seen.size, 3);
+	},
+);

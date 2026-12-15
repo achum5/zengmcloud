@@ -2250,6 +2250,9 @@ const DUNK_MS = 1750;
 const DUNK_OFF = 0.16;
 const DUNK_TOP = 0.4;
 const DUNK_SLAM = 0.445;
+// A dunk he does not hang on: the hit on the rim - or the hand that blocks
+// it - takes his way in from the top of his jump until this far through.
+const DUNK_HIT = 0.502;
 const DUNK_LANDS = 0.9;
 const DUNK_CATCH = 0.376;
 // The furthest round to the side of the rim he goes up from (radians off
@@ -16503,13 +16506,7 @@ class Director {
 			const trim = Math.min(gatherRadius(slam) - near, la * 0.5);
 			const gatherRun =
 				ms > 0 && la >= 4 && dist(drive.from, rim) - near >= 2 && trim > 0.3
-					? gatherOnRun(
-							ms,
-							la,
-							trim,
-							inHands - drive.t0,
-							drive.anim,
-						)
+					? gatherOnRun(ms, la, trim, inHands - drive.t0, drive.anim)
 					: undefined;
 			if (gatherRun && gatherRun.back > 0.3) {
 				const { back } = gatherRun;
@@ -16864,14 +16861,8 @@ class Director {
 			const way =
 				rise > 0.3 ? unitVec(from, under) : { x: -back.x, y: -back.y };
 			const down = gather + dur * (hang ? DUNK_LANDS : 0.81);
-			const speed = Math.min(DUNK_AIR, (rise * 1000) / (top - tOff));
+			const v = Math.min(DUNK_AIR, (rise * 1000) / (top - tOff));
 			const room = plan.finish === "poster" ? 0.4 : DUNK_FROM * 0.8;
-			// Without a grip, the rim cannot arrest the flight. Reserve
-			// space for the landing step before choosing takeoff speed.
-			const freeFlight = hang
-				? undefined
-				: finishTravel(speed, (down - top) / 1000, room, LAND_BRAKE);
-			const v = freeFlight?.speed ?? speed;
 			const T = {
 				x: under.x - (way.x * v * (top - tOff)) / 1000,
 				y: under.y - (way.y * v * (top - tOff)) / 1000,
@@ -16887,33 +16878,80 @@ class Director {
 				onFrom: true,
 				v1: v,
 			});
-			const on =
-				freeFlight?.airDistance ?? Math.min(room, (v * (down - top)) / 2000);
-			const through = freeFlight !== undefined || on >= 0.3;
-			this.carry(shooter, under, tOff, top - tOff, "run", faceRim, {
-				onFrom: true,
-				v0: v,
-				v1: through ? v : 0,
-			});
 			const alongFlight = (d: number) =>
 				clampPt({ x: under.x + way.x * d, y: under.y + way.y * d });
-			if (through) {
-				this.carry(shooter, alongFlight(on), top, down - top, "run", faceRim, {
+			if (!hang) {
+				// Not held onto, the rim cannot keep him up there or stop him:
+				// he flies in at the pace he left the floor at, the hit on it
+				// (or the block) slows him through the slam, he comes down at
+				// whatever pace that leaves him, and only his feet back on the
+				// floor pull him up - all of it in the room there is.
+				let hit = Math.max(0, Math.min(down, gather + dur * DUNK_HIT) - top);
+				const fall = (down - top - hit) / 1000;
+				// (Over the hit he slows evenly, so goes half of what he loses
+				// on it less far than he would have.)
+				const left = room - (v * hit) / 2000;
+				const after =
+					left > 0
+						? finishTravel(v, fall + hit / 2000, left, LAND_BRAKE).speed
+						: 0;
+				if (left <= 0) {
+					hit = v > 0 ? (2000 * room) / v : 0;
+				}
+				const hitTo = ((v + after) * hit) / 2000;
+				this.carry(shooter, under, tOff, top - tOff, "run", faceRim, {
 					onFrom: true,
-					v0: freeFlight ? v : (2000 * on) / (down - top),
-					v1: freeFlight ? v : 0,
+					v0: v,
+					v1: v,
 				});
-			}
-			if (freeFlight && freeFlight.brakeSeconds > 0) {
+				this.carry(shooter, alongFlight(hitTo), top, hit, "run", faceRim, {
+					onFrom: true,
+					v0: v,
+					v1: after,
+				});
+				const fallTo = hitTo + after * fall;
 				this.carry(
 					shooter,
-					alongFlight(on + freeFlight.brakeDistance),
-					down,
-					freeFlight.brakeSeconds * 1000,
+					alongFlight(fallTo),
+					top + hit,
+					down - top - hit,
 					"run",
 					faceRim,
-					{ onFrom: true, v0: v, v1: 0 },
+					{ onFrom: true, v0: after, v1: after },
 				);
+				if (after > 0) {
+					this.carry(
+						shooter,
+						alongFlight(fallTo + (after * after) / (2 * LAND_BRAKE)),
+						down,
+						(after / LAND_BRAKE) * 1000,
+						"run",
+						faceRim,
+						{ onFrom: true, v0: after, v1: 0 },
+					);
+				}
+			} else {
+				const on = Math.min(room, (v * (down - top)) / 2000);
+				this.carry(shooter, under, tOff, top - tOff, "run", faceRim, {
+					onFrom: true,
+					v0: v,
+					v1: on >= 0.3 ? v : 0,
+				});
+				if (on >= 0.3) {
+					this.carry(
+						shooter,
+						alongFlight(on),
+						top,
+						down - top,
+						"run",
+						faceRim,
+						{
+							onFrom: true,
+							v0: (2000 * on) / (down - top),
+							v1: 0,
+						},
+					);
+				}
 			}
 			if (plan.kind === "block" && plan.blocker !== undefined) {
 				// Met at the rim - off a lob, once he has it. From a way off -
@@ -17215,7 +17253,9 @@ class Director {
 			// Where it leaves his hand - and once it has, the last of his way
 			// in carries him on a foot or so in the air (see below).
 			let drift: Pt | undefined;
-			let landing: { v: number; at: number; stop: Pt; brakeMs: number } | undefined;
+			let landing:
+				| { v: number; at: number; stop: Pt; brakeMs: number }
+				| undefined;
 			if (close || floater) {
 				// The last strides in: up from a couple of feet out, where it
 				// can go up and over the front of the rim or off the glass - not
@@ -17284,7 +17324,10 @@ class Director {
 					? REVERSE_ROOM
 					: Math.max(0, dist(S, rim) - LAND_IN);
 				const travel = finishTravel(
-					Math.min(floater ? FLOAT_AIR : reverse ? REVERSE_AIR : LAYUP_AIR, rise / up),
+					Math.min(
+						floater ? FLOAT_AIR : reverse ? REVERSE_AIR : LAYUP_AIR,
+						rise / up,
+					),
 					after,
 					room,
 					LAND_BRAKE,
@@ -17319,7 +17362,10 @@ class Director {
 				landing = {
 					v,
 					at: tLand,
-					stop: clampPt({ x: S.x + way.x * distance, y: S.y + way.y * distance }),
+					stop: clampPt({
+						x: S.x + way.x * distance,
+						y: S.y + way.y * distance,
+					}),
 					brakeMs: travel.brakeSeconds * 1000,
 				};
 			}
@@ -33717,14 +33763,8 @@ class Director {
 				}
 				const w = new Float64Array(n).fill(1);
 				for (const [start, end] of list) {
-					const a = Math.max(
-						0,
-						Math.floor((start - CATCH_RAMP - l0) / DT),
-					);
-					const b = Math.min(
-						n - 1,
-						Math.ceil((end + CATCH_RAMP - l0) / DT),
-					);
+					const a = Math.max(0, Math.floor((start - CATCH_RAMP - l0) / DT));
+					const b = Math.min(n - 1, Math.ceil((end + CATCH_RAMP - l0) / DT));
 					for (let k = a; k <= b; k++) {
 						const t = l0 + k * DT;
 						const off = Math.max(0, start - t, t - end);
