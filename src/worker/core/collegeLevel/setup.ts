@@ -39,12 +39,15 @@ import { nilPaidAt, recruitNilValue } from "../../../common/collegeNil.ts";
 import { nilScale, returningNilAsk } from "./nilMoney.ts";
 import {
 	collegeFeedsDraft,
+	draftYearsByRank,
 	isFromCollege,
 	keepsRealDraftYear,
+	leaversByYear,
 	OVERSEAS_SHARE,
 	overseasTarget,
 	pickOverseas,
 } from "./draftClass.ts";
+import { fullRealClassYears, realClassYear } from "./realDraft.ts";
 import { turnOnDeclarers } from "./declare.ts";
 import {
 	getDraftClassSize,
@@ -228,29 +231,135 @@ const nonProOvr = (ovr: number, walkOn = false) => {
 	return walkOn ? Math.min(target, walkOnMax) : target;
 };
 
+// A class entering college in year0 (calibrateClass), next to the real
+// draft classes: `realYears`, the draft years real classes fill
+// (realFilledDraftYears), and the players from draft classes already in it
+// (`already`, `alreadyReal` of them from a class real players fill: its real
+// players, and its made-up ones, BBGM's scrubs).
+export type ClassAmongReal = {
+	year0: number;
+	realYears: ReadonlySet<number>;
+	already: number;
+	alreadyReal: number;
+};
+
+// `pros` of the made-up players stay pros (fewer the `already` of a
+// ClassAmongReal); the rest are made worse. With real draft classes around
+// (`among`), a pro class's worth of made-up players is ranked as its pros
+// would go to the draft (draftClass.ts draftYearsByRank), and those who'd go
+// in a year a real class fills are made worse too: there, as in a mostly real
+// BBGM draft class, the real players are the class and the made-up ones its
+// scrubs (genPlayersWithoutSaving). Before 2026-12-15 real players only took
+// their number off the made-up pros, chosen at random: a real league's first
+// classes held the real prospects AND a made-up class's stars, and Alex's
+// league's 2027 draft had 48 of its top 60 at pot 60+ (BBGM's real 2027
+// class: 14).
 export const calibrateClass = async (
 	players: PlayerWithoutKey[],
 	pros: number = PROS_PER_CLASS(),
 	walkOns = false,
+	among?: ClassAmongReal,
 ) => {
 	const shuffled = [...players];
 	shuffle(shuffled);
 
-	// About one special player a class, as a normal draft class has: BBGM's
-	// chance for each of the top few (genPlayersWithoutSaving), of the pros
-	// there are (a class smaller than that has them all).
-	const top = shuffled
-		.slice(0, pros)
-		.sort((a, b) => last(b.ratings).pot - last(a.ratings).pot);
-	await makeSpecialPlayers(top, top.length);
+	const years = among
+		? draftYearsByRank(among.year0, among.year0, pros, leaversByYear(pros))
+		: [];
+	const covered = years.map((year) => among!.realYears.has(year));
 
-	for (const p of shuffled.slice(pros)) {
-		const ovr = last(p.ratings).ovr;
-		lowerOvrBy(p, ovr - nonProOvr(ovr, walkOns));
-		await player.develop(p, 0);
+	let kept: Set<PlayerWithoutKey>;
+	if (!covered.includes(true)) {
+		// About one special player a class, as a normal draft class has:
+		// BBGM's chance for each of the top few (genPlayersWithoutSaving), of
+		// the pros there are (a class smaller than that has them all).
+		const top = shuffled
+			.slice(0, Math.max(0, pros - (among?.already ?? 0)))
+			.sort((a, b) => last(b.ratings).pot - last(a.ratings).pot);
+		await makeSpecialPlayers(top, top.length);
+		kept = new Set(top);
+	} else {
+		const top = shuffled
+			.slice(0, pros)
+			.sort((a, b) => last(b.ratings).pot - last(a.ratings).pot);
+		await makeSpecialPlayers(top, top.length);
+		const ranked = top
+			.map((p) => ({ p, value: player.value(p, { ovrMean: 47, ovrStd: 10 }) }))
+			.sort((a, b) => b.value - a.value)
+			.map((row) => row.p);
+		const open = ranked.filter((p, i) => !covered[i]);
+		// The class's other players from draft classes take places of their
+		// own, as they take a BBGM class's (fewer made up).
+		shuffle(open);
+		kept = new Set(
+			open.slice(Math.max(0, among!.already - among!.alreadyReal)),
+		);
+	}
+
+	for (const p of shuffled) {
+		if (kept.has(p)) {
+			continue;
+		}
+		await makeNonPro(p, last(p.ratings).ovr, walkOns);
 	}
 	for (const p of players) {
 		p.value = player.value(p, { ovrMean: 47, ovrStd: 10 });
+	}
+};
+
+// One of a class's made-up players made a non-pro, as calibrateClass makes
+// them: worse by as much as nonProOvr takes off his ovr as a freshman
+// (`freshmanOvr`, his ovr now for one being made).
+export const makeNonPro = async (
+	p: PlayerWithoutKey,
+	freshmanOvr: number,
+	walkOn = false,
+) => {
+	lowerOvrBy(p, freshmanOvr - nonProOvr(freshmanOvr, walkOn));
+	await player.develop(p, 0);
+};
+
+// The draft years real classes fill (realDraft.ts fullRealClassYears), from
+// everyone still to be drafted: prospects, high schoolers and college
+// players.
+export const realFilledDraftYears = async () =>
+	fullRealClassYears(
+		[
+			...(await idb.cache.players.indexGetAll(
+				"playersByTid",
+				PLAYER.UNDRAFTED,
+			)),
+			...(await collegeLevelPlayers()),
+		],
+		0.5 * getDraftClassSize().normalNumPlayers,
+	);
+
+// The players from draft classes in a class, and how many of them came from
+// a class real players fill. A made-up player's draft year names his class
+// till he's at a school (putAtSchool moves it): convertMadeUpClasses counts
+// those it placed itself (`madeUpFromReal`).
+export const classAmongReal = (
+	year0: number,
+	realYears: ReadonlySet<number>,
+	already: Pick<Player, "real" | "draft" | "collegeRealTarget" | "school">[],
+	madeUpFromReal = 0,
+): ClassAmongReal => ({
+	year0,
+	realYears,
+	already: already.length,
+	alreadyReal:
+		madeUpFromReal +
+		already.filter(
+			(p) => (p.real || !p.school) && realYears.has(realClassYear(p)),
+		).length,
+});
+
+// The first class made next to the real draft classes (calibrateClass's
+// `among`), from 2026-12-15 on: kept for Fix College Classes
+// (classesFit.ts), which fixes the classes before it once.
+export const markClassesFitFrom = async (year0: number) => {
+	if (g.get("collegeClassesFitFrom") === undefined) {
+		await league.setGameAttributes({ collegeClassesFitFrom: year0 });
 	}
 };
 
@@ -342,10 +451,19 @@ export const genRosters = async (
 	schools: School[],
 	// Spots already taken in each class (by its first season) at each school.
 	taken: Map<number, Map<number, number>> = new Map(),
+	// Of those, made-up players from classes real players fill, by class
+	// (convertMadeUpClasses).
+	madeUpFromReal: Map<number, number> = new Map(),
 ) => {
 	const season = g.get("season");
 	const classSize = classSizeFor(schools.length);
 	const players: PlayerWithoutKey[] = [];
+	// (Players from draft classes already placed, by class.)
+	const realYears = await realFilledDraftYears();
+	const placed = Map.groupBy(
+		(await collegeLevelPlayers()).filter((p) => p.school),
+		(p) => p.school!.year0,
+	);
 	for (let classIndex = 0; classIndex < COLLEGE_SEASONS; classIndex++) {
 		const pool: PlayerWithoutKey[] = [];
 		let places = 0;
@@ -366,7 +484,16 @@ export const genRosters = async (
 		for (const n of takenHere?.values() ?? []) {
 			converted += n;
 		}
-		await calibrateClass(pool, classPros(season - classIndex, converted));
+		const year0 = season - classIndex;
+		await calibrateClass(pool, classPros(year0), false, {
+			...classAmongReal(
+				year0,
+				realYears,
+				placed.get(year0) ?? [],
+				madeUpFromReal.get(year0),
+			),
+			already: converted,
+		});
 		giveHomeStates(pool);
 		// Placed by how good they were as high school seniors, as recruiting
 		// places them, not by how they turned out.
@@ -448,10 +575,11 @@ export const enableCollegeLevel = async () => {
 			console.error(error);
 		}
 	}
-	const taken = await convertMadeUpClasses(schools);
+	const { taken, madeUpFromReal } = await convertMadeUpClasses(schools);
 	// Real prospects still in high school: recruited when their class comes.
 	await hideRealProspects();
-	const players = await genRosters(schools, taken);
+	const players = await genRosters(schools, taken, madeUpFromReal);
+	await markClassesFitFrom(g.get("season") - COLLEGE_SEASONS + 1);
 	for (const p of players) {
 		await player.updateValues(p as Player);
 		await idb.cache.players.add(p);
@@ -820,6 +948,9 @@ export const convertMadeUpClasses = async (
 		"playersByTid",
 		PLAYER.UNDRAFTED,
 	);
+	// (Whose made-up players are BBGM's scrubs, counted for calibrateClass.)
+	const realYears = await realFilledDraftYears();
+	const classOf = new Map(prospects.map((p) => [p, p.draft.year]));
 	const sids = new Set(schools.map((s) => s.sid));
 	const year0Of = (p: Player) =>
 		Math.max(season - COLLEGE_SEASONS + 1, p.born.year + FRESHMAN_AGE);
@@ -900,6 +1031,7 @@ export const convertMadeUpClasses = async (
 	}
 
 	const taken = new Map<number, Map<number, number>>();
+	const madeUpFromReal = new Map<number, number>();
 	const byYear0 = Map.groupBy(enrolling, year0Of);
 	for (const [year0, players] of byYear0) {
 		// The age each one's face was built for: his draft day (before he's
@@ -945,6 +1077,9 @@ export const convertMadeUpClasses = async (
 		placed.sort((a, b) => rankOf.get(a)! - rankOf.get(b)!);
 		const takenHere = new Map<number, number>();
 		for (const p of placed) {
+			if (!p.real && realYears.has(classOf.get(p)!)) {
+				madeUpFromReal.set(year0, (madeUpFromReal.get(year0) ?? 0) + 1);
+			}
 			giveHomeStates([p]);
 			// His face back to his age now, as his ratings go (enrollProspect).
 			faceBackToAge(p, faceBuiltFor.get(p)!, season - p.born.year);
@@ -954,7 +1089,7 @@ export const convertMadeUpClasses = async (
 		}
 		taken.set(year0, takenHere);
 	}
-	return taken;
+	return { taken, madeUpFromReal };
 };
 
 // A league whose schools arrived before real prospects went to college
@@ -970,7 +1105,7 @@ export const placeRealProspects = async () => {
 		return;
 	}
 	const schools = await idb.cache.schools.getAll();
-	const taken = await convertMadeUpClasses(schools, { realOnly: true });
+	const { taken } = await convertMadeUpClasses(schools, { realOnly: true });
 	const gone: number[] = [];
 	for (const [year0, bySchool] of taken) {
 		for (const [sid, n] of bySchool) {

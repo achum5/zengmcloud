@@ -48,11 +48,14 @@ import { nilScale } from "./nilMoney.ts";
 import { gamma } from "../college/profile.ts";
 import {
 	calibrateClass,
+	classAmongReal,
 	classPros,
 	classSizeFor,
 	genFreshman,
+	markClassesFitFrom,
 	pickWeighted,
 	PROS_PER_CLASS,
+	realFilledDraftYears,
 	ROSTER_SIZE,
 } from "./setup.ts";
 import { historyClosedClass } from "../../util/collegeHistoryMode.ts";
@@ -708,11 +711,12 @@ export const startRecruitingClass = async () => {
 	const arrivals = (await collegeLevelPlayers()).filter(
 		(p) => isCommitted(p) && p.school!.year0 === year0,
 	);
-	const arrived = arrivals.length;
 
 	// High schoolers from the draft classes (realRecruits.ts: real ones, and
 	// those still in high school when college arrived), in place of newly
 	// made-up ones; nearly all of them pros.
+	// (The draft years real classes fill, before they join.)
+	const realYears = await realFilledDraftYears();
 	const real = await realRecruitsFor(year0);
 	// (None made up for a class College History doesn't make: history.ts.)
 	const classSize = historyClosedClass(year0)
@@ -722,8 +726,15 @@ export const startRecruitingClass = async () => {
 	for (let i = 0; i < classSize - real.length; i++) {
 		players.push(await genFreshman(year0, 0));
 	}
-	// As good as freshman classes have always been.
-	await calibrateClass(players, classPros(year0, arrived + real.length));
+	// As good as freshman classes have always been, next to the real draft
+	// classes (setup.ts calibrateClass).
+	await calibrateClass(
+		players,
+		classPros(year0),
+		false,
+		classAmongReal(year0, realYears, [...arrivals, ...real]),
+	);
+	await markClassesFitFrom(year0);
 	// Sons and brothers of players before them, as BBGM gives each draft
 	// class (draft/genPlayers.ts): before the home states, since a son is
 	// from his father's. (Rolled for the class's pros to come: none in a

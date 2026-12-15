@@ -33,14 +33,17 @@ import { syncDebugLog } from "../sync/debugLog.ts";
 import { league, player, season as seasonCore } from "../index.ts";
 import {
 	calibrateClass,
+	classAmongReal,
 	classPros,
 	classSizeFor,
 	convertMadeUpClasses,
 	enableCollegeLevel,
 	enrollProspect,
 	genFreshman,
+	markClassesFitFrom,
 	placeClass,
 	placeRealProspects,
+	realFilledDraftYears,
 	ROSTER_SIZE,
 	seedStartingNil,
 } from "./setup.ts";
@@ -996,12 +999,13 @@ export const collegePreseason = async () => {
 	}
 	// Real classes too, once the league has college replace them (a class
 	// already converted has nothing left to move).
+	let madeUpFromReal = 0;
 	if (fromNow || collegeReplacesReal()) {
-		for (const n of (await convertMadeUpClasses(schools))
-			.get(season)
-			?.values() ?? []) {
+		const converted = await convertMadeUpClasses(schools);
+		for (const n of converted.taken.get(season)?.values() ?? []) {
 			arrived += n;
 		}
+		madeUpFromReal = converted.madeUpFromReal.get(season) ?? 0;
 	}
 
 	const rosterCounts = new Map(schools.map((s) => [s.sid, 0]));
@@ -1038,9 +1042,23 @@ export const collegePreseason = async () => {
 	}
 	await calibrateClass(
 		recruits,
-		recruited ? 0 : classPros(season, arrived),
+		recruited ? 0 : classPros(season),
 		recruited,
+		recruited
+			? undefined
+			: {
+					...classAmongReal(
+						season,
+						await realFilledDraftYears(),
+						rosterCountsPlayers.filter((p) => p.school?.year0 === season),
+						madeUpFromReal,
+					),
+					already: arrived,
+				},
 	);
+	if (!recruited) {
+		await markClassesFitFrom(season);
+	}
 	recruits.sort((a, b) => b.value - a.value);
 	giveHomeStates(recruits);
 	const openSpots = openSpotsFor();

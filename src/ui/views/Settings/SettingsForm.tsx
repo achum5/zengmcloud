@@ -24,6 +24,7 @@ import type {
 } from "../../../common/types.ts";
 import CollegeHistory from "./CollegeHistory.tsx";
 import CollegeStarsFix from "./CollegeStarsFix.tsx";
+import CollegeClassesFit from "./CollegeClassesFit.tsx";
 import CollegeTurnOn from "./CollegeTurnOn.tsx";
 import RealPlayerPhotosApply from "./RealPlayerPhotosApply.tsx";
 import RealTeamInfoApply from "./RealTeamInfoApply.tsx";
@@ -705,6 +706,7 @@ const SettingsForm = ({
 						<RealPlayerPhotosApply disabled={submitting} />
 						<CollegeTurnOn disabled={submitting} />
 						<CollegeStarsFix disabled={submitting} />
+						<CollegeClassesFit disabled={submitting} />
 						<CollegeHistory disabled={submitting} />
 					</div>
 				) : null}

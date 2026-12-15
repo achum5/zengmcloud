@@ -1541,6 +1541,13 @@ export type GameAttributesLeague = {
 	// by Fix Recruit Stars in a league whose schools arrived before 2026-12-09
 	// (collegeLevel/starsRepair.ts).
 	collegeArrivalStars?: boolean;
+	// The first college class (by its first season) whose made-up players
+	// were made next to the real draft classes, pros only where those don't
+	// fill the draft (collegeLevel/setup.ts calibrateClass, 2026-12-15 on):
+	// set as the schools arrive, or with an older league's next class. Fix
+	// College Classes fixes the classes before it once (collegeLevel/
+	// classesFit.ts).
+	collegeClassesFitFrom?: number;
 	// COLLEGE HISTORY (League Settings' College History, collegeLevel/
 	// history.ts): the seasons before the schools arrived played by the
 	// college engine one at a time, and what carries from each to the next.

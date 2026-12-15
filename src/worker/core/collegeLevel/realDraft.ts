@@ -68,7 +68,7 @@ export const collegeFeedsDraft = (
 // collegeRealTarget (his draft-day ratings) once college moved his
 // draft.year (with college replacing real classes, draft.year is his last
 // season of eligibility).
-const realClassYear = (p: {
+export const realClassYear = (p: {
 	draft: { year: number };
 	collegeRealTarget?: { season: number };
 }) => p.collegeRealTarget?.season ?? p.draft.year;
@@ -89,6 +89,35 @@ export const realClassYears = (
 	for (const p of players) {
 		if (p.real) {
 			years.add(realClassYear(p));
+		}
+	}
+	return years;
+};
+
+// Draft years whose class is mostly real: more of its players still to be
+// drafted are real than half a normal class (`half`), the line BBGM's own
+// draft classes draw (genPlayersWithoutSaving: past it, the made-up rest of a
+// class are scrubs). A college class makes none of its made-up players pros
+// who'd go in one of them (setup.ts calibrateClass).
+export const fullRealClassYears = (
+	players: {
+		real?: boolean;
+		draft: { year: number };
+		collegeRealTarget?: { season: number };
+	}[],
+	half: number,
+) => {
+	const counts = new Map<number, number>();
+	for (const p of players) {
+		if (p.real) {
+			const year = realClassYear(p);
+			counts.set(year, (counts.get(year) ?? 0) + 1);
+		}
+	}
+	const years = new Set<number>();
+	for (const [year, n] of counts) {
+		if (n > half) {
+			years.add(year);
 		}
 	}
 	return years;

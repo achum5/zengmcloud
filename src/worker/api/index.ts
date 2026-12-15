@@ -483,6 +483,10 @@ import {
 	fixCollegeStars as fixCollegeStarsNow,
 } from "../core/collegeLevel/starsRepair.ts";
 import {
+	collegeClassesNeedFit,
+	fitCollegeClasses as fitCollegeClassesNow,
+} from "../core/collegeLevel/classesFit.ts";
+import {
 	type SchoolEdit,
 	updateCollegeConfs,
 	updateSchools,
@@ -9366,6 +9370,15 @@ const fixCollegeStars = async () => {
 	await toUI("realtimeUpdate", [["playerMovement", "gameAttributes"]]);
 	return fixed;
 };
+// League Settings' Fix College Classes, in a real players league whose
+// college classes were made before made-up prospects stopped stacking on the
+// real draft classes (collegeLevel/classesFit.ts): shown while it needs it.
+// Sim-authority locked (actionLabels.ts): it rewrites players.
+const fitCollegeClasses = async () => {
+	const fitted = await fitCollegeClassesNow();
+	await toUI("realtimeUpdate", [["playerMovement", "gameAttributes"]]);
+	return fitted;
+};
 
 // Marks the worker as busy (which spins the logo in the UI) while function runs. For slow things.
 const whileWorkerBusy =
@@ -9392,6 +9405,8 @@ const api = {
 		playCollegeHistorySeason: whileWorkerBusy(playCollegeHistorySeason),
 		collegeStarsNeedFix,
 		fixCollegeStars: whileWorkerBusy(fixCollegeStars),
+		collegeClassesNeedFit,
+		fitCollegeClasses: whileWorkerBusy(fitCollegeClasses),
 		addTeam,
 		advancedPlayerSearch,
 		allStarDraftAll,

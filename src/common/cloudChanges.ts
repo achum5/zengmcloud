@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1429,
+		date: "2026-12-15",
+		text: "College in real-player leagues: made-up high school prospects no longer pile on top of the real draft classes. In draft years a real class already fills, the made-up kids are its depth players, the way BBGM fills a mostly real draft class, so drafts get much closer to plain BBGM's. Leagues that turned college on before today get a Fix College Classes button in League Settings that does the same for the classes already at school. In a shared league, the person in charge of simming presses it once and everyone gets it.",
+	},
+	{
 		n: 1428,
 		date: "2026-12-15",
 		text: 'Trading with a league mate is simpler. The trade machine\'s offer panel is gone: on the Trade page, check whatever you want from both teams and press "Make it fair for both teams", which adds whatever else it takes for the deal to be fair for both sides, judged the way BBGM judges trades. Press Propose trade on a legal deal, answer Yes to "Did the (team) GM accept this trade offer?", and the trade is made.',

@@ -91,3 +91,12 @@ describe("recruit stars fixed in an existing college league", () => {
 		assert.isTrue(isTimelineAdvanceLabel("main.fixCollegeStars"));
 	});
 });
+
+describe("college classes fitted to the real draft classes", () => {
+	// Players rewritten (League Settings' Fix College Classes): only the
+	// device in charge of simming does it.
+	test("needs authority", () => {
+		assert.isTrue(isSimAuthorityLockedCall("main", "fitCollegeClasses"));
+		assert.isTrue(isTimelineAdvanceLabel("main.fitCollegeClasses"));
+	});
+});

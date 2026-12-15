@@ -152,8 +152,34 @@ export const collegeProspectValues = async (
 // (declare.ts) have them in 20-season probes.
 export const LEAVERS_BY_YEAR = [15, 7, 4, 3];
 
-const leaversByYear = (prosPerClass: number) =>
+export const leaversByYear = (prosPerClass: number) =>
 	LEAVERS_BY_YEAR.map((n) => (n * prosPerClass) / 56);
+
+// The draft year each of a class's players is expected to go in, best
+// first: as many as usually leave in each class year from `firstSeason` on
+// (`perYear`, freshman first), the rest when their eligibility runs out.
+export const draftYearsByRank = (
+	year0: number,
+	firstSeason: number,
+	n: number,
+	perYear: number[],
+) => {
+	const years: number[] = [];
+	for (
+		let season = Math.max(firstSeason, year0);
+		season < year0 + COLLEGE_SEASONS - 1;
+		season++
+	) {
+		const count = Math.round(perYear[season - year0] ?? 0);
+		for (let i = 0; i < count && years.length < n; i++) {
+			years.push(season);
+		}
+	}
+	while (years.length < n) {
+		years.push(year0 + COLLEGE_SEASONS - 1);
+	}
+	return years;
+};
 
 // His first college season: his school's, or a high school recruit's
 // (recruited the season before he enrolls, recruiting.ts), signed or not.
@@ -193,20 +219,13 @@ export const projectedDraftYears = <
 		(p) => firstCollegeSeasonOf(p)!,
 	)) {
 		const ranked = [...rows].sort((a, b) => valueOf(b) - valueOf(a));
-		let i = 0;
-		for (
-			let season = Math.max(firstSeason, year0);
-			season < year0 + COLLEGE_SEASONS - 1;
-			season++
-		) {
-			const n = Math.round(perYear[season - year0] ?? 0);
-			for (const p of ranked.slice(i, i + n)) {
-				out.set(p, { draftYear: season, senior: false });
-			}
-			i += n;
-		}
-		for (const p of ranked.slice(i)) {
-			out.set(p, { draftYear: year0 + COLLEGE_SEASONS - 1, senior: true });
+		const years = draftYearsByRank(year0, firstSeason, ranked.length, perYear);
+		for (const [i, p] of ranked.entries()) {
+			const draftYear = years[i]!;
+			out.set(p, {
+				draftYear,
+				senior: draftYear === year0 + COLLEGE_SEASONS - 1,
+			});
 		}
 	}
 	return out;
