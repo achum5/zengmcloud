@@ -294,6 +294,7 @@ import {
 	overAirFor,
 	passWay,
 } from "./learned/overTop.ts";
+import { lobAir } from "./learned/lobs.ts";
 import { type LaneSet, setOnTheLane } from "./laneSet.ts";
 
 // How far a point is from the segment a-b (feet).
@@ -9361,15 +9362,20 @@ class Director {
 					: (style ?? (goes === "bounce" ? "bounce" : "chest"));
 		// (A good passer puts zip on it; a poor one floats it.)
 		const zip = this.byPassing(from, 1, 1.15, 0.9);
+		// A lob goes up and comes down to him over his man - in the air as
+		// long as an NBA lob that long (see lobAir in learned/lobs.ts), or,
+		// longer than any of those, as an NBA pass that long: not floated
+		// most of twice as long as a pass, up 20 ft and more from half court.
 		let flight =
 			(kind === "lob"
-				? Math.max(750, passMs(d) * 1.7)
+				? Math.max(lobAir(d), passMs(d))
 				: passMs(d) * (kind === "bounce" ? 1.15 : 1)) * zip;
 		// Over the top, in the air long enough to go up over the top of each
 		// of theirs under its way, as tall as he is - let go from as high as
 		// the passer's arms take it, to as high as the catcher's reach: not
 		// on a line through the top of a man's head (see overAirFor).
-		if (kind === "overhead" && d > 0) {
+		const over = kind === "overhead" || kind === "lob";
+		if (over && d > 0) {
 			const let0 = overheadHeights(this.builtOf(from)).let;
 			const caught = overheadHeights(this.builtOf(to)).caught;
 			for (const pid of this.lineup[(1 - this.teamOf(from)) as Side]) {
@@ -9394,7 +9400,6 @@ class Director {
 				}
 			}
 		}
-		const over = kind === "overhead" || kind === "lob";
 		const wind = RELEASE_MS + (over ? OVERHEAD_WIND : 0);
 		const ready = Math.max(
 			t,
@@ -9661,7 +9666,7 @@ class Director {
 			look: { ...this.posOf(from) },
 			// (Taken where it comes: one thrown up over the top, up high; one
 			// bounced to him, down low - only the picture: see catchHigh.)
-			...(kind === "overhead"
+			...(over
 				? { catchAt: "high" as const }
 				: kind === "bounce"
 					? { catchAt: "low" as const }
@@ -9817,7 +9822,13 @@ class Director {
 						y: Math.min(44, Math.max(6, h.y + side * 8)),
 					});
 		const there = this.go(to, meet, t, speed, "run");
-		const pass = Math.max(t + 150, there - 450);
+		// Thrown to meet him as he gets there - out of his hands a beat after
+		// he lets it go, in the air as long as a pass that long is - not once
+		// he is all but there, him then stood waiting on it. (NBA tracking,
+		// 21 games: off a defensive board to the outlet thrown, 0.6 s at the
+		// quickest quarter, 1.1 the middle; ours 1.4 and 1.55, thrown 450 ms
+		// short of his getting there.)
+		const pass = Math.max(t + 150, there - RELEASE_MS - passMs(dist(h, meet)));
 		const still = Math.max(t, this.free.get(from) ?? 0);
 		const look = Math.min(pass, still + 800);
 		const seg = this.ball.findLast((s) => s.t0 <= still);

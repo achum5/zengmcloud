@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1446,
+		date: "2026-12-15",
+		text: "3D games: long lob passes no longer float way up in the air. They go up and come down over the defense about as high as NBA passes that long. Dribblers bounce the ball lower when they dribble quickly and higher when they take it slow, the way NBA players do, and outlet passes after a rebound are thrown to meet the man as he gets there instead of after he stops and waits.",
+	},
+	{
 		n: 1445,
 		date: "2026-12-15",
 		text: "3D plays you tap to watch (Plays of the Night, a game's plays, a player's best play) now start from the beginning of the play. Before, the play was already running while the picture was still black, so it showed up partway through. The window no longer jumps in size as the court appears, and these plays now run at the 3D speed you picked for games.",

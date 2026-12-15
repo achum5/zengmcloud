@@ -145,28 +145,44 @@ export const beatTime = (
 	start: number,
 	n: number,
 ): number => tAt(beatPieces(ball, start), n);
-// HOW HIGH EACH BOUNCE COMES UP, by how long it takes from the floor to
-// the floor round it: one that runs long of those either side of it comes
-// up that much higher (feet a second), a quick one lower - eased from the
-// top he is on to the next as his hand goes down and back up. (NBA
-// tracking, 17 games: a bounce 0.1 s longer, its top 0.24 ft higher, his
-// room and pace the same - 2.0 on our shorter men. Each bounce of a
-// handler's runs its own length, round his beat: see beatOnFloor in
-// stepper.ts.)
-const LIFT_BY = 2;
-const LIFT_ROUND = 3;
-const gapIn = (beat: BeatPiece[], n: number): number =>
-	1 / pieceAt(beat, "n", n + 1e-6).r;
-const longBy = (beat: BeatPiece[], n: number): number => {
-	let sum = 0;
-	for (let i = -LIFT_ROUND; i <= LIFT_ROUND; i++) {
-		sum += Math.log(gapIn(beat, n + i));
+// HOW HIGH EACH BOUNCE COMES UP, by how long it takes, floor to floor: the
+// ball has to go down to the floor and back up in that time, so a quick
+// bounce is a low one and a slow one comes up round his waist - eased from
+// the top he is on to the next as his hand goes down and back up. (NBA
+// tracking, SportVU 2015-16 at 25 Hz, 6 games, 6,500 bounces of the man
+// with the ball in live play: the top by how long the bounce took, his room
+// and pace the same (6 ft, 8 ft a second) - 2.37 ft at 0.35 s, 3.10 at 0.5,
+// 3.43 at 0.6, 3.65 at 0.7, 3.88 at 0.8, 4.12 at 0.95, 4.26 at 1.2 and
+// longer; on our men, 0.85 of a real one to the shoulder, BEAT_TOPS. His
+// beat sets how long each bounce is - his room and his pace, each bounce
+// its own length round it: see dribbleBeat and beatOnFloor in stepper.ts -
+// and his room and pace then raise it a little more on top, as his stance
+// has them: see DRIBBLE_OPEN_UP and DRIBBLE_TOP_AHEAD in poses.ts. Theirs
+// stayed level whatever his beat - 2.5 ft on a bounce of 0.4 s, 2.9 at 0.9,
+// the NBA's 2.0 and 3.5 on our men - only a bounce long or short of the
+// ones round it a little higher or lower.)
+const BEAT_GAPS = [0.35, 0.5, 0.6, 0.7, 0.8, 0.95, 1.2] as const;
+const BEAT_TOPS = [2.01, 2.63, 2.91, 3.1, 3.3, 3.51, 3.62] as const;
+// (His stance's own top - DRIBBLE_TOP and the rest - is a bounce this long's,
+// s: each higher or lower than that by the length of it.)
+const BEAT_AT = 0.5;
+const topOf = (gap: number): number => {
+	if (gap <= BEAT_GAPS[0]) {
+		return BEAT_TOPS[0];
 	}
-	return gapIn(beat, n) - Math.exp(sum / (2 * LIFT_ROUND + 1));
+	for (let i = 1; i < BEAT_GAPS.length; i++) {
+		if (gap < BEAT_GAPS[i]!) {
+			const u = (gap - BEAT_GAPS[i - 1]!) / (BEAT_GAPS[i]! - BEAT_GAPS[i - 1]!);
+			return BEAT_TOPS[i - 1]! + (BEAT_TOPS[i]! - BEAT_TOPS[i - 1]!) * u;
+		}
+	}
+	return BEAT_TOPS.at(-1)!;
 };
+const longBy = (beat: BeatPiece[], n: number): number =>
+	topOf(1 / pieceAt(beat, "n", n + 1e-6).r) - topOf(BEAT_AT);
 
 // The phase and its inverse use the same piece boundaries. Lift belongs
-// to the top of a bounce, so compute the seven-beat neighborhood once.
+// to the top of a bounce, so work it out once for each top.
 type Anchor = { top: number; hand: Hand | undefined; lift: number };
 type Run = { start: number; pieces: BeatPiece[]; anchors: Map<number, Anchor> };
 const runs = new WeakMap<readonly BallSeg[], Map<number, Run>>();
@@ -220,9 +236,7 @@ const anchorAt = (
 	const crossing = (s: BallSeg | undefined) =>
 		s?.kind === "hold" && s.pid === pid && s.style === "cross";
 	const lift =
-		run.pieces.length === 1 ||
-		crossing(seg) ||
-		(k === 0 && crossing(ball[run.start - 1]))
+		crossing(seg) || (k === 0 && crossing(ball[run.start - 1]))
 			? 0
 			: longBy(run.pieces, k);
 	const anchor = { top, hand, lift };
@@ -252,7 +266,7 @@ export const bounceOf = (tl: Timeline, i: number, t: number): Bounce => {
 	return {
 		ph,
 		hand: ph < DOWN ? from : to,
-		lift: LIFT_BY * (h + (next.lift - h) * ph * ph * (3 - 2 * ph)),
+		lift: h + (next.lift - h) * ph * ph * (3 - 2 * ph),
 		top: current.top,
 		from,
 		to,
