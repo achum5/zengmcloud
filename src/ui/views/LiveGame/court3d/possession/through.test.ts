@@ -189,10 +189,14 @@ describe("on through the catch", () => {
 	});
 
 	test("a pull-up brakes through pickup into airborne drift without a stall", () => {
-		for (const sign of [-1, 1]) {
+		for (const [sign, distance, start] of [
+			[-1, 16, 0],
+			[1, 16, 0],
+			[1, 3.3, 800],
+		] as const) {
 			const x = 22;
 			const shooter = track(
-				[run(0, 1500, x + sign * 16, x), stand(1500, 4000, x)],
+				[run(start, 1500, x + sign * distance, x), stand(1500, 4000, x)],
 				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
 			);
 			const ball: BallSeg[] = [
@@ -210,9 +214,15 @@ describe("on through the catch", () => {
 			assert.strictEqual(throughPullUps(tracks, ball), 1);
 			assert.strictEqual(throughJumpers(tracks, ball), 1);
 			const [drive, gather, plant, air] = shooter.moves;
-			assert.closeTo(drive!.v1!, 5.7, 1e-6);
 			assert.strictEqual(plant!.t0, 1700);
-			assert.closeTo(plant!.v0!, 4.8, 1e-6);
+			if (distance === 16) {
+				assert.closeTo(drive!.v1!, 5.7, 1e-6);
+				assert.closeTo(plant!.v0!, 4.8, 1e-6);
+			} else {
+				assert.closeTo(Math.abs(drive!.to.x - x), distance * 0.4, 1e-6);
+				assert.isBelow(plant!.v0!, 4.8);
+				assert.isAbove(plant!.v0!, air!.v0!);
+			}
 			assert.strictEqual(air!.t0, 1830);
 			assert.deepEqual(air!.from, { x, y: 20 });
 			for (const [a, b] of [
@@ -225,9 +235,9 @@ describe("on through the catch", () => {
 				assert.strictEqual(a.v1, b.v0);
 			}
 			for (const m of [gather!, plant!]) {
-				const distance = (m.from.x - m.to.x) * sign;
+				const travel = (m.from.x - m.to.x) * sign;
 				const expected = ((m.v0! + m.v1!) * (m.t1 - m.t0)) / 2000;
-				assert.closeTo(distance, expected, 1e-6);
+				assert.closeTo(travel, expected, 1e-6);
 				assert.isAtLeast(m.v0!, m.v1!);
 			}
 		}
