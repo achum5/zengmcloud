@@ -765,7 +765,13 @@ type UpThrough = {
 // play has him stood for it: on the play's spot at `r` (as the shot leaves
 // the shooter's hands, or the ball comes to his own), still going. Whether
 // it did.
-const upThrough = (tr: Track, c: Act, r: number, o: UpThrough): boolean => {
+const upThrough = (
+	tr: Track,
+	c: Act,
+	r: number,
+	o: UpThrough,
+	originalSpot?: { x: number; y: number },
+): boolean => {
 	if (!c.jump) {
 		return false;
 	}
@@ -822,6 +828,13 @@ const upThrough = (tr: Track, c: Act, r: number, o: UpThrough): boolean => {
 	}
 	if (k < 0) {
 		return false;
+	}
+	// A late contest must cross the original release spot before takeoff.
+	// A staged lunge has already moved the approach, so use its saved spot.
+	const late = o.bend && r < off;
+	const reach = late ? r : off;
+	if (late) {
+		C = originalSpot ?? spotAt(tr, r);
 	}
 	// (His way in: the run - choppy steps and all, and the shuffle onto the
 	// spot it ends with - that ends there, back as far as it goes on the one
@@ -908,7 +921,7 @@ const upThrough = (tr: Track, c: Act, r: number, o: UpThrough): boolean => {
 		till: number;
 		halt?: { t: number; Q: { x: number; y: number } };
 	};
-	// (When he sets off on it, to be going `v` as he goes up from `X`.)
+	// (When he sets off to reach release or takeoff at speed `v`.)
 	// (Or from `from`, going `v0` then.)
 	const goFor = (
 		v: number,
@@ -916,7 +929,7 @@ const upThrough = (tr: Track, c: Act, r: number, o: UpThrough): boolean => {
 		from = m.t0,
 		v0 = m.v0 ?? 0,
 	): number | undefined => {
-		const T = (off - from) / 1000;
+		const T = (reach - from) / 1000;
 		if (v <= runShape(Lin, T, v0, 0).vc) {
 			return from;
 		}
@@ -933,17 +946,18 @@ const upThrough = (tr: Track, c: Act, r: number, o: UpThrough): boolean => {
 				hi = mid;
 			}
 		}
-		return lo > 0 && Lin / lo <= TOP_RUN ? off - lo * 1000 : undefined;
+		return lo > 0 && Lin / lo <= TOP_RUN ? reach - lo * 1000 : undefined;
 	};
 	const plan = (v: number): Plan | undefined => {
-		const T = (off - m.t0) / 1000;
+		const T = (reach - m.t0) / 1000;
 		const most = !o.bend
 			? 0
 			: Math.min(BEND_MOST, 2 * Math.asin(Math.min(1, TURN_MOST / (2 * v))));
 		for (let th = 0; th <= most + 1e-9; th += BEND_STEP) {
 			const w = wayAt(th);
 			const X = upAt(v, w);
-			const Lin = Math.hypot(X.x - m.from.x, X.y - m.from.y);
+			const target = late ? C : X;
+			const Lin = Math.hypot(target.x - m.from.x, target.y - m.from.y);
 			let go = T > 0 && Lin >= STOOD ? goFor(v, Lin) : undefined;
 			// (Coming already - and too near to be going that fast at it
 			// on from that: he pulls up first, and goes from there.)
@@ -958,8 +972,8 @@ const upThrough = (tr: Track, c: Act, r: number, o: UpThrough): boolean => {
 					halt = {
 						t,
 						Q: Pt(
-							m.from.x + ((X.x - m.from.x) * sb) / Lin,
-							m.from.y + ((X.y - m.from.y) * sb) / Lin,
+							m.from.x + ((target.x - m.from.x) * sb) / Lin,
+							m.from.y + ((target.y - m.from.y) * sb) / Lin,
 						),
 					};
 				}
@@ -1111,8 +1125,8 @@ const upThrough = (tr: Track, c: Act, r: number, o: UpThrough): boolean => {
 		m.v0 = undefined;
 	}
 	m.t0 = go;
-	m.to = X;
-	m.t1 = off;
+	m.to = late ? C : X;
+	m.t1 = reach;
 	m.v1 = v;
 	const on: Move[] = [
 		{
@@ -1136,6 +1150,18 @@ const upThrough = (tr: Track, c: Act, r: number, o: UpThrough): boolean => {
 			...face,
 		},
 	].filter((q) => !o.give || q.t1 > q.t0);
+	if (late) {
+		on.unshift({
+			t0: r,
+			t1: off,
+			from: { ...C },
+			to: X,
+			anim: m.anim,
+			v0: v,
+			v1: v,
+			...face,
+		});
+	}
 	// (Stood from then where he stopped - and off from there on whatever
 	// the play has him do next.)
 	const after: Move[] = [];
@@ -1353,7 +1379,7 @@ const lungeThrough = (
 		lunge,
 		...rest,
 	);
-	if (upThrough(tr, c, r, o)) {
+	if (upThrough(tr, c, r, o, C)) {
 		return true;
 	}
 	moves.splice(0, moves.length, ...was);
