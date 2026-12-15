@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1446,
+		date: "2026-12-15",
+		text: "3D games: chest passes look like real ones now. The passer pushes the ball straight out from the chest and lets it go about shoulder high, instead of lifting it up past the chin, and afterward the arms stay pointed at the target with the hands turned out, instead of flinging out wide. Bounce passes are pushed out at the floor and followed through the same way.",
+	},
+	{
 		n: 1445,
 		date: "2026-12-15",
 		text: "3D plays you tap to watch (Plays of the Night, a game's plays, a player's best play) now start from the beginning of the play. Before, the play was already running while the picture was still black, so it showed up partway through. The window no longer jumps in size as the court appears, and these plays now run at the 3D speed you picked for games.",

@@ -844,22 +844,48 @@ const P = {
 		elF: 22,
 		lean: 16,
 	}),
-	// Stepping into it: the left foot out toward him, the right behind - the
-	// arms out at his shoulders, not his belly (in the tracking a pass is
-	// let go about shoulder high: clear of him at 5.5 feet off a dribble,
-	// more from a hold; ours 5.1 and 5.4, his arms no longer).
+	// Stepping into it: the left foot out toward him, the right behind, his
+	// chest leaned on over it - the arms driven straight out from his chest
+	// at the man, let go a touch under level, his hands as high as his
+	// shoulders: the ball comes off his chest, never up past his chin. (Film
+	// of a chest pass side on - USA Basketball's passing drills: let go with
+	// the arms 14 degrees under level, the ball's middle just under his
+	// shoulders, and held there on through, 15 under; the hands as far apart
+	// as they were on the ball, not flung out to his sides.)
 	passOut: pose({
 		hipN: -24,
 		kneeN: 16,
 		hipF: 38,
 		kneeF: 26,
-		shN: 118,
-		elN: 2,
-		wrN: -20,
-		shF: 112,
+		shN: 78,
+		elN: 6,
+		abN: -8,
+		wrN: -14,
+		shF: 76,
+		elF: 8,
+		abF: -8,
+		wrF: -14,
+		lean: 17,
+		wide: 0.16,
+	}),
+	// And on through it, the ball gone: the arms held out at the man, the
+	// hands come off it to as wide as his shoulders, turned out - thumbs
+	// down, palms out (the same film: the arms left out where they let it
+	// go, the hands opened, not flung).
+	passThrough: pose({
+		hipN: -24,
+		kneeN: 16,
+		hipF: 38,
+		kneeF: 26,
+		shN: 77,
+		elN: 4,
+		abN: 2,
+		wrN: -24,
+		shF: 75,
 		elF: 6,
-		wrF: -20,
-		lean: 13,
+		abF: 2,
+		wrF: -24,
+		lean: 17,
 		wide: 0.16,
 	}),
 	// Winding up a pass: the ball pulled into his chest, a step coming.
@@ -868,23 +894,44 @@ const P = {
 		kneeN: 34,
 		hipF: 12,
 		kneeF: 34,
-		shN: 40,
-		elN: 116,
-		shF: 36,
-		elF: 120,
+		shN: 26,
+		elN: 124,
+		shF: 22,
+		elF: 128,
 		lean: 8,
 	}),
-	// A bounce pass let go: arms driven down and out, low over a bent knee.
+	// A bounce pass let go: arms driven out and down at the floor two thirds
+	// of the way to him, over a bent front knee (film side on: let go with
+	// the arms a third of the way down from level, the ball at his waist) -
+	// then on through, the arms coming back up to 20 degrees under level as
+	// the ball goes, the hands as far apart as they were on it.
 	passBounceOut: pose({
 		hipN: -26,
 		kneeN: 30,
 		hipF: 42,
 		kneeF: 46,
-		shN: 50,
-		elN: 0,
-		shF: 46,
+		shN: 57,
+		elN: 4,
+		abN: -6,
+		shF: 55,
+		elF: 6,
+		abF: -6,
+		lean: 21,
+	}),
+	passBounceOn: pose({
+		hipN: -26,
+		kneeN: 28,
+		hipF: 42,
+		kneeF: 44,
+		shN: 68,
+		elN: 2,
+		abN: -6,
+		wrN: -18,
+		shF: 66,
 		elF: 4,
-		lean: 24,
+		abF: -6,
+		wrF: -18,
+		lean: 20,
 	}),
 	// A pass pushed off the dribble with one hand: the ball come up into his
 	// right hand at his side, his palm behind it, wrist cocked back - then
@@ -9166,7 +9213,7 @@ export const ANIMS = {
 			[0, P.hold],
 			[0.22, P.passWind],
 			[0.42, P.passOut],
-			[0.7, P.passOut],
+			[0.7, P.passThrough],
 			[1, P.ready],
 		],
 	},
@@ -9177,91 +9224,45 @@ export const ANIMS = {
 			[0, P.hold],
 			[0.22, P.passWind],
 			[0.42, P.passBounceOut],
-			[0.72, P.passBounceOut],
+			[0.72, P.passBounceOn],
 			[1, P.ready],
 		],
 	},
 	// His own way of a chest pass: the same pass, the ball let go (by six
-	// tenths of the way through at the latest), then snapped - arms flung
-	// on out straight and wide, wrists broken down hard.
+	// tenths of the way through at the latest) with his wrists broken down
+	// hard through it - thumbs down, palms out - and held so, his arms out
+	// at the man where they let it go: snapped, not flung.
 	passSnap: {
 		kind: "act",
 		n: 8,
 		keys: [
 			[0, P.hold],
 			[0.22, P.passWind],
-			[0.42, P.passOut],
-			[0.62, P.passOut],
+			[0.42, pose({ ...P.passOut, wrN: -28, wrF: -28 })],
+			[0.7, pose({ ...P.passThrough, wrN: -38, wrF: -38 })],
 			[
-				0.74,
+				0.84,
 				pose({
-					...P.passOut,
-					shN: 106,
-					elN: 0,
-					abN: 18,
-					wrN: -46,
-					shF: 100,
-					elF: 0,
-					abF: 18,
-					wrF: -46,
-					lean: 19,
-				}),
-			],
-			[
-				0.88,
-				pose({
-					...P.passOut,
-					shN: 101,
-					elN: 2,
-					abN: 16,
-					wrN: -38,
-					shF: 95,
-					elF: 3,
-					abF: 16,
-					wrF: -38,
-					lean: 18,
+					...P.passThrough,
+					shN: 74,
+					shF: 72,
+					wrN: -32,
+					wrF: -32,
+					lean: 16,
 				}),
 			],
 			[1, P.ready],
 		],
 	},
-	// And of a bounce pass: driven on down through it, the wrists snapped.
+	// And of a bounce pass: the same, the wrists snapped down through it.
 	passBounceSnap: {
 		kind: "act",
 		n: 8,
 		keys: [
 			[0, P.hold],
 			[0.22, P.passWind],
-			[0.42, P.passBounceOut],
-			[0.62, P.passBounceOut],
-			[
-				0.74,
-				pose({
-					...P.passBounceOut,
-					shN: 40,
-					elN: 0,
-					abN: 16,
-					wrN: -50,
-					shF: 36,
-					elF: 0,
-					abF: 16,
-					wrF: -50,
-					lean: 27,
-				}),
-			],
-			[
-				0.88,
-				pose({
-					...P.passBounceOut,
-					shN: 42,
-					abN: 14,
-					wrN: -40,
-					shF: 38,
-					abF: 14,
-					wrF: -40,
-					lean: 25,
-				}),
-			],
+			[0.42, pose({ ...P.passBounceOut, wrN: -30, wrF: -30 })],
+			[0.72, pose({ ...P.passBounceOn, wrN: -40, wrF: -40 })],
 			[1, P.ready],
 		],
 	},
