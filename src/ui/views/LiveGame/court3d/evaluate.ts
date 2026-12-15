@@ -427,6 +427,8 @@ export type Stride = {
 };
 // A move he is easing out of (see blendInto).
 export type Blend = {
+	// Stride height at the transition, including earlier blended poses.
+	strideLift?: number;
 	anim: AnimName;
 	phase: number;
 	stepLen?: [number, number];
@@ -6475,6 +6477,10 @@ const blendInto = (
 	return {
 		anim: before.anim,
 		phase: before.phase,
+		// Only carry stride lift here. stillUp owns the height of a jump.
+		strideLift:
+			(isGait(before.anim) ? before.z * (1 - (prior?.w ?? 0)) : 0) +
+			liftedOut(prior),
 		...(stepOff ? { step: true as const } : {}),
 		dribble: before.dribble,
 		dribbleHand: before.dribbleHand,
@@ -8903,12 +8909,10 @@ export const courseOf = <P = boolean>(
 	return out;
 };
 
-// (How much of his stride picture's bob is still in him, easing out of a
-// stride: as much as is left of it.)
+// Blend the height actually present when the move changed. A gait
+// held between runs can have a stride pose with no vertical motion.
 const liftedOut = (from: Blend | undefined): number =>
-	from && from.w > 0 && isGait(from.anim)
-		? liftOf(from.anim, from.phase, from.stepLen) * from.w
-		: 0;
+	from && from.w > 0 ? (from.strideLift ?? 0) * from.w : 0;
 // (Whether a move's arms draw in off a man: see playerAt.)
 const tucks = (anim: AnimName, dribbleHand?: Hand, holding?: boolean) =>
 	TUCKS.has(anim) || (dribbleHand !== undefined && holding !== true) ? 1 : 0;
