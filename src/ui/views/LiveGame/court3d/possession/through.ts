@@ -1631,35 +1631,44 @@ const pastArc = (team: number, p: { x: number; y: number }): number => {
 // SportVU, 17 games (possession/README.md, 8a): median pull-up pace
 // 5.7 ft/s at -600 ms and 4.8 at -400. Keep the individual drift draw.
 const planPullUp = (
-	run: Move | undefined,
+	previous: Move | undefined,
 	gather: Move,
+	pickup: number,
 	release: number,
 	off: number,
 	drift: number,
-): (() => Move) | undefined => {
+): (() => Move[]) | undefined => {
+	// A drive can cross pickup and end outside the catch window used by
+	// carryThrough. Split it at the actual pickup only if both legs fit.
+	const split =
+		gather.anim === "dribble" && gather.t0 < pickup && pickup < gather.t1;
+	const run = split ? gather : previous;
 	if (
 		!run ||
-		run.t1 <= run.t0 ||
-		run.t1 !== gather.t0 ||
-		run.v1 !== gather.v0 ||
-		!gather.v0 ||
-		run.to.x !== gather.from.x ||
-		run.to.y !== gather.from.y ||
-		gather.t0 >= release - 400 ||
-		off <= release - 400
+		run.t0 >= pickup ||
+		pickup >= release - 400 ||
+		off <= release - 400 ||
+		(!split &&
+			(gather.t0 !== pickup ||
+				run.t1 !== pickup ||
+				run.v1 !== gather.v0 ||
+				!gather.v0 ||
+				run.to.x !== gather.from.x ||
+				run.to.y !== gather.from.y))
 	) {
 		return;
 	}
 	const dx = gather.to.x - run.from.x;
 	const dy = gather.to.y - run.from.y;
 	const L = Math.hypot(dx, dy);
-	if (L <= 0 || Math.abs(len(run) + len(gather) - L) > 1e-6) {
+	if (L <= 0 || (!split && Math.abs(len(run) + len(gather) - L) > 1e-6)) {
 		return;
 	}
 	const plant = release - 400;
-	const early = (plant - gather.t0) / 1000;
+	const early = (plant - pickup) / 1000;
 	const late = (off - plant) / 1000;
-	const pace = runShape(L, (run.t1 - run.t0) / 1000, run.v0 ?? 0, 0).vc;
+	const duration = (pickup - run.t0) / 1000;
+	const pace = runShape(L, duration, run.v0 ?? 0, 0).vc;
 	// Interpolate if he picks up between the two measured samples.
 	const target = Math.min(pace, 4.8 + (5.7 - 4.8) * Math.min(1, early / 0.2));
 	const plantPace = Math.min(4.8, target);
@@ -1677,7 +1686,13 @@ const planPullUp = (
 	const brake = drift + (plantPace - drift) * scale;
 	const last = ((brake + drift) * late) / 2;
 	const room = last + ((entry + brake) * early) / 2;
-	if (last < STOOD || room - last < STOOD || room < len(gather) - 1e-6) {
+	if (
+		last < STOOD ||
+		room - last < STOOD ||
+		(split
+			? runShape(L - room, duration, run.v0 ?? 0, entry).vc > TOP_RUN
+			: room < len(gather) - 1e-6)
+	) {
 		return;
 	}
 	const back = (d: number) => ({
@@ -1686,16 +1701,18 @@ const planPullUp = (
 	});
 	const at = back(last);
 	return () => {
+		const first = split ? { ...gather, t0: pickup } : gather;
 		run.to = back(room);
+		run.t1 = pickup;
 		run.v1 = entry;
-		gather.from = { ...run.to };
-		gather.v0 = entry;
-		gather.steady = true;
-		const stop = { ...gather, t0: plant, t1: off, from: at, v0: brake, v1: drift };
-		gather.to = { ...at };
-		gather.t1 = plant;
-		gather.v1 = brake;
-		return stop;
+		first.from = { ...run.to };
+		first.v0 = entry;
+		first.steady = true;
+		const stop = { ...first, t0: plant, t1: off, from: at, v0: brake, v1: drift };
+		first.to = { ...at };
+		first.t1 = plant;
+		first.v1 = brake;
+		return split ? [first, stop] : [stop];
 	};
 };
 
@@ -1777,8 +1794,8 @@ export const throughJumpers = (
 			? Math.min(vd, Math.max(A.v0 ?? 0, (len(A) * 1000) / (A.t1 - A.t0)))
 			: vd;
 		const pullUp =
-			drib && A && !A.v1 && A.t0 === ball[k - 1]!.t0
-				? planPullUp(moves[a - 1], A, f.t0, off, approach)
+			drib && b < k - 1 && A && !A.v1
+				? planPullUp(moves[a - 1], A, ball[b + 1]!.t0, f.t0, off, approach)
 				: undefined;
 		const B = spotAt(tr, off - DRIFT_BACK);
 		const came =
@@ -1847,9 +1864,8 @@ export const throughJumpers = (
 		}
 		const laid: Move[] = [];
 		if (came) {
-			const stop = pullUp?.();
-			if (stop) {
-				laid.push(stop);
+			if (pullUp) {
+				laid.push(...pullUp());
 			} else {
 				A.t1 = off;
 				A.v1 = vd;
