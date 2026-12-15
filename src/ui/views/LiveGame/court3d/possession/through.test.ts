@@ -545,6 +545,40 @@ describe("closing out through the shot", () => {
 		assert.isAtLeast(nearestTo(d, { x: 60, y: 20 }, 2000, 4000), 1.5 - 1e-6);
 	});
 
+	test("a late closeout preserves the gap at release and carries speed into takeoff", () => {
+		const late = { ...contest, t0: 2140, t1: 2820 };
+		const lift = late.t0 + 0.095 * 680;
+		const d = defender(
+			[
+				{ ...closeout(), t0: 1200, t1: 2200 },
+				{
+					...stand(2200, 4000, 60),
+					from: { x: 60, y: 25 },
+					to: { x: 60, y: 25 },
+				},
+			],
+			[late],
+		);
+		const R0 = spotAt(d, 2000);
+		const tracks = new Map([
+			[1, shooterAt(60, 20)],
+			[2, d],
+		]);
+		assert.strictEqual(throughContests(tracks, shot), 1);
+		// (Where the play's run had him as it leaves the shooter's hands.)
+		const R = spotAt(d, 2000);
+		assert.isBelow(Math.hypot(R.x - R0.x, R.y - R0.y), 1e-6);
+		const into = d.moves.find((m) => m.t1 === lift)!;
+		assert.strictEqual(into.t0, 2000);
+		assert.strictEqual(into.v0, into.v1);
+		assert.strictEqual(d.moves.find((m) => m.t1 === 2000)!.v1, into.v0);
+		assert.isAtLeast(into.v1!, 1.5);
+		const air = d.moves.find((m) => m.t0 === lift)!;
+		assert.strictEqual(air.t1, late.t0 + 0.955 * 680);
+		assert.strictEqual(air.v0, into.v1);
+		assert.strictEqual(air.v1, into.v1);
+		assert.isAtLeast(nearestTo(d, { x: 60, y: 20 }, 2000, 4000), 1.5 - 1e-6);
+	});
 	test("still on his way to his spot as he goes up: in through it, not stopped in the air", () => {
 		const d = defender(
 			[
