@@ -13871,7 +13871,7 @@ const bounceFloor = (st: PlayerState, hand: Hand, across: boolean): V3 => {
 	};
 	const ahead = blended(dribbleAhead, st.anim, st.from) * (1 - (st.tight ?? 0));
 	// (Worked in toward the middle of him on an in-and-out.)
-	const inward = dribbleIn(st.anim, st.phase);
+	const inward = dribbleIn(st.anim, st.phase, hand);
 	// (Where it goes down as his hand has it - see bounceSpot - and, easing
 	// out of a move, where that move had it.)
 	const spotOf = (x: {
