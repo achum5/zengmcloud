@@ -315,6 +315,12 @@ const shapeAt = (
 //   standstill and on again, a stop his steps never made.
 // - A run too short for even the slower pace: evenly from the one to the
 //   other, a touch slower all through to cover it.
+// (An eased run's pace u of the way through it, from v0 to v1 at a mean
+// of m.)
+const easedPace = (u: number, v0: number, m: number, v1: number) =>
+	(3 * u * u - 4 * u + 1) * v0 +
+	(6 * u - 6 * u * u) * m +
+	(3 * u * u - 2 * u) * v1;
 export const evenShape = (L: number, T: number, v0 = 0, v1 = 0): RunShape => {
 	if (T <= 0.001 || L <= 0) {
 		return { T: Math.max(T, 0.001), v0, v1, vc: 0, ta: 0, td: 0, L };
@@ -322,14 +328,11 @@ export const evenShape = (L: number, T: number, v0 = 0, v1 = 0): RunShape => {
 	const lo = Math.min(v0, v1);
 	const hi = Math.max(v0, v1);
 	const m = L / T;
-	// (The eased run's pace u of the way through it, and where it turns.)
-	const pace = (u: number) =>
-		(3 * u * u - 4 * u + 1) * v0 +
-		(6 * u - 6 * u * u) * m +
-		(3 * u * u - 2 * u) * v1;
+	// (The eased run's pace u of the way through it - see easedPace - and
+	// where it turns.)
 	const bend = 6 * v0 - 12 * m + 6 * v1;
 	const at = Math.abs(bend) > 1e-9 ? (4 * v0 - 6 * m + 2 * v1) / bend : -1;
-	const turn = at > 0 && at < 1 ? pace(at) : undefined;
+	const turn = at > 0 && at < 1 ? easedPace(at, v0, m, v1) : undefined;
 	if (m < lo) {
 		return {
 			T,

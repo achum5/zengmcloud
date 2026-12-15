@@ -549,23 +549,31 @@ export type Track = {
 export type Sep = { t0: number; dx: number[]; dy: number[]; dl: number[] };
 // How far kept off the others has him at t (see keepOff): eased straight
 // between its samples, near enough the way the picture eases through them.
+const NO_SEPS: Sep[] = [];
 const sepAt = (tr: Track, t: number): Pt => {
-	const list = tr.sep ?? [];
+	sepTo(tr, t);
+	return { x: sepX, y: sepY };
+};
+// (The same, written to sepX and sepY: nothing made.)
+let sepX = 0;
+let sepY = 0;
+const sepTo = (tr: Track, t: number): void => {
+	const list = tr.sep ?? NO_SEPS;
 	const k = lastT0(list, t);
 	const s = list[k];
+	sepX = 0;
+	sepY = 0;
 	if (!s) {
-		return { x: 0, y: 0 };
+		return;
 	}
 	const f = (t - s.t0) / SEP_MS;
 	if (f >= s.dx.length - 1) {
-		return { x: 0, y: 0 };
+		return;
 	}
 	const i = Math.floor(f);
 	const u = f - i;
-	return {
-		x: s.dx[i]! + (s.dx[i + 1]! - s.dx[i]!) * u,
-		y: s.dy[i]! + (s.dy[i + 1]! - s.dy[i]!) * u,
-	};
+	sepX = s.dx[i]! + (s.dx[i + 1]! - s.dx[i]!) * u;
+	sepY = s.dy[i]! + (s.dy[i + 1]! - s.dy[i]!) * u;
 };
 // A step aside: from t0 he eases over by (dx, dy), and back by t1 - over
 // `ramp` ms each way (by default, a quick step).
@@ -31497,6 +31505,12 @@ class Director {
 	// ground; of two others, the defender gives way, or the one standing.
 	// Where he is at t, his steps aside (see keepApart) and all.
 	private spotAt(tr: Track, t: number): Pt {
+		const P = { x: 0, y: 0 };
+		this.spotTo(tr, t, P);
+		return P;
+	}
+	// (The same, written into `out`: nothing made.)
+	private spotTo(tr: Track, t: number, out: Pt): void {
 		const k = lastT0(tr.moves, t);
 		let x = tr.start.x;
 		let y = tr.start.y;
@@ -31510,7 +31524,8 @@ class Director {
 			y = m.from.y + (m.to.y - m.from.y) * e;
 		}
 		this.nudgeTo(tr, t);
-		return { x: x + nudgeX, y: y + nudgeY };
+		out.x = x + nudgeX;
+		out.y = y + nudgeY;
 	}
 
 	// How far his steps aside have him off his plan at t.
@@ -32279,49 +32294,79 @@ class Director {
 		// court does, or (`even`) at an even pace along it, as a man already
 		// going at either end of it more nearly does. (`kept`: kept off the
 		// others already, as well - see keepOff.)
-		const at = (tr: Track, t: number, even: boolean): Pt => {
-			const P = this.spotAt(tr, t);
+		// (Written into `P`: nothing made - asked of two men every look
+		// along the shooter's way.)
+		const atTo = (tr: Track, t: number, even: boolean, P: Pt): void => {
+			this.spotTo(tr, t, P);
 			if (kept) {
-				const o = sepAt(tr, t);
-				P.x += o.x;
-				P.y += o.y;
+				sepTo(tr, t);
+				P.x += sepX;
+				P.y += sepY;
 			}
 			if (!even) {
-				return P;
+				return;
 			}
 			const m = tr.moves[lastT0(tr.moves, t)];
 			if (!m || t >= m.t1) {
-				return P;
+				return;
 			}
 			const u = (t - m.t0) / (m.t1 - m.t0);
 			const e = 0.5 - 0.5 * Math.cos(Math.PI * u);
-			return {
-				x: P.x + (m.to.x - m.from.x) * (u - e),
-				y: P.y + (m.to.y - m.from.y) * (u - e),
-			};
+			P.x = P.x + (m.to.x - m.from.x) * (u - e);
+			P.y = P.y + (m.to.y - m.from.y) * (u - e);
 		};
+		const at = (tr: Track, t: number, even: boolean): Pt => {
+			const P = { x: 0, y: 0 };
+			atTo(tr, t, even, P);
+			return P;
+		};
+		// (Each man's spot each look, run as the court does it and at an
+		// even pace, kept here: nothing made for each.)
+		const O0: Pt = { x: 0, y: 0 };
+		const O1: Pt = { x: 0, y: 0 };
+		const S0: Pt = { x: 0, y: 0 };
+		const S1: Pt = { x: 0, y: 0 };
 		// One step aside for him, if his schedule has him in the shooter's
 		// way over [t0, t1].
 		const aside = (sh: Track, tr: Track, t0: number, t1: number) => {
-			let worst: { d: number; t: number; O: Pt; S: Pt } | undefined;
+			let found = false;
+			let wd = 0;
+			let wt = 0;
+			let wOx = 0;
+			let wOy = 0;
+			let wSx = 0;
+			let wSy = 0;
 			let ta = Infinity;
 			let tb = -Infinity;
 			for (let t = t0; t <= t1; t += 40) {
-				for (const e of [false, true]) {
-					for (const f of [false, true]) {
-						const O = at(tr, t, e);
-						const S = at(sh, t, f);
+				atTo(tr, t, false, O0);
+				atTo(tr, t, true, O1);
+				atTo(sh, t, false, S0);
+				atTo(sh, t, true, S1);
+				for (let e = 0; e < 2; e++) {
+					for (let f = 0; f < 2; f++) {
+						const O = e === 0 ? O0 : O1;
+						const S = f === 0 ? S0 : S1;
 						const d = dist(O, S);
 						if (d < GIVE_WAY + 0.3) {
 							ta = Math.min(ta, t);
 							tb = Math.max(tb, t);
 						}
-						if (!worst || d < worst.d) {
-							worst = { d, t, O, S };
+						if (!found || d < wd) {
+							found = true;
+							wd = d;
+							wt = t;
+							wOx = O.x;
+							wOy = O.y;
+							wSx = S.x;
+							wSy = S.y;
 						}
 					}
 				}
 			}
+			const worst = found
+				? { d: wd, t: wt, O: { x: wOx, y: wOy }, S: { x: wSx, y: wSy } }
+				: undefined;
 			// (Never nearer than GIVE_WAY + 0.3, nothing to step aside from.)
 			if (
 				!worst ||
@@ -32799,6 +32844,38 @@ class Director {
 				backing.set(guard, list);
 			}
 		}
+		// (Whether he is being backed down at t.)
+		const backedAt = (pid: number, t: number): boolean => {
+			const list = backing.get(pid);
+			if (list === undefined) {
+				return false;
+			}
+			for (const [a, b] of list) {
+				if (t >= a && t <= b) {
+					return true;
+				}
+			}
+			return false;
+		};
+		// How firmly he holds his ground at t, doing `act` (see below).
+		const groundOf = (
+			pid: number,
+			act: AnimName | undefined,
+			t: number,
+			holder: number | undefined,
+		) =>
+			act !== undefined && finishes.has(act)
+				? 3
+				: act !== undefined && ON_BALL.has(act)
+					? 2
+					: (act !== undefined && (HOLDS.has(act) || SET.has(act))) ||
+						  backedAt(pid, t)
+						? 1.5
+						: pid === holder
+							? 1
+							: act !== undefined && REACTIONS.has(act)
+								? 0.5
+								: 0;
 		const tracks = [...this.tracks.values()];
 		// Read off in time order: where each list is up to (the last of it
 		// begun by t), never going back.
@@ -33100,32 +33177,20 @@ class Director {
 							// (Nor, before anybody else, a man having words, hands on
 							// his hips, flexing: he does it where he stands - not
 							// sliding off across the floor in the middle of it.)
-							const ground = (pid: number, act: AnimName | undefined) =>
-								act !== undefined && finishes.has(act)
-									? 3
-									: act !== undefined && ON_BALL.has(act)
-										? 2
-										: (act !== undefined && (HOLDS.has(act) || SET.has(act))) ||
-											  backing.get(pid)?.some(([a, b]) => t >= a && t <= b)
-											? 1.5
-											: pid === holder
-												? 1
-												: act !== undefined && REACTIONS.has(act)
-													? 0.5
-													: 0;
-							const ga = ground(A.pid, aa);
-							const gb = ground(B.pid, ab);
+							const ga = groundOf(A.pid, aa, t, holder);
+							const gb = groundOf(B.pid, ab, t, holder);
 							// (Two of them at it, though, one gives way all the same.)
 							const fixA = ga >= 1;
 							// (On the move, he is only going by: a teammate's shoulder,
 							// or - not in it with him - an opponent's.)
-							const going = (i: number) =>
-								(mates || !together) && !par && pv[i]! > MOVING;
-							let im: number;
-							let io: number;
+							const goes = (mates || !together) && !par;
+							// (Which of the two gives way - im - and which not: as
+							// numbers, nothing made for it, looked at for every two
+							// near each other every step.)
+							let aGives: boolean;
 							if (ga !== gb) {
-								[im, io] = ga > gb ? [ib, ia] : [ia, ib];
-								if (going(im)) {
+								aGives = !(ga > gb);
+								if (goes && pv[aGives ? ia : ib]! > MOVING) {
 									continue;
 								}
 							} else if (fixA) {
@@ -33135,24 +33200,20 @@ class Director {
 								// - up to block, boxing out - holds his ground.)
 								const inA = aa !== undefined && TOGETHER.has(aa);
 								const inB = ab !== undefined && TOGETHER.has(ab);
-								[im, io] = !mates
-									? A.team === off
-										? [ib, ia]
-										: [ia, ib]
+								aGives = !mates
+									? !(A.team === off)
 									: inA !== inB
-										? inA
-											? [ib, ia]
-											: [ia, ib]
-										: A.pid > B.pid
-											? [ia, ib]
-											: [ib, ia];
-								if (going(im)) {
-									if (going(io)) {
+										? !inA
+										: A.pid > B.pid;
+								if (goes && pv[aGives ? ia : ib]! > MOVING) {
+									if (goes && pv[aGives ? ib : ia]! > MOVING) {
 										continue;
 									}
-									[im, io] = [io, im];
+									aGives = !aGives;
 								}
 							}
+							const im = aGives ? ia : ib;
+							const io = aGives ? ib : ia;
 							const mover = rd[im]!;
 							const other = rd[io]!;
 							const k2 = `${mover.tr.pid}:${other.tr.pid}`;

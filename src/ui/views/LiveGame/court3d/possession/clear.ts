@@ -64,6 +64,19 @@ const onMove = (m: Move, t: number): P => {
 	if (L < 1e-6 || m.t1 <= m.t0) {
 		return { ...m.to };
 	}
+	const P = { x: 0, y: 0 };
+	onMoveTo(m, t, P);
+	return P;
+};
+// (The same, written into `out`: nothing made - looked at every LOOK_MS
+// of every run of the side's.)
+const onMoveTo = (m: Move, t: number, out: P): void => {
+	const L = Math.hypot(m.to.x - m.from.x, m.to.y - m.from.y);
+	if (L < 1e-6 || m.t1 <= m.t0) {
+		out.x = m.to.x;
+		out.y = m.to.y;
+		return;
+	}
 	let r = shapes.get(m);
 	if (!r) {
 		r = runShape(L, (m.t1 - m.t0) / 1000, m.v0 ?? 0, m.v1 ?? 0);
@@ -71,23 +84,40 @@ const onMove = (m: Move, t: number): P => {
 	}
 	const u = Math.min(1, Math.max(0, (t - m.t0) / (m.t1 - m.t0)));
 	const s = alongShape(r, u * r.T) / L;
-	return {
-		x: m.from.x + (m.to.x - m.from.x) * s,
-		y: m.from.y + (m.to.y - m.from.y) * s,
-	};
+	out.x = m.from.x + (m.to.x - m.from.x) * s;
+	out.y = m.from.y + (m.to.y - m.from.y) * s;
 };
 const spotOf = (tr: Track, t: number): P => {
+	const P = { x: 0, y: 0 };
+	spotTo(tr, t, P);
+	return P;
+};
+// (The same, written into `out`.)
+const spotTo = (tr: Track, t: number, out: P): void => {
 	let at: P = tr.start;
 	for (const m of tr.moves) {
 		if (m.t0 > t) {
 			break;
 		}
 		if (t < m.t1) {
-			return onMove(m, t);
+			onMoveTo(m, t, out);
+			return;
 		}
 		at = m.to;
 	}
-	return { ...at };
+	out.x = at.x;
+	out.y = at.y;
+};
+// (Whether any of `list` is in [a, b].)
+const anyIn = (list: readonly number[] | undefined, a: number, b: number) => {
+	if (list !== undefined) {
+		for (const t of list) {
+			if (t >= a && t <= b) {
+				return true;
+			}
+		}
+	}
+	return false;
 };
 
 // Who has it from when to when, bringing it up.
@@ -145,12 +175,18 @@ export const clearOfTheBall = (
 			thrownTo.set(s.to.pid, list);
 		}
 	}
+	// (Where each is, each look, written here: nothing made for it.)
+	const runP: P = { x: 0, y: 0 };
+	const upP: P = { x: 0, y: 0 };
+	const upP1: P = { x: 0, y: 0 };
+	const upP2: P = { x: 0, y: 0 };
 	for (const up of ups) {
 		const H = tracks.get(up.pid)!;
 		for (const tr of tracks.values()) {
 			if (tr.pid === up.pid || tr.team !== H.team || tr.pid < 0) {
 				continue;
 			}
+			const thrown = thrownTo.get(tr.pid);
 			for (let round = 0; round < ROUNDS; round++) {
 				let worst: { k: number; t: number; d: number; M: P; B: P } | undefined;
 				for (let k = 0; k < tr.moves.length; k++) {
@@ -162,26 +198,23 @@ export const clearOfTheBall = (
 					if (!RUNS.has(m.anim) || m.face !== undefined || L < RUN_LEAST) {
 						continue;
 					}
-					if (
-						(thrownTo.get(tr.pid) ?? []).some(
-							(t) => t >= m.t0 && t <= m.t1 + COMING_MS,
-						)
-					) {
+					if (anyIn(thrown, m.t0, m.t1 + COMING_MS)) {
 						continue;
 					}
 					const a = Math.max(m.t0, up.t0);
 					const b = Math.min(m.t1, up.t1);
 					// (He starts out near him - off the same board, say - and
 					// goes away: not a run going by him.)
-					const d0 = Math.hypot(
-						onMove(m, a).x - spotOf(H, a).x,
-						onMove(m, a).y - spotOf(H, a).y,
-					);
+					onMoveTo(m, a, runP);
+					spotTo(H, a, upP);
+					const d0 = Math.hypot(runP.x - upP.x, runP.y - upP.y);
 					const ux = (m.to.x - m.from.x) / L;
 					const uy = (m.to.y - m.from.y) / L;
 					for (let t = a; t <= b; t += LOOK_MS) {
-						const M = onMove(m, t);
-						const B = spotOf(H, t);
+						onMoveTo(m, t, runP);
+						spotTo(H, t, upP);
+						const M = runP;
+						const B = upP;
 						const d = Math.hypot(M.x - B.x, M.y - B.y);
 						if (d >= CLEAR || d >= d0 - 0.5 || (worst && d >= worst.d)) {
 							continue;
@@ -194,8 +227,10 @@ export const clearOfTheBall = (
 						}
 						// (Going the way the ball goes - up the floor with it,
 						// not across in front of it or behind it.)
-						const B1 = spotOf(H, t - 200);
-						const B2 = spotOf(H, t + 200);
+						const B1 = upP1;
+						const B2 = upP2;
+						spotTo(H, t - 200, B1);
+						spotTo(H, t + 200, B2);
 						let bx = B2.x - B1.x;
 						let by = B2.y - B1.y;
 						const bl = Math.hypot(bx, by);
@@ -209,7 +244,7 @@ export const clearOfTheBall = (
 						if (ux * bx + uy * by < SAME_WAY) {
 							continue;
 						}
-						worst = { k, t, d, M, B };
+						worst = { k, t, d, M: { x: M.x, y: M.y }, B: { x: B.x, y: B.y } };
 					}
 				}
 				if (!worst) {

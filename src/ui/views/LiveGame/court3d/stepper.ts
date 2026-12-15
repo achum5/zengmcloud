@@ -22,7 +22,7 @@ import {
 	dribbleStart,
 	rateOf,
 } from "./dribbleClock.ts";
-import { DOWN, floorSpotOf } from "./evaluate.ts";
+import { DOWN, floorSpotOf, floorSpotTo } from "./evaluate.ts";
 import type { DribbleMove, Hand } from "./poses.ts";
 import {
 	COURT_H,
@@ -977,49 +977,64 @@ type Path = {
 	on: Uint8Array;
 	at: (t: number) => Pt | undefined;
 };
+// (Each step's spot written into `out` by `spotTo` - false: he is not on
+// the floor then.)
 const pathOf = (
 	from: number,
 	n: number,
-	spotAt: (k: number) => Pt | undefined,
+	spotTo: (k: number, out: Pt) => boolean,
 ): Path => {
 	const xy = new Float64Array(2 * n);
 	const on = new Uint8Array(n);
+	const p: Pt = { x: 0, y: 0 };
 	for (let k = 0; k < n; k++) {
-		const p = spotAt(k);
-		if (p) {
+		if (spotTo(k, p)) {
 			xy[2 * k] = p.x;
 			xy[2 * k + 1] = p.y;
 			on[k] = 1;
 		}
 	}
-	return {
+	const L: Path = {
 		from,
 		n,
 		xy,
 		on,
-		at: (t) => {
-			const f = (t - from) / STEP_MS;
-			const k = Math.floor(f);
-			const a = k >= 0 && k < n && on[k] === 1;
-			const b = k + 1 >= 0 && k + 1 < n && on[k + 1] === 1;
-			// (Coming on or going off between two steps: where he is on the
-			// floor, either side.)
-			if (!a || !b) {
-				return a
-					? { x: xy[2 * k]!, y: xy[2 * k + 1]! }
-					: b
-						? { x: xy[2 * k + 2]!, y: xy[2 * k + 3]! }
-						: undefined;
-			}
-			const u = f - k;
-			const ax = xy[2 * k]!;
-			const ay = xy[2 * k + 1]!;
-			return {
-				x: ax + (xy[2 * k + 2]! - ax) * u,
-				y: ay + (xy[2 * k + 3]! - ay) * u,
-			};
-		},
+		at: (t) => (pathAt(L, t) ? { x: pathX, y: pathY } : undefined),
 	};
+	return L;
+};
+// Where a path has him at t, written to pathX and pathY - false if he is
+// nowhere on the floor then: nothing made, for whatever asks it of every
+// man at every step.
+let pathX = 0;
+let pathY = 0;
+const pathAt = (L: Path, t: number): boolean => {
+	const { from, n, xy, on } = L;
+	const f = (t - from) / STEP_MS;
+	const k = Math.floor(f);
+	const a = k >= 0 && k < n && on[k] === 1;
+	const b = k + 1 >= 0 && k + 1 < n && on[k + 1] === 1;
+	// (Coming on or going off between two steps: where he is on the floor,
+	// either side.)
+	if (!a || !b) {
+		if (a) {
+			pathX = xy[2 * k]!;
+			pathY = xy[2 * k + 1]!;
+			return true;
+		}
+		if (b) {
+			pathX = xy[2 * k + 2]!;
+			pathY = xy[2 * k + 3]!;
+			return true;
+		}
+		return false;
+	}
+	const u = f - k;
+	const ax = xy[2 * k]!;
+	const ay = xy[2 * k + 1]!;
+	pathX = ax + (xy[2 * k + 2]! - ax) * u;
+	pathY = ay + (xy[2 * k + 3]! - ay) * u;
+	return true;
 };
 // (How fast he goes from step k to the next, ft/s: undefined where he is
 // not on the floor at either.)
@@ -3171,11 +3186,11 @@ export const stepTimeline = <T extends Stepped>(
 		let t = from;
 		laid.set(
 			tr.pid,
-			pathOf(from, n, () => {
-				const p = floorSpotOf(tr, t);
+			pathOf(from, n, (_k, out) => {
+				const on = floorSpotTo(tr, t, out);
 				t += STEP_MS;
 				stagingTick();
-				return p;
+				return on;
 			}),
 		);
 	}
@@ -3627,8 +3642,9 @@ export const stepTimeline = <T extends Stepped>(
 				if (o.team === tr.team) {
 					continue;
 				}
-				const Q = laid.get(o.pid)!.at(t);
-				const g = Q ? Math.hypot(Q.x - P.x, Q.y - P.y) : Infinity;
+				const g = pathAt(laid.get(o.pid)!, t)
+					? Math.hypot(pathX - P.x, pathY - P.y)
+					: Infinity;
 				if (g < d) {
 					next = man;
 					d2 = d;
@@ -3658,9 +3674,9 @@ export const stepTimeline = <T extends Stepped>(
 			let hy = 0;
 			const holder = holderAt(at);
 			if (holder !== undefined && holder !== man && holder !== tr.pid) {
-				const H = laid.get(holder)?.at(t);
+				const HL = laid.get(holder);
 				const ht = tl.tracks.get(holder);
-				if (H && ht && ht.team !== tr.team) {
+				if (HL && pathAt(HL, t) && ht && ht.team !== tr.team) {
 					const wh =
 						r *
 						HELP_SHARE *
@@ -3668,7 +3684,7 @@ export const stepTimeline = <T extends Stepped>(
 							1,
 							Math.max(
 								0,
-								(HELP_FAR - Math.hypot(H.x - P.x, H.y - P.y)) /
+								(HELP_FAR - Math.hypot(pathX - P.x, pathY - P.y)) /
 									(HELP_FAR - HELP_NEAR),
 							),
 						);
@@ -3690,7 +3706,15 @@ export const stepTimeline = <T extends Stepped>(
 			const inP = inPlay(P);
 			return inP.x === P.x && inP.y === P.y ? inPlay(Q) : Q;
 		};
-		const want = pathOf(L.from, L.n, (k) => wantNow(L.from + k * STEP_MS)).at;
+		const want = pathOf(L.from, L.n, (k, out) => {
+			const P = wantNow(L.from + k * STEP_MS);
+			if (!P) {
+				return false;
+			}
+			out.x = P.x;
+			out.y = P.y;
+			return true;
+		}).at;
 		const seeAt = (t: number) => (behind(t) > 0 ? 0 : LOOK_MOST);
 		if (defending) {
 			// (Stepped with the rest, a possession at a time: below.)

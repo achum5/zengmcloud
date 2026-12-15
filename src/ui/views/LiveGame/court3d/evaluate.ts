@@ -1218,6 +1218,13 @@ export const runSpotOf = (tr: Track, t: number): Pt => {
 	placeAt(tr, t, false);
 	return { x: atX, y: atY };
 };
+// (The same, written into `out`: nothing made - asked of every man at
+// every step of a play laid out.)
+export const runSpotTo = (tr: Track, t: number, out: Pt): void => {
+	placeAt(tr, t, false);
+	out.x = atX;
+	out.y = atY;
+};
 // Where he is on the floor at t, as evalPlayer has him - only that, not
 // the rest of him: for whoever only follows where he goes (the officials
 // watching the ball, a step at a time - see crew.ts).
@@ -4666,6 +4673,31 @@ const wayRead = (tl: CourtTimeline, tr: Track, g: number): WayReading => {
 	}
 	return r;
 };
+// (From reading i on the way `z` goes - over readings that are neither,
+// no more than WAY_GAP's worth in a row - to the last reading it is, as far
+// as `most` readings on.)
+const wayReach = (
+	tl: CourtTimeline,
+	tr: Track,
+	i: number,
+	dir: 1 | -1,
+	z: StepWay,
+	most: number,
+) => {
+	const gap = WAY_GAP / WAY_GRID;
+	let last = i;
+	let none = 0;
+	for (let j = i + dir; Math.abs(j - i) <= most; j += dir) {
+		const r = wayRead(tl, tr, j);
+		if (r === z) {
+			last = j;
+			none = 0;
+		} else if (!noWay(r) || ++none > gap) {
+			break;
+		}
+	}
+	return last;
+};
 const stepWayAt = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -4685,23 +4717,6 @@ const stepWayAt = (
 	let way: StepWay;
 	const need = WAY_HOLD / WAY_GRID;
 	const gap = WAY_GAP / WAY_GRID;
-	// (From reading i on the way `z` goes - over readings that are neither,
-	// no more than `gap` in a row - to the last reading it is, as far as
-	// `most` readings on.)
-	const reach = (i: number, dir: 1 | -1, z: StepWay, most: number) => {
-		let last = i;
-		let none = 0;
-		for (let j = i + dir; Math.abs(j - i) <= most; j += dir) {
-			const r = wayRead(tl, tr, j);
-			if (r === z) {
-				last = j;
-				none = 0;
-			} else if (!noWay(r) || ++none > gap) {
-				break;
-			}
-		}
-		return last;
-	};
 	let first: StepWay = 0;
 	let i = g;
 	// (Back to a time on a grid WAY_SCAN apart, at least WAY_SCAN back: the
@@ -4726,8 +4741,8 @@ const stepWayAt = (
 		}
 		still = 0;
 		first ||= z;
-		const b = reach(i, 1, z, need);
-		const a = reach(i, -1, z, need - (b - i));
+		const b = wayReach(tl, tr, i, 1, z, need);
+		const a = wayReach(tl, tr, i, -1, z, need - (b - i));
 		if (b - a >= need) {
 			way = z;
 			break;
@@ -4752,7 +4767,7 @@ const stepWayAt = (
 				continue;
 			}
 			none = 0;
-			const b = reach(j, 1, z, need);
+			const b = wayReach(tl, tr, j, 1, z, need);
 			if (b - j >= need) {
 				way = z;
 				break;
@@ -4981,111 +4996,122 @@ const keptPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 	}
 	let got = heldPaces.get(run.mv);
 	if (got === undefined) {
-		let k = runBefore(tr, run.mv.t0);
-		while (k > 0 && runMoveOr(tr, k) !== run.mv) {
-			k -= 1;
+		got = heldPaceOf(tl, tr, run, own);
+		heldPaces.set(run.mv, got);
+	}
+	return got;
+};
+// (Worked out the first time it is asked of a run - see keptPace -, apart:
+// what it works it out with made only then, not each time it is asked.)
+const heldPaceOf = (
+	tl: CourtTimeline,
+	tr: Track,
+	run: Run,
+	own: OwnGait,
+): AnimName => {
+	let k = runBefore(tr, run.mv.t0);
+	while (k > 0 && runMoveOr(tr, k) !== run.mv) {
+		k -= 1;
+	}
+	const raw = (j: number) => {
+		const mv = runMove(tr, j);
+		let p = rawPaces.get(mv);
+		if (p === undefined) {
+			p = paceAnim(tl, tr, mv === run.mv ? run : runOf(tr, j));
+			rawPaces.set(mv, p);
 		}
-		const raw = (j: number) => {
-			const mv = runMove(tr, j);
-			let p = rawPaces.get(mv);
-			if (p === undefined) {
-				p = paceAnim(tl, tr, mv === run.mv ? run : runOf(tr, j));
-				rawPaces.set(mv, p);
-			}
-			return p;
-		};
-		got = runMoveOr(tr, k) === run.mv ? raw(k) : paceAnim(tl, tr, run);
-		const joined = (j: number) => runT0(tr, j + 1) - runT1(tr, j) <= STANCE_GAP;
-		// (Up on his feet, or on his dribble, a pace for less than PACE_LEAST
-		// between runs at one other such pace either side - a walk for 50 ms
-		// at the slow end of a jog - is that pace: not a walk's legs for
-		// three frames.)
-		const kin = (x: AnimName) =>
-			UP_PACE.has(x) ? 1 : DRIBBLE_PACE.has(x) ? 2 : 0;
-		if (kin(got) > 0 && runMoveOr(tr, k) === run.mv) {
-			let a = k;
-			let b = k;
-			while (a > 0 && joined(a - 1) && raw(a - 1) === got) {
-				a -= 1;
-			}
-			while (b + 1 < runCount(tr) && joined(b) && raw(b + 1) === got) {
-				b += 1;
-			}
-			if (
-				runT1(tr, b) - runT0(tr, a) < PACE_LEAST &&
-				a > 0 &&
-				b + 1 < runCount(tr) &&
-				joined(a - 1) &&
-				joined(b) &&
-				raw(a - 1) === raw(b + 1) &&
-				kin(raw(a - 1)) === kin(got)
-			) {
-				got = raw(a - 1);
-			}
+		return p;
+	};
+	let got = runMoveOr(tr, k) === run.mv ? raw(k) : paceAnim(tl, tr, run);
+	const joined = (j: number) => runT0(tr, j + 1) - runT1(tr, j) <= STANCE_GAP;
+	// (Up on his feet, or on his dribble, a pace for less than PACE_LEAST
+	// between runs at one other such pace either side - a walk for 50 ms
+	// at the slow end of a jog - is that pace: not a walk's legs for
+	// three frames.)
+	const kin = (x: AnimName) =>
+		UP_PACE.has(x) ? 1 : DRIBBLE_PACE.has(x) ? 2 : 0;
+	if (kin(got) > 0 && runMoveOr(tr, k) === run.mv) {
+		let a = k;
+		let b = k;
+		while (a > 0 && joined(a - 1) && raw(a - 1) === got) {
+			a -= 1;
 		}
-		// (Down in his stance, or up on his feet: the runs either side of j
-		// the same, joined end to end.)
-		const stance = (x: AnimName) =>
-			LOW_PACE.has(x) ? 1 : UP_PACE.has(x) ? 2 : 0;
-		const stretchOf = (j: number): [number, number] => {
-			const s = stance(raw(j));
-			let a = j;
-			let b = j;
-			while (a > 0 && joined(a - 1) && stance(raw(a - 1)) === s) {
-				a -= 1;
-			}
-			while (b + 1 < runCount(tr) && joined(b) && stance(raw(b + 1)) === s) {
-				b += 1;
-			}
-			return [a, b];
-		};
-		const held = (a: number, b: number) =>
-			runT1(tr, b) - runT0(tr, a) >= STANCE_LEAST;
-		const sk = stance(got);
-		if (sk > 0 && stance(raw(k)) === sk && runMoveOr(tr, k) === run.mv) {
-			const [a, b] = stretchOf(k);
-			const other = 3 - sk;
-			if (
-				!held(a, b) &&
-				a > 0 &&
-				b + 1 < runCount(tr) &&
-				joined(a - 1) &&
-				joined(b) &&
-				stance(raw(a - 1)) === other &&
-				stance(raw(b + 1)) === other
-			) {
-				const before = stretchOf(a - 1);
-				const after = stretchOf(b + 1);
-				const by = held(...before)
-					? a - 1
-					: held(...after)
-						? b + 1
-						: other === 2
-							? a - 1
-							: -1;
-				if (by >= 0) {
-					// (His pace on this run, and the quickest of the stretch: none
-					// of it past what a slide can go, to stay down through it.)
-					const quick = (j: number) => {
-						const r = j === k ? run : runOf(tr, j);
-						const sh = shapeOf(r);
-						return Math.max(sh.vc, r.v0, r.v1, groundSpeed(tr, r));
-					};
-					if (other === 2) {
-						got = ownGaitFor(quick(k), own, "walk");
-					} else {
-						let most = 0;
-						for (let j = a; j <= b; j++) {
-							most = Math.max(most, quick(j));
-						}
-						if (most <= SLIDE_FTPS + GAIT_BAND) {
-							got = raw(by);
-						}
+		while (b + 1 < runCount(tr) && joined(b) && raw(b + 1) === got) {
+			b += 1;
+		}
+		if (
+			runT1(tr, b) - runT0(tr, a) < PACE_LEAST &&
+			a > 0 &&
+			b + 1 < runCount(tr) &&
+			joined(a - 1) &&
+			joined(b) &&
+			raw(a - 1) === raw(b + 1) &&
+			kin(raw(a - 1)) === kin(got)
+		) {
+			got = raw(a - 1);
+		}
+	}
+	// (Down in his stance, or up on his feet: the runs either side of j
+	// the same, joined end to end.)
+	const stance = (x: AnimName) =>
+		LOW_PACE.has(x) ? 1 : UP_PACE.has(x) ? 2 : 0;
+	const stretchOf = (j: number): [number, number] => {
+		const s = stance(raw(j));
+		let a = j;
+		let b = j;
+		while (a > 0 && joined(a - 1) && stance(raw(a - 1)) === s) {
+			a -= 1;
+		}
+		while (b + 1 < runCount(tr) && joined(b) && stance(raw(b + 1)) === s) {
+			b += 1;
+		}
+		return [a, b];
+	};
+	const held = (a: number, b: number) =>
+		runT1(tr, b) - runT0(tr, a) >= STANCE_LEAST;
+	const sk = stance(got);
+	if (sk > 0 && stance(raw(k)) === sk && runMoveOr(tr, k) === run.mv) {
+		const [a, b] = stretchOf(k);
+		const other = 3 - sk;
+		if (
+			!held(a, b) &&
+			a > 0 &&
+			b + 1 < runCount(tr) &&
+			joined(a - 1) &&
+			joined(b) &&
+			stance(raw(a - 1)) === other &&
+			stance(raw(b + 1)) === other
+		) {
+			const before = stretchOf(a - 1);
+			const after = stretchOf(b + 1);
+			const by = held(...before)
+				? a - 1
+				: held(...after)
+					? b + 1
+					: other === 2
+						? a - 1
+						: -1;
+			if (by >= 0) {
+				// (His pace on this run, and the quickest of the stretch: none
+				// of it past what a slide can go, to stay down through it.)
+				const quick = (j: number) => {
+					const r = j === k ? run : runOf(tr, j);
+					const sh = shapeOf(r);
+					return Math.max(sh.vc, r.v0, r.v1, groundSpeed(tr, r));
+				};
+				if (other === 2) {
+					got = ownGaitFor(quick(k), own, "walk");
+				} else {
+					let most = 0;
+					for (let j = a; j <= b; j++) {
+						most = Math.max(most, quick(j));
+					}
+					if (most <= SLIDE_FTPS + GAIT_BAND) {
+						got = raw(by);
 					}
 				}
 			}
 		}
-		heldPaces.set(run.mv, got);
 	}
 	return got;
 };
@@ -7265,6 +7291,18 @@ export const floorSpotOf = (tr: Track, t: number): Pt | undefined => {
 	}
 	whereAt(tr, t);
 	return { x: wX, y: wY };
+};
+// (The same, written into `out` - false, and `out` as it was, if he is not
+// on the floor: nothing made, for a man looked at every step.)
+export const floorSpotTo = (tr: Track, t: number, out: Pt): boolean => {
+	const si = lastFirst(tr.shown, t);
+	if (si < 0 || !tr.shown[si]![1]) {
+		return false;
+	}
+	whereAt(tr, t);
+	out.x = wX;
+	out.y = wY;
+	return true;
 };
 
 // An arm saying something, or up against his man, at t - as it is worked out

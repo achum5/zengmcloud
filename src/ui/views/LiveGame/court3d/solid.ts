@@ -53,12 +53,12 @@
 // post or a screen has them.
 
 import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
-import type { Pt3 } from "./geometry.ts";
+import type { Pt, Pt3 } from "./geometry.ts";
 import {
 	BALL_R,
 	EMBRACES,
 	evalBall,
-	floorSpotOf,
+	floorSpotTo,
 	jumpingAt,
 	forgetTurns,
 	GRAVITY,
@@ -306,14 +306,16 @@ export const keepBodiesSolid = (
 	// only where a step aside has moved him.
 	const X = tracks.map(() => new Float32Array(n));
 	const Y = tracks.map(() => new Float32Array(n));
+	// (Each look written here first: nothing made for it.)
+	const p: Pt = { x: 0, y: 0 };
 	const look = (i: number, s0: number, s1: number) => {
 		const tr = tracks[i]!;
 		const x = X[i]!;
 		const y = Y[i]!;
 		for (let s = s0; s < s1; s++) {
-			const p = floorSpotOf(tr, t0 + s * BODY_STEP);
-			x[s] = p ? p.x : Number.NaN;
-			y[s] = p ? p.y : Number.NaN;
+			const on = floorSpotTo(tr, t0 + s * BODY_STEP, p);
+			x[s] = on ? p.x : Number.NaN;
+			y[s] = on ? p.y : Number.NaN;
 		}
 	};
 	for (let i = 0; i < N; i++) {

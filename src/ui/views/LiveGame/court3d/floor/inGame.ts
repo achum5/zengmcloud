@@ -32,9 +32,11 @@ import {
 	BALL_R,
 	DOWN,
 	floorSpotOf,
+	floorSpotTo,
 	forgetTurns,
 	GRAVITY,
 	runSpotOf,
+	runSpotTo,
 } from "../evaluate.ts";
 import {
 	attacks,
@@ -2035,10 +2037,15 @@ export const spliceFloor = (
 	}
 	// (Eased aside as the director had him: kept, so where he is drawn is
 	// the floor's spot.)
+	// (Each looked at written here first: nothing more made for it.)
+	const offE: Pt = { x: 0, y: 0 };
+	const offR: Pt = { x: 0, y: 0 };
 	const offOf = (tr: Track, t: number) => {
-		const e = floorSpotOf(tr, t);
-		const r = runSpotOf(tr, t);
-		return e ? { x: e.x - r.x, y: e.y - r.y } : { x: 0, y: 0 };
+		if (!floorSpotTo(tr, t, offE)) {
+			return { x: 0, y: 0 };
+		}
+		runSpotTo(tr, t, offR);
+		return { x: offE.x - offR.x, y: offE.y - offR.y };
 	};
 	// (How long before he lets it go at t he picks it up off his dribble,
 	// begun at t0 - see offDribble.)
@@ -2661,12 +2668,24 @@ export const spliceFloor = (
 				: t <= heldTill
 					? 1
 					: 1 - ease(Math.min(1, (t - heldTill) / HELD_EASE));
-		const dirAt = (t: number): Pt => {
-			const g = runSpotOf(tr, t);
+		// (Written to dirX, dirY: nothing made - asked a step at a time.)
+		let dirX = 0;
+		let dirY = 0;
+		const dirP: Pt = { x: 0, y: 0 };
+		const dirTo = (t: number): void => {
+			runSpotTo(tr, t, dirP);
 			const k2 = movedBy(t);
-			return moved && k2 > 0
-				? { x: g.x + moved.x * k2, y: g.y + moved.y * k2 }
-				: g;
+			if (moved && k2 > 0) {
+				dirX = dirP.x + moved.x * k2;
+				dirY = dirP.y + moved.y * k2;
+			} else {
+				dirX = dirP.x;
+				dirY = dirP.y;
+			}
+		};
+		const dirAt = (t: number): Pt => {
+			dirTo(t);
+			return { x: dirX, y: dirY };
 		};
 		// (Every time he has the ball from the shot on, to the step.)
 		const touches: number[] = [];
@@ -2720,10 +2739,10 @@ export const spliceFloor = (
 			const there = (t: number) =>
 				glassSpot(p, rim, glassAt(side, from.d0, us, R, shotA, t));
 			const G = there(glassTill);
-			const D = dirAt(glassTill);
+			dirTo(glassTill);
 			const ms = Math.min(
 				SETTLE_MOST,
-				Math.max(SETTLE, Math.hypot(G.x - D.x, G.y - D.y) * SETTLE_FT),
+				Math.max(SETTLE, Math.hypot(G.x - dirX, G.y - dirY) * SETTLE_FT),
 			);
 			if (
 				touches.some((t) => t <= glassTill + ms + REACT_SPARE) ||
@@ -2744,9 +2763,9 @@ export const spliceFloor = (
 					if (t <= glassTill) {
 						return q;
 					}
-					const g = dirAt(t);
+					dirTo(t);
 					const w = ease(Math.min(1, (t - glassTill) / ms));
-					return { x: q.x + (g.x - q.x) * w, y: q.y + (g.y - q.y) * w };
+					return { x: q.x + (dirX - q.x) * w, y: q.y + (dirY - q.y) * w };
 				};
 				// (The director's box-outs his no longer: his own, where he is -
 				// see below.)
@@ -2776,10 +2795,10 @@ export const spliceFloor = (
 			const down =
 				board.top +
 				(board.pick.hop ? SNATCH_MS[1] : BOARD_JUMP_MS - BOARD_UP_MS);
-			const D = dirAt(down);
+			dirTo(down);
 			const ms = Math.min(
 				SETTLE_MOST,
-				Math.max(SETTLE, Math.hypot(spot.x - D.x, spot.y - D.y) * SETTLE_FT),
+				Math.max(SETTLE, Math.hypot(spot.x - dirX, spot.y - dirY) * SETTLE_FT),
 			);
 			spotAt = (t: number): Pt => {
 				if (t <= by) {
@@ -2790,11 +2809,11 @@ export const spliceFloor = (
 				if (t <= down) {
 					return spot;
 				}
-				const g = dirAt(t);
+				dirTo(t);
 				const w = ease(Math.min(1, (t - down) / ms));
 				return {
-					x: spot.x + (g.x - spot.x) * w,
-					y: spot.y + (g.y - spot.y) * w,
+					x: spot.x + (dirX - spot.x) * w,
+					y: spot.y + (dirY - spot.y) * w,
 				};
 			};
 			glassEnd = down + ms;

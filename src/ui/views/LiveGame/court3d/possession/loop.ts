@@ -306,25 +306,46 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 	}
 	// (His body: the same on either side of the ball.)
 	const bodyOf = (pid: number): Body => x.defending.defender(pid).body;
-	// Where a man is at t, as stepped so far.
-	const at = (pid: number, t: number): Sample | undefined => {
+	// (Which of his samples a man is at at t, as stepped so far - written to
+	// atS, atI, and atU: how far on from it to the next, NaN if just that
+	// one. False: none.)
+	let atS: Sample[] = [];
+	let atI = 0;
+	let atU = 0;
+	const sampleAt = (pid: number, t: number): boolean => {
 		const s = samples.get(pid);
 		if (!s || s.length === 0) {
-			return undefined;
+			return false;
 		}
 		const i = lastAtOrBefore(s, t, sampleT);
 		if (i < 0) {
-			return undefined;
+			return false;
 		}
 		const a = s[i]!;
 		const b = s[i + 1];
+		atS = s;
+		atI = i;
+		atU = Number.NaN;
 		if (!b) {
-			return t - a.t <= 2 * STEP_MS ? a : undefined;
+			return t - a.t <= 2 * STEP_MS;
 		}
 		if (b.t - a.t > STEP_MS + 1) {
-			return t - a.t <= STEP_MS ? a : undefined;
+			return t - a.t <= STEP_MS;
 		}
-		const u = (t - a.t) / (b.t - a.t);
+		atU = (t - a.t) / (b.t - a.t);
+		return true;
+	};
+	// Where a man is at t, as stepped so far.
+	const at = (pid: number, t: number): Sample | undefined => {
+		if (!sampleAt(pid, t)) {
+			return undefined;
+		}
+		const a = atS[atI]!;
+		if (Number.isNaN(atU)) {
+			return a;
+		}
+		const b = atS[atI + 1]!;
+		const u = atU;
 		return {
 			t,
 			x: a.x + (b.x - a.x) * u,
@@ -332,6 +353,52 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			vx: a.vx + (b.vx - a.vx) * u,
 			vy: a.vy + (b.vy - a.vy) * u,
 		};
+	};
+	// (The same, written into `out`: nothing made.)
+	const atInto = (pid: number, t: number, out: Sample): boolean => {
+		if (!sampleAt(pid, t)) {
+			return false;
+		}
+		const a = atS[atI]!;
+		if (Number.isNaN(atU)) {
+			out.t = a.t;
+			out.x = a.x;
+			out.y = a.y;
+			out.vx = a.vx;
+			out.vy = a.vy;
+			return true;
+		}
+		const b = atS[atI + 1]!;
+		const u = atU;
+		out.t = t;
+		out.x = a.x + (b.x - a.x) * u;
+		out.y = a.y + (b.y - a.y) * u;
+		out.vx = a.vx + (b.vx - a.vx) * u;
+		out.vy = a.vy + (b.vy - a.vy) * u;
+		return true;
+	};
+	// Everybody else on the floor at t, as a man steps round them (see
+	// moveOn - where, and how fast: none of them kept): written into the
+	// same few each step, nothing made for each.
+	const othersList: Sample[] = [];
+	const othersRoom: Sample[] = [];
+	const othersAt = (pid: number, t: number): readonly Other[] => {
+		othersList.length = 0;
+		for (const o of x.men) {
+			if (o.pid !== pid) {
+				const q = (othersRoom[othersList.length] ??= {
+					t: 0,
+					x: 0,
+					y: 0,
+					vx: 0,
+					vy: 0,
+				});
+				if (atInto(o.pid, t, q)) {
+					othersList.push(q);
+				}
+			}
+		}
+		return othersList;
 	};
 	// (The play's way for him from `from` on, merged into from where he
 	// guarded his man himself, if he just did.)
@@ -1040,15 +1107,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 				},
 				me,
 			);
-			const others: Other[] = [];
-			for (const o of x.men) {
-				if (o.pid !== pid) {
-					const q = at(o.pid, t);
-					if (q) {
-						others.push(q);
-					}
-				}
-			}
+			const others = othersAt(pid, t);
 			const n = moveOn(
 				m,
 				goal,
@@ -1202,15 +1261,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 				w.hand!,
 				pid,
 			);
-			const others: Other[] = [];
-			for (const o of x.men) {
-				if (o.pid !== pid) {
-					const q = at(o.pid, t);
-					if (q) {
-						others.push(q);
-					}
-				}
-			}
+			const others = othersAt(pid, t);
 			// (With it in his hands, he holds his ground: they go round him.)
 			const n = keepIn(
 				moveOn(
@@ -1383,15 +1434,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 				w.mind!,
 				pid,
 			);
-			const others: Other[] = [];
-			for (const o of x.men) {
-				if (o.pid !== pid) {
-					const q = at(o.pid, t);
-					if (q) {
-						others.push(q);
-					}
-				}
-			}
+			const others = othersAt(pid, t);
 			const n = keepIn(
 				moveOn(
 					m,

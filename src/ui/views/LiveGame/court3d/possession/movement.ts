@@ -81,15 +81,21 @@ const wrapAngle = (a: number) => {
 // he can still stop at it (or arrive at it as fast as he means to) - and,
 // wanting to go a good way off the way he is going, slowed into the turn
 // first, as a man plants and cuts rather than swinging wide round it.
-const wanted = (m: Mover, g: Goal, b: Body, answer: number): Pt => {
+// (Written to wantX and wantY: nothing made, a step of every man.)
+const STILL_V: Pt = { x: 0, y: 0 };
+let wantX = 0;
+let wantY = 0;
+const wanted = (m: Mover, g: Goal, b: Body, answer: number): void => {
 	const effort = clamp01(g.effort);
 	const cap = Math.min(g.most ?? Infinity, STROLL + (b.top - STROLL) * effort);
-	const tv = g.toV ?? { x: 0, y: 0 };
+	const tv = g.toV ?? STILL_V;
 	const dx = g.to.x - m.x;
 	const dy = g.to.y - m.y;
 	const d = Math.hypot(dx, dy);
 	if (d < 1e-9) {
-		return { x: tv.x, y: tv.y };
+		wantX = tv.x;
+		wantY = tv.y;
+		return;
 	}
 	const pace = Math.hypot(m.vx, m.vy);
 	const arrive = Math.min(g.arrive ?? 0, cap);
@@ -124,28 +130,40 @@ const wanted = (m: Mover, g: Goal, b: Body, answer: number): Pt => {
 		wx *= most / w;
 		wy *= most / w;
 	}
-	return { x: wx, y: wy };
+	wantX = wx;
+	wantY = wy;
 };
 
 // The push he can put down, `want` (feet a second, a second) cut to what
 // his body has at this pace and effort: forward and back along the way he
 // is going, sideways across it, the three sharing one grip.
-const pushable = (m: Mover, want: Pt, b: Body, effort: number): Pt => {
+// (Written to canX and canY: nothing made.)
+let canX = 0;
+let canY = 0;
+const pushable = (
+	m: Mover,
+	qx: number,
+	qy: number,
+	b: Body,
+	effort: number,
+): void => {
 	const v = Math.hypot(m.vx, m.vy);
 	const fwd = b.go * (0.4 + 0.6 * effort) * Math.max(0.04, 1 - v / b.top);
 	const brk = b.brake * (0.45 + 0.55 * effort);
 	const sid = b.side * (0.45 + 0.55 * effort);
-	const wn = Math.hypot(want.x, want.y);
+	const wn = Math.hypot(qx, qy);
 	if (wn < 1e-9) {
-		return { x: 0, y: 0 };
+		canX = 0;
+		canY = 0;
+		return;
 	}
 	// (Stood or nearly: every way is forward - blended in, so nothing jumps
 	// as he gets going.)
 	const k = clamp01(v / ANY_WAY);
-	const ux = k > 0 ? m.vx / v : want.x / wn;
-	const uy = k > 0 ? m.vy / v : want.y / wn;
-	const along = want.x * ux + want.y * uy;
-	const across = -want.x * uy + want.y * ux;
+	const ux = k > 0 ? m.vx / v : qx / wn;
+	const uy = k > 0 ? m.vy / v : qy / wn;
+	const along = qx * ux + qy * uy;
+	const across = -qx * uy + qy * ux;
 	const lim = along >= 0 ? fwd : brk;
 	const alongMax = lim;
 	const acrossMax = sid * k + fwd * (1 - k);
@@ -153,9 +171,12 @@ const pushable = (m: Mover, want: Pt, b: Body, effort: number): Pt => {
 	const s = e > 1 ? 1 / Math.sqrt(e) : 1;
 	const a1 = along * s;
 	const c1 = across * s;
-	return { x: ux * a1 - uy * c1, y: uy * a1 + ux * c1 };
+	canX = ux * a1 - uy * c1;
+	canY = uy * a1 + ux * c1;
 };
 
+let pushX = 0;
+let pushY = 0;
 // The push he puts down this step, wanting `want` (feet a second, a
 // second): what his body has at this pace and effort, built up and let go
 // no quicker than a body does - for whoever has worked out the push he
@@ -167,16 +188,29 @@ export const pushOf = (
 	effort: number,
 	dt = STEP_S,
 ): Pt => {
-	const can = pushable(m, want, b, clamp01(effort));
-	let dax = can.x - m.ax;
-	let day = can.y - m.ay;
+	pushTo(m, want.x, want.y, b, effort, dt);
+	return { x: pushX, y: pushY };
+};
+// (The same, written to pushX and pushY: nothing made.)
+const pushTo = (
+	m: Mover,
+	qx: number,
+	qy: number,
+	b: Body,
+	effort: number,
+	dt: number,
+): void => {
+	pushable(m, qx, qy, b, clamp01(effort));
+	let dax = canX - m.ax;
+	let day = canY - m.ay;
 	const da = Math.hypot(dax, day);
 	const most = b.jerk * dt;
 	if (da > most) {
 		dax *= most / da;
 		day *= most / da;
 	}
-	return { x: m.ax + dax, y: m.ay + day };
+	pushX = m.ax + dax;
+	pushY = m.ay + day;
 };
 
 // How hard he goes about it (0 to 1) to be going this fast (feet a second):
@@ -194,11 +228,10 @@ export const effortToBrake = (slowing: number, b: Body): number =>
 export const step = (m: Mover, g: Goal, b: Body, dt = STEP_S): Mover => {
 	const effort = clamp01(g.effort);
 	const answer = ANSWER_EASY + (ANSWER_HARD - ANSWER_EASY) * effort;
-	const w = wanted(m, g, b, answer);
-	const want = { x: (w.x - m.vx) / answer, y: (w.y - m.vy) / answer };
-	const push = pushOf(m, want, b, effort, dt);
-	let ax = push.x;
-	let ay = push.y;
+	wanted(m, g, b, answer);
+	pushTo(m, (wantX - m.vx) / answer, (wantY - m.vy) / answer, b, effort, dt);
+	let ax = pushX;
+	let ay = pushY;
 	let vx = m.vx + ax * dt;
 	let vy = m.vy + ay * dt;
 	const v = Math.hypot(vx, vy);
