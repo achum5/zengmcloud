@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1461,
+		date: "2026-12-15",
+		text: "3D games start faster on phones: the simpler bodies far-away players are drawn with now come ready-made with the game, instead of every phone working them out for a few seconds at the start of each game while the first quarter is still being built. The 3D game's Thread button only shows on a phone that still has that test turned on, and only turns it off.",
+	},
+	{
 		n: 1460,
 		date: "2026-12-15",
 		text: "3D games: after a basket or a free throw, defenders keep drifting back the way NBA defenders do while the other team brings the ball up, instead of stopping high up the floor and then sprinting off again once the ball comes. Defenders standing still and then bursting off happens half as often as before.",

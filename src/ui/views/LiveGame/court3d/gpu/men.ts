@@ -30,6 +30,7 @@ import {
 	SHOE_PART,
 	shoeShapeOf,
 	TEE_WEAR,
+	unpack,
 	wearOf,
 } from "../meshBody.ts";
 import {
@@ -1129,8 +1130,52 @@ function* coarserStepsOf(
 	if (had) {
 		return had;
 	}
+	const { made } = yield* coarserWith(m, rest, wear, true);
+	const all = coarser.get(m) ?? [];
+	all[wear] = made;
+	coarser.set(m, all);
+	return made;
+}
+// HIS COARSER BODIES MADE ONCE, not on every device: each outfit's as this
+// code makes them from the mesh as it is baked, kept in bodyLods.data.ts
+// (see bodyLods.test.ts, which makes them again and holds them to it). On
+// a phone they were two seconds and more of the page's thread at its first
+// game, while the game's first part was being made (Alex's iPhone,
+// 2026-12-15). Each is told by what it was made from (see lodKeySteps):
+// where that is not the mesh as it is here, made here as before - the
+// same bodies either way.
+function* coarserWith(
+	m: Mesh,
+	rest: Float32Array,
+	wear: number,
+	baked: boolean,
+): Generator<undefined, { key: string; made: Coarser[] }, undefined> {
 	const faces = facesIn(m, wear);
 	yield;
+	// (His shoes' laces, eyelets and pull tab left off: a few pixels on a man
+	// this small, and their edges would hold on to faces his body needs.)
+	const kept: number[] = [];
+	const kept3: number[] = [];
+	for (let t = 0; t < faces.tris.length / 3; t++) {
+		if ((t & 8191) === 8191) {
+			yield;
+		}
+		const a = faces.tris[t * 3]!;
+		if (SHOE_KIND[faces.kind[t]!] && LOD_LEFT_OFF.has(m.face[a * 4]! / 8)) {
+			continue;
+		}
+		kept3.push(a, faces.tris[t * 3 + 1]!, faces.tris[t * 3 + 2]!);
+		kept.push(faces.kind[t]!);
+	}
+	const tris = Uint32Array.from(kept3);
+	const kind = Uint8Array.from(kept);
+	const T = kind.length;
+	const targets = COARSER.map((f) => Math.min(T, f));
+	const key = yield* lodKeySteps(m, tris, kind, targets);
+	const was = baked ? bakedLods(m, key) : undefined;
+	if (was) {
+		return { key, made: was };
+	}
 	const w = new Float32Array(m.n * B);
 	for (let i = 0; i < m.n; i++) {
 		if ((i & 4095) === 4095) {
@@ -1153,36 +1198,146 @@ function* coarserStepsOf(
 				: m.pit[i]! + m.pit[j]!;
 		return UNLIKE * (d * d + arm * arm + pit * pit);
 	};
-	// (His shoes' laces, eyelets and pull tab left off: a few pixels on a man
-	// this small, and their edges would hold on to faces his body needs.)
-	const tris: number[] = [];
-	const kind: number[] = [];
-	for (let t = 0; t < faces.tris.length / 3; t++) {
-		if ((t & 8191) === 8191) {
-			yield;
-		}
-		const a = faces.tris[t * 3]!;
-		if (SHOE_KIND[faces.kind[t]!] && LOD_LEFT_OFF.has(m.face[a * 4]! / 8)) {
-			continue;
-		}
-		tris.push(a, faces.tris[t * 3 + 1]!, faces.tris[t * 3 + 2]!);
-		kind.push(faces.kind[t]!);
-	}
-	const T = tris.length / 3;
 	const hands = smallerHands(m, rest);
 	yield;
-	const made = yield* coarserSteps(
-		hands,
-		tris,
-		kind,
-		unlike,
-		COARSER.map((f) => Math.min(T, f)),
-	);
-	const all = coarser.get(m) ?? [];
-	all[wear] = made;
-	coarser.set(m, all);
-	return made;
+	const made = yield* coarserSteps(hands, tris, kind, unlike, targets);
+	return { key, made };
 }
+// What his coarser bodies in an outfit are made from - each point's bones
+// and where it is held in them, how much each goes with his arm (and
+// which), what each is (his shoes' parts), his faces in it and how many
+// each coarser body is to have - two runs of 32 bits over all of it: only
+// numbers as they are baked, or counted from them, the same on any device
+// to the bit (where he is at rest, and how much he stays with his trunk,
+// are worked out from them with sines and the like, which may not be). The
+// mesh's own, once (see `meshKeys`).
+const meshKeys = new WeakMap<Mesh, Uint32Array>();
+function* lodKeySteps(
+	m: Mesh,
+	tris: Uint32Array,
+	kind: Uint8Array,
+	targets: readonly number[],
+): Generator<undefined, string, undefined> {
+	let of = meshKeys.get(m);
+	if (!of) {
+		of = Uint32Array.of(0x9747b28c, 0x811c9dc5);
+		hashInto(of, Uint32Array.of(m.n));
+		for (const a of [
+			m.start,
+			m.bone,
+			m.weight,
+			m.local,
+			m.arm,
+			m.pitSide,
+			m.face,
+		]) {
+			yield* hashSteps(of, a);
+		}
+		meshKeys.set(m, of);
+	}
+	const h = of.slice();
+	yield* hashSteps(h, tris);
+	yield* hashSteps(h, kind);
+	hashInto(h, Uint32Array.from(targets));
+	const hex = (v: number) => v.toString(16).padStart(8, "0");
+	return `${m.n}-${kind.length}-${hex(h[0]!)}${hex(h[1]!)}`;
+}
+// (Its bytes into the two runs, a piece at a time: see hashInto.)
+function* hashSteps(
+	h: Uint32Array,
+	a: ArrayBufferView,
+): Generator<undefined, void, undefined> {
+	const PIECE = 1 << 18;
+	for (let at = 0; at < a.byteLength; at += PIECE) {
+		hashInto(
+			h,
+			new Uint8Array(
+				a.buffer,
+				a.byteOffset + at,
+				Math.min(PIECE, a.byteLength - at),
+			),
+		);
+		yield;
+	}
+	hashInto(h, Uint32Array.of(a.byteLength));
+}
+// (Four bytes at a time, as they lie: one run as MurmurHash3 has it, the
+// other FNV's, turned.)
+const hashInto = (h: Uint32Array, a: ArrayBufferView) => {
+	const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+	let h1 = h[0]!;
+	let h2 = h[1]!;
+	const word = (v: number) => {
+		let k = Math.imul(v, 0xcc9e2d51);
+		k = (k << 15) | (k >>> 17);
+		h1 ^= Math.imul(k, 0x1b873593);
+		h1 = (h1 << 13) | (h1 >>> 19);
+		h1 = (Math.imul(h1, 5) + 0xe6546b64) | 0;
+		h2 = Math.imul(h2 ^ v, 0x01000193);
+		h2 = (h2 << 7) | (h2 >>> 25);
+	};
+	const n4 = b.length & ~3;
+	for (let i = 0; i < n4; i += 4) {
+		word(b[i]! | (b[i + 1]! << 8) | (b[i + 2]! << 16) | (b[i + 3]! << 24));
+	}
+	for (let i = n4; i < b.length; i++) {
+		word(b[i]!);
+	}
+	h[0] = h1;
+	h[1] = h2;
+};
+// (Those kept for it, if they were made from it: see bodyLods.data.ts.)
+const bakedLods = (m: Mesh, key: string): Coarser[] | undefined => {
+	const b = m.lods.find((l) => l.key === key);
+	if (!b) {
+		return undefined;
+	}
+	const tris = b.wide
+		? unpack(b.tris, (x) => new Uint32Array(x))
+		: unpack(b.tris, (x) => new Uint16Array(x));
+	const kind = unpack(b.kind, (x) => new Uint8Array(x));
+	const out: Coarser[] = [];
+	let at = 0;
+	for (const c of b.counts) {
+		out.push({
+			tris: Uint32Array.from(tris.subarray(at * 3, (at + c) * 3)),
+			kind: kind.slice(at, at + c),
+		});
+		at += c;
+	}
+	return out;
+};
+// (The outfits made coarser bodies of their own: none for one nobody is
+// drawn in - see meshBody.ts inUniform, wearOf - or for a body baked
+// without it, its men in another's.)
+const ownLods = (m: Mesh, w: number) =>
+	!(
+		(w === 1 && !CLOTH_ON) ||
+		(inStaffWear(w) && !m.staff?.[w - 2]) ||
+		(w === TEE_WEAR && (!m.tee || !CLOTH_ON))
+	);
+// HIS COARSER BODIES AS THIS CODE MAKES THEM, whatever was kept (see
+// bodyLods.test.ts) - or as a game has them, those kept if they were made
+// from the same: each outfit's that has its own, and what they were made
+// from.
+export const coarserMadeHere = (m: Mesh, baked = false) => {
+	const rest = restOf(m);
+	const out: { wear: number; key: string; made: Coarser[] }[] = [];
+	for (let wear = 0; wear <= TEE_WEAR; wear++) {
+		if (!ownLods(m, wear)) {
+			continue;
+		}
+		const steps = coarserWith(m, rest, wear, baked);
+		for (;;) {
+			const r = steps.next();
+			if (r.done) {
+				out.push({ wear, ...r.value });
+				break;
+			}
+		}
+	}
+	return out;
+};
 
 // A POINT OF HIM ON THE CARD once for each kind of face it is in (where his
 // shorts meet his thigh, twice): what of it is the same whatever he wears
@@ -1385,11 +1540,7 @@ function* baseSteps(m: Mesh): Generator<undefined, MenBase, undefined> {
 	// meshBody.ts TEE_WEAR: none made for a body baked without it, nor
 	// those outfits for one baked without theirs.)
 	for (let w = 0; w <= TEE_WEAR; w++) {
-		if (
-			(w === 1 && !CLOTH_ON) ||
-			(inStaffWear(w) && !m.staff?.[w - 2]) ||
-			(w === TEE_WEAR && (!m.tee || !CLOTH_ON))
-		) {
+		if (!ownLods(m, w)) {
 			// (Nobody in it: see meshBody.ts inUniform, wearOf.)
 			wears.push(wears[w === TEE_WEAR ? 1 : 0]!);
 			continue;

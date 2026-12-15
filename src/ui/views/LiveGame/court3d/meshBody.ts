@@ -1,5 +1,6 @@
 import { BODY_META } from "./bodyMesh.meta.ts";
 import type { Look } from "./figure.ts";
+import type { BODY_LODS } from "./bodyLods.data.ts";
 import type { ShoeCut } from "./gearEra.ts";
 import { HAND_META } from "./handMesh.meta.ts";
 import { type FingersOn, fingersAtRest, poseFingers } from "./handRig.ts";
@@ -39,7 +40,7 @@ import {
 
 // ---- the mesh, unpacked once -------------------------------------------------
 
-const unpack = <T>(b64: string, make: (buf: ArrayBuffer) => T): T => {
+export const unpack = <T>(b64: string, make: (buf: ArrayBuffer) => T): T => {
 	const bin = atob(b64);
 	const buf = new ArrayBuffer(bin.length);
 	const u8 = new Uint8Array(buf);
@@ -117,6 +118,10 @@ export type Mesh = {
 	// staffFrom) - if the body was baked with one.
 	tee?: { tris: Uint16Array; kind: Uint8Array };
 	teeFrom: number;
+	// His coarser bodies, made once from the mesh as it is baked (see
+	// gpu/men.ts coarserWith, bodyLods.data.ts): not made again on each
+	// device.
+	lods: typeof BODY_LODS;
 };
 // (The mesh itself is fetched only when a man is to be drawn as one - see
 // loadMesh: most never need it.)
@@ -129,7 +134,9 @@ export const loadMesh = (): Promise<void> =>
 		import("./staffMesh.data.ts"),
 		import("./handMesh.data.ts"),
 		import("./streetMesh.data.ts"),
-	]).then(async ([{ BODY_DATA: D }, { STAFF_DATA }, { HAND_DATA: HD }, SD]) => {
+		import("./bodyLods.data.ts"),
+	]).then(async (got) => {
+		const [{ BODY_DATA: D }, { STAFF_DATA }, { HAND_DATA: HD }, SD, L] = got;
 		// (Made in a few pieces, the page's thread let go between them: on a
 		// phone, all of it at once is a long moment of the page held up.)
 		const breath = () =>
@@ -345,6 +352,7 @@ export const loadMesh = (): Promise<void> =>
 			streetFrom,
 			street: st,
 			streetWorn: new Map(),
+			lods: L.BODY_LODS,
 		};
 		edgesApart(mesh);
 	}));

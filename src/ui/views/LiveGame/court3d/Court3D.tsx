@@ -1808,17 +1808,21 @@ const CourtHere = ({
 								{testing ? "Testing…" : "Test"}
 							</button>
 						) : null}
-						{gpuOn ? (
+						{/* The court on its own thread: a test that came out worse on
+						    an iPhone (12-14) - only ever turned off here, where a
+						    device still has it on. A tap meant for Copy log beside
+						    it had turned it back on (12-15). */}
+						{gpuOn && threadAsked ? (
 							<button
 								type="button"
-								title="Draw the 3D game on its own thread, apart from the page, from the next game on (a test)"
+								title="Drawn on its own thread here (a test): tap to turn it off from the next game on"
 								style={LOG_BUTTON}
 								onClick={(e) => {
 									e.stopPropagation();
-									setThreadAsked(courtThreadAsk(!threadAsked));
+									setThreadAsked(courtThreadAsk(false));
 								}}
 							>
-								{threadAsked ? "Thread on" : "Thread off"}
+								Thread on
 							</button>
 						) : null}
 					</div>
