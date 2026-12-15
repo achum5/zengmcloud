@@ -18938,7 +18938,10 @@ export const dribbleIn = (
 	hand?: Hand,
 ): number => {
 	if (
-		!((anim === "dribbleInOutR" || anim === "dribbleInOutBigR") && hand !== "L") &&
+		!(
+			(anim === "dribbleInOutR" || anim === "dribbleInOutBigR") &&
+			hand !== "L"
+		) &&
 		!((anim === "dribbleInOutL" || anim === "dribbleInOutBigL") && hand !== "R")
 	) {
 		return 0;

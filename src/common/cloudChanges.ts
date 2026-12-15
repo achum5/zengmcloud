@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1441,
+		date: "2026-12-15",
+		text: "3D games: dribblers keep the ball in the hand away from a defender reaching in from the side, even with another defender right in front of them, and with defenders on both sides they keep it on the side with more room. Crossovers no longer make the ball and the hand jump in height at the switch, a pass that gets tipped drops from where the hand touched it, and the ball stays put when a shot fake turns into something else.",
+	},
+	{
 		n: 1440,
 		date: "2026-12-15",
 		text: "Daily Schedule: a night's games are now a front page on a new Stories tab, instead of one long article. Your teams come first, each with its best player's line, its place in the standings and its next game. Then the night's top story, Plays of the Night you can tap to watch in 3D, a story for every game, award race moves, and a standings chart of every team's place over the season (tap a team to pick it out). The full article is still there under Read the whole night. A game's page gets the same treatment: each team's best player with a tap to his best play, the plays of the game, and the takeaways and next games side by side, with the whole story a tap away.",

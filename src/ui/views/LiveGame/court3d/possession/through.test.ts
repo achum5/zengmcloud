@@ -274,7 +274,10 @@ describe("on through the catch", () => {
 	});
 
 	test("a recent step-back or side-step carries its direction into the shot", () => {
-		for (const [dx, dy] of [[2.6, 0], [0, -2.6]] as const) {
+		for (const [dx, dy] of [
+			[2.6, 0],
+			[0, -2.6],
+		] as const) {
 			const shooter = track(
 				[
 					{

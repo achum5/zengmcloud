@@ -1708,7 +1708,14 @@ const planPullUp = (
 		first.from = { ...run.to };
 		first.v0 = entry;
 		first.steady = true;
-		const stop = { ...first, t0: plant, t1: off, from: at, v0: brake, v1: drift };
+		const stop = {
+			...first,
+			t0: plant,
+			t1: off,
+			from: at,
+			v0: brake,
+			v1: drift,
+		};
 		first.to = { ...at };
 		first.t1 = plant;
 		first.v1 = brake;

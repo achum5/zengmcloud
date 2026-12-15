@@ -111,7 +111,10 @@ test("planning a dribble leaves the next floor window intact", () => {
 			() => 1,
 			() => true,
 		);
-		assert.deepEqual(ball.filter((s) => s.t0 >= 3000), after);
+		assert.deepEqual(
+			ball.filter((s) => s.t0 >= 3000),
+			after,
+		);
 		assert.isAbove(ball.filter((s) => s.t0 < 3000).length, 1);
 	}
 });
@@ -150,7 +153,10 @@ test("a one-way move must leave the next crossover in its starting hand", () => 
 			);
 			assert.deepEqual(ball.at(-1), next);
 			const last = ball.at(-2)!;
-			assert.equal(last.kind === "hold" && last.hand === hand, style === "cross");
+			assert.equal(
+				last.kind === "hold" && last.hand === hand,
+				style === "cross",
+			);
 		}
 	}
 });

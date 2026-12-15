@@ -1445,8 +1445,21 @@ const AWAY_SETTLE = 350;
 const AWAY_BACK: [number, number] = [1000, 0];
 // (Picked up into both hands after it, none: over by this long before.)
 const AWAY_FREE = 300;
-// A defender square in front sets the available space, but gives no
-// reason to prefer either hand. A second man can still reach from a side.
+// WHO IS ON HIM, moment by moment, as he dribbles: the nearest of them
+// anywhere (`man`), the nearest in reach in front of him or beside him
+// (`near`), and which hand the ball wants to be in away from them (`to`).
+// A man square in front of him takes up his room but sends it to neither
+// hand; one off to a side does, however far the man in front is - and with
+// men to both sides, it goes to the side with more room round the bounce
+// (where his bounce hits the floor at his pace - see bounceSpot), or stays
+// where it is. (Read into PRESSURE, nothing made: asked every 100 ms of
+// every dribble as the game is staged.)
+const THEM_AT: Pt = { x: 0, y: 0 };
+const PRESSURE: { man: number; near: number; to: Hand | undefined } = {
+	man: Infinity,
+	near: Infinity,
+	to: undefined,
+};
 const pressureAt = (
 	them: Track[],
 	t: number,
@@ -1454,18 +1467,17 @@ const pressureAt = (
 	fx: number,
 	fy: number,
 	pace: number,
-) => {
+): typeof PRESSURE => {
 	let man = Infinity;
 	let near = Infinity;
 	let left = Infinity;
 	let right = Infinity;
 	for (const o of them) {
-		const p = floorSpotOf(o, t);
-		if (!p) {
+		if (!floorSpotTo(o, t, THEM_AT)) {
 			continue;
 		}
-		const dx = p.x - at.x;
-		const dy = p.y - at.y;
+		const dx = THEM_AT.x - at.x;
+		const dy = THEM_AT.y - at.y;
 		const d = Math.hypot(dx, dy);
 		man = Math.min(man, d);
 		if (d >= AWAY_NEAR || dx * fx + dy * fy < -0.3 * d) {
@@ -1476,8 +1488,7 @@ const pressureAt = (
 		if (Math.abs(lat) <= AWAY_SIDE) {
 			continue;
 		}
-		// Estimate the bounce on the side this defender can reach using
-		// the same pace and spacing model as the dribbling pose.
+		// (How far he is from the bounce on his side, as the dribble has it.)
 		const [ahead, out] = bounceSpot(pace, d);
 		const gap = Math.hypot(dx * fx + dy * fy - ahead, Math.abs(lat) - out);
 		if (lat > 0) {
@@ -1486,10 +1497,11 @@ const pressureAt = (
 			right = Math.min(right, gap);
 		}
 	}
-	// Keep the current hand when neither side offers clear space.
-	const to: Hand | undefined =
+	PRESSURE.man = man;
+	PRESSURE.near = near;
+	PRESSURE.to =
 		left + AWAY_SIDE < right ? "R" : right + AWAY_SIDE < left ? "L" : undefined;
-	return { man, near, to };
+	return PRESSURE;
 };
 
 const ballAway = (tl: Stepped) => {
