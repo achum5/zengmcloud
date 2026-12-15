@@ -1883,7 +1883,7 @@ export const handsOnFloor = (
 			continue;
 		}
 		let j = k + 1;
-		while (j < ball.length) {
+		while (j < ball.length && ball[j]!.t0 < R) {
 			const n = ball[j]!;
 			if (n.kind !== "hold" || n.pid !== s.pid || n.style !== "dribble") {
 				break;
@@ -1895,7 +1895,10 @@ export const handsOnFloor = (
 		for (let q = k; q < j; q++) {
 			(ball[q] as { hand?: Hand }).hand = own;
 		}
-		stretches.push({ pid: s.pid, a: s.t0, b: ball[j]?.t0 ?? R, own });
+		// The next window can start with the same handler still dribbling.
+		// Its hand and bounce times belong to that window.
+		const b = Math.min(R, ball[j]?.t0 ?? R);
+		stretches.push({ pid: s.pid, a: s.t0, b, own });
 		k = j - 1;
 	}
 	for (const { pid, a, b, own } of stretches) {
@@ -2007,7 +2010,7 @@ export const handsOnFloor = (
 		if (cuts.length > 0) {
 			crossOnCuts(tl, pid, a, b, cuts, undefined, true, true);
 		}
-		ownMoves(tl, wants, pid, h);
+		ownMoves(tl, wants, pid, h, a, b);
 	}
 };
 
@@ -2095,7 +2098,7 @@ export const ownMovesOffFloor = (
 				man,
 			});
 		}
-		ownMoves(tl, wants, pid, h);
+		ownMoves(tl, wants, pid, h, a, b);
 	}
 };
 
@@ -2114,6 +2117,8 @@ const ownMoves = (
 	}[],
 	pid: number,
 	h: number,
+	start: number,
+	stop: number,
 ) => {
 	const set = FLOOR_OWN * Math.pow(h, FLOOR_OWN_POW);
 	const go = FLOOR_OWN_GO * Math.pow(h, FLOOR_OWN_GO_POW);
@@ -2125,6 +2130,8 @@ const ownMoves = (
 		const s = ball[k];
 		return (
 			s?.kind === "hold" &&
+			s.t0 >= start &&
+			s.t0 < stop &&
 			s.pid === pid &&
 			s.style === "dribble" &&
 			!s.still &&
@@ -2177,7 +2184,7 @@ const ownMoves = (
 			k1++;
 		}
 		const a = ball[k0]!.t0;
-		const b = ball[k1 + 1]?.t0 ?? tl.end;
+		const b = Math.min(stop, ball[k1 + 1]?.t0 ?? stop);
 		const other: Hand = held === "R" ? "L" : "R";
 		const pick = (n: number): DribbleMove => {
 			const r = hash01(pid * 29 + n, Math.round(w.t));
