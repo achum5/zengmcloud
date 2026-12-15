@@ -23,7 +23,7 @@ import {
 	rateOf,
 } from "./dribbleClock.ts";
 import { DOWN, floorSpotOf, floorSpotTo } from "./evaluate.ts";
-import type { DribbleMove, Hand } from "./poses.ts";
+import { bounceSpot, type DribbleMove, type Hand } from "./poses.ts";
 import {
 	COURT_H,
 	COURT_W,
@@ -1443,11 +1443,12 @@ const pressureAt = (
 	at: Pt,
 	fx: number,
 	fy: number,
+	pace: number,
 ) => {
 	let man = Infinity;
 	let near = Infinity;
-	let side = Infinity;
-	let to: Hand | undefined;
+	let left = Infinity;
+	let right = Infinity;
 	for (const o of them) {
 		const p = floorSpotOf(o, t);
 		if (!p) {
@@ -1462,11 +1463,22 @@ const pressureAt = (
 		}
 		near = Math.min(near, d);
 		const lat = dx * fy - dy * fx;
-		if (Math.abs(lat) > AWAY_SIDE && d < side) {
-			side = d;
-			to = lat > 0 ? "R" : "L";
+		if (Math.abs(lat) <= AWAY_SIDE) {
+			continue;
+		}
+		// Estimate the bounce on the side this defender can reach using
+		// the same pace and spacing model as the dribbling pose.
+		const [ahead, out] = bounceSpot(pace, d);
+		const gap = Math.hypot(dx * fx + dy * fy - ahead, Math.abs(lat) - out);
+		if (lat > 0) {
+			left = Math.min(left, gap);
+		} else {
+			right = Math.min(right, gap);
 		}
 	}
+	// Keep the current hand when neither side offers clear space.
+	const to: Hand | undefined =
+		left + AWAY_SIDE < right ? "R" : right + AWAY_SIDE < left ? "L" : undefined;
 	return { man, near, to };
 };
 
@@ -1557,7 +1569,7 @@ const ballAway = (tl: Stepped) => {
 			const L = Math.hypot(rim.x - H.x, rim.y - H.y) || 1;
 			const fx = sp > 3 ? vx / sp : (rim.x - H.x) / L;
 			const fy = sp > 3 ? vy / sp : (rim.y - H.y) / L;
-			const { near, to } = pressureAt(them, t, H, fx, fy);
+			const { near, to } = pressureAt(them, t, H, fx, fy, sp);
 			wants.push({ t, to, d: near, sp });
 		}
 		const cuts: Cut[] = [];
@@ -1932,7 +1944,7 @@ export const handsOnFloor = (
 			const vy = (H1.y - H.y) / 0.15;
 			const sp = Math.hypot(vx, vy);
 			const rad = vx * fx + vy * fy;
-			const { man, near, to } = pressureAt(them, t, H, fx, fy);
+			const { man, near, to } = pressureAt(them, t, H, fx, fy, sp);
 			if (near < Infinity) {
 				wants.push({ t, to, away: true, d: near, sp, rad, man });
 				continue;

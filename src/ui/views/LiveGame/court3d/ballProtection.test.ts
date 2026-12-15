@@ -3,7 +3,12 @@ import type { BallSeg, Track } from "./director.ts";
 import { rimX } from "./geometry.ts";
 import { handsOnFloor } from "./stepper.ts";
 
-const protect = (left: boolean, help: number, reverse: boolean) => {
+const protect = (
+	left: boolean,
+	help: number,
+	reverse: boolean,
+	other: [number, number] = [3, 0],
+) => {
 	const dir = Math.sign(rimX(0) - 47);
 	const tracks = new Map<number, Track>();
 	const add = (pid: number, ahead: number, side: number) => {
@@ -21,13 +26,13 @@ const protect = (left: boolean, help: number, reverse: boolean) => {
 	};
 	add(1, 0, 0);
 	if (!reverse) {
-		add(2, 3, 0);
+		add(2, other[0], left ? -other[1] : other[1]);
 	}
 	if (help !== 0) {
 		add(3, 1, help * (left ? 3.2 : -3.2));
 	}
 	if (reverse) {
-		add(2, 3, 0);
+		add(2, other[0], left ? -other[1] : other[1]);
 	}
 	const ball: BallSeg[] = [
 		{ kind: "hold", pid: 1, t0: 0, style: "dribble" },
@@ -49,5 +54,21 @@ test("a square defender cannot mask a second defender on the ball hand", () => {
 		assert.isFalse(protect(left, -1, false));
 		assert.isTrue(protect(left, 1, false));
 		assert.isTrue(protect(left, 1, true));
+	}
+});
+
+test("balanced traps do not force a switch based on defender order", () => {
+	for (const left of [false, true]) {
+		for (const reverse of [false, true]) {
+			assert.isFalse(protect(left, 1, reverse, [1, 3.2]));
+		}
+	}
+});
+
+test("side pressure at the bounce beats a closer defender near midline", () => {
+	for (const left of [false, true]) {
+		for (const reverse of [false, true]) {
+			assert.isTrue(protect(left, 1, reverse, [3, 0.6]));
+		}
 	}
 });
