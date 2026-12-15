@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1446,
+		n: 1447,
 		date: "2026-12-15",
 		text: "3D games: chest passes look like real ones now. The passer pushes the ball straight out from the chest and lets it go about shoulder high, instead of lifting it up past the chin, and afterward the arms stay pointed at the target with the hands turned out, instead of flinging out wide. Bounce passes are pushed out at the floor and followed through the same way.",
+	},
+	{
+		n: 1446,
+		date: "2026-12-15",
+		text: "3D games: long lob passes no longer float way up in the air. They go up and come down over the defense about as high as NBA passes that long. Dribblers bounce the ball lower when they dribble quickly and higher when they take it slow, the way NBA players do, and outlet passes after a rebound are thrown to meet the man as he gets there instead of after he stops and waits.",
 	},
 	{
 		n: 1445,

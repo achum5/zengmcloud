@@ -18730,13 +18730,15 @@ const DRIBBLE_LOW = { f: 0.82, s: 1.18, u: 0.12 };
 const DRIBBLE_TOP_AHEAD = { f: 1.3, s: 0.88, u: 0.87 };
 const DRIBBLE_LOW_AHEAD = { f: 1.72, s: 0.96, u: 0.3 };
 // With room to dribble in (see open in posed), the top of the bounce that
-// much higher (feet): up round his waist with nobody near him. (NBA
-// tracking, 17 games: the ball's top 3.3 ft with a man within 3 ft, 3.4 at
-// 3 to 6, 3.9 at 6 to 10, 4.2 further, on men 5.4 ft to the shoulder - on
-// ours, 4.6, that is 2.8, 2.9, 3.3, 3.5. Ours, on the learned plays the
-// game draws: 2.84, 2.81, 3.10, 3.37. Each bounce higher or lower again by
-// how long it takes: see liftAt in evaluate.ts.)
-const DRIBBLE_OPEN_UP = 0.9;
+// much higher (feet). (NBA tracking, 17 games: the ball's top 3.3 ft with a
+// man within 3 ft, 3.4 at 3 to 6, 3.9 at 6 to 10, 4.2 further - most of it
+// his beat, slower the more room he has, and a slower bounce a higher one:
+// see longBy in dribbleClock.ts. Bounces as long as each other, 6 games at
+// 25 Hz: 0.046 ft higher a foot further off him the nearest man is - 0.3
+// ft from OPEN_NEAR to OPEN_FAR, 0.26 on our men, 0.85 of a real one to the
+// shoulder. With his room in his beat AND all of it here, the top was had
+// up under his shoulder by any room at all, his beat no matter.)
+const DRIBBLE_OPEN_UP = 0.26;
 // The top of a fine handler's bounce, that much lower (feet) - and a poor
 // one's that much higher (see dribbleArm).
 const DRIBBLE_LOWER = 0.2;
