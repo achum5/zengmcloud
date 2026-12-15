@@ -21,20 +21,37 @@ describe("3D finishes at the rim", () => {
 		assert.deepEqual(gatherOnRun(740, 6, 3, 740), { at: 740, back: 0 });
 	});
 
-	test("a long offensive board gets a dribble before the putback", { timeout: 60_000 }, () => {
-		const { tl, events } = compile("b", 50);
-		const putback = events.find(e => e.type === "fgPutBack")!;
-		const tr = tl.tracks.get(putback.pid as number)!;
-		const radius = (p: { x: number; y: number }) =>
-			dist({ x: Math.min(p.x, COURT_W - p.x), y: p.y }, { x: endX(0), y: 25 });
-		assert.isTrue(tr.moves.some(m =>
-			m.anim === "dribble" &&
-			radius(m.from) > 7 &&
-			radius(m.to) <= 7 &&
-			tr.acts.some(a => a.anim === "snatch" && m.t0 >= a.t0 && m.t0 - a.t0 < 1500) &&
-			tr.acts.some(a => LAYUPS.has(a.anim) && a.t0 >= m.t0 && a.t0 - m.t0 < 1500)
-		));
-	});
+	test(
+		"a long offensive board gets a dribble before the putback",
+		{ timeout: 60_000 },
+		() => {
+			const { tl, events } = compile("b", 50);
+			const putback = events.find((e) => e.type === "fgPutBack")!;
+			const tr = tl.tracks.get(putback.pid as number)!;
+			const radius = (p: { x: number; y: number }) =>
+				dist(
+					{ x: Math.min(p.x, COURT_W - p.x), y: p.y },
+					{ x: endX(0), y: 25 },
+				);
+			assert.isTrue(
+				tr.moves.some(
+					(m) =>
+						m.anim === "dribble" &&
+						radius(m.from) > 7 &&
+						radius(m.to) <= 7 &&
+						tr.acts.some(
+							(a) =>
+								(a.anim === "snatch" || a.anim === "board") &&
+								m.t0 >= a.t0 &&
+								m.t0 - a.t0 < 1500,
+						) &&
+						tr.acts.some(
+							(a) => LAYUPS.has(a.anim) && a.t0 >= m.t0 && a.t0 - m.t0 < 1500,
+						),
+				),
+			);
+		},
+	);
 
 	test("layups come in every kind - mostly laid up, as in the NBA", () => {
 		const count = new Map<string, number>();

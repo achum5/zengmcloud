@@ -307,10 +307,14 @@ export const playShot = (
 			const glassZ = z - edgeZ;
 			const d2 = glassX * glassX + glassY * glassY + glassZ * glassZ;
 			if (d2 < BALL_R * BALL_R) {
+				// (Its face is the court's side of it: a ball whose middle is
+				// in the glass's square, even a little through it, comes
+				// back out the front - only off an edge does it go round.)
+				const face = glassY === 0 && glassZ === 0;
 				const distance = Math.sqrt(d2);
-				const nx = distance > 0 ? glassX / distance : away;
-				const ny = distance > 0 ? glassY / distance : 0;
-				const nz = distance > 0 ? glassZ / distance : 0;
+				const nx = face || distance === 0 ? away : glassX / distance;
+				const ny = face || distance === 0 ? 0 : glassY / distance;
+				const nz = face || distance === 0 ? 0 : glassZ / distance;
 				const vn = vx * nx + vy * ny + vz * nz;
 				if (vn < 0) {
 					contact(nx, ny, nz, vn, BOARD_BOUNCE, GLASS_GRIP);
@@ -460,7 +464,8 @@ const sampleInterval = (
 			}
 		}
 	}
-	const u = left === values && right === values ? f - i : (ms - start) / (end - start);
+	const u =
+		left === values && right === values ? f - i : (ms - start) / (end - start);
 	return { left, right, a, b, u };
 };
 
@@ -853,7 +858,8 @@ export const turnsOf = (
 	for (let k = 3; k < ws.length; k += 3) {
 		// A collision changes the spin only after the step that reaches it.
 		// Leave the regular samples in place for drag and floor playback.
-		const start = changes && next < changes.length && changes[next]! <= step + SUB
+		const start =
+			changes && next < changes.length && changes[next]! <= step + SUB
 				? k - 3
 				: k;
 		let ax = ws[start]!;

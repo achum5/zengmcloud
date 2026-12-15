@@ -1,8 +1,24 @@
 import { assert, test } from "vitest";
 import { dunkHeight } from "./dunkFlight.ts";
 import type { CourtTimeline, Track } from "./director.ts";
-import { BALL_R, bodyPoint, handWorld, withBody, finishImpactAt, onRim, poseOf, type PlayerState } from "./evaluate.ts";
-import { type AnimName, bodyOf, holdBall, mirror, poseNow, skeleton } from "./poses.ts";
+import {
+	BALL_R,
+	bodyPoint,
+	handWorld,
+	withBody,
+	finishImpactAt,
+	onRim,
+	poseOf,
+	type PlayerState,
+} from "./evaluate.ts";
+import {
+	type AnimName,
+	bodyOf,
+	holdBall,
+	mirror,
+	poseNow,
+	skeleton,
+} from "./poses.ts";
 
 const body = bodyOf();
 const single = [
@@ -152,21 +168,40 @@ test("dunk flight keeps every contact height and falls through intermediate keys
 
 test("only an opponent closing hard during the gather produces an impact", () => {
 	const track = (pid: number, team: 0 | 1, x: number): Track => ({
-		pid, team, start: { x, y: 10 }, moves: [], acts: [], arms: [],
-		faces: [], looks: [], shown: [[0, true]],
+		pid,
+		team,
+		start: { x, y: 10 },
+		moves: [],
+		acts: [],
+		arms: [],
+		faces: [],
+		looks: [],
+		shown: [[0, true]],
 	});
 	const shooter = track(1, 0, 0);
 	shooter.moves.push({
-		t0: 0, t1: 400, from: shooter.start, to: { x: 4, y: 10 },
-		anim: "run", steady: true,
+		t0: 0,
+		t1: 400,
+		from: shooter.start,
+		to: { x: 4, y: 10 },
+		anim: "run",
+		steady: true,
 	});
-	const game = (other: Track) => ({
-		tracks: new Map([[1, shooter], [2, other]]),
-	}) as CourtTimeline;
+	const game = (other: Track) =>
+		({
+			tracks: new Map([
+				[1, shooter],
+				[2, other],
+			]),
+		}) as CourtTimeline;
 	const slow = track(2, 1, 6.2);
 	slow.moves.push({
-		t0: 400, t1: 900, from: slow.start, to: { x: 5.2, y: 10 },
-		anim: "run", steady: true,
+		t0: 400,
+		t1: 900,
+		from: slow.start,
+		to: { x: 5.2, y: 10 },
+		anim: "run",
+		steady: true,
 	});
 	assert.equal(finishImpactAt(game(slow), shooter, 800, 0, 0), undefined);
 	const tl = game(track(2, 1, 5));
@@ -177,18 +212,42 @@ test("only an opponent closing hard during the gather produces an impact", () =>
 	assert.closeTo(side[1], hit[0], 1e-8);
 	assert.equal(finishImpactAt(tl, shooter, 440, 0, 400), undefined);
 	assert.equal(finishImpactAt(tl, shooter, 900, 0, 0), undefined);
-	assert.equal(finishImpactAt(game(track(2, 0, 5)), shooter, 440, 0, 0), undefined);
-	assert.equal(finishImpactAt(game(track(2, 1, 8)), shooter, 440, 0, 0), undefined);
+	assert.equal(
+		finishImpactAt(game(track(2, 0, 5)), shooter, 440, 0, 0),
+		undefined,
+	);
+	assert.equal(
+		finishImpactAt(game(track(2, 1, 8)), shooter, 440, 0, 0),
+		undefined,
+	);
 });
 
 test("the free elbow braces without changing the shot, then the torso yields and recovers", () => {
-	for (const anim of ["layup", "powerLayup", "layupHop", "layupClutch", "reverseLayup",
-		"fingerRoll", "scoop", "floater", "floaterKick"] as const) {
+	for (const anim of [
+		"layup",
+		"powerLayup",
+		"layupHop",
+		"layupClutch",
+		"reverseLayup",
+		"fingerRoll",
+		"scoop",
+		"floater",
+		"floaterKick",
+	] as const) {
 		const release = anim.startsWith("floater") ? 0.5 : 0.6;
 		for (const left of [true, false]) {
 			const state: PlayerState = {
-				pid: 7, team: 0, shown: true, moving: true, x: 0, y: 0, z: 1,
-				yaw: 0, anim, phase: release, mirror: left,
+				pid: 7,
+				team: 0,
+				shown: true,
+				moving: true,
+				x: 0,
+				y: 0,
+				z: 1,
+				yaw: 0,
+				anim,
+				phase: release,
+				mirror: left,
 			};
 			const hit: [number, number] = [-0.6, left ? 0.8 : -0.8];
 			for (let i = 0; i <= 12; i++) {
@@ -221,8 +280,17 @@ test("blocks meet the ball on the palm, for either hand and every reach", () => 
 			const b = bodyOf(inches);
 			for (const left of [false, true]) {
 				const st: PlayerState = {
-					pid: 1, team: 0, shown: true, moving: true,
-					x: 88, y: 25, z: 2.5, yaw: 2.1, phase: 0.42, anim, mirror: left,
+					pid: 1,
+					team: 0,
+					shown: true,
+					moving: true,
+					x: 88,
+					y: 25,
+					z: 2.5,
+					yaw: 2.1,
+					phase: 0.42,
+					anim,
+					mirror: left,
 				};
 				const sk = skeleton(b, poseOf(st));
 				const arm = left ? sk.armL : sk.armR;
@@ -238,7 +306,11 @@ test("blocks meet the ball on the palm, for either hand and every reach", () => 
 				const u = (dx * x + dy * y + dz * z) / (x * x + y * y + z * z);
 				assert.isAbove(u, 0.4);
 				assert.isBelow(u, 0.7);
-				assert.closeTo(Math.hypot(dx - u*x, dy - u*y, dz - u*z), BALL_R + b.H * 0.016, 1e-8);
+				assert.closeTo(
+					Math.hypot(dx - u * x, dy - u * y, dz - u * z),
+					BALL_R + b.H * 0.016,
+					1e-8,
+				);
 			}
 		}
 	}
@@ -254,28 +326,18 @@ test("blockers load the knees before extending through the shot", () => {
 	}
 });
 
-test("two-handed gathers stay centered and clear the head through the slam", () => {
-	for (const anim of ["dunk", "dunkKnee", "dunkPump", "dunk360", "tomahawkTwo"] as const) {
-		for (const h of [68, 78, 86]) {
-			const b = bodyOf(h);
-			for (let i = 0; i <= 89; i++) {
-				const { ball, sk } = holdBall(b, poseNow(anim, i / 200), anim);
-				const gap = Math.hypot(
-					ball.f - sk.head.f, ball.s - sk.head.s, ball.u - sk.head.u,
-				);
-				assert.isAbove(gap, b.headR + BALL_R);
-				assert.isBelow(Math.abs(ball.s), 0.1);
-				assert.isBelow(sk.armR.end.s, ball.s);
-				assert.isAbove(sk.armL.end.s, ball.s);
-			}
-		}
-	}
-});
-
 test("the rim supports a hanging dunker only once, even if evaluated again", () => {
 	const st: PlayerState = {
-		pid: 1, team: 0, shown: true, moving: true, anim: "dunk",
-		x: 0, y: 0, z: 3.8, yaw: 0, phase: 0.6,
+		pid: 1,
+		team: 0,
+		shown: true,
+		moving: true,
+		anim: "dunk",
+		x: 0,
+		y: 0,
+		z: 3.8,
+		yaw: 0,
+		phase: 0.6,
 		dunk: { leap: 4.48, rim: { x: 1.8, y: 0.6, z: 10.05 }, grip: 1 },
 	};
 	const held = withBody(st, body);

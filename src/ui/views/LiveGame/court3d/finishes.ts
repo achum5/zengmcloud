@@ -18,7 +18,11 @@
 export const gatherRadius = (dunk: boolean): number => (dunk ? 6 : 7);
 
 export type FinishName =
-	"layup" | "fingerRoll" | "reverseLayup" | "powerLayup" | "scoop";
+	| "layup"
+	| "fingerRoll"
+	| "reverseLayup"
+	| "powerLayup"
+	| "scoop";
 
 export type FinishIn = {
 	// His pace over the last half second (feet a second).

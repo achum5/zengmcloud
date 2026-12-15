@@ -8765,7 +8765,9 @@ const playerAt = (
 		!plain &&
 		leap?.jump &&
 		now.z > 0 &&
-		(LAYUPS.has(leap.anim) || leap.anim === "floater" || leap.anim === "floaterKick") &&
+		(LAYUPS.has(leap.anim) ||
+			leap.anim === "floater" ||
+			leap.anim === "floaterKick") &&
 		!stoppageAt(tl, t)
 	) {
 		const hit = finishImpactAt(tl, tr, t, yaw, leap.t0);
@@ -12227,12 +12229,12 @@ const absorbFinish = (p: Pose, st: PlayerState): Pose => {
 	if (!hit || plain || st.z <= 0) {
 		return p;
 	}
-	const release = st.anim === "floater" || st.anim === "floaterKick" ? 0.5 : 0.6;
+	const release =
+		st.anim === "floater" || st.anim === "floaterKick" ? 0.5 : 0.6;
 	const after = st.phase - release;
 	const air = smooth01(st.z / 0.5) * smooth01((0.93 - st.phase) / 0.15);
-	const yieldToHit = st.holding || st.grip !== undefined
-		? 0
-		: air * smooth01(after / 0.12);
+	const yieldToHit =
+		st.holding || st.grip !== undefined ? 0 : air * smooth01(after / 0.12);
 	const brace = st.keys ? yieldToHit : air * smooth01((after + 0.12) / 0.12);
 	if (brace <= 0) {
 		return p;
@@ -12254,10 +12256,7 @@ const absorbFinish = (p: Pose, st: PlayerState): Pose => {
 	};
 };
 const ownPoseOf = (st: PlayerState): Posed => {
-	const p0 = absorbFinish(
-		hanging(poseFor(st), st.aloft ?? aloftAt(st.z)),
-		st,
-	);
+	const p0 = absorbFinish(hanging(poseFor(st), st.aloft ?? aloftAt(st.z)), st);
 	const turned = lookTwist(st);
 	const p = turned ? { ...p0, twist: p0.twist + turned } : p0;
 	const q = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
@@ -13327,7 +13326,9 @@ export const handWorld = (
 	const st = withBody(st0, body);
 	const sk = onRim(skeleton(body, poseOf(st)), st, body);
 	if (
-		(st.anim === "block" || st.anim === "blockTwo" || st.anim === "blockSwat") &&
+		(st.anim === "block" ||
+			st.anim === "blockTwo" ||
+			st.anim === "blockSwat") &&
 		which === (st.mirror ? "far" : "near")
 	) {
 		return bodyPoint(st, blockContact(body, st.mirror ? sk.armL : sk.armR));

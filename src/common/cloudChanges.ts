@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1423,
+		date: "2026-12-14",
+		text: "3D games: shot blockers load up and get their hand to the ball right as it arrives, a layup or floater bumped in the air throws out the free arm and recovers before landing, and a shot that clips the edge or corner of the backboard kicks off it the way it really would, its spin changing at the moment it hits. A long offensive rebound gets a dribble back in before the putback, and a cutter keeps running through the catch before gathering for the layup.",
+	},
+	{
 		n: 1422,
 		date: "2026-12-14",
 		text: "3D games: each part of a game is built about a fifth faster, so games get going sooner and phones spend less time working in the background while you watch.",

@@ -92,7 +92,10 @@ describe("3D ball at the rim", () => {
 	});
 
 	test("glass and rim friction start turning the ball only after contact", () => {
-		for (const [x, vx, vz] of [[5, -12, -5], [7.75, -7, -4]] as const) {
+		for (const [x, vx, vz] of [
+			[5, -12, -5],
+			[7.75, -7, -4],
+		] as const) {
 			const p = playShot(
 				0,
 				{ x, y: 25, z: 11.5 },
@@ -382,6 +385,27 @@ describe("backboard edges", () => {
 		assert.deepEqual(corner.touches[0]!.at, { x: 90, y: 28, z: 13 });
 		assert.isAbove(corner.end.v.z, 0);
 		assert.isAbove(corner.end.v.y, 0);
+	});
+
+	// (A ball in a man's hand up at the glass - a dunk under it - can start
+	// a play with its middle a little through the face: it comes out the
+	// court's side, never on through to the back.)
+	test("a ball started a little through the glass comes out the front", () => {
+		for (const side of [0, 1] as const) {
+			const dir = side === 0 ? -1 : 1;
+			const glass = rimX(side) + dir * 1.25;
+			const p = playShot(
+				side,
+				{ x: glass + dir * 0.1, y: 25, z: 11 },
+				{ x: dir * 2, y: 0, z: -2 },
+				100,
+				0,
+			);
+			// (After where it starts.)
+			for (let i = 3; i < p.pts.length; i += 3) {
+				assert.isAbove(-dir * (p.pts[i]! - glass), 0.38, `${side} ${i / 3}`);
+			}
+		}
 	});
 
 	test("a sphere clearing the diagonal of the corner stays untouched", () => {

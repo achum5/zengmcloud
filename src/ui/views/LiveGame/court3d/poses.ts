@@ -4165,19 +4165,50 @@ const wingLanding = dunkLanding(true);
 // takeoff, then lead with the elbow and finish extending just before the
 // director's contact at 0.42. The second arm either follows or balances.
 const blockRise = (both: boolean): [number, Pose][] => [
-	[0, pose({
-		hipN: 23, kneeN: 56, hipF: 34, kneeF: 54,
-		shN: 46, elN: 92, shF: 40, elF: 96, lean: 12,
-	})],
-	[0.06, pose({
-		hipN: 31, kneeN: 72, hipF: 42, kneeF: 70,
-		shN: 66, elN: 86, shF: both ? 62 : 50, elF: 88, lean: 17,
-	})],
-	[0.22, pose({
-		hipN: 6, kneeN: 22, hipF: 16, kneeF: 32,
-		shN: 128, elN: 42, shF: both ? 122 : 84,
-		elF: both ? 46 : 60, abF: both ? 14 : 22, lean: 4, toe: 0.85,
-	})],
+	[
+		0,
+		pose({
+			hipN: 23,
+			kneeN: 56,
+			hipF: 34,
+			kneeF: 54,
+			shN: 46,
+			elN: 92,
+			shF: 40,
+			elF: 96,
+			lean: 12,
+		}),
+	],
+	[
+		0.06,
+		pose({
+			hipN: 31,
+			kneeN: 72,
+			hipF: 42,
+			kneeF: 70,
+			shN: 66,
+			elN: 86,
+			shF: both ? 62 : 50,
+			elF: 88,
+			lean: 17,
+		}),
+	],
+	[
+		0.22,
+		pose({
+			hipN: 6,
+			kneeN: 22,
+			hipF: 16,
+			kneeF: 32,
+			shN: 128,
+			elN: 42,
+			shF: both ? 122 : 84,
+			elF: both ? 46 : 60,
+			abF: both ? 14 : 22,
+			lean: 4,
+			toe: 0.85,
+		}),
+	],
 ];
 
 export const ANIMS = {
@@ -18404,10 +18435,6 @@ export const armOver = (
 // the hand is either side of it (of his height).
 const PALM_AT = 0.044;
 const PALM_THICK = 0.016;
-const TWO_HAND_DUNKS = new Set<AnimName>([
-	"dunk", "dunkKnee", "dunkPump", "tomahawkTwo", "dunk360",
-]);
-
 // Meet a blocked shot on the forward face of the raised palm. Project
 // forward onto the plane perpendicular to the fingers, so a cocked wrist
 // moves the contact with it. Both flights share this ball center.
@@ -18641,30 +18668,6 @@ export const holdBall = (
 			r.end.s + d.s * R * 1.15,
 			r.end.u + d.u * R * 1.15,
 		);
-	}
-	// A two-handed finish carries the ball between the shoulders through
-	// the overhead arc. Both wrists follow the sides of the same ball.
-	if (TWO_HAND_DUNKS.has(anim)) {
-		const ball = mix(two, v3(one.f, 0, one.u), w);
-		// Guide the gather around the forehead into the overhead arc.
-		const df = ball.f - sk.head.f;
-		const du = ball.u - sk.head.u;
-		const distance = Math.hypot(df, du);
-		const clear = b.headR + R + 0.04;
-		if (distance < clear + 0.1) {
-			const gap = clear - distance;
-			const push = gap >= 0.1 ? gap : (gap + 0.1) ** 2 / 0.4;
-			ball.f += distance > 0 ? (push * df) / distance : push;
-			ball.u += distance > 0 ? (push * du) / distance : 0;
-		}
-		return {
-			ball,
-			sk: {
-				...sk,
-				armR: armTo(b, sk.chest, side(ball, -1), q.wrN, -1),
-				armL: armTo(b, sk.chest, side(ball, 1), q.wrF, 1),
-			},
-		};
 	}
 	const ball = mix(two, one, w);
 	const armR =
