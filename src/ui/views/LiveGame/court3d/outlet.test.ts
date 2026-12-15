@@ -9,11 +9,14 @@ const body = bodyOf();
 describe("3D outlets", () => {
 	test(
 		"a defensive rebound by a man who isn't a ball handler is given up to one",
-		{ timeout: 120_000 },
+		{ timeout: 300_000 },
 		() => {
 			let boards = 0;
 			let carried = 0;
-			for (const seed of ["b1", "b2", "b3"]) {
+			// (Six games: one game's few boards swing the share by seed - on
+			// master 3 of 76 over the first three, 12 of 172 over the next
+			// six, six of them in one game.)
+			for (const seed of ["b1", "b2", "b3", "b4", "b5", "b6"]) {
 				const { tl, events, players } = compile(seed, 160);
 				const handles = new Map(
 					players.map((p) => [p.pid, p.skills?.includes("B") ?? false]),
@@ -55,7 +58,7 @@ describe("3D outlets", () => {
 					}
 				}
 			}
-			assert.isAtLeast(boards, 40);
+			assert.isAtLeast(boards, 120);
 			assert.isAtMost(carried / boards, 0.1, `${carried} of ${boards}`);
 		},
 	);

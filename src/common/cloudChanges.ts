@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1437,
+		date: "2026-12-15",
+		text: "3D games: when a shot misses and the other team gets the rebound, the team that shot turns and heads back on defense as soon as they see the ball come off the rim, instead of waiting until someone has grabbed it. After a missed last free throw, the shooter and his teammates on the lane get back about a second sooner, and his teammates up top wait to see who rebounds it instead of drifting back while the ball is in the air.",
+	},
+	{
 		n: 1436,
 		date: "2026-12-15",
 		text: "3D games and the Nightly Recap: the Full size button now fills the browser window instead of putting the browser into its own full screen, which was sometimes finicky. Press Esc or the button again to go back to the page.",

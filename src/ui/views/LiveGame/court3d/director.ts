@@ -1449,6 +1449,9 @@ const SHOT_FOLLOW_IN = 15;
 // stopped at half court where the ball comes up: as far as this from it -
 // to no nearer than this.
 const BACK_REACT = 250;
+// (A shot played out at the rim is decided no longer than this (ms) after
+// it first touches it - see missedAt.)
+const RIM_PLAY_MOST = 3000;
 // The new sim's defense (see defending): back and onto his man himself from
 // this long after the ball changes hands (ms).
 const TURN_READ = BACK_REACT;
@@ -1831,6 +1834,12 @@ const CRASH_LAG = 220;
 // jumper's from this long (ms) after the shooter gathers it - see
 // crashTheGlass.)
 const FT_PLAY_LEAD = 250;
+// ... the shooter's men up top at this pace (ft/s, his own draw between):
+// eased about, not on their way back. (NBA tracking, 6 games, the shooting
+// team's men out past 20 ft while a free throw is up: going a median 1.5
+// ft/s, none of it back - 0.0 ft/s away from the rim, the quartiles -1.0
+// and +1.0; ours, on a jumper's pace, went straight back at 4-7.)
+const FT_BACK_PACE: [number, number] = [1, 2.5];
 // A man this poor a shooter from where he shoots it (0 to 1, see level)
 // pushes it (see PUSH_JUMPER).
 const PUSH_BELOW = 0.3;
@@ -3901,6 +3910,12 @@ class Director {
 	// The ball at the end of everything scheduled so far - and which hand it
 	// is in, while he dribbles.
 	private holder: number | undefined;
+	// When the last shot played out at the rim first got there (ms): its
+	// first touch of the iron or the glass (see missedAt).
+	private rimFirst = -Infinity;
+	// The shooter's men set up top for the last free throw, and when it got
+	// to the rim (see getBack).
+	private upTop: { at: number; men: number[] } | undefined;
 	private ballHand: Hand = "R";
 	private ballHandOf: number | undefined;
 	private ballAt: Pt3 = { x: COURT_W / 2, y: COURT_H / 2, z: 4 };
@@ -8656,6 +8671,26 @@ class Director {
 		});
 	}
 
+	// When the miss the last board came off got to the rim - its first
+	// touch of it, played out there (see rimFirst) - or the hand that
+	// blocked it; undefined if the last beat is no board off one.
+	private missedAt(): number | undefined {
+		const k = this.beats.findLastIndex((b) => b.type !== "sub");
+		if (this.beats[k]?.type !== "drb" && this.beats[k]?.type !== "orb") {
+			return undefined;
+		}
+		const b = this.beats.slice(0, k).findLast((x) => x.type !== "sub");
+		const kind = b && resultOf(b.type)?.kind;
+		if (!b || !(kind === "miss" || kind === "block" || b.type === "missFt")) {
+			return undefined;
+		}
+		return kind !== "block" &&
+			this.rimFirst <= b.actionStart &&
+			b.actionStart - this.rimFirst < RIM_PLAY_MOST
+			? this.rimFirst
+			: b.actionStart;
+	}
+
 	// When he is done with whatever he is in the middle of at t - up for a
 	// board, boxing a man out - and free to go.
 	private doneWith(pid: number, t: number): number {
@@ -9872,23 +9907,73 @@ class Director {
 	// sits back deep the one who gets back hard. (Not flat out: the man
 	// bringing it up reads how many of them are back - see upTheFloor - and
 	// the five who play it get back no quicker than real men.)
-	private getBack(def: Side, t: number, flatOut: boolean) {
+	//
+	// A miss of theirs they lose the board on (`missed`: when it got to the
+	// rim), each turns as he reads it off the rim - not once it is had:
+	// the man in the fight for it once he is done with that (boxing out, up
+	// for it, a hand at it - till it is had), the rest at once, the drift
+	// back he was on while it was up turned into his run. (NBA tracking, 6
+	// games, the shooting team after a defensive board: each turned back a
+	// median 0.6 s after it got to the rim out on the floor, 1.2 s a man in
+	// the fight for it - however long it took to be had. Ours turned only
+	// once it was: off a missed last free throw, the shooter and the men on
+	// the lane a second later than NBA men.)
+	private getBack(def: Side, t: number, flatOut: boolean, missed?: number) {
 		const rx = rimX(other(def));
 		const runs: { pid: number; P: Pt; to: Pt; at: number }[] = [];
 		this.slots(def).forEach((pid, j) => {
 			const P = this.posOf(pid);
-			const out = Math.abs(P.x - rx);
-			if (out < BACK_FROM) {
+			if (missed === undefined) {
+				if (Math.abs(P.x - rx) < BACK_FROM) {
+					return;
+				}
+				runs.push({
+					pid,
+					P,
+					to: { x: rx, y: P.y + (COURT_H / 2 - P.y) * BACK_PINCH },
+					at: this.doneWith(
+						pid,
+						t + BACK_REACT + j * 60 + this.turnLag(pid, t, "diq"),
+					),
+				});
 				return;
 			}
+			// (Set out past the arc for a free throw, the shooter's men wait to
+			// see it had: off a missed free throw nobody runs - theirs all in
+			// on the lane for it. NBA men up top turned a median 1.8 s after
+			// it got to the rim, 0.6 s after it was had - the shooter 0.8.)
+			if (this.upTop?.at === missed && this.upTop.men.includes(pid)) {
+				if (Math.abs(P.x - rx) >= BACK_FROM) {
+					runs.push({
+						pid,
+						P,
+						to: { x: rx, y: P.y + (COURT_H / 2 - P.y) * BACK_PINCH },
+						at: this.doneWith(
+							pid,
+							t + BACK_REACT + j * 60 + this.turnLag(pid, t, "diq"),
+						),
+					});
+				}
+				return;
+			}
+			let at = missed + j * 60 + this.turnLag(pid, missed, "diq");
+			for (const a of [...(this.track(pid)?.acts ?? [])].sort(
+				(x, y) => x.t0 - y.t0,
+			)) {
+				if (a.t1 > at && a.t0 < t) {
+					at = a.t1;
+				}
+			}
+			const Q = this.posAt(pid, at);
+			if (Math.abs(Q.x - rx) < BACK_FROM) {
+				return;
+			}
+			this.stopRun(pid, at);
 			runs.push({
 				pid,
-				P,
-				to: { x: rx, y: P.y + (COURT_H / 2 - P.y) * BACK_PINCH },
-				at: this.doneWith(
-					pid,
-					t + BACK_REACT + j * 60 + this.turnLag(pid, t, "diq"),
-				),
+				P: Q,
+				to: { x: rx, y: Q.y + (COURT_H / 2 - Q.y) * BACK_PINCH },
+				at,
 			});
 		});
 		// Each back down his own lane - two that went in to the glass
@@ -10500,7 +10585,8 @@ class Director {
 				this.inBackcourt(team, handler) &&
 				quick(last === "stl" || last === "tov" ? "steal" : "board");
 			// (Back from as soon as it is theirs - the board, the steal - not
-			// once this is staged, the ball chinned or picked up.)
+			// once this is staged, the ball chinned or picked up. Off a miss,
+			// read off the rim: see getBack.)
 			if (phase === "loose") {
 				const b = this.beats.at(-1);
 				this.getBack(
@@ -10509,6 +10595,7 @@ class Director {
 						? Math.min(t, b.actionStart)
 						: t,
 					transition,
+					b?.type === "drb" ? this.missedAt() : undefined,
 				);
 			}
 			// No break on: he turns and brings it up (fast, below).
@@ -18768,6 +18855,7 @@ class Director {
 		};
 		const found = findShot(team, from, flight, want, rand);
 		if (!found) {
+			this.rimFirst = -Infinity;
 			return undefined;
 		}
 		// Out of his hands to where the play at the rim takes it over, spinning
@@ -18791,6 +18879,7 @@ class Director {
 		this.holder = undefined;
 		this.ballAt = { ...found.play.end.p };
 		const play = found.play;
+		this.rimFirst = t0 + (play.touches[0]?.t ?? play.decided);
 		const last = play.touches.filter((h) => h.t <= play.decided).at(-1);
 		// Off the rim, where it comes down into a rebounder's reach.
 		const e = play.end;
@@ -19361,6 +19450,9 @@ class Director {
 		// The man of ours who is to take it off theirs or foul him on
 		// purpose as soon as it is theirs (see hunterAfter), and whom.
 		hunt?: { pid: number; on: number },
+		// How quick (ft/s, his own draw between) the shooter's men out on
+		// the floor drift back while it is up (see SHOT_BACK_PACE).
+		backPace: [number, number] = SHOT_BACK_PACE,
 	) {
 		// Everybody plays it as it goes up: into each other well before it
 		// comes down.
@@ -19518,8 +19610,7 @@ class Director {
 				// at an easy pace, eyes on it - not a dash back a few steps and
 				// stood watching. Real men stand 11% of the time a shot is up,
 				// going a median 4.8 ft/s.)
-				const pace =
-					SHOT_BACK_PACE[0] + (SHOT_BACK_PACE[1] - SHOT_BACK_PACE[0]) * draw();
+				const pace = backPace[0] + (backPace[1] - backPace[0]) * draw();
 				const k = Math.min(
 					SHOT_BACK_MOST,
 					(pace * Math.max(0, until + SHOT_BACK_ON - r0)) / 1000,
@@ -19541,7 +19632,7 @@ class Director {
 					pid,
 					back,
 					r0,
-					Math.max(SHOT_BACK_PACE[0], v),
+					Math.max(backPace[0], v),
 					v < SHOT_BACK_WALK
 						? facing
 							? "backWalk"
@@ -19723,9 +19814,7 @@ class Director {
 						to = apart(inPlay({ x: M.x + u.x * k, y: M.y + u.y * k }));
 						pace = (dist(M, to) * 1000) / Math.max(250, until - r0);
 					} else {
-						pace =
-							SHOT_BACK_PACE[0] +
-							(SHOT_BACK_PACE[1] - SHOT_BACK_PACE[0]) * draw();
+						pace = backPace[0] + (backPace[1] - backPace[0]) * draw();
 						const k = Math.min(SHOT_BACK_MOST, (pace * left) / 1000);
 						const x = M.x - dir * k;
 						to = clampPt({
@@ -19751,7 +19840,13 @@ class Director {
 				const facing =
 					this.teamOf(pid) === team &&
 					going.x * away.x + going.y * away.y > BACK_FACING;
-				const v = Math.min(JOG, Math.max(SHOT_BACK_PACE[0], pace));
+				const v = Math.min(
+					JOG,
+					Math.max(
+						this.teamOf(pid) === team ? backPace[0] : SHOT_BACK_PACE[0],
+						pace,
+					),
+				);
 				this.go(
 					pid,
 					to,
@@ -24371,6 +24466,7 @@ class Director {
 					};
 			at = release + 720;
 			this.fly(release, at, { pid: shooter }, target);
+			this.rimFirst = at;
 		}
 		// (The last one, his feet are free as it gets there - he may not
 		// cross the line till it is at the rim: NBA shooters off a median
@@ -24412,19 +24508,29 @@ class Director {
 			}
 		}
 		if (!more) {
+			this.upTop = { at: this.rimFirst, men: off.slice(2) };
 			this.laneBattle(team, def, off, shooter, release, at, made);
 			// And the other five play it as it goes up, as they would any
-			// shot (see crashTheGlass): the shooter's men up top back at an
-			// easy pace or in after it, theirs in to where a long one comes
-			// down or onto a man coming in - nobody stood watching it till
-			// somebody has it. (NBA tracking, 6 games, missed last free
+			// shot (see crashTheGlass): the shooter's men up top easing
+			// about out there or in after it, theirs in to where a long one
+			// comes down or onto a man coming in - nobody stood watching it
+			// till somebody has it. (NBA tracking, 6 games, missed last free
 			// throws: the men up top going 1-7 ft/s from the release, 7-23%
 			// of them stood a second on; ours all stood till the rebound.)
-			this.crashTheGlass(team, shooter, release - FT_PLAY_LEAD, at, [
+			// The shooter's men up top get back only once they see it
+			// decided - in, or off the rim theirs (see getBack): set out
+			// there before it went up, the ball dead, they have no back to
+			// get while it is (FT_BACK_PACE).
+			this.crashTheGlass(
+				team,
 				shooter,
-				...off.slice(0, 2),
-				...def.slice(0, 3),
-			]);
+				release - FT_PLAY_LEAD,
+				at,
+				[shooter, ...off.slice(0, 2), ...def.slice(0, 3)],
+				undefined,
+				undefined,
+				FT_BACK_PACE,
+			);
 		}
 		// (Done with, before the next.)
 		let fives = at;
@@ -24563,6 +24669,11 @@ class Director {
 		const rim = { x: rimX(team), y: COURT_H / 2 };
 		const go = release + READ_MS;
 		const until = made ? at + READ_MS : at + 500;
+		// (The shooter's men, boxed out, fight for it only while it is on
+		// the rim, as on any shot - see crashTheGlass: off it, it is theirs
+		// and they let go. NBA men on the lane turned back 0.2 s before it
+		// was had.)
+		const fought = at + READ_MS;
 		const coming = new Map<number, Pt>();
 		const inAt = new Map<number, number>();
 		for (const pid of off.slice(0, 2)) {
@@ -24579,7 +24690,7 @@ class Director {
 				undefined,
 				BURST,
 			);
-			this.act(pid, "fight", Math.min(there, at), until, { look: rim });
+			this.act(pid, "fight", Math.min(there, at), fought, { look: rim });
 			inAt.set(pid, Math.min(there, at));
 		}
 		def.slice(0, 3).forEach((pid, j) => {
@@ -24611,7 +24722,7 @@ class Director {
 			this.act(pid, "boxOut", Math.min(there, at), until, { look: rim });
 			const fights = inAt.get(mine);
 			if (fights !== undefined) {
-				this.jostle(mine, pid, Math.max(there, fights), until, rim);
+				this.jostle(mine, pid, Math.max(there, fights), fought, rim);
 			}
 		});
 	}
