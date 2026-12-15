@@ -1,3 +1,4 @@
+import { DnpText } from "../../../components/BoxScore.basketball.tsx";
 import { useEffect, useState, type ReactNode } from "react";
 import { helpers } from "../../../util/helpers.ts";
 import { useUserTeamFirst } from "../../../util/liveBoxScoreLayout.ts";
@@ -320,6 +321,8 @@ const BoxTable = ({
 	const numStarters = boxScore.numPlayersOnCourt ?? 5;
 	const blanks = keys.map(() => null);
 	const rows: DataTableRow[] = [];
+	// (A game that's over: who didn't play, a line under the table.)
+	let dnpAfter: Line[] = [];
 	{
 		// (A game still going: only the hurt are out - everyone else may yet
 		// play.)
@@ -361,7 +364,10 @@ const BoxTable = ({
 				],
 			});
 		});
-		for (const p of dnp) {
+		if (!live) {
+			dnpAfter = dnp;
+		}
+		for (const p of live ? dnp : []) {
 			rows.push({
 				key: `${t.tid}:${p.pid}`,
 				data: [
@@ -411,9 +417,9 @@ const BoxTable = ({
 		}
 	}
 	const name = `${t.region} ${t.name}`;
-	return (
+	const table = (
 		<DataTable
-			classNameWrapper="mb-3"
+			classNameWrapper={dnpAfter.length > 0 ? "mb-1" : "mb-3"}
 			cols={cols}
 			defaultSort="disableSort"
 			defaultStickyCols={1}
@@ -445,6 +451,16 @@ const BoxTable = ({
 				</span>
 			}
 		/>
+	);
+	return dnpAfter.length > 0 ? (
+		<>
+			{table}
+			<div className="bs-dnp bsp-dnp mb-3">
+				<DnpText exhibition={exhibition} players={dnpAfter} />
+			</div>
+		</>
+	) : (
+		table
 	);
 };
 

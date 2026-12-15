@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1444,
+		date: "2026-12-15",
+		text: "Daily Schedule and game pages fit a lot more on the screen. The Daily Schedule has no title row now: the date sits on the strip of days, and tapping it opens the calendar. A finished night lists its scores a line per team with each team's top scorer, and the front page is tighter. On a game's page, the players who didn't play are one line under the box score, the team stats are in two columns, and the lineup faces are smaller.",
+	},
+	{
 		n: 1443,
 		date: "2026-12-15",
 		text: "Daily Schedule: today and the days ahead look the way they did before, games first. The Stories front page is for nights that are over, and it's the whole league's night now, without the your-teams cards at the top. A game's page shows just the opening paragraph of its recap, with the best players, the plays of the game and the rest of the story under Show more.",

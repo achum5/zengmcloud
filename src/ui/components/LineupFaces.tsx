@@ -10,12 +10,15 @@ const W = 58;
 const ZOOM = 1.06;
 
 // One of them. `label` in place of his name, and `dim` to grey him out.
+// `slot` is the width he takes, his picture centred in it, when that is wider
+// than his picture (a small picture with room for his name under it).
 export const LineupFace = ({
 	pid,
 	pic,
 	colors,
 	jersey,
 	scale = 1,
+	slot,
 	label,
 	dim,
 }: {
@@ -24,6 +27,7 @@ export const LineupFace = ({
 	colors?: [string, string, string];
 	jersey?: string;
 	scale?: number;
+	slot?: number;
 	label?: string;
 	dim?: boolean;
 }) => {
@@ -34,12 +38,14 @@ export const LineupFace = ({
 		<a
 			href={helpers.leagueUrl(["player", pid])}
 			className="d-block flex-shrink-0 text-decoration-none text-body"
-			style={{ width: w }}
+			style={{ width: Math.max(w, slot ?? 0) }}
 			title={pic?.name}
 		>
 			<div
 				style={{
+					width: w,
 					height: h,
+					margin: "0 auto",
 					overflow: "hidden",
 					...(dim ? { filter: "grayscale(1)", opacity: 0.45 } : {}),
 				}}
@@ -69,7 +75,7 @@ export const LineupFace = ({
 					fontSize: Math.max(10, Math.round(11 * scale)),
 					fontWeight: 600,
 					lineHeight: 1.2,
-					marginTop: 3,
+					marginTop: scale < 1 ? 1 : 3,
 				}}
 			>
 				{label ?? pic?.name ?? "?"}
@@ -84,12 +90,14 @@ export const LineupFaces = ({
 	colors,
 	jersey,
 	scale = 1,
+	slot,
 }: {
 	pids: number[];
 	pics: Record<number, LineupPic> | undefined;
 	colors?: [string, string, string];
 	jersey?: string;
 	scale?: number;
+	slot?: number;
 }) => (
 	<div className="d-flex" style={{ gap: Math.round(4 * scale) }}>
 		{pids.map((pid) => (
@@ -100,6 +108,7 @@ export const LineupFaces = ({
 				colors={colors}
 				jersey={jersey}
 				scale={scale}
+				slot={slot}
 			/>
 		))}
 	</div>

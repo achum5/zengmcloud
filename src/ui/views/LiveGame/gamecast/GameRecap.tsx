@@ -1491,10 +1491,13 @@ export const GameRecap = ({
 			icon: DOCK_ICONS.info,
 			body: (
 				<>
+					{/* (The recent games under the line, so the two sides come out
+					    about as long as each other.) */}
 					<div className="recap-two">
 						<div>
 							<Line boxScore={boxScore} />
 							<GameInfo boxScore={boxScore} />
+							{info ? <RecentGames boxScore={boxScore} info={info} /> : null}
 						</div>
 						<div>
 							{info ? (
@@ -1505,7 +1508,6 @@ export const GameRecap = ({
 									) : (
 										<Standings boxScore={boxScore} info={info} final />
 									)}
-									<RecentGames boxScore={boxScore} info={info} />
 								</>
 							) : null}
 						</div>

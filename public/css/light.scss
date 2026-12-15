@@ -7783,3 +7783,96 @@ a.rsb-half {
 		opacity: 0.55;
 	}
 }
+
+// A GAME'S PAGE, TIGHT (Alex 12-15: the most on the screen in the least
+// room): rows closer, faces smaller, the team stats two columns wide, who
+// didn't play one line (see DnpText), the banner without its stripes.
+.bs-dnp td,
+.bsp-dnp {
+	position: static !important;
+	padding: 0.3rem 0.5rem !important;
+	font-size: 0.8rem;
+	line-height: 1.35;
+	white-space: normal;
+	text-align: left;
+}
+.bs-dnp-label {
+	margin-right: 0.15rem;
+	font-weight: 700;
+}
+.recap-game {
+	.mb-banner {
+		min-height: 0;
+	}
+	.mb-half {
+		padding-top: 1rem;
+		padding-bottom: 1.4rem;
+	}
+	.tb-stripes {
+		display: none;
+	}
+	// The box score's rows.
+	.table-sm > :not(caption) > * > * {
+		padding-top: 0.12rem;
+		padding-bottom: 0.12rem;
+	}
+	.table-sm a[aria-hidden="true"][style] {
+		height: 1.6em !important;
+		width: 1.07em !important;
+	}
+	.mb-3 > h2 {
+		font-size: 1.15rem;
+		margin-bottom: 0.3rem;
+	}
+	// The team stats.
+	.gamecast-bar-row {
+		padding: 0.2rem 0;
+	}
+	.gamecast-bar-values {
+		margin-bottom: 0.1rem;
+		font-size: 0.85rem;
+		.text-body-secondary {
+			font-size: 0.75rem;
+		}
+	}
+	.gamecast-bar-value {
+		font-size: 0.95rem;
+	}
+	.gamecast-bar-label {
+		font-size: 0.8rem;
+	}
+	.gamecast-bar {
+		height: 5px;
+	}
+	// The lineups: each five's faces small.
+	.lv-busts {
+		--bust-w: 2rem;
+		--bust-over: 0.3rem;
+	}
+	.lv-face span {
+		font-size: 0.55rem;
+	}
+	.lv-table .lv-faces {
+		padding-top: 0.05rem;
+		padding-bottom: 0.05rem;
+	}
+	.oo-player .lv-bust {
+		--bust-w: 2.4rem;
+		width: 2.4rem;
+	}
+	.rot-table td,
+	.rot-table th {
+		padding-top: 0.05rem;
+		padding-bottom: 0.05rem;
+	}
+}
+@include media-breakpoint-up(md) {
+	.recap-game .gamecast-bars {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		column-gap: 2rem;
+	}
+	.recap-game .gamecast-narrow:has(.gamecast-bars) {
+		max-width: none;
+	}
+}

@@ -806,6 +806,8 @@ const LineupTable = ({
 										pics={pics}
 										colors={t.colors}
 										jersey={t.jersey}
+										scale={0.62}
+										slot={52}
 									/>
 								</td>
 								<td className="text-end">{formatMin(line.sec)}</td>
@@ -1182,7 +1184,7 @@ const OnOffTable = ({
 											pic={charts.pics?.[p.pid]}
 											colors={t.colors}
 											jersey={t.jersey}
-											scale={0.8}
+											scale={0.55}
 											label={label}
 											dim={label === "OFF"}
 										/>

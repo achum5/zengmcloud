@@ -1,5 +1,7 @@
 import { collegeStandingsUrlParts } from "../../common/college.ts";
 import { MoreLinks } from "../components/MoreLinks.tsx";
+import { Dropdown, type TitleBarDropdown } from "../components/Dropdown.tsx";
+import { useHideTitleBar } from "../components/TeamBanner.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import type { View } from "../../common/types.ts";
 import { toWorker } from "../util/toWorker.ts";
@@ -39,7 +41,7 @@ import {
 	WholeNight,
 	Wire,
 } from "../components/LeagueHub/FrontPage.tsx";
-import { GameCard } from "../components/LeagueHub/GameCard.tsx";
+import { GameCard, ScoreLine } from "../components/LeagueHub/GameCard.tsx";
 import {
 	UpcomingCard,
 	type UpcomingCardActions,
@@ -97,6 +99,29 @@ const DailySchedule = ({
 	const collegeView = rest.college ? rest : undefined;
 	const college = collegeView !== undefined;
 
+	// (Pro or college, on the college one.)
+	const typeFields = college
+		? [
+				{
+					key: "type" as const,
+					label: "Pro or college",
+					options: [
+						{ key: "pro", label: "Pro" },
+						{ key: "college", label: "College" },
+					],
+					value: "college",
+				},
+			]
+		: [];
+	const urlOf = ({
+		season,
+		day,
+		cid,
+		type,
+	}: Record<string, number | string | undefined>) =>
+		type === "college"
+			? ["daily_schedule", season, day, cid, "college"]
+			: ["daily_schedule", season, day, cid];
 	useTitleBar({
 		title: DAILY_SCHEDULE,
 		dropdown: {
@@ -110,27 +135,27 @@ const DailySchedule = ({
 					buttons: "forward",
 				},
 				{ key: "cid", label: "Conference", options: cids, value: cid ?? "all" },
-				// (Pro or college, on the college one.)
-				...(college
-					? [
-							{
-								key: "type" as const,
-								label: "Pro or college",
-								options: [
-									{ key: "pro", label: "Pro" },
-									{ key: "college", label: "College" },
-								],
-								value: "college",
-							},
-						]
-					: []),
+				...typeFields,
 			],
-			urlOverride: ({ season, day, cid, type }) =>
-				type === "college"
-					? ["daily_schedule", season, day, cid, "college"]
-					: ["daily_schedule", season, day, cid],
+			urlOverride: (values) => urlOf(values) as any,
 		},
 	});
+	// THE HUB HAS NO TITLE BAR (Alex): the night's date and its calendar are
+	// on the strip of nights, and the season and conference with them.
+	const hubOn = __SPORT === "basketball" && days.length > 0;
+	useHideTitleBar(hubOn);
+	const stripPickers = useMemo<TitleBarDropdown>(
+		() => ({
+			fields: [
+				{ key: "season", options: { type: "seasons" }, value: season },
+				{ key: "cid", label: "Conference", options: cids, value: cid ?? "all" },
+				...typeFields,
+			],
+			getUrl: (values) => helpers.leagueUrl(urlOf({ ...values, day }) as any),
+		}),
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[season, cids, cid, college, day],
+	);
 
 	// The hub's teams on a college night: its schools, the coach's school as
 	// the user's team, its own nights' and standings' pages.
@@ -400,8 +425,8 @@ const DailySchedule = ({
 	// THE LEAGUE HUB (basketball, where the night's recaps are written): the
 	// nights across the top, the night's top story leading, its scores under
 	// it, and down the side its top performers, headlines, the standings and
-	// who got hurt. One column on a phone, in that order of need.
-	const hubOn = __SPORT === "basketball" && days.length > 0;
+	// who got hurt. One column on a phone, in that order of need. (hubOn:
+	// above, with the title bar it hides.)
 
 	const scores = (
 		<>
@@ -637,70 +662,79 @@ const DailySchedule = ({
 								<h2 className="mt-3">Completed Games</h2>
 							) : null}
 
-							<div
-								className={hubOn ? "lh-games lh-finals" : "d-flex flex-wrap"}
-								style={hubOn ? undefined : { gap: "1rem 2rem" }}
-							>
-								{completed.map((game) => {
-									const liveHere =
-										game.gid === liveBroadcastGid ||
-										liveGameByGid.has(game.gid);
-									// In the hub, a played game as NBA.com's scoreboard
-									// shows one.
-									const card =
-										hubOn &&
-										!liveHere &&
-										!isAllStarGame(game.teams[0].tid, game.teams[1].tid);
-									const note = game.note ? (
-										<GameNote
-											gid={game.gid}
-											note={game.note}
-											links={buildRecapLinksForGame(
-												game,
-												teamInfoOf,
-												teamInfoCache,
-											)}
-										/>
-									) : null;
-									return (
-										<div
-											className={hubOn ? "lh-game" : "flex-grow-1"}
-											key={game.gid}
-											style={hubOn ? undefined : { maxWidth: 510 }}
-										>
-											<div
-												className={
-													game.note ? "daily-game-with-note" : "daily-game"
-												}
-											>
-												{card ? (
-													<GameCard game={game}>{note}</GameCard>
-												) : (
-													<ScoreBox
-														className={hubOn ? "lh-box" : undefined}
-														game={game}
-													/>
+							{/* A night that's over (its front page): a line a team. */}
+							{front ? (
+								<div className="lh-sls">
+									{completed.map((game) => (
+										<ScoreLine key={game.gid} game={game} />
+									))}
+								</div>
+							) : (
+								<div
+									className={hubOn ? "lh-games lh-finals" : "d-flex flex-wrap"}
+									style={hubOn ? undefined : { gap: "1rem 2rem" }}
+								>
+									{completed.map((game) => {
+										const liveHere =
+											game.gid === liveBroadcastGid ||
+											liveGameByGid.has(game.gid);
+										// In the hub, a played game as NBA.com's scoreboard
+										// shows one.
+										const card =
+											hubOn &&
+											!liveHere &&
+											!isAllStarGame(game.teams[0].tid, game.teams[1].tid);
+										const note = game.note ? (
+											<GameNote
+												gid={game.gid}
+												note={game.note}
+												links={buildRecapLinksForGame(
+													game,
+													teamInfoOf,
+													teamInfoCache,
 												)}
-												{liveHere ? (
-													<div className="mt-1 d-flex align-items-center gap-2">
-														<LiveGameStatus gid={game.gid} />
-														<button
-															className="btn btn-sm btn-link p-0 border-0"
-															type="button"
-															onClick={() => {
-																watchLiveGame(game.gid);
-															}}
-														>
-															Watch
-														</button>
-													</div>
-												) : null}
-												{card ? null : note}
+											/>
+										) : null;
+										return (
+											<div
+												className={hubOn ? "lh-game" : "flex-grow-1"}
+												key={game.gid}
+												style={hubOn ? undefined : { maxWidth: 510 }}
+											>
+												<div
+													className={
+														game.note ? "daily-game-with-note" : "daily-game"
+													}
+												>
+													{card ? (
+														<GameCard game={game}>{note}</GameCard>
+													) : (
+														<ScoreBox
+															className={hubOn ? "lh-box" : undefined}
+															game={game}
+														/>
+													)}
+													{liveHere ? (
+														<div className="mt-1 d-flex align-items-center gap-2">
+															<LiveGameStatus gid={game.gid} />
+															<button
+																className="btn btn-sm btn-link p-0 border-0"
+																type="button"
+																onClick={() => {
+																	watchLiveGame(game.gid);
+																}}
+															>
+																Watch
+															</button>
+														</div>
+													) : null}
+													{card ? null : note}
+												</div>
 											</div>
-										</div>
-									);
-								})}
-							</div>
+										);
+									})}
+								</div>
+							)}
 						</>
 					) : null}
 				</>
@@ -750,23 +784,21 @@ const DailySchedule = ({
 
 	return (
 		<HubTeamsContext.Provider value={hubTeams}>
-			<div
-				className={clsx(
-					"flex-wrap align-items-center gap-3",
-					// (Not over the hub on a phone: the room goes to the night.)
-					hubOn ? "d-none d-sm-flex" : "d-flex",
-				)}
-			>
-				<MoreLinks
-					type="schedule"
-					page="daily_schedule"
-					schoolTid={college ? (collegeView.userSchoolTid ?? -1) : undefined}
-				/>
-			</div>
+			{/* (Not over the hub: the room goes to the night.) */}
+			{hubOn ? null : (
+				<div className="d-flex flex-wrap align-items-center gap-3">
+					<MoreLinks
+						type="schedule"
+						page="daily_schedule"
+						schoolTid={college ? (collegeView.userSchoolTid ?? -1) : undefined}
+					/>
+				</div>
+			)}
 
 			{hubOn ? (
 				<>
 					<WeekStrip
+						pickers={<Dropdown dropdown={stripPickers} />}
 						calendar={calendar}
 						date={date}
 						day={day}
@@ -783,7 +815,10 @@ const DailySchedule = ({
 						tabs={hubTabs}
 					/>
 					<div
-						className={clsx("lh-grid", { "lh-tabbed": hubTabs.length > 1 })}
+						className={clsx("lh-grid", {
+							"lh-tabbed": hubTabs.length > 1,
+							"lh-front": !!front,
+						})}
 						ref={gridRef}
 					>
 						<div className="lh-main">

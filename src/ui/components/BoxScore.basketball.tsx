@@ -24,6 +24,52 @@ import {
 import { getColAlignClass } from "../util/getColAlignClass.ts";
 import { formatBoxScoreStat } from "./BoxScoreRow.basketball.tsx";
 
+// WHO DIDN'T PLAY, in a game that's over, as one line: "DNP Devin Carter,
+// Amari Williams (coach's decision); Trey Jemison (sprained ankle)" - each
+// reason once, its men before it.
+export const DnpText = ({
+	exhibition,
+	players,
+}: {
+	exhibition?: boolean;
+	players: any[];
+}) => {
+	const groups: [string, any[]][] = [];
+	for (const p of players) {
+		const why =
+			!p.injury || p.injury.gamesRemaining === 0 || p.injury.playingThrough
+				? "coach's decision"
+				: String(p.injury.type).toLowerCase();
+		const group = groups.find(([w]) => w === why);
+		if (group) {
+			group[1].push(p);
+		} else {
+			groups.push([why, [p]]);
+		}
+	}
+	return (
+		<span className="bs-dnp-text">
+			<b className="bs-dnp-label">DNP</b>
+			{groups.map(([why, men], i) => (
+				<span key={why}>
+					{i > 0 ? "; " : " "}
+					{men.map((p, j) => (
+						<span key={p.pid}>
+							{j > 0 ? ", " : null}
+							{exhibition ? (
+								p.name
+							) : (
+								<a href={helpers.leagueUrl(["player", p.pid])}>{p.name}</a>
+							)}
+						</span>
+					))}{" "}
+					<span className="text-body-secondary">({why})</span>
+				</span>
+			))}
+		</span>
+	);
+};
+
 const StatsTable = ({
 	gid,
 	Row,
@@ -127,8 +173,17 @@ const StatsTable = ({
 	}
 
 	const allStarGame = isAllStarTid(t.tid);
-	const players = [...playersActiveOrPlayed, ...playersInjuredOrDNP];
-
+	// A game that's over: who didn't play is one line under the men who did,
+	// not a row each (Alex: the most on the screen in the least room).
+	const dnpLine = !liveGameInProgress && playersInjuredOrDNP.length > 0;
+	const players = dnpLine
+		? playersActiveOrPlayed
+		: [...playersActiveOrPlayed, ...playersInjuredOrDNP];
+	const numCols =
+		2 +
+		(typeof t.players[0]?.abbrev === "string" ? 1 : 0) +
+		stats.length +
+		(showHighlights ? 1 : 0);
 	return (
 		<ResponsiveTableWrapper>
 			<table className="table table-striped table-borderless table-sm table-hover sticky-x">
@@ -163,6 +218,16 @@ const StatsTable = ({
 							stats={stats}
 						/>
 					))}
+					{dnpLine ? (
+						<tr className="bs-dnp">
+							<td colSpan={numCols}>
+								<DnpText
+									exhibition={exhibition}
+									players={playersInjuredOrDNP}
+								/>
+							</td>
+						</tr>
+					) : null}
 				</tbody>
 				<tfoot>
 					<tr>

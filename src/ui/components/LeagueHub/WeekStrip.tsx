@@ -8,7 +8,7 @@ import {
 } from "react";
 import {
 	addDays,
-	formatMonth,
+	formatGameDate,
 	weekdayOf,
 } from "../../../common/calendarDates.ts";
 import type {
@@ -24,10 +24,12 @@ import {
 	useHubUserTid,
 } from "./hubTeams.ts";
 
-// THE NIGHTS ACROSS THE TOP, as NBA.com and ESPN have them: the month and a
-// calendar to jump anywhere on the left, then a week of nights, the one shown
-// filled in - swiped a week at a time, or paged with the arrows. Without the
-// NBA calendar there are no dates, so it is a run of day numbers instead.
+// THE NIGHTS ACROSS THE TOP, as NBA.com and ESPN have them: the night's date
+// and a calendar to jump anywhere on the left (the page has no title bar:
+// its season and conference pickers sit by the date), then a week of
+// nights, the one shown filled in - swiped a week at a time, or paged with
+// the arrows. Without the NBA calendar there are no dates, so it is a run
+// of day numbers instead.
 
 export type Night = {
 	day: number;
@@ -265,9 +267,11 @@ const DatedStrip = ({
 	date,
 	day,
 	nights,
+	pickers,
 	season,
 	todayDate,
 }: {
+	pickers?: ReactNode;
 	// (None on the college Daily Schedule: the month without its grid.)
 	calendar:
 		| {
@@ -311,27 +315,28 @@ const DatedStrip = ({
 	const dayUrl = useDayUrl();
 	const simTimes = useSimTimes();
 
-	// The month of the week in view: the shown night's, if it's in it.
-	const inView = weeks[pager.shown] ?? weekOf(date);
-	const monthDate =
-		weekOf(date) === inView ? date : addDays(inView, Math.floor(SPAN / 2));
+	// The night shown, its date in full: the button to the calendar.
+	const label = formatGameDate(date, "shortWithYear");
 
 	return (
 		<div className="lh-week">
-			{calendar ? (
-				<MonthDropdown
-					calendar={calendar}
-					date={date}
-					label={formatMonth(monthDate)}
-					season={season}
-				/>
-			) : (
-				<div className="lh-month-wrap">
-					<span className="lh-month-button lh-month-static">
-						<span className="lh-month-label">{formatMonth(monthDate)}</span>
-					</span>
-				</div>
-			)}
+			<div className="lh-week-head">
+				{calendar ? (
+					<MonthDropdown
+						calendar={calendar}
+						date={date}
+						label={label}
+						season={season}
+					/>
+				) : (
+					<div className="lh-month-wrap">
+						<span className="lh-month-button lh-month-static">
+							<span className="lh-month-label">{label}</span>
+						</span>
+					</div>
+				)}
+				{pickers ? <div className="lh-week-pickers">{pickers}</div> : null}
+			</div>
 			<Track count={weeks.length} pager={pager}>
 				{weeks.map((week) => (
 					<div key={week} className="lh-week-page">
@@ -384,9 +389,11 @@ const DatedStrip = ({
 const DayNumberStrip = ({
 	day,
 	nights,
+	pickers,
 	season,
 	todayDay,
 }: {
+	pickers?: ReactNode;
 	day: number;
 	nights: Night[];
 	season: number;
@@ -418,12 +425,16 @@ const DayNumberStrip = ({
 
 	return (
 		<div className="lh-week">
-			<div className="lh-month-wrap">
-				<span className="lh-month-button lh-month-static">
-					<span className="lh-month-label">
-						{season} {playoffs ? "playoffs" : "season"}
+			<div className="lh-week-head">
+				<div className="lh-month-wrap">
+					<span className="lh-month-button lh-month-static">
+						<span className="lh-month-label">
+							Day {day}
+							{playoffs ? ", playoffs" : ""}
+						</span>
 					</span>
-				</span>
+				</div>
+				{pickers ? <div className="lh-week-pickers">{pickers}</div> : null}
 			</div>
 			<Track count={pages.length} pager={pager}>
 				{pages.map((page) => (
@@ -463,10 +474,13 @@ export const WeekStrip = ({
 	date,
 	day,
 	nights,
+	pickers,
 	season,
 	todayDate,
 	todayDay,
 }: {
+	// The page's other pickers (season, conference), by the date.
+	pickers?: ReactNode;
 	// Dated nights with no calendar (the college Daily Schedule): today's.
 	todayDate?: string;
 	calendar:
@@ -492,6 +506,7 @@ export const WeekStrip = ({
 				date={date}
 				day={day}
 				nights={nights}
+				pickers={pickers}
 				season={season}
 				todayDate={todayDate}
 			/>
@@ -501,6 +516,7 @@ export const WeekStrip = ({
 		<DayNumberStrip
 			day={day}
 			nights={nights}
+			pickers={pickers}
 			season={season}
 			todayDay={todayDay}
 		/>

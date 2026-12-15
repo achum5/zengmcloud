@@ -120,7 +120,7 @@ export const RaceChart = ({
 	const dates = race.dates ? kept.map((i) => race.dates![i]!) : undefined;
 	const ranksOf = (t: { ranks: number[] }) => kept.map((i) => t.ranks[i]!);
 	const W = 300;
-	const ROW = 14;
+	const ROW = 10;
 	const padT = 7;
 	const padB = dates ? 16 : 7;
 	const padR = 19;
@@ -212,10 +212,10 @@ export const RaceChart = ({
 							<image
 								className="fp-race-logo"
 								href={logo}
-								x={W - padR + 4}
-								y={y(last) - 6.5}
-								width={13}
-								height={13}
+								x={W - padR + 5}
+								y={y(last) - ROW / 2}
+								width={ROW}
+								height={ROW}
 							/>
 						) : (
 							<circle cx={W - padR + 10} cy={y(last)} r={3} fill={color} />

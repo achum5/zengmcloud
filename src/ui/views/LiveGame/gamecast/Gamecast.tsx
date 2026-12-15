@@ -981,55 +981,57 @@ export const TeamStatBars = ({
 	return (
 		<div>
 			<TeamsLine boxScore={boxScore} />
-			{rows.map((row) => {
-				const max = Math.max(row.values[0], row.values[1]);
-				// Whose number is better: that bar in the team's color, the other
-				// greyed back.
-				const better = (ti: 0 | 1) => {
-					const mine = row.values[ti];
-					const theirs = row.values[ti === 0 ? 1 : 0];
-					return row.lowWins ? mine <= theirs : mine >= theirs;
-				};
-				return (
-					<div key={row.label} className="gamecast-bar-row">
-						<div className="gamecast-bar-values">
-							<div>
-								<span className="gamecast-bar-value">{row.shown[l]}</span>
-								{row.sub ? (
-									<span className="text-body-secondary ms-1">
-										({row.sub[l]})
-									</span>
-								) : null}
-							</div>
-							<div className="gamecast-bar-label">{row.label}</div>
-							<div className="text-end">
-								{row.sub ? (
-									<span className="text-body-secondary me-1">
-										({row.sub[r]})
-									</span>
-								) : null}
-								<span className="gamecast-bar-value">{row.shown[r]}</span>
-							</div>
-						</div>
-						<div className="gamecast-bar-tracks">
-							{TEAM_NUMS_DISPLAY_ORDER.map((ti, i) => (
-								<div
-									key={ti}
-									className={clsx("gamecast-bar", { flip: i === 0 })}
-								>
-									<div
-										style={{
-											width: `${max > 0 ? (100 * row.values[ti]) / max : 0}%`,
-											background: colors[ti],
-											opacity: better(ti) ? 1 : 0.35,
-										}}
-									/>
+			<div className="gamecast-bars">
+				{rows.map((row) => {
+					const max = Math.max(row.values[0], row.values[1]);
+					// Whose number is better: that bar in the team's color, the other
+					// greyed back.
+					const better = (ti: 0 | 1) => {
+						const mine = row.values[ti];
+						const theirs = row.values[ti === 0 ? 1 : 0];
+						return row.lowWins ? mine <= theirs : mine >= theirs;
+					};
+					return (
+						<div key={row.label} className="gamecast-bar-row">
+							<div className="gamecast-bar-values">
+								<div>
+									<span className="gamecast-bar-value">{row.shown[l]}</span>
+									{row.sub ? (
+										<span className="text-body-secondary ms-1">
+											({row.sub[l]})
+										</span>
+									) : null}
 								</div>
-							))}
+								<div className="gamecast-bar-label">{row.label}</div>
+								<div className="text-end">
+									{row.sub ? (
+										<span className="text-body-secondary me-1">
+											({row.sub[r]})
+										</span>
+									) : null}
+									<span className="gamecast-bar-value">{row.shown[r]}</span>
+								</div>
+							</div>
+							<div className="gamecast-bar-tracks">
+								{TEAM_NUMS_DISPLAY_ORDER.map((ti, i) => (
+									<div
+										key={ti}
+										className={clsx("gamecast-bar", { flip: i === 0 })}
+									>
+										<div
+											style={{
+												width: `${max > 0 ? (100 * row.values[ti]) / max : 0}%`,
+												background: colors[ti],
+												opacity: better(ti) ? 1 : 0.35,
+											}}
+										/>
+									</div>
+								))}
+							</div>
 						</div>
-					</div>
-				);
-			})}
+					);
+				})}
+			</div>
 		</div>
 	);
 };
