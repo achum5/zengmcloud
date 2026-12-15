@@ -7784,7 +7784,7 @@ const airOf = (a: Act): [number, number] | undefined => {
 };
 // Up in a jump at t: one of his acts has him off the floor (not the bob of
 // his stride, eased out of as he goes into one).
-const jumpingAt = (tr: Track, t: number): boolean => {
+export const jumpingAt = (tr: Track, t: number): boolean => {
 	const ai = lastT0(tr.acts, t);
 	for (let k = ai; k >= 0 && k >= ai - 4; k--) {
 		const a = tr.acts[k]!;
@@ -7795,7 +7795,7 @@ const jumpingAt = (tr: Track, t: number): boolean => {
 	}
 	return false;
 };
-const airIn = (a: Act): [number, number] | undefined => {
+export const airIn = (a: Act): [number, number] | undefined => {
 	const D = a.t1 - a.t0;
 	if (!(D > 0)) {
 		return undefined;

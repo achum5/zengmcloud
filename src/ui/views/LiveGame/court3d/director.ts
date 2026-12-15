@@ -128,6 +128,7 @@ import {
 	PASS_PICK_UP,
 	SEP_MS,
 	TURN_RATE,
+	airIn,
 	beatTime,
 	beatsAt,
 	brakeFrom,
@@ -32037,6 +32038,17 @@ class Director {
 		// - drifting over across the way they go (over this long, ms).
 		const ALONGSIDE = 1.9;
 		const DRIFT = 900;
+		// A dunker has a fixed flight to the rim even after losing the ball.
+		// Allow contact, but assign the step aside to the grounded player.
+		const dunks = new Set<AnimName>([
+			"dunk",
+			"dunk1",
+			"dunkPump",
+			"dunkPump1",
+			"tomahawk",
+			"windmill",
+		]);
+		const finishes = new Set<AnimName>([...UP_IN_CLOSE, ...dunks]);
 		const TOGETHER = new Set<AnimName>([
 			"screen",
 			"postUp",
@@ -32056,12 +32068,7 @@ class Director {
 			"block",
 			"tipShot",
 			"tip",
-			"dunk",
-			"dunk1",
-			"dunkPump",
-			"dunkPump1",
-			"tomahawk",
-			"windmill",
+			...dunks,
 			"fall",
 			"takeCharge",
 			"chargeDown",
@@ -32455,7 +32462,7 @@ class Director {
 							// his hips, flexing: he does it where he stands - not
 							// sliding off across the floor in the middle of it.)
 							const ground = (pid: number, act: AnimName | undefined) =>
-								act !== undefined && UP_IN_CLOSE.has(act)
+								act !== undefined && finishes.has(act)
 									? 3
 									: act !== undefined && ON_BALL.has(act)
 										? 2
@@ -32849,7 +32856,7 @@ class Director {
 								return false;
 							}
 							const act = actAt(o, t);
-							if (!act || !UP_IN_CLOSE.has(act.anim)) {
+							if (!act || !finishes.has(act.anim)) {
 								return false;
 							}
 							const O = posAt(o, t);
@@ -33446,12 +33453,26 @@ class Director {
 		// (So too a hand that knocks it away - a poke at it, a block: where
 		// it is when it changes course.)
 		const KNOCKS = new Set<AnimName>(["poke", "strip", "block"]);
-		const catches = new Map<number, number[]>();
-		const pinAt = (pid: number, t: number) => {
-			const list = catches.get(pid) ?? [];
-			list.push(t);
-			catches.set(pid, list);
+		const pins = new Map<number, [number, number][]>();
+		const pin = (pid: number, start: number, end: number) => {
+			const list = pins.get(pid) ?? [];
+			list.push([start, end]);
+			pins.set(pid, list);
 		};
+		const pinAt = (pid: number, t: number) =>
+			pin(pid, t - CATCH_PRE, t + CATCH_POST);
+		// Spacing corrections from a later encounter can ease backward
+		// into a jump. Keep the entire flight on its planned path.
+		for (const tr of tracks) {
+			for (const a of tr.acts) {
+				if (a.rim || UP_IN_CLOSE.has(a.anim)) {
+					const flight = airIn(a);
+					if (flight) {
+						pin(tr.pid, flight[0], flight[1]);
+					}
+				}
+			}
+		}
 		this.ball.forEach((b, k) => {
 			if (b.kind !== "fly") {
 				return;
@@ -33682,23 +33703,23 @@ class Director {
 			const oy = tracks.map(() => new Float64Array(n));
 			const moved = new Set<number>();
 			const held = tracks.map((tr) => {
-				const list = catches.get(tr.pid);
-				if (!list?.some((t) => t > l0 - CATCH_POST && t < l1 + CATCH_PRE)) {
+				const list = pins.get(tr.pid);
+				if (!list?.some(([start, end]) => end > l0 && start < l1)) {
 					return undefined;
 				}
 				const w = new Float64Array(n).fill(1);
-				for (const tc of list) {
+				for (const [start, end] of list) {
 					const a = Math.max(
 						0,
-						Math.floor((tc - CATCH_PRE - CATCH_RAMP - l0) / DT),
+						Math.floor((start - CATCH_RAMP - l0) / DT),
 					);
 					const b = Math.min(
 						n - 1,
-						Math.ceil((tc + CATCH_POST + CATCH_RAMP - l0) / DT),
+						Math.ceil((end + CATCH_RAMP - l0) / DT),
 					);
 					for (let k = a; k <= b; k++) {
 						const t = l0 + k * DT;
-						const off = Math.max(0, tc - CATCH_PRE - t, t - tc - CATCH_POST);
+						const off = Math.max(0, start - t, t - end);
 						const u = Math.min(1, off / CATCH_RAMP);
 						w[k] = Math.min(w[k]!, u * u * (3 - 2 * u));
 					}
