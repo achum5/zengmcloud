@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1456,
+		date: "2026-12-15",
+		text: "3D games: when a player changes his stride in the middle of a pass, his throwing arm keeps going with the throw instead of hanging back where it was, so the ball leaves his hands on a real throw. A player pulling up off the dribble keeps his speed a little longer and brakes in the last moments before he jumps, the way NBA players do.",
+	},
+	{
 		n: 1455,
 		date: "2026-12-15",
 		text: "Daily Schedule stories: the play buttons on the stories and the Plays of the Night row are gone, so the page is shorter (the night's recap video still shows the plays). The top story now pictures the player its headline is about. The standings box puts tied teams in the same order as the Standings page, using its tiebreakers, and draws the same play-in and playoff lines.",

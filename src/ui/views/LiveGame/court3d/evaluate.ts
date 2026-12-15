@@ -6655,6 +6655,19 @@ const blendInto = (
 						((prior?.pivot?.[i] ?? 0) - (ownPv?.[i] ?? 0)) * (prior?.w ?? 0),
 				) as [number, number, number, number])
 			: undefined;
+	// (Only his legs changed part way through a pass - into another stride,
+	// or a step aside off a man - and his arms go on with the throw: not
+	// held where they were as it changed and eased on from there, the ball
+	// gone from hands still on their way to it. Still coming out of what
+	// they did before the pass, they get there by the time it goes, as into
+	// it - never quicker than PASS_ARMS_MS. Not the ball out of his dribble
+	// and away, though: that changes what his hands do, eased as any move.)
+	const legsOnly =
+		before.anim === anim &&
+		PASSES.has(baseOf(anim)) &&
+		before.phase <= now.phase &&
+		(before.dribble === undefined) === (now.dribble === undefined);
+	const armsLeft = legsOnly && prior ? (prior.arms ?? prior.w) : 0;
 	return {
 		anim: before.anim,
 		phase: before.phase,
@@ -6720,6 +6733,17 @@ const blendInto = (
 						: CATCHES.has(baseOf(anim)) && !CATCHES.has(baseOf(before.anim))
 							? { arms: Math.min(w, ease(CATCH_ARMS_MS)) }
 							: {}),
+		...(legsOnly
+			? {
+					arms:
+						armsLeft > 0.02
+							? Math.min(
+									w,
+									ease(Math.max(PASS_ARMS_MS, letGoIn(tl, tr.pid, hi))),
+								)
+							: 0,
+				}
+			: {}),
 		...(prior ? { from: prior } : {}),
 	};
 };

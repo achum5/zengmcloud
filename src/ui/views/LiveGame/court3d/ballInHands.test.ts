@@ -177,6 +177,62 @@ describe("the ball in his hands", () => {
 		assert.isAtMost(snaps.length, 2, snaps.join(", "));
 	}, 900_000);
 
+	// Only his legs changing part way through a pass - into another
+	// stride, or a step aside - his arms go on with the throw: a stride
+	// changed a tenth of a second or more before it goes, they are where the
+	// pass has them as it goes (not held back where they were as his stride
+	// changed, a foot or two behind). And never there in a jump: no hand of
+	// his goes more than a foot and a half between one frame and the next
+	// as it goes - nor as the ball goes out of his dribble and away, his
+	// hands eased on from it as out of any move.
+	test("a change of stride during a pass does not hold the throwing arm back", () => {
+		const tl = compileCourt({
+			...fakeGame("hands", 70),
+			gid: gidOf("hands"),
+			step: true,
+			possession: true,
+		});
+		let checked = 0;
+		let frames = 0;
+		for (const seg of tl.ball) {
+			if (seg.kind !== "fly" || !("pid" in seg.from)) {
+				continue;
+			}
+			const pid = seg.from.pid;
+			const st = evalPlayer(tl, pid, seg.t0 - 0.1);
+			if (!st.anim.startsWith("pass")) {
+				continue;
+			}
+			let last: ReturnType<typeof palms> | undefined;
+			for (let t = seg.t0 - 100; t < seg.t0 + 100; t += 1000 / 60) {
+				const now = palms(evalPlayer(tl, pid, t));
+				if (last) {
+					for (const i of [0, 1]) {
+						assert.isBelow(gap(now[i]!, last[i]!), 1.5);
+					}
+					frames++;
+				}
+				last = now;
+			}
+			const f = st.from;
+			if (
+				f?.anim !== st.anim ||
+				(f.dribble === undefined) !== (st.dribble === undefined)
+			) {
+				continue;
+			}
+			// (Changed this long before it goes: the same change found then.)
+			const then = evalPlayer(tl, pid, seg.t0 - 100.1).from;
+			if (then?.anim !== f.anim || then.phase !== f.phase) {
+				continue;
+			}
+			assert.isBelow(f.arms ?? f.w, 0.01);
+			checked++;
+		}
+		assert.isAbove(checked, 0);
+		assert.isAbove(frames, 0);
+	}, 900_000);
+
 	// A pass goes out of his hands - not up off the floor out of a bounce
 	// of his dribble, as if it had passed itself.
 	test("a pass leaves from the hands", () => {
