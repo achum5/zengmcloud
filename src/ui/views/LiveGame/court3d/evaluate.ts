@@ -815,9 +815,22 @@ const longBy = (beat: BeatPiece[], n: number): number => {
 };
 const liftAt = (tl: CourtTimeline, bounce: Bounce): number => {
 	const beat = piecesOf(tl.ball, bounce.start);
+	if (beat.length === 1) {
+		return 0;
+	}
 	const k = Math.round(nAt(beat, bounce.top));
-	const a = longBy(beat, k);
-	const b = longBy(beat, k + 1);
+	// A crossover has its own beat and no cadence lift. Its receiving
+	// and releasing palms share a top with the adjoining regular bounce.
+	const start = tl.ball[bounce.start]!;
+	const cross = (s: BallSeg | undefined) =>
+		start.kind === "hold" &&
+		s?.kind === "hold" &&
+		s.pid === start.pid &&
+		s.style === "cross";
+	const a = k === 0 && cross(tl.ball[bounce.start - 1]) ? 0 : longBy(beat, k);
+	const b = cross(ballSegAt(tl, tAt(beat, k + 1) + 1))
+		? 0
+		: longBy(beat, k + 1);
 	const u = bounce.ph * bounce.ph * (3 - 2 * bounce.ph);
 	return LIFT_BY * (a + (b - a) * u);
 };
