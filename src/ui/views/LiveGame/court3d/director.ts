@@ -16862,7 +16862,15 @@ class Director {
 			const rise = dist(from, under);
 			const way =
 				rise > 0.3 ? unitVec(from, under) : { x: -back.x, y: -back.y };
-			const v = Math.min(DUNK_AIR, (rise * 1000) / (top - tOff));
+			const down = gather + dur * (hang ? DUNK_LANDS : 0.81);
+			const speed = Math.min(DUNK_AIR, (rise * 1000) / (top - tOff));
+			const room = plan.finish === "poster" ? 0.4 : DUNK_FROM * 0.8;
+			// Without a grip, the rim cannot arrest the flight. Reserve
+			// space for the landing step before choosing takeoff speed.
+			const freeFlight = hang
+				? undefined
+				: finishTravel(speed, (down - top) / 1000, room, LAND_BRAKE);
+			const v = freeFlight?.speed ?? speed;
 			const T = {
 				x: under.x - (way.x * v * (top - tOff)) / 1000,
 				y: under.y - (way.y * v * (top - tOff)) / 1000,
@@ -16878,25 +16886,32 @@ class Director {
 				onFrom: true,
 				v1: v,
 			});
-			const down = gather + dur * (hang ? DUNK_LANDS : 0.81);
-			const on = Math.min(
-				plan.finish === "poster" ? 0.4 : DUNK_FROM * 0.8,
-				(v * (down - top)) / 2000,
-			);
+			const on =
+				freeFlight?.airDistance ?? Math.min(room, (v * (down - top)) / 2000);
+			const through = freeFlight !== undefined || on >= 0.3;
 			this.carry(shooter, under, tOff, top - tOff, "run", faceRim, {
 				onFrom: true,
 				v0: v,
-				v1: on >= 0.3 ? v : 0,
+				v1: through ? v : 0,
 			});
-			if (on >= 0.3) {
+			const alongFlight = (d: number) =>
+				clampPt({ x: under.x + way.x * d, y: under.y + way.y * d });
+			if (through) {
+				this.carry(shooter, alongFlight(on), top, down - top, "run", faceRim, {
+					onFrom: true,
+					v0: freeFlight ? v : (2000 * on) / (down - top),
+					v1: freeFlight ? v : 0,
+				});
+			}
+			if (freeFlight && freeFlight.brakeSeconds > 0) {
 				this.carry(
 					shooter,
-					clampPt({ x: under.x + way.x * on, y: under.y + way.y * on }),
-					top,
-					down - top,
+					alongFlight(on + freeFlight.brakeDistance),
+					down,
+					freeFlight.brakeSeconds * 1000,
 					"run",
 					faceRim,
-					{ onFrom: true, v0: (2000 * on) / (down - top), v1: 0 },
+					{ onFrom: true, v0: v, v1: 0 },
 				);
 			}
 			if (plan.kind === "block" && plan.blocker !== undefined) {
