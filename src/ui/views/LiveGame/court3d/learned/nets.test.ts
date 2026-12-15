@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import {
 	formLogits,
 	moverLogits,
+	moverLogitsMany,
 	type Nets,
 	parseNets,
 	plannerApply,
@@ -109,6 +110,22 @@ describe("learned nets", () => {
 			expect(Array.from(plannerWhere(N, a.m[1]!, 2.3).mu)).toEqual(
 				Array.from(plannerWhere(plain, b.m[1]!, 2.3).mu),
 			);
+		}
+	});
+	// (The movers of one tenth all at once give what each gives alone, to the
+	// bit - more of them than the kernel takes in one go, too.)
+	test("movers at once = one by one", () => {
+		const seen = Array.from({ length: 60 }, (_, i) => {
+			const c = fx.mover[i % fx.mover.length]!;
+			return { me: f32(c.me), ent: f32(c.ent), same: c.same };
+		});
+		for (const nets of [N, plain]) {
+			const many = moverLogitsMany(nets, seen);
+			seen.forEach((v, q) => {
+				expect(Array.from(many[q]!)).toEqual(
+					Array.from(moverLogits(nets, v.me, v.ent, v.same)),
+				);
+			});
 		}
 	});
 	test("formation", () => {

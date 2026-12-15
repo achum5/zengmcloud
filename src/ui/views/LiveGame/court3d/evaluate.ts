@@ -1126,8 +1126,9 @@ type Spot = {
 // (Without which way he is heading round a corner, where only where he is
 // is wanted.)
 const spotAt = (tr: Track, t: number, heading = true): Spot => {
+	let kept: SpotTable | undefined;
 	if (frameSpots) {
-		const kept = frameSpots.get(tr);
+		kept = frameSpots.get(tr);
 		const was = kept?.get(heading ? t : -1 - t);
 		if (was) {
 			return was;
@@ -1136,9 +1137,8 @@ const spotAt = (tr: Track, t: number, heading = true): Spot => {
 	const s = nudgedAt(tr, t, heading);
 	const out = tr.sep ? keptOff(tr.sep, s, t) : s;
 	if (frameSpots) {
-		let kept = frameSpots.get(tr);
 		if (!kept) {
-			kept = new Map();
+			kept = new SpotTable();
 			frameSpots.set(tr, kept);
 		}
 		kept.set(heading ? t : -1 - t, out);
@@ -1225,7 +1225,76 @@ export const fromCut = <T>(f: () => T): T => {
 // and again in one frame - his lean, his drive, his gait, which way the
 // ball faces, the men about his hands - nearly half the times. Only while a
 // frame is (nothing changes his runs then), and each a copy.
-let frameSpots: WeakMap<Track, Map<number, Spot>> | undefined;
+// (Kept by the moment in a table of numbers of its own: a Map, keyed by a
+// moment - a number with a fraction, often - was most of what asking where
+// a man is cost, half a million times a part as it is staged. The same
+// moments found the same: +0 and -0 one, as a Map has them.)
+class SpotTable {
+	private keys = new Float64Array(16);
+	private vals: (Spot | undefined)[] = new Array<Spot | undefined>(16).fill(
+		undefined,
+	);
+	// (The top bits of the moment's bits mixed: 32 less the table's.)
+	private shift = 28;
+	private n = 0;
+	private nan: Spot | undefined;
+	private slot(k: number): number {
+		hashF64[0] = k;
+		return Math.imul(hashI32[0]! ^ hashI32[1]!, 0x9e3779b1) >>> this.shift;
+	}
+	get(key: number): Spot | undefined {
+		if (Number.isNaN(key)) {
+			return this.nan;
+		}
+		const k = key + 0;
+		const mask = this.keys.length - 1;
+		for (let i = this.slot(k); ; i = (i + 1) & mask) {
+			const v = this.vals[i];
+			if (v === undefined || this.keys[i] === k) {
+				return v;
+			}
+		}
+	}
+	set(key: number, v: Spot): void {
+		if (Number.isNaN(key)) {
+			this.nan = v;
+			return;
+		}
+		const k = key + 0;
+		const mask = this.keys.length - 1;
+		let i = this.slot(k);
+		while (this.vals[i] !== undefined && this.keys[i] !== k) {
+			i = (i + 1) & mask;
+		}
+		if (this.vals[i] === undefined) {
+			this.n += 1;
+		}
+		this.keys[i] = k;
+		this.vals[i] = v;
+		if (this.n * 2 > this.keys.length) {
+			const keys = this.keys;
+			const vals = this.vals;
+			this.keys = new Float64Array(keys.length * 2);
+			this.vals = new Array<Spot | undefined>(keys.length * 2).fill(undefined);
+			this.shift -= 1;
+			const m2 = this.keys.length - 1;
+			for (let j = 0; j < keys.length; j++) {
+				const w = vals[j];
+				if (w !== undefined) {
+					let q = this.slot(keys[j]!);
+					while (this.vals[q] !== undefined) {
+						q = (q + 1) & m2;
+					}
+					this.keys[q] = keys[j]!;
+					this.vals[q] = w;
+				}
+			}
+		}
+	}
+}
+const hashF64 = new Float64Array(1);
+const hashI32 = new Int32Array(hashF64.buffer);
+let frameSpots: WeakMap<Track, SpotTable> | undefined;
 export const inOneFrame = <T>(f: () => T): T => {
 	const was = frameSpots;
 	frameSpots = new WeakMap();
@@ -1394,11 +1463,13 @@ const sepBase = (list: Sep[]): number[] => {
 };
 // An inch or two over a second or more - creeping slower than any walk,
 // not part of a run on through: he is standing there, not walking.
-const creeping = (run: Run): boolean =>
-	!run.v0 &&
-	!run.v1 &&
-	lenOf(run.mv) < 1.5 &&
-	lenOf(run.mv) < (0.7 * (run.s1 - run.s0)) / 1000;
+const creeping = (run: Run): boolean => {
+	if (run.v0 || run.v1) {
+		return false;
+	}
+	const L = lenOf(run.mv);
+	return L < 1.5 && L < (0.7 * (run.s1 - run.s0)) / 1000;
+};
 // Since when he has stood where he is (his last move done), and till when
 // (his next one under way). A new-sim man's creeping is laid as one run
 // from still to still (toMoves): that is him stood there all through it,
@@ -3214,7 +3285,10 @@ const HOLD_KEEP = 2;
 // out again for the way he is turned. (Kept as his turning is: see
 // beatGrid.ts. Each beat: what he would face, and - a byte - 1 if the way
 // he is turned decides it; the two kept and let go of together.)
-const beatTargets = new WeakMap<Track, { yaw: BeatGrid; decides: BeatGrid }>();
+const beatTargets = new WeakMap<
+	Track,
+	{ yaw: BeatGrid; decides: BeatGrid; held: BeatGrid }
+>();
 const targetOnBeat = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -3231,6 +3305,7 @@ const targetOnBeat = (
 			kept = {
 				yaw: new BeatGrid(1, HOLD_KEEP),
 				decides: new BeatGrid(1, HOLD_KEEP, true),
+				held: new BeatGrid(1, HOLD_KEEP),
 			};
 			beatTargets.set(tr, kept);
 		}
@@ -3249,6 +3324,16 @@ const targetOnBeat = (
 		turnedDecides = was;
 	}
 };
+// (What he turns to on the beat, kept: the same whichever moment he is
+// turned from - unless the way he is turned decides what he would face
+// there - and asked again by the next. The look either side read off the
+// beats kept, and its middle found in a row of numbers kept for it.)
+const HOLD_N = HOLD_LOOK / HOLD_EVERY;
+// (A row for each look being read at once: what he would face on a beat
+// can ask how another man is turned, and so read his look in the middle
+// of this one's.)
+const holdRows: Float64Array[] = [];
+let holdDepth = 0;
 const heldTarget = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -3256,18 +3341,62 @@ const heldTarget = (
 	yawNow: number,
 ): number => {
 	const want = targetOnBeat(tl, tr, k, yawNow);
+	const kept = beatTargets.get(tr);
+	const b = k / TURN_STEP;
+	const keep = kept !== undefined && (b | 0) === b && kept.decides.get(b) === 0;
+	if (keep) {
+		const was = kept.held.get(b);
+		if (!Number.isNaN(was)) {
+			return was;
+		}
+	}
+	const held = heldOver(tl, tr, k, want);
+	if (keep) {
+		kept.held.set(b, 0, held);
+	}
+	return held;
+};
+const heldOver = (
+	tl: CourtTimeline,
+	tr: Track,
+	k: number,
+	want: number,
+): number => {
 	if (actAt(tr, k) || passComing(tl, tr.pid, k)) {
 		return want;
 	}
 	const took = tookOver(tl, k);
-	const n = HOLD_LOOK / HOLD_EVERY;
-	const offs: number[] = [];
-	for (let j = -n; j <= n; j++) {
-		const y = targetOnBeat(tl, tr, Math.max(took, k + j * HOLD_EVERY));
-		offs.push(wrapAngle(y - want));
+	const n = HOLD_N;
+	const offs = (holdRows[holdDepth] ??= new Float64Array(2 * HOLD_N + 1));
+	let nan = false;
+	holdDepth++;
+	try {
+		for (let j = -n; j <= n; j++) {
+			const y = targetOnBeat(tl, tr, Math.max(took, k + j * HOLD_EVERY));
+			const off = wrapAngle(y - want);
+			nan ||= Number.isNaN(off);
+			// (In order as they come: each put in after those no bigger.)
+			let i = j + n;
+			while (i > 0 && offs[i - 1]! > off) {
+				offs[i] = offs[i - 1]!;
+				i--;
+			}
+			offs[i] = off;
+		}
+	} finally {
+		holdDepth--;
 	}
-	offs.sort((a, b) => a - b);
-	const mid = offs[n]!;
+	let mid = offs[n]!;
+	if (nan) {
+		// (Not a number among them: in the order a list's sort leaves them.)
+		const list: number[] = [];
+		for (let j = -n; j <= n; j++) {
+			const y = targetOnBeat(tl, tr, Math.max(took, k + j * HOLD_EVERY));
+			list.push(wrapAngle(y - want));
+		}
+		list.sort((a, b) => a - b);
+		mid = list[n]!;
+	}
 	return Math.abs(mid) <= HOLD_SAME ? want : want + mid;
 };
 // TOO QUICK TO GO BACKWARD. Going faster than a man backpedals or slides,
@@ -3358,8 +3487,13 @@ const sliding = (tr: Track, t: number): boolean => {
 // by a pass or a shot as the director counted on (TURN_RATE).
 const TURN_EASE = [1, 4, 6, 4, 1];
 const TURN_EASE_SUM = 16;
-const yawEased = (tl: CourtTimeline, tr: Track, g: number): number => {
-	const c = yawOnBeat(tl, tr, g);
+const yawEased = (
+	tl: CourtTimeline,
+	tr: Track,
+	g: number,
+	kept: Eased,
+): number => {
+	const c = onBeatKept(tl, tr, g, kept);
 	const half = (TURN_EASE.length - 1) / 2;
 	// (Not back past where his part took over, if there is nothing before
 	// it: see tookOver.)
@@ -3370,7 +3504,8 @@ const yawEased = (tl: CourtTimeline, tr: Track, g: number): number => {
 			off +=
 				TURN_EASE[i]! *
 				wrapAngle(
-					yawOnBeat(tl, tr, Math.max(took, g + (i - half) * TURN_STEP)) - c,
+					onBeatKept(tl, tr, Math.max(took, g + (i - half) * TURN_STEP), kept) -
+						c,
 				);
 		}
 	}
@@ -3378,17 +3513,52 @@ const yawEased = (tl: CourtTimeline, tr: Track, g: number): number => {
 };
 // (Each beat's kept: asked of every man many times a frame - his room,
 // the arms of the men near him, his lean - and five beats round it each
-// time, each of those back through its anchors.)
-const easedYaws = new WeakMap<Track, { tl: CourtTimeline; at: BeatGrid }>();
+// time, each of those back through its anchors. And each beat's own, the
+// last few: the five round one beat are four of the five round the next -
+// worked out once, not five times over.)
+const ON_BEAT_KEPT = 16;
+type Eased = {
+	tl: CourtTimeline;
+	at: BeatGrid;
+	// (A beat's own in the slot its number falls in - and which beat it is,
+	// NaN none.)
+	beats: Float64Array;
+	yaws: Float64Array;
+};
+const easedYaws = new WeakMap<Track, Eased>();
+const onBeatKept = (
+	tl: CourtTimeline,
+	tr: Track,
+	g: number,
+	kept: Eased,
+): number => {
+	const b = g / TURN_STEP;
+	if ((b | 0) !== b) {
+		return yawOnBeat(tl, tr, g);
+	}
+	const slot = b & (ON_BEAT_KEPT - 1);
+	if (kept.beats[slot] === b) {
+		return kept.yaws[slot]!;
+	}
+	const y = yawOnBeat(tl, tr, g);
+	kept.beats[slot] = b;
+	kept.yaws[slot] = y;
+	return y;
+};
 const yawEasedKept = (tl: CourtTimeline, tr: Track, g: number): number => {
 	let kept = easedYaws.get(tr);
 	if (kept?.tl !== tl) {
-		kept = { tl, at: new BeatGrid(1, 2) };
+		kept = {
+			tl,
+			at: new BeatGrid(1, 2),
+			beats: new Float64Array(ON_BEAT_KEPT).fill(Number.NaN),
+			yaws: new Float64Array(ON_BEAT_KEPT),
+		};
 		easedYaws.set(tr, kept);
 	}
 	let y = kept.at.get(g / TURN_STEP);
 	if (Number.isNaN(y)) {
-		y = yawEased(tl, tr, g);
+		y = yawEased(tl, tr, g, kept);
 		kept.at.set(g / TURN_STEP, 0, y);
 	}
 	return y;

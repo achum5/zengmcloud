@@ -62,7 +62,7 @@ import { DRIVE_LATE_W, driveLate } from "./driveLate.ts";
 import {
 	type Nets,
 	formLogits,
-	moverLogits,
+	moverLogitsMany,
 	plannerApply,
 	plannerWhere,
 } from "./nets.ts";
@@ -1103,6 +1103,35 @@ const scoreMoves = (m: Scoring): void => {
 		driveAt,
 		spotOff,
 	} = m;
+	// (What is the same whichever move he makes - where his man is each
+	// tenth, how far either may be in the other's way then, how near his
+	// spot the shooter may be - worked out once, not for each of them.)
+	const beatN =
+		beatM >= 0 && (i === shooter || i === beatM) ? Math.min(AHEAD, rel - t) : 0;
+	const pullN = pullOn && i === shooter ? Math.min(AHEAD, rel - t) : 0;
+	const beatO = i === shooter ? beatM : shooter;
+	const beatOx = new Float64Array(AHEAD + 1);
+	const beatOy = new Float64Array(AHEAD + 1);
+	const beatBy = new Float64Array(AHEAD + 1);
+	const pullBy = new Float64Array(AHEAD + 1);
+	for (let d = 1; d <= beatN; d++) {
+		beatOx[d] = wayAt(beatO, t + d, 0);
+		beatOy[d] = wayAt(beatO, t + d, 1);
+		beatBy[d] = beatAt((rel - t - d) / 10, beatRk, beatTab);
+	}
+	for (let d = 1; d <= pullN; d++) {
+		pullBy[d] = beatAt((rel - t - d) / 10, pullR, pullTab);
+	}
+	const brakeBy = new Float64Array(Math.max(0, dueD) + 1);
+	if (goal && brake) {
+		for (let d = 1; d <= dueD; d++) {
+			const tau = (dueAt - t - d) / 10;
+			brakeBy[d] = Math.min(cfg.vmax * tau, far ? farAt(tau) : Infinity);
+		}
+	}
+	const inBelow =
+		goal && !settle && inside ? tenthOf(IN!, Math.max(left, 0)) : 0;
+	const driveNear = goal && !settle && drive ? driveAt(Math.max(left, 0)) : 0;
 	for (let k = 0; k < K; k++) {
 		l[k] = lg[k]! / temp + pairs[k]!;
 		if (accelSig > 0) {
@@ -1153,19 +1182,18 @@ const scoreMoves = (m: Scoring): void => {
 			// (Him no more in his man's way than his place allows,
 			// each tenth of the move - nor the man, going, more in
 			// his: the man in front is gone by, and chases.)
-			const o = i === shooter ? beatM : shooter;
 			let over = 0;
-			for (let d = 1; d <= Math.min(AHEAD, rel - t); d++) {
+			for (let d = 1; d <= beatN; d++) {
 				const bx = C4[k * 8 + 2 * (d - 1)]!;
 				const by = C4[k * 8 + 2 * (d - 1) + 1]!;
 				const qx = x0 + bx * c - by * s;
 				const qy = y0 + bx * s + by * c;
-				const ox = wayAt(o, t + d, 0);
-				const oy = wayAt(o, t + d, 1);
+				const ox = beatOx[d]!;
+				const oy = beatOy[d]!;
 				over = Math.max(
 					over,
 					(i === shooter ? inWay(qx, qy, ox, oy) : inWay(ox, oy, qx, qy)) -
-						beatAt((rel - t - d) / 10, beatRk, beatTab),
+						beatBy[d]!,
 				);
 			}
 			if (over > 0) {
@@ -1176,13 +1204,12 @@ const scoreMoves = (m: Scoring): void => {
 			// (Each tenth of the move, no farther out than his place
 			// among them allows then.)
 			let over = 0;
-			for (let d = 1; d <= Math.min(AHEAD, rel - t); d++) {
+			for (let d = 1; d <= pullN; d++) {
 				const bx = C4[k * 8 + 2 * (d - 1)]!;
 				const by = C4[k * 8 + 2 * (d - 1) + 1]!;
 				over = Math.max(
 					over,
-					outOf(x0 + bx * c - by * s, y0 + bx * s + by * c) -
-						beatAt((rel - t - d) / 10, pullR, pullTab),
+					outOf(x0 + bx * c - by * s, y0 + bx * s + by * c) - pullBy[d]!,
 				);
 			}
 			if (over > 0) {
@@ -1270,7 +1297,7 @@ const scoreMoves = (m: Scoring): void => {
 					Math.hypot(
 						px2 + (vx2 * tau) / 2 - goal[0],
 						py2 + (vy2 * tau) / 2 - goal[1],
-					) - Math.min(reach, cfg.vmax * tau, far ? farAt(tau) : Infinity),
+					) - Math.min(reach, brakeBy[d]!),
 				);
 			}
 			l[k] = l[k]! - (miss * miss) / gVar2;
@@ -1301,15 +1328,13 @@ const scoreMoves = (m: Scoring): void => {
 			const atX = x0 + gx * c - gy * s;
 			const atY = y0 + gx * s + gy * c;
 			if (inside) {
-				const below =
-					tenthOf(IN!, Math.max(left, 0)) -
-					(Math.hypot(atX - RIM_X, atY - RIM_Y) - rSpot);
+				const below = inBelow - (Math.hypot(atX - RIM_X, atY - RIM_Y) - rSpot);
 				if (below > 0) {
 					l[k] = l[k]! - ((cfg.spotInW ?? 1) * below * below) / gVar2;
 				}
 			}
 			if (drive) {
-				const near = driveAt(Math.max(left, 0)) - spotOff(atX, atY);
+				const near = driveNear - spotOff(atX, atY);
 				if (near > 0) {
 					l[k] = l[k]! - ((cfg.driveW ?? 1) * near * near) / gVar2;
 				}
@@ -2733,6 +2758,8 @@ export const playLearned = (
 		const accelFree = cfg.accelFree ?? ACCEL_FREE;
 		const accelSig = cfg.accelSig ?? ACCEL_SIG;
 		const seen = due.map((i) => moverFeats(S, t, i, lags));
+		// (What each of them makes of it, all at once: see moverLogitsMany.)
+		const logits = moverLogitsMany(N, seen);
 		// (Each man's choice worked out in a function of its own, and each
 		// pass over the moves in one of its own in it. All in the one function,
 		// it was too long for the phone's script engine (Safari's) to take in
@@ -2740,8 +2767,7 @@ export const playLearned = (
 		// it running long, and slow while it did. Small, each is compiled once,
 		// at once, and runs as quick as it can - the very same sums.)
 		const decide = (q: number, i: number): void => {
-			const { me, ent, same } = seen[q]!;
-			const lg = moverLogits(N, me, ent, same);
+			const lg = logits[q]!;
 			const temp = off[i] ? cfg.tempO : cfg.tempD;
 			const c = Math.cos(th[i]!);
 			const s = Math.sin(th[i]!);

@@ -29,7 +29,7 @@ export type Mat = {
 };
 
 // The kernel (lin.wat): its memory, the sum, and room for x, out and the
-// rows not 0.
+// rows not 0 - room for a few men's rows at once (see linRows).
 type Kernel = {
 	lin: (...a: number[]) => void;
 	x: Float32Array;
@@ -38,7 +38,7 @@ type Kernel = {
 	oo: number;
 	nzo: number;
 };
-const SCRATCH = 1024;
+const SCRATCH = 16384;
 
 export type Settings = {
 	lags: number[];
@@ -455,7 +455,7 @@ export const lin = (
 	const { w, b, nin, nout, k: K } = m;
 	if (K) {
 		K.x.set(x);
-		K.lin(m.wo, m.bo, nin, nout, K.xo, K.oo, K.nzo, relu ? 1 : 0);
+		K.lin(m.wo, m.bo, nin, nout, K.xo, K.oo, K.nzo, relu ? 1 : 0, 1);
 		out.set(K.out.subarray(0, nout));
 		return out;
 	}
@@ -505,6 +505,46 @@ export const lin = (
 				out[j] = 0;
 			}
 		}
+	}
+	return out;
+};
+
+// The same for `rows` rows of x at once (x and the result `rows` rows of
+// m.nin and m.nout, one after another): each row's sums the very ones lin
+// does for it alone - by the kernel in one call, the weights still in the
+// cache from the row before (see lin.wat).
+export const linRows = (
+	x: Float32Array,
+	rows: number,
+	m: Mat,
+	relu: boolean,
+): Float32Array => {
+	const { nin, nout, k: K } = m;
+	const out = new Float32Array(rows * nout);
+	if (!K) {
+		for (let r = 0; r < rows; r++) {
+			lin(
+				x.subarray(r * nin, (r + 1) * nin),
+				m,
+				relu,
+				out.subarray(r * nout, (r + 1) * nout),
+			);
+		}
+		return out;
+	}
+	// (As many rows as the kernel's room takes at a time.)
+	const most = Math.max(
+		1,
+		Math.min(
+			Math.floor(SCRATCH / Math.max(nin, nout)),
+			Math.floor(SCRATCH / (nin + 1)),
+		),
+	);
+	for (let r0 = 0; r0 < rows; r0 += most) {
+		const n = Math.min(most, rows - r0);
+		K.x.set(x.subarray(r0 * nin, (r0 + n) * nin));
+		K.lin(m.wo, m.bo, nin, nout, K.xo, K.oo, K.nzo, relu ? 1 : 0, n);
+		out.set(K.out.subarray(0, n * nout), r0 * nout);
 	}
 	return out;
 };
@@ -569,6 +609,77 @@ export const moverLogits = (
 		x = res(x, m);
 	}
 	return lin(x, P.out, false);
+};
+
+// The movers deciding at the same tenth, all at once (each as moverLogits
+// has him, to the bit): every man's nine others through the first two
+// layers together, then every man through the trunk together.
+export const moverLogitsMany = (
+	N: Nets,
+	seen: readonly {
+		me: Float32Array;
+		ent: Float32Array;
+		same: ArrayLike<number>;
+	}[],
+): Float32Array[] => {
+	const P = N.mover;
+	const ne = P.e1.nin;
+	const we = P.e1.nout;
+	let rows = 0;
+	for (const v of seen) {
+		rows += v.same.length;
+	}
+	const ents = new Float32Array(rows * ne);
+	let o = 0;
+	for (const v of seen) {
+		ents.set(v.ent.subarray(0, v.same.length * ne), o);
+		o += v.same.length * ne;
+	}
+	const e2 = linRows(linRows(ents, rows, P.e1, true), rows, P.e2, true);
+	const B = seen.length;
+	const nt = P.t1.nin;
+	const ins = new Float32Array(B * nt);
+	let r = 0;
+	for (let q = 0; q < B; q++) {
+		const { me, same } = seen[q]!;
+		const pool = new Float32Array(4 * we);
+		const mx = [
+			new Float32Array(we).fill(-1e9),
+			new Float32Array(we).fill(-1e9),
+		];
+		const any = [false, false];
+		for (let k = 0; k < same.length; k++, r++) {
+			const g = same[k]! > 0.5 ? 0 : 1;
+			any[g] = true;
+			const off = g * 2 * we;
+			for (let j = 0; j < we; j++) {
+				const v = e2[r * we + j]!;
+				pool[off + j]! += v;
+				if (v > mx[g]![j]!) {
+					mx[g]![j] = v;
+				}
+			}
+		}
+		for (const g of [0, 1]) {
+			pool.set(
+				any[g] ? mx[g]! : new Float32Array(we).fill(-1000),
+				g * 2 * we + we,
+			);
+		}
+		ins.set(me, q * nt);
+		ins.set(pool, q * nt + me.length);
+	}
+	let x = linRows(ins, B, P.t1, true);
+	for (const m of P.res) {
+		const y = linRows(x, B, m, true);
+		for (let j = 0; j < y.length; j++) {
+			y[j]! += x[j]!;
+		}
+		x = y;
+	}
+	const lg = linRows(x, B, P.out, false);
+	const nOut = P.out.nout;
+	return seen.map((_, q) => lg.subarray(q * nOut, (q + 1) * nOut));
 };
 
 // The planner: context (`ctx`) and the four mates (`per`, four rows) -> the
