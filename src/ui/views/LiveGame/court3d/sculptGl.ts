@@ -16,6 +16,7 @@ import {
 } from "./gameBall.ts";
 import { BALL_MAP_N } from "./gpu/ballMap.ts";
 import { KEY_LEFT, KEY_TOWARD } from "./meshOcclude.ts";
+import { SKIN_REGION_GLSL } from "./skin.ts";
 import {
 	ART_H,
 	ART_PANELS,
@@ -50,6 +51,9 @@ import {
 	type MeshGl,
 	meshGlOk,
 	meshGlStart,
+	REAL_CLOTH,
+	REAL_LEATHER,
+	REAL_SKIN,
 	SHOE_UNIT,
 } from "./meshGl.ts";
 import type { Body } from "./poses.ts";
@@ -1874,7 +1878,12 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 		if (skin) {
 			float into = upper ? 1.0 - t : t;
 			if (into < ${f1(CLOTH.jointSpan)}) {
+#ifdef ONE_SKIN
+				// (His elbow his skin's own there: see skin.ts SKIN_REGIONS.)
+				skinRegion = mix(skinRegion, ${SKIN_REGION_GLSL.elbow}, 1.0 - into / ${f1(CLOTH.jointSpan)});
+#else
 				tone = -${f1(CLOTH.joint)} * (1.0 - into / ${f1(CLOTH.jointSpan)});
+#endif
 			}
 		}
 		ink = c;
@@ -1958,7 +1967,11 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 		cloth = !skin;
 		if (skin) {
 			if (into < ${f1(CLOTH.jointSpan)}) {
+#ifdef ONE_SKIN
+				skinRegion = mix(skinRegion, ${SKIN_REGION_GLSL.knee}, 1.0 - into / ${f1(CLOTH.jointSpan)});
+#else
 				tone = -${f1(CLOTH.joint)} * (1.0 - into / ${f1(CLOTH.jointSpan)});
+#endif
 			}
 		}
 		ink = c;
@@ -2075,13 +2088,23 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 		ink = ${v3(TOWEL_RGB)};
 	} else if (kind == ${NAIL}) {
 		vec3 c = uP[C_SKIN].rgb;
+#ifdef ONE_SKIN
+		ink = c;
+		skinRegion = ${SKIN_REGION_GLSL.nail};
+#else
 		ink = c + (uP[C_PALM].rgb - c) * 0.62 + vec3(6.0, 0.0, 0.0);
+#endif
 	} else if (kind == ${HAND}) {
 		vec3 nb = h.hx * uP[RT].xyz + h.hy * uP[DN].xyz + h.hn * uP[TW].xyz;
 		float inPalm = dot(nb, side == 0 ? uP[PN_R].xyz : uP[PN_L].xyz);
 		vec3 c = uP[C_SKIN].rgb;
-		float e = inPalm > 0.15 ? min(1.0, (inPalm - 0.15) / 0.25) * 0.42 : 0.0;
-		ink = c + (uP[C_PALM].rgb - c) * e;
+		float e = inPalm > 0.15 ? min(1.0, (inPalm - 0.15) / 0.25) : 0.0;
+#ifdef ONE_SKIN
+		ink = c;
+		skinRegion = mix(${SKIN_REGION_GLSL.plain}, ${SKIN_REGION_GLSL.palm}, e);
+#else
+		ink = c + (uP[C_PALM].rgb - c) * e * 0.42;
+#endif
 		// Tape round a finger: its two bones nearest the knuckle.
 		int finger = int(m2.y + 0.5) - ${G_FINGER} - side * 5;
 		if (
@@ -2111,6 +2134,9 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 				1.0
 			);
 			tone = -${f1(CLOTH.jaw[0])} * e * e * (3.0 - 2.0 * e);
+#ifdef ONE_SKIN
+			skinRegion = ${SKIN_REGION_GLSL.neck};
+#endif
 		}
 		ink = uP[C_SKIN].rgb;
 	}
@@ -2231,7 +2257,20 @@ float sculptAt(vec2 p, out vec3 c, out float near, out int gf) {
 		+ hf.hn * rf * vec3(tw.x, tw.y, tw.z + uP[TW].w);
 	cloth = false;
 	tone = 0.0;
+#ifdef ONE_SKIN
+	skinRegion = ${SKIN_REGION_GLSL.plain};
+#endif
 	paint(mf, hf, P, A, B, M(1, f).y);
+	// (What in his hands is no skin of his, nor cloth: the ball, a camera,
+	// a towel.)
+	int held = int(mf.z + 0.5);
+	bool bare = !cloth && held != ${BALL} && held != ${CAM_BODY} && held != ${CAM_LENS} && held != ${TOWEL};
+#ifdef ONE_SKIN
+	// (His skin's own there, and his work's flush in it: see skin.ts.)
+	if (bare) {
+		ink = toneThere(ink, skinRegion, skinHeat);
+	}
+#endif
 	// Cloth hangs smoother over him than skin does.
 	if (cloth) {
 		sn = normalize(sn + vec3(0.0, 0.0, 0.35));
@@ -2278,7 +2317,7 @@ float sculptAt(vec2 p, out vec3 c, out float near, out int gf) {
 			vec3(0.0, 0.0, 1.0),
 			vec3(1.0, 0.0, 0.0),
 			normalize(upC),
-			cloth ? 1 : 0,
+			bare ? ${REAL_SKIN} : held == ${TOWEL} || cloth ? ${REAL_CLOTH} : ${REAL_LEATHER},
 			// (His hands in the rest of him's shade, as the rest of him is:
 			// see gpu/men.ts HANDS_FRAG.)
 			int(mf.z + 0.5) == ${HAND} || int(mf.z + 0.5) == ${NAIL}

@@ -28,6 +28,7 @@ import {
 	loadCards,
 } from "../hairCards.ts";
 import { REAL_CLOTH, REAL_HAIR, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
+import { SKIN_REGION_GLSL } from "../skin.ts";
 import {
 	beardDrop,
 	type BeardsGl,
@@ -274,8 +275,21 @@ void main() {
 	);
 }`;
 // (A point of what is drawn on his skin within this of his skin's color is
-// his skin: an eye, a line of his face, no more than cloth.)
+// his skin: an eye, a line of his face, no more than cloth. Or of his
+// skin's own color, darker and redder - his lips - each of its red, green
+// and blue more than so much of his skin's, and less than so much, none
+// more than so much apart from the others.)
 const SKIN_NEAR = 0.22;
+const SKIN_SHARE = [0.45, 1.12, 0.45] as const;
+// WHERE A FACE HAS EACH OF ITS OWN (faces.js's, his head's frame - see
+// headGeo.ts HEAD_MID): the tip of his nose, and how far round it it is
+// all nose, and to none; each cheek, and how far across it and up and
+// down; his brow - where it starts above his eyes, and is all brow.
+const HEAD_REGIONS = {
+	nose: [0, 62, 14, 34],
+	cheek: [72, 74, 46, 38],
+	brow: [-15, -45],
+} as const;
 // His face's drawing on him where he faces as his face does, the sides of
 // his head plain (see headGeo.ts plainAt) where he faces so far from it -
 // between, the one into the other.
@@ -345,6 +359,8 @@ uniform mat3 uSee;
 uniform vec3 uTint;
 uniform vec3 uSkin;
 uniform int uReal;
+// How worked up he is: his sweat, his flush (see skin.ts heatAt).
+uniform float uHeat;
 // His hair grown out of his head (see hairGrown.ts): its color, and 1 -
 // under it his scalp, the roots of it, his skin showing through it where
 // it thins out; 0, his hair as painted.
@@ -385,7 +401,29 @@ const vec3 IRIS_PUPIL = vec3(${IRIS.pupilC.map(pic).join(", ")});
 const vec3 GLINT_C = vec3(${IRIS.glint.c.map(pic).join(", ")});
 const vec3 SCLERA = vec3(${REAL_EYE.white.map(pic).join(", ")});
 const vec3 CARUNCLE = vec3(${REAL_EYE.pink.map(pic).join(", ")});
+// WHERE ON HIS HEAD HIS SKIN IS ITS OWN (see skin.ts SKIN_REGIONS): his
+// ears; his nose, his cheeks, his brow, where a face has them - see
+// HEAD_REGIONS - on the front of him.
+vec4 headRegion(float face) {
+	if (abs(vBack + 1.0) < 0.1) {
+		return ${SKIN_REGION_GLSL.ear};
+	}
+	float nose = face * (1.0 - smoothstep(${HEAD_REGIONS.nose[2].toFixed(1)}, ${HEAD_REGIONS.nose[3].toFixed(1)},
+		length(vQ.xy - vec2(${HEAD_REGIONS.nose[0].toFixed(1)}, ${HEAD_REGIONS.nose[1].toFixed(1)}))));
+	float cheek = face * (1.0 - smoothstep(0.4, 1.0, length(
+		(vec2(abs(vQ.x), vQ.y) - vec2(${HEAD_REGIONS.cheek[0].toFixed(1)}, ${HEAD_REGIONS.cheek[1].toFixed(1)}))
+			/ vec2(${HEAD_REGIONS.cheek[2].toFixed(1)}, ${HEAD_REGIONS.cheek[3].toFixed(1)}))));
+	float brow = face * smoothstep(${HEAD_REGIONS.brow[0].toFixed(1)}, ${HEAD_REGIONS.brow[1].toFixed(1)}, vQ.y);
+	vec4 r = mix(${SKIN_REGION_GLSL.plain}, ${SKIN_REGION_GLSL.brow}, brow);
+	r = mix(r, ${SKIN_REGION_GLSL.cheek}, cheek);
+	return mix(r, ${SKIN_REGION_GLSL.nose}, nose);
+}
 void main() {
+	// (His skin - see skin.ts: his sweat's patches where they are on his
+	// head, feet.)
+	skinHeat = uHeat;
+	skinAt = vQ * length(uTurn[0]);
+	skinPx = length(fwidth(skinAt));
 	// (The sides of his head under the back of it on the picture - behind
 	// his ears, the back of him, with no beard: see PIC_BEARD.)
 	float front = smoothstep(${FACE_SIDE[0]}, ${FACE_SIDE[1]}, vFace);
@@ -537,8 +575,15 @@ void main() {
 		glint = em * lid * (1.0 - smoothstep(1.0, 1.2, d)) *
 			pow(max(dot(reflect(-view, shine), key), 0.0), ${IRIS.glint.sharp.toFixed(1)});
 	}
+	// (His skin: near his skin's color, or his skin's darker and redder -
+	// his lips, a freckle - not a line drawn on it.)
+	vec3 sq = c / max(uSkin, vec3(0.02));
+	float sLo = min(sq.r, min(sq.g, sq.b));
+	float sHi = max(sq.r, max(sq.g, sq.b));
+	bool skinLike = distance(c, uSkin) < ${SKIN_NEAR}
+		|| (sLo > ${SKIN_SHARE[0]} && sHi < ${SKIN_SHARE[1]} && sHi - sLo < ${SKIN_SHARE[2]} && sq.r >= sq.g);
 	int mat = t.a > ${pic((PIC_SKIN + PIC_HAIR) / 2)}
-		? (distance(c, uSkin) < ${SKIN_NEAR} ? ${REAL_SKIN} : ${REAL_CLOTH})
+		? (skinLike ? ${REAL_SKIN} : ${REAL_CLOTH})
 		: t.a > ${pic((PIC_HAIR + PIC_CLOTH) / 2)} ? ${REAL_HAIR} : ${REAL_CLOTH};
 	if (em > 0.5) {
 		mat = ${REAL_CLOTH};
@@ -585,6 +630,11 @@ void main() {
 	// each with its own back - see headGeo.ts earMeshes.)
 	if (vBack > -0.5 && dot(n, uSee[2]) < -0.25) {
 		n = -n;
+	}
+	// (His skin's own there, and his work's flush in it: see skin.ts.)
+	if (mat == ${REAL_SKIN}) {
+		skinRegion = headRegion(front * (1.0 - behind));
+		c = toneThere(c * 255.0, skinRegion, skinHeat) / 255.0;
 	}
 	if (uReal == 1) {
 		c = realLit(
@@ -1655,6 +1705,8 @@ export type HeadDrawn = {
 	see: Float32Array;
 	skin: readonly number[];
 	r: number;
+	// How worked up he is (see skin.ts heatAt).
+	heat: number;
 };
 export const headsDeepDraw = (
 	gl: WebGL2RenderingContext,
@@ -1821,6 +1873,7 @@ export const headsDeepDraw = (
 		gl.uniformMatrix3fv(u("uTurn"), false, pose.subarray(3, 12));
 		gl.uniformMatrix3fv(u("uSee"), false, see);
 		gl.uniform3f(u("uSkin"), skin[0]!, skin[1]!, skin[2]!);
+		gl.uniform1f(u("uHeat"), head.heat);
 		gl.uniform1i(u("uMRow"), head.row);
 		gl.uniform1i(u("uCap"), m.peak ? 1 : 0);
 		gl.drawElements(gl.TRIANGLES, lod.n, gl.UNSIGNED_SHORT, 0);

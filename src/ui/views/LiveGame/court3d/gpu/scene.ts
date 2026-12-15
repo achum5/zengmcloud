@@ -150,6 +150,7 @@ import {
 } from "./heads3d.ts";
 import type { HeadDeep } from "../headGeo.ts";
 import { HAIR3D } from "../hair3d.ts";
+import { heatAt } from "../skin.ts";
 import { hairDraw, type HairGl, hairOnto } from "./hair3d.ts";
 import {
 	drawAllHands,
@@ -1004,6 +1005,7 @@ export const prepGpu = (
 					look: f.moment.warm ? warmupLook(look, f.warmups[st.team]) : look,
 					table: false,
 					slow: false,
+					plays: true,
 				};
 			}),
 			...(f.venue && !f.venue.bench ? [] : benchStates(f, onFloor)).map(
@@ -1015,6 +1017,7 @@ export const prepGpu = (
 						look: warm ? warmupLook(look, f.warmups[st.team]) : look,
 						table: false,
 						slow: true,
+						plays: true,
 					};
 				},
 			),
@@ -1023,6 +1026,7 @@ export const prepGpu = (
 				look: gearGl ? heldOff(c.look) : c.look,
 				table: atTable(c.st.pid),
 				slow: !isOfficial(c.st.pid),
+				plays: false,
 			})),
 		];
 		// (Under test - see bench.ts: every man every frame; or none of them
@@ -1063,6 +1067,8 @@ export const prepGpu = (
 			);
 			// (On a stage, its floor under him - see scene.ts Venue.)
 			r.ground = f.venue?.ground?.(one.st.x, one.st.y) ?? 0;
+			// (A player worked up by his game so far: see skin.ts.)
+			r.heat = one.plays ? heatAt(f.tl, one.st.pid, f.moment.t) : 0;
 			men.push(r);
 			if ("extra" in one && one.extra) {
 				extras.add(r);
@@ -1914,6 +1920,7 @@ export const prepGpu = (
 									see: man.see,
 									skin: css(man.look.skin),
 									r: man.headR,
+									heat: man.heat,
 								},
 							]
 						: [];

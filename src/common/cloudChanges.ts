@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1459,
+		date: "2026-12-15",
+		text: "3D games: players have one skin from head to toe. Faces, arms and hands now match, light skin keeps its color under the arena lights instead of washing out to white, and shadows on skin are warm instead of grey. Palms and nails are lighter, knuckles, elbows and knees a little darker, and ears, noses and cheeks pinker, the right amount for every skin tone. The longer and harder a player has been on the floor, the more he sweats: his skin gets a wet shine and his face and ears flush, and it fades again on the bench.",
+	},
+	{
 		n: 1458,
 		date: "2026-12-15",
 		text: "3D games: dunks move like real ones. Two-hand and one-hand dunks now play body motion taken from real NBA dunk film: the ball carried up in both hands and thrown down at the top, the hang on the rim, and the drop back down. After the slam the dunker eases off and runs on out of it the way NBA players do, instead of pulling up dead under the rim.",

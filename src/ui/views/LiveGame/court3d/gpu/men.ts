@@ -82,6 +82,7 @@ import {
 	SHEET_LOD_AT,
 } from "../sculptGl.ts";
 import { HEM_TODAY, shortsFlareFor } from "../shortsEra.ts";
+import { ONE_SKIN_GLSL } from "../skin.ts";
 import { OUTLINE, SHINE_BANDS } from "../sprite.ts";
 import { ballMapOn } from "./ballMap.ts";
 import { facesInOrderSteps } from "./faceOrder.ts";
@@ -265,6 +266,9 @@ flat out int vKind;
 // How much of the light the rest of him leaves it: of the light from all
 // round, and of the lights over him.
 out vec2 vShade;
+// Where it is on him at rest (feet: his sweat's patches stay where they
+// are on him as he moves), and how worked up he is (see skin.ts heatAt).
+out vec4 vSkin;
 `,
 	)}${out(
 		!body,
@@ -435,6 +439,7 @@ ${out(
 	vFace = aFace;
 	vArm = aMisc.y;
 	vKind = int(aMisc.x + 0.5);
+	vSkin = vec4(y, own(3).w);
 ${out(old || shine, "	vUp = p.z;\n")}	// (His creases' shade whatever he is drawn as; the rest of him's on him
 	// only himself - not his reflection.)
 	vec4 lit = own(4);
@@ -541,7 +546,7 @@ void main() {
 const menFrag = (
 	shine: boolean,
 	old = false,
-) => `${PAINT_HEAD}${PAINT_COMMON}${MESH_PAINT}${REAL_LIT}
+) => `${PAINT_HEAD}${ONE_SKIN_GLSL}${PAINT_COMMON}${MESH_PAINT}${REAL_LIT}
 in vec3 vP;
 in vec3 vT;
 in vec3 vN;
@@ -549,6 +554,7 @@ in vec4 vFace;
 in float vArm;
 flat in int vKind;
 in vec2 vShade;
+in vec4 vSkin;
 ${
 	shine || old
 		? `in float vUp;
@@ -582,6 +588,10 @@ void main() {
 	// (How wide a pixel is on him, for his team's picture: see sculptGl.ts
 	// artPx.)
 	artPx = max(length(dFdx(vT)), length(dFdy(vT)));
+	// (His skin: see skin.ts.)
+	skinHeat = vSkin.w;
+	skinAt = vSkin.xyz;
+	skinPx = length(fwidth(vSkin.xyz));
 ${
 	shine
 		? `	// (Upside down under him, his feet plain in it, his head hardly: in
@@ -617,6 +627,10 @@ ${
 		return;
 	}
 	meshPaint(vKind, vP, vT, vArm, vFace);
+	// (His skin's own there, and his work's flush in it: see skin.ts.)
+	if (!cloth) {
+		ink = toneThere(ink, skinRegion, skinHeat);
+	}
 	if (inside) {
 		vec3 c = cloth ? insideOf(g) : ink;
 		oCol = vec4(clamp(c * ${INSIDE} / 255.0, 0.0, 1.0) * uTint * a, a);
@@ -676,7 +690,7 @@ void main() {
 	gl_Position = vec4(px.x / uSize.x * 2.0 - 1.0, 1.0 - px.y / uSize.y * 2.0, 0.0, 1.0);
 }`;
 export const HANDS_FRAG = `${PAINT_HEAD}#define REAL_HANDS 1
-// Lit as the building's lights light him (see look.ts, meshGl.ts realLit).
+${ONE_SKIN_GLSL}// Lit as the building's lights light him (see look.ts, meshGl.ts realLit).
 uniform int uReal;
 // His hands in the rest of him's shade as the rest of him is (see VERT
 // vShade): 1 - worked out a pixel of them at a time from his parts as rods,
@@ -713,6 +727,10 @@ vec2 handShade(vec3 p, vec3 n, float side) {
 ${PAINT_COMMON}${REAL_LIT}${SCULPT_AT}
 void main() {
 	vec2 p = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y) - uShift;
+	// (How worked up he is - see skin.ts heatAt - his sweat over his hands
+	// all the one way: no beads of it.)
+	skinHeat = own(3).w;
+	skinPx = 1e3;
 	vec3 c;
 	float near;
 	int g;
@@ -1994,6 +2012,8 @@ export type ManReady = {
 	key: Float32Array;
 	shade: number;
 	trousers: boolean;
+	// How worked up he is: his sweat, his flush (see skin.ts heatAt).
+	heat: number;
 	// His rig, made into each time he is made ready (see sculpt.ts
 	// RigKept).
 	rig: RigKept;
@@ -2055,6 +2075,7 @@ export const readyMan = (
 		key: new Float32Array(3),
 		shade: 0,
 		trousers: false,
+		heat: 0,
 		rig: kept,
 	};
 	r.st = st;
@@ -2269,6 +2290,7 @@ export const menRows = (
 		g.rows[own + 12] = man.ground;
 		g.rows[own + 13] = man.shade;
 		g.rows[own + 14] = man.trousers ? 1 : 0;
+		g.rows[own + 15] = man.heat;
 		g.rows.set(man.key, own + 16);
 		g.rows[own + 19] = man.wear;
 		if (man.shade > 0) {

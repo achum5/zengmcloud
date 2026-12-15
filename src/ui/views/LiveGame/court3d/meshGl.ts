@@ -24,6 +24,7 @@ import {
 } from "./meshBody.ts";
 import { HAND_META } from "./handMesh.meta.ts";
 import { KEY_LEFT, KEY_TOWARD } from "./meshOcclude.ts";
+import { LIGHTS, SKIN_GLSL, SKIN_REGION_GLSL, SWEAT } from "./skin.ts";
 import type { Body } from "./poses.ts";
 import {
 	type Built,
@@ -411,15 +412,27 @@ void handPaint(vec4 face, int side) {
 	float onFinger = smoothstep(0.15, 0.45, u);
 	float palm = mix(inPalm, smoothstep(0.1, 0.6, pad), fc == 0 ? smoothstep(0.6, 1.0, u) : onFinger);
 	vec3 c = uP[C_SKIN].rgb;
-	ink = c + (uP[C_PALM].rgb - c) * palm * 0.42;
 	tone = 0.0;
 	cloth = false;
 	// His nail: on the back of his last bone, from a little before its middle
 	// out to its end.
 	float nail = smoothstep(2.38, 2.46, u) * smoothstep(-0.45, -0.6, pad);
+#ifdef ONE_SKIN
+	// (His skin's own there - see skin.ts SKIN_REGIONS: his palm, his
+	// knuckles over each joint on the back of his hand, his nails.)
+	ink = c;
+	float joint = abs(u - floor(u + 0.5));
+	float knuckle = smoothstep(-0.2, -0.6, pad) * (1.0 - smoothstep(0.08, 0.22, joint)) * step(u, 2.5)
+		* (fc == 0 ? 0.6 : 1.0);
+	skinRegion = mix(${SKIN_REGION_GLSL.plain}, ${SKIN_REGION_GLSL.palm}, palm);
+	skinRegion = mix(skinRegion, ${SKIN_REGION_GLSL.knuckle}, knuckle * (1.0 - palm));
+	skinRegion = mix(skinRegion, ${SKIN_REGION_GLSL.nail}, nail);
+#else
+	ink = c + (uP[C_PALM].rgb - c) * palm * 0.42;
 	if (nail > 0.0) {
 		ink = mix(ink, c + (uP[C_PALM].rgb - c) * 0.62 + vec3(6.0, 0.0, 0.0), nail);
 	}
+#endif
 	// Tape round a finger: its two bones nearest his palm, the joints left
 	// bare (his thumb's two past his palm) - see sculpt.ts tapedFinger.
 	int finger = fc == 0 ? ${THUMB} : fc - 1;
@@ -487,6 +500,9 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 	}
 	cloth = false;
 	tone = 0.0;
+#ifdef ONE_SKIN
+	skinRegion = ${SKIN_REGION_GLSL.plain};
+#endif
 	Hit h = Hit(0.0, 0.0, 0.0, 0.0, 1.0, clamp(along, 0.0, 1.0), 1.0);
 	float group = uMK[mi * 2 + 1].w;
 	paint(
@@ -558,13 +574,18 @@ vec3 meshLit(vec3 N) {
 // `shade`: how much of the light the rest of him leaves it - of the light
 // from all round it, and of the lights over him (see meshOcclude.ts; 1,
 // all of it). 0 - 255.
+// SKIN is his tone, as a photo has it (see skin.ts): his skin itself worked
+// out from it, its brightest kept his color (skinCurve), wet with his sweat
+// as much as he is worked up there (skinWet) - so much of each as the
+// program said before (skinHeat, skinRegion, skinAt, skinPx: see skin.ts
+// SKIN_STATE_GLSL).
 export const REAL_SKIN = 0;
 export const REAL_CLOTH = 1;
 export const REAL_LEATHER = 2;
 export const REAL_FOAM = 3;
 // (Hair: a sheen across it, broad and soft - dark hair is dark but for it.)
 export const REAL_HAIR = 4;
-export const REAL_LIT = `
+export const REAL_LIT = `${SKIN_GLSL}
 vec3 realLit(vec3 c, vec3 n, vec3 v, vec3 right, vec3 up, int mat, vec2 shade) {
 	float nl = length(n);
 	n = nl > 0.0 ? n / nl : up;
@@ -579,32 +600,47 @@ vec3 realLit(vec3 c, vec3 n, vec3 v, vec3 right, vec3 up, int mat, vec2 shade) {
 	vec3 K = normalize(up + hv * ${f1(KEY_TOWARD)} - side * ${f1(KEY_LEFT)});
 	vec3 F = normalize(hv + up * 0.3);
 	vec3 B = normalize(up * 0.7 - hv);
-	vec3 alb = pow(clamp(c / 255.0, 0.0, 1.0), vec3(2.2));
 	bool skin = mat == ${REAL_SKIN};
-	float wrap = skin ? 0.3 : 0.1;
+	vec3 alb = skin ? skinAlbedo(c) : pow(clamp(c / 255.0, 0.0, 1.0), vec3(2.2));
+	float wet = skin ? skinWet() : 0.0;
+	alb *= 1.0 - ${f1(SWEAT.dark)} * wet;
+	float wrap = skin ? ${f1(LIGHTS.wrap)} : 0.1;
 	float nk = dot(n, K);
 	float key = max(0.0, (nk + wrap) / (1.0 + wrap)) * shade.y;
 	float fill = max(0.0, (dot(n, F) + 0.25) / 1.25);
 	float u = dot(n, up);
-	vec3 amb = mix(vec3(0.075, 0.06, 0.045), vec3(0.17, 0.175, 0.19), u * 0.5 + 0.5);
-	vec3 light = (amb + vec3(0.3, 0.3, 0.31) * fill) * shade.x
-		+ vec3(0.86, 0.84, 0.8) * key;
-	vec3 col = alb * light * 1.12;
+	vec3 amb = mix(${v3(LIGHTS.floor)}, ${v3(LIGHTS.roof)}, u * 0.5 + 0.5);
+	vec3 light = (amb + ${v3(LIGHTS.front)} * fill) * shade.x * (skin ? ${v3(LIGHTS.scatter)} : vec3(1.0))
+		+ ${v3(LIGHTS.over)} * key;
+	vec3 col = alb * light * ${f1(LIGHTS.gain)};
 	// (Skin in the shade of the light warms, the light through it.)
 	if (skin) {
-		col += alb * vec3(0.12, 0.035, 0.02) * (1.0 - key) * clamp(nk + 0.6, 0.0, 1.0) * shade.x;
+		col += alb * ${v3(LIGHTS.warm)} * (1.0 - key) * clamp(nk + 0.6, 0.0, 1.0) * shade.x;
 	}
 	float ndv = max(0.0, dot(n, v));
 	float fr = pow(1.0 - ndv, 4.0);
-	col += (alb * 0.6 + 0.4) * fr * max(0.0, dot(n, B)) * (skin ? 0.3 : 0.16) * shade.x;
+	col += (min(alb, vec3(1.0)) * 0.6 + 0.4) * fr * max(0.0, dot(n, B)) * (skin ? 0.3 + 0.2 * wet : 0.16) * shade.x;
 	vec3 h = normalize(K + v);
-	float gl = mat == ${REAL_LEATHER} ? 56.0 : skin ? 26.0 : mat == ${REAL_HAIR} ? 14.0 : mat == ${REAL_FOAM} ? 10.0 : 7.0;
-	float ks = mat == ${REAL_LEATHER} ? 0.2 : skin ? 0.09 : mat == ${REAL_HAIR} ? 0.075 : mat == ${REAL_FOAM} ? 0.04 : 0.03;
-	float sp = pow(max(0.0, dot(n, h)), gl) * ks * (gl + 8.0) / 25.0;
-	col += vec3(sp * (0.75 + 0.25 * fr)) * step(0.0, nk) * shade.y;
-	vec3 over = max(col - 0.75, 0.0);
-	col = min(col, 0.75) + 0.25 * (1.0 - exp(-over / 0.25));
-	return pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2)) * 255.0;
+	// (Wet skin's shine sharper and stronger, and the rows of lights over
+	// him in it as a broad sheen.)
+	float gl = mat == ${REAL_LEATHER} ? 56.0 : skin ? mix(26.0, ${f1(SWEAT.gloss)}, wet) : mat == ${REAL_HAIR} ? 14.0 : mat == ${REAL_FOAM} ? 10.0 : 7.0;
+	float ks = mat == ${REAL_LEATHER} ? 0.2 : skin ? mix(0.09, ${f1(SWEAT.shine)}, wet) : mat == ${REAL_HAIR} ? 0.075 : mat == ${REAL_FOAM} ? 0.04 : 0.03;
+	float nh = max(0.0, dot(n, h));
+	float sp = pow(nh, gl) * ks * (gl + 8.0) / 25.0;
+	if (skin) {
+		sp += pow(nh, 10.0) * ${f1(SWEAT.sheen)} * wet;
+	}
+	vec3 spc = vec3(sp * (0.75 + 0.25 * fr)) * step(0.0, nk) * shade.y;
+	vec3 sum = col + spc;
+	vec3 over = max(sum - ${f1(LIGHTS.knee)}, 0.0);
+	vec3 rolled = min(sum, ${f1(LIGHTS.knee)}) + ${f1(1 - LIGHTS.knee)} * (1.0 - exp(-over / ${f1(1 - LIGHTS.knee)}));
+	// (Skin's brightest its own color still, lighter - only the glint off
+	// it white.)
+	if (skin) {
+		float glint = clamp(2.0 * sp / (sp + dot(col, vec3(0.2126, 0.7152, 0.0722)) + 1e-4), 0.0, 1.0);
+		rolled = mix(skinCurve(sum), rolled, glint);
+	}
+	return pow(clamp(rolled, 0.0, 1.0), vec3(1.0 / 2.2)) * 255.0;
 }
 `;
 export const MESH_MAIN = `${MESH_PAINT}
