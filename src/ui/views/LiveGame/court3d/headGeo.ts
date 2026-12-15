@@ -33,10 +33,12 @@ import {
 	eyeMesh,
 	eyeSolidOf,
 	eyeUnderOf,
+	lidAt,
 	type RealEye,
 	realEyeOf,
 	type ShutMouth,
 } from "./faceReal.ts";
+import { type FaceRig, LID_SAMPLES, RIG } from "./faceRig.ts";
 
 // HIS HEAD WITH DEPTH, MADE FROM HIS OWN FACE'S DRAWING (a trial - see
 // gpu/look.ts `head3d`): faces.js's drawing of him kept as the front of his
@@ -194,6 +196,9 @@ export type HeadDeep = {
 	eyes?: readonly HeadEye[];
 	// The finest first.
 	meshes: HeadMesh[];
+	// His face's shape for it to move (see faceRig.ts): a head built round
+	// his drawing, with his mouth shut on real lips.
+	rig?: FaceRig;
 	// Sculpted (see headSculpt.ts): its meshes as fine as it is shaped -
 	// nothing of `bump`, no eyes of `eyes` (his eyeballs his own, with his
 	// ears in his meshes).
@@ -1335,6 +1340,7 @@ type Field = {
 	// mass round his skull is shaped from in front (see hairMass.ts).
 	grow?: HeadGrown;
 	sil?: Float32Array;
+	rig?: FaceRig;
 };
 // An ear of his as drawn: which side of him (-1 the drawing's left), from
 // so far down the drawing, a row of it each so much further down - how far
@@ -2636,6 +2642,103 @@ export const headLowOf = (L: HeadLayers): HeadLow => {
 		chin: foot >= 0 ? L.y0 + (foot + 1) * unit : HEAD_LOW.chin,
 	};
 };
+// HIS FACE'S SHAPE FOR IT TO MOVE (see faceRig.ts), in his head's units:
+// the line between his lips as laid (see faceReal.ts closedMouthOf), how
+// far out of him his face is there (`z`, his face's own shape), his jaw's
+// hinge a man's so far up and back from it; his eyes' openings - their
+// corners, their lids' edges along them; his brows where drawn (each his
+// eye's: the middle of it, half as wide), or over his eyes, a man's.
+const BROW_OVER = { up: 1.5, half: 0.62 };
+const rigOf = (
+	shut: ShutMouth,
+	real: readonly { e: RealEye; b: EyeSolid }[],
+	L: HeadLayers,
+	z: Float32Array,
+	at: (f: ArrayLike<number>, X: number, Y: number) => number,
+	uv: readonly [number, number],
+): FaceRig => {
+	const m = shut.at;
+	const mz = at(z, m.x, m.y);
+	const lids = real.map(({ e }) => {
+		const up: number[] = [];
+		const low: number[] = [];
+		for (let k = 1; k <= LID_SAMPLES; k++) {
+			const t = k / (LID_SAMPLES + 1);
+			up.push(lidAt(e.up, t));
+			low.push(lidAt(e.low, t));
+		}
+		return {
+			inner: [e.inner[0] - HEAD_MID.x, e.inner[1] - HEAD_MID.y] as const,
+			outer: [e.outer[0] - HEAD_MID.x, e.outer[1] - HEAD_MID.y] as const,
+			up,
+			low,
+		};
+	});
+	// (Each pixel of his brows his nearer eye's.)
+	const brows = real.map(({ e, b }) => {
+		const W = Math.hypot(e.outer[0] - e.inner[0], e.outer[1] - e.inner[1]);
+		return {
+			x: b.c[0],
+			y: b.c[1] - BROW_OVER.up * b.r,
+			half: BROW_OVER.half * W,
+			n: 0,
+			sx: 0,
+			sy: 0,
+			x0: Infinity,
+			x1: -Infinity,
+		};
+	});
+	if (L.brows && brows.length > 0) {
+		for (let y = 0; y < L.h; y++) {
+			for (let x = 0; x < L.w; x++) {
+				const a = L.brows[y * L.w + x]!;
+				if (a < 128) {
+					continue;
+				}
+				const X = L.x0 + (x + 0.5) / L.scale - HEAD_MID.x;
+				const Y = L.y0 + (y + 0.5) / L.scale - HEAD_MID.y;
+				let near = brows[0]!;
+				for (const b of brows) {
+					if (Math.abs(b.x - X) < Math.abs(near.x - X)) {
+						near = b;
+					}
+				}
+				near.n += 1;
+				near.sx += X;
+				near.sy += Y;
+				near.x0 = Math.min(near.x0, X);
+				near.x1 = Math.max(near.x1, X);
+			}
+		}
+	}
+	return {
+		mouth: {
+			x: m.x - HEAD_MID.x,
+			y: m.y - HEAD_MID.y,
+			z: mz,
+			half: shut.half,
+			tilt: m.tilt,
+			bow: m.bow,
+			grin: m.grin,
+			teeth: m.teeth,
+		},
+		jaw: {
+			y: m.y - HEAD_MID.y - RIG.hinge.up,
+			z: mz - RIG.hinge.back,
+		},
+		uv,
+		lids,
+		brows: brows.map((b) =>
+			b.n > 0
+				? {
+						x: b.sx / b.n,
+						y: b.sy / b.n,
+						half: Math.max(b.half * 0.6, (b.x1 - b.x0) / 2),
+					}
+				: { x: b.x, y: b.y, half: b.half },
+		),
+	};
+};
 const field = (
 	whole: HeadLayers,
 	tone: HeadTone,
@@ -2699,7 +2802,14 @@ const field = (
 	const shut =
 		cartoon && L0.mouth
 			? closedMouthOf(
-					{ w: L0.w, h: L0.h, scale: L0.scale, parts: L0.mouth },
+					{
+						w: L0.w,
+						h: L0.h,
+						scale: L0.scale,
+						parts: L0.mouth,
+						x0: L0.x0,
+						y0: L0.y0,
+					},
 					pupilsApart,
 				)
 			: undefined;
@@ -3708,6 +3818,12 @@ const field = (
 					}))
 				: eyes,
 		...(real.length > 0 && { real, zface }),
+		...(shut && {
+			rig: rigOf(shut, real, L, zface ?? zf, atField, [
+				L.scale / pw,
+				L.scale / ph,
+			]),
+		}),
 		// (His brows real hair, on a head built round his drawing - not on
 		// his picture: see faceLayers.ts.)
 		...(cartoon &&
@@ -4029,6 +4145,9 @@ export const PART3D = {
 	foot: 2.5,
 	// (A point of a part - see gpu/heads3d.ts.)
 	back: -0.6,
+	// (A point of a real eye's lid - a part's all the same, but moving as
+	// his lids do: see faceRig.ts.)
+	lid: -0.65,
 	// (A point of a real eye's eyeball - see faceReal.ts eyeMesh: told
 	// from his lids' by what all of each of its faces' points are, never
 	// read off between them.)
@@ -4306,7 +4425,7 @@ const withEyes = (
 			((Y - F.y0) * F.picScale) / F.pic.h,
 		] as const;
 	const add = F.real.map(({ e, b }) =>
-		eyeMesh(e, b, lod, faceAt, uvAt, sink, PART3D.back, PART3D.ball),
+		eyeMesh(e, b, lod, faceAt, uvAt, sink, PART3D.lid, PART3D.ball),
 	);
 	let nv = ears.points.length;
 	let ni = ears.idx.length;
@@ -4594,6 +4713,7 @@ export const headMeshes = (
 		bump: F.bump,
 		eyes: F.eyes,
 		meshes,
+		...(F.rig && { rig: F.rig }),
 		reach,
 		beardTop: F.beardTop,
 		...(beard && { beard }),

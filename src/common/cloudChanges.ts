@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1462,
+		date: "2026-12-15",
+		text: "3D games: players' faces come alive. They blink, their eyes follow the ball, the rim when they shoot and the man they are passing to, and their head tips up or down after their eyes. They shout on a dunk, a block or fighting for a rebound, talk when they argue a call or call out a play, smile at high fives and after a swish, and breathe harder through the mouth the more tired they are. Heads no longer turn to face the camera.",
+	},
+	{
 		n: 1461,
 		date: "2026-12-15",
 		text: "3D games start faster on phones: the simpler bodies far-away players are drawn with now come ready-made with the game, instead of every phone working them out for a few seconds at the start of each game while the first quarter is still being built. The 3D game's Thread button only shows on a phone that still has that test turned on, and only turns it off.",

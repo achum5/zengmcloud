@@ -151,6 +151,7 @@ import {
 import type { HeadDeep } from "../headGeo.ts";
 import { HAIR3D } from "../hair3d.ts";
 import { heatAt } from "../skin.ts";
+import { faceFrame } from "../faceLife.ts";
 import { hairDraw, type HairGl, hairOnto } from "./hair3d.ts";
 import {
 	drawAllHands,
@@ -1069,6 +1070,25 @@ export const prepGpu = (
 			r.ground = f.venue?.ground?.(one.st.x, one.st.y) ?? 0;
 			// (A player worked up by his game so far: see skin.ts.)
 			r.heat = one.plays ? heatAt(f.tl, one.st.pid, f.moment.t) : 0;
+			// (His face now, and his head tipped after his eyes: see
+			// faceLife.ts.)
+			if (f.posed) {
+				delete r.face;
+			} else if (deep && r.headR > 0) {
+				r.face = faceFrame(
+					r.face,
+					deep,
+					f.tl,
+					one.st,
+					f.moment.t,
+					r.heat,
+					r.b.q,
+					f.moment.ball,
+					players,
+					[r.st.x, r.st.y, r.st.z, r.st.yaw],
+					r.head,
+				);
+			}
 			men.push(r);
 			if ("extra" in one && one.extra) {
 				extras.add(r);
@@ -1916,11 +1936,12 @@ export const prepGpu = (
 									deep,
 									row: man.row,
 									at: [man.st.x, man.st.y, man.st.z, man.st.yaw],
-									pose: man.head,
+									pose: man.face?.pose ?? man.head,
 									see: man.see,
 									skin: css(man.look.skin),
 									r: man.headR,
 									heat: man.heat,
+									...(man.face && { face: man.face.face }),
 								},
 							]
 						: [];

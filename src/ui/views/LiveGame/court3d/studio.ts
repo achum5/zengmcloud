@@ -111,6 +111,7 @@ export const studioFrame = (
 		tagClear: [],
 		venue,
 		black: false,
+		posed: true,
 		...(base ? { shot: true as const } : {}),
 	};
 	delete f.soft;

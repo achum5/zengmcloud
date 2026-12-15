@@ -89,6 +89,7 @@ import { ballMapOn } from "./ballMap.ts";
 import { facesInOrderSteps } from "./faceOrder.ts";
 import { attrib, buffer, compileSoon, type Prog } from "./gl.ts";
 import { headPose } from "./heads3d.ts";
+import type { FaceKept } from "../faceLife.ts";
 import { type Coarser, coarserSteps } from "./lod.ts";
 
 // THE MEN AS ONE MESH EACH, BENT AND PAINTED ON THE GRAPHICS CARD: the body
@@ -2168,6 +2169,9 @@ export type ManReady = {
 	// His rig, made into each time he is made ready (see sculpt.ts
 	// RigKept).
 	rig: RigKept;
+	// His face this frame, and his head as his eyes tip it (see
+	// faceLife.ts faceFrame): set each frame he is drawn.
+	face?: FaceKept;
 };
 export const readyMan = (
 	cam: Camera,
@@ -2296,7 +2300,6 @@ export const readyMan = (
 		headPose(
 			neck.fr,
 			neckLook(st),
-			rig.toward,
 			bowOf(b.q, body),
 			headOf(st, body, b.q),
 			body.headR,

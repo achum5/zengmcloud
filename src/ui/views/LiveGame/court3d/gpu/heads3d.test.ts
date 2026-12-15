@@ -7,15 +7,9 @@ const v = (f: number, s: number, u: number) => ({ f, s, u });
 const UP = { a: v(0, 0, 1), f: v(1, 0, 0), s: v(0, 1, 0) };
 const R = 0.5;
 const S = (2.45 * R) / 400;
-const pose = (
-	neck = UP,
-	look = 0,
-	toward = v(1, 0, 0),
-	bow = 0,
-	mid = v(0.2, 0, 6),
-) => {
+const pose = (neck = UP, look = 0, bow = 0, mid = v(0.2, 0, 6)) => {
 	const out = new Float32Array(12);
-	headPose(neck, look, toward, bow, mid, R, out);
+	headPose(neck, look, bow, mid, R, out);
 	return {
 		mid: [...out.subarray(0, 3)],
 		x: [...out.subarray(3, 6)],
@@ -45,8 +39,8 @@ describe("where a head with depth is, and how it is turned", () => {
 		const big = new Float32Array(12);
 		const small = new Float32Array(12);
 		const turned = { a: v(0, 0.3, 0.95), f: v(1, 0, 0), s: v(0, 0.95, -0.3) };
-		headPose(turned, 20, v(1, 0.2, 0.1), 0.4, v(0.2, 0, 6), R, big);
-		headPose(turned, 20, v(1, 0.2, 0.1), 0.4, v(0.2, 0, 6), R, small, size);
+		headPose(turned, 20, 0.4, v(0.2, 0, 6), R, big);
+		headPose(turned, 20, 0.4, v(0.2, 0, 6), R, small, size);
 		const at = (o: Float32Array, p: number[]) =>
 			[0, 1, 2].map(
 				(i) =>
@@ -72,24 +66,18 @@ describe("where a head with depth is, and how it is turned", () => {
 		near(p.y, [0, 0, -S]);
 		near(p.x, [S, 0, 0]);
 	});
-	test("always three square steps of the same length, whatever his neck and the camera do", () => {
+	test("always three square steps of the same length, whatever his neck does", () => {
 		const k = Math.SQRT1_2;
 		for (const neck of [UP, { a: v(k, 0, k), f: v(k, 0, -k), s: v(0, 1, 0) }]) {
 			for (const look of [0, -40, 75]) {
-				for (const toward of [
-					v(1, 0, 0),
-					v(0.6, 0.3, 0.74),
-					v(-0.7, 0, 0.71),
-				]) {
-					for (const bow of [0, 1, -0.6]) {
-						const p = pose(neck, look, toward, bow);
-						for (const a of [p.x, p.y, p.z]) {
-							expect(Math.hypot(...a)).toBeCloseTo(S, 6);
-						}
-						expect(dot(p.x, p.y) / S / S).toBeCloseTo(0, 5);
-						expect(dot(p.x, p.z) / S / S).toBeCloseTo(0, 5);
-						expect(dot(p.y, p.z) / S / S).toBeCloseTo(0, 5);
+				for (const bow of [0, 1, -0.6]) {
+					const p = pose(neck, look, bow);
+					for (const a of [p.x, p.y, p.z]) {
+						expect(Math.hypot(...a)).toBeCloseTo(S, 6);
 					}
+					expect(dot(p.x, p.y) / S / S).toBeCloseTo(0, 5);
+					expect(dot(p.x, p.z) / S / S).toBeCloseTo(0, 5);
+					expect(dot(p.y, p.z) / S / S).toBeCloseTo(0, 5);
 				}
 			}
 		}
@@ -105,19 +93,14 @@ describe("where a head with depth is, and how it is turned", () => {
 		// (Forward of upright, not back.)
 		expect(-p.y[0]!).toBeGreaterThan(0);
 	});
-	test("the camera up in the stands in front of him: his face tipped up a little toward it - behind him, not", () => {
-		const high = v(0.6, 0, 0.8);
-		const front = pose(UP, 0, high);
-		expect(front.z[2]! / S).toBeGreaterThan(0.2);
-		expect(front.z[2]! / S).toBeLessThan(0.5);
-		const behind = pose(UP, 0, v(-0.6, 0, 0.8));
-		expect(behind.z[2]! / S).toBeCloseTo(0, 5);
+	test("standing straight, his face level - not turned up to the camera, wherever it is", () => {
+		expect(pose(UP).z[2]! / S).toBeCloseTo(0, 5);
 	});
 	test("bowed, his face down and the crown of his head forward; tipped back, up", () => {
-		const down = pose(UP, 0, v(1, 0, 0), 1);
+		const down = pose(UP, 0, 1);
 		expect(down.z[2]! / S).toBeLessThan(-0.5);
 		expect(-down.y[0]! / S).toBeGreaterThan(0.5);
-		const back = pose(UP, 0, v(1, 0, 0), -1);
+		const back = pose(UP, 0, -1);
 		expect(back.z[2]! / S).toBeGreaterThan(0.5);
 	});
 });

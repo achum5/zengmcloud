@@ -950,6 +950,9 @@ export const MOUTH_REST = {
 	lower: 0.16,
 	lip: [0.86, 0.6, 0.6] as const,
 	tint: 0.8,
+	// (A smile drawn with its middle so far under its corners, of its width:
+	// all of his own grin - see ShutMouth `at`.)
+	grin: 0.12,
 };
 export type ShutMouth = {
 	parts: Uint8Array;
@@ -958,6 +961,20 @@ export type ShutMouth = {
 	lower: number;
 	lip: readonly [number, number, number];
 	tint: number;
+	// The line between his lips (faces.js units, in its box): its middle,
+	// how far down it goes across it (a tilt), and how far its middle sags
+	// below the line between its corners (a smile's corners up: over 0) -
+	// see faceRig.ts slit. And his smile as drawn: how far its middle sags
+	// under its corners as drawn, of its width (none, or turned down: 0),
+	// and drawn open on his teeth (see faceRig.ts `grin`).
+	at: {
+		x: number;
+		y: number;
+		tilt: number;
+		bow: number;
+		grin: number;
+		teeth: boolean;
+	};
 };
 export const closedMouthOf = (
 	m: {
@@ -965,6 +982,10 @@ export const closedMouthOf = (
 		h: number;
 		scale: number;
 		parts: Uint8Array;
+		// (Where its first pixel is, faces.js units: the line's middle said
+		// there - see ShutMouth `at`.)
+		x0?: number;
+		y0?: number;
 	},
 	// (How far apart his pupils are, faces.js units.)
 	pupils?: number,
@@ -1058,6 +1079,10 @@ export const closedMouthOf = (
 		}
 	}
 	const H = half / m.scale;
+	// (Its middle as laid: the drawn one's sag kept so much - see `curve`.)
+	const xm = Math.max(xa, Math.min(xb, Math.round(mid - 0.5)));
+	const chordM = ya + ((yb - ya) * (mid - 0.5 - xa)) / (xb - xa);
+	const sag = at[xm]! - (ya + ((yb - ya) * (xm - xa)) / (xb - xa));
 	return {
 		parts,
 		half: H,
@@ -1065,5 +1090,13 @@ export const closedMouthOf = (
 		lower: MOUTH_REST.lower * 2 * H,
 		lip: MOUTH_REST.lip,
 		tint: MOUTH_REST.tint,
+		at: {
+			x: (m.x0 ?? 0) + mid / m.scale,
+			y: (m.y0 ?? 0) + (chordM + sag * MOUTH_REST.curve) / m.scale,
+			tilt: (yb - ya) / (xb - xa),
+			bow: (sag * MOUTH_REST.curve) / m.scale,
+			grin: Math.max(0, Math.min(1, sag / (MOUTH_REST.grin * 2 * drawnHalf))),
+			teeth: open,
+		},
 	};
 };

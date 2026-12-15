@@ -858,6 +858,9 @@ export type Frame = {
 	// the game not in it was forgotten, all of them made ready again from
 	// nothing the next frame).
 	shot?: true;
+	// Its men stood for their pictures (see studio.ts): their faces at
+	// rest, their eyes to the lens - no blink, nothing to look at.
+	posed?: true;
 	// The officials, the coaches and the photographers (see crew.ts), and
 	// any of their cameras going off. (`extra`: one of a scene's crowd of
 	// its own - see CrewMember.)

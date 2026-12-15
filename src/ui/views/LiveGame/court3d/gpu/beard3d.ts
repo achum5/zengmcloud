@@ -5,6 +5,7 @@ import {
 	BROWS_ID,
 	type HeadBeard,
 } from "../beard3d.ts";
+import { RIG_GLSL, rigAtRest } from "../faceRig.ts";
 import type { HeadDeep } from "../headGeo.ts";
 import { REAL_HAIR, REAL_LEATHER, REAL_LIT } from "../meshGl.ts";
 import { KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
@@ -25,6 +26,8 @@ import type { HeadDrawn } from "./heads3d.ts";
 // his chin.
 // (From so far down his face to so far - faces.js units from its middle -
 // up his sideburns, it is shorter and shorter: into his hair, no ledge.)
+// It moves as his face does (see faceRig.ts): down with his chin, up with
+// his brows.
 const TOP = [10, 75] as const;
 const VERT = `#version 300 es
 precision highp float;
@@ -54,11 +57,12 @@ out vec3 vP;
 out vec2 vC;
 out float vH;
 out float vG;
+${RIG_GLSL}
 void main() {
 	float h = uLayers > 1 ? float(gl_InstanceID + uFirst) / float(uLayers - 1) : 0.0;
 	vec2 c = (aChart - uChartAt.xy) * uChartAt.zw;
 	vec2 ch = textureLod(uChart, c, 0.0).rg;
-	vec3 n = normalize(aNor);
+	vec3 n = normalize(rigTurned(aNor, aPos));
 	// The way it grows: down his face; under his jaw, back toward his
 	// throat - or as combed.
 	vec3 down = vec3(0.0, 1.0, 0.0);
@@ -78,7 +82,7 @@ void main() {
 		// (Up his sideburns, shorter and shorter into his hair.)
 		(uComb == 1 ? 1.0 : mix(0.3, 1.0, smoothstep(${TOP[0].toFixed(1)}, ${TOP[1].toFixed(1)}, aChart.y)));
 	float hang = uComb == 1 ? 0.0 : uHang * ch.g;
-	vec3 q = aPos + n * (${(0.7).toFixed(2)} + h * len) + t * (h * h * len * uLean) +
+	vec3 q = rigged(aPos, -1.0) + n * (${(0.7).toFixed(2)} + h * len) + t * (h * h * len * uLean) +
 		down * (h * hang);
 	vec3 p = uMid + uTurn * q;
 	vG = uComb == 1 ? 0.0 : ch.g * step(1.0, uHang);
@@ -235,8 +239,10 @@ out vec3 vN;
 out vec3 vT;
 out vec3 vQ;
 out float vKind;
+${RIG_GLSL}
 void main() {
-	vec3 q = uTop.xyz + aPos * uTop.w;
+	// (Its top on his chin, as his face is now.)
+	vec3 q = rigged(uTop.xyz, -1.0) + aPos * uTop.w;
 	vec3 p = uMid + uTurn * q;
 	vN = uTurn * aNor;
 	vT = uTurn * aTan;
@@ -525,6 +531,7 @@ export const beardsDraw = (
 		gl.uniform3f(u("uMid"), pose[0]!, pose[1]!, pose[2]!);
 		gl.uniformMatrix3fv(u("uTurn"), false, pose.subarray(3, 12));
 		gl.uniformMatrix3fv(u("uSee"), false, see);
+		gl.uniform4fv(u("uRig"), head.face ?? rigAtRest(head.deep.rig));
 		gl.uniform3f(
 			u("uHair"),
 			b.color[0] / 255,
@@ -608,6 +615,7 @@ export const beardsDraw = (
 		gl.uniform3f(u("uMid"), pose[0]!, pose[1]!, pose[2]!);
 		gl.uniformMatrix3fv(u("uTurn"), false, pose.subarray(3, 12));
 		gl.uniformMatrix3fv(u("uSee"), false, see);
+		gl.uniform4fv(u("uRig"), head.face ?? rigAtRest(head.deep.rig));
 		gl.uniform3f(
 			u("uHair"),
 			b.color[0] / 255,
