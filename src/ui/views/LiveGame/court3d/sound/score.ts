@@ -60,8 +60,19 @@ const PAN_EDGE = 0.75;
 const SHOT_WIDTH = 60;
 const CLOSE_MOST = 1.35;
 const WIDE_LEAST = 0.8;
-// The road fans: a few of them, off in a corner.
-const ROAD_GAIN = 0.35;
+// EACH MAN'S SNEAKERS SQUEAK AT THEIR OWN PITCH: a squeak's pitch is how
+// often the slip pulses run across the sole, set by its rubber - how stiff,
+// how thick, the tread (Djellouli et al., Nature 2026) - so his, every
+// time; the ten on the floor up to this much of an octave apart, about the
+// recordings' own.
+const SOLE_OCTAVES = 0.5;
+export const soleOf = (pid: number): number =>
+	2 ** ((hash01(pid, 9) - 0.5) * SOLE_OCTAVES);
+
+// The road fans: a few of them, off in a corner - about a tenth of the
+// building, so some 10 dB under the home fans' whole swell for one of
+// theirs (see crowd.ts LIFT).
+const ROAD_GAIN = 0.6;
 const ROAD_PAN = 0.55;
 
 // THE BUILDING AS THE PICTURE HAS IT TOO (see scene.ts): roaring into a
@@ -196,6 +207,8 @@ export class SoundScorer {
 		key: number,
 		bus: Bus,
 		fine: boolean,
+		rate = 1,
+		lasts = 0,
 	) {
 		// (On the sound clock, this long after the frame's moment - see
 		// whenOf in engine.ts.)
@@ -215,6 +228,8 @@ export class SoundScorer {
 			h.bus = bus;
 			h.fine = fine;
 			h.pace = pace;
+			h.rate = rate;
+			h.lasts = lasts / pace;
 		} else {
 			this.into[this.n] = {
 				slot,
@@ -227,6 +242,8 @@ export class SoundScorer {
 				bus,
 				fine,
 				pace,
+				rate,
+				lasts: lasts / pace,
 			};
 		}
 		this.n++;
@@ -249,6 +266,8 @@ export class SoundScorer {
 			c.t,
 			FLOOR_BUS,
 			!!c.fine,
+			c.pid === undefined ? 1 : soleOf(c.pid),
+			c.lasts ?? 0,
 		);
 	}
 

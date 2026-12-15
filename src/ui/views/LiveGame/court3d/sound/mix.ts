@@ -14,7 +14,7 @@ import type { MusicLevels } from "./music.ts";
 export const MIX: Partial<Record<Slot, number>> = {
 	dribble: 0.42,
 	floor: 0.4,
-	squeak: 0.22,
+	squeak: 0.4,
 	catch: 0.3,
 	swish: 0.5,
 	rim: 0.55,
@@ -70,7 +70,10 @@ export type Bus = typeof FLOOR_BUS | typeof CROWD_BUS | typeof MUSIC_BUS;
 // game went by when it was put down (`pace`, 1 real time, at most the
 // viewer's fastest): a sound that lasts - a cheer, a boo, the iron ringing -
 // lasts as long as its stretch of the game at that speed (its own length
-// over the pace), never sped up into a higher pitch.
+// over the pace), never sped up into a higher pitch. `rate`: its pitch
+// against its recording's (a man's own sneakers: see score.ts soleOf; 1 the
+// recording's own); `lasts`: no longer than this on the sound clock (s - a
+// squeak as long as the sole slid), 0 as long as its recording.
 export type Heard = {
 	slot: Slot;
 	after: number;
@@ -82,6 +85,8 @@ export type Heard = {
 	bus: Bus;
 	fine: boolean;
 	pace: number;
+	rate: number;
+	lasts: number;
 };
 
 // ONE FRAME'S SOUND: the crowd's level and the music's, whether the game is

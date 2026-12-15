@@ -82,6 +82,20 @@ export const possAt = (tl: CourtTimeline, t: number): Side | undefined => {
 // A basket's cheer comes this soon after the ball is decided at the rim.
 const MADE_WITHIN = 1500;
 
+// A BASKET, AS THE FANS TAKE IT (how big their reaction, 0 to 1): a plain
+// one, a big one (a three, a slam, one through contact - the court's roar),
+// and each bigger late in a close one - the home fans', and the road fans'
+// as much for theirs (fewer of them: see score.ts).
+const BASKET = 0.6;
+const BASKET_BIG = 0.8;
+const BASKET_SLAM = 0.1;
+const BASKET_LATE = 0.3;
+const basketSize = (big: boolean, dunk: boolean, late: number): number =>
+	Math.min(
+		1,
+		(big ? BASKET_BIG + (dunk ? BASKET_SLAM : 0) : BASKET) + BASKET_LATE * late,
+	);
+
 const flightsOf = (tl: CourtTimeline): Flight[] => {
 	const out: Flight[] = [];
 	const cheers = tl.fx.filter((f) => f.kind === "cheer");
@@ -144,28 +158,25 @@ const reactionsOf = (tl: CourtTimeline, flights: Flight[]): Reaction[] => {
 				if (big) {
 					break;
 				}
-				out.push(
-					home
-						? { t: f.t, kind: "cheer", home: true, size: 0.45 + 0.35 * late }
-						: { t: f.t, kind: "cheer", home: false, size: 0.3 + 0.3 * late },
-				);
+				out.push({
+					t: f.t,
+					kind: "cheer",
+					home,
+					size: basketSize(false, false, late),
+				});
 				break;
 			}
 			case "roar": {
 				if (over !== undefined && f.t >= over) {
 					break;
 				}
-				const dunk = f.what === "dunk";
-				out.push(
-					home
-						? {
-								t: f.t,
-								kind: "roar",
-								home: true,
-								size: Math.min(1, 0.7 + (dunk ? 0.1 : 0) + 0.25 * late),
-							}
-						: { t: f.t, kind: "cheer", home: false, size: 0.5 + 0.3 * late },
-				);
+				// (The road fans' few: a cheer, not the building's roar.)
+				out.push({
+					t: f.t,
+					kind: home ? "roar" : "cheer",
+					home,
+					size: basketSize(true, f.what === "dunk", late),
+				});
 				// A big one from the road team late: the home fans let out a
 				// groan - then the building goes quiet (see levelAt).
 				if (!home && late > 0) {
@@ -256,10 +267,14 @@ const envelope = (e: number): number =>
 // (Long enough after that it no longer counts.)
 const REACH_MS = HOLD_MS + DOWN_MS * 4;
 
-// How much each kind lifts the building (a groan or a boo is noise too).
+// How much each kind lifts the building (a groan or a boo is noise too) -
+// its crowd's level, evenly in loudness (see engine.ts bedMix): a home
+// basket's cheer all of the building up on it, as the footage has a
+// basket (some 5 to 11 dB over the murmur in a full arena, within a fifth
+// of a second).
 const LIFT: Record<ReactionKind, number> = {
-	cheer: 0.35,
-	roar: 0.55,
+	cheer: 0.55,
+	roar: 0.65,
 	groan: 0.1,
 	ooh: 0.25,
 	boo: 0.2,

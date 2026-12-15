@@ -50,6 +50,10 @@ export type Cue = {
 	// speed a viewer picks, not through a stretch run through fast (see
 	// score.ts).
 	fine?: boolean;
+	// Whose sneakers squeaked (they squeak at their own pitch: see score.ts
+	// soleOf), and for how long his sole slid (s): no longer than that.
+	pid?: number;
+	lasts?: number;
 };
 
 const dribbleCues = (tl: CourtTimeline, out: Cue[]) => {
@@ -388,7 +392,9 @@ const scorersHorn = (tl: CourtTimeline, out: Cue[]) => {
 
 // SNEAKERS ON THE HARDWOOD: a squeak where a man plants hard - cutting,
 // stopping short, changing direction down in his stance - at the moment he
-// turns hardest, read off where the picture has him. As often as the
+// turns hardest, read off where the picture has him, and for as long as he
+// turns that hard: his sole sliding on the wood, squeaking all the while
+// (a quick cut a chirp, a hard stop a long squeal). As often as the
 // footage has them (some 30 to 55 a minute of play), one a plant, and a
 // scramble only its hardest few. Worked out a stretch at a time, as the
 // game gets there (every man, every moment, is too much at once).
@@ -405,6 +411,12 @@ const PLANT_SHARP = 45;
 const PLANT_PACE = 4;
 // One a plant: the same man no sooner again than this (ms).
 const PLANT_AGAIN = 400;
+// His sole slides while he turns at least this much of a plant's hardest
+// (its share of the plant's own peak): a squeak no shorter or longer than
+// these (s).
+const SQUEAK_SLIDE_FROM = 0.6;
+const SQUEAK_SHORTEST = 0.07;
+const SQUEAK_LONGEST = 0.35;
 // No more than so many in a stretch, the hardest; none on top of another.
 const SQUEAKS_MOST = 8;
 const SQUEAK_APART = 60;
@@ -417,8 +429,15 @@ const squeakStretch = (tl: CourtTimeline, k: number): Cue[] => {
 	const pad = 6 * STEP_MS;
 	const n = Math.round((t1 - t0 + 2 * pad) / STEP_MS) + 1;
 	const at = (i: number) => t0 - pad + i * STEP_MS;
-	const found: { t: number; a: number; x: number; y: number }[] = [];
-	for (const tr of tl.tracks.values()) {
+	const found: {
+		t: number;
+		a: number;
+		x: number;
+		y: number;
+		pid: number;
+		slide: number;
+	}[] = [];
+	for (const [pid, tr] of tl.tracks) {
 		const P: ({ x: number; y: number } | undefined)[] = [];
 		for (let i = 0; i < n; i++) {
 			P.push(floorSpotOf(tr, at(i)));
@@ -456,7 +475,24 @@ const squeakStretch = (tl: CourtTimeline, k: number): Cue[] => {
 			}
 			last = t;
 			if (t >= t0 && t < t1 && t < tl.end) {
-				found.push({ t, a, x: P[i]!.x, y: P[i]!.y });
+				// (How long he turns this hard, either side of the hardest.)
+				const from = a * SQUEAK_SLIDE_FROM;
+				let j0 = i;
+				while (j0 > 0 && A[j0 - 1]! >= from) {
+					j0--;
+				}
+				let j1 = i;
+				while (j1 < n - 1 && A[j1 + 1]! >= from) {
+					j1++;
+				}
+				found.push({
+					t,
+					a,
+					x: P[i]!.x,
+					y: P[i]!.y,
+					pid,
+					slide: ((j1 - j0 + 1) * STEP_MS) / 1000,
+				});
 			}
 		}
 	}
@@ -477,6 +513,8 @@ const squeakStretch = (tl: CourtTimeline, k: number): Cue[] => {
 			y: f.y,
 			z: 0,
 			fine: true,
+			pid: f.pid,
+			lasts: Math.min(SQUEAK_LONGEST, Math.max(SQUEAK_SHORTEST, f.slide)),
 		});
 	}
 	return out.sort((p, q) => p.t - q.t);

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1449,
+		date: "2026-12-15",
+		text: "3D game sound: sneakers squeak like real shoes on a wood floor now, a plant and then one steady squeak for as long as the player slides, each player's shoes at their own pitch, instead of chirping like birds. Home baskets get a crowd roar right as the ball drops, bigger for threes, dunks and late in close games, and the road team's fans can be heard cheering theirs, with or without a Sound Pack.",
+	},
+	{
 		n: 1448,
 		date: "2026-12-15",
 		text: "Game recaps open with the whole game in a few sentences: who won and whose night it was, how it was won (the run that took the lead, the quarter that broke it open, or the fourth-quarter comeback), and the other big nights on both teams. On a game's page that opening paragraph is all you see until you tap Show more.",

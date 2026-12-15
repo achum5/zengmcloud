@@ -1,4 +1,12 @@
-import type { Bank, BedLevel, Slot, SoundEra } from "./bank.ts";
+import {
+	type Bank,
+	type BedLevel,
+	loudOf,
+	onsetOf,
+	type Slot,
+	type SoundEra,
+	SWELLS,
+} from "./bank.ts";
 import type { CrowdNight } from "./crowd.ts";
 import {
 	ECHO_PA,
@@ -43,20 +51,55 @@ const LASTS_FROM = 0.5;
 // The crowd's layers each from two places in the one recording, off to
 // either side: as wide as the building, no more held than one.
 const BED_SPREAD = 0.65;
+// A crowd letting go is at full voice this long after its moment (s): its
+// recording started that far before where its crowd gets there (see
+// onsetOf) - a basket's roar on the basket, not a beat after it, whatever
+// the recording's own lead-in.
+const SWELL_LEAD = 0.3;
+// A sound cut short (see Heard's lasts) dies away over this long (s).
+const CUT_FADE = 0.03;
 
-// The weight of each crowd layer at a level (0 to 1): between the two
-// either side of it, evenly loud through the change.
-const bedWeights = (level: number): number[] => {
-	const p = Math.min(BEDS.length - 1, Math.max(0, level * (BEDS.length - 1)));
-	const k = Math.floor(p);
-	const u = p - k;
-	return BEDS.map((_, j) =>
-		j === k
-			? Math.cos((u * Math.PI) / 2)
-			: j === k + 1
-				? Math.sin((u * Math.PI) / 2)
-				: 0,
+// THE CROWD AS LOUD AS ITS LEVEL (0 to 1): from its quietest layer's
+// loudness (dB, read off the recordings - the site's or a sound pack's)
+// up evenly in dB, by as much as the layers span - no less than the
+// footage's murmur to a building shaking - so a basket's lift is as loud
+// whatever the layers are. Heard through the two layers either side of
+// that loudness, each by how much of it makes it up (their crowds crossing
+// from one to the other); what the layers can't reach made up in gain.
+const SPAN_LEAST = 12;
+const MAKEUP_MOST = 4;
+export const bedMix = (
+	level: number,
+	loud: readonly (number | undefined)[],
+): number[] => {
+	const w = loud.map(() => 0);
+	const have = loud.flatMap((q, j) => (q === undefined ? [] : [j]));
+	if (have.length === 0) {
+		return w;
+	}
+	const q = (j: number) => loud[j]!;
+	const P = (db: number) => 10 ** (db / 10);
+	const q0 = q(have[0]!);
+	const top = Math.max(...have.map(q));
+	const want =
+		q0 + Math.min(1, Math.max(0, level)) * Math.max(SPAN_LEAST, top - q0);
+	for (let k = 0; k + 1 < have.length; k++) {
+		const a = have[k]!;
+		const b = have[k + 1]!;
+		if (want >= Math.min(q(a), q(b)) && want <= Math.max(q(a), q(b))) {
+			const span = P(q(b)) - P(q(a));
+			const x = Math.abs(span) < 1e-15 ? 0.5 : (P(want) - P(q(a))) / span;
+			w[a] = Math.sqrt(Math.max(0, 1 - x));
+			w[b] = Math.sqrt(Math.min(1, Math.max(0, x)));
+			return w;
+		}
+	}
+	// (Past the loudest layer - or a pack's out of order: the nearest one.)
+	const near = have.reduce((m, j) =>
+		Math.abs(q(j) - want) < Math.abs(q(m) - want) ? j : m,
 	);
+	w[near] = Math.min(MAKEUP_MOST, Math.sqrt(P(want) / P(q(near))));
+	return w;
 };
 
 // THE BUILDING'S ECHO: how an arena rings - the first few hard reflections
@@ -144,6 +187,8 @@ export class GameSound {
 	private readonly echoIn: GainNode;
 	private loops: AudioScheduledSourceNode[] = [];
 	private bank: Bank | undefined;
+	// How loud each of the crowd's layers is (see bedMix).
+	private bedLoud: (number | undefined)[] = BEDS.map(() => undefined);
 	// The night, and the building's era: the court works out its sound by
 	// them (see score.ts SoundScorer).
 	readonly night: CrowdNight;
@@ -265,9 +310,18 @@ export class GameSound {
 			const buf = bank.get(`bed${level}`)?.[0];
 			loop(buf, this.bedGains[j]!, j * 0.37, -BED_SPREAD);
 			loop(buf, this.bedGains[j]!, j * 0.37 + 0.5, BED_SPREAD);
+			this.bedLoud[j] = buf ? loudOf(buf) : undefined;
 		}
+		this.level = -1;
 		for (const [j, kind] of MUSIC_KINDS.entries()) {
 			loop(bank.get(kind)?.[0], this.musicGains[j]!, j * 0.37, 0);
+		}
+		// (Where each crowd's recording gets there, read now - not as the
+		// game goes.)
+		for (const slot of SWELLS) {
+			for (const take of bank.get(slot) ?? []) {
+				onsetOf(take);
+			}
 		}
 	}
 
@@ -288,6 +342,7 @@ export class GameSound {
 		fine: boolean,
 		rate = 1,
 		pace = 1,
+		lasts = 0,
 	) {
 		const takes = this.bank?.get(slot);
 		if (!takes || takes.length === 0) {
@@ -307,6 +362,7 @@ export class GameSound {
 						fine,
 						rate * l.rate,
 						pace,
+						lasts,
 					);
 				}
 			}
@@ -341,13 +397,24 @@ export class GameSound {
 			send.connect(this.echoIn);
 		}
 		const start = Math.max(ctx.currentTime, when);
-		// (Faster than real time, one that lasts dies away within its
-		// stretch of the game: see Heard.)
-		const lasts = take.duration / src.playbackRate.value;
-		const keep = pace > 1.01 && lasts > LASTS_FROM ? lasts / pace : undefined;
-		if (keep !== undefined) {
-			g.gain.setValueAtTime(g.gain.value, start + keep * 0.6);
-			g.gain.setTargetAtTime(0, start + keep * 0.6, keep * 0.1);
+		// (A crowd letting go: from just before it gets there.)
+		const from = SWELLS.has(slot)
+			? Math.min(take.duration * 0.5, Math.max(0, onsetOf(take) - SWELL_LEAD))
+			: 0;
+		const sounds = (take.duration - from) / src.playbackRate.value;
+		let keep: number | undefined;
+		if (lasts > 0 && lasts < sounds) {
+			// (Cut short where it ends - a squeak with the slide.)
+			keep = Math.max(CUT_FADE, lasts);
+			g.gain.setValueAtTime(g.gain.value, start + keep - CUT_FADE);
+			g.gain.linearRampToValueAtTime(0, start + keep);
+		} else if (pace > 1.01 && sounds > LASTS_FROM) {
+			// (Faster than real time, one that lasts dies away within its
+			// stretch of the game: see Heard.)
+			const within = sounds / pace;
+			g.gain.setValueAtTime(g.gain.value, start + within * 0.6);
+			g.gain.setTargetAtTime(0, start + within * 0.6, within * 0.1);
+			keep = within * 1.1;
 		}
 		this.voices++;
 		src.onended = () => {
@@ -357,9 +424,9 @@ export class GameSound {
 			tail.disconnect();
 			send?.disconnect();
 		};
-		src.start(start);
+		src.start(start, from);
 		if (keep !== undefined) {
-			src.stop(start + keep * 1.1);
+			src.stop(start + keep);
 		}
 	}
 
@@ -376,8 +443,9 @@ export class GameSound {
 			h.key,
 			this.buses[h.bus as Bus]!,
 			h.fine,
-			1,
+			h.rate,
 			h.pace,
+			h.lasts,
 		);
 	}
 
@@ -393,7 +461,7 @@ export class GameSound {
 		}
 		this.level = level;
 		this.levelSet = when;
-		const w = bedWeights(level);
+		const w = bedMix(level, this.bedLoud);
 		for (const [j, g] of this.bedGains.entries()) {
 			if (ease) {
 				g.gain.setTargetAtTime(w[j]!, when, CROWD_EASE);

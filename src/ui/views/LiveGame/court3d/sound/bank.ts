@@ -37,7 +37,7 @@ export type Bank = Map<Slot, AudioBuffer[]>;
 export type Sound = { files: string[]; loop?: number } | { like: Slot };
 const DIR = "/audio/game/";
 // (Bumped when a file of the same name is cut again.)
-const V = 1;
+const V = 2;
 const takes = (name: string, n: number): string[] =>
 	Array.from({ length: n }, (_, k) => `${DIR}${name}-${k}.mp3?v=${V}`);
 const one = (name: string): string[] => [`${DIR}${name}.mp3?v=${V}`];
@@ -45,8 +45,10 @@ export const SOUNDS: Partial<Record<Slot, Sound>> = {
 	// A man's dribble, in a big gym; the loose ball's hops the same.
 	dribble: { files: takes("dribble", 6) },
 	floor: { like: "dribble" },
-	// Sneakers on an indoor court.
-	squeak: { files: takes("squeak", 6) },
+	// Sneakers on a wood floor: the sole planting, then sliding - one
+	// steady pitch, the slip pulses' (pitched to the same one: each man's
+	// own is the engine's, see score.ts soleOf), as long as it slides.
+	squeak: { files: takes("squeak", 8) },
 	catch: { files: takes("catch", 5) },
 	block: { files: takes("block", 3) },
 	swish: { files: takes("swish", 5) },
@@ -153,6 +155,81 @@ export const rateOf = (slot: Slot): number =>
 	CROWD_SLOTS.has(slot)
 		? CROWD_RATE
 		: FLOOR_RATE;
+
+// THE CROWD LETTING GO (a cheer, a roar, an ooh...): where in its
+// recording the crowd gets there, and how loud a crowd's layer is - both
+// read off the recording itself, the site's or a sound pack's, once (see
+// engine.ts).
+export const SWELLS = new Set<Slot>([
+	"cheer",
+	"roar",
+	"groan",
+	"ooh",
+	"boo",
+	"applause",
+]);
+// (Read off every few samples: a crowd's noise tells its loudness as well
+// from them as from all of them.)
+const LOUD_EVERY = 4;
+// (Its loudness over a tenth of a second - four fortieths - every fortieth.)
+const ONSET_HOP = 0.025;
+const ONSET_HOPS = 4;
+const onsets = new WeakMap<AudioBuffer, number>();
+// When it is at full voice (s): first within 6 dB of its loudest. (Once a
+// recording, when it comes in: see engine.ts setBank.)
+export const onsetOf = (buf: AudioBuffer): number => {
+	let at = onsets.get(buf);
+	if (at === undefined) {
+		const x = buf.getChannelData(0);
+		const hop = Math.max(1, Math.round(ONSET_HOP * buf.sampleRate));
+		const hops = Math.floor(x.length / hop);
+		const each = new Float64Array(hops);
+		for (let k = 0; k < hops; k++) {
+			let e = 0;
+			for (let i = k * hop; i < (k + 1) * hop; i += LOUD_EVERY) {
+				e += x[i]! * x[i]!;
+			}
+			each[k] = e;
+		}
+		const win = (k: number) => {
+			let e = 0;
+			for (let j = k; j < k + ONSET_HOPS; j++) {
+				e += each[j]!;
+			}
+			return e;
+		};
+		let most = 0;
+		for (let k = 0; k + ONSET_HOPS <= hops; k++) {
+			most = Math.max(most, win(k));
+		}
+		at = 0;
+		for (let k = 0; k + ONSET_HOPS <= hops; k++) {
+			if (win(k) >= most / 4) {
+				at = (k * hop) / buf.sampleRate;
+				break;
+			}
+		}
+		onsets.set(buf, at);
+	}
+	return at;
+};
+const louds = new WeakMap<AudioBuffer, number>();
+// How loud all of it is (dB of its mean power).
+export const loudOf = (buf: AudioBuffer): number => {
+	let q = louds.get(buf);
+	if (q === undefined) {
+		const x = buf.getChannelData(0);
+		let e = 0;
+		let n = 0;
+		for (let i = 0; i < x.length; i += LOUD_EVERY) {
+			e += x[i]! * x[i]!;
+			n++;
+		}
+		q = 10 * Math.log10(Math.max(1e-12, e / Math.max(1, n)));
+		louds.set(buf, q);
+	}
+	return q;
+};
 
 // Whose recordings a sound plays (its own, or the one it is like).
 export const sourceOf = (slot: Slot): Slot => {
