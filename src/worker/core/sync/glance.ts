@@ -2,6 +2,7 @@ import {
 	DEFAULT_JERSEY,
 	PHASE,
 	PHASE_TEXT,
+	PLAYER,
 } from "../../../common/constants.ts";
 import { isSchoolTid } from "../../../common/college.ts";
 import { getBestPlayerBoxScore } from "../../../common/getBestPlayerBoxScore.ts";
@@ -12,7 +13,11 @@ import {
 } from "../../../common/glancePictures.ts";
 import { dayWindows, SIM_TIME_PHASES } from "../../../common/simWindows.ts";
 import type {
+	ByConf,
+	DraftLotteryResult,
 	Game,
+	Player,
+	PlayoffSeries,
 	ScheduleGame,
 	SyncedAutoPlay,
 } from "../../../common/types.ts";
@@ -25,11 +30,16 @@ import {
 	orderTeams,
 } from "../../util/orderTeams.ts";
 import { getMaxPlayoffSeed } from "../../views/standings.ts";
-import { league, season, team } from "../index.ts";
+import { draft, league, player, season, team } from "../index.ts";
+import { getDraftLotteryProbs } from "../draft/draftLottery.ts";
+import { getNumToPick, NotEnoughTeamsError } from "../draft/genOrder.ts";
+import getNumPlayoffTeams from "../season/getNumPlayoffTeams.ts";
+import { getContractSummary } from "../contract/index.ts";
 import { getAutoPlayPreview } from "./autoPlayDays.ts";
 import { getConnectedLid } from "./connect.ts";
 import { getLeaguePosition, type LeaguePosition } from "./leaguePosition.ts";
 import { syncDebugLog } from "./debugLog.ts";
+import { shownPhaseReady } from "./draftReady.ts";
 import { getRoomAutoPlay, roomAutoPlayHeard } from "./roomAutoPlayClock.ts";
 import type { SyncTransport } from "./types.ts";
 
@@ -58,8 +68,13 @@ import type { SyncTransport } from "./types.ts";
 // part is added that readers use; the doc carries it beside the JSON, and the
 // rules (public/firestore.rules) let no write lower it, so an older build's
 // glance never takes a newer one's parts away. 2: the days ahead, the room's
-// auto play, the best players, the pictures.
-export const GLANCE_VERSION = 2;
+// auto play, the best players, the pictures. 3: the whole year, not just its
+// games - the room's ready-up, each team's latest series kept past the
+// playoffs, last season, its moves and payroll, the draft from the lottery
+// on, re-signing, free agency; and a place in the league that moves within a
+// phase (the draft's picks, free agency's days) as well as from one to the
+// next.
+export const GLANCE_VERSION = 3;
 
 // The id: PBKDF2 of the room code. Slow on purpose - room codes are short and
 // often words, and a fast hash of one could be searched back to it.
@@ -149,6 +164,81 @@ export type GlanceAutoPlay = {
 	then: number[];
 };
 
+// A team's series in the playoffs.
+export type GlanceSeries = {
+	// -1 the play-in, 0 the first round ...
+	round: number;
+	roundName: string;
+	opp: number;
+	seed: number;
+	oppSeed: number;
+	won: number;
+	lost: number;
+	// Needed to win it.
+	toWin: number;
+};
+
+// A player as a list of them shows him: the draft board, the free agents,
+// the players up for a new deal. Ratings as the league's own pages show them
+// (the scouts' read of a prospect).
+export type GlanceListPlayer = {
+	pid: number;
+	name: string;
+	pos: string;
+	age: number;
+	ovr: number;
+	pot: number;
+	// A deal: what he's asking for, or signed for (thousands a year), and its
+	// last season.
+	amount?: number;
+	exp?: number;
+	// Re-signing: whether he'd re-sign at all.
+	willing?: boolean;
+};
+
+// A move a team made, or one that took a player from it, from its side.
+export type GlanceMove = {
+	// drafted, signed (a free agent), reSigned, released, got (in a trade),
+	// traded (away in one), lost (a player who last played for it, signed
+	// by another).
+	type:
+		| "drafted"
+		| "signed"
+		| "reSigned"
+		| "released"
+		| "got"
+		| "traded"
+		| "lost";
+	pid: number;
+	name: string;
+	// The other team in it: who he was traded to or from, who signed him
+	// away, who he last played for.
+	other?: number;
+	// The deal, where it's one (thousands a year), and its last season.
+	amount?: number;
+	exp?: number;
+	// A draft pick: its round and pick.
+	round?: number;
+	pick?: number;
+	season: number;
+	phase?: number;
+};
+
+// One pick of the season's draft, made or to come.
+export type GlanceDraftPick = {
+	round: number;
+	// In the round; before the lottery, the place it would have if the
+	// lottery left the order as the records set it.
+	pick: number;
+	// Who has it, and whose it was.
+	tid: number;
+	originalTid: number;
+	// Before the lottery: its chance at the first pick.
+	chance?: number;
+	// Who it took.
+	player?: GlanceListPlayer;
+};
+
 export type GlanceTeam = {
 	tid: number;
 	abbrev: string;
@@ -180,18 +270,36 @@ export type GlanceTeam = {
 	last: GlanceGame[];
 	// Soonest first.
 	next: GlanceGame[];
-	// Its series this round of the playoffs, if it's in one.
-	series?: {
-		round: number;
-		roundName: string;
-		opp: number;
-		seed: number;
-		oppSeed: number;
+	// Its latest series this season, from the playoffs on: the one it's in,
+	// or the one that ended its year (`playoffRound` says which round is on).
+	series?: GlanceSeries;
+	// Last season: its record and how far it got.
+	prev?: {
 		won: number;
 		lost: number;
-		// Needed to win it.
-		toWin: number;
+		tied: number;
+		otl: number;
+		playoffRoundsWon: number;
 	};
+	// What it pays its players now, released ones too (thousands).
+	payroll: number;
+	// Its latest moves, newest first.
+	moves: GlanceMove[];
+	// Re-signing players: its players whose deals are up, and what each asks.
+	expiring?: GlanceListPlayer[];
+};
+
+// The room's ready-up: the league waits for every team run by a person to be
+// ready before its next step (draftReady.ts).
+export type GlanceReady = {
+	// The step it waits on, as the game's ready-up names it: "Start regular
+	// season", "R1P14", "Next day (27 left)", "Cross the trade deadline".
+	step: string;
+	// The people's teams, ready and not.
+	ready: number[];
+	waiting: number[];
+	// The draft: a person's team on the clock (its pick is its ready).
+	onClock?: number;
 };
 
 export type Glance = {
@@ -212,11 +320,31 @@ export type Glance = {
 	playoffSeeds: number;
 	playoffSeedsNoPlayIn: number;
 	numPlayoffRounds: number;
+	// The round of the playoffs on now (in the playoffs).
+	playoffRound?: { round: number; name: string };
+	// The money rules: the salary cap (thousands) and its kind ("soft",
+	// "hard", "none").
+	salaryCap: number;
+	salaryCapType: string;
 	teams: GlanceTeam[];
 	// The league days still to come, soonest first.
 	days: GlanceDay[];
 	// Absent while the room's auto play is off (or unknown).
 	autoPlay?: GlanceAutoPlay;
+	// While the league waits on the room to ready up.
+	ready?: GlanceReady;
+	// The season's draft, from the lottery to the end of free agency: every
+	// pick in order, made or to come.
+	draft?: {
+		// Whether the order is set (the lottery drawn), or the records'.
+		drawn: boolean;
+		picks: GlanceDraftPick[];
+	};
+	// Free agency: its days left, and the best players still out there.
+	freeAgency?: {
+		daysLeft: number;
+		best: GlanceListPlayer[];
+	};
 };
 
 export const GLANCE_LAST_GAMES = 5;
@@ -364,6 +492,419 @@ const glanceUpcomingGame = (game: ScheduleGame, tid: number): GlanceGame => {
 	};
 };
 
+export const GLANCE_MOVES = 5;
+export const GLANCE_FREE_AGENTS = 5;
+
+// Players as a list of them shows them, in the order given, rated as the
+// league's own pages rate them (the draft board, the free agents).
+const glanceListPlayers = async (
+	players: Player[],
+	deal?: (
+		p: Player,
+	) => Promise<Pick<GlanceListPlayer, "amount" | "exp" | "willing">>,
+): Promise<GlanceListPlayer[]> => {
+	const formatted = await player.formatAll(players, {
+		attrs: ["pid", "name", "age"],
+		ratings: ["ovr", "pot", "pos"],
+		season: g.get("season"),
+		showNoStats: true,
+		showRookies: true,
+		fuzz: true,
+		prospectSeasonsExact: true,
+	});
+	const byPid = new Map(players.map((p) => [p.pid, p]));
+	const out: GlanceListPlayer[] = [];
+	for (const p of formatted) {
+		const row = byPid.get(p.pid)!;
+		out.push({
+			pid: p.pid,
+			name: p.name,
+			pos: p.ratings.pos,
+			age: p.age,
+			ovr: p.ratings.ovr,
+			pot: p.ratings.pot,
+			...(deal ? await deal(row) : {}),
+		});
+	}
+	return out;
+};
+
+// A player's deal as it stands: what a free agent asks, what a signed
+// player signed for.
+const glanceDeal = (p: Player) => {
+	const contract = getContractSummary(p);
+	return contract ? { amount: contract.amount, exp: contract.exp } : {};
+};
+
+// Each team's series in the playoffs: the latest it played this season (the
+// one it's in, or the one that ended its year), and the round on now.
+const glanceSeries = async (
+	currentSeason: number,
+	phase: number,
+	playoffsByConf: ByConf,
+	numPlayoffRounds: number,
+) => {
+	const byTid = new Map<number, GlanceSeries>();
+	if (phase < PHASE.PLAYOFFS) {
+		return { byTid };
+	}
+	const playoffSeries = await idb.cache.playoffSeries.get(currentSeason);
+	if (!playoffSeries) {
+		return { byTid };
+	}
+	const numGames = g.get("numGamesPlayoffSeries", currentSeason);
+	const add = (
+		round: number,
+		matchups: PlayoffSeries["series"][number],
+		toWin: number,
+	) => {
+		const roundName = helpers.playoffRoundName(
+			round,
+			numPlayoffRounds,
+			playoffsByConf,
+		);
+		for (const { home, away } of matchups) {
+			if (!away) {
+				continue;
+			}
+			for (const [own, opp] of [
+				[home, away],
+				[away, home],
+			] as const) {
+				// (Latest first: a team's later series stands.)
+				if (!byTid.has(own.tid)) {
+					byTid.set(own.tid, {
+						round,
+						roundName,
+						opp: opp.tid,
+						seed: own.seed,
+						oppSeed: opp.seed,
+						won: own.won,
+						lost: opp.won,
+						toWin,
+					});
+				}
+			}
+		}
+	};
+	// The rounds played so far, latest first, then the play-in (one game a
+	// matchup; a team that loses its first can be in a second - the later
+	// one stands).
+	const current = playoffSeries.currentRound;
+	for (
+		let round = Math.min(current, playoffSeries.series.length - 1);
+		round >= 0;
+		round--
+	) {
+		add(
+			round,
+			playoffSeries.series[round] ?? [],
+			Math.ceil((numGames[round] ?? 1) / 2),
+		);
+	}
+	for (const matchups of [...(playoffSeries.playIns ?? [])].reverse()) {
+		add(-1, [...matchups].reverse(), 1);
+	}
+	return {
+		byTid,
+		...(phase === PHASE.PLAYOFFS
+			? {
+					playoffRound: {
+						round: current,
+						name: helpers.playoffRoundName(
+							current,
+							numPlayoffRounds,
+							playoffsByConf,
+						),
+					},
+				}
+			: {}),
+	};
+};
+
+// Each team's latest moves, newest first, from the league's own news of them
+// (the events kept for this season and the one before).
+const glanceMoves = async (tids: Set<number>) => {
+	const byTid = new Map<number, GlanceMove[]>();
+	const wants = (tid: number) =>
+		tids.has(tid) && (byTid.get(tid)?.length ?? 0) < GLANCE_MOVES;
+	const add = (tid: number, move: GlanceMove) => {
+		if (wants(tid)) {
+			byTid.set(tid, [...(byTid.get(tid) ?? []), move]);
+		}
+	};
+	const full = () => [...tids].every((tid) => !wants(tid));
+	const nameOf = async (pid: number) => {
+		const p = await idb.merged.players.get(pid);
+		return p ? { p, name: `${p.firstName} ${p.lastName}` } : undefined;
+	};
+
+	const events = (await idb.cache.events.getAll())
+		.filter((event) => GLANCE_MOVE_TYPES.has(event.type))
+		.sort((a, b) => b.eid - a.eid);
+	for (const event of events) {
+		if (full()) {
+			break;
+		}
+		const phase =
+			("phase" in event ? event.phase : undefined) ??
+			("revert" in event ? event.revert?.phase : undefined);
+		const at = {
+			season: event.season,
+			...(phase !== undefined ? { phase } : {}),
+		};
+		// (The college level's moves are its own news.)
+		if (
+			(event.tids ?? []).some((tid) => isSchoolTid(tid)) ||
+			("college" in event && event.college !== undefined)
+		) {
+			continue;
+		}
+		if (event.type === "trade") {
+			if (!event.teams) {
+				continue;
+			}
+			// (Each side's assets are what it got.)
+			for (const i of [0, 1] as const) {
+				const own = event.tids[i];
+				const other = event.tids[i === 0 ? 1 : 0];
+				for (const asset of event.teams[i].assets) {
+					if ("pid" in asset) {
+						const base = { pid: asset.pid, name: asset.name, ...at };
+						add(own, { type: "got", other, ...base });
+						add(other, { type: "traded", other: own, ...base });
+					}
+				}
+			}
+			continue;
+		}
+		const pid = event.pids?.[0];
+		const tid = event.tids?.[0];
+		if (pid === undefined || tid === undefined) {
+			continue;
+		}
+		// (A signing can be another team's loss; nothing else is news to a
+		// team whose list is full.)
+		if (event.type !== "freeAgent" && !wants(tid)) {
+			continue;
+		}
+		const who = await nameOf(pid);
+		if (!who) {
+			continue;
+		}
+		const base = { pid, name: who.name, ...at };
+		if (event.type === "draft") {
+			add(tid, {
+				type: "drafted",
+				...base,
+				round: who.p.draft.round,
+				pick: who.p.draft.pick,
+			});
+		} else if (event.type === "release") {
+			add(tid, { type: "released", ...base });
+		} else if (event.type === "reSigned" || event.type === "freeAgent") {
+			const deal =
+				event.contract !== undefined
+					? { amount: event.contract.amount, exp: event.contract.exp }
+					: {};
+			// The team he last played for, if another: a free agent it let go.
+			const lastRow = who.p.stats.findLast(
+				(row) =>
+					row.season >= event.season - 1 &&
+					row.tid >= 0 &&
+					!isSchoolTid(row.tid),
+			);
+			const from =
+				event.type === "freeAgent" &&
+				lastRow !== undefined &&
+				lastRow.tid !== tid
+					? lastRow.tid
+					: undefined;
+			add(tid, {
+				type: event.type === "reSigned" ? "reSigned" : "signed",
+				...base,
+				...(from !== undefined ? { other: from } : {}),
+				...deal,
+			});
+			if (from !== undefined) {
+				add(from, { type: "lost", ...base, other: tid, ...deal });
+			}
+		}
+	}
+	return byTid;
+};
+
+const GLANCE_MOVE_TYPES: ReadonlySet<string> = new Set([
+	"draft",
+	"freeAgent",
+	"reSigned",
+	"release",
+	"trade",
+]);
+
+// The season's draft, from the lottery to the end of free agency, as its own
+// pages show it: before the lottery, the order the records set with each
+// lottery team's chance at the first pick; after it, every pick in order,
+// with who it took.
+const glanceDraft = async (phase: number): Promise<Glance["draft"]> => {
+	if (phase < PHASE.DRAFT_LOTTERY) {
+		return undefined;
+	}
+	const currentSeason = g.get("season");
+	const drafted = (await idb.cache.players.getAll())
+		.filter(
+			(p) =>
+				p.draft.year === currentSeason &&
+				p.draft.round >= 1 &&
+				p.tid >= PLAYER.FREE_AGENT,
+		)
+		.sort(
+			(a, b) => a.draft.round - b.draft.round || a.draft.pick - b.draft.pick,
+		);
+	const takenBy = new Map(
+		(await glanceListPlayers(drafted)).map((row) => [row.pid, row]),
+	);
+	const madePicks: GlanceDraftPick[] = drafted.map((p) => ({
+		round: p.draft.round,
+		pick: p.draft.pick,
+		tid: p.draft.tid,
+		originalTid: p.draft.originalTid,
+		...(takenBy.has(p.pid) ? { player: takenBy.get(p.pid)! } : {}),
+	}));
+	const toCome = (await draft.getOrder()).map((dp): GlanceDraftPick => ({
+		round: dp.round,
+		pick: dp.pick,
+		tid: dp.tid,
+		originalTid: dp.originalTid,
+	}));
+
+	const drawn =
+		phase > PHASE.DRAFT_LOTTERY ||
+		(await idb.merged.draftLotteryResults.get(currentSeason)) !== undefined ||
+		toCome.every((dp) => dp.pick > 0);
+	if (drawn) {
+		const picks = [...madePicks, ...toCome].sort(
+			(a, b) => a.round - b.round || a.pick - b.pick,
+		);
+		return picks.length > 0 ? { drawn: true, picks } : undefined;
+	}
+
+	// Before the lottery: the order it starts from, as the Draft Lottery page
+	// projects it.
+	let projection;
+	try {
+		projection = await draft.genOrder(true);
+	} catch (error) {
+		if (error instanceof NotEnoughTeamsError) {
+			return undefined;
+		}
+		throw error;
+	}
+	const lottery = projection.draftLotteryResult as
+		| DraftLotteryResult<boolean>
+		| undefined;
+	const lotteryRows = lottery?.result ?? [];
+	const { numPlayInTeams } = await getNumPlayoffTeams(currentSeason);
+	const { probs } = getDraftLotteryProbs(
+		lottery,
+		lottery?.draftType,
+		getNumToPick(lottery?.draftType, lotteryRows.length || 14, numPlayInTeams),
+	);
+	const picks: GlanceDraftPick[] = lotteryRows.map((row, i) => {
+		const chance = probs?.[i]?.[0];
+		return {
+			round: 1,
+			pick: i + 1,
+			tid: row.tid,
+			originalTid: row.originalTid,
+			...(chance !== undefined ? { chance } : {}),
+		};
+	});
+	for (const dp of projection.draftPicks) {
+		if (dp.round === 1 && dp.pick <= lotteryRows.length) {
+			continue;
+		}
+		picks.push({
+			round: dp.round,
+			pick: dp.pick,
+			tid: dp.tid,
+			originalTid: dp.originalTid,
+		});
+	}
+	picks.sort((a, b) => a.round - b.round || a.pick - b.pick);
+	return picks.length > 0 ? { drawn: false, picks } : undefined;
+};
+
+// Re-signing players: each team's players whose deals are up and who it's
+// still talking to, with what each asks of it and whether he'd stay.
+const glanceExpiring = async (phase: number) => {
+	const byTid = new Map<number, GlanceListPlayer[]>();
+	if (phase !== PHASE.RESIGN_PLAYERS) {
+		return byTid;
+	}
+	const negotiations = (await idb.cache.negotiations.getAll()).filter(
+		(negotiation) => negotiation.resigning && !isSchoolTid(negotiation.tid),
+	);
+	for (const tid of new Set(negotiations.map((n) => n.tid))) {
+		const players: Player[] = [];
+		for (const negotiation of negotiations) {
+			if (negotiation.tid === tid) {
+				const p = await idb.cache.players.get(negotiation.pid);
+				if (p) {
+					players.push(p);
+				}
+			}
+		}
+		players.sort((a, b) => b.value - a.value);
+		byTid.set(
+			tid,
+			await glanceListPlayers(players, async (p) => {
+				const mood = await player.moodInfo(p, tid);
+				const contract = getContractSummary(p);
+				return {
+					amount: mood.contractAmount,
+					...(contract ? { exp: contract.exp } : {}),
+					willing: mood.willing,
+				};
+			}),
+		);
+	}
+	return byTid;
+};
+
+// Free agency: its days left, and the best players still out there.
+const glanceFreeAgency = async (
+	phase: number,
+): Promise<Glance["freeAgency"]> => {
+	if (phase !== PHASE.FREE_AGENCY) {
+		return undefined;
+	}
+	const best = (
+		await idb.cache.players.indexGetAll("playersByTid", PLAYER.FREE_AGENT)
+	)
+		.sort((a, b) => b.value - a.value)
+		.slice(0, GLANCE_FREE_AGENTS);
+	return {
+		daysLeft: g.get("daysLeft"),
+		best: await glanceListPlayers(best, async (p) => glanceDeal(p)),
+	};
+};
+
+// The room's ready-up, as every device's header shows it.
+const glanceReady = (phase: number): GlanceReady | undefined => {
+	const shown = shownPhaseReady();
+	if (!shown || shown.phase !== phase) {
+		return undefined;
+	}
+	const onClock = shown.teams.find((t) => t.onClock)?.tid;
+	return {
+		step: shown.nextStep.label,
+		ready: shown.teams.filter((t) => t.ready).map((t) => t.tid),
+		waiting: shown.teams.filter((t) => !t.ready).map((t) => t.tid),
+		...(onClock !== undefined ? { onClock } : {}),
+	};
+};
+
 // The league as it stands, from the same records, order and seeds the
 // Standings page shows (pro teams; the college level has its own pages).
 export const buildGlance = async (): Promise<Omit<Glance, "at">> => {
@@ -461,54 +1002,36 @@ export const buildGlance = async (): Promise<Omit<Glance, "at">> => {
 		}
 	}
 
-	// Each team's series this round.
+	// Each team's latest series, and the rest of the year: last season, what
+	// it pays, its moves, its players up for a new deal.
 	const numPlayoffRounds = g.get("numGamesPlayoffSeries", currentSeason).length;
-	const seriesByTid = new Map<number, GlanceTeam["series"]>();
-	if (phase === PHASE.PLAYOFFS) {
-		const playoffSeries = await idb.cache.playoffSeries.get(currentSeason);
-		const round = playoffSeries?.currentRound ?? -1;
-		// (The play-in: one game a matchup, and a team that loses its first
-		// can be in a second - the later one is where it stands.)
-		const matchups =
-			round === -1
-				? (playoffSeries?.playIns ?? []).flat()
-				: (playoffSeries?.series[round] ?? []);
-		const toWin =
-			round === -1
-				? 1
-				: Math.ceil(
-						(g.get("numGamesPlayoffSeries", currentSeason)[round] ?? 1) / 2,
-					);
-		const roundName = helpers.playoffRoundName(
-			round,
-			numPlayoffRounds,
-			playoffsByConf,
-		);
-		for (const matchup of matchups) {
-			const { home, away } = matchup;
-			if (!away) {
-				continue;
-			}
-			for (const [own, opp] of [
-				[home, away],
-				[away, home],
-			] as const) {
-				seriesByTid.set(own.tid, {
-					round,
-					roundName,
-					opp: opp.tid,
-					seed: own.seed,
-					oppSeed: opp.seed,
-					won: own.won,
-					lost: opp.won,
-					toWin,
-				});
-			}
-		}
+	const { byTid: seriesByTid, playoffRound } = await glanceSeries(
+		currentSeason,
+		phase,
+		playoffsByConf,
+		numPlayoffRounds,
+	);
+	const prevByTid = new Map(
+		(
+			await idb.cache.teamSeasons.indexGetAll("teamSeasonsBySeasonTid", [
+				[currentSeason - 1],
+				[currentSeason - 1, "Z"],
+			])
+		).map((ts) => [ts.tid, ts]),
+	);
+	const tids = new Set(teams.map((t) => t.tid));
+	const movesByTid = await glanceMoves(tids);
+	const expiringByTid = await glanceExpiring(phase);
+	const payrollByTid = new Map<number, number>();
+	for (const tid of tids) {
+		payrollByTid.set(tid, await team.getPayroll(tid));
 	}
 
 	const date = schedule[0]?.date ?? games[0]?.date;
 	const { days, autoPlay } = await glanceDays(getRoomAutoPlay());
+	const ready = glanceReady(phase);
+	const draftPart = await glanceDraft(phase);
+	const freeAgency = await glanceFreeAgency(phase);
 
 	return {
 		v: GLANCE_VERSION,
@@ -523,10 +1046,15 @@ export const buildGlance = async (): Promise<Omit<Glance, "at">> => {
 		playoffSeeds: maxPlayoffSeed,
 		playoffSeedsNoPlayIn: maxPlayoffSeedNoPlayIn,
 		numPlayoffRounds,
+		...(playoffRound ? { playoffRound } : {}),
+		salaryCap: g.get("salaryCap"),
+		salaryCapType: g.get("salaryCapType"),
 		teams: teams
-			.map((t) => {
+			.map((t): GlanceTeam => {
 				const place = rankByTid.get(t.tid) ?? { rank: 0, gb: 0 };
 				const series = seriesByTid.get(t.tid);
+				const prev = prevByTid.get(t.tid);
+				const expiring = expiringByTid.get(t.tid);
 				const s = t.seasonAttrs;
 				const imgURL = fullURL(s.imgURL);
 				const imgURLSmall = fullURL(s.imgURLSmall);
@@ -553,19 +1081,64 @@ export const buildGlance = async (): Promise<Omit<Glance, "at">> => {
 					last: lastByTid.get(t.tid) ?? [],
 					next: nextByTid.get(t.tid) ?? [],
 					...(series ? { series } : {}),
+					...(prev
+						? {
+								prev: {
+									won: prev.won,
+									lost: prev.lost,
+									tied: prev.tied,
+									otl: prev.otl,
+									playoffRoundsWon: prev.playoffRoundsWon,
+								},
+							}
+						: {}),
+					payroll: payrollByTid.get(t.tid) ?? 0,
+					moves: movesByTid.get(t.tid) ?? [],
+					...(expiring ? { expiring } : {}),
 				};
 			})
 			.sort((a, b) => a.tid - b.tid),
 		days,
 		...(autoPlay ? { autoPlay } : {}),
+		...(ready ? { ready } : {}),
+		...(draftPart ? { draft: draftPart } : {}),
+		...(freeAgency ? { freeAgency } : {}),
 	};
 };
 
 // Where a glance sits in the league's life: it never replaces a later one (a
 // device that comes level with the room just as the simmer writes the next
-// day must not put the day before back).
-export const glancePos = ({ season, phase, day }: LeaguePosition) =>
-	(season * 100 + (phase + 20)) * 10_000 + day;
+// day must not put the day before back). Within a phase it moves with the
+// phase's own steps: game days, the draft's picks, free agency's days.
+export const glancePos = ({
+	season,
+	phase,
+	step,
+}: {
+	season: number;
+	phase: number;
+	step: number;
+}) =>
+	(season * 100 + (phase + 20)) * 10_000 + Math.min(Math.max(0, step), 9999);
+
+// (Steps count up: picks are taken from the order, free agency's days left
+// count down.)
+const GLANCE_STEP_BASE = 1000;
+
+export const glanceStep = async ({ phase, day }: LeaguePosition) => {
+	if (phase === PHASE.DRAFT) {
+		return GLANCE_STEP_BASE - (await draft.getOrder()).length;
+	}
+	if (phase === PHASE.FREE_AGENCY) {
+		return GLANCE_STEP_BASE - g.get("daysLeft");
+	}
+	return day;
+};
+
+export const glancePosNow = async () => {
+	const position = await getLeaguePosition();
+	return glancePos({ ...position, step: await glanceStep(position) });
+};
 
 // ---------------------------------------------------------------------------
 // Publishing.
@@ -748,7 +1321,7 @@ const writeGlanceNow = async (level: boolean) => {
 	if (connectedLid === undefined || g.get("lid") !== connectedLid) {
 		return;
 	}
-	const pos = glancePos(await getLeaguePosition());
+	const pos = await glancePosNow();
 	if (level) {
 		// Most of the time whoever changed it has written it already: then
 		// there's nothing to make.
@@ -864,4 +1437,12 @@ export const GLANCE_STORES: ReadonlySet<string> = new Set([
 	"teams",
 	"playoffSeries",
 	"gameAttributes",
+	// The year between the games: picks, signings, releases, trades, the
+	// draft lottery, re-signing.
+	"players",
+	"draftPicks",
+	"draftLotteryResults",
+	"negotiations",
+	"releasedPlayers",
+	"events",
 ]);

@@ -79,6 +79,7 @@ import {
 	type SimStopPoint,
 } from "./tradeDeadlineGate.ts";
 import { getRoomAutoPlayNextRunAt } from "./roomAutoPlayClock.ts";
+import { scheduleGlance } from "./glance.ts";
 import type { DraftReadyEntry, SyncTransport } from "./types.ts";
 import type { MpPhaseReady, Phase } from "../../../common/types.ts";
 
@@ -839,8 +840,14 @@ const pushToUI = (state: MpPhaseReady | undefined) => {
 		return;
 	}
 	lastPushed = key;
+	const wasReady = !!lastPushedState?.ready;
 	lastPushedState = state;
 	void toUI("updateLocal", [{ mpPhaseReady: state }]);
+	// The league glance shows who the room is waiting on, and this device's
+	// own ready just changed it (glance.ts).
+	if (wasReady !== !!state?.ready) {
+		scheduleGlance();
+	}
 };
 
 // What the header was last told. Exported for tests.

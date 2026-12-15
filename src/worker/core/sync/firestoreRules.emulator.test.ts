@@ -483,6 +483,17 @@ describe.skipIf(!FIRESTORE_HOST || !AUTH_HOST)(
 			assert.isFalse(
 				await tA.publishGlance(glanceId, { v: 1, pos: 12, json: "{}" }),
 			);
+			// A newer format goes over it wherever it stands (a place is one
+			// format's), and then the older one can't come back.
+			assert.isTrue(
+				await tA.publishGlance(glanceId, { v: 3, pos: 5, json: "{}" }, true),
+			);
+			assert.isFalse(
+				await tB.publishGlance(glanceId, { v: 2, pos: 11, json: "{}" }),
+			);
+			assert.isTrue(
+				await tB.publishGlance(glanceId, { v: 3, pos: 6, json: "{}" }, true),
+			);
 			assert.isTrue(
 				await refused(
 					m.fs.setDoc(glanceRef, {
