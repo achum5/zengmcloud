@@ -765,7 +765,13 @@ type UpThrough = {
 // play has him stood for it: on the play's spot at `r` (as the shot leaves
 // the shooter's hands, or the ball comes to his own), still going. Whether
 // it did.
-const upThrough = (tr: Track, c: Act, r: number, o: UpThrough): boolean => {
+const upThrough = (
+	tr: Track,
+	c: Act,
+	r: number,
+	o: UpThrough,
+	originalSpot?: { x: number; y: number },
+): boolean => {
 	if (!c.jump) {
 		return false;
 	}
@@ -822,6 +828,13 @@ const upThrough = (tr: Track, c: Act, r: number, o: UpThrough): boolean => {
 	}
 	if (k < 0) {
 		return false;
+	}
+	// A late contest must cross the original release spot before takeoff.
+	// A staged lunge has already moved the approach, so use its saved spot.
+	const late = o.bend && r < off;
+	const reach = late ? r : off;
+	if (late) {
+		C = originalSpot ?? spotAt(tr, r);
 	}
 	// (His way in: the run - choppy steps and all, and the shuffle onto the
 	// spot it ends with - that ends there, back as far as it goes on the one
@@ -908,7 +921,7 @@ const upThrough = (tr: Track, c: Act, r: number, o: UpThrough): boolean => {
 		till: number;
 		halt?: { t: number; Q: { x: number; y: number } };
 	};
-	// (When he sets off on it, to be going `v` as he goes up from `X`.)
+	// (When he sets off to reach release or takeoff at speed `v`.)
 	// (Or from `from`, going `v0` then.)
 	const goFor = (
 		v: number,
@@ -916,7 +929,7 @@ const upThrough = (tr: Track, c: Act, r: number, o: UpThrough): boolean => {
 		from = m.t0,
 		v0 = m.v0 ?? 0,
 	): number | undefined => {
-		const T = (off - from) / 1000;
+		const T = (reach - from) / 1000;
 		if (v <= runShape(Lin, T, v0, 0).vc) {
 			return from;
 		}
@@ -933,17 +946,18 @@ const upThrough = (tr: Track, c: Act, r: number, o: UpThrough): boolean => {
 				hi = mid;
 			}
 		}
-		return lo > 0 && Lin / lo <= TOP_RUN ? off - lo * 1000 : undefined;
+		return lo > 0 && Lin / lo <= TOP_RUN ? reach - lo * 1000 : undefined;
 	};
 	const plan = (v: number): Plan | undefined => {
-		const T = (off - m.t0) / 1000;
+		const T = (reach - m.t0) / 1000;
 		const most = !o.bend
 			? 0
 			: Math.min(BEND_MOST, 2 * Math.asin(Math.min(1, TURN_MOST / (2 * v))));
 		for (let th = 0; th <= most + 1e-9; th += BEND_STEP) {
 			const w = wayAt(th);
 			const X = upAt(v, w);
-			const Lin = Math.hypot(X.x - m.from.x, X.y - m.from.y);
+			const target = late ? C : X;
+			const Lin = Math.hypot(target.x - m.from.x, target.y - m.from.y);
 			let go = T > 0 && Lin >= STOOD ? goFor(v, Lin) : undefined;
 			// (Coming already - and too near to be going that fast at it
 			// on from that: he pulls up first, and goes from there.)
@@ -958,8 +972,8 @@ const upThrough = (tr: Track, c: Act, r: number, o: UpThrough): boolean => {
 					halt = {
 						t,
 						Q: Pt(
-							m.from.x + ((X.x - m.from.x) * sb) / Lin,
-							m.from.y + ((X.y - m.from.y) * sb) / Lin,
+							m.from.x + ((target.x - m.from.x) * sb) / Lin,
+							m.from.y + ((target.y - m.from.y) * sb) / Lin,
 						),
 					};
 				}
@@ -1111,8 +1125,8 @@ const upThrough = (tr: Track, c: Act, r: number, o: UpThrough): boolean => {
 		m.v0 = undefined;
 	}
 	m.t0 = go;
-	m.to = X;
-	m.t1 = off;
+	m.to = late ? C : X;
+	m.t1 = reach;
 	m.v1 = v;
 	const on: Move[] = [
 		{
@@ -1136,6 +1150,18 @@ const upThrough = (tr: Track, c: Act, r: number, o: UpThrough): boolean => {
 			...face,
 		},
 	].filter((q) => !o.give || q.t1 > q.t0);
+	if (late) {
+		on.unshift({
+			t0: r,
+			t1: off,
+			from: { ...C },
+			to: X,
+			anim: m.anim,
+			v0: v,
+			v1: v,
+			...face,
+		});
+	}
 	// (Stood from then where he stopped - and off from there on whatever
 	// the play has him do next.)
 	const after: Move[] = [];
@@ -1353,7 +1379,7 @@ const lungeThrough = (
 		lunge,
 		...rest,
 	);
-	if (upThrough(tr, c, r, o)) {
+	if (upThrough(tr, c, r, o, C)) {
 		return true;
 	}
 	moves.splice(0, moves.length, ...was);
@@ -1599,6 +1625,104 @@ const pastArc = (team: number, p: { x: number; y: number }): number => {
 		: Math.hypot(depth - RIM_INSET, p.y - COURT_H / 2) - 23.75;
 };
 
+// carryThrough reserved the distance to brake to zero. Once a pull-up
+// carries speed into the air, that same distance forces a stall and then
+// a second acceleration. Work back from takeoff along the original drive.
+// SportVU, 17 games (possession/README.md, 8a): median pull-up pace
+// 5.7 ft/s at -600 ms and 4.8 at -400. Keep the individual drift draw.
+const planPullUp = (
+	previous: Move | undefined,
+	gather: Move,
+	pickup: number,
+	release: number,
+	off: number,
+	drift: number,
+): (() => Move[]) | undefined => {
+	// A drive can cross pickup and end outside the catch window used by
+	// carryThrough. Split it at the actual pickup only if both legs fit.
+	const split =
+		gather.anim === "dribble" && gather.t0 < pickup && pickup < gather.t1;
+	const run = split ? gather : previous;
+	if (
+		!run ||
+		run.t0 >= pickup ||
+		pickup >= release - 400 ||
+		off <= release - 400 ||
+		(!split &&
+			(gather.t0 !== pickup ||
+				run.t1 !== pickup ||
+				run.v1 !== gather.v0 ||
+				!gather.v0 ||
+				run.to.x !== gather.from.x ||
+				run.to.y !== gather.from.y))
+	) {
+		return;
+	}
+	const dx = gather.to.x - run.from.x;
+	const dy = gather.to.y - run.from.y;
+	const L = Math.hypot(dx, dy);
+	if (L <= 0 || (!split && Math.abs(len(run) + len(gather) - L) > 1e-6)) {
+		return;
+	}
+	const plant = release - 400;
+	const early = (plant - pickup) / 1000;
+	const late = (off - plant) / 1000;
+	const duration = (pickup - run.t0) / 1000;
+	const pace = runShape(L, duration, run.v0 ?? 0, 0).vc;
+	// Interpolate if he picks up between the two measured samples.
+	const target = Math.min(pace, 4.8 + (5.7 - 4.8) * Math.min(1, early / 0.2));
+	const plantPace = Math.min(4.8, target);
+	// A short drive may only have room for part of the slowdown. Preserve
+	// airborne speed and scale the excess above it at both tracking samples.
+	const coast = drift * (early + late);
+	const limit = AFTER_MOST * L;
+	if (plantPace < drift || limit <= coast) {
+		return;
+	}
+	const extra =
+		((target - drift) * early + (plantPace - drift) * (early + late)) / 2;
+	const scale = extra > 0 ? Math.min(1, (limit - coast) / extra) : 1;
+	const entry = drift + (target - drift) * scale;
+	const brake = drift + (plantPace - drift) * scale;
+	const last = ((brake + drift) * late) / 2;
+	const room = last + ((entry + brake) * early) / 2;
+	if (
+		last < STOOD ||
+		room - last < STOOD ||
+		(split
+			? runShape(L - room, duration, run.v0 ?? 0, entry).vc > TOP_RUN
+			: room < len(gather) - 1e-6)
+	) {
+		return;
+	}
+	const back = (d: number) => ({
+		x: gather.to.x - (dx * d) / L,
+		y: gather.to.y - (dy * d) / L,
+	});
+	const at = back(last);
+	return () => {
+		const first = split ? { ...gather, t0: pickup } : gather;
+		run.to = back(room);
+		run.t1 = pickup;
+		run.v1 = entry;
+		first.from = { ...run.to };
+		first.v0 = entry;
+		first.steady = true;
+		const stop = {
+			...first,
+			t0: plant,
+			t1: off,
+			from: at,
+			v0: brake,
+			v1: drift,
+		};
+		first.to = { ...at };
+		first.t1 = plant;
+		first.v1 = brake;
+		return split ? [first, stop] : [stop];
+	};
+};
+
 // Every jumper laid on through the air, where the play has the man go up
 // stood. How many it laid.
 export const throughJumpers = (
@@ -1671,23 +1795,48 @@ export const throughJumpers = (
 			drib ? DRIFT_DRIB : DRIFT_HELD,
 			hash01(tr.pid * 61 + 5, off),
 		);
+		// A gather laid to stop at zero can end well before takeoff. Test
+		// the moving fit first, committing only after the landing checks.
+		const approach = A
+			? Math.min(vd, Math.max(A.v0 ?? 0, (len(A) * 1000) / (A.t1 - A.t0)))
+			: vd;
+		const pullUp =
+			drib && b < k - 1 && A && !A.v1
+				? planPullUp(moves[a - 1], A, ball[b + 1]!.t0, f.t0, off, approach)
+				: undefined;
 		const B = spotAt(tr, off - DRIFT_BACK);
 		const came =
 			A !== undefined &&
-			A.t1 >= off - DRIFT_CAME &&
-			Math.hypot(S.x - B.x, S.y - B.y) >= DRIFT_CAME_LEAST &&
-			!(A.v1 ?? 0);
+			(pullUp !== undefined ||
+				(A.t1 >= off - DRIFT_CAME &&
+					Math.hypot(S.x - B.x, S.y - B.y) >= DRIFT_CAME_LEAST &&
+					!(A.v1 ?? 0)));
 		let ux: number;
 		let uy: number;
 		if (came) {
 			const L = len(A);
-			const own = L >= DRIFT_OWN;
+			const own = pullUp !== undefined || L >= DRIFT_OWN;
 			const dx = own ? A.to.x - A.from.x : S.x - B.x;
 			const dy = own ? A.to.y - A.from.y : S.y - B.y;
 			const Lu = Math.hypot(dx, dy);
 			ux = dx / Lu;
 			uy = dy / Lu;
-			vd = Math.min(vd, Math.max(A.v0 ?? 0, (L * 1000) / (A.t1 - A.t0)));
+			vd = approach;
+		} else if (
+			drib &&
+			A &&
+			off - A.t1 <= DRIFT_BACK &&
+			len(A) >= DRIFT_OWN &&
+			tr.acts.some(
+				(h) => h.anim === "stepBack" && h.t0 <= A.t0 && h.t1 === A.t1,
+			)
+		) {
+			// The hop has landed, so leave its timing alone. Use its direction
+			// for the dip and flight within the same SportVU approach window.
+			const L = len(A);
+			ux = (A.to.x - A.from.x) / L;
+			uy = (A.to.y - A.from.y) / L;
+			vd = approach;
 		} else {
 			ux = (rim.x - S.x) / toRim;
 			uy = (rim.y - S.y) / toRim;
@@ -1737,8 +1886,12 @@ export const throughJumpers = (
 		}
 		const laid: Move[] = [];
 		if (came) {
-			A.t1 = off;
-			A.v1 = vd;
+			if (pullUp) {
+				laid.push(...pullUp());
+			} else {
+				A.t1 = off;
+				A.v1 = vd;
+			}
 		} else {
 			laid.push({
 				t0: from,

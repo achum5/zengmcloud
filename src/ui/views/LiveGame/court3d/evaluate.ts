@@ -13550,15 +13550,13 @@ const holdAsMoved = (
 	// from his last move as that one is: not carried his move's way all at
 	// once, and then eased back toward the last one's the moment they are
 	// on it, the ball jumping in his hands.)
-	const now = holdBall(
-		body,
+	// Both grips ride the same blended skeleton. Rebuilding the outgoing
+	// pose here loses the player's stance and blends the arm motion twice.
+	const pose =
 		st.grip !== undefined
 			? poseOf({ ...st, grip: undefined, holding: true })
-			: q,
-		st.anim,
-		false,
-		st.mirror === true,
-	);
+			: q;
+	const now = holdBall(body, pose, st.anim, false, st.mirror === true);
 	const f = st.from;
 	const w = f ? (f.arms ?? f.w) : 0;
 	const a = f ? gripOf(f.anim) : undefined;
@@ -13571,7 +13569,7 @@ const holdAsMoved = (
 	) {
 		return now;
 	}
-	const was = holdBall(body, blendPose(f), f.anim, false, f.mirror === true);
+	const was = holdBall(body, pose, f.anim, false, f.mirror === true);
 	return {
 		sk: {
 			...now.sk,
@@ -14242,9 +14240,11 @@ const knockAt = (
 // of with it, too (a blend carries the bounce as it was in that move:
 // left as it is, his hand in it is wherever it had pushed to, and the top
 // of the bounce drops by that much the frame he changes).
+// A crossover has two different tops. On the way up, preserve the
+// receiving hand in every outgoing pose instead of rewinding to the starting hand.
 const atTop = <T extends { dribble?: number; from?: Blend }>(x: T): T => ({
 	...x,
-	...(x.dribble === undefined ? {} : { dribble: 0 }),
+	...(x.dribble === undefined ? {} : { dribble: x.dribble >= DOWN ? 1 : 0 }),
 	...(x.from ? { from: atTop(x.from) } : {}),
 });
 // WHERE HIS BOUNCE HITS THE FLOOR (his own frame, the ball's middle): beside
@@ -14270,7 +14270,7 @@ const bounceFloor = (st: PlayerState, hand: Hand, across: boolean): V3 => {
 	};
 	const ahead = blended(dribbleAhead, st.anim, st.from) * (1 - (st.tight ?? 0));
 	// (Worked in toward the middle of him on an in-and-out.)
-	const inward = dribbleIn(st.anim, st.phase);
+	const inward = dribbleIn(st.anim, st.phase, hand);
 	// (Where it goes down as his hand has it - see bounceSpot - and, easing
 	// out of a move, where that move had it.)
 	const spotOf = (x: {
@@ -15336,7 +15336,14 @@ const ballOn = (
 		// A drop from where it was, then shrinking hops, then a roll. Heights
 		// are of the ball's middle, which sits a radius off the floor. Lost
 		// out of a man's hands, it drops from where he had it.
-		const from = prev?.kind === "hold" ? left() : seg.from;
+		// A deflected pass ends at the animated hand. Resolve it with the
+		// same body and contact time as the flight, even after player edits.
+		const from =
+			prev?.kind === "hold"
+				? left()
+				: prev?.kind === "fly" && prev.t1 === seg.t0 && "pid" in prev.to
+					? resolve(prev.to, prev.t1)
+					: seg.from;
 		const u = clamp01((t - seg.t0) / (seg.t1 - seg.t0));
 		const drop = Math.max(0, from.z - BALL_R);
 		// Each fall and hop takes the time gravity gives it - squeezed only

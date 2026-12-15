@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1441,
+		n: 1442,
 		date: "2026-12-15",
 		text: "Nightly Recap: each play now starts with both teams already set up in it, instead of players running across the floor from wherever the last play ended. Shots go up from the spots the game had them, and layups and dunks are finished at the rim.",
+	},
+	{
+		n: 1441,
+		date: "2026-12-15",
+		text: "3D games: dribblers keep the ball in the hand away from a defender reaching in from the side, even with another defender right in front of them, and with defenders on both sides they keep it on the side with more room. Crossovers no longer make the ball and the hand jump in height at the switch, a pass that gets tipped drops from where the hand touched it, and the ball stays put when a shot fake turns into something else.",
 	},
 	{
 		n: 1440,

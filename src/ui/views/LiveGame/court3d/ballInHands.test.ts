@@ -11,9 +11,9 @@ import {
 	BALL_R,
 	type PlayerState,
 } from "./evaluate.ts";
-import { bodyOf, skeleton } from "./poses.ts";
-import { compile } from "./testGame.ts";
-import type { CourtTimeline } from "./director.ts";
+import { bodyOf, dribbleIn, skeleton } from "./poses.ts";
+import { compile, fakeGame, gidOf } from "./testGame.ts";
+import { compileCourt, type CourtTimeline } from "./director.ts";
 
 const body = bodyOf();
 
@@ -54,6 +54,93 @@ const gap = (a: { x: number; y: number; z: number }, b: typeof a) =>
 	Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 describe("the ball in his hands", () => {
+	test("an in-and-out works the ball in only in the hand that sells it", () => {
+		// (Taken across into the other hand in the middle of one - away from
+		// a man reaching for it - that hand bounces it beside him.)
+		for (const [anim, sells, other] of [
+			["dribbleInOutR", "R", "L"],
+			["dribbleInOutBigL", "L", "R"],
+		] as const) {
+			assert.isAbove(dribbleIn(anim, 0.5, sells), 0);
+			assert.isAbove(dribbleIn(anim, 0.5), 0);
+			assert.equal(dribbleIn(anim, 0.5, other), 0);
+		}
+	});
+
+	test("the dribbling hand and ball keep their height across crossover boundaries", () => {
+		const tl = compileCourt({
+			...fakeGame("hands", 70),
+			gid: gidOf("hands"),
+			step: true,
+			possession: true,
+		});
+		let checked = 0;
+		for (const [i, seg] of tl.ball.entries()) {
+			const prev = tl.ball[i - 1];
+			if (
+				seg.kind !== "hold" ||
+				prev?.kind !== "hold" ||
+				seg.pid !== prev.pid ||
+				seg.style === prev.style ||
+				seg.style === "hold" ||
+				prev.style === "hold"
+			) {
+				continue;
+			}
+			const before = drawn(tl, seg.t0 - 0.1).at;
+			const after = drawn(tl, seg.t0 + 0.1).at;
+			for (const t of [seg.t0 - 0.1, seg.t0 + 0.1]) {
+				assert.closeTo(evalPlayer(tl, seg.pid, t).lift ?? 0, 0, 1e-5);
+			}
+			// Include pose blending and leg clearance in the drawn-ball check.
+			assert.isBelow(gap(before, after), 1 / 12);
+			checked++;
+		}
+		assert.isAbove(checked, 50);
+	}, 900_000);
+
+	test("the ball stays in place as a shot fake gives way to another hold", () => {
+		const { tl } = compile("b", 50);
+		let transitions = 0;
+		for (const [i, seg] of tl.ball.entries()) {
+			const prev = tl.ball[i - 1];
+			if (
+				seg.kind === "hold" &&
+				seg.style === "hold" &&
+				prev?.kind === "hold" &&
+				prev.style === "hold" &&
+				prev.pid === seg.pid &&
+				evalPlayer(tl, seg.pid, seg.t0 - 0.01).anim === "shotFake"
+			) {
+				const before = drawn(tl, seg.t0 - 0.01);
+				const after = drawn(tl, seg.t0 + 0.01);
+				assert.isBelow(gap(before.at, after.at), 0.01);
+				transitions++;
+			}
+		}
+		assert.isAbove(transitions, 0);
+	}, 900_000);
+
+	test("a loose ball drops from the hand the pass reached", () => {
+		const { tl } = compile("b", 50);
+		let contacts = 0;
+		for (const [i, seg] of tl.ball.entries()) {
+			const prev = tl.ball[i - 1];
+			if (
+				seg.kind === "bounce" &&
+				prev?.kind === "fly" &&
+				"pid" in prev.to &&
+				prev.t1 === seg.t0
+			) {
+				const before = evalBall(tl, seg.t0 - 0.01, () => body);
+				const after = evalBall(tl, seg.t0 + 0.01, () => body);
+				assert.isBelow(gap(before, after), 0.01);
+				contacts++;
+			}
+		}
+		assert.isAbove(contacts, 0);
+	}, 900_000);
+
 	// Taken into his hands - up off his dribble, off the floor - it comes up
 	// into them, not into his picture at his chest in a frame: the ball as
 	// drawn never jumps from one frame to the next while one man has it.

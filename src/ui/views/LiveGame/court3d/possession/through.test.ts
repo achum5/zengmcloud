@@ -6,6 +6,7 @@ import {
 	spotAt,
 	throughBoards,
 	throughContests,
+	throughJumpers,
 	throughPasses,
 	throughPullUps,
 	throughReaches,
@@ -185,6 +186,134 @@ describe("on through the catch", () => {
 		assert.deepEqual(b!.to, { x: 60, y: 20 });
 		assert.strictEqual(b!.v1, 0);
 		assert.isAtMost(b!.t1, 1900 + 0.28 * 1000 - 60 + 1e-9);
+	});
+
+	test("a pull-up brakes through pickup into airborne drift without a stall", () => {
+		for (const [sign, distance, start, pickup, arrival = pickup] of [
+			[-1, 16, 0, 1500],
+			[1, 16, 0, 1500],
+			[1, 3.3, 800, 1500],
+			[1, 16, 0, 1100],
+			[1, 8.18, 365, 1064, 1538],
+		] as const) {
+			const x = 22;
+			const shooter = track(
+				[
+					{ ...run(start, arrival, x + sign * distance, x), anim: "dribble" },
+					stand(arrival, 4000, x),
+				],
+				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+			);
+			const ball: BallSeg[] = [
+				{ kind: "hold", t0: 0, pid: 1, style: "dribble" },
+				{ kind: "hold", t0: pickup, pid: 1, style: "hold" },
+				{
+					kind: "fly",
+					t0: 2100,
+					t1: 2950,
+					from: { pid: 1 },
+					to: { x: 5.25, y: 25, z: 10 },
+				},
+			];
+			const tracks = new Map([[1, shooter]]);
+			assert.strictEqual(
+				throughPullUps(tracks, ball),
+				arrival === pickup ? 1 : 0,
+			);
+			if (arrival !== pickup) {
+				// A second hold marker does not start a second pickup.
+				const repeated = structuredClone(shooter);
+				const segments: BallSeg[] = [
+					ball[0]!,
+					ball[1]!,
+					{ kind: "hold", t0: 1600, pid: 1, style: "hold" },
+					ball[2]!,
+				];
+				throughJumpers(new Map([[1, repeated]]), segments);
+				assert.strictEqual(repeated.moves[0]!.t1, pickup);
+			}
+			// A required run before landing rules out the drift. Planning
+			// the gather must leave the original approach intact in that case.
+			const blocked = structuredClone(shooter);
+			blocked.moves.at(-1)!.t1 = 2300;
+			blocked.moves.push(run(2300, 4000, x, x + 6));
+			const before = structuredClone(blocked.moves);
+			assert.strictEqual(throughJumpers(new Map([[1, blocked]]), ball), 0);
+			assert.deepEqual(blocked.moves, before);
+
+			assert.strictEqual(throughJumpers(tracks, ball), 1);
+			const [drive, gather, plant, air] = shooter.moves;
+			assert.strictEqual(plant!.t0, 1700);
+			if (distance === 16) {
+				assert.closeTo(drive!.v1!, 5.7, 1e-6);
+				assert.closeTo(plant!.v0!, 4.8, 1e-6);
+			} else {
+				assert.closeTo(Math.abs(drive!.to.x - x), distance * 0.4, 1e-6);
+				assert.strictEqual(drive!.t1, pickup);
+				assert.isBelow(plant!.v0!, 4.8);
+				assert.isAbove(plant!.v0!, air!.v0!);
+			}
+			assert.strictEqual(air!.t0, 1830);
+			assert.deepEqual(air!.from, { x, y: 20 });
+			for (const [a, b] of [
+				[drive!, gather!],
+				[gather!, plant!],
+				[plant!, air!],
+			] as const) {
+				assert.deepEqual(a.to, b.from);
+				assert.strictEqual(a.t1, b.t0);
+				assert.strictEqual(a.v1, b.v0);
+			}
+			for (const m of [gather!, plant!]) {
+				const travel = (m.from.x - m.to.x) * sign;
+				const expected = ((m.v0! + m.v1!) * (m.t1 - m.t0)) / 2000;
+				assert.closeTo(travel, expected, 1e-6);
+				assert.isAtLeast(m.v0!, m.v1!);
+			}
+		}
+	});
+
+	test("a recent step-back or side-step carries its direction into the shot", () => {
+		for (const [dx, dy] of [
+			[2.6, 0],
+			[0, -2.6],
+		] as const) {
+			const shooter = track(
+				[
+					{
+						...run(900, 1460, 22 - dx, 22),
+						from: { x: 22 - dx, y: 20 - dy },
+						anim: dx ? "back" : "shuffle",
+					},
+					stand(1460, 4000, 22),
+				],
+				[
+					act(860, 1460, "stepBack", { jump: [0.25, 0.85, 0.4] }),
+					act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] }),
+				],
+			);
+			const ball: BallSeg[] = [
+				{ kind: "hold", t0: 0, pid: 1, style: "dribble" },
+				{ kind: "hold", t0: 860, pid: 1, style: "hold" },
+				{
+					kind: "fly",
+					t0: 2100,
+					t1: 2950,
+					from: { pid: 1 },
+					to: { x: 5.25, y: 25, z: 10 },
+				},
+			];
+			// An ordinary stop after the same movement still steps toward the rim.
+			const ordinary = structuredClone(shooter);
+			ordinary.acts.shift();
+			assert.strictEqual(throughJumpers(new Map([[1, ordinary]]), ball), 1);
+			assert.isBelow(spotAt(ordinary, 2100).x, 22);
+
+			assert.strictEqual(throughJumpers(new Map([[1, shooter]]), ball), 1);
+			const release = spotAt(shooter, 2100);
+			assert.isAbove((release.x - 22) * dx + (release.y - 20) * dy, 0);
+			assert.closeTo((release.x - 22) * dy - (release.y - 20) * dx, 0, 1e-6);
+		}
 	});
 
 	test("a jumper off the catch is no pull-up", () => {
@@ -499,6 +628,40 @@ describe("closing out through the shot", () => {
 		assert.isAtLeast(nearestTo(d, { x: 60, y: 20 }, 2000, 4000), 1.5 - 1e-6);
 	});
 
+	test("a late closeout preserves the gap at release and carries speed into takeoff", () => {
+		const late = { ...contest, t0: 2140, t1: 2820 };
+		const lift = late.t0 + 0.095 * 680;
+		const d = defender(
+			[
+				{ ...closeout(), t0: 1200, t1: 2200 },
+				{
+					...stand(2200, 4000, 60),
+					from: { x: 60, y: 25 },
+					to: { x: 60, y: 25 },
+				},
+			],
+			[late],
+		);
+		const R0 = spotAt(d, 2000);
+		const tracks = new Map([
+			[1, shooterAt(60, 20)],
+			[2, d],
+		]);
+		assert.strictEqual(throughContests(tracks, shot), 1);
+		// (Where the play's run had him as it leaves the shooter's hands.)
+		const R = spotAt(d, 2000);
+		assert.isBelow(Math.hypot(R.x - R0.x, R.y - R0.y), 1e-6);
+		const into = d.moves.find((m) => m.t1 === lift)!;
+		assert.strictEqual(into.t0, 2000);
+		assert.strictEqual(into.v0, into.v1);
+		assert.strictEqual(d.moves.find((m) => m.t1 === 2000)!.v1, into.v0);
+		assert.isAtLeast(into.v1!, 1.5);
+		const air = d.moves.find((m) => m.t0 === lift)!;
+		assert.strictEqual(air.t1, late.t0 + 0.955 * 680);
+		assert.strictEqual(air.v0, into.v1);
+		assert.strictEqual(air.v1, into.v1);
+		assert.isAtLeast(nearestTo(d, { x: 60, y: 20 }, 2000, 4000), 1.5 - 1e-6);
+	});
 	test("still on his way to his spot as he goes up: in through it, not stopped in the air", () => {
 		const d = defender(
 			[
