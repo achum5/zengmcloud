@@ -13550,15 +13550,13 @@ const holdAsMoved = (
 	// from his last move as that one is: not carried his move's way all at
 	// once, and then eased back toward the last one's the moment they are
 	// on it, the ball jumping in his hands.)
-	const now = holdBall(
-		body,
+	// Both grips ride the same blended skeleton. Rebuilding the outgoing
+	// pose here loses the player's stance and blends the arm motion twice.
+	const pose =
 		st.grip !== undefined
 			? poseOf({ ...st, grip: undefined, holding: true })
-			: q,
-		st.anim,
-		false,
-		st.mirror === true,
-	);
+			: q;
+	const now = holdBall(body, pose, st.anim, false, st.mirror === true);
 	const f = st.from;
 	const w = f ? (f.arms ?? f.w) : 0;
 	const a = f ? gripOf(f.anim) : undefined;
@@ -13571,7 +13569,7 @@ const holdAsMoved = (
 	) {
 		return now;
 	}
-	const was = holdBall(body, blendPose(f), f.anim, false, f.mirror === true);
+	const was = holdBall(body, pose, f.anim, false, f.mirror === true);
 	return {
 		sk: {
 			...now.sk,

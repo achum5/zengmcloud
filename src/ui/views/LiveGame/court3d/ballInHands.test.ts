@@ -54,6 +54,28 @@ const gap = (a: { x: number; y: number; z: number }, b: typeof a) =>
 	Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 describe("the ball in his hands", () => {
+	test("the ball stays in place as a shot fake gives way to another hold", () => {
+		const { tl } = compile("b", 50);
+		let transitions = 0;
+		for (const [i, seg] of tl.ball.entries()) {
+			const prev = tl.ball[i - 1];
+			if (
+				seg.kind === "hold" &&
+				seg.style === "hold" &&
+				prev?.kind === "hold" &&
+				prev.style === "hold" &&
+				prev.pid === seg.pid &&
+				evalPlayer(tl, seg.pid, seg.t0 - 0.01).anim === "shotFake"
+			) {
+				const before = drawn(tl, seg.t0 - 0.01);
+				const after = drawn(tl, seg.t0 + 0.01);
+				assert.isBelow(gap(before.at, after.at), 0.01);
+				transitions++;
+			}
+		}
+		assert.isAbove(transitions, 0);
+	});
+
 	test("a loose ball drops from the hand the pass reached", () => {
 		const { tl } = compile("b", 50);
 		let contacts = 0;
