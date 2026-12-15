@@ -1815,6 +1815,21 @@ export const throughJumpers = (
 			ux = dx / Lu;
 			uy = dy / Lu;
 			vd = approach;
+		} else if (
+			drib &&
+			A &&
+			off - A.t1 <= DRIFT_BACK &&
+			len(A) >= DRIFT_OWN &&
+			tr.acts.some(
+				(h) => h.anim === "stepBack" && h.t0 <= A.t0 && h.t1 === A.t1,
+			)
+		) {
+			// The hop has landed, so leave its timing alone. Use its direction
+			// for the dip and flight within the same SportVU approach window.
+			const L = len(A);
+			ux = (A.to.x - A.from.x) / L;
+			uy = (A.to.y - A.from.y) / L;
+			vd = approach;
 		} else {
 			ux = (rim.x - S.x) / toRim;
 			uy = (rim.y - S.y) / toRim;

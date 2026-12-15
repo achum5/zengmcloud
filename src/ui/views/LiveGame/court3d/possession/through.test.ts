@@ -273,6 +273,46 @@ describe("on through the catch", () => {
 		}
 	});
 
+	test("a recent step-back or side-step carries its direction into the shot", () => {
+		for (const [dx, dy] of [[2.6, 0], [0, -2.6]] as const) {
+			const shooter = track(
+				[
+					{
+						...run(900, 1460, 22 - dx, 22),
+						from: { x: 22 - dx, y: 20 - dy },
+						anim: dx ? "back" : "shuffle",
+					},
+					stand(1460, 4000, 22),
+				],
+				[
+					act(860, 1460, "stepBack", { jump: [0.25, 0.85, 0.4] }),
+					act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] }),
+				],
+			);
+			const ball: BallSeg[] = [
+				{ kind: "hold", t0: 0, pid: 1, style: "dribble" },
+				{ kind: "hold", t0: 860, pid: 1, style: "hold" },
+				{
+					kind: "fly",
+					t0: 2100,
+					t1: 2950,
+					from: { pid: 1 },
+					to: { x: 5.25, y: 25, z: 10 },
+				},
+			];
+			// An ordinary stop after the same movement still steps toward the rim.
+			const ordinary = structuredClone(shooter);
+			ordinary.acts.shift();
+			assert.strictEqual(throughJumpers(new Map([[1, ordinary]]), ball), 1);
+			assert.isBelow(spotAt(ordinary, 2100).x, 22);
+
+			assert.strictEqual(throughJumpers(new Map([[1, shooter]]), ball), 1);
+			const release = spotAt(shooter, 2100);
+			assert.isAbove((release.x - 22) * dx + (release.y - 20) * dy, 0);
+			assert.closeTo((release.x - 22) * dy - (release.y - 20) * dx, 0, 1e-6);
+		}
+	});
+
 	test("a jumper off the catch is no pull-up", () => {
 		const shooter = track(
 			[run(0, 1500, 40, 60), stand(1500, 4000, 60)],
