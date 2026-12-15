@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1458,
+		date: "2026-12-15",
+		text: "3D games: dunks move like real ones. Two-hand and one-hand dunks now play body motion taken from real NBA dunk film: the ball carried up in both hands and thrown down at the top, the hang on the rim, and the drop back down. After the slam the dunker eases off and runs on out of it the way NBA players do, instead of pulling up dead under the rim.",
+	},
+	{
 		n: 1457,
 		date: "2026-12-15",
 		text: "Every 3D picture has the same controls now: a game, a replay, a player's highlights, the Nightly Recap and a play opened on its own. Back, play/pause and next where they fit, then the sound, the gear and full size, always in the same spots. The speed is under the gear in all of them and is one setting, so a speed picked in one is the speed of them all (the recap's length is under its gear too). A player's highlights and plays opened on their own can be paused now.",

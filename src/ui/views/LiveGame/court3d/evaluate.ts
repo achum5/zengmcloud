@@ -2063,17 +2063,26 @@ const actAnimOf = (tl: CourtTimeline, pid: number, act: Act): AnimName =>
 							: ownWay(act.anim, pid, act.t0);
 
 // A FINISH AT THE RIM FROM FILM (see moves/finish.ts): a filmed one that
-// goes its way, laid over his act - off the floor, the ball let go and
-// down again as it has him - for how he comes in to it; or none, its own
-// keys. Worked out once an act (again as more come in).
+// goes its way, laid over his move - off the floor, the ball let go (thrown
+// down), his hands off the rim after hanging on it, and down again as it
+// has him - for how he comes in to it; or none, its own keys. Laid over his
+// move as his act goes through it (see actClock): a hang held for less of
+// it, so is the film's. A layup up off the floor as its jump has him; a
+// dunk, as its heights do (see Act.zKeys). Worked out once an act (again as
+// more come in).
 const filmed = new WeakMap<Act, { v: number; film: Film | undefined }>();
+// (Whether an act is a finish at the rim film can play: a layup, or a dunk
+// - up at the rim, the heights of it its own.)
+const filmable = (act: Act): boolean =>
+	(act.jump !== undefined && LAYUPS.has(act.anim)) ||
+	(act.rim !== undefined && act.zKeys !== undefined);
 const filmedKeys = (
 	tl: CourtTimeline,
 	tr: Track,
 	act: Act,
 	anim: AnimName,
 ): Film | undefined => {
-	if (!act.jump || !LAYUPS.has(act.anim) || finishesNow().length === 0) {
+	if (!filmable(act) || finishesNow().length === 0) {
 		return undefined;
 	}
 	const v = finishesVersion();
@@ -2082,32 +2091,61 @@ const filmedKeys = (
 		return had.film;
 	}
 	const ms = act.t1 - act.t0;
-	const [off, land] = act.jump;
-	const tOff = act.t0 + off * ms;
-	// (Let go as the ball leaves his hand - up out of it to the rim.)
-	let release: number | undefined;
-	for (
-		let i = ballIndexAt(tl, tOff);
-		i < tl.ball.length && tl.ball[i]!.t0 < act.t1;
-		i++
-	) {
-		const s = tl.ball[i]!;
-		if (s.kind === "fly" && "pid" in s.from && s.from.pid === tr.pid) {
-			release = (s.t0 - act.t0) / ms;
-			break;
+	// (Off the floor and back on it, as far through the act.)
+	const air = airOf(act);
+	const dunk = act.rim !== undefined;
+	let film: Film | undefined;
+	if (air) {
+		const off = (air[0] - act.t0) / ms;
+		const land = (air[1] - act.t0) / ms;
+		const tOff = act.t0 + off * ms;
+		// (Let go as the ball leaves his hand - up out of it to the rim, or
+		// thrown down through it.)
+		let release: number | undefined;
+		for (
+			let i = ballIndexAt(tl, tOff);
+			i < tl.ball.length && tl.ball[i]!.t0 < act.t1;
+			i++
+		) {
+			const s = tl.ball[i]!;
+			if (s.kind === "fly" && "pid" in s.from && s.from.pid === tr.pid) {
+				release = (s.t0 - act.t0) / ms;
+				break;
+			}
 		}
+		// (Hung on the rim: his hands off it as the last of his grip goes.)
+		const grip = act.rim?.grip ?? [];
+		let free: number | undefined;
+		for (let k = grip.length - 1; k > 0; k--) {
+			if (grip[k - 1]![1] > 0) {
+				free = grip[k]![1] > 0 ? undefined : grip[k]![0];
+				break;
+			}
+		}
+		const was = spotAt(tr, tOff - FINISH_PACE_MS, false);
+		const then = spotAt(tr, tOff, false);
+		const p = (u: number) => actClock(act, clamp01(u));
+		film =
+			release !== undefined &&
+			release > off &&
+			release < land &&
+			(free === undefined || (free > release && free < land))
+				? finishFor(
+						anim,
+						{
+							off: p(off),
+							release: p(release),
+							land: p(land),
+							ms,
+							...(free !== undefined ? { free: p(free) } : {}),
+						},
+						Math.hypot(then.x - was.x, then.y - was.y) /
+							(FINISH_PACE_MS / 1000),
+						hash01(tr.pid + 0.25, act.t0 / 1000),
+						dunk,
+					)
+				: undefined;
 	}
-	const was = spotAt(tr, tOff - FINISH_PACE_MS, false);
-	const then = spotAt(tr, tOff, false);
-	const film =
-		release !== undefined && release > off && release < land
-			? finishFor(
-					anim,
-					{ off, release, land, ms },
-					Math.hypot(then.x - was.x, then.y - was.y) / (FINISH_PACE_MS / 1000),
-					hash01(tr.pid + 0.25, act.t0 / 1000),
-				)
-			: undefined;
 	filmed.set(act, { v, film });
 	return film;
 };
@@ -3750,10 +3788,10 @@ const spinYawAt = (
 	}
 	// (A finish at the rim from film: his hips round as the filmed man's
 	// went - see moves/finish.ts.)
-	if (a?.jump && LAYUPS.has(a.anim)) {
+	if (a && filmable(a)) {
 		const film = filmedKeys(tl, tr, a, actAnimOf(tl, tr.pid, a));
 		const turn = film
-			? filmTurnAt(film, clamp01((t - a.t0) / (a.t1 - a.t0)))
+			? filmTurnAt(film, actClock(a, clamp01((t - a.t0) / (a.t1 - a.t0))))
 			: 0;
 		return turn === 0
 			? undefined
@@ -5783,9 +5821,10 @@ const doingNow = (
 						? loopPhase(t, a.fps / a.n, pid)
 						: (t - act.t0) / 1000;
 		keys = filmedKeys(tl, tr, act, anim)?.keys;
-		// (Filmed, its keys are laid over the act as it goes: see moves/finish.ts.)
+		// (Filmed, its keys are laid over his move as the act goes through
+		// it: see moves/finish.ts.)
 		if (keys) {
-			phase = clamp01(u);
+			phase = actClock(act, clamp01(u));
 		}
 		z = Math.max(jumpZ(act, u), stillUp(tr, act, t));
 		if (act.reach && act.jump) {
@@ -8236,7 +8275,7 @@ const ownFeetAt = (
 	const anim = actAnimOf(tl, tr.pid, act);
 	const film = filmedKeys(tl, tr, act, anim);
 	const q = film
-		? keyedSmooth(film.keys, u)
+		? keyedSmooth(film.keys, actClock(act, u))
 		: poseNow(
 				anim,
 				ANIMS[anim].kind === "act"
@@ -8246,7 +8285,7 @@ const ownFeetAt = (
 	const left = act.mirror === true || act.oneHand === "L";
 	const sk = skeleton(ownBody(inches), left ? mirror(q) : q);
 	const p = spotAt(tr, t, false);
-	const turn = film ? filmTurnAt(film, u) : 0;
+	const turn = film ? filmTurnAt(film, actClock(act, u)) : 0;
 	const yaw = yawAt(tl, tr, t) + (left ? -turn : turn);
 	const c = Math.cos(yaw);
 	const sn = Math.sin(yaw);

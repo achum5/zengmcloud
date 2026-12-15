@@ -703,7 +703,9 @@ describe("3D director", () => {
 		const GUARD = new Set(["PG", "SG", "G"]);
 		const BIG = new Set(["PF", "FC", "C"]);
 		const n = { guard: { floater: 0, hook: 0 }, big: { floater: 0, hook: 0 } };
-		for (const seed of ["a", "b", "c", "d"]) {
+		// (Eight games: which way each goes up is a draw on when it does, so
+		// four swing it on any change to the play before.)
+		for (const seed of ["a", "b", "c", "d", "e", "f", "g", "h"]) {
 			const { tl, players } = compile(seed, 150);
 			for (const tr of tl.tracks.values()) {
 				const pos = players.find((p) => p.pid === tr.pid)?.pos ?? "";
@@ -1231,7 +1233,18 @@ describe("3D director", () => {
 					const rel = at(0.445);
 					const p = drawn(rel);
 					const q = drawn(rel + 300);
-					after.push(Math.hypot(q.x - p.x, q.y - p.y) / 0.3);
+					// (Come in at the rim from off to the side - 25 degrees and
+					// more off straight at the baseline: one straight at it is
+					// held back off the glass, his head up as high as it - so
+					// how many of each a game's draw stages counts for nothing.)
+					const o = drawn(rel - 300);
+					const inX = Math.abs(p.x - o.x);
+					if (
+						inX <
+						Math.cos((25 * Math.PI) / 180) * Math.hypot(p.x - o.x, p.y - o.y)
+					) {
+						after.push(Math.hypot(q.x - p.x, q.y - p.y) / 0.3);
+					}
 					const face = a.rim.at.x < COURT_W / 2 ? 4 : COURT_W - 4;
 					const dir = a.rim.at.x < COURT_W / 2 ? -1 : 1;
 					let was: PlayerState | undefined;

@@ -1,23 +1,28 @@
-// REAL FINISHES AT THE RIM, FROM GAME FILM. NBA men's layups lifted off
-// broadcast film a frame at a time - each a man's joints (see library.ts),
-// gather to landing, with the moments it turns on: off the floor, the ball
-// let go, down again (Move.marks) - fetched once (public/img/moves/
+// REAL FINISHES AT THE RIM, FROM GAME FILM. NBA men's layups and dunks
+// lifted off broadcast film a frame at a time - each a man's joints (see
+// library.ts), gather to landing, with the moments it turns on: off the
+// floor, the ball let go (thrown down, on a dunk), his hands off the rim
+// again after hanging on it, down again (Move.marks) - fetched once (public/img/moves/
 // finishes.bin, packed by moves/finishes.tool.test.ts) and put into
 // the game's own language: each frame the pose (see poses.ts Pose) that
 // puts our man's bones the ways the filmed man's went, found against the
 // game's own skeleton. A finish at the rim (poses.ts LAYUPS) is then played
 // from whichever filmed one goes the way its own keys do - up off the same
 // feet, the ball carried up the same way - laid over its span: off the floor
-// as it has him go up, the ball let go as it leaves his hand, down as it has
-// him land; up as high as his own jump has him (the act's: the film's jump
-// is the filmed man's); turned in the air as the filmed man was, from the
-// way he went in to it, and back round to square as he comes down. One for
-// the other hand is the same turned round (as every finish is: see poses.ts
-// mirror). None that goes its way, or none in yet: its own keys, as ever.
+// as it has him go up, the ball let go as it leaves his hand, off the rim as
+// it lets go of him, down as it has him land; up as high as his own jump has
+// him (the act's: the film's jump is the filmed man's); turned in the air as
+// the filmed man was, from the way he went in to it, and back round to
+// square as he comes down. A dunk is played from a filmed dunk - one he
+// hangs on, from one the filmed man hung on - a layup from a filmed layup.
+// One for the other hand is the same turned round (as every finish is: see
+// poses.ts mirror). None that goes its way, or none in yet: its own keys,
+// as ever.
 //
 // Only the picture: where the ball goes, and when, is the game's.
 
 import { ANIMS, type AnimName, pose, type Pose, skeleton } from "../poses.ts";
+import type { V3 } from "../poses.ts";
 import {
 	EVERY,
 	FIT,
@@ -35,7 +40,9 @@ import {
 import { J, type Move, unpack } from "./library.ts";
 import { trunkOf } from "./retarget.ts";
 
-export const FINISHES_URL = "/img/moves/finishes.bin?v=1";
+export const FINISHES_URL = "/img/moves/finishes.bin?v=2";
+// (A filmed dunk's kind - see library.ts Move; a layup's is "finish".)
+export const DUNK = "dunk";
 
 type Keys = [number, Pose][];
 // A filmed finish laid over an act: his poses through it (as an act's own
@@ -70,6 +77,8 @@ export type Finish = {
 	// turned as the filmed man's were up to letting the ball go, then
 	// coming back round to square by the time he is down.
 	turn: number[];
+	// A dunk (the move's kind), not a layup.
+	dunk: boolean;
 };
 
 // One our man can't follow closely in the air - no more off than this on
@@ -187,7 +196,15 @@ function* finishOf(m: Move): Generator<undefined, Finish | undefined> {
 		const w = Math.min(1, Math.max(0, (i - rel) / Math.max(1, land - rel)));
 		return a - back * w * w * (3 - 2 * w);
 	});
-	return { move: m, at, poses, pace: paceOf(m), fit, turn };
+	return {
+		move: m,
+		at,
+		poses,
+		pace: paceOf(m),
+		fit,
+		turn,
+		dunk: m.kind === DUNK,
+	};
 }
 
 // THE LIBRARY: each filmed finish as it is fitted - laid in with his right
@@ -269,11 +286,21 @@ export const setFinishes = (moves: readonly Move[] | undefined) => {
 export const finishesNow = (): readonly Finish[] => ready;
 
 // HOW AN ACT GOES: the fractions of it he leaves the floor at, lets the
-// ball go at and lands at, and how long it is (ms).
-export type Span = { off: number; release: number; land: number; ms: number };
+// ball go at and lands at, and how long it is (ms) - and, a dunk he hangs
+// on the rim, the fraction his hands come off it at.
+export type Span = {
+	off: number;
+	release: number;
+	land: number;
+	ms: number;
+	free?: number;
+};
 // (Spans this near one another are the same span.)
 const spanId = (span: Span) =>
-	`${span.off.toFixed(3)} ${span.release.toFixed(3)} ${span.land.toFixed(3)} ${Math.round(span.ms / 10)}`;
+	`${span.off.toFixed(3)} ${span.release.toFixed(3)} ${span.free?.toFixed(3) ?? "-"} ${span.land.toFixed(3)} ${Math.round(span.ms / 10)}`;
+// (Whether a filmed one hangs on the rim: his hands let go of it some
+// while after the ball went down - see Move.marks.)
+const hangs = (m: Move): boolean => m.marks?.free !== undefined;
 
 // A filmed finish laid over a span: its frames before he leaves the floor
 // played as fast as the film's own (as much of the gather as there is
@@ -297,19 +324,28 @@ export const keysOver = (fin: Finish, span: Span): Film => {
 	const fps = m.fps;
 	const before = Math.min(off, (span.off * span.ms * fps) / 1000);
 	const after = ((1 - span.land) * span.ms * fps) / 1000;
+	// (Hung on the rim, the film's hands off it as the act's are; or none
+	// to go by: from the ball let go straight down to the floor.)
+	const free = m.marks?.free;
+	const [fi, fu] =
+		free !== undefined && span.free !== undefined
+			? [free, span.free]
+			: [release, span.release];
+	// (Frame `i` from frame `a` to `b` as from `ua` to `ub` of the act.)
+	const lerp = (i: number, a: number, b: number, ua: number, ub: number) =>
+		ua + ((i - a) / Math.max(1e-6, b - a)) * (ub - ua);
 	// The film's frame `i` as a fraction of the act.
 	const uOf = (i: number) =>
 		i <= off
 			? span.off - ((off - i) / Math.max(1e-6, before)) * span.off
 			: i <= release
-				? span.off +
-					((i - off) / Math.max(1e-6, release - off)) *
-						(span.release - span.off)
-				: i <= land
-					? span.release +
-						((i - release) / Math.max(1e-6, land - release)) *
-							(span.land - span.release)
-					: span.land + ((i - land) / Math.max(1e-6, after)) * (1 - span.land);
+				? lerp(i, off, release, span.off, span.release)
+				: i <= fi
+					? lerp(i, release, fi, span.release, fu)
+					: i <= land
+						? lerp(i, fi, land, fu, span.land)
+						: span.land +
+							((i - land) / Math.max(1e-6, after)) * (1 - span.land);
 	const keys: Keys = [];
 	const turn: [number, number][] = [[0, 0]];
 	fin.at.forEach((i, k) => {
@@ -354,8 +390,9 @@ export const keysOver = (fin: Finish, span: Span): Film => {
 // WHAT A FINISH IS, as either its own keys or a filmed one has it: off
 // both feet or one - and if one, which - and the shooting hand's way up
 // (how high over his head, how far out from his chest - whichever way, as
-// he turns in the air - through the rise and as it goes), all on a typical
-// man.
+// he turns in the air - through the rise and as it goes); a dunk's, the
+// other hand's too, on the ball with it or not (a two-handed dunk, a
+// one-handed one). All on a typical man.
 type Shape = { two: boolean; left: boolean; hand: number[] };
 const keyedAt = (keys: Keys, u: number): Pose => {
 	for (let k = 1; k < keys.length; k++) {
@@ -376,9 +413,15 @@ const keyedAt = (keys: Keys, u: number): Pose => {
 // time on the floor, this much of the act.)
 const BOTH_DOWN = 0.3;
 const LAST_DOWN = 0.08;
-// (The shooting hand looked at so far up through the rise, and at the top.)
+// (The hands looked at so far up through the rise, and at the top. A
+// dunk's only over the last of it: where the ball goes up there - on up
+// with both hands or one, cocked back behind his head, round from down by
+// his hip - is which dunk it is; on the way up the act's own keys only
+// roughly have it, the ball up over his head from the off where the men
+// on film carry it up close and only throw it up at the top.)
 const RISE_AT = [0.25, 0.5, 0.75, 1];
-const shapeOf = (keys: Keys, span: Span): Shape => {
+const DUNK_RISE_AT = [0.75, 1];
+const shapeOf = (keys: Keys, span: Span, dunk: boolean): Shape => {
 	const sk = (u: number) => skeleton(TYPICAL, keyedAt(keys, u));
 	let both = 0;
 	const looks = 3;
@@ -388,12 +431,14 @@ const shapeOf = (keys: Keys, span: Span): Shape => {
 	}
 	const atOff = sk(span.off - 0.01);
 	const hand: number[] = [];
-	for (const r of RISE_AT) {
+	for (const r of dunk ? DUNK_RISE_AT : RISE_AT) {
 		const s = sk(span.off + (span.release - span.off) * r);
-		hand.push(
-			s.armR.end.u - s.head.u,
-			Math.hypot(s.armR.end.f - s.chest.f, s.armR.end.s - s.chest.s),
-		);
+		for (const arm of dunk ? [s.armR, s.armL] : [s.armR]) {
+			hand.push(
+				arm.end.u - s.head.u,
+				Math.hypot(arm.end.f - s.chest.f, arm.end.s - s.chest.s),
+			);
+		}
 	}
 	return {
 		two: both * 2 > looks,
@@ -402,25 +447,25 @@ const shapeOf = (keys: Keys, span: Span): Shape => {
 	};
 };
 const shapes = new WeakMap<Keys, Map<string, Shape>>();
-const shapeOfKeys = (keys: Keys, span: Span): Shape => {
+const shapeOfKeys = (keys: Keys, span: Span, dunk: boolean): Shape => {
 	let byId = shapes.get(keys);
 	if (!byId) {
 		byId = new Map();
 		shapes.set(keys, byId);
 	}
-	const id = spanId(span);
+	const id = `${spanId(span)} ${dunk}`;
 	let s = byId.get(id);
 	if (!s) {
-		s = shapeOf(keys, span);
+		s = shapeOf(keys, span, dunk);
 		byId.set(id, s);
 	}
 	return s;
 };
-// The shooting hand's way up no further from its own than this (feet, the
-// root of the mean square) for a filmed one to go its way.
+// The hands' way up no further from its own than this (feet, the root of
+// the mean square) for a filmed one to go its way.
 const HAND_OFF = 0.5;
 // How much a man's pace in, against the filmed man's, counts beside that
-// (feet a second, for as much as a foot of the hand's way).
+// (feet a second, for as much as a foot of the hands' way).
 const PACE_FOR = 6;
 
 // The act's own keys (an act, see poses.ts ANIMS) over its span.
@@ -433,9 +478,14 @@ const ownKeysOf = (anim: AnimName): Keys | undefined => {
 // forward or back, and over to a side - is the one thing film gives least
 // surely (each shot's camera tipped a little, read off the court's lines,
 // tips the whole filmed man with it - and turned in the air, a lean to his
-// side is a lean back from the rim). So a filmed finish leans as the act's
-// own keys do, through it; what the filmed man did with his legs and arms,
-// and how far round he turned, are the film's.
+// side is a lean back from the rim; a camera following him up to the rim,
+// its turn read off the arena, tips him more as it goes). So a filmed
+// finish leans as the act's own keys do, through it - the whole of him
+// turned to it, as a body in the air turns: his legs as they were about his
+// hips and trunk (a knee driven up still driven up, as high against his
+// chest), his arms as they were about his shoulders (they go with his trunk
+// anyway). How he holds his legs and arms, and how far round he turned, are
+// the film's.
 const balanced = new WeakMap<Film, Map<AnimName, Film>>();
 const balancedAs = (film: Film, anim: AnimName, own: Keys): Film => {
 	let byAnim = balanced.get(film);
@@ -446,7 +496,7 @@ const balancedAs = (film: Film, anim: AnimName, own: Keys): Film => {
 	const out: Film = {
 		keys: film.keys.map(([u, q]) => {
 			const o = keyedAt(own, u);
-			return [u, { ...q, lean: o.lean, tilt: o.tilt }];
+			return [u, trunkAs(q, o.lean, o.tilt)];
 		}),
 		turn: film.turn,
 	};
@@ -457,16 +507,93 @@ const balancedAs = (film: Film, anim: AnimName, own: Keys): Film => {
 	byAnim.set(anim, out);
 	return out;
 };
+// (The pose `q` turned whole - his trunk leaning `lean`, tilted `tilt` -
+// each leg as it was about his hips and trunk: its thigh and shin turned
+// with him, its hip, how far out its foot is and its knee as that has
+// them. The game's legs swing in the plane he faces, set out to the side by
+// how wide his foot is - see poses.ts skeletonLeg.)
+const RAD = Math.PI / 180;
+export const trunkAs = (q: Pose, lean: number, tilt: number): Pose => {
+	const out: Pose = { ...q, lean, tilt };
+	const a = skeleton(TYPICAL, q);
+	const b = skeleton(TYPICAL, out);
+	const turn = turnBetween(
+		[a.chest.f - a.pelvis.f, a.chest.s - a.pelvis.s, a.chest.u - a.pelvis.u],
+		[b.chest.f - b.pelvis.f, b.chest.s - b.pelvis.s, b.chest.u - b.pelvis.u],
+	);
+	for (const right of [true, false]) {
+		const l = right ? a.legR : a.legL;
+		const legTurn = (q.legs + (right ? q.spinN : q.spinF)) * RAD;
+		const c = Math.cos(-legTurn);
+		const sn = Math.sin(-legTurn);
+		// (Turned with him, then round his hips back off the leg's own turn
+		// - its hip and foot read off the plane he faces.)
+		const way = (from: V3, to: V3) => {
+			const [f, s, u] = turn([to.f - from.f, to.s - from.s, to.u - from.u]);
+			return { f: f * c - s * sn, s: f * sn + s * c, u };
+		};
+		const thigh = way(l.root, l.mid);
+		const shin = way(l.mid, l.end);
+		const hip = Math.atan2(thigh.f, -thigh.u) / RAD;
+		// (His foot out from his hip, his own way out to that side - see
+		// skeletonLeg: a leg's wide is how far out its foot is set.)
+		const outBy = (right ? -1 : 1) * (thigh.s + shin.s) - q.wide;
+		if (right) {
+			out.hipN = hip;
+			out.wideN = Math.min(1, Math.max(-0.6, outBy));
+		} else {
+			out.hipF = hip;
+			out.wideF = Math.min(1, Math.max(-0.6, outBy));
+		}
+	}
+	return out;
+};
+type Vec = [number, number, number];
+// (The least turn taking the way `a` to the way `b`, as a function on
+// ways: Rodrigues', round a cross b.)
+const turnBetween = (a: Vec, b: Vec): ((v: Vec) => Vec) => {
+	const na = Math.hypot(...a) || 1;
+	const nb = Math.hypot(...b) || 1;
+	const x: Vec = [a[0] / na, a[1] / na, a[2] / na];
+	const y: Vec = [b[0] / nb, b[1] / nb, b[2] / nb];
+	const k: Vec = [
+		x[1] * y[2] - x[2] * y[1],
+		x[2] * y[0] - x[0] * y[2],
+		x[0] * y[1] - x[1] * y[0],
+	];
+	const s = Math.hypot(...k);
+	const c = x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+	if (s < 1e-9) {
+		return (v) => v;
+	}
+	const n: Vec = [k[0] / s, k[1] / s, k[2] / s];
+	return (v) => {
+		const d = n[0] * v[0] + n[1] * v[1] + n[2] * v[2];
+		const cr: Vec = [
+			n[1] * v[2] - n[2] * v[1],
+			n[2] * v[0] - n[0] * v[2],
+			n[0] * v[1] - n[1] * v[0],
+		];
+		return [
+			v[0] * c + cr[0] * s + n[0] * d * (1 - c),
+			v[1] * c + cr[1] * s + n[1] * d * (1 - c),
+			v[2] * c + cr[2] * s + n[2] * d * (1 - c),
+		];
+	};
+};
 
 // THE PICK: for a finish of his (its anim, as it is drawn - his own way of
 // it), over `span`, come in at `pace` - a filmed one that goes its way, the
 // nearer his pace in and its way the likelier (`draw`, 0-1: the same for
-// him every time he is drawn); none, its own keys.
+// him every time he is drawn); none, its own keys. A dunk (`dunk`) from the
+// filmed dunks - hung on the rim, from those the filmed man hung on, and
+// the other way round - a layup from the filmed layups.
 export const finishFor = (
 	anim: AnimName,
 	span: Span,
 	pace: number,
 	draw: number,
+	dunk = false,
 ): Film | undefined => {
 	if (ready.length === 0) {
 		return undefined;
@@ -475,11 +602,14 @@ export const finishFor = (
 	if (!own) {
 		return undefined;
 	}
-	const want = shapeOfKeys(own, span);
+	const want = shapeOfKeys(own, span, dunk);
 	const fits: [Film, number][] = [];
 	for (const fin of ready) {
+		if (fin.dunk !== dunk || hangs(fin.move) !== (span.free !== undefined)) {
+			continue;
+		}
 		const film = balancedAs(keysOver(fin, span), anim, own);
-		const s = shapeOfKeys(film.keys, span);
+		const s = shapeOfKeys(film.keys, span, dunk);
 		if (s.two !== want.two || (!s.two && s.left !== want.left)) {
 			continue;
 		}

@@ -72,11 +72,61 @@ describe("finishes at the rim from film", () => {
 			expect(filmTurnAt(film, 0)).toBe(0);
 			expect(Math.abs(filmTurnAt(film, span.land))).toBeLessThan(0.15);
 			expect(filmTurnAt(film, (span.land + 1) / 2)).toBe(0);
-			// (And turned in the air, as the filmed men are.)
+			// (And turned in the air, as the filmed men are - those whose
+			// shots' cameras could be followed round: see finishes.tool.test.)
+			if (fin.turn.every((a) => Math.abs(a) < 1e-3)) {
+				continue;
+			}
 			const most = Math.max(
 				...[0.3, 0.4, 0.5, 0.6, 0.7].map((u) => Math.abs(filmTurnAt(film, u))),
 			);
 			expect(most).toBeGreaterThan(0.2);
+		}
+	});
+
+	// A dunk he hangs on the rim: the filmed man's hands come off it just as
+	// his do - the film's time on the rim stretched or squeezed to the act's
+	// - and he is off the floor, throws it down and lands as the act has it.
+	test("a dunk laid over the act, hung on the rim as long as it is", () => {
+		const span = {
+			off: 0.16,
+			release: 0.445,
+			free: 0.62,
+			land: 0.85,
+			ms: 1750,
+		};
+		const dunks = finishesNow().filter((f) => f.dunk);
+		expect(dunks.length).toBeGreaterThan(0);
+		for (const fin of dunks) {
+			const film = keysOver(fin, span);
+			const marks = fin.move.marks!;
+			for (const [mark, u] of [
+				["off", span.off],
+				["release", span.release],
+				["free", span.free],
+				["land", span.land],
+			] as const) {
+				// (The pose fitted nearest that moment of the film, where it is
+				// laid: no further off than its frames are from one another.)
+				let k = 0;
+				for (let j = 1; j < fin.at.length; j++) {
+					if (
+						Math.abs(fin.at[j]! - marks[mark]!) <
+						Math.abs(fin.at[k]! - marks[mark]!)
+					) {
+						k = j;
+					}
+				}
+				const laid = film.keys.find(([, q]) => q === fin.poses[k]);
+				expect(laid).toBeDefined();
+				const gap = Math.abs(fin.at[k]! - marks[mark]!) + 2;
+				const near =
+					mark === "off"
+						? (gap * span.off) / Math.max(1, marks.off!)
+						: (gap * (span.land - span.off)) /
+							Math.max(1, marks.land! - marks.off!);
+				expect(Math.abs(laid![0] - u)).toBeLessThan(near + 0.02);
+			}
 		}
 	});
 
@@ -124,12 +174,14 @@ describe("finishes at the rim from film", () => {
 		let worst = 0;
 		for (const tr of tl.tracks.values()) {
 			for (const a of tr.acts) {
-				if (!LAYUPS.has(a.anim) || !a.jump || a.quiet || a.flash) {
+				const finish = (LAYUPS.has(a.anim) && a.jump) || (a.rim && a.zKeys);
+				if (!finish || a.quiet || a.flash) {
 					continue;
 				}
 				const mid = evalPlayer(tl, tr.pid, a.t0 + (a.t1 - a.t0) * 0.45);
 				const tally = mid.keys ? film : own;
-				tally.set(mid.anim, (tally.get(mid.anim) ?? 0) + 1);
+				const kind = a.rim ? "a dunk" : mid.anim;
+				tally.set(kind, (tally.get(kind) ?? 0) + 1);
 				if (!mid.keys) {
 					continue;
 				}
@@ -145,6 +197,7 @@ describe("finishes at the rim from film", () => {
 			}
 		}
 		expect(film.get("layup") ?? 0).toBeGreaterThan(0);
+		expect(film.get("a dunk") ?? 0).toBeGreaterThan(0);
 		expect(film.has("scoop") || film.has("layupClutch")).toBe(false);
 		expect(worst).toBeLessThan(1);
 	});

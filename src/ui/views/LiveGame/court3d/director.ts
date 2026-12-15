@@ -1902,6 +1902,12 @@ const LAYUP_AIR = 7;
 const DUNK_AIR = 8;
 const FLOAT_AIR = 4;
 const LAND_BRAKE = 18;
+// Down off a dunk, how much his pace eases off as he runs on out of it
+// (feet a second, a second) - pulled up harder only as the floor runs out
+// ahead of him, as hard as LAND_BRAKE. Made dunks of 21 SportVU games (76):
+// 7.0 ft/s 0.4 s after it left his hands, 4.8 a second after - not pulled
+// up, the next thing taken on from there.
+const EASE_OFF = 3.7;
 const LAND_IN = 0.6;
 // A man cutting to the rim is hit on the move (see leadTheCut): the ball in
 // his hands this far out (feet from the middle of the rim), still going;
@@ -5972,7 +5978,8 @@ class Director {
 			return [r, lo];
 		};
 		// (His way through as legs: where he is at each of `marks` - and from
-		// the last, pulled up on the floor.)
+		// the last, eased off on the floor, or pulled up in what room there
+		// is ahead of him.)
 		const legs = (
 			marks: number[],
 			spot: (t: number) => Pt,
@@ -5987,9 +5994,14 @@ class Director {
 			const path = ts.map((t) => ({ t, at: clampPt(spot(t)), v: pace(t) }));
 			const last = path.at(-1)!;
 			if (last.v > 0) {
-				const d = (last.v * last.v) / (2 * LAND_BRAKE);
+				const space = room(spot(last.t));
+				const brake = Math.min(
+					LAND_BRAKE,
+					Math.max(EASE_OFF, (last.v * last.v) / (2 * Math.max(1e-3, space))),
+				);
+				const d = (last.v * last.v) / (2 * brake);
 				path.push({
-					t: last.t + (last.v / LAND_BRAKE) * 1000,
+					t: last.t + (last.v / brake) * 1000,
 					at: clampPt({
 						x: spot(last.t).x + ahead.x * d,
 						y: spot(last.t).y + ahead.y * d,
