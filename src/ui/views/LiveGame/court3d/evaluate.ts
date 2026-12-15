@@ -6341,6 +6341,12 @@ const blendInto = (
 						((prior?.pivot?.[i] ?? 0) - (ownPv?.[i] ?? 0)) * (prior?.w ?? 0),
 				) as [number, number, number, number])
 			: undefined;
+	// A stride change can restart the leg blend halfway through a throw.
+	// Keep the arms on the original release clock. Only an unfinished
+	// windup needs easing from the pose at the stride change.
+	const samePass =
+		before.anim === anim && PASSES.has(baseOf(anim)) && before.phase <= now.phase;
+	const remaining = samePass && prior ? letGoIn(tl, tr.pid, hi) : 0;
 	return {
 		anim: before.anim,
 		phase: before.phase,
@@ -6406,6 +6412,13 @@ const blendInto = (
 						: CATCHES.has(baseOf(anim)) && !CATCHES.has(baseOf(before.anim))
 							? { arms: Math.min(w, ease(CATCH_ARMS_MS)) }
 							: {}),
+		...(samePass
+			? {
+					arms: remaining > 0 && Number.isFinite(remaining)
+						? Math.min(w, ease(remaining))
+						: 0,
+				}
+			: {}),
 		...(prior ? { from: prior } : {}),
 	};
 };

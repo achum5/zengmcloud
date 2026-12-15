@@ -193,6 +193,31 @@ describe("the ball in his hands", () => {
 
 	// A pass goes out of his hands - not up off the floor out of a bounce
 	// of his dribble, as if it had passed itself.
+	test("changing stride during a pass does not delay the throwing arm", () => {
+		const tl = compileCourt({
+			...fakeGame("hands", 70),
+			gid: gidOf("hands"),
+			step: true,
+			possession: true,
+		});
+		let checked = 0;
+		for (const seg of tl.ball) {
+			if (seg.kind !== "fly" || !("pid" in seg.from)) {
+				continue;
+			}
+			const st = evalPlayer(tl, seg.from.pid, seg.t0);
+			if (!st.anim.startsWith("pass") || st.from?.anim !== st.anim) {
+				continue;
+			}
+			assert.closeTo(st.from.arms ?? st.from.w, 0, 1e-5);
+			const before = drawn(tl, seg.t0 - 0.1).at;
+			const after = drawn(tl, seg.t0 + 0.1).at;
+			assert.isBelow(gap(before, after), 1 / 12);
+			checked++;
+		}
+		assert.isAbove(checked, 0);
+	}, 900_000);
+
 	test("a pass leaves from the hands", () => {
 		const { tl } = compile("hands", 70);
 		let passes = 0;
