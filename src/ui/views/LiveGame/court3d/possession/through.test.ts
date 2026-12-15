@@ -218,6 +218,19 @@ describe("on through the catch", () => {
 					to: { x: 5.25, y: 25, z: 10 },
 				},
 			];
+			const repeated = structuredClone(shooter);
+			const repeatedTracks = new Map([[1, repeated]]);
+			const segments: BallSeg[] = [
+				ball[0]!,
+				ball[1]!,
+				{ kind: "hold", t0: 1600, pid: 1, style: "hold" },
+				ball[2]!,
+			];
+			const interrupted = structuredClone(segments);
+			interrupted[1] = { kind: "hold", t0: pickup, pid: 2, style: "hold" };
+			assert.strictEqual(throughPullUps(repeatedTracks, interrupted), 0);
+			assert.deepEqual(repeated.moves, shooter.moves);
+
 			const tracks = new Map([[1, shooter]]);
 			assert.strictEqual(
 				throughPullUps(tracks, ball),
@@ -227,18 +240,9 @@ describe("on through the catch", () => {
 				// Even an already active dip reserves the final 60 ms for set.
 				assert.isAtMost(shooter.moves[1]!.t1, 1830 - 60);
 			}
-			if (arrival !== pickup) {
-				// A second hold marker does not start a second pickup.
-				const repeated = structuredClone(shooter);
-				const segments: BallSeg[] = [
-					ball[0]!,
-					ball[1]!,
-					{ kind: "hold", t0: 1600, pid: 1, style: "hold" },
-					ball[2]!,
-				];
-				throughJumpers(new Map([[1, repeated]]), segments);
-				assert.strictEqual(repeated.moves[0]!.t1, pickup);
-			}
+			// Redundant hold markers must preserve the original pickup and pace.
+			throughPullUps(repeatedTracks, segments);
+			assert.deepEqual(repeated.moves, shooter.moves);
 			// A required run before landing rules out the drift. Planning
 			// the gather must leave the original approach intact in that case.
 			const blocked = structuredClone(shooter);
@@ -249,6 +253,8 @@ describe("on through the catch", () => {
 			assert.deepEqual(blocked.moves, before);
 
 			assert.strictEqual(throughJumpers(tracks, ball), 1);
+			throughJumpers(repeatedTracks, segments);
+			assert.deepEqual(repeated.moves, shooter.moves);
 			const drive = shooter.moves[0];
 			const airIndex = shooter.moves.findIndex((m) => m.t0 === 1830);
 			const plant = shooter.moves[airIndex - 1];

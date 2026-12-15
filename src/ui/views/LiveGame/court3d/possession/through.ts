@@ -592,6 +592,25 @@ export const throughPasses = (
 	return n;
 };
 
+// The first hold after the final bounce is the pickup. Later hold
+// markers leave it unchanged. Never look through a pass or another owner.
+const lastDribbleBefore = (
+	ball: readonly BallSeg[],
+	shot: number,
+	pid: number,
+): number => {
+	for (let i = shot - 1; i >= 0; i--) {
+		const seg = ball[i]!;
+		if (seg.kind !== "hold" || seg.pid !== pid) {
+			break;
+		}
+		if (seg.style !== "hold") {
+			return i;
+		}
+	}
+	return -1;
+};
+
 // Every jumper off the dribble - a pull-up - laid on through his pick-up:
 // still going as he takes it into his hands, the stride or two of his
 // gather under him, stopped on the play's spot a moment before he goes up.
@@ -609,18 +628,11 @@ export const throughPullUps = (
 			continue;
 		}
 		const pid = f.from.pid;
-		const up = ball[k - 1]!;
-		const was = ball[k - 2]!;
-		if (
-			up.kind !== "hold" ||
-			up.pid !== pid ||
-			up.style !== "hold" ||
-			was.kind !== "hold" ||
-			was.pid !== pid ||
-			was.style === "hold"
-		) {
+		const last = lastDribbleBefore(ball, k, pid);
+		if (last < 0 || last === k - 1) {
 			continue;
 		}
+		const up = ball[last + 1]!;
 		// (His shot: up off the floor with it.)
 		const tr = tracks.get(pid);
 		const shot = tr?.acts.find(
@@ -1797,22 +1809,8 @@ export const throughJumpers = (
 			continue;
 		}
 		// (Off the dribble: it on the floor in his hands before he went up.)
-		let b = k - 1;
-		for (;;) {
-			const h = ball[b];
-			if (
-				b <= 0 ||
-				h?.kind !== "hold" ||
-				h.pid !== tr.pid ||
-				h.style !== "hold"
-			) {
-				break;
-			}
-			b--;
-		}
-		const was = ball[b]!;
-		const drib =
-			was.kind === "hold" && was.pid === tr.pid && was.style !== "hold";
+		const b = lastDribbleBefore(ball, k, tr.pid);
+		const drib = b >= 0;
 		let vd = quantileAt(
 			drib ? DRIFT_DRIB : DRIFT_HELD,
 			hash01(tr.pid * 61 + 5, off),
