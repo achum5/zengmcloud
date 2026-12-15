@@ -1679,13 +1679,20 @@ const planPullUp = (
 	if (plantPace < drift || limit <= coast) {
 		return;
 	}
+	// An early pickup doesn't move the -600 ms sample. Coast to it,
+	// then brake over the measured interval. Scale both stages together
+	// when there is less room, skipping sub-step fragments.
+	const lead = Math.max(0, (release - 600 - pickup) / 1000);
+	const carry = lead * drift >= STOOD && target > plantPace ? lead : 0;
 	const extra =
-		((target - drift) * early + (plantPace - drift) * (early + late)) / 2;
+		((target - drift) * (early + carry) +
+			(plantPace - drift) * (early - carry + late)) /
+		2;
 	const scale = extra > 0 ? Math.min(1, (limit - coast) / extra) : 1;
 	const entry = drift + (target - drift) * scale;
 	const brake = drift + (plantPace - drift) * scale;
 	const last = ((brake + drift) * late) / 2;
-	const room = last + ((entry + brake) * early) / 2;
+	const room = last + entry * carry + ((entry + brake) * (early - carry)) / 2;
 	if (
 		last < STOOD ||
 		room - last < STOOD ||
@@ -1700,6 +1707,7 @@ const planPullUp = (
 		y: gather.to.y - (dy * d) / L,
 	});
 	const at = back(last);
+	const atSample = back(room - entry * carry);
 	return () => {
 		const first = split ? { ...gather, t0: pickup } : gather;
 		run.to = back(room);
@@ -1709,10 +1717,25 @@ const planPullUp = (
 		first.v0 = entry;
 		first.steady = true;
 		const stop = { ...first, t0: plant, t1: off, from: at, v0: brake, v1: drift };
-		first.to = { ...at };
-		first.t1 = plant;
-		first.v1 = brake;
-		return split ? [first, stop] : [stop];
+		const added = split ? [first] : [];
+		if (carry > 0) {
+			first.to = atSample;
+			first.t1 = release - 600;
+			first.v1 = entry;
+			added.push({
+				...first,
+				t0: first.t1,
+				t1: plant,
+				from: { ...first.to },
+				to: { ...at },
+				v1: brake,
+			});
+		} else {
+			first.to = { ...at };
+			first.t1 = plant;
+			first.v1 = brake;
+		}
+		return [...added, stop];
 	};
 };
 

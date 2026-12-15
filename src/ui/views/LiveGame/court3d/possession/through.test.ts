@@ -1,4 +1,5 @@
 import { assert, describe, test } from "vitest";
+import { evenShape, paceAlong } from "../motion.ts";
 import type { Act, BallSeg, Move, Track } from "../director.ts";
 import {
 	carryThrough,
@@ -242,7 +243,20 @@ describe("on through the catch", () => {
 			assert.deepEqual(blocked.moves, before);
 
 			assert.strictEqual(throughJumpers(tracks, ball), 1);
-			const [drive, gather, plant, air] = shooter.moves;
+			const drive = shooter.moves[0];
+			const airIndex = shooter.moves.findIndex((m) => m.t0 === 1830);
+			const plant = shooter.moves[airIndex - 1];
+			const air = shooter.moves[airIndex];
+			const sample = shooter.moves.find((m) => m.t0 <= 1500 && m.t1 > 1500)!;
+			assert.isTrue(sample.steady);
+			const shape = evenShape(
+				Math.abs(sample.to.x - sample.from.x),
+				(sample.t1 - sample.t0) / 1000,
+				sample.v0,
+				sample.v1,
+			);
+			const pace = paceAlong(shape, (1500 - sample.t0) / 1000);
+			assert.closeTo(pace, drive!.v1!, 1e-6);
 			assert.strictEqual(plant!.t0, 1700);
 			if (distance === 16) {
 				assert.closeTo(drive!.v1!, 5.7, 1e-6);
@@ -255,16 +269,14 @@ describe("on through the catch", () => {
 			}
 			assert.strictEqual(air!.t0, 1830);
 			assert.deepEqual(air!.from, { x, y: 20 });
-			for (const [a, b] of [
-				[drive!, gather!],
-				[gather!, plant!],
-				[plant!, air!],
-			] as const) {
+			for (let i = 1; i <= airIndex; i++) {
+				const a = shooter.moves[i - 1]!;
+				const b = shooter.moves[i]!;
 				assert.deepEqual(a.to, b.from);
 				assert.strictEqual(a.t1, b.t0);
 				assert.strictEqual(a.v1, b.v0);
 			}
-			for (const m of [gather!, plant!]) {
+			for (const m of shooter.moves.slice(1, airIndex)) {
 				const travel = (m.from.x - m.to.x) * sign;
 				const expected = ((m.v0! + m.v1!) * (m.t1 - m.t0)) / 2000;
 				assert.closeTo(travel, expected, 1e-6);
