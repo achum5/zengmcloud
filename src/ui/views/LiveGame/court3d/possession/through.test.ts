@@ -295,6 +295,12 @@ describe("on through the catch", () => {
 				const travel = (m.from.x - m.to.x) * sign;
 				const expected = ((m.v0! + m.v1!) * (m.t1 - m.t0)) / 2000;
 				assert.closeTo(travel, expected, 1e-6);
+				const mid = spotAt(shooter, (m.t0 + m.t1) / 2);
+				assert.closeTo(
+					(m.from.x - mid.x) * sign,
+					((3 * m.v0! + m.v1!) * (m.t1 - m.t0)) / 8000,
+					1e-6,
+				);
 				assert.isAtLeast(m.v0!, m.v1!);
 			}
 		}
@@ -468,6 +474,9 @@ describe("on through the catch", () => {
 			1e-6,
 			"covered at the average of the two paces",
 		);
+		// At half time he has covered less than half the distance.
+		const mid = spotAt(tr, (up.t0 + up.t1) / 2);
+		assert.closeTo(mid.x - up.from.x, ((3 * up.v0! + up.v1!) * T) / 8, 1e-6);
 		// (The rest of the run on from there at that pace, there on time.)
 		const rest = tr.moves[tr.moves.indexOf(up) + 1]!;
 		assert.strictEqual(rest.v0, up.v1);

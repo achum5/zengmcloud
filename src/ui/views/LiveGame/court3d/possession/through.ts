@@ -30,7 +30,7 @@
 import type { Act, BallSeg, Move, Track } from "../director.ts";
 import { COURT_H, COURT_W, depthOf, inPlay, rimX } from "../geometry.ts";
 import { RIM_INSET } from "../../courtSpots.ts";
-import { alongShape, paceAlong, runMs, runShape } from "../motion.ts";
+import { alongShape, evenShape, paceAlong, runMs, runShape } from "../motion.ts";
 import type { AnimName } from "../poses.ts";
 
 // A run into the catch: at least this far (feet), ended no more than this
@@ -718,7 +718,16 @@ const STOOD_LEAST = 50;
 // (No run in faster than this on average, feet a second.)
 const TOP_RUN = 18;
 
-// Where a man is at t, as his moves have him (evenly along each).
+const moveShape = (m: Move, distance: number) =>
+	(m.steady ? evenShape : runShape)(
+		distance,
+		(m.t1 - m.t0) / 1000,
+		m.v0 ?? 0,
+		m.v1 ?? 0,
+	);
+
+// Keep ordinary staging linear. A steady drive or gather already has
+// an explicit pace curve, so sample it as the player evaluator does.
 export const spotAt = (tr: Track, t: number): { x: number; y: number } => {
 	let at = tr.start;
 	for (const m of tr.moves) {
@@ -726,7 +735,11 @@ export const spotAt = (tr: Track, t: number): { x: number; y: number } => {
 			break;
 		}
 		if (t < m.t1 && m.t1 > m.t0) {
-			const u = (t - m.t0) / (m.t1 - m.t0);
+			const L = m.steady ? len(m) : 0;
+			const u =
+				L > 0
+					? alongShape(moveShape(m, L), (t - m.t0) / 1000) / L
+					: (t - m.t0) / (m.t1 - m.t0);
 			return {
 				x: m.from.x + (m.to.x - m.from.x) * u,
 				y: m.from.y + (m.to.y - m.from.y) * u,
@@ -2068,8 +2081,7 @@ const goingAt = (
 		}
 		const L = len(m);
 		if (t < m.t1 && L >= STOOD) {
-			const T = (m.t1 - m.t0) / 1000;
-			const r = runShape(L, T, m.v0 ?? 0, m.v1 ?? 0);
+			const r = moveShape(m, L);
 			const s = (t - m.t0) / 1000;
 			const d = alongShape(r, s);
 			const u = { x: (m.to.x - m.from.x) / L, y: (m.to.y - m.from.y) / L };
