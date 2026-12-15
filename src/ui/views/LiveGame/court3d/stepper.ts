@@ -29,6 +29,8 @@ import {
 	COURT_W,
 	depthOf,
 	inPlay,
+	inPlayX,
+	inPlayY,
 	rimX,
 	type Pt,
 } from "./geometry.ts";
@@ -239,32 +241,67 @@ const spansAt = (list: (readonly [number, number])[]): Spans => {
 	};
 };
 
+// Where the play wants a man at t, written into `out` - false where he is
+// nowhere on the floor then. (Numbers, not a spot made each time it is
+// asked: it is asked of every man many times a step - see follow, and
+// follow.ts. A caller after two at once asks each into its own.)
+export type WantTo = (t: number, out: Pt) => boolean;
+// (A way given as spots, asked as numbers.)
+export const wantFrom =
+	(f: (t: number) => Pt | undefined): WantTo =>
+	(t, out) => {
+		const p = f(t);
+		if (!p) {
+			return false;
+		}
+		out.x = p.x;
+		out.y = p.y;
+		return true;
+	};
+
 // Where a way turns hard - a cut - between t0 and t1: when the play has
 // him at the corner, where it is, and how hard it turns (the cosine).
 type Corner = { t: number; at: Pt; cos: number };
-const cornersOf = (
-	want: (t: number) => Pt | undefined,
-	t0: number,
-	t1: number,
-): Corner[] => {
+// (Where the play has him each step of it, x then y, and whether it has him
+// anywhere: one row, grown as it needs to be - nothing made a step.)
+let cornerXY = new Float64Array(512);
+let cornerOn = new Uint8Array(256);
+const cornerSpot: Pt = { x: 0, y: 0 };
+const cornersOf = (want: WantTo, t0: number, t1: number): Corner[] => {
 	const k = Math.round(CORNER_MS / STEP_MS);
 	const from = t0 - CORNER_MS;
-	const spots: (Pt | undefined)[] = [];
+	let n = 0;
 	for (let t = from; t <= t1 + CORNER_MS; t += STEP_MS) {
-		spots.push(want(t));
+		if (n === cornerOn.length) {
+			const xy = new Float64Array(4 * n);
+			xy.set(cornerXY);
+			cornerXY = xy;
+			const on = new Uint8Array(2 * n);
+			on.set(cornerOn);
+			cornerOn = on;
+		}
+		if (want(t, cornerSpot)) {
+			cornerXY[2 * n] = cornerSpot.x;
+			cornerXY[2 * n + 1] = cornerSpot.y;
+			cornerOn[n] = 1;
+		} else {
+			cornerOn[n] = 0;
+		}
+		n += 1;
 	}
+	const xy = cornerXY;
+	const on = cornerOn;
 	const out: Corner[] = [];
 	let best: Corner | undefined;
-	for (let i = k; i + k < spots.length; i++) {
-		const A = spots[i - k];
-		const P = spots[i];
-		const B = spots[i + k];
+	for (let i = k; i + k < n; i++) {
+		const a = i - k;
+		const b = i + k;
 		let cos = 1;
-		if (A && P && B) {
-			const ix = P.x - A.x;
-			const iy = P.y - A.y;
-			const ox = B.x - P.x;
-			const oy = B.y - P.y;
+		if (on[a] === 1 && on[i] === 1 && on[b] === 1) {
+			const ix = xy[2 * i]! - xy[2 * a]!;
+			const iy = xy[2 * i + 1]! - xy[2 * a + 1]!;
+			const ox = xy[2 * b]! - xy[2 * i]!;
+			const oy = xy[2 * b + 1]! - xy[2 * i + 1]!;
 			const li = Math.hypot(ix, iy);
 			const lo = Math.hypot(ox, oy);
 			if (li >= CORNER_LEAST && lo >= CORNER_LEAST) {
@@ -273,7 +310,11 @@ const cornersOf = (
 		}
 		if (cos < CORNER_COS) {
 			if (!best || cos < best.cos) {
-				best = { t: from + i * STEP_MS, at: P!, cos };
+				best = {
+					t: from + i * STEP_MS,
+					at: { x: xy[2 * i]!, y: xy[2 * i + 1]! },
+					cos,
+				};
 			}
 		} else if (best) {
 			out.push(best);
@@ -289,8 +330,19 @@ const cornersOf = (
 // One man, stepped: where he is every STEP_MS from t0 to t1, following
 // `want`: as near on it as he can be whenever `held`, and on it outright
 // whenever the picture `cut`s.
+// (Where the play has him, each of what a step asks of it in its own: see
+// WantTo. One lot for all - one man stepped at a time.)
+const fW: Pt = { x: 0, y: 0 };
+const fAhead: Pt = { x: 0, y: 0 };
+const fWas: Pt = { x: 0, y: 0 };
+const fL: Pt = { x: 0, y: 0 };
+const fL1: Pt = { x: 0, y: 0 };
+const fAim: Pt = { x: 0, y: 0 };
+const fSoon: Pt = { x: 0, y: 0 };
+const fQ: Pt = { x: 0, y: 0 };
+const fQ1: Pt = { x: 0, y: 0 };
 export const follow = (
-	want: (t: number) => Pt | undefined,
+	want: WantTo,
 	t0: number,
 	t1: number,
 	// Doing something there: on it, eased onto it over the moment before.
@@ -318,10 +370,13 @@ export const follow = (
 	// (When the play set him off from standing, and how long he takes.)
 	let off: { t: number; lag: number } | undefined;
 	// (Where the play had him the step before.)
-	let was: Pt | undefined = before && want(t0 - STEP_MS);
+	const was = fWas;
+	let hasWas = before !== undefined && want(t0 - STEP_MS, was);
 	const dt = STEP_MS / 1000;
 	// (Where he is wanted next step, kept for the step after.)
-	let ahead: Pt | undefined = want(t0);
+	let W = fW;
+	let ahead = fAhead;
+	let hasAhead = want(t0, ahead);
 	// (Being eased onto the play for something of his: when it starts, and
 	// over how long.)
 	let onto: { due: number; window: number } | undefined;
@@ -329,17 +384,20 @@ export const follow = (
 	const corners = cornersOf(want, t0, t1);
 	let ci = 0;
 	for (let t = t0; t <= t1; t += STEP_MS) {
-		const W = ahead;
-		ahead = want(t + STEP_MS);
-		if (!W) {
+		const next = W;
+		W = ahead;
+		ahead = next;
+		const hasW = hasAhead;
+		hasAhead = want(t + STEP_MS, ahead);
+		if (!hasW) {
 			p = undefined;
-			was = undefined;
+			hasWas = false;
 			continue;
 		}
-		const W1 = ahead ?? W;
+		const W1 = hasAhead ? ahead : W;
 		const wx = (W1.x - W.x) / dt;
 		const wy = (W1.y - W.y) / dt;
-		const jumped = !was || Math.hypot(W.x - was.x, W.y - was.y) > JUMP;
+		const jumped = !hasWas || Math.hypot(W.x - was.x, W.y - was.y) > JUMP;
 		if (p && !jumped && held.hit(t - STEP_MS, t) && !cut.hit(t - STEP_MS, t)) {
 			// (Still short of it as it starts - something of his starting
 			// sooner than he could be eased onto it: on to it, no faster than
@@ -354,13 +412,17 @@ export const follow = (
 				vx = (gx / g) * (most / dt);
 				vy = (gy / g) * (most / dt);
 				p = { x: p.x + vx * dt, y: p.y + vy * dt };
-				was = W;
+				was.x = W.x;
+				was.y = W.y;
+				hasWas = true;
 				out.push({ t, x: p.x, y: p.y, vx, vy });
 				continue;
 			}
 		}
 		if (!p || jumped || held.hit(t - STEP_MS, t) || cut.hit(t - STEP_MS, t)) {
-			was = W;
+			was.x = W.x;
+			was.y = W.y;
+			hasWas = true;
 			// (Where the play has him, as fast as it has him going.)
 			p = { ...W };
 			vx = wx;
@@ -380,8 +442,15 @@ export const follow = (
 			see <= 0 || (v0 < 1 && Math.hypot(wx, wy) < 0.5)
 				? 0
 				: Math.max(LOOK_LEAST, Math.min(LOOK_MOST, see, (v0 / BRAKE) * 0.9));
-		let L = look > 0 ? (want(t + look * 1000) ?? W) : W;
-		let L1 = look > 0 ? (want(t + look * 1000 + STEP_MS) ?? L) : (ahead ?? W);
+		let L: Pt = look > 0 && want(t + look * 1000, fL) ? fL : W;
+		let L1: Pt =
+			look > 0
+				? want(t + look * 1000 + STEP_MS, fL1)
+					? fL1
+					: L
+				: hasAhead
+					? ahead
+					: W;
 		let reach = Math.max(look, LOOK_LEAST);
 		// A cut coming up in that: not round it - to the corner, and through
 		// it no faster than he can turn it.
@@ -405,7 +474,7 @@ export const follow = (
 		}
 		const aim =
 			look > 0 && !(C && C.t < t + look * 1000) && !cut.hit(t, t + look * 1000)
-				? steerAlong(want, t, W, L, look, TURN)
+				? steerAlong(want, t, W, L, look, TURN, fAim)
 				: L;
 		let cx = (aim.x - p.x) / reach + (look > 0 ? 0 : wx);
 		let cy = (aim.y - p.y) / reach + (look > 0 ? 0 : wy);
@@ -436,7 +505,7 @@ export const follow = (
 		const due0 = held.next(t);
 		// (How fast the play has him going over the moment to come: setting
 		// off, it eases him in - the first step of it is not yet going.)
-		const soon = want(t + REACT_SEE) ?? W;
+		const soon = want(t + REACT_SEE, fSoon) ? fSoon : W;
 		const going = Math.max(
 			Math.hypot(wx, wy),
 			(Math.hypot(soon.x - W.x, soon.y - W.y) * 1000) / REACT_SEE,
@@ -473,9 +542,9 @@ export const follow = (
 		let cap = TOP;
 		const due = held.next(t);
 		if (due - t < ARRIVE_MS) {
-			const Q = want(due);
-			const Q1 = want(due + STEP_MS);
-			if (Q && Q1) {
+			const Q = fQ;
+			const Q1 = fQ1;
+			if (want(due, Q) && want(due + STEP_MS, Q1)) {
 				const qv = Math.hypot(Q1.x - Q.x, Q1.y - Q.y) / dt;
 				cap = Math.min(
 					cap,
@@ -488,9 +557,13 @@ export const follow = (
 		// coming: no faster than he can pull up there (a closeout, chopping
 		// his feet - not run past it and back).
 		if (see <= 0 && v0 > STOP_FAST) {
-			const F = want(t + STOP_SEE);
-			const F1 = want(t + STOP_SEE + STEP_MS);
-			if (F && F1 && Math.hypot(F1.x - F.x, F1.y - F.y) / dt < STILL) {
+			const F = fQ;
+			const F1 = fQ1;
+			if (
+				want(t + STOP_SEE, F) &&
+				want(t + STOP_SEE + STEP_MS, F1) &&
+				Math.hypot(F1.x - F.x, F1.y - F.y) / dt < STILL
+			) {
 				cap = Math.min(
 					cap,
 					Math.sqrt(2 * BRAKE * STOP_SHARE * Math.hypot(F.x - p.x, F.y - p.y)),
@@ -550,9 +623,9 @@ export const follow = (
 			// (No quicker than he can pull up from to the pace the play has
 			// him going there as it starts: the play pulling up to stand for
 			// it, he is not hurried on past its pace to then stop dead.)
-			const Q = want(due);
-			const Q1 = want(due + STEP_MS);
-			if (Q && Q1) {
+			const Q = fQ;
+			const Q1 = fQ1;
+			if (want(due, Q) && want(due + STEP_MS, Q1)) {
 				const qv = Math.hypot(Q1.x - Q.x, Q1.y - Q.y) / dt;
 				// (Nor faster than anybody goes.)
 				const most = Math.min(
@@ -591,7 +664,9 @@ export const follow = (
 			vx = 0;
 			vy = 0;
 		}
-		was = W;
+		was.x = W.x;
+		was.y = W.y;
+		hasWas = true;
 		out.push({ t, x: p.x, y: p.y, vx, vy });
 	}
 	return out;
@@ -976,6 +1051,8 @@ type Path = {
 	xy: Float64Array;
 	on: Uint8Array;
 	at: (t: number) => Pt | undefined;
+	// (The same as numbers: see WantTo.)
+	to: WantTo;
 };
 // (Each step's spot written into `out` by `spotTo` - false: he is not on
 // the floor then.)
@@ -1000,6 +1077,14 @@ const pathOf = (
 		xy,
 		on,
 		at: (t) => (pathAt(L, t) ? { x: pathX, y: pathY } : undefined),
+		to: (t, out) => {
+			if (!pathAt(L, t)) {
+				return false;
+			}
+			out.x = pathX;
+			out.y = pathY;
+			return true;
+		},
 	};
 	return L;
 };
@@ -3112,6 +3197,8 @@ const GUARD_TIE = 1;
 const HELP_SHARE = 0.35;
 const HELP_NEAR = 10;
 const HELP_FAR = 22;
+// (Nobody's way of his own to go with.)
+const NO_WAY: Readonly<Pt> = { x: 0, y: 0 };
 // (His own beat, ms - on top of the moment his legs take to answer it.)
 const GUARD_LAG: [number, number] = [90, 200];
 // On defense a man goes where the play has him now, seeing nothing of it
@@ -3247,7 +3334,7 @@ export const stepTimeline = <T extends Stepped>(
 	// - those of them from `lo` till `hi` (ms), on into `samples`.
 	const stepInto = (
 		tr: (typeof men)[number],
-		want: (t: number) => Pt | undefined,
+		want: WantTo,
 		seeAt: ((t: number) => number) | undefined,
 		samples: Sample[],
 		lo = -Infinity,
@@ -3309,15 +3396,15 @@ export const stepTimeline = <T extends Stepped>(
 				// (Something of his about to start: there for it, stood, a beat
 				// before - as stepping has him, not arriving as it starts. And
 				// just over: still there a beat after, not off as it ends.)
-				const target = (t: number) => {
+				const target = (t: number, out: Pt): boolean => {
 					const due = held.next(t);
 					const was = held.last(t);
 					return (
 						(due > t && due - t <= 2 * STEP_MS
-							? want(due)
+							? want(due, out)
 							: was < t && t - was <= 2 * STEP_MS
-								? want(was)
-								: undefined) ?? want(t)
+								? want(was, out)
+								: false) || want(t, out)
 					);
 				};
 				const dt = STEP_MS / 1000;
@@ -3326,17 +3413,23 @@ export const stepTimeline = <T extends Stepped>(
 				let p: Pt | undefined = going ? { x: last.x, y: last.y } : undefined;
 				let vx = going ? last.vx : 0;
 				let vy = going ? last.vy : 0;
-				let T = target(a);
+				// (Where he wants to be this step and the next, each in its own.)
+				let W: Pt = { x: 0, y: 0 };
+				let T: Pt = { x: 0, y: 0 };
+				let hasT = target(a, T);
 				for (let t = a; t <= b; t += STEP_MS) {
-					const W = T;
-					T = target(t + STEP_MS);
-					if (!W) {
+					const next = W;
+					W = T;
+					T = next;
+					const hasW = hasT;
+					hasT = target(t + STEP_MS, T);
+					if (!hasW) {
 						p = undefined;
 						continue;
 					}
 					// (How fast where he wants to be goes.)
-					const wx = T ? (T.x - W.x) / dt : 0;
-					const wy = T ? (T.y - W.y) / dt : 0;
+					const wx = hasT ? (T.x - W.x) / dt : 0;
+					const wy = hasT ? (T.y - W.y) / dt : 0;
 					if (!p || held.hit(t - STEP_MS, t) || cut.hit(t - STEP_MS, t)) {
 						// (Doing something, or the picture cutting: there, as
 						// stepping puts him.)
@@ -3409,7 +3502,7 @@ export const stepTimeline = <T extends Stepped>(
 	};
 	const step = (
 		tr: (typeof men)[number],
-		want: (t: number) => Pt | undefined,
+		want: WantTo,
 		seeAt?: (t: number) => number,
 	) => stepInto(tr, want, seeAt, []);
 	// When the ball is in play: in a man's hands on the floor (not taking
@@ -3608,28 +3701,41 @@ export const stepTimeline = <T extends Stepped>(
 							(onTime.next(t) - t) / REACT_RAMP,
 						),
 					);
-		const wantNow = (t: number) => {
+		// (Written into `out`, as numbers - see WantTo.)
+		const wantNow = (t: number, out: Pt): boolean => {
 			if (offenseAt(t) === tr.team) {
-				const P = L.at(t);
-				if (!P) {
-					return P;
+				if (!pathAt(L, t)) {
+					return false;
 				}
+				const px = pathX;
+				const py = pathY;
 				const o = probe(t);
 				if (o.x === 0 && o.y === 0) {
-					return P;
+					out.x = px;
+					out.y = py;
+					return true;
 				}
 				// (Never off the floor for it, if the play has him on it.)
-				const Q = { x: P.x + o.x, y: P.y + o.y };
-				const inP = inPlay(P);
-				return inP.x === P.x && inP.y === P.y ? inPlay(Q) : Q;
+				const qx = px + o.x;
+				const qy = py + o.y;
+				const inP = inPlayX(px) === px && inPlayY(py) === py;
+				out.x = inP ? inPlayX(qx) : qx;
+				out.y = inP ? inPlayY(qy) : qy;
+				return true;
 			}
 			const r = behind(t);
 			const at = t - lag * r;
-			const P = L.at(t);
+			if (!pathAt(L, t)) {
+				return false;
+			}
+			const px = pathX;
+			const py = pathY;
 			// (Nobody on the other side making a move of his own: nothing
 			// to go with.)
-			if (!P || r <= 0 || !busy[tr.team === 0 ? 1 : 0].hit(at, at + 1)) {
-				return P;
+			if (r <= 0 || !busy[tr.team === 0 ? 1 : 0].hit(at, at + 1)) {
+				out.x = px;
+				out.y = py;
+				return true;
 			}
 			let man: number | undefined;
 			let d = GUARD_NONE;
@@ -3643,7 +3749,7 @@ export const stepTimeline = <T extends Stepped>(
 					continue;
 				}
 				const g = pathAt(laid.get(o.pid)!, t)
-					? Math.hypot(pathX - P.x, pathY - P.y)
+					? Math.hypot(pathX - px, pathY - py)
 					: Infinity;
 				if (g < d) {
 					next = man;
@@ -3657,12 +3763,10 @@ export const stepTimeline = <T extends Stepped>(
 			}
 			const tie =
 				next === undefined ? 0 : Math.max(0, 1 - (d2 - d) / GUARD_TIE);
-			const mine = man === undefined ? { x: 0, y: 0 } : probes.get(man)!(at);
-			const theirs = tie > 0 ? probes.get(next!)!(at) : { x: 0, y: 0 };
-			const went = {
-				x: (mine.x + theirs.x * tie) / (1 + tie),
-				y: (mine.y + theirs.y * tie) / (1 + tie),
-			};
+			const mine = man === undefined ? NO_WAY : probes.get(man)!(at);
+			const theirs = tie > 0 ? probes.get(next!)!(at) : NO_WAY;
+			const wentX = (mine.x + theirs.x * tie) / (1 + tie);
+			const wentY = (mine.y + theirs.y * tie) / (1 + tie);
 			// (None of it into anything of his own: on time, where the play
 			// has him for it.)
 			const w =
@@ -3684,7 +3788,7 @@ export const stepTimeline = <T extends Stepped>(
 							1,
 							Math.max(
 								0,
-								(HELP_FAR - Math.hypot(pathX - P.x, pathY - P.y)) /
+								(HELP_FAR - Math.hypot(pathX - px, pathY - py)) /
 									(HELP_FAR - HELP_NEAR),
 							),
 						);
@@ -3696,25 +3800,21 @@ export const stepTimeline = <T extends Stepped>(
 				}
 			}
 			if (w === 0 && hx === 0 && hy === 0) {
-				return P;
+				out.x = px;
+				out.y = py;
+				return true;
 			}
 			// (Never off the floor for it, if the play has him on it.)
-			const Q = {
-				x: P.x + went.x * w + hx,
-				y: P.y + went.y * w + hy,
-			};
-			const inP = inPlay(P);
-			return inP.x === P.x && inP.y === P.y ? inPlay(Q) : Q;
-		};
-		const want = pathOf(L.from, L.n, (k, out) => {
-			const P = wantNow(L.from + k * STEP_MS);
-			if (!P) {
-				return false;
-			}
-			out.x = P.x;
-			out.y = P.y;
+			const qx = px + wentX * w + hx;
+			const qy = py + wentY * w + hy;
+			const inP = inPlayX(px) === px && inPlayY(py) === py;
+			out.x = inP ? inPlayX(qx) : qx;
+			out.y = inP ? inPlayY(qy) : qy;
 			return true;
-		}).at;
+		};
+		const want = pathOf(L.from, L.n, (k, out) =>
+			wantNow(L.from + k * STEP_MS, out),
+		).to;
 		const seeAt = (t: number) => (behind(t) > 0 ? 0 : LOOK_MOST);
 		if (defending) {
 			// (Stepped with the rest, a possession at a time: below.)

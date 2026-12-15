@@ -1,17 +1,22 @@
 import type { Pt } from "./geometry.ts";
+import type { WantTo } from "./stepper.ts";
 
 // Steering straight at a point farther along the route cuts inside every
 // curve. Fit the lateral part of a quadratic through the start, midpoint
 // and end of the preview. Its starting tangent differs from the chord by
 // four times the midpoint's perpendicular offset. Leave the longitudinal
 // component alone: the pace planner owns acceleration and stopping.
+// (`end` itself where there is nothing to bend, otherwise the aim written
+// into `out`: nothing made, a step of every man.)
+const mid: Pt = { x: 0, y: 0 };
 export const steerAlong = (
-	path: (t: number) => Pt | undefined,
+	path: WantTo,
 	t: number,
 	start: Pt,
 	end: Pt,
 	seconds: number,
 	grip: number,
+	out: Pt,
 ): Pt => {
 	const x = end.x - start.x;
 	const y = end.y - start.y;
@@ -19,8 +24,7 @@ export const steerAlong = (
 	if (seconds <= 0 || d2 < 1) {
 		return end;
 	}
-	const mid = path(t + seconds * 500);
-	if (!mid) {
+	if (!path(t + seconds * 500, mid)) {
 		return end;
 	}
 	const mx = mid.x - start.x;
@@ -48,5 +52,7 @@ export const steerAlong = (
 		weight *
 		(3 - 2 * weight) *
 		Math.max(-limit, Math.min(limit, 4 * bow));
-	return { x: end.x - y * k, y: end.y + x * k };
+	out.x = end.x - y * k;
+	out.y = end.y + x * k;
+	return out;
 };

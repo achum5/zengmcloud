@@ -1,5 +1,5 @@
 import { assert, test } from "vitest";
-import { follow } from "./stepper.ts";
+import { follow, wantFrom } from "./stepper.ts";
 import { followWith } from "./possession/follow.ts";
 import { step, stood } from "./possession/movement.ts";
 import { steerAlong } from "./routeSteering.ts";
@@ -14,7 +14,9 @@ test("both planners hold the radius through a sustained bend in either direction
 				x: 47 + 20 * Math.cos((t * 15) / 20000),
 				y: 25 + direction * 20 * Math.sin((t * 15) / 20000),
 			});
-			const samples = plan(path, 0, 7000, free).filter((s) => s.t >= 2000);
+			const samples = plan(wantFrom(path), 0, 7000, free).filter(
+				(s) => s.t >= 2000,
+			);
 			const error =
 				samples.reduce(
 					(total, s) => total + Math.abs(Math.hypot(s.x - 47, s.y - 25) - 20),
@@ -30,7 +32,15 @@ test("steering leaves straight lines, missing samples and planted cuts alone", (
 		end = { x: 10, y: 0 };
 	for (const point of [undefined, { x: 3, y: 0 }, { x: 5, y: 5 }, start, end]) {
 		assert.strictEqual(
-			steerAlong(() => point, 0, start, end, 1, 16),
+			steerAlong(
+				wantFrom(() => point),
+				0,
+				start,
+				end,
+				1,
+				16,
+				{ x: 0, y: 0 },
+			),
 			end,
 		);
 	}
@@ -39,12 +49,13 @@ test("steering leaves straight lines, missing samples and planted cuts alone", (
 test("the lateral correction is bounded by the player's grip", () => {
 	const end = { x: 10, y: 0 };
 	const aim = steerAlong(
-		() => ({ x: 5, y: 1 }),
+		wantFrom(() => ({ x: 5, y: 1 })),
 		0,
 		{ x: 0, y: 0 },
 		end,
 		0.5,
 		8,
+		{ x: 0, y: 0 },
 	);
 	assert.equal(aim.x, 10);
 	assert.closeTo(aim.y, 1, 1e-9);

@@ -84,10 +84,11 @@ export const clampPt = (p: Pt, margin = 1): Pt => ({
 // deep in the corner as a shooter stands, under the rim a step in from the
 // baseline.
 export const SIDELINE_GAP = 1.6;
-export const inPlay = (p: Pt): Pt => ({
-	x: Math.min(COURT_W - 1, Math.max(1, p.x)),
-	y: Math.min(COURT_H - SIDELINE_GAP, Math.max(SIDELINE_GAP, p.y)),
-});
+export const inPlayX = (x: number): number =>
+	Math.min(COURT_W - 1, Math.max(1, x));
+export const inPlayY = (y: number): number =>
+	Math.min(COURT_H - SIDELINE_GAP, Math.max(SIDELINE_GAP, y));
+export const inPlay = (p: Pt): Pt => ({ x: inPlayX(p.x), y: inPlayY(p.y) });
 
 // Where a defender stands against his man: a step toward the rim he protects,
 // pinched toward the middle of the floor.

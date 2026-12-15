@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import type { Sample, Spans } from "../stepper.ts";
+import { type Sample, type Spans, wantFrom } from "../stepper.ts";
 import { bodyOf } from "./body.ts";
 import { followWith } from "./follow.ts";
 
@@ -37,7 +37,7 @@ const jog = (t: number) => {
 describe("3D possession sim: a man following today's play with his own body", () => {
 	test("sent off flat out at once, he is into it before the play is - and never far off it", () => {
 		for (const b of [GUARD, AVERAGE, BIG]) {
-			const out = followWith(b)(sprint, 0, 6000, CATCH);
+			const out = followWith(b)(wantFrom(sprint), 0, 6000, CATCH);
 			assert.isAbove(pace(at(out, 2000)), 3);
 			assert.isAtMost(off(out, sprint), 4.5);
 			// (Kept up with, if more than his body has: no faster than
@@ -51,7 +51,7 @@ describe("3D possession sim: a man following today's play with his own body", ()
 
 	test("on the play when something of his starts", () => {
 		for (const b of [GUARD, BIG]) {
-			const q = at(followWith(b)(sprint, 0, 6000, CATCH), 5000);
+			const q = at(followWith(b)(wantFrom(sprint), 0, 6000, CATCH), 5000);
 			assert.closeTo(q.x, 74, 1e-9);
 			assert.closeTo(q.y, 25, 1e-9);
 		}
@@ -59,7 +59,7 @@ describe("3D possession sim: a man following today's play with his own body", ()
 
 	test("a play his body can follow, he follows on his own, close by", () => {
 		for (const b of [GUARD, BIG]) {
-			const out = followWith(b)(jog, 0, 12000, spans([]));
+			const out = followWith(b)(wantFrom(jog), 0, 12000, spans([]));
 			assert.isAtMost(off(out, jog), 1.5);
 			for (const q of out) {
 				assert.isAtMost(pace(q), b.top + 1e-9);
@@ -68,8 +68,8 @@ describe("3D possession sim: a man following today's play with his own body", ()
 	});
 
 	test("the same play followed the same way, every time", () => {
-		const a = followWith(BIG)(sprint, 0, 6000, CATCH);
-		const b = followWith(BIG)(sprint, 0, 6000, CATCH);
+		const a = followWith(BIG)(wantFrom(sprint), 0, 6000, CATCH);
+		const b = followWith(BIG)(wantFrom(sprint), 0, 6000, CATCH);
 		assert.deepEqual(a, b);
 	});
 });

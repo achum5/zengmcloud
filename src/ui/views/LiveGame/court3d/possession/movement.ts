@@ -225,7 +225,17 @@ export const effortToBrake = (slowing: number, b: Body): number =>
 
 // One step on: where he is, how fast he is going and pushing, which way he
 // faces.
-export const step = (m: Mover, g: Goal, b: Body, dt = STEP_S): Mover => {
+export const step = (m: Mover, g: Goal, b: Body, dt = STEP_S): Mover =>
+	stepTo(m, g, b, dt, { x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, yaw: 0 });
+// (The same, written into `out` - which may be `m` itself, stepped on where
+// he stands: nothing made, a step of every man.)
+export const stepTo = (
+	m: Mover,
+	g: Goal,
+	b: Body,
+	dt: number,
+	out: Mover,
+): Mover => {
 	const effort = clamp01(g.effort);
 	const answer = ANSWER_EASY + (ANSWER_HARD - ANSWER_EASY) * effort;
 	wanted(m, g, b, answer);
@@ -265,7 +275,14 @@ export const step = (m: Mover, g: Goal, b: Body, dt = STEP_S): Mover => {
 	const yaw = wrapAngle(
 		m.yaw + (Math.abs(turn) <= spin ? turn : Math.sign(turn) * spin),
 	);
-	return { x, y, vx, vy, ax, ay, yaw };
+	out.x = x;
+	out.y = y;
+	out.vx = vx;
+	out.vy = vy;
+	out.ax = ax;
+	out.ay = ay;
+	out.yaw = yaw;
+	return out;
 };
 
 export const stood = (p: Pt, yaw = 0): Mover => ({

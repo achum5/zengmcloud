@@ -16,7 +16,7 @@
 import type { BallSeg, Move, Track } from "../director.ts";
 import { COURT_H, COURT_W, type Pt, rimX } from "../geometry.ts";
 import type { AnimName } from "../poses.ts";
-import type { Sample, Spans } from "../stepper.ts";
+import type { Sample, Spans, WantTo } from "../stepper.ts";
 import {
 	type Defender,
 	decide,
@@ -72,8 +72,14 @@ export type Attacking = {
 
 // Where the play wants a man (stepper.ts), and how far ahead he reads it.
 export type Wanted = {
-	want: (t: number) => Pt | undefined;
+	want: WantTo;
 	seeAt: (t: number) => number;
+};
+// (Where the play wants him at t as a spot of its own, for whatever keeps
+// it: a man's steps of his own, not every man's every step.)
+const wantedAt = (want: WantTo, t: number): Pt | undefined => {
+	const p = { x: 0, y: 0 };
+	return want(t, p) ? p : undefined;
 };
 
 type Man = Pick<Track, "pid" | "team" | "shown" | "moves" | "acts">;
@@ -240,7 +246,7 @@ const mergedFrom = (
 	top: number,
 	next: number,
 ): Wanted["want"] => {
-	const A = want(q.t);
+	const A = wantedAt(want, q.t);
 	if (!A) {
 		return want;
 	}
@@ -258,14 +264,18 @@ const mergedFrom = (
 			next - q.t - MERGE_BEFORE,
 		),
 	);
-	return (t) => {
-		const W = want(t);
-		if (!W || t >= q.t + T) {
-			return W;
+	return (t, out) => {
+		if (!want(t, out)) {
+			return false;
+		}
+		if (t >= q.t + T) {
+			return true;
 		}
 		const u = t <= q.t ? 0 : (t - q.t) / T;
 		const k = 1 - u * u * (3 - 2 * u);
-		return { x: W.x + ox * k, y: W.y + oy * k };
+		out.x = out.x + ox * k;
+		out.y = out.y + oy * k;
+		return true;
 	};
 };
 
@@ -1061,7 +1071,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 								),
 				};
 			} else {
-				const P = mine.want(t) ?? x.laid.get(pid)!.at(t);
+				const P = wantedAt(mine.want, t) ?? x.laid.get(pid)!.at(t);
 				if (!P) {
 					return;
 				}
@@ -1082,7 +1092,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			const commit = soon < end || due - end <= COMMIT_AFTER;
 			const f = commit ? due : end;
 			let handTo: Guarding["handTo"];
-			const A = mine.want(f);
+			const A = wantedAt(mine.want, f);
 			if (A) {
 				const gap = Math.hypot(A.x - m.x, A.y - m.y);
 				// (On his way to it once he has set off.)
@@ -1096,7 +1106,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 				if (commit && f - t <= lead) {
 					w.sure = f;
 				}
-				const B = mine.want(f + STEP_MS);
+				const B = wantedAt(mine.want, f + STEP_MS);
 				if (f - t <= lead) {
 					handTo = {
 						at: A,
@@ -1167,7 +1177,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 					yaw: pace > 0.5 ? Math.atan2(last.vy, last.vx) : face(last),
 				};
 			} else {
-				const P = mine.want(t) ?? x.laid.get(pid)!.at(t);
+				const P = wantedAt(mine.want, t) ?? x.laid.get(pid)!.at(t);
 				if (!P) {
 					return;
 				}
@@ -1186,8 +1196,8 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 				due - end <= COMMIT_AFTER && handRunsOf.get(pid)!.next(r.b) >= due;
 			const f = commit ? due : end;
 			let handTo: Guarding["handTo"];
-			const A = mine.want(f);
-			const B = mine.want(f + STEP_MS);
+			const A = wantedAt(mine.want, f);
+			const B = wantedAt(mine.want, f + STEP_MS);
 			const goingThen: Pt =
 				A && B
 					? { x: (B.x - A.x) / STEP_S, y: (B.y - A.y) / STEP_S }
@@ -1223,11 +1233,11 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 				up !== undefined &&
 				up < f &&
 				(strict.get(pid)!.next(up) < again || end < again)
-					? mine.want(up)
+					? wantedAt(mine.want, up)
 					: undefined;
 			// (And how the play has him going then: into a pass on the move,
 			// still going - see through.ts.)
-			const H1 = H && mine.want(up! + STEP_MS);
+			const H1 = H && wantedAt(mine.want, up! + STEP_MS);
 			const mates: Pt[] = [];
 			const them: Pt[] = [];
 			let man: Seen | undefined;
@@ -1345,7 +1355,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 							: Math.atan2(ball.y - last.y, ball.x - last.x),
 				};
 			} else {
-				const P = mine.want(t) ?? x.laid.get(pid)!.at(t);
+				const P = wantedAt(mine.want, t) ?? x.laid.get(pid)!.at(t);
 				if (!P) {
 					return;
 				}
@@ -1369,7 +1379,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			const commit = meet !== undefined || due - end <= COMMIT_AFTER;
 			const f = commit ? due : end;
 			let handTo: Guarding["handTo"];
-			const A = mine.want(f);
+			const A = wantedAt(mine.want, f);
 			if (A) {
 				const gap = Math.hypot(A.x - m.x, A.y - m.y);
 				const lead = !commit
@@ -1382,7 +1392,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 				if (commit && f - t <= lead) {
 					w.sure = f;
 				}
-				const B = mine.want(f + STEP_MS);
+				const B = wantedAt(mine.want, f + STEP_MS);
 				if (f - t <= lead) {
 					handTo = {
 						at: A,

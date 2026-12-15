@@ -2,7 +2,7 @@ import { assert, describe, test } from "vitest";
 import { evalPlayer, fastAt, floorSpotOf } from "./evaluate.ts";
 import { rimX } from "./geometry.ts";
 import { compileCourt } from "./director.ts";
-import { follow } from "./stepper.ts";
+import { follow, wantFrom } from "./stepper.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
 
 describe("3D: a man stepped", () => {
@@ -17,7 +17,7 @@ describe("3D: a man stepped", () => {
 			next: () => Infinity,
 			last: () => -Infinity,
 		};
-		const s = follow(want, 0, 4000, none);
+		const s = follow(wantFrom(want), 0, 4000, none);
 		let near = Infinity;
 		let least = Infinity;
 		for (const q of s) {

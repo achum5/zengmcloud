@@ -21,14 +21,14 @@
 
 import { steerAlong } from "../routeSteering.ts";
 import { COURT_H, COURT_W, type Pt } from "../geometry.ts";
-import type { Sample, Spans } from "../stepper.ts";
+import type { Sample, Spans, WantTo } from "../stepper.ts";
 import type { Body } from "./body.ts";
-import { type Goal, type Mover, STEP_S, step } from "./movement.ts";
+import { type Goal, type Mover, STEP_S, stepTo } from "./movement.ts";
 
 const STEP_MS = STEP_S * 1000;
 
 export type Follow = (
-	want: (t: number) => Pt | undefined,
+	want: WantTo,
 	t0: number,
 	t1: number,
 	held: Spans,
@@ -127,27 +127,58 @@ const bellOf = (bells: Bells, w: number): Float64Array => {
 // runs taken in over `take` (s) either side - not across anything of his,
 // a cut, or where the play puts him somewhere else, and less so the nearer
 // one of those is: on the play itself at each.
+// (Each kept in one row for all, grown as it needs to be - one man stepped
+// at a time, the play as he takes it read only while he is: see
+// followWith. Nothing made for each.)
+let takeN = 0;
+let takeXs = new Float64Array(0);
+let takeYs = new Float64Array(0);
+let takeOk = new Uint8Array(0);
+let takeStops = new Uint8Array(0);
+let takeNear = new Int32Array(0);
+let takeSx = new Float64Array(0);
+let takeSy = new Float64Array(0);
+let takeFrom = 0;
+// (What the play wants of him, outside of that.)
+let takeWant: WantTo = () => false;
+const takeSpot: Pt = { x: 0, y: 0 };
 const takenIn = (
-	want: (t: number) => Pt | undefined,
+	want: WantTo,
 	from: number,
 	to: number,
 	stopAt: (t: number) => boolean,
 	take: number,
 	bells: Bells,
-): ((t: number) => Pt | undefined) => {
+): void => {
 	const n = Math.max(1, Math.round((to - from) / STEP_MS) + 1);
-	const xs = new Float64Array(n);
-	const ys = new Float64Array(n);
-	const ok = new Uint8Array(n);
-	const stops = new Uint8Array(n);
+	if (takeOk.length < n) {
+		const room = Math.max(n, 2 * takeOk.length);
+		takeXs = new Float64Array(room);
+		takeYs = new Float64Array(room);
+		takeOk = new Uint8Array(room);
+		takeStops = new Uint8Array(room);
+		takeNear = new Int32Array(room);
+		takeSx = new Float64Array(room);
+		takeSy = new Float64Array(room);
+	}
+	takeN = n;
+	takeFrom = from;
+	takeWant = want;
+	const xs = takeXs;
+	const ys = takeYs;
+	const ok = takeOk;
+	const stops = takeStops;
 	// (How many steps to the nearest of those, either way.)
-	const near = new Int32Array(n);
+	const near = takeNear;
+	const p = takeSpot;
 	let last = -1;
 	for (let k = 0; k < n; k++) {
 		const t = from + k * STEP_MS;
-		const p = want(t);
-		let stop = !p || stopAt(t);
-		if (p) {
+		const on = want(t, p);
+		let stop = !on || stopAt(t);
+		ok[k] = 0;
+		stops[k] = 0;
+		if (on) {
 			xs[k] = p.x;
 			ys[k] = p.y;
 			ok[k] = 1;
@@ -172,8 +203,8 @@ const takenIn = (
 		}
 		near[k] = Math.min(near[k]!, last < 0 ? n - k : last - k);
 	}
-	const sx = new Float64Array(n);
-	const sy = new Float64Array(n);
+	const sx = takeSx;
+	const sy = takeSy;
 	const most = Math.floor(take / TAKE_GRAIN);
 	for (let k = 0; k < n; k++) {
 		if (!ok[k]) {
@@ -201,21 +232,48 @@ const takenIn = (
 		sx[k] = x;
 		sy[k] = y;
 	}
-	return (t) => {
-		const f = (t - from) / STEP_MS;
-		const k = Math.floor(f);
-		if (k < 0 || k >= n || !ok[k]) {
-			return want(t);
-		}
-		const u = f - k;
-		if (u < 1e-9 || k + 1 >= n || !ok[k + 1]) {
-			return { x: sx[k]!, y: sy[k]! };
-		}
-		return {
-			x: sx[k]! + (sx[k + 1]! - sx[k]!) * u,
-			y: sy[k]! + (sy[k + 1]! - sy[k]!) * u,
-		};
-	};
+};
+// The play as he takes it at t (see takenIn), written into `out`.
+const takenTo: WantTo = (t, out) => {
+	const n = takeN;
+	const ok = takeOk;
+	const f = (t - takeFrom) / STEP_MS;
+	const k = Math.floor(f);
+	if (k < 0 || k >= n || !ok[k]) {
+		return takeWant(t, out);
+	}
+	const sx = takeSx;
+	const sy = takeSy;
+	const u = f - k;
+	if (u < 1e-9 || k + 1 >= n || !ok[k + 1]) {
+		out.x = sx[k]!;
+		out.y = sy[k]!;
+		return true;
+	}
+	out.x = sx[k]! + (sx[k + 1]! - sx[k]!) * u;
+	out.y = sy[k]! + (sy[k + 1]! - sy[k]!) * u;
+	return true;
+};
+
+// (What a step asks of the play, each in its own - see WantTo - and the man
+// himself as he goes: one lot for all, one man stepped at a time.)
+const fW: Pt = { x: 0, y: 0 };
+const fW1: Pt = { x: 0, y: 0 };
+const fWas: Pt = { x: 0, y: 0 };
+const fG: Pt = { x: 0, y: 0 };
+const fG1: Pt = { x: 0, y: 0 };
+const fL: Pt = { x: 0, y: 0 };
+const fAim: Pt = { x: 0, y: 0 };
+const fSoon: Pt = { x: 0, y: 0 };
+const fMan: Mover = { x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, yaw: 0 };
+// (Where he means to go, a step: stood where he is, or after the play.)
+const fStand: Goal = { to: { x: 0, y: 0 }, effort: LEAST_EFFORT };
+const fGo: Goal = { to: fG, toV: { x: 0, y: 0 }, effort: 0 };
+// (How much of the gap to something of his is left at u of the way into
+// the moment before it - see followWith.)
+const leftAt = (x: number) => {
+	const c = clamp01(x);
+	return 1 - c * c * (3 - 2 * c);
 };
 
 export const followWith = (body: Body): Follow => {
@@ -238,7 +296,7 @@ export const followWith = (body: Body): Follow => {
 		// The play as he takes it: from far enough back to take in what he
 		// comes in on, to as far on as he reads.
 		const pad = Math.ceil((3 * take * 1000) / STEP_MS) * STEP_MS;
-		const go = takenIn(
+		takenIn(
 			want,
 			t0 - pad,
 			t1 + pad + LOOK_MOST * 1000 + STEP_MS,
@@ -246,33 +304,37 @@ export const followWith = (body: Body): Follow => {
 			take,
 			bells,
 		);
-		let m: Mover | undefined = before && {
-			x: before.x,
-			y: before.y,
-			vx: before.vx,
-			vy: before.vy,
-			ax: 0,
-			ay: 0,
-			yaw: Math.atan2(before.vy, before.vx),
-		};
-		let was: Pt | undefined = before && want(t0 - STEP_MS);
+		const go = takenTo;
+		const m = fMan;
+		let hasM = before !== undefined;
+		if (before) {
+			m.x = before.x;
+			m.y = before.y;
+			m.vx = before.vx;
+			m.vy = before.vy;
+			m.ax = 0;
+			m.ay = 0;
+			m.yaw = Math.atan2(before.vy, before.vx);
+		}
+		const was = fWas;
+		let hasWas = before !== undefined && want(t0 - STEP_MS, was);
 		// (When the play set him off from standing, and how long he takes.)
 		let off: { t: number; lag: number } | undefined;
 		// (How hard he is being pulled along, feet a second.)
 		let pull = 0;
 		for (let t = t0; t <= t1; t += STEP_MS) {
-			const W = want(t);
-			if (!W) {
-				m = undefined;
-				was = undefined;
+			const W = fW;
+			if (!want(t, W)) {
+				hasM = false;
+				hasWas = false;
 				continue;
 			}
-			const W1 = want(t + STEP_MS) ?? W;
+			const W1 = want(t + STEP_MS, fW1) ? fW1 : W;
 			const wx = (W1.x - W.x) / dt;
 			const wy = (W1.y - W.y) / dt;
-			const jumped = !was || Math.hypot(W.x - was.x, W.y - was.y) > JUMP;
+			const jumped = !hasWas || Math.hypot(W.x - was.x, W.y - was.y) > JUMP;
 			if (
-				m &&
+				hasM &&
 				!jumped &&
 				held.hit(t - STEP_MS, t) &&
 				!cut.hit(t - STEP_MS, t)
@@ -293,45 +355,52 @@ export const followWith = (body: Body): Follow => {
 				if (g > pace * dt) {
 					const vx = (gx / g) * pace;
 					const vy = (gy / g) * pace;
-					was = W;
-					m = {
-						x: m.x + vx * dt,
-						y: m.y + vy * dt,
-						vx,
-						vy,
-						ax: 0,
-						ay: 0,
-						yaw: m.yaw,
-					};
+					was.x = W.x;
+					was.y = W.y;
+					hasWas = true;
+					m.x = m.x + vx * dt;
+					m.y = m.y + vy * dt;
+					m.vx = vx;
+					m.vy = vy;
+					m.ax = 0;
+					m.ay = 0;
 					pull = 0;
 					out.push({ t, x: m.x, y: m.y, vx, vy });
 					continue;
 				}
 			}
-			if (!m || jumped || held.hit(t - STEP_MS, t) || cut.hit(t - STEP_MS, t)) {
+			if (
+				!hasM ||
+				jumped ||
+				held.hit(t - STEP_MS, t) ||
+				cut.hit(t - STEP_MS, t)
+			) {
 				// Doing something, the picture cutting, or just put on the
 				// floor: where the play has him, going as it has him going.
-				was = W;
-				m = {
-					x: W.x,
-					y: W.y,
-					vx: wx,
-					vy: wy,
-					ax: 0,
-					ay: 0,
-					yaw: m?.yaw ?? Math.atan2(wy, wx),
-				};
+				was.x = W.x;
+				was.y = W.y;
+				hasWas = true;
+				m.yaw = hasM ? m.yaw : Math.atan2(wy, wx);
+				m.x = W.x;
+				m.y = W.y;
+				m.vx = wx;
+				m.vy = wy;
+				m.ax = 0;
+				m.ay = 0;
+				hasM = true;
 				pull = 0;
 				out.push({ t, x: W.x, y: W.y, vx: wx, vy: wy });
 				continue;
 			}
-			was = W;
+			was.x = W.x;
+			was.y = W.y;
+			hasWas = true;
 			// (Where he was, the step before.)
 			const x0 = m.x;
 			const y0 = m.y;
 			// Where he means to be: the play as he takes it.
-			const G = go(t) ?? W;
-			const G1 = go(t + STEP_MS) ?? G;
+			const G = go(t, fG) ? fG : W;
+			const G1 = go(t + STEP_MS, fG1) ? fG1 : G;
 			const gx = (G1.x - G.x) / dt;
 			const gy = (G1.y - G.y) / dt;
 			const pace = Math.hypot(m.vx, m.vy);
@@ -346,17 +415,17 @@ export const followWith = (body: Body): Follow => {
 							LOOK_LEAST,
 							Math.min(LOOK_MOST, see, (pace / body.brake) * 0.9 + 0.15),
 						);
-			const L = look > 0 ? (go(t + look * 1000) ?? G) : G;
+			const L = look > 0 && go(t + look * 1000, fL) ? fL : G;
 			const aim =
 				look > 0 && !cut.hit(t, t + look * 1000)
-					? steerAlong(go, t, G, L, look, body.side)
+					? steerAlong(go, t, G, L, look, body.side, fAim)
 					: L;
 			const vx = look > 0 ? (aim.x - G.x) / look : gx;
 			const vy = look > 0 ? (aim.y - G.y) / look : gy;
 			// Stood, and it sets him off: a beat to react first - his own -
 			// unless something of his is coming up he has to be in time for,
 			// or everybody is going for a shot.
-			const soon = go(t + REACT_SEE) ?? G;
+			const soon = go(t + REACT_SEE, fSoon) ? fSoon : G;
 			const going = Math.max(
 				Math.hypot(gx, gy),
 				(Math.hypot(soon.x - G.x, soon.y - G.y) * 1000) / REACT_SEE,
@@ -383,11 +452,19 @@ export const followWith = (body: Body): Follow => {
 				1,
 				Math.max(LEAST_EFFORT, (need - 4.5) / (body.top - 4.5) + 0.1),
 			);
-			const goal: Goal =
-				off && t - off.t < off.lag
-					? { to: { x: m.x, y: m.y }, effort: LEAST_EFFORT }
-					: { to: G, toV: { x: vx, y: vy }, effort };
-			m = step(m, goal, body, dt);
+			let goal: Goal;
+			if (off && t - off.t < off.lag) {
+				goal = fStand;
+				goal.to.x = m.x;
+				goal.to.y = m.y;
+			} else {
+				goal = fGo;
+				goal.to = G;
+				goal.toV!.x = vx;
+				goal.toV!.y = vy;
+				goal.effort = effort;
+			}
+			stepTo(m, goal, body, dt, m);
 			// Too far behind the play: pulled along - and less and less
 			// behind it as something of his comes. (His own going kept as it
 			// was: the pull is on top of it, and shown in how fast he goes.)
@@ -417,7 +494,8 @@ export const followWith = (body: Body): Follow => {
 					const by = Math.min(e, pull * dt);
 					px = (ex / e) * by;
 					py = (ey / e) * by;
-					m = { ...m, x: m.x + px, y: m.y + py };
+					m.x = m.x + px;
+					m.y = m.y + py;
 				}
 			}
 			// Something of his about to start: on the play for it by then,
@@ -427,21 +505,14 @@ export const followWith = (body: Body): Follow => {
 			// that curve - not most of it in the last few steps.)
 			if (due - t <= ONTO_MS) {
 				const u = clamp01(1 - (due - t - STEP_MS) / ONTO_MS);
-				const left = (x: number) => {
-					const c = clamp01(x);
-					return 1 - c * c * (3 - 2 * c);
-				};
-				const was = left(u - STEP_MS / ONTO_MS);
-				const k = was > 1e-9 ? 1 - left(u) / was : 1;
+				const was = leftAt(u - STEP_MS / ONTO_MS);
+				const k = was > 1e-9 ? 1 - leftAt(u) / was : 1;
 				px += (W.x - m.x) * k;
 				py += (W.y - m.y) * k;
-				m = {
-					...m,
-					x: m.x + (W.x - m.x) * k,
-					y: m.y + (W.y - m.y) * k,
-					vx: m.vx + (wx - m.vx) * k,
-					vy: m.vy + (wy - m.vy) * k,
-				};
+				m.x = m.x + (W.x - m.x) * k;
+				m.y = m.y + (W.y - m.y) * k;
+				m.vx = m.vx + (wx - m.vx) * k;
+				m.vy = m.vy + (wy - m.vy) * k;
 			}
 			// Wanted inside the lines and over one: drawn back in, a step at a
 			// time - never put there.
@@ -451,7 +522,8 @@ export const followWith = (body: Body): Follow => {
 				const over = Math.hypot(ix - m.x, iy - m.y);
 				if (over > 0) {
 					const k = Math.min(1, (LINE_PULL * dt) / over);
-					m = { ...m, x: m.x + (ix - m.x) * k, y: m.y + (iy - m.y) * k };
+					m.x = m.x + (ix - m.x) * k;
+					m.y = m.y + (iy - m.y) * k;
 				}
 			}
 			// No quicker, all told, than a man goes (see fastestOf): the rest
@@ -464,13 +536,10 @@ export const followWith = (body: Body): Follow => {
 					const k = fastest / sv;
 					const v = Math.hypot(m.vx, m.vy);
 					const kv = v > fastest ? fastest / v : 1;
-					m = {
-						...m,
-						x: x0 + sx * k,
-						y: y0 + sy * k,
-						vx: m.vx * kv,
-						vy: m.vy * kv,
-					};
+					m.x = x0 + sx * k;
+					m.y = y0 + sy * k;
+					m.vx = m.vx * kv;
+					m.vy = m.vy * kv;
 					px = sx * k - m.vx * dt;
 					py = sy * k - m.vy * dt;
 				}
