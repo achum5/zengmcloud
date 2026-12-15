@@ -902,6 +902,29 @@ export const surnamesIn = (text: string, game: RecapGame): string => {
 	return out;
 };
 
+// The men a printed headline names, first named first (each as surnamesIn
+// prints him): what a page showing the headline puts a face to.
+export const namedIn = (display: string, game: RecapGame): RecapPlayer[] => {
+	const s = { W: game.teams[0], L: game.teams[1] } as Story;
+	// (The longer names first: "Walker Young" is not also "Young".)
+	const printed = [...game.teams[0].players, ...game.teams[1].players]
+		.map((p) => ({ p, name: headName(p.name, s) }))
+		.sort((a, b) => b.name.length - a.name.length);
+	let rest = display;
+	const found: { p: RecapPlayer; at: number }[] = [];
+	for (const { p, name } of printed) {
+		const at = new RegExp(
+			String.raw`(?<![\p{L}\p{N}])${name.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`)}(?![\p{L}\p{N}])`,
+			"u",
+		).exec(rest)?.index;
+		if (at !== undefined) {
+			found.push({ p, at });
+			rest = `${rest.slice(0, at)}${" ".repeat(name.length)}${rest.slice(at + name.length)}`;
+		}
+	}
+	return found.sort((a, b) => a.at - b.at).map((x) => x.p);
+};
+
 // The seeds, in a playoff headline where they make it an upset: "No. 8
 // Suns", "top-seeded Warriors".
 const seedsOf = (s: Story): { w: string; l: string } | undefined => {

@@ -1560,7 +1560,7 @@
 	inset: 0;
 	z-index: 3;
 }
-// (A card's link over the whole of it, what plays a play above that.)
+// (A card's link over the whole of it.)
 .fp-stretch {
 	color: inherit;
 	text-decoration: none;
@@ -1857,19 +1857,6 @@
 		color: inherit;
 	}
 }
-.fp-story-playable {
-	position: relative;
-	z-index: 4;
-	padding: 0;
-	border: 0;
-	cursor: pointer;
-	.fp-play-mark {
-		left: 0.2rem;
-		bottom: 0.2rem;
-		width: 1.35rem;
-		height: 1.35rem;
-	}
-}
 .fp-story-sub {
 	display: flex;
 	flex-wrap: wrap;
@@ -1917,35 +1904,7 @@
 		fill: #111;
 	}
 }
-.fp-lead-play {
-	position: relative;
-	z-index: 4;
-	display: inline-flex;
-	align-items: center;
-	gap: 0.5rem;
-	align-self: flex-start;
-	padding: 0;
-	color: inherit;
-	font-weight: 700;
-	font-size: 0.9rem;
-	background: none;
-	border: 0;
-	.fp-play-mark {
-		position: static;
-		width: 1.9rem;
-		height: 1.9rem;
-	}
-	@media (hover: hover) {
-		&:hover span:last-child {
-			text-decoration: underline;
-		}
-	}
-}
-
-// The night's top plays: a picture a play, a tap from the 3D court.
-.fp-hls .lh-section-title {
-	margin-bottom: 0.5rem;
-}
+// A game's plays (its page): a picture a play, a tap from the 3D court.
 .fp-hl-row {
 	display: grid;
 	grid-auto-flow: column;

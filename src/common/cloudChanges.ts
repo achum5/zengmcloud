@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1455,
+		date: "2026-12-15",
+		text: "Daily Schedule stories: the play buttons on the stories and the Plays of the Night row are gone, so the page is shorter (the night's recap video still shows the plays). The top story now pictures the player its headline is about. The standings box puts tied teams in the same order as the Standings page, using its tiebreakers, and draws the same play-in and playoff lines.",
+	},
+	{
 		n: 1454,
 		date: "2026-12-15",
 		text: "The 3D player on the Gear page is drawn the way the 3D game draws players now: his real 3D head, with its eyes, eyebrows, hair and beard, instead of the old flat drawn face, and the same body and uniform as in games. The same goes for the team Gear page, the jersey editor and the 3D jerseys window.",

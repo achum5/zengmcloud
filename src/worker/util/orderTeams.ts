@@ -651,10 +651,14 @@ export const getDivisionRanks = async <T extends BaseTeam>(
 	teams: T[],
 	allTeams: T[],
 	{
+		liveShown,
 		skipDivisionLeaders,
 		skipTiebreakers,
 		season = g.get("season"),
 	}: {
+		// (The head-to-head records orderTeams breaks the ties by: see
+		// orderTeams.)
+		liveShown?: LiveShown;
 		skipDivisionLeaders?: boolean;
 		skipTiebreakers?: boolean;
 		season?: number;
@@ -683,6 +687,7 @@ export const getDivisionRanks = async <T extends BaseTeam>(
 	for (const [did, teamsDiv] of groupedByDivision) {
 		if (dids.has(did)) {
 			const teamsDivSorted = await orderTeams(teamsDiv, allTeams, {
+				liveShown,
 				season,
 				skipTiebreakers,
 			});
@@ -753,6 +758,7 @@ export const orderTeams = async <T extends BaseTeam>(
 		divisionRanksInput && !skipDivisionRanks
 			? divisionRanksInput
 			: await getDivisionRanks(teams, allTeams, {
+					liveShown,
 					skipDivisionLeaders: skipDivisionRanks,
 					skipTiebreakers,
 					season,

@@ -16,6 +16,14 @@ import {
 } from "./recapCareer.ts";
 import getNumPlayoffTeams from "../core/season/getNumPlayoffTeams.ts";
 import { getPlayoffsByConf } from "../core/season/getPlayoffsByConf.ts";
+import { getFormattedAll } from "../core/team/getFormatted.ts";
+import { getMaxPlayoffSeed } from "../views/standings.ts";
+import { buildLiveShown } from "./liveGameShown.ts";
+import {
+	ORDER_TEAMS_SEASON_ATTRS,
+	ORDER_TEAMS_STATS,
+	orderTeams,
+} from "./orderTeams.ts";
 import type { GameFlow } from "../../common/gameFlow.ts";
 import type { Game, GamesOut } from "../../common/types.ts";
 import { idb } from "../db/index.ts";
@@ -897,6 +905,9 @@ export type RecapDayStandings = {
 	// How many teams from each conference make the playoffs, so a race
 	// sentence can name the cut line rather than guess at it.
 	playoffSpots?: number;
+	// The places the Standings page draws a line under in a conference's
+	// table (the last spot clear of the play-in, the last playoff seed).
+	lines?: number[];
 	// The season's length and the race's lines, for the night's "The race":
 	// the spots that go straight to the playoffs and the ones that reach at
 	// least the play-in, per conference when the playoffs are seeded by
@@ -1560,43 +1571,10 @@ export const getDayGamesForRecap = async ({
 
 	// The full standings, split by conference, AS OF each day a recap is needed -
 	// so a day recap can talk about the playoff picture as it stood that day.
-	const allTeams = (await idb.cache.teams.getAll()).filter((t) => !t.disabled);
-	const confs = g.get("confs", season);
-	const standingsByDay: RecapDayStandings[] = dayRecapDays.map((d) => ({
-		day: d,
-		confs: confs.map((conf) => {
-			const rows = allTeams
-				.filter((t) => t.cid === conf.cid)
-				.map((t) => {
-					const rec = regularSeasonRecordAsOf(t.tid, d, allGames);
-					return {
-						abbrev: t.abbrev,
-						region: t.region,
-						name: t.name,
-						won: rec.won,
-						lost: rec.lost,
-					};
-				})
-				.sort((a, b) => {
-					const wpA = a.won + a.lost > 0 ? a.won / (a.won + a.lost) : 0;
-					const wpB = b.won + b.lost > 0 ? b.won / (b.won + b.lost) : 0;
-					return wpB - wpA || b.won - a.won || a.abbrev.localeCompare(b.abbrev);
-				});
-			const leader = rows[0];
-			return {
-				name: conf.name,
-				teams: rows.map((t, i) => ({
-					rank: i + 1,
-					abbrev: t.abbrev,
-					region: t.region,
-					name: t.name,
-					won: t.won,
-					lost: t.lost,
-					gb: leader ? (leader.won - t.won + (t.lost - leader.lost)) / 2 : 0,
-				})),
-			};
-		}),
-	}));
+	const standingsByDay: RecapDayStandings[] = [];
+	for (const d of dayRecapDays) {
+		standingsByDay.push(await computeStandingsAsOf(season, d, allGames));
+	}
 
 	return { games: result, dayRecapDays, daySlates, standingsByDay };
 };
@@ -2390,14 +2368,19 @@ const createAutoRecapContext = async (
 	return { allGames, buildRecapGame, scheduleRows };
 };
 
-// The full standings, split by conference, AS OF a given day - the league context
-// a day recap needs. Mirrors the standings block in getDayGamesForRecap.
+// The full standings, split by conference, AS OF a given day - the league
+// context a day recap needs, and the league hub's table. The Standings page's
+// own: each team's season row and BBGM's order (orderTeams: the tiebreakers,
+// the division leaders), with the games after that day, and any still being
+// played live on this screen (`heldBack`, pages only), taken back out of
+// copies of the rows as the page takes a live game out (liveGameShown.ts).
+// `allGames`: the season's games, those through the day the ones counted.
 export const computeStandingsAsOf = async (
 	season: number,
 	day: number,
 	allGames: Game[],
+	heldBack: Iterable<Game> = [],
 ): Promise<RecapDayStandings> => {
-	const allTeams = (await idb.cache.teams.getAll()).filter((t) => !t.disabled);
 	const confs = g.get("confs", season);
 	// 2^rounds seeds, less the byes, split between the conferences - the same
 	// arithmetic genPlayoffSeries uses to build the bracket.
@@ -2412,46 +2395,87 @@ export const computeStandingsAsOf = async (
 				Math.max(1, confs.length),
 		),
 	);
+	// The lines the Standings page draws under a conference's places: the
+	// last playoff seed, and above it the last spot clear of the play-in.
+	const byConf = await getPlayoffsByConf(season);
+	const { maxPlayoffSeed, maxPlayoffSeedNoPlayIn } = await getMaxPlayoffSeed(
+		season,
+		byConf,
+	);
+	const lines =
+		(byConf !== false || confs.length === 1) && maxPlayoffSeed > 0
+			? [...new Set([maxPlayoffSeedNoPlayIn, maxPlayoffSeed])].filter(
+					(n) => n > 0,
+				)
+			: [];
+
+	const pro = (game: Game) =>
+		game.teams.every((t) => t.tid >= 0 && !isSchoolTid(t.tid));
+	const later = new Map<number, Game>();
+	for (const game of allGames) {
+		if (!game.playoffs && (game.day ?? 0) > day && pro(game)) {
+			later.set(game.gid, game);
+		}
+	}
+	for (const game of heldBack) {
+		if (!game.playoffs && pro(game)) {
+			later.set(game.gid, game);
+		}
+	}
+	const seasonRows = await idb.merged.teamSeasons.getAll({ season });
+	const shown =
+		later.size > 0
+			? buildLiveShown({
+					games: [...later.values()],
+					season,
+					otlSetting: !!g.get("otl", season),
+					divByTid: new Map(seasonRows.map((ts) => [ts.tid, ts.did])),
+					confByTid: new Map(seasonRows.map((ts) => [ts.tid, ts.cid])),
+					seasonGames: () => allGames,
+					playoffSeries: undefined,
+				})
+			: undefined;
+	const teams = await getFormattedAll({
+		attrs: ["tid"],
+		seasonAttrs: [...ORDER_TEAMS_SEASON_ATTRS, "abbrev", "region", "name"],
+		stats: ORDER_TEAMS_STATS,
+		season,
+		showNoStats: true,
+		...(shown ? { liveShown: shown } : {}),
+	});
+
 	return {
 		day,
 		playoffSpots,
-		confs: confs.map((conf) => {
-			const rows = allTeams
-				.filter((t) => t.cid === conf.cid)
-				.map((t) => {
-					const rec = regularSeasonRecordAsOf(t.tid, day, allGames);
-					const streak = regularSeasonStreakAsOf(t.tid, day, allGames);
-					return {
-						tid: t.tid,
-						abbrev: t.abbrev,
-						region: t.region,
-						name: t.name,
-						won: rec.won,
-						lost: rec.lost,
-						...(streak ? { streak } : {}),
-					};
-				})
-				.sort((a, b) => {
-					const wpA = a.won + a.lost > 0 ? a.won / (a.won + a.lost) : 0;
-					const wpB = b.won + b.lost > 0 ? b.won / (b.won + b.lost) : 0;
-					return wpB - wpA || b.won - a.won || a.abbrev.localeCompare(b.abbrev);
-				});
-			const leader = rows[0];
-			return {
-				name: conf.name,
-				teams: rows.map((t, i) => ({
-					rank: i + 1,
-					tid: t.tid,
-					abbrev: t.abbrev,
-					region: t.region,
-					name: t.name,
-					won: t.won,
-					lost: t.lost,
-					gb: leader ? (leader.won - t.won + (t.lost - leader.lost)) / 2 : 0,
-					...(t.streak ? { streak: t.streak } : {}),
-				})),
-			};
-		}),
+		...(lines.length > 0 ? { lines } : {}),
+		confs: await Promise.all(
+			confs.map(async (conf) => {
+				const ordered = await orderTeams(
+					teams.filter((t) => t.seasonAttrs.cid === conf.cid),
+					teams,
+					{ season, ...(shown ? { liveShown: shown } : {}) },
+				);
+				const leader = ordered[0]?.seasonAttrs;
+				return {
+					name: conf.name,
+					teams: ordered.map((t, i) => {
+						const { won, lost } = t.seasonAttrs;
+						const streak = regularSeasonStreakAsOf(t.tid, day, allGames);
+						return {
+							rank: i + 1,
+							tid: t.tid,
+							abbrev: t.seasonAttrs.abbrev,
+							region: t.seasonAttrs.region,
+							name: t.seasonAttrs.name,
+							won,
+							lost,
+							gb: leader ? (leader.won - won + (lost - leader.lost)) / 2 : 0,
+							...(streak ? { streak } : {}),
+						};
+					}),
+				};
+			}),
+		),
 	};
 };
 

@@ -4,7 +4,7 @@ import type {
 	RecapPlayer,
 } from "../util/getDayGamesForRecap.ts";
 import type { GamesOut } from "../../common/types.ts";
-import { gameHeadline } from "../util/recapDay.ts";
+import { gameHeadline, namedIn } from "../util/recapDay.ts";
 import { careerHighOf } from "../util/recapPeople.ts";
 import { rngFromSeed } from "../util/recapText.ts";
 import { decodeScoring } from "../util/gameTimeline.ts";
@@ -172,8 +172,9 @@ export type HubStory = {
 	away: { tid: number; pts: number };
 	winnerTid: number;
 	overtimes: number;
-	star?: HubLine;
-	loserStar?: HubLine;
+	// The man it is about: the one its headline names first, else the
+	// winners' best (the losers' when it was his night).
+	man?: HubLine;
 	comeback: number;
 	dog?: number;
 	streak?: number;
@@ -184,9 +185,7 @@ export type HubStory = {
 	// The score's margin through the game, home's side, every half minute,
 	// and where the periods ended (the lead story's picture).
 	flow?: { margins: number[]; step: number; periodEnds: number[] };
-	// Its play of the game, in 3D (the Nightly Recap's own pick).
-	play?: HubPlay;
-	// The star's shots, where the sim put them (the lead story's chart).
+	// Its man's shots, where the sim put them (the lead story's chart).
 	shots?: HubShot[];
 };
 
@@ -206,7 +205,7 @@ export type HubRace = Record<
 	}
 >;
 
-// A PLAY OF THE NIGHT: one of a game's recap plays (see
+// A PLAY OF THE GAME (its page): one of a game's recap plays (see
 // core/game/saveRecapReels.ts), shown on the 3D court from its own
 // possession as the Nightly Recap shows it.
 export type HubPlay = {
@@ -214,6 +213,8 @@ export type HubPlay = {
 	// Its line in the game's recap reel.
 	i: number;
 	kind: RecapPlayKind;
+	// What the recap calls it: "dunk", "hook shot", "three".
+	word: string;
 	pid: number;
 	name: string;
 	tid: number;
@@ -252,7 +253,6 @@ export type HubWireItem = {
 
 export type HubFront = {
 	stories: HubStory[];
-	plays: HubPlay[];
 	ladders: {
 		key: string;
 		name: string;
@@ -320,6 +320,15 @@ const flowOf = async (gid: number) => {
 	return { margins, step: FLOW_STEP, periodEnds: game.periodEnds };
 };
 
+const PLAY_WORD: Record<RecapPlayKind, string> = {
+	dunk: "dunk",
+	rim: "layup",
+	three: "three",
+	block: "block",
+	steal: "steal",
+	basket: "jumper",
+};
+
 // A recap play as the page shows it: who, when, the score after it.
 // (What it reads of a game: a recap's game, or a box score's.)
 type PlayGame = {
@@ -345,6 +354,14 @@ const hubPlayOf = (game: PlayGame, events: any[], p: RecapPlay): HubPlay => {
 	const nameOf = (pid: number | undefined) =>
 		people.find((x) => x.pid === pid)?.name;
 	const ast = nameOf(line.pidAst);
+	// (A basket that isn't at the rim or a three: off the low post, the
+	// recap's hook shot - see recapFinish.shotName - else a jumper.)
+	const word =
+		p.kind === "basket" &&
+		typeof line.type === "string" &&
+		line.type.startsWith("fgLowPost")
+			? "hook shot"
+			: PLAY_WORD[p.kind];
 	const [home, away] = game.teams as [
 		PlayGame["teams"][number],
 		PlayGame["teams"][number],
@@ -353,6 +370,7 @@ const hubPlayOf = (game: PlayGame, events: any[], p: RecapPlay): HubPlay => {
 		gid: game.gid,
 		i: p.i,
 		kind: p.kind,
+		word,
 		pid: p.pid,
 		name: nameOf(p.pid) ?? "",
 		tid: tidOfPlayer(game, p.pid),
@@ -368,47 +386,6 @@ const hubPlayOf = (game: PlayGame, events: any[], p: RecapPlay): HubPlay => {
 		away: { tid: away.tid, pts: away.pts },
 		score,
 	};
-};
-
-// The night's top plays: the shots that won or tied games first, then the
-// biggest of each game's recap picks - two a game at most, one a man, each
-// more of a kind (another dunk) counted for less.
-const NUM_PLAYS = 5;
-const PLAYS_A_GAME = 2;
-const SAME_KIND_PLAY = 0.75;
-const topPlaysOf = (
-	pool: { game: RecapGame; events: any[]; p: RecapPlay }[],
-): HubPlay[] => {
-	const out: typeof pool = [];
-	const perGame = new Map<number, number>();
-	const perKind = new Map<string, number>();
-	const men = new Set<number>();
-	const worth = (x: (typeof pool)[number]) =>
-		(x.p.winner ? 1000 : 0) +
-		x.p.w * SAME_KIND_PLAY ** (perKind.get(x.p.kind) ?? 0);
-	while (out.length < NUM_PLAYS) {
-		let best: (typeof pool)[number] | undefined;
-		for (const x of pool) {
-			if (
-				out.includes(x) ||
-				men.has(x.p.pid) ||
-				(perGame.get(x.game.gid) ?? 0) >= PLAYS_A_GAME
-			) {
-				continue;
-			}
-			if (!best || worth(x) > worth(best)) {
-				best = x;
-			}
-		}
-		if (!best) {
-			break;
-		}
-		out.push(best);
-		men.add(best.p.pid);
-		perGame.set(best.game.gid, (perGame.get(best.game.gid) ?? 0) + 1);
-		perKind.set(best.p.kind, (perKind.get(best.p.kind) ?? 0) + 1);
-	}
-	return out.map((x) => hubPlayOf(x.game, x.events, x.p));
 };
 
 // A man's shots in a game, from its recap's whole game (see
@@ -606,6 +583,13 @@ export const buildFront = async ({
 			w += Math.max(0, (story.star?.pts ?? 0) - 28);
 			story.weight = w;
 		}
+		// (Its man: the one the headline put first, as the page prints it.)
+		const named = namedIn(display, game)[0];
+		const man =
+			named ??
+			(story.kind === "monsterLoss" && story.loserStar
+				? story.loserStar
+				: (story.star ?? story.loserStar));
 		const [home, away] = game.teams;
 		stories.push({
 			gid: game.gid,
@@ -616,17 +600,7 @@ export const buildFront = async ({
 			away: { tid: away.tid, pts: away.pts },
 			winnerTid: story.W.tid,
 			overtimes: game.overtimes,
-			...(story.star
-				? { star: lineOf(story.star, tidOfPlayer(game, story.star.pid)) }
-				: {}),
-			...(story.loserStar
-				? {
-						loserStar: lineOf(
-							story.loserStar,
-							tidOfPlayer(game, story.loserStar.pid),
-						),
-					}
-				: {}),
+			...(man ? { man: lineOf(man, tidOfPlayer(game, man.pid)) } : {}),
 			comeback: story.comeback,
 			...(story.dog !== undefined ? { dog: story.dog } : {}),
 			...(story.streak !== undefined ? { streak: story.streak } : {}),
@@ -640,31 +614,10 @@ export const buildFront = async ({
 	const top = stories.slice(0, NUM_STORIES);
 	if (top[0]) {
 		top[0].flow = await flowOf(top[0].gid);
-		if (top[0].star) {
-			top[0].shots = await shotsOf(top[0].gid, top[0].star.pid);
+		if (top[0].man) {
+			top[0].shots = await shotsOf(top[0].gid, top[0].man.pid);
 		}
 	}
-
-	// The plays: each story's play of the game, and the night's best of all
-	// its games' recap picks (a Medium recap's).
-	const pool: { game: RecapGame; events: any[]; p: RecapPlay }[] = [];
-	for (const game of games) {
-		const row = await idb.cache.recapReels.get(game.gid);
-		if (!row || game.allStar) {
-			continue;
-		}
-		const story = stories.find((x) => x.gid === game.gid);
-		const mvp = story?.star?.pid;
-		const { events, plays } = row.reel;
-		const lead = pickRecapPlays(plays, 1, mvp)[0];
-		if (story && lead) {
-			story.play = hubPlayOf(game, events, lead);
-		}
-		for (const p of pickRecapPlays(plays, 6, mvp)) {
-			pool.push({ game, events, p });
-		}
-	}
-	const plays = topPlaysOf(pool);
 
 	// The races, with each man's move since a week before.
 	const ladders: HubFront["ladders"] = [];
@@ -753,7 +706,6 @@ export const buildFront = async ({
 
 	return {
 		stories: top,
-		plays,
 		ladders,
 		...(race ? { race } : {}),
 		wire,

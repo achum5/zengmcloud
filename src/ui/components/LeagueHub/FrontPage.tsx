@@ -14,7 +14,7 @@ import type {
 	HubPlay,
 	HubStory,
 } from "../../../worker/views/dailyScheduleHub.ts";
-import { subReel, type RecapPlayKind } from "../../../common/recapReel.ts";
+import { subReel } from "../../../common/recapReel.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { ClipCourt } from "../../views/LiveGame/gamecast/HighlightClip.tsx";
 import { spanOf } from "../NightlyRecap/index.tsx";
@@ -203,17 +203,8 @@ const useShownPlay = () =>
 		() => shownPlay,
 	);
 
-const KIND_WORD: Record<RecapPlayKind, string> = {
-	dunk: "dunk",
-	rim: "layup",
-	three: "three",
-	block: "block",
-	steal: "steal",
-	basket: "jumper",
-};
-
 export const playTitle = (p: HubPlay) =>
-	`${lastName(p.name)} ${p.andOne ? "and-one " : ""}${KIND_WORD[p.kind]}${
+	`${lastName(p.name)} ${p.andOne ? "and-one " : ""}${p.word}${
 		p.winner === "won" ? " wins it" : p.winner === "tied" ? " forces OT" : ""
 	}`;
 
@@ -364,25 +355,6 @@ export const Highlight = ({
 	);
 };
 
-// THE NIGHT'S TOP PLAYS, each a tap from the 3D court.
-export const PlaysOfTheNight = ({
-	plays,
-	season,
-}: {
-	plays: HubPlay[];
-	season: number;
-}) =>
-	plays.length > 0 ? (
-		<section className="fp-hls">
-			<h2 className="lh-section-title">Plays of the night</h2>
-			<div className="fp-hl-row">
-				{plays.map((p) => (
-					<Highlight key={`${p.gid}:${p.i}`} play={p} season={season} />
-				))}
-			</div>
-		</section>
-	) : null;
-
 export const LeadStoryCard = ({
 	season,
 	story,
@@ -393,13 +365,12 @@ export const LeadStoryCard = ({
 	const teamOf = useHubTeam();
 	const colorsOf = useColorsOf();
 	const winner = teamOf(story.winnerTid);
-	const star = story.star;
+	const star = story.man;
 	const starTid = star ? star.tid : story.winnerTid;
 	const starTeam = star ? teamOf(star.tid) : winner;
 	const home = teamOf(story.home.tid);
 	const away = teamOf(story.away.tid);
 	const abbrevOf = (tid: number) => teamOf(tid)?.abbrev ?? "";
-	const play = story.play;
 	return (
 		<div className="fp-lead" style={teamVars(colorsOf(starTid))}>
 			<a
@@ -425,16 +396,6 @@ export const LeadStoryCard = ({
 								))}
 							</span>
 						</div>
-					) : null}
-					{play ? (
-						<button
-							type="button"
-							className="fp-lead-play"
-							onClick={() => showPlay(play)}
-						>
-							<PlayMark />
-							<span>{playTitle(play)}</span>
-						</button>
 					) : null}
 				</div>
 				{starTeam?.imgURL ? (
@@ -479,47 +440,28 @@ export const LeadStoryCard = ({
 	);
 };
 
-// A story's picture: the man it's about, his whole face on his team's color
-// (the loser's man when it's his night), or the winner's logo.
-const tileMan = (s: HubStory): HubLine | undefined =>
-	s.kind === "monsterLoss" && s.loserStar
-		? s.loserStar
-		: (s.star ?? s.loserStar);
-
+// A story's picture: the man it's about, his whole face on his team's color,
+// or the winner's logo.
 const StoryTile = ({ season, story }: { season: number; story: HubStory }) => {
 	const teamOf = useHubTeam();
 	const colorsOf = useColorsOf();
 	const home = teamOf(story.home.tid);
 	const abbrevOf = (tid: number) => teamOf(tid)?.abbrev ?? "";
-	const p = tileMan(story);
+	const p = story.man;
 	const picTid = p ? p.tid : story.winnerTid;
 	const picTeam = teamOf(picTid);
-	const play = story.play;
-	const pic = p ? (
-		<Picture pid={p.pid} season={season} tid={p.tid} />
-	) : (
-		<Logo url={picTeam?.imgURL} size={40} />
-	);
 	return (
 		<div className="fp-story">
-			{play ? (
-				<button
-					type="button"
-					className="fp-story-pic fp-story-playable"
-					style={teamVars(colorsOf(picTid))}
-					onClick={() => showPlay(play)}
-					aria-label={`Play ${playTitle(play)}`}
-				>
-					{p ? <PicLogo url={picTeam?.imgURL} /> : null}
-					{pic}
-					<PlayMark />
-				</button>
-			) : (
-				<div className="fp-story-pic" style={teamVars(colorsOf(picTid))}>
-					{p ? <PicLogo url={picTeam?.imgURL} /> : null}
-					{pic}
-				</div>
-			)}
+			<div className="fp-story-pic" style={teamVars(colorsOf(picTid))}>
+				{p ? (
+					<>
+						<PicLogo url={picTeam?.imgURL} />
+						<Picture pid={p.pid} season={season} tid={p.tid} />
+					</>
+				) : (
+					<Logo url={picTeam?.imgURL} size={40} />
+				)}
+			</div>
 			<div className="fp-story-text">
 				<a
 					className="fp-story-head fp-stretch"

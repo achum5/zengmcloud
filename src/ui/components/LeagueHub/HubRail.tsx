@@ -307,11 +307,7 @@ export const HubStandings = ({
 				<RaceChart
 					race={race[conf.name]!}
 					userTids={userTids ?? [userTid]}
-					cuts={
-						standings.race?.byConf
-							? [standings.race.direct, standings.race.reach]
-							: undefined
-					}
+					cuts={standings.lines}
 				/>
 			) : null}
 			<table className="lh-standings">
@@ -334,9 +330,9 @@ export const HubStandings = ({
 								key={tid}
 								className={clsx({
 									"lh-user": tid === userTid,
-									"lh-cut":
-										standings.playoffSpots !== undefined &&
-										t.rank === standings.playoffSpots,
+									// (The Standings page's lines: the play-in's, the
+									// playoffs'.)
+									"lh-cut": !top25 && standings.lines?.includes(t.rank),
 								})}
 							>
 								<td className="lh-rank">{t.rank}</td>

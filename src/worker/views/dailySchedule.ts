@@ -1015,6 +1015,7 @@ export default defineView({
 						(await idb.merged.games.getAll({ season: inputs.season })).filter(
 							(game) => !gate?.hidden.has(game.gid),
 						),
+						liveRows,
 					);
 				}
 

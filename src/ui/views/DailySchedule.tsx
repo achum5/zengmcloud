@@ -35,8 +35,6 @@ import { LeadStory } from "../components/LeagueHub/LeadStory.tsx";
 import {
 	LeadStoryCard,
 	Ladders,
-	PlayHost,
-	PlaysOfTheNight,
 	StoryTiles,
 	WholeNight,
 	Wire,
@@ -826,8 +824,6 @@ const DailySchedule = ({
 								<>
 									<div className={pane("recap", 1, "fp-top")}>
 										<LeadStoryCard season={season} story={front.stories[0]!} />
-										<PlaysOfTheNight plays={front.plays} season={season} />
-										<PlayHost />
 									</div>
 									<div className={pane("recap", 3)}>
 										<StoryTiles
