@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1457,
+		date: "2026-12-15",
+		text: "Every 3D picture has the same controls now: a game, a replay, a player's highlights, the Nightly Recap and a play opened on its own. Back, play/pause and next where they fit, then the sound, the gear and full size, always in the same spots. The speed is under the gear in all of them and is one setting, so a speed picked in one is the speed of them all (the recap's length is under its gear too). A player's highlights and plays opened on their own can be paused now.",
+	},
+	{
 		n: 1456,
 		date: "2026-12-15",
 		text: "3D games: when a player changes his stride in the middle of a pass, his throwing arm keeps going with the throw instead of hanging back where it was, so the ball leaves his hands on a real throw. A player pulling up off the dribble keeps his speed a little longer and brakes in the last moments before he jumps, the way NBA players do.",

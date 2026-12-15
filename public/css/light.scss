@@ -1584,9 +1584,18 @@ tr.table-warning:hover > td {
 		margin-bottom: 0 !important;
 	}
 }
-// The Nightly Recap full size: the picture alone, nothing under it.
-.nightly-recap-big .mb-3 {
+// Full size: the picture alone, nothing under it.
+.gamecast-court-big .mb-3 {
 	margin-bottom: 0 !important;
+}
+// A tap anywhere on it opens it full size (a headline's: see CourtFrame).
+.gamecast-court-open {
+	position: absolute;
+	inset: 0;
+	z-index: 6;
+	background: transparent;
+	border: none;
+	cursor: zoom-in;
 }
 
 // Play / pause / speed, small, over the picture: bottom right on a wide
@@ -1596,7 +1605,8 @@ tr.table-warning:hover > td {
 	position: absolute;
 	right: 8px;
 	top: 8px;
-	z-index: 5;
+	// (Over a recap's cards and the tap that opens a headline full size.)
+	z-index: 7;
 	opacity: 0.85;
 	transition: opacity 0.15s;
 	&:hover,
@@ -1631,6 +1641,21 @@ tr.table-warning:hover > td {
 		padding: 0.2rem 0.45rem !important;
 		border-radius: var(--bs-border-radius-sm);
 		color: #fff !important;
+	}
+}
+// How far along (a recap's games, a player's highlights): dark like the
+// buttons beside it, over the picture.
+.court-controls-count {
+	align-self: stretch;
+	display: flex;
+	align-items: center;
+	padding: 0 0.25rem;
+	font-size: 0.8rem;
+	color: var(--bs-secondary-color);
+	.gamecast-controls & {
+		color: #fff;
+		background-color: rgba(10, 10, 14, 0.72);
+		border-radius: var(--bs-border-radius-sm);
 	}
 }
 @include media-breakpoint-down(lg) {

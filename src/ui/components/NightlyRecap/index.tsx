@@ -1,4 +1,3 @@
-import { Dropdown } from "react-bootstrap";
 import {
 	type ReactNode,
 	Suspense,
@@ -35,14 +34,10 @@ import {
 import { toWorker } from "../../util/toWorker.ts";
 import { logLine } from "../../views/LiveGame/court3d/runLog.ts";
 import { helpers } from "../../util/helpers.ts";
-import {
-	FULL_SIZE,
-	FullSizeButton,
-	NARROW_W,
-	useControlsUp,
-	useFullSize,
-	useFullSizeWidth,
-} from "../pictureControls.tsx";
+import { NARROW_W } from "../pictureControls.tsx";
+import { CourtFrame } from "../../views/LiveGame/gamecast/CourtFrame.tsx";
+import { CourtControls } from "../../views/LiveGame/CourtControls.tsx";
+import { useCourt3DSpeed } from "../../views/LiveGame/court3d/speedSetting.ts";
 import {
 	FinalCard,
 	GameRecapCard,
@@ -70,14 +65,6 @@ const readLength = (): RecapLength => {
 		? (raw as RecapLength)
 		: DEFAULT_RECAP_LENGTH;
 };
-
-// How fast the plays run on the 3D court, picked on each device (the cards
-// keep their own time).
-const RECAP_SPEEDS = [1, 2] as const;
-type RecapSpeed = (typeof RECAP_SPEEDS)[number];
-const SPEED_KEY = "nightlyRecapSpeed";
-const readSpeed = (): RecapSpeed =>
-	safeLocalStorage.getItem(SPEED_KEY) === "2" ? 2 : 1;
 
 type Feed = {
 	events: any[];
@@ -541,11 +528,10 @@ const NightlyRecap = ({
 	}, [night]);
 
 	const [length, setLengthState] = useState(readLength);
-	const [speed, setSpeedState] = useState(readSpeed);
-	const setSpeed = (next: RecapSpeed) => {
-		setSpeedState(next);
-		safeLocalStorage.setItem(SPEED_KEY, String(next));
-	};
+	// How fast the plays run on the 3D court: as fast as every 3D picture
+	// goes on this device (see speedSetting.ts) - the cards keep their own
+	// time.
+	const [speed] = useCourt3DSpeed();
 	// Which segment (0: the open), or none yet (the poster).
 	const [at, setAt] = useState<number | undefined>();
 	const [paused, setPaused] = useState(false);
@@ -676,9 +662,7 @@ const NightlyRecap = ({
 	};
 	// (Held, as well as paused - but not full size, where nothing else is
 	// on the screen.)
-	const rootRef = useRef<HTMLDivElement | null>(null);
-	const { big, open: openBig, close: closeBig } = useFullSize(rootRef);
-	const bigWidth = useFullSizeWidth(big);
+	const [big, setBig] = useState(false);
 	const stopped = paused || (hold && !big);
 	useHold(segment?.kind === "open", OPEN_MS, stopped, () => go(1));
 
@@ -705,10 +689,6 @@ const NightlyRecap = ({
 		}
 	}, [night]);
 
-	// The controls over the picture: up while it is paused or not yet
-	// playing, and for a moment after a touch or the mouse moves over it.
-	const shown = useControlsUp(paused || at === undefined);
-
 	if (!night || night.games.length === 0) {
 		return null;
 	}
@@ -721,23 +701,6 @@ const NightlyRecap = ({
 			setTake((n) => n + 1);
 		}
 	};
-
-	const button = (label: string, icon: string, onClick: () => void) => (
-		<button
-			type="button"
-			className="btn btn-sm btn-light-bordered"
-			title={label}
-			aria-label={label}
-			onClick={onClick}
-		>
-			<span
-				className={`glyphicon glyphicon-${icon.replace("back:", "")}`}
-				style={
-					icon.startsWith("back:") ? { transform: "scaleX(-1)" } : undefined
-				}
-			/>
-		</button>
-	);
 
 	const playing = {
 		feeds,
@@ -756,160 +719,114 @@ const NightlyRecap = ({
 		games.push(readying);
 	}
 
-	return (
-		<div ref={rootRef} style={big ? FULL_SIZE : undefined}>
-			<div
-				ref={wrapRef}
-				className={
-					big ? "position-relative nightly-recap-big" : "position-relative"
+	// The controls every 3D picture has (see CourtControls): up while it is
+	// paused or not yet playing, and for a moment after a touch or the mouse
+	// moves over it. Back and on a game at a time, its length under the gear.
+	const controls = (
+		<CourtControls
+			paused={paused || at === undefined}
+			onPlay={() => {
+				if (at === undefined) {
+					go(0);
+				} else {
+					setPaused(false);
 				}
-				style={big ? { width: bigWidth } : undefined}
-				onPointerMove={shown.wake}
-				onPointerDown={shown.wake}
-			>
-				{games.map((k) => {
-					const s = segments[k];
-					return s?.kind === "game" ? (
-						<RecapGame
-							key={`${k}|${length}|${take}`}
-							game={s.game}
-							length={length}
-							{...playing}
-							active={k === at}
-							onFinal={() => setFinalAt(k)}
-						/>
-					) : null;
-				})}
-				{segment?.kind === "open" ? (
-					<Frame narrow={narrow}>
-						<RecapPoster key={take} when={night.when} narrow={narrow} open />
-					</Frame>
-				) : segment?.kind === "game" ? null : (
-					<Frame narrow={narrow}>
-						<RecapPoster when={night.when} narrow={narrow}>
-							<button
-								type="button"
-								aria-label="Play the recap"
-								title="Play"
-								onClick={() => go(0)}
-								style={{
-									position: "absolute",
-									inset: 0,
-									background: "transparent",
-									border: "none",
-									cursor: "pointer",
-								}}
-							>
-								<svg
-									aria-hidden
-									viewBox="0 0 48 48"
+			}}
+			onPause={() => setPaused(true)}
+			{...(at === undefined
+				? {}
+				: {
+						back: { label: "Previous", onClick: () => go(at - 1) },
+						next: { label: "Next", onClick: () => go(at + 1) },
+					})}
+			count={
+				at !== undefined && at >= 1 && !narrow
+					? `${at}/${segments.length - 1}`
+					: undefined
+			}
+			menu={{
+				lists: [
+					{
+						key: "length",
+						name: "Length",
+						value: `${RECAP_LENGTHS.find((row) => row.key === length)?.label ?? length} · ${minutes(night, length, speed)} min`,
+						choices: RECAP_LENGTHS.map((row) => ({
+							key: row.key,
+							text: `${row.label} · ${minutes(night, row.key, speed)} min`,
+							on: row.key === length,
+							onPick: () => setLength(row.key),
+						})),
+					},
+				],
+			}}
+		/>
+	);
+
+	return (
+		<CourtFrame
+			fullSize
+			paused={paused || at === undefined}
+			openOnTap={headline && at !== undefined}
+			onBig={setBig}
+			controls={controls}
+			court={
+				<div ref={wrapRef} className="position-relative">
+					{games.map((k) => {
+						const s = segments[k];
+						return s?.kind === "game" ? (
+							<RecapGame
+								key={`${k}|${length}|${take}`}
+								game={s.game}
+								length={length}
+								{...playing}
+								active={k === at}
+								onFinal={() => setFinalAt(k)}
+							/>
+						) : null;
+					})}
+					{segment?.kind === "open" ? (
+						<Frame narrow={narrow}>
+							<RecapPoster key={take} when={night.when} narrow={narrow} open />
+						</Frame>
+					) : segment?.kind === "game" ? null : (
+						<Frame narrow={narrow}>
+							<RecapPoster when={night.when} narrow={narrow}>
+								<button
+									type="button"
+									aria-label="Play the recap"
+									title="Play"
+									onClick={() => go(0)}
 									style={{
 										position: "absolute",
-										left: "50%",
-										top: `${(posterTitleTop(narrow) + (narrow ? 0.3 : 0.32)) * 100}%`,
-										transform: "translate(-50%, -50%)",
-										width: "clamp(44px, 8cqw, 76px)",
-										height: "clamp(44px, 8cqw, 76px)",
-										filter: "drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35))",
+										inset: 0,
+										background: "transparent",
+										border: "none",
+										cursor: "pointer",
 									}}
 								>
-									<circle cx="24" cy="24" r="24" fill="#fff" />
-									<path d="M 19 15 L 34 24 L 19 33 Z" fill="#13297a" />
-								</svg>
-							</button>
-						</RecapPoster>
-					</Frame>
-				)}
-				{headline && !big && at !== undefined ? (
-					<button
-						type="button"
-						aria-label="Full size"
-						title="Full size"
-						onClick={openBig}
-						style={{
-							position: "absolute",
-							inset: 0,
-							zIndex: 6,
-							background: "transparent",
-							border: "none",
-							cursor: "zoom-in",
-						}}
-					/>
-				) : null}
-				<div
-					{...shown.controls}
-					className="gamecast-controls d-flex align-items-center gap-1"
-					style={{ zIndex: 7, ...shown.hidden }}
-				>
-					{at !== undefined ? (
-						<>
-							{button("Previous", "back:step-forward", () => go(at - 1))}
-							{button(
-								paused ? "Play" : "Pause",
-								paused ? "play" : "pause",
-								() => setPaused((p) => !p),
-							)}
-							{button("Next", "step-forward", () => go(at + 1))}
-							{at >= 1 && !narrow ? (
-								<span
-									className="small px-1"
-									style={{
-										color: "#fff",
-										background: "rgba(10, 10, 14, 0.72)",
-										borderRadius: "var(--bs-border-radius-sm)",
-										alignSelf: "stretch",
-										display: "flex",
-										alignItems: "center",
-									}}
-								>
-									{at}/{segments.length - 1}
-								</span>
-							) : null}
-						</>
-					) : null}
-					<Dropdown align="end">
-						<Dropdown.Toggle
-							id="nightly-recap-speed"
-							className="btn-light-bordered"
-							variant={"no-class" as any}
-							title="Speed of the plays"
-						>
-							{speed}x
-						</Dropdown.Toggle>
-						<Dropdown.Menu>
-							{RECAP_SPEEDS.map((s) => (
-								<Dropdown.Item
-									key={s}
-									active={s === speed}
-									onClick={() => {
-										setSpeed(s);
-									}}
-								>
-									{s}x
-								</Dropdown.Item>
-							))}
-						</Dropdown.Menu>
-					</Dropdown>
-					<select
-						className="form-select form-select-sm"
-						style={{ width: "auto" }}
-						aria-label="Recap length"
-						value={length}
-						onChange={(event) => {
-							setLength(event.target.value as RecapLength);
-						}}
-					>
-						{RECAP_LENGTHS.map((row) => (
-							<option key={row.key} value={row.key}>
-								{narrow ? row.short : row.label} ·{" "}
-								{minutes(night, row.key, speed)} min
-							</option>
-						))}
-					</select>
-					<FullSizeButton big={big} open={openBig} close={closeBig} />
+									<svg
+										aria-hidden
+										viewBox="0 0 48 48"
+										style={{
+											position: "absolute",
+											left: "50%",
+											top: `${(posterTitleTop(narrow) + (narrow ? 0.3 : 0.32)) * 100}%`,
+											transform: "translate(-50%, -50%)",
+											width: "clamp(44px, 8cqw, 76px)",
+											height: "clamp(44px, 8cqw, 76px)",
+											filter: "drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35))",
+										}}
+									>
+										<circle cx="24" cy="24" r="24" fill="#fff" />
+										<path d="M 19 15 L 34 24 L 19 33 Z" fill="#13297a" />
+									</svg>
+								</button>
+							</RecapPoster>
+						</Frame>
+					)}
 				</div>
-			</div>
-		</div>
+			}
+		/>
 	);
 };
 

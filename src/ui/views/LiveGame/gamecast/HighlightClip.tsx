@@ -5,6 +5,8 @@ import processLiveGameEventsBasketball from "../../../util/processLiveGameEvents
 import { PictureSpace } from "../../../components/pictureControls.tsx";
 import type { RecapPick } from "../court3d/recapPlays.ts";
 import { useCourt3DSpeed } from "../court3d/speedSetting.ts";
+import { CourtControls } from "../CourtControls.tsx";
+import { CourtFrame } from "./CourtFrame.tsx";
 import type { ShotSpot } from "./shots.ts";
 
 // The court's code, fetched the first time a court is wanted - or ahead of
@@ -265,6 +267,75 @@ export const ClipCourt = ({
 	);
 };
 
+// A PLAY ON ITS OWN (a highlight, a play of the night) with the controls
+// every 3D picture has (see CourtControls): pause, and once it has played
+// through, watch it again; the sound, the speed and the camera; full size.
+// (`held`: not to play yet - see PlayCourt.)
+export const PlayClip = ({
+	events,
+	start,
+	end,
+	initialBoxScore,
+	held = false,
+	flush,
+	onDone,
+	onFail,
+	onShowable,
+}: {
+	events: any[];
+	start: number;
+	end: number;
+	initialBoxScore: any;
+	held?: boolean;
+	flush?: boolean;
+	onDone?: () => void;
+	onFail: () => void;
+	onShowable?: () => void;
+}) => {
+	const [take, setTake] = useState(0);
+	const [paused, setPaused] = useState(false);
+	const [done, setDone] = useState(false);
+	const again = () => {
+		setTake((n) => n + 1);
+		setDone(false);
+		setPaused(false);
+	};
+	return (
+		<CourtFrame
+			fullSize
+			paused={paused || done}
+			court={
+				<Suspense fallback={<PictureSpace flush={flush} />}>
+					<ClipCourt
+						key={take}
+						events={events}
+						start={start}
+						end={end}
+						initialBoxScore={initialBoxScore}
+						paused={paused || held}
+						flush={flush}
+						onAgain={again}
+						onDone={() => {
+							setDone(true);
+							onDone?.();
+						}}
+						onFail={onFail}
+						onShowable={onShowable}
+					/>
+				</Suspense>
+			}
+			controls={
+				<CourtControls
+					paused={paused}
+					onPlay={() => setPaused(false)}
+					onPause={() => setPaused(true)}
+					again={done ? again : undefined}
+				/>
+			}
+		/>
+	);
+};
+
 // A HIGHLIGHT PLAYED RIGHT THERE, under its row: the 3D court on just that
 // play (see spanOfPlay) - from `first` to `last`, the game's events
 // consumed - as it happened in the game: the period it is in staged just as
@@ -295,26 +366,21 @@ export const HighlightClip = ({
 		}),
 		[opened, first, last],
 	);
-	const [take, setTake] = useState(0);
 	const [failed, setFailed] = useState(false);
 	if (failed) {
 		return null;
 	}
 	return (
-		<Suspense fallback={<PictureSpace />}>
-			<ClipCourt
-				key={take}
-				events={clip.events}
-				start={clip.start}
-				end={clip.end}
-				initialBoxScore={opened.initialBoxScore}
-				onAgain={() => setTake((n) => n + 1)}
-				onDone={onDone}
-				onFail={() => {
-					setFailed(true);
-					onFail?.();
-				}}
-			/>
-		</Suspense>
+		<PlayClip
+			events={clip.events}
+			start={clip.start}
+			end={clip.end}
+			initialBoxScore={opened.initialBoxScore}
+			onDone={onDone}
+			onFail={() => {
+				setFailed(true);
+				onFail?.();
+			}}
+		/>
 	);
 };

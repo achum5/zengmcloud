@@ -1,4 +1,5 @@
 import {
+	Fragment,
 	useEffect,
 	useLayoutEffect,
 	useRef,
@@ -28,14 +29,17 @@ import {
 } from "./court3d/cameraSetting.ts";
 import { lensOf, SPOT_NAMES, standOf } from "./court3d/cameraView.ts";
 import { setPacing, usePacing } from "./court3d/pacing.ts";
-import { COURT3D_SPEEDS, type Court3DSpeed } from "./court3d/setting.ts";
+import { COURT3D_SPEEDS } from "./court3d/setting.ts";
+import { useCourt3DSpeed } from "./court3d/speedSetting.ts";
 
 // THE 3D GAME'S SETTINGS, under the gear, the way a video player has them: a
 // short list of what is set to what, each opening the list of what it can
-// be. How to watch it (every play, the key plays, the condensed game), how
-// fast, the camera (where it stands, what it follows, how far in), whose
-// broadcast it's on. Saved on this device - the broadcast, for this game
-// only.
+// be. How fast (one speed for every 3D picture on this device: see
+// speedSetting.ts) and the camera (where it stands, what it follows, how far
+// in) wherever a game is shown in 3D - and a picture's own: for a game, how
+// to watch it (every play, the key plays, the condensed game) and whose
+// broadcast it's on; for the Nightly Recap, its length (see `lists`). Saved
+// on this device - the broadcast, for this game only.
 
 export type BroadcastPick = {
 	// The game's teams, visitors first.
@@ -51,6 +55,20 @@ export type FollowTeam = {
 	players: { pid: number; name: string }[];
 };
 
+// One more of a picture's own settings: a line of the first list, opening
+// the list of what it can be (the Nightly Recap's length).
+export type WatchList = {
+	key: string;
+	name: string;
+	value: ReactNode;
+	choices: {
+		key: string;
+		text: ReactNode;
+		on: boolean;
+		onPick: () => void;
+	}[];
+};
+
 type Page =
 	| "main"
 	| "watch"
@@ -60,7 +78,8 @@ type Page =
 	| "camera"
 	| "spot"
 	| "follow"
-	| "tv";
+	| "tv"
+	| `list:${string}`;
 
 const Chevron = () => (
 	<svg
@@ -102,25 +121,18 @@ const GearIcon = () => (
 const zoomText = (z: number) => `${z.toFixed(2).replace(/0$/, "")}x`;
 const lastName = (name: string) => name.split(" ").slice(1).join(" ") || name;
 
-const WatchMenu = ({
-	keyPlays,
-	onKeyPlays,
-	condensed,
-	onCondensed,
-	speed,
-	onSpeed,
-	broadcast,
-	followable,
-	label,
-	buttonClassName = "btn btn-link p-0 ms-2 border-0 text-body-secondary lh-1 d-inline-flex align-items-center",
-}: {
-	keyPlays: KeyPlaySettings;
-	onKeyPlays: (value: KeyPlaySettings) => void;
+export type WatchMenuProps = {
+	// How to watch a game (every play or the key plays) - a game's only.
+	keyPlays?: KeyPlaySettings;
+	onKeyPlays?: (value: KeyPlaySettings) => void;
 	// The condensed game (see court3d/condensed.ts) - basketball's only.
 	condensed?: boolean;
 	onCondensed?: (on: boolean) => void;
-	speed: Court3DSpeed;
-	onSpeed: (speed: Court3DSpeed) => void;
+	// Its speed not this device's to pick (a league-mate's game, followed:
+	// it goes at theirs).
+	fixedSpeed?: boolean;
+	// The picture's own other settings, over the speed.
+	lists?: WatchList[];
 	// A game on its teams' own broadcasts: whose to watch it on.
 	broadcast?: BroadcastPick;
 	// Whom the camera can follow.
@@ -128,8 +140,22 @@ const WatchMenu = ({
 	// Beside the gear.
 	label?: ReactNode;
 	buttonClassName?: string;
-}) => {
+};
+
+const WatchMenu = ({
+	keyPlays,
+	onKeyPlays,
+	condensed,
+	onCondensed,
+	fixedSpeed,
+	lists,
+	broadcast,
+	followable,
+	label,
+	buttonClassName = "btn btn-link p-0 ms-2 border-0 text-body-secondary lh-1 d-inline-flex align-items-center",
+}: WatchMenuProps) => {
 	const basketball = __SPORT === "basketball";
+	const [speed, setSpeed] = useCourt3DSpeed();
 	const [open, setOpen] = useState(false);
 	const [page, setPage] = useState<Page>("main");
 	const rootRef = useRef<HTMLDivElement | null>(null);
@@ -200,11 +226,14 @@ const WatchMenu = ({
 	}, [open, page]);
 
 	const setKeys = (next: Partial<KeyPlaySettings>) => {
+		if (!keyPlays) {
+			return;
+		}
 		const v = parseKeyPlays({ ...keyPlays, ...next });
 		setKeyPlays(v);
-		onKeyPlays(v);
+		onKeyPlays?.(v);
 	};
-	const mode: "all" | "key" | "condensed" = keyPlays.on
+	const mode: "all" | "key" | "condensed" = keyPlays?.on
 		? "key"
 		: condensed
 			? "condensed"
@@ -214,7 +243,7 @@ const WatchMenu = ({
 			setKeys({ on: true });
 			onCondensed?.(false);
 		} else {
-			if (keyPlays.on) {
+			if (keyPlays?.on) {
 				setKeys({ on: false });
 			}
 			onCondensed?.(next === "condensed");
@@ -226,7 +255,7 @@ const WatchMenu = ({
 		condensed: "Condensed",
 	};
 	const minutes: number[] = [...KEY_PLAY_PRESETS];
-	if (!minutes.includes(keyPlays.minutes)) {
+	if (keyPlays && !minutes.includes(keyPlays.minutes)) {
 		minutes.push(keyPlays.minutes);
 		minutes.sort((a, b) => a - b);
 	}
@@ -305,7 +334,7 @@ const WatchMenu = ({
 				min={KEY_PLAY_LIMITS[key][0]}
 				max={KEY_PLAY_LIMITS[key][1]}
 				step={step}
-				value={typed[key] ?? keyPlays[key]}
+				value={typed[key] ?? keyPlays?.[key]}
 				onChange={(e) => {
 					const text = e.target.value;
 					setTyped((t) => ({ ...t, [key]: text }));
@@ -361,8 +390,19 @@ const WatchMenu = ({
 		</label>
 	);
 
+	const list = page.startsWith("list:")
+		? lists?.find((l) => `list:${l.key}` === page)
+		: undefined;
+
 	let body: ReactNode;
-	if (page === "watch") {
+	if (list) {
+		body = (
+			<>
+				{back(list.name)}
+				{list.choices.map((c) => choice(c.key, c.text, c.on, c.onPick))}
+			</>
+		);
+	} else if (page === "watch") {
 		body = (
 			<>
 				{back("Watch")}
@@ -391,7 +431,7 @@ const WatchMenu = ({
 				) : null}
 			</>
 		);
-	} else if (page === "minutes") {
+	} else if (page === "minutes" && keyPlays) {
 		body = (
 			<>
 				{back("Length")}
@@ -415,7 +455,7 @@ const WatchMenu = ({
 			<>
 				{back("Speed")}
 				{COURT3D_SPEEDS.map((s) =>
-					choice(s, `${s}x`, s === speed, () => onSpeed(s)),
+					choice(s, `${s}x`, s === speed, () => setSpeed(s)),
 				)}
 			</>
 		);
@@ -562,8 +602,8 @@ const WatchMenu = ({
 	} else {
 		body = (
 			<>
-				{row("watch", "Watch", modeText[mode])}
-				{mode === "key" ? (
+				{keyPlays ? row("watch", "Watch", modeText[mode]) : null}
+				{keyPlays && mode === "key" ? (
 					<>
 						{row("minutes", "Length", `${keyPlays.minutes} min`)}
 						{row(
@@ -573,7 +613,12 @@ const WatchMenu = ({
 						)}
 					</>
 				) : null}
-				{row("speed", "Speed", `${speed}x`)}
+				{lists?.map((l) => (
+					<Fragment key={l.key}>
+						{row(`list:${l.key}`, l.name, l.value)}
+					</Fragment>
+				))}
+				{fixedSpeed ? null : row("speed", "Speed", `${speed}x`)}
 				{basketball
 					? row(
 							"camera",

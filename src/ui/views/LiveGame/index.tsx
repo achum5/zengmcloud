@@ -1,5 +1,4 @@
 import clsx from "clsx";
-import { Dropdown } from "react-bootstrap";
 import { clearCourtRng, courtRandom, seedCourtRng } from "./courtRng.ts";
 import { renderBegins, renderEnds, renderLong } from "./court3d/renderTime.ts";
 import { logLine } from "./court3d/runLog.ts";
@@ -22,18 +21,18 @@ import {
 import { TeamLogoInline } from "../../components/TeamLogoInline.tsx";
 import { useHideTitleBar } from "../../components/TeamBanner.tsx";
 import { MatchupLine } from "./MatchupLine.tsx";
-import WatchMenu, {
-	type BroadcastPick,
-	type FollowTeam,
+import type {
+	BroadcastPick,
+	FollowTeam,
+	WatchMenuProps,
 } from "./WatchMenu.tsx";
+import { CourtControls } from "./CourtControls.tsx";
 import {
 	CONDENSED_KEYS,
 	getCondensed,
 	isCondensedKeys,
 	setCondensed,
 } from "./court3d/condensed.ts";
-import SoundButton from "./court3d/sound/SoundButton.tsx";
-import { SOUND_SHOWN } from "./court3d/sound/setting.ts";
 import type { LocalBroadcasts } from "../../../common/scoreBug.ts";
 import useTitleBar from "../../hooks/useTitleBar.tsx";
 import { helpers } from "../../util/helpers.ts";
@@ -85,12 +84,7 @@ import LiveCourt, {
 	type CourtZone,
 } from "./LiveCourt.tsx";
 import LiveField, { type FieldScene } from "./LiveField.tsx";
-import {
-	COURT3D_SPEEDS,
-	getLiveGameView,
-	parseLiveGameView,
-	type Court3DSpeed,
-} from "./court3d/setting.ts";
+import { getLiveGameView, parseLiveGameView } from "./court3d/setting.ts";
 import { useCourt3DSpeed } from "./court3d/speedSetting.ts";
 import { getKeyPlays, parseKeyPlays } from "./court3d/keyPlays.ts";
 import type { FollowReport, Shown } from "./court3d/follow.ts";
@@ -413,66 +407,6 @@ const speedToMs = (speed: number) => {
 	return 4000 / 1.2 ** speed;
 };
 
-// The 3D court's speeds, in place of the slider.
-const Court3DSpeeds = ({
-	value,
-	onChange,
-}: {
-	value: Court3DSpeed;
-	onChange: (speed: Court3DSpeed) => void;
-}) => (
-	<div className="btn-group btn-group-sm" role="group" title="Speed">
-		{COURT3D_SPEEDS.map((s) => (
-			<button
-				key={s}
-				type="button"
-				className={`btn ${s === value ? "btn-primary" : "btn-outline-primary"}`}
-				onClick={() => {
-					onChange(s);
-				}}
-			>
-				{s}x
-			</button>
-		))}
-	</div>
-);
-
-// The same, as one small button (the controls laid over the gamecast's
-// court).
-const Court3DSpeedMenu = ({
-	id = "court3d-speed",
-	value,
-	onChange,
-}: {
-	id?: string;
-	value: Court3DSpeed;
-	onChange: (speed: Court3DSpeed) => void;
-}) => (
-	<Dropdown align="end">
-		<Dropdown.Toggle
-			id={id}
-			className="btn-light-bordered"
-			variant={"no-class" as any}
-			title="Speed"
-		>
-			{value}x
-		</Dropdown.Toggle>
-		<Dropdown.Menu>
-			{COURT3D_SPEEDS.map((s) => (
-				<Dropdown.Item
-					key={s}
-					active={s === value}
-					onClick={() => {
-						onChange(s);
-					}}
-				>
-					{s}x
-				</Dropdown.Item>
-			))}
-		</Dropdown.Menu>
-	</Dropdown>
-);
-
 const getNavigateWarning = (
 	exhibition: boolean | undefined,
 	replay: boolean | undefined,
@@ -531,7 +465,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 	const speedRef = useRef(Number.parseInt(speed));
 	// The 3D court plays at one of a few set speeds instead: real time by
 	// default.
-	const [rate3d, setRate3d] = useCourt3DSpeed();
+	const [rate3d] = useCourt3DSpeed();
 	// Only the key plays, in 3D (see keyPlays.ts).
 	const [keyPlays, setKeyPlaysState] = useState(getKeyPlays);
 	// Or the condensed game (see court3d/condensed.ts) - the key plays first,
@@ -2818,33 +2752,25 @@ export const LiveGame = (props: View<"liveGame">) => {
 		seekTo(target);
 		handlePlay();
 	};
-	const reelButtons = reelStarts ? (
-		<div className="btn-group">
-			<button
-				type="button"
-				className="btn btn-light-bordered"
-				onClick={() => {
-					reelJump(-1);
-				}}
-				title="Previous highlight"
-				aria-label="Previous highlight"
-			>
-				<span className="glyphicon glyphicon-menu-left" />
-			</button>
-			<button
-				type="button"
-				className="btn btn-light-bordered"
-				disabled={reelAt() >= reelStarts.length - 1}
-				onClick={() => {
-					reelJump(1);
-				}}
-				title="Next highlight"
-				aria-label="Next highlight"
-			>
-				<span className="glyphicon glyphicon-menu-right" />
-			</button>
-		</div>
-	) : null;
+	// (Back and on through them, among the picture's controls.)
+	const reelSteps = reelStarts
+		? {
+				back: {
+					label: "Previous highlight",
+					onClick: () => {
+						reelJump(-1);
+					},
+				},
+				next: {
+					label: "Next highlight",
+					disabled: reelAt() >= reelStarts.length - 1,
+					onClick: () => {
+						reelJump(1);
+					},
+				},
+				count: `${reelAt() + 1}/${reelStarts.length}`,
+			}
+		: undefined;
 
 	const fastForwardMenuItems = useMemo(() => {
 		// boxScore is still empty before the game loads, and these all assume it has teams
@@ -3417,30 +3343,45 @@ export const LiveGame = (props: View<"liveGame">) => {
 
 	// The 3D game's settings under the gear (see WatchMenu): how to watch
 	// it, how fast, the camera, whose broadcast.
-	const watchMenu = (
-		<WatchMenu
-			keyPlays={keyPlays}
-			onKeyPlays={setKeyPlaysState}
-			{...(__SPORT === "basketball"
-				? { condensed: condensedOn, onCondensed }
-				: {})}
-			speed={rate3d}
-			onSpeed={(s) => {
-				setRate3d(s);
-			}}
-			broadcast={broadcastPick}
-			followable={followable}
-			label={
-				keyPlays.on ? (
-					<span className="small me-1">{keyPlays.minutes}m</span>
-				) : null
-			}
+	const watchProps: WatchMenuProps = {
+		keyPlays,
+		onKeyPlays: setKeyPlaysState,
+		...(__SPORT === "basketball"
+			? { condensed: condensedOn, onCondensed }
+			: {}),
+		broadcast: broadcastPick,
+		followable,
+		label: keyPlays.on ? (
+			<span className="small me-1">{keyPlays.minutes}m</span>
+		) : null,
+	};
+
+	// THE 3D PICTURE'S CONTROLS, the ones every 3D picture has (see
+	// CourtControls): a game's - back through it, play or pause, its next
+	// play, on through it - or a player's highlights: back and on a
+	// highlight at a time. (`shortcuts`: the keyboard's, on one of them.)
+	const courtControls = (shortcuts: boolean) => (
+		<CourtControls
+			paused={paused}
+			onPlay={handlePlay}
+			onPause={handlePause}
+			disabled={!reelSteps && boxScore.current.gameOver}
+			shortcuts={shortcuts}
+			{...(reelSteps ?? {
+				rewinds: canRewind ? rewindMenuItems : undefined,
+				next: {
+					label: "Show next play",
+					disabled: !paused,
+					onClick: handleNextPlay,
+				},
+				fastForwards: fastForwardMenuItems,
+			})}
+			menu={reelSteps ? { followable } : watchProps}
 		/>
 	);
 
-	const speedControls = court3d ? (
-		watchMenu
-	) : (
+	// The 2D picture's: how fast, on a slider.
+	const speedSlider = (
 		<input
 			type="range"
 			className="form-range flex-grow-1"
@@ -3451,19 +3392,6 @@ export const LiveGame = (props: View<"liveGame">) => {
 			onChange={handleSpeedChange}
 			title="Speed"
 		/>
-	);
-
-	// The gamecast's, small enough to lie over the court: the speed in one
-	// button, and every play or the key plays picked under the gear.
-	const overlaySpeedControls = court3d ? (
-		<>
-			{__SPORT === "basketball" && SOUND_SHOWN ? (
-				<SoundButton className="btn btn-sm btn-light-bordered" />
-			) : null}
-			{watchMenu}
-		</>
-	) : (
-		speedControls
 	);
 
 	// Each team's box score by the quarter, the one going on too (the refreshed
@@ -3591,41 +3519,36 @@ export const LiveGame = (props: View<"liveGame">) => {
 								: undefined
 						}
 						controls={
-							locked ? (
-								leaveButton
+							!court3d ? (
+								locked ? (
+									leaveButton
+								) : (
+									<div className="d-flex align-items-center gap-1">
+										<PlayPauseNext
+											disabled={boxScore.current.gameOver}
+											fastForwardAlignRight
+											fastForwards={fastForwardMenuItems}
+											rewinds={canRewind ? rewindMenuItems : undefined}
+											onPlay={handlePlay}
+											onPause={handlePause}
+											onNext={handleNextPlay}
+											paused={paused}
+											titlePlay="Resume Simulation"
+											titlePause="Pause Simulation"
+											titleNext="Show Next Play"
+										/>
+										{speedSlider}
+									</div>
+								)
+							) : locked ? (
+								// (A league-mate's game: theirs to play, and at their
+								// speed - the sound and the camera this device's.)
+								<CourtControls
+									lead={leaveButton}
+									menu={{ fixedSpeed: true, followable }}
+								/>
 							) : (
-								<div className="d-flex align-items-center gap-1">
-									{reelButtons && court3d ? (
-										// (A player's highlights: back and on through
-										// them, and how fast - nothing else.)
-										<>
-											{reelButtons}
-											<Court3DSpeedMenu
-												value={rate3d}
-												onChange={(s) => {
-													setRate3d(s);
-												}}
-											/>
-										</>
-									) : (
-										<>
-											<PlayPauseNext
-												disabled={boxScore.current.gameOver}
-												fastForwardAlignRight
-												fastForwards={fastForwardMenuItems}
-												rewinds={canRewind ? rewindMenuItems : undefined}
-												onPlay={handlePlay}
-												onPause={handlePause}
-												onNext={handleNextPlay}
-												paused={paused}
-												titlePlay="Resume Simulation"
-												titlePause="Pause Simulation"
-												titleNext="Show Next Play"
-											/>
-											{overlaySpeedControls}
-										</>
-									)}
-								</div>
+								courtControls(true)
 							)
 						}
 						header={
@@ -3699,17 +3622,11 @@ export const LiveGame = (props: View<"liveGame">) => {
 										/>
 									)}
 									{!locked ? (
-										<div className="d-flex flex-wrap row-gap-2 align-items-center d-md-none pt-2">
-											{reelButtons && court3d ? (
-												<>
-													<div className="me-2">{reelButtons}</div>
-													<Court3DSpeeds
-														value={rate3d}
-														onChange={(s) => {
-															setRate3d(s);
-														}}
-													/>
-												</>
+										<div className="d-flex flex-wrap row-gap-2 align-items-center gap-1 d-md-none pt-2">
+											{court3d ? (
+												// (Two of them rendered: the keyboard's on the
+												// other.)
+												courtControls(false)
 											) : (
 												<>
 													<PlayPauseNext
@@ -3728,25 +3645,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 														// Since we have two PlayPauseNexts rendered, ignore shortcuts on one
 														ignoreKeyboardShortcuts
 													/>
-													{court3d ? (
-														<>
-															{watchMenu}
-															{__SPORT === "basketball" && SOUND_SHOWN ? (
-																<SoundButton className="btn btn-sm btn-outline-primary ms-2" />
-															) : null}
-														</>
-													) : (
-														<input
-															type="range"
-															className="form-range flex-grow-1"
-															min="1"
-															max="33"
-															step="1"
-															value={speed}
-															onChange={handleSpeedChange}
-															title="Speed"
-														/>
-													)}
+													{speedSlider}
 												</>
 											)}
 										</div>
@@ -3815,30 +3714,9 @@ export const LiveGame = (props: View<"liveGame">) => {
 					<div className="col-md-3">
 						<div className="live-game-affix">
 							{!locked ? (
-								<div className="d-none d-md-flex flex-wrap row-gap-2 align-items-center mb-3 pt-md-2">
-									{reelButtons && court3d ? (
-										<>
-											<div className="me-2">{reelButtons}</div>
-											{/* (All five speeds as buttons don't fit the
-											    column till it's lg wide.) */}
-											<div className="d-lg-none">
-												<Court3DSpeedMenu
-													id="court3d-speed-side"
-													value={rate3d}
-													onChange={(s) => {
-														setRate3d(s);
-													}}
-												/>
-											</div>
-											<div className="d-none d-lg-block">
-												<Court3DSpeeds
-													value={rate3d}
-													onChange={(s) => {
-														setRate3d(s);
-													}}
-												/>
-											</div>
-										</>
+								<div className="d-none d-md-flex flex-wrap row-gap-2 align-items-center gap-1 mb-3 pt-md-2">
+									{court3d ? (
+										courtControls(true)
 									) : (
 										<>
 											<PlayPauseNext
@@ -3855,25 +3733,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 												titlePause="Pause Simulation"
 												titleNext="Show Next Play"
 											/>
-											{court3d ? (
-												<>
-													{watchMenu}
-													{__SPORT === "basketball" && SOUND_SHOWN ? (
-														<SoundButton className="btn btn-sm btn-outline-primary ms-2" />
-													) : null}
-												</>
-											) : (
-												<input
-													type="range"
-													className="form-range flex-grow-1"
-													min="1"
-													max="33"
-													step="1"
-													value={speed}
-													onChange={handleSpeedChange}
-													title="Speed"
-												/>
-											)}
+											{speedSlider}
 										</>
 									)}
 								</div>

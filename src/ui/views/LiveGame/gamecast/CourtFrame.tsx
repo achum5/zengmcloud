@@ -1,4 +1,10 @@
-import { type ReactNode, useCallback, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { ModalContainer } from "../../../components/Modal.tsx";
 import {
 	FULL_SIZE,
@@ -8,23 +14,30 @@ import {
 	useFullSizeWidth,
 } from "../../../components/pictureControls.tsx";
 
-// THE COURT AND ITS CONTROLS (play / pause / speed, the key plays' gear,
-// full size) laid over its top right the way the Nightly Recap's are: out of
-// sight until the picture is hovered or touched, and up while it is paused.
-// The picture full size at a tap, the controls on it still (the gear's
-// settings too, opened over it).
+// EVERY 3D PICTURE AND ITS CONTROLS (see CourtControls) - a game's, a
+// player's highlights, the Nightly Recap, a play on its own - laid over its
+// top right the way a video player's are: out of sight until the picture is
+// hovered or touched, and up while it is paused. The picture full size at a
+// tap, the controls on it still (the gear's settings too, opened over it).
 
 export const CourtFrame = ({
 	court,
 	controls,
 	paused,
 	fullSize,
+	openOnTap,
+	onBig,
 }: {
 	court: ReactNode;
 	controls: ReactNode;
+	// The controls kept up (paused, or not yet started).
 	paused?: boolean;
 	// Whether it can go full size (the 3D court: 16:9, or 4:3 on a phone).
 	fullSize?: boolean;
+	// A tap anywhere on the picture opens it full size (a headline's).
+	openOnTap?: boolean;
+	// Told when it goes full size and back.
+	onBig?: (big: boolean) => void;
 }) => {
 	const outerRef = useRef<HTMLDivElement | null>(null);
 	const rootRef = useRef<HTMLDivElement | null>(null);
@@ -36,6 +49,11 @@ export const CourtFrame = ({
 	const { big, open, close } = useFullSize(rootRef);
 	const width = useFullSizeWidth(big);
 	const shown = useControlsUp(!!paused);
+	const onBigRef = useRef(onBig);
+	onBigRef.current = onBig;
+	useEffect(() => {
+		onBigRef.current?.(big);
+	}, [big]);
 
 	// Full size, the page under it keeps its place (the court's room kept).
 	const [room, setRoom] = useState<number | undefined>();
@@ -51,13 +69,26 @@ export const CourtFrame = ({
 		>
 			<div ref={onRoot} style={big ? FULL_SIZE : undefined}>
 				<div
-					className="gamecast-court-picture"
+					className={
+						big
+							? "gamecast-court-picture gamecast-court-big"
+							: "gamecast-court-picture"
+					}
 					style={big ? { width } : undefined}
 					onPointerMove={shown.wake}
 					onPointerDown={shown.wake}
 				>
 					<ModalContainer.Provider value={big ? root : null}>
 						{court}
+						{fullSize && openOnTap && !big ? (
+							<button
+								type="button"
+								className="gamecast-court-open"
+								aria-label="Full size"
+								title="Full size"
+								onClick={openBig}
+							/>
+						) : null}
 						<div
 							{...shown.controls}
 							className="gamecast-controls d-flex align-items-center gap-1"

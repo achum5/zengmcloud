@@ -1,6 +1,5 @@
 import clsx from "clsx";
 import {
-	Suspense,
 	useEffect,
 	useMemo,
 	useState,
@@ -16,7 +15,7 @@ import type {
 } from "../../../worker/views/dailyScheduleHub.ts";
 import { subReel } from "../../../common/recapReel.ts";
 import { toWorker } from "../../util/toWorker.ts";
-import { ClipCourt } from "../../views/LiveGame/gamecast/HighlightClip.tsx";
+import { PlayClip } from "../../views/LiveGame/gamecast/HighlightClip.tsx";
 import { spanOf } from "../NightlyRecap/index.tsx";
 import { Modal } from "../Modal.tsx";
 import { PictureSpace } from "../pictureControls.tsx";
@@ -252,30 +251,24 @@ const PlayCourt = ({ play }: { play: HubPlay }) => {
 		[feed, play.i],
 	);
 	const [start, end] = useMemo(() => spanOf(clip), [clip]);
-	const [take, setTake] = useState(0);
 	const [failed, setFailed] = useState(false);
 	// (Held till the court has the play to show, as the recap holds its card:
 	// the play never runs under a picture still dark.)
 	const [showable, setShowable] = useState(false);
-	const dark = <PictureSpace flush />;
 	if (!clip || failed || clip.plays.length === 0) {
-		return dark;
+		return <PictureSpace flush />;
 	}
 	return (
-		<Suspense fallback={dark}>
-			<ClipCourt
-				key={take}
-				events={clip.events}
-				start={start}
-				end={end}
-				initialBoxScore={feed.initialBoxScore}
-				paused={!showable}
-				flush
-				onShowable={() => setShowable(true)}
-				onAgain={() => setTake((n) => n + 1)}
-				onFail={() => setFailed(true)}
-			/>
-		</Suspense>
+		<PlayClip
+			events={clip.events}
+			start={start}
+			end={end}
+			initialBoxScore={feed.initialBoxScore}
+			held={!showable}
+			flush
+			onShowable={() => setShowable(true)}
+			onFail={() => setFailed(true)}
+		/>
 	);
 };
 
