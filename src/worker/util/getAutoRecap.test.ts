@@ -68,22 +68,28 @@ const avg = (a: Partial<RecapAverages>): RecapAverages => ({
 const realisticTeam = (
 	base: Partial<RecapTeam> & { name: string },
 	star: RecapPlayer,
-): RecapTeam => ({
-	tid: 0,
-	region: "",
-	abbrev: base.abbrev ?? "???",
-	pts: 100,
-	players: [
-		star,
-		player({ name: "Role One", pts: 16, reb: 7, ast: 3, fg: 6, fga: 12 }),
-		player({ name: "Role Two", pts: 13, reb: 9, ast: 2, fg: 5, fga: 11 }),
-		player({ name: "Role Three", pts: 11, reb: 5, ast: 6, fg: 4, fga: 9 }),
-		player({ name: "Bench One", pts: 8, reb: 4, ast: 2, fg: 3, fga: 7 }),
-		player({ name: "Bench Two", pts: 6, reb: 6, ast: 1, fg: 2, fga: 6 }),
-		player({ name: "Bench Three", pts: 4, reb: 3, ast: 2, fg: 1, fga: 4 }),
-	],
-	...base,
-});
+): RecapTeam => {
+	// Each side's role players have names of their own, as in a real game:
+	// two "Role Two"s read as one man playing for both teams.
+	const [role, bench] =
+		Math.abs(base.tid ?? 1) % 2 === 0 ? ["Wing", "Reserve"] : ["Role", "Bench"];
+	return {
+		tid: 0,
+		region: "",
+		abbrev: base.abbrev ?? "???",
+		pts: 100,
+		players: [
+			star,
+			player({ name: `${role} One`, pts: 16, reb: 7, ast: 3, fg: 6, fga: 12 }),
+			player({ name: `${role} Two`, pts: 13, reb: 9, ast: 2, fg: 5, fga: 11 }),
+			player({ name: `${role} Three`, pts: 11, reb: 5, ast: 6, fg: 4, fga: 9 }),
+			player({ name: `${bench} One`, pts: 8, reb: 4, ast: 2, fg: 3, fga: 7 }),
+			player({ name: `${bench} Two`, pts: 6, reb: 6, ast: 1, fg: 2, fga: 6 }),
+			player({ name: `${bench} Three`, pts: 4, reb: 3, ast: 2, fg: 1, fga: 4 }),
+		],
+		...base,
+	};
+};
 
 const team = (t: Partial<RecapTeam> & { name: string }): RecapTeam => ({
 	tid: 0,
@@ -5962,13 +5968,13 @@ describe("plus-minus, with him and without", () => {
 			verifyRecap(`**x**\n\n${s}`, g).map((v) => v.kind);
 		assert.deepStrictEqual(
 			kinds(
-				"The Celtics won Bench Three's 30 minutes by 34 and lost the rest by 20.",
+				"The Celtics won Reserve Three's 30 minutes by 34 and lost the rest by 20.",
 			),
 			[],
 		);
 		assert.deepStrictEqual(
 			kinds(
-				"The Celtics won Bench Three's 30 minutes by 34 and lost the rest by 12.",
+				"The Celtics won Reserve Three's 30 minutes by 34 and lost the rest by 12.",
 			),
 			["plus-minus"],
 		);
@@ -8931,7 +8937,7 @@ describe("the story goes past halftime, in order", () => {
 			const peak = recap.search(/as many as 18 in the second/);
 			// How it went: the third quarter that took the lead away.
 			const fourth = recap.search(
-				/going into the fourth|took the third quarter 40-22 to go ahead 86-79/,
+				/going into the fourth|took the third quarter 40-22/,
 			);
 			assert.ok(peak >= 0 && fourth > peak, recap);
 			assert.doesNotMatch(
@@ -9278,10 +9284,12 @@ describe("a winner's steals sit with the winners", () => {
 				game({ gid, teams: [win, lose], winnerTid: 1 }),
 			);
 			// The losers' sentences start with Lonnie Dunn's line; nothing
-			// about the winners comes after it.
-			const loserAt = recap.indexOf("Lonnie Dunn");
-			const stealsAt = recap.indexOf("Jalen Green");
-			assert.ok(stealsAt >= 0 && stealsAt < loserAt, recap);
+			// about the winners comes after it in that paragraph.
+			const para =
+				recap.split("\n\n").find((x) => x.includes("Jalen Green")) ?? "";
+			assert.ok(para.includes("Jalen Green"), recap);
+			const loserAt = para.indexOf("Lonnie Dunn");
+			assert.ok(loserAt < 0 || para.indexOf("Jalen Green") < loserAt, recap);
 		}
 	});
 });
@@ -9744,7 +9752,7 @@ test("still up only after a halftime lead", () => {
 			);
 			assert.doesNotMatch(recap, /still up 82-80/, recap);
 			if (
-				/Magic (?:were up 82-80 going into the fourth|took the third quarter 39-23 to go ahead 82-80)/.test(
+				/Magic (?:were up 82-80 going into the fourth|took the third quarter 39-23 to go ahead 82-80|led 82-80 after three quarters)/.test(
 					recap,
 				)
 			) {

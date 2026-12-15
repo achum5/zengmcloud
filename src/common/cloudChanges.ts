@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1448,
+		date: "2026-12-15",
+		text: "Game recaps open with the whole game in a few sentences: who won and whose night it was, how it was won (the run that took the lead, the quarter that broke it open, or the fourth-quarter comeback), and the other big nights on both teams. On a game's page that opening paragraph is all you see until you tap Show more.",
+	},
+	{
 		n: 1447,
 		date: "2026-12-15",
 		text: "3D games: chest passes look like real ones now. The passer pushes the ball straight out from the chest and lets it go about shoulder high, instead of lifting it up past the chin, and afterward the arms stay pointed at the target with the hands turned out, instead of flinging out wide. Bounce passes are pushed out at the floor and followed through the same way.",

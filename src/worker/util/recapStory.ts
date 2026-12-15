@@ -98,8 +98,15 @@ export type Told = {
 	// Men named with only part of their night ("9 of his 18 points in the
 	// quarter"), who can still be given the rest.
 	partial: Set<string>;
+	// Men whose whole line the summary paragraph gave (composeOthers): a
+	// part of it later ("nine of the points from him") leaves nothing for
+	// the cast to give.
+	whole?: Set<string>;
 	// The second half's score.
 	secondHalf: boolean;
+	// Where it stood going into the last period ("led 79-74 after three
+	// quarters").
+	afterThree?: boolean;
 	// A run has been told - and which ones, by key, since a game can have one
 	// in each half and another to close it.
 	run: boolean;
@@ -483,6 +490,15 @@ const runTopOf = (r: RunFact): RunFact["top"] =>
 // The man to credit with a run where the story tells it: not a winner the
 // reader would take for the night's man while a teammate who outscored him
 // by eight or more has not been named yet.
+// A man given part of his night: the rest is still the cast's to give,
+// unless the summary gave his whole line.
+const tellPart = (told: Told, name: string) => {
+	told.lines.add(name);
+	if (!told.whole?.has(name)) {
+		told.partial.add(name);
+	}
+};
+
 const creditOf = (f: Facts, told: Told, r: RunFact): RunFact["top"] => {
 	const top = runTopOf(r);
 	if (!top || !r.mine) {
@@ -1220,13 +1236,24 @@ const ledeOf = (given: StoryInput): { sentences: string[]; told: Told } => {
 				from.map((p) => p.text),
 			),
 		);
-		return pickKeyed(
+		const p = pickKeyed(
 			rng,
 			from
-				.filter((p) => fresh.has(p.text))
-				.map((p) => ({ key: shapeOf(p.text), value: p })),
+				.filter((x) => fresh.has(x.text))
+				.map((x) => ({ key: shapeOf(x.text), value: x })),
 			"lede:predicate",
 		);
+		// "on the way to the win for their fourth straight win" is the win
+		// twice: the streak is the win.
+		const ours = / for their (.+ win)$/.exec(tail.text);
+		if (ours && !p.tailSpent && /\bthe win$/.test(p.text)) {
+			return {
+				...p,
+				text: p.text.replace(/\bthe win$/, `their ${ours[1]}`),
+				tailSpent: true,
+			};
+		}
+		return p;
 	};
 
 	// --- The basket that won it leads, whoever made it. ---
@@ -1399,14 +1426,11 @@ const ledeOf = (given: StoryInput): { sentences: string[]; told: Told } => {
 
 	// --- The headline already printed his whole line: the lede is the game,
 	// and the cast tells what the headline did not. ---
-	// Or was about him, in a game with a story of its own: "Bagaric goes for
-	// 26 points as the Celtics beat the Grizzlies" over "Bagaric scored 26 as
-	// the Celtics topped the Grizzlies 115-105" is one sentence printed twice.
-	// The lede tells the game, and he opens the paragraph about who did it.
-	if (
-		headline.spentLine ||
-		(headline.spentStar && pool.some((x) => !x.bare) && !goAhead)
-	) {
+	// (A headline that only named him, "Bagaric scores 26": the lede opens on
+	// the game and his line rides on it - see below - since the paragraph
+	// under the headline is all a game's page shows of the piece at first,
+	// and whose night it was belongs in it.)
+	if (headline.spentLine) {
 		// The sentence has only the game to tell, so it takes the shape that
 		// tells the most of it.
 		const p = choose((x) => !x.bare);
@@ -1483,16 +1507,22 @@ const ledeOf = (given: StoryInput): { sentences: string[]; told: Told } => {
 		};
 	}
 
-	// The headline was about him and had nothing to say about the game: the
-	// sentence opens on the game, and his line rides on it.
+	// The headline was about him: the sentence opens on the game, the shape
+	// that tells the most of it, and his line rides on it.
 	if (headline.spentStar) {
-		const p = choose();
+		const p = choose((x) => !x.bare);
 		spendTail(p);
 		const t = tailOf(p);
 		const from = `${bits.fromLine} from ${bits.named}`;
 		const forms: string[] = [];
-		// A clause hung on the end, when the sentence can take one.
-		if (!p.closed && (t === "" || /^ for their /.test(t))) {
+		// A clause hung on the end, when the sentence can take one - and has
+		// none: "won their fourth straight, beating the Magic, getting 27
+		// points from..." is one too many.
+		if (
+			!p.closed &&
+			(t === "" || /^ for their /.test(t)) &&
+			!/, \w+ing /.test(p.text)
+		) {
 			forms.push(`${cap(W)} ${p.text}${t}, getting ${from}.`);
 			if (!p.comma) {
 				forms.push(`${cap(W)} ${p.text}${t} behind ${from}.`);
@@ -1586,8 +1616,7 @@ const quarterMan = (
 		return "";
 	}
 	const known = told.lines.has(p.name);
-	told.lines.add(p.name);
-	told.partial.add(p.name);
+	tellPart(told, p.name);
 	const where = named
 		? ""
 		: period > f.n
@@ -1619,8 +1648,7 @@ const runDid = (
 		// the points from Devin Nash,".
 		if (top) {
 			told.hero = top.p.name;
-			told.lines.add(top.p.name);
-			told.partial.add(top.p.name);
+			tellPart(told, top.p.name);
 		}
 		const share = top
 			? `, ${numWord(top.pts)} of the points from ${top.p.name},`
@@ -2015,8 +2043,7 @@ const closerSentences = (
 	const { W, L } = f;
 	const top = creditOf(f, told, c);
 	if (top) {
-		told.lines.add(top.p.name);
-		told.partial.add(top.p.name);
+		tellPart(told, top.p.name);
 	}
 	const share = top
 		? top.pts === c.pts
@@ -2324,6 +2351,24 @@ const secondHalf = (f: Facts, half: Half, told: Told, rng: Rng): string[] => {
 
 	// --- The winners trailed going into the fourth: the last quarter is the
 	// game. ---
+	// The summary told it (composeTurn): where it stood after three and the
+	// fourth quarter. What is left is how it got there.
+	if (m3 < 0 && told.afterThree && told4) {
+		// Level or ahead at the break: the third quarter was the losers'.
+		if (mh >= 0 && st?.who !== "l") {
+			out.push(
+				!st
+					? `${cap(L)} took the third quarter ${b3}-${a3}.`
+					: st.who === "tie"
+						? `The teams ${st.led}, and ${L} took the third quarter ${b3}-${a3}.`
+						: `${cap(W)} ${st.led}, but ${L} took the third quarter ${b3}-${a3}.`,
+			);
+			told.quarters.add(3);
+		} else {
+			stateFirst();
+		}
+		return out.map((t) => t.replace(/,\./, "."));
+	}
 	if (m3 < 0) {
 		const man = told4 ? "" : quarterMan(f, 4, shape.winner, told, true);
 		// What the winners did with it.
@@ -3141,7 +3186,7 @@ export const composeStory = (input: StoryInput, told: Told): string[] => {
 	// the half, 56-55." and nothing after it, in a game the Suns won by seven.
 	// Whatever else there was or was not to tell, where it stood going into
 	// the last quarter is always there.
-	if (f.n === 4 && f.m3 !== undefined && shape.ot === 0) {
+	if (f.n === 4 && f.m3 !== undefined && shape.ot === 0 && !told.afterThree) {
 		const at = out.findIndex((t) =>
 			/halftime|at the half\b|at the break|into the break/.test(t),
 		);
@@ -3413,6 +3458,10 @@ const didLine = (
 		rest?: boolean;
 		// He outscored the man the story is about.
 		top?: boolean;
+		// The sentence shape the line goes in, when it is one of its own: a
+		// slate rotates the verbs of each shape apart, so one shape does not
+		// print the same verb night after night.
+		shape?: string;
 	} = {},
 ): string => {
 	const line = statPhrase(p);
@@ -3508,11 +3557,536 @@ const didLine = (
 	const [verb, what] = pickKeyed(
 		rng,
 		from.map((o) => ({ key: o[0], value: o })),
-		only ? "cast:verb:only" : "cast:verb:line",
+		`${only ? "cast:verb:only" : "cast:verb:line"}${more.shape ? `:${more.shape}` : ""}`,
 	);
 	used.add(verb);
 	claimVerb(verb);
 	return `${verb} ${what}`;
+};
+
+// THE STAR'S OWN SENTENCE, when the lede did not carry his line: what the
+// headline did not say of him (how he shot, the rest of his line), or his
+// line and what it was made of. The summary paragraph's, when the lede was
+// someone else's basket or the headline had his points (composeOthers), and
+// otherwise the cast's.
+const starOwnSentence = (input: StoryInput, rng: Rng): string => {
+	const { shape, star, headline } = input;
+	const W = theNick(shape.winner);
+	// One of several ways to say it, by a verb the recap has not spent.
+	const sayStar = (options: [string, string][], poolId: string): string => {
+		const free = options.filter(([v]) => v === "" || verbFree(v));
+		const [verb, text] = pick(rng, free.length > 0 ? free : options, poolId);
+		if (verb !== "") {
+			claimVerb(verb);
+		}
+		return text;
+	};
+	const line = statPhrase(star);
+	const made = `${star.fg}-of-${star.fga}`;
+	const split = star.fga >= 8 ? ` on ${made} shooting` : "";
+	const led = !shape.winner.players.some((p) => p.pts > star.pts);
+	const N = star.name;
+	if (headline.spentLine) {
+		// The headline has his line; the body has what it did not.
+		const pct = star.fga > 0 ? star.fg / star.fga : 0;
+		const more = statPhrase(star, 3, true);
+		const only = line === plural(star.pts, "point");
+		return more !== line
+			? sayStar(
+					[
+						["finished with", `${N} finished with ${more}${split}.`],
+						["had", `${N} had ${more}${split}.`],
+					],
+					"cast:starMore",
+				)
+			: star.fga < 5
+				? sayStar(
+						[
+							["finished with", `${N} finished with ${line}.`],
+							["had", `${N} had ${line}.`],
+						],
+						"cast:starPlain",
+					)
+				: !only
+					? sayStar(
+							[
+								[
+									"finished with",
+									`${N} finished with ${line} on ${made} shooting.`,
+								],
+								["", `${N} shot ${made} on the way to ${line}.`],
+							],
+							"cast:starSplitLine",
+						)
+					: sayStar(
+							// The phrasing has to match what the split says: a
+							// poor night in the tone of a good one reads as though
+							// nobody looked at it.
+							star.pts >= star.fga * 1.5
+								? [
+										["", `${N} needed only ${star.fga} shots for his ${line}.`],
+										["", `${N} got his ${line} on ${made} shooting.`],
+										[
+											"",
+											`${N} made ${star.fg} of ${star.fga} shots on the way to ${line}.`,
+										],
+									]
+								: pct < 0.42 && star.fga >= 10
+									? [
+											[
+												"",
+												`${N} got his ${line} the hard way, on ${made} shooting.`,
+											],
+											["", `${N} got his ${line} on ${made} shooting.`],
+										]
+									: [
+											["", `${N} got his ${line} on ${made} shooting.`],
+											["", `${N} shot ${made} for his ${line}.`],
+										],
+							"cast:starSplit",
+						);
+	} else {
+		// How he shot is told when it says something - a hot night, or a
+		// hard one - and left out of an ordinary one: "on 9-of-19 shooting"
+		// on every star's line is a box score read aloud.
+		const pct = star.fga > 0 ? star.fg / star.fga : 0;
+		const notable = star.fga >= 10 && (pct >= 0.58 || pct <= 0.36);
+		const sp = notable ? split : "";
+		const only = line === plural(star.pts, "point");
+		const options: [string, string][] = led
+			? [
+					["", `${N} led ${W} with ${line}${sp}.`],
+					["finished with", `${N} finished with ${line}${sp} to lead ${W}.`],
+					["had", `${N} had ${line}${sp} for ${W}.`],
+					["", `${poss(N)} ${line} led ${W}.`],
+				]
+			: [
+					["had", `${N} had ${line}${sp} for ${W}.`],
+					["finished with", `${N} finished with ${line}${sp} for ${W}.`],
+				];
+		// What his night was made of, when it was made of one thing.
+		if (star.tp >= 5 && star.tpa >= star.tp) {
+			options.push([
+				"",
+				`${N} made ${star.tp} of ${star.tpa} three-pointers on the way to ${line}.`,
+			]);
+		}
+		if (star.ft >= 12 && star.fta >= star.ft) {
+			options.push([
+				"",
+				`${N} made ${star.ft} of ${star.fta} free throws on the way to ${line}.`,
+			]);
+		}
+		if (only && star.pts >= 20 && star.pts >= star.fga * 1.5 && star.fga >= 8) {
+			options.push(["", `${N} needed only ${star.fga} shots for his ${line}.`]);
+		}
+		return sayStar(options, "cast:star");
+	}
+};
+
+// --- The summary paragraph ---------------------------------------------------
+//
+// THE FIRST PARAGRAPH IS THE GAME. A game's page shows it alone, the rest of
+// the piece behind "Show more" (Alex), so it has to say in a few sentences
+// what a reader wants of the game: who won and whose night it was (the
+// lede), how it was won (the turn), and the other men a box score would
+// send him to (who else). What it tells is marked told, and the story and
+// the cast under it go on to the rest.
+
+// HOW IT WAS WON, IN A SENTENCE, for a lede that said only who won: the run
+// that finished a game still in the balance, the run that took the lead
+// late, the run or quarter that broke it open, a lead never given up.
+export const composeTurn = (input: StoryInput, told: Told): string[] => {
+	const { game, shape, rng } = input;
+	if (
+		told.shot ||
+		told.comeback ||
+		told.wire ||
+		told.run ||
+		told.wPeak ||
+		told.retake ||
+		told.quarters.size > 0 ||
+		shape.ot > 0
+	) {
+		return [];
+	}
+	const f = factsOf(game, shape);
+	if (f.cum.length === 0) {
+		return [];
+	}
+	const { W, L } = f;
+	if (f.closer) {
+		const out = closerSentences(f, told, rng);
+		if (out.length > 0) {
+			return out;
+		}
+	}
+	// The run that put them in front in the last period.
+	const ahead = f.runs
+		.filter(
+			(r) =>
+				r.mine &&
+				r.from &&
+				r.to &&
+				r.period === f.n &&
+				r.pts - r.opp >= 10 &&
+				r.from.w <= r.from.l &&
+				r.to.w > r.to.l,
+		)
+		.sort((a, b) => runSize(b) - runSize(a))[0];
+	if (ahead) {
+		const left = clockLeft(ahead.from!.clock);
+		const { w, l } = ahead.from!;
+		if (left) {
+			tellRun(told, ahead);
+			return [
+				w === l
+					? `It was tied at ${w} with ${left} left ${inP(f, ahead.period)} before ${W} ${ranRun(ahead)} to go ahead.`
+					: pick(
+							rng,
+							[
+								`${cap(L)} led ${l}-${w} with ${left} left before ${W} ${ranRun(ahead)} to go ahead.`,
+								`Down ${l}-${w} with ${left} to play, ${W} ${ranRun(ahead)} to take the lead.`,
+							],
+							"turn:ahead",
+						),
+			];
+		}
+	}
+	// The run that broke a close game open: from within a few points to a
+	// real lead, in a game won by ten or more.
+	const breaker =
+		shape.margin >= 10
+			? f.runs
+					.filter(
+						(r) =>
+							r.mine &&
+							r.from &&
+							r.to &&
+							r.pts - r.opp >= 12 &&
+							r.from.w - r.from.l <= 4 &&
+							r.to.w - r.to.l >= 10,
+					)
+					.sort((a, b) => runSize(b) - runSize(a))[0]
+			: undefined;
+	if (breaker) {
+		tellRun(told, breaker);
+		const span = runSpanOf(f, breaker);
+		const run = `${aRun(breaker)} run${span === "" ? "" : ` ${span}`}`;
+		// "a 12-0 run, going up 12" says one number twice: the score then.
+		const up =
+			breaker.from!.w === breaker.from!.l
+				? `${breaker.to!.w}-${breaker.to!.l}`
+				: String(breaker.to!.w - breaker.to!.l);
+		return [
+			breaker.endPeriod <= (f.halfAt ?? f.n / 2)
+				? pick(
+						rng,
+						[
+							`${cap(W)} took control with ${run} to go up ${up}.`,
+							`${aRun(breaker).replace(/^a/, "A")} run${span === "" ? "" : ` ${span}`} put ${W} up ${up}.`,
+						],
+						"turn:breakEarly",
+					)
+				: pick(
+						rng,
+						[
+							`${cap(W)} broke it open with ${run}, going up ${up}.`,
+							`${cap(W)} pulled away with ${run} that put them up ${up}.`,
+						],
+						"turn:breakLate",
+					),
+		];
+	}
+	// A quarter that did it, when no one run did.
+	const q = shape.bigRun;
+	const role = bigQuarterRole(shape);
+	if (
+		q &&
+		role &&
+		q.margin >= 9 &&
+		shape.margin >= 8 &&
+		q.period <= f.n &&
+		!closeLate(game)
+	) {
+		told.quarters.add(q.period);
+		const quarter = aFigure(`${q.wpts}-${q.lpts} ${pName(f, q.period)}`);
+		return [
+			role === "broke"
+				? `${cap(W)} broke it open with ${quarter}.`
+				: `${cap(W)} took control with ${quarter}.`,
+		];
+	}
+	if (shape.wireToWire && shape.margin >= 10) {
+		told.wire = true;
+		return [`${cap(W)} never trailed.`];
+	}
+	// Behind going into the last period, and won it.
+	const last = f.n - 1;
+	if (
+		f.m3 !== undefined &&
+		f.m3 < 0 &&
+		f.ws[f.n - 2] !== undefined &&
+		shape.wq[last]! > shape.lq[last]!
+	) {
+		told.quarters.add(f.n);
+		told.afterThree = true;
+		const ws = f.ws[f.n - 2]!;
+		const ls = f.ls[f.n - 2]!;
+		const after =
+			f.n === 4 ? "after three quarters" : `going into the ${pName(f, f.n)}`;
+		// The man whose quarter it was: "with Obi King scoring 14 of his 27".
+		const man = quarterMan(f, f.n, shape.winner, told, true);
+		return [
+			`${cap(L)} led ${ls}-${ws} ${after}, but ${W} won the ${pName(f, f.n)} ${shape.wq[last]}-${shape.lq[last]}${man}.`,
+		];
+	}
+	// A lead that grew out of reach after the break.
+	if (
+		f.wp >= 15 &&
+		f.wp >= shape.margin + 3 &&
+		(shape.margin >= 15 ||
+			(f.wpAt !== undefined &&
+				f.halfAt !== undefined &&
+				f.wpAt > f.halfAt &&
+				shape.margin >= 10))
+	) {
+		told.wPeak = true;
+		return [`${cap(W)} led by as many as ${f.wp}.`];
+	}
+	return [];
+};
+
+// WHO ELSE, IN A SENTENCE: the winners' next man after the one the lede was
+// about - or the lede's man himself, when the lede was the basket that won
+// it - and the losers' best, unless the lede already gave him.
+export const composeOthers = (
+	input: StoryInput,
+	told: Told,
+	// The headline and the paragraph so far.
+	summary: string,
+): string | undefined => {
+	const { shape, star, headline, rng } = input;
+	const W = theNick(shape.winner);
+	const L = theNick(shape.loser);
+	const body = summary.slice(headline.text.length);
+	const onPage = (p: RecapPlayer) =>
+		told.lines.has(p.name) && body.includes(p.name);
+	const starOn = told.starLine || onPage(star);
+	const lead = shape.winner.players.includes(star) ? star : undefined;
+	// The winners' next man; two with the same points are one sentence.
+	const next = shape.winner.players
+		.filter((p) => p !== star && !told.lines.has(p.name) && worthy(p))
+		.sort((x, y) => castRank(y) - castRank(x));
+	const winner = starOn ? next[0] : lead;
+	const twin =
+		winner && winner !== star && pointsOnly(winner)
+			? next.find((p) => p !== winner && p.pts === winner.pts && pointsOnly(p))
+			: undefined;
+	// The losers' best - unless the lede gave one of theirs, or nobody stood
+	// out, which the cast says as that ("got no more than 12 from anyone").
+	// A night the headline printed ("Rivers scores 35, but...") is added to,
+	// not restated: how he shot.
+	const lBest = shape.loser.players
+		.filter((p) => !told.lines.has(p.name))
+		.sort((x, y) => castRank(y) - castRank(x))[0];
+	const quiet =
+		!!lBest &&
+		lBest.pts <= 17 &&
+		doubleCategories(lBest).length < 2 &&
+		lBest.reb < 17 &&
+		!shape.loser.players.some((p) => p !== lBest && p.pts >= lBest.pts);
+	const loser =
+		shape.loser.players.some(onPage) ||
+		!lBest ||
+		quiet ||
+		!(worthy(lBest) || lBest.pts >= 10)
+			? undefined
+			: lBest;
+	const lineSpent =
+		!!loser && !!headline.spentLoserStar && headline.text.includes(loser.name);
+	if (!winner && !loser) {
+		return undefined;
+	}
+	// Two of theirs with the same points: both, once ("scored 16 apiece").
+	const lTwin =
+		loser && !lineSpent && pointsOnly(loser)
+			? shape.loser.players.find(
+					(p) =>
+						p !== loser &&
+						p.pts === loser.pts &&
+						pointsOnly(p) &&
+						!told.lines.has(p.name),
+				)
+			: undefined;
+	// Alone at the top of his side: a shared high is both men's.
+	const alone = (man: RecapPlayer, t: RecapTeam) =>
+		!t.players.some((p) => p !== man && p.pts >= man.pts);
+	const used = new Set<string>();
+	const did = (p: RecapPlayer, first: boolean) => {
+		const mine = shape.winner.players.includes(p);
+		// "went for 23 for Memphis".
+		if (!mine) {
+			used.add("went for");
+		}
+		return didLine(p, rng, used, first, {
+			// He outscored everybody on his side, the lede's man too.
+			top:
+				mine &&
+				p !== star &&
+				starOn &&
+				!shape.winner.players.some((x) => x !== p && x.pts >= p.pts),
+		});
+	};
+	// Each man's whole line is on the page now: the cast goes on to the rest.
+	const tell = (p: RecapPlayer) => {
+		told.lines.add(p.name);
+		told.partial.delete(p.name);
+		(told.whole ??= new Set()).add(p.name);
+		if (p === star) {
+			told.starLine = true;
+		}
+	};
+	// A line read out whole: not a night on the glass, which is said as one
+	// (didLine).
+	const plainLine = (p: RecapPlayer) => p.reb < 17;
+	// "Rival led the Foes with 20 points", or the line as the subject.
+	// Not the shape of the sentence before it: "Lillard's 27 points led the
+	// Pelicans. Murray's 29 points led the Raptors."
+	const ledL = (man: RecapPlayer, before = ""): string => {
+		const forms = [
+			`${man.name} led ${L} with ${statPhrase(man)}.`,
+			`${poss(man.name)} ${statPhrase(man)} led ${L}.`,
+		];
+		const last = before.split(/(?<=\.) /).at(-1) ?? "";
+		const fresh = /'s? [^.]* led /.test(last)
+			? [forms[0]!]
+			: / led [^.]* with /.test(last)
+				? [forms[1]!]
+				: forms;
+		return pick(rng, fresh, "summary:led");
+	};
+	// The losers' man in a sentence of his own.
+	const loserAlone = (man: RecapPlayer, before = ""): string => {
+		if (lineSpent) {
+			// "The Hornets' Obi Rivers shot 11-of-20 for his 35, with 9
+			// rebounds": what the headline did not say.
+			const shot =
+				man.fga >= 5
+					? `shot ${man.fg}-of-${man.fga} for his ${man.pts}`
+					: `got his ${man.pts} in ${man.min} minutes`;
+			const rest = lineItems(statPhrase(man)).filter(
+				(x) => x !== plural(man.pts, "point") && !headline.text.includes(x),
+			);
+			return `${cap(poss(L))} ${man.name} ${shot}${rest.length > 0 ? `, with ${naturalList(rest)}` : ""}.`;
+		}
+		if (lTwin) {
+			return `${man.name} and ${lTwin.name} scored ${man.pts} apiece for ${L}.`;
+		}
+		const led = alone(man, shape.loser);
+		return pick(
+			rng,
+			[
+				() => `${man.name} ${did(man, true)} for ${L}.`,
+				...(plainLine(man)
+					? [
+							led
+								? () => ledL(man, before)
+								: () => `${L} got ${statPhrase(man)} from ${man.name}.`,
+						]
+					: []),
+			],
+			"summary:loser",
+		)();
+	};
+
+	// The lede's own man, when the lede was the basket that won it or the
+	// headline had his points: the sentence the cast would have opened on.
+	if (winner === star) {
+		const own = starOwnSentence(input, rng);
+		tell(star);
+		if (!loser) {
+			return own;
+		}
+		tell(loser);
+		if (lTwin) {
+			tell(lTwin);
+		}
+		return `${own} ${loserAlone(loser, own)}`;
+	}
+
+	// (Each shape writes its verbs only once picked: a verb written is spent.)
+	// Six or seven of them in double figures is part of who did it: "...,
+	// one of seven Pacers in double figures".
+	const dbl = teamStats(shape.winner).dblFig;
+	const balance =
+		dbl >= 7 && !told.balance && !!winner && !twin && winner.pts >= 10;
+	const wPart = (): string => {
+		if (twin && winner) {
+			return `${winner.name} and ${twin.name} scored ${winner.pts} apiece`;
+		}
+		if (balance) {
+			told.balance = true;
+			return `${winner!.name} ${did(winner!, false)}, one of ${numWord(dbl)} ${nick(shape.winner)} in double figures`;
+		}
+		return `${winner!.name} ${did(winner!, false)}`;
+	};
+	if (winner && loser && (lTwin || lineSpent)) {
+		tell(winner);
+		if (twin) {
+			tell(twin);
+		}
+		tell(loser);
+		if (lTwin) {
+			tell(lTwin);
+		}
+		const first = `${wPart()}${balance ? "" : ` for ${W}`}.`;
+		return `${first} ${loserAlone(loser, first)}`;
+	}
+	if (winner && loser) {
+		const lLed = alone(loser, shape.loser);
+		const forms: (() => string)[] = [
+			// Each man's team: "Keegan Green finished with 19 points, and Zeke
+			// Fields ... for the Pistons" read as two Pistons.
+			() =>
+				`${wPart()}${balance ? "" : ` for ${W}`}, and ${loser.name} ${did(loser, true)} for ${L}.`,
+			...(plainLine(loser)
+				? [
+						() =>
+							`${wPart()}${balance ? "" : ` for ${W}`}, and ${L} got ${statPhrase(loser)} from ${loser.name}.`,
+					]
+				: []),
+			...(lLed && plainLine(loser)
+				? [
+						() => {
+							const text = wPart();
+							// "led the way with 38 points. Simmons led the Clippers"
+							return /\bled\b/.test(text)
+								? `${text}${balance ? "" : ` for ${W}`}, and ${loser.name} ${did(loser, true)} for ${L}.`
+								: `${text}. ${ledL(loser)}`;
+						},
+					]
+				: []),
+		];
+		tell(winner);
+		if (twin) {
+			tell(twin);
+		}
+		tell(loser);
+		return pick(rng, forms, "summary:others")();
+	}
+	if (winner) {
+		tell(winner);
+		if (twin) {
+			tell(twin);
+		}
+		return `${wPart()}${balance ? "" : ` for ${W}`}.`;
+	}
+	tell(loser!);
+	if (lTwin) {
+		tell(lTwin);
+	}
+	return loserAlone(loser!);
 };
 
 export const composeCast = (
@@ -3563,13 +4137,19 @@ export const composeCast = (
 		!shape.winner.players.some((x) => x.pts > p.pts);
 	// Lines only a sentence that names the man first can say.
 	const special = (p: RecapPlayer) => isRest(p) || isTop(p) || p.reb >= 17;
-	const dl = (p: RecapPlayer, used: Set<string>, first: boolean) => {
+	const dl = (
+		p: RecapPlayer,
+		used: Set<string>,
+		first: boolean,
+		shape?: string,
+	) => {
 		if (ddSaid) {
 			used.add("double-double");
 		}
 		const text = didLine(p, rng, used, first, {
 			rest: isRest(p),
 			top: isTop(p),
+			shape,
 		});
 		if (text.includes("double-double")) {
 			ddSaid = true;
@@ -3581,15 +4161,6 @@ export const composeCast = (
 	const wEdge = edges.find((e) => e.about === "w");
 	// The star, when the lede did not carry his line.
 	let starSentence: string | undefined;
-	// One of several ways to say it, by a verb the recap has not spent.
-	const sayStar = (options: [string, string][], poolId: string): string => {
-		const free = options.filter(([v]) => v === "" || verbFree(v));
-		const [verb, text] = pick(rng, free.length > 0 ? free : options, poolId);
-		if (verb !== "") {
-			claimVerb(verb);
-		}
-		return text;
-	};
 	if (
 		!told.starLine &&
 		told.partial.has(star.name) &&
@@ -3607,119 +4178,7 @@ export const composeCast = (
 		}
 		told.lines.add(star.name);
 	} else if (!told.starLine) {
-		const line = statPhrase(star);
-		const made = `${star.fg}-of-${star.fga}`;
-		const split = star.fga >= 8 ? ` on ${made} shooting` : "";
-		const led = !shape.winner.players.some((p) => p.pts > star.pts);
-		const N = star.name;
-		if (headline.spentLine) {
-			// The headline has his line; the body has what it did not.
-			const pct = star.fga > 0 ? star.fg / star.fga : 0;
-			const more = statPhrase(star, 3, true);
-			const only = line === plural(star.pts, "point");
-			starSentence =
-				more !== line
-					? sayStar(
-							[
-								["finished with", `${N} finished with ${more}${split}.`],
-								["had", `${N} had ${more}${split}.`],
-							],
-							"cast:starMore",
-						)
-					: star.fga < 5
-						? sayStar(
-								[
-									["finished with", `${N} finished with ${line}.`],
-									["had", `${N} had ${line}.`],
-								],
-								"cast:starPlain",
-							)
-						: !only
-							? sayStar(
-									[
-										[
-											"finished with",
-											`${N} finished with ${line} on ${made} shooting.`,
-										],
-										["", `${N} shot ${made} on the way to ${line}.`],
-									],
-									"cast:starSplitLine",
-								)
-							: sayStar(
-									// The phrasing has to match what the split says: a
-									// poor night in the tone of a good one reads as though
-									// nobody looked at it.
-									star.pts >= star.fga * 1.5
-										? [
-												[
-													"",
-													`${N} needed only ${star.fga} shots for his ${line}.`,
-												],
-												["", `${N} got his ${line} on ${made} shooting.`],
-												[
-													"",
-													`${N} made ${star.fg} of ${star.fga} shots on the way to ${line}.`,
-												],
-											]
-										: pct < 0.42 && star.fga >= 10
-											? [
-													[
-														"",
-														`${N} got his ${line} the hard way, on ${made} shooting.`,
-													],
-													["", `${N} got his ${line} on ${made} shooting.`],
-												]
-											: [
-													["", `${N} got his ${line} on ${made} shooting.`],
-													["", `${N} shot ${made} for his ${line}.`],
-												],
-									"cast:starSplit",
-								);
-		} else {
-			// How he shot is told when it says something - a hot night, or a
-			// hard one - and left out of an ordinary one: "on 9-of-19 shooting"
-			// on every star's line is a box score read aloud.
-			const pct = star.fga > 0 ? star.fg / star.fga : 0;
-			const notable = star.fga >= 10 && (pct >= 0.58 || pct <= 0.36);
-			const sp = notable ? split : "";
-			const only = line === plural(star.pts, "point");
-			const options: [string, string][] = led
-				? [
-						["", `${N} led ${W} with ${line}${sp}.`],
-						["finished with", `${N} finished with ${line}${sp} to lead ${W}.`],
-						["had", `${N} had ${line}${sp} for ${W}.`],
-						["", `${poss(N)} ${line} led ${W}.`],
-					]
-				: [
-						["had", `${N} had ${line}${sp} for ${W}.`],
-						["finished with", `${N} finished with ${line}${sp} for ${W}.`],
-					];
-			// What his night was made of, when it was made of one thing.
-			if (star.tp >= 5 && star.tpa >= star.tp) {
-				options.push([
-					"",
-					`${N} made ${star.tp} of ${star.tpa} three-pointers on the way to ${line}.`,
-				]);
-			}
-			if (star.ft >= 12 && star.fta >= star.ft) {
-				options.push([
-					"",
-					`${N} made ${star.ft} of ${star.fta} free throws on the way to ${line}.`,
-				]);
-			}
-			if (
-				only &&
-				star.pts >= 20 &&
-				star.pts >= star.fga * 1.5 &&
-				star.fga >= 8
-			) {
-				options.push([
-					"",
-					`${N} needed only ${star.fga} shots for his ${line}.`,
-				]);
-			}
-			starSentence = sayStar(options, "cast:star");
-		}
+		starSentence = starOwnSentence(input, rng);
 		told.lines.add(star.name);
 	} else if (told.starPrinted && written.includes(star.name)) {
 		// The lede had room for only part of his line: the rest of it.
@@ -3853,12 +4312,25 @@ export const composeCast = (
 			{
 				kind: "one",
 				text: (who) =>
-					`${a.name} ${dl(a, new Set(), !starOnPage && !afterStar)} for ${W}${who}.`,
+					`${a.name} ${dl(a, new Set(), !starOnPage && !afterStar, "one")} for ${W}${who}.`,
 			},
 			{
 				kind: "got",
-				text: (_who, lead) =>
-					`${cap(W)}${lead || (afterStar || told.starLine ? " also" : "")} got ${statPhrase(a)} from ${a.name}.`,
+				text: (_who, lead) => {
+					const la = statPhrase(a);
+					const also = afterStar || told.starLine ? " also" : "";
+					return lead
+						? `${cap(W)}${lead} got ${la} from ${a.name}.`
+						: pick(
+								rng,
+								[
+									`${cap(W)}${also} got ${la} from ${a.name}.`,
+									`${a.name} gave ${W} ${la}.`,
+									`There were${also} ${la} from ${a.name}.`,
+								],
+								"cast:got1",
+							);
+				},
 			},
 		);
 	}
@@ -4125,7 +4597,7 @@ export const composeCast = (
 				skid: true,
 				text: () => [
 					special(lBest) || !led || who
-						? `${lBest.name} ${dl(lBest, new Set(), true)} for ${L}${who}.`
+						? `${lBest.name} ${dl(lBest, new Set(), true, "one")} for ${L}${who}.`
 						: `${lBest.name} led ${L} with ${line}.`,
 				],
 			});

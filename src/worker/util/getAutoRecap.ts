@@ -81,7 +81,9 @@ import { gameHeadline, writeDayRecap } from "./recapDay.ts";
 import {
 	composeCast,
 	composeLede,
+	composeOthers,
 	composeStory,
+	composeTurn,
 	type StoryInput,
 } from "./recapStory.ts";
 import {
@@ -3511,6 +3513,20 @@ const buildGameRecap = (game: RecapGame, wire = false): string => {
 	const lede = composeLede(input);
 	const told = lede.told;
 	const para1: string[] = [...lede.sentences];
+	// How it was won, when the lede said only who won: the first paragraph
+	// is all a game's page shows at first, so it is the game in a few
+	// sentences - the result and whose night it was, how, and who else
+	// (recapStory.ts composeTurn, composeOthers). The story under it tells
+	// the rest.
+	const turn = composeTurn(input, told);
+	// Who else, before the story is written: a man the paragraph names, the
+	// story gives only the part of his night it is about ("with Miles Ingram
+	// scoring 12 of his 28").
+	const others = composeOthers(
+		input,
+		told,
+		[headline.text, ...para1, ...turn].join(" "),
+	);
 	const storyPara: string[] = composeStory(input, told);
 
 	const postSentences = headline.spentState
@@ -3574,6 +3590,41 @@ const buildGameRecap = (game: RecapGame, wire = false): string => {
 	);
 	if (history) {
 		para1.push(history);
+	}
+
+	// The lede could only say who won, and the story is a sentence or two:
+	// the story finishes the thought.
+	const ledeOnly = para1.length === 1 && turn.length === 0;
+	if (
+		ledeOnly &&
+		storyPara.length > 0 &&
+		(storyPara.length === 1 ||
+			(storyPara.length === 2 && para1[0]!.length < 90))
+	) {
+		turn.push(...storyPara.splice(0));
+	}
+	// Who else closes the paragraph - or comes before a story that names
+	// one of its men, so his whole line is given before the part of it.
+	const othersFirst =
+		!!others &&
+		turn.some((t) =>
+			[...shape.winner.players, ...shape.loser.players].some(
+				(p) => others.includes(p.name) && t.includes(p.name),
+			),
+		);
+	if (others && othersFirst) {
+		para1.push(others);
+	}
+	// Straight after a sentence about the winners, they are "they".
+	{
+		const W = `${cap(theNick(shape.winner))} `;
+		if (turn[0]?.startsWith(W) && para1.at(-1)!.startsWith(W)) {
+			turn[0] = `They ${turn[0].slice(W.length)}`;
+		}
+	}
+	para1.push(...turn);
+	if (others && !othersFirst) {
+		para1.push(others);
 	}
 
 	const written1 = [headline.text, ...para1, ...storyPara].join(" ");
@@ -3921,23 +3972,9 @@ const buildGameRecap = (game: RecapGame, wire = false): string => {
 		context.push(closer);
 	}
 
-	// Paragraphing. The lede stands alone, as a wire story opens, unless the
-	// game story is a single sentence, which then finishes the thought. The
-	// two casts are one paragraph when together they are short, and a lone
-	// closing note joins the paragraph before it.
-	// A lede that could only say who won takes the whole story with it.
-	if (
-		para1.length === 1 &&
-		(storyPara.length === 1 ||
-			(storyPara.length === 2 && para1[0]!.length < 90))
-	) {
-		// Straight after the lede, the winners are "they".
-		const W = `${cap(theNick(shape.winner))} `;
-		if (storyPara[0]!.startsWith(W) && para1[0]!.startsWith(W)) {
-			storyPara[0] = `They ${storyPara[0]!.slice(W.length)}`;
-		}
-		para1.push(...storyPara.splice(0));
-	}
+	// Paragraphing. The summary (above) stands alone, as a wire story opens.
+	// The two casts are one paragraph when together they are short, and a
+	// lone closing note joins the paragraph before it.
 	let people: string[][];
 	if (winners.length + losers.length <= 3) {
 		people = [[...winners, ...losers]];

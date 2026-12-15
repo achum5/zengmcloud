@@ -553,8 +553,15 @@ describe("simmed recaps", () => {
 				/halftime|at the half\b|at the break|into the break/.test(t),
 			);
 			// The lede may have told the second half already: "breaking it
-			// open with a 31-16 fourth quarter".
-			if (at < 0 || /(?:third|fourth) quarter|second half/.test(sents[0]!)) {
+			// open with a 31-16 fourth quarter" - or the summary paragraph
+			// after it, how it was won ("...but the Celtics won the fourth
+			// quarter 29-19"), with the story under it telling the rest.
+			if (
+				at < 0 ||
+				/(?:third|fourth) quarter|second half|after three/.test(
+					recap.split("\n\n")[1]!,
+				)
+			) {
 				continue;
 			}
 			assert.match(sents.slice(at).join(" "), after, `gid ${gid}\n${recap}`);
@@ -690,7 +697,7 @@ describe("simmed recaps", () => {
 			assert.isTrue(
 				recap.includes(`${q} fourth quarter`) ||
 					new RegExp(
-						String.raw`(?:fourth|final|last)(?: quarter)? ${q}|the quarter ${q}|${q} the rest of the way`,
+						String.raw`(?:fourth|final|last)(?: quarter)?,? ${q}|the quarter ${q}|${q} the rest of the way|${q} in the (?:fourth|final|last) quarter`,
 					).test(recap),
 				`gid ${gid}: no ${q} fourth quarter\n${recap}`,
 			);
