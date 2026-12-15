@@ -87,6 +87,13 @@ const propose = async (
 		return { accepted: false as const, message: null };
 	}
 
+	// Another human GM's team (a league mate's, or another of yours in
+	// multi-team mode): no AI judges the deal. Their GM accepted it - the Trade
+	// page asks before proposing - so a legal deal goes through.
+	if (g.get("userTids").includes(teams[1].tid)) {
+		return accept(teams, tids);
+	}
+
 	const dv = await new ValueChangeCalculator().evaluate({
 		tid: teams[1].tid,
 		pidsAdd: teams[0].pids,

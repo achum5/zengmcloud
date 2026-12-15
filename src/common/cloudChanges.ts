@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1428,
+		date: "2026-12-15",
+		text: 'Trading with a league mate is simpler. The trade machine\'s offer panel is gone: on the Trade page, check whatever you want from both teams and press "Make it fair for both teams", which adds whatever else it takes for the deal to be fair for both sides, judged the way BBGM judges trades. Press Propose trade on a legal deal, answer Yes to "Did the (team) GM accept this trade offer?", and the trade is made.',
+	},
+	{
 		n: 1427,
 		date: "2026-12-15",
 		text: "3D games: a driver picks the ball up just as he reaches his last steps to the rim, so the drive flows straight into the layup instead of getting there early and waiting on the last bounce. After a layup, players carry on through the air at the pace they jumped and only slow once their feet are back down. A dunk that's missed or blocked flies in at full speed and is stopped by the hit on the rim, not by the player easing up before he jumps. A player in the air on a layup or dunk is no longer nudged sideways mid-flight; the man on the ground steps aside instead.",

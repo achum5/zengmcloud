@@ -33,7 +33,6 @@ import {
 	teardownSimDayFence,
 } from "./simDayFence.ts";
 import { setupFaBoard, teardownFaBoard } from "./faBoard.ts";
-import { setupTradeMachine, teardownTradeMachine } from "./tradeMachine.ts";
 import { shownSchoolSid } from "../collegeLevel/shownSchool.ts";
 import {
 	beginLiveChat,
@@ -3588,8 +3587,6 @@ const doConnectSharedLeague = async ({
 	// Free-agency boards: watch everyone's ranked FA lists so the day advance
 	// can resolve them (see faBoard.ts). No-op outside free agency.
 	setupFaBoard(transport);
-	// Trade machine: league mates' trading blocks and the deals between them.
-	setupTradeMachine(transport);
 	setupLiveChat(transport);
 	setupLiveWatchers(transport, clientId);
 	setupTriviaScores(transport);
@@ -3704,7 +3701,6 @@ export const teardownSharedLeague = async ({
 	teardownDraftReady();
 	teardownSimDayFence();
 	teardownFaBoard();
-	teardownTradeMachine();
 	teardownLiveChat();
 	teardownLiveWatchers();
 	teardownTriviaScores();

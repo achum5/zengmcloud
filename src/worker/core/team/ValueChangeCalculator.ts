@@ -1363,7 +1363,7 @@ export class ValueChangeCalculator {
 		// on a team's own players, no difficulty, no reading of the user's picks
 		// or injuries apart from anyone else's - the same answer on every
 		// device of a shared league, whichever team it manages. For a deal
-		// between two human GMs (trade/evenDeal.ts).
+		// between two human GMs (trade/fairDeal.ts).
 		neutral?: boolean;
 	} = {}) {
 		this.quick = quick;

@@ -6,6 +6,53 @@ import get from "./get.ts";
 import { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
 import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { ownReadValuer, smartGuardOffer } from "../smartCpu/humanTrades.ts";
+import { balanceDeal, rosterLimitIssue } from "./fairDeal.ts";
+import type { TradeTeams } from "../../../common/types.ts";
+
+const sameDeal = (a: TradeTeams, b: TradeTeams) =>
+	([0, 1] as const).every(
+		(i) =>
+			a[i].tid === b[i].tid &&
+			a[i].pids.toString() === b[i].pids.toString() &&
+			a[i].dpids.toString() === b[i].dpids.toString(),
+	);
+
+// With another human GM's team, there is no AI to satisfy: pieces of either
+// team are added until the deal is fair for both (fairDeal.ts).
+const makeItFair = async (teams0: TradeTeams) => {
+	const balanced = await balanceDeal(teams0);
+	if (!balanced) {
+		return {
+			changed: false,
+			message: "Nothing would make this fair for both teams.",
+		};
+	}
+
+	const changed = !sameDeal(balanced.teams, teams0);
+	if (changed) {
+		const tr = await get();
+		tr.teams = balanced.teams;
+		await idb.cache.trade.put(tr);
+	}
+
+	// Salary cap rules: the page's own warning says what breaks them, as
+	// after BBGM's "What would make this deal work?".
+	if ((await summary(balanced.teams)).warning) {
+		return {
+			changed,
+			message:
+				"This would be fair for both teams if you can get it done without breaking the salary cap rules.",
+		};
+	}
+	const fair = changed
+		? "This would be fair for both teams."
+		: "This is already fair for both teams.";
+	const rosterIssue = await rosterLimitIssue(balanced.teams);
+	return {
+		changed,
+		message: rosterIssue ? `${fair} ${rosterIssue}` : fair,
+	};
+};
 
 /**
  * Make a trade work
@@ -18,6 +65,9 @@ import { ownReadValuer, smartGuardOffer } from "../smartCpu/humanTrades.ts";
 const makeItWorkTrade = async () => {
 	const tr = await get();
 	const teams0 = tr.teams;
+	if (g.get("userTids").includes(teams0[1].tid)) {
+		return makeItFair(teams0);
+	}
 	const vanilla = new ValueChangeCalculator();
 	// The smart CPU on vanilla's rules: what the team would take by its own
 	// read too, so the search asks for more (smartCpu/humanTrades.ts).

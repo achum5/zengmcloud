@@ -209,12 +209,6 @@ import {
 	upsertSeasonNote,
 } from "../../common/seasonNote.ts";
 import { recordInjuryForensics } from "../core/sync/injuryForensics.ts";
-import {
-	approveTradeMachineDeal,
-	findTradeMachineDeal,
-	setTradeMachineBlock,
-	withdrawTradeMachineApproval,
-} from "../core/sync/tradeMachine.ts";
 import type { NewLeagueTeam } from "../../ui/views/NewLeague/types.ts";
 import { PointsFormulaEvaluator } from "../core/team/evaluatePointsFormula.ts";
 import type { NewLeagueSettings, Settings } from "../views/settings.ts";
@@ -3824,42 +3818,6 @@ const toConciseLookingFor = (lookingForState: LookingForState) => {
 	}
 
 	return output;
-};
-
-// Trade machine (shared leagues, Trade page with a league mate's team): what
-// this GM offers them, the even deal found, and approving it (core/sync/tradeMachine.ts).
-const tradeMachineSetBlock = async ({
-	otherTid,
-	pids,
-	dpids,
-}: {
-	otherTid: number;
-	pids: number[];
-	dpids: number[];
-}) => {
-	await setTradeMachineBlock(otherTid, pids, dpids);
-};
-
-const tradeMachineFind = async (otherTid: number) => {
-	await findTradeMachineDeal(otherTid);
-};
-
-const tradeMachineApprove = async ({
-	otherTid,
-	hash,
-}: {
-	otherTid: number;
-	hash: string;
-}) => {
-	const result = await approveTradeMachineDeal(otherTid, hash);
-	if (result.status === "done") {
-		await toUI("realtimeUpdate", [["playerMovement"]]);
-	}
-	return result;
-};
-
-const tradeMachineWithdraw = async (otherTid: number) => {
-	await withdrawTradeMachineApproval(otherTid);
 };
 
 const getTradingBlockOffers = async (
@@ -9590,10 +9548,6 @@ const api = {
 		applySyncRepair,
 		getTeamGraphStat,
 		getTradingBlockOffers,
-		tradeMachineApprove,
-		tradeMachineFind,
-		tradeMachineSetBlock,
-		tradeMachineWithdraw,
 		getUntilFreeAgencyWarning,
 		ping,
 		prefetchRealPlayerStats,

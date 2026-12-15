@@ -15,7 +15,6 @@ import { SaveTrade } from "../../components/SaveTrade.tsx";
 import { showUndoNotification } from "../../components/UndoNotification.tsx";
 import { getTradeBlockedReason } from "../../../common/transactionPhases.ts";
 import { TradeBlockedText } from "../../components/TradeNotAllowed.tsx";
-import { TradeMachine } from "./TradeMachine.tsx";
 
 export type HandleToggle = (
 	userOrOther: "other" | "user",
@@ -291,32 +290,27 @@ const Trade = (props: View<"trade">) => {
 	} = props;
 
 	const handleClickPropose = async () => {
-		// In multi-team mode, a trade with another human-controlled team is settled
-		// between the two GMs, not by the AI. Confirm the other GM agrees, then push
-		// it straight through (forceTrade) rather than run it past the AI valuation.
-		let forceTrade = state.forceTrade;
-		if (userTids.includes(props.otherTid)) {
-			const otherTeam = props.teams.find((t) => t.tid === props.otherTid);
-			const otherTeamName = otherTeam
-				? `${otherTeam.region} ${otherTeam.name}`
-				: "other team";
+		// A trade with another human GM's team (a league mate's, or another of
+		// yours in multi-team mode) is settled between the two GMs, not by the
+		// AI: it goes through once this GM says theirs accepted it (and it's
+		// legal - trade.propose).
+		if (humanPartner) {
 			const proceed = await confirm(
-				`The ${otherTeamName} GM agrees to this trade?`,
+				`Did the ${otherTeamName} GM accept this trade offer?`,
 				{
-					okText: "Yes, propose trade",
+					okText: "Yes",
 					cancelText: "No",
 				},
 			);
 			if (!proceed) {
 				return;
 			}
-			forceTrade = true;
 		}
 
 		const { accepted, message, undoKey } = await toWorker(
 			"main",
 			"proposeTrade",
-			forceTrade,
+			state.forceTrade,
 		);
 
 		setState((prevState) => ({
@@ -439,6 +433,10 @@ const Trade = (props: View<"trade">) => {
 		: "Other team";
 	const teamNames = [otherTeamName, userTeamName] as [string, string];
 
+	// Another human GM's team: no AI to ask, the deal is made fair for both
+	// teams (trade.makeItWorkTrade) and their GM accepts it.
+	const humanPartner = userTids.includes(otherTid);
+
 	return (
 		<>
 			<div className="row">
@@ -501,14 +499,6 @@ const Trade = (props: View<"trade">) => {
 							]}
 						/>
 					</div>
-					{props.tradeMachine && tradeBlockedReason === undefined ? (
-						<TradeMachine
-							otherTid={otherTid}
-							tradeMachine={props.tradeMachine}
-							userDpids={userDpids}
-							userPids={userPids}
-						/>
-					) : null}
 					<AssetList
 						challengeNoRatings={challengeNoRatings}
 						handleBulk={handleBulk}
@@ -601,6 +591,7 @@ const Trade = (props: View<"trade">) => {
 											handleClickClear={handleClickClear}
 											handleClickForceTrade={handleClickForceTrade}
 											handleClickPropose={handleClickPropose}
+											humanPartner={humanPartner}
 											numAssets={numAssets}
 											teamNames={teamNames}
 										/>

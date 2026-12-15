@@ -13,6 +13,7 @@ const Buttons = ({
 	handleClickClear,
 	handleClickForceTrade,
 	handleClickPropose,
+	humanPartner,
 	numAssets,
 	teamNames,
 }: {
@@ -25,6 +26,7 @@ const Buttons = ({
 	) => Promise<void>;
 	handleClickForceTrade: () => void;
 	handleClickPropose: () => void;
+	humanPartner: boolean;
 	numAssets: number;
 	teamNames: [string, string];
 }) => {
@@ -65,7 +67,9 @@ const Buttons = ({
 					processing={asking}
 					onClick={handleClickAsk}
 				>
-					What would make this deal work?
+					{humanPartner
+						? "Make it fair for both teams"
+						: "What would make this deal work?"}
 				</ActionButton>
 			</div>
 			<div className="d-flex justify-content-center gap-2">
