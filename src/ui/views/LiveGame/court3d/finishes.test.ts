@@ -8,6 +8,16 @@ import { compile } from "./testGame.ts";
 const oddsOf = (f: FinishIn) => Object.fromEntries(finishOdds(f));
 
 describe("3D finishes at the rim", () => {
+	test("a late pickup slows the drive into the same gather spot", () => {
+		const early = gatherOnRun(740, 6, 3, 100, "dribble");
+		assert.closeTo(early.at, 370, 0.001);
+		for (const pickup of [555, 740]) {
+			const late = gatherOnRun(740, 6, 3, pickup, "dribble");
+			assert.equal(late.at, pickup);
+			assert.equal(late.back, early.back);
+		}
+	});
+
 	test("a cutter keeps running until the pass arrives", () => {
 		const early = gatherOnRun(740, 6, 3, 100);
 		assert.closeTo(early.at, 370, 0.001);
