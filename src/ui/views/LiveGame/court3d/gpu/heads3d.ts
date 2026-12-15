@@ -56,6 +56,7 @@ import { FACE_LIFT } from "../sculpt.ts";
 import { attrib, buffer, compile, compileSoon, type Prog } from "./gl.ts";
 import { MAN_BONES_UNIT, MAN_SHADE_GLSL } from "./men.ts";
 import { HAIR3D } from "../hair3d.ts";
+import { LID_FACE } from "../faceReal.ts";
 
 // THE MEN'S HEADS WITH DEPTH, ON THE GRAPHICS CARD (a trial - see look.ts
 // `head3d`, headGeo.ts): each man's head a mesh of its own, made from his
@@ -299,6 +300,25 @@ const EYE_ROUND = 0.5;
 // (A sculpted head's eyeball - see headSculpt.ts - lit so much as if it
 // faced ahead as his face does.)
 const EYE_FLAT = 0.5;
+// A REAL EYE (see faceReal.ts): the white of it - a little of his skin's
+// color in it, not paper white - pink into its inner corner (his skin's
+// color there so much: darker skin, darker there); his iris his own color
+// (see HeadEye `c`), its fibres - so many round it - lighter and darker by
+// so much, lighter round his pupil, so much darker out to its edge from
+// so far out; his pupil so much of it across (a man's 3.5 mm of 11.7, in
+// daylight).
+const REAL_EYE = {
+	white: [214, 206, 194] as const,
+	skin: 0.12,
+	pink: [196, 122, 112] as const,
+	pinkSkin: 0.45,
+	fibres: 26,
+	fibre: 0.14,
+	collar: 1.18,
+	limbus: 0.42,
+	limbusFrom: 0.78,
+	pupil: 0.32,
+};
 const FRAG = `#version 300 es
 precision highp float;
 precision highp int;
@@ -314,6 +334,8 @@ uniform sampler2D uBump;
 // and how big round (none: 0), how big round his iris on it.
 uniform vec4 uEye[2];
 uniform float uIris[2];
+// (Real eyes' - see faceReal.ts: his irises' color.)
+uniform vec3 uIrisC;
 // (The picture's across, the fine's - and how much of the fine.)
 uniform float uBumpU;
 uniform float uFine;
@@ -361,6 +383,8 @@ const vec3 IRIS_C = vec3(${IRIS.c.map(pic).join(", ")});
 const vec3 IRIS_RING = vec3(${IRIS.ring.map(pic).join(", ")});
 const vec3 IRIS_PUPIL = vec3(${IRIS.pupilC.map(pic).join(", ")});
 const vec3 GLINT_C = vec3(${IRIS.glint.c.map(pic).join(", ")});
+const vec3 SCLERA = vec3(${REAL_EYE.white.map(pic).join(", ")});
+const vec3 CARUNCLE = vec3(${REAL_EYE.pink.map(pic).join(", ")});
 void main() {
 	// (The sides of his head under the back of it on the picture - behind
 	// his ears, the back of him, with no beard: see PIC_BEARD.)
@@ -387,14 +411,26 @@ void main() {
 	// skin, the lines drawn there on it where it faces ahead - all of them
 	// seen from in front - not smeared down its sides; or the drawing's
 	// own color there all over it. Darker as its kit has it - a nostril.)
-	if (abs(vBack - ${PART3D.back.toFixed(2)}) < 0.1) {
-		// (Off the picture as it is, not a smaller copy of it: the drawing
-		// lies across its steep sides, which would take a blurred one.)
-		vec4 d = asDrawn(vUv.xy, uInsetOff.zw);
-		float ahead = smoothstep(${PART_AHEAD[0]}, ${PART_AHEAD[1]}, dot(transpose(uTurn) * uSee[2], vec3(0.0, 0.0, 1.0)));
-		float ink = vUv.w > 0.5 ? 1.0 :
-			max(smoothstep(${PART_INK[0]}, ${PART_INK[1]}, vFace), ahead);
-		t = vec4(mix(skin, d.rgb, ink) * (1.0 - vUv.z), 1.0);
+	// (Or his eyeball, a real eye's - see faceReal.ts eyeMesh: its white,
+	// a little of his skin's color in it, pink into its inner corner -
+	// his skin's there, so much - shaded under his lids, into its
+	// corners.)
+	float eyeball = 0.0;
+	if (abs(vBack - ${PART3D.back.toFixed(2)}) < 0.1 || abs(vBack - ${PART3D.ball.toFixed(2)}) < 0.1) {
+		if (abs(vBack - ${PART3D.ball.toFixed(2)}) < 0.1) {
+			eyeball = 1.0;
+			vec3 white = mix(SCLERA, skin, ${REAL_EYE.skin.toFixed(3)});
+			vec3 pink = mix(CARUNCLE, skin, ${REAL_EYE.pinkSkin.toFixed(3)});
+			t = vec4(mix(white, pink, clamp(vUv.w - 2.0, 0.0, 1.0)) * (1.0 - clamp(vUv.z, 0.0, 1.0)), 1.0);
+		} else {
+			// (Off the picture as it is, not a smaller copy of it: the drawing
+			// lies across its steep sides, which would take a blurred one.)
+			vec4 d = asDrawn(vUv.xy, uInsetOff.zw);
+			float ahead = smoothstep(${PART_AHEAD[0]}, ${PART_AHEAD[1]}, dot(transpose(uTurn) * uSee[2], vec3(0.0, 0.0, 1.0)));
+			float ink = vUv.w > 0.5 ? 1.0 :
+				max(smoothstep(${PART_INK[0]}, ${PART_INK[1]}, vFace), ahead);
+			t = vec4(mix(skin, d.rgb, ink) * (1.0 - clamp(vUv.z, 0.0, 1.0)), 1.0);
+		}
 	}
 	vec3 c = t.rgb;
 	// (Under his hair grown out of him: his scalp dark with its roots where
@@ -439,16 +475,17 @@ void main() {
 	vec3 en = vec3(0.0);
 	float glint = 0.0;
 	if (uEye[0].w + uEye[1].w > 0.0) {
-		em = texture(uBump, vec2(vUv.x * uBumpU, vUv.y)).b * front * (1.0 - behind);
+		em = eyeball > 0.5 ? 1.0 : texture(uBump, vec2(vUv.x * uBumpU, vUv.y)).b * front * (1.0 - behind);
 	}
 	if (em > 0.004) {
 		bool first = uEye[1].w <= 0.0 ||
 			(uEye[0].w > 0.0 && distance(vQ.xy, uEye[0].xy) <= distance(vQ.xy, uEye[1].xy));
 		vec4 ball = first ? uEye[0] : uEye[1];
 		float iris = first ? uIris[0] : uIris[1];
-		// (In its own frame: deeper than it is round - see IRIS.deep.)
+		// (In its own frame: deeper than it is round - see IRIS.deep - but
+		// a real eye's, as round as it is.)
 		vec3 view = normalize(transpose(uTurn) * uSee[2]);
-		vec3 squash = vec3(1.0, 1.0, ${(1 / IRIS.deep).toFixed(4)});
+		vec3 squash = vec3(1.0, 1.0, eyeball > 0.5 ? 1.0 : ${(1 / IRIS.deep).toFixed(4)});
 		vec3 toward = normalize(view * squash);
 		vec3 rel = (vQ - ball.xyz) * squash;
 		float r = ball.w;
@@ -457,6 +494,7 @@ void main() {
 		float far = sqrt(max(disc, 0.0)) - b;
 		en = disc >= 0.0 ? (rel + toward * far) / r : normalize(rel - toward * b);
 		float d = 9.0;
+		vec2 across = vec2(0.0);
 		// (His cornea: the clear front of it, rounder, standing out of it
 		// round his iris - his iris seen through it.)
 		float ir = min(iris, r * 0.9);
@@ -472,12 +510,24 @@ void main() {
 			if (hc.z + cz > limbus && (disc < 0.0 || nearC >= far)) {
 				en = hc / rc;
 				d = length(hc.xy) / ir;
+				across = hc.xy;
 			}
 		}
-		float lid = clamp(max(c.r, max(c.g, c.b)) / ${pic(IRIS.white)}, 0.0, 1.0);
-		vec3 ic = d < ${IRIS.pupil.toFixed(3)}
+		float lid = eyeball > 0.5 ? 1.0 - clamp(vUv.z, 0.0, 1.0) : clamp(max(c.r, max(c.g, c.b)) / ${pic(IRIS.white)}, 0.0, 1.0);
+		vec3 ic = d < ${IRIS.pupil.toFixed(3)} && eyeball < 0.5
 			? IRIS_PUPIL
 			: mix(IRIS_C, IRIS_RING, smoothstep(${IRIS.rimFrom.toFixed(3)}, 1.0, d));
+		if (eyeball > 0.5) {
+			// (A real eye's - see REAL_EYE: its own color, its fibres out
+			// from his pupil, lighter round it, a dark ring round its edge;
+			// his pupil, its edge soft.)
+			float a = atan(across.y, across.x);
+			float fibre = 0.5 + 0.5 * sin(a * ${REAL_EYE.fibres.toFixed(1)} + 2.0 * sin(a * 7.0));
+			vec3 own = uIrisC * mix(1.0 - ${REAL_EYE.fibre.toFixed(3)}, 1.0 + ${REAL_EYE.fibre.toFixed(3)}, fibre);
+			own *= mix(${REAL_EYE.collar.toFixed(3)}, 1.0, smoothstep(${REAL_EYE.pupil.toFixed(3)}, 0.75, d));
+			own *= mix(1.0, ${REAL_EYE.limbus.toFixed(3)}, smoothstep(${REAL_EYE.limbusFrom.toFixed(3)}, 1.0, d));
+			ic = mix(IRIS_PUPIL, own, smoothstep(${(REAL_EYE.pupil - 0.05).toFixed(3)}, ${(REAL_EYE.pupil + 0.03).toFixed(3)}, d));
+		}
 		c = mix(c, ic * lid, em * (1.0 - smoothstep(0.95, 1.08, d)));
 		// (The light over him, off the front of it - its way out, in his
 		// head. Lit round as a ball, not as deep as it is: its white
@@ -509,6 +559,14 @@ void main() {
 		float fine = uFine * (1.0 - behind) *
 			smoothstep(${FINE_TURN[0].toFixed(3)}, ${FINE_TURN[1].toFixed(3)}, min(fn.z, vFace));
 		n = normalize(mix(n, normalize(uTurn * fn), fine));
+	}
+	// (A real eye's lid where it comes into his face - see faceReal.ts
+	// LID_FACE: so much as his face is there, no seam round it.)
+	if (abs(vBack - ${PART3D.back.toFixed(2)}) < 0.1 && vUv.w > 1.0) {
+		vec2 q = texture(uBump, vec2(vUv.x * uBumpU, vUv.y)).rg * ${(255 / 127).toFixed(6)} -
+			${(128 / 127).toFixed(6)};
+		vec3 fn = vec3(q, sqrt(max(0.0, 1.0 - dot(q, q))));
+		n = normalize(mix(n, normalize(uTurn * fn), clamp((vUv.w - 1.0) / ${LID_FACE.toFixed(3)}, 0.0, 1.0)));
 	}
 	// (His eyeball round, where it is seen.)
 	if (em > 0.004) {
@@ -666,9 +724,10 @@ type Made = {
 	// Far), if he has that.
 	full?: { tex: WebGLTexture; bump: WebGLTexture };
 	far?: Far;
-	// His eyeballs, for uEye and uIris (see FRAG).
+	// His eyeballs, for uEye, uIris and uIrisC (see FRAG).
 	eye: Float32Array;
 	iris: Float32Array;
+	irisC: Float32Array;
 	// (What is on the card all the time he is.)
 	bufs: WebGLBuffer[];
 	// His head's meshes, the finest first; his hair's cards, each of the
@@ -1034,8 +1093,8 @@ const insetOf = (gl: WebGL2RenderingContext, deep: HeadDeep) => {
 	let y0 = ph;
 	let x1 = -1;
 	let y1 = -1;
-	for (const m of deep.meshes) {
-		const p = m.points;
+	// (His face's parts are drawn with his ears - see headGeo.ts withParts.)
+	for (const p of deep.meshes.flatMap((m) => [m.points, m.ears.points])) {
 		for (let o = 0; o + HEAD_POINT <= p.length; o += HEAD_POINT) {
 			if (Math.abs(p[o + 10]! - PART3D.back) < 0.1) {
 				const x = Math.floor(p[o + 6]! * pw - 0.5);
@@ -1518,13 +1577,18 @@ const make = (
 	}
 	const eye = new Float32Array(8);
 	const iris = new Float32Array(2);
+	const irisC = new Float32Array(IRIS.c.map((v) => v / 255));
 	(deep.eyes ?? []).slice(0, 2).forEach((e, k) => {
 		eye.set([e.x, e.y, e.z, e.r], k * 4);
 		iris[k] = e.iris;
+		if (e.c) {
+			irisC.set(e.c.map((v) => v / 255));
+		}
 	});
 	const made: Made = {
 		eye,
 		iris,
+		irisC,
 		bufs,
 		lods,
 		cards,
@@ -1748,6 +1812,7 @@ export const headsDeepDraw = (
 		gl.uniform1f(u("uFine"), fineK);
 		gl.uniform4fv(u("uEye"), m.eye);
 		gl.uniform1fv(u("uIris"), m.iris);
+		gl.uniform3fv(u("uIrisC"), m.irisC);
 		gl.uniform1f(u("uBumpU"), head.deep.pic.w / head.deep.bump.w);
 		gl.bindVertexArray(lod.vao);
 		const { at, pose, see, skin } = head;
@@ -1774,7 +1839,7 @@ export const headsDeepDraw = (
 		gl.activeTexture(gl.TEXTURE0 + UNIT);
 	}
 	// Their beards, over them (see beard3d.ts).
-	if (heads.some((head) => head.deep.beard)) {
+	if (heads.some((head) => head.deep.beard || head.deep.brows)) {
 		beardsDraw(gl, h.beards, heads, drawn, view, tint, real);
 	}
 	// Their caps, those in one (see capGeo.ts).

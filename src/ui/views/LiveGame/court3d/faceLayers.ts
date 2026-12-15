@@ -2,6 +2,7 @@ import { svgs, type FaceConfig } from "facesjs";
 import { stubbleShave } from "../../../../common/stubbleShade.ts";
 import { beardOf } from "./beard3d.ts";
 import { facePartsOf, undrawnOf } from "./faceParts.ts";
+import { irisOf } from "./faceReal.ts";
 import { faceSvgString } from "./faceSvg.ts";
 import { cutOf, grownOf } from "./hairGrown.ts";
 import { CARD_FILES } from "./hairCards.ts";
@@ -814,6 +815,14 @@ export const headPlan = async ({
 	if (beard) {
 		undrawn.add("facialHair");
 	}
+	// (His eyes real ones, made from their own drawing - see faceReal.ts -
+	// his mouth shut with real lips (see headGeo.ts paintMouth), and his
+	// brows real hair: see beard3d.ts.)
+	if (drawnHead) {
+		undrawn.add("eye");
+		undrawn.add("eyebrow");
+		undrawn.add("mouth");
+	}
 	// (Long hair, grown, hangs down round the back of his head on its own -
 	// see hairGrown.ts grownCurtain: not what is drawn of it behind him.)
 	const grownLong =
@@ -859,11 +868,13 @@ export const headPlan = async ({
 					},
 				)
 			: undefined;
+	const skin = bytes(tone.skin, DEFAULT_SKIN);
+	const hair = bytes(tone.hair, DEFAULT_HAIR);
 	return {
 		tiles,
 		tone: {
-			skin: bytes(tone.skin, DEFAULT_SKIN),
-			hair: bytes(tone.hair, DEFAULT_HAIR),
+			skin,
+			hair,
 			bald: tone.cut === "bald",
 			long: tone.cut === "long",
 			nose: noseOf(face),
@@ -872,6 +883,13 @@ export const headPlan = async ({
 			earSize: face.ear?.size,
 			sculpt: sculpt && !drawnHead,
 			drawn: drawnHead,
+			...(drawnHead && {
+				iris: irisOf(
+					skin,
+					hair,
+					`${face.eye?.id}|${face.head?.id}|${face.nose?.id}|${face.mouth?.id}|${face.fatness}`,
+				),
+			}),
 			...(parts && { parts }),
 			...(beard && { beard }),
 			...(grown && { grow: grown }),

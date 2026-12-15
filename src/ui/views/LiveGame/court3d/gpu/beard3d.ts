@@ -1,4 +1,10 @@
-import { BEARD_POINT, BEARDS, type HeadBeard } from "../beard3d.ts";
+import {
+	BEARD_POINT,
+	BEARDS,
+	BROW,
+	BROWS_ID,
+	type HeadBeard,
+} from "../beard3d.ts";
 import type { HeadDeep } from "../headGeo.ts";
 import { REAL_HAIR, REAL_LEATHER, REAL_LIT } from "../meshGl.ts";
 import { KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
@@ -38,6 +44,10 @@ uniform float uLen;
 uniform float uHang;
 uniform int uLayers;
 uniform int uFirst;
+// Combed the way its chart says (its second byte: see beard3d.ts browsBuild
+// - his brows), lying so far over; or a beard's, down his face.
+uniform int uComb;
+uniform float uLean;
 out vec3 vN;
 out vec3 vT;
 out vec3 vP;
@@ -50,27 +60,39 @@ void main() {
 	vec2 ch = textureLod(uChart, c, 0.0).rg;
 	vec3 n = normalize(aNor);
 	// The way it grows: down his face; under his jaw, back toward his
-	// throat.
+	// throat - or as combed.
 	vec3 down = vec3(0.0, 1.0, 0.0);
 	vec3 t = down - n * dot(down, n);
 	float tl = length(t);
 	vec3 back = vec3(0.0, 0.4, -1.0);
 	t = tl > 0.2 ? t / tl : normalize(back - n * dot(back, n));
+	if (uComb == 1) {
+		float a = (ch.g * 2.0 - 1.0) * 3.14159265;
+		vec3 d = vec3(cos(a), sin(a), 0.0);
+		vec3 dt = d - n * dot(d, n);
+		float dl = length(dt);
+		t = dl > 1e-3 ? dt / dl : t;
+	}
 	// (Shorter at its edges, where it thins out.)
 	float len = uLen * mix(0.4, 1.0, smoothstep(0.05, 0.7, ch.r)) *
 		// (Up his sideburns, shorter and shorter into his hair.)
-		mix(0.3, 1.0, smoothstep(${TOP[0].toFixed(1)}, ${TOP[1].toFixed(1)}, aChart.y));
-	float hang = uHang * ch.g;
-	vec3 q = aPos + n * (${(0.7).toFixed(2)} + h * len) + t * (h * h * len * 0.6) +
+		(uComb == 1 ? 1.0 : mix(0.3, 1.0, smoothstep(${TOP[0].toFixed(1)}, ${TOP[1].toFixed(1)}, aChart.y)));
+	float hang = uComb == 1 ? 0.0 : uHang * ch.g;
+	vec3 q = aPos + n * (${(0.7).toFixed(2)} + h * len) + t * (h * h * len * uLean) +
 		down * (h * hang);
 	vec3 p = uMid + uTurn * q;
-	vG = ch.g * step(1.0, uHang);
+	vG = uComb == 1 ? 0.0 : ch.g * step(1.0, uHang);
 	// (Hanging, lit as the front of the mass of it is - down and out of his
 	// face - not as each layer of it, edge on, would be.)
 	vN = uTurn * normalize(mix(n, normalize(vec3(0.0, 0.45, 1.0)), smoothstep(0.0, 0.5, vG) * 0.85));
 	vT = uTurn * t;
-	// (Its hairs leaning the way they grow, layer on layer out.)
+	// (Its hairs leaning the way they grow, layer on layer out - combed,
+	// along the way they lie.)
 	vP = aPos - t * (h * (len + hang) * 0.85);
+	if (uComb == 1) {
+		vec3 p0 = aPos - t * (h * len * uLean * 0.85);
+		vP = vec3(dot(p0, cross(n, t)), dot(p0, t), dot(p0, n));
+	}
 	vC = c;
 	vH = h;
 	float cs = cos(uAt.w);
@@ -103,6 +125,8 @@ uniform vec3 uHair;
 uniform vec3 uTint;
 // Curled tight (1) or lying straight (0).
 uniform int uCoil;
+// His brows (see VERT uComb): finer hairs, his skin between them.
+uniform int uComb;
 uniform int uReal;
 out vec4 oCol;
 ${REAL_LIT}
@@ -120,7 +144,9 @@ void main() {
 	// a long thin one down his face; curled, little knots.
 	vec3 at = uCoil == 1
 		? vP * vec3(1.0 / 1.1, 1.0 / 1.3, 1.0 / 1.1)
-		: vP * vec3(1.0 / 0.9, 1.0 / 3.2, 1.0 / 0.9);
+		: uComb == 1
+			? vP * vec3(1.0 / ${f1(BROW.hair.across)}, 1.0 / ${f1(BROW.hair.along)}, 1.0 / ${f1(BROW.hair.across)})
+			: vP * vec3(1.0 / 0.9, 1.0 / 3.2, 1.0 / 0.9);
 	at /= ${NOISE}.0;
 	float g = texture(uNoise, at).r;
 	float g2 = texture(uNoise, at * 0.31 + 0.37).r;
@@ -128,7 +154,15 @@ void main() {
 	float strand = g * 0.7 + g2 * 0.3;
 	float full = smoothstep(0.04, 0.7, d);
 	float a;
-	if (vH <= 0.0) {
+	if (uComb == 1) {
+		// (His brows: a hair where its noise is over so much - as many as
+		// it is dense - the same hair layer on layer out, lying along; his
+		// skin between them.)
+		float over = 1.0 - ${f1(BROW.hairs.dense)} * d;
+		a = smoothstep(over, over + ${f1(BROW.hairs.soft)}, strand) *
+			(vH <= 0.0 ? ${f1(BROW.hairs.root)} : ${f1(BROW.hairs.out)} * (1.0 - vH * 0.6)) *
+			smoothstep(0.02, 0.3, d);
+	} else if (vH <= 0.0) {
 		// (At his skin, the roots of it: as dense as it is - its edge
 		// ragged, hair by hair.)
 		a = clamp((d - 0.2 + (strand - 0.5) * 0.55) * 2.4, 0.0, 1.0) * 0.94;
@@ -145,7 +179,9 @@ void main() {
 	vec3 v = uSee[2];
 	// (Down among it, in the shade of the rest: its roots dark, its ends in
 	// the light.)
-	float ao = mix(0.38, 1.0, vH * vH * (3.0 - 2.0 * vH));
+	float ao = uComb == 1
+		? mix(${f1(BROW.shade[0])}, ${f1(BROW.shade[1])}, vH)
+		: mix(0.38, 1.0, vH * vH * (3.0 - 2.0 * vH));
 	vec3 alb = uHair * mix(0.82, 1.18, g);
 	vec3 c = alb;
 	if (uReal == 1) {
@@ -171,7 +207,8 @@ void main() {
 			float s2 = pow(sqrt(max(0.0, 1.0 - t2 * t2)), 20.0);
 			float lit = clamp(dot(n, K) * 0.7 + 0.3, 0.0, 1.0) * ao;
 			float glint = uCoil == 1 ? smoothstep(0.55, 0.85, g) * 0.7 : 1.0;
-			c += (vec3(s1) * 0.1 + sqrt(uHair) * s2 * 0.12) * lit * glint;
+			c += (vec3(s1) * 0.1 + sqrt(uHair) * s2 * 0.12) * lit * glint *
+				(uComb == 1 ? ${f1(BROW.sheen)} : 1.0);
 		}
 	} else {
 		c *= mix(0.6, 1.0, ao);
@@ -287,8 +324,9 @@ const loadBraid = () => {
 };
 
 // So many layers, near to far (see heads3d.ts headLod): far off, two; a
-// long one more, as far again as it hangs.
+// long one more, as far again as it hangs. His brows, short hair, fewer.
 const LAYERS = [12, 7, 3] as const;
+const BROW_LAYERS = [7, 4, 2] as const;
 const LONG = 26;
 const UNIT = 0;
 const NOISE_UNIT = 2;
@@ -410,11 +448,12 @@ export const beardDrop = (
 	h: BeardsGl,
 	deep: HeadDeep,
 ) => {
-	const b = deep.beard;
-	const m = b && h.made.get(b);
-	if (m) {
-		drop(gl, m);
-		h.made.delete(b);
+	for (const b of [deep.beard, deep.brows]) {
+		const m = b && h.made.get(b);
+		if (b && m) {
+			drop(gl, m);
+			h.made.delete(b);
+		}
 	}
 };
 
@@ -434,14 +473,16 @@ export const beardsDraw = (
 		return;
 	}
 	let used = false;
-	for (let k = 0; k < heads.length; k++) {
+	for (let f = 0; f < heads.length * 2; f++) {
+		const k = f >> 1;
 		const head = heads[k]!;
-		const b = head.deep.beard;
+		const b = f & 1 ? head.deep.brows : head.deep.beard;
 		if (!b) {
 			continue;
 		}
-		const style = BEARDS[b.id];
-		if (!style) {
+		const brows = b.id === BROWS_ID;
+		const style = brows ? undefined : BEARDS[b.id];
+		if (!brows && !style) {
 			continue;
 		}
 		let m = h.made.get(b);
@@ -491,12 +532,15 @@ export const beardsDraw = (
 			b.color[2] / 255,
 		);
 		gl.uniform1i(u("uCoil"), b.coil ? 1 : 0);
-		const hang = style.hang?.len ?? 0;
-		gl.uniform1f(u("uLen"), style.len);
+		const hang = style?.hang?.len ?? 0;
+		gl.uniform1f(u("uLen"), style?.len ?? BROW.len);
 		gl.uniform1f(u("uHang"), hang);
-		const layers =
-			LAYERS[Math.min(lod, LAYERS.length - 1)]! +
-			(lod === 0 ? Math.round((hang / LONG) * 6) : hang > LONG ? 3 : 0);
+		gl.uniform1i(u("uComb"), brows ? 1 : 0);
+		gl.uniform1f(u("uLean"), brows ? BROW.lean : 0.6);
+		const layers = brows
+			? BROW_LAYERS[Math.min(lod, BROW_LAYERS.length - 1)]!
+			: LAYERS[Math.min(lod, LAYERS.length - 1)]! +
+				(lod === 0 ? Math.round((hang / LONG) * 6) : hang > LONG ? 3 : 0);
 		gl.uniform1i(u("uLayers"), layers);
 		gl.bindVertexArray(v.vao);
 		// (Near to far, each layer over the last: the first, at his skin, as

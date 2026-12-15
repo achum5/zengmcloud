@@ -725,3 +725,187 @@ const braidsOf = (
 		bead: k > 0 ? [r / k, g / k, b / k] : [190, 190, 190],
 	};
 };
+
+// HIS BROWS, REAL HAIR (a drawn head's, as his beard is): each where
+// faces.js draws it and the shape it is drawn - its edge soft over so much
+// (faces.js units), thinner at its inner end, where its hairs stand up -
+// its hairs lying along it as a man's do: up and out at its inner end, out
+// along its body, out and a little down at its tail (degrees up from
+// straight out, so far along it). So long, out of his skin, lying so far
+// over (see gpu/beard3d.ts), on a mesh of their own laid over his face's
+// own shape (cells so big, the finest first - finer than his head's, his
+// brows narrow) - his face's shape there his own, not set back behind his
+// eyes' lids (see headGeo.ts `zface`).
+export const BROW = {
+	soft: 1.4,
+	head: { k: 0.8, over: 0.18 },
+	rise: [
+		[0, 62],
+		[0.3, 20],
+		[1, -10],
+	] as const,
+	step: 1.25,
+	pad: 5,
+	len: 3,
+	lean: 1.8,
+	cells: [2.5, 4.5, 8],
+	// (Its hairs so fine across, so long along the way they lie - faces.js
+	// units; so much of it hair where it is thickest, their edges so soft,
+	// each so solid at his skin and out from it.)
+	hair: { across: 0.55, along: 2.6 },
+	hairs: { dense: 0.6, soft: 0.1, root: 0.85, out: 0.9 },
+	// (Lying flat, each hair all of it down among the rest, in their shade
+	// as a beard's roots are - its root so much, its end so much: dark as
+	// his hair is, not grey with the lights over him; so much of a beard's
+	// sheen along them.)
+	shade: [0.38, 0.55],
+	sheen: 0.3,
+};
+export const BROWS_ID = "brows";
+export type BrowSource = {
+	color: readonly [number, number, number];
+	mask: {
+		w: number;
+		h: number;
+		x0: number;
+		y0: number;
+		scale: number;
+		a: Uint8Array;
+	};
+};
+export const browsBuild = (
+	src: BrowSource,
+	face: (X: number, Y: number) => number,
+): HeadBeard | undefined => {
+	const M = src.mask;
+	const px = 1 / M.scale;
+	// (Each brow's ends: its inner, by his nose, and its tail - faces.js
+	// units across from the middle of his face.)
+	const ends = new Map<number, { inner: number; tail: number }>();
+	let x0 = Infinity;
+	let y0 = Infinity;
+	let x1 = -Infinity;
+	let y1 = -Infinity;
+	for (let y = 0; y < M.h; y++) {
+		for (let x = 0; x < M.w; x++) {
+			if (M.a[y * M.w + x]! < 64) {
+				continue;
+			}
+			const X = M.x0 + (x + 0.5) * px - HEAD_MID.x;
+			const Y = M.y0 + (y + 0.5) * px - HEAD_MID.y;
+			x0 = Math.min(x0, X);
+			x1 = Math.max(x1, X);
+			y0 = Math.min(y0, Y);
+			y1 = Math.max(y1, Y);
+			const s = X < 0 ? -1 : 1;
+			const e = ends.get(s) ?? { inner: Infinity, tail: 0 };
+			e.inner = Math.min(e.inner, Math.abs(X));
+			e.tail = Math.max(e.tail, Math.abs(X));
+			ends.set(s, e);
+		}
+	}
+	if (!Number.isFinite(x0)) {
+		return;
+	}
+	const step = BROW.step;
+	const cx0 = Math.floor(x0 - BROW.pad);
+	const cy0 = Math.floor(y0 - BROW.pad);
+	const w = Math.ceil((x1 + BROW.pad - cx0) / step);
+	const h = Math.ceil((y1 + BROW.pad - cy0) / step);
+	const atM = sampler(M.w, M.h, M.x0 - HEAD_MID.x, M.y0 - HEAD_MID.y, M.scale);
+	const drawn = new Float32Array(w * h);
+	for (let j = 0; j < h; j++) {
+		for (let i = 0; i < w; i++) {
+			drawn[j * w + i] =
+				atM(M.a, cx0 + (i + 0.5) * step, cy0 + (j + 0.5) * step) / 255;
+		}
+	}
+	const D = blur(drawn, w, h, BROW.soft / step);
+	const data = new Uint8Array(w * h * 2);
+	const R = BROW.rise;
+	for (let j = 0; j < h; j++) {
+		for (let i = 0; i < w; i++) {
+			const o = j * w + i;
+			const X = cx0 + (i + 0.5) * step;
+			const s = X < 0 ? -1 : 1;
+			const e = ends.get(s);
+			const along = e
+				? Math.max(
+						0,
+						Math.min(1, (Math.abs(X) - e.inner) / (e.tail - e.inner || 1)),
+					)
+				: 0.5;
+			let k = 1;
+			while (k < R.length - 1 && along > R[k]![0]) {
+				k++;
+			}
+			const [a0, r0] = R[k - 1]!;
+			const [a1, r1] = R[k]!;
+			const rise =
+				((r0 + ((r1 - r0) * (along - a0)) / (a1 - a0)) * Math.PI) / 180;
+			// (Which way: out from his middle, up - his drawing's down is +.)
+			const ang = Math.atan2(-Math.sin(rise), s * Math.cos(rise));
+			const d =
+				D[o]! *
+				(BROW.head.k + (1 - BROW.head.k) * smooth(along / BROW.head.over));
+			data[o * 2] = Math.round(Math.max(0, Math.min(1, d * 1.15)) * 255);
+			data[o * 2 + 1] = Math.round(((ang / Math.PI + 1) / 2) * 255);
+		}
+	}
+	const chart = { w, h, x0: cx0, y0: cy0, step, data };
+	// (Grown a cell or so out: a cell with any of it on it.)
+	const on = (X: number, Y: number) => {
+		const i = Math.floor((X - cx0) / step);
+		const j = Math.floor((Y - cy0) / step);
+		return i >= 0 && j >= 0 && i < w && j < h && data[(j * w + i) * 2]! >= 4;
+	};
+	const lods = BROW.cells.map((cell) => {
+		const cols = Math.ceil((w * step) / cell) + 1;
+		const rows = Math.ceil((h * step) / cell) + 1;
+		const map = new Int32Array((cols + 1) * (rows + 1)).fill(-1);
+		const pts: number[] = [];
+		const idx: number[] = [];
+		const node = (c: number, r: number) => {
+			const k = r * (cols + 1) + c;
+			if (map[k]! < 0) {
+				map[k] = pts.length / BEARD_POINT;
+				const X = cx0 + c * cell;
+				const Y = cy0 + r * cell;
+				const z = face(X + HEAD_MID.x, Y + HEAD_MID.y);
+				const fx =
+					(face(X + HEAD_MID.x + 1, Y + HEAD_MID.y) -
+						face(X + HEAD_MID.x - 1, Y + HEAD_MID.y)) /
+					2;
+				const fy =
+					(face(X + HEAD_MID.x, Y + HEAD_MID.y + 1) -
+						face(X + HEAD_MID.x, Y + HEAD_MID.y - 1)) /
+					2;
+				const l = Math.hypot(fx, fy, 1);
+				pts.push(X, Y, z, -fx / l, -fy / l, 1 / l, X, Y);
+			}
+			return map[k]!;
+		};
+		for (let r = 0; r < rows; r++) {
+			for (let c = 0; c < cols; c++) {
+				const X = cx0 + c * cell;
+				const Y = cy0 + r * cell;
+				let any = false;
+				for (let v = 0; v <= 2 && !any; v++) {
+					for (let u = 0; u <= 2 && !any; u++) {
+						any = on(X + (u * cell) / 2, Y + (v * cell) / 2);
+					}
+				}
+				if (!any) {
+					continue;
+				}
+				const a = node(c, r);
+				const b = node(c + 1, r);
+				const cc = node(c + 1, r + 1);
+				const d = node(c, r + 1);
+				idx.push(a, cc, b, a, d, cc);
+			}
+		}
+		return { points: new Float32Array(pts), idx: new Uint16Array(idx) };
+	});
+	return { chart, lods, color: src.color, id: BROWS_ID, coil: false };
+};

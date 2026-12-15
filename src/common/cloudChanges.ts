@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1450,
+		date: "2026-12-15",
+		text: "3D games: players' eyes, eyebrows and mouths aren't drawn on their faces any more. Each player has real eyes with colored irises, eyelids and lashes, eyebrows made of hair in his hair color, closed lips with some color to them, and ears with their folds. Faces still follow each player's picture, so you can tell who's who. Mouths stay closed for now, so smiles from the pictures don't show.",
+	},
+	{
 		n: 1449,
 		date: "2026-12-15",
 		text: "3D game sound: sneakers squeak like real shoes on a wood floor now, a plant and then one steady squeak for as long as the player slides, each player's shoes at their own pitch, instead of chirping like birds. Home baskets get a crowd roar right as the ball drops, bigger for threes, dunks and late in close games, and the road team's fans can be heard cheering theirs, with or without a Sound Pack.",
