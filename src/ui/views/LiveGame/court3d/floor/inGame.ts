@@ -54,6 +54,7 @@ import {
 import {
 	type AnimName,
 	bodyOf,
+	LAYUPS,
 	OVERHEAD_LET,
 	overheadHeights,
 } from "../poses.ts";
@@ -1922,6 +1923,160 @@ const intoHisSpot = (
 	}
 };
 
+// UP AT THE RIM OFF HIS RUN, HE FLIES ON AS HE LEFT THE FLOOR. A finish at
+// the rim - a dunk, a layup - goes up off the run in to it, and once his
+// feet leave the floor nothing he does speeds him up or slows him: from his
+// take-off (the act's jump) to the moment it leaves his hands, on the spot
+// the director has it go up from, he goes in a straight line at one pace -
+// not on along the floor's run as if still on his feet, sped up and pulled
+// up in mid-air. That pace is what his last strides leave him: NBA dunkers
+// (92, 21 SportVU games) are in the air at about 0.7 of their pace a fifth
+// of a second before going up (fit 0.6 v + 1.5 ft/s) - a man coming hard
+// still coming hard, one walking in hardly moving - his plant taking off
+// the rest. So he goes up where his run carries him to it: further out
+// coming fast, in close off a walk. He keeps what carries him there from
+// his last strides, as near as NBA men kept theirs (their middle half kept
+// FLY_LEAST to FLY_MOST of it, and what a standing man still drifts in,
+// FLY_STILL); his run in is eased onto that take-off, its spot and its
+// pace, over the last of it (INTO_SPOT): the floor's own run, only that
+// much out - slowed sooner, not stopped dead in his last stride, where
+// the floor had him come in too hot for the spot.
+const FLY_LEAST = 0.6;
+const FLY_MOST = 0.9;
+const FLY_STILL = 1.5;
+// (His pace read this long before he goes up, over this long - ms.)
+const RUN_IN = 200;
+const RUN_IN_OVER = 200;
+// (And his plant into it, the last RUN_IN: his pace going from what it was
+// to what he keeps, evenly.)
+export const flightOf = (
+	run: Pt,
+	pace: number,
+	spot: Pt,
+	air: number,
+): { at: Pt; v: Pt } => {
+	const dx = spot.x - run.x;
+	const dy = spot.y - run.y;
+	const D = Math.hypot(dx, dy);
+	const plant = RUN_IN / 1000;
+	// (Just what carries him onto it: covered in the plant and the air.)
+	const fits = (D - (pace * plant) / 2) / (plant / 2 + air);
+	const keep = Math.max(
+		FLY_LEAST * pace,
+		Math.min(fits, FLY_MOST * pace + FLY_STILL),
+	);
+	const v =
+		D > 1e-3 ? { x: (dx / D) * keep, y: (dy / D) * keep } : { x: 0, y: 0 };
+	return { at: { x: spot.x - v.x * air, y: spot.y - v.y * air }, v };
+};
+// (When he goes up for it, and comes down from it - or nothing, if it has
+// no jump.)
+const airOf = (a: Act): [number, number] | undefined => {
+	const span = a.t1 - a.t0;
+	if (a.zKeys) {
+		const up = a.zKeys.findIndex(([, z]) => z > 0);
+		let down = -1;
+		for (let i = a.zKeys.length - 1; i > 0; i--) {
+			if (a.zKeys[i - 1]![1] > 0) {
+				down = i;
+				break;
+			}
+		}
+		return up > 0 && down > up
+			? [a.t0 + a.zKeys[up - 1]![0] * span, a.t0 + a.zKeys[down]![0] * span]
+			: undefined;
+	}
+	return a.jump
+		? [a.t0 + a.jump[0] * span, a.t0 + a.jump[1] * span]
+		: undefined;
+};
+const intoHisFlight = (
+	tl: CourtTimeline,
+	win: ShotWindow,
+	inWin: TapeFrame[],
+	at: (f: TapeFrame) => number,
+): void => {
+	if (win.lose || inWin.length < 2) {
+		return;
+	}
+	const R = win.release;
+	const act = tl.tracks
+		.get(win.shooter)
+		?.acts.find(
+			(a) =>
+				a.t0 < R &&
+				a.t1 > R &&
+				!a.flash &&
+				!a.quiet &&
+				(a.rim !== undefined || LAYUPS.has(a.anim)),
+		);
+	const air = act ? airOf(act) : undefined;
+	const first = at(inWin[0]!);
+	if (
+		!air ||
+		air[0] > R - STEP ||
+		air[1] <= R ||
+		air[0] - RUN_IN - RUN_IN_OVER < first
+	) {
+		return;
+	}
+	const up = air[0];
+	const k = inWin[0]!.p.findIndex((q) => q[0] === win.shooter);
+	if (k < 0) {
+		return;
+	}
+	// (Where the floor has him at t.)
+	const spot = (t: number): Pt => {
+		let j = 0;
+		while (j + 1 < inWin.length && at(inWin[j + 1]!) <= t) {
+			j++;
+		}
+		const a = inWin[j]!.p[k]!;
+		const b = inWin[Math.min(inWin.length - 1, j + 1)]!.p[k]!;
+		const ta = at(inWin[j]!);
+		const tb = at(inWin[Math.min(inWin.length - 1, j + 1)]!);
+		const u = tb > ta ? Math.max(0, Math.min(1, (t - ta) / (tb - ta))) : 0;
+		return { x: a[1] + (b[1] - a[1]) * u, y: a[2] + (b[2] - a[2]) * u };
+	};
+	const S = spot(R);
+	const run = spot(up - RUN_IN);
+	const run0 = spot(up - RUN_IN - RUN_IN_OVER);
+	const pace =
+		Math.hypot(run.x - run0.x, run.y - run0.y) / (RUN_IN_OVER / 1000);
+	const fly = flightOf(run, pace, S, (R - up) / 1000);
+	// (The floor's own take-off: where, how fast - and what is off.)
+	const F = spot(up);
+	const F0 = spot(up - STEP);
+	const dp = { x: fly.at.x - F.x, y: fly.at.y - F.y };
+	const dv = {
+		x: fly.v.x - (F.x - F0.x) / (STEP / 1000),
+		y: fly.v.y - (F.y - F0.y) / (STEP / 1000),
+	};
+	const from = Math.max(first, up - INTO_SPOT);
+	const W = up - from;
+	for (const f of inWin) {
+		const t = at(f);
+		if (t <= from) {
+			continue;
+		}
+		const q = f.p[k]!;
+		let x: number;
+		let y: number;
+		if (t >= up) {
+			x = S.x + (fly.v.x * (t - R)) / 1000;
+			y = S.y + (fly.v.y * (t - R)) / 1000;
+		} else {
+			// (Eased on: his spot and his pace there by the take-off.)
+			const s = (t - from) / W;
+			const h01 = s * s * (3 - 2 * s);
+			const h11 = s * s * (s - 1) * (W / 1000);
+			x = q[1] + dp.x * h01 + dv.x * h11;
+			y = q[2] + dp.y * h01 + dv.y * h11;
+		}
+		f.p = f.p.map((p, j) => (j === k ? [p[0], x, y, p[3], p[4], p[5]] : p));
+	}
+};
+
 // (THE BRAKES, see BRAKE_AHEAD: the push a, with no more of it on at the
 // spot on his way that most needs him slowing for it than pulls him up in
 // time - the director's path every STEP from R, j where he is matched on
@@ -2005,6 +2160,7 @@ export const spliceFloor = (
 		return;
 	}
 	intoHisSpot(win, inWin, at);
+	intoHisFlight(tl, win, inWin, at);
 	const pids = inWin[0]!.p.map((q) => q[0]);
 	const times = inWin.map(at);
 	creepIn(tl, win, inWin, times);

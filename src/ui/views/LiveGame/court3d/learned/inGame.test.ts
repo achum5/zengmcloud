@@ -221,7 +221,9 @@ test("his own step-back or hesitation into a pull-up is seen in the game", () =>
 	let hops = 0;
 	const short: string[] = [];
 	const through: string[] = [];
-	for (const seed of ["a1", "c3", "own", "own2", "d4"]) {
+	// (About one a game: enough games that one possession played another
+	// way does not leave none.)
+	for (const seed of ["a1", "c3", "own", "own2", "d4", "b2", "e5"]) {
 		const { events, players } = fakeGame(seed, 120);
 		const input = {
 			events,

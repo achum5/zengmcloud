@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1453,
+		date: "2026-12-15",
+		text: "3D games: dunks and layups no longer speed up or slow down in mid-air. A player leaves the floor at the pace his last steps give him and flies on at that pace to the rim, like NBA players do, so a man coming in hard goes up farther out and carries on under the rim instead of stopping dead in the air.",
+	},
+	{
 		n: 1452,
 		date: "2026-12-15",
 		text: "Fixed the score by quarter getting cut off at the bottom of a game's banner on a computer or tablet.",
