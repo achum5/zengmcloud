@@ -22,6 +22,7 @@ import {
 	Timestamp,
 	serverTimestamp,
 	type CollectionReference,
+	type DocumentSnapshot,
 	type Firestore,
 	type QueryDocumentSnapshot,
 } from "firebase/firestore";
@@ -42,6 +43,19 @@ import { syncDebugLog } from "./debugLog.ts";
 // to finish on a phone even when the page is full of bulk-sim chunks; the cap
 // is a runaway guard, not a real limit (200k entries is far past any league).
 const FULL_LOG_PAGE_SIZE = 200;
+
+// Where a league glance doc stands: its format (1 before formats were
+// stamped) and its place in the league.
+const glanceStanding = (snap: DocumentSnapshot) => {
+	if (!snap.exists()) {
+		return undefined;
+	}
+	const { v, pos } = snap.data();
+	return {
+		v: typeof v === "number" ? v : 1,
+		pos: typeof pos === "number" ? pos : 0,
+	};
+};
 import { deserializeChangeset, serializeChangeset } from "./serialize.ts";
 import type {
 	LiveScore,
@@ -488,16 +502,25 @@ export class FirebaseTransport implements SyncTransport {
 	// The league at a glance (glance.ts): one doc outside the room, at an id the
 	// room code can't be read back out of, for readers that can't sign in.
 	// Never put back behind one from later on.
-	async publishGlance(id: string, glance: { pos: number; json: string }) {
+	async publishGlance(
+		id: string,
+		glance: { v: number; pos: number; json: string },
+		onlyIfBehind = false,
+	) {
 		const ref = doc(this.db, "glance", id);
 		const written = await runTransaction(this.db, async (transaction) => {
-			const snap = await transaction.get(ref);
-			const pos: unknown = snap.exists() ? snap.data().pos : undefined;
-			if (typeof pos === "number" && pos > glance.pos) {
+			const there = glanceStanding(await transaction.get(ref));
+			if (
+				there !== undefined &&
+				(there.v > glance.v ||
+					there.pos > glance.pos ||
+					(onlyIfBehind && there.v === glance.v && there.pos === glance.pos))
+			) {
 				return false;
 			}
 			transaction.set(ref, {
 				holderId: this.clientId,
+				v: glance.v,
 				pos: glance.pos,
 				json: glance.json,
 				updatedAt: serverTimestamp(),
@@ -506,6 +529,14 @@ export class FirebaseTransport implements SyncTransport {
 		});
 		this.markContact();
 		return written;
+	}
+
+	async glanceThere(id: string) {
+		const there = glanceStanding(
+			await getDocFromServer(doc(this.db, "glance", id)),
+		);
+		this.markContact();
+		return there;
 	}
 
 	// The glance's pictures (glance.ts): PNGs named by what they show, in the

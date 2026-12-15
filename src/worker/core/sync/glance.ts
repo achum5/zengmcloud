@@ -47,11 +47,19 @@ import type { SyncTransport } from "./types.ts";
 // room can work it out, and the id is no way back to the code.
 //
 // Written by whichever device just changed what it shows (the one that simmed
-// the day, ran the phase, played the playoffs) and once by each device as it
-// comes level with the room, so a league whose simmer runs an older build
-// still gets one the next time anybody opens it.
-
-export const GLANCE_VERSION = 1;
+// the day, ran the phase, played the playoffs). Every other device in the room
+// keeps it level too: as it comes level with the room, and after it takes in a
+// league mate's change, it writes the glance if the one there is behind - from
+// an earlier place in the league, or in an older format. So a simmer on an
+// older build (which writes an older glance, or none) never leaves readers
+// with less than the newest build in the room can give them.
+//
+// Its format: what a reader can count on finding in it. Raised whenever a
+// part is added that readers use; the doc carries it beside the JSON, and the
+// rules (public/firestore.rules) let no write lower it, so an older build's
+// glance never takes a newer one's parts away. 2: the days ahead, the room's
+// auto play, the best players, the pictures.
+export const GLANCE_VERSION = 2;
 
 // The id: PBKDF2 of the room code. Slow on purpose - room codes are short and
 // often words, and a fast hash of one could be searched back to it.
@@ -565,6 +573,9 @@ export const glancePos = ({ season, phase, day }: LeaguePosition) =>
 // Quiet time after the last change before writing: a run of days simmed one
 // after another writes once.
 const GLANCE_QUIET_MS = 4000;
+// How long a device that only keeps the glance level waits after a league
+// mate's change.
+const GLANCE_LEVEL_MS = 20_000;
 // How long a device just in the room waits to hear the room's auto play
 // before writing without it: a glance written before then would say auto
 // play is off, and stop every reader's countdown until the next sim.
@@ -573,6 +584,11 @@ const GLANCE_AUTO_PLAY_WAIT_MS = 30_000;
 let glanceTransport: SyncTransport | undefined;
 let glanceIdPromise: Promise<string> | undefined;
 let glanceTimer: ReturnType<typeof setTimeout> | undefined;
+// What the write that's waiting is for: "mine" - this device changed what the
+// glance shows, so it's written even over one at the same place; "level" -
+// only kept level (see the top), so it's written only where the one there is
+// behind.
+let glancePending: "mine" | "level" | undefined;
 let glanceLastBody: string | undefined;
 let glanceWriting = false;
 let glanceAgain = false;
@@ -602,6 +618,7 @@ export const teardownGlance = () => {
 	glanceTransport = undefined;
 	glanceIdPromise = undefined;
 	glanceLastBody = undefined;
+	glancePending = undefined;
 	glanceAgain = false;
 	glancePicturesThere = new Set();
 	glancePicturesFailed = new Set();
@@ -720,7 +737,7 @@ const addGlancePictures = async (
 	}
 };
 
-const writeGlanceNow = async () => {
+const writeGlanceNow = async (level: boolean) => {
 	const transport = glanceTransport;
 	const id = await glanceIdPromise;
 	if (!transport?.publishGlance || id === undefined) {
@@ -730,6 +747,19 @@ const writeGlanceNow = async () => {
 	const connectedLid = getConnectedLid();
 	if (connectedLid === undefined || g.get("lid") !== connectedLid) {
 		return;
+	}
+	const pos = glancePos(await getLeaguePosition());
+	if (level) {
+		// Most of the time whoever changed it has written it already: then
+		// there's nothing to make.
+		const there = await transport.glanceThere?.(id);
+		if (
+			there !== undefined &&
+			(there.v > GLANCE_VERSION ||
+				(there.v === GLANCE_VERSION && there.pos >= pos))
+		) {
+			return;
+		}
 	}
 	const body = await buildGlance();
 	try {
@@ -744,15 +774,20 @@ const writeGlanceNow = async () => {
 		return;
 	}
 	const glance: Glance = { ...body, at: Date.now() };
-	const pos = glancePos(await getLeaguePosition());
-	const written = await transport.publishGlance(id, {
-		pos,
-		json: JSON.stringify(glance),
-	});
+	const written = await transport.publishGlance(
+		id,
+		{ v: GLANCE_VERSION, pos, json: JSON.stringify(glance) },
+		level,
+	);
 	if (transport === glanceTransport) {
 		glanceLastBody = bodyJson;
 	}
-	syncDebugLog("glance:published", { pos, written, bytes: bodyJson.length });
+	syncDebugLog("glance:published", {
+		pos,
+		level,
+		written,
+		bytes: bodyJson.length,
+	});
 };
 
 const onGlanceTimer = async () => {
@@ -773,12 +808,14 @@ const onGlanceTimer = async () => {
 		(!roomAutoPlayHeard() &&
 			Date.now() - glanceSetUpAt < GLANCE_AUTO_PLAY_WAIT_MS)
 	) {
-		scheduleGlance();
+		scheduleGlance(glancePending);
 		return;
 	}
+	const level = glancePending === "level";
+	glancePending = undefined;
 	glanceWriting = true;
 	try {
-		await writeGlanceNow();
+		await writeGlanceNow(level);
 	} catch (error) {
 		// Never anything the game waits on or shows: the next change tries
 		// again.
@@ -790,19 +827,26 @@ const onGlanceTimer = async () => {
 	}
 	if (glanceAgain) {
 		glanceAgain = false;
-		scheduleGlance();
+		scheduleGlance(glancePending);
 	}
 };
 
-// Something it shows may have changed: write it once things go quiet.
-export const scheduleGlance = () => {
+// Something it shows may have changed: write it once things go quiet. "mine":
+// this device changed it; "level": a league mate did, and the device only
+// keeps the glance level (see the top), a while later, by when the league
+// mate's own write has usually landed.
+export const scheduleGlance = (why: "mine" | "level" = "mine") => {
 	if (!glanceTransport) {
 		return;
 	}
+	glancePending = glancePending === "mine" || why === "mine" ? "mine" : "level";
 	if (glanceTimer !== undefined) {
 		clearTimeout(glanceTimer);
 	}
-	glanceTimer = setTimeout(() => void onGlanceTimer(), GLANCE_QUIET_MS);
+	glanceTimer = setTimeout(
+		() => void onGlanceTimer(),
+		glancePending === "mine" ? GLANCE_QUIET_MS : GLANCE_LEVEL_MS,
+	);
 	const nodeTimeout = glanceTimer as unknown as
 		| { unref?: () => void }
 		| undefined;

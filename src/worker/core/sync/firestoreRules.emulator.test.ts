@@ -449,9 +449,55 @@ describe.skipIf(!FIRESTORE_HOST || !AUTH_HOST)(
 
 			// ---- The league at a glance ----
 			const glanceId = await m.glance.glanceIdOf(code);
-			assert.isTrue(await tA.publishGlance(glanceId, { pos: 10, json: "{}" }));
-			assert.isFalse(await tB.publishGlance(glanceId, { pos: 9, json: "{}" }));
-			assert.isTrue(await tB.publishGlance(glanceId, { pos: 11, json: "{}" }));
+			const glanceRef = doc(a.db, "glance", glanceId);
+			// An older build's write (no format, as before formats were stamped)
+			// is refused, there or not.
+			assert.isTrue(
+				await refused(
+					m.fs.setDoc(glanceRef, { holderId: a.uid, pos: 10, json: "{}" }),
+				),
+			);
+			assert.isTrue(
+				await tA.publishGlance(glanceId, { v: 2, pos: 10, json: "{}" }),
+			);
+			assert.deepStrictEqual(await tB.glanceThere(glanceId), {
+				v: 2,
+				pos: 10,
+			});
+			assert.isFalse(
+				await tB.publishGlance(glanceId, { v: 2, pos: 9, json: "{}" }),
+			);
+			// Kept level: not at the same place in the same format...
+			assert.isFalse(
+				await tB.publishGlance(glanceId, { v: 2, pos: 10, json: "{}" }, true),
+			);
+			// ...but the device that changed it writes over its own place.
+			assert.isTrue(
+				await tB.publishGlance(glanceId, { v: 2, pos: 10, json: "{}" }),
+			);
+			assert.isTrue(
+				await tB.publishGlance(glanceId, { v: 2, pos: 11, json: "{}" }, true),
+			);
+			// A lower format, later on or not: refused by the transport, and by
+			// the rules if written straight.
+			assert.isFalse(
+				await tA.publishGlance(glanceId, { v: 1, pos: 12, json: "{}" }),
+			);
+			assert.isTrue(
+				await refused(
+					m.fs.setDoc(glanceRef, {
+						holderId: a.uid,
+						v: 1,
+						pos: 12,
+						json: "{}",
+					}),
+				),
+			);
+			assert.isTrue(
+				await refused(
+					m.fs.setDoc(glanceRef, { holderId: a.uid, pos: 12, json: "{}" }),
+				),
+			);
 			// Read by a widget that never signs in.
 			const widget = await httpFetch(
 				`http://${FIRESTORE_HOST}/v1/projects/${PROJECT_ID}/databases/(default)/documents/glance/${glanceId}`,

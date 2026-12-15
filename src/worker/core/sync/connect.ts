@@ -41,7 +41,12 @@ import {
 	teardownLiveChat,
 } from "./liveChat.ts";
 import { setupTriviaScores, teardownTriviaScores } from "./triviaScores.ts";
-import { scheduleGlance, setupGlance, teardownGlance } from "./glance.ts";
+import {
+	GLANCE_STORES,
+	scheduleGlance,
+	setupGlance,
+	teardownGlance,
+} from "./glance.ts";
 import {
 	noteLiveWatching,
 	setupLiveWatchers,
@@ -3349,6 +3354,16 @@ const doConnectSharedLeague = async ({
 			});
 			void toUI("updateLocal", [{ mpCatchUp: progress }]);
 		},
+		// The league glance: written by whoever made the change, kept level by
+		// everyone else in case that build can't (glance.ts).
+		onRemoteApplied: (changeset) => {
+			if (
+				changeset === "checkpoint" ||
+				changeset.changes.some((change) => GLANCE_STORES.has(change.store))
+			) {
+				scheduleGlance("level");
+			}
+		},
 	});
 	engine.start();
 	setSyncEngine(engine);
@@ -3641,9 +3656,9 @@ const doConnectSharedLeague = async ({
 	void initialCatchUp.then(async (ok) => {
 		if (ok) {
 			await repairAggregatesFromGames("connect");
-			// Level with the room: the glance as this device sees it, in case
-			// whoever simmed last runs a build that doesn't write one.
-			scheduleGlance();
+			// Level with the room: the glance as this device sees it, where the
+			// one there is behind (whoever simmed last runs an older build).
+			scheduleGlance("level");
 		}
 	});
 

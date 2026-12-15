@@ -147,11 +147,19 @@ service cloud.firestore {
     // is a slow one-way hash of the code, so having it opens nothing else.
     // `get` only, as everywhere: there is no query that finds the others.
     match /glance/{id} {
+      // It names its format (v), and no write lowers it: an older build's
+      // glance never takes a newer one's parts away (glance.ts).
+      function glanceWrite() {
+        return signedIn()
+            && stampedByMe()
+            && request.resource.data.json is string
+            && request.resource.data.json.size() < 200000
+            && request.resource.data.v is int;
+      }
       allow get: if true;
-      allow create, update: if signedIn()
-                            && stampedByMe()
-                            && request.resource.data.json is string
-                            && request.resource.data.json.size() < 200000;
+      allow create: if glanceWrite();
+      allow update: if glanceWrite()
+                    && request.resource.data.v >= resource.data.get('v', 1);
       allow delete: if signedIn();
     }
   }

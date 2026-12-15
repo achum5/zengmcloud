@@ -432,6 +432,9 @@ export class SyncEngineV2 {
 
 	private onAuthorityChange: ((a: Authority | undefined) => void) | undefined;
 	private onReadyChange: ((ready: boolean) => void) | undefined;
+	private onRemoteApplied:
+		| ((changeset: Changeset | "checkpoint") => void)
+		| undefined;
 	private onPendingChange: ((count: number) => void) | undefined;
 	private onUploadComplete: (() => void) | undefined;
 	// Fired while a drain is actually pushing entries to the cloud, so the
@@ -471,6 +474,9 @@ export class SyncEngineV2 {
 			// it (a big walk, or fetches that are failing and retrying) - never
 			// for the ordinary one-version live apply.
 			onCatchUpProgress?: (progress: MpCatchUp | undefined) => void;
+			// After a league mate's change (or a full restore) landed here and
+			// the screens were refreshed.
+			onRemoteApplied?: (changeset: Changeset | "checkpoint") => void;
 			// Asked before an entry that did not go up on its first attempt is
 			// published. A result queued while this device was away may since
 			// have been superseded by the room (see revalidateQueuedSingleGame in
@@ -495,6 +501,7 @@ export class SyncEngineV2 {
 		this.onUploadComplete = options.onUploadComplete;
 		this.onUploadingChange = options.onUploadingChange;
 		this.onCatchUpProgress = options.onCatchUpProgress;
+		this.onRemoteApplied = options.onRemoteApplied;
 		this.beforePublish = options.beforePublish;
 		this.publishTimeoutMs =
 			options.publishTimeoutMs ?? PUBLISH_ATTEMPT_TIMEOUT_MS;
@@ -2517,6 +2524,7 @@ export class SyncEngineV2 {
 					redirect: true,
 				});
 			}
+			this.onRemoteApplied?.(changeset);
 		} catch {
 			// The next navigation shows the applied state regardless.
 		}

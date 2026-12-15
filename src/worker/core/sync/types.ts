@@ -483,12 +483,18 @@ export interface SyncTransport {
 	getRoomInfo?(): Promise<{ leagueId?: string } | undefined>;
 
 	// Write the league at a glance (glance.ts) at its id outside the room,
-	// unless the one there is from later on (`pos`). Resolves whether it wrote.
-	// Optional so the in-memory test transport can skip it.
+	// unless the one there is from later on (`pos`) or in a newer format
+	// (`v`) - or, with onlyIfBehind, already at this place in this format.
+	// Resolves whether it wrote. Optional so the in-memory test transport can
+	// skip it.
 	publishGlance?(
 		id: string,
-		glance: { pos: number; json: string },
+		glance: { v: number; pos: number; json: string },
+		onlyIfBehind?: boolean,
 	): Promise<boolean>;
+	// Where the glance there stands (a glance from before formats were
+	// stamped is format 1), or undefined if there is none yet.
+	glanceThere?(id: string): Promise<{ v: number; pos: number } | undefined>;
 	// Its pictures: a PNG named by what it shows, put once beside it; the
 	// address a reader loads it from (undefined where the project has no
 	// storage). Optional likewise.
