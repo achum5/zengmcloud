@@ -76,16 +76,4 @@ test("each sim keeps the races as they stand, and the front page reads them", as
 		const ranks = mvp.history!.ranks[row.pid]!;
 		assert.strictEqual(ranks.length, days.length);
 	}
-
-	// The user's team first among its teams, its next game after the night.
-	const yours = front.yours[0]!;
-	assert.strictEqual(yours.tid, g.get("userTid"));
-	if (yours.next) {
-		assert.isAbove(yours.next.day, day);
-		assert.notStrictEqual(yours.next.oppTid, yours.tid);
-	}
-	if (yours.game) {
-		assert.isDefined(yours.man);
-		assert.strictEqual(yours.man!.tid, yours.tid);
-	}
 }, 600_000);

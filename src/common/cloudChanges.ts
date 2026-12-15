@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1443,
+		date: "2026-12-15",
+		text: "Daily Schedule: today and the days ahead look the way they did before, games first. The Stories front page is for nights that are over, and it's the whole league's night now, without the your-teams cards at the top. A game's page shows just the opening paragraph of its recap, with the best players, the plays of the game and the rest of the story under Show more.",
+	},
+	{
 		n: 1442,
 		date: "2026-12-15",
 		text: "Nightly Recap: each play now starts with both teams already set up in it, instead of players running across the floor from wherever the last play ended. Shots go up from the spots the game had them, and layups and dunks are finished at the rim.",

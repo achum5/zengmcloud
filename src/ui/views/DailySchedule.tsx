@@ -38,7 +38,6 @@ import {
 	StoryTiles,
 	WholeNight,
 	Wire,
-	YourNight,
 } from "../components/LeagueHub/FrontPage.tsx";
 import { GameCard } from "../components/LeagueHub/GameCard.tsx";
 import {
@@ -718,8 +717,12 @@ const DailySchedule = ({
 			hub.performers.length > 0 ||
 			hub.injuries.length > 0)
 	) {
-		// (The night's stories first.)
-		hubTabs.unshift("recap");
+		if (front) {
+			// (A night that's over: its stories first.)
+			hubTabs.unshift("recap");
+		} else {
+			hubTabs.push("recap");
+		}
 	}
 	if (hub.standings) {
 		hubTabs.push("standings");
@@ -774,6 +777,7 @@ const DailySchedule = ({
 					/>
 					<HubTabs
 						contentRef={gridRef}
+						stories={!!front}
 						onPick={setHubTab}
 						tab={hubTab}
 						tabs={hubTabs}
@@ -786,13 +790,6 @@ const DailySchedule = ({
 							{completed.length > 0 && front && front.stories.length > 0 ? (
 								<>
 									<div className={pane("recap", 1, "fp-top")}>
-										{!college ? (
-											<YourNight
-												season={season}
-												standings={hub.standings}
-												yours={front.yours}
-											/>
-										) : null}
 										<LeadStoryCard season={season} story={front.stories[0]!} />
 										<PlaysOfTheNight plays={front.plays} season={season} />
 										<PlayHost />
@@ -864,6 +861,7 @@ const DailySchedule = ({
 								<div className={pane("standings", 5)}>
 									<HubStandings
 										key={hub.standings.selected}
+										moves={!!front}
 										playedTids={playedTids}
 										{...(front?.race ? { race: front.race } : {})}
 										season={season}

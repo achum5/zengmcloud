@@ -222,6 +222,7 @@ export const Headlines = ({
 };
 
 export const HubStandings = ({
+	moves,
 	playedTids,
 	race,
 	season,
@@ -230,6 +231,8 @@ export const HubStandings = ({
 	userTids,
 	wonTids,
 }: {
+	// (A night that's over, on its front page: each team's move in it.)
+	moves?: boolean;
 	playedTids: Set<number>;
 	// (Each conference's places over the season.)
 	race?: HubRace;
@@ -314,7 +317,7 @@ export const HubStandings = ({
 			<table className="lh-standings">
 				<thead>
 					<tr>
-						<th colSpan={3} />
+						<th colSpan={moves ? 3 : 2} />
 						<th>W</th>
 						<th>L</th>
 						<th>{top25 ? null : "GB"}</th>
@@ -337,20 +340,22 @@ export const HubStandings = ({
 								})}
 							>
 								<td className="lh-rank">{t.rank}</td>
-								<td className="fp-move-cell">
-									{t.rankBefore !== undefined && t.rankBefore !== t.rank ? (
-										<span
-											className={
-												t.rankBefore > t.rank
-													? "fp-move fp-up"
-													: "fp-move fp-down"
-											}
-										>
-											{t.rankBefore > t.rank ? "▲" : "▼"}
-											{Math.abs(t.rankBefore - t.rank)}
-										</span>
-									) : null}
-								</td>
+								{moves ? (
+									<td className="fp-move-cell">
+										{t.rankBefore !== undefined && t.rankBefore !== t.rank ? (
+											<span
+												className={
+													t.rankBefore > t.rank
+														? "fp-move fp-up"
+														: "fp-move fp-down"
+												}
+											>
+												{t.rankBefore > t.rank ? "▲" : "▼"}
+												{Math.abs(t.rankBefore - t.rank)}
+											</span>
+										) : null}
+									</td>
+								) : null}
 								<td className="lh-team">
 									<Logo tid={tid} size={16} />
 									<a href={rosterUrl(info?.abbrev ?? t.abbrev, tid, season)}>

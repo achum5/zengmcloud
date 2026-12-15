@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 export type HubTabId = "recap" | "scores" | "standings";
 
 const LABELS: Record<HubTabId, string> = {
-	recap: "Stories",
+	recap: "Recap",
 	scores: "Scores",
 	standings: "Standings",
 };
@@ -33,11 +33,14 @@ export const useHubTab = (tabs: HubTabId[]) => {
 export const HubTabs = ({
 	contentRef,
 	onPick,
+	stories,
 	tab,
 	tabs,
 }: {
 	contentRef: RefObject<HTMLElement | null>;
 	onPick: (id: HubTabId) => void;
+	// (A night that's over, on its front page: its recap tab is its stories.)
+	stories?: boolean;
 	tab: HubTabId;
 	tabs: HubTabId[];
 }) => {
@@ -86,7 +89,7 @@ export const HubTabs = ({
 						}
 					}}
 				>
-					{LABELS[id]}
+					{id === "recap" && stories ? "Stories" : LABELS[id]}
 				</button>
 			))}
 		</div>

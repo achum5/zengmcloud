@@ -20,12 +20,13 @@ import { Logo } from "./GameCard.tsx";
 import { useHubTeam } from "./hubTeams.ts";
 import { byTeam, parseStory } from "./storyParts.ts";
 
-// A GAME'S STORY ON ITS BOX SCORE, as the front page tells a night: the
-// headline and its first paragraph, each side's best man (a tap from his
-// best play), the game's plays in 3D, and the story's closing parts (see
-// worker/util/recapWire.ts: a "### " heading each, a team's line led by its
-// name) side by side, a team a column. The rest of the story is a tap away.
-// A note written in by hand reads the same way, as far as it has the parts.
+// A GAME'S STORY ON ITS BOX SCORE: the headline and its first paragraph,
+// the whole game in a few sentences. Behind Show more (Alex), each side's
+// best man (a tap from his best play), the game's plays in 3D, the rest of
+// the story and its closing parts (see worker/util/recapWire.ts: a "### "
+// heading each, a team's line led by its name) side by side, a team a
+// column. A note written in by hand reads the same way, as far as it has
+// the parts.
 
 export const GameStory = ({
 	boxScore,
@@ -41,9 +42,13 @@ export const GameStory = ({
 	const colorsOf = useColorsOf();
 	const [data, setData] = useState<GameStoryData | undefined>();
 	const [open, setOpen] = useState(false);
+	// (Its men and plays fetched once it's opened.)
 	useEffect(() => {
 		let live = true;
 		setData(undefined);
+		if (!open) {
+			return;
+		}
 		(async () => {
 			const out = await toWorker("main", "getGameStory", boxScore.gid);
 			if (live) {
@@ -53,7 +58,7 @@ export const GameStory = ({
 		return () => {
 			live = false;
 		};
-	}, [boxScore.gid]);
+	}, [boxScore.gid, open]);
 	const story = useMemo(() => parseStory(boxScore.note ?? ""), [boxScore.note]);
 	if (!story) {
 		return null;
@@ -82,7 +87,17 @@ export const GameStory = ({
 					<Markdown>{link(story.lede)}</Markdown>
 				</div>
 			) : null}
-			{data && data.leaders.length > 0 ? (
+			{!open ? (
+				<button
+					type="button"
+					className="recap-more"
+					onClick={() => setOpen(true)}
+				>
+					Show more
+					<span className="tb-caret" />
+				</button>
+			) : null}
+			{open && data && data.leaders.length > 0 ? (
 				<div className="gs-men">
 					{order.map((tid) => {
 						const l = data.leaders.find((x) => x.tid === tid);
@@ -163,7 +178,7 @@ export const GameStory = ({
 					})}
 				</div>
 			) : null}
-			{data && data.plays.length > 0 ? (
+			{open && data && data.plays.length > 0 ? (
 				<div className="gs-plays-box">
 					<h3 className="lh-section-title">Plays of the game</h3>
 					<div className="fp-hl-row gs-plays">
@@ -173,7 +188,12 @@ export const GameStory = ({
 					</div>
 				</div>
 			) : null}
-			{rows.some(([, by]) => by.some(Boolean)) || ones.length > 0 ? (
+			{open && story.more ? (
+				<div className="recap-body gs-more">
+					<Markdown>{link(story.more)}</Markdown>
+				</div>
+			) : null}
+			{open && (rows.some(([, by]) => by.some(Boolean)) || ones.length > 0) ? (
 				<div className="gs-close">
 					<span />
 					{teams.map((t: any, i: number) => (
@@ -204,23 +224,7 @@ export const GameStory = ({
 					))}
 				</div>
 			) : null}
-			{story.more ? (
-				<div className="recap-body gs-more">
-					{open ? (
-						<Markdown>{link(story.more)}</Markdown>
-					) : (
-						<button
-							type="button"
-							className="recap-more"
-							onClick={() => setOpen(true)}
-						>
-							Read the whole story
-							<span className="tb-caret" />
-						</button>
-					)}
-				</div>
-			) : null}
-			<PlayHost />
+			{open ? <PlayHost /> : null}
 		</div>
 	);
 };

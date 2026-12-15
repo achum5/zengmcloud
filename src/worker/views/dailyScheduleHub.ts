@@ -250,34 +250,7 @@ export type HubWireItem = {
 	pids: number[];
 };
 
-// A team's next game after the night.
-export type HubNext = {
-	day: number;
-	date?: string;
-	oppTid: number;
-	home: boolean;
-};
-
-// ONE OF THE USER'S TEAMS ON THE NIGHT (in a shared league, each person's):
-// its game, its side's score first, its best man in it and its best play,
-// and its next game.
-export type HubYour = {
-	tid: number;
-	game?: {
-		gid: number;
-		pts: number;
-		oppPts: number;
-		oppTid: number;
-		home: boolean;
-		overtimes: number;
-	};
-	man?: HubLine;
-	play?: HubPlay;
-	next?: HubNext;
-};
-
 export type HubFront = {
-	yours: HubYour[];
 	stories: HubStory[];
 	plays: HubPlay[];
 	ladders: {
@@ -578,8 +551,6 @@ export const buildFront = async ({
 	college,
 	collegeGames,
 	standings,
-	yourTids,
-	nextOf,
 }: {
 	games: RecapGame[];
 	season: number;
@@ -588,9 +559,6 @@ export const buildFront = async ({
 	college: boolean;
 	// The night's standings (the hub's table), for the race.
 	standings?: RecapDayStandings;
-	// The user's teams, the device's own first, and each one's next game.
-	yourTids?: number[];
-	nextOf?: Map<number, HubNext>;
 	// On a college night: each game's recap headline and its schools' Top 25
 	// ranks going in, which rank its stories (the pros' recap Story has no
 	// polls).
@@ -698,48 +666,6 @@ export const buildFront = async ({
 	}
 	const plays = topPlaysOf(pool);
 
-	// The user's teams: each one's game, best man and best play (its own
-	// side's of the game's recap picks), and next game.
-	const yours: HubYour[] = [];
-	for (const tid of yourTids ?? []) {
-		const next = nextOf?.get(tid);
-		const game = games.find(
-			(x) => !x.allStar && x.teams.some((t) => t.tid === tid),
-		);
-		if (!game) {
-			yours.push({ tid, ...(next ? { next } : {}) });
-			continue;
-		}
-		const side = game.teams[0].tid === tid ? 0 : 1;
-		const us = game.teams[side];
-		const them = game.teams[side === 0 ? 1 : 0];
-		const best = us.players
-			.filter((p) => p.min > 0)
-			.sort((a, b) => gameScore(b) - gameScore(a))[0];
-		const row = await idb.cache.recapReels.get(game.gid);
-		const pick = row
-			? pickRecapPlays(
-					row.reel.plays.filter((p) => p.t === side),
-					1,
-					best?.pid,
-				)[0]
-			: undefined;
-		yours.push({
-			tid,
-			game: {
-				gid: game.gid,
-				pts: us.pts,
-				oppPts: them.pts,
-				oppTid: them.tid,
-				home: side === 0,
-				overtimes: game.overtimes,
-			},
-			...(best ? { man: lineOf(best, tid) } : {}),
-			...(row && pick ? { play: hubPlayOf(game, row.reel.events, pick) } : {}),
-			...(next ? { next } : {}),
-		});
-	}
-
 	// The races, with each man's move since a week before.
 	const ladders: HubFront["ladders"] = [];
 	if (!college) {
@@ -826,7 +752,6 @@ export const buildFront = async ({
 	const race = college ? undefined : await raceOf(season, day, standings);
 
 	return {
-		yours,
 		stories: top,
 		plays,
 		ladders,

@@ -13,7 +13,6 @@ import type {
 	HubLine,
 	HubPlay,
 	HubStory,
-	HubYour,
 } from "../../../worker/views/dailyScheduleHub.ts";
 import { subReel, type RecapPlayKind } from "../../../common/recapReel.ts";
 import { toWorker } from "../../util/toWorker.ts";
@@ -22,9 +21,7 @@ import { spanOf } from "../NightlyRecap/index.tsx";
 import { Modal } from "../Modal.tsx";
 import { PlaceSpark, ShotChart } from "./HubCharts.tsx";
 import { isSchoolTid } from "../../../common/college.ts";
-import type { RecapDayStandings } from "../../../worker/util/getDayGamesForRecap.ts";
 import { typeInfoOf } from "../../../common/transactionInfo.ts";
-import { formatGameDate } from "../../../common/calendarDates.ts";
 import { helpers } from "../../util/helpers.ts";
 import { useLocal } from "../../util/local.ts";
 import { usePlayerFace } from "../../util/playerFaces.ts";
@@ -35,8 +32,8 @@ import { RailCard } from "./HubRail.tsx";
 import { Logo } from "./GameCard.tsx";
 import { useHubTeam } from "./hubTeams.ts";
 
-// THE NIGHT AS A FRONT PAGE: the user's teams' nights, the lead
-// story as a picture (the man, the numbers, the game's lead line), the next
+// THE NIGHT AS A FRONT PAGE, the whole league's (Alex): the lead story as
+// a picture (the man, the numbers, the game's lead line), the next
 // stories as tiles, the season's races with how they moved, and the league's
 // moves off the floor. Every story is the night recap's own.
 
@@ -583,156 +580,6 @@ export const WholeNight = ({ children }: { children: ReactNode }) => {
 			</button>
 			{open ? children : null}
 		</div>
-	);
-};
-
-// THE USER'S TEAMS ON THE NIGHT (in a shared league, every person's): each
-// one's result and best man, a tap from its best play, where it stands and
-// what's next.
-export const YourNight = ({
-	season,
-	standings,
-	yours,
-}: {
-	season: number;
-	standings?: RecapDayStandings;
-	yours: HubYour[];
-}) => {
-	const teamOf = useHubTeam();
-	const colorsOf = useColorsOf();
-	const abbrevOf = (tid: number) => teamOf(tid)?.abbrev ?? "";
-	if (yours.length === 0) {
-		return null;
-	}
-	return (
-		<section
-			className={clsx("fp-yours", { "fp-yours-one": yours.length === 1 })}
-		>
-			{yours.map(({ tid, game, man, play, next }) => {
-				const t = teamOf(tid);
-				let conf: string | undefined;
-				let row:
-					| RecapDayStandings["confs"][number]["teams"][number]
-					| undefined;
-				for (const c of standings?.confs ?? []) {
-					const found = c.teams.find((x) => x.tid === tid);
-					if (found) {
-						conf = c.name
-							.replace(/ern Conference$/, "")
-							.replace(/ Conference$/, "");
-						row = found;
-					}
-				}
-				const move =
-					row?.rankBefore !== undefined ? row.rankBefore - row.rank : 0;
-				const won = game ? game.pts > game.oppPts : undefined;
-				const ot = !game
-					? ""
-					: game.overtimes === 0
-						? ""
-						: game.overtimes === 1
-							? " OT"
-							: ` ${game.overtimes}OT`;
-				const pic = man ? (
-					<span className="fp-your-face">
-						<Picture pid={man.pid} season={season} tid={tid} />
-					</span>
-				) : (
-					<Logo url={t?.imgURL} size={44} />
-				);
-				return (
-					<div key={tid} className="fp-your">
-						{play ? (
-							<button
-								type="button"
-								className="fp-your-pic fp-story-playable"
-								style={teamVars(colorsOf(tid))}
-								onClick={() => showPlay(play)}
-								aria-label={`Play ${playTitle(play)}`}
-							>
-								{man ? <PicLogo url={t?.imgURL} /> : null}
-								{pic}
-								<PlayMark />
-							</button>
-						) : (
-							<div className="fp-your-pic" style={teamVars(colorsOf(tid))}>
-								{man ? <PicLogo url={t?.imgURL} /> : null}
-								{pic}
-							</div>
-						)}
-						<div className="fp-your-text">
-							<a
-								className="fp-your-line fp-your-top fp-stretch"
-								href={
-									game
-										? boxUrl(t?.abbrev, tid, season, game.gid)
-										: helpers.leagueUrl([
-												"roster",
-												`${t?.abbrev}_${tid}`,
-												season,
-											])
-								}
-							>
-								<span className="fp-your-name">{t?.region}</span>
-								{row ? (
-									<span className="fp-your-rec">
-										{row.won}-{row.lost}
-									</span>
-								) : null}
-							</a>
-							<div className="fp-your-line">
-								<span className="fp-your-result">
-									{game ? (
-										<>
-											<b className={won ? "fp-w" : "fp-l"}>{won ? "W" : "L"}</b>{" "}
-											{game.pts}-{game.oppPts}
-											{ot} {game.home ? "vs" : "at"} {abbrevOf(game.oppTid)}
-										</>
-									) : (
-										"Off tonight"
-									)}
-								</span>
-								{row ? (
-									<span className="fp-your-place">
-										{helpers.ordinal(row.rank)} {conf}
-										{move !== 0 ? (
-											<span className={move > 0 ? "fp-up" : "fp-down"}>
-												{move > 0 ? " ▲" : " ▼"}
-												{Math.abs(move)}
-											</span>
-										) : null}
-									</span>
-								) : null}
-							</div>
-							{man ? (
-								<div className="fp-your-man">
-									{lastName(man.name)}{" "}
-									{man.high ? (
-										<>
-											<b>{man.high.n}</b> {man.high.unit}, career high
-										</>
-									) : (
-										bigNumbers(man)
-											.slice(0, 3)
-											.map(([n, label]) => `${n} ${label}`)
-											.join(", ")
-									)}
-								</div>
-							) : null}
-							{next ? (
-								<div className="fp-your-next">
-									Next:{" "}
-									{next.date
-										? formatGameDate(next.date, "short")
-										: `Day ${next.day}`}{" "}
-									{next.home ? "vs" : "at"} {abbrevOf(next.oppTid)}
-								</div>
-							) : null}
-						</div>
-					</div>
-				);
-			})}
-		</section>
 	);
 };
 
