@@ -1630,13 +1630,13 @@ const pastArc = (team: number, p: { x: number; y: number }): number => {
 // a second acceleration. Work back from takeoff along the original drive.
 // SportVU, 17 games (possession/README.md, 8a): median pull-up pace
 // 5.7 ft/s at -600 ms and 4.8 at -400. Keep the individual drift draw.
-const fitPullUp = (
+const planPullUp = (
 	run: Move | undefined,
 	gather: Move,
 	release: number,
 	off: number,
 	drift: number,
-): Move | undefined => {
+): (() => Move) | undefined => {
 	if (
 		!run ||
 		run.t1 <= run.t0 ||
@@ -1685,16 +1685,18 @@ const fitPullUp = (
 		y: gather.to.y - (dy * d) / L,
 	});
 	const at = back(last);
-	run.to = back(room);
-	run.v1 = entry;
-	gather.from = { ...run.to };
-	gather.v0 = entry;
-	gather.steady = true;
-	const stop = { ...gather, t0: plant, t1: off, from: at, v0: brake, v1: drift };
-	gather.to = { ...at };
-	gather.t1 = plant;
-	gather.v1 = brake;
-	return stop;
+	return () => {
+		run.to = back(room);
+		run.v1 = entry;
+		gather.from = { ...run.to };
+		gather.v0 = entry;
+		gather.steady = true;
+		const stop = { ...gather, t0: plant, t1: off, from: at, v0: brake, v1: drift };
+		gather.to = { ...at };
+		gather.t1 = plant;
+		gather.v1 = brake;
+		return stop;
+	};
 };
 
 // Every jumper laid on through the air, where the play has the man go up
@@ -1769,23 +1771,33 @@ export const throughJumpers = (
 			drib ? DRIFT_DRIB : DRIFT_HELD,
 			hash01(tr.pid * 61 + 5, off),
 		);
+		// A gather laid to stop at zero can end well before takeoff. Test
+		// the moving fit first, committing only after the landing checks.
+		const approach = A
+			? Math.min(vd, Math.max(A.v0 ?? 0, (len(A) * 1000) / (A.t1 - A.t0)))
+			: vd;
+		const pullUp =
+			drib && A && !A.v1 && A.t0 === ball[k - 1]!.t0
+				? planPullUp(moves[a - 1], A, f.t0, off, approach)
+				: undefined;
 		const B = spotAt(tr, off - DRIFT_BACK);
 		const came =
 			A !== undefined &&
-			A.t1 >= off - DRIFT_CAME &&
-			Math.hypot(S.x - B.x, S.y - B.y) >= DRIFT_CAME_LEAST &&
-			!(A.v1 ?? 0);
+			(pullUp !== undefined ||
+				(A.t1 >= off - DRIFT_CAME &&
+					Math.hypot(S.x - B.x, S.y - B.y) >= DRIFT_CAME_LEAST &&
+					!(A.v1 ?? 0)));
 		let ux: number;
 		let uy: number;
 		if (came) {
 			const L = len(A);
-			const own = L >= DRIFT_OWN;
+			const own = pullUp !== undefined || L >= DRIFT_OWN;
 			const dx = own ? A.to.x - A.from.x : S.x - B.x;
 			const dy = own ? A.to.y - A.from.y : S.y - B.y;
 			const Lu = Math.hypot(dx, dy);
 			ux = dx / Lu;
 			uy = dy / Lu;
-			vd = Math.min(vd, Math.max(A.v0 ?? 0, (L * 1000) / (A.t1 - A.t0)));
+			vd = approach;
 		} else {
 			ux = (rim.x - S.x) / toRim;
 			uy = (rim.y - S.y) / toRim;
@@ -1835,7 +1847,7 @@ export const throughJumpers = (
 		}
 		const laid: Move[] = [];
 		if (came) {
-			const stop = drib ? fitPullUp(moves[a - 1], A, f.t0, off, vd) : undefined;
+			const stop = pullUp?.();
 			if (stop) {
 				laid.push(stop);
 			} else {

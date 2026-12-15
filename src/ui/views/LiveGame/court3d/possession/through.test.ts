@@ -189,19 +189,20 @@ describe("on through the catch", () => {
 	});
 
 	test("a pull-up brakes through pickup into airborne drift without a stall", () => {
-		for (const [sign, distance, start] of [
-			[-1, 16, 0],
-			[1, 16, 0],
-			[1, 3.3, 800],
+		for (const [sign, distance, start, pickup] of [
+			[-1, 16, 0, 1500],
+			[1, 16, 0, 1500],
+			[1, 3.3, 800, 1500],
+			[1, 16, 0, 1100],
 		] as const) {
 			const x = 22;
 			const shooter = track(
-				[run(start, 1500, x + sign * distance, x), stand(1500, 4000, x)],
+				[run(start, pickup, x + sign * distance, x), stand(pickup, 4000, x)],
 				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
 			);
 			const ball: BallSeg[] = [
 				{ kind: "hold", t0: 0, pid: 1, style: "dribble" },
-				{ kind: "hold", t0: 1500, pid: 1, style: "hold" },
+				{ kind: "hold", t0: pickup, pid: 1, style: "hold" },
 				{
 					kind: "fly",
 					t0: 2100,
@@ -212,6 +213,15 @@ describe("on through the catch", () => {
 			];
 			const tracks = new Map([[1, shooter]]);
 			assert.strictEqual(throughPullUps(tracks, ball), 1);
+			// A required run before landing rules out the drift. Planning
+			// the gather must leave the original approach intact in that case.
+			const blocked = structuredClone(shooter);
+			blocked.moves.at(-1)!.t1 = 2300;
+			blocked.moves.push(run(2300, 4000, x, x + 6));
+			const before = structuredClone(blocked.moves);
+			assert.strictEqual(throughJumpers(new Map([[1, blocked]]), ball), 0);
+			assert.deepEqual(blocked.moves, before);
+
 			assert.strictEqual(throughJumpers(tracks, ball), 1);
 			const [drive, gather, plant, air] = shooter.moves;
 			assert.strictEqual(plant!.t0, 1700);
