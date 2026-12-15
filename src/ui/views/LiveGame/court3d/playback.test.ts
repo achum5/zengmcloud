@@ -1089,3 +1089,123 @@ describe("through a dead ball, fast", () => {
 		}
 	});
 });
+
+describe("cut to the next of the key plays", () => {
+	const RATE = 1.75;
+	// The reel from its first key play on, a quarter of a minute: its court
+	// saying each next one is worked out ahead to be cut to `readyAfter` ms
+	// after it is first asked (none said: always).
+	let game: { tl: CourtTimeline; events: RawEvent[] } | undefined;
+	const reel = (readyAfter?: number) => {
+		game ??= compile("cuts", 140);
+		const { tl, events } = game;
+		const n = events.length;
+		const plan = planKeyPlays(
+			tl,
+			events,
+			{ ...KEY_PLAY_DEFAULTS, on: true, minutes: 2 },
+			{ rate: RATE, numPeriods: 4 },
+		);
+		const lineEnd = (c: number) => {
+			let j = c;
+			while (j < n && !isLineItem(events[j])) {
+				j += 1;
+			}
+			return Math.min(n, j + 1);
+		};
+		const d = device(false);
+		d.cursor = d.next = plan[0]!.cursor;
+		const at = (cursor: number) => ({
+			cursor,
+			paused: false,
+			skips: 0,
+			follower: false,
+		});
+		onCursor(d.s, tl, at(d.cursor));
+		const asked = new Map<number, number>();
+		const frames: { now: number; t: number; held: boolean }[] = [];
+		for (let now = 0; now < 15_000; now += 1000 / 60) {
+			stepPlay(
+				d.s,
+				{
+					cursor: d.cursor,
+					paused: false,
+					rate: RATE,
+					follower: false,
+					along: false,
+					keyPlan: plan,
+					eventsLength: n,
+					onReady: () => {
+						d.next = lineEnd(d.cursor);
+					},
+					onJump: (c: number) => {
+						let x = Math.max(d.next, d.cursor);
+						while (x < Math.min(n, c)) {
+							x = lineEnd(x);
+						}
+						d.next = x;
+					},
+					...(readyAfter !== undefined
+						? {
+								cutReady: (t: number) => {
+									const from = asked.get(t) ?? now;
+									asked.set(t, from);
+									return now - from >= readyAfter;
+								},
+							}
+						: {}),
+				},
+				d.f,
+				tl,
+				false,
+				now,
+				now,
+			);
+			frames.push({ now, t: d.s.t, held: d.s.keyHold === now });
+			if (d.next !== d.cursor) {
+				d.cursor = d.next;
+				onCursor(d.s, tl, at(d.cursor));
+			}
+		}
+		// Each cut: when it came, and where the picture was the frame before.
+		const cuts = plan.slice(1).flatMap((seg) => {
+			const i = frames.findIndex((x) => x.t >= seg.t0);
+			return i > 0 ? [{ seg, i, before: frames[i - 1]! }] : [];
+		});
+		return { plan, frames, asked, cuts };
+	};
+
+	test("held on black at the end of a play till the next is worked out, then cut straight to it", () => {
+		const free = reel();
+		const held = reel(300);
+		assert.isAtLeast(held.cuts.length, 2);
+		for (const { seg, i, before } of held.cuts) {
+			const asked = held.asked.get(seg.t0);
+			assert.isDefined(asked, `${seg.t0}`);
+			// (Not before it was worked out.)
+			assert.isAtLeast(held.frames[i]!.now - asked!, 300 - 1e-6);
+			// (Held at the end of the one before meanwhile: on black, never on
+			// into what is left out.)
+			const prev = held.plan[held.plan.indexOf(seg) - 1]!;
+			for (const x of held.frames.slice(0, i)) {
+				if (x.now >= asked!) {
+					assert.isAtMost(x.t, prev.t1 + 1e-6);
+					assert.isTrue(x.held, `${x.now}`);
+				}
+			}
+			assert.isAtMost(before.t, prev.t1 + 1e-6);
+		}
+		// (Each cut that much later than with nothing to wait for - the same
+		// plays, the same lengths.)
+		assert.isAtLeast(free.cuts.length, held.cuts.length);
+		const first = held.cuts[0]!;
+		const firstFree = free.cuts.find((c) => c.seg.t0 === first.seg.t0)!;
+		assert.closeTo(
+			held.frames[first.i]!.now - free.frames[firstFree.i]!.now,
+			300,
+			1000 / 60 + 1e-6,
+		);
+		// (And with nothing held on, never held.)
+		assert.isTrue(free.frames.every((x) => !x.held));
+	}, 60_000);
+});

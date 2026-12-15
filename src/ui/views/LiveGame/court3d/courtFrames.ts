@@ -327,8 +327,13 @@ const SPRITE_BUDGET_MS = 6;
 // out as just cut to.
 const CUT_FRAMES = 3;
 // (The next key play worked out ahead from this long before the jump to it,
-// screen ms - see cutSoon.)
+// screen ms - see cutSoon. The reel held on black for it, if it is not
+// worked out by then: no longer than this, ms - the frame cut to works out
+// the rest.)
 const CUT_AHEAD_MS = 1500;
+const CUT_HOLD_MOST_MS = 1000;
+// (Held no longer, once the reel has not asked in this long - ms.)
+const CUT_HELD_ASKED_MS = 250;
 // A frame worked out ahead (see tick): for the next, about this long on
 // (ms) - and not drawn if it comes this much later than that.
 const FRAME_MS = 1000 / 60;
@@ -749,8 +754,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// (The men made ahead in the page's spare moments, just after each
 	// of its frames: a sliver of each while the open moves - no more than
 	// the time left before its next frame (see betweenFrames.ts) - more
-	// under black with nothing moving.)
-	const menTurns = betweenFrames(1);
+	// under black with nothing moving: the picture held on them then,
+	// their turn first.)
+	const menTurns = betweenFrames(1, () => !openMoving());
 	const menIdle = (work: (left: () => number) => void) => {
 		menTurns(() => {
 			const from = performance.now();
@@ -880,37 +886,66 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// THE NEXT OF THE KEY PLAYS WORKED OUT AHEAD (see scene.ts cutAhead):
 	// once the jump on to it is CUT_AHEAD_MS off or less, everybody there a
 	// piece at a time between the frames before it (see betweenFrames.ts) -
-	// as many as there is time for; the frame cut to works out the rest.
+	// as many as there is time for. Not all of it by the end of the play
+	// before (no time for it - the play cut to known only as it came, in
+	// the next part of the game): the reel held on black there till it is
+	// (see show.ts cutWait), its pieces first between frames meanwhile -
+	// up to CUT_HOLD_MOST_MS, then the frame cut to works out the rest.
 	// (A condensed game cuts every few seconds: each of those frames, all
-	// of it at once, was tens of milliseconds - a frame or more dropped.)
-	const cutTurns = betweenFrames();
-	let cutFor: { tl: CourtTimeline; t: number } | undefined;
+	// of it at once, was tens of milliseconds - a frame or more dropped.
+	// And a cut into a part of the game just in, a frame of a tenth of a
+	// second, the cut not worked out at all - Alex's iPhone, 12-15.)
+	let cutFor: { tl: CourtTimeline; t: number; left: number } | undefined;
+	// (The play the reel is held on black for, since when, and when it last
+	// asked - see cutReady: its pieces first between frames while it is.)
+	let cutHeld: { t: number; from: number; at: number } | undefined;
+	const heldNow = (now: number) =>
+		!!cutHeld && now - cutHeld.at < CUT_HELD_ASKED_MS;
+	const cutTurns = betweenFrames(undefined, () => heldNow(performance.now()));
 	const cutSoon = (
 		tl: CourtTimeline,
 		plan: KeySegment[],
 		t: number,
 		pace: number,
 	) => {
-		const { at } = segmentAt(plan, t);
-		const to = at && plan[plan.indexOf(at) + 1];
+		// (The play after the one shown - or, between two, the one gone on
+		// to next.)
+		const { at, next } = segmentAt(plan, t);
+		const to = at ? plan[plan.indexOf(at) + 1] : next;
 		if (
-			!at ||
 			!to ||
-			(at.t1 - t) / Math.max(pace, 1e-3) > CUT_AHEAD_MS ||
+			(at && (at.t1 - t) / Math.max(pace, 1e-3) > CUT_AHEAD_MS) ||
 			(cutFor?.tl === tl && cutFor.t === to.t0)
 		) {
 			return;
 		}
-		const wanted = { tl, t: to.t0 };
+		const pieces = cutAhead(tl, to.t0, game.roster, bodyOfPid);
+		const wanted = { tl, t: to.t0, left: pieces.length };
 		cutFor = wanted;
-		for (const piece of cutAhead(tl, to.t0, game.roster, bodyOfPid)) {
+		for (const piece of pieces) {
 			cutTurns(() => {
 				// (Not once it is cut to, or another is wanted instead.)
 				if (cutFor === wanted && play.current.t < wanted.t) {
 					piece();
 				}
+				wanted.left -= 1;
 			});
 		}
+	};
+	// Whether the key play at `t` is worked out ahead to be cut to - or the
+	// reel held for it long enough (see show.ts cutWait).
+	heard.input.cutReady = (t: number) => {
+		const c = cutFor;
+		if (c && c.tl === game.live.timeline && c.t === t && c.left <= 0) {
+			cutHeld = undefined;
+			return true;
+		}
+		const now = performance.now();
+		if (!cutHeld || cutHeld.t !== t || !heldNow(now)) {
+			cutHeld = { t, from: now, at: now };
+		}
+		cutHeld.at = now;
+		return now - cutHeld.from >= CUT_HOLD_MOST_MS;
 	};
 
 	// THE NEXT FRAME WORKED OUT AHEAD, on the card: just after one frame

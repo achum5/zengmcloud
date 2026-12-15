@@ -1455,9 +1455,8 @@ const restOf = (m: Mesh) => {
 // whatever else was given time after it. So the first frame need not make
 // it all at once (see menOnto) - on a phone, seconds of the page's thread.
 // False if the mesh is not in.
-export const menAhead = (
-	idle: (work: (left: () => number) => void) => void,
-): Promise<boolean> => {
+type Idle = (work: (left: () => number) => void) => void;
+export const menAhead = (idle: Idle): Promise<boolean> => {
 	const m = meshData();
 	if (!m) {
 		return Promise.resolve(false);
@@ -1465,11 +1464,15 @@ export const menAhead = (
 	if (bases.has(m)) {
 		return Promise.resolve(true);
 	}
-	// (Once for the mesh, however many ask: the first's spare moments.)
+	// (Once for the mesh, however many ask - in the spare moments of the
+	// last to ask: whatever is held on him now, not the first to ask, which
+	// may be gone.)
 	const had = aheads.get(m);
 	if (had) {
-		return had;
+		had.asker.idle = idle;
+		return had.going;
 	}
+	const asker = { idle };
 	const going = new Promise<boolean>((resolve, reject) => {
 		const steps = baseSteps(m);
 		const work = (left: () => number) => {
@@ -1481,7 +1484,7 @@ export const menAhead = (
 						return;
 					}
 					if (left() <= 0) {
-						idle(work);
+						asker.idle(work);
 						return;
 					}
 					const r = steps.next();
@@ -1500,10 +1503,13 @@ export const menAhead = (
 		};
 		idle(work);
 	});
-	aheads.set(m, going);
+	aheads.set(m, { going, asker });
 	return going;
 };
-const aheads = new WeakMap<Mesh, Promise<boolean>>();
+const aheads = new WeakMap<
+	Mesh,
+	{ going: Promise<boolean>; asker: { idle: Idle } }
+>();
 // (When a step of it was last taken: see menAheadLast.)
 let aheadStep = -Infinity;
 // When the men made ahead last came a step nearer (performance.now(); none

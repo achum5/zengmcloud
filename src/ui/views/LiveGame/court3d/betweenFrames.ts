@@ -17,6 +17,18 @@
 // game's frames running, goes anyway - so all of it still gets done on a
 // device with no time to spare at all.
 //
+// But work something on the screen is held on right now - the picture
+// kept black, nothing on it moving, till the men are made ahead; the reel
+// kept on black till the key play it cuts to is worked out - goes first,
+// every turn, whatever the time: nothing on the screen to keep on time
+// meanwhile. Then as much more of it as fits; then the rest, as ever. (In
+// one line with the rest, the men's making waited behind every picture of
+// every head asked for since its last slice: on a phone with no time to
+// spare after a frame, one piece a turn, the first in line - the men a
+// slice every few dozen turns, the picture black six seconds, then made
+// all at once in its first frame, two seconds of the page's thread:
+// Alex's iPhone, 12-15.)
+//
 // (Before this, each kind of work had a turn of its own after every frame:
 // a face drawn, a slice painted, the men's sliver - whatever each took, the
 // next frame late behind them on a phone; on a fast desktop, most of each
@@ -60,8 +72,14 @@ export const nextFrameAt = (at: number) =>
 // how long the next is taken to take: about the longest of most of them
 // (not the odd one that took far longer, the page busy with something
 // else); or, work that goes on as long as there is time (see timeLeft),
-// the least it can do.
-type Kind = { took: number[]; cost: number; fills: boolean };
+// the least it can do. And whether something on the screen is held on it
+// (asked each turn).
+type Kind = {
+	took: number[];
+	cost: number;
+	fills: boolean;
+	held?: () => boolean;
+};
 // (And the turn it was asked for in.)
 type Piece = { go: () => void; kind: Kind; from: number };
 const KEPT = 8;
@@ -82,6 +100,43 @@ let deadline = -Infinity;
 // menIdle).
 export const timeLeft = () => deadline - performance.now();
 
+// One piece, now (and how long it took, for its kind's next).
+const run = (p: Piece) => {
+	queue.splice(queue.indexOf(p), 1);
+	const from = performance.now();
+	try {
+		p.go();
+	} catch (error) {
+		// (One piece that fails is that piece's own: never the end of
+		// the turn - nor of every piece after it, waiting in the same
+		// line, for good. A man made ahead, a head, a slice of painting
+		// stuck behind it, the picture held black on it: see Court3D's
+		// warming.)
+		failed(error);
+	} finally {
+		const took = performance.now() - from;
+		if (!p.kind.fills) {
+			p.kind.took.push(took);
+			if (p.kind.took.length > KEPT) {
+				p.kind.took.shift();
+			}
+			p.kind.cost = costOf(p.kind.took);
+		}
+	}
+};
+// (As many of these as fit, first come first: one that does not fit yet
+// lets the next that does go ahead of it - never one of its own kind, whose
+// pieces take as long as it.)
+const fit = (these: (p: Piece) => boolean) => {
+	for (;;) {
+		const left = timeLeft();
+		const p = queue.find((q) => these(q) && q.kind.cost <= left);
+		if (!p) {
+			return;
+		}
+		run(p);
+	}
+};
 const turn = (now: number) => {
 	asked = false;
 	const gameOn = now - drawnAt < 2 * gameGap + 50;
@@ -98,46 +153,33 @@ const turn = (now: number) => {
 	}
 	lastTurn = now;
 	deadline = (gameOn ? nextFrameAt(now) : now + 1000 / 60) - RESERVE_MS;
-	const run = (p: Piece) => {
-		queue.splice(queue.indexOf(p), 1);
-		const from = performance.now();
-		try {
-			p.go();
-		} catch (error) {
-			// (One piece that fails is that piece's own: never the end of
-			// the turn - nor of every piece after it, waiting in the same
-			// line, for good. A man made ahead, a head, a slice of painting
-			// stuck behind it, the picture held black on it: see Court3D's
-			// warming.)
-			failed(error);
-		} finally {
-			const took = performance.now() - from;
-			if (!p.kind.fills) {
-				p.kind.took.push(took);
-				if (p.kind.took.length > KEPT) {
-					p.kind.took.shift();
-				}
-				p.kind.cost = costOf(p.kind.took);
+	turns += 1;
+	// (The work something is held on, this turn: its first in line now,
+	// whatever the time - then as much of it as fits.)
+	const held = new Set<Kind>();
+	const looked = new Set<Kind>();
+	for (const { kind } of queue) {
+		if (kind.held && !looked.has(kind)) {
+			looked.add(kind);
+			if (kind.held()) {
+				held.add(kind);
 			}
 		}
-	};
-	// (The first in line, kept waiting long enough: now, whatever the time.)
-	turns += 1;
-	const first = queue[0];
+	}
+	if (held.size > 0) {
+		const first = queue.find((q) => held.has(q.kind));
+		if (first) {
+			run(first);
+		}
+		fit((q) => held.has(q.kind));
+	}
+	// (Then the rest: the first in line, kept waiting long enough - now,
+	// whatever the time; then as many as fit.)
+	const first = queue.find((q) => !held.has(q.kind));
 	if (first && turns - first.from - 1 >= STARVED_FRAMES) {
 		run(first);
 	}
-	// (Then as many as fit, first come first: one that does not fit yet
-	// lets the next that does go ahead of it - never one of its own kind,
-	// whose pieces take as long as it.)
-	for (;;) {
-		const left = timeLeft();
-		const p = queue.find((q) => q.kind.cost <= left);
-		if (!p) {
-			break;
-		}
-		run(p);
-	}
+	fit((q) => !held.has(q.kind));
 	if (queue.length > 0) {
 		soon();
 	}
@@ -181,9 +223,18 @@ export const onBetweenFailed = (tell: typeof onFailed) => {
 // A kind of work of its own (its pieces timed together): `ask(go)` runs
 // `go` when its turn comes and there is time for it. (`fills`: work that
 // goes on as long as there is time - see timeLeft - given its turn once
-// there is this much, ms.)
-export const betweenFrames = (fills?: number): ((go: () => void) => void) => {
-	const kind: Kind = { took: [], cost: fills ?? 1, fills: fills !== undefined };
+// there is this much, ms. `held`: whether something on the screen is held
+// on it now - its turn first, every turn.)
+export const betweenFrames = (
+	fills?: number,
+	held?: () => boolean,
+): ((go: () => void) => void) => {
+	const kind: Kind = {
+		took: [],
+		cost: fills ?? 1,
+		fills: fills !== undefined,
+		...(held ? { held } : {}),
+	};
 	return (go) => {
 		queue.push({ go, kind, from: turns });
 		soon();

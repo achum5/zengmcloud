@@ -119,6 +119,82 @@ describe("betweenFrames", () => {
 		assert.isAtLeast(r.pieces, 12);
 		assert.isAtMost(r.pieces, 16);
 	});
+	test("work the picture is held on goes first, every frame, with no time to spare - the rest still done", async () => {
+		// (A phone with no time left after the game's frames: 15 of a 16.7
+		// ms frame its own. Twenty heads asked for, each asking for another
+		// as it is done, 3 ms each; the men made ahead a sliver at a time,
+		// each asking for the next, the picture held black on them or not.)
+		const men = async (holding: boolean) => {
+			let clock = 0;
+			vi.spyOn(performance, "now").mockImplementation(() => clock);
+			let waiting: ((t: number) => void)[] = [];
+			vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => {
+				waiting.push(cb);
+				return 0;
+			});
+			const heads = betweenFrames();
+			const sliver = betweenFrames(1, () => holding);
+			let stop = false;
+			let headsDone = 0;
+			let slivers = 0;
+			const head = () => {
+				clock += 3;
+				headsDone += 1;
+				if (!stop) {
+					heads(head);
+				}
+			};
+			const man = () => {
+				clock += 1;
+				slivers += 1;
+				if (!stop) {
+					sliver(man);
+				}
+			};
+			for (let i = 0; i < 20; i++) {
+				heads(head);
+			}
+			sliver(man);
+			let frames = 0;
+			for (let n = 0; n < 120; n++) {
+				const at = (n * 1000) / 60;
+				clock = Math.max(clock, at);
+				screenFrame(at);
+				frameDrawn(at, 1000 / 60);
+				frames += 1;
+				clock += 15;
+				const now = waiting;
+				waiting = [];
+				for (const cb of now) {
+					cb(at);
+				}
+				await new Promise((resolve) => setTimeout(resolve, 0));
+			}
+			stop = true;
+			// (What is left let run out.)
+			for (let t = 10_000; waiting.length > 0; t += 1000) {
+				clock = t;
+				const now = waiting;
+				waiting = [];
+				for (const cb of now) {
+					cb(t);
+				}
+				await new Promise((resolve) => setTimeout(resolve, 0));
+			}
+			vi.restoreAllMocks();
+			vi.unstubAllGlobals();
+			return { perFrame: slivers / frames, heads: headsDone };
+		};
+		const held = await men(true);
+		const not = await men(false);
+		// (Held on: a sliver every frame. Not: in line behind the heads, one
+		// every few.)
+		assert.isAtLeast(held.perFrame, 0.95);
+		assert.isBelow(not.perFrame, 0.3);
+		// (And the heads go on meanwhile, the first in line kept waiting long
+		// enough going anyway.)
+		assert.isAtLeast(held.heads, 25);
+	});
 	test("a piece that fails stops nothing waiting behind it", async () => {
 		vi.stubGlobal("requestAnimationFrame", undefined);
 		const said = vi.spyOn(console, "error").mockImplementation(() => {});

@@ -329,6 +329,11 @@ export type PlayInput = {
 	// A clip (a highlight played on its own): no further than this
 	// (timeline ms).
 	stopAt?: number;
+	// Whether the key play at `t` (its start, timeline ms) is worked out
+	// ahead to be cut to (see Court3D's cutSoon) - or never will be: the
+	// reel held on black at the end of the one before till it says so.
+	// None said: always.
+	cutReady?: (t: number) => boolean;
 };
 
 // How far on the picture may run with the page's cursor where it is: to the
@@ -549,6 +554,18 @@ export const stepShow = <R extends Replay>(
 		!!p.keyMore &&
 		plan.length > 0 &&
 		s.t >= plan.at(-1)!.t1 - 1;
+	// (Or between two of them, the next not worked out yet to be cut to:
+	// held on black there till it is - the frame cut to would otherwise
+	// work it all out itself, a frame stuck. Where the next is only known
+	// as it comes - the next part of the game in as the reel gets there -
+	// there is no time to work it out ahead before.)
+	const cutWait = () => {
+		if (!plan || !keyOn || !p.cutReady) {
+			return false;
+		}
+		const { at, next: on } = segmentAt(plan, s.t);
+		return !at && !!on && !p.cutReady(on.t0);
+	};
 	// A replay holds the live clock while it plays.
 	const r = s.replay;
 	if (staging !== undefined) {
@@ -589,7 +606,7 @@ export const stepShow = <R extends Replay>(
 			Math.min(
 				target,
 				again ? next.cue : Infinity,
-				seg ? seg.t1 : keyWait() ? s.t : Infinity,
+				seg ? seg.t1 : keyWait() || cutWait() ? s.t : Infinity,
 			),
 		);
 	}
@@ -612,8 +629,14 @@ export const stepShow = <R extends Replay>(
 	// it on the way.
 	if (keyOn && !s.replay && s.jumpTo < 0) {
 		const { at, next: on } = segmentAt(plan, s.t);
-		// (Stepped by another device, not before its page is there too.)
-		if (!at && on && (!p.follower || p.cursor >= on.cursor)) {
+		// (Stepped by another device, not before its page is there too;
+		// nor before it is worked out to be cut to - see cutWait.)
+		if (
+			!at &&
+			on &&
+			(!p.follower || p.cursor >= on.cursor) &&
+			(p.cutReady?.(on.t0) ?? true)
+		) {
 			if (p.along) {
 				noteShown(f, { w: s.w, t: s.t, rp: -1 });
 			}
@@ -633,8 +656,8 @@ export const stepShow = <R extends Replay>(
 		}
 	}
 	// (The next stretch in a part of the game still to come: black till it
-	// is in - see keyMore.)
-	if (!s.replay && keyWait()) {
+	// is in - see keyMore. Or not worked out yet: black till it is.)
+	if (!s.replay && (keyWait() || cutWait())) {
 		s.keyHold = now;
 	}
 	if (s.jumpTo >= 0 && p.cursor >= s.jumpTo) {

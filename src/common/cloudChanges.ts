@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1438,
+		date: "2026-12-15",
+		text: "3D games on phones: the first 3D game you open after loading the page comes up sooner, instead of staying black for several seconds and then freezing for a second or two. With Key Plays on, skipping ahead into a later part of the game no longer stutters: the screen stays dark a moment longer while the next play gets ready. The games play out exactly the same.",
+	},
+	{
 		n: 1437,
 		date: "2026-12-15",
 		text: "3D games: when a shot misses and the other team gets the rebound, the team that shot turns and heads back on defense as soon as they see the ball come off the rim, instead of waiting until someone has grabbed it. After a missed last free throw, the shooter and his teammates on the lane get back about a second sooner, and his teammates up top wait to see who rebounds it instead of drifting back while the ball is in the air.",
