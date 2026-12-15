@@ -1,4 +1,5 @@
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
+import type { GlancePictureAsk } from "../../common/glancePictures.ts";
 import { loadLogWorkerLine } from "../util/loadLog.ts";
 import { noteLeagueRefresh } from "../util/leagueRefresh.ts";
 import { local, localActions } from "../util/local.ts";
@@ -214,12 +215,19 @@ const syncNeedsNewerApp = () => {
 	);
 };
 
+// The league glance's pictures, drawn for the worker (it can't draw an SVG).
+const drawGlancePictures = async (asks: GlancePictureAsk[]) => {
+	const pictures = await import("../util/glancePictures.ts");
+	return pictures.drawGlancePictures(asks);
+};
+
 const api = {
 	analyticsEvent,
 	loadLogLine: loadLogWorkerLine,
 	bugsnagNotify,
 	crossTabEmit,
 	deleteGames,
+	drawGlancePictures,
 	getRememberedGraphParams,
 	initAds,
 	initGold,

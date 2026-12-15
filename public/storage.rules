@@ -1,0 +1,23 @@
+rules_version = '2';
+
+// Cloud Storage of zengmcloud-4a454 (the firebase.storage release of its
+// bucket). Only the league glance's pictures live here (common/
+// glancePictures.ts, worker/core/sync/glance.ts): PNGs of team logos and
+// players' faces, each named by what it shows, beside the glance document of
+// the same id - for readers that draw only PNGs, like a Home Screen widget.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /glance/{id}/{name} {
+      // Anyone who has the glance's id reads one. Nobody lists them.
+      allow get: if true;
+      // A signed-in device of the game puts one up, once (a name is what it
+      // shows, so it never changes): a small PNG, named as the game names
+      // them.
+      allow create: if request.auth != null
+        && id.matches('[0-9a-f]{40}')
+        && name.matches('(logo|photo|face)-[0-9a-f]{16}[.]png')
+        && request.resource.contentType == 'image/png'
+        && request.resource.size < 200 * 1024;
+    }
+  }
+}

@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
-import { PHASE } from "../../../common/constants.ts";
 import { autoPlayScheduler } from "../../util/autoPlayScheduler.ts";
-import type { AutoPlayPreviewData } from "../../util/autoPlayPreview.ts";
+import type { AutoPlayPreviewData } from "../../../common/autoPlayPreview.ts";
 import { useLeagueRefresh } from "../../util/leagueRefresh.ts";
 import { useLocal } from "../../util/local.ts";
-import type { ScheduleRule } from "../../util/scheduleTime.ts";
+import type { ScheduleRule } from "../../../common/scheduleTime.ts";
 import { installSimTimeTips } from "../../util/simTimeTip.ts";
 import { useSimTimesStore } from "../../util/simTimes.ts";
 import {
 	dayWindows,
 	formatSimWindow,
+	SIM_TIME_PHASES,
 	simWindowsByDate,
 	windowsByDay,
 	type SimWindowStops,
-} from "../../util/simWindows.ts";
+} from "../../../common/simWindows.ts";
 import { toWorker } from "../../util/toWorker.ts";
 
 // Keeps every calendar's day sim times (simTimes.ts) up to date: the days
@@ -27,12 +27,6 @@ const EMPTY = {
 	byDay: new Map<number, string>(),
 	byDate: new Map<string, string>(),
 };
-
-// The regular season: auto play stops at the playoffs.
-const PHASES = new Set<number>([
-	PHASE.REGULAR_SEASON,
-	PHASE.AFTER_TRADE_DEADLINE,
-]);
 
 const SimTimesWatcher = () => {
 	const {
@@ -79,7 +73,7 @@ const SimTimesWatcher = () => {
 	const simmer = !!mpSyncActive && !!mpSyncIsHost;
 	let rules: ScheduleRule[] | undefined;
 	let stops: SimWindowStops = {};
-	if (mpSyncActive && PHASES.has(phase)) {
+	if (mpSyncActive && SIM_TIME_PHASES.has(phase)) {
 		if (simmer) {
 			if (own.settings.enabled && own.nextRunAt !== undefined) {
 				rules = own.settings.rules.filter((rule) => rule.enabled);
@@ -141,7 +135,7 @@ const SimTimesWatcher = () => {
 	const stopAfterDay = stops.stopAfter?.day;
 	const { stopAfterSims, stopAt } = stops;
 	const times = useMemo(() => {
-		if (!on || !preview || !PHASES.has(preview.phase)) {
+		if (!on || !preview || !SIM_TIME_PHASES.has(preview.phase)) {
 			return EMPTY;
 		}
 		const now = new Date();

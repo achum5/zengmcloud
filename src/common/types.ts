@@ -4939,7 +4939,7 @@ import type {
 } from "./types.hockey.ts";
 import type { REAL_DRAFT_RATINGS, TIEBREAKERS } from "./constants.ts";
 import { realBannersSchema, type BannerSet } from "./realBanners.ts";
-import type { ScheduleRule } from "../ui/util/scheduleTime.ts";
+import type { ScheduleRule } from "./scheduleTime.ts";
 import type { TitleBarDropdown } from "../ui/components/Dropdown.tsx";
 import type { LookingForState } from "../ui/views/TradingBlock/useLookingForState.ts";
 import type { ALWAYS_WRAP } from "../worker/core/league/loadGameAttributes.ts";

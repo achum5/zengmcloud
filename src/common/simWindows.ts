@@ -1,4 +1,4 @@
-import { PHASE } from "../../common/constants.ts";
+import { PHASE } from "./constants.ts";
 import {
 	projectSchedule,
 	type AutoPlayPreviewData,
@@ -42,6 +42,13 @@ export const prevFire = (
 	}
 	return best;
 };
+
+// The parts of the season whose days the timer plays: auto play stops at the
+// playoffs.
+export const SIM_TIME_PHASES: ReadonlySet<number> = new Set<number>([
+	PHASE.REGULAR_SEASON,
+	PHASE.AFTER_TRADE_DEADLINE,
+]);
 
 // Far enough for a whole regular season at one sim a night.
 const MAX_FIRES = 400;

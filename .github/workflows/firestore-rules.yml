@@ -1,9 +1,11 @@
-# Publishes public/firestore.rules to the zengmcloud-4a454 Firestore whenever
-# that file changes on master (the site deploy never touches the rules), or by
-# hand from the Actions tab ("Run workflow").
+# Publishes public/firestore.rules to the zengmcloud-4a454 Firestore, and
+# public/storage.rules to its Cloud Storage, whenever either file changes on
+# master (the site deploy never touches the rules), or by hand from the
+# Actions tab ("Run workflow").
 #
-# It talks to the Firebase Rules API straight: a new ruleset made from the
-# file, then the cloud.firestore release pointed at it. The API compiles the
+# It talks to the Firebase Rules API straight: a new ruleset made from each
+# file that differs from what is live, then its release (cloud.firestore, or
+# firebase.storage/<bucket>) pointed at it. The API compiles the
 # rules first and refuses a file that doesn't compile, so a broken file leaves
 # the live rules as they were. The log shows how the live rules differ from the
 # file before it publishes.
@@ -16,7 +18,7 @@ name: Publish Firestore rules
 on:
   push:
     branches: [master]
-    paths: [public/firestore.rules]
+    paths: [public/firestore.rules, public/storage.rules]
   workflow_dispatch:
 
 permissions:
@@ -28,7 +30,7 @@ concurrency:
 
 env:
   PROJECT: zengmcloud-4a454
-  RULES: public/firestore.rules
+  BUCKET: zengmcloud-4a454.firebasestorage.app
 
 jobs:
   publish:
@@ -53,17 +55,24 @@ jobs:
           API="https://firebaserules.googleapis.com/v1/projects/$PROJECT"
           call() { curl -sS --fail-with-body -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$@"; }
 
-          # What is live now, and how the file differs from it.
-          LIVE=$(call "$API/releases/cloud.firestore" | jq -r .rulesetName)
-          call "https://firebaserules.googleapis.com/v1/$LIVE" | jq -r '.source.files[0].content' > "$RUNNER_TEMP/live.rules"
-          if diff -u --label live --label "$RULES" "$RUNNER_TEMP/live.rules" "$RULES"; then
-            echo "The live rules already match $RULES."
-            exit 0
-          fi
-
-          # A new ruleset from the file (compiled by the API), then the release.
-          RULESET=$(jq -n --rawfile c "$RULES" '{source: {files: [{name: "firestore.rules", content: $c}]}}' \
-            | call -X POST "$API/rulesets" -d @- | jq -r .name)
-          jq -n --arg n "projects/$PROJECT/releases/cloud.firestore" --arg r "$RULESET" \
-            '{release: {name: $n, rulesetName: $r}}' \
-            | call -X PATCH "$API/releases/cloud.firestore" -d @- | jq -r '"Published \(.rulesetName) at \(.updateTime)"'
+          # Each file: what is live now, how the file differs from it, and if
+          # it does, a new ruleset from the file (compiled by the API), then
+          # the release.
+          publish() {
+            local rules=$1 name=$2 release=$3
+            local live
+            live=$(call "$API/releases/$release" | jq -r .rulesetName)
+            call "https://firebaserules.googleapis.com/v1/$live" | jq -r '.source.files[0].content' > "$RUNNER_TEMP/live.rules"
+            if diff -u --label live --label "$rules" "$RUNNER_TEMP/live.rules" "$rules"; then
+              echo "The live rules already match $rules."
+              return
+            fi
+            local ruleset
+            ruleset=$(jq -n --rawfile c "$rules" --arg n "$name" '{source: {files: [{name: $n, content: $c}]}}' \
+              | call -X POST "$API/rulesets" -d @- | jq -r .name)
+            jq -n --arg n "projects/$PROJECT/releases/$release" --arg r "$ruleset" \
+              '{release: {name: $n, rulesetName: $r}}' \
+              | call -X PATCH "$API/releases/$release" -d @- | jq -r '"Published \(.rulesetName) at \(.updateTime)"'
+          }
+          publish public/firestore.rules firestore.rules cloud.firestore
+          publish public/storage.rules storage.rules "firebase.storage/$BUCKET"

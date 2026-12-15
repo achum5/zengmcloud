@@ -94,6 +94,74 @@ const getVersion = () => version;
 const made = new Map<string, Promise<string | undefined>>();
 const ready = new Map<string, string | undefined>();
 
+type Skins = PortraitJerseys["skins"][number];
+
+const wantedOf = (skins: Skins, colors: [string, string, string]) =>
+	`${skins.home ?? ""}|${skins.away ?? ""}|${colors.join(",")}`;
+
+// The picture made into a faces.js jersey, once.
+const makeOnce = (skins: Skins, colors: [string, string, string]) => {
+	const wanted = wantedOf(skins, colors);
+	let promise = made.get(wanted);
+	if (!promise) {
+		promise = (async () => {
+			const { makePortraitJersey } = await import("./portraitJerseyMake.ts");
+			return makePortraitJersey(skins, colors);
+		})().catch((error) => {
+			console.error(error);
+			return undefined;
+		});
+		made.set(wanted, promise);
+	}
+	return promise;
+};
+
+// The league's book of pictures, asked for if it hasn't been (undefined if
+// it doesn't come within a few seconds).
+const bookNow = async (lid: number) => {
+	if (book?.lid !== lid) {
+		ask(lid);
+		await new Promise<void>((resolve) => {
+			const done = () => {
+				unsubscribe();
+				clearTimeout(timer);
+				resolve();
+			};
+			const unsubscribe = subscribe(() => {
+				if (book?.lid === lid) {
+					done();
+				}
+			});
+			const timer = setTimeout(done, 5000);
+		});
+	}
+	return book?.lid === lid ? book : undefined;
+};
+
+// usePortraitJersey's jersey for a face drawn outside React (a picture of it,
+// see glancePictures.ts): the faces.js jersey a face in these colors and this
+// jersey style wears in this season, for this team, if its team has a
+// picture - else undefined (the plain jersey).
+export const portraitJerseyNow = async (
+	colors: [string, string, string],
+	jersey: string,
+	season: number,
+	tid: number,
+): Promise<string | undefined> => {
+	const { lid } = local.getState();
+	if (__SPORT !== "basketball" || lid === undefined) {
+		return undefined;
+	}
+	const key = portraitJerseyKey(colors, jersey);
+	const known = key === undefined ? undefined : await bookNow(lid);
+	if (!known) {
+		return undefined;
+	}
+	const i = portraitJerseyFor(known.jerseys.byKey, key!, season, tid);
+	const skins = i === undefined ? undefined : known.jerseys.skins[i];
+	return skins ? makeOnce(skins, colors) : undefined;
+};
+
 // The faces.js jersey a face in these colors and this jersey style wears (in
 // this season, if not today's), if its team has a picture - undefined (the
 // plain jersey) until it's ready. `tid`: the team whose look it is, where the
@@ -124,27 +192,14 @@ export const usePortraitJersey = (
 		const i = portraitJerseyFor(book.jerseys.byKey, key, then, tid);
 		skins = i === undefined ? undefined : book.jerseys.skins[i];
 	}
-	const wanted = skins
-		? `${skins.home ?? ""}|${skins.away ?? ""}|${colors.join(",")}`
-		: undefined;
+	const wanted = skins ? wantedOf(skins, colors) : undefined;
 	const [, setReady] = useState(0);
 	useEffect(() => {
 		if (wanted === undefined || ready.has(wanted)) {
 			return;
 		}
-		let promise = made.get(wanted);
-		if (!promise) {
-			promise = (async () => {
-				const { makePortraitJersey } = await import("./portraitJerseyMake.ts");
-				return makePortraitJersey(skins!, colors);
-			})().catch((error) => {
-				console.error(error);
-				return undefined;
-			});
-			made.set(wanted, promise);
-		}
 		let live = true;
-		void promise.then((id) => {
+		void makeOnce(skins!, colors).then((id) => {
 			ready.set(wanted, id);
 			if (live) {
 				setReady((n) => n + 1);

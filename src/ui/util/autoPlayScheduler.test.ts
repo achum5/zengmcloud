@@ -5,7 +5,7 @@ import {
 	nextFireForRule,
 	summarizeRule,
 	type ScheduleRule,
-} from "./scheduleTime.ts";
+} from "../../common/scheduleTime.ts";
 
 const rule = (patch: Partial<ScheduleRule>): ScheduleRule => ({
 	...newRule(),

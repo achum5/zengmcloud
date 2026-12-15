@@ -4,8 +4,18 @@ import { makeSeededRandom } from "../../../common/random.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { createArenaLeague } from "../../../test/arena/runLeague.ts";
+import { dayWindows } from "../../../common/simWindows.ts";
+import { newRule } from "../../../common/scheduleTime.ts";
 import { game, league, phase, season } from "../index.ts";
-import { buildGlance, glanceIdOf, glancePos } from "./glance.ts";
+import { getAutoPlayPreview } from "./autoPlayDays.ts";
+import {
+	buildGlance,
+	GLANCE_DAYS,
+	GLANCE_NEXT_GAMES,
+	glanceIdOf,
+	glancePos,
+} from "./glance.ts";
+import { clearRoomAutoPlay, setRoomAutoPlay } from "./roomAutoPlayClock.ts";
 
 // A real league, a few days into a short season and then into its playoffs:
 // the glance must say exactly what the league's own records and schedule say.
@@ -76,7 +86,7 @@ describe("glance", () => {
 
 			const upcoming = schedule
 				.filter((gm) => gm.homeTid === t.tid || gm.awayTid === t.tid)
-				.slice(0, 3);
+				.slice(0, GLANCE_NEXT_GAMES);
 			assert.deepStrictEqual(
 				t.next.map((gm) => gm.gid),
 				upcoming.map((gm) => gm.gid),
@@ -101,8 +111,99 @@ describe("glance", () => {
 			}
 		}
 
+		// Each team's latest game names its best player, as the box score
+		// picks him, by the stats he's picked for.
+		for (const t of glance.teams) {
+			const top = t.last[0]!.top!;
+			const real = games.find((gm) => gm.gid === t.last[0]!.gid)!;
+			const side = real.teams.find((side2) => side2.tid === t.tid)!;
+			const p = side.players.find((p2) => p2.pid === top.pid)!;
+			assert.ok(p, `${t.abbrev}'s best player played for it`);
+			assert.strictEqual(top.name, p.name);
+			assert.ok(top.stats.length > 0);
+			for (const [stat, value] of top.stats) {
+				if (stat === "pts" || stat === "ast") {
+					assert.strictEqual(value, p[stat]);
+				}
+			}
+			assert.isUndefined(t.last[1]?.top);
+		}
+
+		// The days ahead are the schedule's, soonest first; with the room's
+		// auto play not heard of, no sim times.
+		const days = [...new Set(schedule.map((gm) => gm.day))].slice(
+			0,
+			GLANCE_DAYS,
+		);
+		assert.deepStrictEqual(
+			glance.days.map((day) => day.day),
+			days,
+		);
+		for (const day of glance.days) {
+			assert.strictEqual(
+				day.games,
+				schedule.filter(
+					(gm) => gm.day === day.day && gm.homeTid >= 0 && gm.awayTid >= 0,
+				).length,
+			);
+			assert.isUndefined(day.sim);
+		}
+		assert.isUndefined(glance.autoPlay);
+
 		// Small enough for a widget to fetch every few minutes.
 		assert.isBelow(JSON.stringify(glance).length, 40_000);
+	});
+
+	test("the room's auto play: the countdown, and when each day sims", async () => {
+		const rules = [{ ...newRule(), everyMinutes: 20 }];
+		const next = Date.now() + 7 * 60_000;
+		try {
+			setRoomAutoPlay({
+				enabled: true,
+				nextRunAt: next,
+				rules: [],
+				scheduleRules: rules,
+			});
+			const glance = await buildGlance();
+			assert.strictEqual(glance.autoPlay!.next, next);
+			// Each day ahead sims when every calendar in the room says it does.
+			const windows = dayWindows({
+				now: new Date(),
+				preview: await getAutoPlayPreview(),
+				rules,
+			});
+			for (const day of glance.days) {
+				const window = windows.find((w) => w.day.day === day.day);
+				assert.ok(window, `day ${day.day} has a sim`);
+				assert.ok(
+					Math.abs(day.sim! - window.window.end) < 60_000,
+					`day ${day.day} sims when the calendars say`,
+				);
+			}
+			// The sims after the next, soonest first, a day each by this rule.
+			const then = glance.autoPlay!.then;
+			assert.ok(then.length >= glance.days.length - 1);
+			assert.ok(
+				then.every((at, i) => at > next && (i === 0 || at > then[i - 1]!)),
+			);
+
+			// Paused: switched on, no countdown, no sim times.
+			setRoomAutoPlay({
+				enabled: true,
+				nextRunAt: undefined,
+				rules: [],
+				scheduleRules: rules,
+			});
+			const paused = await buildGlance();
+			assert.deepStrictEqual(paused.autoPlay, { then: [] });
+			assert.ok(paused.days.every((day) => day.sim === undefined));
+
+			// Switched off: no auto play at all.
+			setRoomAutoPlay({ enabled: false, nextRunAt: undefined, rules: [] });
+			assert.isUndefined((await buildGlance()).autoPlay);
+		} finally {
+			clearRoomAutoPlay();
+		}
 	});
 
 	test("in the playoffs, each team's series", async () => {
@@ -147,10 +248,7 @@ describe("glance", () => {
 			}
 		}
 		assert.ok(inSeries > 0);
-		assert.strictEqual(
-			glance.teams.filter((t) => t.series).length,
-			inSeries,
-		);
+		assert.strictEqual(glance.teams.filter((t) => t.series).length, inSeries);
 
 		// Past the play-in, the first round's series, one a team.
 		while (
@@ -179,7 +277,8 @@ describe("glance", () => {
 		// The games so far are playoff games, with the next ones to come.
 		const leader = round1.teams.find((t) => t.tid === series[0]!.home.tid)!;
 		assert.ok(leader.last[0]!.playoffs);
-	});
+		// (A whole season simmed.)
+	}, 120_000);
 });
 
 describe("glance id and position", () => {

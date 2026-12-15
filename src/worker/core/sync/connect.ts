@@ -48,7 +48,11 @@ import {
 	teardownLiveWatchers,
 } from "./liveWatchers.ts";
 import { getSyncEngine, setSyncEngine } from "./engineHolder.ts";
-import { setRoomAutoPlayNextRunAt } from "./roomAutoPlayClock.ts";
+import {
+	clearRoomAutoPlay,
+	getRoomAutoPlay,
+	setRoomAutoPlay,
+} from "./roomAutoPlayClock.ts";
 import {
 	setLiveResultNotice,
 	setLiveWatchGate,
@@ -450,7 +454,7 @@ const pushSyncStateFull = () => {
 			// another tab, or the browser, kept this worker alive) never heard it
 			// and showed "Auto play is off" with no countdown. Re-sent with the
 			// rest; the UI ignores a copy equal to what it already has.
-			mpAutoPlay: lastRoomAutoPlay,
+			mpAutoPlay: getRoomAutoPlay(),
 		},
 	]);
 	reassertPhaseReady();
@@ -489,11 +493,8 @@ export const syncNudge = () => {
 // simmer can publish its schedule and every device can watch it.
 let currentTransport: FirebaseTransport | undefined;
 let autoPlayUnsub: (() => void) | undefined;
-// The room's auto play as the subscription last gave it, re-sent to the UI with
-// the rest of the sync state (pushSyncStateFull).
-let lastRoomAutoPlay: SyncedAutoPlay | undefined;
-
-// When the room's auto-play is next due to fire is kept in
+// The room's auto play as the subscription last gave it (re-sent to the UI
+// with the rest of the sync state, pushSyncStateFull) is kept in
 // roomAutoPlayClock.ts.
 
 // ---------------------------------------------------------------------------
@@ -2221,7 +2222,7 @@ const checkLotteryRevealLease = () => {
 // changes, to broadcast it to the room. No-op if not connected.
 // Whether it reached the room - the scheduler sends it again if not.
 export const publishAutoPlayState = async (
-	state: import("../../../common/types.ts").SyncedAutoPlay,
+	state: SyncedAutoPlay,
 ): Promise<boolean> => {
 	// (Mid-reconnect there is nobody to send it to: not sent, not "sent".)
 	if (!currentTransport?.publishAutoPlay) {
@@ -2229,6 +2230,9 @@ export const publishAutoPlayState = async (
 	}
 	try {
 		await currentTransport.publishAutoPlay(state);
+		// The league glance shows the countdown and each day's sim time, and
+		// this device just changed them.
+		scheduleGlance();
 		return true;
 	} catch (error) {
 		// The schedule ride-along on the authority doc requires being in charge of simming;
@@ -3522,10 +3526,7 @@ const doConnectSharedLeague = async ({
 		// Kept here as well as pushed to the UI: the own-game sim gate runs in the
 		// worker and needs to know how close the room's scheduled sim is, and the
 		// ready-up evaluator whether there is a timer to hand a day stop back to.
-		setRoomAutoPlayNextRunAt(
-			typeof autoPlay?.nextRunAt === "number" ? autoPlay.nextRunAt : undefined,
-		);
-		lastRoomAutoPlay = autoPlay;
+		setRoomAutoPlay(autoPlay);
 		void toUI("updateLocal", [{ mpAutoPlay: autoPlay }]);
 	});
 
@@ -3691,8 +3692,7 @@ export const teardownSharedLeague = async ({
 	lastEditsPausedPushed = undefined;
 	autoPlayUnsub?.();
 	autoPlayUnsub = undefined;
-	lastRoomAutoPlay = undefined;
-	setRoomAutoPlayNextRunAt(undefined);
+	clearRoomAutoPlay();
 	liveBroadcastUnsub?.();
 	liveBroadcastUnsub = undefined;
 	lotteryRevealUnsub?.();

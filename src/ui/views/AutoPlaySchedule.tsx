@@ -6,7 +6,7 @@ import { useLeagueRefresh } from "../util/leagueRefresh.ts";
 import {
 	projectScheduleRows,
 	type AutoPlayPreviewData,
-} from "../util/autoPlayPreview.ts";
+} from "../../common/autoPlayPreview.ts";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { useLocal } from "../util/local.ts";
 import {

@@ -508,6 +508,49 @@ export class FirebaseTransport implements SyncTransport {
 		return written;
 	}
 
+	// The glance's pictures (glance.ts): PNGs named by what they show, in the
+	// project's storage beside the glance (storage.rules: anyone may read one,
+	// a signed-in device write one). Storage is loaded only once a glance has
+	// a picture to put there.
+	private async glancePictureRef(id: string, name: string) {
+		const { getStorage, ref } = await import("firebase/storage");
+		return ref(getStorage(getFirebaseApp()), `glance/${id}/${name}`);
+	}
+
+	glancePictureURL(id: string, name: string) {
+		const bucket = getFirebaseApp().options.storageBucket;
+		if (!bucket) {
+			return undefined;
+		}
+		return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(`glance/${id}/${name}`)}?alt=media`;
+	}
+
+	async hasGlancePicture(id: string, name: string) {
+		const { getMetadata } = await import("firebase/storage");
+		try {
+			await getMetadata(await this.glancePictureRef(id, name));
+			return true;
+		} catch (error) {
+			if ((error as { code?: string }).code === "storage/object-not-found") {
+				return false;
+			}
+			throw error;
+		}
+	}
+
+	async publishGlancePicture(id: string, name: string, png: ArrayBuffer) {
+		const { uploadBytes } = await import("firebase/storage");
+		await uploadBytes(
+			await this.glancePictureRef(id, name),
+			new Uint8Array(png),
+			{
+				contentType: "image/png",
+				// (Its name changes with what it shows.)
+				cacheControl: "public, max-age=31536000, immutable",
+			},
+		);
+	}
+
 	// Upsert the room's registry doc (leagues/{code}) so the admin page can list
 	// every code that's been used, and stamp the league fingerprint so a device
 	// can refuse to connect a different league to this room. Rooms are otherwise

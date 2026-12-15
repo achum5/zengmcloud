@@ -489,6 +489,16 @@ export interface SyncTransport {
 		id: string,
 		glance: { pos: number; json: string },
 	): Promise<boolean>;
+	// Its pictures: a PNG named by what it shows, put once beside it; the
+	// address a reader loads it from (undefined where the project has no
+	// storage). Optional likewise.
+	glancePictureURL?(id: string, name: string): string | undefined;
+	hasGlancePicture?(id: string, name: string): Promise<boolean>;
+	publishGlancePicture?(
+		id: string,
+		name: string,
+		png: ArrayBuffer,
+	): Promise<void>;
 
 	// Share / watch the simmer's auto-play schedule for the room. Optional so the
 	// in-memory test transport can skip them.

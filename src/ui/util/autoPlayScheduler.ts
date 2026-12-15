@@ -10,8 +10,11 @@ import {
 	summarizeRule,
 	type AutoPlayAmount,
 	type ScheduleRule,
-} from "./scheduleTime.ts";
-import { hasPassedStop, type AutoPlayPreviewData } from "./autoPlayPreview.ts";
+} from "../../common/scheduleTime.ts";
+import {
+	hasPassedStop,
+	type AutoPlayPreviewData,
+} from "../../common/autoPlayPreview.ts";
 import { pushSyncDebugEntry, registerCaptureExtra } from "./syncDebugStore.ts";
 import {
 	deferralRetryDelay,
@@ -25,8 +28,11 @@ export {
 	newRule,
 	nextFireForRule,
 	summarizeRule,
-} from "./scheduleTime.ts";
-export type { AutoPlayAmount, ScheduleRule } from "./scheduleTime.ts";
+} from "../../common/scheduleTime.ts";
+export type {
+	AutoPlayAmount,
+	ScheduleRule,
+} from "../../common/scheduleTime.ts";
 
 // Scheduled auto-simmer. This is the in-browser ("Tier 1") host: a persistent,
 // route-independent timer that fires normal Play Menu sims on a real clock

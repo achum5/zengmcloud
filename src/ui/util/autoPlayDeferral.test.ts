@@ -5,7 +5,7 @@ import {
 	deferralSuperseded,
 	type DeferredFire,
 } from "./autoPlayDeferral.ts";
-import { nextFireForRule, newRule } from "./scheduleTime.ts";
+import { nextFireForRule, newRule } from "../../common/scheduleTime.ts";
 
 const held = (supersededAt: number | undefined): DeferredFire<string> => ({
 	fire: "day",

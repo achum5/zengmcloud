@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { display, type FaceConfig } from "facesjs";
+import type { FaceConfig } from "facesjs";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { toWorker } from "../util/toWorker.ts";
 import { useLocal } from "../util/local.ts";
@@ -11,9 +11,8 @@ import { updatePlayerFaceData } from "../util/playerFaces.ts";
 import { PlayerPicture } from "../components/PlayerPicture.tsx";
 import { Modal } from "../components/Modal.tsx";
 import { FaceEditorControls } from "../components/PlayerFaceModal.tsx";
-import { faceOverrides } from "../components/MyFace.tsx";
+import { faceSvgString } from "../util/faceSvg.ts";
 import { DEFAULT_JERSEY, DEFAULT_TEAM_COLORS } from "../../common/constants.ts";
-import { stubbleShave } from "../../common/stubbleShade.ts";
 import {
 	LABEL_H,
 	PhotoReadError,
@@ -109,35 +108,6 @@ const shownFace = (
 		return parseFaceJson(text) as FaceConfig | undefined;
 	}
 	return p.converted ? p.face : undefined;
-};
-
-// Drawn the way MyFace draws it, into a hidden box on the page - faces.js
-// measures its parts as it draws, which needs them in the document. A copy
-// goes in, since faces.js edits the face it is given (a hat swaps the hair).
-// A face that can't be drawn leaves its tile blank.
-const faceSvg = (p: FaceConverterPlayer, face: FaceConfig) => {
-	const box = document.createElement("div");
-	box.style.cssText =
-		"position: absolute; left: -10000px; top: 0; width: 400px; height: 600px;";
-	document.body.append(box);
-	try {
-		display(
-			box,
-			structuredClone(face),
-			faceOverrides(
-				p.colors ?? DEFAULT_TEAM_COLORS,
-				p.jersey ?? DEFAULT_JERSEY,
-				stubbleShave(face.head?.shave, face.hair?.color),
-			) as any,
-		);
-		// Serialized as XML, so the svg keeps the namespace an image needs.
-		const svg = box.querySelector("svg");
-		return svg ? new XMLSerializer().serializeToString(svg) : "";
-	} catch {
-		return "";
-	} finally {
-		box.remove();
-	}
 };
 
 const STATUS_BADGE = {
@@ -1036,7 +1006,11 @@ const FaceConverter = () => {
 																name: p.name,
 															}),
 															photo: p.photo,
-															svg: faceSvg(p, face),
+															svg: faceSvgString(
+																face,
+																p.colors ?? DEFAULT_TEAM_COLORS,
+																p.jersey ?? DEFAULT_JERSEY,
+															),
 														})),
 													);
 													await copyImageToClipboard(blob);

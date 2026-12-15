@@ -3,55 +3,9 @@ import { Face } from "facesjs/react";
 import fastDeepEqual from "fast-deep-equal";
 import { useMemo, useState } from "react";
 import { DEFAULT_JERSEY, DEFAULT_TEAM_COLORS } from "../../common/constants.ts";
-import { parseUniform } from "../../common/uniform.ts";
-import { registerUniformJersey } from "../util/uniformJersey.ts";
+import { faceOverrides } from "../util/faceSvg.ts";
 import { usePortraitJersey } from "../util/portraitJerseys.ts";
 import { stubbleShave } from "../../common/stubbleShade.ts";
-
-const isChristmas = () => {
-	const now = new Date();
-	return now.getMonth() === 11 && now.getDate() === 25;
-};
-
-// What faces.js is told on top of the face itself: team colors, uniform,
-// stubble tint. Shared with anything else that draws a face (the face
-// converter's review sheets), so a face looks the same everywhere.
-export const faceOverrides = (
-	colors: [string, string, string],
-	jersey: string,
-	shave: string | undefined,
-) => {
-	let o;
-	if (__SPORT === "baseball") {
-		const [jerseyId, accessoryId] = jersey.split(":");
-		o = {
-			teamColors: colors,
-			jersey: { id: jerseyId! },
-			accessories: { id: accessoryId! } as { id: string },
-		};
-	} else {
-		// A custom uniform travels inside the jersey string. Build its SVG,
-		// register it into the faces.js table, and point the override at it -
-		// from here on it is a preset like any other.
-		const spec = parseUniform(jersey);
-		o = {
-			teamColors: colors,
-			jersey: { id: spec ? registerUniformJersey(spec, colors) : jersey },
-		} as {
-			teamColors: [string, string, string];
-			jersey: { id: string };
-			accessories?: { id: string };
-		};
-	}
-
-	if (isChristmas()) {
-		o.accessories = { id: "santa-hat" };
-	}
-	if (shave !== undefined) {
-		(o as any).head = { shave };
-	}
-	return o;
-};
 
 export const MyFace = ({
 	colors = DEFAULT_TEAM_COLORS,

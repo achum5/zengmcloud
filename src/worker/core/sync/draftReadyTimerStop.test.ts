@@ -10,7 +10,7 @@ import {
 	teardownDraftReady,
 	timerCrossesStop,
 } from "./draftReady.ts";
-import { setRoomAutoPlayNextRunAt } from "./roomAutoPlayClock.ts";
+import { setRoomAutoPlay } from "./roomAutoPlayClock.ts";
 import {
 	getPendingSimStop,
 	refreshRoomReadyForStop,
@@ -83,7 +83,7 @@ describe("a regular-season stop the room has readied up for", () => {
 	afterEach(() => {
 		teardownDraftReady();
 		setSyncEngine(undefined as any);
-		setRoomAutoPlayNextRunAt(undefined);
+		setRoomAutoPlay(undefined);
 		local.leagueLoaded = false;
 		vi.useRealTimers();
 	});
@@ -101,7 +101,11 @@ describe("a regular-season stop the room has readied up for", () => {
 	// away and the countdown comes back instead; the timer plays the day.
 	test("with the timer running, the ready-up goes and the timer's sim crosses", async () => {
 		await gameDay();
-		setRoomAutoPlayNextRunAt(Date.now() + 15 * 60_000);
+		setRoomAutoPlay({
+			enabled: true,
+			nextRunAt: Date.now() + 15 * 60_000,
+			rules: [],
+		});
 		const room = makeRoom();
 		setupDraftReady(room.transport as any);
 
@@ -143,7 +147,11 @@ describe("a regular-season stop the room has readied up for", () => {
 			homeTid: -3,
 			awayTid: -3,
 		} as any);
-		setRoomAutoPlayNextRunAt(Date.now() + 15 * 60_000);
+		setRoomAutoPlay({
+			enabled: true,
+			nextRunAt: Date.now() + 15 * 60_000,
+			rules: [],
+		});
 		const room = makeRoom();
 		setupDraftReady(room.transport as any);
 
@@ -158,7 +166,11 @@ describe("a regular-season stop the room has readied up for", () => {
 	// heard the ready-ups yet. A sim at the stop asks the server first.
 	test("a sim at the stop asks the server when nothing is heard yet", async () => {
 		await gameDay();
-		setRoomAutoPlayNextRunAt(Date.now() + 15 * 60_000);
+		setRoomAutoPlay({
+			enabled: true,
+			nextRunAt: Date.now() + 15 * 60_000,
+			rules: [],
+		});
 		const room = makeRoom();
 		room.quietly(ready(STOP_DAY, 0, 1, 2));
 		setupDraftReady(room.transport as any);
@@ -172,7 +184,11 @@ describe("a regular-season stop the room has readied up for", () => {
 
 	test("a listener that missed the last ready-up is overruled", async () => {
 		await gameDay();
-		setRoomAutoPlayNextRunAt(Date.now() + 15 * 60_000);
+		setRoomAutoPlay({
+			enabled: true,
+			nextRunAt: Date.now() + 15 * 60_000,
+			rules: [],
+		});
 		const room = makeRoom();
 		setupDraftReady(room.transport as any);
 		room.say(ready(STOP_DAY, 0, 1));
@@ -187,7 +203,11 @@ describe("a regular-season stop the room has readied up for", () => {
 
 	test("nobody ready on the server still stops", async () => {
 		await gameDay();
-		setRoomAutoPlayNextRunAt(Date.now() + 15 * 60_000);
+		setRoomAutoPlay({
+			enabled: true,
+			nextRunAt: Date.now() + 15 * 60_000,
+			rules: [],
+		});
 		const room = makeRoom();
 		room.quietly(ready(STOP_DAY, 0));
 		setupDraftReady(room.transport as any);
@@ -200,7 +220,11 @@ describe("a regular-season stop the room has readied up for", () => {
 	// The ready entry for an earlier stop says nothing about this one.
 	test("ready for another stop is not ready for this one", async () => {
 		await gameDay();
-		setRoomAutoPlayNextRunAt(Date.now() + 15 * 60_000);
+		setRoomAutoPlay({
+			enabled: true,
+			nextRunAt: Date.now() + 15 * 60_000,
+			rules: [],
+		});
 		const room = makeRoom();
 		setupDraftReady(room.transport as any);
 
