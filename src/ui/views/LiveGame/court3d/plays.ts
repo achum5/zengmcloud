@@ -223,24 +223,44 @@ const SHOOT_MID = 0.5;
 
 // How badly a player of this rank fits a role: a center bringing it up, a
 // point guard rolling to the rim - and, rated, the man who makes the team go
-// with the ball anywhere but in his hands.
-const roleCost = (play: Play, r: Role, c: Cast): number => {
+// with the ball anywhere but in his hands. (What each role of a set needs,
+// read off its list once a set: see needsOf.)
+type RoleNeeds = {
+	handler: boolean;
+	big: boolean;
+	make: boolean;
+	shoot: boolean;
+};
+const roleNeeds = new WeakMap<Play, RoleNeeds[]>();
+const needsOf = (play: Play): RoleNeeds[] => {
+	let got = roleNeeds.get(play);
+	if (!got) {
+		got = ROLE_RANK.map((_, r) => {
+			const needs = play.needs[r] ?? [];
+			return {
+				handler: needs.includes("ballHandler"),
+				big: needs.some((n) => BIG_NEEDS.has(n)),
+				make: r === play.ball || needs.some((n) => MAKE_NEEDS.has(n)),
+				shoot: needs.some((n) => SHOOT_NEEDS.has(n)),
+			};
+		});
+		roleNeeds.set(play, got);
+	}
+	return got;
+};
+const roleCost = (need: RoleNeeds, r: Role, c: Cast): number => {
 	const { rank } = c;
-	const needs = play.needs[r] ?? [];
 	let cost = Math.abs(rank - ROLE_RANK[r]!) * 0.3;
-	if (needs.includes("ballHandler")) {
+	if (need.handler) {
 		cost += Math.max(0, rank - 3) * 0.55;
 	}
-	if (needs.some((n) => BIG_NEEDS.has(n))) {
+	if (need.big) {
 		cost += Math.max(0, 5 - rank) * 0.5;
 	}
-	if (
-		c.make !== undefined &&
-		(r === play.ball || needs.some((n) => MAKE_NEEDS.has(n)))
-	) {
+	if (c.make !== undefined && need.make) {
 		cost += (MAKE_MID - c.make) * MAKE_K;
 	}
-	if (c.shoot !== undefined && needs.some((n) => SHOOT_NEEDS.has(n))) {
+	if (c.shoot !== undefined && need.shoot) {
 		cost += (SHOOT_MID - c.shoot) * SHOOT_K;
 	}
 	return cost;
@@ -277,19 +297,113 @@ export const castPlay = (
 	if (five.length !== 5) {
 		return undefined;
 	}
+	if (extra) {
+		const best = bestCast(play, five, pinned, extra);
+		return best && { roles: rolesOf(best.perm, five), cost: best.cost };
+	}
+	// The same five, pinned the same way, cast the same: kept (a line is
+	// staged some ten ways before one is kept - see Director.onTime - and a
+	// lineup is on for many trips: a cast worked out a hundred thousand
+	// times a part, nine in ten of them one worked out already). Found by
+	// who they are and where they are pinned, then how each is rated.
+	let key = "";
+	for (let k = 0; k < 5; k++) {
+		const p = five[k]!;
+		key += `${p.pid}:${pinned.get(p.pid) ?? "-"},`;
+	}
+	let kept = casts.get(play);
+	if (!kept) {
+		kept = new Map();
+		casts.set(play, kept);
+	}
+	const rows = kept.get(key);
+	if (rows) {
+		for (let at = 0; at < rows.length; at += ROW) {
+			if (sameRated(rows, at, five)) {
+				const perm = rows[at + 20]!;
+				return perm < 0
+					? undefined
+					: { roles: rolesOf(perm, five), cost: rows[at + 21]! };
+			}
+		}
+	}
+	const best = bestCast(play, five, pinned);
+	if (castsKept >= CASTS_KEPT) {
+		casts = new WeakMap();
+		castsKept = 0;
+		kept = new Map();
+		casts.set(play, kept);
+	}
+	let row = kept.get(key);
+	if (!row) {
+		row = [];
+		kept.set(key, row);
+	}
+	for (const p of five) {
+		row.push(p.pid, p.rank, p.make, p.shoot);
+	}
+	row.push(best ? best.perm : -1, best ? best.cost : 0);
+	castsKept += 1;
+	return best && { roles: rolesOf(best.perm, five), cost: best.cost };
+};
+// (Who each of the five is and how he is rated, as kept at `at`: the same
+// to the bit.)
+const sameRated = (
+	rows: (number | undefined)[],
+	at: number,
+	five: Cast[],
+): boolean => {
+	for (let k = 0; k < 5; k++) {
+		const p = five[k]!;
+		const i = at + 4 * k;
+		if (
+			!Object.is(rows[i], p.pid) ||
+			!Object.is(rows[i + 1], p.rank) ||
+			!Object.is(rows[i + 2], p.make) ||
+			!Object.is(rows[i + 3], p.shoot)
+		) {
+			return false;
+		}
+	}
+	return true;
+};
+// Kept, so many at most - then all let go of, and kept afresh. Each cast a
+// row of numbers: the five as rated (pid, rank, make, shoot), which way of
+// casting them was best (one of PERMS; -1, none) and what it cost.
+const CASTS_KEPT = 4096;
+const ROW = 22;
+let casts = new WeakMap<Play, Map<string, (number | undefined)[]>>();
+let castsKept = 0;
+// The pid in each role, cast the way PERMS[perm] puts the five.
+const rolesOf = (perm: number, five: Cast[]): number[] => {
+	const ways = PERMS[perm]!;
+	const roles: number[] = [];
+	for (let k = 0; k < 5; k++) {
+		roles[ways[k]!] = five[k]!.pid;
+	}
+	return roles;
+};
+const bestCast = (
+	play: Play,
+	five: Cast[],
+	pinned: Map<number, Role>,
+	extra?: (pid: number, r: Role) => number,
+): { perm: number; cost: number } | undefined => {
 	// What each man costs in each role, and the role he is pinned to: worked
 	// out once, not once for every way of casting them.
+	const need = needsOf(play);
 	const costs: number[] = [];
 	const pins: (Role | undefined)[] = [];
 	for (let k = 0; k < 5; k++) {
 		const p = five[k]!;
 		pins.push(pinned.get(p.pid));
 		for (const r of ROLES) {
-			costs.push(roleCost(play, r, p) + (extra?.(p.pid, r) ?? 0));
+			costs.push(roleCost(need[r]!, r, p) + (extra?.(p.pid, r) ?? 0));
 		}
 	}
-	let best: { roles: number[]; cost: number } | undefined;
-	for (const perm of PERMS) {
+	let best: { perm: number; cost: number } | undefined;
+	for (let i = 0; i < PERMS.length; i++) {
+		const perm = PERMS[i]!;
 		let cost = 0;
 		let ok = true;
 		for (let k = 0; k < 5; k++) {
@@ -302,11 +416,7 @@ export const castPlay = (
 			cost += costs[k * 5 + r]!;
 		}
 		if (ok && (!best || cost < best.cost)) {
-			const roles: number[] = [];
-			for (let k = 0; k < 5; k++) {
-				roles[perm[k]!] = five[k]!.pid;
-			}
-			best = { roles, cost };
+			best = { perm: i, cost };
 		}
 	}
 	return best;

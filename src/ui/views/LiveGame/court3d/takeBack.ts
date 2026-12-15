@@ -74,6 +74,107 @@ const isPlain = (v: object): boolean => {
 	return p === Object.prototype || p === null;
 };
 
+// What a mark keeps of each thing it watches (see markOf): a list from
+// where it is watched on, a map's or a set's entries in order, a block of
+// numbers, or an object's own fields.
+const LIST = 0;
+const MAP = 1;
+const SET = 2;
+const NUMBERS = 3;
+const FIELDS = 4;
+
+// PUT BACK ONLY WHAT CHANGED. A line is staged some ten ways before one is
+// kept (see Director.onTime), and each time the mark is gone through
+// again: thousands of things a man has staged over the last few minutes,
+// nearly all as they were. Each is looked at first and put back only if it
+// is not as it stood - the very same contents either way (the same fields,
+// the same order, -0 not 0: see sameAs) - not taken apart and put together
+// again every time: by the fourth quarter, a part's staging spent two
+// seconds doing that.
+const sameAs = Object.is;
+const putList = (v: unknown[], copy: unknown[], from: number): void => {
+	if (v.length === from + copy.length) {
+		let same = true;
+		for (let j = 0; j < copy.length; j++) {
+			// (A hole is not the same as an undefined put in its place.)
+			if (!sameAs(v[from + j], copy[j]) || !(from + j in v)) {
+				same = false;
+				break;
+			}
+		}
+		if (same) {
+			return;
+		}
+	}
+	v.length = from;
+	for (const x of copy) {
+		v.push(x);
+	}
+};
+// (A map's entries kept as its keys, then what each holds.)
+const putMap = (v: Map<unknown, unknown>, copy: unknown[]) => {
+	const n = copy.length / 2;
+	if (v.size === n) {
+		let j = 0;
+		let same = true;
+		v.forEach((x, k) => {
+			if (same && (!sameAs(k, copy[j]) || !sameAs(x, copy[n + j]))) {
+				same = false;
+			}
+			j++;
+		});
+		if (same) {
+			return;
+		}
+	}
+	v.clear();
+	for (let j = 0; j < n; j++) {
+		v.set(copy[j], copy[n + j]);
+	}
+};
+const putSet = (v: Set<unknown>, copy: unknown[]) => {
+	if (v.size === copy.length) {
+		let j = 0;
+		let same = true;
+		v.forEach((x) => {
+			if (same && !sameAs(x, copy[j])) {
+				same = false;
+			}
+			j++;
+		});
+		if (same) {
+			return;
+		}
+	}
+	v.clear();
+	for (const x of copy) {
+		v.add(x);
+	}
+};
+const putFields = (
+	o: Record<string, unknown>,
+	copy: Record<string, unknown>,
+	n: number,
+) => {
+	let same = true;
+	for (const k in copy) {
+		const x = o[k];
+		if (!sameAs(x, copy[k]) || (x === undefined && !Object.hasOwn(o, k))) {
+			same = false;
+			break;
+		}
+	}
+	if (same && Object.keys(o).length === n) {
+		return;
+	}
+	for (const k of Object.keys(o)) {
+		if (!(k in copy)) {
+			delete o[k];
+		}
+	}
+	Object.assign(o, copy);
+};
+
 // Everything `root` holds (its own fields but `skip`) as it stands, things
 // on the timeline back to `since`. Returns the way back to it.
 export const markOf = (
@@ -82,7 +183,6 @@ export const markOf = (
 	since: number,
 ): (() => void) => {
 	const seen = new Set<object>();
-	const back: (() => void)[] = [];
 	const todo: unknown[] = [];
 	const look = (v: unknown) => {
 		if (v !== null && typeof v === "object" && !seen.has(v)) {
@@ -100,61 +200,56 @@ export const markOf = (
 			}
 		}
 	}
-	back.push(() => {
-		Object.assign(root, held);
-	});
+	// Each thing watched, what it is, what it held - and, a list, where it
+	// is watched from; an object, how many fields it had.
+	const things: object[] = [];
+	const kinds: number[] = [];
+	const copies: unknown[] = [];
+	const ns: number[] = [];
 	while (todo.length > 0) {
 		const v = todo.pop() as object;
 		if (Array.isArray(v)) {
 			const from = tailFrom(v, since);
 			const copy = from === 0 ? [...v] : v.slice(from);
-			back.push(() => {
-				v.length = from;
-				for (const x of copy) {
-					v.push(x);
-				}
-			});
+			things.push(v);
+			kinds.push(LIST);
+			copies.push(copy);
+			ns.push(from);
 			for (const x of copy) {
 				look(x);
 			}
 		} else if (v instanceof Map) {
-			const copy = [...v];
-			back.push(() => {
-				v.clear();
-				for (const [k, x] of copy) {
-					v.set(k, x);
-				}
+			const keys: unknown[] = [];
+			const held: unknown[] = [];
+			v.forEach((x, k) => {
+				keys.push(k);
+				held.push(x);
 			});
+			things.push(v);
+			kinds.push(MAP);
+			copies.push(keys.concat(held));
+			ns.push(0);
 			// (What it is keyed by is somebody else's - a run in a man's list
 			// - and watched there.)
-			for (const [, x] of copy) {
+			for (const x of held) {
 				look(x);
 			}
 		} else if (v instanceof Set) {
-			const copy = [...v];
-			back.push(() => {
-				v.clear();
-				for (const x of copy) {
-					v.add(x);
-				}
-			});
+			things.push(v);
+			kinds.push(SET);
+			copies.push([...v]);
+			ns.push(0);
 		} else if (ArrayBuffer.isView(v)) {
-			const a = v as unknown as { slice(): ArrayLike<number> };
-			const copy = a.slice();
-			back.push(() => {
-				(v as unknown as { set(from: ArrayLike<number>): void }).set(copy);
-			});
+			things.push(v);
+			kinds.push(NUMBERS);
+			copies.push((v as unknown as { slice(): ArrayLike<number> }).slice());
+			ns.push(0);
 		} else if (isPlain(v)) {
-			const o = v as Record<string, unknown>;
-			const copy = { ...o };
-			back.push(() => {
-				for (const k of Object.keys(o)) {
-					if (!(k in copy)) {
-						delete o[k];
-					}
-				}
-				Object.assign(o, copy);
-			});
+			const copy = { ...(v as Record<string, unknown>) };
+			things.push(v);
+			kinds.push(FIELDS);
+			copies.push(copy);
+			ns.push(Object.keys(copy).length);
 			for (const k in copy) {
 				look(copy[k]);
 			}
@@ -162,8 +257,31 @@ export const markOf = (
 		// (Anything else - a WeakSet of sets run - is left as it is.)
 	}
 	return () => {
-		for (const b of back) {
-			b();
+		Object.assign(root, held);
+		for (let i = 0; i < things.length; i++) {
+			const v = things[i]!;
+			switch (kinds[i]) {
+				case LIST:
+					putList(v as unknown[], copies[i] as unknown[], ns[i]!);
+					break;
+				case MAP:
+					putMap(v as Map<unknown, unknown>, copies[i] as unknown[]);
+					break;
+				case SET:
+					putSet(v as Set<unknown>, copies[i] as unknown[]);
+					break;
+				case NUMBERS:
+					(v as unknown as { set(from: ArrayLike<number>): void }).set(
+						copies[i] as ArrayLike<number>,
+					);
+					break;
+				default:
+					putFields(
+						v as Record<string, unknown>,
+						copies[i] as Record<string, unknown>,
+						ns[i]!,
+					);
+			}
 		}
 	};
 };
