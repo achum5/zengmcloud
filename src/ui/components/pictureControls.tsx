@@ -3,6 +3,7 @@ import {
 	type PointerEvent,
 	type RefObject,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -15,6 +16,51 @@ import {
 const CONTROLS_MS = 2500;
 // Below this wide, the 3D court's picture is 4:3 (see court3d/broadcast.ts).
 export const NARROW_W = 560;
+
+// THE BOX THE 3D PICTURE IS SHOWN IN (see court3d/Picture.tsx PictureBox):
+// 16:9, squarer where that would come out under NARROW_W wide - and the
+// room under it on a page, none in a box of its own (a dialog's).
+export const pictureBoxStyle = (narrow: boolean) =>
+	({
+		position: "relative",
+		width: "100%",
+		aspectRatio: narrow ? "4 / 3" : "16 / 9",
+		background: "#040406",
+		borderRadius: 6,
+		overflow: "hidden",
+	}) as const;
+export const roomUnderPicture = (flush: boolean | undefined) =>
+	flush ? undefined : "mb-3";
+
+// The room the picture will take, while it is on its way (its code coming
+// in, its game asked for and staged): that box, its shape for the width it
+// has - so nothing round it moves when the picture comes.
+export const PictureSpace = ({ flush }: { flush?: boolean }) => {
+	const ref = useRef<HTMLDivElement | null>(null);
+	const [narrow, setNarrow] = useState(false);
+	useLayoutEffect(() => {
+		const el = ref.current;
+		if (!el) {
+			return;
+		}
+		const measure = () => {
+			setNarrow(el.clientWidth < NARROW_W);
+		};
+		measure();
+		const sized = new ResizeObserver(measure);
+		sized.observe(el);
+		return () => {
+			sized.disconnect();
+		};
+	}, []);
+	return (
+		<div
+			ref={ref}
+			className={roomUnderPicture(flush)}
+			style={pictureBoxStyle(narrow)}
+		/>
+	);
+};
 
 // The controls hidden: still there, and still in the same place, so
 // nothing moves when they come back.

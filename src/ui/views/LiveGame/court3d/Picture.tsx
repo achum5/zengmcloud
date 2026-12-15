@@ -1,4 +1,8 @@
 import type { ReactNode, RefObject } from "react";
+import {
+	pictureBoxStyle,
+	roomUnderPicture,
+} from "../../../components/pictureControls.tsx";
 import { schoolConfRecord } from "../../../../common/collegeTypes.ts";
 import type { PlayerFace } from "../../../util/playerFaces.ts";
 import type { ReplayLooks, ScoreBugStyle } from "../../../../common/types.ts";
@@ -17,6 +21,7 @@ import { CustomScoreBug, type CustomBugTeam } from "./CustomScoreBug.tsx";
 export const PictureBox = ({
 	wrapRef,
 	narrow,
+	flush,
 	roster,
 	looksThen,
 	season,
@@ -26,6 +31,7 @@ export const PictureBox = ({
 }: {
 	wrapRef: RefObject<HTMLDivElement | null>;
 	narrow: boolean;
+	flush?: boolean;
 	roster: { pid: number }[];
 	looksThen: ReplayLooks | undefined;
 	season: number | undefined;
@@ -35,14 +41,9 @@ export const PictureBox = ({
 }) => (
 	<div
 		ref={wrapRef}
-		className="mb-3"
+		className={roomUnderPicture(flush)}
 		style={{
-			position: "relative",
-			width: "100%",
-			aspectRatio: narrow ? "4 / 3" : "16 / 9",
-			background: "#040406",
-			borderRadius: 6,
-			overflow: "hidden",
+			...pictureBoxStyle(narrow),
 			containerType: "inline-size",
 			isolation: "isolate",
 		}}

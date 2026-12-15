@@ -88,10 +88,10 @@ import LiveField, { type FieldScene } from "./LiveField.tsx";
 import {
 	COURT3D_SPEEDS,
 	getLiveGameView,
-	parseCourt3DSpeed,
 	parseLiveGameView,
 	type Court3DSpeed,
 } from "./court3d/setting.ts";
+import { useCourt3DSpeed } from "./court3d/speedSetting.ts";
 import { getKeyPlays, parseKeyPlays } from "./court3d/keyPlays.ts";
 import type { FollowReport, Shown } from "./court3d/follow.ts";
 import {
@@ -531,10 +531,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 	const speedRef = useRef(Number.parseInt(speed));
 	// The 3D court plays at one of a few set speeds instead: real time by
 	// default.
-	const [speed3d, setSpeed3d] = useLocalStorageState("live-game-speed-25d", {
-		defaultValue: "1",
-	});
-	const rate3d = parseCourt3DSpeed(speed3d);
+	const [rate3d, setRate3d] = useCourt3DSpeed();
 	// Only the key plays, in 3D (see keyPlays.ts).
 	const [keyPlays, setKeyPlaysState] = useState(getKeyPlays);
 	// Or the condensed game (see court3d/condensed.ts) - the key plays first,
@@ -3429,7 +3426,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 				: {})}
 			speed={rate3d}
 			onSpeed={(s) => {
-				setSpeed3d(String(s));
+				setRate3d(s);
 			}}
 			broadcast={broadcastPick}
 			followable={followable}
@@ -3606,7 +3603,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 											<Court3DSpeedMenu
 												value={rate3d}
 												onChange={(s) => {
-													setSpeed3d(String(s));
+													setRate3d(s);
 												}}
 											/>
 										</>
@@ -3709,7 +3706,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 													<Court3DSpeeds
 														value={rate3d}
 														onChange={(s) => {
-															setSpeed3d(String(s));
+															setRate3d(s);
 														}}
 													/>
 												</>
@@ -3829,7 +3826,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 													id="court3d-speed-side"
 													value={rate3d}
 													onChange={(s) => {
-														setSpeed3d(String(s));
+														setRate3d(s);
 													}}
 												/>
 											</div>
@@ -3837,7 +3834,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 												<Court3DSpeeds
 													value={rate3d}
 													onChange={(s) => {
-														setSpeed3d(String(s));
+														setRate3d(s);
 													}}
 												/>
 											</div>

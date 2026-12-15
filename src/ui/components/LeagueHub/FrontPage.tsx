@@ -19,6 +19,7 @@ import { toWorker } from "../../util/toWorker.ts";
 import { ClipCourt } from "../../views/LiveGame/gamecast/HighlightClip.tsx";
 import { spanOf } from "../NightlyRecap/index.tsx";
 import { Modal } from "../Modal.tsx";
+import { PictureSpace } from "../pictureControls.tsx";
 import { PlaceSpark, ShotChart } from "./HubCharts.tsx";
 import { isSchoolTid } from "../../../common/college.ts";
 import { typeInfoOf } from "../../../common/transactionInfo.ts";
@@ -265,7 +266,7 @@ const PlayCourt = ({ play }: { play: HubPlay }) => {
 	// (Held till the court has the play to show, as the recap holds its card:
 	// the play never runs under a picture still dark.)
 	const [showable, setShowable] = useState(false);
-	const dark = <div className="fp-play-dark" />;
+	const dark = <PictureSpace flush />;
 	if (!clip || failed || clip.plays.length === 0) {
 		return dark;
 	}
@@ -278,6 +279,7 @@ const PlayCourt = ({ play }: { play: HubPlay }) => {
 				end={end}
 				initialBoxScore={feed.initialBoxScore}
 				paused={!showable}
+				flush
 				onShowable={() => setShowable(true)}
 				onAgain={() => setTake((n) => n + 1)}
 				onFail={() => setFailed(true)}

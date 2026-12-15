@@ -235,6 +235,9 @@ describe("the game as the court has it", () => {
 		game.turn();
 		assert.deepInclude(lastOf("show"), { on: false, planned: false });
 		assert.isDefined(game.live.pregame);
+		// (Opened on its play: the warm-ups drawn while it stages kept under
+		// black - see courtFrames.ts.)
+		assert.isTrue(game.live.clip);
 		say({ k: "staged", tl: sofar[0] });
 		game.turn();
 		assert.deepInclude(lastOf("showable"), { on: false });
@@ -256,6 +259,7 @@ describe("the game as the court has it", () => {
 		say({ k: "staged", tl: sofar[0] });
 		game.turn();
 		assert.isFalse(game.showOn);
+		assert.isFalse(game.live.clip);
 		assert.strictEqual(game.live.timeline, sofar[0]);
 		const report = (fp: string) => ({
 			t: 0,

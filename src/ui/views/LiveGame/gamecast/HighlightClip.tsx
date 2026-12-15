@@ -2,7 +2,9 @@ import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { isLine, spanOfPlay } from "../../../util/filterPlayerHighlights.ts";
 import { helpers } from "../../../util/helpers.ts";
 import processLiveGameEventsBasketball from "../../../util/processLiveGameEvents.basketball.tsx";
+import { PictureSpace } from "../../../components/pictureControls.tsx";
 import type { RecapPick } from "../court3d/recapPlays.ts";
+import { useCourt3DSpeed } from "../court3d/speedSetting.ts";
 import type { ShotSpot } from "./shots.ts";
 
 // The court's code, fetched the first time a court is wanted - or ahead of
@@ -87,14 +89,6 @@ export const withShotSpots = (
 	return out;
 };
 
-// Where the court is while it stages.
-const Dark = () => (
-	<div
-		className="mb-3"
-		style={{ aspectRatio: "16 / 9", background: "#040406", borderRadius: 6 }}
-	/>
-);
-
 // The page's side of the clip, as the live game's is: the events applied
 // to the box score a line at a time (see processLiveGameEvents) - its score
 // and clock along with the court's.
@@ -124,7 +118,8 @@ export const ClipCourt = ({
 	picks,
 	initialBoxScore,
 	paused = false,
-	rate = 1,
+	rate,
+	flush,
 	onAgain,
 	onDone,
 	onFail,
@@ -140,8 +135,11 @@ export const ClipCourt = ({
 	picks?: RecapPick[];
 	initialBoxScore: any;
 	paused?: boolean;
-	// How fast the court plays it (1: real time).
+	// How fast the court plays it (1: real time) - if not said, as fast as
+	// a game's 3D court is picked to go on this device (see speedSetting.ts).
 	rate?: number;
+	// In a box of its own (a dialog's): no room left under the picture.
+	flush?: boolean;
 	onAgain?: () => void;
 	onDone?: () => void;
 	onFail: () => void;
@@ -151,6 +149,7 @@ export const ClipCourt = ({
 	onShowable?: () => void;
 }) => {
 	const [Court3D] = useState(() => courtCode?.default ?? LazyCourt3D);
+	const [picked] = useCourt3DSpeed();
 	const total = events.length;
 	// (A reel's stretches cut out marked: see common/recapReel.ts's cutReel.)
 	const marked = useMemo(() => events.some((e) => e?.gap === true), [events]);
@@ -241,9 +240,10 @@ export const ClipCourt = ({
 				boxScore={run.box}
 				caption={undefined}
 				paused={paused}
-				rate={rate}
+				rate={rate ?? picked}
 				follower={false}
 				until={end}
+				flush={flush}
 				{...(picks ? { picks, onJump } : {})}
 				onReady={onReady}
 				onCut={marked ? onCut : undefined}
@@ -301,7 +301,7 @@ export const HighlightClip = ({
 		return null;
 	}
 	return (
-		<Suspense fallback={<Dark />}>
+		<Suspense fallback={<PictureSpace />}>
 			<ClipCourt
 				key={take}
 				events={clip.events}

@@ -1127,6 +1127,32 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				s.last = now;
 			}
 		}
+		// A CLIP OF THE GAME (a highlight, a recap's plays - see courtGame.ts
+		// clip): opened on its play, never on the warm-ups. What is drawn
+		// while it is staged - the card made ready on it - kept under black,
+		// the picture up out of it onto the play.
+		if (staging && p.clip) {
+			s.keyHold = now;
+		}
+		// NOTHING OF IT PLAYED UNSEEN: the picture still to come up out of
+		// black the first time - its first frames made ready under it, the
+		// men made ahead for them (see warming) - and the clock held where it
+		// is. A clip's play, the warm-ups, a scene: begun as the picture comes
+		// up on them, not a second or more into them. (Not playing along with
+		// another device's picture, whose time is kept - see follow.ts -, nor
+		// out of sight, a game going on with nobody looking. Nor while the
+		// lead-in's open still moves, on its own time - see openMoving.)
+		if (
+			gpu &&
+			warming &&
+			draw &&
+			!pc.along &&
+			!pc.follower &&
+			!openMoving() &&
+			(!p.authored || onCard(p.authored))
+		) {
+			s.last = now;
+		}
 		const { dt, rate, cut } = stepPlay(
 			s,
 			playInput(court, heard, p.timeline, p),

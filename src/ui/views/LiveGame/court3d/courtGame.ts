@@ -126,6 +126,10 @@ export type CourtLive = {
 	staged: { from: number; to: number } | undefined;
 	whole: boolean;
 	stopAt: number | undefined;
+	// A clip of the game - a highlight played on its own, a recap's plays
+	// (`until`): shown from its play, not from the warm-ups while it is
+	// staged (see courtFrames.ts).
+	clip: boolean;
 	timeline: Staged | undefined;
 	pregame: Warmup | undefined;
 	clocks: ReturnType<typeof buildClocks> | undefined;
@@ -334,6 +338,7 @@ export const makeCourtGame = ({
 			staged: undefined,
 			whole: false,
 			stopAt: undefined,
+			clip: false,
 			timeline: undefined,
 			pregame: undefined,
 			clocks: undefined,
@@ -676,6 +681,7 @@ export const makeCourtGame = ({
 		p.staged = staged;
 		p.whole = c.whole;
 		p.stopAt = stopAt;
+		p.clip = until !== undefined;
 		p.timeline = timeline;
 		p.pregame = pregame;
 		p.clocks = clocks;

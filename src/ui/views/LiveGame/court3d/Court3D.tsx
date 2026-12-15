@@ -528,6 +528,8 @@ type Props = {
 	picks?: RecapPick[];
 	// Staged far enough to show (a clip, through its first play): told once.
 	onShowable?: () => void;
+	// In a box of its own (a dialog's): no room left under the picture.
+	flush?: boolean;
 };
 
 // Where the picture is, for how fine it is found it can be drawn there (see
@@ -589,6 +591,7 @@ const CourtHere = ({
 	onCut,
 	picks,
 	onShowable,
+	flush = false,
 	onThreadBroke,
 }: Props & {
 	// (The court on a thread of its own gone wrong: made again, here.)
@@ -1615,6 +1618,7 @@ const CourtHere = ({
 		<PictureBox
 			wrapRef={wrapRef}
 			narrow={narrow}
+			flush={flush}
 			roster={roster}
 			looksThen={looksThen}
 			season={season}
