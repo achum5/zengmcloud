@@ -1025,6 +1025,11 @@ const CUT_FROM = 1000;
 // the floor, caught, thrown: there, then, where the director has him.
 const CUT_EASE = 13.9;
 const CUT_TIE = 0.5;
+// (A spot he gets to slower than this (ft/s) while the play still runs
+// through it faster: on along it instead, not there early and stood waiting
+// on it, then off again - NBA defenders after a change set off from a stand
+// 0.31 times a man-minute, ours 1.3, most of the floor's that.)
+const CUT_ON = 2.5;
 // (Going across to it, never further from it than where the director has
 // him, by more than he makes up over this long (s): at a spot four seconds
 // on, a man on his run back went over at the even jog that had him there
@@ -3050,6 +3055,34 @@ export const spliceFloor = (
 								u += 1;
 							}
 						}
+					}
+					// (Nor stood there before it is: a spot he gets to going
+					// slower than CUT_ON, the play still going through it faster
+					// than that, he would be at and waiting on - he goes on
+					// along it to where he is onto it at that pace at least.)
+					const upTo = Math.min(
+						c.path.length - 2,
+						j + CUT_AHEAD / STEP,
+						meet ?? Infinity,
+						j < c.hold ? c.hold : Infinity,
+					);
+					const was = u;
+					while (
+						u < upTo &&
+						Math.hypot(
+							c.path[u + 1]!.x - c.path[u]!.x,
+							c.path[u + 1]!.y - c.path[u]!.y,
+						) /
+							dt >
+							CUT_ON &&
+						Math.hypot(c.path[u]!.x - c.p.x, c.path[u]!.y - c.p.y) /
+							((u - j) * dt) <
+							CUT_ON
+					) {
+						u += 1;
+					}
+					if (u !== was && c.cut !== undefined) {
+						c.cut = u;
 					}
 					const q = c.path[u]!;
 					const T = (u - j) * dt;

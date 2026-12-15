@@ -128,62 +128,65 @@ describe("3D game: the glass in a staged game", () => {
 	});
 
 	test("on a jumper theirs go in toward the rim, every man on his way there at a man's pace, none stood waiting for it", () => {
-		const seed = "glass";
-		const { events, players } = fakeGame(seed, 60);
-		const tl = compileCourt({
-			events,
-			players,
-			gid: gidOf(seed),
-			step: true,
-			possession: true,
-		});
-		const wins = shotWindows(tl, events, 24_000);
-		const { played } = withFloor(tl, events, players, gidOf(seed), N);
 		const went: number[] = [];
 		const fast: string[] = [];
 		// (Tenths the nine stood - under a tenth of a foot - from 0.3 s after
 		// it gets to the rim to 1.2 s: NBA men 3-5%.)
 		let stood = 0;
 		let tenths = 0;
-		for (const w of wins) {
-			if (w.lose || !played.some(([, r]) => r === w.release)) {
-				continue;
-			}
-			const rim = { x: rimX(w.team), y: COURT_H / 2 };
-			if (Math.hypot(w.at.x - rim.x, w.at.y - rim.y) < 12) {
-				continue;
-			}
-			const shot = tl.ball.find(
-				(b) => b.kind === "fly" && b.t0 === w.release && !("pid" in b.to),
-			);
-			if (shot?.kind !== "fly") {
-				continue;
-			}
-			for (const tr of tl.tracks.values()) {
-				if (tr.pid < 0 || tr.pid === w.shooter) {
+		// (Over three games: one game's two dozen jumpers move the median a
+		// foot or more either way with how the rest of that game was staged.)
+		for (const seed of ["glass", "glass2", "glass3"]) {
+			const { events, players } = fakeGame(seed, 60);
+			const tl = compileCourt({
+				events,
+				players,
+				gid: gidOf(seed),
+				step: true,
+				possession: true,
+			});
+			const wins = shotWindows(tl, events, 24_000);
+			const { played } = withFloor(tl, events, players, gidOf(seed), N);
+			for (const w of wins) {
+				if (w.lose || !played.some(([, r]) => r === w.release)) {
 					continue;
 				}
-				for (let t = w.release; t < w.release + 3000; t += 100) {
-					const a = floorSpotOf(tr, t);
-					const b = floorSpotOf(tr, t + 100);
-					if (a && b && Math.hypot(b.x - a.x, b.y - a.y) > 3.4) {
-						fast.push(`${tr.pid} at ${Math.round(t)}`);
-					}
+				const rim = { x: rimX(w.team), y: COURT_H / 2 };
+				if (Math.hypot(w.at.x - rim.x, w.at.y - rim.y) < 12) {
+					continue;
 				}
-				for (let t = shot.t1 + 300; t < shot.t1 + 1200; t += 100) {
-					const a = floorSpotOf(tr, t);
-					const b = floorSpotOf(tr, t + 100);
-					if (a && b) {
-						tenths += 1;
-						stood += Math.hypot(b.x - a.x, b.y - a.y) < 0.1 ? 1 : 0;
-					}
+				const shot = tl.ball.find(
+					(b) => b.kind === "fly" && b.t0 === w.release && !("pid" in b.to),
+				);
+				if (shot?.kind !== "fly") {
+					continue;
 				}
-				const P = floorSpotOf(tr, w.release);
-				const Q = floorSpotOf(tr, shot.t1 + GLASS_LAST);
-				if (tr.team !== w.team && P && Q) {
-					const d0 = Math.hypot(P.x - rim.x, P.y - rim.y);
-					if (d0 >= 8 && d0 < 16) {
-						went.push(Math.hypot(Q.x - rim.x, Q.y - rim.y) - d0);
+				for (const tr of tl.tracks.values()) {
+					if (tr.pid < 0 || tr.pid === w.shooter) {
+						continue;
+					}
+					for (let t = w.release; t < w.release + 3000; t += 100) {
+						const a = floorSpotOf(tr, t);
+						const b = floorSpotOf(tr, t + 100);
+						if (a && b && Math.hypot(b.x - a.x, b.y - a.y) > 3.4) {
+							fast.push(`${tr.pid} at ${Math.round(t)}`);
+						}
+					}
+					for (let t = shot.t1 + 300; t < shot.t1 + 1200; t += 100) {
+						const a = floorSpotOf(tr, t);
+						const b = floorSpotOf(tr, t + 100);
+						if (a && b) {
+							tenths += 1;
+							stood += Math.hypot(b.x - a.x, b.y - a.y) < 0.1 ? 1 : 0;
+						}
+					}
+					const P = floorSpotOf(tr, w.release);
+					const Q = floorSpotOf(tr, shot.t1 + GLASS_LAST);
+					if (tr.team !== w.team && P && Q) {
+						const d0 = Math.hypot(P.x - rim.x, P.y - rim.y);
+						if (d0 >= 8 && d0 < 16) {
+							went.push(Math.hypot(Q.x - rim.x, Q.y - rim.y) - d0);
+						}
 					}
 				}
 			}

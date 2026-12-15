@@ -1827,6 +1827,10 @@ const WORN_SLOWER = 0.12;
 // as a shot goes up (see lagOf).
 const FT_LAG = 140;
 const CRASH_LAG = 220;
+// (The men up top on the last free throw play it from the release: as a
+// jumper's from this long (ms) after the shooter gathers it - see
+// crashTheGlass.)
+const FT_PLAY_LEAD = 250;
 // A man this poor a shooter from where he shoots it (0 to 1, see level)
 // pushes it (see PUSH_JUMPER).
 const PUSH_BELOW = 0.3;
@@ -4072,6 +4076,9 @@ class Director {
 	>();
 	// Shot fakes on the floor: who, when, and where.
 	private readonly fakes: { pid: number; t: number; at: Pt }[] = [];
+	// A fake's man going up with it, or getting a hand up at it - his
+	// part in it, gone with it if it goes (see nobodyThere).
+	private readonly bitOn = new Map<Act, (Act | Gesture)[]>();
 	// Up off his feet at a shot fake and on by the shooter: till when (see
 	// fakeByHim).
 	private readonly flyBy = new Map<number, number>();
@@ -24262,6 +24269,18 @@ class Director {
 		}
 		if (!more) {
 			this.laneBattle(team, def, off, shooter, release, at);
+			// And the other five play it as it goes up, as they would any
+			// shot (see crashTheGlass): the shooter's men up top back at an
+			// easy pace or in after it, theirs in to where a long one comes
+			// down or onto a man coming in - nobody stood watching it till
+			// somebody has it. (NBA tracking, 6 games, missed last free
+			// throws: the men up top going 1-7 ft/s from the release, 7-23%
+			// of them stood a second on; ours all stood till the rebound.)
+			this.crashTheGlass(team, shooter, release - FT_PLAY_LEAD, at, [
+				shooter,
+				...off.slice(0, 2),
+				...def.slice(0, 3),
+			]);
 		}
 		// (Done with, before the next.)
 		let fives = at;
@@ -35920,18 +35939,30 @@ class Director {
 			const still =
 				!tr.acts.some((x) => x.t1 > t + 130 && x.t0 < t + 690) &&
 				!tr.moves.some((m) => m.t1 > t + 130 && m.t0 < t + 690);
+			const fake = this.track(pid)?.acts.find(
+				(a) => a.t0 === t && (a.anim === "shotFake" || a.anim === "jab"),
+			);
+			const bit = (x: Act | Gesture | undefined) => {
+				if (fake && x) {
+					this.bitOn.set(fake, [...(this.bitOn.get(fake) ?? []), x]);
+				}
+			};
 			if (still && hash01(g, t) < 0.45) {
-				tr.acts.push({
+				const up: Act = {
 					t0: t + 130,
 					t1: t + 690,
 					anim: "contest",
 					look: { ...at },
 					// (Up as high as that long off the floor takes him.)
 					jump: [0.1, 0.9, hopFor(560, 0.8)],
-				});
+				};
+				tr.acts.push(up);
 				tr.acts.sort((a, b) => a.t0 - b.t0);
+				bit(up);
 			} else if (!tr.arms.some((x) => x.t1 > t + 90 && x.t0 < t + 640)) {
+				const n = tr.arms.length;
 				this.gesture(g, "hand", t + 90, t + 640);
+				bit(tr.arms[n]);
 				tr.arms.sort((a, b) => a.t0 - b.t0);
 			}
 		}
@@ -36072,11 +36103,17 @@ class Director {
 		}
 	}
 
-	// Nobody there after all - the man he was to put a body on gone
+	// NOBODY THERE after all - the man he was to put a body on gone
 	// somewhere else by the time it came to it (the ball down off the rim
 	// early, the run in of his cut short): no box-out of the air, no fight
-	// for position with a man nowhere near him. He just plays the ball.
-	private nobodyToBox() {
+	// for position with a man nowhere near him. He just plays the ball. And
+	// a jab step or a shot fake is sold to a man of theirs (see FAKE_AT):
+	// his man off helping somewhere by the time it comes, he does not sell
+	// it to nobody - nor does anybody bite on it. (Judged where each really
+	// is, by the last time this is run: the play staged a fake at the man
+	// who had him then, the rest of it sent that man off, 13 ft away by the
+	// time the fake came.)
+	private nobodyThere() {
 		const NEAR = 6;
 		const all = [...this.tracks.values()].filter((o) => o.pid >= 0);
 		const shown = (o: Track, t: number) => {
@@ -36090,9 +36127,22 @@ class Director {
 			const n = this.nudgeAt(o, t);
 			return { x: p.x + n.x, y: p.y + n.y };
 		};
+		const unsold = new Set<Act | Gesture>();
 		for (const tr of all) {
 			const theirs = all.filter((o) => o.team !== tr.team);
 			tr.acts = tr.acts.filter((a) => {
+				if (a.anim === "jab" || a.anim === "shotFake") {
+					const P = at(tr, a.t0);
+					if (
+						theirs.some((o) => shown(o, a.t0) && dist(at(o, a.t0), P) < FAKE_AT)
+					) {
+						return true;
+					}
+					for (const x of this.bitOn.get(a) ?? []) {
+						unsold.add(x);
+					}
+					return false;
+				}
 				if (a.anim !== "boxOut" && a.anim !== "fight") {
 					return true;
 				}
@@ -36104,6 +36154,12 @@ class Director {
 				}
 				return false;
 			});
+		}
+		if (unsold.size > 0) {
+			for (const tr of all) {
+				tr.acts = tr.acts.filter((a) => !unsold.has(a));
+				tr.arms = tr.arms.filter((x) => !unsold.has(x));
+			}
 		}
 	}
 
@@ -37122,7 +37178,7 @@ class Director {
 				(a) => a.t1 - a.t0 >= GLIMPSE_MS || !GLIMPSED.has(a.anim),
 			);
 		}
-		this.nobodyToBox();
+		this.nobodyThere();
 		stagingBeat();
 		// (Nor, with those gone, does a man pull up dead where one was.)
 		this.flowOn();
@@ -37246,7 +37302,7 @@ class Director {
 			this.wallUp(true);
 			// (And nobody boxing out, or fighting for position with, a man
 			// stepped somewhere else.)
-			this.nobodyToBox();
+			this.nobodyThere();
 			this.setBeforeHeComes(true);
 		}
 		this.easeNudges();
@@ -37262,6 +37318,8 @@ class Director {
 			this.groundNudges();
 			// (And anybody all that has left right on a jumper after all.)
 			this.wallUp(true, true);
+			// (And, after all that, nobody faking at a man no longer there.)
+			this.nobodyThere();
 		}
 		this.drewTheFoul();
 		stagingBeat();

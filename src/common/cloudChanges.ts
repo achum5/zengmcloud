@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1432,
+		date: "2026-12-15",
+		text: "3D games: on the last free throw, the players spread out up top play it as the ball leaves the shooter's hand, backing off or heading in for the rebound, instead of standing still until someone has the ball. After a shot, a defender running back no longer gets to his spot early and stands waiting for the play to reach him; he keeps moving with it. Players also no longer throw a jab step or shot fake at a defender who has already left.",
+	},
+	{
 		n: 1431,
 		date: "2026-12-15",
 		text: "3D games: dunkers carry on through the dunk the way NBA players do. A player who throws it down coming in from an angle keeps moving under and past the rim and lands on the run, instead of stopping dead under the basket. Flying through, he only grabs the rim for a moment and his hand slides off as he swings on, and heads and arms no longer go through the backboard.",
