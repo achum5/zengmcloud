@@ -42,8 +42,8 @@ describe("3D finishes at the rim", () => {
 			m.anim === "dribble" &&
 			radius(m.from) > 7 &&
 			radius(m.to) <= 7 &&
-			tr.acts.some(a => a.anim === "snatch" && m.t0 >= a.t0 && m.t0 - a.t0 < 1500) &&
-			tr.acts.some(a => LAYUPS.has(a.anim) && a.t0 >= m.t0 && a.t0 - m.t0 < 1500)
+			tr.acts.some(a => (a.anim === "snatch" || a.anim === "board") && m.t0 >= a.t0 && m.t0 - a.t0 < 2500) &&
+			tr.acts.some(a => LAYUPS.has(a.anim) && a.t0 >= m.t0 && a.t0 - m.t0 < 2500)
 		));
 	});
 

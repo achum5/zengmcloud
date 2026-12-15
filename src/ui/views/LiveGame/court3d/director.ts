@@ -1,3 +1,4 @@
+import { finishTravel } from "./finishTravel.ts";
 import { levelOf, type CourtRatings, type RatingKey } from "./ratings.ts";
 import { isCollegeGid } from "../../../../common/college.ts";
 import {
@@ -1830,7 +1831,7 @@ const QUICK_LONG = 20;
 // Maximum distance covered by the final layup strides, in feet.
 const LAYUP_STRIDE = 4.5;
 // Up off the floor for a layup, or a floater, how fast at the most he goes
-// on in the air (feet a second); how hard he pulls up from it coming down
+// on in the air (feet a second); how hard he pulls up after landing
 // (feet a second, a second); and no nearer the middle of the rim than this
 // (feet).
 const LAYUP_AIR = 7;
@@ -5581,7 +5582,12 @@ class Director {
 		const from = this.posOf(pid);
 		let start = Math.max(t0, this.free.get(pid) ?? 0);
 		const d = dist(from, to);
-		if (d < 0.3) {
+		// Explicit endpoint speeds describe physical travel, including the
+		// short recovery step that brings a landing to rest.
+		if (
+			d < 1e-6 ||
+			(d < 0.3 && (how.v0 === undefined || how.v1 === undefined))
+		) {
 			return start;
 		}
 		const end = start + ms;
@@ -17185,7 +17191,7 @@ class Director {
 			// Where it leaves his hand - and once it has, the last of his way
 			// in carries him on a foot or so in the air (see below).
 			let drift: Pt | undefined;
-			let landing: { v: number; at: number } | undefined;
+			let landing: { v: number; at: number; stop: Pt; brakeMs: number } | undefined;
 			if (close || floater) {
 				// The last strides in: up from a couple of feet out, where it
 				// can go up and over the front of the rim or off the glass - not
@@ -17253,13 +17259,13 @@ class Director {
 				const room = reverse
 					? REVERSE_ROOM
 					: Math.max(0, dist(S, rim) - LAND_IN);
-				const v = Math.min(
-					floater ? FLOAT_AIR : reverse ? REVERSE_AIR : LAYUP_AIR,
-					rise / up,
-					// (Whatever is left of the room, coming down and pulling up.)
-					LAND_BRAKE *
-						(Math.sqrt(after * after + (2 * room) / LAND_BRAKE) - after),
+				const travel = finishTravel(
+					Math.min(floater ? FLOAT_AIR : reverse ? REVERSE_AIR : LAYUP_AIR, rise / up),
+					after,
+					room,
+					LAND_BRAKE,
 				);
+				const v = travel.speed;
 				const T = {
 					x: S.x - way.x * v * up,
 					y: S.y - way.y * v * up,
@@ -17278,15 +17284,20 @@ class Director {
 					v0: v,
 					v1: v,
 				});
-				// (Coming down, he has all but pulled up by the time he lands.)
-				const on = Math.max(
-					(v * after) / 2,
-					v * after - (v * v) / (2 * LAND_BRAKE),
-				);
-				if (on > 0.3) {
-					drift = clampPt({ x: S.x + way.x * on, y: S.y + way.y * on });
+				// Keep horizontal momentum until his feet reach the floor.
+				if (travel.airDistance > 1e-6) {
+					drift = clampPt({
+						x: S.x + way.x * travel.airDistance,
+						y: S.y + way.y * travel.airDistance,
+					});
 				}
-				landing = { v, at: tLand };
+				const distance = travel.airDistance + travel.brakeDistance;
+				landing = {
+					v,
+					at: tLand,
+					stop: clampPt({ x: S.x + way.x * distance, y: S.y + way.y * distance }),
+					brakeMs: travel.brakeSeconds * 1000,
+				};
 			}
 			// The ball on his fingers then, as high as his jump has him.
 			const v = (letGo - jump[0]) / (jump[1] - jump[0]);
@@ -17625,7 +17636,16 @@ class Director {
 					shooter,
 					drift,
 					release,
-					Math.max(120, landing.at - release),
+					landing.at - release,
+					"run",
+					faceRim,
+					{ onFrom: true, v0: landing.v, v1: landing.v },
+				);
+				this.carry(
+					shooter,
+					landing.stop,
+					landing.at,
+					landing.brakeMs,
 					"run",
 					faceRim,
 					{ onFrom: true, v0: landing.v, v1: 0 },
