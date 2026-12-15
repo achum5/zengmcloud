@@ -3033,7 +3033,7 @@ export const gatherOnRun = (
 		return { at, back };
 	}
 	if (approach === "dribble") {
-		return { at: Math.min(ms, controlMs), back };
+		return { at: controlMs, back };
 	}
 	if (controlMs >= ms) {
 		return { at: ms, back: 0 };
@@ -16478,7 +16478,9 @@ class Director {
 			(drive.anim === "dribble" || drive.anim === "run") &&
 			drive.t1 <= t &&
 			t - drive.t1 <= 120 &&
-			inHands <= drive.t1
+			// A final pickup can finish just after the original drive.
+			// Its delay is already included in t and the 120 ms window.
+			inHands <= (drive.anim === "dribble" ? t : drive.t1)
 		) {
 			const la = dist(drive.from, drive.to);
 			const near = dist(drive.to, rim);

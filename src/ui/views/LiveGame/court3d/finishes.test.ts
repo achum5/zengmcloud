@@ -11,7 +11,7 @@ describe("3D finishes at the rim", () => {
 	test("a late pickup slows the drive into the same gather spot", () => {
 		const early = gatherOnRun(740, 6, 3, 100, "dribble");
 		assert.closeTo(early.at, 370, 0.001);
-		for (const pickup of [555, 740]) {
+		for (const pickup of [555, 740, 820]) {
 			const late = gatherOnRun(740, 6, 3, pickup, "dribble");
 			assert.equal(late.at, pickup);
 			assert.equal(late.back, early.back);
@@ -29,6 +29,7 @@ describe("3D finishes at the rim", () => {
 		const end = gatherOnRun(740, 6, 3, 710);
 		assert.isBelow(end.back, 0.3);
 		assert.deepEqual(gatherOnRun(740, 6, 3, 740), { at: 740, back: 0 });
+		assert.deepEqual(gatherOnRun(740, 6, 3, 820), { at: 740, back: 0 });
 	});
 
 	test("a long offensive board gets a dribble before the putback", { timeout: 60_000 }, () => {
