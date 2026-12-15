@@ -14933,7 +14933,14 @@ const ballOn = (
 		// A drop from where it was, then shrinking hops, then a roll. Heights
 		// are of the ball's middle, which sits a radius off the floor. Lost
 		// out of a man's hands, it drops from where he had it.
-		const from = prev?.kind === "hold" ? left() : seg.from;
+		// A deflected pass ends at the animated hand. Resolve it with the
+		// same body and contact time as the flight, even after player edits.
+		const from =
+			prev?.kind === "hold"
+				? left()
+				: prev?.kind === "fly" && prev.t1 === seg.t0 && "pid" in prev.to
+					? resolve(prev.to, prev.t1)
+					: seg.from;
 		const u = clamp01((t - seg.t0) / (seg.t1 - seg.t0));
 		const drop = Math.max(0, from.z - BALL_R);
 		// Each fall and hop takes the time gravity gives it - squeezed only
