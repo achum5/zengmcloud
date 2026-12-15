@@ -1,3 +1,4 @@
+import { gameStoryOf } from "../views/dailyScheduleHub.ts";
 import { replayBannerStyle, replayTeamBugs } from "../util/replayRealLooks.ts";
 import { coarseLevel, coarseRatingsAt } from "../util/proCollege.ts";
 import { placeCollegePlayer } from "../core/collegeLevel/players.ts";
@@ -8780,6 +8781,9 @@ const getReplayFeed = async (gid: number) => {
 	return { ...out, shots };
 };
 
+// A game's story on its box score: each side's best man and the plays.
+const getGameStory = (gid: number) => gameStoryOf(gid);
+
 // A game's recap plays (see core/game/saveRecapReels.ts), to play back in 3D
 // the way a replay is. (`whole`: and the whole game, if the row kept it -
 // for each play shown as it happened in it; a recap that stages each play
@@ -9333,6 +9337,7 @@ const api = {
 		getLiveGamePlayByPlay,
 		getReplayFeed,
 		getRecapFeed,
+		getGameStory,
 		getNightlyRecap,
 		getPlayerAllTime,
 		getTradeTrees,

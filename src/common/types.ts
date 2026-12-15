@@ -1474,6 +1474,14 @@ export type GameAttributesLeague = {
 	// turnOnCollegeLevel): collegeLevel goes on at the next preseason, when
 	// the schools arrive (collegePreseason). Until then nothing college runs.
 	collegeLevelPending?: boolean;
+	// The award races (MVP, Rookie, Defense) as they stood each time a sim
+	// stopped in this regular season, newest last: each race's leaders in
+	// order. See core/awards/awardRacePulses.ts.
+	awardRacePulses?: {
+		season: number;
+		day: number;
+		races: Record<string, number[]>;
+	}[];
 	collegeConfs?: CollegeConf[];
 	// Seasons of college box scores kept, this one included (Alex, 12-04:
 	// 3 by default). Standings, stats and records are always kept.

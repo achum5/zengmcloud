@@ -1,4 +1,6 @@
 import clsx from "clsx";
+import { RaceChart } from "./HubCharts.tsx";
+import type { HubRace } from "../../../worker/views/dailyScheduleHub.ts";
 import { useState, type ReactNode } from "react";
 import type {
 	HubInjury,
@@ -221,15 +223,20 @@ export const Headlines = ({
 
 export const HubStandings = ({
 	playedTids,
+	race,
 	season,
 	standings,
 	userTid,
+	userTids,
 	wonTids,
 }: {
 	playedTids: Set<number>;
+	// (Each conference's places over the season.)
+	race?: HubRace;
 	season: number;
 	standings: RecapDayStandings;
 	userTid: number;
+	userTids?: number[];
 	wonTids: Set<number>;
 }) => {
 	const teamOf = useHubTeam();
@@ -293,10 +300,21 @@ export const HubStandings = ({
 					))}
 				</div>
 			) : null}
+			{race?.[conf.name] ? (
+				<RaceChart
+					race={race[conf.name]!}
+					userTids={userTids ?? [userTid]}
+					cuts={
+						standings.race?.byConf
+							? [standings.race.direct, standings.race.reach]
+							: undefined
+					}
+				/>
+			) : null}
 			<table className="lh-standings">
 				<thead>
 					<tr>
-						<th colSpan={2} />
+						<th colSpan={3} />
 						<th>W</th>
 						<th>L</th>
 						<th>{top25 ? null : "GB"}</th>
@@ -319,6 +337,20 @@ export const HubStandings = ({
 								})}
 							>
 								<td className="lh-rank">{t.rank}</td>
+								<td className="fp-move-cell">
+									{t.rankBefore !== undefined && t.rankBefore !== t.rank ? (
+										<span
+											className={
+												t.rankBefore > t.rank
+													? "fp-move fp-up"
+													: "fp-move fp-down"
+											}
+										>
+											{t.rankBefore > t.rank ? "▲" : "▼"}
+											{Math.abs(t.rankBefore - t.rank)}
+										</span>
+									) : null}
+								</td>
 								<td className="lh-team">
 									<Logo tid={tid} size={16} />
 									<a href={rosterUrl(info?.abbrev ?? t.abbrev, tid, season)}>

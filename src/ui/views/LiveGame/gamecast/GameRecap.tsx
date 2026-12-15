@@ -50,6 +50,7 @@ import {
 	TeamStatBars,
 } from "./Gamecast.tsx";
 import { FlowCharts } from "./FlowCharts.tsx";
+import { GameStory } from "../../../components/LeagueHub/GameStory.tsx";
 import { feedFromEvents, periodBoxScore } from "./replayFeed.ts";
 import type { BoxPeriods } from "../../../components/PeriodPicker.tsx";
 import {
@@ -1336,7 +1337,24 @@ export const GameRecap = ({
 			// (Its leaders are in the banner over it.)
 			body: (
 				<div className="gamecast-narrow recap-centered">
-					<RecapStory key={boxScore.gid} boxScore={boxScore} />
+					{boxScore.note &&
+					!boxScore.teams.some((t: any) => isSchoolTid(t.tid)) ? (
+						// The story as a page (a school's game: the article).
+						<Section>
+							<GameStory
+								key={boxScore.gid}
+								boxScore={boxScore}
+								links={buildRecapLinks(boxScore, teamInfoCache)}
+								order={
+									teamsInDisplayOrder(boxScore.teams as [any, any]).map(
+										(t: any) => t.tid,
+									) as [number, number]
+								}
+							/>
+						</Section>
+					) : (
+						<RecapStory key={boxScore.gid} boxScore={boxScore} />
+					)}
 				</div>
 			),
 		},

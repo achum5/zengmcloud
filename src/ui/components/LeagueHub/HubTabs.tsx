@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 export type HubTabId = "recap" | "scores" | "standings";
 
 const LABELS: Record<HubTabId, string> = {
-	recap: "Recap",
+	recap: "Stories",
 	scores: "Scores",
 	standings: "Standings",
 };

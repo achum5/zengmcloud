@@ -15,7 +15,7 @@ import {
 	type RecapDayStandings,
 	type RecapGame,
 } from "../util/getDayGamesForRecap.ts";
-import { buildHub } from "./dailyScheduleHub.ts";
+import { buildFront, buildHub, type HubNext } from "./dailyScheduleHub.ts";
 import {
 	collegeDayDate,
 	isSchoolTid,
@@ -674,6 +674,65 @@ export default defineView({
 					}
 				}
 
+				// The user's teams' next games after the night (the front page's
+				// your-teams), from the games played since and the schedule.
+				const yourTids = college
+					? []
+					: [
+							g.get("userTid"),
+							...g.get("userTids").filter((tid) => tid !== g.get("userTid")),
+						];
+				const nextOf = new Map<number, HubNext>();
+				const offerNext = (
+					tid: number,
+					next: {
+						day: number;
+						date?: string;
+						homeTid: number;
+						awayTid: number;
+					},
+				) => {
+					if (
+						next.day <= day ||
+						(next.homeTid !== tid && next.awayTid !== tid) ||
+						(nextOf.get(tid)?.day ?? Infinity) <= next.day
+					) {
+						return;
+					}
+					const home = next.homeTid === tid;
+					nextOf.set(tid, {
+						day: next.day,
+						...(next.date !== undefined ? { date: next.date } : {}),
+						oppTid: home ? next.awayTid : next.homeTid,
+						home,
+					});
+				};
+				for (const tid of yourTids) {
+					for (const game of games) {
+						if (game.day !== undefined) {
+							offerNext(tid, {
+								day: game.day,
+								date: game.date,
+								homeTid: game.tids[0],
+								awayTid: game.tids[1],
+							});
+						}
+					}
+					for (const game of schedule ?? []) {
+						if (
+							game.day !== undefined &&
+							!isNoGameDay(game.homeTid, game.awayTid)
+						) {
+							offerNext(tid, {
+								day: game.day,
+								date: game.date,
+								homeTid: game.homeTid,
+								awayTid: game.awayTid,
+							});
+						}
+					}
+				}
+
 				// THE ROUND'S NIGHTS STILL TO BE DRAWN UP: on the calendar the
 				// playoffs go on the schedule a night at a time, the rest of the
 				// round planned (see plannedPlayoffGames.ts). Each its night,
@@ -1041,6 +1100,32 @@ export default defineView({
 					cids,
 					completed,
 					hub: buildHub({ games: recapGames, standings }),
+					front:
+						completed.length > 0 && recapGames && recapGames.length > 0
+							? await buildFront({
+									games: recapGames,
+									season: inputs.season,
+									day,
+									date: dateByDay.get(day),
+									college: !!college,
+									standings,
+									yourTids,
+									nextOf,
+									...(college
+										? {
+												collegeGames: new Map(
+													completed.map((game) => [
+														game.gid,
+														{
+															note: (game as any).note as string | undefined,
+															ranks: game.teams.map((t: any) => t.rank),
+														},
+													]),
+												),
+											}
+										: {}),
+								})
+							: undefined,
 					nights,
 					// The night the league is on, for the strip's "today" (at the
 					// deadline, its night's).

@@ -30,6 +30,16 @@ import { isAllStarGame, isTradeDeadline } from "../../common/specialGames.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
 import { WeekStrip } from "../components/LeagueHub/WeekStrip.tsx";
 import { LeadStory } from "../components/LeagueHub/LeadStory.tsx";
+import {
+	LeadStoryCard,
+	Ladders,
+	PlayHost,
+	PlaysOfTheNight,
+	StoryTiles,
+	WholeNight,
+	Wire,
+	YourNight,
+} from "../components/LeagueHub/FrontPage.tsx";
 import { GameCard } from "../components/LeagueHub/GameCard.tsx";
 import {
 	UpcomingCard,
@@ -70,6 +80,7 @@ const DailySchedule = ({
 	deadline,
 	elam,
 	hub,
+	front,
 	nights,
 	todayDay,
 	elamASG,
@@ -707,7 +718,8 @@ const DailySchedule = ({
 			hub.performers.length > 0 ||
 			hub.injuries.length > 0)
 	) {
-		hubTabs.push("recap");
+		// (The night's stories first.)
+		hubTabs.unshift("recap");
 	}
 	if (hub.standings) {
 		hubTabs.push("standings");
@@ -771,7 +783,39 @@ const DailySchedule = ({
 						ref={gridRef}
 					>
 						<div className="lh-main">
-							{completed.length > 0 && dayNote ? (
+							{completed.length > 0 && front && front.stories.length > 0 ? (
+								<>
+									<div className={pane("recap", 1, "fp-top")}>
+										{!college ? (
+											<YourNight
+												season={season}
+												standings={hub.standings}
+												yours={front.yours}
+											/>
+										) : null}
+										<LeadStoryCard season={season} story={front.stories[0]!} />
+										<PlaysOfTheNight plays={front.plays} season={season} />
+										<PlayHost />
+									</div>
+									<div className={pane("recap", 3)}>
+										<StoryTiles
+											season={season}
+											stories={front.stories.slice(1)}
+										/>
+										{dayNote ? (
+											<WholeNight>
+												<LeadStory
+													day={day}
+													links={recapLinks}
+													note={dayNote}
+													season={season}
+													sentenceGames={sentenceGames}
+												/>
+											</WholeNight>
+										) : null}
+									</div>
+								</>
+							) : completed.length > 0 && dayNote ? (
 								<div className={pane("recap", 1)}>
 									<LeadStory
 										day={day}
@@ -797,7 +841,7 @@ const DailySchedule = ({
 							    phone. (Fetched again when a game played live goes
 							    final.) */}
 							{completed.length > 0 ? (
-								<div className={pane("recap", 0, "lh-video")}>
+								<div className={pane("recap", 2, "lh-video")}>
 									<NightlyRecap
 										key={completed.length}
 										season={season}
@@ -806,12 +850,12 @@ const DailySchedule = ({
 									/>
 								</div>
 							) : null}
-							{hub.performers.length > 0 ? (
+							{!front && hub.performers.length > 0 ? (
 								<div className={pane("recap", 2)}>
 									<TopPerformers performers={hub.performers} season={season} />
 								</div>
 							) : null}
-							{completed.length > 0 ? (
+							{!front && completed.length > 0 ? (
 								<div className={pane("recap", 4, "lh-wide-only")}>
 									<Headlines games={completed} season={season} />
 								</div>
@@ -821,13 +865,25 @@ const DailySchedule = ({
 									<HubStandings
 										key={hub.standings.selected}
 										playedTids={playedTids}
+										{...(front?.race ? { race: front.race } : {})}
 										season={season}
 										standings={hub.standings}
+										userTids={collegeView ? undefined : userTids}
 										userTid={
 											collegeView ? (collegeView.userSchoolTid ?? -1) : userTid
 										}
 										wonTids={wonTids}
 									/>
+								</div>
+							) : null}
+							{front && front.ladders.length > 0 ? (
+								<div className={pane("recap", 4)}>
+									<Ladders ladders={front.ladders} season={season} />
+								</div>
+							) : null}
+							{front && front.wire.length > 0 ? (
+								<div className={pane("recap", 5)}>
+									<Wire wire={front.wire} />
 								</div>
 							) : null}
 							{hub.injuries.length > 0 ? (

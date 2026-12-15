@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1440,
+		date: "2026-12-15",
+		text: "Daily Schedule: a night's games are now a front page on a new Stories tab, instead of one long article. Your teams come first, each with its best player's line, its place in the standings and its next game. Then the night's top story, Plays of the Night you can tap to watch in 3D, a story for every game, award race moves, and a standings chart of every team's place over the season (tap a team to pick it out). The full article is still there under Read the whole night. A game's page gets the same treatment: each team's best player with a tap to his best play, the plays of the game, and the takeaways and next games side by side, with the whole story a tap away.",
+	},
+	{
 		n: 1439,
 		date: "2026-12-15",
 		text: "3D games: jump shots go up in a real arc now instead of a flat line drive. The ball gets as high as it does on NBA shots from the same spot, about 14 feet up on a midrange jumper and 15 and a half on a three.",

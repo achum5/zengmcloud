@@ -74,6 +74,7 @@
 	overflow-x: auto;
 	overscroll-behavior-x: contain;
 	scroll-snap-type: x mandatory;
+	scroll-padding-inline: 0.5rem;
 	scrollbar-width: none;
 	&::-webkit-scrollbar {
 		display: none;
@@ -248,12 +249,16 @@
 .lh-rail {
 	display: contents;
 }
-// (The recap video first of all; the rail's gap is its room below.)
+// (The recap video first of all; the rail's gap is its room below. A night
+// with no video takes no room, not two gaps.)
 .lh-video {
 	order: 0;
 	min-width: 0;
 	.mb-3 {
 		margin-bottom: 0 !important;
+	}
+	&:empty {
+		display: none;
 	}
 }
 @for $i from 1 through 6 {
@@ -1437,5 +1442,1015 @@
 			padding: 0.3rem 0.15rem 0;
 			font-size: 0.75rem;
 		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// THE NIGHT AS A FRONT PAGE (components/LeagueHub/FrontPage.tsx):
+// the user's teams' nights, the lead story as a picture over the man's team
+// color, the next stories with their men, the races with how they moved, and
+// the league's moves off the floor. Flat color, the recap's condensed type,
+// faces always whole (the 2:3 picture, never cut).
+
+.fp-top {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+}
+
+// The user's teams: a plain strip, a line a team.
+.fp-yours {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.75rem 1.5rem;
+}
+.fp-yours-one {
+	grid-template-columns: minmax(0, 1fr);
+}
+.fp-your {
+	position: relative;
+	display: flex;
+	gap: 0.7rem;
+	min-width: 0;
+	padding-bottom: 0.75rem;
+	border-bottom: 1px solid var(--bs-border-color);
+	@media (hover: hover) {
+		&:hover .fp-your-name {
+			text-decoration: underline;
+		}
+	}
+}
+.fp-your-pic {
+	position: relative;
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	height: 5.25rem;
+	aspect-ratio: 4 / 3;
+	padding: 0;
+	background: var(--fp-bg);
+	border: 0;
+	border-radius: 2px;
+	overflow: hidden;
+	&:has(.fp-your-face) {
+		justify-content: flex-end;
+	}
+	.fp-play-mark {
+		left: 0.3rem;
+		bottom: 0.3rem;
+		width: 1.6rem;
+		height: 1.6rem;
+	}
+}
+.fp-your-face {
+	position: relative;
+	z-index: 1;
+	height: 100%;
+	aspect-ratio: 2 / 3;
+	margin-right: 0.35rem;
+	> * {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+	img {
+		max-height: none !important;
+		max-width: none !important;
+		object-fit: contain;
+		object-position: bottom;
+	}
+}
+.fp-your-text {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	justify-content: center;
+	gap: 0.1rem;
+	min-width: 0;
+	line-height: 1.3;
+}
+.fp-your-line {
+	display: flex;
+	justify-content: space-between;
+	gap: 0.5rem;
+	white-space: nowrap;
+}
+.fp-your-top {
+	color: inherit;
+	text-decoration: none;
+	&:hover {
+		color: inherit;
+	}
+}
+.fp-your-name,
+.fp-your-rec {
+	font-weight: 700;
+	font-size: 0.95rem;
+}
+.fp-your-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.fp-your-rec {
+	font-variant-numeric: tabular-nums;
+}
+.fp-your-result {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: 0.82rem;
+}
+.fp-your-place,
+.fp-your-next {
+	font-size: 0.8rem;
+	color: var(--bs-secondary-color);
+}
+.fp-your-man {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 0.8rem;
+}
+.fp-your-next {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+@include media-breakpoint-down(md) {
+	// (On a phone, side by side a swipe apart, the device's own first.)
+	.fp-yours:not(.fp-yours-one) {
+		grid-auto-flow: column;
+		grid-template-columns: none;
+		grid-auto-columns: 86%;
+		gap: 1rem;
+		overflow-x: auto;
+		scroll-snap-type: x mandatory;
+		scroll-padding-inline: 0.5rem;
+		scrollbar-width: none;
+		margin: 0 -0.5rem;
+		padding: 0 0.5rem;
+		&::-webkit-scrollbar {
+			display: none;
+		}
+	}
+	.fp-your {
+		scroll-snap-align: start;
+	}
+	.fp-your-pic {
+		height: 4.75rem;
+	}
+}
+// A team's logo, faint, behind a man's picture.
+.fp-pic-logo {
+	position: absolute;
+	z-index: 0;
+	inset: -12%;
+	background: center / contain no-repeat;
+	opacity: 0.16;
+	pointer-events: none;
+}
+.fp-hl-pic .fp-pic-logo,
+.fp-your-pic:has(.fp-your-face) .fp-pic-logo {
+	inset: -12% 32% -12% -18%;
+}
+.fp-hl-face,
+.fp-story-pic > div,
+.fp-story-pic > svg {
+	position: relative;
+	z-index: 1;
+}
+.fp-story-pic {
+	position: relative;
+}
+.fp-w {
+	color: var(--bs-success);
+}
+.fp-l {
+	color: var(--bs-danger);
+}
+
+// Up, down, new: a place gained or lost (nothing when it held).
+.fp-move {
+	font-size: 0.7rem;
+	font-weight: 700;
+	white-space: nowrap;
+}
+.fp-up {
+	color: var(--bs-success);
+}
+.fp-down {
+	color: var(--bs-danger);
+}
+.fp-new {
+	color: var(--bs-primary);
+	text-transform: uppercase;
+	font-size: 0.6rem;
+}
+.fp-move-cell {
+	width: 1.7rem;
+	padding-left: 0 !important;
+	padding-right: 0 !important;
+	text-align: left !important;
+}
+
+// The lead story: the man on his team's color, the game's lead line below.
+.fp-lead {
+	position: relative;
+	color: var(--bs-body-color);
+	border: 1px solid var(--bs-border-color);
+	border-radius: var(--bs-border-radius);
+	overflow: hidden;
+	@media (hover: hover) {
+		&:hover .fp-lead-head {
+			text-decoration: underline;
+			text-decoration-thickness: 2px;
+		}
+	}
+}
+.fp-cover {
+	position: absolute;
+	inset: 0;
+	z-index: 3;
+}
+// (A card's link over the whole of it, what plays a play above that.)
+.fp-stretch {
+	color: inherit;
+	text-decoration: none;
+	&::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		z-index: 3;
+	}
+}
+
+.fp-lead-band {
+	--fp-h: 15rem;
+	position: relative;
+	display: flex;
+	align-items: stretch;
+	min-height: var(--fp-h);
+	color: var(--fp-fg);
+	background: var(--fp-bg);
+	overflow: hidden;
+}
+.fp-lead-text {
+	position: relative;
+	z-index: 2;
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	justify-content: center;
+	gap: 0.75rem;
+	min-width: 0;
+	padding: 1.25rem 0.5rem 1.25rem 1.5rem;
+}
+.fp-lead-head {
+	margin: 0;
+	font-family: "Recap Condensed", var(--bs-font-sans-serif);
+	font-weight: 600;
+	font-size: 2.6rem;
+	line-height: 1;
+	text-wrap: balance;
+}
+.fp-lead-final {
+	margin-top: -0.4rem;
+	font-weight: 700;
+	font-size: 0.9rem;
+}
+.fp-lead-line {
+	display: flex;
+	flex-direction: column;
+	gap: 0.2rem;
+}
+.fp-lead-name {
+	font-weight: 700;
+	font-size: 1rem;
+}
+.fp-lead-nums {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 1.1rem;
+}
+.fp-num {
+	white-space: nowrap;
+	b {
+		font-family: "Recap Condensed", var(--bs-font-sans-serif);
+		font-weight: 600;
+		font-size: 2.2rem;
+		line-height: 1;
+	}
+	span {
+		margin-left: 0.2rem;
+		font-size: 0.72rem;
+		font-weight: 700;
+		opacity: 0.85;
+	}
+}
+.fp-lead-mark {
+	position: absolute;
+	z-index: 0;
+	top: 50%;
+	right: 0;
+	height: 130%;
+	transform: translate(20%, -50%);
+	opacity: 0.12;
+	pointer-events: none;
+}
+// (The whole picture, 2:3, standing on the band's floor: hair to shirt.)
+.fp-lead-photo {
+	position: relative;
+	z-index: 1;
+	flex: 0 0 auto;
+	align-self: flex-end;
+	width: calc(var(--fp-h) * 2 / 3);
+	height: var(--fp-h);
+	margin-right: 1rem;
+	> * {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+	img {
+		max-height: none !important;
+		max-width: none !important;
+		object-fit: contain;
+		object-position: bottom;
+	}
+}
+.fp-lead-flow {
+	display: flex;
+	align-items: stretch;
+	gap: 0.5rem;
+	padding: 0.35rem 0.75rem 0.35rem 0.6rem;
+	background: var(--bs-body-bg);
+	border-top: 1px solid var(--bs-border-color);
+}
+.fp-flow-teams {
+	display: flex;
+	flex: 0 0 auto;
+	flex-direction: column;
+	justify-content: space-between;
+	padding: 0.1rem 0;
+}
+.fp-flow {
+	display: block;
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 5rem;
+}
+// The star's shots: makes in his color, misses crosses.
+.fp-shots-box {
+	display: flex;
+	flex: 0 0 auto;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 0.15rem;
+	margin-left: 0.6rem;
+}
+.fp-shots-cap {
+	font-size: 0.65rem;
+	font-weight: 700;
+	color: var(--bs-secondary-color);
+	line-height: 1;
+}
+.fp-shots {
+	display: block;
+	height: 4.35rem;
+	aspect-ratio: 51 / 32;
+}
+.fp-shots-lines {
+	fill: none;
+	stroke: var(--bs-secondary-color);
+	stroke-opacity: 0.6;
+	stroke-width: 0.3;
+}
+.fp-spark {
+	display: block;
+	width: 2.6rem;
+	height: 0.95rem;
+	margin-left: 0.35rem;
+	path {
+		fill: none;
+		stroke-width: 1.75;
+		stroke-linejoin: round;
+	}
+}
+.fp-shot-make {
+	stroke: var(--bs-body-bg);
+	stroke-width: 0.25;
+}
+.fp-shot-miss line {
+	stroke: var(--bs-secondary-color);
+	stroke-width: 0.3;
+}
+// Places over the season as lines.
+.fp-race,
+.fp-ladder-chart {
+	display: block;
+	width: 100%;
+	height: auto;
+	margin: 0.25rem 0 0.5rem;
+}
+.fp-race-team {
+	cursor: pointer;
+}
+.fp-race-line {
+	fill: none;
+	stroke-width: 1.3;
+	stroke-opacity: 0.6;
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+.fp-race-bold .fp-race-line {
+	stroke-width: 2.8;
+	stroke-opacity: 1;
+}
+.fp-race-active .fp-race-team:not(.fp-race-bold) {
+	.fp-race-line {
+		stroke-opacity: 0.12;
+	}
+	.fp-race-logo {
+		opacity: 0.35;
+	}
+}
+.fp-race-hit {
+	fill: none;
+	stroke: transparent;
+	stroke-width: 8;
+	pointer-events: stroke;
+}
+.fp-race-month {
+	font-size: 8px;
+	fill: var(--bs-secondary-color);
+}
+.fp-race-cut {
+	stroke: var(--bs-secondary-color);
+	stroke-width: 1;
+	stroke-dasharray: 3 3;
+	opacity: 0.6;
+}
+.fp-flow-line {
+	stroke: var(--bs-body-color);
+	stroke-width: 1.25;
+	stroke-opacity: 0.55;
+	vector-effect: non-scaling-stroke;
+}
+.fp-flow-period {
+	stroke: var(--bs-border-color);
+	stroke-width: 1;
+	vector-effect: non-scaling-stroke;
+}
+.fp-flow-zero {
+	stroke: var(--bs-secondary-color);
+	stroke-width: 1;
+	vector-effect: non-scaling-stroke;
+	opacity: 0.5;
+}
+
+// The next stories, each with its man.
+.fp-stories {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	column-gap: 1.5rem;
+	align-items: start;
+}
+@include media-breakpoint-up(md) {
+	.fp-stories {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+.fp-story {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 0.85rem;
+	padding: 0.75rem 0;
+	color: var(--bs-body-color);
+	border-top: 1px solid var(--bs-border-color);
+	@media (hover: hover) {
+		&:hover .fp-story-head {
+			text-decoration: underline;
+		}
+	}
+}
+.fp-story-pic {
+	display: flex;
+	flex: 0 0 3.2rem;
+	align-items: center;
+	justify-content: center;
+	height: 4.8rem;
+	background: var(--fp-bg);
+	border-radius: 2px;
+	overflow: hidden;
+	> div,
+	> svg {
+		width: 100%;
+		height: 100%;
+	}
+	> img:not([width]) {
+		width: 100%;
+		height: 100%;
+		max-height: none !important;
+		max-width: none !important;
+		object-fit: contain;
+		object-position: bottom;
+	}
+}
+.fp-story-text {
+	min-width: 0;
+}
+.fp-story-head {
+	display: block;
+	font-weight: 700;
+	font-size: 0.95rem;
+	line-height: 1.3;
+	&:hover {
+		color: inherit;
+	}
+}
+.fp-story-playable {
+	position: relative;
+	z-index: 4;
+	padding: 0;
+	border: 0;
+	cursor: pointer;
+	.fp-play-mark {
+		left: 0.2rem;
+		bottom: 0.2rem;
+		width: 1.35rem;
+		height: 1.35rem;
+	}
+}
+.fp-story-sub {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 0.75rem;
+	margin-top: 0.2rem;
+	font-size: 0.8rem;
+	color: var(--bs-secondary-color);
+	b {
+		color: var(--bs-body-color);
+	}
+}
+.fp-full {
+	border-top: 1px solid var(--bs-border-color);
+	padding-top: 0.6rem;
+	.lh-lead {
+		margin-top: 0.75rem;
+	}
+}
+.fp-full-toggle {
+	padding: 0;
+	font-weight: 600;
+	font-size: 0.9rem;
+	text-decoration: none;
+	&:hover {
+		text-decoration: underline;
+	}
+}
+
+// The round mark that plays a play.
+.fp-play-mark {
+	position: absolute;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 2.1rem;
+	height: 2.1rem;
+	background: #fff;
+	border-radius: 50%;
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15);
+	svg {
+		width: 62%;
+		height: 62%;
+		margin-left: 8%;
+		fill: #111;
+	}
+}
+.fp-lead-play {
+	position: relative;
+	z-index: 4;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	align-self: flex-start;
+	padding: 0;
+	color: inherit;
+	font-weight: 700;
+	font-size: 0.9rem;
+	background: none;
+	border: 0;
+	.fp-play-mark {
+		position: static;
+		width: 1.9rem;
+		height: 1.9rem;
+	}
+	@media (hover: hover) {
+		&:hover span:last-child {
+			text-decoration: underline;
+		}
+	}
+}
+
+// The night's top plays: a picture a play, a tap from the 3D court.
+.fp-hls .lh-section-title {
+	margin-bottom: 0.5rem;
+}
+.fp-hl-row {
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: 10.25rem;
+	gap: 0.75rem;
+	overflow-x: auto;
+	scroll-snap-type: x mandatory;
+	scroll-padding-inline: 0.5rem;
+	scrollbar-width: none;
+	margin: 0 -0.5rem;
+	padding: 0 0.5rem;
+	&::-webkit-scrollbar {
+		display: none;
+	}
+}
+@include media-breakpoint-up(md) {
+	.fp-hl-row {
+		grid-auto-flow: row;
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+		overflow: visible;
+		margin: 0;
+		padding: 0;
+	}
+}
+.fp-hl {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+	min-width: 0;
+	padding: 0;
+	color: var(--bs-body-color);
+	text-align: left;
+	background: none;
+	border: 0;
+	scroll-snap-align: start;
+	@media (hover: hover) {
+		&:hover .fp-hl-title {
+			text-decoration: underline;
+		}
+	}
+}
+.fp-hl-pic {
+	position: relative;
+	display: flex;
+	align-items: flex-end;
+	justify-content: flex-end;
+	width: 100%;
+	aspect-ratio: 4 / 3;
+	background: var(--fp-bg);
+	border-radius: 2px;
+	overflow: hidden;
+	.fp-play-mark {
+		left: 0.5rem;
+		bottom: 0.5rem;
+	}
+}
+.fp-hl-face {
+	height: 100%;
+	aspect-ratio: 2 / 3;
+	margin-right: 0.4rem;
+	> * {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+	img {
+		max-height: none !important;
+		max-width: none !important;
+		object-fit: contain;
+		object-position: bottom;
+	}
+}
+.fp-hl-title {
+	font-weight: 700;
+	font-size: 0.9rem;
+	line-height: 1.25;
+}
+.fp-hl-sub {
+	font-size: 0.75rem;
+	color: var(--bs-secondary-color);
+}
+.fp-play-dark {
+	aspect-ratio: 16 / 9;
+	background: #040406;
+}
+.fp-play-title {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	font-size: 1.1rem;
+	font-weight: 700;
+}
+
+// The award races: a stats table.
+.fp-ladder {
+	width: 100%;
+	margin-top: 0.5rem;
+	font-size: 0.85rem;
+	font-variant-numeric: tabular-nums;
+	th {
+		padding: 0 0.3rem 0.25rem;
+		font-size: 0.72rem;
+		font-weight: 700;
+		color: var(--bs-secondary-color);
+		text-align: right;
+	}
+	td {
+		padding: 0.3rem;
+		text-align: right;
+		vertical-align: middle;
+		border-top: 1px solid var(--bs-border-color);
+	}
+	td:last-child,
+	th:last-child {
+		padding-right: 0;
+	}
+	.lh-face {
+		display: block;
+		width: 2rem;
+		height: 3rem;
+	}
+}
+.fp-ladder-rank {
+	width: 1.1rem;
+	padding-left: 0 !important;
+	color: var(--bs-secondary-color);
+}
+td.fp-ladder-who {
+	width: 100%;
+	max-width: 0;
+	padding-left: 0;
+	text-align: left;
+	> div {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+}
+.fp-ladder-name {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	line-height: 1.25;
+	a {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-weight: 600;
+	}
+}
+.fp-ladder-team {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	font-size: 0.75rem;
+	color: var(--bs-secondary-color);
+}
+
+// Off the floor.
+.fp-wire-item {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.6rem;
+	padding: 0.5rem 0;
+	font-size: 0.85rem;
+	line-height: 1.35;
+	border-top: 1px solid var(--bs-border-color);
+}
+.fp-wire-logos {
+	display: flex;
+	flex: 0 0 2.4rem;
+	gap: 0.15rem;
+	padding-top: 0.1rem;
+}
+.fp-wire-text {
+	min-width: 0;
+	p {
+		display: inline;
+		margin: 0;
+	}
+}
+.fp-wire-kind {
+	margin-right: 0.35rem;
+	font-weight: 700;
+}
+
+@include media-breakpoint-down(sm) {
+	.fp-lead-band {
+		--fp-h: 11.5rem;
+	}
+	.fp-lead-text {
+		padding: 1rem 0 1rem 1rem;
+		gap: 0.55rem;
+	}
+	.fp-lead-head {
+		font-size: 1.9rem;
+	}
+	.fp-num b {
+		font-size: 1.6rem;
+	}
+	.fp-lead-nums {
+		gap: 0 0.8rem;
+	}
+	.fp-lead-photo {
+		margin-right: 0.25rem;
+	}
+	.fp-flow {
+		height: 4.5rem;
+	}
+	.fp-shots {
+		height: 3.85rem;
+	}
+	.fp-shots-box {
+		margin-left: 0.4rem;
+	}
+}
+
+// ---------------------------------------------------------------- GAME STORY
+// A game's story on its box score: see LeagueHub/GameStory.tsx.
+.gs p {
+	margin: 0;
+}
+.gs-men {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 1rem 1.5rem;
+	margin-top: 0.9rem;
+}
+.gs-man {
+	display: flex;
+	gap: 0.75rem;
+	min-width: 0;
+}
+.gs-man-pic {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex: 0 0 auto;
+	align-items: flex-end;
+	justify-content: flex-end;
+	height: 6.5rem;
+	aspect-ratio: 4 / 3;
+	padding: 0;
+	background: var(--fp-bg);
+	border: 0;
+	border-radius: 2px;
+	overflow: hidden;
+	cursor: pointer;
+	.fp-pic-logo {
+		inset: -12% 32% -12% -18%;
+	}
+	.fp-hl-face {
+		margin-right: 0.35rem;
+	}
+	.fp-play-mark {
+		left: 0.35rem;
+		bottom: 0.35rem;
+		width: 1.8rem;
+		height: 1.8rem;
+	}
+}
+div.gs-man-pic {
+	cursor: default;
+}
+.gs-man-text {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	min-width: 0;
+}
+.gs-man-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 700;
+}
+.gs-man-nums {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 0.7rem;
+	margin-top: 0.1rem;
+}
+.gs-num {
+	white-space: nowrap;
+	b {
+		font-family: "Recap Condensed", var(--bs-font-sans-serif);
+		font-weight: 600;
+		font-size: 1.75rem;
+		line-height: 1.05;
+	}
+	span {
+		margin-left: 0.15rem;
+		font-size: 0.68rem;
+		font-weight: 700;
+		color: var(--bs-secondary-color);
+	}
+}
+.gs-man-sub {
+	font-size: 0.8rem;
+	color: var(--bs-secondary-color);
+}
+.gs-plays-box {
+	margin-top: 1rem;
+}
+@include media-breakpoint-up(md) {
+	.gs-plays.fp-hl-row {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+}
+.gs-close {
+	display: grid;
+	grid-template-columns: 6rem repeat(2, minmax(0, 1fr));
+	column-gap: 1.25rem;
+	margin-top: 1rem;
+	font-size: 0.85rem;
+	line-height: 1.4;
+}
+.gs-close-team {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	padding-bottom: 0.3rem;
+	font-weight: 700;
+	border-bottom: 1px solid var(--bs-border-color);
+}
+.gs-close-row {
+	display: contents;
+	> * {
+		padding: 0.4rem 0;
+		border-bottom: 1px solid var(--bs-border-color);
+	}
+}
+.gs-close-label {
+	font-size: 0.72rem;
+	font-weight: 700;
+	text-transform: uppercase;
+	color: var(--bs-secondary-color);
+	padding-top: 0.5rem !important;
+}
+.gs-close-one .gs-close-cell {
+	grid-column: 2 / -1;
+}
+.gs-more {
+	margin-top: 0.75rem;
+	p + p {
+		margin-top: 0.6rem;
+	}
+}
+@include media-breakpoint-down(md) {
+	// (A man a row, his picture by his line.)
+	.gs-men {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.6rem;
+		margin-top: 0.75rem;
+	}
+	.gs-man {
+		text-align: left;
+	}
+	.gs-man-pic {
+		height: 4.6rem;
+		.fp-play-mark {
+			width: 1.5rem;
+			height: 1.5rem;
+		}
+	}
+	.gs-num b {
+		font-size: 1.5rem;
+	}
+	.gs-man-nums {
+		gap: 0 0.55rem;
+	}
+	.gs-plays.fp-hl-row {
+		grid-auto-columns: 9.75rem;
+		text-align: left;
+	}
+	.gs-close {
+		text-align: left;
+	}
+	// (The parts' names over their rows, the teams a column each.)
+	.gs-close {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		column-gap: 0.9rem;
+		font-size: 0.8rem;
+		> span:first-child {
+			display: none;
+		}
+	}
+	.gs-close-label {
+		grid-column: 1 / -1;
+		padding-bottom: 0 !important;
+		border-bottom: 0 !important;
+	}
+	.gs-close-one .gs-close-cell {
+		grid-column: 1 / -1;
 	}
 }

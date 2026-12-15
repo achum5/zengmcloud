@@ -177,7 +177,9 @@ const useFeed = (feeds: Feeds, gid: number): Feed | null | undefined => {
 // From just before a reel's first play - the game up to there applied at
 // once, not staged a period at a time - to its last play's last line, no
 // period's end or the game's staged after it.
-const spanOf = (clip: RecapReel | null | undefined): [number, number] => {
+export const spanOf = (
+	clip: RecapReel | null | undefined,
+): [number, number] => {
 	if (!clip || clip.plays.length === 0) {
 		return [0, 0];
 	}

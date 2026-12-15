@@ -66,6 +66,7 @@ import {
 } from "./saveRecapReels.ts";
 import { recordInjuryForensics } from "../sync/injuryForensics.ts";
 import setGameAttributes from "../league/setGameAttributes.ts";
+import { recordAwardRaces } from "../awards/awardRacePulses.ts";
 import updatePlayoffSeries from "./updatePlayoffSeries.ts";
 import writeGameStats from "./writeGameStats.ts";
 import writePlayerStats, {
@@ -227,6 +228,24 @@ const playDays = async (
 				gidOneGame !== undefined,
 			);
 			newPhaseCalled = true;
+		}
+
+		// The award races as they stand now, for the league hub's moves (see
+		// core/awards/awardRacePulses.ts): by the device in charge of simming,
+		// once a sim, in the regular season.
+		if (
+			!newPhaseCalled &&
+			!local.autoPlayUntil &&
+			gidOneGame === undefined &&
+			!g.get("college") &&
+			g.get("phase") >= PHASE.REGULAR_SEASON &&
+			g.get("phase") < PHASE.PLAYOFFS
+		) {
+			try {
+				await recordAwardRaces();
+			} catch (error) {
+				console.error("Award races not kept", error);
+			}
 		}
 
 		if (!local.autoPlayUntil && !newPhaseCalled && idb.cache.dirty) {
