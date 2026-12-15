@@ -12,8 +12,8 @@ import {
 	type PlayerState,
 } from "./evaluate.ts";
 import { bodyOf, skeleton } from "./poses.ts";
-import { compile } from "./testGame.ts";
-import type { CourtTimeline } from "./director.ts";
+import { compile, fakeGame, gidOf } from "./testGame.ts";
+import { compileCourt, type CourtTimeline } from "./director.ts";
 
 const body = bodyOf();
 
@@ -68,6 +68,38 @@ describe("the ball in his hands", () => {
 			prev = next;
 		}
 	});
+
+	test("the dribbling hand and ball keep their height across crossover boundaries", () => {
+		const tl = compileCourt({
+			...fakeGame("hands", 70),
+			gid: gidOf("hands"),
+			step: true,
+			possession: true,
+		});
+		let checked = 0;
+		for (const [i, seg] of tl.ball.entries()) {
+			const prev = tl.ball[i - 1];
+			if (
+				seg.kind !== "hold" ||
+				prev?.kind !== "hold" ||
+				seg.pid !== prev.pid ||
+				seg.style === prev.style ||
+				seg.style === "hold" ||
+				prev.style === "hold"
+			) {
+				continue;
+			}
+			const before = drawn(tl, seg.t0 - 0.1).at;
+			const after = drawn(tl, seg.t0 + 0.1).at;
+			for (const t of [seg.t0 - 0.1, seg.t0 + 0.1]) {
+				assert.closeTo(evalPlayer(tl, seg.pid, t).lift ?? 0, 0, 1e-5);
+			}
+			// Include pose blending and leg clearance in the drawn-ball check.
+			assert.isBelow(gap(before, after), 1 / 12);
+			checked++;
+		}
+		assert.isAbove(checked, 50);
+	}, 900_000);
 
 	test("a blended crossover starts the next bounce at the receiving hand", () => {
 		const { tl } = compile("hands", 70);

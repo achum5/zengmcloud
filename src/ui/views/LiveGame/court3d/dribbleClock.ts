@@ -213,7 +213,19 @@ const anchorAt = (
 		seg?.kind === "hold" && seg.pid === pid && seg.style !== "hold"
 			? (seg.hand ?? "R")
 			: undefined;
-	const anchor = { top, hand, lift: longBy(run.pieces, k) };
+	// A crossover keeps its own beat and comes up with no lift for how long
+	// its bounce runs, so the top it shares with his dribble either side of
+	// it - the last before it, the first after it - has none either: his
+	// hand and the ball at the same height on both sides of the change.
+	const crossing = (s: BallSeg | undefined) =>
+		s?.kind === "hold" && s.pid === pid && s.style === "cross";
+	const lift =
+		run.pieces.length === 1 ||
+		crossing(seg) ||
+		(k === 0 && crossing(ball[run.start - 1]))
+			? 0
+			: longBy(run.pieces, k);
+	const anchor = { top, hand, lift };
 	run.anchors.set(k, anchor);
 	return anchor;
 };
