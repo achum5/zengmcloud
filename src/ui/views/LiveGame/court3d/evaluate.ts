@@ -2560,20 +2560,34 @@ const watchYaw = (
 // - a shuffle, a backpedal - than on the offense. (How far round off the
 // way he goes, by how fast he goes, read over WATCH_DT either side, ms.
 // What he would face right round behind him: round to the side he is
-// turned to already, not whichever a hair's difference points.)
+// turned to already, not whichever a hair's difference points.) As NBA men
+// do on a broadcast's film (hips, measured on the floor off the way they
+// go, median): 50-60 degrees at a walk or a jog, offense and defense alike,
+// still 45 at 7-10 feet a second, 23 at 10-14, and even at a sprint 10-12 -
+// a man running back up the floor still turned a little to the ball. Not
+// square to his run by a jog, as he was, his chest swung round on his hips
+// to the ball instead.
 const WATCH_DT = 250;
 const DEG = Math.PI / 180;
 const WATCH_OFFENSE: [number, number][] = [
 	[1, Math.PI],
-	[2.5, 40 * DEG],
-	[5, 15 * DEG],
-	[8, 0],
+	[2.5, 70 * DEG],
+	[4, 60 * DEG],
+	[9, 58 * DEG],
+	[12, 30 * DEG],
+	[15, 22 * DEG],
+	[18, 12 * DEG],
+	[24, 0],
 ];
 const WATCH_DEFENSE: [number, number][] = [
 	[2, Math.PI],
-	[4, 110 * DEG],
-	[7, 60 * DEG],
-	[10, 0],
+	[4, 100 * DEG],
+	[5.5, 70 * DEG],
+	[9, 45 * DEG],
+	[12, 35 * DEG],
+	[15, 22 * DEG],
+	[18, 12 * DEG],
+	[24, 0],
 ];
 const alongPts = (pts: [number, number][], v: number): number => {
 	if (v <= pts[0]![0]) {
@@ -2798,8 +2812,10 @@ const rushed = (
 };
 // Stood off the ball with nothing coming to him, a man on the offense
 // follows it round at an easier pace - his eyes do the quick part - not
-// whipped round on the spot every time it moves.
-const CALM_TURN = 0.55;
+// whipped round on the spot every time it moves. (Nor any man whipped
+// round: on film a turn of 45 degrees or more takes most of a second, at
+// a peak of about 150 a second, and is rarely undone a moment later.)
+const CALM_TURN = 0.4;
 const calm = (tl: CourtTimeline, tr: Track, k: number): boolean => {
 	if (offenseAt(tl, k) !== tr.team || spotAt(tr, k, false).moving) {
 		return false;
@@ -2819,7 +2835,7 @@ const calm = (tl: CourtTimeline, tr: Track, k: number): boolean => {
 // second on feet left pointing the old way. Unless rushed round onto where
 // he is going, with the ball in his hands or coming to him, or in a move of
 // his own or about to be (a catch, a shot) - each timed on a pivot's rate.
-const BODY_TURN = 0.6;
+const BODY_TURN = 0.42;
 const BODY_TURN_NEAR = 600;
 const bodied = (tl: CourtTimeline, tr: Track, k: number): boolean => {
 	if (!tl.gaits?.has(tr.pid)) {
@@ -3107,8 +3123,11 @@ const yawFrom = (
 // he would face over that part of the look either side: walked up to slap
 // a man's hand, he is not swung off it onto the ball as he slows and
 // straight back as his hand goes out, nor a moment's swing as he walks off
-// out of one taken for a turn.)
-const HOLD_LOOK = 400;
+// out of one taken for a turn. On film men turn their hips 45 degrees or
+// more some 14 times a minute and hardly ever there and back inside a
+// second: read over 400 ms either side, they turned 18 times a minute,
+// nearly 5 of them back the way they came.)
+const HOLD_LOOK = 800;
 const HOLD_EVERY = 2 * TURN_STEP;
 // (Agreed with now's this nearly - radians - it is now's, as it was.)
 const HOLD_SAME = Math.PI / 6;

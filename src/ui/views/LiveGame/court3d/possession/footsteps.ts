@@ -230,6 +230,15 @@ const RUN_FROM = 6;
 // other under them.)
 const POINT_FROM = 2;
 const POINT_WITH = 5;
+// But never further round off the way he faces than LEGS_OFF_FACE: going
+// off to one side of where he faces - a jog over with his chest on the ball,
+// say - his hips and legs come round with his body, his feet carrying him
+// across at an angle, as NBA players' do on film (hips 45-60 degrees off the
+// way they go at 4-10 feet a second, shoulders a median 11 further round at
+// a run - about what a stride's own swing makes). Not his legs run straight
+// down the way he goes and his shoulders screwed round 50 degrees on his
+// hips to the ball.
+const LEGS_OFF_FACE = (10 * Math.PI) / 180;
 // (Only so far round, though: not after a way more than POINT_OFF_MOST off
 // the way he faces, eased off over the POINT_OFF_EASE before that.)
 const POINT_OFF_MOST = (110 * Math.PI) / 180;
@@ -375,9 +384,10 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		const dt = (center(b) - center(a)) / 1000;
 		const first = velocity(a);
 		const last = velocity(b);
-		const load = dt > 0
-			? { x: (last.x - first.x) / dt, y: (last.y - first.y) / dt }
-			: { x: 0, y: 0 };
+		const load =
+			dt > 0
+				? { x: (last.x - first.x) / dt, y: (last.y - first.y) / dt }
+				: { x: 0, y: 0 };
 		accelerations[i] = load;
 		return load;
 	};
@@ -443,7 +453,9 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			(mode === "walk"
 				? clamp01((POINT_OFF_MOST - Math.abs(d)) / POINT_OFF_EASE)
 				: 1);
-		return k > 0 ? face + d * k : face;
+		return k > 0
+			? face + Math.max(-LEGS_OFF_FACE, Math.min(LEGS_OFF_FACE, d * k))
+			: face;
 	};
 	// Out to his right (a unit), going that way at t: square to the way his
 	// legs go.

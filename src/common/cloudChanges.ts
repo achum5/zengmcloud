@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1424,
+		date: "2026-12-15",
+		text: "3D games: players face and turn the way NBA players do on TV, measured on game film. Jogging across the floor with an eye on the ball, a player now turns his whole body toward the play, hips and all, instead of running square down his path with his chest twisted 50 degrees round to the ball. Players also turn less often and less jerkily (big turns down from 18 to 13 a minute, NBA 14; quick there-and-back turns from 4.6 to 2.1 a minute), and even at a sprint they stay turned a little toward the ball.",
+	},
+	{
 		n: 1423,
 		date: "2026-12-14",
 		text: "3D games: shot blockers load up and get their hand to the ball right as it arrives, a layup or floater bumped in the air throws out the free arm and recovers before landing, and a shot that clips the edge or corner of the backboard kicks off it the way it really would, its spin changing at the moment it hits. A long offensive rebound gets a dribble back in before the putback, and a cutter keeps running through the catch before gathering for the layup.",
