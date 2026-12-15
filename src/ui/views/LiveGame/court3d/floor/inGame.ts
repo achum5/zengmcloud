@@ -79,7 +79,12 @@ import {
 } from "../glass.ts";
 import { levelOf, type RatingKey } from "../ratings.ts";
 import { type Body, bodyAt } from "../possession/body.ts";
-import { effortFor, effortToBrake, pushOf } from "../possession/movement.ts";
+import {
+	effortFor,
+	effortToBrake,
+	type Mover,
+	pushOf,
+} from "../possession/movement.ts";
 import { finishFrom, finishOdds, pickFinish } from "../finishes.ts";
 import { isLefty } from "../lefty.ts";
 import { stage } from "./coach.ts";
@@ -1988,8 +1993,11 @@ export const spliceFloor = (
 		}
 		return lo;
 	};
-	// (Where the floor has him, a man's frames between two.)
-	const floorOf = (k: number, t: number): Pt => {
+	// (Where the floor has him, a man's frames between two - written to
+	// floorX, floorY: nothing made, for the samples a step at a time.)
+	let floorX = 0;
+	let floorY = 0;
+	const floorTo = (k: number, t: number): void => {
 		const a = frameAt(t);
 		const b = Math.min(inWin.length - 1, a + 1);
 		const u =
@@ -1998,7 +2006,12 @@ export const spliceFloor = (
 				: 0;
 		const pa = inWin[a]!.p[k]!;
 		const pb = inWin[b]!.p[k]!;
-		return { x: pa[1] + (pb[1] - pa[1]) * u, y: pa[2] + (pb[2] - pa[2]) * u };
+		floorX = pa[1] + (pb[1] - pa[1]) * u;
+		floorY = pa[2] + (pb[2] - pa[2]) * u;
+	};
+	const floorOf = (k: number, t: number): Pt => {
+		floorTo(k, t);
+		return { x: floorX, y: floorY };
 	};
 	// HIS FINISH AT THE RIM, as he comes in on the floor (see finishes.ts):
 	// the director picked it off its own way in - picked again off the
@@ -2045,12 +2058,23 @@ export const spliceFloor = (
 	// (Each looked at written here first: nothing more made for it.)
 	const offE: Pt = { x: 0, y: 0 };
 	const offR: Pt = { x: 0, y: 0 };
-	const offOf = (tr: Track, t: number) => {
+	let offX = 0;
+	let offY = 0;
+	// (And where the director has a man, for a sample: the same.)
+	const spotNow: Pt = { x: 0, y: 0 };
+	const offTo = (tr: Track, t: number): void => {
 		if (!floorSpotTo(tr, t, offE)) {
-			return { x: 0, y: 0 };
+			offX = 0;
+			offY = 0;
+			return;
 		}
 		runSpotTo(tr, t, offR);
-		return { x: offE.x - offR.x, y: offE.y - offR.y };
+		offX = offE.x - offR.x;
+		offY = offE.y - offR.y;
+	};
+	const offOf = (tr: Track, t: number) => {
+		offTo(tr, t);
+		return { x: offX, y: offY };
 	};
 	// (How long before he lets it go at t he picks it up off his dribble,
 	// begun at t0 - see offDribble.)
@@ -2975,6 +2999,9 @@ export const spliceFloor = (
 		const dt = STEP / 1000;
 		const kp = CHASE_W * CHASE_W;
 		const kd = 2 * CHASE_W;
+		// (Where a man pulling up is, as pushOf reads him: written afresh
+		// each time, never kept.)
+		const pushing: Mover = { x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, yaw: 0 };
 		for (
 			let t = R + STEP;
 			t <= last && all.some(([, c]) => !c.done);
@@ -2996,25 +3023,34 @@ export const spliceFloor = (
 				const j = Math.round((t - R) / STEP) - 1;
 				const g = c.path[j]!;
 				const gf = c.path[j + 1]!;
-				const gv = { x: (gf.x - g.x) / dt, y: (gf.y - g.y) / dt };
-				const e = { x: g.x - c.p.x, y: g.y - c.p.y };
-				const ev = { x: gv.x - c.v.x, y: gv.y - c.v.y };
+				const gvx = (gf.x - g.x) / dt;
+				const gvy = (gf.y - g.y) / dt;
+				const ex = g.x - c.p.x;
+				const ey = g.y - c.p.y;
+				const evx = gvx - c.v.x;
+				const evy = gvy - c.v.y;
 				if (
 					t > c.react &&
 					t > c.glass &&
 					c.movedBy(t) === 0 &&
-					Math.hypot(e.x, e.y) < ON_IT[0] &&
-					Math.hypot(ev.x, ev.y) < ON_IT[1]
+					Math.hypot(ex, ey) < ON_IT[0] &&
+					Math.hypot(evx, evy) < ON_IT[1]
 				) {
 					c.done = true;
 					continue;
 				}
-				let a = { x: kp * e.x + kd * ev.x, y: kp * e.y + kd * ev.y };
+				let a = { x: kp * ex + kd * evx, y: kp * ey + kd * evy };
 				// (On his own run across to it, see HIS OWN RUN: this fast.)
 				let across: number | undefined;
 				// (A long way off it: across to where he meets it, see CUT_ACROSS.)
 				if (c.movedBy(t) === 0) {
-					const meet = c.meets.find((m) => m > j);
+					let meet: number | undefined;
+					for (const m of c.meets) {
+						if (m > j) {
+							meet = m;
+							break;
+						}
+					}
 					let u = -1;
 					if (c.cut !== undefined && c.cut > j) {
 						u = c.cut;
@@ -3122,13 +3158,11 @@ export const spliceFloor = (
 											fast,
 									)
 								: 1;
-						const vd = {
-							x: ((q.x - c.p.x) / Math.max(1e-9, D)) * fast * k,
-							y: ((q.y - c.p.y) / Math.max(1e-9, D)) * fast * k,
-						};
-						a = { x: CUT_KV * (vd.x - c.v.x), y: CUT_KV * (vd.y - c.v.y) };
+						const vdx = ((q.x - c.p.x) / Math.max(1e-9, D)) * fast * k;
+						const vdy = ((q.y - c.p.y) / Math.max(1e-9, D)) * fast * k;
+						a = { x: CUT_KV * (vdx - c.v.x), y: CUT_KV * (vdy - c.v.y) };
 						if (u !== meet) {
-							across = Math.hypot(vd.x, vd.y);
+							across = Math.hypot(vdx, vdy);
 						}
 					}
 				}
@@ -3174,16 +3208,14 @@ export const spliceFloor = (
 					const vl = Math.hypot(c.v.x, c.v.y);
 					const slowing =
 						vl < 1e-9 ? 0 : -Math.min(0, (a.x * c.v.x + a.y * c.v.y) / vl);
+					pushing.x = c.p.x;
+					pushing.y = c.p.y;
+					pushing.vx = c.v.x;
+					pushing.vy = c.v.y;
+					pushing.ax = c.push.x;
+					pushing.ay = c.push.y;
 					a = pushOf(
-						{
-							x: c.p.x,
-							y: c.p.y,
-							vx: c.v.x,
-							vy: c.v.y,
-							ax: c.push.x,
-							ay: c.push.y,
-							yaw: 0,
-						},
+						pushing,
 						a,
 						c.body,
 						Math.max(effortFor(across, c.body), effortToBrake(slowing, c.body)),
@@ -3236,15 +3268,15 @@ export const spliceFloor = (
 			// shooter still up, holds his ground.)
 			const drawn = all.map(([pid, c]) => {
 				const r = c.done ? c.spotAt(t) : c.p;
-				const o = offOf(c.tr, t);
+				offTo(c.tr, t);
 				const d = c.spotAt(t);
 				return {
 					pid,
 					c,
-					x: r.x + o.x,
-					y: r.y + o.y,
-					dx: d.x + o.x,
-					dy: d.y + o.y,
+					x: r.x + offX,
+					y: r.y + offY,
+					dx: d.x + offX,
+					dy: d.y + offY,
 					w:
 						c.done ||
 						(pid === win.shooter && t < R + CHASE_UP) ||
@@ -3421,8 +3453,6 @@ export const spliceFloor = (
 			continue;
 		}
 		touched.push(tr);
-		const offAt = (t: number) => offOf(tr, t);
-		const floorAt = (t: number): Pt => floorOf(k, t);
 		// From the director's last knot before the window (to his first after
 		// the hand-back, below).
 		const old = tr.moves;
@@ -3474,46 +3504,52 @@ export const spliceFloor = (
 				break;
 			}
 		}
-		const raw: Pt[] = [];
-		const ts: number[] = [];
+		// (Each sample where he is, then how fast he goes through it - from
+		// the samples either side.)
+		const samples: Sample[] = [];
 		for (let t = L; t <= Rt + 1e-6; t += STEP) {
-			ts.push(t);
+			let x: number;
+			let y: number;
 			if (t < A) {
-				raw.push(runSpotOf(tr, t));
+				runSpotTo(tr, t, spotNow);
+				x = spotNow.x;
+				y = spotNow.y;
 			} else if (t <= R) {
-				const f = floorAt(t);
-				const o = offAt(t);
-				raw.push({ x: f.x - o.x, y: f.y - o.y });
+				floorTo(k, t);
+				offTo(tr, t);
+				x = floorX - offX;
+				y = floorY - offY;
 			} else if (t < B) {
 				const j = Math.round((t - g0) / STEP);
-				const d = runSpotOf(tr, t);
+				runSpotTo(tr, t, spotNow);
 				const over = j - (chase.length - 1);
 				if (over > 0) {
 					// (Past the chase, still off it: going as the director has him,
 					// what is left of the gap eased away.)
 					const w = 1 - ease(Math.min(1, (over * STEP) / settle));
-					raw.push({ x: d.x + left.x * w, y: d.y + left.y * w });
+					x = spotNow.x + left.x * w;
+					y = spotNow.y + left.y * w;
 				} else {
-					const c = chase[Math.max(0, j)] ?? d;
-					raw.push(c);
+					const c = chase[Math.max(0, j)] ?? spotNow;
+					x = c.x;
+					y = c.y;
 				}
 			} else {
-				raw.push(runSpotOf(tr, t));
+				runSpotTo(tr, t, spotNow);
+				x = spotNow.x;
+				y = spotNow.y;
 			}
+			samples.push({ t, x, y, vx: 0, vy: 0 });
 		}
-		const samples: Sample[] = raw.map((p, i) => {
-			const a = raw[Math.max(0, i - 1)]!;
-			const b = raw[Math.min(raw.length - 1, i + 1)]!;
-			const dt =
-				((Math.min(raw.length - 1, i + 1) - Math.max(0, i - 1)) * STEP) / 1000;
-			return {
-				t: ts[i]!,
-				x: p.x,
-				y: p.y,
-				vx: dt > 0 ? (b.x - a.x) / dt : 0,
-				vy: dt > 0 ? (b.y - a.y) / dt : 0,
-			};
-		});
+		const ns = samples.length;
+		for (let i = 0; i < ns; i++) {
+			const a = samples[Math.max(0, i - 1)]!;
+			const b = samples[Math.min(ns - 1, i + 1)]!;
+			const dt = ((Math.min(ns - 1, i + 1) - Math.max(0, i - 1)) * STEP) / 1000;
+			const sm = samples[i]!;
+			sm.vx = dt > 0 ? (b.x - a.x) / dt : 0;
+			sm.vy = dt > 0 ? (b.y - a.y) / dt : 0;
+		}
 		const team = tr.team;
 		const off = team === win.team;
 		const oldAt = (t: number) => {
@@ -3593,11 +3629,23 @@ export const spliceFloor = (
 			return { anim };
 		};
 		const fresh = toMoves(samples, animAt, undefined, true, CURVED);
-		tr.moves = [
-			...old.filter((m) => m.t1 <= L + 1e-6),
-			...fresh,
-			...old.filter((m) => m.t0 >= Rt - 1e-6),
-		].sort((a, b) => a.t0 - b.t0);
+		// (His moves before the window, the fresh ones, his moves after it:
+		// one list, no copies on the way to it.)
+		const moves: Move[] = [];
+		for (const m of old) {
+			if (m.t1 <= L + 1e-6) {
+				moves.push(m);
+			}
+		}
+		for (const m of fresh) {
+			moves.push(m);
+		}
+		for (const m of old) {
+			if (m.t0 >= Rt - 1e-6) {
+				moves.push(m);
+			}
+		}
+		tr.moves = moves.sort((a, b) => a.t0 - b.t0);
 		// His acts, gestures, looks in the window are the director's no
 		// longer - only what comes with the shot (his own shot, a hand up at
 		// it, a box-out) carries on.

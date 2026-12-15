@@ -548,6 +548,9 @@ const creatorTilt = (type: string, make: number | undefined): number => {
 	}
 };
 
+// (Who callShot has pinned where, for the one castPlay it is asking: read
+// there and then, never kept.)
+const pinsNow = new Map<number, Role>();
 export const callShot = (
 	rng: () => number,
 	call: ShotCall,
@@ -561,12 +564,13 @@ export const callShot = (
 		mirror?: 1 | -1;
 		near: number;
 	}[] = [];
+	let cache: Map<string, ReturnType<typeof castPlay>> | undefined;
 	for (const play of plays) {
 		const catW = call.cats[play.cat] ?? 0;
 		if (catW <= 0) {
 			continue;
 		}
-		const cache = new Map<string, ReturnType<typeof castPlay>>();
+		cache?.clear();
 		for (const o of play.options) {
 			if (o.zone !== call.zone || (o.rated && call.make === undefined)) {
 				continue;
@@ -580,24 +584,61 @@ export const callShot = (
 			if (call.assisted && o.assist === undefined) {
 				continue;
 			}
-			const pinned = new Map<number, Role>([[call.shooter, o.shooter]]);
-			if (call.assist !== undefined && o.assist !== undefined) {
-				if (o.assist === o.shooter || call.assist === call.shooter) {
-					continue;
-				}
-				pinned.set(call.assist, o.assist);
+			// Who is pinned to what: the shooter to his role, the passer to
+			// his, the man with the ball to the play's ball role - the holder
+			// on one of them only if that is the role he already has. Kept as
+			// the roles themselves, and the five cast once for each way of
+			// pinning them (the Map castPlay reads made only then).
+			const assist =
+				call.assist !== undefined && o.assist !== undefined
+					? call.assist
+					: undefined;
+			if (
+				assist !== undefined &&
+				(o.assist === o.shooter || assist === call.shooter)
+			) {
+				continue;
 			}
+			let shooterAs: Role = o.shooter;
+			let assistAs = o.assist;
+			let holderToo = false;
 			if (call.holder !== undefined) {
-				const prior = pinned.get(call.holder);
+				const prior =
+					call.holder === call.shooter
+						? shooterAs
+						: call.holder === assist
+							? assistAs
+							: undefined;
 				if (prior !== undefined && prior !== play.ball) {
 					continue;
 				}
-				pinned.set(call.holder, play.ball);
+				if (call.holder === call.shooter) {
+					shooterAs = play.ball;
+				} else if (call.holder === assist) {
+					assistAs = play.ball;
+				} else {
+					holderToo = true;
+				}
 			}
-			const key = [...pinned].map(([p, r]) => `${p}:${r}`).join(",");
+			let key = `${call.shooter}:${shooterAs}`;
+			if (assist !== undefined) {
+				key += `,${assist}:${assistAs}`;
+			}
+			if (holderToo) {
+				key += `,${call.holder}:${play.ball}`;
+			}
+			cache ??= new Map();
 			let cast = cache.get(key);
 			if (!cache.has(key)) {
-				cast = castPlay(play, call.five, pinned);
+				pinsNow.clear();
+				pinsNow.set(call.shooter, shooterAs);
+				if (assist !== undefined) {
+					pinsNow.set(assist, assistAs!);
+				}
+				if (holderToo) {
+					pinsNow.set(call.holder!, play.ball);
+				}
+				cast = castPlay(play, call.five, pinsNow);
 				cache.set(key, cast);
 			}
 			if (!cast) {
@@ -613,14 +654,12 @@ export const callShot = (
 					mirror = d1 < d2 ? 1 : -1;
 				}
 			}
-			cands.push({
-				play,
-				pick: o,
-				roles: cast.roles,
-				w: catW * play.use * o.weight * fitWeight(cast.cost) * near,
-				...(mirror === undefined ? {} : { mirror }),
-				near,
-			});
+			const w = catW * play.use * o.weight * fitWeight(cast.cost) * near;
+			cands.push(
+				mirror === undefined
+					? { play, pick: o, roles: cast.roles, w, near }
+					: { play, pick: o, roles: cast.roles, w, mirror, near },
+			);
 		}
 	}
 	if (call.cats.break !== undefined || cands.length === 0) {

@@ -118,6 +118,8 @@ export type Together<M extends Man> = {
 // An act of his coming this soon (ms), he is the play's again: on to it
 // the way the play has him go (see follow.ts COMMIT_MS).
 const ACT_LEAD = 600;
+// (No stretches at all.)
+const NONE_PLANNED: readonly (readonly [number, number])[] = [];
 // Acts a defender guarding his man does wherever he is, feet set: a hand up
 // at a shot, a reach at the ball, the jolt of a screen - not ones that have
 // to be at the ball or into a man (a block, a steal, a foul, a box-out).
@@ -377,6 +379,8 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		out.vy = a.vy + (b.vy - a.vy) * u;
 		return true;
 	};
+	// (Where a defender sees his man, a step: see tick, below.)
+	const manSeenNow: Sample = { t: 0, x: 0, y: 0, vx: 0, vy: 0 };
 	// Everybody else on the floor at t, as a man steps round them (see
 	// moveOn - where, and how fast: none of them kept): written into the
 	// same few each step, nothing made for each.
@@ -623,10 +627,14 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			!x.skipAt(t)
 		);
 	};
-	const plannedAt = (pid: number, t: number): boolean =>
-		(x.defending.planned.get(pid) ?? []).some(
-			([a, b]) => a - ACT_LEAD <= t && t <= b,
-		);
+	const plannedAt = (pid: number, t: number): boolean => {
+		for (const [a, b] of x.defending.planned.get(pid) ?? NONE_PLANNED) {
+			if (a - ACT_LEAD <= t && t <= b) {
+				return true;
+			}
+		}
+		return false;
+	};
 	// Whether he guards his man himself at t: on a man of theirs the planner
 	// has him on, the ball in play, nothing of his own coming.
 	const agentAt = (
@@ -930,9 +938,17 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		// (Whether a man of theirs is on the floor at t: stepped there
 		// already, or - stepped in this same loop - to be.)
 		const onFloor = new Map(A.map((tr) => [tr.pid, ticksOf(tr, lo, hi)]));
-		const there = (man: number, t: number) =>
-			at(man, t) !== undefined ||
-			(onFloor.get(man)?.some(([a, b]) => a <= t && t <= b) ?? false);
+		const there = (man: number, t: number): boolean => {
+			if (sampleAt(man, t)) {
+				return true;
+			}
+			for (const [a, b] of onFloor.get(man) ?? NONE_PLANNED) {
+				if (a <= t && t <= b) {
+					return true;
+				}
+			}
+			return false;
+		};
 		for (const tr of [...A, ...D]) {
 			const off = tr.team === O;
 			const runs: Run[] = [];
@@ -1011,9 +1027,12 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			// guard, the last he had.)
 			const man = guardAt(pid, t) ?? w.man;
 			const see = t - me.react;
-			const manSeen =
-				man === undefined ? undefined : (at(man, see) ?? at(man, t));
-			if (man === undefined || !manSeen) {
+			// (Read here and handed on as seenOf has it - never kept.)
+			const manSeen = manSeenNow;
+			if (
+				man === undefined ||
+				!(atInto(man, see, manSeen) || atInto(man, t, manSeen))
+			) {
 				return;
 			}
 			w.man = man;
