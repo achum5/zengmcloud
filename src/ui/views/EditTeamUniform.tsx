@@ -308,6 +308,7 @@ const EditTeamUniform = ({
 									dress={{ colors, jersey: previewJersey }}
 									side={isLight(spec.base ?? colors[0]) ? "home" : "away"}
 									url={undefined}
+									face={face}
 									wordmark={name.toUpperCase()}
 									width={130}
 									height={200}

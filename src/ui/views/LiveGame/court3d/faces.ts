@@ -480,7 +480,13 @@ export const loadHead = async (
 	rank = 1,
 	// (Wanted only till this goes: see loadHeadDeep.)
 	signal?: AbortSignal,
-): Promise<{ sprite?: HeadSprite; skin?: string }> => {
+): Promise<{
+	sprite?: HeadSprite;
+	skin?: string;
+	// His head with depth, on the sprite once it is in (undefined if it
+	// could not be made).
+	deep?: Promise<HeadDeep | undefined>;
+}> => {
 	try {
 		if (face) {
 			// (His head with depth asked for with his head's picture, in its
@@ -496,13 +502,14 @@ export const loadHead = async (
 			if (withTex) {
 				sprite.tex = await faceTex(face, colors, capOn);
 			}
-			void deep?.then(
+			const on = deep?.then(
 				(d) => {
 					sprite.deep = d;
+					return d;
 				},
 				() => undefined,
 			);
-			return { sprite };
+			return { sprite, ...(on ? { deep: on } : {}) };
 		}
 	} catch (error) {
 		// A face that will not draw just leaves him with a plain head.

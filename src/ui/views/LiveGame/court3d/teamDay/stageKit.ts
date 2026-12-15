@@ -2,7 +2,7 @@ import { canvasHere, type PicCanvas, makeCanvas, pen2d } from "../canvases.ts";
 import { makeCourtRng } from "../../courtRng.ts";
 import type { Authored } from "../authored.ts";
 import { crewBody, dress, faceFor, type CrewMember } from "../crew.ts";
-import type { CourtTimeline } from "../director.ts";
+import { type CourtTimeline, stillTimeline } from "../director.ts";
 import {
 	castState,
 	mix3,
@@ -275,19 +275,7 @@ export const cameraLoop = (shots: Shot[]) => {
 };
 // The picture's own timeline: nothing in it but how long it runs (the men
 // and the cameras are the scene's - see Authored).
-export const emptyTimeline = (): CourtTimeline => ({
-	tracks: new Map(),
-	ball: [],
-	fx: [],
-	beats: [],
-	poss: [[0, 1]],
-	cuts: [],
-	shots: [],
-	tension: [],
-	fast: [],
-	warmup: true,
-	end: DAY_MS,
-});
+export const emptyTimeline = (): CourtTimeline => stillTimeline(DAY_MS);
 
 // ---- a clear picture ------------------------------------------------------
 

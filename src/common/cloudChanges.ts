@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1454,
+		date: "2026-12-15",
+		text: "The 3D player on the Gear page is drawn the way the 3D game draws players now: his real 3D head, with its eyes, eyebrows, hair and beard, instead of the old flat drawn face, and the same body and uniform as in games. The same goes for the team Gear page, the jersey editor and the 3D jerseys window.",
+	},
+	{
 		n: 1453,
 		date: "2026-12-15",
 		text: "3D games: dunks and layups no longer speed up or slow down in mid-air. A player leaves the floor at the pace his last steps give him and flies on at that pace to the rim, like NBA players do, so a man coming in hard goes up farther out and carries on under the rim instead of stopping dead in the air.",

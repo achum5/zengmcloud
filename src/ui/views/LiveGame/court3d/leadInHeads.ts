@@ -1,8 +1,8 @@
 import { type PicCanvas, makeCanvas, pen2d } from "./canvases.ts";
 import { makeCamera, project, type Camera } from "./camera.ts";
-import type { PlayerState } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Side } from "./geometry.ts";
-import type { Frame, Venue } from "./scene.ts";
+import type { Frame } from "./scene.ts";
+import { studioFrame, studioRoom } from "./studio.ts";
 
 // THE STARTERS' HEADSHOTS FOR THE LEAD-IN'S BARS (see LeadIn.tsx), taken off
 // the game's own 3D men - their 3D heads, their hair, their jerseys - not
@@ -78,22 +78,10 @@ const xOf = (k: number, n: number) => COURT_W / 2 + (k - (n - 1) / 2) * APART;
 // (Eye height, near enough, for all of them: the lens level with them.)
 const LENS_Z = 6.2;
 
-// Nothing round them: the card's picture cleared to `bg`, all of it behind
-// them.
-const roomOf = (bg: number): Venue => ({
-	floor: () => {},
-	items: () => [],
-	room: (gl, _cam, W, H) => {
-		gl.viewport(0, 0, W, H);
-		gl.clearColor(bg, bg, bg, 1);
-		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-		return true;
-	},
-	// (The game's lights on them, a little warmer, as a studio's.)
-	tint: [1.04, 1.0, 0.96],
-});
-const BLACK = roomOf(0);
-const WHITE = roomOf(1);
+// Nothing round them: the card's picture cleared to black, or to white,
+// all of it behind them (see studio.ts).
+const BLACK = studioRoom([0, 0, 0]);
+const WHITE = studioRoom([1, 1, 1]);
 
 export const headshotCamera = (fw: number, fh: number): Camera =>
 	makeCamera({ x: COURT_W / 2, y: ROW_Y, z: LENS_Z, width: ACROSS }, fw, fh, {
@@ -113,42 +101,29 @@ export const headshotFrame = (
 	team: Side,
 	cam: Camera,
 	white: boolean,
-): Frame => {
-	const players: PlayerState[] = pids.map((pid, k) => ({
-		pid,
-		team,
-		shown: true,
-		x: xOf(k, pids.length),
-		y: ROW_Y,
-		z: 0,
-		// Facing the lens.
-		yaw: Math.PI / 2,
-		anim: "easy",
-		phase: 0,
-		moving: false,
-	}));
-	const f: Frame = {
-		...base,
+): Frame =>
+	studioFrame(
 		cam,
-		moment: {
-			t: base.moment.t,
-			players,
-			ball: { x: 5000, y: 20, z: 0.39 },
-		},
-		crew: [],
-		flashes: [],
-		away: true,
-		tagClear: [],
-		venue: white ? WHITE : BLACK,
-		black: false,
-	};
-	// (Its men made ready apart from the game's: see Frame.shot.)
-	f.shot = true;
-	delete f.soft;
-	delete f.warm;
-	delete f.score;
-	return f;
-};
+		pids.map((pid, k) => ({
+			st: {
+				pid,
+				team,
+				shown: true,
+				x: xOf(k, pids.length),
+				y: ROW_Y,
+				z: 0,
+				// Facing the lens.
+				yaw: Math.PI / 2,
+				anim: "easy",
+				phase: 0,
+				moving: false,
+			},
+			body: base.bodyFor(pid),
+			look: base.lookFor(pid),
+		})),
+		white ? WHITE : BLACK,
+		base,
+	);
 
 // A PICTURE OF ITS OWN ON THE CARD, the canvas's size, for the frames to be
 // drawn into instead of the canvas (see gpu/scene.ts Scene.target): never

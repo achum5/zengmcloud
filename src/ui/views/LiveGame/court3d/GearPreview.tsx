@@ -34,6 +34,13 @@ import {
 	makeSpriteCache,
 	releaseSprites,
 } from "./sprite.ts";
+import {
+	type Studio,
+	studioDraw,
+	studioDrop,
+	studioLost,
+	studioOn,
+} from "./studio.ts";
 
 // What part of him is shown: all of him, or closer in on his top half, his
 // legs or his shoes.
@@ -67,7 +74,8 @@ const HAND = 0.3;
 const FRAMINGS: Record<Exclude<GearView, "full">, Framing> = {
 	upper: {
 		points: (sk, b) => [
-			[sk.head, b.headR * 1.4 + 0.1],
+			// (Room over him for all the hair a man has - see hairGrown.ts.)
+			[sk.head, b.headR * 1.7 + 0.1],
 			...limb(sk.armR, HAND),
 			...limb(sk.armL, HAND),
 		],
@@ -177,6 +185,11 @@ const EASE_MS = 110;
 const PHONE =
 	typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
 const PHONE_PX = 200_000;
+// (By the card, as fine as the screen - two of its pixels to a point at most
+// on a phone.)
+const CARD_MOST = PHONE ? 2 : 3;
+// What he stands in front of.
+const BG = "#c99a5e";
 // Enough of his pictures kept for a whole turn of him at that, in close (see
 // SpriteCache.most): turning, nothing new to make after the first.
 const KEEP_PX = PHONE ? 10_000_000 : 20_000_000;
@@ -215,11 +228,22 @@ const kitArtFor = (id: string): Promise<KitArt | undefined> => {
 	return made;
 };
 
+// (Or from a picture of its own, being made: not kept.)
+const kitArtOfUrl = async (url: string): Promise<KitArt | undefined> => {
+	try {
+		return kitArtOf(await loadKitPicture(url), url.slice(-48));
+	} catch {
+		return undefined;
+	}
+};
+
 // A PLAYER IN HIS GEAR, turning slowly: his face, his build, his team's home
 // or road uniform, his own gear with whatever has been picked for him over
-// it (see common/playerGear.ts) - drawn the way the game draws him. Dragged,
-// he turns with the finger and stays where he is left; a tap stops or starts
-// his turning.
+// it (see common/playerGear.ts) - drawn by the game's own card, as the game
+// draws him (see studio.ts): his head with depth, never his face's drawing
+// (the page's own drawing of him only where there is no card to be had).
+// Dragged, he turns with the finger and stays where he is left; a tap stops
+// or starts his turning.
 const GearPreview = ({
 	pid,
 	face,
@@ -229,6 +253,7 @@ const GearPreview = ({
 	age,
 	dress,
 	skins,
+	kitUrl,
 	side,
 	wordmark,
 	jerseyNumber,
@@ -250,15 +275,17 @@ const GearPreview = ({
 	real?: PlayerGear;
 	age?: number;
 	dress: TeamDress | undefined;
-	// Its uniforms drawn from pictures, home and road, if it has them.
+	// Its uniforms drawn from pictures, home and road, if it has them - or
+	// this one's picture (a data URL), being made.
 	skins?: JerseySkinIds;
+	kitUrl?: string;
 	side: "home" | "away";
 	wordmark: string;
 	jerseyNumber: string;
 	lastName: string;
 	hgt: number | undefined;
 	weight: number | undefined;
-	season: number;
+	season: number | undefined;
 	view: GearView;
 	pose?: GearPose;
 	width?: number;
@@ -302,7 +329,32 @@ const GearPreview = ({
 		};
 	}, [mesh]);
 
-	// His head, drawn from his face.
+	// WHO DRAWS HIM: the game's own card, on this canvas (see studio.ts) -
+	// or, with none to be had here (or the mesh not), the page. (A canvas of
+	// each kind its own: one the card has had can't be the page's.)
+	const [painter, setPainter] = useState<"card" | "page">("card");
+	const studio = useRef<Studio>(undefined);
+	useEffect(() => {
+		if (painter !== "card" || mesh === "loading") {
+			return;
+		}
+		const cv = canvas.current;
+		const made = mesh === "ok" && cv ? studioOn(cv) : undefined;
+		if (!made) {
+			setPainter("page");
+			return;
+		}
+		studio.current = made;
+		return () => {
+			studio.current = undefined;
+			studioDrop(made);
+		};
+	}, [painter, mesh]);
+	const card = painter === "card";
+
+	// His head, as the game has it: on the card, with depth (see faces.ts
+	// loadHead) - and he is shown once it is in, not before (his face's
+	// drawing never on him). The page draws his face's drawing.
 	const colors = dress?.colors;
 	const [head, setHead] = useState<HeadSprite>();
 	useEffect(() => {
@@ -311,7 +363,8 @@ const GearPreview = ({
 		if (!face) {
 			return;
 		}
-		void loadHead(face, colors).then((made) => {
+		void loadHead(face, colors, false, false, card).then(async (made) => {
+			await made.deep;
 			if (alive) {
 				setHead(made.sprite);
 			}
@@ -319,25 +372,29 @@ const GearPreview = ({
 		return () => {
 			alive = false;
 		};
-	}, [face, colors]);
+	}, [face, colors, card]);
+	// (No face to wait for: a plain head.)
+	const headIn = !face || head !== undefined;
 
 	// The uniform's picture, once it is in.
-	const skin = side === "home" ? skins?.home : skins?.away;
+	const skin = kitUrl ?? (side === "home" ? skins?.home : skins?.away);
 	const [art, setArt] = useState<{ id: string; art?: KitArt }>();
 	useEffect(() => {
 		if (skin === undefined) {
 			return;
 		}
 		let alive = true;
-		void kitArtFor(skin).then((made) => {
-			if (alive) {
-				setArt({ id: skin, art: made });
-			}
-		});
+		void (kitUrl === undefined ? kitArtFor(skin) : kitArtOfUrl(kitUrl)).then(
+			(made) => {
+				if (alive) {
+					setArt({ id: skin, art: made });
+				}
+			},
+		);
 		return () => {
 			alive = false;
 		};
-	}, [skin]);
+	}, [skin, kitUrl]);
 	const kitArt = art !== undefined && art.id === skin ? art.art : undefined;
 
 	// (A real shoe's picture, once it is in - see shoeArt.ts.)
@@ -371,7 +428,8 @@ const GearPreview = ({
 			jerseyNumber,
 			name: "",
 			lastName,
-			wordmark,
+			// (The uniform's own across his chest, if it has any.)
+			wordmark: kit.chestText ?? wordmark,
 			...(head ? { head } : {}),
 			...(mesh === "ok" ? { real: true as const } : {}),
 			hem: hemFor(pid, { season, picks, real }),
@@ -403,19 +461,24 @@ const GearPreview = ({
 
 	useEffect(() => {
 		const cv = canvas.current;
-		const ctx = cv?.getContext("2d");
-		if (!cv || !ctx || mesh === "loading") {
+		if (!cv || mesh === "loading") {
+			return;
+		}
+		const on = card ? studio.current : undefined;
+		const ctx = card ? undefined : cv.getContext("2d");
+		if (!on && !ctx) {
 			return;
 		}
 		// SHARP: drawn at the screen's own pixels, three of them to a point at
-		// most - and on a screen with fewer, at two all the same, shrunk to fit
-		// by the page: his edges smooth, his lettering clean. (On a phone, no
-		// more than PHONE_PX of them: the card's sheets he is made on are kept
-		// as big as the biggest he has been - see sculptGl.ts.)
+		// most (two on a phone, by the card) - and on a screen with fewer, at
+		// two all the same, shrunk to fit by the page: his edges smooth, his
+		// lettering clean. (Drawn by the page, on a phone, no more than
+		// PHONE_PX of them: the card's sheets he is made on are kept as big as
+		// the biggest he has been - see sculptGl.ts.)
 		const sharp = Math.min(
-			3,
+			on ? CARD_MOST : 3,
 			Math.max(2, window.devicePixelRatio || 1),
-			PHONE ? Math.sqrt(PHONE_PX / (width * height)) : Infinity,
+			PHONE && !on ? Math.sqrt(PHONE_PX / (width * height)) : Infinity,
 		);
 		cv.width = Math.round(width * sharp);
 		cv.height = Math.round(height * sharp);
@@ -470,10 +533,28 @@ const GearPreview = ({
 		cache.most = KEEP_PX;
 		let drawn = Number.NaN;
 		let moved = true;
+		// (On the card: drawn again each frame till all of his head is in -
+		// see studioDraw.)
+		let settled = true;
 		const draw = () => {
-			ctx.clearRect(0, 0, cv.width, cv.height);
 			const st = stateAt(yaw.current);
-			drawSprite(ctx, scratch, cam, st, body, look, 1, cache);
+			if (on) {
+				if (studioLost(on)) {
+					setPainter("page");
+					return;
+				}
+				// (Till his head is in: what he stands in front of, alone.)
+				const done = studioDraw(
+					on,
+					cam,
+					headIn ? [{ st, body, look }] : [],
+					BG,
+				);
+				settled = done.settled || !done.drawn;
+			} else if (ctx) {
+				ctx.clearRect(0, 0, cv.width, cv.height);
+				drawSprite(ctx, scratch, cam, st, body, look, 1, cache);
+			}
 			drawn = st.yaw;
 			moved = false;
 		};
@@ -506,10 +587,13 @@ const GearPreview = ({
 				cam = makeCamera(shot, cv.width, cv.height, MAIN_RIG);
 				moved = true;
 			}
-			if (moved || yaw.current !== drawn) {
+			if (moved || yaw.current !== drawn || !settled) {
 				draw();
 			}
-			if (seen && (turning.current || drag.current || shot !== goal)) {
+			if (
+				seen &&
+				(turning.current || drag.current || shot !== goal || !settled)
+			) {
 				raf = requestAnimationFrame(frame);
 			}
 		};
@@ -541,16 +625,30 @@ const GearPreview = ({
 			wake.current = () => {};
 			refit.current = () => {};
 		};
-	}, [look, body, side, width, height, mesh, view, pose, pid, lefty]);
+	}, [
+		look,
+		body,
+		side,
+		width,
+		height,
+		mesh,
+		view,
+		pose,
+		pid,
+		lefty,
+		card,
+		headIn,
+	]);
 
 	return (
 		<canvas
+			key={painter}
 			ref={canvas}
 			title="Drag to turn"
 			style={{
 				width,
 				height,
-				background: "#c99a5e",
+				background: BG,
 				borderRadius: 6,
 				display: "block",
 				cursor: "grab",
