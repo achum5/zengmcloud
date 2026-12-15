@@ -1,7 +1,7 @@
 import { assert, test } from "vitest";
 import type { BallSeg, Track } from "./director.ts";
 import { rimX } from "./geometry.ts";
-import { handsOnFloor } from "./stepper.ts";
+import { handsOnFloor, ownMovesOffFloor } from "./stepper.ts";
 
 const protect = (
 	left: boolean,
@@ -113,5 +113,44 @@ test("planning a dribble leaves the next floor window intact", () => {
 		);
 		assert.deepEqual(ball.filter((s) => s.t0 >= 3000), after);
 		assert.isAbove(ball.filter((s) => s.t0 < 3000).length, 1);
+	}
+});
+
+test("a one-way move must leave the next crossover in its starting hand", () => {
+	const pid = 2;
+	const handler: Track = {
+		pid,
+		team: 0,
+		start: { x: (47 + rimX(0)) / 2, y: 25 },
+		shown: [[0, true]],
+		moves: [],
+		acts: [],
+		arms: [],
+		faces: [],
+		looks: [],
+	};
+	for (const hand of ["R", "L"] as const) {
+		for (const style of ["cross", "hold"] as const) {
+			const ball: BallSeg[] = [
+				{ kind: "hold", pid, t0: 0, style: "dribble", hand, rate: 2 },
+				{ kind: "hold", pid, t0: 1500, style, hand, rate: 2 },
+			];
+			const next = { ...ball[1]! };
+			ownMovesOffFloor(
+				{
+					tracks: new Map([[pid, handler]]),
+					ball,
+					beats: [],
+					poss: [],
+					cuts: [],
+					end: 2000,
+				},
+				[],
+				() => 1,
+			);
+			assert.deepEqual(ball.at(-1), next);
+			const last = ball.at(-2)!;
+			assert.equal(last.kind === "hold" && last.hand === hand, style === "cross");
+		}
 	}
 });
