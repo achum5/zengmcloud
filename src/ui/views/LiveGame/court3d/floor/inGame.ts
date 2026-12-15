@@ -62,6 +62,7 @@ import {
 	handsOnFloor,
 	hash01,
 	type Sample,
+	STEP_MS as CUT_STEP_MS,
 	toMoves,
 } from "../stepper.ts";
 import {
@@ -267,12 +268,50 @@ export const canStart = (
 	);
 };
 
+// THE PICTURE'S CUTS (see CourtTimeline's cuts): just after one, everyone
+// may be somewhere else - a highlight reel's next clip, its men put where
+// it starts. So the floor plays nothing across one: none of its plays from
+// before one (see afterBeat), nobody's run after a shot on past the next
+// (see spliceFloor). (They come in order.)
+// The last at or before t, if any.
+const cutBy = (tl: CourtTimeline, t: number): number => {
+	let out = -Infinity;
+	for (const c of tl.cuts) {
+		if (c > t) {
+			break;
+		}
+		out = c;
+	}
+	return out;
+};
+// The first after t, if any.
+const cutAfter = (tl: CourtTimeline, t: number): number => {
+	for (const c of tl.cuts) {
+		if (c > t) {
+			return c;
+		}
+	}
+	return Infinity;
+};
+
 // The earliest the floor can have it after the line before: once that
 // beat is over - or, off an offensive board, as soon as the man who got it
 // is back down on the floor with it, and anybody up for it with him (not
 // after he has stood there chinning it: the director's beat for that).
-// `chinned` if it is the board's.
+// `chinned` if it is the board's. And never from before the picture's last
+// cut before `by` (the moment it plays up to): from once everyone is where
+// the cut puts him - on the first step after it, stepped (see stepper.ts).
 const afterBeat = (
+	tl: CourtTimeline,
+	events: readonly RawEvent[],
+	prev: CourtTimeline["beats"][number] | undefined,
+	by: number,
+): { lo: number; chinned?: true } => {
+	const got = afterLine(tl, events, prev);
+	const cut = cutBy(tl, by) + CUT_STEP_MS;
+	return cut > got.lo ? { lo: cut } : got;
+};
+const afterLine = (
 	tl: CourtTimeline,
 	events: readonly RawEvent[],
 	prev: CourtTimeline["beats"][number] | undefined,
@@ -385,7 +424,7 @@ export const shotWindows = (
 			continue;
 		}
 		// (No other line in between: a foul, a timeout, a substitution.)
-		const after = afterBeat(tl, events, beats[bi - 1]);
+		const after = afterBeat(tl, events, beats[bi - 1], release);
 		let lo = Math.max(release - lead, after.lo);
 		for (const [t, s] of tl.poss) {
 			if (t <= release && t > lo - 1 && s === team) {
@@ -590,7 +629,7 @@ export const lossWindows = (
 				};
 			}
 		}
-		const after = afterBeat(tl, events, beats[bi - 1]);
+		const after = afterBeat(tl, events, beats[bi - 1], L);
 		let lo = Math.max(L - lead, after.lo);
 		for (const [t, sd] of tl.poss) {
 			if (t <= L && t > lo - 1 && sd === team) {
@@ -699,7 +738,7 @@ export const foulWindows = (
 				continue;
 			}
 		}
-		const after = afterBeat(tl, events, beats[bi - 1]);
+		const after = afterBeat(tl, events, beats[bi - 1], L);
 		let lo = Math.max(L - lead, after.lo);
 		for (const [t, sd] of tl.poss) {
 			if (t <= L && t > lo - 1 && sd === team) {
@@ -800,7 +839,7 @@ export const hornWindows = (
 		if (!at) {
 			continue;
 		}
-		const after = afterBeat(tl, events, beats[bi - 1]);
+		const after = afterBeat(tl, events, beats[bi - 1], L);
 		let lo = Math.max(L - lead, after.lo);
 		for (const [t, sd] of tl.poss) {
 			if (t <= L && t > lo - 1 && sd === team) {
@@ -1953,6 +1992,9 @@ export const spliceFloor = (
 ): void => {
 	const A = win.ta;
 	const R = win.release;
+	// (The picture's next cut after the shot: nothing of the floor's on past
+	// it - see cutBy.)
+	const cutNext = cutAfter(tl, R);
 	const at = (f: TapeFrame) => A + f.t;
 	// (A pass jumped is caught on the tick: the frame it is in his hands
 	// in, too.)
@@ -2734,7 +2776,7 @@ export const spliceFloor = (
 								? s.t0
 								: undefined
 						: undefined;
-			if (touch !== undefined && touch > R) {
+			if (touch !== undefined && touch > R && touch < cutNext) {
 				touches.push(touch);
 			}
 		}
@@ -2779,6 +2821,7 @@ export const spliceFloor = (
 					(a) =>
 						a.t0 > R &&
 						a.t0 <= glassTill + ms &&
+						a.t0 < cutNext &&
 						a.anim !== "boxOut" &&
 						a.anim !== "fight",
 				)
@@ -2803,6 +2846,7 @@ export const spliceFloor = (
 						!(
 							a.t0 > R &&
 							a.t0 <= glassEnd &&
+							a.t0 < cutNext &&
 							(a.anim === "boxOut" || a.anim === "fight")
 						),
 				);
@@ -2881,15 +2925,20 @@ export const spliceFloor = (
 			};
 			glassEnd = Math.max(glassEnd, t3);
 		}
-		const end = Math.max(
-			heldTill === undefined
-				? R + CHASE_MOST
-				: Math.max(R + CHASE_MOST, heldTill + HELD_EASE + 500),
-			glassEnd + 500,
+		// (None on past the picture's next cut, nor looking ahead past it.)
+		const end = Math.min(
+			cutNext - 1,
+			Math.max(
+				heldTill === undefined
+					? R + CHASE_MOST
+					: Math.max(R + CHASE_MOST, heldTill + HELD_EASE + 500),
+				glassEnd + 500,
+			),
 		);
 		const path: Pt[] = [];
 		const len: number[] = [];
-		for (let t = R; t <= end + CUT_AHEAD + STEP; t += STEP) {
+		const pathEnd = Math.min(end + CUT_AHEAD + STEP, cutNext - 1);
+		for (let t = R; t <= pathEnd; t += STEP) {
 			const q = spotAt(t);
 			const b = path.at(-1);
 			len.push((len.at(-1) ?? 0) + (b ? Math.hypot(q.x - b.x, q.y - b.y) : 0));
@@ -2912,7 +2961,7 @@ export const spliceFloor = (
 								? s.t0
 								: undefined
 						: undefined;
-			if (touch !== undefined && touch > R) {
+			if (touch !== undefined && touch > R && touch < cutNext) {
 				meets.push(Math.round((touch - R) / STEP));
 			}
 		}
@@ -2958,7 +3007,7 @@ export const spliceFloor = (
 				by = Math.min(by, lateBy(R + m0 * STEP, path[m0] ?? gR));
 			}
 			for (const a of tr.acts) {
-				if (a.t0 > R && a.t0 < by + 6000) {
+				if (a.t0 > R && a.t0 < by + 6000 && a.t0 < cutNext) {
 					by = Math.min(by, lateBy(a.t0, spotAt(a.t0)));
 				}
 			}
@@ -3367,6 +3416,7 @@ export const spliceFloor = (
 					(Math.min(
 						...theirs.map(([, g]) => g.till),
 						win.made ? shotA : glassTill,
+						cutNext - 1,
 					) -
 						R) /
 						STEP,
@@ -3462,6 +3512,18 @@ export const spliceFloor = (
 				L = m.t0;
 			}
 		}
+		// (Not from before the picture's last cut: from his first knot after
+		// it - where it puts him.)
+		const cutLast = cutBy(tl, A);
+		if (cutLast > L) {
+			L = A;
+			for (const m of old) {
+				if (m.t0 >= cutLast && m.t0 <= A) {
+					L = m.t0;
+					break;
+				}
+			}
+		}
 		// (The samples' times: every STEP from L. The first after the shot.)
 		const g0 = L + (Math.floor((R - L) / STEP) + 1) * STEP;
 		// After the shot: going after where the director has him, all ten
@@ -3492,7 +3554,7 @@ export const spliceFloor = (
 			SETTLE_MOST,
 			Math.max(SETTLE, Math.hypot(left.x, left.y) * SETTLE_FT),
 		);
-		const B = g0 + chase.length * STEP + (long ? settle : 0);
+		let B = g0 + chase.length * STEP + (long ? settle : 0);
 		let Rt = B;
 		for (const m of old) {
 			if (m.t0 >= B) {
@@ -3504,10 +3566,17 @@ export const spliceFloor = (
 				break;
 			}
 		}
+		// (Handed back no later than the picture's next cut: as the director
+		// has him from it on, wherever it puts him - not eased there.)
+		const cutOff = Rt >= cutNext;
+		if (cutOff) {
+			B = Math.min(B, cutNext);
+			Rt = cutNext;
+		}
 		// (Each sample where he is, then how fast he goes through it - from
 		// the samples either side.)
 		const samples: Sample[] = [];
-		for (let t = L; t <= Rt + 1e-6; t += STEP) {
+		for (let t = L; cutOff ? t < Rt : t <= Rt + 1e-6; t += STEP) {
 			let x: number;
 			let y: number;
 			if (t < A) {

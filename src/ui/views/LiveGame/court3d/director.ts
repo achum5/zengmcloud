@@ -226,6 +226,7 @@ import {
 	stepTimeline,
 } from "./stepper.ts";
 import { clearOfTheBall } from "./possession/clear.ts";
+import { byClip } from "./byClip.ts";
 import { runBackPace, transitionAim, transitionQ } from "./transitionD.ts";
 import { bodyOf as ownBodyOf } from "./possession/body.ts";
 import {
@@ -4467,7 +4468,9 @@ class Director {
 				if (!inside) {
 					continue;
 				}
-				let a = c.t0 - 300;
+				// (Never across a cut of the picture: see clipSpan.)
+				const [c0, c1] = this.clipSpan(c.t0);
+				let a = Math.max(c0, c.t0 - 300);
 				let A = this.posAt(tr.pid, a);
 				const u = dist(A, c.at) > 1 ? unitVec(c.at, A) : c.out;
 				const B = offTheLane(
@@ -4477,17 +4480,23 @@ class Director {
 				// Out to the edge of it, and back on his way after, no faster
 				// than a man can go.
 				for (let n = 0; n < 3; n++) {
-					const need = c.t0 - 50 - Math.max(250, runMs(dist(A, B), SPRINT));
+					const need = Math.max(
+						c0,
+						c.t0 - 50 - Math.max(250, runMs(dist(A, B), SPRINT)),
+					);
 					if (need >= a) {
 						break;
 					}
 					a = need;
 					A = this.posAt(tr.pid, a);
 				}
-				let z = c.t1 + 300;
+				let z = Math.min(c1, c.t1 + 300);
 				let Z = this.posAt(tr.pid, z);
 				for (let n = 0; n < 3; n++) {
-					const need = c.t1 + Math.max(300, runMs(dist(B, Z), SPRINT));
+					const need = Math.min(
+						c1,
+						c.t1 + Math.max(300, runMs(dist(B, Z), SPRINT)),
+					);
 					if (need <= z) {
 						break;
 					}
@@ -4530,13 +4539,15 @@ class Director {
 		// down through the net onto him.)
 		const there = dist(this.posAt(pid, meet.by), meet.at) < 0.5;
 		const { by } = meet;
-		let t0 = there ? by : by - 600;
+		// (Never across a cut of the picture: see clipSpan.)
+		const [c0, c1] = this.clipSpan(by);
+		let t0 = there ? by : Math.max(c0, by - 600);
 		for (let n = 0; n < 3 && !there; n++) {
 			const need = runMs(dist(this.posAt(pid, t0), meet.at), SPRINT) + 150;
-			if (by - t0 >= need) {
+			if (by - t0 >= need || t0 <= c0) {
 				break;
 			}
-			t0 = by - need;
+			t0 = Math.max(c0, by - need);
 		}
 		const P = this.posAt(pid, t0);
 		// (On the floor for it, not out behind the baseline.)
@@ -4572,9 +4583,12 @@ class Director {
 		const next = tr.acts
 			.filter((a) => !IN_PLACE.has(a.anim) && a.t0 > leave)
 			.sort((x, y) => x.t0 - y.t0)[0];
-		const due = next
-			? next.t0 - runMs(dist(R, this.posAt(pid, next.t0)), SPRINT) - 100
-			: Infinity;
+		const due = Math.min(
+			c1,
+			next
+				? next.t0 - runMs(dist(R, this.posAt(pid, next.t0)), SPRINT) - 100
+				: Infinity,
+		);
 		// (One he starts a moment after he is back counts too: he does not
 		// slide off across the floor in the middle of it.)
 		let hold = stepped;
@@ -4598,10 +4612,10 @@ class Director {
 			hold = Math.max(hold, a.t1);
 		}
 		tr.acts.sort((x, y) => x.t0 - y.t0);
-		let z = hold;
+		let z = Math.min(hold, c1);
 		let Z = this.posAt(pid, z);
 		for (let n = 0; n < 80; n++) {
-			if (runMs(dist(R, Z), SPRINT) + 100 <= z - hold) {
+			if (runMs(dist(R, Z), SPRINT) + 100 <= z - hold || z + 100 > c1) {
 				break;
 			}
 			z += 100;
@@ -4628,10 +4642,10 @@ class Director {
 				...(d > 6 ? {} : { face: meet.face }),
 			});
 		}
-		if (stepped > leave) {
+		if (stepped > leave && leave < z) {
 			kept.push({
 				t0: leave,
-				t1: stepped,
+				t1: Math.min(stepped, z),
 				from: { ...V },
 				to: { ...R },
 				anim: "back",
@@ -16621,15 +16635,26 @@ class Director {
 		for (let n = 0; n < 3 && j > 0 && lenOf(moves[j]!) < 2.5; n++) {
 			j--;
 		}
+		// (A run of his own: not the picture cutting to him somewhere else -
+		// see newClip - nor from before it.)
+		const across = (a: Move, b: Move) =>
+			this.cuts.some((c) => c >= a.t0 - 1 && c <= b.t1 + 1);
 		const last = moves[j];
-		if (!o || !last || last.anim !== "run" || dist(last.to, rim) > reach) {
+		if (
+			!o ||
+			!last ||
+			last.anim !== "run" ||
+			dist(last.to, rim) > reach ||
+			across(last, last)
+		) {
 			return undefined;
 		}
 		let k = j;
 		while (
 			k > 0 &&
 			moves[k - 1]!.anim === "run" &&
-			moves[k - 1]!.t1 >= moves[k]!.t0 - 80
+			moves[k - 1]!.t1 >= moves[k]!.t0 - 80 &&
+			!across(moves[k - 1]!, moves[k - 1]!)
 		) {
 			k--;
 		}
@@ -27670,6 +27695,14 @@ class Director {
 		const offense = /^blk|^stl$|^drb$/.test(e.type) ? other(own) : own;
 		this.cuts.push(T);
 		this.clips.push(T);
+		// Whatever anybody was on with in the last clip - a run back the
+		// floor after its basket, a fist pumped, a look - over at the cut:
+		// none of it carries on into this one (see endAtCut).
+		for (const side of [0, 1] as const) {
+			for (const q of this.lineup[side]) {
+				this.endAtCut(q, T);
+			}
+		}
 		this.guarding.clear();
 		this.setOffense(T, offense);
 		const spots = this.setSpots(offense, 0);
@@ -27703,6 +27736,44 @@ class Director {
 		this.motion = 0;
 		this.inboundAt = undefined;
 		this.lastClock = undefined;
+	}
+
+	// The stretch of the picture t is in, between its cuts (see newClip):
+	// from just after the last at or before t - everyone put where it picks
+	// up - to just before the next. A man's runs, his moves laid over a
+	// stretch of time, never reach across either.
+	private clipSpan(t: number): [number, number] {
+		let lo = -Infinity;
+		let hi = Infinity;
+		for (const c of this.cuts) {
+			if (c <= t) {
+				lo = Math.max(lo, c + 1);
+			} else {
+				hi = Math.min(hi, c - 1);
+			}
+		}
+		return [lo, hi];
+	}
+
+	// At a cut of the picture, all of a man's from before it stops there: his
+	// run (see cutShort), what he is doing, his arms, his eyes - and none of
+	// what he was to do after it, he does.
+	private endAtCut(pid: number, T: number) {
+		this.cutShort(pid, T);
+		const tr = this.track(pid);
+		if (!tr) {
+			return;
+		}
+		tr.acts = tr.acts.filter((a) => a.t0 < T);
+		for (const a of tr.acts) {
+			a.t1 = Math.min(a.t1, T);
+		}
+		tr.arms = tr.arms.filter((a) => a.t0 < T);
+		for (const a of tr.arms) {
+			a.t1 = Math.min(a.t1, T);
+		}
+		tr.looks = tr.looks.filter(([t]) => t < T);
+		tr.faces = tr.faces.filter(([t]) => t < T);
 	}
 
 	noteClock(e: RawEvent) {
@@ -37531,15 +37602,18 @@ class Director {
 			// move - not stood for - and a foul, a steal or a block set off
 			// for in time: see possession/through.ts.)
 			if (this.possession) {
-				throughPasses(this.tracks, this.ball, this.spacing);
-				throughPullUps(this.tracks, this.ball, this.spacing);
-				throughJumpers(this.tracks, this.ball);
-				throughContests(this.tracks, this.ball);
-				throughBoards(this.tracks, this.ball);
-				throughReaches(this.tracks, this.ball, this.spacing);
-				throughStands(this.tracks);
-				throughDrives(this.tracks);
-				clearOfTheBall(this.tracks, this.ball, this.spacing);
+				// (A clip of a highlight reel at a time: see byClip.)
+				byClip(this.tracks, this.ball, this.clips, (tracks, ball) => {
+					throughPasses(tracks, ball, this.spacing);
+					throughPullUps(tracks, ball, this.spacing);
+					throughJumpers(tracks, ball);
+					throughContests(tracks, ball);
+					throughBoards(tracks, ball);
+					throughReaches(tracks, ball, this.spacing);
+					throughStands(tracks);
+					throughDrives(tracks);
+					clearOfTheBall(tracks, ball, this.spacing);
+				});
 			}
 			stepTimeline(
 				{
