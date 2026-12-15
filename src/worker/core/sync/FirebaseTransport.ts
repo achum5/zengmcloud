@@ -32,7 +32,8 @@ import { range } from "../../../common/utils.ts";
 import { getAuth } from "firebase/auth";
 import { fetchDeltaOverRest, fetchDocOverRest } from "./v2/restDelta.ts";
 import {
-	decideAdvanceClaim,
+	claimAdvance,
+	settleAdvanceClaim,
 	type AdvanceClaimDoc,
 } from "./advanceClaimPolicy.ts";
 import { decideSimDayClaim, type SimDayClaimDoc } from "./simDayClaimPolicy.ts";
@@ -973,15 +974,21 @@ export class FirebaseTransport implements SyncTransport {
 	}
 
 	// Atomically claim the right to sim one specific step. The transaction
-	// applies decideAdvanceClaim: exactly one device per (draftKey, step) wins
-	// within the lease window, AND a step at or below the stage's high-water mark
-	// can never be claimed again (except crash recovery of the newest,
-	// uncompleted step) - so a stale rejoining device can't re-sim finished
-	// steps and publish regressed state as new history.
+	// applies decideAdvanceClaim (via claimAdvance): exactly one device per
+	// (draftKey, step) wins within the lease window, AND a step at or below the
+	// stage's high-water mark can never be claimed again (except crash recovery
+	// of the newest, uncompleted step) - so a stale rejoining device can't
+	// re-sim finished steps and publish regressed state as new history.
+	//
+	// Why the last claimDraftAdvance returned false: a policy reason
+	// ("lease-held", "step-already-run", "step-completed") or the error.
+	lastAdvanceClaimRejection: string | undefined;
+
 	async claimDraftAdvance(
 		draftKey: string,
 		pick: number,
 		leaseMs: number,
+		run?: string,
 	): Promise<boolean> {
 		const ref = doc(
 			this.db,
@@ -990,31 +997,30 @@ export class FirebaseTransport implements SyncTransport {
 			"control",
 			DRAFT_ADVANCE_DOC_ID,
 		);
+		let rejection: string | undefined;
 		try {
 			await runTransaction(this.db, async (tx) => {
 				const snap = await tx.get(ref);
 				const data = snap.data() as AdvanceClaimDoc | undefined;
-				const decision = decideAdvanceClaim(data, {
+				const result = claimAdvance(data, {
 					draftKey,
 					pick,
 					now: Date.now(),
 					leaseMs,
-				});
-				if (!decision.grant) {
-					throw new Error(`Advance claim rejected: ${decision.reason}`);
-				}
-				tx.set(ref, {
 					holderId: this.clientId,
-					draftKey,
-					pick,
-					at: Date.now(),
-					maxPick: decision.maxPick,
-					completed: false,
+					holderRun: run,
 				});
+				if ("refused" in result) {
+					rejection = result.refused;
+					throw new Error(`Advance claim rejected: ${result.refused}`);
+				}
+				tx.set(ref, result.doc);
 			});
 			this.markContact();
+			this.lastAdvanceClaimRejection = undefined;
 			return true;
-		} catch {
+		} catch (error) {
+			this.lastAdvanceClaimRejection = rejection ?? `error: ${String(error)}`;
 			return false;
 		}
 	}
@@ -1041,7 +1047,36 @@ export class FirebaseTransport implements SyncTransport {
 
 	// Mark this device's claimed step as finished, closing its crash-recovery
 	// re-claim window. Best-effort: a failure just leaves the lease to expire.
-	async completeDraftAdvance(draftKey: string, pick: number): Promise<void> {
+	async completeDraftAdvance(
+		draftKey: string,
+		pick: number,
+		run?: string,
+	): Promise<void> {
+		// (Only called once draftReady has seen the step take effect.)
+		await this.settleDraftAdvance(draftKey, pick, run, {
+			completed: true,
+			verified: true,
+		});
+	}
+
+	// Hand a claimed step back: it ran here and the world didn't move past it
+	// (draftReady's advanceTookEffect), so any device may take it at once.
+	// Best-effort: a failure leaves the step to its lease.
+	async releaseDraftAdvance(
+		draftKey: string,
+		pick: number,
+		run?: string,
+	): Promise<void> {
+		await this.settleDraftAdvance(draftKey, pick, run, { released: true });
+	}
+
+	// Only the claim this device's run holds, still open (settleAdvanceClaim).
+	private async settleDraftAdvance(
+		draftKey: string,
+		pick: number,
+		run: string | undefined,
+		mark: { completed: true; verified: true } | { released: true },
+	): Promise<void> {
 		const ref = doc(
 			this.db,
 			"leagues",
@@ -1053,14 +1088,13 @@ export class FirebaseTransport implements SyncTransport {
 			await runTransaction(this.db, async (tx) => {
 				const snap = await tx.get(ref);
 				const data = snap.data() as AdvanceClaimDoc | undefined;
-				if (
-					data &&
-					data.draftKey === draftKey &&
-					data.pick === pick &&
-					data.holderId === this.clientId
-				) {
-					// (Only called once draftReady has seen the step take effect.)
-					tx.set(ref, { ...data, completed: true, verified: true });
+				const next = settleAdvanceClaim(
+					data,
+					{ draftKey, pick, holderId: this.clientId, holderRun: run },
+					mark,
+				);
+				if (next) {
+					tx.set(ref, next);
 				}
 			});
 			this.markContact();
@@ -1086,6 +1120,7 @@ export class FirebaseTransport implements SyncTransport {
 		day: number,
 		gids: number[],
 		leaseMs: number,
+		run?: string,
 	): Promise<boolean> {
 		const ref = doc(this.db, "leagues", this.code, "control", SIM_DAY_DOC_ID);
 		let rejection: string | undefined;
@@ -1099,6 +1134,8 @@ export class FirebaseTransport implements SyncTransport {
 					gids,
 					now: Date.now(),
 					leaseMs,
+					holderId: this.clientId,
+					holderRun: run,
 				});
 				if (!decision.grant) {
 					rejection = decision.reason;
@@ -1106,6 +1143,14 @@ export class FirebaseTransport implements SyncTransport {
 				}
 				tx.set(ref, {
 					holderId: this.clientId,
+					...(run !== undefined
+						? {
+								holderRun: run,
+								// A resumed claim keeps the slice it was made for.
+								holderGids:
+									decision.resumed && data?.holderGids ? data.holderGids : gids,
+							}
+						: {}),
 					stageKey,
 					day: decision.day,
 					gids: decision.gids,

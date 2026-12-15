@@ -34,7 +34,34 @@ export type AdvanceClaimDoc = {
 	// have seen the world move past it (draftReady's advanceTookEffect). Such a
 	// completion is never false, so the step is never re-claimable.
 	verified?: boolean;
+	// The run of the app that made the claim (one start of its worker,
+	// instanceOwner.ts). The uid alone can't say which copy of the game on a
+	// device asked; the run can. Docs from older clients lack it.
+	holderRun?: string;
+	// Set by the holder when the step it claimed ran and did nothing (the world
+	// didn't move past it): the step is free again at once, for any device,
+	// rather than after its lease.
+	released?: boolean;
 };
+
+// Who is asking: the device (its uid, which the rules make every write carry)
+// and the run of the app on it.
+export type ClaimAsker = { holderId: string; holderRun: string };
+
+// The claim is this very run's own. A claim transaction whose commit landed
+// but whose reply was lost is retried by Firestore, and the retry reads the
+// claim it just wrote; a claim request that timed out here may have landed
+// too. Either way the run asking again is the run that holds it and hasn't
+// run the step - it gets it back, instead of locking itself (and the room)
+// out until the lease runs out. Another copy of the game on the same device
+// is another run, and gets no such pass.
+export const isOwnRunClaim = (
+	existing: Pick<AdvanceClaimDoc, "holderId" | "holderRun">,
+	asker: Partial<ClaimAsker>,
+): boolean =>
+	asker.holderRun !== undefined &&
+	existing.holderRun === asker.holderRun &&
+	existing.holderId === asker.holderId;
 
 export type AdvanceClaimDecision =
 	| { grant: true; maxPick: number }
@@ -63,7 +90,12 @@ export const COMPLETED_RECLAIM_GRACE_MS = 5 * 60_000;
 
 export const decideAdvanceClaim = (
 	existing: AdvanceClaimDoc | undefined,
-	ask: { draftKey: string; pick: number; now: number; leaseMs: number },
+	ask: {
+		draftKey: string;
+		pick: number;
+		now: number;
+		leaseMs: number;
+	} & Partial<ClaimAsker>,
 ): AdvanceClaimDecision => {
 	// No claim yet, or a claim from a different stage: the fence resets with the
 	// stage (stage keys carry season+phase, so steps only compare within one).
@@ -102,6 +134,15 @@ export const decideAdvanceClaim = (
 			}
 			return { grant: false, reason: "step-completed" };
 		}
+		// The asker's own claim, from this same run: it holds the step and
+		// hasn't run it (see isOwnRunClaim).
+		if (existing.pick === ask.pick && isOwnRunClaim(existing, ask)) {
+			return { grant: true, maxPick };
+		}
+		// Handed back by its holder: the step ran and the world didn't move.
+		if (existing.released) {
+			return { grant: true, maxPick };
+		}
 		// Still leased → its holder is presumably mid-advance.
 		if (ask.now - existing.at < ask.leaseMs) {
 			return { grant: false, reason: "lease-held" };
@@ -115,4 +156,63 @@ export const decideAdvanceClaim = (
 	// made this step derivable, so progress must not be blocked on its
 	// completion mark (which is best-effort).
 	return { grant: true, maxPick: ask.pick };
+};
+
+// The claim document a granted ask writes, or why the ask was refused. The
+// Firestore transaction (FirebaseTransport.claimDraftAdvance) writes exactly
+// this, and so does the multi-phone bench (stepTurn.room.test.ts).
+export const claimAdvance = (
+	existing: AdvanceClaimDoc | undefined,
+	ask: {
+		draftKey: string;
+		pick: number;
+		now: number;
+		leaseMs: number;
+		holderId: string;
+		holderRun?: string;
+	},
+): { doc: AdvanceClaimDoc } | { refused: string } => {
+	const decision = decideAdvanceClaim(existing, ask);
+	if (!decision.grant) {
+		return { refused: decision.reason };
+	}
+	return {
+		doc: {
+			holderId: ask.holderId,
+			...(ask.holderRun !== undefined ? { holderRun: ask.holderRun } : {}),
+			draftKey: ask.draftKey,
+			pick: ask.pick,
+			at: ask.now,
+			maxPick: decision.maxPick,
+			completed: false,
+		},
+	};
+};
+
+// A holder settling its claim: done (the step moved the league) or handed back
+// (it ran and didn't). Only the asker's own open claim on that step is
+// touched - never another device's, nor another run's on the same device, nor
+// one already done. Undefined: nothing to write.
+export const settleAdvanceClaim = (
+	existing: AdvanceClaimDoc | undefined,
+	who: {
+		draftKey: string;
+		pick: number;
+		holderId: string;
+		holderRun?: string;
+	},
+	mark: { completed: true; verified: true } | { released: true },
+): AdvanceClaimDoc | undefined => {
+	if (
+		!existing ||
+		existing.draftKey !== who.draftKey ||
+		existing.pick !== who.pick ||
+		existing.holderId !== who.holderId ||
+		(existing.holderRun !== undefined &&
+			existing.holderRun !== who.holderRun) ||
+		existing.completed
+	) {
+		return undefined;
+	}
+	return { ...existing, ...mark };
 };

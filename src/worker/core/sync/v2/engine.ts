@@ -1233,8 +1233,17 @@ export class SyncEngineV2 {
 	}
 
 	// Another device is running a ready-up step it claimed (stepClaim.ts).
+	// Caught up and not restoring, this device's own league says which steps
+	// are already done, so a claim whose "done" mark never landed doesn't hold
+	// the room once the step's result is here.
 	stepClaimedElsewhere(): boolean {
-		return foreignStepClaim(this.transport.clientId) !== undefined;
+		return (
+			foreignStepClaim(
+				this.transport.clientId,
+				Date.now(),
+				this.isCaughtUp() && !this.mustRecoverFromCheckpoint,
+			) !== undefined
+		);
 	}
 
 	isRoomBusy(): boolean {

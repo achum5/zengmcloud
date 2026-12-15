@@ -27,14 +27,35 @@ export const initSyncForegroundNudge = () => {
 		nudgeAutoReconnect();
 	};
 
+	// And whether this page is put away: hidden, on a phone or tablet - the
+	// devices that freeze a hidden page. One put away lets the devices in use
+	// take a shared league's next step first.
+	const freezesWhenHidden = window.matchMedia?.("(pointer: coarse)").matches;
+	const reportAway = (hidden: boolean) => {
+		void toWorker(
+			"main",
+			"setSyncPageAway",
+			Boolean(freezesWhenHidden) && hidden,
+		).catch(() => {});
+	};
+
 	document.addEventListener("visibilitychange", () => {
-		if (document.visibilityState === "visible") {
+		const visible = document.visibilityState === "visible";
+		reportAway(!visible);
+		if (visible) {
 			nudge();
 		}
 	});
 	window.addEventListener("focus", nudge);
 	// pageshow covers a restore from the back/forward cache, which is how iOS
 	// often brings a suspended PWA back.
-	window.addEventListener("pageshow", nudge);
+	window.addEventListener("pageshow", () => {
+		reportAway(document.visibilityState !== "visible");
+		nudge();
+	});
+	window.addEventListener("pagehide", () => {
+		reportAway(true);
+	});
 	window.addEventListener("online", nudge);
+	reportAway(document.visibilityState !== "visible");
 };

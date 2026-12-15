@@ -136,6 +136,8 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// Foreground sync kick from the UI (probe + drain): cloud reads/writes
 	// only, no league mutations, and it must run even mid-catch-up.
 	"syncNudge",
+	// A page put away or back in use: device-local, no league writes.
+	"setSyncPageAway",
 	"resyncSharedLeague",
 	// Draft ready-up: writes only the cloud ready doc, never the league DB. Must
 	// stay available while catching up so a device can ready up mid-draft.

@@ -45,12 +45,18 @@ export const syncDebugLog = (
 	// with zero setup, on the exact session where something misbehaved.
 	// So are the live-game ones - what took or let go of the spoiler hold, and
 	// what a sync held back while it was up: a few lines a game, and without
-	// them a capture cannot say why a final showed early.
+	// them a capture cannot say why a final showed early. And the ready-up
+	// ones - who claimed each step, why a claim was refused, a step done,
+	// stalled or timed out, the free agency boards settled: a few lines a
+	// step, and a room that sat still with everyone ready was untraceable
+	// without them.
 	if (
 		!loggingEnabled &&
 		!event.startsWith("v2:") &&
 		!event.startsWith("live:") &&
-		!event.startsWith("apply:refresh")
+		!event.startsWith("apply:refresh") &&
+		!event.startsWith("phaseReady:") &&
+		!event.startsWith("faBoard:")
 	) {
 		return;
 	}

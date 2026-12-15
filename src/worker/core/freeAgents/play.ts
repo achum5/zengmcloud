@@ -16,6 +16,7 @@ import { collegeRecruitingDay } from "../college/recruiting.ts";
 import { recomputeLocalUITeamOvrs } from "../../util/recomputeLocalUITeamOvrs.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
 import { runAfterActionHook } from "../sync/afterActionHook.ts";
+import { resolveFaBoards } from "../sync/faBoard.ts";
 import {
 	beginRoomAdvance,
 	endRoomAdvance,
@@ -45,6 +46,10 @@ async function playDays(run: SimRun, numDays: number, conditions: Conditions) {
 			// A day holds the room busy, renewed before each day: the smart CPU
 			// may hold the worker for minutes on one (advanceLease.ts).
 			await holdRoomForAdvance();
+			// A shared league's free agency boards settle first, inside the day:
+			// a team's board signing lands with the day it belongs to, ahead of
+			// the AI teams, and a day that doesn't run settles none (faBoard.ts).
+			await resolveFaBoards();
 			if (g.get("college")) {
 				await collegeRecruitingDay();
 			} else {

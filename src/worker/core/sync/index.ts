@@ -52,3 +52,4 @@ export {
 } from "./connect.ts";
 export { beginLotteryReveal } from "./notifications.ts";
 export type { Authority, ChangesetEntry, SyncTransport } from "./types.ts";
+export { setPageAway } from "./pageVisibility.ts";

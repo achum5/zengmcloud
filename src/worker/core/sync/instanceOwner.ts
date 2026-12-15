@@ -27,6 +27,11 @@ const INSTANCE_ID = `${Date.now().toString(36)}-${Math.random()
 	.toString(36)
 	.slice(2)}`;
 
+// This run of the game (one start of its worker). Step claims carry it, so a
+// run asking again for a step it holds is told apart from another copy of
+// the game on the same device (advanceClaimPolicy.ts, simDayClaimPolicy.ts).
+export const syncRunId = (): string => INSTANCE_ID;
+
 type Owner = { id: string; lid: number; at: number };
 
 let stoodDown = false;

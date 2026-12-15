@@ -531,7 +531,10 @@ export interface SyncTransport {
 	// Write the league at a glance (glance.ts) at its id outside the room,
 	// unless the one there is from later on (`pos`). Resolves whether it wrote.
 	// Optional so the in-memory test transport can skip it.
-	publishGlance?(id: string, glance: { pos: number; json: string }): Promise<boolean>;
+	publishGlance?(
+		id: string,
+		glance: { pos: number; json: string },
+	): Promise<boolean>;
 
 	// Share / watch the simmer's auto-play schedule for the room. Optional so the
 	// in-memory test transport can skip them.
@@ -594,14 +597,30 @@ export interface SyncTransport {
 	fetchDraftReady?(): Promise<
 		Record<string, DraftReadyEntry | null> | undefined
 	>;
+	// `run` names the run of the app asking (instanceOwner.ts): the same run
+	// asking again for the step it holds gets it back (advanceClaimPolicy.ts).
 	claimDraftAdvance?(
 		draftKey: string,
 		pick: number,
 		leaseMs: number,
+		run?: string,
 	): Promise<boolean>;
+	// Why the last claimDraftAdvance returned false, when the transport can say.
+	lastAdvanceClaimRejection?: string;
 	// Marks the caller's claimed step finished (closing its crash-recovery
 	// re-claim window; see advanceClaimPolicy.ts). Best-effort.
-	completeDraftAdvance?(draftKey: string, pick: number): Promise<void>;
+	completeDraftAdvance?(
+		draftKey: string,
+		pick: number,
+		run?: string,
+	): Promise<void>;
+	// Hands the caller's claimed step back after it ran without moving the
+	// world, so any device may take it at once. Best-effort.
+	releaseDraftAdvance?(
+		draftKey: string,
+		pick: number,
+		run?: string,
+	): Promise<void>;
 	// The claim document, live: who is running which step (stepClaim.ts).
 	subscribeDraftAdvance?(
 		onChange: (claim: AdvanceClaimDoc | undefined) => void,
@@ -619,6 +638,7 @@ export interface SyncTransport {
 		day: number,
 		gids: number[],
 		leaseMs: number,
+		run?: string,
 	): Promise<boolean>;
 	// Completion is scoped to the gids whose results the caller durably
 	// queued - see simDayClaimPolicy.ts for why a day-level mark wedged rooms.

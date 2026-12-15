@@ -168,9 +168,11 @@ type Candidate = {
 	exp: number;
 };
 
-// Resolve every team's board for the FA day that's about to sim. Runs on the
-// device that won the day-advance claim, right before freeAgentsPlay - so
-// exactly once per day, published with the day's changes.
+// Resolve every team's board for the FA day that's about to sim. Runs at the
+// start of each free agency day (freeAgents/play.ts), inside the day's sim -
+// so exactly once per day that actually runs, published with the day's
+// changes. (It ran just before the day once, and a day that then didn't run
+// left its board signings behind for the retry to settle a second time.)
 export const resolveFaBoards = async (): Promise<void> => {
 	if (g.get("phase") !== PHASE.FREE_AGENCY) {
 		return;
@@ -351,7 +353,8 @@ export const resolveFaBoards = async (): Promise<void> => {
 	});
 
 	// Push the roll outcomes to the teams involved - fire-and-forget on the
-	// notifications channel, fully decoupled from sync.
+	// notifications channel, fully decoupled from sync. Not waited on: the day
+	// this runs in must never hang on a push that isn't answered.
 	const engine = getSyncEngine();
 	if (engine) {
 		for (const item of items) {
@@ -361,18 +364,18 @@ export const resolveFaBoards = async (): Promise<void> => {
 			const winner = item.teams.find((t) => t.tid === item.winnerTid);
 			for (const t of item.teams) {
 				const mine = t.tid === item.winnerTid;
-				try {
-					await engine.publishNotification({
+				void engine
+					.publishNotification({
 						title: mine ? `You won ${item.name}` : `You lost ${item.name}`,
 						body: mine
 							? `Rolled ${item.roll}, your range was ${t.lo}–${t.hi} (${t.oddsPct}%).`
 							: `${winner?.abbrev ?? "Another team"} won: rolled ${item.roll}, your range was ${t.lo}–${t.hi} (${t.oddsPct}%).`,
 						targetTids: [t.tid],
 						path: "free_agents",
+					})
+					.catch(() => {
+						// A missed push is harmless; the results panel has everything.
 					});
-				} catch {
-					// A missed push is harmless; the results panel has everything.
-				}
 			}
 		}
 	}

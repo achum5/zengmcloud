@@ -9,6 +9,7 @@ import { syncDebugLog } from "./debugLog.ts";
 import { isSingleGameSimLabel } from "./actionLabels.ts";
 import { decideSimDayClaim } from "./simDayClaimPolicy.ts";
 import { advanceLeaseMs } from "./advanceLease.ts";
+import { syncRunId } from "./instanceOwner.ts";
 import type { ChangesetEntry, SyncTransport } from "./types.ts";
 import { isCollegeGid } from "../../../common/college.ts";
 
@@ -147,7 +148,13 @@ export const claimSimDayFence = async (
 	lastRejection = undefined;
 	try {
 		granted = await withClaimTimeout(
-			transport.claimSimDay(stageKey(), day, gids, simDayLeaseMs()),
+			transport.claimSimDay(
+				stageKey(),
+				day,
+				gids,
+				simDayLeaseMs(),
+				syncRunId(),
+			),
 		);
 	} catch (error) {
 		syncDebugLog("simDayFence:claim-failed", { day, error: String(error) });
@@ -396,6 +403,8 @@ export const revalidateQueuedSingleGame = async (
 		gids: games.gids,
 		now: Date.now(),
 		leaseMs: simDayLeaseMs(),
+		holderId: transport.clientId,
+		holderRun: syncRunId(),
 	});
 	syncDebugLog("simDayFence:revalidate", {
 		day: games.day,
@@ -413,6 +422,7 @@ export const revalidateQueuedSingleGame = async (
 					games.day,
 					games.gids,
 					simDayLeaseMs(),
+					syncRunId(),
 				),
 			);
 			return granted ? "publish" : "wait";

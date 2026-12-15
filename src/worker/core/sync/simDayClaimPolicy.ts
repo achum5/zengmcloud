@@ -51,6 +51,13 @@ export type SimDayClaimDoc = {
 	// are fenced permanently; a claimed gid missing from here is a slice that
 	// died mid-sim and stays recoverable through the lease.
 	completedGids?: number[];
+	// The run of the app that made the newest claim (instanceOwner.ts), and the
+	// gids that claim asked for. That same run asking again for those games -
+	// a retried transaction that reads its own write, or a claim that timed
+	// out here and landed anyway - gets them back rather than being refused
+	// by its own lease. Docs from older clients lack both.
+	holderRun?: string;
+	holderGids?: number[];
 };
 
 // How long a LEGACY day-level completion keeps fencing a game, measured from
@@ -74,6 +81,8 @@ export type SimDayClaimDecision =
 			// Carried through so a grant never erases completion state; undefined
 			// keeps the doc's legacy shape (or a fresh day's absence of it).
 			completedGids?: number[];
+			// The asker's own newest claim, asked for again by the same run.
+			resumed?: true;
 	  }
 	| { grant: false; reason: string };
 
@@ -85,6 +94,8 @@ export const decideSimDayClaim = (
 		gids: number[];
 		now: number;
 		leaseMs: number;
+		holderId?: string;
+		holderRun?: string;
 	},
 ): SimDayClaimDecision => {
 	// No claim yet, or a claim from a different season: the fence resets.
@@ -157,6 +168,26 @@ export const decideSimDayClaim = (
 			maxDay,
 			gids: merged,
 			completedGids: [],
+		};
+	}
+
+	// The same run asking again for games its newest claim holds and hasn't
+	// finished: its own claim, not a rival's (see holderRun above). Granted
+	// as it stands - the doc already fences these games.
+	if (
+		ask.holderRun !== undefined &&
+		existing.holderRun === ask.holderRun &&
+		existing.holderId === ask.holderId &&
+		existing.holderGids !== undefined &&
+		ask.gids.every((gid) => existing.holderGids!.includes(gid))
+	) {
+		return {
+			grant: true,
+			day: ask.day,
+			maxDay,
+			gids: existing.gids,
+			completedGids: existing.completedGids,
+			resumed: true,
 		};
 	}
 

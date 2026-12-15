@@ -178,6 +178,7 @@ import {
 	publishAutoPlayState,
 	publishLotteryRevealState,
 	refreshSyncUIState,
+	setPageAway,
 	syncNudge,
 	watchLiveBroadcast,
 	pushUnsyncedDays,
@@ -833,6 +834,12 @@ const cancelContractNegotiation = async (pid: number) => {
 
 		return true;
 	}, ["advanceDay", "leagueChange", "newPhase"]);
+};
+
+// A page of the game put away (hidden on a phone or tablet) or back in use
+// (core/sync/pageVisibility.ts).
+const setSyncPageAway = async (away: boolean, conditions: Conditions) => {
+	setPageAway(away, conditions.hostID);
 };
 
 const checkAccount2 = (param: unknown, conditions: Conditions) =>
@@ -9606,6 +9613,7 @@ const api = {
 		reSignAll,
 		realtimeUpdate,
 		refreshSyncUIState,
+		setSyncPageAway,
 		syncNudge,
 		regenerateDraftClass,
 		regenerateSchedule,

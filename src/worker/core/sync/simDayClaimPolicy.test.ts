@@ -228,3 +228,75 @@ describe("decideSimDayClaim", () => {
 		});
 	});
 });
+
+// The sim-day fence had the same self-lockout as the ready-up claim: a claim
+// whose reply was lost (or that timed out here and landed anyway) read as a
+// rival's, and the device in charge couldn't sim its own day till the lease
+// ran out.
+describe("the same run asking again for its own slice", () => {
+	const mine = { holderId: "device-a", holderRun: "run-1" };
+	const own = (over: Partial<SimDayClaimDoc> = {}) =>
+		doc({
+			...mine,
+			holderGids: [409, 410],
+			completedGids: [407, 408],
+			...over,
+		});
+
+	test("REGRESSION: its own open games are granted back, fence unchanged", () => {
+		const d = decideSimDayClaim(own(), {
+			...ask(32, [409, 410]),
+			...mine,
+		});
+		assert.deepStrictEqual(d, {
+			grant: true,
+			day: 32,
+			maxDay: 32,
+			gids: [407, 408, 409, 410],
+			completedGids: [407, 408],
+			resumed: true,
+		});
+	});
+
+	test("a part of its own slice too", () => {
+		const d = decideSimDayClaim(own(), { ...ask(32, [410]), ...mine });
+		assert.isTrue(d.grant);
+	});
+
+	test("games of an earlier slice (not the newest claim's) are still held", () => {
+		const d = decideSimDayClaim(own({ completedGids: [] }), {
+			...ask(32, [407]),
+			...mine,
+		});
+		assert.deepStrictEqual(d, { grant: false, reason: "lease-held" });
+	});
+
+	test("finished games stay fenced, even for their own run", () => {
+		const d = decideSimDayClaim(own({ holderGids: [407, 408, 409, 410] }), {
+			...ask(32, [407]),
+			...mine,
+		});
+		assert.deepStrictEqual(d, {
+			grant: false,
+			reason: "games-already-simmed",
+		});
+	});
+
+	test("another run of the same device is held off", () => {
+		const d = decideSimDayClaim(own(), {
+			...ask(32, [409, 410]),
+			holderId: "device-a",
+			holderRun: "run-2",
+		});
+		assert.deepStrictEqual(d, { grant: false, reason: "lease-held" });
+	});
+
+	test("another device is held off", () => {
+		const d = decideSimDayClaim(own(), {
+			...ask(32, [409, 410]),
+			holderId: "device-b",
+			holderRun: "run-1",
+		});
+		assert.deepStrictEqual(d, { grant: false, reason: "lease-held" });
+	});
+});

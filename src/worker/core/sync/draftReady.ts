@@ -46,7 +46,6 @@ import runPicks from "../draft/runPicks.ts";
 import newPhase from "../phase/newPhase.ts";
 import freeAgentsPlay from "../freeAgents/play.ts";
 import playGames from "../game/play.ts";
-import { resolveFaBoards } from "./faBoard.ts";
 import { getSyncEngine } from "./engineHolder.ts";
 import { runAfterActionHook } from "./afterActionHook.ts";
 import {
@@ -56,12 +55,22 @@ import {
 	holdRoomForAdvance,
 } from "./advanceLease.ts";
 import { syncDebugLog } from "./debugLog.ts";
-import { clearStepClaim, setStepClaim } from "./stepClaim.ts";
-import { stillSyncOwner } from "./instanceOwner.ts";
+import {
+	clearReadyPosition,
+	clearStepClaim,
+	currentStepClaim,
+	setReadyPosition,
+	setStepClaim,
+	type ReadyPosition,
+} from "./stepClaim.ts";
+import { stillSyncOwner, syncRunId } from "./instanceOwner.ts";
+import { StepTurns, type TurnOutcome } from "./stepTurn.ts";
+import { deviceAway } from "./pageVisibility.ts";
 import { getLiveGate } from "../../util/liveGameGate.ts";
 import {
 	allowCrossingNextSimStop,
 	clearCrossingNextSimStop,
+	firstUnplayedDay,
 	getPendingSimStop,
 	getTradeDeadlineGame,
 	setRoomAgreedToStopCheck,
@@ -486,11 +495,10 @@ const getStageInfo = async (): Promise<StageInfo | undefined> => {
 			onClockUser: false,
 			waypoints: [],
 			options,
-			// Resolve everyone's free-agency boards (waiver-style claims + rolls)
-			// BEFORE the day sims, so users sign ahead of the AI teams. Then
-			// freeAgents.play brackets + publishes itself (same as the play menu).
+			// freeAgents.play brackets + publishes itself (same as the play menu),
+			// and the day settles everyone's free agency boards before the AI
+			// teams sign (faBoard.ts): a day that doesn't run settles none.
 			advance: async () => {
-				await resolveFaBoards();
 				await freeAgentsPlay(1, {});
 			},
 		};
@@ -530,7 +538,8 @@ let currentTransport: SyncTransport | undefined;
 let unsubscribe: (() => void) | undefined;
 let evaluateTimer: ReturnType<typeof setInterval> | undefined;
 let latestReady: Record<string, DraftReadyEntry | null> | undefined;
-let advancing = false;
+// This device's turns at ready-up steps (stepTurn.ts).
+const turns = new StepTurns();
 let lastPushed: string | undefined;
 let lastPushedState: MpPhaseReady | undefined;
 
@@ -546,15 +555,9 @@ let readyProbing = false;
 let readyPublishedAt = 0;
 let resubscribeTimer: ReturnType<typeof setTimeout> | undefined;
 
-// The (stage, step) last handed back to the timer, logged once like the
-// refused claim below.
+// The (stage, step) last handed back to the timer, logged once like a
+// refused claim (stepTurn.ts).
 let lastHandedToTimerKey: string | undefined;
-
-// The (stage, step) whose refused claim was last logged, so a steady stuck
-// state - everyone ready, claim refused every 2s tick - leaves ONE line in
-// the sync log instead of hundreds. Without it, the wedge above was invisible
-// in a capture: the room showed ready and the log showed nothing at all.
-let lastClaimRefusedKey: string | undefined;
 
 // The (stage, step, holdout) we last nudged, so the sole-holdout notification
 // fires ONCE per stuck-state instead of every 2s evaluate tick.
@@ -1035,10 +1038,12 @@ const evaluate = async () => {
 			return;
 		}
 		stage = await getStageInfo();
+		await notePosition(stage);
 	} catch {
 		return;
 	}
 	if (!stage) {
+		turns.notDue();
 		pushToUI(undefined);
 		return;
 	}
@@ -1154,8 +1159,10 @@ const evaluate = async () => {
 	void maybeNotifyOnTheClock(engine, stage, stageKey, userTids);
 
 	// ---- Advance? ----
+	if (turns.busy) {
+		return;
+	}
 	if (
-		advancing ||
 		stage.onClockUser ||
 		userTids.length === 0 ||
 		readyTids.length < userTids.length ||
@@ -1164,15 +1171,15 @@ const evaluate = async () => {
 		// This device can't run an advance right now: a sim or phase change is
 		// already in flight here (e.g. this user watching their own game).
 		// Racing for the claim anyway means winning it and then being refused
-		// by the lock, which stalls the step for the whole room until the
-		// lease expires - let a device that can actually sim win instead.
+		// by the lock - let a device that can actually sim win instead.
 		sim.isActive() ||
 		lock.get("newPhase") ||
 		// Someone in charge of simming is advancing the league right now (a
-		// sim, a phase change from the Play menu): the step it is taking may
-		// be this one, and its result not published yet.
+		// sim, a phase change from the Play menu), or another device is running
+		// this very step (stepClaim.ts): its result isn't published yet.
 		engine.isRoomBusy()
 	) {
+		turns.notDue();
 		return;
 	}
 
@@ -1191,135 +1198,141 @@ const evaluate = async () => {
 		return;
 	}
 
-	advancing = true;
-	try {
-		// The advance forks the room if it runs on a stale or half-connected
-		// device, so the same preflight as the worker guard: proven-live
-		// connection, then a fresh read of the log head. catchUp() returns true
-		// ONLY when this pass drained all the way to the head - false means a
-		// fetch failed, more pages remain, or (crucially) another pass was
-		// already in flight, which is exactly the state of a device that just
-		// rejoined and is still swallowing its backlog. Advancing then would
-		// re-derive the "next" step from stale local state and re-sim history
-		// that already ran, publishing regressed state on top of the room's
-		// real progress. Bail and let a later tick advance once genuinely
-		// caught up.
-		await engine.ensureReady();
-		if (!(await engine.verifyConnection(true))) {
-			return;
-		}
-		if (!(await engine.catchUp())) {
-			return;
-		}
-
-		// Re-derive after the catch-up: someone else may have advanced already.
-		const stage2 = await getStageInfo();
-		if (
-			!stage2 ||
-			g.get("phase") !== phase ||
-			stage2.nextStep !== stage.nextStep ||
-			stage2.onClockUser ||
-			!engine.isCaughtUp() ||
-			readyTeamTids(latestReady, g.get("userTids"), stageKey, stage.nextStep)
-				.length < g.get("userTids").length
-		) {
-			return;
-		}
-
-		// Only the copy of the game that syncs on this device - an older copy
-		// still alive behind it has its own, out-of-date picture of the league.
-		if (!(await stillSyncOwner())) {
-			return;
-		}
-
-		// Exactly one device wins this.
-		const claimed = await transport.claimDraftAdvance(
-			stageKey,
-			stage.nextStep,
-			advanceLeaseMs(CLAIM_LEASE_MS),
-		);
-		if (!claimed) {
-			// Usually another device won the race a moment ago. But a room that
-			// shows everyone ready and never advances is diagnosable only by this
-			// line - logged once per stuck step, not every 2s tick.
-			const key = `${stageKey}:${stage.nextStep}`;
-			if (key !== lastClaimRefusedKey) {
-				lastClaimRefusedKey = key;
-				syncDebugLog("phaseReady:claim-refused", {
+	const run = syncRunId();
+	const step = stage.nextStep;
+	let label = stage.nextLabel;
+	let advance = stage.advance;
+	const result = await turns.take(
+		{ stageKey, step, label },
+		{ hidden: deviceAway(), now: Date.now() },
+		{
+			ensureReady: () => engine.ensureReady(),
+			verifyConnection: () => engine.verifyConnection(true),
+			catchUp: () => engine.catchUp(),
+			stillDue: async () => {
+				// Re-derived after the catch-up: someone else may have advanced
+				// already.
+				const stage2 = await getStageInfo();
+				if (
+					!stage2 ||
+					g.get("phase") !== phase ||
+					stage2.nextStep !== step ||
+					stage2.onClockUser ||
+					!engine.isCaughtUp() ||
+					readyTeamTids(latestReady, g.get("userTids"), stageKey, step).length <
+						g.get("userTids").length
+				) {
+					return false;
+				}
+				label = stage2.nextLabel;
+				advance = stage2.advance;
+				// Only the copy of the game that syncs on this device - an older
+				// copy still alive behind it has its own, out-of-date picture of
+				// the league.
+				return stillSyncOwner();
+			},
+			claim: () =>
+				transport.claimDraftAdvance!(
 					stageKey,
-					step: stage.nextStep,
+					step,
+					advanceLeaseMs(CLAIM_LEASE_MS),
+					run,
+				),
+			claimRejection: () => transport.lastAdvanceClaimRejection,
+			run: async () => {
+				// With the smart CPU a step can take minutes (its front offices
+				// at a pick, a free agency day, a phase's market): held busy while
+				// it runs, if this device is in charge of simming
+				// (advanceLease.ts). Without it a step takes a second or two, not
+				// worth two writes a pick.
+				const holdsRoom = g.get("smartCpu");
+				if (holdsRoom) {
+					beginRoomAdvance();
+				}
+				try {
+					if (holdsRoom) {
+						await holdRoomForAdvance();
+					}
+					await advance();
+				} finally {
+					if (holdsRoom) {
+						endRoomAdvance();
+					}
+				}
+			},
+			// Only a step the world actually moved past is done - see
+			// advanceTookEffect for the wedge this prevents.
+			outcome: async (): Promise<TurnOutcome> => {
+				const moved = advanceTookEffect({
+					phaseBefore: phase,
+					stepBefore: step,
+					phaseAfter: g.get("phase"),
+					stageAfter: await getStageInfo(),
 				});
-			}
-			return;
-		}
-
-		syncDebugLog("phaseReady:advance", {
-			stageKey,
-			step: stage.nextStep,
-			label: stage2.nextLabel,
-		});
-
-		// With the smart CPU a step can take minutes (its front offices at a
-		// pick, a free agency day, a phase's market): held busy while it runs,
-		// if this device is in charge of simming (advanceLease.ts). Without
-		// it a step takes a second or two, not worth two writes a pick.
-		const holdsRoom = g.get("smartCpu");
-		if (holdsRoom) {
-			beginRoomAdvance();
-		}
-		try {
-			if (holdsRoom) {
-				await holdRoomForAdvance();
-			}
-			await stage2.advance();
-		} finally {
-			if (holdsRoom) {
-				endRoomAdvance();
-			}
-		}
-
-		// Close this step's re-claim window ONLY when the world actually moved
-		// past the step - see advanceTookEffect for the wedge this prevents.
-		// A stalled advance leaves the claim to its lease, so another attempt
-		// (here or on a device that can sim) gets to run.
-		let tookEffect = false;
-		try {
-			tookEffect = advanceTookEffect({
-				phaseBefore: phase,
-				stepBefore: stage.nextStep,
-				phaseAfter: g.get("phase"),
-				stageAfter: await getStageInfo(),
-			});
-		} catch {
-			// Can't verify - treat as not taken and let the lease cover it.
-		}
-		// Not if the step was discarded (it lost a race to the room and this
-		// device is restoring): sealing it would leave the step done in the
-		// claim and undone in the league, unclaimable for good.
-		if (tookEffect && getSyncEngine()?.isRestoringAfterDiscard()) {
-			syncDebugLog("phaseReady:advance-discarded", {
-				stageKey,
-				step: stage.nextStep,
-			});
-		} else if (tookEffect) {
-			if (transport.completeDraftAdvance) {
-				await transport.completeDraftAdvance(stageKey, stage.nextStep);
-			}
-		} else {
-			syncDebugLog("phaseReady:advance-stalled", {
-				stageKey,
-				step: stage.nextStep,
-			});
-		}
-	} catch (error) {
-		console.error("[sync] ready-up advance failed", error);
-	} finally {
-		advancing = false;
+				if (!moved) {
+					return "stalled";
+				}
+				return getSyncEngine()?.isRestoringAfterDiscard()
+					? "discarded"
+					: "moved";
+			},
+			complete: async () => {
+				await transport.completeDraftAdvance?.(stageKey, step, run);
+			},
+			release: async () => {
+				await transport.releaseDraftAdvance?.(stageKey, step, run);
+			},
+			log: syncDebugLog,
+		},
+	);
+	if (result !== "busy" && result !== "waiting") {
 		// Re-evaluate soon - with everyone still ready, the next step chains.
 		setTimeout(() => {
 			void evaluate();
 		}, 500);
 	}
+};
+
+// Where this device's league stands in ready-up order, noted for the busy
+// check (stepClaim.ts) - only while it is caught up with the room, the one
+// state in which its league says which steps are done.
+const notePosition = async (stage: StageInfo | undefined) => {
+	const engine = getSyncEngine();
+	if (!engine?.isCaughtUp() || engine.isRestoringAfterDiscard()) {
+		clearReadyPosition();
+		return;
+	}
+	setReadyPosition(await readyPosition(stage));
+};
+
+// How far along its stage the league is: the next step when one is up for a
+// ready-up, and otherwise what can be told for certain.
+const readyPosition = async (
+	stage: StageInfo | undefined,
+): Promise<ReadyPosition> => {
+	const season = g.get("season");
+	const phase = g.get("phase");
+	if (stage) {
+		return { season, phase, step: stage.nextStep };
+	}
+	// Out of free agency days, or of draft picks: every step of the stage ran.
+	if (phase === PHASE.FREE_AGENCY || phase === PHASE.DRAFT) {
+		return { season, phase, step: Number.POSITIVE_INFINITY };
+	}
+	if (phase === PHASE.REGULAR_SEASON || phase === PHASE.AFTER_TRADE_DEADLINE) {
+		// A day stop's step is its day. A schedule read, so only when a claim
+		// from this stage stands to be judged.
+		const claim = currentStepClaim();
+		if (
+			claim &&
+			!claim.completed &&
+			!claim.released &&
+			claim.draftKey === stageKeyNow()
+		) {
+			return { season, phase, step: await firstUnplayedDay() };
+		}
+	}
+	return { season, phase };
 };
 
 // Publish this device's ready state: ready through step `untilStep` of the
@@ -1475,7 +1488,6 @@ export const setupDraftReady = (transport: SyncTransport) => {
 	latestReady = undefined;
 	lastHoldoutNotifKey = undefined;
 	lastOnClockNotifKey = undefined;
-	lastClaimRefusedKey = undefined;
 	lastHandedToTimerKey = undefined;
 	// (A transport with no listener has nothing to wait for.)
 	readyKnown = !transport.subscribeDraftReady;
@@ -1509,6 +1521,5 @@ export const teardownDraftReady = () => {
 	latestReady = undefined;
 	lastHoldoutNotifKey = undefined;
 	lastOnClockNotifKey = undefined;
-	lastClaimRefusedKey = undefined;
 	pushToUI(undefined);
 };

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1426,
+		date: "2026-12-15",
+		text: "Shared leagues: ready-up steps (draft picks, free agency days, phase changes) no longer get stuck when the phone running them has a connection hiccup. The steps carry on within seconds, where before everyone could sit on \"Simming…\" for ten minutes. A free agency day's board signings now land with the day itself, so a retried day can never sign twice, and a phone that's put away lets an open one take the next step.",
+	},
+	{
 		n: 1425,
 		date: "2026-12-15",
 		text: "3D games: each part of a game is built about a fifth faster again, on top of yesterday's speed-up, so games get going sooner and phones spend less time working in the background while you watch. The games play out exactly the same.",

@@ -172,3 +172,103 @@ describe("decideAdvanceClaim", () => {
 		});
 	});
 });
+
+// A claim transaction whose commit landed but whose reply was lost is retried
+// by Firestore, and the retry reads the claim it just wrote. A claim that timed
+// out on the device may have landed too. Both used to lock the asker - and the
+// room - out until the lease ran out (ten minutes with the smart CPU).
+describe("the same run asking again for its own claim", () => {
+	const mine = { holderId: "device-a", holderRun: "run-1" };
+	const own = (over: Partial<AdvanceClaimDoc> = {}) =>
+		doc({ ...mine, at: NOW - 1_000, ...over });
+	const askAs = (
+		pick: number,
+		asker: Partial<{ holderId: string; holderRun: string }>,
+	) => ({ ...ask(pick), ...asker });
+
+	test("REGRESSION: a retried claim reads its own write and is granted, not lease-held", () => {
+		assert.deepStrictEqual(decideAdvanceClaim(own(), askAs(40, mine)), {
+			grant: true,
+			maxPick: 40,
+		});
+	});
+
+	test("another copy of the game on the same device (another run) is still held off", () => {
+		assert.deepStrictEqual(
+			decideAdvanceClaim(
+				own(),
+				askAs(40, { holderId: "device-a", holderRun: "run-2" }),
+			),
+			{ grant: false, reason: "lease-held" },
+		);
+	});
+
+	test("another device is still held off", () => {
+		assert.deepStrictEqual(
+			decideAdvanceClaim(
+				own(),
+				askAs(40, { holderId: "device-b", holderRun: "run-1" }),
+			),
+			{ grant: false, reason: "lease-held" },
+		);
+	});
+
+	test("an asker with no run (older client) gets no pass", () => {
+		assert.deepStrictEqual(
+			decideAdvanceClaim(own(), askAs(40, { holderId: "device-a" })),
+			{ grant: false, reason: "lease-held" },
+		);
+	});
+
+	test("a doc from an older client (no run) gives no pass either", () => {
+		assert.deepStrictEqual(
+			decideAdvanceClaim(doc({ at: NOW - 1_000 }), askAs(40, mine)),
+			{ grant: false, reason: "lease-held" },
+		);
+	});
+
+	test("its own completed step stays sealed", () => {
+		assert.deepStrictEqual(
+			decideAdvanceClaim(
+				own({ completed: true, verified: true }),
+				askAs(40, mine),
+			),
+			{ grant: false, reason: "step-completed" },
+		);
+	});
+
+	test("its own older step stays history", () => {
+		assert.deepStrictEqual(
+			decideAdvanceClaim(own({ pick: 41, maxPick: 41 }), askAs(40, mine)),
+			{ grant: false, reason: "step-already-run" },
+		);
+	});
+});
+
+// A step that ran and didn't move the world is handed back at once.
+describe("a released claim", () => {
+	const released = doc({
+		holderId: "device-a",
+		holderRun: "run-1",
+		at: NOW - 1_000,
+		released: true,
+	});
+
+	test("any device may take it, lease or not", () => {
+		assert.deepStrictEqual(
+			decideAdvanceClaim(released, {
+				...ask(40),
+				holderId: "device-b",
+				holderRun: "run-9",
+			}),
+			{ grant: true, maxPick: 40 },
+		);
+	});
+
+	test("it frees only that step: older ones stay history", () => {
+		assert.deepStrictEqual(decideAdvanceClaim(released, ask(39)), {
+			grant: false,
+			reason: "step-already-run",
+		});
+	});
+});

@@ -104,6 +104,23 @@ export const lastNightPlayed = async () => {
 	return last;
 };
 
+// The schedule day of the earliest game still to be played (off-day rows
+// aside), or undefined with none left. A day stop's step is its day
+// (draftReady's stopStep), so every stop before this day has been played.
+export const firstUnplayedDay = async (): Promise<number | undefined> => {
+	let first: number | undefined;
+	for (const game of await idb.cache.schedule.getAll()) {
+		if (
+			!isOffDay(game.homeTid, game.awayTid) &&
+			game.day !== undefined &&
+			(first === undefined || game.day < first)
+		) {
+			first = game.day;
+		}
+	}
+	return first;
+};
+
 export const getPendingSimStop = async (): Promise<
 	SimStopPoint | undefined
 > => {
