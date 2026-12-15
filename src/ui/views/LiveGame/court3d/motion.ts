@@ -212,6 +212,48 @@ const oneRamp = (
 		? { T, v0, v1, vc: v0, ta: 0, td: t, L }
 		: { T, v0, v1, vc: v1, ta: t, td: 0, L };
 };
+// (shapeAt's sums, for a run from v0 to v1 over T: whether a cruise at vc
+// fits both ramps in; how far it takes him; between a cruise that fits (a)
+// and one that doesn't (b), the edge. Written once, not made afresh for
+// every run.)
+const cruiseFits = (
+	v0: number,
+	v1: number,
+	T: number,
+	vc: number,
+	k: number,
+): boolean => ramp(v0, vc, k) + ramp(vc, v1, k) <= T + 1e-9;
+const cruiseFar = (
+	v0: number,
+	v1: number,
+	T: number,
+	vc: number,
+	k: number,
+): number => {
+	const ta = ramp(v0, vc, k);
+	const td = ramp(vc, v1, k);
+	return (
+		rampDist(v0, vc, ta) + vc * Math.max(0, T - ta - td) + rampDist(vc, v1, td)
+	);
+};
+const cruiseEdge = (
+	v0: number,
+	v1: number,
+	T: number,
+	a: number,
+	b: number,
+	k: number,
+): number => {
+	for (let n = 0; n < 28; n++) {
+		const m = (a + b) / 2;
+		if (cruiseFits(v0, v1, T, m, k)) {
+			a = m;
+		} else {
+			b = m;
+		}
+	}
+	return a;
+};
 // The run at `k` times the usual push, if it can be done so.
 const shapeAt = (
 	L: number,
@@ -221,35 +263,12 @@ const shapeAt = (
 	k: number,
 ): RunShape | undefined => {
 	const STEPS = 80;
-	const fits = (vc: number, k: number) =>
-		ramp(v0, vc, k) + ramp(vc, v1, k) <= T + 1e-9;
-	const far = (vc: number, k: number) => {
-		const ta = ramp(v0, vc, k);
-		const td = ramp(vc, v1, k);
-		return (
-			rampDist(v0, vc, ta) +
-			vc * Math.max(0, T - ta - td) +
-			rampDist(vc, v1, td)
-		);
-	};
-	// Between a cruise that fits (a) and one that doesn't (b), the edge.
-	const edge = (a: number, b: number, k: number) => {
-		for (let n = 0; n < 28; n++) {
-			const m = (a + b) / 2;
-			if (fits(m, k)) {
-				a = m;
-			} else {
-				b = m;
-			}
-		}
-		return a;
-	};
 	const hi = Math.max(v0, v1, (2 * L) / T) * 1.5 + 1;
 	// The cruises that fit both ramps in: from the slowest to the fastest.
 	let first = -1;
 	let last = -1;
 	for (let i = 0; i <= STEPS; i++) {
-		if (fits((hi * i) / STEPS, k)) {
+		if (cruiseFits(v0, v1, T, (hi * i) / STEPS, k)) {
 			if (first < 0) {
 				first = i;
 			}
@@ -262,11 +281,22 @@ const shapeAt = (
 		return undefined;
 	}
 	const slow =
-		first > 0 ? edge((hi * first) / STEPS, (hi * (first - 1)) / STEPS, k) : 0;
+		first > 0
+			? cruiseEdge(
+					v0,
+					v1,
+					T,
+					(hi * first) / STEPS,
+					(hi * (first - 1)) / STEPS,
+					k,
+				)
+			: 0;
 	const fast =
-		last < STEPS ? edge((hi * last) / STEPS, (hi * (last + 1)) / STEPS, k) : hi;
+		last < STEPS
+			? cruiseEdge(v0, v1, T, (hi * last) / STEPS, (hi * (last + 1)) / STEPS, k)
+			: hi;
 	// Too little way even easing right off: he has to push harder.
-	if (far(slow, k) > L + 1e-6) {
+	if (cruiseFar(v0, v1, T, slow, k) > L + 1e-6) {
 		return undefined;
 	}
 	// The cruise that gets him farthest in the time - past it, the ramps
@@ -276,7 +306,7 @@ const shapeAt = (
 	for (let n = 0; n < 40; n++) {
 		const m1 = p + (q - p) / 3;
 		const m2 = q - (q - p) / 3;
-		if (far(m1, k) < far(m2, k)) {
+		if (cruiseFar(v0, v1, T, m1, k) < cruiseFar(v0, v1, T, m2, k)) {
 			p = m1;
 		} else {
 			q = m2;
@@ -284,14 +314,14 @@ const shapeAt = (
 	}
 	const best = (p + q) / 2;
 	// Too far to get even so: he has to push harder.
-	if (far(best, k) < L - 1e-6) {
+	if (cruiseFar(v0, v1, T, best, k) < L - 1e-6) {
 		return undefined;
 	}
 	let a = slow;
 	let b = best;
 	for (let n = 0; n < 30; n++) {
 		const m = (a + b) / 2;
-		if (far(m, k) < L) {
+		if (cruiseFar(v0, v1, T, m, k) < L) {
 			a = m;
 		} else {
 			b = m;

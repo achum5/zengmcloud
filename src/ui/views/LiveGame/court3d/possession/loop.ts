@@ -1357,7 +1357,14 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			// it, as soon as his legs say he must. And a pass to him he comes
 			// to meet, in his stretch: there as it gets there.)
 			const end = r.b + STEP_MS;
-			const meet = catches.get(pid)!.find((c) => c.at > t && c.at <= end);
+			const caught = catches.get(pid)!;
+			let meet: (typeof caught)[number] | undefined;
+			for (const c of caught) {
+				if (c.at > t && c.at <= end) {
+					meet = c;
+					break;
+				}
+			}
 			const due = meet ? meet.at : x.helds.get(pid)!.next(end);
 			const commit = meet !== undefined || due - end <= COMMIT_AFTER;
 			const f = commit ? due : end;

@@ -2485,6 +2485,8 @@ let nudgeY = 0;
 const NO_NUDGES: readonly Nudge[] = [];
 
 // The last of a list in time order begun by t (-1 if none yet).
+// (A key it is often read by: an act's start.)
+const byActT0 = (x: { a: { t0: number } }) => x.a.t0;
 const lastBy = <X>(list: X[], t: number, key: (x: X) => number): number => {
 	let lo = 0;
 	let hi = list.length - 1;
@@ -3123,6 +3125,8 @@ const TRAIL_DEEP = 36;
 const TRAIL_OUT: [number, number] = [25, 27.5];
 const TRAIL_SLOT_IN = 2.5;
 
+// (runProgress's ease into its pace and out of it, over the ramp's 0 to 1.)
+const rampCube = (x: number) => x * x * x - (x * x * x * x) / 2;
 // How far along a run (0 to 1) a man is `u` of the way through its `ms`:
 // setting off from a standstill and pulling up at the end, the way the
 // court runs it (see alongRun in evaluate.ts) - or, already going at one
@@ -3140,14 +3144,15 @@ const runProgress = (
 	const ta = setsOff ? Math.min(T / 3, 0.45) : 0;
 	const td = pullsUp ? Math.min(T / 3, 0.38) : 0;
 	const vc = 1 / (T - ta / 2 - td / 2);
-	const ramp = (x: number) => x * x * x - (x * x * x * x) / 2;
 	const s = Math.min(T, Math.max(0, u * T));
 	const d =
 		s < ta
-			? vc * ta * ramp(s / ta)
+			? vc * ta * rampCube(s / ta)
 			: s < T - td
 				? (vc * ta) / 2 + vc * (s - ta)
-				: (vc * ta) / 2 + vc * (s - ta) - vc * td * ramp((s - (T - td)) / td);
+				: (vc * ta) / 2 +
+					vc * (s - ta) -
+					vc * td * rampCube((s - (T - td)) / td);
 	return Math.min(1, Math.max(0, d));
 };
 // How far through a run of `ms` (0 to 1) he is `f` of the way along it.
@@ -29663,6 +29668,10 @@ class Director {
 			}
 			return found;
 		};
+		// (The keys it reads by - made once here, not once a lookup.)
+		const byT0 = (x: { t0: number }) => x.t0;
+		const byFirst = (x: readonly [number, ...unknown[]]) => x[0];
+		const byItself = (x: number) => x;
 		// (A run of his gone straight on into the next the same way - his
 		// dribble on up the floor - is one going on, not a pull-up and a set
 		// off at every one: by the time it is shown the two have run
@@ -29681,7 +29690,7 @@ class Director {
 			return la > 0.3 && lb > 0.3 && (ax * bx + ay * by) / (la * lb) > 0.5;
 		};
 		const whereIn = (tr: Track, t: number): Pt => {
-			const k = lastAt(tr.moves, t, (m) => m.t0);
+			const k = lastAt(tr.moves, t, byT0);
 			if (k < 0) {
 				return tr.start;
 			}
@@ -29711,14 +29720,14 @@ class Director {
 		};
 		const shownAt = (pid: number, t: number): boolean => {
 			const sh = this.track(pid)?.shown ?? [];
-			const k = lastAt(sh, t, (x) => x[0]);
+			const k = lastAt(sh, t, byFirst);
 			return k >= 0 && sh[k]![1];
 		};
 		const ball = this.ball;
 		const endOf = (e: BallEnd, t: number): Pt =>
 			"pid" in e ? where(e.pid, t) : { x: e.x, y: e.y };
 		const ballAt = (t: number): { at: Pt; holder?: number } => {
-			const s = ball[lastAt(ball, t, (x) => x.t0)];
+			const s = ball[lastAt(ball, t, byT0)];
 			if (!s) {
 				return { at: { x: this.ballAt.x, y: this.ballAt.y } };
 			}
@@ -29755,14 +29764,7 @@ class Director {
 		// between two - not shot, loose, or at the line.
 		const liveUntil = (t: number): number => {
 			let end = Infinity;
-			for (
-				let i = Math.max(
-					0,
-					lastAt(ball, t, (x) => x.t0),
-				);
-				i < ball.length;
-				i++
-			) {
+			for (let i = Math.max(0, lastAt(ball, t, byT0)); i < ball.length; i++) {
 				if (!liveSeg(ball, i)) {
 					end = Math.max(t, ball[i]!.t0);
 					break;
@@ -29776,7 +29778,7 @@ class Director {
 			return end;
 		};
 		const firstAfter = (list: number[], t: number) => {
-			const k = lastAt(list, t, (x) => x);
+			const k = lastAt(list, t, byItself);
 			return list[k + 1] ?? Infinity;
 		};
 		const cuts = [...this.cuts].sort((a, b) => a - b);
@@ -29790,7 +29792,7 @@ class Director {
 		// the man on the ball stops it about half court (see BREAK_PICK_UP).
 		const breaks = [...this.breaks].sort((a, b) => a - b);
 		const pickUpAt = (t: number): number => {
-			const b = breaks[lastAt(breaks, t, (x) => x)];
+			const b = breaks[lastAt(breaks, t, byItself)];
 			return b !== undefined && t - b < 12000 && firstAfter(changes, b) > t
 				? BREAK_PICK_UP
 				: PICK_UP;
@@ -30309,7 +30311,7 @@ class Director {
 				// his way when the next thing starts (into a contest, say), all
 				// the way there.
 				let stop = b;
-				const going = planned.moves[lastAt(planned.moves, b, (x) => x.t0)];
+				const going = planned.moves[lastAt(planned.moves, b, byT0)];
 				if (going && this.marking.has(going) && going.t1 > b) {
 					stop = Math.min(going.t1, hard, moves[j]?.t0 ?? Infinity);
 				}
@@ -33013,7 +33015,7 @@ class Director {
 			}
 			const { list, span } = got;
 			let first: { a: Act; i: number } | undefined;
-			for (let k = lastBy(list, t, (x) => x.a.t0); k >= 0; k--) {
+			for (let k = lastBy(list, t, byActT0); k >= 0; k--) {
 				const x = list[k]!;
 				if (t - x.a.t0 > span) {
 					break;
