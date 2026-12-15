@@ -1,24 +1,28 @@
 import { afterAll, assert, beforeAll, describe, test } from "vitest";
-import { PHASE } from "../../../common/constants.ts";
+import { PHASE, PLAYER } from "../../../common/constants.ts";
 import { makeSeededRandom } from "../../../common/random.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { createArenaLeague } from "../../../test/arena/runLeague.ts";
 import { dayWindows } from "../../../common/simWindows.ts";
 import { newRule } from "../../../common/scheduleTime.ts";
-import { game, league, phase, season } from "../index.ts";
+import { draft, freeAgents, game, league, phase, season } from "../index.ts";
 import { getAutoPlayPreview } from "./autoPlayDays.ts";
 import {
 	buildGlance,
 	GLANCE_DAYS,
+	GLANCE_FREE_AGENTS,
 	GLANCE_NEXT_GAMES,
 	glanceIdOf,
 	glancePos,
+	glancePosNow,
+	type Glance,
 } from "./glance.ts";
 import { clearRoomAutoPlay, setRoomAutoPlay } from "./roomAutoPlayClock.ts";
 
-// A real league, a few days into a short season and then into its playoffs:
-// the glance must say exactly what the league's own records and schedule say.
+// A real league, a few days into a short season, into its playoffs and on
+// through its whole year: the glance must say exactly what the league's own
+// records, schedule, draft and free agency say.
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 const realRandom = Math.random;
@@ -270,15 +274,225 @@ describe("glance", () => {
 				toWin: Math.ceil(g.get("numGamesPlayoffSeries", "current")[0]! / 2),
 			});
 		}
+		// (The play-in's losers keep the series that ended their year.)
 		assert.strictEqual(
-			round1.teams.filter((t) => t.series).length,
+			round1.teams.filter((t) => t.series?.round === 0).length,
 			series.length * 2,
 		);
+		assert.deepStrictEqual(round1.playoffRound, {
+			round: 0,
+			name: round1.teams.find((t) => t.series?.round === 0)!.series!.roundName,
+		});
+		for (const t of round1.teams.filter((t2) => t2.series?.round === -1)) {
+			assert.ok(
+				t.series!.won < t.series!.toWin,
+				`${t.abbrev} is out, by the play-in game it lost`,
+			);
+		}
 		// The games so far are playoff games, with the next ones to come.
 		const leader = round1.teams.find((t) => t.tid === series[0]!.home.tid)!;
 		assert.ok(leader.last[0]!.playoffs);
 		// (A whole season simmed.)
 	}, 120_000);
+
+	// What each glance of the year has, wherever it is: small enough for a
+	// widget, and no part from the wrong time of it.
+	const checkYear = (glance: Omit<Glance, "at">) => {
+		assert.isBelow(JSON.stringify(glance).length, 150_000);
+		assert.strictEqual(glance.salaryCap, g.get("salaryCap"));
+		for (const t of glance.teams) {
+			assert.isNumber(t.payroll);
+			assert.isAtMost(t.moves.length, 5);
+		}
+		if (glance.phase !== PHASE.PLAYOFFS) {
+			assert.isUndefined(glance.playoffRound);
+		}
+		if (glance.phase !== PHASE.FREE_AGENCY) {
+			assert.isUndefined(glance.freeAgency);
+		}
+		if (glance.phase < PHASE.DRAFT_LOTTERY) {
+			assert.isUndefined(glance.draft);
+		}
+	};
+
+	test("the year after the playoffs: lottery, draft, re-signing, free agency, preseason", async () => {
+		const s = g.get("season");
+		const posses: number[] = [await glancePosNow()];
+		const step = async () => {
+			const pos = await glancePosNow();
+			assert.isAtLeast(pos, posses.at(-1)!, "the place only goes forward");
+			posses.push(pos);
+		};
+
+		// The rest of the playoffs, into the draft lottery.
+		await game.play(100, conditions);
+		if (g.get("phase") === PHASE.PLAYOFFS) {
+			await phase.newPhase(PHASE.DRAFT_LOTTERY, conditions);
+		}
+		await step();
+		const lottery = await buildGlance();
+		checkYear(lottery);
+		assert.strictEqual(lottery.phase, PHASE.DRAFT_LOTTERY);
+		// Every team that made the playoffs keeps the series that ended its
+		// year; the champion's is the last round's, won.
+		const champ = lottery.teams.find(
+			(t) => t.playoffRoundsWon === lottery.numPlayoffRounds,
+		)!;
+		assert.ok(champ, "a champion");
+		assert.strictEqual(champ.series!.round, lottery.numPlayoffRounds - 1);
+		assert.strictEqual(champ.series!.won, champ.series!.toWin);
+		for (const t of lottery.teams) {
+			if (t.playoffRoundsWon >= 0) {
+				assert.strictEqual(
+					t.series!.round,
+					t.playoffRoundsWon - (t === champ ? 1 : 0),
+				);
+			}
+		}
+		// The draft order before the lottery: every pick of both rounds, the
+		// lottery teams first with their chances at the first pick.
+		const order = lottery.draft!;
+		assert.isFalse(order.drawn);
+		assert.strictEqual(order.picks.length, 2 * g.get("numActiveTeams"));
+		const chances = order.picks.filter((dp) => dp.chance !== undefined);
+		assert.ok(chances.length > 0, "lottery chances");
+		assert.closeTo(
+			chances.reduce((sum, dp) => sum + dp.chance!, 0),
+			1,
+			1e-6,
+		);
+		// (The worst record has the best chance, or ties it.)
+		assert.strictEqual(
+			chances[0]!.chance,
+			Math.max(...chances.map((dp) => dp.chance!)),
+		);
+		assert.ok(order.picks.every((dp) => dp.player === undefined));
+
+		// The draft: the order drawn, and each pick taken names who it took.
+		await phase.newPhase(PHASE.DRAFT, conditions);
+		await step();
+		const drawn = await buildGlance();
+		checkYear(drawn);
+		assert.isTrue(drawn.draft!.drawn);
+		assert.strictEqual(drawn.draft!.picks.length, 2 * g.get("numActiveTeams"));
+		const first = (await draft.getOrder())[0]!;
+		assert.deepInclude(drawn.draft!.picks[0]!, {
+			round: 1,
+			pick: 1,
+			tid: first.tid,
+		});
+		// (Users' picks are theirs to make; the rest are run.)
+		await draft.runPicks({ type: "untilYourNextPick" });
+		await step();
+		const during = await buildGlance();
+		checkYear(during);
+		const taken = (await idb.cache.players.getAll()).filter(
+			(p) => p.draft.year === s && p.draft.round >= 1,
+		);
+		assert.ok(taken.length > 0, "picks were made");
+		for (const p of taken) {
+			const dp = during.draft!.picks.find(
+				(row) => row.round === p.draft.round && row.pick === p.draft.pick,
+			)!;
+			assert.strictEqual(dp.player!.pid, p.pid);
+			assert.strictEqual(dp.tid, p.draft.tid);
+			assert.strictEqual(dp.player!.name, `${p.firstName} ${p.lastName}`);
+		}
+		assert.strictEqual(during.draft!.picks.length, 2 * g.get("numActiveTeams"));
+		// Each team's move: the players it took.
+		for (const p of taken) {
+			const t = during.teams.find((t2) => t2.tid === p.draft.tid)!;
+			assert.ok(
+				t.moves.some((move) => move.type === "drafted" && move.pid === p.pid) ||
+					t.moves.length === 5,
+				`${t.abbrev} drafted ${p.pid}`,
+			);
+		}
+
+		await draft.runPicks({ type: "untilEnd" });
+		await phase.newPhase(PHASE.AFTER_DRAFT, conditions);
+		await step();
+		// (A person runs a team from here on, so it has players to re-sign.)
+		await league.setGameAttributes({ spectator: false });
+		await phase.newPhase(PHASE.RESIGN_PLAYERS, conditions);
+		await step();
+		const resign = await buildGlance();
+		checkYear(resign);
+		// After the draft, every pick it made, in order.
+		assert.ok(resign.draft!.picks.every((dp) => dp.player));
+		// The users' players whose deals are up, with what each asks.
+		const negotiations = (await idb.cache.negotiations.getAll()).filter(
+			(n) => n.resigning,
+		);
+		assert.ok(negotiations.length > 0, "players to re-sign");
+		assert.strictEqual(
+			resign.teams.reduce((sum, t) => sum + (t.expiring?.length ?? 0), 0),
+			negotiations.length,
+		);
+		for (const n of negotiations) {
+			const row = resign.teams
+				.find((t) => t.tid === n.tid)!
+				.expiring!.find((p) => p.pid === n.pid)!;
+			assert.ok(row, `${n.pid} up for a new deal`);
+			assert.isAbove(row.amount!, 0);
+			assert.isBoolean(row.willing);
+		}
+
+		// Free agency: its days left, the best still out there.
+		await phase.newPhase(PHASE.FREE_AGENCY, conditions);
+		await step();
+		const fa = await buildGlance();
+		checkYear(fa);
+		assert.strictEqual(fa.freeAgency!.daysLeft, g.get("daysLeft"));
+		const pool = (
+			await idb.cache.players.indexGetAll("playersByTid", PLAYER.FREE_AGENT)
+		).sort((a, b) => b.value - a.value);
+		assert.deepStrictEqual(
+			fa.freeAgency!.best.map((p) => p.pid),
+			pool.slice(0, GLANCE_FREE_AGENTS).map((p) => p.pid),
+		);
+		assert.ok(fa.freeAgency!.best.every((p) => p.amount! > 0));
+		await freeAgents.play(3, conditions);
+		await step();
+		const later = await buildGlance();
+		assert.strictEqual(later.freeAgency!.daysLeft, fa.freeAgency!.daysLeft - 3);
+		// Signings are moves, with their deals; a player signed away from the
+		// team he last played for is that team's loss.
+		const signed = later.teams.flatMap((t) =>
+			t.moves.filter((move) => move.type === "signed"),
+		);
+		assert.ok(signed.length > 0, "free agents signed");
+		for (const move of signed) {
+			assert.isAbove(move.amount!, 0);
+			if (move.other !== undefined) {
+				const from = later.teams.find((t) => t.tid === move.other)!;
+				assert.ok(
+					from.moves.some((m) => m.type === "lost" && m.pid === move.pid) ||
+						from.moves.length === 5,
+				);
+			}
+		}
+
+		// The new season: last season's record, no draft or free agency.
+		await phase.newPhase(PHASE.PRESEASON, conditions);
+		await step();
+		const pre = await buildGlance();
+		checkYear(pre);
+		assert.strictEqual(pre.season, s + 1);
+		assert.isUndefined(pre.draft);
+		for (const t of pre.teams) {
+			const old = later.teams.find((t2) => t2.tid === t.tid)!;
+			assert.deepStrictEqual(t.prev, {
+				won: old.won,
+				lost: old.lost,
+				tied: old.tied,
+				otl: old.otl,
+				playoffRoundsWon: old.playoffRoundsWon,
+			});
+			assert.isUndefined(t.series);
+		}
+		assert.isAbove(posses.at(-1)!, posses[0]!);
+	}, 300_000);
 });
 
 describe("glance id and position", () => {
@@ -291,14 +505,17 @@ describe("glance id and position", () => {
 
 	test("positions only go forward through a league's life", () => {
 		const order = [
-			{ season: 2025, phase: PHASE.FREE_AGENCY, day: 0 },
-			{ season: 2026, phase: PHASE.EXPANSION_DRAFT, day: 0 },
-			{ season: 2026, phase: PHASE.PRESEASON, day: 0 },
-			{ season: 2026, phase: PHASE.REGULAR_SEASON, day: 1 },
-			{ season: 2026, phase: PHASE.REGULAR_SEASON, day: 160 },
-			{ season: 2026, phase: PHASE.PLAYOFFS, day: 161 },
-			{ season: 2026, phase: PHASE.DRAFT, day: 200 },
-			{ season: 2027, phase: PHASE.PRESEASON, day: 0 },
+			{ season: 2025, phase: PHASE.FREE_AGENCY, step: 1000 },
+			{ season: 2026, phase: PHASE.EXPANSION_DRAFT, step: 0 },
+			{ season: 2026, phase: PHASE.PRESEASON, step: 0 },
+			{ season: 2026, phase: PHASE.REGULAR_SEASON, step: 1 },
+			{ season: 2026, phase: PHASE.REGULAR_SEASON, step: 160 },
+			{ season: 2026, phase: PHASE.PLAYOFFS, step: 161 },
+			{ season: 2026, phase: PHASE.DRAFT, step: 940 },
+			{ season: 2026, phase: PHASE.DRAFT, step: 941 },
+			{ season: 2026, phase: PHASE.FREE_AGENCY, step: 970 },
+			{ season: 2026, phase: PHASE.FREE_AGENCY, step: 971 },
+			{ season: 2027, phase: PHASE.PRESEASON, step: 0 },
 		];
 		for (let i = 1; i < order.length; i++) {
 			assert.isAbove(glancePos(order[i]!), glancePos(order[i - 1]!));

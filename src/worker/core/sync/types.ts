@@ -483,8 +483,10 @@ export interface SyncTransport {
 	getRoomInfo?(): Promise<{ leagueId?: string } | undefined>;
 
 	// Write the league at a glance (glance.ts) at its id outside the room,
-	// unless the one there is from later on (`pos`) or in a newer format
-	// (`v`) - or, with onlyIfBehind, already at this place in this format.
+	// unless the one there is in a newer format (`v`), or in this format from
+	// later on (`pos`) - or, with onlyIfBehind, already at this place. (A
+	// newer format goes over an older one wherever it stands: a place is one
+	// format's.)
 	// Resolves whether it wrote. Optional so the in-memory test transport can
 	// skip it.
 	publishGlance?(

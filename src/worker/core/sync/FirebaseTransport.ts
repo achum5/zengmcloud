@@ -510,11 +510,14 @@ export class FirebaseTransport implements SyncTransport {
 		const ref = doc(this.db, "glance", id);
 		const written = await runTransaction(this.db, async (transaction) => {
 			const there = glanceStanding(await transaction.get(ref));
+			// (A place in the league is one format's: a newer format's glance
+			// is written over an older one wherever it stands.)
 			if (
 				there !== undefined &&
 				(there.v > glance.v ||
-					there.pos > glance.pos ||
-					(onlyIfBehind && there.v === glance.v && there.pos === glance.pos))
+					(there.v === glance.v &&
+						(there.pos > glance.pos ||
+							(onlyIfBehind && there.pos === glance.pos))))
 			) {
 				return false;
 			}
