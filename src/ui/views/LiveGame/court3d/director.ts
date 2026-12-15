@@ -3020,25 +3020,30 @@ const timeTo = (ms: number, f: number): number => {
 	}
 	return (lo + hi) / 2;
 };
-// A cutter must reach the catch before his last strides can take over.
-// Trim distance and time together along the original acceleration curve.
+// Last strides start only once the ball is in hand. A cutter follows
+// the pass along his run. A dribbler can slow his approach to meet
+// the last bounce at the planned gather spot.
 export const gatherOnRun = (
 	ms: number,
 	length: number,
 	back: number,
-	catchMs: number,
+	controlMs: number,
+	approach: "run" | "dribble" = "run",
 ) => {
 	const fraction = 1 - back / length;
 	const at = ms * timeTo(ms, fraction);
-	if (catchMs <= at) {
+	if (controlMs <= at) {
 		return { at, back };
 	}
-	if (catchMs >= ms) {
+	if (approach === "dribble") {
+		return { at: Math.min(ms, controlMs), back };
+	}
+	if (controlMs >= ms) {
 		return { at: ms, back: 0 };
 	}
 	return {
-		at: catchMs,
-		back: length * (1 - runProgress(ms, catchMs / ms)),
+		at: controlMs,
+		back: length * (1 - runProgress(ms, controlMs / ms)),
 	};
 };
 
@@ -16493,7 +16498,8 @@ class Director {
 							ms,
 							la,
 							trim,
-							drive.anim === "run" ? inHands - drive.t0 : -Infinity,
+							inHands - drive.t0,
+							drive.anim,
 						)
 					: undefined;
 			if (gatherRun && gatherRun.back > 0.3) {
