@@ -1599,6 +1599,72 @@ const pastArc = (team: number, p: { x: number; y: number }): number => {
 		: Math.hypot(depth - RIM_INSET, p.y - COURT_H / 2) - 23.75;
 };
 
+// carryThrough reserved the distance to brake to zero. Once a pull-up
+// carries speed into the air, that same distance forces a stall and then
+// a second acceleration. Work back from takeoff along the original drive.
+// SportVU, 17 games (possession/README.md, 8a): median pull-up pace
+// 5.7 ft/s at -600 ms and 4.8 at -400. Keep the individual drift draw.
+const fitPullUp = (
+	run: Move | undefined,
+	gather: Move,
+	release: number,
+	off: number,
+	drift: number,
+): Move | undefined => {
+	if (
+		!run ||
+		run.t1 <= run.t0 ||
+		run.t1 !== gather.t0 ||
+		run.v1 !== gather.v0 ||
+		!gather.v0 ||
+		run.to.x !== gather.from.x ||
+		run.to.y !== gather.from.y ||
+		gather.t0 >= release - 400 ||
+		off <= release - 400
+	) {
+		return;
+	}
+	const dx = gather.to.x - run.from.x;
+	const dy = gather.to.y - run.from.y;
+	const L = Math.hypot(dx, dy);
+	if (L <= 0 || Math.abs(len(run) + len(gather) - L) > 1e-6) {
+		return;
+	}
+	const plant = release - 400;
+	const early = (plant - gather.t0) / 1000;
+	const late = (off - plant) / 1000;
+	const pace = runShape(L, (run.t1 - run.t0) / 1000, run.v0 ?? 0, 0).vc;
+	// Interpolate if he picks up between the two measured samples.
+	const entry = Math.min(pace, 4.8 + (5.7 - 4.8) * Math.min(1, early / 0.2));
+	const brake = Math.min(4.8, entry);
+	const last = ((brake + drift) * late) / 2;
+	const room = last + ((entry + brake) * early) / 2;
+	if (
+		brake < drift ||
+		last < STOOD ||
+		room - last < STOOD ||
+		room > AFTER_MOST * L ||
+		room <= len(gather)
+	) {
+		return;
+	}
+	const back = (d: number) => ({
+		x: gather.to.x - (dx * d) / L,
+		y: gather.to.y - (dy * d) / L,
+	});
+	const at = back(last);
+	run.to = back(room);
+	run.v1 = entry;
+	gather.from = { ...run.to };
+	gather.v0 = entry;
+	gather.steady = true;
+	const stop = { ...gather, t0: plant, t1: off, from: at, v0: brake, v1: drift };
+	gather.to = { ...at };
+	gather.t1 = plant;
+	gather.v1 = brake;
+	return stop;
+};
+
 // Every jumper laid on through the air, where the play has the man go up
 // stood. How many it laid.
 export const throughJumpers = (
@@ -1737,8 +1803,13 @@ export const throughJumpers = (
 		}
 		const laid: Move[] = [];
 		if (came) {
-			A.t1 = off;
-			A.v1 = vd;
+			const stop = drib ? fitPullUp(moves[a - 1], A, f.t0, off, vd) : undefined;
+			if (stop) {
+				laid.push(stop);
+			} else {
+				A.t1 = off;
+				A.v1 = vd;
+			}
 		} else {
 			laid.push({
 				t0: from,
