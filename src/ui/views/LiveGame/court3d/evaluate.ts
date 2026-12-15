@@ -739,14 +739,21 @@ class MoveMemo<V> {
 	}
 }
 // (Worked out once a run - again only if the runs either side of it, or its
-// times, are not what they were.)
+// times, are not what they were.) The runs either side are only pointed at,
+// never held: held, each kept entry kept its neighbours' runs alive, they kept
+// theirs, and a full clean-up had to walk that chain one link a pass with the
+// page stopped - 100-200 ms hitches on phones, worst after a Key Plays cut,
+// when whole stretches of runs are let go at once. A neighbour that has been
+// let go can never be the one asked about, so the answer is the same.
 const runs = new MoveMemo<{
-	prev?: Move;
-	next?: Move;
+	prev?: WeakRef<Move>;
+	next?: WeakRef<Move>;
 	t0: number;
 	t1: number;
 	run: Run;
 }>();
+const sameMove = (r: WeakRef<Move> | undefined, m: Move | undefined) =>
+	r === undefined ? m === undefined : m !== undefined && r.deref() === m;
 const runOf = (tr: Track, k: number): Run => {
 	const mv = runMove(tr, k);
 	const prev = runMoveOr(tr, k - 1);
@@ -754,15 +761,21 @@ const runOf = (tr: Track, k: number): Run => {
 	const got = runs.get(mv);
 	if (
 		got &&
-		got.prev === prev &&
-		got.next === next &&
+		sameMove(got.prev, prev) &&
+		sameMove(got.next, next) &&
 		got.t0 === mv.t0 &&
 		got.t1 === mv.t1
 	) {
 		return got.run;
 	}
 	const run = workRun(tr, mv, prev, next);
-	runs.set(mv, { prev, next, t0: mv.t0, t1: mv.t1, run });
+	runs.set(mv, {
+		prev: prev && new WeakRef(prev),
+		next: next && new WeakRef(next),
+		t0: mv.t0,
+		t1: mv.t1,
+		run,
+	});
 	return run;
 };
 const workRun = (

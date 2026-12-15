@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1434,
+		date: "2026-12-15",
+		text: "3D games on phones: fewer of the long hitches where the game froze for a split second, most of all right after Key Plays skips ahead. Each clean-up of the phone's memory now finishes much faster instead of stopping the game for up to a fifth of a second. The games play out exactly the same.",
+	},
+	{
 		n: 1433,
 		date: "2026-12-15",
 		text: "3D games: after a basket, the team that scored turns and heads back on defense as the ball goes through the net, instead of waiting until the other team takes it out. After a made last free throw, the shooter and the players on the lane head back down the floor right away rather than standing around. A player called off for a substitution leaves from where he is, a timeout stops everyone where they are, and a ball that rolls out of bounds stays out instead of drifting back onto the floor to the player fetching it.",
