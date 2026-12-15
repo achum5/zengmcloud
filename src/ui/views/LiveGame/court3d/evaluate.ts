@@ -13841,9 +13841,11 @@ const knockAt = (
 // of with it, too (a blend carries the bounce as it was in that move:
 // left as it is, his hand in it is wherever it had pushed to, and the top
 // of the bounce drops by that much the frame he changes).
+// A crossover has two different tops. On the way up, preserve the
+// receiving hand in every outgoing pose instead of rewinding to the starting hand.
 const atTop = <T extends { dribble?: number; from?: Blend }>(x: T): T => ({
 	...x,
-	...(x.dribble === undefined ? {} : { dribble: 0 }),
+	...(x.dribble === undefined ? {} : { dribble: x.dribble >= DOWN ? 1 : 0 }),
 	...(x.from ? { from: atTop(x.from) } : {}),
 });
 // WHERE HIS BOUNCE HITS THE FLOOR (his own frame, the ball's middle): beside

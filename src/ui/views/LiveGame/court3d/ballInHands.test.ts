@@ -54,6 +54,18 @@ const gap = (a: { x: number; y: number; z: number }, b: typeof a) =>
 	Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 describe("the ball in his hands", () => {
+	test("a blended crossover starts the next bounce at the receiving hand", () => {
+		const { tl } = compile("hands", 70);
+		// Sample across the hand change during two different movement blends.
+		for (const t of [67_120, 68_880, 184_288]) {
+			const before = drawn(tl, t - 16);
+			const after = drawn(tl, t);
+			assert.isAbove(before.holder ?? -1, -1);
+			assert.equal(after.holder, before.holder);
+			assert.isBelow(Math.abs(after.at.z - before.at.z), 0.3);
+		}
+	});
+
 	test("the ball stays in place as a shot fake gives way to another hold", () => {
 		const { tl } = compile("b", 50);
 		let transitions = 0;
