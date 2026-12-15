@@ -189,15 +189,19 @@ describe("on through the catch", () => {
 	});
 
 	test("a pull-up brakes through pickup into airborne drift without a stall", () => {
-		for (const [sign, distance, start, pickup] of [
+		for (const [sign, distance, start, pickup, arrival = pickup] of [
 			[-1, 16, 0, 1500],
 			[1, 16, 0, 1500],
 			[1, 3.3, 800, 1500],
 			[1, 16, 0, 1100],
+			[1, 8.18, 365, 1064, 1538],
 		] as const) {
 			const x = 22;
 			const shooter = track(
-				[run(start, pickup, x + sign * distance, x), stand(pickup, 4000, x)],
+				[
+					{ ...run(start, arrival, x + sign * distance, x), anim: "dribble" },
+					stand(arrival, 4000, x),
+				],
 				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
 			);
 			const ball: BallSeg[] = [
@@ -212,7 +216,22 @@ describe("on through the catch", () => {
 				},
 			];
 			const tracks = new Map([[1, shooter]]);
-			assert.strictEqual(throughPullUps(tracks, ball), 1);
+			assert.strictEqual(
+				throughPullUps(tracks, ball),
+				arrival === pickup ? 1 : 0,
+			);
+			if (arrival !== pickup) {
+				// A second hold marker does not start a second pickup.
+				const repeated = structuredClone(shooter);
+				const segments: BallSeg[] = [
+					ball[0]!,
+					ball[1]!,
+					{ kind: "hold", t0: 1600, pid: 1, style: "hold" },
+					ball[2]!,
+				];
+				throughJumpers(new Map([[1, repeated]]), segments);
+				assert.strictEqual(repeated.moves[0]!.t1, pickup);
+			}
 			// A required run before landing rules out the drift. Planning
 			// the gather must leave the original approach intact in that case.
 			const blocked = structuredClone(shooter);
@@ -230,6 +249,7 @@ describe("on through the catch", () => {
 				assert.closeTo(plant!.v0!, 4.8, 1e-6);
 			} else {
 				assert.closeTo(Math.abs(drive!.to.x - x), distance * 0.4, 1e-6);
+				assert.strictEqual(drive!.t1, pickup);
 				assert.isBelow(plant!.v0!, 4.8);
 				assert.isAbove(plant!.v0!, air!.v0!);
 			}
