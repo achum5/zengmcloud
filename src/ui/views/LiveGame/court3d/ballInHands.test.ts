@@ -54,6 +54,26 @@ const gap = (a: { x: number; y: number; z: number }, b: typeof a) =>
 	Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 describe("the ball in his hands", () => {
+	test("a loose ball drops from the hand the pass reached", () => {
+		const { tl } = compile("b", 50);
+		let contacts = 0;
+		for (const [i, seg] of tl.ball.entries()) {
+			const prev = tl.ball[i - 1];
+			if (
+				seg.kind === "bounce" &&
+				prev?.kind === "fly" &&
+				"pid" in prev.to &&
+				prev.t1 === seg.t0
+			) {
+				const before = evalBall(tl, seg.t0 - 0.01, () => body);
+				const after = evalBall(tl, seg.t0 + 0.01, () => body);
+				assert.isBelow(gap(before, after), 0.01);
+				contacts++;
+			}
+		}
+		assert.isAbove(contacts, 0);
+	});
+
 	// Taken into his hands - up off his dribble, off the floor - it comes up
 	// into them, not into his picture at his chest in a frame: the ball as
 	// drawn never jumps from one frame to the next while one man has it.
