@@ -9317,6 +9317,18 @@ const ROOM_FAR = 7.6;
 const ROOM_SIDE = 0.9;
 const ROOM_BESIDE = 0.8;
 const ROOM_STEP = 80;
+// (Each man's steps kept - his room, his arms off the men round him, him
+// as he is at them bare, and the curves through them: as far round a frame
+// as anything worked out for it reads them, and a few over. A frame reads
+// the steps two back and three on (see stepMeans); the ball kept off the
+// men on him reads a step more either side (see keepAt), and four on again
+// between frames (see nextStepAhead), each of those him as drawn - his arms
+// off the men round him two back and three on, each of those them bare,
+// their room two back and three on: seven steps back, ten on. Kept only
+// eight, the next a frame wanted pushed out the one after it, and so on
+// round - every step worked out two and three times over, and the steps
+// worked out ahead between frames gone before the frame got to them.)
+const STEPS_KEPT = 24;
 // (In front, to his left, to his right.)
 type Rooms = readonly [number, number, number];
 const roomOf = (along: number, side: number): number =>
@@ -9371,10 +9383,7 @@ const roomStep = (
 	let r = steps.get(g) ?? roomsAhead.get(tr)?.get(g);
 	if (r === undefined) {
 		r = roomNow(tl, tr, g);
-		steps.set(g, r);
-		if (steps.size > 8) {
-			steps.delete(steps.keys().next().value!);
-		}
+		keepIn(steps, g, r, STEPS_KEPT);
 	}
 	return r;
 };
@@ -9401,7 +9410,7 @@ const roomAt = (
 			roomSteps.set(tr, steps);
 		}
 		m = stepMeans(3, g, (h) => roomStep(tl, tr, steps, h));
-		keepIn(curves, g, m, 8);
+		keepIn(curves, g, m, STEPS_KEPT);
 	}
 	const u = (t - g) / ROOM_STEP;
 	const ahead = roomWay(m, 0, u);
@@ -9631,10 +9640,7 @@ const bareAtStep = (tl: CourtTimeline, tr: Track, t: number): Bare => {
 	let b = steps.get(t);
 	if (!b) {
 		b = { st: playerAt(tl, tr.pid, t, true) };
-		steps.set(t, b);
-		if (steps.size > 8) {
-			steps.delete(steps.keys().next().value!);
-		}
+		keepIn(steps, t, b, STEPS_KEPT);
 	}
 	return b;
 };
@@ -9847,10 +9853,7 @@ const tuckStep = (
 	let r = steps.get(g) ?? tucksAhead.get(tr)?.get(g);
 	if (r === undefined) {
 		r = tuckNow(tl, tr, g);
-		steps.set(g, r);
-		if (steps.size > 8) {
-			steps.delete(steps.keys().next().value!);
-		}
+		keepIn(steps, g, r, STEPS_KEPT);
 	}
 	return r;
 };
@@ -9875,7 +9878,7 @@ const tuckAt = (
 			tuckSteps.set(tr, steps);
 		}
 		m = stepMeans(2, g, (h) => tuckStep(tl, tr, steps, h));
-		keepIn(curves, g, m, 8);
+		keepIn(curves, g, m, STEPS_KEPT);
 	}
 	// (Nobody near him over all of it: none.)
 	if (
