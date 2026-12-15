@@ -59,6 +59,7 @@ import {
 	EMBRACES,
 	evalBall,
 	floorSpotOf,
+	jumpingAt,
 	forgetTurns,
 	GRAVITY,
 	yawTarget,
@@ -683,8 +684,10 @@ export const keepBodiesSolid = (
 						r.vy += Y[j]![s + 1]! - Y[j]![s]!;
 					}
 					// Who stays, over the run: the most either is ever set on it.
-					r.wa = Math.max(r.wa, stays(A, t, at));
-					r.wb = Math.max(r.wb, stays(B, t, at));
+					// A grounded player can step around a jump. An airborne
+					// player cannot change direction until touchdown.
+					r.wa = Math.max(r.wa, jumpingAt(A, t) ? 4 : stays(A, t, at));
+					r.wb = Math.max(r.wb, jumpingAt(B, t) ? 4 : stays(B, t, at));
 				}
 			}
 			// (Done with, those not on each other any more.)

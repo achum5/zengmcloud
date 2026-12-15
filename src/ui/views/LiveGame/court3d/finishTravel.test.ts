@@ -66,3 +66,45 @@ test("a blocked dunk without a rim grip brakes after touchdown", { timeout: 60_0
 	assert.closeTo(speed(0.69, 0.79), rise, rise * 0.1);
 	assert.isBelow(speed(0.85, 0.95), rise * 0.5);
 });
+
+test("spacing keeps a blocked dunk on course past a nearby player", { timeout: 60_000 }, async () => {
+	const { compile } = await import("./testGame.ts");
+	const { evalPlayer, floorSpotOf } = await import("./evaluate.ts");
+	const { BODY_MIN } = await import("./solid.ts");
+	for (const seed of ["fall61", "fall69"]) {
+		const { tl } = compile(seed, 10);
+		const tracks = [...tl.tracks.values()].filter(tr => tr.pid >= 0);
+		const [finish] = tracks.flatMap(tr =>
+			tr.acts.filter(a => a.rim?.grip.length === 0).map(a => ({ tr, a })),
+		);
+		assert.isDefined(finish);
+		const { tr, a } = finish!;
+		const at = (phase: number) => a.t0 + (a.t1 - a.t0) * phase;
+		const point = (phase: number) => evalPlayer(tl, tr.pid, at(phase));
+		const start = point(0.45);
+		const middle = point(0.55);
+		const end = point(0.79);
+		// Extrapolate the initial descent in both axes. Equal speed alone
+		// could still conceal a sideways step in midair.
+		const scale = (at(0.79) - at(0.45)) / (at(0.55) - at(0.45));
+		assert.isBelow(Math.hypot(
+			end.x - start.x - scale * (middle.x - start.x),
+			end.y - start.y - scale * (middle.y - start.y),
+		), 0.1);
+		let nearest = Infinity;
+		for (let t = at(0.45); t < at(0.81); t += 10) {
+			const p = floorSpotOf(tr, t)!;
+			for (const other of tracks) {
+				if (other === tr) {
+					continue;
+				}
+				const q = floorSpotOf(other, t);
+				if (q) {
+					nearest = Math.min(nearest, Math.hypot(q.x - p.x, q.y - p.y));
+				}
+			}
+		}
+		assert.isAtLeast(nearest, BODY_MIN - 0.1);
+		assert.isBelow(nearest, 4);
+	}
+});
