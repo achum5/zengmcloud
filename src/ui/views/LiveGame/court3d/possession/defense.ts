@@ -18,7 +18,7 @@ import type { AnimName } from "../poses.ts";
 import { type CourtRatings, levelOf } from "../ratings.ts";
 import { type Body, quicknessOf } from "./body.ts";
 import { type Goal, type Mover, STEP_S, step } from "./movement.ts";
-import { transitionAim, transitionQ } from "../transitionD.ts";
+import { runBackPace, transitionAim, transitionQ } from "../transitionD.ts";
 
 // Who a defender is guarding, from when to when (ms), as the planner has it.
 export type Guard = { t0: number; t1: number; man: number };
@@ -193,6 +193,13 @@ const SHADE: readonly (readonly [number, number])[] = [
 const SAG_SHOOTER = 0.4;
 // Never nearer the rim than this (feet), sunk in off his man.
 const SAG_RIM = 4;
+
+// The ball pushed up the floor at the rim he gets back to: coming at it this
+// fast (ft/s) over the last this long (ms) - or over half court already,
+// his man still up the floor. (The NBA's push: over half court within 4 s
+// of the change, from 80-odd feet out - 9 ft/s and up.)
+export const BACK_PUSH = 9;
+export const BACK_PUSH_MS = 500;
 
 // His man further out from the rim than this (feet) - still coming up the
 // floor - he waits on him where NBA defenders in transition did (see
@@ -468,6 +475,11 @@ export type Guarding = {
 	// if he is the one stepping up into his way, where to.
 	drive?: Seen;
 	help?: Pt;
+	// How much nearer the rim he is than the nearest of theirs (feet; behind
+	// one of them, less than 0), and whether the ball is being pushed up the
+	// floor at it, as he sees them (see BACK_PUSH): how hard he gets back.
+	ahead?: number;
+	pushed?: boolean;
 };
 
 // Before he hands over to the plan (ms), he makes for where it has him:
@@ -667,10 +679,29 @@ export const decide = (
 		need > d.slide + 1 ||
 		(g.handTo?.commit === true && gap > COMMIT_SLIDE);
 	const effort = run || g.on || g.help || g.handTo?.commit ? 1 : OFF_EFFORT;
+	// Getting back, his man still up the floor: no faster than NBA men got
+	// back at (see runBackPace) - as far as he has to go, as far ahead of all
+	// of theirs as he is, harder with the ball pushed at him - however far
+	// off his spot is. (Closing the gap to it over CLOSE_S had him flat out
+	// the whole way back: NBA defenders 50-65, 65-80 and 80 ft and more out
+	// as it changed hands, not pushed at, got back at a median 9.3, 12.8 and
+	// 14.1 ft/s; ours at 11.7, 15.0 and 16.6 - off a missed free throw the
+	// men up top at 12, to the NBA's 6.)
+	const out = Math.hypot(m.x - g.rim.x, m.y - g.rim.y);
+	const w =
+		g.ahead === undefined || beaten || g.handTo?.commit
+			? 0
+			: transShare(Math.hypot(g.man.x - g.rim.x, g.man.y - g.rim.y));
+	const pace =
+		w > 0 && out > Math.hypot(to.x - g.rim.x, to.y - g.rim.y)
+			? runBackPace(1 - (d.back ?? MID), g.pushed === true, out, g.ahead!)
+			: undefined;
 	const goal: Goal = g.planted
 		? { to, toV, effort: 1, face, most: PLANTED }
 		: run
-			? { to, toV, effort }
+			? pace === undefined
+				? { to, toV, effort }
+				: { to, toV, effort, most: pace + (d.body.top - pace) * (1 - w) }
 			: { to, toV, effort, face, most: d.slide };
 	// What it looks like.
 	const v = Math.hypot(m.vx, m.vy);

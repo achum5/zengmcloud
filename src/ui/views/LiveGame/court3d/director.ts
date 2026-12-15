@@ -1843,6 +1843,10 @@ const FT_PLAY_LEAD = 250;
 // ft/s, none of it back - 0.0 ft/s away from the rim, the quartiles -1.0
 // and +1.0; ours, on a jumper's pace, went straight back at 4-7.)
 const FT_BACK_PACE: [number, number] = [1, 2.5];
+// (In as often as back, and up to this far round off the line to the rim
+// either way - radians.)
+const ABOUT_IN = 0.5;
+const ABOUT_ACROSS = 0.7;
 // A man this poor a shooter from where he shoots it (0 to 1, see level)
 // pushes it (see PUSH_JUMPER).
 const PUSH_BELOW = 0.3;
@@ -2652,6 +2656,9 @@ const TRAIL_SPEED = 16;
 // goes by it this far (feet) off the screener's middle: at his shoulder.
 const SCREEN_BY = 150;
 const SCREEN_SHOULDER = 2;
+// A screener holds it until the man it is for has come by his shoulder,
+// and this long (ms) after - the man chasing him run into it.
+const SCREEN_HOLD = 450;
 // A ball screen on the handler's man: as deep toward the rim from the
 // handler as his man plays him, within these (feet), this far to the side
 // of his man, and his man's own shading to a side (at most this) with it
@@ -3705,6 +3712,14 @@ type Running = {
 	// for it - see shotAtOf): the set's spot of that name, for it - or, at
 	// the rim, the side of it its shooter goes in on.
 	shotAt?: { name: string; pt: Pt; pid: number };
+	// Screens set off the ball for a man and not yet come off: his next run
+	// - this step or a later one, the Floppy cutter waiting under the rim
+	// for them - goes off them (see playMove). Each screener and where he is
+	// planted, and when.
+	waiting?: { pid: number; user: number; at: Pt; set: number }[];
+	// When the man a screen was for came by each screener's shoulder: the
+	// screener holds it till then (and a beat).
+	rubbed?: Map<number, number>;
 	// The screen set in the step before, for the defense to play.
 	screen?: {
 		screeners: number[];
@@ -8720,16 +8735,24 @@ class Director {
 	}
 
 	// Back down the floor at the pace NBA men get back at, the ball changed
-	// hands (see runBackPace): his own among them (the man who sits back
-	// deep the one who gets back hard), harder on a break - and, worn down,
-	// a step slower about it. Returns when he is there.
+	// hands (see runBackPace): as far as he has to go and as far ahead of
+	// all of theirs as he is as he sets off, his own among them (the man who
+	// sits back deep the one who gets back hard), harder on a break - and,
+	// worn down, a step slower about it. Returns when he is there.
 	private runBack(pid: number, to: Pt, from: number, flatOut = false) {
 		const worn = this.tired(pid) ?? 0;
+		const them = other(this.teamOf(pid));
+		const rim = { x: rimX(them), y: COURT_H / 2 };
+		const out = dist(this.posAt(pid, from), rim);
+		const ahead =
+			Math.min(...this.slots(them).map((p) => dist(this.posAt(p, from), rim))) -
+			out;
 		return this.go(
 			pid,
 			clampPt(to),
 			from + Math.round(WORN_LATE * worn),
-			runBackPace(1 - backOf(pid), flatOut) * (1 - WORN_SLOWER * worn),
+			runBackPace(1 - backOf(pid), flatOut, out, ahead) *
+				(1 - WORN_SLOWER * worn),
 			"run",
 			undefined,
 			{ effort: flatOut ? BURST : 1 },
@@ -12345,6 +12368,21 @@ class Director {
 				? Math.min(t0, Math.max(prev, this.hasItFrom(pid)))
 				: t0;
 		for (const a of acts) {
+			// (Anything else he has to do first - a screen of his own, the ball
+			// in his hands, a post-up - and the screens waiting for him are let
+			// go: see playMove.)
+			const busy =
+				a.type === "screen"
+					? a.who
+					: a.type === "handoff"
+						? [a.who, a.to]
+						: a.type === "dribble" || a.type === "post"
+							? [a.who]
+							: [];
+			if (run.waiting && busy.length > 0) {
+				const men = busy.map((r) => run.roles[r]);
+				run.waiting = run.waiting.filter((w) => !men.includes(w.user));
+			}
 			if (a.type === "screen") {
 				const user = run.roles[a.for]!;
 				const onBall = BALL_SCREENS.has(a.kind) && this.holder === user;
@@ -12425,6 +12463,9 @@ class Director {
 						);
 					}
 					planted.push({ pid: s, t: there, anim: "screen", look: U });
+					if (!onBall) {
+						(run.waiting ??= []).push({ pid: s, user, at: S, set: there });
+					}
 					set = Math.min(set, there);
 					end = Math.max(end, there + 150);
 				});
@@ -12535,15 +12576,7 @@ class Director {
 								handed !== undefined ? Math.min(t0, handed) : deep(pid),
 								handed !== undefined,
 							)
-						: this.playMove(
-								run,
-								pid,
-								a.to,
-								a.style,
-								by,
-								off ?? before,
-								off !== undefined,
-							);
+						: this.playMove(run, pid, a.to, a.style, by, off ?? before);
 				// On the break nobody waits for the man trailing the play - not
 				// unless it comes to him: jogging up behind it, or on his way to
 				// a spot back up the floor from the ball (the big still coming
@@ -12614,7 +12647,17 @@ class Director {
 			// Planted until the step is over, or until he moves on in it (as he
 			// gets there, even: a handoff and away).
 			const later = this.track(p.pid)?.moves.find((m) => m.t0 >= p.t - 1);
-			const until = Math.min(Math.max(p.t + 450, end), later?.t0 ?? Infinity);
+			// (And, a screen, till the man it was for has come by: see
+			// offScreens.)
+			const rub = run.rubbed?.get(p.pid);
+			const until = Math.min(
+				Math.max(
+					p.t + 450,
+					end,
+					rub !== undefined && rub >= p.t - 1 ? rub + SCREEN_HOLD : 0,
+				),
+				later?.t0 ?? Infinity,
+			);
 			if (until > p.t + 100) {
 				this.act(p.pid, p.anim, p.t, until, { look: p.look });
 			}
@@ -13162,8 +13205,6 @@ class Director {
 		style: string,
 		t0: number,
 		screen: Running["screen"],
-		// The screen is one set for him this step, to come off now.
-		fresh = false,
 	): number {
 		const rim = { x: rimX(run.team), y: COURT_H / 2 };
 		const from = this.posOf(pid);
@@ -13242,17 +13283,23 @@ class Director {
 		// past his shoulder and the man chasing him has run into it - then
 		// rolls, or pops. (A slip leaves it early.)
 		const set = this.track(pid)?.acts.findLast((x) => x.anim === "screen");
+		// (When he came by, if he has: see offScreens.)
+		const rub = run.rubbed?.get(pid);
+		const came =
+			set && rub !== undefined && rub >= set.t0 - 1 ? rub : undefined;
 		if (
-			screen?.screeners.includes(pid) &&
+			(came !== undefined || screen?.screeners.includes(pid)) &&
 			style !== "slip" &&
 			set &&
 			set.t1 >= t0 - 60
 		) {
-			const user = this.track(screen.user)?.moves.findLast(
-				(m) => m.t0 >= t0 - 1,
-			);
-			let by = t0 + 450;
-			if (user) {
+			const user = screen
+				? this.track(screen.user)?.moves.findLast((m) => m.t0 >= t0 - 1)
+				: undefined;
+			let by = t0 + SCREEN_HOLD;
+			if (came !== undefined) {
+				by = came + SCREEN_HOLD;
+			} else if (user) {
 				const dx = user.to.x - user.from.x;
 				const dy = user.to.y - user.from.y;
 				const L2 = dx * dx + dy * dy;
@@ -13267,11 +13314,30 @@ class Director {
 								),
 							)
 						: 0;
-				by = user.t0 + (user.t1 - user.t0) * u + 450;
+				by = user.t0 + (user.t1 - user.t0) * u + SCREEN_HOLD;
 			}
 			t = Math.max(t, Math.min(by, t0 + 1500));
 			set.t1 = Math.max(set.t1, t);
 		}
+		// Screens set off the ball for him and not come off yet - set this
+		// step, or before it: the Floppy cutter waiting under the rim as they
+		// are set - are his to come off on this run (those whose men have not
+		// left them), and gone after it, used or not.
+		const curls =
+			style === "curl" ||
+			style === "rip_cut" ||
+			style === "iverson_cut" ||
+			style === "shallow_cut";
+		const mine = (run.waiting ?? []).filter(
+			(w) => w.user === pid && dist(this.posOf(w.pid), w.at) < 1,
+		);
+		if (run.waiting?.some((w) => w.user === pid)) {
+			run.waiting = run.waiting.filter((w) => w.user !== pid);
+		}
+		const rubs = (s: number, set: number, at: number) => {
+			(run.rubbed ??= new Map()).set(s, at);
+			this.holdScreen(s, set, at + SCREEN_HOLD);
+		};
 		if (style === "v_cut" && dist(from, P) > 6) {
 			// In a few steps, then back out hard: the V.
 			const u = unitVec(from, rim);
@@ -13292,68 +13358,56 @@ class Director {
 				8,
 				"run",
 			);
-		} else if (
-			screen &&
-			screen.user === pid &&
-			(style === "curl" ||
-				style === "rip_cut" ||
-				style === "iverson_cut" ||
-				style === "shallow_cut")
-		) {
-			// Tight around the screen, then on.
-			const u = unitVec(screen.at, rim);
-			const W = clampPt({
-				x: screen.at.x + u.x * 2.2,
-				y: screen.at.y + u.y * 2.2,
-			});
-			if (dist(from, W) > 2 && dist(W, P) > 2) {
-				t = this.go(pid, W, t, speed, "run");
-			}
-		}
-		if (
-			fresh &&
-			screen &&
-			screen.user === pid &&
-			!screen.ball &&
-			style !== "curl" &&
-			style !== "rip_cut" &&
-			style !== "iverson_cut" &&
-			style !== "shallow_cut"
-		) {
-			// Any other way off a screen set for him (two in a row, a
-			// stagger): by each screener's shoulder in turn on his way - not
-			// off past it somewhere it isn't, the screen set for nobody.
-			const A = this.posOf(pid);
-			const L = dist(A, P);
-			if (L > 2) {
-				const u = unitVec(A, P);
-				const by = screen.screeners
-					.map((q) => {
-						const S = this.posOf(q);
-						return {
-							S,
-							along: (S.x - A.x) * u.x + (S.y - A.y) * u.y,
-							side: (S.x - A.x) * -u.y + (S.y - A.y) * u.x,
-						};
-					})
-					.filter(
-						(q) =>
-							q.along > 1 &&
-							q.along < L - 1 &&
-							Math.abs(q.side) > SCREEN_SHOULDER,
-					)
-					.sort((a, b) => a.along - b.along);
-				for (const q of by) {
-					const k = Math.sign(q.side) * SCREEN_SHOULDER;
-					t = this.go(
-						pid,
-						clampPt({ x: q.S.x + u.y * k, y: q.S.y - u.x * k }),
+		} else if (curls && (mine.length > 0 || screen?.user === pid)) {
+			// Tight around the screen, then on: the first set for him on his
+			// way (or the one set for him this step) - and its man holds it
+			// till he has come round.
+			const by = this.offScreens(from, P, mine)[0];
+			const own = screen?.user === pid ? screen : undefined;
+			const S = by ? this.posOf(by.pid) : own?.at;
+			const u = S && unitVec(S, rim);
+			const W = S && u && clampPt({ x: S.x + u.x * 2.2, y: S.y + u.y * 2.2 });
+			if (W && dist(from, W) > 2 && dist(W, P) > 2) {
+				if (by) {
+					t = Math.max(
 						t,
-						speed,
-						"run",
+						by.set + SCREEN_BY - runMs(dist(from, W), this.paced(speed)),
 					);
 				}
+				t = this.go(pid, W, t, speed, "run");
+				const s = by?.pid ?? own?.screeners[0];
+				const at = by?.set ?? own?.set;
+				if (s !== undefined && at !== undefined) {
+					rubs(s, at, t);
+				}
 			}
+		}
+		// Any other way off them: by each screener's shoulder in turn on his
+		// way, his pace carried round each - not off past them somewhere they
+		// aren't, the screens set for nobody. (Not those out of his way - the
+		// far side of a Floppy, read and turned down. Round a curl he goes
+		// tight round the one, above.)
+		if (mine.length > 0 && !curls) {
+			let C = this.posOf(pid);
+			const route = this.offScreens(C, P, mine);
+			const first = route[0];
+			if (first) {
+				// (There once the first is set to come off - not past it first.)
+				t = Math.max(
+					t,
+					first.set + SCREEN_BY - runMs(dist(C, first.W), this.paced(speed)),
+				);
+			}
+			route.forEach((r, j) => {
+				const N = route[j + 1]?.W ?? P;
+				const a = unitVec(C, r.W);
+				const b = unitVec(r.W, N);
+				t = this.go(pid, r.W, t, speed, "run", undefined, {
+					onto: speed * keepThrough(a.x * b.x + a.y * b.y),
+				});
+				rubs(r.pid, r.set, t);
+				C = r.W;
+			});
 		}
 		return this.go(
 			pid,
@@ -13362,6 +13416,61 @@ class Director {
 			speed,
 			style === "walk" || style === "seal" ? "walk" : "run",
 		);
+	}
+
+	// The way off screens set for him, from A to where he is going (P):
+	// each screener on his way, in the order he comes to them, and the spot
+	// at his shoulder he goes by - on his own side of the line on to the
+	// next of them (or to P): pulled in to it from farther out, out round
+	// him from nearer. Those not on his way - behind him, or past where he
+	// is going - he leaves.
+	private offScreens(
+		A: Pt,
+		P: Pt,
+		screens: { pid: number; at: Pt; set: number }[],
+	): { pid: number; W: Pt; set: number }[] {
+		const L = dist(A, P);
+		if (L < 2) {
+			return [];
+		}
+		const u = unitVec(A, P);
+		const on = screens
+			.map((w) => ({
+				w,
+				along: (w.at.x - A.x) * u.x + (w.at.y - A.y) * u.y,
+			}))
+			.filter((q) => q.along > 1 && q.along < L - 1)
+			.sort((a, b) => a.along - b.along);
+		const route: { pid: number; W: Pt; set: number }[] = [];
+		let C = A;
+		on.forEach((q, j) => {
+			const S = q.w.at;
+			const v = unitVec(C, on[j + 1]?.w.at ?? P);
+			const k = (S.x - C.x) * -v.y + (S.y - C.y) * v.x >= 0 ? 1 : -1;
+			const W = clampPt({
+				x: S.x + v.y * k * SCREEN_SHOULDER,
+				y: S.y - v.x * k * SCREEN_SHOULDER,
+			});
+			route.push({ pid: q.w.pid, W, set: q.w.set });
+			C = W;
+		});
+		return route;
+	}
+
+	// The screen he set at `set` held till `till` - the man it was for come
+	// by his shoulder, the man chasing him run into it - unless he is off
+	// again before then. (One set this step is held to the step's end
+	// already: see runStep.)
+	private holdScreen(pid: number, set: number, till: number) {
+		const tr = this.track(pid);
+		const act = tr?.acts.findLast(
+			(x) => x.anim === "screen" && x.t0 >= set - 2 && x.t0 <= till,
+		);
+		if (!tr || !act) {
+			return;
+		}
+		const on = tr.moves.find((m) => m.t0 >= act.t0 - 1);
+		act.t1 = Math.max(act.t1, Math.min(till, on?.t0 ?? Infinity));
 	}
 
 	// A handoff: he comes to the man with the ball and takes it off his hip;
@@ -19490,6 +19599,11 @@ class Director {
 		// How quick (ft/s, his own draw between) the shooter's men out on
 		// the floor drift back while it is up (see SHOT_BACK_PACE).
 		backPace: [number, number] = SHOT_BACK_PACE,
+		// Easing about out there at that pace instead, not on their way back:
+		// a free throw, the ball dead till it comes off the rim, them set out
+		// past the arc before it went up - nothing to get back from (see
+		// FT_BACK_PACE).
+		about = false,
 	) {
 		// Everybody plays it as it goes up: into each other well before it
 		// comes down.
@@ -19506,6 +19620,34 @@ class Director {
 		const rim = { x: rimX(team), y: COURT_H / 2 };
 		const dir = attackDir(team);
 		const busy = [...busy0];
+		// Where one of the shooter's men out on the floor drifts to while it
+		// is up, `k` feet: back, toward the middle a little (no further than
+		// half court) - or, easing `about`, a step in or a step back,
+		// whichever his own draw has, a little across, till it comes off the
+		// rim. (NBA tracking, 6 games, the men up top while a free throw is
+		// up: going a median 1.4 ft/s, 0.1 of it in, the quartiles 1.2 in and
+		// 0.7 out, 0.5 across - and no further back half a second after it
+		// got there.)
+		// (Easing about: only while it is up - then he reads it.)
+		const backOn = about ? 0 : SHOT_BACK_ON;
+		const easeOff = (M: Pt, k: number, draw: () => number): Pt => {
+			if (about) {
+				const u = unitVec(rim, M);
+				const s = draw() < ABOUT_IN ? -1 : 1;
+				const a = (2 * draw() - 1) * ABOUT_ACROSS;
+				const c = Math.cos(a);
+				const n = Math.sin(a);
+				return clampPt({
+					x: M.x + s * k * (u.x * c - u.y * n),
+					y: M.y + s * k * (u.x * n + u.y * c),
+				});
+			}
+			const x = M.x - dir * k;
+			return clampPt({
+				x: (x - COURT_W / 2) * dir < 0 ? COURT_W / 2 : x,
+				y: M.y + (COURT_H / 2 - M.y) * 0.3,
+			});
+		};
 		// When he is free to: done running where he was going, done with what
 		// he was doing (a contest of the shot, say).
 		const readyAt = (pid: number): number => {
@@ -19650,20 +19792,15 @@ class Director {
 				const pace = backPace[0] + (backPace[1] - backPace[0]) * draw();
 				const k = Math.min(
 					SHOT_BACK_MOST,
-					(pace * Math.max(0, until + SHOT_BACK_ON - r0)) / 1000,
+					(pace * Math.max(0, until + backOn - r0)) / 1000,
 				);
-				// (No further than half court.)
-				const x = M.x - dir * k;
-				const back = clampPt({
-					x: (x - COURT_W / 2) * dir < 0 ? COURT_W / 2 : x,
-					y: M.y + (COURT_H / 2 - M.y) * 0.3,
-				});
+				const back = easeOff(M, k, draw);
 				const going = unitVec(M, back);
 				const away = unitVec(rim, M);
 				const facing = going.x * away.x + going.y * away.y > BACK_FACING;
 				const v = Math.min(
 					pace,
-					(dist(M, back) * 1000) / Math.max(250, until + SHOT_BACK_ON - r0),
+					(dist(M, back) * 1000) / Math.max(250, until + backOn - r0),
 				);
 				this.go(
 					pid,
@@ -19841,7 +19978,7 @@ class Director {
 				const M = this.posOf(pid);
 				const out = dist(M, rim);
 				const draw = luck(pid, until - SHOT_IDLE_LEAST);
-				const left = Math.max(250, until + SHOT_BACK_ON - r0);
+				const left = Math.max(250, until + backOn - r0);
 				let to: Pt;
 				let pace: number;
 				if (this.teamOf(pid) === team) {
@@ -19853,11 +19990,7 @@ class Director {
 					} else {
 						pace = backPace[0] + (backPace[1] - backPace[0]) * draw();
 						const k = Math.min(SHOT_BACK_MOST, (pace * left) / 1000);
-						const x = M.x - dir * k;
-						to = clampPt({
-							x: (x - COURT_W / 2) * dir < 0 ? COURT_W / 2 : x,
-							y: M.y + (COURT_H / 2 - M.y) * 0.3,
-						});
+						to = easeOff(M, k, draw);
 						pace = Math.min(pace, (dist(M, to) * 1000) / left);
 					}
 				} else {
@@ -21438,9 +21571,16 @@ class Director {
 
 	// Everybody else near it as it comes down plays it too - out of his
 	// box-out as it comes loose (`loose`), a step or two at it, a beat behind
-	// the man who gets it, theirs with a hand out at it - rather than stood
-	// there watching. (Not one busy with anything else, or on his way
-	// somewhere.)
+	// the man who gets it - rather than stood there watching: his mates in
+	// to him, and of theirs the one with a play on it, a hand out at it. The
+	// rest of theirs see it gone and are off (see getBack), not a step in at
+	// a ball the other man has. (NBA tracking, 6 games, the shooting team
+	// after a defensive board: a man as near it as the one who got it went
+	// on fighting for it till 0.4-0.6 s after he had it; 2-12 ft further
+	// from it, he turned back 0.2-0.4 s before - off the lane on a missed
+	// free throw, a median 0.2 s before. Ours, every man within 8 ft of it
+	// stepping in, turned 0.5 s after.) (Not one busy with anything else,
+	// or on his way somewhere.)
 	private scramble(
 		r: number,
 		tc: number,
@@ -21455,9 +21595,10 @@ class Director {
 			Math.max(tc - SCRAMBLE_MAX, loose + READ_MS),
 		);
 		const mine = this.teamOf(r);
-		// (A hand at it in the picture from only the nearest of theirs, and
-		// only one near enough to get it there - not every one of them in
-		// the lane swiping at it: the rest step in, no more. See Act.quiet.)
+		// (The one of theirs with a play on it: the nearest, and only one
+		// near enough to get a hand to it there. Down on the floor the rest
+		// of them break for it too, a hand at it in the picture from him
+		// alone - not every one of them swiping at it. See Act.quiet.)
 		const near = (p: number) => dist(this.posAt(p, t0), at);
 		const swiper = this.slots(other(mine))
 			.filter((p) => near(p) <= SCRAMBLE_SWIPE)
@@ -21484,7 +21625,10 @@ class Director {
 			}
 			const P = this.posAt(p, t0);
 			const d = dist(P, at);
-			if (d > (floor ? SCRAMBLE_LOOSE : SCRAMBLE_FT)) {
+			if (
+				d > (floor ? SCRAMBLE_LOOSE : SCRAMBLE_FT) ||
+				(!floor && this.teamOf(p) !== mine && p !== swiper)
+			) {
 				continue;
 			}
 			this.letGo(p, t0, true);
@@ -21504,8 +21648,10 @@ class Director {
 					BURST,
 				);
 			}
+			// (The rest of theirs after it on the floor with him, only till it
+			// is had - then off: no swipe at it to follow through.)
 			if (this.teamOf(p) !== mine) {
-				this.act(p, "reach", tc - 220, tc + 260, {
+				this.act(p, "reach", tc - 220, p === swiper ? tc + 260 : tc, {
 					face,
 					look: { x: at.x, y: at.y },
 					...(p === swiper ? {} : { quiet: true as const }),
@@ -24572,6 +24718,7 @@ class Director {
 				undefined,
 				undefined,
 				FT_BACK_PACE,
+				true,
 			);
 		}
 		// (Done with, before the next.)

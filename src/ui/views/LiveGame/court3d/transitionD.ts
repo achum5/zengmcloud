@@ -219,17 +219,42 @@ export const transitionAim = (
 
 // HOW HARD HE GETS BACK: each defender 50 ft or more from the rim he now
 // defends as the ball changes hands, his quickest second running back to
-// it in the five after - the 10th, 25th, 50th, 75th, 90th percentiles - on
-// a push (the ball over half court within 4 s) and not. (15 SportVU games
-// of 2015-16, the 6 the 3D game is measured against held out: 7,600 runs
-// back. None quicker than 19 ft/s at the 90th - nobody runs back flat out
-// the way he would after a loose ball.)
+// it in the five after - by how far he has to go and how far ahead of all
+// of theirs he already is. (15 SportVU games of 2015-16, the 6 the 3D game
+// is measured against held out: 7,600 runs back. The median, at 60 ft out
+// with none of theirs behind him, 13.5 ft/s on a push - the ball over half
+// court within 4 s - and 11.1 not; 0.14 ft/s more a foot further out he
+// is, from 50 ft to 95, and 0.10 less a foot nearer the rim he is than the
+// nearest of theirs, to 25 ft: the man already back with nobody ahead of
+// him eases back, the man the length of the floor away runs - within two
+// tenths of the median in every band. A man's own draw about it the 10th,
+// 25th, 50th, 75th, 90th percentiles of what is left. None quicker than 19
+// ft/s at the 90th - nobody runs back flat out the way he would after a
+// loose ball. Off a missed free throw the men up top, 52 ft out and 14
+// ahead, got back at 6.1 ft/s, the men off the lane at 13.4, the shooter
+// 11.6; ours, on one draw for every man wherever he was, at 11.0, 16.7 and
+// 15.6.)
+const RUN_BACK_AT = { push: 13.5, not: 11.1 };
+const RUN_BACK_OUT: [number, number] = [50, 95];
+const RUN_BACK_FAR = 0.14;
+const RUN_BACK_AHEAD = 25;
+const RUN_BACK_EASE = 0.1;
 // prettier-ignore
-export const RUN_BACK_PUSH = [10.4, 12.5, 14.6, 16.8, 18.7];
+const RUN_BACK_PUSH = [-3.0, -1.5, 0, 1.7, 3.4];
 // prettier-ignore
-export const RUN_BACK = [7.6, 9.9, 12.3, 14.3, 15.8];
+const RUN_BACK = [-3.4, -1.7, 0, 1.5, 2.8];
 
 // How fast (ft/s) a defender gets back, at `q` (0-1) among NBA men -
-// harder on a push.
-export const runBackPace = (q: number, push: boolean): number =>
+// harder on a push: `out` feet from the rim he gets back to, `ahead` feet
+// nearer it than the nearest of theirs (behind one of them: less than 0).
+export const runBackPace = (
+	q: number,
+	push: boolean,
+	out: number,
+	ahead: number,
+): number =>
+	(push ? RUN_BACK_AT.push : RUN_BACK_AT.not) +
+	RUN_BACK_FAR *
+		(Math.min(RUN_BACK_OUT[1], Math.max(RUN_BACK_OUT[0], out)) - 60) -
+	RUN_BACK_EASE * Math.min(RUN_BACK_AHEAD, Math.max(0, ahead)) +
 	atQ(push ? RUN_BACK_PUSH : RUN_BACK, q);

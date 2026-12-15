@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1451,
+		date: "2026-12-15",
+		text: "3D games: defenders now get back on defense at the pace real NBA players do, jogging back when they are already ahead of the play and nobody is pushing the ball, and running harder the farther they have to go or when the ball is pushed at them, instead of sprinting flat out every time. After a missed free throw, the players on the lane who can't get to the rebound head back as soon as it's taken, and the players up top no longer drift back while the ball is in the air. In set plays, players now run off the screens set for them.",
+	},
+	{
 		n: 1450,
 		date: "2026-12-15",
 		text: "3D games: players' eyes, eyebrows and mouths aren't drawn on their faces any more. Each player has real eyes with colored irises, eyelids and lashes, eyebrows made of hair in his hair color, closed lips with some color to them, and ears with their folds. Faces still follow each player's picture, so you can tell who's who. Mouths stay closed for now, so smiles from the pictures don't show.",

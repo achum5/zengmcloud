@@ -418,12 +418,14 @@ describe("3D director", () => {
 	// screener's shoulder - not past where it was going to be before the
 	// screener got there, and not off somewhere it isn't, the screen set for
 	// nobody. (Not one turned into off a handoff: the man he gave it to was
-	// right there first.)
+	// right there first.) (Eight games: in four, a hundred-odd screens, the
+	// count swung 3 to 7 unused with the game's draw alone - over twenty,
+	// 17 of 515 and 18 of 528 either side of the same change.)
 	test("the man a screen is for comes off it", () => {
 		let screens = 0;
 		let unused = 0;
 		let late = 0;
-		for (const seed of ["a", "b", "c", "d"]) {
+		for (const seed of ["a", "b", "c", "d", "e", "f", "g", "h"]) {
 			const { tl } = compile(seed, 150);
 			const set: { team: number; t0: number; used: boolean }[] = [];
 			for (const tr of tl.tracks.values()) {
@@ -478,7 +480,7 @@ describe("3D director", () => {
 				}
 			}
 		}
-		assert.isAbove(screens, 60);
+		assert.isAbove(screens, 120);
 		assert.isAtMost(unused, screens * 0.05, `${unused} of ${screens} unused`);
 		assert.isAtMost(late, screens * 0.15, `${late} of ${screens} late`);
 	}, 960_000);

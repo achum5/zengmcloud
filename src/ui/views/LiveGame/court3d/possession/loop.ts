@@ -18,6 +18,8 @@ import { COURT_H, COURT_W, type Pt, rimX } from "../geometry.ts";
 import type { AnimName } from "../poses.ts";
 import type { Sample, Spans, WantTo } from "../stepper.ts";
 import {
+	BACK_PUSH,
+	BACK_PUSH_MS,
 	type Defender,
 	decide,
 	driving,
@@ -391,6 +393,8 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 	};
 	// (Where a defender sees his man, a step: see tick, below.)
 	const manSeenNow: Sample = { t: 0, x: 0, y: 0, vx: 0, vy: 0 };
+	// (And each of theirs, for how far ahead of them he is.)
+	const aheadOf: Sample = { t: 0, x: 0, y: 0, vx: 0, vy: 0 };
 	// Everybody else on the floor at t, as a man steps round them (see
 	// moveOn - where, and how fast: none of them kept): written into the
 	// same few each step, nothing made for each.
@@ -1121,6 +1125,26 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 					};
 				}
 			}
+			// (How far ahead of all of theirs he is, and whether the ball is
+			// being pushed at the rim: how hard he gets back - see decide.)
+			let near = Infinity;
+			for (const o of x.men) {
+				if (teamOf.get(o.pid) === O && atInto(o.pid, see, aheadOf)) {
+					near = Math.min(
+						near,
+						Math.hypot(aheadOf.x - rim.x, aheadOf.y - rim.y),
+					);
+				}
+			}
+			const ballOut = ball ? Math.hypot(ball.x - rim.x, ball.y - rim.y) : 0;
+			const was = ball ? ballAt(see - BACK_PUSH_MS) : undefined;
+			const pushed =
+				ball !== undefined &&
+				(ballOut < COURT_W / 2 ||
+					(was !== undefined &&
+						((Math.hypot(was.x - rim.x, was.y - rim.y) - ballOut) * 1000) /
+							BACK_PUSH_MS >=
+							BACK_PUSH));
 			const { goal, anim } = decide(
 				m,
 				{
@@ -1133,6 +1157,11 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 					planted: loose.get(pid)!.hit(t, t + 1),
 					drive,
 					help: helper === pid ? helpAt : undefined,
+					ahead:
+						near < Infinity
+							? near - Math.hypot(m.x - rim.x, m.y - rim.y)
+							: undefined,
+					pushed,
 				},
 				me,
 			);
