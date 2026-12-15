@@ -2171,13 +2171,6 @@ const angleTo = (from: Pt, to: Pt, fallback: number): number => {
 	return dx * dx + dy * dy < 0.01 ? fallback : Math.atan2(dy, dx);
 };
 
-const unit = (from: Pt, to: Pt): Pt => {
-	const dx = to.x - from.x;
-	const dy = to.y - from.y;
-	const l = Math.hypot(dx, dy) || 1;
-	return { x: dx / l, y: dy / l };
-};
-
 // Moving like this, he faces the ball, not where he is going.
 const EYES_ON_BALL = new Set<AnimName>([
 	"slide",
@@ -2712,14 +2705,23 @@ const watchYaw = (
 	}
 	const ball = ballNear(tl, t);
 	const seg = ballSegAt(tl, t);
-	const rim = { x: rimX(tr.team), y: 25 };
+	const rx = rimX(tr.team);
 	if (seg?.kind === "hold" && seg.pid === tr.pid) {
-		return angleTo(here, rim, fallback);
+		return angleTo(here, { x: rx, y: 25 }, fallback);
 	}
 	if (offenseAt(tl, t) === tr.team) {
-		const a = unit(here, ball);
-		const b = unit(here, rim);
-		return Math.atan2(a.y * 0.65 + b.y * 0.35, a.x * 0.65 + b.x * 0.35);
+		// (The way to the ball and the way to the rim, each a unit long -
+		// as numbers, nothing made: asked of every man every beat.)
+		const ax = ball.x - here.x;
+		const ay = ball.y - here.y;
+		const al = Math.hypot(ax, ay) || 1;
+		const bx = rx - here.x;
+		const by = 25 - here.y;
+		const bl = Math.hypot(bx, by) || 1;
+		return Math.atan2(
+			(ay / al) * 0.65 + (by / bl) * 0.35,
+			(ax / al) * 0.65 + (bx / bl) * 0.35,
+		);
 	}
 	return angleTo(here, ball, fallback);
 };
@@ -8363,6 +8365,9 @@ const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 	footPlans.set(tr, plan);
 	return plan;
 };
+// (Where a planner reads his hips at a moment: written afresh each time it
+// asks, read there and then - see footsteps.ts StepIn.at.)
+const stepsAt: Pt = { x: 0, y: 0 };
 // His steps through t in the k'th stretch: each foot's, right, left.
 // (Planned once the part of the game it is in was staged, and kept - see
 // stageStarts - the very steps, however the game is shown, on any device:
@@ -8418,7 +8423,9 @@ const stepsIn = (
 			own: (at) => ownFeetAt(tl, tr, own.inches, at),
 			at: (at) => {
 				whereAt(tr, at);
-				return { x: wX, y: wY };
+				stepsAt.x = wX;
+				stepsAt.y = wY;
+				return stepsAt;
 			},
 			yaw: (at) => yawAt(tl, tr, at),
 			stance: (at) => STANCE_FEET.has(moveAt(at)?.anim ?? "ready"),

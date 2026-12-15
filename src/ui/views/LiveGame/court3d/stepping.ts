@@ -97,26 +97,43 @@ const smooth01 = (u: number) => {
 // The stride for a foot coming down at t: for his pace over the time it
 // will be down (at the beat) - so pulling up he steps short and his strides
 // keep the beat as he slows.
-const pacing = (anim: AnimName, st: Stretch) => {
-	const own = st.beat;
-	const beat = own ? own(st.pace(st.s0)) : stepBeat(anim);
-	const duty = legPhases(anim, 0)?.duty ?? 0.5;
-	const downMs = (t: number) => {
-		const b = own ? own(st.pace(t)) : beat;
-		return b > 0 ? (duty * 1000) / b : 0;
-	};
-	const over = (t: number, ms = downMs(t)) =>
-		ms > 0 ? ((st.along(t + ms) - st.along(t)) * 1000) / ms : st.pace(t);
-	const lenFor = (v: number) =>
-		own
+// (One thing made a stretch, its sums on it - not a handful of closures
+// for every stretch of every man.)
+class Pacing {
+	readonly beat: number;
+	private readonly anim: AnimName;
+	private readonly st: Stretch;
+	private readonly own: Stretch["beat"];
+	private readonly duty: number;
+	constructor(anim: AnimName, st: Stretch) {
+		this.anim = anim;
+		this.st = st;
+		this.own = st.beat;
+		this.beat = this.own ? this.own(st.pace(st.s0)) : stepBeat(anim);
+		this.duty = legPhases(anim, 0)?.duty ?? 0.5;
+	}
+	downMs(t: number): number {
+		const b = this.own ? this.own(this.st.pace(t)) : this.beat;
+		return b > 0 ? (this.duty * 1000) / b : 0;
+	}
+	over(t: number, ms = this.downMs(t)): number {
+		const st = this.st;
+		return ms > 0 ? ((st.along(t + ms) - st.along(t)) * 1000) / ms : st.pace(t);
+	}
+	lenFor(v: number): number {
+		const own = this.own;
+		const anim = this.anim;
+		return own
 			? Math.min(
 					lenMost(anim),
 					Math.max(LEN_MIN, v / Math.max(1e-6, own(v) * strideOf(anim))),
 				)
 			: Math.max(LEN_MIN, stepLength(anim, v));
-	const lenAt = (t: number) => lenFor(over(t));
-	return { beat, over, lenAt, lenFor };
-};
+	}
+	lenAt(t: number): number {
+		return this.lenFor(this.over(t));
+	}
+}
 
 // Setting off fresh: a quarter of a stride in (or `ph`), each foot's stride
 // for his pace while the foot he pushes off on is still down - only a
@@ -128,7 +145,8 @@ export const freshStart = (
 	st: Stretch,
 	ph = STRIDE_START,
 ): { ph: number; R: StepLeg; L: StepLeg } => {
-	const { beat, over, lenFor } = pacing(anim, st);
+	const pacing = new Pacing(anim, st);
+	const beat = pacing.beat;
 	const first = legPhases(anim, ph);
 	const firstMs =
 		first && beat > 0
@@ -142,7 +160,7 @@ export const freshStart = (
 				beat
 			: 0;
 	const R: StepLeg = {
-		len: first ? lenFor(over(st.s0, firstMs)) : 1,
+		len: first ? pacing.lenFor(pacing.over(st.s0, firstMs)) : 1,
 		from: -1,
 	};
 	return { ph, R, L: { ...R } };
@@ -157,7 +175,7 @@ export const stepThrough = (
 	R0: StepLeg,
 	L0: StepLeg,
 ): Stepping => {
-	const { lenAt } = pacing(anim, st);
+	const pacing = new Pacing(anim, st);
 	const S = strideOf(anim);
 	let ph = ph0;
 	let R = R0;
@@ -242,7 +260,7 @@ export const stepThrough = (
 			LAND_AHEAD_MS,
 			((1 - through) * (1 - duty) * 1000) / Math.max(rate, 0.5),
 		);
-		const to = Math.min(lenAt(u + ahead), otherLen * STEP_GROW);
+		const to = Math.min(pacing.lenAt(u + ahead), otherLen * STEP_GROW);
 		const s0 = smooth01(from);
 		const share = s0 >= 1 ? 1 : clamp01((smooth01(through) - s0) / (1 - s0));
 		// (And no quicker than LEN_RATE: pulling up late in a swing,
@@ -299,7 +317,7 @@ export const stepThrough = (
 									)
 										? rUp
 										: lUp,
-									lenAt(u),
+									pacing.lenAt(u),
 								);
 			rate = Math.min(BEAT_MOST, v / (S * down));
 			ph += (rate * dt) / 1000;

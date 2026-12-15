@@ -41,7 +41,9 @@ export type StepIn = {
 	// Over this stretch (ms), his legs are his own to step.
 	from: number;
 	to: number;
-	// Where his weight is over the floor (his hips), and the way he faces.
+	// Where his weight is over the floor (his hips) - read there and then,
+	// never kept: it may hand back the same spot each time, written afresh
+	// - and the way he faces.
 	at: (t: number) => Pt;
 	yaw: (t: number) => number;
 	// Whether he is down in his stance (his feet spread wide).
@@ -306,8 +308,19 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 	// point read the first time it is wanted).
 	const n = Math.max(2, Math.ceil((to - from) / GRID) + 1);
 	const T = (i: number) => Math.min(to, from + i * GRID);
-	const Ps: Pt[] = [];
-	const P = (i: number): Pt => (Ps[i] ??= x.at(T(i)));
+	// (Each point's spot, read the first time it is wanted and kept as
+	// numbers - x.at's answer read there and then, not kept.)
+	const Px = new Float64Array(n);
+	const Py = new Float64Array(n);
+	const Pk = new Uint8Array(n);
+	const pointAt = (i: number): void => {
+		if (Pk[i] === 0) {
+			const q = x.at(T(i));
+			Px[i] = q.x;
+			Py[i] = q.y;
+			Pk[i] = 1;
+		}
+	};
 	const idx = (t: number) =>
 		Math.max(0, Math.min(n - 1, Math.round((t - from) / GRID)));
 	// (The way he faces and whether he is down in his stance, read on the
@@ -354,30 +367,37 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		return o ?? undefined;
 	};
 	const span = (k: number) => Math.max(1, Math.round(k / GRID));
-	const velAt = (t: number): Pt => velocity(idx(t));
-	// (Each point's, and how fast that is, worked out the first time it is
-	// wanted: asked again and again of the same points - whether he is
-	// stood, a stride's beat at his pace -, each a thing made.)
-	const Vs: Pt[] = [];
+	// (Each point's velocity, and how fast that is, worked out the first
+	// time it is wanted - asked again and again of the same points, whether
+	// he is stood, a stride's beat at his pace - and kept as numbers, written
+	// to velX and velY: nothing made for it.)
+	const Vx = new Float64Array(n);
+	const Vy = new Float64Array(n);
+	const Vk = new Uint8Array(n);
 	const Sp: number[] = [];
-	const velocity = (i: number): Pt => {
-		let v = Vs[i];
-		if (v === undefined) {
+	let velX = 0;
+	let velY = 0;
+	const velTo = (i: number): void => {
+		if (Vk[i] === 0) {
 			const k = span(V_OVER);
 			const a = Math.max(0, i - k);
 			const b = Math.min(n - 1, i + k);
 			const dt = (T(b) - T(a)) / 1000;
 			if (dt <= 0) {
-				v = { x: 0, y: 0 };
+				Vx[i] = 0;
+				Vy[i] = 0;
 			} else {
-				const A = P(a);
-				const B = P(b);
-				v = { x: (B.x - A.x) / dt, y: (B.y - A.y) / dt };
+				pointAt(a);
+				pointAt(b);
+				Vx[i] = (Px[b]! - Px[a]!) / dt;
+				Vy[i] = (Py[b]! - Py[a]!) / dt;
 			}
-			Vs[i] = v;
+			Vk[i] = 1;
 		}
-		return v;
+		velX = Vx[i]!;
+		velY = Vy[i]!;
 	};
+	const velAtTo = (t: number): void => velTo(idx(t));
 	// A velocity measured across a clipped window belongs at its center.
 	// Use those actual times for acceleration near takeoff and landing.
 	const accelerations: Pt[] = [];
@@ -393,12 +413,12 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		const b = Math.min(n - 1, i + k);
 		const v = span(V_OVER);
 		const dt = (centerOf(b, v) - centerOf(a, v)) / 1000;
-		const first = velocity(a);
-		const last = velocity(b);
+		velTo(a);
+		const fx = velX;
+		const fy = velY;
+		velTo(b);
 		const load =
-			dt > 0
-				? { x: (last.x - first.x) / dt, y: (last.y - first.y) / dt }
-				: { x: 0, y: 0 };
+			dt > 0 ? { x: (velX - fx) / dt, y: (velY - fy) / dt } : { x: 0, y: 0 };
 		accelerations[i] = load;
 		return load;
 	};
@@ -411,10 +431,10 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		const i = Math.min(n - 2, Math.floor((at - from) / GRID));
 		const dt = T(i + 1) - T(i);
 		const w = dt > 0 ? (at - T(i)) / dt : 0;
-		const A = P(i);
-		const B = P(i + 1);
-		posX = A.x + (B.x - A.x) * w;
-		posY = A.y + (B.y - A.y) * w;
+		pointAt(i);
+		pointAt(i + 1);
+		posX = Px[i]! + (Px[i + 1]! - Px[i]!) * w;
+		posY = Py[i]! + (Py[i + 1]! - Py[i]!) * w;
 	};
 	const posAt = (t: number): Pt => {
 		posTo(t);
@@ -424,8 +444,8 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		const i = idx(t);
 		let p = Sp[i];
 		if (p === undefined) {
-			const v = velocity(i);
-			p = Math.hypot(v.x, v.y);
+			velTo(i);
+			p = Math.hypot(velX, velY);
 			Sp[i] = p;
 		}
 		return p;
@@ -444,9 +464,11 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		if (stoodAt(t)) {
 			return "stand";
 		}
-		const v = velAt(t);
-		const pace = Math.hypot(v.x, v.y);
-		const off = Math.abs(wrap(Math.atan2(v.y, v.x) - yawAt(t)));
+		velAtTo(t);
+		const vx = velX;
+		const vy = velY;
+		const pace = Math.hypot(vx, vy);
+		const off = Math.abs(wrap(Math.atan2(vy, vx) - yawAt(t)));
 		if (
 			(stanceAt(t) && pace < STANCE_RUN) ||
 			(pace < SLIDE_UNDER && off > SLIDE_OFF[0] && off < SLIDE_OFF[1])
@@ -467,15 +489,17 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		if (mode !== "walk" && mode !== "run") {
 			return face;
 		}
-		const v = velAt(t);
-		const d = wrap(Math.atan2(v.y, v.x) - face);
+		velAtTo(t);
+		const vx = velX;
+		const vy = velY;
+		const d = wrap(Math.atan2(vy, vx) - face);
 		// (Walking, not round after a way further off his facing than his
 		// side - going back that way, he steps back on feet that point the
 		// way he faces, not twisted round toward where he goes: a step
 		// planned walking on that comes down after he has turned to back
 		// off. Running, his feet go where he goes, whatever.)
 		const k =
-			clamp01((Math.hypot(v.x, v.y) - POINT_FROM) / (POINT_WITH - POINT_FROM)) *
+			clamp01((Math.hypot(vx, vy) - POINT_FROM) / (POINT_WITH - POINT_FROM)) *
 			(mode === "walk"
 				? clamp01((POINT_OFF_MOST - Math.abs(d)) / POINT_OFF_EASE)
 				: 1);
@@ -622,15 +646,17 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		const { beat, down } = beatOf(going, paceAt(from));
 		const a0 = from - 0.25 * down;
 		const a1 = a0 - beat;
-		const v = velAt(from);
+		velAtTo(from);
+		const vx = velX;
+		const vy = velY;
 		const c = posAt(from);
 		const back = (a1 + down / 2 - from) / 1000;
 		const r = rightAt(from, going);
 		const w = spreadOf(from, going);
 		const at0 = spotFor(0, a0, a0 + down, going);
 		const at1 = {
-			x: c.x + v.x * back - r.x * w,
-			y: c.y + v.y * back - r.y * w,
+			x: c.x + vx * back - r.x * w,
+			y: c.y + vy * back - r.y * w,
 		};
 		put({
 			foot: 1,
@@ -744,15 +770,17 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		const at = spotFor(foot, t0, t0 + down, mode);
 		const mid =
 			t0 + down * (mode === "run" ? UNDER_RUN : mode === "walk" ? UNDER : 0.5);
-		const v = velAt(to);
+		velAtTo(to);
+		const vx = velX;
+		const vy = velY;
 		const k = (mid - to) / 1000;
 		prev.t1 = lift;
 		put({
 			foot,
 			t0,
 			t1: Infinity,
-			x: at.x + v.x * k,
-			y: at.y + v.y * k,
+			x: at.x + vx * k,
+			y: at.y + vy * k,
 			yaw: landYaw(toeAt(t0 + down / 2, mode, foot), t0, foot),
 		});
 		return t0;
@@ -977,15 +1005,17 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			}
 			const r = rightAt(t, mode);
 			if (setOff) {
-				const v = velAt(t + 100);
+				velAtTo(t + 100);
+				const vx = velX;
+				const vy = velY;
 				if (mode === "run" || mode === "walk") {
 					// Setting off forward: the foot further back steps first.
 					const c = posAt(t);
-					const back = (s: FootStep) => (s.x - c.x) * v.x + (s.y - c.y) * v.y;
+					const back = (s: FootStep) => (s.x - c.x) * vx + (s.y - c.y) * vy;
 					next = back(R) <= back(L) ? 0 : 1;
 				} else {
 					// Across or back: the foot on the side he goes steps out first.
-					next = v.x * r.x + v.y * r.y >= 0 ? 0 : 1;
+					next = vx * r.x + vy * r.y >= 0 ? 0 : 1;
 				}
 			}
 			let land = setOff
@@ -1051,12 +1081,14 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				if (!at) {
 					at = spotFor(next, set, set + 400, "stand");
 					const c = posAt(set);
-					const v = velAt(Math.max(from, set - 150));
-					const p = Math.hypot(v.x, v.y);
+					velAtTo(Math.max(from, set - 150));
+					const vx = velX;
+					const vy = velY;
+					const p = Math.hypot(vx, vy);
 					if (p > 0.1) {
-						const ahead = ((o.x - c.x) * v.x + (o.y - c.y) * v.y) / p;
+						const ahead = ((o.x - c.x) * vx + (o.y - c.y) * vy) / p;
 						const k = Math.min(Math.max(0, ahead), STAGGER * scale) / p;
-						at = { x: at.x - v.x * k, y: at.y - v.y * k };
+						at = { x: at.x - vx * k, y: at.y - vy * k };
 					}
 				}
 				at = keepSide(
@@ -1092,15 +1124,17 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			const stops = restBy(land, land + beat);
 			if (stops !== undefined) {
 				const c = posAt(stops);
-				const v = velAt(land);
-				const p = Math.hypot(v.x, v.y);
+				velAtTo(land);
+				const vx = velX;
+				const vy = velY;
+				const p = Math.hypot(vx, vy);
 				const rr = rightAt(stops, "stand");
 				const w =
 					based(stops, "stand", SPREAD.stand) * scale * (foot === 0 ? 1 : -1);
 				const ahead = p > 0.1 ? (STAGGER * scale) / p : 0;
 				const last = {
-					x: c.x + v.x * ahead + rr.x * w,
-					y: c.y + v.y * ahead + rr.y * w,
+					x: c.x + vx * ahead + rr.x * w,
+					y: c.y + vy * ahead + rr.y * w,
 				};
 				const c0 = posAt(land);
 				if (Math.hypot(last.x - c0.x, last.y - c0.y) <= STAGGER_REACH * scale) {
