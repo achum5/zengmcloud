@@ -1399,7 +1399,17 @@ const crossOnCuts = (
 			h = cut.to;
 		}
 	}
-	if (h !== h0 && !endFree) {
+	// A pickup accepts either hand. A continuing dribble has a planned
+	// starting hand, even when the caller allows a one-way move. Leaving
+	// it in the other hand would force an extra switch on the last bounce.
+	const next = ball[indexAt(b)];
+	const wrongHand =
+		next?.t0 === b &&
+		next.kind === "hold" &&
+		next.pid === pid &&
+		next.style !== "hold" &&
+		(next.hand ?? "R") !== h;
+	if (h !== h0 && (!endFree || wrongHand)) {
 		// (Not back in the hand he started in: not taken across the last
 		// time.)
 		uncross(ball, done.pop()!);
