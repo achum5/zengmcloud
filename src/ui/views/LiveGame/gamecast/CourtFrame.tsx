@@ -1,10 +1,4 @@
-import {
-	type ReactNode,
-	useCallback,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 import { ModalContainer } from "../../../components/Modal.tsx";
 import {
 	FULL_SIZE,
@@ -19,29 +13,6 @@ import {
 // sight until the picture is hovered or touched, and up while it is paused.
 // The picture full size at a tap, the controls on it still (the gear's
 // settings too, opened over it).
-
-// Everything `el` sits in that is stacked on its own (the court pinned to
-// the top of a phone's screen, under the page's own header) lifted over the
-// page, till the returned undo.
-const liftOver = (el: HTMLElement) => {
-	const lifted: [HTMLElement, string][] = [];
-	for (
-		let up = el.parentElement;
-		up && up !== document.body;
-		up = up.parentElement
-	) {
-		const style = getComputedStyle(up);
-		if (style.position !== "static" && style.zIndex !== "auto") {
-			lifted.push([up, up.style.zIndex]);
-			up.style.zIndex = "1070";
-		}
-	}
-	return () => {
-		for (const [up, had] of lifted) {
-			up.style.zIndex = had;
-		}
-	};
-};
 
 export const CourtFrame = ({
 	court,
@@ -66,19 +37,12 @@ export const CourtFrame = ({
 	const width = useFullSizeWidth(big);
 	const shown = useControlsUp(!!paused);
 
-	// Full size, the page under it keeps its place (the court's room kept),
-	// and the court is over all of it (see liftOver).
+	// Full size, the page under it keeps its place (the court's room kept).
 	const [room, setRoom] = useState<number | undefined>();
 	const openBig = () => {
 		setRoom(outerRef.current?.offsetHeight);
 		open();
 	};
-	useEffect(() => {
-		if (big && root) {
-			return liftOver(root);
-		}
-	}, [big, root]);
-
 	return (
 		<div
 			ref={outerRef}

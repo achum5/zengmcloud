@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1435,
+		date: "2026-12-15",
+		text: "3D games and the Nightly Recap: the Full size button now fills the browser window instead of putting the browser into its own full screen, which was sometimes finicky. Press Esc or the button again to go back to the page.",
+	},
+	{
 		n: 1434,
 		date: "2026-12-15",
 		text: "3D games on phones: fewer of the long hitches where the game froze for a split second, most of all right after Key Plays skips ahead. Each clean-up of the phone's memory now finishes much faster instead of stopping the game for up to a fifth of a second. The games play out exactly the same.",

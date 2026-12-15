@@ -81,74 +81,63 @@ export const useControlsUp = (hold: boolean) => {
 	};
 };
 
-// FULL SIZE: the page's own full screen where there is one (not on an
-// iPhone), and over the whole page either way - `rootRef` the box laid
-// over it (see FULL_SIZE).
-export const useFullSize = (rootRef: RefObject<HTMLElement | null>) => {
-	const [big, setBig] = useState(false);
-	// Where the page was scrolled to: back there after the full screen, which
-	// leaves it at the top.
-	const scrolledRef = useRef<number | undefined>(undefined);
-	const open = () => {
-		setBig(true);
-		const el = rootRef.current;
-		if (el && document.fullscreenEnabled && !document.fullscreenElement) {
-			scrolledRef.current = window.scrollY;
-			el.requestFullscreen?.().catch(() => {
-				scrolledRef.current = undefined;
-			});
+// Everything `el` sits in that is stacked on its own (the court pinned to
+// the top of a phone's screen, under the page's own header) lifted over the
+// page, till the returned undo.
+const liftOver = (el: HTMLElement) => {
+	const lifted: [HTMLElement, string][] = [];
+	for (
+		let up = el.parentElement;
+		up && up !== document.body;
+		up = up.parentElement
+	) {
+		const style = getComputedStyle(up);
+		if (style.position !== "static" && style.zIndex !== "auto") {
+			lifted.push([up, up.style.zIndex]);
+			up.style.zIndex = String(FULL_SIZE.zIndex);
+		}
+	}
+	return () => {
+		for (const [up, had] of lifted) {
+			up.style.zIndex = had;
 		}
 	};
-	useEffect(() => {
-		const onChange = () => {
-			const y = scrolledRef.current;
-			if (document.fullscreenElement || y === undefined) {
-				return;
-			}
-			scrolledRef.current = undefined;
-			window.scrollTo(0, y);
-			requestAnimationFrame(() => {
-				window.scrollTo(0, y);
-			});
-		};
-		document.addEventListener("fullscreenchange", onChange);
-		return () => {
-			document.removeEventListener("fullscreenchange", onChange);
-		};
-	}, []);
+};
+
+// FULL SIZE: the picture over the whole of the browser's window, the way a
+// video player's "full window" goes - the browser itself left as it is, not
+// put in its own full screen (where getting out, turning a phone round, the
+// address bar and the keys it takes over were all finicky). `rootRef` the
+// box laid over the page (see FULL_SIZE), and Esc or the button to come out.
+export const useFullSize = (rootRef: RefObject<HTMLElement | null>) => {
+	const [big, setBig] = useState(false);
+	const open = () => {
+		setBig(true);
+	};
 	const close = () => {
 		setBig(false);
-		if (document.fullscreenElement) {
-			document.exitFullscreen?.().catch(() => {});
-		}
 	};
 	useEffect(() => {
 		if (!big) {
 			return;
 		}
-		const onChange = () => {
-			if (!document.fullscreenElement) {
-				setBig(false);
-			}
-		};
+		const root = rootRef.current;
+		const unlift = root ? liftOver(root) : undefined;
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key === "Escape") {
 				setBig(false);
-				if (document.fullscreenElement) {
-					document.exitFullscreen?.().catch(() => {});
-				}
 			}
 		};
+		// The page under it held still.
 		const had = document.body.style.overflow;
 		document.body.style.overflow = "hidden";
-		document.addEventListener("fullscreenchange", onChange);
 		window.addEventListener("keydown", onKey);
 		return () => {
+			unlift?.();
 			document.body.style.overflow = had;
-			document.removeEventListener("fullscreenchange", onChange);
 			window.removeEventListener("keydown", onKey);
 		};
-	}, [big]);
+	}, [big, rootRef]);
 	return { big, open, close };
 };
 
