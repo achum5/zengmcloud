@@ -4655,6 +4655,23 @@ class Director {
 		return -Infinity;
 	}
 
+	// The whistle: whatever run he is on, he stops it where he has got to,
+	// and goes on with none he was to go on after it - but up in the air,
+	// once he is down (see dropFrom). Whatever he is doing, he goes on with.
+	private stopRun(pid: number, t: number) {
+		let at = t;
+		for (const a of this.track(pid)?.acts ?? []) {
+			if (
+				a.t0 < at &&
+				a.t1 > at &&
+				(a.jump !== undefined || a.zKeys !== undefined)
+			) {
+				at = a.t1;
+			}
+		}
+		this.cutShort(pid, at);
+	}
+
 	// Whatever run he is on at t, he stops it there - to go somewhere else -
 	// and any he was to go on after it, he never does.
 	private cutShort(pid: number, t: number) {
@@ -8565,6 +8582,109 @@ class Director {
 		return done;
 	}
 
+	// A BASKET, AND THE TEAM THAT SCORED GETS BACK: as it goes through
+	// (`through`) - not once it is taken out, a substitution or two later
+	// (see inboundAfterMake) - each turns and runs back down the floor to
+	// where he picks up his man, the man of theirs nearest him (see
+	// matchUp), at the pace NBA men get back at (see runBack): once he is
+	// done with whatever he does about it (staged with it, up to `until` -
+	// coming down from the shot, a bump with a teammate, the fight for a
+	// free throw that went in), and on his own beat (lagOf). Not when play
+	// stops straight after it - a timeout, the end of the period: there is
+	// no way back to run. (NBA tracking, 6 games, 314 made field goals: the
+	// scorer's teammates off 3 ft back a median 0.7 s after it was through,
+	// 20 ft by 2.7 s; ours, taken back with the inbound and shadowing their
+	// men walking it up, 1.2 and 3.7 s - a quarter never 20 ft back.)
+	private backAfterMake(team: Side, through: number, until: number, i: number) {
+		this.backAfter.clear();
+		const stops = this.peek(i, 4).find(({ e }) => e.type !== "sub")?.e.type;
+		if (
+			stops === "timeout" ||
+			stops === "endOfPeriod" ||
+			stops === "gameOver"
+		) {
+			return;
+		}
+		const them = other(team);
+		const mine = this.slots(team);
+		const rim = { x: rimX(team), y: COURT_H / 2 };
+		this.fitSpots(them);
+		const spots = this.setSpots(them, 0);
+		this.matchUp(them, spots);
+		this.slots(them).forEach((man, j) => {
+			const pid = this.defenderOf(man);
+			if (pid === undefined || !mine.includes(pid)) {
+				return;
+			}
+			let from = through + this.lagOf(pid, through, MADE_BACK_MS, "diq");
+			for (const a of [...(this.track(pid)?.acts ?? [])].sort(
+				(x, y) => x.t0 - y.t0,
+			)) {
+				if (a.t1 > from && a.t0 < until) {
+					from = Math.max(from, a.t1);
+				}
+			}
+			// (Off the easy drift back he was on while it was up - see
+			// crashTheGlass: it is in, and he runs.)
+			this.stopRun(pid, from);
+			const start = Math.max(from, this.free.get(pid) ?? 0);
+			// To where NBA men wait on a man that far up the floor (see
+			// defensePoint) - on with him from there once it is taken out
+			// (see inboundAfterMake).
+			const there = this.runBack(
+				pid,
+				this.defensePoint(
+					them,
+					this.posOf(man),
+					rim,
+					false,
+					PICK_UP,
+					this.transQ(pid),
+				),
+				from,
+			);
+			this.backAfter.add(pid);
+			// Back down the floor, he calls out who he has.
+			this.gesture(
+				pid,
+				"point",
+				start + 500 + j * 110,
+				Math.min(there, start + 1400 + j * 110),
+				man,
+				0.3,
+			);
+		});
+	}
+
+	// When he is done with whatever he is in the middle of at t - up for a
+	// board, boxing a man out - and free to go.
+	private doneWith(pid: number, t: number): number {
+		const acts = [...(this.track(pid)?.acts ?? [])].sort((a, b) => a.t0 - b.t0);
+		for (const a of acts) {
+			if (a.t0 <= t && a.t1 > t) {
+				t = a.t1;
+			}
+		}
+		return t;
+	}
+
+	// Back down the floor at the pace NBA men get back at, the ball changed
+	// hands (see runBackPace): his own among them (the man who sits back
+	// deep the one who gets back hard), harder on a break - and, worn down,
+	// a step slower about it. Returns when he is there.
+	private runBack(pid: number, to: Pt, from: number, flatOut = false) {
+		const worn = this.tired(pid) ?? 0;
+		return this.go(
+			pid,
+			clampPt(to),
+			from + Math.round(WORN_LATE * worn),
+			runBackPace(1 - backOf(pid), flatOut) * (1 - WORN_SLOWER * worn),
+			"run",
+			undefined,
+			{ effort: flatOut ? BURST : 1 },
+		);
+	}
+
 	// After a basket: the ball out of the net, the nearest of his teammates
 	// takes it out of bounds behind the baseline and inbounds it to the point
 	// guard, who comes back for it - while the rest head up the floor and the
@@ -8710,34 +8830,36 @@ class Director {
 			upBy,
 			(gets.y + spots[0]!.y) / 2,
 		);
-		// (The team that scored on its way back from as soon as it is through
-		// - once each is done with what he is doing, the shooter coming down,
-		// a bump with a teammate - not stood at the wrong end till it is
-		// taken out.)
+		// (The team that scored on its way back since it went through - see
+		// backAfterMake - each on to the man he picks up now, a new one off a
+		// substitution, say; any of them not on his way yet from as soon as
+		// it was through, once he is done with what he is doing.)
 		off.forEach((man, j) => {
 			const pid = this.defenderOf(man);
 			if (pid === undefined || !def.includes(pid)) {
 				return;
 			}
+			const sent = this.backAfter.has(pid);
 			const n = this.track(pid)?.moves.length ?? 0;
-			const back = this.goBy(
+			const back = this.runBack(
 				pid,
 				guardSpot(team, spots[j] ?? spots[0]!),
-				readyAt(pid, scored + 250 + j * 80, t + 250 + j * 80),
-				t + 3600,
-				"run",
+				sent ? t : readyAt(pid, scored + 250 + j * 80, t + 250 + j * 80),
 			);
 			this.marks(pid, man, n);
 			// Back down the floor, he calls out who he has.
-			this.gesture(
-				pid,
-				"point",
-				t + 700 + j * 110,
-				Math.min(back, t + 1600 + j * 110),
-				man,
-				0.3,
-			);
+			if (!sent) {
+				this.gesture(
+					pid,
+					"point",
+					t + 700 + j * 110,
+					Math.min(back, t + 1600 + j * 110),
+					man,
+					0.3,
+				);
+			}
 		});
+		this.backAfter.clear();
 		// (Held until the sim's moment for it, if he is out there early.)
 		const dwell = there + (rush ? 0 : quick ? 60 : 250);
 		const tIn = this.passTo(
@@ -9763,7 +9885,10 @@ class Director {
 				pid,
 				P,
 				to: { x: rx, y: P.y + (COURT_H / 2 - P.y) * BACK_PINCH },
-				at: t + BACK_REACT + j * 60 + this.turnLag(pid, t, "diq"),
+				at: this.doneWith(
+					pid,
+					t + BACK_REACT + j * 60 + this.turnLag(pid, t, "diq"),
+				),
 			});
 		});
 		// Each back down his own lane - two that went in to the glass
@@ -9797,17 +9922,7 @@ class Director {
 					r.at = Math.max(r.at, q.at + BACK_BEHIND);
 				}
 			}
-			// (Worn down, a step slower at it.)
-			const worn = this.tired(r.pid) ?? 0;
-			this.go(
-				r.pid,
-				clampPt(r.to),
-				r.at + Math.round(WORN_LATE * worn),
-				runBackPace(1 - backOf(r.pid), flatOut) * (1 - WORN_SLOWER * worn),
-				"run",
-				undefined,
-				{ effort: flatOut ? BURST : 1 },
-			);
+			this.runBack(r.pid, r.to, r.at, flatOut);
 		});
 	}
 
@@ -10384,8 +10499,17 @@ class Director {
 				(phase === "loose" || fast) &&
 				this.inBackcourt(team, handler) &&
 				quick(last === "stl" || last === "tov" ? "steal" : "board");
+			// (Back from as soon as it is theirs - the board, the steal - not
+			// once this is staged, the ball chinned or picked up.)
 			if (phase === "loose") {
-				this.getBack(other(team), t, transition);
+				const b = this.beats.at(-1);
+				this.getBack(
+					other(team),
+					b && (b.type === "drb" || b.type === "stl" || b.type === "tov")
+						? Math.min(t, b.actionStart)
+						: t,
+					transition,
+				);
 			}
 			// No break on: he turns and brings it up (fast, below).
 		} else {
@@ -22622,6 +22746,13 @@ class Director {
 						: { at: T, still: T };
 				const at = played.at;
 				this.effect("whistle", at, { call: "stop", team: this.offense });
+				// (A timeout: everybody stops where he has got to - back down
+				// the floor after a basket, say - and goes from there.)
+				if (type === "timeout") {
+					for (const pid of [...this.slots(0), ...this.slots(1)]) {
+						this.stopRun(pid, at);
+					}
+				}
 				// (Where play stopped: where it comes back in from.)
 				const ballX = (
 					this.holder !== undefined ? this.posAt(this.holder, at) : this.ballAt
@@ -23742,6 +23873,10 @@ class Director {
 					1300,
 				);
 			}
+			// (Through it to the line, an and-one: nobody gets back yet.)
+			if (!andOne) {
+				this.backAfterMake(team, at, end, i);
+			}
 			this.beat(i, e.type, at, end);
 			this.offense = other(team);
 			this.phase = typeof e.pidFoul === "number" ? "ft" : "inboundBase";
@@ -24237,7 +24372,11 @@ class Director {
 			at = release + 720;
 			this.fly(release, at, { pid: shooter }, target);
 		}
-		this.act(shooter, "follow", shotAt + stroke, at + 260, {
+		// (The last one, his feet are free as it gets there - he may not
+		// cross the line till it is at the rim: NBA shooters off a median
+		// 0.1 s after it gets there, made or missed. With another to come, he
+		// holds it a beat.)
+		this.act(shooter, "follow", shotAt + stroke, more ? at + 260 : at, {
 			face: dir,
 			look: rimSpot,
 		});
@@ -24273,7 +24412,7 @@ class Director {
 			}
 		}
 		if (!more) {
-			this.laneBattle(team, def, off, shooter, release, at);
+			this.laneBattle(team, def, off, shooter, release, at, made);
 			// And the other five play it as it goes up, as they would any
 			// shot (see crashTheGlass): the shooter's men up top back at an
 			// easy pace or in after it, theirs in to where a long one comes
@@ -24343,6 +24482,10 @@ class Director {
 				this.bounce(at + 140, at + 800, rimPt(team, -2.3), settle, 2, 1.8);
 			}
 			this.effect("swish", at + 20, { rim: attacks(team) });
+			// The last one in: his team gets back, as off any basket.
+			if (!more) {
+				this.backAfterMake(team, at, at + 700, i);
+			}
 			// (Another to come: on once it has come to rest, to go back out.)
 			this.beat(
 				i,
@@ -24406,7 +24549,8 @@ class Director {
 	// shooter's men on it step in for the ball; the defenders in the spaces
 	// below them step across into them first and sit on them, and the man in
 	// the space up top turns and finds the shooter. Held till it is decided
-	// at the rim (`at`) - and on, if it is a miss, till somebody has it.
+	// at the rim (`at`) - and on, if it is a miss, till somebody has it; in,
+	// only till they see it go in (see backAfterMake).
 	private laneBattle(
 		team: Side,
 		def: number[],
@@ -24414,10 +24558,11 @@ class Director {
 		shooter: number,
 		release: number,
 		at: number,
+		made: boolean,
 	) {
 		const rim = { x: rimX(team), y: COURT_H / 2 };
 		const go = release + READ_MS;
-		const until = at + 500;
+		const until = made ? at + READ_MS : at + 500;
 		const coming = new Map<number, Pt>();
 		const inAt = new Map<number, number>();
 		for (const pid of off.slice(0, 2)) {
@@ -24766,6 +24911,9 @@ class Director {
 	}
 
 	private lastFtShooter: number | undefined;
+	// The men of the team that scored last sent back as it went through
+	// (see backAfterMake).
+	private readonly backAfter = new Set<number>();
 	private readonly closeUps: CloseUp[] = [];
 	private interview: Interview | undefined;
 	private readonly hurts: Hurt[] = [];
@@ -27164,8 +27312,13 @@ class Director {
 		const floor = [...this.lineup[team].filter((p) => !off.includes(p)), ...on];
 		const yet = new Set(off);
 		off.forEach((pid, j) => {
+			// (Called off on his way somewhere - back down the floor after a
+			// basket - he goes off from where he has got to: the man coming on
+			// for him takes it over.)
+			const going = this.posOf(pid);
+			this.stopRun(pid, T + j * 80);
 			const from = this.posOf(pid);
-			const at = roomAt(from);
+			const at = roomAt(going);
 			taken.push(at);
 			const incoming = on[j];
 			// Off the floor at a jog, back to his chair, where he sits down.

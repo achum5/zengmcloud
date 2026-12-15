@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1433,
+		date: "2026-12-15",
+		text: "3D games: after a basket, the team that scored turns and heads back on defense as the ball goes through the net, instead of waiting until the other team takes it out. After a made last free throw, the shooter and the players on the lane head back down the floor right away rather than standing around. A player called off for a substitution leaves from where he is, a timeout stops everyone where they are, and a ball that rolls out of bounds stays out instead of drifting back onto the floor to the player fetching it.",
+	},
+	{
 		n: 1432,
 		date: "2026-12-15",
 		text: "3D games: on the last free throw, the players spread out up top play it as the ball leaves the shooter's hand, backing off or heading in for the rebound, instead of standing still until someone has the ball. After a shot, a defender running back no longer gets to his spot early and stands waiting for the play to reach him; he keeps moving with it. Players also no longer throw a jab step or shot fake at a defender who has already left.",

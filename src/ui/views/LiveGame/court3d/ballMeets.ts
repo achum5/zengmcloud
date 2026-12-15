@@ -1,6 +1,6 @@
 import type { BallSeg, CourtTimeline, Track } from "./director.ts";
 import { floorSpotOf, runSpotOf } from "./evaluate.ts";
-import type { Pt } from "./geometry.ts";
+import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
 
 // THE BALL GOES TO WHERE HE IS. The director puts the ball into a man's
 // hands where it has him - off the rim to the rebounder, a pass to the man
@@ -35,10 +35,23 @@ const STEP = 20;
 const SPARE = 60;
 // (Lost off his hands, it has this long at least to bounce away, ms.)
 const BOUNCE_LEAST = 400;
+// Gone out of bounds, it lies at least this far past the line (feet).
+const PAST_LINE = 0.4;
 
 const where = (tr: Track, t: number): Pt =>
 	floorSpotOf(tr, t) ?? runSpotOf(tr, t);
 const flat = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
+const out = (p: Pt) => p.x < 0 || p.x > COURT_W || p.y < 0 || p.y > COURT_H;
+// The nearest spot to P past the nearest line.
+const pastLine = (P: Pt): Pt => {
+	const to = [
+		{ d: P.x, x: -PAST_LINE, y: P.y },
+		{ d: COURT_W - P.x, x: COURT_W + PAST_LINE, y: P.y },
+		{ d: P.y, x: P.x, y: -PAST_LINE },
+		{ d: COURT_H - P.y, x: P.x, y: COURT_H + PAST_LINE },
+	].sort((a, b) => a.d - b.d)[0]!;
+	return { x: to.x, y: to.y };
+};
 
 // Where the ball is as piece i begins, if it begins at a set spot.
 const startOf = (s: BallSeg): Pt | undefined =>
@@ -166,8 +179,15 @@ export const ballMeetsHands = (tl: CourtTimeline, from = -Infinity): number => {
 			continue;
 		}
 		const k = (d - HANDS_OFF) / d;
-		const off = { x: (Q.x - b.to.x) * k, y: (Q.y - b.to.y) * k };
-		b.to = { x: b.to.x + off.x, y: b.to.y + off.y };
+		let to = { x: b.to.x + (Q.x - b.to.x) * k, y: b.to.y + (Q.y - b.to.y) * k };
+		// (Gone out of bounds, it stays out - rolled on to him as far as just
+		// past the line, and he reaches over it for it: not back in to lie on
+		// the floor as the whistle goes.)
+		if (out(b.to) && !out(to)) {
+			to = pastLine(to);
+		}
+		const off = { x: to.x - b.to.x, y: to.y - b.to.y };
+		b.to = to;
 		for (let r = j + 1; r < i; r++) {
 			moved(ball[r]!, off);
 		}
