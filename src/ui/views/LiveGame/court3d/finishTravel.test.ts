@@ -44,3 +44,25 @@ test("the rendered layup carries speed through the descent", { timeout: 60_000 }
 	assert.isAbove(early, 1);
 	assert.closeTo(late, early, early * 0.1);
 });
+
+test("a blocked dunk without a rim grip brakes after touchdown", { timeout: 60_000 }, async () => {
+	const { compile } = await import("./testGame.ts");
+	const { evalPlayer } = await import("./evaluate.ts");
+	const { tl } = compile("fall86", 10);
+	const [finish] = [...tl.tracks.values()].flatMap(tr =>
+		tr.acts.filter(a => a.rim?.grip.length === 0).map(a => ({ pid: tr.pid, a })),
+	);
+	assert.isDefined(finish);
+	const { pid, a } = finish!;
+	const speed = (start: number, end: number) => {
+		const at = (phase: number) => a.t0 + phase * (a.t1 - a.t0);
+		const p = evalPlayer(tl, pid, at(start));
+		const q = evalPlayer(tl, pid, at(end));
+		return (1000 * Math.hypot(q.x - p.x, q.y - p.y)) / (at(end) - at(start));
+	};
+	const rise = speed(0.27, 0.37);
+	assert.isAbove(rise, 1);
+	assert.closeTo(speed(0.45, 0.55), rise, rise * 0.1);
+	assert.closeTo(speed(0.69, 0.79), rise, rise * 0.1);
+	assert.isBelow(speed(0.85, 0.95), rise * 0.5);
+});
