@@ -18930,12 +18930,16 @@ export const dribbleAhead = (anim: AnimName): number =>
 			: 0;
 // How far in toward the middle of him he has worked the ball (0 to 1), that
 // far through an in-and-out: in, held there a beat, and back out.
-export const dribbleIn = (anim: AnimName, phase: number): number => {
+// A defensive crossover can change hands during a planned in-and-out.
+// Only the selling hand pulls inward, both at the palm and on the floor.
+export const dribbleIn = (
+	anim: AnimName,
+	phase: number,
+	hand?: Hand,
+): number => {
 	if (
-		anim !== "dribbleInOutR" &&
-		anim !== "dribbleInOutL" &&
-		anim !== "dribbleInOutBigR" &&
-		anim !== "dribbleInOutBigL"
+		!((anim === "dribbleInOutR" || anim === "dribbleInOutBigR") && hand !== "L") &&
+		!((anim === "dribbleInOutL" || anim === "dribbleInOutBigL") && hand !== "R")
 	) {
 		return 0;
 	}
@@ -19427,7 +19431,7 @@ export const posed = (
 			hand,
 			dribbleAhead(anim) * (1 - tight),
 			leaves,
-			dribbleIn(anim, phase),
+			dribbleIn(anim, phase, hand),
 			low,
 			dribbleUp(calm, open, flair) + lift,
 			own,

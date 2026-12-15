@@ -54,6 +54,21 @@ const gap = (a: { x: number; y: number; z: number }, b: typeof a) =>
 	Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 describe("the ball in his hands", () => {
+	test("a hand switch during an in-and-out keeps the bounce beside the leg", () => {
+		const { tl } = compile("hands", 70);
+		const start = 257_440;
+		const st = evalPlayer(tl, 11, start);
+		assert.equal(st.anim, "dribbleInOutR");
+		assert.equal(st.dribbleHand, "L");
+		let prev = drawn(tl, start);
+		for (let t = start + 16; t <= start + 272; t += 16) {
+			const next = drawn(tl, t);
+			assert.equal(next.holder, 11);
+			assert.isBelow(gap(prev.at, next.at), 0.5);
+			prev = next;
+		}
+	});
+
 	test("a blended crossover starts the next bounce at the receiving hand", () => {
 		const { tl } = compile("hands", 70);
 		// Sample across the hand change during two different movement blends.
@@ -141,7 +156,7 @@ describe("the ball in his hands", () => {
 			b = c;
 			c = d;
 		}
-		assert.isAtMost(snaps.length, 2, snaps.join(", "));
+		assert.isAtMost(snaps.length, 1, snaps.join(", "));
 	}, 900_000);
 
 	// A pass goes out of his hands - not up off the floor out of a bounce
