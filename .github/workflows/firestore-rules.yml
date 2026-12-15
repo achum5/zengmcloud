@@ -1,0 +1,69 @@
+# Publishes public/firestore.rules to the zengmcloud-4a454 Firestore whenever
+# that file changes on master (the site deploy never touches the rules), or by
+# hand from the Actions tab ("Run workflow").
+#
+# It talks to the Firebase Rules API straight: a new ruleset made from the
+# file, then the cloud.firestore release pointed at it. The API compiles the
+# rules first and refuses a file that doesn't compile, so a broken file leaves
+# the live rules as they were. The log shows how the live rules differ from the
+# file before it publishes.
+#
+# Needs the repository secret FIREBASE_RULES_KEY: the JSON key of a service
+# account whose one role is Firebase Rules Admin. Without it the job says so
+# and stops, green.
+name: Publish Firestore rules
+
+on:
+  push:
+    branches: [master]
+    paths: [public/firestore.rules]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firestore-rules
+  cancel-in-progress: false
+
+env:
+  PROJECT: zengmcloud-4a454
+  RULES: public/firestore.rules
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Publish the rules
+        env:
+          KEY: ${{ secrets.FIREBASE_RULES_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEY" ]; then
+            echo "::warning::No FIREBASE_RULES_KEY secret, so the rules were not published."
+            exit 0
+          fi
+          printf '%s' "$KEY" > "$RUNNER_TEMP/key.json"
+          gcloud auth activate-service-account --key-file="$RUNNER_TEMP/key.json" --quiet
+          rm "$RUNNER_TEMP/key.json"
+          TOKEN=$(gcloud auth print-access-token)
+          echo "::add-mask::$TOKEN"
+          API="https://firebaserules.googleapis.com/v1/projects/$PROJECT"
+          call() { curl -sS --fail-with-body -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$@"; }
+
+          # What is live now, and how the file differs from it.
+          LIVE=$(call "$API/releases/cloud.firestore" | jq -r .rulesetName)
+          call "https://firebaserules.googleapis.com/v1/$LIVE" | jq -r '.source.files[0].content' > "$RUNNER_TEMP/live.rules"
+          if diff -u --label live --label "$RULES" "$RUNNER_TEMP/live.rules" "$RULES"; then
+            echo "The live rules already match $RULES."
+            exit 0
+          fi
+
+          # A new ruleset from the file (compiled by the API), then the release.
+          RULESET=$(jq -n --rawfile c "$RULES" '{source: {files: [{name: "firestore.rules", content: $c}]}}' \
+            | call -X POST "$API/rulesets" -d @- | jq -r .name)
+          jq -n --arg n "projects/$PROJECT/releases/cloud.firestore" --arg r "$RULESET" \
+            '{release: {name: $n, rulesetName: $r}}' \
+            | call -X PATCH "$API/releases/cloud.firestore" -d @- | jq -r '"Published \(.rulesetName) at \(.updateTime)"'
