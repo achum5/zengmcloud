@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1439,
+		date: "2026-12-15",
+		text: "3D games: jump shots go up in a real arc now instead of a flat line drive. The ball gets as high as it does on NBA shots from the same spot, about 14 feet up on a midrange jumper and 15 and a half on a three.",
+	},
+	{
 		n: 1438,
 		date: "2026-12-15",
 		text: "3D games on phones: the first 3D game you open after loading the page comes up sooner, instead of staying black for several seconds and then freezing for a second or two. With Key Plays on, skipping ahead into a later part of the game no longer stutters: the screen stays dark a moment longer while the next play gets ready. The games play out exactly the same.",

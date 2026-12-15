@@ -26,6 +26,7 @@ import {
 import {
 	findShot,
 	SAMPLE_MS,
+	shotFlightMs,
 	type ShotKind,
 	touchHeard,
 	turnsOf,
@@ -230,7 +231,7 @@ class Part {
 			y: P.y + u.y * hand.f - u.x * hand.s,
 			z: hand.u + 4 * SHOT_PEAK * v * (1 - v),
 		};
-		const flight = 620 + dist(P, rim) * 22;
+		const flight = shotFlightMs(from.z, dist(P, rim));
 		const kinds: ShotKind[] = [this.rng() < 0.6 ? "swish" : "rim"];
 		const found =
 			findShot(

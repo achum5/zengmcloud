@@ -165,6 +165,7 @@ import {
 	playAt,
 	playShot,
 	SAMPLE_MS,
+	shotFlightMs,
 	touchHeard,
 	shotTurns,
 	type FoundShot,
@@ -15549,7 +15550,7 @@ class Director {
 		};
 		// (His man, if he is near enough, gets a hand up at it all the same.)
 		this.chaseHeave(this.defenderOf(shooter), shooter, release);
-		const flight = 620 + dist(P, rim) * 22;
+		const flight = shotFlightMs(from.z, dist(P, rim));
 		const roll = hash01(shooter * 5 + 3, Math.round(horn));
 		this.effect("whistle", release + 150, {
 			call: "noBasket",
@@ -18216,7 +18217,7 @@ class Director {
 				? Math.max(300, ((lift + fall) / GRAVITY) * 1000)
 				: floater
 					? 760 + d * 24
-					: 620 + d * 22;
+					: shotFlightMs(fingers.u, d);
 			// The man who fouls him on it: there as he goes up - from a way
 			// off, setting off in time to get there (not stood waiting for
 			// the moment to go flat out: on his way as soon as he is free) -
@@ -23510,12 +23511,11 @@ class Director {
 				// (His own jumper - see jumperOf.)
 				const style = this.jumperOf(pid);
 				const J = style ? jumperTiming(style) : JUMPER;
+				const hop = style ? hopFor(1000, J.land - J.off) : 1.4;
 				this.act(pid, "shoot", T + 100, T + 1100, {
 					face: 1,
 					look: { x: rimX(1), y: 25 },
-					jump: style
-						? [J.off, J.land, hopFor(1000, J.land - J.off)]
-						: [J.off, J.land, 1.4],
+					jump: [J.off, J.land, hop],
 					...(style ? { form: jumperAnim(style) } : {}),
 				});
 				const release = T + 100 + 1000 * J.release;
@@ -23529,7 +23529,13 @@ class Director {
 					: finish === "airball"
 						? { x: rimX(1) - 2.6, y: 25 + this.rand(-1, 1), z: RIM_Z - 1.5 }
 						: edge;
-				const flight = 620 + dist(P1, rimPt(1)) * 22;
+				// (Up off his fingers as high as his jump has them.)
+				const up = (J.release - J.off) / (J.land - J.off);
+				const flight = shotFlightMs(
+					releaseAt(style ? jumperAnim(style) : "shoot", J.release).u +
+						(up > 0 && up < 1 ? 4 * hop * up * (1 - up) : 0),
+					dist(P1, rimPt(1)),
+				);
 				this.fly(release, release + flight, { pid }, target);
 				const at = release + flight;
 				if (made) {

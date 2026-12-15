@@ -606,6 +606,36 @@ const inTheNet = (side: Side, pts: number[]): boolean => {
 	return false;
 };
 
+// HOW HIGH A JUMP SHOT GOES UP. In NBA tracking (21 SportVU games of
+// 2015-16, 2,400 shots) the ball's top over the floor rises with how far
+// out the shot was from, near enough on a line: 12.3 ft from 9 ft out, 13.6
+// from 15, 14.5 from 19, 15.6 from 25, 16.0 from 27. However high his
+// fingers were when he let it go (`z`), a shot goes up that high: one let
+// go of lower is put up harder, not flatter. (A flight of a set time for so
+// far out - 620 ms and 22 a foot - had ours 1.2 to 1.6 ft under that from 14
+// ft out on, a line drive: up off fingers lower than a real man's, it went
+// up only as far as theirs.)
+const SHOT_TOP_AT = 10.42;
+const SHOT_TOP_PER_FT = 0.207;
+// (Never one that hardly gets up over the iron, or up off his fingers.)
+const SHOT_TOP_LEAST = RIM_Z + 1;
+const SHOT_TOP_OVER = 0.5;
+// How long (ms) a jump shot takes from his fingers, `z` feet up, to the rim
+// `d` feet out across the floor: up to its top under gravity alone, and
+// down from there onto the ring.
+export const shotFlightMs = (z: number, d: number): number => {
+	const top = Math.max(
+		SHOT_TOP_LEAST,
+		z + SHOT_TOP_OVER,
+		SHOT_TOP_AT + SHOT_TOP_PER_FT * d,
+	);
+	return (
+		1000 *
+		(Math.sqrt((2 * (top - z)) / GRAVITY) +
+			Math.sqrt((2 * (top - RIM_Z)) / GRAVITY))
+	);
+};
+
 // A shot from `from`, released and getting to the rim between `flight[0]`
 // and `flight[1]` ms later (the longer, the higher the arc): tried aimed a
 // shade differently each time (offsets from `rand`) until one plays out the
