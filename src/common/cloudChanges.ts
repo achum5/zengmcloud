@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1425,
+		date: "2026-12-15",
+		text: "3D games: each part of a game is built about a fifth faster again, on top of yesterday's speed-up, so games get going sooner and phones spend less time working in the background while you watch. The games play out exactly the same.",
+	},
+	{
 		n: 1424,
 		date: "2026-12-15",
 		text: "3D games: players face and turn the way NBA players do on TV, measured on game film. Jogging across the floor with an eye on the ball, a player now turns his whole body toward the play, hips and all, instead of running square down his path with his chest twisted 50 degrees round to the ball. Players also turn less often and less jerkily (big turns down from 18 to 13 a minute, NBA 14; quick there-and-back turns from 4.6 to 2.1 a minute), and even at a sprint they stay turned a little toward the ball.",

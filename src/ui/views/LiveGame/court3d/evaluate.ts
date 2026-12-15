@@ -805,6 +805,8 @@ const alongRun = (run: Run, t: number): number =>
 // times a frame - see rawSpotAt.)
 let runX = 0;
 let runY = 0;
+// (And how long its move is, runL.)
+let runL = 0;
 const onRunAt = (run: Run, t: number): void => {
 	const { mv, s0, s1 } = run;
 	const L = lenOf(mv);
@@ -815,9 +817,10 @@ const onRunAt = (run: Run, t: number): void => {
 			? L + (run.v1 * (t - s1)) / 1000
 			: t < s0
 				? (-run.v0 * (s0 - t)) / 1000
-				: alongRun(run, t);
+				: alongShape(shapeWith(run, L), (t - s0) / 1000);
 	runX = mv.from.x + ux * d;
 	runY = mv.from.y + uy * d;
+	runL = L;
 };
 
 // Off one run and onto the next, round a corner: the two runs, each
@@ -858,16 +861,16 @@ const roundedAt = (a: Run, b: Run, t: number): boolean => {
 	onRunAt(a, t);
 	const pax = runX;
 	const pay = runY;
+	// (Each run's way - see unit: as long as its move.)
+	const al = runL || 1;
 	onRunAt(b, t);
 	const pbx = runX;
 	const pby = runY;
-	// (Each run's way - see unit.)
+	const bl = runL || 1;
 	const adx = a.mv.to.x - a.mv.from.x;
 	const ady = a.mv.to.y - a.mv.from.y;
-	const al = Math.hypot(adx, ady) || 1;
 	const bdx = b.mv.to.x - b.mv.from.x;
 	const bdy = b.mv.to.y - b.mv.from.y;
-	const bl = Math.hypot(bdx, bdy) || 1;
 	const k = ((3 * d) / 1000) * u * u * (1 - u) * (1 - u);
 	roundX = pax + (pbx - pax) * w + ((bdx / bl) * b.v0 - (adx / al) * a.v1) * k;
 	roundY = pay + (pby - pay) * w + ((bdy / bl) * b.v0 - (ady / al) * a.v1) * k;
@@ -887,9 +890,10 @@ const DRIBBLE_WALK_FTPS = 7;
 const SLIDE_FTPS = 11.5;
 const BACK_FTPS = 12.5;
 const DRIFT_FTPS = 9;
-const shapeOf = (run: Run): RunShape => {
+const shapeOf = (run: Run): RunShape => shapeWith(run, lenOf(run.mv));
+// (Its move's length worked out already - see onRunAt.)
+const shapeWith = (run: Run, L: number): RunShape => {
 	const { mv, s0, s1, v0, v1 } = run;
-	const L = lenOf(mv);
 	let got = shapes.get(mv);
 	// (Worked out again if the run has changed since: the staging asks
 	// where men are while it is still moving them about.)
@@ -2078,14 +2082,21 @@ const PASS_SQUARE_FROM = 6;
 // straight behind, he is not swung from one side right through the way he
 // goes to the other as it crosses behind him.
 const OPEN_BEHIND = Math.PI * 0.85;
+// (Set whenever the way he is turned already decides it - see
+// targetOnBeat.)
+let turnedDecides = false;
 const openTo = (
 	heading: number,
 	d: number,
 	most: number,
 	yaw: number | undefined,
 ): number => {
+	const behind = Math.abs(d) > OPEN_BEHIND;
+	if (behind) {
+		turnedDecides = true;
+	}
 	const side =
-		Math.abs(d) > OPEN_BEHIND && yaw !== undefined
+		behind && yaw !== undefined
 			? Math.sign(wrapAngle(yaw - heading)) || Math.sign(d)
 			: Math.sign(d);
 	return heading + side * Math.min(Math.abs(d), most);
@@ -2629,8 +2640,12 @@ const watching = (
 	if (Math.abs(d) <= most) {
 		return watch;
 	}
+	const behind = Math.abs(d) > Math.PI * 0.85;
+	if (behind) {
+		turnedDecides = true;
+	}
 	const side =
-		yawNow !== undefined && Math.abs(d) > Math.PI * 0.85
+		yawNow !== undefined && behind
 			? Math.sign(wrapAngle(yawNow - heading)) || Math.sign(d)
 			: Math.sign(d);
 	return heading + side * most;
@@ -2782,6 +2797,43 @@ const turnStep = (
 		sense: Math.abs(d) <= max ? 0 : Math.sign(step),
 	};
 };
+// HOW QUICKLY HE TURNS, BY THE BEAT. Most of what decides how quickly he
+// comes round at a beat is not the way he is turned already - whether he
+// is going fast enough there to open up off his run (openedUp), going his
+// way at a pace he could spin round onto (rushed), calm, sliding, turning a
+// step at a time - and each beat is worked through from one moment he is
+// turned from and again from the next (see yawSince). So each of those is
+// found once a beat and kept, as bits (see beatGrid.ts): a beat's first
+// number for openedUp's and rushed's, its second for the rest.
+const turnBits = new WeakMap<Track, BeatGrid>();
+const OPEN_KNOWN = 1;
+const OPEN_NONE = 2;
+const RUSH_KNOWN = 4;
+const RUSH_CAN = 8;
+const CALM_BIT = 1;
+const SLIDE_BIT = 4;
+const BODY_BIT = 16;
+// (What is kept at beat k, slot i: 0 for nothing yet.)
+const turnBitsAt = (bits: BeatGrid, k: number, i: number): number => {
+	const v = bits.get(k / TURN_STEP, i);
+	return Number.isNaN(v) ? 0 : v;
+};
+// (Whether `is` holds at beat k: kept under `bit` - known - and the bit
+// above it - so.)
+const turnBitOn = (
+	bits: BeatGrid,
+	k: number,
+	bit: number,
+	is: () => boolean,
+): boolean => {
+	const f = turnBitsAt(bits, k, 1);
+	if ((f & bit) !== 0) {
+		return (f & (bit << 1)) !== 0;
+	}
+	const yes = is();
+	bits.set(k / TURN_STEP, 1, f | bit | (yes ? bit << 1 : 0));
+	return yes;
+};
 // Going at a pace one way while still facing well round from it - turned
 // back on himself - he plants and spins round onto it, quicker than a man
 // turns where he stands: not run on with his legs going the wrong way.
@@ -2793,22 +2845,35 @@ const rushed = (
 	k: number,
 	yaw: number,
 	target: number,
+	bits: BeatGrid,
 ): boolean => {
 	if (Math.abs(wrapAngle(target - yaw)) < Math.PI / 2) {
 		return false;
 	}
+	// (Not going his way at a pace there: as found before.)
+	const f = turnBitsAt(bits, k, 0);
+	if ((f & RUSH_KNOWN) !== 0 && (f & RUSH_CAN) === 0) {
+		return false;
+	}
 	const b = spotAt(tr, k);
 	if (!b.moving || b.hx * b.hx + b.hy * b.hy < 1e-6) {
+		bits.set(k / TURN_STEP, 0, f | RUSH_KNOWN);
 		return false;
 	}
 	// (Only round onto the way he is going.)
 	if (Math.abs(wrapAngle(target - Math.atan2(b.hy, b.hx))) > 0.5) {
 		return false;
 	}
+	if ((f & RUSH_KNOWN) !== 0) {
+		return true;
+	}
 	const from = readFrom(tl, k, TURN_STEP);
 	const a = spotAt(tr, from, false);
 	const c = from === k - TURN_STEP ? b : spotAt(tr, from + TURN_STEP, false);
-	return Math.hypot(c.x - a.x, c.y - a.y) / (TURN_STEP / 1000) >= RUSH_FTPS;
+	const fast =
+		Math.hypot(c.x - a.x, c.y - a.y) / (TURN_STEP / 1000) >= RUSH_FTPS;
+	bits.set(k / TURN_STEP, 0, f | RUSH_KNOWN | (fast ? RUSH_CAN : 0));
+	return fast;
 };
 // Stood off the ball with nothing coming to him, a man on the offense
 // follows it round at an easier pace - his eyes do the quick part - not
@@ -2898,7 +2963,8 @@ export const forgetTurns = (tracks: Iterable<Track>) => {
 		doings.delete(tr);
 		footPlans.delete(tr);
 		wayReads.delete(tr);
-		passiveYaws.delete(tr);
+		beatTargets.delete(tr);
+		turnBits.delete(tr);
 		wayHeld.delete(tr);
 		tips.delete(tr);
 		roomSteps.delete(tr);
@@ -3075,7 +3141,7 @@ const yawFrom = (
 					yaw: yaws.get(k / TURN_STEP, at),
 					sense: senses.get(k / TURN_STEP, at),
 				}
-			: { yaw: yawTarget(tl, tr, from), sense: 0 };
+			: { yaw: targetOnBeat(tl, tr, from), sense: 0 };
 	const own = tl.gaits?.has(tr.pid) === true;
 	k = Math.max(k, from) + TURN_STEP;
 	if (k > g) {
@@ -3083,22 +3149,28 @@ const yawFrom = (
 	}
 	// (Where every man is, kept through the beats: worked out for one,
 	// asked again by the next - see inOneFrame.)
+	let bits = turnBits.get(tr);
+	if (!bits) {
+		bits = new BeatGrid(2, BEATS_KEPT, true);
+		turnBits.set(tr, bits);
+	}
+	const bitsKept = bits;
 	return inSomeFrame(() => {
 		for (; k <= g; k += TURN_STEP) {
 			const want = own
 				? heldTarget(tl, tr, k, turning.yaw)
-				: yawTarget(tl, tr, k, turning.yaw);
-			const target = openedUp(tl, tr, k, turning.yaw, want);
+				: targetOnBeat(tl, tr, k, turning.yaw);
+			const target = openedUp(tl, tr, k, turning.yaw, want, bitsKept);
 			turning = turnStep(
 				turning,
 				target,
-				target !== want || rushed(tl, tr, k, turning.yaw, target)
+				target !== want || rushed(tl, tr, k, turning.yaw, target, bitsKept)
 					? TURN_MAX * RUSH_TURN
-					: calm(tl, tr, k)
+					: turnBitOn(bitsKept, k, CALM_BIT, () => calm(tl, tr, k))
 						? TURN_MAX * CALM_TURN
-						: sliding(tr, k)
+						: turnBitOn(bitsKept, k, SLIDE_BIT, () => sliding(tr, k))
 							? TURN_MAX * SLIDE_TURN
-							: bodied(tl, tr, k)
+							: turnBitOn(bitsKept, k, BODY_BIT, () => bodied(tl, tr, k))
 								? TURN_MAX * BODY_TURN
 								: TURN_MAX,
 			);
@@ -3133,32 +3205,65 @@ const HOLD_EVERY = 2 * TURN_STEP;
 const HOLD_SAME = Math.PI / 6;
 // (Stretches of beats kept, played on the page - see beatGrid.ts.)
 const HOLD_KEEP = 2;
-const passiveYaws = new WeakMap<Track, BeatGrid>();
+// WHAT HE WOULD FACE, BY THE BEAT. Asked of each beat over and over: for
+// the look either side of the beats about it (heldTarget), and again as
+// each moment he is turned from works through it (yawFrom - two of them
+// over a hand-over). The way he is turned already only decides it for
+// something right round behind him (see openTo, watching) - so it is
+// worked out once a beat, with whether that was so, and only then worked
+// out again for the way he is turned. (Kept as his turning is: see
+// beatGrid.ts. Each beat: what he would face, and - a byte - 1 if the way
+// he is turned decides it; the two kept and let go of together.)
+const beatTargets = new WeakMap<Track, { yaw: BeatGrid; decides: BeatGrid }>();
+const targetOnBeat = (
+	tl: CourtTimeline,
+	tr: Track,
+	k: number,
+	yawNow?: number,
+): number => {
+	const was = turnedDecides;
+	try {
+		if (k % TURN_STEP !== 0) {
+			return yawTarget(tl, tr, k, yawNow);
+		}
+		let kept = beatTargets.get(tr);
+		if (!kept) {
+			kept = {
+				yaw: new BeatGrid(1, HOLD_KEEP),
+				decides: new BeatGrid(1, HOLD_KEEP, true),
+			};
+			beatTargets.set(tr, kept);
+		}
+		const b = k / TURN_STEP;
+		let y = kept.yaw.get(b);
+		let decides = kept.decides.get(b) === 1;
+		if (Number.isNaN(y)) {
+			turnedDecides = false;
+			y = yawTarget(tl, tr, k);
+			decides = turnedDecides;
+			kept.yaw.set(b, 0, y);
+			kept.decides.set(b, 0, decides ? 1 : 0);
+		}
+		return yawNow === undefined || !decides ? y : yawTarget(tl, tr, k, yawNow);
+	} finally {
+		turnedDecides = was;
+	}
+};
 const heldTarget = (
 	tl: CourtTimeline,
 	tr: Track,
 	k: number,
 	yawNow: number,
 ): number => {
-	const want = yawTarget(tl, tr, k, yawNow);
+	const want = targetOnBeat(tl, tr, k, yawNow);
 	if (actAt(tr, k) || passComing(tl, tr.pid, k)) {
 		return want;
-	}
-	let memo = passiveYaws.get(tr);
-	if (!memo) {
-		memo = new BeatGrid(1, HOLD_KEEP);
-		passiveYaws.set(tr, memo);
 	}
 	const took = tookOver(tl, k);
 	const n = HOLD_LOOK / HOLD_EVERY;
 	const offs: number[] = [];
 	for (let j = -n; j <= n; j++) {
-		const at = Math.max(took, k + j * HOLD_EVERY);
-		let y = memo.get(at / TURN_STEP);
-		if (Number.isNaN(y)) {
-			y = yawTarget(tl, tr, at);
-			memo.set(at / TURN_STEP, 0, y);
-		}
+		const y = targetOnBeat(tl, tr, Math.max(took, k + j * HOLD_EVERY));
 		offs.push(wrapAngle(y - want));
 	}
 	offs.sort((a, b) => a - b);
@@ -3194,9 +3299,16 @@ const openedUp = (
 	k: number,
 	yaw: number,
 	want: number,
+	bits: BeatGrid,
 ): number => {
+	// (Not going fast enough there to open up at all: as found before.)
+	const f = turnBitsAt(bits, k, 0);
+	if ((f & OPEN_KNOWN) !== 0 && (f & OPEN_NONE) !== 0) {
+		return want;
+	}
 	const act = actAt(tr, k);
 	if (act && OWN_TURN.has(act.anim)) {
+		bits.set(k / TURN_STEP, 0, f | OPEN_KNOWN | OPEN_NONE);
 		return want;
 	}
 	const from = readFrom(tl, k, OPEN_DT);
@@ -3209,6 +3321,7 @@ const openedUp = (
 			(OPEN_BY - OPEN_FROM),
 	);
 	if (u <= 0) {
+		bits.set(k / TURN_STEP, 0, f | OPEN_KNOWN | OPEN_NONE);
 		return want;
 	}
 	const heading = Math.atan2(vy, vx);

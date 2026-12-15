@@ -1131,7 +1131,10 @@ const hypotOf = (xs: number[]): number => {
 	return Math.sqrt(sum) * max;
 };
 // Two of them, and three: the same sums, to the bit, written out - asked
-// tens of millions of times a game, with no list made for each.
+// tens of millions of times a game, with no list made for each. (Two: the
+// largest over itself is exactly 1, and Kahan's carry after the first
+// square exactly 0 - so it comes to the root of 1 and the other's square,
+// times the largest: one division, not two.)
 const hypot2 = (x: number, y: number): number => {
 	const ax = Math.abs(x);
 	const ay = Math.abs(y);
@@ -1145,11 +1148,8 @@ const hypot2 = (x: number, y: number): number => {
 	if (max === 0) {
 		return 0;
 	}
-	const n0 = ax / max;
-	const s0 = n0 * n0;
-	const n1 = ay / max;
-	const summand1 = n1 * n1 - (s0 - 0 - s0);
-	return Math.sqrt(s0 + summand1) * max;
+	const n = (ax > ay ? ay : ax) / max;
+	return Math.sqrt(1 + n * n) * max;
 };
 const hypot3 = (x: number, y: number, z: number): number => {
 	const ax = Math.abs(x);
