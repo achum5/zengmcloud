@@ -29,6 +29,7 @@ import {
 	keptDribble,
 	neckLook,
 	onRim,
+	oneOnRim,
 	poseOf,
 	pushedOn,
 	type PlayerState,
@@ -3192,8 +3193,10 @@ export const build = (
 								? "open"
 								: held
 									? gripFor(st, which, !off)
-									: // Hung on the rim: fingers hooked over the iron.
-										(st.dunk?.grip ?? 0) > HOOK_ON
+									: // Hung on the rim: fingers hooked over the iron
+										// (the hand on it).
+										(st.dunk?.grip ?? 0) > HOOK_ON &&
+										  (!oneOnRim(st) || which === (st.mirror ? "L" : "R"))
 										? "hook"
 										: splayed(st, which, h)
 											? "splay"

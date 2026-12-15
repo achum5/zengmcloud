@@ -364,7 +364,13 @@ export type PlayerState = {
 	// Up for a dunk: the jump a typical player makes to throw it down (feet),
 	// the rim, and how much his hands are on it (0 to 1). His own build
 	// decides how high he really goes - see withBody.
-	dunk?: { leap: number; rim: Pt3; grip: number };
+	// (With only the hand he threw it down with on it, `one`.)
+	dunk?: {
+		leap: number;
+		rim: Pt3;
+		grip: number;
+		one?: boolean;
+	};
 	// Up for the tip: the ball his hand goes to meet, how far on its way to
 	// it his hand is (0 to 1) - and, once his own jump is known (see
 	// withBody), where it is from his feet.
@@ -2453,13 +2459,20 @@ const plannedYaw = (
 		}
 	}
 	if (act?.look) {
-		// (Up for a finish at the rim, he faces as he went up the whole way:
-		// carried on past the middle of the rim, not swung round on it in
-		// the air to keep it in front of him.)
-		const from =
+		// (Up for a finish at the rim - a layup, a dunk - he faces as he went
+		// up the whole way: carried on past the middle of the rim, not swung
+		// round on it in the air to keep it in front of him.)
+		const rise = act.zKeys?.findIndex(([, z]) => z > 0) ?? -1;
+		const up =
 			act.jump && FINISH_FACING.has(act.anim)
-				? spotAt(tr, Math.min(t, act.t0 + act.jump[0] * (act.t1 - act.t0)))
-				: here;
+				? act.jump[0]
+				: act.rim && rise > 0
+					? act.zKeys![rise - 1]![0]
+					: undefined;
+		const from =
+			up === undefined
+				? here
+				: spotAt(tr, Math.min(t, act.t0 + up * (act.t1 - act.t0)));
 		// (Turned away first, a shoulder into a man right up on him.)
 		const to = angleTo(
 			from,
@@ -5639,6 +5652,25 @@ const doingAt = (
 // into whatever he does next, as any move eases into the next. (`u` how far
 // through the act, `ms` how long it is laid.)
 const BACK_MS = 240;
+// How far through his move he is, his act that far through its time (see
+// Act.clock): as far as its time, unless it says otherwise.
+const actClock = (act: Act, u: number): number => {
+	const k = act.clock;
+	if (!k || k.length === 0) {
+		return u;
+	}
+	if (u <= k[0]![0]) {
+		return k[0]![1];
+	}
+	for (let i = 1; i < k.length; i++) {
+		const [u1, p1] = k[i]!;
+		if (u <= u1) {
+			const [u0, p0] = k[i - 1]!;
+			return u1 > u0 ? p0 + ((p1 - p0) * (u - u0)) / (u1 - u0) : p1;
+		}
+	}
+	return k.at(-1)![1];
+};
 const actPhase = (anim: AnimName, u: number, ms: number): number => {
 	const a = ANIMS[anim];
 	if (a.kind !== "act" || a.keys.length < 3) {
@@ -5703,7 +5735,7 @@ const doingNow = (
 		// defender's stance, say, goes on as it was, not to another frame.)
 		phase =
 			a.kind === "act"
-				? actPhase(anim, clamp01(u), act.t1 - act.t0)
+				? actPhase(anim, actClock(act, clamp01(u)), act.t1 - act.t0)
 				: anim === "guard"
 					? guardWave(tl, act, u)
 					: a.kind === "loop"
@@ -5732,6 +5764,7 @@ const doingNow = (
 				leap: Math.max(...act.zKeys.map((k) => k[1])),
 				rim: act.rim.at,
 				grip: keyAt(act.rim.grip, clamp01(u)),
+				...(act.rim.one ? { one: true } : {}),
 			};
 		}
 	} else if (here.moving && here.run) {
@@ -8129,7 +8162,9 @@ const ownFeetAt = (
 		? keyedSmooth(film.keys, u)
 		: poseNow(
 				anim,
-				ANIMS[anim].kind === "act" ? actPhase(anim, u, act.t1 - act.t0) : 0,
+				ANIMS[anim].kind === "act"
+					? actPhase(anim, actClock(act, u), act.t1 - act.t0)
+					: 0,
 			);
 	const left = act.mirror === true || act.oneHand === "L";
 	const sk = skeleton(ownBody(inches), left ? mirror(q) : q);
@@ -13122,7 +13157,7 @@ const poseFor = (st: PlayerState): Pose => {
 
 // A value through an act, from its keys (0 before the first, the last after
 // the last), eased between them.
-const keyAt = (keys: [number, number][], u: number): number => {
+export const keyAt = (keys: [number, number][], u: number): number => {
 	if (keys.length === 0 || u <= keys[0]![0]) {
 		return keys[0]?.[1] ?? 0;
 	}
@@ -13165,17 +13200,50 @@ export const withBody = (st0: PlayerState, body: Body): PlayerState => {
 		return up;
 	}
 	// During a hang the rim supports the body. Resolve any reach deficit
-	// at the shoulders by moving the airborne body toward the grip. Use
-	// the same wrist targets as onRim, without lengthening either arm.
-	const sk = skeleton(body, poseOf(up));
-	const at = toBody(up, d.rim);
-	const single = "oneArmRim" in ANIMS[st.anim];
+	// at the shoulders by moving the airborne body toward the grip - as
+	// much as his hands are on it.
+	const short = shortOfRim(
+		body,
+		skeleton(body, poseOf(up)),
+		up,
+		d.rim,
+		oneOnRim(st),
+		st.mirror === true,
+	);
+	const w = d.grip;
+	const shift = bodyPoint(up, {
+		f: short.f * w,
+		s: short.s * w,
+		u: short.u * w,
+	});
+	return { ...up, ...shift };
+};
+
+// HOW FAR HIS ARMS ARE SHORT OF THE RIM: how far his body has to move (his
+// own forward, left and up, feet) for the hand or hands on it to reach it
+// from his shoulders without lengthening either arm - the same wrist
+// targets as onRim. Nothing, with it in reach. Hanging on it, the rim takes
+// him that far (see withBody); a body swinging on under it past where his
+// arm can hold it, the hand comes off it (see the director's dunk).
+export const shortOfRim = (
+	body: Body,
+	sk: Skeleton,
+	st: Placed,
+	rim: Pt3,
+	single: boolean,
+	mirrored: boolean,
+): V3 => {
+	const c = Math.cos(st.yaw);
+	const sn = Math.sin(st.yaw);
+	const dx = rim.x - st.x;
+	const dy = rim.y - st.y;
+	const at = { f: dx * c + dy * sn, s: dx * sn - dy * c, u: rim.z - st.z };
 	const reach = body.upper + body.fore;
 	let f = 0;
 	let s = 0;
 	let u = 0;
 	for (const side of [-1, 1] as const) {
-		if (single && side !== (st.mirror ? 1 : -1)) {
+		if (single && side !== (mirrored ? 1 : -1)) {
 			continue;
 		}
 		const df = at.f - sk.chest.f - f;
@@ -13189,8 +13257,7 @@ export const withBody = (st0: PlayerState, body: Body): PlayerState => {
 			u += du * amount;
 		}
 	}
-	const shift = bodyPoint(up, { f: f * d.grip, s: s * d.grip, u: u * d.grip });
-	return { ...up, ...shift };
+	return { f, s, u };
 };
 
 // THE BALL KEPT OFF THE MEN ON HIM (see keepBall.ts): how far it and the
@@ -13691,6 +13758,12 @@ export const pushedOn = (
 		: { ...sk, armL: mixLimb(sk.armL, on, p.w) };
 };
 
+// Only the hand he threw it down with on the rim: his move's way of hanging
+// on it, or through it too fast for the other to get there (see the
+// director's dunkTravel).
+export const oneOnRim = (st: PlayerState): boolean =>
+	st.dunk?.one === true || "oneArmRim" in ANIMS[st.anim];
+
 // The rim grip follows the finishing hand, including mirrored dunks.
 export const onRim = (sk: Skeleton, st: PlayerState, body: Body): Skeleton => {
 	const d = st.dunk;
@@ -13698,7 +13771,7 @@ export const onRim = (sk: Skeleton, st: PlayerState, body: Body): Skeleton => {
 		return st.tap ? onBall(sk, st, body) : sk;
 	}
 	const at = toBody(st, d.rim);
-	const single = "oneArmRim" in ANIMS[st.anim];
+	const single = oneOnRim(st);
 	const hand = (side: 1 | -1) =>
 		armTo(
 			body,

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1431,
+		date: "2026-12-15",
+		text: "3D games: dunkers carry on through the dunk the way NBA players do. A player who throws it down coming in from an angle keeps moving under and past the rim and lands on the run, instead of stopping dead under the basket. Flying through, he only grabs the rim for a moment and his hand slides off as he swings on, and heads and arms no longer go through the backboard.",
+	},
+	{
 		n: 1430,
 		date: "2026-12-15",
 		text: "3D games on phones: getting the next part of a game ready while you watch now churns through about half as much memory, so the phone spends far less time clearing up after it and the game stays smoother while it builds. The games play out exactly the same.",

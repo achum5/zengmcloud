@@ -8,10 +8,14 @@ import {
 	handWorld,
 	heldBall,
 	offenseAt,
+	oneOnRim,
+	onRim,
+	type PlayerState,
+	poseOf,
 	withBody,
 } from "./evaluate.ts";
 import { COURT_H, COURT_W, RIM_Z, rimX } from "./geometry.ts";
-import { ANIMS, bodyOf, posed, skeleton, LAYUPS } from "./poses.ts";
+import { bodyOf, posed, skeleton, LAYUPS } from "./poses.ts";
 import { compile } from "./testGame.ts";
 import {
 	body,
@@ -21,6 +25,17 @@ import {
 	sampleTimes,
 	OPEN_STOOD_MOST,
 } from "./directorTesting.ts";
+
+// (Staged once for the dunk tests.)
+const dunkGames = new Map<string, ReturnType<typeof compile>>();
+const dunkGame = (seed: string) => {
+	let g = dunkGames.get(seed);
+	if (!g) {
+		g = compile(seed);
+		dunkGames.set(seed, g);
+	}
+	return g;
+};
 
 describe("3D director", () => {
 	test("the same game stages the same way every time (every device agrees)", () => {
@@ -1129,12 +1144,14 @@ describe("3D director", () => {
 	}, 480_000);
 
 	// A dunk is a dunk: the ball goes up over the rim in his hand and is
-	// thrown down through it, and a make, he hangs by the finishing hand or hands - a
-	// guard, a wing or a center alike.
-	test("a dunker gets it over the rim and hangs on it", () => {
+	// thrown down through it, and a make, he gets the hand or hands he
+	// finishes with on the rim - a guard, a wing or a center alike: hung on
+	// it if he came in slowly enough, brushing it on his way through if not.
+	test("a dunker gets it over the rim and his hands on it", () => {
 		let dunks = 0;
+		let hung = 0;
 		for (const seed of ["a", "b", "c"]) {
-			const { tl } = compile(seed);
+			const { tl } = dunkGame(seed);
 			for (const [pid, tr] of tl.tracks) {
 				for (const a of tr.acts) {
 					if (!a.rim || a.rim.grip.length === 0) {
@@ -1143,6 +1160,15 @@ describe("3D director", () => {
 					dunks += 1;
 					const rim = a.rim.at;
 					const at = (u: number) => a.t0 + (a.t1 - a.t0) * u;
+					// (As hard as he gets hold of it: flying through, his hand
+					// only gets to it in passing, and slips off it as he swings
+					// on.)
+					const [held, most] = a.rim.grip.reduce((m, k) =>
+						k[1] > m[1] ? k : m,
+					);
+					if (most >= 0.99) {
+						hung += 1;
+					}
 					for (const hgt of [72, 79, 85]) {
 						const b = bodyOf(hgt, 220);
 						// Up over the rim with it as he throws it down.
@@ -1159,20 +1185,18 @@ describe("3D director", () => {
 							2.4,
 							`${seed} ${pid} ${hgt}`,
 						);
-						// Only the gripping hands should be on the rim.
-						const st = withBody(evalPlayer(tl, pid, at(0.6)), b);
+						// Only the gripping hands should go to the rim - all the way.
+						const st = withBody(evalPlayer(tl, pid, at(held)), b);
 						for (const which of ["near", "far"] as const) {
-							if (
-								"oneArmRim" in ANIMS[st.anim] &&
-								which !== (st.mirror ? "far" : "near")
-							) {
+							if (oneOnRim(st) && which !== (st.mirror ? "far" : "near")) {
 								continue;
 							}
 							const h = handWorld(st, b, which);
+							const gap = Math.hypot(h.x - rim.x, h.y - rim.y, h.z - rim.z);
 							assert.isBelow(
-								Math.hypot(h.x - rim.x, h.y - rim.y, h.z - rim.z),
-								1.1,
-								`${seed} ${pid} ${hgt} ${which}`,
+								gap,
+								1.1 + (1 - most) * 1.5,
+								`${seed} ${pid} ${hgt} ${which} ${most}`,
 							);
 						}
 					}
@@ -1180,6 +1204,72 @@ describe("3D director", () => {
 			}
 		}
 		assert.isAbove(dunks, 2);
+		assert.isAbove(hung, 2);
+	}, 240_000);
+
+	// On through it: up off the floor still going, a man going up for one in
+	// NBA tracking is still going six or seven feet a second a third of a
+	// second after it leaves his hand (21 SportVU games) - not pulled up dead
+	// under the rim. The rim takes him in under it as his hands get there,
+	// not yanked to it and flung back off it as he lets go; and none of him
+	// goes into the glass.
+	test("a dunker carries on through it, on past the rim and clear of the glass", () => {
+		const after: number[] = [];
+		const b = bodyOf(79, 220);
+		const sizes = [72, 79, 85].map((h) => bodyOf(h, 220));
+		for (const seed of ["a", "b", "c"]) {
+			const { tl } = dunkGame(seed);
+			for (const [pid, tr] of tl.tracks) {
+				for (const a of tr.acts) {
+					if (!a.rim) {
+						continue;
+					}
+					const at = (u: number) => a.t0 + (a.t1 - a.t0) * u;
+					const drawn = (t: number) => withBody(evalPlayer(tl, pid, t), b);
+					const rel = at(0.445);
+					const p = drawn(rel);
+					const q = drawn(rel + 300);
+					after.push(Math.hypot(q.x - p.x, q.y - p.y) / 0.3);
+					const face = a.rim.at.x < COURT_W / 2 ? 4 : COURT_W - 4;
+					const dir = a.rim.at.x < COURT_W / 2 ? -1 : 1;
+					let was: PlayerState | undefined;
+					for (let t = at(0.4); t <= at(0.95); t += 1000 / 60) {
+						const st0 = evalPlayer(tl, pid, t);
+						const st = withBody(st0, b);
+						// (Held to the rim no more than a few inches off his way.)
+						assert.isBelow(
+							Math.hypot(st.x - st0.x, st.y - st0.y),
+							0.6,
+							`${seed} ${pid} ${Math.round(t)}`,
+						);
+						if (was) {
+							assert.isBelow(
+								Math.hypot(st.x - was.x, st.y - was.y) * 60,
+								16,
+								`${seed} ${pid} ${Math.round(t)}`,
+							);
+						}
+						was = st;
+						for (const size of sizes) {
+							const s = withBody(st0, size);
+							const sk = onRim(skeleton(size, poseOf(s)), s, size);
+							for (const o of [sk.head, sk.armR.end, sk.armL.end]) {
+								const w = bodyPoint(s, o);
+								if (w.z > 9.5 && Math.abs(w.y - COURT_H / 2) < 3) {
+									assert.isBelow(
+										(w.x - face) * dir,
+										0,
+										`${seed} ${pid} ${Math.round(t)}`,
+									);
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		assert.isAbove(after.length, 2);
+		assert.isAbove(after.reduce((s, v) => s + v, 0) / after.length, 4);
 	}, 240_000);
 
 	test("nobody on the floor goes faster than a man can run - not even back from meeting a dunk", () => {

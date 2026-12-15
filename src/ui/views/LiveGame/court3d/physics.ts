@@ -57,9 +57,9 @@ const SHELL = 2 / 3;
 const SHOT_SPIN = 2;
 // The glass: its face fifteen inches behind the middle of the hoop, six feet
 // across and from nine and a half feet up to thirteen.
-const BOARD_BACK = 1.25;
-const BOARD_HALF = 3;
-const BOARD_LOW = 9.5;
+export const BOARD_BACK = 1.25;
+export const BOARD_HALF = 3;
+export const BOARD_LOW = 9.5;
 const BOARD_HIGH = 13;
 
 // Closest point on the finite glass. The shot search and the collision
