@@ -195,6 +195,8 @@ describe("on through the catch", () => {
 			[1, 16, 0, 1500],
 			[1, 3.3, 800, 1500],
 			[1, 16, 0, 1100],
+			[1, 16, 0, 1550],
+			[1, 16, 0, 1570],
 			[1, 8.18, 365, 1064, 1538],
 		] as const) {
 			const x = 22;
@@ -221,6 +223,10 @@ describe("on through the catch", () => {
 				throughPullUps(tracks, ball),
 				arrival === pickup ? 1 : 0,
 			);
+			if (pickup >= 1550) {
+				// Even an already active dip reserves the final 60 ms for set.
+				assert.isAtMost(shooter.moves[1]!.t1, 1830 - 60);
+			}
 			if (arrival !== pickup) {
 				// A second hold marker does not start a second pickup.
 				const repeated = structuredClone(shooter);
@@ -247,7 +253,8 @@ describe("on through the catch", () => {
 			const airIndex = shooter.moves.findIndex((m) => m.t0 === 1830);
 			const plant = shooter.moves[airIndex - 1];
 			const air = shooter.moves[airIndex];
-			const sample = shooter.moves.find((m) => m.t0 <= 1500 && m.t1 > 1500)!;
+			const at = Math.max(pickup, 1500);
+			const sample = shooter.moves.find((m) => m.t0 <= at && m.t1 > at)!;
 			assert.isTrue(sample.steady);
 			const shape = evenShape(
 				Math.abs(sample.to.x - sample.from.x),
@@ -255,11 +262,13 @@ describe("on through the catch", () => {
 				sample.v0,
 				sample.v1,
 			);
-			const pace = paceAlong(shape, (1500 - sample.t0) / 1000);
+			const pace = paceAlong(shape, (at - sample.t0) / 1000);
 			assert.closeTo(pace, drive!.v1!, 1e-6);
 			assert.strictEqual(plant!.t0, 1700);
 			if (distance === 16) {
-				assert.closeTo(drive!.v1!, 5.7, 1e-6);
+				// Interpolate between the measured -600 and -400 ms speeds.
+				const expected = 5.7 - ((at - 1500) / 200) * (5.7 - 4.8);
+				assert.closeTo(drive!.v1!, expected, 1e-6);
 				assert.closeTo(plant!.v0!, 4.8, 1e-6);
 			} else {
 				assert.closeTo(Math.abs(drive!.to.x - x), distance * 0.4, 1e-6);

@@ -135,6 +135,11 @@ const len = (m: Move) => Math.hypot(m.to.x - m.from.x, m.to.y - m.from.y);
 // By when, after `t`, something of his wants him stood on his spot: as it
 // starts (a move with his feet set), or - up into the air off it - a moment
 // before he goes up.
+const setAt = (a: Act): number =>
+	a.jump
+		? Math.max(a.t0, a.t0 + a.jump[0] * (a.t1 - a.t0) - UP_SET)
+		: a.t0;
+
 const standBy = (acts: readonly Act[], t: number): number => {
 	let by = Infinity;
 	for (const a of acts) {
@@ -147,10 +152,7 @@ const standBy = (acts: readonly Act[], t: number): number => {
 		) {
 			continue;
 		}
-		const at = a.jump
-			? Math.max(a.t0, a.t0 + a.jump[0] * (a.t1 - a.t0) - UP_SET)
-			: a.t0;
-		by = Math.min(by, at);
+		by = Math.min(by, setAt(a));
 	}
 	return by;
 };
@@ -366,6 +368,7 @@ export const carryThrough = (
 	// A pass he catches: gathered as a man with it in his hands does (see
 	// HELD_GATHER_MOST).
 	caught = false,
+	shot?: Act,
 ): boolean => {
 	if (caught && setOffInto(tr, tc)) {
 		return true;
@@ -401,7 +404,9 @@ export const carryThrough = (
 	const ux = (m.to.x - m.from.x) / L;
 	const uy = (m.to.y - m.from.y) / L;
 	// Stood by the next thing that wants him stood, or the next run of his.
-	const stand = standBy(tr.acts, tc);
+	// standBy only sees upcoming acts. A pickup during the shooting dip
+	// must still finish its ground gather before the scheduled takeoff.
+	const stand = Math.min(standBy(tr.acts, tc), shot ? setAt(shot) : Infinity);
 	let j = -1;
 	for (let i = k + 1; i < moves.length; i++) {
 		if (len(moves[i]!) >= STOOD) {
@@ -621,7 +626,8 @@ export const throughPullUps = (
 		const shot = tr?.acts.find(
 			(a) => a.jump !== undefined && a.t0 <= f.t0 && a.t1 >= f.t0,
 		);
-		if (tr && shot && carryThrough(tr, up.t0, spacing)) {
+		const jumper = shot?.anim.startsWith("shoot") ? shot : undefined;
+		if (tr && shot && carryThrough(tr, up.t0, spacing, false, jumper)) {
 			n++;
 		}
 	}
