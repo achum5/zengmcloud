@@ -1661,17 +1661,23 @@ const fitPullUp = (
 	const late = (off - plant) / 1000;
 	const pace = runShape(L, (run.t1 - run.t0) / 1000, run.v0 ?? 0, 0).vc;
 	// Interpolate if he picks up between the two measured samples.
-	const entry = Math.min(pace, 4.8 + (5.7 - 4.8) * Math.min(1, early / 0.2));
-	const brake = Math.min(4.8, entry);
+	const target = Math.min(pace, 4.8 + (5.7 - 4.8) * Math.min(1, early / 0.2));
+	const plantPace = Math.min(4.8, target);
+	// A short drive may only have room for part of the slowdown. Preserve
+	// airborne speed and scale the excess above it at both tracking samples.
+	const coast = drift * (early + late);
+	const limit = AFTER_MOST * L;
+	if (plantPace < drift || limit <= coast) {
+		return;
+	}
+	const extra =
+		((target - drift) * early + (plantPace - drift) * (early + late)) / 2;
+	const scale = extra > 0 ? Math.min(1, (limit - coast) / extra) : 1;
+	const entry = drift + (target - drift) * scale;
+	const brake = drift + (plantPace - drift) * scale;
 	const last = ((brake + drift) * late) / 2;
 	const room = last + ((entry + brake) * early) / 2;
-	if (
-		brake < drift ||
-		last < STOOD ||
-		room - last < STOOD ||
-		room > AFTER_MOST * L ||
-		room <= len(gather)
-	) {
+	if (last < STOOD || room - last < STOOD || room < len(gather) - 1e-6) {
 		return;
 	}
 	const back = (d: number) => ({
