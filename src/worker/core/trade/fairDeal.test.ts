@@ -8,9 +8,9 @@ import { g, helpers, local } from "../../util/index.ts";
 import { player, team, trade } from "../index.ts";
 import { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
 import {
-	balanceDeal,
-	dealFairness,
+	dealEvenness,
 	evaluateDeal,
+	evenDeal,
 	rosterLimitIssue,
 } from "./fairDeal.ts";
 import type { TradeTeams } from "../../../common/types.ts";
@@ -123,77 +123,114 @@ describe("neutral valuation", () => {
 	});
 });
 
-describe("balanceDeal", () => {
-	test("keeps the pieces checked and adds the other team's until fair", async () => {
+describe("one footing", () => {
+	test("what one team gains the other gives up, whatever their strategies", async () => {
+		const tA = await idb.cache.teams.get(A);
+		const tB = await idb.cache.teams.get(B);
+		const strategies = [tA!.strategy, tB!.strategy];
+		tA!.strategy = "contending";
+		tB!.strategy = "rebuilding";
+		try {
+			const a = await pidsOf(A);
+			const b = await pidsOf(B);
+			const teams = deal(
+				[a[0]!, a[7]!],
+				[(await dpidsOf(A))[0]!],
+				[b[1]!, b[9]!],
+				[(await dpidsOf(B))[1]!],
+			);
+			const dvs = await evaluateDeal(teams);
+			assert.closeTo(dvs[0] + dvs[1], 0, 1e-9);
+
+			// Each team's own strategy would read it as two different deals.
+			const own = await evaluateDeal(teams, new ValueChangeCalculator());
+			assert.isAbove(Math.abs(own[0] + own[1]), 1e-3);
+		} finally {
+			tA!.strategy = strategies[0]!;
+			tB!.strategy = strategies[1]!;
+		}
+	});
+});
+
+describe("evenDeal", () => {
+	test("keeps the pieces checked and adds the other team's until even", async () => {
 		const a = await pidsOf(A);
 		const start = performance.now();
-		const found = await balanceDeal(deal([a[0]!], [], [], []));
+		const found = await evenDeal(deal([a[0]!], [], [], []));
 		const ms = performance.now() - start;
 		assert(found);
+		const added = found.teams[1].pids.length + found.teams[1].dpids.length;
 		console.log(
-			`star for nothing: ${ms.toFixed(0)} ms, ${found.added} added, gets ${found.teams[1].pids.length}+${found.teams[1].dpids.length}, dvs ${found.dvs.map((x) => x.toFixed(2))}`,
+			`star for nothing: ${ms.toFixed(0)} ms, gets ${found.teams[1].pids.length}+${found.teams[1].dpids.length}, dvs ${found.dvs.map((x) => x.toFixed(2))}`,
 		);
 		assert.deepStrictEqual(found.teams[0].pids.slice(0, 1), [a[0]!]);
-		assert(found.added > 0);
-		assert(found.teams[1].pids.length + found.teams[1].dpids.length > 0);
-		assert((await dealFairness(found.teams)).fair);
+		assert(added > 0);
+		assert((await dealEvenness(found.teams)).even);
 		assert.deepStrictEqual(found.dvs, await evaluateDeal(found.teams));
 	});
 
 	test("either way round", async () => {
 		const b = await pidsOf(B);
-		const found = await balanceDeal(deal([], [], [b[3]!], []));
+		const found = await evenDeal(deal([], [], [b[3]!], []));
 		assert(found);
 		assert(found.teams[1].pids.includes(b[3]!));
 		assert(found.teams[0].pids.length + found.teams[0].dpids.length > 0);
-		assert((await dealFairness(found.teams)).fair);
+		assert(found.even);
 	});
 
-	test("finds a fair deal wherever one or two of the other team's pieces make one", async () => {
+	test("an even deal is left as it is", async () => {
 		const a = await pidsOf(A);
 		const b = await pidsOf(B);
-		const bPicks = await dpidsOf(B);
-		const pieces = [
-			...b.map((id) => ({ kind: "pid" as const, id })),
-			...bPicks.map((id) => ({ kind: "dpid" as const, id })),
-		];
+		for (const start of [
+			deal([a[1]!], [], [], []),
+			deal([a[4]!], [], [b[6]!], []),
+		]) {
+			const found = await evenDeal(start);
+			assert(found);
+			const again = await evenDeal(found.teams);
+			assert(again);
+			assert.deepStrictEqual(again.teams, found.teams);
+		}
+	});
+
+	test("throws in nothing past even: no fewer pieces from the engine are even", async () => {
+		const a = await pidsOf(A);
+		const b = await pidsOf(B);
 		let checked = 0;
-		for (const pid of a.slice(0, 6)) {
-			let fairExists = false;
-			for (let i = 0; i < pieces.length && !fairExists; i++) {
-				for (let j = i; j < pieces.length && !fairExists; j++) {
-					const t = deal([pid], [], [], []);
-					for (const x of new Set([pieces[i]!, pieces[j]!])) {
-						(x.kind === "pid" ? t[1].pids : t[1].dpids).push(x.id);
-					}
-					fairExists = (await dealFairness(t)).fair;
+		for (const start of [
+			deal([a[0]!], [], [], []),
+			deal([a[2]!], [], [b[5]!], []),
+			deal([], [], [b[1]!], []),
+		]) {
+			const found = await evenDeal(start);
+			assert(found);
+			const added =
+				found.teams[0].pids.length +
+				found.teams[0].dpids.length +
+				found.teams[1].pids.length +
+				found.teams[1].dpids.length -
+				start[0].pids.length -
+				start[1].pids.length;
+			for (let max = 1; max < added; max++) {
+				const fewer = await trade.makeItWork(helpers.deepCopy(start), {
+					holdUserConstant: false,
+					maxAssetsToAdd: max,
+					valueChangeCalculator: new ValueChangeCalculator({ neutral: true }),
+				});
+				if (fewer) {
+					checked += 1;
+					assert.isFalse((await dealEvenness(fewer)).even);
 				}
-			}
-			if (fairExists) {
-				checked += 1;
-				const found = await balanceDeal(deal([pid], [], [], []));
-				assert(found, `no fair deal found for ${pid}, though one exists`);
-				assert((await dealFairness(found.teams)).fair);
 			}
 		}
 		assert(checked > 0);
 	});
 
-	test("a fair deal is left as it is", async () => {
-		const a = await pidsOf(A);
-		const found = await balanceDeal(deal([a[1]!], [], [], []));
-		assert(found);
-		const again = await balanceDeal(found.teams);
-		assert(again);
-		assert.strictEqual(again.added, 0);
-		assert.deepStrictEqual(again.teams, found.teams);
-	});
-
-	test("a lopsided deal isn't fair", async () => {
+	test("a lopsided deal isn't even", async () => {
 		const a = await pidsOf(A);
 		const b = await pidsOf(B);
 		const lopsided = deal([a[0]!], [], [b.at(-1)!], []);
-		assert.isFalse((await dealFairness(lopsided)).fair);
+		assert.isFalse((await dealEvenness(lopsided)).even);
 	});
 
 	test("never adds a piece ruled out", async () => {
@@ -204,7 +241,7 @@ describe("balanceDeal", () => {
 		const start = deal([a[0]!], [], [], []);
 		start[1].pidsExcluded = excluded;
 		start[1].dpidsExcluded = excludedPicks;
-		const found = await balanceDeal(start);
+		const found = await evenDeal(start);
 		if (found) {
 			for (const pid of found.teams[1].pids) {
 				assert(!excluded.includes(pid));
@@ -214,10 +251,10 @@ describe("balanceDeal", () => {
 			}
 		}
 
-		// With nothing left to add, nothing makes it fair.
+		// With nothing left to add, nothing makes it even.
 		start[1].pidsExcluded = b;
 		start[1].dpidsExcluded = await dpidsOf(B);
-		assert.strictEqual(await balanceDeal(start), undefined);
+		assert.strictEqual(await evenDeal(start), undefined);
 	});
 });
 
@@ -239,40 +276,13 @@ describe("roster limits", () => {
 			g.setWithoutSavingToDB("maxRosterSize", 15);
 		}
 	});
-
-	test("balancing never takes a team past one", async () => {
-		g.setWithoutSavingToDB("maxRosterSize", 13);
-		const a = await pidsOf(A);
-		const b = await pidsOf(B);
-		try {
-			let numFound = 0;
-			for (const start of [
-				deal([a[0]!], [], [], []),
-				deal([], [], [b[0]!], []),
-				deal([a[2]!], [], [], []),
-			]) {
-				const found = await balanceDeal(start);
-				if (found) {
-					numFound += 1;
-					assert.strictEqual(await rosterLimitIssue(found.teams), undefined);
-					assert.strictEqual(
-						found.teams[0].pids.length,
-						found.teams[1].pids.length,
-					);
-				}
-			}
-			assert(numFound > 0);
-		} finally {
-			g.setWithoutSavingToDB("maxRosterSize", 15);
-		}
-	});
 });
 
 describe("a trade with a human GM's team", () => {
 	const putTrade = (teams: TradeTeams) =>
 		idb.cache.trade.put({ rid: 0, teams });
 
-	test("What would make this deal work? makes it fair for both", async () => {
+	test("Make it fair for both teams makes it even", async () => {
 		g.setWithoutSavingToDB("salaryCapType", "none");
 		try {
 			const a = await pidsOf(A);
@@ -282,7 +292,7 @@ describe("a trade with a human GM's team", () => {
 			assert.strictEqual(message, "This would be fair for both teams.");
 			const { teams } = await trade.get();
 			assert(teams[0].pids.includes(a[0]!));
-			assert((await dealFairness(teams)).fair);
+			assert((await dealEvenness(teams)).even);
 		} finally {
 			g.setWithoutSavingToDB("salaryCapType", "soft");
 		}

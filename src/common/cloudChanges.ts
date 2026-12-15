@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1435,
+		date: "2026-12-15",
+		text: "Trading with a league mate: Make it fair for both teams now runs the game's own \"What would make this deal work?\" search, with both teams judged the same way, so whatever one team gains the other gives up. It keeps everything you already checked, never adds anyone or any pick you X'd out, and stops as soon as the deal is even instead of piling on extra players and picks.",
+	},
+	{
 		n: 1434,
 		date: "2026-12-15",
 		text: "3D games on phones: fewer of the long hitches where the game froze for a split second, most of all right after Key Plays skips ahead. Each clean-up of the phone's memory now finishes much faster instead of stopping the game for up to a fifth of a second. The games play out exactly the same.",
