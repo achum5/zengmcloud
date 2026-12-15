@@ -1247,6 +1247,19 @@ export const throughContests = (
 			continue;
 		}
 		const r = f.t0;
+		// A drifting jumper can still be coming toward the defender after
+		// the contest lands. Reserve the end of the shooter's landing brake
+		// laid by throughJumpers, without following him onto his next run.
+		const shot = shooter.acts.find(
+			(a) => a.jump && a.anim.startsWith("shoot") && a.t0 <= r && r <= a.t1,
+		);
+		const land = shot?.jump && shot.t0 + shot.jump[1] * (shot.t1 - shot.t0);
+		const brake =
+			land !== undefined && land >= r
+				? shooter.moves.find(
+						(m) => m.t0 === land && (m.v0 ?? 0) > 0 && m.v1 === 0,
+					)
+				: undefined;
 		// (How long he had it: off a quick catch, or held.)
 		let j = ball.indexOf(f);
 		while (j > 0) {
@@ -1278,6 +1291,9 @@ export const throughContests = (
 				continue;
 			}
 			const S = [spotAt(shooter, r), spotAt(shooter, c.t0 + c.jump![1] * D)];
+			if (brake && brake.t1 > c.t0 + c.jump![1] * D) {
+				S.push(brake.to);
+			}
 			const o: UpThrough = {
 				avoid: S,
 				near: CLOSE_NEAR,
