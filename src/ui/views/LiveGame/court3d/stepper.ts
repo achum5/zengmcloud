@@ -13,7 +13,7 @@
 // the spot at a run). What each man wants comes next, a part at a time.
 
 import { steerAlong } from "./routeSteering.ts";
-import type { BallSeg, CourtTimeline, Move } from "./director.ts";
+import type { BallSeg, CourtTimeline, Move, Track } from "./director.ts";
 import {
 	beatClock,
 	beatsAt,
@@ -1435,6 +1435,41 @@ const AWAY_SETTLE = 350;
 const AWAY_BACK: [number, number] = [1000, 0];
 // (Picked up into both hands after it, none: over by this long before.)
 const AWAY_FREE = 300;
+// A defender square in front sets the available space, but gives no
+// reason to prefer either hand. A second man can still reach from a side.
+const pressureAt = (
+	them: Track[],
+	t: number,
+	at: Pt,
+	fx: number,
+	fy: number,
+) => {
+	let man = Infinity;
+	let near = Infinity;
+	let side = Infinity;
+	let to: Hand | undefined;
+	for (const o of them) {
+		const p = floorSpotOf(o, t);
+		if (!p) {
+			continue;
+		}
+		const dx = p.x - at.x;
+		const dy = p.y - at.y;
+		const d = Math.hypot(dx, dy);
+		man = Math.min(man, d);
+		if (d >= AWAY_NEAR || dx * fx + dy * fy < -0.3 * d) {
+			continue;
+		}
+		near = Math.min(near, d);
+		const lat = dx * fy - dy * fx;
+		if (Math.abs(lat) > AWAY_SIDE && d < side) {
+			side = d;
+			to = lat > 0 ? "R" : "L";
+		}
+	}
+	return { man, near, to };
+};
+
 const ballAway = (tl: Stepped) => {
 	const ball = tl.ball;
 	const plain = (s: BallSeg | undefined, pid: number, hand: Hand) =>
@@ -1522,27 +1557,7 @@ const ballAway = (tl: Stepped) => {
 			const L = Math.hypot(rim.x - H.x, rim.y - H.y) || 1;
 			const fx = sp > 3 ? vx / sp : (rim.x - H.x) / L;
 			const fy = sp > 3 ? vy / sp : (rim.y - H.y) / L;
-			let to: Hand | undefined;
-			let near = Infinity;
-			for (const o of them) {
-				const D = floorSpotOf(o, t);
-				if (!D) {
-					continue;
-				}
-				const dx = D.x - H.x;
-				const dy = D.y - H.y;
-				const d = Math.hypot(dx, dy);
-				// (In front of him or beside him, in reach: not behind.)
-				if (d >= AWAY_NEAR || d >= near || dx * fx + dy * fy < -0.3 * d) {
-					continue;
-				}
-				near = d;
-				// (Out to his left - his left (fy, -fx), as bodyPoint has it:
-				// the floor's y runs toward the camera - so the ball goes over
-				// to his right, away from him.)
-				const lat = dx * fy - dy * fx;
-				to = lat > AWAY_SIDE ? "R" : lat < -AWAY_SIDE ? "L" : undefined;
-			}
+			const { near, to } = pressureAt(them, t, H, fx, fy);
 			wants.push({ t, to, d: near, sp });
 		}
 		const cuts: Cut[] = [];
@@ -1917,26 +1932,7 @@ export const handsOnFloor = (
 			const vy = (H1.y - H.y) / 0.15;
 			const sp = Math.hypot(vx, vy);
 			const rad = vx * fx + vy * fy;
-			let to: Hand | undefined;
-			let near = Infinity;
-			// (The nearest of them anywhere, for his own moves.)
-			let man = Infinity;
-			for (const o of them) {
-				const D = floorSpotOf(o, t);
-				if (!D) {
-					continue;
-				}
-				const dx = D.x - H.x;
-				const dy = D.y - H.y;
-				const d = Math.hypot(dx, dy);
-				man = Math.min(man, d);
-				if (d >= AWAY_NEAR || d >= near || dx * fx + dy * fy < -0.3 * d) {
-					continue;
-				}
-				near = d;
-				const lat = dx * fy - dy * fx;
-				to = lat > AWAY_SIDE ? "R" : lat < -AWAY_SIDE ? "L" : undefined;
-			}
+			const { man, near, to } = pressureAt(them, t, H, fx, fy);
 			if (near < Infinity) {
 				wants.push({ t, to, away: true, d: near, sp, rad, man });
 				continue;
