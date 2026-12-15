@@ -72,3 +72,46 @@ test("side pressure at the bounce beats a closer defender near midline", () => {
 		}
 	}
 });
+
+test("planning a dribble leaves the next floor window intact", () => {
+	const handler: Track = {
+		pid: 1,
+		team: 0,
+		start: { x: 47, y: 25 },
+		shown: [[0, true]],
+		moves: [],
+		acts: [],
+		arms: [],
+		faces: [],
+		looks: [],
+	};
+	for (const [next, hand] of [
+		[3000, "R"],
+		[3000, "L"],
+		[3400, "R"],
+		[3400, "L"],
+	] as const) {
+		const ball: BallSeg[] = [
+			{ kind: "hold", pid: 1, t0: 0, style: "dribble" },
+			{ kind: "hold", pid: 1, t0: next, style: "dribble", hand, rate: 2 },
+			{ kind: "hold", pid: 1, t0: 6000, style: "hold" },
+		];
+		const after = ball.slice(1).map((s) => ({ ...s }));
+		handsOnFloor(
+			{
+				tracks: new Map([[1, handler]]),
+				ball,
+				beats: [],
+				poss: [],
+				cuts: [],
+				end: 6000,
+			},
+			0,
+			3000,
+			() => 1,
+			() => true,
+		);
+		assert.deepEqual(ball.filter((s) => s.t0 >= 3000), after);
+		assert.isAbove(ball.filter((s) => s.t0 < 3000).length, 1);
+	}
+});
