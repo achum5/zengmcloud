@@ -8378,6 +8378,26 @@ class Director {
 		return this.team.get(pid) ?? 0;
 	}
 
+	// How long since the ball changed hands to `offense`, at t (s): since a
+	// man of theirs first had it, the last time it came to them - or 0, a
+	// man of the other team the last to have it: it is only changing hands
+	// now (a basket gone in, a board still in the air). (Where NBA men
+	// waiting on a man up the floor were that long after: see transitionAim.)
+	private sinceChange(offense: Side, t: number): number {
+		let first: number | undefined;
+		for (let k = lastT0(this.ball, t); k >= 0; k--) {
+			const s = this.ball[k]!;
+			if (s.kind !== "hold") {
+				continue;
+			}
+			if (this.teamOf(s.pid) !== offense) {
+				break;
+			}
+			first = s.t0;
+		}
+		return first === undefined ? 0 : Math.max(0, t - first) / 1000;
+	}
+
 	private seatOf(pid: number): Pt {
 		return { ...(this.seat.get(pid) ?? TABLE) };
 	}
@@ -8704,10 +8724,11 @@ class Director {
 			this.stopRun(pid, from);
 			const start = Math.max(from, this.free.get(pid) ?? 0);
 			// To where NBA men wait on a man that far up the floor (see
-			// defensePoint) - on with him from there once it is taken out
-			// (see inboundAfterMake).
-			const there = this.runBack(
-				pid,
+			// defensePoint) - as long after it went in as he gets there at the
+			// pace he gets back at (where they are by then: see transitionAim)
+			// - on with him from there once it is taken out (see
+			// inboundAfterMake).
+			const spotAt = (since: number) =>
 				this.defensePoint(
 					them,
 					this.posOf(man),
@@ -8715,7 +8736,19 @@ class Director {
 					false,
 					PICK_UP,
 					this.transQ(pid),
-				),
+					since,
+				);
+			const P = this.posOf(pid);
+			const near = spotAt(0);
+			const pace = runBackPace(
+				1 - backOf(pid),
+				false,
+				dist(P, { x: rimX(them), y: COURT_H / 2 }),
+				0,
+			);
+			const there = this.runBack(
+				pid,
+				spotAt((start - through + (1000 * dist(P, near)) / pace) / 1000),
 				from,
 			);
 			this.backAfter.add(pid);
@@ -13955,8 +13988,10 @@ class Director {
 		// pick him up.
 		pickUp = PICK_UP,
 		// (His place among NBA defenders waiting on a man up the floor - see
-		// transQ: given, he does.)
+		// transQ: given, he does, `since` seconds after the ball changed
+		// hands.)
 		q?: number,
+		since = Infinity,
 	): Pt {
 		const P = this.defensePointNear(team, at, ball, onBall, pickUp);
 		if (q === undefined) {
@@ -13967,7 +14002,7 @@ class Director {
 		if (out <= TRANS_D_FROM) {
 			return P;
 		}
-		const A = transitionAim(at, ball, rim, onBall, q);
+		const A = transitionAim(at, ball, rim, onBall, q, since);
 		const w = Math.min(1, (out - TRANS_D_FROM) / (TRANS_D_FULL - TRANS_D_FROM));
 		return inPlay({ x: P.x + (A.x - P.x) * w, y: P.y + (A.y - P.y) * w });
 	}
@@ -13979,10 +14014,17 @@ class Director {
 	// he is among them: from there he gives ground, never back out.
 	private transQ(
 		d: number,
-		at?: { team: Side; man: Pt; ball: Pt; onBall: boolean; me: Pt },
+		at?: {
+			team: Side;
+			man: Pt;
+			ball: Pt;
+			onBall: boolean;
+			me: Pt;
+			since: number;
+		},
 	): number {
 		if (!at) {
-			return transitionQ(TABLE, TABLE, TABLE, false, backOf(d));
+			return transitionQ(TABLE, TABLE, TABLE, false, backOf(d), Infinity);
 		}
 		return transitionQ(
 			at.man,
@@ -13990,6 +14032,7 @@ class Director {
 			{ x: rimX(at.team), y: COURT_H / 2 },
 			at.onBall,
 			backOf(d),
+			at.since,
 			at.me,
 		);
 	}
@@ -14188,7 +14231,9 @@ class Director {
 							ball: ball0,
 							onBall: pid === holder,
 							me: this.posAt(d, t0),
+							since: this.sinceChange(team, t0),
 						}),
+						this.sinceChange(team, t1),
 					),
 				);
 				manOf.set(d, pid);
@@ -30930,6 +30975,7 @@ class Director {
 							ball: Bp,
 							onBall: holder === who,
 							me: last ?? left ?? m.from,
+							since: this.sinceChange(this.teamOf(who), t - R),
 						});
 						places.set(who, place);
 					}
@@ -30942,6 +30988,7 @@ class Director {
 									holder === who,
 									pickUpAt(t),
 									place,
+									this.sinceChange(this.teamOf(who), t - R),
 								)
 							: last;
 					// Up on the man with it, out from the rim, never nearer him

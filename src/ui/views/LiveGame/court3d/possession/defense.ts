@@ -216,7 +216,8 @@ const transShare = (out: number): number =>
 // Where the man guarding `man` wants to be: `rim` the rim they attack, `ball`
 // where the ball is, `on` whether his man has it; `q` his place among NBA
 // men waiting on a man up the floor (see transitionQ - his own draw, if not
-// given).
+// given), `since` seconds after the ball changed hands (not given: long
+// after - see transitionAim).
 export const guardSpot = (
 	man: Pt,
 	rim: Pt,
@@ -225,6 +226,7 @@ export const guardSpot = (
 	threat: Threat,
 	d: Defender,
 	q?: number,
+	since = Infinity,
 ): Pt => {
 	const P = guardNear(man, rim, ball, on, threat, d);
 	const out = Math.hypot(man.x - rim.x, man.y - rim.y);
@@ -236,7 +238,8 @@ export const guardSpot = (
 		ball ?? man,
 		rim,
 		on || !ball,
-		q ?? transitionQ(man, ball ?? man, rim, on || !ball, d.back ?? MID),
+		q ?? transitionQ(man, ball ?? man, rim, on || !ball, d.back ?? MID, since),
+		since,
 	);
 	const w = transShare(out);
 	return inside({ x: P.x + (A.x - P.x) * w, y: P.y + (A.y - P.y) * w });
@@ -480,6 +483,10 @@ export type Guarding = {
 	// floor at it, as he sees them (see BACK_PUSH): how hard he gets back.
 	ahead?: number;
 	pushed?: boolean;
+	// How long since the ball changed hands (s), as he sees it: up the floor,
+	// he waits on his man where NBA men were that long after (see
+	// transitionAim). Not given: long since.
+	since?: number;
 };
 
 // Before he hands over to the plan (ms), he makes for where it has him:
@@ -559,15 +566,17 @@ export const decide = (
 ): { goal: Goal; anim: AnimName } => {
 	// (His place among NBA men waiting on a man up the floor: back further
 	// than his own draw already, where he is - see transitionQ.)
+	const since = g.since ?? Infinity;
 	const q = transitionQ(
 		g.man,
 		g.ball ?? g.man,
 		g.rim,
 		g.on || !g.ball,
 		d.back ?? MID,
+		since,
 		m,
 	);
-	let spot = guardSpot(g.man, g.rim, g.ball, g.on, g.threat, d, q);
+	let spot = guardSpot(g.man, g.rim, g.ball, g.on, g.threat, d, q, since);
 	// (How fast that spot is going: not his man's pace - sunk toward the
 	// rim off a man cutting in to it, it slows as he gets there. Giving
 	// ground in transition, at the same place among them.)
@@ -579,6 +588,7 @@ export const decide = (
 		g.threat,
 		d,
 		q,
+		since + SPOT_DT,
 	);
 	let toV: Pt = {
 		x: (ahead.x - spot.x) / SPOT_DT,

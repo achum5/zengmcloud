@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1460,
+		date: "2026-12-15",
+		text: "3D games: after a basket or a free throw, defenders keep drifting back the way NBA defenders do while the other team brings the ball up, instead of stopping high up the floor and then sprinting off again once the ball comes. Defenders standing still and then bursting off happens half as often as before.",
+	},
+	{
 		n: 1459,
 		date: "2026-12-15",
 		text: "3D games: players have one skin from head to toe. Faces, arms and hands now match, light skin keeps its color under the arena lights instead of washing out to white, and shadows on skin are warm instead of grey. Palms and nails are lighter, knuckles, elbows and knees a little darker, and ears, noses and cheeks pinker, the right amount for every skin tone. The longer and harder a player has been on the floor, the more he sweats: his skin gets a wet shine and his face and ears flush, and it fades again on the bench.",

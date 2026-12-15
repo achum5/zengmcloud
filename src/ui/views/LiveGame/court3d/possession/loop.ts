@@ -305,6 +305,7 @@ const ballT0 = (q: { t0: number }) => q.t0;
 const moveT0 = (q: { t0: number }) => q.t0;
 const guardT0 = (q: { t0: number }) => q.t0;
 const firstOf = (q: readonly [number, ...unknown[]]) => q[0];
+const itself = (q: number) => q;
 
 export const defendTogether = <M extends Man>(x: Together<M>) => {
 	const samples = new Map<number, Sample[]>();
@@ -719,6 +720,27 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			holdsOf.set(s.pid, list);
 		}
 	});
+	// When the ball changed hands: each time a man of the other team from
+	// the last to have it first has it.
+	const changes: number[] = [];
+	{
+		let side: 0 | 1 | undefined;
+		for (const b of x.ball) {
+			if (b.kind !== "hold") {
+				continue;
+			}
+			const team = teamOf.get(b.pid);
+			if (team !== undefined && team !== side) {
+				changes.push(b.t0);
+				side = team;
+			}
+		}
+	}
+	// How long since it last did, at t (s): forever, if it never has.
+	const sinceChange = (t: number): number => {
+		const k = lastAtOrBefore(changes, t, itself);
+		return k < 0 ? Infinity : (t - changes[k]!) / 1000;
+	};
 	// When the ball last left his hands, at or before t, if it has.
 	const letGo = (pid: number, t: number): number | undefined => {
 		const list = holdsOf.get(pid) ?? [];
@@ -1162,6 +1184,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 							? near - Math.hypot(m.x - rim.x, m.y - rim.y)
 							: undefined,
 					pushed,
+					since: sinceChange(see),
 				},
 				me,
 			);
