@@ -360,6 +360,60 @@ export const glassDraws = (
 // R is at t, the ball at the rim at A, at his draws (see glassDraws):
 // nothing at R, as the table has it from then (straight on in between), and
 // as he was at the last column from then on.
+// (Asked of each man going for a board, a frame at a time: worked out
+// with nothing made for it but the answer - the moments in a row kept for
+// it, the table read straight off.)
+const glassTimes = new Float64Array(2 + GLASS_AFTER.length);
+const glassKs = new Int8Array(2 + GLASS_AFTER.length);
+// (Column k of the table, for a man d0 ft out - between its rows, as
+// between has it.)
+const glassCol = (
+	tab: number[][][][],
+	side: GlassSide,
+	draws: number[],
+	k: number,
+	d0: number,
+): number => {
+	const last = GLASS_TAB[0]!.length - 1;
+	const x = Math.min(last, Math.max(0, d0 / GLASS_G));
+	const g = Math.min(last - 1, Math.floor(x));
+	const a = atDraw(tab[side]![g]![k]!, draws[k]!);
+	return a + (atDraw(tab[side]![g + 1]![k]!, draws[k]!) - a) * (x - g);
+};
+// (At the jth of the moments.)
+const glassV = (
+	tab: number[][][][],
+	side: GlassSide,
+	draws: number[],
+	scale: number,
+	d0: number,
+	j: number,
+): number => {
+	const k = glassKs[j]!;
+	return k < 0 ? 0 : glassCol(tab, side, draws, k, d0) * scale;
+};
+const glassThen = (
+	tab: number[][][][],
+	side: GlassSide,
+	draws: number[],
+	scale: number,
+	d0: number,
+	n: number,
+	t: number,
+): number => {
+	for (let j = 1; j < n; j++) {
+		if (t <= glassTimes[j]!) {
+			const f = Math.max(
+				0,
+				(t - glassTimes[j - 1]!) /
+					Math.max(1, glassTimes[j]! - glassTimes[j - 1]!),
+			);
+			const v0 = glassV(tab, side, draws, scale, d0, j - 1);
+			return v0 + (glassV(tab, side, draws, scale, d0, j) - v0) * f;
+		}
+	}
+	return glassV(tab, side, draws, scale, d0, n - 1);
+};
 export const glassAt = (
 	side: GlassSide,
 	d0: number,
@@ -368,34 +422,20 @@ export const glassAt = (
 	A: number,
 	t: number,
 ): { out: number; round: number } => {
-	const col = (tab: number[][][][], draws: number[], k: number) =>
-		between(d0, (g) => atDraw(tab[side]![g]![k]!, draws[k]!));
-	const times: number[] = [R];
-	const ks: number[] = [-1];
+	let n = 0;
+	glassTimes[n] = R;
+	glassKs[n++] = -1;
 	if (R + GLASS_LEAD < A - 100) {
-		times.push(R + GLASS_LEAD);
-		ks.push(0);
+		glassTimes[n] = R + GLASS_LEAD;
+		glassKs[n++] = 0;
 	}
-	GLASS_AFTER.forEach((ms, j) => {
-		times.push(A + ms);
-		ks.push(j + 1);
-	});
-	const at = (tab: number[][][][], draws: number[], scale: number) => {
-		const v = (j: number) => (ks[j]! < 0 ? 0 : col(tab, draws, ks[j]!) * scale);
-		for (let j = 1; j < times.length; j++) {
-			if (t <= times[j]!) {
-				const f = Math.max(
-					0,
-					(t - times[j - 1]!) / Math.max(1, times[j]! - times[j - 1]!),
-				);
-				return v(j - 1) + (v(j) - v(j - 1)) * f;
-			}
-		}
-		return v(times.length - 1);
-	};
+	for (let j = 0; j < GLASS_AFTER.length; j++) {
+		glassTimes[n] = A + GLASS_AFTER[j]!;
+		glassKs[n++] = j + 1;
+	}
 	return {
-		out: at(GLASS_TAB, us.out, 0.1),
-		round: at(GLASS_ROUND, us.round, Math.PI / 180),
+		out: glassThen(GLASS_TAB, side, us.out, 0.1, d0, n, t),
+		round: glassThen(GLASS_ROUND, side, us.round, Math.PI / 180, d0, n, t),
 	};
 };
 

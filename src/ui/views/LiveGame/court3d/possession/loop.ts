@@ -284,6 +284,13 @@ const lastAtOrBefore = <X>(
 	}
 	return lo - 1;
 };
+// (Each list's key, made once: not a function made each time a list is
+// looked in - a man's place, a ball's, many times a step.)
+const sampleT = (q: { t: number }) => q.t;
+const ballT0 = (q: { t0: number }) => q.t0;
+const moveT0 = (q: { t0: number }) => q.t0;
+const guardT0 = (q: { t0: number }) => q.t0;
+const firstOf = (q: readonly [number, ...unknown[]]) => q[0];
 
 export const defendTogether = <M extends Man>(x: Together<M>) => {
 	const samples = new Map<number, Sample[]>();
@@ -305,7 +312,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		if (!s || s.length === 0) {
 			return undefined;
 		}
-		const i = lastAtOrBefore(s, t, (q) => q.t);
+		const i = lastAtOrBefore(s, t, sampleT);
 		if (i < 0) {
 			return undefined;
 		}
@@ -361,7 +368,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		}
 	});
 	const passing = (t: number) => {
-		const i = lastAtOrBefore(passes, t, (p) => p[0]);
+		const i = lastAtOrBefore(passes, t, firstOf);
 		return i >= 0 && t < passes[i]![1];
 	};
 	// Each pass to a man, as it gets to him: when, and who threw it.
@@ -386,7 +393,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 	});
 	// Where the ball is at t (on the floor's plan), if he can tell.
 	const ballAt = (t: number): Pt | undefined => {
-		const i = lastAtOrBefore(x.ball, t, (s) => s.t0);
+		const i = lastAtOrBefore(x.ball, t, ballT0);
 		const s = x.ball[i];
 		if (!s) {
 			return undefined;
@@ -422,7 +429,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		if (!gs) {
 			return undefined;
 		}
-		const g = gs[lastAtOrBefore(gs, t, (q) => q.t0)];
+		const g = gs[lastAtOrBefore(gs, t, guardT0)];
 		return g && t <= g.t1 + GUARD_SLACK ? g.man : undefined;
 	};
 	// His acts that pin him to a spot (at the ball, into a man), and those
@@ -626,14 +633,14 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 	// When the ball last left his hands, at or before t, if it has.
 	const letGo = (pid: number, t: number): number | undefined => {
 		const list = holdsOf.get(pid) ?? [];
-		const i = lastAtOrBefore(list, t, (h) => h[0]);
+		const i = lastAtOrBefore(list, t, firstOf);
 		const h = list[i];
 		return h && h[1] <= t ? h[1] : undefined;
 	};
 	// Where the set wants a man at t: where the play has him - or, on a run
 	// of the set's spacing, where that takes him.
 	const setAt = (tr: M, t: number): Pt | undefined => {
-		const m = tr.moves[lastAtOrBefore(tr.moves, t, (q) => q.t0)];
+		const m = tr.moves[lastAtOrBefore(tr.moves, t, moveT0)];
 		return m && t <= m.t1 && x.attacking?.spacing.has(m)
 			? m.to
 			: x.laid.get(tr.pid)!.at(t);
@@ -656,11 +663,11 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 	};
 	// The man the ball is in the air to at t, if it is.
 	const flyingTo = (t: number): number | undefined =>
-		goingTo(lastAtOrBefore(x.ball, t, (q) => q.t0));
+		goingTo(lastAtOrBefore(x.ball, t, ballT0));
 	// Where the play has the ball at t: with the man who has it, or the man
 	// it is on its way to.
 	const ballLaid = (t: number): Pt | undefined => {
-		const k = lastAtOrBefore(x.ball, t, (q) => q.t0);
+		const k = lastAtOrBefore(x.ball, t, ballT0);
 		const s = x.ball[k];
 		if (!s) {
 			return undefined;
@@ -719,7 +726,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 	// How long ago (ms) he caught the pass that has the ball his at t - if a
 	// pass of theirs is how he came to have it.
 	const caughtAgo = (pid: number, t: number): number | undefined => {
-		let k = lastAtOrBefore(x.ball, t, (q) => q.t0);
+		let k = lastAtOrBefore(x.ball, t, ballT0);
 		while (k > 0) {
 			const s = x.ball[k]!;
 			const b = x.ball[k - 1]!;
@@ -743,7 +750,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 	// Whether he has the ball on his dribble at t - not in his hands,
 	// not a move put through where he stands, not passing it.
 	const dribblingAt = (pid: number, t: number): boolean => {
-		const s = x.ball[lastAtOrBefore(x.ball, t, (q) => q.t0)];
+		const s = x.ball[lastAtOrBefore(x.ball, t, ballT0)];
 		return (
 			s?.kind === "hold" &&
 			s.pid === pid &&
@@ -762,7 +769,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		// (His dribbling changes only as the ball's stretches with him begin
 		// and his moves with it begin and end.)
 		const turns: number[] = [];
-		let k = lastAtOrBefore(x.ball, t, (q) => q.t0);
+		let k = lastAtOrBefore(x.ball, t, ballT0);
 		for (k += 1; k < x.ball.length; k++) {
 			const s = x.ball[k]!;
 			if (s.kind !== "hold" || s.pid !== pid) {
@@ -773,10 +780,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		const gone = x.ball[k]?.t0 ?? Infinity;
 		const acts = withBallOf.get(pid)!;
 		for (
-			let i = Math.max(
-				0,
-				lastAtOrBefore(acts, t, (q) => q[0]),
-			);
+			let i = Math.max(0, lastAtOrBefore(acts, t, firstOf));
 			i < acts.length && acts[i]![0] < gone;
 			i++
 		) {
@@ -1543,7 +1547,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			if (!LOOSE.has(a.anim)) {
 				return true;
 			}
-			const i = lastAtOrBefore(list, a.t1, (q) => q[0]);
+			const i = lastAtOrBefore(list, a.t1, firstOf);
 			if (i < 0 || list[i]![0] < a.t0 - STEP_MS) {
 				return true;
 			}
@@ -1573,7 +1577,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 	>();
 	for (const [pid, list] of own) {
 		anims.set(pid, (t) => {
-			const i = lastAtOrBefore(list, t, (q) => q[0]);
+			const i = lastAtOrBefore(list, t, firstOf);
 			const q = list[i];
 			return q && t - q[0] <= STEP_MS ? { anim: q[1] } : undefined;
 		});

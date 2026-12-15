@@ -709,7 +709,9 @@ type Run = {
 // fuller and a phone slowed by it through the fourth quarter. Wanted
 // again - played back, say - they are just worked out again, the same.
 // And by a WeakMap still, the oldest known only weakly: a game let go of,
-// its sums go with it.)
+// its sums go with it. (Held in the ring itself instead, the moves a part's
+// staging tried and let go stayed till their turn in it came round: a few
+// megabytes more at the top of a part.)
 const MOVE_KEEP = 4096;
 class MoveMemo<V> {
 	private readonly m = new WeakMap<Move, V>();
@@ -937,15 +939,29 @@ const groundSpeed = (tr: Track, run: Run): number => {
 	if (v === undefined) {
 		v = 0;
 		const { s0, s1 } = run;
-		const aside =
-			(tr.sep ?? []).some(
-				(x) => x.t0 < s1 && x.t0 + x.dx.length * SEP_MS > s0,
-			) || (tr.nudges ?? []).some((x) => x.t0 < s1 && x.t1 > s0);
+		// (Looked for in loops: nothing made each time it is asked.)
+		let aside = false;
+		const sep = tr.sep;
+		if (sep) {
+			for (let j = 0; j < sep.length && !aside; j++) {
+				const x = sep[j]!;
+				aside = x.t0 < s1 && x.t0 + x.dx.length * SEP_MS > s0;
+			}
+		}
+		const nudges = tr.nudges;
+		if (nudges) {
+			for (let j = 0; j < nudges.length && !aside; j++) {
+				const x = nudges[j]!;
+				aside = x.t0 < s1 && x.t1 > s0;
+			}
+		}
 		if (aside) {
 			for (let t = s0 + (s1 - s0) * 0.35; t <= s1 - (s1 - s0) * 0.35; t += 40) {
-				const p = spotAt(tr, t - 10, false);
-				const q = spotAt(tr, t + 10, false);
-				v = Math.max(v, Math.hypot(q.x - p.x, q.y - p.y) / 0.02);
+				whereAt(tr, t - 10);
+				const px = wX;
+				const py = wY;
+				whereAt(tr, t + 10);
+				v = Math.max(v, Math.hypot(wX - px, wY - py) / 0.02);
 			}
 		}
 		groundSpeeds.set(run.mv, v);
@@ -1025,11 +1041,20 @@ const ownBeat = (
 		: (v: number) =>
 				stepsPerSecond(how, v, stepInchesOf(own.inches), own.sig) / 2;
 };
+// (As ownBeat's, at v - nothing made for it: asked of every run, a gait at
+// a time.)
 const ownLen = (own: OwnGait, anim: AnimName, v: number): number =>
-	v / (ownBeat(own, anim)!(v) * strideOf(anim));
+	v /
+	((stepsPerSecond(STEP_KINDS[anim]!, v, stepInchesOf(own.inches), own.sig) /
+		2) *
+		strideOf(anim));
 const OWN_GAITS: AnimName[] = ["walk", "jog", "run", "sprint"];
 const ownGaitFor = (v: number, own: OwnGait, from: AnimName): AnimName => {
-	for (const g of OWN_GAITS.slice(OWN_GAITS.indexOf(from))) {
+	// (From `from` on - or, not one of them, the last alone: as a slice from
+	// -1.)
+	const i0 = OWN_GAITS.indexOf(from);
+	for (let i = i0 < 0 ? OWN_GAITS.length - 1 : i0; i < OWN_GAITS.length; i++) {
+		const g = OWN_GAITS[i]!;
 		if (ownLen(own, g, v) <= lenMost(g)) {
 			return g;
 		}
@@ -1140,7 +1165,7 @@ const spotAt = (tr: Track, t: number, heading = true): Spot => {
 	const out = tr.sep ? keptOff(tr.sep, s, t) : s;
 	if (frameSpots) {
 		if (!kept) {
-			kept = new SpotTable();
+			kept = tableFor();
 			frameSpots.set(tr, kept);
 		}
 		kept.set(heading ? t : -1 - t, out);
@@ -1184,8 +1209,8 @@ const whereAt = (tr: Track, t: number): void => {
 // Where his runs alone have him at t: not eased aside off anybody (see
 // nudgedAt, keptOff).
 export const runSpotOf = (tr: Track, t: number): Pt => {
-	const s = rawSpotAt(tr, t, false);
-	return { x: s.x, y: s.y };
+	placeAt(tr, t, false);
+	return { x: atX, y: atY };
 };
 // Where he is on the floor at t, as evalPlayer has him - only that, not
 // the rest of him: for whoever only follows where he goes (the officials
@@ -1231,6 +1256,7 @@ export const fromCut = <T>(f: () => T): T => {
 // moment - a number with a fraction, often - was most of what asking where
 // a man is cost, half a million times a part as it is staged. The same
 // moments found the same: +0 and -0 one, as a Map has them.)
+const SPARE_SLOTS = 256;
 class SpotTable {
 	private keys = new Float64Array(16);
 	private vals: (Spot | undefined)[] = new Array<Spot | undefined>(16).fill(
@@ -1240,6 +1266,19 @@ class SpotTable {
 	private shift = 28;
 	private n = 0;
 	private nan: Spot | undefined;
+	// Emptied to be taken again - if not grown past SPARE_SLOTS (then
+	// false, and let go).
+	cleared(): boolean {
+		if (this.keys.length > SPARE_SLOTS) {
+			return false;
+		}
+		if (this.n > 0) {
+			this.vals.fill(undefined);
+			this.n = 0;
+		}
+		this.nan = undefined;
+		return true;
+	}
 	private slot(k: number): number {
 		hashF64[0] = k;
 		return Math.imul(hashI32[0]! ^ hashI32[1]!, 0x9e3779b1) >>> this.shift;
@@ -1297,17 +1336,36 @@ class SpotTable {
 const hashF64 = new Float64Array(1);
 const hashI32 = new Int32Array(hashF64.buffer);
 let frameSpots: WeakMap<Track, SpotTable> | undefined;
+// (The tables a frame took, emptied as it ends and kept for the frames
+// after: a table a man a frame, new each time, was a good part of all a
+// part's staging made. Only so many, and none grown big, kept.)
+const frameTables: SpotTable[] = [];
+const spareTables: SpotTable[] = [];
+const SPARE_TABLES = 64;
+const tableFor = (): SpotTable => {
+	const t = spareTables.pop() ?? new SpotTable();
+	frameTables.push(t);
+	return t;
+};
+const framesTablesEnd = (mark: number): void => {
+	while (frameTables.length > mark) {
+		const t = frameTables.pop()!;
+		if (spareTables.length < SPARE_TABLES && t.cleared()) {
+			spareTables.push(t);
+		}
+	}
+};
 export const inOneFrame = <T>(f: () => T): T => {
 	const was = frameSpots;
+	const mark = frameTables.length;
 	frameSpots = new WeakMap();
 	try {
 		return f();
 	} finally {
 		frameSpots = was;
+		framesTablesEnd(mark);
 	}
 };
-// (In the frame being worked out, if there is one - or one of its own.)
-const inSomeFrame = <T>(f: () => T): T => (frameSpots ? f() : inOneFrame(f));
 
 // Kept off a man: the way over, sampled every SEP_MS, eased through the
 // samples (Catmull-Rom).
@@ -2045,24 +2103,30 @@ const actAt = (tr: Track, t: number): Act | undefined => {
 
 // Roughly where the ball is - a holder's spot rather than his hands - for
 // deciding which way people look. (The hands depend on which way he looks.)
+// (Where a ball's end is: a man's spot, or a place.)
+const nearAt = (
+	tl: CourtTimeline,
+	p: Pt3 | { pid: number },
+	when: number,
+): Pt => {
+	if ("pid" in p) {
+		const tr = tl.tracks.get(p.pid);
+		return tr ? spotAt(tr, when) : { x: 47, y: 25 };
+	}
+	return p;
+};
 const ballNear = (tl: CourtTimeline, t: number): Pt => {
 	const seg = ballSegAt(tl, t);
-	const at = (p: Pt3 | { pid: number }, when: number): Pt => {
-		if ("pid" in p) {
-			const tr = tl.tracks.get(p.pid);
-			return tr ? spotAt(tr, when) : { x: 47, y: 25 };
-		}
-		return p;
-	};
 	if (!seg) {
 		return { x: 47, y: 25 };
 	}
 	if (seg.kind === "hold") {
-		return at({ pid: seg.pid }, t);
+		const tr = tl.tracks.get(seg.pid);
+		return tr ? spotAt(tr, t) : { x: 47, y: 25 };
 	}
 	if (seg.kind === "fly") {
-		const a = at(seg.from, seg.t0);
-		const b = at(seg.to, seg.t1);
+		const a = nearAt(tl, seg.from, seg.t0);
+		const b = nearAt(tl, seg.to, seg.t1);
 		const u = clamp01((t - seg.t0) / (seg.t1 - seg.t0));
 		return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
 	}
@@ -2202,18 +2266,22 @@ const carriedHeading = (tr: Track, t: number): number | undefined => {
 	if (!asideAround(tr, t - OFFSET_DT, t + OFFSET_DT)) {
 		return undefined;
 	}
-	const a = spotAt(tr, t - OFFSET_DT, false);
-	const b = spotAt(tr, t + OFFSET_DT, false);
-	const vx = ((b.x - a.x) * 1000) / (2 * OFFSET_DT);
-	const vy = ((b.y - a.y) * 1000) / (2 * OFFSET_DT);
+	whereAt(tr, t - OFFSET_DT);
+	const ax = wX;
+	const ay = wY;
+	whereAt(tr, t + OFFSET_DT);
+	const vx = ((wX - ax) * 1000) / (2 * OFFSET_DT);
+	const vy = ((wY - ay) * 1000) / (2 * OFFSET_DT);
 	const v2 = vx * vx + vy * vy;
 	if (v2 < OFFSET_BACK_FTPS * OFFSET_BACK_FTPS) {
 		return undefined;
 	}
-	const pa = rawSpotAt(tr, t - OFFSET_DT, false);
-	const pb = rawSpotAt(tr, t + OFFSET_DT, false);
-	const px = ((pb.x - pa.x) * 1000) / (2 * OFFSET_DT);
-	const py = ((pb.y - pa.y) * 1000) / (2 * OFFSET_DT);
+	placeAt(tr, t - OFFSET_DT, false);
+	const pax = atX;
+	const pay = atY;
+	placeAt(tr, t + OFFSET_DT, false);
+	const px = ((atX - pax) * 1000) / (2 * OFFSET_DT);
+	const py = ((atY - pay) * 1000) / (2 * OFFSET_DT);
 	const ox = vx - px;
 	const oy = vy - py;
 	if (ox * ox + oy * oy <= px * px + py * py) {
@@ -2689,9 +2757,11 @@ const alongPts = (pts: [number, number][], v: number): number => {
 // (How fast he goes, read over WATCH_DT either side: ft a second.)
 const watchPace = (tl: CourtTimeline, tr: Track, t: number): number => {
 	const from = readFrom(tl, t, WATCH_DT);
-	const a = spotAt(tr, from, false);
-	const b = spotAt(tr, from + 2 * WATCH_DT, false);
-	return Math.hypot(b.x - a.x, b.y - a.y) / ((2 * WATCH_DT) / 1000);
+	whereAt(tr, from);
+	const ax = wX;
+	const ay = wY;
+	whereAt(tr, from + 2 * WATCH_DT);
+	return Math.hypot(wX - ax, wY - ay) / ((2 * WATCH_DT) / 1000);
 };
 const watching = (
 	tl: CourtTimeline,
@@ -2844,12 +2914,17 @@ const TURN_ANCHOR = 2000;
 const TAU = Math.PI * 2;
 // A step of turning, and which way he is turning (0 once he faces where he
 // means to).
-type Turning = { yaw: number; sense: number };
+// (Written to stepYaw and stepSense, not handed back: a beat at a time
+// through every man's turning as a part is staged - see yawFrom - each a
+// thing made.)
+let stepYaw = 0;
+let stepSense = 0;
 const turnStep = (
-	{ yaw, sense }: Turning,
+	yaw: number,
+	sense: number,
 	target: number,
 	max = TURN_MAX,
-): Turning => {
+): void => {
 	let d = wrapAngle(target - yaw);
 	// Turning right round, he keeps on the way he was already turning; from
 	// a standstill, he comes round facing the camera - not whichever way a
@@ -2865,10 +2940,8 @@ const turnStep = (
 		}
 	}
 	const step = Math.max(-max, Math.min(max, d));
-	return {
-		yaw: yaw + step,
-		sense: Math.abs(d) <= max ? 0 : Math.sign(step),
-	};
+	stepYaw = yaw + step;
+	stepSense = Math.abs(d) <= max ? 0 : Math.sign(step);
 };
 // HOW QUICKLY HE TURNS, BY THE BEAT. Most of what decides how quickly he
 // comes round at a beat is not the way he is turned already - whether he
@@ -2893,17 +2966,25 @@ const turnBitsAt = (bits: BeatGrid, k: number, i: number): number => {
 };
 // (Whether `is` holds at beat k: kept under `bit` - known - and the bit
 // above it - so.)
+// (Which it is said by the bit: calm, sliding or bodied - asked only if
+// not kept.)
 const turnBitOn = (
 	bits: BeatGrid,
 	k: number,
 	bit: number,
-	is: () => boolean,
+	tl: CourtTimeline,
+	tr: Track,
 ): boolean => {
 	const f = turnBitsAt(bits, k, 1);
 	if ((f & bit) !== 0) {
 		return (f & (bit << 1)) !== 0;
 	}
-	const yes = is();
+	const yes =
+		bit === CALM_BIT
+			? calm(tl, tr, k)
+			: bit === SLIDE_BIT
+				? sliding(tr, k)
+				: bodied(tl, tr, k);
 	bits.set(k / TURN_STEP, 1, f | bit | (yes ? bit << 1 : 0));
 	return yes;
 };
@@ -2955,7 +3036,11 @@ const rushed = (
 // a peak of about 150 a second, and is rarely undone a moment later.)
 const CALM_TURN = 0.4;
 const calm = (tl: CourtTimeline, tr: Track, k: number): boolean => {
-	if (offenseAt(tl, k) !== tr.team || spotAt(tr, k, false).moving) {
+	if (offenseAt(tl, k) !== tr.team) {
+		return false;
+	}
+	whereAt(tr, k);
+	if (wRun !== undefined) {
 		return false;
 	}
 	if (actAt(tr, k)) {
@@ -3067,6 +3152,8 @@ const TURN_AGREE = 0.5;
 // its own - a clip of it, on any device - and so a moment on from the part
 // taking over he turns the same, however it is played.
 const turnBeat = (t: number) => Math.ceil(t / TURN_STEP) * TURN_STEP;
+// (None: not a list made each time asked.)
+const NO_TIMES: readonly number[] = [];
 const tookOver = (tl: CourtTimeline, g: number, below = Infinity): number => {
 	const s = tl as Staged;
 	let at = -Infinity;
@@ -3076,7 +3163,7 @@ const tookOver = (tl: CourtTimeline, g: number, below = Infinity): number => {
 	if (s.fresh !== undefined && s.fresh <= g && turnBeat(s.fresh) < below) {
 		at = Math.max(at, turnBeat(s.fresh));
 	}
-	for (const x of s.took ?? []) {
+	for (const x of s.took ?? NO_TIMES) {
 		if (x <= g && turnBeat(x) < below) {
 			at = Math.max(at, turnBeat(x));
 		}
@@ -3086,7 +3173,7 @@ const tookOver = (tl: CourtTimeline, g: number, below = Infinity): number => {
 // Taken over there by a part put on the end of the game so far - not the
 // start of a part staged on its own, nothing before it (see tookOver).
 const seamAt = (tl: CourtTimeline, at: number): boolean => {
-	for (const x of (tl as Staged).took ?? []) {
+	for (const x of (tl as Staged).took ?? NO_TIMES) {
 		if (turnBeat(x) === at) {
 			return true;
 		}
@@ -3208,17 +3295,19 @@ const yawFrom = (
 	while (k > from && Number.isNaN(yaws.get(k / TURN_STEP, at))) {
 		k -= TURN_STEP;
 	}
-	let turning: Turning =
-		k > from
-			? {
-					yaw: yaws.get(k / TURN_STEP, at),
-					sense: senses.get(k / TURN_STEP, at),
-				}
-			: { yaw: targetOnBeat(tl, tr, from), sense: 0 };
+	let yaw: number;
+	let sense: number;
+	if (k > from) {
+		yaw = yaws.get(k / TURN_STEP, at);
+		sense = senses.get(k / TURN_STEP, at);
+	} else {
+		yaw = targetOnBeat(tl, tr, from);
+		sense = 0;
+	}
 	const own = tl.gaits?.has(tr.pid) === true;
 	k = Math.max(k, from) + TURN_STEP;
 	if (k > g) {
-		return turning.yaw;
+		return yaw;
 	}
 	// (Where every man is, kept through the beats: worked out for one,
 	// asked again by the next - see inOneFrame.)
@@ -3227,31 +3316,45 @@ const yawFrom = (
 		bits = new BeatGrid(2, BEATS_KEPT, true);
 		turnBits.set(tr, bits);
 	}
-	const bitsKept = bits;
-	return inSomeFrame(() => {
+	// (In the frame being worked out, if there is one - or one of its own:
+	// nothing made for it.)
+	const fresh = frameSpots === undefined;
+	const mark = frameTables.length;
+	if (fresh) {
+		frameSpots = new WeakMap();
+	}
+	try {
 		for (; k <= g; k += TURN_STEP) {
 			const want = own
-				? heldTarget(tl, tr, k, turning.yaw)
-				: targetOnBeat(tl, tr, k, turning.yaw);
-			const target = openedUp(tl, tr, k, turning.yaw, want, bitsKept);
-			turning = turnStep(
-				turning,
+				? heldTarget(tl, tr, k, yaw)
+				: targetOnBeat(tl, tr, k, yaw);
+			const target = openedUp(tl, tr, k, yaw, want, bits);
+			turnStep(
+				yaw,
+				sense,
 				target,
-				target !== want || rushed(tl, tr, k, turning.yaw, target, bitsKept)
+				target !== want || rushed(tl, tr, k, yaw, target, bits)
 					? TURN_MAX * RUSH_TURN
-					: turnBitOn(bitsKept, k, CALM_BIT, () => calm(tl, tr, k))
+					: turnBitOn(bits, k, CALM_BIT, tl, tr)
 						? TURN_MAX * CALM_TURN
-						: turnBitOn(bitsKept, k, SLIDE_BIT, () => sliding(tr, k))
+						: turnBitOn(bits, k, SLIDE_BIT, tl, tr)
 							? TURN_MAX * SLIDE_TURN
-							: turnBitOn(bitsKept, k, BODY_BIT, () => bodied(tl, tr, k))
+							: turnBitOn(bits, k, BODY_BIT, tl, tr)
 								? TURN_MAX * BODY_TURN
 								: TURN_MAX,
 			);
-			yaws.set(k / TURN_STEP, at, turning.yaw);
-			senses.set(k / TURN_STEP, at, turning.sense);
+			yaw = stepYaw;
+			sense = stepSense;
+			yaws.set(k / TURN_STEP, at, yaw);
+			senses.set(k / TURN_STEP, at, sense);
 		}
-		return turning.yaw;
-	});
+		return yaw;
+	} finally {
+		if (fresh) {
+			frameSpots = undefined;
+			framesTablesEnd(mark);
+		}
+	}
 };
 // A LOOK IS NOT A TURN (the new possession sim's men). What he would face,
 // with no move of his own about, swings about - the
@@ -3443,10 +3546,12 @@ const openedUp = (
 		return want;
 	}
 	const from = readFrom(tl, k, OPEN_DT);
-	const a = spotAt(tr, from, false);
-	const b = spotAt(tr, from + 2 * OPEN_DT, false);
-	const vx = b.x - a.x;
-	const vy = b.y - a.y;
+	whereAt(tr, from);
+	const ax = wX;
+	const ay = wY;
+	whereAt(tr, from + 2 * OPEN_DT);
+	const vx = wX - ax;
+	const vy = wY - ay;
 	const u = clamp01(
 		(Math.hypot(vx, vy) / ((2 * OPEN_DT) / 1000) - OPEN_FROM) /
 			(OPEN_BY - OPEN_FROM),
@@ -4524,10 +4629,12 @@ const wayRead = (tl: CourtTimeline, tr: Track, g: number): WayReading => {
 	let r: WayReading = STOOD_WAY;
 	{
 		const t = g * WAY_GRID;
-		const a = spotAt(tr, t - WAY_DT, false);
-		const b = spotAt(tr, t + WAY_DT, false);
-		const dx = b.x - a.x;
-		const dy = b.y - a.y;
+		whereAt(tr, t - WAY_DT);
+		const ax = wX;
+		const ay = wY;
+		whereAt(tr, t + WAY_DT);
+		const dx = wX - ax;
+		const dy = wY - ay;
 		const v = Math.hypot(dx, dy) / ((2 * WAY_DT) / 1000);
 		if (v >= WAY_STILL) {
 			const off = Math.abs(wrapAngle(Math.atan2(dy, dx) - yawAt(tl, tr, t)));
@@ -7123,8 +7230,8 @@ export const floorSpotOf = (tr: Track, t: number): Pt | undefined => {
 	if (si < 0 || !tr.shown[si]![1]) {
 		return undefined;
 	}
-	const s = spotAt(tr, t, false);
-	return { x: s.x, y: s.y };
+	whereAt(tr, t);
+	return { x: wX, y: wY };
 };
 
 // An arm saying something, or up against his man, at t - as it is worked out
@@ -8237,8 +8344,8 @@ const stepsIn = (
 			...(out === "air" ? { off: true } : {}),
 			own: (at) => ownFeetAt(tl, tr, own.inches, at),
 			at: (at) => {
-				const p = spotAt(tr, at, false);
-				return { x: p.x, y: p.y };
+				whereAt(tr, at);
+				return { x: wX, y: wY };
 			},
 			yaw: (at) => yawAt(tl, tr, at),
 			stance: (at) => STANCE_FEET.has(moveAt(at)?.anim ?? "ready"),

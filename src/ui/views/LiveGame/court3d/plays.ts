@@ -305,11 +305,14 @@ export const castPlay = (
 	// staged some ten ways before one is kept - see Director.onTime - and a
 	// lineup is on for many trips: a cast worked out a hundred thousand
 	// times a part, nine in ten of them one worked out already). Found by
-	// who they are and where they are pinned, then how each is rated.
-	let key = "";
+	// who they are and where they are pinned - a number made of them, not a
+	// string made each time - then each kept checked: who, how rated, where
+	// pinned.
+	let key = 2166136261;
 	for (let k = 0; k < 5; k++) {
 		const p = five[k]!;
-		key += `${p.pid}:${pinned.get(p.pid) ?? "-"},`;
+		key = Math.imul(key ^ (p.pid | 0), 16777619);
+		key = Math.imul(key ^ (pinned.get(p.pid) ?? NO_PIN), 16777619);
 	}
 	let kept = casts.get(play);
 	if (!kept) {
@@ -319,11 +322,11 @@ export const castPlay = (
 	const rows = kept.get(key);
 	if (rows) {
 		for (let at = 0; at < rows.length; at += ROW) {
-			if (sameRated(rows, at, five)) {
-				const perm = rows[at + 20]!;
+			if (sameRated(rows, at, five) && samePinned(rows, at, five, pinned)) {
+				const perm = rows[at + 25]!;
 				return perm < 0
 					? undefined
-					: { roles: rolesOf(perm, five), cost: rows[at + 21]! };
+					: { roles: rolesOf(perm, five), cost: rows[at + 26]! };
 			}
 		}
 	}
@@ -341,6 +344,9 @@ export const castPlay = (
 	}
 	for (const p of five) {
 		row.push(p.pid, p.rank, p.make, p.shoot);
+	}
+	for (const p of five) {
+		row.push(pinned.get(p.pid) ?? NO_PIN);
 	}
 	row.push(best ? best.perm : -1, best ? best.cost : 0);
 	castsKept += 1;
@@ -367,12 +373,28 @@ const sameRated = (
 	}
 	return true;
 };
+// (And each pinned where it was kept pinned - NO_PIN, not.)
+const NO_PIN = 5;
+const samePinned = (
+	rows: (number | undefined)[],
+	at: number,
+	five: Cast[],
+	pinned: Map<number, Role>,
+): boolean => {
+	for (let k = 0; k < 5; k++) {
+		if (rows[at + 20 + k] !== (pinned.get(five[k]!.pid) ?? NO_PIN)) {
+			return false;
+		}
+	}
+	return true;
+};
 // Kept, so many at most - then all let go of, and kept afresh. Each cast a
-// row of numbers: the five as rated (pid, rank, make, shoot), which way of
-// casting them was best (one of PERMS; -1, none) and what it cost.
+// row of numbers: the five as rated (pid, rank, make, shoot), where each was
+// pinned, which way of casting them was best (one of PERMS; -1, none) and
+// what it cost.
 const CASTS_KEPT = 4096;
-const ROW = 22;
-let casts = new WeakMap<Play, Map<string, (number | undefined)[]>>();
+const ROW = 27;
+let casts = new WeakMap<Play, Map<number, (number | undefined)[]>>();
 let castsKept = 0;
 // The pid in each role, cast the way PERMS[perm] puts the five.
 const rolesOf = (perm: number, five: Cast[]): number[] => {

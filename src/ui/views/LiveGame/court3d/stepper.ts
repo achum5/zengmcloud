@@ -2529,7 +2529,14 @@ const keyed = (stretches: Keyed[]): Offsets => {
 		if (!st || !(t < st.b)) {
 			return none;
 		}
-		const k = st.keys.findIndex(([at]) => at > t);
+		// (The first key after t: looked for in a loop, nothing made.)
+		let k = -1;
+		for (let j = 0; j < st.keys.length; j++) {
+			if (st.keys[j]![0] > t) {
+				k = j;
+				break;
+			}
+		}
 		if (k < 1) {
 			return none;
 		}
@@ -3237,11 +3244,12 @@ export const stepTimeline = <T extends Stepped>(
 		const held = heldBy ?? helds.get(tr.pid)!;
 		// (Nor in the post: backing in on his man, he goes when he goes -
 		// and his man, on his back, gives ground as he comes.)
-		const post = tr.moves.flatMap((m) =>
-			m.anim === "post" || m.anim === "back"
-				? [[m.t0 - STEP_MS, m.t1] as const]
-				: [],
-		);
+		const post: (readonly [number, number])[] = [];
+		for (const m of tr.moves) {
+			if (m.anim === "post" || m.anim === "back") {
+				post.push([m.t0 - STEP_MS, m.t1] as const);
+			}
+		}
 		const his = post.length > 0 ? spansAt([...shots, ...post]) : sharp;
 		const begin = L.from;
 		const end = tr.moves.at(-1)!.t1 + 1000;

@@ -95,17 +95,19 @@ export const touchHeard = (h: Touch): { glass?: true; hard: number } =>
 // How far the ball is from touching the rim or the glass (feet; less than
 // nothing, into it).
 const CLEAR = 0.15;
-const gapOf = (side: Side, q: Pt3): number => {
+// (Of a ball at x, y, z: nothing made for each point of a flight looked
+// along - see the shots' search.)
+const gapAt = (side: Side, x: number, y: number, z: number): number => {
 	const cx = rimX(side);
 	const cy = COURT_H / 2;
-	const hx = q.x - cx;
-	const hy = q.y - cy;
+	const hx = x - cx;
+	const hy = y - cy;
 	const dr = Math.sqrt(hx * hx + hy * hy) - RING;
-	const dz = q.z - RIM_Z;
+	const dz = z - RIM_Z;
 	const rim = Math.sqrt(dr * dr + dz * dz) - TOUCH;
-	const dx = q.x - (cx + attackDir(side) * BOARD_BACK);
-	const dy = q.y - boardY(q.y);
-	const height = q.z - boardZ(q.z);
+	const dx = x - (cx + attackDir(side) * BOARD_BACK);
+	const dy = y - boardY(y);
+	const height = z - boardZ(z);
 	return Math.min(rim, Math.sqrt(dx * dx + dy * dy + height * height) - BALL_R);
 };
 
@@ -758,12 +760,16 @@ export function* shotTries(
 		// would be any nearer the iron or the glass than a few inches, so the
 		// play at the rim starts with nothing touching. (Not a shot that
 		// starts out that close.)
-		const at = (s: number): Pt3 => ({
-			x: from.x + vx * s,
-			y: from.y + vy * s,
-			z: from.z + vz0 * s - 0.5 * GRAVITY * s * s,
-		});
-		if (gapOf(side, at(0)) < CLEAR) {
+		// (How near the iron or the glass it is s in: nothing made for each
+		// point looked at.)
+		const gapIn = (s: number): number =>
+			gapAt(
+				side,
+				from.x + vx * s,
+				from.y + vy * s,
+				from.z + vz0 * s - 0.5 * GRAVITY * s * s,
+			);
+		if (gapIn(0) < CLEAR) {
 			continue;
 		}
 		const speedH = Math.sqrt(vx * vx + vy * vy) || 1;
@@ -772,12 +778,16 @@ export function* shotTries(
 		let tau = 0;
 		for (let s = SAMPLE_MS / 1000; tau < until; s += SAMPLE_MS / 1000) {
 			const q = Math.min(s, until);
-			if (gapOf(side, at(q)) < CLEAR) {
+			if (gapIn(q) < CLEAR) {
 				break;
 			}
 			tau = q;
 		}
-		const p = at(tau);
+		const p: Pt3 = {
+			x: from.x + vx * tau,
+			y: from.y + vy * tau,
+			z: from.z + vz0 * tau - 0.5 * GRAVITY * tau * tau,
+		};
 		const v = { x: vx, y: vy, z: vz0 - GRAVITY * tau };
 		// (Not from behind the glass.)
 		if ((p.x - (cx + dir * BOARD_BACK)) * -dir < BALL_R) {

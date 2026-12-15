@@ -450,7 +450,7 @@ export const lin = (
 	x: ArrayLike<number>,
 	m: Mat,
 	relu: boolean,
-	out = new Float32Array(m.nout),
+	out: Float32Array = new Float32Array(m.nout),
 ): Float32Array => {
 	const { w, b, nin, nout, k: K } = m;
 	if (K) {
@@ -513,14 +513,19 @@ export const lin = (
 // m.nin and m.nout, one after another): each row's sums the very ones lin
 // does for it alone - by the kernel in one call, the weights still in the
 // cache from the row before (see lin.wat).
+// (Into `into`, if given - room for them all, every one of them written -
+// rather than a list made for them.)
 export const linRows = (
 	x: Float32Array,
 	rows: number,
 	m: Mat,
 	relu: boolean,
+	into?: Float32Array,
 ): Float32Array => {
 	const { nin, nout, k: K } = m;
-	const out = new Float32Array(rows * nout);
+	const out = into
+		? into.subarray(0, rows * nout)
+		: new Float32Array(rows * nout);
 	if (!K) {
 		for (let r = 0; r < rows; r++) {
 			lin(
@@ -614,6 +619,40 @@ export const moverLogits = (
 // The movers deciding at the same tenth, all at once (each as moverLogits
 // has him, to the bit): every man's nine others through the first two
 // layers together, then every man through the trunk together.
+// (Its sums' rows, each kept from one tenth to the next and written over:
+// made new each time, they were most of all a part's staging made - and
+// clearing up after it, on a phone short of memory, slower than the sums.
+// Grown as more are wanted at once, never smaller. So what it hands back is
+// read before it is asked again - as the movers' choices are, that tenth.)
+const manyRoom: Float32Array[] = [];
+const roomFor = (i: number, n: number): Float32Array => {
+	let a = manyRoom[i];
+	if (a === undefined || a.length < n) {
+		a = new Float32Array(Math.max(n, 2 * (a?.length ?? 0)));
+		manyRoom[i] = a;
+	}
+	return a;
+};
+const ENTS = 0;
+const E1 = 1;
+const E2 = 2;
+const INS = 3;
+const POOL = 4;
+const MX0 = 5;
+const MX1 = 6;
+const TRUNK_A = 7;
+const TRUNK_B = 8;
+const LOGITS = 9;
+// (Nobody on that side: the max read as -1000 - see moverLogits.)
+const nobodyOf = new Map<number, Float32Array>();
+const nobody = (we: number): Float32Array => {
+	let a = nobodyOf.get(we);
+	if (!a) {
+		a = new Float32Array(we).fill(-1000);
+		nobodyOf.set(we, a);
+	}
+	return a;
+};
 export const moverLogitsMany = (
 	N: Nets,
 	seen: readonly {
@@ -629,55 +668,69 @@ export const moverLogitsMany = (
 	for (const v of seen) {
 		rows += v.same.length;
 	}
-	const ents = new Float32Array(rows * ne);
+	const ents = roomFor(ENTS, rows * ne);
 	let o = 0;
 	for (const v of seen) {
 		ents.set(v.ent.subarray(0, v.same.length * ne), o);
 		o += v.same.length * ne;
 	}
-	const e2 = linRows(linRows(ents, rows, P.e1, true), rows, P.e2, true);
+	const e2 = linRows(
+		linRows(ents, rows, P.e1, true, roomFor(E1, rows * we)),
+		rows,
+		P.e2,
+		true,
+		roomFor(E2, rows * P.e2.nout),
+	);
 	const B = seen.length;
 	const nt = P.t1.nin;
-	const ins = new Float32Array(B * nt);
+	const ins = roomFor(INS, B * nt);
+	ins.fill(0, 0, B * nt);
+	const pool = roomFor(POOL, 4 * we).subarray(0, 4 * we);
+	const mx = [
+		roomFor(MX0, we).subarray(0, we),
+		roomFor(MX1, we).subarray(0, we),
+	];
+	const any = [false, false];
 	let r = 0;
 	for (let q = 0; q < B; q++) {
 		const { me, same } = seen[q]!;
-		const pool = new Float32Array(4 * we);
-		const mx = [
-			new Float32Array(we).fill(-1e9),
-			new Float32Array(we).fill(-1e9),
-		];
-		const any = [false, false];
+		pool.fill(0);
+		mx[0]!.fill(-1e9);
+		mx[1]!.fill(-1e9);
+		any[0] = false;
+		any[1] = false;
 		for (let k = 0; k < same.length; k++, r++) {
 			const g = same[k]! > 0.5 ? 0 : 1;
 			any[g] = true;
 			const off = g * 2 * we;
+			const mg = mx[g]!;
 			for (let j = 0; j < we; j++) {
 				const v = e2[r * we + j]!;
 				pool[off + j]! += v;
-				if (v > mx[g]![j]!) {
-					mx[g]![j] = v;
+				if (v > mg[j]!) {
+					mg[j] = v;
 				}
 			}
 		}
-		for (const g of [0, 1]) {
-			pool.set(
-				any[g] ? mx[g]! : new Float32Array(we).fill(-1000),
-				g * 2 * we + we,
-			);
+		for (let g = 0; g < 2; g++) {
+			pool.set(any[g] ? mx[g]! : nobody(we), g * 2 * we + we);
 		}
 		ins.set(me, q * nt);
 		ins.set(pool, q * nt + me.length);
 	}
-	let x = linRows(ins, B, P.t1, true);
+	// (The trunk's rows, each layer's into the other of two, then the
+	// last's.)
+	let x = linRows(ins, B, P.t1, true, roomFor(TRUNK_A, B * P.t1.nout));
+	let spare = TRUNK_B;
 	for (const m of P.res) {
-		const y = linRows(x, B, m, true);
+		const y = linRows(x, B, m, true, roomFor(spare, B * m.nout));
 		for (let j = 0; j < y.length; j++) {
 			y[j]! += x[j]!;
 		}
 		x = y;
+		spare = spare === TRUNK_B ? TRUNK_A : TRUNK_B;
 	}
-	const lg = linRows(x, B, P.out, false);
+	const lg = linRows(x, B, P.out, false, roomFor(LOGITS, B * P.out.nout));
 	const nOut = P.out.nout;
 	return seen.map((_, q) => lg.subarray(q * nOut, (q + 1) * nOut));
 };

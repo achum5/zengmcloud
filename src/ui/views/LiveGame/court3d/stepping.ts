@@ -177,94 +177,166 @@ export const stepThrough = (
 		legR: R,
 		legL: L,
 	};
+	// (Each leg as it goes, in numbers: its stride, the one it is over
+	// from and how far through - made a leg again only at the end, if it
+	// changed; a leg made for each step was a good part of all a part's
+	// strides made.)
+	let rLen = R.len;
+	let rUp = R.up;
+	let rFrom = R.from;
+	let rSame = true;
+	let lLen = L.len;
+	let lUp = L.up;
+	let lFrom = L.from;
+	let lSame = true;
+	// (Each leg's phase through his stride, as legPhases has it: how long a
+	// foot is down, and whether he goes back, the same all through it - so
+	// worked out once, and each leg's phase as it goes, nothing made.)
+	const phases = legPhases(anim, 0);
+	const duty = phases?.duty ?? 0;
+	const back = phases?.back ?? false;
+	// (Where in its own stride each leg is now, and how quickly his strides
+	// go round, at u - for step.)
+	let rate = 0;
+	let u = 0;
+	// (A leg after step: its stride, the one it is over from and how far
+	// through, and whether it is as it was.)
+	let sLen = 0;
+	let sUp: number | undefined;
+	let sFrom: number | undefined;
+	let sSame = false;
+	// Each foot: up off the floor once it is through its time down;
+	// then over from the stride it left the floor on to the one for
+	// when it comes down - so far ahead as it has yet to swing, at the
+	// rate it is swinging. (Never more than so much longer than the
+	// other foot's stride, as it is now - not as it was as that foot
+	// left the floor, or the cap would jump as it came down.)
+	const step = (
+		legLen: number,
+		legUp: number | undefined,
+		legFrom: number | undefined,
+		phi: number,
+		otherLen: number,
+	): void => {
+		if (phi < duty) {
+			sLen = legLen;
+			if (legUp === undefined) {
+				sUp = undefined;
+				sFrom = legFrom;
+				sSame = true;
+			} else {
+				sUp = undefined;
+				sFrom = undefined;
+				sSame = false;
+			}
+			return;
+		}
+		const through = Math.min(
+			1,
+			(back ? 1 - phi : phi - duty) / Math.max(1e-6, 1 - duty),
+		);
+		const up = legUp ?? legLen;
+		const from =
+			legFrom === -1 ? through : legUp === undefined ? 0 : (legFrom ?? 0);
+		const ahead = Math.min(
+			LAND_AHEAD_MS,
+			((1 - through) * (1 - duty) * 1000) / Math.max(rate, 0.5),
+		);
+		const to = Math.min(lenAt(u + ahead), otherLen * STEP_GROW);
+		const s0 = smooth01(from);
+		const share = s0 >= 1 ? 1 : clamp01((smooth01(through) - s0) / (1 - s0));
+		// (And no quicker than LEN_RATE: pulling up late in a swing,
+		// the step it comes down on shortened over the last of it, not
+		// snapped short in a frame.)
+		const most = (LEN_RATE * dt) / 1000;
+		sLen =
+			legLen + Math.max(-most, Math.min(most, up + (to - up) * share - legLen));
+		sUp = up;
+		sFrom = from;
+		sSame = false;
+	};
 	for (let i = 1; i <= n; i++) {
-		const u = st.s0 + (i - 0.5) * dt;
+		u = st.s0 + (i - 0.5) * dt;
 		const v = st.pace(u);
-		const was = legPhases(anim, ph);
 		if (anim === "shuffle") {
 			// (Through the push, the foot he pushes off stays where it is as
 			// his feet spread further, and the other through the close - so
 			// his strides go round that much slower or quicker for it.)
 			const most = (REACH_RATE * dt) / 1000;
-			const reach = R.len + Math.max(-most, Math.min(most, reachOf(v) - R.len));
+			const reach = rLen + Math.max(-most, Math.min(most, reachOf(v) - rLen));
 			const f = frac(ph);
 			const spread = f < 0.5 ? 2 * f : 2 - 2 * f;
-			const grew = (reach - R.len) * (f < 0.5 ? 1 : -1);
+			const grew = (reach - rLen) * (f < 0.5 ? 1 : -1);
 			ph += Math.max(
 				0,
 				((v / (S * reach)) * dt) / 1000 - (grew * spread) / (2 * reach),
 			);
-			R = { len: reach };
-			L = R;
-		} else if (!was) {
+			rLen = reach;
+			rUp = undefined;
+			rFrom = undefined;
+			rSame = false;
+			lLen = reach;
+			lUp = undefined;
+			lFrom = undefined;
+			lSame = false;
+		} else if (!phases) {
 			ph += ((v / S) * dt) / 1000;
 		} else {
 			// (Both feet up, at the stride of the one that left the floor last
 			// - or, slowing, his pace's.)
 			const down =
-				R.up === undefined && L.up === undefined
-					? (R.len + L.len) / 2
-					: R.up === undefined
-						? R.len
-						: L.up === undefined
-							? L.len
+				rUp === undefined && lUp === undefined
+					? (rLen + lLen) / 2
+					: rUp === undefined
+						? rLen
+						: lUp === undefined
+							? lLen
 							: Math.min(
-									(was.back ? was.r > was.l : was.r < was.l) ? R.up : L.up,
+									(
+										back
+											? frac(-ph) > frac(-ph + 0.5)
+											: frac(ph) < frac(ph + 0.5)
+									)
+										? rUp
+										: lUp,
 									lenAt(u),
 								);
-			const rate = Math.min(BEAT_MOST, v / (S * down));
+			rate = Math.min(BEAT_MOST, v / (S * down));
 			ph += (rate * dt) / 1000;
-			const now = legPhases(anim, ph)!;
-			// Each foot: up off the floor once it is through its time down;
-			// then over from the stride it left the floor on to the one for
-			// when it comes down - so far ahead as it has yet to swing, at the
-			// rate it is swinging. (Never more than so much longer than the
-			// other foot's stride, as it is now - not as it was as that foot
-			// left the floor, or the cap would jump as it came down.)
-			const step = (leg: StepLeg, phi: number, other: StepLeg): StepLeg => {
-				if (phi < now.duty) {
-					return leg.up === undefined ? leg : { len: leg.len };
-				}
-				const through = Math.min(
-					1,
-					(now.back ? 1 - phi : phi - now.duty) / Math.max(1e-6, 1 - now.duty),
-				);
-				const up = leg.up ?? leg.len;
-				const from =
-					leg.from === -1
-						? through
-						: leg.up === undefined
-							? 0
-							: (leg.from ?? 0);
-				const ahead = Math.min(
-					LAND_AHEAD_MS,
-					((1 - through) * (1 - now.duty) * 1000) / Math.max(rate, 0.5),
-				);
-				const to = Math.min(lenAt(u + ahead), other.len * STEP_GROW);
-				const s0 = smooth01(from);
-				const share =
-					s0 >= 1 ? 1 : clamp01((smooth01(through) - s0) / (1 - s0));
-				// (And no quicker than LEN_RATE: pulling up late in a swing,
-				// the step it comes down on shortened over the last of it, not
-				// snapped short in a frame.)
-				const most = (LEN_RATE * dt) / 1000;
-				const len =
-					leg.len +
-					Math.max(-most, Math.min(most, up + (to - up) * share - leg.len));
-				return { len, up, from };
-			};
-			const r = step(R, now.r, L);
-			L = step(L, now.l, R);
-			R = r;
+			const q = back ? -ph : ph;
+			step(rLen, rUp, rFrom, frac(q), lLen);
+			const r0 = rLen;
+			rLen = sLen;
+			rUp = sUp;
+			rFrom = sFrom;
+			rSame = rSame && sSame;
+			step(lLen, lUp, lFrom, frac(q + 0.5), r0);
+			lLen = sLen;
+			lUp = sUp;
+			lFrom = sFrom;
+			lSame = lSame && sSame;
 		}
 		out.ph.push(ph);
-		out.r.push(R.len);
-		out.l.push(L.len);
+		out.r.push(rLen);
+		out.l.push(lLen);
 	}
-	out.legR = R;
-	out.legL = L;
+	out.legR = rSame ? R : legOf(rLen, rUp, rFrom);
+	out.legL = lSame ? L : legOf(lLen, lUp, lFrom);
 	return out;
 };
+// (A leg from its numbers - with only what it has.)
+const legOf = (
+	len: number,
+	up: number | undefined,
+	from: number | undefined,
+): StepLeg =>
+	up === undefined
+		? from === undefined
+			? { len }
+			: { len, from }
+		: from === undefined
+			? { len, up }
+			: { len, up, from };
 
 // How far round his strides he is at t, and how long each leg's stride is.
 export const stridesThen = (

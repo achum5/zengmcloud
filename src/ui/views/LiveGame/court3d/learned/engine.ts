@@ -563,21 +563,88 @@ type State = {
 	spot: [number, number];
 	ast: number;
 };
+// (Numbers written one after another, into room kept and grown as wanted:
+// as float32s, as the nets take them, or - for the offense's own, scaled
+// before they go in - as they are.)
+type Nums = { n: number; put(x: number): void };
+class Feats32 {
+	a = new Float32Array(64);
+	n = 0;
+	put(x: number): void {
+		if (this.n === this.a.length) {
+			const b = new Float32Array(2 * this.n);
+			b.set(this.a);
+			this.a = b;
+		}
+		this.a[this.n++] = x;
+	}
+}
+class Feats64 {
+	a = new Float64Array(32);
+	n = 0;
+	put(x: number): void {
+		if (this.n === this.a.length) {
+			const b = new Float64Array(2 * this.n);
+			b.set(this.a);
+			this.a = b;
+		}
+		this.a[this.n++] = x;
+	}
+}
+type FeatRoom = {
+	me: Feats32;
+	cond: Feats64;
+	ent: Feats32;
+	same: Feats32;
+};
+const newFeatRoom = (): FeatRoom => ({
+	me: new Feats32(),
+	cond: new Feats64(),
+	ent: new Feats32(),
+	same: new Feats32(),
+});
+const featRooms: FeatRoom[] = [];
+const featRoom = (slot: number | undefined): FeatRoom => {
+	if (slot === undefined) {
+		return newFeatRoom();
+	}
+	let r = featRooms[slot];
+	if (!r) {
+		r = newFeatRoom();
+		featRooms[slot] = r;
+	}
+	return r;
+};
 
 // What the mover sees: his own features and the other nine's (in his frame:
 // x the way he is going).
+// (Into room of its own for each of the men deciding at once - `slot` -
+// kept from one tenth to the next and written over: made new each time, as
+// lists grown a number at a time, they were a good part of all a part's
+// staging made. So what it hands back is read before that slot is asked
+// again - as moverLogitsMany reads them, that tenth.)
 export const moverFeats = (
 	S: State,
 	t: number,
 	i: number,
 	lags: number[],
+	slot?: number,
 ): { me: Float32Array; ent: Float32Array; same: Float32Array } => {
+	const room = featRoom(slot);
+	const me = room.me;
+	const cond = room.cond;
+	const ent = room.ent;
+	const same = room.same;
+	me.n = 0;
+	cond.n = 0;
+	ent.n = 0;
+	same.n = 0;
 	const th = S.TH[t * 10 + i]!;
 	const c = Math.cos(-th);
 	const s = Math.sin(-th);
-	const me: number[] = [];
-	const ego = (x: number, y: number, k: number, arr: number[] = me) => {
-		arr.push((x * c - y * s) / k, (x * s + y * c) / k);
+	const ego = (x: number, y: number, k: number, arr: Nums = me) => {
+		arr.put((x * c - y * s) / k);
+		arr.put((x * s + y * c) / k);
 	};
 	const X = (f: number, m: number) => S.XY[(f * 10 + m) * 2]!;
 	const Y = (f: number, m: number) => S.XY[(f * 10 + m) * 2 + 1]!;
@@ -601,43 +668,41 @@ export const moverFeats = (
 	const hy = hold >= 0 ? Y(t, hold) : by;
 	const rrx = RIM_X - px;
 	const rry = RIM_Y - py;
-	me.push(
-		px / 47,
-		(py - 25) / 25,
-		Math.cos(th),
-		Math.sin(th),
-		Math.hypot(vx, vy) / 20,
-	);
+	me.put(px / 47);
+	me.put((py - 25) / 25);
+	me.put(Math.cos(th));
+	me.put(Math.sin(th));
+	me.put(Math.hypot(vx, vy) / 20);
 	ego(vx, vy, 20);
 	ego(VX(tp, i), VY(tp, i), 20);
 	ego(rrx, rry, 30);
-	me.push(
-		Math.hypot(rrx, rry) / 30,
-		o,
-		S.posc[i]! / 2,
-		hold === i ? 1 : 0,
-		hold >= 0 && S.off[hold] === S.off[i] ? 1 : 0,
-		hold < 0 ? 1 : 0,
-	);
+	me.put(Math.hypot(rrx, rry) / 30);
+	me.put(o);
+	me.put(S.posc[i]! / 2);
+	me.put(hold === i ? 1 : 0);
+	me.put(hold >= 0 && S.off[hold] === S.off[i] ? 1 : 0);
+	me.put(hold < 0 ? 1 : 0);
 	ego(bx - px, by - py, 30);
-	me.push(bz / 10);
+	me.put(bz / 10);
 	ego(S.BV[t * 2]!, S.BV[t * 2 + 1]!, 30);
 	ego(hx - px, hy - py, 30);
-	me.push(sc / 24);
+	me.put(sc / 24);
 	// (What only the offense knows: its next catch, the shot.)
-	const cond: number[] = [];
 	const mi = hasNc(i);
 	const isSh = S.shooter === i ? 1 : 0;
-	cond.push(mi ? 1 : 0, mi ? nc(i, 0) / 5 : 0);
+	cond.put(mi ? 1 : 0);
+	cond.put(mi ? nc(i, 0) / 5 : 0);
 	if (mi) {
 		ego(nc(i, 1) - px, nc(i, 2) - py, 30, cond);
 	} else {
-		cond.push(0, 0);
+		cond.put(0);
+		cond.put(0);
 	}
-	cond.push(isSh, ttr / 10);
+	cond.put(isSh);
+	cond.put(ttr / 10);
 	ego(S.spot[0] - px, S.spot[1] - py, 30, cond);
 	for (let k = 0; k < 4; k++) {
-		cond.push(S.kind === k ? 1 : 0);
+		cond.put(S.kind === k ? 1 : 0);
 	}
 	{
 		const [nx, ny] = need(S.spot[0] - px, S.spot[1] - py, Math.max(ttr, 0));
@@ -647,10 +712,11 @@ export const moverFeats = (
 		const [nx, ny] = need(nc(i, 1) - px, nc(i, 2) - py, Math.max(nc(i, 0), 0));
 		ego(nx, ny, 20, cond);
 	} else {
-		cond.push(0, 0);
+		cond.put(0);
+		cond.put(0);
 	}
-	for (const x of cond) {
-		me.push(x * o);
+	for (let k = 0; k < cond.n; k++) {
+		me.put(cond.a[k]! * o);
 	}
 	for (const L of lags) {
 		const f = Math.max(t - L, 0);
@@ -660,7 +726,7 @@ export const moverFeats = (
 	const mrx = X(t, mu) - px;
 	const mry = Y(t, mu) - py;
 	ego(mrx, mry, 30);
-	me.push(Math.hypot(mrx, mry) / 30);
+	me.put(Math.hypot(mrx, mry) / 30);
 	ego(VX(t, mu), VY(t, mu), 20);
 	// Keyframes: where he will be at the next ball event (a hint).
 	const te = S.TE[t]!;
@@ -668,7 +734,7 @@ export const moverFeats = (
 	const kdt = te * 0.1;
 	const kx = S.KXY[(kf * 10 + i) * 2]! - px;
 	const ky = S.KXY[(kf * 10 + i) * 2 + 1]! - py;
-	me.push((kdt / 5) * o);
+	me.put((kdt / 5) * o);
 	ego(kx * o, ky * o, 30);
 	{
 		const [nx, ny] = need(kx, ky, kdt);
@@ -682,12 +748,10 @@ export const moverFeats = (
 		const corner = px < 14;
 		const arc = corner ? dy - 22 : dr - 23.75;
 		const sgn = py >= 25 ? 1 : -1;
-		me.push(
-			Math.min(15, Math.max(-15, arc)) / 5,
-			Math.min(25, Math.max(0, side)) / 5,
-			Math.min(50, Math.max(0, px)) / 5,
-			Math.min(17, Math.max(-8, dy - 8)) / 5,
-		);
+		me.put(Math.min(15, Math.max(-15, arc)) / 5);
+		me.put(Math.min(25, Math.max(0, side)) / 5);
+		me.put(Math.min(50, Math.max(0, px)) / 5);
+		me.put(Math.min(17, Math.max(-8, dy - 8)) / 5);
 		ego(0, sgn, 1);
 		if (corner) {
 			ego(0, sgn, 1);
@@ -707,7 +771,8 @@ export const moverFeats = (
 			const h = d >= 0 ? o : 0;
 			const dx = h ? XY[(t * 10 + i) * 2]! - px : 0;
 			const dy = h ? XY[(t * 10 + i) * 2 + 1]! - py : 0;
-			me.push(h, h ? d / SA : 0);
+			me.put(h);
+			me.put(h ? d / SA : 0);
 			ego(dx, dy, 30);
 			const [nx, ny] = need(dx, dy, h ? d * 0.1 : 0);
 			ego(nx, ny, 20);
@@ -715,11 +780,9 @@ export const moverFeats = (
 	}
 	// His ratings.
 	for (let k = 0; k < S.NR; k++) {
-		me.push(S.RT[i * S.NR + k]!);
+		me.put(S.RT[i * S.NR + k]!);
 	}
 	// The other nine.
-	const ent: number[] = [];
-	const same: number[] = [];
 	const tq = Math.max(t - 4, 0);
 	for (let j = 0; j < 10; j++) {
 		if (j === i) {
@@ -730,48 +793,45 @@ export const moverFeats = (
 		const rx = ox - px;
 		const ry = oy - py;
 		const sm = S.off[j] === S.off[i] ? 1 : 0;
-		same.push(sm);
+		same.put(sm);
 		ego(rx, ry, 30, ent);
-		ent.push(Math.hypot(rx, ry) / 30);
+		ent.put(Math.hypot(rx, ry) / 30);
 		ego(VX(t, j), VY(t, j), 20, ent);
 		ego(VX(tq, j), VY(tq, j), 20, ent);
-		ent.push(
-			sm,
-			hold === j ? 1 : 0,
-			S.posc[j]! / 2,
-			ox / 47,
-			(oy - 25) / 25,
-			(S.shooter === j ? 1 : 0) * o,
-			(hasNc(j) ? 1 : 0) * o,
-			(hasNc(j) ? nc(j, 0) / 5 : 0) * o,
-			j === mu ? 1 : 0,
-		);
+		ent.put(sm);
+		ent.put(hold === j ? 1 : 0);
+		ent.put(S.posc[j]! / 2);
+		ent.put(ox / 47);
+		ent.put((oy - 25) / 25);
+		ent.put((S.shooter === j ? 1 : 0) * o);
+		ent.put((hasNc(j) ? 1 : 0) * o);
+		ent.put((hasNc(j) ? nc(j, 0) / 5 : 0) * o);
+		ent.put(j === mu ? 1 : 0);
 		const dth = S.TH[t * 10 + j]! - th;
-		ent.push(Math.cos(dth), Math.sin(dth));
+		ent.put(Math.cos(dth));
+		ent.put(Math.sin(dth));
 		const km = S.off[j] && o ? 1 : 0;
 		const kxo = S.KXY[(kf * 10 + j) * 2]!;
 		const kyo = S.KXY[(kf * 10 + j) * 2 + 1]!;
 		ego((kxo - px) * km, (kyo - py) * km, 30, ent);
 		ego((kxo - ox) * km, (kyo - oy) * km, 30, ent);
-		ent.push(km);
+		ent.put(km);
 		if (S.scr) {
 			const sd = S.SDT[t * 10 + j]!;
 			const ud = S.UDT[t * 10 + j]!;
-			ent.push(
-				sd >= 0 ? km : 0,
-				ud >= 0 ? km : 0,
-				sd >= 0 ? (sd / SA) * km : 0,
-				ud >= 0 ? (ud / SA) * km : 0,
-			);
+			ent.put(sd >= 0 ? km : 0);
+			ent.put(ud >= 0 ? km : 0);
+			ent.put(sd >= 0 ? (sd / SA) * km : 0);
+			ent.put(ud >= 0 ? (ud / SA) * km : 0);
 		}
 		for (let k = 0; k < S.NR; k++) {
-			ent.push(S.RT[j * S.NR + k]!);
+			ent.put(S.RT[j * S.NR + k]!);
 		}
 	}
 	return {
-		me: new Float32Array(me),
-		ent: new Float32Array(ent),
-		same: new Float32Array(same),
+		me: me.a.subarray(0, me.n),
+		ent: ent.a.subarray(0, ent.n),
+		same: same.a.subarray(0, same.n),
 	};
 };
 
@@ -2757,7 +2817,7 @@ export const playLearned = (
 		const contSig = cfg.contSig ?? CONT_SIG;
 		const accelFree = cfg.accelFree ?? ACCEL_FREE;
 		const accelSig = cfg.accelSig ?? ACCEL_SIG;
-		const seen = due.map((i) => moverFeats(S, t, i, lags));
+		const seen = due.map((i, q) => moverFeats(S, t, i, lags, q));
 		// (What each of them makes of it, all at once: see moverLogitsMany.)
 		const logits = moverLogitsMany(N, seen);
 		// (Each man's choice worked out in a function of its own, and each

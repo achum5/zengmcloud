@@ -2344,6 +2344,44 @@ const PASS_ACTS = new Set<AnimName>([
 
 // A step aside eases over and back this fast (ms each way) unless it says.
 const NUDGE_RAMP = 450;
+// (Who takes whom, as Director.defenderOf works it out: each man and the
+// man on him, and those taken - rows of numbers kept for it.)
+const dfMen: number[] = [];
+const dfDef: number[] = [];
+const dfTaken_: number[] = [];
+let dfMine = 0;
+let dfTook = 0;
+const dfTaken = (d: number): boolean => {
+	for (let i = 0; i < dfTook; i++) {
+		if (dfTaken_[i] === d) {
+			return true;
+		}
+	}
+	return false;
+};
+const dfOf = (m: number): number | undefined => {
+	for (let i = 0; i < dfMine; i++) {
+		if (dfMen[i] === m) {
+			return dfDef[i];
+		}
+	}
+	return undefined;
+};
+const dfSet = (m: number, d: number): void => {
+	for (let i = 0; i < dfMine; i++) {
+		if (dfMen[i] === m) {
+			dfDef[i] = d;
+			return;
+		}
+	}
+	dfMen[dfMine] = m;
+	dfDef[dfMine++] = d;
+};
+// (A man's steps aside, as Director.nudgeTo writes them - and none, not a
+// list made each time.)
+let nudgeX = 0;
+let nudgeY = 0;
+const NO_NUDGES: readonly Nudge[] = [];
 
 // The last of a list in time order begun by t (-1 if none yet).
 const lastBy = <X>(list: X[], t: number, key: (x: X) => number): number => {
@@ -3678,6 +3716,13 @@ class Director {
 	// laneSet.ts).
 	readonly laneSets: LaneSet[] = [];
 	private readonly lineup: [number[], number[]] = [[], []];
+	// Each side's lineup in slot order (see slots), as last worked out, and
+	// the lineup it was worked out for: asked over and over as a possession
+	// is staged, worked out again only once the lineup is another.
+	private readonly slotsKept: [
+		{ of: number[]; slots: number[] } | undefined,
+		{ of: number[]; slots: number[] } | undefined,
+	] = [undefined, undefined];
 	readonly ball: BallSeg[] = [];
 	readonly fx: Fx[] = [];
 	readonly beats: Beat[] = [];
@@ -7616,9 +7661,26 @@ class Director {
 	// A lineup in slot order: whoever brings the ball up at the top, then by
 	// position, guards out top and bigs low.
 	private slots(team: Side): number[] {
+		return this.slotsOf(team).slice();
+	}
+	// (The same, not to be changed: kept - see slotsKept.)
+	private slotsOf(team: Side): readonly number[] {
+		const L = this.lineup[team];
+		const k = this.slotsKept[team];
+		if (k && k.of.length === L.length) {
+			let same = true;
+			for (let i = 0; i < L.length && same; i++) {
+				same = k.of[i] === L[i];
+			}
+			if (same) {
+				return k.slots;
+			}
+		}
 		const byPos = this.byPos(team);
 		const pg = this.handlerOf(team, byPos);
-		return [pg, ...byPos.filter((p) => p !== pg)];
+		const slots = [pg, ...byPos.filter((p) => p !== pg)];
+		this.slotsKept[team] = { of: L.slice(), slots };
+		return slots;
 	}
 
 	private byPos(team: Side): number[] {
@@ -14985,29 +15047,39 @@ class Director {
 
 	private defenderOf(pid: number): number | undefined {
 		const team = this.teamOf(pid);
-		const men = this.slots(team);
-		const def = this.slots(other(team));
-		const taken = new Set<number>();
-		const mine = new Map<number, number>();
+		const men = this.slotsOf(team);
+		const def = this.slotsOf(other(team));
+		// (Who takes whom, kept in rows of numbers - asked of every man again
+		// and again: nothing made for it.)
+		dfMine = 0;
+		dfTook = 0;
 		for (const m of men) {
 			const g = this.guarding.get(m);
-			if (g !== undefined && def.includes(g) && !taken.has(g)) {
-				mine.set(m, g);
-				taken.add(g);
+			if (g !== undefined && def.includes(g) && !dfTaken(g)) {
+				dfSet(m, g);
+				dfTaken_[dfTook++] = g;
 			}
 		}
-		men.forEach((m, j) => {
-			if (!mine.has(m)) {
-				const d = [def[j], ...def].find(
-					(x) => x !== undefined && !taken.has(x),
-				);
+		for (let j = 0; j < men.length; j++) {
+			const m = men[j]!;
+			if (dfOf(m) === undefined) {
+				let d = def[j];
+				if (d === undefined || dfTaken(d)) {
+					d = undefined;
+					for (const x of def) {
+						if (x !== undefined && !dfTaken(x)) {
+							d = x;
+							break;
+						}
+					}
+				}
 				if (d !== undefined) {
-					mine.set(m, d);
-					taken.add(d);
+					dfSet(m, d);
+					dfTaken_[dfTook++] = d;
 				}
 			}
-		});
-		return mine.get(pid) ?? def[0];
+		}
+		return dfOf(pid) ?? def[0];
 	}
 
 	// A set run to its shot: the steps it takes for the option to open, the
@@ -30931,15 +31003,21 @@ class Director {
 			x = m.from.x + (m.to.x - m.from.x) * e;
 			y = m.from.y + (m.to.y - m.from.y) * e;
 		}
-		const off = this.nudgeAt(tr, t);
-		return { x: x + off.x, y: y + off.y };
+		this.nudgeTo(tr, t);
+		return { x: x + nudgeX, y: y + nudgeY };
 	}
 
 	// How far his steps aside have him off his plan at t.
 	private nudgeAt(tr: Track, t: number): Pt {
+		this.nudgeTo(tr, t);
+		return { x: nudgeX, y: nudgeY };
+	}
+	// (The same, written to nudgeX and nudgeY: nothing made for it - asked
+	// of every man wherever he is asked after.)
+	private nudgeTo(tr: Track, t: number): void {
 		let x = 0;
 		let y = 0;
-		const list = tr.nudges ?? [];
+		const list = tr.nudges ?? NO_NUDGES;
 		for (let i = lastT0(list, t); i >= 0; i--) {
 			const n = list[i]!;
 			if (t - n.t0 > 20000) {
@@ -30954,7 +31032,8 @@ class Director {
 			x += n.dx * w;
 			y += n.dy * w;
 		}
-		return { x, y };
+		nudgeX = x;
+		nudgeY = y;
 	}
 
 	// Two of a side going by each other - crossing on their cuts, one running
@@ -34395,8 +34474,8 @@ class Director {
 			list: readonly X[],
 		) => {
 			let k = -1;
+			const t0 = (x: X) => (Array.isArray(x) ? x[0] : x.t0) as number;
 			return (t: number): X | undefined => {
-				const t0 = (x: X) => (Array.isArray(x) ? x[0] : x.t0) as number;
 				if (k >= 0 && t0(list[k]!) > t) {
 					k = -1;
 				}
@@ -36920,6 +36999,8 @@ const MARK_SKIP: ReadonlySet<string> = new Set([
 	"upAt",
 	"noBreak",
 	"broke",
+	// (Worked out again whenever the lineup is another: see slotsKept.)
+	"slotsKept",
 ]);
 // A mark watches what was staged this long back (ms) and since; before
 // that it is over and done with.

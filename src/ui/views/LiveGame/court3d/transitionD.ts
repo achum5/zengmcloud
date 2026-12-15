@@ -59,20 +59,34 @@ export const TRANS_D_ANGLE: number[][] = [
 
 // (Within a row or a column, between the middles of two of them; past the
 // first or last middle, the first or last.)
-const at = (edges: number[], v: number): [number, number, number] => {
+// (Written to atI0, atI1 - the two either side - and atU, how far from the
+// one to the other: nothing made for it, asked of every defender up the
+// floor every step.)
+let atI0 = 0;
+let atI1 = 0;
+let atU = 0;
+const midOf = (edges: number[], i: number) => (edges[i]! + edges[i + 1]!) / 2;
+const at = (edges: number[], v: number): void => {
 	const n = edges.length - 1;
-	const mid = (i: number) => (edges[i]! + edges[i + 1]!) / 2;
-	if (v <= mid(0)) {
-		return [0, 0, 0];
+	if (v <= midOf(edges, 0)) {
+		atI0 = 0;
+		atI1 = 0;
+		atU = 0;
+		return;
 	}
-	if (v >= mid(n - 1)) {
-		return [n - 1, n - 1, 0];
+	if (v >= midOf(edges, n - 1)) {
+		atI0 = n - 1;
+		atI1 = n - 1;
+		atU = 0;
+		return;
 	}
 	let i = 0;
-	while (v > mid(i + 1)) {
+	while (v > midOf(edges, i + 1)) {
 		i++;
 	}
-	return [i, i + 1, (v - mid(i)) / (mid(i + 1) - mid(i))];
+	atI0 = i;
+	atI1 = i + 1;
+	atU = (v - midOf(edges, i)) / (midOf(edges, i + 1) - midOf(edges, i));
 };
 
 // (His own draw `q` (0-1) among the five percentiles.)
@@ -113,17 +127,30 @@ const qAt = (row: number[], r: number): number => {
 
 // (The five percentiles at a man `dm` and the ball `db` feet from the rim,
 // between the cells either side.)
+// (Into the one row kept for it - read straight off, before it is asked
+// again.)
+const ROW: number[] = QS.map(() => 0);
 const rowAt = (dm: number, db: number, onBall: boolean): number[] => {
-	const [i0, i1, u] = at(TRANS_D_MAN, dm);
-	const [k0, k1, w] = at(TRANS_D_BALL, db);
-	return QS.map((_, j) => {
+	at(TRANS_D_MAN, dm);
+	const i0 = atI0;
+	const i1 = atI1;
+	const u = atU;
+	at(TRANS_D_BALL, db);
+	const k0 = atI0;
+	const k1 = atI1;
+	const w = atU;
+	for (let j = 0; j < QS.length; j++) {
 		if (onBall) {
-			return TRANS_D_ON[i0]![j]! * (1 - u) + TRANS_D_ON[i1]![j]! * u;
+			ROW[j] = TRANS_D_ON[i0]![j]! * (1 - u) + TRANS_D_ON[i1]![j]! * u;
+		} else {
+			const c0 =
+				TRANS_D_OFF[i0]![k0]![j]! * (1 - w) + TRANS_D_OFF[i0]![k1]![j]! * w;
+			const c1 =
+				TRANS_D_OFF[i1]![k0]![j]! * (1 - w) + TRANS_D_OFF[i1]![k1]![j]! * w;
+			ROW[j] = c0 * (1 - u) + c1 * u;
 		}
-		const cell = (i: number) =>
-			TRANS_D_OFF[i]![k0]![j]! * (1 - w) + TRANS_D_OFF[i]![k1]![j]! * w;
-		return cell(i0) * (1 - u) + cell(i1) * u;
-	});
+	}
+	return ROW;
 };
 
 // Where among NBA men a defender waits on his man up the floor (see
@@ -172,16 +199,21 @@ export const transitionAim = (
 	const bx = (ball.x - rim.x) * sx;
 	const by = ball.y - rim.y;
 	const db = Math.hypot(bx, by);
-	const [i0, i1, u] = at(TRANS_D_MAN, dm);
+	at(TRANS_D_MAN, dm);
+	const i0 = atI0;
+	const i1 = atI1;
+	const u = atU;
 	let r = atQLow(rowAt(dm, db, onBall), q);
 	// (Never out past his man.)
 	r = Math.min(r, dm - 1.5);
 	const a0 = TRANS_D_ANGLE[i0]!;
 	const a1 = TRANS_D_ANGLE[i1]!;
-	const k = (j: number) => a0[j]! * (1 - u) + a1[j]! * u;
 	const am = Math.atan2(my, Math.max(mx, 0.01));
 	const ab = Math.atan2(by, Math.max(bx, 0.01));
-	const a = onBall ? k(2) * am : k(0) * am + k(1) * (ab - am);
+	const a = onBall
+		? (a0[2]! * (1 - u) + a1[2]! * u) * am
+		: (a0[0]! * (1 - u) + a1[0]! * u) * am +
+			(a0[1]! * (1 - u) + a1[1]! * u) * (ab - am);
 	return { x: rim.x + sx * r * Math.cos(a), y: rim.y + r * Math.sin(a) };
 };
 

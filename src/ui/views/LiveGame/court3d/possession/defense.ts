@@ -254,20 +254,9 @@ const guardNear = (
 	// (Up the floor, back off him to where they pick it up.)
 	const B = ball ?? man;
 	const line = along(PICK_UP, Math.abs(B.x - rim.x));
-	const back = (p: Pt): Pt => {
-		const over = Math.abs(p.x - rim.x) - line;
-		if (Math.abs(B.x - rim.x) <= PICK_UP[0]![0] || over <= 0) {
-			return inside(p);
-		}
-		const k = Math.min(
-			over / Math.max(0.3, Math.abs(ux)),
-			Math.max(0, Math.hypot(rim.x - p.x, rim.y - p.y) - 1),
-		);
-		return inside({ x: p.x + ux * k, y: p.y + uy * k });
-	};
 	if (on || !ball) {
 		const c = Math.min(out - 1, cushionOf(out, threat, d));
-		return back({ x: man.x + ux * c, y: man.y + uy * c });
+		return backOff(man.x + ux * c, man.y + uy * c, rim, B.x, line, ux, uy);
 	}
 	const far = Math.hypot(ball.x - man.x, ball.y - man.y);
 	const sag = Math.min(
@@ -281,17 +270,44 @@ const guardNear = (
 	const py = ux;
 	const side = (ball.x - man.x) * px + (ball.y - man.y) * py >= 0 ? 1 : -1;
 	const shade = along(SHADE, far) * side;
-	return back({
-		x: man.x + ux * sag + px * shade,
-		y: man.y + uy * sag + py * shade,
-	});
+	return backOff(
+		man.x + ux * sag + px * shade,
+		man.y + uy * sag + py * shade,
+		rim,
+		B.x,
+		line,
+		ux,
+		uy,
+	);
+};
+// (Guarding up the floor, (x, y) backed off him toward the rim (ux, uy)
+// to `line` out, where they pick him up - the ball at bx; and inside.)
+const backOff = (
+	x: number,
+	y: number,
+	rim: Pt,
+	bx: number,
+	line: number,
+	ux: number,
+	uy: number,
+): Pt => {
+	const over = Math.abs(x - rim.x) - line;
+	if (Math.abs(bx - rim.x) <= PICK_UP[0]![0] || over <= 0) {
+		return insideOf(x, y);
+	}
+	const k = Math.min(
+		over / Math.max(0.3, Math.abs(ux)),
+		Math.max(0, Math.hypot(rim.x - x, rim.y - y) - 1),
+	);
+	return insideOf(x + ux * k, y + uy * k);
 };
 
 // (Defending, a step inside the lines.)
 const IN = 1;
-const inside = (p: Pt): Pt => ({
-	x: Math.min(COURT_W - IN, Math.max(IN, p.x)),
-	y: Math.min(COURT_H - IN, Math.max(IN, p.y)),
+const inside = (p: Pt): Pt => insideOf(p.x, p.y);
+const insideOf = (x: number, y: number): Pt => ({
+	x: Math.min(COURT_W - IN, Math.max(IN, x)),
+	y: Math.min(COURT_H - IN, Math.max(IN, y)),
 });
 
 // What he sees of a man: where he was his reaction time ago, carried on by
@@ -714,40 +730,48 @@ export const roundOf = (m: Mover, to: Pt, others: readonly Other[]): Pt => {
 	const ux = dx / d;
 	const uy = dy / d;
 	const pace = Math.max(STROLL_ON, m.vx * ux + m.vy * uy);
-	let best: { along: number; side: number; o: Pt } | undefined;
+	// (The nearest in the way: how far along, to which side, where he will
+	// be - as numbers, nothing made for each man looked at.)
+	let found = false;
+	let bestAlong = 0;
+	let bestSide = 0;
+	let bestX = 0;
+	let bestY = 0;
 	for (const p of others) {
 		const now = (p.x - m.x) * ux + (p.y - m.y) * uy;
 		const ahead = Math.min(ROUND_AHEAD, Math.max(0, now) / pace);
-		const o = {
-			x: p.x + (p.vx ?? 0) * ahead,
-			y: p.y + (p.vy ?? 0) * ahead,
-		};
-		const along = (o.x - m.x) * ux + (o.y - m.y) * uy;
+		const ox = p.x + (p.vx ?? 0) * ahead;
+		const oy = p.y + (p.vy ?? 0) * ahead;
+		const along = (ox - m.x) * ux + (oy - m.y) * uy;
 		if (along <= 0 || along >= Math.min(d, ROUND_LOOK)) {
 			continue;
 		}
-		const side = (o.x - m.x) * -uy + (o.y - m.y) * ux;
-		if (Math.abs(side) < ROUND - 0.2 && (!best || along < best.along)) {
-			best = { along, side, o };
+		const side = (ox - m.x) * -uy + (oy - m.y) * ux;
+		if (Math.abs(side) < ROUND - 0.2 && (!found || along < bestAlong)) {
+			found = true;
+			bestAlong = along;
+			bestSide = side;
+			bestX = ox;
+			bestY = oy;
 		}
 	}
-	if (!best) {
+	if (!found) {
 		return to;
 	}
 	// (Past him on the side of him he is already: the man to his left goes
 	// by on his right - right behind him, the way he is drifting.)
 	const drift = m.vx * -uy + m.vy * ux;
 	const s =
-		Math.abs(best.side) < 0.6 && Math.abs(drift) > 0.3
+		Math.abs(bestSide) < 0.6 && Math.abs(drift) > 0.3
 			? drift >= 0
 				? 1
 				: -1
-			: best.side >= 0
+			: bestSide >= 0
 				? -1
 				: 1;
 	return {
-		x: best.o.x + -uy * s * ROUND,
-		y: best.o.y + ux * s * ROUND,
+		x: bestX + -uy * s * ROUND,
+		y: bestY + ux * s * ROUND,
 	};
 };
 // (The least pace, feet a second, he is reckoned to come up on a man at.)

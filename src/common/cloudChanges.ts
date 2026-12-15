@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1430,
+		date: "2026-12-15",
+		text: "3D games on phones: getting the next part of a game ready while you watch now churns through about half as much memory, so the phone spends far less time clearing up after it and the game stays smoother while it builds. The games play out exactly the same.",
+	},
+	{
 		n: 1429,
 		date: "2026-12-15",
 		text: "College in real-player leagues: made-up high school prospects no longer pile on top of the real draft classes. In draft years a real class already fills, the made-up kids are its depth players, the way BBGM fills a mostly real draft class, so drafts get much closer to plain BBGM's. Leagues that turned college on before today get a Fix College Classes button in League Settings that does the same for the classes already at school. In a shared league, the person in charge of simming presses it once and everyone gets it.",

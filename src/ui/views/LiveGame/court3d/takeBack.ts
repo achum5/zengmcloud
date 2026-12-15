@@ -151,6 +151,17 @@ const putSet = (v: Set<unknown>, copy: unknown[]) => {
 		v.add(x);
 	}
 };
+// (How many fields of its own it has - as Object.keys's length, no list
+// made for it: asked of every thing put back, each take-back.)
+const ownCount = (o: object): number => {
+	let n = 0;
+	for (const k in o) {
+		if (Object.hasOwn(o, k)) {
+			n++;
+		}
+	}
+	return n;
+};
 const putFields = (
 	o: Record<string, unknown>,
 	copy: Record<string, unknown>,
@@ -164,7 +175,7 @@ const putFields = (
 			break;
 		}
 	}
-	if (same && Object.keys(o).length === n) {
+	if (same && ownCount(o) === n) {
 		return;
 	}
 	for (const k of Object.keys(o)) {
@@ -249,7 +260,7 @@ export const markOf = (
 			things.push(v);
 			kinds.push(FIELDS);
 			copies.push(copy);
-			ns.push(Object.keys(copy).length);
+			ns.push(ownCount(copy));
 			for (const k in copy) {
 				look(copy[k]);
 			}

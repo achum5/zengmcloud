@@ -355,21 +355,34 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 	};
 	const span = (k: number) => Math.max(1, Math.round(k / GRID));
 	const velAt = (t: number): Pt => velocity(idx(t));
+	// (Each point's, and how fast that is, worked out the first time it is
+	// wanted: asked again and again of the same points - whether he is
+	// stood, a stride's beat at his pace -, each a thing made.)
+	const Vs: Pt[] = [];
+	const Sp: number[] = [];
 	const velocity = (i: number): Pt => {
-		const k = span(V_OVER);
-		const a = Math.max(0, i - k);
-		const b = Math.min(n - 1, i + k);
-		const dt = (T(b) - T(a)) / 1000;
-		if (dt <= 0) {
-			return { x: 0, y: 0 };
+		let v = Vs[i];
+		if (v === undefined) {
+			const k = span(V_OVER);
+			const a = Math.max(0, i - k);
+			const b = Math.min(n - 1, i + k);
+			const dt = (T(b) - T(a)) / 1000;
+			if (dt <= 0) {
+				v = { x: 0, y: 0 };
+			} else {
+				const A = P(a);
+				const B = P(b);
+				v = { x: (B.x - A.x) / dt, y: (B.y - A.y) / dt };
+			}
+			Vs[i] = v;
 		}
-		const A = P(a);
-		const B = P(b);
-		return { x: (B.x - A.x) / dt, y: (B.y - A.y) / dt };
+		return v;
 	};
 	// A velocity measured across a clipped window belongs at its center.
 	// Use those actual times for acceleration near takeoff and landing.
 	const accelerations: Pt[] = [];
+	const centerOf = (j: number, v: number) =>
+		(T(Math.max(0, j - v)) + T(Math.min(n - 1, j + v))) / 2;
 	const acceleration = (i: number): Pt => {
 		const cached = accelerations[i];
 		if (cached) {
@@ -379,9 +392,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		const a = Math.max(0, i - k);
 		const b = Math.min(n - 1, i + k);
 		const v = span(V_OVER);
-		const center = (j: number) =>
-			(T(Math.max(0, j - v)) + T(Math.min(n - 1, j + v))) / 2;
-		const dt = (center(b) - center(a)) / 1000;
+		const dt = (centerOf(b, v) - centerOf(a, v)) / 1000;
 		const first = velocity(a);
 		const last = velocity(b);
 		const load =
@@ -391,18 +402,33 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		accelerations[i] = load;
 		return load;
 	};
-	const posAt = (t: number): Pt => {
+	// (Where he is at t, written to posX and posY - nothing made for it:
+	// asked over and over along a stretch, see outrun.)
+	let posX = 0;
+	let posY = 0;
+	const posTo = (t: number): void => {
 		const at = Math.max(from, Math.min(to, t));
 		const i = Math.min(n - 2, Math.floor((at - from) / GRID));
 		const dt = T(i + 1) - T(i);
 		const w = dt > 0 ? (at - T(i)) / dt : 0;
 		const A = P(i);
 		const B = P(i + 1);
-		return { x: A.x + (B.x - A.x) * w, y: A.y + (B.y - A.y) * w };
+		posX = A.x + (B.x - A.x) * w;
+		posY = A.y + (B.y - A.y) * w;
+	};
+	const posAt = (t: number): Pt => {
+		posTo(t);
+		return { x: posX, y: posY };
 	};
 	const paceAt = (t: number) => {
-		const v = velAt(t);
-		return Math.hypot(v.x, v.y);
+		const i = idx(t);
+		let p = Sp[i];
+		if (p === undefined) {
+			const v = velocity(i);
+			p = Math.hypot(v.x, v.y);
+			Sp[i] = p;
+		}
+		return p;
 	};
 	// Stood over the next moment.
 	const stoodAt = (t: number) => {
@@ -534,14 +560,16 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 	// (No further out from under him as it comes down, at t0, than he
 	// reaches.)
 	const within = (at: Pt, t0: number): Pt => {
-		const c0 = posAt(t0);
-		const d = Math.hypot(at.x - c0.x, at.y - c0.y);
+		posTo(t0);
+		const c0x = posX;
+		const c0y = posY;
+		const d = Math.hypot(at.x - c0x, at.y - c0y);
 		const reach = REACH_MOST * scale;
 		return d <= reach
 			? at
 			: {
-					x: c0.x + ((at.x - c0.x) * reach) / d,
-					y: c0.y + ((at.y - c0.y) * reach) / d,
+					x: c0x + ((at.x - c0x) * reach) / d,
+					y: c0y + ((at.y - c0y) * reach) / d,
 				};
 	};
 	const steps: FootStep[] = [];
@@ -672,8 +700,8 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 	const outrun = (p: Pt, s0: number, limit: number): number => {
 		let was = Infinity;
 		for (let s = s0; s <= Math.min(to, s0 + OUTRUN_LOOK); s += GRID) {
-			const c = posAt(s);
-			const d = Math.hypot(c.x - p.x, c.y - p.y);
+			posTo(s);
+			const d = Math.hypot(posX - p.x, posY - p.y);
 			if (d > limit && d > was) {
 				return s;
 			}
