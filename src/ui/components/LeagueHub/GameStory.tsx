@@ -6,13 +6,10 @@ import { linkifyRecap, type RecapLink } from "../../util/linkifyRecap.ts";
 import { Markdown } from "../Markdown.tsx";
 import {
 	bigNumbers,
-	Highlight,
 	PicLogo,
 	Picture,
 	PlayHost,
-	PlayMark,
-	playTitle,
-	showPlay,
+	PlayRow,
 	teamVars,
 	useColorsOf,
 } from "./FrontPage.tsx";
@@ -22,7 +19,7 @@ import { byTeam, parseStory } from "./storyParts.ts";
 
 // A GAME'S STORY ON ITS BOX SCORE: the headline and its first paragraph,
 // the whole game in a few sentences. Behind Show more (Alex), each side's
-// best man (a tap from his best play), the game's plays in 3D, the rest of
+// best man, the game's plays in 3D (a row each, as the men), the rest of
 // the story and its closing parts (see worker/util/recapWire.ts: a "### "
 // heading each, a team's line led by its name) side by side, a team a
 // column. A note written in by hand reads the same way, as far as it has
@@ -104,74 +101,46 @@ export const GameStory = ({
 						if (!l) {
 							return <div key={tid} />;
 						}
-						const t = teamOf(tid);
-						const pic = (
-							<>
-								<PicLogo url={t?.imgURL} />
-								<span className="fp-hl-face">
+						const big = bigNumbers(l.line);
+						const sub = [
+							["FG", `${l.line.fg}-${l.line.fga}`],
+							["3PT", l.line.tpa > 0 ? `${l.line.tp}-${l.line.tpa}` : ""],
+							["FT", l.line.fta > 0 ? `${l.line.ft}-${l.line.fta}` : ""],
+						]
+							.filter(
+								([label, text]) =>
+									text !== "" && !big.some(([, shown]) => shown === label),
+							)
+							.map(([label, text]) => `${text} ${label}`)
+							.join(", ");
+						return (
+							<div key={tid} className="gs-row">
+								<div
+									className="fp-story-pic gs-pic"
+									style={teamVars(colorsOf(tid))}
+								>
+									<PicLogo url={teamOf(tid)?.imgURL} />
 									<Picture
 										pid={l.line.pid}
 										season={boxScore.season}
 										tid={tid}
 									/>
-								</span>
-							</>
-						);
-						return (
-							<div key={tid} className="gs-man">
-								{l.play ? (
-									<button
-										type="button"
-										className="gs-man-pic"
-										style={teamVars(colorsOf(tid))}
-										onClick={() => showPlay(l.play)}
-										aria-label={`Play ${playTitle(l.play)}`}
-									>
-										{pic}
-										<PlayMark />
-									</button>
-								) : (
-									<div className="gs-man-pic" style={teamVars(colorsOf(tid))}>
-										{pic}
-									</div>
-								)}
-								<div className="gs-man-text">
+								</div>
+								<div className="gs-row-text">
 									<a
-										className="gs-man-name"
+										className="gs-row-title"
 										href={helpers.leagueUrl(["player", l.line.pid])}
 									>
 										{l.line.name}
 									</a>
-									<div className="gs-man-nums">
-										{bigNumbers(l.line).map(([n, label]) => (
-											<span key={label} className="gs-num">
-												<b>{n}</b>
-												<span>{label}</span>
+									<div className="gs-man-line">
+										{big.map(([n, label]) => (
+											<span key={label}>
+												<b>{n}</b> {label}
 											</span>
 										))}
 									</div>
-									<div className="gs-man-sub">
-										{[
-											["FG", `${l.line.fg}-${l.line.fga}`],
-											[
-												"3PT",
-												l.line.tpa > 0 ? `${l.line.tp}-${l.line.tpa}` : "",
-											],
-											[
-												"FT",
-												l.line.fta > 0 ? `${l.line.ft}-${l.line.fta}` : "",
-											],
-										]
-											.filter(
-												([label, text]) =>
-													text !== "" &&
-													!bigNumbers(l.line).some(
-														([, shown]) => shown === label,
-													),
-											)
-											.map(([label, text]) => `${text} ${label}`)
-											.join(", ")}
-									</div>
+									{sub ? <div className="gs-row-sub">{sub}</div> : null}
 								</div>
 							</div>
 						);
@@ -180,10 +149,10 @@ export const GameStory = ({
 			) : null}
 			{open && data && data.plays.length > 0 ? (
 				<div className="gs-plays-box">
-					<h3 className="lh-section-title">Plays of the game</h3>
-					<div className="fp-hl-row gs-plays">
+					<div className="gs-label">Plays of the game</div>
+					<div className="gs-plays">
 						{data.plays.map((p) => (
-							<Highlight key={p.i} play={p} season={boxScore.season} />
+							<PlayRow key={p.i} play={p} season={boxScore.season} />
 						))}
 					</div>
 				</div>

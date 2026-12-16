@@ -230,15 +230,6 @@ export const PlayHost = () => {
 	);
 };
 
-// The round button that plays it.
-export const PlayMark = () => (
-	<span className="fp-play-mark" aria-hidden>
-		<svg viewBox="0 0 24 24">
-			<path d="M8 5.5v13l11-6.5z" />
-		</svg>
-	</span>
-);
-
 // The team's logo, faint, behind a man's picture.
 export const PicLogo = ({ url }: { url: string | undefined }) =>
 	url ? (
@@ -249,7 +240,9 @@ export const PicLogo = ({ url }: { url: string | undefined }) =>
 		/>
 	) : null;
 
-export const Highlight = ({
+// A play in a list of them: his whole face on his team's color, what it
+// was and when, a tap from the 3D court.
+export const PlayRow = ({
 	play,
 	season,
 }: {
@@ -263,22 +256,27 @@ export const Highlight = ({
 	return (
 		<button
 			type="button"
-			className="fp-hl"
+			className="gs-row gs-play"
 			onClick={() => showPlay(play)}
 			aria-label={`Play ${playTitle(play)}`}
 		>
-			<span className="fp-hl-pic" style={teamVars(colorsOf(play.tid))}>
+			<span
+				className="fp-story-pic gs-pic"
+				style={teamVars(colorsOf(play.tid))}
+			>
 				<PicLogo url={teamOf(play.tid)?.imgURL} />
-				<span className="fp-hl-face">
-					<Picture pid={play.pid} season={season} tid={play.tid} />
+				<Picture pid={play.pid} season={season} tid={play.tid} />
+			</span>
+			<span className="gs-row-text">
+				<span className="gs-row-title">{playTitle(play)}</span>
+				<span className="gs-row-sub">
+					{periodText(play)} {clockText(play.clock)} · {home?.abbrev}{" "}
+					{play.score[0]}, {away?.abbrev} {play.score[1]}
 				</span>
-				<PlayMark />
 			</span>
-			<span className="fp-hl-title">{playTitle(play)}</span>
-			<span className="fp-hl-sub">
-				{periodText(play)} {clockText(play.clock)}, {home?.abbrev}{" "}
-				{play.score[0]}, {away?.abbrev} {play.score[1]}
-			</span>
+			<svg className="gs-play-mark" viewBox="0 0 24 24" aria-hidden>
+				<path d="M8 5.5v13l11-6.5z" />
+			</svg>
 		</button>
 	);
 };

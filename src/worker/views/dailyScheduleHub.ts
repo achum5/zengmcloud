@@ -646,13 +646,15 @@ export const buildFront = async ({
 
 // ---------------------------------------------------------------- GAME STORY
 // A game's story on its box score as a page rather than an
-// article: each side's best man and his best play, and the game's plays.
+// article: each side's best man, and the game's plays (each best man's own
+// best among them).
 
 export type GameStoryData = {
-	leaders: { tid: number; line: HubLine; play?: HubPlay }[];
+	leaders: { tid: number; line: HubLine }[];
 	plays: HubPlay[];
 };
 
+// (Besides the best men's own.)
 const NUM_GAME_PLAYS = 4;
 
 export const gameStoryOf = async (
@@ -667,7 +669,7 @@ export const gameStoryOf = async (
 	const row = await idb.cache.recapReels.get(gid);
 	const events = row?.reel.events ?? [];
 	const plays = row?.reel.plays ?? [];
-	const used = new Set<number>();
+	const picked: typeof plays = [];
 	const leaders: GameStoryData["leaders"] = [];
 	for (const t of game.teams as any[]) {
 		const best = (t.players as any[])
@@ -683,22 +685,21 @@ export const gameStoryOf = async (
 			best.pid,
 		)[0];
 		if (pick) {
-			used.add(pick.i);
+			picked.push(pick);
 		}
-		leaders.push({
-			tid: t.tid,
-			line: lineOf(best, t.tid),
-			...(pick ? { play: hubPlayOf(game as any, events, pick) } : {}),
-		});
+		leaders.push({ tid: t.tid, line: lineOf(best, t.tid) });
 	}
 	const winner = leaders.find(
 		(l) => l.tid === (game.won?.tid ?? game.teams[0].tid),
 	);
-	const top = pickRecapPlays(
-		plays.filter((p) => !used.has(p.i)),
-		NUM_GAME_PLAYS,
-		winner?.line.pid,
-	)
+	const top = [
+		...picked,
+		...pickRecapPlays(
+			plays.filter((p) => !picked.includes(p)),
+			NUM_GAME_PLAYS,
+			winner?.line.pid,
+		),
+	]
 		.sort((a, b) => a.i - b.i)
 		.map((p) => hubPlayOf(game as any, events, p));
 	return { leaders, plays: top };

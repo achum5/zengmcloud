@@ -1491,10 +1491,6 @@
 	opacity: 0.16;
 	pointer-events: none;
 }
-.fp-hl-pic .fp-pic-logo {
-	inset: -12% 32% -12% -18%;
-}
-.fp-hl-face,
 .fp-story-pic > div,
 .fp-story-pic > svg {
 	position: relative;
@@ -1724,107 +1720,7 @@
 	}
 }
 
-// The round mark that plays a play.
-.fp-play-mark {
-	position: absolute;
-	z-index: 2;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 2.1rem;
-	height: 2.1rem;
-	background: #fff;
-	border-radius: 50%;
-	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15);
-	svg {
-		width: 62%;
-		height: 62%;
-		margin-left: 8%;
-		fill: #111;
-	}
-}
-// A game's plays (its page): a picture a play, a tap from the 3D court.
-.fp-hl-row {
-	display: grid;
-	grid-auto-flow: column;
-	grid-auto-columns: 10.25rem;
-	gap: 0.75rem;
-	overflow-x: auto;
-	scroll-snap-type: x mandatory;
-	scroll-padding-inline: 0.5rem;
-	scrollbar-width: none;
-	margin: 0 -0.5rem;
-	padding: 0 0.5rem;
-	&::-webkit-scrollbar {
-		display: none;
-	}
-}
-@include media-breakpoint-up(md) {
-	.fp-hl-row {
-		grid-auto-flow: row;
-		grid-template-columns: repeat(5, minmax(0, 1fr));
-		overflow: visible;
-		margin: 0;
-		padding: 0;
-	}
-}
-.fp-hl {
-	display: flex;
-	flex-direction: column;
-	gap: 0.3rem;
-	min-width: 0;
-	padding: 0;
-	color: var(--bs-body-color);
-	text-align: left;
-	background: none;
-	border: 0;
-	scroll-snap-align: start;
-	@media (hover: hover) {
-		&:hover .fp-hl-title {
-			text-decoration: underline;
-		}
-	}
-}
-.fp-hl-pic {
-	position: relative;
-	display: flex;
-	align-items: flex-end;
-	justify-content: flex-end;
-	width: 100%;
-	aspect-ratio: 4 / 3;
-	background: var(--fp-bg);
-	border-radius: 2px;
-	overflow: hidden;
-	.fp-play-mark {
-		left: 0.5rem;
-		bottom: 0.5rem;
-	}
-}
-.fp-hl-face {
-	height: 100%;
-	aspect-ratio: 2 / 3;
-	margin-right: 0.4rem;
-	> * {
-		display: block;
-		width: 100%;
-		height: 100%;
-	}
-	img {
-		max-height: none !important;
-		max-width: none !important;
-		object-fit: contain;
-		object-position: bottom;
-	}
-}
-.fp-hl-title {
-	font-weight: 700;
-	font-size: 0.9rem;
-	line-height: 1.25;
-}
-.fp-hl-sub {
-	font-size: 0.75rem;
-	color: var(--bs-secondary-color);
-}
+// A play's title over the 3D court.
 .fp-play-title {
 	display: flex;
 	align-items: center;
@@ -1931,92 +1827,96 @@ td.fp-ladder-who {
 .gs p {
 	margin: 0;
 }
+.gs-label,
+.gs-close-label {
+	font-size: 0.72rem;
+	font-weight: 700;
+	text-transform: uppercase;
+	color: var(--bs-secondary-color);
+}
+// A man or a play: his whole face on his team's color, then its lines.
+.gs-row {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	min-width: 0;
+	text-align: left;
+}
+.fp-story-pic.gs-pic {
+	flex-basis: 2.8rem;
+	height: 4.2rem;
+}
+.gs-row-text {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+}
+.gs-row-title {
+	font-weight: 700;
+	font-size: 0.95rem;
+	line-height: 1.25;
+}
+.gs-row-sub {
+	margin-top: 0.1rem;
+	font-size: 0.8rem;
+	color: var(--bs-secondary-color);
+}
 .gs-men {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 1rem 1.5rem;
-	margin-top: 0.9rem;
-}
-.gs-man {
-	display: flex;
-	gap: 0.75rem;
-	min-width: 0;
-}
-.gs-man-pic {
-	position: relative;
-	z-index: 1;
-	display: flex;
-	flex: 0 0 auto;
-	align-items: flex-end;
-	justify-content: flex-end;
-	height: 6.5rem;
-	aspect-ratio: 4 / 3;
-	padding: 0;
-	background: var(--fp-bg);
-	border: 0;
-	border-radius: 2px;
-	overflow: hidden;
-	cursor: pointer;
-	.fp-pic-logo {
-		inset: -12% 32% -12% -18%;
-	}
-	.fp-hl-face {
-		margin-right: 0.35rem;
-	}
-	.fp-play-mark {
-		left: 0.35rem;
-		bottom: 0.35rem;
-		width: 1.8rem;
-		height: 1.8rem;
+	gap: 0 1.5rem;
+	margin-top: 1rem;
+	padding: 0.5rem 0;
+	border-top: 1px solid var(--bs-border-color);
+	border-bottom: 1px solid var(--bs-border-color);
+	a.gs-row-title {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 }
-div.gs-man-pic {
-	cursor: default;
-}
-.gs-man-text {
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	min-width: 0;
-}
-.gs-man-name {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-weight: 700;
-}
-.gs-man-nums {
+.gs-man-line {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0 0.7rem;
+	gap: 0 0.6rem;
 	margin-top: 0.1rem;
-}
-.gs-num {
+	font-size: 0.9rem;
 	white-space: nowrap;
 	b {
-		font-family: "Recap Condensed", var(--bs-font-sans-serif);
-		font-weight: 600;
-		font-size: 1.75rem;
-		line-height: 1.05;
-	}
-	span {
-		margin-left: 0.15rem;
-		font-size: 0.68rem;
 		font-weight: 700;
-		color: var(--bs-secondary-color);
 	}
-}
-.gs-man-sub {
-	font-size: 0.8rem;
-	color: var(--bs-secondary-color);
 }
 .gs-plays-box {
 	margin-top: 1rem;
 }
-@include media-breakpoint-up(md) {
-	.gs-plays.fp-hl-row {
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+.gs-plays {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	column-gap: 1.5rem;
+	margin-top: 0.3rem;
+}
+.gs-play {
+	width: 100%;
+	padding: 0.45rem 0;
+	color: var(--bs-body-color);
+	background: none;
+	border: 0;
+	border-top: 1px solid var(--bs-border-color);
+	@media (hover: hover) {
+		&:hover .gs-row-title {
+			text-decoration: underline;
+		}
 	}
+}
+.gs-play-mark {
+	flex: 0 0 auto;
+	width: 1.9rem;
+	height: 1.9rem;
+	padding: 0.45rem 0.4rem 0.45rem 0.5rem;
+	fill: currentColor;
+	border: 1px solid var(--bs-border-color);
+	border-radius: 50%;
 }
 .gs-close {
 	display: grid;
@@ -2042,10 +1942,6 @@ div.gs-man-pic {
 	}
 }
 .gs-close-label {
-	font-size: 0.72rem;
-	font-weight: 700;
-	text-transform: uppercase;
-	color: var(--bs-secondary-color);
 	padding-top: 0.5rem !important;
 }
 .gs-close-one .gs-close-cell {
@@ -2058,30 +1954,37 @@ div.gs-man-pic {
 	}
 }
 @include media-breakpoint-down(md) {
-	// (A man a row, his picture by his line.)
 	.gs-men {
-		grid-template-columns: minmax(0, 1fr);
-		gap: 0.6rem;
+		gap: 0 0.9rem;
 		margin-top: 0.75rem;
 	}
-	.gs-man {
-		text-align: left;
+	.gs-men .gs-row {
+		gap: 0.6rem;
 	}
-	.gs-man-pic {
-		height: 4.6rem;
-		.fp-play-mark {
-			width: 1.5rem;
-			height: 1.5rem;
+	.fp-story-pic.gs-pic {
+		flex-basis: 2.4rem;
+		height: 3.6rem;
+	}
+	.gs-man-line {
+		gap: 0 0.45rem;
+		font-size: 0.85rem;
+	}
+	.gs-plays {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.gs-play {
+		padding: 0.3rem 0;
+		.fp-story-pic.gs-pic {
+			flex-basis: 2.2rem;
+			height: 3.3rem;
 		}
 	}
-	.gs-num b {
-		font-size: 1.5rem;
+	.gs-play-mark {
+		width: 1.7rem;
+		height: 1.7rem;
+		padding: 0.4rem 0.35rem 0.4rem 0.45rem;
 	}
-	.gs-man-nums {
-		gap: 0 0.55rem;
-	}
-	.gs-plays.fp-hl-row {
-		grid-auto-columns: 9.75rem;
+	.gs-label {
 		text-align: left;
 	}
 	.gs-close {

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1491,
+		date: "2026-12-16",
+		text: "The Show more part of a game's recap is cleaned up. Each team's best player is now a small picture with his line in plain text, and Plays of the game is a short list (picture, what happened, when, and a play button) instead of the big scrolling tiles. Each best player's own best play is now in that list.",
+	},
+	{
 		n: 1490,
 		date: "2026-12-16",
 		text: "3D games: the offense now picks its next action the way real NBA teams do, learned from 631 tracked NBA games: a ball screen, a handoff, a screen away from the ball, a cut, a drive, a post-up or an isolation, who runs it, and how the defense covers it. You'll see more screens away from the ball (and screens one after another), handlers attacking off ball screens more, more switches, and more kick-outs off drives.",
