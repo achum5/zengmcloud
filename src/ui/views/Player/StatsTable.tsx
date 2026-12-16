@@ -452,7 +452,6 @@ export const StatsTable = ({
 							{seasonNotes?.get(ps.season) ? (
 								<SeasonNoteButton
 									header={ps.season}
-									id={`season-note-${ps.season}`}
 									linksFor={noteLinksBySeason ?? (() => [])}
 									sections={seasonNotes.get(ps.season)!}
 									title={`Read the ${ps.season} writeup`}

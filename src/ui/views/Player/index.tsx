@@ -534,7 +534,6 @@ const Player2 = ({
 											{ratingsNotes.get(r.season) ? (
 												<SeasonNoteButton
 													header={r.season}
-													id={`ratings-note-${r.season}`}
 													linksFor={noteLinksBySeason}
 													sections={ratingsNotes.get(r.season)!}
 													title={`Read the ${r.season} writeup`}

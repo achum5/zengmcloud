@@ -473,7 +473,6 @@ const TopStuff = ({
 		draftRecap && draftRecap.length > 0 ? (
 			<SeasonNoteButton
 				header={`${player.draft.year} draft`}
-				id="draft-recap"
 				linksFor={noteLinksBySeason ?? (() => [])}
 				sections={draftRecap}
 				title={`Read the ${player.draft.year} draft writeup`}

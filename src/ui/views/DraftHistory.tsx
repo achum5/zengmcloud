@@ -442,7 +442,6 @@ const DraftHistory = ({
 							{draftRecap.length > 0 ? (
 								<SeasonNoteButton
 									header={`${p.firstName} ${p.lastName}`}
-									id={`draft-recap-${p.pid}`}
 									linksFor={noteLinksBySeason}
 									sections={draftRecap}
 									title={`Read the writeup for ${p.firstName} ${p.lastName}`}

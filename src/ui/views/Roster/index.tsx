@@ -384,7 +384,6 @@ const Roster = ({
 								<span className="text-body-secondary">{season}</span>
 							</div>
 						}
-						id={`roster-note-${p.pid}`}
 						linksFor={noteLinksBySeason}
 						sections={seasonNote}
 						title={`Read the ${season} writeup for ${p.firstName} ${p.lastName}`}

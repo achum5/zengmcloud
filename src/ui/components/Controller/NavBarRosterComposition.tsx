@@ -5,6 +5,9 @@ import type {
 	UpdateEvent,
 } from "../../../common/types.ts";
 import { subscribeToUpdateEvents } from "../../util/updateEventListeners.ts";
+import { schoolTid } from "../../../common/college.ts";
+import { useLocal } from "../../util/local.ts";
+import { useLevelSide } from "./LevelSwitch.tsx";
 import { toWorker } from "../../util/toWorker.ts";
 import {
 	getRankKeyTitle,
@@ -25,6 +28,12 @@ const RELOAD_EVENTS = new Set<UpdateEvent>([
 
 // The user's roster composition, available from anywhere. Only loaded while open, since it's expensive to compute. It can stay open while playing, especially when pinned, so it's reloaded after updates then.
 export const NavBarRosterComposition = () => {
+	// On the college side, the school this device coaches or follows, among the schools
+	const collegeSide = useLevelSide() === "college";
+	const { schoolSid } = useLocal(["schoolSid"]);
+	const tid =
+		collegeSide && schoolSid !== undefined ? schoolTid(schoolSid) : undefined;
+
 	const [rosterComposition, setRosterComposition] = useState<
 		RosterCompositionType | undefined
 	>();
@@ -41,7 +50,7 @@ export const NavBarRosterComposition = () => {
 		const newRosterComposition = await toWorker(
 			"main",
 			"getRosterComposition",
-			undefined,
+			tid,
 		);
 		if (thisLoad === loadCount.current) {
 			setRosterComposition(newRosterComposition);
@@ -86,6 +95,10 @@ export const NavBarRosterComposition = () => {
 		) : (
 			getRankKeyTitle(selectedKey)
 		);
+
+	if (collegeSide && tid === undefined) {
+		return null;
+	}
 
 	return (
 		<Nav navbar>

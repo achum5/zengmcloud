@@ -17,16 +17,12 @@ import type { SeasonNoteSection } from "../../common/seasonNote.ts";
 // natural place to hang its story off.
 export const SeasonNoteButton = ({
 	header,
-	id,
 	linksFor,
 	sections,
 	title,
 }: {
 	// Modal header - the season for a season writeup, "Draft" for the pick.
 	header: ReactNode;
-	// Unique on the page. The draft line and the draft season's ratings row are
-	// both filed under the same year, so the season alone isn't enough.
-	id: string;
 	// Names to link, resolved per section so a 2001 section links to how teams
 	// looked in 2001.
 	linksFor: (season: number | undefined) => RecapLink[];
@@ -54,7 +50,6 @@ export const SeasonNoteButton = ({
 
 	return (
 		<ResponsivePopover
-			id={id}
 			modalHeader={header}
 			modalBody={body}
 			popoverContent={

@@ -7,6 +7,7 @@ import type {
 	RosterComposition,
 	RosterCompositionPlayer,
 } from "../../../common/types.ts";
+import { isSchoolTid, SCHOOL_TID_OFFSET } from "../../../common/college.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import player from "../player/index.ts";
@@ -104,16 +105,22 @@ const getStrengthScales = (
 export const getRosterComposition = async (
 	tid: number,
 ): Promise<RosterComposition | undefined> => {
-	const teams = (await idb.cache.teams.getAll()).filter((t) => !t.disabled);
+	// A school (the college level) is compared to all schools, a team to all teams
+	const school = isSchoolTid(tid);
+	const teams = (
+		school
+			? await idb.cache.teams.getAllSchools()
+			: await idb.cache.teams.getAll()
+	).filter((t) => !t.disabled);
 	const teamIndex = teams.findIndex((t) => t.tid === tid);
 	if (teamIndex < 0) {
 		return;
 	}
 
-	const playersAll = await idb.cache.players.indexGetAll("playersByTid", [
-		0,
-		Infinity,
-	]);
+	const playersAll = await idb.cache.players.indexGetAll(
+		"playersByTid",
+		school ? [SCHOOL_TID_OFFSET, Infinity] : [0, Infinity],
+	);
 	const players = await player.formatAll(playersAll, {
 		attrs: [
 			"pid",
@@ -138,13 +145,20 @@ export const getRosterComposition = async (
 		showNoStats: true,
 		showRookies: true,
 		fuzz: true,
+		level: school ? "college" : "pro",
 	});
+
+	// A school's players are paid NIL for the season (thousands a year), not a contract
+	const nilByPid = new Map(
+		school ? playersAll.map((p) => [p.pid, p.school?.nil ?? 0]) : [],
+	);
 
 	// Sorted by pid so ties in team.ovr are broken the same way as on the Power Rankings page
 	players.sort((a, b) => a.pid - b.pid);
 	const playersByTid = Map.groupBy(players, (p) => p.tid);
 
-	const playoffs = g.get("phase") === PHASE.PLAYOFFS;
+	// (A school's tournament games aren't the pros' playoffs.)
+	const playoffs = !school && g.get("phase") === PHASE.PLAYOFFS;
 	const depthsByTeam = teams.map((t) =>
 		getDepths(playersByTid.get(t.tid) ?? [], { playoffs }),
 	);
@@ -197,7 +211,9 @@ export const getRosterComposition = async (
 					ovr: __SPORT === "basketball" ? p.ratings.ovr : ovrs[key]!,
 					pot: __SPORT === "basketball" ? p.ratings.pot : pots[key]!,
 					value,
-					contract: p.contract,
+					contract: school
+						? { amount: (nilByPid.get(p.pid) ?? 0) / 1000 }
+						: p.contract,
 					draft: {
 						year: p.draft.year,
 					},

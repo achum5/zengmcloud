@@ -8465,8 +8465,9 @@ const validatePlayoffSettings = ({
 	});
 };
 
-const getRosterComposition = () => {
-	return team.getRosterComposition(g.get("userTid"));
+// For the user's team, available everywhere from the navbar. On the college side, tid is the user's school.
+const getRosterComposition = (tid: number | undefined) => {
+	return team.getRosterComposition(tid ?? g.get("userTid"));
 };
 
 const getSavedTrade = async (hash: string) => {
