@@ -1,4 +1,6 @@
 import { coarseHere } from "./here.ts";
+import { detailFrame, detailFromBottom } from "./detail.ts";
+import { picturesAgain } from "./gpu/cardSize.ts";
 import { blobOf, type PicCanvas, pen2d } from "./canvases.ts";
 import {
 	broadcastFocus,
@@ -831,6 +833,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// card, as fine as the screen where it can (see sizeCard).
 	const res = makeResolution(performance.now() + 1500);
 	const cardRes = makeCardRes(performance.now() + 1500, placeRef.current);
+	// (A game begun: from the bottom step of detail - see detail.ts.)
+	detailFromBottom();
 	const touch = coarseHere();
 	// (When the card's last frame was shown, and when it was last timed
 	// over a whole frame - see adjustCard.)
@@ -1728,6 +1732,17 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			black: o >= 0.999 || flash >= 0.999 || s.wipe.hold === now,
 			...(warm ? { warm: true } : {}),
 		};
+		// The step of detail (see detail.ts): a step up only at a quiet
+		// moment - black, the pregame, a break, a dead ball (the game clock
+		// stopped) - and the pictures on the card sent again at it.
+		if (card) {
+			const still =
+				!!p.clocks &&
+				gameClockAt(p.clocks, s.t) === gameClockAt(p.clocks, s.t + 1);
+			if (detailFrame(now, frame.black || staging || ended || still)) {
+				picturesAgain();
+			}
+		}
 		// In close on a man on a long lens (the lead-in's - see leadIn.ts):
 		// on the card, everything but him drawn small and made soft
 		// first, him sharp over it (see gpu/focus.ts).

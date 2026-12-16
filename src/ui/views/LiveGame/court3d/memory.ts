@@ -71,6 +71,11 @@ let lastFull = -Infinity;
 let short = false;
 let shortSince = 0;
 let eased: (() => void)[] = [];
+// (Told each time the page becomes short: see detail.ts, a step down.)
+const onShort: (() => void)[] = [];
+export const onMemoryShort = (fn: () => void) => {
+	onShort.push(fn);
+};
 
 const countIn = (now: number, span: number) => {
 	let n = 0;
@@ -109,6 +114,9 @@ const judge = (now: number) => {
 			logLine(
 				`memory short: the browser cleared through all of it ${n} times in ${SHORT_SPAN_MS / 1000} s${by === "share" ? ` (${Math.round(shareIn(now, SHORT_SPAN_MS, n) * 100)}% of its clear-ups)` : ""} - work that can wait held`,
 			);
+			for (const fn of onShort) {
+				fn();
+			}
 		}
 	} else if (
 		countIn(now, EASED_SPAN_MS) <= EASED_MOST ||

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1479,
+		date: "2026-12-16",
+		text: "3D games on phones now start with the things around the game drawn coarser (the people in the courtside seats, the arena lights, the boards and screens round the court) and the picture a little smaller, so a game starts with less memory in use. Once the game is ready and the phone has had memory to spare for a while, it steps back up to full detail at a dead ball, and it steps down again right away if memory runs short. Computers are unchanged.",
+	},
+	{
 		n: 1478,
 		date: "2026-12-16",
 		text: "Fixed an error that could stop a game's recap (and other pages showing standings) from loading while a game was still being watched live, when the same two teams had more than one game held back.",

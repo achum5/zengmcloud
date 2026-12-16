@@ -9,6 +9,7 @@ import { TONE_N, toneTexture } from "../toneTable.ts";
 import { COURT_H, COURT_W, RIM_INSET } from "../../courtSpots.ts";
 import { RIM_R, RIM_Z } from "../geometry.ts";
 import { buffer, compileSoon, css, type Prog } from "./gl.ts";
+import { fetchedAgain, sendPicture } from "./cardSize.ts";
 import { KEEP_MS, letGoOf, unusedFor } from "../letGo.ts";
 
 // THE THINGS STANDING ON THE ARENA'S FLOOR, BUILT IN BLENDER (see
@@ -137,7 +138,7 @@ const FILES = {
 	extras: { name: "extras", v: 1 },
 };
 export type PropSet = keyof typeof FILES;
-type Loaded = { props: Props; light: PicSource };
+type Loaded = { props: Props; light: PicSource; lightUrl: string };
 const loads: Partial<
 	Record<
 		PropSet,
@@ -172,16 +173,17 @@ const load = (set: PropSet) => {
 	}
 	l.loading ??= (async () => {
 		try {
+			const lightUrl = `/img/arena/${name}-light.png?v=${v}`;
 			const [buf, light] = await Promise.all([
 				fetch(`/img/arena/${name}.bin?v=${v}`).then((r) =>
 					r.ok ? r.arrayBuffer() : Promise.reject(new Error("none")),
 				),
-				loadSource(`/img/arena/${name}-light.png?v=${v}`, { raw: true }),
+				loadSource(lightUrl, { raw: true }),
 			]);
 			// (Its picture made ready to send over now, not in the frame
 			// that sends it.)
 			await sourceDecoded(light);
-			l.loaded = { props: parseProps(buf), light };
+			l.loaded = { props: parseProps(buf), light, lightUrl };
 			usedNow(set);
 			return l.loaded;
 		} catch {
@@ -445,14 +447,24 @@ const start = (
 	buffer(gl, props.index, gl.ELEMENT_ARRAY_BUFFER);
 	gl.bindVertexArray(null);
 
-	// Its light: as it was baked, no color taken out of it.
+	// Its light: as it was baked, no color taken out of it - smooth, as
+	// coarse as the step of detail has the pictures round the game (see
+	// cardSize.ts).
 	const light = tex2d(gl);
 	gl.bindTexture(gl.TEXTURE_2D, light);
-	gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, data.light);
-	gl.pixelStorei(
-		gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,
-		gl.BROWSER_DEFAULT_WEBGL,
+	sendPicture(
+		gl,
+		light,
+		data.light,
+		(pic) => {
+			gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, pic);
+			gl.pixelStorei(
+				gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,
+				gl.BROWSER_DEFAULT_WEBGL,
+			);
+		},
+		{ fetch: () => fetchedAgain(data.lightUrl, { raw: true }) },
 	);
 	const p: PropsGl = {
 		prog,

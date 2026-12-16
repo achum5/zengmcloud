@@ -91,6 +91,7 @@ import { attrib, buffer, compileSoon, type Prog } from "./gl.ts";
 import { headPose } from "./heads3d.ts";
 import type { FaceKept } from "../faceLife.ts";
 import { type Coarser, coarserSteps } from "./lod.ts";
+import { detailNow } from "../detail.ts";
 
 // THE MEN AS ONE MESH EACH, BENT AND PAINTED ON THE GRAPHICS CARD: the body
 // as the court has it (see meshBody.ts), sent to the card once - each point,
@@ -2563,10 +2564,7 @@ const ownPut = (g: MenGl, k: number, man: ManReady) => {
 	// (His lettering read from the coarse part of his sheet on the card, if
 	// that is all that is wanted of it - see SHEET_COARSE.)
 	const lod = man.params[SHEET_LOD_AT]!;
-	if (
-		man.sheet &&
-		!(Math.floor(lod) < SHEET_COARSE && g.sheets.get(man.sheet)?.fine)
-	) {
+	if (man.sheet && !(sheetWhole(lod) && g.sheets.get(man.sheet)?.fine)) {
 		const o = g.ownAt.uP;
 		if (o) {
 			const e = Math.floor(SHEET_LOD_AT / 4);
@@ -2725,6 +2723,10 @@ export const menWork = (
 // would let it keep.)
 export const SHEET_COARSE = 2;
 const SHEET_FINE_KEPT = 3600;
+// (Whether a man read `lod` times shrunk is read from all of his sheet -
+// at a lower step of detail, only a man nearer still: see detail.ts.)
+const sheetWhole = (lod: number) =>
+	Math.floor(lod) < Math.min(SHEET_COARSE, detailNow().lettering);
 type SheetOnCard = {
 	coarse: WebGLTexture;
 	fine?: { tex: WebGLTexture; seen: number };
@@ -2803,7 +2805,7 @@ const sheetOn = (
 	lod = Number.POSITIVE_INFINITY,
 ): SheetOnCard | undefined => {
 	let on = g.sheets.get(sheet);
-	const fine = Math.floor(lod) < SHEET_COARSE;
+	const fine = sheetWhole(lod);
 	if (on && (!fine || on.fine)) {
 		if (fine) {
 			on.fine!.seen = g.sheetFrame;
@@ -2833,7 +2835,7 @@ const sheetOn = (
 // (The picture drawMan binds: all of it, if he is read finer than the
 // coarse part has.)
 const sheetTex = (on: SheetOnCard | undefined, lod: number) =>
-	on && (Math.floor(lod) < SHEET_COARSE && on.fine ? on.fine.tex : on.coarse);
+	on && (sheetWhole(lod) && on.fine ? on.fine.tex : on.coarse);
 // Sheets all of them kept for a man near, none near a while: back to the
 // coarse part only. (`all`: every one, now - see menFineLetGo.)
 const sheetsLetGo = (gl: WebGL2RenderingContext, g: MenGl, all = false) => {

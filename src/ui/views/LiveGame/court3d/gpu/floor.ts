@@ -14,7 +14,7 @@ import { drawable, onCard, paintedSize, sentToCard } from "../letGo.ts";
 import type { Painter } from "../painter.ts";
 import type { FrameItem } from "../scene.ts";
 import { attrib, buffer, compile, css, type Prog } from "./gl.ts";
-import { sendSized } from "./cardSize.ts";
+import { sendPicture } from "./cardSize.ts";
 
 // THE FLOOR ROUND THE COURT ON THE GRAPHICS CARD (see scene.ts dressFloor,
 // told the same as the page's drawing is - painter.ts): each piece, as it
@@ -196,12 +196,6 @@ const picOf = (
 		}
 		t = gl.createTexture();
 		gl.bindTexture(gl.TEXTURE_2D, t);
-		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-		// (No finer than a frame here: see cardSize.ts.)
-		sendSized(img, (pic) => {
-			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic);
-		});
-		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
 		gl.texParameteri(
 			gl.TEXTURE_2D,
 			gl.TEXTURE_MIN_FILTER,
@@ -210,9 +204,26 @@ const picOf = (
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-		if (planed) {
-			gl.generateMipmap(gl.TEXTURE_2D);
-		}
+		// (No finer than a frame here, nor than the step of detail has it:
+		// see cardSize.ts.)
+		sendPicture(
+			gl,
+			t,
+			img,
+			(pic) => {
+				gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+				gl.texImage2D(
+					gl.TEXTURE_2D,
+					0,
+					gl.RGBA,
+					gl.RGBA,
+					gl.UNSIGNED_BYTE,
+					pic,
+				);
+				gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+			},
+			{ mips: planed },
+		);
 		fl.pics.set(img, t);
 		// (Let go of here too once the page is done with it - see letGo.ts.)
 		const made = t;

@@ -1624,6 +1624,9 @@ export type Courtside = {
 	// once the card had it (see letGo.ts) and is wanted where no card has
 	// it - the page's own drawing, after the card is lost.
 	again: (bare: boolean) => void;
+	// The pictures drawn from (`bare`), painted again for the card at a
+	// finer step of detail (see detail.ts).
+	finer: (bare: boolean) => void;
 	// The pictures drawn from, these (`bare`): those that will not be drawn
 	// from any more let go of (see Courtside's using).
 	using: (bare: boolean) => void;
@@ -2244,6 +2247,37 @@ export const courtsideFor = (
 			a![key].height = 0;
 		}
 	};
+	// A FINER STEP OF DETAIL (see detail.ts): the set drawn from (`bare`) -
+	// sent the card coarser, and let go of by the page since (see
+	// letGo.ts) - painted again, to be sent at the step it is on now; the
+	// card's copy of the one before drawn from till then, and let go of
+	// once it is.
+	const finer = (bare: boolean) => {
+		const i = bare ? 1 : 0;
+		const shown = wanted(bare);
+		const was = shown.made();
+		if (!was || CS_KEYS.every((key) => drawable(was[key]))) {
+			return;
+		}
+		const all = shown === painted[i] ? painted : rendered;
+		const steps = all === painted ? paintSteps : paint3dSteps;
+		const next = sliced(() => steps(bare));
+		let gone = false;
+		const done = (made: CourtsideAtlases | undefined) => {
+			if (!made) {
+				return was;
+			}
+			if (!gone) {
+				gone = true;
+				letGoSet(was);
+			}
+			return made;
+		};
+		all[i] = {
+			ask: (now) => done(next.ask(now)),
+			made: () => done(next.made()),
+		};
+	};
 	const using = (bare: boolean) => {
 		const i = bare ? 1 : 0;
 		const inUse = wanted(bare).made();
@@ -2353,6 +2387,7 @@ export const courtsideFor = (
 		pics,
 		coming,
 		again,
+		finer,
 		using,
 		letGo: letGoAll,
 		unsent: (bare) => {

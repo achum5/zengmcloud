@@ -98,7 +98,8 @@ import {
 } from "./headAtlas.ts";
 import { benchStep, benchTick, BUSY_MS, busyFor } from "./bench.ts";
 import { cardSpeed } from "./cardSpeed.ts";
-import { sendSized } from "./cardSize.ts";
+import { fetchedAgain, sendPicture } from "./cardSize.ts";
+import { detailAt } from "../detail.ts";
 import { countOf, heldIn } from "./glCount.ts";
 import {
 	Pen,
@@ -393,6 +394,8 @@ type Scene = {
 	// on the card.
 	light: WebGLTexture;
 	lightIn: boolean;
+	// The step of detail at its last frame (see detail.ts).
+	detailAt?: number;
 	men?: MenGl;
 	// What is laid round the court (see floor.ts) - null if the card can't.
 	floor?: FloorGl | null;
@@ -814,7 +817,17 @@ const floorLightOn = (sc: Scene): boolean => {
 	const { gl } = sc;
 	gl.activeTexture(gl.TEXTURE0);
 	gl.bindTexture(gl.TEXTURE_2D, sc.light);
-	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, light);
+	// (Light, as smooth as it is: as coarse as the step of detail has the
+	// pictures round the game - see cardSize.ts.)
+	sendPicture(
+		gl,
+		sc.light,
+		light,
+		(pic) => {
+			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic);
+		},
+		{ fetch: () => fetchedAgain(FLOOR_LIGHT_URL) },
+	);
 	// (As the shade is: smooth, and small - no smaller copies of it needed.)
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -838,10 +851,6 @@ const courtPic = (sc: Scene, pic: PicCanvas) => {
 		return;
 	}
 	sc.courtOf = pic;
-	// (No finer than a frame here: see cardSize.ts.)
-	sendSized(pic, (sent) => {
-		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sent);
-	});
 	gl.texParameteri(
 		gl.TEXTURE_2D,
 		gl.TEXTURE_MIN_FILTER,
@@ -850,7 +859,17 @@ const courtPic = (sc: Scene, pic: PicCanvas) => {
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-	gl.generateMipmap(gl.TEXTURE_2D);
+	// (No finer than a frame here: see cardSize.ts - in plain sight, at any
+	// step of detail.)
+	sendPicture(
+		gl,
+		sc.court,
+		pic,
+		(sent) => {
+			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sent);
+		},
+		{ plain: true, mips: true },
+	);
 };
 
 // THE FRAME, as scene.ts drawFrame has it - onto the card's canvas, `W` x
@@ -1235,6 +1254,14 @@ export const prepGpu = (
 	const sat = !!seatsLook && !!f.arena.courtside?.ready(true, !!f.warm);
 	const seatsIn = seatsLook ? propsReady(gl, "courtside") : undefined;
 	const seats = sat ? seatsIn : undefined;
+	// (A step of detail up since the last frame - see detail.ts: the
+	// people courtside drawn from painted again for it, the page having let
+	// go of its own once the card had them.)
+	const detailStep = detailAt().at;
+	if (detailStep > (sc.detailAt ?? detailStep)) {
+		f.arena.courtside?.finer(!!(seats && seatsLook));
+	}
+	sc.detailAt = detailStep;
 	// And what is on the table and round the benches: the monitors, the
 	// towels, the coolers, the bottles.
 	const thingsLook =

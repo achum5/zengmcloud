@@ -268,6 +268,14 @@ export const workerSaid = (w: object, said: WorkerHeld | undefined) => {
 export const workerDown = (w: object) => {
 	workersUp.delete(w);
 };
+// (How many are up now for this.)
+export const workersUpAs = (role: WorkerRole): number => {
+	let n = 0;
+	for (const up of workersUp.values()) {
+		n += up.role === role ? 1 : 0;
+	}
+	return n;
+};
 
 // THE CARD'S OWN COUNT (see gpu/glCount.ts), when the meter keeps one:
 // its pictures and points, bytes.

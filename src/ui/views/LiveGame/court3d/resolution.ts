@@ -1,3 +1,4 @@
+import { detailNow, detailTop } from "./detail.ts";
 import { dprHere } from "./here.ts";
 // HOW FINE THE PICTURE IS.
 //
@@ -488,6 +489,8 @@ export type CardRes = {
 	// Until when the phone is waking up after the page was out of sight
 	// (see CARD_WAKE_MS): its card's times then not taken.
 	wake: number;
+	// The size the step of detail last held it to (see sizeCard).
+	cap?: number;
 };
 
 export const makeCardRes = (
@@ -530,20 +533,23 @@ const topFor = (px: number, ceil: number): number => {
 	const at = CARD_SCALES.findIndex((s) => px * s * s < ceil * CEIL_UNDER);
 	return at < 0 ? CARD_SCALES.length - 1 : at;
 };
-// The size to begin at for a picture of `px` screen pixels in all.
-export const cardTop = (
-	px: number,
-	touch: boolean,
-	ceil = Infinity,
-): number => {
+// The finest size no more than the pixels a frame may begin with here.
+const budgetAt = (px: number, touch: boolean) => {
 	const budget = cardPixelsMost(touch);
 	const at = CARD_SCALES.findIndex((s) => px * s * s <= budget);
-	return Math.max(at < 0 ? CARD_SCALES.length - 1 : at, topFor(px, ceil));
+	return at < 0 ? CARD_SCALES.length - 1 : at;
 };
-// The most pixels a frame on the card is ever drawn with here (see
-// cardTop: begun no finer, never made finer than it began).
+// The size to begin at for a picture of `px` screen pixels in all.
+export const cardTop = (px: number, touch: boolean, ceil = Infinity): number =>
+	Math.max(budgetAt(px, touch), topFor(px, ceil));
+// The most pixels a frame on the card begins with here (see cardTop) - no
+// more than the step of detail has it (see detail.ts).
 export const cardPixelsMost = (touch: boolean) =>
-	touch ? CARD_BUDGET_TOUCH : CARD_BUDGET;
+	Math.min(touch ? CARD_BUDGET_TOUCH : CARD_BUDGET, detailNow().frame);
+// Below the top step of detail, no finer than that either, the while (see
+// sizeCard): the size it may be no finer than now (0: as fine as it can).
+const detailCap = (px: number, touch: boolean) =>
+	detailNow().frame < detailTop().frame ? budgetAt(px, touch) : 0;
 // The picture's pixels at a size.
 const pxAt = (res: CardRes, level: number) =>
 	res.px * CARD_SCALES[level]! * CARD_SCALES[level]!;
@@ -819,7 +825,20 @@ export const sizeCard = (
 		res.level = cardTop(px, touch, res.ceil);
 		res.said = [];
 		res.trial = undefined;
+		res.cap = undefined;
 	}
+	// The step of detail (see detail.ts): no finer than it has frames below
+	// its top - and, a step up from a size it was held to, as fine as the
+	// new step has it.
+	const cap = detailCap(res.px, touch);
+	if (cap !== res.cap) {
+		if (res.cap !== undefined && cap < res.cap && res.level === res.cap) {
+			res.level = Math.max(cap, cardTop(res.px, touch, res.ceil));
+		}
+		res.cap = cap;
+	}
+	res.top = Math.max(topFor(res.px, res.ceil), cap);
+	res.level = Math.max(res.level, res.top);
 	const scale = CARD_SCALES[res.level]!;
 	const fw = Math.max(1, Math.round(size.w * dpr * scale));
 	const fh = Math.max(1, Math.round(size.h * dpr * scale));

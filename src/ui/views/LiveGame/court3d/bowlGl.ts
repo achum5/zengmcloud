@@ -21,7 +21,12 @@ import {
 import { boxInSight } from "./bowlChunks.ts";
 import { CROWD_BLOCKS, CROWD_LAG_N, FAN_PACE } from "./crowdLag.ts";
 import { FAN_PARTS, FAN_SHEET } from "./bowlFanModels.ts";
-import { type CardPic, pictureMost, sendSized } from "./gpu/cardSize.ts";
+import {
+	type CardPic,
+	fetchedAgain,
+	pictureMostTop,
+	sendPicture,
+} from "./gpu/cardSize.ts";
 import {
 	FAN_CELL,
 	FAN_PALETTE_W,
@@ -164,7 +169,8 @@ const BAKE_POSES = [
 // across at most: see gpu/cardSize.ts - to three places, as the card has
 // it too.)
 const BAKE_W = 2048;
-const BAKE_SCALE = Math.round(750 * Math.min(1, pictureMost() / BAKE_W)) / 1000;
+const BAKE_SCALE =
+	Math.round(750 * Math.min(1, pictureMostTop() / BAKE_W)) / 1000;
 const BAKE_GAP = 4;
 const BAKE_RANGE = 2;
 export const bakeLayout = (n: number) => {
@@ -1006,25 +1012,6 @@ const upload = (
 		slot.tex = texture2d(gl);
 		slot.kept.set(canvas, slot.tex);
 	}
-	gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-	// (No finer than a frame here - see gpu/cardSize.ts - unless its pixels
-	// are drawn each as a block of them.)
-	const sendIt = (pic: CardPic) => {
-		gl.texImage2D(
-			gl.TEXTURE_2D,
-			0,
-			gl.SRGB8_ALPHA8,
-			gl.RGBA,
-			gl.UNSIGNED_BYTE,
-			pic,
-		);
-	};
-	if (sharp) {
-		sendIt(canvas);
-	} else {
-		sendSized(canvas, sendIt);
-	}
-	gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, maxLevel);
 	gl.texParameteri(
 		gl.TEXTURE_2D,
@@ -1036,7 +1023,27 @@ const upload = (
 		gl.TEXTURE_MAG_FILTER,
 		sharp ? gl.NEAREST : gl.LINEAR,
 	);
-	gl.generateMipmap(gl.TEXTURE_2D);
+	const sendIt = (pic: CardPic) => {
+		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+		gl.texImage2D(
+			gl.TEXTURE_2D,
+			0,
+			gl.SRGB8_ALPHA8,
+			gl.RGBA,
+			gl.UNSIGNED_BYTE,
+			pic,
+		);
+		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+	};
+	// (No finer than a frame here, nor than the step of detail has it - see
+	// gpu/cardSize.ts - unless its pixels are drawn each as a block of
+	// them.)
+	if (sharp) {
+		sendIt(canvas);
+		gl.generateMipmap(gl.TEXTURE_2D);
+	} else {
+		sendPicture(gl, slot.tex, canvas, sendIt, { mips: true });
+	}
 };
 
 const start = (bowl: Bowl): Card | null => {
@@ -1366,15 +1373,24 @@ const lightOf = (c: Card): WebGLTexture | undefined => {
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-	gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-	// (Light: no finer than a frame here either - see gpu/cardSize.ts.)
-	sendSized(light, (pic) => {
-		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, pic);
-	});
-	gl.pixelStorei(
-		gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,
-		gl.BROWSER_DEFAULT_WEBGL,
-	);
+	// (Light: no finer than a frame here either, nor than the step of
+	// detail has it - see gpu/cardSize.ts.)
+	if (t) {
+		sendPicture(
+			gl,
+			t,
+			light,
+			(pic) => {
+				gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+				gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, pic);
+				gl.pixelStorei(
+					gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,
+					gl.BROWSER_DEFAULT_WEBGL,
+				);
+			},
+			{ fetch: () => fetchedAgain(url, { cors: true, raw: true }) },
+		);
+	}
 	c.light = t ?? undefined;
 	// (On the card now: the page's picture of it let go of - 16 MB of a
 	// phone's page through the game's start, kept a minute. Fetched again
