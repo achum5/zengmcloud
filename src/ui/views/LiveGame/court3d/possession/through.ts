@@ -1879,18 +1879,18 @@ const planPullUp = (
 	if (pickup >= off || (!live && pickup >= plant)) {
 		return;
 	}
-	const anchor = live ? sample : pickup;
+	const boundary = live ? sample : pickup;
 	const split = live || (
-		gather.anim === "dribble" && gather.t0 < anchor && anchor < gather.t1
+		gather.anim === "dribble" && gather.t0 < boundary && boundary < gather.t1
 	);
 	const run = split ? gather : previous;
 	if (
 		!run ||
-		run.t0 >= anchor ||
+		run.t0 >= boundary ||
 		off <= plant ||
 		(!split &&
-			(gather.t0 !== anchor ||
-				run.t1 !== anchor ||
+			(gather.t0 !== boundary ||
+				run.t1 !== boundary ||
 				run.v1 !== gather.v0 ||
 				!gather.v0 ||
 				run.to.x !== gather.from.x ||
@@ -1904,6 +1904,12 @@ const planPullUp = (
 	if (L <= 0 || (!split && Math.abs(len(run) + len(gather) - L) > 1e-6)) {
 		return;
 	}
+	// A provisional gather divides the same drive at pickup. Budget the
+	// entire measured braking stride before choosing a drift speed, even
+	// when only the last part of that stride is spent holding the ball.
+	const joined = !split && run.anim === "dribble" &&
+		run.t0 < sample && pickup > sample;
+	const anchor = joined ? sample : boundary;
 	const early = (plant - anchor) / 1000;
 	const late = (off - plant) / 1000;
 	const duration = (anchor - run.t0) / 1000;
@@ -1941,14 +1947,14 @@ const planPullUp = (
 	}
 	// Reject the constant-speed fallback if it would break continuity
 	// into the live braking stride.
-	if (split) {
-		const approach = (live && run.steady ? evenShape : runShape)(
+	if (split || joined) {
+		const approach = (run.steady ? evenShape : runShape)(
 			L - room,
 			duration,
 			run.v0 ?? 0,
 			entry,
 		);
-		if ((live && approach.v1 !== entry) || approach.vc > TOP_RUN) {
+		if (((live || joined) && approach.v1 !== entry) || approach.vc > TOP_RUN) {
 			return;
 		}
 	}
@@ -1956,28 +1962,6 @@ const planPullUp = (
 		x: gather.to.x - (dx * d) / L,
 		y: gather.to.y - (dy * d) / L,
 	});
-	// When pickup falls between samples, start braking on the live
-	// dribble. Keep the pickup spot and velocity shared by both legs.
-	const before = (anchor - sample) / 1000;
-	const approach = (sample - run.t0) / 1000;
-	const leadRoom = ((5.7 + entry) * before) / 2;
-	const canBrake =
-		before > 0 &&
-		approach > 0 &&
-		run.anim === "dribble" &&
-		scale === 1 &&
-		target < pace &&
-		leadRoom >= STOOD &&
-		room + leadRoom <= limit;
-	const shape = canBrake
-		? (run.steady ? evenShape : runShape)(
-				L - room - leadRoom,
-				approach,
-				run.v0 ?? 0,
-				5.7,
-			)
-		: undefined;
-	const preBrake = shape && shape.v1 === 5.7 && shape.vc <= TOP_RUN;
 	const at = back(last);
 	const atSample = back(room - entry * carry);
 	return () => {
@@ -1985,26 +1969,30 @@ const planPullUp = (
 		run.to = back(room);
 		run.t1 = anchor;
 		run.v1 = entry;
+		first.t0 = anchor;
 		first.from = { ...run.to };
 		first.v0 = entry;
 		first.steady = true;
 		const stop = { ...first, t0: plant, t1: off, from: at, v0: brake, v1: drift };
 		const added = split ? [first] : [];
-		if (preBrake) {
-			const pickupPoint = run.to;
-			run.to = back(room + leadRoom);
-			run.t1 = sample;
-			run.v1 = 5.7;
-			// Reuse the existing gather slot for the final dribble when
-			// the drive and gather were already separate moves.
-			const held = { ...first, t1: plant, to: at, v1: brake };
-			first.t0 = sample;
-			first.t1 = anchor;
-			first.from = { ...run.to };
-			first.to = pickupPoint;
-			first.v0 = run.v1;
-			first.v1 = entry;
-			return [...added, held, stop];
+		if (joined && ((pickup - sample) * brake) / 1000 >= STOOD) {
+			// Split the constant deceleration at pickup without changing
+			// the curve. The existing gather slot becomes the last dribble.
+			const elapsed = (pickup - sample) / 1000;
+			const paceAtPickup = entry + (brake - entry) * (elapsed / early);
+			first.t1 = pickup;
+			first.to = back(room - ((entry + paceAtPickup) * elapsed) / 2);
+			first.v1 = paceAtPickup;
+			const held = {
+				...first,
+				t0: pickup,
+				t1: plant,
+				from: { ...first.to },
+				to: at,
+				v0: paceAtPickup,
+				v1: brake,
+			};
+			return [held, stop];
 		}
 		if (carry > 0) {
 			first.to = atSample;

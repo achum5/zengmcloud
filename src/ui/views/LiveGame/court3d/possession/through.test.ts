@@ -270,7 +270,8 @@ describe("on through the catch", () => {
 	});
 
 	test("short drives keep a braking stride when full drift cannot fit", () => {
-		for (const pickup of [1634, 1700]) {
+		let reference: Track | undefined;
+		for (const pickup of [1501, 1550, 1633, 1634, 1700]) {
 			const shooter = track(
 				[
 					{ ...run(900, pickup, 25.3, 22), anim: "dribble" },
@@ -291,7 +292,7 @@ describe("on through the catch", () => {
 					to: { x: 5.25, y: 25, z: 10 },
 				},
 			];
-			assert.strictEqual(throughPullUps(tracks, ball), 0);
+			assert.strictEqual(throughPullUps(tracks, ball), pickup <= 1633 ? 1 : 0);
 			assert.strictEqual(throughJumpers(tracks, ball), 1);
 			const plant = shooter.moves.find((m) => m.t0 === 1700);
 			assert.isTrue(plant !== undefined);
@@ -299,6 +300,12 @@ describe("on through the catch", () => {
 			assert.isAbove(plant!.v0!, air.v0!);
 			assert.strictEqual(plant!.v1, air.v0);
 			assert.strictEqual(air.v0, 3.8);
+			// The pickup can divide the stride without moving the shooter.
+			reference ??= shooter;
+			for (const t of [1500, 1550, 1633, 1634, 1700, 1830, 2100]) {
+				assert.closeTo(spotAt(shooter, t).x, spotAt(reference, t).x, 1e-6);
+			}
+			assert.strictEqual(ball[1]!.t0, pickup);
 			assert.deepEqual(plant!.to, air.from);
 			assert.strictEqual(air.from.x, 22);
 		}
