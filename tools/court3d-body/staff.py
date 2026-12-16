@@ -250,18 +250,18 @@ def trousers():
 
 
 # ---- shirts and jackets: his trunk -------------------------------------------------
-# (His trunk let out this much; hanging straight down from his chest and
-# his shoulder blades - round him as they are, across the hollows between
-# them - narrowing a little toward his waist, and from there gathered in to
-# `gather` at `to` (his waistband, tucked) or hanging on down to `to` as
-# round as his hips (`seat`: a jacket over his seat).)
+# (His trunk let out this much; hanging from his chest and his shoulder
+# blades - round him as they are, across the hollows between them - and
+# either drawn in from there to his waistband (`tuck`: see
+# clothkit.tucked) or narrowing a little toward `to` and hanging on down to
+# it as round as his hips (`seat`: a jacket over his seat).)
 CHEST = (0.585, 0.665)
 HANG_TOP = 0.635
 # (A jacket or a pullover over his trousers' waistband: this far off it.)
 OVER_BAND = 0.006
 
 
-def trunk_solid(X, ease, taper, to, gather=None, seat=0.0):
+def trunk_solid(X, ease, taper, to, tuck=False, seat=0.0):
 	# (His arms whole down to his wrists - an arm cut off at the elbow is
 	# open there, and the way out of it was taken for in - and nothing of
 	# him past his wrists.)
@@ -275,11 +275,12 @@ def trunk_solid(X, ease, taper, to, gather=None, seat=0.0):
 	r = np.hypot(X[:, 0], X[:, 1])
 	u = X[:, 2]
 	Rc = round_at(ring(*CHEST), X) + ease
-	down = np.clip((HANG_TOP - u) / (HANG_TOP - to), 0, 1)
-	R = Rc * (1 - taper * down)
-	if gather is not None:
+	if tuck:
 		Rw = round_at(ring(BAND_U - 0.01, BAND_U + 0.01), X) + ease
-		R = Rw + (R - Rw) * smooth01(BAND_U - 0.004, gather, u)
+		R = ck.tucked(Rc, Rw, u, HANG_TOP, BAND_U - 0.004)
+	else:
+		down = np.clip((HANG_TOP - u) / (HANG_TOP - to), 0, 1)
+		R = Rc * (1 - taper * down)
 	if seat:
 		# (Out over his hips and seat - the trousers' seat, let out - and
 		# over their waistband.)
@@ -326,7 +327,6 @@ def sleeve_cut(V, side, R_at, a_to):
 
 # ---- an official's shirt ---------------------------------------------------------
 REF_EASE = 0.0038
-REF_TAPER = 0.03
 REF_TUCK = 0.008
 REF_SLEEVE_TO = 0.5
 REF_FACES = int(os.environ.get("REF_FACES", "2600"))
@@ -340,7 +340,7 @@ def ref_shirt():
 	hem = BAND_U - REF_TUCK
 	lo, shape, X = ck.grid((-0.17, -0.235, hem - 0.03), (0.17, 0.235, TOP_U + 0.03), G)
 	print("refShirt grid", shape, len(X), flush=True)
-	F = trunk_solid(X, REF_EASE, REF_TAPER, BAND_U + 0.024, gather=BAND_U + 0.024)
+	F = trunk_solid(X, REF_EASE, 0.0, BAND_U, tuck=True)
 	for side in "RL":
 		F = smin(F, sleeve(X, side, ref_sleeve_r, REF_SLEEVE_TO, True), 0.02)
 

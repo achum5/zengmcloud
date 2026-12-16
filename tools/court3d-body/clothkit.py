@@ -37,6 +37,23 @@ def smax(a, b, k):
 	return -smin(-a, -b, k)
 
 
+# A shirt tucked in - a jersey, an official's shirt - held at the round of
+# his chest (his lats, his shoulder blades) and by the waistband it is
+# tucked into, drawn in from the one to the other all the way down, as
+# cloth held at both is: fuller than a straight line between them, the
+# more so the lower, never hung straight down and gathered in only at the
+# band - a shelf over it, on a man narrower at his waist than his chest, as
+# an athlete is (2026-12-16). How round it is at u (heights), between
+# Rc (from `top` up) and Rw (at `band`): the higher this, the sooner it is
+# drawn in.
+TUCK_FULL = 0.7
+
+
+def tucked(Rc, Rw, u, top, band):
+	x = np.clip((u - band) / (top - band), 0, 1)
+	return Rw + (Rc - Rw) * x**TUCK_FULL
+
+
 def kinds_mask(B, names):
 	return np.array([k in names for k in B.kind_name]) & np.isin(B.wear, BODY_WEAR)
 
@@ -255,15 +272,32 @@ def tidy(ob, faces, smooth=2, longest=None):
 		for _ in range(8):
 			bm = bmesh.new()
 			bm.from_mesh(ob.data)
+			# (Its edges turned first to make its faces as even as they
+			# can be: a long thin face cut in two is two more, and so on -
+			# over a body with fewer bumps to hold its faces, a T-shirt came
+			# out of it with 1.7 times as many faces, 2026-12-16.)
+			bmesh.ops.beautify_fill(bm, faces=bm.faces[:], edges=bm.edges[:])
 			cut = [e for e in bm.edges if e.calc_length() > longest * M]
 			if cut:
 				bmesh.ops.subdivide_edges(bm, edges=cut, cuts=1)
 				bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method="BEAUTY", ngon_method="BEAUTY")
-				bm.to_mesh(ob.data)
+			bm.to_mesh(ob.data)
 			bm.free()
 			if not cut:
 				break
 		ob.data.update()
+	# (No two of its points in one place, no face of no size: cut through
+	# where its skin's points are, it can be left with two together - an
+	# edge of no length the cloth can't hang from (the jean jacket flew
+	# apart round his hips over the human body, 2026-12-16).)
+	bm = bmesh.new()
+	bm.from_mesh(ob.data)
+	bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5 * M)
+	bmesh.ops.dissolve_degenerate(bm, edges=bm.edges[:], dist=1e-5 * M)
+	bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3], quad_method="BEAUTY", ngon_method="BEAUTY")
+	bm.to_mesh(ob.data)
+	bm.free()
+	ob.data.update()
 
 
 def mesh_of(ob):

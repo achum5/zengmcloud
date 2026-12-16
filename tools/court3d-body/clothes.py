@@ -28,6 +28,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import clothkit as ck  # noqa: E402
 import cut  # noqa: E402
 import rest  # noqa: E402
 
@@ -50,6 +51,10 @@ BAND_U = WAIST_U + cut.CUT["band"] / HF
 THIGH_R = cut.THIGH_R / HF
 
 
+# (His skin: all of him but his shoes - see in_skin.)
+SKIN = ["torso", "neck", "upperR", "upperL", "foreR", "foreL", "shortsR", "shortsL", "thighR", "thighL", "shinR", "shinL"]
+
+
 def kinds_mask(names):
 	return np.array([k in names for k in B.kind_name])
 
@@ -63,8 +68,11 @@ def tree_of(mask):
 	return t, np.nonzero(mask)[0]
 
 
-def signed(tree, X):
-	"""Signed distance (heights) from each of X to the faces in tree, out of him > 0."""
+def signed(tree, X, inside=None):
+	"""Signed distance (heights) from each of X to the faces in tree, out of him > 0
+	- or by `inside` (see in_skin), if given: the open edge of a few of his faces
+	(his trunk's, where his arm goes on from it) says nothing of which side of
+	them a point beside it is."""
 	fn = tree.find_nearest
 	d = np.empty(len(X))
 	face = np.empty(len(X), np.int64)
@@ -74,10 +82,52 @@ def signed(tree, X):
 			d[i] = 1.0
 			face[i] = -1
 			continue
-		s = (p[0] - loc[0]) * nrm[0] + (p[1] - loc[1]) * nrm[1] + (p[2] - loc[2]) * nrm[2]
-		d[i] = dist if s >= 0 else -dist
+		if inside is not None:
+			d[i] = -dist if inside[i] else dist
+		else:
+			s = (p[0] - loc[0]) * nrm[0] + (p[1] - loc[1]) * nrm[1] + (p[2] - loc[2]) * nrm[2]
+			d[i] = dist if s >= 0 else -dist
 		face[i] = idx
 	return d, face
+
+
+def in_skin(lo, shape):
+	"""Which points of a grid (see grid) are in him - in his skin, closed from
+	his ankles up (his neck closed at its top, his forearms at his wrists): an
+	odd number of his faces over each, straight up from it."""
+	mask = np.isin(B.kind_name, SKIN)
+	T = B.tris[mask]
+	A, Bq, C = B.P[T[:, 0]], B.P[T[:, 1]], B.P[T[:, 2]]
+	# (Each column of the grid a hair off its lines: never through an edge.)
+	xs = lo[0] + G * np.arange(shape[0]) + G * 1e-3
+	ys = lo[1] + G * np.arange(shape[1]) + G * 2.3e-3
+	hits = [[[] for _ in range(shape[1])] for _ in range(shape[0])]
+	for a, b, c in zip(A, Bq, C):
+		x0, x1 = min(a[0], b[0], c[0]), max(a[0], b[0], c[0])
+		y0, y1 = min(a[1], b[1], c[1]), max(a[1], b[1], c[1])
+		i0, i1 = np.searchsorted(xs, x0), np.searchsorted(xs, x1)
+		j0, j1 = np.searchsorted(ys, y0), np.searchsorted(ys, y1)
+		if i1 <= i0 or j1 <= j0:
+			continue
+		gx, gy = np.meshgrid(xs[i0:i1], ys[j0:j1], indexing="ij")
+		den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+		if abs(den) < 1e-14:
+			continue
+		l0 = ((b[1] - c[1]) * (gx - c[0]) + (c[0] - b[0]) * (gy - c[1])) / den
+		l1 = ((c[1] - a[1]) * (gx - c[0]) + (a[0] - c[0]) * (gy - c[1])) / den
+		l2 = 1 - l0 - l1
+		on = (l0 >= 0) & (l1 >= 0) & (l2 >= 0)
+		z = l0 * a[2] + l1 * b[2] + l2 * c[2]
+		for ii, jj in zip(*np.nonzero(on)):
+			hits[i0 + ii][j0 + jj].append(z[ii, jj])
+	zs = lo[2] + G * np.arange(shape[2])
+	out = np.zeros(tuple(shape), bool)
+	for i in range(shape[0]):
+		for j in range(shape[1]):
+			h = np.sort(np.array(hits[i][j]))
+			if len(h):
+				out[i, j] = (len(h) - np.searchsorted(h, zs)) % 2 == 1
+	return out.reshape(-1)
 
 
 def smin(a, b, k):
@@ -149,6 +199,31 @@ def nets(F, lo, shape):
 	Q = np.concatenate(quads)
 	Q = Q[(Q >= 0).all(axis=1)]
 	return V, Q
+
+
+def biggest(V, T):
+	"""The one piece of (V, T) with the most faces: a garment made round his
+	trunk, not what of it went round his arms below his armholes."""
+	T = np.asarray(T)
+	par = np.arange(len(V))
+
+	def root(x):
+		while par[x] != x:
+			par[x] = par[par[x]]
+			x = par[x]
+		return x
+
+	for t in T:
+		a, b, c = root(t[0]), root(t[1]), root(t[2])
+		par[b] = a
+		par[root(c)] = a
+	r = np.array([root(t[0]) for t in T])
+	keep = r == np.bincount(r).argmax()
+	T = T[keep]
+	used = np.unique(T)
+	remap = -np.ones(len(V), np.int64)
+	remap[used] = np.arange(len(used))
+	return np.asarray(V)[used], remap[T]
 
 
 def clip(V, T, f):
@@ -297,16 +372,15 @@ def mesh_of(ob):
 
 
 # ---- his jersey --------------------------------------------------------------------
-# (Let out from his skin; hanging straight down from his chest and his
-# shoulder blades - round him as they are, across the hollows between them
-# - narrowing a little toward his waist, and gathered in over his
-# waistband; tucked in under the top of it this far - no further: what of
-# it is down inside his shorts is held another way than they are, and
-# comes out through them as he bends.)
+# (Let out from his skin; hanging from his chest and his shoulder blades -
+# round him as they are, across the hollows between them - and drawn in
+# from there to his waistband (see clothkit.tucked), a little fuller just
+# over it as it hangs (J_BLOUSE: see hang); tucked in under the top of it
+# this far - no further: what of it is down inside his shorts is held
+# another way than they are, and comes out through them as he bends.)
 J_EASE = 0.0032
 J_CHEST = (0.585, 0.665)
 J_HANG_TOP = 0.635
-J_TAPER = 0.03
 J_BLOUSE = BAND_U + 0.024
 J_TUCK = 0.007
 J_FACES = int(os.environ.get("J_FACES", "2000"))
@@ -367,7 +441,7 @@ def jersey():
 	hem = BAND_U - J_TUCK
 	lo, shape, X = grid((-0.16, -0.19, hem - 0.03), (0.16, 0.19, cut.CUT["top"] / HF + PELVIS_U + 0.03))
 	print("jersey grid", shape, len(X), flush=True)
-	d, _ = signed(tree, X)
+	d, _ = signed(tree, X, in_skin(lo, shape))
 	body = d - J_EASE
 	r = np.hypot(X[:, 0], X[:, 1])
 	th = np.arctan2(X[:, 1], X[:, 0])
@@ -375,10 +449,7 @@ def jersey():
 	ths = np.linspace(-np.pi, np.pi, 721)
 	Rc = np.interp(th, ths, hull_round(chest, ths)) + J_EASE
 	Rw = np.interp(th, ths, hull_round(waist, ths)) + J_EASE
-	down = np.clip((J_HANG_TOP - u) / (J_HANG_TOP - J_BLOUSE), 0, 1)
-	R = Rc * (1 - J_TAPER * down)
-	# (Over his waistband, gathered in to it.)
-	R = Rw + (R - Rw) * smooth01(BAND_U - 0.004, J_BLOUSE, u)
+	R = ck.tucked(Rc, Rw, u, J_HANG_TOP, BAND_U - 0.004)
 	hang = smax(r - R, u - J_HANG_TOP, 0.012)
 	F = smin(body, hang, 0.006).reshape(shape)
 	V, Q = nets(F.astype(np.float32), lo, shape)
@@ -386,7 +457,7 @@ def jersey():
 	# Cut: his neck and armholes, and his hem (tucked).
 	U, S, Fw = cut.usf(V, J)
 	f = np.minimum(cut.edge(U, S, Fw), (V[:, 2] - hem) * HF)
-	V, T = clip(V, T, f)
+	V, T = biggest(*clip(V, T, f))
 	ob = make("jersey", V, T)
 	tidy(ob, J_FACES)
 	return ob
@@ -884,7 +955,7 @@ def tee(jer):
 	hem = BAND_U - J_TUCK
 	lo, shape, X = grid((-0.085, -0.215, hem - 0.01), (0.085, 0.215, T_NECK[0] + 0.035))
 	print("tee grid", shape, len(X), flush=True)
-	d, _ = signed(tree, X)
+	d, _ = signed(tree, X, in_skin(lo, shape))
 	F = d - T_EASE
 	for s in "RL":
 		at, rr = arm_round(s)

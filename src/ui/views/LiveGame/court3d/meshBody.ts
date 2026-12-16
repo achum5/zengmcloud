@@ -2270,8 +2270,8 @@ export const meshLocals = (
 	trousers = false,
 	shoe: ShoeShape = "mid",
 	// In an official's or a coach's clothes made as cloth (see wearOf):
-	// none of him let out to where a jersey or trousers would hang - they
-	// were made on him as he is.
+	// none of him let out to where trousers would hang - they were made on
+	// him as he is.
 	cloth = false,
 ): Float32Array => localFor(meshOf(), hem, flare, trousers, shoe, cloth);
 // HIS SHOES CUT LOW, OR HIGH, OR THE OLD CANVAS ONES: the body is baked in
@@ -2365,9 +2365,9 @@ export const meshRaised = (bones: readonly Posed[]): [number, number] => {
 // (From his hip down, how much of his shorts is never moved: where they
 // meet his hips.)
 const HEM_FIXED = 0.2;
-// (Today's shorts as made are baggy - nearly twice his thigh round at the
-// hem: their legs this much of that, a fitted pair's - but never tighter
-// than the shortest's, which his thigh fills.)
+// (How loose round his thigh his painted shorts' legs are, of his season's
+// flare - never tighter than the shortest's, which his thigh fills. Painted
+// on him as made, they are only ever let out: see localFor.)
 const SHORTS_FIT = 0.9;
 const SHORTS_TIGHTEST = 0.82;
 // (His uniform's shorts, slid for another season's: never nearer the line
@@ -2378,6 +2378,23 @@ const CLOTH_OVER = 1.07;
 // hip - as it is made, clothes.py thigh_r.)
 const thighRound = (a: number) =>
 	0.98 - 0.24 * Math.min(1, Math.max(0, a)) ** 1.3;
+// (Which of his own points are painted as his shorts: on a face of them.)
+const shortsPointsOf = new WeakMap<Mesh, Uint8Array>();
+const shortsPoints = (m: Mesh): Uint8Array => {
+	let had = shortsPointsOf.get(m);
+	if (!had) {
+		had = new Uint8Array(m.n);
+		for (let t = 0; t < m.kind.length; t++) {
+			if (MESH_KINDS[m.kind[t]!]!.startsWith("shorts")) {
+				for (let c = 0; c < 3; c++) {
+					had[m.tris[t * 3 + c]!] = 1;
+				}
+			}
+		}
+		shortsPointsOf.set(m, had);
+	}
+	return had;
+};
 const locals = new Map<string, Float32Array>();
 let localsOf: Mesh | undefined;
 const localFor = (
@@ -2508,7 +2525,8 @@ const localFor = (
 		};
 		// Each point of this leg (held by its thigh): how far down it
 		// (hip 0, knee 1) and out from it (thigh lengths).
-		const pts: { i: number; a: number; r: number; o: V3 }[] = [];
+		const pts: { i: number; a: number; r: number; o: V3; sh: boolean }[] = [];
+		const sh = shortsPoints(m);
 		const cloth: number[] = [];
 		const hang = () => {
 			for (const i of cloth) {
@@ -2559,24 +2577,29 @@ const localFor = (
 			const o = ortho(d, ax);
 			const r = len(o) / L;
 			if (a >= HEM_FIXED && a <= 1 && r < 0.5) {
-				pts.push({ i, a, r, o });
+				pts.push({ i, a, r, o, sh: sh[i] === 1 });
 			}
 		}
-		// Where the shorts end as made (the last of their wide rings) and
-		// his thigh begins under them.
+		// Where the shorts end as made (the last of the points painted as
+		// them) and his thigh begins under them (the first past it not).
+		// (Down to their wide rings, as they were once made, a mass of their
+		// own: over the human body they are painted on his thigh - his hem
+		// never moved, 2026-12-16.)
 		let g0 = 0;
 		for (const p of pts) {
-			if (p.r > 0.25 && p.a > g0) {
+			if (p.sh && p.a > g0) {
 				g0 = p.a;
 			}
 		}
 		let g1 = 1;
 		for (const p of pts) {
-			if (p.r < 0.2 && p.a > g0 && p.a < g1) {
+			if (!p.sh && p.a > g0 && p.a < g1) {
 				g1 = p.a;
 			}
 		}
-		if (g0 <= HEM_FIXED || g1 <= g0) {
+		// (Painted on him, they are let out for a looser season's, never
+		// taken in past his own thigh: today's, no looser, as made.)
+		if (g0 <= HEM_FIXED || g1 <= g0 || (h === HEM_TODAY && fl <= 1)) {
 			hang();
 			continue;
 		}
@@ -2590,10 +2613,10 @@ const localFor = (
 			if (p.a <= g0) {
 				const q = (p.a - HEM_FIXED) / (g0 - HEM_FIXED);
 				a = HEM_FIXED + q * (to - HEM_FIXED);
-				k = 1 + (fl - 1) * q;
+				k = Math.max(1, 1 + (fl - 1) * q);
 			} else if (p.a <= g1) {
 				a = to + ((p.a - g0) / (g1 - g0)) * step;
-				k = fl;
+				k = Math.max(1, fl);
 			} else {
 				a = to + step + ((p.a - g1) / (1 - g1)) * (1 - to - step);
 				k = girth(a) / girth(p.a);
@@ -2613,9 +2636,6 @@ const localFor = (
 			}
 		}
 		hang();
-	}
-	if (!cloth) {
-		hangJersey(m, rest, local);
 	}
 	if (trousers && !cloth) {
 		hangTrousers(m, local);
@@ -2740,111 +2760,6 @@ const hangTrousers = (m: Mesh, local: Float32Array) => {
 				i,
 				addV(addV(sg.from, scale(sg.ax, a * sg.L)), scale(o, to / r)),
 			);
-		}
-	}
-};
-
-// HIS JERSEY, HANGING: the mesh is one skin, his jersey only painted on it -
-// so it would cling to every muscle of his stomach and the narrow of his
-// waist. A jersey hangs from his chest and his shoulder blades straight
-// down to his shorts, tucked in at their waistband: each point of his
-// trunk from there up to under his arms is let out to where the jersey
-// hangs - as far out round him, every way, as his chest is (a little less
-// toward his waist), never in.
-// (Up him from the floor, for a man 1 foot tall: the top of his shorts'
-// waistband, where the jersey hangs straight from, and how far up that it
-// is gathered in.)
-const HANG_TUCK = 0.505;
-const HANG_FROM = [0.6, 0.67] as const;
-const HANG_GATHER = 0.022;
-// (How much narrower it is at his waist than at his chest, and the most it
-// stands off him anywhere.)
-const HANG_TAPER = 0.02;
-const HANG_MOST = 0.03;
-const HANG_BINS = 48;
-const hangJersey = (m: Mesh, rest: Float64Array, local: Float32Array) => {
-	const torso = MESH_KINDS.indexOf("torso");
-	if (torso < 0) {
-		return;
-	}
-	const onTorso = new Uint8Array(m.n);
-	for (let t = 0; t < m.kind.length; t++) {
-		if (m.kind[t] === torso) {
-			for (let c = 0; c < 3; c++) {
-				onTorso[m.tris[t * 3 + c]!] = 1;
-			}
-		}
-	}
-	// How far out his chest is, every way round him (from his spine).
-	const bin = (f: number, s: number) =>
-		((Math.atan2(s, f) / (2 * Math.PI)) * HANG_BINS + HANG_BINS) % HANG_BINS;
-	const chest = new Float64Array(HANG_BINS);
-	for (let i = 0; i < m.n; i++) {
-		const u = rest[i * 3 + 2]!;
-		if (
-			!onTorso[i] ||
-			m.arm[i]! >= 128 ||
-			u < HANG_FROM[0] ||
-			u > HANG_FROM[1]
-		) {
-			continue;
-		}
-		const f = rest[i * 3]!;
-		const s = rest[i * 3 + 1]!;
-		const b = Math.floor(bin(f, s));
-		chest[b] = Math.max(chest[b]!, Math.hypot(f, s));
-	}
-	// (Smoothed round him, and no gaps where the mesh is sparse.)
-	const env = new Float64Array(HANG_BINS);
-	for (let b = 0; b < HANG_BINS; b++) {
-		let most = 0;
-		for (let d = -2; d <= 2; d++) {
-			most = Math.max(most, chest[(b + d + HANG_BINS) % HANG_BINS]!);
-		}
-		env[b] = most;
-	}
-	const smooth = (a: number, b: number, x: number) => {
-		const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-		return t * t * (3 - 2 * t);
-	};
-	for (let i = 0; i < m.n; i++) {
-		const u = rest[i * 3 + 2]!;
-		if (!onTorso[i] || u <= HANG_TUCK || u >= HANG_FROM[1]) {
-			continue;
-		}
-		const f = rest[i * 3]!;
-		const s = rest[i * 3 + 1]!;
-		const r = Math.hypot(f, s);
-		if (r === 0) {
-			continue;
-		}
-		const x = bin(f, s);
-		const b0 = Math.floor(x);
-		const e = env[b0]! + (env[(b0 + 1) % HANG_BINS]! - env[b0]!) * (x - b0);
-		const down = Math.min(
-			1,
-			Math.max(0, (HANG_FROM[0] - u) / (HANG_FROM[0] - HANG_TUCK)),
-		);
-		// (Gathered in at the waistband; from under his arms, his own.)
-		const w =
-			smooth(HANG_TUCK, HANG_TUCK + HANG_GATHER, u) *
-			(1 - smooth(HANG_FROM[0], HANG_FROM[1], u)) *
-			(1 - m.arm[i]! / 255);
-		const out = Math.min(
-			HANG_MOST,
-			Math.max(0, e * (1 - HANG_TAPER * down) - r),
-		);
-		if (out * w <= 0) {
-			continue;
-		}
-		const k = (r + out * w) / r;
-		const at = v3(f * k, s * k, u);
-		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
-			const R = REST_OF[m.bone[j]!]!;
-			const d = sub(at, R.h);
-			local[j * 3] = dot(d, R.a);
-			local[j * 3 + 1] = dot(d, R.f);
-			local[j * 3 + 2] = dot(d, R.s);
 		}
 	}
 };

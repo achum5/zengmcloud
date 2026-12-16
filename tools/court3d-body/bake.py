@@ -1,4 +1,4 @@
-# A TOOL, not part of the game: the body built in Blender (classic.py's
+# A TOOL, not part of the game: the body built in Blender (human.py's
 # mesh, weights.py's weights, on the probe's skeleton) baked for the court -
 # src/ui/views/LiveGame/court3d/bodyMesh.meta.ts (what the court needs to
 # know of him from the start) and bodyMesh.data.ts (the mesh, fetched only
@@ -56,7 +56,7 @@ for s in "RL":
 # ---- what each face of him is ---------------------------------------------
 # sculpt.ts kinds, as meshBody.ts names them.
 TORSO, SHORTS, UPPER, FORE, THIGH, SHIN, SHOE, NECK, TONGUE = 0, 1, 2, 3, 5, 6, 7, 8, 14
-# (His head: classic.py's own kind - the sculpt draws heads apart.)
+# (His head: human.py's own kind - the sculpt draws heads apart.)
 HEAD_KIND = 99
 
 
@@ -189,10 +189,14 @@ b64 = lambda a: base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
 joints = {k: [round(float(x), 5) for x in v] for k, v in J.items()}
 HEAD = (
     "// THE PLAYERS' BODY, BAKED by tools/court3d-body/bake.py - the court's own\n"
-    "// Classic player built in Blender (classic.py) and rigged there\n"
+    "// player built in Blender on a real man (human.py) and rigged there\n"
     "// (weights.py). Do not edit: bake it again.\n"
 )
-LOCAL_STEP = float(np.abs(loc).max()) / 32000
+# (Room in it for all he wears over him too - his uniform, a coach's coat,
+# a puffer jacket: anything up to a third of his height from the piece
+# that holds it.)
+REACH = 1 / 3
+LOCAL_STEP = max(float(np.abs(loc).max()), REACH) / 32000
 wq = np.round(wt * 255).astype(np.uint8)
 lq = np.round(loc / LOCAL_STEP).astype(np.int16)
 META = OUT.replace(".data.ts", ".meta.ts")

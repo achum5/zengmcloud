@@ -279,9 +279,11 @@ describe("his own shade on him", () => {
 	};
 
 	test("his ribs under his arm: darker with it down his side than over his head", () => {
-		// The side of his chest, facing out to his left.
+		// The side of his chest, facing out to his left: his ribcage, not
+		// his waist under it (which his forearm hangs clear of).
 		const ribs = (i: number, _p: number[], n: number[]) =>
 			heldBy(i, /^(spine\d|chest)$/) > 0.7 &&
+			heldBy(i, /^(spine[34]|chest)$/) > 0.5 &&
 			heldBy(i, /^(shoulder|upper)/) < 0.1 &&
 			n[1]! > 0.7;
 		const down = kept(m, "easy", 0, ribs);

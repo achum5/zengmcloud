@@ -171,6 +171,61 @@ describe("street clothes sat down", () => {
 			}
 			return best;
 		};
+		// Whether point q of P is out of the tube of T round him: a level
+		// ray from it out each of 8 ways crosses it an even number of times
+		// (none, or in and out of a fold) most ways. (The top's nearest
+		// point can be on a fold of it facing in - over the human body, its
+		// hung cloth in folds round his waist: 65 of 66 points so "through"
+		// were under it, 2026-12-16.)
+		const outOf = (P: Float32Array, T: number[], q: number) => {
+			let even = 0;
+			for (let k = 0; k < 8; k++) {
+				const w = [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4), 0];
+				const o = [P[q * 3]!, P[q * 3 + 1]!, P[q * 3 + 2]!];
+				let n = 0;
+				for (let j = 0; j < T.length; j += 3) {
+					const [a, b, c] = [T[j]! * 3, T[j + 1]! * 3, T[j + 2]! * 3];
+					const e1 = [
+						P[b]! - P[a]!,
+						P[b + 1]! - P[a + 1]!,
+						P[b + 2]! - P[a + 2]!,
+					];
+					const e2 = [
+						P[c]! - P[a]!,
+						P[c + 1]! - P[a + 1]!,
+						P[c + 2]! - P[a + 2]!,
+					];
+					const p = [
+						w[1]! * e2[2]! - w[2]! * e2[1]!,
+						w[2]! * e2[0]! - w[0]! * e2[2]!,
+						w[0]! * e2[1]! - w[1]! * e2[0]!,
+					];
+					const det = e1[0]! * p[0]! + e1[1]! * p[1]! + e1[2]! * p[2]!;
+					if (Math.abs(det) < 1e-12) {
+						continue;
+					}
+					const t0 = [o[0]! - P[a]!, o[1]! - P[a + 1]!, o[2]! - P[a + 2]!];
+					const u = (t0[0]! * p[0]! + t0[1]! * p[1]! + t0[2]! * p[2]!) / det;
+					if (u < 0 || u > 1) {
+						continue;
+					}
+					const qq = [
+						t0[1]! * e1[2]! - t0[2]! * e1[1]!,
+						t0[2]! * e1[0]! - t0[0]! * e1[2]!,
+						t0[0]! * e1[1]! - t0[1]! * e1[0]!,
+					];
+					const v = (w[0]! * qq[0]! + w[1]! * qq[1]! + w[2]! * qq[2]!) / det;
+					if (v < 0 || u + v > 1) {
+						continue;
+					}
+					if ((e2[0]! * qq[0]! + e2[1]! * qq[1]! + e2[2]! * qq[2]!) / det > 0) {
+						n += 1;
+					}
+				}
+				even += n % 2 === 0 ? 1 : 0;
+			}
+			return even > 4;
+		};
 		const standing = posed("easy", 0);
 		const sat = SITTING.flatMap((a) => [posed(a, 0), posed(a, 0.5)]);
 		let through = 0;
@@ -222,7 +277,12 @@ describe("street clothes sat down", () => {
 						// (Its nearest of the top not at its hem: the hem gone up
 						// off it is not through it.)
 						const fromHem = s.face[(at - from) * 4 + 2]! / 1e5;
-						if (Math.sqrt(best) < 0.03 * H && past > 0 && fromHem > 0.012) {
+						if (
+							Math.sqrt(best) < 0.03 * H &&
+							past > 0 &&
+							fromHem > 0.012 &&
+							outOf(P, TT, q)
+						) {
 							through += 1;
 							deepest = Math.max(deepest, past / H);
 						}

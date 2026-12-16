@@ -68,9 +68,12 @@ MARGIN = 0.07
 SHOULDERS = 0.1
 MARGIN_UP = 0.12
 MIN_STRIP = 3
-# (How many times, at most, more faces are let go where its open edge goes
-# back round him.)
-BACK_TRIES = 12
+# (How far from where its open edge should be, feet, its loop may go;
+# how much every foot of it costs, more than how far it is from there;
+# how near straight behind him it starts, degrees.)
+LOOP_NEAR = 0.3
+LOOP_EVEN = 0.02
+LOOP_START = 20
 # (How far up the collar from the jersey where it was made is painted on
 # it as the jersey's is, less and less - feet.)
 PAINT_FADE = 0.3
@@ -162,14 +165,6 @@ U_all, S_all, F_all = usf(B.P)
 jersey_pt = part == JERSEY
 on_jersey = np.array([jersey_pt[t].all() for t in B.tris]) & (B.wear == 2)
 
-# ---- the jersey's faces round his neck, let go ------------------------------------
-# (Less past it up on his shoulders, none at their tops: his straps stay.)
-taper = np.clip((U_all[jersey_pt].max() - SHOULDERS - U_all) / MARGIN_UP, 0, 1)
-gone_pt = jersey_pt & (neck_dist(U_all, S_all, F_all, OUTER) < MARGIN * taper * (F_all > 0))
-gone = on_jersey & np.array([gone_pt[t].sum() >= 2 and np.abs(S_all[t]).max() < STRAP_IN for t in B.tris])
-kept = on_jersey & ~gone
-print(f"jersey: {on_jersey.sum()} faces, {gone.sum()} round his neck let go", file=sys.stderr)
-
 # ---- round his neck: where on him each way out from inside it is --------------------
 skin_faces = np.nonzero(np.array([k in ("torso", "neck") for k in B.kind_name]) & ((B.wear == 0) | (B.wear == 1) | (B.wear == 5)))[0]
 TREE = BVHTree.FromPolygons([tuple(p) for p in B.P], [tuple(int(x) for x in B.tris[f]) for f in skin_faces])
@@ -245,25 +240,90 @@ def open_edge(kept):
 	return walk, len(loops)
 
 
-# (Where it goes back round his neck - a point of it behind the one before
-# it, round him - the collar's first ring, made round him as the angle goes,
-# would lie over the jersey there, folded: what is painted on the two drawn
-# in steps along the trim, and a spike up at his straps' tops, 2026-12-05.
-# So the jersey's faces at each such point are let go too, till it goes
-# round him as the angle does.)
-for _ in range(BACK_TRIES):
-	L0, n_loops = open_edge(kept)
-	th = np.unwrap(angles(B.P[L0])[0])
-	back = np.nonzero(th < np.maximum.accumulate(th) - 1e-9)[0]
-	if not len(back):
-		break
-	at = {L0[k] for k in back}
-	more = kept & np.array([any(int(v) in at for v in t) for t in B.tris])
-	gone |= more
-	kept &= ~more
-else:
+# ---- the jersey's faces round his neck, let go ------------------------------------
+# Out to MARGIN past the deepest, widest neck any jersey has (less past it
+# up on his shoulders, none at their tops: his straps stay): all inside
+# the loop of the jersey's own edges round his neck that lies nearest
+# there and goes on round him as the angle does all the way - the
+# cheapest such loop, edge by edge. (Where it went back round him, the
+# collar's first ring, made round him as the angle goes, lay over the
+# jersey there, folded: what is painted on the two drawn in steps along
+# the trim, and a spike up at his straps' tops, 2026-12-05. Faces let go
+# by their corners left an edge that zigzags so on a jersey of long thin
+# faces, and letting more go where it did ate a way through to his arm's
+# hole, 2026-12-16.)
+taper = np.clip((U_all[jersey_pt].max() - SHOULDERS - U_all) / MARGIN_UP, 0, 1)
+want = neck_dist(U_all, S_all, F_all, OUTER) - MARGIN * taper * (F_all > 0)
+th_pt = angles(B.P)[0]
+jersey_faces = np.nonzero(on_jersey)[0]
+edge_faces = {}
+for t in jersey_faces:
+	a, b, c = (int(x) for x in B.tris[t])
+	for x, y in ((a, b), (b, c), (c, a)):
+		edge_faces.setdefault((min(x, y), max(x, y)), []).append(t)
+nbrs = {}
+for x, y in edge_faces:
+	if abs(S_all[x]) < STRAP_IN and abs(S_all[y]) < STRAP_IN and min(want[x], want[y]) < LOOP_NEAR:
+		nbrs.setdefault(x, []).append(y)
+		nbrs.setdefault(y, []).append(x)
+
+
+def edge_cost(x, y):
+	return float(np.linalg.norm(B.P[x] - B.P[y]) * H) * (LOOP_EVEN + (abs(want[x]) + abs(want[y])) / 2)
+
+
+def loop_from(s):
+	"""The cheapest loop round him from s, on round as the angle goes."""
+	phi = {v: (th_pt[v] - th_pt[s]) % (2 * np.pi) for v in nbrs}
+	dist = {s: 0.0}
+	came = {}
+	for a in sorted(nbrs, key=phi.get):
+		if a not in dist:
+			continue
+		for b in nbrs[a]:
+			step = phi[b] - phi[a]
+			if b != s and 0 < step < np.pi and dist[a] + edge_cost(a, b) < dist.get(b, np.inf):
+				dist[b] = dist[a] + edge_cost(a, b)
+				came[b] = a
+	best, last = np.inf, None
+	for a in nbrs[s]:
+		if a in dist and phi[a] > np.pi and dist[a] + edge_cost(a, s) < best:
+			best, last = dist[a] + edge_cost(a, s), a
+	if last is None:
+		return np.inf, None
+	loop = [last]
+	while loop[-1] != s:
+		loop.append(came[loop[-1]])
+	return best, loop[::-1]
+
+
+starts = [v for v in nbrs if abs(np.angle(np.exp(1j * (th_pt[v] - np.pi)))) < np.radians(LOOP_START)]
+cost, loop = min((loop_from(v) for v in starts), key=lambda r: r[0])
+if loop is None:
+	raise SystemExit("no loop of his jersey's edges round his neck")
+on_loop = {(min(x, y), max(x, y)) for x, y in zip(loop, loop[1:] + loop[:1])}
+# (Inside it: every face from his neck's hole on, never over the loop.)
+hole, _ = open_edge(on_jersey)
+todo = [edge_faces[k][0] for k in ((min(x, y), max(x, y)) for x, y in zip(hole, hole[1:] + hole[:1])) if k not in on_loop]
+gone = np.zeros(len(B.tris), bool)
+gone[todo] = True
+while todo:
+	t = todo.pop()
+	a, b, c = (int(x) for x in B.tris[t])
+	for x, y in ((a, b), (b, c), (c, a)):
+		k = (min(x, y), max(x, y))
+		if k in on_loop:
+			continue
+		for u in edge_faces[k]:
+			if not gone[u]:
+				gone[u] = True
+				todo.append(u)
+kept = on_jersey & ~gone
+L0, n_loops = open_edge(kept)
+th = np.unwrap(angles(B.P[L0])[0])
+if (th < np.maximum.accumulate(th) - 1e-9).any() or set(L0) != set(loop):
 	raise SystemExit("his neck's edge still goes back round him")
-print(f"open edges {n_loops} ({_ + 1} tries): the neck's {len(L0)} points, from U {U_all[L0].min():.2f} to {U_all[L0].max():.2f}; {gone.sum()} faces let go", file=sys.stderr)
+print(f"jersey: {on_jersey.sum()} faces, {gone.sum()} round his neck let go; open edges {n_loops}: the neck's {len(L0)} points, from U {U_all[L0].min():.2f} to {U_all[L0].max():.2f}", file=sys.stderr)
 
 PH_LO, PH_HI = np.radians(-60), np.radians(80)
 

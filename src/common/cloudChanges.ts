@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1470,
+		date: "2026-12-16",
+		text: "3D games: players' bodies are built on a real human body now instead of rounded tubes: collarbones, sloped shoulders, a real chest and back that narrows to the waist, elbows, knees and calves, with the same proportions as before. Uniforms, warm-ups, coaches' and officials' clothes and street clothes are all refit to it, and jerseys tuck into the shorts the way real ones do.",
+	},
+	{
 		n: 1469,
 		date: "2026-12-16",
 		text: "3D games on phones: the game is worked out only once the court's picture is ready, instead of both at the same moment, so a phone no longer runs out of memory and reloads the page a few seconds into the pregame show. The pregame show may run a few seconds longer while it does.",

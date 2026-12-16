@@ -377,7 +377,7 @@ arm_o = np.array(arms, np.uint8)
 face_o = np.array(faces4, np.int16)
 HEAD = (
 	"// THE PLAYERS' BODY, BAKED by tools/court3d-body/bake.py - the court's own\n"
-	"// Classic player built in Blender (classic.py) and rigged there\n"
+	"// player built in Blender on a real man (human.py) and rigged there\n"
 	"// (weights.py), his shoes put on by shoes.py (shoe.py). Do not edit: bake\n"
 	"// it again.\n"
 )

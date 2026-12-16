@@ -380,7 +380,7 @@ kept = {m.group(1): m.group(2) for m in re.finditer(r'(\w+):\s*"([^"]*)"', data)
 b64 = lambda a: base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
 HEAD = (
 	"// THE PLAYERS' BODY, BAKED by tools/court3d-body/bake.py - the court's own\n"
-	"// Classic player built in Blender (classic.py) and rigged there\n"
+	"// player built in Blender on a real man (human.py) and rigged there\n"
 	"// (weights.py), his shoes put on by shoes.py (shoe.py), his uniform by\n"
 	"// garments.py (clothes.py). Do not edit: bake it again.\n"
 )

@@ -1,4 +1,4 @@
-# A TOOL, not part of the game: the body classic.py built, rigged in
+# A TOOL, not part of the game: the body human.py built, rigged in
 # Blender - an armature on the court's own skeleton as it stood (the
 # probe's masses.json), one bone for each piece meshBody.ts poses, and the
 # mesh weighted to it by Blender's automatic weights (bone heat), so it bends
@@ -8,6 +8,7 @@
 #   blender -b --factory-startup --python tools/court3d-body/weights.py -- \
 #     masses.json out_dir/classic.blend out_dir/weights.npz
 import json
+import os
 import sys
 
 import bpy
@@ -91,6 +92,33 @@ for v in body.data.vertices:
         name = gi[g.group]
         if name in SEG:
             W[v.index, SEG.index(name)] = g.weight
+# Each of his arms and legs holds no more of him than its own share of him
+# (human.py's `limb`: MakeHuman's own weights, its artists' - bone heat goes
+# by nearness to the bone, and under his arm, his ribs went out with it as
+# it went up, 2026-12-16). What one held past that, his trunk's pieces hold,
+# as they hold him there (none: the piece it hangs from).
+C = np.load(os.path.join(os.path.dirname(BLEND), "classic.npz"))
+if "limb" in C.files:
+    TRUNK = [SEG.index(x) for x in ("pelvis", "spine1", "spine2", "spine3", "spine4", "chest")]
+    PARTS = {"arm": ("shoulder", "upper", "fore", "hand"), "leg": ("thigh", "shin", "foot")}
+    FROM = {"arm": "chest", "leg": "pelvis"}
+    moved = 0
+    for k, name in enumerate(str(x) for x in C["limbs"]):
+        kind, s = name[:-1], name[-1]
+        cols = [SEG.index(p + s) for p in PARTS[kind]]
+        held = W[:, cols].sum(axis=1)
+        share = C["limb"][:, k]
+        over = np.nonzero(held > share + 1e-4)[0]
+        for i in over:
+            spare = held[i] - share[i]
+            W[i, cols] *= share[i] / held[i]
+            t = W[i, TRUNK]
+            if t.sum() > 1e-6:
+                W[i, TRUNK] += spare * t / t.sum()
+            else:
+                W[i, SEG.index(FROM[kind])] += spare
+        moved += len(over)
+        print(f"{name}: {len(over)} points held less, at most {(held - share).max():.2f}", flush=True)
 empty = (W.sum(axis=1) <= 1e-6).sum()
 print("weighted", n, "points;", empty, "with none")
 np.savez(OUT, W=W, seg=np.array(SEG))

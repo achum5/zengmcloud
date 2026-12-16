@@ -271,10 +271,15 @@ describe("mesh bodies", () => {
 		expect(hemRow(0.96, 1.12)).toBeGreaterThan(today + thigh * 0.06);
 	});
 
+	// (How much of a point his arm may hold - see armOf - for it to be his
+	// ribs.)
+	const RIBS_ARM = 0.1;
 	test("his ribs where they are under his arms thrown up", () => {
 		// (How far out from his spine the sides of his chest are, below his
-		// armpits - what of him is painted as his trunk: his jersey - square
-		// to the way his chest faces.)
+		// armpits - what of him is painted as his trunk, his jersey, and his
+		// trunk holds: not the folds of his armpit, partly his arm's as a
+		// man's are (MakeHuman's own weights - see weights.py), drawn up
+		// with it - square to the way his chest faces.)
 		const m = meshData()!;
 		const torso = MESH_KINDS.indexOf("torso");
 		const onTorso = new Uint8Array(m.n);
@@ -313,7 +318,12 @@ describe("mesh bodies", () => {
 							(trunk[i * 3 + 1]! - p.s) * c.a.s +
 							(trunk[i * 3 + 2]! - p.u) * c.a.u) /
 						body.H;
-					if (!onTorso[i] || m.arm[i]! >= 128 || up < 0.08 || up > 0.18) {
+					if (
+						!onTorso[i] ||
+						m.arm[i]! / 255 >= RIBS_ARM ||
+						up < 0.08 ||
+						up > 0.18
+					) {
 						continue;
 					}
 					const side =
