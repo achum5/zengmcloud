@@ -376,6 +376,7 @@ describe("on through the catch", () => {
 			[1634], [1650], [1699], [1700], [1750],
 			// The run can end before the final bounce returns.
 			[1700, 1699], [1750, 1650],
+			[1700, 1500], [1700, 1499], [1750, 1490],
 		] as const) {
 			const shooter = track(
 				[
@@ -417,6 +418,19 @@ describe("on through the catch", () => {
 			assert.strictEqual(air.from.x, 22);
 			assert.strictEqual(plant!.t1, air.t0);
 			assert.strictEqual(plant!.v1, air.v0);
+
+			// A player already set before the approach window keeps his stop.
+			const set = track(
+				[
+					{ ...run(0, 1300, 38, 22), anim: "dribble" },
+					stand(1300, 4000, 22),
+				],
+				shooter.acts,
+			);
+			const original = structuredClone(set.moves[0]);
+			throughJumpers(new Map([[1, set]]), ball);
+			assert.deepEqual(set.moves[0], original);
+			assert.deepEqual(spotAt(set, 1500), { x: 22, y: 20 });
 
 			// A drive starting after the first sample cannot be retimed
 			// back through the preceding play.

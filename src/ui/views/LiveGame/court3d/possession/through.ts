@@ -1848,6 +1848,7 @@ const pastArc = (team: number, p: { x: number; y: number }): number => {
 const planPullUp = (
 	previous: Move | undefined,
 	gather: Move,
+	recentDrive: boolean,
 	pickup: number,
 	release: number,
 	off: number,
@@ -1856,20 +1857,21 @@ const planPullUp = (
 	const sample = release - 600;
 	const plant = release - 400;
 	// carryThrough can run out of braking time even before the plant.
-	// If the drive spans the first sample, use that
-	// sample for the stride boundary. The staged run can stop before
-	// the final bounce returns. Ball segments still own the pickup time.
+	// A staged stop at or just before the sample can still be part
+	// of the drive. Require motion in the existing approach window
+	// before extending it. Ball segments still own the pickup time.
 	const live =
 		pickup >= sample &&
 		gather.anim === "dribble" &&
 		gather.t0 < sample &&
-		gather.t1 > sample;
+		(gather.t1 > sample || recentDrive);
 	if (pickup >= off || (!live && pickup >= plant)) {
 		return;
 	}
 	const anchor = live ? sample : pickup;
-	const split =
-		gather.anim === "dribble" && gather.t0 < anchor && anchor < gather.t1;
+	const split = live || (
+		gather.anim === "dribble" && gather.t0 < anchor && anchor < gather.t1
+	);
 	const run = split ? gather : previous;
 	if (
 		!run ||
@@ -2087,25 +2089,29 @@ export const throughJumpers = (
 			tr.acts.some(
 				(h) => h.anim === "stepBack" && h.t0 <= A.t0 && h.t1 === A.t1,
 			);
+		const B = spotAt(tr, off - DRIFT_BACK);
+		const recentDrive =
+			A !== undefined &&
+			A.t1 > off - DRIFT_BACK &&
+			Math.hypot(S.x - B.x, S.y - B.y) >= DRIFT_CAME_LEAST;
 		const drawn = vd;
 		let pullUp: ReturnType<typeof planPullUp>;
 		if (!hop && drib && b < k - 1 && A && !A.v1) {
 			const pickup = ball[b + 1]!.t0;
 			for (const speed of driftSpeeds(approach)) {
-				pullUp = planPullUp(moves[a - 1], A, pickup, f.t0, off, speed);
+				pullUp = planPullUp(moves[a - 1], A, recentDrive, pickup, f.t0, off, speed);
 				if (pullUp) {
 					approach = speed;
 					break;
 				}
 			}
 		}
-		const B = spotAt(tr, off - DRIFT_BACK);
 		const came =
 			!hop &&
 			A !== undefined &&
 			(pullUp !== undefined ||
 				(A.t1 >= off - DRIFT_CAME &&
-					Math.hypot(S.x - B.x, S.y - B.y) >= DRIFT_CAME_LEAST &&
+					recentDrive &&
 					!(A.v1 ?? 0)));
 		let ux: number;
 		let uy: number;
@@ -2197,7 +2203,7 @@ export const throughJumpers = (
 				}
 				const moving = speed === vd
 					? pullUp
-					: planPullUp(moves[a - 1], A, pickup, f.t0, off, speed);
+					: planPullUp(moves[a - 1], A, recentDrive, pickup, f.t0, off, speed);
 				if (moving) {
 					finish = candidate;
 					pullUp = moving;
