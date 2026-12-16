@@ -2298,104 +2298,6 @@ div.gs-man-pic {
 	}
 }
 
-// ---------------------------------------------------------- THE NIGHT'S SCORES
-// A night that's over: each game a few lines, a team a line (GameCard
-// ScoreLine), as many across as fit.
-.lh-sls {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(17.5rem, 1fr));
-	column-gap: 1.5rem;
-}
-.lh-sl {
-	display: block;
-	padding: 0.35rem 0 0.4rem;
-	color: var(--bs-body-color);
-	text-decoration: none;
-	border-top: 1px solid var(--bs-border-color);
-	&:hover {
-		color: var(--bs-body-color);
-		text-decoration: none;
-		.lh-sl-final {
-			text-decoration: underline;
-		}
-	}
-}
-.lh-sl-head {
-	display: flex;
-	align-items: center;
-	gap: 0.6rem;
-	height: 1.1rem;
-	font-size: 0.72rem;
-	color: var(--bs-secondary-color);
-	white-space: nowrap;
-	overflow: hidden;
-}
-.lh-sl-final {
-	font-weight: 700;
-	color: var(--bs-body-color);
-}
-.lh-sl-net {
-	position: relative;
-	display: inline-flex;
-	height: 0.9rem;
-	> * {
-		position: static !important;
-		height: 100%;
-	}
-	img,
-	svg {
-		height: 100% !important;
-		width: auto !important;
-	}
-}
-.lh-sl-team {
-	display: flex;
-	align-items: center;
-	gap: 0.45rem;
-	height: 1.55rem;
-	font-size: 0.88rem;
-	img {
-		flex: 0 0 auto;
-	}
-}
-.lh-sl-name {
-	flex: 0 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-weight: 700;
-}
-.lh-sl-rec {
-	flex: 0 0 auto;
-	font-size: 0.72rem;
-	color: var(--bs-secondary-color);
-	font-variant-numeric: tabular-nums;
-}
-.lh-sl-lead {
-	flex: 1 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	text-align: right;
-	font-size: 0.72rem;
-	color: var(--bs-secondary-color);
-}
-.lh-sl-pts {
-	flex: 0 0 2rem;
-	text-align: right;
-	font-size: 1rem;
-	font-variant-numeric: tabular-nums;
-}
-.lh-sl-team.lost {
-	.lh-sl-name,
-	.lh-sl-pts {
-		font-weight: 500;
-		color: var(--bs-secondary-color);
-	}
-}
-
 // ------------------------------------------------- THE FRONT PAGE, TIGHT
 // (Alex 12-15: the most on the screen in the least room.) A night that's
 // over; today and the nights ahead keep the roomier page.
@@ -2522,8 +2424,5 @@ div.gs-man-pic {
 		.fp-shots {
 			height: 2.6rem;
 		}
-	}
-	.lh-sls {
-		grid-template-columns: minmax(0, 1fr);
 	}
 }

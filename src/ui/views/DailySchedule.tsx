@@ -39,7 +39,7 @@ import {
 	WholeNight,
 	Wire,
 } from "../components/LeagueHub/FrontPage.tsx";
-import { GameCard, ScoreLine } from "../components/LeagueHub/GameCard.tsx";
+import { GameCard } from "../components/LeagueHub/GameCard.tsx";
 import {
 	UpcomingCard,
 	type UpcomingCardActions,
@@ -660,79 +660,72 @@ const DailySchedule = ({
 								<h2 className="mt-3">Completed Games</h2>
 							) : null}
 
-							{/* A night that's over (its front page): a line a team. */}
-							{front ? (
-								<div className="lh-sls">
-									{completed.map((game) => (
-										<ScoreLine key={game.gid} game={game} />
-									))}
-								</div>
-							) : (
-								<div
-									className={hubOn ? "lh-games lh-finals" : "d-flex flex-wrap"}
-									style={hubOn ? undefined : { gap: "1rem 2rem" }}
-								>
-									{completed.map((game) => {
-										const liveHere =
-											game.gid === liveBroadcastGid ||
-											liveGameByGid.has(game.gid);
-										// In the hub, a played game as NBA.com's scoreboard
-										// shows one.
-										const card =
-											hubOn &&
-											!liveHere &&
-											!isAllStarGame(game.teams[0].tid, game.teams[1].tid);
-										const note = game.note ? (
-											<GameNote
-												gid={game.gid}
-												note={game.note}
-												links={buildRecapLinksForGame(
-													game,
-													teamInfoOf,
-													teamInfoCache,
-												)}
-											/>
-										) : null;
-										return (
+							{/* (A night that's over too: its scores on the same cards
+							    as tonight's, Alex 12-15.) */}
+							<div
+								className={hubOn ? "lh-games lh-finals" : "d-flex flex-wrap"}
+								style={hubOn ? undefined : { gap: "1rem 2rem" }}
+							>
+								{completed.map((game) => {
+									const liveHere =
+										game.gid === liveBroadcastGid ||
+										liveGameByGid.has(game.gid);
+									// In the hub, a played game as NBA.com's scoreboard
+									// shows one.
+									const card =
+										hubOn &&
+										!liveHere &&
+										!isAllStarGame(game.teams[0].tid, game.teams[1].tid);
+									const note = game.note ? (
+										<GameNote
+											gid={game.gid}
+											note={game.note}
+											links={buildRecapLinksForGame(
+												game,
+												teamInfoOf,
+												teamInfoCache,
+											)}
+										/>
+									) : null;
+									return (
+										<div
+											className={hubOn ? "lh-game" : "flex-grow-1"}
+											key={game.gid}
+											style={hubOn ? undefined : { maxWidth: 510 }}
+										>
 											<div
-												className={hubOn ? "lh-game" : "flex-grow-1"}
-												key={game.gid}
-												style={hubOn ? undefined : { maxWidth: 510 }}
+												className={
+													game.note ? "daily-game-with-note" : "daily-game"
+												}
 											>
-												<div
-													className={
-														game.note ? "daily-game-with-note" : "daily-game"
-													}
-												>
-													{card ? (
-														<GameCard game={game}>{note}</GameCard>
-													) : (
-														<ScoreBox
-															className={hubOn ? "lh-box" : undefined}
-															game={game}
-														/>
-													)}
-													{liveHere ? (
-														<div className="mt-1 d-flex align-items-center gap-2">
-															<LiveGameStatus gid={game.gid} />
-															<button
-																className="btn btn-sm btn-link p-0 border-0"
-																type="button"
-																onClick={() => {
-																	watchLiveGame(game.gid);
-																}}
-															>
-																Watch
-															</button>
-														</div>
-													) : null}
-													{card ? null : note}
-												</div>
+												{card ? (
+													<GameCard game={game}>{note}</GameCard>
+												) : (
+													<ScoreBox
+														className={hubOn ? "lh-box" : undefined}
+														game={game}
+													/>
+												)}
+												{liveHere ? (
+													<div className="mt-1 d-flex align-items-center gap-2">
+														<LiveGameStatus gid={game.gid} />
+														<button
+															className="btn btn-sm btn-link p-0 border-0"
+															type="button"
+															onClick={() => {
+																watchLiveGame(game.gid);
+															}}
+														>
+															Watch
+														</button>
+													</div>
+												) : null}
+												{card ? null : note}
 											</div>
-										);
-									})}
-								</div>
-							)}
+										</div>
+									);
+								})}
+							</div>
 						</>
 					) : null}
 				</>

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1463,
+		date: "2026-12-15",
+		text: "Daily Schedule: a finished night's Scores are back on the team-colored game cards, with each team's top player and the game's headline under the card, in place of the plain list.",
+	},
+	{
 		n: 1462,
 		date: "2026-12-15",
 		text: "3D games: players' faces come alive. They blink, their eyes follow the ball, the rim when they shoot and the man they are passing to, and their head tips up or down after their eyes. They shout on a dunk, a block or fighting for a rebound, talk when they argue a call or call out a play, smile at high fives and after a swish, and breathe harder through the mouth the more tired they are. Heads no longer turn to face the camera.",
