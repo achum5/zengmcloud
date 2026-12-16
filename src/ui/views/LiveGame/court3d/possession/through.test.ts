@@ -372,11 +372,15 @@ describe("on through the catch", () => {
 	});
 
 	test("brakes on a live dribble when pickup leaves no separate gather", () => {
-		for (const pickup of [1634, 1650, 1699, 1700, 1750]) {
+		for (const [pickup, arrival = pickup] of [
+			[1634], [1650], [1699], [1700], [1750],
+			// The run can end before the final bounce returns.
+			[1700, 1699], [1750, 1650],
+		] as const) {
 			const shooter = track(
 				[
-					{ ...run(0, pickup, 38, 22), anim: "dribble" },
-					stand(pickup, 4000, 22),
+					{ ...run(0, arrival, 38, 22), anim: "dribble" },
+					stand(arrival, 4000, 22),
 				],
 				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
 			);

@@ -1856,13 +1856,14 @@ const planPullUp = (
 	const sample = release - 600;
 	const plant = release - 400;
 	// carryThrough can run out of braking time even before the plant.
-	// If one dribble spans the first sample through pickup, use that
-	// sample for the stride boundary. Ball segments own the pickup time.
+	// If the drive spans the first sample, use that
+	// sample for the stride boundary. The staged run can stop before
+	// the final bounce returns. Ball segments still own the pickup time.
 	const live =
 		pickup >= sample &&
 		gather.anim === "dribble" &&
 		gather.t0 < sample &&
-		gather.t1 >= pickup;
+		gather.t1 > sample;
 	if (pickup >= off || (!live && pickup >= plant)) {
 		return;
 	}
