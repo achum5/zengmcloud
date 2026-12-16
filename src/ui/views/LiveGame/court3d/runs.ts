@@ -226,6 +226,10 @@ export const runT0 = (tr: Track, k: number): number =>
 	tr.runs ? numOf(tr.runs, k, T0) : tr.moves[k]!.t0;
 export const runT1 = (tr: Track, k: number): number =>
 	tr.runs ? numOf(tr.runs, k, T1) : tr.moves[k]!.t1;
+export const runFromX = (tr: Track, k: number): number =>
+	tr.runs ? numOf(tr.runs, k, FX) : tr.moves[k]!.from.x;
+export const runFromY = (tr: Track, k: number): number =>
+	tr.runs ? numOf(tr.runs, k, FY) : tr.moves[k]!.from.y;
 export const runToX = (tr: Track, k: number): number =>
 	tr.runs ? numOf(tr.runs, k, TX) : tr.moves[k]!.to.x;
 export const runToY = (tr: Track, k: number): number =>

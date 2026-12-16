@@ -575,10 +575,16 @@ export const planKeyPlays = (
 		(x) => x.finish,
 	);
 	// (In order: what one period leaves of its share, the next has - the
-	// periods before it planned already, as they were staged.)
+	// periods before it planned already, as they were staged. A period is
+	// planned once all of it is in: its share filled from only some of its
+	// plays, the rest coming in would change what it had - see parts.ts's
+	// openingCut, a period staged in two.)
+	const open = whole ? Infinity : (before[staged]?.period ?? Infinity);
 	const periods = [
 		...new Set([...picked, ...candidates, ...rest].map((x) => x.period)),
-	].sort((a, b) => a - b);
+	]
+		.filter((q) => q < open)
+		.sort((a, b) => a - b);
 	let left = 0;
 	for (const q of periods) {
 		const budget = (length * secsOf(q)) / gameS + left;
@@ -600,12 +606,16 @@ export const planKeyPlays = (
 		shown.push(...reel);
 	}
 	return reelCursors(
-		merge(
-			// (Never left with the ball in the air: on till it comes down.)
-			merge(shown).map((p) => ({
-				...p,
-				t1: ball.inAir(p.t1) ? ball.settle(p.t1).t + 300 : p.t1,
-			})),
+		settledSoFar(
+			merge(
+				// (Never left with the ball in the air: on till it comes down.)
+				merge(shown).map((p) => ({
+					...p,
+					t1: ball.inAir(p.t1) ? ball.settle(p.t1).t + 300 : p.t1,
+				})),
+			),
+			tl,
+			whole,
 		),
 		tl,
 		events.length,
@@ -719,6 +729,19 @@ export const reelCursors = (
 			cursor: k < 0 ? eventsLength : k === 0 ? 0 : tl.beats[k - 1]!.i + 1,
 		};
 	});
+
+// A game staged only so far (see parts.ts): a stretch that runs on to the
+// end of what is in, or near enough to be joined to what comes next (see
+// merge), could still run on into that once it is in - left out till it
+// is, so what was planned of the game so far stays as it was. (A part that
+// ends in a break between periods ends long after its last play; one cut
+// between two free throws, on the first of them - see parts.ts's
+// openingCut.)
+export const settledSoFar = <T extends { t1: number }>(
+	list: T[],
+	tl: { end: number },
+	whole: boolean,
+): T[] => (whole ? list : list.filter((p) => p.t1 + JOIN_MS < tl.end));
 
 export const merge = <T extends { t0: number; t1: number; close: boolean }>(
 	list: T[],

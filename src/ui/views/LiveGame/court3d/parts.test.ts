@@ -17,13 +17,49 @@ describe("3D: a game staged a period at a time", () => {
 	const parts = partsOf(events);
 
 	test("a part a period, each through the line that starts the next", () => {
-		assert.strictEqual(parts.length, 3);
+		// (The opening period in two, between the free throws of a trip to
+		// the line: see openingCut.)
+		assert.strictEqual(parts.length, 4);
 		assert.strictEqual(parts[0]!.from, 0);
 		assert.strictEqual(parts.at(-1)!.to, events.length - 1);
 		for (let k = 1; k < parts.length; k++) {
 			assert.strictEqual(parts[k]!.from, parts[k - 1]!.to + 1);
-			assert.strictEqual(events[parts[k - 1]!.to]!.type, "period");
+			if (k > 1) {
+				assert.strictEqual(events[parts[k - 1]!.to]!.type, "period");
+			}
 		}
+		const cut = events[parts[0]!.to] as any;
+		assert.include(["ft", "missFt"], cut.type);
+		const next = events
+			.slice(parts[1]!.from)
+			.find((e: any) => e.type !== "stat") as any;
+		assert.include(["ft", "missFt"], next.type);
+		assert.strictEqual(next.pid, cut.pid);
+		// (Of the trips with two shots or more, the one nearest the middle of
+		// the period on its clock.)
+		const start = (events.find((e: any) => typeof e.clock === "number") as any)
+			.clock;
+		const pairs = events.flatMap((e: any, i) => {
+			if (i >= parts[1]!.to || (e.type !== "ft" && e.type !== "missFt")) {
+				return [];
+			}
+			const n = events.slice(i + 1).find((x: any) => x.type !== "stat") as any;
+			return (n?.type === "ft" || n?.type === "missFt") && n.pid === e.pid
+				? [Math.abs(e.clock - start / 2)]
+				: [];
+		});
+		assert.isAbove(pairs.length, 0);
+		assert.strictEqual(Math.abs(cut.clock - start / 2), Math.min(...pairs));
+		// (No trip with two shots by one man in it: the period whole.)
+		let n = 0;
+		const whole = partsOf(
+			events.map((e: any) =>
+				(e.type === "ft" || e.type === "missFt") && n++ % 2 === 1
+					? { ...e, pid: -1 }
+					: e,
+			),
+		);
+		assert.strictEqual(whole.length, 3);
 		// (A reel of highlights, whole.)
 		const reel = events.map((e, i) =>
 			i === 0 ? { ...e, clipStart: true } : e,
@@ -76,7 +112,10 @@ describe("3D: a game staged a period at a time", () => {
 			sofar = sofar ? mergeCourt(sofar, tl) : tl;
 			prints.push(stagedFully(sofar, parts, "2026.12.01.1300"));
 		}
-		assert.strictEqual(prints.at(-1)!.split("|")[1]!.split(",").length, 3);
+		assert.strictEqual(
+			prints.at(-1)!.split("|")[1]!.split(",").length,
+			parts.length,
+		);
 		for (const p of prints) {
 			assert.isTrue(sameStaging(p, prints.at(-1)!).same, p);
 		}

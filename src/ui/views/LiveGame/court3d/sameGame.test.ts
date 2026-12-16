@@ -4,7 +4,13 @@ import { setNets } from "./learned/load.ts";
 import { parseNets } from "./learned/nets.ts";
 import { evalPlayer } from "./evaluate.ts";
 import { switchedAt, withBaskets } from "./geometry.ts";
-import { mergeCourt, partsOf, type Staged } from "./parts.ts";
+import {
+	mergeCourt,
+	partsOf,
+	startsPeriod,
+	type CourtPart,
+	type Staged,
+} from "./parts.ts";
 import { withSpots } from "./shotSpots.ts";
 import { CLIP_LEAD_IN } from "./stageCourt.ts";
 import { startsOf, withStarts } from "./starts.ts";
@@ -81,6 +87,13 @@ const code = (src: string) =>
 // tests below.
 let played: ReturnType<typeof simRealGame> | undefined;
 const realGame = () => (played ??= simRealGame(11));
+// The parts each period starts with (see partsOf: the opening period in
+// two).
+const periodStarts = (
+	events: Parameters<typeof partsOf>[0],
+	parts: CourtPart[],
+): number[] =>
+	parts.flatMap((p, i) => (i === 0 || startsPeriod(events, p.from) ? [i] : []));
 
 describe("3D: the same game staged on every device", () => {
 	test("staged in the shared math alone: no clock, no dice, no powers of the browser's own", () => {
@@ -250,22 +263,29 @@ describe("3D: the same game staged on every device", () => {
 				...switches,
 			};
 			const parts = partsOf(game.events);
-			assert.isAtLeast(parts.length, 3);
+			// (The second period's: one cut between two free throws - the
+			// opening period's second part - the test after next.)
+			const k = periodStarts(game.events, parts)[1]!;
+			assert.isAtLeast(parts.length, k + 2);
 			const end = parts.at(-1)!.to;
-			const part = (k: number) => ({
-				part: parts[k]!,
-				last: parts[k]!.to === end,
+			const part = (i: number) => ({
+				part: parts[i]!,
+				last: parts[i]!.to === end,
 			});
 			const own = new Map<string, number>();
-			// A clip: the second part, nothing staged before it.
-			const alone = stage({ ...game, ...part(1) }, own);
+			// A clip: the second period's part, nothing staged before it.
+			const alone = stage({ ...game, ...part(k) }, own);
 			// Another game, then the parts either side.
 			for (const p of partsOf(other.events)) {
 				stage({ ...other, part: p, last: false }, own);
 			}
-			const first = stage({ ...game, ...part(0) }, own);
-			stage({ ...game, ...part(2) }, own);
-			const after = stage({ ...game, ...part(1) }, own);
+			let first: Staged | undefined;
+			for (let i = 0; i < k; i++) {
+				const s = stage({ ...game, ...part(i) }, own);
+				first = first ? mergeCourt(first, s) : s;
+			}
+			stage({ ...game, ...part(k + 1) }, own);
+			const after = stage({ ...game, ...part(k) }, own);
 			assert.isAbove(alone.beats.length, 10);
 			// (Each man's strides through it with it - see starts.ts - and,
 			// the possession sim's, his steps.)
@@ -281,7 +301,7 @@ describe("3D: the same game staged on every device", () => {
 			// own - a clip of it - is the game played on into it (see
 			// evaluate.ts's tookOver): every man where he is, to within a
 			// hundredth of a foot, and turned the same way.
-			const into = mergeCourt(first, after);
+			const into = mergeCourt(first!, after);
 			const at = alone.from!;
 			let far = 0;
 			let round = 0;
@@ -339,8 +359,12 @@ describe("3D: the same game staged on every device", () => {
 		const own = new Map<string, number>();
 		const staged = (k: number) =>
 			stage({ ...game, part: parts[k]!, last: parts[k]!.to === end }, own);
-		const first = staged(0);
-		const alone = staged(1);
+		const k = periodStarts(game.events, parts)[1]!;
+		const first = parts
+			.slice(0, k)
+			.map((_, i) => staged(i))
+			.reduce((a, b) => mergeCourt(a, b));
+		const alone = staged(k);
 		assert.deepEqual(Object.fromEntries(own), {});
 		const into = mergeCourt(first, structuredClone(alone));
 		const at = alone.from!;
@@ -372,6 +396,63 @@ describe("3D: the same game staged on every device", () => {
 		assert.isBelow(looked, 0.01);
 	}, 240_000);
 
+	// AND THE OPENING PERIOD'S TWO PARTS, CUT BETWEEN TWO FREE THROWS (see
+	// partsOf): the second put on the end of the first goes on from it with
+	// nobody hopping across the cut - each man on from the game so far's
+	// walk to his spot on the lane, or the part's, where the two meet (see
+	// parts.ts's runsJoinAt: joined where the part takes over, a lane man
+	// went a foot between two frames, and one stood six feet off his spot
+	// till his next run had him there). No faster than a man runs - a fifth
+	// of a foot a frame either side of the cut - and, once every man has
+	// set off on the part's next run of his, the part on its own (a clip of
+	// it) is the game played on into it.
+	test("the opening period's two parts go on into each other, nobody hopping at the cut", async () => {
+		const real = await realGame();
+		const gid = 4242;
+		const events = structuredClone(real.events);
+		pickShotSpots(events, gid);
+		const game = {
+			events: withShotsAt(events),
+			players: real.players,
+			gid,
+			gender: "male" as const,
+			step: true,
+			possession: true,
+			floor: false,
+			learned: true,
+			moves: false,
+		};
+		const parts = partsOf(game.events);
+		assert.strictEqual(periodStarts(game.events, parts)[1], 2);
+		const own = new Map<string, number>();
+		const staged = (k: number) =>
+			stage({ ...game, part: parts[k]!, last: false }, own);
+		const first = staged(0);
+		const alone = staged(1);
+		const into = mergeCourt(first, structuredClone(alone));
+		const at = alone.from!;
+		let hop = 0;
+		let far = 0;
+		for (const pid of alone.tracks.keys()) {
+			for (let t = at - 3000; t < at + 3000; t += 20) {
+				const a = evalPlayer(into, pid, t);
+				const b = evalPlayer(into, pid, t + 20);
+				if (a.shown && b.shown) {
+					hop = Math.max(hop, Math.hypot(b.x - a.x, b.y - a.y));
+				}
+			}
+			for (let t = at + 6000; t < at + 60_000; t += 100) {
+				const a = evalPlayer(alone, pid, t);
+				const b = evalPlayer(into, pid, t);
+				if (a.shown) {
+					far = Math.max(far, Math.hypot(a.x - b.x, a.y - b.y));
+				}
+			}
+		}
+		assert.isBelow(hop, 0.4);
+		assert.isBelow(far, 0.01);
+	}, 240_000);
+
 	// A recap's plays from two periods with none between them (see
 	// stageCourt.ts's stageLines): the period between left out, the later
 	// period put straight on the end of the earlier one - and played just as
@@ -400,8 +481,12 @@ describe("3D: the same game staged on every device", () => {
 		const own = new Map<string, number>();
 		const staged = (k: number) =>
 			stage({ ...game, part: parts[k]!, last: parts[k]!.to === end }, own);
-		const first = staged(0);
-		const alone = staged(2);
+		const periods = periodStarts(game.events, parts);
+		const first = parts
+			.slice(0, periods[1])
+			.map((_, i) => staged(i))
+			.reduce((a, b) => mergeCourt(a, b));
+		const alone = staged(periods[2]!);
 		const into = mergeCourt(first, structuredClone(alone));
 		const at = alone.from!;
 		let far = 0;
@@ -452,7 +537,10 @@ describe("3D: the same game staged on every device", () => {
 		const parts = partsOf(game.events);
 		let listed: Staged | undefined;
 		let packed: Staged | undefined;
-		for (const k of [0, 1]) {
+		// (The first two periods: the opening one in two parts, cut between
+		// two free throws - see partsOf.)
+		const third = periodStarts(game.events, parts)[2]!;
+		for (let k = 0; k < third; k++) {
 			// As the worker does it: the part sent, then its strides worked out
 			// from it and sent after.
 			const tl = withSpots(
@@ -466,7 +554,7 @@ describe("3D: the same game staged on every device", () => {
 			const starts = startsOf(tl);
 			withStarts(asLists, structuredClone(starts));
 			withStarts(asPacked, structuredClone(starts));
-			assert.isAbove(runsPacked(asPacked), 20_000);
+			assert.isAbove(runsPacked(asPacked), 10_000);
 			listed = listed ? mergeCourt(listed, asLists) : asLists;
 			packed = packed ? mergeCourt(packed, asPacked) : asPacked;
 		}

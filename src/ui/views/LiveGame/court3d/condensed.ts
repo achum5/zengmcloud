@@ -1,6 +1,12 @@
 import { safeLocalStorage } from "../../../util/safeLocalStorage.ts";
 import type { Beat, CourtTimeline } from "./director.ts";
-import { ballOf, merge, reelCursors, type KeySegment } from "./keyPlays.ts";
+import {
+	ballOf,
+	merge,
+	reelCursors,
+	settledSoFar,
+	type KeySegment,
+} from "./keyPlays.ts";
 
 // THE CONDENSED GAME. Every trip down the floor, the way it ended - the
 // misses and the turnovers as much as the baskets, every free throw - and
@@ -194,12 +200,16 @@ export const planCondensed = (
 		show(Math.max(last.preStart, last.actionStart - HORN_MS), tl.end);
 	}
 	return reelCursors(
-		merge(
-			// (Never left with the ball in the air: on till it comes down.)
-			merge(shown).map((p) => ({
-				...p,
-				t1: ball.inAir(p.t1) ? ball.settle(p.t1).t + 300 : p.t1,
-			})),
+		settledSoFar(
+			merge(
+				// (Never left with the ball in the air: on till it comes down.)
+				merge(shown).map((p) => ({
+					...p,
+					t1: ball.inAir(p.t1) ? ball.settle(p.t1).t + 300 : p.t1,
+				})),
+			),
+			tl,
+			whole,
 		),
 		tl,
 		events.length,

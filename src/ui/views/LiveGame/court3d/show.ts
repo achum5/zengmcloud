@@ -548,12 +548,13 @@ export const stepShow = <R extends Replay>(
 		(!p.keyPlan || segmentAt(p.keyPlan, next.cue).at?.close === true);
 	const plan = p.keyPlan;
 	const keyOn = !!plan && !p.paused;
+	// (Nothing of it planned yet - the first period not all in, see
+	// planKeyPlays: held from the start.)
 	const keyWait = () =>
 		!!plan &&
 		keyOn &&
 		!!p.keyMore &&
-		plan.length > 0 &&
-		s.t >= plan.at(-1)!.t1 - 1;
+		(plan.length === 0 || s.t >= plan.at(-1)!.t1 - 1);
 	// (Or between two of them, the next not worked out yet to be cut to:
 	// held on black there till it is - the frame cut to would otherwise
 	// work it all out itself, a frame stuck. Where the next is only known

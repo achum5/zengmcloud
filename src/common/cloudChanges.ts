@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1475,
+		date: "2026-12-16",
+		text: "3D games: the first quarter is now prepared in two halves, split between two free throws, so a game starts with less memory in use (phones were running out) and is ready to play sooner. With Key Plays on, the plays start once the whole first quarter is ready.",
+	},
+	{
 		n: 1474,
 		date: "2026-12-16",
 		text: "Latest Basketball GM updates brought in. A new Roster Composition button in the top bar shows how your starters and bench rank against the league in each rating, and on the college side how your school ranks against the other schools. Tap a rating to see the players behind it, and pin it open or drag it around while you play. It replaces the position counts that were on the Roster, Free Agents, Re-sign Players and Draft pages. Also: seasons whose ratings were changed in God Mode are marked in a player's ratings table, table sort arrows are clearer, and a +/- that rounds to zero shows as 0.0 instead of -0.0.",

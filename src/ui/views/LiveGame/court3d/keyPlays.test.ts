@@ -343,12 +343,13 @@ describe("3D key plays", () => {
 	// and what was planned of the game so far stays as it was, never changed
 	// under the picture. Played to the end of what is in, the picture holds
 	// there, black, till the next part is: not on into the plays the reel
-	// leaves out.
+	// leaves out. (The first period comes in two parts - see parts.ts's
+	// openingCut: nothing of it planned off the first alone.)
 	test("staged a period at a time: the reel so far stays, and holds black for the rest", () => {
 		const { events, players } = four;
 		const input = { events, players, gid: gidOf("spread") };
 		const parts = partsOf(events);
-		assert.strictEqual(parts.length, 4);
+		assert.strictEqual(parts.length, 5);
 		const settings = { ...on, minutes: 3 };
 		const opts = { rate: 2, numPeriods: 4 };
 		const staged: Staged[] = [];
@@ -362,15 +363,16 @@ describe("3D key plays", () => {
 		}
 		const whole = plans.at(-1)!;
 		assert.strictEqual(whole.at(-1)!.t1, staged.at(-1)!.end);
-		for (let k = 0; k < parts.length - 1; k++) {
+		assert.deepEqual(plans[0], []);
+		for (let k = 1; k < parts.length - 1; k++) {
 			const so = plans[k]!;
 			assert.isAbove(so.length, 1, `part ${k + 1}`);
 			assert.deepEqual(so, whole.slice(0, so.length), `part ${k + 1}`);
 			assert.isBelow(so.at(-1)!.t1, staged[k]!.end, `part ${k + 1}`);
 		}
-		// Played on the first part alone, to the end of its reel.
-		const tl = staged[0]!;
-		const plan = plans[0]!;
+		// Played on the first period alone, to the end of its reel.
+		const tl = staged[1]!;
+		const plan = plans[1]!;
 		const s: PlayClock = {
 			t: plan.at(-1)!.t0,
 			w: 0,
@@ -422,6 +424,45 @@ describe("3D key plays", () => {
 			}
 		}
 		assert.isAbove(held, 60);
+		// Nothing planned yet - the first part alone: held black from the
+		// start, not played on through what the reel leaves out.
+		const first = staged[0]!;
+		const s0: PlayClock = {
+			...s,
+			t: 0,
+			w: 0,
+			paceAt: -1,
+			lead: 0,
+			last: undefined,
+			nextReplay: 0,
+			keyDip: -Infinity,
+			keyHold: -Infinity,
+			readyFor: -1,
+			prevCursor: first.upTo!,
+		};
+		for (let now = 0; now < 5000; now += 1000 / 60) {
+			stepPlay(
+				s0,
+				{
+					cursor: first.upTo!,
+					paused: false,
+					rate: 1,
+					follower: false,
+					along: false,
+					keyPlan: plans[0]!,
+					keyMore: true,
+					eventsLength: first.upTo!,
+					onReady: () => {},
+				},
+				makeFollow(),
+				first,
+				false,
+				now,
+				now,
+			);
+			assert.strictEqual(s0.t, 0, `${Math.round(now)} ms`);
+			assert.strictEqual(s0.keyHold, now);
+		}
 	}, 240_000);
 
 	// A shot got up in the last seconds of a period - any period, overtime

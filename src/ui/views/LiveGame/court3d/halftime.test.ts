@@ -83,11 +83,12 @@ describe("3D: the baskets switched at halftime", () => {
 	};
 
 	test("staged a part at a time: each team at the other end after halftime", () => {
-		// Three periods: the second and third the second half.
+		// Three periods: the second and third the second half. (The first in
+		// two parts: see parts.ts's openingCut.)
 		const { events, players } = fakeGame("halftime", 50);
 		const input = { events, players, gid: 7, step: stepped };
 		const parts = partsOf(events);
-		assert.strictEqual(parts.length, 3);
+		assert.strictEqual(parts.length, 4);
 		let all: Staged | undefined;
 		const staged: Staged[] = [];
 		for (let k = 0; k < parts.length; k++) {
@@ -99,9 +100,10 @@ describe("3D: the baskets switched at halftime", () => {
 			all = all ? mergeCourt(all, tl) : tl;
 		}
 		assert.isUndefined(staged[0]!.switchedFrom);
-		assert.strictEqual(staged[1]!.switchedFrom, staged[1]!.from);
+		assert.isUndefined(staged[1]!.switchedFrom);
 		assert.strictEqual(staged[2]!.switchedFrom, staged[2]!.from);
-		assert.strictEqual(all!.switchedFrom, staged[1]!.from);
+		assert.strictEqual(staged[3]!.switchedFrom, staged[3]!.from);
+		assert.strictEqual(all!.switchedFrom, staged[2]!.from);
 
 		// Every shot at the rim its team attacks: the visitors (display team
 		// 0) the left in the first half, the right after it.

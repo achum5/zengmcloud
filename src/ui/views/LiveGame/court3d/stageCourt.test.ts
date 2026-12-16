@@ -143,13 +143,20 @@ describe("3D: a game staged a period at a time", () => {
 		});
 		assert.isDefined(first.upTo);
 		await all;
-		assert.strictEqual(seen.length, 2);
+		// (The opening period in two: see parts.ts's openingCut.)
+		const parts = partsOf(events);
+		assert.strictEqual(parts.length, 4);
+		assert.strictEqual(seen.length, parts.length - 1);
 		assert.isTrue(goesOn(first, seen[0]!));
 		assert.isAbove(seen[0]!.upTo!, first.upTo!);
 		// (One part asked for at a time, each once the one before is in.)
 		assert.deepEqual(
 			StagingWorker.asked.map((a) => a.part?.from),
-			[0, first.upTo, seen[0]!.upTo],
+			[0, first.upTo, ...seen.slice(0, -1).map((tl) => tl.upTo)],
+		);
+		assert.deepEqual(
+			StagingWorker.asked.map((a) => a.part?.from),
+			parts.map((p) => p.from),
 		);
 		const whole = compileStaged(input);
 		assert.deepEqual(seen.at(-1)!.beats, whole.beats);
@@ -198,7 +205,9 @@ describe("3D: a game staged a period at a time", () => {
 	const halfway = (part: CourtPart) =>
 		part.from + Math.floor((part.to - part.from) / 2);
 	test("a clip: only the parts its lines are in, the first as soon as it is in", async () => {
-		const parts = partsOf(events);
+		// (The last two periods, and the second part of the first - the
+		// opening period in two: see parts.ts's openingCut.)
+		const parts = partsOf(events).slice(-3);
 		const clip = { ...input, gid: 51 };
 		const asked = () =>
 			StagingWorker.asked.filter((a) => a.gid === 51).map((a) => a.part);
@@ -292,7 +301,7 @@ describe("3D: a game staged a period at a time", () => {
 		});
 		await all;
 		await ahead;
-		assert.deepEqual(order(), [52, 52, 52, 53]);
+		assert.deepEqual(order(), [...parts.map(() => 52), 53]);
 	}, 60_000);
 
 	// Let go part way (a recap started over, its page made again): staged

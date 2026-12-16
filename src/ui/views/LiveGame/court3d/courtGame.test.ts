@@ -173,15 +173,21 @@ describe("the game as the court has it", () => {
 		assert.deepInclude(lastOf("staging"), { on: false });
 		assert.deepInclude(lastOf("showable"), { on: false });
 
-		// Its first part in: shown once the show is over - skipped here.
+		// Its first part in - the first period's first (see parts.ts's
+		// openingCut): key plays not till all of the period is, the warm-ups
+		// on meanwhile. Then shown once the show is over - skipped here.
 		say({ k: "staged", tl: sofar[0] });
+		game.turn();
+		assert.deepInclude(lastOf("showable"), { on: false });
+		assert.isTrue(game.showOn);
+		say({ k: "staged", tl: sofar[1] });
 		game.turn();
 		assert.deepInclude(lastOf("showable"), { on: true });
 		assert.isUndefined(game.live.timeline);
 		say({ k: "skipShow" });
 		game.turn();
 		assert.deepInclude(lastOf("show"), { on: false, over: true });
-		const first = sofar[0]!;
+		const first = sofar[1]!;
 		assert.strictEqual(game.live.timeline, first);
 		assert.isUndefined(game.live.authored);
 		// Onto the game: a cut, to where the page is on it.
@@ -210,16 +216,16 @@ describe("the game as the court has it", () => {
 		// the first ends - then gone on into, not cut to.
 		game.drawnTl = first;
 		play.current.snapCam = false;
-		say({ k: "staged", tl: sofar[1] });
+		say({ k: "staged", tl: sofar[2] });
 		game.turn();
-		assert.strictEqual(game.nextTl, sofar[1]);
+		assert.strictEqual(game.nextTl, sofar[2]);
 		assert.strictEqual(game.live.timeline, first);
 		game.nextTl = undefined;
-		game.onTl(sofar[1]!);
+		game.onTl(sofar[2]!);
 		game.turn();
-		assert.strictEqual(game.live.timeline, sofar[1]);
+		assert.strictEqual(game.live.timeline, sofar[2]);
 		assert.isFalse(play.current.snapCam);
-		assert.deepEqual(game.live.clocks, buildClocks(sofar[1]!, events, false));
+		assert.deepEqual(game.live.clocks, buildClocks(sofar[2]!, events, false));
 
 		// What it said is plain data: a copy is the same.
 		for (const m of said) {

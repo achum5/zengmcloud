@@ -9,7 +9,12 @@ import {
 	movesOf,
 	runCount,
 	runFrom,
+	runFromX,
+	runFromY,
 	runT0,
+	runT1,
+	runToX,
+	runToY,
 } from "./runs.ts";
 
 // THE GAME A PERIOD AT A TIME. A whole game took a phone minutes to stage -
@@ -30,7 +35,9 @@ import {
 // time, kept apart, and the rest - the director's `finish`, the most of the
 // work by far). A part starts once a break between periods is over: everyone
 // stood in the huddles or on the bench, the ball with whoever took it there,
-// the next line the period's first.
+// the next line the period's first - or, the opening period's second (see
+// openingCut), between two free throws: the shooter at the line, everyone
+// on the lane, the next line his next.
 
 // The lines a part stages: events `from` to `to` (inclusive).
 export type CourtPart = { from: number; to: number };
@@ -38,8 +45,9 @@ export type CourtPart = { from: number; to: number };
 type Ev = { type?: unknown; clipGap?: unknown; clipStart?: unknown };
 
 // A part a period: each through the break that ends it - the line that
-// starts the next period, the huddles - the next from the line after that.
-// (A reel of highlights is staged whole: its clips are cut together.)
+// starts the next period, the huddles - the next from the line after that;
+// the opening period in two (see openingCut). (A reel of highlights is
+// staged whole: its clips are cut together.)
 export const partsOf = (events: readonly (Ev | undefined)[]): CourtPart[] => {
 	const last = events.length - 1;
 	if (events.some((e) => e?.clipStart === true)) {
@@ -58,7 +66,99 @@ export const partsOf = (events: readonly (Ev | undefined)[]): CourtPart[] => {
 		}
 	});
 	parts.push({ from, to: last });
+	const cut = openingCut(events, parts[0]!);
+	if (cut !== undefined) {
+		parts.splice(
+			0,
+			1,
+			{ from: parts[0]!.from, to: cut },
+			{ from: cut + 1, to: parts[0]!.to },
+		);
+	}
 	return parts;
+};
+
+// The line the game's first period is staged through - the line that starts
+// the next (see partsOf), or the game's last: its part, or both its parts
+// (see openingCut).
+export const firstPeriodTo = (events: readonly (Ev | undefined)[]): number => {
+	const last = events.length - 1;
+	const i = events.findIndex(
+		(e, k) =>
+			(e?.type === "period" || e?.type === "overtime") &&
+			e.clipGap !== true &&
+			k < last,
+	);
+	return i < 0 ? last : i;
+};
+
+// THE OPENING PERIOD IN TWO. The game's first part is staged while the
+// page's own start is still settling, and the game waits on it; and a part
+// holds the more of a phone's memory as it is staged the longer it runs -
+// most of it the code the engine has compiled for it and the room its
+// collector keeps over that, not the part itself (Safari's engine, a real
+// game's first quarter, 12-16: 425 MB at its most whole; cut at its first
+// trip to the line, 323 and 348; at its second, 333 and 344). So the opening
+// period is two parts, cut where the least on the floor changes from one
+// line to the next: between the free throws of one trip to the line - the
+// next the same shooter's, from the same spot, everyone on his way to his
+// spot on the lane or in it, nothing said between the two but the box
+// score's own lines (no sub, no timeout: see sameCut). Of those, the one
+// nearest the middle of the period on its clock, so neither part is much
+// the longer. A period without one stays whole. (Put together, each man
+// goes on from one part's walk to the other's where the two meet: see
+// runsJoinAt.)
+//
+// (Only the opening period: a part starting in the middle of a period after
+// halftime would want the baskets switched from that period's start - see
+// the director's switchedFrom - and is not staged that way.)
+const freeThrow = (e: Ev | undefined) =>
+	e?.type === "ft" || e?.type === "missFt";
+const clockOf = (e: Ev | undefined): number | undefined => {
+	const c = (e as { clock?: unknown } | undefined)?.clock;
+	return typeof c === "number" && Number.isFinite(c) ? c : undefined;
+};
+// Line i a free throw, and the next line but the box score's own the same
+// shooter's next.
+const sameCut = (events: readonly (Ev | undefined)[], i: number): boolean => {
+	const e = events[i] as (Ev & { pid?: unknown }) | undefined;
+	if (!freeThrow(e)) {
+		return false;
+	}
+	for (let j = i + 1; j < events.length; j++) {
+		const n = events[j] as (Ev & { pid?: unknown }) | undefined;
+		if (n?.type === "stat") {
+			continue;
+		}
+		return freeThrow(n) && n?.pid === e?.pid;
+	}
+	return false;
+};
+const openingCut = (
+	events: readonly (Ev | undefined)[],
+	part: CourtPart,
+): number | undefined => {
+	let start: number | undefined;
+	for (let i = part.from; i <= part.to && start === undefined; i++) {
+		start = clockOf(events[i]);
+	}
+	if (start === undefined) {
+		return undefined;
+	}
+	let best: number | undefined;
+	let bestOff = Infinity;
+	for (let i = part.from; i < part.to; i++) {
+		const c = clockOf(events[i]);
+		if (c === undefined || !sameCut(events, i)) {
+			continue;
+		}
+		const off = Math.abs(c - start / 2);
+		if (off < bestOff) {
+			best = i;
+			bestOff = off;
+		}
+	}
+	return best;
 };
 
 // Whether line i is the first of a period after the first: the line before
@@ -518,6 +618,66 @@ const joinedBoard = (
 	return [...out, ...(k < 0 ? [] : rest.slice(k))];
 };
 
+// WHERE A MAN'S RUNS GO OVER FROM THE GAME SO FAR'S TO THE PART'S. At `c`,
+// as long as the run of the game so far's he is on before it ends by when,
+// and where, the part's next begins. A part that starts as a period does,
+// everybody stood in the break, has him so. One cut between two free throws
+// (see openingCut) can have him on his way somewhere still, and each part
+// lays that walk its own way - the part's director looks on to the lines
+// after it, the game so far's only to the last of its own: his on the game
+// so far's walk, then on from the part's next run from where the part has
+// him, a foot over between two frames. So, where they don't meet there, back
+// to the start of the part's own run of those it kept going on into its
+// start (see trimBefore) that the game so far's before it does meet: the
+// part's walk, the whole of it. Or, where none does, on: the game so far's
+// walk, the whole of it, to where the part next has him set off from where
+// it left him. (Each lays the stretch before the cut its own way - the part
+// gone through it without the floor's plays, see withFloor - but both have
+// every man in his spot on the lane before the next shot: see
+// setOnTheLane. A man still on his way there at the cut, the part has his
+// walk from a spot the game so far never had him in.) Not past the game so
+// far's last run: where it has nothing more of him, the part's next run is
+// where it is to.
+const MEET_FT = 0.05;
+const MEET_MS = 1;
+const runsJoinAt = (a: Track, b: Track, c: number): number => {
+	// (Squared: put together on the page, where a browser's own hypot is
+	// not every browser's - see sameMath.ts.)
+	const meets = (x: number): boolean => {
+		const i = runFrom(a, x) - 1;
+		const j = runFrom(b, x);
+		if (i < 0 || j >= runCount(b)) {
+			return true;
+		}
+		const dx = runToX(a, i) - runFromX(b, j);
+		const dy = runToY(a, i) - runFromY(b, j);
+		return (
+			runT1(a, i) <= runT0(b, j) + MEET_MS &&
+			dx * dx + dy * dy <= MEET_FT * MEET_FT
+		);
+	};
+	if (meets(c)) {
+		return c;
+	}
+	for (let j = runFrom(b, c) - 1; j >= 0; j--) {
+		const x = runT0(b, j);
+		if (meets(x)) {
+			return x;
+		}
+	}
+	const laid = runCount(a) > 0 ? runT1(a, runCount(a) - 1) : -Infinity;
+	for (let j = runFrom(b, c); j < runCount(b); j++) {
+		const x = runT0(b, j);
+		if (meets(x)) {
+			return x;
+		}
+		if (x >= laid) {
+			break;
+		}
+	}
+	return c;
+};
+
 // A man's runs and the rest: up to `own` (his own in the part from then on:
 // see trimBefore - the join at the latest) the game so far's, the part's
 // from then on. Said back with it: the first moment that differs from the
@@ -544,15 +704,17 @@ const joinTrack = (
 		};
 	}
 	const c = Math.min(own, at);
+	// (His runs from where they meet - see runsJoinAt.)
+	const cr = runsJoinAt(a, b, c);
 	// (His runs packed, as a staged game's are - or as either side has them,
 	// laid on the page: see runs.ts's bothPacked.)
 	const both = bothPacked(a, b);
-	const runs = both && joinedRuns(both[0], both[1], c);
+	const runs = both && joinedRuns(both[0], both[1], cr);
 	const tr: Track = {
 		pid: a.pid,
 		team: a.team,
 		start: a.start,
-		moves: runs ? [] : joined(movesOf(a), movesOf(b), c),
+		moves: runs ? [] : joined(movesOf(a), movesOf(b), cr),
 		...(runs ? { runs } : {}),
 		acts: joined(a.acts, b.acts, c),
 		arms: joined(a.arms, b.arms, c),
@@ -585,16 +747,18 @@ const joinTrack = (
 	// (Between the two, what is the part's - or was the game so far's, and
 	// is not now.)
 	let since = aside < c ? aside : Infinity;
-	if (c < at) {
-		// (His runs packed: begun in order, the first begun from c on.)
+	if (cr < at) {
+		// (His runs: begun in order, the first begun from where they meet
+		// on.)
 		for (const side of [a, b]) {
-			const k = side.runs ? runFrom(side, c) : runCount(side);
+			const k = runFrom(side, cr);
 			if (k < runCount(side) && runT0(side, k) < at) {
 				since = Math.min(since, runT0(side, k));
 			}
 		}
+	}
+	if (c < at) {
 		const lists: (keyof Track)[] = [
-			"moves",
 			"acts",
 			"arms",
 			"faces",
