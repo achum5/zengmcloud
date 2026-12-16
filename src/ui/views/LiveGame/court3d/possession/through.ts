@@ -1952,7 +1952,8 @@ export const throughJumpers = (
 		const approach = A
 			? Math.min(vd, Math.max(A.v0 ?? 0, (len(A) * 1000) / (A.t1 - A.t0)))
 			: vd;
-		const pullUp =
+		const drawn = vd;
+		let pullUp =
 			drib && b < k - 1 && A && !A.v1
 				? planPullUp(moves[a - 1], A, ball[b + 1]!.t0, f.t0, off, approach)
 				: undefined;
@@ -2009,33 +2010,55 @@ export const throughJumpers = (
 			continue;
 		}
 		const air = (down - off) / 1000;
-		const Y = { x: T.x + ux * vd * air, y: T.y + uy * vd * air };
-		// Down, he brakes to a stop - or, off on his next run first, on into it.
 		const N = nx >= 0 ? moves[nx]! : undefined;
-		let end = down + (1000 * vd) / LAND_BRAKE;
-		let p = 0;
-		if (N && N.t0 < end) {
-			if (N.t0 < down + 50) {
-				continue;
+		const landing = (speed: number) => {
+			const Y = { x: T.x + ux * speed * air, y: T.y + uy * speed * air };
+			// Down, he brakes to a stop - or, off on his next run first, on into it.
+			let end = down + (1000 * speed) / LAND_BRAKE;
+			let p = 0;
+			if (N && N.t0 < end) {
+				if (N.t0 < down + 50) {
+					return;
+				}
+				end = N.t0;
+				p = speed - (LAND_BRAKE * (end - down)) / 1000;
+				const nxx = N.to.x - Y.x;
+				const nyy = N.to.y - Y.y;
+				const Ln = Math.hypot(nxx, nyy) || 1;
+				const cos = (ux * nxx + uy * nyy) / Ln;
+				if (p * Math.sqrt(Math.max(0, 2 - 2 * cos)) > TURN_MOST) {
+					return;
+				}
 			}
-			end = N.t0;
-			p = vd - (LAND_BRAKE * (end - down)) / 1000;
-			const nxx = N.to.x - Y.x;
-			const nyy = N.to.y - Y.y;
-			const Ln = Math.hypot(nxx, nyy) || 1;
-			const cos = (ux * nxx + uy * nyy) / Ln;
-			if (p * Math.sqrt(Math.max(0, 2 - 2 * cos)) > TURN_MOST) {
-				continue;
+			if (pinned(tr.acts, c, from, end)) {
+				return;
+			}
+			const s = ((speed + p) / 2) * ((end - down) / 1000);
+			const E = { x: Y.x + ux * s, y: Y.y + uy * s };
+			if ([Y, E].some((q) => offFloor(q))) {
+				return;
+			}
+			return { Y, E, end, p };
+		};
+		// A provisional gather brakes to zero. Its entry speed caps the
+		// stop, not the drift of a replanned drive. Keep the slower plan
+		// available if the full draw cannot fit on either side of flight.
+		let finish;
+		if (pullUp && A && drawn > vd && A.t0 === ball[b + 1]!.t0) {
+			const moving = planPullUp(moves[a - 1], A, A.t0, f.t0, off, drawn);
+			if (moving) {
+				finish = landing(drawn);
+				if (finish) {
+					pullUp = moving;
+					vd = drawn;
+				}
 			}
 		}
-		if (pinned(tr.acts, c, from, end)) {
+		finish ??= landing(vd);
+		if (!finish) {
 			continue;
 		}
-		const s = ((vd + p) / 2) * ((end - down) / 1000);
-		const E = { x: Y.x + ux * s, y: Y.y + uy * s };
-		if ([Y, E].some((q) => offFloor(q))) {
-			continue;
-		}
+		const { Y, E, end, p } = finish;
 		const laid: Move[] = [];
 		if (came) {
 			if (pullUp) {

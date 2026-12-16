@@ -189,6 +189,62 @@ describe("on through the catch", () => {
 		assert.isAtMost(b!.t1, 1900 + 0.28 * 1000 - 60 + 1e-9);
 	});
 
+	test("a provisional stop does not cap drift on a moving pull-up", () => {
+		// Same upper-decile SportVU drift draw on either side of the
+		// last pickup that fits a separate stop before takeoff.
+		for (const pickup of [1633, 1634]) {
+			const shooter = track(
+				[
+					{ ...run(0, pickup, 38, 22), anim: "dribble" },
+					stand(pickup, 4000, 22),
+				],
+				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+			);
+			shooter.pid = 5;
+			const tracks = new Map([[5, shooter]]);
+			const ball: BallSeg[] = [
+				{ kind: "hold", t0: 0, pid: 5, style: "dribble" },
+				{ kind: "hold", t0: pickup, pid: 5, style: "hold" },
+				{
+					kind: "fly",
+					t0: 2100,
+					t1: 2950,
+					from: { pid: 5 },
+					to: { x: 5.25, y: 25, z: 10 },
+				},
+			];
+			assert.strictEqual(throughPullUps(tracks, ball), pickup === 1633 ? 1 : 0);
+			assert.strictEqual(throughJumpers(tracks, ball), 1);
+			const plant = shooter.moves.find((m) => m.t0 === 1700)!;
+			const air = shooter.moves.find((m) => m.t0 === 1830)!;
+			assert.strictEqual(plant.v0, 4.8);
+			assert.strictEqual(plant.v1, air.v0);
+			assert.strictEqual(air.v0, 4.5);
+			assert.closeTo(spotAt(shooter, 2100).x, 22 - 4.5 * 0.27, 1e-6);
+
+			if (pickup === 1633) {
+				// The full draw would carry him over the baseline.
+				const edge = track(
+					[
+						{ ...run(0, pickup, 19.5, 3.5), anim: "dribble" },
+						stand(pickup, 4000, 3.5),
+					],
+					shooter.acts,
+				);
+				edge.pid = 5;
+				for (const m of edge.moves) {
+					m.from.y = m.to.y = 10;
+				}
+				edge.start = { ...edge.moves[0]!.from };
+				const nearLine = new Map([[5, edge]]);
+				assert.strictEqual(throughPullUps(nearLine, ball), 1);
+				const capped = edge.moves[1]!.v0;
+				assert.strictEqual(throughJumpers(nearLine, ball), 1);
+				assert.strictEqual(edge.moves.find((m) => m.t0 === 1830)!.v0, capped);
+			}
+		}
+	});
+
 	test("brakes on a live dribble when pickup leaves no separate gather", () => {
 		for (const pickup of [1634, 1650, 1699, 1700, 1750]) {
 			const shooter = track(
