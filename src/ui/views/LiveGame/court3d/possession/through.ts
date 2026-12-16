@@ -2171,19 +2171,26 @@ export const throughJumpers = (
 				}
 				end = N.t0;
 				p = speed - (LAND_BRAKE * (end - down)) / 1000;
-				const nxx = N.to.x - Y.x;
-				const nyy = N.to.y - Y.y;
-				const Ln = Math.hypot(nxx, nyy) || 1;
-				const cos = (ux * nxx + uy * nyy) / Ln;
-				if (p * Math.sqrt(Math.max(0, 2 - 2 * cos)) > TURN_MOST) {
-					return;
-				}
 			}
 			if (pinned(tr.acts, c, from, end)) {
 				return;
 			}
 			const s = ((speed + p) / 2) * ((end - down) / 1000);
 			const E = { x: Y.x + ux * s, y: Y.y + uy * s };
+			// Check the turn where the next stride actually starts. A short
+			// exit can be behind him by the time he finishes braking.
+			if (N && p > 0) {
+				const nxx = N.to.x - E.x;
+				const nyy = N.to.y - E.y;
+				const Ln = Math.hypot(nxx, nyy);
+				if (Ln < STOOD) {
+					return;
+				}
+				const cos = (ux * nxx + uy * nyy) / Ln;
+				if (p * Math.sqrt(Math.max(0, 2 - 2 * cos)) > TURN_MOST) {
+					return;
+				}
+			}
 			if ([Y, E].some((q) => offFloor(q))) {
 				return;
 			}
@@ -2295,9 +2302,8 @@ export const throughJumpers = (
 		);
 		if (N) {
 			N.from = { ...E };
-			if (p > 0) {
-				N.v0 = Math.max(N.v0 ?? 0, p);
-			}
+			// The landing now supplies the next stride's starting speed.
+			N.v0 = p;
 		}
 		count++;
 	}
