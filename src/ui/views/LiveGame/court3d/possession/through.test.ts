@@ -189,6 +189,69 @@ describe("on through the catch", () => {
 		assert.isAtMost(b!.t1, 1900 + 0.28 * 1000 - 60 + 1e-9);
 	});
 
+	test("a held three shortens the dip without crossing the arc", () => {
+		const x = 29.85;
+		const shooter = track(
+			[{ ...stand(0, 4000, x), from: { x, y: 25 }, to: { x, y: 25 } }],
+			[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+		);
+		shooter.pid = 5;
+		const ball: BallSeg[] = [
+			{ kind: "hold", t0: 0, pid: 5, style: "hold" },
+			{
+				kind: "fly",
+				t0: 2100,
+				t1: 2950,
+				from: { pid: 5 },
+				to: { x: 5.25, y: 25, z: 10 },
+			},
+		];
+		assert.strictEqual(throughJumpers(new Map([[5, shooter]]), ball), 1);
+		const air = shooter.moves.find((m) => m.t0 === 1830)!;
+		assert.strictEqual(air.v0, 2.4);
+		assert.closeTo(air.from.x, x - 2.4 * 0.125, 1e-6);
+		assert.isAtLeast(air.from.x, 5.25 + 23.75 + 0.5);
+	});
+
+	test("a side-step keeps its separation when full drift would leave the court", () => {
+		for (const side of [-1, 1]) {
+			const y = 25 + side * 20.9;
+			const hop: Move = {
+				...run(900, 1460, 22, 22),
+				from: { x: 22, y: y - side * 2.6 },
+				to: { x: 22, y },
+				anim: "shuffle",
+			};
+			const shooter = track(
+				[hop, { ...stand(1460, 4000, 22), from: { x: 22, y }, to: { x: 22, y } }],
+				[
+					act(860, 1460, "stepBack", { jump: [0.25, 0.85, 0.4] }),
+					act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] }),
+				],
+			);
+			shooter.pid = 5;
+			const ball: BallSeg[] = [
+				{ kind: "hold", t0: 0, pid: 5, style: "dribble" },
+				{ kind: "hold", t0: 860, pid: 5, style: "hold" },
+				{
+					kind: "fly",
+					t0: 2100,
+					t1: 2950,
+					from: { pid: 5 },
+					to: { x: 5.25, y: 25, z: 10 },
+				},
+			];
+			const before = structuredClone(hop);
+			assert.strictEqual(throughJumpers(new Map([[5, shooter]]), ball), 1);
+			assert.deepEqual(shooter.moves[0], before);
+			const air = shooter.moves.find((m) => m.t0 === 1830)!;
+			assert.strictEqual(air.v0, 2.6);
+			assert.closeTo((air.from.y - y) * side, 2.6 * 0.125, 1e-6);
+			assert.closeTo((spotAt(shooter, 2100).y - y) * side, 2.6 * 0.395, 1e-6);
+			assert.isAtMost(Math.abs(spotAt(shooter, 3000).y - 25), 23.4);
+		}
+	});
+
 	test("short drives keep a braking stride when full drift cannot fit", () => {
 		for (const pickup of [1634, 1700]) {
 			const shooter = track(

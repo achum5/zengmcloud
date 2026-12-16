@@ -1695,11 +1695,11 @@ export const throughBoards = (
 const DRIFT_HELD = [0.6, 1, 1.5, 2.4, 3.8];
 const DRIFT_DRIB = [0.9, 1.5, 2.6, 3.8, 4.5];
 // Try the requested pace first, then progressively slower measured
-// off-dribble speeds. Both the plant and the landing must fit.
-function* pullUpSpeeds(fastest: number) {
+// drift speeds. Both the plant and the landing must fit.
+function* driftSpeeds(fastest: number, speeds = DRIFT_DRIB) {
 	yield fastest;
-	for (let i = DRIFT_DRIB.length - 1; i >= 0; i--) {
-		const speed = DRIFT_DRIB[i]!;
+	for (let i = speeds.length - 1; i >= 0; i--) {
+		const speed = speeds[i]!;
 		if (speed < fastest) {
 			yield speed;
 		}
@@ -1968,7 +1968,7 @@ export const throughJumpers = (
 		let pullUp: ReturnType<typeof planPullUp>;
 		if (drib && b < k - 1 && A && !A.v1) {
 			const pickup = ball[b + 1]!.t0;
-			for (const speed of pullUpSpeeds(approach)) {
+			for (const speed of driftSpeeds(approach)) {
 				pullUp = planPullUp(moves[a - 1], A, pickup, f.t0, off, speed);
 				if (pullUp) {
 					approach = speed;
@@ -2017,20 +2017,22 @@ export const throughJumpers = (
 		if (vd < CATCH_LEAST * 0.4 || (!came && A && A.t1 > from)) {
 			continue;
 		}
-		const T = came
-			? { ...S }
-			: {
-					x: S.x + (ux * vd * DRIFT_STEP) / 2000,
-					y: S.y + (uy * vd * DRIFT_STEP) / 2000,
-				};
 		const past = pastArc(tr.team, S);
-		const pastT = pastArc(tr.team, T);
-		if (!came && (past >= 0 ? pastT < ARC_CLEAR : pastT > -ARC_CLEAR)) {
-			continue;
-		}
 		const air = (down - off) / 1000;
 		const N = nx >= 0 ? moves[nx]! : undefined;
 		const landing = (speed: number) => {
+			// A slower dip also moves takeoff. Check the arc and landing
+			// from the same candidate before changing any moves.
+			const T = came
+				? S
+				: {
+						x: S.x + (ux * speed * DRIFT_STEP) / 2000,
+						y: S.y + (uy * speed * DRIFT_STEP) / 2000,
+					};
+			const pastT = pastArc(tr.team, T);
+			if (!came && (past >= 0 ? pastT < ARC_CLEAR : pastT > -ARC_CLEAR)) {
+				return;
+			}
 			const Y = { x: T.x + ux * speed * air, y: T.y + uy * speed * air };
 			// Down, he brakes to a stop - or, off on his next run first, on into it.
 			let end = down + (1000 * speed) / LAND_BRAKE;
@@ -2057,7 +2059,7 @@ export const throughJumpers = (
 			if ([Y, E].some((q) => offFloor(q))) {
 				return;
 			}
-			return { Y, E, end, p };
+			return { T, Y, E, end, p };
 		};
 		// A provisional stop can cap the approach below the drift draw.
 		// Try the draw, then lower SportVU quantiles when landing space
@@ -2066,7 +2068,7 @@ export const throughJumpers = (
 		if (pullUp && A) {
 			const pickup = ball[b + 1]!.t0;
 			const fastest = A.t0 === pickup ? drawn : vd;
-			for (const speed of pullUpSpeeds(fastest)) {
+			for (const speed of driftSpeeds(fastest)) {
 				const candidate = landing(speed);
 				if (!candidate) {
 					continue;
@@ -2082,11 +2084,21 @@ export const throughJumpers = (
 				}
 			}
 		}
-		finish ??= landing(vd);
+		if (!came) {
+			for (const speed of driftSpeeds(vd, drib ? DRIFT_DRIB : DRIFT_HELD)) {
+				finish = landing(speed);
+				if (finish) {
+					vd = speed;
+					break;
+				}
+			}
+		} else {
+			finish ??= landing(vd);
+		}
 		if (!finish) {
 			continue;
 		}
-		const { Y, E, end, p } = finish;
+		const { T, Y, E, end, p } = finish;
 		const laid: Move[] = [];
 		if (came) {
 			if (pullUp) {
