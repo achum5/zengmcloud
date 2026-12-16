@@ -455,6 +455,10 @@ const COURT_AGAIN_MS = [2000, 5000, 15_000];
 // (The camera into the log once it has been left alone this long, ms.)
 const CAMERA_TOLD_MS = 1500;
 
+// (The longest a phone's staging waits for its page's own start, ms - see
+// pageStarted: Ben's iPhone 15 made its picture ready in 3-11 s.)
+const START_HELD_MOST_MS = 15_000;
+
 type Props = {
 	// The game's full play-by-play, never consumed.
 	events: any[] | undefined;
@@ -737,6 +741,26 @@ const CourtHere = ({
 	// courtGame.ts endStart).
 	const stagingWants = useRef<() => Wants | undefined>(undefined);
 	const startOver = useRef(false);
+	// THE PAGE'S OWN START OVER - its picture made ready (the court says
+	// "shown") - and the game staged only from then, on a phone (see
+	// stageCourt.ts START ORDER). Or not by START_HELD_MOST_MS: staged all the
+	// same, not left waiting on a picture that does not come.
+	const pageStarted = useRef(false);
+	useEffect(() => {
+		pageStarted.current = false;
+		const t = setTimeout(() => {
+			if (!pageStarted.current) {
+				pageStarted.current = true;
+				logLine(
+					`staging no longer held: the picture not made ready in ${START_HELD_MOST_MS / 1000} s`,
+				);
+				stagingWantsMore();
+			}
+		}, START_HELD_MOST_MS);
+		return () => {
+			clearTimeout(t);
+		};
+	}, [gid]);
 	const { timeline: latestTl } = useStaged<Staged>(
 		events,
 		roster,
@@ -829,6 +853,7 @@ const CourtHere = ({
 	stagingWants.current = () => ({
 		at: partOn,
 		ahead: startOver.current || !pacedHere(),
+		held: !pageStarted.current && pacedHere(),
 	});
 	useEffect(() => {
 		stagingWantsMore();
@@ -1200,7 +1225,13 @@ const CourtHere = ({
 		onJump,
 		onLost,
 		onCut,
-		onShown,
+		onShown: () => {
+			if (!pageStarted.current) {
+				pageStarted.current = true;
+				stagingWantsMore();
+			}
+			onShown?.();
+		},
 		report,
 		authored: authoredProp,
 		setIntro,

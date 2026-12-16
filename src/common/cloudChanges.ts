@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1469,
+		date: "2026-12-16",
+		text: "3D games on phones: the game is worked out only once the court's picture is ready, instead of both at the same moment, so a phone no longer runs out of memory and reloads the page a few seconds into the pregame show. The pregame show may run a few seconds longer while it does.",
+	},
+	{
 		n: 1468,
 		date: "2026-12-15",
 		text: "3D games: the man guarding the ball stays between his man and the basket the way NBA defenders do, instead of standing behind a ball handler who has walked past him.",

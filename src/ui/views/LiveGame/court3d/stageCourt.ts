@@ -105,8 +105,9 @@ export type StagingWatch = {
 // iPhone, 12-11: part 1 staged while the other was in the third quarter,
 // part 2 still staging when it went on to the fourth). What it staged is
 // checked against the other court's part by part (see follow.ts's
-// stagedFully), from whatever part each started at.
-export type Wants = { at: number; ahead: boolean };
+// stagedFully), from whatever part each started at. `held`: its page's own
+// start still under way - nothing of it staged yet (see START ORDER).
+export type Wants = { at: number; ahead: boolean; held?: boolean };
 
 // A GAME STAGED AS IT IS WATCHED (PACED). Staging is the heaviest thing a
 // phone does for the game: under Safari's JavaScriptCore the worker at it
@@ -129,20 +130,37 @@ export type Wants = { at: number; ahead: boolean };
 // Court3D's start), then the parts after it, one after another, a worker
 // at a time.
 export const pacedHere = (): boolean => stagersHere() <= 2;
+// THE PAGE'S OWN START FIRST (START ORDER). The page comes up for a game -
+// its court built and sent to the card under black, the pregame show's
+// heads made, their pictures painted, the code for all of it compiled - at
+// the very moment the worker staging the game starts up beside it, its own
+// code compiled and its memory climbing from the first line: the two
+// heaviest things the game does, at once, on top of each other, each
+// slower for the other on a phone's few cores. Ben's iPhone 15 let go of
+// the page 4-10 s in, not a frame begun, game after game (12-15, 12-16) -
+// where his games of 12-11, the page made ready in 3 s, lived through all
+// of their first part's staging after it. So on a phone nothing is staged
+// for a page till its own start is over (`held`, as Court3D says: its
+// picture made ready) - then the part it is on, the worker with the phone
+// to itself, and the page's start over all the sooner.
 // What the game's watchers want staged now: the part the first of them is
 // in, and whether the parts after it are wanted. A watcher that does not
 // say wants all of it, from the start - and with no watcher at all (a game
 // staged ahead, or kept once its page is gone), all of it, on from what
 // there is.
-const wantsOf = (st: Staging): { at: number | undefined; ahead: boolean } => {
+const wantsOf = (
+	st: Staging,
+): { at: number | undefined; ahead: boolean; held: boolean } => {
 	let at: number | undefined;
 	let ahead = st.watching.size === 0;
+	let held = false;
 	for (const one of st.watching) {
-		const w = one.w?.wants?.() ?? { at: 0, ahead: true };
+		const w: Wants = one.w?.wants?.() ?? { at: 0, ahead: true };
 		at = Math.min(at ?? Infinity, w.at);
 		ahead ||= w.ahead;
+		held ||= w.held === true;
 	}
-	return { at, ahead };
+	return { at, ahead, held };
 };
 // The part to stage next, of `n`, the game so far parts `first` to `last`
 // (none staged: `last` < `first`) - `fresh`, a game staged afresh from it,
@@ -153,10 +171,11 @@ const nextPart = (
 	last: number,
 	n: number,
 ): { k: number; fresh: boolean } | undefined | null => {
-	const { at, ahead } = wantsOf(st);
+	const { at, ahead, held } = wantsOf(st);
 	const want = at === undefined ? undefined : Math.min(at, n - 1);
 	if (last < first) {
-		return { k: want ?? 0, fresh: true };
+		// (Not till its page's own start is over: see START ORDER.)
+		return held ? undefined : { k: want ?? 0, fresh: true };
 	}
 	if (want !== undefined && (want < first || want > last + 1)) {
 		return { k: want, fresh: true };
@@ -597,10 +616,17 @@ const run = async (
 			}
 			if (next === undefined) {
 				const from = performance.now();
+				// (None of it in yet: its page's own start first - see START
+				// ORDER - and nothing else staged meanwhile either.)
+				const starting = last < first;
 				logLine(
-					`staging: parts ${first + 1}-${last + 1} of ${parts.length} in, waits till the game wants more`,
+					starting
+						? "staging: held till the page's own start is over"
+						: `staging: parts ${first + 1}-${last + 1} of ${parts.length} in, waits till the game wants more`,
 				);
-				st.quiet?.();
+				if (!starting) {
+					st.quiet?.();
+				}
 				await once(
 					st,
 					() => nextPart(st, first, last, parts.length) !== undefined,
@@ -609,7 +635,9 @@ const run = async (
 					throw abandoned();
 				}
 				logLine(
-					`staging: wanted again after ${((performance.now() - from) / 1000).toFixed(0)} s`,
+					starting
+						? `staging: the page's start over after ${((performance.now() - from) / 1000).toFixed(1)} s, staged from now`
+						: `staging: wanted again after ${((performance.now() - from) / 1000).toFixed(0)} s`,
 				);
 				continue;
 			}
@@ -1036,7 +1064,10 @@ export const stageCourt = (
 		);
 		return stageLines(full, key, lines, w);
 	}
-	const st = begin(full, key);
+	// (Begun once its page watches it - a moment on, after `watch` below: what
+	// that page wants of it asked from its very first part, which waits for
+	// the page's own start - see START ORDER.)
+	const st = begin(full, key, undefined, w ? Promise.resolve() : undefined);
 	if (key !== undefined) {
 		const was = kept;
 		kept = st;
