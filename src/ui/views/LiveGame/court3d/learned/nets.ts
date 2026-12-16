@@ -203,6 +203,11 @@ export type Settings = {
 	// draw less and more this - onBall.ts ON_BALL_PLACE_BAND if unsaid, 0
 	// off.)
 	onBallPlace?: number;
+	// (And how hard he is kept no further round the man with it than his own
+	// draw among NBA men on the ball - onBall.ts ON_BALL_ROUND_W if unsaid, 0
+	// off - and from what share on that draw is: ON_BALL_ROUND_FROM.)
+	onBallRoundW?: number;
+	onBallRoundFrom?: number;
 	// (How hard the man with it who is to pass it is kept to going in no
 	// earlier before his throw than NBA passers did - driveLate.ts
 	// DRIVE_LATE_W if unsaid, 0 off.)

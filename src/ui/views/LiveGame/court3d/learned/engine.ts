@@ -33,6 +33,8 @@ import {
 	ON_BALL_KEEP,
 	ON_BALL_PACE,
 	ON_BALL_PLACE_BAND,
+	ON_BALL_ROUND_FROM,
+	ON_BALL_ROUND_W,
 	ON_BALL_W,
 	lineBy,
 	lineClass,
@@ -40,6 +42,7 @@ import {
 	onBallBy,
 	onBallAt,
 	onBallClass,
+	onBallRound,
 } from "./onBall.ts";
 import {
 	MATE_RIM,
@@ -1023,6 +1026,12 @@ type Scoring = {
 	lA: number;
 	lB: number;
 	lnW: number;
+	rnOn: boolean;
+	rnX: number;
+	rnY: number;
+	rnCos: number;
+	rnSin: number;
+	rnW: number;
 	olO: number;
 	olD: number;
 	OL: typeof OPEN_LANE;
@@ -1109,6 +1118,12 @@ const scoreMoves = (m: Scoring): void => {
 		lA,
 		lB,
 		lnW,
+		rnOn,
+		rnX,
+		rnY,
+		rnCos,
+		rnSin,
+		rnW,
 		olO,
 		olD,
 		OL,
@@ -1228,6 +1243,29 @@ const scoreMoves = (m: Scoring): void => {
 			}
 			const miss = Math.max(0, e - lB, lA - e);
 			l[k] = l[k]! - (lnW * miss * miss) / gVar2;
+		}
+		if (rnOn) {
+			// (Off his share of the way in by as far as he is from the
+			// nearest spot within it.)
+			const mx = C4[k * 8 + 2 * (AHEAD - 1)]!;
+			const my = C4[k * 8 + 2 * (AHEAD - 1) + 1]!;
+			const bx = x0 + mx * c - my * s - rnX;
+			const by = y0 + mx * s + my * c - rnY;
+			const ax = RIM_X - rnX;
+			const ay = RIM_Y - rnY;
+			const ab = Math.sqrt((ax * ax + ay * ay) * (bx * bx + by * by));
+			if (ab > 1e-9) {
+				const cosT = (ax * bx + ay * by) / ab;
+				if (cosT < rnCos) {
+					const sinT = Math.abs(ax * by - ay * bx) / ab;
+					const b = Math.sqrt(bx * bx + by * by);
+					// (sin and cos of how much further round he is.)
+					const sinO = sinT * rnCos - cosT * rnSin;
+					const cosO = cosT * rnCos + sinT * rnSin;
+					const miss = cosO > 0 ? b * sinO : b;
+					l[k] = l[k]! - (rnW * miss * miss) / gVar2;
+				}
+			}
 		}
 		if (olO >= 0) {
 			const mx = C4[k * 8 + 2 * (olD - 1)]!;
@@ -1452,6 +1490,10 @@ export const playLearned = (
 	// ON_BALL_AT.)
 	const placeRng = rngOf((seed ^ 0x3c6ef372) >>> 0);
 	const placeU = Array.from({ length: 10 }, () => placeRng.normal());
+	// (And each man's draw for how far round the man with it he may be:
+	// onBall.ts ON_BALL_ROUND.)
+	const roundRng = rngOf((seed ^ 0xc2b2ae35) >>> 0);
+	const roundU = Array.from({ length: 10 }, () => roundRng.normal());
 	// (And the man with it for how far in he may go before his throw:
 	// driveLate.ts.)
 	const lateRng = rngOf((seed ^ 0x85ebca6b) >>> 0);
@@ -3307,6 +3349,13 @@ export const playLearned = (
 			// man on the one with it - or on the one it is flying to - as far
 			// from him 0.4 s on as NBA men in his place were.
 			const obW = cfg.onBallW ?? ON_BALL_W;
+			// (And no further round him than they were: ON_BALL_ROUND.)
+			const rnW = cfg.onBallRoundW ?? ON_BALL_ROUND_W;
+			let rnOn = false;
+			let rnX = 0;
+			let rnY = 0;
+			let rnCos = 1;
+			let rnSin = 0;
 			const ob = holder >= 0 ? holder : flight ? flight.to : -1;
 			if (
 				cH === 0 &&
@@ -3367,6 +3416,39 @@ export const playLearned = (
 				}
 				cX = wayAt(ob, t + cH, 0);
 				cY = wayAt(ob, t + cH, 1);
+				// (Round him: no further than his own draw among NBA men on
+				// the ball, by how fast the man with it is going in - not
+				// the man on a driver to the rim, whom beat.ts has.)
+				if (holder >= 0 && rnW > 0 && !(beatM >= 0 && i === beatM)) {
+					roundU[i] =
+						ON_BALL_KEEP * roundU[i]! +
+						Math.sqrt(1 - ON_BALL_KEEP * ON_BALL_KEEP) * roundRng.normal();
+					const from = cfg.onBallRoundFrom ?? ON_BALL_ROUND_FROM;
+					// (How fast he is going in over the last 0.2 s up to where
+					// the man is scored, as the table was read.)
+					const ft = Math.max(0, t + cH - 2);
+					const vin =
+						t + cH - ft < 1
+							? 0
+							: (Math.hypot(
+									wayAt(ob, ft, 0) - RIM_X,
+									wayAt(ob, ft, 1) - RIM_Y,
+								) -
+									Math.hypot(cX - RIM_X, cY - RIM_Y)) /
+								((t + cH - ft) / 10);
+					const deg = onBallRound(
+						rc,
+						vin,
+						d0,
+						from + (1 - from) * normalCdf(roundU[i]!),
+					);
+					const a = (Math.min(180, Math.max(0, deg)) * Math.PI) / 180;
+					rnOn = true;
+					rnX = cX;
+					rnY = cY;
+					rnCos = Math.cos(a);
+					rnSin = Math.sin(a);
+				}
 			}
 			// ROOM FOR THE MAN WITH IT (mateRoom.ts): a mate off the ball no
 			// nearer him 0.4 s on than his own share of NBA mates were - not
@@ -3646,6 +3728,12 @@ export const playLearned = (
 				lA,
 				lB,
 				lnW,
+				rnOn,
+				rnX,
+				rnY,
+				rnCos,
+				rnSin,
+				rnW,
 				olO,
 				olD,
 				OL,
