@@ -766,11 +766,35 @@ const nearest = (
 	return Math.hypot(A.x + dx * u - Q.x, A.y + dy * u - Q.y);
 };
 
+// With constant braking the relative path is quadratic. Its greatest
+// deviation from the chord occurs at the midpoint. Subdivide only when
+// that deviation could change the clearance decision.
+const clearBrake = (
+	relative: (t: number) => { x: number; y: number },
+	start: number,
+	end: number,
+	near: number,
+): boolean => {
+	const a = relative(start);
+	const b = relative(end);
+	const mid = (start + end) / 2;
+	const m = relative(mid);
+	const gap = nearest(a, b, { x: 0, y: 0 });
+	const error = Math.hypot(m.x - (a.x + b.x) / 2, m.y - (a.y + b.y) / 2);
+	if (gap >= near + error) {
+		return true;
+	}
+	if (gap + error < near || error < 1e-6) {
+		return false;
+	}
+	return clearBrake(relative, start, mid, near) && clearBrake(relative, mid, end, near);
+};
+
 // How a run is laid on up into a jump (see upThrough).
 type FlightPoint = { t: number; x: number; y: number };
 
 type UpThrough = {
-	landingBrake?: Pick<Move, "from" | "to">;
+	landingBrake?: Pick<Move, "from" | "to"> & { start: number; end: number; shooter: Track };
 	flight?: [FlightPoint, FlightPoint];
 	// Kept this far (feet) off each of these, at the least, where he goes
 	// - and, `bend`, bent by the first of them as he goes up if he must.
@@ -1088,6 +1112,17 @@ const upThrough = (
 			if (brake && p === 0 && nearest(brake.from, brake.to, E) < o.near) {
 				continue;
 			}
+			if (brake && p > 0 && end > brake.start) {
+				const relative = (t: number) => {
+					const q = spotAt(brake.shooter, t);
+					const u = (t - down) / (end - down);
+					const distance = ((t - down) * (v + (p - v) * u / 2)) / 1000;
+					return Pt(Y.x + w.x * distance - q.x, Y.y + w.y * distance - q.y);
+				};
+				if (!clearBrake(relative, brake.start, Math.min(end, brake.end), o.near)) {
+					continue;
+				}
+			}
 			// (On the floor still - and the play's next run of his, from
 			// where he comes to, no harder than it had him make it: or,
 			// `give`, set off on from there as soon as he is stood, if that
@@ -1328,7 +1363,13 @@ export const throughContests = (
 			const S = [spotAt(shooter, r), atDown];
 			const landingBrake =
 				brake && brake.t1 > down
-					? { from: brake.t0 < down ? atDown : brake.from, to: brake.to }
+					? {
+							from: brake.t0 < down ? atDown : brake.from,
+							to: brake.to,
+							start: Math.max(brake.t0, down),
+							end: brake.t1,
+							shooter,
+						}
 					: undefined;
 			if (landingBrake) {
 				S.push(landingBrake.to);

@@ -896,7 +896,7 @@ describe("closing out through the shot", () => {
 		assert.isAtLeast(gap, 1.5 - 1e-6);
 	});
 
-	test("a closeout stops clear of lateral travel through the landing brake", () => {
+	const checkLateralBrake = (running: boolean) => {
 		for (const side of [-1, 1]) {
 			// Upper-decile SportVU drift, then brake at 15 ft/s².
 			const at = (t: number) => ({
@@ -922,18 +922,37 @@ describe("closing out through the shot", () => {
 					v1: 0,
 				},
 			];
-			const d = defender([closeout()], [contest]);
+			const moves = [closeout()];
+			if (running) {
+				moves.push({
+					...run(down + 100, 3800, 60, 60 + side * 15),
+					from: { x: 60, y: 25 },
+					to: { x: 60 + side * 15, y: 25 },
+				});
+			}
+			const d = defender(moves, [contest]);
 			const tracks = new Map([[1, shooter], [2, d]]);
 			assert.strictEqual(throughContests(tracks, shot), 1);
 			assert.deepEqual(spotAt(d, 2000), { x: 60, y: 25 });
+			if (running) {
+				assert.isAbove(d.moves.at(-1)!.v0!, 0);
+			}
 			let gap = Infinity;
-			for (let t = 2400; t <= 2700; t++) {
+			for (let t = 2400; t <= (running ? down + 100 : 2700); t++) {
 				const a = spotAt(shooter, t);
 				const b = spotAt(d, t);
 				gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y));
 			}
 			assert.isAtLeast(gap, 1.5 - 1e-6);
 		}
+	};
+
+	test("a closeout stops clear of lateral travel through the landing brake", () => {
+		checkLateralBrake(false);
+	});
+
+	test("a closeout clears a drifting shooter while braking into a run", () => {
+		checkLateralBrake(true);
 	});
 
 	const checkLanding = (exitSpeed: number) => {
