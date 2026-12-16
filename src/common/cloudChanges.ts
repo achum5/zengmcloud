@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1466,
+		date: "2026-12-16",
+		text: "3D games: a player who picks up his dribble late and pulls up stops gliding forward once his jump has started, and the game now knows exactly where a player jogging at an even pace is, so what happens around him lines up with where he is drawn.",
+	},
+	{
 		n: 1465,
 		date: "2026-12-16",
 		text: "Schedule calendar: every game still to play shows its point spread, the same line as in Upcoming Games below it, not only the next game. College schools' calendars too, and the dashboard's calendar.",

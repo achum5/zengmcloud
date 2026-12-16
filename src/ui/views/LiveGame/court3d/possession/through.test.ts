@@ -195,6 +195,8 @@ describe("on through the catch", () => {
 			[1, 16, 0, 1500],
 			[1, 3.3, 800, 1500],
 			[1, 16, 0, 1100],
+			[1, 16, 0, 1550],
+			[1, 16, 0, 1570],
 			[1, 8.18, 365, 1064, 1538],
 		] as const) {
 			const x = 22;
@@ -216,23 +218,31 @@ describe("on through the catch", () => {
 					to: { x: 5.25, y: 25, z: 10 },
 				},
 			];
+			const repeated = structuredClone(shooter);
+			const repeatedTracks = new Map([[1, repeated]]);
+			const segments: BallSeg[] = [
+				ball[0]!,
+				ball[1]!,
+				{ kind: "hold", t0: 1600, pid: 1, style: "hold" },
+				ball[2]!,
+			];
+			const interrupted = structuredClone(segments);
+			interrupted[1] = { kind: "hold", t0: pickup, pid: 2, style: "hold" };
+			assert.strictEqual(throughPullUps(repeatedTracks, interrupted), 0);
+			assert.deepEqual(repeated.moves, shooter.moves);
+
 			const tracks = new Map([[1, shooter]]);
 			assert.strictEqual(
 				throughPullUps(tracks, ball),
 				arrival === pickup ? 1 : 0,
 			);
-			if (arrival !== pickup) {
-				// A second hold marker does not start a second pickup.
-				const repeated = structuredClone(shooter);
-				const segments: BallSeg[] = [
-					ball[0]!,
-					ball[1]!,
-					{ kind: "hold", t0: 1600, pid: 1, style: "hold" },
-					ball[2]!,
-				];
-				throughJumpers(new Map([[1, repeated]]), segments);
-				assert.strictEqual(repeated.moves[0]!.t1, pickup);
+			if (pickup >= 1550) {
+				// Even an already active dip reserves the final 60 ms for set.
+				assert.isAtMost(shooter.moves[1]!.t1, 1830 - 60);
 			}
+			// Redundant hold markers must preserve the original pickup and pace.
+			throughPullUps(repeatedTracks, segments);
+			assert.deepEqual(repeated.moves, shooter.moves);
 			// A required run before landing rules out the drift. Planning
 			// the gather must leave the original approach intact in that case.
 			const blocked = structuredClone(shooter);
@@ -243,11 +253,14 @@ describe("on through the catch", () => {
 			assert.deepEqual(blocked.moves, before);
 
 			assert.strictEqual(throughJumpers(tracks, ball), 1);
+			throughJumpers(repeatedTracks, segments);
+			assert.deepEqual(repeated.moves, shooter.moves);
 			const drive = shooter.moves[0];
 			const airIndex = shooter.moves.findIndex((m) => m.t0 === 1830);
 			const plant = shooter.moves[airIndex - 1];
 			const air = shooter.moves[airIndex];
-			const sample = shooter.moves.find((m) => m.t0 <= 1500 && m.t1 > 1500)!;
+			const at = Math.max(pickup, 1500);
+			const sample = shooter.moves.find((m) => m.t0 <= at && m.t1 > at)!;
 			assert.isTrue(sample.steady);
 			const shape = evenShape(
 				Math.abs(sample.to.x - sample.from.x),
@@ -255,11 +268,13 @@ describe("on through the catch", () => {
 				sample.v0,
 				sample.v1,
 			);
-			const pace = paceAlong(shape, (1500 - sample.t0) / 1000);
+			const pace = paceAlong(shape, (at - sample.t0) / 1000);
 			assert.closeTo(pace, drive!.v1!, 1e-6);
 			assert.strictEqual(plant!.t0, 1700);
 			if (distance === 16) {
-				assert.closeTo(drive!.v1!, 5.7, 1e-6);
+				// Interpolate between the measured -600 and -400 ms speeds.
+				const expected = 5.7 - ((at - 1500) / 200) * (5.7 - 4.8);
+				assert.closeTo(drive!.v1!, expected, 1e-6);
 				assert.closeTo(plant!.v0!, 4.8, 1e-6);
 			} else {
 				assert.closeTo(Math.abs(drive!.to.x - x), distance * 0.4, 1e-6);
@@ -280,6 +295,12 @@ describe("on through the catch", () => {
 				const travel = (m.from.x - m.to.x) * sign;
 				const expected = ((m.v0! + m.v1!) * (m.t1 - m.t0)) / 2000;
 				assert.closeTo(travel, expected, 1e-6);
+				const mid = spotAt(shooter, (m.t0 + m.t1) / 2);
+				assert.closeTo(
+					(m.from.x - mid.x) * sign,
+					((3 * m.v0! + m.v1!) * (m.t1 - m.t0)) / 8000,
+					1e-6,
+				);
 				assert.isAtLeast(m.v0!, m.v1!);
 			}
 		}
@@ -456,6 +477,9 @@ describe("on through the catch", () => {
 			1e-6,
 			"covered at the average of the two paces",
 		);
+		// At half time he has covered less than half the distance.
+		const mid = spotAt(tr, (up.t0 + up.t1) / 2);
+		assert.closeTo(mid.x - up.from.x, ((3 * up.v0! + up.v1!) * T) / 8, 1e-6);
 		// (The rest of the run on from there at that pace, there on time.)
 		const rest = tr.moves[tr.moves.indexOf(up) + 1]!;
 		assert.strictEqual(rest.v0, up.v1);

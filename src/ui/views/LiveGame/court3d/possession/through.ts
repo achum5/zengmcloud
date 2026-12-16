@@ -30,7 +30,13 @@
 import type { Act, BallSeg, Move, Track } from "../director.ts";
 import { COURT_H, COURT_W, depthOf, inPlay, rimX } from "../geometry.ts";
 import { RIM_INSET } from "../../courtSpots.ts";
-import { alongShape, paceAlong, runMs, runShape } from "../motion.ts";
+import {
+	alongShape,
+	evenShape,
+	paceAlong,
+	runMs,
+	runShape,
+} from "../motion.ts";
 import type { AnimName } from "../poses.ts";
 
 // A run into the catch: at least this far (feet), ended no more than this
@@ -135,6 +141,9 @@ const len = (m: Move) => Math.hypot(m.to.x - m.from.x, m.to.y - m.from.y);
 // By when, after `t`, something of his wants him stood on his spot: as it
 // starts (a move with his feet set), or - up into the air off it - a moment
 // before he goes up.
+const setAt = (a: Act): number =>
+	a.jump ? Math.max(a.t0, a.t0 + a.jump[0] * (a.t1 - a.t0) - UP_SET) : a.t0;
+
 const standBy = (acts: readonly Act[], t: number): number => {
 	let by = Infinity;
 	for (const a of acts) {
@@ -147,10 +156,7 @@ const standBy = (acts: readonly Act[], t: number): number => {
 		) {
 			continue;
 		}
-		const at = a.jump
-			? Math.max(a.t0, a.t0 + a.jump[0] * (a.t1 - a.t0) - UP_SET)
-			: a.t0;
-		by = Math.min(by, at);
+		by = Math.min(by, setAt(a));
 	}
 	return by;
 };
@@ -366,6 +372,7 @@ export const carryThrough = (
 	// A pass he catches: gathered as a man with it in his hands does (see
 	// HELD_GATHER_MOST).
 	caught = false,
+	shot?: Act,
 ): boolean => {
 	if (caught && setOffInto(tr, tc)) {
 		return true;
@@ -401,7 +408,9 @@ export const carryThrough = (
 	const ux = (m.to.x - m.from.x) / L;
 	const uy = (m.to.y - m.from.y) / L;
 	// Stood by the next thing that wants him stood, or the next run of his.
-	const stand = standBy(tr.acts, tc);
+	// standBy only sees upcoming acts. A pickup during the shooting dip
+	// must still finish its ground gather before the scheduled takeoff.
+	const stand = Math.min(standBy(tr.acts, tc), shot ? setAt(shot) : Infinity);
 	let j = -1;
 	for (let i = k + 1; i < moves.length; i++) {
 		if (len(moves[i]!) >= STOOD) {
@@ -587,6 +596,25 @@ export const throughPasses = (
 	return n;
 };
 
+// The first hold after the final bounce is the pickup. Later hold
+// markers leave it unchanged. Never look through a pass or another owner.
+const lastDribbleBefore = (
+	ball: readonly BallSeg[],
+	shot: number,
+	pid: number,
+): number => {
+	for (let i = shot - 1; i >= 0; i--) {
+		const seg = ball[i]!;
+		if (seg.kind !== "hold" || seg.pid !== pid) {
+			break;
+		}
+		if (seg.style !== "hold") {
+			return i;
+		}
+	}
+	return -1;
+};
+
 // Every jumper off the dribble - a pull-up - laid on through his pick-up:
 // still going as he takes it into his hands, the stride or two of his
 // gather under him, stopped on the play's spot a moment before he goes up.
@@ -604,24 +632,18 @@ export const throughPullUps = (
 			continue;
 		}
 		const pid = f.from.pid;
-		const up = ball[k - 1]!;
-		const was = ball[k - 2]!;
-		if (
-			up.kind !== "hold" ||
-			up.pid !== pid ||
-			up.style !== "hold" ||
-			was.kind !== "hold" ||
-			was.pid !== pid ||
-			was.style === "hold"
-		) {
+		const last = lastDribbleBefore(ball, k, pid);
+		if (last < 0 || last === k - 1) {
 			continue;
 		}
+		const up = ball[last + 1]!;
 		// (His shot: up off the floor with it.)
 		const tr = tracks.get(pid);
 		const shot = tr?.acts.find(
 			(a) => a.jump !== undefined && a.t0 <= f.t0 && a.t1 >= f.t0,
 		);
-		if (tr && shot && carryThrough(tr, up.t0, spacing)) {
+		const jumper = shot?.anim.startsWith("shoot") ? shot : undefined;
+		if (tr && shot && carryThrough(tr, up.t0, spacing, false, jumper)) {
 			n++;
 		}
 	}
@@ -700,7 +722,16 @@ const STOOD_LEAST = 50;
 // (No run in faster than this on average, feet a second.)
 const TOP_RUN = 18;
 
-// Where a man is at t, as his moves have him (evenly along each).
+const moveShape = (m: Move, distance: number) =>
+	(m.steady ? evenShape : runShape)(
+		distance,
+		(m.t1 - m.t0) / 1000,
+		m.v0 ?? 0,
+		m.v1 ?? 0,
+	);
+
+// Keep ordinary staging linear. A steady drive or gather already has
+// an explicit pace curve, so sample it as the player evaluator does.
 export const spotAt = (tr: Track, t: number): { x: number; y: number } => {
 	let at = tr.start;
 	for (const m of tr.moves) {
@@ -708,7 +739,11 @@ export const spotAt = (tr: Track, t: number): { x: number; y: number } => {
 			break;
 		}
 		if (t < m.t1 && m.t1 > m.t0) {
-			const u = (t - m.t0) / (m.t1 - m.t0);
+			const L = m.steady ? len(m) : 0;
+			const u =
+				L > 0
+					? alongShape(moveShape(m, L), (t - m.t0) / 1000) / L
+					: (t - m.t0) / (m.t1 - m.t0);
 			return {
 				x: m.from.x + (m.to.x - m.from.x) * u,
 				y: m.from.y + (m.to.y - m.from.y) * u,
@@ -1798,22 +1833,8 @@ export const throughJumpers = (
 			continue;
 		}
 		// (Off the dribble: it on the floor in his hands before he went up.)
-		let b = k - 1;
-		for (;;) {
-			const h = ball[b];
-			if (
-				b <= 0 ||
-				h?.kind !== "hold" ||
-				h.pid !== tr.pid ||
-				h.style !== "hold"
-			) {
-				break;
-			}
-			b--;
-		}
-		const was = ball[b]!;
-		const drib =
-			was.kind === "hold" && was.pid === tr.pid && was.style !== "hold";
+		const b = lastDribbleBefore(ball, k, tr.pid);
+		const drib = b >= 0;
 		let vd = quantileAt(
 			drib ? DRIFT_DRIB : DRIFT_HELD,
 			hash01(tr.pid * 61 + 5, off),
@@ -2071,8 +2092,7 @@ const goingAt = (
 		}
 		const L = len(m);
 		if (t < m.t1 && L >= STOOD) {
-			const T = (m.t1 - m.t0) / 1000;
-			const r = runShape(L, T, m.v0 ?? 0, m.v1 ?? 0);
+			const r = moveShape(m, L);
 			const s = (t - m.t0) / 1000;
 			const d = alongShape(r, s);
 			const u = { x: (m.to.x - m.from.x) / L, y: (m.to.y - m.from.y) / L };
