@@ -78,11 +78,10 @@ BARE = np.isin(B.wear, (0, 1, 5))
 # streetIn): his uniform's cloth, as baked (wear 2, its points' garb 16 its
 # jersey, 17 its shorts - meshBody.ts GARB), and his skin as he shows it in
 # his uniform. (His jersey all but hidden under it: only what of it is up
-# under its hem, as he bends, is seen - not his skin.)
+# under its hem, as he bends, is seen - and up top, his skin: see up_top.)
 GARB_OF = B.face[:, 0] // 8
 KIT_SHORTS = (B.wear == 2) & (GARB_OF[B.tris[:, 0]] == 17)
 KIT_JERSEY = (B.wear == 2) & (GARB_OF[B.tris[:, 0]] == 16)
-KIT_SHOWN = np.isin(B.wear, (0, 5)) | KIT_SHORTS | KIT_JERSEY
 KIT_TOPS = [t for t in TOPS if str(Z.get(t + "_over", "")) == "kit"]
 
 
@@ -474,10 +473,43 @@ def over_hem(name):
 _worn = {}
 
 
+# HIS JERSEY ONLY ROUND ITS HEM: under a top worn over his uniform his
+# jersey is seen only up under its hem as he bends. Nearer the top's collar
+# and its cuffs than its hem, it is let go, and his skin under it (wear 1)
+# is what the top lies on there, as any top on his bare skin: drawn where it
+# is out from under the top or seen in under its collar. Kept there, the
+# jersey was cloth painted as his skin past his team's neck cut, crumpled
+# round the foot of his neck and stood off it - jagged at the ends of the
+# collar, the inside of the top's back through it (Alex, 2026-12-16).
+_up = {}
+
+
+def up_top(top):
+	"""Which faces of him (at rest, by their middles) are nearer a top's
+	collar and cuffs than its hem."""
+	if top not in _up:
+		V, T = Z[top + "_V"], Z[top + "_T"]
+		loops = loops_of(T)
+		k = min(range(len(loops)), key=lambda i: V[loops[i].ravel(), 2].mean())
+		rest = np.concatenate([sg for i, sg in enumerate(loops) if i != k])
+		mid = B.P[B.tris].mean(axis=1)
+		hem = seg_dist(mid, V[loops[k][:, 0]], V[loops[k][:, 1]])
+		_up[top] = seg_dist(mid, V[rest[:, 0]], V[rest[:, 1]]) < hem
+	return _up[top]
+
+
+def kit_shown(top):
+	"""His faces that may be drawn with a top worn over his uniform: his
+	skin as he shows it in his uniform, its shorts, and up top his jersey's
+	skin under it in place of the jersey (see up_top)."""
+	up = up_top(top)
+	return np.isin(B.wear, (0, 5)) | KIT_SHORTS | (KIT_JERSEY & ~up) | ((B.wear == 1) & up)
+
+
 def worn(top, bottom=None):
 	if (top, bottom) not in _worn:
 		if bottom is None:
-			parts = [(Z[top + "_V"], Z[top + "_T"]), (B.P, B.tris[KIT_SHOWN])]
+			parts = [(Z[top + "_V"], Z[top + "_T"]), (B.P, B.tris[kit_shown(top)])]
 		else:
 			parts = [(Z[g + "_V"], Z[g + "_T"]) for g in (top, bottom)] + [(B.P, B.tris[BARE])]
 		_worn[(top, bottom)] = seen.tree(parts)
@@ -510,8 +542,7 @@ for gi, name in enumerate(GARMENTS):
 	# (His uniform under a top worn over it - nearer it than his skin is, it
 	# came out through it as he moved - let go as soon as it is in under it:
 	# but kept so far up from its hem, KIT_UNDER_IN, shown up under it as he
-	# bends; and out past its collar, as his jersey's collar is round the foot
-	# of his neck - let go there, a hole.)
+	# bends. Up top, none of his jersey: see up_top.)
 	kit_pts = np.zeros(B.N, bool)
 	kit_pts[B.tris[kit].ravel()] = True
 	if kit.any():
@@ -535,10 +566,17 @@ for gi, name in enumerate(GARMENTS):
 		under |= BARE & np.isin(np.array(B.kind_name), ["shortsR", "shortsL"])
 	hide_shade[under] |= np.uint32(1 << gi)
 	under &= over_hem(name)
+	# (Over his uniform: none of his jersey up top, and none of his skin
+	# under his uniform but up top - see up_top.)
+	never = np.zeros(len(B.tris), bool)
+	if kit.any():
+		up = up_top(name)
+		never = (KIT_JERSEY & up) | ((B.wear == 1) & ~up)
+		under |= never
 	# (But none of him that can be seen in under it, in any outfit it is
 	# worn in: at its collar and its cuffs his skin, not the inside of its
 	# back through teeth.)
-	look = np.nonzero(under)[0]
+	look = np.nonzero(under & ~never)[0]
 	got = seen.seen(outfits(name), B.P, B.tris[look], seen.tree([(V, T)]))
 	under[look[got]] = False
 	hide[under] |= np.uint32(1 << gi)
@@ -646,7 +684,7 @@ OUTFITS.update({b: ["tee", b] for b in BOTTOMS})
 for outfit, worn in OUTFITS.items():
 	bits = sum(1 << GARMENTS.index(g) for g in worn)
 	# (A top worn over his uniform: with what of it shows under it.)
-	body = B.tris[(KIT_SHOWN if outfit in KIT_TOPS else BARE) & ((hide_shade & bits) == 0)]
+	body = B.tris[(kit_shown(outfit) if outfit in KIT_TOPS else BARE) & ((hide_shade & bits) == 0)]
 	cloth = [T_staff[ranges[g]["faces"][0] : ranges[g]["faces"][0] + ranges[g]["faces"][1]] + B.N for g in worn]
 	tris = np.concatenate([body] + cloth)
 	which = [B.N + i for g in worn if g not in done for i in range(ranges[g]["points"][0], sum(ranges[g]["points"]))]

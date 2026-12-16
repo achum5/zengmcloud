@@ -446,8 +446,10 @@ export const streetIn = (m: Mesh, wear: number) => {
 	if (!f && overKit(wear)) {
 		// A top over his uniform: the faces he shows in his uniform, but
 		// for those the top hides - all of his jersey but what is up under
-		// its hem as he bends (see tools/court3d-body streetwear.py).
-		const kit = SHOWN[1]!;
+		// its hem as he bends - and up top, by its collar, his skin under
+		// his jersey in place of it (see tools/court3d-body streetwear.py
+		// up_top).
+		const kit = [...SHOWN[1]!, WEAR.bare];
 		f = streetFaces(
 			s,
 			[STREET_KIT_TOPS[wear - OVER_KIT_WEAR]!],

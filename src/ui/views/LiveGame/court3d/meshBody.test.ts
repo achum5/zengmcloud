@@ -944,8 +944,8 @@ describe("mesh bodies", () => {
 		}
 		// Each top made to be worn over his uniform (figure.ts Outfit.over):
 		// the top, his shorts and what shows of him - of his jersey under it,
-		// only what is up under its hem and what is seen in under its collar
-		// (his chest and shoulders, not the rest of him).
+		// only what is up under its hem; up top, by its collar, his skin in
+		// place of it (see tools/court3d-body streetwear.py up_top).
 		let jerseyAll = 0;
 		for (let t = 0; t < m.uniform.kind.length; t++) {
 			jerseyAll += garbOf(m, m.uniform.tris[t * 3]!) === GARB.jersey ? 1 : 0;
@@ -973,10 +973,10 @@ describe("mesh bodies", () => {
 			}
 			expect([...garbs], top).toEqual([STREET_GARB[top]]);
 			expect(shorts, top).toBeGreaterThan(200);
-			expect(jersey, top).toBeLessThan(jerseyAll / 2);
-			// (Only what his jersey's armholes and collar leave of his trunk,
-			// under the top.)
-			expect(bareTorso, top).toBeLessThan(100);
+			expect(jersey, top).toBeLessThan(jerseyAll / 10);
+			// (Only what of his trunk is out past the top's collar or seen in
+			// under it.)
+			expect(bareTorso, top).toBeLessThan(250);
 			expect(bareHands, top).toBe(hands);
 		}
 	});

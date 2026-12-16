@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1477,
+		date: "2026-12-16",
+		text: "3D warm-ups: the collar of the warm-up shooting shirt now ends cleanly against a player's neck, with no jagged bits at its ends. His jersey under it no longer shows in pieces through the collar; his own skin is there instead.",
+	},
+	{
 		n: 1476,
 		date: "2026-12-16",
 		text: "3D games: the stubble shadow on a player's cheeks and jaw fades out softly now, instead of ending in a hard line across his face from the corner of his mouth to his ear, and the corner of his jaw is rounded.",
