@@ -55,4 +55,28 @@ describe("a head made off the page", () => {
 		expect(tone.drawn).toBe(true);
 		expect(tone.skin.length).toBe(3);
 	});
+	// (His hair grown out of his head, cut short - his cornrows: none drawn
+	// behind his head, shaggy hair behind them as faces.js has it - his head
+	// bald under his hair, it made a flap of it past his jaw. Drawn, kept.)
+	test("his hair grown short: none drawn behind his head", async () => {
+		const face = generate();
+		face.hair = { ...face.hair, id: "cornrows" };
+		face.hairBg = { ...face.hairBg, id: "shaggy" };
+		face.accessories = { ...face.accessories, id: "none" };
+		const behind = async (grow: boolean) =>
+			(
+				await planHead({
+					face,
+					colors: ["#ce1141", "#000000", "#ffffff"],
+					capOn: false,
+					bare: false,
+					grow,
+					beards: true,
+					drawn: true,
+					sculpt: false,
+				})
+			).tiles[4]!;
+		expect(await behind(false)).toContain("<path");
+		expect(await behind(true)).not.toContain("<path");
+	});
 });

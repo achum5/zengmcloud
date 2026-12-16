@@ -823,8 +823,24 @@ export const headPlan = async ({
 		undrawn.add("eyebrow");
 		undrawn.add("mouth");
 	}
+	const tone = headColors(drawn);
+	// (His hair real hair, grown out of his head - see hairGrown.ts - on a
+	// head built round his drawing, bald under it; not under a cap. Only
+	// cuts groomed in cards so far - see hairCards.ts; the rest drawn.)
+	const growing =
+		grow &&
+		!!drawn.hair?.id &&
+		Object.hasOwn(CARD_FILES, drawn.hair.id) &&
+		drawnHead &&
+		!bare &&
+		!(capOn && CAPS.has(drawn.accessories?.id)) &&
+		(longGrown(drawn.hair?.id) || tone.cut !== "long");
 	// (Long hair, grown, hangs down round the back of his head on its own -
-	// see hairGrown.ts grownCurtain: not what is drawn of it behind him.)
+	// see hairGrown.ts grownCurtain: not what is drawn of it behind him.
+	// Nor, grown short, any drawn behind him - shaggy hair behind his
+	// cornrows: his head is bald under his hair, and what is drawn behind
+	// him made a flap of it past his jaw, its ragged edge his skin's (Alex,
+	// 2026-12-16).)
 	const grownLong =
 		longGrown(drawn.hair?.id) &&
 		drawnHead &&
@@ -832,42 +848,35 @@ export const headPlan = async ({
 		hairCut(drawn.hair?.id) === "long"
 			? !!cutOf(drawn.hair?.id)?.hang
 			: false;
-	const shaped: FaceConfig = grownLong
-		? { ...drawn, hairBg: { ...drawn.hairBg, id: "none" } }
-		: drawnHead && !bare && drawn.hair?.id === "cornrows"
+	const noBg = grownLong || (growing && tone.cut !== "long");
+	const rows = drawnHead && !bare && drawn.hair?.id === "cornrows";
+	const shaped: FaceConfig =
+		noBg || rows
 			? {
 					...drawn,
-					hair: {
-						...drawn.hair,
-						id: lookId("hair", "cornrows", rowsWhole, ROWS_WHOLE),
-					},
+					...(noBg && { hairBg: { ...drawn.hairBg, id: "none" } }),
+					...(rows && {
+						hair: {
+							...drawn.hair,
+							id: lookId("hair", "cornrows", rowsWhole, ROWS_WHOLE),
+						},
+					}),
 				}
 			: drawn;
 	const tiles = layersSvg(shaped, colors, capOn, undrawn, drawnHead);
-	const tone = headColors(drawn);
-	// (His hair real hair, grown out of his head - see hairGrown.ts - on a
-	// head built round his drawing, bald under it; not under a cap. Only
-	// cuts groomed in cards so far - see hairCards.ts; the rest drawn.)
-	const grown =
-		grow &&
-		!!drawn.hair?.id &&
-		Object.hasOwn(CARD_FILES, drawn.hair.id) &&
-		drawnHead &&
-		!bare &&
-		!(capOn && CAPS.has(drawn.accessories?.id)) &&
-		(longGrown(drawn.hair?.id) || tone.cut !== "long")
-			? grownOf(
-					drawn.hair?.id,
-					bytes(tone.hair, DEFAULT_HAIR),
-					bytes(tone.skin, DEFAULT_SKIN),
-					{
-						...tone.style,
-						long: tone.cut === "long",
-						tied: !!CARD_FILES[drawn.hair?.id ?? ""]?.tied,
-						flip: !!drawn.hair?.flip,
-					},
-				)
-			: undefined;
+	const grown = growing
+		? grownOf(
+				drawn.hair?.id,
+				bytes(tone.hair, DEFAULT_HAIR),
+				bytes(tone.skin, DEFAULT_SKIN),
+				{
+					...tone.style,
+					long: tone.cut === "long",
+					tied: !!CARD_FILES[drawn.hair?.id ?? ""]?.tied,
+					flip: !!drawn.hair?.flip,
+				},
+			)
+		: undefined;
 	const skin = bytes(tone.skin, DEFAULT_SKIN);
 	const hair = bytes(tone.hair, DEFAULT_HAIR);
 	return {

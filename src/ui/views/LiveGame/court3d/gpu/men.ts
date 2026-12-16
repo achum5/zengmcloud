@@ -119,6 +119,16 @@ const LEG_KINDS = MESH_KINDS.flatMap((k, i) =>
 // How much of what a crease takes of the light from all round it (see
 // meshBody.ts shade) it takes of the lights over him too.
 const CREASE_KEY = 0.6;
+// HIS NECK UNDER HIS HEAD: his head a mesh of its own (see heads3d.ts), set
+// on his neck - the two in each other under his jaw and behind it, all but
+// flat on each other there, so that where they cross his neck came out
+// through his jaw in a ragged line (Alex, 2026-12-16). So his neck is drawn
+// as if so much further from the camera than it is (heights), from none at
+// its foot to all of it from so far up him (heights, at rest): his head
+// over it wherever the two come close, as what he wears is over his skin -
+// his jaw's own edge, smooth, the line between them.
+const NECK_UNDER = { most: 0.006, from: 0.745, to: 0.775 } as const;
+const NECK_K = MESH_KINDS.indexOf("neck");
 // A piece's numbers, in texels: its turn and move (a dual quaternion, two),
 // where it starts and how far it is stretched along, which way along it,
 // forward, his left (and how far it is stretched round).
@@ -509,7 +519,24 @@ ${out(
 		}
 	}
 `,
-)}	gl_Position = o;
+)}${out(
+		!shine && NECK_K >= 0,
+		`	// (His neck under his head where the two come close - see NECK_UNDER:
+	// as far from the camera as if so much further along the way it looks.)
+	if (int(aMisc.x + 0.5) == ${NECK_K}${modes ? " && uMode <= 1" : ""}) {
+		float under = ${NECK_UNDER.most} * H *
+			smoothstep(${NECK_UNDER.from} * H, ${NECK_UNDER.to} * H, y.z);
+		vec3 ahead = vec3(uView[0][3], uView[1][3], uView[2][3]);
+		if (dot(ahead, ahead) < 1e-12) {
+			ahead = vec3(uView[0][2], uView[1][2], uView[2][2]);
+		}
+		if (under > 0.0) {
+			vec4 ob = uView * vec4(w + normalize(ahead) * under, 1.0);
+			o.z = ob.z / ob.w * o.w;
+		}
+	}
+`,
+	)}	gl_Position = o;
 }`;
 };
 // His dark edge, and his shadows: one color each. (A shadow drawn soft -
