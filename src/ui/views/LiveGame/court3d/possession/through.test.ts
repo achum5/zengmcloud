@@ -222,12 +222,13 @@ describe("on through the catch", () => {
 			assert.strictEqual(air.v0, 4.5);
 			assert.closeTo(spotAt(shooter, 2100).x, 22 - 4.5 * 0.27, 1e-6);
 
-			if (pickup === 1633) {
-				// The full draw would carry him over the baseline.
+			// Full drift crosses the baseline. Both pickup paths should
+			// keep the fastest measured drift that fits, including braking.
+			for (const [x, speed] of [[3.5, 2.6], [2.5, 1.5], [1.4, 0]] as const) {
 				const edge = track(
 					[
-						{ ...run(0, pickup, 19.5, 3.5), anim: "dribble" },
-						stand(pickup, 4000, 3.5),
+						{ ...run(0, pickup, x + 16, x), anim: "dribble" },
+						stand(pickup, 4000, x),
 					],
 					shooter.acts,
 				);
@@ -237,10 +238,19 @@ describe("on through the catch", () => {
 				}
 				edge.start = { ...edge.moves[0]!.from };
 				const nearLine = new Map([[5, edge]]);
-				assert.strictEqual(throughPullUps(nearLine, ball), 1);
-				const capped = edge.moves[1]!.v0;
+				throughPullUps(nearLine, ball);
+				const before = structuredClone(edge.moves);
+				if (speed === 0) {
+					assert.strictEqual(throughJumpers(nearLine, ball), 0);
+					assert.deepEqual(edge.moves, before);
+					continue;
+				}
 				assert.strictEqual(throughJumpers(nearLine, ball), 1);
-				assert.strictEqual(edge.moves.find((m) => m.t0 === 1830)!.v0, capped);
+				const flight = edge.moves.find((m) => m.t0 === 1830)!;
+				assert.strictEqual(flight.v0, speed);
+				assert.strictEqual(edge.moves.find((m) => m.t1 === 1830)!.v1, speed);
+				assert.closeTo(spotAt(edge, 2100).x, x - speed * 0.27, 1e-6);
+				assert.isAtLeast(spotAt(edge, 3000).x, 1);
 			}
 		}
 	});

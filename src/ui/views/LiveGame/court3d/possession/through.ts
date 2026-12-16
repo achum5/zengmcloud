@@ -1953,7 +1953,7 @@ export const throughJumpers = (
 			? Math.min(vd, Math.max(A.v0 ?? 0, (len(A) * 1000) / (A.t1 - A.t0)))
 			: vd;
 		const drawn = vd;
-		let pullUp =
+		let pullUp: ReturnType<typeof planPullUp> =
 			drib && b < k - 1 && A && !A.v1
 				? planPullUp(moves[a - 1], A, ball[b + 1]!.t0, f.t0, off, approach)
 				: undefined;
@@ -2040,17 +2040,30 @@ export const throughJumpers = (
 			}
 			return { Y, E, end, p };
 		};
-		// A provisional gather brakes to zero. Its entry speed caps the
-		// stop, not the drift of a replanned drive. Keep the slower plan
-		// available if the full draw cannot fit on either side of flight.
+		// A provisional stop can cap the approach below the drift draw.
+		// Try the draw, then lower SportVU quantiles when landing space
+		// runs out. Replan the plant too so takeoff speed stays continuous.
 		let finish;
-		if (pullUp && A && drawn > vd && A.t0 === ball[b + 1]!.t0) {
-			const moving = planPullUp(moves[a - 1], A, A.t0, f.t0, off, drawn);
-			if (moving) {
-				finish = landing(drawn);
-				if (finish) {
+		if (pullUp && A) {
+			const pickup = ball[b + 1]!.t0;
+			const fastest = A.t0 === pickup ? drawn : vd;
+			for (let i = DRIFT_DRIB.length; i >= 0; i--) {
+				const speed = i === DRIFT_DRIB.length ? fastest : DRIFT_DRIB[i]!;
+				if (i < DRIFT_DRIB.length && speed >= fastest) {
+					continue;
+				}
+				const candidate = landing(speed);
+				if (!candidate) {
+					continue;
+				}
+				const moving = speed === vd
+					? pullUp
+					: planPullUp(moves[a - 1], A, pickup, f.t0, off, speed);
+				if (moving) {
+					finish = candidate;
 					pullUp = moving;
-					vd = drawn;
+					vd = speed;
+					break;
 				}
 			}
 		}
