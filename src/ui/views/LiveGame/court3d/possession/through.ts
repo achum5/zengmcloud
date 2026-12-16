@@ -1797,6 +1797,29 @@ const planPullUp = (
 		x: gather.to.x - (dx * d) / L,
 		y: gather.to.y - (dy * d) / L,
 	});
+	// When pickup falls between samples, start braking on the live
+	// dribble. Keep the pickup spot and velocity shared by both legs.
+	const sample = release - 600;
+	const before = (pickup - sample) / 1000;
+	const approach = (sample - run.t0) / 1000;
+	const leadRoom = ((5.7 + entry) * before) / 2;
+	const canBrake =
+		before > 0 &&
+		approach > 0 &&
+		run.anim === "dribble" &&
+		scale === 1 &&
+		target < pace &&
+		leadRoom >= STOOD &&
+		room + leadRoom <= limit;
+	const shape = canBrake
+		? (run.steady ? evenShape : runShape)(
+				L - room - leadRoom,
+				approach,
+				run.v0 ?? 0,
+				5.7,
+			)
+		: undefined;
+	const preBrake = shape && shape.v1 === 5.7 && shape.vc <= TOP_RUN;
 	const at = back(last);
 	const atSample = back(room - entry * carry);
 	return () => {
@@ -1809,6 +1832,22 @@ const planPullUp = (
 		first.steady = true;
 		const stop = { ...first, t0: plant, t1: off, from: at, v0: brake, v1: drift };
 		const added = split ? [first] : [];
+		if (preBrake) {
+			const pickupPoint = run.to;
+			run.to = back(room + leadRoom);
+			run.t1 = sample;
+			run.v1 = 5.7;
+			// Reuse the existing gather slot for the final dribble when
+			// the drive and gather were already separate moves.
+			const held = { ...first, t1: plant, to: at, v1: brake };
+			first.t0 = sample;
+			first.t1 = pickup;
+			first.from = { ...run.to };
+			first.to = pickupPoint;
+			first.v0 = run.v1;
+			first.v1 = entry;
+			return [...added, held, stop];
+		}
 		if (carry > 0) {
 			first.to = atSample;
 			first.t1 = release - 600;

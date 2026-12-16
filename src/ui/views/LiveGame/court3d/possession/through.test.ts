@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { evenShape, paceAlong } from "../motion.ts";
+import { evenShape, paceAlong, runShape } from "../motion.ts";
 import type { Act, BallSeg, Move, Track } from "../director.ts";
 import {
 	carryThrough,
@@ -197,6 +197,7 @@ describe("on through the catch", () => {
 			[1, 16, 0, 1100],
 			[1, 16, 0, 1550],
 			[1, 16, 0, 1570],
+			[-1, 16, 0, 1550],
 			[1, 8.18, 365, 1064, 1538],
 		] as const) {
 			const x = 22;
@@ -255,7 +256,20 @@ describe("on through the catch", () => {
 			assert.strictEqual(throughJumpers(tracks, ball), 1);
 			throughJumpers(repeatedTracks, segments);
 			assert.deepEqual(repeated.moves, shooter.moves);
-			const drive = shooter.moves[0];
+			const drive = shooter.moves.find((m) => m.t1 === pickup);
+			if (pickup > 1500) {
+				const approach = shooter.moves[0]!;
+				const duration = (approach.t1 - approach.t0) / 1000;
+				const shape = runShape(
+					Math.abs(approach.to.x - approach.from.x),
+					duration,
+					approach.v0,
+					approach.v1,
+				);
+				assert.closeTo(paceAlong(shape, 1.5), 5.7, 1e-6);
+				assert.strictEqual(approach.t1, 1500);
+				assert.strictEqual(drive!.anim, "dribble");
+			}
 			const airIndex = shooter.moves.findIndex((m) => m.t0 === 1830);
 			const plant = shooter.moves[airIndex - 1];
 			const air = shooter.moves[airIndex];
