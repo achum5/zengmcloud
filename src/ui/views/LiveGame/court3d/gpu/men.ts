@@ -26,6 +26,7 @@ import {
 	meshRaised,
 	meshTrunkOf,
 	meshTurns,
+	OVER_KIT_WEAR,
 	SHOE_PANEL,
 	SHOE_PART,
 	shoeShapeOf,
@@ -129,6 +130,14 @@ const CREASE_KEY = 0.6;
 // his jaw's own edge, smooth, the line between them.
 const NECK_UNDER = { most: 0.006, from: 0.745, to: 0.775 } as const;
 const NECK_K = MESH_KINDS.indexOf("neck");
+// And his jersey under a top worn over his uniform (see meshBody.ts
+// OVER_KIT_WEAR): drawn where it is seen in under the top's collar, it came
+// out through the top where the two lie close, flecks of it at the ends of
+// the collar (Alex, 2026-12-16) - so as if so much further from the camera
+// (heights): the top, and his skin, over it wherever they come close. Near
+// the top's edges the jersey stands off his skin as much as 0.01 heights at
+// rest (most of it 0.003), so half as much again.
+const KIT_UNDER = 0.015;
 // A piece's numbers, in texels: its turn and move (a dual quaternion, two),
 // where it starts and how far it is stretched along, which way along it,
 // forward, his left (and how far it is stretched round).
@@ -521,19 +530,22 @@ ${out(
 `,
 )}${out(
 		!shine && NECK_K >= 0,
-		`	// (His neck under his head where the two come close - see NECK_UNDER:
-	// as far from the camera as if so much further along the way it looks.)
-	if (int(aMisc.x + 0.5) == ${NECK_K}${modes ? " && uMode <= 1" : ""}) {
-		float under = ${NECK_UNDER.most} * H *
-			smoothstep(${NECK_UNDER.from} * H, ${NECK_UNDER.to} * H, y.z);
+		`	// (His neck under his head, his jersey under a top over it, where the
+	// two come close - see NECK_UNDER, KIT_UNDER: as far from the camera as
+	// if so much further along the way it looks.)
+	float under = int(aMisc.x + 0.5) == ${NECK_K}
+		? ${NECK_UNDER.most} * H *
+			smoothstep(${NECK_UNDER.from} * H, ${NECK_UNDER.to} * H, y.z)
+		: own(4).w > ${OVER_KIT_WEAR - 0.5} && abs(aFace.x - ${GARB.jersey}.0) < 0.5
+			? ${KIT_UNDER} * H
+			: 0.0;
+	if (under > 0.0${modes ? " && uMode <= 1" : ""}) {
 		vec3 ahead = vec3(uView[0][3], uView[1][3], uView[2][3]);
 		if (dot(ahead, ahead) < 1e-12) {
 			ahead = vec3(uView[0][2], uView[1][2], uView[2][2]);
 		}
-		if (under > 0.0) {
-			vec4 ob = uView * vec4(w + normalize(ahead) * under, 1.0);
-			o.z = ob.z / ob.w * o.w;
-		}
+		vec4 ob = uView * vec4(w + normalize(ahead) * under, 1.0);
+		o.z = ob.z / ob.w * o.w;
 	}
 `,
 	)}	gl_Position = o;
