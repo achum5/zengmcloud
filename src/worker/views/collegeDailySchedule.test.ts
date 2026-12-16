@@ -506,6 +506,14 @@ test("a school's Schedule: its month calendar, played and to come, on its nights
 			],
 		],
 	);
+	// Its game to come quotes the line its Upcoming Games box does; the one
+	// played, its score.
+	const quoted = (await getUpcoming({ tid: schoolTid(0) })).find(
+		(game) => game.gid === SEASON * 100000 + 10,
+	);
+	assert.isDefined(quoted?.spread);
+	assert.strictEqual(calendar.games[1]!.spread, quoted!.spread);
+	assert.isUndefined(calendar.games[0]!.spread);
 	// Every college night opens its Daily Schedule, its own or not.
 	assert.deepStrictEqual(calendar.nightDays, {
 		[collegeDayDate(SEASON, 14)]: 14,

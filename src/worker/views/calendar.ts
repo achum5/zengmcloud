@@ -30,6 +30,7 @@ import {
 import { getCollegeGameDays } from "../core/collegeLevel/read.ts";
 import { eventNightsToCome } from "../core/collegeLevel/postseason.ts";
 import { schoolBrandings } from "../util/schoolBrandings.ts";
+import { getUpcoming } from "./schedule.ts";
 import type { CollegeGameKind } from "../../common/collegeTypes.ts";
 
 // A SEASON'S NIGHTS, month by month, for a team or the whole league: the
@@ -66,6 +67,9 @@ export type CalendarGame = {
 	overtimes?: number;
 	// The network, for a team's national game (this season's).
 	national?: NationalTag;
+	// On a team's calendar, a game to come's line, the one its Upcoming
+	// Games box quotes (getUpcoming): home's spread.
+	spread?: number;
 	// A school's early-season event game whose opponent is still to be
 	// decided (awayTid -1): the event's name.
 	event?: string;
@@ -140,10 +144,13 @@ const collegeNetworkTags = async (
 // A season's dated games and key dates: every game, or one team's. A
 // school's (the college level): its games on the college nights, each night
 // shown as its day (collegeLevel/proDays.ts) and opening the college Daily
-// Schedule, the NBA's special nights left off.
+// Schedule, the NBA's special nights left off. A team's games to come carry
+// their lines, from its games to come as getUpcoming has them (passed in by
+// a page that has them already).
 export const getCalendarData = async (
 	season: number,
 	tid: number | "all",
+	upcoming?: { gid: number; spread?: number }[],
 ): Promise<CalendarData> => {
 	const games: CalendarGame[] = [];
 	const keyDates: CalendarKeyDate[] = [];
@@ -317,6 +324,15 @@ export const getCalendarData = async (
 				}
 			}
 		}
+		// A team's games to come: each one's line.
+		const lines = new Map<number, number>();
+		if (tid !== "all") {
+			for (const game of upcoming ?? (await getUpcoming({ tid }))) {
+				if (game.spread !== undefined) {
+					lines.set(game.gid, game.spread);
+				}
+			}
+		}
 		for (const game of schedule) {
 			if (game.date === undefined) {
 				undated = true;
@@ -364,6 +380,7 @@ export const getCalendarData = async (
 					...(national.has(game.gid)
 						? { national: national.get(game.gid) }
 						: {}),
+					...(lines.has(game.gid) ? { spread: lines.get(game.gid) } : {}),
 				});
 			}
 		}
@@ -497,8 +514,9 @@ const schoolCalendarExtras = async (
 export const getCalendarIfDated = async (
 	season: number,
 	tid: number | "all",
+	upcoming?: { gid: number; spread?: number }[],
 ) => {
-	const data = await getCalendarData(season, tid);
+	const data = await getCalendarData(season, tid, upcoming);
 	return data.games.length > 0 || data.keyDates.length > 0 ? data : undefined;
 };
 

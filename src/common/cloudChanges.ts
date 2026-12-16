@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1465,
+		date: "2026-12-16",
+		text: "Schedule calendar: every game still to play shows its point spread, the same line as in Upcoming Games below it, not only the next game. College schools' calendars too, and the dashboard's calendar.",
+	},
+	{
 		n: 1464,
 		date: "2026-12-15",
 		text: "Daily Schedule: a finished night's Stories start with the Nightly Recap video, and the big top headline is gone. Under the video are the night's top five games, each with both teams' logos and score, the headline and its star's face on his team's color.",

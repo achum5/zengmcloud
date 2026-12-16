@@ -1062,7 +1062,12 @@ const updateUpcoming = async ({
 		);
 
 		return {
-			calendar: await getCalendarIfDated(g.get("season"), inputs.tid),
+			// (Its games to come with the lines just worked out above.)
+			calendar: await getCalendarIfDated(
+				g.get("season"),
+				inputs.tid,
+				scheduled,
+			),
 			canLiveSimFirstGame,
 			elam,
 			elamASG,

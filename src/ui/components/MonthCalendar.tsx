@@ -178,11 +178,13 @@ const KeyDateLabel = ({
 	);
 };
 
-// The favorite's line, "ATL -4.5".
+// The favorite's line, "ATL -4.5", or a pick'em's, "PK".
 const lineText = (abbrev: string | undefined, spread: number) =>
-	`${abbrev ?? ""} -${Math.abs(spread).toLocaleString("en-US", {
-		maximumFractionDigits: 1,
-	})}`;
+	spread === 0
+		? "PK"
+		: `${abbrev ?? ""} -${Math.abs(spread).toLocaleString("en-US", {
+				maximumFractionDigits: 1,
+			})}`;
 
 // A TEAM'S DAY, in the scores bar's look: the date on a band across the top,
 // with OT, the playoff game and the network there; under it the opponent, vs
@@ -197,7 +199,6 @@ const TeamDay = ({
 	nightDay,
 	playoffGame,
 	season,
-	spread,
 	teams,
 	tid,
 }: {
@@ -211,8 +212,6 @@ const TeamDay = ({
 	nightDay: number | undefined;
 	playoffGame: number | undefined;
 	season: number;
-	// The next game's line, home's (see TopBarDay).
-	spread: number | undefined;
 	teams: Record<number, TeamInfo | undefined>;
 	tid: number;
 }) => {
@@ -277,12 +276,10 @@ const TeamDay = ({
 		: playoffGame !== undefined
 			? `G${playoffGame}${game.ifNecessary ? "*" : ""}`
 			: undefined;
+	// Before tip-off, the line (getCalendarData's).
+	const spread = final ? undefined : game.spread;
 	const favorite =
-		final || spread === undefined || spread === 0
-			? undefined
-			: spread > 0
-				? game.homeTid
-				: game.awayTid;
+		spread === undefined ? undefined : spread > 0 ? game.homeTid : game.awayTid;
 
 	const label = `${home ? "vs" : "@"} ${t?.region ?? ""} ${t?.name ?? ""}${
 		game.event ? ` (${game.event})` : ""
@@ -350,9 +347,9 @@ const TeamDay = ({
 					<span className="lc-d-final">
 						{pts}-{oppPts}
 					</span>
-				) : favorite !== undefined ? (
+				) : spread !== undefined ? (
 					<span className="lc-d-line" title="Point spread">
-						{lineText(teams[favorite]?.abbrev, spread!)}
+						{lineText(teams[favorite!]?.abbrev, spread)}
 					</span>
 				) : null}
 			</div>
@@ -671,21 +668,12 @@ export const MonthCalendar = ({
 	today: string | undefined;
 }) => {
 	const {
-		games: localGames,
 		season: currentSeason,
 		teamInfoCache,
 		userTid,
-	} = useLocal(["games", "season", "teamInfoCache", "userTid"]);
+	} = useLocal(["season", "teamInfoCache", "userTid"]);
 	// When auto play sims each day still to come, on this device's clock.
 	const simTimes = useSimTimes();
-
-	// The next game's line, as the scores bar has it.
-	const spreads = new Map<number, number>();
-	for (const game of localGames) {
-		if (game.spread !== undefined) {
-			spreads.set(game.gid, game.spread);
-		}
-	}
 
 	const months = monthsBetween([
 		...games.map((game) => game.date),
@@ -874,7 +862,6 @@ export const MonthCalendar = ({
 						nightDay={nightDays?.[date]}
 						playoffGame={game ? playoffGameNumbers.get(game.gid) : undefined}
 						season={season}
-						spread={game ? spreads.get(game.gid) : undefined}
 						teams={teams ?? teamInfoCache}
 						tid={tid}
 					/>

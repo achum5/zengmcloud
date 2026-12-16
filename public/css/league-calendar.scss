@@ -903,6 +903,8 @@ $lc-line: var(--bs-border-color);
 	flex-direction: column;
 	gap: 2px;
 	padding: 4px 0 3px;
+	// (The line's size is a share of the day's width.)
+	container-type: inline-size;
 }
 
 // A playoff game that may not be needed. (Faded piece by piece: opacity on
@@ -994,8 +996,11 @@ $lc-line: var(--bs-border-color);
 	font-variant-numeric: tabular-nums;
 }
 
+// The line fits its day on any phone, a four-letter school's too ("WASH
+// -10.5").
 .lc-d-line {
-	font-size: 0.55rem;
+	font-size: min(0.55rem, 16cqi);
+	letter-spacing: -0.02em;
 	font-weight: 700;
 	color: var(--bs-secondary-color);
 }
@@ -1144,6 +1149,7 @@ $lc-line: var(--bs-border-color);
 
 		.lc-d-line {
 			font-size: 0.75rem;
+			letter-spacing: normal;
 		}
 
 		.lc-d-off .lc-key {
