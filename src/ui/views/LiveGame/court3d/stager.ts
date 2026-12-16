@@ -536,6 +536,9 @@ export type StagingMemory = {
 	// Whether what is wanted now is staged alone - nothing for later begun
 	// on another worker while it is (see makeStagerPool's pump).
 	nowAlone?: () => boolean;
+	// Whether a page's own start is under way: nothing begun at all till it
+	// is over (gone through again then: see the pool's `again`).
+	starting?: () => boolean;
 };
 export type PoolStager<I, T> = Stager<I, T> & {
 	(
@@ -547,6 +550,8 @@ export type PoolStager<I, T> = Stager<I, T> & {
 	): Promise<T>;
 	busy: () => number;
 	most: () => number;
+	// (The queue gone through again: something it was held for is over.)
+	again: () => void;
 };
 export const makeStagerPool = <I, T>(
 	opts: Parameters<typeof makeStager<I, T>>[0],
@@ -606,6 +611,9 @@ export const makeStagerPool = <I, T>(
 		// iPhone 15, 2026-12-10: the page closed by the phone in the game's
 		// first half minute, game after game.)
 		const alone = memory?.nowAlone?.() ?? false;
+		if (memory?.starting?.()) {
+			return;
+		}
 		while (queue.length > 0) {
 			const nowOn =
 				alone && busy.some((b) => b !== undefined && (b.rank?.() ?? 0) <= 0);
@@ -746,5 +754,8 @@ export const makeStagerPool = <I, T>(
 	stage.putDown = () => subs.map((sub) => sub.putDown()).some(Boolean);
 	stage.busy = () => busy.filter(Boolean).length + queue.length;
 	stage.most = most;
+	stage.again = () => {
+		pumpSoon(true);
+	};
 	return stage;
 };

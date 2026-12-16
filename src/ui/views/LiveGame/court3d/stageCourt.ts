@@ -1,4 +1,5 @@
-import { workerScript } from "./here.ts";
+import { coarseHere, workerScript } from "./here.ts";
+import { PHONE_TAB_MB } from "./phoneBudget.ts";
 import { compileStaged, type CourtInput, type StageInput } from "./director.ts";
 import { type CourtPart, mergeCourt, partsOf, type Staged } from "./parts.ts";
 import { IDLE_PHONE_MS, makeStagerPool } from "./stager.ts";
@@ -35,11 +36,18 @@ export const spawnCourtWorker = () =>
 
 // HOW MANY PARTS STAGED AT ONCE (see makeStagerPool): a recap's game wants
 // all its periods there as its plays come up. A computer with cores to
-// spare, four; a phone, two (an iPhone's Safari says it has 2 cores
-// whatever it has - six, lately); one where the memory is short.
+// spare, four, or two; one where the memory is short. A phone, as many
+// builders as its budget has room for beside the page (see phoneBudget.ts):
+// one - a builder at its most is 300-450 MB, and a second beside it took
+// Ben's iPhone 15 past its line as his game came up (12-16 22:38Z: two of
+// a recap's games staged ahead as the 3D page started).
+const BUILDER_MOST_MB = 350;
 const stagersHere = (): number => {
 	if (typeof navigator === "undefined") {
 		return 1;
+	}
+	if (coarseHere()) {
+		return Math.max(1, Math.floor(PHONE_TAB_MB.builders / BUILDER_MOST_MB));
 	}
 	const nav = navigator as Navigator & { deviceMemory?: number };
 	if (nav.deviceMemory !== undefined && nav.deviceMemory < 4) {
@@ -88,6 +96,7 @@ const staged = makeStagerPool<StageInput, Staged>(
 			);
 		},
 		nowAlone: () => stagersHere() <= 2,
+		starting: () => startingNow.size > 0,
 		held: (n) => {
 			logLine(`staging: ${n} staged for later held, memory short`);
 		},
@@ -140,6 +149,24 @@ export type Wants = {
 // (A phone, all the same, stages nothing till its page's own start is
 // over: see START ORDER.)
 export const startFirstHere = (): boolean => stagersHere() <= 2;
+// AND NOTHING ELSE BEGUN MEANWHILE, for any game: a recap's games staged
+// ahead, a game staged ahead for later - a builder is a builder, whoever it
+// stages for (see makeStagerPool's `starting`). Said by each page as its
+// start begins (on a phone: see startFirstHere); the call that comes back,
+// once it is over.
+const startingNow = new Set<object>();
+export const pageStarting = (): (() => void) => {
+	if (!startFirstHere()) {
+		return () => {};
+	}
+	const k = {};
+	startingNow.add(k);
+	return () => {
+		if (startingNow.delete(k)) {
+			staged.again();
+		}
+	};
+};
 // THE PAGE'S OWN START FIRST (START ORDER). The page comes up for a game -
 // its court built and sent to the card under black, the pregame show's
 // heads made, their pictures painted, the code for all of it compiled - at

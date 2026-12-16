@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1489,
+		date: "2026-12-16",
+		text: "Phones now build only one 3D game at a time, and build nothing at all while a 3D game is starting up. Before, a phone could have two builders going (for example the Nightly Recap's next games) right as you opened a game, which is what closed the page on an iPhone 15 within seconds. Computers are unchanged.",
+	},
+	{
 		n: 1488,
 		date: "2026-12-16",
 		text: "3D on phones now keeps to a fixed memory budget. The players and referees always get their 3D heads; the coaches, the scorer's table, the photographers and the rest of the crew get them only while there's room in the budget, and otherwise keep their drawn heads (only a few pixels on a phone). In one game on an iPhone the heads alone had grown to about 240 MB; now they stop at about 60. Phones also only sharpen the 3D picture when there's room left in the budget. Computers are unchanged.",

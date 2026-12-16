@@ -65,6 +65,7 @@ import {
 	useViewSize,
 } from "./broadcast.ts";
 import {
+	pageStarting,
 	startFirstHere,
 	stageCourt,
 	stagingWantsMore,
@@ -735,11 +736,17 @@ const CourtHere = ({
 	// stageCourt.ts START ORDER). Or not by START_HELD_MOST_MS: staged all the
 	// same, not left waiting on a picture that does not come.
 	const pageStarted = useRef(false);
+	// (And no game's staging begun meanwhile, this one's or any other's -
+	// see stageCourt.ts pageStarting: over with the page's start.)
+	const startOver = useRef<() => void>(() => {});
 	useEffect(() => {
 		pageStarted.current = false;
+		const over = pageStarting();
+		startOver.current = over;
 		const t = setTimeout(() => {
 			if (!pageStarted.current) {
 				pageStarted.current = true;
+				over();
 				logLine(
 					`staging no longer held: the picture not made ready in ${START_HELD_MOST_MS / 1000} s`,
 				);
@@ -748,6 +755,7 @@ const CourtHere = ({
 		}, START_HELD_MOST_MS);
 		return () => {
 			clearTimeout(t);
+			over();
 		};
 	}, [gid]);
 	const { timeline: latestTl } = useStaged<Staged>(
@@ -1209,6 +1217,7 @@ const CourtHere = ({
 		onShown: () => {
 			if (!pageStarted.current) {
 				pageStarted.current = true;
+				startOver.current();
 				stagingWantsMore();
 			}
 			onShown?.();
