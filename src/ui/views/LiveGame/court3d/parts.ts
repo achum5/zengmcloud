@@ -92,6 +92,49 @@ export const firstPeriodTo = (events: readonly (Ev | undefined)[]): number => {
 	return i < 0 ? last : i;
 };
 
+// THE LINE A COURT WAITS FOR. How far a game must be staged before the
+// court goes on to it from the warm-ups or the pregame show (one past the
+// last line it needs; undefined: its first part, whatever that is): a clip
+// to its line - a recap's plays once the first of them is in - and key plays
+// once the whole first period is in, its share of the reel planned from all
+// of it (see planKeyPlays). Worked out here for both ends that need it: the
+// court, which waits on it (see courtGame.ts), and the staging, which stages
+// every part through it before anything waits on the game asking for more
+// (see stageCourt.ts Wants.through) - one way of working it out, so the two
+// can never wait on each other. (Key plays waited on the first period's
+// second part on 12-16 while a phone's staging waited on the game to start
+// before staging it: the pregame show on for good.)
+export const readyLineOf = (
+	events: readonly (Ev | undefined)[] | undefined,
+	o: {
+		until?: number;
+		picks?: readonly { to: number }[];
+		keyReel: boolean;
+	},
+): number | undefined => {
+	if (o.until !== undefined && o.picks?.[0]) {
+		return Math.min(o.until, o.picks[0].to);
+	}
+	if (o.until !== undefined) {
+		return o.until;
+	}
+	return !o.picks && o.keyReel && events
+		? firstPeriodTo(events) + 1
+		: undefined;
+};
+// The part (of `parts`) a game must be staged through for its court to go
+// on to it (see readyLineOf): undefined, the first.
+export const readyPartOf = (
+	parts: readonly { to: number }[],
+	line: number | undefined,
+): number | undefined => {
+	if (line === undefined || parts.length === 0) {
+		return undefined;
+	}
+	const k = parts.findIndex((part) => part.to + 1 >= line);
+	return k < 0 ? parts.length - 1 : k;
+};
+
 // THE OPENING PERIOD IN TWO. The game's first part is staged while the
 // page's own start is still settling, and the game waits on it; and a part
 // holds the more of a phone's memory as it is staged the longer it runs -

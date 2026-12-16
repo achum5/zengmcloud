@@ -16,7 +16,7 @@ import {
 import { type KeySegment, planKeyPlays } from "./keyPlays.ts";
 import { fullsSeen } from "./memory.ts";
 import {
-	firstPeriodTo,
+	readyLineOf,
 	goesOn,
 	partsOf,
 	type Staged,
@@ -525,20 +525,14 @@ export const makeCourtGame = ({
 	const render = () => {
 		const c = heard.controls;
 		const { events, gid, roster, until, picks } = game;
-		// A clip to a line: not started till the game is staged through it.
-		// (A recap's plays, once the first of them is in. Key plays once the
-		// first period is all in - its share of the reel planned from all of
-		// it, the next as each comes in: see planKeyPlays - the pregame on
-		// till then, not a black screen. The first period can come in two
-		// parts: see parts.ts's openingCut.)
-		const reelFrom =
-			!picks && !c.condensed && c.keyPlays?.settings.on && events
-				? firstPeriodTo(events) + 1
-				: undefined;
-		const readyAt =
-			until !== undefined && picks?.[0]
-				? Math.min(until, picks[0].to)
-				: (until ?? reelFrom);
+		// A clip to a line, a recap's plays, key plays: not started till the
+		// game is staged through what they need (see parts.ts readyLineOf) -
+		// the pregame on till then, not a black screen.
+		const readyAt = readyLineOf(events, {
+			until,
+			picks,
+			keyReel: !c.condensed && !!c.keyPlays?.settings.on,
+		});
 		stagedTl =
 			latest &&
 			(readyAt === undefined ||

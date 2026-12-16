@@ -70,7 +70,7 @@ import {
 	stagingWantsMore,
 	type Wants,
 } from "./stageCourt.ts";
-import { partsOf, type Staged } from "./parts.ts";
+import { partsOf, readyLineOf, readyPartOf, type Staged } from "./parts.ts";
 import { type RecapPick } from "./recapPlays.ts";
 import { heardAs, type FollowReport, type Shown } from "./follow.ts";
 import { freshReload } from "../../../util/freshReload.ts";
@@ -850,14 +850,25 @@ const CourtHere = ({
 	// a phone, not till its start is over (see stageCourt.ts PACED).
 	const partAt = gameParts.findIndex((part) => cursor <= part.to);
 	const partOn = partAt < 0 ? Math.max(0, gameParts.length - 1) : partAt;
+	// (And every part through the one the court waits on before it goes on
+	// to the game: see parts.ts readyLineOf.)
+	const partReady = readyPartOf(
+		gameParts,
+		readyLineOf(events, {
+			until,
+			picks,
+			keyReel: !condensed && !!keyPlays?.settings.on,
+		}),
+	);
 	stagingWants.current = () => ({
 		at: partOn,
 		ahead: startOver.current || !pacedHere(),
 		held: !pageStarted.current && pacedHere(),
+		through: partReady,
 	});
 	useEffect(() => {
 		stagingWantsMore();
-	}, [partOn]);
+	}, [partOn, partReady]);
 	// Whole possessions, or on to the action (see pacing.ts): as this device
 	// has it - or, playing along with another court, as that one plays it.
 	const pacing = usePacing();

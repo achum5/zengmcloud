@@ -107,7 +107,15 @@ export type StagingWatch = {
 // checked against the other court's part by part (see follow.ts's
 // stagedFully), from whatever part each started at. `held`: its page's own
 // start still under way - nothing of it staged yet (see START ORDER).
-export type Wants = { at: number; ahead: boolean; held?: boolean };
+// `through`: the part its court waits to have in before it goes on to the
+// game from the pregame (see parts.ts readyLineOf) - every part to it
+// staged now, `ahead` or not: the game cannot ask for more before it is on.
+export type Wants = {
+	at: number;
+	ahead: boolean;
+	held?: boolean;
+	through?: number;
+};
 
 // A GAME STAGED AS IT IS WATCHED (PACED). Staging is the heaviest thing a
 // phone does for the game: under Safari's JavaScriptCore the worker at it
@@ -150,17 +158,26 @@ export const pacedHere = (): boolean => stagersHere() <= 2;
 // there is.
 const wantsOf = (
 	st: Staging,
-): { at: number | undefined; ahead: boolean; held: boolean } => {
+): {
+	at: number | undefined;
+	ahead: boolean;
+	held: boolean;
+	through: number | undefined;
+} => {
 	let at: number | undefined;
 	let ahead = st.watching.size === 0;
 	let held = false;
+	let through: number | undefined;
 	for (const one of st.watching) {
 		const w: Wants = one.w?.wants?.() ?? { at: 0, ahead: true };
 		at = Math.min(at ?? Infinity, w.at);
 		ahead ||= w.ahead;
 		held ||= w.held === true;
+		if (w.through !== undefined) {
+			through = Math.max(through ?? -Infinity, w.through);
+		}
 	}
-	return { at, ahead, held };
+	return { at, ahead, held, through };
 };
 // The part to stage next, of `n`, the game so far parts `first` to `last`
 // (none staged: `last` < `first`) - `fresh`, a game staged afresh from it,
@@ -171,7 +188,7 @@ const nextPart = (
 	last: number,
 	n: number,
 ): { k: number; fresh: boolean } | undefined | null => {
-	const { at, ahead, held } = wantsOf(st);
+	const { at, ahead, held, through } = wantsOf(st);
 	const want = at === undefined ? undefined : Math.min(at, n - 1);
 	if (last < first) {
 		// (Not till its page's own start is over: see START ORDER.)
@@ -183,7 +200,9 @@ const nextPart = (
 	if (last + 1 >= n) {
 		return first === 0 ? null : undefined;
 	}
-	return ahead || (want !== undefined && want > last)
+	return ahead ||
+		(want !== undefined && want > last) ||
+		(through !== undefined && through > last)
 		? { k: last + 1, fresh: false }
 		: undefined;
 };

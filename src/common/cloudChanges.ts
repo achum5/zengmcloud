@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1480,
+		date: "2026-12-16",
+		text: "Fixed 3D games on phones with Key Plays on getting stuck on the pregame show and never starting. The game now gets the whole first quarter ready before it starts, like Key Plays needs.",
+	},
+	{
 		n: 1479,
 		date: "2026-12-16",
 		text: "3D games on phones now start with the things around the game drawn coarser (the people in the courtside seats, the arena lights, the boards and screens round the court) and the picture a little smaller, so a game starts with less memory in use. Once the game is ready and the phone has had memory to spare for a while, it steps back up to full detail at a dead ball, and it steps down again right away if memory runs short. Computers are unchanged.",

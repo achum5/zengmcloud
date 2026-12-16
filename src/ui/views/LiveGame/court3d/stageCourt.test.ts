@@ -6,6 +6,8 @@ import {
 	goesOn,
 	mergeCourt,
 	partsOf,
+	readyLineOf,
+	readyPartOf,
 	type Staged,
 } from "./parts.ts";
 import {
@@ -397,6 +399,36 @@ describe("3D: a game staged a period at a time", () => {
 		assert.deepEqual(
 			seen.at(-1)!.beats,
 			compileStaged({ ...input, gid }).beats,
+		);
+	}, 60_000);
+
+	// Key plays: the court waits on the whole first period before it goes on
+	// to the game (see parts.ts readyLineOf) - and the first period can come
+	// in two parts (openingCut). Staged as watched, the part it waits on is
+	// staged without the game asking: it cannot ask before it is on.
+	test("paced: every part through the one the court waits on, unasked", async () => {
+		const gid = 29;
+		const parts = partsOf(events);
+		const through = readyPartOf(parts, readyLineOf(events, { keyReel: true }))!;
+		assert.isAbove(through, 0);
+		// (Told the parts after its first as they come in.)
+		const seen: Staged[] = [];
+		await stageCourt(
+			{ ...input, gid },
+			{
+				more: (tl) => seen.push(tl),
+				wants: () => ({ at: 0, ahead: false, through }),
+			},
+		);
+		await until(() => seen.length === through);
+		await settle();
+		assert.deepEqual(
+			askedFor(gid),
+			parts.slice(0, through + 1).map((part) => part.from),
+		);
+		assert.isAtLeast(
+			seen.at(-1)!.upTo ?? Infinity,
+			readyLineOf(events, { keyReel: true })!,
 		);
 	}, 60_000);
 
