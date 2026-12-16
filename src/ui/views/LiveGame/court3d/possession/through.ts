@@ -973,6 +973,12 @@ const upThrough = (
 	const finish = o.flight?.[1];
 	const crosses = finish &&
 		side * (ux * (finish.y - C.y) - uy * (finish.x - C.x)) > 0;
+	// Bending away at release puts takeoff on the opposite side.
+	// Try both arcs if the rising shooter was closer to the approach
+	// line there, before relaxing clearance on the way up.
+	const rise = o.flight?.[0];
+	const driftingAway = rise && S0 && rise.t < r &&
+		side * (ux * (rise.y - S0.y) - uy * (rise.x - S0.x)) > 0;
 	const wayAt = (th: number) => {
 		const c = Math.cos(th * side);
 		const sn = Math.sin(th * side);
@@ -1217,7 +1223,9 @@ const upThrough = (
 			}
 		}
 		// Try the other side at the same tracked pace before slowing.
-		return crosses && !reverse && most > 0 ? plan(v, true) : undefined;
+		return (crosses || driftingAway) && !reverse && most > 0
+			? plan(v, true)
+			: undefined;
 	};
 	let lo = CATCH_LEAST;
 	let hi = o.most;

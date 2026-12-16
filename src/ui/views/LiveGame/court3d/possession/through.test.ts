@@ -926,13 +926,19 @@ describe("closing out through the shot", () => {
 		assert.isAtLeast(gap, 1.5 - 1e-6);
 	});
 
-	const checkLateralBrake = (running: boolean, late = false, crossing = false) => {
+	const checkLateralBrake = (
+		running: boolean,
+		late = false,
+		path?: "crossing" | "away",
+	) => {
+		const crossing = path === "crossing";
+		const rising = path === "away";
 		for (const side of [-1, 1]) {
 			// Upper-decile SportVU drift, then brake at 15 ft/s².
 			const land = late ? 2600 : 2400;
 			const exit = down + (late ? 200 : 100);
-			const y = crossing ? 22.1 : late ? 22.7 : 22.8;
-			const offset = crossing ? -0.1 : late ? -2 : -1.6;
+			const y = rising ? 24.4 : crossing ? 22.1 : late ? 22.7 : 22.8;
+			const offset = rising ? 1.9 : crossing ? -0.1 : late ? -2 : -1.6;
 			const at = (t: number) => ({
 				x: 60 + side * (offset + (4.5 * (t - 2000)) / 1000),
 				y,
@@ -990,6 +996,10 @@ describe("closing out through the shot", () => {
 		}
 	};
 
+	test("a closeout clears the rise as the shooter drifts away from the approach line", () => {
+		checkLateralBrake(false, false, "away");
+	});
+
 	test("a closeout stops clear of lateral travel through the landing brake", () => {
 		checkLateralBrake(false);
 	});
@@ -1004,7 +1014,7 @@ describe("closing out through the shot", () => {
 	});
 
 	test("a closeout bends behind a shooter crossing the approach line", () => {
-		checkLateralBrake(true, true, true);
+		checkLateralBrake(true, true, "crossing");
 	});
 
 	const checkLanding = (exitSpeed: number) => {
