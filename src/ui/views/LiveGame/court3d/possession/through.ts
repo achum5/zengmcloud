@@ -770,6 +770,7 @@ const nearest = (
 type FlightPoint = { t: number; x: number; y: number };
 
 type UpThrough = {
+	landingBrake?: Pick<Move, "from" | "to">;
 	flight?: [FlightPoint, FlightPoint];
 	// Kept this far (feet) off each of these, at the least, where he goes
 	// - and, `bend`, bent by the first of them as he goes up if he must.
@@ -1081,6 +1082,12 @@ const upThrough = (
 				return undefined;
 			}
 			const E = Pt(Y.x + w.x * s, Y.y + w.y * s);
+			// A shooter drifting across the closeout can pass closest to
+			// the defender's stopping point between touchdown and rest.
+			const brake = o.landingBrake;
+			if (brake && p === 0 && nearest(brake.from, brake.to, E) < o.near) {
+				continue;
+			}
 			// (On the floor still - and the play's next run of his, from
 			// where he comes to, no harder than it had him make it: or,
 			// `give`, set off on from there as soon as he is stood, if that
@@ -1316,13 +1323,20 @@ export const throughContests = (
 			if (c.t0 + c.jump![0] * D > r + UP_AFTER) {
 				continue;
 			}
-			const S = [spotAt(shooter, r), spotAt(shooter, c.t0 + c.jump![1] * D)];
-			if (brake && brake.t1 > c.t0 + c.jump![1] * D) {
-				S.push(brake.to);
+			const down = c.t0 + c.jump![1] * D;
+			const atDown = spotAt(shooter, down);
+			const S = [spotAt(shooter, r), atDown];
+			const landingBrake =
+				brake && brake.t1 > down
+					? { from: brake.t0 < down ? atDown : brake.from, to: brake.to }
+					: undefined;
+			if (landingBrake) {
+				S.push(landingBrake.to);
 			}
 			const start = Math.max(lift ?? r, c.t0 + c.jump![0] * D);
-			const end = Math.min(land ?? r, c.t0 + c.jump![1] * D);
+			const end = Math.min(land ?? r, down);
 			const o: UpThrough = {
+				landingBrake,
 				flight: start < end ? [
 					{ ...spotAt(shooter, start), t: start },
 					{ ...spotAt(shooter, end), t: end },
