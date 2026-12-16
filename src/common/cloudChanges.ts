@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1476,
+		date: "2026-12-16",
+		text: "3D games: the stubble shadow on a player's cheeks and jaw fades out softly now, instead of ending in a hard line across his face from the corner of his mouth to his ear, and the corner of his jaw is rounded.",
+	},
+	{
 		n: 1475,
 		date: "2026-12-16",
 		text: "3D games: the first quarter is now prepared in two halves, split between two free throws, so a game starts with less memory in use (phones were running out) and is ready to play sooner. With Key Plays on, the plays start once the whole first quarter is ready.",

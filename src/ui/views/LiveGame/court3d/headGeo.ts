@@ -1013,7 +1013,14 @@ export const JAW = {
 	// (His face across: rounder than his forehead's at his jaw - a horseshoe,
 	// his teeth's arch.)
 	roundJaw: 1.6,
+	// (Its corner round, as a man's is, so far up and down it: each row of
+	// his head is shaped across from his outline there, so a corner in it
+	// was a crease straight across his cheek from it to his mouth - Alex,
+	// 2026-12-16.)
+	round: 14,
 };
+// (So many steps either side of a row, rounding his outline's corner.)
+const JAW_STEPS = 7;
 const easeT = (v: number, a: number, b: number) => smooth((v - a) / (b - a));
 const cartoonShapeAt = (Y: number, low: HeadLow = HEAD_LOW) => {
 	const C = CARTOON;
@@ -1038,19 +1045,32 @@ const cartoonShapeAt = (Y: number, low: HeadLow = HEAD_LOW) => {
 	const span = chin - mouth;
 	const corner = mouth + J.cornerAt * span;
 	// (His outline: behind his cheek, then his jaw's lower edge.)
+	const outline = (y: number) => {
+		let at = 0;
+		if (y > J.cheekY) {
+			at = J.cheekZ * easeT(y, J.cheekY, corner);
+		}
+		if (y > corner) {
+			const t = Math.min(1, (y - corner) / (chin - corner));
+			// (Straight, a little round toward his chin.)
+			const s = J.bow * t + (1 - J.bow) * t * t;
+			at =
+				J.cheekZ +
+				(J.cornerZ - J.cheekZ) * Math.min(1, t * 6) +
+				(J.chinZ - J.cornerZ) * s;
+		}
+		return at;
+	};
+	// (Its corners round: as it is up and down him so far either side,
+	// more of it nearer.)
 	let side = 0;
-	if (Y > J.cheekY) {
-		side = J.cheekZ * easeT(Y, J.cheekY, corner);
+	let sum = 0;
+	for (let k = -JAW_STEPS; k <= JAW_STEPS; k++) {
+		const wt = JAW_STEPS + 1 - Math.abs(k);
+		side += wt * outline(Y + (k / JAW_STEPS) * J.round);
+		sum += wt;
 	}
-	if (Y > corner) {
-		const t = Math.min(1, (Y - corner) / (chin - corner));
-		// (Straight, a little round toward his chin.)
-		const s = J.bow * t + (1 - J.bow) * t * t;
-		side =
-			J.cheekZ +
-			(J.cornerZ - J.cheekZ) * Math.min(1, t * 6) +
-			(J.chinZ - J.cornerZ) * s;
-	}
+	side /= sum;
 	// (His face: the drawing's oval over his eyes, straight down below.)
 	const oval = C.front * f;
 	const chinFront = chin - (1 - J.chinAt) * span;

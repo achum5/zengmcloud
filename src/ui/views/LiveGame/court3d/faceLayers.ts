@@ -300,6 +300,39 @@ const lookOf = (
 // (The drawings of him, each a picture of its own (or none: nothing of
 // him to draw in it) - made pictures on the page, a few at a time between
 // its frames: see faces.ts.)
+// HIS STUBBLE SOFT AT ITS EDGES, as stubble is: faces.js draws its shadow
+// (his beard's, his scalp's - see stubbleShade.ts) flat, cut hard round
+// it, and on a head in the round that edge, up his cheek from the corner of
+// his mouth to his ear, was a line across his face (Alex, 2026-12-16). So
+// in his head's picture it is grown out past its edges so far and blurred
+// so much (faces.js units): as dark as drawn up to his outline, fading out
+// up his cheek - none of it off his head (cut to his outline).
+const STUBBLE_SOFT = { grow: 10, blur: 6 } as const;
+const softStubble = (
+	svg: string,
+	shave: string | undefined,
+	outline: string | undefined,
+) => {
+	if (!shave || !outline) {
+		return svg;
+	}
+	const fill = `fill="${shave}"`;
+	if (!svg.includes(fill)) {
+		return svg;
+	}
+	const S = STUBBLE_SOFT;
+	const defs =
+		`<defs><clipPath id="stubbleIn"><path d="${outline}"/></clipPath>` +
+		`<filter id="stubbleSoft" filterUnits="userSpaceOnUse" x="-100" y="-100" width="600" height="800">` +
+		`<feMorphology operator="dilate" radius="${S.grow}"/>` +
+		`<feGaussianBlur stdDeviation="${S.blur}"/></filter></defs>`;
+	return svg
+		.replace(/<svg[^>]*>/, (open) => open + defs)
+		.replaceAll(
+			fill,
+			`${fill} filter="url(#stubbleSoft)" clip-path="url(#stubbleIn)"`,
+		);
+};
 const layersSvg = (
 	face: FaceConfig,
 	colors: [string, string, string] | undefined,
@@ -385,6 +418,11 @@ const layersSvg = (
 		whole = whole.replace(
 			line,
 			line.replace(/stroke-width="[^"]*"/, 'stroke-width="0"'),
+		);
+		whole = softStubble(
+			whole,
+			(base.head as { shave?: string } | undefined)?.shave ?? face.head?.shave,
+			/\sd="([^"]*)"/.exec(line)?.[1],
 		);
 	}
 	// (Just him, without the rest of him: what is asked for, by itself.)
