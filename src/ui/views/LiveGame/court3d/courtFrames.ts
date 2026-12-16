@@ -225,7 +225,6 @@ const MEN_SLICE_MS = 40;
 // on top of everything else it sends the card - Alex's friend's iPhone 15,
 // 2026-12-10, the page closed by the phone there, short of memory.)
 const MEN_WAIT_MOST_MS = 6000;
-const START_SETTLE_MS = 8000;
 // A court up, with no frame drawn on it this long (ms): told the log, with
 // what holds it back - each time it has been this long again.
 const NO_FRAME_SAY_MS = 5000;
@@ -1117,11 +1116,6 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					`on screen: ${staging ? (p.authored ? "the pregame show" : "warm-ups") : "the game"}`,
 				);
 				game.gameOnScreen ||= !staging;
-				if (!staging && !game.startOver && game.startOverSoon === undefined) {
-					game.startOverSoon = setTimeout(() => {
-						game.endStart("the game on the screen");
-					}, START_SETTLE_MS);
-				}
 			}
 		}
 		// A scene of its own (see authored.ts): from the top each run of

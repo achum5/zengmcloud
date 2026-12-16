@@ -543,6 +543,7 @@ export type PoolStager<I, T> = Stager<I, T> & {
 		after?: (more: unknown) => void,
 		rank?: () => number,
 		alone?: boolean,
+		sticky?: string,
 	): Promise<T>;
 	busy: () => number;
 	most: () => number;
@@ -557,6 +558,7 @@ export const makeStagerPool = <I, T>(
 		input: I;
 		rank?: () => number;
 		alone?: true;
+		sticky?: string;
 		after?: (more: unknown) => void;
 		resolve: (tl: T) => void;
 		reject: (error: Error) => void;
@@ -567,6 +569,11 @@ export const makeStagerPool = <I, T>(
 	};
 	const subs: Stager<I, T>[] = [makeStager(opts)];
 	const busy: (Entry | undefined)[] = [];
+	// SENT BACK TO THE WORKER THAT HAD IT LAST (`sticky`): a game's next
+	// piece goes to the worker whose director staged the one before it - it
+	// goes on from where that one stands (see the director's SAVE POINTS);
+	// any other would go through the game from the tip to get there.
+	const had: (string | undefined)[] = [];
 	const queue: Entry[] = [];
 	const entries = new WeakMap<Promise<T>, Entry>();
 	let one = false;
@@ -639,6 +646,15 @@ export const makeStagerPool = <I, T>(
 				return;
 			}
 			const entry = queue.splice(at, 1)[0]!;
+			if (entry.sticky !== undefined && !entry.alone) {
+				for (let k = 0; k < most(); k++) {
+					if (!busy[k] && had[k] === entry.sticky) {
+						i = k;
+						break;
+					}
+				}
+			}
+			had[i] = entry.sticky;
 			subs[i] ??= makeStager(opts);
 			if (short && subs[i]!.putDown()) {
 				memory!.down?.();
@@ -679,6 +695,7 @@ export const makeStagerPool = <I, T>(
 		after?: (more: unknown) => void,
 		rank?: () => number,
 		alone?: boolean,
+		sticky?: string,
 	): Promise<T> => {
 		let entry!: Entry;
 		const promise = new Promise<T>((resolve, reject) => {
@@ -689,6 +706,7 @@ export const makeStagerPool = <I, T>(
 				...(after ? { after } : {}),
 				...(rank ? { rank } : {}),
 				...(alone ? { alone: true as const } : {}),
+				...(sticky !== undefined ? { sticky } : {}),
 			};
 		});
 		entry.promise = promise;

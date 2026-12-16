@@ -55,11 +55,9 @@ import type { CourtSays, End, PageSays } from "./wall.ts";
 // had drawn the page again with it before that frame.
 
 // (The log told how the game's start is going this often, ms, for no
-// longer than this - see start; the game's parts after the first staged
-// at the latest this long after it is in, with no game on the screen yet.)
+// longer than this - see start.)
 const START_SAY_MS = 2000;
 const START_SAY_MOST_MS = 60_000;
-const START_PARTS_MOST_MS = 60_000;
 
 // THE GAME, as the page has it: its box score's gid, its play-by-play and
 // who is dressed (both fixed for the game), and how it is watched - a look
@@ -179,9 +177,6 @@ export type CourtGame = {
 	// The next part of the game, and the one last drawn (see onTl).
 	nextTl: Staged | undefined;
 	drawnTl: CourtTimeline | undefined;
-	// The game's start (see endStart).
-	startOver: boolean;
-	startOverSoon: ReturnType<typeof setTimeout> | undefined;
 	gameOnScreen: boolean;
 	framesBegun: number;
 	// (The last cut the picture got to; the pregame show's close-ups to let
@@ -202,9 +197,6 @@ export type CourtGame = {
 	skipShow: () => void;
 	// On into the next part of the game (see courtFrames.ts).
 	onTl: (tl: Staged) => void;
-	// The game's start over: the rest of it staged from now (see
-	// stageCourt.ts PACED).
-	endStart: (why: string) => void;
 	// A scene's clock, and its end got to: the pregame show's heard here,
 	// the page's own said to it.
 	sceneAt: (a: Authored, t: number) => void;
@@ -304,10 +296,8 @@ export const makeCourtGame = ({
 	let ready = false;
 	// (Anything changed since the last turn.)
 	let dirty = true;
-	// The game on the screen last turn (a new picture of it a cut to it), and
-	// the timers of the game's start.
+	// The game on the screen last turn (a new picture of it a cut to it).
 	let snappedTo: Staged | undefined;
-	let firstInTimer: ReturnType<typeof setTimeout> | undefined;
 	// (The page's scene of its own, as last worked out from.)
 	let sceneWas: Authored | undefined;
 	// What the page was last told.
@@ -330,7 +320,6 @@ export const makeCourtGame = ({
 	const onPlanned: Deps = {};
 	const onShowOver: Deps = {};
 	const onReadyToShow: Deps = {};
-	const onFirstIn: Deps = {};
 	const onKeyPlan: Deps = {};
 	const onTimeline: Deps = {};
 	const onStagedAs: Deps = {};
@@ -369,8 +358,6 @@ export const makeCourtGame = ({
 		headsPlan: undefined,
 		nextTl: undefined,
 		drawnTl: undefined,
-		startOver: false,
-		startOverSoon: undefined,
 		gameOnScreen: false,
 		framesBegun: 0,
 		cutSeen: -1,
@@ -404,14 +391,6 @@ export const makeCourtGame = ({
 			dirty = true;
 		},
 		hearGame: (m) => {
-			// (Another game: its start begins again - the page's own copy of
-			// whether it is over let go of as the page is drawn with it, before
-			// the new game's staging asks - see stageCourt.ts PACED.)
-			if (m.gid !== game.gid) {
-				clearTimeout(g.startOverSoon);
-				g.startOverSoon = undefined;
-				g.startOver = false;
-			}
 			// THE PREGAME SHOW (see pregameShow.ts), in place of the warm-ups
 			// while the game is staged: for a game watched from its start - not
 			// a clip, not a look at the court or a scene of its own, not a
@@ -451,14 +430,6 @@ export const makeCourtGame = ({
 		onTl: (tl) => {
 			onTl = tl;
 			dirty = true;
-		},
-		endStart: (why) => {
-			clearTimeout(g.startOverSoon);
-			if (!g.startOver) {
-				g.startOver = true;
-				logLine(`start over (${why}): the rest of the game staged from now`);
-				say({ k: "startOver" });
-			}
 		},
 		sceneAt: (a, t) => {
 			if (a === showSceneOwn) {
@@ -505,10 +476,6 @@ export const makeCourtGame = ({
 			}
 			return () => {
 				clearInterval(timer);
-				clearTimeout(firstInTimer);
-				clearTimeout(g.startOverSoon);
-				g.startOverSoon = undefined;
-				g.startOver = false;
 			};
 		},
 	};
@@ -795,19 +762,6 @@ export const makeCourtGame = ({
 			logLine(
 				`ready to show: ${stagedTl.upTo === undefined ? "the whole game" : `to line ${stagedTl.upTo}`}`,
 			);
-		}
-		// (Its first part in: the parts after it staged no later than
-		// START_PARTS_MOST_MS on, with no game on the screen yet - see
-		// endStart.)
-		const firstIn = !!stagedTl;
-		if (changed(onFirstIn, [firstIn])) {
-			clearTimeout(firstInTimer);
-			firstInTimer = undefined;
-			if (firstIn && !scene.current) {
-				firstInTimer = setTimeout(() => {
-					g.endStart("no game on the screen yet");
-				}, START_PARTS_MOST_MS);
-			}
 		}
 		if (changed(onKeyPlan, [keyPlan]) && keyPlan) {
 			const upTo = timeline?.upTo;

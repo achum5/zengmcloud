@@ -1,5 +1,5 @@
 import { afterAll, assert, beforeAll, describe, test } from "vitest";
-import { compileStaged, type StageInput } from "./director.ts";
+import { compileStaged, type StageInput, stopGoing } from "./director.ts";
 import { setNets } from "./learned/load.ts";
 import { parseNets } from "./learned/nets.ts";
 import { evalPlayer } from "./evaluate.ts";
@@ -273,7 +273,9 @@ describe("3D: the same game staged on every device", () => {
 				last: parts[i]!.to === end,
 			});
 			const own = new Map<string, number>();
-			// A clip: the second period's part, nothing staged before it.
+			// A clip: the second period's part, nothing staged before it - its
+			// director begun from the tip, gone through the lines before it.
+			stopGoing();
 			const alone = stage({ ...game, ...part(k) }, own);
 			// Another game, then the parts either side.
 			for (const p of partsOf(other.events)) {
@@ -284,8 +286,12 @@ describe("3D: the same game staged on every device", () => {
 				const s = stage({ ...game, ...part(i) }, own);
 				first = first ? mergeCourt(first, s) : s;
 			}
+			// (Staged on from the part before it: the director that staged
+			// that one going on - see the director's SAVE POINTS.)
+			const on = stage({ ...game, ...part(k) }, own);
 			stage({ ...game, ...part(k + 1) }, own);
 			const after = stage({ ...game, ...part(k) }, own);
+			assert.strictEqual(firstDiff(alone, on), undefined);
 			assert.isAbove(alone.beats.length, 10);
 			// (Each man's strides through it with it - see starts.ts - and,
 			// the possession sim's, his steps.)
@@ -486,8 +492,12 @@ describe("3D: the same game staged on every device", () => {
 			.slice(0, periods[1])
 			.map((_, i) => staged(i))
 			.reduce((a, b) => mergeCourt(a, b));
-		const alone = staged(periods[2]!);
-		const into = mergeCourt(first, structuredClone(alone));
+		// (Each the page's own copy, as it is sent it: not the one its
+		// strides were worked out on - see starts.ts - what that worked out
+		// of it kept with it, a turn read before them.)
+		const staged2 = staged(periods[2]!);
+		const alone = structuredClone(staged2);
+		const into = mergeCourt(first, structuredClone(staged2));
 		const at = alone.from!;
 		let far = 0;
 		let round = 0;
@@ -537,8 +547,7 @@ describe("3D: the same game staged on every device", () => {
 		const parts = partsOf(game.events);
 		let listed: Staged | undefined;
 		let packed: Staged | undefined;
-		// (The first two periods: the opening one in two parts, cut between
-		// two free throws - see partsOf.)
+		// (The first two periods, in pieces - see partsOf.)
 		const third = periodStarts(game.events, parts)[2]!;
 		for (let k = 0; k < third; k++) {
 			// As the worker does it: the part sent, then its strides worked out
@@ -554,7 +563,7 @@ describe("3D: the same game staged on every device", () => {
 			const starts = startsOf(tl);
 			withStarts(asLists, structuredClone(starts));
 			withStarts(asPacked, structuredClone(starts));
-			assert.isAbove(runsPacked(asPacked), 10_000);
+			assert.isAbove(runsPacked(asPacked), 1000);
 			listed = listed ? mergeCourt(listed, asLists) : asLists;
 			packed = packed ? mergeCourt(packed, asPacked) : asPacked;
 		}

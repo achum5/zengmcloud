@@ -153,7 +153,6 @@ export type CourtSays =
 	| { k: "headshot"; n: number; pid: number; blob: Blob }
 	| { k: "staging"; on: boolean }
 	| { k: "showable"; on: boolean }
-	| { k: "startOver" }
 	// A SCENE OF ITS OWN (see authored.ts): where its clock is, and its end
 	// got to - for the page's graphics over it.
 	| { k: "sceneAt"; t: number }

@@ -578,7 +578,7 @@ export const planKeyPlays = (
 	// periods before it planned already, as they were staged. A period is
 	// planned once all of it is in: its share filled from only some of its
 	// plays, the rest coming in would change what it had - see parts.ts's
-	// openingCut, a period staged in two.)
+	// partsOf, a period staged in pieces.)
 	const open = whole ? Infinity : (before[staged]?.period ?? Infinity);
 	const periods = [
 		...new Set([...picked, ...candidates, ...rest].map((x) => x.period)),
@@ -736,7 +736,7 @@ export const reelCursors = (
 // is, so what was planned of the game so far stays as it was. (A part that
 // ends in a break between periods ends long after its last play; one cut
 // between two free throws, on the first of them - see parts.ts's
-// openingCut.)
+// sameCut.)
 export const settledSoFar = <T extends { t1: number }>(
 	list: T[],
 	tl: { end: number },

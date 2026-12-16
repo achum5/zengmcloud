@@ -83,12 +83,16 @@ describe("3D: the baskets switched at halftime", () => {
 	};
 
 	test("staged a part at a time: each team at the other end after halftime", () => {
-		// Three periods: the second and third the second half. (The first in
-		// two parts: see parts.ts's openingCut.)
+		// Three periods: the second and third the second half - each in
+		// pieces (see parts.ts's partsOf).
 		const { events, players } = fakeGame("halftime", 50);
 		const input = { events, players, gid: 7, step: stepped };
 		const parts = partsOf(events);
-		assert.strictEqual(parts.length, 4);
+		// (The second half's first piece.)
+		const half = parts.findIndex(
+			(p, k) => k > 0 && inSecondHalf(events, p.from),
+		);
+		assert.isAbove(half, 1);
 		let all: Staged | undefined;
 		const staged: Staged[] = [];
 		for (let k = 0; k < parts.length; k++) {
@@ -99,11 +103,14 @@ describe("3D: the baskets switched at halftime", () => {
 			staged.push(tl);
 			all = all ? mergeCourt(all, tl) : tl;
 		}
-		assert.isUndefined(staged[0]!.switchedFrom);
-		assert.isUndefined(staged[1]!.switchedFrom);
-		assert.strictEqual(staged[2]!.switchedFrom, staged[2]!.from);
-		assert.strictEqual(staged[3]!.switchedFrom, staged[3]!.from);
-		assert.strictEqual(all!.switchedFrom, staged[2]!.from);
+		// (Switched from the second half's start on, every piece of it.)
+		for (let k = 0; k < parts.length; k++) {
+			assert.strictEqual(
+				staged[k]!.switchedFrom,
+				k < half ? undefined : staged[half]!.from,
+			);
+		}
+		assert.strictEqual(all!.switchedFrom, staged[half]!.from);
 
 		// Every shot at the rim its team attacks: the visitors (display team
 		// 0) the left in the first half, the right after it.

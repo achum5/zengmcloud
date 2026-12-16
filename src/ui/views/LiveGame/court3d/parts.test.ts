@@ -6,7 +6,7 @@ import { goesOn, mergeCourt, partsOf, unsorted, type Staged } from "./parts.ts";
 import { fakeGame, stepped } from "./testGame.ts";
 import { shotSpots, withSpots } from "./shotSpots.ts";
 
-// THE GAME A PERIOD AT A TIME (see parts.ts): staged a part at a time and
+// THE GAME A PIECE AT A TIME (see parts.ts): staged a part at a time and
 // put together, it is the whole game's - the same lines at the same moments,
 // nobody anywhere else at a join than he would be.
 describe("3D: a game staged a period at a time", () => {
@@ -16,41 +16,34 @@ describe("3D: a game staged a period at a time", () => {
 	const input = { events, players, gid: 3, step: stepped, oneEnd: true };
 	const parts = partsOf(events);
 
-	test("a part a period, each through the line that starts the next", () => {
-		// (The opening period in two, between the free throws of a trip to
-		// the line: see openingCut.)
-		assert.strictEqual(parts.length, 4);
+	test("a piece of a few minutes, each through a break or the first of two free throws", () => {
+		assert.isAbove(parts.length, 3);
 		assert.strictEqual(parts[0]!.from, 0);
 		assert.strictEqual(parts.at(-1)!.to, events.length - 1);
+		const clock = (i: number) =>
+			(events.slice(i).find((e: any) => typeof e.clock === "number") as any)
+				.clock as number;
+		let cuts = 0;
 		for (let k = 1; k < parts.length; k++) {
 			assert.strictEqual(parts[k]!.from, parts[k - 1]!.to + 1);
-			if (k > 1) {
-				assert.strictEqual(events[parts[k - 1]!.to]!.type, "period");
+			const end = events[parts[k - 1]!.to] as any;
+			if (end.type === "period") {
+				continue;
 			}
+			// (Between the free throws of one trip to the line, no shorter
+			// than PIECE_MIN on the clock, nor with under PIECE_LEFT left.)
+			cuts += 1;
+			assert.include(["ft", "missFt"], end.type);
+			const next = events
+				.slice(parts[k]!.from)
+				.find((e: any) => e.type !== "stat") as any;
+			assert.include(["ft", "missFt"], next.type);
+			assert.strictEqual(next.pid, end.pid);
+			assert.isAtLeast(clock(parts[k - 1]!.from) - end.clock, 90);
+			assert.isAtLeast(end.clock, 30);
 		}
-		const cut = events[parts[0]!.to] as any;
-		assert.include(["ft", "missFt"], cut.type);
-		const next = events
-			.slice(parts[1]!.from)
-			.find((e: any) => e.type !== "stat") as any;
-		assert.include(["ft", "missFt"], next.type);
-		assert.strictEqual(next.pid, cut.pid);
-		// (Of the trips with two shots or more, the one nearest the middle of
-		// the period on its clock.)
-		const start = (events.find((e: any) => typeof e.clock === "number") as any)
-			.clock;
-		const pairs = events.flatMap((e: any, i) => {
-			if (i >= parts[1]!.to || (e.type !== "ft" && e.type !== "missFt")) {
-				return [];
-			}
-			const n = events.slice(i + 1).find((x: any) => x.type !== "stat") as any;
-			return (n?.type === "ft" || n?.type === "missFt") && n.pid === e.pid
-				? [Math.abs(e.clock - start / 2)]
-				: [];
-		});
-		assert.isAbove(pairs.length, 0);
-		assert.strictEqual(Math.abs(cut.clock - start / 2), Math.min(...pairs));
-		// (No trip with two shots by one man in it: the period whole.)
+		assert.isAbove(cuts, 0);
+		// (No trip with two shots by one man in it: a piece a period.)
 		let n = 0;
 		const whole = partsOf(
 			events.map((e: any) =>

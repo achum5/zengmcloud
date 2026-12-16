@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1482,
+		date: "2026-12-16",
+		text: "3D games are now built in pieces of a few minutes each, one straight after another, instead of a quarter at a time, and each piece carries on from where the last one stopped instead of starting over from the tip. A game can start as soon as its first piece is ready (on one test game, 9 seconds instead of 16), the rest keeps coming while you watch, and building it uses less memory. Every device still sees exactly the same game.",
+	},
+	{
 		n: 1481,
 		date: "2026-12-16",
 		text: "In a player's Game Log, the summary row for the games you highlight now shows GS as the number of games started, not an average.",

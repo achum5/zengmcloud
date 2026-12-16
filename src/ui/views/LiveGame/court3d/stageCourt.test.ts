@@ -6,8 +6,6 @@ import {
 	goesOn,
 	mergeCourt,
 	partsOf,
-	readyLineOf,
-	readyPartOf,
 	type Staged,
 } from "./parts.ts";
 import {
@@ -370,83 +368,46 @@ describe("3D: a game staged a period at a time", () => {
 		}
 		assert.isTrue(ok());
 	};
-	// A game staged as it is watched (see stageCourt.ts PACED): the part the
-	// page is on first, the parts after it once wanted - the very same game
-	// as staged straight through.
+	// A game staged a piece at a time, straight on (see stageCourt.ts):
+	// the part the page is on first, then every part after it, one after
+	// another, without the page asking - the very same game as staged in one
+	// piece.
 	const askedFor = (gid: number) =>
 		StagingWorker.asked.filter((a) => a.gid === gid).map((a) => a.part?.from);
 	const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
-	test("paced: the next part only once the page wants it", async () => {
+	test("straight on: every part after the first staged unasked", async () => {
 		const gid = 24;
-		const want = { at: 0, ahead: false };
 		const seen: Staged[] = [];
-		const first = await stageCourt(
+		await stageCourt(
 			{ ...input, gid },
-			{ more: (tl) => seen.push(tl), wants: () => want },
+			{ more: (tl) => seen.push(tl), wants: () => ({ at: 0 }) },
 		);
-		await settle();
-		// (Its start: the first part, nothing more.)
-		assert.deepEqual(askedFor(gid), [0]);
-		want.at = 1;
-		stagingWantsMore();
-		await settle();
-		assert.deepEqual(askedFor(gid), [0, first.upTo]);
-		assert.strictEqual(seen.length, 1);
-		// (Its start over: the rest, one after another.)
-		want.ahead = true;
-		stagingWantsMore();
-		await until(() => seen.at(-1)?.upTo === undefined);
+		await until(() => seen.length > 0 && seen.at(-1)!.upTo === undefined);
+		assert.deepEqual(
+			askedFor(gid),
+			partsOf(events).map((part) => part.from),
+		);
 		assert.deepEqual(
 			seen.at(-1)!.beats,
 			compileStaged({ ...input, gid }).beats,
 		);
 	}, 60_000);
 
-	// Key plays: the court waits on the whole first period before it goes on
-	// to the game (see parts.ts readyLineOf) - and the first period can come
-	// in two parts (openingCut). Staged as watched, the part it waits on is
-	// staged without the game asking: it cannot ask before it is on.
-	test("paced: every part through the one the court waits on, unasked", async () => {
-		const gid = 29;
-		const parts = partsOf(events);
-		const through = readyPartOf(parts, readyLineOf(events, { keyReel: true }))!;
-		assert.isAbove(through, 0);
-		// (Told the parts after its first as they come in.)
-		const seen: Staged[] = [];
-		await stageCourt(
-			{ ...input, gid },
-			{
-				more: (tl) => seen.push(tl),
-				wants: () => ({ at: 0, ahead: false, through }),
-			},
-		);
-		await until(() => seen.length === through);
-		await settle();
-		assert.deepEqual(
-			askedFor(gid),
-			parts.slice(0, through + 1).map((part) => part.from),
-		);
-		assert.isAtLeast(
-			seen.at(-1)!.upTo ?? Infinity,
-			readyLineOf(events, { keyReel: true })!,
-		);
-	}, 60_000);
-
-	test("paced, its page gone: the rest staged as before", async () => {
+	// (A phone: nothing staged till its page's own start is over - see
+	// stageCourt.ts START ORDER.)
+	test("held till the page's own start is over", async () => {
 		const gid = 25;
-		const off = new AbortController();
-		await stageCourt(
+		const want = { at: 0, held: true };
+		const first = stageCourt(
 			{ ...input, gid },
-			{
-				more: () => {},
-				wants: () => ({ at: 0, ahead: false }),
-				signal: off.signal,
-			},
+			{ more: () => {}, wants: () => want },
 		);
 		await settle();
-		assert.strictEqual(askedFor(gid).length, 1);
-		off.abort();
-		await until(() => askedFor(gid).length === partsOf(events).length);
+		assert.deepEqual(askedFor(gid), []);
+		want.held = false;
+		stagingWantsMore();
+		await first;
+		assert.deepEqual(askedFor(gid)[0], 0);
 	}, 60_000);
 
 	// "To the last two minutes": the part jumped to staged first, the ones
@@ -457,7 +418,7 @@ describe("3D: a game staged a period at a time", () => {
 		const parts = partsOf(events);
 		const n = parts.length;
 		assert.isAbove(n, 2);
-		const want = { at: n - 1, ahead: true };
+		const want = { at: n - 1 };
 		const seen: Staged[] = [];
 		const first = await stageCourt(
 			{ ...input, gid },
@@ -491,7 +452,7 @@ describe("3D: a game staged a period at a time", () => {
 		const parts = partsOf(events);
 		const n = parts.length;
 		StagingWorker.stall = { gid, from: 0 };
-		const want = { at: 0, ahead: false };
+		const want = { at: 0 };
 		const first = stageCourt(
 			{ ...input, gid },
 			{ more: () => {}, wants: () => want },
@@ -517,17 +478,15 @@ describe("3D: a game staged a period at a time", () => {
 		const parts = partsOf(events);
 		const n = parts.length;
 		assert.isAbove(n, 2);
-		const want = { at: 1, ahead: false };
+		const want = { at: 1 };
 		const seen: Staged[] = [];
 		const first = await stageCourt(
 			{ ...input, gid },
 			{ more: (tl) => seen.push(tl), wants: () => want },
 		);
-		await settle();
-		assert.deepEqual(askedFor(gid), [parts[1]!.from]);
+		assert.deepEqual(askedFor(gid)[0], parts[1]!.from);
 		// The other device on into the next part: on with it.
 		want.at = 2;
-		want.ahead = true;
 		stagingWantsMore();
 		await until(() => seen.length > 0 && seen.at(-1)!.upTo === undefined);
 		assert.deepEqual(
@@ -540,7 +499,7 @@ describe("3D: a game staged a period at a time", () => {
 		const tip: Staged[] = [];
 		await stageCourt(
 			{ ...input, gid },
-			{ more: (tl) => tip.push(tl), wants: () => ({ at: 0, ahead: true }) },
+			{ more: (tl) => tip.push(tl), wants: () => ({ at: 0 }) },
 		);
 		await until(() => tip.length > 0 && tip.at(-1)!.upTo === undefined);
 		assert.isUndefined(tip.at(-1)!.from);

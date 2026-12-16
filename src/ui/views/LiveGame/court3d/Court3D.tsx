@@ -65,12 +65,12 @@ import {
 	useViewSize,
 } from "./broadcast.ts";
 import {
-	pacedHere,
+	startFirstHere,
 	stageCourt,
 	stagingWantsMore,
 	type Wants,
 } from "./stageCourt.ts";
-import { partsOf, readyLineOf, readyPartOf, type Staged } from "./parts.ts";
+import { partsOf, type Staged } from "./parts.ts";
 import { type RecapPick } from "./recapPlays.ts";
 import { heardAs, type FollowReport, type Shown } from "./follow.ts";
 import { freshReload } from "../../../util/freshReload.ts";
@@ -216,7 +216,6 @@ const pageHears = ({
 	lostSaid,
 	leadInTick,
 	shots,
-	startOver,
 	headsHere,
 }: {
 	page: End<PageSays, CourtSays>;
@@ -241,8 +240,6 @@ const pageHears = ({
 	// (The lead-in's headshots: the show they are for, and their pictures'
 	// URLs - let go of with it.)
 	shots: { current: { n: number; urls: string[] } };
-	// (The game's start over, as the court said - see stagingWants.)
-	startOver: { current: boolean };
 	// (How many of the men's heads are in, as the court says.)
 	headsHere: { current: number };
 }) => {
@@ -377,12 +374,6 @@ const pageHears = ({
 				return;
 			case "showable":
 				c.setShowable(m.on);
-				return;
-			case "startOver":
-				// (Told the staging, which may stage the parts after it from
-				// now - see stagingWants.)
-				startOver.current = true;
-				stagingWantsMore();
 				return;
 			case "heads":
 				headsHere.current = m.n;
@@ -735,12 +726,9 @@ const CourtHere = ({
 	// are in staged. (Where it was when it opened: the cursor moves on as it
 	// plays.)
 	const clipFrom = useRef(cursor);
-	// WHAT OF THE GAME TO STAGE NOW (see stageCourt.ts PACED): worked out
-	// below, once the game's parts are known. Its start over (`startOver`),
-	// as the court says: the game itself on the screen a while (see
-	// courtGame.ts endStart).
+	// WHAT OF THE GAME TO STAGE FIRST (see stageCourt.ts nextPart): worked
+	// out below, once the game's parts are known.
 	const stagingWants = useRef<() => Wants | undefined>(undefined);
-	const startOver = useRef(false);
 	// THE PAGE'S OWN START OVER - its picture made ready (the court says
 	// "shown") - and the game staged only from then, on a phone (see
 	// stageCourt.ts START ORDER). Or not by START_HELD_MOST_MS: staged all the
@@ -846,29 +834,16 @@ const CourtHere = ({
 	);
 	// The part the game on the screen is in - staged first, the parts the
 	// page went past left out (following a league-mate's game too: where it
-	// is now, not where this court has got to) - and the parts after it: on
-	// a phone, not till its start is over (see stageCourt.ts PACED).
+	// is now, not where this court has got to) - see stageCourt.ts.
 	const partAt = gameParts.findIndex((part) => cursor <= part.to);
 	const partOn = partAt < 0 ? Math.max(0, gameParts.length - 1) : partAt;
-	// (And every part through the one the court waits on before it goes on
-	// to the game: see parts.ts readyLineOf.)
-	const partReady = readyPartOf(
-		gameParts,
-		readyLineOf(events, {
-			until,
-			picks,
-			keyReel: !condensed && !!keyPlays?.settings.on,
-		}),
-	);
 	stagingWants.current = () => ({
 		at: partOn,
-		ahead: startOver.current || !pacedHere(),
-		held: !pageStarted.current && pacedHere(),
-		through: partReady,
+		held: !pageStarted.current && startFirstHere(),
 	});
 	useEffect(() => {
 		stagingWantsMore();
-	}, [partOn, partReady]);
+	}, [partOn]);
 	// Whole possessions, or on to the action (see pacing.ts): as this device
 	// has it - or, playing along with another court, as that one plays it.
 	const pacing = usePacing();
@@ -1019,14 +994,6 @@ const CourtHere = ({
 			onShowableRef.current?.();
 		}
 	}, [showable]);
-	// (Another game, another start: the court's word that it is over let go
-	// of, before the new game's staging asks - see stagingWants.)
-	useEffect(
-		() => () => {
-			startOver.current = false;
-		},
-		[gid],
-	);
 	// (The log's part last copied, and whether it went; how many parts have
 	// a button - see runLog.ts logParts.)
 	const [copied, setCopied] = useState<
@@ -1277,7 +1244,6 @@ const CourtHere = ({
 				lostSaid,
 				leadInTick,
 				shots,
-				startOver,
 				headsHere,
 			}),
 		);

@@ -89,7 +89,7 @@ const staged = makeStagerPool<StageInput, Staged>(
 // Whoever is watching the game as it is staged: told of the game so far
 // each time a part goes on the end of it, or that the rest would not stage
 // - and, once `signal` goes, no longer. `wants`: what of the game it wants
-// staged by now (see PACED) - none said, all of it, from the start.
+// staged first (see Wants) - none said, all of it, from the start.
 export type StagingWatch = {
 	more: (tl: Staged) => void;
 	fail?: (error: unknown) => void;
@@ -98,46 +98,40 @@ export type StagingWatch = {
 };
 // The part the game on the page is in (`at`, from 0) - staged first, ahead
 // of anything else, the parts the page went on past not staged yet left
-// out; `ahead`: the parts after it wanted yet. A page following someone
-// else's game too: the game goes on there whatever is staged here, so the
-// part it is on now is the one to stage - staged from the tip instead, a
-// phone sat on black behind the other device's game for good (Alex's
-// iPhone, 12-11: part 1 staged while the other was in the third quarter,
-// part 2 still staging when it went on to the fourth). What it staged is
-// checked against the other court's part by part (see follow.ts's
-// stagedFully), from whatever part each started at. `held`: its page's own
-// start still under way - nothing of it staged yet (see START ORDER).
-// `through`: the part its court waits to have in before it goes on to the
-// game from the pregame (see parts.ts readyLineOf) - every part to it
-// staged now, `ahead` or not: the game cannot ask for more before it is on.
+// out. A page following someone else's game too: the game goes on there
+// whatever is staged here, so the part it is on now is the one to stage -
+// staged from the tip instead, a phone sat on black behind the other
+// device's game for good (Alex's iPhone, 12-11: part 1 staged while the
+// other was in the third quarter, part 2 still staging when it went on to
+// the fourth). What it staged is checked against the other court's part by
+// part (see follow.ts's stagedFully), from whatever part each started at.
+// `held`: its page's own start still under way - nothing of it staged yet
+// (see START ORDER).
 export type Wants = {
 	at: number;
-	ahead: boolean;
 	held?: boolean;
-	through?: number;
 };
 
-// A GAME STAGED AS IT IS WATCHED (PACED). Staging is the heaviest thing a
-// phone does for the game: under Safari's JavaScriptCore the worker at it
-// holds 400-600 MB - all it works out and throws away, piled up faster than
-// it is cleared - and the phone counts it all against the page. Staged
-// straight on, part after part, from the tip, it held that from the start
-// of the game to the end of the third quarter's staging: on top of the
-// game's own start (Alex's iPhone 16 Pro Max, 2026-12-11: 1.57 GB, the
-// phone's memory warning on for the next two minutes, every clear-up of the
-// page's memory going through all of it, 5 frames a second) - Ben's iPhone
-// 15 let go of the page there, game after game. And a page that went on to
-// the last two minutes waited for every period before them, staged first.
+// A GAME STAGED A PIECE AT A TIME, STRAIGHT ON. Its parts are pieces of a
+// few minutes (see parts.ts), each the director's own going on from where
+// the last left him (see the director's SAVE POINTS) - so what staging
+// holds at most is a piece's, whenever it is staged, and nothing is gone
+// through twice. Each staged straight after the one before, on the worker
+// that staged that one (see makeStagerPool's `sticky`), till the game is
+// all in: never waiting on the game to ask for the next. (Waiting on that -
+// a phone's staging held its parts back till the game wanted them, 12-11 to
+// 12-16, a part a period each staged from the tip - had the court and the
+// staging each waiting on the other: the pregame show on for good.)
 //
-// So the part the page is in is staged first, whatever came before it: a
-// page that jumps past parts not staged yet leaves them out, and the game
-// staged from the part it jumped to - the part staging put down if it is
-// one behind the page now. Each part stages the same whenever and wherever
-// it is staged (see sameMath.ts), so it is the very same game. And on a
-// phone, nothing more while the game comes up (`ahead` not yet: see
-// Court3D's start), then the parts after it, one after another, a worker
-// at a time.
-export const pacedHere = (): boolean => stagersHere() <= 2;
+// The part the page is in is staged first, whatever came before it: a page
+// that jumps past parts not staged yet leaves them out, and the game staged
+// from the part it jumped to - the director going through the lines before
+// it as the one that staged them did (see compileHere), so it is the very
+// same game (see sameMath.ts).
+//
+// (A phone, all the same, stages nothing till its page's own start is
+// over: see START ORDER.)
+export const startFirstHere = (): boolean => stagersHere() <= 2;
 // THE PAGE'S OWN START FIRST (START ORDER). The page comes up for a game -
 // its court built and sent to the card under black, the pregame show's
 // heads made, their pictures painted, the code for all of it compiled - at
@@ -152,32 +146,23 @@ export const pacedHere = (): boolean => stagersHere() <= 2;
 // picture made ready) - then the part it is on, the worker with the phone
 // to itself, and the page's start over all the sooner.
 // What the game's watchers want staged now: the part the first of them is
-// in, and whether the parts after it are wanted. A watcher that does not
-// say wants all of it, from the start - and with no watcher at all (a game
-// staged ahead, or kept once its page is gone), all of it, on from what
-// there is.
+// in - and whether any of their pages' own start is still under way. With
+// no watcher at all (a game staged ahead, or kept once its page is gone),
+// all of it, on from what there is.
 const wantsOf = (
 	st: Staging,
 ): {
 	at: number | undefined;
-	ahead: boolean;
 	held: boolean;
-	through: number | undefined;
 } => {
 	let at: number | undefined;
-	let ahead = st.watching.size === 0;
 	let held = false;
-	let through: number | undefined;
 	for (const one of st.watching) {
-		const w: Wants = one.w?.wants?.() ?? { at: 0, ahead: true };
+		const w: Wants = one.w?.wants?.() ?? { at: 0 };
 		at = Math.min(at ?? Infinity, w.at);
-		ahead ||= w.ahead;
 		held ||= w.held === true;
-		if (w.through !== undefined) {
-			through = Math.max(through ?? -Infinity, w.through);
-		}
 	}
-	return { at, ahead, held, through };
+	return { at, held };
 };
 // The part to stage next, of `n`, the game so far parts `first` to `last`
 // (none staged: `last` < `first`) - `fresh`, a game staged afresh from it,
@@ -188,7 +173,7 @@ const nextPart = (
 	last: number,
 	n: number,
 ): { k: number; fresh: boolean } | undefined | null => {
-	const { at, ahead, held, through } = wantsOf(st);
+	const { at, held } = wantsOf(st);
 	const want = at === undefined ? undefined : Math.min(at, n - 1);
 	if (last < first) {
 		// (Not till its page's own start is over: see START ORDER.)
@@ -200,11 +185,7 @@ const nextPart = (
 	if (last + 1 >= n) {
 		return first === 0 ? null : undefined;
 	}
-	return ahead ||
-		(want !== undefined && want > last) ||
-		(through !== undefined && through > last)
-		? { k: last + 1, fresh: false }
-		: undefined;
+	return { k: last + 1, fresh: false };
 };
 // Part `k` staging: of no use any more - the page went on past it (see
 // nextPart).
@@ -284,7 +265,8 @@ type Staging = {
 	gid: number | undefined;
 	sofar: Staged | undefined;
 	// Which of the game's parts the game so far starts at: past the first, a
-	// game staged from where its page jumped to (see PACED).
+	// game staged from where its page jumped to (see A GAME STAGED A PIECE
+	// AT A TIME).
 	from: number;
 	// The first part in (or not to be had).
 	first: Promise<Staged>;
@@ -309,7 +291,7 @@ type Staging = {
 	leadFrom: number | undefined;
 	leadIn: boolean;
 	// (Told the first time it waits for its next part to be wanted - see
-	// PACED, and `running`.)
+	// nextPart, and `running`.)
 	quiet?: () => void;
 	// What the game so far holds, as its builder sized each part and its
 	// strides (see countStaged).
@@ -429,12 +411,12 @@ const watch = (
 			} else if (st.watching.size === 0 && !st.done && kept !== st) {
 				st.rank = Math.max(st.rank, LET_GO_RANK);
 			}
-			// (Whatever it was holding back for this one: see PACED.)
+			// (Whatever it was holding back for this one: see nextPart.)
 			stagingWantsMore();
 		},
 		{ once: true },
 	);
-	// (One more watching may want more of it: see PACED.)
+	// (One more watching may want another part first: see nextPart.)
 	stagingWantsMore();
 	return one;
 };
@@ -524,6 +506,9 @@ const run = async (
 				// (A game's, one part after another: on the one worker where
 				// there are only two - a phone's - see makeStagerPool.)
 				!only && staged.most() <= 2,
+				// (Each on the worker that staged the one before it: see
+				// makeStagerPool's `had`.)
+				only ? undefined : `${full.gid ?? "?"}`,
 			);
 		};
 		let tl: Staged | undefined;
@@ -620,7 +605,7 @@ const run = async (
 	let first = 0;
 	let last = -1;
 	let told = false;
-	// (A game's, staged as it is watched - see PACED.)
+	// (A game's, staged from the part its page is in - see nextPart.)
 	const paced = !only && !onPage;
 	for (;;) {
 		if (st.off) {
@@ -772,7 +757,7 @@ const leadsIn = (st: Staging, tl: Staged, from: number): boolean =>
 
 // The stagings under way (each till it is all in, or given up) - whether
 // each is a clip's (see stageLines), and when it is done or waits for its
-// next part to be wanted (see PACED): no longer in the way of a clip staged
+// next part to be wanted (see nextPart): no longer in the way of a clip staged
 // ahead.
 const running = new Map<
 	Promise<unknown>,

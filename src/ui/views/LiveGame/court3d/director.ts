@@ -278,7 +278,7 @@ import { keepBodiesSolid } from "./solid.ts";
 import { ballMeetsHands } from "./ballMeets.ts";
 import {
 	inSecondHalf,
-	startsPeriod,
+	partsOf,
 	trimBefore,
 	type CourtPart,
 	type Staged,
@@ -22115,6 +22115,24 @@ class Director {
 		};
 	}
 
+	// Where everything stands, all of it, to go on from (see compileHere's
+	// SAVE POINTS): every list watched whole, and whatever is put on him
+	// since let go of again - finish() works on what he staged in place.
+	savePoint(): () => void {
+		const draws = this.rng.at();
+		const had = new Set(Object.keys(this));
+		const back = markOf(this, SAVE_SKIP, -Infinity);
+		return () => {
+			for (const k of Object.keys(this)) {
+				if (!had.has(k)) {
+					delete (this as Record<string, unknown>)[k];
+				}
+			}
+			back();
+			this.rng.to(draws);
+		};
+	}
+
 	// (For tests: the same number for the same state, all of it.)
 	fingerprint(): number {
 		return fingerprintOf(this, MARK_SKIP) ^ this.rng.at();
@@ -38208,6 +38226,9 @@ const MARK_SKIP: ReadonlySet<string> = new Set([
 	// (Worked out again whenever the lineup is another: see slotsKept.)
 	"slotsKept",
 ]);
+// (A save point keeps all of it, but the lines and the draws: see
+// savePoint.)
+const SAVE_SKIP: ReadonlySet<string> = new Set(["events", "rng"]);
 // A mark watches what was staged this long back (ms) and since; before
 // that it is over and done with.
 const MARK_BACK = 180_000;
@@ -38335,8 +38356,69 @@ export const compileStaged = ({ part, last, ...input }: StageInput): Staged =>
 	keepingAll(() =>
 		part ? compileCourtPart(input, part, last ?? true) : compileCourt(input),
 	);
+// SAVE POINTS. A game is staged a piece at a time (see parts.ts), each
+// piece's director standing exactly where the whole game's would at its
+// start - and the director that staged one piece is the one that goes on
+// into the next: kept (`going`) once its piece is finished, from where it
+// stood before its finish (see Director.savePoint - the finish works on
+// what he staged, in place), and asked for the next piece, goes on from
+// there. Never the lines before it gone through again from the tip: the
+// fourth quarter followed the three before it, every piece of it would
+// have followed the whole game before it.
+//
+// Asked for a piece it stands past (a recap's plays, a page gone back) or
+// for another game, a director is begun from the tip again, and goes
+// through the lines up to the piece's start - as the one that staged the
+// pieces before it did, cut back at the start of each the same way (see
+// trimBefore), its finishes the only thing it leaves out. So a piece is
+// the same piece, to the bit, whatever was staged before it, wherever (see
+// sameGame.test.ts): every device staging the game, from its start or
+// from where it joined, has the very same one.
+type Going = {
+	key: string;
+	d: Director;
+	// The next line to go through.
+	next: number;
+	// The baskets switched (see geometry.ts), and from when.
+	switchedFrom: number | undefined;
+};
+let going: Going | undefined;
+// (A game is the same game by everything it is staged from.)
+const goingKey = (input: CourtInput): string =>
+	JSON.stringify([
+		input.gid ?? null,
+		input.gender ?? null,
+		input.intro ?? null,
+		input.stakes ?? null,
+		input.step ?? null,
+		input.possession ?? null,
+		input.oneEnd ?? null,
+		input.players,
+		input.events.length,
+		input.events[0] ?? null,
+		input.events.at(-1) ?? null,
+	]);
+// (For tests: let go of the director going on, as a fresh worker has none.)
+export const stopGoing = () => {
+	going = undefined;
+};
+// Where each of the game's pieces starts (see partsOf), worked out once a
+// game.
+const startsOfGame = new WeakMap<readonly unknown[], Set<number>>();
+const pieceStarts = (events: CourtInput["events"]): Set<number> => {
+	let starts = startsOfGame.get(events);
+	if (!starts) {
+		starts = new Set(partsOf(events).map((p) => p.from));
+		startsOfGame.set(events, starts);
+	}
+	return starts;
+};
 const compileHere = (
-	{
+	input: CourtInput,
+	part?: CourtPart,
+	last = true,
+): Staged => {
+	const {
 		events,
 		players,
 		gid,
@@ -38348,47 +38430,65 @@ const compileHere = (
 		floor,
 		learned,
 		oneEnd,
-	}: CourtInput,
-	part?: CourtPart,
-	last = true,
-): Staged => {
-	const d = new Director(
-		events,
-		players,
-		gid,
-		gender,
-		intro,
-		stakes,
-		step,
-		possession,
-	);
+	} = input;
+	const begun = (): Going => ({
+		key: part ? goingKey(input) : "",
+		d: new Director(
+			events,
+			players,
+			gid,
+			gender,
+			intro,
+			stakes,
+			step,
+			possession,
+		),
+		next: 0,
+		switchedFrom: undefined,
+	});
+	let g: Going;
+	if (part) {
+		const key = goingKey(input);
+		const was = going;
+		going = undefined;
+		if (was && was.key === key && was.next <= part.from) {
+			g = was;
+		} else {
+			g = begun();
+		}
+	} else {
+		g = begun();
+	}
+	const d = g.d;
 	const to = part ? Math.min(part.to, events.length - 1) : events.length - 1;
+	const starts = part ? pieceStarts(events) : undefined;
 	let from: number | undefined;
 	let ownFrom: Map<number, number> | undefined;
-	// A part in the second half (or overtime): the baskets switched from its
-	// start on, the lines before it staged as they were (see geometry.ts).
-	let switchedFrom: number | undefined;
 	const wasSwitched = basketsSwitched();
+	setBaskets(g.switchedFrom !== undefined);
 	try {
-		for (let i = 0; i <= to; i++) {
-			if (part && i === part.from && i > 0) {
-				from = d.T;
-				ownFrom = trimBefore(d, from);
-				if (!oneEnd && inSecondHalf(events, i)) {
-					switchedFrom = from;
+		for (let i = g.next; i <= to; i++) {
+			if (part && i > 0 && (i === part.from || starts!.has(i))) {
+				// THE START OF A PIECE: what the director put down before it cut
+				// back to where things stand (see trimBefore) - the piece asked
+				// for, and each on the way to it, as a piece starting there has
+				// it: what goes on from there looks back no further.
+				const at = d.T;
+				const own = trimBefore(d, at);
+				if (i === part.from) {
+					from = at;
+					ownFrom = own;
+				}
+				// (From the second half's first piece on, the baskets switched -
+				// see geometry.ts.)
+				if (
+					!oneEnd &&
+					g.switchedFrom === undefined &&
+					inSecondHalf(events, i)
+				) {
+					g.switchedFrom = at;
 					setBaskets(true);
 				}
-			} else if (part && i < part.from && startsPeriod(events, i)) {
-				// THE LINES BEFORE A PART, LET GO OF AS THEY ARE GONE THROUGH.
-				// What the director put down for them is cut back at the part's
-				// start all the same (trimBefore) - so it is cut back at each
-				// break on the way there too, as a part starting there would
-				// have it: what goes on from there looks back no further (the
-				// part staged the same, to the bit). Kept whole till the part's
-				// start, a fourth quarter's builder held the three quarters
-				// before it as well (Safari's engine, 12-16: 510 MB at its
-				// most, 488 cut back as it goes; the first quarter's 427).
-				trimBefore(d, d.T);
 			}
 			const e = events[i];
 			if (!e || typeof e.type !== "string") {
@@ -38405,6 +38505,9 @@ const compileHere = (
 			d.noteClock(e);
 			stagingBeat();
 		}
+		g.next = to + 1;
+		// (Gone on from by the next piece, where it stands now.)
+		const back = part && !last ? d.savePoint() : undefined;
 		const tl: Staged = d.finish();
 		if (from !== undefined) {
 			tl.from = from;
@@ -38446,10 +38549,18 @@ const compileHere = (
 				tl.opening = tl.end;
 			}
 		}
-		if (switchedFrom !== undefined) {
-			tl.switchedFrom = switchedFrom;
+		if (g.switchedFrom !== undefined) {
+			tl.switchedFrom = g.switchedFrom;
 		}
-		return tl;
+		if (!back) {
+			return tl;
+		}
+		// (The director going on gets back what the finish did to what he
+		// staged: the piece handed on is its own copy.)
+		const own = structuredClone(tl);
+		back();
+		going = g;
+		return own;
 	} finally {
 		setBaskets(wasSwitched);
 	}

@@ -296,19 +296,4 @@ describe("the game as the court has it", () => {
 		assert.strictEqual(lost.length, 1);
 		assert.isTrue(heard.lostSaid);
 	}, 120_000);
-
-	test("the game's start over said once, and begun again for another game", () => {
-		const { game, say, said } = courtOf();
-		say({ k: "controls", c: controlsOf({ lines: events.length }) });
-		say({ k: "game", game: gameOf({}) });
-		game.turn();
-		game.endStart("test");
-		game.endStart("test again");
-		assert.strictEqual(said.filter((m) => m.k === "startOver").length, 1);
-		assert.isTrue(game.startOver);
-		say({ k: "game", game: gameOf({ gid: 4 }) });
-		assert.isFalse(game.startOver);
-		game.endStart("the next game");
-		assert.strictEqual(said.filter((m) => m.k === "startOver").length, 2);
-	}, 120_000);
 });
