@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1471,
+		date: "2026-12-16",
+		text: "3D games: collars, cuffs and hems on warm-up shirts, street clothes and coaches' and officials' clothes sit clean now, instead of showing a jagged row of dark notches where the skin under them had been cut away.",
+	},
+	{
 		n: 1470,
 		date: "2026-12-16",
 		text: "3D games: players' bodies are built on a real human body now instead of rounded tubes: collarbones, sloped shoulders, a real chest and back that narrows to the waist, elbows, knees and calves, with the same proportions as before. Uniforms, warm-ups, coaches' and officials' clothes and street clothes are all refit to it, and jerseys tuck into the shorts the way real ones do.",

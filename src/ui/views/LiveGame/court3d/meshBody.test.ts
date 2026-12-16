@@ -853,10 +853,12 @@ describe("mesh bodies", () => {
 			expect(garbs.has(STAFF_GARB.trousers), cloth).toBe(true);
 			// (His legs under his trousers, his trunk under his top: hidden -
 			// but for his skin in an official's V-neck, his shirt in a suit's
-			// open front.)
+			// open front, and what is seen of him in under a collar or a cuff
+			// standing off him: up to his chest and shoulder blades in under a
+			// quarter-zip's.)
 			expect(bareShin, cloth).toBeLessThan(80);
 			expect(bareHands, cloth).toBe(hands);
-			expect(bareTorso, cloth).toBeLessThan(cloth === "quarterZip" ? 60 : 500);
+			expect(bareTorso, cloth).toBeLessThan(cloth === "quarterZip" ? 350 : 500);
 			if (cloth === "suit") {
 				// (Not his trousers' either, up to his chin.)
 				expect(bareTorso, cloth).toBeGreaterThan(120);
@@ -929,8 +931,9 @@ describe("mesh bodies", () => {
 			);
 			// (His trunk hidden under his top, his thighs under his bottom -
 			// but for his thighs in shorts, below their hem - his upper arms
-			// but for a T-shirt's; his hands always.)
-			expect(bareTorso, what).toBeLessThan(60);
+			// but for a T-shirt's; his hands always. And but for what is seen
+			// of him in under a collar, a cuff or a hem standing off him.)
+			expect(bareTorso, what).toBeLessThan(120);
 			expect(bareThigh, what)[
 				bottom === "shorts" ? "toBeGreaterThan" : "toBeLessThan"
 			](60);
@@ -941,7 +944,8 @@ describe("mesh bodies", () => {
 		}
 		// Each top made to be worn over his uniform (figure.ts Outfit.over):
 		// the top, his shorts and what shows of him - of his jersey under it,
-		// only what is up under its hem.
+		// only what is up under its hem and what is seen in under its collar
+		// (his chest and shoulders, not the rest of him).
 		let jerseyAll = 0;
 		for (let t = 0; t < m.uniform.kind.length; t++) {
 			jerseyAll += garbOf(m, m.uniform.tris[t * 3]!) === GARB.jersey ? 1 : 0;
@@ -969,7 +973,7 @@ describe("mesh bodies", () => {
 			}
 			expect([...garbs], top).toEqual([STREET_GARB[top]]);
 			expect(shorts, top).toBeGreaterThan(200);
-			expect(jersey, top).toBeLessThan(jerseyAll / 3);
+			expect(jersey, top).toBeLessThan(jerseyAll / 2);
 			// (Only what his jersey's armholes and collar leave of his trunk,
 			// under the top.)
 			expect(bareTorso, top).toBeLessThan(100);

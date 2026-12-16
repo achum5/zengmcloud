@@ -15,9 +15,9 @@
 #
 # And for each face of the body, which of these garments hide it (a bit
 # each, by GARMENTS' order - 32 at most): his skin this far under one,
-# never seen in it. And the shade of each garment's creases, baked as
-# shade.py bakes the body's - worn with the joggers (a top) or the tee (a
-# bottom).
+# never seen in it - nor seen in under its open edges (see seen.py). And
+# the shade of each garment's creases, baked as shade.py bakes the body's -
+# worn with the joggers (a top) or the tee (a bottom).
 #
 #   blender -b --factory-startup --python tools/court3d-body/streetwear.py -- \
 #     out/street.npz src/ui/views/LiveGame/court3d/bodyMesh.data.ts \
@@ -37,6 +37,7 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cut  # noqa: E402
 import rest  # noqa: E402
+import seen  # noqa: E402
 
 argv = sys.argv[sys.argv.index("--") + 1 :]
 NPZ, DATA, OUT = argv[0], argv[1], argv[2]
@@ -468,6 +469,30 @@ def over_hem(name):
 	return B.P[B.tris, 2].min(axis=1) >= top + SEEN_UP
 
 
+# (What is in the way of seeing him in each outfit - a top and a bottom, or
+# a top over his uniform - for seen.py.)
+_worn = {}
+
+
+def worn(top, bottom=None):
+	if (top, bottom) not in _worn:
+		if bottom is None:
+			parts = [(Z[top + "_V"], Z[top + "_T"]), (B.P, B.tris[KIT_SHOWN])]
+		else:
+			parts = [(Z[g + "_V"], Z[g + "_T"]) for g in (top, bottom)] + [(B.P, B.tris[BARE])]
+		_worn[(top, bottom)] = seen.tree(parts)
+	return _worn[(top, bottom)]
+
+
+def outfits(name):
+	"""What is in the way in each outfit the garment is worn in."""
+	if name in KIT_TOPS:
+		return [worn(name)]
+	if name in TOPS:
+		return [worn(name, b) for b in BOTTOMS]
+	return [worn(t, name) for t in TOPS if t not in KIT_TOPS]
+
+
 hide = np.zeros(len(B.tris), np.uint32)
 # (Each garment's creases' shade is baked as before, with all of him under it
 # left out - his legs up the shorts too.)
@@ -482,9 +507,11 @@ for gi, name in enumerate(GARMENTS):
 	kit = (KIT_SHORTS | KIT_JERSEY) if name in KIT_TOPS else np.zeros(len(B.tris), bool)
 	on = (BARE | kit) & np.isin(np.array(B.kind_name), list(UNDER[name]))
 	pts = np.unique(B.tris[on])
-	# (His uniform under a top worn over it: how far up from its hem alone -
-	# never seen at its collar or its cuffs - and kept so far up, KIT_UNDER_IN:
-	# shown up under its hem as he bends.)
+	# (His uniform under a top worn over it - nearer it than his skin is, it
+	# came out through it as he moved - let go as soon as it is in under it:
+	# but kept so far up from its hem, KIT_UNDER_IN, shown up under it as he
+	# bends; and out past its collar, as his jersey's collar is round the foot
+	# of his neck - let go there, a hole.)
 	kit_pts = np.zeros(B.N, bool)
 	kit_pts[B.tris[kit].ravel()] = True
 	if kit.any():
@@ -499,17 +526,23 @@ for gi, name in enumerate(GARMENTS):
 		f = int(gap.argmin())
 		off = pt - q[f]
 		along = math.sqrt(max(0.0, float(off @ off) - float(off @ nrm[f]) ** 2))
+		cover[i] = float(w[f] @ d[T[f]]) - along
 		if kit_pts[i]:
-			cover[i] = float(w[f] @ d_hem[T[f]]) - along - (KIT_UNDER_IN - UNDER_IN)
-		else:
-			cover[i] = float(w[f] @ d[T[f]]) - along
+			cover[i] = min(cover[i] + UNDER_IN, float(w[f] @ d_hem[T[f]]) - along - (KIT_UNDER_IN - UNDER_IN))
 	under = on & (cover[B.tris].min(axis=1) >= UNDER_IN)
 	if name in BOTTOMS:
 		# (The body's own shorts - out past any bottom - whatever.)
 		under |= BARE & np.isin(np.array(B.kind_name), ["shortsR", "shortsL"])
 	hide_shade[under] |= np.uint32(1 << gi)
 	under &= over_hem(name)
+	# (But none of him that can be seen in under it, in any outfit it is
+	# worn in: at its collar and its cuffs his skin, not the inside of its
+	# back through teeth.)
+	look = np.nonzero(under)[0]
+	got = seen.seen(outfits(name), B.P, B.tris[look], seen.tree([(V, T)]))
+	under[look[got]] = False
 	hide[under] |= np.uint32(1 << gi)
+	print(f"{name}: {got.sum()} faces of him seen in under it, drawn", file=sys.stderr)
 	print(f"{name} hides {under.sum()} faces of him", file=sys.stderr)
 
 # ---- the shade of its creases ----------------------------------------------------

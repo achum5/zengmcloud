@@ -15,8 +15,9 @@
 #
 # And for each face of the body, which of these garments hide it (a bit
 # each, by STAFF_GARMENTS' order): his skin this far under one, never seen
-# in it (see garments.py cover). And the shade of each garment's creases,
-# baked as shade.py bakes the body's - in the outfit it is worn in.
+# in it (see garments.py cover) - nor seen in under its open edges (see
+# seen.py). And the shade of each garment's creases, baked as shade.py
+# bakes the body's - in the outfit it is worn in.
 #
 #   blender -b --factory-startup --python tools/court3d-body/staffwear.py -- \
 #     out/staff.npz src/ui/views/LiveGame/court3d/bodyMesh.data.ts \
@@ -37,6 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import clothkit as ck  # noqa: E402
 import cut  # noqa: E402
 import rest  # noqa: E402
+import seen  # noqa: E402
 
 argv = sys.argv[sys.argv.index("--") + 1 :]
 NPZ, DATA, OUT = argv[0], argv[1], argv[2]
@@ -339,6 +341,18 @@ for gi, name in enumerate(GARMENTS):
 	if name == "trousers":
 		# (The body's own shorts - out past any trousers - whatever.)
 		under |= BARE & np.isin(np.array(B.kind_name), ["shortsR", "shortsL"])
+	# (But none of him that can be seen in under it, in any outfit it is
+	# worn in: at its collar and its cuffs his skin, not the inside of its
+	# back through teeth.)
+	look = np.nonzero(under)[0]
+	trees = [
+		seen.tree([(Z[g + "_V"], Z[g + "_T"]) for g in o] + [(B.P, B.tris[BARE])])
+		for o in OUTFITS.values()
+		if name in o
+	]
+	got = seen.seen(trees, B.P, B.tris[look], seen.tree([(V, T)]))
+	under[look[got]] = False
+	print(f"{name}: {got.sum()} faces of him seen in under it, drawn", file=sys.stderr)
 	hide[under] |= 1 << gi
 	print(f"{name} hides {under.sum()} faces of him", file=sys.stderr)
 

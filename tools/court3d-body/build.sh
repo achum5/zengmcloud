@@ -9,7 +9,7 @@
 # of his forearm, a player's street clothes, a file of their own, and his
 # coarser bodies for far off (see human.py, weights.py, bake.py, shoe.py,
 # shoes.py, clothes.py, garments.py, drape.py, shade.py, collar.py,
-# staff.py, staffwear.py, hand.py, street.py, streetwear.py,
+# staff.py, staffwear.py, hand.py, street.py, streetwear.py, seen.py,
 # gpu/bodyLods.test.ts):
 #
 #   sh tools/court3d-body/build.sh [work_dir]
