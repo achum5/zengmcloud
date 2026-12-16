@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1485,
+		date: "2026-12-16",
+		text: "Took back #1484. Keeping the 3D builder going on a phone that is low on memory seemed to make it run out while watching, so the phone again starts a fresh builder for each piece when it is low. It is a little slower to build but holds less memory while you watch.",
+	},
+	{
 		n: 1484,
 		date: "2026-12-16",
 		text: "3D games on phones keep coming in quickly while you watch. When the phone ran low on memory it threw away the builder between pieces, so every later piece was built again from the tip and took longer and longer. The builder now keeps going on the same game and only starts fresh between games.",

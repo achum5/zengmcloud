@@ -1050,33 +1050,6 @@ describe("3D: stagings side by side", () => {
 		assert.strictEqual(await b, 20);
 	});
 
-	test("short of memory: the next piece of the same game goes on in the worker that has the last", async () => {
-		const { made, stage, downs } = shortPool();
-		const a = stage(1, undefined, undefined, true, "g1");
-		const b = stage(2, undefined, undefined, true, "g1");
-		const c = stage(3, undefined, undefined, true, "g2");
-		await tick();
-		made[0]!.answerFirst();
-		made[0]!.answerAfter(11);
-		assert.strictEqual(await a, 10);
-		await tick();
-		// (What it holds is where the next piece goes on from: kept.)
-		assert.isFalse(made[0]!.terminated);
-		assert.strictEqual(downs.length, 0);
-		assert.strictEqual(made.length, 1);
-		assert.strictEqual(made[0]!.sent.length, 2);
-		made[0]!.answerFirst();
-		made[0]!.answerAfter(21);
-		assert.strictEqual(await b, 20);
-		await tick();
-		// (Another game: put down, to a fresh one.)
-		assert.isTrue(made[0]!.terminated);
-		assert.strictEqual(downs.length, 1);
-		assert.strictEqual(made.length, 2);
-		made[1]!.answer();
-		assert.strictEqual(await c, 30);
-	});
-
 	test("what is wanted now staged alone: one for later begun once it is in", async () => {
 		const { made, spawn } = fakeWorkers();
 		const stage = makeStagerPool<number, number>(

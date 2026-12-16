@@ -654,14 +654,16 @@ export const makeStagerPool = <I, T>(
 					}
 				}
 			}
-			// (Short of memory, a worker is put down between games, never
-			// between two pieces of one: what it holds is where the next piece
-			// goes on from, and a fresh one would build all that again - the
-			// game from the tip - slower, and with more to throw away.)
-			const goesOn = entry.sticky !== undefined && had[i] === entry.sticky;
+			// (Short of memory, put down even between two pieces of one game,
+			// though the fresh one goes through the game from the tip to get
+			// to its piece: a worker kept on holds more than a fresh one ever
+			// does - bun, a whole game a piece at a time, 400-440 MB held on
+			// with 80 live, a late piece fresh 310-380 at its most. Ben's
+			// iPhone, 2026-12-16, the worker kept: gone half way through the
+			// first quarter.)
 			had[i] = entry.sticky;
 			subs[i] ??= makeStager(opts);
-			if (short && !goesOn && subs[i]!.putDown()) {
+			if (short && subs[i]!.putDown()) {
 				memory!.down?.();
 			}
 			busy[i] = entry;
