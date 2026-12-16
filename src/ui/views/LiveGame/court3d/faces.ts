@@ -20,7 +20,9 @@ import {
 	type HeadPlan,
 } from "./faceLayers.ts";
 import { LOOK as GL_LOOK } from "./gpu/look.ts";
-import { logFailed } from "./runLog.ts";
+import { roomFor } from "./held.ts";
+import { PHONE_PAGE_MB } from "./phoneBudget.ts";
+import { logFailed, logLine } from "./runLog.ts";
 import { HEADS } from "./gpu/setting.ts";
 
 export {
@@ -337,8 +339,35 @@ const tileSized = (svg: string) =>
 // is first drawn, on the card all game - and its making the worker's own
 // memory besides; his head as it always was meanwhile.)
 let heldShort = false;
+// HEADS WITH DEPTH HELD TO THEIR SHARE OF A PHONE'S BUDGET (see
+// phoneBudget.ts): the men on the floor and the officials always (rank 0);
+// the benches' and the rest of the crew's only while the heads the page
+// holds leave room for one more - past it, his head as it was before heads
+// had depth. Everyone who could be seen got one: some 120 a game on Alex's
+// iPhone, 2026-12-16 (the table, the photographers, the dancers, the mop
+// crew - a few pixels each on a phone), and the page closed under them.
+const HEAD_BYTES = 2 * 2 ** 20;
+let plainSoFar = 0;
+let plainAt = -Infinity;
+const withoutDepth = (job: DeepJob) => {
+	deepJobs.splice(deepJobs.indexOf(job), 1);
+	job.unlisten?.();
+	job.resolve(undefined);
+	plainSoFar += 1;
+	const now = performance.now();
+	if (now - plainAt > 10_000) {
+		plainAt = now;
+		logLine(
+			`heads with depth at their share (${PHONE_PAGE_MB.heads} MB): ${plainSoFar} drawn as before so far`,
+		);
+	}
+};
 const deepNext = () => {
-	const job = paging || heldShort ? undefined : firstJob();
+	let job = paging || heldShort ? undefined : firstJob();
+	while (job && job.rank > 0 && !roomFor("heads", HEAD_BYTES)) {
+		withoutDepth(job);
+		job = firstJob();
+	}
 	if (!job) {
 		return;
 	}

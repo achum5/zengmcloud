@@ -58,7 +58,7 @@ import { attrib, buffer, compile, compileSoon, type Prog } from "./gl.ts";
 import { MAN_BONES_UNIT, MAN_SHADE_GLSL } from "./men.ts";
 import { HAIR3D } from "../hair3d.ts";
 import { LID_FACE } from "../faceReal.ts";
-import { holdSize } from "../held.ts";
+import { holdSize, letGoHeld } from "../held.ts";
 import { RIG, RIG_GLSL, RIG_MOUTH_GLSL, rigAtRest } from "../faceRig.ts";
 
 // THE MEN'S HEADS WITH DEPTH, ON THE GRAPHICS CARD (a trial - see look.ts
@@ -974,6 +974,9 @@ const letGoOfPage = (h: HeadsGl, deep: HeadDeep) => {
 		return;
 	}
 	onCardIn.set(deep, h);
+	// (No longer counted as the page's: what is left of him off the card is
+	// his parked close-up parts - see Made parked.)
+	letGoHeld(deep);
 	deep.pic = { w: deep.pic.w, h: deep.pic.h, data: new Uint8ClampedArray(0) };
 	deep.bump = { w: deep.bump.w, h: deep.bump.h, data: new Uint8Array(0) };
 	deep.meshes = deep.meshes.map((m) => ({

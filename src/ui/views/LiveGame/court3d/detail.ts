@@ -1,5 +1,5 @@
 import { coarseHere } from "./here.ts";
-import { workersUpAs } from "./held.ts";
+import { pageRoom, workersUpAs } from "./held.ts";
 import { memoryShort, onMemoryShort } from "./memory.ts";
 import { logLine } from "./runLog.ts";
 
@@ -80,7 +80,7 @@ let listening = false;
 const ladderHere = (): Ladder => {
 	if (!listening) {
 		listening = true;
-		onMemoryShort(stepDown);
+		onMemoryShort(() => stepDown());
 	}
 	if (!ladder) {
 		const steps = coarseHere() ? PHONE_STEPS : COMPUTER_STEPS;
@@ -128,15 +128,34 @@ const moveTo = (l: Ladder, at: number, now: number, why: string) => {
 		`detail step ${at + 1} of ${l.steps.length} (${describe(l.steps[at]!)}): ${why}`,
 	);
 };
-// (Short of memory: a step down, at once - its pictures sent again smaller
-// at the next frame.)
-const stepDown = () => {
+// (Short of memory, or the page over its budget: a step down, at once -
+// its pictures sent again smaller at the next frame.)
+const stepDown = (why = "the browser short of memory") => {
 	const l = ladderHere();
 	const now = performance.now();
 	l.shortAt = now;
 	if (l.at > 0) {
-		moveTo(l, l.at - 1, now, "the browser short of memory");
+		moveTo(l, l.at - 1, now, why);
 	}
+};
+// THE PAGE'S BUDGET (see phoneBudget.ts, held.ts pageRoom), read every so
+// often: over it, a step down as for a browser short of memory; a step up
+// only with room left for what a step adds (its pictures sent bigger, its
+// frame) - so the steps a phone climbs are the ones its budget has room
+// for, not only the ones its browser has not yet complained of.
+const ROOM_MS = 2000;
+const STEP_ROOM = 40 * 2 ** 20;
+let roomAt = -Infinity;
+let room = Infinity;
+const roomNow = (now: number) => {
+	if (now - roomAt >= ROOM_MS) {
+		roomAt = now;
+		room = pageRoom();
+		if (room < 0) {
+			stepDown(`the page over its budget by ${Math.round(-room / 2 ** 20)} MB`);
+		}
+	}
+	return room;
 };
 
 // A GAME BEGUN ON THIS PAGE: from the bottom step again - a game's start,
@@ -159,10 +178,12 @@ export const detailFrame = (now: number, quiet: boolean): boolean => {
 	if (workersUpAs("builder") > 0 || workersUpAs("heads") > 0) {
 		l.stagedAt = now;
 	}
+	const roomLeft = roomNow(now);
 	if (
 		quiet &&
 		l.at < l.steps.length - 1 &&
 		!memoryShort() &&
+		roomLeft >= STEP_ROOM &&
 		now - l.shortAt >= CALM_MS &&
 		now - l.changedAt >= CALM_MS &&
 		now - l.stagedAt >= CALM_MS
@@ -186,11 +207,15 @@ export const detailFrame = (now: number, quiet: boolean): boolean => {
 export const detailTest = {
 	phone: (phone: boolean) => {
 		ladder = undefined;
+		roomAt = -Infinity;
+		room = Infinity;
 		const l = ladderHere();
 		l.steps = phone ? PHONE_STEPS : COMPUTER_STEPS;
 		l.at = 0;
 	},
 	reset: () => {
 		ladder = undefined;
+		roomAt = -Infinity;
+		room = Infinity;
 	},
 };

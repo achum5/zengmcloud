@@ -1,3 +1,5 @@
+import { coarseHere } from "./here.ts";
+import { PHONE_PAGE_MB, type PageHolder } from "./phoneBudget.ts";
 import { logLine } from "./runLog.ts";
 
 // WHAT THE 3D HOLDS, COUNTED - for the log (see runLog.ts), so a phone's
@@ -136,6 +138,14 @@ export const heldNow = (): HeldNow => {
 	entries.length = w;
 	return out;
 };
+
+// ROOM IN ITS SHARE OF THE BUDGET (see phoneBudget.ts) for `bytes` more of
+// a kind - on a phone; a computer has no shares. What makes something of
+// a kind that can do without (a head with depth, past the men that matter
+// most) asks first.
+export const roomFor = (kind: PageHolder & HeldKind, bytes: number): boolean =>
+	!coarseHere() ||
+	(heldNow()[kind]?.bytes ?? 0) + bytes <= PHONE_PAGE_MB[kind] * 2 ** 20;
 
 // HOW MUCH SOMETHING TAKES IN MEMORY, near enough: each object, list and
 // string in it once, as JavaScriptCore keeps them on a 64-bit phone (a
@@ -287,6 +297,31 @@ export const countCardBy = (f: CardHeld | undefined, was?: CardHeld) => {
 	if (f || !was || cardHeld === was) {
 		cardHeld = f;
 	}
+};
+
+// THE PAGE AGAINST ITS WHOLE BUDGET (see phoneBudget.ts): its shares all
+// told, less what is counted of them now - the card as far as it is
+// counted (all of it with the meter on, its drawing's buffers without);
+// bytes, negative over it. A computer: no budget (Infinity).
+export const pageRoom = (): number => {
+	if (!coarseHere()) {
+		return Infinity;
+	}
+	const h = heldNow();
+	const of = (k: HeldKind) => h[k]?.bytes ?? 0;
+	const card = cardHeld?.();
+	const counted =
+		(card ? card.pics + card.points : 0) +
+		of("buffers") +
+		of("canvases") +
+		of("pictures") +
+		of("heads") +
+		of("staged");
+	let budget = 0;
+	for (const v of Object.values(PHONE_PAGE_MB)) {
+		budget += v;
+	}
+	return budget * 2 ** 20 - counted;
 };
 
 const MB = 2 ** 20;

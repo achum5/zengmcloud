@@ -331,9 +331,10 @@ export const buildHeadDeep = (
 		deep: await build(tiles, tone).catch(() => undefined),
 	})).then((told) => {
 		// (Counted while the page holds it - till it is on the card, as a
-		// rule: see held.ts.)
+		// rule, and its page copy let go of: see held.ts, gpu/heads3d.ts
+		// letGoOfPage.)
 		if (told.deep) {
-			holdSize("heads", told.deep, sizeOf(told.deep));
+			holdSize("heads", told.deep, sizeOf(told.deep), told.deep);
 		}
 		return told.deep;
 	});

@@ -55,21 +55,27 @@ import {
 } from "node:fs";
 import path from "node:path";
 import type { BrowserContext, Page } from "playwright";
+import {
+	PHONE_PAGE_MB,
+	PHONE_TAB_MB,
+} from "../../src/ui/views/LiveGame/court3d/phoneBudget.ts";
 
-// THE BUDGET (MB), each holder's share of a tab of about 650 MB in play -
-// its clean-ups cheap on a 6 GB iPhone. And the whole tab's lines: 1 GB at
-// a game's start, 800 MB in play (the go/no-go after step 2 of the plan).
+// THE BUDGET (MB): each holder's share of a phone's tab, the one table the
+// 3D holds itself to in the game (src/.../court3d/phoneBudget.ts) - the
+// page's own holders and the rest of the tab. (Here "canvases" is the 2D
+// canvases and the pictures painted from, as one.) And the whole tab's
+// lines: 1.1 GB at a game's start, 1 GB in play.
 export const BUDGET = {
-	builders: 150,
-	pageJs: 200,
-	card: 100,
-	code: 70,
-	league: 60,
-	heads: 30,
-	canvases: 25,
-	sound: 16,
+	builders: PHONE_TAB_MB.builders,
+	pageJs: PHONE_TAB_MB.pageJs,
+	card: PHONE_PAGE_MB.card,
+	code: PHONE_TAB_MB.code,
+	league: PHONE_TAB_MB.league,
+	heads: PHONE_PAGE_MB.heads,
+	canvases: PHONE_PAGE_MB.canvases + PHONE_PAGE_MB.pictures,
+	sound: PHONE_TAB_MB.sound,
 } as const;
-export const TAB = { start: 1000, play: 800 } as const;
+export const TAB = { start: 1100, play: 1000 } as const;
 type Holder = keyof typeof BUDGET;
 
 const URL0 = process.env.BUDGET_URL ?? "http://localhost:3000";

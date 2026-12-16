@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1488,
+		date: "2026-12-16",
+		text: "3D on phones now keeps to a fixed memory budget. The players and referees always get their 3D heads; the coaches, the scorer's table, the photographers and the rest of the crew get them only while there's room in the budget, and otherwise keep their drawn heads (only a few pixels on a phone). In one game on an iPhone the heads alone had grown to about 240 MB; now they stop at about 60. Phones also only sharpen the 3D picture when there's room left in the budget. Computers are unchanged.",
+	},
+	{
 		n: 1487,
 		date: "2026-12-16",
 		text: "Your team's 3D game is now built in the background as soon as the night's results are in (simmed by you or by a league mate), while no 3D game is on, and saved on your device. When you watch it, it loads in a moment and nothing is built while you watch, which is what made phones close the page partway through a game. A game that isn't built yet is built while you watch, the same as before. Every device still sees exactly the same game.",
