@@ -767,7 +767,10 @@ const nearest = (
 };
 
 // How a run is laid on up into a jump (see upThrough).
+type FlightPoint = { t: number; x: number; y: number };
+
 type UpThrough = {
+	flight?: [FlightPoint, FlightPoint];
 	// Kept this far (feet) off each of these, at the least, where he goes
 	// - and, `bend`, bent by the first of them as he goes up if he must.
 	avoid: readonly { x: number; y: number }[];
@@ -1013,6 +1016,18 @@ const upThrough = (
 				return undefined;
 			}
 			const Y = Pt(X.x + w.x * v * air, X.y + w.y * v * air);
+			// Both airborne paths are linear. In relative coordinates the
+			// nearest point to zero gives their minimum simultaneous gap.
+			if (o.flight) {
+				const relative = (q: FlightPoint) => {
+					const distance = (v * (q.t - off)) / 1000;
+					return Pt(X.x + w.x * distance - q.x, X.y + w.y * distance - q.y);
+				};
+				const [a, b] = o.flight;
+				if (nearest(relative(a), relative(b), Pt(0, 0)) < o.near) {
+					continue;
+				}
+			}
 			let p = 0;
 			let end = down + (1000 * v) / LAND_BRAKE;
 			let s = (v * v) / (2 * LAND_BRAKE);
@@ -1301,7 +1316,13 @@ export const throughContests = (
 			if (brake && brake.t1 > c.t0 + c.jump![1] * D) {
 				S.push(brake.to);
 			}
+			const start = Math.max(r, c.t0 + c.jump![0] * D);
+			const end = Math.min(land ?? r, c.t0 + c.jump![1] * D);
 			const o: UpThrough = {
+				flight: start < end ? [
+					{ ...spotAt(shooter, start), t: start },
+					{ ...spotAt(shooter, end), t: end },
+				] : undefined,
 				avoid: S,
 				near: CLOSE_NEAR,
 				bend: true,

@@ -556,6 +556,28 @@ describe("closing out through the shot", () => {
 		return d;
 	};
 
+	test("keeps clearance during lateral drift between release and landing", () => {
+		const shooter = shooterAt(58.8, 23);
+		shooter.acts.push(act(1600, 2800, "shoot", { jump: [1 / 6, 5 / 6, 1.4] }));
+		shooter.moves = [{
+			...run(1800, 2600, 57.9, 61.5),
+			from: { x: 57.9, y: 23 },
+			to: { x: 61.5, y: 23 },
+			v0: 4.5,
+			v1: 4.5,
+		}];
+		const d = defender([closeout()], [{ ...contest, t0: 1940, t1: 2620 }]);
+		const tracks = new Map([[1, shooter], [2, d]]);
+		assert.strictEqual(throughContests(tracks, shot), 1);
+		let gap = Infinity;
+		for (let t = 2000; t <= 2589; t++) {
+			const a = spotAt(shooter, t);
+			const b = spotAt(d, t);
+			gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y));
+		}
+		assert.isAtLeast(gap, 1.5 - 1e-6);
+	});
+
 	const checkLanding = (exitSpeed: number) => {
 		const shooter = shooterAt(60, 20.5);
 		shooter.acts.push(act(1600, 2600, "shoot", { jump: [0.2, 0.8, 1.4] }));
