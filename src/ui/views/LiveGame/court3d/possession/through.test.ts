@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { evenShape, paceAlong, runShape } from "../motion.ts";
+import { alongShape, evenShape, paceAlong, runShape } from "../motion.ts";
 import type { Act, BallSeg, Move, Track } from "../director.ts";
 import {
 	carryThrough,
@@ -13,6 +13,19 @@ import {
 	throughReaches,
 	throughStands,
 } from "./through.ts";
+
+// Dips and landing brakes cover the integral of a linear change in pace.
+// Check staging and the evaluator's motion curve against that same path.
+const checkRamp = (tr: Track, m: Move) => {
+	const duration = (m.t1 - m.t0) / 1000;
+	const distance = Math.hypot(m.to.x - m.from.x, m.to.y - m.from.y);
+	const shape = (m.steady ? evenShape : runShape)(distance, duration, m.v0, m.v1);
+	const mid = spotAt(tr, (m.t0 + m.t1) / 2);
+	const expected = ((3 * m.v0! + m.v1!) * duration) / 8;
+	assert.closeTo(Math.hypot(mid.x - m.from.x, mid.y - m.from.y), expected, 1e-6);
+	assert.closeTo(alongShape(shape, duration / 2), expected, 1e-6);
+	assert.closeTo(paceAlong(shape, duration / 2), (m.v0! + m.v1!) / 2, 1e-6);
+};
 
 const track = (moves: Move[], acts: Act[] = []): Track => ({
 	pid: 1,
@@ -208,6 +221,7 @@ describe("on through the catch", () => {
 		];
 		assert.strictEqual(throughJumpers(new Map([[5, shooter]]), ball), 1);
 		const air = shooter.moves.find((m) => m.t0 === 1830)!;
+		checkRamp(shooter, shooter.moves.find((m) => m.t1 === air.t0)!);
 		assert.strictEqual(air.v0, 2.4);
 		assert.closeTo(air.from.x, x - 2.4 * 0.125, 1e-6);
 		assert.isAtLeast(air.from.x, 5.25 + 23.75 + 0.5);
@@ -315,6 +329,7 @@ describe("on through the catch", () => {
 			assert.strictEqual(throughJumpers(tracks, ball), 1);
 			const plant = shooter.moves.find((m) => m.t0 === 1700)!;
 			const air = shooter.moves.find((m) => m.t0 === 1830)!;
+			checkRamp(shooter, shooter.moves.find((m) => m.t0 === air.t1)!);
 			assert.strictEqual(plant.v0, 4.8);
 			assert.strictEqual(plant.v1, air.v0);
 			assert.strictEqual(air.v0, 4.5);
@@ -955,6 +970,7 @@ describe("closing out through the shot", () => {
 		assert.strictEqual(air!.v0, a!.v1);
 		assert.strictEqual(air!.v1, a!.v1);
 		assert.strictEqual(brake!.v1, 0);
+		checkRamp(d, brake!);
 		assert.isAtLeast(nearestTo(d, { x: 60, y: 20 }, 2000, 4000), 1.5 - 1e-6);
 	});
 
@@ -988,6 +1004,7 @@ describe("closing out through the shot", () => {
 		assert.deepEqual(brake.to, n.from);
 		assert.isAbove(n.v0!, 0);
 		assert.strictEqual(brake.v1, n.v0);
+		checkRamp(d, brake);
 		assert.isAtLeast(nearestTo(d, { x: 60, y: 20 }, 2000, 3500), 1.5 - 1e-6);
 	});
 

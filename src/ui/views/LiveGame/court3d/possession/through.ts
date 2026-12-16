@@ -1190,6 +1190,7 @@ const upThrough = (
 		{
 			t0: down,
 			t1: end,
+			steady: true,
 			from: { ...Y },
 			to: E,
 			anim: m.anim,
@@ -2122,7 +2123,7 @@ export const throughJumpers = (
 				t1: off,
 				from: { ...S },
 				to: { ...T },
-				...(dip < DRIFT_STEP ? { steady: true } : {}),
+				steady: true,
 				anim: "walk",
 				v0: 0,
 				v1: vd,
@@ -2141,6 +2142,7 @@ export const throughJumpers = (
 			{
 				t0: down,
 				t1: end,
+				steady: true,
 				from: { ...Y },
 				to: { ...E },
 				anim: "walk",
