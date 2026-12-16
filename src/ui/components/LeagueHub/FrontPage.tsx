@@ -19,8 +19,7 @@ import { PlayClip } from "../../views/LiveGame/gamecast/HighlightClip.tsx";
 import { spanOf } from "../NightlyRecap/index.tsx";
 import { Modal } from "../Modal.tsx";
 import { PictureSpace } from "../pictureControls.tsx";
-import { PlaceSpark, ShotChart } from "./HubCharts.tsx";
-import { isSchoolTid } from "../../../common/college.ts";
+import { PlaceSpark } from "./HubCharts.tsx";
 import { typeInfoOf } from "../../../common/transactionInfo.ts";
 import { helpers } from "../../util/helpers.ts";
 import { useLocal } from "../../util/local.ts";
@@ -32,10 +31,10 @@ import { RailCard } from "./HubRail.tsx";
 import { Logo } from "./GameCard.tsx";
 import { useHubTeam } from "./hubTeams.ts";
 
-// THE NIGHT AS A FRONT PAGE, the whole league's (Alex): the lead story as
-// a picture (the man, the numbers, the game's lead line), the next
-// stories as tiles, the season's races with how they moved, and the league's
-// moves off the floor. Every story is the night recap's own.
+// THE NIGHT AS A FRONT PAGE, the whole league's (Alex): under the night's
+// recap video, its top stories (each its game's score, headline and man),
+// the season's races with how they moved, and the league's moves off the
+// floor. Every story is the night recap's own.
 
 export const teamVars = (colors: string[] | undefined) => {
 	const { bg, fg, accent } = bannerColors(colors);
@@ -114,70 +113,6 @@ export const bigNumbers = (p: HubLine): [string, string][] => {
 		out.push([`${p.tp}-${p.tpa}`, "3PT"]);
 	}
 	return out.slice(0, 4);
-};
-
-const finalText = (s: HubStory, abbrevOf: (tid: number) => string) => {
-	const w = s.winnerTid === s.home.tid ? s.home : s.away;
-	const l = s.winnerTid === s.home.tid ? s.away : s.home;
-	const ot =
-		s.overtimes === 0 ? "" : s.overtimes === 1 ? " OT" : ` ${s.overtimes}OT`;
-	return `${abbrevOf(w.tid)} ${w.pts}, ${abbrevOf(l.tid)} ${l.pts}${ot}`;
-};
-
-// The lead through the game, home's side up: each side's color where it led.
-const FlowChart = ({
-	flow,
-	homeColor,
-	awayColor,
-}: {
-	flow: NonNullable<HubStory["flow"]>;
-	homeColor: string;
-	awayColor: string;
-}) => {
-	const W = 600;
-	const H = 64;
-	const max = Math.max(10, ...flow.margins.map((m) => Math.abs(m)));
-	const n = flow.margins.length;
-	const x = (i: number) => (i / Math.max(1, n - 1)) * W;
-	const y = (m: number) => H / 2 - (m / max) * (H / 2 - 3);
-	const line = flow.margins
-		.map(
-			(m, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(m).toFixed(1)}`,
-		)
-		.join("");
-	const area = `${line}L${W},${H / 2}L0,${H / 2}Z`;
-	const end = flow.periodEnds.at(-1) ?? 1;
-	return (
-		<svg
-			className="fp-flow"
-			viewBox={`0 0 ${W} ${H}`}
-			preserveAspectRatio="none"
-			aria-hidden
-		>
-			<defs>
-				<clipPath id="fp-up">
-					<rect x={0} y={0} width={W} height={H / 2} />
-				</clipPath>
-				<clipPath id="fp-down">
-					<rect x={0} y={H / 2} width={W} height={H / 2} />
-				</clipPath>
-			</defs>
-			{flow.periodEnds.slice(0, -1).map((t) => (
-				<line
-					key={t}
-					className="fp-flow-period"
-					x1={(t / end) * W}
-					x2={(t / end) * W}
-					y1={0}
-					y2={H}
-				/>
-			))}
-			<line className="fp-flow-zero" x1={0} x2={W} y1={H / 2} y2={H / 2} />
-			<path d={area} fill={homeColor} clipPath="url(#fp-up)" opacity={0.9} />
-			<path d={area} fill={awayColor} clipPath="url(#fp-down)" opacity={0.9} />
-			<path className="fp-flow-line" d={line} fill="none" />
-		</svg>
-	);
 };
 
 // A PLAY ON THE 3D COURT, one at a time, over the page: the recap's quick
@@ -348,101 +283,35 @@ export const Highlight = ({
 	);
 };
 
-export const LeadStoryCard = ({
-	season,
-	story,
-}: {
-	season: number;
-	story: HubStory;
-}) => {
-	const teamOf = useHubTeam();
-	const colorsOf = useColorsOf();
-	const winner = teamOf(story.winnerTid);
-	const star = story.man;
-	const starTid = star ? star.tid : story.winnerTid;
-	const starTeam = star ? teamOf(star.tid) : winner;
-	const home = teamOf(story.home.tid);
-	const away = teamOf(story.away.tid);
-	const abbrevOf = (tid: number) => teamOf(tid)?.abbrev ?? "";
+// A team in a story's score line: its logo, abbreviation and points (the
+// winner's in full).
+const ScoreSide = ({ t, won }: { t: HubStory["home"]; won: boolean }) => {
+	const team = useHubTeam()(t.tid);
 	return (
-		<div className="fp-lead" style={teamVars(colorsOf(starTid))}>
-			<a
-				className="fp-cover"
-				href={boxUrl(home?.abbrev, story.home.tid, season, story.gid)}
-				aria-label={story.headline}
-			/>
-			<div className="fp-lead-band">
-				<div className="fp-lead-text">
-					<h2 className="fp-lead-head">{story.headline}</h2>
-					{/\d+-\d+/.test(story.headline) ? null : (
-						<div className="fp-lead-final">{finalText(story, abbrevOf)}</div>
-					)}
-					{star ? (
-						<div className="fp-lead-line">
-							<span className="fp-lead-name">{star.name}</span>
-							<span className="fp-lead-nums">
-								{bigNumbers(star).map(([n, label]) => (
-									<span key={label} className="fp-num">
-										<b>{n}</b>
-										<span>{label}</span>
-									</span>
-								))}
-							</span>
-						</div>
-					) : null}
-				</div>
-				{starTeam?.imgURL ? (
-					<img className="fp-lead-mark" src={starTeam.imgURL} alt="" />
-				) : null}
-				{star ? (
-					<div className="fp-lead-photo">
-						<Picture pid={star.pid} season={season} tid={star.tid} />
-					</div>
-				) : null}
-			</div>
-			{story.flow || (star && story.shots && story.shots.length > 0) ? (
-				<div className="fp-lead-flow">
-					{story.flow ? (
-						<>
-							<span className="fp-flow-teams">
-								<Logo url={home?.imgURLSmall ?? home?.imgURL} size={16} />
-								<Logo url={away?.imgURLSmall ?? away?.imgURL} size={16} />
-							</span>
-							<FlowChart
-								flow={story.flow}
-								homeColor={bannerColors(colorsOf(story.home.tid)).bg}
-								awayColor={bannerColors(colorsOf(story.away.tid)).bg}
-							/>
-						</>
-					) : null}
-					{star && story.shots && story.shots.length > 0 ? (
-						<span className="fp-shots-box">
-							<span className="fp-shots-cap">
-								{lastName(star.name)} {star.fg}-{star.fga}
-							</span>
-							<ShotChart
-								shots={story.shots}
-								color={bannerColors(colorsOf(star.tid)).bg}
-								college={isSchoolTid(star.tid)}
-							/>
-						</span>
-					) : null}
-				</div>
-			) : null}
-		</div>
+		<span className={clsx("fp-score-side", { "fp-score-won": won })}>
+			<Logo url={team?.imgURLSmall ?? team?.imgURL} size={16} />
+			<span>{team?.abbrev}</span>
+			<b>{t.pts}</b>
+		</span>
 	);
 };
 
-// A story's picture: the man it's about, his whole face on his team's color,
-// or the winner's logo.
+// A story: its game's score (which game it is at a glance), the headline,
+// its man's numbers, and his whole face on his team's color with its logo
+// faint behind (the winner's logo where there's no man).
 const StoryTile = ({ season, story }: { season: number; story: HubStory }) => {
 	const teamOf = useHubTeam();
 	const colorsOf = useColorsOf();
 	const home = teamOf(story.home.tid);
-	const abbrevOf = (tid: number) => teamOf(tid)?.abbrev ?? "";
 	const p = story.man;
 	const picTid = p ? p.tid : story.winnerTid;
 	const picTeam = teamOf(picTid);
+	const ot =
+		story.overtimes === 0
+			? ""
+			: story.overtimes === 1
+				? "OT"
+				: `${story.overtimes}OT`;
 	return (
 		<div className="fp-story">
 			<div className="fp-story-pic" style={teamVars(colorsOf(picTid))}>
@@ -456,32 +325,32 @@ const StoryTile = ({ season, story }: { season: number; story: HubStory }) => {
 				)}
 			</div>
 			<div className="fp-story-text">
+				<div className="fp-story-score">
+					<ScoreSide t={story.away} won={story.winnerTid === story.away.tid} />
+					<ScoreSide t={story.home} won={story.winnerTid === story.home.tid} />
+					{ot ? <span className="fp-score-ot">{ot}</span> : null}
+				</div>
 				<a
 					className="fp-story-head fp-stretch"
 					href={boxUrl(home?.abbrev, story.home.tid, season, story.gid)}
 				>
 					{story.headline}
 				</a>
-				<div className="fp-story-sub">
-					{p ? (
-						<span>
-							{lastName(p.name)}{" "}
-							{p.high ? (
-								<>
-									<b>{p.high.n}</b> {p.high.unit}, career high
-								</>
-							) : (
-								bigNumbers(p)
-									.slice(0, 3)
-									.map(([n, label]) => `${n} ${label}`)
-									.join(", ")
-							)}
-						</span>
-					) : null}
-					{/\d+-\d+/.test(story.headline) ? null : (
-						<span>{finalText(story, abbrevOf)}</span>
-					)}
-				</div>
+				{p ? (
+					<div className="fp-story-sub">
+						{lastName(p.name)}{" "}
+						{p.high ? (
+							<>
+								<b>{p.high.n}</b> {p.high.unit}, career high
+							</>
+						) : (
+							bigNumbers(p)
+								.slice(0, 3)
+								.map(([n, label]) => `${n} ${label}`)
+								.join(", ")
+						)}
+					</div>
+				) : null}
 			</div>
 		</div>
 	);

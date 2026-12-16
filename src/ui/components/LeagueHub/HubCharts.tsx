@@ -1,78 +1,10 @@
-import type {
-	HubRace,
-	HubShot,
-} from "../../../worker/views/dailyScheduleHub.ts";
-import { cornerLength, courtMarksFor } from "../../../common/courtMarks.ts";
+import type { HubRace } from "../../../worker/views/dailyScheduleHub.ts";
 import clsx from "clsx";
 import { useState } from "react";
 import { bannerColors, useAllTeamColors } from "../TeamBanner.tsx";
 import { useHubTeam } from "./hubTeams.ts";
 
-// THE FRONT PAGE'S CHARTS: a man's shots on a half court, and
-// places over the season as lines.
-
-const RIM = 5.25;
-// The half court shown: the baseline out this far, the rest of the floor's
-// shots (heaves) drawn at its edge.
-const DEPTH = 31;
-
-export const ShotChart = ({
-	shots,
-	color,
-	college,
-}: {
-	shots: HubShot[];
-	color: string;
-	college?: boolean;
-}) => {
-	const m = courtMarksFor(college);
-	const cx = 25;
-	const cornerY = cornerLength(m, RIM);
-	const arcLeft = cx - m.corner;
-	const arcRight = cx + m.corner;
-	return (
-		<svg
-			className="fp-shots"
-			viewBox={`-0.5 -0.5 51 ${DEPTH + 1}`}
-			aria-label={`${shots.filter((s) => s.made).length} of ${shots.length} shots made`}
-		>
-			<g className="fp-shots-lines">
-				<rect x={0} y={0} width={50} height={DEPTH} />
-				<rect x={cx - m.laneHalf} y={0} width={m.laneHalf * 2} height={19} />
-				<path d={`M${cx - 6},19 A6,6 0 0 0 ${cx + 6},19`} />
-				<path
-					d={`M${arcLeft},0 L${arcLeft},${cornerY} A${m.arc},${m.arc} 0 0 0 ${arcRight},${cornerY} L${arcRight},0`}
-				/>
-				<line x1={cx - 3} x2={cx + 3} y1={4} y2={4} />
-				<circle cx={cx} cy={RIM} r={0.75} />
-			</g>
-			{shots
-				.filter((s) => !s.made)
-				.map((s, i) => {
-					const x = s.a;
-					const y = Math.min(DEPTH - 0.8, s.d);
-					return (
-						<g key={`m${i}`} className="fp-shot-miss">
-							<line x1={x - 0.8} x2={x + 0.8} y1={y - 0.8} y2={y + 0.8} />
-							<line x1={x - 0.8} x2={x + 0.8} y1={y + 0.8} y2={y - 0.8} />
-						</g>
-					);
-				})}
-			{shots
-				.filter((s) => s.made)
-				.map((s, i) => (
-					<circle
-						key={`h${i}`}
-						className="fp-shot-make"
-						cx={s.a}
-						cy={Math.min(DEPTH - 1.2, s.d)}
-						r={1.2}
-						fill={color}
-					/>
-				))}
-		</svg>
-	);
-};
+// THE FRONT PAGE'S CHARTS: places over the season as lines.
 
 const MAX_POINTS = 24;
 const MONTHS = [

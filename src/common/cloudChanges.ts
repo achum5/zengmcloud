@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1464,
+		date: "2026-12-15",
+		text: "Daily Schedule: a finished night's Stories start with the Nightly Recap video, and the big top headline is gone. Under the video are the night's top five games, each with both teams' logos and score, the headline and its star's face on his team's color.",
+	},
+	{
 		n: 1463,
 		date: "2026-12-15",
 		text: "Daily Schedule: a finished night's Scores are back on the team-colored game cards, with each team's top player and the game's headline under the card, in place of the plain list.",

@@ -33,7 +33,6 @@ import { formatGameDate } from "../../common/calendarDates.ts";
 import { WeekStrip } from "../components/LeagueHub/WeekStrip.tsx";
 import { LeadStory } from "../components/LeagueHub/LeadStory.tsx";
 import {
-	LeadStoryCard,
 	Ladders,
 	StoryTiles,
 	WholeNight,
@@ -815,14 +814,10 @@ const DailySchedule = ({
 						<div className="lh-main">
 							{completed.length > 0 && front && front.stories.length > 0 ? (
 								<>
-									<div className={pane("recap", 1, "fp-top")}>
-										<LeadStoryCard season={season} story={front.stories[0]!} />
-									</div>
+									{/* (Under the night's recap video: on a phone the
+									    video comes first, its top stories under it.) */}
 									<div className={pane("recap", 3)}>
-										<StoryTiles
-											season={season}
-											stories={front.stories.slice(1)}
-										/>
+										<StoryTiles season={season} stories={front.stories} />
 										{dayNote ? (
 											<WholeNight>
 												<LeadStory

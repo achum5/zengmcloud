@@ -7,15 +7,12 @@ import type { GamesOut } from "../../common/types.ts";
 import { gameHeadline, namedIn } from "../util/recapDay.ts";
 import { careerHighOf } from "../util/recapPeople.ts";
 import { rngFromSeed } from "../util/recapText.ts";
-import { decodeScoring } from "../util/gameTimeline.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { awardRacesNow } from "../core/awards/awardRacePulses.ts";
 import { formatEventText } from "../util/formatEventText.ts";
 import { pickRecapPlays } from "../../common/recapLength.ts";
 import type { RecapPlay, RecapPlayKind } from "../../common/recapReel.ts";
-import { chartShots } from "../../common/shotSpots.ts";
-import { decompressSerialized } from "../core/sync/serialize.ts";
 
 // THE LEAGUE HUB ON THE DAILY SCHEDULE: a night's best stat lines, who got
 // hurt and where the standings stood - all read off the same recap data the
@@ -139,9 +136,9 @@ export const buildHub = ({
 };
 
 // ---------------------------------------------------------------- FRONT PAGE
-// The night as a front page: its lead story as a picture, the
-// next stories as tiles, the season's races with how they moved, and what
-// happened off the floor. The stories are the night recap's own (recapDay's
+// The night as a front page: its top stories, each with its game's score and
+// its man, the season's races with how they moved, and what happened off
+// the floor. The stories are the night recap's own (recapDay's
 // Story, ranked by its weight), so the page and the prose agree.
 
 export type HubLine = {
@@ -182,16 +179,7 @@ export type HubStory = {
 	ended?: number;
 	lSkid?: number;
 	firstIn?: string;
-	// The score's margin through the game, home's side, every half minute,
-	// and where the periods ended (the lead story's picture).
-	flow?: { margins: number[]; step: number; periodEnds: number[] };
-	// Its man's shots, where the sim put them (the lead story's chart).
-	shots?: HubShot[];
 };
-
-// A shot on a half court: feet out from the baseline under its basket, and
-// across (0 to 50).
-export type HubShot = { d: number; a: number; made: boolean; three: boolean };
 
 // THE RACE: each team's place in its conference after each night of games
 // up to tonight (tonight's the table's own).
@@ -291,35 +279,6 @@ const lineOf = (p: RecapPlayer, tid: number): HubLine => {
 const tidOfPlayer = (game: Pick<RecapGame, "teams"> | PlayGame, pid: number) =>
 	game.teams.find((t) => t.players.some((p) => p.pid === pid))?.tid ?? -1;
 
-const FLOW_STEP = 30;
-
-const flowOf = async (gid: number) => {
-	const game = await idb.cache.games.get(gid);
-	if (!game || !game.scoring || !game.periodEnds) {
-		return undefined;
-	}
-	const scores = decodeScoring(game.scoring);
-	const end = game.periodEnds.at(-1) ?? 0;
-	const margins: number[] = [];
-	let margin = 0;
-	let i = 0;
-	for (let t = 0; t <= end; t += FLOW_STEP) {
-		while (i < scores.length && scores[i]!.t <= t) {
-			const s = scores[i]!;
-			margin += s.side === 0 ? s.pts : -s.pts;
-			i += 1;
-		}
-		margins.push(margin);
-	}
-	while (i < scores.length) {
-		const s = scores[i]!;
-		margin += s.side === 0 ? s.pts : -s.pts;
-		i += 1;
-	}
-	margins.push(margin);
-	return { margins, step: FLOW_STEP, periodEnds: game.periodEnds };
-};
-
 const PLAY_WORD: Record<RecapPlayKind, string> = {
 	dunk: "dunk",
 	rim: "layup",
@@ -386,37 +345,6 @@ const hubPlayOf = (game: PlayGame, events: any[], p: RecapPlay): HubPlay => {
 		away: { tid: away.tid, pts: away.pts },
 		score,
 	};
-};
-
-// A man's shots in a game, from its recap's whole game (see
-// common/recapGame.ts and shotSpots.ts's chartShots).
-const shotsOf = async (
-	gid: number,
-	pid: number,
-): Promise<HubShot[] | undefined> => {
-	const row = await idb.cache.recapReels.get(gid);
-	if (!row || row.game === undefined) {
-		return undefined;
-	}
-	let events: unknown;
-	try {
-		events = JSON.parse(await decompressSerialized(row.game));
-	} catch {
-		return undefined;
-	}
-	const shots = chartShots(events);
-	if (!shots) {
-		return undefined;
-	}
-	return shots
-		.filter((x) => x.pid === pid)
-		.map((x) => ({
-			// (The court's: visitors at the left rim, home at the right.)
-			d: x.side === 0 ? x.x : 94 - x.x,
-			a: x.side === 0 ? x.y : 50 - x.y,
-			made: x.made,
-			three: x.three,
-		}));
 };
 
 // Each conference's places after every night of games through tonight,
@@ -516,7 +444,9 @@ const raceOf = async (
 	return out;
 };
 
-const NUM_STORIES = 6;
+// (The night's top five, under its recap video, Alex 12-15: every game's
+// headline is on its card on Scores.)
+const NUM_STORIES = 5;
 const NUM_WIRE = 6;
 const LADDER_ROWS = 5;
 
@@ -612,12 +542,6 @@ export const buildFront = async ({
 	}
 	stories.sort((a, b) => b.weight - a.weight);
 	const top = stories.slice(0, NUM_STORIES);
-	if (top[0]) {
-		top[0].flow = await flowOf(top[0].gid);
-		if (top[0].man) {
-			top[0].shots = await shotsOf(top[0].gid, top[0].man.pid);
-		}
-	}
 
 	// The races, with each man's move since a week before.
 	const ladders: HubFront["ladders"] = [];
