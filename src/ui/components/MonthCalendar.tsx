@@ -294,7 +294,14 @@ const TeamDay = ({
 	return (
 		<>
 			{href ? (
-				<a className="lc-cover" href={href} title={label} aria-label={label} />
+				<a
+					className="lc-cover"
+					href={href}
+					title={label}
+					aria-label={label}
+					// (A game to come opens its night: its card is the game's.)
+					data-preview-game={!final && game.gid >= 0 ? game.gid : undefined}
+				/>
 			) : null}
 			<div className="lc-d-head">
 				<span className="lc-d-num">{dayNum}</span>

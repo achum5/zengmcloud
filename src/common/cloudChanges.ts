@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1492,
+		date: "2026-12-16",
+		text: "Games now have a quick look. Hover over a game on a computer, or press and hold it on a phone, and a card shows it: for a game played, the score by quarter and each team's best three players with their lines; for a game to come, both records, the line and over/under, the sim time when auto play is on, and each team's three best players with their averages. A plain tap still opens the game. Holding a link on a phone no longer brings up the browser's own link preview and Open in New Tab menu.",
+	},
+	{
 		n: 1491,
 		date: "2026-12-16",
 		text: "The Show more part of a game's recap is cleaned up. Each team's best player is now a small picture with his line in plain text, and Plays of the game is a short list (picture, what happened, when, and a play button) instead of the big scrolling tiles. Each best player's own best play is now in that list.",

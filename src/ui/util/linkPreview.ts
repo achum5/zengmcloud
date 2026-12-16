@@ -1,0 +1,342 @@
+import { create } from "zustand";
+import { routeInfos } from "./routeInfos.ts";
+import type { LinkPreviewTarget } from "../../common/linkPreview.ts";
+
+// A QUICK LOOK AT WHAT A LINK OPENS, for every link in the game: hover it with
+// a mouse, or press and hold it on a touch screen, and a card shows what's
+// behind it (components/LinkPreview). One listener for the whole page reads
+// the link's own address against the route table, so any link to a kind of
+// page that has a card gets one, wherever it is; nothing is wired link by
+// link. A link whose address isn't the thing itself (a game still to come
+// opens the schedule) names it in data-preview-game.
+//
+// A held touch opens nothing, and the browser's own long-press menu and link
+// preview are off on the game's links (see link-preview.scss).
+
+const HOVER_MS = 300;
+const HOLD_MS = 450;
+const MOVE_PX = 10;
+
+// Links that move around the app rather than point at something.
+const NO_PREVIEW = ".dropdown-menu, .sidebar-inner, [data-no-link-preview]";
+
+// THE ROUTE TABLE, as segments, and which views' pages have a card.
+const ROUTES = Object.entries(routeInfos)
+	.filter(([path]) => path.startsWith("/l/:lid/"))
+	.map(([path, view]) => ({ segments: path.split("/").slice(1), view }));
+
+const KINDS: Partial<
+	Record<
+		string,
+		(params: Record<string, string>) => LinkPreviewTarget | undefined
+	>
+> = {
+	gameLog: ({ gid }) =>
+		gid !== undefined && /^\d+$/.test(gid)
+			? { kind: "game", gid: Number(gid) }
+			: undefined,
+};
+
+// What a league page's path points at, if its page has a card. Pure.
+export const linkPreviewOfPath = (
+	pathname: string,
+): LinkPreviewTarget | undefined => {
+	const parts = pathname.split("/").slice(1);
+	if (parts.at(-1) === "") {
+		parts.pop();
+	}
+	for (const { segments, view } of ROUTES) {
+		if (segments.length !== parts.length) {
+			continue;
+		}
+		const params: Record<string, string> = {};
+		let matches = true;
+		for (const [i, segment] of segments.entries()) {
+			const part = parts[i]!;
+			if (segment.startsWith(":")) {
+				try {
+					params[segment.slice(1)] = decodeURIComponent(part);
+				} catch {
+					matches = false;
+					break;
+				}
+			} else if (segment !== part) {
+				matches = false;
+				break;
+			}
+		}
+		if (matches) {
+			return KINDS[view]?.(params);
+		}
+	}
+	return undefined;
+};
+
+// The link under an event's target and what it points at, if it has a card.
+export const linkPreviewOf = (
+	target: EventTarget | null,
+): { link: HTMLAnchorElement; target: LinkPreviewTarget } | undefined => {
+	const link =
+		target instanceof Element ? target.closest<HTMLAnchorElement>("a") : null;
+	if (!link || link.closest(NO_PREVIEW)) {
+		return;
+	}
+	const gid = link.dataset.previewGame;
+	if (gid !== undefined && /^\d+$/.test(gid)) {
+		return { link, target: { kind: "game", gid: Number(gid) } };
+	}
+	const href = link.getAttribute("href");
+	if (!href) {
+		return;
+	}
+	let url;
+	try {
+		url = new URL(href, window.location.href);
+	} catch {
+		return;
+	}
+	if (url.origin !== window.location.origin) {
+		return;
+	}
+	const preview = linkPreviewOfPath(url.pathname);
+	return preview ? { link, target: preview } : undefined;
+};
+
+// THE CARD SHOWING NOW, for components/LinkPreview.
+export type LinkPreviewShown = {
+	target: LinkPreviewTarget;
+	href: string;
+	// Where the link is on screen.
+	rect: { left: number; top: number; right: number; bottom: number };
+	// Opened by a held touch: the card can be tapped, and goes over the
+	// finger. By a mouse: it's only a look, and goes under the pointer.
+	touch: boolean;
+	// The day's auto play sim time, when the link is on such a day (see
+	// simTimeTip.ts): the card has it in place of the bubble.
+	simTime?: string;
+};
+
+export const useLinkPreviewStore = create<{
+	shown: LinkPreviewShown | undefined;
+}>(() => ({ shown: undefined }));
+
+const show = (
+	link: HTMLAnchorElement,
+	target: LinkPreviewTarget,
+	touch: boolean,
+) => {
+	if (!link.isConnected) {
+		return;
+	}
+	const { left, top, right, bottom } = link.getBoundingClientRect();
+	useLinkPreviewStore.setState({
+		shown: {
+			target,
+			href: link.href,
+			rect: { left, top, right, bottom },
+			touch,
+			simTime:
+				link.closest(".sim-time-day")?.getAttribute("data-sim-time") ??
+				undefined,
+		},
+	});
+};
+
+export const hideLinkPreview = () => {
+	if (useLinkPreviewStore.getState().shown) {
+		useLinkPreviewStore.setState({ shown: undefined });
+	}
+};
+
+const inCard = (target: EventTarget | null) =>
+	target instanceof Element && !!target.closest(".link-preview");
+
+let installed = false;
+
+export const installLinkPreviews = () => {
+	if (installed || typeof document === "undefined") {
+		return;
+	}
+	installed = true;
+
+	// HOVER, with a mouse (not the mouse events a tap makes).
+	let hovered: HTMLAnchorElement | undefined;
+	let hoverTimer: number | undefined;
+	document.addEventListener(
+		"pointerover",
+		(event) => {
+			if (event.pointerType !== "mouse") {
+				return;
+			}
+			const found = linkPreviewOf(event.target);
+			if (found?.link === hovered) {
+				return;
+			}
+			window.clearTimeout(hoverTimer);
+			hideLinkPreview();
+			hovered = found?.link;
+			if (found) {
+				hoverTimer = window.setTimeout(() => {
+					if (hovered === found.link) {
+						show(found.link, found.target, false);
+					}
+				}, HOVER_MS);
+			}
+		},
+		true,
+	);
+	document.addEventListener(
+		"pointerout",
+		(event) => {
+			if (event.pointerType !== "mouse" || !hovered) {
+				return;
+			}
+			const to = event.relatedTarget;
+			if (to instanceof Node && hovered.contains(to)) {
+				return;
+			}
+			window.clearTimeout(hoverTimer);
+			hovered = undefined;
+			hideLinkPreview();
+		},
+		true,
+	);
+	document.addEventListener(
+		"pointerdown",
+		(event) => {
+			if (event.pointerType === "mouse") {
+				window.clearTimeout(hoverTimer);
+				hovered = undefined;
+				hideLinkPreview();
+			}
+		},
+		true,
+	);
+
+	// PRESS AND HOLD, on a touch screen.
+	let press:
+		| {
+				x: number;
+				y: number;
+				timer: number;
+				link: HTMLAnchorElement;
+				target: LinkPreviewTarget;
+		  }
+		| undefined;
+	// This touch turned into a hold, so it opens nothing.
+	let held = false;
+	let swallowClicksUntil = 0;
+
+	const cancel = () => {
+		if (press) {
+			window.clearTimeout(press.timer);
+			press = undefined;
+		}
+	};
+
+	document.addEventListener(
+		"touchstart",
+		(event) => {
+			cancel();
+			held = false;
+			// (A tap on the card opens what it shows; anywhere else puts it away.)
+			if (!inCard(event.target)) {
+				hideLinkPreview();
+			}
+			const touch = event.touches[0];
+			const found = linkPreviewOf(event.target);
+			if (event.touches.length !== 1 || !touch || !found) {
+				return;
+			}
+			press = {
+				x: touch.clientX,
+				y: touch.clientY,
+				...found,
+				timer: window.setTimeout(() => {
+					if (press) {
+						held = true;
+						show(press.link, press.target, true);
+						press = undefined;
+					}
+				}, HOLD_MS),
+			};
+		},
+		{ capture: true, passive: true },
+	);
+
+	document.addEventListener(
+		"touchmove",
+		(event) => {
+			const touch = event.touches[0];
+			if (
+				press &&
+				touch &&
+				Math.hypot(touch.clientX - press.x, touch.clientY - press.y) > MOVE_PX
+			) {
+				cancel();
+			}
+		},
+		{ capture: true, passive: true },
+	);
+
+	document.addEventListener(
+		"touchend",
+		(event) => {
+			cancel();
+			if (held) {
+				held = false;
+				// (No click from this touch: it was a look, not a tap.)
+				if (event.cancelable) {
+					event.preventDefault();
+				}
+				swallowClicksUntil = Date.now() + 600;
+			}
+		},
+		{ capture: true, passive: false },
+	);
+
+	document.addEventListener(
+		"touchcancel",
+		() => {
+			cancel();
+		},
+		{ capture: true, passive: true },
+	);
+
+	document.addEventListener(
+		"click",
+		(event) => {
+			if (Date.now() < swallowClicksUntil) {
+				event.preventDefault();
+				event.stopPropagation();
+				return;
+			}
+			// (Opening the card's link, or anything else: the card goes, once
+			// the click has done its work.)
+			window.setTimeout(hideLinkPreview, 0);
+		},
+		true,
+	);
+
+	// Android's long-press menu for a link (open in new tab...) would cover it.
+	document.addEventListener(
+		"contextmenu",
+		(event) => {
+			if (press || held) {
+				event.preventDefault();
+			}
+		},
+		true,
+	);
+
+	window.addEventListener(
+		"scroll",
+		(event) => {
+			if (!inCard(event.target)) {
+				hideLinkPreview();
+			}
+		},
+		{ capture: true, passive: true },
+	);
+	window.addEventListener("resize", hideLinkPreview, { passive: true });
+};

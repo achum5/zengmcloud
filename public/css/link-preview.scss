@@ -1,0 +1,169 @@
+// A LINK'S QUICK LOOK (components/LinkPreview, util/linkPreview.ts): a card
+// like Bootstrap's popovers, by the link.
+
+// Held on a phone, a game link shows its card, not the browser's link menu
+// and preview, and doesn't select its text.
+@media (hover: none) {
+	a[href^="/l/"] {
+		-webkit-touch-callout: none;
+		-webkit-user-select: none;
+		user-select: none;
+	}
+}
+
+.link-preview {
+	position: fixed;
+	z-index: 1075;
+	display: block;
+	width: min(330px, calc(100vw - 16px));
+	padding: 0.5rem 0.625rem 0.375rem;
+	border: var(--bs-border-width) solid var(--bs-border-color-translucent);
+	border-radius: var(--bs-border-radius-lg);
+	background: var(--bs-body-bg);
+	color: var(--bs-body-color);
+	font-size: 0.8125rem;
+	line-height: 1.3;
+	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+	pointer-events: none;
+	animation: link-preview-in 0.12s ease-out;
+	-webkit-touch-callout: none;
+	-webkit-user-select: none;
+	user-select: none;
+}
+// (Held: tapped to open what it shows.)
+.link-preview-touch {
+	pointer-events: auto;
+	text-decoration: none;
+	&:hover,
+	&:focus {
+		color: var(--bs-body-color);
+		text-decoration: none;
+	}
+}
+@keyframes link-preview-in {
+	from {
+		opacity: 0;
+		transform: translateY(3px);
+	}
+}
+
+.lp-head {
+	display: flex;
+	justify-content: space-between;
+	gap: 0.5rem;
+	margin-bottom: 0.25rem;
+	color: var(--bs-secondary-color);
+	font-size: 0.75rem;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.lp-status {
+	color: var(--bs-body-color);
+	text-transform: uppercase;
+	letter-spacing: 0.02em;
+}
+.lp-when {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.lp-score,
+.lp-players {
+	width: 100%;
+	border-collapse: collapse;
+	font-variant-numeric: tabular-nums;
+	th,
+	td {
+		padding: 0.125rem 0 0.125rem 0.375rem;
+		text-align: right;
+		white-space: nowrap;
+	}
+	th:first-child,
+	td:first-child {
+		padding-left: 0;
+		text-align: left;
+	}
+	th {
+		color: var(--bs-secondary-color);
+		font-size: 0.6875rem;
+		font-weight: 600;
+	}
+}
+
+.lp-score {
+	td {
+		font-size: 0.875rem;
+	}
+	td.lp-team {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+	}
+	.lp-abbrev {
+		font-weight: 700;
+	}
+	.lp-record {
+		color: var(--bs-secondary-color);
+		font-size: 0.75rem;
+	}
+	td.lp-pts {
+		padding-left: 0.625rem;
+		font-size: 1rem;
+		font-weight: 700;
+	}
+	tr.lp-lost td {
+		color: var(--bs-secondary-color);
+	}
+	tr.lp-lost .lp-abbrev,
+	tr.lp-lost td.lp-pts {
+		font-weight: 400;
+	}
+}
+
+.lp-line {
+	margin-top: 0.125rem;
+	color: var(--bs-secondary-color);
+	font-size: 0.75rem;
+	font-weight: 600;
+}
+
+.lp-players {
+	margin-top: 0.375rem;
+	border-top: var(--bs-border-width) solid var(--bs-border-color);
+	thead th {
+		padding-top: 0.25rem;
+	}
+	thead th:first-child {
+		color: var(--bs-body-color);
+	}
+	td {
+		height: 1.875rem;
+	}
+	td.lp-player {
+		display: flex;
+		align-items: center;
+		max-width: 11.5rem;
+	}
+}
+.lp-face {
+	flex: none;
+	display: inline-block;
+	width: 1.125rem;
+	height: 1.6875rem;
+	margin-right: 0.375rem;
+	overflow: hidden;
+}
+.lp-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.lp-pos {
+	flex: none;
+	margin-left: 0.25rem;
+	color: var(--bs-secondary-color);
+	font-size: 0.6875rem;
+}
+.lp-player .badge-injury {
+	flex: none;
+	margin-left: 0.25rem;
+}

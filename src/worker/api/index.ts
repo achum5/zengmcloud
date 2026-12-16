@@ -522,6 +522,7 @@ import { getPlayerAllTime } from "../util/allTimeRanks.ts";
 import { getTradeTrees } from "../util/tradeTree.ts";
 import { getSeasonReview } from "../util/seasonReview.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
+import { linkPreview } from "./linkPreview.ts";
 
 const acceptContractNegotiation = async ({
 	pid,
@@ -9490,6 +9491,7 @@ const api = {
 		markSyncRequired,
 		ovr,
 		proposeTrade,
+		linkPreview,
 		ratingsStatsPopoverInfo,
 		sendLiveChatMessage,
 		reSignAll,

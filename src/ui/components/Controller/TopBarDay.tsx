@@ -249,7 +249,18 @@ export const TopBarDay = memo(
 				)}
 				data-sim-time={simTime}
 			>
-				<a className="tbd-cover" href={href} title={label} aria-label={label} />
+				<a
+					className="tbd-cover"
+					href={href}
+					title={label}
+					aria-label={label}
+					// (A game to come opens the schedule: its card is the game's.)
+					data-preview-game={
+						!final && !allStar && !deadline && game.gid >= 0
+							? game.gid
+							: undefined
+					}
+				/>
 				<div className="tbd-head">
 					{live && !final ? (
 						<span className="tbd-live">{statusLines(live).join(" · ")}</span>

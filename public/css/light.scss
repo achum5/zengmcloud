@@ -148,6 +148,7 @@ $flag-icon-css-path: "/img/flags";
 @import "top-bar";
 @import "full-bracket";
 @import "sync-catchup";
+@import "link-preview";
 
 @each $color, $value in $table-variants {
 	.table-#{$color} {

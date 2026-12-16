@@ -3,6 +3,8 @@
 // class sim-time-day and the time in data-sim-time (see simTimes.ts) gets one.
 // A held touch doesn't open the day; a plain tap still does.
 
+import { linkPreviewOf } from "./linkPreview.ts";
+
 const HOVER_MS = 120;
 const HOLD_MS = 450;
 const MOVE_PX = 10;
@@ -61,6 +63,10 @@ const show = (
 };
 
 const dayOf = (target: EventTarget | null) => {
+	// (A link with a quick look of its own has the time on its card.)
+	if (linkPreviewOf(target)) {
+		return;
+	}
 	const el = target instanceof Element ? target.closest(".sim-time-day") : null;
 	const text = el?.getAttribute("data-sim-time");
 	return el && text ? { el, text } : undefined;
