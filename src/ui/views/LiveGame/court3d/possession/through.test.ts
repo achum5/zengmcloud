@@ -14,7 +14,7 @@ import {
 	throughStands,
 } from "./through.ts";
 
-// Dips and landing brakes cover the integral of a linear change in pace.
+// Dips, gathers and landing brakes cover the integral of a linear change in pace.
 // Check staging and the evaluator's motion curve against that same path.
 const checkRamp = (tr: Track, m: Move) => {
 	const duration = (m.t1 - m.t0) / 1000;
@@ -175,6 +175,8 @@ describe("on through the catch", () => {
 		assert.isAbove(passer.moves[0]!.v1!, 1.5);
 		assert.strictEqual(catcher.moves[0]!.t1, 2400);
 		assert.isAbove(catcher.moves[0]!.v1!, 1.5);
+		checkRamp(passer, passer.moves[1]!);
+		checkRamp(catcher, catcher.moves[1]!);
 	});
 
 	test("a pull-up is gathered into off the dribble, stopped on the spot before he goes up", () => {
@@ -195,6 +197,7 @@ describe("on through the catch", () => {
 		];
 		assert.strictEqual(throughPullUps(new Map([[1, shooter]]), ball), 1);
 		const [a, b] = shooter.moves;
+		checkRamp(shooter, b!);
 		assert.strictEqual(a!.t1, 1700);
 		assert.isAtLeast(a!.v1!, 1.5);
 		assert.deepEqual(b!.to, { x: 60, y: 20 });
@@ -674,6 +677,7 @@ describe("on through the catch", () => {
 		const held = track(moves(), [act(1700, 1900, "catch")]);
 		assert.isTrue(carryThrough(held, 1800, undefined, true));
 		const [a, b] = held.moves;
+		checkRamp(held, b!);
 		const T = (b!.t1 - b!.t0) / 1000;
 		assert.isAtLeast(T, 0.6);
 		// (Easing off - not braking as a stride or two to stop takes, 11 ft/s

@@ -510,6 +510,8 @@ export const carryThrough = (
 	m.t1 = tc;
 	m.v1 = p;
 	const gather: Move = {
+		// Match the integrated slowdown (g = p * T2 / 2) in staging and playback.
+		steady: true,
 		t0: tc,
 		t1: end,
 		from: { ...C },
