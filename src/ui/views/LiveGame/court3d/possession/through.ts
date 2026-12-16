@@ -794,6 +794,7 @@ const clearBrake = (
 type FlightPoint = { t: number; x: number; y: number };
 
 type UpThrough = {
+	lateFlight?: { shooter: Track; land: number };
 	landingBrake?: Pick<Move, "from" | "to"> & { start: number; end: number; shooter: Track };
 	flight?: [FlightPoint, FlightPoint];
 	// Kept this far (feet) off each of these, at the least, where he goes
@@ -1112,14 +1113,37 @@ const upThrough = (
 			if (brake && p === 0 && nearest(brake.from, brake.to, E) < o.near) {
 				continue;
 			}
-			if (brake && p > 0 && end > brake.start) {
+			// Split at touchdown so each interval has constant relative
+			// acceleration, even when the defender lands first.
+			const flight = o.lateFlight;
+			const other = flight?.shooter ?? brake?.shooter;
+			if (other && end > down) {
 				const relative = (t: number) => {
-					const q = spotAt(brake.shooter, t);
+					const q = spotAt(other, t);
 					const u = (t - down) / (end - down);
 					const distance = ((t - down) * (v + (p - v) * u / 2)) / 1000;
 					return Pt(Y.x + w.x * distance - q.x, Y.y + w.y * distance - q.y);
 				};
-				if (!clearBrake(relative, brake.start, Math.min(end, brake.end), o.near)) {
+				if (
+					flight &&
+					!clearBrake(relative, down, Math.min(end, flight.land), o.near)
+				) {
+					continue;
+				}
+				if (
+					flight &&
+					p === 0 &&
+					end < flight.land &&
+					nearest(spotAt(other, end), spotAt(other, flight.land), E) < o.near
+				) {
+					continue;
+				}
+				if (
+					brake &&
+					p > 0 &&
+					end > brake.start &&
+					!clearBrake(relative, brake.start, Math.min(end, brake.end), o.near)
+				) {
 					continue;
 				}
 			}
@@ -1377,6 +1401,9 @@ export const throughContests = (
 			const start = Math.max(lift ?? r, c.t0 + c.jump![0] * D);
 			const end = Math.min(land ?? r, down);
 			const o: UpThrough = {
+				lateFlight: land !== undefined && land > down && start < down
+					? { shooter, land }
+					: undefined,
 				landingBrake,
 				flight: start < end ? [
 					{ ...spotAt(shooter, start), t: start },

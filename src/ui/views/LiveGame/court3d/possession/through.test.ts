@@ -896,27 +896,32 @@ describe("closing out through the shot", () => {
 		assert.isAtLeast(gap, 1.5 - 1e-6);
 	});
 
-	const checkLateralBrake = (running: boolean) => {
+	const checkLateralBrake = (running: boolean, late = false) => {
 		for (const side of [-1, 1]) {
 			// Upper-decile SportVU drift, then brake at 15 ft/s².
+			const land = late ? 2600 : 2400;
+			const exit = down + (late ? 200 : 100);
+			const y = late ? 22.7 : 22.8;
 			const at = (t: number) => ({
-				x: 60 + side * (-1.6 + (4.5 * (t - 2000)) / 1000),
-				y: 22.8,
+				x: 60 + side * ((late ? -2 : -1.6) + (4.5 * (t - 2000)) / 1000),
+				y,
 			});
-			const shooter = shooterAt(at(2000).x, 22.8);
-			shooter.acts.push(act(1600, 2600, "shoot", { jump: [0.2, 0.8, 1.4] }));
+			const shooter = shooterAt(at(2000).x, y);
+			shooter.acts.push(act(1600, land + 200, "shoot", {
+				jump: [200 / (land - 1400), 1 - 200 / (land - 1400), 1.4],
+			}));
 			shooter.moves = [
 				{
-					...run(1800, 2400, 60, 60),
+					...run(1800, land, 60, 60),
 					from: at(1800),
-					to: at(2400),
+					to: at(land),
 					v0: 4.5,
 					v1: 4.5,
 				},
 				{
-					...run(2400, 2700, 60, 60),
-					from: at(2400),
-					to: at(2550),
+					...run(land, land + 300, 60, 60),
+					from: at(land),
+					to: at(land + 150),
 					steady: true,
 					v0: 4.5,
 					v1: 0,
@@ -925,7 +930,7 @@ describe("closing out through the shot", () => {
 			const moves = [closeout()];
 			if (running) {
 				moves.push({
-					...run(down + 100, 3800, 60, 60 + side * 15),
+					...run(exit, 3800, 60, 60 + side * 15),
 					from: { x: 60, y: 25 },
 					to: { x: 60 + side * 15, y: 25 },
 				});
@@ -938,7 +943,7 @@ describe("closing out through the shot", () => {
 				assert.isAbove(d.moves.at(-1)!.v0!, 0);
 			}
 			let gap = Infinity;
-			for (let t = 2400; t <= (running ? down + 100 : 2700); t++) {
+			for (let t = down; t <= (running ? exit : land + 300); t++) {
 				const a = spotAt(shooter, t);
 				const b = spotAt(d, t);
 				gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y));
@@ -953,6 +958,11 @@ describe("closing out through the shot", () => {
 
 	test("a closeout clears a drifting shooter while braking into a run", () => {
 		checkLateralBrake(true);
+	});
+
+	test("a defender can brake to rest or into a run while the shooter is still airborne", () => {
+		checkLateralBrake(true, true);
+		checkLateralBrake(false, true);
 	});
 
 	const checkLanding = (exitSpeed: number) => {
