@@ -654,9 +654,14 @@ export const makeStagerPool = <I, T>(
 					}
 				}
 			}
+			// (Short of memory, a worker is put down between games, never
+			// between two pieces of one: what it holds is where the next piece
+			// goes on from, and a fresh one would build all that again - the
+			// game from the tip - slower, and with more to throw away.)
+			const goesOn = entry.sticky !== undefined && had[i] === entry.sticky;
 			had[i] = entry.sticky;
 			subs[i] ??= makeStager(opts);
-			if (short && subs[i]!.putDown()) {
+			if (short && !goesOn && subs[i]!.putDown()) {
 				memory!.down?.();
 			}
 			busy[i] = entry;

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1484,
+		date: "2026-12-16",
+		text: "3D games on phones keep coming in quickly while you watch. When the phone ran low on memory it threw away the builder between pieces, so every later piece was built again from the tip and took longer and longer. The builder now keeps going on the same game and only starts fresh between games.",
+	},
+	{
 		n: 1483,
 		date: "2026-12-16",
 		text: "Fixed the 3D picture on your team's Roster page (the practice gym, the plane, the locker room...) sometimes coming out very blurry. Once it had run slowly on a device, it was remembered for days and drawn with a few pixels blown up to fill the box. Small 3D pictures now always draw sharp. It also no longer sometimes waits forever before showing up.",
