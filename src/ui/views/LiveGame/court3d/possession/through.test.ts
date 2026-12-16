@@ -189,6 +189,64 @@ describe("on through the catch", () => {
 		assert.isAtMost(b!.t1, 1900 + 0.28 * 1000 - 60 + 1e-9);
 	});
 
+	test("brakes on a live dribble when pickup comes at or after the plant", () => {
+		for (const pickup of [1700, 1750]) {
+			const shooter = track(
+				[
+					{ ...run(0, pickup, 38, 22), anim: "dribble" },
+					stand(pickup, 4000, 22),
+				],
+				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+			);
+			const ball: BallSeg[] = [
+				{ kind: "hold", t0: 0, pid: 1, style: "dribble" },
+				{ kind: "hold", t0: pickup, pid: 1, style: "hold" },
+				{
+					kind: "fly",
+					t0: 2100,
+					t1: 2950,
+					from: { pid: 1 },
+					to: { x: 5.25, y: 25, z: 10 },
+				},
+			];
+			const tracks = new Map([[1, shooter]]);
+			assert.strictEqual(throughPullUps(tracks, ball), 0);
+			assert.strictEqual(throughJumpers(tracks, ball), 1);
+			const [drive, brake, plant] = shooter.moves;
+			const shape = runShape(
+				drive!.from.x - drive!.to.x,
+				drive!.t1 / 1000,
+				drive!.v0,
+				drive!.v1,
+			);
+			assert.closeTo(paceAlong(shape, 1.5), 5.7, 1e-6);
+			assert.strictEqual(brake!.t0, 1500);
+			assert.strictEqual(brake!.v0, drive!.v1);
+			assert.strictEqual(brake!.t1, 1700);
+			assert.strictEqual(brake!.v1, 4.8);
+			assert.strictEqual(plant!.v0, brake!.v1);
+			assert.strictEqual(plant!.t0, 1700);
+			assert.strictEqual(ball[1]!.t0, pickup);
+			const air = shooter.moves.find((m) => m.t0 === 1830)!;
+			assert.strictEqual(air.from.x, 22);
+			assert.strictEqual(plant!.t1, air.t0);
+			assert.strictEqual(plant!.v1, air.v0);
+
+			// A drive starting after the first sample cannot be retimed
+			// back through the preceding play.
+			const short = track(
+				[
+					{ ...run(1520, pickup, 23, 22), anim: "dribble" },
+					stand(pickup, 4000, 22),
+				],
+				shooter.acts,
+			);
+			throughJumpers(new Map([[1, short]]), ball);
+			assert.strictEqual(short.moves[0]!.t0, 1520);
+			assert.isTrue(short.moves.every((m) => m.t1 > m.t0));
+		}
+	});
+
 	test("a pull-up brakes through pickup into airborne drift without a stall", () => {
 		for (const [sign, distance, start, pickup, arrival = pickup] of [
 			[-1, 16, 0, 1500],

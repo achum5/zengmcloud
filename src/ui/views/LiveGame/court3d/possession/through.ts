@@ -1729,19 +1729,32 @@ const planPullUp = (
 	off: number,
 	drift: number,
 ): (() => Move[]) | undefined => {
-	// A drive can cross pickup and end outside the catch window used by
-	// carryThrough. Split it at the actual pickup only if both legs fit.
+	const sample = release - 600;
+	const plant = release - 400;
+	// A late pickup leaves too little time for carryThrough to lay a
+	// separate gather. Brake on the uninterrupted dribble from the first
+	// tracking sample instead. Ball segments still own the pickup time.
+	const live = pickup >= plant;
+	if (
+		live &&
+		(pickup >= off ||
+			gather.anim !== "dribble" ||
+			gather.t0 >= sample ||
+			gather.t1 < pickup)
+	) {
+		return;
+	}
+	const anchor = live ? sample : pickup;
 	const split =
-		gather.anim === "dribble" && gather.t0 < pickup && pickup < gather.t1;
+		gather.anim === "dribble" && gather.t0 < anchor && anchor < gather.t1;
 	const run = split ? gather : previous;
 	if (
 		!run ||
-		run.t0 >= pickup ||
-		pickup >= release - 400 ||
-		off <= release - 400 ||
+		run.t0 >= anchor ||
+		off <= plant ||
 		(!split &&
-			(gather.t0 !== pickup ||
-				run.t1 !== pickup ||
+			(gather.t0 !== anchor ||
+				run.t1 !== anchor ||
 				run.v1 !== gather.v0 ||
 				!gather.v0 ||
 				run.to.x !== gather.from.x ||
@@ -1755,10 +1768,9 @@ const planPullUp = (
 	if (L <= 0 || (!split && Math.abs(len(run) + len(gather) - L) > 1e-6)) {
 		return;
 	}
-	const plant = release - 400;
-	const early = (plant - pickup) / 1000;
+	const early = (plant - anchor) / 1000;
 	const late = (off - plant) / 1000;
-	const duration = (pickup - run.t0) / 1000;
+	const duration = (anchor - run.t0) / 1000;
 	const pace = runShape(L, duration, run.v0 ?? 0, 0).vc;
 	// Interpolate if he picks up between the two measured samples.
 	const target = Math.min(pace, 4.8 + (5.7 - 4.8) * Math.min(1, early / 0.2));
@@ -1773,7 +1785,7 @@ const planPullUp = (
 	// An early pickup doesn't move the -600 ms sample. Coast to it,
 	// then brake over the measured interval. Scale both stages together
 	// when there is less room, skipping sub-step fragments.
-	const lead = Math.max(0, (release - 600 - pickup) / 1000);
+	const lead = Math.max(0, (sample - anchor) / 1000);
 	const carry = lead * drift >= STOOD && target > plantPace ? lead : 0;
 	const extra =
 		((target - drift) * (early + carry) +
@@ -1787,11 +1799,22 @@ const planPullUp = (
 	if (
 		last < STOOD ||
 		room - last < STOOD ||
-		(split
-			? runShape(L - room, duration, run.v0 ?? 0, entry).vc > TOP_RUN
-			: room < len(gather) - 1e-6)
+		(!split && room < len(gather) - 1e-6)
 	) {
 		return;
+	}
+	// Reject the constant-speed fallback if it would break continuity
+	// into the live braking stride.
+	if (split) {
+		const approach = (live && run.steady ? evenShape : runShape)(
+			L - room,
+			duration,
+			run.v0 ?? 0,
+			entry,
+		);
+		if ((live && approach.v1 !== entry) || approach.vc > TOP_RUN) {
+			return;
+		}
 	}
 	const back = (d: number) => ({
 		x: gather.to.x - (dx * d) / L,
@@ -1799,8 +1822,7 @@ const planPullUp = (
 	});
 	// When pickup falls between samples, start braking on the live
 	// dribble. Keep the pickup spot and velocity shared by both legs.
-	const sample = release - 600;
-	const before = (pickup - sample) / 1000;
+	const before = (anchor - sample) / 1000;
 	const approach = (sample - run.t0) / 1000;
 	const leadRoom = ((5.7 + entry) * before) / 2;
 	const canBrake =
@@ -1823,9 +1845,9 @@ const planPullUp = (
 	const at = back(last);
 	const atSample = back(room - entry * carry);
 	return () => {
-		const first = split ? { ...gather, t0: pickup } : gather;
+		const first = split ? { ...gather, t0: anchor } : gather;
 		run.to = back(room);
-		run.t1 = pickup;
+		run.t1 = anchor;
 		run.v1 = entry;
 		first.from = { ...run.to };
 		first.v0 = entry;
@@ -1841,7 +1863,7 @@ const planPullUp = (
 			// the drive and gather were already separate moves.
 			const held = { ...first, t1: plant, to: at, v1: brake };
 			first.t0 = sample;
-			first.t1 = pickup;
+			first.t1 = anchor;
 			first.from = { ...run.to };
 			first.to = pickupPoint;
 			first.v0 = run.v1;
