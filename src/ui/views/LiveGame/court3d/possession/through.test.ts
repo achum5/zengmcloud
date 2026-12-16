@@ -189,6 +189,41 @@ describe("on through the catch", () => {
 		assert.isAtMost(b!.t1, 1900 + 0.28 * 1000 - 60 + 1e-9);
 	});
 
+	test("short drives keep a braking stride when full drift cannot fit", () => {
+		for (const pickup of [1634, 1700]) {
+			const shooter = track(
+				[
+					{ ...run(900, pickup, 25.3, 22), anim: "dribble" },
+					stand(pickup, 4000, 22),
+				],
+				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+			);
+			shooter.pid = 5;
+			const tracks = new Map([[5, shooter]]);
+			const ball: BallSeg[] = [
+				{ kind: "hold", t0: 0, pid: 5, style: "dribble" },
+				{ kind: "hold", t0: pickup, pid: 5, style: "hold" },
+				{
+					kind: "fly",
+					t0: 2100,
+					t1: 2950,
+					from: { pid: 5 },
+					to: { x: 5.25, y: 25, z: 10 },
+				},
+			];
+			assert.strictEqual(throughPullUps(tracks, ball), 0);
+			assert.strictEqual(throughJumpers(tracks, ball), 1);
+			const plant = shooter.moves.find((m) => m.t0 === 1700);
+			assert.isTrue(plant !== undefined);
+			const air = shooter.moves.find((m) => m.t0 === 1830)!;
+			assert.isAbove(plant!.v0!, air.v0!);
+			assert.strictEqual(plant!.v1, air.v0);
+			assert.strictEqual(air.v0, 3.8);
+			assert.deepEqual(plant!.to, air.from);
+			assert.strictEqual(air.from.x, 22);
+		}
+	});
+
 	test("a provisional stop does not cap drift on a moving pull-up", () => {
 		// Same upper-decile SportVU drift draw on either side of the
 		// last pickup that fits a separate stop before takeoff.

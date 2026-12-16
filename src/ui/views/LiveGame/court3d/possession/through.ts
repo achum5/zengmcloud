@@ -1694,6 +1694,18 @@ export const throughBoards = (
 // nor one inside this far of the rim, feet.)
 const DRIFT_HELD = [0.6, 1, 1.5, 2.4, 3.8];
 const DRIFT_DRIB = [0.9, 1.5, 2.6, 3.8, 4.5];
+// Try the requested pace first, then progressively slower measured
+// off-dribble speeds. Both the plant and the landing must fit.
+function* pullUpSpeeds(fastest: number) {
+	yield fastest;
+	for (let i = DRIFT_DRIB.length - 1; i >= 0; i--) {
+		const speed = DRIFT_DRIB[i]!;
+		if (speed < fastest) {
+			yield speed;
+		}
+	}
+}
+
 const DRIFT_FROM = 10;
 // Coming into it this soon (ms) before he goes up - from further back than
 // this (feet) this long (ms) before - he goes up on the way he came (his
@@ -1949,14 +1961,21 @@ export const throughJumpers = (
 		);
 		// A gather laid to stop at zero can end well before takeoff. Test
 		// the moving fit first, committing only after the landing checks.
-		const approach = A
+		let approach = A
 			? Math.min(vd, Math.max(A.v0 ?? 0, (len(A) * 1000) / (A.t1 - A.t0)))
 			: vd;
 		const drawn = vd;
-		let pullUp: ReturnType<typeof planPullUp> =
-			drib && b < k - 1 && A && !A.v1
-				? planPullUp(moves[a - 1], A, ball[b + 1]!.t0, f.t0, off, approach)
-				: undefined;
+		let pullUp: ReturnType<typeof planPullUp>;
+		if (drib && b < k - 1 && A && !A.v1) {
+			const pickup = ball[b + 1]!.t0;
+			for (const speed of pullUpSpeeds(approach)) {
+				pullUp = planPullUp(moves[a - 1], A, pickup, f.t0, off, speed);
+				if (pullUp) {
+					approach = speed;
+					break;
+				}
+			}
+		}
 		const B = spotAt(tr, off - DRIFT_BACK);
 		const came =
 			A !== undefined &&
@@ -2047,11 +2066,7 @@ export const throughJumpers = (
 		if (pullUp && A) {
 			const pickup = ball[b + 1]!.t0;
 			const fastest = A.t0 === pickup ? drawn : vd;
-			for (let i = DRIFT_DRIB.length; i >= 0; i--) {
-				const speed = i === DRIFT_DRIB.length ? fastest : DRIFT_DRIB[i]!;
-				if (i < DRIFT_DRIB.length && speed >= fastest) {
-					continue;
-				}
+			for (const speed of pullUpSpeeds(fastest)) {
 				const candidate = landing(speed);
 				if (!candidate) {
 					continue;
