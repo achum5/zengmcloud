@@ -489,7 +489,11 @@ export const readyAhead = async (
 		await loadRoom(room.name);
 		await idle();
 	}
-	await menAhead(idle);
+	// (Each of his steps in a spare moment of the page's: menAhead hands
+	// over the work and is called back with it, not handed a wait.)
+	await menAhead((work) => {
+		void idle().then(work);
+	});
 };
 
 const TeamDayStage = ({

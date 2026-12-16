@@ -280,6 +280,28 @@ export const fineNow = (
 // a size at a time, and the size it fell from was tried again the moment
 // the picture changed shape.)
 export const CARD_SCALES = [1, 0.85, 0.72, 0.6, 0.5, 0.42, 0.35] as const;
+// AND NEVER COARSER THAN THIS MANY PIXELS (or the picture's own, if it has
+// fewer): under about a fifth of a million pixels, what the card spends a
+// frame on is the shapes in it, not how many pixels they cover - fewer is
+// only blurrier (Alex's iPhone, 2026-12-01/02: 0.21 and 0.18 million pixels,
+// the card no quicker for it). A game on a phone may still go all the way
+// down (1.7 million at 3x, at 35%: 0.21 million); a small picture on a page
+// - the team's day on its roster, 281 x 211 - never a size under its own,
+// whatever was found slow there: at 35% on a screen at 1x it was 98 x 74
+// pixels blown up to that, a smear (Alex's desktop, 2026-12-16).
+export const CARD_FEWEST = 0.2e6;
+// The coarsest size for a picture of `px` screen pixels in all.
+export const cardCoarsest = (px: number): number => {
+	const fewest = Math.min(px, CARD_FEWEST);
+	let at = 0;
+	while (
+		at < CARD_SCALES.length - 1 &&
+		px * CARD_SCALES[at + 1]! ** 2 >= fewest
+	) {
+		at += 1;
+	}
+	return at;
+};
 const CARD_BUDGET = 2.6e6;
 const CARD_BUDGET_TOUCH = 0.8e6;
 // Settling in after a change (a canvas of a new size, made for the first
@@ -524,20 +546,22 @@ export const makeCardRes = (
 export const cardLooking = (res: CardRes, now: number): boolean =>
 	!!res.trial ||
 	(!res.stay &&
-		res.level < CARD_SCALES.length - 1 &&
+		res.level < cardCoarsest(res.px) &&
 		now - res.slowAt < TRIAL_FRESH_MS);
 
 // The finest size for a picture of `px` screen pixels in all that is no
 // slower than `ceil` pixels were found to be.
 const topFor = (px: number, ceil: number): number => {
 	const at = CARD_SCALES.findIndex((s) => px * s * s < ceil * CEIL_UNDER);
-	return at < 0 ? CARD_SCALES.length - 1 : at;
+	const coarsest = cardCoarsest(px);
+	return at < 0 ? coarsest : Math.min(at, coarsest);
 };
 // The finest size no more than the pixels a frame may begin with here.
 const budgetAt = (px: number, touch: boolean) => {
 	const budget = cardPixelsMost(touch);
 	const at = CARD_SCALES.findIndex((s) => px * s * s <= budget);
-	return at < 0 ? CARD_SCALES.length - 1 : at;
+	const coarsest = cardCoarsest(px);
+	return at < 0 ? coarsest : Math.min(at, coarsest);
 };
 // The size to begin at for a picture of `px` screen pixels in all.
 export const cardTop = (px: number, touch: boolean, ceil = Infinity): number =>
@@ -678,7 +702,7 @@ export const adjustCard = (
 	const most = quantile(w.frame, 0.9);
 	const work = quantile(w.work, 0.5);
 	res.window = { from: now, frame: [], work: [] };
-	const last = CARD_SCALES.length - 1;
+	const last = cardCoarsest(res.px);
 	const pageBound = work > CARD_PAGE_MS || work > late - CARD_IDLE_MS;
 	const verdict =
 		!pageBound && late > CARD_LATE_MS ? 1 : most < CARD_ON_TIME_MS ? -1 : 0;
@@ -838,7 +862,7 @@ export const sizeCard = (
 		res.cap = cap;
 	}
 	res.top = Math.max(topFor(res.px, res.ceil), cap);
-	res.level = Math.max(res.level, res.top);
+	res.level = Math.min(Math.max(res.level, res.top), cardCoarsest(res.px));
 	const scale = CARD_SCALES[res.level]!;
 	const fw = Math.max(1, Math.round(size.w * dpr * scale));
 	const fh = Math.max(1, Math.round(size.h * dpr * scale));

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1483,
+		date: "2026-12-16",
+		text: "Fixed the 3D picture on your team's Roster page (the practice gym, the plane, the locker room...) sometimes coming out very blurry. Once it had run slowly on a device, it was remembered for days and drawn with a few pixels blown up to fill the box. Small 3D pictures now always draw sharp. It also no longer sometimes waits forever before showing up.",
+	},
+	{
 		n: 1482,
 		date: "2026-12-16",
 		text: "3D games are now built in pieces of a few minutes each, one straight after another, instead of a quarter at a time, and each piece carries on from where the last one stopped instead of starting over from the tip. A game can start as soon as its first piece is ready (on one test game, 9 seconds instead of 16), the rest keeps coming while you watch, and building it uses less memory. Every device still sees exactly the same game.",

@@ -3,14 +3,17 @@ import {
 	adjust,
 	adjustCard,
 	artFor,
+	CARD_FEWEST,
 	CARD_SCALES,
 	cardAway,
+	cardCoarsest,
 	cardHeld,
 	cardLooking,
 	type CardRes,
 	cardTop,
 	makeCardRes,
 	makeResolution,
+	sizeCard,
 } from "./resolution.ts";
 
 // Frames for `ms` of screen time, each drawn in `drawMs` and `frameMs` apart.
@@ -279,6 +282,27 @@ describe("3D picture on the graphics card", () => {
 		assert.isAbove(side, phone);
 		const s = CARD_SCALES[side]!;
 		assert.isAtMost(SIDE * s * s, 1e6);
+	});
+
+	test("never coarser than a fifth of a million pixels, or its own", () => {
+		// A phone's game laid on its side may go all the way down.
+		assert.strictEqual(cardCoarsest(SIDE), CARD_SCALES.length - 1);
+		// A desktop game at 2x: no coarser than that many pixels.
+		const desk = 1664 * 936;
+		const at = cardCoarsest(desk);
+		assert.isAtLeast(desk * CARD_SCALES[at]! ** 2, CARD_FEWEST);
+		assert.isBelow(desk * CARD_SCALES[at + 1]! ** 2, CARD_FEWEST);
+		// The team's day on its roster at 1x: its own size, whatever was
+		// found too slow there - kept, or found again now.
+		const small = 281 * 211;
+		assert.strictEqual(cardCoarsest(small), 0);
+		assert.strictEqual(cardTop(small, false, 1000), 0);
+		const res = makeCardRes(0, false);
+		res.ceil = 1000;
+		const canvas = { width: 0, height: 0 };
+		sizeCard(canvas, { w: 281, h: 211 }, res, { w: 0, h: 0 }, false);
+		assert.strictEqual(canvas.width, 281);
+		assert.strictEqual(canvas.height, 211);
 	});
 
 	test("begun no finer than a size found too slow on this device", () => {
