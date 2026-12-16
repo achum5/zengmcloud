@@ -570,6 +570,30 @@ describe("on through the catch", () => {
 					to: { x: 5.25, y: 25, z: 10 },
 				},
 			];
+			// A later hop leaves less than the usual dip. Preserve the
+			// landing beat and use only the remaining time to build speed.
+			for (const end of [1560, 1630, 1740, 1820]) {
+				const late = structuredClone(shooter);
+				late.acts[0]!.t1 = end;
+				late.moves[0]!.t1 = end;
+				late.moves[1]!.t0 = end;
+				const before = structuredClone(late.moves);
+				const count = throughJumpers(new Map([[1, late]]), ball);
+				if (end === 1820) {
+					assert.strictEqual(count, 0);
+					assert.deepEqual(late.moves, before);
+					continue;
+				}
+				assert.strictEqual(count, 1);
+				assert.deepEqual(late.moves[0], before[0]);
+				const dip = late.moves.find((m) => m.t1 === 1830)!;
+				assert.strictEqual(dip.t0, Math.max(end, 1580));
+				assert.strictEqual(dip.v1, late.moves.find((m) => m.t0 === 1830)!.v0);
+				const at = spotAt(late, 2100);
+				assert.isAbove((at.x - 22) * dx + (at.y - 20) * dy, 0);
+				assert.closeTo((at.x - 22) * dy - (at.y - 20) * dx, 0, 1e-6);
+			}
+
 			// An ordinary stop after the same movement still steps toward the rim.
 			const ordinary = structuredClone(shooter);
 			ordinary.acts.shift();

@@ -30,7 +30,7 @@
 import type { Act, BallSeg, Move, Track } from "../director.ts";
 import { COURT_H, COURT_W, depthOf, inPlay, rimX } from "../geometry.ts";
 import { RIM_INSET } from "../../courtSpots.ts";
-import { alongShape, evenShape, paceAlong, runMs, runShape } from "../motion.ts";
+import { alongShape, evenShape, paceAlong, pushFrom, runMs, runShape } from "../motion.ts";
 import type { AnimName } from "../poses.ts";
 
 // A run into the catch: at least this far (feet), ended no more than this
@@ -1964,9 +1964,19 @@ export const throughJumpers = (
 		let approach = A
 			? Math.min(vd, Math.max(A.v0 ?? 0, (len(A) * 1000) / (A.t1 - A.t0)))
 			: vd;
+		// A completed hop owns its landing time even when it ends inside
+		// the usual running approach window.
+		const hop =
+			drib &&
+			A &&
+			off - A.t1 <= DRIFT_BACK &&
+			len(A) >= DRIFT_OWN &&
+			tr.acts.some(
+				(h) => h.anim === "stepBack" && h.t0 <= A.t0 && h.t1 === A.t1,
+			);
 		const drawn = vd;
 		let pullUp: ReturnType<typeof planPullUp>;
-		if (drib && b < k - 1 && A && !A.v1) {
+		if (!hop && drib && b < k - 1 && A && !A.v1) {
 			const pickup = ball[b + 1]!.t0;
 			for (const speed of driftSpeeds(approach)) {
 				pullUp = planPullUp(moves[a - 1], A, pickup, f.t0, off, speed);
@@ -1978,6 +1988,7 @@ export const throughJumpers = (
 		}
 		const B = spotAt(tr, off - DRIFT_BACK);
 		const came =
+			!hop &&
 			A !== undefined &&
 			(pullUp !== undefined ||
 				(A.t1 >= off - DRIFT_CAME &&
@@ -1994,15 +2005,7 @@ export const throughJumpers = (
 			ux = dx / Lu;
 			uy = dy / Lu;
 			vd = approach;
-		} else if (
-			drib &&
-			A &&
-			off - A.t1 <= DRIFT_BACK &&
-			len(A) >= DRIFT_OWN &&
-			tr.acts.some(
-				(h) => h.anim === "stepBack" && h.t0 <= A.t0 && h.t1 === A.t1,
-			)
-		) {
+		} else if (hop && A) {
 			// The hop has landed, so leave its timing alone. Use its direction
 			// for the dip and flight within the same SportVU approach window.
 			const L = len(A);
@@ -2013,7 +2016,8 @@ export const throughJumpers = (
 			ux = (rim.x - S.x) / toRim;
 			uy = (rim.y - S.y) / toRim;
 		}
-		const from = came ? A.t0 : off - DRIFT_STEP;
+		const dip = hop && A ? Math.min(DRIFT_STEP, off - A.t1) : DRIFT_STEP;
+		const from = came ? A.t0 : off - dip;
 		if (vd < CATCH_LEAST * 0.4 || (!came && A && A.t1 > from)) {
 			continue;
 		}
@@ -2021,13 +2025,18 @@ export const throughJumpers = (
 		const air = (down - off) / 1000;
 		const N = nx >= 0 ? moves[nx]! : undefined;
 		const landing = (speed: number) => {
+			// A shortened dip must reach the flight speed from rest.
+			// Limit constant acceleration to the push available at its end.
+			if (dip < DRIFT_STEP && speed > (pushFrom(speed) * dip) / 1000) {
+				return;
+			}
 			// A slower dip also moves takeoff. Check the arc and landing
 			// from the same candidate before changing any moves.
 			const T = came
 				? S
 				: {
-						x: S.x + (ux * speed * DRIFT_STEP) / 2000,
-						y: S.y + (uy * speed * DRIFT_STEP) / 2000,
+						x: S.x + (ux * speed * dip) / 2000,
+						y: S.y + (uy * speed * dip) / 2000,
 					};
 			const pastT = pastArc(tr.team, T);
 			if (!came && (past >= 0 ? pastT < ARC_CLEAR : pastT > -ARC_CLEAR)) {
@@ -2113,6 +2122,7 @@ export const throughJumpers = (
 				t1: off,
 				from: { ...S },
 				to: { ...T },
+				...(dip < DRIFT_STEP ? { steady: true } : {}),
 				anim: "walk",
 				v0: 0,
 				v1: vd,
