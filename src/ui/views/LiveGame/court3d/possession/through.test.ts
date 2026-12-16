@@ -896,14 +896,15 @@ describe("closing out through the shot", () => {
 		assert.isAtLeast(gap, 1.5 - 1e-6);
 	});
 
-	const checkLateralBrake = (running: boolean, late = false) => {
+	const checkLateralBrake = (running: boolean, late = false, crossing = false) => {
 		for (const side of [-1, 1]) {
 			// Upper-decile SportVU drift, then brake at 15 ft/s².
 			const land = late ? 2600 : 2400;
 			const exit = down + (late ? 200 : 100);
-			const y = late ? 22.7 : 22.8;
+			const y = crossing ? 22.1 : late ? 22.7 : 22.8;
+			const offset = crossing ? -0.1 : late ? -2 : -1.6;
 			const at = (t: number) => ({
-				x: 60 + side * ((late ? -2 : -1.6) + (4.5 * (t - 2000)) / 1000),
+				x: 60 + side * (offset + (4.5 * (t - 2000)) / 1000),
 				y,
 			});
 			const shooter = shooterAt(at(2000).x, y);
@@ -936,14 +937,21 @@ describe("closing out through the shot", () => {
 				});
 			}
 			const d = defender(moves, [contest]);
-			const tracks = new Map([[1, shooter], [2, d]]);
+			if (crossing) {
+				d.pid = 5;
+			}
+			const tracks = new Map([[1, shooter], [d.pid, d]]);
 			assert.strictEqual(throughContests(tracks, shot), 1);
 			assert.deepEqual(spotAt(d, 2000), { x: 60, y: 25 });
 			if (running) {
 				assert.isAbove(d.moves.at(-1)!.v0!, 0);
 			}
 			let gap = Infinity;
-			for (let t = down; t <= (running ? exit : land + 300); t++) {
+			if (crossing) {
+				const flight = d.moves.find((m) => m.t0 === off)!;
+				assert.isBelow((flight.to.x - 60) * side, 0);
+			}
+			for (let t = off; t <= (running ? exit : land + 300); t++) {
 				const a = spotAt(shooter, t);
 				const b = spotAt(d, t);
 				gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y));
@@ -963,6 +971,10 @@ describe("closing out through the shot", () => {
 	test("a defender can brake to rest or into a run while the shooter is still airborne", () => {
 		checkLateralBrake(true, true);
 		checkLateralBrake(false, true);
+	});
+
+	test("a closeout bends behind a shooter crossing the approach line", () => {
+		checkLateralBrake(true, true, true);
 	});
 
 	const checkLanding = (exitSpeed: number) => {

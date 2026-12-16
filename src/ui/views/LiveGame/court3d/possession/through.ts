@@ -953,6 +953,11 @@ const upThrough = (
 	// TURN_MOST, nor of a turn than this): by him on the side he is off to.
 	const S0 = o.avoid[0];
 	const side = S0 && ux * (S0.y - C.y) - uy * (S0.x - C.x) > 0 ? -1 : 1;
+	// If the shooter crosses the approach line in flight, the side
+	// clear at release may be occupied by the time the defender lands.
+	const finish = o.flight?.[1];
+	const crosses = finish &&
+		side * (ux * (finish.y - C.y) - uy * (finish.x - C.x)) > 0;
 	const wayAt = (th: number) => {
 		const c = Math.cos(th * side);
 		const sn = Math.sin(th * side);
@@ -1008,13 +1013,13 @@ const upThrough = (
 		}
 		return lo > 0 && Lin / lo <= TOP_RUN ? reach - lo * 1000 : undefined;
 	};
-	const plan = (v: number): Plan | undefined => {
+	const plan = (v: number, reverse = false): Plan | undefined => {
 		const T = (reach - m.t0) / 1000;
 		const most = !o.bend
 			? 0
 			: Math.min(BEND_MOST, 2 * Math.asin(Math.min(1, TURN_MOST / (2 * v))));
-		for (let th = 0; th <= most + 1e-9; th += BEND_STEP) {
-			const w = wayAt(th);
+		for (let th = reverse ? BEND_STEP : 0; th <= most + 1e-9; th += BEND_STEP) {
+			const w = wayAt(reverse ? -th : th);
 			const X = upAt(v, w);
 			const target = late ? C : X;
 			const Lin = Math.hypot(target.x - m.from.x, target.y - m.from.y);
@@ -1196,7 +1201,8 @@ const upThrough = (
 				};
 			}
 		}
-		return undefined;
+		// Try the other side at the same tracked pace before slowing.
+		return crosses && !reverse && most > 0 ? plan(v, true) : undefined;
 	};
 	let lo = CATCH_LEAST;
 	let hi = o.most;
