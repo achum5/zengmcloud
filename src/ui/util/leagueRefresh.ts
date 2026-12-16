@@ -19,7 +19,18 @@ const MOVES = new Set([
 
 const useLeagueRefreshStore = create<{ count: number }>(() => ({ count: 0 }));
 
+// (Told of each night of games played: see court3d/aheadAsk.ts.)
+const gamesPlayedHeard = new Set<() => void>();
+export const onGamesPlayed = (fn: () => void) => {
+	gamesPlayedHeard.add(fn);
+};
+
 export const noteLeagueRefresh = (updateEvents: UpdateEvents) => {
+	if (updateEvents.includes("gameSim")) {
+		for (const fn of gamesPlayedHeard) {
+			fn();
+		}
+	}
 	if (updateEvents.some((event) => MOVES.has(event))) {
 		useLeagueRefreshStore.setState((state) => ({ count: state.count + 1 }));
 	}

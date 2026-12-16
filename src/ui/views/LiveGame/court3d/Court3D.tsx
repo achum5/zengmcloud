@@ -70,6 +70,7 @@ import {
 	stagingWantsMore,
 	type Wants,
 } from "./stageCourt.ts";
+import { courtUp } from "./aheadAsk.ts";
 import { partsOf, type Staged } from "./parts.ts";
 import { type RecapPick } from "./recapPlays.ts";
 import { heardAs, type FollowReport, type Shown } from "./follow.ts";
@@ -915,6 +916,8 @@ const CourtHere = ({
 	// (Where the picture is, as it is first drawn - see cardPlace.)
 	const placeRef = useRef("game");
 	placeRef.current = cardPlace(gid, !!authoredProp || preview);
+	// (Up: nothing staged ahead beside it - see ahead.ts.)
+	useEffect(() => courtUp(gid), [gid]);
 	// THE LOG (see runLog.ts): a run each game shown, and how it comes up.
 	useEffect(() => {
 		if (gid === undefined) {

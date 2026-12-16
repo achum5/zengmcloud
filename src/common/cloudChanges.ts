@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1487,
+		date: "2026-12-16",
+		text: "Your team's 3D game is now built in the background as soon as the night's results are in (simmed by you or by a league mate), while no 3D game is on, and saved on your device. When you watch it, it loads in a moment and nothing is built while you watch, which is what made phones close the page partway through a game. A game that isn't built yet is built while you watch, the same as before. Every device still sees exactly the same game.",
+	},
+	{
 		n: 1486,
 		date: "2026-12-16",
 		text: "Player Ratings (and Player Bios) on the pro side now list the college players in the coming draft classes as draft prospects (DP), not only the ones who have declared or come from overseas, so you can scout them there. They are the same players Draft Scouting lists.",

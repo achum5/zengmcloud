@@ -16,7 +16,15 @@ import { withMovesAsked } from "./moves/stage.ts";
 import { withShotsAt } from "../../../../common/shotSpots.ts";
 import { roomForStarts, type Starts, startsOf, withStarts } from "./starts.ts";
 import { runsPacked } from "./runs.ts";
-import { holdSize, sizeCarried } from "./held.ts";
+import { holdSize, sizeCarried, sizedAs } from "./held.ts";
+import {
+	allSaved,
+	openSaved,
+	type SavedGame,
+	savedGameOf,
+	savedPart,
+	savePart,
+} from "./savedParts.ts";
 
 // The game staged in a worker of its own (src/court) - see stager.ts - a
 // part of it at a time (see parts.ts).
@@ -481,6 +489,18 @@ const run = async (
 	let step = full.step;
 	const began = performance.now();
 	const onPage = staged.onPage();
+	// The game as saved on this device (see savedParts.ts): its parts read
+	// back from there, any that are - and, a whole game's, each staged here
+	// saved there. (A clip's only read: a night's recap would push out the
+	// games that matter, the next to be watched.)
+	let saved: SavedGame | undefined;
+	try {
+		saved = savedGameOf(keyOf(full), full.gid);
+		await openSaved();
+	} catch {
+		saved = undefined;
+	}
+	const save = !only;
 	logLine(
 		`staging game ${full.gid ?? "?"}: ${parts.length} part${parts.length === 1 ? "" : "s"}${only ? ` of ${all.length}` : ""}, ${full.events.length} lines${onPage ? ", on the page" : ""}${step ? "" : ", not stepped"}${full.possession ? "" : ", old sim"}`,
 	);
@@ -489,6 +509,32 @@ const run = async (
 	// (`k`, a game's part: put down if the page jumps past it - see nextPart.)
 	const one = async (part: CourtPart, n: string, k?: number) => {
 		const last = part.to === end;
+		// SAVED ON THIS DEVICE (see savedParts.ts): read back, no worker.
+		if (saved && step === full.step) {
+			const from = performance.now();
+			const had = await savedPart(saved, part);
+			if (had && !st.off) {
+				const tl = had.tl as Staged;
+				sizedAs(tl, had.bytes);
+				roomForStarts(tl);
+				const s = had.starts as Starts | undefined;
+				if (s) {
+					sizedAs(s, had.startsBytes);
+					withStarts(tl, s);
+				}
+				logLine(
+					`part ${n} (lines ${part.from}-${part.to}) read back from this device in ${((performance.now() - from) / 1000).toFixed(1)} s, ${((performance.now() - began) / 1000).toFixed(1)} s in all, ${(had.bytes / 2 ** 20).toFixed(1)} MB`,
+				);
+				return {
+					tl,
+					strides: Promise.resolve().then(() => {
+						if (s) {
+							countStaged(st, had.startsBytes);
+						}
+					}),
+				};
+			}
+		}
 		// (Each man's strides and the ball's print through it, after it - see
 		// starts.ts.)
 		let starts: Promise<Starts | undefined> = Promise.resolve(undefined);
@@ -561,6 +607,13 @@ const run = async (
 				stop?.();
 			}
 		}
+		// (Saved as the worker sent it, before anything here touches it: see
+		// savedParts.ts. Staged the plain way, after a worker died twice, it
+		// is another game: not saved.)
+		const keep = save && step === full.step ? saved : undefined;
+		if (keep) {
+			savePart(keep, part, "tl", tl, sizeCarried(tl));
+		}
 		const done = performance.now();
 		const packed = runsPacked(tl);
 		logLine(
@@ -574,6 +627,9 @@ const run = async (
 		const strides = starts.then((s) => {
 			st.asked.delete(staging!);
 			if (s) {
+				if (keep) {
+					savePart(keep, part, "starts", s, sizeCarried(s));
+				}
 				withStarts(got, s);
 				countStaged(st, sizeCarried(s));
 			}
@@ -1024,23 +1080,24 @@ const stageLines = (
 // far as it is staged - and the rest to `w` as each part comes. `lines`: a
 // clip's, from its first line to its last - only the part of the game they
 // are in, unless the whole game is staged (or staging) here already.
+const fullOf = (input: CourtInput): CourtInput => ({
+	...input,
+	// (Each shot taken where the sim had it taken - see common/shotSpots.ts.)
+	events: withShotsAt(input.events),
+	step: input.step ?? stepHere(),
+	possession: input.possession ?? possessionSimHere(),
+	floor: input.floor ?? floorHere(),
+	learned: input.learned ?? learnedHere(),
+	// (The lab-captured bodies are gone from the game: only a test asks
+	// for them.)
+	moves: input.moves ?? false,
+});
 export const stageCourt = (
 	input: CourtInput,
 	w?: StagingWatch,
 	lines?: ClipLines,
 ): Promise<Staged> => {
-	const full = {
-		...input,
-		// (Each shot taken where the sim had it taken - see common/shotSpots.ts.)
-		events: withShotsAt(input.events),
-		step: input.step ?? stepHere(),
-		possession: input.possession ?? possessionSimHere(),
-		floor: input.floor ?? floorHere(),
-		learned: input.learned ?? learnedHere(),
-		// (The lab-captured bodies are gone from the game: only a test asks
-		// for them.)
-		moves: input.moves ?? false,
-	};
+	const full = fullOf(input);
 	// (Read back on the page by it: see moves/read.ts.)
 	if (full.moves) {
 		loadLibrary().catch(() => undefined);
@@ -1094,4 +1151,38 @@ export const dropStagedCourt = (gid: number) => {
 		kept = undefined;
 		giveUp(st);
 	}
+};
+
+// A GAME STAGED AHEAD, ITS PARTS SAVED ON THIS DEVICE (see ahead.ts): the
+// whole of it, nothing on the screen, then let go of here - read back from
+// where it is saved once its page comes up, no worker beside the picture
+// (see savedParts.ts) - and the worker put down. Already saved here, it is
+// not staged at all. (Watched meanwhile, it is that page's from then on: let
+// go of as any other.) Whether it was staged (false: saved already).
+export const stageAhead = async (input: CourtInput): Promise<boolean> => {
+	const full = fullOf(input);
+	const key = keyOf(full);
+	if (await allSaved(savedGameOf(key, full.gid), partsOf(full.events))) {
+		return false;
+	}
+	if (kept?.key === key && kept.watched) {
+		return false;
+	}
+	await stageCourt(input);
+	const st = kept;
+	if (!st || st.key !== key) {
+		throw abandoned();
+	}
+	// (All of it, and each part's strides - saved as they come. Or failed,
+	// or put aside for another game: no longer the one kept.)
+	await once(st, () => (st.done && st.asked.size === 0) || kept !== st);
+	if (st.off || !st.done) {
+		throw abandoned();
+	}
+	if (kept === st && !st.watched) {
+		kept = undefined;
+		giveUp(st);
+		staged.putDown();
+	}
+	return true;
 };

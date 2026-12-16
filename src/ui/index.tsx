@@ -1,5 +1,6 @@
 import "./util/initBugsnag.ts";
 import "../common/polyfills.ts";
+import { watchGamesPlayed } from "./views/LiveGame/court3d/aheadAsk.ts";
 import type { ReactNode } from "react";
 import { loadLogFinish } from "./util/loadLog.ts";
 import { LoadLogErrorButton } from "./components/LoadLogButton.tsx";
@@ -75,6 +76,10 @@ const handleVersion = () => {
 	void toWorker("main", "ping", undefined).then(() => {
 		window.withGoodWorker?.();
 	});
+
+	// (A night of games played: the ones this device will likely watch
+	// staged ahead - see court3d/aheadAsk.ts.)
+	watchGamesPlayed();
 
 	// Check if there are other tabs open with a different version
 	const bbgmVersionStored = safeLocalStorage.getItem("bbgmVersion");

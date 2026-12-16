@@ -1,0 +1,131 @@
+import "fake-indexeddb/auto";
+import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
+import { fakeGame } from "./testGame.ts";
+import { compileStaged, type StageInput } from "./director.ts";
+import { partsOf, type Staged } from "./parts.ts";
+import {
+	allSaved,
+	GAMES_KEPT,
+	openSaved,
+	savedGameOf,
+	savePart,
+} from "./savedParts.ts";
+import { dropStagedCourt, stageAhead, stageCourt } from "./stageCourt.ts";
+import { startsOf } from "./starts.ts";
+
+// A stand-in for the court's worker: stages what it is asked for, a moment
+// later - sent a copy, as a worker's is, then each man's strides through it.
+class StagingWorker {
+	onmessage?: (event: { data: unknown }) => void;
+	onerror?: unknown;
+	static asked: StageInput[] = [];
+	constructor() {
+		setTimeout(() => this.onmessage?.({ data: { ready: true } }), 0);
+	}
+	postMessage(msg: { id: number; input?: StageInput }) {
+		const input = msg.input;
+		if (!input) {
+			return;
+		}
+		StagingWorker.asked.push(input);
+		setTimeout(() => {
+			const tl = compileStaged(input);
+			this.onmessage?.({
+				data: { id: msg.id, timeline: structuredClone(tl), later: true },
+			});
+			setTimeout(() => {
+				this.onmessage?.({
+					data: { id: msg.id, after: structuredClone(startsOf(tl)) },
+				});
+			}, 0);
+		}, 0);
+	}
+	terminate() {}
+}
+
+const until = async (ok: () => boolean) => {
+	for (let i = 0; i < 400 && !ok(); i++) {
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	}
+	assert.isTrue(ok());
+};
+
+// The whole game, as its page is told it part by part.
+const watched = async (input: Parameters<typeof stageCourt>[0]) => {
+	const seen: Staged[] = [];
+	await stageCourt(input, {
+		more: (tl) => seen.push(tl),
+		wants: () => ({ at: 0 }),
+	});
+	await until(() => seen.length > 0 && seen.at(-1)!.upTo === undefined);
+	return seen.at(-1)!;
+};
+// (What it is, without which staging it was.)
+const bare = (tl: Staged) => {
+	const { staging: _, ...rest } = tl as Staged & { staging?: number };
+	return rest;
+};
+
+describe("3D: a game's parts saved on the device", () => {
+	beforeEach(() => {
+		StagingWorker.asked = [];
+		vi.stubGlobal("Worker", StagingWorker);
+	});
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+	const { events, players } = fakeGame("saved-parts", 50);
+	const input = {
+		events,
+		players,
+		gid: 61,
+		step: false,
+		possession: false,
+		oneEnd: true,
+	};
+	const asked = (gid: number) =>
+		StagingWorker.asked.filter((a) => a.gid === gid).length;
+
+	test("watched again on a fresh page: read back, no worker, the same game to the bit", async () => {
+		const first = await watched(input);
+		assert.strictEqual(asked(61), partsOf(events).length);
+		// (Each part's strides saved as they come.)
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		// (The page let go of, the game with it: a page loaded afresh.)
+		dropStagedCourt(61);
+		StagingWorker.asked = [];
+		const again = await watched(input);
+		assert.strictEqual(asked(61), 0);
+		assert.notStrictEqual(again, first);
+		assert.deepEqual(bare(again), bare(first));
+		assert.deepEqual(again.beats, compileStaged(input).beats);
+	}, 120_000);
+
+	test("staged ahead: all of it saved and let go of, then read back with no worker", async () => {
+		const ahead = { ...input, gid: 62 };
+		assert.isTrue(await stageAhead(ahead));
+		assert.strictEqual(asked(62), partsOf(events).length);
+		// (Already saved: nothing staged.)
+		StagingWorker.asked = [];
+		assert.isFalse(await stageAhead(ahead));
+		const got = await watched(ahead);
+		assert.strictEqual(asked(62), 0);
+		assert.deepEqual(got.beats, compileStaged(ahead).beats);
+	}, 120_000);
+
+	test("the last few games kept, the oldest let go of", async () => {
+		await openSaved();
+		const part = { from: 0, to: 1 };
+		const games = Array.from({ length: GAMES_KEPT + 1 }, (_, i) =>
+			savedGameOf(`old-${i}`, 900 + i),
+		);
+		for (const game of games) {
+			savePart(game, part, "tl", { i: game.gid }, 1);
+			savePart(game, part, "starts", { i: game.gid }, 1);
+			await new Promise((resolve) => setTimeout(resolve, 30));
+		}
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		assert.isFalse(await allSaved(games[0]!, [part]));
+		assert.isTrue(await allSaved(games.at(-1)!, [part]));
+	});
+});

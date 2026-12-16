@@ -6,6 +6,7 @@ import {
 } from "./courtInput.ts";
 import { type ClipLines, dropStagedCourt, stageCourt } from "./stageCourt.ts";
 import { switchesOf } from "./switches.ts";
+import type { CourtInput } from "./director.ts";
 
 // A LEAGUE-MATE'S LIVE GAME, STAGED WHILE THIS DEVICE IS ASKED WHETHER TO
 // WATCH IT. A phone takes the better part of a minute to stage a whole game,
@@ -18,32 +19,43 @@ import { switchesOf } from "./switches.ts";
 //
 // (`lines`: only the part of the game they are in - a recap's plays, staged
 // ahead of their turn: see the Nightly Recap.)
+// The game as its page stages it, read off the box score the same way (see
+// courtInput.ts) - and, of a saved replay, staged ahead the same way (see
+// ahead.ts).
+export const courtInputOf = (
+	events: any[],
+	boxScore: any,
+	gender: "female" | "male" | undefined,
+): CourtInput => {
+	const raw = courtTeamsOf(boxScore?.teams, boxScore?.replayLooks);
+	return {
+		events,
+		players: courtRosterOf(raw[1], raw[0]),
+		gid: boxScore?.gid,
+		gender,
+		intro: introKindOf(boxScore?.playoffs),
+		stakes: stakesOf({
+			playoffs: boxScore?.playoffs,
+			finals: boxScore?.finals,
+			numGamesToWinSeries: boxScore?.numGamesToWinSeries,
+			gameOver: boxScore?.gameOver,
+			won: boxScore?.won,
+			teams: boxScore?.teams,
+		}),
+		// (Staged the way the device that simmed it stages a game, as the
+		// court does - see switches.ts.)
+		...switchesOf(boxScore),
+	};
+};
+
 export const prestageCourt = (
 	events: any[],
 	boxScore: any,
 	gender: "female" | "male" | undefined,
 	lines?: ClipLines,
 ) => {
-	const raw = courtTeamsOf(boxScore?.teams, boxScore?.replayLooks);
 	void stageCourt(
-		{
-			events,
-			players: courtRosterOf(raw[1], raw[0]),
-			gid: boxScore?.gid,
-			gender,
-			intro: introKindOf(boxScore?.playoffs),
-			stakes: stakesOf({
-				playoffs: boxScore?.playoffs,
-				finals: boxScore?.finals,
-				numGamesToWinSeries: boxScore?.numGamesToWinSeries,
-				gameOver: boxScore?.gameOver,
-				won: boxScore?.won,
-				teams: boxScore?.teams,
-			}),
-			// (Staged the way the device that simmed it stages a game, as the
-			// court does - see switches.ts.)
-			...switchesOf(boxScore),
-		},
+		courtInputOf(events, boxScore, gender),
 		undefined,
 		lines,
 	).catch(() => {

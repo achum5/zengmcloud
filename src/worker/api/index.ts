@@ -9042,6 +9042,43 @@ const hasLiveGameReplay = async (gid: number) => {
 	}
 };
 
+// THE GAMES THIS DEVICE IS LIKELY TO WATCH NEXT, for its 3D court to stage
+// while nothing else is on (see court3d/ahead.ts): each of its own teams'
+// games of the league's last night of games, and a league-mate's game it is
+// being asked to watch - each that has its replay saved, which its page is
+// played from.
+const courtGamesAhead = async (): Promise<number[]> => {
+	if (__SPORT !== "basketball" || g.get("lid") === undefined) {
+		return [];
+	}
+	const userTids = new Set<number>(g.get("userTids"));
+	const season = g.get("season");
+	const games = (await idb.cache.games.getAll()).filter(
+		(game) => game.season === season,
+	);
+	let lastDay = -Infinity;
+	for (const game of games) {
+		lastDay = Math.max(lastDay, game.day ?? -Infinity);
+	}
+	const gids = games
+		.filter(
+			(game) =>
+				game.day === lastDay && game.teams.some((t) => userTids.has(t.tid)),
+		)
+		.map((game) => game.gid);
+	const offered = getOfferedBroadcastPayload()?.gid;
+	if (offered !== undefined && !gids.includes(offered)) {
+		gids.push(offered);
+	}
+	const out: number[] = [];
+	for (const gid of gids) {
+		if (await hasLiveGameReplay(gid)) {
+			out.push(gid);
+		}
+	}
+	return out;
+};
+
 // Toggle worker-side sync debug logging (see debugLog.ts). Driven by the UI at
 // startup from the localStorage key "syncDebugLog".
 const setSyncDebugLoggingApi = async (enabled: boolean) => {
@@ -9352,6 +9389,7 @@ const api = {
 		getLiveGameChat,
 		getLiveGamePlayByPlay,
 		getReplayFeed,
+		courtGamesAhead,
 		getRecapFeed,
 		getGameStory,
 		getNightlyRecap,
