@@ -625,6 +625,32 @@ describe("on through the catch", () => {
 		}
 	});
 
+	test("a catch during the shooting dip leaves time to plant before lift", () => {
+		for (const tc of [1800, 1840, 2000]) {
+			const tr = track(
+				[run(0, 1750, 40, 60), stand(1750, 4000, 60)],
+				[act(1800, 2800, "shoot", { jump: [0.28, 0.87, 1.5] })],
+			);
+			const before = structuredClone(tr.moves);
+			const ball: BallSeg[] = [
+				{ kind: "hold", t0: 0, pid: 2, style: "hold" },
+				{ kind: "fly", t0: 1400, t1: tc, from: { pid: 2 }, to: { pid: 1 } },
+				{ kind: "hold", t0: tc, pid: 1, style: "hold" },
+			];
+			const count = throughPasses(new Map([[1, tr]]), ball);
+			if (tc === 2000) {
+				assert.strictEqual(count, 0);
+				assert.deepEqual(tr.moves, before);
+				continue;
+			}
+			assert.strictEqual(count, 1);
+			const gather = tr.moves[1]!;
+			assert.strictEqual(gather.t0, tc);
+			assert.isAtMost(gather.t1, 2080 - 60);
+			checkRamp(tr, gather);
+		}
+	});
+
 	test("a jumper off the catch is no pull-up", () => {
 		const shooter = track(
 			[run(0, 1500, 40, 60), stand(1500, 4000, 60)],

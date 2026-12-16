@@ -370,7 +370,13 @@ export const carryThrough = (
 	caught = false,
 	shot?: Act,
 ): boolean => {
-	if (caught && setOffInto(tr, tc)) {
+	// A quick catch can arrive after the shooting dip has started.
+	// Use the same plant deadline as a live dribble pickup, and never
+	// launch a new run through an active shot.
+	const activeShot = tr.acts.find(
+		(a) => a.jump && a.anim.startsWith("shoot") && a.t0 <= tc && tc < a.t1,
+	);
+	if (caught && !activeShot && setOffInto(tr, tc)) {
 		return true;
 	}
 	const moves = tr.moves;
@@ -406,7 +412,14 @@ export const carryThrough = (
 	// Stood by the next thing that wants him stood, or the next run of his.
 	// standBy only sees upcoming acts. A pickup during the shooting dip
 	// must still finish its ground gather before the scheduled takeoff.
-	const stand = Math.min(standBy(tr.acts, tc), shot ? setAt(shot) : Infinity);
+	const stand = Math.min(
+		standBy(tr.acts, tc),
+		shot ? setAt(shot) : Infinity,
+		activeShot ? setAt(activeShot) : Infinity,
+	);
+	if (stand <= tc) {
+		return false;
+	}
 	let j = -1;
 	for (let i = k + 1; i < moves.length; i++) {
 		if (len(moves[i]!) >= STOOD) {
