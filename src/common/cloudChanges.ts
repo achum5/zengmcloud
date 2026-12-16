@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1467,
+		date: "2026-12-15",
+		text: 'Daily Schedule: the top five games under the Nightly Recap no longer repeat the score in their headlines, since the score is right above each one ("Beavers rout Whalers", "Raptors beat Rockets in OT").',
+	},
+	{
 		n: 1466,
 		date: "2026-12-16",
 		text: "3D games: a player who picks up his dribble late and pulls up stops gliding forward once his jump has started, and the game now knows exactly where a player jogging at an even pace is, so what happens around him lines up with where he is drawn.",

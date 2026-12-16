@@ -1825,6 +1825,9 @@ export type Headline = {
 	text: string;
 	// As printed: each man by his surname.
 	display?: string;
+	// And without its score, for under a line that shows the score (the
+	// Daily Schedule's stories).
+	bareDisplay?: string;
 	// The headline led with the star (his name, his numbers, or both).
 	spentStar: boolean;
 	// The headline led with the LOSING team's best line ("Walker's 27 and 10 not
@@ -1857,7 +1860,7 @@ const buildHeadline = (
 	star: RecapPlayer,
 	rng: () => number,
 ): Headline => {
-	const { text, display, story } = gameHeadline(game, rng);
+	const { text, display, bareDisplay, story } = gameHeadline(game, rng);
 	const named = text.includes(star.name);
 	const line = statPhrase(star, 1);
 	// His whole line, when the headline gave all of it: "scores 41" of a
@@ -1874,6 +1877,7 @@ const buildHeadline = (
 	return {
 		text,
 		display,
+		bareDisplay,
 		spentStar: named,
 		spentLoserStar: !!loser && text.includes(loser.name),
 		spentLine,
@@ -3402,7 +3406,11 @@ const loserSkidNote = (
 	);
 };
 
-const buildGameRecap = (game: RecapGame, wire = false): string => {
+const buildGameRecap = (
+	game: RecapGame,
+	wire = false,
+	heads?: Map<number, string>,
+): string => {
 	if (!isInBatch()) {
 		clearPhraseMemory();
 	}
@@ -3435,6 +3443,9 @@ const buildGameRecap = (game: RecapGame, wire = false): string => {
 		: { sentences: [] as string[] };
 
 	const headline = buildHeadline(game, shape, star, rng);
+	if (heads && headline.bareDisplay) {
+		heads.set(game.gid, headline.bareDisplay);
+	}
 	const tail = ledeTail(game, shape, headline, star, rng);
 	const shot = clutchShot(game);
 	const winningShot = shot && !shot.tying ? shot : undefined;
@@ -4231,11 +4242,19 @@ export const teamOpeners = (
 // the story (Takeaways, Key moment, Key stat, Up next; see recapWire.ts).
 export const getAutoRecap = (
 	game: RecapGame,
-	{ wire = false }: { wire?: boolean } = {},
+	{
+		wire = false,
+		heads,
+	}: {
+		wire?: boolean;
+		// Gets the recap's headline without its score, by gid (see
+		// recapDay.ts gameHeadline).
+		heads?: Map<number, string>;
+	} = {},
 ): string => {
 	const settled = withSettledLead(game);
 	const text = fixArticles(
-		tiedScores(varyRuns(buildGameRecap(settled, wire), game.gid + 1)),
+		tiedScores(varyRuns(buildGameRecap(settled, wire, heads), game.gid + 1)),
 	);
 	const names = peopleIn([game]);
 	const teams = teamsIn([game]);

@@ -469,24 +469,32 @@ export const buildFront = async ({
 	// On a college night: each game's recap headline and its schools' Top 25
 	// ranks going in, which rank its stories (the pros' recap Story has no
 	// polls).
-	collegeGames?: Map<number, { note?: string; ranks: (number | undefined)[] }>;
+	// (And its headline without the score, from the same recap, when there
+	// is one: the story's own.)
+	collegeGames?: Map<
+		number,
+		{ note?: string; head?: string; ranks: (number | undefined)[] }
+	>;
 }): Promise<HubFront> => {
 	const stories: HubStory[] = [];
 	for (const game of games) {
 		if (game.allStar) {
 			continue;
 		}
-		const { display: display0, story } = gameHeadline(
+		// (Without its score: the story's score line, over it, shows that.)
+		const { bareDisplay, story } = gameHeadline(
 			game,
 			rngFromSeed((game.gid + 1) * 2654435761),
 		);
-		let display = display0;
+		let display = bareDisplay;
 		const cg = collegeGames?.get(game.gid);
 		if (cg) {
 			const first = (cg.note ?? "")
 				.split("\n")
 				.find((line) => line.trim() !== "");
-			if (first) {
+			if (cg.head) {
+				display = cg.head;
+			} else if (first) {
 				display = first
 					.replaceAll(/[#*_]/g, "")
 					.replaceAll(/\[([^\]]+)]\([^)]*\)/g, "$1")

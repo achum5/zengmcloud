@@ -936,6 +936,9 @@ export default defineView({
 				const dayStillPlaying = liveRows.some((game) => game.day === day);
 				let autoDayRecap = "";
 				let recapGames: RecapGame[] = [];
+				// (A college night's stories: each note's headline without its
+				// score.)
+				let collegeHeads: Record<number, string> = {};
 				let standings: RecapDayStandings | undefined;
 				if (completed.length > 0 && !dayStillPlaying && college) {
 					// A college night's: the coach's school's game, every game
@@ -957,9 +960,13 @@ export default defineView({
 						gids: picked.map((game) => game.gid),
 					});
 					autoDayRecap = recaps.dayRecap;
+					collegeHeads = { ...recaps.heads };
 					for (const [i, game] of completed.entries()) {
 						if (!game.note && recaps.notes[game.gid]) {
 							completed[i] = { ...game, note: recaps.notes[game.gid] };
+						} else {
+							// (A filed recap's own headline stands.)
+							delete collegeHeads[game.gid];
 						}
 					}
 				}
@@ -1064,6 +1071,7 @@ export default defineView({
 														game.gid,
 														{
 															note: (game as any).note as string | undefined,
+															head: collegeHeads[game.gid],
 															ranks: game.teams.map((t: any) => t.rank),
 														},
 													]),

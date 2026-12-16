@@ -462,13 +462,39 @@ const storyOf = (game: RecapGame): Story => {
 const aWin = (s: Story): string =>
 	`${aFigure(`${s.W.pts}-${s.L.pts}`)} ${s.shape.ot > 0 ? "overtime " : ""}win`;
 
-// "123-121 2OT win", as a headline has it.
-const headWin = (s: Story): string =>
-	`${s.W.pts}-${s.L.pts}${s.shape.ot > 0 ? ` ${s.shape.ot === 1 ? "OT" : `${s.shape.ot}OT`}` : ""} win`;
-
-// The score as a headline has it: "129-123 in OT", "118-115 in 2OT".
-const headScore = (s: Story): string =>
-	`${s.W.pts}-${s.L.pts}${s.shape.ot > 0 ? ` in ${s.shape.ot === 1 ? "OT" : `${s.shape.ot}OT`}` : ""}`;
+// THE SCORE IN A HEADLINE is written as two marks, filled in when it is
+// printed: with the score, as every recap heads its game ("Hawks beat Kings
+// 129-123 in OT", "...with 123-121 2OT win over Kings"), or without it,
+// where a score line over the headline already shows it (the Daily
+// Schedule's stories: "Hawks beat Kings in OT", "...with 2OT win over
+// Kings").
+// After a verb: "129-123 in OT".
+const SCORE = "\u0001";
+// Before a noun: "123-121 2OT" win, upset.
+const SCORE_ADJ = "\u0002";
+const otWord = (s: Story): string =>
+	s.shape.ot === 0 ? "" : s.shape.ot === 1 ? "OT" : `${s.shape.ot}OT`;
+const withScore = (s: Story, head: string): string => {
+	const ot = otWord(s);
+	const figure = `${s.W.pts}-${s.L.pts}`;
+	return head
+		.replaceAll(SCORE, ot ? `${figure} in ${ot}` : figure)
+		.replaceAll(SCORE_ADJ, ot ? `${figure} ${ot}` : figure);
+};
+const withoutScore = (s: Story, head: string): string => {
+	const ot = otWord(s);
+	return (
+		head
+			.replaceAll(SCORE, ot ? `in ${ot}` : "")
+			.replaceAll(SCORE_ADJ, ot)
+			.replaceAll(/ {2,}/g, " ")
+			.replaceAll(" ,", ",")
+			// "...end Bulls' 6-game win streak in OT", not ", in OT".
+			.replace(/, (in \d*OT)$/, " $1")
+			.replace(/[ ,]+$/, "")
+			.trim()
+	);
+};
 
 // A man's night as a short line: "49 points", "25 points and 19 rebounds",
 // "15 points, 12 rebounds and 11 assists".
@@ -955,11 +981,18 @@ const collegeHeads = (s: Story): { w: string; l: string } | undefined => {
 	return sameSeed || (w === s.wn && l === s.ln) ? undefined : { w, l };
 };
 
-const headlineOf = (s: Story, rng: Rng, themes: Theme[] = []): string => {
+// A game's headline, with its score and without it (see SCORE).
+const headlinesOf = (
+	s: Story,
+	rng: Rng,
+	themes: Theme[] = [],
+): { text: string; bare: string } => {
 	const seeds = s.game.college ? collegeHeads(s) : seedsOf(s);
 	const W = seeds?.w ?? s.wn;
 	const L = seeds?.l ?? s.ln;
-	const sc = headScore(s);
+	const sc = SCORE;
+	// (Its length as printed, score and all.)
+	const len = (o: string) => withScore(s, o).length;
 	const star = s.star;
 	const wTag = tagOf(s.W, true, s.game);
 	const lTag = tagOf(s.L, false, s.game);
@@ -1097,13 +1130,13 @@ const headlineOf = (s: Story, rng: Rng, themes: Theme[] = []): string => {
 			}
 			options.push(
 				`${poss(nm(sh.name))} ${what}${when} lifts ${Wt} past ${Lt} ${sc}`,
-				`${poss(nm(sh.name))} ${what}${when} gives ${Wt} ${headWin(s)} over ${Lt}`,
+				`${poss(nm(sh.name))} ${what}${when} gives ${Wt} ${SCORE_ADJ} win over ${Lt}`,
 			);
 			// Shorter, for when the clock does not fit: "Ingram's late 3-point
 			// play lifts Cavaliers past Pelicans 103-100".
 			if (when && !sh.buzzer) {
 				const short = `${poss(nm(sh.name))} late ${what} lifts ${Wt} past ${Lt} ${sc}`;
-				if (options.every((o) => o.length > HEAD_MAX)) {
+				if (options.every((o) => len(o) > HEAD_MAX)) {
 					options.push(short);
 				}
 			}
@@ -1169,14 +1202,14 @@ const headlineOf = (s: Story, rng: Rng, themes: Theme[] = []): string => {
 				...(star && star.pts >= 25
 					? [`${nm(star.name)} scores ${star.pts}, ${Wt} upset ${Lt} ${sc}`]
 					: star && star.pts >= 18
-						? [`${nm(star.name)} leads ${Wt} to ${sc} upset of ${Lt}`]
+						? [`${nm(star.name)} leads ${Wt} to ${SCORE_ADJ} upset of ${Lt}`]
 						: []),
 			);
 			break;
 		case "snap":
 			options.push(
 				`${Wt} beat ${Lt} ${sc}, snap ${s.skid}-game skid`,
-				`${Wt} snap ${s.skid}-game losing streak with ${sc} win over ${Lt}`,
+				`${Wt} snap ${s.skid}-game losing streak with ${SCORE_ADJ} win over ${Lt}`,
 			);
 			break;
 		case "ended":
@@ -1186,9 +1219,7 @@ const headlineOf = (s: Story, rng: Rng, themes: Theme[] = []): string => {
 			);
 			break;
 		case "ot":
-			options.push(
-				`${Wt} outlast ${Lt} ${s.W.pts}-${s.L.pts} in ${s.shape.ot > 1 ? `${s.shape.ot}OT` : "OT"}`,
-			);
+			options.push(`${Wt} outlast ${Lt} ${sc}`);
 			break;
 		case "streak":
 			options.push(
@@ -1203,7 +1234,7 @@ const headlineOf = (s: Story, rng: Rng, themes: Theme[] = []): string => {
 			options.push(
 				heldOn(s.game)
 					? `${Wt} hold off ${Lt} ${sc}`
-					: `${Wt} pull out ${headWin(s)} over ${Lt}`,
+					: `${Wt} pull out ${SCORE_ADJ} win over ${Lt}`,
 				...(escaped(s) ? [`${Wt} escape ${Lt} ${sc}`] : []),
 				...(star && star.pts >= 20
 					? [
@@ -1235,14 +1266,14 @@ const headlineOf = (s: Story, rng: Rng, themes: Theme[] = []): string => {
 			}
 			options.push(...plainHeads(s, Wt, Lt, sc, nm));
 	}
-	const fits = options.filter((o) => o.length <= HEAD_MAX);
+	const fits = options.filter((o) => len(o) <= HEAD_MAX);
 	// Rotated by shape across the page, whatever the names and numbers: a
 	// page of "X leads Y past Z" is one headline eight times.
 	const names = [...s.W.players, ...s.L.players]
 		.map((p) => p.name)
 		.sort((a, b) => b.length - a.length);
 	const shapeOf = (o: string) => {
-		let k = o;
+		let k = withScore(s, o);
 		for (const n of names) {
 			k = k.replaceAll(n, "~");
 		}
@@ -1263,7 +1294,7 @@ const headlineOf = (s: Story, rng: Rng, themes: Theme[] = []): string => {
 	);
 	const themed = nightHead(s, themes);
 	if (themed) {
-		return themed;
+		return { text: themed, bare: themed };
 	}
 	// Too long with a tag or the seeds: the plain names; still too long, the
 	// shortest it could have been.
@@ -1273,12 +1304,15 @@ const headlineOf = (s: Story, rng: Rng, themes: Theme[] = []): string => {
 			.replace(`${lTag ?? "~"} `, "")
 			.replace(seeds?.w ?? "~", s.wn)
 			.replace(seeds?.l ?? "~", s.ln);
-	let out = chosen.length > HEAD_MAX ? plain(chosen) : chosen;
-	if (out.length > HEAD_MAX) {
-		out = options.map(plain).sort((a, b) => a.length - b.length)[0] ?? out;
+	let out = len(chosen) > HEAD_MAX ? plain(chosen) : chosen;
+	if (len(out) > HEAD_MAX) {
+		out = options.map(plain).sort((a, b) => len(a) - len(b))[0] ?? out;
 	}
-	return cap(out);
+	return { text: cap(withScore(s, out)), bare: cap(withoutScore(s, out)) };
 };
+
+const headlineOf = (s: Story, rng: Rng, themes: Theme[] = []): string =>
+	headlinesOf(s, rng, themes).text;
 
 // A headline for the night, when the night is the story: three series
 // ended, two Game 7s forced, a slate of upsets. "Bulls, Suns and Hawks all
@@ -1336,14 +1370,20 @@ const nightHead = (s: Story, themes: Theme[]): string | undefined => {
 };
 
 // A game's own headline, for its recap: whole names (`text`), and as it is
-// printed (`display`).
+// printed (`display`); and the same without its score (`bareDisplay`), for
+// under a line that shows the score.
 export const gameHeadline = (
 	game: RecapGame,
 	rng: Rng,
-): { text: string; display: string; story: Story } => {
+): { text: string; display: string; bareDisplay: string; story: Story } => {
 	const story = storyOf(game);
-	const text = headlineOf(story, rng);
-	return { text, display: surnamesIn(text, game), story };
+	const { text, bare } = headlinesOf(story, rng);
+	return {
+		text,
+		display: surnamesIn(text, game),
+		bareDisplay: surnamesIn(bare, game),
+		story,
+	};
 };
 
 // --- What kind of night it was ----------------------------------------------

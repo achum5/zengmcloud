@@ -98,7 +98,7 @@ test("each night's standings are the Standings page's that night", async () => {
 	assert.isAbove(tied, 10);
 }, 600_000);
 
-test("each story's man is the one its headline names first", async () => {
+test("each story's man is the one its headline names first, its headline without the score", async () => {
 	const season = g.get("season");
 	let day = -1;
 	for (const x of await idb.cache.games.getAll()) {
@@ -119,6 +119,14 @@ test("each story's man is the one its headline names first", async () => {
 	let named = 0;
 	for (const story of front.stories) {
 		assert.notProperty(story, "play");
+		// (Its score is on the score line over it, not in its headline.)
+		const w = story.winnerTid === story.home.tid ? story.home : story.away;
+		const l = story.winnerTid === story.home.tid ? story.away : story.home;
+		assert.notInclude(story.headline, `${w.pts}-${l.pts}`);
+		assert.notMatch(story.headline, /\s{2}|\s,|,$/);
+		assert.isFalse(
+			story.headline.includes("\u0001") || story.headline.includes("\u0002"),
+		);
 		const first = namedIn(
 			story.headline,
 			games.find((x) => x.gid === story.gid)!,

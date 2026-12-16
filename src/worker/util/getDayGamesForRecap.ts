@@ -2631,11 +2631,14 @@ export const getAutoRecapsForCollegeDay = async ({
 	gids: number[];
 }): Promise<{
 	notes: Record<number, string>;
+	// Each note's headline without its score (the stories' under their score
+	// lines).
+	heads: Record<number, string>;
 	dayRecap: string;
 	games: RecapGame[];
 }> => {
 	if (__SPORT !== "basketball" || gids.length === 0) {
-		return { notes: {}, dayRecap: "", games: [] };
+		return { notes: {}, heads: {}, dayRecap: "", games: [] };
 	}
 	const wanted = new Set(gids);
 	const seasonGames = new Map<number, Game>();
@@ -2659,7 +2662,7 @@ export const getAutoRecapsForCollegeDay = async ({
 		picked.push(game);
 	}
 	if (picked.length === 0) {
-		return { notes: {}, dayRecap: "", games: [] };
+		return { notes: {}, heads: {}, dayRecap: "", games: [] };
 	}
 	const ctx = await createAutoRecapContext(
 		season,
@@ -2673,10 +2676,11 @@ export const getAutoRecapsForCollegeDay = async ({
 		games.push(await ctx.buildRecapGame(game, game.day ?? 0));
 	}
 	const notes: Record<number, string> = {};
+	const heads = new Map<number, string>();
 	beginRecapBatch();
 	try {
 		for (const recapGame of games) {
-			notes[recapGame.gid] = getAutoRecap(recapGame, { wire: true });
+			notes[recapGame.gid] = getAutoRecap(recapGame, { wire: true, heads });
 		}
 	} finally {
 		endRecapBatch();
@@ -2708,7 +2712,7 @@ export const getAutoRecapsForCollegeDay = async ({
 		}),
 		night,
 	);
-	return { notes, dayRecap, games };
+	return { notes, heads: Object.fromEntries(heads), dayRecap, games };
 };
 
 // The auto recap for a single completed game, for the box score page.
