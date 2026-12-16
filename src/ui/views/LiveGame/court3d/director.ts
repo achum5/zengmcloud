@@ -278,6 +278,7 @@ import { keepBodiesSolid } from "./solid.ts";
 import { ballMeetsHands } from "./ballMeets.ts";
 import {
 	inSecondHalf,
+	startsPeriod,
 	trimBefore,
 	type CourtPart,
 	type Staged,
@@ -38377,6 +38378,17 @@ const compileHere = (
 					switchedFrom = from;
 					setBaskets(true);
 				}
+			} else if (part && i < part.from && startsPeriod(events, i)) {
+				// THE LINES BEFORE A PART, LET GO OF AS THEY ARE GONE THROUGH.
+				// What the director put down for them is cut back at the part's
+				// start all the same (trimBefore) - so it is cut back at each
+				// break on the way there too, as a part starting there would
+				// have it: what goes on from there looks back no further (the
+				// part staged the same, to the bit). Kept whole till the part's
+				// start, a fourth quarter's builder held the three quarters
+				// before it as well (Safari's engine, 12-16: 510 MB at its
+				// most, 488 cut back as it goes; the first quarter's 427).
+				trimBefore(d, d.T);
 			}
 			const e = events[i];
 			if (!e || typeof e.type !== "string") {

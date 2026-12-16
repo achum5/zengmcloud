@@ -61,6 +61,21 @@ export const partsOf = (events: readonly (Ev | undefined)[]): CourtPart[] => {
 	return parts;
 };
 
+// Whether line i is the first of a period after the first: the line before
+// it the start of the period, or of overtime (not a gap between a reel's
+// clips cut together).
+export const startsPeriod = (
+	events: readonly (Ev | undefined)[],
+	i: number,
+): boolean => {
+	const e = events[i - 1];
+	return (
+		i > 0 &&
+		(e?.type === "period" || e?.type === "overtime") &&
+		e.clipGap !== true
+	);
+};
+
 // Whether the part starting at line i is in the second half - or overtime,
 // which is more of it (NBA rule 4, section I): the line before it the start
 // of the period after halftime, or of one later (see geometry.ts's
@@ -71,11 +86,7 @@ export const inSecondHalf = (
 	i: number,
 ): boolean => {
 	const e = events[i - 1] as (Ev & { period?: unknown }) | undefined;
-	if (
-		!e ||
-		(e.type !== "period" && e.type !== "overtime") ||
-		e.clipGap === true
-	) {
+	if (!e || !startsPeriod(events, i)) {
 		return false;
 	}
 	let periods = 1;
