@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1490,
+		date: "2026-12-16",
+		text: "3D games: the offense now picks its next action the way real NBA teams do, learned from 631 tracked NBA games: a ball screen, a handoff, a screen away from the ball, a cut, a drive, a post-up or an isolation, who runs it, and how the defense covers it. You'll see more screens away from the ball (and screens one after another), handlers attacking off ball screens more, more switches, and more kick-outs off drives.",
+	},
+	{
 		n: 1489,
 		date: "2026-12-16",
 		text: "Phones now build only one 3D game at a time, and build nothing at all while a 3D game is starting up. Before, a phone could have two builders going (for example the Nightly Recap's next games) right as you opened a game, which is what closed the page on an iPhone 15 within seconds. Computers are unchanged.",

@@ -253,11 +253,35 @@ export type Nets = {
 	planner: PlannerNet;
 	// (Where the blob has one.)
 	screens?: PlannerNet;
+	// (The action planner, where the blob has one: see actionsApply.)
+	actions?: ActionsNet;
 	form: Record<"c1" | "c2" | "h1" | "h2" | "h3" | "o", Mat>;
 	// (The formation's pull apart: by kind of man already laid - the catcher
 	// or shooter, the passer, another - and feet off, 0 to 12.)
 	kern: Float32Array;
 };
+
+export type ActionsNet = Record<(typeof ACTIONS_LAYERS)[number], Mat>;
+const ACTIONS_LAYERS = [
+	"c1",
+	"c2",
+	"m1",
+	"m2",
+	"p1",
+	"eh",
+	"em",
+	"none",
+	"score",
+	"dt",
+	"cov",
+	"l1",
+	"loc",
+] as const;
+// (Its waypoint mixture's size, start-time bins of 0.2 s and coverages:
+// switch, trap, show, drop, level.)
+export const ACT_KM = 6;
+export const ACT_NB = 30;
+export const ACT_NCOV = 5;
 
 export type PlannerNet = Record<
 	"c1" | "c2" | "m1" | "m2" | "pick" | "none" | "dt" | "l1" | "loc",
@@ -368,7 +392,7 @@ export const parseNets = (
 	// The weights of every layer, in the kernel's memory if there is one
 	// (each 16-byte aligned), else on their own.
 	const layerNames = Object.keys(man.arrays).filter(
-		(k) => /^[fmps]\.[\da-z]+\.[bw]$/.test(k) && k !== "f.kern.w",
+		(k) => /^[afmps]\.[\da-z]+\.[bw]$/.test(k) && k !== "f.kern.w",
 	);
 	const mod = opts.simd === false ? undefined : kernelModule();
 	let k: Kernel | undefined;
@@ -439,6 +463,7 @@ export const parseNets = (
 		},
 		planner: mats("p", PLANNER_LAYERS),
 		...(man.arrays["s.c1.w"] ? { screens: mats("s", PLANNER_LAYERS) } : {}),
+		...(man.arrays["a.c1.w"] ? { actions: mats("a", ACTIONS_LAYERS) } : {}),
 		form: mats("f", ["c1", "c2", "h1", "h2", "h3", "o"] as const),
 		kern: arr("f.kern.w").a,
 	};
@@ -764,6 +789,113 @@ export const plannerApply = (
 	}
 	pick[4] = lin(c, P.none, false)[0]!;
 	return { pick, dt, m: ms };
+};
+
+// The action planner: what the offense runs next before the ball moves on,
+// and who is in it. Option 0 none; 1-3 the man with the ball drives, posts,
+// isolates; 4 + 3k + (0 mate k sets him a ball screen, 1 takes a handoff
+// from him, 2 cuts); 16 + 3k + j' mate k screens for mate j (j' his place
+// among the other three). A score for each (`logit`, 28) and what each
+// option is (`E`, 27 of them) for the heads below. `per` 4 rows of the
+// mates', `pair` 12 rows (k then j) of each pair's.
+export const actionsApply = (
+	N: Nets,
+	ctx: Float32Array,
+	per: Float32Array,
+	pair: Float32Array,
+): { logit: Float64Array; E: Float32Array[] } => {
+	const P = N.actions!;
+	let c = lin(ctx, P.c1, true);
+	c = res(c, P.c2);
+	const F = P.m1.nin - c.length;
+	const ms: Float32Array[] = [];
+	for (let k = 0; k < 4; k++) {
+		const m = lin(cat(per.subarray(k * F, (k + 1) * F), c), P.m1, true);
+		ms.push(res(m, P.m2));
+	}
+	const E: Float32Array[] = [];
+	for (let o = 0; o < 3; o++) {
+		E.push(
+			lin(
+				cat(c, [o === 0 ? 1 : 0, o === 1 ? 1 : 0, o === 2 ? 1 : 0]),
+				P.eh,
+				true,
+			),
+		);
+	}
+	for (let k = 0; k < 4; k++) {
+		for (let o = 0; o < 3; o++) {
+			E.push(
+				lin(
+					cat(ms[k]!, [o === 0 ? 1 : 0, o === 1 ? 1 : 0, o === 2 ? 1 : 0]),
+					P.em,
+					true,
+				),
+			);
+		}
+	}
+	const Fp = P.p1.nin - 2 * c.length;
+	let q = 0;
+	for (let k = 0; k < 4; k++) {
+		for (let j = 0; j < 4; j++) {
+			if (j !== k) {
+				E.push(
+					lin(
+						cat(ms[k]!, ms[j]!, pair.subarray(q * Fp, (q + 1) * Fp)),
+						P.p1,
+						true,
+					),
+				);
+				q++;
+			}
+		}
+	}
+	const logit = new Float64Array(28);
+	logit[0] = lin(c, P.none, false)[0]!;
+	for (let o = 0; o < 27; o++) {
+		logit[o + 1] = lin(E[o]!, P.score, false)[0]!;
+	}
+	return { logit, E };
+};
+
+// An option's start (bins of 0.2 s) and, for a ball screen or handoff, the
+// defense's coverage.
+export const actionsHeads = (
+	N: Nets,
+	e: Float32Array,
+): { dt: Float32Array; cov: Float32Array } => ({
+	dt: lin(e, N.actions!.dt, false),
+	cov: lin(e, N.actions!.cov, false),
+});
+
+// Where one of the men in it is 1.5 s after it starts (role 0 the offense's
+// main man, 1 his partner, 2 and 3 their defenders), from where he is now: a
+// mixture (weights, means and log spreads, tens of feet). `cov` -1 none.
+export const actionsWhere = (
+	N: Nets,
+	e: Float32Array,
+	dt: number,
+	role: number,
+	cov: number,
+): { lw: Float32Array; mu: Float32Array; ls: Float32Array } => {
+	const P = N.actions!;
+	const x = new Float32Array(e.length + 1 + 4 + ACT_NCOV + 1);
+	x.set(e);
+	x[e.length] = dt / 5;
+	x[e.length + 1 + role] = 1;
+	x[e.length + 5 + cov + 1] = 1;
+	const o = lin(lin(x, P.l1, true), P.loc, false);
+	const lw = new Float32Array(ACT_KM);
+	const mu = new Float32Array(2 * ACT_KM);
+	const ls = new Float32Array(2 * ACT_KM);
+	for (let k = 0; k < ACT_KM; k++) {
+		lw[k] = o[5 * k]!;
+		mu[2 * k] = o[5 * k + 1]!;
+		mu[2 * k + 1] = o[5 * k + 2]!;
+		ls[2 * k] = Math.min(2, Math.max(-4, o[5 * k + 3]!));
+		ls[2 * k + 1] = Math.min(2, Math.max(-4, o[5 * k + 4]!));
+	}
+	return { lw, mu, ls };
 };
 
 // Where the picked mate catches it: a mixture (weights, means and log

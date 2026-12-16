@@ -25,6 +25,22 @@ Four nets (`nets.ts`):
   (who, how long till it, where the man to be screened is now), the rest see
   only that one is coming.
 
+**The action planner** (`a.*` in `engine.bin`, `actionsApply` in `nets.ts`,
+`planAction` in `engine.ts`; where the blob has it, in place of the screen
+plan). At each catch, and just after each action starts, before the ball
+moves on: what the offense runs next - a ball screen, a handoff, a screen
+off the ball, a cut, a drive, a post-up, an isolation, or nothing - who is
+in it, when it starts, the defense's coverage of a ball screen or handoff
+(switch, trap, show, drop, level), and where each man in it (the two on
+offense and the defender nearest each) is 1.5 s after it starts. It sees
+what the ball plan sees (the sim's word included), the screen plan's extras,
+what has been run so far, and each pair of mates' geometry. Fitted on every
+half-court trip of the 631 games, labelled by geometry alone
+(/mnt/project-files/possession-structure/actions). In the game a screen in
+it is set the screen plan's way, at the pace getting there asks; every man
+in it is set off, as it starts, to his place at the pace it asks, kept to it
+as a catch spot is (`gsig`).
+
 Each man's ratings ride with him into all four (`settings.rt`,
 `../rated/inputs.ts`): his own beside what the mover sees of himself, each of
 the other nine's beside that man, the man with the ball's beside the plans'

@@ -66,6 +66,9 @@ import {
 	type Nets,
 	formLogits,
 	moverLogitsMany,
+	actionsApply,
+	actionsHeads,
+	actionsWhere,
 	plannerApply,
 	plannerWhere,
 } from "./nets.ts";
@@ -1068,6 +1071,15 @@ type Scoring = {
 	sgy: number;
 	screenVar2: number;
 	sLeft: number;
+	sPace: number;
+	// (The action plan's place for him, if it gave him one: tenths of this
+	// move to it (0 none), the time left from there, where, and the pace
+	// it asks of him, ft/s.)
+	wpN: number;
+	wpLeft: number;
+	wpPace: number;
+	wpX: number;
+	wpY: number;
 	cfg: Nets["settings"];
 	goal: [number, number] | undefined;
 	edge: boolean;
@@ -1160,6 +1172,12 @@ const scoreMoves = (m: Scoring): void => {
 		sgy,
 		screenVar2,
 		sLeft,
+		sPace,
+		wpN,
+		wpLeft,
+		wpPace,
+		wpX,
+		wpY,
 		cfg,
 		goal,
 		edge,
@@ -1359,9 +1377,21 @@ const scoreMoves = (m: Scoring): void => {
 				0,
 				Math.hypot(x0 + mx * c - my * s - sgx, y0 + mx * s + my * c - sgy) -
 					cfg.screenAt -
-					cfg.vmax * sLeft,
+					sPace * sLeft,
 			);
 			l[k] = l[k]! - (miss * miss) / screenVar2;
+		}
+		if (wpN > 0) {
+			// (On his way there by then, at the pace it asks: a place he is
+			// due at, as a catch is - not left to a sprint at the end.)
+			const mx = C4[k * 8 + 2 * (wpN - 1)]!;
+			const my = C4[k * 8 + 2 * (wpN - 1) + 1]!;
+			const miss = Math.max(
+				0,
+				Math.hypot(x0 + mx * c - my * s - wpX, y0 + mx * s + my * c - wpY) -
+					wpPace * wpLeft,
+			);
+			l[k] = l[k]! - (miss * miss) / gVar2;
 		}
 		if (!goal && !edge) {
 			continue;
@@ -1469,6 +1499,16 @@ export const playLearned = (
 	// (The ball screens the plan asked for: when, from the start, by whom, for
 	// whom.)
 	screens: { t: number; s: number; u: number }[];
+	// (The actions the action plan ran: when, the type (see `ran`), the men
+	// in it - offense main man, partner, their defenders - and the
+	// coverage.)
+	actions: {
+		t: number;
+		ty: number;
+		men: number[];
+		cov: number;
+		wp: number[];
+	}[];
 } => {
 	const cfg = N.settings;
 	const AHEAD = cfg.ahead;
@@ -2070,7 +2110,16 @@ export const playLearned = (
 	// ball moves on (at frame `until`), set down as each man's hint. Each
 	// screen: who sets it (s), for whom (u), when it starts and how long he
 	// holds it (as long as real ones, drawn from them).
-	type Screen = { s: number; u: number; at: number; end: number; g: number };
+	// (pace: how fast getting there asks him to go, ft/s - the action
+	// plan's screens; else a real top pace.)
+	type Screen = {
+		s: number;
+		u: number;
+		at: number;
+		end: number;
+		g: number;
+		pace?: number;
+	};
 	const screens: { t: number; s: number; u: number }[] = [];
 	let nScrP = 0;
 	let nScrT = 0;
@@ -2078,6 +2127,8 @@ export const playLearned = (
 	let scrHeld: Screen | undefined; // (being set now)
 	let scrUntil = 0;
 	const SCR_AHEAD = 40;
+	// (An action's men placed this long after it starts, tenths: as fitted.)
+	const ACT_AFTER = 15;
 	const planScreen = (
 		t: number,
 		ctx0: Float32Array,
@@ -2151,6 +2202,259 @@ export const playLearned = (
 		};
 		screens.push({ t: (fs - t0) / 10, s, u: holder });
 	};
+	// The action plan, where the nets have one (in place of the screen plan):
+	// what the offense runs next before the ball moves on - a ball screen, a
+	// handoff, a screen off the ball, a cut, a drive, a post-up, an
+	// isolation, or none - who is in it, when it starts, the defense's
+	// coverage of a ball screen or handoff, and where each man in it (the
+	// two on offense, the defender nearest each) is 1.5 s after it starts:
+	// each of them kept able to be there (see wpN). A screen in it is set the
+	// screen plan's way. Every number in it fitted (actionsApply).
+	const WPX = new Float64Array(10);
+	const WPY = new Float64Array(10);
+	const WPD = new Int32Array(10).fill(-1);
+	const WPA = new Int32Array(10).fill(-1);
+	const WPP = new Float64Array(10);
+	// (What has been run: when each planned action starts, and its type - 1
+	// ball screen, 2 handoff, 3 off-ball screen, 4 post, 5 iso, 6 drive, 7
+	// cut.)
+	const ran: { at: number; ty: number }[] = [];
+	let actAt = -1;
+	let touchAt = 0;
+	const actions: {
+		t: number;
+		ty: number;
+		men: number[];
+		cov: number;
+		wp: number[];
+	}[] = [];
+	const planAction = (
+		t: number,
+		ctx0: Float32Array,
+		per0: Float32Array,
+		mates: number[],
+		until: number,
+	) => {
+		scrNext = undefined;
+		scrUntil = until;
+		actAt = -1;
+		for (let f = t; f < n; f++) {
+			S.SDT.fill(-1, f * 10, f * 10 + 10);
+			S.UDT.fill(-1, f * 10, f * 10 + 10);
+		}
+		const xy = gen.subarray(t * 20, t * 20 + 20);
+		let nP = 0;
+		let nT = 0;
+		let prev = 0;
+		for (const r of ran) {
+			if (r.at < t) {
+				nP++;
+				nT += r.at >= touchAt ? 1 : 0;
+				prev = r.ty;
+			}
+		}
+		const ex = screenFeats(
+			xy,
+			off,
+			holder,
+			mates,
+			plan ? plan.j : -1,
+			(until - t) / 10,
+			nP,
+			nT,
+		);
+		const F0 = per0.length / 4;
+		const per = new Float32Array(4 * (F0 + 4));
+		for (let k = 0; k < 4; k++) {
+			per.set(per0.subarray(k * F0, (k + 1) * F0), k * (F0 + 4));
+			per.set(ex.per[k]!, k * (F0 + 4) + F0);
+		}
+		const ctx = new Float32Array(ctx0.length + ex.ctx.length + 8);
+		ctx.set(ctx0);
+		ctx.set(ex.ctx, ctx0.length);
+		ctx[ctx0.length + ex.ctx.length + prev] = 1;
+		const nearD = (j: number) => {
+			let g = -1;
+			let gd = Infinity;
+			for (let d = 0; d < 10; d++) {
+				if (!off[d]) {
+					const e = Math.hypot(
+						xy[2 * d]! - xy[2 * j]!,
+						xy[2 * d + 1]! - xy[2 * j + 1]!,
+					);
+					if (e < gd) {
+						gd = e;
+						g = d;
+					}
+				}
+			}
+			return g;
+		};
+		const pair = new Float32Array(12 * 4);
+		let q = 0;
+		for (let k = 0; k < 4; k++) {
+			for (let j = 0; j < 4; j++) {
+				if (j === k) {
+					continue;
+				}
+				const sx = xy[2 * mates[k]!]!;
+				const sy = xy[2 * mates[k]! + 1]!;
+				const qx = xy[2 * mates[j]!]!;
+				const qy = xy[2 * mates[j]! + 1]!;
+				const g = nearD(mates[j]!);
+				const gx = xy[2 * g]!;
+				const gy = xy[2 * g + 1]!;
+				pair[4 * q] = Math.hypot(gx - sx, gy - sy) / 30;
+				pair[4 * q + 1] = (gx - sx) / 30;
+				pair[4 * q + 2] = (gy - sy) / 30;
+				pair[4 * q + 3] = Math.hypot(qx - sx, qy - sy) / 30;
+				q++;
+			}
+		}
+		const { logit, E } = actionsApply(N, ctx, per, pair);
+		// (A handoff only to the man the ball plan has it go to next.)
+		for (let k = 0; k < 4; k++) {
+			if (!plan || plan.j !== mates[k]) {
+				logit[4 + 3 * k + 1] = -Infinity;
+			}
+		}
+		const y = pickFrom(logit, rng);
+		if (y === 0) {
+			return;
+		}
+		const e = E[y - 1]!;
+		const hd = actionsHeads(N, e);
+		// (Started before the ball moves on.)
+		const dl = Float64Array.from(hd.dt);
+		const hi = Math.max(1, Math.ceil((until - t) / 2));
+		for (let b = hi; b < dl.length; b++) {
+			dl[b] = -Infinity;
+		}
+		const b = pickFrom(dl, rng);
+		const fs = Math.min(until - 1, t + Math.round((b + rng.next()) * 2));
+		if (fs < t) {
+			return;
+		}
+		// (Who: the offense's main man and his partner.)
+		let ty: number;
+		let m0: number;
+		let m1 = -1;
+		if (y <= 3) {
+			ty = [6, 4, 5][y - 1]!;
+			m0 = holder;
+		} else if (y <= 15) {
+			const k = Math.floor((y - 4) / 3);
+			const o = (y - 4) % 3;
+			ty = [1, 2, 7][o]!;
+			m0 = o === 2 ? mates[k]! : holder;
+			m1 = o === 2 ? -1 : mates[k]!;
+		} else {
+			const k = Math.floor((y - 16) / 3);
+			let j = (y - 16) % 3;
+			j = j >= k ? j + 1 : j;
+			ty = 3;
+			m0 = mates[j]!;
+			m1 = mates[k]!;
+		}
+		const cov = ty <= 2 ? pickFrom(hd.cov, rng) : -1;
+		const d0 = nearD(m0);
+		const d1 = m1 >= 0 ? nearD(m1) : -1;
+		const men = [m0, m1, d0, d1 === d0 ? -1 : d1];
+		const dts = (fs - t) / 10;
+		const wp = [
+			Number.NaN,
+			Number.NaN,
+			Number.NaN,
+			Number.NaN,
+			Number.NaN,
+			Number.NaN,
+			Number.NaN,
+			Number.NaN,
+		];
+		for (let r = 0; r < 4; r++) {
+			const i = men[r]!;
+			if (i < 0) {
+				continue;
+			}
+			const w = actionsWhere(N, e, dts, r, cov);
+			// (A place drawn from it, on the floor.)
+			const kk = pickFrom(w.lw, rng);
+			const ex = 10 * (w.mu[2 * kk]! + Math.exp(w.ls[2 * kk]!) * rng.normal());
+			const ey =
+				10 * (w.mu[2 * kk + 1]! + Math.exp(w.ls[2 * kk + 1]!) * rng.normal());
+			WPX[i] = Math.min(46, Math.max(1, xy[2 * i]! + ex));
+			WPY[i] = Math.min(49, Math.max(1, xy[2 * i + 1]! + ey));
+			// (From the time it starts: see wayFrom.)
+			WPA[i] = fs;
+			WPD[i] = fs + ACT_AFTER;
+			wp[2 * r] = WPX[i]!;
+			wp[2 * r + 1] = WPY[i]!;
+		}
+		ran.push({ at: fs, ty });
+		actAt = fs;
+		actions.push({ t: (fs - t0) / 10, ty, men, cov, wp });
+		if (ty === 1 || ty === 3) {
+			// (A screen: set the screen plan's way.)
+			const sc = m1;
+			const u = m0;
+			for (let f = Math.max(t, fs - SCR_AHEAD); f <= fs; f++) {
+				S.SDT[f * 10 + sc] = fs - f;
+				if (u === holder) {
+					S.UDT[f * 10 + u] = fs - f;
+				}
+			}
+			const hold = cfg.screenHold;
+			scrNext = {
+				s: sc,
+				u,
+				at: fs,
+				end: fs + hold[Math.floor(rng.next() * hold.length)]!,
+				g: -1,
+			};
+			// (On his way to it at the pace it asks: from where he is to the
+			// man he screens by then, straight, no faster than a man can run.)
+			const g = nearD(u);
+			scrNext.pace = Math.min(
+				cfg.vmax,
+				Math.max(
+					0,
+					Math.hypot(
+						xy[2 * g]! - xy[2 * sc]!,
+						xy[2 * g + 1]! - xy[2 * sc + 1]!,
+					) - cfg.screenAt,
+				) / Math.max(0.1, (fs - t) / 10),
+			);
+			screens.push({ t: (fs - t0) / 10, s: sc, u });
+		}
+	};
+	// (As an action starts, each man in it is set off to his place at the
+	// pace it asks: from where he is then to there by then, straight - what
+	// the real men it was fitted on covered in that time - no faster than a
+	// man can run.)
+	const wayFrom = (t: number) => {
+		for (let i = 0; i < 10; i++) {
+			if (WPA[i] === t) {
+				WPP[i] = Math.min(
+					cfg.vmax,
+					Math.hypot(
+						WPX[i]! - gen[(t * 10 + i) * 2]!,
+						WPY[i]! - gen[(t * 10 + i) * 2 + 1]!,
+					) /
+						((WPD[i]! - t) / 10),
+				);
+			}
+		}
+	};
+	const planNext = (
+		t: number,
+		ctx0: Float32Array,
+		per0: Float32Array,
+		mates: number[],
+		until: number,
+	) =>
+		N.actions
+			? planAction(t, ctx0, per0, mates, until)
+			: planScreen(t, ctx0, per0, mates, until);
 	// (Where the two of them see it now: the screener, the man he will
 	// screen - the defender nearest the man it is for; that man, his screener.)
 	const screenNow = (t: number) => {
@@ -2319,8 +2623,9 @@ export const playLearned = (
 				}
 			: undefined;
 		nScrT = 0;
+		touchAt = t;
 		scrHeld = undefined;
-		planScreen(t, got.ctx, got.per, got.mates, tef);
+		planNext(t, got.ctx, got.per, got.mates, tef);
 	};
 
 	// (Due to throw: whether he holds it a tenth more for the way to open.)
@@ -2647,8 +2952,9 @@ export const playLearned = (
 			scrNext = undefined;
 		}
 		if (
-			scrHeld &&
-			t === scrHeld.at + 1 &&
+			(N.actions
+				? actAt >= 0 && t === actAt + 1
+				: scrHeld && t === scrHeld.at + 1) &&
 			!flight &&
 			holder >= 0 &&
 			t < scrUntil - 5
@@ -2671,7 +2977,7 @@ export const playLearned = (
 			);
 			nScrP++;
 			nScrT++;
-			planScreen(t, pf.ctx, pf.per, pf.mates, scrUntil);
+			planNext(t, pf.ctx, pf.per, pf.mates, scrUntil);
 		}
 		if (!flight && plan && holder >= 0) {
 			const d = Math.hypot(
@@ -2798,6 +3104,7 @@ export const playLearned = (
 			t * 10,
 		);
 		screenNow(t);
+		wayFrom(t);
 		// (The man on him while he goes in with it, and his place among NBA
 		// men doing it, from when it counts.)
 		// (Or, coming in for it - cutting, dumped off to - his place among
@@ -2913,6 +3220,7 @@ export const playLearned = (
 			// this near the man he screens, where that man is going.)
 			let sdi = 0;
 			let sLeft = 0;
+			let sPace = cfg.vmax;
 			let sgx = 0;
 			let sgy = 0;
 			// (Set: on the spot it was set at. And to the tenth of this move
@@ -2927,6 +3235,7 @@ export const playLearned = (
 						Math.min(AHEAD, t < sc.at ? sc.at - t : sc.end - t),
 					);
 					sLeft = t < sc.at ? (sc.at - t - sdi) / 10 : 0;
+					sPace = sc.pace ?? cfg.vmax;
 					sStill = Math.min(AHEAD, sc.end - t);
 					if (t >= sc.at) {
 						sSet = true;
@@ -3770,6 +4079,13 @@ export const playLearned = (
 				sgy,
 				screenVar2,
 				sLeft,
+				sPace,
+				wpN: WPA[i]! <= t && t < WPD[i]! ? Math.min(AHEAD, WPD[i]! - t) : 0,
+				wpLeft:
+					t < WPD[i]! ? (WPD[i]! - t - Math.min(AHEAD, WPD[i]! - t)) / 10 : 0,
+				wpPace: WPP[i]!,
+				wpX: WPX[i]!,
+				wpY: WPY[i]!,
 				cfg,
 				goal,
 				edge,
@@ -3856,5 +4172,6 @@ export const playLearned = (
 		shotMiss,
 		caughtLate: holder === shooter && caughtAt > rel - lastF,
 		screens,
+		actions,
 	};
 };
