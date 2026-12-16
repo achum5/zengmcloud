@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1478,
+		date: "2026-12-16",
+		text: "Fixed an error that could stop a game's recap (and other pages showing standings) from loading while a game was still being watched live, when the same two teams had more than one game held back.",
+	},
+	{
 		n: 1477,
 		date: "2026-12-16",
 		text: "3D warm-ups: the collar of the warm-up shooting shirt now ends cleanly against a player's neck, with no jagged bits at its ends. His jersey under it no longer shows in pieces through the collar; his own skin is there instead.",

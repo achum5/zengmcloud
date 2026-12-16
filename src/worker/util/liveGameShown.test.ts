@@ -520,6 +520,33 @@ describe("headToHead", () => {
 		const out = shown().headToHead(row as any) as any;
 		assert.deepEqual(out.regularSeason, {});
 	});
+
+	test("more hidden games of a pair than its stored record holds", () => {
+		const record = (won: number) => ({
+			won,
+			lost: 0,
+			tied: 0,
+			otl: 0,
+			otw: 0,
+			pts: 110 * won,
+			oppPts: 100 * won,
+		});
+		const again = game(101, 21, team(0, 110, []), team(1, 100, []));
+		// The pair's record holds one game (the stored row is behind); 0 also
+		// has a record against 2, which stays.
+		const row = {
+			season: SEASON,
+			regularSeason: { 0: { 1: record(1), 2: record(1) } },
+			playoffs: {},
+		};
+		const out = shown([liveGame, again]).headToHead(row as any) as any;
+		assert.deepEqual(out.regularSeason, { 0: { 2: record(1) } });
+
+		// And with nothing else left in the team's record.
+		const alone = { ...row, regularSeason: { 0: { 1: record(1) } } };
+		const out2 = shown([liveGame, again]).headToHead(alone as any) as any;
+		assert.deepEqual(out2.regularSeason, {});
+	});
 });
 
 describe("events", () => {

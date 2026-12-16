@@ -667,8 +667,11 @@ export const buildLiveShown = ({
 			const j = i === 0 ? 1 : 0;
 			const winner = getWinner(game.teams);
 			const type = game.playoffs ? "playoffs" : "regularSeason";
-			const entry = row[type][t0]?.[t1];
-			if (!entry) {
+			// Each game comes out of what the games before it left (the copy once
+			// there is one): a pair whose stored record held fewer of these games
+			// than are hidden (a stored row behind its games) is just gone once
+			// its record is empty, never taken out of again.
+			if (!(out ?? row)[type]?.[t0]?.[t1]) {
 				continue;
 			}
 			out ??= structuredClone(row);
