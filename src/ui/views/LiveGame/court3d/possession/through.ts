@@ -1132,14 +1132,16 @@ const upThrough = (
 		}
 		return undefined;
 	};
-	if (!plan(CATCH_LEAST)) {
-		return false;
-	}
 	let lo = CATCH_LEAST;
 	let hi = o.most;
 	if (plan(hi)) {
 		lo = hi;
 	} else {
+		// At a lower speed he takes off closer to the release spot and
+		// can cross a rising shooter's path. Try the full pace first.
+		if (!plan(lo)) {
+			return false;
+		}
 		for (let i = 0; i < 12; i++) {
 			const v = (lo + hi) / 2;
 			if (plan(v)) {
@@ -1268,6 +1270,7 @@ export const throughContests = (
 		const shot = shooter.acts.find(
 			(a) => a.jump && a.anim.startsWith("shoot") && a.t0 <= r && r <= a.t1,
 		);
+		const lift = shot?.jump && shot.t0 + shot.jump[0] * (shot.t1 - shot.t0);
 		const land = shot?.jump && shot.t0 + shot.jump[1] * (shot.t1 - shot.t0);
 		const brake =
 			land !== undefined && land >= r
@@ -1316,7 +1319,7 @@ export const throughContests = (
 			if (brake && brake.t1 > c.t0 + c.jump![1] * D) {
 				S.push(brake.to);
 			}
-			const start = Math.max(r, c.t0 + c.jump![0] * D);
+			const start = Math.max(lift ?? r, c.t0 + c.jump![0] * D);
 			const end = Math.min(land ?? r, c.t0 + c.jump![1] * D);
 			const o: UpThrough = {
 				flight: start < end ? [
@@ -1346,7 +1349,20 @@ export const throughContests = (
 				) *
 					Math.PI) /
 				180;
-			if (upThrough(tr, c, r, o) || lungeThrough(tr, c, r, angle, o)) {
+			const close = () =>
+				upThrough(tr, c, r, o) || lungeThrough(tr, c, r, angle, o);
+			if (close()) {
+				n++;
+				continue;
+			}
+			// If the fixed release spot makes full clearance infeasible,
+			// preserve the release-to-landing plan instead of freezing him
+			// on that spot throughout the rise.
+			if (o.flight && start < r && r < end) {
+				o.flight = [{ ...S[0]!, t: r }, o.flight[1]];
+				if (!close()) {
+					continue;
+				}
 				n++;
 			}
 		}

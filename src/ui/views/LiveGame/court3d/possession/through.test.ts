@@ -556,6 +556,48 @@ describe("closing out through the shot", () => {
 		return d;
 	};
 
+	const riseGap = (x: number, y: number, angle: number) => {
+		// Upper-decile off-dribble drift across the closeout before release.
+		const speed = 4.5;
+		const at = (t: number) => ({
+			x: x + (speed * Math.cos(angle) * (t - 2000)) / 1000,
+			y: y + (speed * Math.sin(angle) * (t - 2000)) / 1000,
+		});
+		const shooter = shooterAt(x, y);
+		shooter.acts.push(act(1500, 2500, "shoot", { jump: [0.2, 0.8, 1.4] }));
+		shooter.moves = [
+			{
+				...run(1700, 2300, 60, 60),
+				from: at(1700),
+				to: at(2300),
+				v0: speed,
+				v1: speed,
+			},
+		];
+		const d = defender([closeout()], [contest]);
+		const tracks = new Map([
+			[1, shooter],
+			[2, d],
+		]);
+		assert.strictEqual(throughContests(tracks, shot), 1);
+		let gap = Infinity;
+		for (let t = off; t <= 2000; t++) {
+			const a = spotAt(shooter, t);
+			const b = spotAt(d, t);
+			gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y));
+		}
+		return gap;
+	};
+
+	test("keeps a drifting shooter clear of an early contest throughout the rise", () => {
+		assert.isAtLeast(riseGap(61.6, 24.7, 0.7), 1.5 - 1e-6);
+	});
+
+	test("retains the moving contest when the rise cannot fully clear", () => {
+		// With the defender frozen at the release spot the gap falls to 1.23 ft.
+		assert.isAbove(riseGap(60.1, 23.45, -0.6), 1.42);
+	});
+
 	test("keeps clearance during lateral drift between release and landing", () => {
 		const shooter = shooterAt(58.8, 23);
 		shooter.acts.push(act(1600, 2800, "shoot", { jump: [1 / 6, 5 / 6, 1.4] }));
