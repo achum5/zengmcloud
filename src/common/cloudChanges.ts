@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1481,
+		date: "2026-12-16",
+		text: "In a player's Game Log, the summary row for the games you highlight now shows GS as the number of games started, not an average.",
+	},
+	{
 		n: 1480,
 		date: "2026-12-16",
 		text: "Fixed 3D games on phones with Key Plays on getting stuck on the pregame show and never starting. The game now gets the whole first quarter ready before it starts, like Key Plays needs.",

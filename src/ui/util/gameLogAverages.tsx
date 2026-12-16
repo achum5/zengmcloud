@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { helpers } from "./helpers.ts";
+import { GAME_COUNT_STATS } from "../../common/processPlayerStats.basketball.ts";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import type { FooterRow } from "../components/DataTable/Footer.tsx";
 
@@ -35,9 +36,10 @@ type GameWithStats = { stats: Record<string, number | undefined> };
 const sumStat = (games: GameWithStats[], key: string) =>
 	games.reduce((acc, g) => acc + (g.stats[key] ?? 0), 0);
 
-// The correct per-game average of a single stat across the selected games.
-// Counting stats are a straight mean; rate stats (shooting percentages) are
-// recomputed from the summed makes/attempts, since averaging already-computed
+// The correct per-game value of a single stat across the selected games, the
+// way BBGM's per-game lines show it. Counts of games (GS) are totals, like a
+// season's GS column; other counting stats are a straight mean; rate stats
+// (shooting percentages) are recomputed from the summed makes/attempts, since averaging already-computed
 // percentages is wrong (a 1/1 game and a 2/10 game don't average to a real FG%).
 const averageGameStat = (
 	games: GameWithStats[],
@@ -76,6 +78,9 @@ const averageGameStat = (
 			// rather than inventing a 0.
 			if (games.every((g) => g.stats[stat] === undefined)) {
 				return undefined;
+			}
+			if (GAME_COUNT_STATS.has(stat)) {
+				return sumStat(games, stat);
 			}
 			return sumStat(games, stat) / n;
 		}

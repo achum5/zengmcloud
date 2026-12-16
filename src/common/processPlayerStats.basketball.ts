@@ -6,9 +6,20 @@ export type StatSumsExtra = Record<
 	{ gp: number | undefined; min: number | undefined } | undefined
 >;
 
-const straightThrough = new Set([
+// Counts of games (games played/started, double-doubles...). A per-game line
+// shows these as totals, never divided by games: a player's GS is how many
+// games they started. Shared with the game log's summary row.
+export const GAME_COUNT_STATS: ReadonlySet<string> = new Set([
 	"gp",
 	"gs",
+	"dd",
+	"td",
+	"qd",
+	"fxf",
+]);
+
+const straightThrough = new Set([
+	...GAME_COUNT_STATS,
 	"per",
 	"ewa",
 	"obpm",
@@ -26,10 +37,6 @@ const straightThrough = new Set([
 	"ortg",
 	"dws",
 	"ows",
-	"dd",
-	"td",
-	"qd",
-	"fxf",
 	"pm100",
 	"onOff100",
 	"jerseyNumber",
