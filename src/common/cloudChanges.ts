@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1486,
+		date: "2026-12-16",
+		text: "Player Ratings (and Player Bios) on the pro side now list the college players in the coming draft classes as draft prospects (DP), not only the ones who have declared or come from overseas, so you can scout them there. They are the same players Draft Scouting lists.",
+	},
+	{
 		n: 1485,
 		date: "2026-12-16",
 		text: "Took back #1484. Keeping the 3D builder going on a phone that is low on memory seemed to make it run out while watching, so the phone again starts a fresh builder for each piece when it is low. It is a little slower to build but holds less memory while you watch.",

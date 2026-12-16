@@ -38,6 +38,10 @@ import {
 import { proRatingsFrom, ratingsRowLevel } from "../../common/coarsenRating.ts";
 import { getCollegeSeasonPlayers } from "../db/merged/players.ts";
 import { onProSide } from "../util/proCollege.ts";
+import {
+	asListedProspect,
+	listedCollegeProspects,
+} from "../core/collegeLevel/draftClass.ts";
 
 // The team options supported by getPlayers. On a league with the college
 // level, every school ("college") or one too: the same pages on the college
@@ -353,6 +357,19 @@ export const getPlayers = async (
 					map: formatRow,
 				},
 			);
+
+	// But those listed in a coming draft class are this season's draft
+	// prospects here too, as Draft Scouting lists them.
+	if (g.get("collegeLevel") && !college && season === g.get("season")) {
+		for (const [p, draftYear] of await listedCollegeProspects()) {
+			if (!onProSide(p)) {
+				const prospect = asListedProspect(p, draftYear);
+				if (!filter || filter(prospect)) {
+					rows.push(formatRow(prospect));
+				}
+			}
+		}
+	}
 
 	return rows.filter((row) => row !== undefined);
 };

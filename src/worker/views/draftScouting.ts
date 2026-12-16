@@ -8,6 +8,7 @@ import { defineView } from "../util/defineView.ts";
 import { player } from "../core/index.ts";
 import {
 	lastPickNow,
+	listedCollegeProspects,
 	PROJECTED_IN,
 	projectCollegeProspects,
 	type ShownPick,
@@ -285,15 +286,10 @@ export default defineView({
 				picksSeason = projected.draftSeason;
 				const scoutValue = await boardValueOf("scouts");
 				scoutValues = new Map(players.map((p) => [p.pid, scoutValue(p)]));
-				for (const [draftYear, collegePlayers] of projected.classes) {
-					if (draftYear < firstSeason) {
-						continue;
-					}
-					for (const p of collegePlayers) {
-						scoutValues.set(p.pid, scoutValue(p));
-						gainsToDraft.set(p.pid, ovrGainToDraft(p, draftYear, season));
-						listed.push(asNow(p, draftYear));
-					}
+				for (const [p, draftYear] of await listedCollegeProspects(projected)) {
+					scoutValues.set(p.pid, scoutValue(p));
+					gainsToDraft.set(p.pid, ovrGainToDraft(p, draftYear, season));
+					listed.push(asNow(p, draftYear));
 				}
 			}
 

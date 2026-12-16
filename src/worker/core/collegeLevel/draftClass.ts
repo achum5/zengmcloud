@@ -3,7 +3,7 @@ import {
 	isCommittedHighSchooler,
 } from "../../../common/college.ts";
 import { leaveSchoolLineup } from "./lineup.ts";
-import { PLAYER } from "../../../common/constants.ts";
+import { PHASE, PLAYER } from "../../../common/constants.ts";
 import type { Player, PlayerWithoutKey } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
@@ -550,3 +550,43 @@ export const projectCollegeProspects = async () => {
 		draftSeason: firstSeason,
 	};
 };
+
+// The college players the pro side lists as draft prospects, each with the
+// draft he's listed in: every coming class's expected leavers, as Draft
+// Scouting lists them. Till he declares he's at school (or committed out of
+// high school), so pro lists that show a pro league's draft prospects
+// (Player Ratings, Player Bios) show him as one of that draft's, as BBGM
+// shows its own (a league mate 12-16: undeclared prospects were missing
+// from Player Ratings). Pass projectCollegeProspects' result if it's at
+// hand.
+export const listedCollegeProspects = async (
+	projected?: Awaited<ReturnType<typeof projectCollegeProspects>>,
+) => {
+	const out = new Map<Player, number>();
+	if (!collegeOn() || g.get("phase") === PHASE.FANTASY_DRAFT) {
+		return out;
+	}
+	// (Once a new draft class is made, before the next season starts, the
+	// coming draft is next year's.)
+	const firstSeason =
+		g.get("season") + (g.get("phase") >= PHASE.RESIGN_PLAYERS ? 1 : 0);
+	for (const [draftYear, players] of (
+		projected ?? (await projectCollegeProspects())
+	).classes) {
+		if (draftYear < firstSeason) {
+			continue;
+		}
+		for (const p of players) {
+			out.set(p, draftYear);
+		}
+	}
+	return out;
+};
+
+// A listed college prospect as a pro list shows him: a prospect of the draft
+// he's listed in (this copy only).
+export const asListedProspect = (p: Player, draftYear: number): Player => ({
+	...p,
+	tid: PLAYER.UNDRAFTED,
+	draft: { ...p.draft, year: draftYear },
+});
