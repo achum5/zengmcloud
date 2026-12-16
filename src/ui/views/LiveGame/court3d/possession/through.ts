@@ -1731,17 +1731,15 @@ const planPullUp = (
 ): (() => Move[]) | undefined => {
 	const sample = release - 600;
 	const plant = release - 400;
-	// A late pickup leaves too little time for carryThrough to lay a
-	// separate gather. Brake on the uninterrupted dribble from the first
-	// tracking sample instead. Ball segments still own the pickup time.
-	const live = pickup >= plant;
-	if (
-		live &&
-		(pickup >= off ||
-			gather.anim !== "dribble" ||
-			gather.t0 >= sample ||
-			gather.t1 < pickup)
-	) {
+	// carryThrough can run out of braking time even before the plant.
+	// If one dribble spans the first sample through pickup, use that
+	// sample for the stride boundary. Ball segments own the pickup time.
+	const live =
+		pickup >= sample &&
+		gather.anim === "dribble" &&
+		gather.t0 < sample &&
+		gather.t1 >= pickup;
+	if (pickup >= off || (!live && pickup >= plant)) {
 		return;
 	}
 	const anchor = live ? sample : pickup;

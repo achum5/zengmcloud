@@ -189,8 +189,8 @@ describe("on through the catch", () => {
 		assert.isAtMost(b!.t1, 1900 + 0.28 * 1000 - 60 + 1e-9);
 	});
 
-	test("brakes on a live dribble when pickup comes at or after the plant", () => {
-		for (const pickup of [1700, 1750]) {
+	test("brakes on a live dribble when pickup leaves no separate gather", () => {
+		for (const pickup of [1634, 1650, 1699, 1700, 1750]) {
 			const shooter = track(
 				[
 					{ ...run(0, pickup, 38, 22), anim: "dribble" },
@@ -255,6 +255,7 @@ describe("on through the catch", () => {
 			[1, 16, 0, 1100],
 			[1, 16, 0, 1550],
 			[1, 16, 0, 1570],
+			[1, 16, 0, 1633],
 			[-1, 16, 0, 1550],
 			[1, 8.18, 365, 1064, 1538],
 		] as const) {
