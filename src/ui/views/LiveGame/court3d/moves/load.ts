@@ -5,6 +5,7 @@
 // by its place in either.
 
 import { bankOf, type Bank } from "./match.ts";
+import { holdSize, sizeOf } from "../held.ts";
 import { mirrorOf, type Move, smoothedOf, unpack } from "./library.ts";
 
 export const LIBRARY_URL = "/img/moves/library.bin?v=2";
@@ -32,6 +33,9 @@ export const loadLibrary = (): Promise<Move[]> => {
 		})
 		.then((buf) => {
 			loaded = libraryOf(buf);
+			// (Counted while it is held, here and where games are staged:
+			// see held.ts.)
+			holdSize("data", loaded, sizeOf(loaded));
 			return loaded;
 		})
 		.catch((error: unknown) => {

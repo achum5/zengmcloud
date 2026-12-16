@@ -1,4 +1,13 @@
 import { setStagingTick } from "./stagingTick.ts";
+import {
+	sizedAs,
+	sizeOf,
+	workerDown,
+	workerReport,
+	workerSaid,
+	workerUp,
+	type WorkerHeld,
+} from "./held.ts";
 
 // STAGING A GAME OFF THE PAGE, for any sport. A whole game takes a director
 // seconds to stage - longer on a phone - and staged on the page's own
@@ -131,6 +140,7 @@ export const makeStager = <I, T>({
 			idle = setTimeout(() => {
 				idle = undefined;
 				if (worker && waiting.size === 0) {
+					workerDown(worker);
 					worker.terminate();
 					worker = undefined;
 					idled?.();
@@ -184,6 +194,9 @@ export const makeStager = <I, T>({
 		hush();
 		clearTimeout(idle);
 		idle = undefined;
+		if (worker) {
+			workerDown(worker);
+		}
 		worker?.terminate();
 		worker = undefined;
 		const left = [...waiting.values()];
@@ -211,6 +224,9 @@ export const makeStager = <I, T>({
 			unavailable = true;
 			return undefined;
 		}
+		// (Counted while it is up, with what it says it holds: see held.ts.)
+		const up = worker;
+		workerUp(up, "builder");
 		ready = false;
 		served = 0;
 		worker.onmessage = (
@@ -223,9 +239,16 @@ export const makeStager = <I, T>({
 				// (The timeline, and what comes after it still to come.)
 				later?: true;
 				after?: unknown;
+				// (What it says it holds; and what it sent, as it sized it.)
+				held?: WorkerHeld;
+				bytes?: number;
 			}>,
 		) => {
 			const { id, timeline, error, later: more } = event.data;
+			workerSaid(up, event.data.held);
+			if (event.data.bytes !== undefined) {
+				sizedAs(timeline ?? event.data.after, event.data.bytes);
+			}
 			if (event.data.ready) {
 				ready = true;
 				return;
@@ -324,6 +347,7 @@ export const makeStager = <I, T>({
 		tell(entry, undefined);
 		if (worker && onIt) {
 			hush();
+			workerDown(worker);
 			worker.terminate();
 			worker = undefined;
 			const left = [...waiting.values()];
@@ -348,6 +372,7 @@ export const makeStager = <I, T>({
 		hush();
 		clearTimeout(idle);
 		idle = undefined;
+		workerDown(worker);
 		worker.terminate();
 		worker = undefined;
 		return true;
@@ -393,8 +418,11 @@ export const serveStaging = <I, H>(
 			return;
 		}
 		const { id, input } = event.data;
-		// (Still at it: see stagingTick.ts, and the page's side's QUIET_MS.)
-		setStagingTick(() => self.postMessage({ id, alive: true }));
+		// (Still at it: see stagingTick.ts, and the page's side's QUIET_MS -
+		// and what it holds of its own, for the log: see held.ts.)
+		setStagingTick(() =>
+			self.postMessage({ id, alive: true, held: workerReport() }),
+		);
 		const fail = (error: unknown) => {
 			self.postMessage({
 				id,
@@ -417,8 +445,17 @@ export const serveStaging = <I, H>(
 				// (Sent as it is, then: copied.)
 				console.error(error);
 			}
+			const sent = packed ? packed.value : value;
+			// (Sized as it goes, for the page's count of what it holds: see
+			// held.ts. Read only - nothing in it changed.)
 			self.postMessage(
-				{ ...msg, [key]: packed ? packed.value : value },
+				{
+					...msg,
+					[key]: sent,
+					...(sent === undefined
+						? {}
+						: { bytes: sizeOf(sent), held: workerReport() }),
+				},
 				{ transfer: packed?.transfer ?? [] },
 			);
 		};

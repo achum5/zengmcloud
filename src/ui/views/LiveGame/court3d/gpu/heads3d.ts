@@ -58,6 +58,7 @@ import { attrib, buffer, compile, compileSoon, type Prog } from "./gl.ts";
 import { MAN_BONES_UNIT, MAN_SHADE_GLSL } from "./men.ts";
 import { HAIR3D } from "../hair3d.ts";
 import { LID_FACE } from "../faceReal.ts";
+import { holdSize } from "../held.ts";
 import { RIG, RIG_GLSL, RIG_MOUTH_GLSL, rigAtRest } from "../faceRig.ts";
 
 // THE MEN'S HEADS WITH DEPTH, ON THE GRAPHICS CARD (a trial - see look.ts
@@ -1718,6 +1719,10 @@ const make = (
 		...(ear && { ear }),
 		...(fine && { fine }),
 	};
+	// (His close-up parts kept off the card, counted: see held.ts.)
+	if (made.parked) {
+		holdSize("heads", made.parked, made.parked.size);
+	}
 	const cap = deep.cap;
 	if (cap) {
 		const peak = capPeak(deep);

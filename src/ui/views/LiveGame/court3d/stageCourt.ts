@@ -16,6 +16,7 @@ import { withMovesAsked } from "./moves/stage.ts";
 import { withShotsAt } from "../../../../common/shotSpots.ts";
 import { roomForStarts, type Starts, startsOf, withStarts } from "./starts.ts";
 import { runsPacked } from "./runs.ts";
+import { holdSize, sizeCarried } from "./held.ts";
 
 // The game staged in a worker of its own (src/court) - see stager.ts - a
 // part of it at a time (see parts.ts).
@@ -272,6 +273,19 @@ type Staging = {
 	// (Told the first time it waits for its next part to be wanted - see
 	// PACED, and `running`.)
 	quiet?: () => void;
+	// What the game so far holds, as its builder sized each part and its
+	// strides (see countStaged).
+	bytes: number;
+};
+
+// THE STAGED GAME, COUNTED for the log (see held.ts): the game so far, as
+// big as its builder sized each part of it and their strides - `more` on
+// top of what was counted (or in place of it: `afresh`).
+const countStaged = (st: Staging, more: number, afresh = false) => {
+	st.bytes = (afresh ? 0 : st.bytes) + more;
+	if (st.sofar) {
+		holdSize("staged", st.sofar, st.bytes, st);
+	}
 };
 
 // THE LAST GAME STAGED, KEPT A WHILE. A whole game takes a phone the better
@@ -527,7 +541,7 @@ const run = async (
 		const done = performance.now();
 		const packed = runsPacked(tl);
 		logLine(
-			`staged part ${n} (lines ${part.from}-${part.to}${again}) in ${((done - asked) / 1000).toFixed(1)} s, ${((done - began) / 1000).toFixed(1)} s in all${packed > 0 ? `, ${packed} runs packed` : ""}`,
+			`staged part ${n} (lines ${part.from}-${part.to}${again}) in ${((done - asked) / 1000).toFixed(1)} s, ${((done - began) / 1000).toFixed(1)} s in all${packed > 0 ? `, ${packed} runs packed` : ""}${sizeCarried(tl) > 0 ? `, ${(sizeCarried(tl) / 2 ** 20).toFixed(1)} MB as sent` : ""}`,
 		);
 		// Its strides, once they are in. A game's part played meanwhile - the
 		// game from the tip - comes out the same without them (see starts.ts);
@@ -538,6 +552,7 @@ const run = async (
 			st.asked.delete(staging!);
 			if (s) {
 				withStarts(got, s);
+				countStaged(st, sizeCarried(s));
 			}
 			logLine(
 				`part ${n}: strides ${s ? "in" : "not to be had"} ${((performance.now() - done) / 1000).toFixed(1)} s on`,
@@ -640,6 +655,7 @@ const run = async (
 				}
 				st.sofar = before.tl;
 				st.leadIn = true;
+				countStaged(st, sizeCarried(before.tl), true);
 			}
 		}
 		// (A game staged afresh from a part the page jumped to: a picture of
@@ -663,7 +679,9 @@ const run = async (
 		if (st.sofar || again) {
 			st.first = Promise.resolve(sofar);
 		}
+		const afresh = !st.sofar;
 		st.sofar = sofar;
+		countStaged(st, sizeCarried(tl), afresh);
 		const final = first === 0 && last === parts.length - 1;
 		if (final) {
 			st.done = true;
@@ -746,6 +764,7 @@ const begin = (
 		done: false,
 		leadFrom: undefined,
 		leadIn: false,
+		bytes: 0,
 	};
 	let settled = false;
 	const go = () =>

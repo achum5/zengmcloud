@@ -6,6 +6,7 @@ import { logFailed, logLine, logLineAt } from "./runLog.ts";
 import { COURT_DRAWS, type Probed } from "./threadProbe.ts";
 import type { FromThread, Handed, ToThread } from "./threadWire.ts";
 import type { CourtSays, End, PageSays } from "./wall.ts";
+import { workerDown, workerUp } from "./held.ts";
 
 // THE PAGE'S SIDE OF THE COURT ON A THREAD OF ITS OWN (see courtThread.ts):
 // the court's worker asked whether it can draw there (once a page, ahead
@@ -30,8 +31,15 @@ const threadSetting = (): "on" | "force" | undefined => {
 	}
 };
 
-const spawn = () =>
-	new Worker(workerScript("court"), { type: "module", name: COURT_DRAWS });
+const spawn = () => {
+	const w = new Worker(workerScript("court"), {
+		type: "module",
+		name: COURT_DRAWS,
+	});
+	// (Counted while it is up: see held.ts.)
+	workerUp(w, "court");
+	return w;
+};
 
 // (The worker asked - kept for the first court made after, not started
 // again - and its answer.)
@@ -96,6 +104,7 @@ export const courtThreadHere = (): Promise<boolean> => {
 			if (ok) {
 				spare = w;
 			} else {
+				workerDown(w);
 				w.terminate();
 			}
 			resolve(ok);
@@ -366,6 +375,7 @@ export const openCourtThread = ({
 			// held with it.)
 			setTimeout(() => {
 				line.port1.close();
+				workerDown(w);
 				w.terminate();
 				for (const started of workers.values()) {
 					started.terminate();

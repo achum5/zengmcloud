@@ -1,5 +1,6 @@
 import { display, type FaceConfig } from "facesjs";
 import { letGoOf } from "./letGo.ts";
+import { canvasBytes, holdSize, pictureBytes } from "./held.ts";
 
 // CANVASES WITH OR WITHOUT A PAGE. Every picture the 3D paints - the floor
 // and what is round it, the building and its crowd, faces, kits and their
@@ -80,9 +81,18 @@ export const workCanvas = (w = 300, h = 150): PicCanvas =>
 // What it is painted with (in plain memory, if it is to be read back often:
 // `willReadFrequently`).
 type PenHow = { willReadFrequently?: boolean };
-export const pen2d = (c: PicCanvas, settings?: PenHow): PicPen | null =>
+export const pen2d = (c: PicCanvas, settings?: PenHow): PicPen | null => {
 	// (Each kind's own "2d" - said as one, as the two can't be asked as one.)
-	(c as HTMLCanvasElement).getContext("2d", settings) as PicPen | null;
+	const pen = (c as HTMLCanvasElement).getContext(
+		"2d",
+		settings,
+	) as PicPen | null;
+	// (Its pixels counted, as big as it is: see held.ts.)
+	if (pen) {
+		holdSize("canvases", c, canvasBytes);
+	}
+	return pen;
+};
 
 // WHETHER A CANVAS OF THIS KIND EDGES A CLIP SMOOTH, as a page canvas does
 // everywhere (and Safari's OffscreenCanvas too) - or cuts it hard, a pixel
@@ -147,11 +157,26 @@ type CardHow = {
 export const gl2Of = (
 	c: PicCanvas,
 	attributes?: CardHow,
-): WebGL2RenderingContext | null =>
-	(c as HTMLCanvasElement).getContext(
+): WebGL2RenderingContext | null => {
+	const gl = (c as HTMLCanvasElement).getContext(
 		"webgl2",
 		attributes,
 	) as WebGL2RenderingContext | null;
+	// (Its drawing's buffers counted, as big as the canvas is: see held.ts.)
+	if (gl) {
+		holdSize("buffers", c, drawingBytes(attributes));
+	}
+	return gl;
+};
+// WHAT A CARD'S DRAWING HOLDS, a pixel of the canvas: the picture drawn and
+// the one shown (4 bytes each), its depth and stencil (4), and - smoothed -
+// each pixel drawn 4 times over, color and depth, before it is made one.
+const drawingBytes = (a: CardHow | undefined) => {
+	const deep = a?.depth !== false || a?.stencil === true;
+	const each =
+		8 + (deep ? 4 : 0) + (a?.antialias !== false ? 4 * (deep ? 8 : 4) : 0);
+	return (c: object) => (canvasBytes(c) / 4) * each;
+};
 
 // How many pixels a picture is across and down (an image's own, not as it
 // is laid out on a page).
@@ -206,7 +231,13 @@ const pageImage = (src: string, cors: boolean | undefined) => {
 		img.crossOrigin = "anonymous";
 	}
 	img.src = src;
+	// (Its pixels counted once in: see held.ts.)
+	holdSize("pictures", img, pictureBytes);
 	return img;
+};
+const counted = (b: ImageBitmap) => {
+	holdSize("pictures", b, pictureBytes);
+	return b;
 };
 const bitmapOf = async (src: string, how: SourceHow): Promise<ImageBitmap> => {
 	const res = await fetch(src, {
@@ -216,7 +247,7 @@ const bitmapOf = async (src: string, how: SourceHow): Promise<ImageBitmap> => {
 	if (!res.ok) {
 		throw new Error(`picture not there: ${res.status}`);
 	}
-	return createImageBitmap(await res.blob(), bitmapHow(how));
+	return counted(await createImageBitmap(await res.blob(), bitmapHow(how)));
 };
 
 // The picture at `src`, once it is in (it throws if it never comes in). On
@@ -243,7 +274,7 @@ export const loadSource = (
 // The picture in a file already fetched.
 export const blobSource = async (blob: Blob): Promise<PicSource> => {
 	if (typeof Image === "undefined") {
-		return createImageBitmap(blob, bitmapHow({}));
+		return counted(await createImageBitmap(blob, bitmapHow({})));
 	}
 	const url = URL.createObjectURL(blob);
 	try {

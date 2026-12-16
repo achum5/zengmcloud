@@ -1,0 +1,385 @@
+import { logLine } from "./runLog.ts";
+
+// WHAT THE 3D HOLDS, COUNTED - for the log (see runLog.ts), so a phone's
+// log says what its tab is made of. Safari gives a tab one allowance for
+// everything in it: the page, every worker, the pictures on the card; past
+// about half of it every clean-up of the page's memory stops the whole
+// page, and past all of it iOS reloads the page - and Safari tells a page
+// nothing of how much it holds. So the 3D counts what it can of its own,
+// each holder apart, against its share of a phone's budget ("3D on
+// iPhones: the big picture", 2026-12-16; held to it in WebKit by
+// tools/court3d-memory/budget.ts):
+// - the card: its pictures and points (see gpu/glCount.ts, with the meter
+//   on), and each drawing's buffers (its canvas's size);
+// - 2D canvases (each one's pixels, as big as it is now - one let go of is
+//   0 by 0: see letGo.ts) and pictures loaded to paint from;
+// - the staged game: as its builder sized it when it sent each part (see
+//   stager.ts serveStaging, sizeOf below);
+// - heads: his close-up parts kept off the card meanwhile (see
+//   gpu/heads3d.ts), heads with depth waiting for the card (see faces.ts);
+// - sound: the sounds held ready to play;
+// - data: what the game is staged and drawn from, loaded once (the moves,
+//   the learned engine's weights);
+// - each worker: how many there are (each a JavaScript engine of its own,
+//   its own copy of its code) and what each says it holds of its own (see
+//   workerReport) - its heap beside it, which no page can read, only the
+//   budget test (see budget.ts).
+//
+// Nothing here is held by what counts it: each thing by a WeakRef, gone
+// from the count once it is collected.
+
+export type HeldKind =
+	| "canvases"
+	| "pictures"
+	| "staged"
+	| "heads"
+	| "sound"
+	| "data"
+	| "buffers";
+
+type Entry = {
+	kind: HeldKind;
+	ref: WeakRef<object>;
+	bytes: number;
+	// (As big as it is when counted - a canvas, made bigger or let go of.)
+	size?: (it: object) => number;
+};
+const entries: Entry[] = [];
+const keyed = new WeakMap<object, Entry>();
+const counted = new WeakSet<object>();
+
+// `it` held, `bytes` of it (or as `size` says when counted) - under `key`,
+// in place of whatever was counted under that key before (the staged game
+// so far, a part put on the end of it). Once only for the same thing.
+export const holdSize = (
+	kind: HeldKind,
+	it: object,
+	bytes: number | ((it: object) => number),
+	key?: object,
+) => {
+	if (typeof WeakRef === "undefined") {
+		return;
+	}
+	const size = typeof bytes === "function" ? bytes : undefined;
+	const n = typeof bytes === "number" ? bytes : 0;
+	if (key) {
+		const had = keyed.get(key);
+		if (had) {
+			had.ref = new WeakRef(it);
+			had.bytes = n;
+			had.size = size;
+			had.kind = kind;
+			return;
+		}
+	} else if (counted.has(it)) {
+		return;
+	}
+	const e: Entry = {
+		kind,
+		ref: new WeakRef(it),
+		bytes: n,
+		...(size && { size }),
+	};
+	entries.push(e);
+	if (key) {
+		keyed.set(key, e);
+	} else {
+		counted.add(it);
+	}
+};
+// (Counted no longer, under that key.)
+export const letGoHeld = (key: object) => {
+	const e = keyed.get(key);
+	if (e) {
+		keyed.delete(key);
+		e.bytes = 0;
+		e.size = undefined;
+		e.ref = new WeakRef(NOTHING);
+	}
+};
+const NOTHING = {};
+
+// A 2D canvas's pixels, as big as it is now.
+export const canvasBytes = (c: object) => {
+	const x = c as { width?: number; height?: number };
+	return (x.width ?? 0) * (x.height ?? 0) * 4;
+};
+// A picture's, decoded - an ImageBitmap closed has none.
+export const pictureBytes = (p: object) => {
+	const x = p as {
+		naturalWidth?: number;
+		naturalHeight?: number;
+		width?: number;
+		height?: number;
+	};
+	return (
+		(x.naturalWidth ?? x.width ?? 0) * (x.naturalHeight ?? x.height ?? 0) * 4
+	);
+};
+
+// Each kind now, and how many of each (bytes).
+export type HeldNow = Record<HeldKind, { bytes: number; n: number }>;
+export const heldNow = (): HeldNow => {
+	const out = {} as HeldNow;
+	let w = 0;
+	for (const e of entries) {
+		const it = e.ref.deref();
+		if (!it || it === NOTHING) {
+			continue;
+		}
+		entries[w++] = e;
+		const b = e.size ? e.size(it) : e.bytes;
+		const o = (out[e.kind] ??= { bytes: 0, n: 0 });
+		o.bytes += b;
+		o.n += b > 0 ? 1 : 0;
+	}
+	entries.length = w;
+	return out;
+};
+
+// HOW MUCH SOMETHING TAKES IN MEMORY, near enough: each object, list and
+// string in it once, as JavaScriptCore keeps them on a 64-bit phone (a
+// cell's head, 8 bytes a slot, a list's 8 bytes an item, a string's
+// characters), each typed array's buffer once - not an engine's exact
+// count, but what it grows and shrinks by. Only data: what can be sent
+// between threads (a staged game as its builder sends it).
+const CELL = 16;
+const roundCell = (b: number) => Math.ceil(b / 16) * 16;
+export const sizeOf = (value: unknown): number => {
+	const seen = new Set<object>();
+	const strings = new Set<string>();
+	const buffers = new Set<ArrayBufferLike>();
+	const stack: unknown[] = [value];
+	let bytes = 0;
+	const str = (s: string) => {
+		if (!strings.has(s)) {
+			strings.add(s);
+			bytes += roundCell(CELL + 24 + s.length);
+		}
+	};
+	while (stack.length > 0) {
+		const v = stack.pop();
+		if (typeof v === "string") {
+			str(v);
+			continue;
+		}
+		if (!v || typeof v !== "object" || seen.has(v)) {
+			continue;
+		}
+		seen.add(v);
+		if (ArrayBuffer.isView(v)) {
+			bytes += 48;
+			if (!buffers.has(v.buffer)) {
+				buffers.add(v.buffer);
+				bytes += v.buffer.byteLength;
+			}
+			continue;
+		}
+		if (v instanceof ArrayBuffer) {
+			if (!buffers.has(v)) {
+				buffers.add(v);
+				bytes += v.byteLength;
+			}
+			continue;
+		}
+		if (Array.isArray(v)) {
+			bytes += CELL + 16 + 8 * v.length;
+			for (const x of v) {
+				if (x && (typeof x === "object" || typeof x === "string")) {
+					stack.push(x);
+				}
+			}
+			continue;
+		}
+		if (v instanceof Map) {
+			bytes += CELL + 48 + 48 * v.size;
+			for (const [k, x] of v) {
+				stack.push(k, x);
+			}
+			continue;
+		}
+		if (v instanceof Set) {
+			bytes += CELL + 48 + 32 * v.size;
+			for (const x of v) {
+				stack.push(x);
+			}
+			continue;
+		}
+		if (v instanceof Blob) {
+			bytes += v.size;
+			continue;
+		}
+		let n = 0;
+		for (const k in v) {
+			if (Object.hasOwn(v, k)) {
+				n += 1;
+				const x = (v as Record<string, unknown>)[k];
+				if (x && (typeof x === "object" || typeof x === "string")) {
+					stack.push(x);
+				}
+			}
+		}
+		bytes += roundCell(CELL + 8 * Math.max(n, 2));
+	}
+	return bytes;
+};
+
+// THE STAGED GAME'S SIZE, carried on it (as its builder sized it - see
+// stager.ts): out of sight of everything that reads it or sends it on.
+const SIZE = Symbol("held size");
+export const sizedAs = (it: unknown, bytes: number) => {
+	if (it && typeof it === "object" && Number.isFinite(bytes)) {
+		Object.defineProperty(it, SIZE, {
+			value: bytes,
+			enumerable: false,
+			configurable: true,
+		});
+	}
+};
+export const sizeCarried = (it: unknown): number =>
+	it && typeof it === "object"
+		? (((it as Record<symbol, unknown>)[SIZE] as number | undefined) ?? 0)
+		: 0;
+
+// A WORKER'S OWN WORD on what it holds (see serveStaging, serveHeads):
+// each kind it counts, and the staged parts it has sized and sent.
+export type WorkerHeld = Partial<Record<HeldKind, number>>;
+export const workerReport = (): WorkerHeld => {
+	const out: WorkerHeld = {};
+	for (const [k, v] of Object.entries(heldNow())) {
+		out[k as HeldKind] = v.bytes;
+	}
+	return out;
+};
+
+// THE WORKERS UP NOW, by what each is for, and each one's last word.
+export type WorkerRole = "builder" | "heads" | "court";
+type Up = { role: WorkerRole; said?: WorkerHeld };
+const workersUp = new Map<object, Up>();
+export const workerUp = (w: object, role: WorkerRole) => {
+	workersUp.set(w, { role });
+};
+export const workerSaid = (w: object, said: WorkerHeld | undefined) => {
+	const up = workersUp.get(w);
+	if (up && said) {
+		up.said = said;
+	}
+};
+export const workerDown = (w: object) => {
+	workersUp.delete(w);
+};
+
+// THE CARD'S OWN COUNT (see gpu/glCount.ts), when the meter keeps one:
+// its pictures and points, bytes.
+type CardHeld = () => { pics: number; points: number };
+let cardHeld: CardHeld | undefined;
+// (`f` undefined: counted no longer - if it is still `was`'s, a court
+// gone while the next one came up.)
+export const countCardBy = (f: CardHeld | undefined, was?: CardHeld) => {
+	if (f || !was || cardHeld === was) {
+		cardHeld = f;
+	}
+};
+
+const MB = 2 ** 20;
+const mb = (b: number) => Math.round(b / MB);
+// What is counted now, as the log tells it, and its total (MB).
+export const heldText = (): { text: string; total: number } => {
+	const h = heldNow();
+	const of = (k: HeldKind) => h[k]?.bytes ?? 0;
+	const nOf = (k: HeldKind) => h[k]?.n ?? 0;
+	const parts: string[] = [];
+	let total = 0;
+	const add = (name: string, bytes: number, more = "") => {
+		total += bytes;
+		parts.push(`${name} ${mb(bytes)} MB${more}`);
+	};
+	const card = cardHeld?.();
+	if (card) {
+		add(
+			"card",
+			card.pics + card.points + of("buffers"),
+			` (pictures ${mb(card.pics)}, points ${mb(card.points)}, drawing ${mb(of("buffers"))})`,
+		);
+	} else {
+		add("card", of("buffers"), " (drawing only: the meter is off)");
+	}
+	add("canvases", of("canvases"), ` (${nOf("canvases")})`);
+	add("pictures", of("pictures"), ` (${nOf("pictures")})`);
+	add("staged game", of("staged"));
+	add("heads", of("heads"), ` (${nOf("heads")})`);
+	add("sound", of("sound"), ` (${nOf("sound")})`);
+	add("data", of("data"));
+	// The workers: how many of each, and what they say they hold.
+	const roles = new Map<WorkerRole, { n: number; bytes: number }>();
+	for (const up of workersUp.values()) {
+		const r = roles.get(up.role) ?? { n: 0, bytes: 0 };
+		r.n += 1;
+		r.bytes += Object.values(up.said ?? {}).reduce((a, b) => a + (b ?? 0), 0);
+		roles.set(up.role, r);
+	}
+	const names: Record<WorkerRole, string> = {
+		builder: "builders",
+		heads: "heads worker",
+		court: "court thread",
+	};
+	for (const role of ["builder", "heads", "court"] as const) {
+		const r = roles.get(role);
+		add(names[role], r?.bytes ?? 0, ` (${r?.n ?? 0} up, their own counts)`);
+	}
+	return {
+		text: `${parts.join(" · ")} · counted ${mb(total)} MB`,
+		total,
+	};
+};
+
+// INTO THE LOG while a 3D game is up: every LOG_EVERY_MS, and each time it
+// is counted at a new high (by HIGH_BY more than the last told, at most
+// once every HIGH_EVERY_MS) - looked at every LOOK_MS.
+const LOOK_MS = 1000;
+const LOG_EVERY_MS = 10_000;
+const HIGH_BY = 32 * MB;
+const HIGH_EVERY_MS = 2000;
+let watchers = 0;
+let timer: ReturnType<typeof setInterval> | undefined;
+let loggedAt = -Infinity;
+let high = 0;
+let highAt = -Infinity;
+const look = () => {
+	const now = performance.now();
+	const { text, total } = heldText();
+	if (total > high + HIGH_BY && now - highAt >= HIGH_EVERY_MS) {
+		high = total;
+		highAt = now;
+		loggedAt = now;
+		logLine(`memory held at a new high: ${text}`);
+		return;
+	}
+	if (now - loggedAt >= LOG_EVERY_MS) {
+		loggedAt = now;
+		high = Math.max(high, total);
+		logLine(`memory held: ${text}`);
+	}
+};
+// Watched while what asks wants it (a game's scene up: see Court3D) - what
+// this gives back stops it.
+export const watchHeld = (): (() => void) => {
+	watchers += 1;
+	if (!timer) {
+		high = 0;
+		loggedAt = performance.now() - LOG_EVERY_MS + LOOK_MS;
+		timer = setInterval(look, LOOK_MS);
+	}
+	let done = false;
+	return () => {
+		if (done) {
+			return;
+		}
+		done = true;
+		watchers -= 1;
+		if (watchers === 0) {
+			clearInterval(timer);
+			timer = undefined;
+		}
+	};
+};

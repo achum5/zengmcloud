@@ -115,6 +115,7 @@ import type { GameLeader } from "../../../../worker/views/liveGameInfo.ts";
 import { copyLog, logLine, logParts, logRun } from "./runLog.ts";
 import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
 import { watchMemory } from "./memory.ts";
+import { watchHeld } from "./held.ts";
 
 // THE 3D COURT: the game as a broadcast - the home team's own floor, the
 // players with their faces, a camera that follows the ball - acting out the
@@ -844,6 +845,8 @@ const CourtHere = ({
 	// While it is up, how near the page is to the end of the memory it may
 	// have (see memory.ts).
 	useEffect(() => watchMemory(), []);
+	// And what the 3D holds, counted into the log (see held.ts).
+	useEffect(() => watchHeld(), []);
 	// The players' faces (see useFaces), each said to the court as it comes
 	// in: each one's head drawn from his there (see courtLooks.ts).
 	// (How many of the men's heads are in, as the court says - for the log.)

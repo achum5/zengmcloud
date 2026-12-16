@@ -1,4 +1,5 @@
 import type { CueKind } from "./cues.ts";
+import { holdSize } from "../held.ts";
 import type { ReactionKind } from "./crowd.ts";
 import type { MusicKind } from "./music.ts";
 
@@ -499,5 +500,7 @@ export const loadBank = async (
 			bank.set("musicBreak", organ);
 		}
 	}
+	// (Counted while it is held: see held.ts.)
+	holdSize("sound", bank, (b) => bankBytes(b as Bank));
 	return bank;
 };

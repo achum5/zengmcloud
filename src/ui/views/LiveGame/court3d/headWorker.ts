@@ -1,4 +1,13 @@
 import { workerScript } from "./here.ts";
+import {
+	holdSize,
+	sizeOf,
+	workerDown,
+	workerReport,
+	workerSaid,
+	workerUp,
+	type WorkerHeld,
+} from "./held.ts";
 import { logLine } from "./runLog.ts";
 import {
 	headField,
@@ -84,12 +93,16 @@ const build = async (tiles: Tiles, tone: HeadTone) => {
 // handed back - to the page, or to whoever it is handed a channel to by
 // the page (the court on a thread of its own - see courtThread.ts).
 type HeadsEnd = {
-	postMessage: (m: Told, how: { transfer: ArrayBuffer[] }) => void;
+	postMessage: (
+		m: Told & { held?: WorkerHeld },
+		how: { transfer: ArrayBuffer[] },
+	) => void;
 	onmessage: ((e: MessageEvent) => unknown) | null;
 };
 export const serveHeads = (end: HeadsEnd = self as unknown as HeadsEnd) => {
 	const post = (told: Told, transfer: ArrayBuffer[] = []) => {
-		end.postMessage(told, { transfer });
+		// (And what it holds of its own, for the page's log: see held.ts.)
+		end.postMessage({ ...told, held: workerReport() }, { transfer });
 	};
 	end.onmessage = async (e: MessageEvent<Ask | { port: MessagePort }>) => {
 		if ("port" in e.data) {
@@ -142,10 +155,13 @@ type HeadsLine = {
 type LineMaker = (hear: (told: Told) => void, failed: () => void) => HeadsLine;
 const workerLine: LineMaker = (hear, failed) => {
 	const w = new Worker(workerScript("heads"), { type: "module" });
+	// (Counted while it is up, with what it says it holds: see held.ts.)
+	workerUp(w, "heads");
 	w.onerror = () => {
 		failed();
 	};
-	w.onmessage = (e: MessageEvent<Told>) => {
+	w.onmessage = (e: MessageEvent<Told & { held?: WorkerHeld }>) => {
+		workerSaid(w, e.data.held);
 		hear(e.data);
 	};
 	return {
@@ -153,6 +169,7 @@ const workerLine: LineMaker = (hear, failed) => {
 			w.postMessage(ask, transfer);
 		},
 		end: () => {
+			workerDown(w);
 			w.terminate();
 		},
 	};
@@ -312,4 +329,11 @@ export const buildHeadDeep = (
 ): Promise<HeadDeep | undefined> =>
 	asked<{ deep?: HeadDeep }>({ n: next++, tiles, tone }, async () => ({
 		deep: await build(tiles, tone).catch(() => undefined),
-	})).then((told) => told.deep);
+	})).then((told) => {
+		// (Counted while the page holds it - till it is on the card, as a
+		// rule: see held.ts.)
+		if (told.deep) {
+			holdSize("heads", told.deep, sizeOf(told.deep));
+		}
+		return told.deep;
+	});

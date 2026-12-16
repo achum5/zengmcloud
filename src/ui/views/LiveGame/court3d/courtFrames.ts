@@ -86,6 +86,7 @@ import {
 } from "./gpu/meter.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { glCounted } from "./gpu/glCount.ts";
+import { countCardBy } from "./held.ts";
 import { stillMaking } from "./gpu/gl.ts";
 import {
 	menAhead,
@@ -797,6 +798,12 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	const meter = meterHere() ? makeMeter() : undefined;
 	// (With it, the calls to the card counted - see gpu/glCount.ts.)
 	const glCount = meter && gpu ? glCounted(gpu.gl) : undefined;
+	// (What it keeps on the card, for the count of what the 3D holds - see
+	// held.ts.)
+	const cardCount = glCount ? () => glCount.held : undefined;
+	if (cardCount) {
+		countCardBy(cardCount);
+	}
 	if (gpu && meter) {
 		gpu.fences = true;
 	}
@@ -2166,6 +2173,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		stop();
 		releaseSprites(sprites);
 		farm?.stop();
+		if (cardCount) {
+			countCardBy(undefined, cardCount);
+		}
 		if (gpuMade) {
 			// (How much, as near as the meter's count can tell - see
 			// glCount.ts.)

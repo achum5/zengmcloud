@@ -4,6 +4,7 @@
 
 import type { StageInput } from "../director.ts";
 import { type Nets, parseNets } from "./nets.ts";
+import { holdSize, sizeOf } from "../held.ts";
 
 export const ENGINE_URL = "/img/possessions/engine.bin?v=1";
 
@@ -24,6 +25,8 @@ const fetchNets = async (): Promise<Nets> => {
 				throw new Error(`possession engine: ${r.status}`);
 			}
 			loaded = parseNets(await r.arrayBuffer());
+			// (Counted while it is held: see held.ts.)
+			holdSize("data", loaded, sizeOf(loaded));
 			return loaded;
 		} catch (error) {
 			last = error;
