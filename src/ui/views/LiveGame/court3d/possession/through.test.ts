@@ -645,6 +645,23 @@ describe("on through the catch", () => {
 					to: { x: 5.25, y: 25, z: 10 },
 				},
 			];
+			// The pickup pass runs before jumper drift. A pickup during or
+			// just after the hop must leave its landing and separation intact.
+			for (const pickup of [1300, 1460, 1500]) {
+				const creator = structuredClone(shooter);
+				const tracks = new Map([[1, creator]]);
+				const sequence = structuredClone(ball);
+				sequence[1]!.t0 = pickup;
+				assert.strictEqual(throughPullUps(tracks, sequence), 0);
+				assert.deepEqual(creator.moves, shooter.moves);
+				assert.strictEqual(throughJumpers(tracks, sequence), 1);
+				assert.deepEqual(creator.moves[0], shooter.moves[0]);
+				assert.deepEqual(spotAt(creator, 1460), { x: 22, y: 20 });
+				const at = spotAt(creator, 2100);
+				assert.isAbove((at.x - 22) * dx + (at.y - 20) * dy, 0);
+				assert.closeTo((at.x - 22) * dy - (at.y - 20) * dx, 0, 1e-6);
+			}
+
 			// A later hop leaves less than the usual dip. Preserve the
 			// landing beat and use only the remaining time to build speed.
 			for (const end of [1560, 1630, 1740, 1820]) {

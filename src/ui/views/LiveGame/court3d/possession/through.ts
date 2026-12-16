@@ -357,6 +357,13 @@ const setOffInto = (tr: Track, tc: number): boolean => {
 	return true;
 };
 
+// The hop owns its landing spot and timing, even when the last
+// dribble returns partway through a step-back or lateral hop.
+const isStepBackMove = (tr: Track, m: Move) =>
+	tr.acts.some(
+		(a) => a.anim === "stepBack" && a.t0 <= m.t0 && a.t1 === m.t1,
+	);
+
 // Lays the run that brings him to his catch at `tc` on through it, if the
 // play has him stood there for it. Whether it did.
 export const carryThrough = (
@@ -406,6 +413,9 @@ export const carryThrough = (
 		return false;
 	}
 	const m = moves[k]!;
+	if (isStepBackMove(tr, m)) {
+		return false;
+	}
 	const L = len(m);
 	const ux = (m.to.x - m.from.x) / L;
 	const uy = (m.to.y - m.from.y) / L;
@@ -2085,9 +2095,7 @@ export const throughJumpers = (
 			A &&
 			off - A.t1 <= DRIFT_BACK &&
 			len(A) >= DRIFT_OWN &&
-			tr.acts.some(
-				(h) => h.anim === "stepBack" && h.t0 <= A.t0 && h.t1 === A.t1,
-			);
+			isStepBackMove(tr, A);
 		const B = spotAt(tr, off - DRIFT_BACK);
 		const recentDrive =
 			A !== undefined &&
