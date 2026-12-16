@@ -1099,6 +1099,19 @@ const upThrough = (
 					runShape(Ln, (n.t1 - Math.max(n.t0, down)) / 1000, 0, n.v1 ?? 0).vc ||
 						Infinity,
 				);
+				// The turn starts after braking. Moving farther along w can
+				// only sharpen it. Bound travel both for the scheduled exit
+				// and for a delayed exit under full braking.
+				const travel = Math.max(((v + p) / 2) * Tb, s);
+				const dx = nx - w.x * travel;
+				const dy = ny - w.y * travel;
+				const distance = Math.hypot(dx, dy);
+				const turn = distance < STOOD
+					? 2
+					: Math.hypot(w.x - dx / distance, w.y - dy / distance);
+				if (p * turn > TURN_MOST) {
+					p = TURN_MOST / turn;
+				}
 				if (v - p > LAND_BRAKE * Tb) {
 					if (!o.give) {
 						return undefined;
@@ -1335,9 +1348,7 @@ const upThrough = (
 			}
 			n.t1 = till;
 		}
-		if (p > 0) {
-			n.v0 = p;
-		}
+		n.v0 = p;
 	}
 	moves.splice(k0 + 1, moves.length - k0 - 1, ...on, ...after);
 	moves.splice(k0, 0, ...brake);

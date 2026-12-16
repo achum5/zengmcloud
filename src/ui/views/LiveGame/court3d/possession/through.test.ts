@@ -1146,37 +1146,67 @@ describe("closing out through the shot", () => {
 	});
 
 	test("off to the boards straight after he comes down, he goes on into it", () => {
+		for (const [pid, x] of [[2, 75], [5, 63]] as const) {
+			const d = defender(
+				[
+					closeout(),
+					{
+						...stand(1500, down + 200, 60),
+						from: { x: 60, y: 25 },
+						to: { x: 60, y: 25 },
+					},
+					{
+						t0: down + 200,
+						t1: 3500,
+						from: { x: 60, y: 25 },
+						to: { x, y: 25 },
+						anim: "run",
+					},
+				],
+				[contest],
+			);
+			d.pid = pid;
+			const tracks = new Map([
+				[1, shooterAt(60, 20)],
+				[pid, d],
+			]);
+			assert.strictEqual(throughContests(tracks, shot), 1);
+			const n = d.moves.at(-1)!;
+			const brake = d.moves.at(-2)!;
+			assert.strictEqual(brake.t1, n.t0);
+			assert.deepEqual(brake.to, n.from);
+			assert.isAbove(n.v0!, 0);
+			assert.strictEqual(brake.v1, n.v0);
+			const dx = n.to.x - n.from.x;
+			const dy = n.to.y - n.from.y;
+			const L = Math.hypot(dx, dy);
+			const bx = brake.to.x - brake.from.x;
+			const by = brake.to.y - brake.from.y;
+			const B = Math.hypot(bx, by);
+			const turn = n.v0! * Math.hypot(dx / L - bx / B, dy / L - by / B);
+			assert.isAtMost(turn, 4 + 1e-6);
+			checkRamp(d, brake);
+			assert.isAtLeast(nearestTo(d, { x: 60, y: 20 }, 2000, 3500), 1.5 - 1e-6);
+		}
+	});
+
+	test("a defender who stopped after landing starts recovery from rest", () => {
+		const spot = { x: 60, y: 25 };
 		const d = defender(
 			[
 				closeout(),
-				{
-					...stand(1500, down + 200, 60),
-					from: { x: 60, y: 25 },
-					to: { x: 60, y: 25 },
-				},
-				{
-					t0: down + 200,
-					t1: 3500,
-					from: { x: 60, y: 25 },
-					to: { x: 75, y: 25 },
-					anim: "run",
-				},
+				{ ...stand(1500, 3100, 60), from: spot, to: spot },
+				{ ...run(3100, 4400, 60, 70), from: spot, v0: 6 },
 			],
 			[contest],
 		);
-		const tracks = new Map([
-			[1, shooterAt(60, 20)],
-			[2, d],
-		]);
+		const tracks = new Map([[1, shooterAt(60, 20)], [2, d]]);
 		assert.strictEqual(throughContests(tracks, shot), 1);
-		const n = d.moves.at(-1)!;
-		const brake = d.moves.at(-2)!;
-		assert.strictEqual(brake.t1, n.t0);
-		assert.deepEqual(brake.to, n.from);
-		assert.isAbove(n.v0!, 0);
-		assert.strictEqual(brake.v1, n.v0);
-		checkRamp(d, brake);
-		assert.isAtLeast(nearestTo(d, { x: 60, y: 20 }, 2000, 3500), 1.5 - 1e-6);
+		const brake = d.moves.find((m) => m.t0 === down)!;
+		const exit = d.moves.at(-1)!;
+		assert.isBelow(brake.t1, exit.t0);
+		assert.strictEqual(brake.v1, 0);
+		assert.strictEqual(exit.v0, brake.v1);
 	});
 
 	test("a box-out straight after: stopped by the time it starts", () => {
