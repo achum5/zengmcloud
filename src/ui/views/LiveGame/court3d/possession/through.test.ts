@@ -556,13 +556,13 @@ describe("closing out through the shot", () => {
 		return d;
 	};
 
-	test("a closeout clears the drifting shooter through both landing steps", () => {
+	const checkLanding = (exitSpeed: number) => {
 		const shooter = shooterAt(60, 20.5);
 		shooter.acts.push(act(1600, 2600, "shoot", { jump: [0.2, 0.8, 1.4] }));
 		// Upper decile off-dribble drift, then the usual landing brake.
 		const speed = 4.5;
 		const land = 2400;
-		const stop = land + (1000 * speed) / 15;
+		const stop = land + (1000 * (speed - exitSpeed)) / 15;
 		const at = (t: number) => ({ x: 60, y: 20.5 + (speed * (t - 2000)) / 1000 });
 		shooter.moves = [
 			{
@@ -575,11 +575,20 @@ describe("closing out through the shot", () => {
 			{
 				...run(land, stop, 60, 60),
 				from: at(land),
-				to: at((land + stop) / 2),
+				to: at(land + ((stop - land) * (speed + exitSpeed)) / (2 * speed)),
 				v0: speed,
-				v1: 0,
+				v1: exitSpeed,
 			},
 		];
+		if (exitSpeed > 0) {
+			const from = shooter.moves[1]!.to;
+			shooter.moves.push({
+				...run(stop, 3500, 60, 65),
+				from,
+				to: { x: 65, y: from.y },
+				v0: exitSpeed,
+			});
+		}
 		const d = defender([closeout()], [contest]);
 		const tracks = new Map([[1, shooter], [2, d]]);
 		assert.strictEqual(throughContests(tracks, shot), 1);
@@ -591,6 +600,14 @@ describe("closing out through the shot", () => {
 			gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y));
 		}
 		assert.isAtLeast(gap, 1.5 - 1e-6);
+	};
+
+	test("a closeout clears the drifting shooter through both landing steps", () => {
+		checkLanding(0);
+	});
+
+	test("a closeout clears the landing brake into the next run", () => {
+		checkLanding(1.5);
 	});
 
 	test("a closeout stood for the shot is still coming as it goes up: on the play's spot then, into the air at that pace, stopped short of him", () => {
