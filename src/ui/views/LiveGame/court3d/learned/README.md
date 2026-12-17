@@ -41,6 +41,18 @@ it is set the screen plan's way, at the pace getting there asks; every man
 in it is set off, as it starts, to his place at the pace it asks, kept to it
 as a catch spot is (`gsig`).
 
+**The mover follows the plan** (`m.e1.wa`, `m.t1.wa` in `engine.bin`,
+`settings.act`, `State.act` in `engine.ts`). Beside what each man sees: the
+action he is in - or, in none, the team's - his place in it (the offense's
+main man, his partner, the defender on each), its type, the defense's
+coverage, how long till it starts and where he is to be 1.5 s after it
+starts, and each other man's place in his (a mate's place to be too). The
+offense knows its own plan from when it is made; a defender sees one once it
+is a second from starting. Fitted on every tenth of the 631 games with the
+plan the game would have made there (the planner's queries and targets,
+`/mnt/project-files/possession-structure/step3`), only these rows learning, so
+with no plan a man plays exactly as before.
+
 Each man's ratings ride with him into all four (`settings.rt`,
 `../rated/inputs.ts`): his own beside what the mover sees of himself, each of
 the other nine's beside that man, the man with the ball's beside the plans'

@@ -4208,6 +4208,37 @@ export const spliceFloor = (
 			}
 		}
 	}
+	// The throw that loses it - a pass picked off, one thrown away - off his
+	// dribble: in his hands as the director's throw of it begins (his arms
+	// up with it, for one over the top), as the floor's own passes off his
+	// dribble are - not let go from wherever its bounce had got to.
+	if (win.lose?.how === "keep" && keepTr) {
+		const pid = win.shooter;
+		const last = segs.at(-1);
+		const thrown = tl.ball.some(
+			(s) =>
+				s.kind === "fly" &&
+				Math.abs(s.t0 - R) < 1 &&
+				"pid" in s.from &&
+				s.from.pid === pid,
+		);
+		if (
+			thrown &&
+			last?.kind === "hold" &&
+			last.pid === pid &&
+			last.style !== "hold"
+		) {
+			const act = keepTr.acts.find(
+				(a) => a.anim.startsWith("pass") && a.t0 < R && a.t1 >= R,
+			);
+			segs.push({
+				kind: "hold",
+				t0: Math.max(last.t0 + 1, Math.min(R - WIND, act?.t0 ?? Infinity)),
+				pid,
+				style: "hold",
+			});
+		}
+	}
 	// The shot gathered: the ball in his hands from the director's gather on
 	// - his last pick-up of it before the shot, or the pass reaching him -
 	// not dribbled on under him to the release (or he goes up into the

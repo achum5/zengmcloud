@@ -522,6 +522,12 @@ class Match {
 	}
 }
 
+// (A defender sees an action of the offense's - his place in it, its
+// coverage, a man's place in it - once it is this near starting, tenths:
+// about a real defender's read of it. The offense knows its own from when
+// it is planned.)
+const ACT_SEE = 10;
+
 // (Pace needed to cover d in dt, at most 25 ft/s.)
 const need = (dx: number, dy: number, dt: number): [number, number] => {
 	const t = Math.max(dt, 0.3);
@@ -564,6 +570,20 @@ type State = {
 	// without them).
 	NR: number;
 	RT: Float32Array;
+	// The action plan as each man has it, where the mover was fitted with it
+	// (act): the action he is in - or, in none, the team's - his place in it
+	// (0 the offense's main man, 1 his partner, 2 the defender on the main
+	// man, 3 the one on the partner; -1 none), its type (0 ball screen, 1
+	// handoff, 2 screen off the ball, 3 post-up, 4 isolation, 5 drive, 6
+	// cut; -1 none), the defense's coverage (0 switch, 1 trap, 2 show, 3
+	// drop, 4 level; -1 none), tenths till it starts (below 0 started) and
+	// where he is to be 1.5 s after it starts. (n x 10, the last n x 10 x 2.)
+	act: boolean;
+	AS: Int8Array;
+	AT: Int8Array;
+	AC: Int8Array;
+	AD: Int16Array;
+	AW: Float32Array;
 	shooter: number;
 	kind: number;
 	spot: [number, number];
@@ -788,6 +808,36 @@ export const moverFeats = (
 	for (let k = 0; k < S.NR; k++) {
 		me.put(S.RT[i * S.NR + k]!);
 	}
+	// The action plan: the offense knows its own; a defender sees one as it
+	// comes (ACT_SEE).
+	if (S.act) {
+		const k = t * 10 + i;
+		const ty = S.AT[k]!;
+		const sl = S.AS[k]!;
+		const cv = S.AC[k]!;
+		const ad = S.AD[k]!;
+		const see = ty >= 0 && (o === 1 || ad <= ACT_SEE);
+		for (let q = 0; q < 4; q++) {
+			me.put(see && sl === q ? 1 : 0);
+		}
+		for (let q = 0; q < 7; q++) {
+			me.put(see && ty === q ? 1 : 0);
+		}
+		for (let q = 0; q < 5; q++) {
+			me.put(see && cv === q ? 1 : 0);
+		}
+		me.put(see ? Math.min(6, Math.max(-1.5, ad * 0.1)) / 3 : 0);
+		// (Where he is to be, and the pace that asks.)
+		const hw = see && sl >= 0;
+		const wx = hw ? S.AW[k * 2]! - px : 0;
+		const wy = hw ? S.AW[k * 2 + 1]! - py : 0;
+		const tw = (ad + 15) * 0.1;
+		me.put(hw ? 1 : 0);
+		ego(wx, wy, 30);
+		const [nx, ny] = need(wx, wy, hw ? Math.max(tw, 0) : 0);
+		ego(nx, ny, 20);
+		me.put(hw ? Math.min(7.5, Math.max(-1, tw)) / 3 : 0);
+	}
 	// The other nine.
 	const tq = Math.max(t - 4, 0);
 	for (let j = 0; j < 10; j++) {
@@ -832,6 +882,23 @@ export const moverFeats = (
 		}
 		for (let k = 0; k < S.NR; k++) {
 			ent.put(S.RT[j * S.NR + k]!);
+		}
+		// (His place in his action, as this man sees it; a mate's place to
+		// be.)
+		if (S.act) {
+			const kj = t * 10 + j;
+			const so = S.AS[kj]!;
+			const vo = so >= 0 && (sm === 1 || S.AD[kj]! <= ACT_SEE);
+			for (let q = 0; q < 4; q++) {
+				ent.put(vo && so === q ? 1 : 0);
+			}
+			const mw = so >= 0 && sm === 1;
+			ego(
+				mw ? S.AW[kj * 2]! - px : 0,
+				mw ? S.AW[kj * 2 + 1]! - py : 0,
+				30,
+				ent,
+			);
 		}
 	}
 	return {
@@ -1584,6 +1651,12 @@ export const playLearned = (
 		posc: st.men.map((m) => m.posc),
 		NR: cfg.rt ? cfg.rt.keys.length + 1 : 0,
 		RT: new Float32Array(cfg.rt ? 10 * (cfg.rt.keys.length + 1) : 0),
+		act: !!cfg.act && N.actions !== undefined,
+		AS: new Int8Array(n * 10).fill(-1),
+		AT: new Int8Array(n * 10).fill(-1),
+		AC: new Int8Array(n * 10).fill(-1),
+		AD: new Int16Array(n * 10),
+		AW: new Float32Array(n * 20),
 		shooter: r.shooter,
 		kind: KINDS.indexOf(r.kind),
 		spot: r.spot,
@@ -2228,6 +2301,72 @@ export const playLearned = (
 		cov: number;
 		wp: number[];
 	}[] = [];
+	// (Every plan made, as each man is told it - none, at < 0 - and from
+	// it what each man has of the plan, every tenth from t on: the action
+	// still to start (the latest plan's, if it has not started), those that
+	// have started under ACT_AFTER ago; his own, the one started latest
+	// first, else the team's - as it was fitted.)
+	const plansA: {
+		made: number;
+		at: number;
+		ty: number;
+		cov: number;
+		men: number[];
+		wx: number[];
+		wy: number[];
+	}[] = [];
+	const actFill = (t: number) => {
+		if (!S.act) {
+			return;
+		}
+		for (let f = t; f < n; f++) {
+			let pend: (typeof plansA)[number] | undefined;
+			for (const p of plansA) {
+				if (p.made <= f) {
+					pend = p;
+				}
+			}
+			if (pend && pend.at < f) {
+				pend = undefined;
+			}
+			const byAt = new Map<number, (typeof plansA)[number]>();
+			for (const p of plansA) {
+				if (p.at >= 0 && p.at <= f && f < p.at + ACT_AFTER) {
+					byAt.set(p.at, p);
+				}
+			}
+			const live = [...byAt.values()].sort((a, b) => a.at - b.at);
+			const cur = live.length ? live.at(-1) : pend;
+			for (let m = 0; m < 10; m++) {
+				let mine: (typeof plansA)[number] | undefined;
+				for (const p of pend ? [pend, ...live] : live) {
+					if (p.men.includes(m)) {
+						mine = p;
+					}
+				}
+				const use = mine ?? cur;
+				const k = f * 10 + m;
+				if (!use) {
+					S.AS[k] = -1;
+					S.AT[k] = -1;
+					S.AC[k] = -1;
+					S.AD[k] = 0;
+					continue;
+				}
+				S.AT[k] = use.ty;
+				S.AC[k] = use.cov;
+				S.AD[k] = use.at - f;
+				const r = mine ? use.men.indexOf(m) : -1;
+				S.AS[k] = r;
+				S.AW[k * 2] = r >= 0 ? use.wx[r]! : 0;
+				S.AW[k * 2 + 1] = r >= 0 ? use.wy[r]! : 0;
+			}
+		}
+	};
+	const planNone = (t: number) => {
+		plansA.push({ made: t, at: -1, ty: -1, cov: -1, men: [], wx: [], wy: [] });
+		actFill(t);
+	};
 	const planAction = (
 		t: number,
 		ctx0: Float32Array,
@@ -2320,6 +2459,7 @@ export const playLearned = (
 		}
 		const y = pickFrom(logit, rng);
 		if (y === 0) {
+			planNone(t);
 			return;
 		}
 		const e = E[y - 1]!;
@@ -2333,6 +2473,7 @@ export const playLearned = (
 		const b = pickFrom(dl, rng);
 		const fs = Math.min(until - 1, t + Math.round((b + rng.next()) * 2));
 		if (fs < t) {
+			planNone(t);
 			return;
 		}
 		// (Who: the offense's main man and his partner.)
@@ -2393,6 +2534,16 @@ export const playLearned = (
 		ran.push({ at: fs, ty });
 		actAt = fs;
 		actions.push({ t: (fs - t0) / 10, ty, men, cov, wp });
+		plansA.push({
+			made: t,
+			at: fs,
+			ty: ty - 1,
+			cov,
+			men,
+			wx: men.map((i) => (i >= 0 ? WPX[i]! : 0)),
+			wy: men.map((i) => (i >= 0 ? WPY[i]! : 0)),
+		});
+		actFill(t);
 		if (ty === 1 || ty === 3) {
 			// (A screen: set the screen plan's way.)
 			const sc = m1;

@@ -39,6 +39,9 @@ type Kernel = {
 	nzo: number;
 };
 const SCRATCH = 16384;
+// (The suffixes of a layer's rows for new inputs, in the order they go in -
+// see parseNets.)
+const EXTRAS = ["r", "a"] as const;
 
 export type Settings = {
 	lags: number[];
@@ -236,6 +239,9 @@ export type Settings = {
 	// (Nets fitted with each man's ratings beside him: which, in order, and
 	// the league's mean and spread of each - see ../rated/inputs.ts.)
 	rt?: { keys: string[]; mu: number[]; sd: number[] };
+	// (The mover fitted with the action plan beside what each man sees -
+	// engine.ts State.act; off if unsaid.)
+	act?: boolean;
 	// (Ball screens: how near the man screened one starts, ft; how long one
 	// is held, tenths - each a tenth of the real ones, shortest to longest.)
 	screenAt: number;
@@ -343,46 +349,59 @@ export const parseNets = (
 		arrays: Record<string, { shape: number[]; offset: number; at?: number }>;
 	};
 	const base = 4 + n;
-	// (A layer's rows for the men's ratings come apart from it, as
-	// `<layer>.wr`, with the row they go in at: a page on an older version,
-	// which knows nothing of them, still finds every layer as it was fitted
-	// without them and plays as it did.)
-	const extra = (name: string) =>
-		name.endsWith(".w") ? man.arrays[`${name}r`] : undefined;
+	// (A layer's rows for new inputs come apart from it, each with the row
+	// they go in at: `<layer>.wr` the men's ratings, `<layer>.wa` the action
+	// plan's - one after the other where they go in at the same row. A page
+	// on an older version, which knows nothing of them, still finds every
+	// layer as it was fitted without them and plays as it did.)
+	const extras = (name: string) =>
+		name.endsWith(".w")
+			? EXTRAS.map((x) => man.arrays[`${name}${x}`]).filter(
+					(x): x is { shape: number[]; offset: number; at?: number } =>
+						x !== undefined,
+				)
+			: [];
+	const rowsOf = (shape: number[]) => shape.reduce((a, b) => a * b, 1);
 	const sizeOf = (name: string) => {
 		const m = man.arrays[name];
 		if (!m) {
 			throw new Error(`engine.bin: no ${name}`);
 		}
-		const x = extra(name);
-		return (
-			m.shape.reduce((a, b) => a * b, 1) +
-			(x ? x.shape.reduce((a, b) => a * b, 1) : 0)
-		);
+		return extras(name).reduce((s, x) => s + rowsOf(x.shape), rowsOf(m.shape));
 	};
 	const shapeOf = (name: string): number[] => {
 		const m = man.arrays[name]!;
-		const x = extra(name);
-		return x ? [m.shape[0]! + x.shape[0]!, ...m.shape.slice(1)] : m.shape;
+		const xs = extras(name);
+		return xs.length
+			? [xs.reduce((s, x) => s + x.shape[0]!, m.shape[0]!), ...m.shape.slice(1)]
+			: m.shape;
 	};
 	const fill = (name: string, a: Float32Array) => {
 		const m = man.arrays[name]!;
-		const x = extra(name);
+		const xs = extras(name);
 		const read = (offset: number, from: number, to: number, into: number) => {
 			for (let k = from; k < to; k++) {
 				a[into + k - from] = half(dv.getUint16(base + offset + 2 * k, true));
 			}
 		};
-		if (!x) {
+		if (!xs.length) {
 			read(m.offset, 0, a.length, 0);
 			return a;
 		}
+		// (The layer's own rows up to where each goes in, then its rows.)
 		const cols = m.shape[1]!;
-		const at = (x.at ?? m.shape[0]!) * cols;
-		const nx = x.shape[0]! * cols;
-		read(m.offset, 0, at, 0);
-		read(x.offset, 0, nx, at);
-		read(m.offset, at, m.shape[0]! * cols, at + nx);
+		let from = 0;
+		let into = 0;
+		for (const x of xs) {
+			const at = Math.max(from, (x.at ?? m.shape[0]!) * cols);
+			read(m.offset, from, at, into);
+			into += at - from;
+			from = at;
+			const nx = x.shape[0]! * cols;
+			read(x.offset, 0, nx, into);
+			into += nx;
+		}
+		read(m.offset, from, m.shape[0]! * cols, into);
 		return a;
 	};
 	const arr = (name: string): { a: Float32Array; shape: number[] } => ({

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1494,
+		date: "2026-12-17",
+		text: "3D games: players in a set play now get where the play sends them more like NBA players do, the screener, the man he screens for and both defenders, about a foot closer to their spots on average. Also fixed: a pass that gets stolen is no longer thrown over the top straight off the dribble from waist height.",
+	},
+	{
 		n: 1493,
 		date: "2026-12-17",
 		text: "Teams and players now have quick looks too. Hover over a team or player link on a computer, or press and hold it on a phone. A team's card shows its record and place, points scored and allowed with their league ranks, and its starting five with faces (schools on the college side get the same card). A player's card shows his number, position, age, height, contract, ratings, skills and his line this season. Game cards now have both teams' colors across the top like the box score, with each team's leaders side by side.",
