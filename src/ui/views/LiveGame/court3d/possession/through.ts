@@ -1944,12 +1944,21 @@ const planPullUp = (
 	// then brake over the measured interval. Scale both stages together
 	// when there is less room, skipping sub-step fragments.
 	const lead = Math.max(0, (sample - anchor) / 1000);
-	const carry = lead * drift >= STOOD && target > plantPace ? lead : 0;
-	const extra =
-		((target - drift) * (early + carry) +
-			(plantPace - drift) * (early - carry + late)) /
-		2;
-	const scale = extra > 0 ? Math.min(1, (limit - coast) / extra) : 1;
+	const scaleFor = (carry: number) => {
+		const extra =
+			((target - drift) * (early + carry) +
+				(plantPace - drift) * (early - carry + late)) /
+			2;
+		return extra > 0 ? Math.min(1, (limit - coast) / extra) : 1;
+	};
+	// The coast is on the floor at entry pace. Check its actual length
+	// after fitting the whole stride, then refit if it is too short.
+	let carry = target > plantPace ? lead : 0;
+	let scale = scaleFor(carry);
+	if (carry > 0 && carry * (drift + (target - drift) * scale) < STOOD) {
+		carry = 0;
+		scale = scaleFor(0);
+	}
 	const entry = drift + (target - drift) * scale;
 	const brake = drift + (plantPace - drift) * scale;
 	const last = ((brake + drift) * late) / 2;
