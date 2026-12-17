@@ -145,6 +145,8 @@ const wordsOf = (
 	// The window ends in his shot (not a turnover), and its draws.
 	shoots: boolean,
 	seed: number,
+	// (The screens the engine had set: who, and the frames he stood on it.)
+	sets: { m: number; a: number; b: number }[] = [],
 ): string[][] => {
 	const n = frames.length;
 	const pace = (f: number, m: number) => {
@@ -195,6 +197,12 @@ const wordsOf = (
 					screening[k]![s] = 1;
 				}
 			}
+		}
+	}
+	// (And every screen the engine set, as long as he stood on it.)
+	for (const s of sets) {
+		for (let f = Math.max(0, s.a); f <= Math.min(n - 1, s.b); f++) {
+			screening[f]![s.m] = 1;
 		}
 	}
 	// (Caught: held till his first bounce, if it comes, as NBA men's came
@@ -534,6 +542,7 @@ export const learnedFrames = (
 		...(shot ? { catchBy: (win.release - catchedBy(shot)) / 1000 } : {}),
 	};
 	let got: LearnedFrame[] | undefined;
+	let gotSets: { m: number; a: number; b: number }[] = [];
 	const near = (g: { frames: LearnedFrame[] }) => {
 		const xy = g.frames.at(-1)!.xy;
 		return (
@@ -554,6 +563,7 @@ export const learnedFrames = (
 			near(g)
 		) {
 			got = g.frames;
+			gotSets = g.sets;
 		}
 	}
 	if (!got) {
@@ -588,6 +598,7 @@ export const learnedFrames = (
 		},
 		!win.lose,
 		seed,
+		gotSets,
 	);
 	plantHolds(
 		got,

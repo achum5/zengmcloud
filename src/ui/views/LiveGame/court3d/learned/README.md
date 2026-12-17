@@ -41,6 +41,24 @@ it is set the screen plan's way, at the pace getting there asks; every man
 in it is set off, as it starts, to his place at the pace it asks, kept to it
 as a catch spot is (`gsig`).
 
+**The screen played out** (`r.*` in `engine.bin`, `screenOut` in `nets.ts`,
+`screenSet` in `engine.ts`). Every ball screen, planned or not, is seen as
+it is set - the action labeller's test, by the tenth: a mate off the ball on
+the defender nearest the man with it, near him and slow, 0.3 s running. From
+what the screener sees then (in his own frame to the rim: where he is and how
+he is going, the man with it, the defender on him, his own defender, who the
+two are, the time left), one mixture draws how long he stands on it, where he
+is 2 s on (or at the shot) and where the man it is for has taken the ball when
+it leaves his hands. Fitted on every such screen in 189 SportVU games (26,440,
+mirrored; `/mnt/project-files/possession-structure/step6`). In the game he is
+planted on the spot it is set on for as long as he holds it - the floor draws
+the set pose then - and then goes to his place at the pace it asks, as an
+action's men go to theirs; the man with it goes to his off the screen till
+the ball leaves his hands (not the shooter: his spot is the game's). Neither
+is pushed apart from the other by the pair room's tables while it plays out,
+nor the screener sent back out by mateRoom.ts, nor the handler's late drive
+held back.
+
 **The mover follows the plan** (`m.e1.wa`, `m.t1.wa` in `engine.bin`,
 `settings.act`, `State.act` in `engine.ts`). Beside what each man sees: the
 action he is in - or, in none, the team's - his place in it (the offense's

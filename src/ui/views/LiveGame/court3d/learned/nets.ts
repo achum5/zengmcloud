@@ -268,6 +268,9 @@ export type Nets = {
 	screens?: PlannerNet;
 	// (The action planner, where the blob has one: see actionsApply.)
 	actions?: ActionsNet;
+	// (A ball screen played out from when it is set, where the blob has it:
+	// see screenOut.)
+	screenNet?: ScreenNet;
 	form: Record<"c1" | "c2" | "h1" | "h2" | "h3" | "o", Mat>;
 	// (The formation's pull apart: by kind of man already laid - the catcher
 	// or shooter, the passer, another - and feet off, 0 to 12.)
@@ -275,6 +278,11 @@ export type Nets = {
 };
 
 export type ActionsNet = Record<(typeof ACTIONS_LAYERS)[number], Mat>;
+export type ScreenNet = Record<(typeof SCREEN_LAYERS)[number], Mat>;
+const SCREEN_LAYERS = ["l1", "l2", "o"] as const;
+// (Its mixture's size, and what it draws: see screenOut.)
+const SCR_KM = 8;
+const SCR_D = 5;
 const ACTIONS_LAYERS = [
 	"c1",
 	"c2",
@@ -418,7 +426,7 @@ export const parseNets = (
 	// The weights of every layer, in the kernel's memory if there is one
 	// (each 16-byte aligned), else on their own.
 	const layerNames = Object.keys(man.arrays).filter(
-		(k) => /^[afmps]\.[\da-z]+\.[bw]$/.test(k) && k !== "f.kern.w",
+		(k) => /^[afmprs]\.[\da-z]+\.[bw]$/.test(k) && k !== "f.kern.w",
 	);
 	const mod = opts.simd === false ? undefined : kernelModule();
 	let k: Kernel | undefined;
@@ -490,6 +498,7 @@ export const parseNets = (
 		planner: mats("p", PLANNER_LAYERS),
 		...(man.arrays["s.c1.w"] ? { screens: mats("s", PLANNER_LAYERS) } : {}),
 		...(man.arrays["a.c1.w"] ? { actions: mats("a", ACTIONS_LAYERS) } : {}),
+		...(man.arrays["r.l1.w"] ? { screenNet: mats("r", SCREEN_LAYERS) } : {}),
 		form: mats("f", ["c1", "c2", "h1", "h2", "h3", "o"] as const),
 		kern: arr("f.kern.w").a,
 	};
@@ -920,6 +929,33 @@ export const actionsWhere = (
 		mu[2 * k + 1] = o[5 * k + 2]!;
 		ls[2 * k] = Math.min(2, Math.max(-4, o[5 * k + 3]!));
 		ls[2 * k + 1] = Math.min(2, Math.max(-4, o[5 * k + 4]!));
+	}
+	return { lw, mu, ls };
+};
+
+// A ball screen as it is set (screenSet in engine.ts: what the screener
+// sees then, in his own frame to the rim): fitted on every NBA ball screen
+// in 189 SportVU games, set by the action labeller's test. One mixture over
+// five - the log of 1 + tenths he stands on it; where he is when the time it
+// looks to is up, along his line to the rim and across it; where the man it
+// is for is when the ball leaves his hands, the same way (tens of feet):
+// weights, means and log spreads.
+export const screenOut = (
+	N: Nets,
+	x: Float32Array,
+): { lw: Float32Array; mu: Float32Array; ls: Float32Array } => {
+	const P = N.screenNet!;
+	const o = lin(lin(lin(x, P.l1, true), P.l2, true), P.o, false);
+	const lw = new Float32Array(SCR_KM);
+	const mu = new Float32Array(SCR_D * SCR_KM);
+	const ls = new Float32Array(SCR_D * SCR_KM);
+	for (let k = 0; k < SCR_KM; k++) {
+		const b = (1 + 2 * SCR_D) * k;
+		lw[k] = o[b]!;
+		for (let j = 0; j < SCR_D; j++) {
+			mu[SCR_D * k + j] = o[b + 1 + j]!;
+			ls[SCR_D * k + j] = Math.min(2, Math.max(-4, o[b + 1 + SCR_D + j]!));
+		}
 	}
 	return { lw, mu, ls };
 };

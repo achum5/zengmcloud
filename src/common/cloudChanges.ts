@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1513,
+		date: "2026-12-17",
+		text: "3D games: ball screens are really set now. The screener plants his feet and holds the screen, the ball handler comes off his hip and goes past him, and then the screener rolls to the rim or pops out the way NBA screeners do (learned from real NBA tracking of every ball screen).",
+	},
+	{
 		n: 1512,
 		date: "2026-12-17",
 		text: "Live scores at the top: a college game being played live now shows both schools' logos and abbreviations, the same as an NBA game, and says Half at halftime.",
