@@ -2318,17 +2318,21 @@ export const throughJumpers = (
 					!A.steady && A.face === undefined) {
 					const distance = len(A);
 					const ms = runMs(distance, TOP_RUN, 0, 1, vd);
-					const launch = off - ms;
 					const prev = moves[a - 1];
 					const origin = prev?.to ?? tr.start;
+					// A shorter gap can still fit the measured exit under
+					// the speed limit. Check the actual available stride.
+					let launch = Math.max(off - ms, ball[b]!.t0, prev?.t1 ?? 0);
+					for (const act of tr.acts) {
+						if (!act.flash && !act.quiet && act.t0 < A.t0) {
+							launch = Math.max(launch, act.t1);
+						}
+					}
 					if (
 						launch < A.t0 &&
-						launch >= Math.max(ball[b]!.t0, prev?.t1 ?? 0) &&
-						origin.x === A.from.x && origin.y === A.from.y &&
-						!tr.acts.some((act) => !act.flash && !act.quiet &&
-							act.t0 < A.t0 && act.t1 > launch)
+						origin.x === A.from.x && origin.y === A.from.y
 					) {
-						const stride = runShape(distance, ms / 1000, 0, vd);
+						const stride = runShape(distance, (off - launch) / 1000, 0, vd);
 						if (stride.v1 === vd && stride.vc <= TOP_RUN) {
 							A.t0 = launch;
 						}

@@ -349,6 +349,16 @@ describe("on through the catch", () => {
 				assert.strictEqual(air!.v0, drive!.v1);
 				const duration = (drive!.t1 - drive!.t0) / 1000;
 				assert.isAtMost(runShape(distance, duration, 0, drive!.v1).vc, 18);
+				// A catch can leave enough time for a legal peak even when
+				// the full acceleration and braking ramps won't fit.
+				const late = structuredClone(shooter);
+				late.acts.unshift(act(900, 1100, "catch"));
+				assert.strictEqual(throughJumpers(new Map([[5, late]]), ball), 1);
+				const [bounded, flight] = late.moves;
+				assert.strictEqual(bounded!.t0, 1100);
+				assert.strictEqual(bounded!.t1, 1830);
+				assert.strictEqual(flight!.v0, bounded!.v1);
+				assert.isAtMost(runShape(distance, 0.73, 0, bounded!.v1).vc, 18);
 				for (const obstacle of ["catch", "move"]) {
 					const busy = structuredClone(shooter);
 					const approach = busy.moves[0]!;
