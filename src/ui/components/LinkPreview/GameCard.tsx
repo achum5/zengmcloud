@@ -46,8 +46,9 @@ const BoxTable = ({ t, season }: { t: LinkPreviewTeam; season: number }) => (
 						key={i}
 						className={clsx(
 							BOX_PHONE_HIDES.has(BOX_STATS[i]!) && "lp-phone-hide",
-							// (Made-attempted, "13-21": wider.)
+							// (Made-attempted, "13-21", and minutes, "38:47": wider.)
 							BOX_SHOTS.has(BOX_STATS[i]!) && "lp-box-shot",
+							BOX_STATS[i] === "min" && "lp-box-min",
 						)}
 						title={col.desc}
 					>

@@ -730,15 +730,34 @@
 }
 .lp-box {
 	.lp-table {
+		// (Each stat as wide as its numbers, the same in both teams' tables;
+		// the names take what's left.)
 		table-layout: fixed;
+		th {
+			width: 2.5rem;
+		}
 		th:first-child {
-			width: 34%;
+			width: auto;
 		}
 		th:nth-child(2) {
-			width: 2rem;
+			width: 2.125rem;
+		}
+		th.lp-box-min {
+			width: 2.875rem;
 		}
 		th.lp-box-shot {
-			width: 11%;
+			width: 3rem;
+		}
+		@media (max-width: 575.98px) {
+			th {
+				width: 1.75rem;
+			}
+			th:nth-child(2) {
+				width: 1.625rem;
+			}
+			th.lp-box-shot {
+				width: 2.375rem;
+			}
 		}
 		td:first-child {
 			overflow: hidden;
