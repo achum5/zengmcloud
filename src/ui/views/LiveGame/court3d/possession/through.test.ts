@@ -1945,3 +1945,15 @@ test("drive spacing follows the acceleration and braking used in playback", () =
 		}
 	}
 });
+
+test("a drive from rest tracks the live defender gap even without waypoint speeds", () => {
+	const handler = track([{ ...run(0, 1500, 38, 22), anim: "dribble" }]);
+	const defender = track([{ ...run(0, 1500, 33, 17), anim: "shuffle" }]);
+	defender.team = 1;
+	const path = runShape(16, 1.5);
+	for (const t of [250, 750, 1250, 1430]) {
+		const x = spotAt(handler, t).x;
+		assert.closeTo(x, 38 - alongShape(path, t / 1000), 1e-6);
+		assert.closeTo(x - spotAt(defender, t).x, 5, 1e-6);
+	}
+});

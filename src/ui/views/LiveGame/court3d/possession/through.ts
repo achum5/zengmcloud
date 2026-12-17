@@ -759,7 +759,10 @@ const moveShape = (m: Move, distance: number) =>
 
 // Sample movement independently of the defensive animation so
 // contest planning preserves the gap through acceleration and braking.
-export const spotAt = (tr: Track, t: number): { x: number; y: number } => {
+export const spotAt = (tr: Track, t: number): { x: number; y: number } =>
+	sampleSpot(tr, t, false);
+
+const sampleSpot = (tr: Track, t: number, planningPickup: boolean) => {
 	let at = tr.start;
 	for (const m of tr.moves) {
 		if (m.t0 > t) {
@@ -767,7 +770,8 @@ export const spotAt = (tr: Track, t: number): { x: number; y: number } => {
 		}
 		if (t < m.t1 && m.t1 > m.t0) {
 			// Before pickup planning, an unpaced dribble still has a provisional stop.
-			const provisional = m.anim === "dribble" && !m.steady && !m.v0 && !m.v1;
+			const provisional =
+				planningPickup && m.anim === "dribble" && !m.steady && !m.v0 && !m.v1;
 			// Constant-speed flight is already linear. Preserve exact release coordinates.
 			const L = provisional ? 0 : len(m);
 			const uniform =
@@ -2117,7 +2121,9 @@ export const throughJumpers = (
 			off - A.t1 <= DRIFT_BACK &&
 			len(A) >= DRIFT_OWN &&
 			isStepBackMove(tr, A);
-		const B = spotAt(tr, off - DRIFT_BACK);
+		// Detect the approach before applying its planned stop. Otherwise the
+		// provisional braking curve can hide a live drive from the gather.
+		const B = sampleSpot(tr, off - DRIFT_BACK, true);
 		const recentDrive =
 			A !== undefined &&
 			A.t1 > off - DRIFT_BACK &&
