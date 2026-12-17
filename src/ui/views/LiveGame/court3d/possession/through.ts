@@ -2736,8 +2736,8 @@ const DRIVE_AT = 0.5;
 const DRIVE_PACE = 18;
 const DRIVE_SLACK = 150;
 
-// Every such drive set off on later - all of it, the legs of it one into
-// the next (round a screen, say) taken quicker together. How many.
+// Carry speed through connected drive legs. Delay the start only when
+// the drive has time to spare. Return the number of drives changed.
 export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 	let n = 0;
 	for (const tr of tracks.values()) {
@@ -2843,14 +2843,33 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				return Math.max(0, duration - need);
 			});
 			const delay = savings.reduce((sum, saved) => sum + saved, 0);
-			if (delay <= DRIVE_SLACK) {
-				i = j;
-				continue;
+			// A drive already at pace still needs continuous velocity. Keep
+			// its timing and reject joins that would force the evaluator
+			// to fall back to a different constant speed on either side.
+			const retime = delay > DRIVE_SLACK;
+			if (!retime) {
+				let carries = false;
+				const fits = legs.every((o, q) => {
+					const entering = speeds[q]! > 0;
+					const leaving = q + 1 < legs.length && speeds[q + 1]! > 0;
+					if (!entering && !leaving) {
+						return true;
+					}
+					carries = true;
+					const v0 = o.v0 ?? speeds[q]!;
+					const v1 = o.v1 ?? speeds[q + 1]!;
+					const shape = runShape(len(o), (o.t1 - o.t0) / 1000, v0, v1);
+					return shape.v0 === v0 && shape.v1 === v1;
+				});
+				if (!carries || !fits) {
+					i = j;
+					continue;
+				}
 			}
 			let shift = 0;
 			for (let q = j; q >= i; q--) {
 				const o = moves[q]!;
-				const saved = savings[q - i]!;
+				const saved = retime ? savings[q - i]! : 0;
 				const entry = speeds[q - i]!;
 				if (entry > 0) {
 					moves[q - 1]!.v1 = entry;

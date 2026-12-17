@@ -1800,3 +1800,33 @@ test("a drive brakes across short final legs into the scheduled pickup", () => {
 	}
 	assert.strictEqual(throughDrives(tracks), 0);
 });
+
+test("a drive already at pace carries through a waypoint without delaying pickup", () => {
+	for (const side of [-1, 0, 1]) {
+		const drive = track([
+			{
+				...run(0, 750, 38, 32),
+				from: { x: 38, y: 20 + side * 2 },
+				anim: "dribble",
+			},
+			{ ...run(750, 1600, 32, 22), anim: "dribble", v1: 5.7 },
+		]);
+		const tracks = new Map([[1, drive]]);
+		const planted = structuredClone(drive);
+		planted.moves[0]!.v1 = 0;
+		assert.strictEqual(throughDrives(new Map([[1, planted]])), 0);
+		assert.strictEqual(planted.moves[0]!.v1, 0);
+		throughDrives(tracks);
+		const [a, b] = drive.moves;
+		const incoming = runShape(Math.hypot(6, side * 2), 0.75, 0, a!.v1);
+		const outgoing = runShape(10, 0.85, b!.v0, b!.v1);
+		assert.isAbove(paceAlong(incoming, 0.75), 0);
+		assert.closeTo(paceAlong(incoming, 0.75), paceAlong(outgoing, 0), 1e-6);
+		assert.closeTo(paceAlong(outgoing, 0.85), 5.7, 1e-6);
+		assert.strictEqual(a!.t0, 0);
+		assert.strictEqual(a!.t1, 750);
+		assert.strictEqual(b!.t0, 750);
+		assert.strictEqual(b!.t1, 1600);
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
+});
