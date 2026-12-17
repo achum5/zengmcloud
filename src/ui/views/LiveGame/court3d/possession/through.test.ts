@@ -973,7 +973,7 @@ describe("closing out through the shot", () => {
 		return d;
 	};
 
-	const riseGap = (x: number, y: number, angle: number) => {
+	const riseGap = (x: number, y: number, angle: number, continuous = false) => {
 		// Upper-decile off-dribble drift across the closeout before release.
 		const speed = 4.5;
 		const at = (t: number) => ({
@@ -997,6 +997,9 @@ describe("closing out through the shot", () => {
 			[2, d],
 		]);
 		assert.strictEqual(throughContests(tracks, shot), 1);
+		if (continuous) {
+			assert.strictEqual(d.moves[0]!.t1, off);
+		}
 		let gap = Infinity;
 		for (let t = off; t <= 2000; t++) {
 			const a = spotAt(shooter, t);
@@ -1008,6 +1011,10 @@ describe("closing out through the shot", () => {
 
 	test("keeps a drifting shooter clear of an early contest throughout the rise", () => {
 		assert.isAtLeast(riseGap(61.6, 24.7, 0.7), 1.5 - 1e-6);
+	});
+
+	test("an intermediate closeout pace clears the rise when both extremes fail", () => {
+		assert.isAtLeast(riseGap(61.2, 24.02, 1.2, true), 1.5 - 1e-6);
 	});
 
 	test("retains the moving contest when the rise cannot fully clear", () => {

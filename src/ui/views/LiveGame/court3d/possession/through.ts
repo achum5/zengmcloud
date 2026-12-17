@@ -1276,7 +1276,25 @@ const upThrough = (
 		// At a lower speed he takes off closer to the release spot and
 		// can cross a rising shooter's path. Try the full pace first.
 		if (!plan(lo)) {
-			return false;
+			// The moving shooter can block both extremes but leave a
+			// middle pace clear. Bracket it before adding a stop and lunge.
+			if (!rise || rise.t >= r) {
+				return false;
+			}
+			const step = (hi - lo) / 8;
+			let found = false;
+			for (let i = 7; i > 0; i--) {
+				const pace = lo + i * step;
+				if (plan(pace)) {
+					lo = pace;
+					found = true;
+					break;
+				}
+				hi = pace;
+			}
+			if (!found) {
+				return false;
+			}
 		}
 		for (let i = 0; i < 12; i++) {
 			const v = (lo + hi) / 2;
