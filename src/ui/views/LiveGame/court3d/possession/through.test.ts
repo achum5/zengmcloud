@@ -312,6 +312,42 @@ describe("on through the catch", () => {
 		}
 	});
 
+	test("a hard pull-up checks approach speed before taking the drawn drift", () => {
+		const pickup = 1650;
+		for (const sign of [-1, 1]) {
+			const shooter = track(
+				[
+					{ ...run(600, pickup, 22 + sign * 14.75, 22), anim: "dribble" },
+					stand(pickup, 4000, 22),
+				],
+				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+			);
+			shooter.pid = 5;
+			const tracks = new Map([[5, shooter]]);
+			const ball: BallSeg[] = [
+				{ kind: "hold", t0: 0, pid: 5, style: "dribble" },
+				{ kind: "hold", t0: pickup, pid: 5, style: "hold" },
+				{
+					kind: "fly",
+					t0: 2100,
+					t1: 2950,
+					from: { pid: 5 },
+					to: { x: 5.25, y: 25, z: 10 },
+				},
+			];
+			assert.strictEqual(throughPullUps(tracks, ball), 0);
+			assert.strictEqual(throughJumpers(tracks, ball), 1);
+			const drive = shooter.moves[0]!;
+			const air = shooter.moves[1]!;
+			assert.strictEqual(drive.t1, 1830);
+			assert.strictEqual(air.t0, drive.t1);
+			assert.strictEqual(air.v0, 3.8);
+			const stride = runShape(14.75, 1.23, drive.v0, drive.v1);
+			assert.isAtMost(stride.vc, 18);
+			assert.strictEqual(stride.v1, air.v0);
+		}
+	});
+
 	test("a provisional stop does not cap drift on a moving pull-up", () => {
 		// Same upper-decile SportVU drift draw on either side of the
 		// last pickup that fits a separate stop before takeoff.
