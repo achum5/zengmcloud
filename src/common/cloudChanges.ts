@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1500,
+		date: "2026-12-17",
+		text: "3D highlights, plays you tap on a game's page and Nightly Recap games now open faster: a clip is drawn in the plain look phones use when they need room, with simple heads, small jersey lettering, coarser pictures around the court and a painted crowd. It stays that way for the whole clip, so nothing sharpens or swaps in the middle of a play.",
+	},
+	{
 		n: 1499,
 		date: "2026-12-17",
 		text: "A player's quick look now shows the top of his page: his number, position, team, age, height and weight with his Overall and Potential on his team's colors, then his contract, draft and college, all his ratings laid out like his page, and his Summary line for this season and his career.",

@@ -64,6 +64,7 @@ import {
 	useFaces,
 	useViewSize,
 } from "./broadcast.ts";
+import { clipLean } from "./detail.ts";
 import {
 	pageStarting,
 	startFirstHere,
@@ -605,6 +606,11 @@ const CourtHere = ({
 	useLayoutEffect(() => {
 		rendered.current = timed.current ? renderEnds() : undefined;
 	});
+	// A CLIP (a court to a line): drawn at the lean step, from before
+	// anything of it is asked for - its men's heads, its pictures - to its
+	// last frame (see detail.ts clipLean).
+	const clip = until !== undefined;
+	useLayoutEffect(() => (clip ? clipLean() : undefined), [clip]);
 	// THE WALL between the court and the page (see wall.ts): what the page
 	// says kept till the court is made to hear it - on this thread, or on
 	// one of its own (see the court, below).

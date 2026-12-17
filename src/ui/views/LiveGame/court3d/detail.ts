@@ -54,6 +54,12 @@ export type DetailStep = {
 	// Heads with depth made and drawn (see faces.ts deepNext): false, every
 	// man's head as it was drawn before they had depth.
 	deepHeads: boolean;
+	// The crowd as the people rendered in Blender (see fanPictures.ts - the
+	// stands' put together on the card, bowlGl.ts; the courtside seats',
+	// arena.ts; the scorer's table's) and each with a face of his own (see
+	// crowdFaces.ts) - or painted, a head of skin each: nothing of the
+	// crowd's pictures fetched, put together, painted or waited for.
+	crowd: boolean;
 };
 // (A picture as wide as a frame at a broadcast's shape: no finer than the
 // frame could ever show it - see gpu/cardSize.ts.)
@@ -67,27 +73,33 @@ export const LEAN_STEP: DetailStep = {
 	frame: 0.6e6,
 	lettering: 0,
 	deepHeads: false,
+	crowd: false,
 };
 export const PHONE_STEPS: readonly DetailStep[] = [
 	LEAN_STEP,
-	{ pictures: 640, frame: 0.6e6, lettering: 1, deepHeads: true },
-	{ pictures: 896, frame: 0.7e6, lettering: 1, deepHeads: true },
+	{ pictures: 640, frame: 0.6e6, lettering: 1, deepHeads: true, crowd: true },
+	{ pictures: 896, frame: 0.7e6, lettering: 1, deepHeads: true, crowd: true },
 	{
 		pictures: acrossFor(PHONE_FRAME),
 		frame: PHONE_FRAME,
 		lettering: 2,
 		deepHeads: true,
+		crowd: true,
 	},
 ];
 // (The step a game begins on when nothing needs the room: the one above
 // the lean step, where there is one.)
 const begunAt = (l: Ladder) => (l.steps[0]!.deepHeads ? 0 : 1);
-const COMPUTER_STEPS: readonly DetailStep[] = [
+// (A computer's: its lean step only ever a clip's - see CLIPS - and one
+// top step, as it always drew.)
+export const COMPUTER_STEPS: readonly DetailStep[] = [
+	{ ...LEAN_STEP, frame: COMPUTER_FRAME },
 	{
 		pictures: acrossFor(COMPUTER_FRAME),
 		frame: COMPUTER_FRAME,
 		lettering: 2,
 		deepHeads: true,
+		crowd: true,
 	},
 ];
 
@@ -98,6 +110,9 @@ export const CALM_MS = 20_000;
 
 type Ladder = {
 	steps: readonly DetailStep[];
+	// A phone's: to the lean step when it needs the room (a game built
+	// beside the page) - a computer's only for a clip.
+	needs: boolean;
 	at: number;
 	// When it last stepped, when the browser was last short of memory, and
 	// when something was last being staged for it.
@@ -117,9 +132,11 @@ const ladderHere = (): Ladder => {
 		onMemoryShort(() => stepDown());
 	}
 	if (!ladder) {
-		const steps = coarseHere() ? PHONE_STEPS : COMPUTER_STEPS;
+		const phone = coarseHere();
+		const steps = phone ? PHONE_STEPS : COMPUTER_STEPS;
 		ladder = {
 			steps,
+			needs: phone,
 			at: steps[0]!.deepHeads ? 0 : 1,
 			changedAt: performance.now(),
 			shortAt: -Infinity,
@@ -130,6 +147,38 @@ const ladderHere = (): Ladder => {
 	}
 	return ladder;
 };
+
+// A CLIP ON THE PAGE - a highlight played on its own, a play picked from a
+// list, a recap's game (a court to a line: see Court3D's `until`): drawn at
+// the lean step from its first frame to its last, on every device. A clip is
+// a few seconds of a game, tapped to be seen now, and most of what a game's
+// start makes is what it is never on long enough to need: every man's head
+// with depth (a worker making them for the length of a game), his lettering
+// whole, the pictures round the court at their finest. All of it made and
+// sent the card before its first frame, or meanwhile, in the clip's own
+// frames. So a clip is drawn plainly, as a phone that needs the room draws
+// a game (Alex, 2026-12-17: highlights and game recaps "the extremely
+// coarsened versions so then they load incredibly quickly") - and never
+// stepped up while it is on: a step up sends the card its pictures again,
+// in the middle of the play. (Said by each clip's court as it comes up;
+// the call that comes back, once it is gone.)
+let clips = 0;
+export const clipLean = (): (() => void) => {
+	clips += 1;
+	const l = ladderHere();
+	if (l.at > 0 && !l.steps[0]!.deepHeads) {
+		moveTo(l, 0, performance.now(), "a clip");
+	}
+	let done = false;
+	return () => {
+		if (!done) {
+			done = true;
+			clips -= 1;
+		}
+	};
+};
+// (Whether there is a lean step to go to, and a clip on it.)
+const clipNow = (l: Ladder) => clips > 0 && !l.steps[0]!.deepHeads;
 
 // The step now.
 export const detailNow = (): DetailStep => {
@@ -153,9 +202,11 @@ let frameAt = -Infinity;
 export const leanNow = (): boolean => {
 	const l = ladderHere();
 	return (
-		!l.steps[0]!.deepHeads &&
-		(buildingNow() ||
-			(!l.steps[l.at]!.deepHeads && performance.now() - frameAt < LIVE_MS))
+		clipNow(l) ||
+		(l.needs &&
+			!l.steps[0]!.deepHeads &&
+			(buildingNow() ||
+				(!l.steps[l.at]!.deepHeads && performance.now() - frameAt < LIVE_MS)))
 	);
 };
 
@@ -170,15 +221,21 @@ export const detailChanges = (): number => ladderHere().changes;
 
 const describe = (s: DetailStep) =>
 	!s.deepHeads
-		? `lean: heads as drawn, lettering from its small copy, pictures ${s.pictures} px across`
+		? `lean: heads as drawn, lettering from its small copy, the crowd painted, pictures ${s.pictures} px across`
 		: `pictures ${s.pictures} px across, frames ${(s.frame / 1e6).toFixed(2)} million pixels, lettering whole from ${s.lettering === 2 ? "a quarter" : "half"} size`;
 // (Told of each step taken: see faces.ts, its heads with depth held or
 // made again.)
 const onChange: (() => void)[] = [];
-export const onDetailChange = (fn: () => void) => {
+export const onDetailChange = (fn: () => void): (() => void) => {
 	onChange.push(fn);
+	return () => {
+		const i = onChange.indexOf(fn);
+		if (i >= 0) {
+			onChange.splice(i, 1);
+		}
+	};
 };
-const moveTo = (l: Ladder, at: number, now: number, why: string) => {
+function moveTo(l: Ladder, at: number, now: number, why: string) {
 	l.at = at;
 	l.changedAt = now;
 	l.moved = true;
@@ -186,10 +243,10 @@ const moveTo = (l: Ladder, at: number, now: number, why: string) => {
 	logLine(
 		`detail step ${at + 1} of ${l.steps.length} (${describe(l.steps[at]!)}): ${why}`,
 	);
-	for (const fn of onChange) {
+	for (const fn of onChange.slice()) {
 		fn();
 	}
-};
+}
 // (Short of memory, or the page over its budget: a step down, at once -
 // its pictures sent again smaller at the next frame. Short of memory: to
 // the bottom, the lean step on a phone.)
@@ -197,8 +254,10 @@ const stepDown = (why = "the browser short of memory", bottom = true) => {
 	const l = ladderHere();
 	const now = performance.now();
 	l.shortAt = now;
-	if (l.at > 0) {
-		moveTo(l, bottom ? 0 : l.at - 1, now, why);
+	// (A computer's lean step a clip's alone.)
+	const floor = l.needs ? 0 : begunAt(l);
+	if (l.at > floor) {
+		moveTo(l, bottom ? floor : l.at - 1, now, why);
 	}
 };
 // THE PAGE'S BUDGET (see phoneBudget.ts, held.ts pageRoom), read every so
@@ -231,9 +290,9 @@ export const detailFromBottom = () => {
 	const l = ladderHere();
 	const now = performance.now();
 	l.changedAt = now;
-	const at = buildingNow() ? 0 : begunAt(l);
+	const at = clipNow(l) || (l.needs && buildingNow()) ? 0 : begunAt(l);
 	if (l.at !== at) {
-		moveTo(l, at, now, "a game begun");
+		moveTo(l, at, now, clipNow(l) ? "a clip begun" : "a game begun");
 	}
 };
 
@@ -251,13 +310,14 @@ export const detailFrame = (now: number, quiet: boolean): boolean => {
 	const building = buildingNow();
 	if (building) {
 		l.stagedAt = now;
-		if (l.at > 0 && !l.steps[0]!.deepHeads) {
+		if (l.needs && l.at > 0 && !l.steps[0]!.deepHeads) {
 			moveTo(l, 0, now, "a game being built beside the page");
 		}
 	}
 	const roomLeft = roomNow(now);
 	if (
 		quiet &&
+		!clipNow(l) &&
 		l.at < l.steps.length - 1 &&
 		!memoryShort() &&
 		roomLeft >= STEP_ROOM &&
@@ -288,9 +348,11 @@ export const detailTest = {
 		room = Infinity;
 		const l = ladderHere();
 		l.steps = phone ? PHONE_STEPS : COMPUTER_STEPS;
+		l.needs = phone;
 		l.at = begunAt(l);
 	},
 	reset: () => {
+		clips = 0;
 		ladder = undefined;
 		roomAt = -Infinity;
 		room = Infinity;

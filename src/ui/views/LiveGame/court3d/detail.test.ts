@@ -1,10 +1,13 @@
 import { afterEach, assert, beforeEach, describe, test } from "vitest";
 import {
 	CALM_MS,
+	clipLean,
 	detailAt,
 	detailFrame,
+	detailFromBottom,
 	detailNow,
 	detailTest,
+	leanNow,
 	PHONE_STEPS,
 } from "./detail.ts";
 import {
@@ -95,11 +98,48 @@ describe("3D: step of detail", () => {
 		assert.isFalse(detailFrame(performance.now() + 1000, true));
 	});
 
-	test("a computer: at its top, always", () => {
+	test("a computer: at its top, always - a game built beside it or not", () => {
 		detailTest.phone(false);
-		assert.deepEqual(detailAt(), { at: 0, of: 1 });
+		assert.deepEqual(detailAt(), { at: 1, of: 2 });
+		const builder = {};
+		workerUp(builder, "builder");
 		assert.isFalse(detailFrame(performance.now() + 10 * CALM_MS, true));
+		workerDown(builder);
 		assert.strictEqual(detailNow().frame, 2.6e6);
+		assert.isTrue(detailNow().crowd);
+		assert.isFalse(leanNow());
+		// (Short of memory: still its top - its lean step a clip's alone.)
+		for (let at = 0; at < 1000; at += 150) {
+			memoryTest.full(at);
+		}
+		assert.strictEqual(detailAt().at, 1);
+	});
+
+	test("a clip: the lean step from its first frame to its last, on any device", () => {
+		for (const phone of [true, false]) {
+			detailTest.phone(phone);
+			const t0 = performance.now();
+			const done = clipLean();
+			assert.strictEqual(detailAt().at, 0);
+			assert.isTrue(leanNow());
+			assert.isFalse(detailNow().deepHeads);
+			assert.isFalse(detailNow().crowd);
+			assert.strictEqual(detailNow().lettering, 0);
+			// (Its frames begun: still there - and never a step up while it
+			// is on, however quiet and calm.)
+			detailFromBottom();
+			assert.strictEqual(detailAt().at, 0);
+			detailFrame(t0, true);
+			assert.isFalse(detailFrame(t0 + 10 * CALM_MS, true));
+			assert.strictEqual(detailAt().at, 0);
+			// Gone: the next game begins where a game begins.
+			done();
+			done();
+			detailFromBottom();
+			assert.strictEqual(detailAt().at, 1);
+			assert.isFalse(leanNow());
+			detailTest.reset();
+		}
 	});
 
 	test("pictures round the game sent coarser, and again finer a step up", () => {

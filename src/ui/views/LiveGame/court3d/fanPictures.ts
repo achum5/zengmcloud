@@ -7,6 +7,7 @@ import {
 	sourceSize,
 } from "./canvases.ts";
 import { FAN_MODELS, FAN_PARTS } from "./bowlFanModels.ts";
+import { detailNow } from "./detail.ts";
 import { KEEP_MS, unusedFor } from "./letGo.ts";
 
 // THE CROWD'S PEOPLE RENDERED IN BLENDER (tools/court3d-arena/fans.py), ON
@@ -86,8 +87,10 @@ export const fanHair = (r: number, female: boolean, kid: boolean) =>
 // them from (see bowlGl.ts FAN3D_FRAG - the same).
 export const FAN_SOFT = 0.75;
 
-// (The painted people, not these - to set the two side by side:
-// localStorage court3dFans "painted", looked at once a second.)
+// THE PAINTED PEOPLE, NOT THESE: at a step of detail that draws the crowd
+// plainly (see detail.ts - a clip's, a phone's that needs the room), and -
+// to set the two side by side - localStorage court3dFans "painted", looked
+// at once a second.
 let paintedSeen = -Infinity;
 let painted = false;
 export const paintedFansAsked = () => {
@@ -100,7 +103,7 @@ export const paintedFansAsked = () => {
 			painted = false;
 		}
 	}
-	return painted;
+	return painted || !detailNow().crowd;
 };
 
 export type FanSheet = {

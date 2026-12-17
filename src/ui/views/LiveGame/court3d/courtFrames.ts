@@ -1,5 +1,5 @@
 import { coarseHere } from "./here.ts";
-import { detailFrame, detailFromBottom } from "./detail.ts";
+import { detailFrame, detailFromBottom, detailNow } from "./detail.ts";
 import { picturesAgain } from "./gpu/cardSize.ts";
 import { blobOf, type PicCanvas, pen2d } from "./canvases.ts";
 import {
@@ -1845,7 +1845,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				// (The arena, and the crowd's faces - the building painted
 				// again with them - waited for longer: see WARM_ARENA_MS.)
 				const arena =
-					!lk.faced && crowdFacesComing() ? "crowd's faces" : gpu?.coming;
+					!lk.faced && detailNow().crowd && crowdFacesComing()
+						? "crowd's faces"
+						: gpu?.coming;
 				const making =
 					gpu && stillMaking(gpu.gl)
 						? "programs"

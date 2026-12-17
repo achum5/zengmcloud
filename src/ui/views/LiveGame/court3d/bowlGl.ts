@@ -790,7 +790,10 @@ type Card = {
 	seats: Prog;
 	fans: Prog;
 	// The people rendered in Blender (unless they won't compile here):
-	// each put together once a game, then drawn.
+	// each put together once a game, then drawn - their programs made the
+	// first time they are wanted (see people): never, where the crowd is
+	// only ever painted (a clip's - see detail.ts).
+	people: () => boolean;
 	fans3d?: Prog;
 	fanBake?: Prog;
 	bakeVao?: WebGLVertexArrayObject;
@@ -1083,8 +1086,6 @@ const onto = (
 	if (!shell || !seats || !fans || !cardP) {
 		return null;
 	}
-	const fans3d = compile(gl, FAN3D_VERT, FAN3D_FRAG);
-	const fanBake = compile(gl, FANBAKE_VERT, FANBAKE_FRAG);
 	// The shell.
 	const shellVao = gl.createVertexArray();
 	gl.bindVertexArray(shellVao);
@@ -1214,20 +1215,12 @@ const onto = (
 		return vao;
 	};
 	const fanVao = fanVaoOf(fans);
-	const fan3dVao = fans3d ? fanVaoOf(fans3d) : undefined;
 	const fanInstOf = (prog: Prog) =>
 		instOf(gl, prog, [
 			["aSeat", seatBuf, 4, gl.SHORT, false, 8],
 			["aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4],
 			["aFan", fanBuf, 4, gl.UNSIGNED_SHORT, false, 8],
 		]);
-	let bakeVao: WebGLVertexArrayObject | undefined;
-	if (fanBake) {
-		bakeVao = gl.createVertexArray();
-		gl.bindVertexArray(bakeVao);
-		attrib(gl, fanBake, "aCorner", cornerBuf, 2, gl.FLOAT, false, 8, 0);
-		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, quadBuf);
-	}
 	// The pictures laid in it.
 	const cardVao = gl.createVertexArray();
 	gl.bindVertexArray(cardVao);
@@ -1268,8 +1261,33 @@ const onto = (
 	}
 	gl.useProgram(fans.p);
 	gl.uniform1i(fans.u("uAtlas"), 3);
-	const { cells, size } = FAN_SHEET;
-	if (fans3d) {
+	gl.useProgram(cardP.p);
+	gl.uniform1i(cardP.u("uPic"), 4);
+	const pal = gl.createTexture();
+	gl.bindTexture(gl.TEXTURE_2D, pal);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+
+	// THE PEOPLE RENDERED IN BLENDER, ONTO THE CARD: the first time they are
+	// wanted (see paint), not before - two programs, and what each reads.
+	let peopleTried = false;
+	const people = (): boolean => {
+		if (peopleTried) {
+			return !!c.fans3d;
+		}
+		peopleTried = true;
+		const fans3d = compile(gl, FAN3D_VERT, FAN3D_FRAG);
+		const fanBake = compile(gl, FANBAKE_VERT, FANBAKE_FRAG);
+		if (!fans3d || !fanBake) {
+			return false;
+		}
+		const fan3dVao = fanVaoOf(fans3d);
+		const bakeVao = gl.createVertexArray();
+		gl.bindVertexArray(bakeVao);
+		attrib(gl, fanBake, "aCorner", cornerBuf, 2, gl.FLOAT, false, 8, 0);
+		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, quadBuf);
+		gl.bindVertexArray(null);
+		const { cells, size } = FAN_SHEET;
 		gl.useProgram(fans3d.p);
 		gl.uniform1i(fans3d.u("uTone"), 0);
 		gl.uniform1i(fans3d.u("uBakedFans"), 6);
@@ -1282,8 +1300,6 @@ const onto = (
 			fans3d.u("uCellFt"),
 			cells.flatMap((c) => [c.cols, c.left, c.w, c.h]),
 		);
-	}
-	if (fanBake) {
 		gl.useProgram(fanBake.p);
 		gl.uniform1i(fanBake.u("uSheets"), 6);
 		gl.uniform1i(fanBake.u("uPal"), 7);
@@ -1296,13 +1312,13 @@ const onto = (
 			cells.map((c) => c.cols),
 		);
 		gl.uniform2f(fanBake.u("uSheet"), size[0], size[1]);
-	}
-	gl.useProgram(cardP.p);
-	gl.uniform1i(cardP.u("uPic"), 4);
-	const pal = gl.createTexture();
-	gl.bindTexture(gl.TEXTURE_2D, pal);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+		c.fans3d = fans3d;
+		c.fanBake = fanBake;
+		c.fan3dVao = fan3dVao;
+		c.bakeVao = bakeVao;
+		c.fan3dInst = fanInstOf(fans3d);
+		return true;
+	};
 
 	const c: Card = {
 		gl,
@@ -1310,9 +1326,7 @@ const onto = (
 		shell,
 		seats,
 		fans,
-		...(fans3d && fan3dVao && fanBake && bakeVao
-			? { fans3d, fan3dVao, fanBake, bakeVao }
-			: {}),
+		people,
 		pal,
 		card: cardP,
 		shellVao,
@@ -1320,7 +1334,7 @@ const onto = (
 		fanVao,
 		seatInst,
 		fanInst: fanInstOf(fans),
-		fan3dInst: fans3d ? fanInstOf(fans3d) : [],
+		fan3dInst: [],
 		cardVao,
 		cardBuf,
 		fanBuf,
@@ -2153,10 +2167,10 @@ const paint = (
 	// they are not yet - painted till they are. Painted, too, under a test
 	// of the card: see gpu/bench.ts.)
 	const bake =
-		c.fans3d &&
-		look.crowd.pool.palette &&
+		!!look.crowd.pool.palette &&
 		!paintedFansAsked() &&
-		benchStep()?.cut !== "fans";
+		benchStep()?.cut !== "fans" &&
+		c.people();
 	const baked = bake ? bakedOf(c, look.crowd.pool) : undefined;
 	// (In true perspective, even for the upright main camera: the floor is
 	// the same either way, and the stands behind the baskets, upright, stood

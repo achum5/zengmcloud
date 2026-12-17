@@ -1,3 +1,4 @@
+import { detailNow, onDetailChange } from "./detail.ts";
 import {
 	isCollegeGid,
 	isSchoolTid,
@@ -690,6 +691,9 @@ export const makeCourtLooks = ({
 				shoeArts += 1;
 				touch();
 			});
+			// (The step of detail changed: the crowd's faces wanted now, say
+			// - see onFans.)
+			const offDetail = onDetailChange(touch);
 			// ITS START, ONE THING AT A TIME: the heads with depth of the men
 			// not on the floor (the benches', the crew's) held till the game's
 			// first part is staged - or the pregame show is over, or
@@ -709,6 +713,7 @@ export const makeCourtLooks = ({
 				soon = undefined;
 				ends.abort();
 				offShoes();
+				offDetail();
 				clearTimeout(most);
 				laterGo?.();
 				laterGo = undefined;
@@ -1333,9 +1338,12 @@ export const makeCourtLooks = ({
 			};
 		});
 		const inGymNow = gymOn;
-		onFans.run([inGymNow], () => {
+		// (A crowd drawn plainly - see detail.ts: faces made for it only once
+		// the step draws them, the ones already made used meanwhile.)
+		const crowdNow = detailNow().crowd;
+		onFans.run([inGymNow, crowdNow], () => {
 			// (Nobody in a gym - see gymGame.ts.)
-			if (inGymNow) {
+			if (inGymNow || !crowdNow) {
 				return;
 			}
 			let alive = true;
