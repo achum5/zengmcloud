@@ -1618,10 +1618,16 @@ const shoulderOf = (
 // HIS NECK UNDER HIS HEAD (the court's own head, drawn over him - see
 // figure.ts drawHead): up into it, so far short of its middle (head radii),
 // not stopping under his jaw - side on, his head sits on it rather than
-// perched on the end of it - and so much thicker than the mesh's own, under
-// a head drawn as big as his is.
+// perched on the end of it - and as thick as his head is big (poses.ts
+// ATHLETE `head`, a share of his height): half of it the mesh's own neck,
+// the rest growing with his head, so a head drawn bigger than life sits on
+// a neck to carry it (1.2 times the mesh's under a head 0.084 of him, 0.95
+// under one 0.0525 of him).
 const NECK_UNDER = 0.2;
-const NECK_GIRTH = 1.2;
+const NECK_OWN = 0.533;
+const NECK_PER_HEAD = 7.94;
+export const neckGirth = (headOfH: number) =>
+	NECK_OWN + NECK_PER_HEAD * headOfH;
 // THE PIECES OF A MAN, POSED, KEPT (see poseBones): each body piece's own
 // frame and stretch, all of them in the mesh's order (his fingers' too, as
 // last posed - see handRig.ts poseFingers), and the frames worked out on
@@ -1739,7 +1745,7 @@ export const poseBones = (
 		0.6,
 		(apart(sk.head, sk.chest) - body.headR * NECK_UNDER) / (NECK_REST * H),
 	);
-	const neckG = girth * NECK_GIRTH;
+	const neckG = girth * neckGirth(body.headR / H);
 	torso("pelvis");
 	between(fr.spine1!.fr, pelvis, chest, 0.25);
 	torso("spine1");

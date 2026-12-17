@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1502,
+		date: "2026-12-17",
+		text: "3D games: players' heads are a little smaller on their bodies - still big and stylized, just not as oversized - with necks to match, and long hair still falls to the shoulders.",
+	},
+	{
 		n: 1501,
 		date: "2026-12-17",
 		text: "3D games: players who catch the ball don't start dribbling every time anymore. Like NBA players, they often hold it, look and pass or shoot, and when they do put it on the floor it's when NBA players did, going by how long they've had it, how soon they'll let it go, how fast they're moving and where the defense is. Half-court touches have fewer dribbles, 2.0 instead of 2.25.",

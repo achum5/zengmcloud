@@ -337,12 +337,26 @@ describe("3D poses", () => {
 		const tall = skeleton(bodyOf(84), poseAt("ready", 0));
 		const short = skeleton(bodyOf(72), poseAt("ready", 0));
 		assert.isAbove(tall.head.u, short.head.u);
-		// And about as tall as he is, settled into his knees - a couple of
-		// inches under it: his head is smaller than the cartoon's was, and
-		// nothing else of him any longer (see ATHLETE).
+		// And near as tall as he is, settled into his knees - some inches
+		// under it: his head is smaller than the cartoon's was, and nothing
+		// else of him any longer (see ATHLETE).
 		const top = tall.head.u + bodyOf(84).headR;
-		assert.closeTo(top, 7, 0.5);
-		assert.isAbove(top, 6.5);
+		assert.closeTo(top, 6.7, 0.5);
+		assert.isAbove(top, 6.3);
+	});
+
+	test("his head a little under a fifth of him: bigger than life, not a child's", () => {
+		for (const hgt of [72, 78, 84]) {
+			const b = bodyOf(hgt);
+			const sk = skeleton(b, poseAt("easy", 0));
+			// (Crown to chin as his face is drawn: 2.45 head radii, its middle
+			// 0.15 of one over his head's - see gpu/heads3d.ts.)
+			const crown = sk.head.u + b.headR * 1.375;
+			const chin = sk.head.u - b.headR * 1.075;
+			const share = (crown - chin) / crown;
+			assert.isAbove(share, 0.17, `${hgt}`);
+			assert.isBelow(share, 0.2, `${hgt}`);
+		}
 	});
 
 	// Each move's hands are placed round where it lets the ball go and where
