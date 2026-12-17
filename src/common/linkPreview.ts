@@ -44,6 +44,7 @@ export type LinkPreviewPlayer = {
 	injury?: { type: string; gamesRemaining: number };
 	// A team's man: his rating (coarse when the league shows them so).
 	ovr?: number;
+	per?: number;
 };
 
 export type LinkPreviewTeam = {
@@ -91,6 +92,10 @@ export type LinkPreviewGame = {
 	spread?: number;
 	total?: number;
 	network?: string;
+	// Still to come: the two teams' seasons per game and their regular
+	// season against each other (home first), as the Playoff Series page
+	// shows a series'.
+	matchup?: Pick<View<"playoffSeries">, "meetings" | "seasonRecord" | "totals">;
 };
 
 // A stat with where it ranks in the league ("112.3, 4th").

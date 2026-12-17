@@ -5,6 +5,7 @@ import { RankTag } from "../SchoolRank.tsx";
 import { bannerColors, matchupVars } from "../TeamBanner.tsx";
 import { formatGameDate } from "../../../common/calendarDates.ts";
 import { PlayerLine } from "./parts.tsx";
+import { RegularSeason, TeamStats } from "../../views/PlayoffSeries.tsx";
 import { getCols } from "../../../common/getCols.ts";
 import { FourFactors } from "../BoxScoreWrapper.tsx";
 import { formatBoxScoreStat } from "../BoxScoreRow.basketball.tsx";
@@ -170,6 +171,26 @@ export const GameCard = ({
 	const line = lineText(game);
 	const showPlayers = rows.some((t) => t.players.length > 0);
 	const showBox = final && rows.every((t) => t.box && t.totals);
+	const matchup = final ? undefined : game.matchup;
+	const bothSeasons = matchup?.totals.every(Boolean);
+	const met = matchup && (matchup.meetings.length > 0 || matchup.seasonRecord);
+	const mid =
+		matchup && (bothSeasons || met) ? (
+			<div className="lp-page lp-rail lp-matchup-mid">
+				{bothSeasons ? (
+					<TeamStats totals={matchup.totals} teams={game.teams} />
+				) : null}
+				{met ? (
+					<RegularSeason
+						linked={false}
+						meetings={matchup.meetings}
+						season={game.season}
+						seasonRecord={matchup.seasonRecord}
+						teams={game.teams}
+					/>
+				) : null}
+			</div>
+		) : null;
 
 	return (
 		<>
@@ -257,19 +278,28 @@ export const GameCard = ({
 				</div>
 			) : null}
 			{showPlayers ? (
-				<div className="lp-cols">
-					{rows.map((t) => (
-						<div key={t.tid} className="lp-col">
+				// (Still to come: each side's five at its end, the two seasons
+				// side by side and the season between them in the middle, as a
+				// series' page has them; on a phone, under the fives.)
+				<div className={mid ? "lp-cols lp-matchup" : "lp-cols"}>
+					{rows.map((t, i) => (
+						<div
+							key={t.tid}
+							className="lp-col"
+							style={mid ? { gridArea: i === 0 ? "away" : "home" } : undefined}
+						>
 							{t.players.map((p) => (
 								<PlayerLine
 									key={p.pid}
 									p={p}
 									season={game.season}
 									averages={!final}
+									showPos={!final}
 								/>
 							))}
 						</div>
 					))}
+					{mid}
 				</div>
 			) : null}
 		</>

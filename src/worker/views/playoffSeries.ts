@@ -14,7 +14,7 @@ import { getTopPlayers, getUpcoming } from "./schedule.ts";
 import { season as seasonCore } from "../core/index.ts";
 import { betterSeedHome } from "../../common/sportsbookOdds.ts";
 import { getAutoRecapsForGids } from "../util/getDayGamesForRecap.ts";
-import getWinner from "../../common/getWinner.ts";
+import { seasonMeetings } from "./seasonMeetings.ts";
 import type { Game, PlayoffSeries } from "../../common/types.ts";
 import { seriesPlayerTables } from "./playoffSeriesTables.ts";
 import { isSchoolTid } from "../../common/college.ts";
@@ -452,52 +452,12 @@ export default defineView({
 		}
 
 		// The regular season between them that year.
-		const meetings = (
-			await idb.merged.games.getAll(
-				{ season },
-				{
-					map: (game) =>
-						!game.playoffs &&
-						game.won &&
-						game.lost &&
-						!gate?.hidden.has(game.gid) &&
-						[tid, opp].includes(game.teams[0].tid) &&
-						[tid, opp].includes(game.teams[1].tid)
-							? {
-									gid: game.gid,
-									day: game.day,
-									date: game.date,
-									overtimes: game.overtimes,
-									numPeriods: game.numPeriods,
-									teams: [
-										{ tid: game.teams[0].tid, pts: game.teams[0].pts },
-										{ tid: game.teams[1].tid, pts: game.teams[1].pts },
-									] as const,
-									winner: getWinner(game.teams),
-								}
-							: undefined,
-				},
-			)
-		)
-			.filter((game) => game !== undefined)
-			.sort((a, b) => (a.day ?? 0) - (b.day ?? 0) || a.gid - b.gid);
-		// The record, from the head-to-head table, which outlives the box
-		// scores. From home's side.
-		let seasonRecord: { won: number; lost: number; tied: number } | undefined;
-		const headToHead = await idb.merged.headToHeads.get(season);
-		if (headToHead) {
-			const lo = Math.min(home.tid, away.tid);
-			const hi = Math.max(home.tid, away.tid);
-			const info = headToHead.regularSeason[lo]?.[hi];
-			if (info) {
-				const won = info.won + info.otw;
-				const lost = info.lost + info.otl;
-				seasonRecord =
-					lo === home.tid
-						? { won, lost, tied: info.tied }
-						: { won: lost, lost: won, tied: info.tied };
-			}
-		}
+		const { meetings, seasonRecord } = await seasonMeetings(
+			season,
+			home.tid,
+			away.tid,
+			gate?.hidden,
+		);
 
 		// Every other time these two met in the playoffs.
 		const pastMeetings: {

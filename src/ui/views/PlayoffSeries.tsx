@@ -380,12 +380,21 @@ export const Leaders = ({
 	);
 };
 
+// Two teams side by side (home first), per game: a series' games, or an
+// upcoming game's two teams' seasons (its quick look, see LinkPreview).
+export type CompareTeam = {
+	abbrev: string;
+	imgURL?: string;
+	imgURLSmall?: string;
+	tid: number;
+};
+
 export const TeamStats = ({
 	totals,
 	teams,
 }: {
 	totals: (SeriesTeamTotals | undefined)[];
-	teams: Props["teams"];
+	teams: readonly [CompareTeam, CompareTeam];
 }) => {
 	const [home, away] = teams;
 	const [h, a] = totals;
@@ -444,12 +453,17 @@ export const TeamStats = ({
 	);
 };
 
-const RegularSeason = ({
+// (The page's, and an upcoming game's quick look's, unlinked.)
+export const RegularSeason = ({
+	linked = true,
 	meetings,
 	seasonRecord,
 	teams,
 	season,
-}: Pick<Props, "meetings" | "seasonRecord" | "teams" | "season">) => {
+}: Pick<Props, "meetings" | "seasonRecord" | "season"> & {
+	linked?: boolean;
+	teams: readonly [CompareTeam, CompareTeam];
+}) => {
 	const [home, away] = teams;
 	const byTid = new Map(teams.map((t) => [t.tid, t]));
 	if (!seasonRecord && meetings.length === 0) {
@@ -470,14 +484,18 @@ const RegularSeason = ({
 		<RailCard
 			title="Regular season"
 			className="lh-o4"
-			more={{
-				href: helpers.leagueUrl([
-					"rivalry",
-					`${home.abbrev}_${home.tid}`,
-					`${away.abbrev}_${away.tid}`,
-				]),
-				text: "All-time",
-			}}
+			more={
+				linked
+					? {
+							href: helpers.leagueUrl([
+								"rivalry",
+								`${home.abbrev}_${home.tid}`,
+								`${away.abbrev}_${away.tid}`,
+							]),
+							text: "All-time",
+						}
+					: undefined
+			}
 		>
 			{record ? <div className="ps-record">{record}</div> : null}
 			{meetings.length > 0 ? (
@@ -489,13 +507,18 @@ const RegularSeason = ({
 						const ot = helpers.overtimeText(game.overtimes, game.numPeriods);
 						return (
 							<li key={game.gid} className="ps-meeting">
-								<a
-									href={helpers.leagueUrl([
-										"game_log",
-										`${h.abbrev}_${h.tid}`,
-										season,
-										game.gid,
-									])}
+								<Leader
+									className="ps-meeting-game"
+									href={
+										linked
+											? helpers.leagueUrl([
+													"game_log",
+													`${h.abbrev}_${h.tid}`,
+													season,
+													game.gid,
+												])
+											: undefined
+									}
 								>
 									<span className="ps-meeting-when">
 										{game.date
@@ -512,7 +535,7 @@ const RegularSeason = ({
 									{ot ? (
 										<span className="text-body-secondary">{ot}</span>
 									) : null}
-								</a>
+								</Leader>
 							</li>
 						);
 					})}

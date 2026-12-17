@@ -17,7 +17,12 @@ import { collegeClassLabel, isSchoolTid } from "../../common/college.ts";
 import { season as seasonCore } from "../core/index.ts";
 import { getLiveGate, liveScheduleRow } from "../util/liveGameGate.ts";
 import { makeAbbrevsUnique, setTeamInfo } from "../views/gameLog.ts";
-import { getTopPlayers, getUpcoming } from "../views/schedule.ts";
+import { getUpcoming } from "../views/schedule.ts";
+import { seasonMeetings } from "../views/seasonMeetings.ts";
+import { rosterOf } from "../util/rosterOf.ts";
+import { lineupSlotOrder } from "../../common/lineupSlots.ts";
+import { player, team } from "../core/index.ts";
+import type { SeriesTeamTotals } from "../views/playoffSeries.ts";
 import { collegeScheduleShown } from "../core/collegeLevel/proDays.ts";
 import { isCollegeGid } from "../../common/college.ts";
 import { isAllStarTid } from "../../common/specialGames.ts";
@@ -51,7 +56,6 @@ import { contractToSummary } from "../core/contract/index.ts";
 // team's (or a school's) page, run as it runs when opened (views/roster.ts);
 // a player's, as the ratings/stats popover has him.
 
-const PLAYERS_PER_TEAM = 3;
 const BOX_ROWS = 5;
 
 // A played game's side, as its box score has it: the rows of its best by Game
@@ -127,45 +131,91 @@ const playedGame = async (game: Game): Promise<LinkPreviewGame> => {
 	};
 };
 
-// Each side's three best by rating, with their averages, as the Daily
-// Schedule's cards pick them (getTopPlayers).
-const keyPlayers = async (
-	tids: [number, number],
-	day: number | undefined,
-): Promise<[LinkPreviewPlayer[], LinkPreviewPlayer[]]> => {
-	if (__SPORT !== "basketball" || tids.some((tid) => tid < 0)) {
-		return [[], []];
+// Each side's starting five going in: its healthy men in its lineup's order
+// (rosterOrder, as the game sim takes them), shown 1 to 5 (lineupSlotOrder),
+// with their ratings and averages.
+const startersOf = async (tid: number): Promise<LinkPreviewPlayer[]> => {
+	if (__SPORT !== "basketball" || tid < 0) {
+		return [];
 	}
-	const top = await getTopPlayers<any[]>(
-		undefined,
-		PLAYERS_PER_TEAM,
-		day,
-		tids,
+	const roster = orderBy(
+		(await rosterOf(tid)).filter((p) => p.injury.gamesRemaining === 0),
+		(p) => p.rosterOrder,
+	).slice(0, g.get("numPlayersOnCourt"));
+	const players = await player.formatAll(roster, {
+		attrs: ["pid", "name", "injury"],
+		ratings: ["ovr", "pos"],
+		season: g.get("season"),
+		stats: ["pts", "trb", "ast", "per"],
+		showNoStats: true,
+		showRookies: true,
+		tid,
+		fuzz: true,
+		level: isSchoolTid(tid) ? "college" : "pro",
+	});
+	return lineupSlotOrder(
+		players.map((p: any): LinkPreviewPlayer => ({
+			pid: p.pid,
+			name: p.name,
+			pos: p.ratings.pos,
+			ovr: p.ratings.ovr,
+			pts: p.stats.pts ?? 0,
+			trb: p.stats.trb ?? 0,
+			ast: p.stats.ast ?? 0,
+			per: p.stats.per ?? 0,
+		})),
+		(p) => p.pos,
 	);
-	if (top.type !== "byTid") {
-		return [[], []];
+};
+
+// An upcoming game's two teams' seasons, per game, and their regular season
+// against each other: the Playoff Series page's Team stats and Regular
+// season, for these two (home first).
+const MATCHUP_STATS = [
+	"gp",
+	"pts",
+	"fg",
+	"fga",
+	"tp",
+	"tpa",
+	"ft",
+	"fta",
+	"orb",
+	"drb",
+	"ast",
+	"tov",
+	"stl",
+	"blk",
+] as const;
+
+const matchupOf = async (
+	season: number,
+	homeTid: number,
+	awayTid: number,
+): Promise<LinkPreviewGame["matchup"]> => {
+	if (__SPORT !== "basketball") {
+		return undefined;
 	}
-	const of = (tid: number) =>
-		orderBy(top.playersByTid[tid] ?? [], (p: any) => p.ratings.ovr, "desc").map(
-			(p: any): LinkPreviewPlayer => ({
-				pid: p.pid,
-				name: p.name,
-				pos: p.ratings.pos,
-				pts: p.stats.pts ?? 0,
-				trb: p.stats.trb ?? 0,
-				ast: p.stats.ast ?? 0,
-				injury:
-					p.injury.gamesRemaining > 0
-						? {
-								type: p.injury.type,
-								// (Days on the calendar, as the roster's badge.)
-								gamesRemaining:
-									p.injury.daysRemaining ?? p.injury.gamesRemaining,
-							}
-						: undefined,
-			}),
-		);
-	return [of(tids[0]), of(tids[1])];
+	const totals = await Promise.all(
+		[homeTid, awayTid].map(async (tid) => {
+			const [t] = await team.getFormattedAll({
+				attrs: ["tid"],
+				stats: [...MATCHUP_STATS],
+				season,
+				tid,
+				statType: "totals",
+			});
+			const stats = t?.stats as Record<string, number> | undefined;
+			return stats && (stats.gp ?? 0) > 0
+				? ({ tid, ...stats } as unknown as SeriesTeamTotals)
+				: undefined;
+		}),
+	);
+	const gate = await getLiveGate();
+	return {
+		totals,
+		...(await seasonMeetings(season, homeTid, awayTid, gate.hidden)),
+	};
 };
 
 // A team as a schedule row has it: its name and logo from the league's (a
@@ -203,9 +253,13 @@ const upcomingGame = async (
 	},
 	status: "live" | "upcoming",
 ): Promise<LinkPreviewGame> => {
-	const players = await keyPlayers(
-		[row.teams[0].tid, row.teams[1].tid],
-		row.day,
+	const players = await Promise.all(
+		row.teams.map((t: { tid: number }) => startersOf(t.tid)),
+	);
+	const matchup = await matchupOf(
+		row.season,
+		row.teams[0].tid,
+		row.teams[1].tid,
 	);
 	const colors = await Promise.all(
 		row.teams.map(
@@ -236,6 +290,7 @@ const upcomingGame = async (
 		spread: row.spread,
 		total: row.total,
 		network: row.national?.network,
+		matchup,
 	};
 };
 

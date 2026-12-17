@@ -124,6 +124,9 @@ const Card = ({
 		preview.kind === "day" ||
 		preview.kind === "rivalry";
 
+	// (A game still to come: its two fives and the matchup between them.)
+	const widest = preview.kind === "game" && preview.status !== "final";
+
 	// A held card is tapped to open what it shows; a hovered one is only a look.
 	return shown.touch ? (
 		<a
@@ -131,6 +134,7 @@ const Card = ({
 			className={clsx("link-preview link-preview-touch", {
 				"link-preview-wide": wide,
 				"link-preview-wider": wider,
+				"link-preview-widest": widest,
 			})}
 			href={shown.href}
 			style={style}
@@ -143,6 +147,7 @@ const Card = ({
 			className={clsx("link-preview", {
 				"link-preview-wide": wide,
 				"link-preview-wider": wider,
+				"link-preview-widest": widest,
 			})}
 			role="tooltip"
 			style={style}

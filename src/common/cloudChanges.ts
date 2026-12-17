@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1508,
+		date: "2026-12-17",
+		text: "A game still to come now shows more in its quick look: each team's starting five, point guard to center, with every player's position, rating and PTS, REB, AST and PER, the two teams' per-game stats side by side, and how they've done against each other this season.",
+	},
+	{
 		n: 1507,
 		date: "2026-12-17",
 		text: "3D games: when players are shown with their flat drawn faces instead of 3D heads (on phones while the game is still loading or short on memory), those faces are back to their old, bigger size. 3D heads keep the new, slightly smaller size.",
