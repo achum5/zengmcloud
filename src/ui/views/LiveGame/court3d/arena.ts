@@ -1863,7 +1863,9 @@ export const courtsideFor = (
 		arms: 1 | 2;
 		towel: boolean;
 	}[] = [];
-	sheetAsked("courtside", COURTSIDE_SHEET);
+	// (Let go of once this has read them: see fanPictures.ts.)
+	const reader = {};
+	sheetAsked("courtside", COURTSIDE_SHEET, reader);
 	const rngNear = makeCourtRng(
 		`courtside near|${home?.abbrev ?? home?.name ?? ""}|${away?.abbrev ?? away?.name ?? ""}`,
 	);
@@ -2113,7 +2115,7 @@ export const courtsideFor = (
 	const paint3dSteps = function* (
 		bare: boolean,
 	): Generator<unknown, CourtsideAtlases, void> {
-		const px3 = yield* sheetPixelSteps("courtside", COURTSIDE_SHEET);
+		const px3 = yield* sheetPixelSteps("courtside", COURTSIDE_SHEET, reader);
 		if (!px3) {
 			return yield* paintSteps(bare);
 		}
@@ -2997,26 +2999,40 @@ const paintScreen = (
 };
 
 // Every screen, for the boards along the front of the stands and the ribbon
-// round the upper deck - painted once a game, switched between as it goes.
+// round the upper deck - each painted the first time it is shown, then kept
+// for the game, switched between as it goes. (All fourteen of each painted
+// at once till 2026-12-17: 56 pictures, 11 MB of a phone's page all game,
+// most of them never shown.)
 export type BoardSet = "wall" | "ribbon" | "end" | "table";
+const whenShown = (
+	paint: (screen: BoardScreen) => PicCanvas,
+): Record<BoardScreen, PicCanvas> => {
+	const out = {} as Record<BoardScreen, PicCanvas>;
+	for (const screen of BOARD_SCREENS) {
+		let made: PicCanvas | undefined;
+		Object.defineProperty(out, screen, {
+			enumerable: true,
+			get: () => (made ??= paint(screen)),
+		});
+	}
+	return out;
+};
 export const paintBoards = (
 	home: ArenaTeam | undefined,
 	away?: ArenaTeam,
 	ads?: ArenaAd[],
-): Record<BoardSet, Record<BoardScreen, PicCanvas>> => {
-	const out = { wall: {}, ribbon: {}, end: {}, table: {} } as Record<
-		BoardSet,
-		Record<BoardScreen, PicCanvas>
-	>;
-	for (const screen of BOARD_SCREENS) {
-		out.end[screen] = paintScreen(
+): Record<BoardSet, Record<BoardScreen, PicCanvas>> => ({
+	end: whenShown((screen) =>
+		paintScreen(
 			END_WALL[0].w,
 			END_WALL[0].h,
 			END_WALL[0].w / (END_Y1 - END_Y0),
 			screen,
 			home,
 			ads,
-		);
+		),
+	),
+	table: whenShown((screen) => {
 		// The scorer's table is one long LED board too.
 		// (An ad the length of the table, as one is on a real one.)
 		const table = paintScreen(
@@ -3037,26 +3053,22 @@ export const paintBoards = (
 		tctx.fillRect(0, table.height - edge, table.width, edge);
 		tctx.fillStyle = "#3a3c43";
 		tctx.fillRect(0, 0, table.width, Math.max(1, Math.round(edge * 0.25)));
-		out.table[screen] = table;
-		out.wall[screen] = paintScreen(
+		return table;
+	}),
+	wall: whenShown((screen) =>
+		paintScreen(
 			LED_WALL.w,
 			LED_WALL.h,
 			LED_WALL.w / (X1 - X0),
 			screen,
 			home,
 			ads,
-		);
-		out.ribbon[screen] = paintScreen(
-			RIBBON.w,
-			RIBBON.h,
-			RIBBON.w / (X1 - X0),
-			screen,
-			home,
-			ads,
-		);
-	}
-	return out;
-};
+		),
+	),
+	ribbon: whenShown((screen) =>
+		paintScreen(RIBBON.w, RIBBON.h, RIBBON.w / (X1 - X0), screen, home, ads),
+	),
+});
 
 // ---- the rafters -------------------------------------------------------------
 

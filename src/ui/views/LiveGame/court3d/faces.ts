@@ -20,6 +20,7 @@ import {
 	type HeadPlan,
 } from "./faceLayers.ts";
 import { LOOK as GL_LOOK } from "./gpu/look.ts";
+import { leanNow, onDetailChange } from "./detail.ts";
 import { roomFor } from "./held.ts";
 import { PHONE_PAGE_MB } from "./phoneBudget.ts";
 import { logFailed, logLine } from "./runLog.ts";
@@ -362,8 +363,30 @@ const withoutDepth = (job: DeepJob) => {
 		);
 	}
 };
+// AND NONE MADE AT THE LEAN STEP (see detail.ts): a phone that needs the
+// room - a game being built beside the page, the browser short of memory -
+// draws every head as it was drawn before; those asked for wait, and are
+// made once it is out of it.
+// (Looked at again as the step changes, and now and then meanwhile - a
+// game's frames stopped, its page gone or out of sight.)
+let leanHeard = false;
+let leanLook: ReturnType<typeof setTimeout> | undefined;
+const leanHere = () => {
+	if (!leanHeard) {
+		leanHeard = true;
+		onDetailChange(() => deepNext());
+	}
+	const lean = leanNow();
+	if (lean && !leanLook && deepJobs.length > 0) {
+		leanLook = setTimeout(() => {
+			leanLook = undefined;
+			deepNext();
+		}, 2500);
+	}
+	return lean;
+};
 const deepNext = () => {
-	let job = paging || heldShort ? undefined : firstJob();
+	let job = paging || heldShort || leanHere() ? undefined : firstJob();
 	while (job && job.rank > 0 && !roomFor("heads", HEAD_BYTES)) {
 		withoutDepth(job);
 		job = firstJob();

@@ -1,5 +1,5 @@
 import { coarseHere } from "./here.ts";
-import { pageRoom, workersUpAs } from "./held.ts";
+import { buildingNow, pageRoom, workersUpAs } from "./held.ts";
 import { memoryShort, onMemoryShort } from "./memory.ts";
 import { logLine } from "./runLog.ts";
 
@@ -21,6 +21,20 @@ import { logLine } from "./runLog.ts";
 // The top step is how a phone drew it before (2026-12-16); a computer is
 // always at its own top, as it was.
 //
+// AND BELOW ALL OF THAT, ON A PHONE THAT NEEDS THE ROOM: THE LEAN STEP.
+// A game built beside the page (its builder up, or about to be: a few
+// hundred MB of the tab while it works) or the browser short of memory:
+// the phone goes straight to it, and draws the game plainly - every man's
+// head as it was drawn before heads had depth (none made meanwhile: no
+// worker making them, none of their pictures on the page or the card), his
+// lettering from its small copy only, the pictures round the game coarser
+// still. Out of it as from any step: once nothing has been built and the
+// browser not short for a while (Alex, 2026-12-17: "cut and drastically
+// simplify all of the big costers like heads, but only if the phone needs
+// the room"). The page and a builder together did not fit on an iPhone
+// even with one builder (Alex's log, build 1400: memory short 0.3 s after
+// it began, the page gone 11 s later).
+//
 // Every holder of something drawn reads its share of the step from here
 // (see gpu/cardSize.ts for the pictures, resolution.ts for the frame,
 // gpu/men.ts for the lettering) - none of them keeps its own.
@@ -37,6 +51,9 @@ export type DetailStep = {
 	// the size he would fill the screen at, at the top step) - the rest
 	// read from its smaller copy only.
 	lettering: number;
+	// Heads with depth made and drawn (see faces.ts deepNext): false, every
+	// man's head as it was drawn before they had depth.
+	deepHeads: boolean;
 };
 // (A picture as wide as a frame at a broadcast's shape: no finer than the
 // frame could ever show it - see gpu/cardSize.ts.)
@@ -44,16 +61,33 @@ const WIDEST = 16 / 9;
 const acrossFor = (frame: number) => Math.ceil(Math.sqrt(frame * WIDEST));
 const PHONE_FRAME = 0.8e6;
 const COMPUTER_FRAME = 2.6e6;
+// (The lean step: see above.)
+export const LEAN_STEP: DetailStep = {
+	pictures: 512,
+	frame: 0.6e6,
+	lettering: 0,
+	deepHeads: false,
+};
 export const PHONE_STEPS: readonly DetailStep[] = [
-	{ pictures: 640, frame: 0.6e6, lettering: 1 },
-	{ pictures: 896, frame: 0.7e6, lettering: 1 },
-	{ pictures: acrossFor(PHONE_FRAME), frame: PHONE_FRAME, lettering: 2 },
+	LEAN_STEP,
+	{ pictures: 640, frame: 0.6e6, lettering: 1, deepHeads: true },
+	{ pictures: 896, frame: 0.7e6, lettering: 1, deepHeads: true },
+	{
+		pictures: acrossFor(PHONE_FRAME),
+		frame: PHONE_FRAME,
+		lettering: 2,
+		deepHeads: true,
+	},
 ];
+// (The step a game begins on when nothing needs the room: the one above
+// the lean step, where there is one.)
+const begunAt = (l: Ladder) => (l.steps[0]!.deepHeads ? 0 : 1);
 const COMPUTER_STEPS: readonly DetailStep[] = [
 	{
 		pictures: acrossFor(COMPUTER_FRAME),
 		frame: COMPUTER_FRAME,
 		lettering: 2,
+		deepHeads: true,
 	},
 ];
 
@@ -86,7 +120,7 @@ const ladderHere = (): Ladder => {
 		const steps = coarseHere() ? PHONE_STEPS : COMPUTER_STEPS;
 		ladder = {
 			steps,
-			at: 0,
+			at: steps[0]!.deepHeads ? 0 : 1,
 			changedAt: performance.now(),
 			shortAt: -Infinity,
 			stagedAt: -Infinity,
@@ -108,6 +142,23 @@ export const detailTop = (): DetailStep => {
 	const l = ladderHere();
 	return l.steps.at(-1)!;
 };
+// WHETHER A PHONE IS LEAN NOW (see above): a game being built - from the
+// moment it is asked for, before the court's first frame (the heads of a
+// game's start asked for with its page) - or at its lean step while a game
+// is drawn (its frames reading the ladder). Anything else on a page (a
+// player's gear, a picture of a team) is drawn as it always is.
+const LIVE_MS = 2000;
+// (When a game's frame last read the ladder.)
+let frameAt = -Infinity;
+export const leanNow = (): boolean => {
+	const l = ladderHere();
+	return (
+		!l.steps[0]!.deepHeads &&
+		(buildingNow() ||
+			(!l.steps[l.at]!.deepHeads && performance.now() - frameAt < LIVE_MS))
+	);
+};
+
 // (Which step, of how many: for the log and the meter.)
 export const detailAt = (): { at: number; of: number } => {
 	const l = ladderHere();
@@ -118,7 +169,15 @@ export const detailAt = (): { at: number; of: number } => {
 export const detailChanges = (): number => ladderHere().changes;
 
 const describe = (s: DetailStep) =>
-	`pictures ${s.pictures} px across, frames ${(s.frame / 1e6).toFixed(2)} million pixels, lettering whole from ${s.lettering === 2 ? "a quarter" : "half"} size`;
+	!s.deepHeads
+		? `lean: heads as drawn, lettering from its small copy, pictures ${s.pictures} px across`
+		: `pictures ${s.pictures} px across, frames ${(s.frame / 1e6).toFixed(2)} million pixels, lettering whole from ${s.lettering === 2 ? "a quarter" : "half"} size`;
+// (Told of each step taken: see faces.ts, its heads with depth held or
+// made again.)
+const onChange: (() => void)[] = [];
+export const onDetailChange = (fn: () => void) => {
+	onChange.push(fn);
+};
 const moveTo = (l: Ladder, at: number, now: number, why: string) => {
 	l.at = at;
 	l.changedAt = now;
@@ -127,15 +186,19 @@ const moveTo = (l: Ladder, at: number, now: number, why: string) => {
 	logLine(
 		`detail step ${at + 1} of ${l.steps.length} (${describe(l.steps[at]!)}): ${why}`,
 	);
+	for (const fn of onChange) {
+		fn();
+	}
 };
 // (Short of memory, or the page over its budget: a step down, at once -
-// its pictures sent again smaller at the next frame.)
-const stepDown = (why = "the browser short of memory") => {
+// its pictures sent again smaller at the next frame. Short of memory: to
+// the bottom, the lean step on a phone.)
+const stepDown = (why = "the browser short of memory", bottom = true) => {
 	const l = ladderHere();
 	const now = performance.now();
 	l.shortAt = now;
 	if (l.at > 0) {
-		moveTo(l, l.at - 1, now, why);
+		moveTo(l, bottom ? 0 : l.at - 1, now, why);
 	}
 };
 // THE PAGE'S BUDGET (see phoneBudget.ts, held.ts pageRoom), read every so
@@ -152,20 +215,25 @@ const roomNow = (now: number) => {
 		roomAt = now;
 		room = pageRoom();
 		if (room < 0) {
-			stepDown(`the page over its budget by ${Math.round(-room / 2 ** 20)} MB`);
+			stepDown(
+				`the page over its budget by ${Math.round(-room / 2 ** 20)} MB`,
+				false,
+			);
 		}
 	}
 	return room;
 };
 
 // A GAME BEGUN ON THIS PAGE: from the bottom step again - a game's start,
-// its staging, is when a phone is shortest of memory.
+// its staging, is when a phone is shortest of memory (the lean step under
+// it if it is being built: see detailFrame).
 export const detailFromBottom = () => {
 	const l = ladderHere();
 	const now = performance.now();
 	l.changedAt = now;
-	if (l.at > 0) {
-		moveTo(l, 0, now, "a game begun");
+	const at = buildingNow() ? 0 : begunAt(l);
+	if (l.at !== at) {
+		moveTo(l, at, now, "a game begun");
 	}
 };
 
@@ -175,8 +243,17 @@ export const detailFromBottom = () => {
 // gpu/cardSize.ts picturesAgain) - and the step after a step down, too.
 export const detailFrame = (now: number, quiet: boolean): boolean => {
 	const l = ladderHere();
+	frameAt = performance.now();
 	if (workersUpAs("builder") > 0 || workersUpAs("heads") > 0) {
 		l.stagedAt = now;
+	}
+	// A game being built beside the page: the lean step, at once.
+	const building = buildingNow();
+	if (building) {
+		l.stagedAt = now;
+		if (l.at > 0 && !l.steps[0]!.deepHeads) {
+			moveTo(l, 0, now, "a game being built beside the page");
+		}
 	}
 	const roomLeft = roomNow(now);
 	if (
@@ -211,7 +288,7 @@ export const detailTest = {
 		room = Infinity;
 		const l = ladderHere();
 		l.steps = phone ? PHONE_STEPS : COMPUTER_STEPS;
-		l.at = 0;
+		l.at = begunAt(l);
 	},
 	reset: () => {
 		ladder = undefined;

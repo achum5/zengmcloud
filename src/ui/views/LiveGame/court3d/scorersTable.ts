@@ -149,7 +149,9 @@ export const scorersTableFor = (
 		model: number;
 		colors: Record<(typeof FAN_PARTS)[number], string>;
 	}[] = [];
-	sheetAsked("courtside", COURTSIDE_SHEET);
+	// (Let go of once this has read them: see fanPictures.ts.)
+	const reader = {};
+	sheetAsked("courtside", COURTSIDE_SHEET, reader);
 	for (const x of FRONT_X) {
 		people.push({
 			at: { x: x + (rng() - 0.5) * 0.3, y: TABLE_SEAT_Y, z: 0 },
@@ -274,7 +276,7 @@ export const scorersTableFor = (
 	);
 	let real: TablePics | undefined;
 	const paintReal = (): TablePics | undefined => {
-		const px3 = sheetPixels("courtside", COURTSIDE_SHEET);
+		const px3 = sheetPixels("courtside", COURTSIDE_SHEET, reader);
 		if (!px3) {
 			return undefined;
 		}

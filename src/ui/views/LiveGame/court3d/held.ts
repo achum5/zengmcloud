@@ -287,6 +287,26 @@ export const workersUpAs = (role: WorkerRole): number => {
 	return n;
 };
 
+// A GAME TO BE BUILT FOR A PAGE, ITS BUILDER NOT UP YET: held till the
+// page's own start is over (see stageCourt.ts START ORDER) - a builder all
+// the same as far as the page's room goes (see detail.ts: what the page
+// does without while one is up). What this gives back: no longer waiting.
+const buildsWaiting = new Set<object>();
+export const buildWaits = (): (() => void) => {
+	const k = {};
+	buildsWaiting.add(k);
+	return () => {
+		buildsWaiting.delete(k);
+	};
+};
+// (For a test: none waiting - whatever other tests left waiting.)
+export const buildsWaitingClear = () => {
+	buildsWaiting.clear();
+};
+// (A game being built here now, or about to be.)
+export const buildingNow = (): boolean =>
+	workersUpAs("builder") > 0 || buildsWaiting.size > 0;
+
 // THE CARD'S OWN COUNT (see gpu/glCount.ts), when the meter keeps one:
 // its pictures and points, bytes.
 type CardHeld = () => { pics: number; points: number };

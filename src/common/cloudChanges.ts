@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1495,
+		date: "2026-12-17",
+		text: "3D games on phones now go lean whenever the phone needs the room: while the game is still being built beside the picture, or when the phone runs short of memory, every player's head is drawn the old way (no heads with depth made), jersey lettering comes from its small copy, and the arena's pictures are a bit coarser. Once the game is built and memory is calm, the full detail comes back on its own. Phones also no longer keep the courtside fans' big source pictures after they're used, and the arena's LED board screens are painted only when shown. Computers are unchanged.",
+	},
+	{
 		n: 1494,
 		date: "2026-12-17",
 		text: "3D games: players in a set play now get where the play sends them more like NBA players do, the screener, the man he screens for and both defenders, about a foot closer to their spots on average. Also fixed: a pass that gets stolen is no longer thrown over the top straight off the dribble from waist height.",

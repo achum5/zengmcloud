@@ -1,4 +1,4 @@
-import { afterEach, assert, describe, test } from "vitest";
+import { afterEach, assert, beforeEach, describe, test } from "vitest";
 import {
 	CALM_MS,
 	detailAt,
@@ -7,7 +7,12 @@ import {
 	detailTest,
 	PHONE_STEPS,
 } from "./detail.ts";
-import { workerDown, workerUp } from "./held.ts";
+import {
+	buildWaits,
+	buildsWaitingClear,
+	workerDown,
+	workerUp,
+} from "./held.ts";
 import { memoryTest } from "./memory.ts";
 import { pictureMost, picturesAgain, sendPicture } from "./gpu/cardSize.ts";
 import { CARD_SCALES, makeCardRes, sizeCard } from "./resolution.ts";
@@ -16,6 +21,9 @@ import { CARD_SCALES, makeCardRes, sizeCard } from "./resolution.ts";
 // only with room for it and at a quiet moment, and back down at once when
 // the browser is short of memory.
 describe("3D: step of detail", () => {
+	beforeEach(() => {
+		buildsWaitingClear();
+	});
 	afterEach(() => {
 		memoryTest.reset();
 		detailTest.reset();
@@ -24,29 +32,51 @@ describe("3D: step of detail", () => {
 	test("a phone begins coarse; a step up only quiet, calm, nothing staged", () => {
 		detailTest.phone(true);
 		const t0 = performance.now();
-		assert.strictEqual(detailAt().at, 0);
-		assert.deepEqual(detailNow(), PHONE_STEPS[0]);
+		assert.strictEqual(detailAt().at, 1);
+		assert.deepEqual(detailNow(), PHONE_STEPS[1]);
 		// (Too soon.)
 		assert.isFalse(detailFrame(t0 + 1000, true));
 		// (Calm long enough, but the ball live.)
 		assert.isFalse(detailFrame(t0 + CALM_MS + 1000, false));
 		// (A game's builder up - and down only a moment ago.)
+		// - the lean step at once, its pictures sent again.)
 		const builder = {};
 		workerUp(builder, "builder");
-		assert.isFalse(detailFrame(t0 + CALM_MS + 1000, true));
+		assert.isTrue(detailFrame(t0 + CALM_MS + 1000, true));
+		assert.strictEqual(detailAt().at, 0);
+		assert.isFalse(detailNow().deepHeads);
 		workerDown(builder);
 		assert.isFalse(detailFrame(t0 + CALM_MS + 2000, true));
-		// Quiet, calm, nothing staged a while: up a step - its pictures sent
-		// again.
+		// (Whatever another test's staging left waiting meanwhile, not this.)
+		buildsWaitingClear();
+		// Quiet, calm, nothing built a while: out of the lean step.
 		assert.isTrue(detailFrame(t0 + 2 * CALM_MS + 1000, true));
 		assert.strictEqual(detailAt().at, 1);
-		// (And not again till it has been calm a while at it.)
-		assert.isFalse(detailFrame(t0 + 2 * CALM_MS + 2000, true));
+		assert.isTrue(detailNow().deepHeads);
+		// Quiet, calm, nothing staged a while: up a step - its pictures sent
+		// again.
 		assert.isTrue(detailFrame(t0 + 3 * CALM_MS + 2000, true));
 		assert.strictEqual(detailAt().at, 2);
+		// (And not again till it has been calm a while at it.)
+		assert.isFalse(detailFrame(t0 + 3 * CALM_MS + 3000, true));
+		assert.isTrue(detailFrame(t0 + 4 * CALM_MS + 3000, true));
+		assert.strictEqual(detailAt().at, 3);
 		// The top: a phone as it was.
 		assert.strictEqual(detailNow().frame, 0.8e6);
-		assert.isFalse(detailFrame(t0 + 5 * CALM_MS, true));
+		assert.isFalse(detailFrame(t0 + 6 * CALM_MS, true));
+	});
+
+	test("a game waiting to be built: the lean step, out once it is built", () => {
+		detailTest.phone(true);
+		const t0 = performance.now();
+		const done = buildWaits();
+		assert.isTrue(detailFrame(t0 + 1000, false));
+		assert.isFalse(detailNow().deepHeads);
+		assert.strictEqual(detailNow().lettering, 0);
+		done();
+		assert.isFalse(detailFrame(t0 + CALM_MS, true));
+		assert.isTrue(detailFrame(t0 + CALM_MS + 2000, true));
+		assert.isTrue(detailNow().deepHeads);
 	});
 
 	test("short of memory: a step down at once, none up for a while", () => {
@@ -54,11 +84,12 @@ describe("3D: step of detail", () => {
 		const t0 = performance.now();
 		detailFrame(t0 + CALM_MS + 1000, true);
 		detailFrame(t0 + 2 * CALM_MS + 2000, true);
-		assert.strictEqual(detailAt().at, 2);
+		assert.strictEqual(detailAt().at, 3);
 		for (let at = 0; at < 1000; at += 150) {
 			memoryTest.full(at);
 		}
-		assert.strictEqual(detailAt().at, 1);
+		// (Straight to the lean step.)
+		assert.strictEqual(detailAt().at, 0);
 		// (Its pictures sent again smaller at the next frame, quiet or not.)
 		assert.isTrue(detailFrame(performance.now(), false));
 		assert.isFalse(detailFrame(performance.now() + 1000, true));

@@ -2416,7 +2416,9 @@ export const menRows = (
 	for (let i = 0; i < n; i++) {
 		picturesSent(gl, g, men[i]!);
 	}
-	sheetsLetGo(gl, g);
+	// (None kept whole at all at a step that reads none whole: the lean
+	// step - see detail.ts.)
+	sheetsLetGo(gl, g, detailNow().lettering === 0);
 	const batches: MenBatch[] = [];
 	const same = (b: MenBatch, man: ManReady) =>
 		man.local === b.local && man.lod === b.lod && man.wear === b.wear;

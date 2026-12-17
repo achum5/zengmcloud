@@ -17,7 +17,7 @@ import { withMovesAsked } from "./moves/stage.ts";
 import { withShotsAt } from "../../../../common/shotSpots.ts";
 import { roomForStarts, type Starts, startsOf, withStarts } from "./starts.ts";
 import { runsPacked } from "./runs.ts";
-import { holdSize, sizeCarried, sizedAs } from "./held.ts";
+import { buildWaits, holdSize, sizeCarried, sizedAs } from "./held.ts";
 import {
 	allSaved,
 	openSaved,
@@ -714,10 +714,17 @@ const run = async (
 				if (!starting) {
 					st.quiet?.();
 				}
-				await once(
-					st,
-					() => nextPart(st, first, last, parts.length) !== undefined,
-				);
+				// (Its builder as good as up meanwhile, as far as the page's
+				// room goes: see held.ts buildWaits.)
+				const waits = starting ? buildWaits() : undefined;
+				try {
+					await once(
+						st,
+						() => nextPart(st, first, last, parts.length) !== undefined,
+					);
+				} finally {
+					waits?.();
+				}
 				if (st.off) {
 					throw abandoned();
 				}

@@ -130,15 +130,30 @@ export type FanSheet = {
 // next.
 const sheetImgs = new Map<string, Fetched[]>();
 const sheetUsed = new Map<string, () => void>();
+// AND LET GO OF AT ONCE ONCE EVERYTHING THAT ASKED FOR THEM HAS READ THEM
+// (`by`: what asked - the people in the seats on the floor, the table's):
+// three pictures of 2048 x 1125, 26 MB held by a phone's page through a
+// game's first minute - its start, the game being built beside it - only
+// ever read once each. (Asked for and never read: let go of a while after,
+// as above. Read again after - a finer step of detail - asked for again.)
+const sheetReaders = new Map<string, Set<object>>();
+const dropSheet = (name: string) => {
+	for (const img of sheetImgs.get(name) ?? []) {
+		img.drop();
+	}
+	sheetImgs.delete(name);
+	sheetReaders.delete(name);
+};
+const readBy = (name: string, by: object | undefined) => {
+	const readers = sheetReaders.get(name);
+	if (by && readers?.delete(by) && readers.size === 0) {
+		dropSheet(name);
+	}
+};
 const usedNow = (name: string) => {
 	let used = sheetUsed.get(name);
 	if (!used) {
-		used = unusedFor(KEEP_MS, () => {
-			for (const img of sheetImgs.get(name) ?? []) {
-				img.drop();
-			}
-			sheetImgs.delete(name);
-		});
+		used = unusedFor(KEEP_MS, () => dropSheet(name));
 		sheetUsed.set(name, used);
 	}
 	used();
@@ -151,11 +166,19 @@ const sheetLoaded = (imgs: Fetched[] | undefined, sheet: FanSheet) => {
 		return !!size && size.w === w && size.h === h;
 	});
 };
-export const sheetAsked = (name: string, sheet: FanSheet) => {
+export const sheetAsked = (name: string, sheet: FanSheet, by?: object) => {
 	if (!canvasHere()) {
 		return;
 	}
 	usedNow(name);
+	if (by) {
+		let readers = sheetReaders.get(name);
+		if (!readers) {
+			readers = new Set();
+			sheetReaders.set(name, readers);
+		}
+		readers.add(by);
+	}
 	if (sheetImgs.has(name)) {
 		return;
 	}
@@ -170,8 +193,9 @@ export type SheetPixels = { w: number; layers: Uint8ClampedArray[] };
 export const sheetPixels = (
 	name: string,
 	sheet: FanSheet,
+	by?: object,
 ): SheetPixels | undefined => {
-	sheetAsked(name, sheet);
+	sheetAsked(name, sheet, by);
 	const imgs = sheetImgs.get(name);
 	const [w, h] = sheet.size;
 	if (!imgs || !sheetLoaded(imgs, sheet)) {
@@ -184,14 +208,16 @@ export const sheetPixels = (
 	if (!g) {
 		return undefined;
 	}
-	return {
-		w,
-		layers: imgs.map((img) => {
-			g.clearRect(0, 0, w, h);
-			g.drawImage(img.pic!, 0, 0);
-			return g.getImageData(0, 0, w, h).data;
-		}),
-	};
+	const layers = imgs.map((img) => {
+		g.clearRect(0, 0, w, h);
+		g.drawImage(img.pic!, 0, 0);
+		return g.getImageData(0, 0, w, h).data;
+	});
+	// (Its canvas let go of now, not when collected.)
+	c.width = 0;
+	c.height = 0;
+	readBy(name, by);
+	return { w, layers };
 };
 
 // Whether all a sheet's pictures are in. (Not asking for them: asked for
@@ -206,8 +232,9 @@ const SHEET_BAND = 256;
 export function* sheetPixelSteps(
 	name: string,
 	sheet: FanSheet,
+	by?: object,
 ): Generator<unknown, SheetPixels | undefined, void> {
-	sheetAsked(name, sheet);
+	sheetAsked(name, sheet, by);
 	const imgs = sheetIn(name, sheet) ? sheetImgs.get(name) : undefined;
 	if (!imgs) {
 		return undefined;
@@ -244,6 +271,9 @@ export function* sheetPixelSteps(
 		}
 		layers.push(layer);
 	}
+	c.width = 0;
+	c.height = 0;
+	readBy(name, by);
 	return { w, layers };
 }
 
