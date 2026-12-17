@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1519,
+		date: "2026-12-17",
+		text: "3D games: on a free throw after an and-one, the players who aren't on the lane now wait out behind the three-point line until the shot is up, like in the NBA. They had been running in early and standing right next to the shooter.",
+	},
+	{
 		n: 1518,
 		date: "2026-12-17",
 		text: 'Roster: new "Rest players in garbage time" switch, from Basketball GM (on unless you turn it off). In a blowout late in a game your starters and top reserves sit and the end of your bench plays; turn it off to keep your normal rotation. Every team now judges garbage time by the lead against the time left (starters begin to sit around 24 up with 9 minutes left, or 19 up with 4 left), and schools you coach get the switch too.',

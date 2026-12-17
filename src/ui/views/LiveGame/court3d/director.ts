@@ -24739,25 +24739,24 @@ class Director {
 			next.e.pid === shooter;
 		let ready = T;
 		const official = ftOfficialBall(team);
+		// Each man's spot: the defense on the blocks, the shooter's men
+		// above them, the rest out past the arc, the shooter at the line.
+		const spots = [
+			...def.map((pid, j) => {
+				const [dd, ac] = ftDefenseSpot(j, this.floorLines);
+				return { pid, at: spot(team, dd, ac), face: -dir as 1 | -1 };
+			}),
+			...off.map((pid, j) => {
+				const [dd, ac] = ftOffenseSpot(j, this.floorLines);
+				return { pid, at: spot(team, dd, ac), face: dir };
+			}),
+			{ pid: shooter, at: line, face: dir },
+		];
 		if (first) {
-			// To the line: the defense on the blocks, the shooter at the line,
-			// the official at the side of the lane with the ball - the walk
-			// there run through fast.
+			// To the line - the official at the side of the lane with the
+			// ball - the walk there run through fast.
 			const has = this.tossTo(official, T + 250, T + OFFICIALS_SETTLE, false);
-			const there = this.walkTo(
-				[
-					...def.map((pid, j) => {
-						const [dd, ac] = ftDefenseSpot(j, this.floorLines);
-						return { pid, at: spot(team, dd, ac), face: -dir as 1 | -1 };
-					}),
-					...off.map((pid, j) => {
-						const [dd, ac] = ftOffenseSpot(j, this.floorLines);
-						return { pid, at: spot(team, dd, ac), face: dir };
-					}),
-					{ pid: shooter, at: line, face: dir },
-				],
-				T + 400,
-			);
+			const there = this.walkTo(spots, T + 400);
 			// (On the lane, in across it - his head round to the ball.)
 			def.forEach((pid, j) => {
 				this.lookAt(
@@ -24816,12 +24815,19 @@ class Director {
 			look: rimSpot,
 		});
 		const release = shotAt + stroke * JUMPER.release;
+		// When they are let go: on the last one, the men up top play it as it
+		// goes up (see crashTheGlass, FT_PLAY_LEAD); with another to come,
+		// nobody goes anywhere till it is away.
+		const letGo = more ? release : release - FT_PLAY_LEAD;
 		if (first) {
+			// All in their spots by the time the official has it, and held
+			// there till they are let go (see laneSet.ts).
 			this.laneSets.push({
 				t0: T,
 				by: ready - 300,
-				until: release,
-				men: [...def, ...off, shooter],
+				until: letGo,
+				men: spots.map((s) => s.pid),
+				at: spots.map((s) => s.at),
 			});
 		}
 		// Off his fingers (a typical player's: up over his eyes, his elbow
@@ -24934,7 +24940,7 @@ class Director {
 			this.crashTheGlass(
 				team,
 				shooter,
-				release - FT_PLAY_LEAD,
+				letGo,
 				at,
 				[shooter, ...off.slice(0, 2), ...def.slice(0, 3)],
 				undefined,

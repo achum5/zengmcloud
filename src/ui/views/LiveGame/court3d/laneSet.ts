@@ -24,12 +24,14 @@ import { forgetTurns, NUDGE_RAMP, SEP_MS } from "./evaluate.ts";
 
 // One trip to the line: from when they set off for their spots (`t0`), by
 // when all of them are to be there (`by`, the official about to bounce it
-// in), held till the shot is away (`until`) - for these men.
+// in), held till they are let go to play the shot (`until`) - for these
+// men, each to his own spot (`at`, in the same order).
 export type LaneSet = {
 	t0: number;
 	by: number;
 	until: number;
 	men: number[];
+	at: { x: number; y: number }[];
 };
 
 // A run that goes no further than this (ft) takes him nowhere.
@@ -245,18 +247,42 @@ const asideBy = (tr: Track, by: number, until: number, at: Sooner): boolean => {
 // His way there, if he is still on it after `by`: his runs from when they
 // set off up to the last that still takes him anywhere after then - not
 // counting a creep (see floor/inGame.ts settle) with only its last inches
-// left by then. The first and last of
-// them, or nothing to go through quicker.
+// left by then - and no further than where he gets to his spot (`at`): the
+// last time he is as near it as he comes. Whatever he does from there on is
+// not his way there. (The stepped floor has a man setting off into the play
+// a beat before it is his to - steering at where it will want him, see
+// stepper.ts - so on the last free throw the men up top were on their way
+// in to the glass before the shot was away. Gone through quicker with his
+// way there, that run was over before the official bounced the ball in:
+// they ran in and stood at the elbows, inside the arc beside the shooter,
+// all through his routine - Alex 2026-12-17.) The first and last of them,
+// or nothing to go through quicker.
 const wayThere = (
 	tr: Track,
 	t0: number,
 	by: number,
 	until: number,
+	at: { x: number; y: number },
 ): [number, number] | undefined => {
+	const on = (m: Move) => m.t0 < until && m.t1 > t0;
+	// (Where he comes nearest his spot - the last time, to within a run
+	// that takes him nowhere.)
+	let nearest = Infinity;
+	for (const m of tr.moves) {
+		if (on(m)) {
+			nearest = Math.min(nearest, dist(m.to, at));
+		}
+	}
+	let there = -1;
+	tr.moves.forEach((m, k) => {
+		if (on(m) && dist(m.to, at) <= nearest + STILL) {
+			there = k;
+		}
+	});
 	let first = -1;
 	let last = -1;
 	tr.moves.forEach((m, k) => {
-		if (m.t0 >= until || m.t1 <= t0) {
+		if (!on(m) || k > there) {
 			return;
 		}
 		if (first < 0) {
@@ -296,16 +322,17 @@ export const setOnTheLane = (
 	from = -Infinity,
 ) => {
 	const touched = new Set<Track>();
-	for (const { t0, by, until, men } of sets) {
+	for (const { t0, by, until, men, at: spots } of sets) {
 		if (t0 < from || by - t0 < SET_LEAST || until <= by) {
 			continue;
 		}
-		for (const pid of men) {
+		for (const [j, pid] of men.entries()) {
 			const tr = tl.tracks.get(pid);
-			if (!tr) {
+			const spot = spots[j];
+			if (!tr || !spot) {
 				continue;
 			}
-			const way = wayThere(tr, t0, by, until);
+			const way = wayThere(tr, t0, by, until, spot);
 			const at = way ? sooner(tr, way[0], way[1], by) : AS_IT_WAS;
 			if (asideBy(tr, by, until, at) || way) {
 				touched.add(tr);

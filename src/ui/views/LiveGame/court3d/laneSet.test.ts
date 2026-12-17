@@ -1,6 +1,8 @@
 import { afterAll, assert, beforeAll, test } from "vitest";
+import { PRO_MARKS } from "../../../../common/courtMarks.ts";
 import { compileCourt } from "./director.ts";
 import { evalPlayer } from "./evaluate.ts";
+import { COURT_H, COURT_W, endX, FT_LINE_DEPTH } from "./geometry.ts";
 import { setNets } from "./learned/load.ts";
 import { parseNets } from "./learned/nets.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
@@ -11,7 +13,9 @@ import { fakeGame, gidOf } from "./testGame.ts";
 // bodies, each shot's play by the engine learned from NBA tracking), more
 // than half the trips to the line had a man still walking the last feet
 // to his lane space while the shooter was bouncing it - most of all after
-// an and-one (Alex 2026-12-09).
+// an and-one (Alex 2026-12-09). And the men not on the lane stood in at
+// the elbows beside the shooter, not out past the arc, on a trip of one
+// (Alex 2026-12-17): run in to the glass before the official had it.
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 beforeAll(async () => {
@@ -31,7 +35,7 @@ afterAll(() => {
 });
 
 test(
-	"nobody walks to his spot while the shooter has the ball - nor runs there faster than a man runs",
+	"nobody walks to his spot while the shooter has the ball - nor runs there faster than a man runs - and the men off the lane stand out past the arc",
 	{ timeout: 240_000 },
 	() => {
 		const seed = "ftfeet";
@@ -86,14 +90,48 @@ test(
 			if (prev && /AndOne$/.test(prev.type)) {
 				andOnes += 1;
 			}
+			// (When he goes up with it.)
+			const goesUp =
+				tl.tracks
+					.get(shooter)
+					?.acts.find(
+						(a) => a.anim === "setShot" && a.t0 <= release && a.t1 >= release,
+					)?.t0 ?? release - 100;
+			// (The end he shoots at, and how far out from its baseline.)
+			const S0 = evalPlayer(tl, shooter, release);
+			const end = S0.x < COURT_W / 2 ? 0 : 1;
+			const rim = { x: endX(end), y: COURT_H / 2 };
+			const depth = (x: number) => (end === 0 ? x : COURT_W - x);
 			for (const [pid] of tl.tracks) {
-				if (!evalPlayer(tl, pid, handed.t0).shown) {
+				const H = evalPlayer(tl, pid, handed.t0);
+				if (!H.shown) {
 					continue;
 				}
-				// Still from the bounce pass to the shot.
+				// Not on the lane, not the shooter: out past the arc and the
+				// free throw line extended till it is away (NBA rule 9: until
+				// the release).
+				const onLane =
+					depth(H.x) < FT_LINE_DEPTH - 3 &&
+					Math.abs(H.y - COURT_H / 2) < PRO_MARKS.laneHalf + 3;
+				if (pid !== shooter && !onLane) {
+					for (let t = handed.t0; t <= release - 100; t += 100) {
+						const S = evalPlayer(tl, pid, t);
+						const out =
+							Math.hypot(S.x - rim.x, S.y - rim.y) > PRO_MARKS.arc - 0.25 ||
+							Math.abs(S.y - COURT_H / 2) > PRO_MARKS.corner;
+						assert.isTrue(
+							out && depth(S.x) > FT_LINE_DEPTH,
+							`${pid} in at (${S.x.toFixed(1)}, ${S.y.toFixed(1)}) at ${Math.round(t)}, the shot away at ${Math.round(release)}`,
+						);
+					}
+				}
+				// Still from the bounce pass till he goes up with it. (Then they
+				// may read it - the men up top on the last one, see
+				// crashTheGlass - and none goes in past the arc before it is
+				// away, below.)
 				let moved = 0;
 				let last = evalPlayer(tl, pid, handed.t0);
-				for (let t = handed.t0; t <= release - 100; t += 50) {
+				for (let t = handed.t0; t <= goesUp; t += 50) {
 					const S = evalPlayer(tl, pid, t);
 					moved += Math.hypot(S.x - last.x, S.y - last.y);
 					last = S;
