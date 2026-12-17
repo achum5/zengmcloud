@@ -112,6 +112,7 @@ import {
 	legsOnClock,
 	carried,
 	caughtArms,
+	targetHands,
 	holdBall,
 	isMove,
 	keyedSmooth,
@@ -5729,7 +5730,12 @@ const doingAt = (
 // frames. Given less than BACK_MS for it, he gets only as far back as a
 // body does in the time there is; the rest of the way he comes out of it
 // into whatever he does next, as any move eases into the next. (`u` how far
-// through the act, `ms` how long it is laid.)
+// through the act, `ms` how long it is laid.) Not a catch's last stretch,
+// though: that is no way back out but the give, the ball brought into his
+// chest at its own pace as it comes into his hands - slowed down like the
+// rest, he went on into his next move with it still held out at arm's
+// length where it met him, and eased it in from there over the next third
+// of a second.
 const BACK_MS = 240;
 // How far through his move he is, his act that far through its time (see
 // Act.clock): as far as its time, unless it says otherwise.
@@ -5752,7 +5758,7 @@ const actClock = (act: Act, u: number): number => {
 };
 const actPhase = (anim: AnimName, u: number, ms: number): number => {
 	const a = ANIMS[anim];
-	if (a.kind !== "act" || a.keys.length < 3) {
+	if (a.kind !== "act" || a.keys.length < 3 || CATCHES.has(baseOf(anim))) {
 		return u;
 	}
 	const k0 = a.keys.at(-2)![0];
@@ -6694,16 +6700,21 @@ const blendInto = (
 						((prior?.pivot?.[i] ?? 0) - (ownPv?.[i] ?? 0)) * (prior?.w ?? 0),
 				) as [number, number, number, number])
 			: undefined;
-	// (Only his legs changed part way through a pass - into another stride,
-	// or a step aside off a man - and his arms go on with the throw: not
-	// held where they were as it changed and eased on from there, the ball
-	// gone from hands still on their way to it. Still coming out of what
-	// they did before the pass, they get there by the time it goes, as into
-	// it - never quicker than PASS_ARMS_MS. Not the ball out of his dribble
-	// and away, though: that changes what his hands do, eased as any move.)
+	// (Only his legs changed part way through an act - into another stride,
+	// or a step aside off a man - and his arms go on with it: not held where
+	// they were as it changed and eased on from there. A pass's throw, the
+	// ball gone from hands still on their way to it; a catch's give, his
+	// hands not left out at arm's length where the ball met them while it
+	// sits in them - a catch on the move changes stride two or three times
+	// in its fifth of a second, and each change held his arms out where
+	// they were for the next one. Still coming out of what they did before
+	// it, they get there as they would have: a pass by the time it goes, as
+	// into it - never quicker than PASS_ARMS_MS - anything else no quicker
+	// than they were. Not the ball out of his dribble and away, though:
+	// that changes what his hands do, eased as any move.)
 	const legsOnly =
 		before.anim === anim &&
-		PASSES.has(baseOf(anim)) &&
+		once &&
 		before.phase <= now.phase &&
 		(before.dribble === undefined) === (now.dribble === undefined);
 	const armsLeft = legsOnly && prior ? (prior.arms ?? prior.w) : 0;
@@ -6775,12 +6786,14 @@ const blendInto = (
 		...(legsOnly
 			? {
 					arms:
-						armsLeft > 0.02
-							? Math.min(
-									w,
-									ease(Math.max(PASS_ARMS_MS, letGoIn(tl, tr.pid, hi))),
-								)
-							: 0,
+						armsLeft <= 0.02
+							? 0
+							: PASSES.has(baseOf(anim))
+								? Math.min(
+										w,
+										ease(Math.max(PASS_ARMS_MS, letGoIn(tl, tr.pid, hi))),
+									)
+								: Math.min(w, armsLeft),
 				}
 			: {}),
 		...(prior ? { from: prior } : {}),
@@ -11656,7 +11669,7 @@ const blendPose = (
 		f.phase,
 		f.dribble,
 		f.dribbleHand,
-		f.target,
+		0,
 		f.dribbleFrom,
 		f.tight,
 		f.low,
@@ -11680,7 +11693,11 @@ const blendPose = (
 		legClock,
 	);
 	const m0 = strode(f.mirror ? mirror(short) : short, f.stride, clock);
-	const m = style ? styledRun(m0, f.anim, style) : m0;
+	const m = targetHands(
+		style ? styledRun(m0, f.anim, style) : m0,
+		f.anim,
+		f.dribble === undefined ? f.target : 0,
+	);
 	const own0 = footDown(f.held ? carried(m, f.anim) : m, f.down ?? 0);
 	const own1 =
 		PUSH_STEPS.has(f.anim) && f.way !== undefined
@@ -13032,6 +13049,8 @@ const poseFor = (st: PlayerState): Pose => {
 	// (Drawn the other way round, his right leg's picture is his left.)
 	const clock =
 		st.mirror && st.clock ? ([st.clock[1], st.clock[0]] as const) : st.clock;
+	// (His hands up for the ball laid on once his stride's arms are worked
+	// out - see targetHands.)
 	const own = guideHand(
 		legsOnClock(
 			posed(
@@ -13039,7 +13058,7 @@ const poseFor = (st: PlayerState): Pose => {
 				st.phase,
 				st.dribble,
 				st.dribbleHand,
-				st.target,
+				0,
 				st.dribbleFrom,
 				st.tight,
 				st.low,
@@ -13069,10 +13088,15 @@ const poseFor = (st: PlayerState): Pose => {
 		ownW,
 		clock,
 	);
-	const m = styledRun(
-		strode(st.mirror ? mirror(short) : short, st.stride, st.clock),
+	const m = targetHands(
+		styledRun(
+			strode(st.mirror ? mirror(short) : short, st.stride, st.clock),
+			st.anim,
+			style,
+		),
 		st.anim,
-		style,
+		// (Not dribbling it - see posed.)
+		st.dribble === undefined ? st.target : 0,
 	);
 	// The ball in his hands - not just now coming into them - his arms
 	// carry it as the move does (and as the one before did, if he had it

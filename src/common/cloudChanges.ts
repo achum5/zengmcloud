@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1520,
+		date: "2026-12-17",
+		text: "3D games and recap clips: catching and shooting look like a pro now. A player running in for a pass shows his hands at his chest instead of throwing both arms straight up over his head, a catch gives with the ball into his chest instead of holding it out at arm's length, and he carries it at his chest on every kind of step (no more ball swinging down by his hip on a jog) right up into his shot.",
+	},
+	{
 		n: 1519,
 		date: "2026-12-17",
 		text: "3D games: on a free throw after an and-one, the players who aren't on the lane now wait out behind the three-point line until the shot is up, like in the NBA. They had been running in early and standing right next to the shooter.",

@@ -18627,17 +18627,11 @@ const PALM_TAKE = 1.4;
 const SHOT_IN = 0.1;
 
 // On the move with the ball in both hands - not dribbling it - he carries
-// it at his chest, his arms still.
-const CARRIES = new Set<AnimName>([
-	"run",
-	"sprint",
-	"walk",
-	"back",
-	"slide",
-	"dribble",
-	"dribbleWalk",
-	"post",
-]);
+// it at his chest, his arms still: on any steps at all. (Not only some of
+// them: on a jog, a side step or walking backward with it, his stride's
+// arm swing went on with his hands on the ball - the ball swung down by his
+// hip and back out at arm's length every step.)
+const carries = (anim: AnimName): boolean => ANIMS[anim].kind === "cycle";
 // A finish caught on his way into it: his arms that much (0 to 1) out in
 // front of his chest for the ball, as a catch has them (see P.catch) - his
 // legs the finish's.
@@ -18665,7 +18659,7 @@ export const caughtArms = (q: Pose, w: number): Pose => {
 };
 
 export const carried = (q: Pose, anim: AnimName): Pose =>
-	CARRIES.has(anim)
+	carries(anim)
 		? {
 				...q,
 				shN: P.hold.shN,
@@ -19602,6 +19596,17 @@ export const posed = (
 			spot,
 		);
 	}
+	return targetHands(q, as, target);
+};
+
+// His hands up for a pass on its way to him, `target` of the way (0 to 1),
+// over whatever else `q` has his arms doing. (Laid on over his stride once
+// its arms are worked out - see shortSteps: a stride's arm swing worked
+// harder on steps of his own is the swing's, not hands held up for the
+// ball. Worked on with it, hands up at his chest came out two and a half
+// times as far from where a jog's swing hangs - straight up over his head
+// for every pass thrown to a man on the move.)
+export const targetHands = (q: Pose, anim: AnimName, target = 0): Pose => {
 	if (target <= 0) {
 		return q;
 	}
@@ -19609,7 +19614,7 @@ export const posed = (
 	// A waiting receiver brings his elbows up before opening his wrists.
 	// Keep the timing and final hand placement of the actual catch.
 	const reach = Math.min(1, target);
-	const lead = as === "ready" ? 0.42 * reach * (1 - reach) : 0;
+	const lead = anim === "ready" ? 0.42 * reach * (1 - reach) : 0;
 	for (const key of Object.keys(TARGET) as (keyof Pose)[]) {
 		const w = key === "wrN" || key === "wrF" ? reach - lead : reach + lead;
 		out[key] = q[key] + (TARGET[key]! - q[key]) * w;
