@@ -380,33 +380,41 @@ describe("on through the catch", () => {
 
 			// Full drift crosses the baseline. Both pickup paths should
 			// keep the fastest measured drift that fits, including braking.
-			for (const [x, speed] of [[3.5, 2.6], [2.5, 1.5], [1.4, 0]] as const) {
-				const edge = track(
-					[
-						{ ...run(0, pickup, x + 16, x), anim: "dribble" },
-						stand(pickup, 4000, x),
-					],
-					shooter.acts,
-				);
-				edge.pid = 5;
-				for (const m of edge.moves) {
-					m.from.y = m.to.y = 10;
+			// Launching later forces the direct gather on the late pickup.
+			for (const start of pickup === 1634 ? [0, 500] : [0]) {
+				for (const [x, speed] of [
+					[3.5, 2.6],
+					// The later start needs more than TOP_RUN to reach 1.5.
+					[2.5, start === 500 ? 0.9 : 1.5],
+					[1.4, 0],
+				] as const) {
+					const edge = track(
+						[
+							{ ...run(start, pickup, x + 16, x), anim: "dribble" },
+							stand(pickup, 4000, x),
+						],
+						shooter.acts,
+					);
+					edge.pid = 5;
+					for (const m of edge.moves) {
+						m.from.y = m.to.y = 10;
+					}
+					edge.start = { ...edge.moves[0]!.from };
+					const nearLine = new Map([[5, edge]]);
+					throughPullUps(nearLine, ball);
+					const before = structuredClone(edge.moves);
+					if (speed === 0) {
+						assert.strictEqual(throughJumpers(nearLine, ball), 0);
+						assert.deepEqual(edge.moves, before);
+						continue;
+					}
+					assert.strictEqual(throughJumpers(nearLine, ball), 1);
+					const flight = edge.moves.find((m) => m.t0 === 1830)!;
+					assert.strictEqual(flight.v0, speed);
+					assert.strictEqual(edge.moves.find((m) => m.t1 === 1830)!.v1, speed);
+					assert.closeTo(spotAt(edge, 2100).x, x - speed * 0.27, 1e-6);
+					assert.isAtLeast(spotAt(edge, 3000).x, 1);
 				}
-				edge.start = { ...edge.moves[0]!.from };
-				const nearLine = new Map([[5, edge]]);
-				throughPullUps(nearLine, ball);
-				const before = structuredClone(edge.moves);
-				if (speed === 0) {
-					assert.strictEqual(throughJumpers(nearLine, ball), 0);
-					assert.deepEqual(edge.moves, before);
-					continue;
-				}
-				assert.strictEqual(throughJumpers(nearLine, ball), 1);
-				const flight = edge.moves.find((m) => m.t0 === 1830)!;
-				assert.strictEqual(flight.v0, speed);
-				assert.strictEqual(edge.moves.find((m) => m.t1 === 1830)!.v1, speed);
-				assert.closeTo(spotAt(edge, 2100).x, x - speed * 0.27, 1e-6);
-				assert.isAtLeast(spotAt(edge, 3000).x, 1);
 			}
 		}
 	});

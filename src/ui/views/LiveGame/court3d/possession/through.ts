@@ -2270,17 +2270,27 @@ export const throughJumpers = (
 					break;
 				}
 			}
-		}
-		if (!came) {
+		} else {
+			// A direct gather also needs room to land. Check that a slower
+			// drift can be reached on the existing stride before committing.
 			for (const speed of driftSpeeds(vd, drib ? DRIFT_DRIB : DRIFT_HELD)) {
+				if (came && speed !== vd) {
+					const stride = (A.steady ? evenShape : runShape)(
+						len(A),
+						(off - A.t0) / 1000,
+						A.v0 ?? 0,
+						speed,
+					);
+					if (stride.v1 !== speed || stride.vc > TOP_RUN) {
+						continue;
+					}
+				}
 				finish = landing(speed);
 				if (finish) {
 					vd = speed;
 					break;
 				}
 			}
-		} else {
-			finish ??= landing(vd);
 		}
 		if (!finish) {
 			continue;
