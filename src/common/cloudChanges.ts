@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1503,
+		date: "2026-12-17",
+		text: "Every other quick look now shows its page too, a size smaller: a trade's full lists with contracts, ratings and Win Shares after the trade; a team's rating, MOV and roster table with its starting five; a box score's line score, Four Factors and each team's top players; a season's champions and awards; a draft class's top picks; a franchise's history and best players; standings tables; a rivalry's all-time record; a series' leaders and team stats; and every game of a night with records and its top performers. Starting lineups go 1 to 5, point guard to center, with each player's position, Ovr/Pot, PTS, TRB, AST and PER, and the browser's own tooltip no longer pops up over a link that has a quick look.",
+	},
+	{
 		n: 1502,
 		date: "2026-12-17",
 		text: "3D games: players' heads are a little smaller on their bodies - still big and stylized, just not as oversized - with necks to match, and long hair still falls to the shoulders.",

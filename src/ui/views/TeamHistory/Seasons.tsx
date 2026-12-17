@@ -4,10 +4,13 @@ import type { View } from "../../../common/types.ts";
 const Seasons = ({
 	gmWord = "GM",
 	history,
+	noLinks,
 	userSeasons,
 }: Pick<View<"teamHistory">, "history" | "userSeasons"> & {
 	// "coach" on a school's page.
 	gmWord?: string;
+	// (A quick look's - see LinkPreview.)
+	noLinks?: boolean;
 }) => {
 	const userSeasonsSet = new Set(userSeasons);
 
@@ -25,6 +28,7 @@ const Seasons = ({
 					h.playoffRoundsWon === h.numPlayoffRounds ? "fw-bold" : undefined
 				}
 				lost={h.lost}
+				noLinks={noLinks}
 				otl={h.otl}
 				roundsWonText={h.roundsWonText}
 				roundsWonPage={h.roundsWonPage}
@@ -66,7 +70,7 @@ const Seasons = ({
 	return (
 		<>
 			{historySeasons}
-			{userSeasons.length > 0 ? (
+			{userSeasons.length > 0 && !noLinks ? (
 				<p className="mt-2 text-body-secondary">
 					Seasons when you were the {gmWord} are prefixed{" "}
 					<span className="text-nowrap">

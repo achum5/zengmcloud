@@ -14,6 +14,7 @@ import {
 } from "../../components/RatingWithChange.tsx";
 import { useLocal } from "../../util/local.ts";
 import { collegeClassLabel } from "../../../common/college.ts";
+import { lineupSlotOrder } from "../../../common/lineupSlots.ts";
 
 const StartingLineup = ({
 	numPlayersOnCourt,
@@ -55,7 +56,17 @@ const StartingLineup = ({
 		},
 	);
 
-	const rows = starters.map((p) => {
+	const isLineup =
+		(__SPORT === "basketball" && numPlayersOnCourt >= starters.length) ||
+		(__SPORT === "hockey" && numPlayersOnCourt === starters.length);
+
+	// (A basketball five 1 to 5, the point guard's end to the center's.)
+	const shown =
+		__SPORT === "basketball" && isLineup
+			? lineupSlotOrder(starters, (p) => p.ratings.pos)
+			: starters;
+
+	const rows = shown.map((p) => {
 		return {
 			key: p.pid,
 			data: [
@@ -106,15 +117,7 @@ const StartingLineup = ({
 				defaultStickyCols={1}
 				name="LeagueDashboard:StartingLineup"
 				rows={rows}
-				title={
-					<h2>
-						{(__SPORT === "basketball" &&
-							numPlayersOnCourt >= starters.length) ||
-						(__SPORT === "hockey" && numPlayersOnCourt === starters.length)
-							? "Starting Lineup"
-							: "Top Players"}
-					</h2>
-				}
+				title={<h2>{isLineup ? "Starting Lineup" : "Top Players"}</h2>}
 			/>
 			<div />
 			{DEPTH_CHART_NAME ? (

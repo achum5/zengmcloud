@@ -115,8 +115,9 @@ export const Tile = ({
 	</div>
 );
 
-// A game on one line, away @ home: each side's logo, abbrev and score (the
-// loser's dimmed), or when it's on; a heading before it ("G3", a season).
+// A game on one line, away @ home: each side's logo, abbrev, record and
+// score (the loser's dimmed), or when it's on; a heading before it ("G3", a
+// season). Its cells line up in its list's columns (.lp-scores).
 export const ScoreLine = ({ game }: { game: LinkPreviewScore }) => {
 	const side = (t: LinkPreviewScore["teams"][number]) => {
 		const lost = t.pts !== undefined && !t.won;
@@ -133,6 +134,7 @@ export const ScoreLine = ({ game }: { game: LinkPreviewScore }) => {
 					/>
 					{t.abbrev}
 				</span>
+				<span className="lp-score-rec">{t.record}</span>
 				<span className={lost ? "lp-score-pts lp-score-lost" : "lp-score-pts"}>
 					{t.pts}
 				</span>

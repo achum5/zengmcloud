@@ -4,6 +4,7 @@ import { SeasonRecap } from "../components/SeasonRecap.tsx";
 import { PlayerRecaps } from "../components/PlayerRecaps.tsx";
 import { SeasonReviewButton } from "../components/SeasonReview.tsx";
 import { TeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
+import { MaybeLink } from "../components/MaybeLink.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { LeagueWord } from "../components/LeagueWord.tsx";
 import { useLeagueTitleLogo } from "../components/LeagueLogo.tsx";
@@ -28,6 +29,7 @@ const NO_WINNER = "No winner";
 const Winner = ({
 	award,
 	indentStats,
+	linked = true,
 	p,
 	season,
 	userTid,
@@ -36,6 +38,7 @@ const Winner = ({
 		| ActualProps["awards"]["individualAwards"][number]
 		| ActualProps["awards"]["teamAwards"][number];
 	indentStats?: boolean;
+	linked?: boolean;
 	p:
 		| ActualProps["awards"]["individualAwards"][number]["winner"]
 		| { pid?: undefined; pos?: string };
@@ -67,14 +70,23 @@ const Winner = ({
 				<span className={p.stats.tid === userTid ? "table-info" : undefined}>
 					{p.pos}{" "}
 					<b>
-						<a href={helpers.leagueUrl(["player", p.pid])}>{p.name}</a>
+						<MaybeLink
+							href={helpers.leagueUrl(["player", p.pid])}
+							linked={linked}
+						>
+							{p.name}
+						</MaybeLink>
 					</b>{" "}
 					(
-					<TeamAbbrevLink
-						tid={p.stats.tid}
-						abbrev={p.stats.abbrev}
-						season={season}
-					/>
+					{linked ? (
+						<TeamAbbrevLink
+							tid={p.stats.tid}
+							abbrev={p.stats.abbrev}
+							season={season}
+						/>
+					) : (
+						p.stats.abbrev
+					)}
 					)
 				</span>
 			</div>
@@ -160,6 +172,170 @@ const splitTeamAwards = <T extends { numTeams: number }>(teamAwards: T[]) => {
 	return { teamAwards1, teamAwards2 };
 };
 
+// THE TOP OF A SEASON SUMMARY: its champion (with its finals awards), its
+// best records, its individual awards - the page's first column, and a
+// season's quick look (LinkPreview), unlinked (linked false).
+export const SeasonSummaryTop = ({
+	awards,
+	champ,
+	college,
+	collegeLevel,
+	confs,
+	linked = true,
+	season,
+	showChamp = true,
+	userTid,
+}: Pick<ActualProps, "awards" | "champ" | "confs" | "season"> & {
+	college: boolean;
+	collegeLevel: boolean | undefined;
+	linked?: boolean;
+	// (A quick look has its champion on its band.)
+	showChamp?: boolean;
+	userTid: number;
+}) => {
+	const groupedIndividualAwardsPlayoffs = Object.values(
+		Object.groupBy(awards.individualAwardsPlayoffs, (award) => award.shortName),
+	);
+
+	// (A to Z by conference.)
+	const bestRecordConfs = Array.from(awards.bestRecordConfs.entries()).sort(
+		([a], [b]) =>
+			(confs[a]?.name ?? "").localeCompare(confs[b]?.name ?? "", "en", {
+				sensitivity: "base",
+			}),
+	);
+
+	return (
+		<div className="row">
+			<div className="col-sm-12 col-6">
+				<h2>
+					{college ? (
+						"National Champion"
+					) : (
+						<>
+							<LeagueWord college={false} /> Champs
+						</>
+					)}
+				</h2>
+				{champ ? (
+					<div>
+						{showChamp ? (
+							<div className="mb-3">
+								<span
+									className={champ.tid === userTid ? "table-info" : undefined}
+								>
+									<b>
+										<MaybeLink
+											href={helpers.leagueUrl([
+												"roster",
+												`${champ.seasonAttrs.abbrev}_${champ.tid}`,
+												season,
+											])}
+											linked={linked}
+										>
+											{champ.seasonAttrs.region} {champ.seasonAttrs.name}
+										</MaybeLink>
+									</b>
+								</span>
+								{linked ? (
+									<>
+										<br />
+										<a
+											href={helpers.leagueUrl(
+												collegeLevel
+													? ["playoffs", season, "college"]
+													: ["playoffs", season],
+											)}
+										>
+											{college ? "Tournament bracket" : "Playoff bracket"}
+										</a>
+									</>
+								) : null}
+							</div>
+						) : null}
+						{groupedIndividualAwardsPlayoffs.map((groupedAwards, i) => {
+							const firstAward = groupedAwards?.[0];
+							if (!firstAward) {
+								return;
+							}
+							return (
+								<React.Fragment key={i}>
+									<div className="mb-3">
+										{helpers.plural(firstAward.name, groupedAwards.length)}:{" "}
+										{groupedAwards.map((award, i) => {
+											return award.winner ? (
+												<Winner
+													linked={linked}
+													key={i}
+													award={award}
+													p={award.winner}
+													season={awards.season}
+													userTid={userTid}
+												/>
+											) : (
+												NO_WINNER
+											);
+										})}
+									</div>
+								</React.Fragment>
+							);
+						})}
+					</div>
+				) : (
+					<div className="mb-3">{NO_WINNER}</div>
+				)}
+				{/* (College: each conference's regular season champion.) */}
+				<h2>{collegeLevel ? "Best Conference Record" : "Best Record"}</h2>
+				{bestRecordConfs.map(([cid, t]) =>
+					t ? (
+						<div key={cid} className="mb-3">
+							{bestRecordConfs.length === 1 ? null : (
+								<div>{confs[cid]?.name}:</div>
+							)}
+							<span className={t.tid === userTid ? "table-info" : undefined}>
+								<MaybeLink
+									href={helpers.leagueUrl([
+										"roster",
+										`${t.seasonAttrs.abbrev}_${t.tid}`,
+										season,
+									])}
+									linked={linked}
+								>
+									{t.seasonAttrs.region} {t.seasonAttrs.name}
+								</MaybeLink>{" "}
+								({helpers.formatRecord(t.seasonAttrs)})
+							</span>
+							<br />
+						</div>
+					) : null,
+				)}
+			</div>
+			<div className="col-sm-12 col-6">
+				{awards.individualAwards.map((award, i) => {
+					return (
+						<React.Fragment key={i}>
+							<h2>{award.name}</h2>
+							<div className="mb-3">
+								{award.winner ? (
+									<Winner
+										linked={linked}
+										award={award}
+										p={award.winner}
+										season={awards.season}
+										userTid={userTid}
+									/>
+								) : (
+									NO_WINNER
+								)}
+							</div>
+						</React.Fragment>
+					);
+				})}
+			</div>
+		</div>
+	);
+};
+
 const History = (props: View<"history">) => {
 	const { invalidSeason, season } = props;
 	const collegeLevel = props.college;
@@ -212,18 +388,6 @@ const History = (props: View<"history">) => {
 
 	const { teamAwards1, teamAwards2 } = splitTeamAwards(awards.teamAwards);
 
-	const groupedIndividualAwardsPlayoffs = Object.values(
-		Object.groupBy(awards.individualAwardsPlayoffs, (award) => award.shortName),
-	);
-
-	// (A to Z by conference.)
-	const bestRecordConfs = Array.from(awards.bestRecordConfs.entries()).sort(
-		([a], [b]) =>
-			(confs[a]?.name ?? "").localeCompare(confs[b]?.name ?? "", "en", {
-				sensitivity: "base",
-			}),
-	);
-
 	return (
 		<>
 			<MoreLinks
@@ -235,131 +399,15 @@ const History = (props: View<"history">) => {
 
 			<div className="row">
 				<div className="col-md-3 col-sm-4 col-12">
-					<div className="row">
-						<div className="col-sm-12 col-6">
-							<h2>
-								{college ? (
-									"National Champion"
-								) : (
-									<>
-										<LeagueWord college={false} /> Champs
-									</>
-								)}
-							</h2>
-							{champ ? (
-								<div>
-									<div className="mb-3">
-										<span
-											className={
-												champ.tid === userTid ? "table-info" : undefined
-											}
-										>
-											<b>
-												<a
-													href={helpers.leagueUrl([
-														"roster",
-														`${champ.seasonAttrs.abbrev}_${champ.tid}`,
-														season,
-													])}
-												>
-													{champ.seasonAttrs.region} {champ.seasonAttrs.name}
-												</a>
-											</b>
-										</span>
-										<br />
-										<a
-											href={helpers.leagueUrl(
-												collegeLevel
-													? ["playoffs", season, "college"]
-													: ["playoffs", season],
-											)}
-										>
-											{college ? "Tournament bracket" : "Playoff bracket"}
-										</a>
-									</div>
-									{groupedIndividualAwardsPlayoffs.map((groupedAwards, i) => {
-										const firstAward = groupedAwards?.[0];
-										if (!firstAward) {
-											return;
-										}
-										return (
-											<React.Fragment key={i}>
-												<div className="mb-3">
-													{helpers.plural(
-														firstAward.name,
-														groupedAwards.length,
-													)}
-													:{" "}
-													{groupedAwards.map((award, i) => {
-														return award.winner ? (
-															<Winner
-																key={i}
-																award={award}
-																p={award.winner}
-																season={awards.season}
-																userTid={userTid}
-															/>
-														) : (
-															NO_WINNER
-														);
-													})}
-												</div>
-											</React.Fragment>
-										);
-									})}
-								</div>
-							) : (
-								<div className="mb-3">{NO_WINNER}</div>
-							)}
-							{/* (College: each conference's regular season champion.) */}
-							<h2>{collegeLevel ? "Best Conference Record" : "Best Record"}</h2>
-							{bestRecordConfs.map(([cid, t]) =>
-								t ? (
-									<div key={cid} className="mb-3">
-										{bestRecordConfs.length === 1 ? null : (
-											<div>{confs[cid]?.name}:</div>
-										)}
-										<span
-											className={t.tid === userTid ? "table-info" : undefined}
-										>
-											<a
-												href={helpers.leagueUrl([
-													"roster",
-													`${t.seasonAttrs.abbrev}_${t.tid}`,
-													season,
-												])}
-											>
-												{t.seasonAttrs.region} {t.seasonAttrs.name}
-											</a>{" "}
-											({helpers.formatRecord(t.seasonAttrs)})
-										</span>
-										<br />
-									</div>
-								) : null,
-							)}
-						</div>
-						<div className="col-sm-12 col-6">
-							{awards.individualAwards.map((award, i) => {
-								return (
-									<React.Fragment key={i}>
-										<h2>{award.name}</h2>
-										<div className="mb-3">
-											{award.winner ? (
-												<Winner
-													award={award}
-													p={award.winner}
-													season={awards.season}
-													userTid={userTid}
-												/>
-											) : (
-												NO_WINNER
-											)}
-										</div>
-									</React.Fragment>
-								);
-							})}
-						</div>
-					</div>
+					<SeasonSummaryTop
+						awards={awards}
+						champ={champ}
+						college={college}
+						collegeLevel={collegeLevel}
+						confs={confs}
+						season={season}
+						userTid={userTid}
+					/>
 				</div>
 				<div className="col-xl-2 col-md-3 col-sm-4 col-6">
 					{teamAwards1.map((award, i) => {

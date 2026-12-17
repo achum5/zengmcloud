@@ -108,8 +108,21 @@ const Card = ({
 			<StandingsCard s={preview} />
 		);
 
-	// (A player's is wider: his page's ratings and Summary.)
-	const wide = preview.kind === "player";
+	// (Wider for a page's own sections: a player's ratings and Summary, a
+	// trade's lists.)
+	const wide =
+		preview.kind === "player" ||
+		preview.kind === "trade" ||
+		preview.kind === "season";
+	const wider =
+		preview.kind === "team" ||
+		preview.kind === "game" ||
+		preview.kind === "draft" ||
+		preview.kind === "franchise" ||
+		preview.kind === "standings" ||
+		preview.kind === "series" ||
+		preview.kind === "day" ||
+		preview.kind === "rivalry";
 
 	// A held card is tapped to open what it shows; a hovered one is only a look.
 	return shown.touch ? (
@@ -117,6 +130,7 @@ const Card = ({
 			ref={ref}
 			className={clsx("link-preview link-preview-touch", {
 				"link-preview-wide": wide,
+				"link-preview-wider": wider,
 			})}
 			href={shown.href}
 			style={style}
@@ -126,7 +140,10 @@ const Card = ({
 	) : (
 		<div
 			ref={ref}
-			className={clsx("link-preview", { "link-preview-wide": wide })}
+			className={clsx("link-preview", {
+				"link-preview-wide": wide,
+				"link-preview-wider": wider,
+			})}
 			role="tooltip"
 			style={style}
 		>

@@ -1,8 +1,10 @@
 import type { DraftPickSeason } from "../../../common/types.ts";
 import { helpers } from "../../util/helpers.ts";
 
+// (linked false: words only, for a quick look - see LinkPreview.)
 const PickText = ({
 	asset,
+	linked = true,
 	season,
 }: {
 	asset: {
@@ -13,6 +15,7 @@ const PickText = ({
 		tid: number;
 		type: "realizedPick" | "unrealizedPick";
 	};
+	linked?: boolean;
 	season: number;
 }) => {
 	const details = [];
@@ -21,7 +24,9 @@ const PickText = ({
 		details.push(`#${asset.pick}`);
 	}
 
-	if (asset.abbrev) {
+	if (asset.abbrev && !linked) {
+		details.push(asset.abbrev);
+	} else if (asset.abbrev) {
 		details.push(
 			<a
 				href={helpers.leagueUrl([
@@ -41,6 +46,8 @@ const PickText = ({
 				`${season} fantasy draft`
 			) : asset.season === "expansion" ? (
 				`${season} expansion draft`
+			) : !linked ? (
+				asset.season
 			) : (
 				<a
 					href={

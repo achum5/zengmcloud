@@ -5,6 +5,10 @@ import { RankTag } from "../SchoolRank.tsx";
 import { bannerColors, matchupVars } from "../TeamBanner.tsx";
 import { formatGameDate } from "../../../common/calendarDates.ts";
 import { PlayerLine } from "./parts.tsx";
+import { getCols } from "../../../common/getCols.ts";
+import { FourFactors } from "../BoxScoreWrapper.tsx";
+import { formatBoxScoreStat } from "../BoxScoreRow.basketball.tsx";
+import { PlayerNameLabels } from "../PlayerNameLabels.tsx";
 import type {
 	LinkPreviewGame,
 	LinkPreviewTeam,
@@ -12,9 +16,74 @@ import type {
 
 // A GAME AT A GLANCE (a link's quick look, see LinkPreview), laid out like
 // the box score's banner: each side in its colors, its score by the split,
-// Final or the time in the middle; under it the score by period (or the
-// line), then each side's best three side by side, with their lines - or
-// before tip-off their averages.
+// Final or the time in the middle. Played: under it the box score's own
+// score by period and Four Factors, then each side's box score rows for its
+// best by Game Score, the page's first columns. To come: the line, then each
+// side's best three side by side with their averages.
+
+// The box score's columns, in its order, as many as a card has room for
+// (a phone's drops Game Score and minutes).
+const BOX_STATS = ["gmsc", "min", "pts", "trb", "ast", "fg", "tp", "ft"];
+const BOX_PHONE_HIDES = new Set(["gmsc", "min"]);
+const BOX_SHOTS = new Set(["fg", "tp", "ft"]);
+const boxCols = getCols(
+	BOX_STATS.map((stat) => `stat:${stat}`),
+	{
+		"stat:fg": { desc: "Field Goals" },
+		"stat:tp": { desc: "Three Pointers" },
+		"stat:ft": { desc: "Free Throws" },
+	},
+);
+
+const BoxTable = ({ t, season }: { t: LinkPreviewTeam; season: number }) => (
+	<table className="table table-sm table-borderless mb-0 lp-table">
+		<thead>
+			<tr>
+				<th>{t.abbrev}</th>
+				<th>Pos</th>
+				{boxCols.map((col, i) => (
+					<th
+						key={i}
+						className={clsx(
+							BOX_PHONE_HIDES.has(BOX_STATS[i]!) && "lp-phone-hide",
+							// (Made-attempted, "13-21": wider.)
+							BOX_SHOTS.has(BOX_STATS[i]!) && "lp-box-shot",
+						)}
+						title={col.desc}
+					>
+						{col.title}
+					</th>
+				))}
+			</tr>
+		</thead>
+		<tbody>
+			{t.box!.map((p) => (
+				<tr key={p.pid}>
+					<td>
+						<PlayerNameLabels
+							pid={p.pid}
+							legacyName={p.name}
+							season={season}
+							disableNameLink
+							hideRatingsPopover
+						/>
+					</td>
+					<td>{p.pos}</td>
+					{BOX_STATS.map((stat) => (
+						<td
+							key={stat}
+							className={
+								BOX_PHONE_HIDES.has(stat) ? "lp-phone-hide" : undefined
+							}
+						>
+							{formatBoxScoreStat(p, stat)}
+						</td>
+					))}
+				</tr>
+			))}
+		</tbody>
+	</table>
+);
 
 const record = (t: LinkPreviewTeam, playoffs: boolean | undefined) =>
 	t.playoffs && playoffs
@@ -99,6 +168,7 @@ export const GameCard = ({
 			: String(game.season);
 	const line = lineText(game);
 	const showPlayers = rows.some((t) => t.players.length > 0);
+	const showBox = final && rows.every((t) => t.box && t.totals);
 
 	return (
 		<>
@@ -137,28 +207,35 @@ export const GameCard = ({
 				/>
 			</div>
 			{final && periods > 0 ? (
-				<table className="lp-linescore">
-					<thead>
-						<tr>
-							<th />
-							{Array.from({ length: periods }, (_, i) => (
-								<th key={i}>{periodLabel(i, game.numPeriods)}</th>
-							))}
-							<th>T</th>
-						</tr>
-					</thead>
-					<tbody>
-						{rows.map((t) => (
-							<tr key={t.tid}>
-								<td>{t.abbrev}</td>
+				<div className="lp-game-top">
+					<table className="lp-linescore">
+						<thead>
+							<tr>
+								<th />
 								{Array.from({ length: periods }, (_, i) => (
-									<td key={i}>{t.ptsQtrs?.[i] ?? ""}</td>
+									<th key={i}>{periodLabel(i, game.numPeriods)}</th>
 								))}
-								<td className="lp-linescore-t">{t.pts}</td>
+								<th title="Final score">F</th>
 							</tr>
-						))}
-					</tbody>
-				</table>
+						</thead>
+						<tbody>
+							{rows.map((t) => (
+								<tr key={t.tid}>
+									<td>{t.abbrev}</td>
+									{Array.from({ length: periods }, (_, i) => (
+										<td key={i}>{t.ptsQtrs?.[i] ?? ""}</td>
+									))}
+									<td className="lp-linescore-t">{t.pts}</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+					{showBox ? (
+						<FourFactors
+							teams={rows.map((t) => ({ ...t.totals, abbrev: t.abbrev }))}
+						/>
+					) : null}
+				</div>
 			) : null}
 			{!final && (line || game.total !== undefined || game.network) ? (
 				<div className="lp-line">
@@ -169,6 +246,13 @@ export const GameCard = ({
 					]
 						.filter(Boolean)
 						.join(" · ")}
+				</div>
+			) : null}
+			{showBox ? (
+				<div className="lp-player-body lp-box">
+					{rows.map((t) => (
+						<BoxTable key={t.tid} t={t} season={game.season} />
+					))}
 				</div>
 			) : null}
 			{showPlayers ? (

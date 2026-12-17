@@ -1,28 +1,34 @@
 import { helpers } from "../../util/helpers.ts";
+import { getCols } from "../../../common/getCols.ts";
+import { PLAYER } from "../../../common/constants.ts";
 import { TeamLogoInline } from "../TeamLogoInline.tsx";
 import { bannerColors, brandVars } from "../TeamBanner.tsx";
-import { Face } from "./parts.tsx";
+import { PlayerNameLabels } from "../PlayerNameLabels.tsx";
+import Overall from "../../views/TeamHistory/Overall.tsx";
+import Seasons from "../../views/TeamHistory/Seasons.tsx";
 import type { LinkPreviewFranchiseCard } from "../../../common/linkPreview.ts";
 
 // A FRANCHISE AT A GLANCE (a link's quick look, see LinkPreview): its band
-// with its record all time, its seasons, playoffs and titles across, and
-// its best men.
+// with its record all time and its titles, then the top of its Team History
+// page - Overall and its latest Seasons side by side, then the first rows of
+// its Players table.
 
-// "Kon Knueppel" -> "Knueppel".
-const lastName = (name: string) => {
-	const i = name.indexOf(" ");
-	return i > 0 ? name.slice(i + 1) : name;
-};
-
-const Count = ({ label, value }: { label: string; value: number }) => (
-	<div className="lp-stat">
-		<div className="lp-stat-label">{label}</div>
-		<div className="lp-stat-value">{value}</div>
-	</div>
-);
+// (On a phone the table keeps to the screen: minutes and PER go.)
+const phoneHides = (key: string | undefined) =>
+	key === "stat:min" || key === "stat:per" ? "lp-phone-hide" : undefined;
 
 export const FranchiseCard = ({ f }: { f: LinkPreviewFranchiseCard }) => {
-	const { team } = f;
+	const { team, page } = f;
+	const cols = getCols(
+		[
+			"Name",
+			"Pos",
+			...page.stats.map((stat) => `stat:${stat}`),
+			"Titles",
+			"Last Season",
+		],
+		{ Titles: { titleReact: <span className="ring" /> } },
+	);
 	return (
 		<>
 			<div className="lp-band lp-band-1" style={brandVars(team.colors)}>
@@ -37,31 +43,96 @@ export const FranchiseCard = ({ f }: { f: LinkPreviewFranchiseCard }) => {
 					<div className="lp-kicker">{team.region} · all time</div>
 					<div className="lp-title">{team.name}</div>
 					<div className="lp-band-sub">
-						{helpers.formatRecord(f)}
-						{f.lastTitle !== undefined ? ` · Last title ${f.lastTitle}` : null}
+						{helpers.formatRecord({
+							won: page.totalWon,
+							lost: page.totalLost,
+							otl: page.totalOtl,
+							tied: page.totalTied,
+						})}{" "}
+						({helpers.roundWinp(page.totalWinp)})
 					</div>
 				</div>
-			</div>
-			<div className="lp-stats">
-				<Count label="Seasons" value={f.numSeasons} />
-				<Count label="Playoffs" value={f.playoffs} />
-				<Count label="Finals" value={f.finals} />
-				<Count label="Titles" value={f.titles} />
-			</div>
-			{f.players.length > 0 ? (
-				<div className="lp-five">
-					{f.players.map((p) => (
-						<div key={p.pid} className="lp-five-man">
-							{p.pid !== undefined ? (
-								<Face pid={p.pid} season={f.season} className="lp-five-face" />
-							) : null}
-							<div className="lp-five-name">{lastName(p.name)}</div>
-							<div className="lp-five-sub">{p.label}</div>
-							{p.sub ? <div className="lp-five-sub">{p.sub}</div> : null}
-						</div>
-					))}
+				<div className="lp-band-ovr">
+					{page.school ? "National Titles" : "Championships"}:{" "}
+					{page.championships}
 				</div>
-			) : null}
+			</div>
+			<div className="lp-player-body lp-page">
+				<div className="row">
+					<div>
+						<h2>Overall</h2>
+						<Overall
+							bestRecord={page.bestRecord}
+							championships={page.championships}
+							finalsAppearances={page.finalsAppearances}
+							noLinks
+							numSeasons={page.numSeasons}
+							playoffAppearances={page.playoffAppearances}
+							school={page.school}
+							totalLost={page.totalLost}
+							totalOtl={page.totalOtl}
+							totalTied={page.totalTied}
+							totalWinp={page.totalWinp}
+							totalWon={page.totalWon}
+							worstRecord={page.worstRecord}
+						/>
+					</div>
+					<div>
+						<h2>Seasons</h2>
+						<Seasons history={page.history} noLinks userSeasons={[]} />
+					</div>
+				</div>
+				{page.players.length > 0 ? (
+					<table className="table table-sm table-borderless mb-0 lp-table">
+						<thead>
+							<tr>
+								{cols.map((col, i) => (
+									<th key={i} className={phoneHides(col.key)} title={col.desc}>
+										{col.titleReact ?? col.title}
+									</th>
+								))}
+							</tr>
+						</thead>
+						<tbody>
+							{page.players.map((p) => (
+								<tr
+									key={p.pid}
+									className={
+										// (The page's: red Hall of Famers, green on the team now,
+										// blue elsewhere.)
+										p.hof
+											? "table-danger"
+											: p.tid === page.tid
+												? "table-success"
+												: p.tid > PLAYER.RETIRED
+													? "table-info"
+													: undefined
+									}
+								>
+									<td>
+										<PlayerNameLabels
+											pid={p.pid}
+											firstName={p.firstName}
+											firstNameShort={p.firstNameShort}
+											lastName={p.lastName}
+											disableNameLink
+											hideRatingsPopover
+										/>
+									</td>
+									<td>{p.pos}</td>
+									{page.stats.map((stat) => (
+										<td key={stat} className={phoneHides(`stat:${stat}`)}>
+											{helpers.roundStat(p.careerStats[stat], stat)}
+										</td>
+									))}
+									<td>{p.numRings}</td>
+									<td>{p.lastYr}</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				) : null}
+			</div>
 		</>
 	);
 };

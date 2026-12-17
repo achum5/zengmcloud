@@ -223,6 +223,23 @@ export const hideLinkPreview = () => {
 const inCard = (target: EventTarget | null) =>
 	target instanceof Element && !!target.closest(".link-preview");
 
+// A link with a card has no browser tooltip too (its title, over the card):
+// the title is taken off what the pointer is on, up through the link and
+// round it, and kept as the link's label for a screen reader.
+const dropTitles = (target: EventTarget | null, link: HTMLAnchorElement) => {
+	let el = target instanceof Element ? target : null;
+	while (el && el !== document.body) {
+		const title = el.getAttribute("title");
+		if (title !== null) {
+			if (el === link && !link.hasAttribute("aria-label") && title !== "") {
+				link.setAttribute("aria-label", title);
+			}
+			el.removeAttribute("title");
+		}
+		el = el.parentElement;
+	}
+};
+
 let installed = false;
 
 export const installLinkPreviews = () => {
@@ -241,6 +258,9 @@ export const installLinkPreviews = () => {
 				return;
 			}
 			const found = linkPreviewOf(event.target);
+			if (found) {
+				dropTitles(event.target, found.link);
+			}
 			if (found?.link === hovered) {
 				return;
 			}

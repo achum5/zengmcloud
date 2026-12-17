@@ -69,7 +69,8 @@
 .lp-band-2 {
 	--lp-slant: 0.5rem;
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	// (The sides keep their own room; a long middle, a round's name, wraps.)
+	grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr);
 	gap: 0;
 	padding: 0.4375rem 0.5rem;
 	background: none;
@@ -154,7 +155,6 @@
 	background: rgba(0, 0, 0, 0.5);
 	color: #fff;
 	text-align: center;
-	white-space: nowrap;
 }
 .lp-mid-status {
 	font-size: 0.6875rem;
@@ -408,44 +408,6 @@
 	text-align: left;
 }
 
-// A team's starting five, across.
-.lp-five {
-	display: grid;
-	grid-template-columns: repeat(5, minmax(0, 1fr));
-	gap: 0.25rem;
-	padding: 0.375rem 0.5rem 0.4375rem;
-	border-top: var(--bs-border-width) solid var(--bs-border-color);
-}
-.lp-five-man {
-	min-width: 0;
-	text-align: center;
-}
-.lp-five-face {
-	display: block;
-	width: 2rem;
-	height: 3rem;
-	margin: 0 auto 0.125rem;
-	overflow: hidden;
-}
-.lp-five-name {
-	overflow: hidden;
-	font-size: 0.75rem;
-	font-weight: 600;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-}
-.lp-five-sub {
-	overflow: hidden;
-	color: var(--bs-secondary-color);
-	font-size: 0.625rem;
-	white-space: nowrap;
-	.badge-injury {
-		margin-left: 0.125rem;
-		padding: 0.1em 0.3em;
-		font-size: 0.5625rem;
-	}
-}
-
 // A PLAYER'S (PlayerCard): wider, for his page's ratings overview and Summary
 // table, which keep their page look here, a size down.
 .link-preview-wide {
@@ -566,47 +528,46 @@
 
 // GAMES A LINE EACH (a night, a series, two teams' latest): away @ home,
 // each side's score by its name, the loser's dimmed; a heading in front.
+// (One grid for the whole list, each line's cells in its columns, each as
+// wide as its widest: the scores together in the middle, no gaps.)
 .lp-scores {
-	padding: 0.25rem 0.625rem 0.375rem;
-}
-.lp-score {
 	display: grid;
-	grid-template-columns:
-		0 minmax(0, 1fr) 1.75rem 0.875rem minmax(0, 1fr) 1.75rem
-		3.5rem;
+	grid-template-columns: repeat(9, auto);
+	justify-content: start;
 	align-items: center;
-	column-gap: 0.25rem;
-	padding: 0.0625rem 0;
+	padding: 0.25rem 0.625rem 0.375rem;
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 }
-.lp-scores-labeled .lp-score {
-	grid-template-columns:
-		2.125rem minmax(0, 1fr) 1.75rem 0.875rem minmax(0, 1fr) 1.75rem
-		3.5rem;
+.lp-score {
+	display: contents;
+	> * {
+		padding: 0.0625rem 0;
+	}
+	// (An empty cell takes no room.)
+	> :not(:empty) {
+		padding-right: 0.375rem;
+	}
 }
 .lp-score-label,
 .lp-score-at,
+.lp-score-rec,
 .lp-score-when,
 .lp-scores-more {
 	color: var(--bs-secondary-color);
 	font-size: 0.6875rem;
 }
 .lp-score-label {
-	overflow: hidden;
 	font-weight: 600;
-}
-.lp-scores-labeled .lp-score-label {
-	overflow: visible;
 }
 .lp-score-team {
 	display: flex;
 	align-items: center;
 	gap: 0.25rem;
-	overflow: hidden;
 	font-weight: 600;
 }
 .lp-score-pts {
+	min-width: 1.75rem;
 	font-weight: 700;
 	text-align: right;
 }
@@ -615,14 +576,10 @@
 	opacity: 0.6;
 }
 .lp-score-at {
-	text-align: center;
-}
-.lp-score-when {
-	overflow: hidden;
-	text-align: right;
-	text-overflow: ellipsis;
+	padding-left: 0.125rem;
 }
 .lp-scores-more {
+	grid-column: 1 / -1;
 	padding-top: 0.125rem;
 }
 
@@ -649,4 +606,315 @@
 }
 .lp-standing-record {
 	flex: none;
+}
+
+// A TRADE'S (TradeCard): its Trade Summary's lists under each side, the page's
+// look a size down; each side's total where a game's score goes.
+.lp-big-stat {
+	text-align: right;
+	font-size: 1.375rem;
+}
+.lp-side-1 .lp-big-stat {
+	text-align: left;
+}
+.lp-big-label {
+	font-size: 0.5625rem;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	white-space: nowrap;
+	opacity: 0.85;
+}
+.lp-trade {
+	padding-top: 0.375rem;
+	font-size: 0.75rem;
+	line-height: 1.35;
+	.mb-2 {
+		margin-bottom: 0.375rem !important;
+	}
+	// (The page's little face before each name, sized to the card.)
+	.mb-2 > div:first-child {
+		font-weight: 600;
+	}
+}
+@media (max-width: 575.98px) {
+	.lp-trade {
+		column-gap: 0.5rem;
+		font-size: 0.6875rem;
+		letter-spacing: -0.01em;
+	}
+	.lp-big-stat {
+		font-size: 1.125rem;
+	}
+}
+
+// A TEAM'S (TeamCard): its page's numbers on a line, then its roster table,
+// the page's columns a size down.
+.lp-team-info {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: 0.75rem;
+}
+.lp-table {
+	--bs-table-bg: transparent;
+	width: 100%;
+	margin-top: 0.375rem;
+	font-size: 0.75rem;
+	font-variant-numeric: tabular-nums;
+	th,
+	td {
+		padding: 0.0625rem 0.25rem !important;
+		white-space: nowrap;
+	}
+	th:first-child,
+	td:first-child {
+		padding-left: 0 !important;
+	}
+	th {
+		border-bottom: 1px solid var(--bs-border-color);
+	}
+	tr.separator td {
+		border-bottom: 1px solid var(--bs-border-color);
+	}
+}
+// (Its table wants the room.)
+.link-preview-wider {
+	width: min(600px, calc(100vw - 16px));
+}
+@media (max-width: 575.98px) {
+	.lp-table .lp-phone-hide {
+		display: none;
+	}
+	.lp-band-ovr {
+		font-size: 0.8125rem;
+	}
+	.lp-table {
+		font-size: 0.65rem;
+		letter-spacing: -0.01em;
+		th,
+		td {
+			padding: 0.0625rem 0.1rem !important;
+		}
+	}
+}
+
+// A PLAYED GAME'S (GameCard): the box score's score by period and Four
+// Factors side by side, then each side's rows, their columns lined up.
+.lp-game-top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 0.25rem 1.25rem;
+	padding: 0.3125rem 0.625rem 0;
+	.lp-linescore {
+		margin: 0;
+	}
+	.table {
+		--bs-table-bg: transparent;
+		width: auto;
+		margin: 0 !important;
+		font-size: 0.75rem;
+		font-variant-numeric: tabular-nums;
+		th,
+		td {
+			padding: 0 0.375rem !important;
+			border: 0;
+		}
+		th {
+			color: var(--bs-secondary-color);
+			font-size: 0.625rem;
+			font-weight: 600;
+		}
+	}
+}
+.lp-box {
+	.lp-table {
+		table-layout: fixed;
+		th:first-child {
+			width: 34%;
+		}
+		th:nth-child(2) {
+			width: 2rem;
+		}
+		th.lp-box-shot {
+			width: 11%;
+		}
+		td:first-child {
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+	}
+	.lp-table + .lp-table {
+		margin-top: 0.375rem;
+	}
+}
+
+// A PAGE'S OWN SECTIONS (a season's summary, ...) a size down: its headings
+// small, its spacing tight, its columns side by side whatever the screen.
+.lp-page {
+	h2 {
+		margin: 0 0 0.0625rem;
+		font-size: 0.8125rem;
+		font-weight: 700;
+	}
+	h3 {
+		margin: 0;
+		font-size: 0.75rem;
+		font-weight: 600;
+	}
+	.mb-3 {
+		margin-bottom: 0.4375rem !important;
+	}
+	.row {
+		--bs-gutter-x: 0.75rem;
+		> * {
+			flex: 0 0 auto;
+			width: 50%;
+		}
+	}
+}
+.lp-page p {
+	margin-bottom: 0.25rem;
+}
+// (A table's headings over groups of its columns, as the page's.)
+.lp-table .lp-table-super th {
+	border-bottom: 0;
+	color: var(--bs-secondary-color);
+	font-size: 0.625rem;
+	font-weight: 600;
+	text-align: center;
+}
+// (A standings table's team column takes what's left, its heading cut short
+// first, as the page's.)
+.lp-standings th:first-child {
+	width: 100%;
+	max-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+// A RIVALRY'S AND A SERIES' (RivalryCard, SeriesCard): the page's own rail
+// cards, side by side, a size down; one over the other on a phone.
+.lp-rail {
+	.lh-card {
+		height: 100%;
+		padding: 0.375rem 0.5rem;
+	}
+	.lh-card-head {
+		margin-bottom: 0.125rem;
+	}
+	// (A series': its leaders and team stats a size down.)
+	.ps-leaders-row {
+		padding: 0.0625rem 0;
+	}
+	.ps-face {
+		width: 1.75rem;
+		height: 2.625rem;
+	}
+	.ps-leader-name {
+		font-size: 0.6875rem;
+	}
+	.ps-leader-value {
+		font-size: 0.9375rem;
+	}
+	// (A night's: its top performers a size down.)
+	.lh-perf {
+		gap: 0.375rem;
+		padding: 0.125rem 0;
+	}
+	.lh-face {
+		width: 1.75rem;
+		height: 2.625rem;
+	}
+	.lh-perf-name {
+		font-size: 0.8125rem;
+	}
+	.lh-perf-team,
+	.lh-perf-stats {
+		font-size: 0.6875rem;
+	}
+	.ps-compare {
+		font-size: 0.75rem;
+		th,
+		td {
+			padding: 0.0625rem 0;
+		}
+		.ps-compare-label {
+			font-size: 0.6875rem;
+		}
+	}
+}
+@media (max-width: 575.98px) {
+	.lp-rail .row > * {
+		width: 100%;
+	}
+	.lp-rail .row > * + * {
+		margin-top: 0.375rem;
+	}
+}
+
+// A team's starting five (StartingFive), 1 to 5 across: a column a man, his
+// lines' labels down the left.
+.lp-five {
+	width: 100%;
+	margin: 0.25rem 0 0.375rem;
+	table-layout: fixed;
+	font-size: 0.75rem;
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+	th,
+	td {
+		padding: 0.0625rem 0.125rem;
+	}
+	tbody th {
+		width: 3.25rem;
+		color: var(--bs-secondary-color);
+		font-weight: 600;
+		text-align: left;
+		white-space: nowrap;
+	}
+	thead th:first-child {
+		width: 3.25rem;
+	}
+	tbody tr + tr td,
+	tbody tr + tr th {
+		border-top: 1px solid var(--bs-border-color-translucent);
+	}
+}
+.lp-five-slot {
+	color: var(--bs-secondary-color);
+	font-size: 0.625rem;
+	font-weight: 700;
+	line-height: 1;
+}
+.lp-five-face {
+	display: block;
+	width: 2.25rem;
+	height: 3.375rem;
+	margin: 0 auto;
+	overflow: hidden;
+	> * {
+		width: 100%;
+		height: 100%;
+	}
+}
+.lp-five-name {
+	overflow: hidden;
+	font-weight: 700;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	.badge-injury {
+		margin-left: 0.125rem;
+		padding: 0.1em 0.3em;
+		font-size: 0.5625rem;
+	}
+}
+@media (max-width: 575.98px) {
+	.lp-five {
+		font-size: 0.6875rem;
+		tbody th,
+		thead th:first-child {
+			width: 2.75rem;
+		}
+	}
 }

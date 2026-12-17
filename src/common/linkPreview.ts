@@ -1,3 +1,5 @@
+import type { Phase, View } from "./types.ts";
+
 // QUICK LOOKS AT WHAT A LINK OPENS (see ui/util/linkPreview.ts): what a link
 // points at, and what its card shows. One kind of card per kind of thing; the
 // worker fills them in (worker/api/linkPreview.ts).
@@ -65,6 +67,11 @@ export type LinkPreviewTeam = {
 	pts?: number;
 	ptsQtrs?: number[];
 	players: LinkPreviewPlayer[];
+	// Played (basketball): its box score's rows for its best by Game Score
+	// (the box score's first column), raw as the box score has them, and its
+	// totals (for the Four Factors).
+	box?: Record<string, any>[];
+	totals?: Record<string, any>;
 };
 
 export type LinkPreviewGame = {
@@ -117,10 +124,19 @@ export type LinkPreviewTeamCard = {
 	// Per game, and the opponents'.
 	pts?: LinkPreviewRanked;
 	oppPts?: LinkPreviewRanked;
+	// (Out of how many, as More team info has it.)
+	numTeams?: number;
 	mov?: number;
+	avgAge?: number;
+	// Its team rating, healthy and today (none for a past season).
 	ovr?: number;
-	// Its starting five (a past season's: its five who played most).
-	players: LinkPreviewPlayer[];
+	ovrCurrent?: number;
+	payroll?: number;
+	// Its roster as the page lists it, in the page's order, with the page's
+	// stat columns.
+	players: View<"roster">["players"];
+	stats: View<"roster">["stats"];
+	numPlayersOnCourt: number;
 };
 
 // A PLAYER AT A GLANCE: the top of his page, compact - his bio in brief on
@@ -178,7 +194,8 @@ export type LinkPreviewTile = {
 	sub?: string;
 };
 
-// A SEASON AT A GLANCE: its champion, the finals, its top awards.
+// A SEASON AT A GLANCE: its champion and the finals on the band, then the
+// top of its Season Summary, as the page has it.
 export type LinkPreviewSeasonCard = {
 	kind: "season";
 	season: number;
@@ -186,26 +203,39 @@ export type LinkPreviewSeasonCard = {
 	champ?: LinkPreviewBrand & { record?: string };
 	// The champion's finals: the other team and the series.
 	finals?: { opp: string; won: number; lost: number };
-	awards: LinkPreviewTile[];
+	summary: Pick<
+		Extract<View<"history">, { awards: unknown }>,
+		"awards" | "champ" | "confs"
+	>;
 };
 
-// A DRAFT CLASS AT A GLANCE: the first pick big, the next ones across.
+// A DRAFT CLASS AT A GLANCE: the first pick on the band, then the top of its
+// Draft History - its summary, and its first picks in the page's columns.
 export type LinkPreviewDraftCard = {
 	kind: "draft";
 	season: number;
 	first?: LinkPreviewTile & { team?: LinkPreviewBrand };
-	picks: LinkPreviewTile[];
 	numPicks: number;
+	// The page's own: the whole class (its summary reads it all), its stat
+	// columns, its summary stat, its teams.
+	players: View<"draftHistory">["players"];
+	stats: View<"draftHistory">["stats"];
+	summaryStat: View<"draftHistory">["summaryStat"];
+	teamsByTid: View<"draftHistory">["teamsByTid"];
 };
 
-// A TRADE AT A GLANCE: what each side got.
+// A TRADE AT A GLANCE: its Trade Summary's sides, what each got (as the page
+// has them), each on its team's colors.
 export type LinkPreviewTradeCard = {
 	kind: "trade";
 	season: number;
+	phase: Phase;
 	date?: string;
+	// The page's "WS" (or WAR, AV, PS).
+	stat: string;
 	teams: [
-		LinkPreviewBrand & { assets: LinkPreviewTile[] },
-		LinkPreviewBrand & { assets: LinkPreviewTile[] },
+		LinkPreviewBrand & View<"tradeSummary">["teams"][number],
+		LinkPreviewBrand & View<"tradeSummary">["teams"][number],
 	];
 };
 
@@ -214,25 +244,36 @@ export type LinkPreviewFranchiseCard = {
 	kind: "franchise";
 	team: LinkPreviewBrand;
 	season: number;
-	won: number;
-	lost: number;
-	tied: number;
-	otl: number;
-	numSeasons: number;
-	playoffs: number;
-	finals: number;
-	titles: number;
-	lastTitle?: number;
-	players: LinkPreviewTile[];
+	// The page's own: its Overall, its latest seasons, its first players as
+	// its Players table sorts them, its stat columns.
+	page: Pick<
+		View<"teamHistory">,
+		| "bestRecord"
+		| "championships"
+		| "finalsAppearances"
+		| "playoffAppearances"
+		| "totalLost"
+		| "totalOtl"
+		| "totalTied"
+		| "totalWinp"
+		| "totalWon"
+		| "worstRecord"
+		| "school"
+		| "history"
+		| "players"
+		| "stats"
+		| "tid"
+	> & { numSeasons: number };
 };
 
 // A game on a short line: both sides and the score, or when it's on.
 export type LinkPreviewScore = {
 	gid?: number;
 	// Away first, as a schedule reads ("BOS 102 @ NYK 110").
+	// (Its record as the Daily Schedule's shows it: "37-4".)
 	teams: [
-		LinkPreviewBrand & { pts?: number; won?: boolean },
-		LinkPreviewBrand & { pts?: number; won?: boolean },
+		LinkPreviewBrand & { pts?: number; won?: boolean; record?: string },
+		LinkPreviewBrand & { pts?: number; won?: boolean; record?: string },
 	];
 	overtime?: string;
 	// Before it's played: its time ("7:30 PM"), "Live", or "If necessary".
@@ -250,6 +291,10 @@ export type LinkPreviewDayCard = {
 	playoffs: boolean;
 	games: LinkPreviewScore[];
 	numGames: number;
+	// The page's own Top performers, and on a college night its schools.
+	performers: View<"dailySchedule">["hub"]["performers"];
+	schools?: NonNullable<View<"dailySchedule">["schools"]>;
+	userSchoolTid?: number;
 };
 
 // A PLAYOFF SERIES AT A GLANCE: where it stands, its games, its best men.
@@ -264,8 +309,8 @@ export type LinkPreviewSeriesCard = {
 		LinkPreviewBrand & { seed: number; won: number; record?: string },
 	];
 	games: LinkPreviewScore[];
-	// Each side's best two, by points a game in it.
-	players: [LinkPreviewPlayer[], LinkPreviewPlayer[]];
+	// The page's own: its Series leaders and Team stats read these.
+	page: Pick<View<"playoffSeries">, "players" | "teams" | "totals">;
 };
 
 // TWO TEAMS ALL TIME: the record between them, their playoff series, the
@@ -280,22 +325,34 @@ export type LinkPreviewRivalryCard = {
 	];
 	tied: number;
 	numSeries: number;
-	games: LinkPreviewScore[];
+	// The page's own: its All-time table reads the seasons and meetings, its
+	// latest games (the first few).
+	page: Pick<
+		View<"rivalry">,
+		"college" | "meetings" | "recent" | "seasons" | "teams"
+	>;
 };
 
-// A SEASON'S STANDINGS AT A GLANCE: the top of each conference.
+// A SEASON'S STANDINGS AT A GLANCE: each conference's table as the
+// Standings page has it (its first columns), its teams in order.
 export type LinkPreviewStandingsCard = {
 	kind: "standings";
 	season: number;
 	groups: {
 		name: string;
-		teams: (LinkPreviewBrand & {
-			rank: number;
-			record: string;
-			gb?: string;
-		})[];
-		numTeams: number;
+		teams: View<"standings">["rankingGroups"]["league"][number];
 	}[];
+	page: Pick<
+		View<"standings">,
+		| "maxPlayoffSeed"
+		| "maxPlayoffSeedNoPlayIn"
+		| "otl"
+		| "playoffsByConf"
+		| "pointsFormula"
+		| "ties"
+		| "type"
+		| "usePts"
+	>;
 };
 
 export type LinkPreview =

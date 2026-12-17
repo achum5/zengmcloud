@@ -1,13 +1,17 @@
 import { TeamLogoInline } from "../TeamLogoInline.tsx";
 import { bannerColors, matchupVars } from "../TeamBanner.tsx";
 import { formatGameDate } from "../../../common/calendarDates.ts";
-import { Tile } from "./parts.tsx";
+import { PHASE_TEXT } from "../../../common/constants.ts";
+import { helpers } from "../../util/helpers.ts";
+import { TradeAssets } from "../../views/TradeSummary/TradeAssets.tsx";
 import type { LinkPreviewTradeCard } from "../../../common/linkPreview.ts";
 
-// A TRADE AT A GLANCE (a link's quick look, see LinkPreview): both teams on
-// their colors, and under each what it got.
+// A TRADE AT A GLANCE (a link's quick look, see LinkPreview): its Trade
+// Summary, compact. Both teams on their colors, each with what it got's
+// total after the trade where a game's score would be; under each, what it
+// got, as the page lists it.
 export const TradeCard = ({ trade }: { trade: LinkPreviewTradeCard }) => {
-	const { teams } = trade;
+	const { stat, teams } = trade;
 	return (
 		<>
 			<div
@@ -32,25 +36,38 @@ export const TradeCard = ({ trade }: { trade: LinkPreviewTradeCard }) => {
 							<div className="lp-side-abbrev">{t.abbrev}</div>
 							<div className="lp-side-sub">received</div>
 						</div>
+						{t.assets.length > 0 ? (
+							<div className="lp-big lp-big-stat">
+								{helpers.roundStat(t.statSum, "ws")}
+								<div className="lp-big-label">
+									{stat} after
+									{t.statSum === t.statSumTeam
+										? null
+										: ` (${helpers.roundStat(t.statSumTeam, "ws")} ${t.abbrev})`}
+								</div>
+							</div>
+						) : null}
 					</div>
 				))}
 				<div className="lp-mid" style={{ order: 1 }}>
 					<div className="lp-mid-status">Trade</div>
 					<div className="lp-mid-when">
-						{trade.date ? formatGameDate(trade.date, "withYear") : trade.season}
+						{trade.date
+							? formatGameDate(trade.date, "withYear")
+							: `${trade.season} ${PHASE_TEXT[trade.phase]}`}
 					</div>
 				</div>
 			</div>
-			<div className="lp-cols lp-cols-flush">
+			<div className="lp-cols lp-cols-flush lp-trade">
 				{teams.map((t) => (
 					<div key={t.tid} className="lp-col">
-						{t.assets.length === 0 ? (
-							<div className="lp-man-line">Nothing</div>
-						) : (
-							t.assets.map((tile, i) => (
-								<Tile key={i} tile={tile} season={trade.season} />
-							))
-						)}
+						<TradeAssets
+							linked={false}
+							season={trade.season}
+							showTotal={false}
+							stat={stat}
+							t={t}
+						/>
 					</div>
 				))}
 			</div>

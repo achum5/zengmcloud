@@ -66,6 +66,21 @@ import { helpers } from "../util/helpers.ts";
 // styles whose names it finds written out in the code.)
 const PANE_ORDER = ["", "lh-o1", "lh-o2", "lh-o3", "lh-o4", "lh-o5", "lh-o6"];
 
+// The hub's teams on a college night: its schools, the coach's school as
+// the user's team, its own nights' and standings' pages. (The page's, and a
+// college night's quick look's - see LinkPreview.)
+export const collegeHubTeams = (
+	schools: HubTeams["teams"] | undefined,
+	userSchoolTid: number | undefined,
+): HubTeams => ({
+	teams: schools ?? {},
+	userTid: userSchoolTid,
+	dayUrl: (season, day) =>
+		helpers.leagueUrl(["daily_schedule", season, day, "all", "college"]),
+	standingsUrl: (season, cid) =>
+		helpers.leagueUrl(collegeStandingsUrlParts(season, cid)),
+});
+
 const DailySchedule = ({
 	calendar,
 	cid,
@@ -154,25 +169,10 @@ const DailySchedule = ({
 		[season, cids, cid, college, day],
 	);
 
-	// The hub's teams on a college night: its schools, the coach's school as
-	// the user's team, its own nights' and standings' pages.
-	const hubTeams = useMemo<HubTeams | undefined>(
+	const hubTeams = useMemo(
 		() =>
 			collegeView
-				? {
-						teams: collegeView.schools ?? {},
-						userTid: collegeView.userSchoolTid,
-						dayUrl: (season2, day2) =>
-							helpers.leagueUrl([
-								"daily_schedule",
-								season2,
-								day2,
-								"all",
-								"college",
-							]),
-						standingsUrl: (season2, cid) =>
-							helpers.leagueUrl(collegeStandingsUrlParts(season2, cid)),
-					}
+				? collegeHubTeams(collegeView.schools, collegeView.userSchoolTid)
 				: undefined,
 		[collegeView],
 	);

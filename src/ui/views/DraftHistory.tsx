@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import { DataTable } from "../components/DataTable/index.tsx";
 import { MoreLinks } from "../components/MoreLinks.tsx";
+import { MaybeLink } from "../components/MaybeLink.tsx";
 import { PlayerRecaps } from "../components/PlayerRecaps.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
@@ -27,10 +28,15 @@ import { splitPlayerNote } from "../../common/seasonNote.ts";
 import { buildPlayerNoteLinks } from "../util/linkifyRecap.ts";
 import { DraftWalkButton } from "../components/DraftWalkButton.tsx";
 
-const Summary = ({
+// THE CLASS IN A FEW LINES: its first pick, its best, its honors - the top of
+// the page, and of a class's quick look (LinkPreview), unlinked (linked
+// false).
+export const DraftSummary = ({
+	linked = true,
 	players,
 	summaryStat,
 }: {
+	linked?: boolean;
 	players: View<"draftHistory">["players"];
 	summaryStat: View<"draftHistory">["summaryStat"];
 }) => {
@@ -58,9 +64,12 @@ const Summary = ({
 		summaryRows.push(
 			<>
 				<b>1st Pick:</b>{" "}
-				<a href={helpers.leagueUrl(["player", firstPick.pid])}>
+				<MaybeLink
+					href={helpers.leagueUrl(["player", firstPick.pid])}
+					linked={linked}
+				>
 					{firstPick.firstName} {firstPick.lastName}
-				</a>{" "}
+				</MaybeLink>{" "}
 				({formatStat(firstPick)} {statText})
 			</>,
 		);
@@ -73,9 +82,12 @@ const Summary = ({
 				<b>{helpers.plural("Rookie", roys.length)} of the Year:</b>{" "}
 				{roys.map((p, i) => (
 					<Fragment key={p.pid}>
-						<a href={helpers.leagueUrl(["player", p.pid])}>
+						<MaybeLink
+							href={helpers.leagueUrl(["player", p.pid])}
+							linked={linked}
+						>
 							{p.firstNameShort} {p.lastName}
-						</a>{" "}
+						</MaybeLink>{" "}
 						({formatStat(p)}, {formatDraft(p)})
 						{i < roys.length - 1 ? ", " : null}
 					</Fragment>
@@ -102,9 +114,12 @@ const Summary = ({
 				</b>{" "}
 				{mostStat.map((p, i) => (
 					<Fragment key={p.pid}>
-						<a href={helpers.leagueUrl(["player", p.pid])}>
+						<MaybeLink
+							href={helpers.leagueUrl(["player", p.pid])}
+							linked={linked}
+						>
 							{p.firstNameShort} {p.lastName}
-						</a>{" "}
+						</MaybeLink>{" "}
 						({formatStat(p)}, {formatDraft(p)})
 						{i < mostStat.length - 1 ? ", " : null}
 					</Fragment>
@@ -161,14 +176,18 @@ const Summary = ({
 					</b>{" "}
 					{display.map((p, i) => (
 						<Fragment key={p.pid}>
-							<a href={helpers.leagueUrl(["player", p.pid])}>
+							<MaybeLink
+								href={helpers.leagueUrl(["player", p.pid])}
+								linked={linked}
+							>
 								{p.firstNameShort} {p.lastName}
-							</a>{" "}
+							</MaybeLink>{" "}
 							({key !== "hof" ? `${p.awardCounts[key]}x, ` : null}
 							{formatDraft(p)}){i < display.length - 1 ? ", " : null}
 						</Fragment>
 					))}
-					{excess > 0 ? (
+					{excess > 0 && !linked ? <>, {excess} more</> : null}
+					{excess > 0 && linked ? (
 						<>
 							,{" "}
 							<button
@@ -567,7 +586,7 @@ const DraftHistory = ({
 				</div>
 			) : null}
 
-			<Summary key={season} players={players} summaryStat={summaryStat} />
+			<DraftSummary key={season} players={players} summaryStat={summaryStat} />
 
 			<p>
 				Players drafted by your team are{" "}

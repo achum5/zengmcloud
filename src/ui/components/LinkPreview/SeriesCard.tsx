@@ -2,32 +2,29 @@ import clsx from "clsx";
 import { TeamLogoInline } from "../TeamLogoInline.tsx";
 import { RankTag } from "../SchoolRank.tsx";
 import { bannerColors, matchupVars } from "../TeamBanner.tsx";
-import { PlayerLine, ScoreLine } from "./parts.tsx";
+import { ScoreLine } from "./parts.tsx";
+import {
+	Leaders,
+	TeamStats,
+	seriesStatus,
+} from "../../views/PlayoffSeries.tsx";
 import type { LinkPreviewSeriesCard } from "../../../common/linkPreview.ts";
 
-// Where it stands: "BOS wins 4-2", "BOS leads 3-1", "Tied 2-2".
-const standing = (s: LinkPreviewSeriesCard) => {
-	const [a, b] = s.teams;
-	if (a.won === b.won) {
-		return a.won === 0 ? "To start" : `Tied ${a.won}-${b.won}`;
-	}
-	const [lead, trail] = a.won > b.won ? [a, b] : [b, a];
-	return `${lead.abbrev} ${lead.won >= s.numGamesToWin ? "wins" : "leads"} ${lead.won}-${trail.won}`;
-};
-
 // A PLAYOFF SERIES AT A GLANCE (a link's quick look, see LinkPreview): both
-// sides on their colors with the games each has won, its games a line each,
-// then each side's best two in it.
+// sides on their colors as the page has them (away left, home right) with
+// the games each has won, its games a line each, then the page's own Series
+// leaders and Team stats.
 export const SeriesCard = ({ s }: { s: LinkPreviewSeriesCard }) => {
-	const { teams } = s;
-	const over = teams.some((t) => t.won >= s.numGamesToWin);
+	const [home, away] = s.teams;
+	const sides = [away, home];
+	const over = s.teams.some((t) => t.won >= s.numGamesToWin);
 	return (
 		<>
 			<div
 				className="lp-band lp-band-2"
-				style={matchupVars(teams[0].colors, teams[1].colors)}
+				style={matchupVars(away.colors, home.colors)}
 			>
-				{teams.map((t, i) => (
+				{sides.map((t, i) => (
 					// (Its class written out whole - see GameCard.)
 					<div
 						key={t.tid}
@@ -60,25 +57,33 @@ export const SeriesCard = ({ s }: { s: LinkPreviewSeriesCard }) => {
 				))}
 				<div className="lp-mid" style={{ order: 1 }}>
 					<div className="lp-mid-status">{s.label}</div>
-					<div className="lp-mid-when">{standing(s)}</div>
+					<div className="lp-mid-when">
+						{seriesStatus(s.teams, s.numGamesToWin)}
+					</div>
 				</div>
 			</div>
 			{s.games.length > 0 ? (
-				<div className="lp-scores lp-scores-labeled">
+				<div className="lp-scores">
 					{s.games.map((game, i) => (
 						<ScoreLine key={game.gid ?? `g${i}`} game={game} />
 					))}
 				</div>
 			) : null}
-			{s.players[0].length + s.players[1].length > 0 ? (
-				<div className="lp-cols">
-					{s.players.map((players, i) => (
-						<div key={i} className="lp-col">
-							{players.map((p) => (
-								<PlayerLine key={p.pid} p={p} season={s.season} averages />
-							))}
+			{s.page.players.length > 0 ? (
+				<div className="lp-player-body lp-page lp-rail">
+					<div className="row">
+						<div>
+							<Leaders
+								linked={false}
+								players={s.page.players}
+								season={s.season}
+								teams={s.page.teams}
+							/>
 						</div>
-					))}
+						<div>
+							<TeamStats totals={s.page.totals} teams={s.page.teams} />
+						</div>
+					</div>
 				</div>
 			) : null}
 		</>

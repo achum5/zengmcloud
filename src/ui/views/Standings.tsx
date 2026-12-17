@@ -1,4 +1,5 @@
 import { ConfLogoAndName } from "../components/ConfLogoAndName.tsx";
+import { MaybeLink } from "../components/MaybeLink.tsx";
 import type { ConfIdentity } from "../../common/confs.ts";
 import clsx from "clsx";
 import { dropdownOptions, fitOption } from "../hooks/useDropdownOptions.tsx";
@@ -19,7 +20,7 @@ import { useCollegeTeamTid } from "../components/Controller/LevelSwitch.tsx";
 import { collegeStandingsUrlParts } from "../../common/college.ts";
 import { RankTag } from "../components/SchoolRank.tsx";
 
-type StandingsTeam =
+export type StandingsTeam =
 	View<"standings">["rankingGroups"]["league"][number][number];
 
 const record = (
@@ -48,6 +49,7 @@ const tdStyle = {
 
 export const TeamColumn = ({
 	maxRank,
+	noLinks,
 	rank,
 	season,
 	t,
@@ -70,6 +72,8 @@ export const TeamColumn = ({
 		};
 	};
 	includeName?: boolean;
+	// (A quick look's - see LinkPreview.)
+	noLinks?: boolean;
 }) => {
 	const rankMinWidth = 8 + 7 * (String(maxRank).length - 1);
 
@@ -96,19 +100,20 @@ export const TeamColumn = ({
 				/>
 				<div className="text-truncate">
 					<RankTag rank={top25} />
-					<a
+					<MaybeLink
 						href={helpers.leagueUrl([
 							"roster",
 							`${t.seasonAttrs.abbrev}_${t.tid}`,
 							season,
 						])}
+						linked={!noLinks}
 					>
 						<span className="d-none d-sm-inline">
 							{t.seasonAttrs.region}
 							{includeName ? ` ${t.seasonAttrs.name}` : null}
 						</span>
 						<span className="d-sm-none">{t.seasonAttrs.abbrev}</span>
-					</a>
+					</MaybeLink>
 					{t.seasonAttrs.clinchedPlayoffs
 						? ` ${t.seasonAttrs.clinchedPlayoffs}`
 						: null}
@@ -203,7 +208,7 @@ type StandingsCol = {
 	value: (t: StandingsTeam) => ReactNode;
 };
 
-const getStandingsCols = ({
+export const getStandingsCols = ({
 	otl,
 	pointsFormula,
 	ties,

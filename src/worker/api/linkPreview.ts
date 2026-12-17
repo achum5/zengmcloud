@@ -21,12 +21,10 @@ import { getTopPlayers, getUpcoming } from "../views/schedule.ts";
 import { collegeScheduleShown } from "../core/collegeLevel/proDays.ts";
 import { isCollegeGid } from "../../common/college.ts";
 import { isAllStarTid } from "../../common/specialGames.ts";
-import { processPlayerStats } from "../../common/processPlayerStats.ts";
 import { orderBy } from "../../common/utils.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import type {
 	LinkPreview,
-	LinkPreviewBrand,
 	LinkPreviewDayCard,
 	LinkPreviewGame,
 	LinkPreviewRivalryCard,
@@ -41,7 +39,6 @@ import type {
 	LinkPreviewTarget,
 	LinkPreviewTeam,
 	LinkPreviewTeamCard,
-	LinkPreviewTile,
 	LinkPreviewTradeCard,
 } from "../../common/linkPreview.ts";
 import type { Game, Player } from "../../common/types.ts";
@@ -55,34 +52,35 @@ import { contractToSummary } from "../core/contract/index.ts";
 // a player's, as the ratings/stats popover has him.
 
 const PLAYERS_PER_TEAM = 3;
+const BOX_ROWS = 5;
 
-// The game's best three on each side, by Game Score (basketball).
-const gameLeaders = (players: any[]): LinkPreviewPlayer[] => {
+// A played game's side, as its box score has it: the rows of its best by Game
+// Score (the box score's first column), and its totals - all but the players.
+const boxOf = (t: any) => {
 	if (__SPORT !== "basketball") {
-		return [];
+		return {};
 	}
-	return orderBy(
-		players
-			.filter((p) => p.min > 0)
-			.map((p) => {
-				const s = processPlayerStats(p, ["pts", "trb", "ast", "gmsc"]);
-				return {
-					player: {
-						pid: p.pid,
-						name: p.name,
-						pos: p.pos,
-						pts: s.pts,
-						trb: s.trb,
-						ast: s.ast,
-					},
-					gmsc: s.gmsc as number,
-				};
-			}),
-		"gmsc",
-		"desc",
-	)
-		.slice(0, PLAYERS_PER_TEAM)
-		.map((row) => row.player);
+	const { players } = t;
+	return {
+		box: orderBy(
+			(players as any[]).filter((p) => p.min > 0),
+			(p) => helpers.gameScore(p),
+			"desc",
+		)
+			.slice(0, BOX_ROWS)
+			.map(({ pid, name, pos, injury, skills, jerseyNumber, ...stats }) => ({
+				pid,
+				name,
+				pos,
+				...stats,
+			})),
+		// (What the Four Factors read.)
+		totals: Object.fromEntries(
+			["fg", "fga", "tp", "tpa", "ft", "fta", "orb", "drb", "tov"].map(
+				(stat) => [stat, t[stat]],
+			),
+		),
+	};
 };
 
 const playedGame = async (game: Game): Promise<LinkPreviewGame> => {
@@ -122,7 +120,8 @@ const playedGame = async (game: Game): Promise<LinkPreviewGame> => {
 			rank: t.rank,
 			pts: t.pts,
 			ptsQtrs: t.ptsQtrs,
-			players: gameLeaders(t.players),
+			players: [],
+			...boxOf(t),
 		})) as [LinkPreviewTeam, LinkPreviewTeam],
 		spread: game.spread,
 	};
@@ -330,31 +329,6 @@ const teamPreview = async (
 	const school = isSchoolTid(inputs.tid);
 	const info = await getTeamInfoBySeason(inputs.tid, inputs.season);
 
-	// The starting five: the first five of the lineup, or a past season's
-	// five who played most (as the page has them, in that order).
-	const players: LinkPreviewPlayer[] =
-		__SPORT === "basketball"
-			? (data.players as any[])
-					.slice(0, g.get("numPlayersOnCourt"))
-					.map((p) => ({
-						pid: p.pid,
-						name: p.name,
-						pos: p.ratings.pos,
-						ovr: p.ratings.ovr,
-						pts: p.stats.pts ?? 0,
-						trb: p.stats.trb ?? 0,
-						ast: p.stats.ast ?? 0,
-						injury:
-							inputs.season === g.get("season") && p.injury.gamesRemaining > 0
-								? {
-										type: p.injury.type,
-										gamesRemaining:
-											p.injury.daysRemaining ?? p.injury.gamesRemaining,
-									}
-								: undefined,
-					}))
-			: [];
-
 	const gp = t.stats?.gp ?? 0;
 	return {
 		kind: "team",
@@ -389,12 +363,18 @@ const teamPreview = async (
 			(gp > 0 && t.stats.oppPts !== undefined
 				? { value: t.stats.oppPts }
 				: undefined),
+		numTeams: moreInfo?.numTeams,
 		mov:
 			gp > 0 && t.stats.pts !== undefined
 				? t.stats.pts - t.stats.oppPts
 				: undefined,
-		ovr: data.teamOvr?.type === "current" ? t.ovrCurrent : undefined,
-		players,
+		avgAge: t.seasonAttrs.avgAge,
+		ovr: data.teamOvr?.type === "current" ? t.ovr : undefined,
+		ovrCurrent: data.teamOvr?.type === "current" ? t.ovrCurrent : undefined,
+		payroll: data.payroll,
+		players: data.players,
+		stats: data.stats,
+		numPlayersOnCourt: data.numPlayersOnCourt,
 	};
 };
 
@@ -583,31 +563,13 @@ const seasonPreview = async (
 		}
 	}
 
-	// Its first awards (MVP, DPOY, ROY... as the page lists them), and the
-	// finals MVP.
-	const tile = (award: any): LinkPreviewTile | undefined =>
-		award.winner
-			? {
-					pid: award.winner.pid,
-					label: (award.shortName || award.name).trim(),
-					name: award.winner.name,
-					sub: award.winner.stats?.abbrev,
-				}
-			: undefined;
-	const awards = [
-		...data.awards.individualAwards.slice(0, 3),
-		...data.awards.individualAwardsPlayoffs.slice(0, 1),
-	]
-		.map(tile)
-		.filter((x): x is LinkPreviewTile => x !== undefined);
-
 	return {
 		kind: "season",
 		season,
 		college: data.college,
 		champ,
 		finals,
-		awards,
+		summary: { awards: data.awards, champ: data.champ, confs: data.confs },
 	};
 };
 
@@ -626,38 +588,40 @@ const draftPreview = async (
 		(peeked.data.players as any[]).filter((p) => p.draft.round >= 1),
 		[(p) => p.draft.round, (p) => p.draft.pick],
 	);
-	const tiles = await Promise.all(
-		drafted.slice(0, 6).map(async (p) => {
-			const team = await brandOf(p.draft.tid, season);
-			return {
-				team,
-				tile: {
-					pid: p.pid,
-					label: `#${p.draft.round > 1 ? `${p.draft.round}-` : ""}${p.draft.pick} ${team.abbrev}`,
-					name: `${p.firstName} ${p.lastName}`,
-					sub: [
-						p.pos,
-						p.currentOvr !== null && !g.get("challengeNoRatings")
-							? `${p.currentOvr} ovr`
-							: undefined,
-					]
-						.filter(Boolean)
-						.join(" · "),
-				} satisfies LinkPreviewTile,
-			};
-		}),
-	);
-	const first = tiles[0];
+	const firstPick = drafted[0];
+	const first = firstPick
+		? {
+				team: await brandOf(firstPick.draft.tid, season),
+				pid: firstPick.pid,
+				label: `#${firstPick.draft.round > 1 ? `${firstPick.draft.round}-` : ""}${firstPick.draft.pick}`,
+				name: `${firstPick.firstName} ${firstPick.lastName}`,
+				sub: [
+					firstPick.pos,
+					firstPick.currentOvr !== null && !g.get("challengeNoRatings")
+						? `${firstPick.currentOvr} ovr`
+						: undefined,
+				]
+					.filter(Boolean)
+					.join(" · "),
+			}
+		: undefined;
+	if (first) {
+		first.label += ` ${first.team.abbrev}`;
+	}
+	const { data } = peeked;
 	return {
 		kind: "draft",
 		season,
-		first: first ? { ...first.tile, team: first.team } : undefined,
-		picks: tiles.slice(1).map((x) => x.tile),
+		first,
 		numPicks: drafted.length,
+		players: data.players,
+		stats: data.stats,
+		summaryStat: data.summaryStat,
+		teamsByTid: data.teamsByTid,
 	};
 };
 
-// A TRADE: what each side got.
+// A TRADE: its page's two sides, each with its team's colors.
 const tradePreview = async (
 	eid: number,
 ): Promise<LinkPreviewTradeCard | undefined> => {
@@ -667,47 +631,25 @@ const tradePreview = async (
 	}
 	const { data } = peeked;
 	const season: number = data.season;
-	const assetTile = (asset: any): LinkPreviewTile => {
-		if (asset.type === "player" || asset.type === "realizedPick") {
-			return {
-				pid: asset.pid,
-				label:
-					asset.type === "realizedPick"
-						? `${asset.season} ${helpers.ordinal(asset.round)} round pick${asset.abbrev ? ` (${asset.abbrev})` : ""}`
-						: "",
-				name: asset.name,
-				sub: [
-					asset.pos,
-					!g.get("challengeNoRatings") ? `${asset.ovr} ovr` : undefined,
-					`${asset.age} yo`,
-				]
-					.filter(Boolean)
-					.join(" · "),
-			};
-		}
-		if (asset.type === "deletedPlayer") {
-			return { label: "", name: asset.name };
-		}
-		return {
-			label: "",
-			name: `${asset.season} ${helpers.ordinal(asset.round)} round pick${asset.abbrev ? ` (${asset.abbrev})` : ""}`,
-		};
-	};
 	const teams = await Promise.all(
 		(data.teams as any[]).map(async (t) => ({
+			...t,
 			...(await brandOf(t.tid, season)),
-			assets: (t.assets as any[]).map(assetTile),
 		})),
 	);
 	return {
 		kind: "trade",
 		season,
+		phase: data.phase,
 		date: data.date,
+		stat: data.stat,
 		teams: teams as LinkPreviewTradeCard["teams"],
 	};
 };
 
-// A FRANCHISE'S HISTORY: all time, and its best men by their value there.
+// A FRANCHISE'S HISTORY: the top of its page.
+const FRANCHISE_SEASONS = 8;
+const FRANCHISE_PLAYERS = 5;
 const franchisePreview = async (
 	team: string,
 ): Promise<LinkPreviewFranchiseCard | undefined> => {
@@ -717,44 +659,52 @@ const franchisePreview = async (
 	}
 	const { data } = peeked;
 	const season = g.get("season");
-	const value = (p: any): number =>
-		bySport({
-			baseball: p.careerStats.war,
-			basketball: p.careerStats.ewa,
-			football: p.careerStats.av,
-			hockey: p.careerStats.ps,
-		}) ?? p.careerStats.gp;
-	const players = orderBy(data.players as any[], value, "desc")
-		.slice(0, 5)
-		.map((p): LinkPreviewTile => ({
-			pid: p.pid,
-			label: p.pos,
-			name: p.name ?? `${p.firstName} ${p.lastName}`,
-			sub: p.lastYr ? `thru ${p.lastYr}` : undefined,
-		}));
 	return {
 		kind: "franchise",
 		team: await brandOf(peeked.inputs.tid, season),
 		season,
-		won: data.totalWon,
-		lost: data.totalLost,
-		tied: data.totalTied,
-		otl: data.totalOtl,
-		numSeasons: data.history.length,
-		playoffs: data.playoffAppearances,
-		finals: data.finalsAppearances,
-		titles: data.championships,
-		lastTitle: data.lastChampionship,
-		players,
+		page: {
+			bestRecord: data.bestRecord,
+			championships: data.championships,
+			finalsAppearances: data.finalsAppearances,
+			playoffAppearances: data.playoffAppearances,
+			totalLost: data.totalLost,
+			totalOtl: data.totalOtl,
+			totalTied: data.totalTied,
+			totalWinp: data.totalWinp,
+			totalWon: data.totalWon,
+			worstRecord: data.worstRecord,
+			school: data.school,
+			numSeasons: data.history.length,
+			history: data.history.slice(0, FRANCHISE_SEASONS),
+			// (As its Players table first sorts them: by its first stat.)
+			players: orderBy(
+				data.players as any[],
+				(p) => p.careerStats[data.stats[0]] ?? 0,
+				"desc",
+			).slice(0, FRANCHISE_PLAYERS),
+			stats: data.stats,
+			tid: data.tid,
+		},
 	};
 };
 
 // A game on one line, away first, as the schedule pages read it: from a box
 // score's row (played) or a schedule row (to come; live: being played).
+type ScoreSide = {
+	tid: number;
+	pts?: number;
+	won?: number;
+	lost?: number;
+	tied?: number;
+	otl?: number;
+	playoffs?: { won: number };
+};
+
 const scoreLine = async (
 	game: {
 		gid?: number;
-		teams: { tid: number; pts?: number }[];
+		teams: ScoreSide[];
 		overtimes?: number;
 		numPeriods?: number;
 		live?: boolean;
@@ -763,13 +713,17 @@ const scoreLine = async (
 	played: boolean,
 	label?: string,
 ): Promise<LinkPreviewScore> => {
-	const [home, away] = game.teams as [
-		{ tid: number; pts?: number },
-		{ tid: number; pts?: number },
-	];
-	const side = async (t: { tid: number; pts?: number }, opp: typeof t) => ({
+	const [home, away] = game.teams as [ScoreSide, ScoreSide];
+	// (Its record as the game has it - none in a playoff series, whose games
+	// say where it stands.)
+	const record = (t: ScoreSide) =>
+		t.won !== undefined && t.lost !== undefined && !t.playoffs
+			? helpers.formatRecord({ ...t, won: t.won, lost: t.lost })
+			: undefined;
+	const side = async (t: ScoreSide, opp: ScoreSide) => ({
 		...(await brandOf(t.tid, season)),
 		...(played ? { pts: t.pts, won: (t.pts ?? 0) > (opp.pts ?? 0) } : {}),
+		record: label === undefined ? record(t) : undefined,
 	});
 	const overtime =
 		played && game.overtimes !== undefined && game.numPeriods !== undefined
@@ -784,7 +738,8 @@ const scoreLine = async (
 	};
 };
 
-const DAY_GAMES = 8;
+// (Every game of a pro night; a college night's first this many.)
+const DAY_GAMES = 20;
 
 // A night: the Daily Schedule's own (views/dailySchedule.ts), its games.
 const dayPreview = async (
@@ -830,10 +785,16 @@ const dayPreview = async (
 		playoffs: !!night?.playoffs,
 		games,
 		numGames: completed.length + upcoming.length,
+		performers: data.hub.performers,
+		...(data.college
+			? { schools: data.schools, userSchoolTid: data.userSchoolTid }
+			: {}),
 	};
 };
 
 // A playoff series: its page's own (views/playoffSeries.ts), summed up.
+type SeriesPage = LinkPreviewSeriesCard["page"];
+
 const seriesPreview = async (
 	target: Extract<LinkPreviewTarget, { kind: "series" }>,
 ): Promise<LinkPreviewSeriesCard | undefined> => {
@@ -877,22 +838,6 @@ const seriesPreview = async (
 		line.when = game.ifNecessary ? "If needed" : undefined;
 		games.push(line);
 	}
-	const players = teams.map((t) =>
-		orderBy(
-			(data.players as any[]).filter((p) => p.tid === t.tid && p.gp > 0),
-			(p) => p.pts / p.gp,
-			"desc",
-		)
-			.slice(0, 2)
-			.map((p): LinkPreviewPlayer => ({
-				pid: p.pid,
-				name: p.name,
-				pos: p.pos,
-				pts: p.pts / p.gp,
-				trb: (p.orb + p.drb) / p.gp,
-				ast: p.ast / p.gp,
-			})),
-	) as LinkPreviewSeriesCard["players"];
 	return {
 		kind: "series",
 		season,
@@ -900,11 +845,15 @@ const seriesPreview = async (
 		numGamesToWin: data.numGamesToWin,
 		teams,
 		games,
-		players,
+		page: {
+			players: (data.players as SeriesPage["players"]).filter((p) => p.gp > 0),
+			teams: data.teams,
+			totals: data.totals,
+		},
 	};
 };
 
-const RIVALRY_GAMES = 3;
+const RIVALRY_GAMES = 5;
 
 // Two teams all time: the Rivalry page's own (views/rivalry.ts), summed up.
 const rivalryPreview = async (
@@ -946,23 +895,6 @@ const rivalryPreview = async (
 			seriesWon: seriesWon(inputs.opp),
 		},
 	] as LinkPreviewRivalryCard["teams"];
-	const games: LinkPreviewScore[] = [];
-	for (const game of (
-		data.recent as {
-			gid: number;
-			season: number;
-			playoffs: boolean;
-			overtimes: number;
-			numPeriods: number;
-			teams: { tid: number; pts: number }[];
-		}[]
-	).slice(0, RIVALRY_GAMES)) {
-		const line = await scoreLine(game, game.season, true, String(game.season));
-		if (game.playoffs) {
-			line.when = line.overtime ? `${line.overtime}, playoffs` : "Playoffs";
-		}
-		games.push(line);
-	}
 	return {
 		kind: "rivalry",
 		season,
@@ -970,14 +902,18 @@ const rivalryPreview = async (
 		teams,
 		tied,
 		numSeries: meetings.length,
-		games,
+		page: {
+			college: data.college,
+			meetings: data.meetings,
+			recent: data.recent.slice(0, RIVALRY_GAMES),
+			seasons: data.seasons,
+			teams: data.teams,
+		},
 	};
 };
 
-const STANDINGS_TEAMS = 8;
-
-// A season's standings: the Standings page's own (views/standings.ts), the
-// top of each conference (or the league, with no conferences in play).
+// A SEASON'S STANDINGS: each conference's whole table (or the league's), as
+// the page ranks it.
 const standingsPreview = async (
 	target: Extract<LinkPreviewTarget, { kind: "standings" }>,
 ): Promise<LinkPreviewStandingsCard | undefined> => {
@@ -990,34 +926,36 @@ const standingsPreview = async (
 		return;
 	}
 	const { data, inputs } = peeked;
-	const season: number = data.season;
 	const byConf = data.type !== "league" && data.playoffsByConf !== false;
 	const groups = byConf ? data.rankingGroups.conf : data.rankingGroups.league;
 	const names: string[] = byConf
 		? (data.confs as { name: string }[]).map((conf) => conf.name)
 		: ["League"];
 	const out: LinkPreviewStandingsCard["groups"] = [];
-	for (const [i, group] of (groups as any[][]).entries()) {
+	for (const [i, teams] of (groups as any[][]).entries()) {
 		if (inputs.conf !== undefined && data.confs[i]?.cid !== inputs.conf) {
 			continue;
 		}
-		const teams = [];
-		for (const t of group.slice(0, STANDINGS_TEAMS)) {
-			const brand: LinkPreviewBrand = await brandOf(t.tid, season);
-			const gb = byConf ? t.gb.conf : t.gb.league;
-			teams.push({
-				...brand,
-				rank: byConf ? t.rank.conf : t.rank.league,
-				record: helpers.formatRecord(t.seasonAttrs),
-				gb: gb === undefined || gb === 0 ? undefined : String(gb),
-			});
-		}
-		out.push({ name: names[i] ?? "", teams, numTeams: group.length });
+		out.push({ name: names[i] ?? "", teams });
 	}
 	if (out.length === 0) {
 		return;
 	}
-	return { kind: "standings", season, groups: out.slice(0, 2) };
+	return {
+		kind: "standings",
+		season: data.season,
+		groups: out.slice(0, 2),
+		page: {
+			maxPlayoffSeed: data.maxPlayoffSeed,
+			maxPlayoffSeedNoPlayIn: data.maxPlayoffSeedNoPlayIn,
+			otl: data.otl,
+			playoffsByConf: byConf ? data.playoffsByConf : false,
+			pointsFormula: data.pointsFormula,
+			ties: data.ties,
+			type: data.type,
+			usePts: data.usePts,
+		},
+	};
 };
 
 export const linkPreview = async (

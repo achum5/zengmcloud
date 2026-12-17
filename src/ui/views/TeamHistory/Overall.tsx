@@ -6,6 +6,7 @@ const Overall = ({
 	bestRecord,
 	championships,
 	finalsAppearances,
+	noLinks,
 	numSeasons,
 	playoffAppearances,
 	school,
@@ -29,6 +30,8 @@ const Overall = ({
 	| "worstRecord"
 > & {
 	numSeasons: number;
+	// (A quick look's - see LinkPreview.)
+	noLinks?: boolean;
 	// A school: the national tournament's wording, and its other titles.
 	school?: View<"teamHistory">["school"];
 }) => {
@@ -69,6 +72,7 @@ const Overall = ({
 					<RecordAndPlayoffs
 						abbrev={bestRecord.abbrev}
 						cid={bestRecord.cid}
+						noLinks={noLinks}
 						tid={bestRecord.tid}
 						lost={bestRecord.lost}
 						season={bestRecord.season}
@@ -85,6 +89,7 @@ const Overall = ({
 					<RecordAndPlayoffs
 						abbrev={worstRecord.abbrev}
 						cid={worstRecord.cid}
+						noLinks={noLinks}
 						tid={worstRecord.tid}
 						lost={worstRecord.lost}
 						season={worstRecord.season}

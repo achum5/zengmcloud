@@ -109,10 +109,12 @@ const statLine = (p: HubPerformer) => {
 };
 
 const PerformerRow = ({
+	linked,
 	p,
 	rank,
 	season,
 }: {
+	linked: boolean;
 	p: HubPerformer;
 	rank: number;
 	season: number;
@@ -122,30 +124,41 @@ const PerformerRow = ({
 	const ot =
 		p.overtimes === 0 ? "" : p.overtimes === 1 ? " OT" : ` ${p.overtimes}OT`;
 	const playerUrl = helpers.leagueUrl(["player", p.pid]);
+	const game = (
+		<>
+			{p.home ? "vs" : "@"} {opp?.abbrev}, {p.won ? "W" : "L"} {p.score[0]}-
+			{p.score[1]}
+			{ot}
+		</>
+	);
 	return (
 		<li className="lh-perf">
 			<span className="lh-perf-rank">{rank}</span>
 			{/* (The face goes to the player too; the name is the link a
 			    keyboard or a screen reader gets.) */}
-			<a
-				className="lh-face-link"
-				href={playerUrl}
-				tabIndex={-1}
-				aria-hidden="true"
-			>
+			{linked ? (
+				<a
+					className="lh-face-link"
+					href={playerUrl}
+					tabIndex={-1}
+					aria-hidden="true"
+				>
+					<Face pid={p.pid} season={season} />
+				</a>
+			) : (
 				<Face pid={p.pid} season={season} />
-			</a>
+			)}
 			<div className="lh-perf-main">
 				<div className="lh-perf-name">
-					<a href={playerUrl}>{p.name}</a>
+					{linked ? <a href={playerUrl}>{p.name}</a> : p.name}
 				</div>
 				<div className="lh-perf-team">
 					<Logo tid={p.tid} size={16} /> {t?.abbrev}{" "}
-					<a href={boxScoreUrl(t?.abbrev, p.tid, season, p.gid)}>
-						{p.home ? "vs" : "@"} {opp?.abbrev}, {p.won ? "W" : "L"}{" "}
-						{p.score[0]}-{p.score[1]}
-						{ot}
-					</a>
+					{linked ? (
+						<a href={boxScoreUrl(t?.abbrev, p.tid, season, p.gid)}>{game}</a>
+					) : (
+						game
+					)}
 				</div>
 				<div className="lh-perf-stats">
 					{statLine(p).map(([value, label]) => (
@@ -159,10 +172,13 @@ const PerformerRow = ({
 	);
 };
 
+// (The page's, and a night's quick look's, unlinked - see LinkPreview.)
 export const TopPerformers = ({
+	linked = true,
 	performers,
 	season,
 }: {
+	linked?: boolean;
 	performers: HubPerformer[];
 	season: number;
 }) =>
@@ -170,7 +186,13 @@ export const TopPerformers = ({
 		<RailCard title="Top performers">
 			<ol className="lh-list">
 				{performers.map((p, i) => (
-					<PerformerRow key={p.pid} p={p} rank={i + 1} season={season} />
+					<PerformerRow
+						key={p.pid}
+						linked={linked}
+						p={p}
+						rank={i + 1}
+						season={season}
+					/>
 				))}
 			</ol>
 		</RailCard>

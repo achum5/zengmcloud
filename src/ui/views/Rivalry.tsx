@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import type { View } from "../../common/types.ts";
 import { helpers } from "../util/helpers.ts";
@@ -316,7 +316,8 @@ const Seasons = ({ seasons, teams }: Pick<Props, "seasons" | "teams">) => {
 	);
 };
 
-const Totals = ({
+// (The page's, and a rivalry's quick look's - see LinkPreview.)
+export const Totals = ({
 	college,
 	teams,
 	seasons,
@@ -409,11 +410,33 @@ const Totals = ({
 	);
 };
 
-const Recent = ({
+// A game's line, to its box score (or not, linked false).
+const GameLink = ({
+	children,
+	href,
+	linked,
+}: {
+	children: ReactNode;
+	href: string;
+	linked: boolean;
+}) =>
+	linked ? (
+		<a className="rv-game" href={href}>
+			{children}
+		</a>
+	) : (
+		<span className="rv-game">{children}</span>
+	);
+
+export const Recent = ({
 	college,
+	linked = true,
 	recent,
 	teams,
-}: Pick<Props, "college" | "recent" | "teams">) => {
+}: Pick<Props, "college" | "recent" | "teams"> & {
+	// (A quick look's: no links - see LinkPreview.)
+	linked?: boolean;
+}) => {
 	if (recent.length === 0) {
 		return null;
 	}
@@ -447,14 +470,14 @@ const Recent = ({
 					const ot = helpers.overtimeText(game.overtimes ?? 0, game.numPeriods);
 					return (
 						<li key={game.gid}>
-							<a
-								className="rv-game"
+							<GameLink
 								href={helpers.leagueUrl([
 									"game_log",
 									teamPart(home),
 									game.season,
 									game.gid,
 								])}
+								linked={linked}
 							>
 								<span className="rv-game-when">
 									{game.date
@@ -476,7 +499,7 @@ const Recent = ({
 									</span>
 									{ot ? ` ${ot}` : ""}
 								</span>
-							</a>
+							</GameLink>
 						</li>
 					);
 				})}

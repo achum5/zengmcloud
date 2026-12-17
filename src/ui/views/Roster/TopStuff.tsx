@@ -24,12 +24,16 @@ import { TeamDayScene } from "../../components/TeamDay.tsx";
 
 const fontSizeLarger = { fontSize: "larger" };
 
-const TeamRating = ({
+// (plain: today's rating only, no button to flip it - a quick look's, see
+// LinkPreview.)
+export const TeamRating = ({
 	ovr,
 	ovrCurrent,
+	plain,
 }: {
 	ovr: number;
 	ovrCurrent: number;
+	plain?: boolean;
 }) => {
 	// (By the page's side: a school's roster is the college side.)
 	const hideRatingsOnesDigit = useCoarseRatingsHere();
@@ -45,6 +49,13 @@ const TeamRating = ({
 
 	if (ovrC === ovrCurrentC) {
 		return `${ovrC}/${denom}`;
+	}
+	if (plain) {
+		return (
+			<span title="Current rating, including injuries">
+				<span className="text-danger">{ovrCurrentC}</span>/{denom}
+			</span>
+		);
 	}
 
 	const title = showCurrent

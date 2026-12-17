@@ -67,9 +67,12 @@ const Logo = ({
 const rosterUrl = (t: { abbrev: string; tid: number }, season: number) =>
 	helpers.leagueUrl(["roster", `${t.abbrev}_${t.tid}`, season]);
 
-// "BOS leads 3-2", "Series tied 2-2", "BOS wins 4-2".
-const seriesStatus = (
-	teams: Props["teams"],
+// "BOS leads 3-2", "Series tied 2-2", "BOS wins 4-2" (home first).
+export const seriesStatus = (
+	teams: readonly [
+		{ abbrev: string; won: number },
+		{ abbrev: string; won: number },
+	],
 	numGamesToWin: number,
 ): string | undefined => {
 	const [home, away] = teams;
@@ -282,12 +285,32 @@ const lastName = (name: string) => {
 const perGame = (p: SeriesPlayer, key: "pts" | "trb" | "ast") =>
 	(key === "trb" ? p.orb + p.drb : p[key]) / Math.max(1, p.gp);
 
-// Each team's leader in points, rebounds and assists a game.
-const Leaders = ({
+// A leader, to his page (or with no href, not).
+const Leader = ({
+	children,
+	className,
+	href,
+}: {
+	children: ReactNode;
+	className: string;
+	href: string | undefined;
+}) =>
+	href ? (
+		<a className={className} href={href}>
+			{children}
+		</a>
+	) : (
+		<span className={className}>{children}</span>
+	);
+
+// Each team's leader in points, rebounds and assists a game (the page's, and
+// a series' quick look's, unlinked - see LinkPreview).
+export const Leaders = ({
+	linked = true,
 	players,
 	teams,
 	season,
-}: Pick<Props, "players" | "teams" | "season">) => {
+}: Pick<Props, "players" | "teams" | "season"> & { linked?: boolean }) => {
 	const [home, away] = teams;
 	const best = (tid: number, key: "pts" | "trb" | "ast") => {
 		let out: SeriesPlayer | undefined;
@@ -315,19 +338,19 @@ const Leaders = ({
 		side: "away" | "home";
 	}) =>
 		p ? (
-			<a
+			<Leader
 				className={clsx(
 					"ps-leader",
 					side === "home" ? "ps-leader-home" : "ps-leader-away",
 				)}
-				href={helpers.leagueUrl(["player", p.pid])}
+				href={linked ? helpers.leagueUrl(["player", p.pid]) : undefined}
 			>
 				<Face pid={p.pid} season={season} />
 				<span className="ps-leader-words">
 					<span className="ps-leader-name">{lastName(p.name)}</span>
 					<b className="ps-leader-value">{perGame(p, k).toFixed(1)}</b>
 				</span>
-			</a>
+			</Leader>
 		) : (
 			<span />
 		);
@@ -357,7 +380,7 @@ const Leaders = ({
 	);
 };
 
-const TeamStats = ({
+export const TeamStats = ({
 	totals,
 	teams,
 }: {
