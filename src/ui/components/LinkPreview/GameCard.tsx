@@ -1,90 +1,27 @@
 import clsx from "clsx";
 import { helpers } from "../../util/helpers.ts";
-import { useLocal } from "../../util/local.ts";
-import { usePlayerFace } from "../../util/playerFaces.ts";
-import { PlayerPicture } from "../PlayerPicture.tsx";
 import { TeamLogoInline } from "../TeamLogoInline.tsx";
 import { RankTag } from "../SchoolRank.tsx";
+import { bannerColors, matchupVars } from "../TeamBanner.tsx";
 import { formatGameDate } from "../../../common/calendarDates.ts";
+import { PlayerLine } from "./parts.tsx";
 import type {
 	LinkPreviewGame,
-	LinkPreviewPlayer,
 	LinkPreviewTeam,
 } from "../../../common/linkPreview.ts";
 
-// A GAME AT A GLANCE (a link's quick look, see LinkPreview): the score by
-// period and each side's best three with their lines, or before tip-off the
-// time, records, line and each side's three best with their averages.
+// A GAME AT A GLANCE (a link's quick look, see LinkPreview), laid out like
+// the box score's banner: each side in its colors, its score by the split,
+// Final or the time in the middle; under it the score by period (or the
+// line), then each side's best three side by side, with their lines - or
+// before tip-off their averages.
 
-const Face = ({ pid, season }: { pid: number; season: number }) => {
-	const { lid } = useLocal(["lid"]);
-	const face = usePlayerFace(pid, season, lid);
-	return (
-		<span className="lp-face">
-			{face && (face.face || face.imgURL) ? (
-				<PlayerPicture
-					face={face.face}
-					imgURL={face.imgURL}
-					colors={face.colors}
-					jersey={face.jersey}
-					tid={face.tid}
-					season={season}
-				/>
-			) : null}
-		</span>
-	);
-};
-
-const record = (t: LinkPreviewTeam) =>
-	t.won === undefined || t.lost === undefined
-		? undefined
-		: helpers.formatTeamRecord({ ...t, won: t.won, lost: t.lost });
-
-const stat = (x: number, averages: boolean) =>
-	averages ? helpers.roundStat(x, "pts") : String(Math.round(x));
-
-const Players = ({
-	averages,
-	season,
-	t,
-}: {
-	averages: boolean;
-	season: number;
-	t: LinkPreviewTeam;
-}) => (
-	<table className="lp-players">
-		<thead>
-			<tr>
-				<th>{t.abbrev}</th>
-				<th>{averages ? "PPG" : "PTS"}</th>
-				<th>{averages ? "RPG" : "REB"}</th>
-				<th>{averages ? "APG" : "AST"}</th>
-			</tr>
-		</thead>
-		<tbody>
-			{t.players.map((p: LinkPreviewPlayer) => (
-				<tr key={p.pid}>
-					<td className="lp-player">
-						<Face pid={p.pid} season={season} />
-						<span className="lp-name">{p.name}</span>
-						{p.pos ? <span className="lp-pos">{p.pos}</span> : null}
-						{p.injury ? (
-							<span
-								className="badge bg-danger badge-injury"
-								title={`${p.injury.type}, out ${p.injury.gamesRemaining} more`}
-							>
-								{p.injury.gamesRemaining}
-							</span>
-						) : null}
-					</td>
-					<td>{stat(p.pts, averages)}</td>
-					<td>{stat(p.trb, averages)}</td>
-					<td>{stat(p.ast, averages)}</td>
-				</tr>
-			))}
-		</tbody>
-	</table>
-);
+const record = (t: LinkPreviewTeam, playoffs: boolean | undefined) =>
+	t.playoffs && playoffs
+		? `${t.playoffs.won}-${t.playoffs.lost}`
+		: t.won === undefined || t.lost === undefined
+			? undefined
+			: helpers.formatTeamRecord({ ...t, won: t.won, lost: t.lost });
 
 // The favorite's line, "PHO -7", or a pick'em's, "PK".
 const lineText = (game: LinkPreviewGame) => {
@@ -100,6 +37,45 @@ const lineText = (game: LinkPreviewGame) => {
 	})}`;
 };
 
+const periodLabel = (i: number, numPeriods: number) =>
+	i < numPeriods
+		? String(i + 1)
+		: `${i - numPeriods > 0 ? i - numPeriods + 1 : ""}OT`;
+
+const Side = ({
+	t,
+	i,
+	game,
+	lost,
+}: {
+	t: LinkPreviewTeam;
+	i: 0 | 1;
+	game: LinkPreviewGame;
+	lost: boolean;
+}) => (
+	// (Its class written out whole: the production build keeps only the
+	// class names it finds in the code as they are.)
+	<div className={i === 0 ? "lp-side lp-side-0" : "lp-side lp-side-1"}>
+		<TeamLogoInline
+			imgURL={t.imgURL}
+			imgURLSmall={t.imgURLSmall}
+			includePlaceholderIfNoLogo
+			on={bannerColors(t.colors).bg}
+			size={30}
+		/>
+		<div className="lp-side-words">
+			<div className="lp-side-abbrev">
+				<RankTag rank={t.rank} seed={t.playoffs?.seed} />
+				{t.abbrev}
+			</div>
+			<div className="lp-side-sub">{record(t, game.playoffs)}</div>
+		</div>
+		{game.status === "final" ? (
+			<div className={clsx("lp-big", lost && "lp-big-lost")}>{t.pts}</div>
+		) : null}
+	</div>
+);
+
 export const GameCard = ({
 	game,
 	simTime,
@@ -108,14 +84,16 @@ export const GameCard = ({
 	simTime?: string;
 }) => {
 	const final = game.status === "final";
-	// Away over home, as the scores bar has them.
-	const rows = [game.teams[1], game.teams[0]];
+	// Away left, home right, as the box score's banner.
+	const [away, home] = [game.teams[1], game.teams[0]];
+	const rows = [away, home];
 	const periods = final
 		? Math.max(...rows.map((t) => t.ptsQtrs?.length ?? 0))
 		: 0;
 	const winnerPts = final ? Math.max(...rows.map((t) => t.pts ?? 0)) : 0;
+	const upcoming = game.status === "upcoming";
 	const when = game.date
-		? formatGameDate(game.date, "shortWithYear")
+		? formatGameDate(game.date, upcoming ? "short" : "withYear")
 		: game.day !== undefined
 			? `Day ${game.day}`
 			: String(game.season);
@@ -124,86 +102,91 @@ export const GameCard = ({
 
 	return (
 		<>
-			<div className="lp-head">
-				<span className="lp-status">
-					{final
-						? `Final${game.overtime ? `/${game.overtime}` : ""}`
-						: game.status === "live"
-							? "Live"
-							: when}
-				</span>
-				<span className="lp-when">
-					{final || game.status === "live"
-						? when
-						: [simTime, game.network].filter(Boolean).join(" · ")}
-				</span>
+			<div
+				className="lp-band lp-band-2"
+				style={matchupVars(away.colors, home.colors)}
+			>
+				<Side
+					t={away}
+					i={0}
+					game={game}
+					lost={final && away.pts !== winnerPts}
+				/>
+				<div className="lp-mid">
+					<div className="lp-mid-status">
+						{final
+							? `Final${game.overtime ? `/${game.overtime}` : ""}`
+							: game.status === "live"
+								? "Live"
+								: when}
+					</div>
+					{/* (Before tip-off, the day's sim time, when it has one.) */}
+					{upcoming ? (
+						simTime ? (
+							<div className="lp-mid-when">{simTime}</div>
+						) : null
+					) : (
+						<div className="lp-mid-when">{when}</div>
+					)}
+				</div>
+				<Side
+					t={home}
+					i={1}
+					game={game}
+					lost={final && home.pts !== winnerPts}
+				/>
 			</div>
-			<table className="lp-score">
-				{final && periods > 0 ? (
+			{final && periods > 0 ? (
+				<table className="lp-linescore">
 					<thead>
 						<tr>
 							<th />
 							{Array.from({ length: periods }, (_, i) => (
-								<th key={i}>
-									{i < game.numPeriods
-										? i + 1
-										: `${i - game.numPeriods > 0 ? i - game.numPeriods + 1 : ""}OT`}
-								</th>
+								<th key={i}>{periodLabel(i, game.numPeriods)}</th>
 							))}
 							<th>T</th>
 						</tr>
 					</thead>
-				) : null}
-				<tbody>
-					{rows.map((t) => (
-						<tr
-							key={t.tid}
-							className={clsx(final && t.pts !== winnerPts && "lp-lost")}
-						>
-							<td className="lp-team">
-								<TeamLogoInline
-									imgURL={t.imgURL}
-									imgURLSmall={t.imgURLSmall}
-									includePlaceholderIfNoLogo
-									size={20}
-								/>
-								<RankTag rank={t.rank} seed={t.playoffs?.seed} />
-								<span className="lp-abbrev">{t.abbrev}</span>
-								<span className="lp-record">
-									{t.playoffs && game.playoffs
-										? `${t.playoffs.won}-${t.playoffs.lost}`
-										: record(t)}
-								</span>
-							</td>
-							{final
-								? Array.from({ length: periods }, (_, i) => (
-										<td key={i}>{t.ptsQtrs?.[i] ?? ""}</td>
-									))
-								: null}
-							{final ? <td className="lp-pts">{t.pts}</td> : null}
-						</tr>
-					))}
-				</tbody>
-			</table>
-			{!final && (line || game.total !== undefined) ? (
+					<tbody>
+						{rows.map((t) => (
+							<tr key={t.tid}>
+								<td>{t.abbrev}</td>
+								{Array.from({ length: periods }, (_, i) => (
+									<td key={i}>{t.ptsQtrs?.[i] ?? ""}</td>
+								))}
+								<td className="lp-linescore-t">{t.pts}</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			) : null}
+			{!final && (line || game.total !== undefined || game.network) ? (
 				<div className="lp-line">
-					{[line, game.total !== undefined ? `O/U ${game.total}` : undefined]
+					{[
+						line,
+						game.total !== undefined ? `O/U ${game.total}` : undefined,
+						game.network,
+					]
 						.filter(Boolean)
 						.join(" · ")}
 				</div>
 			) : null}
-			{showPlayers
-				? rows.map((t) =>
-						t.players.length > 0 ? (
-							<Players
-								key={t.tid}
-								averages={!final}
-								season={game.season}
-								t={t}
-							/>
-						) : null,
-					)
-				: null}
+			{showPlayers ? (
+				<div className="lp-cols">
+					{rows.map((t) => (
+						<div key={t.tid} className="lp-col">
+							{t.players.map((p) => (
+								<PlayerLine
+									key={p.pid}
+									p={p}
+									season={game.season}
+									averages={!final}
+								/>
+							))}
+						</div>
+					))}
+				</div>
+			) : null}
 		</>
 	);
 };

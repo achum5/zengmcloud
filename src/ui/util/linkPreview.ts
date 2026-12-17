@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { routeInfos } from "./routeInfos.ts";
+import { getLevelSideNow } from "./levelSideNow.ts";
 import type { LinkPreviewTarget } from "../../common/linkPreview.ts";
 
 // A QUICK LOOK AT WHAT A LINK OPENS, for every link in the game: hover it with
@@ -17,8 +18,10 @@ const HOVER_MS = 300;
 const HOLD_MS = 450;
 const MOVE_PX = 10;
 
-// Links that move around the app rather than point at something.
-const NO_PREVIEW = ".dropdown-menu, .sidebar-inner, [data-no-link-preview]";
+// Links that move around the app rather than point at something: menus,
+// tabs and page numbers.
+const NO_PREVIEW =
+	".dropdown-menu, .sidebar-inner, .nav, .pagination, [data-no-link-preview]";
 
 // THE ROUTE TABLE, as segments, and which views' pages have a card.
 const ROUTES = Object.entries(routeInfos)
@@ -34,6 +37,21 @@ const KINDS: Partial<
 	gameLog: ({ gid }) =>
 		gid !== undefined && /^\d+$/.test(gid)
 			? { kind: "game", gid: Number(gid) }
+			: undefined,
+	// A team's page, or a school's (not the draft's or free agents' lists).
+	roster: ({ team, season }) =>
+		team !== undefined && /^([^_]*_)?\d+$/.test(team)
+			? { kind: "team", team, season }
+			: undefined,
+	player: ({ pid, level }) =>
+		pid !== undefined && /^\d+$/.test(pid)
+			? {
+					kind: "player",
+					pid: Number(pid),
+					// (On the side it opens on: the link's own, or the screen's.)
+					level:
+						level === "pro" || level === "college" ? level : getLevelSideNow(),
+				}
 			: undefined,
 };
 

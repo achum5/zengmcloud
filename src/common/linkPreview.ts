@@ -2,10 +2,16 @@
 // points at, and what its card shows. One kind of card per kind of thing; the
 // worker fills them in (worker/api/linkPreview.ts).
 
-export type LinkPreviewTarget = { kind: "game"; gid: number };
+export type LinkPreviewTarget =
+	| { kind: "game"; gid: number }
+	// A team's page (or a school's): its URL's team and season, as the page
+	// reads them.
+	| { kind: "team"; team: string; season?: string }
+	// A player's page, on the side it opens on.
+	| { kind: "player"; pid: number; level?: "pro" | "college" };
 
 export const linkPreviewKey = (target: LinkPreviewTarget) =>
-	`${target.kind}:${target.gid}`;
+	JSON.stringify(target);
 
 // A man the card pictures: his line in the game, or his averages before it.
 export type LinkPreviewPlayer = {
@@ -17,6 +23,8 @@ export type LinkPreviewPlayer = {
 	ast: number;
 	// Hurt now, for a game still to come.
 	injury?: { type: string; gamesRemaining: number };
+	// A team's man: his rating (coarse when the league shows them so).
+	ovr?: number;
 };
 
 export type LinkPreviewTeam = {
@@ -26,6 +34,7 @@ export type LinkPreviewTeam = {
 	name: string;
 	imgURL?: string;
 	imgURLSmall?: string;
+	colors?: string[];
 	won?: number;
 	lost?: number;
 	tied?: number;
@@ -60,4 +69,76 @@ export type LinkPreviewGame = {
 	network?: string;
 };
 
-export type LinkPreview = LinkPreviewGame;
+// A stat with where it ranks in the league ("112.3, 4th").
+export type LinkPreviewRanked = { value: number; rank?: number };
+
+// A TEAM (or a school) AT A GLANCE: what the top of its page says.
+export type LinkPreviewTeamCard = {
+	kind: "team";
+	tid: number;
+	season: number;
+	abbrev: string;
+	region: string;
+	name: string;
+	imgURL?: string;
+	imgURLSmall?: string;
+	colors?: string[];
+	school: boolean;
+	won: number;
+	lost: number;
+	tied?: number;
+	otl?: number;
+	wonConf?: number;
+	lostConf?: number;
+	// Its place: in its conference (or the league), and its conference.
+	place?: number;
+	conf?: string;
+	// A school's Top 25 rank.
+	rank?: number;
+	// "won title", "made playoffs" (none yet: empty).
+	roundsWonText?: string;
+	// Per game, and the opponents'.
+	pts?: LinkPreviewRanked;
+	oppPts?: LinkPreviewRanked;
+	mov?: number;
+	ovr?: number;
+	// Its starting five (a past season's: its five who played most).
+	players: LinkPreviewPlayer[];
+};
+
+// A PLAYER AT A GLANCE: the ratings/stats popover's player with what the
+// top of his page says.
+export type LinkPreviewPlayerCard = {
+	kind: "player";
+	pid: number;
+	// The season his ratings and line are from.
+	season: number;
+	name: string;
+	jerseyNumber?: string;
+	pos?: string;
+	age?: number;
+	hgt?: number;
+	tid?: number;
+	abbrev?: string;
+	teamName?: string;
+	imgURL?: string;
+	imgURLSmall?: string;
+	colors?: string[];
+	ovr?: number;
+	pot?: number;
+	coarseRatings?: boolean;
+	skills: string[];
+	// Whose line the numbers are: this season's, a past one's, his career's
+	// or (a prospect) none.
+	type: "career" | "current" | "draft" | number;
+	statsLevel: "pro" | "college";
+	stats: { key: string; value: number | string }[];
+	// "$25.0M thru 2029", "FR", "2027 draft prospect", "Retired".
+	status?: string;
+	injury?: { type: string; gamesRemaining: number };
+};
+
+export type LinkPreview =
+	| LinkPreviewGame
+	| LinkPreviewTeamCard
+	| LinkPreviewPlayerCard;

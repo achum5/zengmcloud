@@ -16,8 +16,8 @@
 	position: fixed;
 	z-index: 1075;
 	display: block;
-	width: min(330px, calc(100vw - 16px));
-	padding: 0.5rem 0.625rem 0.375rem;
+	width: min(340px, calc(100vw - 16px));
+	overflow: hidden;
 	border: var(--bs-border-width) solid var(--bs-border-color-translucent);
 	border-radius: var(--bs-border-radius-lg);
 	background: var(--bs-body-bg);
@@ -48,34 +48,214 @@
 	}
 }
 
-.lp-head {
+// THE BAND across the top, in the team's colors with the weave of its
+// banners (TeamBanner.tsx): one team's, or a game's two split on a slant
+// (as the live game's header, .live-matchup).
+.lp-band {
+	--weave: repeating-linear-gradient(
+		135deg,
+		rgba(255, 255, 255, 0.035) 0 2px,
+		transparent 2px 6px
+	);
+	position: relative;
+	isolation: isolate;
 	display: flex;
-	justify-content: space-between;
+	align-items: center;
 	gap: 0.5rem;
-	margin-bottom: 0.25rem;
-	color: var(--bs-secondary-color);
-	font-size: 0.75rem;
-	font-weight: 600;
+	padding: 0.5rem 0.625rem;
+	background: var(--weave), var(--tb-bg);
+	color: var(--tb-fg);
+}
+.lp-band-2 {
+	--lp-slant: 0.5rem;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	gap: 0;
+	padding: 0.4375rem 0.5rem;
+	background: none;
+	&::before,
+	&::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+	}
+	&::before {
+		background: var(--weave), var(--tb0-bg);
+		clip-path: polygon(
+			0 0,
+			calc(50% + var(--lp-slant)) 0,
+			calc(50% - var(--lp-slant)) 100%,
+			0 100%
+		);
+	}
+	&::after {
+		background: var(--weave), var(--tb1-bg);
+		clip-path: polygon(
+			calc(50% + var(--lp-slant)) 0,
+			100% 0,
+			100% 100%,
+			calc(50% - var(--lp-slant)) 100%
+		);
+	}
+}
+.lp-side {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	min-width: 0;
+}
+.lp-side-0 {
+	color: var(--tb0-fg);
+}
+.lp-side-1 {
+	flex-direction: row-reverse;
+	text-align: right;
+	color: var(--tb1-fg);
+}
+.lp-side-words {
+	min-width: 0;
+}
+.lp-side-abbrev {
+	display: flex;
+	align-items: center;
+	font-size: 0.9375rem;
+	font-weight: 800;
+	line-height: 1.1;
 	white-space: nowrap;
 }
-.lp-status {
-	color: var(--bs-body-color);
-	text-transform: uppercase;
-	letter-spacing: 0.02em;
+.lp-side-1 .lp-side-abbrev {
+	justify-content: flex-end;
 }
-.lp-when {
-	overflow: hidden;
-	text-overflow: ellipsis;
+.lp-side-sub {
+	font-size: 0.6875rem;
+	opacity: 0.85;
+	white-space: nowrap;
+}
+.lp-big {
+	margin-left: auto;
+	padding: 0 0.25rem;
+	font-size: 1.75rem;
+	font-weight: 900;
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+}
+.lp-side-1 .lp-big {
+	margin-left: 0;
+	margin-right: auto;
+}
+.lp-big-lost {
+	opacity: 0.6;
+}
+.lp-mid {
+	margin: 0 0.25rem;
+	padding: 0.1875rem 0.4375rem;
+	border-radius: 0.25rem;
+	background: rgba(0, 0, 0, 0.5);
+	color: #fff;
+	text-align: center;
+	white-space: nowrap;
+}
+.lp-mid-status {
+	font-size: 0.6875rem;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+.lp-mid-when {
+	font-size: 0.625rem;
+	opacity: 0.85;
 }
 
-.lp-score,
-.lp-players {
-	width: 100%;
+// One team's (a team, a player): its logo or his face, the words, the
+// number boxes at the end.
+.lp-band-words {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.lp-kicker {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	overflow: hidden;
+	font-size: 0.6875rem;
+	font-weight: 600;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	white-space: nowrap;
+	opacity: 0.85;
+}
+.lp-title {
+	display: flex;
+	align-items: center;
+	overflow: hidden;
+	font-size: 1.25rem;
+	font-weight: 900;
+	line-height: 1.15;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.lp-band-sub {
+	overflow: hidden;
+	font-size: 0.75rem;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	opacity: 0.9;
+}
+.lp-band-nums {
+	flex: none;
+	display: flex;
+	gap: 0.25rem;
+}
+.lp-band-num {
+	flex: none;
+	min-width: 2.5rem;
+	padding: 0.125rem 0.375rem;
+	border-radius: 0.25rem;
+	background: rgba(0, 0, 0, 0.35);
+	color: #fff;
+	text-align: center;
+}
+.lp-band-num-value {
+	font-size: 1.125rem;
+	font-weight: 800;
+	line-height: 1.1;
+	font-variant-numeric: tabular-nums;
+}
+.lp-band-num-label {
+	font-size: 0.5625rem;
+	font-weight: 600;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	opacity: 0.8;
+}
+// (His face stands on the band's foot.)
+.lp-band-player {
+	padding-bottom: 0;
+	align-items: flex-end;
+	.lp-band-words,
+	.lp-band-nums {
+		align-self: center;
+		padding-bottom: 0.125rem;
+	}
+}
+.lp-big-face {
+	flex: none;
+	display: block;
+	width: 3rem;
+	height: 4.5rem;
+	overflow: hidden;
+}
+
+// UNDER THE BAND.
+.lp-linescore {
+	margin: 0.3125rem auto 0;
 	border-collapse: collapse;
+	font-size: 0.75rem;
 	font-variant-numeric: tabular-nums;
 	th,
 	td {
-		padding: 0.125rem 0 0.125rem 0.375rem;
+		padding: 0 0 0 0.75rem;
 		text-align: right;
 		white-space: nowrap;
 	}
@@ -83,76 +263,62 @@
 	td:first-child {
 		padding-left: 0;
 		text-align: left;
+		font-weight: 700;
 	}
 	th {
 		color: var(--bs-secondary-color);
-		font-size: 0.6875rem;
+		font-size: 0.625rem;
 		font-weight: 600;
 	}
-}
-
-.lp-score {
-	td {
-		font-size: 0.875rem;
-	}
-	td.lp-team {
-		display: flex;
-		align-items: center;
-		gap: 0.25rem;
-	}
-	.lp-abbrev {
+	td.lp-linescore-t {
 		font-weight: 700;
 	}
-	.lp-record {
-		color: var(--bs-secondary-color);
-		font-size: 0.75rem;
-	}
-	td.lp-pts {
-		padding-left: 0.625rem;
-		font-size: 1rem;
-		font-weight: 700;
-	}
-	tr.lp-lost td {
-		color: var(--bs-secondary-color);
-	}
-	tr.lp-lost .lp-abbrev,
-	tr.lp-lost td.lp-pts {
-		font-weight: 400;
-	}
 }
-
 .lp-line {
-	margin-top: 0.125rem;
+	padding: 0.3125rem 0.625rem 0;
 	color: var(--bs-secondary-color);
 	font-size: 0.75rem;
 	font-weight: 600;
 }
 
-.lp-players {
-	margin-top: 0.375rem;
+// Each side's men, side by side.
+.lp-cols {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	column-gap: 0.625rem;
+	margin-top: 0.3125rem;
+	padding: 0.25rem 0.625rem 0.375rem;
 	border-top: var(--bs-border-width) solid var(--bs-border-color);
-	thead th {
-		padding-top: 0.25rem;
-	}
-	thead th:first-child {
-		color: var(--bs-body-color);
-	}
-	td {
-		height: 1.875rem;
-	}
-	td.lp-player {
-		display: flex;
-		align-items: center;
-		max-width: 11.5rem;
-	}
+}
+.lp-col {
+	min-width: 0;
+}
+.lp-man {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	min-width: 0;
+	height: 2.125rem;
 }
 .lp-face {
 	flex: none;
 	display: inline-block;
-	width: 1.125rem;
-	height: 1.6875rem;
-	margin-right: 0.375rem;
+	width: 1.25rem;
+	height: 1.875rem;
 	overflow: hidden;
+}
+.lp-man-words {
+	min-width: 0;
+}
+.lp-man-name {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	overflow: hidden;
+	font-size: 0.8125rem;
+	font-weight: 600;
+	line-height: 1.2;
+	white-space: nowrap;
 }
 .lp-name {
 	overflow: hidden;
@@ -160,11 +326,133 @@
 }
 .lp-pos {
 	flex: none;
-	margin-left: 0.25rem;
 	color: var(--bs-secondary-color);
 	font-size: 0.6875rem;
+	font-weight: 400;
 }
-.lp-player .badge-injury {
+.lp-man-line {
+	color: var(--bs-secondary-color);
+	font-size: 0.6875rem;
+	line-height: 1.2;
+	white-space: nowrap;
+	b {
+		color: var(--bs-body-color);
+		font-weight: 700;
+	}
+}
+.link-preview .badge-injury {
 	flex: none;
 	margin-left: 0.25rem;
+}
+
+// A row of numbers across, each over its label.
+.lp-stats {
+	display: flex;
+	gap: 0.25rem;
+	padding: 0.375rem 0.625rem;
+	font-variant-numeric: tabular-nums;
+}
+.lp-stat {
+	flex: 1 1 0;
+	min-width: 0;
+	text-align: center;
+	white-space: nowrap;
+}
+.lp-stat-label {
+	color: var(--bs-secondary-color);
+	font-size: 0.625rem;
+	font-weight: 600;
+	letter-spacing: 0.03em;
+	text-transform: uppercase;
+}
+.lp-stat-value {
+	font-size: 0.9375rem;
+	font-weight: 700;
+}
+.lp-stat-rank {
+	margin-left: 0.1875rem;
+	color: var(--bs-secondary-color);
+	font-size: 0.625rem;
+	font-weight: 500;
+}
+.lp-stat-season {
+	flex: 1.4 1 0;
+	text-align: left;
+	.lp-stat-value {
+		overflow: hidden;
+		font-size: 0.8125rem;
+		text-overflow: ellipsis;
+	}
+}
+.lp-stat-text {
+	flex: 3 1 0;
+	align-self: center;
+	white-space: normal;
+	text-align: left;
+}
+
+// A team's starting five, across.
+.lp-five {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: 0.25rem;
+	padding: 0.375rem 0.5rem 0.4375rem;
+	border-top: var(--bs-border-width) solid var(--bs-border-color);
+}
+.lp-five-man {
+	min-width: 0;
+	text-align: center;
+}
+.lp-five-face {
+	display: block;
+	width: 2rem;
+	height: 3rem;
+	margin: 0 auto 0.125rem;
+	overflow: hidden;
+}
+.lp-five-name {
+	overflow: hidden;
+	font-size: 0.75rem;
+	font-weight: 600;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.lp-five-sub {
+	overflow: hidden;
+	color: var(--bs-secondary-color);
+	font-size: 0.625rem;
+	white-space: nowrap;
+	.badge-injury {
+		margin-left: 0.125rem;
+		padding: 0.1em 0.3em;
+		font-size: 0.5625rem;
+	}
+}
+
+// A player's skills and injury, under his band.
+.lp-player-tags {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.5rem;
+	padding: 0.375rem 0.625rem 0;
+	font-size: 0.75rem;
+}
+.lp-status-text {
+	font-weight: 600;
+}
+.lp-skills {
+	margin-left: auto;
+}
+.lp-injury {
+	color: var(--bs-danger-text-emphasis);
+	.badge-injury {
+		margin-left: 0;
+	}
+}
+
+// (A school's rank on the band, in the band's own color.)
+.lp-band .school-rank {
+	color: inherit;
+	opacity: 0.8;
 }

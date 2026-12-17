@@ -14,6 +14,8 @@ import {
 	type LinkPreview,
 } from "../../../common/linkPreview.ts";
 import { GameCard } from "./GameCard.tsx";
+import { PlayerCard } from "./PlayerCard.tsx";
+import { TeamCard } from "./TeamCard.tsx";
 
 // THE QUICK LOOK at a link (see util/linkPreview.ts): the card, filled in by
 // the worker, by the link. Each one kept till the league moves on.
@@ -73,7 +75,14 @@ const Card = ({
 	const style = place
 		? { left: place.left, top: place.top }
 		: { left: 0, top: 0, visibility: "hidden" as const };
-	const body = <GameCard game={preview} simTime={shown.simTime} />;
+	const body =
+		preview.kind === "game" ? (
+			<GameCard game={preview} simTime={shown.simTime} />
+		) : preview.kind === "team" ? (
+			<TeamCard t={preview} />
+		) : (
+			<PlayerCard p={preview} />
+		);
 
 	// A held card is tapped to open what it shows; a hovered one is only a look.
 	return shown.touch ? (
