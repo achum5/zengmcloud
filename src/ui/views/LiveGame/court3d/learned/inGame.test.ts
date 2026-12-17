@@ -147,12 +147,15 @@ test("each catch held before it goes on, each shot begun with the ball", () => {
 			if ("pid" in s.to && s.to.pid === s.from.pid) {
 				toSelf.push(`${seed} ${Math.round(s.t0)}: ${s.from.pid}`);
 			}
-			// (Caught from a mate, thrown on to the next.)
+			// (Caught from a mate, thrown on to the next - not a shot he blocks
+			// on to a mate of his own, swatted on as it comes.)
 			const before = ball.slice(0, i).findLast((q) => q.kind !== "hold");
 			const team = (pid: number) => tl.tracks.get(pid)?.team;
 			if (
 				before?.kind === "fly" &&
 				!before.dead &&
+				"pid" in before.from &&
+				team(before.from.pid) === team(s.from.pid) &&
 				"pid" in before.to &&
 				before.to.pid === s.from.pid &&
 				"pid" in s.to &&
