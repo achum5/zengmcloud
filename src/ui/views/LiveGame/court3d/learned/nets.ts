@@ -174,6 +174,13 @@ export type Settings = {
 	// (The pass for a jumper timed as NBA ones were - jumpHold.ts; on if
 	// unsaid, 0 off.)
 	jumpHold?: number;
+	// (The shooter's own touch before a shot credited with no pass, as NBA
+	// ones had it for a basket or a miss - ownTouch.ts; on if unsaid, 0
+	// off.)
+	ownTouch?: number;
+	// (A pass picked as likely as the planner's timing for it fits the time
+	// it may be caught in - engine.ts samplePlan; on if unsaid, 0 off.)
+	planFit?: number;
 	closeBand?: number;
 	closeKeep?: number;
 	// (How hard the man on the man with it is kept to staying on him as NBA

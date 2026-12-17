@@ -527,6 +527,7 @@ export const learnedFrames = (
 		...(onTo !== shooter ? { onTo } : {}),
 		...(spot ? { onAt: spot } : {}),
 		ast: ast >= 0 && men[ast]!.off ? ast : -1,
+		...(win.lose ? {} : { made: win.made }),
 		kind: win.kind,
 		t: n / 10,
 		spot: toE(win.at),

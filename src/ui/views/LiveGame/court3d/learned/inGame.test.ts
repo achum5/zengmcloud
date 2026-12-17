@@ -3,7 +3,7 @@
 // every man in them goes no faster than a man can.
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { compileCourt } from "../director.ts";
-import { evalBall, floorSpotOf } from "../evaluate.ts";
+import { evalBall, evalPlayer, floorSpotOf } from "../evaluate.ts";
 import { shotWindows, withFloor } from "../floor/inGame.ts";
 import { fakeGame, gidOf } from "../testGame.ts";
 import { bodyOf, overheadHeights } from "../poses.ts";
@@ -283,6 +283,8 @@ test("his own step-back or hesitation into a pull-up is seen in the game", () =>
 // from his chest, into the face of the man in front of him (the odd-moments
 // scan, 12-12: every pass left going through a defender was one of these).
 const UP_THERE = 1;
+// (Played this long before each throw, ms.)
+const WATCHED = 3000;
 test("each pass over the top let go from up over his head", () => {
 	let over = 0;
 	const quick: string[] = [];
@@ -330,7 +332,13 @@ test("each pass over the top let go from up over his head", () => {
 				);
 			}
 			// (Up there, give or take him bent into his run: not down at his
-			// chest.)
+			// chest. Read as it is watched, the frames before it played: a
+			// moment looked at cold has his steps begun FOOT_CUT before it -
+			// see evaluate.ts - not where the run he is in has them.)
+			for (let t = s.t0 - WATCHED; t < s.t0; t += 1000 / 60) {
+				evalPlayer(tl, pid, t);
+				evalBall(tl, t, bodyFor);
+			}
 			const z = evalBall(tl, s.t0, bodyFor).z;
 			if (z < overheadHeights(bodyFor(pid)).let - UP_THERE) {
 				low.push(`${seed} ${Math.round(s.t0)}: ${pid} ${z.toFixed(2)} ft`);

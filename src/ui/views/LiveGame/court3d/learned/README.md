@@ -67,7 +67,18 @@ which the shooter could no longer make his spot by the shot at a real top pace
 are dropped, and so are moves off the floor. A planned screen is kept the same
 way: the screener's moves have to leave him able to be on the man he screens
 (3 ft, the real median) as it starts, and he holds it about as long as real
-screens last (drawn from them). Made or missed is never seen.
+screens last (drawn from them). Made or missed is seen only for how long the
+shooter has it (below), never by the nets.
+
+**The shooter's own touch** (`ownTouch.ts`). A shot the box score credits no
+pass with - a basket a man made himself, or a miss - the shooter has the ball
+for as long as NBA shooters had it for that word, as long a trip (21 SportVU
+games with their play-by-play: 447 unassisted baskets, 1,624 misses): kept
+from the start of the trip, or his last catch that long before the release,
+drawn from their quantiles. Every pass the planner picks is weighed by how
+much of its own timing falls between the soonest and the latest it can be
+caught (`settings.planFit`), so with little time the ball goes where the time
+is.
 
 In the game (`inGame.ts`, `../floor/inGame.ts`): each shot's window runs from
 as soon as the half court can be had (the ball in the offense's hands on its

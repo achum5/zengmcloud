@@ -24,6 +24,7 @@ import { BEAT_TAB, BEAT_W, CUT_TAB, beatAt, beatRank } from "./beat.ts";
 import { PULL_TAB, PULL_W, pullClass } from "./pullUp.ts";
 import { holdLogs } from "./rimHold.ts";
 import { jumpHoldLogs } from "./jumpHold.ts";
+import { ownHoldLogs, ownKeep } from "./ownTouch.ts";
 import { RIM_CATCH_W, rimCatchRank } from "./rimCatch.ts";
 import {
 	LINE_FROM,
@@ -327,6 +328,12 @@ const ACCEL_SIG = 6;
 // was never seen to have it: the ball went from the passer back to the
 // passer.
 const HOLD_LEAST = 2;
+// (His own touch - see ownTouch.ts: the tracking's holder flag calls the
+// ball his this many tenths after the catch, and a pass to him coming no
+// more than OWN_SLACK tenths before his own touch is to begin is his last -
+// sooner, he has the time to play it on and have it back.)
+const OWN_FLAG = 2;
+const OWN_SLACK = 10;
 // A pass is in the air this long at the least (tenths): 0.2 s, and no
 // quicker than 48 ft a second (an NBA pass at its fastest) - as the floor's
 // splice draws it (see floor/inGame.ts AIR_LEAST, PASS_TOP).
@@ -356,6 +363,8 @@ export type LearnedStart = {
 export type LearnedResult = {
 	shooter: number; // index into men
 	ast: number; // index into men, or -1
+	// The box score's word on it: a basket, or a miss (unsaid: not a shot).
+	made?: boolean;
 	kind: Kind;
 	t: number; // s from the start to the release
 	spot: [number, number];
@@ -1886,6 +1895,39 @@ export const playLearned = (
 	// The shooter's last catch this long before the shot at the latest
 	// (tenths): as soon as an NBA one ever is, or as his jumper begins.
 	const lastF = Math.max(cfg.minLast, Math.ceil((r.catchBy ?? 0) * 10 - 1e-6));
+	// HIS OWN TOUCH (ownTouch.ts): a shot the box score credits no pass with
+	// - a basket he made himself, or a miss - he has the ball for it as NBA
+	// shooters had it for that word, as long a trip: drawn here, from its own
+	// stream (the rest drawn as before). The man who has it as the trip
+	// starts may keep it all the way; else his last catch is `ownL` tenths
+	// before the release, and from it he keeps it - any catch of his sooner
+	// than that, he plays it on and has it back. (The planner was fitted on
+	// trips where the two read alike, no assist either way: its baskets with
+	// no assist came 1.0 s off a catch, NBA 3.0 s.) A shot off a credited
+	// pass, the planner's way and jumpHold.ts, as before. Infinity: he keeps
+	// it from the start; -1: no word.
+	let ownL = -1;
+	if (ast < 0 && r.made !== undefined && (cfg.ownTouch ?? 1) !== 0) {
+		const ownRng = rngOf((seed ^ 0x9e3779b9) >>> 0);
+		const trip = (rel - t0) / 10;
+		const first = holder === shooter;
+		if (first && ownRng.next() < ownKeep(r.made, trip)) {
+			ownL = Infinity;
+		} else {
+			// (No later than a pass to him can come - off him and back, if he
+			// has it now.)
+			const hi = rel - t0 - (first ? 2 : 1) * (HOLD_LEAST + 2);
+			if (hi >= lastF) {
+				const lg = new Float64Array(hi - lastF + 1);
+				ownHoldLogs(r.made, kind, trip, lastF - OWN_FLAG, lg);
+				ownL = lastF + pickFrom(lg, ownRng);
+			} else if (first) {
+				ownL = Infinity;
+			}
+		}
+	}
+	// (His last catch no later than this before the shot, tenths.)
+	const lastTo = Number.isFinite(ownL) ? Math.max(lastF, ownL) : lastF;
 	const hd = new Int8Array(n).fill(-1);
 	const flightFrames = (d: number) =>
 		d < 6 ? 0 : Math.round((cfg.flightA + cfg.flightB * d) * 10);
@@ -1916,6 +1958,10 @@ export const playLearned = (
 			npass,
 			(t - t0) / 10,
 		);
+		// (His own touch begun: he keeps it from here.)
+		if (holder === shooter && ownL >= 0 && rem <= ownL + OWN_SLACK) {
+			return { ctx, per, mates, plan: undefined };
+		}
 		const { pick, dt, m } = plannerApply(
 			N,
 			ratedCtx(ctx, holder),
@@ -1927,9 +1973,9 @@ export const playLearned = (
 			true,
 			true,
 			true,
-			holder === shooter && (ast < 0 || lastPasser === ast),
+			holder === shooter && ownL < 0 && (ast < 0 || lastPasser === ast),
 		];
-		const needF = lastF + 3;
+		const needF = lastTo + 3;
 		if (rem < needF) {
 			if (holder === shooter && allow[4]) {
 				return { ctx, per, mates, plan: undefined };
@@ -1947,11 +1993,20 @@ export const playLearned = (
 		const wait = Math.max(0, caughtAt + HOLD_LEAST - t);
 		const apart = (a: number, b: number) =>
 			Math.hypot(xy[2 * a]! - xy[2 * b]!, xy[2 * a + 1]! - xy[2 * b + 1]!);
-		const soon = mates.map((j) => wait + airLeast(apart(holder, j)));
+		// (His own touch to come: the pass to him is his last - caught within
+		// OWN_SLACK of when it begins, not sooner to be played on and back.)
+		const soon = mates.map((j) =>
+			Math.max(
+				wait + airLeast(apart(holder, j)),
+				j === shooter && Number.isFinite(ownL) && ownL >= 0
+					? rem - lastTo - OWN_SLACK
+					: 0,
+			),
+		);
 		const late = mates.map((j) =>
 			j === shooter
-				? rem - lastF
-				: rem - lastF - HOLD_LEAST - airLeast(apart(j, shooter)),
+				? rem - lastTo
+				: rem - lastTo - HOLD_LEAST - airLeast(apart(j, shooter)),
 		);
 		for (let k = 0; k < 4; k++) {
 			if (
@@ -1970,6 +2025,33 @@ export const playLearned = (
 				lp[k] = -Infinity;
 			}
 		}
+		// (Each pass as likely as the planner has it, times how much of its
+		// own timing for it falls between the soonest and the latest it may
+		// be caught - not every pass kept as likely and its timing squeezed
+		// into what is left: with little time, the ball goes where the time
+		// is. The planner's 0.2 s bins, as drawn below.)
+		for (let q = 0; q < 4 && (cfg.planFit ?? 1) !== 0; q++) {
+			if (!allow[q]) {
+				continue;
+			}
+			const d = dt[q]!;
+			const hi = Math.max(1, Math.floor(late[q]! / 2));
+			const lo = Math.max(1, Math.ceil(soon[q]! / 2) - 1);
+			let mx = -Infinity;
+			for (let b = 0; b < d.length; b++) {
+				mx = Math.max(mx, d[b]!);
+			}
+			let all = 0;
+			let fit = 0;
+			for (let b = 0; b < d.length; b++) {
+				const e = Math.exp(d[b]! - mx);
+				all += e;
+				if (b >= lo && b < hi) {
+					fit += e;
+				}
+			}
+			lp[q] = lp[q]! + Math.log(Math.max(fit / all, 1e-6));
+		}
 		const k = pickFrom(lp, rng);
 		if (k === 4) {
 			return { ctx, per, mates, plan: undefined };
@@ -1979,8 +2061,9 @@ export const playLearned = (
 		let dts: number;
 		// (The pass for his shot at the rim: when, by the tenth, too by how
 		// long after it NBA ones let it go - see rimHold.ts.)
-		const timed = j === shooter && rimShot;
-		const jTimed = j === shooter && jumper && (cfg.jumpHold ?? 1) !== 0;
+		const timed = j === shooter && rimShot && ownL < 0;
+		const jTimed =
+			j === shooter && jumper && ownL < 0 && (cfg.jumpHold ?? 1) !== 0;
 		const cLo = Math.max(2, soon[k]!);
 		const cHi = late[k]!;
 		const lc =
@@ -2037,6 +2120,12 @@ export const playLearned = (
 			const dtf0 = Math.max(2, Math.round(drawn * 10));
 			dtf = Math.max(soon[k]!, Math.min(dtf0, late[k]!), 2);
 			dts = dtf === dtf0 ? drawn : dtf / 10;
+			// (His last pass, coming within OWN_SLACK of when his own touch
+			// begins: caught then.)
+			if (j === shooter && ownL >= 0 && rem - dtf <= lastTo + OWN_SLACK) {
+				dtf = Math.max(soon[k]!, rem - lastTo, 2);
+				dts = dtf / 10;
+			}
 		}
 		const w = plannerWhere(N, m[k]!, dts);
 		// (Caught on the floor: no NBA man takes a pass out of bounds.)

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1510,
+		date: "2026-12-17",
+		text: "3D games: a player who scores without an assist now works for it the way NBA players do. He usually has the ball for a few seconds first (often bringing it up and keeping it) instead of catching it and shooting right away. Shots set up by a pass are unchanged.",
+	},
+	{
 		n: 1509,
 		date: "2026-12-17",
 		text: "3D scenes: players and coaches stand and sit more like real people. Folded arms fold across the chest instead of crossing in an X, idle hands rest relaxed instead of stiff with the fingers spread, hands held in front rest one over the other, and talking hands stay low and easy. Anyone on his phone now holds an actual phone, and the card players on the plane hold their cards.",

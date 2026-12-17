@@ -1,0 +1,128 @@
+// HIS OWN TOUCH BEFORE HIS SHOT: how long the man who shoots has the ball
+// from his last catch to the release, as NBA shooters had it, by what the
+// box score says of the shot - a basket no pass is credited with, or a miss
+// (SportVU 2015-16, 21 games, the play-by-play's word on each: 447 baskets
+// with no assist, 1,624 misses). A basket off no pass is one a man made
+// himself: theirs held it 3.0 s (half of them 3 s and more, 16% under 1 s),
+// half of them had it from the start of the trip up the floor and kept it.
+// A miss is all sorts: a three caught and let go, a post-up worked on.
+// The engine never knew which: it played every shot with no assist as the
+// two mixed, and its baskets with no assist came 1.0 s off a catch (14% 3 s
+// and more, 44% under 1 s) - a man catching it and letting it go at once
+// with no assist to show for it.
+//
+// Two parts, both by how long the trip has had (from the half court had to
+// the shot, s) - the longer, the more of it he takes:
+// - KEEP: a man who has it as the trip starts keeps it all the way to his
+//   shot, the odds a logistic in log(its time): a basket off no pass 98% with
+//   3 s, 61% with 6.5 s, 12% with 14; a miss 96%, 43%, 9%.
+// - HOLD: otherwise his last catch is this long before he lets it go: each
+//   row the quantiles (0, 10%, .. 100%) of NBA shooters' with that long, by
+//   the trip's time; a miss's by the shot (rim, post, mid, three: a miss
+//   from three is mostly caught and let go, 0.8 s, one in the post worked
+//   on, 1.5 to 2.5 s), a basket's for every shot alike (their own work
+//   looks the same wherever it ends, 2.5 to 3.6 s). Counted by the
+//   tracking's holder flag, which calls the ball his a little after the
+//   catch (see TRUE_CATCH in rimHold.ts).
+// Fitted on whole trips: the trip, the shooter and the credit as the
+// game's own tapes measure them (learned/README.md).
+
+// (The rows: trips of 0-5, 5-8, 8-12 and 12+ s to the shot, each counted
+// at where its own trips have their middle, s.)
+const MIDS = [3.6, 6.5, 9.6, 14.3];
+
+// [basket, miss]: the odds he keeps it, logit = a + b log(s).
+const KEEP: [number, number][] = [
+	[5.738, -2.892],
+	[4.32, -2.49],
+];
+
+// prettier-ignore
+const MADE: number[][] = [
+	[0.2, 0.49, 0.78, 1.27, 1.3, 1.65, 1.94, 2.03, 2.4, 3.3, 3.8],
+	[0.3, 0.6, 1.1, 1.51, 1.96, 2.25, 2.6, 2.99, 3.3, 4.03, 5.9],
+	[0.2, 0.7, 1.24, 2.21, 2.5, 2.9, 3.52, 3.89, 4.7, 5.33, 8.6],
+	[0.2, 0.64, 1.1, 2.14, 3, 3.6, 4.2, 5.1, 6.5, 7, 10],
+];
+// [rim, post, mid, three]
+// prettier-ignore
+const MISS: number[][][] = [
+	[
+		[0.3, 0.5, 0.5, 0.6, 0.7, 0.75, 1, 1.34, 1.5, 1.96, 2.4],
+		[0.2, 0.5, 0.5, 0.77, 1, 1.3, 2.04, 2.33, 3.22, 4, 5.9],
+		[0.2, 0.4, 0.6, 0.74, 1.2, 1.5, 1.88, 2.7, 3.2, 3.72, 7.4],
+		[0.2, 0.41, 0.7, 0.8, 1, 1.2, 1.7, 2.34, 3.9, 5.97, 9.2],
+	],
+	[
+		[0.2, 0.37, 0.5, 0.6, 0.7, 0.7, 0.9, 1.2, 1.66, 2, 3],
+		[0.3, 0.64, 0.9, 1.2, 1.58, 1.95, 2.1, 2.4, 3.06, 4.4, 5.4],
+		[0.3, 0.5, 0.8, 1.3, 1.7, 2.2, 2.68, 3, 3.78, 4.52, 7.6],
+		[0.2, 0.7, 1.1, 1.4, 1.7, 1.9, 2.42, 2.88, 3.46, 4.86, 13.6],
+	],
+	[
+		[0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.2, 1.56, 2.1, 4.1],
+		[0.3, 0.7, 0.7, 0.9, 1, 1.3, 1.7, 2, 2.4, 3.3, 4.4],
+		[0.5, 0.7, 0.8, 0.9, 1.2, 1.6, 2.1, 2.66, 3.62, 4.8, 8.1],
+		[0.2, 0.7, 0.7, 0.82, 1.3, 1.8, 2.3, 3.08, 3.8, 5.16, 7.8],
+	],
+	[
+		[0.4, 0.6, 0.6, 0.7, 0.7, 0.8, 0.9, 0.9, 1, 1.3, 3.1],
+		[0.5, 0.6, 0.6, 0.7, 0.7, 0.8, 0.8, 0.9, 1.1, 1.76, 6.2],
+		[0.4, 0.6, 0.6, 0.7, 0.8, 0.8, 0.9, 1.1, 1.9, 3.2, 7.4],
+		[0.4, 0.6, 0.7, 0.8, 0.8, 0.9, 1.02, 1.7, 2.96, 5.44, 12],
+	],
+];
+
+// The odds he keeps it from the start of the trip all the way to his shot,
+// `trip` s from it.
+export const ownKeep = (made: boolean, trip: number): number => {
+	const [a, b] = KEEP[made ? 0 : 1]!;
+	const z = a + b * Math.log(Math.max(0.5, trip));
+	return 1 / (1 + Math.exp(-z));
+};
+
+const cdfOf = (q: number[], x: number): number => {
+	if (x <= q[0]!) {
+		return 0;
+	}
+	const n = q.length - 1;
+	if (x >= q[n]!) {
+		return 1;
+	}
+	let k = 0;
+	while (k < n - 1 && q[k + 1]! <= x) {
+		k++;
+	}
+	return (k + (x - q[k]!) / Math.max(1e-6, q[k + 1]! - q[k]!)) / n;
+};
+
+// The log of how likely his last catch is `h0 + k` tenths before his
+// release (out[k]), the trip `trip` s from its start to the shot - any
+// sooner than h0 counted at h0, any later than the last at the last (no
+// catch can be sooner or later than those). Tenths as the tracking's
+// holder flag counts them.
+export const ownHoldLogs = (
+	made: boolean,
+	kind: number,
+	trip: number,
+	h0: number,
+	out: Float64Array,
+) => {
+	const T = made ? MADE : MISS[Math.min(3, Math.max(0, kind))]!;
+	let b = 0;
+	while (b < MIDS.length - 1 && MIDS[b + 1]! <= trip) {
+		b++;
+	}
+	const b1 = Math.min(MIDS.length - 1, b + 1);
+	const w1 =
+		b1 === b
+			? 0
+			: Math.min(1, Math.max(0, (trip - MIDS[b]!) / (MIDS[b1]! - MIDS[b]!)));
+	const cdf = (s: number) => (1 - w1) * cdfOf(T[b]!, s) + w1 * cdfOf(T[b1]!, s);
+	const last = out.length - 1;
+	for (let k = 0; k <= last; k++) {
+		const lo = k === 0 ? 0 : cdf((h0 + k - 0.5) / 10);
+		const hi = k === last ? 1 : cdf((h0 + k + 0.5) / 10);
+		out[k] = Math.log(Math.max(hi - lo, 0) + 1e-4);
+	}
+};
