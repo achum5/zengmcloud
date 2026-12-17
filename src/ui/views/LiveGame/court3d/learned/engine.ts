@@ -68,6 +68,7 @@ import {
 	moverLogitsMany,
 	actionsApply,
 	actionsHeads,
+	actionsPlace,
 	actionsWhere,
 	plannerApply,
 	plannerWhere,
@@ -1440,12 +1441,14 @@ const scoreMoves = (m: Scoring): void => {
 			l[k] = l[k]! - (still * still) / screenVar2;
 			const mx = C4[k * 8 + 2 * (sdi - 1)]!;
 			const my = C4[k * 8 + 2 * (sdi - 1) + 1]!;
-			const miss = Math.max(
-				0,
+			// (On the way at the pace it asks: no further off than it leaves
+			// him - and no nearer, there early and stood waiting, as NBA
+			// screeners were not: they came on to the man and left him.)
+			const off0 =
 				Math.hypot(x0 + mx * c - my * s - sgx, y0 + mx * s + my * c - sgy) -
-					cfg.screenAt -
-					sPace * sLeft,
-			);
+				cfg.screenAt -
+				sPace * sLeft;
+			const miss = Math.abs(off0);
 			l[k] = l[k]! - (miss * miss) / screenVar2;
 		}
 		if (wpN > 0) {
@@ -2288,6 +2291,23 @@ export const playLearned = (
 	const WPD = new Int32Array(10).fill(-1);
 	const WPA = new Int32Array(10).fill(-1);
 	const WPP = new Float64Array(10);
+	// (Where the blob places them from where they are as it starts: that
+	// frame, and the place along each man's line to the rim and across it.)
+	const WPF = new Int32Array(10).fill(-1);
+	const WPS = new Int32Array(10).fill(-1);
+	const WOA = new Float64Array(10);
+	const WOC = new Float64Array(10);
+	// (From where he stands, so far in along his line to the rim and so far
+	// across it, on the floor.)
+	const placeFrom = (i: number, ax: number, ay: number) => {
+		let ux = RIM_X - ax;
+		let uy = RIM_Y - ay;
+		const ul = Math.max(1e-3, Math.hypot(ux, uy));
+		ux /= ul;
+		uy /= ul;
+		WPX[i] = Math.min(46, Math.max(1, ax + WOA[i]! * ux - WOC[i]! * uy));
+		WPY[i] = Math.min(49, Math.max(1, ay + WOA[i]! * uy + WOC[i]! * ux));
+	};
 	// (What has been run: when each planned action starts, and its type - 1
 	// ball screen, 2 handoff, 3 off-ball screen, 4 post, 5 iso, 6 drive, 7
 	// cut.)
@@ -2377,6 +2397,16 @@ export const playLearned = (
 		scrNext = undefined;
 		scrUntil = until;
 		actAt = -1;
+		// (What the last plan had still to come goes with it - only what
+		// has started plays on - as its screen does.)
+		for (let i = 0; i < 10; i++) {
+			if ((WPS[i]! >= 0 ? WPS[i]! : WPA[i]!) > t) {
+				WPA[i] = -1;
+				WPD[i] = -1;
+				WPF[i] = -1;
+				WPS[i] = -1;
+			}
+		}
 		for (let f = t; f < n; f++) {
 			S.SDT.fill(-1, f * 10, f * 10 + 10);
 			S.UDT.fill(-1, f * 10, f * 10 + 10);
@@ -2512,9 +2542,47 @@ export const playLearned = (
 			Number.NaN,
 			Number.NaN,
 		];
+		// (A screen's screener holds it this long, where the blob draws it
+		// with where he goes after: tenths.)
+		let held = -1;
+		const placed = !!N.actions!.wh;
 		for (let r = 0; r < 4; r++) {
 			const i = men[r]!;
 			if (i < 0) {
+				continue;
+			}
+			if (placed) {
+				const w = actionsPlace(N, e, dts, r, cov);
+				const kk = pickFrom(w.lw, rng);
+				WOA[i] = 10 * (w.mu[3 * kk]! + Math.exp(w.ls[3 * kk]!) * rng.normal());
+				WOC[i] =
+					10 * (w.mu[3 * kk + 1]! + Math.exp(w.ls[3 * kk + 1]!) * rng.normal());
+				if (r === 1 && (ty === 1 || ty === 3)) {
+					held = Math.min(
+						40,
+						Math.max(
+							1,
+							Math.round(
+								10 *
+									Math.exp(
+										w.mu[3 * kk + 2]! +
+											Math.exp(w.ls[3 * kk + 2]!) * rng.normal(),
+									),
+							),
+						),
+					);
+				}
+				// (Till it starts, from where he will be then as he sees it: the
+				// screener at the man he screens, the rest where they are. As it
+				// starts, from where each is: see wayFrom.)
+				const g = r === 1 && (ty === 1 || ty === 3) ? nearD(m0) : i;
+				placeFrom(i, xy[2 * g]!, xy[2 * g + 1]!);
+				WPF[i] = fs;
+				WPS[i] = fs;
+				WPA[i] = held >= 0 && r === 1 ? fs + held : fs;
+				WPD[i] = fs + ACT_AFTER;
+				wp[2 * r] = WPX[i]!;
+				wp[2 * r + 1] = WPY[i]!;
 				continue;
 			}
 			const w = actionsWhere(N, e, dts, r, cov);
@@ -2559,7 +2627,8 @@ export const playLearned = (
 				s: sc,
 				u,
 				at: fs,
-				end: fs + hold[Math.floor(rng.next() * hold.length)]!,
+				end:
+					fs + (held >= 0 ? held : hold[Math.floor(rng.next() * hold.length)]!),
 				g: -1,
 			};
 			// (On his way to it at the pace it asks: from where he is to the
@@ -2583,8 +2652,31 @@ export const playLearned = (
 	// the real men it was fitted on covered in that time - no faster than a
 	// man can run.)
 	const wayFrom = (t: number) => {
+		let moved = false;
 		for (let i = 0; i < 10; i++) {
-			if (WPA[i] === t) {
+			if (WPF[i] === t) {
+				placeFrom(i, gen[(t * 10 + i) * 2]!, gen[(t * 10 + i) * 2 + 1]!);
+				WPF[i] = -1;
+				for (const p of plansA) {
+					const r = p.at === t ? p.men.indexOf(i) : -1;
+					if (r >= 0) {
+						p.wx[r] = WPX[i]!;
+						p.wy[r] = WPY[i]!;
+						const a = actions.findLast((q) => q.t === (t - t0) / 10);
+						if (a) {
+							a.wp[2 * r] = WPX[i]!;
+							a.wp[2 * r + 1] = WPY[i]!;
+						}
+					}
+				}
+				moved = true;
+			}
+		}
+		if (moved) {
+			actFill(t);
+		}
+		for (let i = 0; i < 10; i++) {
+			if (WPA[i] === t && WPA[i]! < WPD[i]!) {
 				WPP[i] = Math.min(
 					cfg.vmax,
 					Math.hypot(
@@ -3817,6 +3909,15 @@ export const playLearned = (
 			let rnCos = 1;
 			let rnSin = 0;
 			const ob = holder >= 0 ? holder : flight ? flight.to : -1;
+			// (A man the action plan has somewhere to be - in it, from when it
+			// starts till he is due at his place - goes there, not where the
+			// tables below keep men in general: room from the man with it, help
+			// home, the line. They were fitted on every NBA tenth, actions or
+			// none, so they hold a man in one to the average - the defender
+			// coming to the ball in a show or trap, the help leaving his man
+			// as it is run, held off. The man on the ball stays kept to his:
+			// freed, he went under screens no more often, NBA on-ball men 27%.)
+			const placedNow = WPS[i]! <= t && t < WPD[i]!;
 			if (
 				cH === 0 &&
 				obW > 0 &&
@@ -3917,6 +4018,7 @@ export const playLearned = (
 			const mtW = cfg.mateW ?? MATE_W;
 			if (
 				cH === 0 &&
+				!placedNow &&
 				mtW > 0 &&
 				off[i] &&
 				holder >= 0 &&
@@ -3957,6 +4059,7 @@ export const playLearned = (
 			const hpW = cfg.helpW ?? HELP_W;
 			if (
 				cH === 0 &&
+				!placedNow &&
 				hpW > 0 &&
 				!off[i] &&
 				holder >= 0 &&
@@ -4090,7 +4193,7 @@ export const playLearned = (
 			let lB = 0;
 			let lX = 0;
 			let lY = 0;
-			if (lnW > 0 && !off[i] && holder >= 0) {
+			if (lnW > 0 && !placedNow && !off[i] && holder >= 0) {
 				const hx = gen[(t * 10 + holder) * 2]!;
 				const hy = gen[(t * 10 + holder) * 2 + 1]!;
 				const r = Math.hypot(hx - RIM_X, hy - RIM_Y);

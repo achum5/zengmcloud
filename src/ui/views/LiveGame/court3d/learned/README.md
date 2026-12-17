@@ -41,6 +41,22 @@ it is set the screen plan's way, at the pace getting there asks; every man
 in it is set off, as it starts, to his place at the pace it asks, kept to it
 as a catch spot is (`gsig`).
 
+**Places from where the men are as it starts** (`a.l2`, `a.wh`, `actionsPlace`;
+where the blob has them, in place of `a.l1`/`a.loc`, which old pages keep
+using). On the planner's frozen trunk, a head fitted on all 631 games: where
+each man in it is 1.5 s after it starts, from where he stands as it starts -
+along his line to the rim and across it - and, for a screen's screener, how
+long he holds it before he leaves (2 ft off the spot), one mixture over the
+three, so a roller leaves when NBA rollers did (about 0.5 s) and a man who
+stays holds it as long as theirs. (The old head placed them from where they
+were when the plan was made, seconds before: a screener's walk to the screen
+went into it, and planned screeners popped 21% of the time, NBA 6%.) A
+screener is kept on his way at the pace it asks, neither late nor there early
+and standing, and sets it as near the man he screens as NBA screeners were
+as it started (`screenAt` 1.95 ft, the action labeller's median). While a man
+is in an action, till he is due at his place, the tables fitted on every NBA
+tenth (room from the man with it, help home, the line) leave him to it.
+
 **The mover follows the plan** (`m.e1.wa`, `m.t1.wa` in `engine.bin`,
 `settings.act`, `State.act` in `engine.ts`). Beside what each man sees: the
 action he is in - or, in none, the team's - his place in it (the offense's
@@ -66,7 +82,7 @@ The sim's word is kept as a constraint, not a rule (`engine.ts`): moves after
 which the shooter could no longer make his spot by the shot at a real top pace
 are dropped, and so are moves off the floor. A planned screen is kept the same
 way: the screener's moves have to leave him able to be on the man he screens
-(3 ft, the real median) as it starts, and he holds it about as long as real
+(1.95 ft, the real median) as it starts, and he holds it about as long as real
 screens last (drawn from them). Made or missed is never seen.
 
 In the game (`inGame.ts`, `../floor/inGame.ts`): each shot's window runs from

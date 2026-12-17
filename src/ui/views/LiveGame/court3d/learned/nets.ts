@@ -267,7 +267,11 @@ export type Nets = {
 	kern: Float32Array;
 };
 
-export type ActionsNet = Record<(typeof ACTIONS_LAYERS)[number], Mat>;
+export type ActionsNet = Record<(typeof ACTIONS_LAYERS)[number], Mat> &
+	Partial<Record<(typeof ACTIONS_PLACE)[number], Mat>>;
+// (Where each man in it goes from where he is as it starts, and how long a
+// screener holds his screen - where the blob has it: see actionsPlace.)
+const ACTIONS_PLACE = ["l2", "wh"] as const;
 const ACTIONS_LAYERS = [
 	"c1",
 	"c2",
@@ -482,7 +486,14 @@ export const parseNets = (
 		},
 		planner: mats("p", PLANNER_LAYERS),
 		...(man.arrays["s.c1.w"] ? { screens: mats("s", PLANNER_LAYERS) } : {}),
-		...(man.arrays["a.c1.w"] ? { actions: mats("a", ACTIONS_LAYERS) } : {}),
+		...(man.arrays["a.c1.w"]
+			? {
+					actions: {
+						...mats("a", ACTIONS_LAYERS),
+						...(man.arrays["a.wh.w"] ? mats("a", ACTIONS_PLACE) : {}),
+					},
+				}
+			: {}),
 		form: mats("f", ["c1", "c2", "h1", "h2", "h3", "o"] as const),
 		kern: arr("f.kern.w").a,
 	};
@@ -913,6 +924,41 @@ export const actionsWhere = (
 		mu[2 * k + 1] = o[5 * k + 2]!;
 		ls[2 * k] = Math.min(2, Math.max(-4, o[5 * k + 3]!));
 		ls[2 * k + 1] = Math.min(2, Math.max(-4, o[5 * k + 4]!));
+	}
+	return { lw, mu, ls };
+};
+
+// Where one of the men in it is 1.5 s after it starts, from where he is as
+// it starts - along his line to the rim (in, toward it) and across it, tens
+// of feet - and, for the screener of a screen,
+// how long he holds it (the log of its seconds): one mixture over the three,
+// so a screener who rolls leaves it when NBA rollers did, one who stays holds
+// it as long as they held theirs (weights, means and log spreads, 3 a
+// component). `cov` -1 none.
+export const actionsPlace = (
+	N: Nets,
+	e: Float32Array,
+	dt: number,
+	role: number,
+	cov: number,
+): { lw: Float32Array; mu: Float32Array; ls: Float32Array } => {
+	const P = N.actions!;
+	const x = new Float32Array(e.length + 1 + 4 + ACT_NCOV + 1);
+	x.set(e);
+	x[e.length] = dt / 5;
+	x[e.length + 1 + role] = 1;
+	x[e.length + 5 + cov + 1] = 1;
+	const o = lin(lin(x, P.l2!, true), P.wh!, false);
+	const K = o.length / 7;
+	const lw = new Float32Array(K);
+	const mu = new Float32Array(3 * K);
+	const ls = new Float32Array(3 * K);
+	for (let k = 0; k < K; k++) {
+		lw[k] = o[7 * k]!;
+		for (let d = 0; d < 3; d++) {
+			mu[3 * k + d] = o[7 * k + 1 + d]!;
+			ls[3 * k + d] = Math.min(2, Math.max(-4, o[7 * k + 4 + d]!));
+		}
 	}
 	return { lw, mu, ls };
 };
