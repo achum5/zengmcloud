@@ -15,7 +15,11 @@ import {
 	type LearnedResult,
 	type LearnedStart,
 	playLearned,
+	RIM_X,
+	RIM_Y,
 } from "./engine.ts";
+import { firstBounceOdds } from "./firstBounce.ts";
+import { hash01 } from "../stepper.ts";
 import type { Nets } from "./nets.ts";
 import { ratedInputs } from "../rated/inputs.ts";
 
@@ -134,9 +138,12 @@ const wordsOf = (
 	frames: LearnedFrame[],
 	off: boolean[],
 	shooter: number,
-	// (Off a board: the man it starts with holding it, chinned - not yet
-	// on his dribble.)
-	chinned = false,
+	// The man it starts with: already on his dribble, or had it this many
+	// tenths (caught just before the start, or off a board, chinned).
+	first: { bounced: boolean; had: number },
+	// The window ends in his shot (not a turnover), and its draws.
+	shoots: boolean,
+	seed: number,
 ): string[][] => {
 	const n = frames.length;
 	const pace = (f: number, m: number) => {
@@ -189,12 +196,17 @@ const wordsOf = (
 			}
 		}
 	}
-	// (Caught and still: held, a beat; on the move, or after it, bounced
-	// till he lets it go. The man it starts with is already dribbling -
-	// unless he has just come down with it off the glass. The
-	// shooter's own last catch, his shot that soon after it: caught and
-	// shot, not bounced first - what steps he takes with it are seen to by
-	// noCarry.ts.)
+	// (Caught: held till his first bounce, if it comes, as NBA men's came
+	// - see firstBounce.ts - then bounced till he lets it go. The man it
+	// starts with as the director has him. The shooter's own last catch,
+	// his shot that soon after it: caught and shot, not bounced first -
+	// what steps he takes with it are seen to by noCarry.ts.)
+	const ends = new Int32Array(n);
+	for (let f = n - 1; f >= 0; f--) {
+		const h = frames[f]!.holder;
+		ends[f] = f + 1 < n && frames[f + 1]!.holder === h ? ends[f + 1]! : f;
+	}
+	const [rx, ry] = [RIM_X, RIM_Y];
 	let caught = -1;
 	for (let f = n - 1; f > 0; f--) {
 		if (frames[f]!.holder === shooter && frames[f - 1]!.holder !== shooter) {
@@ -204,13 +216,15 @@ const wordsOf = (
 	}
 	const shotOff = caught > 0 && n - 1 - caught <= CATCH_SHOOT;
 	let had = frames[0]?.holder ?? -1;
-	let since = 0;
-	let bounced = !chinned;
+	let since = -first.had;
+	let bounced = first.bounced;
+	let went = 0;
 	return frames.map((fr, f) => {
 		if (fr.holder !== had) {
 			had = fr.holder;
 			since = f;
 			bounced = false;
+			went = 0;
 		}
 		return off.map((o, m) => {
 			const v = pace(f, m);
@@ -219,7 +233,32 @@ const wordsOf = (
 					if (shotOff && m === shooter && f >= caught) {
 						return "hold";
 					}
-					bounced ||= f - since >= 6 || v >= 3;
+					if (!bounced) {
+						const xy = fr.xy;
+						if (f > since && f > 0) {
+							const w = frames[f - 1]!.xy;
+							went += Math.hypot(
+								xy[2 * m]! - w[2 * m]!,
+								xy[2 * m + 1]! - w[2 * m + 1]!,
+							);
+						}
+						let room = Infinity;
+						for (const d of D) {
+							room = Math.min(room, dist(f, m, d));
+						}
+						const end = ends[f]!;
+						bounced =
+							hash01(seed * 31 + m, f) <
+							firstBounceOdds({
+								since: Math.max(0, f - since) / 10,
+								left: (end - f) / 10,
+								pace: v,
+								room,
+								rim: Math.hypot(xy[2 * m]! - rx, xy[2 * m + 1]! - ry),
+								shot: shoots && m === shooter && end === n - 1,
+								went,
+							});
+					}
 					return bounced ? "dribble" : "hold";
 				}
 				return screening[f]![m] ? "screen" : v > 9 ? "run" : "walk";
@@ -395,11 +434,30 @@ export const learnedFrames = (
 	const sgn = rimX(win.team) > COURT_W / 2 ? -1 : 1;
 	const back = (x: number, y: number): [number, number] =>
 		sgn < 0 ? [COURT_W - x, COURT_H - y] : [x, y];
+	// (The man it starts with: on his dribble if the director has him on it
+	// then - unless he has just come down with it off the glass, chinned;
+	// if not, had it since his catch.)
+	let then: BallSeg | undefined;
+	for (const s of tl.ball) {
+		if (s.t0 > ta) {
+			break;
+		}
+		then = s;
+	}
 	const words = wordsOf(
 		got,
 		men.map((m) => m.off),
 		shooter,
-		win.chinned === true,
+		{
+			bounced:
+				win.chinned !== true &&
+				then?.kind === "hold" &&
+				then.pid === holderPid &&
+				then.style !== "hold",
+			had: win.chinned === true ? 0 : Math.max(0, held ?? 0),
+		},
+		!win.lose,
+		seed,
 	);
 	const at = (f: number, m: number, c: 0 | 1) =>
 		got[Math.max(0, Math.min(n, f))]!.xy[2 * m + c]!;
