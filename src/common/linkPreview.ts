@@ -1,4 +1,4 @@
-import type { Phase, View } from "./types.ts";
+import type { NationalTag, Phase, View } from "./types.ts";
 
 // QUICK LOOKS AT WHAT A LINK OPENS (see ui/util/linkPreview.ts): what a link
 // points at, and what its card shows. One kind of card per kind of thing; the
@@ -91,7 +91,8 @@ export type LinkPreviewGame = {
 	// The line, from the home side (positive: home favored), and the total.
 	spread?: number;
 	total?: number;
-	network?: string;
+	// A national game's network, as the schedule tags it.
+	national?: NationalTag;
 	// Still to come: the two teams' seasons per game and their regular
 	// season against each other (home first), as the Playoff Series page
 	// shows a series'.

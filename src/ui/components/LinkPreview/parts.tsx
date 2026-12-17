@@ -1,4 +1,3 @@
-import { helpers } from "../../util/helpers.ts";
 import { useLocal } from "../../util/local.ts";
 import { usePlayerFace } from "../../util/playerFaces.ts";
 import { PlayerPicture } from "../PlayerPicture.tsx";
@@ -10,7 +9,7 @@ import type {
 } from "../../../common/linkPreview.ts";
 
 // WHAT THE QUICK LOOKS SHARE (see LinkPreview): a man's face, his name
-// short, and a man as a line of a team.
+// short, his injury, a man under a heading, a game on a line.
 
 export const Face = ({
 	pid,
@@ -45,9 +44,6 @@ export const shortName = (name: string) => {
 	return i > 0 ? `${name[0]}. ${name.slice(i + 1)}` : name;
 };
 
-const stat = (x: number, averages: boolean) =>
-	averages ? helpers.roundStat(x, "pts") : String(Math.round(x));
-
 export const InjuryBadge = ({
 	injury,
 }: {
@@ -61,55 +57,6 @@ export const InjuryBadge = ({
 			{injury.gamesRemaining}
 		</span>
 	) : null;
-
-// A man on two short lines: his face, his name (and his position and
-// rating, "PG · 62 ovr"), and his line in a game ("41 PTS 5 REB 7 AST") or
-// his averages ("27.5 P 7.3 R 2.0 A", and his PER when he has one).
-export const PlayerLine = ({
-	p,
-	season,
-	averages,
-	showPos,
-}: {
-	p: LinkPreviewPlayer;
-	season: number;
-	averages: boolean;
-	showPos?: boolean;
-}) => {
-	const { challengeNoRatings } = useLocal(["challengeNoRatings"]);
-	return (
-		<div className="lp-man">
-			<Face pid={p.pid} season={season} />
-			<div className="lp-man-words">
-				<div className="lp-man-name">
-					<span className="lp-name">{shortName(p.name)}</span>
-					{showPos && p.pos ? (
-						<span className="lp-pos">
-							{p.pos}
-							{p.ovr !== undefined && !challengeNoRatings
-								? ` · ${p.ovr} ovr`
-								: null}
-						</span>
-					) : null}
-					<InjuryBadge injury={p.injury} />
-				</div>
-				<div className="lp-man-line">
-					{/* (Averages as the roster has them, "27.5 P 7.3 R 2.0 A": they
-					fit half a card.) */}
-					<b>{stat(p.pts, averages)}</b> {averages ? "P" : "PTS"}{" "}
-					<b>{stat(p.trb, averages)}</b> {averages ? "R" : "REB"}{" "}
-					<b>{stat(p.ast, averages)}</b> {averages ? "A" : "AST"}
-					{p.per !== undefined ? (
-						<>
-							{" "}
-							<b>{helpers.roundStat(p.per, "per")}</b> PER
-						</>
-					) : null}
-				</div>
-			</div>
-		</div>
-	);
-};
 
 // A man under a heading (an award, a pick, what a side got): his face, the
 // heading small, his name, a line under it.

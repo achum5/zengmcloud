@@ -1,10 +1,13 @@
 import clsx from "clsx";
+import { Fragment } from "react";
 import { helpers } from "../../util/helpers.ts";
+import { useLocal } from "../../util/local.ts";
 import { TeamLogoInline } from "../TeamLogoInline.tsx";
 import { RankTag } from "../SchoolRank.tsx";
+import { NationalTag } from "../NationalTag.tsx";
 import { bannerColors, matchupVars } from "../TeamBanner.tsx";
 import { formatGameDate } from "../../../common/calendarDates.ts";
-import { PlayerLine } from "./parts.tsx";
+import { Face, InjuryBadge, shortName } from "./parts.tsx";
 import { RegularSeason, TeamStats } from "../../views/PlayoffSeries.tsx";
 import { getCols } from "../../../common/getCols.ts";
 import { FourFactors } from "../BoxScoreWrapper.tsx";
@@ -19,8 +22,10 @@ import type {
 // the box score's banner: each side in its colors, its score by the split,
 // Final or the time in the middle. Played: under it the box score's own
 // score by period and Four Factors, then each side's box score rows for its
-// best by Game Score, the page's first columns. To come: the line, then each
-// side's best three side by side with their averages.
+// best by Game Score, the page's first columns. To come: each side's line
+// where its score will be and the total under the time, then each side's
+// five a line a man, 1 to 5, at its end, the two seasons per game between
+// them, and the season series under it all.
 
 // The box score's columns, in its order, as many as a card has room for
 // (a phone's drops Game Score and minutes).
@@ -94,18 +99,79 @@ const record = (t: LinkPreviewTeam, playoffs: boolean | undefined) =>
 			? undefined
 			: helpers.formatTeamRecord({ ...t, won: t.won, lost: t.lost });
 
-// The favorite's line, "PHO -7", or a pick'em's, "PK".
-const lineText = (game: LinkPreviewGame) => {
-	if (game.spread === undefined) {
-		return undefined;
-	}
-	if (game.spread === 0) {
+// A side's line as the sportsbook shows it: the favorite's "-7", the
+// other's "+7", a pick'em's "PK". (The spread is from home's side, positive
+// with home favored.)
+const sideLine = (spread: number, home: boolean) => {
+	const line = home ? -spread : spread;
+	if (line === 0) {
 		return "PK";
 	}
-	const favorite = game.teams[game.spread > 0 ? 0 : 1];
-	return `${favorite.abbrev} -${Math.abs(game.spread).toLocaleString("en-US", {
+	// (A minus sign, not a hyphen: as wide as the plus, big on the band.)
+	return `${line > 0 ? "+" : "\u2212"}${Math.abs(line).toLocaleString("en-US", {
 		maximumFractionDigits: 1,
 	})}`;
+};
+
+// A side's five going in, a line a man, 1 to 5: the roster page's columns
+// (as the box score's rows on a played game's card). Home's mirrors away's,
+// face out, words in (on a phone, where the two are one over the other,
+// not).
+const FIVE_COLS = [
+	"Pos",
+	"Ovr",
+	"stat:pts",
+	"stat:trb",
+	"stat:ast",
+	"stat:per",
+];
+const Five = ({
+	t,
+	home,
+	season,
+}: {
+	t: LinkPreviewTeam;
+	home: boolean;
+	season: number;
+}) => {
+	const { challengeNoRatings } = useLocal(["challengeNoRatings"]);
+	const keys = challengeNoRatings
+		? FIVE_COLS.filter((key) => key !== "Ovr")
+		: FIVE_COLS;
+	const cols = getCols(keys);
+	return (
+		// (Its class written out whole - see Side.)
+		<div
+			className={home ? "lp-five lp-five-home" : "lp-five lp-five-away"}
+			style={{
+				gridTemplateColumns: `minmax(0, 1fr) repeat(${cols.length}, auto)`,
+			}}
+		>
+			<div className="lp-five-head lp-five-team">{t.abbrev}</div>
+			{cols.map((col, i) => (
+				<div key={i} className="lp-five-head" title={col.desc}>
+					{col.title}
+				</div>
+			))}
+			{t.players.map((p) => (
+				<Fragment key={p.pid}>
+					<div className="lp-five-man">
+						<Face pid={p.pid} season={season} />
+						<span className="lp-name">{shortName(p.name)}</span>
+						<InjuryBadge injury={p.injury} />
+					</div>
+					<div className="lp-five-pos">{p.pos}</div>
+					{challengeNoRatings ? null : <div>{p.ovr}</div>}
+					<div>{helpers.roundStat(p.pts, "pts")}</div>
+					<div>{helpers.roundStat(p.trb, "trb")}</div>
+					<div>{helpers.roundStat(p.ast, "ast")}</div>
+					<div>
+						{p.per === undefined ? null : helpers.roundStat(p.per, "per")}
+					</div>
+				</Fragment>
+			))}
+		</div>
+	);
 };
 
 const periodLabel = (i: number, numPeriods: number) =>
@@ -143,6 +209,12 @@ const Side = ({
 		</div>
 		{game.status === "final" ? (
 			<div className={clsx("lp-big", lost && "lp-big-lost")}>{t.pts}</div>
+		) : game.spread !== undefined ? (
+			// (To come: its line where its score will be.)
+			<div className="lp-big lp-big-stat lp-side-line">
+				{sideLine(game.spread, i === 1)}
+				<div className="lp-big-label">Spread</div>
+			</div>
 		) : null}
 	</div>
 );
@@ -168,29 +240,18 @@ export const GameCard = ({
 		: game.day !== undefined
 			? `Day ${game.day}`
 			: String(game.season);
-	const line = lineText(game);
+	// The favorite's line, "ATL −4.5", or a pick'em's, "PK".
+	const favorite =
+		final || game.spread === undefined
+			? undefined
+			: game.spread === 0
+				? "PK"
+				: `${game.teams[game.spread > 0 ? 0 : 1].abbrev} ${sideLine(Math.abs(game.spread), true)}`;
 	const showPlayers = rows.some((t) => t.players.length > 0);
 	const showBox = final && rows.every((t) => t.box && t.totals);
 	const matchup = final ? undefined : game.matchup;
-	const bothSeasons = matchup?.totals.every(Boolean);
+	const bothSeasons = !!matchup?.totals.every(Boolean);
 	const met = matchup && (matchup.meetings.length > 0 || matchup.seasonRecord);
-	const mid =
-		matchup && (bothSeasons || met) ? (
-			<div className="lp-page lp-rail lp-matchup-mid">
-				{bothSeasons ? (
-					<TeamStats totals={matchup.totals} teams={game.teams} />
-				) : null}
-				{met ? (
-					<RegularSeason
-						linked={false}
-						meetings={matchup.meetings}
-						season={game.season}
-						seasonRecord={matchup.seasonRecord}
-						teams={game.teams}
-					/>
-				) : null}
-			</div>
-		) : null;
 
 	return (
 		<>
@@ -204,7 +265,12 @@ export const GameCard = ({
 					game={game}
 					lost={final && away.pts !== winnerPts}
 				/>
-				<div className="lp-mid">
+				{/* (A national game's network before it, as the live game's
+				header has it.) */}
+				<div className={game.national ? "lp-mid lp-mid-tv" : "lp-mid"}>
+					{game.national ? (
+						<NationalTag className="lp-mid-national" tag={game.national} />
+					) : null}
 					<div className="lp-mid-status">
 						{final
 							? `Final${game.overtime ? `/${game.overtime}` : ""}`
@@ -220,6 +286,19 @@ export const GameCard = ({
 					) : (
 						<div className="lp-mid-when">{when}</div>
 					)}
+					{favorite !== undefined || game.total !== undefined ? (
+						<div className="lp-mid-total">
+							{/* (On a phone, the favorite's line here, not by each
+							side: no room there.) */}
+							{favorite !== undefined ? (
+								<span className="lp-mid-fav">
+									{favorite}
+									{game.total !== undefined ? " · " : null}
+								</span>
+							) : null}
+							{game.total !== undefined ? `O/U ${game.total}` : null}
+						</div>
+					) : null}
 				</div>
 				<Side
 					t={home}
@@ -259,17 +338,6 @@ export const GameCard = ({
 					) : null}
 				</div>
 			) : null}
-			{!final && (line || game.total !== undefined || game.network) ? (
-				<div className="lp-line">
-					{[
-						line,
-						game.total !== undefined ? `O/U ${game.total}` : undefined,
-						game.network,
-					]
-						.filter(Boolean)
-						.join(" · ")}
-				</div>
-			) : null}
 			{showBox ? (
 				<div className="lp-player-body lp-box">
 					{rows.map((t) => (
@@ -279,28 +347,30 @@ export const GameCard = ({
 			) : null}
 			{showPlayers ? (
 				// (Still to come: each side's five at its end, the two seasons
-				// side by side and the season between them in the middle, as a
-				// series' page has them; on a phone, under the fives.)
-				<div className={mid ? "lp-cols lp-matchup" : "lp-cols"}>
-					{rows.map((t, i) => (
-						<div
-							key={t.tid}
-							// (Home's end mirrors away's: faces out, words in.)
-							className={mid && i === 1 ? "lp-col lp-col-home" : "lp-col"}
-							style={mid ? { gridArea: i === 0 ? "away" : "home" } : undefined}
-						>
-							{t.players.map((p) => (
-								<PlayerLine
-									key={p.pid}
-									p={p}
-									season={game.season}
-									averages={!final}
-									showPos={!final}
-								/>
-							))}
+				// between them; on a phone the fives one over the other, the
+				// seasons under them.)
+				<div
+					className={bothSeasons ? "lp-matchup" : "lp-matchup lp-matchup-fives"}
+				>
+					<Five t={away} home={false} season={game.season} />
+					{bothSeasons ? (
+						<div className="lp-matchup-mid">
+							<TeamStats bare totals={matchup!.totals} teams={game.teams} />
 						</div>
-					))}
-					{mid}
+					) : null}
+					<Five t={home} home season={game.season} />
+				</div>
+			) : null}
+			{met ? (
+				// (Their season series, a line across the foot.)
+				<div className="lp-h2h">
+					<RegularSeason
+						linked={false}
+						meetings={matchup.meetings}
+						season={game.season}
+						seasonRecord={matchup.seasonRecord}
+						teams={game.teams}
+					/>
 				</div>
 			) : null}
 		</>

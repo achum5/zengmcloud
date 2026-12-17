@@ -160,6 +160,7 @@
 }
 .lp-mid-status {
 	font-size: 0.6875rem;
+	white-space: nowrap;
 	font-weight: 700;
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
@@ -167,6 +168,76 @@
 .lp-mid-when {
 	font-size: 0.625rem;
 	opacity: 0.85;
+}
+// (A game to come's total, under its time; on a phone the favorite's line
+// before it.)
+.lp-mid-total {
+	margin-top: 0.0625rem;
+	font-size: 0.6875rem;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.lp-mid-fav {
+	display: none;
+}
+// (A national game's: the network's logo before the words, a rule between,
+// as the live game's header has it; on a phone, before the date.)
+.lp-mid-tv {
+	display: grid;
+	grid-template-columns: auto auto;
+	align-items: center;
+	column-gap: 0.375rem;
+	> * {
+		grid-column: 2;
+	}
+}
+.lp-mid-national {
+	grid-column: 1 !important;
+	grid-row: span 3;
+	height: 1.25rem;
+	padding-right: 0.375rem;
+	border-right: 1px solid rgba(255, 255, 255, 0.2);
+	color: #fff;
+	font-size: 0.5625rem;
+	img {
+		height: 100%;
+		width: auto;
+		max-width: 3rem;
+	}
+	// (The network's logo for a dark page, where it has one, on either
+	// theme: the middle is dark.)
+	.national-logo-light {
+		display: none !important;
+	}
+	.national-logo-dark {
+		display: block !important;
+	}
+}
+@media (max-width: 575.98px) {
+	// (No room by each side for its line: the favorite's goes in the middle.)
+	.lp-side-line {
+		display: none;
+	}
+	.lp-mid-fav {
+		display: inline;
+	}
+	.lp-mid-tv {
+		column-gap: 0.25rem;
+		justify-content: center;
+		> * {
+			grid-column: 1 / -1;
+		}
+		.lp-mid-status {
+			grid-column: 2;
+		}
+	}
+	.lp-mid-national {
+		grid-row: auto;
+		height: 0.75rem;
+		padding-right: 0;
+		border-right: 0;
+	}
 }
 
 // One team's (a team, a player): its logo or his face, the words, the
@@ -276,12 +347,6 @@
 		font-weight: 700;
 	}
 }
-.lp-line {
-	padding: 0.3125rem 0.625rem 0;
-	color: var(--bs-secondary-color);
-	font-size: 0.75rem;
-	font-weight: 600;
-}
 
 // Each side's men, side by side.
 .lp-cols {
@@ -295,43 +360,206 @@
 .lp-col {
 	min-width: 0;
 }
-// A game to come's (GameCard): away's five, the matchup, home's five; on a
-// phone the fives side by side, the matchup under them.
+// A GAME TO COME'S (GameCard): away's five, the two seasons per game, home's
+// five, a line a man, the fives as tall as the seasons between them; on a
+// phone the fives one over the other, the seasons under them.
 .lp-matchup {
-	grid-template-columns: minmax(0, 1fr) minmax(0, 13.5rem) minmax(0, 1fr);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 	grid-template-areas: "away mid home";
+	column-gap: 0.875rem;
+	padding: 0.4375rem 0.625rem 0.5rem;
+	font-size: 0.75rem;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.25;
 }
-// (Each five level with the middle, home's mirroring away's.)
-.lp-matchup .lp-col {
-	align-self: center;
+// (Before either has played: the fives side by side.)
+.lp-matchup-fives {
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	grid-template-areas: "away home";
 }
-.lp-col-home {
-	.lp-man {
-		flex-direction: row-reverse;
+.lp-five {
+	display: grid;
+	// (The head a line, the men sharing the rest evenly.)
+	grid-template-rows: auto;
+	grid-auto-rows: 1fr;
+	align-items: center;
+	min-width: 0;
+	// (Its cells' room on both sides, the head's rule unbroken.)
+	margin: 0 -0.1875rem;
+	white-space: nowrap;
+	> * {
+		padding: 0 0.1875rem;
 		text-align: right;
 	}
-	.lp-man-name {
-		justify-content: flex-end;
+}
+.lp-five-away {
+	grid-area: away;
+}
+.lp-five-home {
+	grid-area: home;
+	// (Mirrored: its columns from the right, each cell's words as ever.)
+	direction: rtl;
+	> * {
+		direction: ltr;
 	}
 }
+.lp-five-head {
+	align-self: stretch;
+	display: flex;
+	align-items: flex-end;
+	justify-content: flex-end;
+	padding-bottom: 0.0625rem;
+	border-bottom: 1px solid var(--bs-border-color);
+	color: var(--bs-secondary-color);
+	font-size: 0.625rem;
+	font-weight: 600;
+}
+.lp-five-team {
+	justify-content: flex-start;
+	color: var(--bs-body-color);
+	font-size: 0.6875rem;
+	font-weight: 700;
+}
+.lp-five-home .lp-five-team {
+	justify-content: flex-end;
+}
+.lp-five .lp-face {
+	width: 1.125rem;
+	height: 1.6875rem;
+}
+.lp-five-man {
+	display: flex;
+	align-items: center;
+	gap: 0.3125rem;
+	min-width: 0;
+	padding-top: 0.0625rem;
+	padding-bottom: 0.0625rem;
+	font-weight: 600;
+	text-align: left;
+	.badge-injury {
+		margin-left: 0;
+	}
+}
+.lp-five-home .lp-five-man {
+	flex-direction: row-reverse;
+}
+.lp-five-pos {
+	color: var(--bs-secondary-color);
+}
+// The Playoff Series page's Team stats, bare, its rows as the fives' lines.
 .lp-matchup-mid {
 	grid-area: mid;
-	.lh-card {
-		height: auto;
-	}
-	.lh-card + .lh-card {
-		margin-top: 0.375rem;
+	.ps-compare {
+		width: auto;
+		// (As tall as the fives beside it, its rows spread evenly.)
+		height: 100%;
+		margin: 0 auto;
+		font-size: 0.75rem;
+		th,
+		td {
+			padding: 0 !important;
+			border: 0 !important;
+			line-height: 1.25;
+		}
+		th:last-child,
+		td:last-child {
+			padding-left: 0.625rem !important;
+		}
+		.ps-compare-label {
+			padding-left: 0.625rem !important;
+			font-size: 0.6875rem;
+		}
+		thead th {
+			padding-bottom: 0.0625rem !important;
+			border-bottom: 1px solid var(--bs-border-color) !important;
+			font-size: 0.6875rem;
+			font-weight: 700;
+		}
+		thead .ps-compare-label {
+			font-size: 0.625rem;
+			font-weight: 600;
+			letter-spacing: 0;
+			text-transform: none;
+		}
+		tbody tr:first-child td {
+			padding-top: 0.125rem !important;
+		}
 	}
 }
-@media (max-width: 575.98px) {
-	.lp-matchup {
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+// (Under a tablet's width, where three columns can't keep the names.)
+@media (max-width: 767.98px) {
+	.lp-matchup,
+	.lp-matchup-fives {
+		grid-template-columns: minmax(0, 1fr);
 		grid-template-areas:
-			"away home"
-			"mid mid";
+			"away"
+			"home"
+			"mid";
+		row-gap: 0.5rem;
 	}
-	.lp-matchup-mid {
-		margin-top: 0.375rem;
+	// (One over the other: home's as away's.)
+	.lp-five-home {
+		direction: ltr;
+		.lp-five-team {
+			justify-content: flex-start;
+		}
+		.lp-five-man {
+			flex-direction: row;
+		}
+	}
+	.lp-matchup-mid .ps-compare {
+		width: 100%;
+	}
+	// (The fives' faces a line high.)
+	.lp-five .lp-face {
+		width: 0.875rem;
+		height: 1.3125rem;
+	}
+}
+// Their season series: the page's Regular season on a line across the foot.
+.lp-h2h {
+	padding: 0.3125rem 0.625rem 0.4375rem;
+	border-top: var(--bs-border-width) solid var(--bs-border-color);
+	font-size: 0.75rem;
+	.lh-card {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		column-gap: 0.75rem;
+		row-gap: 0.125rem;
+		padding: 0;
+		border: 0;
+		background: none;
+	}
+	.lh-card-head {
+		margin: 0;
+	}
+	.lh-card-title {
+		color: var(--bs-secondary-color);
+		font-size: 0.625rem;
+		font-weight: 600;
+		letter-spacing: 0.04em;
+	}
+	.ps-record {
+		margin: 0;
+		font-weight: 700;
+	}
+	.lh-list {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: 0.875rem;
+		row-gap: 0.125rem;
+		> li + li {
+			border-top: 0;
+		}
+	}
+	.ps-meeting-game {
+		gap: 0.3125rem;
+		padding: 0;
+	}
+	.ps-meeting-when {
+		flex: none;
 	}
 }
 // (Right under the band: no rule between.)
@@ -723,7 +951,7 @@
 	width: min(600px, calc(100vw - 16px));
 }
 .link-preview-widest {
-	width: min(720px, calc(100vw - 16px));
+	width: min(760px, calc(100vw - 16px));
 }
 @media (max-width: 575.98px) {
 	.lp-table .lp-phone-hide {

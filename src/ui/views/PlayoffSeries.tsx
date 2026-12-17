@@ -389,10 +389,14 @@ export type CompareTeam = {
 	tid: number;
 };
 
+// (bare: the table alone, no card around it or logos in its head - an
+// upcoming game's quick look, whose band has them.)
 export const TeamStats = ({
+	bare,
 	totals,
 	teams,
 }: {
+	bare?: boolean;
 	totals: (SeriesTeamTotals | undefined)[];
 	teams: readonly [CompareTeam, CompareTeam];
 }) => {
@@ -413,42 +417,56 @@ export const TeamStats = ({
 		["Steals", (t) => g(t, t.stl), 1, true],
 		["Blocks", (t) => g(t, t.blk), 1, true],
 	];
-	return (
+	const table = (
+		<table className="ps-compare">
+			<thead>
+				<tr>
+					<th>
+						{bare ? null : (
+							<>
+								<Logo url={away.imgURLSmall ?? away.imgURL} size={18} />{" "}
+							</>
+						)}
+						{away.abbrev}
+					</th>
+					<th className="ps-compare-label">Per game</th>
+					<th>
+						{home.abbrev}
+						{bare ? null : (
+							<>
+								{" "}
+								<Logo url={home.imgURLSmall ?? home.imgURL} size={18} />
+							</>
+						)}
+					</th>
+				</tr>
+			</thead>
+			<tbody>
+				{rows.map(([label, f, digits, higherBetter]) => {
+					const av = f(a);
+					const hv = f(h);
+					const aBetter = higherBetter ? av > hv : av < hv;
+					const hBetter = higherBetter ? hv > av : hv < av;
+					return (
+						<tr key={label}>
+							<td className={clsx({ "fw-bold": aBetter })}>
+								{av.toFixed(digits)}
+							</td>
+							<td className="ps-compare-label">{label}</td>
+							<td className={clsx({ "fw-bold": hBetter })}>
+								{hv.toFixed(digits)}
+							</td>
+						</tr>
+					);
+				})}
+			</tbody>
+		</table>
+	);
+	return bare ? (
+		table
+	) : (
 		<RailCard title="Team stats" className="lh-o3">
-			<table className="ps-compare">
-				<thead>
-					<tr>
-						<th>
-							<Logo url={away.imgURLSmall ?? away.imgURL} size={18} />{" "}
-							{away.abbrev}
-						</th>
-						<th className="ps-compare-label">Per game</th>
-						<th>
-							{home.abbrev}{" "}
-							<Logo url={home.imgURLSmall ?? home.imgURL} size={18} />
-						</th>
-					</tr>
-				</thead>
-				<tbody>
-					{rows.map(([label, f, digits, higherBetter]) => {
-						const av = f(a);
-						const hv = f(h);
-						const aBetter = higherBetter ? av > hv : av < hv;
-						const hBetter = higherBetter ? hv > av : hv < av;
-						return (
-							<tr key={label}>
-								<td className={clsx({ "fw-bold": aBetter })}>
-									{av.toFixed(digits)}
-								</td>
-								<td className="ps-compare-label">{label}</td>
-								<td className={clsx({ "fw-bold": hBetter })}>
-									{hv.toFixed(digits)}
-								</td>
-							</tr>
-						);
-					})}
-				</tbody>
-			</table>
+			{table}
 		</RailCard>
 	);
 };

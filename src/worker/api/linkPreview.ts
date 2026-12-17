@@ -46,7 +46,7 @@ import type {
 	LinkPreviewTeamCard,
 	LinkPreviewTradeCard,
 } from "../../common/linkPreview.ts";
-import type { Game, Player } from "../../common/types.ts";
+import type { Game, NationalTag, Player } from "../../common/types.ts";
 import { getCurrentContract } from "../../common/contracts.ts";
 import { contractToSummary } from "../core/contract/index.ts";
 
@@ -248,7 +248,7 @@ const upcomingGame = async (
 		season: number;
 		spread?: number;
 		total?: number;
-		national?: { network: string };
+		national?: NationalTag;
 		teams: [any, any];
 	},
 	status: "live" | "upcoming",
@@ -289,7 +289,7 @@ const upcomingGame = async (
 		})) as [LinkPreviewTeam, LinkPreviewTeam],
 		spread: row.spread,
 		total: row.total,
-		network: row.national?.network,
+		national: row.national,
 		matchup,
 	};
 };
