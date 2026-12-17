@@ -285,7 +285,8 @@ export const GameCard = ({
 					{rows.map((t, i) => (
 						<div
 							key={t.tid}
-							className="lp-col"
+							// (Home's end mirrors away's: faces out, words in.)
+							className={mid && i === 1 ? "lp-col lp-col-home" : "lp-col"}
 							style={mid ? { gridArea: i === 0 ? "away" : "home" } : undefined}
 						>
 							{t.players.map((p) => (

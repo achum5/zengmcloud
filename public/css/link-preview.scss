@@ -301,6 +301,19 @@
 	grid-template-columns: minmax(0, 1fr) minmax(0, 13.5rem) minmax(0, 1fr);
 	grid-template-areas: "away mid home";
 }
+// (Each five level with the middle, home's mirroring away's.)
+.lp-matchup .lp-col {
+	align-self: center;
+}
+.lp-col-home {
+	.lp-man {
+		flex-direction: row-reverse;
+		text-align: right;
+	}
+	.lp-man-name {
+		justify-content: flex-end;
+	}
+}
 .lp-matchup-mid {
 	grid-area: mid;
 	.lh-card {
