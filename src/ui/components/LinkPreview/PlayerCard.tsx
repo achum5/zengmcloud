@@ -1,32 +1,41 @@
-import { helpers } from "../../util/helpers.ts";
 import { TeamLogoInline } from "../TeamLogoInline.tsx";
 import { brandVars, bannerColors } from "../TeamBanner.tsx";
 import { Height } from "../Height.tsx";
+import { Weight } from "../Weight.tsx";
 import { SkillsBlock } from "../SkillsBlock.tsx";
+import { RatingWithChange } from "../RatingWithChange.tsx";
+import { useLocal } from "../../util/local.ts";
+import {
+	RatingsOverview,
+	ratingsOverviewRow,
+} from "../../views/Player/RatingsOverview.tsx";
+import { StatsSummary } from "../../views/Player/StatsSummary.tsx";
 import { Face, InjuryBadge } from "./parts.tsx";
 import type { LinkPreviewPlayerCard } from "../../../common/linkPreview.ts";
+import type { PlayerStatAttr } from "../../../common/types.ts";
 
-// A PLAYER AT A GLANCE (a link's quick look, see LinkPreview): his face on
-// his team's colors with his number, position, age, height and contract,
-// his ratings, then his line across.
-
-const LABELS: Record<string, string> = {
-	pts: "PTS",
-	trb: "TRB",
-	ast: "AST",
-	per: "PER",
-	tsp: "TS%",
-};
-
-const statsLabel = (p: LinkPreviewPlayerCard) => {
-	const college = p.statsLevel === "college" ? " college" : "";
-	if (p.type === "career") {
-		return `Career${college}`;
-	}
-	return `${p.season}${college}`;
-};
+// A PLAYER AT A GLANCE (a link's quick look, see LinkPreview): the top of his
+// page, compact. His bio in brief on his team's colors with his Overall and
+// Potential, then his page's own ratings overview and Summary table.
 
 export const PlayerCard = ({ p }: { p: LinkPreviewPlayerCard }) => {
+	const {
+		challengeNoRatings,
+		phase,
+		season: currentSeason,
+	} = useLocal(["challengeNoRatings", "phase", "season"]);
+
+	// As his page: no ratings for a retired career, or in a no-ratings league.
+	const showRatings = !p.retired && !challengeNoRatings && p.ratings.length > 0;
+	const overview = showRatings
+		? ratingsOverviewRow({
+				ratings: p.ratings,
+				tid: p.tid,
+				draftYear: p.draftYear,
+				proFrom: p.proFrom,
+			})
+		: undefined;
+
 	const kicker = [
 		p.jerseyNumber ? `#${p.jerseyNumber}` : undefined,
 		p.pos,
@@ -34,6 +43,7 @@ export const PlayerCard = ({ p }: { p: LinkPreviewPlayerCard }) => {
 	]
 		.filter(Boolean)
 		.join(" · ");
+
 	return (
 		<>
 			<div
@@ -43,7 +53,7 @@ export const PlayerCard = ({ p }: { p: LinkPreviewPlayerCard }) => {
 				<Face pid={p.pid} season={p.season} className="lp-big-face" />
 				<div className="lp-band-words">
 					<div className="lp-kicker">
-						{p.tid !== undefined && p.tid >= 0 ? (
+						{p.tid >= 0 ? (
 							<TeamLogoInline
 								imgURL={p.imgURL}
 								imgURLSmall={p.imgURLSmall}
@@ -55,33 +65,30 @@ export const PlayerCard = ({ p }: { p: LinkPreviewPlayerCard }) => {
 					</div>
 					<div className="lp-title">{p.name}</div>
 					<div className="lp-band-sub">
-						{p.age !== undefined ? `${p.age} yo` : null}
-						{p.hgt !== undefined ? (
-							<>
-								{p.age !== undefined ? " · " : null}
-								<Height inches={p.hgt} />
-							</>
-						) : null}
+						{p.age !== undefined ? `${p.age} yo · ` : null}
+						<Height inches={p.hgt} />, <Weight pounds={p.weight} />
 					</div>
 				</div>
-				{p.ovr !== undefined ? (
-					<div className="lp-band-nums">
-						<div className="lp-band-num">
-							<div className="lp-band-num-value">{p.ovr}</div>
-							<div className="lp-band-num-label">Ovr</div>
+				{overview ? (
+					<div className="lp-band-ovr">
+						<div>
+							Overall:{" "}
+							<RatingWithChange change={overview.change("ovr")}>
+								{overview.currentSeason.ovr}
+							</RatingWithChange>
 						</div>
-						{p.pot !== undefined ? (
-							<div className="lp-band-num">
-								<div className="lp-band-num-value">{p.pot}</div>
-								<div className="lp-band-num-label">Pot</div>
-							</div>
-						) : null}
+						<div>
+							Potential:{" "}
+							<RatingWithChange change={overview.change("pot")}>
+								{overview.currentSeason.pot}
+							</RatingWithChange>
+						</div>
 					</div>
 				) : null}
 			</div>
-			{p.skills.length > 0 || p.injury || p.status ? (
-				<div className="lp-player-tags">
-					{p.status ? <span className="lp-status-text">{p.status}</span> : null}
+			<div className="lp-player-body">
+				<div className="lp-player-bio">
+					<span className="lp-player-bio-words">{p.bio.join(" · ")}</span>
 					{p.injury ? (
 						<span className="lp-injury">
 							<InjuryBadge injury={p.injury} /> {p.injury.type}
@@ -89,29 +96,30 @@ export const PlayerCard = ({ p }: { p: LinkPreviewPlayerCard }) => {
 					) : null}
 					<SkillsBlock className="lp-skills" skills={p.skills} />
 				</div>
-			) : null}
-			{p.stats.length > 0 ? (
-				<div className="lp-stats">
-					<div className="lp-stat lp-stat-season">
-						<div className="lp-stat-label">Stats</div>
-						<div className="lp-stat-value">{statsLabel(p)}</div>
-					</div>
-					{p.stats.map(({ key, value }) =>
-						typeof value === "string" ? (
-							<div key={key} className="lp-stat lp-stat-text">
-								{value}
-							</div>
-						) : (
-							<div key={key} className="lp-stat">
-								<div className="lp-stat-label">{LABELS[key] ?? key}</div>
-								<div className="lp-stat-value">
-									{helpers.roundStat(value, key)}
-								</div>
-							</div>
-						),
-					)}
-				</div>
-			) : null}
+				{showRatings ? (
+					<RatingsOverview
+						ratings={p.ratings}
+						tid={p.tid}
+						draftYear={p.draftYear}
+						proFrom={p.proFrom}
+						hideOverall
+					/>
+				) : null}
+				{p.careerStats.gp > 0
+					? p.statSummary.map(({ name, onlyShowIf, stats }) => (
+							<StatsSummary
+								key={name}
+								name={name}
+								onlyShowIf={onlyShowIf}
+								position={p.ratings.at(-1)?.pos ?? p.pos ?? ""}
+								phase={phase}
+								currentSeason={currentSeason}
+								stats={stats as PlayerStatAttr[]}
+								p={p as any}
+							/>
+						))
+					: null}
+			</div>
 		</>
 	);
 };

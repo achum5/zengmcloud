@@ -123,35 +123,39 @@ export type LinkPreviewTeamCard = {
 	players: LinkPreviewPlayer[];
 };
 
-// A PLAYER AT A GLANCE: the ratings/stats popover's player with what the
-// top of his page says.
+// A PLAYER AT A GLANCE: the top of his page, compact - his bio in brief on
+// the band (with his Overall and Potential), his page's ratings overview and
+// its Summary table, from the page's own loader (views/player.ts getCommon).
 export type LinkPreviewPlayerCard = {
 	kind: "player";
 	pid: number;
-	// The season his ratings and line are from.
+	// The season his face and team are from (his latest).
 	season: number;
 	name: string;
 	jerseyNumber?: string;
 	pos?: string;
 	age?: number;
-	hgt?: number;
-	tid?: number;
+	hgt: number;
+	weight: number;
+	tid: number;
 	abbrev?: string;
-	teamName?: string;
 	imgURL?: string;
 	imgURLSmall?: string;
 	colors?: string[];
-	ovr?: number;
-	pot?: number;
-	coarseRatings?: boolean;
+	// The page's: retired players show no ratings.
+	retired: boolean;
+	// His ratings rows, as his page has them (RatingsOverview).
+	ratings: any[];
+	draftYear?: number;
+	proFrom?: number;
+	// His rows and career for the Summary (StatsSummary), as his page has
+	// them; no Summary when he has no games.
+	stats: any[];
+	careerStats: Record<string, any>;
+	statSummary: { name: string; onlyShowIf?: string[]; stats: string[] }[];
+	// "$25.0M thru 2029", "Drafted 2021 #20", "Duke".
+	bio: string[];
 	skills: string[];
-	// Whose line the numbers are: this season's, a past one's, his career's
-	// or (a prospect) none.
-	type: "career" | "current" | "draft" | number;
-	statsLevel: "pro" | "college";
-	stats: { key: string; value: number | string }[];
-	// "$25.0M thru 2029", "FR", "2027 draft prospect", "Retired".
-	status?: string;
 	injury?: { type: string; gamesRemaining: number };
 };
 

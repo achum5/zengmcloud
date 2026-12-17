@@ -12,25 +12,21 @@ import { TextUnderlineBar } from "../../components/TextUnderlineBar.tsx";
 import { type ReactNode } from "react";
 import { ProgsDropdown } from "./ProgsDropdown.tsx";
 
-export const RatingsOverview = ({
-	changeProgsPid,
+// The ratings row the overview shows (the season's, else his latest), on the
+// scale it's shown on, and each rating's change from the season before - on
+// his page and on his link's quick look (LinkPreview), whose band carries the
+// Overall and Potential.
+export const ratingsOverviewRow = ({
 	ratings,
 	season,
 	tid,
 	draftYear,
 	proFrom,
 }: {
-	// If defined, show ProgsDropdown for this player
-	changeProgsPid?: number;
 	ratings: any[];
 	season?: number;
-	// The player's current team. A draft class can be exempt from coarse
-	// ratings, and true 0-100 numbers need the true 0-100 colour scale.
 	tid?: number;
-	// Which of his seasons were prospect seasons. The exemption survives being
-	// drafted, so it's the ROW on screen that decides, not the player.
 	draftYear?: number;
-	// Where his pro rows start, if he went to a school.
 	proFrom?: number;
 }) => {
 	let currentSeason;
@@ -50,9 +46,6 @@ export const RatingsOverview = ({
 		draftYear,
 		proFrom,
 	);
-
-	// Coloured on the scale of the side the Pro/College switch is on.
-	const level = useRatingsColorLevel();
 
 	// A rookie's progs are everyone else's progs: what the tens digit did across
 	// the year flip. The wrinkle is that his draft-year row is shown exact (68)
@@ -75,6 +68,44 @@ export const RatingsOverview = ({
 		const before = onShownScale(previous[rating], previousCoarse, coarse);
 		return before === undefined ? 0 : currentSeason[rating] - before;
 	};
+
+	return { currentSeason, coarse, change };
+};
+
+export const RatingsOverview = ({
+	changeProgsPid,
+	ratings,
+	season,
+	tid,
+	draftYear,
+	proFrom,
+	hideOverall,
+}: {
+	// If defined, show ProgsDropdown for this player
+	changeProgsPid?: number;
+	ratings: any[];
+	season?: number;
+	// The player's current team. A draft class can be exempt from coarse
+	// ratings, and true 0-100 numbers need the true 0-100 colour scale.
+	tid?: number;
+	// Which of his seasons were prospect seasons. The exemption survives being
+	// drafted, so it's the ROW on screen that decides, not the player.
+	draftYear?: number;
+	// Where his pro rows start, if he went to a school.
+	proFrom?: number;
+	// Overall and Potential shown elsewhere (a quick look's band).
+	hideOverall?: boolean;
+}) => {
+	const { currentSeason, coarse, change } = ratingsOverviewRow({
+		ratings,
+		season,
+		tid,
+		draftYear,
+		proFrom,
+	});
+
+	// Coloured on the scale of the side the Pro/College switch is on.
+	const level = useRatingsColorLevel();
 
 	const columns = bySport<
 		Record<
@@ -539,23 +570,25 @@ export const RatingsOverview = ({
 
 	return (
 		<div className="ratings-overview">
-			<div className="d-flex justify-content-between">
-				<h2 className="me-3">
-					Overall:{" "}
-					<RatingWithChange change={change("ovr")}>
-						{currentSeason.ovr}
-					</RatingWithChange>
-					{changeProgsPid !== undefined ? (
-						<ProgsDropdown className="ms-2" pid={changeProgsPid} />
-					) : null}
-				</h2>
-				<h2>
-					Potential:{" "}
-					<RatingWithChange change={change("pot")}>
-						{currentSeason.pot}
-					</RatingWithChange>
-				</h2>
-			</div>
+			{hideOverall ? null : (
+				<div className="d-flex justify-content-between">
+					<h2 className="me-3">
+						Overall:{" "}
+						<RatingWithChange change={change("ovr")}>
+							{currentSeason.ovr}
+						</RatingWithChange>
+						{changeProgsPid !== undefined ? (
+							<ProgsDropdown className="ms-2" pid={changeProgsPid} />
+						) : null}
+					</h2>
+					<h2>
+						Potential:{" "}
+						<RatingWithChange change={change("pot")}>
+							{currentSeason.pot}
+						</RatingWithChange>
+					</h2>
+				</div>
+			)}
 			<div className="d-flex justify-content-between">
 				{columns.map((column, i) => (
 					<div key={i} className={i === 0 ? undefined : "ms-2 ms-sm-5"}>

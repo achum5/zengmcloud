@@ -10,10 +10,8 @@ import standings from "../views/standings.ts";
 import teamHistory from "../views/teamHistory.ts";
 import tradeSummary from "../views/tradeSummary.ts";
 import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
-import {
-	popoverLevel,
-	ratingsStatsPopoverInfo,
-} from "./ratingsStatsPopoverInfo.ts";
+import { popoverLevel } from "./ratingsStatsPopoverInfo.ts";
+import { getCommon } from "../views/player.ts";
 import { PLAYER } from "../../common/constants.ts";
 import { collegeClassLabel, isSchoolTid } from "../../common/college.ts";
 import { season as seasonCore } from "../core/index.ts";
@@ -424,16 +422,25 @@ const playerStatus = (p: Player, season: number) => {
 	return undefined;
 };
 
-// His line's numbers, the popover's first few (the UI labels and rounds them).
-const PLAYER_STATS: string[] = bySport({
-	baseball: ["keyStats"],
-	basketball: ["pts", "trb", "ast", "per", "tsp"],
-	football: ["keyStats"],
-	hockey: ["keyStatsWithGoalieGP"],
-});
+// His draft in brief: "Drafted 2021 #20", "Drafted 2019 R2 #5", "Undrafted".
+const draftBrief = (p: Player, season: number) => {
+	if (
+		p.tid === PLAYER.UNDRAFTED ||
+		isSchoolTid(p.tid) ||
+		p.tid === PLAYER.COLLEGE ||
+		p.draft.year > season
+	) {
+		return;
+	}
+	if (p.draft.round > 0) {
+		return `Drafted ${p.draft.year} ${p.draft.round > 1 ? `R${p.draft.round} ` : ""}#${p.draft.pick}`;
+	}
+	return "Undrafted";
+};
 
-// A PLAYER'S PAGE, its top: the ratings/stats popover's player (his line
-// this season, or his career's), with his height, contract and injury.
+// A PLAYER'S PAGE, its top, compact: his page's own loader (getCommon, the
+// bio, ratings and stats the page shows) on the side his link opens on, the
+// rows its ratings overview and Summary read, and his bio in brief.
 const playerPreview = async (
 	pid: number,
 	side: "pro" | "college" | undefined,
@@ -442,47 +449,86 @@ const playerPreview = async (
 	if (!raw) {
 		return;
 	}
-	const info: any = await ratingsStatsPopoverInfo({ pid, level: side });
-	if (info.name === undefined) {
+	const common = await getCommon(
+		pid,
+		undefined,
+		"player",
+		popoverLevel(raw, side),
+	);
+	if (common.type === "error") {
 		return;
 	}
-	const season: number = info.ratings?.season ?? g.get("season");
-	const ratingsRow = raw.ratings.findLast((row) => row.season === season);
+	const p: any = common.player;
+	const season: number = p.ratings.at(-1)?.season ?? g.get("season");
 	const team =
-		info.tid !== undefined && info.tid >= 0
-			? await getTeamInfoBySeason(info.tid, season)
+		p.tid >= 0 ? await getTeamInfoBySeason(p.tid, season) : undefined;
+
+	// (Only what the Summary reads: its stats, and for a retired career its
+	// best season's.)
+	const summaryStats = [
+		...new Set([
+			...common.statSummary.flatMap((info) => info.stats as string[]),
+			bySport({
+				baseball: "war",
+				basketball: "ws",
+				football: "av",
+				hockey: "ps",
+			}),
+		]),
+	];
+	const pick = (row: Record<string, any>, keys: string[]) => {
+		const out: Record<string, any> = {};
+		for (const key of keys) {
+			if (row[key] !== undefined) {
+				out[key] = row[key];
+			}
+		}
+		return out;
+	};
+
+	const college =
+		p.college &&
+		p.college !== "None" &&
+		!isSchoolTid(p.tid) &&
+		p.tid !== PLAYER.COLLEGE
+			? p.college
 			: undefined;
-	const current = season === g.get("season");
+
 	return {
 		kind: "player",
 		pid,
 		season,
-		name: info.name,
-		jerseyNumber: info.jerseyNumber,
-		pos: info.ratings?.pos,
-		age: info.age,
-		hgt: raw.hgt,
-		tid: info.tid,
-		abbrev: team?.abbrev ?? info.abbrev,
-		teamName: team ? `${team.region} ${team.name}` : undefined,
+		name: p.name,
+		jerseyNumber: p.jerseyNumber,
+		pos: common.bestPos,
+		age: p.age,
+		hgt: p.hgt,
+		weight: p.weight,
+		tid: p.tid,
+		abbrev: team?.abbrev ?? p.abbrev,
 		imgURL: team?.imgURL,
 		imgURLSmall: team?.imgURLSmall,
 		colors: team?.colors,
-		ovr: info.ratings?.ovr,
-		pot: info.ratings?.pot,
-		coarseRatings: info.coarseRatings,
-		skills: (ratingsRow as any)?.skills ?? [],
-		type: info.type,
-		statsLevel: popoverLevel(raw, side),
-		stats:
-			info.type === "draft" || !info.stats
-				? []
-				: PLAYER_STATS.map((key) => ({ key, value: info.stats[key] })).filter(
-						(row) => row.value !== undefined,
-					),
-		status: playerStatus(raw, season),
+		retired: common.retired,
+		ratings: p.ratings,
+		draftYear: p.draft?.year,
+		proFrom: p.proRatingsFrom,
+		stats: (p.stats as any[])
+			.filter((row) => !row.playoffs)
+			.map((row) => ({
+				season: row.season,
+				tid: row.tid,
+				playoffs: row.playoffs,
+				...pick(row, summaryStats),
+			})),
+		careerStats: pick(p.careerStats, ["gp", ...summaryStats]),
+		statSummary: common.statSummary as any,
+		bio: [playerStatus(raw, season), draftBrief(raw, season), college].filter(
+			(x): x is string => x !== undefined,
+		),
+		skills: p.ratings.at(-1)?.skills ?? [],
 		injury:
-			current && raw.injury.gamesRemaining > 0
+			raw.injury.gamesRemaining > 0
 				? {
 						type: raw.injury.type,
 						gamesRemaining:

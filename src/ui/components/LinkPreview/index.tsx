@@ -108,11 +108,16 @@ const Card = ({
 			<StandingsCard s={preview} />
 		);
 
+	// (A player's is wider: his page's ratings and Summary.)
+	const wide = preview.kind === "player";
+
 	// A held card is tapped to open what it shows; a hovered one is only a look.
 	return shown.touch ? (
 		<a
 			ref={ref}
-			className="link-preview link-preview-touch"
+			className={clsx("link-preview link-preview-touch", {
+				"link-preview-wide": wide,
+			})}
 			href={shown.href}
 			style={style}
 		>
@@ -121,7 +126,7 @@ const Card = ({
 	) : (
 		<div
 			ref={ref}
-			className={clsx("link-preview")}
+			className={clsx("link-preview", { "link-preview-wide": wide })}
 			role="tooltip"
 			style={style}
 		>
