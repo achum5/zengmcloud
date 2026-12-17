@@ -1334,6 +1334,7 @@ describe("closing out through the shot", () => {
 			[late],
 		);
 		const R0 = spotAt(d, 2000);
+		const releaseY = 35 - alongShape(runShape(10, 1), 0.8);
 		const tracks = new Map([
 			[1, shooterAt(60, 20)],
 			[2, d],
@@ -1341,6 +1342,7 @@ describe("closing out through the shot", () => {
 		assert.strictEqual(throughContests(tracks, shot), 1);
 		// (Where the play's run had him as it leaves the shooter's hands.)
 		const R = spotAt(d, 2000);
+		assert.closeTo(R.y, releaseY, 1e-6);
 		assert.isBelow(Math.hypot(R.x - R0.x, R.y - R0.y), 1e-6);
 		const into = d.moves.find((m) => m.t1 === lift)!;
 		assert.strictEqual(into.t0, 2000);
@@ -1373,6 +1375,8 @@ describe("closing out through the shot", () => {
 		assert.strictEqual(throughContests(tracks, shot), 1);
 		// (Where the play's run had him as it leaves the shooter's hands.)
 		const R = spotAt(d, 2000);
+		const approach = runShape(10, (off + 300 - 500) / 1000);
+		assert.closeTo(R.y, 35 - alongShape(approach, 1.5), 1e-6);
 		assert.isBelow(Math.hypot(R.x - R0.x, R.y - R0.y), 1e-6);
 		const into = d.moves.find((m) => m.t1 === off)!;
 		assert.isAtLeast(into.v1!, 1.5);

@@ -757,8 +757,8 @@ const moveShape = (m: Move, distance: number) =>
 		m.v1 ?? 0,
 	);
 
-// Sample paced drives and staged ramps on the same curve as playback so
-// spacing checks track the handler through acceleration and braking.
+// Sample closeouts, paced drives and staged ramps as in playback so
+// contest planning preserves the gap through acceleration and braking.
 export const spotAt = (tr: Track, t: number): { x: number; y: number } => {
 	let at = tr.start;
 	for (const m of tr.moves) {
@@ -767,9 +767,13 @@ export const spotAt = (tr: Track, t: number): { x: number; y: number } => {
 		}
 		if (t < m.t1 && m.t1 > m.t0) {
 			const pacedDrive = m.anim === "dribble" && (m.v0 || m.v1);
-			const L = m.steady || pacedDrive ? len(m) : 0;
+			// Constant-speed flight is already linear. Preserve exact release coordinates.
+			const L = m.steady || pacedDrive || m.anim === "closeout" ? len(m) : 0;
+			const uniform =
+				m.v0 !== undefined && m.v0 === m.v1 &&
+				Math.abs(L - (m.v0 * (m.t1 - m.t0)) / 1000) < 1e-6;
 			const u =
-				L > 0
+				L > 0 && !uniform
 					? alongShape(moveShape(m, L), (t - m.t0) / 1000) / L
 					: (t - m.t0) / (m.t1 - m.t0);
 			return {
