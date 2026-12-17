@@ -817,6 +817,16 @@ test("a school's Schedule and box score arrows on the pro code, games in the ord
 		next: undefined,
 	});
 	assert.deepStrictEqual(box.dayGames.map(nOf), [2, 90001]);
+	// Each side of the night's games in the look its own banner has (abbrev,
+	// logo, colors that season).
+	const self = box.dayGames.find((game: any) => game.gid === gid);
+	for (const side of self.teams) {
+		const t = box.boxScore.teams.find((t: any) => t.tid === side.tid);
+		assert.strictEqual(side.abbrev, t.abbrev);
+		assert.strictEqual(side.imgURL, t.imgURL);
+		assert.deepStrictEqual(side.colors, t.colors);
+		assert.isNotEmpty(side.colors);
+	}
 	// And its games list: newest first.
 	assert.deepStrictEqual(box.gamesList.games.map(nOf), [3, 90001, 1]);
 });

@@ -439,9 +439,11 @@ type SeasonGameRow = {
 	overtimes: number;
 	playoffs: boolean;
 };
-// One of the day's games for "all games this day": each side's record then,
-// the pregame line (the home side's spread), and each side's best game of it
-// by game score - his points, rebounds and assists.
+// One of the day's games for "all games this day": each side's look that
+// season (as the box score's own banner has it: abbrev, logo, colors, a
+// school's rank going in), its record then, the pregame line (the home
+// side's spread), and each side's best game of it by game score - his
+// points, rebounds and assists.
 type DayLeader = {
 	pid: number;
 	name: string;
@@ -461,9 +463,11 @@ type DayGameSide = {
 	tied?: number;
 	otl?: number;
 	lead?: DayLeader;
-	// (A school's, which the UI's team cache doesn't hold.)
 	abbrev?: string;
 	imgURL?: string;
+	imgURLSmall?: string;
+	colors?: string[];
+	rank?: number;
 };
 const num = (x: unknown) =>
 	typeof x === "number" && Number.isFinite(x) ? x : 0;
@@ -513,12 +517,16 @@ const dayGameOf = async (
 	}
 	const side = async (i: 0 | 1): Promise<DayGameSide> => {
 		const t = gm.teams[i];
-		const school = isSchoolTid(t.tid)
-			? await getTeamInfoBySeason(t.tid, gm.season)
-			: undefined;
+		// (Its look that season, by the banner's own rules.)
+		const look: any = { tid: t.tid, players: [] };
+		await setTeamInfo(look, i, undefined, gm);
 		return {
 			...row.teams[i],
-			...(school ? { abbrev: school.abbrev, imgURL: school.imgURL } : {}),
+			abbrev: look.abbrev ?? "",
+			imgURL: look.imgURL ?? "",
+			...(look.imgURLSmall ? { imgURLSmall: look.imgURLSmall } : {}),
+			...(look.colors ? { colors: look.colors } : {}),
+			...(typeof look.rank === "number" ? { rank: look.rank } : {}),
 			...(t.won !== undefined ? { won: t.won } : {}),
 			...(t.lost !== undefined ? { lost: t.lost } : {}),
 			...(t.tied !== undefined ? { tied: t.tied } : {}),

@@ -7413,103 +7413,165 @@ a.rsb-half {
 		margin: 0.2em 0 0;
 	}
 }
-// (One table of them, the games' cells split by hairlines - each cell's ring
-// over the 1px gap - and this game's ringed in the primary color.)
+// (A card a game in the Daily Schedule's colorway - game-colorway in
+// league-hub.scss - each side's best man under its half.)
 .recap-day-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(19.5rem, 100%), 1fr));
-	gap: 1px;
-	margin-top: 0.3rem;
-	border: 1px solid var(--bs-border-color);
-	border-radius: var(--bs-border-radius);
-	overflow: hidden;
+	grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+	gap: 0.45rem 0.6rem;
+	margin-top: 0.45rem;
 }
-// (A cell's columns, its two lines' cells in them: logo, team, record, score |
-// line, best man, his points/rebounds/assists - each as wide as the usual
-// "MON 45-30 110 | +11.5" at least, so the hairlines line up down the table.)
 .recap-day-game {
-	--recap-day-score: auto minmax(2.5rem, auto) minmax(2rem, auto)
-		minmax(2.1rem, auto);
-	--recap-day-lead: minmax(0, 1fr) auto;
-	display: grid;
-	grid-template-columns:
-		var(--recap-day-score) minmax(3.7rem, auto)
-		var(--recap-day-lead);
-	align-items: center;
-	padding: 0.2rem 0.5rem;
-	box-shadow: 0 0 0 1px var(--bs-border-color);
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
 	color: var(--bs-secondary-color);
-	font-size: 0.72rem;
-	line-height: 1.3rem;
 	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
 	text-decoration: none;
 	&:hover {
 		text-decoration: none;
 		color: var(--bs-secondary-color);
 	}
 	@media (hover: hover) {
-		&:hover {
-			background: var(--bs-tertiary-bg);
+		&:hover .recap-day-card {
+			filter: brightness(1.08);
 		}
 	}
-	&.current {
-		position: relative;
-		z-index: 1;
+	// (This game: ringed in the primary color.)
+	&.current .recap-day-card {
 		box-shadow:
-			0 0 0 1px var(--bs-primary),
-			inset 0 0 0 1px var(--bs-primary);
-	}
-	&.recap-day-no-line {
-		grid-template-columns: var(--recap-day-score) var(--recap-day-lead);
-		.recap-day-spread {
-			display: none;
-		}
+			0 0 0 2px var(--bs-body-bg),
+			0 0 0 4px var(--bs-primary);
 	}
 }
-.recap-day-line {
-	display: contents;
-	&.won {
-		.recap-day-abbrev,
-		.recap-day-pts {
-			color: var(--bs-body-color);
-			font-weight: 700;
-		}
+.recap-day-card {
+	@include game-colorway;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	grid-template-areas: "away mid home";
+	align-items: center;
+	min-height: 2.75rem;
+	border-radius: 0.45rem;
+	box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
+}
+// (Away: logo, team, score in to the tab; home the other way round.)
+.recap-day-side {
+	grid-area: away;
+	display: flex;
+	align-items: center;
+	gap: 0.35rem;
+	min-width: 0;
+	padding: 0.25rem 0.45rem;
+	color: var(--gc-a-fg);
+}
+.recap-day-home {
+	grid-area: home;
+	justify-content: flex-end;
+	color: var(--gc-h-fg);
+	text-align: right;
+}
+.recap-day-logo {
+	flex: none;
+	display: flex;
+	img {
+		filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.35));
 	}
-	> .d-flex {
-		margin-right: 0.35rem;
-	}
+}
+.recap-day-team {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	line-height: 1.1;
 }
 .recap-day-abbrev {
-	margin-right: 0.35rem;
-	font-size: 0.85rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 0.88rem;
+	font-weight: 800;
+	.school-rank {
+		margin-right: 0.25em;
+		color: inherit;
+		opacity: 0.85;
+	}
+}
+.recap-day-rec {
+	font-size: 0.66rem;
+	font-weight: 700;
+	opacity: 0.8;
 }
 .recap-day-pts {
-	margin-left: 0.5rem;
-	text-align: right;
-	font-size: 0.85rem;
+	margin-left: auto;
+	font-size: 1.2rem;
+	font-weight: 800;
+	line-height: 1;
 }
-// (The line and each side's best man past a hairline.)
-.recap-day-spread,
-.recap-day-no-line .recap-day-lead-name {
-	align-self: stretch;
-	margin-left: 0.5rem;
-	padding-left: 0.5rem;
-	border-left: 1px solid var(--bs-border-color);
+.recap-day-home .recap-day-pts {
+	margin-left: 0;
+	margin-right: auto;
+}
+.recap-day-team.lost,
+.recap-day-pts.lost {
+	opacity: 0.62;
+}
+// (Final, and the pregame line under a hairline, on the dark tab.)
+.recap-day-mid {
+	@include game-colorway-tab;
+	grid-area: mid;
+	padding: 0.15rem 0.4rem;
+	line-height: 1.15;
+	white-space: nowrap;
+}
+.recap-day-final {
+	display: block;
+	font-size: 0.66rem;
+	font-weight: 800;
+	letter-spacing: 0.02em;
 }
 .recap-day-spread {
-	padding-right: 0.5rem;
-	text-align: right;
+	display: block;
+	margin-top: 0.1rem;
+	padding-top: 0.1rem;
+	border-top: 1px solid rgb(255 255 255 / 0.22);
+	font-size: 0.6rem;
+	font-weight: 700;
+	color: rgb(255 255 255 / 0.85);
+}
+// (Each side's best man under its half.)
+.recap-day-leads {
+	display: flex;
+	justify-content: space-between;
+	gap: 0.6rem;
+	padding: 0.1rem 0.3rem 0;
+	font-size: 0.72rem;
+	line-height: 1.25rem;
+	white-space: nowrap;
+}
+.recap-day-lead {
+	display: flex;
+	gap: 0.3rem;
+	min-width: 0;
 }
 .recap-day-lead-name {
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
 .recap-day-lead-line {
-	margin-left: 0.4rem;
-	text-align: right;
+	flex: none;
 	color: var(--bs-body-color);
 	font-weight: 600;
+}
+// (A phone: a card a row, closer together.)
+@include media-breakpoint-down(sm) {
+	.recap-day-grid {
+		row-gap: 0.3rem;
+	}
+	.recap-day-card {
+		min-height: 2.6rem;
+	}
+	.recap-day-leads {
+		line-height: 1.15rem;
+	}
 }
 // (Room under each side's name for its arrows.)
 .mb-banner:has(.mb-nav) .mb-half {

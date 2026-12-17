@@ -89,6 +89,22 @@ export const useBrand = (t: {
 	};
 };
 
+// A GAME'S COLORWAY (see game-colorway in league-hub.scss): each side's
+// color and the ink on it, away's first - for each half of a game's card.
+export const colorwayVars = (
+	awayColors: string[] | undefined,
+	homeColors: string[] | undefined,
+) => {
+	const a = bannerColors(awayColors);
+	const h = bannerColors(homeColors);
+	return {
+		"--gc-a-bg": a.bg,
+		"--gc-a-fg": a.fg,
+		"--gc-h-bg": h.bg,
+		"--gc-h-fg": h.fg,
+	} as CSSProperties;
+};
+
 export const Logo = ({
 	url,
 	size,
@@ -490,14 +506,7 @@ export const GameCard = ({
 		away.branding?.colors ?? hub?.teams[away.tid]?.colors ?? colors?.[away.tid];
 	const homeColors =
 		home.branding?.colors ?? hub?.teams[home.tid]?.colors ?? colors?.[home.tid];
-	const a = bannerColors(awayColors);
-	const h = bannerColors(homeColors);
-	const halves = {
-		"--gc-a-bg": a.bg,
-		"--gc-a-fg": a.fg,
-		"--gc-h-bg": h.bg,
-		"--gc-h-fg": h.fg,
-	} as CSSProperties;
+	const halves = colorwayVars(awayColors, homeColors);
 
 	return (
 		<div className="lh-gc">

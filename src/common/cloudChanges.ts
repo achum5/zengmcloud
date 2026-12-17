@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1516,
+		date: "2026-12-17",
+		text: "Box scores: each game in \"All games this day\" is now a small card in the Daily Schedule's look, each half in its team's colors that season with its logo, record and score, Final and the pregame line in the middle, and each team's best player under its half.",
+	},
+	{
 		n: 1515,
 		date: "2026-12-17",
 		text: 'Draft picks are written one short way now: R2 P25 for round 2, pick 25. A player\'s quick look reads "Drafted 2021 R2 P25" (first-rounders too, like R1 P7), and so do the draft class quick look, the pick list for readying up in shared drafts, the 3D draft broadcast and trade trees.',

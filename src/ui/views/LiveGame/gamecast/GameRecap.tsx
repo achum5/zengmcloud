@@ -67,7 +67,16 @@ import { chartShots } from "../../../../common/shotSpots.ts";
 import { GAME_S, winProb } from "../winProb.ts";
 import { seriesLine } from "./seriesLine.ts";
 import { spreadLine } from "../../../components/LeagueHub/spreadLine.ts";
-import { MatchupBanner, matchupVars } from "../../../components/TeamBanner.tsx";
+import {
+	MatchupBanner,
+	bannerColors,
+	matchupVars,
+	useAllTeamColors,
+} from "../../../components/TeamBanner.tsx";
+import {
+	Logo as HubLogo,
+	colorwayVars,
+} from "../../../components/LeagueHub/GameCard.tsx";
 import { NationalTag } from "../../../components/NationalTag.tsx";
 import {
 	DOCK_ICONS,
@@ -577,13 +586,18 @@ type DaySide = {
 	otl?: number;
 	// His side's best game of it, by game score (see gameLog.ts).
 	lead?: { pid: number; name: string; pts: number; trb: number; ast: number };
-	// A school's own (the team cache holds pro teams only).
+	// Its look that season, as the banner has it (and a school's rank going
+	// in).
 	abbrev?: string;
 	imgURL?: string;
+	imgURLSmall?: string;
+	colors?: string[];
+	rank?: number;
 };
 type DayGame = {
 	gid: number;
 	teams: [DaySide, DaySide];
+	overtimes?: number;
 	// The pregame line: the home side's spread (above 0, home favored).
 	spread?: number;
 };
@@ -597,10 +611,11 @@ const shortName = (name: string) => {
 
 // THE GAME'S DAY, under its banner, in one slim bar: the date ("Wed, Nov 4,
 // 2009", or "2009 Day 45"), a tap to that day's Daily Schedule, and beside it
-// all of that day's games when asked for - one table of them, a cell a game,
-// away over home, a line a side (logo, team, record then, score, the pregame
-// line, its best game of it), the winner's bold, this one ringed, each to its
-// page.
+// all of that day's games when asked for - each a small card in the
+// colorway of the Daily Schedule's (each half its team's colors, meeting on
+// a slant: logo, team, record then, score; Final and the pregame line on the
+// tab over the seam), each side's best game of it under its half, this one
+// ringed, each to its page.
 const DayGames = ({
 	date,
 	day,
@@ -616,10 +631,21 @@ const DayGames = ({
 }) => {
 	const [open, setOpen] = useState(false);
 	const { teamInfoCache } = useLocal(["teamInfoCache"]);
-	const infoOf = (side: DaySide) =>
-		side.abbrev !== undefined
-			? { abbrev: side.abbrev, imgURL: side.imgURL }
-			: teamInfoCache[side.tid];
+	const allColors = useAllTeamColors(open);
+	// (Its look that season, from the box score's own rules; today's, for a
+	// game sent without one.)
+	const lookOf = (side: DaySide) => {
+		const cached = teamInfoCache[side.tid];
+		return {
+			abbrev: side.abbrev || cached?.abbrev || "?",
+			logo:
+				side.imgURL ||
+				side.imgURLSmall ||
+				cached?.imgURL ||
+				cached?.imgURLSmall,
+			colors: side.colors ?? allColors?.[side.tid],
+		};
+	};
 	const label =
 		date !== undefined
 			? formatGameDate(date, "shortWithYear")
@@ -661,87 +687,121 @@ const DayGames = ({
 			{open ? (
 				<div className="recap-day-grid">
 					{games.map((gm) => {
-						// (Away over home, as the banner has them.)
+						// (Away on the left, as the banner has them.)
 						const sides = [gm.teams[1], gm.teams[0]] as const;
-						const won =
+						const looks = [lookOf(sides[0]), lookOf(sides[1])] as const;
+						const lost =
 							sides[0].pts === sides[1].pts
 								? -1
 								: sides[0].pts > sides[1].pts
-									? 0
-									: 1;
-						// (Each side's, as the banner's Line column has them: home's
-						// spread, the other way round for away.)
-						const line =
-							typeof gm.spread === "number" ? roundHalf(gm.spread) : undefined;
-						const first = infoOf(sides[0]);
+									? 1
+									: 0;
+						const line = spreadLine(
+							typeof gm.spread === "number" ? roundHalf(gm.spread) : undefined,
+							looks[1].abbrev,
+							looks[0].abbrev,
+						);
+						const ot = helpers.overtimeText(gm.overtimes, undefined);
 						return (
 							<a
 								key={gm.gid}
-								className={clsx(
-									"recap-day-game",
-									gm.gid === gid && "current",
-									line === undefined && "recap-day-no-line",
-								)}
+								className={clsx("recap-day-game", gm.gid === gid && "current")}
 								href={helpers.leagueUrl([
 									"game_log",
-									first ? `${first.abbrev}_${sides[0].tid}` : "special",
+									`${looks[0].abbrev}_${sides[0].tid}`,
 									season,
 									gm.gid,
 								])}
 								data-no-scroll-reset
 							>
-								{sides.map((side, i) => {
-									const t = infoOf(side);
-									const spread =
-										line === undefined ? undefined : i === 0 ? line : -line;
-									return (
-										<span
-											key={i}
-											className={clsx("recap-day-line", won === i && "won")}
-										>
-											<Logo t={t ?? {}} size={18} />
-											<span className="recap-day-abbrev">
-												{t?.abbrev ?? "?"}
-											</span>
-											<span className="recap-day-rec">
-												{side.won !== undefined && side.lost !== undefined
-													? helpers.formatRecord({
+								<span
+									className="recap-day-card"
+									style={colorwayVars(looks[0].colors, looks[1].colors)}
+								>
+									{sides.map((side, i) => {
+										const look = looks[i]!;
+										const team = (
+											<span
+												key="team"
+												className={clsx("recap-day-team", lost === i && "lost")}
+											>
+												<span className="recap-day-abbrev">
+													<RankTag rank={side.rank} />
+													{look.abbrev}
+												</span>
+												{side.won !== undefined && side.lost !== undefined ? (
+													<span className="recap-day-rec">
+														{helpers.formatRecord({
 															won: side.won,
 															lost: side.lost,
 															tied: side.tied,
 															otl: side.otl,
-														})
-													: null}
+														})}
+													</span>
+												) : null}
 											</span>
-											<span className="recap-day-pts">{side.pts}</span>
-											<span className="recap-day-spread" title="Pregame line">
-												{spread === undefined
-													? null
-													: spread === 0
-														? "PK"
-														: spread > 0
-															? `+${spread}`
-															: spread}
-											</span>
+										);
+										const pts = (
 											<span
-												className="recap-day-lead-name"
-												title={side.lead?.name}
+												key="pts"
+												className={clsx("recap-day-pts", lost === i && "lost")}
 											>
-												{side.lead ? shortName(side.lead.name) : null}
+												{side.pts}
 											</span>
+										);
+										const logo = (
+											<span key="logo" className="recap-day-logo">
+												<HubLogo
+													url={look.logo}
+													size={26}
+													on={bannerColors(look.colors).bg}
+												/>
+											</span>
+										);
+										return (
 											<span
-												className="recap-day-lead-line"
-												title={
-													side.lead ? "Points / rebounds / assists" : undefined
-												}
+												key={i}
+												className={clsx(
+													"recap-day-side",
+													i === 0 ? "recap-day-away" : "recap-day-home",
+												)}
 											>
-												{side.lead
-													? `${side.lead.pts}/${side.lead.trb}/${side.lead.ast}`
-													: null}
+												{i === 0 ? [logo, team, pts] : [pts, team, logo]}
 											</span>
+										);
+									})}
+									<span className="recap-day-mid">
+										<span className="recap-day-final">
+											Final{ot ? `/${ot}` : ""}
 										</span>
-									);
-								})}
+										{line ? (
+											<span className="recap-day-spread" title="Pregame line">
+												{line}
+											</span>
+										) : null}
+									</span>
+								</span>
+								{sides.some((side) => side.lead) ? (
+									<span
+										className="recap-day-leads"
+										title="Points / rebounds / assists"
+									>
+										{sides.map((side, i) => (
+											<span key={i} className="recap-day-lead">
+												{side.lead ? (
+													<>
+														<span className="recap-day-lead-name">
+															{shortName(side.lead.name)}
+														</span>
+														<span className="recap-day-lead-line">
+															{side.lead.pts}/{side.lead.trb}/{side.lead.ast}
+														</span>
+													</>
+												) : null}
+											</span>
+										))}
+									</span>
+								) : null}
 							</a>
 						);
 					})}

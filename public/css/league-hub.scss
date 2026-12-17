@@ -691,21 +691,14 @@
 		flex: 1 0 auto;
 	}
 }
-.lh-gc-card {
-	container-type: inline-size;
-	display: grid;
-	grid-template-columns:
-		clamp(2.4rem, 7cqw, 3.3rem) minmax(0, 1fr) auto minmax(0, 1fr)
-		clamp(2.4rem, 7cqw, 3.3rem);
-	min-height: 6.6rem;
+// A GAME'S COLORWAY (colorwayVars in GameCard.tsx sets its colors): each
+// half its team's color, meeting on a slant in the middle, a soft light from
+// the top and a fine line where the colors meet. The hub's game cards, and
+// the box score's games of its day.
+@mixin game-colorway {
 	position: relative;
 	overflow: hidden;
-	text-decoration: none;
-	// Each half its team's color, meeting on a slant in the middle.
 	background: linear-gradient(110deg, var(--gc-a-bg) 50%, var(--gc-h-bg) 50%);
-	border-radius: 0.6rem;
-	box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
-	// A soft light from the top, and a fine line where the colors meet.
 	&::before,
 	&::after {
 		content: "";
@@ -732,6 +725,26 @@
 		position: relative;
 		z-index: 1;
 	}
+}
+// And its dark tab over the seam (how the game ended).
+@mixin game-colorway-tab {
+	text-align: center;
+	color: #fff;
+	background: rgb(16 18 22 / 0.72);
+	border-radius: 0.45rem;
+	box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+}
+.lh-gc-card {
+	@include game-colorway;
+	container-type: inline-size;
+	display: grid;
+	grid-template-columns:
+		clamp(2.4rem, 7cqw, 3.3rem) minmax(0, 1fr) auto minmax(0, 1fr)
+		clamp(2.4rem, 7cqw, 3.3rem);
+	min-height: 6.6rem;
+	text-decoration: none;
+	border-radius: 0.6rem;
+	box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
 }
 // (A played game's card is one link, to its box score: a cover over all of
 // it but the series' tag.)
@@ -862,14 +875,10 @@
 }
 // How it ended, on a dark tab over the seam.
 .lh-gc-mid {
+	@include game-colorway-tab;
 	align-self: center;
 	min-width: 4.2rem;
 	padding: 0.3rem 0.55rem;
-	text-align: center;
-	color: #fff;
-	background: rgb(16 18 22 / 0.72);
-	border-radius: 0.45rem;
-	box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
 }
 .lh-gc-final {
 	font-size: 0.85rem;
