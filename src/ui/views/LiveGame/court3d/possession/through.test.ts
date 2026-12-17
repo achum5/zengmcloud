@@ -1913,3 +1913,29 @@ test("drive timing preserves a staged acceleration into pickup", () => {
 		assert.deepEqual(ramp, before);
 	}
 });
+
+test("drive spacing follows the acceleration and braking used in playback", () => {
+	for (const sign of [-1, 1]) {
+		const drive = track([
+			{ ...run(0, 1800, 38, 32), anim: "dribble" },
+			{ ...run(1800, 3600, 32, 22), anim: "dribble", v1: 5.7 },
+		]);
+		if (sign < 0) {
+			drive.team = 1;
+			drive.start.x = 94 - drive.start.x;
+			for (const m of drive.moves) {
+				m.from.x = 94 - m.from.x;
+				m.to.x = 94 - m.to.x;
+			}
+		}
+		assert.strictEqual(throughDrives(new Map([[1, drive]])), 1);
+		for (const m of drive.moves) {
+			const duration = (m.t1 - m.t0) / 1000;
+			const shape = runShape(Math.abs(m.to.x - m.from.x), duration, m.v0, m.v1);
+			for (const u of [0.25, 0.5, 0.75]) {
+				const at = spotAt(drive, m.t0 + u * (m.t1 - m.t0));
+				assert.closeTo(at.x, m.from.x - sign * alongShape(shape, u * duration), 1e-6);
+			}
+		}
+	}
+});

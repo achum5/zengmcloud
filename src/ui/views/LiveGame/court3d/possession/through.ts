@@ -757,8 +757,8 @@ const moveShape = (m: Move, distance: number) =>
 		m.v1 ?? 0,
 	);
 
-// Keep ordinary staging linear. A steady drive or gather already has
-// an explicit pace curve, so sample it as the player evaluator does.
+// Sample paced drives and staged ramps on the same curve as playback so
+// spacing checks track the handler through acceleration and braking.
 export const spotAt = (tr: Track, t: number): { x: number; y: number } => {
 	let at = tr.start;
 	for (const m of tr.moves) {
@@ -766,7 +766,8 @@ export const spotAt = (tr: Track, t: number): { x: number; y: number } => {
 			break;
 		}
 		if (t < m.t1 && m.t1 > m.t0) {
-			const L = m.steady ? len(m) : 0;
+			const pacedDrive = m.anim === "dribble" && (m.v0 || m.v1);
+			const L = m.steady || pacedDrive ? len(m) : 0;
 			const u =
 				L > 0
 					? alongShape(moveShape(m, L), (t - m.t0) / 1000) / L
