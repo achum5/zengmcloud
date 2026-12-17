@@ -1894,3 +1894,22 @@ test("a planted catch can launch a hard drive while a running catch keeps its ti
 		assert.strictEqual(throughDrives(tracks), 0);
 	}
 });
+
+test("drive timing preserves a staged acceleration into pickup", () => {
+	for (const preceding of [false, true]) {
+		const start = preceding ? 2000 : 0;
+		const ramp: Move = {
+			...run(start, start + 12000 / 5.7, 32, 26),
+			anim: "dribble",
+			steady: true,
+			v0: 0,
+			v1: 5.7,
+		};
+		const before = structuredClone(ramp);
+		const drive = track(preceding
+			? [{ ...run(0, start, 38, 32), anim: "dribble" }, ramp]
+			: [ramp]);
+		assert.strictEqual(throughDrives(new Map([[1, drive]])), preceding ? 1 : 0);
+		assert.deepEqual(ramp, before);
+	}
+});

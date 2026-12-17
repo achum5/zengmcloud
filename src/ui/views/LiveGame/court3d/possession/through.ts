@@ -2760,6 +2760,8 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			const prev = moves[i - 1];
 			if (
 				m.anim !== "dribble" ||
+				// Staged ramps already integrate their endpoint speeds over time.
+				m.steady ||
 				m.face !== undefined ||
 				(m.v0 ?? 0) > 0 ||
 				// A receiver who explicitly plants can size up before going.
@@ -2779,6 +2781,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				if (
 					!o ||
 					o.anim !== "dribble" ||
+					o.steady ||
 					o.face !== undefined ||
 					o.t0 > moves[j]!.t1 + 1
 				) {
@@ -2818,7 +2821,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				speeds[q] = 0;
 				if (
 					a.v1 !== undefined || b.v0 !== undefined ||
-					a.steady || b.steady || a.t1 !== b.t0 ||
+					a.t1 !== b.t0 ||
 					a.to.x !== b.from.x || a.to.y !== b.from.y ||
 					da < STOOD || db < STOOD
 				) {
