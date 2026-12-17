@@ -152,8 +152,8 @@ export const TeamCard = ({ t }: { t: LinkPreviewTeamCard }) => {
 												pid={p.pid}
 												injury={p.injury}
 												season={t.season}
-												firstName={p.firstName}
-												firstNameShort={p.firstNameShort}
+												// (Short, "J. Green", as a phone's roster.)
+												firstName={p.firstNameShort}
 												lastName={p.lastName}
 												neverShowCountry
 												disableNameLink

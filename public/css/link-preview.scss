@@ -698,6 +698,16 @@
 	}
 }
 
+// A team's roster (TeamCard): a line a man, his face a line high.
+.lp-team-body .lp-table {
+	font-size: 0.6875rem;
+	td:first-child .d-inline-block {
+		height: 1.5em !important;
+		width: 1em !important;
+		margin-right: 3px !important;
+	}
+}
+
 // A PLAYED GAME'S (GameCard): the box score's score by period and Four
 // Factors side by side, then each side's rows, their columns lined up.
 .lp-game-top {
