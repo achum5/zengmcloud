@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1501,
+		date: "2026-12-17",
+		text: "3D games: players who catch the ball don't start dribbling every time anymore. Like NBA players, they often hold it, look and pass or shoot, and when they do put it on the floor it's when NBA players did, going by how long they've had it, how soon they'll let it go, how fast they're moving and where the defense is. Half-court touches have fewer dribbles, 2.0 instead of 2.25.",
+	},
+	{
 		n: 1500,
 		date: "2026-12-17",
 		text: "3D highlights, plays you tap on a game's page and Nightly Recap games now open faster: a clip is drawn in the plain look phones use when they need room, with simple heads, small jersey lettering, coarser pictures around the court and a painted crowd. It stays that way for the whole clip, so nothing sharpens or swaps in the middle of a play.",
