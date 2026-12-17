@@ -340,9 +340,33 @@ describe("on through the catch", () => {
 				},
 			];
 			assert.strictEqual(throughPullUps(tracks, ball), 0);
+			if (pickup === 1800) {
+				const free = structuredClone(shooter);
+				assert.strictEqual(throughJumpers(new Map([[5, free]]), ball), 1);
+				const [drive, air] = free.moves;
+				assert.isBelow(drive!.t0, start);
+				assert.strictEqual(drive!.t1, 1830);
+				assert.strictEqual(air!.v0, drive!.v1);
+				const duration = (drive!.t1 - drive!.t0) / 1000;
+				assert.isAtMost(runShape(distance, duration, 0, drive!.v1).vc, 18);
+				for (const obstacle of ["catch", "move"]) {
+					const busy = structuredClone(shooter);
+					const approach = busy.moves[0]!;
+					if (obstacle === "catch") {
+						busy.acts.unshift(act(900, start, "catch"));
+					} else {
+						busy.moves.unshift(stand(900, start, approach.from.x));
+					}
+					assert.strictEqual(throughJumpers(new Map([[5, busy]]), ball), 1);
+					assert.strictEqual(approach.t0, start);
+				}
+				// No earlier launch if possession begins at the first step.
+				ball[0]!.t0 = start;
+			}
 			assert.strictEqual(throughJumpers(tracks, ball), 1);
 			const drive = shooter.moves[0]!;
 			const air = shooter.moves[1]!;
+			assert.strictEqual(drive.t0, start);
 			assert.strictEqual(drive.t1, 1830);
 			assert.strictEqual(air.t0, drive.t1);
 			assert.strictEqual(air.v0, 3.8);
