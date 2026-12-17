@@ -313,11 +313,15 @@ describe("on through the catch", () => {
 	});
 
 	test("a hard pull-up checks approach speed before taking the drawn drift", () => {
-		const pickup = 1650;
-		for (const sign of [-1, 1]) {
+		for (const [start, pickup, distance, sign] of [
+			[600, 1650, 14.75, -1],
+			[600, 1650, 14.75, 1],
+			[1200, 1800, 9, -1],
+			[1200, 1800, 9, 1],
+		] as const) {
 			const shooter = track(
 				[
-					{ ...run(600, pickup, 22 + sign * 14.75, 22), anim: "dribble" },
+					{ ...run(start, pickup, 22 + sign * distance, 22), anim: "dribble" },
 					stand(pickup, 4000, 22),
 				],
 				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
@@ -342,8 +346,18 @@ describe("on through the catch", () => {
 			assert.strictEqual(drive.t1, 1830);
 			assert.strictEqual(air.t0, drive.t1);
 			assert.strictEqual(air.v0, 3.8);
-			const stride = runShape(14.75, 1.23, drive.v0, drive.v1);
-			assert.isAtMost(stride.vc, 18);
+			const duration = (drive.t1 - start) / 1000;
+			const stride = runShape(distance, duration, drive.v0, drive.v1);
+			if (pickup === 1650) {
+				assert.isAtMost(stride.vc, 18);
+			} else {
+				// No measured exit fits the limit. Keep the least demanding one.
+				for (const speed of [4.5, 3.8, 2.6, 1.5, 0.9]) {
+					const peak = runShape(distance, duration, drive.v0, speed).vc;
+					assert.isAbove(peak, 18);
+					assert.isAtMost(stride.vc, peak);
+				}
+			}
 			assert.strictEqual(stride.v1, air.v0);
 		}
 	});

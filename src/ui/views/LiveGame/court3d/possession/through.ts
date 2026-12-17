@@ -2274,6 +2274,8 @@ export const throughJumpers = (
 			// Check the drawn drift too. Even a slower exit can change the
 			// acceleration needed to cover the same ground before takeoff.
 			let fallback: ReturnType<typeof landing>;
+			let fallbackSpeed = vd;
+			let lowestPeak = Infinity;
 			for (const speed of driftSpeeds(vd, drib ? DRIFT_DRIB : DRIFT_HELD)) {
 				if (came) {
 					const stride = (A.steady ? evenShape : runShape)(
@@ -2286,10 +2288,16 @@ export const throughJumpers = (
 						continue;
 					}
 					if (stride.vc > TOP_RUN) {
-						// Keep a continuous original stride over a dead stop if
-						// no measured alternative can meet the approach limit.
-						if (speed === vd) {
-							fallback = landing(speed);
+						// If the original stride can land, improve its peak even
+						// when no measured drift can meet the limit. A slower
+						// exit need not have a lower peak during the drive.
+						if ((speed === vd || fallback) && stride.vc < lowestPeak) {
+							const candidate = landing(speed);
+							if (candidate) {
+								fallback = candidate;
+								fallbackSpeed = speed;
+								lowestPeak = stride.vc;
+							}
 						}
 						continue;
 					}
@@ -2300,7 +2308,10 @@ export const throughJumpers = (
 					break;
 				}
 			}
-			finish ??= fallback;
+			if (!finish && fallback) {
+				finish = fallback;
+				vd = fallbackSpeed;
+			}
 		}
 		if (!finish) {
 			continue;
