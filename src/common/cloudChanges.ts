@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1498,
+		date: "2026-12-17",
+		text: "3D games: pull-up jumpers slow down into the shot more smoothly, braking from the last dribble instead of stopping short or gliding into the jump, and shooters drift on the way up only as far as there is room. Defenders closing out on a shooter now pick a path that doesn't run into him as he drifts and lands, so fewer jumpers go up wide open.",
+	},
+	{
 		n: 1497,
 		date: "2026-12-17",
 		text: "Even more links have quick looks. A day on the schedule shows its games and scores. A playoff series shows where it stands, every game and each team's top two players in it. A rivalry shows the two teams' record against each other, their playoff series and their latest games. A standings link shows the top of each conference.",
