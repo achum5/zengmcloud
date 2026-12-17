@@ -2,7 +2,10 @@ import { helpers } from "../../util/helpers.ts";
 import { useLocal } from "../../util/local.ts";
 import { usePlayerFace } from "../../util/playerFaces.ts";
 import { PlayerPicture } from "../PlayerPicture.tsx";
-import type { LinkPreviewPlayer } from "../../../common/linkPreview.ts";
+import type {
+	LinkPreviewPlayer,
+	LinkPreviewTile,
+} from "../../../common/linkPreview.ts";
 
 // WHAT THE QUICK LOOKS SHARE (see LinkPreview): a man's face, his name
 // short, and a man as a line of a team.
@@ -83,6 +86,27 @@ export const PlayerLine = ({
 				<b>{stat(p.trb, averages)}</b> {averages ? "RPG" : "REB"}{" "}
 				<b>{stat(p.ast, averages)}</b> {averages ? "APG" : "AST"}
 			</div>
+		</div>
+	</div>
+);
+
+// A man under a heading (an award, a pick, what a side got): his face, the
+// heading small, his name, a line under it.
+export const Tile = ({
+	tile,
+	season,
+}: {
+	tile: LinkPreviewTile;
+	season: number;
+}) => (
+	<div className="lp-man">
+		{tile.pid !== undefined ? <Face pid={tile.pid} season={season} /> : null}
+		<div className="lp-man-words">
+			{tile.label ? <div className="lp-tile-label">{tile.label}</div> : null}
+			<div className="lp-man-name">
+				<span className="lp-name">{tile.name}</span>
+			</div>
+			{tile.sub ? <div className="lp-man-line">{tile.sub}</div> : null}
 		</div>
 	</div>
 );

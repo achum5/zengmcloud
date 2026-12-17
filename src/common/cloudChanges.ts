@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1496,
+		date: "2026-12-17",
+		text: "More links have quick looks. A season or its playoffs shows the champion, how the finals went and the top award winners. A draft class shows the first pick big and the next five picks with how good they are now. A trade shows what each team got. A team's History link shows its record all time, its playoff trips and titles, and its best players ever.",
+	},
+	{
 		n: 1495,
 		date: "2026-12-17",
 		text: "3D games on phones now go lean whenever the phone needs the room: while the game is still being built beside the picture, or when the phone runs short of memory, every player's head is drawn the old way (no heads with depth made), jersey lettering comes from its small copy, and the arena's pictures are a bit coarser. Once the game is built and memory is calm, the full detail comes back on its own. Phones also no longer keep the courtside fans' big source pictures after they're used, and the arena's LED board screens are painted only when shown. Computers are unchanged.",

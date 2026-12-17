@@ -252,6 +252,9 @@ export type CompositeWeights<RatingKey = string> = {
 
 export type Conditions = {
 	hostID?: number;
+	// Run for a link's quick look (worker/api/linkPreview.ts), not opened: the
+	// page isn't seen, so nothing is marked as seen.
+	peek?: boolean;
 };
 
 export type DraftLotteryResultArray<Completed = boolean> = {

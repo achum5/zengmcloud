@@ -63,7 +63,7 @@ const viewedSeasonSummary = async () => {
 export default defineView({
 	id: "history",
 	processInputs,
-	load: async ({ inputs, updateEvents, prevInputs }) => {
+	load: async ({ inputs, updateEvents, prevInputs, conditions }) => {
 		// The college level: the schools' season, its awards the college rows
 		// of the awards store.
 		const college = inputs.college;
@@ -81,7 +81,7 @@ export default defineView({
 				? inputs.season - 1
 				: inputs.season;
 
-		if (local.unviewedSeasonSummary && !held && !college) {
+		if (local.unviewedSeasonSummary && !held && !college && !conditions.peek) {
 			viewedSeasonSummary();
 		}
 
@@ -98,7 +98,7 @@ export default defineView({
 				: await idb.merged.awards.get(season);
 
 			if (!awards) {
-				if (!college) {
+				if (!college && !conditions.peek) {
 					viewedSeasonSummary(); // Should never happen, but just in case
 				}
 

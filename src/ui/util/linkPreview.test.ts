@@ -44,6 +44,29 @@ describe("linkPreviewOfPath", () => {
 		});
 	});
 
+	test("a season, a draft class and a trade", () => {
+		expect(linkPreviewOfPath("/l/3/history/2025")).toEqual({
+			kind: "season",
+			season: "2025",
+		});
+		expect(linkPreviewOfPath("/l/3/playoffs/2025")).toEqual({
+			kind: "season",
+			season: "2025",
+			exact: true,
+		});
+		// (A conference tournament's bracket isn't the season.)
+		expect(linkPreviewOfPath("/l/3/playoffs/2025/college/acc")).toBeUndefined();
+		expect(linkPreviewOfPath("/l/3/history")).toBeUndefined();
+		expect(linkPreviewOfPath("/l/3/draft_history/2024")).toEqual({
+			kind: "draft",
+			season: "2024",
+		});
+		expect(linkPreviewOfPath("/l/3/trade_summary/8")).toEqual({
+			kind: "trade",
+			eid: 8,
+		});
+	});
+
 	test("pages with no card have none", () => {
 		expect(linkPreviewOfPath("/l/3/game_log/BOS_1/2026")).toBeUndefined();
 		expect(linkPreviewOfPath("/l/3/standings")).toBeUndefined();

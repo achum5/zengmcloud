@@ -1,6 +1,10 @@
 import { idb } from "../db/index.ts";
 import { g, helpers, lock } from "../util/index.ts";
+import draftHistory from "../views/draftHistory.ts";
+import history from "../views/history.ts";
 import roster from "../views/roster.ts";
+import teamHistory from "../views/teamHistory.ts";
+import tradeSummary from "../views/tradeSummary.ts";
 import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
 import {
 	popoverLevel,
@@ -22,10 +26,15 @@ import type {
 	LinkPreview,
 	LinkPreviewGame,
 	LinkPreviewPlayer,
+	LinkPreviewDraftCard,
+	LinkPreviewFranchiseCard,
 	LinkPreviewPlayerCard,
+	LinkPreviewSeasonCard,
 	LinkPreviewTarget,
 	LinkPreviewTeam,
 	LinkPreviewTeamCard,
+	LinkPreviewTile,
+	LinkPreviewTradeCard,
 } from "../../common/linkPreview.ts";
 import type { Game, Player } from "../../common/types.ts";
 import { getCurrentContract } from "../../common/contracts.ts";
@@ -253,28 +262,62 @@ const gamePreview = async (
 	return upcoming ? upcomingGame(upcoming, "upcoming") : undefined;
 };
 
-// A TEAM'S PAGE, its top: run as it is when the link is opened, from the
-// link's own team and season.
-const teamPreview = async (
-	team: string,
-	season: string | undefined,
-): Promise<LinkPreviewTeamCard | undefined> => {
-	const inputs = roster.processInputs!({ team, season } as any);
+// THE PAGE A LINK OPENS, run as it is when opened (its own processInputs
+// and load, from the link's own params), only peeked at: nothing on it is
+// marked as seen. Its data, for a card to sum up.
+const peekView = async <Inputs extends object>(
+	view: {
+		processInputs?: (params: any, ctxBBGM: unknown) => any;
+		load: (args: any) => unknown;
+	},
+	params: Record<string, string | undefined>,
+): Promise<{ inputs: Inputs; data: any } | undefined> => {
+	const inputs = view.processInputs?.(params, undefined) ?? {};
 	if (!inputs || "redirectUrl" in inputs) {
 		return;
 	}
 	const data: any = await lock.runView(() =>
-		roster.load({
+		view.load({
 			inputs,
 			updateEvents: new Set(["firstRun"]),
 			prevInputs: undefined,
 			prevOutput: {},
-			conditions: {},
+			conditions: { peek: true },
 		}),
 	);
-	if (!data || data.errorMessage || !data.t) {
+	if (!data || data.errorMessage) {
 		return;
 	}
+	return { inputs, data };
+};
+
+// A team as a band shows it, that season.
+const brandOf = async (tid: number, season: number) => {
+	const info = await getTeamInfoBySeason(tid, season);
+	return {
+		tid,
+		abbrev: info?.abbrev ?? "",
+		region: info?.region ?? "",
+		name: info?.name ?? "",
+		imgURL: info?.imgURL || undefined,
+		imgURLSmall: info?.imgURLSmall,
+		colors: info?.colors,
+	};
+};
+
+// A TEAM'S PAGE, its top.
+const teamPreview = async (
+	team: string,
+	season: string | undefined,
+): Promise<LinkPreviewTeamCard | undefined> => {
+	const peeked = await peekView<{ tid: number; season: number }>(roster, {
+		team,
+		season,
+	});
+	if (!peeked?.data.t) {
+		return;
+	}
+	const { inputs, data } = peeked;
 	const { t, moreInfo } = data;
 	const school = isSchoolTid(inputs.tid);
 	const info = await getTeamInfoBySeason(inputs.tid, inputs.season);
@@ -439,6 +482,217 @@ const playerPreview = async (
 	};
 };
 
+// A SEASON'S SUMMARY: its champion and the finals, its top awards.
+const seasonPreview = async (
+	seasonParam: string | undefined,
+	type: string | undefined,
+	exact: boolean,
+): Promise<LinkPreviewSeasonCard | undefined> => {
+	const peeked = await peekView<{ season: number; college: boolean }>(history, {
+		season: seasonParam,
+		type,
+	});
+	if (!peeked || peeked.data.invalidSeason) {
+		return;
+	}
+	const { data } = peeked;
+	const season: number = data.season;
+	// (A season's playoffs still going: not last season's summary.)
+	if (exact && seasonParam !== undefined && String(season) !== seasonParam) {
+		return;
+	}
+
+	let champ: LinkPreviewSeasonCard["champ"];
+	let finals: LinkPreviewSeasonCard["finals"];
+	if (data.champ) {
+		const sa = data.champ.seasonAttrs;
+		champ = {
+			...(await brandOf(data.champ.tid, season)),
+			record: helpers.formatTeamRecord({ ...sa, tid: data.champ.tid }),
+		};
+		if (!data.college) {
+			const series = (await idb.merged.playoffSeries.get(season))?.series;
+			const last = series?.at(-1)?.[0];
+			if (last?.away) {
+				const [us, them] =
+					last.home.tid === champ.tid
+						? [last.home, last.away]
+						: [last.away, last.home];
+				finals = {
+					opp: (await brandOf(them.tid, season)).abbrev,
+					won: us.won,
+					lost: them.won,
+				};
+			}
+		}
+	}
+
+	// Its first awards (MVP, DPOY, ROY... as the page lists them), and the
+	// finals MVP.
+	const tile = (award: any): LinkPreviewTile | undefined =>
+		award.winner
+			? {
+					pid: award.winner.pid,
+					label: (award.shortName || award.name).trim(),
+					name: award.winner.name,
+					sub: award.winner.stats?.abbrev,
+				}
+			: undefined;
+	const awards = [
+		...data.awards.individualAwards.slice(0, 3),
+		...data.awards.individualAwardsPlayoffs.slice(0, 1),
+	]
+		.map(tile)
+		.filter((x): x is LinkPreviewTile => x !== undefined);
+
+	return {
+		kind: "season",
+		season,
+		college: data.college,
+		champ,
+		finals,
+		awards,
+	};
+};
+
+// A DRAFT CLASS: its picks in order, the first big.
+const draftPreview = async (
+	seasonParam: string | undefined,
+): Promise<LinkPreviewDraftCard | undefined> => {
+	const peeked = await peekView<{ season: number }>(draftHistory, {
+		season: seasonParam,
+	});
+	if (!peeked) {
+		return;
+	}
+	const season = peeked.inputs.season;
+	const drafted = orderBy(
+		(peeked.data.players as any[]).filter((p) => p.draft.round >= 1),
+		[(p) => p.draft.round, (p) => p.draft.pick],
+	);
+	const tiles = await Promise.all(
+		drafted.slice(0, 6).map(async (p) => {
+			const team = await brandOf(p.draft.tid, season);
+			return {
+				team,
+				tile: {
+					pid: p.pid,
+					label: `#${p.draft.round > 1 ? `${p.draft.round}-` : ""}${p.draft.pick} ${team.abbrev}`,
+					name: `${p.firstName} ${p.lastName}`,
+					sub: [
+						p.pos,
+						p.currentOvr !== null && !g.get("challengeNoRatings")
+							? `${p.currentOvr} ovr`
+							: undefined,
+					]
+						.filter(Boolean)
+						.join(" · "),
+				} satisfies LinkPreviewTile,
+			};
+		}),
+	);
+	const first = tiles[0];
+	return {
+		kind: "draft",
+		season,
+		first: first ? { ...first.tile, team: first.team } : undefined,
+		picks: tiles.slice(1).map((x) => x.tile),
+		numPicks: drafted.length,
+	};
+};
+
+// A TRADE: what each side got.
+const tradePreview = async (
+	eid: number,
+): Promise<LinkPreviewTradeCard | undefined> => {
+	const peeked = await peekView(tradeSummary, { eid: String(eid) });
+	if (!peeked) {
+		return;
+	}
+	const { data } = peeked;
+	const season: number = data.season;
+	const assetTile = (asset: any): LinkPreviewTile => {
+		if (asset.type === "player" || asset.type === "realizedPick") {
+			return {
+				pid: asset.pid,
+				label:
+					asset.type === "realizedPick"
+						? `${asset.season} ${helpers.ordinal(asset.round)} round pick${asset.abbrev ? ` (${asset.abbrev})` : ""}`
+						: "",
+				name: asset.name,
+				sub: [
+					asset.pos,
+					!g.get("challengeNoRatings") ? `${asset.ovr} ovr` : undefined,
+					`${asset.age} yo`,
+				]
+					.filter(Boolean)
+					.join(" · "),
+			};
+		}
+		if (asset.type === "deletedPlayer") {
+			return { label: "", name: asset.name };
+		}
+		return {
+			label: "",
+			name: `${asset.season} ${helpers.ordinal(asset.round)} round pick${asset.abbrev ? ` (${asset.abbrev})` : ""}`,
+		};
+	};
+	const teams = await Promise.all(
+		(data.teams as any[]).map(async (t) => ({
+			...(await brandOf(t.tid, season)),
+			assets: (t.assets as any[]).map(assetTile),
+		})),
+	);
+	return {
+		kind: "trade",
+		season,
+		date: data.date,
+		teams: teams as LinkPreviewTradeCard["teams"],
+	};
+};
+
+// A FRANCHISE'S HISTORY: all time, and its best men by their value there.
+const franchisePreview = async (
+	team: string,
+): Promise<LinkPreviewFranchiseCard | undefined> => {
+	const peeked = await peekView<{ tid: number }>(teamHistory, { team });
+	if (!peeked) {
+		return;
+	}
+	const { data } = peeked;
+	const season = g.get("season");
+	const value = (p: any): number =>
+		bySport({
+			baseball: p.careerStats.war,
+			basketball: p.careerStats.ewa,
+			football: p.careerStats.av,
+			hockey: p.careerStats.ps,
+		}) ?? p.careerStats.gp;
+	const players = orderBy(data.players as any[], value, "desc")
+		.slice(0, 5)
+		.map((p): LinkPreviewTile => ({
+			pid: p.pid,
+			label: p.pos,
+			name: p.name ?? `${p.firstName} ${p.lastName}`,
+			sub: p.lastYr ? `thru ${p.lastYr}` : undefined,
+		}));
+	return {
+		kind: "franchise",
+		team: await brandOf(peeked.inputs.tid, season),
+		season,
+		won: data.totalWon,
+		lost: data.totalLost,
+		tied: data.totalTied,
+		otl: data.totalOtl,
+		numSeasons: data.history.length,
+		playoffs: data.playoffAppearances,
+		finals: data.finalsAppearances,
+		titles: data.championships,
+		lastTitle: data.lastChampionship,
+		players,
+	};
+};
+
 export const linkPreview = async (
 	target: LinkPreviewTarget,
 ): Promise<LinkPreview | undefined> => {
@@ -451,6 +705,18 @@ export const linkPreview = async (
 		}
 		if (target.kind === "player") {
 			return await playerPreview(target.pid, target.level);
+		}
+		if (target.kind === "season") {
+			return await seasonPreview(target.season, target.type, !!target.exact);
+		}
+		if (target.kind === "draft") {
+			return await draftPreview(target.season);
+		}
+		if (target.kind === "trade") {
+			return await tradePreview(target.eid);
+		}
+		if (target.kind === "franchise") {
+			return await franchisePreview(target.team);
 		}
 	} catch (error) {
 		// (A quick look is never worth an error: the link still opens.)

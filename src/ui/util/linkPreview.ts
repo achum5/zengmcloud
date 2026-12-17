@@ -43,6 +43,32 @@ const KINDS: Partial<
 		team !== undefined && /^([^_]*_)?\d+$/.test(team)
 			? { kind: "team", team, season }
 			: undefined,
+	teamHistory: ({ team }) =>
+		team !== undefined && /^([^_]*_)?\d+$/.test(team)
+			? { kind: "franchise", team }
+			: undefined,
+	// A season: its summary, or its playoffs (that season's only).
+	history: ({ season, type }) =>
+		season !== undefined && /^\d+$/.test(season)
+			? { kind: "season", season, type }
+			: undefined,
+	playoffs: ({ season, type, tourney }) =>
+		season !== undefined && /^\d+$/.test(season) && tourney === undefined
+			? {
+					kind: "season",
+					season,
+					type: type === "college" ? "college" : undefined,
+					exact: true,
+				}
+			: undefined,
+	draftHistory: ({ season }) =>
+		season !== undefined && /^\d+$/.test(season)
+			? { kind: "draft", season }
+			: undefined,
+	tradeSummary: ({ eid }) =>
+		eid !== undefined && /^\d+$/.test(eid)
+			? { kind: "trade", eid: Number(eid) }
+			: undefined,
 	player: ({ pid, level }) =>
 		pid !== undefined && /^\d+$/.test(pid)
 			? {

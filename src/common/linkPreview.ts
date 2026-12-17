@@ -8,7 +8,16 @@ export type LinkPreviewTarget =
 	// reads them.
 	| { kind: "team"; team: string; season?: string }
 	// A player's page, on the side it opens on.
-	| { kind: "player"; pid: number; level?: "pro" | "college" };
+	| { kind: "player"; pid: number; level?: "pro" | "college" }
+	// A season's summary (history/:season/:type), or its playoffs: the
+	// season asked for only (exact), not the last one over.
+	| { kind: "season"; season?: string; type?: string; exact?: boolean }
+	// A draft class (draft_history/:season).
+	| { kind: "draft"; season?: string }
+	// A trade (trade_summary/:eid).
+	| { kind: "trade"; eid: number }
+	// A franchise's history (team_history/:team).
+	| { kind: "franchise"; team: string };
 
 export const linkPreviewKey = (target: LinkPreviewTarget) =>
 	JSON.stringify(target);
@@ -138,7 +147,78 @@ export type LinkPreviewPlayerCard = {
 	injury?: { type: string; gamesRemaining: number };
 };
 
+// A team as a band shows it.
+export type LinkPreviewBrand = {
+	tid: number;
+	abbrev: string;
+	region: string;
+	name: string;
+	imgURL?: string;
+	imgURLSmall?: string;
+	colors?: string[];
+};
+
+// A man under a heading (an award, a pick), with what he did.
+export type LinkPreviewTile = {
+	pid?: number;
+	label: string;
+	name: string;
+	sub?: string;
+};
+
+// A SEASON AT A GLANCE: its champion, the finals, its top awards.
+export type LinkPreviewSeasonCard = {
+	kind: "season";
+	season: number;
+	college: boolean;
+	champ?: LinkPreviewBrand & { record?: string };
+	// The champion's finals: the other team and the series.
+	finals?: { opp: string; won: number; lost: number };
+	awards: LinkPreviewTile[];
+};
+
+// A DRAFT CLASS AT A GLANCE: the first pick big, the next ones across.
+export type LinkPreviewDraftCard = {
+	kind: "draft";
+	season: number;
+	first?: LinkPreviewTile & { team?: LinkPreviewBrand };
+	picks: LinkPreviewTile[];
+	numPicks: number;
+};
+
+// A TRADE AT A GLANCE: what each side got.
+export type LinkPreviewTradeCard = {
+	kind: "trade";
+	season: number;
+	date?: string;
+	teams: [
+		LinkPreviewBrand & { assets: LinkPreviewTile[] },
+		LinkPreviewBrand & { assets: LinkPreviewTile[] },
+	];
+};
+
+// A FRANCHISE AT A GLANCE: its all-time record and titles, its best men.
+export type LinkPreviewFranchiseCard = {
+	kind: "franchise";
+	team: LinkPreviewBrand;
+	season: number;
+	won: number;
+	lost: number;
+	tied: number;
+	otl: number;
+	numSeasons: number;
+	playoffs: number;
+	finals: number;
+	titles: number;
+	lastTitle?: number;
+	players: LinkPreviewTile[];
+};
+
 export type LinkPreview =
 	| LinkPreviewGame
 	| LinkPreviewTeamCard
-	| LinkPreviewPlayerCard;
+	| LinkPreviewPlayerCard
+	| LinkPreviewSeasonCard
+	| LinkPreviewDraftCard
+	| LinkPreviewTradeCard
+	| LinkPreviewFranchiseCard;
