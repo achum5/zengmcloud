@@ -2,7 +2,13 @@ import { type PicCanvas } from "../canvases.ts";
 import type { Camera } from "../camera.ts";
 import { neckLook, type PlayerState } from "../evaluate.ts";
 import type { FaceTex } from "../faces.ts";
-import { bowOf, headOf, type Look } from "../figure.ts";
+import {
+	bowOf,
+	headOf,
+	headRadius,
+	headWithDepth,
+	type Look,
+} from "../figure.ts";
 import { ballChannel, ballLeather, type PrintLevel } from "../gameBall.ts";
 import type { KitArt } from "../kitArt.ts";
 import {
@@ -2214,7 +2220,7 @@ export const readyMan = (
 	const hem = hemOf(look);
 	// (Into his own rig as last made: nothing of it thrown away.)
 	const kept = into?.rig ?? rigKept();
-	const rig = meshRig(b, st, body, hem, kept);
+	const rig = meshRig(b, st, body, hem, kept, headRadius(body, look));
 	const { mk, foot } = meshPaintOf(rig, body);
 	const t = massTable(b, true);
 	const p = paintParams(
@@ -2314,7 +2320,7 @@ export const readyMan = (
 			capsulesOf(meshData()!, r.local, r.trousers || cloth),
 			rig.posed,
 			body.H,
-			body.headR,
+			headRadius(body, look),
 			r.caps,
 		);
 	}
@@ -2324,7 +2330,7 @@ export const readyMan = (
 	const neck = rig.posed[HEAD_BONE];
 	// (In a cap, only if his head with depth has it on - see capGeo.ts.)
 	const deep = look.head?.deep;
-	if (deep && neck && (!look.cap || deep.cap) && !look.silhouette) {
+	if (deep && neck && headWithDepth(look)) {
 		headPose(
 			neck.fr,
 			neckLook(st),

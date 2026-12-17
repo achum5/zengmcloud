@@ -1,7 +1,7 @@
 import type { Camera } from "./camera.ts";
 import type { PlayerState } from "./evaluate.ts";
 import type { FaceTex } from "./faces.ts";
-import type { Look } from "./figure.ts";
+import { headRadius, type Look } from "./figure.ts";
 import {
 	GARB,
 	inKitWear,
@@ -1141,7 +1141,7 @@ export const meshDraw = (
 	// (His shorts as long as his season's: see hemOf - in clothes of his own
 	// made as cloth, as they were made on him.)
 	const hem = inOwnCloth(outfit) ? HEM_TODAY : hemOf(look);
-	const rig = meshRig(b, st, body, hem);
+	const rig = meshRig(b, st, body, hem, undefined, headRadius(body, look));
 	const { rt, dn } = b.frame;
 	const pts = meshPoints(rig.posed, body.H, {
 		see: b.P,

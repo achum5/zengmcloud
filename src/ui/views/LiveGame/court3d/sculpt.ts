@@ -34,7 +34,7 @@ import {
 	pushedOn,
 	type PlayerState,
 } from "./evaluate.ts";
-import { CAMERA_BODY, CAMERA_LENS, type Look } from "./figure.ts";
+import { CAMERA_BODY, CAMERA_LENS, headRadius, type Look } from "./figure.ts";
 import {
 	KNEE_STYLES,
 	type KneeStyle,
@@ -4584,6 +4584,8 @@ export const meshRig = (
 	body: Body,
 	hem = HEM_TODAY,
 	kept: RigKept = rigKept(),
+	// The radius of the head he is drawn with (see figure.ts headRadius).
+	headR = body.headR,
 ): MeshRig => {
 	const sk = b.sk;
 	// (A piece of the mesh's rig, as a mass - into his own.)
@@ -4693,7 +4695,7 @@ export const meshRig = (
 		toward.s = 0;
 		toward.u = 0;
 	}
-	const posed = poseBones(sk, body, TYPICAL_BODY, b, kept.bones);
+	const posed = poseBones(sk, body, TYPICAL_BODY, b, kept.bones, headR);
 	// His head turned on his neck to see the ball (as the court's drawn
 	// head is - see figure.ts drawHeadAt): all of it at his head, half of
 	// it up his neck - if the mesh has a head (the court's own drawn on
@@ -5641,6 +5643,8 @@ export const sculpt = (
 			st,
 			body,
 			shortsHem,
+			undefined,
+			headRadius(body, look),
 		);
 		const headKind = MESH_KINDS.indexOf("head");
 		const torsoMass = mk[MESH_KINDS.indexOf("torso")] ?? mk[0]!;

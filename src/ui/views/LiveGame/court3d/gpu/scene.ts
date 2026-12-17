@@ -29,7 +29,13 @@ import {
 	floorCorner,
 } from "../bowlData.ts";
 import { bowlComing, bowlOffCard, paintBowlOn } from "../bowlGl.ts";
-import { drawHeadAt, headKey, headOf, type Look } from "../figure.ts";
+import {
+	drawHeadAt,
+	drawnMiddle,
+	headKey,
+	headOf,
+	type Look,
+} from "../figure.ts";
 import { boardAlt, boardPicture } from "../jumbotron.ts";
 import { floorRing, floorShade } from "../floorAround.ts";
 import { bodyPoint, type PlayerState } from "../evaluate.ts";
@@ -2752,9 +2758,10 @@ const headsPut = (
 	const cells = men.map((man): HeadCell => {
 		const { st, body } = man;
 		// (Where today's drawing has his head - see figure.ts headOf - and
-		// the middle of his face on the picture, as the sculptor has it.)
+		// the middle of his face on the picture, as the sculptor has it: drawn
+		// flat, bigger than his own - see figure.ts drawnMiddle.)
 		const head = headOf(st, body, man.b.q);
-		const mid = bodyPoint(st, head);
+		const mid = bodyPoint(st, drawnMiddle(body, head));
 		const q = levelled(f, mid, man.b.q);
 		const { key, r } = headKey(cam, st, body, q, head);
 		const p = project(cam, mid);
@@ -3014,7 +3021,7 @@ const headsDraw = (
 			continue;
 		}
 		const zc = clip(m, mid).z;
-		const zf = clip(m, toCam(mid, c.man.body.headR)).z;
+		const zf = clip(m, toCam(mid, c.man.body.drawnR ?? c.man.body.headR)).z;
 		// (Stretched about the middle of his face, from his size on it.)
 		const k = c.r / pic.r;
 		const x0 = c.x + pic.dx * k;

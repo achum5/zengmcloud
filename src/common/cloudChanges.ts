@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1507,
+		date: "2026-12-17",
+		text: "3D games: when players are shown with their flat drawn faces instead of 3D heads (on phones while the game is still loading or short on memory), those faces are back to their old, bigger size. 3D heads keep the new, slightly smaller size.",
+	},
+	{
 		n: 1506,
 		date: "2026-12-17",
 		text: "Box scores: \"All games this day\" is tighter. The date (tap it for the Daily Schedule) and the toggle share one slim bar, and the day's games open as one table, two lines a game: each team's logo, record, score, pregame line and best player.",

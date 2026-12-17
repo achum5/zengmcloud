@@ -15240,6 +15240,9 @@ export type Body = {
 	torso: number;
 	neck: number;
 	headR: number;
+	// A head drawn flat (faces.js's drawing laid over him - see figure.ts
+	// drawHeadAt): its radius, if not headR (see Proportions `drawnHead`).
+	drawnR?: number;
 	upper: number;
 	fore: number;
 	shoulderW: number;
@@ -15304,6 +15307,11 @@ export type Proportions = {
 	// How far under the top of his torso his shoulders' joints are (a
 	// cartoon's just under it).
 	shoulderDrop?: number;
+	// A head drawn flat (faces.js's drawing laid over him, not his head with
+	// depth), how big, if not `head`: a flat drawing reads smaller than a
+	// head with depth the same size, so it is drawn bigger - its chin where
+	// his is (see figure.ts drawnMiddle).
+	drawnHead?: number;
 };
 // A cartoon athlete: a big head - a fifth of him - on a short neck, over a
 // lean body. (What every sport's men were to begin with; football's are
@@ -15350,6 +15358,9 @@ export const ATHLETE: Proportions = {
 	// neckGirth, tools/hair/groom_long.py.)
 	neck: 0.056,
 	head: 0.072,
+	// (Drawn flat, as big as every man's head was before - a little over a
+	// fifth of him: Alex 2026-12-17.)
+	drawnHead: 0.084,
 	shoulderW: 0.101,
 	depth: 0.104,
 	thighR: 0.047,
@@ -15399,6 +15410,7 @@ export const bodyOf = (
 		torso: H * p.torso,
 		neck: H * p.neck,
 		headR: H * p.head,
+		...(p.drawnHead !== undefined ? { drawnR: H * p.drawnHead } : {}),
 		upper: H * p.upper,
 		fore: H * p.fore,
 		shoulderW: H * p.shoulderW * g * (1 + 0.06 * m),

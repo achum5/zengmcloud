@@ -1676,6 +1676,9 @@ export const poseBones = (
 	hands?: { hd: [V3, V3]; pn: [V3, V3]; fingers?: [FingersOn, FingersOn] },
 	// Kept for him, to pose him into (made new, if not: see bonesKept).
 	kept: BonesKept = bonesKept(),
+	// The radius of the head he is drawn with, his neck under it (see
+	// figure.ts headRadius): his own, if not said.
+	headR = body.headR,
 ): Posed[] => {
 	const { bone: fr } = kept;
 	const H = body.H;
@@ -1745,7 +1748,7 @@ export const poseBones = (
 		0.6,
 		(apart(sk.head, sk.chest) - body.headR * NECK_UNDER) / (NECK_REST * H),
 	);
-	const neckG = girth * neckGirth(body.headR / H);
+	const neckG = girth * neckGirth(headR / H);
 	torso("pelvis");
 	between(fr.spine1!.fr, pelvis, chest, 0.25);
 	torso("spine1");
