@@ -30,7 +30,7 @@
 import type { Act, BallSeg, Move, Track } from "../director.ts";
 import { COURT_H, COURT_W, depthOf, inPlay, rimX } from "../geometry.ts";
 import { RIM_INSET } from "../../courtSpots.ts";
-import { alongShape, evenShape, paceAlong, pushFrom, runMs, runShape } from "../motion.ts";
+import { alongShape, evenShape, keepThrough, paceAfter, paceAlong, pullUpFrom, pushFrom, runMs, runShape } from "../motion.ts";
 import type { AnimName } from "../poses.ts";
 
 // A run into the catch: at least this far (feet), ended no more than this
@@ -2793,16 +2793,53 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				i = j;
 				continue;
 			}
+			// An unmarked waypoint on a continuous drive is not a plant.
+			// Carry only what he can build on the way in, turn with, and
+			// brake away on the remaining legs. Keep explicit stops intact.
+			const legs = moves.slice(i, j + 1);
+			const speeds: number[] = [0];
+			for (let q = 1; q < legs.length; q++) {
+				const a = legs[q - 1]!;
+				const b = legs[q]!;
+				const da = len(a);
+				const db = len(b);
+				speeds[q] = 0;
+				if (
+					a.v1 !== undefined || b.v0 !== undefined ||
+					a.steady || b.steady || a.t1 !== b.t0 ||
+					a.to.x !== b.from.x || a.to.y !== b.from.y ||
+					da < STOOD || db < STOOD
+				) {
+					continue;
+				}
+				const dot =
+					((a.to.x - a.from.x) * (b.to.x - b.from.x) +
+						(a.to.y - a.from.y) * (b.to.y - b.from.y)) / (da * db);
+				if (dot >= STAND_ON) {
+					speeds[q] = Math.min(
+						DRIVE_PACE * keepThrough(Math.min(1, dot)),
+						paceAfter(da, speeds[q - 1]),
+						dot >= 1 ? Infinity : TURN_MOST / Math.sqrt(2 - 2 * dot),
+					);
+				}
+			}
+			speeds.push(e.v1 ?? 0);
+			for (let q = legs.length - 1; q > 0; q--) {
+				speeds[q] = Math.min(
+					speeds[q]!,
+					Math.hypot(pullUpFrom(len(legs[q]!)), speeds[q + 1]!),
+				);
+			}
 			// Each leg has its own acceleration and braking budget. Treating
 			// a cut as one straight sprint can compress the fastest leg most.
 			// Only take unused time, keeping the final pickup and any gaps.
-			const savings = moves.slice(i, j + 1).map((o) => {
+			const savings = legs.map((o, q) => {
 				const duration = o.t1 - o.t0;
 				const distance = len(o);
 				if (distance < STOOD) {
 					return 0;
 				}
-				const need = runMs(distance, DRIVE_PACE, o.v0, 1, o.v1);
+				const need = runMs(distance, DRIVE_PACE, o.v0 ?? speeds[q], 1, o.v1 ?? speeds[q + 1]);
 				return Math.max(0, duration - need);
 			});
 			const delay = savings.reduce((sum, saved) => sum + saved, 0);
@@ -2814,6 +2851,11 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			for (let q = j; q >= i; q--) {
 				const o = moves[q]!;
 				const saved = savings[q - i]!;
+				const entry = speeds[q - i]!;
+				if (entry > 0) {
+					moves[q - 1]!.v1 = entry;
+					o.v0 = entry;
+				}
 				o.t1 += shift;
 				shift += saved;
 				o.t0 += shift;

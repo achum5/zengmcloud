@@ -1749,3 +1749,54 @@ test("a drive around a defender reserves time for each leg before the pull-up", 
 		assert.strictEqual(throughDrives(tracks), 0);
 	}
 });
+
+test("an unmarked waypoint keeps drive speed without erasing a plant", () => {
+	for (const side of [-1, 0, 1]) {
+		const drive = track([
+			{
+				...run(0, 1800, 38, 32),
+				from: { x: 38, y: 20 + side * 2 },
+				anim: "dribble",
+			},
+			{ ...run(1800, 3600, 32, 22), anim: "dribble", v1: 5.7 },
+		]);
+		const planted = structuredClone(drive);
+		planted.moves[0]!.v1 = 0;
+		assert.strictEqual(throughDrives(new Map([[1, planted]])), 1);
+		assert.strictEqual(planted.moves[0]!.v1, 0);
+		assert.strictEqual(throughDrives(new Map([[1, drive]])), 1);
+		const [a, b] = drive.moves;
+		assert.isAbove(a!.v1 ?? 0, 0);
+		assert.strictEqual(a!.v1, b!.v0);
+		assert.strictEqual(a!.t1, b!.t0);
+		assert.strictEqual(b!.t1, 3600);
+		assert.strictEqual(b!.v1, 5.7);
+		const L = Math.hypot(6, side * 2);
+		assert.isAtMost(a!.v1! * Math.sqrt(2 - 12 / L), 4 + 1e-6);
+		if (!side) {
+			assert.closeTo(3600 - a!.t0, runMs(16, 18, 0, 1, 5.7), 0.01);
+		}
+	}
+});
+
+test("a drive brakes across short final legs into the scheduled pickup", () => {
+	const drive = track([
+		{ ...run(0, 2000, 38, 24), anim: "dribble" },
+		{ ...run(2000, 2600, 24, 23), anim: "dribble" },
+		{ ...run(2600, 3200, 23, 22), anim: "dribble", v1: 5.7 },
+	]);
+	const tracks = new Map([[1, drive]]);
+	assert.strictEqual(throughDrives(tracks), 1);
+	const [a, b, c] = drive.moves;
+	assert.isAbove(a!.v1!, b!.v1!);
+	assert.isAbove(b!.v1!, c!.v1!);
+	assert.strictEqual(c!.v1, 5.7);
+	assert.strictEqual(c!.t1, 3200);
+	assert.closeTo(3200 - a!.t0, runMs(16, 18, 0, 1, 5.7), 0.01);
+	for (const m of drive.moves) {
+		const shape = runShape(m.from.x - m.to.x, (m.t1 - m.t0) / 1000, m.v0, m.v1);
+		assert.closeTo(shape.v0, m.v0 ?? 0, 1e-6);
+		assert.closeTo(shape.v1, m.v1!, 1e-6);
+	}
+	assert.strictEqual(throughDrives(tracks), 0);
+});
