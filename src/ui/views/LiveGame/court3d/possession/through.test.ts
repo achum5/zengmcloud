@@ -1836,6 +1836,7 @@ test("a continuous drive shares time across unevenly spaced waypoints", () => {
 		[300, 3400],
 		[2800, 3400],
 		[300, 1600],
+		[300, 1400],
 		[1100, 1600],
 	] as const) {
 		const drive = track([
@@ -1854,7 +1855,11 @@ test("a continuous drive shares time across unevenly spaced waypoints", () => {
 			assert.closeTo(shape.v0, m.v0 ?? 0, 1e-6);
 			assert.closeTo(shape.v1, m.v1!, 1e-6);
 		}
-		if (pickup === 1600) {
+		if (pickup === 1400) {
+			// Even the entire surplus cannot cover the first leg.
+			assert.closeTo(b!.t1 - b!.t0, runMs(10, 18, b!.v0!, 1, 5.7), 1e-6);
+		}
+		if (pickup <= 1600) {
 			assert.strictEqual(a!.t0, 0);
 		} else {
 			assert.closeTo(pickup - a!.t0, runMs(16, 18, 0, 1, 5.7), 0.01);

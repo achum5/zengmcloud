@@ -2844,7 +2844,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			});
 			// Spend spare time on rushed legs before delaying the start.
 			// Only share time through a moving join. A plant or gap ends
-			// the budget, and a stretch already short of time keeps its timing.
+			// the budget. Cover deficits proportionally when time runs short.
 			let delay = 0;
 			let spare = 0;
 			let needed = 0;
@@ -2857,7 +2857,12 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					continue;
 				}
 				if (spare < needed) {
-					savings.fill(0, start, q + 1);
+					const fraction = spare / needed;
+					for (let k = start; k <= q; k++) {
+						if (savings[k]! < 0) {
+							savings[k] = savings[k]! * fraction;
+						}
+					}
 				} else {
 					delay += spare - needed;
 					if (spare > 0) {
