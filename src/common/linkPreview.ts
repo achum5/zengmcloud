@@ -174,7 +174,7 @@ export type LinkPreviewPlayerCard = {
 	stats: any[];
 	careerStats: Record<string, any>;
 	statSummary: { name: string; onlyShowIf?: string[]; stats: string[] }[];
-	// "$25.0M thru 2029", "Drafted 2021 #20", "Duke".
+	// "$25.0M thru 2029", "Drafted 2021 R1 P20", "Duke".
 	bio: string[];
 	skills: string[];
 	injury?: { type: string; gamesRemaining: number };

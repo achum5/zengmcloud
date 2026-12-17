@@ -457,7 +457,7 @@ const playerStatus = (p: Player, season: number) => {
 	return undefined;
 };
 
-// His draft in brief: "Drafted 2021 #20", "Drafted 2019 R2 #5", "Undrafted".
+// His draft in brief: "Drafted 2021 R1 P20", "Drafted 2019 R2 P5", "Undrafted".
 const draftBrief = (p: Player, season: number) => {
 	if (
 		p.tid === PLAYER.UNDRAFTED ||
@@ -468,7 +468,7 @@ const draftBrief = (p: Player, season: number) => {
 		return;
 	}
 	if (p.draft.round > 0) {
-		return `Drafted ${p.draft.year} ${p.draft.round > 1 ? `R${p.draft.round} ` : ""}#${p.draft.pick}`;
+		return `Drafted ${p.draft.year} ${helpers.draftSlot(p.draft.round, p.draft.pick)}`;
 	}
 	return "Undrafted";
 };
@@ -648,7 +648,7 @@ const draftPreview = async (
 		? {
 				team: await brandOf(firstPick.draft.tid, season),
 				pid: firstPick.pid,
-				label: `#${firstPick.draft.round > 1 ? `${firstPick.draft.round}-` : ""}${firstPick.draft.pick}`,
+				label: helpers.draftSlot(firstPick.draft.round, firstPick.draft.pick),
 				name: `${firstPick.firstName} ${firstPick.lastName}`,
 				sub: [
 					firstPick.pos,

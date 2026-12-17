@@ -1566,6 +1566,11 @@ const plural = (text: string, amount: number, textPluralOverride?: string) => {
 	return textPluralOverride ?? `${text}s`;
 };
 
+// A draft slot in short, the same everywhere it is shown compactly (player
+// and draft quick looks, the draft-ready pick list, the draft broadcast):
+// "R2 P25" is round 2, 25th pick of that round.
+const draftSlot = (round: number, pick: number) => `R${round} P${pick}`;
+
 const playoffRoundName = (
 	currentRound: number, // Like currentRound from PlayoffSeries, not playoffRoundsWon. Difference is that playoffRoundsWon can be 1 higher than this (for finals winner) and -1 means different things (here it is play-in tournament, not missed playoffs)
 	numPlayoffRounds: number,
@@ -1649,4 +1654,5 @@ export const helpers = {
 	getRecordNumericValue,
 	localeParseFloat,
 	playoffRoundName,
+	draftSlot,
 };

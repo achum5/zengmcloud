@@ -58,7 +58,7 @@ const pickLine = (asset: TreeAsset) => {
 	}
 	const from = pick.abbrev ? `, from ${pick.abbrev}` : "";
 	if (asset.pid !== undefined && pick.pick !== undefined) {
-		return `${pick.season} pick ${pick.round}-${pick.pick}${from}`;
+		return `${pick.season} ${helpers.draftSlot(pick.round, pick.pick)}${from}`;
 	}
 	return pick.abbrev ? `From ${pick.abbrev}` : null;
 };

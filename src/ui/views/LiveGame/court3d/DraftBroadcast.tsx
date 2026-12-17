@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { TeamLogoInline } from "../../../components/TeamLogoInline.tsx";
 import { getHeightString } from "../../../components/Height.tsx";
 import { useLocal } from "../../../util/local.ts";
+import { helpers } from "../../../util/helpers.ts";
 import {
 	announcement,
 	draftFacts,
@@ -291,7 +292,7 @@ const Bar = ({
 							color: GOLD,
 						}}
 					>
-						R{info.round} · P{info.pick}
+						{helpers.draftSlot(info.round, info.pick)}
 					</span>
 					<span
 						style={{
@@ -711,7 +712,7 @@ export const DraftClockBroadcast = ({
 							color: GOLD,
 						}}
 					>
-						R{info.round} · P{info.pick}
+						{helpers.draftSlot(info.round, info.pick)}
 					</span>
 					<span
 						style={{

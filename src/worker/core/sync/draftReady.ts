@@ -393,13 +393,13 @@ const getStageInfo = async (): Promise<StageInfo | undefined> => {
 			// Labels just omit the team.
 		}
 
-		// EVERY remaining pick, so "ready through R1P16" works no matter how far
+		// EVERY remaining pick, so "ready through R1 P16" works no matter how far
 		// out it is. The UI scrolls the list.
 		const options = order.map((dp) => {
 			const abbrev = abbrevByTid.get(dp.tid);
 			return {
 				step: overallPickNumber(dp, numActiveTeams),
-				label: `R${dp.round}P${dp.pick}${abbrev ? ` · ${abbrev}` : ""}`,
+				label: `${helpers.draftSlot(dp.round, dp.pick)}${abbrev ? ` · ${abbrev}` : ""}`,
 			};
 		});
 		const myNext = order.find((dp) => dp.tid === userTid);
@@ -436,7 +436,7 @@ const getStageInfo = async (): Promise<StageInfo | undefined> => {
 
 		return {
 			nextStep: overallPickNumber(next, numActiveTeams),
-			nextLabel: `R${next.round}P${next.pick}`,
+			nextLabel: helpers.draftSlot(next.round, next.pick),
 			onClockUser: userTids.includes(next.tid),
 			onClockTid: next.tid,
 			waypoints: uniqueWaypoints,
