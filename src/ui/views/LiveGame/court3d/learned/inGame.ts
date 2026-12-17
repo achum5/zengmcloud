@@ -385,35 +385,10 @@ export const learnedFrames = (
 			near(g)
 		) {
 			got = g.frames;
-			(globalThis as any).__lrnG = g;
 		}
 	}
 	if (!got) {
-		(globalThis as any).__lrnDbg?.push({ ok: false, n });
 		return undefined;
-	}
-	{
-		const sg = rimX(win.team) > COURT_W / 2 ? -1 : 1;
-		const bk = (x: number, y: number) =>
-			sg < 0 ? [COURT_W - x, COURT_H - y] : [x, y];
-		const G = (globalThis as any).__lrnG;
-		(globalThis as any).__lrnDbg?.push({
-			ok: true,
-			n,
-			acts: (G?.actions ?? []).map((a: any) => {
-				const f = Math.min(n, Math.round(a.t * 10));
-				return {
-					ty: a.ty,
-					cov: a.cov,
-					f,
-					men: a.men.map((m: number) =>
-						m >= 0
-							? [pids[m], ...bk(got![f]!.xy[2 * m]!, got![f]!.xy[2 * m + 1]!)]
-							: null,
-					),
-				};
-			}),
-		});
 	}
 	// Back to the court, every half tenth: between two of the engine's
 	// frames, the curve through the four about them.

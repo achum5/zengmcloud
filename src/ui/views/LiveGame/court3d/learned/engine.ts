@@ -3917,7 +3917,7 @@ export const playLearned = (
 			// coming to the ball in a show or trap, the help leaving his man
 			// as it is run, held off. The man on the ball stays kept to his:
 			// freed, he went under screens no more often, NBA on-ball men 27%.)
-			const placedNow = WPS[i]! <= t && t < WPD[i]!;
+			const placedNow = WPS[i]! >= 0 && WPS[i]! <= t && t < WPD[i]!;
 			if (
 				cH === 0 &&
 				obW > 0 &&
