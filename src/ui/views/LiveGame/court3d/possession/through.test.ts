@@ -1832,16 +1832,21 @@ test("a drive already at pace carries through a waypoint without delaying pickup
 });
 
 test("a continuous drive shares time across unevenly spaced waypoints", () => {
-	for (const waypoint of [300, 2800]) {
+	for (const [waypoint, pickup] of [
+		[300, 3400],
+		[2800, 3400],
+		[300, 1600],
+		[1100, 1600],
+	] as const) {
 		const drive = track([
 			{ ...run(0, waypoint, 38, 32), anim: "dribble" },
-			{ ...run(waypoint, 3400, 32, 22), anim: "dribble", v1: 5.7 },
+			{ ...run(waypoint, pickup, 32, 22), anim: "dribble", v1: 5.7 },
 		]);
 		const tracks = new Map([[1, drive]]);
 		assert.strictEqual(throughDrives(tracks), 1);
 		const [a, b] = drive.moves;
 		assert.strictEqual(a!.t1, b!.t0);
-		assert.strictEqual(b!.t1, 3400);
+		assert.strictEqual(b!.t1, pickup);
 		assert.strictEqual(b!.v1, 5.7);
 		for (const m of drive.moves) {
 			const shape = runShape(m.from.x - m.to.x, (m.t1 - m.t0) / 1000, m.v0, m.v1);
@@ -1849,7 +1854,11 @@ test("a continuous drive shares time across unevenly spaced waypoints", () => {
 			assert.closeTo(shape.v0, m.v0 ?? 0, 1e-6);
 			assert.closeTo(shape.v1, m.v1!, 1e-6);
 		}
-		assert.closeTo(3400 - a!.t0, runMs(16, 18, 0, 1, 5.7), 0.01);
+		if (pickup === 1600) {
+			assert.strictEqual(a!.t0, 0);
+		} else {
+			assert.closeTo(pickup - a!.t0, runMs(16, 18, 0, 1, 5.7), 0.01);
+		}
 		assert.strictEqual(throughDrives(tracks), 0);
 	}
 });

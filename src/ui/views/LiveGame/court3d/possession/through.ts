@@ -2845,25 +2845,42 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			// Spend spare time on rushed legs before delaying the start.
 			// Only share time through a moving join. A plant or gap ends
 			// the budget, and a stretch already short of time keeps its timing.
+			let delay = 0;
+			let spare = 0;
+			let needed = 0;
 			let start = 0;
-			let balance = 0;
+			const groups: { start: number; end: number; share: number }[] = [];
 			for (let q = 0; q < legs.length; q++) {
-				balance += savings[q]!;
+				spare += Math.max(0, savings[q]!);
+				needed += Math.max(0, -savings[q]!);
 				if (q + 1 < legs.length && speeds[q + 1]! > 0) {
 					continue;
 				}
-				if (balance < 0) {
+				if (spare < needed) {
 					savings.fill(0, start, q + 1);
+				} else {
+					delay += spare - needed;
+					if (spare > 0) {
+						groups.push({ start, end: q, share: needed / spare });
+					}
 				}
 				start = q + 1;
-				balance = 0;
+				spare = 0;
+				needed = 0;
 			}
-			const delay = savings.reduce((sum, saved) => sum + saved, 0);
-			// A drive already at pace still needs continuous velocity. Keep
-			// its timing and reject joins that would force the evaluator
-			// to fall back to a different constant speed on either side.
-			const retime = delay > DRIVE_SLACK;
-			if (!retime) {
+			// The slack threshold controls the first step only. With fixed
+			// endpoints, borrow just enough from the longer legs to cover
+			// each deficit, in proportion to their available time.
+			const delayStart = delay > DRIVE_SLACK;
+			if (!delayStart) {
+				for (const group of groups) {
+					for (let q = group.start; q <= group.end; q++) {
+						if (savings[q]! > 0) {
+							savings[q] = savings[q]! * group.share;
+						}
+					}
+				}
+				// Check continuity at the proposed durations before committing.
 				let carries = false;
 				const fits = legs.every((o, q) => {
 					const entering = speeds[q]! > 0;
@@ -2874,7 +2891,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					carries = true;
 					const v0 = o.v0 ?? speeds[q]!;
 					const v1 = o.v1 ?? speeds[q + 1]!;
-					const shape = runShape(len(o), (o.t1 - o.t0) / 1000, v0, v1);
+					const shape = runShape(len(o), (o.t1 - o.t0 - savings[q]!) / 1000, v0, v1);
 					return shape.v0 === v0 && shape.v1 === v1;
 				});
 				if (!carries || !fits) {
@@ -2885,14 +2902,14 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			let shift = 0;
 			for (let q = j; q >= i; q--) {
 				const o = moves[q]!;
-				const saved = retime ? savings[q - i]! : 0;
+				const saved = savings[q - i]!;
 				const entry = speeds[q - i]!;
 				if (entry > 0) {
 					moves[q - 1]!.v1 = entry;
 					o.v0 = entry;
 				}
 				o.t1 += shift;
-				shift += saved;
+				shift = !delayStart && entry === 0 ? 0 : shift + saved;
 				o.t0 += shift;
 			}
 			n++;
