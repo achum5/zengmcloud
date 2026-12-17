@@ -26,6 +26,14 @@ import {
 	lapAt,
 } from "./cameraHold.ts";
 import {
+	IN_HANDS_FINGERS,
+	IN_HANDS_FLARE,
+	IN_HANDS_WRIST,
+	inHandsAt,
+	inHandsPoint,
+	inHandsWay,
+} from "./inHands.ts";
+import {
 	BASE_IDS,
 	BASES as JUMPER_BASES,
 	baseKeys,
@@ -190,6 +198,10 @@ export type Pose = {
 	// (see cameraHold.ts).
 	camera: number;
 	cameraLap: number;
+	// Something held up in both hands to look at (0 to 1): his phone, his
+	// cards - its face to his eyes, its foot in his hands, its middle where
+	// claspOut and claspUp put his hands together (see inHands.ts).
+	inHands: number;
 	// His face: grinning (0 to 1), and shouting (0 to 1 - see yellOf in
 	// figure.ts).
 	grin: number;
@@ -269,6 +281,7 @@ const BASE: Pose = {
 	claspGrip: 0,
 	camera: 0,
 	cameraLap: 0,
+	inHands: 0,
 	grin: 0,
 	yell: 0,
 };
@@ -13278,20 +13291,28 @@ export const ANIMS = {
 			abF: 9,
 		}),
 	},
+	// Talking to somebody stood in front of him, as men do: his weight easy
+	// from leg to leg, his right hand coming up in front of his belt to make
+	// his point and going on with it, now and then his left with it for a
+	// beat; his left hand loose at his side the rest of the time - not both
+	// forearms held up in front of his chest the whole time, hands out like
+	// claws.
 	talk: {
 		kind: "loop",
-		n: 4,
-		fps: 2.2,
-		pose: (i) =>
-			pose({
-				shN: [44, 58, 50, 62][i]!,
-				elN: [70, 54, 80, 48][i]!,
-				wrN: 20,
-				shF: 24,
-				elF: 96,
-				abF: -8,
-				lean: 4,
-			}),
+		n: 6,
+		fps: 1.5,
+		pose: (i) => ({
+			...EASY_SWAY[[0, 1, 2, 3, 2, 1][i]!]!,
+			shN: [12, 30, 20, 36, 16, 26][i]!,
+			elN: [38, 70, 54, 78, 44, 62][i]!,
+			abN: [10, 14, 12, 16, 10, 13][i]!,
+			wrN: [6, 14, 8, 18, 6, 10][i]!,
+			shF: [8, 8, 10, 20, 9, 8][i]!,
+			elF: [16, 18, 20, 52, 22, 17][i]!,
+			abF: [9, 9, 10, 12, 9, 9][i]!,
+			lean: 3,
+			nod: [0, 3, -2, 2, 0, -1][i]!,
+		}),
 	},
 
 	// ---- the team plane (see teamDay/planeScene.ts) ----
@@ -13335,8 +13356,9 @@ export const ANIMS = {
 				wide: 0.6,
 			}),
 	},
-	// On his phone: sat forward of the back, his head down over his hands
-	// together in front of his belly, his thumbs going.
+	// On his phone: sat forward of the back, his head down over it, held in
+	// both hands in front of his belly (see inHands.ts), bobbing a little as
+	// his thumbs go.
 	planePhone: {
 		kind: "loop",
 		n: 4,
@@ -13349,12 +13371,9 @@ export const ANIMS = {
 				kneeF: 64,
 				lean: -4,
 				nod: 30,
-				clasp: 1,
-				claspOut: 0.82,
-				claspUp: -1.05,
-				claspApart: 0.1,
-				wrN: [0, 8, 2, 10][i]!,
-				wrF: [6, 0, 9, 2][i]!,
+				inHands: 1,
+				claspOut: 1.02,
+				claspUp: [-1.05, -1.03, -1.06, -1.02][i]!,
 				wide: 0.45,
 			}),
 	},
@@ -13370,10 +13389,9 @@ export const ANIMS = {
 			sat({
 				lean: [15, 16, 15, 14][i]!,
 				nod: [16, 18, 4, 14][i]!,
-				clasp: 1,
+				inHands: 1,
 				claspOut: 1.36,
 				claspUp: -0.72,
-				claspApart: 0.3,
 				wrN: [0, 6, 2, 4][i]!,
 				grin: [0.2, 0.3, 0.5, 0.2][i]!,
 			}),
@@ -13381,7 +13399,7 @@ export const ANIMS = {
 
 	// Stood on his phone, as a front office man is on a deadline day (see
 	// teamDay/warRoomScene.ts): his head down over it in both hands in front
-	// of his belly, his thumbs going, his weight on one leg.
+	// of his belly (see inHands.ts), his thumbs going, his weight on one leg.
 	standPhone: {
 		kind: "loop",
 		n: 4,
@@ -13389,12 +13407,9 @@ export const ANIMS = {
 		pose: (i) =>
 			stood({
 				nod: 26,
-				clasp: 1,
-				claspOut: 0.8,
-				claspUp: -0.85,
-				claspApart: 0.12,
-				wrN: [0, 8, 2, 10][i]!,
-				wrF: [6, 0, 9, 2][i]!,
+				inHands: 1,
+				claspOut: 1.0,
+				claspUp: [-0.85, -0.83, -0.86, -0.82][i]!,
 			}),
 	},
 
@@ -16894,7 +16909,8 @@ const skeletonOf = (b: Body, q0: Posed): Skeleton => {
 		q.clasp ||
 		q.nod ||
 		q.camera ||
-		q.cameraLap
+		q.cameraLap ||
+		q.inHands
 	) {
 		armR = gestured(b, q, chest, head, armR, -1, legL, lap);
 		armL = gestured(b, q, chest, head, armL, 1, legL, lap);
@@ -17260,9 +17276,109 @@ const flared = (arm: Limb, deg: number, side: 1 | -1): Limb => {
 // (The wrist on his hip: back a touch from his side, out past his hip joint,
 // up at his waist - from his hips' middle, feet.)
 const ON_HIP = { f: -0.08, s: 0.26, u: 0.34 };
-// (The wrist of a folded arm: in front of his chest, across at the other
-// arm, so far below his shoulders - the right forearm over the left.)
-const FOLD = { f: 0.4, s: 0.12, u: 0.6, under: 0.14 };
+// HIS ARMS FOLDED, as a man folds them: both forearms across the bottom of
+// his chest, all but level, one over the other - his right over his left -
+// each wrist at the other arm, its elbow come in and forward to bring it
+// there; his right hand round the outside of his left arm above its elbow,
+// its fingers back round it, his left hand tucked in under his right arm
+// against his side. Worked out in his chest's own frame (up his spine, and
+// square to it forward), so leant back in a seat they lie on his chest as
+// they do stood - not out in front of him. Each as a share of him: across,
+// of the width of his shoulders; down from the top of his chest, of his
+// upper arm (his shoulders' drop besides); out in front, his chest's
+// half-depth and so many of his forearm's thicknesses (the left against
+// him, the right on it); which way his elbow goes (forward, out to its own
+// side, down - the bones' lengths put it on that side of the line from his
+// shoulder to his wrist); and his hand off his wrist - back, out toward the
+// other arm, up.
+const FOLD = {
+	across: 0.38,
+	down: 0.62,
+	underDown: 0.25,
+	under: 1,
+	over: 2,
+	elbow: { fwd: 0.45, out: 0.55, down: 1 },
+	hand: { back: 0.62, out: 0.7, up: -0.2 },
+	tuck: { back: 0.3, out: 0.9, up: 0.3 },
+} as const;
+const foldedArm = (
+	b: Body,
+	chest: V3,
+	pelvis: V3,
+	side: 1 | -1,
+	lap: number,
+): Limb => {
+	// (His spine, and forward square to it.)
+	const sf = chest.f - pelvis.f;
+	const su = chest.u - pelvis.u;
+	const sl = Math.hypot(sf, su) || 1;
+	const upF = sf / sl;
+	const upU = su / sl;
+	const over = side < 0;
+	// (A way in his chest's frame, as his.)
+	const way = (f: number, s: number, u: number) =>
+		v3(upU * f + upF * u, s, -upF * f + upU * u);
+	const down =
+		b.shoulderDrop + b.upper * (FOLD.down + (over ? 0 : FOLD.underDown));
+	const out = b.depth / 2 + b.foreR * (over ? FOLD.over : FOLD.under);
+	const d0 = way(out, -side * b.shoulderW * FOLD.across, -down);
+	const root = shoulderOf(b, chest, side);
+	let end = v3(chest.f + d0.f, d0.s, chest.u + d0.u + lap);
+	// The elbow from the bones' lengths, on the side of the line from his
+	// shoulder to his wrist his elbow goes.
+	const L1 = b.upper;
+	const L2 = b.fore;
+	let tf = end.f - root.f;
+	let ts = end.s - root.s;
+	let tu = end.u - root.u;
+	let dl = Math.hypot(tf, ts, tu) || 1;
+	const D = Math.min(L1 + L2 - 1e-3, Math.max(Math.abs(L1 - L2) + 1e-3, dl));
+	if (D !== dl) {
+		end = v3(
+			root.f + (tf * D) / dl,
+			root.s + (ts * D) / dl,
+			root.u + (tu * D) / dl,
+		);
+		tf = (tf * D) / dl;
+		ts = (ts * D) / dl;
+		tu = (tu * D) / dl;
+		dl = D;
+	}
+	const kf = tf / dl;
+	const ks = ts / dl;
+	const ku = tu / dl;
+	const x = (dl * dl + L1 * L1 - L2 * L2) / (2 * dl);
+	const h = Math.sqrt(Math.max(0, L1 * L1 - x * x));
+	const pole = way(FOLD.elbow.fwd, side * FOLD.elbow.out, -FOLD.elbow.down);
+	const pk = pole.f * kf + pole.s * ks + pole.u * ku;
+	let of = pole.f - kf * pk;
+	let os = pole.s - ks * pk;
+	let ou = pole.u - ku * pk;
+	const ol = Math.hypot(of, os, ou) || 1;
+	of /= ol;
+	os /= ol;
+	ou /= ol;
+	const mid = v3(
+		root.f + kf * x + of * h,
+		root.s + ks * x + os * h,
+		root.u + ku * x + ou * h,
+	);
+	// His hand round the other arm (his right) or in under it (his left).
+	const w = over ? FOLD.hand : FOLD.tuck;
+	const hd = way(-w.back, -side * w.out, w.up);
+	const hl = Math.hypot(hd.f, hd.s, hd.u) || 1;
+	const reach = b.handR * 2.2;
+	return {
+		root,
+		mid,
+		end,
+		tip: v3(
+			end.f + (hd.f / hl) * reach,
+			end.s + (hd.s / hl) * reach,
+			end.u + (hd.u / hl) * reach,
+		),
+	};
+};
 // One arm going over into another, `w` of the way: the wrist moved along
 // from where it was to where it goes, and the arm put back together to it -
 // each bone its own length all the way, the elbow out the way the two have
@@ -17406,13 +17522,7 @@ const shapedArm = (
 		out = mixArm(out, flared(armTo(b, chest, at, -30, side), 80, side), hip);
 	}
 	if (fold > 0) {
-		const sh = shoulderOf(b, chest, side);
-		const at = v3(
-			chest.f + FOLD.f,
-			-side * FOLD.s,
-			sh.u - FOLD.u - (side > 0 ? FOLD.under : 0) + lap,
-		);
-		out = mixArm(out, flared(armTo(b, chest, at, 40, side), 70, side), fold);
+		out = mixArm(out, foldedArm(b, chest, pelvis, side, lap), fold);
 	}
 	if (tee > 0) {
 		// The T: his right hand the bar of it, flat across in front of his
@@ -17485,6 +17595,7 @@ const handAt = (
 const AT_FACE = { f: 0.7, s: 0.08, lo: 1.35, hi: 0.55, across: 0.3 };
 const AT_HEART = { f: 0.42, s: 0.04, u: 0.48, lower: 0.18 };
 const CLASP_S = 0.07;
+const CLASP_LOW = { apart: 0.08, over: 0.07 };
 const gestured = (
 	b: Body,
 	q: Pose,
@@ -17523,9 +17634,13 @@ const gestured = (
 		// (Up at his chin, pressed together, the fingers up; down at his
 		// middle, at the buttons of his jacket, across.)
 		const low = Math.min(1, Math.max(0, (-q.claspUp - 0.4) / 0.5));
+		// (Low, one hand in the other: his right over his left, in front of
+		// it, round it - the wrists apart so the fingers end on the other
+		// hand, not past it.)
+		const over = side < 0 ? CLASP_LOW.over : 0;
 		const at = v3(
-			chest.f + q.claspOut,
-			side * (CLASP_S + q.claspApart / 2),
+			chest.f + q.claspOut + over * low,
+			side * (CLASP_S + q.claspApart / 2 + CLASP_LOW.apart * low),
 			chest.u - b.shoulderDrop + q.claspUp + lap * low,
 		);
 		// (Gripping something by its top: the fingers over it and down.)
@@ -17545,6 +17660,34 @@ const gestured = (
 				side,
 			),
 			q.clasp,
+		);
+	}
+	if (q.inHands > 0) {
+		// Held up in both hands, its face to his eyes: each wrist under a
+		// side of its foot, the fingers up behind it.
+		const low = Math.min(1, Math.max(0, (-q.claspUp - 0.4) / 0.5));
+		const r = b.headR;
+		const fr = inHandsAt(
+			v3(
+				chest.f + q.claspOut,
+				0,
+				chest.u - b.shoulderDrop + q.claspUp + lap * low,
+			),
+			v3(head.f + r * EYE_OF_HEAD.f, 0, head.u + r * EYE_OF_HEAD.u),
+		);
+		const w = IN_HANDS_WRIST;
+		const g = IN_HANDS_FINGERS;
+		out = mixArm(
+			out,
+			handAt(
+				b,
+				chest,
+				inHandsPoint(fr, v3(w.f, side * w.s, w.u)),
+				inHandsWay(fr, v3(g.f, side * g.s, g.u)),
+				IN_HANDS_FLARE,
+				side,
+			),
+			q.inHands,
 		);
 	}
 	if (q.camera > 0) {

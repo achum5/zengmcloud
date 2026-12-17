@@ -1927,6 +1927,7 @@ export const prepGpu = (
 					[-cam.fwd.x / h, -cam.fwd.y / h, 0],
 					[cam.right.x, cam.right.y, cam.right.z],
 					f.venue?.tint ?? WHITE,
+					cam.pos,
 				);
 				menUnknown(g, true);
 				lap("gear");

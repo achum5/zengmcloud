@@ -7,6 +7,7 @@
 // color: where it is in his hand, as his hand is posed.
 
 import { BENCH_WATCHING } from "./benchLife.ts";
+import { inHandsOf } from "./inHands.ts";
 import type { PlayerState } from "./evaluate.ts";
 import type { HandGrip } from "./sculpt.ts";
 import {
@@ -28,7 +29,17 @@ const IN_HAND: Partial<
 	benchTowel: { piece: "towel", from: 0.17, to: 0.86 },
 	benchUpTowel: { piece: "towel", from: 0, to: 2 },
 };
-export const HOLDING: ReadonlySet<string> = new Set(Object.keys(IN_HAND));
+// And held up in both hands to look at (see inHands.ts), all the while:
+// his phone, his hand of cards.
+const UP_IN_HANDS: Partial<Record<AnimName, "phone" | "cards">> = {
+	planePhone: "phone",
+	standPhone: "phone",
+	planeCards: "cards",
+};
+export const HOLDING: ReadonlySet<string> = new Set([
+	...Object.keys(IN_HAND),
+	...Object.keys(UP_IN_HANDS),
+]);
 // His towel in his hand now (the white one round his neck, if he wears
 // one - see wornBy - taken off it for this). (Its white.)
 export const TOWEL_WHITE = [0.93, 0.93, 0.91] as const;
@@ -68,6 +79,11 @@ export const heldBy = (
 	out: Float32Array,
 	o = 0,
 ): string | undefined => {
+	const up = UP_IN_HANDS[st.anim];
+	if (up) {
+		const fr = inHandsOf(sk);
+		return put(st, fr.o, fr.f, fr.u, color, out, o, up);
+	}
 	const h = IN_HAND[st.anim];
 	if (!h || st.phase < h.from || st.phase > h.to) {
 		return undefined;
@@ -106,14 +122,26 @@ export const heldBy = (
 	if (Math.hypot(X.f, X.s, X.u) < 1e-3) {
 		X = { f: 0, s: 1, u: 0 };
 	}
-	X = norm(X);
+	return put(st, grip, norm(X), Z, color, out, o, h.piece);
+};
+// (A piece's sixteen numbers: see heldBy.)
+const put = <P extends string>(
+	st: Pick<PlayerState, "x" | "y" | "z" | "yaw">,
+	at: V3,
+	X: V3,
+	Z: V3,
+	color: readonly [number, number, number],
+	out: Float32Array,
+	o: number,
+	piece: P,
+): P => {
 	out[o] = st.x;
 	out[o + 1] = st.y;
 	out[o + 2] = st.z;
 	out[o + 3] = st.yaw;
-	out[o + 4] = grip.f;
-	out[o + 5] = grip.s;
-	out[o + 6] = grip.u;
+	out[o + 4] = at.f;
+	out[o + 5] = at.s;
+	out[o + 6] = at.u;
 	out[o + 7] = color[0];
 	out[o + 8] = X.f;
 	out[o + 9] = X.s;
@@ -123,7 +151,7 @@ export const heldBy = (
 	out[o + 13] = Z.s;
 	out[o + 14] = Z.u;
 	out[o + 15] = color[2];
-	return h.piece;
+	return piece;
 };
 
 // HIS CHEST'S FRAME, as his body is carried in it (see meshBody.ts

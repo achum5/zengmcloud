@@ -99,7 +99,13 @@ type Held = {
 };
 // (And what only his own fingers show, held round what is in his hand: a
 // camera's grip, its lens under it or over it, a microphone's handle.)
-export type FingerGrip = HandGrip | "shutter" | "cradle" | "drape" | "mic";
+export type FingerGrip =
+	| HandGrip
+	| "shutter"
+	| "cradle"
+	| "drape"
+	| "mic"
+	| "inHands";
 const FIST = [1.5, 1.8, 1.15] as const;
 const STRAIGHT = [0.02, 0.04, 0.02] as const;
 // (His thumb over his fingers' middle bones, in a fist.)
@@ -132,6 +138,13 @@ export const HELD: Record<FingerGrip, Held> = {
 		fingers: (i) => [0.24 + 0.06 * i, 0.5 + 0.08 * i, 0.32 + 0.05 * i],
 		apart: 0.7,
 		thumb: THUMB_EASY,
+	},
+	// Laid flat on something - his chest, his face - or pressed to the
+	// other: his fingers together, all but straight, his thumb along them.
+	flat: {
+		fingers: (i) => [0.06 + 0.02 * i, 0.1, 0.06],
+		apart: 0.35,
+		thumb: { across: 0.08, out: -0.05, turn: 0, bend: [0.1, 0.1] },
 	},
 	fist: { fingers: () => FIST, apart: 0.25, thumb: THUMB_IN },
 	point: {
@@ -182,6 +195,14 @@ export const HELD: Record<FingerGrip, Held> = {
 		fingers: (i) => [0.32 + 0.04 * i, 0.5, 0.32],
 		apart: 0.9,
 		thumb: THUMB_EASY,
+	},
+	// Something held up in both hands to look at - his phone, his cards
+	// (see inHands.ts): laid along his fingers behind it, all but straight
+	// under it, his thumb up over its face.
+	inHands: {
+		fingers: (i) => [0.1 + 0.04 * i, 0.14, 0.08],
+		apart: 0.4,
+		thumb: { across: -0.05, out: 0.5, turn: -0.25, bend: [0.1, 0.25] },
 	},
 	// Round a microphone's handle, his thumb up it.
 	mic: {

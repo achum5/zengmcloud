@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1509,
+		date: "2026-12-17",
+		text: "3D scenes: players and coaches stand and sit more like real people. Folded arms fold across the chest instead of crossing in an X, idle hands rest relaxed instead of stiff with the fingers spread, hands held in front rest one over the other, and talking hands stay low and easy. Anyone on his phone now holds an actual phone, and the card players on the plane hold their cards.",
+	},
+	{
 		n: 1508,
 		date: "2026-12-17",
 		text: "A game still to come now shows more in its quick look: each team's starting five, point guard to center, with every player's position, rating and PTS, REB, AST and PER, the two teams' per-game stats side by side, and how they've done against each other this season.",

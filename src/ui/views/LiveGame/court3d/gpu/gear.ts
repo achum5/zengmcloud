@@ -33,10 +33,11 @@ import { compileSoon, type Prog } from "./gl.ts";
 // And from the same program, the same way, what the men on the bench pick
 // up (tools/court3d-arena/held.py, its own file): a squeeze bottle brought
 // up to drink from, a towel - each in his hand as his hand has it (see
-// benchHeld.ts); its body or the towel in his team's color.
+// benchHeld.ts); its body or the towel in his team's color. And what a man
+// holds up in both hands to look at (see inHands.ts): his phone, his cards.
 
 // The materials, by number (as gear.py's MATS has them - and held.py's,
-// the same and three more).
+// the same and four more).
 export const GEAR_MATERIALS = [
 	"body",
 	"rubber",
@@ -56,6 +57,7 @@ export const GEAR_MATERIALS = [
 	"own",
 	"ownHard",
 	"white",
+	"cardBack",
 ] as const;
 type GearMaterial = (typeof GEAR_MATERIALS)[number];
 const N = GEAR_MATERIALS.length;
@@ -81,6 +83,7 @@ const ALBEDO: Record<GearMaterial, [string, number]> = {
 	own: ["#808080", REAL_CLOTH],
 	ownHard: ["#808080", REAL_LEATHER],
 	white: ["#e8e8e4", REAL_LEATHER],
+	cardBack: ["#2f4f9a", REAL_LEATHER],
 };
 // The materials colored as each one is (its team's), from its numbers
 // (see PER_ONE): these two.
@@ -204,7 +207,7 @@ export const mergeGear = (gears: readonly Gear[]): Gear => {
 // then) - and what the bench picks up, if it comes.
 const FILES = [
 	{ name: "gear", v: 2 },
-	{ name: "held", v: 2 },
+	{ name: "held", v: 3 },
 ] as const;
 const files: { loading?: boolean; loaded?: Gear; failed?: number }[] =
 	FILES.map(() => ({}));
@@ -374,6 +377,7 @@ uniform mat4 uM;
 uniform float uUnit;
 uniform float uLift;
 out vec3 vN;
+out vec3 vW;
 out float vLight;
 flat out int vMat;
 flat out vec3 vOwn;
@@ -388,6 +392,7 @@ void main() {
 	float s = sin(iAt.w);
 	vec3 w = vec3(iAt.x + q.x * c + q.y * s, iAt.y + q.x * s - q.y * c, iAt.z + q.z + uLift);
 	vN = vec3(n.x * c + n.y * s, n.x * s - n.y * c, n.z);
+	vW = w;
 	vLight = aMa.y / 255.0;
 	vMat = int(aMa.x + 0.5);
 	vOwn = vec3(iO.w, iX.w, iZ.w);
@@ -397,6 +402,7 @@ const FRAG = `#version 300 es
 precision highp float;
 precision highp int;
 in vec3 vN;
+in vec3 vW;
 in float vLight;
 flat in int vMat;
 flat in vec3 vOwn;
@@ -405,6 +411,7 @@ uniform int uKind[${N}];
 uniform vec3 uToward;
 uniform vec3 uRight;
 uniform vec3 uTint;
+uniform vec3 uEye;
 uniform int uFloor;
 out vec4 oCol;
 ${REAL_LIT}
@@ -421,8 +428,10 @@ void main() {
 		// (A screen: its own light.)
 		c = a;
 	} else {
+		// (Its side the camera sees: a face seen from behind - a towel's
+		// inside, a card's - lit as the side of it toward the camera.)
 		vec3 n = normalize(vN);
-		if (dot(n, uToward) < -0.2) {
+		if (dot(n, uEye - vW) < 0.0) {
 			n = -n;
 		}
 		c = realLit(
@@ -582,7 +591,8 @@ export const gearReady = (gl: WebGL2RenderingContext): GearGl | undefined => {
 // floor), then all of it solid, written so the men drawn after go behind
 // what is in front of them. `ones` each piece where it is; `toward` the way
 // to the camera across the floor, `right` the camera's right (the world's);
-// `tint` a room's light on it (see scene.ts Venue.tint).
+// `tint` a room's light on it (see scene.ts Venue.tint); `eye` where the
+// camera is.
 export const gearDraw = (
 	gl: WebGL2RenderingContext,
 	g: GearGl,
@@ -591,6 +601,7 @@ export const gearDraw = (
 	toward: readonly [number, number, number],
 	right: readonly [number, number, number],
 	tint: readonly number[],
+	eye: { x: number; y: number; z: number },
 ) => {
 	if (ones.length === 0) {
 		return;
@@ -635,6 +646,7 @@ export const gearDraw = (
 	gl.uniform3f(u("uToward"), toward[0], toward[1], toward[2]);
 	gl.uniform3f(u("uRight"), right[0], right[1], right[2]);
 	gl.uniform3f(u("uTint"), tint[0]!, tint[1]!, tint[2]!);
+	gl.uniform3f(u("uEye"), eye.x, eye.y, eye.z);
 	gl.enable(gl.DEPTH_TEST);
 	gl.depthFunc(gl.LEQUAL);
 	gl.disable(gl.CULL_FACE);

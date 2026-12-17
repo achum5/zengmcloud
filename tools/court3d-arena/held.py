@@ -3,15 +3,18 @@
 # pull-up spout) brought up to drink from, and a towel hanging from his
 # fist, to wipe his face with or swing over his head - drawn on the graphics
 # card among the men (see src/ui/views/LiveGame/court3d/gpu/gear.ts, its
-# "held" set): each in his hand as his hand has it (see benchHeld.ts).
+# "held" set): each in his hand as his hand has it (see benchHeld.ts). And
+# what a man holds up in both hands to look at (see inHands.ts): his phone,
+# his hand of cards.
 #
 # They move with the men, so no light is baked into a picture as the arena's
 # props' is: each point keeps only how much of the light from all round it
 # the rest of the piece leaves it (Cycles' ambient occlusion), and the
 # building's lights are put on as the men's are, as it is drawn. Made of the
-# photographers' gear's materials (gear.py) and three more of its own: the
+# photographers' gear's materials (gear.py) and four more of its own: the
 # team's color, as cloth and as plastic (each one's color its man's team's,
-# as it is drawn), and white plastic.
+# as it is drawn), white plastic, and the blue of a card's back (the
+# plane's deck: tools/team-day/plane.py).
 #
 #   python runbpy.py tools/court3d-arena/held.py -- <out dir>
 #     TORSO=torso.json: the typical man's shoulders, for the towel worn
@@ -69,6 +72,7 @@ MATS = [
     ("own", "#2456a8", 0.9, 0.0),
     ("ownHard", "#2456a8", 0.3, 0.0),
     ("white", "#e8e8e4", 0.35, 0.0),
+    ("cardBack", "#2f4f9a", 0.45, 0.0),
 ]
 MAT = {m[0]: i for i, m in enumerate(MATS)}
 
@@ -350,12 +354,115 @@ def worn():
     return pc
 
 
+# ---- held up in both hands to look at -----------------------------------------
+#
+# What a man holds up in front of him in both hands, its face to his eyes
+# (see inHands.ts): his phone, his hand of cards. Each in its own frame: x
+# up its length from its middle, y to its left, z out of its face - his
+# hands round the sides of its foot.
+
+
+def slab(pc, outline, z0, z1, mats, bevel=0.0):
+    """A flat piece cut out of `outline` ((x, y) round it, counterclockwise
+    seen from its face): from z0 (its back) to z1 (its face), its edges
+    rounded off `bevel`; `mats` its back, its sides, its face. Its face's
+    first index, so it can be cut into."""
+    cx = sum(p[0] for p in outline) / len(outline)
+    cy = sum(p[1] for p in outline) / len(outline)
+
+    def ring(z, inset):
+        out = []
+        for x, y in outline:
+            dx, dy = x - cx, y - cy
+            d = math.hypot(dx, dy) or 1
+            out.append(pc.bm.verts.new((x - dx / d * inset, y - dy / d * inset, z)))
+        return out
+
+    b = bevel
+    rings = [ring(z0, b), ring(z0 + b, 0)] if b else [ring(z0, 0)]
+    rings += [ring(z1 - b, 0), ring(z1, b)] if b else [ring(z1, 0)]
+    back = pc.bm.faces.new(list(reversed(rings[0])))
+    back.material_index = MAT[mats[0]]
+    n = len(outline)
+    for A, B in zip(rings, rings[1:]):
+        for k in range(n):
+            j = (k + 1) % n
+            f = pc.bm.faces.new((A[k], A[j], B[j], B[k]))
+            f.material_index = MAT[mats[1]]
+    face = pc.bm.faces.new(rings[-1])
+    face.material_index = MAT[mats[2]]
+    return face
+
+
+def rounded(w, h, r, seg=5, at=(0.0, 0.0), turn=0.0):
+    """A rounded rectangle w (along x) by h (along y), its corners r round,
+    turned `turn` (radians) about `at` its middle: counterclockwise."""
+    pts = []
+    for cxs, cys, a0 in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)):
+        ox, oy = cxs * (w / 2 - r), cys * (h / 2 - r)
+        for k in range(seg + 1):
+            a = math.radians(a0 + 90 * k / seg)
+            pts.append((ox + r * math.cos(a), oy + r * math.sin(a)))
+    c, sn = math.cos(turn), math.sin(turn)
+    return [(at[0] + x * c - y * sn, at[1] + x * sn + y * c) for x, y in pts]
+
+
+# A phone (about 6 in by 3, a third of an inch thick): its face black glass,
+# lit, round a thin black edge; its sides metal; its back dark, the cameras
+# in a raised square at its top corner.
+PHONE_L, PHONE_W, PHONE_T = 0.5, 0.24, 0.03
+
+
+def phone():
+    pc = Piece("phone")
+    face = slab(pc, rounded(PHONE_L, PHONE_W, 0.036, 6), -PHONE_T / 2, PHONE_T / 2, ("body", "alu", "screen"), bevel=0.004)
+    # (Its lit screen, inside the black edge round it.)
+    r = bmesh.ops.inset_region(pc.bm, faces=[face], thickness=0.011, use_even_offset=True)
+    del r
+    face.material_index = MAT["glow"]
+    # (The cameras' square, at the top of its back, on its left seen from
+    # behind - and its two lenses.)
+    bump = rounded(0.1, 0.1, 0.022, 4, at=(PHONE_L / 2 - 0.065, -(PHONE_W / 2 - 0.065)))
+    slab(pc, bump, -PHONE_T / 2 - 0.007, -PHONE_T / 2 + 0.001, ("glass", "body", "body"))
+    for dx, dy in ((0.022, 0.0), (-0.022, 0.0)):
+        cx, cy = PHONE_L / 2 - 0.065 + dx, -(PHONE_W / 2 - 0.065) + dy
+        lens = [(cx + 0.016 * math.cos(2 * math.pi * k / 12), cy - 0.016 * math.sin(2 * math.pi * k / 12)) for k in range(12)]
+        slab(pc, lens, -PHONE_T / 2 - 0.011, -PHONE_T / 2 - 0.006, ("lensBlack", "metal", "metal"))
+    bmesh.ops.recalc_face_normals(pc.bm, faces=pc.bm.faces[:])
+    return pc
+
+
+# His hand of cards (each 2 1/2 in by 3 1/2): seven of them fanned from a
+# point low between his hands, each a little in front of the one to its
+# left (seen from his eyes), their backs blue.
+CARD_L, CARD_W, CARD_T = 0.29, 0.208, 0.003
+# (Each this far in front of the last - clear of it at the file's fineness,
+# 1/1024 ft, so the two never show through each other.)
+CARD_STEP = 0.009
+FAN_AT, FAN_EACH, FAN_N = -0.02, math.radians(12), 7
+
+
+def cards():
+    pc = Piece("cards")
+    for i in range(FAN_N):
+        k = i - (FAN_N - 1) / 2
+        a = k * FAN_EACH
+        mid = (0.115, 0.0)
+        at = (FAN_AT + mid[0] * math.cos(a), mid[0] * math.sin(a))
+        z = -k * CARD_STEP
+        slab(pc, rounded(CARD_L, CARD_W, 0.016, 3, at=at, turn=a), z - CARD_T / 2, z + CARD_T / 2, ("cardBack", "white", "white"))
+    bmesh.ops.recalc_face_normals(pc.bm, faces=pc.bm.faces[:])
+    return pc
+
+
 # Each piece: where his right hand holds it, where it stands on the floor
 # (its foot), and its business end (the spout's tip) - its own frame.
 PIECES = [
     (bottle(), (0, 0, 0), (0, 0, BOTTLE_FOOT), (0, 0, BOTTLE_TIP)),
     (towel(), (0, 0, 0), (0, 0, -TOWEL_L), (0, 0, 0)),
     (worn(), (0, 0, 0), (0, 0, -1.0), (0, 0, 0)),
+    (phone(), (0, 0, 0), (-PHONE_L / 2, 0, 0), (PHONE_L / 2, 0, 0)),
+    (cards(), (0, 0, 0), (FAN_AT, 0, 0), (FAN_AT + CARD_L, 0, 0)),
 ]
 
 
@@ -441,8 +548,15 @@ if PREVIEW:
 # How much of the light from all round each corner of each face the rest of
 # its piece leaves it: Cycles' ambient occlusion, baked onto the corners. The
 # file as gear.py's (see gear.ts), none of it with a floor round it.
+# (Cards stacked in a fan hide each other's corners, where the light is
+# kept: their faces, between, left as lit as the open air.)
+OPEN_AIR = {"cards": 0.92}
+
+
 def bake_ao(ob):
     me = ob.data
+    if ob.name in OPEN_AIR:
+        return np.full(len(me.loops), OPEN_AIR[ob.name], dtype=np.float32)
     attr = me.color_attributes.new("ao", "FLOAT_COLOR", "CORNER")
     me.color_attributes.active_color = attr
     for o in scene.objects:

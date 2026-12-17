@@ -79,6 +79,7 @@ import {
 } from "./meshBody.ts";
 import { armMoved, palmClear, rodClear } from "./contact.ts";
 import { handsKeptOff } from "./handsOff.ts";
+import { IN_HANDS_PALM, inHandsOf } from "./inHands.ts";
 import { isJumperAnim, jumperTimingOf, type JumperAnim } from "./jumpers.ts";
 import { HAND_META } from "./handMesh.meta.ts";
 import type { FingersOn } from "./handRig.ts";
@@ -1813,7 +1814,223 @@ const clasped = (st: PlayerState, which: "R" | "L") => {
 		st.phase < at[1]
 	);
 };
-const gripFor = (st: PlayerState, which: "R" | "L", holding: boolean): Grip => {
+// IN PLAY: what a man does with the ball live - on it, off it, after it -
+// his hands ready for it, or for his man (open, his fingers spread), where
+// nothing else says how they are held. Anything else a man does - sat, stood
+// about, talking, in a room, on a stage - his hands are relaxed as a
+// man's at rest are (his fingers a little curled), but thrown up over his
+// shoulders: open.
+const IN_PLAY = new Set<string>([
+	"block",
+	"blockSwat",
+	"blockTwo",
+	"board",
+	"boardHigh",
+	"boardOne",
+	"boardSplit",
+	"boardTuck",
+	"boxOut",
+	"boxOutHigh",
+	"boxOutWide",
+	"bump",
+	"callBall",
+	"carry",
+	"catch",
+	"catchHigh",
+	"catchLow",
+	"chargeDown",
+	"chargeDownFold",
+	"closeout",
+	"contest",
+	"contestFace",
+	"contestTwo",
+	"crossBackL",
+	"crossBackR",
+	"crossBackWrapL",
+	"crossBackWrapR",
+	"crossFrontL",
+	"crossFrontR",
+	"crossFrontWideL",
+	"crossFrontWideR",
+	"crossLegsL",
+	"crossLegsLowL",
+	"crossLegsLowR",
+	"crossLegsR",
+	"dribble",
+	"dribbleHesi",
+	"dribbleHesiBack",
+	"dribbleIdle",
+	"dribbleIdleLow",
+	"dribbleIdleRock",
+	"dribbleInOutBigL",
+	"dribbleInOutBigR",
+	"dribbleInOutL",
+	"dribbleInOutR",
+	"dribbleJab",
+	"dribbleJabDeep",
+	"dribbleRocker",
+	"dribbleShake",
+	"dribbleWalk",
+	"dunk",
+	"dunk1",
+	"dunk1Wing",
+	"dunk360",
+	"dunkKnee",
+	"dunkPump",
+	"dunkPump1",
+	"euroStep",
+	"euroStepHigh",
+	"fade",
+	"fadeOne",
+	"fight",
+	"fingerRoll",
+	"floater",
+	"floaterKick",
+	"guard",
+	"hack",
+	"hackBody",
+	"hackHandsUp",
+	"hackTwo",
+	"heave",
+	"help",
+	"hold",
+	"hook",
+	"hookSky",
+	"jab",
+	"jabRip",
+	"laneSet",
+	"laneSetHips",
+	"laneSetUp",
+	"layup",
+	"layupClutch",
+	"layupHop",
+	"pass",
+	"passBehind",
+	"passBounce",
+	"passBouncePush",
+	"passBounceSnap",
+	"passNoLook",
+	"passOutlet",
+	"passOverhead",
+	"passPush",
+	"passSnap",
+	"pickup",
+	"poke",
+	"pokeChop",
+	"pokeSwipe",
+	"post",
+	"postUp",
+	"postUpSeal",
+	"postUpTarget",
+	"powerLayup",
+	"protest",
+	"protestArm",
+	"protestShrug",
+	"protestUp",
+	"reach",
+	"reachSwipe",
+	"ready",
+	"rebound",
+	"reverseLayup",
+	"scoop",
+	"screen",
+	"screenChest",
+	"screenWide",
+	"setShot",
+	"setShotDeep",
+	"shimmy",
+	"shoot",
+	"shootHigh",
+	"shootHighKick",
+	"shootHighSplit",
+	"shootKick",
+	"shootLeanL",
+	"shootLeanR",
+	"shootPush",
+	"shootQuick",
+	"shootQuickKick",
+	"shootQuickSplit",
+	"shootSplit",
+	"shotFake",
+	"shotFakeBig",
+	"shuffle",
+	"sideStep",
+	"signalBlock",
+	"signalHit",
+	"signalHold",
+	"signalSide",
+	"slide",
+	"snatch",
+	"spinMove",
+	"spinMoveDeep",
+	"spotUp",
+	"spotUpLow",
+	"stance",
+	"stanceDeny",
+	"stanceHands",
+	"stancePoint",
+	"stanceWide",
+	"stepBack",
+	"stepBackLow",
+	"strip",
+	"stumble",
+	"takeCharge",
+	"takeChargeFold",
+	"tip",
+	"tipSet",
+	"tipShot",
+	"tomahawk",
+	"tomahawkTwo",
+	"toss",
+	"triple",
+	"tripleHigh",
+	"tripleSweep",
+	"waveBall",
+	"windmill",
+]);
+// WHERE HIS POSE PUTS HIS HAND, ITS SHAPE THERE (see poses.ts): folded, his
+// right round his left arm, his left tucked in under his right; laid on his
+// knee, his hip, someone's back, his head - or his hands together low in
+// front of him - relaxed over it; flat on his chest, over his face or eyes,
+// pressed together under his chin, in the T of a timeout - flat, his
+// fingers together. (Gripping something held up in front of him, as
+// handAt has it.) Undefined: nothing of his pose's at it.
+const PLACED_AT = 0.5;
+// (Thrown up: his wrist so far over his shoulder, of his upper arm - up
+// over his head, not at his chin making a point.)
+const RAISED = 0.6;
+// (`near`: his right hand, the pose's near side - its sides already his
+// own, turned the other way round or not: see poses.ts mirror.)
+const placedGrip = (q: Pose, near: boolean): Grip | undefined => {
+	const own = (n: number, f: number) => (near ? n : f) > PLACED_AT;
+	if (own(q.foldN, q.foldF)) {
+		return near ? "clasp" : "relaxed";
+	}
+	if (own(q.heartN, q.heartF) || own(q.faceN, q.faceF) || own(q.teeN, q.teeF)) {
+		return "flat";
+	}
+	if (q.clasp > PLACED_AT && q.claspGrip < PLACED_AT) {
+		// (Pressed together up at his chin, the fingers up: flat. Lower, one
+		// hand in the other - the near one over the other, round it.)
+		return q.claspUp > -0.5 ? "flat" : near ? "clasp" : "relaxed";
+	}
+	if (
+		own(q.onKneeN, q.onKneeF) ||
+		own(q.onHipN, q.onHipF) ||
+		own(q.hugN, q.hugF) ||
+		own(q.onHeadN, q.onHeadF)
+	) {
+		return "relaxed";
+	}
+	return undefined;
+};
+const gripFor = (
+	st: PlayerState,
+	which: "R" | "L",
+	holding: boolean,
+	q?: Pose,
+	raised = false,
+): Grip => {
 	if (
 		(st.arm?.point && st.arm.hand === which && st.arm.w > 0.5) ||
 		(which === "R" &&
@@ -1849,13 +2066,22 @@ const gripFor = (st: PlayerState, which: "R" | "L", holding: boolean): Grip => {
 	) {
 		return "fist";
 	}
+	const placed = q && placedGrip(q, which === "R");
+	if (placed) {
+		return placed;
+	}
 	// (On the bench: round his bottle, a fist, sat at rest - see
 	// benchHeld.ts.)
 	const bench = benchGrip(st, which);
 	if (bench) {
 		return bench;
 	}
-	return RELAXED.has(st.anim) ? "relaxed" : "open";
+	if (RELAXED.has(st.anim)) {
+		return "relaxed";
+	}
+	return IN_PLAY.has(st.anim) || isJumperAnim(st.anim) || raised
+		? "open"
+		: "relaxed";
 };
 
 // How much of his upper body's turn a point of his torso t up his spine
@@ -2302,6 +2528,7 @@ export const armMasses = (
 export type HandGrip =
 	| "open"
 	| "relaxed"
+	| "flat"
 	| "fist"
 	| "point"
 	| "ball"
@@ -3192,7 +3419,7 @@ export const build = (
 							: !held && st.palmOn?.[which]
 								? "open"
 								: held
-									? gripFor(st, which, !off)
+									? gripFor(st, which, !off, q)
 									: // Hung on the rim: fingers hooked over the iron
 										// (the hand on it).
 										(st.dunk?.grip ?? 0) > HOOK_ON &&
@@ -3205,7 +3432,13 @@ export const build = (
 												: REACH.has(st.anim) && h.u > REACH_UP
 													? "target"
 													: (signalOf(st.anim, h.u, which) ??
-														gripFor(st, which, false));
+														gripFor(
+															st,
+															which,
+															false,
+															q,
+															wrist.u > limb.root.u + body.upper * RAISED,
+														));
 		// The ball his hand is on, if it is.
 		const cup =
 			held && grip === "ball"
@@ -3265,6 +3498,51 @@ export const build = (
 			palmN = unit(square(addV(inward, fwd, 0.3), h), palmN);
 		} else if (grip === "hook") {
 			palmN = unit(square(addV(fwd, upV, -0.4), h), palmN);
+		}
+		// His arms folded: his palm onto the other arm, or in against his
+		// side under it - back toward him, square to his chest (see poses.ts
+		// foldedArm). His hands together low in front of him, one in the
+		// other: so, too.
+		const low = Math.min(1, Math.max(0, (-q.claspUp - 0.4) / 0.5));
+		const folded = Math.max(
+			which === "R" ? q.foldN : q.foldF,
+			q.clasp * low * (1 - q.claspGrip),
+		);
+		if (folded > 0) {
+			const chestFwd = unit(
+				cross(subV(sk.armL.root, sk.armR.root), subV(sk.chest, sk.pelvis)),
+				fwd,
+			);
+			palmN = unit(
+				square(
+					lerpV(palmN, addV(v3(0, 0, 0), chestFwd, -1), Math.min(1, folded)),
+					h,
+				),
+				palmN,
+			);
+		}
+		// Something held up in both hands to look at (see inHands.ts): his
+		// palm up under it, to his eyes, and in round its side.
+		if (q.inHands > 0) {
+			const face = inHandsOf(sk).u;
+			const p = IN_HANDS_PALM;
+			palmN = unit(
+				square(
+					lerpV(
+						palmN,
+						unit(
+							addV(
+								v3(face.f * p.face, face.s * p.face, face.u * p.face),
+								inward,
+								p.in,
+							),
+						),
+						Math.min(1, q.inHands),
+					),
+					h,
+				),
+				palmN,
+			);
 		}
 		// Slapping the next man's hand, on the bench: palm out to his.
 		const slap = benchPalmOut(st, which);
@@ -3363,15 +3641,17 @@ export const build = (
 			: {
 					...(held ? { ball: held.ball, ballR: HELD_BALL_R, near: true } : {}),
 					grip:
-						camera > 0
-							? which === "R"
-								? "shutter"
-								: camera === 1
-									? "cradle"
-									: "drape"
-							: mic
-								? "mic"
-								: grip,
+						q.inHands > 0.5
+							? "inHands"
+							: camera > 0
+								? which === "R"
+									? "shutter"
+									: camera === 1
+										? "cradle"
+										: "drape"
+								: mic
+									? "mic"
+									: grip,
 				};
 		// (See handMasses: on the ball, each finger laid round it.)
 		const ball = cup;
