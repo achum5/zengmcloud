@@ -1040,16 +1040,17 @@ describe("closing out through the shot", () => {
 	const checkLateralBrake = (
 		running: boolean,
 		late = false,
-		path?: "crossing" | "away",
+		path?: "crossing" | "away" | "vacated",
 	) => {
 		const crossing = path === "crossing";
 		const rising = path === "away";
+		const vacated = path === "vacated";
 		for (const side of [-1, 1]) {
 			// Upper-decile SportVU drift, then brake at 15 ft/s².
 			const land = late ? 2600 : 2400;
 			const exit = down + (late ? 200 : 100);
-			const y = rising ? 24.4 : crossing ? 22.1 : late ? 22.7 : 22.8;
-			const offset = rising ? 1.9 : crossing ? -0.1 : late ? -2 : -1.6;
+			const y = vacated ? 21.9 : rising ? 24.4 : crossing ? 22.1 : late ? 22.7 : 22.8;
+			const offset = vacated ? -1 : rising ? 1.9 : crossing ? -0.1 : late ? -2 : -1.6;
 			const at = (t: number) => ({
 				x: 60 + side * (offset + (4.5 * (t - 2000)) / 1000),
 				y,
@@ -1084,14 +1085,24 @@ describe("closing out through the shot", () => {
 				});
 			}
 			const d = defender(moves, [contest]);
+			if (vacated) {
+				d.pid = 3;
+			}
 			if (crossing) {
 				d.pid = 5;
 			}
 			const tracks = new Map([[1, shooter], [d.pid, d]]);
 			assert.strictEqual(throughContests(tracks, shot), 1);
-			assert.deepEqual(spotAt(d, 2000), { x: 60, y: 25 });
+			const release = spotAt(d, 2000);
+			assert.closeTo(release.x, 60, 1e-12);
+			assert.closeTo(release.y, 25, 1e-12);
 			if (running) {
 				assert.isAbove(d.moves.at(-1)!.v0!, 0);
+			}
+			if (vacated) {
+				// The shooter has cleared this space before the defender stops.
+				const stop = d.moves.at(-1)!;
+				assert.isBelow(nearestTo(shooter, stop.to, land, stop.t1), 1.5);
 			}
 			let gap = Infinity;
 			if (crossing) {
@@ -1109,6 +1120,10 @@ describe("closing out through the shot", () => {
 
 	test("a closeout clears the rise as the shooter drifts away from the approach line", () => {
 		checkLateralBrake(false, false, "away");
+	});
+
+	test("a defender can stop in space the shooter has already cleared", () => {
+		checkLateralBrake(false, false, "vacated");
 	});
 
 	test("a closeout stops clear of lateral travel through the landing brake", () => {

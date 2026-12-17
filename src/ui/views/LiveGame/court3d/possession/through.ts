@@ -1175,7 +1175,10 @@ const upThrough = (
 			// A shooter drifting across the closeout can pass closest to
 			// the defender's stopping point between touchdown and rest.
 			const brake = o.landingBrake;
-			if (brake && p === 0 && nearest(brake.from, brake.to, E) < o.near) {
+			if (
+				brake && p === 0 && end < brake.end &&
+				nearest(end <= brake.start ? brake.from : spotAt(brake.shooter, end), brake.to, E) < o.near
+			) {
 				continue;
 			}
 			// Split at touchdown so each interval has constant relative
@@ -1205,7 +1208,6 @@ const upThrough = (
 				}
 				if (
 					brake &&
-					p > 0 &&
 					end > brake.start &&
 					!clearBrake(relative, brake.start, Math.min(end, brake.end), o.near)
 				) {
