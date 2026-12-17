@@ -10,14 +10,12 @@ import { RatingWithChange } from "../RatingWithChange.tsx";
 import { PlusMinus } from "../PlusMinus.tsx";
 import { Contract } from "../contract.tsx";
 import { TeamRating } from "../../views/Roster/TopStuff.tsx";
-import { StartingFive } from "./StartingFive.tsx";
 import type { LinkPreviewTeamCard } from "../../../common/linkPreview.ts";
 
 // A TEAM AT A GLANCE (a link's quick look, see LinkPreview): the top of its
 // page, compact. Its record and place on its colors with its team rating and
-// MOV, the page's other numbers on a line, its starting five (this season's)
-// 1 to 5, then the rest of its roster table as the page has it (a size down,
-// without the page's buttons).
+// MOV, the page's other numbers on a line, then its roster table as the page
+// has it (a size down, without the page's buttons).
 
 // (On a phone the table keeps to the screen: age, games and minutes go.)
 const phoneHides = (key: string | undefined) =>
@@ -54,15 +52,6 @@ export const TeamCard = ({ t }: { t: LinkPreviewTeamCard }) => {
 			? { Contract: { title: "NIL", desc: "NIL deal this season" } }
 			: {},
 	);
-
-	// (This season's five, as the roster has them; a past season's roster is
-	// only its table.)
-	const numStarters =
-		t.season === currentSeason && t.players.length > t.numPlayersOnCourt
-			? t.numPlayersOnCourt
-			: 0;
-	const starters = t.players.slice(0, numStarters);
-	const rest = t.players.slice(numStarters);
 
 	const ranked = (label: string, x: LinkPreviewTeamCard["pts"]) =>
 		x ? (
@@ -131,14 +120,7 @@ export const TeamCard = ({ t }: { t: LinkPreviewTeamCard }) => {
 						</span>
 					) : null}
 				</div>
-				{starters.length > 0 ? (
-					<StartingFive
-						players={starters}
-						season={t.season}
-						showRatings={!challengeNoRatings}
-					/>
-				) : null}
-				{rest.length > 0 ? (
+				{t.players.length > 0 ? (
 					<table className="table table-sm table-borderless mb-0 lp-table">
 						<thead>
 							<tr>
@@ -150,11 +132,21 @@ export const TeamCard = ({ t }: { t: LinkPreviewTeamCard }) => {
 							</tr>
 						</thead>
 						<tbody>
-							{rest.map((p) => {
+							{t.players.map((p, i) => {
 								const showRatings =
 									!challengeNoRatings || p.tid === PLAYER.RETIRED;
 								return (
-									<tr key={p.pid}>
+									<tr
+										key={p.pid}
+										className={
+											// (The page's line under the starters.)
+											i === t.numPlayersOnCourt - 1 &&
+											t.season === currentSeason &&
+											i < t.players.length - 1
+												? "separator"
+												: undefined
+										}
+									>
 										<td>
 											<PlayerNameLabels
 												pid={p.pid}
