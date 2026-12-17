@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { alongShape, evenShape, paceAlong, runShape } from "../motion.ts";
+import { alongShape, evenShape, paceAlong, runMs, runShape } from "../motion.ts";
 import type { Act, BallSeg, Move, Track } from "../director.ts";
 import {
 	carryThrough,
@@ -7,6 +7,7 @@ import {
 	spotAt,
 	throughBoards,
 	throughContests,
+	throughDrives,
 	throughJumpers,
 	throughPasses,
 	throughPullUps,
@@ -1719,4 +1720,32 @@ describe("stood between two runs", () => {
 		assert.strictEqual(throughStands(new Map([[1, t2]])), 0);
 		assert.deepEqual(t2.moves, busy);
 	});
+});
+
+test("a drive around a defender reserves time for each leg before the pull-up", () => {
+	for (const turn of [900, 1200, 2000, 2400, 2600]) {
+		const drive = track([
+			{
+				...run(0, turn, 32, 32),
+				from: { x: 32, y: 14 },
+				anim: "dribble",
+			},
+			{ ...run(turn, 3600, 32, 22), anim: "dribble", v1: 5.7 },
+			stand(3600, 4000, 22),
+		]);
+		const tracks = new Map([[1, drive]]);
+		assert.strictEqual(throughDrives(tracks), 1);
+		const [cut, attack] = drive.moves;
+		assert.isAbove(cut!.t0, 0);
+		assert.strictEqual(cut!.t1, attack!.t0);
+		assert.strictEqual(attack!.t1, 3600);
+		assert.strictEqual(attack!.v1, 5.7);
+		assert.closeTo(cut!.t1 - cut!.t0, Math.min(turn, runMs(6, 18)), 1e-6);
+		assert.closeTo(
+			attack!.t1 - attack!.t0,
+			Math.min(3600 - turn, runMs(10, 18, 0, 1, 5.7)),
+			1e-6,
+		);
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
 });

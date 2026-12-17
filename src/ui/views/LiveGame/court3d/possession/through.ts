@@ -2777,30 +2777,46 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			}
 			const e = moves[j]!;
 			const t1 = e.t1;
-			const T = t1 - m.t0;
 			const D = Math.hypot(e.to.x - m.from.x, e.to.y - m.from.y);
 			const rl = Math.hypot(rim.x - m.from.x, rim.y - m.from.y);
 			const cos =
 				((e.to.x - m.from.x) * (rim.x - m.from.x) +
 					(e.to.y - m.from.y) * (rim.y - m.from.y)) /
 				(Math.max(D, 1e-6) * Math.max(rl, 1e-6));
-			const need = runMs(L, DRIVE_PACE, 0, 1, e.v1 ?? 0);
 			if (
 				L < DRIVE_LEAST ||
 				Math.hypot(e.to.x - rim.x, e.to.y - rim.y) > DRIVE_NEAR ||
 				cos < DRIVE_AT ||
-				T - need <= DRIVE_SLACK ||
 				// (Nothing of his on meanwhile that the run is laid round.)
 				tr.acts.some((a) => !a.flash && !a.quiet && a.t0 < t1 && a.t1 > m.t0)
 			) {
 				i = j;
 				continue;
 			}
-			const k = need / T;
-			for (let q = i; q <= j; q++) {
+			// Each leg has its own acceleration and braking budget. Treating
+			// a cut as one straight sprint can compress the fastest leg most.
+			// Only take unused time, keeping the final pickup and any gaps.
+			const savings = moves.slice(i, j + 1).map((o) => {
+				const duration = o.t1 - o.t0;
+				const distance = len(o);
+				if (distance < STOOD) {
+					return 0;
+				}
+				const need = runMs(distance, DRIVE_PACE, o.v0, 1, o.v1);
+				return Math.max(0, duration - need);
+			});
+			const delay = savings.reduce((sum, saved) => sum + saved, 0);
+			if (delay <= DRIVE_SLACK) {
+				i = j;
+				continue;
+			}
+			let shift = 0;
+			for (let q = j; q >= i; q--) {
 				const o = moves[q]!;
-				o.t0 = t1 - (t1 - o.t0) * k;
-				o.t1 = t1 - (t1 - o.t1) * k;
+				const saved = savings[q - i]!;
+				o.t1 += shift;
+				shift += saved;
+				o.t0 += shift;
 			}
 			n++;
 			i = j;
