@@ -1867,3 +1867,27 @@ test("a continuous drive shares time across unevenly spaced waypoints", () => {
 		assert.strictEqual(throughDrives(tracks), 0);
 	}
 });
+
+test("a planted catch can launch a hard drive while a running catch keeps its timing", () => {
+	for (const arrival of [0, 5.7, undefined]) {
+		const approach = run(0, 1000, 36, 32);
+		if (arrival !== undefined) {
+			approach.v1 = arrival;
+		}
+		const drive = track([
+			approach,
+			{ ...run(1000, 3400, 32, 22), anim: "dribble", v1: 5.7 },
+		], [act(800, 1000, "catch")]);
+		const tracks = new Map([[1, drive]]);
+		assert.strictEqual(throughDrives(tracks), arrival === 0 ? 1 : 0);
+		const attack = drive.moves[1]!;
+		assert.strictEqual(approach.t1, 1000);
+		assert.strictEqual(attack.t1, 3400);
+		assert.closeTo(
+			attack.t1 - attack.t0,
+			arrival === 0 ? runMs(10, 18, 0, 1, 5.7) : 2400,
+			1e-6,
+		);
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
+});

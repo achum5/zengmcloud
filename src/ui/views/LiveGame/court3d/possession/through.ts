@@ -2753,8 +2753,11 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				m.anim !== "dribble" ||
 				m.face !== undefined ||
 				(m.v0 ?? 0) > 0 ||
-				// (From a stand: not carried on into from a run before it.)
-				(prev && prev.t1 > m.t0 - 1 && len(prev) >= STOOD)
+				// A receiver who explicitly plants can size up before going.
+				// Keep ambiguous arrivals and ongoing dribbles on their clock.
+				(prev && prev.t1 > m.t0 - 1 && len(prev) >= STOOD &&
+					!(prev.t1 === m.t0 && prev.v1 === 0 && prev.anim === "run" &&
+						prev.to.x === m.from.x && prev.to.y === m.from.y))
 			) {
 				continue;
 			}
