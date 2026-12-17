@@ -595,10 +595,12 @@ const shortName = (name: string) => {
 		: name;
 };
 
-// THE GAME'S DAY, under its banner: the date ("Wed, Nov 4, 2009", or "2009
-// Day 45"), and when asked for all of that day's games - each a little score
-// (the winner's line bold), this one marked, each to its page - with the
-// day's Daily Schedule a tap away.
+// THE GAME'S DAY, under its banner, in one slim bar: the date ("Wed, Nov 4,
+// 2009", or "2009 Day 45"), a tap to that day's Daily Schedule, and beside it
+// all of that day's games when asked for - one table of them, a cell a game,
+// away over home, a line a side (logo, team, record then, score, the pregame
+// line, its best game of it), the winner's bold, this one ringed, each to its
+// page.
 const DayGames = ({
 	date,
 	day,
@@ -628,61 +630,61 @@ const DayGames = ({
 			? ["daily_schedule", season, day, "all", "college"]
 			: ["daily_schedule", season, day],
 	);
+	const dateLink = (
+		<a
+			className="btn btn-light-bordered btn-sm recap-day-date"
+			href={dayUrl}
+			title="Daily Schedule"
+		>
+			{label}
+		</a>
+	);
 	if (games.length < 2) {
-		return (
-			<div className="recap-day">
-				<a
-					className="btn btn-light-bordered btn-sm recap-day-toggle"
-					href={dayUrl}
-				>
-					<span className="recap-day-date">{label}</span>
-				</a>
-			</div>
-		);
+		return <div className="recap-day recap-day-bar">{dateLink}</div>;
 	}
 	return (
 		<div className="recap-day">
-			<button
-				type="button"
-				className="btn btn-light-bordered btn-sm recap-day-toggle"
-				aria-expanded={open}
-				onClick={() => {
-					setOpen(!open);
-				}}
-			>
-				<span className="recap-day-date">{label}</span>
-				<span className="recap-day-dot">·</span>
-				All games this day
-				<span className={open ? "tb-caret recap-day-open" : "tb-caret"} />
-			</button>
-			{open ? (
-				<div className="recap-day-actions">
-					<a className="btn btn-light-bordered btn-sm" href={dayUrl}>
-						Daily Schedule ›
-					</a>
-				</div>
-			) : null}
+			<div className="btn-group recap-day-bar">
+				{dateLink}
+				<button
+					type="button"
+					className="btn btn-light-bordered btn-sm recap-day-toggle"
+					aria-expanded={open}
+					onClick={() => {
+						setOpen(!open);
+					}}
+				>
+					All games this day
+					<span className={open ? "tb-caret recap-day-open" : "tb-caret"} />
+				</button>
+			</div>
 			{open ? (
 				<div className="recap-day-grid">
 					{games.map((gm) => {
 						// (Away over home, as the banner has them.)
-						const sides = [gm.teams[1], gm.teams[0]];
+						const sides = [gm.teams[1], gm.teams[0]] as const;
 						const won =
-							sides[0]!.pts === sides[1]!.pts
+							sides[0].pts === sides[1].pts
 								? -1
-								: sides[0]!.pts > sides[1]!.pts
+								: sides[0].pts > sides[1].pts
 									? 0
 									: 1;
-						const first = infoOf(sides[0]!);
+						// (Each side's, as the banner's Line column has them: home's
+						// spread, the other way round for away.)
+						const line =
+							typeof gm.spread === "number" ? roundHalf(gm.spread) : undefined;
+						const first = infoOf(sides[0]);
 						return (
 							<a
 								key={gm.gid}
-								className={
-									gm.gid === gid ? "recap-day-game current" : "recap-day-game"
-								}
+								className={clsx(
+									"recap-day-game",
+									gm.gid === gid && "current",
+									line === undefined && "recap-day-no-line",
+								)}
 								href={helpers.leagueUrl([
 									"game_log",
-									first ? `${first.abbrev}_${sides[0]!.tid}` : "special",
+									first ? `${first.abbrev}_${sides[0].tid}` : "special",
 									season,
 									gm.gid,
 								])}
@@ -690,66 +692,56 @@ const DayGames = ({
 							>
 								{sides.map((side, i) => {
 									const t = infoOf(side);
+									const spread =
+										line === undefined ? undefined : i === 0 ? line : -line;
 									return (
 										<span
 											key={i}
-											className={
-												won === i ? "recap-day-line won" : "recap-day-line"
-											}
+											className={clsx("recap-day-line", won === i && "won")}
 										>
 											<Logo t={t ?? {}} size={18} />
 											<span className="recap-day-abbrev">
 												{t?.abbrev ?? "?"}
 											</span>
-											{side.won !== undefined && side.lost !== undefined ? (
-												<span className="recap-day-rec">
-													{helpers.formatRecord({
-														won: side.won,
-														lost: side.lost,
-														tied: side.tied,
-														otl: side.otl,
-													})}
-												</span>
-											) : null}
+											<span className="recap-day-rec">
+												{side.won !== undefined && side.lost !== undefined
+													? helpers.formatRecord({
+															won: side.won,
+															lost: side.lost,
+															tied: side.tied,
+															otl: side.otl,
+														})
+													: null}
+											</span>
 											<span className="recap-day-pts">{side.pts}</span>
+											<span className="recap-day-spread" title="Pregame line">
+												{spread === undefined
+													? null
+													: spread === 0
+														? "PK"
+														: spread > 0
+															? `+${spread}`
+															: spread}
+											</span>
+											<span
+												className="recap-day-lead-name"
+												title={side.lead?.name}
+											>
+												{side.lead ? shortName(side.lead.name) : null}
+											</span>
+											<span
+												className="recap-day-lead-line"
+												title={
+													side.lead ? "Points / rebounds / assists" : undefined
+												}
+											>
+												{side.lead
+													? `${side.lead.pts}/${side.lead.trb}/${side.lead.ast}`
+													: null}
+											</span>
 										</span>
 									);
 								})}
-								{(() => {
-									// (Home is the second of the two, as listed.)
-									if (typeof gm.spread !== "number") {
-										return null;
-									}
-									const line = roundHalf(gm.spread);
-									const fav = infoOf(sides[line > 0 ? 1 : 0]!);
-									return (
-										<span className="recap-day-spread">
-											{line === 0
-												? "Line PK"
-												: `Line ${fav?.abbrev ?? "?"} -${Math.abs(line)}`}
-										</span>
-									);
-								})()}
-								{sides.some((side) => side.lead) ? (
-									<span className="recap-day-leads">
-										{sides.map((side, i) =>
-											side.lead ? (
-												<span
-													key={i}
-													className="recap-day-lead"
-													title="Points / rebounds / assists"
-												>
-													<span className="recap-day-lead-name">
-														{shortName(side.lead.name)}
-													</span>
-													<span className="recap-day-lead-line">
-														{side.lead.pts}/{side.lead.trb}/{side.lead.ast}
-													</span>
-												</span>
-											) : null,
-										)}
-									</span>
-								) : null}
 							</a>
 						);
 					})}

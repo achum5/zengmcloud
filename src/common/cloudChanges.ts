@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1506,
+		date: "2026-12-17",
+		text: "Box scores: \"All games this day\" is tighter. The date (tap it for the Daily Schedule) and the toggle share one slim bar, and the day's games open as one table, two lines a game: each team's logo, record, score, pregame line and best player.",
+	},
+	{
 		n: 1505,
 		date: "2026-12-17",
 		text: "A player whose face was saved without its jersey part (pasted into the Edit face box, for one) is drawn in his team's jersey again, on every page. A face pasted there is now saved whole, and when the league can't save it right then (a shared league still catching up), the box stays open rather than showing a face that wasn't saved.",

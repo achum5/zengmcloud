@@ -7379,17 +7379,31 @@ a.rsb-half {
 	}
 }
 
-// The game's day (see DayGames): a slim button under the banner with the
-// date, the day's scores and a link to its Daily Schedule under it when open.
+// The game's day (see DayGames): one slim bar under the banner - the date
+// (to its Daily Schedule) and the toggle for the day's scores - and the
+// scores under it when open, a box a game, a line a side.
 .recap-day {
 	margin: 0.5rem 0 0;
+}
+.recap-day-bar {
+	display: flex;
+	width: 100%;
+	> .btn {
+		flex: 0 0 auto;
+	}
+	> .recap-day-toggle,
+	> .recap-day-date:only-child {
+		flex: 1 1 auto;
+	}
+}
+.recap-day-date {
+	font-weight: 600;
 }
 .recap-day-toggle {
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	gap: 0.45rem;
-	width: 100%;
 	.tb-caret {
 		margin-bottom: 0.2em;
 		transition: transform 0.15s;
@@ -7399,33 +7413,36 @@ a.rsb-half {
 		margin: 0.2em 0 0;
 	}
 }
-.recap-day-date {
-	font-weight: 600;
-}
-.recap-day-dot {
-	color: var(--bs-secondary-color);
-}
-.recap-day-actions {
-	display: flex;
-	justify-content: flex-end;
-	margin-top: 0.5rem;
-}
+// (One table of them, the games' cells split by hairlines - each cell's ring
+// over the 1px gap - and this game's ringed in the primary color.)
 .recap-day-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
-	gap: 0.4rem;
-	margin-top: 0.5rem;
-}
-.recap-day-game {
-	position: relative;
-	display: flex;
-	flex-direction: column;
-	gap: 0.1rem;
-	padding: 0.3rem 0.5rem;
+	grid-template-columns: repeat(auto-fit, minmax(min(19.5rem, 100%), 1fr));
+	gap: 1px;
+	margin-top: 0.3rem;
 	border: 1px solid var(--bs-border-color);
 	border-radius: var(--bs-border-radius);
+	overflow: hidden;
+}
+// (A cell's columns, its two lines' cells in them: logo, team, record, score |
+// line, best man, his points/rebounds/assists - each as wide as the usual
+// "MON 45-30 110 | +11.5" at least, so the hairlines line up down the table.)
+.recap-day-game {
+	--recap-day-score: auto minmax(2.5rem, auto) minmax(2rem, auto)
+		minmax(2.1rem, auto);
+	--recap-day-lead: minmax(0, 1fr) auto;
+	display: grid;
+	grid-template-columns:
+		var(--recap-day-score) minmax(3.7rem, auto)
+		var(--recap-day-lead);
+	align-items: center;
+	padding: 0.2rem 0.5rem;
+	box-shadow: 0 0 0 1px var(--bs-border-color);
 	color: var(--bs-secondary-color);
+	font-size: 0.72rem;
+	line-height: 1.3rem;
 	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
 	text-decoration: none;
 	&:hover {
 		text-decoration: none;
@@ -7437,72 +7454,62 @@ a.rsb-half {
 		}
 	}
 	&.current {
-		border-color: var(--bs-primary);
-		box-shadow: inset 0 0 0 1px var(--bs-primary);
+		position: relative;
+		z-index: 1;
+		box-shadow:
+			0 0 0 1px var(--bs-primary),
+			inset 0 0 0 1px var(--bs-primary);
+	}
+	&.recap-day-no-line {
+		grid-template-columns: var(--recap-day-score) var(--recap-day-lead);
+		.recap-day-spread {
+			display: none;
+		}
 	}
 }
 .recap-day-line {
-	display: flex;
-	align-items: center;
-	gap: 0.35rem;
-	font-size: 0.85rem;
+	display: contents;
 	&.won {
-		color: var(--bs-body-color);
-		font-weight: 700;
+		.recap-day-abbrev,
+		.recap-day-pts {
+			color: var(--bs-body-color);
+			font-weight: 700;
+		}
 	}
-	.d-flex {
-		flex: 0 0 auto;
+	> .d-flex {
+		margin-right: 0.35rem;
 	}
+}
+.recap-day-abbrev {
+	margin-right: 0.35rem;
+	font-size: 0.85rem;
 }
 .recap-day-pts {
-	margin-left: auto;
+	margin-left: 0.5rem;
+	text-align: right;
+	font-size: 0.85rem;
 }
-// (Each side's record then, small by its name; the line; and each side's
-// best game of it, points/rebounds/assists.)
-.recap-day-rec {
-	font-size: 0.72rem;
-	font-weight: 400;
-	color: var(--bs-secondary-color);
+// (The line and each side's best man past a hairline.)
+.recap-day-spread,
+.recap-day-no-line .recap-day-lead-name {
+	align-self: stretch;
+	margin-left: 0.5rem;
+	padding-left: 0.5rem;
+	border-left: 1px solid var(--bs-border-color);
 }
 .recap-day-spread {
-	font-size: 0.72rem;
-}
-.recap-day-leads {
-	display: flex;
-	flex-direction: column;
-	margin-top: 0.15rem;
-	padding-top: 0.2rem;
-	border-top: 1px solid var(--bs-border-color);
-}
-.recap-day-lead {
-	display: flex;
-	gap: 0.35rem;
-	font-size: 0.72rem;
-	line-height: 1.35;
+	padding-right: 0.5rem;
+	text-align: right;
 }
 .recap-day-lead-name {
-	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 .recap-day-lead-line {
-	margin-left: auto;
+	margin-left: 0.4rem;
+	text-align: right;
 	color: var(--bs-body-color);
 	font-weight: 600;
-}
-@include media-breakpoint-down(sm) {
-	.recap-day-grid {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 0.3rem;
-	}
-	.recap-day-game {
-		padding: 0.25rem 0.35rem;
-	}
-	.recap-day-line {
-		font-size: 0.78rem;
-		gap: 0.25rem;
-	}
 }
 // (Room under each side's name for its arrows.)
 .mb-banner:has(.mb-nav) .mb-half {
