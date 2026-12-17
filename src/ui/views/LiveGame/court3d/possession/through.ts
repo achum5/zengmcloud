@@ -2317,24 +2317,37 @@ export const throughJumpers = (
 				if (came && drib && A.anim === "dribble" && !A.v0 &&
 					!A.steady && A.face === undefined) {
 					const distance = len(A);
-					const ms = runMs(distance, TOP_RUN, 0, 1, vd);
 					const prev = moves[a - 1];
 					const origin = prev?.to ?? tr.start;
-					// A shorter gap can still fit the measured exit under
-					// the speed limit. Check the actual available stride.
-					let launch = Math.max(off - ms, ball[b]!.t0, prev?.t1 ?? 0);
+					let earliest = Math.max(ball[b]!.t0, prev?.t1 ?? 0);
 					for (const act of tr.acts) {
 						if (!act.flash && !act.quiet && act.t0 < A.t0) {
-							launch = Math.max(launch, act.t1);
+							earliest = Math.max(earliest, act.t1);
 						}
 					}
 					if (
-						launch < A.t0 &&
+						earliest < A.t0 &&
 						origin.x === A.from.x && origin.y === A.from.y
 					) {
-						const stride = runShape(distance, (off - launch) / 1000, 0, vd);
-						if (stride.v1 === vd && stride.vc <= TOP_RUN) {
-							A.t0 = launch;
+						// Changing the duration can change which exit fits the
+						// acceleration ramps. Recheck each exit with its landing.
+						for (const speed of driftSpeeds(approach)) {
+							const ms = runMs(distance, TOP_RUN, 0, 1, speed);
+							const launch = Math.max(earliest, off - ms);
+							if (launch >= A.t0) {
+								continue;
+							}
+							const stride = runShape(distance, (off - launch) / 1000, 0, speed);
+							if (stride.v1 !== speed || stride.vc > TOP_RUN) {
+								continue;
+							}
+							const candidate = landing(speed);
+							if (candidate) {
+								A.t0 = launch;
+								finish = candidate;
+								vd = speed;
+								break;
+							}
 						}
 					}
 				}

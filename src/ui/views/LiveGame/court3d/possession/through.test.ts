@@ -314,6 +314,8 @@ describe("on through the catch", () => {
 
 	test("a hard pull-up checks approach speed before taking the drawn drift", () => {
 		for (const [start, pickup, distance, sign] of [
+			[700, 1700, 14.75, -1],
+			[700, 1700, 14.75, 1],
 			[600, 1650, 14.75, -1],
 			[600, 1650, 14.75, 1],
 			[1200, 1800, 9, -1],
@@ -340,6 +342,19 @@ describe("on through the catch", () => {
 				},
 			];
 			assert.strictEqual(throughPullUps(tracks, ball), 0);
+			if (pickup === 1700) {
+				// The quickest drift minimizes peak speed at the scripted
+				// start, but only a slower exit fits after the catch.
+				shooter.acts.unshift(act(400, 600, "catch"));
+				assert.strictEqual(throughJumpers(tracks, ball), 1);
+				const [drive, air] = shooter.moves;
+				assert.strictEqual(drive!.t0, 600);
+				assert.strictEqual(drive!.t1, 1830);
+				assert.strictEqual(air!.v0, drive!.v1);
+				assert.isAbove(runShape(distance, 1.23, 0, 4.5).vc, 18);
+				assert.isAtMost(runShape(distance, 1.23, 0, drive!.v1).vc, 18);
+				continue;
+			}
 			if (pickup === 1800) {
 				const free = structuredClone(shooter);
 				assert.strictEqual(throughJumpers(new Map([[5, free]]), ball), 1);
