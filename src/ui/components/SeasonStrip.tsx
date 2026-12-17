@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import { teamInfoByTid } from "../../common/college.ts";
 import { useLayoutEffect, useRef, useState } from "react";
 import getWinner from "../../common/getWinner.ts";
 import {
@@ -98,9 +98,7 @@ export const SeasonStrip = ({
 
 	// (A school's too, on the college level.)
 	const abbrevOf = (t: number) =>
-		(isSchoolTid(t)
-			? schoolInfoCache[sidOfTid(t)]?.abbrev
-			: teamInfoCache[t]?.abbrev) ?? "";
+		teamInfoByTid(t, { schoolInfoCache, teamInfoCache })?.abbrev ?? "";
 	const abbrev = abbrevOf(tid);
 	const oppAbbrev = abbrevOf;
 	const mine = (game: { teams: [{ tid: number }, { tid: number }] }) =>

@@ -1305,6 +1305,9 @@ export type SchoolInfo = {
 	region: string;
 	name: string;
 	cid: number;
+	// Its logo (collegeLogo.ts schoolLogo: its own, else its letter mark).
+	imgURL?: string;
+	imgURLSmall?: string;
 };
 
 export type GameAttributesLeague = {

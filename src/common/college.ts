@@ -2,6 +2,10 @@ import { addDays, daysBetween, makeDate } from "./calendarDates.ts";
 import { PLAYER } from "./constants.ts";
 import type { LeagueUrlParts } from "../ui/router/types.ts";
 import type { Recruit } from "./collegeTypes.ts";
+import { schoolLogo } from "./collegeLogo.ts";
+import type { GameAttributesLeague, SchoolInfo } from "./types.ts";
+
+type TeamInfo = GameAttributesLeague["teamInfoCache"][number];
 
 // Class years for college leagues. Players get five seasons in five years
 // (the NCAA's rule from 2027): freshman through fifth-year senior, no
@@ -619,6 +623,8 @@ export const rowOfCollegeAwards = <T extends { season: number }>(row: T): T =>
 export const schoolUrlPart = (s: { abbrev: string; sid: number }) =>
 	`${s.abbrev}_${schoolTid(s.sid)}`;
 
+// The schools as the pages know them by sid, as teamInfoCache is the pro
+// teams by tid: names, conference and logo (its own, else its letter mark).
 export const schoolInfoCacheOf = (
 	schools: {
 		sid: number;
@@ -626,20 +632,36 @@ export const schoolInfoCacheOf = (
 		region: string;
 		name: string;
 		cid: number;
+		imgURL?: string;
+		imgURLSmall?: string;
 	}[],
 ) => {
-	const out: { abbrev: string; region: string; name: string; cid: number }[] =
-		[];
+	const out: SchoolInfo[] = [];
 	for (const s of schools) {
 		out[s.sid] = {
 			abbrev: s.abbrev,
 			region: s.region,
 			name: s.name,
 			cid: s.cid,
+			imgURL: schoolLogo(s),
+			imgURLSmall: s.imgURLSmall,
 		};
 	}
 	return out;
 };
+
+// Any team by tid, a school's too (its tid is schoolTid(sid)): what a page
+// showing games of either level reads names and logos from.
+export const teamInfoByTid = (
+	tid: number,
+	caches: {
+		teamInfoCache: readonly (TeamInfo | undefined)[];
+		schoolInfoCache: readonly (SchoolInfo | undefined)[];
+	},
+): TeamInfo | SchoolInfo | undefined =>
+	isSchoolTid(tid)
+		? caches.schoolInfoCache[sidOfTid(tid)]
+		: caches.teamInfoCache[tid];
 
 // A college stat line is a row in the player's own stats (p.stats, as BBGM
 // saves a pro's), its tid his school's. Pro code that adds up a career or

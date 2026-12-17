@@ -3,7 +3,7 @@ import { formatDecimal } from "../../common/formatDecimal.ts";
 import { local } from "./local.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import type { LeagueUrlParts } from "../router/types.ts";
-import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import { teamInfoByTid } from "../../common/college.ts";
 
 const leagueUrl = (components: Readonly<LeagueUrlParts>): string => {
 	const lid = local.getState().lid;
@@ -17,9 +17,7 @@ const leagueUrl = (components: Readonly<LeagueUrlParts>): string => {
 
 // Team URL part using the current abbrev, like "ATL_0". The abbrev is just for display, the tid is what's used to find the team.
 const getTeamUrlPart = (tid: number): string => {
-	const abbrev = isSchoolTid(tid)
-		? local.getState().schoolInfoCache[sidOfTid(tid)]?.abbrev
-		: local.getState().teamInfoCache[tid]?.abbrev;
+	const abbrev = teamInfoByTid(tid, local.getState())?.abbrev;
 	return abbrev === undefined ? String(tid) : `${abbrev}_${tid}`;
 };
 

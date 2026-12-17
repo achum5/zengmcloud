@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1512,
+		date: "2026-12-17",
+		text: "Live scores at the top: a college game being played live now shows both schools' logos and abbreviations, the same as an NBA game, and says Half at halftime.",
+	},
+	{
 		n: 1511,
 		date: "2026-12-17",
 		text: "Live games: the faces in the Box Score tab wear their team's jersey again, instead of bare shoulders. They had been losing it to the faces on the court out of sight, and now no face on any page can take another's jersey.",

@@ -64,6 +64,17 @@ const loadGameAttributes = async () => {
 			continue;
 		}*/
 
+		// The schools' cache is always made from their rows, saved or not: a
+		// league saved before it carried something (their logos, 12-17) gets
+		// it on its next load.
+		if (key === "schoolInfoCache") {
+			g.setWithoutSavingToDB(
+				"schoolInfoCache",
+				schoolInfoCacheOf(await idb.cache.schools.getAll()),
+			);
+			continue;
+		}
+
 		// @ts-expect-error
 		if (g[key] === undefined) {
 			if (key === "teamInfoCache") {
@@ -77,11 +88,6 @@ const loadGameAttributes = async () => {
 						name: t.name,
 						region: t.region,
 					})),
-				);
-			} else if (key === "schoolInfoCache") {
-				g.setWithoutSavingToDB(
-					"schoolInfoCache",
-					schoolInfoCacheOf(await idb.cache.schools.getAll()),
 				);
 			} else if (key === "numActiveTeams") {
 				g.setWithoutSavingToDB(

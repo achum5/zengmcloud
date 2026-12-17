@@ -1,4 +1,6 @@
 import clsx from "clsx";
+import { teamInfoByTid } from "../../common/college.ts";
+import { statusLines } from "../../common/liveGameStatus.ts";
 import type { MpLiveGame } from "../../common/types.ts";
 import { helpers } from "../util/helpers.ts";
 import { local, useLocal } from "../util/local.ts";
@@ -77,40 +79,18 @@ export const watchLiveAction = (gid: number, byName?: string) => ({
 	},
 });
 
-// Where a game being played live stands, the way a scoreboard puts it: the
-// period over the clock, Half or End Q3 on a break, Final at the buzzer,
-// Delayed while the screen playing it has gone quiet.
-export const statusLines = (game: MpLiveGame): string[] => {
-	if (game.gameOver) {
-		return ["Final"];
-	}
-	const score = game.score;
-	if (!score || !score.q) {
-		return ["Live"];
-	}
-	const clock = score.clock.trim();
-	if (/^[.0:]+$/.test(clock)) {
-		return [score.q === "Q2" ? "Half" : `End ${score.q}`];
-	}
-	if (game.stalled) {
-		return [`${score.q} ${clock}`.trim(), "Delayed"];
-	}
-	if (game.paused) {
-		return [`${score.q} ${clock}`.trim(), "Paused"];
-	}
-	return clock ? [score.q, clock] : [score.q];
-};
-
 // In the header: every league mate's game being played live, as a scoreboard
 // row like the networks' (each game a cell: both teams with logo and score,
-// what period and how long left), tap one to watch. There only while
+// what period and how long left), tap one to watch. A college game's the
+// same, its schools by their own logos and abbrevs. There only while
 // something is live: in the top bar on a wide screen, its own row under it on
 // anything narrower (where the bar has no room, and the sidebar isn't docked
 // below it).
 export const LiveScoresStrip = ({ className }: { className?: string }) => {
-	const { mpLiveGames, ownLiveSim, teamInfoCache } = useLocal([
+	const { mpLiveGames, ownLiveSim, schoolInfoCache, teamInfoCache } = useLocal([
 		"mpLiveGames",
 		"ownLiveSim",
+		"schoolInfoCache",
 		"teamInfoCache",
 	]);
 
@@ -147,7 +127,10 @@ export const LiveScoresStrip = ({ className }: { className?: string }) => {
 						{tids ? (
 							<span className="live-score-teams">
 								{([1, 0] as const).map((i) => {
-									const t = teamInfoCache[tids[i]];
+									const t = teamInfoByTid(tids[i], {
+										schoolInfoCache,
+										teamInfoCache,
+									});
 									return (
 										<span
 											key={i}

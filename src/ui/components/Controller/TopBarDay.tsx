@@ -5,7 +5,7 @@ import { useSimTimes } from "../../util/simTimes.ts";
 import { helpers } from "../../util/helpers.ts";
 import { TeamLogoInline } from "../TeamLogoInline.tsx";
 import { NationalTag } from "../NationalTag.tsx";
-import { statusLines } from "../LiveGames.tsx";
+import { statusLines } from "../../../common/liveGameStatus.ts";
 import getWinner from "../../../common/getWinner.ts";
 import {
 	isAllStarGame,
