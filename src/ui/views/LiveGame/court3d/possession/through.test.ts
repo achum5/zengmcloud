@@ -487,6 +487,47 @@ describe("on through the catch", () => {
 		}
 	});
 
+	test("an early pickup keeps a feasible approach within the run limit", () => {
+		for (const sign of [-1, 1]) {
+			const start = 200;
+			const pickup = 1350;
+			const distance = 16;
+			const x = 22;
+			const shooter = track(
+				[
+					{ ...run(start, pickup, x + sign * distance, x), anim: "dribble" },
+					stand(pickup, 4000, x),
+				],
+				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+			);
+			const ball: BallSeg[] = [
+				{ kind: "hold", t0: 0, pid: 1, style: "dribble" },
+				{ kind: "hold", t0: pickup, pid: 1, style: "hold" },
+				{
+					kind: "fly",
+					t0: 2100,
+					t1: 2950,
+					from: { pid: 1 },
+					to: { x: 5.25, y: 25, z: 10 },
+				},
+			];
+			const tracks = new Map([[1, shooter]]);
+			assert.strictEqual(throughPullUps(tracks, ball), 1);
+			assert.strictEqual(throughJumpers(tracks, ball), 1);
+			const drive = shooter.moves[0]!;
+			assert.strictEqual(drive.t1, pickup);
+			const shape = runShape(
+				Math.abs(drive.from.x - drive.to.x),
+				(pickup - start) / 1000,
+				drive.v0,
+				drive.v1,
+			);
+			assert.isAtMost(shape.vc, 18);
+			assert.closeTo(shape.v1, shooter.moves[1]!.v0!, 1e-6);
+			assert.strictEqual(shooter.moves.find(m => m.t0 === 1830)!.from.x, x);
+		}
+	});
+
 	test("a pull-up brakes through pickup into airborne drift without a stall", () => {
 		for (const [sign, distance, start, pickup, arrival = pickup] of [
 			[-1, 16, 0, 1500],

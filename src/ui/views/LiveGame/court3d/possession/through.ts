@@ -2000,18 +2000,16 @@ const planPullUp = (
 	) {
 		return;
 	}
-	// Reject the constant-speed fallback if it would break continuity
-	// into the live braking stride.
-	if (split || joined) {
-		const approach = (run.steady ? evenShape : runShape)(
-			L - room,
-			duration,
-			run.v0 ?? 0,
-			entry,
-		);
-		if (((live || joined) && approach.v1 !== entry) || approach.vc > TOP_RUN) {
-			return;
-		}
+	// Moving the gather changes the distance left for the approach even
+	// when pickup precedes the first tracking sample. Check every fit.
+	const approach = (run.steady ? evenShape : runShape)(
+		L - room,
+		duration,
+		run.v0 ?? 0,
+		entry,
+	);
+	if (approach.v1 !== entry || approach.vc > TOP_RUN) {
+		return;
 	}
 	const back = (d: number) => ({
 		x: gather.to.x - (dx * d) / L,
