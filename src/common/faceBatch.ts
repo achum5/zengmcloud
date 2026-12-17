@@ -1,6 +1,7 @@
 import { svgsIndex, type FaceConfig } from "facesjs";
 import { FACE_FROM_PHOTO_PROMPT } from "./faceFromPhotoPrompt.ts";
 import { parseFaceJson } from "./repairFaceJson.ts";
+import { completeFace, FACE_SLOTS, missingFaceParts } from "./faceSlots.ts";
 
 // BATCH CONVERSION: many photos, one reply, one paste.
 //
@@ -154,48 +155,6 @@ ${roster}
 `;
 };
 
-// Every key facesjs reads. A model that drops one (it happens, mostly with
-// hairBg and the line slots) would otherwise leave a slot that throws while
-// drawing, so a missing slot is filled with its plain "none" option - the same
-// default the prompt tells the model to use for anything unreadable.
-const REQUIRED_SLOTS = [
-	"accessories",
-	"body",
-	"ear",
-	"eye",
-	"eyeLine",
-	"eyebrow",
-	"facialHair",
-	"glasses",
-	"hair",
-	"hairBg",
-	"head",
-	"jersey",
-	"miscLine",
-	"mouth",
-	"nose",
-	"smileLine",
-] as const;
-
-const SLOT_DEFAULTS: Record<(typeof REQUIRED_SLOTS)[number], object> = {
-	accessories: { id: "none" },
-	body: { id: "body", color: "#bb876f", size: 1 },
-	ear: { id: "ear2", size: 1 },
-	eye: { id: "eye13", angle: 0 },
-	eyeLine: { id: "none" },
-	eyebrow: { id: "eyebrow15", angle: 0 },
-	facialHair: { id: "none" },
-	glasses: { id: "none" },
-	hair: { id: "short", color: "#272421", flip: false },
-	hairBg: { id: "none" },
-	head: { id: "head5", shave: "rgba(0,0,0,0)" },
-	jersey: { id: "jersey" },
-	miscLine: { id: "none" },
-	mouth: { id: "straight", flip: false },
-	nose: { id: "nose7", flip: false, size: 1 },
-	smileLine: { id: "none", size: 1 },
-};
-
 const isRecord = (value: unknown): value is Record<string, any> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -211,25 +170,26 @@ export type CheckedFace = {
 	warnings: string[];
 };
 
+// A model that drops a slot (it happens, mostly with hairBg and the line
+// slots) gets it filled with its plain option (see common/faceSlots.ts), and
+// the reviewer is told; jersey isn't worth a word, since the game dresses it.
 export const checkFace = (raw: Record<string, any>): CheckedFace => {
 	const warnings: string[] = [];
-	const face: Record<string, any> = { ...raw };
-	delete face["..."];
+	const given: Record<string, any> = { ...raw };
+	delete given["..."];
 
-	if (typeof face.fatness !== "number") {
-		face.fatness = 0.4;
+	const missing = missingFaceParts(given);
+	if (missing.fatness) {
 		warnings.push("fatness missing");
 	}
-	if (!Array.isArray(face.teamColors)) {
-		face.teamColors = ["#89bfd3", "#7a1319", "#07364f"];
+	for (const slot of missing.slots) {
+		if (slot !== "jersey") {
+			warnings.push(`${slot} missing`);
+		}
 	}
-
-	for (const slot of REQUIRED_SLOTS) {
-		if (!isRecord(face[slot])) {
-			face[slot] = { ...SLOT_DEFAULTS[slot] };
-			if (slot !== "jersey") {
-				warnings.push(`${slot} missing`);
-			}
+	const face = completeFace(given);
+	for (const slot of FACE_SLOTS) {
+		if (missing.slots.includes(slot)) {
 			continue;
 		}
 		const ids = (svgsIndex as Record<string, readonly string[]>)[slot];

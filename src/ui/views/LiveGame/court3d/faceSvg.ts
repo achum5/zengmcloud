@@ -1,5 +1,6 @@
 import { svgs, type FaceConfig } from "facesjs";
 import { svgPathBbox } from "svg-path-bbox";
+import { completeFace } from "../../../../common/faceSlots.ts";
 
 // FACES.JS'S DRAWING OF A FACE, WRITTEN WITHOUT A PAGE: what its display()
 // writes into the page, the same SVG - but written as a string, here or in a
@@ -499,9 +500,10 @@ export const faceSvgString = (
 	face: FaceConfig,
 	overrides?: Record<string, unknown>,
 ): string => {
-	// (Copied as faces.js copies it: what JSON keeps.)
+	// (Copied as faces.js copies it: what JSON keeps. Every slot filled, as
+	// MyFace draws it - see common/faceSlots.ts.)
 	// eslint-disable-next-line unicorn/prefer-structured-clone
-	const f = JSON.parse(JSON.stringify(face)) as Face;
+	const f = JSON.parse(JSON.stringify(completeFace(face))) as Face;
 	override(f, overrides);
 	f.body.color = safeColor(f.body.color, WHITE_SKIN);
 	f.hair.color = safeColor(f.hair.color, WHITE_HAIR);

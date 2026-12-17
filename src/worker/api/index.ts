@@ -38,6 +38,7 @@ import {
 import { getPressConference } from "../util/pressConference.ts";
 import { sanitizeRotation, type TeamRotation } from "../../common/rotation.ts";
 import { prospectUniform } from "../../common/prospectColors.ts";
+import { completeFace } from "../../common/faceSlots.ts";
 import { csvFormat, csvFormatRows } from "d3-dsv";
 import type { FaceConfig } from "facesjs";
 import type {
@@ -6478,13 +6479,15 @@ const updatePlayerUntouchable = async ({
 // Set a player's cartoon face from a faces.js config. Clears any image URL,
 // because imgURL wins over face everywhere it's drawn - keeping it would save
 // the face and change nothing on screen.
+// Saves a face for a player, every slot filled (see common/faceSlots.ts), and
+// hands back the face saved.
 const setPlayerFace = async (pid: number, face: FaceConfig) => {
 	const p = await idb.merged.players.get(pid);
 	if (!p) {
 		throw new Error("Player not found.");
 	}
 
-	p.face = face;
+	p.face = completeFace(face);
 	// Keep the photo the face replaces, so the face converter can still show
 	// it beside the face when the player is reviewed again.
 	if (p.imgURL) {
@@ -6493,8 +6496,12 @@ const setPlayerFace = async (pid: number, face: FaceConfig) => {
 	// "" is how a player with no picture is stored (see player.generate).
 	p.imgURL = "";
 	await idb.cache.players.put(p);
+	return p.face;
 };
 
+// The face saved, as saved: the page shows that one, never the one it sent
+// (a call turned away - a shared league still catching up - answers
+// undefined, and nothing was saved).
 const updatePlayerFace = async ({
 	pid,
 	face,
@@ -6502,8 +6509,9 @@ const updatePlayerFace = async ({
 	pid: number;
 	face: FaceConfig;
 }) => {
-	await setPlayerFace(pid, face);
+	const saved = await setPlayerFace(pid, face);
 	await toUI("realtimeUpdate", [["playerMovement"]]);
+	return saved;
 };
 
 // Many faces in one call, so a multiplayer room gets them as one version.
@@ -6514,10 +6522,12 @@ const updatePlayerFaces = async ({
 }: {
 	faces: { pid: number; face: FaceConfig }[];
 }) => {
+	const saved: { pid: number; face: FaceConfig }[] = [];
 	for (const { pid, face } of faces) {
-		await setPlayerFace(pid, face);
+		saved.push({ pid, face: await setPlayerFace(pid, face) });
 	}
 	await toUI("realtimeUpdate", [["playerMovement"]]);
+	return saved;
 };
 
 // FACE CONVERTER (Tools > Face Converter): photos to faces.js, a draft class
@@ -6565,6 +6575,7 @@ const faceConverterReset = async ({ pids }: { pids: number[] }) => {
 		await idb.cache.players.put(p);
 	}
 	await toUI("realtimeUpdate", [["playerMovement"]]);
+	return true;
 };
 
 // A new photo for one player, typed in by hand - for the ones whose photo is a
@@ -6588,6 +6599,7 @@ const faceConverterSetPhoto = async ({
 	}
 	await idb.cache.players.put(p);
 	await toUI("realtimeUpdate", [["playerMovement"]]);
+	return true;
 };
 
 export type FaceConverterPlayer = {

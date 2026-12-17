@@ -6,6 +6,7 @@ import { DEFAULT_JERSEY, DEFAULT_TEAM_COLORS } from "../../common/constants.ts";
 import { faceOverrides } from "../util/faceSvg.ts";
 import { usePortraitJersey } from "../util/portraitJerseys.ts";
 import { stubbleShave } from "../../common/stubbleShade.ts";
+import { completeFace } from "../../common/faceSlots.ts";
 
 export const MyFace = ({
 	colors = DEFAULT_TEAM_COLORS,
@@ -36,6 +37,11 @@ export const MyFace = ({
 		setStableFace(face);
 	}
 
+	// Every slot filled, so a face saved without one is still drawn whole and
+	// in his team's jersey (see common/faceSlots.ts) - the same object when
+	// none is missing.
+	const drawn = useMemo(() => completeFace(stableFace), [stableFace]);
+
 	// Stubble tinted to the hair (see stubbleShade). Keyed on the two inputs so
 	// a face facesjs has already merged the tint into does not re-render.
 	const shave = stubbleShave(stableFace?.head?.shave, stableFace?.hair?.color);
@@ -54,7 +60,7 @@ export const MyFace = ({
 
 	return (
 		<Face
-			face={stableFace}
+			face={drawn}
 			ignoreDisplayErrors
 			lazy={lazy}
 			overrides={overrides}

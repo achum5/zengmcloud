@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1505,
+		date: "2026-12-17",
+		text: "A player whose face was saved without its jersey part (pasted into the Edit face box, for one) is drawn in his team's jersey again, on every page. A face pasted there is now saved whole, and when the league can't save it right then (a shared league still catching up), the box stays open rather than showing a face that wasn't saved.",
+	},
+	{
 		n: 1504,
 		date: "2026-12-17",
 		text: "3D games: a player holding the ball without dribbling keeps his pivot foot down. After the steps it takes him to stop with it, he stays put and turns on his pivot until he passes, shoots or puts it on the floor, instead of shuffling his feet and walking with it.",

@@ -539,7 +539,13 @@ const FaceConverter = () => {
 			return;
 		}
 		await run("photo", async () => {
-			await toWorker("main", "faceConverterSetPhoto", { pid: p.pid, url });
+			const done = await toWorker("main", "faceConverterSetPhoto", {
+				pid: p.pid,
+				url,
+			});
+			if (done === undefined) {
+				return;
+			}
 			if (!p.converted) {
 				updatePlayerFaceData(p.pid, p.face, url);
 			}
@@ -551,12 +557,18 @@ const FaceConverter = () => {
 		});
 	};
 
-	const approve = async (pid: number, face: FaceConfig) => {
+	const approve = async (pid: number, given: FaceConfig) => {
+		let face;
 		try {
-			await toWorker("main", "updatePlayerFace", { pid, face });
+			face = await toWorker("main", "updatePlayerFace", { pid, face: given });
 		} catch (error) {
 			showNotification({ type: "error", text: (error as Error).message });
 			throw error;
+		}
+		// (Turned away - a shared league still catching up, which says so
+		// itself: nothing saved, so it stays staged.)
+		if (face === undefined) {
+			return;
 		}
 		updatePlayerFaceData(pid, face);
 		setPlayers((list) =>
@@ -590,9 +602,16 @@ const FaceConverter = () => {
 			// everyone else in a multiplayer room to fetch.
 			for (let i = 0; i < faces.length; i += SAVE_ALL_CHUNK) {
 				const chunk = faces.slice(i, i + SAVE_ALL_CHUNK);
-				await toWorker("main", "updatePlayerFaces", { faces: chunk });
-				const saved = new Map(chunk.map(({ pid, face }) => [pid, face]));
-				for (const { pid, face } of chunk) {
+				const done = await toWorker("main", "updatePlayerFaces", {
+					faces: chunk,
+				});
+				// (Turned away - a shared league still catching up, which says so
+				// itself: the rest stay staged.)
+				if (done === undefined) {
+					return;
+				}
+				const saved = new Map(done.map(({ pid, face }) => [pid, face]));
+				for (const { pid, face } of done) {
 					updatePlayerFaceData(pid, face);
 				}
 				setPlayers((list) =>
@@ -644,9 +663,12 @@ const FaceConverter = () => {
 			return;
 		}
 		await run("resetAll", async () => {
-			await toWorker("main", "faceConverterReset", {
+			const done = await toWorker("main", "faceConverterReset", {
 				pids: converted.map((p) => p.pid),
 			});
+			if (done === undefined) {
+				return;
+			}
 			for (const p of converted) {
 				updatePlayerFaceData(p.pid, p.face, p.photo);
 			}
@@ -1146,6 +1168,9 @@ const FaceConverter = () => {
 					key={`${current.pid}-${staged[current.pid] ? "s" : "d"}`}
 					onApprove={async (face) => {
 						const next = await approve(current.pid, face);
+						if (!next) {
+							return;
+						}
 						if (reviewing.queue) {
 							const remaining = reviewing.queue.filter((pid) => next[pid]);
 							if (remaining.length === 0) {

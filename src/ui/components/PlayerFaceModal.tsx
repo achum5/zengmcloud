@@ -700,8 +700,17 @@ export const PlayerFaceModal = ({
 						}
 						setSaving(true);
 						try {
-							await toWorker("main", "updatePlayerFace", { pid, face });
-							updatePlayerFaceData(pid, face);
+							const saved = await toWorker("main", "updatePlayerFace", {
+								pid,
+								face,
+							});
+							// (Turned away - a shared league still catching up, which
+							// says so itself: nothing saved, so the rows keep his face
+							// and this stays open to try again.)
+							if (saved === undefined) {
+								return;
+							}
+							updatePlayerFaceData(pid, saved);
 							// No success toast: the modal closes and the face on the row
 							// changes, which says it better than a message does.
 							onHide();

@@ -1,6 +1,7 @@
 import { display, type FaceConfig } from "facesjs";
 import { parseUniform } from "../../common/uniform.ts";
 import { stubbleShave } from "../../common/stubbleShade.ts";
+import { completeFace } from "../../common/faceSlots.ts";
 import { registerUniformJersey } from "./uniformJersey.ts";
 
 // HOW THE GAME DRAWS A FACE: what faces.js is told on top of the face itself
@@ -69,7 +70,8 @@ export const faceSvgString = (
 	try {
 		display(
 			box,
-			structuredClone(face),
+			// (Every slot filled, as MyFace draws it.)
+			structuredClone(completeFace(face)),
 			faceOverrides(
 				colors,
 				jersey,
