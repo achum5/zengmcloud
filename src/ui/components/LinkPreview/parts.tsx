@@ -2,8 +2,10 @@ import { helpers } from "../../util/helpers.ts";
 import { useLocal } from "../../util/local.ts";
 import { usePlayerFace } from "../../util/playerFaces.ts";
 import { PlayerPicture } from "../PlayerPicture.tsx";
+import { TeamLogoInline } from "../TeamLogoInline.tsx";
 import type {
 	LinkPreviewPlayer,
+	LinkPreviewScore,
 	LinkPreviewTile,
 } from "../../../common/linkPreview.ts";
 
@@ -61,7 +63,7 @@ export const InjuryBadge = ({
 	) : null;
 
 // A man on two short lines: his face, his name, and his line in a game
-// ("41 PTS 5 REB 7 AST") or his averages.
+// ("41 PTS 5 REB 7 AST") or his averages ("27.5 P 7.3 R 2.0 A").
 export const PlayerLine = ({
 	p,
 	season,
@@ -82,9 +84,11 @@ export const PlayerLine = ({
 				<InjuryBadge injury={p.injury} />
 			</div>
 			<div className="lp-man-line">
-				<b>{stat(p.pts, averages)}</b> {averages ? "PPG" : "PTS"}{" "}
-				<b>{stat(p.trb, averages)}</b> {averages ? "RPG" : "REB"}{" "}
-				<b>{stat(p.ast, averages)}</b> {averages ? "APG" : "AST"}
+				{/* (Averages as the roster has them, "27.5 P 7.3 R 2.0 A": they
+				fit half a card.) */}
+				<b>{stat(p.pts, averages)}</b> {averages ? "P" : "PTS"}{" "}
+				<b>{stat(p.trb, averages)}</b> {averages ? "R" : "REB"}{" "}
+				<b>{stat(p.ast, averages)}</b> {averages ? "A" : "AST"}
 			</div>
 		</div>
 	</div>
@@ -110,3 +114,38 @@ export const Tile = ({
 		</div>
 	</div>
 );
+
+// A game on one line, away @ home: each side's logo, abbrev and score (the
+// loser's dimmed), or when it's on; a heading before it ("G3", a season).
+export const ScoreLine = ({ game }: { game: LinkPreviewScore }) => {
+	const side = (t: LinkPreviewScore["teams"][number]) => {
+		const lost = t.pts !== undefined && !t.won;
+		return (
+			<>
+				<span
+					className={lost ? "lp-score-team lp-score-lost" : "lp-score-team"}
+				>
+					<TeamLogoInline
+						imgURL={t.imgURL}
+						imgURLSmall={t.imgURLSmall}
+						includePlaceholderIfNoLogo
+						size={16}
+					/>
+					{t.abbrev}
+				</span>
+				<span className={lost ? "lp-score-pts lp-score-lost" : "lp-score-pts"}>
+					{t.pts}
+				</span>
+			</>
+		);
+	};
+	return (
+		<div className="lp-score">
+			<span className="lp-score-label">{game.label}</span>
+			{side(game.teams[0])}
+			<span className="lp-score-at">@</span>
+			{side(game.teams[1])}
+			<span className="lp-score-when">{game.when ?? game.overtime}</span>
+		</div>
+	);
+};

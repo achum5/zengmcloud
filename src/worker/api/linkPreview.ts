@@ -1,8 +1,12 @@
 import { idb } from "../db/index.ts";
 import { g, helpers, lock } from "../util/index.ts";
+import dailySchedule from "../views/dailySchedule.ts";
 import draftHistory from "../views/draftHistory.ts";
 import history from "../views/history.ts";
+import playoffSeries from "../views/playoffSeries.ts";
+import rivalry from "../views/rivalry.ts";
 import roster from "../views/roster.ts";
+import standings from "../views/standings.ts";
 import teamHistory from "../views/teamHistory.ts";
 import tradeSummary from "../views/tradeSummary.ts";
 import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
@@ -24,7 +28,13 @@ import { orderBy } from "../../common/utils.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import type {
 	LinkPreview,
+	LinkPreviewBrand,
+	LinkPreviewDayCard,
 	LinkPreviewGame,
+	LinkPreviewRivalryCard,
+	LinkPreviewScore,
+	LinkPreviewSeriesCard,
+	LinkPreviewStandingsCard,
 	LinkPreviewPlayer,
 	LinkPreviewDraftCard,
 	LinkPreviewFranchiseCard,
@@ -285,7 +295,7 @@ const peekView = async <Inputs extends object>(
 			conditions: { peek: true },
 		}),
 	);
-	if (!data || data.errorMessage) {
+	if (!data || data.errorMessage || data.redirectUrl) {
 		return;
 	}
 	return { inputs, data };
@@ -693,6 +703,277 @@ const franchisePreview = async (
 	};
 };
 
+// A game on one line, away first, as the schedule pages read it: from a box
+// score's row (played) or a schedule row (to come; live: being played).
+const scoreLine = async (
+	game: {
+		gid?: number;
+		teams: { tid: number; pts?: number }[];
+		overtimes?: number;
+		numPeriods?: number;
+		live?: boolean;
+	},
+	season: number,
+	played: boolean,
+	label?: string,
+): Promise<LinkPreviewScore> => {
+	const [home, away] = game.teams as [
+		{ tid: number; pts?: number },
+		{ tid: number; pts?: number },
+	];
+	const side = async (t: { tid: number; pts?: number }, opp: typeof t) => ({
+		...(await brandOf(t.tid, season)),
+		...(played ? { pts: t.pts, won: (t.pts ?? 0) > (opp.pts ?? 0) } : {}),
+	});
+	const overtime =
+		played && game.overtimes !== undefined && game.numPeriods !== undefined
+			? helpers.overtimeText(game.overtimes, game.numPeriods)
+			: "";
+	return {
+		gid: game.gid,
+		teams: [await side(away, home), await side(home, away)],
+		overtime: overtime === "" ? undefined : overtime,
+		when: !played && game.live ? "Live" : undefined,
+		label,
+	};
+};
+
+const DAY_GAMES = 8;
+
+// A night: the Daily Schedule's own (views/dailySchedule.ts), its games.
+const dayPreview = async (
+	target: Extract<LinkPreviewTarget, { kind: "day" }>,
+): Promise<LinkPreviewDayCard | undefined> => {
+	const peeked = await peekView<{ season: number }>(dailySchedule, {
+		season: target.season,
+		day: target.day,
+		cid: target.cid,
+		type: target.type,
+	});
+	if (!peeked || peeked.data.day === undefined) {
+		return;
+	}
+	const { data } = peeked;
+	const season: number = data.season;
+	const completed = data.completed as Game[];
+	const upcoming = data.upcoming as {
+		gid: number;
+		teams: { tid: number }[];
+		live?: boolean;
+	}[];
+	// Games being played first, then the scores, then the games to come.
+	const live = upcoming.filter((game) => game.live);
+	const toCome = upcoming.filter((game) => !game.live);
+	const rows = [
+		...live.map((game) => ({ game, played: false })),
+		...completed.map((game) => ({ game, played: true })),
+		...toCome.map((game) => ({ game, played: false })),
+	].slice(0, DAY_GAMES);
+	const games: LinkPreviewScore[] = [];
+	for (const { game, played } of rows) {
+		games.push(await scoreLine(game, season, played));
+	}
+	const night = (data.nights as { day: number; playoffs: boolean }[]).find(
+		(night) => night.day === data.day,
+	);
+	return {
+		kind: "day",
+		season,
+		day: data.day,
+		date: data.date,
+		playoffs: !!night?.playoffs,
+		games,
+		numGames: completed.length + upcoming.length,
+	};
+};
+
+// A playoff series: its page's own (views/playoffSeries.ts), summed up.
+const seriesPreview = async (
+	target: Extract<LinkPreviewTarget, { kind: "series" }>,
+): Promise<LinkPreviewSeriesCard | undefined> => {
+	const peeked = await peekView(playoffSeries, {
+		season: target.season,
+		team: target.team,
+		opp: target.opp,
+	});
+	if (!peeked) {
+		return;
+	}
+	const { data } = peeked;
+	const season: number = data.season;
+	const teams = (await Promise.all(
+		(data.teams as any[]).map(async (t) => ({
+			...(await brandOf(t.tid, season)),
+			seed: t.seed,
+			won: t.won,
+			record:
+				t.record && t.record.won !== undefined
+					? helpers.formatRecord(t.record)
+					: undefined,
+		})),
+	)) as LinkPreviewSeriesCard["teams"];
+	const games: LinkPreviewScore[] = [];
+	for (const game of data.playedGames as (Game & { gameNum: number })[]) {
+		games.push(await scoreLine(game, season, true, `G${game.gameNum}`));
+	}
+	for (const game of data.upcoming as {
+		gameNum: number;
+		hostTid: number;
+		ifNecessary: boolean;
+	}[]) {
+		const visitor = teams.find((t) => t.tid !== game.hostTid)!;
+		const line = await scoreLine(
+			{ teams: [{ tid: game.hostTid }, { tid: visitor.tid }] },
+			season,
+			false,
+			`G${game.gameNum}`,
+		);
+		line.when = game.ifNecessary ? "If needed" : undefined;
+		games.push(line);
+	}
+	const players = teams.map((t) =>
+		orderBy(
+			(data.players as any[]).filter((p) => p.tid === t.tid && p.gp > 0),
+			(p) => p.pts / p.gp,
+			"desc",
+		)
+			.slice(0, 2)
+			.map((p): LinkPreviewPlayer => ({
+				pid: p.pid,
+				name: p.name,
+				pos: p.pos,
+				pts: p.pts / p.gp,
+				trb: (p.orb + p.drb) / p.gp,
+				ast: p.ast / p.gp,
+			})),
+	) as LinkPreviewSeriesCard["players"];
+	return {
+		kind: "series",
+		season,
+		label: data.label,
+		numGamesToWin: data.numGamesToWin,
+		teams,
+		games,
+		players,
+	};
+};
+
+const RIVALRY_GAMES = 3;
+
+// Two teams all time: the Rivalry page's own (views/rivalry.ts), summed up.
+const rivalryPreview = async (
+	target: Extract<LinkPreviewTarget, { kind: "rivalry" }>,
+): Promise<LinkPreviewRivalryCard | undefined> => {
+	const peeked = await peekView<{ tid: number; opp: number }>(rivalry, {
+		team: target.team,
+		opp: target.opp,
+	});
+	if (!peeked) {
+		return;
+	}
+	const { data, inputs } = peeked;
+	const season = g.get("season");
+	let won = 0;
+	let lost = 0;
+	let tied = 0;
+	for (const row of data.seasons as {
+		won: number;
+		lost: number;
+		tied: number;
+	}[]) {
+		won += row.won;
+		lost += row.lost;
+		tied += row.tied;
+	}
+	const meetings = data.meetings as { winnerTid: number | undefined }[];
+	const seriesWon = (tid: number) =>
+		meetings.filter((meeting) => meeting.winnerTid === tid).length;
+	const teams = [
+		{
+			...(await brandOf(inputs.tid, season)),
+			won,
+			seriesWon: seriesWon(inputs.tid),
+		},
+		{
+			...(await brandOf(inputs.opp, season)),
+			won: lost,
+			seriesWon: seriesWon(inputs.opp),
+		},
+	] as LinkPreviewRivalryCard["teams"];
+	const games: LinkPreviewScore[] = [];
+	for (const game of (
+		data.recent as {
+			gid: number;
+			season: number;
+			playoffs: boolean;
+			overtimes: number;
+			numPeriods: number;
+			teams: { tid: number; pts: number }[];
+		}[]
+	).slice(0, RIVALRY_GAMES)) {
+		const line = await scoreLine(game, game.season, true, String(game.season));
+		if (game.playoffs) {
+			line.when = line.overtime ? `${line.overtime}, playoffs` : "Playoffs";
+		}
+		games.push(line);
+	}
+	return {
+		kind: "rivalry",
+		season,
+		college: !!data.college,
+		teams,
+		tied,
+		numSeries: meetings.length,
+		games,
+	};
+};
+
+const STANDINGS_TEAMS = 8;
+
+// A season's standings: the Standings page's own (views/standings.ts), the
+// top of each conference (or the league, with no conferences in play).
+const standingsPreview = async (
+	target: Extract<LinkPreviewTarget, { kind: "standings" }>,
+): Promise<LinkPreviewStandingsCard | undefined> => {
+	const peeked = await peekView<{ season: number; conf?: number }>(standings, {
+		season: target.season,
+		type: target.type,
+		conf: target.conf,
+	});
+	if (!peeked) {
+		return;
+	}
+	const { data, inputs } = peeked;
+	const season: number = data.season;
+	const byConf = data.type !== "league" && data.playoffsByConf !== false;
+	const groups = byConf ? data.rankingGroups.conf : data.rankingGroups.league;
+	const names: string[] = byConf
+		? (data.confs as { name: string }[]).map((conf) => conf.name)
+		: ["League"];
+	const out: LinkPreviewStandingsCard["groups"] = [];
+	for (const [i, group] of (groups as any[][]).entries()) {
+		if (inputs.conf !== undefined && data.confs[i]?.cid !== inputs.conf) {
+			continue;
+		}
+		const teams = [];
+		for (const t of group.slice(0, STANDINGS_TEAMS)) {
+			const brand: LinkPreviewBrand = await brandOf(t.tid, season);
+			const gb = byConf ? t.gb.conf : t.gb.league;
+			teams.push({
+				...brand,
+				rank: byConf ? t.rank.conf : t.rank.league,
+				record: helpers.formatRecord(t.seasonAttrs),
+				gb: gb === undefined || gb === 0 ? undefined : String(gb),
+			});
+		}
+		out.push({ name: names[i] ?? "", teams, numTeams: group.length });
+	}
+	if (out.length === 0) {
+		return;
+	}
+	return { kind: "standings", season, groups: out.slice(0, 2) };
+};
+
 export const linkPreview = async (
 	target: LinkPreviewTarget,
 ): Promise<LinkPreview | undefined> => {
@@ -717,6 +998,18 @@ export const linkPreview = async (
 		}
 		if (target.kind === "franchise") {
 			return await franchisePreview(target.team);
+		}
+		if (target.kind === "day") {
+			return await dayPreview(target);
+		}
+		if (target.kind === "series") {
+			return await seriesPreview(target);
+		}
+		if (target.kind === "rivalry") {
+			return await rivalryPreview(target);
+		}
+		if (target.kind === "standings") {
+			return await standingsPreview(target);
 		}
 	} catch (error) {
 		// (A quick look is never worth an error: the link still opens.)

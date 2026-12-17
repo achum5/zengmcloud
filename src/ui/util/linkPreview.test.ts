@@ -67,9 +67,53 @@ describe("linkPreviewOfPath", () => {
 		});
 	});
 
+	test("a night, a series, two teams, the standings", () => {
+		expect(linkPreviewOfPath("/l/3/daily_schedule/2026/174")).toEqual({
+			kind: "day",
+			season: "2026",
+			day: "174",
+		});
+		expect(linkPreviewOfPath("/l/3/daily_schedule/yesterday")).toEqual({
+			kind: "day",
+			season: "yesterday",
+		});
+		expect(
+			linkPreviewOfPath("/l/3/daily_schedule/2026/40/all/college"),
+		).toEqual({
+			kind: "day",
+			season: "2026",
+			day: "40",
+			cid: "all",
+			type: "college",
+		});
+		expect(linkPreviewOfPath("/l/3/playoff_series/2026/SAC_21/WAS_29")).toEqual(
+			{
+				kind: "series",
+				season: "2026",
+				team: "SAC_21",
+				opp: "WAS_29",
+			},
+		);
+		expect(linkPreviewOfPath("/l/3/rivalry/SAC_21/WAS_29")).toEqual({
+			kind: "rivalry",
+			team: "SAC_21",
+			opp: "WAS_29",
+		});
+		expect(linkPreviewOfPath("/l/3/standings/2026")).toEqual({
+			kind: "standings",
+			season: "2026",
+		});
+		// (The college side's: one conference's only.)
+		expect(linkPreviewOfPath("/l/3/standings/2026/college")).toBeUndefined();
+		expect(linkPreviewOfPath("/l/3/sportsbook/game/12")).toEqual({
+			kind: "game",
+			gid: 12,
+		});
+	});
+
 	test("pages with no card have none", () => {
 		expect(linkPreviewOfPath("/l/3/game_log/BOS_1/2026")).toBeUndefined();
-		expect(linkPreviewOfPath("/l/3/standings")).toBeUndefined();
+		expect(linkPreviewOfPath("/l/3/team_stats")).toBeUndefined();
 		expect(linkPreviewOfPath("/l/3/game_log/BOS_1/2026/-1")).toBeUndefined();
 		expect(linkPreviewOfPath("/settings")).toBeUndefined();
 	});

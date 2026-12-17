@@ -473,3 +473,90 @@
 	color: inherit;
 	opacity: 0.8;
 }
+
+// GAMES A LINE EACH (a night, a series, two teams' latest): away @ home,
+// each side's score by its name, the loser's dimmed; a heading in front.
+.lp-scores {
+	padding: 0.25rem 0.625rem 0.375rem;
+}
+.lp-score {
+	display: grid;
+	grid-template-columns:
+		0 minmax(0, 1fr) 1.75rem 0.875rem minmax(0, 1fr) 1.75rem
+		3.5rem;
+	align-items: center;
+	column-gap: 0.25rem;
+	padding: 0.0625rem 0;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.lp-scores-labeled .lp-score {
+	grid-template-columns:
+		2.125rem minmax(0, 1fr) 1.75rem 0.875rem minmax(0, 1fr) 1.75rem
+		3.5rem;
+}
+.lp-score-label,
+.lp-score-at,
+.lp-score-when,
+.lp-scores-more {
+	color: var(--bs-secondary-color);
+	font-size: 0.6875rem;
+}
+.lp-score-label {
+	overflow: hidden;
+	font-weight: 600;
+}
+.lp-scores-labeled .lp-score-label {
+	overflow: visible;
+}
+.lp-score-team {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	overflow: hidden;
+	font-weight: 600;
+}
+.lp-score-pts {
+	font-weight: 700;
+	text-align: right;
+}
+.lp-score-lost {
+	font-weight: 400;
+	opacity: 0.6;
+}
+.lp-score-at {
+	text-align: center;
+}
+.lp-score-when {
+	overflow: hidden;
+	text-align: right;
+	text-overflow: ellipsis;
+}
+.lp-scores-more {
+	padding-top: 0.125rem;
+}
+
+// A conference's top: place, team, record.
+.lp-standing {
+	display: flex;
+	align-items: center;
+	gap: 0.3125rem;
+	padding: 0.0625rem 0;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.lp-standing-rank {
+	width: 1rem;
+	color: var(--bs-secondary-color);
+	font-size: 0.6875rem;
+	text-align: right;
+}
+.lp-standing-abbrev {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	font-weight: 600;
+}
+.lp-standing-record {
+	flex: none;
+}

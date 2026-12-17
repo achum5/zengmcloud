@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1497,
+		date: "2026-12-17",
+		text: "Even more links have quick looks. A day on the schedule shows its games and scores. A playoff series shows where it stands, every game and each team's top two players in it. A rivalry shows the two teams' record against each other, their playoff series and their latest games. A standings link shows the top of each conference.",
+	},
+	{
 		n: 1496,
 		date: "2026-12-17",
 		text: "More links have quick looks. A season or its playoffs shows the champion, how the finals went and the top award winners. A draft class shows the first pick big and the next five picks with how good they are now. A trade shows what each team got. A team's History link shows its record all time, its playoff trips and titles, and its best players ever.",

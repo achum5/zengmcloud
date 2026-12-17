@@ -20,6 +20,10 @@ import { SeasonCard } from "./SeasonCard.tsx";
 import { DraftCard } from "./DraftCard.tsx";
 import { TradeCard } from "./TradeCard.tsx";
 import { FranchiseCard } from "./FranchiseCard.tsx";
+import { DayCard } from "./DayCard.tsx";
+import { SeriesCard } from "./SeriesCard.tsx";
+import { RivalryCard } from "./RivalryCard.tsx";
+import { StandingsCard } from "./StandingsCard.tsx";
 
 // THE QUICK LOOK at a link (see util/linkPreview.ts): the card, filled in by
 // the worker, by the link. Each one kept till the league moves on.
@@ -92,8 +96,16 @@ const Card = ({
 			<DraftCard d={preview} />
 		) : preview.kind === "trade" ? (
 			<TradeCard trade={preview} />
-		) : (
+		) : preview.kind === "franchise" ? (
 			<FranchiseCard f={preview} />
+		) : preview.kind === "day" ? (
+			<DayCard d={preview} />
+		) : preview.kind === "series" ? (
+			<SeriesCard s={preview} />
+		) : preview.kind === "rivalry" ? (
+			<RivalryCard r={preview} />
+		) : (
+			<StandingsCard s={preview} />
 		);
 
 	// A held card is tapped to open what it shows; a hovered one is only a look.

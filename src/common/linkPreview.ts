@@ -17,7 +17,15 @@ export type LinkPreviewTarget =
 	// A trade (trade_summary/:eid).
 	| { kind: "trade"; eid: number }
 	// A franchise's history (team_history/:team).
-	| { kind: "franchise"; team: string };
+	| { kind: "franchise"; team: string }
+	// A night of games (daily_schedule/:season/:day/:cid/:type).
+	| { kind: "day"; season: string; day?: string; cid?: string; type?: string }
+	// A playoff series (playoff_series/:season/:team/:opp).
+	| { kind: "series"; season: string; team: string; opp: string }
+	// Two teams all time (rivalry/:team/:opp).
+	| { kind: "rivalry"; team: string; opp: string }
+	// A season's standings (standings/:season/:type).
+	| { kind: "standings"; season?: string; type?: string; conf?: string };
 
 export const linkPreviewKey = (target: LinkPreviewTarget) =>
 	JSON.stringify(target);
@@ -214,6 +222,78 @@ export type LinkPreviewFranchiseCard = {
 	players: LinkPreviewTile[];
 };
 
+// A game on a short line: both sides and the score, or when it's on.
+export type LinkPreviewScore = {
+	gid?: number;
+	// Away first, as a schedule reads ("BOS 102 @ NYK 110").
+	teams: [
+		LinkPreviewBrand & { pts?: number; won?: boolean },
+		LinkPreviewBrand & { pts?: number; won?: boolean },
+	];
+	overtime?: string;
+	// Before it's played: its time ("7:30 PM"), "Live", or "If necessary".
+	when?: string;
+	// A heading for it: "G3", a season.
+	label?: string;
+};
+
+// A NIGHT AT A GLANCE: its date and its games.
+export type LinkPreviewDayCard = {
+	kind: "day";
+	season: number;
+	day: number;
+	date?: string;
+	playoffs: boolean;
+	games: LinkPreviewScore[];
+	numGames: number;
+};
+
+// A PLAYOFF SERIES AT A GLANCE: where it stands, its games, its best men.
+export type LinkPreviewSeriesCard = {
+	kind: "series";
+	season: number;
+	label: string;
+	numGamesToWin: number;
+	// Home (the better seed) first.
+	teams: [
+		LinkPreviewBrand & { seed: number; won: number; record?: string },
+		LinkPreviewBrand & { seed: number; won: number; record?: string },
+	];
+	games: LinkPreviewScore[];
+	// Each side's best two, by points a game in it.
+	players: [LinkPreviewPlayer[], LinkPreviewPlayer[]];
+};
+
+// TWO TEAMS ALL TIME: the record between them, their playoff series, the
+// latest games.
+export type LinkPreviewRivalryCard = {
+	kind: "rivalry";
+	season: number;
+	college: boolean;
+	teams: [
+		LinkPreviewBrand & { won: number; seriesWon: number },
+		LinkPreviewBrand & { won: number; seriesWon: number },
+	];
+	tied: number;
+	numSeries: number;
+	games: LinkPreviewScore[];
+};
+
+// A SEASON'S STANDINGS AT A GLANCE: the top of each conference.
+export type LinkPreviewStandingsCard = {
+	kind: "standings";
+	season: number;
+	groups: {
+		name: string;
+		teams: (LinkPreviewBrand & {
+			rank: number;
+			record: string;
+			gb?: string;
+		})[];
+		numTeams: number;
+	}[];
+};
+
 export type LinkPreview =
 	| LinkPreviewGame
 	| LinkPreviewTeamCard
@@ -221,4 +301,8 @@ export type LinkPreview =
 	| LinkPreviewSeasonCard
 	| LinkPreviewDraftCard
 	| LinkPreviewTradeCard
-	| LinkPreviewFranchiseCard;
+	| LinkPreviewFranchiseCard
+	| LinkPreviewDayCard
+	| LinkPreviewSeriesCard
+	| LinkPreviewRivalryCard
+	| LinkPreviewStandingsCard;

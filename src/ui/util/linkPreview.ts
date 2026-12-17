@@ -28,6 +28,12 @@ const ROUTES = Object.entries(routeInfos)
 	.filter(([path]) => path.startsWith("/l/:lid/"))
 	.map(([path, view]) => ({ segments: path.split("/").slice(1), view }));
 
+// A team in an address: its abbrev and tid ("BOS_2"), or a school's (not
+// the draft's or free agents' lists).
+const TEAM = /^([^_]*_)?\d+$/;
+const isTeam = (team: string | undefined): team is string =>
+	team !== undefined && TEAM.test(team);
+
 const KINDS: Partial<
 	Record<
 		string,
@@ -38,14 +44,36 @@ const KINDS: Partial<
 		gid !== undefined && /^\d+$/.test(gid)
 			? { kind: "game", gid: Number(gid) }
 			: undefined,
-	// A team's page, or a school's (not the draft's or free agents' lists).
-	roster: ({ team, season }) =>
-		team !== undefined && /^([^_]*_)?\d+$/.test(team)
-			? { kind: "team", team, season }
+	sportsbookGame: ({ gid }) =>
+		gid !== undefined && /^\d+$/.test(gid)
+			? { kind: "game", gid: Number(gid) }
 			: undefined,
+	// A team's page, or a school's.
+	roster: ({ team, season }) =>
+		isTeam(team) ? { kind: "team", team, season } : undefined,
 	teamHistory: ({ team }) =>
-		team !== undefined && /^([^_]*_)?\d+$/.test(team)
-			? { kind: "franchise", team }
+		isTeam(team) ? { kind: "franchise", team } : undefined,
+	// A night of games: one day, or today's or last night's.
+	dailySchedule: ({ season, day, cid, type }) =>
+		season !== undefined &&
+		(/^\d+$/.test(season) ||
+			season === "today" ||
+			season === "yesterday" ||
+			season === "college") &&
+		(day === undefined || /^\d+$/.test(day))
+			? { kind: "day", season, day, cid, type }
+			: undefined,
+	playoffSeries: ({ season, team, opp }) =>
+		season !== undefined && /^\d+$/.test(season) && isTeam(team) && isTeam(opp)
+			? { kind: "series", season, team, opp }
+			: undefined,
+	rivalry: ({ team, opp }) =>
+		isTeam(team) && isTeam(opp) ? { kind: "rivalry", team, opp } : undefined,
+	// A season's standings (the college side's: one conference's).
+	standings: ({ season, type, conf }) =>
+		(season === undefined || /^\d+$/.test(season)) &&
+		(type !== "college" || conf !== undefined)
+			? { kind: "standings", season, type, conf }
 			: undefined,
 	// A season: its summary, or its playoffs (that season's only).
 	history: ({ season, type }) =>
