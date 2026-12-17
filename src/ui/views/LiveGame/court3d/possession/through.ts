@@ -439,6 +439,10 @@ export const carryThrough = (
 	}
 	const n = j >= 0 ? moves[j]! : undefined;
 
+	// A separation hop has its own entry velocity. Brake the drive
+	// up to its plant below, without carrying speed across the cut.
+	const stepBack = n && isStepBackMove(tr, n);
+
 	// On into his next run, straight off the catch - or up into the air on
 	// it: the play carrying him on through his jump (a drift, the last of a
 	// hop into it), he goes up going, as a man must to go anywhere in the
@@ -448,6 +452,7 @@ export const carryThrough = (
 	// way he was: one run with the one in, carried on into the rest of it.)
 	if (
 		n &&
+		!stepBack &&
 		len(n) < RUN_LEAST &&
 		(n.v1 ?? 0) > 0 &&
 		n.t0 - m.t1 <= 1 &&
@@ -467,6 +472,7 @@ export const carryThrough = (
 		n.t0 - tc <= UP_ON_WITHIN;
 	if (
 		n &&
+		!stepBack &&
 		(n.t0 - tc <= ON_WITHIN || upOn) &&
 		n.t0 <= stand + UP_SET &&
 		(len(n) >= RUN_LEAST || (n.v1 ?? 0) > 0)

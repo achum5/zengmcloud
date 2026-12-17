@@ -645,6 +645,39 @@ describe("on through the catch", () => {
 					to: { x: 5.25, y: 25, z: 10 },
 				},
 			];
+			// A drive into the hop needs its plant even when pickup occurs
+			// before the hop starts. Keep the authored hop entry intact.
+			for (const pickup of [700, 860, 900]) {
+				const foot = shooter.moves[0]!.from;
+				const creator = track(
+					[
+						{
+							...run(0, 820, 32, foot.x),
+							anim: "dribble",
+							from: { x: 32, y: foot.y },
+							to: { ...foot },
+						},
+						{ ...stand(820, 900, foot.x), from: foot, to: foot },
+						...structuredClone(shooter.moves),
+					],
+					shooter.acts,
+				);
+				const tracks = new Map([[1, creator]]);
+				const sequence = structuredClone(ball);
+				sequence[1]!.t0 = pickup;
+				throughPullUps(tracks, sequence);
+				const index = creator.moves.findIndex((m) => m.t0 === 900);
+				assert.deepEqual(creator.moves[index], shooter.moves[0]);
+				const plant = creator.moves[index - 1]!;
+				assert.strictEqual(plant.v1 ?? 0, 0);
+				assert.deepEqual(plant.to, foot);
+				if (pickup === 700) {
+					checkRamp(creator, plant);
+				}
+				assert.strictEqual(throughJumpers(tracks, sequence), 1);
+				assert.deepEqual(creator.moves[index], shooter.moves[0]);
+			}
+
 			// The pickup pass runs before jumper drift. A pickup during or
 			// just after the hop must leave its landing and separation intact.
 			for (const pickup of [1300, 1460, 1500]) {
