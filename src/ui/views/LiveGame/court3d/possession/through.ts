@@ -757,7 +757,7 @@ const moveShape = (m: Move, distance: number) =>
 		m.v1 ?? 0,
 	);
 
-// Sample closeouts, paced drives and staged ramps as in playback so
+// Sample movement independently of the defensive animation so
 // contest planning preserves the gap through acceleration and braking.
 export const spotAt = (tr: Track, t: number): { x: number; y: number } => {
 	let at = tr.start;
@@ -766,9 +766,10 @@ export const spotAt = (tr: Track, t: number): { x: number; y: number } => {
 			break;
 		}
 		if (t < m.t1 && m.t1 > m.t0) {
-			const pacedDrive = m.anim === "dribble" && (m.v0 || m.v1);
+			// Before pickup planning, an unpaced dribble still has a provisional stop.
+			const provisional = m.anim === "dribble" && !m.steady && !m.v0 && !m.v1;
 			// Constant-speed flight is already linear. Preserve exact release coordinates.
-			const L = m.steady || pacedDrive || m.anim === "closeout" ? len(m) : 0;
+			const L = provisional ? 0 : len(m);
 			const uniform =
 				m.v0 !== undefined && m.v0 === m.v1 &&
 				Math.abs(L - (m.v0 * (m.t1 - m.t0)) / 1000) < 1e-6;
