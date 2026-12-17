@@ -410,6 +410,18 @@ export const installLinkPreviews = () => {
 		true,
 	);
 
+	// iOS lifts a held link to be dragged (its name and address in a bubble
+	// over the card): a held link isn't dragged.
+	document.addEventListener(
+		"dragstart",
+		(event) => {
+			if (press || held) {
+				event.preventDefault();
+			}
+		},
+		true,
+	);
+
 	// Android's long-press menu for a link (open in new tab...) would cover it.
 	document.addEventListener(
 		"contextmenu",

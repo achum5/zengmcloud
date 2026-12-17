@@ -2,11 +2,13 @@
 // like Bootstrap's popovers, by the link.
 
 // Held on a phone, a link shows its card, not the browser's link menu and
-// preview, and doesn't select its text. (Every link: an attribute selector
-// here was dropped by the production CSS purge.)
+// preview or iOS's dragged link (its name and address in a bubble), and
+// doesn't select its text. (Every link: an attribute selector here was
+// dropped by the production CSS purge.)
 @media (hover: none) {
 	a {
 		-webkit-touch-callout: none;
+		-webkit-user-drag: none;
 		-webkit-user-select: none;
 		user-select: none;
 	}
