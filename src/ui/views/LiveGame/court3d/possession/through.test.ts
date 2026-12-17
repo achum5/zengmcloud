@@ -1040,17 +1040,23 @@ describe("closing out through the shot", () => {
 	const checkLateralBrake = (
 		running: boolean,
 		late = false,
-		path?: "crossing" | "away" | "vacated",
+		path?: "crossing" | "away" | "vacated" | "landingCross",
 	) => {
 		const crossing = path === "crossing";
-		const rising = path === "away";
 		const vacated = path === "vacated";
+		const landingCross = path === "landingCross";
 		for (const side of [-1, 1]) {
 			// Upper-decile SportVU drift, then brake at 15 ft/s².
 			const land = late ? 2600 : 2400;
 			const exit = down + (late ? 200 : 100);
-			const y = vacated ? 21.9 : rising ? 24.4 : crossing ? 22.1 : late ? 22.7 : 22.8;
-			const offset = vacated ? -1 : rising ? 1.9 : crossing ? -0.1 : late ? -2 : -1.6;
+			const [y, offset] = ({
+				landingCross: [22.3, -1.9],
+				vacated: [21.9, -1],
+				away: [24.4, 1.9],
+				crossing: [22.1, -0.1],
+				late: [22.7, -2],
+				normal: [22.8, -1.6],
+			} as const)[path ?? (late ? "late" : "normal")];
 			const at = (t: number) => ({
 				x: 60 + side * (offset + (4.5 * (t - 2000)) / 1000),
 				y,
@@ -1085,7 +1091,7 @@ describe("closing out through the shot", () => {
 				});
 			}
 			const d = defender(moves, [contest]);
-			if (vacated) {
+			if (vacated || landingCross) {
 				d.pid = 3;
 			}
 			if (crossing) {
@@ -1105,7 +1111,7 @@ describe("closing out through the shot", () => {
 				assert.isBelow(nearestTo(shooter, stop.to, land, stop.t1), 1.5);
 			}
 			let gap = Infinity;
-			if (crossing) {
+			if (crossing || landingCross) {
 				const flight = d.moves.find((m) => m.t0 === off)!;
 				assert.isBelow((flight.to.x - 60) * side, 0);
 			}
@@ -1120,6 +1126,10 @@ describe("closing out through the shot", () => {
 
 	test("a closeout clears the rise as the shooter drifts away from the approach line", () => {
 		checkLateralBrake(false, false, "away");
+	});
+
+	test("a defender bends behind a shooter crossing only after touchdown", () => {
+		checkLateralBrake(false, false, "landingCross");
 	});
 
 	test("a defender can stop in space the shooter has already cleared", () => {

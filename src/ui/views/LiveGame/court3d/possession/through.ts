@@ -994,11 +994,11 @@ const upThrough = (
 	// TURN_MOST, nor of a turn than this): by him on the side he is off to.
 	const S0 = o.avoid[0];
 	const side = S0 && ux * (S0.y - C.y) - uy * (S0.x - C.x) > 0 ? -1 : 1;
-	// If the shooter crosses the approach line in flight, the side
-	// clear at release may be occupied by the time the defender lands.
-	const finish = o.flight?.[1];
-	const crosses = finish &&
-		side * (ux * (finish.y - C.y) - uy * (finish.x - C.x)) > 0;
+	// If the shooter crosses during flight or the landing brake, the side
+	// clear at release may be occupied before the defender stops.
+	const across = (point: Move["to"] | undefined) =>
+		point && side * (ux * (point.y - C.y) - uy * (point.x - C.x)) > 0;
+	const crosses = across(o.flight?.[1]) || across(o.landingBrake?.to);
 	// Bending away at release puts takeoff on the opposite side.
 	// Try both arcs if the rising shooter was closer to the approach
 	// line there, before relaxing clearance on the way up.
