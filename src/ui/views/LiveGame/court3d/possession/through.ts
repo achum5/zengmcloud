@@ -2840,8 +2840,24 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					return 0;
 				}
 				const need = runMs(distance, DRIVE_PACE, o.v0 ?? speeds[q], 1, o.v1 ?? speeds[q + 1]);
-				return Math.max(0, duration - need);
+				return duration - need;
 			});
+			// Spend spare time on rushed legs before delaying the start.
+			// Only share time through a moving join. A plant or gap ends
+			// the budget, and a stretch already short of time keeps its timing.
+			let start = 0;
+			let balance = 0;
+			for (let q = 0; q < legs.length; q++) {
+				balance += savings[q]!;
+				if (q + 1 < legs.length && speeds[q + 1]! > 0) {
+					continue;
+				}
+				if (balance < 0) {
+					savings.fill(0, start, q + 1);
+				}
+				start = q + 1;
+				balance = 0;
+			}
 			const delay = savings.reduce((sum, saved) => sum + saved, 0);
 			// A drive already at pace still needs continuous velocity. Keep
 			// its timing and reject joins that would force the evaluator
