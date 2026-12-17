@@ -1,5 +1,4 @@
 import type { FaceConfig } from "facesjs";
-import { Face } from "facesjs/react";
 import fastDeepEqual from "fast-deep-equal";
 import { useMemo, useState } from "react";
 import { DEFAULT_JERSEY, DEFAULT_TEAM_COLORS } from "../../common/constants.ts";
@@ -7,6 +6,7 @@ import { faceOverrides } from "../util/faceSvg.ts";
 import { usePortraitJersey } from "../util/portraitJerseys.ts";
 import { stubbleShave } from "../../common/stubbleShade.ts";
 import { completeFace } from "../../common/faceSlots.ts";
+import { Face } from "./Face.tsx";
 
 export const MyFace = ({
 	colors = DEFAULT_TEAM_COLORS,

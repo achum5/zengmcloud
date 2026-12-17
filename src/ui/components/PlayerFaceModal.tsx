@@ -1,8 +1,8 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import type { FaceConfig, Overrides } from "facesjs";
 import { generate, svgsIndex } from "facesjs";
-import { Face } from "facesjs/react";
 import clsx from "clsx";
+import { Face } from "./Face.tsx";
 import { Modal } from "./Modal.tsx";
 import { PlayerPicture } from "./PlayerPicture.tsx";
 import { toWorker } from "../util/toWorker.ts";

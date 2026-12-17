@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1511,
+		date: "2026-12-17",
+		text: "Live games: the faces in the Box Score tab wear their team's jersey again, instead of bare shoulders. They had been losing it to the faces on the court out of sight, and now no face on any page can take another's jersey.",
+	},
+	{
 		n: 1510,
 		date: "2026-12-17",
 		text: "3D games: a player who scores without an assist now works for it the way NBA players do. He usually has the ball for a few seconds first (often bringing it up and keeping it) instead of catching it and shooting right away. Shots set up by a pass are unchanged.",
