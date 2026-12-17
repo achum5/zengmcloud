@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1514,
+		date: "2026-12-17",
+		text: "3D games: who brings the ball up now depends on the play, the way it does in the NBA. The point guard no longer brings up nearly every trip: the player who goes on to score on his own, the one who makes the pass, or the man who grabbed the rebound often brings it up himself.",
+	},
+	{
 		n: 1513,
 		date: "2026-12-17",
 		text: "3D games: ball screens are really set now. The screener plants his feet and holds the screen, the ball handler comes off his hip and goes past him, and then the screener rolls to the rim or pops out the way NBA screeners do (learned from real NBA tracking of every ball screen).",

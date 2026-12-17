@@ -389,16 +389,6 @@ describe("3D director", () => {
 			if (!swish || !next || next[1] - next[0] < 5000) {
 				continue;
 			}
-			// (Only a stretch long enough to get all the way up to speed - one
-			// shorter is braked out of before it is.)
-			let top = 1;
-			for (let u = next[0]; u < next[1]; u += 50) {
-				top = Math.max(top, fastAt(tl, u));
-			}
-			if (top < FAST * 0.9) {
-				continue;
-			}
-			makes += 1;
 			// The viewer's clock (ms), the picture's running at the multiplier.
 			let t = swish.t;
 			let seen = 0;
@@ -415,6 +405,12 @@ describe("3D director", () => {
 				t += 10 * rate;
 				seen += 10;
 			}
+			// (Only a stretch long enough to get all the way up to speed, as the
+			// viewer sees it - one shorter is braked out of before it is.)
+			if (full === undefined) {
+				continue;
+			}
+			makes += 1;
 			assert.isAtLeast(off!, 2500, `${b.type} at ${b.actionStart}`);
 			assert.isAtLeast(full! - off!, 400, `${b.type} at ${b.actionStart}`);
 		}

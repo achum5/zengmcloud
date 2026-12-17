@@ -289,6 +289,7 @@ import { keepInBounds } from "./inBounds.ts";
 import { noFarContests } from "./farContests.ts";
 import { isLefty, withHands } from "./lefty.ts";
 import { netsNow } from "./learned/load.ts";
+import { type UpMan, upPick } from "./upWith.ts";
 import {
 	OVER_CLEAR,
 	OVER_ENDS,
@@ -3877,9 +3878,14 @@ class Director {
 	// the lineup it was worked out for: asked over and over as a possession
 	// is staged, worked out again only once the lineup is another.
 	private readonly slotsKept: [
-		{ of: number[]; slots: number[] } | undefined,
-		{ of: number[]; slots: number[] } | undefined,
+		{ of: number[]; up?: number; slots: number[] } | undefined,
+		{ of: number[]; up?: number; slots: number[] } | undefined,
 	] = [undefined, undefined];
+	// Who of the side with the ball brings it up this trip and has it as the
+	// half court starts, drawn from the trip's word (see upWith.ts and
+	// develop): slot 0 of its lineup for the trip (see slots). Not drawn,
+	// the ball handler (see handlerOf).
+	private upWith: { team: Side; pid: number } | undefined = undefined;
 	readonly ball: BallSeg[] = [];
 	readonly fx: Fx[] = [];
 	readonly beats: Beat[] = [];
@@ -8327,7 +8333,8 @@ class Director {
 	private slotsOf(team: Side): readonly number[] {
 		const L = this.lineup[team];
 		const k = this.slotsKept[team];
-		if (k && k.of.length === L.length) {
+		const up = this.drawnUp(team);
+		if (k && k.of.length === L.length && k.up === up) {
 			let same = true;
 			for (let i = 0; i < L.length && same; i++) {
 				same = k.of[i] === L[i];
@@ -8337,10 +8344,69 @@ class Director {
 			}
 		}
 		const byPos = this.byPos(team);
-		const pg = this.handlerOf(team, byPos);
+		const pg = up ?? this.handlerOf(team, byPos);
 		const slots = [pg, ...byPos.filter((p) => p !== pg)];
-		this.slotsKept[team] = { of: L.slice(), slots };
+		this.slotsKept[team] = { of: L.slice(), up, slots };
 		return slots;
+	}
+
+	// The man drawn to bring it up this trip (see upWith), if one is and he
+	// is on the floor.
+	private drawnUp(team: Side): number | undefined {
+		const u = this.upWith;
+		return u !== undefined &&
+			u.team === team &&
+			this.lineup[team].includes(u.pid)
+			? u.pid
+			: undefined;
+	}
+
+	// Who brings it up this trip: the man drawn for it, else the ball
+	// handler.
+	private upMan(team: Side): number {
+		return this.drawnUp(team) ?? this.handlerOf(team);
+	}
+
+	// WHO HAS IT AS THE HALF COURT STARTS (see upWith.ts): for a trip the
+	// sim ends in a shot - its word: who shoots, made or missed, off whose
+	// pass - drawn from the odds NBA teams had of each of the five having
+	// it then, by his part in that word and how he handles the ball. The
+	// draw his own, from who shoots and when (the rest drawn as before).
+	private drawUp(
+		team: Side,
+		shooter: number,
+		made: boolean,
+		passer: number | undefined,
+		gap: number | undefined,
+	): number | undefined {
+		const L = this.lineup[team];
+		if (L.length !== 5 || !L.includes(shooter)) {
+			return undefined;
+		}
+		const b = this.beats.at(-1);
+		const won =
+			b && (b.type === "drb" || b.type === "stl")
+				? this.events[b.i]?.pid
+				: undefined;
+		const five: UpMan[] = L.map((pid) => ({
+			pid,
+			rank: this.rank.get(pid) ?? 4,
+			...(this.rated.get(pid)?.pss === undefined
+				? {}
+				: { pss: this.rated.get(pid)!.pss }),
+			...(this.skills.has(pid) ? { skills: this.skills.get(pid)! } : {}),
+		}));
+		return upPick(
+			five,
+			{
+				shooter,
+				made,
+				...(passer !== undefined && L.includes(passer) ? { passer } : {}),
+				...(gap === undefined ? {} : { gap }),
+				...(typeof won === "number" && L.includes(won) ? { won } : {}),
+			},
+			hash01(shooter * 53 + 31, Math.round(this.T)),
+		);
 	}
 
 	private byPos(team: Side): number[] {
@@ -8368,11 +8434,15 @@ class Director {
 			: (this.rank.get(pid) ?? 4) < 5;
 	}
 
-	// Who pushes a break: the man who has it if he would bring it up himself,
-	// else the ball handler he gives it to.
+	// Who pushes a break: the man drawn to bring it up (see drawUp), else
+	// the man who has it if he would bring it up himself, else the ball
+	// handler he gives it to.
 	private breakHolder(team: Side): number | undefined {
 		const h = this.holder;
-		return h === undefined || this.handles(h) ? h : this.handlerOf(team);
+		return (
+			this.drawnUp(team) ??
+			(h === undefined || this.handles(h) ? h : this.handlerOf(team))
+		);
 	}
 
 	private teamOf(pid: number): Side {
@@ -10170,9 +10240,10 @@ class Director {
 		return at;
 	}
 
-	// The point guard brings it up and the five settle into their set.
-	// (`by`: the man who brings it, if not the point guard - see develop;
-	// `near`: got out to him where he is, no time to come back for it.)
+	// The man who brings it up this trip (see upMan) brings it up and the
+	// five settle into their set. (`by`: the man who brings it, if another
+	// - see develop; `near`: got out to him where he is, no time to come
+	// back for it.)
 	private bringUp(
 		team: Side,
 		t: number,
@@ -10182,7 +10253,7 @@ class Director {
 		// not yet off up the floor with it.)
 		over?: number,
 	): number {
-		const pg = by ?? this.handlerOf(team);
+		const pg = by ?? this.upMan(team);
 		// (The rest on their way up from now - not stood round the man with
 		// it till he has got it out.)
 		const t0 = t;
@@ -10271,14 +10342,21 @@ class Director {
 		fast?: { up?: number; feeder?: number; at?: Pt },
 	): number {
 		const slots = this.slots(team);
-		const first = this.holder ?? this.handlerOf(team);
+		const first = this.holder ?? this.upMan(team);
+		// (The man drawn to bring it up this trip, if one is, pushes it -
+		// got it out to him by whoever has it: see drawUp.)
+		const drawn = fast ? undefined : this.drawnUp(team);
 		const pg = fast
 			? this.pusher(team, shooter, fast.feeder, first)
-			: this.handlerOf(team);
+			: (drawn ?? this.handlerOf(team));
 		let handler = first;
 		// (The rest are off up the floor from now, as he gets it out.)
 		const t0 = t;
-		if (fast ? pg !== handler : !this.handles(handler) && pg !== handler) {
+		if (
+			fast || drawn !== undefined
+				? pg !== handler
+				: !this.handles(handler) && pg !== handler
+		) {
 			t = this.outlet(handler, pg, t, SPRINT, 10, fast !== undefined);
 			handler = pg;
 		}
@@ -10613,6 +10691,9 @@ class Director {
 		// shot taken from, if it has.
 		feeder?: number,
 		at?: Pt,
+		// A trip that ends in a shot: whether the sim has it go in (a block
+		// is a miss).
+		made?: boolean,
 	): { t: number; run?: Running } {
 		// (Just brought up - see tempo: no break, and no set called.)
 		const plain = !heave && this.tempo?.plain === true;
@@ -10623,6 +10704,36 @@ class Director {
 		const changed = this.offense !== team;
 		if (changed) {
 			this.guarding.clear();
+		}
+		// WHO BRINGS IT UP (see drawUp): drawn for a trip that starts from
+		// their own end - the ball won, or dead in their backcourt - and ends
+		// in a shot the sim gives its word on; else the ball handler. (A trip
+		// that goes on in the half court - an offensive board - is still the
+		// one who had it as it started. A shot the sim has up before any set
+		// could get one is pushed by whoever it is made off: see pusher.)
+		const dead =
+			phase !== "loose" &&
+			phase !== "set" &&
+			phase !== "tip" &&
+			phase !== "inboundBase";
+		if (
+			changed ||
+			this.inBackcourt(
+				team,
+				(dead ? this.inboundAt : undefined) ?? this.ballPoint(),
+			)
+		) {
+			this.upWith =
+				!heave &&
+				shot !== undefined &&
+				shooter !== undefined &&
+				made !== undefined &&
+				this.tempo?.fast === undefined
+					? (() => {
+							const pid = this.drawUp(team, shooter, made, feeder, gap);
+							return pid === undefined ? undefined : { team, pid };
+						})()
+					: undefined;
 		}
 		this.setOffense(t, team);
 		this.quickIn = undefined;
@@ -11954,21 +12065,27 @@ class Director {
 		// would bring it up himself, plays the part the set starts with it:
 		// no pass on to whoever does, waited on till he gets there.)
 		const brisk = this.tempo?.brisk === true;
+		// (The man drawn to bring it up this trip, if one is: see drawUp.)
+		const drawn = this.drawnUp(team);
 		{
 			const h = this.holder;
 			const o = run.option;
 			const pinned = [o?.shooter, o?.assist, run.risk?.who].includes(
 				run.play.ball,
 			);
+			// (He plays the part the set starts with the ball, if the set has
+			// that part for anybody.)
 			this.castNearest(
 				run,
-				brisk &&
-					!pinned &&
-					h !== undefined &&
-					this.teamOf(h) === team &&
-					this.handles(h)
-					? h
-					: undefined,
+				pinned
+					? undefined
+					: (drawn ??
+							(brisk &&
+							h !== undefined &&
+							this.teamOf(h) === team &&
+							this.handles(h)
+								? h
+								: undefined)),
 			);
 		}
 		const f = this.formation(run);
@@ -12036,8 +12153,15 @@ class Director {
 			(dist(this.posOf(had), spotOf[f.ball]!) > ENTRY_FAR ||
 				this.inBackcourt(team, this.posOf(had)))
 		) {
-			const g = this.handlerOf(team);
-			up = this.handles(had) || !run.roles.includes(g) ? had : g;
+			const g = this.upMan(team);
+			up =
+				drawn !== undefined
+					? run.roles.includes(drawn)
+						? drawn
+						: had
+					: this.handles(had) || !run.roles.includes(g)
+						? had
+						: g;
 		}
 		// The length of the floor to go, the rest run it in their lanes.
 		const lanes: { pid: number; to: Pt; j: number }[] = [];
@@ -17209,6 +17333,11 @@ class Director {
 					undefined,
 					plan.kind === "make" ? plan.assist : undefined,
 					at,
+					plan.kind === "make"
+						? true
+						: plan.kind === "miss" || plan.kind === "block"
+							? false
+							: undefined,
 				);
 				t = dev.t;
 				run = dev.run;

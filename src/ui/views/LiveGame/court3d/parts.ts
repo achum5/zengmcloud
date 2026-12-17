@@ -308,9 +308,10 @@ export const KEPT = new Set([
 	"simGap",
 	"goOn",
 	// (How a side's lineup goes into slots, worked out for the lineup on;
-	// each man's build.)
+	// each man's build; who brings it up the trip in hand - see drawUp.)
 	"slotsKept",
 	"builds",
+	"upWith",
 	// (The last shot's first touch of the rim, the men up top for the last
 	// free throw, whether the trip just staged was a break or must not be.)
 	"rimFirst",
