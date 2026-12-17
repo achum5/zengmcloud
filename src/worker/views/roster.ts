@@ -294,6 +294,7 @@ export default defineView({
 					"keepRosterSorted",
 					"playThroughInjuries",
 					"playThroughInjuryDays",
+					"restInGarbageTime",
 					"playThroughPlan",
 				],
 				seasonAttrs,
@@ -514,6 +515,7 @@ export default defineView({
 
 			const t2 = {
 				...t,
+				restInGarbageTime: t.restInGarbageTime !== false,
 				ovr: team.ovr(players, {
 					playoffs: playoffsOvr,
 				}),

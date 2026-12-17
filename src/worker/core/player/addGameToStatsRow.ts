@@ -52,8 +52,8 @@ export const countDoubles = (p: any, t: any) => {
 };
 
 // The game's line added to the row (a generic record: stats are added by the
-// box score's own keys). qbgResult is the football QB's or hockey goalie's
-// result, if he's the one credited with it.
+// box score's own keys). qbgResult is the football QB's result, if he's the
+// one credited with it (in hockey, GameSim records goalie decisions).
 export const addGameToStatsRow = (
 	ps: Record<string, any>,
 	p: any,
@@ -93,9 +93,9 @@ export const addGameToStatsRow = (
 			}
 		}
 
-		if (__SPORT === "football" || __SPORT === "hockey") {
+		if (__SPORT === "football") {
 			if (qbgResult) {
-				const key = __SPORT === "football" ? `qb${qbgResult}` : `g${qbgResult}`;
+				const key = `qb${qbgResult}`;
 				if (ps[key] === undefined) {
 					ps[key] = 0;
 				}

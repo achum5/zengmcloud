@@ -2996,6 +2996,9 @@ export const generateJsonSchema = (sport: Sport | "test") => {
 						keepRosterSorted: {
 							type: "boolean",
 						},
+						restInGarbageTime: {
+							type: "boolean",
+						},
 						draftLottery: {
 							oneOf: [
 								{

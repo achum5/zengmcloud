@@ -137,6 +137,20 @@ export const getActualPlayThroughInjuries = (
 	return DEFAULT_PLAY_THROUGH_INJURIES;
 };
 
+// Every CPU team rests its players in garbage time; a user's team does unless
+// he turned it off on its Roster page.
+export const getActualRestInGarbageTime = (t: {
+	tid: number;
+	restInGarbageTime?: boolean;
+	recruiting?: { auto?: boolean };
+}) => {
+	if (userRunsTeam(t)) {
+		return t.restInGarbageTime !== false;
+	}
+
+	return true;
+};
+
 // A CPU team's own call for each of its hurt players, with the smart CPU on
 // (smartCpu/playThrough.ts): he plays with this many classic days left or
 // fewer, in place of the team's setting - so a star can play hurt while a
@@ -219,6 +233,7 @@ export const processTeam = async (
 		playThroughPlan?: PlayThroughPlan;
 		depth?: unknown;
 		rotation?: TeamRotation;
+		restInGarbageTime?: boolean;
 		// A school's (collegeLevel): whether its coach has handed it to the
 		// computer.
 		recruiting?: { auto?: boolean };
@@ -314,6 +329,7 @@ export const processTeam = async (
 
 	const t: any = {
 		id: teamInput.tid,
+		restInGarbageTime: getActualRestInGarbageTime(teamInput),
 		pace: 0,
 		won: teamSeason.won,
 		lost: teamSeason.lost,

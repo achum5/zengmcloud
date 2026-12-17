@@ -314,20 +314,19 @@ const writePlayerStats = async (
 
 		const winner = getWinner([result.team[0].stat, result.team[1].stat]);
 
+		// In hockey, GameSim records goalie decisions
 		const qbgResults = new Map<number, "W" | "L" | "OTL" | "T">();
-		if (__SPORT === "football" || __SPORT === "hockey") {
+		if (__SPORT === "football") {
 			const otl = result.overtimes > 0 && g.get("otl", "current");
 
 			for (let i = 0; i < result.team.length; i++) {
 				let maxStat = 0;
 				let id;
 
-				const stat = __SPORT === "football" ? "pss" : "sv";
-
 				for (const p of result.team[i].player) {
-					if (p.stat[stat] > maxStat) {
+					if (p.stat.pss > maxStat) {
 						id = p.id;
-						maxStat = p.stat[stat];
+						maxStat = p.stat.pss;
 					}
 				}
 
@@ -362,7 +361,7 @@ const writePlayerStats = async (
 					goalies[0].stat.so = 1;
 				}
 
-				// Goalie who played the most minutes counts towards numConsecutiveGamesG, the rest get reset. Would be nice to have this use the same criteria as qbgResults, but 99.99% of the time they'll be the same.
+				// Goalie who played the most minutes counts towards numConsecutiveGamesG, the rest get reset
 				const goalie = maxBy(goalies, (p: any) => p.stat.min);
 				if (goalie) {
 					goaliePID = goalie.id;

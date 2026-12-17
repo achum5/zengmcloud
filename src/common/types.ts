@@ -4004,6 +4004,9 @@ export type Team = {
 	disabled: boolean;
 	keepRosterSorted: boolean;
 
+	// Optional because no upgrade - undefined is true, like the default
+	restInGarbageTime?: boolean;
+
 	// [regular season, playoffs]
 	playThroughInjuries: [number, number];
 	// On the NBA calendar, the user's choice in days instead - set once the

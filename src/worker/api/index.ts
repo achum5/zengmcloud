@@ -6136,6 +6136,25 @@ const updateKeepRosterSorted = async ({
 	await recomputeLocalUITeamOvrs();
 };
 
+const updateRestInGarbageTime = async ({
+	tid,
+	restInGarbageTime,
+}: {
+	tid: number;
+	restInGarbageTime: boolean;
+}) => {
+	const t = await idb.cache.teams.get(tid);
+	if (!t) {
+		throw new Error("Invalid tid");
+	}
+
+	t.restInGarbageTime = restInGarbageTime;
+	await idb.cache.teams.put(t);
+	// (A school's next game, if played ahead, is played again his way.)
+	lineupChanged(tid);
+	await toUI("realtimeUpdate", [["team"]]);
+};
+
 const updateKeyboardShortcuts = async (
 	keyboardShortcuts: NonNullable<KeyboardShortcutsLocal>,
 ) => {
@@ -9255,6 +9274,7 @@ const api = {
 		updateGameAttributes,
 		updateGameAttributesGodMode,
 		updateKeepRosterSorted,
+		updateRestInGarbageTime,
 		updateRotation,
 		updateKeyboardShortcuts,
 		updateLeague,

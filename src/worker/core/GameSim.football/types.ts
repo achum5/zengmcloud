@@ -57,6 +57,8 @@ export type TeamGameSim = {
 	player: PlayerGameSim[];
 	compositeRating: any;
 	depth: Record<Position, PlayerGameSim[]>;
+	// Whether its coach rests his players in garbage time (loadTeams)
+	restInGarbageTime: boolean;
 };
 
 export type Formation = {

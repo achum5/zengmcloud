@@ -11,6 +11,7 @@ import InstructionsAndSortButtons, {
 import PlayThroughInjurySliders, {
 	PlayThroughInjuriesMenu,
 } from "./PlayThroughInjuriesSliders.tsx";
+import RestInGarbageTime from "./RestInGarbageTime.tsx";
 import { type LocalStateUI, type View } from "../../../common/types.ts";
 import Note from "../Player/Note.tsx";
 import { buildTeamSeasonRecapLinks } from "../../util/linkifyRecap.ts";
@@ -425,9 +426,12 @@ const TopStuff = ({
 					</button>
 				</div>
 			) : null}
-			{showInjuries && !compact ? (
+			{showInjuries ? (
 				<div>
-					<PlayThroughInjurySliders key={tid} t={t} />
+					{compact ? null : <PlayThroughInjurySliders key={tid} t={t} />}
+					<div className={compact ? undefined : "mt-3"}>
+						<RestInGarbageTime t={t} />
+					</div>
 				</div>
 			) : null}
 		</>

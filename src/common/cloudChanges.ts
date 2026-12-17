@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1518,
+		date: "2026-12-17",
+		text: 'Roster: new "Rest players in garbage time" switch, from Basketball GM (on unless you turn it off). In a blowout late in a game your starters and top reserves sit and the end of your bench plays; turn it off to keep your normal rotation. Every team now judges garbage time by the lead against the time left (starters begin to sit around 24 up with 9 minutes left, or 19 up with 4 left), and schools you coach get the switch too.',
+	},
+	{
 		n: 1517,
 		date: "2026-12-17",
 		text: "Quick look at a game still to come, cleaned up: the betting line is in the colored band now (each team's spread by its name, the over/under under the date), each starting five is one tidy line a player with the numbers lined up in columns, and the teams' stats per game sit between the fives with no box around them. This season's meetings run along the bottom, and the empty space is gone.",

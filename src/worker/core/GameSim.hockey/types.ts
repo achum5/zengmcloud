@@ -49,4 +49,6 @@ export type TeamGameSim = {
 	synergy: {
 		reb: number;
 	};
+	// Whether its coach rests his players in garbage time (loadTeams)
+	restInGarbageTime: boolean;
 };
