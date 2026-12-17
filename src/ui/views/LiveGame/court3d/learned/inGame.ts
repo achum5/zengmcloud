@@ -20,6 +20,7 @@ import {
 } from "./engine.ts";
 import { firstBounceOdds } from "./firstBounce.ts";
 import { hash01 } from "../stepper.ts";
+import { inchesOf, stepsPerSecond } from "../possession/gait.ts";
 import type { Nets } from "./nets.ts";
 import { ratedInputs } from "../rated/inputs.ts";
 
@@ -276,6 +277,134 @@ const wordsOf = (
 	});
 };
 
+// HIS PIVOT FOOT. A man with the ball in his hands, not yet bounced, may
+// gather it - caught on the move, the step he catches it on and two more to
+// stop - and then his pivot foot is down: he turns on it, he does not walk.
+// The engine's men go as NBA men's tracked middles went, a holder's drifting
+// a foot or two as he jabs, pivots, looks (no-dribble touches: 1.9 ft from
+// catch to let-go at the middle, NBA and ours alike); drawn, that drift was
+// steps - happy feet, a travel every time. So from where his gather stops
+// him he stays put till the ball leaves his hands or goes to the floor -
+// the engine's way for him taken up again from there, eased back onto it
+// over EASE_BACK tenths. The shooter who lets it go from his hands, no
+// bounce, is planted where he lets it go (the game's spot), eased onto it
+// through his gather. A man going on with it, past his gather, bounces it -
+// see firstBounce.ts (how far he has come with it, how fast) and noCarry.ts.
+// (Steps counted as noCarry.ts counts them; slower than STOOD_PACE ft/s, he
+// has stopped.)
+const GATHER_STEPS = 2;
+const STOOD_PACE = 1.5;
+const EASE_BACK = 5;
+// (The man it starts with, had it this long already (tenths): stopped.)
+const HAD_STOPPED = 5;
+// (An NBA pass's least time in the air, s, and top pace, ft/s: as the
+// floor's AIR_LEAST and PASS_TOP.)
+const AIR_LEAST_S = 0.2;
+const PASS_TOP_FT = 48;
+const plantHolds = (
+	frames: LearnedFrame[],
+	words: string[][],
+	shooter: number,
+	shoots: boolean,
+	had: number,
+	inchesFor: (m: number) => number | undefined,
+): void => {
+	const n = frames.length;
+	const eng = frames.map((fr) => Float32Array.from(fr.xy));
+	const move = (f: number, m: number, dx: number, dy: number) => {
+		const fr = frames[f]!;
+		fr.xy[2 * m] = eng[f]![2 * m]! + dx;
+		fr.xy[2 * m + 1] = eng[f]![2 * m + 1]! + dy;
+		if (fr.holder === m) {
+			fr.ball[0] += dx;
+			fr.ball[1] += dy;
+		}
+	};
+	let f = 0;
+	while (f < n) {
+		const m = frames[f]!.holder;
+		if (m < 0 || words[f]![m] !== "hold") {
+			f++;
+			continue;
+		}
+		// (A stretch of his, held: caught at c - before the window for the
+		// man it starts with - to e, the last tenth before it leaves his
+		// hands or goes down.)
+		const c = f;
+		let e = c;
+		while (
+			e + 1 < n &&
+			frames[e + 1]!.holder === m &&
+			words[e + 1]![m] === "hold"
+		) {
+			e++;
+		}
+		const shot = shoots && m === shooter && e === n - 1;
+		// His gather: to where he has stopped, or taken his steps with it.
+		const inches = inchesOf(inchesFor(m));
+		let steps = 0;
+		let g = c === 0 && had >= HAD_STOPPED ? c : e;
+		for (let k = c; k < e; k++) {
+			const a = eng[k]!;
+			const b = eng[k + 1]!;
+			const v =
+				Math.hypot(b[2 * m]! - a[2 * m]!, b[2 * m + 1]! - a[2 * m + 1]!) * 10;
+			if (k > c && v < STOOD_PACE) {
+				g = Math.min(g, k);
+				break;
+			}
+			steps += stepsPerSecond("walk", v, inches) / 10;
+			if (steps >= GATHER_STEPS) {
+				g = Math.min(g, k + 1);
+				break;
+			}
+		}
+		// (Planted at P from g; the shooter at his spot, eased onto it.)
+		const px = shot ? eng[e]![2 * m]! : eng[g]![2 * m]!;
+		const py = shot ? eng[e]![2 * m + 1]! : eng[g]![2 * m + 1]!;
+		if (shot && g > c) {
+			const ox = px - eng[g]![2 * m]!;
+			const oy = py - eng[g]![2 * m + 1]!;
+			for (let k = c + 1; k < g; k++) {
+				const u = (k - c) / (g - c);
+				move(k, m, ox * u, oy * u);
+			}
+		}
+		for (let k = g; k <= e; k++) {
+			move(k, m, px - eng[k]![2 * m]!, py - eng[k]![2 * m + 1]!);
+		}
+		// (Thrown, it leaves his hands when the floor throws it: no sooner
+		// than an NBA pass that far is in the air before the catch - see
+		// AIR_LEAST and PASS_TOP in floor/inGame.ts - however long the
+		// engine had it in the air. Planted till then.)
+		let r = e + 1;
+		if (r < n && frames[r]!.holder < 0) {
+			let c2 = r;
+			while (c2 < n && frames[c2]!.holder < 0) {
+				c2++;
+			}
+			const j = c2 < n ? frames[c2]!.holder : -1;
+			if (j >= 0) {
+				const d = Math.hypot(eng[c2]![2 * j]! - px, eng[c2]![2 * j + 1]! - py);
+				const need = Math.max(AIR_LEAST_S, d / PASS_TOP_FT);
+				r = Math.max(r, c2 - Math.round(need * 10));
+			}
+		}
+		for (let k = e + 1; k < r; k++) {
+			move(k, m, px - eng[k]![2 * m]!, py - eng[k]![2 * m + 1]!);
+		}
+		// (Back onto the engine's way for him from there.)
+		const ox = px - eng[r - 1]![2 * m]!;
+		const oy = py - eng[r - 1]![2 * m + 1]!;
+		for (let k = r; k < n && k < r + EASE_BACK; k++) {
+			const u = (k - r + 1) / (EASE_BACK + 1);
+			const w = 1 - u * u * (3 - 2 * u);
+			move(k, m, ox * w, oy * w);
+		}
+		f = e + 1;
+	}
+};
+
 // THE TURNOVERS THE ENGINE PLAYS UP TO: the man who loses it with it there
 // as the game takes it, nobody else in on it - thrown away, a travel, the
 // shot clock - so the half court before it is the engine's, as a shot's is,
@@ -458,6 +587,14 @@ export const learnedFrames = (
 		},
 		!win.lose,
 		seed,
+	);
+	plantHolds(
+		got,
+		words,
+		shooter,
+		!win.lose,
+		held ?? 0,
+		(m) => tl.gaits?.get(pids[m]!)?.inches,
 	);
 	const at = (f: number, m: number, c: 0 | 1) =>
 		got[Math.max(0, Math.min(n, f))]!.xy[2 * m + c]!;
