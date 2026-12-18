@@ -838,6 +838,7 @@ type UpThrough = {
 	lateFlight?: { shooter: Track; land: number };
 	landingBrake?: Pick<Move, "from" | "to"> & { start: number; end: number; shooter: Track };
 	approachFlight?: FlightPoint;
+	turnAtRelease?: boolean;
 	flight?: [FlightPoint, FlightPoint];
 	// Kept this far (feet) off each of these, at the least, where he goes
 	// - and, `bend`, bent by the first of them as he goes up if he must.
@@ -1015,7 +1016,7 @@ const upThrough = (
 	// spot at `r`.
 	const upAt = (v: number, w: { x: number; y: number }) => {
 		const s = (v * (off - r)) / 1000;
-		return s >= 0
+		return s >= 0 && !o.turnAtRelease
 			? { x: C.x + ux * s, y: C.y + uy * s }
 			: { x: C.x + w.x * s, y: C.y + w.y * s };
 	};
@@ -1279,7 +1280,7 @@ const upThrough = (
 			}
 		}
 		// Try the other side at the same tracked pace before slowing.
-		return (crosses || driftingAway) && !reverse && most > 0
+		return (crosses || driftingAway || o.turnAtRelease) && !reverse && most > 0
 			? plan(v, true)
 			: undefined;
 	};
@@ -1548,9 +1549,20 @@ export const throughContests = (
 			// preserve the release-to-landing plan instead of freezing him
 			// on that spot throughout the rise.
 			if (o.approachFlight) {
-				// When release spacing leaves no clear approach, keep the
-				// original takeoff and landing checks rather than freezing.
+				// If the straight final step is blocked, spend the same turn
+				// at release instead of takeoff. The step and flight then
+				// share one velocity, so check both as one relative path.
+				const flight = o.flight;
+				const last = flight?.[1] ?? o.approachFlight;
 				o.approachFlight = undefined;
+				o.turnAtRelease = true;
+				o.flight = [{ ...S[0]!, t: r }, last];
+				if (close()) {
+					n++;
+					continue;
+				}
+				o.turnAtRelease = false;
+				o.flight = flight;
 				if (close()) {
 					n++;
 				}
