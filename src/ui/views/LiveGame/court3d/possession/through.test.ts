@@ -1490,6 +1490,42 @@ describe("closing out through the shot", () => {
 		assert.isAtMost(stop.t1, down + 150);
 	});
 
+	test("a set defender changes sides before conceding space to a drifting pull-up", () => {
+		const delayed = shot.map((seg) => seg.kind === "fly"
+			? { ...seg, t0: 4000, t1: 5000 }
+			: seg);
+		for (const [y, angle] of [[22.5, 2.4], [23.25, -2.4]] as const) {
+			// Upper-decile off-dribble horizontal drift.
+			const at = (t: number) => ({
+				x: 60 + (4.5 * Math.cos(angle) * (t - 4000)) / 1000,
+				y: y + (4.5 * Math.sin(angle) * (t - 4000)) / 1000,
+			});
+			const shooter = shooterAt(60, y);
+			shooter.acts.push(act(3500, 4500, "shoot", { jump: [0.2, 0.8, 1.4] }));
+			shooter.moves = [{
+				...run(3700, 4300, 60, 60),
+				from: at(3700), to: at(4300), v0: 4.5, v1: 4.5,
+			}];
+			const point = { x: 60, y: 25 };
+			const d = defender(
+				[
+					{ ...closeout(), from: { x: 70, y: 30 }, to: point },
+					{ ...stand(1500, 6000, 60), from: point, to: point },
+				],
+				[{ ...contest, t0: 3740, t1: 4420 }],
+			);
+			const tracks = new Map([[1, shooter], [2, d]]);
+			assert.strictEqual(throughContests(tracks, delayed), 1);
+			const release = spotAt(d, 4000);
+			assert.isBelow(Math.hypot(release.x - 60, release.y - 25), 1e-6);
+			for (let t = 3805; t <= 4500; t++) {
+				const a = spotAt(shooter, t);
+				const b = spotAt(d, t);
+				assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5 - 1e-6);
+			}
+		}
+	});
+
 	test("a set defender can mirror a closeout blocked by either sideline", () => {
 		const delayed = shot.map((seg) => seg.kind === "fly"
 			? { ...seg, t0: 4000, t1: 5000 }

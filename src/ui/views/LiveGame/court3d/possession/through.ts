@@ -1610,58 +1610,58 @@ const lungeThrough = (
 	}
 	const inside = (p: Move["from"]) =>
 		p.x >= IN && p.x <= COURT_W - IN && p.y >= IN && p.y <= COURT_H - IN;
-	let P = { x: C.x - wx * L, y: C.y - wy * L };
-	if (!inside(P)) {
-		// The measured angle is unsigned. A set defender can stage on
-		// the other side, but a moving one must keep his braking line.
-		if (va > LUNGE_STILL) {
-			return false;
-		}
-		P = {
-			x: C.x - (ux * cs + uy * sn) * L,
-			y: C.y - (uy * cs - ux * sn) * L,
-		};
+	const attempt = (P: Move["from"]) => {
 		if (!inside(P)) {
 			return false;
 		}
-	}
-	const was = moves.map((m) => ({ ...m }));
-	// Stood there instead, from his run there on - and off in, set to go
-	// as late as upThrough has him go.
-	const arrive = moves[a]!;
-	arrive.to = { ...P };
-	arrive.v1 = undefined;
-	const stood: Move[] = [];
-	for (let i = a + 1; i < moves.length && moves[i]!.t0 < off; i++) {
-		stood.push({ ...moves[i]!, from: { ...P }, to: { ...P } });
-	}
-	const rest = moves.slice(a + 1 + stood.length);
-	const t0 = Math.max(arrive.t1, off - 2 * (L / Math.max(o.most, 1)) * 1000);
-	const lunge: Move = {
-		t0,
-		t1: Math.max(t0 + 1, off - 100),
-		from: { ...P },
-		to: { ...C },
-		anim: "closeout",
-		...(arrive.face !== undefined ? { face: arrive.face } : {}),
+		const was = moves.map((m) => ({ ...m }));
+		// Stood there instead, from his run there on - and off in, set to go
+		// as late as upThrough has him go.
+		const arrive = moves[a]!;
+		arrive.to = { ...P };
+		arrive.v1 = undefined;
+		const stood: Move[] = [];
+		for (let i = a + 1; i < moves.length && moves[i]!.t0 < off; i++) {
+			stood.push({ ...moves[i]!, from: { ...P }, to: { ...P } });
+		}
+		const rest = moves.slice(a + 1 + stood.length);
+		const t0 = Math.max(arrive.t1, off - 2 * (L / Math.max(o.most, 1)) * 1000);
+		const lunge: Move = {
+			t0,
+			t1: Math.max(t0 + 1, off - 100),
+			from: { ...P },
+			to: { ...C },
+			anim: "closeout",
+			...(arrive.face !== undefined ? { face: arrive.face } : {}),
+		};
+		moves.splice(
+			a + 1,
+			moves.length - a - 1,
+			...stood
+				.filter((m) => m.t0 < lunge.t0)
+				.map((m) => ({ ...m, t1: Math.min(m.t1, lunge.t0) })),
+			lunge,
+			// upThrough trims the remaining wait to the end of the brake
+			// and relocates it to the defender's new stopping point.
+			...stood.filter((m) => m.t1 > off).map((m) => ({ ...m, t0: off })),
+			...rest,
+		);
+		if (upThrough(tr, c, r, o, C)) {
+			return true;
+		}
+		moves.splice(0, moves.length, ...was);
+		return false;
 	};
-	moves.splice(
-		a + 1,
-		moves.length - a - 1,
-		...stood
-			.filter((m) => m.t0 < lunge.t0)
-			.map((m) => ({ ...m, t1: Math.min(m.t1, lunge.t0) })),
-		lunge,
-		// upThrough trims the remaining wait to the end of the brake
-		// and relocates it to the defender's new stopping point.
-		...stood.filter((m) => m.t1 > off).map((m) => ({ ...m, t0: off })),
-		...rest,
-	);
-	if (upThrough(tr, c, r, o, C)) {
+	if (attempt({ x: C.x - wx * L, y: C.y - wy * L })) {
 		return true;
 	}
-	moves.splice(0, moves.length, ...was);
-	return false;
+	// The measured angle is unsigned. Try the opposite side if the
+	// whole path fails, including clearance through rise and landing.
+	// A moving defender must keep his braking line.
+	return va <= LUNGE_STILL && sn !== 0 && attempt({
+		x: C.x - (ux * cs + uy * sn) * L,
+		y: C.y - (uy * cs - ux * sn) * L,
+	});
 };
 
 // REBOUNDS. A real man who comes down with a rebound is on the move through
