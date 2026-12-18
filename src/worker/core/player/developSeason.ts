@@ -1,6 +1,8 @@
 import developSeasonBaseball from "./developSeason.baseball.ts";
 import developSeasonBasketball, {
+	developSeasonValues,
 	type ProgDice,
+	YEAR_KEYS,
 } from "./developSeason.basketball.ts";
 import developSeasonFootball from "./developSeason.football.ts";
 import developSeasonHockey from "./developSeason.hockey.ts";
@@ -121,6 +123,29 @@ export const developSeasonSync = (
 				pull.weight,
 				pull.to[key]!,
 				(ratings as any)[key],
+			);
+		}
+	}
+};
+
+// Basketball's developSeasonSync on ratings kept as plain numbers in
+// YEAR_KEYS order (developSeason.basketball.ts): monteCarloPot's years.
+export const developSeasonValuesSync = (
+	values: Float64Array,
+	age: number,
+	coachingLevel: number,
+	realPlayerDeterminismInfo: RealPlayerDeterminismInfo | undefined,
+	dice?: ProgDice,
+) => {
+	developSeasonValues(values, age, coachingLevel, dice);
+
+	const pull = realPlayerDeterminismPull(realPlayerDeterminismInfo, age);
+	if (pull) {
+		for (let k = 0; k < YEAR_KEYS.length; k++) {
+			values[k] = pulledRating(
+				pull.weight,
+				pull.to[YEAR_KEYS[k]!]!,
+				values[k]!,
 			);
 		}
 	}

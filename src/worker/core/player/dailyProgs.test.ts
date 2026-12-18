@@ -3,7 +3,9 @@ import { coachingEffect, DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import { makeSeededRandom, realGauss } from "../../../common/random.ts";
 import { helpers } from "../../util/index.ts";
 import { resetG } from "../../../test/helpers.ts";
-import developSeasonBasketball from "./developSeason.basketball.ts";
+import developSeasonBasketball, {
+	randomProgDice,
+} from "./developSeason.basketball.ts";
 import { developSeasonSync } from "./developSeason.ts";
 import {
 	advanceYear,
@@ -12,6 +14,7 @@ import {
 	sampleYearEnd,
 	YEAR_STEPS,
 } from "./dailyProgs.ts";
+import { monteCarloPot } from "./develop.ts";
 import limitRating from "./limitRating.ts";
 import ovr from "./ovr.ts";
 
@@ -407,4 +410,109 @@ describe("a year of daily steps", () => {
 		}
 		assert.isBelow(ks(yearly, sampled), KS_CRIT);
 	});
+});
+
+// Pot's simulations run on ratings kept as plain numbers (2026-12-18, for
+// speed): the same pots as running them on ratings rows, as they were.
+describe("pot on plain numbers", () => {
+	// monteCarloPot's loop as it was, on ratings rows.
+	const potOnRows = (
+		ratings: Record<string, any>,
+		age: number,
+		year?: ReturnType<typeof beginYear>,
+	) => {
+		const random = year ? makeSeededRandom(year.seed) : Math.random;
+		const dice = year ? randomProgDice(random) : undefined;
+		const maxOvrs: number[] = [];
+		for (let i = 0; i < 20; i++) {
+			let copied: any = { ...ratings };
+			let maxOvr = ratings.ovr;
+			if (year) {
+				copied = sampleYearEnd(year, ratings, random);
+				maxOvr = Math.max(maxOvr, ovr(copied));
+			}
+			for (let ageTemp = age + 1; ageTemp < 30; ageTemp++) {
+				developSeasonSync(copied, ageTemp, DEFAULT_LEVEL, undefined, dice);
+				maxOvr = Math.max(maxOvr, ovr(copied));
+			}
+			maxOvrs.push(maxOvr);
+		}
+		return maxOvrs.sort((a, b) => a - b)[15];
+	};
+
+	test("the same pot, preseason and mid-year", async () => {
+		const random = makeSeededRandom(31);
+		for (let n = 0; n < 400; n++) {
+			const age = 18 + (n % 11);
+			const r = genRatings(random);
+			r.ovr = ovr(r as any);
+			const seed = Math.floor(random() * 1e9);
+			const before = withRandom(seed, () => potOnRows(r, age));
+			const after = await (async () => {
+				const real = Math.random;
+				Math.random = makeSeededRandom(seed);
+				try {
+					return await monteCarloPot({ ratings: r as any, age });
+				} finally {
+					Math.random = real;
+				}
+			})();
+			assert.strictEqual(after, before, `pot at ${age}`);
+
+			const year = beginYear({
+				ratings: r,
+				season: 2030,
+				age,
+				coachingLevel: DEFAULT_LEVEL,
+				random,
+			});
+			advanceYear(year, r, 1 + (n % (YEAR_STEPS - 1)), random);
+			r.ovr = ovr(r as any);
+			assert.strictEqual(
+				await monteCarloPot({ ratings: r as any, age, dailyYear: year }),
+				potOnRows(r, age, year),
+				`mid-year pot at ${age}`,
+			);
+		}
+	});
+});
+
+// The dice are worked on beside the year, not parsed from its field every
+// day: a year read back from its saved copy goes on exactly as the one in
+// memory, and a field rewritten in place (a league mate's copy) is read.
+test("a year read back from its saved copy goes on the same", () => {
+	const random = makeSeededRandom(41);
+	for (let n = 0; n < 200; n++) {
+		const r = genRatings(random);
+		const year = beginYear({
+			ratings: r,
+			season: 2030,
+			age: 19 + (n % 15),
+			coachingLevel: DEFAULT_LEVEL,
+			random,
+		});
+		const mid = 1 + (n % 120);
+		advanceYear(year, r, mid, random);
+		const saved = structuredClone(year);
+		const savedRatings = { ...r };
+		const seed = Math.floor(random() * 1e9);
+		const goOn = (y: typeof year, ratings: Record<string, any>) => {
+			const stepRandom = makeSeededRandom(seed);
+			for (let step = mid + 1; step <= YEAR_STEPS; step += 3) {
+				advanceYear(y, ratings, step, stepRandom);
+			}
+			advanceYear(y, ratings, YEAR_STEPS, stepRandom);
+			return JSON.stringify([y, DAILY_KEYS.map((key) => ratings[key])]);
+		};
+		// In place: the field rewritten on the same year, as a league mate's
+		// copy of it comes in.
+		const inPlace = structuredClone(saved);
+		const inPlaceRatings = { ...savedRatings };
+		advanceYear(inPlace, inPlaceRatings, mid + 5, makeSeededRandom(1));
+		Object.assign(inPlace, structuredClone(saved));
+		Object.assign(inPlaceRatings, savedRatings);
+		const inMemory = goOn(year, r);
+		assert.strictEqual(goOn(saved, { ...savedRatings }), inMemory);
+		assert.strictEqual(goOn(inPlace, inPlaceRatings), inMemory);
+	}
 });

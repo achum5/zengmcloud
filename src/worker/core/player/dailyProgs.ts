@@ -1,7 +1,10 @@
 import { realGauss } from "../../../common/random.ts";
 import type { DailyProgYear } from "../../../common/types.ts";
 import {
+	formulaAtAge,
 	PROG_KEYS,
+	usesAgeRoll,
+	YEAR_KEYS,
 	yearBaseChange,
 	yearHeight,
 	yearRating,
@@ -50,9 +53,11 @@ const START_DICE_VARIANCE = 0.5;
 export const PRESEASON_MEAN_SHARE = 0.25;
 export const PRESEASON_LUCK_SHARE = 0.5;
 
-// The ratings a year moves: height, then the prog formula's, in its order.
-export const DAILY_KEYS = ["hgt", ...PROG_KEYS] as const;
-export type DailyKey = (typeof DAILY_KEYS)[number];
+// The ratings a year moves: height, then the prog formula's, in its order
+// (developSeason.basketball.ts YEAR_KEYS, the order of a year kept as plain
+// numbers).
+export const DAILY_KEYS = YEAR_KEYS;
+const NUM_KEYS = DAILY_KEYS.length;
 
 // The dice: 0 the base change's noise, 1 growth, 2 the endurance roll, then a
 // multiplier per prog rating.
@@ -161,50 +166,55 @@ const pulled = (year: DailyProgYear, i: number, value: number) => {
 	return value;
 };
 
-// Rating i at the end of the year, from the normalized dice `z`.
-const yearEndOf = (
-	year: DailyProgYear,
-	i: number,
-	baseChange: number,
-	z: readonly number[],
-	from: readonly number[],
-) => {
-	if (i === 0) {
-		return pulled(
-			year,
-			0,
-			yearHeight(from[0]!, year.age, normalCdf(z[HEIGHT]!)),
-		);
-	}
-	const ageRoll = normalCdf(z[AGE_ROLL]!);
-	const multiplier = normalCdf(z[FIRST_MULTIPLIER + i - 1]!);
-	return pulled(
-		year,
-		i,
-		yearRating(PROG_KEYS[i - 1]!, from[i]!, year.age, baseChange, {
-			ageRoll: () => ageRoll,
-			multiplier: () => multiplier,
-		}),
-	);
-};
-
 // Every rating at the end of the year from the normalized dice `z`, for a
-// year from `from` (default: where it started).
+// year from `from`, into `out` (DAILY_KEYS order).
 const yearEnd = (
+	out: Float64Array,
 	year: DailyProgYear,
-	z: readonly number[],
-	from: readonly number[] = year.from,
+	z: Float64Array,
+	from: ArrayLike<number>,
 ) => {
 	const baseChange = yearBaseChange(year.age, year.coachingLevel, z[NOISE]!);
-	return DAILY_KEYS.map((_, i) => yearEndOf(year, i, baseChange, z, from));
+	out[0] = pulled(
+		year,
+		0,
+		yearHeight(from[0]!, year.age, normalCdf(z[HEIGHT]!)),
+	);
+	const formula = formulaAtAge(year.age);
+	const ageRoll = normalCdf(z[AGE_ROLL]!);
+	for (let i = 1; i < NUM_KEYS; i++) {
+		out[i] = pulled(
+			year,
+			i,
+			yearRating(
+				formula,
+				i - 1,
+				from[i]!,
+				baseChange,
+				ageRoll,
+				normalCdf(z[FIRST_MULTIPLIER + i - 1]!),
+			),
+		);
+	}
 };
 
 // Where the year starts from with any edit made to the row since it last
-// showed (see takeEdits).
-const fromNow = (year: DailyProgYear, ratings: Ratings) =>
-	DAILY_KEYS.map(
-		(key, i) => year.from[i]! + (ratings[key] as number) - year.shown[i]!,
-	);
+// showed (see takeEdits), into `out`.
+const fromNow = (out: Float64Array, year: DailyProgYear, ratings: Ratings) => {
+	for (let i = 0; i < NUM_KEYS; i++) {
+		out[i] =
+			year.from[i]! + (ratings[DAILY_KEYS[i]!] as number) - year.shown[i]!;
+	}
+	return out;
+};
+
+// (Working space: the formula's ratings, the dice normalized, the dice on
+// their way. Nothing here outlives a call.)
+const END = new Float64Array(NUM_KEYS);
+const FROM = new Float64Array(NUM_KEYS);
+const Z = new Float64Array(NUM_DICE);
+const X = new Float64Array(NUM_DICE);
+const U = new Float64Array(NUM_DICE);
 
 // Gauss-Hermite nodes and weights for a standard normal.
 const GH8 = {
@@ -230,6 +240,9 @@ const GH6 = {
 };
 const GH8_U = GH8.x.map(normalCdf);
 const GH6_U = GH6.x.map(normalCdf);
+// (A rating with no endurance roll at his age: one node, its roll unused.)
+const NO_AGE_ROLL = { x: [0], w: [1] };
+const NO_AGE_ROLL_U = [0.5];
 
 const round3 = (x: number) => Math.round(x * 1000) / 1000;
 
@@ -238,27 +251,19 @@ const meanChange = (year: DailyProgYear, i: number) => {
 	const from = year.from[i]!;
 	let total = 0;
 	if (i === 0) {
-		for (const [j, u] of GH8_U.entries()) {
-			total += GH8.w[j]! * pulled(year, 0, yearHeight(from, year.age, u));
+		for (let j = 0; j < GH8_U.length; j++) {
+			total +=
+				GH8.w[j]! * pulled(year, 0, yearHeight(from, year.age, GH8_U[j]!));
 		}
 		return round3(total - from);
 	}
-	const key = PROG_KEYS[i - 1]!;
-	// Whether this rating uses the endurance roll at his age.
-	let usesAgeRoll = false;
-	yearRating(key, from, year.age, 0, {
-		ageRoll: () => {
-			usesAgeRoll = true;
-			return 0.5;
-		},
-		multiplier: () => 0.5,
-	});
-	const ageRolls = usesAgeRoll ? GH6 : { x: [0], w: [1] };
-	const ageRollUs = usesAgeRoll ? GH6_U : [0.5];
-	for (const [a, za] of GH8.x.entries()) {
-		const baseChange = yearBaseChange(year.age, year.coachingLevel, za);
-		for (const [m, mu] of GH8_U.entries()) {
-			for (const [r, ru] of ageRollUs.entries()) {
+	const formula = formulaAtAge(year.age);
+	const ageRolls = usesAgeRoll(formula, i - 1) ? GH6 : NO_AGE_ROLL;
+	const ageRollUs = usesAgeRoll(formula, i - 1) ? GH6_U : NO_AGE_ROLL_U;
+	for (let a = 0; a < GH8.x.length; a++) {
+		const baseChange = yearBaseChange(year.age, year.coachingLevel, GH8.x[a]!);
+		for (let m = 0; m < GH8_U.length; m++) {
+			for (let r = 0; r < ageRollUs.length; r++) {
 				total +=
 					GH8.w[a]! *
 					GH8.w[m]! *
@@ -266,10 +271,14 @@ const meanChange = (year: DailyProgYear, i: number) => {
 					pulled(
 						year,
 						i,
-						yearRating(key, from, year.age, baseChange, {
-							ageRoll: () => ru,
-							multiplier: () => mu,
-						}),
+						yearRating(
+							formula,
+							i - 1,
+							from,
+							baseChange,
+							ageRollUs[r]!,
+							GH8_U[m]!,
+						),
 					);
 			}
 		}
@@ -279,51 +288,96 @@ const meanChange = (year: DailyProgYear, i: number) => {
 
 // --- The dice field --------------------------------------------------------
 
-const encodeDice = (x: readonly number[], u: readonly number[]) =>
-	[...x, ...u].map((v) => Math.round(v * 1000) || 0).join(",");
+// On the year (what's saved and synced) the dice are thousandths, comma
+// separated: each die's value, then each one's momentum. They're worked on as
+// those whole numbers, kept here beside the year, and read back from the
+// field only when it isn't what was last written to it (a year read back from
+// the database, a league mate's copy) - not parsed every sim day.
+const keptDice = new WeakMap<
+	DailyProgYear,
+	{ dice: string; kept: Int32Array }
+>();
 
-// The dice as encodeDice keeps them (what decodeDice reads back).
-const asKept = (x: readonly number[]) =>
-	x.map((v) => (Math.round(v * 1000) || 0) / 1000);
+// The year's dice, in thousandths: values 0..NUM_DICE-1, momentums after.
+const diceOf = (year: DailyProgYear) => {
+	const entry = keptDice.get(year);
+	if (entry && entry.dice === year.dice) {
+		return entry.kept;
+	}
+	const kept = entry?.kept ?? new Int32Array(2 * NUM_DICE);
+	const parts = year.dice.split(",");
+	for (let j = 0; j < kept.length; j++) {
+		kept[j] = Number(parts[j] ?? 0);
+	}
+	if (entry) {
+		entry.dice = year.dice;
+	} else {
+		keptDice.set(year, { dice: year.dice, kept });
+	}
+	return kept;
+};
 
-const decodeDice = (dice: string) => {
-	const all = dice.split(",").map((v) => Number(v) / 1000);
-	return { x: all.slice(0, NUM_DICE), u: all.slice(NUM_DICE) };
+// The dice at full precision, kept: on the year, and beside it.
+const keepDice = (
+	year: DailyProgYear,
+	kept: Int32Array,
+	x: ArrayLike<number>,
+	u: ArrayLike<number>,
+) => {
+	for (let d = 0; d < NUM_DICE; d++) {
+		kept[d] = Math.round(x[d]! * 1000);
+		kept[NUM_DICE + d] = Math.round(u[d]! * 1000);
+	}
+	year.dice = kept.join(",");
+	const entry = keptDice.get(year);
+	if (entry?.kept === kept) {
+		entry.dice = year.dice;
+	} else {
+		keptDice.set(year, { dice: year.dice, kept });
+	}
 };
 
 // --- The year ----------------------------------------------------------------
 
-// The year's dice, normalized: each a standard normal.
-const normalized = (x: readonly number[], step: number) =>
-	x.map((v) => v / SD[step]!);
+// The year's dice as kept, normalized (each a standard normal) at its step,
+// into Z.
+const normalized = (kept: Int32Array, step: number) => {
+	for (let d = 0; d < NUM_DICE; d++) {
+		Z[d] = kept[d]! / 1000 / SD[step]!;
+	}
+	return Z;
+};
 
 // Put the year's step on the row: the shown ratings at step `year.step`, from
-// dice `x`. Returns whether a rating moved.
-const show = (year: DailyProgYear, ratings: Ratings, x: readonly number[]) => {
-	const end = yearEnd(year, normalized(x, year.step));
+// its dice as kept. Returns whether a rating moved.
+const show = (year: DailyProgYear, ratings: Ratings, kept: Int32Array) => {
+	yearEnd(END, year, normalized(kept, year.step), year.from);
 	const f = year.step / YEAR_STEPS;
 	const luck = PRESEASON_LUCK_SHARE + (1 - PRESEASON_LUCK_SHARE) * f;
 	const average = PRESEASON_MEAN_SHARE + (1 - PRESEASON_MEAN_SHARE) * f;
 	let moved = false;
-	for (const [i, key] of DAILY_KEYS.entries()) {
+	// (What's on the row is year.shown: takeEdits, or the year's start, has
+	// just made them the same.)
+	for (let i = 0; i < NUM_KEYS; i++) {
 		const from = year.from[i]!;
+		const now = year.shown[i]!;
 		let value: number;
 		if (year.step >= YEAR_STEPS) {
 			// The year's end: the formula, exactly.
-			value = end[i]!;
+			value = END[i]!;
 		} else {
 			const mean = year.mean[i]!;
-			const target = from + luck * (end[i]! - from - mean) + average * mean;
-			value = ratings[key];
+			const target = from + luck * (END[i]! - from - mean) + average * mean;
+			value = now;
 			if (Math.abs(target - value) >= 0.5 + HYSTERESIS) {
 				value = Math.min(100, Math.max(0, Math.round(target)));
 			}
 		}
-		if (value !== ratings[key]) {
-			ratings[key] = value;
+		if (value !== now) {
+			ratings[DAILY_KEYS[i]!] = value;
+			year.shown[i] = value;
 			moved = true;
 		}
-		year.shown[i] = value;
 	}
 	return moved;
 };
@@ -362,23 +416,22 @@ export const beginYear = ({
 		year.pulls = pulls;
 	}
 	year.mean = DAILY_KEYS.map((_, i) => meanChange(year, i));
-	const x: number[] = [];
-	const u: number[] = [];
 	for (let d = 0; d < NUM_DICE; d++) {
-		x.push(SD[0]! * realGauss(0, 1, random));
-		u.push(realGauss(0, 1, random));
+		X[d] = SD[0]! * realGauss(0, 1, random);
+		U[d] = realGauss(0, 1, random);
 	}
-	year.dice = encodeDice(x, u);
+	const kept = new Int32Array(2 * NUM_DICE);
+	keepDice(year, kept, X, U);
 	// (From the dice as kept, as every later step is.)
-	show(year, ratings, asKept(x));
+	show(year, ratings, kept);
 	return year;
 };
 
 // An edit made to the row since the year last showed (an injury's loss, God
 // Mode): the year goes on from the edited ratings.
 const takeEdits = (year: DailyProgYear, ratings: Ratings) => {
-	for (const [i, key] of DAILY_KEYS.entries()) {
-		const now = ratings[key] as number;
+	for (let i = 0; i < NUM_KEYS; i++) {
+		const now = ratings[DAILY_KEYS[i]!] as number;
 		if (now !== year.shown[i]) {
 			year.from[i] = year.from[i]! + now - year.shown[i]!;
 			year.shown[i] = now;
@@ -400,41 +453,60 @@ export const advanceYear = (
 	if (toStep <= year.step) {
 		return false;
 	}
-	const { x, u } = decodeDice(year.dice);
+	const kept = diceOf(year);
+	for (let d = 0; d < NUM_DICE; d++) {
+		X[d] = kept[d]! / 1000;
+		U[d] = kept[NUM_DICE + d]! / 1000;
+	}
 	for (let s = year.step; s < toStep; s++) {
 		for (let d = 0; d < NUM_DICE; d++) {
-			u[d] = RHO * u[d]! + RHO_NOISE * realGauss(0, 1, random);
-			x[d] = x[d]! + SV * u[d]!;
+			U[d] = RHO * U[d]! + RHO_NOISE * realGauss(0, 1, random);
+			X[d] = X[d]! + SV * U[d]!;
 		}
 	}
 	year.step = toStep;
-	year.dice = encodeDice(x, u);
+	keepDice(year, kept, X, U);
 	// (From the dice as kept, so a league mate's copy shows the same.)
-	return show(year, ratings, asKept(x));
+	return show(year, ratings, kept);
 };
 
-// One draw of where the year ends, from where it is now: the ratings at the
-// end of the playoffs, for pot's estimates (develop.ts monteCarloPot).
+// The ratings row with the year's end in `end` put on it.
+const withYearEnd = (ratings: Ratings, end: Float64Array): Ratings => {
+	const out: Ratings = { ...ratings };
+	for (let i = 0; i < NUM_KEYS; i++) {
+		out[DAILY_KEYS[i]!] = end[i];
+	}
+	return out;
+};
+
+// Draws of where the year ends, from where it is now: each call puts one
+// draw of the ratings at the end of the playoffs in `out` (YEAR_KEYS order),
+// for pot's estimates (develop.ts monteCarloPot, ~20 a player).
+export const yearEndSampler = (year: DailyProgYear, ratings: Ratings) => {
+	const kept = diceOf(year);
+	const from = fromNow(new Float64Array(NUM_KEYS), year, ratings);
+	const n = YEAR_STEPS - Math.min(YEAR_STEPS, year.step);
+	const left = Math.sqrt(LEFT[n]!);
+	return (random: () => number, out: Float64Array) => {
+		for (let d = 0; d < NUM_DICE; d++) {
+			Z[d] =
+				(kept[d]! / 1000 +
+					SV * (kept[NUM_DICE + d]! / 1000) * REACH[n]! +
+					left * realGauss(0, 1, random)) /
+				SD[YEAR_STEPS]!;
+		}
+		yearEnd(out, year, Z, from);
+	};
+};
+
+// One draw of where the year ends, as a ratings row.
 export const sampleYearEnd = (
 	year: DailyProgYear,
 	ratings: Ratings,
 	random: () => number,
 ): Ratings => {
-	const { x, u } = decodeDice(year.dice);
-	const n = YEAR_STEPS - Math.min(YEAR_STEPS, year.step);
-	const z = x.map(
-		(v, d) =>
-			(v +
-				SV * u[d]! * REACH[n]! +
-				Math.sqrt(LEFT[n]!) * realGauss(0, 1, random)) /
-			SD[YEAR_STEPS]!,
-	);
-	const end = yearEnd(year, z, fromNow(year, ratings));
-	const out: Ratings = { ...ratings };
-	for (const [i, key] of DAILY_KEYS.entries()) {
-		out[key] = end[i];
-	}
-	return out;
+	yearEndSampler(year, ratings)(random, END);
+	return withYearEnd(ratings, END);
 };
 
 // Where the year ends if the dice stay where they are now (pot's quick
@@ -443,14 +515,11 @@ export const projectedYearEnd = (
 	year: DailyProgYear,
 	ratings: Ratings,
 ): Ratings => {
-	const end = yearEnd(
+	yearEnd(
+		END,
 		year,
-		normalized(decodeDice(year.dice).x, Math.min(YEAR_STEPS, year.step)),
-		fromNow(year, ratings),
+		normalized(diceOf(year), Math.min(YEAR_STEPS, year.step)),
+		fromNow(FROM, year, ratings),
 	);
-	const out: Ratings = { ...ratings };
-	for (const [i, key] of DAILY_KEYS.entries()) {
-		out[key] = end[i];
-	}
-	return out;
+	return withYearEnd(ratings, END);
 };

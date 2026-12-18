@@ -867,9 +867,8 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	// Number of times progs were rerolled or cleared in God Mode (bulk or single player both count as 1), so multiplayer leagues can see if it's been done
 	numProgRerolls: 0,
 	rpdPot: true,
-	// On for new leagues (worker/views/newLeague.ts getDefaultSettings); off
-	// here, so a league from before it, or a file without it, keeps its
-	// preseason progs.
+	// Daily progs (player/dailyProgsLeague.ts): off unless a league turns it
+	// on (League Settings, Players) - new leagues too (Alex, 12-18).
 	dailyProgs: false,
 	saveOldBoxScores: {
 		pastSeasons: 2,

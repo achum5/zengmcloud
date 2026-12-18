@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1539,
+		date: "2026-12-18",
+		text: "Daily progs are now off for new leagues. Any league can turn them on in League Settings, under Players, Daily Progs (they start next preseason). With them on, sims now spend about half as long on them: a season with college about 14% longer than with daily progs off (was 28%), pro only about 4% (was 8%). Ratings and potentials come out exactly the same as before.",
+	},
+	{
 		n: 1538,
 		date: "2026-12-18",
 		text: 'Fixed the game sometimes getting stuck on the loading screen ("Loading backend..."), even after a hard refresh. The copy of the game your browser saves could keep a broken file if a new version came out while it was saving; now it only keeps files it has checked. If loading ever fails anyway, the game tries again by itself, then shows a Reload button.',

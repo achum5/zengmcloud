@@ -5,7 +5,7 @@ import {
 } from "../../../common/constants.ts";
 import {
 	developSeason,
-	developSeasonSync,
+	developSeasonValuesSync,
 	getRealPlayerDeterminismInfo,
 } from "./developSeason.ts";
 import ovr from "./ovr.ts";
@@ -23,15 +23,18 @@ import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { last, assertDefined } from "../../../common/utils.ts";
 import { makeSeededRandom } from "../../../common/random.ts";
-import { randomProgDice } from "./developSeason.basketball.ts";
+import { randomProgDice, YEAR_KEYS } from "./developSeason.basketball.ts";
+import { ovrOfValues } from "./ovr.basketball.ts";
 import {
 	type DailyProgYear,
 	projectedYearEnd,
-	sampleYearEnd,
+	yearEndSampler,
 } from "./dailyProgs.ts";
 
 // (monteCarloPot has an ovr of its own.)
 const ovrFn = ovr;
+// Basketball's ovr of a year kept as plain numbers (YEAR_KEYS order).
+const ovrOfYearValues = ovrOfValues(YEAR_KEYS);
 
 // ovrs and pots only exist in sports with position-specific ratings, and there they have a value for every position
 const getRatingByPos = (
@@ -113,28 +116,39 @@ export const monteCarloPot = async ({
 	// pot moves with his ratings, not with the estimate's own noise.
 	const random = dailyYear ? makeSeededRandom(dailyYear.seed) : Math.random;
 	const dice = dailyYear ? randomProgDice(random) : undefined;
+	// The rest of this year first.
+	const sampleYearEnd = dailyYear
+		? yearEndSampler(dailyYear, ratings)
+		: undefined;
+
+	// (Only basketball gets here: its ratings, kept as plain numbers, a
+	// simulation's years run on.)
+	const start = Float64Array.from(
+		YEAR_KEYS,
+		(key) => (ratings as unknown as Record<string, number>)[key]!,
+	);
+	const values = new Float64Array(YEAR_KEYS.length);
 
 	for (let i = 0; i < NUM_SIMULATIONS; i++) {
-		// Shallow copy is sufficient because developSeason (only basketball gets here) only modifies top level numeric ratings
-		let copiedRatings = { ...ratings };
 		let maxOvr = pos ? getRatingByPos(ratings.ovrs, pos) : ratings.ovr;
 
-		// The rest of this year first.
-		if (dailyYear) {
-			copiedRatings = sampleYearEnd(dailyYear, ratings, random) as any;
-			maxOvr = Math.max(maxOvr, ovrFn(copiedRatings, pos));
+		if (sampleYearEnd) {
+			sampleYearEnd(random, values);
+			maxOvr = Math.max(maxOvr, ovrOfYearValues(values));
+		} else {
+			values.set(start);
 		}
 
 		for (let ageTemp = age + 1; ageTemp < 30; ageTemp++) {
-			developSeasonSync(
-				copiedRatings,
+			developSeasonValuesSync(
+				values,
 				ageTemp,
 				DEFAULT_LEVEL,
 				realPlayerDeterminismInfo,
 				dice,
 			);
 
-			const currentOvr = ovrFn(copiedRatings, pos);
+			const currentOvr = ovrOfYearValues(values);
 
 			if (currentOvr > maxOvr) {
 				maxOvr = currentOvr;

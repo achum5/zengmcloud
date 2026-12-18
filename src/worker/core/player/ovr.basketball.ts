@@ -25,11 +25,8 @@ const OVR_WEIGHTS_ENTRIES = Object.entries(OVR_WEIGHTS) as [
 	{ weight: number; mean: number },
 ][];
 
-const ovr = (ratings: Record<RatingKey, number>): number => {
-	let r = 0;
-	for (const [key, { weight, mean }] of OVR_WEIGHTS_ENTRIES) {
-		r += weight * (ratings[key] - mean);
-	}
+// From the weighted sum to the ovr shown.
+const ovrOfSum = (r: number): number => {
 	r += 48.5;
 
 	// Fudge factor to keep ovr ratings the same as they used to be (back before 2018 ratings rescaling)
@@ -60,6 +57,32 @@ const ovr = (ratings: Record<RatingKey, number>): number => {
 	}
 
 	return val;
+};
+
+const ovr = (ratings: Record<RatingKey, number>): number => {
+	let r = 0;
+	for (const [key, { weight, mean }] of OVR_WEIGHTS_ENTRIES) {
+		r += weight * (ratings[key] - mean);
+	}
+	return ovrOfSum(r);
+};
+
+// ovr of ratings kept as plain numbers, in the order of `keys`: the same sum,
+// in the same order, so exactly the same ovr.
+export const ovrOfValues = (keys: readonly RatingKey[]) => {
+	const index = OVR_WEIGHTS_ENTRIES.map(([key]) => keys.indexOf(key));
+	if (index.includes(-1)) {
+		throw new Error("ovrOfValues needs every rating");
+	}
+	const weights = OVR_WEIGHTS_ENTRIES.map(([, { weight }]) => weight);
+	const means = OVR_WEIGHTS_ENTRIES.map(([, { mean }]) => mean);
+	return (values: ArrayLike<number>): number => {
+		let r = 0;
+		for (let j = 0; j < index.length; j++) {
+			r += weights[j]! * (values[index[j]!]! - means[j]!);
+		}
+		return ovrOfSum(r);
+	};
 };
 
 export default ovr;

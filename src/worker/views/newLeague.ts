@@ -59,9 +59,6 @@ export const getDefaultSettings = (): NewLeagueSettings => {
 		// free, as Turn On College does (Alex, 2026-12-08): real prospects
 		// declare like anyone else. Switched off here, real classes are kept.
 		collegeReplaceRealClasses: __SPORT === "basketball",
-		// Daily progs start on for every new league (Alex, 12-18); off in the
-		// game attribute's own default, so older leagues keep theirs.
-		dailyProgs: __SPORT === "basketball",
 	};
 };
 
@@ -71,7 +68,6 @@ export const testDefaultSettings = (): NewLeagueSettings => ({
 	...getDefaultSettings(),
 	nbaCalendar: false,
 	collegeReplaceRealClasses: false,
-	dailyProgs: false,
 });
 
 export const getRealTeamInfo = async () => {

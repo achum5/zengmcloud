@@ -208,6 +208,10 @@ export const PROG_KEYS: readonly ProgKey[] = ratingsFormulasEntries.map(
 	([key]) => key,
 );
 
+// Every rating a year moves - height, then PROG_KEYS - in the order a year
+// kept as plain numbers has them (developSeasonValues).
+export const YEAR_KEYS: readonly RatingKey[] = ["hgt", ...PROG_KEYS];
+
 // The year's base change, from its noise roll (standard normal).
 export const yearBaseChange = (
 	age: number,
@@ -250,36 +254,93 @@ export const yearBaseChange = (
 	return val;
 };
 
-const ratingAfter = (
-	key: ProgKey,
-	formula: RatingFormula,
-	value: number,
-	age: number,
-	baseChange: number,
-	dice: Pick<ProgDice, "ageRoll" | "multiplier">,
-) => {
-	const ageModifier = formula.ageModifier(age, dice.ageRoll);
-	const changeLimits = formula.changeLimits(age);
-
-	return limitRating(
-		value +
-			helpers.bound(
-				(baseChange + ageModifier) *
-					uniformFrom(dice.multiplier(key), 0.4, 1.4),
-				changeLimits[0],
-				changeLimits[1],
-			),
-	);
+// THE FORMULA AT ONE AGE. Every rating's age modifier and change limits
+// depend on nothing but his age - except a young player's endurance, which
+// takes the year's endurance roll - so they're worked out once an age, not
+// for every rating of every year (monteCarloPot runs ~200 years a player, and
+// daily progs put a year through the formula every sim day).
+export type AgeFormula = {
+	age: number;
+	// PROG_KEYS order. Undefined: this rating's modifier takes the roll.
+	ageModifiers: (number | undefined)[];
+	lows: number[];
+	highs: number[];
+};
+const ageFormulas = new Map<number, AgeFormula>();
+export const formulaAtAge = (age: number): AgeFormula => {
+	let formula = ageFormulas.get(age);
+	if (!formula) {
+		formula = { age, ageModifiers: [], lows: [], highs: [] };
+		for (const [, rating] of ratingsFormulasEntries) {
+			let rolled = false;
+			const ageModifier = rating.ageModifier(age, () => {
+				rolled = true;
+				return 0;
+			});
+			formula.ageModifiers.push(rolled ? undefined : ageModifier);
+			const [low, high] = rating.changeLimits(age);
+			formula.lows.push(low);
+			formula.highs.push(high);
+		}
+		ageFormulas.set(age, formula);
+	}
+	return formula;
 };
 
-// One rating at the end of a year that started at `value`.
-export const yearRating = (
-	key: ProgKey,
+// Whether rating i (PROG_KEYS order) takes the endurance roll at this age.
+export const usesAgeRoll = (formula: AgeFormula, i: number) =>
+	formula.ageModifiers[i] === undefined;
+
+// Rating i's age modifier, rolling the endurance roll only where it's used
+// (so a year's rolls come in the order BBGM always drew them).
+const ageModifierOf = (formula: AgeFormula, i: number, roll: () => number) =>
+	formula.ageModifiers[i] ??
+	ratingsFormulasEntries[i]![1].ageModifier(formula.age, roll);
+
+// Rating i at the end of a year that started at `value`, from its age
+// modifier and its multiplier roll (uniform 0-1).
+const ratingAfter = (
+	formula: AgeFormula,
+	i: number,
 	value: number,
-	age: number,
 	baseChange: number,
-	dice: Pick<ProgDice, "ageRoll" | "multiplier">,
-) => ratingAfter(key, ratingsFormulas[key], value, age, baseChange, dice);
+	ageModifier: number,
+	multiplier: number,
+) =>
+	limitRating(
+		value +
+			helpers.bound(
+				(baseChange + ageModifier) * uniformFrom(multiplier, 0.4, 1.4),
+				formula.lows[i]!,
+				formula.highs[i]!,
+			),
+	);
+
+// (yearRating's endurance roll, without a closure a call.)
+let ageRollNow = 0;
+const ageRollNowFn = () => ageRollNow;
+
+// Rating i (PROG_KEYS order) at the end of a year that started at `value`,
+// from the year's endurance roll and this rating's multiplier roll (both
+// uniform 0-1).
+export const yearRating = (
+	formula: AgeFormula,
+	i: number,
+	value: number,
+	baseChange: number,
+	ageRoll: number,
+	multiplier: number,
+) => {
+	ageRollNow = ageRoll;
+	return ratingAfter(
+		formula,
+		i,
+		value,
+		baseChange,
+		ageModifierOf(formula, i, ageRollNowFn),
+		multiplier,
+	);
+};
 
 // Height at the end of a year: young players sometimes grow.
 export const yearHeight = (hgt: number, age: number, heightRoll: number) => {
@@ -298,28 +359,52 @@ export const yearHeight = (hgt: number, age: number, heightRoll: number) => {
 	return hgt;
 };
 
-const developSeason = (
-	ratings: PlayerRatings,
+// One year of progs on ratings kept as plain numbers in YEAR_KEYS order -
+// what monteCarloPot runs year after year, without looking up each rating by
+// name on an object.
+export const developSeasonValues = (
+	values: Float64Array,
 	age: number,
 	coachingLevel: number,
 	dice: ProgDice = MATH_RANDOM_DICE,
 ) => {
 	// In young players, height can sometimes increase
 	if (age <= 21) {
-		ratings.hgt = yearHeight(ratings.hgt, age, dice.height());
+		values[0] = yearHeight(values[0]!, age, dice.height());
 	}
 
 	const baseChange = yearBaseChange(age, coachingLevel, dice.noise());
 
-	for (const [key, formula] of ratingsFormulasEntries) {
-		ratings[key] = ratingAfter(
-			key,
+	const formula = formulaAtAge(age);
+	for (let i = 0; i < PROG_KEYS.length; i++) {
+		// (The endurance roll, where used, before the multiplier.)
+		const ageModifier = ageModifierOf(formula, i, dice.ageRoll);
+		values[i + 1] = ratingAfter(
 			formula,
-			ratings[key],
-			age,
+			i,
+			values[i + 1]!,
 			baseChange,
-			dice,
+			ageModifier,
+			dice.multiplier(PROG_KEYS[i]!),
 		);
+	}
+};
+
+// (developSeason's working space.)
+const VALUES = new Float64Array(YEAR_KEYS.length);
+
+const developSeason = (
+	ratings: PlayerRatings,
+	age: number,
+	coachingLevel: number,
+	dice: ProgDice = MATH_RANDOM_DICE,
+) => {
+	for (let k = 0; k < YEAR_KEYS.length; k++) {
+		VALUES[k] = ratings[YEAR_KEYS[k]!];
+	}
+	developSeasonValues(VALUES, age, coachingLevel, dice);
+	for (let k = 0; k < YEAR_KEYS.length; k++) {
+		ratings[YEAR_KEYS[k]!] = VALUES[k]!;
 	}
 };
 
