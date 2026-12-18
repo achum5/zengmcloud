@@ -350,17 +350,24 @@ const TopStuff = ({
 	} else if (inSchool) {
 		// (His school is on the line above, where a pro's team is.)
 		const draft = inSchool.draft;
-		// (His Draft Scouting rank too when it isn't his pick: players above
-		// him are likely to go back to school.)
-		const pickText = draft
-			? `${draft.rank !== undefined && draft.rank !== draft.pick ? `ranked #${draft.rank}, ` : ""}${
-					draft.pick !== undefined
-						? draft.ifGoes
-							? `pick ${draft.pick} if he goes`
-							: `proj. pick ${draft.pick}`
-						: "proj. undrafted"
-				}`
-			: "";
+		// Projected to go: his pick (and his Draft Scouting rank when players
+		// above him are likely to go back to school). Projected to stay: just
+		// his rank.
+		const rankText =
+			draft?.rank !== undefined ? `ranked #${draft.rank}` : undefined;
+		const pickText = !draft
+			? undefined
+			: draft.ifGoes
+				? rankText
+				: [
+						draft.rank !== draft.pick ? rankText : undefined,
+						draft.pick !== undefined
+							? `proj. pick ${draft.pick}`
+							: "proj. undrafted",
+					]
+						.filter(Boolean)
+						.join(", ");
+		const pickParen = pickText ? ` (${pickText})` : "";
 		draftInfo = (
 			<>
 				{inSchool.classLabel ? (
@@ -389,14 +396,17 @@ const TopStuff = ({
 							}
 						>
 							{draft.final ? (
-								<>Draft odds: 100% (final season, {pickText})</>
+								<>
+									Draft odds: 100% (final season
+									{pickText ? `, ${pickText}` : ""})
+								</>
 							) : draft.declared ? (
 								<>
-									Going pro: {draftPct(draft.chance)}% ({pickText})
+									Going pro: {draftPct(draft.chance)}%{pickParen}
 								</>
 							) : (
 								<>
-									Draft odds: {draftPct(draft.chance)}% ({pickText})
+									Draft odds: {draftPct(draft.chance)}%{pickParen}
 								</>
 							)}
 						</a>

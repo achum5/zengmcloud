@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1528,
+		date: "2026-12-18",
+		text: 'College player pages: a player likely to stay in school now shows just his Draft Scouting rank next to his draft odds ("Draft odds: 24% (ranked #48)"). The "pick 40 if he goes" part is gone.',
+	},
+	{
 		n: 1527,
 		date: "2026-12-18",
 		text: "College scouting: a \"Watch List only\" checkbox on the college Daily Schedule (also on League Leaders, Top 25 and the new Scouting Report) makes the college side act as if the players you flagged are all there is. Only their games show on the Daily Schedule, scores bar and ticker, game cards and top performers show only their lines, League Leaders ranks only them, and the Top 25 lists which of them play for each ranked school. It's your own setting and your own Watch List, on this device. New Scouting Report page (Players menu, college side): each flagged player's last game line, his season next to his last five games with an up or down arrow, his draft odds and projected pick, and the latest news about them.",
