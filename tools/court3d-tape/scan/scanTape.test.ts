@@ -71,6 +71,14 @@ const JOINTS = [
 	"toeL",
 	"handR",
 	"handL",
+	// (Then the roots and elbows, for the limbs' own angles - the body
+	// scorecard, body.py.)
+	"hipR",
+	"hipL",
+	"shoulderR",
+	"shoulderL",
+	"elbowR",
+	"elbowL",
 ];
 // Frame head: t, fast (as shown by default), fast (whole possessions),
 // game clock, ball x y z, ball kind, holder pid, fly from, fly to, dribble
@@ -270,6 +278,12 @@ test.skipIf(!process.env.SCAN_GAMES)(
 						sk.legL.tip ?? sk.legL.end,
 						sk.armR.end,
 						sk.armL.end,
+						sk.legR.root,
+						sk.legL.root,
+						sk.armR.root,
+						sk.armL.root,
+						sk.armR.mid,
+						sk.armL.mid,
 					];
 					for (let j = 0; j < pts.length; j++) {
 						const w = bodyPoint(st, pts[j]);

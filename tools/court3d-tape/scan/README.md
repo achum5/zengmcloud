@@ -73,3 +73,26 @@ against what a body can do (the threshold is in each detector's line).
 
 Each detector is one function in `scan.py` with its title and what it counts;
 add one with `@det(...)`.
+
+## The body scorecard
+
+How the men's bodies move, from the drawn joints (a tape with joints on):
+steps with the ball (the travel rule as the feet are drawn), planted feet
+sliding, his weight over his feet (the zero-moment point against the feet he
+has down, men in contact and jumps left out), his lean into speeding up or
+slowing down against what a body needs, how fast he falls in a jump, limb
+pops (a frame off a smooth path) by where they happen (catch, pick-up,
+dribble start, let-go, a change of picture, mid-move), the ball against his
+hands, and the men's speeding up against NBA tracking:
+
+```
+python3 body.py run --tapes /tmp/scan/tapes --out /tmp/scan/body [--real <real>]
+BODY_WORST=/tmp/scan/body/worst.json BODY_GAMES=/dir/with/the/games BODY_OUT=/tmp/scan/pics \
+  npx vitest run --project basketball tools/court3d-tape/scan/bodyPics.test.ts
+python3 body.py sheet --pics /tmp/scan/pics --out /tmp/scan/worst
+```
+
+It writes `body.md` (the scorecard, by game), `body.json`, `moments.tsv`
+(every flagged moment) and `worst.json` (the worst of each kind, in turn);
+`bodyPics.test.ts` draws those from the side as the game draws the men, and
+`sheet` lays them out with their notes.
