@@ -14,6 +14,10 @@ import type {
 	PlayerFormatOptions,
 	CareerStatsScaledOptions,
 	TeamSeason,
+	MinimalPlayerRatings,
+	RatingsHistory,
+	RatingsHistoryState,
+	RatingsLog,
 } from "../../../common/types.ts";
 import type { StatSumsExtra } from "../../../common/processPlayerStats.basketball.ts";
 import { AbbrevsCache } from "../../util/AbbrevsCache.ts";
@@ -27,7 +31,9 @@ import {
 } from "../../util/proCollege.ts";
 import { getPayrollSeason } from "../../util/getPayrollSeason.ts";
 import { last } from "../../../common/utils.ts";
-import { openingRatings } from "./dailyProgs.ts";
+import { logStates, LOG_KEYS } from "../../../common/ratingsLog.ts";
+import pos from "./pos.ts";
+import skills from "./skills.ts";
 import { relabelAwardsFromSettings } from "../../../common/awards.ts";
 // Purely a display transform on the copied view output - it never touches the
 // stored ratings or anything the sim reads. Opt out with `coarsenRatings: false`
@@ -567,6 +573,61 @@ const processAttrs = (
 	}
 };
 
+// A season's log (common/ratingsLog.ts) as its row is shown: each day's
+// ratings fuzzed by the row's fuzz (never height), on the tens digit if the
+// row is; position and skills from the ratings as they were.
+const ratingsHistory = (
+	p: Player,
+	log: RatingsLog,
+	rowFuzz: number,
+	fuzz: boolean,
+	coarse: boolean,
+): RatingsHistory => {
+	const { open, days } = logStates(log);
+	const shown = (state: number[]): RatingsHistoryState => {
+		const ratings: Record<string, number> = {};
+		for (const [i, key] of LOG_KEYS.entries()) {
+			let value = state[i]!;
+			if (fuzz && key !== "hgt") {
+				value = player.fuzzRating(value, rowFuzz);
+			}
+			ratings[key] = coarse ? coarsenRating(value) : value;
+		}
+		// (With the row's fuzz: skills are worked out as the row's are.)
+		const asRow = {
+			...Object.fromEntries(LOG_KEYS.map((key, i) => [key, state[i]])),
+			fuzz: rowFuzz,
+		} as unknown as MinimalPlayerRatings;
+		return {
+			ratings,
+			pos: typeof p.pos === "string" ? p.pos : pos(asRow),
+			skills: skills(asRow),
+		};
+	};
+	// Only the days something shown moved: on the tens digit, a day its ones
+	// digits moved and nothing else is no day at all, as on the row.
+	const out: RatingsHistory = { open: shown(open), days: [] };
+	let before = out.open;
+	for (const { day, round, state } of days) {
+		const now = shown(state);
+		if (
+			now.pos === before.pos &&
+			now.skills.join() === before.skills.join() &&
+			LOG_KEYS.every((key) => now.ratings[key] === before.ratings[key])
+		) {
+			continue;
+		}
+		out.days.push({ day, ...(round === undefined ? {} : { round }), ...now });
+		before = now;
+	}
+	for (const key of ["start", "regular", "since", "end"] as const) {
+		if (log[key] !== undefined) {
+			(out as any)[key] = log[key];
+		}
+	}
+	return out;
+};
+
 const processRatings = (
 	output: any,
 	p: Player,
@@ -696,29 +757,19 @@ const processRatings = (
 				} else {
 					row[attr] = 0;
 				}
-			} else if (attr === "opening") {
-				// With daily progs, the season's ratings on opening night: its ovr
-				// and pot (kept on the row), and every rating while the season's
-				// year goes on (kept on the year). Shown as the row is - fuzzed
-				// below, and floored with it where it's floored - so the change
-				// since then is the row's value less this one, in the units shown.
-				if (pr.opening) {
-					const year = p.dailyProgs;
-					const opening: Record<string, number> = {
-						...(year && year.season === pr.season
-							? openingRatings(year)
-							: undefined),
-						ovr: pr.opening.ovr,
-						pot: pr.opening.pot,
-					};
-					if (fuzz) {
-						for (const key of Object.keys(opening)) {
-							if (key !== "hgt") {
-								opening[key] = player.fuzzRating(opening[key]!, pr.fuzz);
-							}
-						}
-					}
-					row.opening = opening;
+			} else if (attr === "daily") {
+				// With daily progs, the season's ratings day by day (on its last
+				// row), each day shown as the row is: fuzzed, and floored where
+				// it's floored.
+				const log = p.ratingsLog?.[pr.season];
+				if (log && p.ratings.findLast((r) => r.season === pr.season) === pr) {
+					row.daily = ratingsHistory(
+						p,
+						log,
+						pr.fuzz,
+						fuzz,
+						rowIsCoarse(pr.season),
+					);
 				}
 			} else if (attr === "age") {
 				row.age = pr.season - p.born.year;

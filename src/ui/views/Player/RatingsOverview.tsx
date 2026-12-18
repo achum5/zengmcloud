@@ -9,7 +9,7 @@ import {
 import { onShownScale } from "../../../common/coarsenRating.ts";
 import { RatingWithChange } from "../../components/RatingWithChange.tsx";
 import { TextUnderlineBar } from "../../components/TextUnderlineBar.tsx";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { ProgsDropdown } from "./ProgsDropdown.tsx";
 
 // The ratings row the overview shows (the season's, else his latest), on the
@@ -72,64 +72,7 @@ export const ratingsOverviewRow = ({
 		return before === undefined ? 0 : currentSeason[rating] - before;
 	};
 
-	// With daily progs, a season's ratings move through it: each one's change
-	// since opening night, where the row has its value then (ovr and pot for
-	// good, every rating while the season goes on). On the scale shown: the
-	// worker shows opening night's values as it shows the row.
-	const changeSinceOpening = (rating: string): number | undefined => {
-		const before = currentSeason?.opening?.[rating];
-		return before === undefined ? undefined : currentSeason[rating] - before;
-	};
-
-	return { currentSeason, coarse, change, changeSinceOpening };
-};
-
-// Which change sits by every rating while a season of daily progs goes on:
-// since last season (BBGM's) or since opening night. Kept till the game is
-// reloaded, so going down a roster keeps the view.
-let shownSinceOpening = false;
-
-// Under Overall or Potential: the change since the point the overview isn't
-// showing. Tapped (onSwitch), every change on it goes over to that point.
-const OtherChange = ({
-	change,
-	since,
-	onSwitch,
-}: {
-	change: number | undefined;
-	since: "opening night" | "last season";
-	onSwitch?: () => void;
-}) => {
-	if (change === undefined || (change === 0 && !onSwitch)) {
-		return null;
-	}
-	const words = (
-		<>
-			<RatingWithChange change={change} />
-			{change !== 0 ? " " : null}
-			<span className={onSwitch ? "ratings-overview-since-words" : undefined}>
-				since {since}
-			</span>
-		</>
-	);
-	return (
-		<div className="fs-6 fw-normal text-body-secondary">
-			<small>
-				{onSwitch ? (
-					<button
-						type="button"
-						className="ratings-overview-since"
-						onClick={onSwitch}
-						title={`Every rating's change since ${since}`}
-					>
-						{words}
-					</button>
-				) : (
-					words
-				)}
-			</small>
-		</div>
-	);
+	return { currentSeason, coarse, change };
 };
 
 export const RatingsOverview = ({
@@ -160,17 +103,14 @@ export const RatingsOverview = ({
 	// Overall and Potential shown elsewhere (a quick look's band).
 	hideOverall?: boolean;
 }) => {
-	const { currentSeason, coarse, change, changeSinceOpening } =
-		ratingsOverviewRow({
-			ratings,
-			season,
-			tid,
-			draftYear,
-			proFrom,
-			revealed,
-		});
-
-	const [sinceOpening, setSinceOpening] = useState(shownSinceOpening);
+	const { currentSeason, coarse, change } = ratingsOverviewRow({
+		ratings,
+		season,
+		tid,
+		draftYear,
+		proFrom,
+		revealed,
+	});
 
 	// Coloured on the scale of the side the Pro/College switch is on.
 	const level = useRatingsColorLevel();
@@ -636,65 +576,24 @@ export const RatingsOverview = ({
 		...posRatings(currentSeason.pos),
 	]);
 
-	// The overview can go over to the change since opening night while the
-	// season's year of progs goes on (every rating's value then known) and
-	// something has moved since. Not on a quick look, which has no Overall
-	// line to switch it from.
-	const shown = columns.flatMap((column) =>
-		Object.values(column).flatMap((categories) =>
-			categories.map(({ rating }) => rating),
-		),
-	);
-	const canSwitch =
-		!hideOverall &&
-		shown.every((rating) => changeSinceOpening(rating) !== undefined) &&
-		["ovr", "pot", ...shown].some(
-			(rating) => (changeSinceOpening(rating) ?? 0) !== 0,
-		);
-	const showSinceOpening = canSwitch && sinceOpening;
-	const shownChange = (rating: string) =>
-		(showSinceOpening ? changeSinceOpening(rating) : undefined) ??
-		change(rating);
-	const switchSince = canSwitch
-		? () => {
-				shownSinceOpening = !showSinceOpening;
-				setSinceOpening(shownSinceOpening);
-			}
-		: undefined;
-	const otherChange = (rating: "ovr" | "pot") => {
-		const other = showSinceOpening
-			? change(rating)
-			: changeSinceOpening(rating);
-		return (
-			<OtherChange
-				change={other}
-				since={showSinceOpening ? "last season" : "opening night"}
-				// (Overall's always, as the switch; Potential's where it moved.)
-				onSwitch={rating === "ovr" || other !== 0 ? switchSince : undefined}
-			/>
-		);
-	};
-
 	return (
 		<div className="ratings-overview">
 			{hideOverall ? null : (
 				<div className="d-flex justify-content-between">
 					<h2 className="me-3">
 						Overall:{" "}
-						<RatingWithChange change={shownChange("ovr")}>
+						<RatingWithChange change={change("ovr")}>
 							{currentSeason.ovr}
 						</RatingWithChange>
 						{changeProgsPid !== undefined ? (
 							<ProgsDropdown className="ms-2" pid={changeProgsPid} />
 						) : null}
-						{otherChange("ovr")}
 					</h2>
 					<h2>
 						Potential:{" "}
-						<RatingWithChange change={shownChange("pot")}>
+						<RatingWithChange change={change("pot")}>
 							{currentSeason.pot}
 						</RatingWithChange>
-						{otherChange("pot")}
 					</h2>
 				</div>
 			)}
@@ -737,7 +636,7 @@ export const RatingsOverview = ({
 														</TextUnderlineBar>
 													</td>
 													<td className="px-0 py-0 ps-1">
-														<RatingWithChange change={shownChange(rating)} />
+														<RatingWithChange change={change(rating)} />
 													</td>
 												</tr>
 											);

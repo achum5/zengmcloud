@@ -7,7 +7,7 @@ import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import getLevelLastThree from "../finances/getLevelLastThree.ts";
 import setGameAttributes from "../league/setGameAttributes.ts";
 import develop from "./develop.ts";
-import { restartDailyYear } from "./dailyProgsLeague.ts";
+import { logRatingsEdit, restartDailyYear } from "./dailyProgsLeague.ts";
 import updateValues from "./updateValues.ts";
 
 // Returns the ratings rows from before and after this season's progs, or undefined if this season's progs can't be changed. That requires the player to be active and to have exactly one ratings row this season (from the preseason progs, no injury rows after it) directly following a row from last season.
@@ -105,6 +105,9 @@ const changeRatings = async (
 	}
 
 	p.weight = weight;
+
+	// (The season's ratings log takes the change: its next day's.)
+	await logRatingsEdit(p);
 };
 
 // Audit log for multiplayer leagues, see numProgRerolls in defaultGameAttributes. Counts both rerolls and clears.

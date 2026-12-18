@@ -2835,11 +2835,47 @@ export type DailyProgYear = {
 	// The dice's variance at preseason (dailyProgs.ts START_DICE_VARIANCE).
 	// Absent on years begun before 2026-12-18, which go on as they began.
 	startVariance?: number;
-	// The ratings the year put on the row at preseason - his ratings on
-	// opening night - in DAILY_KEYS order, for the change since then (the row
-	// keeps his opening ovr and pot for good: MinimalPlayerRatings.opening).
-	// Absent on years begun before 2026-12-18 (late).
-	opening?: number[];
+};
+
+// A season's ratings day by day, with daily progs (common/ratingsLog.ts):
+// his ratings on opening night, then every day something on the row changed.
+// Days count from opening night, 0. Every season he plays, till he retires.
+export type RatingsLog = {
+	// His ratings on opening night (ratingsLog.ts LOG_KEYS order, "," between)
+	// - or on day `since`, for a log begun after it.
+	open: string;
+	// Every day the row changed after that, oldest first, ";" between: the
+	// day, its playoff round ("r1", league days only), ":", then each change as
+	// its LOG_KEYS index "=" the new value, "," between.
+	days: string;
+	// On the NBA calendar, opening night ("YYYY-MM-DD"): day n is n days after
+	// it. Absent: league days, day n the Day n+1 of the schedule.
+	start?: string;
+	// League days: how many days the regular season had (its playoffs are the
+	// days after).
+	regular?: number;
+	// A log begun with the season under way (a year of daily progs from an
+	// older build, a player who arrived): the day it begins on.
+	since?: number;
+	// The last day of the season, once its year of progs closed.
+	end?: number;
+};
+
+// A season's ratings day by day as a page shows them (player.format's
+// ratings attr "daily", from the season's RatingsLog): each state as the row
+// is shown - fuzzed, and on the tens digit where the row is.
+export type RatingsHistoryState = {
+	ratings: Record<string, number>;
+	pos: string;
+	skills: string[];
+};
+export type RatingsHistory = Omit<RatingsLog, "open" | "days"> & {
+	open: RatingsHistoryState;
+	days: (RatingsHistoryState & { day: number; round?: number })[];
+	// The last day the season has gone through (the player view's).
+	through?: number;
+	// League days: the playoff rounds' names, by round.
+	roundNames?: string[];
 };
 
 export type MinimalPlayerRatings = {
@@ -2884,6 +2920,8 @@ export type PlayerWithoutKey<PlayerRatings = MinimalPlayerRatings> = {
 	// His year of daily progs while it's going on, preseason to the end of
 	// the playoffs (worker/core/player/dailyProgs.ts).
 	dailyProgs?: DailyProgYear;
+	// With daily progs, each recent season's ratings day by day, by season.
+	ratingsLog?: Record<number, RatingsLog>;
 	// Every recruitment of his that's over, oldest first: out of high school
 	// and through the transfer portal (collegeLevel/recruitments.ts).
 	recruitments?: PlayerRecruitment[];
@@ -3158,10 +3196,9 @@ type PlayerRatingsPlus = Record<PlayerRatingKey, number> & {
 	age: number;
 	dovr: number;
 	dpot: number;
-	// With daily progs: the season's ratings on opening night, on the scale
-	// the row is shown on - its ovr and pot, and every rating while its year
-	// of progs is going on (undefined without daily progs).
-	opening: Partial<Record<PlayerRatingKey | "ovr" | "pot", number>> | undefined;
+	// With daily progs: the season's ratings day by day, on the scale the
+	// row is shown on (on the season's last row; undefined without).
+	daily: RatingsHistory | undefined;
 	fuzz: number;
 	injuryIndex: number | undefined;
 	locked: boolean | undefined;

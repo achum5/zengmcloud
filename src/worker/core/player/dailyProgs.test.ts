@@ -12,7 +12,6 @@ import {
 	advanceYear,
 	beginYear,
 	DAILY_KEYS,
-	openingRatings,
 	sampleYearEnd,
 	YEAR_STEPS,
 } from "./dailyProgs.ts";
@@ -469,49 +468,6 @@ describe("a year of daily steps", () => {
 			}
 		}
 		assert.isAbove(kept / n, 0.95);
-	});
-
-	test("keeps his ratings on opening night while the year moves on", () => {
-		const random = makeSeededRandom(13);
-		let moved = 0;
-		for (let n = 0; n < 200; n++) {
-			const r = genRatings(random) as any;
-			const year = beginYear({
-				ratings: r,
-				season: 2030,
-				age: 19 + (n % 15),
-				coachingLevel: DEFAULT_LEVEL,
-				random,
-			});
-			// What preseason put on the row is what opening night shows.
-			const opening = DAILY_KEYS.map((key) => r[key]);
-			assert.deepStrictEqual(year.opening, opening);
-			// An injury's loss on the way doesn't touch it.
-			advanceYear(year, r, 80, random);
-			r.spd -= 5;
-			for (let step = 81; step <= YEAR_STEPS; step++) {
-				advanceYear(year, r, step, random);
-			}
-			assert.deepStrictEqual(year.opening, opening);
-			const byKey = openingRatings(year)!;
-			for (const [i, key] of DAILY_KEYS.entries()) {
-				assert.strictEqual(byKey[key], opening[i]);
-				if (r[key] !== opening[i]) {
-					moved += 1;
-				}
-			}
-		}
-		assert.isAbove(moved, 0);
-		// A year begun before they were kept has none.
-		const old = beginYear({
-			ratings: genRatings(random),
-			season: 2030,
-			age: 25,
-			coachingLevel: DEFAULT_LEVEL,
-			random,
-		});
-		delete old.opening;
-		assert.isUndefined(openingRatings(old));
 	});
 
 	test("a player who arrives at this season's ratings is where his year is today, and has the rest of it", () => {

@@ -496,26 +496,7 @@ export const beginYear = ({
 	}
 	// (From the dice as kept, as every later step is.)
 	show(year, ratings, kept);
-	// Nothing moves again before opening night (dailyProgsLeague.ts
-	// stepToday), so these are his ratings then. (An arrival's: the ratings
-	// he came with.)
-	year.opening = [...year.shown];
 	return year;
-};
-
-// His ratings on opening night, by rating; undefined for a year begun before
-// they were kept.
-export const openingRatings = (
-	year: DailyProgYear,
-): Record<string, number> | undefined => {
-	if (!year.opening) {
-		return;
-	}
-	const out: Record<string, number> = {};
-	for (let i = 0; i < NUM_KEYS; i++) {
-		out[DAILY_KEYS[i]!] = year.opening[i]!;
-	}
-	return out;
 };
 
 // An edit made to the row since the year last showed (an injury's loss, God

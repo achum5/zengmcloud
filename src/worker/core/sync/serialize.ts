@@ -148,7 +148,10 @@ const GZIP_PREFIX = "GZ1:";
 //   6: a year of daily progs keeps the spread its dice began with
 //      (p.dailyProgs.startVariance). A build before that reads a new year's
 //      dice at the old spread: wrong ratings mid-year, a wider year's end.
-export const SYNC_FORMAT = 6;
+//   7: a season's ratings day by day (p.ratingsLog), written every sim day
+//      that moves one. A build before that sims without writing them, so the
+//      days it simmed go missing from everyone's ratings table.
+export const SYNC_FORMAT = 7;
 
 const FORMAT_PREFIX = /^(GZ|PJ)(\d+):/;
 

@@ -51,6 +51,12 @@ import Milestones from "./Milestones.tsx";
 import { last, orderBy } from "../../../common/utils.ts";
 import { ratingsAreCoarse } from "../../components/RatingsStatsPopover/ratingsGradientStyle.ts";
 import { ratingChangeClass } from "./ratingChangeClass.ts";
+import { useState } from "react";
+import {
+	HistoryCaret,
+	ratingsHistoryRows,
+	seasonHistoryKey,
+} from "./ratingsHistoryRows.tsx";
 
 // A college player's NIL by season, in the shape of a pro's Salaries.
 const NilSection = ({
@@ -370,6 +376,28 @@ const Player2 = ({
 		),
 	);
 
+	// With daily progs, each recent season's ratings through it: tap its
+	// caret to open it in the table (ratingsHistoryRows).
+	const [openHistory, setOpenHistory] = useState<ReadonlySet<string>>(
+		() => new Set(),
+	);
+	const toggleHistory = (key: string) => {
+		setOpenHistory((prev) => {
+			const next = new Set(prev);
+			if (next.has(key)) {
+				next.delete(key);
+			} else {
+				next.add(key);
+			}
+			return next;
+		});
+	};
+	const historyBySeason = new Map(
+		shownPlayer.ratings.flatMap((r) =>
+			r.daily ? [[r.season, r.daily] as const] : [],
+		),
+	);
+
 	const awardsBySeason = Map.groupBy(
 		orderBy(
 			shownPlayer.awards.filter(
@@ -495,90 +523,129 @@ const Player2 = ({
 					defaultStickyCols={2}
 					controls="menu"
 					name="Player:Ratings"
-					rows={ratingsRows.map(({ r, i }) => {
+					rows={ratingsRows.flatMap(({ r, i }, k) => {
 						const team = ratingsTeam(r, i);
-						return {
-							key: i,
-							data: [
-								{
-									classNames: r.godMode ? "god-mode" : undefined,
-									searchValue: r.season,
-									sortValue: i,
-									title: r.godMode
-										? "Ratings were changed in God Mode"
-										: undefined,
-									value: (
-										<>
-											<SeasonLink
-												college={
-													collegeSide ||
-													(team.tid !== undefined && isSchoolTid(team.tid))
-												}
-												pid={player.pid}
-												season={r.season}
-											/>{" "}
-											<SeasonIcons
-												season={r.season}
-												awards={
-													isCollegeSeason(r.season) ? collegeAwards : proAwards
-												}
-											/>
-											{r.injuryIndex !== undefined &&
-											player.injuries[r.injuryIndex] ? (
-												<InjuryIcon
-													injury={{
-														type: player.injuries[r.injuryIndex]!.type,
-														gamesRemaining: -1,
-													}}
+						// A season with its ratings through it: a caret on its first
+						// row, its periods above it when open.
+						const history =
+							k === 0 || ratingsRows[k - 1]!.r.season !== r.season
+								? historyBySeason.get(r.season)
+								: undefined;
+						const historyKey = seasonHistoryKey(player.pid, r.season);
+						const historyOpen =
+							history !== undefined && openHistory.has(historyKey);
+						return [
+							...(historyOpen
+								? ratingsHistoryRows({
+										pid: player.pid,
+										season: r.season,
+										history,
+										open: openHistory,
+										toggle: toggleHistory,
+										ratingKeys: ["ovr", "pot", ...ratings],
+										before: shownPlayer.ratings[i - 1],
+										beforeCoarse: ratingsCoarse[i - 1] ?? false,
+										coarse: ratingsCoarse[i]!,
+										showRatings,
+										sortValue: i,
+									})
+								: []),
+							{
+								key: i,
+								data: [
+									{
+										classNames: r.godMode ? "god-mode" : undefined,
+										searchValue: r.season,
+										sortValue: i,
+										title: r.godMode
+											? "Ratings were changed in God Mode"
+											: undefined,
+										value: (
+											<>
+												{history ? (
+													<button
+														type="button"
+														className="ratings-history-season"
+														onClick={() => toggleHistory(historyKey)}
+														title={`${r.season} through the season`}
+														aria-expanded={historyOpen}
+													>
+														<HistoryCaret open={historyOpen} />
+													</button>
+												) : null}
+												<SeasonLink
+													college={
+														collegeSide ||
+														(team.tid !== undefined && isSchoolTid(team.tid))
+													}
+													pid={player.pid}
+													season={r.season}
+												/>{" "}
+												<SeasonIcons
+													season={r.season}
+													awards={
+														isCollegeSeason(r.season)
+															? collegeAwards
+															: proAwards
+													}
 												/>
-											) : null}
-											{ratingsNotes.get(r.season) ? (
-												<SeasonNoteButton
-													header={r.season}
-													linksFor={noteLinksBySeason}
-													sections={ratingsNotes.get(r.season)!}
-													title={`Read the ${r.season} writeup`}
-												/>
-											) : null}
-										</>
+												{r.injuryIndex !== undefined &&
+												player.injuries[r.injuryIndex] ? (
+													<InjuryIcon
+														injury={{
+															type: player.injuries[r.injuryIndex]!.type,
+															gamesRemaining: -1,
+														}}
+													/>
+												) : null}
+												{ratingsNotes.get(r.season) ? (
+													<SeasonNoteButton
+														header={r.season}
+														linksFor={noteLinksBySeason}
+														sections={ratingsNotes.get(r.season)!}
+														title={`Read the ${r.season} writeup`}
+													/>
+												) : null}
+											</>
+										),
+									},
+									wrappedTeamAbbrevLink({
+										abbrev: team.abbrev,
+										season: r.season,
+										tid: team.tid,
+									}),
+									wrappedMaybeBold(leaders[r.season]?.attrs.has("age"), r.age),
+									r.pos,
+									...(["ovr", "pot", ...ratings] as const).map((rating) =>
+										showRatings
+											? {
+													...wrappedMaybeBold(
+														leaders[r.season]?.ratings.has(rating),
+														r[rating],
+													),
+													classNames: ratingChangeClass(
+														r[rating],
+														shownPlayer.ratings[i - 1]?.[rating],
+														ratingsCoarse[i]!,
+														ratingsCoarse[i - 1] ?? false,
+													),
+												}
+											: null,
 									),
-								},
-								wrappedTeamAbbrevLink({
-									abbrev: team.abbrev,
-									season: r.season,
-									tid: team.tid,
-								}),
-								wrappedMaybeBold(leaders[r.season]?.attrs.has("age"), r.age),
-								r.pos,
-								...(["ovr", "pot", ...ratings] as const).map((rating) =>
-									showRatings
-										? {
-												...wrappedMaybeBold(
-													leaders[r.season]?.ratings.has(rating),
-													r[rating],
-												),
-												classNames: ratingChangeClass(
-													r[rating],
-													shownPlayer.ratings[i - 1]?.[rating],
-													ratingsCoarse[i]!,
-													ratingsCoarse[i - 1] ?? false,
-												),
-											}
-										: null,
-								),
-								wrappedSkillsBlock({
-									className: "skills-alone",
-									skills: r.skills,
-								}),
-								wrappedSeasonAwards({
-									awards:
-										withCollege && isCollegeSeason(r.season)
-											? collegeLines?.awardsBySeason.get(r.season)
-											: awardsBySeason.get(r.season),
-									season: r.season,
-								}),
-							],
-						};
+									wrappedSkillsBlock({
+										className: "skills-alone",
+										skills: r.skills,
+									}),
+									wrappedSeasonAwards({
+										awards:
+											withCollege && isCollegeSeason(r.season)
+												? collegeLines?.awardsBySeason.get(r.season)
+												: awardsBySeason.get(r.season),
+										season: r.season,
+									}),
+								],
+							},
+						];
 					})}
 				/>
 			</HideableSection>

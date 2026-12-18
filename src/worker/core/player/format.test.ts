@@ -6,7 +6,12 @@ import { player } from "../index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import { last } from "../../../common/utils.ts";
-import { DAILY_KEYS } from "./dailyProgs.ts";
+import skills from "./skills.ts";
+import {
+	addLogDay,
+	LOG_KEYS,
+	newRatingsLog,
+} from "../../../common/ratingsLog.ts";
 import type {
 	PlayerSalaryRow,
 	Player,
@@ -330,62 +335,97 @@ test("fuzz ratings if options.fuzz is true", async () => {
 	);
 });
 
-test("opening: the season's ratings on opening night, shown as the row is", async () => {
+test("daily: the season's ratings day by day, shown as the row is", async () => {
 	const q = helpers.deepCopy(p);
+	// (Rows 2011-2014: the season's day by day goes on its row.)
 	const row = q.ratings.findLast((r) => r.season === 2012)!;
-	row.opening = { ovr: row.ovr - 2, pot: row.pot + 1 };
-	const past = q.ratings.find((r) => r.season === 2011)!;
-	past.opening = { ovr: past.ovr - 1, pot: past.pot };
-	// The 2012 year of daily progs going on, his opening night ratings on it.
-	const opening = DAILY_KEYS.map((key) => (row as any)[key] - 3);
-	q.dailyProgs = {
-		season: 2012,
-		age: 20,
-		coachingLevel: DEFAULT_LEVEL,
-		step: 40,
-		from: opening,
-		mean: opening.map(() => 0),
-		shown: DAILY_KEYS.map((key) => (row as any)[key]),
-		dice: "",
-		seed: 1,
-		opening,
-	};
-
-	const pf = await player.format(q, {
-		ratings: ["season", "ovr", "hgt", "spd", "opening"],
-		tid: 4,
-		season: 2012,
-		fuzz: true,
-	});
-	if (!pf) {
-		throw new Error("Missing player");
+	// Strong enough for skills, which go by the row's fuzz.
+	for (const key of ["hgt", "stre", "jmp", "ins", "dnk", "reb", "diq"]) {
+		(row as any)[key] = 90;
 	}
+	row.skills = skills(row);
+	assert.isNotEmpty(row.skills);
+	const log = newRatingsLog({ ...row, spd: row.spd - 3, ovr: row.ovr - 2 });
+	addLogDay(log, 4, [[LOG_KEYS.indexOf("spd"), row.spd - 1]]);
+	addLogDay(log, 9, [
+		[LOG_KEYS.indexOf("spd"), row.spd],
+		[LOG_KEYS.indexOf("ovr"), row.ovr],
+	]);
+	log.regular = 90;
+	q.ratingsLog = { 2012: log };
+
 	const fuzzed = (value: number) => player.fuzzRating(value, row.fuzz);
-	assert.strictEqual(pf.ratings.opening!.ovr, fuzzed(row.ovr - 2));
-	assert.strictEqual(pf.ratings.opening!.pot, fuzzed(row.pot + 1));
-	assert.strictEqual(pf.ratings.opening!.spd, fuzzed(row.spd - 3));
-	// (Height is never fuzzed, on the row or here.)
-	assert.strictEqual(pf.ratings.opening!.hgt, row.hgt - 3);
-	assert.strictEqual(pf.ratings.ovr - pf.ratings.opening!.ovr, 2);
-
-	// A season gone by keeps only its ovr and pot then.
-	const pfPast = await player.format(q, {
-		ratings: ["opening"],
-		season: 2011,
-		fuzz: false,
-	});
-	assert.deepStrictEqual(pfPast!.ratings.opening, {
-		ovr: past.ovr - 1,
-		pot: past.pot,
-	});
-
-	// Without daily progs, nothing.
-	const pfNone = await player.format(p, {
-		ratings: ["opening"],
-		season: 2012,
+	const pf = await player.format(q, {
+		ratings: ["season", "ovr", "spd", "daily"],
 		fuzz: true,
 	});
-	assert.isUndefined(pfNone!.ratings.opening);
+	const rows = pf!.ratings as any[];
+	assert.isUndefined(rows[0].daily);
+	const daily = rows[1].daily;
+	assert.strictEqual(daily.regular, 90);
+	assert.strictEqual(daily.open.ratings.spd, fuzzed(row.spd - 3));
+	assert.strictEqual(daily.open.ratings.ovr, fuzzed(row.ovr - 2));
+	// (Height is never fuzzed, on the row or here.)
+	assert.strictEqual(daily.open.ratings.hgt, row.hgt);
+	assert.deepStrictEqual(
+		daily.days.map((day: any) => [day.day, day.ratings.spd, day.ratings.ovr]),
+		[
+			[4, fuzzed(row.spd - 1), fuzzed(row.ovr - 2)],
+			[9, fuzzed(row.spd), fuzzed(row.ovr)],
+		],
+	);
+	// The last day is the row as it is.
+	assert.strictEqual(daily.days[1].ratings.spd, rows[1].spd);
+	assert.strictEqual(daily.days[1].ratings.ovr, rows[1].ovr);
+	assert.deepStrictEqual(daily.days[1].skills, row.skills);
+	assert.isUndefined(rows[2].daily);
+
+	// On the tens digit where the row is.
+	g.setWithoutSavingToDB("hideRatingsOnesDigit", true);
+	try {
+		const coarse = await player.format(q, {
+			ratings: ["season", "ovr", "daily"],
+			fuzz: true,
+			season: 2012,
+		});
+		const coarseRow = coarse!.ratings as any;
+		// (Its last shown day, or opening night if none moved what's shown.)
+		const lastShown = last(coarseRow.daily.days) ?? coarseRow.daily.open;
+		assert.strictEqual((lastShown as any).ratings.ovr, coarseRow.ovr);
+		assert.strictEqual(
+			coarseRow.daily.open.ratings.ovr,
+			Math.floor(fuzzed(row.ovr - 2) / 10),
+		);
+
+		// A day only its ones digits moved is no day there.
+		row.spd = 62;
+		const spd = LOG_KEYS.indexOf("spd");
+		const ones = newRatingsLog({ ...row, spd: 51 });
+		addLogDay(ones, 3, [[spd, 53]]);
+		addLogDay(ones, 6, [[spd, 61]]);
+		addLogDay(ones, 8, [[spd, 62]]);
+		q.ratingsLog = { 2012: ones };
+		const days = async () => {
+			const out = await player.format(q, {
+				ratings: ["daily"],
+				fuzz: false,
+				season: 2012,
+			});
+			return (out!.ratings as any).daily.days.map((day: any) => [
+				day.day,
+				day.ratings.spd,
+			]);
+		};
+		assert.deepStrictEqual(await days(), [[6, 6]]);
+		g.setWithoutSavingToDB("hideRatingsOnesDigit", false);
+		assert.deepStrictEqual(await days(), [
+			[3, 53],
+			[6, 61],
+			[8, 62],
+		]);
+	} finally {
+		g.setWithoutSavingToDB("hideRatingsOnesDigit", false);
+	}
 });
 
 test("return stats from previous season if options.oldStats is true and current season has no stats record", async () => {

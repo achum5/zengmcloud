@@ -18,7 +18,8 @@ import {
 	DEFAULT_JERSEY,
 	PHASE,
 } from "../../common/constants.ts";
-import { draft, player } from "../core/index.ts";
+import { draft, player, season as seasonCore } from "../core/index.ts";
+import { seasonDays } from "../core/player/dailyProgsLeague.ts";
 import { idb } from "../db/index.ts";
 import { TRADING_CARDS_SHOWN } from "../../common/tradingCardsShown.ts";
 import coarsenInjuryDrops, {
@@ -41,6 +42,7 @@ import type {
 	PlayerAwardBuiltIn,
 	PlayerStatAttr,
 	PlayerAwardSimple,
+	RatingsHistory,
 } from "../../common/types.ts";
 import {
 	asScoutedBy,
@@ -140,6 +142,50 @@ const shownInjuries = (p: Player): ShownInjury[] => {
 	}));
 };
 
+// A season's ratings day by day (player.format's "daily") placed on the
+// season's days for the ratings table's periods (ratingsLog.ts
+// historyPeriods): the season under way through its last day played, on its
+// calendar or league days, and on league days the playoff rounds' names.
+const placeRatingsHistories = async (
+	rows: { season: number; daily?: RatingsHistory }[],
+) => {
+	const histories = rows.filter((row) => row.daily !== undefined);
+	if (histories.length === 0) {
+		return;
+	}
+	const current = g.get("season");
+	const days = histories.some((row) => row.season === current)
+		? await seasonDays()
+		: undefined;
+	for (const { season, daily } of histories) {
+		const history = daily!;
+		if (season === current && days) {
+			if (history.start === undefined && history.regular === undefined) {
+				if (days.start !== undefined) {
+					history.start = days.start;
+				} else if (days.regular !== undefined) {
+					history.regular = days.regular;
+				}
+			}
+			history.through = history.end ?? days.counted;
+		} else {
+			history.through = history.end ?? history.days.at(-1)?.day;
+		}
+		if (
+			history.start === undefined &&
+			history.days.some((day) => day.round !== undefined)
+		) {
+			const numRounds = g.get("numGamesPlayoffSeries", season).length;
+			const byConf = await seasonCore.getPlayoffsByConf(season);
+			history.roundNames = Array.from({ length: numRounds }, (_, round) =>
+				helpers.upperCaseFirstLetter(
+					helpers.playoffRoundName(round, numRounds, byConf),
+				),
+			);
+		}
+	}
+};
+
 // When a player on a team who can't be traded yet can be: his night on the
 // NBA calendar ("Dec 15"), else the wait left.
 const tradableWhen = (p: Player) => {
@@ -224,7 +270,7 @@ export const getPlayer = async <
 			"pos",
 			"injuryIndex",
 			"godMode",
-			"opening",
+			"daily",
 		],
 		stats: ["season", "tid", "abbrev", "age", "jerseyNumber", ...stats],
 		seasonType: ["regularSeason", "playoffs", "combined"],
@@ -246,6 +292,8 @@ export const getPlayer = async <
 	if (!p) {
 		return;
 	}
+
+	await placeRatingsHistories(p.ratings);
 
 	return {
 		...p,

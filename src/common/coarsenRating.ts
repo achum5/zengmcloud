@@ -408,6 +408,8 @@ export const NO_COARSEN_RATINGS = new Set([
 	"injuryIndex",
 	"dovr",
 	"dpot",
+	// (A season's ratings day by day: floored where it's made, player.format.)
+	"daily",
 ]);
 
 // Year-over-year changes, and the rating each one is a change in.

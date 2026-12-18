@@ -1,7 +1,19 @@
 import { PHASE, PLAYER } from "../../../common/constants.ts";
 import { isCollegeGid, isSchoolTid } from "../../../common/college.ts";
-import type { MinimalPlayerRatings, Player } from "../../../common/types.ts";
+import type {
+	MinimalPlayerRatings,
+	Player,
+	RatingsLog,
+} from "../../../common/types.ts";
 import { last } from "../../../common/utils.ts";
+import { daysBetween } from "../../../common/calendarDates.ts";
+import { isOffDay } from "../../../common/specialGames.ts";
+import {
+	addLogDay,
+	changesFrom,
+	lastLogState,
+	newRatingsLog,
+} from "../../../common/ratingsLog.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import { idb } from "../../db/index.ts";
 import { g, local } from "../../util/index.ts";
@@ -103,23 +115,216 @@ export const stepToday = async (): Promise<number | undefined> => {
 	return Math.min(YEAR_STEPS - 1, Math.round(YEAR_STEPS * done));
 };
 
+// THE SEASON'S RATINGS DAY BY DAY (common/ratingsLog.ts): every player's
+// log of this season's row, written at the end of each sim day with what
+// moved on it that day - his progs, an injury's loss, an edit since - so the
+// player page can open the season into months, weeks and days.
+
+// Where this season's days are: opening night on the NBA calendar (days
+// count from it), else the regular season's length in league days (day 1 is
+// opening night); the next day to be played and the last one counted.
+export type SeasonDays = {
+	start?: string;
+	regular?: number;
+	next?: number;
+	counted?: number;
+	round?: number;
+};
+
+export const seasonDays = async (): Promise<SeasonDays> => {
+	const season = g.get("season");
+	const phase = g.get("phase");
+	let regular = 0;
+	let opening: string | undefined;
+	let nextDay: number | undefined;
+	let nextDate: string | undefined;
+	const seeDate = (date: string | undefined) => {
+		if (date !== undefined && (opening === undefined || date < opening)) {
+			opening = date;
+		}
+	};
+	for (const game of await idb.cache.games.getAll()) {
+		if (game.season !== season || isCollegeGid(game.gid)) {
+			continue;
+		}
+		if (!game.playoffs && game.day !== undefined && game.day > regular) {
+			regular = game.day;
+		}
+		seeDate(game.date);
+	}
+	for (const game of await idb.cache.schedule.getAll()) {
+		if (isOffDay(game.homeTid, game.awayTid)) {
+			continue;
+		}
+		if (phase !== PHASE.PLAYOFFS && game.day > regular) {
+			regular = game.day;
+		}
+		seeDate(game.date);
+		if (nextDay === undefined || game.day < nextDay) {
+			nextDay = game.day;
+			nextDate = game.date;
+		}
+	}
+	const counted = g.get("lastDailyCountdownDay");
+	const countedThisSeason =
+		counted?.season === season && counted.phase >= PHASE.REGULAR_SEASON
+			? counted
+			: undefined;
+	const out: SeasonDays = {};
+	if (opening !== undefined) {
+		out.start = opening;
+		if (nextDate !== undefined) {
+			out.next = daysBetween(opening, nextDate);
+		}
+		if (countedThisSeason?.date !== undefined) {
+			out.counted = daysBetween(opening, countedThisSeason.date);
+		}
+	} else {
+		if (regular > 0) {
+			out.regular = regular;
+		}
+		if (nextDay !== undefined) {
+			out.next = nextDay - 1;
+		}
+		if (countedThisSeason) {
+			out.counted = countedThisSeason.day - 1;
+		}
+		if (phase === PHASE.PLAYOFFS) {
+			const round = (await idb.cache.playoffSeries.get(season))?.currentRound;
+			const numRounds = g.get("numGamesPlayoffSeries", "current").length;
+			// (-1: the play-in tournament.)
+			if (round !== undefined && numRounds > 0) {
+				out.round = Math.max(-1, Math.min(round, numRounds - 1));
+			}
+		}
+	}
+	return out;
+};
+
+// The day a sim day's end is, from where the season's days are.
+const dayOfNight = (
+	days: SeasonDays,
+	night: { day: number | undefined; date: string | undefined },
+) => {
+	if (days.start !== undefined) {
+		return night.date === undefined
+			? undefined
+			: daysBetween(days.start, night.date);
+	}
+	return night.day === undefined ? undefined : night.day - 1;
+};
+
+// (A log's last ratings, kept beside it so a day doesn't read the whole log
+// again: read again only when the log isn't what it was.)
+const keptStates = new WeakMap<
+	RatingsLog,
+	{ open: string; days: string; state: number[] }
+>();
+const lastStateOf = (log: RatingsLog) => {
+	const kept = keptStates.get(log);
+	if (kept && kept.days === log.days && kept.open === log.open) {
+		return kept.state;
+	}
+	const state = lastLogState(log);
+	keptStates.set(log, { open: log.open, days: log.days, state });
+	return state;
+};
+
+// What changed on his row since its log last saw it, as day `day`'s. Returns
+// whether anything did.
+const logChanges = (
+	log: RatingsLog,
+	ratings: MinimalPlayerRatings,
+	day: number,
+	days: SeasonDays,
+) => {
+	const state = lastStateOf(log);
+	const changes = changesFrom(state, ratings as any);
+	if (changes.length === 0) {
+		return false;
+	}
+	addLogDay(log, day, changes, days.round);
+	for (const [i, value] of changes) {
+		state[i] = value;
+	}
+	keptStates.set(log, { open: log.open, days: log.days, state });
+	placeLog(log, days);
+	return true;
+};
+
+// Where the log's days are on the season's (ratingsLog.ts historyPeriods).
+const placeLog = (log: RatingsLog, days: SeasonDays) => {
+	if (days.start !== undefined) {
+		log.start ??= days.start;
+	} else if (days.regular !== undefined) {
+		log.regular = days.regular;
+	}
+};
+
+// A new log for his row as it is now: from opening night, or from day
+// `since` with the season under way.
+const startLog = (
+	p: { ratingsLog?: Player["ratingsLog"] },
+	ratings: MinimalPlayerRatings,
+	days: SeasonDays,
+	since: number | undefined,
+) => {
+	const log = newRatingsLog(ratings as any, since);
+	placeLog(log, days);
+	p.ratingsLog ??= {};
+	p.ratingsLog[ratings.season] = log;
+	return log;
+};
+
+// An edit to his row between sim days (Change Progs): before opening
+// night's games, the log starts again from it; after, it's the next day's
+// change; once the season is over, the log goes. Returns whether the log
+// changed.
+export const logRatingsEdit = async (p: Player) => {
+	const ratings = last(p.ratings);
+	const log = p.ratingsLog?.[ratings.season];
+	if (!log || ratings.season !== g.get("season")) {
+		return false;
+	}
+	if (log.end !== undefined) {
+		// (The season's progs redone after its year: the log isn't this row's
+		// any more.)
+		delete p.ratingsLog![ratings.season];
+		return true;
+	}
+	const days = await seasonDays();
+	if (days.counted === undefined) {
+		startLog(p, ratings, days, log.since);
+		return true;
+	}
+	return logChanges(log, ratings, days.next ?? days.counted, days);
+};
+
 type DevelopingPlayer = Parameters<typeof develop>[0] & {
 	dailyProgs?: DailyProgYear;
+	ratingsLog?: Player["ratingsLog"];
 };
 
 // At preseason, in place of develop(p, 1): his year starts from this season's
 // row (added by addRatingsRow, still last season's ratings) and its
 // preseason share goes on it. `pulls`: the college level's own, after Real
 // Player Determinism's. `rowAtStep`: the row is already where his year is at
-// this step (openArrivedYears).
+// this step (openArrivedYears). `log`: the season's ratings log begins on
+// the row as the year leaves it - from opening night, or from day `since`
+// with the season under way - unless "keep" (Change Progs: the season so far
+// stays as it was seen, logRatingsEdit).
 export const startDailyYear = async (
 	p: DevelopingPlayer,
 	coachingLevel: number = DEFAULT_LEVEL,
 	pulls: DailyProgYear["pulls"] = [],
 	rowAtStep?: number,
+	log: { days: SeasonDays; since?: number } | "keep" = { days: {} },
 ) => {
 	const ratings = last(p.ratings) as MinimalPlayerRatings & Record<string, any>;
 	delete p.dailyProgs;
+	if (log !== "keep") {
+		delete p.ratingsLog?.[ratings.season];
+	}
 	if (ratings.locked) {
 		// Locked ratings skip progs, as they always have (develop flags them).
 		await develop(p, 1, false, coachingLevel);
@@ -151,6 +356,9 @@ export const startDailyYear = async (
 	// ovr, pot (this year finished first), pos, skills.
 	await develop(p, 0);
 	ratings.opening = { ovr: ratings.ovr, pot: ratings.pot };
+	if (log !== "keep") {
+		startLog(p, ratings, log.days, log.since);
+	}
 };
 
 // A year rolled again from this season's row as it is now (Change Progs:
@@ -160,7 +368,7 @@ export const restartDailyYear = async (
 	step: number,
 	coachingLevel: number,
 ) => {
-	await startDailyYear(p, coachingLevel);
+	await startDailyYear(p, coachingLevel, [], undefined, "keep");
 	if (p.dailyProgs && step > 0) {
 		advanceYear(p.dailyProgs, last(p.ratings), step);
 		await develop(p, 0);
@@ -177,13 +385,20 @@ const playersInYears = async () =>
 // A year that can't go on: his ratings row isn't its season's any more.
 const lost = (p: Player) => last(p.ratings).season !== p.dailyProgs!.season;
 
-// The end of a sim day: every year on to today's step. Players whose shown
-// ratings moved get their ovr, pot, position, skills and value redone.
-export const dailyProgsDay = async () => {
+// The end of a sim day (`night`: its day on the schedule, its date on the
+// NBA calendar): every year on to today's step, and what moved on each row
+// today in its season's log. Players whose shown ratings moved get their
+// ovr, pot, position, skills and value redone.
+export const dailyProgsDay = async (night?: {
+	day: number | undefined;
+	date: string | undefined;
+}) => {
 	const step = await stepToday();
 	if (step === undefined) {
 		return;
 	}
+	const days = night ? await seasonDays() : undefined;
+	const today = days && night ? dayOfNight(days, night) : undefined;
 	const moved: Player[] = [];
 	for (const p of await playersInYears()) {
 		const year = p.dailyProgs!;
@@ -193,15 +408,28 @@ export const dailyProgsDay = async () => {
 			continue;
 		}
 		const ratings = last(p.ratings);
-		if (ratings.locked || year.step >= step) {
+		if (ratings.locked) {
 			continue;
 		}
-		if (advanceYear(year, ratings, step)) {
+		let write = false;
+		// (A year from before logs were kept: its log begins today.)
+		let log = p.ratingsLog?.[year.season];
+		if (!log && days && today !== undefined) {
+			log = startLog(p, ratings, days, today);
+			write = true;
+		}
+		if (year.step < step && advanceYear(year, ratings, step)) {
 			// Pot (the costly part) is the ovr he's heading for: redone when
 			// ovr moves, and when the year closes.
 			const ovrMoved = ovr(ratings) !== ratings.ovr;
 			await develop(p, 0, false, undefined, !ovrMoved);
 			moved.push(p);
+			write = true;
+		}
+		if (log && days && today !== undefined && log.end === undefined) {
+			write = logChanges(log, ratings, today, days) || write;
+		}
+		if (write) {
 			await idb.cache.players.put(p);
 		}
 		// (A day that moved nothing on the row isn't written: the year goes on
@@ -234,6 +462,13 @@ export const openArrivedYears = async (players: Player[]) => {
 	}
 	const season = g.get("season");
 	const step = (await stepToday()) ?? 0;
+	// (Their logs begin today: the next day to be played, after any already
+	// counted.)
+	const days = await seasonDays();
+	const since =
+		days.counted === undefined && (days.next ?? 0) <= 0
+			? undefined
+			: (days.next ?? (days.counted ?? -1) + 1);
 	const opened: Player[] = [];
 	for (const p of players) {
 		const ratings = last(p.ratings);
@@ -245,7 +480,7 @@ export const openArrivedYears = async (players: Player[]) => {
 		) {
 			continue;
 		}
-		await startDailyYear(p, DEFAULT_LEVEL, [], step);
+		await startDailyYear(p, DEFAULT_LEVEL, [], step, { days, since });
 		opened.push(p);
 		await idb.cache.players.put(p);
 	}
@@ -275,9 +510,11 @@ const progsThisSeason = (p: Player, season: number) => {
 	return p.tid >= PLAYER.FREE_AGENT;
 };
 
-// The end of the playoffs: every year closes on its formula, exactly.
+// The end of the playoffs: every year closes on its formula, exactly, on the
+// last day of the season (its log ends there).
 export const closeDailyProgs = async () => {
 	const closed: Player[] = [];
+	const days = await seasonDays();
 	for (const p of await playersInYears()) {
 		const year = p.dailyProgs!;
 		delete p.dailyProgs;
@@ -287,6 +524,12 @@ export const closeDailyProgs = async () => {
 			// (pot now as at any year's end)
 			await develop(p, 0);
 			closed.push(p);
+			const log = p.ratingsLog?.[year.season];
+			if (log && log.end === undefined && days.counted !== undefined) {
+				logChanges(log, ratings, days.counted, days);
+				placeLog(log, days);
+				log.end = days.counted;
+			}
 		}
 		await idb.cache.players.put(p);
 	}

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1552,
+		date: "2026-12-18",
+		text: 'Daily progs: the "since opening night" switch under Overall is gone. The top of the player page and everywhere else show the plain change since last season again. Instead, tap the arrow by a year in a player\'s ratings table to see how he got there: his ratings on opening night and at the end of each month, then tap a month for its weeks and a week for the days his ratings moved. A number that moved since the row above is green or red. With Real Calendar off, the season is split into stretches of days ("Days 1-16") instead of months, and the playoffs open by round. With Coarse Ratings, the rows show the tens digit, as you\'d have seen them. Every season he plays is kept until he retires. Seasons already under way start from today.',
+	},
+	{
 		n: 1551,
 		date: "2026-12-18",
 		text: "With college on, the top bar's date now follows the Pro/College switch. On the All-Star break the pro side shows Sunday's All-Star Game as today, while the college side shows Friday's and Saturday's college games until they're played. Before, the pro side showed Friday too.",

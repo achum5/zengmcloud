@@ -3671,20 +3671,46 @@ button.fast-forward {
 .ratings-overview-title-underline {
 	background-color: var(--bs-border-color);
 }
-// The change since opening night / last season under Overall, as a switch:
-// the line as it reads, its words underlined dotted.
-.ratings-overview-since {
+// A season's ratings through it, in the player page's ratings table
+// (Player/ratingsHistoryRows.tsx): the caret by the year, and its periods'
+// rows, each label under the one it opens from.
+.ratings-history-season,
+.ratings-history-period {
 	background: none;
 	border: 0;
 	padding: 0;
 	color: inherit;
 	font: inherit;
 	text-align: inherit;
+	white-space: nowrap;
+}
+.ratings-history-season {
+	margin-right: 0.2em;
 	cursor: pointer;
 }
-.ratings-overview-since-words {
-	text-decoration: underline dotted;
-	text-underline-offset: 0.2em;
+button.ratings-history-period {
+	cursor: pointer;
+}
+.ratings-history-caret {
+	display: inline-block;
+	top: 0;
+	width: 1.1em;
+	font-size: 0.7em;
+	transition: transform 0.15s;
+	// Open, it points up, to the rows it opened (above it: they lead up to
+	// it).
+	&.open {
+		transform: rotate(-90deg);
+	}
+}
+.ratings-history-row .ratings-history-period {
+	color: var(--bs-secondary-color);
+}
+// (A period with nothing inside: no caret, its label where a caret's would
+// start.)
+.ratings-history-leaf {
+	display: inline-block;
+	margin-left: 0.77em;
 }
 
 .settings-description > p:last-child {
