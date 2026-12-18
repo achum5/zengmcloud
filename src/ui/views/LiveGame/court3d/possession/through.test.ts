@@ -1565,6 +1565,44 @@ describe("closing out through the shot", () => {
 		}
 	});
 
+	test("an early closeout can follow a retreating shooter at the unobstructed pace", () => {
+		const delayed = shot.map((seg) => seg.kind === "fly"
+			? { ...seg, t0: 4000, t1: 5000 }
+			: seg);
+		const pace = (y: number) => {
+			const shooter = shooterAt(60, y);
+			shooter.acts.push(act(3500, 4500, "shoot", { jump: [0.2, 0.8, 1.4] }));
+			// Upper-decile off-dribble drift, then braking to rest.
+			const at = (t: number) => ({ x: 60, y: y - 4.5 * (t - 4000) / 1000 });
+			shooter.moves = [
+				{
+					...run(3700, 4300, 60, 60),
+					from: at(3700), to: at(4300), v0: 4.5, v1: 4.5,
+				},
+				{
+					...run(4300, 4600, 60, 60),
+					from: at(4300), to: at(4450), steady: true, v0: 4.5, v1: 0,
+				},
+			];
+			const d = defender(
+				[{ ...closeout(), t0: 2200, t1: 3800 }],
+				[{ ...contest, t0: 3740, t1: 4420 }],
+			);
+			d.pid = 4;
+			assert.strictEqual(throughContests(new Map([[1, shooter], [4, d]]), delayed), 1);
+			const release = spotAt(d, 4000);
+			assert.closeTo(release.x, 60, 1e-9);
+			assert.closeTo(release.y, 25, 1e-9);
+			for (let t = 3700; t <= 5400; t++) {
+				const a = spotAt(shooter, t);
+				const b = spotAt(d, t);
+				assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5 - 1e-6);
+			}
+			return d.moves.find((m) => m.t1 === off + 2000)!.v1;
+		};
+		assert.strictEqual(pace(21.25), pace(15));
+	});
+
 	test("a defender in flight clears the shooter's landing brake", () => {
 		const delayed = shot.map((seg) => seg.kind === "fly"
 			? { ...seg, t0: 4000, t1: 5000 }

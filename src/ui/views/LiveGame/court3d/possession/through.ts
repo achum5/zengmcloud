@@ -1286,11 +1286,18 @@ const upThrough = (
 			) {
 				continue;
 			}
-			// A late defender reaches C at release. When the relative
-			// path has been checked from that instant, the shooter's old
-			// spot need not stay empty through the defender's recovery.
-			// Keep the landing reservations and the static fallback.
-			const checkedRelease = late && (o.approachFlight !== undefined || o.turnAtRelease === true);
+			// Reserve the release spot only when we lack a simultaneous
+			// clearance check. For an early jump the check must cover
+			// takeoff through release, including the rise. Keep the static
+			// reservation if the fallback shortened that interval.
+			const checkedRelease = late
+				? o.approachFlight !== undefined || o.turnAtRelease === true
+				: v === o.most && o.flight !== undefined &&
+					o.flight[0].t === off && o.flight[1].t >= r &&
+					// Follow a retreating shooter at the drawn pace. Keep
+					// the original crossing and reduced-speed plans otherwise.
+					(o.flight[1].x - o.flight[0].x) * ux +
+						(o.flight[1].y - o.flight[0].y) * uy > 0;
 			if (o.avoid.every((S, i) =>
 				(i === 0 && checkedRelease) || nearest(X, E, S) >= o.near
 			)) {
