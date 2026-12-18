@@ -1330,12 +1330,25 @@ const upThrough = (
 		const [a, b] = o.flight;
 		const dx = S0.x - C.x;
 		const dy = S0.y - C.y;
-		const toward = ux * dx + uy * dy;
-		if (toward > 0 && (b.x - a.x) * ux + (b.y - a.y) * uy > 0) {
-			const match = 1000 * ((b.x - a.x) * dx + (b.y - a.y) * dy) /
-				((b.t - a.t) * toward);
-			if (match >= paces[0]! && match <= paces.at(-1)! && plan(match)) {
-				hi = match;
+		const projected = 1000 * ((b.x - a.x) * dx + (b.y - a.y) * dy) / (b.t - a.t);
+		if (projected > 0 && (b.x - a.x) * ux + (b.y - a.y) * uy > 0) {
+			// A bend changes the velocity along the line of separation.
+			// Try the straight approach first, then the preferred bend.
+			for (let th = 0; th <= BEND_MOST + 1e-9; th += BEND_STEP) {
+				const w = wayAt(th);
+				const toward = w.x * dx + w.y * dy;
+				if (toward <= 0) {
+					continue;
+				}
+				const match = projected / toward;
+				if (
+					match >= paces[0]! && match <= paces.at(-1)! &&
+					2 * match * Math.sin(th / 2) <= TURN_MOST &&
+					plan(match)
+				) {
+					hi = match;
+					break;
+				}
 			}
 		}
 	}

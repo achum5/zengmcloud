@@ -1606,6 +1606,11 @@ describe("closing out through the shot", () => {
 		const matched = pace(23.5, 2);
 		assert.isAbove(matched, pace(15, 2));
 		assert.isAtMost(matched, 10.4);
+		// A straight match fails the landing checks. A bent path
+		// needs more total speed for the same component toward the shooter.
+		const bent = pace(23.5, 6);
+		assert.isAbove(bent, 4.5);
+		assert.isAtMost(bent, 10.4);
 		// A faster draw at tighter spacing needs a slower approach.
 		// Keep the whole rise clear rather than freezing at release.
 		const reduced = pace(23.25, 6);
