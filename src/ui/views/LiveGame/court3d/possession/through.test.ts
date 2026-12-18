@@ -1603,6 +1603,9 @@ describe("closing out through the shot", () => {
 		assert.strictEqual(pace(21.25), pace(15));
 		// At minimum release spacing the slower draw would overlap
 		// during the rise. Match the retreat within held-shot quantiles.
+		// The shooter lifts first. Clearance at contest takeoff alone
+		// misses the overlap on the defender’s last ground step.
+		pace(23, 2);
 		const matched = pace(23.5, 2);
 		assert.isAbove(matched, pace(15, 2));
 		assert.isAtMost(matched, 10.4);
