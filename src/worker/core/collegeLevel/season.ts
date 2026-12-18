@@ -1,6 +1,7 @@
 import {
 	closeLeftoverYear,
 	dailyProgsOn,
+	openArrivedYears,
 	startDailyYear,
 } from "../player/dailyProgsLeague.ts";
 import { DAILY_KEYS } from "../player/dailyProgs.ts";
@@ -241,6 +242,9 @@ const notePaidNil = (p: PlayerWithoutKey, season: number) => {
 export const enableCollegeLevelNow = async () => {
 	await enableCollegeLevel();
 	await putSchoolSeasonRows();
+	// Their players come at this season's ratings: with daily progs, their
+	// years open now (dailyProgsLeague.ts openArrivedYears).
+	await openArrivedYears(await collegeLevelPlayers());
 };
 
 // Pro regular season start: every school's row for the season, and the

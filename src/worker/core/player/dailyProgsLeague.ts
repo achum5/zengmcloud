@@ -1,5 +1,5 @@
-import { PHASE } from "../../../common/constants.ts";
-import { isCollegeGid } from "../../../common/college.ts";
+import { PHASE, PLAYER } from "../../../common/constants.ts";
+import { isCollegeGid, isSchoolTid } from "../../../common/college.ts";
 import type { MinimalPlayerRatings, Player } from "../../../common/types.ts";
 import { last } from "../../../common/utils.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
@@ -10,6 +10,7 @@ import {
 	beginYear,
 	DAILY_KEYS,
 	type DailyProgYear,
+	startForYearEnd,
 	YEAR_STEPS,
 } from "./dailyProgs.ts";
 import develop from "./develop.ts";
@@ -31,6 +32,14 @@ import updateValues from "./updateValues.ts";
 
 export const dailyProgsOn = () =>
 	__SPORT === "basketball" && !!g.get("dailyProgs");
+
+// This season's years are going on: daily progs on, from preseason to the end
+// of the playoffs. (A Repeat Season league has no progs.)
+export const seasonYearUnderWay = () =>
+	dailyProgsOn() &&
+	!g.get("repeatSeason") &&
+	g.get("phase") >= PHASE.PRESEASON &&
+	g.get("phase") <= PHASE.PLAYOFFS;
 
 // The regular season's share of the year (the NBA's: about 170 of the 230
 // days from opening night to the end of the Finals).
@@ -102,11 +111,13 @@ type DevelopingPlayer = Parameters<typeof develop>[0] & {
 // At preseason, in place of develop(p, 1): his year starts from this season's
 // row (added by addRatingsRow, still last season's ratings) and its
 // preseason share goes on it. `pulls`: the college level's own, after Real
-// Player Determinism's.
+// Player Determinism's. `from`: where it starts from, for a row that already
+// has this season's ratings (openArrivedYears).
 export const startDailyYear = async (
 	p: DevelopingPlayer,
 	coachingLevel: number = DEFAULT_LEVEL,
 	pulls: DailyProgYear["pulls"] = [],
+	from?: number[],
 ) => {
 	const ratings = last(p.ratings) as MinimalPlayerRatings & Record<string, any>;
 	delete p.dailyProgs;
@@ -136,6 +147,7 @@ export const startDailyYear = async (
 				: []),
 			...pulls,
 		],
+		from,
 	});
 	// ovr, pot (this year finished first), pos, skills.
 	await develop(p, 0);
@@ -202,6 +214,70 @@ export const dailyProgsDay = async () => {
 	for (const p of moved) {
 		await updateValues(p);
 	}
+};
+
+// PLAYERS WHO ARRIVE WITH THE YEAR UNDER WAY: a new league's real players, a
+// league file's, the schools' players when the college level arrives. They
+// come with this season's ratings, as BBGM gives them: the season's progs
+// all done at once. So a year opens for each as it would have at preseason,
+// from where it has to start to end, on average, on the ratings he came with
+// (dailyProgs.ts startForYearEnd), and goes on to today's step: young players
+// open below them and climb, vets open above and fade, and the year ends with
+// a year's own luck around them, as any season's (Real Player Determinism
+// pulls real players in, as in any season). A new league's made-up players
+// don't need it: they're made through last season and open their year as
+// at any preseason (league/create/createRandomPlayers.ts), so nothing about
+// their year is guessed. Before 2026-12-18 nobody had a year in his first
+// season, and nothing moved till the next preseason.
+export const openArrivedYears = async (players: Player[]) => {
+	if (!seasonYearUnderWay()) {
+		return;
+	}
+	const season = g.get("season");
+	const opened: Player[] = [];
+	for (const p of players) {
+		const ratings = last(p.ratings);
+		if (
+			p.dailyProgs?.season === season ||
+			ratings.season !== season ||
+			ratings.locked ||
+			!progsThisSeason(p, season)
+		) {
+			continue;
+		}
+		await startDailyYear(
+			p,
+			DEFAULT_LEVEL,
+			[],
+			startForYearEnd(ratings, season - p.born.year, DEFAULT_LEVEL),
+		);
+		opened.push(p);
+		await idb.cache.players.put(p);
+	}
+	if (opened.length > 0) {
+		local.playerOvrMeanStdStale = true;
+		for (const p of opened) {
+			await updateValues(p);
+		}
+	}
+	// Everyone on to today's step (a league begun in the playoffs, a college
+	// level turned on mid-season).
+	await dailyProgsDay();
+};
+
+// Whether this season's progs are his: a pro's or a free agent's, or a school
+// player's past his first college season (a freshman's first has none,
+// collegeLevel/season.ts collegePreseason).
+const progsThisSeason = (p: Player, season: number) => {
+	if (isSchoolTid(p.tid)) {
+		const school = p.school;
+		return (
+			!!school &&
+			school.year0 <= season &&
+			(school.year0 < season || school.from !== undefined)
+		);
+	}
+	return p.tid >= PLAYER.FREE_AGENT;
 };
 
 // The end of the playoffs: every year closes on its formula, exactly.

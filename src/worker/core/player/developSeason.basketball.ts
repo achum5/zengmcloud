@@ -297,6 +297,10 @@ const ageModifierOf = (formula: AgeFormula, i: number, roll: () => number) =>
 	formula.ageModifiers[i] ??
 	ratingsFormulasEntries[i]![1].ageModifier(formula.age, roll);
 
+// The multiplier's range: a rating's change is (base change + age modifier)
+// times a flat roll from the first to the second.
+export const MULTIPLIER_RANGE = [0.4, 1.4] as const;
+
 // Rating i at the end of a year that started at `value`, from its age
 // modifier and its multiplier roll (uniform 0-1).
 const ratingAfter = (
@@ -310,7 +314,8 @@ const ratingAfter = (
 	limitRating(
 		value +
 			helpers.bound(
-				(baseChange + ageModifier) * uniformFrom(multiplier, 0.4, 1.4),
+				(baseChange + ageModifier) *
+					uniformFrom(multiplier, MULTIPLIER_RANGE[0], MULTIPLIER_RANGE[1]),
 				formula.lows[i]!,
 				formula.highs[i]!,
 			),
@@ -340,6 +345,17 @@ export const yearRating = (
 		ageModifierOf(formula, i, ageRollNowFn),
 		multiplier,
 	);
+};
+
+// Rating i's age modifier (PROG_KEYS order) with the year's endurance roll
+// (uniform 0-1) where it takes it.
+export const yearAgeModifier = (
+	formula: AgeFormula,
+	i: number,
+	ageRoll: number,
+) => {
+	ageRollNow = ageRoll;
+	return ageModifierOf(formula, i, ageRollNowFn);
 };
 
 // Height at the end of a year: young players sometimes grow.

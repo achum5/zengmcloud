@@ -2,9 +2,11 @@ import { realGauss } from "../../../common/random.ts";
 import type { DailyProgYear } from "../../../common/types.ts";
 import {
 	formulaAtAge,
+	MULTIPLIER_RANGE,
 	PROG_KEYS,
 	usesAgeRoll,
 	YEAR_KEYS,
+	yearAgeModifier,
 	yearBaseChange,
 	yearHeight,
 	yearRating,
@@ -428,13 +430,16 @@ const show = (year: DailyProgYear, ratings: Ratings, kept: Int32Array) => {
 
 // Start a player's year at preseason from his ratings now (this season's
 // row, before any progs): its preseason share goes on the row. `pulls`: see
-// DailyProgYear.
+// DailyProgYear. `from`: where the year starts from when the row already
+// shows this season's ratings (a player arriving mid-year, startForYearEnd);
+// the row keeps them till the year moves it, as at any step.
 export const beginYear = ({
 	ratings,
 	season,
 	age,
 	coachingLevel,
 	pulls,
+	from: fromIn,
 	random = Math.random,
 }: {
 	ratings: Ratings;
@@ -442,9 +447,11 @@ export const beginYear = ({
 	age: number;
 	coachingLevel: number;
 	pulls?: { weight: number; to: (number | null)[] }[];
+	from?: number[];
 	random?: () => number;
 }): DailyProgYear => {
-	const from = DAILY_KEYS.map((key) => ratings[key] as number);
+	const onRow = DAILY_KEYS.map((key) => ratings[key] as number);
+	const from = fromIn ?? onRow;
 	const year: DailyProgYear = {
 		season,
 		age,
@@ -452,7 +459,7 @@ export const beginYear = ({
 		step: 0,
 		from,
 		mean: [],
-		shown: [...from],
+		shown: [...onRow],
 		dice: "",
 		seed: Math.floor(random() * 2 ** 31),
 		startVariance: START_DICE_VARIANCE,
@@ -490,6 +497,137 @@ export const openingRatings = (
 	}
 	return out;
 };
+
+// --- A rating's change over a year, by the whole point ---------------------
+//
+// For a player who arrives with this season's ratings already his
+// (dailyProgsLeague.ts openArrivedYears), the year has to start where it ends,
+// on average, on them - exactly, so that a league of arrivals ends its first
+// season on its ratings. (meanChange's quick quadrature, all the shown
+// average needs, is a few tenths off where the formula rounds down.)
+//
+// The formula changes a rating by (base change + age modifier) times a flat
+// roll over MULTIPLIER_RANGE, held within the rating's limits and rounded
+// down. For one base change that change is flat over a stretch, so each whole
+// point's chance comes exactly; the base change's roll is taken on a fine
+// grid of its bell curve (and a young player's endurance roll, flat, on a
+// grid of its own). It doesn't depend on the rating, until 0 or 100.
+
+const ODDS_Z_STEP = 0.02;
+const ODDS_Z_MAX = 7;
+const ODDS_AGE_ROLLS = 64;
+// Changes kept from -ODDS_OFFSET to +ODDS_OFFSET (a year's never near).
+const ODDS_OFFSET = 64;
+
+const oddsZ: { z: number[]; w: number[] } = (() => {
+	const z: number[] = [];
+	const w: number[] = [];
+	let total = 0;
+	for (let x = -ODDS_Z_MAX; x <= ODDS_Z_MAX + 1e-9; x += ODDS_Z_STEP) {
+		z.push(x);
+		w.push(Math.exp((-x * x) / 2));
+		total += w.at(-1)!;
+	}
+	return { z, w: w.map((x) => x / total) };
+})();
+
+// Rating i's (PROG_KEYS order) change over a year at `age`: the chance of each
+// whole number from -ODDS_OFFSET (odds[0]) up. Kept once worked out.
+const changeOddsKept = new Map<string, Float64Array>();
+const changeOdds = (age: number, coachingLevel: number, i: number) => {
+	const id = `${age} ${coachingLevel} ${i}`;
+	let odds = changeOddsKept.get(id);
+	if (odds) {
+		return odds;
+	}
+	odds = new Float64Array(2 * ODDS_OFFSET + 1);
+	const formula = formulaAtAge(age);
+	const lo = formula.lows[i]!;
+	const hi = formula.highs[i]!;
+	const ageRolls = usesAgeRoll(formula, i)
+		? Array.from(
+				{ length: ODDS_AGE_ROLLS },
+				(_, r) => (r + 0.5) / ODDS_AGE_ROLLS,
+			)
+		: [0.5];
+	const [mLow, mHigh] = MULTIPLIER_RANGE;
+	for (const ageRoll of ageRolls) {
+		const ageModifier = yearAgeModifier(formula, i, ageRoll);
+		for (let j = 0; j < oddsZ.z.length; j++) {
+			const weight = oddsZ.w[j]! / ageRolls.length;
+			const s = yearBaseChange(age, coachingLevel, oddsZ.z[j]!) + ageModifier;
+			// The change before rounding, flat from x0 to x1 (s = 0: just 0),
+			// held within lo..hi: the chance it's below x.
+			const x0 = Math.min(s * mLow, s * mHigh);
+			const x1 = Math.max(s * mLow, s * mHigh);
+			const below = (x: number) =>
+				x <= lo
+					? 0
+					: x > hi
+						? 1
+						: x1 > x0
+							? Math.min(1, Math.max(0, (x - x0) / (x1 - x0)))
+							: x0 < x
+								? 1
+								: 0;
+			const first = Math.floor(Math.min(hi, Math.max(lo, x0)));
+			const last = Math.floor(Math.min(hi, Math.max(lo, x1)));
+			for (let k = first; k <= last; k++) {
+				odds[k + ODDS_OFFSET]! += weight * (below(k + 1) - below(k));
+			}
+		}
+	}
+	changeOddsKept.set(id, odds);
+	return odds;
+};
+
+// Where rating i of a year from a whole-number `from` ends, on average.
+const averageEnd = (odds: Float64Array, from: number) => {
+	let total = 0;
+	for (let k = 0; k < odds.length; k++) {
+		if (odds[k]! > 0) {
+			total += odds[k]! * Math.min(100, Math.max(0, from + k - ODDS_OFFSET));
+		}
+	}
+	return total;
+};
+
+// Where a year at `age` starts from to end, on average, on `ratings`. A
+// rating starts from a whole number, and its average change mostly isn't
+// one, so it's the whole number on either side, by chance, in the share that
+// puts the average on the rating (always the one below would leave every
+// arrival a fraction high). (Height as it is: a year adds a hundredth of an
+// inch on average.)
+export const startForYearEnd = (
+	ratings: Ratings,
+	age: number,
+	coachingLevel: number,
+	random: () => number = Math.random,
+) =>
+	DAILY_KEYS.map((key, i) => {
+		const end = ratings[key] as number;
+		if (i === 0) {
+			return end;
+		}
+		const odds = changeOdds(age, coachingLevel, i - 1);
+		// The whole number whose year ends at or below the rating, nearest it.
+		let below = Math.min(
+			100,
+			Math.max(0, Math.floor(end - (averageEnd(odds, 50) - 50))),
+		);
+		// (Off the average change only near 0 or 100.)
+		while (below > 0 && averageEnd(odds, below) > end) {
+			below -= 1;
+		}
+		while (below < 100 && averageEnd(odds, below + 1) <= end) {
+			below += 1;
+		}
+		const low = averageEnd(odds, below);
+		const high = below < 100 ? averageEnd(odds, below + 1) : low;
+		return high > low && random() < (end - low) / (high - low)
+			? below + 1
+			: below;
+	});
 
 // An edit made to the row since the year last showed (an injury's loss, God
 // Mode): the year goes on from the edited ratings.

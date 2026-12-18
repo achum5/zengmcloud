@@ -12,6 +12,7 @@ import type {
 } from "../../../../common/types.ts";
 import { g } from "../../../util/index.ts";
 import { shuffle } from "../../../../common/random.ts";
+import { startDailyYear } from "../../player/dailyProgsLeague.ts";
 
 export const getNumPlayersPerTeam = () => {
 	// 13 for basketball
@@ -21,11 +22,17 @@ export const getNumPlayersPerTeam = () => {
 export const createRandomPlayers = async ({
 	activeTids,
 	onlyFreeAgents,
+	openDailyYears = false,
 	scoutingLevel,
 	teams,
 }: {
 	activeTids: number[];
 	onlyFreeAgents: boolean;
+	// This season's years of daily progs are going on (dailyProgsLeague.ts
+	// seasonYearUnderWay): each player is made through last season and his
+	// year opens now, as at any preseason, in place of this season's progs
+	// done at once.
+	openDailyYears?: boolean;
 	scoutingLevel: number;
 	teams: Pick<Team, "tid" | "retiredJerseyNumbers">[];
 }) => {
@@ -104,7 +111,15 @@ export const createRandomPlayers = async ({
 
 			// Develop player and see if he is still non-retired
 
-			await player.develop(p, numYearsAgo, true);
+			if (openDailyYears && numYearsAgo > 0) {
+				// Through last season, then a year older with this season's
+				// year begun (its preseason share on him), as every season's.
+				await player.develop(p, numYearsAgo - 1, true);
+				p.born.year -= 1;
+				await startDailyYear(p);
+			} else {
+				await player.develop(p, numYearsAgo, true);
+			}
 
 			// Do this before developing, to save ratings
 			p.draft = {

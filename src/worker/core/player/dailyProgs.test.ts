@@ -14,6 +14,7 @@ import {
 	DAILY_KEYS,
 	openingRatings,
 	sampleYearEnd,
+	startForYearEnd,
 	YEAR_STEPS,
 } from "./dailyProgs.ts";
 import { monteCarloPot } from "./develop.ts";
@@ -509,6 +510,55 @@ describe("a year of daily steps", () => {
 		delete old.opening;
 		assert.isUndefined(openingRatings(old));
 	});
+
+	test("a player who arrives at this season's ratings ends the year on them, on average", () => {
+		// (A new league's real players, a league file's, the schools' when the
+		// college level arrives: dailyProgsLeague.ts openArrivedYears.)
+		const random = makeSeededRandom(17);
+		const N = 3000;
+		for (const age of [20, 23, 27, 31, 35]) {
+			const opening: number[] = [];
+			const end: number[] = [];
+			const endByKey = DAILY_KEYS.map(() => 0);
+			for (let n = 0; n < N; n++) {
+				const came = genRatings(random) as any;
+				const r = { ...came };
+				const year = beginYear({
+					ratings: r,
+					season: 2030,
+					age,
+					coachingLevel: DEFAULT_LEVEL,
+					from: startForYearEnd(came, age, DEFAULT_LEVEL, random),
+					random,
+				});
+				opening.push(ovr(r) - ovr(came));
+				for (const step of seasonSteps(random)) {
+					advanceYear(year, r, step, random);
+				}
+				end.push(ovr(r) - ovr(came));
+				for (const [i, key] of DAILY_KEYS.entries()) {
+					endByKey[i]! += (r[key] - came[key]) / N;
+				}
+			}
+			// On them at the end, rating by rating. (Ovr only near them: it bends,
+			// so a year's spread around them moves its average a fraction.)
+			assert.isBelow(Math.abs(mean(end)), 0.5, `ovr at ${age}: ${mean(end)}`);
+			for (const [i, key] of DAILY_KEYS.entries()) {
+				assert.isBelow(
+					Math.abs(endByKey[i]!),
+					0.35,
+					`${key} at ${age}: ${endByKey[i]}`,
+				);
+			}
+			// Opening night is where any year of his age is then: a young
+			// player below them, a vet above.
+			if (age <= 23) {
+				assert.isBelow(mean(opening), -1, `opening at ${age}`);
+			} else if (age >= 31) {
+				assert.isAbove(mean(opening), 1, `opening at ${age}`);
+			}
+		}
+	}, 120_000);
 
 	test("pot's draw of the year's end has the year's own odds", () => {
 		const random = makeSeededRandom(21);
