@@ -8658,7 +8658,8 @@ const ownSwing = (u: number, ms = Infinity): number => {
 		smooth01((1 - u) / Math.max(SWING_OUT_OF, least))
 	);
 };
-// (Only on a stride, though: a step on the way it points, at least so far
+// (Only on a stride, though - not a step setting his feet for his jump, see
+// FootStep.set: a step on the way it points, at least so far
 // (feet) and no further off it than so much (radians) - his stride's picture
 // swings a leg out in front of his hips, and a step round or across with
 // it would kick his foot out to his side. Any other step swings straight
@@ -8848,6 +8849,7 @@ const footOn = (
 	const c = hipsInto(tr, t, hipC);
 	const d = Math.hypot(n.x - s.x, n.y - s.y);
 	const stride =
+		!n.set &&
 		d >= STRIDE_LEAST &&
 		Math.abs(wrapAngle(Math.atan2(n.y - s.y, n.x - s.x) - n.yaw)) <= STRIDE_OFF;
 	const m =

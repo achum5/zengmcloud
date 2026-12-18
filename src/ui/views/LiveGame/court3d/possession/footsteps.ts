@@ -31,6 +31,10 @@ export type FootStep = {
 	y: number;
 	// Which way it points (radians).
 	yaw: number;
+	// A step that sets his feet for his jump (see SET FOR HIS JUMP): swung
+	// in as a step is, low - not as his stride's picture has a foot come
+	// through, the heel kicked up behind him on the run.
+	set?: true;
 };
 
 // How he is going about it: stood, or stepping forward (walking, running),
@@ -1152,6 +1156,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 							x: at.x,
 							y: at.y,
 							yaw: toeAt(land, "stand", foot),
+							set: true,
 						});
 						landed = land;
 						next = foot === 0 ? 1 : 0;
@@ -1454,6 +1459,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					x: at1.x,
 					y: at1.y,
 					yaw: toeAt(l1, "stand", next),
+					set: true,
 				});
 				landed = l1;
 				const two = o.foot;
@@ -1485,6 +1491,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						x: at2.x,
 						y: at2.y,
 						yaw: toeAt(l2, "stand", two),
+						set: true,
 					});
 					landed = l2;
 				} else {

@@ -1922,6 +1922,25 @@ const intoHisSpot = (
 	}
 };
 
+// Where the floor has the k'th man at t: between its frames, straight.
+const floorAt = (
+	inWin: readonly TapeFrame[],
+	k: number,
+	at: (f: TapeFrame) => number,
+	t: number,
+): Pt => {
+	let j = 0;
+	while (j + 1 < inWin.length && at(inWin[j + 1]!) <= t) {
+		j++;
+	}
+	const a = inWin[j]!.p[k]!;
+	const b = inWin[Math.min(inWin.length - 1, j + 1)]!.p[k]!;
+	const ta = at(inWin[j]!);
+	const tb = at(inWin[Math.min(inWin.length - 1, j + 1)]!);
+	const u = tb > ta ? Math.max(0, Math.min(1, (t - ta) / (tb - ta))) : 0;
+	return { x: a[1] + (b[1] - a[1]) * u, y: a[2] + (b[2] - a[2]) * u };
+};
+
 // UP AT THE RIM OFF HIS RUN, HE FLIES ON AS HE LEFT THE FLOOR. A finish at
 // the rim - a dunk, a layup - goes up off the run in to it, and once his
 // feet leave the floor nothing he does speeds him up or slows him: from his
@@ -2024,19 +2043,7 @@ const intoHisFlight = (
 	if (k < 0) {
 		return;
 	}
-	// (Where the floor has him at t.)
-	const spot = (t: number): Pt => {
-		let j = 0;
-		while (j + 1 < inWin.length && at(inWin[j + 1]!) <= t) {
-			j++;
-		}
-		const a = inWin[j]!.p[k]!;
-		const b = inWin[Math.min(inWin.length - 1, j + 1)]!.p[k]!;
-		const ta = at(inWin[j]!);
-		const tb = at(inWin[Math.min(inWin.length - 1, j + 1)]!);
-		const u = tb > ta ? Math.max(0, Math.min(1, (t - ta) / (tb - ta))) : 0;
-		return { x: a[1] + (b[1] - a[1]) * u, y: a[2] + (b[2] - a[2]) * u };
-	};
+	const spot = (t: number): Pt => floorAt(inWin, k, at, t);
 	const S = spot(R);
 	const run = spot(up - RUN_IN);
 	const run0 = spot(up - RUN_IN - RUN_IN_OVER);
@@ -2066,6 +2073,156 @@ const intoHisFlight = (
 			y = S.y + (fly.v.y * (t - R)) / 1000;
 		} else {
 			// (Eased on: his spot and his pace there by the take-off.)
+			const s = (t - from) / W;
+			const h01 = s * s * (3 - 2 * s);
+			const h11 = s * s * (s - 1) * (W / 1000);
+			x = q[1] + dp.x * h01 + dv.x * h11;
+			y = q[2] + dp.y * h01 + dv.y * h11;
+		}
+		f.p = f.p.map((p, j) => (j === k ? [p[0], x, y, p[3], p[4], p[5]] : p));
+	}
+};
+
+// UP INTO HIS JUMPER OFF HIS RUN, HE BRAKES OVER HIS LAST STEPS AND FLIES
+// ON. The floor brings a jump shooter in as fast as it has him coming, on
+// to the spot it is let go from (see intoHisSpot) - at a run through his
+// 1-2 and his dip and up off the floor, slowed only in mid-air (11 ft/s
+// through his dip, 9.5 at take-off, 5 as it left his hands), his feet
+// running on under him. NBA shooters (SportVU, 1,828 jumpers 10 ft and out
+// over 21 games) brake evenly over the last BRAKE_OVER before they leave
+// the floor - their last steps and their dip, whatever their pace: in at 13
+// ft/s, 12.6 0.6 s before it leaves their hands, 8.0 at 0.3 s, 3.7 at 0.2 -
+// and go up with what is left: by how fast they came into it (the half
+// second before), the middle half of them still going this fast (ft/s) in
+// the air - KEEP_LEAST to KEEP_MOST at KEEP_PACE, from 0.1 s before the
+// release to 0.1 after - a man in at 11 ft/s up at 2 to 4, one stood
+// drifting 1 or 2. So from BRAKE_OVER before his take-off he slows evenly to
+// what he keeps - just what carries him onto the spot, as near as NBA men
+// kept theirs, braking no harder than BRAKE_MOST (ft/s a second: the
+// hardest twentieth of NBA men coming in at 11 ft/s and more, through their
+// dip) - and flies on at it, in a straight line onto the spot as it goes;
+// his run in eased onto the start of that, its spot and its pace, over the
+// last INTO_SPOT before it. (Not a hop into it - a step-back, a side-step:
+// see ownMove.)
+const PACE_OVER = 500;
+const BRAKE_OVER = 600;
+const KEEP_PACE = [1, 2.3, 3.7, 5.2, 6.6, 8.3, 9.8, 11.2, 13, 15];
+const KEEP_LEAST = [0.9, 0.9, 0.9, 1.1, 1.1, 1.2, 1.3, 1.7, 1.8, 2.2];
+const KEEP_MOST = [2.1, 2.2, 2.5, 2.5, 2.9, 3.3, 3.4, 4.1, 4, 6.2];
+const BRAKE_MOST = 21;
+// (The value at x of a line through (xs, ys), flat past its ends.)
+const onLine = (xs: readonly number[], ys: readonly number[], x: number) => {
+	if (x <= xs[0]!) {
+		return ys[0]!;
+	}
+	for (let i = 1; i < xs.length; i++) {
+		if (x <= xs[i]!) {
+			const u = (x - xs[i - 1]!) / (xs[i]! - xs[i - 1]!);
+			return ys[i - 1]! + (ys[i]! - ys[i - 1]!) * u;
+		}
+	}
+	return ys.at(-1)!;
+};
+// How fast (ft/s) a jump shooter who came in at `pace` flies on in the air,
+// covering `D` (feet) as he brakes (`brake`, s) and in his air before the
+// release (`air`, s) - and how fast he is going as he starts to brake.
+export const jumpFlightOf = (
+	pace: number,
+	D: number,
+	brake: number,
+	air: number,
+): { keep: number; from: number } => {
+	const fits = (D - (pace * brake) / 2) / (brake / 2 + air);
+	const keep = Math.max(
+		onLine(KEEP_PACE, KEEP_LEAST, pace),
+		Math.min(fits, onLine(KEEP_PACE, KEEP_MOST, pace)),
+	);
+	const into = (2 * (D - keep * air)) / brake - keep;
+	return {
+		keep,
+		from: Math.max(0, Math.min(keep + BRAKE_MOST * brake, into)),
+	};
+};
+const intoHisJump = (
+	tl: CourtTimeline,
+	win: ShotWindow,
+	inWin: TapeFrame[],
+	at: (f: TapeFrame) => number,
+): void => {
+	if (win.lose || inWin.length < 2) {
+		return;
+	}
+	const R = win.release;
+	const tr = tl.tracks.get(win.shooter);
+	const act = tr?.acts.find(
+		(a) =>
+			a.t0 < R &&
+			a.t1 > R &&
+			a.jump !== undefined &&
+			a.rim === undefined &&
+			!a.zKeys &&
+			!a.flash &&
+			!a.quiet &&
+			a.anim.startsWith("shoot"),
+	);
+	if (!tr || !act?.jump) {
+		return;
+	}
+	const up = act.t0 + act.jump[0] * (act.t1 - act.t0);
+	const d0 = up - BRAKE_OVER;
+	const first = at(inWin[0]!);
+	const k = inWin[0]!.p.findIndex((q) => q[0] === win.shooter);
+	if (
+		k < 0 ||
+		up >= R ||
+		d0 - PACE_OVER < first ||
+		tr.acts.some((a) => a.own && a.t1 > d0 - PACE_OVER && a.t0 < R)
+	) {
+		return;
+	}
+	const spot = (t: number): Pt => floorAt(inWin, k, at, t);
+	const S = spot(R);
+	const P0 = spot(d0);
+	const Pin = spot(d0 - PACE_OVER);
+	const pace = Math.hypot(P0.x - Pin.x, P0.y - Pin.y) / (PACE_OVER / 1000);
+	const D = Math.hypot(S.x - P0.x, S.y - P0.y);
+	if (D < 0.1) {
+		return;
+	}
+	const ux = (S.x - P0.x) / D;
+	const uy = (S.y - P0.y) / D;
+	const brake = BRAKE_OVER / 1000;
+	const air = (R - up) / 1000;
+	const fly = jumpFlightOf(pace, D, brake, air);
+	// (Where and how fast he starts to brake; and where the floor has him
+	// then.)
+	const back = fly.keep * air + ((fly.from + fly.keep) / 2) * brake;
+	const Pd = { x: S.x - ux * back, y: S.y - uy * back };
+	const Pe = spot(d0 - STEP);
+	const dp = { x: Pd.x - P0.x, y: Pd.y - P0.y };
+	const dv = {
+		x: fly.from * ux - (P0.x - Pe.x) / (STEP / 1000),
+		y: fly.from * uy - (P0.y - Pe.y) / (STEP / 1000),
+	};
+	const from = Math.max(first, d0 - INTO_SPOT);
+	const W = d0 - from;
+	for (const f of inWin) {
+		const t = at(f);
+		if (t <= from) {
+			continue;
+		}
+		const q = f.p[k]!;
+		let x: number;
+		let y: number;
+		if (t >= up) {
+			x = S.x + (fly.keep * ux * (t - R)) / 1000;
+			y = S.y + (fly.keep * uy * (t - R)) / 1000;
+		} else if (t >= d0) {
+			const s = (t - d0) / 1000;
+			const d = fly.from * s + ((fly.keep - fly.from) * s * s) / (2 * brake);
+			x = Pd.x + ux * d;
+			y = Pd.y + uy * d;
+		} else {
 			const s = (t - from) / W;
 			const h01 = s * s * (3 - 2 * s);
 			const h11 = s * s * (s - 1) * (W / 1000);
@@ -2160,6 +2317,7 @@ export const spliceFloor = (
 	}
 	intoHisSpot(win, inWin, at);
 	intoHisFlight(tl, win, inWin, at);
+	intoHisJump(tl, win, inWin, at);
 	const pids = inWin[0]!.p.map((q) => q[0]);
 	const times = inWin.map(at);
 	creepIn(tl, win, inWin, times);

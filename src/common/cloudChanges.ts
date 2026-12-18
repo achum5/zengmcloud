@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1529,
+		date: "2026-12-18",
+		text: "3D games and recap clips: a shooter pulling up off a run now brakes over his last two steps into his jumper, the way NBA shooters do, and goes up drifting just a little. Before, he could run through his dip at full speed and slow down in mid-air. The back foot on that last step also comes through low instead of kicking up behind him.",
+	},
+	{
 		n: 1528,
 		date: "2026-12-18",
 		text: 'College player pages: a player likely to stay in school now shows just his Draft Scouting rank next to his draft odds ("Draft odds: 24% (ranked #48)"). The "pick 40 if he goes" part is gone.',
