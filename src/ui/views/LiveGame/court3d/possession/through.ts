@@ -3184,14 +3184,14 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					((a.to.x - a.from.x) * (b.to.x - b.from.x) +
 						(a.to.y - a.from.y) * (b.to.y - b.from.y)) / (da * db);
 				if (dot >= STAND_ON) {
-					const limit = Math.min(
+					const approach = Math.min(
 						DRIVE_PACE * keepThrough(Math.min(1, dot)),
 						paceAfter(da, speeds[q - 1]),
-						dot >= 1 ? Infinity : TURN_MOST / Math.sqrt(2 - 2 * dot),
 					);
-					// A paced next leg already specifies the speed at this cut.
-					// Carry it only if the approach can reach it and make the turn.
-					speeds[q] = b.v0 === undefined ? limit : b.v0 <= limit ? b.v0 : 0;
+					const turn = dot >= 1 ? Infinity : TURN_MOST / Math.sqrt(2 - 2 * dot);
+					// A paced dribble can still need to slow down at the cut.
+					const requested = b.v0 ?? approach;
+					speeds[q] = requested <= approach ? Math.min(requested, turn) : 0;
 				}
 			}
 			speeds.push(e.v1 ?? 0);
@@ -3200,9 +3200,17 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					speeds[q]!,
 					Math.hypot(pullUpFrom(len(legs[q]!)), speeds[q + 1]!),
 				);
-				// Never lower an authored entry to fit the braking budget.
-				if (legs[q]!.v0 !== undefined && speeds[q] !== legs[q]!.v0) {
-					speeds[q] = 0;
+				// Only move an authored pace past the turn when there is
+				// room to regain it and then brake into the next waypoint.
+				const leg = legs[q]!;
+				const requested = leg.v0;
+				if (requested && speeds[q]! > 0 && speeds[q]! < requested) {
+					const exit = speeds[q + 1]!;
+					const brake = (requested ** 2 - exit ** 2) / pullUpFrom(1) ** 2;
+					const room = len(leg) - Math.max(0, brake);
+					if (room <= 0 || paceAfter(room, speeds[q]) < requested) {
+						speeds[q] = 0;
+					}
 				}
 			}
 			// Each leg has its own acceleration and braking budget. Treating
@@ -3214,7 +3222,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				if (distance < STOOD) {
 					return 0;
 				}
-				const need = runMs(distance, DRIVE_PACE, o.v0 ?? speeds[q], 1, o.v1 ?? speeds[q + 1]);
+				const need = runMs(distance, DRIVE_PACE, speeds[q] || (o.v0 ?? 0), 1, o.v1 ?? speeds[q + 1]);
 				return duration - need;
 			});
 			// Spend spare time on rushed legs before delaying the start.
@@ -3269,7 +3277,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 						return true;
 					}
 					carries = true;
-					const v0 = o.v0 ?? speeds[q]!;
+					const v0 = speeds[q] || (o.v0 ?? 0);
 					const v1 = o.v1 ?? speeds[q + 1]!;
 					const shape = runShape(len(o), (o.t1 - o.t0 - savings[q]!) / 1000, v0, v1);
 					return shape.v0 === v0 && shape.v1 === v1;

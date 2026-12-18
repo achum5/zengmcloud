@@ -2378,8 +2378,36 @@ test("a drive enters a paced final dribble without stopping at the cut", () => {
 	}
 });
 
-test("a paced leg cannot force a carry across a plant, sharp turn or short stop", () => {
-	for (const [side, distance, entry] of [[0, 10, 0], [6, 10, 5.7], [0, 0.25, 5.7]] as const) {
+test("a sharp drive slows at the turn and regains pace before pickup", () => {
+	for (const [side, exit] of [[-8, 4.8], [-6, 4.8], [6, 4.8], [8, 4.8], [6, 0]] as const) {
+		const drive = track([
+			{
+				...run(0, 1800, 38, 32),
+				from: { x: 38, y: 20 + side },
+				anim: "dribble",
+			},
+			{ ...run(1800, 3600, 32, 22), anim: "dribble", v0: 5.7, v1: exit },
+		]);
+		const tracks = new Map([[1, drive]]);
+		assert.strictEqual(throughDrives(tracks), 1);
+		const [cut, attack] = drive.moves;
+		const speed = attack!.v0!;
+		assert.isAbove(speed, 0);
+		assert.isBelow(speed, 5.7);
+		assert.strictEqual(cut!.v1, speed);
+		assert.isAtMost(speed * Math.sqrt(2 - 12 / Math.hypot(6, side)), 4 + 1e-6);
+		assert.strictEqual(cut!.t1, attack!.t0);
+		assert.strictEqual(attack!.t1, 3600);
+		const duration = (3600 - attack!.t0) / 1000;
+		const shape = runShape(10, duration, speed, attack!.v1);
+		assert.isAtLeast(shape.vc, 5.7);
+		assert.closeTo(paceAlong(shape, duration), exit, 1e-6);
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
+});
+
+test("a paced leg cannot force a carry across a plant, reversal or short stop", () => {
+	for (const [side, distance, entry] of [[0, 10, 0], [12, 10, 5.7], [0, 0.25, 5.7]] as const) {
 		const drive = track([
 			{
 				...run(0, 1800, 38, 32),
