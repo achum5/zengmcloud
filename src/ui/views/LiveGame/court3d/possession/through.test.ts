@@ -1569,7 +1569,7 @@ describe("closing out through the shot", () => {
 		const delayed = shot.map((seg) => seg.kind === "fly"
 			? { ...seg, t0: 4000, t1: 5000 }
 			: seg);
-		const pace = (y: number, pid = 4, contestStart = 3740) => {
+		const pace = (y: number, pid = 4, contestStart = 3740, approach = { ...closeout(), t0: 2200 }) => {
 			const shooter = shooterAt(60, y);
 			shooter.acts.push(act(3500, 4500, "shoot", { jump: [0.2, 0.8, 1.4] }));
 			// Upper-decile off-dribble drift, then braking to rest.
@@ -1585,7 +1585,7 @@ describe("closing out through the shot", () => {
 				},
 			];
 			const d = defender(
-				[{ ...closeout(), t0: 2200, t1: contestStart === 3740 ? 3800 : 4000 }],
+				[{ ...approach, t1: contestStart === 3740 ? 3800 : 4000 }],
 				[{ ...contest, t0: contestStart, t1: contestStart + 680 }],
 			);
 			d.pid = pid;
@@ -1604,6 +1604,10 @@ describe("closing out through the shot", () => {
 		assert.isAbove(pace(23.5, 2, 3990), 0);
 		// Takeoff exactly at release still has a grounded approach.
 		assert.isAbove(pace(23.5, 2, 4000 - 0.095 * 680), 0);
+		// The defender begins the final step after the shooter lifts.
+		assert.isAbove(pace(23.5, 2, 4000 - 0.095 * 680, {
+			...closeout(), t0: 3740, from: { x: 60, y: 26.5 },
+		}), 0);
 		assert.strictEqual(pace(21.25), pace(15));
 		// At minimum release spacing the slower draw would overlap
 		// during the rise. Match the retreat within held-shot quantiles.

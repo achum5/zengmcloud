@@ -1129,7 +1129,7 @@ const upThrough = (
 			// step. Evaluate the proposed run before committing its pace.
 			const lift = o.riseStart;
 			const q = reach === r ? S0 : o.flight?.[0];
-			if (lift && q && (reach === r || o.flight?.[0].t === reach) && !halt && go <= lift.t) {
+			if (lift && q && (reach === r || o.flight?.[0].t === reach) && !halt) {
 				const shape = moveShape({ ...m, t0: go, t1: reach, v1: v }, Lin);
 				const relativeRun = (t: number) => {
 					const u = alongShape(shape, (t - go) / 1000) / Lin;
@@ -1139,10 +1139,12 @@ const upThrough = (
 						m.from.y + (target.y - m.from.y) * u - lift.y - (q.y - lift.y) * f,
 					);
 				};
-				const cruise = Math.max(lift.t, go + shape.ta * 1000);
+				// A short closeout can start partway through the rise.
+				const start = Math.max(lift.t, go);
+				const cruise = Math.max(start, go + shape.ta * 1000);
 				const brake = Math.max(cruise, reach - shape.td * 1000);
 				if (
-					!clearBrake(relativeRun, lift.t, cruise, o.near) ||
+					!clearBrake(relativeRun, start, cruise, o.near) ||
 					!clearBrake(relativeRun, cruise, brake, o.near) ||
 					!clearBrake(relativeRun, brake, reach, o.near - 1e-6)
 				) {
