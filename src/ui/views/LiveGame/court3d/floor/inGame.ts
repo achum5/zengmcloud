@@ -46,6 +46,7 @@ import {
 	rimX,
 	type Side,
 } from "../geometry.ts";
+import { dunkSideFrom, SLAM_OWN_SIDE, sideOf } from "../dunkSide.ts";
 import { kindOf, missStyleOf } from "../physics.ts";
 import {
 	type Finish,
@@ -1980,6 +1981,126 @@ const floorAt = (
 	return { x: a[1] + (b[1] - a[1]) * u, y: a[2] + (b[2] - a[2]) * u };
 };
 
+// HIS DUNK GOES UP ON THE SIDE OF THE RIM HE COMES AT IT FROM. The director
+// built the dunk about the side its own run in had him come at it from (see
+// dunkSide.ts); the floor brings him in its own way - from round the other
+// side of the rim, maybe, or in along the baseline. So the director's dunk
+// - where he takes off, goes up and comes down, his hands on the iron, what
+// he looks at - is turned round the rim onto the side the floor has him
+// coming from: where it has him COME_IN before he leaves the floor (see
+// dunkSideFrom). And turned the other way round too (his other hand) where
+// that has him go up from round the side of it with his inside hand (see
+// SLAM_OWN_SIDE): his outside hand to it. Not run on across the front of
+// the rim onto the director's spot (see intoHisSpot), and dunked there side
+// on, the rim off his shoulder. Where he comes from is eased on into that
+// over TURN_IN before he goes up, and where he lands back out of it over
+// TURN_OUT. (Not a dunk met at the rim - blocked, fouled, a man dunked on:
+// the men in on it are set about where the director has him go up.)
+const COME_IN = 400;
+const TURN_IN = 600;
+const TURN_OUT = 800;
+// (Turned less than this, it is left as it is.)
+const SIDE_SAME = (5 * Math.PI) / 180;
+const ontoHisSide = (
+	tl: CourtTimeline,
+	win: ShotWindow,
+	inWin: TapeFrame[],
+	at: (f: TapeFrame) => number,
+): void => {
+	if (win.lose || win.cut || inWin.length < 2) {
+		return;
+	}
+	const R = win.release;
+	const tr = tl.tracks.get(win.shooter);
+	const i = tr
+		? tr.acts.findIndex(
+				(a) =>
+					a.t0 < R && a.t1 > R && !a.flash && !a.quiet && a.rim !== undefined,
+			)
+		: -1;
+	const act = i >= 0 ? tr!.acts[i]! : undefined;
+	const air = act ? airOf(act) : undefined;
+	const k = inWin[0]!.p.findIndex((q) => q[0] === win.shooter);
+	if (!tr || !act?.rim || !air || k < 0) {
+		return;
+	}
+	for (const o of tl.tracks.values()) {
+		if (
+			o.team !== tr.team &&
+			o.acts.some((b) => b.anim === "block" && b.t1 > act.t0 && b.t0 < act.t1)
+		) {
+			return;
+		}
+	}
+	const rim = { x: rimX(win.team), y: COURT_H / 2 };
+	const out = rim.x < COURT_W / 2 ? 1 : -1;
+	const up = air[0];
+	const was = sideOf(rim.x, act.rim.at);
+	const to = dunkSideFrom(
+		rim.x,
+		floorAt(inWin, k, at, Math.max(at(inWin[0]!), up - COME_IN)),
+	);
+	// (Round the side of it, his outside hand: the one on the baseline's
+	// side of him - his left, the far sideline's side of the right rim.)
+	const left = act.mirror === true;
+	const flip = Math.abs(to) > SLAM_OWN_SIDE && Math.sin(to) * out > 0 !== left;
+	const turn = flip ? to + was : to - was;
+	if (!flip && Math.abs(turn) < SIDE_SAME) {
+		return;
+	}
+	const c = Math.cos(turn);
+	const sn = Math.sin(turn);
+	const M = (p: Pt): Pt => {
+		const u = (p.x - rim.x) * out;
+		const w = flip ? rim.y - p.y : p.y - rim.y;
+		return {
+			x: rim.x + (u * c - w * sn) * out,
+			y: rim.y + u * sn + w * c,
+		};
+	};
+	// (Where the director has him as he goes up and once he is done.)
+	const done = act.t1;
+	const T0 = runSpotOf(tr, up);
+	const L0 = runSpotOf(tr, done);
+	const T1 = M(T0);
+	const L1 = M(L0);
+	const at1 = (p: Pt, t: number): Pt => {
+		if (t <= up - TURN_IN || t >= done + TURN_OUT) {
+			return p;
+		}
+		if (t >= up && t <= done) {
+			return M(p);
+		}
+		const w =
+			t < up
+				? ease((t - (up - TURN_IN)) / TURN_IN)
+				: 1 - ease((t - done) / TURN_OUT);
+		const D =
+			t < up
+				? { x: T1.x - T0.x, y: T1.y - T0.y }
+				: { x: L1.x - L0.x, y: L1.y - L0.y };
+		return { x: p.x + D.x * w, y: p.y + D.y * w };
+	};
+	tr.moves = tr.moves.map((m) =>
+		m.t1 <= up - TURN_IN || m.t0 >= done + TURN_OUT
+			? m
+			: { ...m, from: at1(m.from, m.t0), to: at1(m.to, m.t1) },
+	);
+	const h = act.rim.at;
+	const { mirror: _, ...plain } = act;
+	const turned: Act = {
+		...(flip ? plain : act),
+		rim: { ...act.rim, at: { ...M(h), z: h.z } },
+		...(act.look ? { look: M(act.look) } : {}),
+		...(act.turnFrom
+			? { turnFrom: { ...act.turnFrom, look: M(act.turnFrom.look) } }
+			: {}),
+		...(flip && !left ? { mirror: true as const } : {}),
+	};
+	tr.acts[i] = turned;
+	win.at = M(win.at);
+};
+
 // UP AT THE RIM OFF HIS RUN, HE FLIES ON AS HE LEFT THE FLOOR. A finish at
 // the rim - a dunk, a layup - goes up off the run in to it, and once his
 // feet leave the floor nothing he does speeds him up or slows him: from his
@@ -2006,15 +2127,20 @@ const RUN_IN = 200;
 const RUN_IN_OVER = 200;
 // (And his plant into it, the last RUN_IN: his pace going from what it was
 // to what he keeps, evenly.)
+// (Up for a dunk, he flies in along its line - `way`, a unit vector: see
+// dunkSide.ts - not straight from where his run has him onto the spot,
+// across the front of the rim; what carries him onto it, how far in along
+// that line it is from him.)
 export const flightOf = (
 	run: Pt,
 	pace: number,
 	spot: Pt,
 	air: number,
+	way?: Pt,
 ): { at: Pt; v: Pt } => {
 	const dx = spot.x - run.x;
 	const dy = spot.y - run.y;
-	const D = Math.hypot(dx, dy);
+	const D = way ? Math.max(0, dx * way.x + dy * way.y) : Math.hypot(dx, dy);
 	const plant = RUN_IN / 1000;
 	// (Just what carries him onto it: covered in the plant and the air.)
 	const fits = (D - (pace * plant) / 2) / (plant / 2 + air);
@@ -2022,8 +2148,11 @@ export const flightOf = (
 		FLY_LEAST * pace,
 		Math.min(fits, FLY_MOST * pace + FLY_STILL),
 	);
-	const v =
-		D > 1e-3 ? { x: (dx / D) * keep, y: (dy / D) * keep } : { x: 0, y: 0 };
+	const v = way
+		? { x: way.x * keep, y: way.y * keep }
+		: D > 1e-3
+			? { x: (dx / D) * keep, y: (dy / D) * keep }
+			: { x: 0, y: 0 };
 	return { at: { x: spot.x - v.x * air, y: spot.y - v.y * air }, v };
 };
 // (When he goes up for it, and comes down from it - or nothing, if it has
@@ -2088,7 +2217,19 @@ const intoHisFlight = (
 	const run0 = spot(up - RUN_IN - RUN_IN_OVER);
 	const pace =
 		Math.hypot(run.x - run0.x, run.y - run0.y) / (RUN_IN_OVER / 1000);
-	const fly = flightOf(run, pace, S, (R - up) / 1000);
+	// (A dunk: in along its line, at the rim - see ontoHisSide.)
+	const rim = { x: rimX(win.team), y: COURT_H / 2 };
+	const hands = act?.rim?.at;
+	const reach = hands ? Math.hypot(hands.x - rim.x, hands.y - rim.y) : 0;
+	const fly = flightOf(
+		run,
+		pace,
+		S,
+		(R - up) / 1000,
+		hands && reach > 1e-3
+			? { x: (rim.x - hands.x) / reach, y: (rim.y - hands.y) / reach }
+			: undefined,
+	);
 	// (The floor's own take-off: where, how fast - and what is off.)
 	const F = spot(up);
 	const F0 = spot(up - STEP);
@@ -2354,6 +2495,7 @@ export const spliceFloor = (
 	if (inWin.length < 2 || at(inWin.at(-1)!) < R - STEP) {
 		return;
 	}
+	ontoHisSide(tl, win, inWin, at);
 	intoHisSpot(win, inWin, at);
 	intoHisFlight(tl, win, inWin, at);
 	intoHisJump(tl, win, inWin, at);

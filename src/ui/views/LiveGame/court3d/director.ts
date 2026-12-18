@@ -284,6 +284,7 @@ import {
 	type CourtPart,
 	type Staged,
 } from "./parts.ts";
+import { dunkSideFrom, outAt, SLAM_OWN_SIDE } from "./dunkSide.ts";
 import { withFloor } from "./floor/inGame.ts";
 import { noCarry } from "./noCarry.ts";
 import { keepInBounds } from "./inBounds.ts";
@@ -1768,6 +1769,88 @@ const COMBO_QUICK = 0.12;
 const PUMPER = 0.3;
 const PUMP_OWN = 0.55;
 const PUMP_ANY = 0.08;
+// A SHOW DUNK - swung from back over his head, a windmill, pumped - only
+// with the floor round him to himself: none with a man of theirs within
+// SHOW_TIGHT of him as he gathers it, his own odds of one in full with
+// nobody within SHOW_OPEN - out on his own - and that much of them in
+// between. With a man on him he just puts it in, one hand or two. (NBA
+// dunks, 21 SportVU games: the man nearest the dunker half a second
+// before it leaves his hands is within 5 feet of him for half of them,
+// further off than 10 feet for 1 in 8.)
+const SHOW_TIGHT = 5;
+const SHOW_OPEN = 10;
+// His dunk, `r` of the way through his odds (`pumpAt` another such draw,
+// for a pump first) with the nearest man of theirs `room` feet from him:
+// how high and how hard he gets up to it - the better a leaper and a dunker
+// (`fly`, 0 to 1, if the game knows it), the more he puts on show, a
+// plodder just puts it in - his own way of it (`own`, 0 to 1, the same
+// every game), and one who pumps it his way (`pumper`) more than most.
+export const dunkOf = (
+	man: {
+		big: boolean;
+		athlete: boolean;
+		fly: number | undefined;
+		own: number;
+		pumper: boolean;
+	},
+	r: number,
+	pumpAt: number,
+	room: number,
+): AnimName => {
+	const { big, athlete, fly, own } = man;
+	const show = Math.max(
+		0,
+		Math.min(1, (room - SHOW_TIGHT) / (SHOW_OPEN - SHOW_TIGHT)),
+	);
+	const two =
+		(fly !== undefined
+			? big
+				? 0.65 - 0.25 * fly
+				: 0.6 - 0.45 * fly
+			: big
+				? 0.6
+				: athlete
+					? 0.2
+					: 0.4) *
+		(1.5 - own);
+	const one = 0.35;
+	const over =
+		(fly !== undefined
+			? (big ? 0.03 : 0.08) + (big ? 0.2 : 0.45) * fly
+			: big
+				? 0.05
+				: athlete
+					? 0.45
+					: 0.2) *
+		(0.5 + own) *
+		show;
+	// (A windmill takes a flier: an athlete, now and then, on his own.)
+	const mill =
+		(fly !== undefined
+			? big
+				? 0
+				: Math.max(0, fly - 0.55) * 0.8
+			: big
+				? 0
+				: athlete
+					? 0.3
+					: 0.03) *
+		own *
+		show;
+	const x = r * (two + one + over + mill);
+	const pump = pumpAt < (man.pumper ? PUMP_OWN : PUMP_ANY) * show;
+	return x < two
+		? pump
+			? "dunkPump"
+			: "dunk"
+		: x < two + one
+			? pump
+				? "dunkPump1"
+				: "dunk1"
+			: x < two + one + over
+				? "tomahawk"
+				: "windmill";
+};
 // His rocker step for a jab at his man, this often (and that much more
 // often a fine handler's), that much longer than the jab; a shake of his
 // shoulders for an in-and-out, this often.
@@ -2300,9 +2383,6 @@ const DUNK_LEAP = RIM_Z + 1.45 - standingReach(bodyOf());
 // rim, his arm up over it, not square to the middle of it with the ball
 // out over the glass.
 const SLAM_IN = 0.45;
-// (Further round off straight in than this, he dunks with his outside
-// hand.)
-const SLAM_OWN_SIDE = (30 * Math.PI) / 180;
 const slamHands = new Map<AnimName, V3>();
 const slamHand = (anim: AnimName, left: boolean): V3 => {
 	let v = slamHands.get(anim);
@@ -2404,9 +2484,12 @@ const floorAhead = (P: Pt, w: Pt): number => {
 	return Math.max(0, Number.isFinite(d) ? d : 0);
 };
 const DUNK_CATCH = 0.376;
-// The furthest round to the side of the rim he goes up from (radians off
-// straight in front of it) - for a dunk, or a finish off a post move.
-const DUNK_SIDE = (55 * Math.PI) / 180;
+// The furthest round to the side of the rim he gathers to go up from off a
+// post move (radians off straight in front of it).
+const POST_SIDE = (55 * Math.PI) / 180;
+// (Where his run in to a dunk has brought him from: where he was this long
+// before he gathers it, ms - see dunkSide.ts.)
+const DUNK_COME_MS = 500;
 
 // A spot clear behind the three-point line - his toes too - for a shooter
 // at `p`, or nothing if he already is: out along the corner, or straight
@@ -6922,62 +7005,21 @@ class Director {
 		return up === undefined ? peak : peak * (0.7 + 0.6 * up);
 	}
 
-	private dunkFor(pid: number, r: number): AnimName {
-		const big = (this.rank.get(pid) ?? 4) >= 6;
-		const athlete = this.skills.get(pid)?.includes("A") ?? false;
-		const own = hash01(pid, 9131);
-		// How high and how hard he gets up to it: the better a leaper and a
-		// dunker, the more he puts on show - a plodder just puts it in.
-		const fly = this.level(pid, "jmp", "dnk");
-		const two =
-			(fly !== undefined
-				? big
-					? 0.65 - 0.25 * fly
-					: 0.6 - 0.45 * fly
-				: big
-					? 0.6
-					: athlete
-						? 0.2
-						: 0.4) *
-			(1.5 - own);
-		const one = 0.35;
-		const over =
-			(fly !== undefined
-				? (big ? 0.03 : 0.08) + (big ? 0.2 : 0.45) * fly
-				: big
-					? 0.05
-					: athlete
-						? 0.45
-						: 0.2) *
-			(0.5 + own);
-		// (A windmill takes a flier: an athlete, now and then, on his own.)
-		const mill =
-			(fly !== undefined
-				? big
-					? 0
-					: Math.max(0, fly - 0.55) * 0.8
-				: big
-					? 0
-					: athlete
-						? 0.3
-						: 0.03) * own;
-		const x = r * (two + one + over + mill);
-		// (Some pump it, now and then - each his own way, the same every
-		// game: one more than most.)
-		const pump =
-			hash01(pid * 3 + 1, Math.round(r * 997)) <
-			(hash01(pid, 9137) < PUMPER ? PUMP_OWN : PUMP_ANY);
-		return x < two
-			? pump
-				? "dunkPump"
-				: "dunk"
-			: x < two + one
-				? pump
-					? "dunkPump1"
-					: "dunk1"
-				: x < two + one + over
-					? "tomahawk"
-					: "windmill";
+	// (`room`: how near him the nearest of theirs is as he gathers it, in
+	// feet - see SHOW_TIGHT.)
+	private dunkFor(pid: number, r: number, room: number): AnimName {
+		return dunkOf(
+			{
+				big: (this.rank.get(pid) ?? 4) >= 6,
+				athlete: this.skills.get(pid)?.includes("A") ?? false,
+				fly: this.level(pid, "jmp", "dnk"),
+				own: hash01(pid, 9131),
+				pumper: hash01(pid, 9137) < PUMPER,
+			},
+			r,
+			hash01(pid * 3 + 1, Math.round(r * 997)),
+			room,
+		);
 	}
 
 	// His move with it on the block, `r` of the way through his odds: a man
@@ -15570,9 +15612,9 @@ class Director {
 		// going up from behind the glass.)
 		const dir = attackDir(team);
 		const r = Math.hypot(off.x, off.y);
-		if (r > 0.01 && (-dir * off.x) / r < Math.cos(DUNK_SIDE)) {
-			off.x = -dir * r * Math.cos(DUNK_SIDE);
-			off.y = (off.y < 0 ? -1 : 1) * r * Math.sin(DUNK_SIDE);
+		if (r > 0.01 && (-dir * off.x) / r < Math.cos(POST_SIDE)) {
+			off.x = -dir * r * Math.cos(POST_SIDE);
+			off.y = (off.y < 0 ? -1 : 1) * r * Math.sin(POST_SIDE);
 		}
 		const to = clampPt({ x: rim.x + off.x, y: rim.y + off.y });
 		const face = (rim.x >= P.x ? 1 : -1) as 1 | -1;
@@ -17815,7 +17857,14 @@ class Director {
 			this.rng();
 			const turn = this.dunkTurns.get(shooter) ?? 0;
 			this.dunkTurns.set(shooter, turn + 1);
-			const own = this.dunkFor(shooter, turnOf(shooter * 5 + 3, turn));
+			// (The room he has for a show: none with a man there to meet him
+			// at the rim - to block it, be dunked on, foul him.)
+			const met = plan.kind === "block" || plan.finish === "poster" || andOne;
+			let room = met ? 0 : Infinity;
+			for (const d of met ? [] : this.slots(other(team))) {
+				room = Math.min(room, dist(this.posAt(d, gather), P1));
+			}
+			const own = this.dunkFor(shooter, turnOf(shooter * 5 + 3, turn), room);
 			// (Blocked, not a slam swung from back behind his head: it is
 			// met at the top, and that one is still back there then.)
 			const anim: AnimName =
@@ -17825,22 +17874,17 @@ class Director {
 					: plan.finish === "poster" && own === "dunkPump"
 						? "dunkPump1"
 						: own;
-			// He goes up in front of the rim, on the side he comes from, close
-			// enough that his hand goes over the front of it - and a make, he
-			// holds on with the hand or hands used to finish.
-			let back = unitVec(
-				rim,
-				P1.x === rim.x && P1.y === rim.y ? { x: rim.x - dir, y: rim.y } : P1,
+			// He goes up in front of the rim, on the side he comes at it from
+			// (see dunkSide.ts) - where his run in has brought him from, not
+			// where he stands as he gathers it, a step from it and maybe
+			// already off round its side - close enough that his hands go over
+			// the front of it; and a make, he holds on with the hand or hands
+			// used to finish.
+			const came = this.posAt(shooter, gather - DUNK_COME_MS);
+			const back = outAt(
+				rim.x,
+				dunkSideFrom(rim.x, dist(came, rim) > dist(P1, rim) ? came : P1),
 			);
-			// (In front of it, though, not round the side of it along the
-			// baseline: his hand comes down over the front of the rim, not
-			// back behind the glass.)
-			if (-dir * back.x < Math.cos(DUNK_SIDE)) {
-				back = {
-					x: -dir * Math.cos(DUNK_SIDE),
-					y: (back.y < 0 ? -1 : 1) * Math.sin(DUNK_SIDE),
-				};
-			}
 			// (Facing in along `back`, the ball out at the end of his arm at
 			// the slam - see slamHand - over the rim. His left, the way his
 			// body faces: see evaluate's bodyPoint.) Coming in at it from off
@@ -18024,16 +18068,22 @@ class Director {
 			// going six feet a second as he comes down (21 SportVU games),
 			// not pulled up dead under it. The man he goes up over is in his
 			// way, though.
+			// He flies in at it along that line, square to the rim, from out
+			// along it where he takes off - as far out as the pace he can get
+			// up to in the time carries him (DUNK_AIR at the most), never
+			// further out than he is: stood in close, he goes straight up.
 			const from = this.posOf(shooter);
 			const top =
 				gather +
 				60 +
 				Math.max(240, (dist(from, under) / SPRINT) * 1000, dur * DUNK_TOP - 60);
 			const tOff = Math.min(gather + dur * DUNK_OFF, top - 120);
-			const rise = dist(from, under);
-			const way =
-				rise > 0.3 ? unitVec(from, under) : { x: -back.x, y: -back.y };
-			const v = Math.min(DUNK_AIR, (rise * 1000) / (top - tOff));
+			const way = { x: -back.x, y: -back.y };
+			const out = Math.max(
+				0,
+				(from.x - under.x) * back.x + (from.y - under.y) * back.y,
+			);
+			const v = Math.min(DUNK_AIR, (out * 1000) / (top - tOff));
 			// (Where his hands go on it: the front of the iron.)
 			const rimAt = {
 				x: rim.x + back.x * (RIM_R - 0.08),
@@ -18044,12 +18094,9 @@ class Director {
 				x: under.x - (way.x * v * (top - tOff)) / 1000,
 				y: under.y - (way.y * v * (top - tOff)) / 1000,
 			};
-			// (The way he faces all through it: from where he goes up, at what
-			// he looks at - see evaluate's FINISH_FACING.)
-			const facing =
-				dist(T, slamLook) > 0.5
-					? Math.atan2(slamLook.y - T.y, slamLook.x - T.x)
-					: Math.atan2(-back.y, -back.x);
+			// (The way he faces all through it: on along that line, at what he
+			// looks at - see evaluate's FINISH_FACING.)
+			const facing = Math.atan2(way.y, way.x);
 			const go = this.dunkTravel(
 				ownWay(anim, shooter, gather),
 				left,

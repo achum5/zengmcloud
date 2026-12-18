@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { compileCourt } from "./director.ts";
+import { compileCourt, dunkOf } from "./director.ts";
 import { evalBall, evalPlayer } from "./evaluate.ts";
 import { jumperTimingOf } from "./jumpers.ts";
 import { bodyOf, JUMPER, PUSH_JUMPER } from "./poses.ts";
@@ -49,6 +49,44 @@ const all = (v: number): CourtRatings => ({
 });
 
 describe("3D: players play like their ratings", () => {
+	// A show dunk - over his head, a windmill, pumped - wants the floor round
+	// him to himself: a high flier out on his own puts on a show, a plodder
+	// just puts it in; with a man on him, nobody does.
+	test("a high flier on his own puts on a show at the rim; nobody does with a man on him", () => {
+		const SHOWS = new Set(["tomahawk", "windmill", "dunkPump", "dunkPump1"]);
+		const share = (fly: number, room: number) => {
+			let n = 0;
+			let shows = 0;
+			let mills = 0;
+			for (let i = 0; i < 20; i++) {
+				for (let j = 0; j < 50; j++) {
+					const anim = dunkOf(
+						{
+							big: false,
+							athlete: false,
+							fly,
+							own: (i + 0.5) / 20,
+							pumper: i % 3 === 0,
+						},
+						(j + 0.5) / 50,
+						hash01(i, j),
+						room,
+					);
+					n += 1;
+					shows += SHOWS.has(anim) ? 1 : 0;
+					mills += anim === "windmill" ? 1 : 0;
+				}
+			}
+			return { shows: shows / n, mills };
+		};
+		const hiOpen = share(0.9, 15);
+		const loOpen = share(0.2, 15);
+		assert.isAbove(hiOpen.shows, loOpen.shows + 0.2);
+		assert.strictEqual(loOpen.mills, 0);
+		assert.strictEqual(share(0.9, 3).shows, 0);
+		assert.strictEqual(share(0.2, 3).shows, 0);
+	});
+
 	test("a high flier puts on a show at the rim; a plodder just puts it in", () => {
 		const seeds = ["r1", "r2", "r3"];
 		const hi = count(seeds, all(85));
@@ -67,9 +105,11 @@ describe("3D: players play like their ratings", () => {
 		const l = show(lo);
 		assert.isAbove(h.dunks, 10);
 		assert.isAbove(l.dunks, 10);
-		assert.isAbove(h.share, l.share + 0.2, JSON.stringify({ h, l }));
+		// (Only now and then, though: in a game, most go up with a man on
+		// them.)
+		assert.isAbove(h.share, l.share, JSON.stringify({ h, l }));
 		assert.strictEqual(lo.windmill ?? 0, 0);
-	});
+	}, 240_000);
 
 	test("a crafty finisher rolls it in; a strong one goes up strong", () => {
 		const seeds = ["r1", "r2", "r3"];

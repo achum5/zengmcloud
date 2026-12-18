@@ -60,6 +60,7 @@ import {
 	evalBall,
 	floorSpotTo,
 	jumpingAt,
+	keyAt,
 	forgetTurns,
 	GRAVITY,
 	yawTarget,
@@ -215,6 +216,15 @@ type Run = {
 // What a man is doing at t (the first of his acts going on then).
 const doingAt = (tr: Track, t: number): AnimName | undefined =>
 	actOf(tr, t)?.anim;
+// His hands on the rim at t, a dunk's hang: he is where the rim has him.
+const onRimAt = (tr: Track, t: number): boolean => {
+	const a = actOf(tr, t);
+	return (
+		a?.rim !== undefined &&
+		a.t1 > a.t0 &&
+		keyAt(a.rim.grip, (t - a.t0) / (a.t1 - a.t0)) > 0
+	);
+};
 const actOf = (tr: Track, t: number): Act | undefined => {
 	const acts = tr.acts;
 	let lo = 0;
@@ -302,6 +312,11 @@ export const keepBodiesSolid = (
 		}
 		return STAYS.has(a) ? 3 : SET.has(a) ? 2 : IN_IT.has(a) ? 1 : 0;
 	};
+	const heldAt = (
+		tr: Track,
+		t: number,
+		at: { holder?: number; coming?: number },
+	) => (onRimAt(tr, t) ? 5 : jumpingAt(tr, t) ? 4 : stays(tr, t, at));
 	// Where each is at each look (NaN: not on the floor) - looked at again
 	// only where a step aside has moved him.
 	const X = tracks.map(() => new Float32Array(n));
@@ -687,9 +702,13 @@ export const keepBodiesSolid = (
 					}
 					// Who stays, over the run: the most either is ever set on it.
 					// A grounded player can step around a jump. An airborne
-					// player cannot change direction until touchdown.
-					r.wa = Math.max(r.wa, jumpingAt(A, t) ? 4 : stays(A, t, at));
-					r.wb = Math.max(r.wb, jumpingAt(B, t) ? 4 : stays(B, t, at));
+					// player cannot change direction until touchdown - and one
+					// hanging on the rim is held where he is by it: a man up
+					// beside him comes off him, not him off the iron (a dunker
+					// up from round the side of it, eased half the way off a
+					// man going up under him, had a hand through the glass).
+					r.wa = Math.max(r.wa, heldAt(A, t, at));
+					r.wb = Math.max(r.wb, heldAt(B, t, at));
 				}
 			}
 			// (Done with, those not on each other any more.)

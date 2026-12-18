@@ -683,24 +683,35 @@ const joinedBoard = (
 // setOnTheLane. A man still on his way there at the cut, the part has his
 // walk from a spot the game so far never had him in.) Not past the game so
 // far's last run: where it has nothing more of him, the part's next run is
-// where it is to.
+// where it is to. And where the two never quite meet - each walk to the
+// lane ends a few inches from the other's - on to where the part next has
+// him nearest where the game so far left him, its own walk done (a lane man
+// on his way back from a low five at the cut went the first leg of the game
+// so far's walk, stood, and was over the other four feet in a frame: none
+// of the part's runs met it, and the join fell back on the cut itself).
 const MEET_FT = 0.05;
 const MEET_MS = 1;
 const runsJoinAt = (a: Track, b: Track, c: number): number => {
 	// (Squared: put together on the page, where a browser's own hypot is
 	// not every browser's - see sameMath.ts.)
-	const meets = (x: number): boolean => {
+	// (How far apart the two are there, squared - none: the game so far's
+	// run he is on there not through by the time the part's next begins.)
+	const apart = (x: number): number | undefined => {
 		const i = runFrom(a, x) - 1;
 		const j = runFrom(b, x);
 		if (i < 0 || j >= runCount(b)) {
-			return true;
+			return 0;
+		}
+		if (runT1(a, i) > runT0(b, j) + MEET_MS) {
+			return undefined;
 		}
 		const dx = runToX(a, i) - runFromX(b, j);
 		const dy = runToY(a, i) - runFromY(b, j);
-		return (
-			runT1(a, i) <= runT0(b, j) + MEET_MS &&
-			dx * dx + dy * dy <= MEET_FT * MEET_FT
-		);
+		return dx * dx + dy * dy;
+	};
+	const meets = (x: number): boolean => {
+		const d = apart(x);
+		return d !== undefined && d <= MEET_FT * MEET_FT;
 	};
 	if (meets(c)) {
 		return c;
@@ -712,16 +723,23 @@ const runsJoinAt = (a: Track, b: Track, c: number): number => {
 		}
 	}
 	const laid = runCount(a) > 0 ? runT1(a, runCount(a) - 1) : -Infinity;
+	let best = c;
+	let near = apart(c) ?? Infinity;
 	for (let j = runFrom(b, c); j < runCount(b); j++) {
 		const x = runT0(b, j);
 		if (meets(x)) {
 			return x;
 		}
+		const d = apart(x);
+		if (d !== undefined && d < near) {
+			best = x;
+			near = d;
+		}
 		if (x >= laid) {
 			break;
 		}
 	}
-	return c;
+	return best;
 };
 
 // A man's runs and the rest: up to `own` (his own in the part from then on:

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1547,
+		date: "2026-12-18",
+		text: "3D dunks attack the rim: a dunker now goes up on the side of the rim he comes from and flies straight in at it, facing it, instead of running across the front of the rim and dunking one-handed side on. Two-hand dunks hold the ball in both hands. Show dunks (tomahawks, windmills, cocked-back dunks) only come when he has the floor to himself; with a defender on him he just puts it in, one hand or two.",
+	},
+	{
 		n: 1546,
 		date: "2026-12-18",
 		text: 'Coarse Ratings has two new options in League Settings. "Your team exempt" shows your own team\'s players with their exact ratings while everyone else stays on the tens digit. In a shared league, each person sees only their own team that way. Under it, "Only while connected" limits that to when the league is connected to the cloud, so a copy of the league, or the league opened offline, shows the tens digit for everyone. To share a screenshot without giving your ratings away, turn off "Exact ratings" in the roster composition popup (on that device only).',
