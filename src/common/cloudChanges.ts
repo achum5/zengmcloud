@@ -19,6 +19,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 1551,
 		date: "2026-12-18",
 		text: "With college on, the top bar's date now follows the Pro/College switch. On the All-Star break the pro side shows Sunday's All-Star Game as today, while the college side shows Friday's and Saturday's college games until they're played. Before, the pro side showed Friday too.",
+		quiet: true,
 	},
 	{
 		n: 1550,

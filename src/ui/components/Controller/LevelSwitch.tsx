@@ -181,16 +181,6 @@ export const useLevelSide = (): Side | undefined => {
 	);
 };
 
-// Today on the side shown (the top bar's date, the scores bar's today): each
-// league's own (worker collegeLevel/proDays.ts calendarTodays).
-export const useCalendarToday = () => {
-	const { calendarDate, collegeCalendarDate } = useLocal([
-		"calendarDate",
-		"collegeCalendarDate",
-	]);
-	return useLevelSide() === "college" ? collegeCalendarDate : calendarDate;
-};
-
 // On the college side, the school the Team menu opens (its page's, or
 // defaultSchoolTid); undefined on the pro side.
 export const useCollegeTeamTid = () => {

@@ -31,7 +31,6 @@ const EMPTY = {
 const SimTimesWatcher = () => {
 	const {
 		calendarDate,
-		collegeCalendarDate,
 		lid,
 		mpAutoPlay,
 		mpPhaseReady,
@@ -40,7 +39,6 @@ const SimTimesWatcher = () => {
 		phase,
 	} = useLocal([
 		"calendarDate",
-		"collegeCalendarDate",
 		"lid",
 		"mpAutoPlay",
 		"mpPhaseReady",
@@ -115,7 +113,7 @@ const SimTimesWatcher = () => {
 		return () => {
 			cancelled = true;
 		};
-	}, [on, lid, refresh, calendarDate, collegeCalendarDate, mpPhaseReady]);
+	}, [on, lid, refresh, calendarDate, mpPhaseReady]);
 
 	// Once a minute, so a sim that came and went moves every day along, and
 	// "Tomorrow" turns into today at midnight.

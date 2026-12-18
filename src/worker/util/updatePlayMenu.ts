@@ -24,7 +24,7 @@ import {
 } from "../core/collegeLevel/season.ts";
 import { getCollegeSeasonTournaments } from "../core/collegeLevel/read.ts";
 import { collegeCalendar } from "../core/collegeLevel/calendar.ts";
-import { calendarTodays } from "../core/collegeLevel/proDays.ts";
+import { calendarToday } from "../core/collegeLevel/proDays.ts";
 import { portalOpen } from "../core/collegeLevel/portal.ts";
 import type { CollegeStage } from "../../common/types.ts";
 
@@ -622,16 +622,13 @@ const updatePlayMenu = async () => {
 		);
 	}
 
-	// Today's date for the top bar changes when the play menu does: after
-	// each day (simmed here or on a league mate's device), at each phase, on
-	// load, and when a live game ends - while a playoff game is still being
-	// played live, its night stays today (see nightShown). Each side's own,
-	// as each has its menu (proDays.ts calendarTodays).
-	const today = await calendarTodays();
 	toUI("updateLocal", [
 		{
-			calendarDate: nightShown(today.pro, gate),
-			collegeCalendarDate: nightShown(today.college, gate),
+			// Today's date for the top bar changes when the play menu does: after
+			// each day (simmed here or on a league mate's device), at each phase,
+			// on load, and when a live game ends - while a playoff game is still
+			// being played live, its night stays today (see nightShown).
+			calendarDate: nightShown(await calendarToday(), gate),
 			calendarOpeningNight: await season.getOpeningNight(),
 			playMenuOptions: someOptions,
 			collegePlayMenuOptions: collegeOptions,

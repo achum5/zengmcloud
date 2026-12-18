@@ -11,7 +11,6 @@ import { PHASE } from "../../../common/constants.ts";
 import { season as seasonCore } from "../index.ts";
 import {
 	calendarToday,
-	calendarTodays,
 	collegeClock,
 	collegeDaysShownAs,
 	collegeOnlyDates,
@@ -156,12 +155,6 @@ test("real calendar: a date only college plays on is a day of its own", async ()
 	assert.strictEqual(clock.tonightThrough, night);
 	assert.strictEqual(await collegeShownToday(clock), night);
 	assert.strictEqual(await calendarToday(), date);
-	// Each side's today: the college side's that date, the pros' still
-	// their next night (the All-Star break's Sunday game, not Friday).
-	assert.deepStrictEqual(await calendarTodays(), {
-		pro: proDate,
-		college: date,
-	});
 	const dates = await collegeOnlyDates();
 	assert.strictEqual(dates[0], date);
 	// The pros' next night is a day away, the one after that two.
@@ -181,10 +174,6 @@ test("real calendar: a date only college plays on is a day of its own", async ()
 	const next = (await collegeClock())!;
 	assert.isUndefined(next.collegeOnly);
 	assert.strictEqual(await calendarToday(), proDate);
-	assert.deepStrictEqual(await calendarTodays(), {
-		pro: proDate,
-		college: proDate,
-	});
 
 	// That pro night's games played, its college night not yet (the day's
 	// end, playCollegeDay, plays it): not a day of its own.

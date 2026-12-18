@@ -6,7 +6,7 @@ import { isAllStarGame } from "../../../common/specialGames.ts";
 import { addDays } from "../../../common/calendarDates.ts";
 import type { LocalStateUI } from "../../../common/types.ts";
 import { TopBarDay } from "./TopBarDay.tsx";
-import { useCalendarToday, useLevelSide } from "./LevelSwitch.tsx";
+import { useLevelSide } from "./LevelSwitch.tsx";
 import { schoolTid } from "../../../common/college.ts";
 
 // The strip of recent scores under the navbar. Shown or hidden from Global
@@ -109,6 +109,7 @@ const DayButtons = ({
 
 export const LeagueTopBar = memo(() => {
 	const {
+		calendarDate,
 		calendarOpeningNight,
 		games: proGames,
 		lid,
@@ -118,6 +119,7 @@ export const LeagueTopBar = memo(() => {
 		schoolSid,
 		showLeagueTopBar,
 	} = useLocal([
+		"calendarDate",
 		"calendarOpeningNight",
 		"games",
 		"lid",
@@ -133,7 +135,6 @@ export const LeagueTopBar = memo(() => {
 	// Schedule.
 	const collegeSide = useLevelSide() === "college";
 	const games = collegeSide ? schoolGames : proGames;
-	const calendarDate = useCalendarToday();
 
 	// (A league mate's game being played live: as it stands.)
 	const liveOf = (game: BarGame) =>
