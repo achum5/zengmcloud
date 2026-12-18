@@ -7603,11 +7603,15 @@ a.rsb-half {
 	display: grid;
 	// (A little wider than the logo, for the two buttons side by side.)
 	grid-template-columns: 8.25rem minmax(0, 1fr);
+	// (Rest in garbage time on a phone: under the team's info, in the room
+	// it leaves beside the roster's buttons' last - so it takes none of its
+	// own. On a wider screen, with the buttons.)
 	grid-template-areas:
 		"logo info"
 		"tools info"
+		"tools rest"
 		"side side";
-	grid-template-rows: auto 1fr auto;
+	grid-template-rows: auto 1fr auto auto;
 	column-gap: 1rem;
 	align-items: start;
 	.roster-top-logo {
@@ -7619,6 +7623,13 @@ a.rsb-half {
 	.roster-tools {
 		grid-area: tools;
 		margin-top: 0.5rem;
+	}
+	.roster-top-rest {
+		grid-area: rest;
+		font-size: 0.8125rem;
+		.form-check {
+			min-height: 0;
+		}
 	}
 	.roster-top-side {
 		grid-area: side;
@@ -7689,14 +7700,6 @@ a.rsb-half {
 		.form-check {
 			min-height: 0;
 			margin-bottom: 0;
-		}
-		// (Their labels wrap in the phone's narrow column: their lines close
-		// together, the box or switch level with the first.)
-		.form-check-label {
-			line-height: 1.2;
-		}
-		.form-check-input {
-			margin-top: 0.05em;
 		}
 	}
 	@include media-breakpoint-up(md) {

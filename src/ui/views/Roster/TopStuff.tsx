@@ -472,11 +472,18 @@ const TopStuff = ({
 								showInjuries ? (
 									<>
 										<PlayThroughInjuriesMenu key={tid} t={t} />
-										<RestInGarbageTime t={t} compact />
+										<div className="d-none d-md-block">
+											<RestInGarbageTime t={t} compact />
+										</div>
 									</>
 								) : undefined
 							}
 						/>
+						{showInjuries ? (
+							<div className="roster-top-rest d-md-none">
+								<RestInGarbageTime t={t} compact />
+							</div>
+						) : null}
 						{isCurrentSeason ? (
 							<div className="roster-top-side">{side}</div>
 						) : null}

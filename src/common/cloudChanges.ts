@@ -18,7 +18,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1526,
 		date: "2026-12-18",
-		text: 'Roster page: the "Rest in garbage time" switch now sits with the other roster buttons, under Injuries, instead of on a row of its own, so the top of the page is no taller than it was.',
+		text: 'Roster page: the "Rest in garbage time" switch no longer takes a row of its own. On a phone it sits in the gap beside Injuries, under the team\'s info; on a computer it sits under Play Through Injuries.',
 	},
 	{
 		n: 1525,
