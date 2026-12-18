@@ -1,4 +1,4 @@
-import { coarseLevel } from "../util/proCollege.ts";
+import { coarseRules } from "../util/proCollege.ts";
 import { PHASE } from "../../common/constants.ts";
 import { g } from "../util/index.ts";
 import { defineView } from "../util/defineView.ts";
@@ -74,7 +74,7 @@ export default defineView({
 
 			// With the ones digit hidden, a drop shows how far the tens digit fell,
 			// measured against the full ratings history the rows above don't carry.
-			const exceptProspects = g.get("hideRatingsOnesDigitExceptProspects");
+			const rules = coarseRules();
 			const rawPlayers = g.get("hideRatingsOnesDigit")
 				? new Map(
 						(
@@ -88,10 +88,7 @@ export default defineView({
 				: undefined;
 			const drops = (p: (typeof players)[number], index: number) => {
 				const raw = rawPlayers?.get(p.pid);
-				if (
-					raw &&
-					!exemptFromCoarseRatings(raw.tid, exceptProspects, coarseLevel())
-				) {
+				if (raw && !exemptFromCoarseRatings(raw.tid, rules)) {
 					return coarsenInjuryDrops(raw, index, { fuzz: true });
 				}
 				const injury = p.injuries[index];

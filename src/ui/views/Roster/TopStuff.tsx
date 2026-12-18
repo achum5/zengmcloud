@@ -31,13 +31,16 @@ export const TeamRating = ({
 	ovr,
 	ovrCurrent,
 	plain,
+	tid,
 }: {
 	ovr: number;
 	ovrCurrent: number;
 	plain?: boolean;
+	// Whose rating: this device's own team's reads exact with its players.
+	tid: number;
 }) => {
 	// (By the page's side: a school's roster is the college side.)
-	const hideRatingsOnesDigit = useCoarseRatingsHere();
+	const hideRatingsOnesDigit = useCoarseRatingsHere(tid);
 	const [showCurrent, setShowCurrent] = useState(true);
 
 	// Coarse ratings: floor the team rating to the tens digit and show it out of
@@ -322,7 +325,8 @@ const TopStuff = ({
 				) : null}
 				{teamOvr.type === "current" ? (
 					<div>
-						Team rating: <TeamRating ovr={t.ovr} ovrCurrent={t.ovrCurrent} />
+						Team rating:{" "}
+						<TeamRating ovr={t.ovr} ovrCurrent={t.ovrCurrent} tid={tid} />
 					</div>
 				) : null}
 				{/* "Team Ratings Delay": an older rating stands in for the one

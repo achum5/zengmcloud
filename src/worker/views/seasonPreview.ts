@@ -1,4 +1,4 @@
-import { coarseRatingsAt } from "../util/proCollege.ts";
+import { coarseRatingsAt, coarseRules } from "../util/proCollege.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import { defineView } from "../util/defineView.ts";
@@ -8,7 +8,10 @@ import { PHASE } from "../../common/constants.ts";
 import { loadAbbrevs } from "./gameLog.ts";
 import { getPlayoffsByConf } from "../core/season/getPlayoffsByConf.ts";
 import { validateSeasonOnly } from "../util/processInputs.ts";
-import { coarsenPlayerForDisplay } from "../../common/coarsenRating.ts";
+import {
+	atAnyLevel,
+	coarsenPlayerForDisplay,
+} from "../../common/coarsenRating.ts";
 import { hideTeamOvr } from "../../common/teamRatings.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import {
@@ -327,16 +330,10 @@ export default defineView({
 			// looked at, so round them the way the league displays them.
 			// (By the page's level: last season's college players can be pros now.)
 			const coarse = coarseRatingsAt(level);
+			const rules = atAnyLevel(coarseRules());
 			const forDisplay = <T extends { ratings: any }>(list: T[]): T[] =>
 				coarse
-					? list.map((p) =>
-							coarsenPlayerForDisplay(
-								p,
-								RATINGS,
-								g.get("hideRatingsOnesDigitExceptProspects"),
-								"both",
-							),
-						)
+					? list.map((p) => coarsenPlayerForDisplay(p, RATINGS, rules))
 					: list;
 			const teamsForDisplay = <T extends { players: any[] }>(list: T[]): T[] =>
 				coarse

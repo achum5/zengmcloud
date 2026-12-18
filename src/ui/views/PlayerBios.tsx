@@ -18,7 +18,11 @@ import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { CountryFlag } from "../components/CountryFlag.tsx";
 import { useLocal } from "../util/local.ts";
-import { exemptFromCoarseRatings } from "../../common/coarsenRating.ts";
+import {
+	atAnyLevel,
+	exemptFromCoarseRatings,
+} from "../../common/coarsenRating.ts";
+import { useCoarseRules } from "../util/coarseLevel.ts";
 import { schoolTid } from "../../common/college.ts";
 import { wrappedLink } from "../components/wrappedLink.tsx";
 
@@ -55,15 +59,10 @@ const PlayerBios = ({
 
 	const {
 		challengeNoRatings,
-		hideRatingsOnesDigitExceptProspects,
 		schoolSid,
 		userTid: proUserTid,
-	} = useLocal([
-		"challengeNoRatings",
-		"hideRatingsOnesDigitExceptProspects",
-		"schoolSid",
-		"userTid",
-	]);
+	} = useLocal(["challengeNoRatings", "schoolSid", "userTid"]);
+	const coarseRules = useCoarseRules();
 	// The college level: the school this user coaches.
 	const userTid = college
 		? schoolSid === undefined
@@ -181,11 +180,7 @@ const PlayerBios = ({
 			// Same mix as Player Ratings: undrafted prospects keep their exact Ovr
 			// and Pot while everyone else shows a tens digit.
 			// (The page's level decides the rest: the table is coarse or not.)
-			coarseExempt: exemptFromCoarseRatings(
-				p.tid,
-				hideRatingsOnesDigitExceptProspects,
-				"both",
-			),
+			coarseExempt: exemptFromCoarseRatings(p.tid, atAnyLevel(coarseRules)),
 			data: college
 				? [
 						name,

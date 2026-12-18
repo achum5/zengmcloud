@@ -15,6 +15,38 @@ import {
 	RosterCompositionTitle,
 } from "../RosterComposition.tsx";
 import { ResponsivePopover } from "../ResponsivePopover.tsx";
+import { useUserTeamRatingsSwitch } from "../../util/coarseLevel.ts";
+
+// Coarse Ratings with "Your team exempt": flips this device's own team between
+// exact ratings and the tens digit, say for a screenshot to share.
+const ExactRatingsSwitch = () => {
+	const { shown, exact } = useUserTeamRatingsSwitch();
+	if (!shown) {
+		return null;
+	}
+	return (
+		<div
+			className="form-check form-switch mt-2 mb-0"
+			title="Your team's ratings in full, on this device only"
+		>
+			<input
+				className="form-check-input"
+				type="checkbox"
+				id="roster-composition-exact-ratings"
+				checked={exact}
+				onChange={() => {
+					void toWorker("main", "setUserTeamCoarse", exact);
+				}}
+			/>
+			<label
+				className="form-check-label"
+				htmlFor="roster-composition-exact-ratings"
+			>
+				Exact ratings
+			</label>
+		</div>
+	);
+};
 
 // Anything that can change any team's players, their ratings or injuries, or which team is the user's. Like on the Roster and Depth Chart pages.
 const RELOAD_EVENTS = new Set<UpdateEvent>([
@@ -81,11 +113,14 @@ export const NavBarRosterComposition = () => {
 	let body = null;
 	if (rosterComposition) {
 		body = (
-			<RosterCompositionBody
-				rosterComposition={rosterComposition}
-				selectedKey={selectedKey}
-				onSelect={setSelectedKey}
-			/>
+			<>
+				<RosterCompositionBody
+					rosterComposition={rosterComposition}
+					selectedKey={selectedKey}
+					onSelect={setSelectedKey}
+				/>
+				<ExactRatingsSwitch />
+			</>
 		);
 	}
 

@@ -1390,6 +1390,13 @@ export type GameAttributesLeague = {
 	hideRatingsOnesDigitExceptProspects: boolean;
 	// With the college level: which level(s) the coarse ratings cover.
 	hideRatingsOnesDigitLevel: "both" | "pro" | "college";
+	// Your own team shown exact (each device its own team) - only while the
+	// league is connected to its cloud room, with the second one on.
+	hideRatingsOnesDigitExceptUserTeam: boolean;
+	hideRatingsOnesDigitUserTeamCloudOnly: boolean;
+	// Device-local (never synced): this device has put its own team back on the
+	// tens digit, for a screenshot.
+	hideRatingsOnesDigitUserTeamToo: boolean;
 	hideTeamRatings: boolean;
 	teamRatingsDelaySeasons: number;
 	challengeNoTrades: boolean;
@@ -3250,6 +3257,10 @@ export type PlayerFormatOptions = {
 	// number with a tenth of the resolution turns any ordering into a coin flip
 	// among everyone in the same decade. Coarsen at the point of display instead.
 	coarsenRatings?: boolean;
+	// The output is written down for the whole league to read (the cloud
+	// glance), so it's coarsened by the league's rule alone - never spared for
+	// this device's own team under "Your team exempt".
+	sharedWithLeague?: boolean;
 	// Show a player's DRAFT-CLASS seasons at full resolution even after he's been
 	// drafted, when the "prospects exempt" option is on. Off by default and
 	// opted into only by the player page, because a view that aggregates across

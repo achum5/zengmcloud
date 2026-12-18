@@ -1,5 +1,5 @@
 import {
-	coarseLevel,
+	coarseRules,
 	collegeSchoolLink,
 	onProSide,
 } from "../util/proCollege.ts";
@@ -119,10 +119,9 @@ type ShownInjury = Omit<Player["injuries"][number], "ovrDrop" | "potDrop"> & {
 };
 
 const shownInjuries = (p: Player): ShownInjury[] => {
-	const exceptProspects = g.get("hideRatingsOnesDigitExceptProspects");
+	const rules = coarseRules();
 	const coarse =
-		g.get("hideRatingsOnesDigit") &&
-		!exemptFromCoarseRatings(p.tid, exceptProspects, coarseLevel());
+		g.get("hideRatingsOnesDigit") && !exemptFromCoarseRatings(p.tid, rules);
 	if (!coarse) {
 		return p.injuries;
 	}
@@ -132,7 +131,7 @@ const shownInjuries = (p: Player): ShownInjury[] => {
 		...coarsenInjuryDrops(p, i, {
 			fuzz: true,
 			isExactSeason: (season) =>
-				prospectRatingsSeason(p.draft.year, season, exceptProspects),
+				prospectRatingsSeason(p.draft.year, season, rules.exceptProspects),
 		}),
 	}));
 };
@@ -653,11 +652,7 @@ export const getCommon = async (
 				const show = (value: number) => {
 					const fuzzed = player.fuzzRating(value, ratings.fuzz);
 					return g.get("hideRatingsOnesDigit") &&
-						!exemptFromCoarseRatings(
-							p2.tid,
-							g.get("hideRatingsOnesDigitExceptProspects"),
-							coarseLevel(),
-						)
+						!exemptFromCoarseRatings(p2.tid, coarseRules())
 						? coarsenRating(fuzzed)
 						: fuzzed;
 				};

@@ -20,8 +20,9 @@ import { AbbrevsCache } from "../../util/AbbrevsCache.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { actualPhase } from "../../util/actualPhase.ts";
 import {
-	coarseLevel,
 	coarseRatingsAt,
+	coarseRules,
+	leagueCoarseRules,
 	proCollege,
 } from "../../util/proCollege.ts";
 import { getPayrollSeason } from "../../util/getPayrollSeason.ts";
@@ -32,6 +33,7 @@ import { relabelAwardsFromSettings } from "../../../common/awards.ts";
 // stored ratings or anything the sim reads. Opt out with `coarsenRatings: false`
 // when the result feeds a calculation.
 import {
+	atAnyLevel,
 	coarseAtLevel,
 	coarsenRating,
 	coarsenRatingValue,
@@ -279,6 +281,7 @@ const processAttrs = (
 	{
 		attrs,
 		coarsenRatings,
+		sharedWithLeague,
 		prospectSeasonsExact,
 		fuzz,
 		season,
@@ -347,8 +350,7 @@ const processAttrs = (
 				) &&
 				!exemptFromCoarseRatings(
 					p.tid,
-					g.get("hideRatingsOnesDigitExceptProspects"),
-					"both",
+					atAnyLevel(sharedWithLeague ? leagueCoarseRules() : coarseRules()),
 				)
 			) {
 				output.draft.ovr = coarsenRating(output.draft.ovr);
@@ -561,6 +563,7 @@ const processRatings = (
 	playerRatingsInput: any[],
 	{
 		coarsenRatings,
+		sharedWithLeague,
 		prospectSeasonsExact,
 		fuzz,
 		ratings,
@@ -582,14 +585,15 @@ const processRatings = (
 	// doesn't stop having been true the day he's drafted - so opening his
 	// prospect year still shows exact ratings, while every season from his
 	// first on a roster is coarsened as usual.
-	const exceptProspects = g.get("hideRatingsOnesDigitExceptProspects");
 	const hideOnesDigit = coarsenRatings && g.get("hideRatingsOnesDigit");
+	const rules = sharedWithLeague ? leagueCoarseRules() : coarseRules();
+	const { exceptProspects, level } = rules;
 	// Kept alongside the season rule for the legacy future-draft-class tids,
 	// whose rows aren't guaranteed to sit at or below the draft year.
-	const playerExempt = exemptFromCoarseRatings(p.tid, exceptProspects, "both");
+	// (And a whole player: retired, or on this device's own team.)
+	const playerExempt = exemptFromCoarseRatings(p.tid, atAnyLevel(rules));
 	// With the college level, coarse may cover only one level: a row at his
 	// school is a college row, the rest pro.
-	const level = coarseLevel();
 	const proFrom = proRatingsFrom(p);
 	const rowIsCoarse = (rowSeason: number | undefined) =>
 		hideOnesDigit &&
@@ -1723,6 +1727,7 @@ const normalizeOptions = (
 		showDraftProspectRookieRatings = false,
 		fuzz = false,
 		coarsenRatings = true,
+		sharedWithLeague = false,
 		prospectSeasonsExact = false,
 		oldStats = false,
 		statType = "perGame",
@@ -1760,6 +1765,7 @@ const normalizeOptions = (
 		showRetired,
 		fuzz,
 		coarsenRatings,
+		sharedWithLeague,
 		prospectSeasonsExact,
 		oldStats,
 		statType,

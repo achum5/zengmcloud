@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1546,
+		date: "2026-12-18",
+		text: 'Coarse Ratings has two new options in League Settings. "Your team exempt" shows your own team\'s players with their exact ratings while everyone else stays on the tens digit. In a shared league, each person sees only their own team that way. Under it, "Only while connected" limits that to when the league is connected to the cloud, so a copy of the league, or the league opened offline, shows the tens digit for everyone. To share a screenshot without giving your ratings away, turn off "Exact ratings" in the roster composition popup (on that device only).',
+	},
+	{
 		n: 1545,
 		date: "2026-12-18",
 		text: "Daily progs now run in a new league's first season too. Before, nothing moved until the next preseason. The ratings players have when the league is made count as their opening night, and the rest of the year's progs play out day by day through the Finals. A league that starts later in the season keeps the ratings it starts with too, and only the rest of the year is still to come. School players get the same when the college level begins.",

@@ -2044,10 +2044,11 @@ export const settings: Setting[] = (
 			type: "bool",
 			description:
 				"Display-only: shows every rating, overall, and potential floored to its tens digit, so a 56 appears as 5. Retired players keep their full ratings. A softer version of No Visible Player Ratings. Doesn't change any underlying data or the simulation.",
-			// The prospect exemption only means anything when this is on, so it
-			// lives in the same box rather than as a second entry in the list.
+			// The exemptions only mean anything when this is on, so they live in
+			// the same box rather than as more entries in the list.
 			customForm: ({ disabled, handleChange, id, inputStyle, state }) => {
 				const on = state.hideRatingsOnesDigit === "true";
+				const userTeam = state.hideRatingsOnesDigitExceptUserTeam === "true";
 				return (
 					<div style={inputStyle}>
 						<div
@@ -2085,10 +2086,56 @@ export const settings: Setting[] = (
 								Draft prospects exempt
 							</label>
 						</div>
+						<div className="form-check mt-1">
+							<input
+								type="checkbox"
+								className="form-check-input"
+								checked={userTeam}
+								disabled={disabled || !on}
+								onChange={handleChange(
+									"hideRatingsOnesDigitExceptUserTeam",
+									"bool",
+								)}
+								id={`${id}-user-team`}
+								value={state.hideRatingsOnesDigitExceptUserTeam}
+							/>
+							<label
+								className="form-check-label"
+								htmlFor={`${id}-user-team`}
+								title="Each person sees their own team's ratings in full"
+							>
+								Your team exempt
+							</label>
+						</div>
+						<div className="form-check mt-1 ms-3">
+							<input
+								type="checkbox"
+								className="form-check-input"
+								checked={state.hideRatingsOnesDigitUserTeamCloudOnly === "true"}
+								disabled={disabled || !on || !userTeam}
+								onChange={handleChange(
+									"hideRatingsOnesDigitUserTeamCloudOnly",
+									"bool",
+								)}
+								id={`${id}-user-team-cloud`}
+								value={state.hideRatingsOnesDigitUserTeamCloudOnly}
+							/>
+							<label
+								className="form-check-label"
+								htmlFor={`${id}-user-team-cloud`}
+								title="Only while the league is connected to the cloud - not in a copy of it, or offline"
+							>
+								Only while connected
+							</label>
+						</div>
 					</div>
 				);
 			},
-			partners: ["hideRatingsOnesDigitExceptProspects"],
+			partners: [
+				"hideRatingsOnesDigitExceptProspects",
+				"hideRatingsOnesDigitExceptUserTeam",
+				"hideRatingsOnesDigitUserTeamCloudOnly",
+			],
 		},
 		{
 			category: "Challenge Modes",
@@ -2098,6 +2145,24 @@ export const settings: Setting[] = (
 			hidden: true,
 			description:
 				"Undrafted prospects keep their exact ratings, so scouting a draft class still means something. The moment a prospect is drafted onto a team, his ratings go coarse like everyone else's.",
+		},
+		{
+			category: "Challenge Modes",
+			key: "hideRatingsOnesDigitExceptUserTeam",
+			name: "Coarse Ratings: Your Team Exempt",
+			type: "bool",
+			hidden: true,
+			description:
+				"Each person sees their own team's players with exact ratings, everyone else's on the tens digit.",
+		},
+		{
+			category: "Challenge Modes",
+			key: "hideRatingsOnesDigitUserTeamCloudOnly",
+			name: "Coarse Ratings: Your Team Only While Connected",
+			type: "bool",
+			hidden: true,
+			description:
+				"Your team's exact ratings only while the league is connected to the cloud - not in a copy of it, or offline.",
 		},
 		{
 			category: "Challenge Modes",

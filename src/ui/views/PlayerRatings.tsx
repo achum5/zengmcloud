@@ -15,7 +15,11 @@ import { contractValueCell } from "../util/contractValueCell.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { bySport } from "../../common/sportFunctions.ts";
 import { useLocal } from "../util/local.ts";
-import { exemptFromCoarseRatings } from "../../common/coarsenRating.ts";
+import {
+	atAnyLevel,
+	exemptFromCoarseRatings,
+} from "../../common/coarsenRating.ts";
+import { useCoarseRules } from "../util/coarseLevel.ts";
 import { schoolTid } from "../../common/college.ts";
 
 const PlayerRatings = ({
@@ -58,15 +62,10 @@ const PlayerRatings = ({
 
 	const {
 		challengeNoRatings,
-		hideRatingsOnesDigitExceptProspects,
 		schoolSid,
 		userTid: proUserTid,
-	} = useLocal([
-		"challengeNoRatings",
-		"hideRatingsOnesDigitExceptProspects",
-		"schoolSid",
-		"userTid",
-	]);
+	} = useLocal(["challengeNoRatings", "schoolSid", "userTid"]);
+	const coarseRules = useCoarseRules();
 	// The college level: the school this user coaches.
 	const userTid = college
 		? schoolSid === undefined
@@ -163,11 +162,7 @@ const PlayerRatings = ({
 			// hidden, so this table mixes 78s with 7s. Sorting needs to know which
 			// is which.
 			// (The page's level decides the rest: the table is coarse or not.)
-			coarseExempt: exemptFromCoarseRatings(
-				p.tid,
-				hideRatingsOnesDigitExceptProspects,
-				"both",
-			),
+			coarseExempt: exemptFromCoarseRatings(p.tid, atAnyLevel(coarseRules)),
 			data: [
 				wrappedName,
 				p.ratings.pos,

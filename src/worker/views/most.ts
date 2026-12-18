@@ -20,14 +20,17 @@ import {
 	processPlayersHallOfFame,
 } from "../util/processPlayersHallOfFame.ts";
 import {
+	atAnyLevel,
 	coarsenRating,
 	coarsenRatingChange,
 	coarsenRatingDrop,
+	exemptFromCoarseRatings,
 } from "../../common/coarsenRating.ts";
 import { formatPlayerAwardName } from "../../common/awards.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import {
 	coarseRatingsAt,
+	coarseRules,
 	proCollege,
 	onProSide,
 	proRatingsOnly,
@@ -350,15 +353,17 @@ const getMostXPlayers = async ({
 	// the ordering - coarsening first would tie a whole decade together and make
 	// the tiebreak meaningless.
 	const coarsenMost = coarseRatingsAt(college ? "college" : "pro");
+	const rules = atAnyLevel(coarseRules());
 	const ranked = [];
 	for (const [i, p] of ordered.entries()) {
 		const most = after ? await after(p.most) : p.most;
 		ranked.push({
 			...p,
 			rank: i + 1,
-			// (A retired player's career is a record: exact here too.)
+			// (A retired player's career is a record, and this device's own man
+			// is its own: exact here too.)
 			most:
-				coarsenMost && p.tid !== PLAYER.RETIRED
+				coarsenMost && !exemptFromCoarseRatings(p.tid, rules)
 					? coarsenMostForDisplay(most, type)
 					: (most as MostShown),
 		});

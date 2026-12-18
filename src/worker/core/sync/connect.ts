@@ -104,6 +104,7 @@ import {
 	updatePlayMenu,
 } from "../../util/index.ts";
 import { liveFlagShown } from "../../util/toUI.ts";
+import { coarseConnectionChanged } from "../../util/proCollege.ts";
 import { getPhaseShown } from "../../util/liveGameGate.ts";
 import {
 	liveSpoilerGids,
@@ -3671,6 +3672,7 @@ const doConnectSharedLeague = async ({
 			mpSyncReconnecting: false,
 		},
 	]);
+	coarseConnectionChanged();
 
 	return { connected: true, code: trimmed, isHost, clientId };
 };
@@ -3766,6 +3768,7 @@ export const teardownSharedLeague = async ({
 	if (engine) {
 		engine.stop();
 		setSyncEngine(undefined);
+		coarseConnectionChanged();
 	}
 	setApplyGuard(undefined);
 	currentCode = undefined;

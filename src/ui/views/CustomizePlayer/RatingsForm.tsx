@@ -1,4 +1,4 @@
-import { useCoarseLevel } from "../../util/coarseLevel.ts";
+import { useCoarseRules } from "../../util/coarseLevel.ts";
 import { Fragment, type ChangeEvent, useState, useEffect } from "react";
 import { RATINGS } from "../../../common/constants.ts";
 import { helpers } from "../../util/helpers.ts";
@@ -67,19 +67,13 @@ const RatingsForm = ({
 	// The player's team, for the coarse-ratings prospect exemption.
 	tid?: number;
 }) => {
-	const {
-		challengeNoRatings,
-		godMode,
-		hideRatingsOnesDigit,
-		hideRatingsOnesDigitExceptProspects,
-	} = useLocal([
+	const { challengeNoRatings, godMode, hideRatingsOnesDigit } = useLocal([
 		"challengeNoRatings",
 		"godMode",
 		"hideRatingsOnesDigit",
-		"hideRatingsOnesDigitExceptProspects",
 	]);
 
-	const coarseLevel = useCoarseLevel();
+	const coarseRules = useCoarseRules();
 	const [ovr, setOvr] = useState(ratingsRow.ovr);
 
 	useEffect(() => {
@@ -118,11 +112,7 @@ const RatingsForm = ({
 		hideRatingsOnesDigit &&
 		// One player on his own, same as his player page - a retired career reads
 		// exact here because there is no other player's column to disagree with.
-		!exemptFromCoarseRatings(
-			tid,
-			hideRatingsOnesDigitExceptProspects,
-			coarseLevel,
-		);
+		!exemptFromCoarseRatings(tid, coarseRules);
 
 	const fuzzRating = (
 		ratingsRow: any,

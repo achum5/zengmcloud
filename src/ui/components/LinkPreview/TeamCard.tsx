@@ -93,7 +93,12 @@ export const TeamCard = ({ t }: { t: LinkPreviewTeamCard }) => {
 						{t.ovr !== undefined && t.ovrCurrent !== undefined ? (
 							<div>
 								Team rating:{" "}
-								<TeamRating ovr={t.ovr} ovrCurrent={t.ovrCurrent} plain />
+								<TeamRating
+									ovr={t.ovr}
+									ovrCurrent={t.ovrCurrent}
+									plain
+									tid={t.tid}
+								/>
 							</div>
 						) : null}
 						{t.mov !== undefined ? (

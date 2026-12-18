@@ -7,6 +7,7 @@ import {
 	statsRowsAt,
 } from "../../common/college.ts";
 import {
+	atAnyLevel,
 	exemptFromCoarseRatings,
 	prospectRatingsSeason,
 	proRatingsFrom,
@@ -17,7 +18,7 @@ import type { PlayerWithoutKey } from "../../common/types.ts";
 import { player } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import { g, local } from "../util/index.ts";
-import { coarseRatingsAt } from "../util/proCollege.ts";
+import { coarseRatingsAt, coarseRules } from "../util/proCollege.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 
 // THE RATINGS/STATS POPOVER'S PLAYER (components/RatingsStatsPopover), also
@@ -320,7 +321,7 @@ export const ratingsStatsPopoverInfo = async ({
 	// alone - which got it wrong the moment prospectSeasonsExact started handing
 	// back a drafted player's prospect season at full resolution, painting every
 	// number green. One source of truth so the two can't drift again.
-	const exceptProspects = g.get("hideRatingsOnesDigitExceptProspects");
+	const rules = coarseRules();
 	// (A school season's row is coarse by the college setting.)
 	const ratingsLevel = ratingsRowLevel(
 		p.tid,
@@ -329,8 +330,12 @@ export const ratingsStatsPopoverInfo = async ({
 	);
 	const coarseRatings =
 		coarseRatingsAt(ratingsLevel) &&
-		!exemptFromCoarseRatings(p.tid, exceptProspects, "both") &&
-		!prospectRatingsSeason(p.draft.year, ratingsRow?.season, exceptProspects);
+		!exemptFromCoarseRatings(p.tid, atAnyLevel(rules)) &&
+		!prospectRatingsSeason(
+			p.draft.year,
+			ratingsRow?.season,
+			rules.exceptProspects,
+		);
 
 	return {
 		...rest,

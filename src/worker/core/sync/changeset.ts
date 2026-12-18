@@ -438,6 +438,9 @@ export const DEVICE_LOCAL_GAME_ATTRIBUTES = new Set([
 	"collegeWatchOnly",
 	// (And the schools it coached, season by season.)
 	"userSidHistory",
+	// Its own team put back on the tens digit for a screenshot: what this
+	// device shows, nobody else's business.
+	"hideRatingsOnesDigitUserTeamToo",
 	// The seed behind "show me a fresh set of AI trade proposals" on the Trade
 	// Proposals page - per-device UI state (each device browses proposals for its
 	// own team). Sharing it would reshuffle every league-mate's proposals.

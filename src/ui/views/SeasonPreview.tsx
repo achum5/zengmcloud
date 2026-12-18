@@ -1,5 +1,5 @@
 import { coarseAtLevel } from "../../common/coarsenRating.ts";
-import { useCoarseLevel } from "../util/coarseLevel.ts";
+import { useCoarseRules } from "../util/coarseLevel.ts";
 import clsx from "clsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
@@ -139,9 +139,12 @@ const TeamList = ({
 		"hideRatingsOnesDigit",
 		"hideTeamRatings",
 	]);
-	const coarseLevel = useCoarseLevel();
-	const hideRatingsOnesDigit =
-		coarseOn && coarseAtLevel(coarseLevel, college ? "college" : "pro");
+	const coarseRules = useCoarseRules();
+	// (Not for this device's own team: its players are shown exact.)
+	const coarseTeam = (tid: number) =>
+		coarseOn &&
+		coarseAtLevel(coarseRules.level, college ? "college" : "pro") &&
+		!coarseRules.exactTids.includes(tid);
 
 	if (teams.length === 0) {
 		return <p>None</p>;
@@ -179,12 +182,12 @@ const TeamList = ({
 								,{" "}
 								<RatingWithChange
 									change={
-										hideRatingsOnesDigit
+										coarseTeam(t.tid)
 											? coarsenRatingChange(t.ovr, t.dovr)
 											: t.dovr
 									}
 								>
-									{hideRatingsOnesDigit ? coarsenRating(t.ovr) : t.ovr}
+									{coarseTeam(t.tid) ? coarsenRating(t.ovr) : t.ovr}
 								</RatingWithChange>{" "}
 								ovr
 							</>

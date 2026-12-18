@@ -1,8 +1,9 @@
 import { useLevelSide } from "../Controller/LevelSwitch.tsx";
-import { getCoarseLevel } from "../../util/coarseLevel.ts";
+import { getCoarseRules } from "../../util/coarseLevel.ts";
 import { gradientStyleFactory } from "../../util/gradientStyleFactory.ts";
 import { local } from "../../util/local.ts";
 import {
+	atAnyLevel,
 	coarseAtLevel,
 	exemptFromCoarseRatings,
 	prospectRatingsSeason,
@@ -46,21 +47,13 @@ export const ratingsAreCoarse = (
 	// before are college rows, coarse or not by the league's level setting).
 	proFrom?: number,
 ): boolean => {
-	const { hideRatingsOnesDigit, hideRatingsOnesDigitExceptProspects } =
-		local.getState();
+	const { hideRatingsOnesDigit } = local.getState();
+	const rules = getCoarseRules();
 	return (
 		hideRatingsOnesDigit &&
-		coarseAtLevel(getCoarseLevel(), ratingsRowLevel(tid, season, proFrom)) &&
-		!exemptFromCoarseRatings(
-			tid,
-			hideRatingsOnesDigitExceptProspects,
-			"both",
-		) &&
-		!prospectRatingsSeason(
-			draftYear,
-			season,
-			hideRatingsOnesDigitExceptProspects,
-		)
+		coarseAtLevel(rules.level, ratingsRowLevel(tid, season, proFrom)) &&
+		!exemptFromCoarseRatings(tid, atAnyLevel(rules)) &&
+		!prospectRatingsSeason(draftYear, season, rules.exceptProspects)
 	);
 };
 

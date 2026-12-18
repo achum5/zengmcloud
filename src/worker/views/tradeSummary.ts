@@ -1,4 +1,4 @@
-import { coarseLevel } from "../util/proCollege.ts";
+import { coarseRules } from "../util/proCollege.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import type {
@@ -83,11 +83,7 @@ type StatSumsBySeasons = [StatSumsBySeason, StatSumsBySeason];
 const showRating = (value: number, tid: number): number => {
 	if (
 		!g.get("hideRatingsOnesDigit") ||
-		exemptFromCoarseRatings(
-			tid,
-			g.get("hideRatingsOnesDigitExceptProspects"),
-			coarseLevel(),
-		)
+		exemptFromCoarseRatings(tid, coarseRules())
 	) {
 		return value;
 	}

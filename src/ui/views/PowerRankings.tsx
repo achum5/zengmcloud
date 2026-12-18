@@ -1,5 +1,5 @@
 import { coarseAtLevel } from "../../common/coarsenRating.ts";
-import { useCoarseLevel } from "../util/coarseLevel.ts";
+import { useCoarseRules } from "../util/coarseLevel.ts";
 import { useState } from "react";
 import RankWithInjuries from "../components/RankWithInjuries.tsx";
 import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
@@ -188,19 +188,23 @@ const PowerRankings = ({
 		"schoolSid",
 		"userTid",
 	]);
-	const coarseLevel = useCoarseLevel();
+	const coarseRules = useCoarseRules();
 	const userTid = college
 		? schoolSid === undefined
 			? undefined
 			: schoolTid(schoolSid)
 		: proUserTid;
 
-	// Coarse ratings: floor team ratings to the tens digit for display.
+	// Coarse ratings: floor team ratings to the tens digit for display - but
+	// for this device's own team (its players are shown exact, so their team
+	// rating is too). The table sorts that row by its decade (DataTable).
 	const coarseHere =
 		hideRatingsOnesDigit &&
-		coarseAtLevel(coarseLevel, college ? "college" : "pro");
-	const coarseOvr = (value: number) =>
-		coarseHere ? Math.floor(value / 10) : value;
+		coarseAtLevel(coarseRules.level, college ? "college" : "pro");
+	const coarseOvr = (value: number, tid?: number) =>
+		coarseHere && (tid === undefined || !coarseRules.exactTids.includes(tid))
+			? Math.floor(value / 10)
+			: value;
 
 	// Team ratings can be hidden by the challenge setting, or by the broader
 	// "no visible player ratings" one (a team rating is just its players').
@@ -351,14 +355,14 @@ const PowerRankings = ({
 						? {
 								value: (
 									<span className="text-danger">
-										{coarseOvr(t.powerRankings.ovrCurrent)}
+										{coarseOvr(t.powerRankings.ovrCurrent, t.tid)}
 									</span>
 								),
-								searchValue: coarseOvr(t.powerRankings.ovrCurrent),
-								sortValue: coarseOvr(t.powerRankings.ovrCurrent),
+								searchValue: coarseOvr(t.powerRankings.ovrCurrent, t.tid),
+								sortValue: coarseOvr(t.powerRankings.ovrCurrent, t.tid),
 							}
-						: coarseOvr(t.powerRankings.ovrCurrent),
-					coarseOvr(t.powerRankings.ovr),
+						: coarseOvr(t.powerRankings.ovrCurrent, t.tid),
+					coarseOvr(t.powerRankings.ovr, t.tid),
 				]
 			: delayedSeason !== undefined
 				? [

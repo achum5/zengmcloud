@@ -511,6 +511,8 @@ const glanceListPlayers = async (
 		showRookies: true,
 		fuzz: true,
 		prospectSeasonsExact: true,
+		// (Every league mate reads the glance.)
+		sharedWithLeague: true,
 	});
 	const byPid = new Map(players.map((p) => [p.pid, p]));
 	const out: GlanceListPlayer[] = [];

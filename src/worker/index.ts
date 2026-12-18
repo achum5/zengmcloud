@@ -279,6 +279,9 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// simming or this device is still catching up. Suppressing capture keeps it
 	// out of both the authority guard and the changeset.
 	"setUserTidLocal",
+	// (And this device's own team flipped between exact and the tens digit: a
+	// device-local display choice, see the changeset's device-local list.)
+	"setUserTeamCoarse",
 	// Persists the in-memory cache to disk (the export calls it first). It
 	// creates no new deltas, and it must neither steal a running sim's pending
 	// changes nor be refused mid-catch-up (which would silently export stale

@@ -1,4 +1,4 @@
-import { useCoarseLevel } from "../../util/coarseLevel.ts";
+import { useCoarseRules } from "../../util/coarseLevel.ts";
 import RatingsStatsBaseball from "./RatingsStats.baseball.tsx";
 import RatingsStatsBasketball from "./RatingsStats.basketball.tsx";
 import RatingsStatsFootball from "./RatingsStats.football.tsx";
@@ -20,25 +20,15 @@ export const RatingsStats = (props: {
 	// tell you. Supplied wherever it's known; the tid rule is the fallback.
 	coarseRatings?: boolean;
 }) => {
-	const {
-		challengeNoRatings,
-		hideRatingsOnesDigit,
-		hideRatingsOnesDigitExceptProspects,
-	} = useLocal([
+	const { challengeNoRatings, hideRatingsOnesDigit } = useLocal([
 		"challengeNoRatings",
 		"hideRatingsOnesDigit",
-		"hideRatingsOnesDigitExceptProspects",
 	]);
-	const coarseLevel = useCoarseLevel();
+	const coarseRules = useCoarseRules();
 	const ratingsLevel = useRatingsColorLevel();
 	const coarseRatings =
 		props.coarseRatings ??
-		(hideRatingsOnesDigit &&
-			!exemptFromCoarseRatings(
-				props.tid,
-				hideRatingsOnesDigitExceptProspects,
-				coarseLevel,
-			));
+		(hideRatingsOnesDigit && !exemptFromCoarseRatings(props.tid, coarseRules));
 
 	return bySport({
 		baseball: RatingsStatsBaseball({

@@ -102,6 +102,8 @@ const gameAttributeKeys = [
 	"hideRatingsOnesDigit",
 	"hideRatingsOnesDigitExceptProspects",
 	"hideRatingsOnesDigitLevel",
+	"hideRatingsOnesDigitExceptUserTeam",
+	"hideRatingsOnesDigitUserTeamCloudOnly",
 	"hideTeamRatings",
 	"teamRatingsDelaySeasons",
 	"challengeFiredLuxuryTax",

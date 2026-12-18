@@ -72,6 +72,9 @@ const genDepth = async (
 			ratings: ["pos", "ovrs"],
 			season: g.get("season"),
 			fuzz: true,
+			// Ordering a depth chart is a calculation: true ratings, never what a
+			// screen rounds them to (which differs device to device).
+			coarsenRatings: false,
 		});
 	}
 	const positions = pos ? [pos] : POSITIONS;

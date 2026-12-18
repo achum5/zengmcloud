@@ -1,4 +1,4 @@
-import { coarseRatingsAt } from "../util/proCollege.ts";
+import { coarseRatingsAt, coarseRules } from "../util/proCollege.ts";
 import { confByCid } from "../../common/confs.ts";
 import { PHASE, PLAYER, POSITIONS } from "../../common/constants.ts";
 import { finances, player, season, team } from "../core/index.ts";
@@ -25,7 +25,10 @@ import {
 	confRecord,
 	orderTeams,
 } from "../util/orderTeams.ts";
-import { coarsenPlayerForDisplay } from "../../common/coarsenRating.ts";
+import {
+	atAnyLevel,
+	coarsenPlayerForDisplay,
+} from "../../common/coarsenRating.ts";
 import { getTeamOvrOverride } from "../util/delayedTeamOvrs.ts";
 import { feedAbout } from "../util/socialFeed.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
@@ -677,12 +680,7 @@ export default defineView({
 					// (By the page's level: a school's old roster has pros on it now.)
 					coarseRatingsAt(school ? "college" : "pro")
 						? players.map((p) =>
-								coarsenPlayerForDisplay(
-									p,
-									ratings,
-									g.get("hideRatingsOnesDigitExceptProspects"),
-									"both",
-								),
+								coarsenPlayerForDisplay(p, ratings, atAnyLevel(coarseRules())),
 							)
 						: players,
 				),

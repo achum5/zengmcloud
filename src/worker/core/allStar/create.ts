@@ -143,6 +143,8 @@ const create = async (conditions: Conditions) => {
 
 		// This is needed if the ASG happens before any normal games are played
 		showNoStats: true,
+		// (The ovr breaks ties in who's picked: true ratings, never a screen's.)
+		coarsenRatings: false,
 	});
 
 	const allStarNum = g.get("allStarNum");

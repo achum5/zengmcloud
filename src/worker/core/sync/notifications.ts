@@ -1,4 +1,4 @@
-import { coarseRatingsAt } from "../../util/proCollege.ts";
+import { coarseRatingsAt, leagueCoarseRules } from "../../util/proCollege.ts";
 import { PHASE, PHASE_TEXT, PLAYER } from "../../../common/constants.ts";
 import { helpers } from "../../../common/helpers.ts";
 import { g } from "../../util/index.ts";
@@ -8,6 +8,7 @@ import type { Game } from "../../../common/types.ts";
 import type { Changeset } from "./changeset.ts";
 import { contractSummaryOfRecord } from "./normalizeRecords.ts";
 import {
+	atAnyLevel,
 	coarsenRating,
 	exemptFromCoarseRatings,
 } from "../../../common/coarsenRating.ts";
@@ -183,12 +184,10 @@ const ratingPair = (
 };
 
 // Is this player spared the coarsening because he's still an undrafted prospect?
+// (A notification goes to the whole league: the league's rule, never this
+// device's own-team exemption.)
 const isProspect = (p: any): boolean =>
-	exemptFromCoarseRatings(
-		p?.tid,
-		g.get("hideRatingsOnesDigitExceptProspects"),
-		"both",
-	);
+	exemptFromCoarseRatings(p?.tid, atAnyLevel(leagueCoarseRules()));
 
 // The current best available free agents, as "Name (ovr/pot)" lines.
 const topFreeAgentsText = async (): Promise<string> => {

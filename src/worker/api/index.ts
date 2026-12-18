@@ -1,6 +1,6 @@
 import { gameStoryOf } from "../views/dailyScheduleHub.ts";
 import { replayBannerStyle, replayTeamBugs } from "../util/replayRealLooks.ts";
-import { coarseLevel } from "../util/proCollege.ts";
+import { coarseRules } from "../util/proCollege.ts";
 import { placeCollegePlayer } from "../core/collegeLevel/players.ts";
 import { playThroughCalendar } from "../core/game/classicDays.ts";
 import { getTeamDay, getTeamDayScene } from "../util/teamDay.ts";
@@ -3059,12 +3059,7 @@ const getNegotiationProps = async (pid: number) => {
 
 	// Now that the arithmetic is done, show what this league shows.
 	if (g.get("hideRatingsOnesDigit")) {
-		p = coarsenPlayerForDisplay(
-			p,
-			["ovr", "pot"],
-			g.get("hideRatingsOnesDigitExceptProspects"),
-			coarseLevel(),
-		);
+		p = coarsenPlayerForDisplay(p, ["ovr", "pot"], coarseRules());
 	}
 
 	if (contractOptions.length === 0 && g.get("phase") === PHASE.RESIGN_PLAYERS) {
@@ -6022,6 +6017,14 @@ const updateGameAttributes = async (
 const setUserTidLocal = async (userTid: number) => {
 	await league.setGameAttributes({ userTid });
 	await toUI("realtimeUpdate", [["firstRun"]]);
+};
+
+// Under "Your team exempt": put this device's own team back on the tens digit
+// (to share a screenshot) or exact again. Device-local like userTid - never
+// synced, so it's kept out of the sync guard the same way (worker/index.ts).
+const setUserTeamCoarse = async (coarse: boolean) => {
+	await league.setGameAttributes({ hideRatingsOnesDigitUserTeamToo: coarse });
+	await toUI("realtimeUpdate", [["playerMovement"]]);
 };
 const updateGameAttributesGodMode = async (
 	settings: Settings,
@@ -9286,6 +9289,7 @@ const api = {
 		setCourtSwitches: setCourtSwitchesApi,
 		setTeamFinancesPlan,
 		setUserTidLocal,
+		setUserTeamCoarse,
 		updateExpansionDraftSetup,
 		advanceToPlayerProtection,
 		autoProtect,

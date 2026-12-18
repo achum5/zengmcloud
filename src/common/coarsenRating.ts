@@ -59,25 +59,77 @@ export const ratingsRowLevel = (
 		? "college"
 		: "pro";
 
+// Who the coarse display spares, besides retired players: the league's two
+// exemptions and this device's own team. One object, built in one place on each
+// side (the worker's util/proCollege.ts coarseRules, the UI's
+// util/coarseLevel.ts), so no page can ask the question with half the answer.
+export type CoarseRules = {
+	// The "Draft prospects exempt" option.
+	exceptProspects: boolean;
+	// The level(s) shown coarse, by where he is now ("both" where the page
+	// decides the level itself: atAnyLevel).
+	level: CoarseRatingsLevel;
+	// Teams whose players are shown exact on this device (userExactTids).
+	exactTids: readonly number[];
+};
+
+export const atAnyLevel = (rules: CoarseRules): CoarseRules => ({
+	...rules,
+	level: "both",
+});
+
+// The teams "Your team exempt" shows exact on THIS device: its own team, and
+// the school it coaches. Only its own - in a cloud league userTids holds every
+// league mate's team, and each of them sees their own.
+//
+// None when the league waits for the cloud and isn't connected to it. A clone,
+// or the league opened offline, is where trades get tried out, and a player
+// traded onto your team there must not show what he really is. None either
+// while this device has put its own team back on the tens digit (for a
+// screenshot), or when it has no team of its own (spectating).
+export const userExactTids = (s: {
+	exceptUserTeam: boolean;
+	cloudOnly: boolean;
+	connected: boolean;
+	userTeamToo: boolean;
+	spectator: boolean;
+	userTid: number | undefined;
+	userSid: number | undefined;
+}): number[] => {
+	if (!s.exceptUserTeam || s.userTeamToo || (s.cloudOnly && !s.connected)) {
+		return [];
+	}
+	const tids: number[] = [];
+	if (!s.spectator && s.userTid !== undefined) {
+		tids.push(s.userTid);
+	}
+	if (s.userSid !== undefined) {
+		tids.push(SCHOOL_TID_OFFSET + s.userSid);
+	}
+	return tids;
+};
+
 // Is this player spared the coarse display RIGHT NOW?
 //
-// Two ways in. An undrafted prospect, when the "prospects exempt" option is on -
-// that one is about the scouting report you were shown before the draft, and it
-// ends the moment he lands on a roster.
+// An undrafted prospect, when the "prospects exempt" option is on - that one is
+// about the scouting report you were shown before the draft, and it ends the
+// moment he lands on a roster.
 //
-// And a RETIRED player, everywhere he shows up - his own page, an old team's
+// A RETIRED player, everywhere he shows up - his own page, an old team's
 // roster, the Hall of Fame, any list. A closed career is a record rather than a
 // scouting report: nothing is left to decide about him, so there is nothing to
 // hide. In a list he shares a column with active players' tens digits, so a
 // table marks his row exempt (DataTable's `coarseExempt`) and sorts it by the
 // decade it would have shown, the way it already does a prospect's.
 //
+// A player on this device's own team, under "Your team exempt" - all of him,
+// his seasons elsewhere too, for as long as he's on it.
+//
 // And a player at a level the league doesn't show coarse (pro only, or college
 // only), by where he is now.
 export const exemptFromCoarseRatings = (
 	tid: number | undefined,
-	exceptProspects: boolean,
-	level: CoarseRatingsLevel,
+	rules: CoarseRules,
 ): boolean => {
 	if (tid === undefined) {
 		return false;
@@ -85,10 +137,13 @@ export const exemptFromCoarseRatings = (
 	if (tid === RETIRED_TID) {
 		return true;
 	}
-	if (!coarseAtLevel(level, tidRatingsLevel(tid))) {
+	if (rules.exactTids.includes(tid)) {
 		return true;
 	}
-	return exceptProspects && UNDRAFTED_TIDS.has(tid);
+	if (!coarseAtLevel(rules.level, tidRatingsLevel(tid))) {
+		return true;
+	}
+	return rules.exceptProspects && UNDRAFTED_TIDS.has(tid);
 };
 
 // Does it spare one SEASON of a player's history? The exemption is really about
@@ -120,9 +175,10 @@ export const prospectRatingsSeason = (
 // Exact-on-its-own means the number is a settled record rather than a live
 // question: a RETIRED player's career (nothing left to decide about him), an
 // undrafted prospect (the scouting report), or a drafted player shown at a
-// prospect season (that same report, after the fact). An active player's pro
-// season - or his career, which contains pro seasons - is exactly what the
-// coarse mode exists to hide.
+// prospect season (that same report, after the fact) - or a player on this
+// device's own team. An active player's pro season - or his career, which
+// contains pro seasons - is exactly what the coarse mode exists to hide, so
+// your own man next to anybody else's goes coarse with him.
 //
 // A season at a level the league doesn't show coarse is exact too; a career
 // is exact only if every level in it is.
@@ -130,15 +186,14 @@ export const comparisonEntryExact = (
 	tid: number | undefined,
 	draftYear: number | undefined,
 	season: number | "career",
-	exceptProspects: boolean,
-	level: CoarseRatingsLevel,
+	rules: CoarseRules,
 	proFrom?: number,
 ): boolean =>
-	exemptFromCoarseRatings(tid, exceptProspects, "both") ||
+	exemptFromCoarseRatings(tid, atAnyLevel(rules)) ||
 	(season === "career"
-		? careerLevels(tid, proFrom).every((at) => !coarseAtLevel(level, at))
-		: !coarseAtLevel(level, ratingsRowLevel(tid, season, proFrom)) ||
-			prospectRatingsSeason(draftYear, season, exceptProspects));
+		? careerLevels(tid, proFrom).every((at) => !coarseAtLevel(rules.level, at))
+		: !coarseAtLevel(rules.level, ratingsRowLevel(tid, season, proFrom)) ||
+			prospectRatingsSeason(draftYear, season, rules.exceptProspects));
 
 const careerLevels = (
 	tid: number | undefined,
@@ -223,6 +278,9 @@ const COARSENED_RATING_COLS = new Set([
 	"Rookie Ovr",
 	// Year-over-year ovr change, coarsened as a difference of displayed values.
 	"Prog",
+	// Power Rankings' team ratings.
+	"Current",
+	"Healthy",
 ]);
 
 export const isCoarsenedRatingCol = (key: string | undefined): boolean =>
@@ -275,13 +333,10 @@ export const coarsenRatingsRow = <T extends Record<string, any>>(
 export const coarsenPlayerForDisplay = <T extends Record<string, any>>(
 	p: T,
 	ratings: readonly string[],
-	// The "prospects exempt" option. Requires `tid` to have been requested -
-	// which a retired player's exemption needs as well.
-	exceptProspects: boolean,
-	// The level(s) shown coarse, by where he is now (tid).
-	level: CoarseRatingsLevel,
+	// Requires `tid` to have been requested: every exemption goes by it.
+	rules: CoarseRules,
 ): T => {
-	if (exemptFromCoarseRatings(p.tid, exceptProspects, level)) {
+	if (exemptFromCoarseRatings(p.tid, rules)) {
 		return p;
 	}
 	const out: Record<string, any> = { ...p };
@@ -295,7 +350,7 @@ export const coarsenPlayerForDisplay = <T extends Record<string, any>>(
 	// Draft-day ovr/pot IS the prospect scouting report - the number you were
 	// shown while he was in the class - so the prospects exemption covers it for
 	// good, exactly like his prospect ratings rows.
-	if (p.draft && !exceptProspects) {
+	if (p.draft && !rules.exceptProspects) {
 		const draft: Record<string, any> = { ...p.draft };
 		for (const attr of ["ovr", "pot"]) {
 			if (typeof draft[attr] === "number") {

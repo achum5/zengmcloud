@@ -1,12 +1,16 @@
 import {
 	coarseAtLevel,
+	type CoarseRules,
 	type RatingsLevel,
 	shownCoarseLevel,
+	userExactTids,
 } from "../../common/coarsenRating.ts";
 import { isCollegeTid, schoolTid } from "../../common/college.ts";
 import { BUILT_IN_ABBREVS } from "../../common/collegeLogo.ts";
 import { collegeKeyOf } from "../core/collegeLevel/bbgmColleges.ts";
+import { getSyncEngine } from "../core/sync/engineHolder.ts";
 import g from "./g.ts";
+import { toUI } from "./toUI.ts";
 
 // Whether a player is on the pro side of a league with the college level:
 // not at a school, not a high school recruit committed to one, and not done
@@ -102,3 +106,50 @@ export const coarseLevel = () =>
 	shownCoarseLevel(g.get("collegeLevel"), g.get("hideRatingsOnesDigitLevel"));
 export const coarseRatingsAt = (at: RatingsLevel) =>
 	g.get("hideRatingsOnesDigit") && coarseAtLevel(coarseLevel(), at);
+
+// The league's own rule: who the coarse display spares for everybody.
+//
+// What's written down for the whole league to read - the glance, a push
+// notification, news - goes by this alone, or the writer's own team would go
+// out exact to everyone.
+export const leagueCoarseRules = (): CoarseRules => ({
+	exceptProspects: g.get("hideRatingsOnesDigitExceptProspects"),
+	level: coarseLevel(),
+	exactTids: [],
+});
+
+// Who the coarse display spares on THIS device (common/coarsenRating.ts
+// CoarseRules): the league's rule, and under "Your team exempt" its own team.
+// Connected = this league joined to its cloud room right now.
+export const coarseRules = (): CoarseRules => ({
+	...leagueCoarseRules(),
+	exactTids: g.get("hideRatingsOnesDigitExceptUserTeam")
+		? userExactTids({
+				exceptUserTeam: true,
+				cloudOnly: g.get("hideRatingsOnesDigitUserTeamCloudOnly"),
+				connected: getSyncEngine() !== undefined,
+				userTeamToo: g.get("hideRatingsOnesDigitUserTeamToo"),
+				spectator: g.get("spectator"),
+				userTid: g.get("userTid"),
+				userSid: g.get("userSid"),
+			})
+		: [],
+});
+
+// Under "Only while connected to the cloud", the league joining or leaving its
+// room changes who's shown exact: the pages showing players are drawn again.
+export const coarseConnectionChanged = () => {
+	try {
+		if (
+			!g.get("hideRatingsOnesDigit") ||
+			!g.get("hideRatingsOnesDigitExceptUserTeam") ||
+			!g.get("hideRatingsOnesDigitUserTeamCloudOnly")
+		) {
+			return;
+		}
+	} catch {
+		// (No league loaded: nothing on screen to redraw.)
+		return;
+	}
+	void toUI("realtimeUpdate", [["playerMovement"]]);
+};
