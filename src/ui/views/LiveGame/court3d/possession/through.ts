@@ -2331,6 +2331,9 @@ export const throughJumpers = (
 					) {
 						// Changing the duration can change which exit fits the
 						// acceleration ramps. Recheck each exit with its landing.
+						// If neither launch fits the cap, keep the lowest peak
+						// across both. Compare every exit against the original clock.
+						let bestLaunch = A.t0;
 						for (const speed of driftSpeeds(approach)) {
 							const ms = runMs(distance, TOP_RUN, 0, 1, speed);
 							const launch = Math.max(earliest, off - ms);
@@ -2338,17 +2341,21 @@ export const throughJumpers = (
 								continue;
 							}
 							const stride = runShape(distance, (off - launch) / 1000, 0, speed);
-							if (stride.v1 !== speed || stride.vc > TOP_RUN) {
+							if (stride.v1 !== speed || stride.vc >= lowestPeak) {
 								continue;
 							}
 							const candidate = landing(speed);
 							if (candidate) {
-								A.t0 = launch;
+								bestLaunch = launch;
+								lowestPeak = stride.vc;
 								finish = candidate;
 								vd = speed;
-								break;
+								if (lowestPeak <= TOP_RUN) {
+									break;
+								}
 							}
 						}
+						A.t0 = bestLaunch;
 					}
 				}
 			}

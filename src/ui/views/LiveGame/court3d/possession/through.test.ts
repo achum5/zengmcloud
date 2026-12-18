@@ -314,6 +314,8 @@ describe("on through the catch", () => {
 
 	test("a hard pull-up checks approach speed before taking the drawn drift", () => {
 		for (const [start, pickup, distance, sign] of [
+			[750, 1800, 15.75, -1],
+			[750, 1800, 15.75, 1],
 			[700, 1700, 14.75, -1],
 			[700, 1700, 14.75, 1],
 			[600, 1650, 14.75, -1],
@@ -342,6 +344,23 @@ describe("on through the catch", () => {
 				},
 			];
 			assert.strictEqual(throughPullUps(tracks, ball), 0);
+			if (start === 750) {
+				// Neither launch fits the cap. Use the available dribble
+				// time when it reduces the peak without changing takeoff.
+				shooter.acts.unshift(act(400, 650, "catch"));
+				assert.strictEqual(throughJumpers(tracks, ball), 1);
+				const [drive, air] = shooter.moves;
+				assert.strictEqual(drive!.t0, 650);
+				assert.strictEqual(drive!.t1, 1830);
+				assert.strictEqual(air!.v0, drive!.v1);
+				const peak = runShape(distance, 1.18, 0, drive!.v1).vc;
+				assert.isAbove(peak, 18);
+				for (const speed of [4.5, 3.8, 2.6, 1.5, 0.9]) {
+					assert.isBelow(peak, runShape(distance, 1.08, 0, speed).vc);
+					assert.isAtMost(peak, runShape(distance, 1.18, 0, speed).vc);
+				}
+				continue;
+			}
 			if (pickup === 1700) {
 				// The quickest drift minimizes peak speed at the scripted
 				// start, but only a slower exit fits after the catch.
